@@ -205,6 +205,13 @@ describe('DL-60 上下文带会话、DL-61–DL-63 提示词与交给人', () =>
     expect(buildContextPack(baseline, { project: 'p', anchor: { kind: 'none' }, mode: 'ask', text: 'x' }).output.join('\n')).not.toContain('handoff')
   })
 
+  it('DL-65（第二十三轮补丁 C25）：交给人只收做不了的设计改动与要拍板的取舍；流程动作（保存、校验、出轮次）与认可后的实现工作（改文档、改代码、规则登记）不列，画图不谈实现', () => {
+    const text = buildContextPack(baseline, { project: 'p', anchor: { kind: 'none' }, mode: 'edit', text: 'x' }).output.join('\n')
+    for (const k of ['只收两类', '需要人拍板的取舍', 'design.yaml 的 goal、questions', '流程动作（保存、校验 / sketch_check、出轮次交评审', '认可之后的实现工作（改文档、改代码、规则登记', '不谈实现步骤'])
+      expect(text).toContain(k)
+    expect(text).not.toContain('运行 arch own')
+  })
+
   it('交给人块：每条要 text，落点只认 file / module / sheet / command；空串落点、多出的键、没有 text 的条目各自丢掉（DA-12）；一条都不剩才不收', () => {
     expect(parseBlock({ kind: 'handoff', items: [{ text: ' 改 strata ', file: 'intent/strata.yaml', command: '' }] })).toEqual({
       ok: true,

@@ -130,7 +130,8 @@ export const invalidBlock = (error: string, raw: string, of?: string): InvalidBl
 })
 
 /**
- * DL-63（ADR-0066）：交给人——AI 做不了、必须人来做的事（改人拥有的文件、运行 arch own……），列成待办；
+ * DL-63（ADR-0066）：交给人——AI 做不了、必须人来做的事，列成待办（DL-65 收紧：只收改动块做不了的设计改动与要人拍板的取舍，
+ * 流程动作与认可后的实现工作不列）；
  * 每条一句话，可带去做的落点：文件（相对路径）、模块、草图（挂载点）或命令。页面在提议卡旁列出，带「去做」。
  */
 export interface HandoffItem {

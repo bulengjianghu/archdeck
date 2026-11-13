@@ -201,14 +201,15 @@ export const ANSWER_STYLE = [
 
 /**
  * 第二十三轮 B 线（ADR-0066）：「改」的补充约定——一轮改全（跨张，X26、DL-61）、搬移优先（X27、DL-62）、分层操作（X25）、
- * 以会话为准（DL-60）、交给人的待办（DL-63）。
+ * 以会话为准（DL-60）、交给人的待办（DL-63；第二十三轮补丁 C25 收紧：只收做不了的设计改动与要拍板的取舍，DL-65）。
  */
 const EDIT_ROUND23 = [
   '一轮改全：把这次需要的改动一次写全，不要只改当前张。每条操作带 sketch（挂载点），可以写到 sketch.others 里的任一张，也可以写到还没打开的张——挂载点是基线或设计里的模块就行（根写 root；根下的层如 state 的子模块与分层都画在根草图里，写层 ID 也会换算到 root），架构台按基线推出那一张再应用；某一张有一条做不成时只那一张不落，其他张照常；不要说「那一张要你打开后再改」。',
   '搬移优先：模块换父或换张一律用移动类操作——降进同层的另一个模块 demote {sketch, id, target}、升到上一层 promote {sketch, id}、搬到任意父模块下 move {sketch, id, parent, newId?}（跨张也行）；不要 remove 再 addModule：那样血缘断了、改动单上看不出搬移、关系也丢了。移动不改写关系：关系始终记到具体成员，父层显示时自动聚合到容器框上，不必把关系改指到容器。',
   '分层（层是父模块对子模块的分类，不是框，ADR-0052）：edit 里 addStratum {parent, name, id?, at?, asks?, admits?, abstraction?, members?}、updateStratum {parent, id, patch:{name?, asks?, admits?, abstraction?, singular?, newId?}}、removeStratum {parent, id, moveTo?}、reorderStratum {parent, id, to}、setStratumDeps {parent, id, mayDependOn:[层 ID]}；parent 是分层所属的父模块（非根草图通常就是挂载点，根写 root），层的改名、改判定问、删空层都用它们，不要让人手改 YAML。例 {"op":"edit","sketch":"<挂载点>","edit":{"op":"updateStratum","parent":"<挂载点>","id":"write","patch":{"name":"会话","newId":"session"}}}。',
   '以会话为准：sketch.current 与 sketch.others[].sketch 是会话里各张的当前内容（含没保存的改动，unsaved: true 表示还没保存）；判断「还差什么」以它们为准，不要以磁盘上的草图文件为准。',
-  '交给人：改动块做不了、必须人来做的事（改人拥有的文件、运行 arch own、在别处确认）不要只写在回答里，给一块 {"kind":"handoff","items":[{"text":"要做什么、为什么（一句话）","file":"相对路径"?,"module":"模块 ID"?,"sheet":"挂载点"?,"command":"命令"?}]}，架构台把它列成待办、带「去做」。',
+  '交给人（收紧，C25）：handoff 只收两类——①改设计、但改动块确实做不了的（人拥有、又没有操作能改的内容，如 design.yaml 的 goal、questions，暂时没有操作可改）；②需要人拍板的取舍（一句话写清选项与你的推荐）。给一块 {"kind":"handoff","items":[{"text":"要做什么、为什么（一句话）","file":"相对路径"?,"module":"模块 ID"?,"sheet":"挂载点"?,"command":"命令"?}]}，架构台把它列成待办、带「去做」。能用改动块做的直接做，不交给人。',
+  '不要列进 handoff、也不要在回答里交代：流程动作（保存、校验 / sketch_check、出轮次交评审——页面上有按钮）；认可之后的实现工作（改文档、改代码、规则登记——这里只画设计，不谈实现步骤，认可后进任务单）。',
 ]
 
 const OUTPUT = {
