@@ -1,0 +1,21 @@
+# 设计记录（AI 拥有，不登记指纹；人可在设计面板查看、编辑、删除）
+notes:
+  lineage:
+    - id: l1
+      from:
+        - state.desk.edit.session
+      to:
+        - state.transition.session
+      kind: move
+      note: 编辑会话规则就是原来的编辑会话：EditSession 的类型与纯转移函数（begin / apply / undo / redo / saved / replay）降到规则层，原来 rounds.ts 里的 AI 回合与撤回一并搬入。变更清单上显示成删除和新增，实现时搬代码、不要另写。（迁移自 design.yaml 目标的「血缘说明」第 1 条）
+      at: 2026-11-13T00:00:00Z
+      by: ai
+    - id: l2
+      from:
+        - state.desk.edit.changes
+      to:
+        - state.desk.edit.commands
+      kind: merge
+      note: 「AI 回合与撤回」并进编辑操作：它的值与纯函数部分随 l1 降到规则层（state.transition.session），剩下的写入口职责（认可、定位、网格空位的调用）由编辑操作承担，编辑组只剩一个写入口。变更清单上显示成删除和新增，实现时搬代码、不要另写。（迁移自 design.yaml 目标的「血缘说明」第 2 条）
+      at: 2026-11-13T00:00:00Z
+      by: ai
