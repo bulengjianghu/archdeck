@@ -1,15 +1,13 @@
 /**
- * 工作区的本机记忆（LY-3、LY-10b、LY-11b、LY-12a，ADR-0064）：同步适配器——启动时把本机记下的排布、视图区开合与宽度、
- * 侧栏开合与宽度读进工作区状态（restore），之后状态里这几样一变就写回。工作区状态本身不知道存储。
- * 没有记忆时侧栏按窗口宽度推出缺省（LY-3：≥ 1440 展开）。读回的值形状不对就丢弃、按缺省。
+ * 工作区的本机记忆（LY-3、LY-10b、LY-12a，ADR-0064；ADR-0067 删去「人改过的排布」，LY-11b 作废）：同步适配器——启动时把本机记下的
+ * 各情境分隔比例、视图区开合与宽度、侧栏开合与宽度读进工作区状态（restore），之后状态里这几样一变就写回。工作区状态本身不知道存储。
+ * 没有记忆时侧栏按窗口宽度推出缺省（LY-3：≥ 1440 展开）。读回的值形状不对就丢弃、按缺省；旧版记下的排布（memory）只取其中的分隔比例。
  */
 import { watch, type ShallowRef } from 'vue'
 import {
   DEFAULT_SIDEBAR_WIDTH,
   LAYOUT_CONTEXTS,
   defaultSidebarOpen,
-  validArrangement,
-  type Arrangement,
   type LayoutContext,
   type SidebarState,
   type WorkspaceAction,
@@ -27,7 +25,9 @@ export interface WorkspaceMemory {
 export const WORKSPACE_KEY = 'h5p-arch-desk:workspace'
 
 interface Stored {
-  memory?: Partial<Record<LayoutContext, Arrangement>>
+  splits?: Partial<Record<LayoutContext, number>>
+  /** 旧版（ADR-0064）记下的各情境排布：只读回其中的分隔比例 */
+  memory?: Partial<Record<LayoutContext, { split?: unknown }>>
   collapsed?: boolean
   width?: number
   sidebar?: SidebarState
@@ -43,10 +43,10 @@ export function readWorkspaceMemory(store: WorkspaceMemory): Extract<WorkspaceAc
   } catch {
     raw = {}
   }
-  const memory: Partial<Record<LayoutContext, Arrangement>> = {}
+  const splits: Partial<Record<LayoutContext, number>> = {}
   for (const c of LAYOUT_CONTEXTS) {
-    const a = validArrangement(raw.memory?.[c])
-    if (a) memory[c] = a
+    const v = raw.splits?.[c] ?? raw.memory?.[c]?.split
+    if (typeof v === 'number' && Number.isFinite(v)) splits[c] = v
   }
   const sb = raw.sidebar
   const sidebar: SidebarState =
@@ -55,7 +55,7 @@ export function readWorkspaceMemory(store: WorkspaceMemory): Extract<WorkspaceAc
       : { open: defaultSidebarOpen(store.windowWidth()), width: DEFAULT_SIDEBAR_WIDTH }
   return {
     type: 'restore',
-    memory,
+    splits,
     sidebar,
     ...(typeof raw.collapsed === 'boolean' ? { collapsed: raw.collapsed } : {}),
     ...(typeof raw.width === 'number' && Number.isFinite(raw.width) ? { width: raw.width } : {}),
@@ -63,10 +63,10 @@ export function readWorkspaceMemory(store: WorkspaceMemory): Extract<WorkspaceAc
 }
 
 export function storedOf(s: WorkspaceState): Stored {
-  return { memory: s.memory, collapsed: s.collapsed, width: s.width, sidebar: s.sidebar }
+  return { splits: s.splits, collapsed: s.collapsed, width: s.width, sidebar: s.sidebar }
 }
 
-/** 启动时读回一次，之后记忆、开合与宽度变化即写回（排布本身随标签开关时时在变，只写人改过而记下的 memory） */
+/** 启动时读回一次，之后分隔比例、开合与宽度变化即写回（标签的开关与激活不记） */
 export function attachWorkspaceMemory(store: WorkspaceMemory, state: ShallowRef<WorkspaceState>, dispatch: (a: WorkspaceAction) => void) {
   dispatch(readWorkspaceMemory(store))
   watch(

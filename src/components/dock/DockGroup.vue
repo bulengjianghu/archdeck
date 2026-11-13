@@ -4,20 +4,19 @@
  * 标签是文字：选中为深色字 + 压在标签栏底边的 2px 下划线，未选中为灰字，不用底色胶囊。
  * 视图标签（图解、描述、核对）的内容是主语的投影、全部常驻；情境标签（时序图）跟随场景，名字带进度「时序图 · 2/8」；
  * 「核对」名字带结论「核对 ⚠2」（核对卡里要看的项数，LY-9b）。资料标签（源代码、对话、设计说明、问题）不跟随主语，
- * 预览标签斜体、双击固定（LY-8a），× 只在悬停时出现；常驻标签没有 ×（LY-9）。标签可拖（LY-10）：落在标签栏按位置插入，落在内容区放到该组末尾。
- * 「+」菜单只开资料标签（对话、问题），加进发起的这一组（LY-10a）。
+ * 预览标签斜体、双击固定（LY-8a），× 只在悬停时出现；常驻标签没有 ×（LY-9）。标签的组与次序由情境的排布表定，不可拖（LY-10e，ADR-0067）。
+ * 「+」菜单只开资料标签（对话、问题），只在资料所在的那一组（LY-10a）；strip：这一组没有标签，折成一条只有「+」的栏（LY-10f）。
  * 只读工作区状态、只发意图（desk.workspace.dispatch）。
  */
-import { computed, inject, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useDesk } from '@/state/inject'
 import { isResident, type DocRef, type Tab, type TabGroup } from '@/state/useDeskState'
 import SourceView from '../source/SourceView.vue'
 import ViewDoc from './ViewDoc.vue'
 import { docKindView, docLabel, docTip, VIEW_LABELS, type DocKindContext } from './docKinds'
-import { TAB_DRAG, noDrag } from './tabDrag'
 import { checkWarnCount } from '../panel/checkRows'
 
-const props = defineProps<{ group: TabGroup; gi: number; count: number }>()
+const props = defineProps<{ group: TabGroup; gi: number; count: number; docs: boolean; strip?: boolean }>()
 const desk = useDesk()
 const ws = desk.workspace
 const active = computed(() => props.group.tabs.find(t => t.id === props.group.active) ?? null)
@@ -60,84 +59,32 @@ const DOCS: { doc: DocRef; id: string; label: string; note: string }[] = [
 const addableDocs = computed(() => DOCS.filter(d => !has(d.id) && (d.doc.kind !== 'dialogue' || !desk.version || desk.edit.active.value)))
 function addDoc(doc: DocRef) {
   plusOpen.value = false
-  ws.open(doc, true, props.gi)
+  ws.open(doc, true)
 }
 const onDoc = (e: MouseEvent) => {
   if (plusOpen.value && plusEl.value && !plusEl.value.contains(e.target as Node)) plusOpen.value = false
 }
 onMounted(() => document.addEventListener('mousedown', onDoc))
 onBeforeUnmount(() => document.removeEventListener('mousedown', onDoc))
-
-// LY-10：拖拽——落点为标签栏中按横坐标算出的插入位置，或内容区（该组末尾）
-const dragging = inject(TAB_DRAG, noDrag, true)
-const bar = ref<HTMLElement>()
-const dropAt = ref<number | null>(null)
-function onDragStart(t: Tab, e: DragEvent) {
-  dragging.value = t.id
-  if (e.dataTransfer) {
-    e.dataTransfer.effectAllowed = 'move'
-    e.dataTransfer.setData('text/plain', t.id)
-  }
-}
-const onDragEnd = () => {
-  dragging.value = null
-  dropAt.value = null
-}
-function indexAt(x: number): number {
-  const tabs = [...(bar.value?.querySelectorAll<HTMLElement>('.tab') ?? [])]
-  const i = tabs.findIndex(el => {
-    const r = el.getBoundingClientRect()
-    return x < r.left + r.width / 2
-  })
-  return i < 0 ? tabs.length : i
-}
-function onBarOver(e: DragEvent) {
-  if (!dragging.value) return
-  e.preventDefault()
-  dropAt.value = indexAt(e.clientX)
-}
-function onBodyOver(e: DragEvent) {
-  if (!dragging.value) return
-  e.preventDefault()
-  dropAt.value = props.group.tabs.length
-}
-function drop(index: number) {
-  const id = dragging.value
-  onDragEnd()
-  if (id) ws.dispatch({ type: 'move', id, group: props.gi, index })
-}
 </script>
 
 <template>
-  <section class="group" :data-group="gi">
-    <header
-      ref="bar"
-      class="tabs"
-      role="tablist"
-      :class="{ 'drop-end': dropAt === group.tabs.length }"
-      :aria-label="count > 1 ? `视图 · ${gi === 0 ? '上' : '下'}组` : '视图'"
-      @dragover="onBarOver"
-      @dragleave="dropAt = null"
-      @drop.prevent="drop(indexAt($event.clientX))"
-    >
+  <section class="group" :class="{ strip }" :data-group="gi" :data-strip="strip ? '' : undefined">
+    <header class="tabs" role="tablist" :aria-label="count > 1 ? `视图 · ${gi === 0 ? '上' : '下'}组` : '视图'">
+      <span v-if="strip" class="strip-hint" title="资料（源代码、对话、设计说明、问题）开在这一组">资料</span>
       <span
-        v-for="(t, i) in group.tabs"
+        v-for="t in group.tabs"
         :key="t.id"
         class="tab"
-        draggable="true"
         :class="{
           on: t.id === group.active,
           preview: t.kind === 'doc' && t.preview,
           view: t.kind === 'view',
           pin: resident(t),
-          dragged: dragging === t.id,
-          'drop-before': dropAt === i,
         }"
         :data-doc="t.id"
         :data-view-tab="t.kind === 'view' ? t.view : undefined"
         :data-doc-tab="t.kind === 'doc' ? t.doc.kind : undefined"
-        @dragstart="onDragStart(t, $event)"
-        @dragend="onDragEnd"
         @dblclick="ws.dispatch({ type: 'pin', id: t.id })"
       >
         <button role="tab" class="lbl" :aria-selected="t.id === group.active" :title="tip(t)" @click="ws.dispatch({ type: 'activate', id: t.id })">
@@ -149,7 +96,7 @@ function drop(index: number) {
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" /></svg>
         </button>
       </span>
-      <span ref="plusEl" class="plus-wrap">
+      <span v-if="docs" ref="plusEl" class="plus-wrap">
         <button class="plus" title="添加标签" aria-label="添加标签" :aria-expanded="plusOpen" @click="plusOpen = !plusOpen">
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg>
         </button>
@@ -164,7 +111,7 @@ function drop(index: number) {
         </span>
       </span>
     </header>
-    <div class="body" @dragover="onBodyOver" @drop.prevent="drop(group.tabs.length)">
+    <div v-if="!strip" class="body">
       <template v-if="active">
         <ViewDoc v-if="active.kind === 'view'" :key="active.id" :view="active.view" />
         <SourceView v-else-if="active.doc.kind === 'source'" :key="active.id" :path="active.doc.path" :line="active.doc.line ?? undefined" />
@@ -197,15 +144,14 @@ function drop(index: number) {
   font-size: 12.5px;
 }
 
-.tabs.drop-end > .plus-wrap::before {
-  content: '';
-  position: absolute;
-  left: -9px;
-  top: 8px;
-  bottom: 8px;
-  width: 2px;
-  border-radius: 2px;
-  background: var(--accent);
+/* LY-10f：没有标签的组折成一条（只有标签栏） */
+.group.strip {
+  flex: none;
+}
+
+.strip-hint {
+  align-self: center;
+  color: var(--text-3);
 }
 
 .tab {
@@ -236,21 +182,6 @@ function drop(index: number) {
   height: 2px;
   border-radius: 2px;
   background: var(--text);
-}
-
-.tab.dragged {
-  opacity: 0.35;
-}
-
-.tab.drop-before::before {
-  content: '';
-  position: absolute;
-  left: -9px;
-  top: 8px;
-  bottom: 8px;
-  width: 2px;
-  border-radius: 2px;
-  background: var(--accent);
 }
 
 .tab .lbl {

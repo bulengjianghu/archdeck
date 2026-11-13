@@ -112,23 +112,25 @@ test('LY-3：侧栏停靠——开关在竖栏顶格、挤压画布；宽度可�
   expect(Math.round((await page.locator('.side-area').boundingBox())!.width)).toBe(400)
 })
 
-test('G15、LY-8a、LY-4b：侧栏「按文件」的树中选中文件——地址带 sel=f:，视图区上组打开源代码预览标签；下一次单击替换它，双击标签固定', async ({ page }) => {
+test('G15、LY-8a、LY-4b：侧栏「按文件」的树中选中文件——地址带 sel=f:，视图区下组（自由情境的资料组，LY-10a）打开源代码预览标签；下一次单击替换它，双击标签固定', async ({
+  page,
+}) => {
   await openDesk(page, '/p/h5p-arch-desk')
   const pick = (path: string, dbl = false) => pickFile(page, path, dbl)
   await pick('src/main.ts')
   expect(query(page).get('sel')).toBe('f:src/main.ts')
   await expect(docTabs(page)).toHaveCount(1)
-  await expect(activeTab(page)).toContainText('main.ts')
-  await expect(activeTab(page)).toHaveClass(/preview/)
+  await expect(activeTab(page, 1)).toContainText('main.ts')
+  await expect(activeTab(page, 1)).toHaveClass(/preview/)
   await expect(dock(page).locator('.source-view')).toContainText('createApp')
 
   // 下一次单击：替换预览，不堆积
   await pick('src/App.vue')
   await expect(docTabs(page)).toHaveCount(1)
-  await expect(activeTab(page)).toContainText('App.vue')
+  await expect(activeTab(page, 1)).toContainText('App.vue')
   // 双击标签固定；再单击另一个文件：追加新的预览
-  await activeTab(page).dblclick()
-  await expect(activeTab(page)).not.toHaveClass(/preview/)
+  await activeTab(page, 1).dblclick()
+  await expect(activeTab(page, 1)).not.toHaveClass(/preview/)
   await pick('src/main.ts')
   await expect(docTabs(page)).toHaveCount(2)
   await expect(docTabs(page).nth(0)).toContainText('App.vue')
@@ -142,7 +144,7 @@ test('G15、LY-8a、LY-4b：侧栏「按文件」的树中选中文件——地�
   await expect(viewTab(page, 'explainer').locator('.x')).toHaveCount(0)
 })
 
-test('LY-10a、LY-11、LY-9：场景排布上下两组，新资料进上组；视图标签常驻不可关，「+」打开的资料进发起的那一组', async ({ page }) => {
+test('LY-10a、LY-11、LY-9：场景排布上下两组，新资料进上组；视图标签常驻不可关，「+」只在资料所在的上组', async ({ page }) => {
   await openDesk(page, '/p/h5p-arch-desk?sc=sc.open-and-play')
   const groups = dock(page).locator('.group')
   await expect(groups).toHaveCount(2)
@@ -156,10 +158,11 @@ test('LY-10a、LY-11、LY-9：场景排布上下两组，新资料进上组；�
   // 视图标签与时序图常驻：没有关闭按钮
   await expect(dock(page).getByRole('button', { name: '关闭核对' })).toHaveCount(0)
   await expect(dock(page).getByRole('button', { name: '关闭时序图' })).toHaveCount(0)
-  // 从下组的「+」打开「问题」：进下组并激活
-  await groups.nth(1).getByRole('button', { name: '添加标签' }).click()
-  await groups.nth(1).locator('[data-add-doc="issues"]').click()
-  await expect(activeTab(page, 1)).toHaveAttribute('data-doc-tab', 'issues')
+  // 「+」只在资料所在的组（场景 = 上组，LY-10a、ADR-0067）：打开「问题」进上组并激活
+  await expect(groups.nth(1).getByRole('button', { name: '添加标签' })).toHaveCount(0)
+  await groups.nth(0).getByRole('button', { name: '添加标签' }).click()
+  await groups.nth(0).locator('[data-add-doc="issues"]').click()
+  await expect(activeTab(page, 0)).toHaveAttribute('data-doc-tab', 'issues')
 })
 
 test('LY-8：选中与单步不改排布，视图标签内容随主语变；退出场景回到自由排布，资料标签留着', async ({ page }) => {
