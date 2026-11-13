@@ -38,3 +38,384 @@ sketch:
       name: 源码派生（desk.files）
       from:
         - state.desk.files
+  relations:
+    - id: rel.ad.legend-presence
+      from: present.canvas.legend
+      to: state.desk.browse.legend
+      type: queries
+    - id: rel.ad.desk-keys
+      from: present.desk-view
+      to: state.desk.browse.actions
+      type: commands
+    - id: rel.ad.flow-act
+      from: present.canvas.flow
+      to: state.desk.browse.actions
+      type: commands
+    - id: rel.ad.panel-read
+      from: present.panel.dispatch
+      to: state.desk.browse.projection
+      type: queries
+    - id: rel.ad.edgepanel-read
+      from: present.panel.edge
+      to: state.desk.browse.projection
+      type: queries
+    - id: rel.ad.module-act
+      from: present.panel.module
+      to: state.desk.browse.actions
+      type: commands
+    - id: rel.ad.relation-act
+      from: present.panel.relation
+      to: state.desk.browse.actions
+      type: commands
+    - id: rel.ad.content-act
+      from: present.panel.content
+      to: state.desk.browse.actions
+      type: commands
+    - id: rel.ad.crumb-act
+      from: present.nav.breadcrumb
+      to: state.desk.browse.actions
+      type: commands
+    - id: rel.ad.toolbar-act
+      from: present.nav.toolbar
+      to: state.desk.browse.actions
+      type: commands
+    - id: rel.x1.title-versions
+      from: present.nav.canvas-title
+      to: state.desk.browse.versions
+      type: queries
+    - id: rel.ad.version-read
+      from: present.version
+      to: state.desk.browse.versions
+      type: commands
+    - id: rel.ad.flow-diff
+      from: present.canvas.flow
+      to: state.desk.browse.versions
+      type: queries
+    - id: rel.ad.design-read
+      from: present.panel.design
+      to: state.desk.browse.versions
+      type: queries
+    - id: rel.ad.design-act
+      from: present.panel.design
+      to: state.desk.browse.actions
+      type: commands
+    - id: rel.ad.content-diff
+      from: present.panel.content
+      to: state.desk.browse.versions
+      type: queries
+    - id: rel.ad.loading-baselines
+      from: state.desk.loading
+      to: state.desk.browse.versions
+      type: streams
+    - id: rel.ad.versions-diff
+      from: state.desk.browse.versions
+      to: model.diff
+      type: queries
+    - id: rel.ad.loading-keep
+      from: state.desk.loading
+      to: state.desk.browse.actions
+      type: commands
+    - id: rel.ad.url-actions
+      from: state.desk.url-sync
+      to: state.desk.browse.actions
+      type: commands
+    - id: rel.ad.actions-url
+      from: state.desk.browse.actions
+      to: state.desk.url-sync
+      type: streams
+    - id: rel.ad.projection-project
+      from: state.desk.browse.projection
+      to: model.projector
+      type: queries
+    - id: rel.ad.projection-layout
+      from: state.desk.browse.projection
+      to: state.layout.runner
+      type: queries
+    - id: rel.ad.nodes-act
+      from: present.canvas.nodes
+      to: state.desk.browse.actions
+      type: commands
+    - id: rel.ad.port-marks-act
+      from: present.canvas.nodes.ports
+      to: state.desk.browse.actions
+      type: commands
+    - id: rel.ad.system-read
+      from: present.panel.system
+      to: state.desk.browse.projection
+      type: queries
+    - id: rel.ad.system-act
+      from: present.panel.system
+      to: state.desk.browse.actions
+      type: commands
+    - id: rel.ad.projection-names
+      from: state.desk.browse.projection
+      to: model.pipeline.indexer
+      type: queries
+    - id: rel.v4.versions-lineage
+      from: state.desk.browse.versions
+      to: model.intent.check
+      type: queries
+    - id: rel.gv.panel-read
+      from: present.panel.governance
+      to: state.desk.browse.facts
+      type: queries
+    - id: rel.gv.dep-read
+      from: present.panel.dep
+      to: state.desk.browse.facts
+      type: queries
+    - id: rel.gv.facts-model
+      from: state.desk.browse.facts
+      to: model.governance
+      type: queries
+    - id: rel.gv.facts-ports
+      from: state.desk.browse.facts
+      to: model.governance.ports
+      type: queries
+    - id: rel.gv.port-read
+      from: present.panel.port
+      to: state.desk.browse.facts
+      type: queries
+    - id: rel.gv.port-select
+      from: present.panel.port
+      to: state.desk.browse.actions
+      type: commands
+    - id: rel.gv.desk-evolution-model
+      from: state.desk.browse.evolution
+      to: model.evolution
+      type: queries
+    - id: rel.gv.desk-review-model
+      from: state.desk.browse.review
+      to: model.review
+      type: queries
+    - id: rel.gv.facts-structure
+      from: state.desk.browse.facts
+      to: model.governance.structure
+      type: queries
+    - id: rel.r8.facts-layout
+      from: state.desk.browse.facts
+      to: state.layout
+      type: queries
+    - id: rel.r8.facts-selection
+      from: state.desk.browse.facts
+      to: state.transition.selection
+      type: queries
+    - id: rel.gv.panel-structure-read
+      from: present.panel.structure
+      to: state.desk.browse.facts
+      type: queries
+    - id: rel.gv.panel-structure-act
+      from: present.panel.structure
+      to: state.desk.browse.actions
+      type: commands
+    - id: rel.gv.facts-tiers
+      from: state.desk.browse.facts
+      to: model.governance.tiers
+      type: queries
+    - id: rel.ws.dock-workspace
+      from: present.desk-view.split
+      to: state.desk.browse.actions
+      type: commands
+    - id: rel.p6.nav-perspective
+      from: present.nav-tree
+      to: state.desk.browse.projection
+      type: queries
+    - id: rel.p3.perspective-act
+      from: present.perspective
+      to: state.desk.browse.actions
+      type: commands
+    - id: rel.p3.perspective-read
+      from: present.perspective
+      to: state.desk.browse.projection
+      type: queries
+    - id: rel.p3.run-read
+      from: present.panel.run
+      to: state.desk.browse.projection
+      type: queries
+    - id: rel.p3.run-act
+      from: present.panel.run
+      to: state.desk.browse.actions
+      type: commands
+    - id: rel.p2.list-read
+      from: present.scenarios
+      to: state.desk.browse.projection
+      type: queries
+    - id: rel.p2.list-open
+      from: present.scenarios
+      to: state.desk.browse.actions
+      type: commands
+    - id: rel.p2.player-read
+      from: present.player
+      to: state.desk.browse.projection
+      type: queries
+    - id: rel.p2.player-act
+      from: present.player
+      to: state.desk.browse.actions
+      type: commands
+    - id: rel.p6.modules-read
+      from: present.nav-tree.modules
+      to: state.desk.browse.projection
+      type: queries
+    - id: rel.p6.modules-act
+      from: present.nav-tree.modules
+      to: state.desk.browse.actions
+      type: commands
+    - id: rel.p6.steps-act
+      from: present.nav-tree.steps
+      to: state.desk.browse.actions
+      type: commands
+    - id: rel.p2.seq-act
+      from: present.sequence.interact
+      to: state.desk.browse.actions
+      type: commands
+    - id: rel.p8.route-read
+      from: present.player.route
+      to: state.desk.browse.projection
+      type: queries
+    - id: rel.p8.route-act
+      from: present.player.route
+      to: state.desk.browse.actions
+      type: commands
+    - id: rel.p2.step-read
+      from: present.panel.step
+      to: state.desk.browse.projection
+      type: queries
+    - id: rel.p2.step-act
+      from: present.panel.step
+      to: state.desk.browse.actions
+      type: commands
+    - id: rel.p2.scenario-act
+      from: present.panel.scenario
+      to: state.desk.browse.actions
+      type: commands
+    - id: rel.p2.actor-act
+      from: present.panel.actor
+      to: state.desk.browse.actions
+      type: commands
+    - id: rel.p2.dispatch-transition
+      from: state.desk.browse.actions
+      to: state.transition
+      type: queries
+    - id: rel.p2.seq-calls
+      from: present.sequence.interact
+      to: state.desk.browse.projection
+      type: queries
+    - id: rel.p6.steps-calls
+      from: present.nav-tree.steps
+      to: state.desk.browse.projection
+      type: queries
+    - id: rel.p2.layoutsync-read
+      from: state.desk.browse.projection
+      to: state.desk.layout-sync
+      type: streams
+    - id: rel.p2.projection-plan
+      from: state.desk.browse.projection
+      to: model.scenario-semantics
+      type: queries
+    - id: rel.p2.projection-path
+      from: state.desk.browse.projection
+      to: model.scenario.path
+      type: queries
+    - id: rel.p2.projection-level
+      from: state.desk.browse.projection
+      to: model.scenario.level
+      type: queries
+    - id: rel.p2.projection-sequence
+      from: state.desk.browse.projection
+      to: model.scenario.sequence
+      type: queries
+    - id: rel.p2.projection-seqlayout
+      from: state.desk.browse.projection
+      to: state.layout.sequence
+      type: queries
+    - id: rel.p5.projection-stage
+      from: state.desk.browse.projection
+      to: state.layout.stage
+      type: queries
+    - id: rel.p3.projection-participation
+      from: state.desk.browse.projection
+      to: model.scenario.participation
+      type: queries
+    - id: rel.p6.projection-outline
+      from: state.desk.browse.projection
+      to: model.scenario.outline
+      type: queries
+    - id: rel.p7.files-read
+      from: present.nav-tree.files
+      to: state.desk.browse.files
+      type: queries
+    - id: rel.p7.files-act
+      from: present.nav-tree.files
+      to: state.desk.browse.actions
+      type: commands
+    - id: rel.p7.source-read
+      from: present.source
+      to: state.desk.browse.files
+      type: queries
+    - id: rel.p7.file-read
+      from: present.panel.file
+      to: state.desk.browse.files
+      type: queries
+    - id: rel.p7.file-act
+      from: present.panel.file
+      to: state.desk.browse.actions
+      type: commands
+    - id: rel.p7.modsrc-read
+      from: present.panel.module-source
+      to: state.desk.browse.files
+      type: queries
+    - id: rel.p7.modsrc-act
+      from: present.panel.module-source
+      to: state.desk.browse.actions
+      type: commands
+    - id: rel.p7.files-ownership
+      from: state.desk.browse.files
+      to: model.source.ownership
+      type: queries
+    - id: rel.x1.title-files
+      from: present.nav.canvas-title
+      to: state.desk.browse.files
+      type: queries
+    - id: rel.gv.canvas-read
+      from: present.canvas.flow
+      to: state.desk.browse.facts
+      type: queries
+    - id: rel.gv.legend-read
+      from: present.canvas.legend
+      to: state.desk.browse.facts
+      type: queries
+    - id: rel.gv.canvas-select
+      from: present.canvas.flow
+      to: state.desk.browse.actions
+      type: commands
+    - id: rel.r8.facts-layout-runner
+      from: state.desk.browse.facts
+      to: state.layout.runner
+      type: queries
+    - id: rel.gv.desk-facts-intent
+      from: state.desk.browse.facts
+      to: model.intent.check
+      type: queries
+    - id: rel.r14.facts-projector
+      from: state.desk.browse.facts
+      to: model.projector
+      type: queries
+    - id: rel.p2.flow-step
+      from: present.canvas.flow
+      to: state.desk.browse.actions
+      type: commands
+    - id: rel.p2.flow-calls
+      from: present.canvas.flow
+      to: state.desk.browse.projection
+      type: queries
+    - id: rel.p8.projection-pairs
+      from: state.desk.browse.projection
+      to: model.scenario-semantics
+      type: queries
+    - id: rel.p7.flow-file
+      from: present.canvas.flow
+      to: state.desk.browse.files
+      type: queries
+    - id: rel.p7.modtree-file
+      from: present.nav-tree.modules
+      to: state.desk.browse.files
+      type: queries
