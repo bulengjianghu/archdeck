@@ -49,9 +49,9 @@ test('用例 1、DL-20、LY-11：进入草图画布——对话自动打开并�
   const { restore } = await sketchOn(page, 'zz-e2e-w2-layout')
   try {
     await expect(activeTab(page, 0)).toContainText('对话')
-    await expect(dialogue(page).getByTestId('anchor-bar')).toContainText('当前张 DeskState')
+    await expect(dialogue(page).getByTestId('anchor-chip')).toContainText('当前张 DeskState')
     // DL-72：草图里「改 / 问」合一，没有切换与徽标
-    await expect(dialogue(page).getByTestId('mode-badge')).toHaveCount(0)
+    await expect(dialogue(page).getByTestId('mode-pick')).toHaveCount(0)
     await expect(views(page).locator('[data-group="1"] .sk-panel')).toBeVisible()
     const canvas = (await page.locator('.sketch-canvas').boundingBox())!
     // 右键「编辑字段…」：在「描述」标签的草图面板里出表单，画布宽度不变
@@ -60,7 +60,7 @@ test('用例 1、DL-20、LY-11：进入草图画布——对话自动打开并�
     expect((await page.locator('.sketch-canvas').boundingBox())!.width).toBe(canvas.width)
     await expect(page.locator('[data-testid="sketch-module-form"]')).toBeVisible()
     // 选中框后锚点条带上框
-    await expect(dialogue(page).getByTestId('anchor-bar')).toContainText('当前张 DeskState · ')
+    await expect(dialogue(page).getByTestId('anchor-chip')).toContainText('当前张 DeskState · ')
   } finally {
     await restore()
   }
@@ -269,19 +269,24 @@ test('DL-72 改 / 问合一、DL-21：提问只回答不改图；AI 想挪已有
     await expect(cards(page)).toContainText('moveNode', { timeout: LOAD_BUDGET })
     await expect(dialogue(page).getByTestId('msg-error')).toHaveCount(0)
     await expect(page.locator('.info-bar .dirty')).toHaveCount(0)
-    // X30（第二十三轮补丁 C23）：什么都没落——这一轮顶部醒目标「未生效」
-    await expect(dialogue(page).getByTestId('msg-agent').last().getByTestId('proposal-effect')).toHaveAttribute('data-effect', 'none')
-    // X29、X30：一张没落、其他张照常——「部分生效」标在回答之前，提议卡列出没落的那一张（根）
+    // X30、DA-24（第二十四轮 R9）：什么都没落——提议卡是「没落」卡，折叠行标「没落」
+    const none = dialogue(page).getByTestId('msg-agent').last().getByTestId('proposal-card')
+    await expect(none).toHaveAttribute('data-effect', 'none')
+    await expect(none).toContainText('没落')
+    await expect(dialogue(page).getByTestId('turn').last().getByTestId('turn-result')).toHaveText('没落')
+    // X29、DA-24：一张没落、其他张照常——「部分生效」写进提议卡的类别行与「没落」分项，卡在回答之后；折叠行标「部分生效」
     const card = await round(page, '#sheet-fail 加一个框')
     const msg = dialogue(page).getByTestId('msg-agent').last()
-    await expect(msg.getByTestId('proposal-effect')).toHaveAttribute('data-effect', 'partial')
+    await expect(msg.getByTestId('proposal-card')).toHaveAttribute('data-effect', 'partial')
+    await expect(msg.getByTestId('proposal-card')).toContainText('1 张没落')
     await expect(card.getByTestId('proposal-failed')).toContainText('「根」那张')
     await expect(card.getByTestId('proposal-failed')).toContainText('rel.zz-not-there')
+    await expect(dialogue(page).getByTestId('turn').last().getByTestId('turn-result')).toHaveText('部分生效')
     const order = await msg.evaluate(el => {
-      const all = [...el.querySelectorAll('[data-testid="proposal-effect"], [data-testid="answer-card"]')]
+      const all = [...el.querySelectorAll('[data-testid="proposal-card"], [data-testid="answer-card"]')]
       return all.map(x => x.getAttribute('data-testid'))
     })
-    expect(order).toEqual(['proposal-effect', 'answer-card'])
+    expect(order).toEqual(['answer-card', 'proposal-card'])
     await expect(page.locator('.info-bar .dirty')).toHaveCount(1)
   } finally {
     await restore()

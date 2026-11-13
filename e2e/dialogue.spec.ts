@@ -27,8 +27,8 @@ test('验收 13：点「讨论 ›」打开对话；假 agent 回带引用的问
   await openDesk(page, '/p/h5p-arch-desk?sel=m:state')
   await discuss(page).click()
   await expect(activeTab(page, 1)).toContainText('对话')
-  await expect(dialogue(page).getByTestId('anchor-bar')).toContainText('视图状态层')
-  await expect(dialogue(page).getByTestId('mode-badge')).toHaveText('只问')
+  await expect(dialogue(page).getByTestId('anchor-chip')).toContainText('视图状态层')
+  await expect(dialogue(page).getByTestId('mode-pick')).toHaveText('问 ▾')
 
   await say(page, '为什么这样分？')
   const card = dialogue(page).getByTestId('answer-card')
@@ -43,7 +43,7 @@ test('验收 13：点「讨论 ›」打开对话；假 agent 回带引用的问
   await expect.poll(() => query(page).get('sel')).toBe('m:model')
   // LY-16：选中不再自动打开理解页，对话标签留在前面（资料标签不跟随主语）
   await expect(activeTab(page, 1)).toHaveAttribute('data-doc', 'dlg')
-  await expect(dialogue(page).getByTestId('anchor-bar')).toContainText('模型层')
+  await expect(dialogue(page).getByTestId('anchor-chip')).toContainText('模型层')
   expect(await dialogue(page).getByTestId('dialogue-log').innerText()).toBe(transcript)
 
   // 单击引用：画布回到被引用的模块
@@ -120,8 +120,10 @@ test.describe('验收 14：重讲', () => {
     await expect(facts).toBeVisible()
     const factsBefore = await facts.innerText()
     await discuss(page).click()
-    await dialogue(page).getByRole('button', { name: '重讲', exact: true }).click()
-    await expect(dialogue(page).getByTestId('mode-badge')).toHaveText('只动讲法')
+    // DA-23：当前版本上的模式在输入框页脚「问 ▾」里切
+    await dialogue(page).getByTestId('mode-pick').click()
+    await dialogue(page).getByRole('menuitemradio', { name: '重讲' }).click()
+    await expect(dialogue(page).getByTestId('mode-pick')).toHaveText('重讲 ▾')
 
     // 含事实改动：整轮拒绝，文件不动
     await say(page, '#renarrate-facts 顺手把职责改短')

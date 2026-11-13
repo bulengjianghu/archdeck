@@ -3,21 +3,33 @@
  * 交给人（DL-63，ADR-0066）：AI 做不了、要人做的事列成待办，每条带「去做」——草图（挂载点）打开那一张、模块在画布上定位
  * （草图里切到它所在的那一张并选中），文件路径与命令复制到剪贴板。勾选只在本次会话里（提醒自己做过了），不落盘；
  * 勾选记在编辑分组（desk.edit.handoffDone），「改动」标签的认可前检查单按它数还没勾的（LY-18）。
+ * 第二十四轮 R9（DA-23）：紧凑卡，紫色点；类别行「需要你做的事 · N 件」，结论一句话，分项是勾选项 + 文件 / 命令 + 「去做 ›」。
  */
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useDesk } from '@/state/inject'
 import { handoffKey } from '@/state/desk/edit/checklist'
-import type { DialogueEntry } from '@/state/desk/dialogue'
+import { firstSentence, type DialogueEntry } from '@/state/desk/dialogue'
+import CompactCard from './CompactCard.vue'
 
 type AgentBlock = Extract<DialogueEntry, { role: 'agent' }>['blocks'][number]
 type Handoff = Extract<AgentBlock, { kind: 'handoff' }>
 type Item = Handoff['items'][number]
 
-defineProps<{ block: Handoff }>()
+const props = defineProps<{ block: Handoff }>()
 const desk = useDesk()
 const e = desk.edit
 const isDone = (it: Item) => e.handoffDone.value.has(handoffKey(it))
 const note = ref('')
+const conclusion = computed(() => {
+  const list = props.block.items
+  const open = list.filter(it => !isDone(it)).length
+  // 一件时取它的第一句；第一句就是全文（会重复一遍）时给一句概括
+  if (list.length === 1) {
+    const f = firstSentence(list[0].text)
+    if (f.length < list[0].text.trim().length) return f
+  }
+  return open ? `${open} 件 AI 做不了、要你来做的事，做完勾上。` : '都做完了。'
+})
 /** DL-70：目标草稿——「采纳为目标」写 design.yaml（登记指纹）；只在起草中 */
 const adopted = ref<Record<number, string>>({})
 const canAdopt = () => !!desk.record.design && !e.statusLock.value
@@ -64,84 +76,87 @@ async function go(it: Item) {
 </script>
 
 <template>
-  <div class="card handoff" data-testid="handoff-card">
-    <p class="head">需要你做的事 <span class="muted">（AI 做不了）</span></p>
-    <ul>
-      <li v-for="(it, n) in block.items" :key="n" :class="{ done: isDone(it) }" data-testid="handoff-item">
+  <CompactCard kind="handoff" :label="`需要你做的事 · ${block.items.length} 件`" class="handoff" data-testid="handoff-card">
+    {{ conclusion }}
+    <template #body>
+      <div v-for="(it, n) in block.items" :key="n" class="item" :class="{ done: isDone(it) }" data-testid="handoff-item">
         <label class="todo">
           <input type="checkbox" :checked="isDone(it)" @change="e.toggleHandoff(handoffKey(it), ($event.target as HTMLInputElement).checked)" />
-          <span>{{ it.text }}</span>
+          <span class="tx">{{ it.text }}</span>
         </label>
-        <code v-if="it.command || it.file" class="where">{{ it.command ?? it.file }}</code>
-        <button v-if="label(it)" class="link" data-testid="handoff-go" @click="go(it)">去做 · {{ label(it) }} ›</button>
+        <div v-if="it.command || it.file || label(it)" class="where">
+          <code v-if="it.command || it.file">{{ it.command ?? it.file }}</code>
+          <button v-if="label(it)" class="linkbtn" data-testid="handoff-go" @click="go(it)">去做 · {{ label(it) }} ›</button>
+        </div>
         <details v-if="it.goal" class="goal" data-testid="handoff-goal" open>
           <summary>目标草稿</summary>
           <pre>{{ it.goal }}</pre>
           <button v-if="canAdopt() && !adopted[n]?.startsWith('已')" class="small" data-testid="handoff-adopt" @click="adopt(n, it)">采纳为目标</button>
           <span v-if="adopted[n]" class="muted small">{{ adopted[n] }}</span>
         </details>
-      </li>
-    </ul>
-    <p v-if="note" class="muted small">{{ note }}</p>
-  </div>
+      </div>
+      <p v-if="note" class="muted small">{{ note }}</p>
+    </template>
+  </CompactCard>
 </template>
 
 <style scoped>
-.goal {
-  margin: 4px 0 2px 20px;
-}
-.goal pre {
-  margin: 4px 0;
-  padding: 6px 8px;
-  white-space: pre-wrap;
-  font: inherit;
-  font-size: 12px;
-  background: var(--surface-2);
-  border-radius: 6px;
-}
-.card {
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-left: 3px solid var(--warning, var(--accent));
-  border-radius: 8px;
-  background: var(--surface);
-  font-size: 12.5px;
-}
-.head {
-  margin: 0 0 4px;
-  font-weight: 600;
-}
-ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
+.item {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 2px;
 }
+
+.item + .item {
+  margin-top: 4px;
+}
+
 .todo {
   display: flex;
-  gap: 6px;
-  align-items: baseline;
+  align-items: flex-start;
+  gap: 8px;
 }
-li.done .todo span {
+
+.todo input {
+  margin-top: 3px;
+  accent-color: var(--accent);
+}
+
+.tx {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text);
+}
+
+.item.done .tx {
   color: var(--text-3);
   text-decoration: line-through;
 }
+
 .where {
-  display: block;
-  margin: 2px 0 0 20px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-left: 21px;
+}
+
+.where code {
   font-size: 11.5px;
   color: var(--text-2);
   word-break: break-all;
 }
-.link {
-  margin-left: 20px;
+
+.goal {
+  margin: 4px 0 2px 21px;
 }
+
 .muted {
   color: var(--text-3);
-  font-weight: normal;
 }
+
 .small {
   margin: 4px 0 0;
   font-size: 11.5px;

@@ -88,6 +88,11 @@ function conclusionOf(e: DialogueEntry): string {
   return e.text ? firstSentence(e.text) : '（没有文字回答）'
 }
 
+/** DL-69、DA-21：一轮的问题摘要——用户原话（空白压成一个空格，截到 MEMORY_LIMITS.chars）；只贴了图写「贴了 N 张图」。上下文包的最近几轮与对话标签的折叠行同用这一个 */
+export function questionOf(e: Extract<DialogueEntry, { role: 'user' }>): string {
+  return cut(e.input.text.trim() || (e.input.images.length ? `（贴了 ${e.input.images.length} 张图）` : ''))
+}
+
 /** DL-69：最近 n 轮（一问一答成一轮；还没回答的那一问不算）的问题与结论 */
 export function recentRounds(transcript: readonly DialogueEntry[], n: number = MEMORY_LIMITS.rounds): RecentRound[] {
   const out: RecentRound[] = []
@@ -95,8 +100,72 @@ export function recentRounds(transcript: readonly DialogueEntry[], n: number = M
     if (e.role !== 'user') return
     const reply = transcript[k + 1]
     if (!reply || reply.role === 'user') return
-    const question = e.input.text.trim() || (e.input.images.length ? `（贴了 ${e.input.images.length} 张图）` : '')
-    out.push({ question: cut(question), conclusion: cut(conclusionOf(reply)) })
+    out.push({ question: questionOf(e), conclusion: cut(conclusionOf(reply)) })
   })
   return out.slice(-n)
+}
+
+/**
+ * 对话标签按轮分组（DA-20、DA-21，第二十四轮 R9）：一句用户的话起一轮，之后的回答、出错、停止都归这一轮；第一句话之前的条目（恢复的）自成一轮、问题为空。
+ * 每轮给一行摘要：问题（与 DL-69 的最近几轮同源，questionOf）+ 结果（回答 / 改了 N 项 / 部分生效 / 没落 / 出错 / 已停止 / 重讲……）与色调。
+ */
+export type TurnTone = 'ok' | 'warn' | 'err' | ''
+export interface TurnView {
+  /** 这一轮在转录里的条目下标 [start, end) */
+  start: number
+  end: number
+  question: string
+  result: string
+  tone: TurnTone
+  /** 从设计目录恢复的一轮（DL-51）：不是本次打开页面后才说的 */
+  restored: boolean
+}
+
+/** DA-21：一轮的结果（看这一轮最后一个回答 / 出错 / 停止条目；还没回答时为空） */
+export function turnResult(entries: readonly DialogueEntry[]): { result: string; tone: TurnTone } {
+  const last = [...entries].reverse().find(e => e.role !== 'user')
+  if (!last) return { result: '', tone: '' }
+  if (last.role === 'error') return { result: '出错', tone: 'err' }
+  if (last.role === 'stopped') return { result: '已停止', tone: '' }
+  if (last.role !== 'agent') return { result: '', tone: '' }
+  const o = last.outcome
+  if (o && 'kind' in o && o.kind === 'proposal') {
+    if (!o.applied) return { result: '没落', tone: 'warn' }
+    if (o.failed?.length || o.skipped?.length) return { result: '部分生效', tone: 'warn' }
+    return { result: `改了 ${o.numbers.length} 项`, tone: 'ok' }
+  }
+  if (o && 'kind' in o && o.kind === 'record') return { result: `记了 ${o.record.written.length} 条`, tone: 'ok' }
+  if (o && !('kind' in o)) return o.applied ? { result: '重讲了题解', tone: 'ok' } : { result: '重讲被拒', tone: 'warn' }
+  const kinds = new Set(last.blocks.map(b => b.kind))
+  if (kinds.has('edit')) return { result: '改动（已随设计保存）', tone: 'ok' }
+  const answer = last.blocks.find(b => b.kind === 'answer')
+  if (answer?.kind === 'answer') return { result: answer.options?.length ? `回答 · ${answer.options.length} 个方案` : '回答', tone: '' }
+  if (kinds.has('explainer')) return { result: '图解', tone: '' }
+  if (kinds.has('diagram')) return { result: '图', tone: '' }
+  if (kinds.has('digest')) return { result: '梳理卡', tone: '' }
+  if (kinds.has('handoff')) return { result: '需要你做的事', tone: '' }
+  if (kinds.has('invalid')) return { result: '没读懂', tone: 'warn' }
+  return { result: '回答', tone: '' }
+}
+
+export function turnsOf(transcript: readonly DialogueEntry[]): TurnView[] {
+  const out: TurnView[] = []
+  transcript.forEach((e, k) => {
+    if (e.role === 'user' || !out.length)
+      out.push({ start: k, end: k + 1, question: e.role === 'user' ? questionOf(e) : '', result: '', tone: '', restored: false })
+    else out[out.length - 1].end = k + 1
+  })
+  for (const t of out) {
+    const entries = transcript.slice(t.start, t.end)
+    Object.assign(t, turnResult(entries), { restored: entries.some(e => (e.role === 'agent' || e.role === 'user') && !!e.restored) })
+  }
+  return out
+}
+
+/**
+ * DA-22：哪些轮展开——最近 MEMORY_LIMITS.rounds 轮（与上下文包带的最近几轮同一个数），以及本次打开页面后才说的轮（不是从设计目录恢复的）；
+ * 其余折成一行摘要。人单击折叠行后以人的为准（呈现层记）。
+ */
+export function openTurns(turns: readonly TurnView[], n: number = MEMORY_LIMITS.rounds): boolean[] {
+  return turns.map((t, k) => k >= turns.length - n || !t.restored)
 }

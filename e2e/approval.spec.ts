@@ -119,7 +119,7 @@ test('用例 9：认可——总览列出全设计改动与影响面，确认后
   expect((await shown(page))['state.desk.edit.session']).toEqual(before)
   await expect(bar(page).locator('.dirty')).toHaveCount(0)
   // 对话只问（草图里没有模式切换，DL-72），提示「回到起草」
-  await expect(dialogue(page).getByTestId('mode-badge')).toHaveCount(0)
+  await expect(dialogue(page).getByTestId('mode-pick')).toHaveCount(0)
   await expect(dialogue(page).getByTestId('dialogue-lock')).toContainText('回到起草')
 
   // 当前版本重新生成（这里直接写一份描述代替）：不点任何按钮，做到的项打 ✓

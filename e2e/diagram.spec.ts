@@ -40,7 +40,7 @@ test('DL-40–DL-43 草图里：画一张图讲拆分后怎么运作——卡上
     // 单击图里的框：当前张上那个框被选中，锚点条带上它；资料区不动
     await boxes.nth(1).locator('rect').click()
     await expect(graphNode(page, id).locator('.sk-node')).toHaveClass(/selected/)
-    await expect(dialogue(page).getByTestId('anchor-bar')).toContainText('当前张 DeskState · ')
+    await expect(dialogue(page).getByTestId('anchor-chip')).toContainText('当前张 DeskState · ')
     await expect(activeTab(page, 0)).toContainText('对话')
 
     // 存为设计说明：图随文字写进 notes/，预览里有图

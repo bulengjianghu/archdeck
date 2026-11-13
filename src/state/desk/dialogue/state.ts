@@ -55,7 +55,13 @@ export function mergeRecord(proposal: ProposalOutcome | undefined, server: unkno
 export type { ProposalOutcome, TranscriptRecord }
 
 export type DialogueEntry =
-  | { id: string; role: 'user'; anchor: Anchor; input: DialogueInput }
+  | {
+      id: string
+      role: 'user'
+      anchor: Anchor
+      input: DialogueInput
+      /** DL-51、DA-22：从设计目录恢复的一轮的提问（折叠时不算本次打开后说的） */ restored?: true
+    }
   | {
       id: string
       role: 'agent'
@@ -110,7 +116,7 @@ export function transcriptEntries(
   const out: DialogueEntry[] = []
   records.forEach((r, k) => {
     const anchor = r.request.anchor
-    out.push({ id: `r${k}u`, role: 'user', anchor, input: { text: r.request.text, mode: r.request.mode, images: r.request.images ?? [] } })
+    out.push({ id: `r${k}u`, role: 'user', anchor, input: { text: r.request.text, mode: r.request.mode, images: r.request.images ?? [] }, restored: true })
     const res = r.result
     if (res.type === 'done') {
       // DL-74：旧读法记成 invalid 的问答卡按今天的读法再读一次

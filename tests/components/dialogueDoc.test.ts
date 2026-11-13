@@ -48,7 +48,7 @@ async function setup() {
     push({ turn: run.status === 'running' ? run.turn : '', type: 'done', blocks, ...(used ? { agent: used } : {}) })
     await flushPromises()
   }
-  return { desk, wrapper, answer }
+  return { desk, wrapper, answer, push: (e: AgentPush) => push(e) }
 }
 
 enableAutoUnmount(afterEach)
@@ -125,8 +125,11 @@ describe('DL-58 画成设计稿（当前版本上）', () => {
         ],
       },
     ])
+    // DA-23：方案逐条成行（编号、短名、做法），每行一个「画成设计稿」
+    const rows = wrapper.findAll('[data-testid="answer-option"]')
+    expect(rows.map(r => r.text())).toEqual(['1方案 A拆成两块 画成设计稿', '2方案 B合成一块 画成设计稿'])
     const btns = wrapper.findAll('[data-testid="draw-option"]')
-    expect(btns.map(b => b.text())).toEqual(['画成设计稿 · 方案 A', '画成设计稿 · 方案 B'])
+    expect(btns.map(b => b.text())).toEqual(['画成设计稿', '画成设计稿'])
     await btns[1].trigger('click')
     expect(newDesignRequest.value?.draw).toMatch(/^按「方案 B」画成设计稿：合成一块/)
     closeNewDesign()
@@ -141,5 +144,61 @@ describe('DL-59 模型与推理强度可见', () => {
     expect(wrapper.find('[data-testid="agent-used"]').exists()).toBe(false)
     await answer([{ kind: 'answer', parts: [{ text: 'y' }] }], { model: 'claude-opus-5-5', effort: 'high' })
     expect(wrapper.get('[data-testid="agent-used"]').text()).toBe('opus-5-5 · high')
+  })
+})
+
+describe('DA-20、DA-23 对话的版式（第二十四轮 R9）', () => {
+  it('按轮分组：每轮一行摘要（问题 + 结果）；单击折叠行收起这一轮、再单击展开', async () => {
+    const { wrapper, answer } = await setup()
+    await answer([{ kind: 'answer', parts: [{ text: '因为按读写切。' }] }])
+    const turn = wrapper.get('[data-testid="turn"]')
+    expect(turn.get('[data-testid="turn-fold"]').text()).toContain('为什么这样分？')
+    expect(turn.get('[data-testid="turn-result"]').text()).toBe('回答')
+    await turn.get('[data-testid="turn-fold"]').trigger('click')
+    expect(wrapper.find('[data-testid="answer-card"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="turn"]').attributes('data-open')).toBe('false')
+    await wrapper.get('[data-testid="turn-fold"]').trigger('click')
+    expect(wrapper.find('[data-testid="answer-card"]').exists()).toBe(true)
+  })
+
+  it('用户消息：当时的锚点是气泡里一行小字，不标模式；AI 回答不套卡', async () => {
+    const { wrapper, answer } = await setup()
+    await answer([{ kind: 'answer', parts: [{ text: '答。' }] }])
+    const u = wrapper.get('[data-testid="msg-user"]')
+    expect(u.get('.at').text()).toBe('@ 核心')
+    expect(u.find('.tag').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="answer-card"]').classes()).not.toContain('card')
+  })
+
+  it('锚点是输入框左上的「@ 模块」芯片（没有粘顶的锚点条）；当前版本上的模式「问 ▾」与模型在页脚，菜单里切到「重讲」', async () => {
+    const { desk, wrapper } = await setup()
+    expect(wrapper.find('[data-testid="anchor-bar"]').exists()).toBe(false)
+    const chip = wrapper.get('.composer [data-testid="anchor-chip"]')
+    expect(chip.text()).toBe('@核心')
+    const foot = wrapper.get('.composer .foot')
+    expect(foot.get('[data-testid="mode-pick"]').text()).toBe('问 ▾')
+    expect(foot.get('[data-testid="agent-profile"]').text()).toBe('opus-5-5 · high')
+    await foot.get('[data-testid="mode-pick"]').trigger('click')
+    const items = wrapper.findAll('[role="menuitemradio"]')
+    expect(items.map(b => b.text())).toEqual(['问', '重讲'])
+    await items[1].trigger('click')
+    expect(desk.dialogue.state.value.mode).toBe('renarrate')
+    expect(wrapper.get('[data-testid="mode-pick"]').text()).toBe('重讲 ▾')
+  })
+
+  it('出错是紧凑卡：结论说人话，原始报错收进「原文」；「重发」把这一轮的原话再发一次', async () => {
+    const { desk, wrapper, push } = await setup()
+    desk.dialogue.send({ text: '再说一遍', mode: 'ask', images: [] })
+    const run = desk.dialogue.state.value.run
+    push({ turn: run.status === 'running' ? run.turn : '', type: 'error', message: 'claude 起不来：ENOENT' })
+    await flushPromises()
+    const card = wrapper.get('[data-testid="msg-error"]')
+    expect(card.attributes('data-kind')).toBe('error')
+    expect(card.text()).toContain('这一轮出错，什么都没落')
+    expect(card.get('details pre').text()).toBe('claude 起不来：ENOENT')
+    expect(wrapper.get('[data-testid="turn-result"]').text()).toBe('出错')
+    await card.get('[data-testid="dialogue-resend"]').trigger('click')
+    const users = desk.dialogue.state.value.transcript.filter(e => e.role === 'user')
+    expect(users.map(e => (e.role === 'user' ? e.input.text : ''))).toEqual(['再说一遍', '再说一遍'])
   })
 })

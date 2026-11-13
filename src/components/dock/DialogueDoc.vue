@@ -9,15 +9,20 @@
  * 梳理卡旁「按这张图起草」；问答卡「存为设计说明」。问答卡给了可画的方案时每个方案一个「画成设计稿」（DA-14、DL-58，第二十三轮）。
  * 输入框上方「模式」一行显示这个模式用的模型与推理强度，每条回答末尾小字写这一轮实际用的（DA-15、DL-59，第二十三轮）。
  * 机制图（波 4 T4.0，DL-40–DL-43）：回答里的图块由 DiagramBlock 内联显示（被拒的只出原因），存为设计说明时随文字一起存。
+ * 第二十四轮 R9（DA-20–DA-24，ADR-0071，参照 Claude Code）：按轮分组，每轮一行摘要（问题 + 结果，与上下文包的最近几轮同源），最近 3 轮与本次打开后说的轮展开、
+ * 其余折叠，页头「全部展开」；用户消息淡底贴右、宽随内容，锚点是气泡里一行小字；AI 回答是正文不套卡；提议、需要你做的事、没落、出错同一种紧凑卡，
+ * 「部分生效」并进提议卡（不再在回答之前另起横条、卡片回到回答之后）；锚点从粘顶条改为输入框左上的「@ 模块」芯片；模式（当前版本上「问 ▾」）与模型
+ * 进输入框页脚小字，贴图、发送 / 停止在框内。只改展示，不改协议与读法。
  */
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useDesk } from '@/state/inject'
-import type { CiteView, DialogueEntry, ImageAttachment } from '@/state/desk/dialogue'
+import { openTurns, turnsOf, type CiteView, type DialogueEntry, type ImageAttachment } from '@/state/desk/dialogue'
 import Markdown from '@/components/panel/Markdown.vue'
 import { canDesignAt, openNewDesign } from '@/components/edit/designHere'
 import DiagramBlock from './DiagramBlock.vue'
 import ExplainerBlockCard from './ExplainerBlockCard.vue'
 import ProposalCard from './ProposalCard.vue'
+import CompactCard from './CompactCard.vue'
 import HandoffCard from './HandoffCard.vue'
 import RecordLines from './RecordLines.vue'
 
@@ -34,19 +39,19 @@ const isModule = computed(() => s.value.anchor.kind === 'module')
 /** 草图画布里只有一个输入框（DL-72，模式由锁定决定）；当前版本上：「问 / 重讲」 */
 const inSketch = computed(() => s.value.perspective === 'sketch')
 const mode = computed(() => (inSketch.value ? s.value.mode : isModule.value ? s.value.mode : 'ask'))
-const BADGE = { ask: '只问', renarrate: '只动讲法', edit: '可改' } as const
+/** 当前版本上的模式（页脚「问 ▾」） */
+const MODE_TEXT = { ask: '问', renarrate: '重讲', edit: '改' } as const
+const modeMenu = ref(false)
+function pickMode(m: 'ask' | 'renarrate') {
+  dlg.dispatch({ type: 'setMode', mode: m })
+  modeMenu.value = false
+}
 /** DL-59：当前模式用的模型与推理强度 */
 const profile = computed(() => dlg.profile(mode.value))
 /** DL-59：一轮回答实际用的模型与强度（短写；继承本机的强度不写） */
 const usedText = (a: { model?: string; effort?: string } | undefined) => (a ? [a.model?.replace(/^claude-/, ''), a.effort].filter(Boolean).join(' · ') : '')
 type Outcome = NonNullable<Extract<DialogueEntry, { role: 'agent' }>['outcome']>
 const proposal = (o: Outcome | undefined) => (o && 'kind' in o && o.kind === 'proposal' ? o : null)
-/** X30：改动生效了多少——全部落了 / 部分（有张没落、有条没收下）/ 没落 */
-const effectOf = (o: Outcome | undefined): 'full' | 'partial' | 'none' => {
-  const p = proposal(o)
-  if (!p || !p.applied) return 'none'
-  return p.failed?.length || p.skipped?.length ? 'partial' : 'full'
-}
 const renarrated = (o: Outcome | undefined) => (o && !('kind' in o) ? o : null)
 /** DL-67：只写了设计记录的一轮 */
 const recordOnly = (o: Outcome | undefined) => (o && 'kind' in o && o.kind === 'record' ? o.record : null)
@@ -152,9 +157,10 @@ function onPaste(e: ClipboardEvent) {
   e.preventDefault()
   void addFiles(files)
 }
+const canSend = computed(() => !!draft.value.trim() || images.value.length > 0)
 function send() {
   const text = draft.value
-  if (!text.trim() && !images.value.length) return
+  if (!canSend.value) return
   dlg.send({ text, mode: mode.value, images: images.value })
   images.value = []
 }
@@ -182,183 +188,224 @@ const INVALID_TEXT: Record<string, string> = {
   explainer: '图解没写成',
   '': '有一行不是协议，已丢',
 }
+
+// ── DA-20–DA-22：按轮分组与折叠（人单击折叠行后以人的为准）──
+const turns = computed(() => {
+  const list = turnsOf(s.value.transcript)
+  const open = openTurns(list)
+  return list.map((t, k) => ({
+    ...t,
+    key: s.value.transcript[t.start].id,
+    auto: open[k],
+    entries: s.value.transcript.slice(t.start, t.end).map((e, j) => ({ e, i: t.start + j })),
+  }))
+})
+const userOpen = reactive<Record<string, boolean>>({})
+const isOpen = (t: { key: string; auto: boolean }) => userOpen[t.key] ?? t.auto
+const folded = computed(() => turns.value.filter(t => !isOpen(t)).length)
+const anyAutoFolded = computed(() => turns.value.some(t => !t.auto))
+function toggleAll() {
+  const open = folded.value > 0
+  for (const t of turns.value) userOpen[t.key] = open || t.auto
+}
+/** 这一轮改动块的一句话（提议卡的结论行） */
+const editSummary = (e: Extract<DialogueEntry, { role: 'agent' }>) => {
+  const b = e.blocks.find(x => x.kind === 'edit')
+  return b && b.kind === 'edit' ? b.summary : undefined
+}
+/** 出错卡的「重发」：把这一轮用户的那句话（与图）再发一次 */
+function resend(start: number) {
+  const u = s.value.transcript[start]
+  if (u?.role === 'user') dlg.send({ text: u.input.text, mode: u.input.mode, images: u.input.images })
+}
 const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '超时，视同停止：这一轮什么都没落' }
 </script>
 
 <template>
   <div class="dialogue" data-testid="dialogue">
-    <!-- DA-2：锚点条粘顶 -->
-    <header class="anchor-bar" data-testid="anchor-bar">
-      <span class="lbl">锚点</span>
-      <button class="link anchor" :title="`定位到${anchorLabel(s.anchor)}`" :disabled="s.anchor.kind === 'none'" @click="locate(s.anchor)">
-        <span class="kind">{{ anchorKind(s.anchor) }}</span
-        >{{ anchorLabel(s.anchor) }}
-      </button>
-    </header>
-
     <div ref="log" class="log" data-testid="dialogue-log">
-      <p v-if="!s.transcript.length && !running" class="empty">
-        问这个系统：为什么这样分、改它牵动谁、这条线为什么是通知……答案引用描述原文，单击定位。<br />对题解不满意，切到「重讲」说怎么讲。
+      <!-- DA-22：有折叠的旧轮时，页头「全部展开」 -->
+      <p v-if="anyAutoFolded" class="log-head">
+        <button class="link" data-testid="expand-all" @click="toggleAll">{{ folded ? `全部展开（${folded} 轮折叠）` : '收起旧轮' }}</button>
       </p>
-      <template v-for="(e, i) in s.transcript" :key="e.id">
-        <div v-if="e.role === 'user'" class="msg user" data-testid="msg-user">
-          <button class="link at" :title="`当时的锚点：${anchorLabel(e.anchor)}，单击定位`" @click="locate(e.anchor)">@{{ anchorLabel(e.anchor) }}</button>
-          <span v-if="e.input.mode === 'renarrate'" class="tag">重讲</span>
-          <p class="text">{{ e.input.text }}</p>
-          <div v-if="e.input.images.length && !hasDigest(s.transcript[i + 1] ?? e)" class="thumbs">
-            <img v-for="(img, k) in e.input.images" :key="k" :src="img.dataUrl" :alt="img.name" />
-          </div>
-        </div>
-        <div v-else-if="e.role === 'agent'" class="msg agent" data-testid="msg-agent">
-          <!-- X30（第二十三轮补丁 C23）：改动没全落时，回答之前醒目标「未生效 / 部分生效」，提议卡（原因）放在回答前面 -->
-          <template v-if="proposal(e.outcome) && effectOf(e.outcome) !== 'full'">
-            <p class="effect" :class="effectOf(e.outcome)" data-testid="proposal-effect" :data-effect="effectOf(e.outcome)">
-              <strong>{{ effectOf(e.outcome) === 'none' ? '未生效' : '部分生效' }}</strong>
-              <span>{{
-                effectOf(e.outcome) === 'none'
-                  ? '这一轮的改动没落到草图上；下面的回答是应用之前写的，以这里为准'
-                  : '这一轮有改动没落到草图上；下面的回答是应用之前写的，以这里为准'
-              }}</span>
-            </p>
-            <ProposalCard :outcome="proposal(e.outcome)!" :busy="running" :restored="!!e.restored" />
-          </template>
-          <template v-for="(b, k) in e.blocks" :key="k">
-            <!-- DA-3：问答卡 -->
-            <div v-if="b.kind === 'answer'" class="card answer" data-testid="answer-card">
-              <!-- DL-56：段落按 Markdown 渲染；「推断」是段首的小标签；引用折叠成一行「模块 · 字段」，点开看原文 -->
-              <div v-for="(p, j) in b.parts" :key="j" class="part" :class="{ inferred: p.inferred }" data-testid="answer-part">
-                <div class="part-body">
-                  <span v-if="p.inferred" class="tag infer" data-testid="inferred">推断</span>
-                  <Markdown class="part-text" :text="p.text" />
-                </div>
-                <ul v-if="citeViews(p.cites).length" class="cites">
-                  <li v-for="(cv, n) in citeViews(p.cites)" :key="n" class="cite-row">
-                    <button class="cite" data-testid="cite" :data-module="cv.module" :title="`${cv.name} · 单击定位`" @click="openCite(cv.cite)">
-                      {{ cv.name }}
-                    </button>
-                    <span class="muted"> · {{ cv.label }}</span>
-                    <button
-                      class="link cite-toggle"
-                      data-testid="cite-toggle"
-                      :aria-expanded="!!openCites[`${e.id}:${k}:${j}:${n}`]"
-                      @click="toggleCite(`${e.id}:${k}:${j}:${n}`)"
-                    >
-                      {{ openCites[`${e.id}:${k}:${j}:${n}`] ? '收起' : '原文' }}
-                    </button>
-                    <blockquote v-if="openCites[`${e.id}:${k}:${j}:${n}`]" class="cite-text" data-testid="cite-text">{{ cv.text }}</blockquote>
-                  </li>
-                </ul>
+      <p v-if="!s.transcript.length && !running" class="empty">
+        问这个系统：为什么这样分、改它牵动谁、这条线为什么是通知……答案引用描述原文，单击定位。<br />对题解不满意，在下面「问 ▾」里切到「重讲」说怎么讲。
+      </p>
+      <section v-for="t in turns" :key="t.key" class="turn" :class="{ collapsed: !isOpen(t) }" data-testid="turn" :data-open="isOpen(t)">
+        <!-- DA-21：每轮一行摘要（问题首句 + 结果） -->
+        <button class="fold" data-testid="turn-fold" :aria-expanded="isOpen(t)" @click="userOpen[t.key] = !isOpen(t)">
+          <span class="caret">{{ isOpen(t) ? '▾' : '▸' }}</span>
+          <span class="q">{{ t.question || '（从设计恢复的一轮）' }}</span>
+          <span class="r" :class="t.tone" data-testid="turn-result">{{ t.result }}</span>
+        </button>
+        <template v-if="isOpen(t)">
+          <template v-for="{ e, i } in t.entries" :key="e.id">
+            <div v-if="e.role === 'user'" class="msg user" data-testid="msg-user">
+              <button class="at" :title="`当时的锚点：${anchorLabel(e.anchor)}，单击定位`" @click="locate(e.anchor)">@ {{ anchorLabel(e.anchor) }}</button>
+              <p class="text">{{ e.input.text }}</p>
+              <div v-if="e.input.images.length && !hasDigest(s.transcript[i + 1] ?? e)" class="thumbs">
+                <img v-for="(img, k) in e.input.images" :key="k" :src="img.dataUrl" :alt="img.name" />
               </div>
-              <!-- DA-14、DL-58：可画的方案，每个一个「画成设计稿」 -->
-              <p v-if="b.options?.length && canDraw" class="card-actions options" data-testid="answer-options">
-                <button
-                  v-for="(o, n) in b.options"
-                  :key="n"
-                  class="opt"
-                  data-testid="draw-option"
-                  :title="`画成设计稿：${o.plan}`"
-                  :disabled="running && !inSketch"
-                  @click="draw(e, k, n)"
-                >
-                  画成设计稿 · {{ o.label }}
-                </button>
-                <span v-if="drawNote[`${e.id}:${k}`]" class="muted">{{ drawNote[`${e.id}:${k}`] }}</span>
-              </p>
-              <p v-if="inSketch && desk.notes.design" class="card-actions">
-                <span v-if="saved[`${e.id}:${k}`]" class="muted" data-testid="note-saved">{{ saved[`${e.id}:${k}`] }}</span>
-                <button v-else class="link" data-testid="save-note" title="存为设计说明：挂在设计下，标「目标态 · 未实现」" @click="saveNote(e, k)">
-                  存为设计说明 ›
-                </button>
-              </p>
             </div>
-            <!-- DA-12：没收下的一块（或不是协议的一行）——原位一行说明，原文可展开 -->
-            <!-- DL-75：读不了的问答卡按原文当 Markdown 显示、不折叠 -->
-            <div v-else-if="b.kind === 'invalid' && b.of === 'answer'" class="card answer fallback" data-testid="answer-fallback">
-              <p class="muted small">这段回答的格式没读懂，按原文显示</p>
-              <Markdown class="part-text" :text="dlg.answerFallback(b.raw)" />
-            </div>
-            <div v-else-if="b.kind === 'invalid'" class="card invalid" data-testid="block-invalid" :data-of="b.of ?? ''">
-              {{ INVALID_TEXT[b.of ?? ''] ?? INVALID_TEXT[''] }}<span class="muted">：{{ b.error }}</span>
-              <details class="raw" data-testid="block-raw">
-                <summary>看原文</summary>
-                <pre>{{ b.raw }}</pre>
-              </details>
-            </div>
-            <!-- DL-42：机制图（被拒的只出原因，文字照常） -->
-            <DiagramBlock v-else-if="b.kind === 'diagram' && dlg.diagram(e, k)" :view="dlg.diagram(e, k)!" :anchor="e.anchor" />
-            <!-- DL-84（R1）：图解块——写没写进设计，「打开」 -->
-            <ExplainerBlockCard v-else-if="b.kind === 'explainer'" :target="b.target" :turn="e.turn" :k="k" />
-            <!-- DA-7：梳理卡与照片并排 -->
-            <div v-else-if="b.kind === 'digest' && digest(b)" class="digest-row" data-testid="digest">
-              <div v-if="photosBefore(i).length" class="photos">
-                <img v-for="(img, n) in photosBefore(i)" :key="n" :src="img.dataUrl" :alt="img.name" data-testid="digest-photo" />
-              </div>
-              <div class="card digest">
-                <p class="head">
-                  梳理卡 · {{ digest(b)!.total }} 项<template v-if="digest(b)!.uncertain"> · {{ digest(b)!.uncertain }} 项不确定</template>
-                </p>
-                <section v-for="g in digest(b)!.groups" :key="g.key" class="grp" :data-group="g.key">
-                  <h4 :title="g.hint">
-                    {{ g.title }} <span class="n">{{ g.items.length }}</span>
-                  </h4>
-                  <ul>
-                    <li v-for="(it, n) in g.items" :key="n">
-                      {{ it.label }}
-                      <template v-if="it.modules.length"
-                        >→
-                        <template v-for="m in it.modules" :key="m.id"
-                          ><button v-if="m.known" class="link" :data-ref-module="m.id" @click="desk.revealModule(m.id)">{{ m.name }}</button
-                          ><span v-else class="muted">{{ m.id }}</span>
-                        </template></template
+            <div v-else-if="e.role === 'agent'" class="msg agent" data-testid="msg-agent">
+              <template v-for="(b, k) in e.blocks" :key="k">
+                <!-- DA-3：问答——正文直接排，不套卡 -->
+                <div v-if="b.kind === 'answer'" class="answer" data-testid="answer-card">
+                  <!-- DL-56：段落按 Markdown 渲染；「推断」是段首的小标签；引用折叠成一行「模块 · 字段」，点开看原文 -->
+                  <div v-for="(p, j) in b.parts" :key="j" class="part" :class="{ inferred: p.inferred }" data-testid="answer-part">
+                    <div class="part-body">
+                      <span v-if="p.inferred" class="tag infer" data-testid="inferred" title="AI 推断，不是描述原文">推断</span>
+                      <Markdown class="part-text" :text="p.text" />
+                    </div>
+                    <ul v-if="citeViews(p.cites).length" class="cites">
+                      <li v-for="(cv, n) in citeViews(p.cites)" :key="n" class="cite-row">
+                        <span class="muted">依据 </span>
+                        <button class="cite" data-testid="cite" :data-module="cv.module" :title="`${cv.name} · 单击定位`" @click="openCite(cv.cite)">
+                          {{ cv.name }}
+                        </button>
+                        <span class="muted"> · {{ cv.label }} · </span>
+                        <button
+                          class="link cite-toggle"
+                          data-testid="cite-toggle"
+                          :aria-expanded="!!openCites[`${e.id}:${k}:${j}:${n}`]"
+                          @click="toggleCite(`${e.id}:${k}:${j}:${n}`)"
+                        >
+                          {{ openCites[`${e.id}:${k}:${j}:${n}`] ? '收起' : '原文' }}
+                        </button>
+                        <blockquote v-if="openCites[`${e.id}:${k}:${j}:${n}`]" class="cite-text" data-testid="cite-text">{{ cv.text }}</blockquote>
+                      </li>
+                    </ul>
+                  </div>
+                  <!-- DA-14、DL-58：方案逐条成行，每行一个「画成设计稿」 -->
+                  <div v-if="b.options?.length" class="opts" data-testid="answer-options">
+                    <div v-for="(o, n) in b.options" :key="n" class="opt" data-testid="answer-option">
+                      <span class="n">{{ n + 1 }}</span>
+                      <span class="b"
+                        ><b>{{ o.label }}</b
+                        >{{ o.plan }}</span
                       >
-                      <span v-if="it.note" class="muted">· {{ it.note }}</span>
-                      <span v-if="it.uncertain" class="tag unsure" data-testid="uncertain">不确定</span>
-                    </li>
+                      <button
+                        v-if="canDraw"
+                        class="draw"
+                        data-testid="draw-option"
+                        :title="`画成设计稿：${o.plan}`"
+                        :disabled="running && !inSketch"
+                        @click="draw(e, k, n)"
+                      >
+                        画成设计稿
+                      </button>
+                    </div>
+                    <span v-if="drawNote[`${e.id}:${k}`]" class="muted small">{{ drawNote[`${e.id}:${k}`] }}</span>
+                  </div>
+                  <p v-if="inSketch && desk.notes.design" class="card-actions">
+                    <span v-if="saved[`${e.id}:${k}`]" class="muted" data-testid="note-saved">{{ saved[`${e.id}:${k}`] }}</span>
+                    <button v-else class="link" data-testid="save-note" title="存为设计说明：挂在设计下，标「目标态 · 未实现」" @click="saveNote(e, k)">
+                      存为设计说明 ›
+                    </button>
+                  </p>
+                </div>
+                <!-- DL-75：读不了的问答卡按原文当 Markdown 显示、不折叠 -->
+                <div v-else-if="b.kind === 'invalid' && b.of === 'answer'" class="answer fallback" data-testid="answer-fallback">
+                  <p class="muted small">这段回答的格式没读懂，按原文显示</p>
+                  <Markdown class="part-text" :text="dlg.answerFallback(b.raw)" />
+                </div>
+                <!-- DA-12：没收下的一块（或不是协议的一行）——原位一行说明，原文可展开 -->
+                <div v-else-if="b.kind === 'invalid'" class="invalid" data-testid="block-invalid" :data-of="b.of ?? ''">
+                  {{ INVALID_TEXT[b.of ?? ''] ?? INVALID_TEXT[''] }}<span class="muted">：{{ b.error }}</span>
+                  <details class="raw" data-testid="block-raw">
+                    <summary>看原文</summary>
+                    <pre>{{ b.raw }}</pre>
+                  </details>
+                </div>
+                <!-- DL-42：机制图（被拒的只出原因，文字照常） -->
+                <DiagramBlock v-else-if="b.kind === 'diagram' && dlg.diagram(e, k)" :view="dlg.diagram(e, k)!" :anchor="e.anchor" />
+                <!-- DL-84（R1）：图解块——写没写进设计，「打开」 -->
+                <ExplainerBlockCard v-else-if="b.kind === 'explainer'" :target="b.target" :turn="e.turn" :k="k" />
+                <!-- DA-7：梳理卡与照片并排 -->
+                <div v-else-if="b.kind === 'digest' && digest(b)" class="digest-row" data-testid="digest">
+                  <div v-if="photosBefore(i).length" class="photos">
+                    <img v-for="(img, n) in photosBefore(i)" :key="n" :src="img.dataUrl" :alt="img.name" data-testid="digest-photo" />
+                  </div>
+                  <div class="card digest">
+                    <p class="head">
+                      梳理卡 · {{ digest(b)!.total }} 项<template v-if="digest(b)!.uncertain"> · {{ digest(b)!.uncertain }} 项不确定</template>
+                    </p>
+                    <section v-for="g in digest(b)!.groups" :key="g.key" class="grp" :data-group="g.key">
+                      <h4 :title="g.hint">
+                        {{ g.title }} <span class="n">{{ g.items.length }}</span>
+                      </h4>
+                      <ul>
+                        <li v-for="(it, n) in g.items" :key="n">
+                          {{ it.label }}
+                          <template v-if="it.modules.length"
+                            >→
+                            <template v-for="m in it.modules" :key="m.id"
+                              ><button v-if="m.known" class="link" :data-ref-module="m.id" @click="desk.revealModule(m.id)">{{ m.name }}</button
+                              ><span v-else class="muted">{{ m.id }}</span>
+                            </template></template
+                          >
+                          <span v-if="it.note" class="muted">· {{ it.note }}</span>
+                          <span v-if="it.uncertain" class="tag unsure" data-testid="uncertain">不确定</span>
+                        </li>
+                      </ul>
+                    </section>
+                    <p v-if="inSketch" class="card-actions">
+                      <button
+                        class="link"
+                        data-testid="draft-from-digest"
+                        :disabled="running"
+                        title="按这张图起草：一键变成一轮提议，可撤回"
+                        @click="dlg.draftFromDigest(e.id)"
+                      >
+                        按这张图起草 ›
+                      </button>
+                    </p>
+                  </div>
+                </div>
+              </template>
+              <!-- DL-63（ADR-0066）：交给人的待办，在提议卡之前 -->
+              <template v-for="(b, k) in e.blocks" :key="`h${k}`"><HandoffCard v-if="b.kind === 'handoff'" :block="b" /></template>
+              <!-- DA-8、DA-24：提议卡在回答之后；部分生效与没落写进卡里 -->
+              <ProposalCard v-if="proposal(e.outcome)" :outcome="proposal(e.outcome)!" :busy="running" :restored="!!e.restored" :summary="editSummary(e)" />
+              <!-- DL-67：只写了设计记录的一轮 -->
+              <RecordLines v-else-if="recordOnly(e.outcome)" :record="recordOnly(e.outcome)!" alone />
+              <!-- DL-51：从设计目录恢复的「改」一轮没有补记提议卡结果时（收尾 S3 之前落盘的）——只给一句话，号与撤回看「改动」页签 -->
+              <p v-else-if="restoredEdit(e)" class="restored" data-testid="restored-edit">
+                改动（已随设计保存）· {{ restoredEdit(e) }} <span class="muted">· 号与撤回见「改动」页签</span>
+              </p>
+              <!-- DA-4：重讲的结果 -->
+              <div v-else-if="renarrated(e.outcome)" class="outcome" :class="{ rejected: !renarrated(e.outcome)!.applied }" data-testid="renarrate-outcome">
+                <template v-if="renarrated(e.outcome)!.applied">
+                  题解已按要求重讲，依据已盖 · 讲法要求 {{ notesCount(e.outcome) }} 条
+                  <button v-if="e.anchor.kind === 'module'" class="link" @click="desk.readExplainer(e.anchor.module)">看题解 ›</button>
+                </template>
+                <template v-else>
+                  重讲被拒，什么都没写：
+                  <ul>
+                    <li v-for="(r, n) in reasonsOf(e.outcome)" :key="n">{{ r }}</li>
                   </ul>
-                </section>
-                <p v-if="inSketch" class="card-actions">
-                  <button
-                    class="link"
-                    data-testid="draft-from-digest"
-                    :disabled="running"
-                    title="按这张图起草：一键变成一轮提议，可撤回"
-                    @click="dlg.draftFromDigest(e.id)"
-                  >
-                    按这张图起草 ›
-                  </button>
-                </p>
+                </template>
               </div>
+              <p v-if="!e.blocks.length && e.text" class="text plain">{{ e.text }}</p>
+              <p v-if="usedText(e.agent)" class="used muted" data-testid="agent-used">{{ usedText(e.agent) }}</p>
             </div>
+            <!-- DA-23：出错——紧凑卡，结论说人话，原始报错收进「原文」，卡头右侧「重发」 -->
+            <CompactCard v-else-if="e.role === 'error'" kind="error" label="出错" class="msg error" data-testid="msg-error">
+              这一轮出错，什么都没落；会话与描述不受影响，可以重发。
+              <template #act>
+                <button class="linkbtn" data-testid="dialogue-resend" :disabled="s.transcript[t.start]?.role !== 'user'" @click="resend(t.start)">重发</button>
+              </template>
+              <template #body>
+                <details>
+                  <summary>原文</summary>
+                  <pre>{{ e.message }}</pre>
+                </details>
+              </template>
+            </CompactCard>
+            <div v-else class="msg stopped" data-testid="msg-stopped">{{ STOP_TEXT[e.reason] }}</div>
           </template>
-          <!-- DL-63（ADR-0066）：交给人的待办，在提议卡之前 -->
-          <template v-for="(b, k) in e.blocks" :key="`h${k}`"><HandoffCard v-if="b.kind === 'handoff'" :block="b" /></template>
-          <!-- DA-8：提议卡 -->
-          <ProposalCard v-if="proposal(e.outcome) && effectOf(e.outcome) === 'full'" :outcome="proposal(e.outcome)!" :busy="running" :restored="!!e.restored" />
-          <!-- DL-67：只写了设计记录的一轮 -->
-          <RecordLines v-else-if="recordOnly(e.outcome)" :record="recordOnly(e.outcome)!" alone />
-          <!-- DL-51：从设计目录恢复的「改」一轮没有补记提议卡结果时（收尾 S3 之前落盘的）——只给一句话，号与撤回看「改动」页签 -->
-          <p v-else-if="restoredEdit(e)" class="card restored" data-testid="restored-edit">
-            改动（已随设计保存）· {{ restoredEdit(e) }} <span class="muted">· 号与撤回见「改动」页签</span>
-          </p>
-          <!-- DA-4：重讲的结果 -->
-          <div v-else-if="renarrated(e.outcome)" class="card outcome" :class="{ rejected: !renarrated(e.outcome)!.applied }" data-testid="renarrate-outcome">
-            <template v-if="renarrated(e.outcome)!.applied">
-              题解已按要求重讲，依据已盖 · 讲法要求 {{ notesCount(e.outcome) }} 条
-              <button v-if="e.anchor.kind === 'module'" class="link" @click="desk.readExplainer(e.anchor.module)">看题解 ›</button>
-            </template>
-            <template v-else>
-              重讲被拒，什么都没写：
-              <ul>
-                <li v-for="(r, n) in reasonsOf(e.outcome)" :key="n">{{ r }}</li>
-              </ul>
-            </template>
-          </div>
-          <p v-if="!e.blocks.length && e.text" class="text plain">{{ e.text }}</p>
-          <p v-if="usedText(e.agent)" class="used muted" data-testid="agent-used">{{ usedText(e.agent) }}</p>
-        </div>
-        <div v-else-if="e.role === 'error'" class="msg error" data-testid="msg-error">{{ e.message }}（会话与描述不受影响，可重发）</div>
-        <div v-else class="msg stopped" data-testid="msg-stopped">{{ STOP_TEXT[e.reason] }}</div>
-      </template>
+        </template>
+      </section>
       <div v-if="s.run.status === 'running'" class="msg live" data-testid="msg-live">
         <span class="spin" aria-hidden="true" />AI 正在{{ s.run.mode === 'renarrate' ? '重讲' : s.run.mode === 'edit' ? '处理' : '回答' }}…
         <span v-if="s.queue.length" class="muted">（排队 {{ s.queue.length }} 条）</span>
@@ -366,36 +413,24 @@ const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '�
       </div>
     </div>
 
-    <!-- DA-1：输入框钉在辅助栏底部 -->
-    <footer class="input" @paste="onPaste">
-      <div class="modes">
-        <!-- DL-72：草图里「改 / 问」合一，没有切换与徽标 -->
-        <template v-if="!inSketch">
-          <button class="seg" :class="{ on: mode === 'ask' }" @click="dlg.dispatch({ type: 'setMode', mode: 'ask' })">问</button>
+    <!-- DA-1：输入区钉在底部；锚点芯片在框内左上，贴图、发送在框内，模式与模型在页脚小字 -->
+    <footer class="composer" @paste="onPaste">
+      <div class="box">
+        <div class="ctx">
+          <!-- DA-2：锚点——下一句话挂在谁身上；单击定位 -->
           <button
-            class="seg"
-            :class="{ on: mode === 'renarrate' }"
-            :disabled="!isModule"
-            :title="isModule ? '重讲：按你的意见重新生成这个模块的题解（只动讲法不动事实）' : '重讲要先选中一个模块'"
-            @click="dlg.dispatch({ type: 'setMode', mode: 'renarrate' })"
+            class="anchor-chip"
+            data-testid="anchor-chip"
+            :title="`下一句话挂在${anchorKind(s.anchor)}「${anchorLabel(s.anchor)}」上；在画布上换选中即换。单击定位`"
+            :disabled="s.anchor.kind === 'none'"
+            @click="locate(s.anchor)"
           >
-            重讲
+            <span class="k">@</span>{{ anchorLabel(s.anchor) }}
           </button>
-          <span class="badge" data-testid="mode-badge">{{ BADGE[mode] }}</span>
-        </template>
-        <!-- DA-15、DL-59：这个模式用的模型与推理强度 -->
-        <span v-if="profile" class="profile" data-testid="agent-profile" :title="profile.title">{{ profile.text }}</span>
-        <!-- DL-34：设计已认可 / 已实现 / 已放弃时只能问 -->
-        <span v-if="inSketch && s.lock" class="lock-note" data-testid="dialogue-lock">{{ s.lock }}</span>
-        <span class="sp" />
-        <button v-if="running" class="stop" data-testid="dialogue-stop" title="停止：终止这一轮，什么都不落" @click="dlg.stop()">■ 停止</button>
-      </div>
-      <div v-if="images.length" class="pending">
-        <span v-for="(img, k) in images" :key="k" class="pimg">
-          <img :src="img.dataUrl" :alt="img.name" /><button class="x" :aria-label="`去掉 ${img.name}`" @click="images.splice(k, 1)">×</button>
-        </span>
-      </div>
-      <div class="row">
+          <span v-for="(img, k) in images" :key="k" class="pimg">
+            <img :src="img.dataUrl" :alt="img.name" /><button class="x" :aria-label="`去掉 ${img.name}`" @click="images.splice(k, 1)">×</button>
+          </span>
+        </div>
         <textarea
           v-model="draft"
           rows="2"
@@ -409,8 +444,39 @@ const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '�
           aria-label="对话输入"
           @keydown="onKey"
         />
-        <div class="btns">
-          <button class="ib" title="贴图：选择图片文件" aria-label="贴图" @click="fileInput?.click()">⎙</button>
+        <div class="foot">
+          <!-- DL-72：草图里「改 / 问」合一，没有模式；当前版本上「问 ▾」 -->
+          <span v-if="!inSketch" class="modewrap">
+            <button
+              class="modepick"
+              data-testid="mode-pick"
+              :aria-expanded="modeMenu"
+              aria-haspopup="menu"
+              title="切换：问 / 重讲（重讲只动讲法不动事实）"
+              @click="modeMenu = !modeMenu"
+            >
+              {{ MODE_TEXT[mode] }} ▾
+            </button>
+            <span v-if="modeMenu" class="menu" role="menu">
+              <button role="menuitemradio" :aria-checked="mode === 'ask'" @click="pickMode('ask')">问</button>
+              <button
+                role="menuitemradio"
+                :aria-checked="mode === 'renarrate'"
+                :disabled="!isModule"
+                :title="isModule ? '重讲：按你的意见重新生成这个模块的题解（只动讲法不动事实）' : '重讲要先选中一个模块'"
+                @click="pickMode('renarrate')"
+              >
+                重讲
+              </button>
+            </span>
+            <span class="dotsep">·</span>
+          </span>
+          <!-- DA-15、DL-59：这个模式用的模型与推理强度 -->
+          <span v-if="profile" class="profile" data-testid="agent-profile" :title="profile.title">{{ profile.text }}</span>
+          <!-- DL-34：设计已认可 / 已实现 / 已放弃时只能问 -->
+          <span v-if="inSketch && s.lock" class="lock-note" data-testid="dialogue-lock">{{ s.lock }}</span>
+          <span class="sp" />
+          <button class="ibtn" title="贴图：选择图片文件" aria-label="贴图" @click="fileInput?.click()">⎙</button>
           <input
             ref="fileInput"
             type="file"
@@ -420,7 +486,20 @@ const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '�
             data-testid="dialogue-file"
             @change="addFiles(($event.target as HTMLInputElement).files)"
           />
-          <button class="send" :disabled="!draft.trim() && !images.length" @click="send">{{ running ? '排队' : '发送' }}</button>
+          <button v-if="running" class="send stop" data-testid="dialogue-stop" title="停止：终止这一轮，什么都不落" aria-label="停止" @click="dlg.stop()">
+            ■
+          </button>
+          <button
+            v-if="!running || canSend"
+            class="send"
+            data-testid="dialogue-send"
+            :disabled="!canSend"
+            :title="running ? '排队：这一轮说完再发' : '发送（Enter）'"
+            :aria-label="running ? '排队' : '发送'"
+            @click="send"
+          >
+            ↑
+          </button>
         </div>
       </div>
     </footer>
@@ -428,63 +507,6 @@ const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '�
 </template>
 
 <style scoped>
-.effect {
-  margin: 0 0 6px;
-  padding: 6px 10px;
-  border-radius: 8px;
-  font-size: 12.5px;
-  display: flex;
-  gap: 8px;
-  align-items: baseline;
-  border: 1px solid var(--danger, #c44);
-  color: var(--danger, #c44);
-  background: color-mix(in srgb, var(--danger, #c44) 8%, transparent);
-}
-.effect.partial {
-  border-color: var(--warning);
-  color: var(--warning);
-  background: color-mix(in srgb, var(--warning) 8%, transparent);
-}
-.effect span {
-  color: var(--text-2);
-}
-
-.card.restored {
-  font-size: 12px;
-}
-
-.lock-note {
-  font-size: 11.5px;
-  color: var(--text-3);
-}
-
-.card-actions {
-  margin: 6px 0 0;
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  font-size: 12px;
-}
-
-.options {
-  flex-wrap: wrap;
-}
-
-.opt {
-  padding: 2px 10px;
-  border: 1px solid var(--accent);
-  border-radius: 12px;
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.opt:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
 .dialogue {
   flex: 1 1 auto;
   min-height: 0;
@@ -493,46 +515,24 @@ const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '�
   font-size: 13px;
 }
 
-.anchor-bar {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 12px;
-  border-bottom: 1px solid var(--border);
-  background: var(--surface);
-  flex: none;
-}
-
-.anchor-bar .lbl {
-  color: var(--text-3);
-  font-size: 12px;
-}
-
-.anchor {
-  font-weight: 600;
-}
-
-.anchor .kind {
-  margin-right: 6px;
-  padding: 0 6px;
-  border-radius: 8px;
-  font-size: 11px;
-  font-weight: 400;
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-
 .log {
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
-  padding: 10px 12px;
+  padding: 10px 14px 16px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 14px;
+}
+
+.log-head {
+  margin: 0 0 -6px;
+  text-align: right;
+  font-size: 11.5px;
+}
+
+.log-head .link {
+  color: var(--text-3);
 }
 
 .empty {
@@ -542,36 +542,137 @@ const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '�
   line-height: 1.7;
 }
 
+.muted {
+  color: var(--text-3);
+}
+
+.small {
+  font-size: 11.5px;
+}
+
+/* ── 轮 ── */
+.turn {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.turn.collapsed {
+  gap: 0;
+}
+
+.fold {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin: -3px -6px -4px;
+  padding: 3px 6px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--text-3);
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.turn.collapsed .fold {
+  margin-bottom: -10px;
+}
+
+.fold:hover {
+  color: var(--text-2);
+  background: var(--surface-2);
+}
+
+.fold .caret {
+  flex: none;
+  width: 10px;
+  font-size: 10px;
+}
+
+.fold .q {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-2);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.fold .r {
+  flex: none;
+  font-size: 11.5px;
+}
+
+.fold .r.ok {
+  color: var(--diff-added, var(--accent));
+}
+
+.fold .r.warn {
+  color: var(--warning);
+}
+
+.fold .r.err {
+  color: var(--danger);
+}
+
+/* ── 用户消息：淡底、贴右、宽随内容 ── */
 .msg .text {
-  margin: 2px 0 0;
+  margin: 0;
   white-space: pre-wrap;
 }
 
 .msg.user {
   align-self: flex-end;
-  max-width: 92%;
-  padding: 6px 10px;
-  border-radius: 10px;
-  background: var(--accent-soft);
+  max-width: 85%;
+  padding: 6px 11px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  background: var(--surface-2);
+  border-radius: 12px;
 }
 
 .msg .at {
+  display: block;
+  margin-bottom: 1px;
+  padding: 0;
+  font: inherit;
   font-size: 11.5px;
   color: var(--text-3);
+  text-align: left;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.msg .at:hover {
+  color: var(--accent);
+}
+
+/* ── AI 回答：正文，不套卡 ── */
+.msg.agent {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  line-height: 1.65;
 }
 
 .tag {
   display: inline-block;
   margin: 0 6px 0 0;
-  padding: 0 6px;
-  border-radius: 8px;
-  font-size: 11px;
-  background: var(--surface-2);
-  color: var(--text-2);
+  padding: 0 5px;
+  font-size: 10.5px;
+  line-height: 16px;
+  color: var(--text-3);
   border: 1px solid var(--border);
+  border-radius: 4px;
 }
 
-.tag.infer,
 .tag.unsure {
   color: var(--warning);
   background: var(--warning-soft);
@@ -579,15 +680,14 @@ const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '�
 }
 
 .card {
-  border: 1px solid var(--border);
-  border-radius: 8px;
   padding: 8px 10px;
-  background: var(--bg);
+  background: var(--surface);
+  border: 1px solid var(--card-border, var(--border));
+  border-radius: 10px;
 }
 
 .part {
-  margin: 0 0 8px;
-  line-height: 1.6;
+  margin: 0 0 6px;
 }
 
 .part-body {
@@ -618,7 +718,7 @@ const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '�
   margin: 2px 0 0;
   padding: 0;
   list-style: none;
-  font-size: 12px;
+  font-size: 11.5px;
 }
 
 .cite-row {
@@ -627,25 +727,100 @@ const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '�
 
 .cite {
   padding: 0;
-  border: none;
-  border-bottom: 1px dashed var(--accent);
-  background: none;
-  color: var(--accent);
   font: inherit;
+  color: var(--accent);
+  background: none;
+  border: none;
   cursor: pointer;
 }
 
+.cite:hover {
+  text-decoration: underline;
+}
+
 .cite-toggle {
-  margin-left: 6px;
   font-size: 11.5px;
+  color: var(--text-3);
 }
 
 .cite-text {
   margin: 2px 0 4px;
   padding: 4px 8px;
-  border-left: 2px solid var(--border);
+  font-size: 12px;
   color: var(--text-2);
   white-space: pre-wrap;
+  border-left: 2px solid var(--border-strong, var(--border));
+}
+
+.opts {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.opt {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  gap: 2px 8px;
+  align-items: start;
+  padding: 8px 10px;
+  border: 1px solid var(--card-border, var(--border));
+  border-radius: 10px;
+}
+
+.opt .n {
+  font-weight: 600;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.opt .b {
+  min-width: 0;
+}
+
+.opt .b b {
+  display: block;
+}
+
+.opt .draw {
+  padding: 1px 9px;
+  font: inherit;
+  font-size: 11.5px;
+  line-height: 18px;
+  color: var(--text-2);
+  white-space: nowrap;
+  background: none;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.opt .draw:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.opt .draw:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.card-actions {
+  margin: 2px 0 0;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font-size: 12px;
+}
+
+.invalid {
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.invalid pre {
+  white-space: pre-wrap;
+  font-size: 11px;
 }
 
 .digest-row {
@@ -694,17 +869,17 @@ const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '�
   padding-left: 16px;
 }
 
-.muted {
-  color: var(--text-3);
+.restored {
+  margin: 0;
+  font-size: 12px;
+}
+
+.outcome {
+  font-size: 12.5px;
 }
 
 .outcome.rejected {
-  border-color: var(--warning);
-}
-
-.msg.error {
-  color: var(--danger, var(--warning));
-  font-size: 12.5px;
+  color: var(--warning);
 }
 
 .msg.stopped {
@@ -713,18 +888,27 @@ const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '�
 }
 
 .msg.live {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.msg.live .text {
+  flex-basis: 100%;
   color: var(--text-2);
 }
 
 .spin {
   display: inline-block;
-  width: 9px;
-  height: 9px;
-  margin-right: 6px;
+  width: 12px;
+  height: 12px;
   border-radius: 50%;
-  border: 2px solid var(--accent);
-  border-right-color: transparent;
-  animation: spin 0.9s linear infinite;
+  border: 2px solid var(--border);
+  border-top-color: var(--accent);
+  animation: spin 0.8s linear infinite;
 }
 
 @keyframes spin {
@@ -733,70 +917,73 @@ const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '�
   }
 }
 
-.input {
-  flex: none;
-  border-top: 1px solid var(--border);
-  padding: 6px 10px 8px;
-  background: var(--surface);
-}
-
-.modes {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  margin-bottom: 4px;
-}
-
-.seg {
-  padding: 1px 10px;
-  font-size: 12px;
-}
-
-.seg.on {
-  background: var(--accent-soft);
-  color: var(--accent);
-  border-color: var(--accent);
-}
-
-.badge {
-  margin-left: 4px;
-  padding: 0 7px;
-  border-radius: 10px;
-  font-size: 11px;
-  background: var(--surface-2);
-  color: var(--text-2);
-  border: 1px solid var(--border);
-}
-
-.sp {
-  flex: 1;
-}
-
-.profile {
-  margin-left: 4px;
-  font-size: 11px;
-  color: var(--text-3);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  min-width: 0;
+@media (prefers-reduced-motion: reduce) {
+  .spin {
+    animation: none;
+  }
 }
 
 .used {
-  margin: 2px 0 0;
+  margin: 0;
   font-size: 10.5px;
   text-align: right;
 }
 
-.stop {
-  font-size: 12px;
-  color: var(--warning);
+/* ── 输入区 ── */
+.composer {
+  flex: none;
+  padding: 8px 12px 12px;
 }
 
-.pending {
+.box {
   display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 8px 6px 10px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong, var(--border));
+  border-radius: 12px;
+}
+
+.box:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.ctx {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 6px;
-  margin-bottom: 4px;
+}
+
+.anchor-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 0 7px;
+  overflow: hidden;
+  font: inherit;
+  font-size: 11.5px;
+  line-height: 20px;
+  color: var(--accent);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  background: var(--accent-soft);
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.anchor-chip:disabled {
+  color: var(--text-3);
+  background: var(--surface-2);
+  cursor: default;
+}
+
+.anchor-chip .k {
+  color: var(--text-3);
 }
 
 .pimg {
@@ -804,7 +991,7 @@ const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '�
 }
 
 .pimg img {
-  height: 48px;
+  height: 40px;
 }
 
 .pimg .x {
@@ -814,37 +1001,150 @@ const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '�
   width: 18px;
   height: 18px;
   padding: 0;
-  border-radius: 50%;
   font-size: 11px;
   line-height: 1;
+  border-radius: 50%;
 }
 
-.row {
-  display: flex;
-  gap: 6px;
-  align-items: flex-end;
-}
-
-.row textarea {
-  flex: 1;
-  resize: none;
+.box textarea {
+  min-height: 42px;
+  max-height: 160px;
+  padding: 2px 0;
   font: inherit;
-  padding: 6px 8px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--bg);
+  font-size: 13px;
+  line-height: 1.55;
   color: var(--text);
+  background: none;
+  border: 0;
+  outline: 0;
+  resize: none;
 }
 
-.btns {
+.box textarea::placeholder {
+  color: var(--text-3);
+}
+
+.foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+.sp {
+  flex: 1;
+}
+
+.modewrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.modepick {
+  padding: 0 2px;
+  font: inherit;
+  color: var(--text-2);
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.modepick:hover {
+  color: var(--accent);
+}
+
+.menu {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  z-index: 2;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  margin-bottom: 4px;
+  padding: 3px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: var(--card-shadow, none);
 }
 
-.ib {
-  width: 30px;
+.menu button {
+  padding: 2px 12px;
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.menu button[aria-checked='true'] {
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.menu button:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+
+.profile {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.lock-note::before {
+  content: '· ';
+}
+
+.ibtn {
+  display: grid;
+  place-items: center;
+  width: 26px;
   height: 26px;
   padding: 0;
+  color: var(--text-3);
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.ibtn:hover {
+  color: var(--text);
+  background: var(--surface-2);
+}
+
+.send {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  font-size: 14px;
+  color: #fff;
+  background: var(--accent);
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.send:disabled {
+  color: var(--text-3);
+  background: var(--surface-3, var(--surface-2));
+  cursor: default;
+}
+
+.send.stop {
+  font-size: 11px;
+  color: var(--surface);
+  background: var(--text);
 }
 </style>
