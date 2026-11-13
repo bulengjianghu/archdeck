@@ -194,15 +194,17 @@ describe('L30 几何检查器', () => {
 // 把竖栏并回侧栏（不设子模块）即回到 36。上升待裁（21-patch-report）
 // 第二十三轮合并：草图面包屑从信息条挪到画布页头（R6，ADR-0067），自描述把 rel.v4.version-sketch / rel.v4.version-crumbs 的起点由「身份区」改为「面包屑」，
 // 布局代码未动——有代码事实的贴框 15 → 18；两条起点改回身份区即回到 15。负责人 2026-11-13 裁决：准予上调 15 → 18（第二十四轮 §1.2，L30）
+// 第二十四轮合并：自描述按代码补关系 rel.ad.list-coldstart（项目列表主页 → 路由同步，R3 冷启动直接进项目），布局代码未动——
+// h5p-arch-desk 压节点 3 → 4（有 / 无代码事实都是），拿掉这条关系即回到 3。上升待裁（20-merge-report）
 const CEILING: Record<(typeof PROJECTS)[number], Counts> = {
-  'h5p-arch-desk': { overlap: 37, arrows: 3, crossNode: 3, labels: 0, hug: 18, onFrame: 0 },
+  'h5p-arch-desk': { overlap: 37, arrows: 3, crossNode: 4, labels: 0, hug: 18, onFrame: 0 },
   h5player: { overlap: 93, arrows: 1, crossNode: 2, labels: 0, hug: 18, onFrame: 0 },
   'media-web-player': { overlap: 23, arrows: 0, crossNode: 7, labels: 2, hug: 5, onFrame: 0 },
 }
 // 第十五轮：模型层新增两个第二级模块（模型层入口、场景语义）后，把四层声明为层（ADR-0051 修订）——模型层由普通层次改为分层总览：
 // 有代码事实重合 62 → 53、压节点 12 → 3、贴框 6 → 10；无代码事实重合 48 → 45、压节点 12 → 3、贴框 6 → 7
 const BARE: Record<(typeof PROJECTS)[number], Counts> = {
-  'h5p-arch-desk': { overlap: 26, arrows: 0, crossNode: 3, labels: 0, hug: 18, onFrame: 0 },
+  'h5p-arch-desk': { overlap: 26, arrows: 0, crossNode: 4, labels: 0, hug: 18, onFrame: 0 },
   h5player: { overlap: 96, arrows: 0, crossNode: 0, labels: 3, hug: 13, onFrame: 0 },
   'media-web-player': { overlap: 35, arrows: 0, crossNode: 1, labels: 0, hug: 6, onFrame: 0 },
 }
@@ -212,10 +214,10 @@ const BARE: Record<(typeof PROJECTS)[number], Counts> = {
  * h5p 3 / 1 / 1 → 1 / 0 / 0（重合 / 压节点 / 标签），h5player 重合 32 → 6、标签 18 → 3、贴框 4 → 3，media 重合 1 → 0、标签 1 → 0。
  * 任何常显的线都由所在视角的检查器测量（第十三轮评审 M7）；改变结构视角画线规则的改动，在这一组上量前后。
  * 第二十一轮波 2：新增的改动项与 AI 回合两个模块带来的依赖（代码事实）使 h5p 重合 1 → 0、贴框 0 → 1，画线规则未动。上升待裁（波 2 报告）
- * 第二十四轮 B 线（R1 设计图解）：新增的依赖（代码事实）使 h5p 贴框 1 → 2，画线规则未动；合并后统一重新生成描述时复量。上升待裁（11 报告）
+ * 第二十四轮 B 线（R1 设计图解）：在 B 线上新增的依赖（代码事实）使 h5p 贴框 1 → 2；合并后（A、C、B 三线 + 重新对齐的描述）复量为 1，上限回到 1（20-merge-report）
  */
 const STRUCTURE: Record<(typeof PROJECTS)[number], Counts> = {
-  'h5p-arch-desk': { overlap: 0, arrows: 0, crossNode: 0, labels: 0, hug: 2, onFrame: 0 },
+  'h5p-arch-desk': { overlap: 0, arrows: 0, crossNode: 0, labels: 0, hug: 1, onFrame: 0 },
   h5player: { overlap: 6, arrows: 0, crossNode: 0, labels: 3, hug: 3, onFrame: 0 },
   'media-web-player': { overlap: 0, arrows: 0, crossNode: 0, labels: 0, hug: 0, onFrame: 0 },
 }
