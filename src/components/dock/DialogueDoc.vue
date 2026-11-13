@@ -167,6 +167,7 @@ const INVALID_TEXT: Record<string, string> = {
   digest: '这张梳理卡没显示出来',
   edit: '这个改动块没落到草图上',
   renarrate: '重讲块不合法',
+  handoff: '「需要你做的事」没显示出来',
   '': '有一行不是协议，已丢',
 }
 const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '超时，视同停止：这一轮什么都没落' }

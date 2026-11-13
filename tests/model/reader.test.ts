@@ -39,6 +39,11 @@ describe('DA-12 坏块只丢自己', () => {
     expect(bs[1]).toMatchObject({ error: expect.stringContaining('tool') })
   })
 
+  it('合并后（B 线 DL-63）：交给人块同样走块级隔离——一条都没有 text 时只这一块记 invalid', () => {
+    const bs = blocks(read([line({ type: 'block', block: { kind: 'handoff', items: [{ file: 'a' }] } }), line({ type: 'block', block: { kind: 'answer', parts: [{ text: 'x' }] } })]))
+    expect(bs.map(b => (b.kind === 'invalid' ? `invalid:${b.of}` : b.kind))).toEqual(['invalid:handoff', 'answer'])
+  })
+
   it('AI 自己写 invalid 块不收（不认识的结构化块）；原文过长截断', () => {
     expect(blocks(read([line({ type: 'block', block: { kind: 'invalid', error: 'x', raw: 'y' } })]))[0]).toMatchObject({
       kind: 'invalid',
