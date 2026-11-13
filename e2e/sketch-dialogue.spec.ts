@@ -112,7 +112,8 @@ test('用例 2、5：合并一轮——标色打号、提议卡「按当前描�
     const added = rows(page).filter({ hasText: '新增' })
     await added.locator('.row').click()
     await expect.poll(() => query(page).get('sel')).toBe('m:state.desk.derived')
-    // 单击画布徽标：清单滚到那一行（闪一下）
+    // 单击画布徽标：清单滚到那一行（闪一下）——先单击它的行让画布居中到它（X31：新框在底部「未归层」带，居中到新框后它不在视口里）
+    await rows(page).filter({ hasText: '改 ID' }).locator('.row').click()
     const n = Number(await graphNode(page, 'state.desk.persist').getByTestId('change-badge').getAttribute('data-n'))
     await graphNode(page, 'state.desk.persist').getByTestId('change-badge').click()
     await expect(row(page, n)).toHaveClass(/flash/)
@@ -209,7 +210,7 @@ test('用例 7：草图里贴白板照片——梳理卡旁「按这张图起草
   }
 })
 
-test('用例 8、DL-30、DL-6：起点与模型画布同一层的摆法一致；AI 加一个框——原有的框一个不动，新框在有关系的框旁', async ({ page }) => {
+test('用例 8、DL-30、DL-6：起点与模型画布同一层的摆法一致；AI 加一个框——原有的框一个不动，没指定层的新框在「未归层」带（X31）', async ({ page }) => {
   // 模型画布上 DeskState 那一层的相对位置
   await openDesk(page, '/p/h5p-arch-desk?level=state.desk')
   const model = async (id: string) => (await graphNode(page, id).boundingBox())!
@@ -230,10 +231,9 @@ test('用例 8、DL-30、DL-6：起点与模型画布同一层的摆法一致；
     await round(page, '#add 加运行派生（读描述）')
     const after = await shown(page)
     for (const [id, p] of Object.entries(before)) expect(after[id], id).toEqual(p)
-    // 新框在有关系的框（loading）旁
-    const d = after['state.desk.derived']
-    const l = after['state.desk.loading']
-    expect(Math.abs(d.x - l.x) + Math.abs(d.y - l.y)).toBeLessThanOrEqual(220 + 120)
+    // X31（第二十三轮补丁 C24）：DeskState 声明了分层——没指定层的新框落在「未归层」带（DL-6「在有关系的框旁」让位于归带）
+    expect(after['state.desk.derived']).toBeDefined()
+    await expect(page.locator('[data-testid="sketch-stratum"][data-stratum=""]')).toContainText('1 个')
   } finally {
     await restore()
   }
