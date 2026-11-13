@@ -77,9 +77,10 @@ test('确认 → 改职责一行 → 需复核（差异只有那一行）→ 复
     // 返工清单多一条「需复核」
     await page.locator('.issue-badge').click()
     await expect(page.locator('.issue-list')).toContainText('需复核：描述写入')
-    // 「问题」与「描述」同在上组（LY-10a）：切回描述，面板重建，再展开「确认」清单
+    // 第二十三轮 R7（LY-10a）：自由情境下「问题」开在下组，上组的核对卡不重建，「确认」清单仍是展开的——收起时才展开
     await openCheckList(page)
-    await panel.getByRole('button', { name: /^▸ 确认/ }).click()
+    await expect(panel.getByRole('button', { name: /^[▸▾] 确认/ })).toBeVisible()
+    if (await panel.getByRole('button', { name: /^▸ 确认/ }).count()) await panel.getByRole('button', { name: /^▸ 确认/ }).click()
 
     // 复核并确认：标记消失，记录仍是一条、hash 更新
     await panel.getByRole('button', { name: '复核并确认' }).click()
