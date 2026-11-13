@@ -324,3 +324,9 @@ export interface SketchValidation {
   /** X16：待重连的关系 */
   pending: string[]
 }
+
+/**
+ * DL-21a：草图里 updateModule 的 patch 收的字段（编辑操作族的契约）。放在类型契约里，
+ * 让对话的提示词（model.review.dialogue，只许依赖契约）与操作的形状校验（changes/ops.ts）共用一张表
+ */
+export const SKETCH_PATCH_KEYS: readonly string[] = ['name', 'responsibility', 'kind', 'codeRefs', 'abstraction', 'includes', 'excludes', 'role', 'adrs']

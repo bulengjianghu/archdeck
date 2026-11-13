@@ -5,7 +5,7 @@
  * agent 不许出的操作：位置类（moveNode、relabel、autoArrange——已有的框 AI 不动，新框由架构台安放，DL-6）与两种恢复（撤回由架构台做，DL-1、DL-2）。纯函数。
  */
 import type { EditBlock, Parsed } from '../dialogue/protocol'
-import type { DesignEditOp, EditOp } from '../intent/types'
+import { SKETCH_PATCH_KEYS, type DesignEditOp, type EditOp } from '../intent/types'
 import { RELATION_TYPES } from '../types'
 
 const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x)
@@ -26,7 +26,7 @@ const need =
 
 const relType = (v: unknown) => isStr(v) && (RELATION_TYPES as readonly string[]).includes(v)
 const mods = { via: isStr, mode: (v: unknown) => v === 'sync' || v === 'async' || v === '', pull: (v: unknown) => typeof v === 'boolean' }
-export const PATCH_KEYS = ['name', 'responsibility', 'kind', 'codeRefs', 'abstraction', 'includes', 'excludes', 'role', 'adrs']
+export const PATCH_KEYS = SKETCH_PATCH_KEYS
 const pickPatch = (p: Record<string, unknown>) => Object.fromEntries(Object.entries(p).filter(([k]) => PATCH_KEYS.includes(k)))
 
 /** 单张草图上的操作（EditOp）各自的形状 */

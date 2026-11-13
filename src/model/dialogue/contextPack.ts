@@ -6,7 +6,7 @@
 import { invariantsOf, summaryOf } from '../contract'
 import { explainerOf } from '../explainer/lookup'
 import type { ModelIndex, SketchDef } from '../types'
-import { PATCH_KEYS } from '../changes/ops'
+import { SKETCH_PATCH_KEYS as PATCH_KEYS } from '../intent/types'
 import { DIAGRAM_LIMITS } from './diagram'
 import { CITE_FIELDS, MAX_ANSWER_OPTIONS } from './protocol'
 
