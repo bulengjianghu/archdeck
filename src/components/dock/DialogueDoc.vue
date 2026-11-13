@@ -427,8 +427,10 @@ const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '�
           >
             <span class="k">@</span>{{ anchorLabel(s.anchor) }}
           </button>
-          <span v-for="(img, k) in images" :key="k" class="pimg">
-            <img :src="img.dataUrl" :alt="img.name" /><button class="x" :aria-label="`去掉 ${img.name}`" @click="images.splice(k, 1)">×</button>
+          <span v-if="images.length" class="pending">
+            <span v-for="(img, k) in images" :key="k" class="pimg">
+              <img :src="img.dataUrl" :alt="img.name" /><button class="x" :aria-label="`去掉 ${img.name}`" @click="images.splice(k, 1)">×</button>
+            </span>
           </span>
         </div>
         <textarea
@@ -984,6 +986,11 @@ const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '�
 
 .anchor-chip .k {
   color: var(--text-3);
+}
+
+.pending {
+  display: inline-flex;
+  gap: 6px;
 }
 
 .pimg {
