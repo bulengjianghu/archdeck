@@ -99,7 +99,7 @@ describe('LY-4e 第二十四轮改判（R3）单击去哪', () => {
     const rows = designTree({ index, sheets: [sheet('core.a', true)], current: 'core.a' })
     expect(rows.find(r => r.id === 'core.a.y')!.go).toEqual({ mount: 'core.a', select: true })
   })
-  it('空推出张（SK-23）不进树的「草图」记号', () => {
+  it('空推出张（SK-25）不进树的「草图」记号', () => {
     const rows = designTree({ index, sheets: [sheet('core.a'), { ...sheet('core.a.y', true), blank: true }], current: 'core.a.y' })
     expect(rows.find(r => r.id === 'core.a.y')!.sheet).toBeNull()
     expect(rows.find(r => r.id === 'core.a')!.sheet).not.toBeNull()

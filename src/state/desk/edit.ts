@@ -79,7 +79,7 @@ export interface EditInputs {
   explained?: () => ReadonlySet<string>
 }
 
-/** R3（SK-23）：空推出张——会话里推出（没有文件）、未改动、一个模块都没有的非根草图 */
+/** R3（SK-25）：空推出张——会话里推出（没有文件）、未改动、一个模块都没有的非根草图 */
 export const blankSheet = (x: { mount: string; file: boolean; dirty: boolean; modules: number }): boolean =>
   x.mount !== ROOT_MOUNT && !x.file && !x.dirty && x.modules === 0
 

@@ -720,7 +720,7 @@ const partsPrefix = computed(() => {
   const id = parts.value?.ids[0]
   return id && id.includes('.') ? id.slice(0, id.lastIndexOf('.')) : prefix.value
 })
-/** R3（SK-23）：非根草图上一个本层模块都没有（只有框线与引用） */
+/** R3（SK-25）：非根草图上一个本层模块都没有（只有框线与引用） */
 const blankSheet = computed(() => !root.value && !!scene.value && !scene.value.nodes.some(n => n.data.kind === 'module'))
 function askSplit() {
   const m = e.mount.value
@@ -818,7 +818,7 @@ const splitName = computed(() => (parts.value?.kind === 'split' ? (e.nameOf(part
       <span class="gesture">空格 + 拖动 = 平移，Ctrl + 滚轮 = 缩放</span>
     </div>
     <div v-if="scene && !scene.nodes.length" class="sk-empty">这一层还没有模块：从加一个模块开始（双击空白处或「＋ 模块」）</div>
-    <!-- R3（SK-23）：空草图（推出、没有子模块）——中心区写「还没有子模块」与两个入口 -->
+    <!-- R3（SK-25）：空草图（推出、没有子模块）——中心区写「还没有子模块」与两个入口 -->
     <div v-else-if="blankSheet" class="sk-blank" data-testid="sketch-blank">
       <p class="t">还没有子模块</p>
       <div class="acts">

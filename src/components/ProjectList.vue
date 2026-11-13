@@ -18,7 +18,7 @@ async function load() {
     if (!res.ok) throw new Error(`读取项目列表失败：HTTP ${res.status}`)
     projects.value = await res.json()
     status.value = 'ready'
-    // R3（SK-24）冷启动：地址栏已是项目链接、路由却停在列表——数据到了按地址栏重新解析一次
+    // R3（SK-26）冷启动：地址栏已是项目链接、路由却停在列表——数据到了按地址栏重新解析一次
     const to = coldStartTarget(window.location.hash, route.fullPath)
     if (to) void router.replace(to)
   } catch (e) {

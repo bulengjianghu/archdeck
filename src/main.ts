@@ -21,7 +21,7 @@ const router = createRouter({
   ],
 })
 
-// R3（SK-24）冷启动：懒加载的项目视图首次编译慢或加载失败（开发服务器预构建依赖后重载等）时，按地址栏重新解析一次
+// R3（SK-26）冷启动：懒加载的项目视图首次编译慢或加载失败（开发服务器预构建依赖后重载等）时，按地址栏重新解析一次
 let retried = false
 router.onError((_err, to) => {
   if (retried) return
