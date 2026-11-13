@@ -803,6 +803,8 @@ notes:
 
 - **读法宽进**（DL-66）：坏条目只丢自己并记原因；`options`、`from`、`to` 写成单个字符串也按一项读；ID 前缀与所在类不符、重复的条目丢掉。
 - **写入**（DL-67）：AI 只经改动块的四个记录操作写——`noteDecision`（可带 `closes: q<N>`，记决定的同时把那条待定结项）、`noteLineage`（同一组 from→to 改写原条，不重复记）、`noteOpen`、`closeOpen`；按 ID 改与删只由人在面板做（DL-68）。记录操作只写 notes.yaml，不动草图、不进改动编号表、不可按号撤回。
+- **目标不在记录里**：设计目标仍是 `design.yaml` 的 `goal`，只由人写；AI 认为要改时在交给人块里给 `goal` 草稿，人在页面上「采纳为目标」写入并登记指纹（DL-70）。
+- **每轮带给 AI**：上下文包的 `memory.record` 是这份文件的全文，`memory.recent` 是页面从转录取的最近 3 轮摘要（DL-69）。
 - **与 `notes/` 目录的关系**：`notes/<名>.md`（§3.10「设计说明」，DL-10）是「存为设计说明」存下的一篇篇长回答，给人读；`notes.yaml` 是结构化的决定与血缘，给 AI 每轮读、给设计图解引用。两者并存，旧目录不迁移。
 
 轮次从目录发现：含 `system.yaml` 的 `r<N>/` 即一轮，按 N 的数字排序（E8）。早先的设计把 `date`、`summary`、`questions` 写在 `design.yaml` 的 `revisions[]` 里，照常读取；新的轮次一律写 `revision.yaml`。
