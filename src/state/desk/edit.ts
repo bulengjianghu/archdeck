@@ -74,6 +74,10 @@ export interface EditInputs {
   designInfo?: () => DesignInfo | undefined
 }
 
+/** R3（SK-23）：空推出张——会话里推出（没有文件）、未改动、一个模块都没有的非根草图 */
+export const blankSheet = (x: { mount: string; file: boolean; dirty: boolean; modules: number }): boolean =>
+  x.mount !== ROOT_MOUNT && !x.file && !x.dirty && x.modules === 0
+
 export function createEdit(i: EditInputs) {
   const editable = isSketchVersion(i.version)
   const target: SketchTarget | undefined = isSketchRevision(i.version)
@@ -283,17 +287,21 @@ export function createEdit(i: EditInputs) {
     const s = session.value
     if (!s) return []
     const dirty = new Set(derive.dirtySketches.value)
-    return Object.entries(s.doc.sketches)
-      .map(([mount, def]) => ({
-        mount,
-        name: mount === ROOT_MOUNT ? '根（层与第二级）' : (derive.nameOf(mount) ?? mount),
-        modules: mount === ROOT_MOUNT ? locateAll(def).filter(m => m.parentId !== undefined).length : (def.modules ?? []).length,
-        dirty: dirty.has(mount),
-        current: mount === s.mount,
-        // 有文件（读自文件的，含级联改名后的）；没有的是会话里推出的
-        file: s.doc.origin[mount] !== undefined,
-      }))
-      .sort((a, b) => (a.mount === ROOT_MOUNT ? -1 : b.mount === ROOT_MOUNT ? 1 : a.mount.localeCompare(b.mount)))
+    return (
+      Object.entries(s.doc.sketches)
+        .map(([mount, def]) => ({
+          mount,
+          name: mount === ROOT_MOUNT ? '根（层与第二级）' : (derive.nameOf(mount) ?? mount),
+          modules: mount === ROOT_MOUNT ? locateAll(def).filter(m => m.parentId !== undefined).length : (def.modules ?? []).length,
+          dirty: dirty.has(mount),
+          current: mount === s.mount,
+          // 有文件（读自文件的，含级联改名后的）；没有的是会话里推出的
+          file: s.doc.origin[mount] !== undefined,
+        }))
+        // R3：空推出张（推出、没有模块、未改动）不算进设计——不进树的记号、不列在设计的草图里、不保存（X20 本来就不写）
+        .map(x => ({ ...x, blank: blankSheet(x) }))
+        .sort((a, b) => (a.mount === ROOT_MOUNT ? -1 : b.mount === ROOT_MOUNT ? 1 : a.mount.localeCompare(b.mount)))
+    )
   })
   return {
     lookup,

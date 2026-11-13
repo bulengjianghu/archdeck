@@ -64,3 +64,13 @@ export function createRouterSync(router: Router, options: RouterSyncOptions, onR
     stop,
   }
 }
+
+/**
+ * R3（SK-24，C22）冷启动：直接打开项目链接（如 `#/p/h5p-arch-desk`）时，首次编译慢、懒加载的项目视图可能没接上，路由停在项目列表。
+ * 项目列表的数据到达后（或懒加载失败时）按地址栏重新解析一次：地址栏的 hash 指向项目路由、而当前路由不是它时，给出要去的路径；否则 null。
+ */
+export function coldStartTarget(hash: string, current: string): string | null {
+  const path = hash.replace(/^#/, '')
+  if (!path.startsWith('/p/')) return null
+  return path === current ? null : path
+}

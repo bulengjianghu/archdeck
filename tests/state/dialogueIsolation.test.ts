@@ -116,6 +116,19 @@ describe('X28、X29（第二十三轮补丁 C23）按张隔离与地址换算', 
   })
 })
 
+describe('X29 修订（第二十四轮 R3）：0 条操作的张不计入失败', () => {
+  it('回放 sketch-editor2 那一轮：当前张是空推出张（叶子推出、没有模块），AI 只改别的张——照常落、不报「部分生效」', async () => {
+    const desk = await setup()
+    expect(desk.edit.openMount('core.a.x').ok).toBe(true)
+    expect(desk.edit.sheets.value.find(x => x.mount === 'core.a.x')).toMatchObject({ blank: true, file: false })
+    const out = desk.edit.changes.applyAgentRound([edit([ADD_W])], 't1')
+    expect(out).toMatchObject({ kind: 'proposal', applied: true, round: 1 })
+    expect(out && 'failed' in out && out.failed).toBeFalsy()
+    // 空推出张不写：保存请求里没有它
+    expect(desk.edit.dirtySketches.value).not.toContain('core.a.x')
+  })
+})
+
 describe('DA-12 引用宽进', () => {
   it('abstraction 等补进的字段按描述填原文；对不上的（模块不在、字段为空）不显示', () => {
     const v = citeViews(baseline, [

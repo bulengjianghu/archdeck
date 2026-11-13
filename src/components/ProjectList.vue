@@ -1,12 +1,16 @@
 <script setup lang="ts">
 /** 项目列表主页：列出模型根目录下的全部项目，点击进入该项目的架构视图；卡片下只列推进中的设计版本，已归档的只注明个数（DV-6） */
 import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { coldStartTarget } from '@/state/sync/router'
 import { isArchived, type ProjectSummary } from '@/model'
 import { DESIGN_STATUS_LABELS } from './shared/labels'
 
 const projects = ref<ProjectSummary[]>([])
 const status = ref<'loading' | 'ready' | 'error'>('loading')
 const error = ref('')
+const router = useRouter()
+const route = useRoute()
 
 async function load() {
   try {
@@ -14,6 +18,9 @@ async function load() {
     if (!res.ok) throw new Error(`读取项目列表失败：HTTP ${res.status}`)
     projects.value = await res.json()
     status.value = 'ready'
+    // R3（SK-24）冷启动：地址栏已是项目链接、路由却停在列表——数据到了按地址栏重新解析一次
+    const to = coldStartTarget(window.location.hash, route.fullPath)
+    if (to) void router.replace(to)
   } catch (e) {
     error.value = e instanceof Error ? e.message : String(e)
     status.value = 'error'

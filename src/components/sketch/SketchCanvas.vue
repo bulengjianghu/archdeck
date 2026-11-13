@@ -608,6 +608,14 @@ const partsPrefix = computed(() => {
   const id = parts.value?.ids[0]
   return id && id.includes('.') ? id.slice(0, id.lastIndexOf('.')) : prefix.value
 })
+/** R3（SK-23）：非根草图上一个本层模块都没有（只有框线与引用） */
+const blankSheet = computed(() => !root.value && !!scene.value && !scene.value.nodes.some(n => n.data.kind === 'module'))
+function askSplit() {
+  const m = e.mount.value
+  if (!m) return
+  desk.dialogue.open(m)
+  desk.dialogue.send({ text: `把「${e.nameOf(m) ?? m}」按职责拆成子模块，画进这一张`, mode: 'edit', images: [] })
+}
 const splitName = computed(() => (parts.value?.kind === 'split' ? (e.nameOf(parts.value.ids[0]) ?? parts.value.ids[0]) : ''))
 </script>
 
@@ -694,6 +702,14 @@ const splitName = computed(() => (parts.value?.kind === 'split' ? (e.nameOf(part
       <span class="gesture">空格 + 拖动 = 平移，Ctrl + 滚轮 = 缩放</span>
     </div>
     <div v-if="scene && !scene.nodes.length" class="sk-empty">这一层还没有模块：从加一个模块开始（双击空白处或「＋ 模块」）</div>
+    <!-- R3（SK-23）：空草图（推出、没有子模块）——中心区写「还没有子模块」与两个入口 -->
+    <div v-else-if="blankSheet" class="sk-blank" data-testid="sketch-blank">
+      <p class="t">还没有子模块</p>
+      <div class="acts">
+        <button data-testid="blank-add" :disabled="locked" @click="createAtCenter">＋ 模块</button>
+        <button data-testid="blank-split" :disabled="locked" title="让 AI 按职责把它拆成子模块（作为对话的一轮发出）" @click="askSplit">让 AI 拆分</button>
+      </div>
+    </div>
     <div v-if="e.needsLayout.value && scene?.nodes.length" class="sk-hint">初始布局：拖动任一节点后位置写进草图</div>
     <div v-if="notice" class="sk-notice" role="status">{{ notice }}</div>
     <div
@@ -805,6 +821,27 @@ const splitName = computed(() => (parts.value?.kind === 'split' ? (e.nameOf(part
   place-content: center;
   color: var(--text-3);
   pointer-events: none;
+}
+
+.sk-blank {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  color: var(--text-3);
+}
+
+.sk-blank .t {
+  margin: 0;
+  font-size: 14px;
+}
+
+.sk-blank .acts {
+  display: flex;
+  gap: 8px;
 }
 
 .sk-zoom {
