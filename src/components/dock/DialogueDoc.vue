@@ -34,8 +34,7 @@ const BADGE = { ask: '只问', renarrate: '只动讲法', edit: '可改' } as co
 /** DL-59：当前模式用的模型与推理强度 */
 const profile = computed(() => dlg.profile(mode.value))
 /** DL-59：一轮回答实际用的模型与强度（短写；继承本机的强度不写） */
-const usedText = (a: { model?: string; effort?: string } | undefined) =>
-  a ? [a.model?.replace(/^claude-/, ''), a.effort].filter(Boolean).join(' · ') : ''
+const usedText = (a: { model?: string; effort?: string } | undefined) => (a ? [a.model?.replace(/^claude-/, ''), a.effort].filter(Boolean).join(' · ') : '')
 type Outcome = NonNullable<Extract<DialogueEntry, { role: 'agent' }>['outcome']>
 const proposal = (o: Outcome | undefined) => (o && 'kind' in o && o.kind === 'proposal' ? o : null)
 const renarrated = (o: Outcome | undefined) => (o && !('kind' in o) ? o : null)

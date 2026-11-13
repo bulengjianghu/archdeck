@@ -239,7 +239,9 @@ test('用例 8、DL-30、DL-6：起点与模型画布同一层的摆法一致；
   }
 })
 
-test('改 / 问切换、DL-21：「问」只回答不改图；AI 想挪已有的框——那一条不收、列进提议卡（DA-12）；存为设计说明——预览标签标「目标态 · 未实现」、设计面板有条目', async ({ page }) => {
+test('改 / 问切换、DL-21：「问」只回答不改图；AI 想挪已有的框——那一条不收、列进提议卡（DA-12）；存为设计说明——预览标签标「目标态 · 未实现」、设计面板有条目', async ({
+  page,
+}) => {
   const { restore } = await sketchOn(page, 'zz-e2e-w2-ask')
   try {
     await dialogue(page).getByRole('button', { name: '问', exact: true }).click()

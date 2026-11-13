@@ -105,9 +105,7 @@ export function archModelPlugin(options: { modelRoot: string; root: string }): P
       }
       // DA-11：对话的子进程（命令、超时由环境变量配，缺省 claude 命令行）；输出经推送通道流到页面
       const agentConfig = agentConfigFromEnv(process.env, root)
-      const runner = createAgentRunner(agentConfig, (project, e) =>
-        server.ws.send({ type: 'custom', event: AGENT_EVENT, data: { project, ...e } }),
-      )
+      const runner = createAgentRunner(agentConfig, (project, e) => server.ws.send({ type: 'custom', event: AGENT_EVENT, data: { project, ...e } }))
       server.httpServer?.on('close', () => runner.stopAll())
       // 代码事实摘要（上下文包，DL-14）：架构治理的查询核心按需加载、按项目缓存
       let service: Promise<import('../scripts/agent/service').ArchService> | null = null

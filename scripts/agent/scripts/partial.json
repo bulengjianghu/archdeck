@@ -5,7 +5,13 @@
       "block": {
         "kind": "answer",
         "parts": [
-          { "text": "合法的问答卡照常显示。", "cites": [{ "module": "{{anchor.module}}", "field": "abstraction" }, { "module": "{{anchor.module}}", "field": "code" }] }
+          {
+            "text": "合法的问答卡照常显示。",
+            "cites": [
+              { "module": "{{anchor.module}}", "field": "abstraction" },
+              { "module": "{{anchor.module}}", "field": "code" }
+            ]
+          }
         ]
       }
     },

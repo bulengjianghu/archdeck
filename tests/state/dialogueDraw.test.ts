@@ -15,7 +15,12 @@ const ANSWER: AgentBlock = { kind: 'answer', parts: [{ text: '结论：两种分
 
 describe('DL-57 可画的方案', () => {
   it('协议宽进：缺 label 或 plan 的丢掉、首尾空白去掉、至多 4 个；没有时不带 options', () => {
-    const raw = [{ label: ' 甲 ', plan: ' 做甲 ' }, { label: '乙' }, { plan: '丙' }, ...Array.from({ length: 6 }, (_, i) => ({ label: `L${i}`, plan: `P${i}` }))]
+    const raw = [
+      { label: ' 甲 ', plan: ' 做甲 ' },
+      { label: '乙' },
+      { plan: '丙' },
+      ...Array.from({ length: 6 }, (_, i) => ({ label: `L${i}`, plan: `P${i}` })),
+    ]
     const r = parseBlock({ kind: 'answer', parts: [{ text: 'x' }], options: raw })
     expect(r.ok && r.value.kind === 'answer' && r.value.options).toHaveLength(MAX_ANSWER_OPTIONS)
     expect(r.ok && r.value.kind === 'answer' && r.value.options?.[0]).toEqual({ label: '甲', plan: '做甲' })
@@ -56,7 +61,15 @@ function harness(sketch?: Partial<DialogueSketchPort>, lock?: string) {
         active: () => true,
         design: () => 'd1',
         mount: () => 'p',
-        context: () => ({ design: 'd1', mount: 'p', current: { id: 'd1', mount: 'p' }, others: [], baseline: { modules: [], relations: [] }, changes: [], principle: null }),
+        context: () => ({
+          design: 'd1',
+          mount: 'p',
+          current: { id: 'd1', mount: 'p' },
+          others: [],
+          baseline: { modules: [], relations: [] },
+          changes: [],
+          principle: null,
+        }),
         apply: () => undefined,
         nameOf: () => undefined,
         ...(lock ? { lock: () => lock } : {}),

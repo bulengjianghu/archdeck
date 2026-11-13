@@ -249,7 +249,10 @@ export function createAgentRunner(config: AgentConfig, emit: (project: string, e
         } catch (e) {
           return end(t.project, r, { turn: t.turn, type: 'error', message: `收尾失败：${e instanceof Error ? e.message : String(e)}` }, t.settled)
         }
-        const used: AgentProfile = { ...((model ?? profile?.model) ? { model: model ?? profile?.model } : {}), ...(profile?.effort ? { effort: profile.effort } : {}) }
+        const used: AgentProfile = {
+          ...((model ?? profile?.model) ? { model: model ?? profile?.model } : {}),
+          ...(profile?.effort ? { effort: profile.effort } : {}),
+        }
         end(
           t.project,
           r,

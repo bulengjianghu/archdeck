@@ -95,7 +95,9 @@ describe('子进程一轮（假 agent）', () => {
     const { events } = await runTurn(config('invalid'))
     const done = events.at(-1)!
     expect(done.type).toBe('done')
-    expect(done.type === 'done' && done.blocks).toEqual([{ kind: 'invalid', of: 'answer', error: expect.stringContaining('text'), raw: expect.stringContaining('"answer"') }])
+    expect(done.type === 'done' && done.blocks).toEqual([
+      { kind: 'invalid', of: 'answer', error: expect.stringContaining('text'), raw: expect.stringContaining('"answer"') },
+    ])
   })
 
   it('DA-12、DL-53：一轮里合法的问答卡、转义写错的图（兜底修好）、原样 SVG 段的图照常；坏的梳理卡与不是协议的行各记一块 invalid', async () => {
@@ -197,7 +199,13 @@ describe('配置与边界', () => {
 describe('DL-59 按模式配置模型与推理强度', () => {
   it('环境变量：全部模式的缺省 + 单个模式覆盖；强度不在表里的忽略；假 agent 也带上配置', () => {
     const cfg = agentConfigFromEnv(
-      { ARCH_AGENT_MODEL: 'opus', ARCH_AGENT_EFFORT: 'medium', ARCH_AGENT_MODEL_EDIT: 'claude-fable-5-2', ARCH_AGENT_EFFORT_ASK: 'turbo', ARCH_AGENT_EFFORT_RENARRATE: 'high' },
+      {
+        ARCH_AGENT_MODEL: 'opus',
+        ARCH_AGENT_EFFORT: 'medium',
+        ARCH_AGENT_MODEL_EDIT: 'claude-fable-5-2',
+        ARCH_AGENT_EFFORT_ASK: 'turbo',
+        ARCH_AGENT_EFFORT_RENARRATE: 'high',
+      },
       ROOT,
     )
     expect(cfg.profiles).toEqual({
