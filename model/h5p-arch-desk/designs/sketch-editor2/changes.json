@@ -21,7 +21,7 @@
       "n": 3,
       "key": "changed:module:state.desk.edit",
       "kind": "changed",
-      "summary": "修改 编辑中的草图：responsibility",
+      "summary": "修改 编辑中的草图 的原则",
       "round": 1,
       "by": "ai"
     },
@@ -101,7 +101,7 @@
       "n": 13,
       "key": "changed:module:state.transition",
       "kind": "changed",
-      "summary": "修改 视图状态转移 的原则",
+      "summary": "修改 状态规则 的原则",
       "round": 2,
       "by": "ai"
     },

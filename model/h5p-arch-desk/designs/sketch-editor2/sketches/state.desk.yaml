@@ -18,7 +18,7 @@ sketch:
       name: 编辑中的草图
       kind: component
       role: core
-      responsibility: 编辑会话（EditSession 的持有者，方案 C）：只持有会话的引用，并且是唯一的赋值处；手势、撤销 / 重做、AI 回合与撤回都经它进入。会话的类型与纯转移函数（begin / apply / undo / redo / saved / replay、rounds）归规则层 state.transition.edit，真正改草图的部分仍交给 model.intent.edit。组内按「同步 → 写入口 → 派生」分层：草图派生只读（画布数据、两级校验、对比、面板查询）；草图写回经 ModelWriter 落盘，并把结果交还写入口（edit.saved），自己不给会话赋值。不负责视图状态（交给浏览组），不直接发请求。
+      responsibility: 编辑会话（EditSession 的持有者，方案 C）：只持有会话的引用，并且是唯一的赋值处；手势、撤销 / 重做、AI 回合与撤回都经它进入。会话的类型与纯转移函数（begin / apply / undo / redo / saved / replay、AI 回合与撤回）归规则层 state.transition.session，真正改草图的部分仍交给 model.intent.edit。组内按角色分三层、只许向下：写入口（编辑操作）→ 派生（只读：画布数据、两级校验、对比、面板查询）与写回（经 ModelWriter 落盘，结果交还写入口，自己不给会话赋值）。不负责视图状态（交给浏览组），不直接发请求。
     - id: state.desk.browse
       name: 浏览
       kind: component
@@ -29,34 +29,31 @@ sketch:
       kind: component
       from:
         - state.desk.edit.dialogue
-      stratum: write
   strata:
     state.desk:
       - id: sync
         name: 同步适配器
         order: 1
         mayDependOn:
-          - write
-          - derive
+          - session
         members:
           - state.desk.loading
           - state.desk.writer
           - state.desk.url-sync
           - state.desk.layout-sync
           - state.desk.source-sync
-      - id: write
-        name: 写入口
+        admits: 它把外界的变化交给某个会话组的写入口、把状态投影到外界，自身不定义状态吗？
+      - id: session
+        name: 会话
         order: 2
-        mayDependOn:
-          - derive
+        mayDependOn: []
         members:
           - state.desk.edit
           - state.desk.browse
-      - id: derive
-        name: 派生
-        order: 3
-        mayDependOn: []
-        members: []
+          - state.desk.dialogue
+        asks: 状态值由谁持有、经哪里改？
+        admits: 它持有一个状态值（ViewState、EditSession 或对话会话），并且是这个值唯一的赋值处吗？
+        abstraction: 一个值一个会话组：浏览持有 ViewState，编辑持有 EditSession，对话持有对话会话；组内再按角色分层。组之间的接缝（进出草图、重新加载、设计索引）画成组间关系，由 createDeskState 接线。
   relations:
     - id: rel.ch.edit-seed
       from: state.desk.edit
@@ -113,30 +110,35 @@ sketch:
       to: state.desk.edit
       type: queries
       description: 编辑状态下，浏览组的派生向编辑中的草图要设计的索引，作为当前的 index
+    - id: rel.dialogue-dialogue
+      from: state.desk.dialogue
+      to: model.review.dialogue
+      type: queries
+      description: 对话会话向确认层的对话记录读写转录与回合结果（随对话会话从编辑组移出）
   layout:
     modules:
       state.desk.loading:
         x: 182
-        y: 703
+        y: 40
       state.desk.writer:
         x: 364
-        y: 703
+        y: 40
       state.desk.url-sync:
         x: 546
-        y: 703
+        y: 40
       state.desk.layout-sync:
         x: 728
-        y: 703
+        y: 40
       state.desk.source-sync:
         x: 910
-        y: 703
+        y: 40
       state.desk.edit:
-        x: 572
-        y: 1080
+        x: 684
+        y: 252
       state.desk.browse:
-        x: 144
-        y: 899
+        x: 95
+        y: 494
       state.desk.dialogue:
-        x: 220
-        y: 240
-  abstraction: 领域优先、领域内按角色分层：state.desk 下是两个会话组（浏览持有 ViewState，编辑持有 EditSession）和 5 个两组共用的同步适配器；createDeskState 仍是唯一协调者。两组都只向下依赖规则层（state.transition）与几何层（state.layout）的纯函数；组内各自按「同步 → 写入口 → 派生」分层，只许向下依赖。
+        x: 400
+        y: 164
+  abstraction: 领域优先、领域内按角色分层：state.desk 分两层，上面是 5 个各组共用的同步适配器，下面是会话层（浏览持有 ViewState，编辑持有 EditSession，对话持有对话会话，各自是唯一的赋值处）；createDeskState 仍是唯一协调者。会话组只向下依赖状态规则（state.transition）与几何（state.layout）的纯函数；会话到同步适配器只经 streams 投影（地址、布局），不是向上的值依赖。组内再按角色分层：浏览是写入口 → 派生，编辑是写入口 → 派生 / 写回。

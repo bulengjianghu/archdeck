@@ -14,10 +14,6 @@ sketch:
       name: 草图写回同步
       responsibility: 同步适配器：被编辑操作调用，把改过的草图整份经注入的 ModelWriter 写回（写前比对读取时的指纹），处理冲突与校验失败，把写入结果交还调用方；自身不持有、不给会话赋值。不负责：决定写什么（由编辑操作给出）、写后会话怎么变（编辑会话规则 saved）。
   relations:
-    - id: rel.dl.session-model
-      from: state.desk.edit.dialogue
-      to: model.review.dialogue
-      type: queries
     - id: rel.v4.sketch-commands
       from: present.sketch.canvas
       to: state.desk.edit.commands
@@ -62,10 +58,6 @@ sketch:
       from: state.desk.edit.commands
       to: state.transition.edit
       type: queries
-    - id: rel.ed.commands-dispatch
-      from: state.desk.edit.commands
-      to: state.desk.actions
-      type: commands
     - id: rel.ed.commands-save
       from: state.desk.edit.commands
       to: state.desk.edit.save
@@ -75,10 +67,6 @@ sketch:
       from: state.desk.edit.commands
       to: state.desk.edit.derive
       type: queries
-    - id: rel.ed.reload-edit
-      from: state.desk.actions
-      to: state.desk.edit.commands
-      type: commands
     - id: rel.ed.commands-preview
       from: state.desk.edit.commands
       to: model.intent.edit
@@ -150,3 +138,31 @@ sketch:
         x: 257
         y: 925
   abstraction: 按角色切三件：编辑操作是写入口（持有会话、唯一赋值），草图派生只读，草图写回只同步外界、结果交还写入口；会话的值与转移规则在规则层 state.transition.session，真正改草图在 model.intent.edit。三件都只向下依赖规则层与模型层。
+  strata:
+    state.desk.edit:
+      - id: write
+        name: 写入口
+        asks: 编辑会话经哪里改？
+        admits: 它持有 EditSession 的引用、是它唯一的赋值处吗？
+        mayDependOn:
+          - derive
+          - save
+        members:
+          - state.desk.edit.commands
+        order: 1
+      - id: derive
+        name: 派生
+        asks: 编辑画布与面板要的数据怎么从会话里算出？
+        admits: 它只读会话与模型，不赋值、不发请求吗？
+        mayDependOn: []
+        members:
+          - state.desk.edit.derive
+        order: 2
+      - id: save
+        name: 写回
+        asks: 改过的草图怎么落盘？
+        admits: 它只被写入口调用、把写入结果交还调用方，自身不持有也不赋值吗？
+        mayDependOn: []
+        members:
+          - state.desk.edit.save
+        order: 3

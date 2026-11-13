@@ -54,10 +54,6 @@ sketch:
       from: state.transition.mode
       to: model.governance.structure
       type: queries
-    - id: rel.r8.facts-selection
-      from: state.desk.facts
-      to: state.transition.selection
-      type: queries
     - id: rel.gv.url-mode
       from: state.transition.url
       to: state.transition.mode
@@ -69,10 +65,6 @@ sketch:
     - id: rel.p2.router-codec
       from: state.desk.url-sync
       to: state.transition.url
-      type: queries
-    - id: rel.p8.projection-emphasis
-      from: state.desk.projection
-      to: state.transition.selection
       type: queries
     - id: rel.p12.selection-lanes
       from: state.transition.selection
