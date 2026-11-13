@@ -493,6 +493,12 @@ const showFacts = () => desk.setToggles({ showFacts: true })
     </VueFlow>
 
     <div v-if="isEmpty" class="empty">这个模块没有子模块</div>
+    <!-- L52（第二十三轮 R8）：布局失败或等得久时不留旧层——写明状态，失败给「重试」 -->
+    <div v-if="desk.layoutFailure.value" class="layout-state failed" role="alert" data-testid="layout-failed">
+      <span>这一层没排出来：{{ desk.layoutFailure.value }}</span>
+      <button class="retry" data-testid="layout-retry" @click="desk.retryLayout()">重试</button>
+    </div>
+    <div v-else-if="desk.layoutSlow.value" class="layout-state" role="status" data-testid="layout-slow">正在排布…</div>
     <!-- L48：画布右上角一列——图例在顶端，留痕与提示排在它下面，图例再长也不盖住它们；视图区收起时让出顶上的「视图 ›」胶囊（LY-12，--views-pill-h） -->
     <div class="top-right">
       <Legend />
@@ -629,8 +635,8 @@ const showFacts = () => desk.setToggles({ showFacts: true })
   position: absolute;
   inset: 0;
 }
-/* WS-3：首次适应之前不显示，不让一个错误的缩放先露面（Vue Flow 给量过尺寸的节点内联 visibility: visible，所以用透明度） */
-.canvas.unrevealed {
+/* WS-3：首次适应之前不显示，不让一个错误的缩放先露面（Vue Flow 给量过尺寸的节点内联 visibility: visible，所以用透明度）；布局的状态（L52）不受此限 */
+.canvas.unrevealed > :not(.layout-state) {
   opacity: 0;
   pointer-events: none;
 }
@@ -642,6 +648,32 @@ const showFacts = () => desk.setToggles({ showFacts: true })
   place-content: center;
   color: var(--text-3);
   pointer-events: none;
+}
+
+.layout-state {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: var(--text-3);
+  font-size: 13px;
+}
+
+.layout-state.failed {
+  color: var(--text-2);
+}
+
+.layout-state .retry {
+  padding: 4px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12.5px;
 }
 
 .play-hint {

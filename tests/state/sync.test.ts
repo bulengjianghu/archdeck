@@ -1,5 +1,5 @@
 /** 同步适配器：用假路由、假布局、假事件源测试 */
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { nextTick, shallowRef } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { createRouterSync } from '../../src/state/sync/router'
@@ -92,6 +92,72 @@ describe('布局同步', () => {
     links.value = { edges: [{ id: 'dependency:a->b', from: 'a', to: 'b' }] }
     await nextTick()
     expect(calls).toEqual([links.value])
+  })
+})
+
+describe('L52 布局失败不留旧层（第二十三轮 R8）', () => {
+  afterEach(() => vi.useRealTimers())
+  const v1 = { mode: 'graph', parentId: 'a', nodes: [], edges: [] } as unknown as LevelView
+  const v2 = { ...v1, parentId: 'b' } as LevelView
+
+  it('布局抛错：清掉旧层、写原因、pending 归假；重试成功后回填、原因清空', async () => {
+    const view = shallowRef<LevelView | null>(v1)
+    let broken = false
+    const sync = createLayoutSync(view, async x => {
+      if (broken) throw new Error('elk 加载失败')
+      return { view: x } as PositionedView
+    })
+    sync.retry()
+    await tick()
+    expect(sync.positioned.value?.view.parentId).toBe('a')
+    broken = true
+    view.value = v2
+    await nextTick()
+    await tick()
+    expect(sync.positioned.value).toBeNull()
+    expect(sync.failure.value).toBe('elk 加载失败')
+    expect(sync.pending.value).toBe(false)
+    broken = false
+    sync.retry()
+    expect(sync.failure.value).toBeNull()
+    await tick()
+    expect(sync.positioned.value?.view.parentId).toBe('b')
+  })
+
+  it('超过约 1 秒没回填：slow 为真并清掉旧层；回填后 slow 归假', async () => {
+    vi.useFakeTimers()
+    const view = shallowRef<LevelView | null>(v1)
+    const resolvers: ((pv: PositionedView) => void)[] = []
+    const sync = createLayoutSync(view, () => new Promise(r => resolvers.push(r)))
+    sync.retry()
+    resolvers[0]({ view: v1 } as PositionedView)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(sync.positioned.value?.view.parentId).toBe('a')
+    view.value = v2
+    await nextTick()
+    await vi.advanceTimersByTimeAsync(500)
+    expect(sync.slow.value).toBe(false)
+    expect(sync.positioned.value?.view.parentId).toBe('a')
+    await vi.advanceTimersByTimeAsync(600)
+    expect(sync.slow.value).toBe(true)
+    expect(sync.positioned.value).toBeNull()
+    resolvers[1]({ view: v2 } as PositionedView)
+    await vi.advanceTimersByTimeAsync(0)
+    expect([sync.slow.value, sync.positioned.value?.view.parentId]).toEqual([false, 'b'])
+  })
+
+  it('一直不返回：到超时按失败处理；迟到的结果不再采用', async () => {
+    vi.useFakeTimers()
+    const view = shallowRef<LevelView | null>(v1)
+    let late: ((pv: PositionedView) => void) | undefined
+    const sync = createLayoutSync(view, () => new Promise(r => (late = r)), undefined, undefined, { slowMs: 100, timeoutMs: 1000 })
+    sync.retry()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(sync.failure.value).toMatch(/超时/)
+    expect([sync.positioned.value, sync.pending.value, sync.slow.value]).toEqual([null, false, false])
+    late!({ view: v1 } as PositionedView)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(sync.positioned.value).toBeNull()
   })
 })
 

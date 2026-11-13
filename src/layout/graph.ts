@@ -246,17 +246,45 @@ export function placeShelf(ids: readonly string[], nodes: Map<string, Box>, pare
 
 let elkPromise: Promise<ELK> | undefined
 
-/** 浏览器里用 Worker 跑 elk，测试等无 Worker 环境用同步打包版 */
-function getElk(): Promise<ELK> {
-  elkPromise ??= (async () => {
-    if (typeof Worker !== 'undefined' && typeof window !== 'undefined') {
-      const [{ default: ElkApi }, { default: ElkWorker }] = await Promise.all([import('elkjs/lib/elk-api.js'), import('elkjs/lib/elk-worker.min.js?worker')])
-      return new ElkApi({ workerFactory: () => new ElkWorker() })
-    }
-    const { default: ElkBundled } = await import('elkjs/lib/elk.bundled.js')
-    return new ElkBundled()
-  })()
+/**
+ * 浏览器里用 Worker 跑 elk，测试等无 Worker 环境用同步打包版。
+ * L52（第二十三轮 R8）：加载失败不缓存——失败的 Promise 清掉，下一次布局（「重试」）重新加载，不必刷新页面。
+ * loader 只供单测替换加载方式。
+ */
+export function getElk(loader: () => Promise<ELK> = loadElk): Promise<ELK> {
+  if (!elkPromise) {
+    const p = loader()
+    elkPromise = p
+    p.catch(() => {
+      if (elkPromise === p) elkPromise = undefined
+    })
+  }
   return elkPromise
+}
+
+/** 单测用：清掉缓存的 elk */
+export function resetElk() {
+  elkPromise = undefined
+}
+
+async function loadElk(): Promise<ELK> {
+  if (typeof Worker !== 'undefined' && typeof window !== 'undefined') {
+    const [{ default: ElkApi }, { default: ElkWorker }] = await Promise.all([import('elkjs/lib/elk-api.js'), import('elkjs/lib/elk-worker.min.js?worker')])
+    return new ElkApi({ workerFactory: () => new ElkWorker() })
+  }
+  const { default: ElkBundled } = await import('elkjs/lib/elk.bundled.js')
+  return new ElkBundled()
+}
+
+/** L52：布局失败时丢掉这个 elk 实例（Worker 可能已坏），下一次布局重新加载 */
+async function elkLayout(elk: ELK, graph: Parameters<ELK['layout']>[0]) {
+  try {
+    return await elk.layout(graph)
+  } catch (e) {
+    ;(elk as { terminateWorker?: () => void }).terminateWorker?.()
+    resetElk()
+    throw e
+  }
 }
 
 /** 画布大致的宽高比；布局结果越接近它，适应画布后缩放越小 */
@@ -269,7 +297,7 @@ export async function layoutGraph(view: LevelView, tiers?: LayoutTiers | null, m
   const elk = await getElk()
   // L11、L13：框外边按需走线时也要知道哪些节点保留了后半
   const mark = (pv: PositionedView): PositionedView => (marked?.length ? { ...pv, marked: new Set(marked) } : pv)
-  const down = mark(fromElkGraph(view, await elk.layout(toElkGraph(view, 'DOWN', tiers, marked))))
+  const down = mark(fromElkGraph(view, await elkLayout(elk, toElkGraph(view, 'DOWN', tiers, marked))))
   // L28：按依赖分层时只自上而下（被依赖的在下），层带与环组框在布局结果上算
   if (tiers) {
     const geom = tierGeometry(down.nodes, tiers, down.parentFrame, FRAME_PAD)
@@ -283,6 +311,6 @@ export async function layoutGraph(view: LevelView, tiers?: LayoutTiers | null, m
   }
   const b = contentBounds(down)
   if (!b || b.w / b.h > TARGET_ASPECT / 2) return down
-  const right = mark(fromElkGraph(view, await elk.layout(toElkGraph(view, 'RIGHT', null, marked))))
+  const right = mark(fromElkGraph(view, await elkLayout(elk, toElkGraph(view, 'RIGHT', null, marked))))
   return score(right) < score(down) ? right : down
 }
