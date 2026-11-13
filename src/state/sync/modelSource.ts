@@ -37,6 +37,8 @@ export interface ModelPayload {
   notes?: DesignNote[]
   /** DL-51：设计里落盘的对话（各轮，贴图为 data URL） */
   transcript?: TranscriptRecord[]
+  /** EX-11（R1）：设计里的图解——目标（模块 ID 或 _design）→ HTML */
+  designExplainers?: Record<string, string>
 }
 
 /** DL-10：一份设计说明（designs/<设计>/notes/<名>.md，AI 拥有） */

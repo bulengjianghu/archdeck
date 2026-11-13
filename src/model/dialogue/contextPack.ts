@@ -9,6 +9,7 @@ import type { ModelIndex, SketchDef } from '../types'
 import { SKETCH_PATCH_KEYS as PATCH_KEYS } from '../intent/types'
 import { DIAGRAM_LIMITS } from './diagram'
 import { CITE_FIELDS, MAX_ANSWER_OPTIONS } from './protocol'
+import { explainSection, type ExplainContext, type ExplainSection } from './explainer'
 
 /** 锚点（DA-2）：下一句话带着哪个模块 / 哪一步；没有选中时为 none */
 export type Anchor =
@@ -119,6 +120,8 @@ export interface ContextPackInput {
   notes?: string[]
   /** 改：草图里的上下文 */
   sketch?: SketchContext | null
+  /** DL-82（R1）：设计里的图解材料（设计里每轮都带；接入层读） */
+  explain?: ExplainContext | null
 }
 
 interface ModuleSketch {
@@ -151,6 +154,8 @@ export interface ContextPack {
   queries: string[]
   output: string[]
   boundaries: string[]
+  /** DL-82（R1）：图解段——设计里每轮都带；要图解时按它出图解块（explainer） */
+  explain?: ExplainSection
 }
 
 /**
@@ -329,6 +334,7 @@ export function buildContextPack(index: ModelIndex, input: ContextPackInput): Co
     queries: [...AGENT_QUERIES],
     output: [...OUTPUT[input.mode], ...(input.mode === 'renarrate' ? [] : ANSWER_STYLE)],
     boundaries: [...BOUNDARIES],
+    ...(input.explain ? { explain: explainSection(input.explain) } : {}),
   }
 }
 

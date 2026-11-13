@@ -74,6 +74,8 @@ export interface ModelWriter {
   }): Promise<DesignSaveOutcome>
   /** DL-10：存为设计说明（designs/<设计>/notes/，AI 拥有、不登记指纹） */
   saveNote(input: { design: string; title: string; text: string; module?: string }): Promise<{ ok: true; file: string } | { ok: false; error: string }>
+  /** DL-81（R1）：写一份设计里的图解（页面已判别、盖好依据）；没有实现时不能写 */
+  saveExplainer?(input: { design: string; target: string; html: string }): Promise<{ ok: true; file: string } | { ok: false; error: string }>
   /** B6、05 裁决 3：新建设计（design.yaml 与草图）——给挂载点时底稿由服务端从基线（仓库 HEAD）复制；也可直接给草图 */
   createDesign(input: { id: string; name: string; goal?: string; mount?: string; sketch?: SketchDef }): Promise<WriteOutcome>
 }

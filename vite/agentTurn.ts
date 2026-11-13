@@ -23,6 +23,7 @@ import type { AgentRunner, DialogueEvent } from './agentProcess'
 import { readProject } from './readModelDir'
 import { readSourceTree } from './readSource'
 import { applyRenarrate, readNotes } from './writeExplainer'
+import { readExplainContext } from './designExplainers'
 
 export const AGENT_EVENT = 'arch-agent:event'
 
@@ -129,6 +130,8 @@ export async function startTurn(
     facts,
     ...(body.mode === 'renarrate' && a.kind === 'module' ? { notes: readNotes(ctx.modelRoot, project, a.module) } : {}),
     ...(body.mode === 'edit' && body.sketch ? { sketch: body.sketch } : {}),
+    // DL-82（R1）：设计里每轮带图解段（要图解时出图解块）
+    ...(designDir && body.design ? { explain: readExplainContext(designDir, body.design, a, index.rootId) } : {}),
   })
   const tree = readSourceTree(ctx.modelRoot, project, ctx.root)
   const cwd = tree?.status === 'local' ? tree.root : ctx.root

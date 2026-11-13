@@ -25,6 +25,8 @@ import {
   flattenSketch,
   isArchived,
   isExplainerFile,
+  EXPLAINERS_DIR,
+  designExplainerTargetOf,
   isTranscriptProposal,
   isSketchFile,
   load,
@@ -96,6 +98,8 @@ export interface ModelPayload {
   notes?: { file: string; title: string; module?: string; at?: string; text: string }[]
   /** DL-51：设计里落盘的对话（各轮，贴图为 data URL） */
   transcript?: TranscriptRecord[]
+  /** EX-11（R1）：设计里的图解 designs/<设计>/explainers/<目标>.html——目标 → HTML */
+  designExplainers?: Record<string, string>
 }
 
 /** 一张草图文件：挂载点、相对项目描述目录的路径、在载荷里的路径、读取时的指纹 */
@@ -457,7 +461,7 @@ export function readSketchVersion(
 }
 
 /** DL-3、DL-10：设计目录下页面与 AI 拥有的两样——编号表与设计说明（不登记指纹） */
-function designExtras(modelRoot: string, project: string, design: string): Pick<ModelPayload, 'changes' | 'notes' | 'transcript'> {
+function designExtras(modelRoot: string, project: string, design: string): Pick<ModelPayload, 'changes' | 'notes' | 'transcript' | 'designExplainers'> {
   const dir = path.join(modelRoot, project, DESIGNS_DIR, design)
   let changes: unknown
   try {
@@ -479,7 +483,25 @@ function designExtras(modelRoot: string, project: string, design: string): Pick<
         })
     : []
   const transcript = readTranscript(dir)
-  return { ...(changes !== undefined ? { changes } : {}), ...(notes.length ? { notes } : {}), ...(transcript.length ? { transcript } : {}) }
+  const explainers = readDesignExplainers(dir)
+  return {
+    ...(changes !== undefined ? { changes } : {}),
+    ...(notes.length ? { notes } : {}),
+    ...(transcript.length ? { transcript } : {}),
+    ...(Object.keys(explainers).length ? { designExplainers: explainers } : {}),
+  }
+}
+
+/** EX-11（R1）：设计目录下 explainers/ 里的图解（只认一层的 .html，目标 = 文件名）；目标 → HTML，按目标排序 */
+export function readDesignExplainers(designDir: string): Record<string, string> {
+  const dir = path.join(designDir, EXPLAINERS_DIR)
+  const out: Record<string, string> = {}
+  if (!fs.existsSync(dir)) return out
+  for (const f of fs.readdirSync(dir).sort()) {
+    const target = designExplainerTargetOf(f)
+    if (target && fs.statSync(path.join(dir, f)).isFile()) out[target] = fs.readFileSync(path.join(dir, f), 'utf8')
+  }
+  return out
 }
 
 /** DL-51：设计里落盘的对话（dialogue/transcript.jsonl，一轮一行；补记的提议卡结果按轮次并进来）；贴图（设计目录里的路径）读成 data URL，超过 5 MB 或读不到的只留名字；坏行跳过 */

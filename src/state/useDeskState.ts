@@ -76,10 +76,12 @@ import { createIntent } from './desk/intent'
 import { createEvidence } from './desk/evidence'
 import { createEdit } from './desk/edit'
 import { createExplainers } from './desk/explainers'
+import { createDesignExplainers } from './desk/designExplainers'
 import { createDialogue, NO_AGENT, type AgentTransport } from './desk/dialogue'
 
 export type { CanvasMode, ImpactQuery, Selection, Toggles, DocRef, Tab, TabGroup, ViewKind, Subject, LayoutContext, WorkspaceState } from './transition'
 export type { ExplainerRefView, BasisChangeKind } from './desk/explainers'
+export type { DesignExplainerViewData, ExplainerWriteOutcome } from './desk/designExplainers'
 export { encodeSelection, decodeSelection } from './transition'
 export { isResident, docGroupOf } from './transition'
 export { browserMemory } from './sync/workspaceMemory'
@@ -122,6 +124,8 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
   const notes = shallowRef<DesignNote[]>([])
   /** DL-51：设计里落盘的对话（草图版本的载荷带来） */
   const transcript = shallowRef<TranscriptRecord[] | undefined>(undefined)
+  /** EX-11（R1）：草图版本里设计的图解（目标 → HTML） */
+  const designExplainerFiles = shallowRef<Record<string, string>>({})
   /** DA-6：AI 正在修改草图（对话「改」的一轮在跑）——编辑分组据此只读；对话在编辑分组之后创建，这里先占位 */
   const aiEditing = shallowRef(false)
   const state = shallowRef<ViewState>({ levelId: '', selection: null, hover: null, toggles: DEFAULT_TOGGLES(RELATION_TYPES), playback: null })
@@ -310,6 +314,17 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
   // ── 人确认层（Z1–Z6，ADR-0023）：确认状态的派生与确认的写入意图；只对当前版本 ──
   const review = createReview({ index, version: options.version, writer })
   const explainers = createExplainers({ index })
+  // R1（ADR-0069）：设计里的图解——草图里「图解」标签的来源、回落与写入
+  const designExplainers = createDesignExplainers({
+    design: isSketchRevision(options.version) ? options.version.design : null,
+    files: designExplainerFiles,
+    index,
+    current: () => baselines.value.current?.index ?? null,
+    active: () => edit.active.value && edit.target?.kind === 'design',
+    selection: () => state.value.selection,
+    writer: options.writer ?? NO_WRITER,
+    reload: () => reload(),
+  })
 
   /** W-6、Q9：给 agent 的指令（Markdown）；不给返工项时为整份清单 */
   /** LY-13：核对标签的系统 / 层汇总——这几棵子树里的返工项按五类计数（口径同返工清单） */
@@ -367,6 +382,7 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
       payloadChanges.value = loaded.payload.changes
       notes.value = loaded.payload.notes ?? []
       transcript.value = loaded.payload.transcript
+      designExplainerFiles.value = loaded.payload.designExplainers ?? {}
       loadedIndex.value = loaded.model.index
       index.value = edit.onReloaded()
       status.value = 'ready'
@@ -466,6 +482,7 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
       mount: () => edit.session.value?.mount ?? null,
       context: () => edit.changes.context(),
       apply: (blocks, turn) => edit.changes.applyAgentRound(blocks, turn),
+      explainers: (blocks, turn) => void designExplainers.accept(blocks, turn),
       nameOf: id => (id === ROOT_MOUNT ? (baselines.value.current?.index.model.system.name ?? id) : edit.nameOf(id)),
       lock: () => edit.statusLock.value,
       sheetHas: id => edit.sheetHas(id),
@@ -581,6 +598,7 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     facts,
     review,
     explainers,
+    designExplainers,
     evolution,
     intent,
     evidence,
