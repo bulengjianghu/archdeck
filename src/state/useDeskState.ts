@@ -81,7 +81,7 @@ import { createDialogue, NO_AGENT, type AgentTransport } from './desk/dialogue'
 export type { CanvasMode, ImpactQuery, Selection, Toggles, DocRef, Tab, TabGroup, ViewKind, Subject, LayoutContext, WorkspaceState } from './transition'
 export type { ExplainerRefView, BasisChangeKind } from './desk/explainers'
 export { encodeSelection, decodeSelection } from './transition'
-export { isResident } from './transition'
+export { isResident, docGroupOf } from './transition'
 export { browserMemory } from './sync/workspaceMemory'
 export type { CompareSource, ModelPayload, FetchModel } from './sync/modelSource'
 export type { SourceFetcher, Resource } from './sync/source'
@@ -219,7 +219,13 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     if (surfaceAlways.value !== on) surfaceAlways.value = on
   }
   const facts = createFacts({ state, index, view, files, sync: sourceSync, design: !!options.version, sketches, surfaceAlways })
-  const { positioned, pending: layoutPending } = createLayoutSync(view, layoutView, layoutOpts, facts.layoutLinks)
+  const {
+    positioned,
+    pending: layoutPending,
+    slow: layoutSlow,
+    failure: layoutFailure,
+    retry: retryLayout,
+  } = createLayoutSync(view, layoutView, layoutOpts, facts.layoutLinks)
   // 步骤的代码证据（S16、S17）：时序图的「?」由 run 交给 Layout，所以先于 run 创建
   const evidence = createEvidence({ state, index, plan, planOf: planScenario, files, sync: sourceSync, design: !!options.version, carrierOf: facts.carrierOf })
   const run = createRun({ state, index, levelId, plan, view, positioned, fileOwners: files.owners, evidence: evidence.levels })
@@ -492,8 +498,8 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     state: workspaceState,
     context: layoutContext,
     dispatch: workspaceDispatch,
-    /** 打开一份资料：不固定为预览标签（LY-8a） */
-    open: (doc: DocRef, pin = false, group?: number) => workspaceDispatch({ type: 'open', doc, pin, ...(group === undefined ? {} : { group }) }),
+    /** 打开一份资料：不固定为预览标签（LY-8a）；开在这个情境排布指定的组（LY-10a） */
+    open: (doc: DocRef, pin = false) => workspaceDispatch({ type: 'open', doc, pin }),
     /** 这份资料是否已在视图区开着（任一组） */
     isOpen: (doc: DocRef) => hasTab(workspaceState.value, docKey(doc)),
     /** 视图里的引用请求看某个视图标签——激活它（视图标签常驻，LY-9；时序图只在场景里），视图区收起时展开 */
@@ -562,6 +568,10 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     view,
     positioned,
     layoutPending,
+    /** L52：布局等得久（画布写「正在排布…」）、失败的原因（画布给错误与「重试」）、重试 */
+    layoutSlow,
+    layoutFailure,
+    retryLayout,
     levelVersion,
     playback,
     // 领域派生

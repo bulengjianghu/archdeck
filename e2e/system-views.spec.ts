@@ -1,9 +1,9 @@
 /**
  * 系统 | 视图（第二十二轮 ADR-0064，验收 §6.44）：两区布局与三区页头（LY-1、LY-2，I6）、选中不改变任何区域的宽度（I3）、
- * 主语条（LY-7）、标签拖拽换组 / 换序与分隔（LY-10，I7）。几何断言只认语义锚点（data-region、data-head、data-group）。
+ * 主语条（LY-7）、按情境固定排布与分隔（LY-10e、LY-10f，ADR-0067）。几何断言只认语义锚点（data-region、data-head、data-group）。
  */
 import { expect, test, type Page } from '@playwright/test'
-import { activeTab, collapseDisplay, openDesk, query, rail, sidePage, viewTab, views, waitSettled } from './helpers'
+import { activeTab, collapseDisplay, openDesk, query, rail, sidePage, views, waitSettled } from './helpers'
 
 const box = async (page: Page, sel: string) => {
   const b = await page.locator(sel).first().boundingBox()
@@ -90,25 +90,20 @@ test('LY-7：主语条一行——所在路径（灰）› 名称 + ID + 角色�
   await expect(bar.locator('[data-testid="subject-name"]')).toHaveText('视图状态层')
 })
 
-test('I7、LY-10：拖标签到下半区开下组，分隔可拖，拖回上组即合并；组内拖动换序；视图标签常驻没有 ×', async ({ page }) => {
+test('LY-10e、LY-10f（ADR-0067）：标签不可拖、位置由情境的排布表定；下组没有标签时折成一条，资料开在下组；分隔可拖', async ({ page }) => {
   await openDesk(page, '/p/h5p-arch-desk')
   const groups = views(page).locator('.group')
-  await expect(groups).toHaveCount(1)
   await expect(views(page).locator('.tab[data-view-tab] .x')).toHaveCount(0)
-  // 组内换序：把「核对」拖到「图解」之前
-  await viewTab(page, 'check').dragTo(viewTab(page, 'explainer'), { targetPosition: { x: 4, y: 10 } })
-  await expect(views(page).locator('[data-group="0"] .tab').first()).toHaveAttribute('data-view-tab', 'check')
-  // 拖「描述」到下半区：开下组，描述在下组并激活
-  const desc = viewTab(page, 'description')
-  await desc.hover()
-  await page.mouse.down()
-  const vb = (await views(page).boundingBox())!
-  await page.mouse.move(vb.x + vb.width / 2, vb.y + vb.height * 0.85, { steps: 6 })
-  await expect(page.locator('[data-splitzone]')).toBeVisible()
-  await page.mouse.up()
-  await expect(groups).toHaveCount(2)
-  await expect(activeTab(page, 1)).toHaveAttribute('data-view-tab', 'description')
-  // 分隔可拖：上组变高
+  await expect(views(page).locator('.tab[draggable="true"]')).toHaveCount(0)
+  // 自由情境：上组三个主语标签，下组空、折成一条（只有「资料」与「+」）
+  await expect(views(page).locator('[data-group="0"] .tab')).toHaveCount(3)
+  await expect(views(page).locator('[data-group="1"][data-strip]')).toBeVisible()
+  await expect(views(page).locator('.gsplit')).toHaveCount(0)
+  // 从下组的「+」开「问题」：资料开在下组，下组展开、分隔可拖
+  await views(page).locator('[data-group="1"] .plus').click()
+  await page.locator('[data-add-doc="issues"]').click()
+  await expect(activeTab(page, 1)).toHaveAttribute('data-doc-tab', 'issues')
+  await expect(views(page).locator('[data-group="1"][data-strip]')).toHaveCount(0)
   const top0 = (await groups.nth(0).boundingBox())!.height
   const sep = (await views(page).locator('.gsplit').boundingBox())!
   await page.mouse.move(sep.x + sep.width / 2, sep.y + 2)
@@ -116,12 +111,10 @@ test('I7、LY-10：拖标签到下半区开下组，分隔可拖，拖回上组�
   await page.mouse.move(sep.x + sep.width / 2, sep.y + 80, { steps: 5 })
   await page.mouse.up()
   await expect.poll(async () => (await groups.nth(0).boundingBox())!.height).toBeGreaterThan(top0 + 40)
-  // 拖回上组：下组拖空即合并
-  await viewTab(page, 'description').dragTo(views(page).locator('[data-group="0"] .tabs'))
-  await expect(groups).toHaveCount(1)
-  // 排布按本机记住（LY-11）：重新打开仍是人改过的次序
-  await openDesk(page, '/p/h5p-arch-desk')
-  await expect(views(page).locator('[data-group="0"] .tab').first()).toHaveAttribute('data-view-tab', 'check')
+  // 关掉资料：下组又折成一条
+  await activeTab(page, 1).hover()
+  await activeTab(page, 1).locator('.x').click()
+  await expect(views(page).locator('[data-group="1"][data-strip]')).toBeVisible()
 })
 
 test('LY-4、LY-4a：竖栏三页（改动只在草图编辑时可用）；画布 ⚠ 打开「问题」资料标签，「+」菜单只开资料', async ({ page }) => {
@@ -138,7 +131,8 @@ test('LY-4、LY-4a：竖栏三页（改动只在草图编辑时可用）；画�
   await expect(side.locator('.scenario-list')).toBeVisible()
   // ⚠ → 问题资料标签（不跟随主语）
   await page.locator('.issue-badge').click()
-  await expect(activeTab(page, 0)).toHaveAttribute('data-doc-tab', 'issues')
+  // 自由情境的资料开在下组（LY-10a，ADR-0067）
+  await expect(activeTab(page, 1)).toHaveAttribute('data-doc-tab', 'issues')
   await expect(views(page).locator('.issue-list')).toBeVisible()
   await collapseDisplay(page)
   await page.locator('.vue-flow__node-module, .vue-flow__node-core').first().click()

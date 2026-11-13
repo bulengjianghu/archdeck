@@ -1,10 +1,10 @@
 /**
- * 工作区规则（LY，ADR-0064）：视图区的排布（两组的标签序列、各组激活标签、分隔比例）、视图区与侧栏的开合与宽度是一个值
- * WorkspaceState，只经纯函数 workspaceTransition 改变；每次转移之后统一 normalize（常驻、至多两组、空组合并）。
- * 标签分三类（LY-8，负责人 2026-11-08 走查修订）：视图标签（图解、描述、核对）按类型各一个、内容随主语变、全部常驻；
+ * 工作区规则（LY，ADR-0064；第二十三轮 ADR-0067 改为按情境固定排布）：视图区的排布（两组的标签、各组激活标签、分隔比例）、
+ * 视图区与侧栏的开合与宽度是一个值 WorkspaceState，只经纯函数 workspaceTransition 改变；每次转移之后统一 normalize。
+ * 标签分三类（LY-8）：视图标签（图解、描述、核对）按类型各一个、内容随主语变、全部常驻；
  * 情境标签（时序图）跟随场景、不跟随主语，有场景时常驻；资料标签（源代码、对话、设计说明、问题）不跟随主语。
- * 这里只记「有哪几个、摆在哪」，内容是（主语 / 场景, 标签类型）的纯函数，不在工作区里。
- * 缺省排布由情境推出（LY-11，defaultArrangement），人改过的排布按情境记进 memory（LY-11b），由同步适配器读写本机。
+ * 排布由情境的固定排布表决定（LY-10e、LY-11）：标签在哪一组、组内次序都由表定，不可拖、不可跨组；资料标签开在表指定的组。
+ * 这里只记「有哪几个、哪个激活」，内容是（主语 / 场景, 标签类型）的纯函数，不在工作区里。
  * 与 ViewState 不互相约束（情境由协调者从视图状态推出后经 setContext 告知），不进 URL 与历史。
  */
 
@@ -25,7 +25,7 @@ export type ViewKind = 'explainer' | 'description' | 'check' | 'sequence'
 export const VIEW_KINDS: readonly ViewKind[] = ['explainer', 'description', 'check', 'sequence']
 /** LY-8：情境标签——跟随场景，不跟随主语 */
 export const isContextView = (view: ViewKind) => view === 'sequence'
-/** LY-9：始终常驻的视图标签（跟随主语的三个） */
+/** LY-9：始终常驻的视图标签（跟随主语的三个，主语标签） */
 export const SUBJECT_VIEWS: readonly ViewKind[] = ['explainer', 'description', 'check']
 
 export type Tab =
@@ -42,14 +42,15 @@ export interface TabGroup {
 export type LayoutContext = 'free' | 'scenario' | 'sketch'
 export const LAYOUT_CONTEXTS: readonly LayoutContext[] = ['free', 'scenario', 'sketch']
 
-/** 排布里的一格：视图标签，或对话（草图情境的缺省排布里有它，LY-11） */
+/** 排布里的一格：视图标签，或对话（草图情境的排布里有它，LY-11） */
 export type Slot = ViewKind | 'dialogue'
 
-/** 一个情境的排布（本机记忆的单位，LY-11b）：各组的格子次序、各组激活的格子、分隔比例 */
+/** 一个情境的固定排布（LY-10e、LY-11）：上下两组的格子次序、各组缺省激活的格子、缺省分隔比例、资料标签开在第几组 */
 export interface Arrangement {
-  groups: Slot[][]
-  active: (Slot | null)[]
+  groups: readonly [readonly Slot[], readonly Slot[]]
+  active: readonly [Slot | null, Slot | null]
   split: number
+  docs: 0 | 1
 }
 
 export interface SidebarState {
@@ -60,36 +61,36 @@ export interface SidebarState {
 
 export interface WorkspaceState {
   context: LayoutContext
-  /** 一到两组，上下排列（LY-10） */
-  groups: TabGroup[]
+  /** 恒为上下两组（LY-10e）；下组没有标签时折成一条（LY-10f） */
+  groups: [TabGroup, TabGroup]
   /** 上组所占比例（LY-10b） */
   split: number
+  /** 人调过的各情境分隔比例（LY-10b，本机记住） */
+  splits: Partial<Record<LayoutContext, number>>
+  /** 离开一个情境时各组激活的标签，回到这个情境时恢复（LY-11e；只在本次会话里，不记本机） */
+  lastActive: Partial<Record<LayoutContext, readonly [string | null, string | null]>>
   /** 视图区整体收起（LY-12） */
   collapsed: boolean
   /** 视图区占项目视图宽度的比例（LY-10b） */
   width: number
   /** LY-3 */
   sidebar: SidebarState
-  /** 人改过的各情境排布（LY-11、LY-11b） */
-  memory: Partial<Record<LayoutContext, Arrangement>>
 }
 
 export type WorkspaceAction =
-  /** 打开资料：已开即激活（固定地打开则转固定、源代码更新目标行）；否则进第 group 组（缺省上组；「+」给发起的组），不固定时替换该组的预览标签（LY-8a、LY-10a） */
-  | { type: 'open'; doc: DocRef; pin?: boolean; group?: number }
+  /** 打开资料：已开即激活（固定地打开则转固定、源代码更新目标行）；否则进这个情境排布指定的组，不固定时替换该组的预览标签（LY-8a、LY-10a） */
+  | { type: 'open'; doc: DocRef; pin?: boolean }
   | { type: 'activate'; id: string }
   | { type: 'pin'; id: string }
   /** 关闭一个标签；常驻标签无效（LY-9、LY-9a） */
   | { type: 'close'; id: string }
-  /** 拖拽：移到第 group 组的第 index 位；group 等于组数即开下组（LY-10） */
-  | { type: 'move'; id: string; group: number; index: number }
   | { type: 'setSplit'; split: number }
   | { type: 'setContext'; context: LayoutContext }
   | { type: 'setCollapsed'; collapsed: boolean }
   | { type: 'setWidth'; width: number }
   | { type: 'setSidebar'; open?: boolean; width?: number }
-  /** 同步适配器读到的本机记忆（启动时一次）：人改过的排布、视图区收起、宽度、侧栏 */
-  | { type: 'restore'; memory: Partial<Record<LayoutContext, Arrangement>>; collapsed?: boolean; width?: number; sidebar?: SidebarState }
+  /** 同步适配器读到的本机记忆（启动时一次）：各情境的分隔比例、视图区收起、宽度、侧栏 */
+  | { type: 'restore'; splits?: Partial<Record<LayoutContext, number>>; collapsed?: boolean; width?: number; sidebar?: SidebarState }
 
 /** LY-10b：取值范围与缺省 */
 export const SPLIT_RANGE = [0.2, 0.8] as const
@@ -104,12 +105,13 @@ export const defaultSidebarOpen = (windowWidth: number) => windowWidth >= SIDEBA
 const clamp = (v: number, [lo, hi]: readonly [number, number]) => Math.min(hi, Math.max(lo, v))
 
 /**
- * LY-11：缺省排布表——加一种情境只加一行。场景：上组只有时序图（情境标签），下组是跟随主语的三个视图标签，约 46/54
- *（负责人 2026-11-08 走查）；草图：核对随 LY-9 常驻，排在下组描述之后（LY-11d）
+ * LY-11：固定排布表——加一种情境只加一行。自由：上组三个主语标签，资料开在下组（没有资料时下组折成一条，LY-10f）；
+ * 场景：上组时序图（情境标签）、资料随它开在上组，下组三个主语标签，约 46/54（负责人 2026-11-08 走查）；
+ * 草图：上〔对话 图解〕、资料开在上组，下〔描述 核对〕（LY-11a、LY-11d）
  */
 export const DEFAULT_ARRANGEMENTS: Readonly<Record<LayoutContext, Arrangement>> = {
-  free: { groups: [['explainer', 'description', 'check']], active: ['explainer'], split: 0.58 },
-  scenario: { groups: [['sequence'], ['explainer', 'description', 'check']], active: ['sequence', 'explainer'], split: 0.46 },
+  free: { groups: [['explainer', 'description', 'check'], []], active: ['explainer', null], split: 0.58, docs: 1 },
+  scenario: { groups: [['sequence'], ['explainer', 'description', 'check']], active: ['sequence', 'explainer'], split: 0.46, docs: 0 },
   sketch: {
     groups: [
       ['dialogue', 'explainer'],
@@ -117,6 +119,7 @@ export const DEFAULT_ARRANGEMENTS: Readonly<Record<LayoutContext, Arrangement>> 
     ],
     active: ['dialogue', 'description'],
     split: 0.6,
+    docs: 0,
   },
 }
 
@@ -147,18 +150,15 @@ export const viewKey = (view: ViewKind) => `view:${view}`
 
 const viewTab = (view: ViewKind): Tab => ({ id: viewKey(view), kind: 'view', view })
 const DIALOGUE: DocRef = { kind: 'dialogue' }
-const slotTab = (slot: Slot): Tab => (slot === 'dialogue' ? { id: docKey(DIALOGUE), kind: 'doc', doc: DIALOGUE, preview: false } : viewTab(slot))
-const slotOf = (t: Tab): Slot | null => (t.kind === 'view' ? t.view : t.doc.kind === 'dialogue' ? 'dialogue' : null)
+const DIALOGUE_ID = docKey(DIALOGUE)
+const slotId = (slot: Slot) => (slot === 'dialogue' ? DIALOGUE_ID : viewKey(slot))
 
-/** LY-9（负责人 2026-11-08 走查修订）：常驻标签——图解、描述、核对始终；时序图在场景情境 */
+/** LY-9：常驻标签——图解、描述、核对始终；时序图在场景情境 */
 export function isResident(s: Pick<WorkspaceState, 'context'>, id: string): boolean {
   return SUBJECT_VIEWS.some(v => id === viewKey(v)) || (id === viewKey('sequence') && s.context === 'scenario')
 }
 
-/** 视图标签在这个情境里可不可以出现（时序图只在场景里，LY-9） */
-const allowed = (context: LayoutContext, t: Tab) => !(t.kind === 'view' && t.view === 'sequence' && context !== 'scenario')
-
-export const findTab = (s: WorkspaceState, id: string): { group: number; index: number } | null => {
+export const findTab = (s: Pick<WorkspaceState, 'groups'>, id: string): { group: number; index: number } | null => {
   for (let g = 0; g < s.groups.length; g++) {
     const index = s.groups[g].tabs.findIndex(t => t.id === id)
     if (index >= 0) return { group: g, index }
@@ -166,129 +166,128 @@ export const findTab = (s: WorkspaceState, id: string): { group: number; index: 
   return null
 }
 
-export const hasTab = (s: WorkspaceState, id: string) => findTab(s, id) !== null
+export const hasTab = (s: Pick<WorkspaceState, 'groups'>, id: string) => findTab(s, id) !== null
 
-/** 这个排布的格子按情境铺成标签组（资料标签另行保留，见 relayout） */
-function groupsOf(a: Arrangement, context: LayoutContext): TabGroup[] {
-  const groups = a.groups.slice(0, 2).map((slots, g) => {
-    const tabs = slots.map(slotTab).filter(t => allowed(context, t))
-    const want = a.active[g]
-    const active = want ? (tabs.find(t => slotOf(t) === want)?.id ?? null) : null
-    return { tabs, active }
-  })
-  return groups.length ? groups : [{ tabs: [], active: null }]
-}
-
-/** 当前组的排布（只记视图标签与对话，LY-11b） */
-export function arrangementOf(s: WorkspaceState): Arrangement {
-  const groups = s.groups.map(g => g.tabs.map(slotOf).filter((x): x is Slot => x !== null))
-  const active = s.groups.map(g => {
-    const t = g.tabs.find(x => x.id === g.active)
-    return t ? slotOf(t) : null
-  })
-  return { groups, active, split: s.split }
-}
+/** 资料标签开在第几组（LY-10a：由情境的排布表定） */
+export const docGroupOf = (context: LayoutContext) => DEFAULT_ARRANGEMENTS[context].docs
 
 /**
- * LY-9、LY-10：规整——去重；图解常驻（不在就放回上组最前）；描述、核对常驻（不在就放回末组最后，如旧版本机记忆里被关掉的）；
- * 时序图在场景情境常驻（不在就放回上组最前）、其他情境移出；
- * 空组与另一组合并、至多两组、至少一组；激活标签无效时取该组第一个。没有变化时返回原状态。
+ * LY-10e、LY-9：规整——标签的位置全由排布表推出：表里的格子按表的次序放在表定的组（视图标签常驻，不在就补上；时序图只在场景；
+ * 对话只在草图里占格，且只在已开着时出现——它是资料，可关），其余资料标签按原有次序接在表指定的那一组后面；去重；
+ * 激活标签不在该组时取表的缺省格，再没有取第一个。没有变化时返回原状态。
  */
 export function normalize(s: WorkspaceState): WorkspaceState {
+  const a = DEFAULT_ARRANGEMENTS[s.context]
   const seen = new Set<string>()
-  let groups = s.groups.map(g => {
-    const tabs = g.tabs.filter(t => allowed(s.context, t) && !seen.has(t.id) && seen.add(t.id))
-    return { tabs, active: g.active }
-  })
-  if (groups.length > 2) groups = [groups[0], { tabs: groups.slice(1).flatMap(g => g.tabs), active: groups[1].active }]
-  if (!groups.length) groups = [{ tabs: [], active: null }]
-  const ensure = (view: ViewKind, atEnd = false) => {
-    if (seen.has(viewKey(view))) return
-    seen.add(viewKey(view))
-    const g = atEnd ? groups.length - 1 : 0
-    groups[g] = { ...groups[g], tabs: atEnd ? [...groups[g].tabs, viewTab(view)] : [viewTab(view), ...groups[g].tabs] }
-  }
-  if (s.context === 'scenario') ensure('sequence')
-  ensure('explainer')
-  ensure('description', true)
-  ensure('check', true)
-  groups = groups.filter(g => g.tabs.length)
-  if (!groups.length) groups = [{ tabs: [], active: null }]
-  groups = groups.map(g => (g.tabs.some(t => t.id === g.active) ? g : { ...g, active: g.tabs[0]?.id ?? null }))
+  const all = s.groups.flatMap(g => g.tabs).filter(t => !seen.has(t.id) && seen.add(t.id))
+  const byId = new Map(all.map(t => [t.id, t]))
+  const slotted = new Set(a.groups.flat().map(slotId))
+  const docs = all.filter(t => !slotted.has(t.id) && t.kind === 'doc')
+  const groups = a.groups.map((slots, g) => {
+    const tabs: Tab[] = []
+    for (const slot of slots) {
+      const t = byId.get(slotId(slot)) ?? (slot === 'dialogue' ? null : viewTab(slot))
+      if (t) tabs.push(t)
+    }
+    if (g === a.docs) tabs.push(...docs)
+    const old = s.groups[g]?.active
+    const want = a.active[g] && slotId(a.active[g])
+    const active = tabs.some(t => t.id === old) ? old : tabs.some(t => t.id === want) ? want : (tabs[0]?.id ?? null)
+    return { tabs, active: active ?? null }
+  }) as [TabGroup, TabGroup]
   return sameGroups(s.groups, groups) ? s : { ...s, groups }
 }
 
-function sameGroups(a: TabGroup[], b: TabGroup[]): boolean {
+function sameGroups(a: readonly TabGroup[], b: readonly TabGroup[]): boolean {
   return (
     a.length === b.length && a.every((g, k) => g.active === b[k].active && g.tabs.length === b[k].tabs.length && g.tabs.every((t, i) => t === b[k].tabs[i]))
   )
 }
 
-/** 新状态：给定情境的缺省（或记下的）排布 */
-export function initialWorkspace(context: LayoutContext = 'free', memory: WorkspaceState['memory'] = {}): WorkspaceState {
-  const a = memory[context] ?? defaultArrangement(context)
+/** 各组激活的标签按「候选次序」取第一个在该组里的 */
+function withActives(s: WorkspaceState, wants: readonly (readonly (string | null | undefined)[])[]): WorkspaceState {
+  const groups = s.groups.map((g, k) => {
+    const id = wants[k]?.find(w => w && g.tabs.some(t => t.id === w))
+    return id && id !== g.active ? { ...g, active: id } : g
+  }) as [TabGroup, TabGroup]
+  return sameGroups(s.groups, groups) ? s : { ...s, groups }
+}
+
+/** 新状态：给定情境的排布 */
+export function initialWorkspace(context: LayoutContext = 'free'): WorkspaceState {
+  const a = defaultArrangement(context)
+  const tabs = context === 'sketch' ? [{ id: DIALOGUE_ID, kind: 'doc', doc: DIALOGUE, preview: false } as Tab] : []
   return normalize({
     context,
-    groups: groupsOf(a, context),
-    split: clamp(a.split, SPLIT_RANGE),
+    groups: [
+      { tabs, active: null },
+      { tabs: [], active: null },
+    ],
+    split: a.split,
+    splits: {},
+    lastActive: {},
     collapsed: false,
     width: DEFAULT_WIDTH,
     sidebar: { open: false, width: DEFAULT_SIDEBAR_WIDTH },
-    memory,
   })
 }
 
 export const EMPTY_WORKSPACE: WorkspaceState = initialWorkspace()
 
 /**
- * LY-11、LY-11b：换情境——视图标签与对话按新情境记下的（没有则缺省的）排布重摆；
- * 资料标签（对话除外）留在原来的组，那一组不存在时并入上组；保留下来的资料标签若原本激活，仍激活。
+ * LY-11、LY-11e、LY-9c：换情境——标签按新情境的排布表重摆（资料标签移到表指定的组；对话：进草图时打开，离开草图时随草图排布移出）；
+ * 离开的情境记下各组激活的标签，回到它时恢复；进场景时上组激活时序图（对 ADR-0064「不做自动打开」的有意例外，ADR-0067）；
+ * 分隔比例取这个情境人调过的，没有则取缺省。
  */
 function relayout(s: WorkspaceState, context: LayoutContext): WorkspaceState {
-  const a = s.memory[context] ?? defaultArrangement(context)
-  const groups = groupsOf(a, context)
-  s.groups.forEach((g, gi) => {
-    const keep = g.tabs.filter(t => slotOf(t) === null)
-    if (!keep.length) return
-    const at = Math.min(gi, groups.length - 1)
-    groups[at] = { tabs: [...groups[at].tabs, ...keep], active: keep.some(t => t.id === g.active) ? g.active : groups[at].active }
+  const lastActive = { ...s.lastActive, [s.context]: [s.groups[0].active, s.groups[1].active] as const }
+  const leavingSketch = s.context === 'sketch'
+  let tabs = s.groups.flatMap(g => g.tabs)
+  if (leavingSketch) tabs = tabs.filter(t => t.id !== DIALOGUE_ID)
+  if (context === 'sketch' && !tabs.some(t => t.id === DIALOGUE_ID)) tabs = [{ id: DIALOGUE_ID, kind: 'doc', doc: DIALOGUE, preview: false }, ...tabs]
+  const a = defaultArrangement(context)
+  const placed = normalize({
+    ...s,
+    context,
+    lastActive,
+    split: clamp(s.splits[context] ?? a.split, SPLIT_RANGE),
+    groups: [
+      { tabs, active: null },
+      { tabs: [], active: null },
+    ],
   })
-  return normalize({ ...s, context, groups, split: clamp(a.split, SPLIT_RANGE) })
-}
-
-/** 人改了排布：按当前情境记下（LY-11） */
-const remember = (s: WorkspaceState): WorkspaceState => ({ ...s, memory: { ...s.memory, [s.context]: arrangementOf(s) } })
-
-function withGroups(s: WorkspaceState, groups: TabGroup[]): WorkspaceState {
-  return normalize({ ...s, groups })
+  const back = lastActive[context]
+  const def = a.active.map(x => (x ? slotId(x) : null))
+  const wants = [0, 1].map(k => (context === 'scenario' && k === 0 ? [viewKey('sequence')] : [back?.[k], def[k]]))
+  return withActives(placed, wants)
 }
 
 export function workspaceTransition(s: WorkspaceState, a: WorkspaceAction): WorkspaceState {
   switch (a.type) {
     case 'open':
-      return open(s, a.doc, !!a.pin, a.group ?? 0)
+      return open(s, a.doc, !!a.pin)
     case 'activate': {
       const at = findTab(s, a.id)
       if (!at || s.groups[at.group].active === a.id) return s
-      return { ...s, groups: s.groups.map((g, k) => (k === at.group ? { ...g, active: a.id } : g)) }
+      return { ...s, groups: s.groups.map((g, k) => (k === at.group ? { ...g, active: a.id } : g)) as [TabGroup, TabGroup] }
     }
     case 'pin': {
       const at = findTab(s, a.id)
       const t = at && s.groups[at.group].tabs[at.index]
       if (!at || !t || t.kind !== 'doc' || !t.preview) return s
-      return { ...s, groups: s.groups.map((g, k) => (k === at.group ? { ...g, tabs: g.tabs.map(x => (x === t ? { ...t, preview: false } : x)) } : g)) }
+      return {
+        ...s,
+        groups: s.groups.map((g, k) => (k === at.group ? { ...g, tabs: g.tabs.map(x => (x === t ? { ...t, preview: false } : x)) } : g)) as [
+          TabGroup,
+          TabGroup,
+        ],
+      }
     }
-    case 'close': {
-      const next = close(s, a.id)
-      return next === s ? s : remember(next)
-    }
-    case 'move': {
-      const next = move(s, a.id, a.group, a.index)
-      return next === s ? s : remember(next)
-    }
+    case 'close':
+      return close(s, a.id)
     case 'setSplit': {
       const split = clamp(a.split, SPLIT_RANGE)
-      return split === s.split ? s : remember({ ...s, split })
+      return split === s.split ? s : { ...s, split, splits: { ...s.splits, [s.context]: split } }
     }
     case 'setContext':
       return a.context === s.context ? s : relayout(s, a.context)
@@ -304,20 +303,25 @@ export function workspaceTransition(s: WorkspaceState, a: WorkspaceAction): Work
       return open === s.sidebar.open && width === s.sidebar.width ? s : { ...s, sidebar: { open, width } }
     }
     case 'restore': {
-      const restored: WorkspaceState = {
+      const splits: Partial<Record<LayoutContext, number>> = {}
+      for (const c of LAYOUT_CONTEXTS) {
+        const v = a.splits?.[c]
+        if (typeof v === 'number' && Number.isFinite(v)) splits[c] = clamp(v, SPLIT_RANGE)
+      }
+      return {
         ...s,
-        memory: a.memory,
+        splits,
+        split: splits[s.context] ?? defaultArrangement(s.context).split,
         collapsed: a.collapsed ?? s.collapsed,
         width: a.width === undefined ? s.width : clamp(a.width, WIDTH_RANGE),
         sidebar: a.sidebar ? { open: a.sidebar.open, width: clamp(a.sidebar.width, SIDEBAR_RANGE) } : s.sidebar,
       }
-      return relayout(restored, s.context)
     }
   }
 }
 
-/** LY-8a、LY-10a：已开即激活（固定地打开则转固定、源代码更新目标行）；否则进第 group 组（越界取上组），不固定时替换该组的预览标签 */
-function open(s: WorkspaceState, doc: DocRef, pin: boolean, group: number): WorkspaceState {
+/** LY-8a、LY-10a：已开即激活（固定地打开则转固定、源代码更新目标行）；否则进排布表指定的组，不固定时替换该组的预览标签 */
+function open(s: WorkspaceState, doc: DocRef, pin: boolean): WorkspaceState {
   const id = docKey(doc)
   const at = findTab(s, id)
   if (at)
@@ -325,20 +329,17 @@ function open(s: WorkspaceState, doc: DocRef, pin: boolean, group: number): Work
       ...s,
       groups: s.groups.map((g, k) =>
         k === at.group ? { active: id, tabs: g.tabs.map(t => (t.id === id && t.kind === 'doc' ? { ...t, doc, preview: t.preview && !pin } : t)) } : g,
-      ),
+      ) as [TabGroup, TabGroup],
     }
   const tab: Tab = { id, kind: 'doc', doc, preview: !pin }
-  const gi = group >= 0 && group < s.groups.length ? group : 0
+  const gi = docGroupOf(s.context)
   const g = s.groups[gi]
   const pv = pin ? -1 : g.tabs.findIndex(t => t.kind === 'doc' && t.preview)
   const tabs = pv >= 0 ? g.tabs.map((t, k) => (k === pv ? tab : t)) : [...g.tabs, tab]
-  return withGroups(
-    s,
-    s.groups.map((x, k) => (k === gi ? { tabs, active: id } : x)),
-  )
+  return normalize({ ...s, groups: s.groups.map((x, k) => (k === gi ? { tabs, active: id } : x)) as [TabGroup, TabGroup] })
 }
 
-/** LY-9a、LY-10：关闭后激活同位置的右邻（没有则左邻）；常驻标签不可关；一组空了即合并 */
+/** LY-9、LY-9a：关闭后激活同位置的右邻（没有则左邻）；常驻标签不可关 */
 function close(s: WorkspaceState, id: string): WorkspaceState {
   if (isResident(s, id)) return s
   const at = findTab(s, id)
@@ -346,42 +347,8 @@ function close(s: WorkspaceState, id: string): WorkspaceState {
   const g = s.groups[at.group]
   const tabs = g.tabs.filter(t => t.id !== id)
   const active = g.active !== id ? g.active : (tabs[at.index]?.id ?? tabs[at.index - 1]?.id ?? null)
-  return withGroups(
-    s,
-    s.groups.map((x, k) => (k === at.group ? { tabs, active } : x)),
-  )
-}
-
-/** LY-10：移到第 group 组第 index 位（group = 组数时开下组）；移动后激活它；原组空了即合并 */
-function move(s: WorkspaceState, id: string, group: number, index: number): WorkspaceState {
-  const at = findTab(s, id)
-  if (!at || group < 0 || group > Math.min(s.groups.length, 1)) return s
-  const tab = s.groups[at.group].tabs[at.index]
-  // 开下组：只有一组、且那组还有别的标签时才成立（否则拖空即合并，原样）
-  if (group === s.groups.length && s.groups[0].tabs.length < 2) return s
-  const groups = s.groups.map(g => ({ ...g, tabs: g.tabs.filter(t => t.id !== id) }))
-  if (group === groups.length) groups.push({ tabs: [], active: null })
-  const target = groups[group]
-  const i = Math.max(0, Math.min(index - (at.group === group && at.index < index ? 1 : 0), target.tabs.length))
-  if (at.group === group && i === at.index)
-    return s.groups[group].active === id ? s : { ...s, groups: s.groups.map((g, k) => (k === group ? { ...g, active: id } : g)) }
-  target.tabs = [...target.tabs.slice(0, i), tab, ...target.tabs.slice(i)]
-  target.active = id
-  const src = groups[at.group]
-  if (at.group !== group && src.active === id) src.active = src.tabs[at.index]?.id ?? src.tabs[at.index - 1]?.id ?? null
-  return withGroups(s, groups)
+  return normalize({ ...s, groups: s.groups.map((x, k) => (k === at.group ? { tabs, active } : x)) as [TabGroup, TabGroup] })
 }
 
 /** LY-11c：情境由视图状态与编辑会话推出 */
 export const layoutContextOf = (scenario: boolean, sketching: boolean): LayoutContext => (sketching ? 'sketch' : scenario ? 'scenario' : 'free')
-
-/** 校验本机读回的排布（形状不对的丢弃，按缺省） */
-export function validArrangement(raw: unknown): Arrangement | null {
-  if (!raw || typeof raw !== 'object') return null
-  const a = raw as Partial<Arrangement>
-  const slot = (x: unknown): x is Slot => x === 'dialogue' || VIEW_KINDS.includes(x as ViewKind)
-  if (!Array.isArray(a.groups) || !a.groups.length || a.groups.length > 2 || !a.groups.every(g => Array.isArray(g) && g.every(slot))) return null
-  if (!Array.isArray(a.active) || !a.active.every(x => x === null || slot(x))) return null
-  if (typeof a.split !== 'number' || !Number.isFinite(a.split)) return null
-  return { groups: a.groups.map(g => [...g]), active: a.groups.map((_, k) => a.active![k] ?? null), split: clamp(a.split, SPLIT_RANGE) }
-}

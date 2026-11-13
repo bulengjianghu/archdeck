@@ -53,6 +53,12 @@ describe('X7a 进入草图画布与互斥', () => {
     })
   })
 
+  it('LY-7b：框线节点（系统框、挂载点框、引用列框，frame:*）不能成为选中 / 主语——选它是无效动作，原选中不变', () => {
+    const sel = { ...editing, selection: { kind: 'module' as const, id: 'core.a.x' } }
+    for (const id of ['frame:col:state', 'frame:system', 'frame:mount'])
+      expect(transition(sel, { type: 'select', selection: { kind: 'module', id } }, ctx).state).toBe(sel)
+  })
+
   it('层次只由当前张决定：模型画布的下钻、返回上级、跳到别的层次、按 URL 恢复为无效动作', () => {
     for (const action of [
       { type: 'drill', id: 'core.a.x' },

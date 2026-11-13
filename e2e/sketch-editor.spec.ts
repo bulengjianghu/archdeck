@@ -140,7 +140,7 @@ test('SK-14–SK-19 主路径：导航树右键「在此设计」→ 对话框 �
     expect(seed.modules.every((m: { responsibility?: string }) => !m.responsibility)).toBe(true)
     expect(seed.layout).toBeUndefined()
     for (const id of ids) await expect(graphNode(page, id)).toBeVisible()
-    await expect(page.locator('.info-bar .mount')).toContainText('DeskState')
+    await expect(page.locator('[data-testid="sketch-crumbs"]')).toContainText('DeskState')
     // 折叠引用（05 裁决 4）：外部端点按挂载点深度折叠，引用节点少于精确端点；多条关系合成一条显示边、标条数
     const ends = new Set<string>((seed.relations as { from: string; to: string }[]).flatMap(r => [r.from, r.to]).filter(x => !ids.includes(x)))
     const refs = page.locator('.sk-ref')
@@ -264,10 +264,10 @@ test('SK-14–SK-19 主路径：导航树右键「在此设计」→ 对话框 �
     // 下钻：合并结果的下一层由血缘推出，来源成为它的子模块；面包屑返回
     await graphNode(page, 'state.desk.session').dblclick()
     await expect(graphNode(page, `state.desk.session.${a.split('.').pop()}`)).toBeVisible()
-    const crumbs = page.locator('.info-bar .mount')
+    const crumbs = page.locator('[data-testid="sketch-crumbs"]')
     await expect(crumbs).toContainText('编辑会话')
     await expect(crumbs.locator('.here')).toContainText('编辑会话')
-    // 升级：把下一层的一个模块拖到信息条面包屑的父级（data-parent）上 = 升级到父层（落点高亮）
+    // 升级：把下一层的一个模块拖到画布页头面包屑的父级（data-parent，LY-5b）上 = 升级到父层（落点高亮）
     const child = `state.desk.session.${b.split('.').pop()}`
     const parentCrumb = crumbs.locator('[data-parent="1"]')
     await expect(parentCrumb).toContainText('DeskState')
@@ -478,13 +478,15 @@ test('F-60–F-62、#15、#20b：草图的信息条只出现一次名称、唯�
     await expectSketchLayout(page)
     await expect(saveButton(page)).toBeVisible()
 
-    // 身份区：kind + 名称（只这一次）+ 状态 + 唯一一条面包屑；不再有「编辑草图：」「尺子」「删除项」「编辑」（「放弃」「校验」回到动作区，DL-38）
+    // 身份区：kind + 名称（只这一次）+ 状态 + 状态；不再有「编辑草图：」「尺子」「删除项」「编辑」（「放弃」「校验」回到动作区，DL-38）
     await expect(bar.locator('.kind')).toHaveText('草图')
     expect((await bar.innerText()).split('E2E 信息条').length - 1).toBe(1)
     await expect(bar).toContainText('起草中')
-    await expect(bar.locator('.mount')).toContainText(/挂在：.*视图状态层 › DeskState/)
-    await expect(bar.locator('.mount [data-parent="1"]')).toHaveCount(1)
-    await expect(page.locator('.sk-crumbs')).toHaveCount(0)
+    // LY-5b（第二十三轮 R6）：面包屑在画布页头左上，与常规画布同一位置；信息条里没有
+    await expect(bar.locator('[data-crumb]')).toHaveCount(0)
+    const crumbs = page.locator('[data-head="canvas"] [data-testid="sketch-crumbs"]')
+    await expect(crumbs).toContainText(/视图状态层 › DeskState/)
+    await expect(crumbs.locator('[data-parent="1"]')).toHaveCount(1)
     for (const gone of ['编辑草图：', '尺子', '删除项']) await expect(bar).not.toContainText(gone)
     for (const b of ['保存', '放弃改动', '校验', '认可']) await expect(bar.getByRole('button', { name: b, exact: true })).toHaveCount(1)
     await expect(bar.getByRole('button', { name: '编辑', exact: true })).toHaveCount(0)
@@ -561,7 +563,7 @@ test('T2b 裁决 6：当前版本上「在此设计」的对话框有「加到�
     await expect(page).toHaveURL(/\/d\/zz-e2e-add\/sketch/)
     await expect(page.locator('.sketch-canvas')).toBeVisible()
     await expectSketchLayout(page)
-    const crumbs = page.locator('.info-bar .mount')
+    const crumbs = page.locator('[data-testid="sketch-crumbs"]')
     await expect(crumbs.locator('.here')).toHaveAttribute('data-crumb', 'state.transition')
     await expect(page.locator('.info-bar .name')).toHaveText('E2E 加一张')
     // 推出的那张没改动：不脏、不写文件

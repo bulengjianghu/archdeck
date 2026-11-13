@@ -134,11 +134,11 @@ describe('§6.4 源代码验收', () => {
     await settle()
     // G14：分层总览高亮所在的带与路径上露出的模块
     expect([...desk.files.hits.value!.nodes]).toEqual(['s:present/block', 'present.nav-tree'])
-    // G15、LY-8a：选中文件即在视图区上组打开它的源代码预览标签（资料标签不跟随主语）
-    expect(desk.workspace.state.value.groups[0].tabs.filter(t => t.kind === 'doc')).toEqual([
+    // G15、LY-8a、LY-10a：选中文件即在视图区的资料组（自由情境 = 下组，ADR-0067）打开它的源代码预览标签（资料标签不跟随主语）
+    expect(desk.workspace.state.value.groups[1].tabs.filter(t => t.kind === 'doc')).toEqual([
       { id: `src:${file}`, kind: 'doc', doc: { kind: 'source', path: file }, preview: true },
     ])
-    expect(desk.workspace.state.value.groups[0].active).toBe(`src:${file}`)
+    expect(desk.workspace.state.value.groups[1].active).toBe(`src:${file}`)
     const view = mount(SourceView, { props: { path: file }, global })
     await settle()
     expect(view.text()).toContain('只读')

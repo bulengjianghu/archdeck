@@ -150,7 +150,7 @@ describe('EX-3、EX-4、EX-7 图解标签', () => {
 
   it('子模块的 summary 改了：图解标签（主语 = infra）的内容区标「基于旧描述 · 1 处改动」，展开列出改动', async () => {
     const { d } = await desk('/?sel=m:infra', files('提供状态机与流水线'))
-    const g = mount(DockGroup, { props: { group: d.workspace.state.value.groups[0], gi: 0, count: 1 }, global: provide(d) })
+    const g = mount(DockGroup, { props: { group: d.workspace.state.value.groups[0], gi: 0, count: 2, docs: false }, global: provide(d) })
     mounted.push(g)
     await flushPromises()
     expect(g.find('[data-view-tab="explainer"] .lbl').text()).toBe('图解')
