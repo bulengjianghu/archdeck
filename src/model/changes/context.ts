@@ -8,7 +8,7 @@ import type { SketchSet } from '../intent/types'
 import { ROOT_MOUNT, type ModelIndex, type SketchDef } from '../types'
 
 /**
- * 草图里的上下文（页面从编辑会话构造）——当前张全文、其他草图的模块名单、基线里同一层（挂载点的直接子模块与本层关系）、
+ * 草图里的上下文（页面从编辑会话构造）——当前张全文、其他草图的模块名单与会话里的全文（DL-60，含没保存的、标 unsaved）、基线里同一层（挂载点的直接子模块与本层关系）、
  * 带号的改动清单、父模块的原则（草图里写了的优先，否则取当前版本）。
  */
 export function buildSketchContext(input: {
@@ -18,8 +18,11 @@ export function buildSketchContext(input: {
   baseline: ModelIndex | null
   current: ModelIndex | null
   changes: readonly { n: number; kind: string; summary: string; round: number; by: string }[]
+  /** DL-60（ADR-0066）：会话里没保存的张（挂载点） */
+  dirty?: readonly string[]
 }): SketchContext {
   const { sketches, mount, baseline } = input
+  const dirty = new Set(input.dirty ?? [])
   const def = sketches[mount]
   const flat = (d: SketchDef): { id: string; name: string }[] => {
     const out: { id: string; name: string }[] = []
@@ -33,9 +36,11 @@ export function buildSketchContext(input: {
     design: input.design,
     mount,
     current: def ?? { id: input.design, mount, modules: [] },
+    ...(dirty.has(mount) ? { unsaved: true } : {}),
+    // DL-60：其他张带会话里的当前内容与没保存标记（AI 只读磁盘时看不见没保存的改动）
     others: Object.entries(sketches)
       .filter(([m]) => m !== mount)
-      .map(([m, d]) => ({ mount: m, modules: flat(d) })),
+      .map(([m, d]) => ({ mount: m, modules: flat(d), sketch: d, ...(dirty.has(m) ? { unsaved: true } : {}) })),
     baseline: {
       modules: (scope?.modules ?? []).map(id => {
         const m = baseline!.modules.get(id)!

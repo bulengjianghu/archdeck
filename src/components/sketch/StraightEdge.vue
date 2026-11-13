@@ -101,7 +101,13 @@ const socket = computed(() => {
 const dragging = ref<{ x: number; y: number } | null>(null)
 const label = computed(() => dragging.value ?? props.data.label ?? (route.value ? pointAlong(route.value, 0.5) : geo.value.mid))
 const many = computed(() => props.data.relationIds?.length ?? 0)
-const typeLabel = computed(() => (many.value ? `${many.value} 条关系（折叠显示）` : (RELATION_TYPE_LABELS[props.data.type as RelationType] ?? props.data.type)))
+const typeLabel = computed(() =>
+  props.data.nested
+    ? `${many.value} 条关系记在下一层的成员上（ADR-0066，只读；进入下一层看）`
+    : many.value
+      ? `${many.value} 条关系（折叠显示）`
+      : (RELATION_TYPE_LABELS[props.data.type as RelationType] ?? props.data.type),
+)
 /** 标签：聚合边标条数；写了说明的显示说明；没写的只在选中时显示类型（线多时不堆满画布） */
 /** L35、L26：机制写在说明或条数之后（与画布标签位同一套组装与上限，草图没有异常，只有一段中性；其余「+k」悬停列出） */
 const pill = computed(() => {
@@ -149,6 +155,7 @@ function onUp() {
         pending: data.pending,
         changed: !!data.change,
         many: many > 1,
+        nested: !!data.nested,
         external: !!data.external,
         hot: data.hot,
         hovered: data.hovered,
@@ -164,7 +171,7 @@ function onUp() {
   <EdgeLabelRenderer v-if="text">
     <div
       class="sk-edge-label nodrag nopan"
-      :class="{ selected: data.selected, pending: data.pending, many: many > 1 }"
+      :class="{ selected: data.selected, pending: data.pending, many: many > 1, nested: !!data.nested }"
       :style="{ transform: `translate(-50%, -50%) translate(${label.x}px, ${label.y}px)` }"
       :data-relation="id"
       :title="`${typeLabel}${data.selected ? '（拖动可移动标签）' : ''}${more}`"
@@ -254,6 +261,11 @@ function onUp() {
 
 .sk-edge.many .line {
   stroke-width: 2.5;
+}
+
+/* X7d（ADR-0066）：子树里的关系聚合到容器框上——虚线，只读 */
+.sk-edge.nested .line {
+  stroke-dasharray: 5 4;
 }
 
 .sk-edge.selected .line {

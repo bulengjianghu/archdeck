@@ -248,6 +248,8 @@ export function createDerive(i: DeriveInputs) {
       hideReferences: i.hideReferences(),
       ...(i.area?.() ? { area: i.area()! } : {}),
       seed: i.seed?.(def.mount) ?? null,
+      // X7d（ADR-0066）：别的张里一端在本层模块子树里的关系，聚合到容器框上
+      nested: Object.entries(session.value?.doc.sketches ?? {}).flatMap(([m, d]) => (m === def.mount ? [] : (d.relations ?? []))),
     })
   })
   /** 本张模块此刻显示的位置（相对中心区的内容原点）：layout 里有的照用，没有的取起点（模型画布的位置或网格）——第一次落位、AI 新框安放前用 */

@@ -104,7 +104,8 @@ modules:
   - { id: fe.ui.pane.list, name: List, parent: fe.ui.pane, kind: component }
   - { id: fe.ui.form, name: Form, parent: fe.ui, kind: component }
 relations:
-  - { id: rel.view-api, from: fe.ui.pane, to: core.api, type: queries }
+  - { id: rel.view-api, from: fe.ui.pane.view, to: core.api, type: queries }
+  - { id: rel.list-api, from: fe.ui.pane.list, to: core.api, type: queries }
   - { id: rel.view-list, from: fe.ui.pane.view, to: fe.ui.pane.list, type: queries }
   - { id: rel.form-store, from: fe.ui.form, to: core.store, type: commands }
 `,

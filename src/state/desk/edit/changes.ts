@@ -349,6 +349,7 @@ export function createChanges(i: ChangesInputs) {
       baseline: i.baseline(),
       current: i.current(),
       changes: items.value,
+      dirty: derive.dirtySketches.value,
     })
   }
 

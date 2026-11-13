@@ -6,6 +6,7 @@
  * （gridLayout，只用于显示、不写回，「需初始布局」），只缺几个位置的（新建、推出的模块）放到不与已有节点重叠的空位；隐藏外部引用时中心区占满画布宽。
  * 引用节点按「与挂载点同深度的祖先」折叠（05 裁决 4）：同一对（本层模块、折叠节点）同方向的多条关系合成一条显示边并标条数。
  * 根草图（X21）：层画成横向带（按 order），第二级模块在所属带内，位置取 layout（y 相对带顶），带高随内容增长。
+ * 子树里的关系（X7d、X19，ADR-0066）：设计里别的张记着的、一端落在本层模块子树里的关系（降级后记在下一层的精确成员），聚合到容器框上、标条数，只读。
  * 本层之间的边是两端中心之间的直线，同一对节点的多条线平移错开；标签位置取 layout.relations，没写时在中点。
  * 引用线（X22）从模块朝引用列的一侧端口进出（左侧列进左端口、右侧列进右端口）。纯函数，草图画布只把结果写入 Vue Flow。
  */
@@ -34,6 +35,7 @@ import {
   type GridArea,
   type ModuleDef,
   type ModuleRole,
+  type RelationDef,
   type SketchDef,
   type SketchPoint,
 } from '@/model'
@@ -140,6 +142,8 @@ export interface SketchEdgeData {
   refEnd?: 'source' | 'target'
   /** T2.5：与模型画布同一套的正交走线（画布坐标，节点位置取草图的）；引用线没有 */
   route?: Point[]
+  /** X7d（ADR-0066）：子树里的关系聚合到容器框上（记在别的张的精确成员）——只读，relationIds 为合进来的关系，reference 为容器框 */
+  nested?: boolean
 }
 
 export interface SketchEdge {
@@ -172,6 +176,8 @@ export interface SketchSceneInput {
   area?: { w: number; h: number }
   /** T2.5：模型画布在这一层算好的节点位置（没有 layout 的草图以它为起点） */
   seed?: Readonly<Record<string, SketchPoint>> | null
+  /** X7d、X19（ADR-0066）：设计里别的张的关系（一端在本层模块的子树里的聚合到容器框上；本张自己的忽略） */
+  nested?: readonly RelationDef[]
 }
 
 /** X22：一列引用（按层；与挂载点同层的标「同层」；不在任何层的为「外部」） */
@@ -501,6 +507,41 @@ function boundaryLayout(
   return { frames, references, pos, center, origin, gridArea, columns }
 }
 
+/** X7d（ADR-0066）：子树里的关系聚合边的 ID */
+export const nestedEdgeId = (source: string, target: string): string => `nest:${source}>${target}`
+
+/**
+ * X7d、X19（ADR-0066）：别的张里、一端落在本层模块子树里的关系，按显示端点聚合——子树里的端点画到容器框（本层模块）上，
+ * 范围外的端点按 X19 折叠成引用；两端落到同一个框、或没有一端在本层模块子树里的不画。纯函数。
+ */
+export function nestedRelations(def: SketchDef, rels: readonly RelationDef[]): { source: string; target: string; container: string; rels: RelationDef[] }[] {
+  const root = def.mount === ROOT_MOUNT
+  const own = new Set(locateAll(def).map(m => m.id))
+  const mine = new Set((def.relations ?? []).map(r => r.id))
+  const container = (id: string): string | undefined => {
+    if (own.has(id)) return undefined
+    const parts = id.split('.')
+    for (let k = parts.length - 1; k > 0; k--) if (own.has(parts.slice(0, k).join('.'))) return parts.slice(0, k).join('.')
+    return undefined
+  }
+  const outside = (id: string) => !root && id !== def.mount && !id.startsWith(`${def.mount}.`)
+  const show = (id: string) => (own.has(id) ? id : (container(id) ?? (outside(id) ? foldReference(def.mount, id) : undefined)))
+  const out = new Map<string, { source: string; target: string; container: string; rels: RelationDef[] }>()
+  const seen = new Set<string>()
+  for (const r of rels) {
+    if (mine.has(r.id) || seen.has(r.id)) continue
+    seen.add(r.id)
+    const box = container(r.from) ?? container(r.to)
+    const [a, b] = [show(r.from), show(r.to)]
+    if (!box || !a || !b || a === b) continue
+    const key = `${a}\0${b}`
+    const hit = out.get(key)
+    if (hit) hit.rels.push(r)
+    else out.set(key, { source: a, target: b, container: box, rels: [r] })
+  }
+  return [...out.values()]
+}
+
 export function sketchScene(input: SketchSceneInput): SketchScene {
   // M26：旧写法 kind: layer 先读作 strata（ADR-0052）
   const def = migrateSketch(input.def)
@@ -508,7 +549,8 @@ export function sketchScene(input: SketchSceneInput): SketchScene {
   const root = def.mount === ROOT_MOUNT
   const own = locateAll(def)
   const ownIds = new Set(own.map(m => m.id))
-  const allRefs = root ? [] : referenceNodes(def)
+  const nested = nestedRelations(def, input.nested ?? [])
+  const allRefs = root ? [] : [...new Set([...referenceNodes(def), ...nested.flatMap(g => [g.source, g.target]).filter(id => !ownIds.has(id))])]
   const refs = input.hideReferences ? [] : allRefs
   const band = root ? bandLayout(def) : null
   // SK-22：本层的共用件（根草图为层的直接子模块）收进架
@@ -570,7 +612,7 @@ export function sketchScene(input: SketchSceneInput): SketchScene {
       },
     }))
   const references: SketchNode[] = refs.map(id => {
-    const rels = referenceRelations(def, id)
+    const rels = [...referenceRelations(def, id), ...nested.filter(g => g.source === id || g.target === id).flatMap(g => g.rels)]
     const members = [...new Set(rels.map(r => (ownIds.has(r.from) ? r.to : r.from)))]
     const at = bounds!.references.get(id)!
     return {
@@ -654,6 +696,38 @@ export function sketchScene(input: SketchSceneInput): SketchScene {
       },
     }
   })
+  // X7d（ADR-0066）：子树里的关系——聚合到容器框上的只读边，标条数
+  for (const g of nested) {
+    if (!shown.has(g.source) || !shown.has(g.target)) continue
+    const id = nestedEdgeId(g.source, g.target)
+    const pair = pairs.get(pairKey(g.source, g.target)) ?? []
+    pairs.set(pairKey(g.source, g.target), [...pair, id])
+    const types = [...new Set(g.rels.map(x => x.type))]
+    edges.push({
+      id,
+      source: g.source,
+      target: g.target,
+      data: {
+        relationId: g.rels[0].id,
+        relationIds: g.rels.map(x => x.id),
+        reference: g.container,
+        nested: true,
+        type: types.length === 1 ? types[0] : 'mixed',
+        offset: 0,
+        label: null,
+        ...(Object.keys(mechs(g.rels)).length ? { mechs: mechs(g.rels) } : {}),
+        ...(sel.has(id) ? { selected: true } : {}),
+        ...(sideOf.has(g.source) ? { external: sideOf.get(g.source), refEnd: 'source' as const } : {}),
+        ...(sideOf.has(g.target) ? { external: sideOf.get(g.target), refEnd: 'target' as const } : {}),
+      },
+    })
+  }
+  // 同一对节点的线（含聚合边）平移错开
+  for (const x of edges) {
+    const group = pairs.get(pairKey(x.source, x.target))!
+    const sign = x.source < x.target ? 1 : -1
+    x.data.offset = (group.indexOf(x.id) - (group.length - 1) / 2) * SKETCH_PARALLEL_GAP * sign
+  }
   const count = (root ? own.filter(m => m.parentId !== undefined) : own).filter(m => !shelf.has(m.id)).length
   // T2.5：本层之间的线与模型画布同一套正交走线（节点位置取草图的）
   const routes = sketchRoutes({ nodes, edges })

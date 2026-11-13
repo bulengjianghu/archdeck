@@ -425,6 +425,12 @@ function onEdgeMenu({ event, edge }: { event: MouseEvent | TouchEvent; edge: { i
   onEdgeClick(edge.id)
   const ev = event as MouseEvent
   const n = relationsOf(edge.id).length
+  // X7d（ADR-0066）：子树里的关系记在下一层的成员上，在这里只读——进入下一层改
+  const nested = scene.value?.edges.find(x => x.id === edge.id)?.data
+  if (nested?.nested && nested.reference) {
+    menu.value = { x: ev.clientX, y: ev.clientY, items: [{ key: 'open', label: `进入下一层看这 ${n} 条关系` }], node: nested.reference }
+    return
+  }
   menu.value = {
     x: ev.clientX,
     y: ev.clientY,

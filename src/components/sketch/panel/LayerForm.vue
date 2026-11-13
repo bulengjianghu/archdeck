@@ -2,6 +2,7 @@
 /**
  * 草图面板 · 层（present.panel.sketch，F-40 根挂载、X21）：根草图里选中层带——名称、ID、抽象原则（abstraction）、包含 / 不包含（一行一条）、
  * 可依赖的层（mayDependOn），失焦提交一步；「删层」经画布的级联确认。层是带不是层次：没有「进入下一层」。
+ * X25（ADR-0066）：层的问题（asks）与判定问（admits）写在 strata.root 的层上（updateStratum，与非根的分层同一套）。
  */
 import { computed, ref, watch } from 'vue'
 import { ROOT_MOUNT, type ModuleDef } from '@/model'
@@ -68,6 +69,13 @@ function toggleDep(dep: string, on: boolean) {
   else cur.delete(dep)
   report(e.edit({ op: 'setMayDependOn', id: l.value.id, layers: [...cur] }))
 }
+/** X25：本层在 strata.root 里的声明（层 ID 缺省同成员模块 ID） */
+const stratum = computed(() => (e.sketch.value?.strata?.[ROOT_MOUNT] ?? []).find(x => x.members?.includes(l.value.id) || x.id === l.value.stratum))
+function commitStratum(field: 'asks' | 'admits', ev: Event) {
+  const v = (ev.target as HTMLInputElement).value.trim()
+  if (v === (stratum.value?.[field] ?? '')) return
+  report(e.edit({ op: 'updateStratum', parent: ROOT_MOUNT, id: stratum.value?.id ?? l.value.id, patch: { [field]: v } }))
+}
 const blur = (ev: KeyboardEvent) => (ev.target as HTMLElement).blur()
 </script>
 
@@ -80,6 +88,14 @@ const blur = (ev: KeyboardEvent) => (ev.target as HTMLElement).blur()
     <label class="f">
       <span class="lab">抽象原则 <span class="muted">（这一层管什么、按什么划界）</span></span>
       <textarea v-model="abs" name="layer-abstraction" rows="4" @blur="commitAbs" />
+    </label>
+    <label class="f">
+      <span class="lab">回答的问题 <span class="muted">（asks）</span></span>
+      <input :value="stratum?.asks ?? ''" name="layer-asks" @blur="commitStratum('asks', $event)" @keydown.enter="blur" />
+    </label>
+    <label class="f">
+      <span class="lab">判定问 <span class="muted">（admits：新模块只看职责就能答是 / 否）</span></span>
+      <input :value="stratum?.admits ?? ''" name="layer-admits" @blur="commitStratum('admits', $event)" @keydown.enter="blur" />
     </label>
     <label class="f">
       <span class="lab">包含 <span class="muted">（一行一条）</span></span>

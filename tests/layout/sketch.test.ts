@@ -419,3 +419,32 @@ describe('SK-22 草图画布的角色（ADR-0027）', () => {
     expect(node(sketchScene({ def: seven, nameOf: () => undefined }), 'l').data.over).toBeUndefined()
   })
 })
+
+describe('X7d、X19 子树里的关系聚合到容器框（ADR-0066）', () => {
+  it('别的张里一端在本层模块子树里的关系画到容器框上、按显示端点聚合标条数，只读；范围外的端点照 X19 成引用；本张自己的与两端同框的不画', () => {
+    const nested = [
+      { id: 'n1', from: 'core.a.x.p', to: 'core.a.y', type: 'queries' as const },
+      { id: 'n2', from: 'core.a.x.q', to: 'core.a.y', type: 'queries' as const },
+      { id: 'n3', from: 'core.a.x.p', to: 'core.c.z', type: 'commands' as const },
+      { id: 'n4', from: 'core.a.x.p', to: 'core.a.x.q', type: 'queries' as const },
+      { id: 'r1', from: 'core.a.x.p', to: 'core.a.y', type: 'queries' as const },
+      { id: 'n5', from: 'core.b', to: 'core.c', type: 'queries' as const },
+    ]
+    const s = sketchScene({ def: DEF, nameOf: () => undefined, nested })
+    const agg = s.edges.filter(e => e.data.nested)
+    expect(agg.map(e => [e.id, e.source, e.target, e.data.relationIds, e.data.reference])).toEqual([
+      ['nest:core.a.x>core.a.y', 'core.a.x', 'core.a.y', ['n1', 'n2'], 'core.a.x'],
+      ['nest:core.a.x>core.c', 'core.a.x', 'core.c', ['n3'], 'core.a.x'],
+    ])
+    expect(node(s, 'core.c').data).toMatchObject({ kind: 'reference', relations: 1 })
+    // 与本层的 r1 / r2 同一对：平移错开
+    const pair = s.edges.filter(e => [e.source, e.target].sort().join() === 'core.a.x,core.a.y').map(e => e.data.offset)
+    expect(new Set(pair).size).toBe(pair.length)
+    // 隐藏外部引用时，到引用的聚合边不画
+    expect(
+      sketchScene({ def: DEF, nameOf: () => undefined, nested, hideReferences: true })
+        .edges.filter(e => e.data.nested)
+        .map(e => e.id),
+    ).toEqual(['nest:core.a.x>core.a.y'])
+  })
+})

@@ -121,8 +121,8 @@ describe('CI-5 三种撤回', () => {
   })
 })
 
-describe('X7j 修订：合并只对重指向到结果的关系去重', () => {
-  it('与合并无关、草图里本就并存的同对同类型关系不被删掉；重指向到结果后重复的照旧去重', () => {
+describe('X7j 修订：合并不改写关系端点（ADR-0066）', () => {
+  it('与合并无关、草图里本就并存的同对同类型关系不被删掉；来源与外界的关系记精确成员、搬进结果的下一层，不去重', () => {
     const def = seedFromBaseline('fe.ui', baseline, { id: 'd1' })
     def.modules = [...(def.modules ?? []), { id: 'fe.ui.x', name: 'X' }, { id: 'fe.ui.y', name: 'Y' }]
     def.relations = [
@@ -137,7 +137,11 @@ describe('X7j 修订：合并只对重指向到结果的关系去重', () => {
     if (!r.ok) return
     const rels = r.design['fe.ui'].relations ?? []
     expect(rels.filter(x => x.id === 'a1' || x.id === 'a2')).toHaveLength(2)
-    expect(rels.filter(x => x.from === 'fe.ui.xy' && x.to === 'fe.ui.form')).toHaveLength(1)
+    expect(rels.filter(x => x.from === 'fe.ui.xy')).toHaveLength(0)
+    expect(r.design['fe.ui.xy'].relations!.map(x => [x.id, x.from, x.to])).toEqual([
+      ['b1', 'fe.ui.xy.x', 'fe.ui.form'],
+      ['b2', 'fe.ui.xy.y', 'fe.ui.form'],
+    ])
   })
 })
 
