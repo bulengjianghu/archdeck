@@ -149,7 +149,8 @@ test('用例 10：回到起草——回「起草中」、任务单标「认可�
   expect(yaml()).toMatch(/status: draft/)
   expect(yaml()).toMatch(/withdrawnAt:/)
   const tab = await openChanges(page)
-  await expect(tab.getByTestId('task-withdrawn')).toContainText('认可已撤回')
+  // 撤回认可后设计信息重读才出这一行：负载下按 LOAD_BUDGET 等（与合并会话 DL-41 同例）
+  await expect(tab.getByTestId('task-withdrawn')).toContainText('认可已撤回', { timeout: LOAD_BUDGET })
   await expect(tab.getByTestId('task-state')).toHaveCount(0)
   await expect(dialogue(page).getByTestId('dialogue-lock')).toHaveCount(0)
   // 改一处（AI 再一轮）、保存、再认可
