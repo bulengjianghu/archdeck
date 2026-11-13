@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN">
   <head>
-    <meta name="arch-basis" content="v1 ca0b093c8c1ecc6e present.desk-view#abstraction=3f78a74d present.desk-view#children=5ae8396b present.desk-view#invariants=d7967e19 present.desk-view#responsibility=45d2240e present.desk-view#summary=8087d249 present.desk-view.split#invariants=7dc73c32 present.desk-view.split#summary=5f1bcfaa">
+    <meta name="arch-basis" content="v1 9a8c7c27d08692d3 present.desk-view#abstraction=3f78a74d present.desk-view#children=5ae8396b present.desk-view#invariants=d7967e19 present.desk-view#responsibility=45d2240e present.desk-view#summary=8087d249 present.desk-view.split#invariants=7dc73c32 present.desk-view.split#summary=9df9716c">
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>项目视图 · 搭台与接线</title>
@@ -103,9 +103,9 @@ svg [data-arch]:hover rect,svg [data-arch]:focus-visible rect{stroke-width:2.6}
         <g data-arch="present.desk-view.split"><rect x="324" y="24" width="150" height="92" rx="6" fill="var(--bg)" stroke="var(--accent)"/><text x="334" y="41" font-size="11" font-weight="600">对话</text><text x="362" y="41" font-size="11" class="muted">图解</text><line x1="324" y1="50" x2="474" y2="50" stroke="var(--line)"/><rect x="324" y="122" width="150" height="52" rx="6" fill="var(--bg)" stroke="var(--accent)"/><text x="334" y="139" font-size="11" font-weight="600">描述</text><text x="362" y="139" font-size="11" class="muted">核对</text><line x1="324" y1="148" x2="474" y2="148" stroke="var(--line)"/></g>
         <rect x="334" y="62" width="110" height="7" rx="3" fill="var(--soft)" stroke="var(--line)"/>
         <rect x="334" y="76" width="80" height="7" rx="3" fill="var(--soft)" stroke="var(--line)"/>
-        <text x="240" y="194" font-size="10.5" text-anchor="middle" class="muted">人拖过的排布按情境记在本机，再进这个情境就用它</text>
+        <text x="240" y="194" font-size="10.5" text-anchor="middle" class="muted">每个情境一张固定排布，标签不可拖；资料开在表指定的组</text>
       </svg>
-      <figcaption><span data-arch="present.desk-view.split">视图区</span>里，视图标签每类一个、跟随主语、常驻；时序图跟随场景，回放时独占上组；对话、源码这类资料标签不跟随。进出场景或草图时，排布按情境换。</figcaption>
+      <figcaption><span data-arch="present.desk-view.split">视图区</span>里，视图标签每类一个、跟随主语、常驻；时序图跟随场景，回放时独占上组；对话、源码这类资料标签不跟随，开在排布表指定的组，下组空时折成一条。进出场景或草图时，排布按情境换，回来时恢复之前选中的标签。</figcaption>
     </figure>
 
   </body>

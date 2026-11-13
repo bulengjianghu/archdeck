@@ -53,6 +53,7 @@ modules:
     invariants:
       - { text: 节点与边全由 Layout 的 canvasScene 纯函数产出，组件不自己算位置与显隐, adr: 13 }
       - 单击、双击、悬停只转成 DeskState 的操作，不直接改视图状态
+    principle: 布局失败不留旧层（L52，ADR-0067）：布局失败时画布写「这一层没排出来：原因」与「重试」，等久时写「正在排布…」；这些状态不受首次适应前不可见（WS-3）的限制。
     codeRefs: [src/components/GraphCanvas.vue, src/components/nodes/**, src/components/edges/**, src/components/stage/**]
   - id: present.nav
     name: 导航
@@ -63,13 +64,15 @@ modules:
   - id: state.desk
     name: DeskState
     summary: 持有一个项目版本的视图状态并提供唯一一组操作
+    principle: 工作区的本机记忆只读写各情境的分隔比例、视图区宽度与收起、侧栏（LY-11，ADR-0067）——排布由情境的固定排布表定，不记；旧版记忆里的排布只读回分隔比例。设计树（designTree）由设计的索引、各张草图与当前张纯派生，给侧栏的设计树用。
     abstraction: 一个协调者持有视图状态，dispatch 是唯一写入口；派生按领域分组且只读，与外界的往来全放在同步适配器里。写入口与派生按接线端口（desk/ports.ts：写入、对比基线、源码同步的形状）读写外界，端口归协调者、由同步适配器实现（ADR-0052 的分层：同步适配器 → 写入口 → 派生）。
     excludes: [读写文件与网络 → access.model-source, 布局与几何 → state.layout, 改状态的规则 → state.transition]
     invariants:
       - 视图状态只在 dispatch 一处赋值，新值由视图状态转移算出
       - { text: 派生与写入口不引用同步适配器，只经 desk/ports 的端口与外界往来, adr: 52 }
       - 只在路由同步里调用路由，协调者只引用它的类型
-    # sync/workspaceMemory.ts（工作区的本机记忆，ADR-0064）暂归协调者本身：成为「同步适配器」层的成员要改人拥有的 intent/strata.yaml（arch own，留给人）
+    # sync/workspaceMemory.ts（工作区的本机记忆，ADR-0064；第二十三轮只记各情境的分隔比例、宽度、收起与侧栏）暂归协调者本身：成为「同步适配器」层的成员要改人拥有的 intent/strata.yaml（arch own，留给人）
+    # desk/designTree.ts（设计树的纯派生 designTree / sheetOf，LY-4e，ADR-0067）同理暂归协调者
     codeRefs: [src/state/useDeskState.ts, src/state/inject.ts, src/state/desk/intent.ts, src/state/desk/ports.ts, src/state/sync/workspaceMemory.ts, src/state/desk/designTree.ts]
   - id: access.model-source
     name: ModelSource 插件
@@ -98,7 +101,7 @@ modules:
   - id: model.types
     name: 类型与 Schema
     summary: 定义描述的形状、数据类型与契约字段的取值
-    abstraction: 按「形状 / 查表谓词 / 单实体取值」切分：只看一个实体或一张表，不含跨实体的计算，是呈现层唯一可依赖的模型层契约。
+    abstraction: 按「形状 / 查表谓词 / 单实体取值」切分：只看一个实体或一张表，不含跨实体的计算，是呈现层唯一可依赖的模型层契约。编辑操作族的形状与字段表也在契约里（intent/types.ts：分层操作族 X25、move X27，updateModule 可改字段表 SKETCH_PATCH_KEYS，DL-21a），让对话的模型与改动项共用一张表而不互相依赖。
     invariants:
       - types.ts 不引用任何模块，契约文件之间只互相引用
       - 不引用加载、投影、治理等计算模块
@@ -274,9 +277,9 @@ modules:
 
   - id: present.nav.breadcrumb
     name: 面包屑
-    summary: 显示当前层次路径，点击任一级返回
+    summary: 显示当前层次或草图挂载点的路径，点击返回
     parent: present.nav
-    responsibility: 画布页头（LY-5）最左的一项（侧栏开关在竖栏顶格）：「根层 / … / 当前层次」，以「根层」开头（悬停写系统名），点击任一级返回并选中刚离开的那一级（N7、TB-7）；草图画布下不出现。
+    responsibility: 画布页头（LY-5）最左的一项（侧栏开关在竖栏顶格），常规画布与草图画布同一位置（LY-5b，ADR-0067）；父级不截断，放不下时只截当前一级。常规画布：「根层 / … / 当前层次」，以「根层」开头（悬停写系统名），点击任一级返回并选中刚离开的那一级（N7、TB-7）。草图画布：从根到当前张的挂载点，单击一级切到那一张（openMount，会话里没有时推出）；父级带 data-parent，是升级的落点（画布拖动经过时经 dragOverParent 高亮）。
     codeRefs: [src/components/Breadcrumb.vue]
   - id: present.nav.toolbar
     name: 搜索面板
@@ -369,9 +372,9 @@ modules:
     codeRefs: [src/state/sync/router.ts]
   - id: state.desk.layout-sync
     name: 布局同步
-    summary: 异步布局最新的层次视图并丢弃过期结果
     parent: state.desk
-    responsibility: 同步适配器之一：层次视图变化后调用异步布局，按序号丢弃过期结果，把定位好的视图回填给派生数据；交出有没有进行中的布局（desk.layoutPending，画布首次适应等它，WS-3）。
+    summary: 异步布局最新的层次视图，失败与等久时不留旧层
+    responsibility: 同步适配器之一：层次视图变化后调用异步布局，按序号丢弃过期结果，把定位好的视图回填给派生数据；交出有没有进行中的布局（desk.layoutPending，画布首次适应等它，WS-3）。布局失败不留旧层（L52，ADR-0067）：抛错或超时（20 秒）清掉旧层、交出原因（layoutFailure）与重试（retryLayout），超过约 1 秒还没排出同样清掉旧层、交出 layoutSlow；失败之后迟到的结果不再采用。
     codeRefs: [src/state/sync/layout.ts]
 
   - id: state.layout.runner
@@ -392,7 +395,7 @@ modules:
     summary: 用 elkjs 排布普通层次的子模块与连线
     parent: state.layout.runner
     codeRefs: [src/layout/graph.ts]
-    responsibility: 用 elkjs layered 算法只排父模块框内的子模块与它们之间的边：正交走线、标签内联；每条边两端各有固定朝向的端口——上进下出（自左向右时左进右出），同一侧左动右静（动态关系在前半、静态在后半，FIXED_ORDER，L11）；框外边在内部节点那一端给不连线的占位端口一起排序，端口位置随布局给出；父模块框包住内部节点与走线并留出内边距，框外的元素在布局后按方位摆放（placeOutside，A7、L4）；elk 在浏览器的 Worker 中运行（无 Worker 环境用同步打包版）；结果过于狭长时再试自左向右，取宽高比更接近画布者。共用件不参与 elk，布局后由 placeShelf 收进父模块框底部一行的共用件架（框随之撑开，O9）；核心模块与「+N」占位按各自尺寸参与布局。关系全是交互（ADR-0029），出入点都排在该侧的前半：每个内部节点在进边一侧的末尾占一个半边长的保留端口（不连边，FIXED_ORDER 固定），留给端口记号（L11、L13）。边界角色（L14）不交给 elk，布局后由 placeRims 压在父模块框线上——port 一行横跨上边、adapter 一列横跨左边，按所连节点的位置排序，框线先向外让出半个节点；它们的边同框外边按需走线。布局后内部边的中间段再分一次轨（allocateTracks，L32），标签按画布实际写的把手角标估宽重新挑位置（placeLabelBoxes，L33）。
+    responsibility: 用 elkjs layered 算法只排父模块框内的子模块与它们之间的边：正交走线、标签内联；每条边两端各有固定朝向的端口——上进下出（自左向右时左进右出），同一侧左动右静（动态关系在前半、静态在后半，FIXED_ORDER，L11）；框外边在内部节点那一端给不连线的占位端口一起排序，端口位置随布局给出；父模块框包住内部节点与走线并留出内边距，框外的元素在布局后按方位摆放（placeOutside，A7、L4）；elk 在浏览器的 Worker 中运行（无 Worker 环境用同步打包版）；加载失败不缓存，一次布局失败即丢掉这个实例（terminateWorker），下次重新加载（L52）；结果过于狭长时再试自左向右，取宽高比更接近画布者。共用件不参与 elk，布局后由 placeShelf 收进父模块框底部一行的共用件架（框随之撑开，O9）；核心模块与「+N」占位按各自尺寸参与布局。关系全是交互（ADR-0029），出入点都排在该侧的前半：每个内部节点在进边一侧的末尾占一个半边长的保留端口（不连边，FIXED_ORDER 固定），留给端口记号（L11、L13）。边界角色（L14）不交给 elk，布局后由 placeRims 压在父模块框线上——port 一行横跨上边、adapter 一列横跨左边，按所连节点的位置排序，框线先向外让出半个节点；它们的边同框外边按需走线。布局后内部边的中间段再分一次轨（allocateTracks，L32），标签按画布实际写的把手角标估宽重新挑位置（placeLabelBoxes，L33）。
   - id: state.layout.runner.boundaries
     name: 框外元素与手工走线
     summary: 按方位摆放框外元素并给框外边手工走线

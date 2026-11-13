@@ -27,7 +27,7 @@ modules:
   - id: access.agent
     name: agent 接口
     summary: 为 AI agent 与人提供命令行和 MCP 的架构查询
-    abstraction: 查询核心只有一份，命令行与 MCP 两层外壳同输入同结果；只读描述、规则与基线，只写拦截记录——显式 --write 的命令例外（classify 写回关系类型，explainer 写入图解的依据 arch-basis，EX-9）。
+    abstraction: 查询核心只有一份，命令行与 MCP 两层外壳同输入同结果；只读描述、规则与基线，只写拦截记录——显式 --write 的命令例外（classify 写回关系类型，explainer 写入图解的依据 arch-basis，EX-9）。对话的走查工具也在这里：假 agent（fake-agent.mjs）按剧本（scripts/*.json，含部分收下的 partial、可画方案的 options）给单测与 E2E 出产出；真实回放（replay.ts，DL-55、DL-57）把回归样例（regression/*.json，走查里的真实问题）经与开发服务器同一条接入交给真实 claude、逐问打印篇幅与形状，花真实 token、只由人跑。
     invariants:
       - 命令行与 MCP 两层外壳都只经 createService 这一份查询核心
       - 复用缓存前比对输入指纹：描述文本、源码文件的修改时间与大小、基线与登记文件
