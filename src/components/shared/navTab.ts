@@ -4,7 +4,7 @@
  */
 import { inject, ref, type InjectionKey, type Ref } from 'vue'
 
-export type SidePage = 'modules' | 'scenes' | 'changes'
+export type SidePage = 'modules' | 'scenes'
 export type ModulesMode = 'modules' | 'files'
 
 export interface SideNav {

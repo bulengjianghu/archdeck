@@ -2,7 +2,9 @@
 /**
  * 草图画布（present.sketch，SK-15、SK-16，X7、X7c–X7e、X7j、X7k、X13、X15、X19，ADR-0025）：Vue Flow 自由模式——不走 elk、不走分层投影，
  * 位置来自草图的 layout（草图布局 state.layout.sketch 给出节点与直线边）。每个手势只发 DeskState 编辑分组的一个操作：
- * - 拖节点（多选一起拖）松手 = moveNode 一步；拖到同层另一节点上 = 降级（根草图里拖到层上 = 移入）；拖到信息条面包屑的父级或拖出中心区（挂载点框）= 升级；
+ * - 拖节点（多选一起拖）：拖动中只有占位色块跟手、原节点与线都不动，落点高亮；松手 = moveNode 一步，节点约 150ms 过渡到新位置、线随后重算（X32，第二十四轮 R6）；
+ *   拖到同层另一节点上 = 降级（根草图里拖到层上 = 移入）；拖到信息条面包屑的父级或拖出中心区（挂载点框）= 升级；拖进另一条层带 = 换层；
+ * - 拖非根草图的层带头（X33）：整条带的色块跟手；越过相邻的带 = 调层序，没越过 = 只改上下间距（记进 layout）；
  * - 框选（在空白处拖）/ ⇧ 点选多选；按住空格拖动 = 平移（中键拖动同），Ctrl + 滚轮 = 缩放；右键：合并为新模块（≥2）、拆分、进入下一层、删除；空白处右键或双击：新建模块（就地输入名称与 ID 短名）；
  * - 从节点右侧的连线柄拖到另一节点：松手选类型 + 一句说明；选中的边可拖标签；双击模块下钻；
  * - 工具条：＋ 模块、引用外部模块、隐藏外部引用（X22，只在会话里）、重新排列、本层数与超七提示；快捷键 ⌘Z / ⇧⌘Z、Delete / Backspace、⌘S、Esc（只取消选中）。
@@ -13,10 +15,10 @@
  * 带头编辑名称与 abstraction、「＋ 模块」「删层」；工具条「＋ 层」。
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
-import { ConnectionMode, VueFlow, useVueFlow, type Connection, type Edge, type GraphNode, type Node, type NodeMouseEvent } from '@vue-flow/core'
+import { ConnectionMode, VueFlow, useVueFlow, type Connection, type Edge, type Node, type NodeMouseEvent } from '@vue-flow/core'
 import '@vue-flow/core/dist/style.css'
 import { ROOT_MOUNT, type SketchPoint } from '@/model'
-import { bandAt, outsideCenter, stratumAt, type SketchEdgeData, type SketchNodeData } from '@/layout/layout'
+import { bandAt, outsideCenter, stratumAt, UNSTRATIFIED, type SketchEdgeData, type SketchNodeData } from '@/layout/layout'
 import { useDesk } from '@/state/inject'
 import { ask } from '../edit/useEditDialog'
 import SketchNode from './SketchNode.vue'
@@ -27,6 +29,7 @@ import ConnectPopover from './ConnectPopover.vue'
 import ReferencePicker from './ReferencePicker.vue'
 import { CHANGE_BADGES } from './labels'
 import { dragOverParent, SKETCH_ACTIONS, sketchRequest } from './actions'
+import { bandDrop, DRAG_THRESHOLD, dragGhosts, droppedAt, SETTLE_MS, type DragNode } from './drag'
 import { useOpenProps } from '../shared/openProps'
 
 const desk = useDesk()
@@ -74,6 +77,17 @@ function notify(msg: string) {
 // ── 节点与边：草图布局的结果写入 Vue Flow ──
 /** 拖动经过的降级 / 移入目标与面包屑父级 */
 const dropTarget = ref<string | null>(null)
+/** X32：拖动中的会话（被拖的、占位色块、位移）；没在拖为 null */
+interface DragSession {
+  kind: 'nodes' | 'band'
+  /** 被拖的（模块，或层带框） */
+  items: DragNode[]
+  /** 层带：层 ID */
+  stratum?: string
+  ghosts: ReturnType<typeof dragGhosts>
+  delta: SketchPoint
+}
+const drag = ref<DragSession | null>(null)
 /** 拖到信息条面包屑的父级（升级的落点，#15）：信息条读它高亮 */
 const dropParent = dragOverParent
 const picked = computed(() => new Set(e.picked.value))
@@ -121,8 +135,8 @@ const nodes = computed<Node<SketchNodeData & { drop?: boolean }>[]>(() =>
       zIndex: kind === 'frame' ? -1 : kind === 'layer' ? 0 : 1,
       selected: !!n.data.selected || picked.value.has(n.id),
       selectable: !passive,
-      // X22：引用节点的位置由规则算，不可拖；DA-6：AI 回合中都不可拖、不可连
-      draggable: !passive && kind !== 'reference' && !locked.value,
+      // X32：拖动由画布自己跟踪（只有占位色块跟手），Vue Flow 不拖节点；能拖的见 canDrag
+      draggable: false,
       connectable: !passive && !locked.value,
       ...(hoverEnds.value?.has(n.id) ? { class: 'edge-end' } : {}),
     }
@@ -144,7 +158,7 @@ const edges = computed<Edge<SketchEdgeData & { sizes: { a: { w: number; h: numbe
     data: {
       ...x.data,
       sizes: { a: sizeOf.value.get(x.source)!, b: sizeOf.value.get(x.target)! },
-      // T2.5：走线按草图里的位置算好；拖动中节点离开了这个位置时退回直线
+      // T2.5：走线按草图里的位置算好（X32：拖动中节点不动，线也不动）
       centers: { a: centerOf(x.source), b: centerOf(x.target) },
       ...(changes.badges.value.relations.has(x.id)
         ? {
@@ -162,7 +176,23 @@ const edges = computed<Edge<SketchEdgeData & { sizes: { a: { w: number; h: numbe
     ...(hoverEdge.value === x.id ? { zIndex: 4 } : {}),
   })),
 )
-watch([nodes, ghosts], ([n, g]) => setNodes([...n, ...g]), { immediate: true })
+/** X32：拖动中的占位色块（画布上另加的节点，原节点不动） */
+const dragNodes = computed<Node<SketchNodeData>[]>(() =>
+  (drag.value?.ghosts ?? []).map(g => ({
+    id: g.id,
+    type: 'sketch',
+    position: g.position,
+    data: { id: g.id, kind: 'frame' as const, frame: 'drag' as const, name: g.name, w: g.w, h: g.h },
+    width: g.w,
+    height: g.h,
+    style: { width: `${g.w}px`, height: `${g.h}px`, pointerEvents: 'none' as const },
+    zIndex: 6,
+    selectable: false,
+    draggable: false,
+    connectable: false,
+  })),
+)
+watch([nodes, ghosts, dragNodes], ([n, g, d]) => setNodes([...n, ...g, ...d]), { immediate: true })
 watch(edges, x => setEdges(x), { immediate: true })
 
 // ── 视野（X22）：系统框按画布容器的实际尺寸排（ResizeObserver 量可用区域），缩放 1 时正好占满画布；
@@ -248,6 +278,7 @@ watch(
 
 // ── 选中：单选为视图状态的选中；多选（框选 / ⇧ 点选）记在编辑分组 ──
 function onNodeClick({ event, node }: NodeMouseEvent) {
+  if (swallowClick) return
   const shift = (event as MouseEvent).shiftKey || (event as MouseEvent).metaKey
   if (shift) {
     const cur = desk.selection.value?.kind === 'module' ? [desk.selection.value.id] : []
@@ -297,11 +328,68 @@ const layerOf = (id: string) => id.split('.')[0]
  */
 const draggingClass = (on: boolean) => document.documentElement.classList.toggle('sk-node-dragging', on)
 onBeforeUnmount(() => draggingClass(false))
-function onNodeDrag({ event, nodes: dragged }: { event: MouseEvent | TouchEvent; nodes: GraphNode[] }) {
+/**
+ * X32（第二十四轮 R6）：拖动只让占位色块跟手——按下模块（或非根草图的层带头）后移过 DRAG_THRESHOLD 才算拖；
+ * 拖动中按指针算落点并高亮（降级 / 移入 / 换层 / 升级），原节点与线都不动；松手才发一步编辑，节点约 150ms 过渡到新位置。
+ */
+let pressed: { kind: 'nodes' | 'band'; items: DragNode[]; stratum?: string; client: { x: number; y: number }; flow: SketchPoint } | null = null
+/** 拖动刚结束：吞掉随后的那次 click（不当成单击选中） */
+let swallowClick = false
+const settling = ref(false)
+let settleTimer: ReturnType<typeof setTimeout> | undefined
+function settle() {
+  settling.value = true
+  clearTimeout(settleTimer)
+  settleTimer = setTimeout(() => (settling.value = false), SETTLE_MS + 60)
+}
+onBeforeUnmount(() => clearTimeout(settleTimer))
+const dragNode = (id: string): DragNode | null => {
+  const n = scene.value?.nodes.find(x => x.id === id)
+  return n ? { id: n.id, position: { ...n.position }, w: n.data.w, h: n.data.h, name: n.data.name } : null
+}
+function onPointerDown(ev: PointerEvent) {
+  if (ev.button !== 0 || spaceHeld.value || locked.value || ev.shiftKey || ev.metaKey || ev.ctrlKey) return
+  const t = ev.target as HTMLElement
+  if (t.closest('.vue-flow__handle, input, textarea, select, button, .nodrag')) return
+  const head = t.closest('[data-stratum-head]') as HTMLElement | null
+  if (head) {
+    const sid = head.dataset.stratumHead!
+    const band = dragNode(`${STRATUM_FRAME}${sid}`)
+    if (!band) return
+    pressed = { kind: 'band', items: [band], stratum: sid, client: { x: ev.clientX, y: ev.clientY }, flow: flowPoint(ev) }
+  } else {
+    const id = (t.closest('.vue-flow__node') as HTMLElement | null)?.dataset.id
+    const n = id ? scene.value?.nodes.find(x => x.id === id) : undefined
+    // X22：引用节点的位置由规则算，不可拖；层与框线不可拖
+    if (!n || n.data.kind !== 'module') return
+    const group = picked.value.has(n.id) && picked.value.size > 1 ? [...picked.value] : [n.id]
+    const items = group.map(dragNode).filter((x): x is DragNode => !!x && scene.value?.nodes.find(y => y.id === x.id)?.data.kind === 'module')
+    pressed = { kind: 'nodes', items, client: { x: ev.clientX, y: ev.clientY }, flow: flowPoint(ev) }
+  }
+  window.addEventListener('pointermove', onPointerMove)
+  window.addEventListener('pointerup', onPointerUp)
+  window.addEventListener('pointercancel', onPointerCancel)
+}
+function stopListening() {
+  window.removeEventListener('pointermove', onPointerMove)
+  window.removeEventListener('pointerup', onPointerUp)
+  window.removeEventListener('pointercancel', onPointerCancel)
+}
+onBeforeUnmount(stopListening)
+function onPointerMove(ev: PointerEvent) {
+  const p = pressed
+  if (!p) return
+  if (!drag.value && Math.hypot(ev.clientX - p.client.x, ev.clientY - p.client.y) < DRAG_THRESHOLD) return
   draggingClass(true)
-  const p = flowPoint(event)
-  const moving = new Set(dragged.map(n => n.id))
-  // 落到另一个模块上 = 降级；根草图里落到另一条层带上 = 移入
+  const f = flowPoint(ev)
+  // 层带只上下动
+  const delta = p.kind === 'band' ? { x: 0, y: f.y - p.flow.y } : { x: f.x - p.flow.x, y: f.y - p.flow.y }
+  drag.value = { kind: p.kind, items: p.items, ...(p.stratum !== undefined ? { stratum: p.stratum } : {}), ghosts: dragGhosts(p.items, delta), delta }
+  if (p.kind === 'nodes') aimAt(ev, f, p.items)
+}
+/** 落点：落到另一个模块上 = 降级；根草图里落到另一条层带上 = 移入；非根草图里落到另一条层带上 = 换层；拖到面包屑父级或拖出中心区 = 升级 */
+function aimAt(event: PointerEvent, p: SketchPoint, items: readonly DragNode[]) {
+  const moving = new Set(items.map(n => n.id))
   const hit = (scene.value?.nodes ?? []).find(
     n =>
       !moving.has(n.id) &&
@@ -311,38 +399,62 @@ function onNodeDrag({ event, nodes: dragged }: { event: MouseEvent | TouchEvent;
       p.y >= n.position.y &&
       p.y <= n.position.y + n.data.h,
   )
-  const single = dragged.length === 1 && scene.value?.nodes.find(n => n.id === dragged[0].id)?.data.kind === 'module'
+  const single = items.length === 1
+  const first = items[0]?.id
   const band = root.value && single && !hit ? bandAt(scene.value?.bands ?? [], p.y) : null
   // X31（第二十三轮补丁 C24）：非根草图里落到另一条层带上 = 换层
   const strata = scene.value?.strata ?? []
   const sband = !root.value && single && !hit && strata.length ? stratumAt(strata, p.y) : null
-  const home = strata.find(b => b.members.includes(dragged[0].id))?.id
-  dropTarget.value = single && hit ? hit.id : band && band !== layerOf(dragged[0].id) ? band : sband && sband.id !== home ? `${STRATUM_FRAME}${sband.id}` : null
+  const home = strata.find(b => b.members.includes(first))?.id
+  dropTarget.value = single && hit ? hit.id : band && band !== layerOf(first) ? band : sband && sband.id !== home ? `${STRATUM_FRAME}${sband.id}` : null
   // 升级：拖到面包屑父级，或拖出中心区（X22）
-  dropParent.value = !!single && !root.value && !hit && (overParentCrumb(event) || (!!scene.value && outsideCenter(scene.value, p)))
+  dropParent.value = single && !root.value && !hit && (overParentCrumb(event) || (!!scene.value && outsideCenter(scene.value, p)))
 }
-function onNodeDragStop({ nodes: dragged }: { event: MouseEvent | TouchEvent; nodes: GraphNode[] }) {
+function onPointerCancel() {
+  stopListening()
+  pressed = null
+  drag.value = null
+  dropTarget.value = null
+  dropParent.value = false
   draggingClass(false)
+}
+function onPointerUp() {
+  stopListening()
+  const d = drag.value
+  pressed = null
+  if (!d) return
+  drag.value = null
+  draggingClass(false)
+  swallowClick = true
+  setTimeout(() => (swallowClick = false), 0)
   const target = dropTarget.value
   const parent = dropParent.value
   dropTarget.value = null
   dropParent.value = false
   let r: { ok: boolean; reason?: string }
-  if (parent) r = e.promote(dragged[0].id)
-  else if (target?.startsWith(STRATUM_FRAME)) r = e.moveToStratum(dragged[0].id, target.slice(STRATUM_FRAME.length), toLayout(dragged[0].position))
-  else if (target) {
-    const kind = scene.value?.nodes.find(n => n.id === target)?.data.kind
-    r =
-      kind === 'layer'
-        ? e.moveIn(dragged[0].id, target, { x: Math.round(dragged[0].position.x), y: Math.round(dragged[0].position.y) })
-        : e.demote(dragged[0].id, target)
-  } else {
-    const moved = dragged.filter(n => scene.value?.nodes.find(x => x.id === n.id)?.data.kind !== 'reference')
-    r = moved.length ? e.moveNode(Object.fromEntries(moved.map(n => [n.id, toLayout(n.position)]))) : { ok: true }
+  if (d.kind === 'band') r = dropBand(d)
+  else {
+    const at = droppedAt(d.items, d.delta)
+    const first = d.items[0].id
+    if (parent) r = e.promote(first)
+    else if (target?.startsWith(STRATUM_FRAME)) r = e.moveToStratum(first, target.slice(STRATUM_FRAME.length), toLayout(at[first]))
+    else if (target) {
+      const kind = scene.value?.nodes.find(n => n.id === target)?.data.kind
+      r = kind === 'layer' ? e.moveIn(first, target, at[first]) : e.demote(first, target)
+    } else r = e.moveNode(Object.fromEntries(Object.entries(at).map(([id, p]) => [id, toLayout(p)])))
   }
   if (!r.ok) notify(r.reason ?? '做不成')
-  // 被拒绝或改成降级 / 升级时，节点回到草图里的位置
-  setNodes(nodes.value)
+  else settle()
+}
+/** X33：层带头松手——越过相邻带调层序，没越过只改间距 */
+function dropBand(d: DragSession): { ok: boolean; reason?: string } {
+  const bands = (scene.value?.strata ?? []).filter(b => b.id !== UNSTRATIFIED).map(b => ({ id: b.id, y: b.y, h: b.h }))
+  const gaps = e.session.value?.doc.sketches[e.mount.value ?? '']?.layout?.strata ?? {}
+  const out = bandDrop(bands, d.stratum!, d.delta.y, gaps)
+  if (!out) return { ok: true }
+  return out.kind === 'reorder'
+    ? e.edit({ op: 'reorderStratum', parent: e.mount.value!, id: out.id, to: out.to })
+    : e.edit({ op: 'setStratumGap', id: out.id, gap: out.gap })
 }
 
 // ── 双击：模块下钻；空白处新建 ──
@@ -608,11 +720,25 @@ const partsPrefix = computed(() => {
   const id = parts.value?.ids[0]
   return id && id.includes('.') ? id.slice(0, id.lastIndexOf('.')) : prefix.value
 })
+/** R3（SK-25）：非根草图上一个本层模块都没有（只有框线与引用） */
+const blankSheet = computed(() => !root.value && !!scene.value && !scene.value.nodes.some(n => n.data.kind === 'module'))
+function askSplit() {
+  const m = e.mount.value
+  if (!m) return
+  desk.dialogue.open(m)
+  desk.dialogue.send({ text: `把「${e.nameOf(m) ?? m}」按职责拆成子模块，画进这一张`, mode: 'edit', images: [] })
+}
 const splitName = computed(() => (parts.value?.kind === 'split' ? (e.nameOf(parts.value.ids[0]) ?? parts.value.ids[0]) : ''))
 </script>
 
 <template>
-  <div ref="host" class="sketch-canvas" :class="{ panning: spaceHeld }" @dblclick="onHostDblClick">
+  <div
+    ref="host"
+    class="sketch-canvas"
+    :class="{ panning: spaceHeld, 'sk-dragging': !!drag, 'sk-settling': settling }"
+    @dblclick="onHostDblClick"
+    @pointerdown="onPointerDown"
+  >
     <header class="sk-top">
       <span class="spacer" />
       <div class="sk-tools" role="toolbar" aria-label="草图工具条">
@@ -652,7 +778,7 @@ const splitName = computed(() => (parts.value?.kind === 'split' ? (e.nameOf(part
       :min-zoom="0.1"
       :max-zoom="2.5"
       :zoom-on-double-click="false"
-      :nodes-draggable="!spaceHeld"
+      :nodes-draggable="false"
       :nodes-connectable="!spaceHeld"
       :elements-selectable="true"
       :selection-key-code="true"
@@ -665,8 +791,6 @@ const splitName = computed(() => (parts.value?.kind === 'split' ? (e.nameOf(part
       :only-render-visible-elements="false"
       @node-click="onNodeClick"
       @node-double-click="onNodeDoubleClick"
-      @node-drag="onNodeDrag"
-      @node-drag-stop="onNodeDragStop"
       @node-mouse-enter="({ node }) => (hovered = node.id)"
       @node-mouse-leave="hovered = null"
       @node-context-menu="onNodeMenu"
@@ -694,6 +818,14 @@ const splitName = computed(() => (parts.value?.kind === 'split' ? (e.nameOf(part
       <span class="gesture">空格 + 拖动 = 平移，Ctrl + 滚轮 = 缩放</span>
     </div>
     <div v-if="scene && !scene.nodes.length" class="sk-empty">这一层还没有模块：从加一个模块开始（双击空白处或「＋ 模块」）</div>
+    <!-- R3（SK-25）：空草图（推出、没有子模块）——中心区写「还没有子模块」与两个入口 -->
+    <div v-else-if="blankSheet" class="sk-blank" data-testid="sketch-blank">
+      <p class="t">还没有子模块</p>
+      <div class="acts">
+        <button data-testid="blank-add" :disabled="locked" @click="createAtCenter">＋ 模块</button>
+        <button data-testid="blank-split" :disabled="locked" title="让 AI 按职责把它拆成子模块（作为对话的一轮发出）" @click="askSplit">让 AI 拆分</button>
+      </div>
+    </div>
     <div v-if="e.needsLayout.value && scene?.nodes.length" class="sk-hint">初始布局：拖动任一节点后位置写进草图</div>
     <div v-if="notice" class="sk-notice" role="status">{{ notice }}</div>
     <div
@@ -805,6 +937,45 @@ const splitName = computed(() => (parts.value?.kind === 'split' ? (e.nameOf(part
   place-content: center;
   color: var(--text-3);
   pointer-events: none;
+}
+
+/* X32：松手后节点约 150ms 过渡到新位置，线淡入（拖动中线不动） */
+.sketch-canvas.sk-settling :deep(.vue-flow__node) {
+  transition: transform 150ms ease-out;
+}
+.sketch-canvas.sk-settling :deep(.vue-flow__edge) {
+  animation: sk-edge-in 150ms ease-out;
+}
+@keyframes sk-edge-in {
+  from {
+    opacity: 0.2;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.sketch-canvas.sk-dragging {
+  cursor: grabbing;
+}
+.sk-blank {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  color: var(--text-3);
+}
+
+.sk-blank .t {
+  margin: 0;
+  font-size: 14px;
+}
+
+.sk-blank .acts {
+  display: flex;
+  gap: 8px;
 }
 
 .sk-zoom {

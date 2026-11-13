@@ -232,6 +232,8 @@ onBeforeUnmount(() => {
           <span ref="menuRoot" class="split">
             <button
               class="accept"
+              :class="{ ready: e.checklist.value?.green }"
+              data-testid="accept-button"
               aria-label="认可"
               :title="e.approval.acceptBlocked.value ?? '认可这张设计：先看全设计的改动清单与影响面，确认后草图锁定、出任务单'"
               @click="openAccept"
@@ -344,12 +346,18 @@ kbd {
   display: inline-flex;
 }
 
+/* LY-18：认可前检查单全绿时「认可」高亮（实底），还差时描边 */
 .split .accept {
   border-color: var(--accent);
-  background: var(--accent);
-  color: #fff;
+  background: var(--surface);
+  color: var(--accent);
   border-top-right-radius: 0;
   border-bottom-right-radius: 0;
+}
+
+.split .accept.ready {
+  background: var(--accent);
+  color: #fff;
 }
 
 .split .caret {

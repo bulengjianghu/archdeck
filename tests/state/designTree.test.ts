@@ -1,7 +1,7 @@
 /** 设计树（LY-4e，第二十三轮 R6，ADR-0067）：按系统层次、标出有草图的模块与改动数 / 未保存、缺省展开、画着它的那一张 */
 import { describe, expect, it } from 'vitest'
 import { loadModel, ROOT_MOUNT } from '../../src/model'
-import { designTree, sheetOf } from '../../src/state/desk/designTree'
+import { designTree, sheetOf, treeTarget } from '../../src/state/desk/designTree'
 
 const { index } = loadModel([
   { path: 'system.yaml', text: 'system: { id: sys, name: 系统S }' },
@@ -79,5 +79,29 @@ describe('LY-4e 设计树', () => {
   it('框线节点（frame:*）不在设计的索引里，不进树', () => {
     const rows = designTree({ index, sheets: [sheet(ROOT_MOUNT, true)], current: ROOT_MOUNT, toggled: new Map([['core.a', true]]) })
     expect(rows.some(r => r.id.startsWith('frame:'))).toBe(false)
+  })
+})
+
+describe('LY-4e 第二十四轮改判（R3）单击去哪', () => {
+  it('有自己草图的模块（有子模块，或设计里有挂在它身上的一张）：进它那一张、无选中', () => {
+    expect(treeTarget(index, 'core.a', false)).toEqual({ mount: 'core.a', select: false })
+    expect(treeTarget(index, 'core.a.x', false)).toEqual({ mount: 'core.a.x', select: false })
+    // 设计里新加的、索引里还没有子模块，但已有自己那一张
+    expect(treeTarget(index, 'core.a.y', true)).toEqual({ mount: 'core.a.y', select: false })
+    const rows = designTree({ index, sheets: [sheet('core.a', true)], current: 'core.a' })
+    expect(rows.find(r => r.id === 'core.a')!.go).toEqual({ mount: 'core.a', select: false })
+  })
+  it('叶子模块：去父模块那张并选中它；层去根草图并选中；根行 = 根草图、无选中', () => {
+    expect(treeTarget(index, 'core.a.y', false)).toEqual({ mount: 'core.a', select: true })
+    expect(treeTarget(index, 'core.a.x.p', false)).toEqual({ mount: 'core.a.x', select: true })
+    expect(treeTarget(index, 'core', false)).toEqual({ mount: ROOT_MOUNT, select: true })
+    expect(treeTarget(index, ROOT_MOUNT, true)).toEqual({ mount: ROOT_MOUNT, select: false })
+    const rows = designTree({ index, sheets: [sheet('core.a', true)], current: 'core.a' })
+    expect(rows.find(r => r.id === 'core.a.y')!.go).toEqual({ mount: 'core.a', select: true })
+  })
+  it('空推出张（SK-25）不进树的「草图」记号', () => {
+    const rows = designTree({ index, sheets: [sheet('core.a'), { ...sheet('core.a.y', true), blank: true }], current: 'core.a.y' })
+    expect(rows.find(r => r.id === 'core.a.y')!.sheet).toBeNull()
+    expect(rows.find(r => r.id === 'core.a')!.sheet).not.toBeNull()
   })
 })

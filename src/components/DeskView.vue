@@ -133,7 +133,7 @@ onMounted(() => window.addEventListener('beforeunload', onUnload))
 onBeforeUnmount(() => window.removeEventListener('beforeunload', onUnload))
 
 const ws = desk.workspace
-// LY-4：侧栏的页（模块 / 场景 / 改动）只属于界面，由项目视图持有（场景胶囊、改动徽标要能切页）
+// LY-4：侧栏的页（模块 / 场景）只属于界面，由项目视图持有（场景胶囊、改动徽标要能切页）
 const sideNav = { page: ref<SidePage>('modules'), mode: ref<ModulesMode>('modules') }
 provide(SIDE_NAV, sideNav)
 // LY-4d：侧栏页的筛选（侧栏「筛选 ▾」与画布「场景 ▾」共用一份）
@@ -233,13 +233,13 @@ function showIssues() {
   ws.open({ kind: 'issues' }, true)
   if (ws.state.value.collapsed) openViews()
 }
-// CI-4：单击画布上的改动徽标——侧栏切到「改动」页（人的单击：收起着就展开）
+// CI-4、LY-17：单击画布上的改动徽标——激活视图区下组的「改动」标签（人的单击：视图区收起着就展开）
 watch(
   () => desk.edit.changes.reveal.value,
   r => {
     if (!r) return
-    sideNav.page.value = 'changes'
-    if (!sidebar.value.open) ws.dispatch({ type: 'setSidebar', open: true })
+    ws.dispatch({ type: 'activate', id: 'changes' })
+    if (ws.state.value.collapsed) openViews()
   },
 )
 // CI-5、DL-2：撤回有级联 / 之后又被改过时先列出确认（与编辑的二次确认同一对话框）

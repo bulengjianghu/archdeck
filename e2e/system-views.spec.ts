@@ -117,16 +117,15 @@ test('LY-10e、LY-10f（ADR-0067）：标签不可拖、位置由情境的排布
   await expect(views(page).locator('[data-group="1"][data-strip]')).toBeVisible()
 })
 
-test('LY-4、LY-4a：竖栏三页（改动只在草图编辑时可用）；画布 ⚠ 打开「问题」资料标签，「+」菜单只开资料', async ({ page }) => {
+test('LY-4、LY-4a：竖栏两页（「改动」在草图情境的视图区，LY-17）；画布 ⚠ 打开「问题」资料标签，「+」菜单只开资料', async ({ page }) => {
   await openDesk(page, '/p/h5p-arch-desk')
   const side = page.locator('[data-region="sidebar"]')
-  await expect(rail(page).locator('[data-rail]')).toHaveCount(3)
+  await expect(rail(page).locator('[data-rail]')).toHaveCount(2)
   expect(
     await rail(page)
       .locator('[data-rail]')
       .evaluateAll(es => es.map(e => e.getAttribute('aria-label'))),
-  ).toEqual(['模块', '场景', '改动'])
-  await expect(rail(page).locator('[data-rail="changes"]')).toBeDisabled()
+  ).toEqual(['模块', '场景'])
   await sidePage(page, 'scenes')
   await expect(side.locator('.scenario-list')).toBeVisible()
   // ⚠ → 问题资料标签（不跟随主语）

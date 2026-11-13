@@ -13,7 +13,8 @@ import DesignRecord from './DesignRecord.vue'
 const emit = defineEmits<{ note: [text: string] }>()
 const desk = useDesk()
 const e = desk.edit
-const sheets = computed(() => e.sheets.value)
+// R3：空推出张不算进设计
+const sheets = computed(() => e.sheets.value.filter(s => !s.blank))
 const hasRoot = computed(() => sheets.value.some(s => s.mount === ROOT_MOUNT))
 const canAbandon = computed(() => e.target?.kind === 'design' && ['draft', 'reviewing', 'accepted'].includes(e.approval.status.value ?? ''))
 async function abandon() {

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
  * 草图画布的边（F-22、X15）：本层之间的线与模型画布同一套正交走线（T2.5，草图布局给出折线，节点位置取草图的，避让节点、同对错开）；
- * 拖动中节点离开草图里的位置时退回两端中心之间的直线（松手后重新走线）。标签在中点或 layout.relations 记下的位置；选中的边可拖动标签，松手为一步（relabel）。草图的线都是交互，一律实线（L18，ADR-0035）；待重连的线为红色实线、标签标红。
+ * 拖动中只有占位色块跟手，节点与线都不动（X32，DL-29 第二十四轮改写：去掉「拖动中退回直线」）。标签在 layout.relations 记下的位置，
+ * 没记的取布局给的避让位置（同一通道的错开，放不下的折成「N 条」、悬停展开，X35），再没有取中点；选中的边可拖动标签，松手为一步（relabel）。草图的线都是交互，一律实线（L18，ADR-0035）；待重连的线为红色实线、标签标红。
  * 聚合边（05 裁决 4：本层模块与同一个折叠引用之间的多条关系）标「N 条」，点它选中引用节点（面板展开精确关系），标签不能拖。
  * 引用线（X22）：从模块朝引用列的一侧端口（左侧列进左端口、右侧列进右端口）到引用节点朝中心区的一侧，水平切线的曲线；画在模块之上，
  * 细、半透明、不接收指针、不带标签（条数在引用节点上），相关节点选中或悬停时（hot）实色。
@@ -52,7 +53,7 @@ const ports = computed(() => {
     to: end(props.targetX, props.targetY, props.data.sizes.b.w, !refIsSource),
   }
 })
-/** T2.5：走好的折线——两端还在草图里的位置时用它（拖动中退回直线） */
+/** T2.5：走好的折线——两端在草图里的位置时用它（只在重排的一瞬端点与走线对不上时退回直线；拖动中节点不动，X32） */
 const route = computed(() => {
   const r = props.data.route
   const c = props.data.centers
@@ -99,7 +100,9 @@ const socket = computed(() => {
 })
 /** 拖动中的标签位置（松手才写回） */
 const dragging = ref<{ x: number; y: number } | null>(null)
-const label = computed(() => dragging.value ?? props.data.label ?? (route.value ? pointAlong(route.value, 0.5) : geo.value.mid))
+const label = computed(() => dragging.value ?? props.data.label ?? props.data.labelAt ?? (route.value ? pointAlong(route.value, 0.5) : geo.value.mid))
+/** X35：放不下折成「N 条」的代表（悬停展开）；折进别的标签里的不单独写字 */
+const fold = computed(() => props.data.labelFold ?? null)
 const many = computed(() => props.data.relationIds?.length ?? 0)
 const typeLabel = computed(() =>
   props.data.nested
@@ -114,7 +117,7 @@ const pill = computed(() => {
   const t = props.data.external ? '' : many.value ? `${many.value} 条` : props.data.description || (props.data.selected ? typeLabel.value : '')
   return composePill(t, props.data.external ? [] : mechTags(props.data.mechs, Math.max(1, many.value)))
 })
-const text = computed(() => pill.value.text)
+const text = computed(() => (props.data.labelHidden ? '' : fold.value ? `${fold.value.n} 条` : pill.value.text))
 const more = computed(() =>
   pill.value.hidden.length ? `\n另：${pill.value.hidden.map(p => p.tag + (p.count && p.count < (p.total ?? 0) ? ` ${p.count}` : '')).join('、')}` : '',
 )
@@ -171,15 +174,19 @@ function onUp() {
   <EdgeLabelRenderer v-if="text">
     <div
       class="sk-edge-label nodrag nopan"
-      :class="{ selected: data.selected, pending: data.pending, many: many > 1, nested: !!data.nested }"
+      :class="{ selected: data.selected, pending: data.pending, many: many > 1, nested: !!data.nested, fold: !!fold }"
       :style="{ transform: `translate(-50%, -50%) translate(${label.x}px, ${label.y}px)` }"
       :data-relation="id"
-      :title="`${typeLabel}${data.selected ? '（拖动可移动标签）' : ''}${more}`"
+      :title="fold ? undefined : `${typeLabel}${data.selected ? '（拖动可移动标签）' : ''}${more}`"
+      :data-fold="fold ? fold.n : undefined"
       @pointerdown="onDown"
       @pointermove="onMove"
       @pointerup="onUp"
     >
       {{ text }}
+      <ul v-if="fold" class="fold-list" data-testid="label-fold">
+        <li v-for="(t, k) in fold.texts" :key="k">{{ t }}</li>
+      </ul>
     </div>
   </EdgeLabelRenderer>
   <!-- CI-3：关系上的改动号（在线的中点偏上），单击在「改动」页签里滚到 -->
@@ -201,6 +208,33 @@ function onUp() {
 </template>
 
 <style scoped>
+/* X35：折叠的「N 条」悬停展开 */
+.sk-edge-label.fold {
+  position: relative;
+  cursor: default;
+}
+.fold-list {
+  display: none;
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 50%;
+  z-index: 10;
+  transform: translateX(-50%);
+  min-width: 120px;
+  margin: 0;
+  padding: 4px 8px;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 12%);
+  text-align: left;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.sk-edge-label.fold:hover .fold-list {
+  display: block;
+}
 .sk-edge-num {
   position: absolute;
   pointer-events: all;

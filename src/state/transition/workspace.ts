@@ -19,6 +19,8 @@ export type DocRef =
   | { kind: 'note'; file: string }
   /** LY-4a：返工清单（原导航树「问题」页签）——会话里的工作物，不跟随主语 */
   | { kind: 'issues' }
+  /** LY-17（第二十四轮 R4，D5）：设计的改动（认可前检查单 + 改动清单；认可后为任务单）——只在草图情境，下组常驻、不可关 */
+  | { kind: 'changes' }
 
 /** LY-8：视图标签（看主语的三个角度）与情境标签（时序图，看当前场景）——工作区里都按类型各一个 */
 export type ViewKind = 'explainer' | 'description' | 'check' | 'sequence'
@@ -42,8 +44,12 @@ export interface TabGroup {
 export type LayoutContext = 'free' | 'scenario' | 'sketch'
 export const LAYOUT_CONTEXTS: readonly LayoutContext[] = ['free', 'scenario', 'sketch']
 
-/** 排布里的一格：视图标签，或对话（草图情境的排布里有它，LY-11） */
-export type Slot = ViewKind | 'dialogue'
+/** 排布里的一格：视图标签，或草图情境的两个常驻资料——对话、改动（LY-11、LY-17） */
+export type Slot = ViewKind | 'dialogue' | 'changes'
+/** LY-17：排布表里占格的资料（草图情境常驻、不可关） */
+export type DocSlot = Extract<Slot, 'dialogue' | 'changes'>
+const DOC_SLOTS: readonly DocSlot[] = ['dialogue', 'changes']
+const isDocSlot = (slot: Slot): slot is DocSlot => (DOC_SLOTS as readonly Slot[]).includes(slot)
 
 /** 一个情境的固定排布（LY-10e、LY-11）：上下两组的格子次序、各组缺省激活的格子、缺省分隔比例、资料标签开在第几组 */
 export interface Arrangement {
@@ -107,7 +113,7 @@ const clamp = (v: number, [lo, hi]: readonly [number, number]) => Math.min(hi, M
 /**
  * LY-11：固定排布表——加一种情境只加一行。自由：上组三个主语标签，资料开在下组（没有资料时下组折成一条，LY-10f）；
  * 场景：上组时序图（情境标签）、资料随它开在上组，下组三个主语标签，约 46/54（负责人 2026-11-08 走查）；
- * 草图：上〔对话 图解〕、资料开在上组，下〔描述 核对〕（LY-11a、LY-11d）
+ * 草图：上〔对话 图解〕、资料开在上组，下〔描述 核对 改动〕；对话、改动常驻不可关（LY-11a、LY-11d；第二十四轮 D5、LY-17）
  */
 export const DEFAULT_ARRANGEMENTS: Readonly<Record<LayoutContext, Arrangement>> = {
   free: { groups: [['explainer', 'description', 'check'], []], active: ['explainer', null], split: 0.58, docs: 1 },
@@ -115,7 +121,7 @@ export const DEFAULT_ARRANGEMENTS: Readonly<Record<LayoutContext, Arrangement>> 
   sketch: {
     groups: [
       ['dialogue', 'explainer'],
-      ['description', 'check'],
+      ['description', 'check', 'changes'],
     ],
     active: ['dialogue', 'description'],
     split: 0.6,
@@ -129,6 +135,7 @@ export const defaultArrangement = (context: LayoutContext): Arrangement => DEFAU
 const DOC_KEYS: Record<string, (doc: never) => string> = {
   source: (d: { path: string }) => `src:${d.path}`,
   dialogue: () => 'dlg',
+  changes: () => 'changes',
 }
 
 /** DL-5：缺省键 = 种类 + 除定位行号外的其余字段（按字段名排序），同一份资料同一个键 */
@@ -149,13 +156,17 @@ export function docKey(doc: DocRef): string {
 export const viewKey = (view: ViewKind) => `view:${view}`
 
 const viewTab = (view: ViewKind): Tab => ({ id: viewKey(view), kind: 'view', view })
-const DIALOGUE: DocRef = { kind: 'dialogue' }
-const DIALOGUE_ID = docKey(DIALOGUE)
-const slotId = (slot: Slot) => (slot === 'dialogue' ? DIALOGUE_ID : viewKey(slot))
+const slotDoc = (slot: DocSlot): DocRef => ({ kind: slot })
+const slotId = (slot: Slot) => (isDocSlot(slot) ? docKey(slotDoc(slot)) : viewKey(slot))
+const docTab = (slot: DocSlot): Tab => ({ id: slotId(slot), kind: 'doc', doc: slotDoc(slot), preview: false })
+/** 草图情境的常驻资料的键（离开草图时移出） */
+const SKETCH_DOC_IDS = new Set(DOC_SLOTS.map(slotId))
 
-/** LY-9：常驻标签——图解、描述、核对始终；时序图在场景情境 */
+/** LY-9：常驻标签——图解、描述、核对始终；时序图在场景情境；对话、改动在草图情境（LY-17，D5） */
 export function isResident(s: Pick<WorkspaceState, 'context'>, id: string): boolean {
-  return SUBJECT_VIEWS.some(v => id === viewKey(v)) || (id === viewKey('sequence') && s.context === 'scenario')
+  return (
+    SUBJECT_VIEWS.some(v => id === viewKey(v)) || (id === viewKey('sequence') && s.context === 'scenario') || (s.context === 'sketch' && SKETCH_DOC_IDS.has(id))
+  )
 }
 
 export const findTab = (s: Pick<WorkspaceState, 'groups'>, id: string): { group: number; index: number } | null => {
@@ -173,7 +184,7 @@ export const docGroupOf = (context: LayoutContext) => DEFAULT_ARRANGEMENTS[conte
 
 /**
  * LY-10e、LY-9：规整——标签的位置全由排布表推出：表里的格子按表的次序放在表定的组（视图标签常驻，不在就补上；时序图只在场景；
- * 对话只在草图里占格，且只在已开着时出现——它是资料，可关），其余资料标签按原有次序接在表指定的那一组后面；去重；
+ * 对话、改动只在草图里占格，在草图里常驻、不在就补上——LY-17，D5），其余资料标签按原有次序接在表指定的那一组后面；去重；
  * 激活标签不在该组时取表的缺省格，再没有取第一个。没有变化时返回原状态。
  */
 export function normalize(s: WorkspaceState): WorkspaceState {
@@ -186,8 +197,7 @@ export function normalize(s: WorkspaceState): WorkspaceState {
   const groups = a.groups.map((slots, g) => {
     const tabs: Tab[] = []
     for (const slot of slots) {
-      const t = byId.get(slotId(slot)) ?? (slot === 'dialogue' ? null : viewTab(slot))
-      if (t) tabs.push(t)
+      tabs.push(byId.get(slotId(slot)) ?? (isDocSlot(slot) ? docTab(slot) : viewTab(slot)))
     }
     if (g === a.docs) tabs.push(...docs)
     const old = s.groups[g]?.active
@@ -216,11 +226,10 @@ function withActives(s: WorkspaceState, wants: readonly (readonly (string | null
 /** 新状态：给定情境的排布 */
 export function initialWorkspace(context: LayoutContext = 'free'): WorkspaceState {
   const a = defaultArrangement(context)
-  const tabs = context === 'sketch' ? [{ id: DIALOGUE_ID, kind: 'doc', doc: DIALOGUE, preview: false } as Tab] : []
   return normalize({
     context,
     groups: [
-      { tabs, active: null },
+      { tabs: [], active: null },
       { tabs: [], active: null },
     ],
     split: a.split,
@@ -235,16 +244,14 @@ export function initialWorkspace(context: LayoutContext = 'free'): WorkspaceStat
 export const EMPTY_WORKSPACE: WorkspaceState = initialWorkspace()
 
 /**
- * LY-11、LY-11e、LY-9c：换情境——标签按新情境的排布表重摆（资料标签移到表指定的组；对话：进草图时打开，离开草图时随草图排布移出）；
+ * LY-11、LY-11e、LY-9c：换情境——标签按新情境的排布表重摆（资料标签移到表指定的组；对话、改动：进草图时补上，离开草图时移出）；
  * 离开的情境记下各组激活的标签，回到它时恢复；进场景时上组激活时序图（对 ADR-0064「不做自动打开」的有意例外，ADR-0067）；
  * 分隔比例取这个情境人调过的，没有则取缺省。
  */
 function relayout(s: WorkspaceState, context: LayoutContext): WorkspaceState {
   const lastActive = { ...s.lastActive, [s.context]: [s.groups[0].active, s.groups[1].active] as const }
-  const leavingSketch = s.context === 'sketch'
   let tabs = s.groups.flatMap(g => g.tabs)
-  if (leavingSketch) tabs = tabs.filter(t => t.id !== DIALOGUE_ID)
-  if (context === 'sketch' && !tabs.some(t => t.id === DIALOGUE_ID)) tabs = [{ id: DIALOGUE_ID, kind: 'doc', doc: DIALOGUE, preview: false }, ...tabs]
+  if (s.context === 'sketch') tabs = tabs.filter(t => !SKETCH_DOC_IDS.has(t.id))
   const a = defaultArrangement(context)
   const placed = normalize({
     ...s,

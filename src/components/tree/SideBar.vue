@@ -2,7 +2,7 @@
 /**
  * 侧栏（LY-3、LY-4，ADR-0064）：系统的名词，停靠在画布左边，可收起、可拖宽（开合与宽度是工作区状态、按本机记住，只由人开合）。
  * 页头 44px 是项目标题（项目菜单，LY-2，由项目视图摆在侧栏顶上）；其下三页——模块（树，根行 = 系统；「按模块 / 按文件」两种树，LY-4b）、
- * 场景（列表，单击进入回放；回放中先列这个场景的步骤，LY-4c）、改动（只在设计的草图编辑时可用，CI-4）。
+ * 场景（列表，单击进入回放；回放中先列这个场景的步骤，LY-4c）。「改动」在草图情境视图区下组（LY-17，第二十四轮 R4）。
  * 切页在最左的竖栏（SideRail，负责人 2026-11-08 走查）；页内第一行是页名，右端「筛选 ▾」（有生效的筛选时带数量），
  * 弹层里是这一页的全部筛选（LY-4d：模块页——树、排序、只看需复核；场景页——范围、类别、发起者）。
  * 页只属于这块界面（SIDE_NAV，由项目视图持有），不进视图状态与 URL；进入回放切到「场景」页（只换页，不开合侧栏）。
@@ -14,7 +14,6 @@ import ScenarioList from '../ScenarioList.vue'
 import ModuleTree from './ModuleTree.vue'
 import StepTree from './StepTree.vue'
 import FileTree from './FileTree.vue'
-import ChangesTab from './ChangesTab.vue'
 import SketchTree from '../sketch/SketchTree.vue'
 import ScenarioFilters from './ScenarioFilters.vue'
 import { SIDE_FILTERS, activeFilterCount, useSideFilters } from '../shared/sideFilters'
@@ -41,19 +40,12 @@ watch(
     mode.value = 'files'
   },
 )
-/** CI-4：改动页只在设计的草图画布下 */
-const hasChanges = computed(() => desk.edit.active.value && desk.edit.target?.kind === 'design')
-watch(hasChanges, on => !on && page.value === 'changes' && (page.value = 'modules'))
-watch(
-  () => desk.edit.changes.reveal.value,
-  r => r && hasChanges.value && (page.value = 'changes'),
-)
 
 /** LY-4d：「筛选 ▾」——模块页（不在草图里）与场景列表才有 */
 const filters = useSideFilters()
 // 树与场景列表读同一份——没有项目视图提供时也一样
 provide(SIDE_FILTERS, filters)
-const PAGE_NAME = { modules: '模块', scenes: '场景', changes: '改动' } as const
+const PAGE_NAME = { modules: '模块', scenes: '场景' } as const
 const filterPage = computed<'modules' | 'scenes' | null>(() =>
   page.value === 'modules' && !desk.edit.active.value
     ? 'modules'
@@ -95,7 +87,6 @@ function onResizeDown(e: PointerEvent) {
   <nav ref="root" class="side-bar" aria-label="侧栏" data-region="sidebar">
     <div ref="popEl" class="page-head">
       <b class="page-name" data-side-page-name>{{ PAGE_NAME[page] }}</b>
-      <span v-if="page === 'changes' && hasChanges && desk.edit.changes.items.value.length" class="count">{{ desk.edit.changes.items.value.length }}</span>
       <button
         v-if="filterPage"
         class="fbtn"
@@ -144,8 +135,7 @@ function onResizeDown(e: PointerEvent) {
       </div>
     </div>
     <div class="body">
-      <ChangesTab v-if="page === 'changes' && hasChanges" />
-      <template v-else-if="page === 'scenes' && !desk.edit.active.value">
+      <template v-if="page === 'scenes' && !desk.edit.active.value">
         <template v-if="playing && !showList">
           <button class="back" data-testid="all-scenes" @click="showList = true">‹ 全部场景</button>
           <StepTree />

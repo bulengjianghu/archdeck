@@ -93,6 +93,14 @@ export async function showView(page: Page, kind: 'explainer' | 'description' | '
   await expect(viewTab(page, kind)).toHaveClass(/\bon\b/)
 }
 
+/** LY-17（第二十四轮 R4）：草图情境下组常驻的「改动」标签（原侧栏「改动」页）——激活它，返回标签正文 */
+export async function openChangesTab(page: Page) {
+  if (!(await views(page).count())) await page.locator('[data-head="canvas"]').getByRole('button', { name: '视图区', exact: true }).click()
+  await docTab(page, 'changes').locator('.lbl').click()
+  await expect(docTab(page, 'changes')).toHaveClass(/\bon\b/)
+  return page.getByTestId('changes-tab')
+}
+
 /** 结构图上的视图节点 */
 export const graphNode = (page: Page, id: string) => page.locator(`.vue-flow__node[data-id="${id}"]`)
 

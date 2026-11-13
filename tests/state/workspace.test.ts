@@ -38,11 +38,11 @@ describe('LY-11 排布由情境推出（固定排布表）', () => {
     expect(actives(s)).toEqual([V('sequence'), V('explainer')])
     expect(s.split).toBe(0.46)
   })
-  it('LY-11a、LY-11d 草图编辑 = 上〔对话 图解〕下〔描述 核对〕，对话固定、激活', () => {
+  it('LY-11a、LY-11d、LY-17 草图编辑 = 上〔对话 图解〕下〔描述 核对 改动〕，对话固定、激活', () => {
     const s = run(EMPTY_WORKSPACE, ctx('sketch'))
     expect(groups(s)).toEqual([
       ['dlg', 'explainer'],
-      ['description', 'check'],
+      ['description', 'check', 'changes'],
     ])
     expect(actives(s)).toEqual(['dlg', V('description')])
     expect(groups(initialWorkspace('sketch'))).toEqual(groups(s))
@@ -71,7 +71,7 @@ describe('LY-11 排布由情境推出（固定排布表）', () => {
     const sk = run(free, ctx('sketch'))
     expect(groups(sk)).toEqual([
       ['dlg', 'explainer', 'src:a.ts'],
-      ['description', 'check'],
+      ['description', 'check', 'changes'],
     ])
   })
   it('对话：自由里是普通资料（开在下组）；进草图占表里的格；离开草图随草图排布移出', () => {
@@ -143,15 +143,24 @@ describe('LY-9 常驻', () => {
     expect(workspaceTransition(sc, { type: 'close', id: V('sequence') })).toBe(sc)
     expect(isResident(EMPTY_WORKSPACE, 'src:a.ts')).toBe(false)
   })
-  it('LY-9a 退出场景时时序图移出；资料标签照样可关；草图里的对话可关、可从「+」再开回原位', () => {
+  it('LY-9a 退出场景时时序图移出；资料标签照样可关', () => {
     const s = run(EMPTY_WORKSPACE, ctx('scenario'), ctx('free'))
     expect(groups(s).flat()).not.toContain('sequence')
-    const sk = run(EMPTY_WORKSPACE, ctx('sketch'), { type: 'close', id: 'dlg' })
-    expect(groups(sk)).toEqual([['explainer'], ['description', 'check']])
-    expect(actives(sk)[0]).toBe(V('explainer'))
-    const back = run(sk, { type: 'open', doc: src('a.ts'), pin: true }, { type: 'open', doc: { kind: 'dialogue' }, pin: true })
-    expect(groups(back)[0]).toEqual(['dlg', 'explainer', 'src:a.ts'])
-    expect(actives(back)[0]).toBe('dlg')
+    const f = run(EMPTY_WORKSPACE, { type: 'open', doc: src('a.ts'), pin: true }, { type: 'close', id: 'src:a.ts' })
+    expect(groups(f)).toEqual(groups(EMPTY_WORKSPACE))
+  })
+  it('LY-17（D5）草图里的对话、改动常驻不可关；离开草图移出（改动只在草图里）', () => {
+    const sk = run(EMPTY_WORKSPACE, ctx('sketch'))
+    expect([isResident(sk, 'dlg'), isResident(sk, 'changes')]).toEqual([true, true])
+    expect(workspaceTransition(sk, { type: 'close', id: 'dlg' })).toBe(sk)
+    expect(workspaceTransition(sk, { type: 'close', id: 'changes' })).toBe(sk)
+    const free = run(sk, ctx('free'))
+    expect(groups(free).flat()).not.toContain('changes')
+    expect(groups(free).flat()).not.toContain('dlg')
+    expect(isResident(free, 'dlg')).toBe(false)
+    // 激活改动后离开再回来：恢复到改动（LY-11e）
+    const back = run(sk, { type: 'activate', id: 'changes' }, ctx('free'), ctx('sketch'))
+    expect(actives(back)).toEqual(['dlg', 'changes'])
   })
 })
 

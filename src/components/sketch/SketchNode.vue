@@ -99,7 +99,11 @@ const scaled = computed(() => {
     :data-testid="data.frame === 'ghost' ? 'ghost' : data.frame === 'stratum' ? 'sketch-stratum' : undefined"
     :data-stratum="data.frame === 'stratum' ? data.stratum : undefined"
   >
-    <span class="frame-label"
+    <span
+      class="frame-label"
+      :class="{ grip: data.frame === 'stratum' && !!data.stratum }"
+      :data-stratum-head="data.frame === 'stratum' && data.stratum ? data.stratum : undefined"
+      :title="data.frame === 'stratum' && data.stratum ? '拖动整条层带：越过相邻的带 = 调层序，没越过 = 只改上下间距' : undefined"
       >{{ data.name }}<span v-if="data.tag" class="frame-tag">{{ data.tag }}</span
       ><span v-if="data.frame === 'stratum'" class="frame-count" :title="data.over ? '超过 7 个，考虑归并（X13）' : '带内模块数'"
         >{{ data.count ?? 0 }} 个</span
@@ -206,6 +210,26 @@ const scaled = computed(() => {
 .num-badge.hot {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
+}
+/* X32：拖动中的占位色块——只有它跟手，原节点与线不动 */
+.sk-frame.drag {
+  border: 1.5px solid var(--accent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 25%, transparent);
+}
+.sk-frame.drag .frame-label {
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  background: transparent;
+  color: var(--accent);
+  white-space: nowrap;
+}
+/* X33：层带头可拖（层带框本身不接收指针） */
+.sk-frame.stratum .frame-label.grip {
+  pointer-events: auto;
+  cursor: grab;
 }
 .sk-frame.ghost {
   border: 2px dashed var(--danger, #c44);

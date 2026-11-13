@@ -42,6 +42,7 @@ import {
 } from '@/model'
 import type { Point } from './geometry'
 import { sketchRoutes } from './sketchRoutes'
+import { avoidLabels } from './sketchLabels'
 
 export const SKETCH_NODE = { w: 168, h: 56 } as const
 const SKETCH_NODE_ROW = 56 + 32
@@ -74,7 +75,8 @@ const ORIGIN = 40
 export type SketchNodeKind = 'module' | 'reference' | 'layer' | 'frame'
 
 /** X22：框线——最外的系统框、中心区（挂载点框）、引用列 */
-export type SketchFrameKind = 'system' | 'center' | 'column' | 'shelf' | 'ghost' | 'stratum'
+/** drag：拖动中的占位色块（X32，只在画布上，布局不产出） */
+export type SketchFrameKind = 'system' | 'center' | 'column' | 'shelf' | 'ghost' | 'stratum' | 'drag'
 
 export interface SketchNodeData {
   id: string
@@ -152,6 +154,12 @@ export interface SketchEdgeData {
   route?: Point[]
   /** X7d（ADR-0066）：子树里的关系聚合到容器框上（记在别的张的精确成员）——只读，relationIds 为合进来的关系，reference 为容器框 */
   nested?: boolean
+  /** X35（第二十四轮 R6）：标签避让后的位置（没人拖过时用它） */
+  labelAt?: Point
+  /** X35：放不下折成「N 条」的代表——悬停展开各条的字 */
+  labelFold?: { n: number; ids: string[]; texts: string[] }
+  /** X35：折进别的标签里了（不单独写字） */
+  labelHidden?: boolean
 }
 
 export interface SketchEdge {
@@ -338,6 +346,7 @@ function sketchBase(def: SketchDef, ids: readonly string[]): Record<string, Sket
  * X31：非根草图按层带排本层模块（位置相对中心区的内容原点）——带自上而下，未归层的单列一带在最后（有才画）；
  * 带内的位置取 layout，y 在带内按带里最上面的那个对齐到带的内容顶（同一带整体平移不改变显示，写回时整张按显示的位置写，见 positionsWith）；
  * 没有位置的放在带内网格的空位（列宽 SKETCH_STRATUM.col，按可用宽度折行）。带高随内容增长，空的层也画出（最小带高）。
+ * 第二十四轮 R6：带与带之间在缺省间距外加上 layout.strata 记的额外间距（X33，第一条带不计）；整组在可用高度里垂直居中（X34，放不下时贴顶）。
  */
 function strataPositions(
   def: SketchDef,
@@ -352,7 +361,9 @@ function strataPositions(
   const pos: Record<string, SketchPoint> = {}
   const bands: SketchStratumBand[] = []
   let top = 0
-  for (const b of rows) {
+  const gaps = def.layout?.strata ?? {}
+  for (const [k, b] of rows.entries()) {
+    if (k > 0) top += Math.max(0, gaps[b.id]?.gap ?? 0)
     const members = ids.filter(id => of.get(id) === b.id)
     const content = top + SKETCH_STRATUM.head + SKETCH_STRATUM.pad
     const placed = members.filter(id => base[id])
@@ -378,6 +389,13 @@ function strataPositions(
     const h = Math.max(SKETCH_STRATUM.minH, bottom + SKETCH_STRATUM.pad - top)
     bands.push({ id: b.id, name: b.name, y: top, h, members })
     top += h + SKETCH_STRATUM.gap
+  }
+  // X34：整组垂直居中（可用高度量到了、放得下时）
+  const total = top - SKETCH_STRATUM.gap
+  const dy = area?.h && bands.length && total < area.h ? Math.floor((area.h - total) / 2) : 0
+  if (dy) {
+    for (const id of Object.keys(pos)) pos[id] = { x: pos[id].x, y: pos[id].y + dy }
+    for (const b of bands) b.y += dy
   }
   return { pos, bands }
 }
@@ -850,9 +868,28 @@ export function sketchScene(input: SketchSceneInput): SketchScene {
   const count = (root ? own.filter(m => m.parentId !== undefined) : own).filter(m => !shelf.has(m.id)).length
   // T2.5：本层之间的线与模型画布同一套正交走线（节点位置取草图的）
   const routes = sketchRoutes({ nodes, edges })
+  // X35：线标签避让——同一通道上的错开，放不下的折成「N 条」
+  const labels = avoidLabels(
+    edges.flatMap(x => {
+      const route = routes.get(x.id)
+      const n = x.data.relationIds?.length ?? 0
+      const text = n ? `${n} 条` : x.data.description || (x.data.selected ? '类型' : '')
+      return route && text && !x.data.external ? [{ id: x.id, route, text, fixed: x.data.label, priority: !!x.data.selected }] : []
+    }),
+  )
+  const placed = (x: SketchEdge): SketchEdgeData => {
+    const l = labels.get(x.id)
+    return {
+      ...x.data,
+      route: routes.get(x.id)!,
+      ...(l && !x.data.label ? { labelAt: l.at } : {}),
+      ...(l?.fold ? { labelFold: l.fold } : {}),
+      ...(l?.hidden ? { labelHidden: true } : {}),
+    }
+  }
   return {
     nodes,
-    edges: edges.map(x => (routes.has(x.id) ? { ...x, data: { ...x.data, route: routes.get(x.id)! } } : x)),
+    edges: edges.map(x => (routes.has(x.id) ? { ...x, data: placed(x) } : x)),
     bands: band?.bands ?? [],
     needsLayout: !own.some(m => def.layout?.modules?.[m.id]),
     count,

@@ -321,6 +321,21 @@
                   }
                 }
               }
+            },
+            "strata": {
+              "type": "object",
+              "description": "X33：非根草图层带上方比缺省多出的间距（层 ID → px）；拖带头没越过相邻的带时记",
+              "additionalProperties": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["gap"],
+                "properties": {
+                  "gap": {
+                    "type": "number",
+                    "minimum": 0
+                  }
+                }
+              }
             }
           }
         },

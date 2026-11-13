@@ -1,10 +1,12 @@
 <script setup lang="ts">
 /**
  * 交给人（DL-63，ADR-0066）：AI 做不了、要人做的事列成待办，每条带「去做」——草图（挂载点）打开那一张、模块在画布上定位
- * （草图里切到它所在的那一张并选中），文件路径与命令复制到剪贴板。勾选只在本次会话里（提醒自己做过了），不落盘。
+ * （草图里切到它所在的那一张并选中），文件路径与命令复制到剪贴板。勾选只在本次会话里（提醒自己做过了），不落盘；
+ * 勾选记在编辑分组（desk.edit.handoffDone），「改动」标签的认可前检查单按它数还没勾的（LY-18）。
  */
 import { ref } from 'vue'
 import { useDesk } from '@/state/inject'
+import { handoffKey } from '@/state/desk/edit/checklist'
 import type { DialogueEntry } from '@/state/desk/dialogue'
 
 type AgentBlock = Extract<DialogueEntry, { role: 'agent' }>['blocks'][number]
@@ -14,7 +16,7 @@ type Item = Handoff['items'][number]
 defineProps<{ block: Handoff }>()
 const desk = useDesk()
 const e = desk.edit
-const done = ref<Record<number, boolean>>({})
+const isDone = (it: Item) => e.handoffDone.value.has(handoffKey(it))
 const note = ref('')
 /** DL-70：目标草稿——「采纳为目标」写 design.yaml（登记指纹）；只在起草中 */
 const adopted = ref<Record<number, string>>({})
@@ -63,9 +65,9 @@ async function go(it: Item) {
   <div class="card handoff" data-testid="handoff-card">
     <p class="head">需要你做的事 <span class="muted">（AI 做不了）</span></p>
     <ul>
-      <li v-for="(it, n) in block.items" :key="n" :class="{ done: done[n] }" data-testid="handoff-item">
+      <li v-for="(it, n) in block.items" :key="n" :class="{ done: isDone(it) }" data-testid="handoff-item">
         <label class="todo">
-          <input type="checkbox" :checked="!!done[n]" @change="done[n] = ($event.target as HTMLInputElement).checked" />
+          <input type="checkbox" :checked="isDone(it)" @change="e.toggleHandoff(handoffKey(it), ($event.target as HTMLInputElement).checked)" />
           <span>{{ it.text }}</span>
         </label>
         <code v-if="it.command || it.file" class="where">{{ it.command ?? it.file }}</code>

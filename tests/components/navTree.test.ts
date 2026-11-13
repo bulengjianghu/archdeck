@@ -50,10 +50,9 @@ const railNames = (wrapper: Awaited<ReturnType<typeof mountTree>>['wrapper']) =>
 const pageName = (wrapper: Awaited<ReturnType<typeof mountTree>>['wrapper']) => wrapper.find('[data-side-page-name]').text()
 
 describe('模块树', () => {
-  it('LY-4、T3：竖栏三页（改动只在草图编辑时可用），模块页「筛选 ▾」里有按模块 / 按文件；展开到当前层次并标出它，选中的模块高亮', async () => {
+  it('LY-4、T3：竖栏两页（「改动」在草图情境的视图区，LY-17），模块页「筛选 ▾」里有按模块 / 按文件；展开到当前层次并标出它，选中的模块高亮', async () => {
     const { wrapper, row } = await mountTree('/?level=infra.framework&sel=m:infra.framework.sm')
-    expect(railNames(wrapper)).toEqual(['模块', '场景', '改动'])
-    expect(wrapper.find('[data-rail=changes]').attributes('disabled')).toBeDefined()
+    expect(railNames(wrapper)).toEqual(['模块', '场景'])
     expect(pageName(wrapper)).toBe('模块')
     expect(wrapper.find('[data-side-mode=files]').exists()).toBe(false)
     await wrapper.find('[data-side-filter]').trigger('click')

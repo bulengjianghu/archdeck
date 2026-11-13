@@ -18,7 +18,7 @@ import {
   designTransition,
   gapLine,
   TASK_ORDER,
-  taskList,
+  designTaskList,
   taskMarkdown,
   type AcceptedDeviation,
   type ArchivePreview,
@@ -121,18 +121,17 @@ export function createApproval(i: ApprovalInputs) {
     const cur = i.current() ?? b
     const st = status.value
     if (!s || !b || !cur || !i.design || !st) return null
-    const checks = checkSketches(cur, designEntities(s.doc.sketches, i.design), new Map([[i.design, i.accepted()]]), new Map([[i.design, b]])).filter(
-      c => c.design === i.design,
-    )
-    return taskList({
+    // R4（LY-20）：与命令行 arch tasks 同一个函数（designTaskList），导出的 Markdown 逐字相同
+    return designTaskList({
       design: i.design,
       name: i.name(),
       status: st,
       approval: i.approval(),
       sketches: s.doc.sketches,
       baseline: b,
+      current: cur,
+      accepted: i.accepted(),
       table: i.changes.table.value,
-      checks,
     })
   })
   /** 任务模式（DL-38）：设计已认可（或认可已撤回仍要提示）时「改动」页签带状态列 */

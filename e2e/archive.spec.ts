@@ -5,7 +5,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
-import { LOAD_BUDGET, openDesk, restoreOwned, sketchOn, openSidebar, sidePage } from './helpers'
+import { LOAD_BUDGET, openDesk, restoreOwned, sketchOn, openChangesTab } from './helpers'
 
 const PROJECT = path.resolve(import.meta.dirname, '../model/h5p-arch-desk')
 const OWNED = path.join(PROJECT, 'governance/owned.json')
@@ -34,11 +34,8 @@ async function accept(page: Page) {
   await page.getByTestId('accept-dialog').getByTestId('accept-confirm').click()
   await expect(bar(page).locator('.chip.accepted')).toHaveText('已认可', { timeout: LOAD_BUDGET })
 }
-async function openChanges(page: Page) {
-  await openSidebar(page)
-  await sidePage(page, 'changes')
-  return page.getByTestId('changes-tab')
-}
+/** LY-17：「改动」在视图区下组（原侧栏「改动」页） */
+const openChanges = (page: Page) => openChangesTab(page)
 const archiveBtn = (page: Page) => bar(page).getByRole('button', { name: '归档', exact: true })
 const MOD = (id: string, name: string) =>
   `  - { id: state.desk.edit.${id}, name: ${name}, parent: state.desk.edit, responsibility: E2E 临时, summary: E2E 临时 }\n`

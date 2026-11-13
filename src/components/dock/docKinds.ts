@@ -12,6 +12,10 @@ export interface DocKindContext {
   scenarioName: () => string | null
   /** DL-10：设计说明的标题 */
   noteTitle?: (file: string) => string
+  /** LY-17：设计已认可（「改动」标签名变成「任务单」） */
+  taskMode?: () => boolean
+  /** LY-17：改动项数 */
+  changeCount?: () => number
 }
 
 export interface DocKindView {
@@ -43,6 +47,13 @@ export const DOC_KIND_VIEWS: Record<string, DocKindView> = {
     tip: (d, c) => `设计说明（目标态 · 未实现）· ${c.noteTitle?.((d as { file: string }).file) ?? (d as { file: string }).file}`,
     icon: '✎',
     component: defineAsyncComponent(() => import('./NoteDoc.vue')),
+  },
+  /** LY-17（第二十四轮 R4，D5）：草图情境下组常驻——认可前检查单与改动清单；认可后变成「任务单」 */
+  changes: {
+    label: (_d, c) => (c.taskMode?.() ? '任务单' : `改动${c.changeCount?.() ? ` ${c.changeCount()}` : ''}`),
+    tip: (_d, c) => (c.taskMode?.() ? '任务单：复制给 agent、导出 Markdown（与 npm run arch -- tasks 相同）' : '改动：认可前检查单 · 改动清单 · 筛选与撤回'),
+    icon: '△',
+    component: defineAsyncComponent(() => import('../tree/ChangesTab.vue')),
   },
   /** LY-4a：返工清单——画布左上 ⚠ 胶囊或「+」打开 */
   issues: {

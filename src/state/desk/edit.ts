@@ -38,6 +38,7 @@ import { createSaveSync } from './edit/save'
 import { AI_BUSY, createCommands, type PayloadSketch } from './edit/commands'
 import { createApproval } from './edit/approval'
 import { createChanges } from './edit/changes'
+import { checklist, unassignedOf, type HandoffEntry } from './edit/checklist'
 
 export type { EditSession } from './edit/session'
 export type { SaveOutcome } from './edit/save'
@@ -72,7 +73,15 @@ export interface EditInputs {
   aiBusy?: () => boolean
   /** DL-34、DL-33：设计的元信息（状态、认可记录、认可的偏差）；持久草图没有 */
   designInfo?: () => DesignInfo | undefined
+  /** LY-18：对话里「需要你做的事」的全部条目（认可前检查单用） */
+  handoffs?: () => readonly HandoffEntry[]
+  /** LY-18（03 §2.3）：有图解的模块 ID——由图解一线（B）提供；缺省为空集 */
+  explained?: () => ReadonlySet<string>
 }
+
+/** R3（SK-25）：空推出张——会话里推出（没有文件）、未改动、一个模块都没有的非根草图 */
+export const blankSheet = (x: { mount: string; file: boolean; dirty: boolean; modules: number }): boolean =>
+  x.mount !== ROOT_MOUNT && !x.file && !x.dirty && x.modules === 0
 
 export function createEdit(i: EditInputs) {
   const editable = isSketchVersion(i.version)
@@ -283,21 +292,53 @@ export function createEdit(i: EditInputs) {
     const s = session.value
     if (!s) return []
     const dirty = new Set(derive.dirtySketches.value)
-    return Object.entries(s.doc.sketches)
-      .map(([mount, def]) => ({
-        mount,
-        name: mount === ROOT_MOUNT ? '根（层与第二级）' : (derive.nameOf(mount) ?? mount),
-        modules: mount === ROOT_MOUNT ? locateAll(def).filter(m => m.parentId !== undefined).length : (def.modules ?? []).length,
-        dirty: dirty.has(mount),
-        current: mount === s.mount,
-        // 有文件（读自文件的，含级联改名后的）；没有的是会话里推出的
-        file: s.doc.origin[mount] !== undefined,
-      }))
-      .sort((a, b) => (a.mount === ROOT_MOUNT ? -1 : b.mount === ROOT_MOUNT ? 1 : a.mount.localeCompare(b.mount)))
+    return (
+      Object.entries(s.doc.sketches)
+        .map(([mount, def]) => ({
+          mount,
+          name: mount === ROOT_MOUNT ? '根（层与第二级）' : (derive.nameOf(mount) ?? mount),
+          modules: mount === ROOT_MOUNT ? locateAll(def).filter(m => m.parentId !== undefined).length : (def.modules ?? []).length,
+          dirty: dirty.has(mount),
+          current: mount === s.mount,
+          // 有文件（读自文件的，含级联改名后的）；没有的是会话里推出的
+          file: s.doc.origin[mount] !== undefined,
+        }))
+        // R3：空推出张（推出、没有模块、未改动）不算进设计——不进树的记号、不列在设计的草图里、不保存（X20 本来就不写）
+        .map(x => ({ ...x, blank: blankSheet(x) }))
+        .sort((a, b) => (a.mount === ROOT_MOUNT ? -1 : b.mount === ROOT_MOUNT ? 1 : a.mount.localeCompare(b.mount)))
+    )
+  })
+  /** LY-18：「需要你做的事」已勾的条目（只在本次会话，ADR-0066 Q7） */
+  const handoffDone = shallowRef<ReadonlySet<string>>(new Set())
+  const noExplainers: ReadonlySet<string> = new Set()
+  /** LY-18：认可前检查单（全部由页面算出） */
+  const checks = computed(() => {
+    const s = session.value
+    if (!s) return null
+    const items = changes.items.value
+    return checklist({
+      unsaved: derive.dirtySketches.value,
+      issues: [...derive.designErrors.value, ...derive.designWarnings.value],
+      unassigned: unassignedOf(s.doc.sketches),
+      handoffs: i.handoffs?.() ?? [],
+      handoffDone: handoffDone.value,
+      added: items.filter(x => x.kind === 'added' && x.entity === 'module').flatMap(x => x.modules.map(id => ({ id, mount: x.mount }))),
+      explained: i.explained?.() ?? noExplainers,
+      nameOf: id => derive.nameOf(id) ?? id,
+    })
   })
   return {
     lookup,
     parent,
+    /** LY-18：认可前检查单与「需要你做的事」的勾选 */
+    checklist: checks,
+    handoffDone,
+    toggleHandoff: (key: string, on: boolean) => {
+      const next = new Set(handoffDone.value)
+      if (on) next.add(key)
+      else next.delete(key)
+      handoffDone.value = next
+    },
     principleOf,
     layersOf,
     lineageOf,

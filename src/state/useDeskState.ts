@@ -79,6 +79,7 @@ import { createIntent } from './desk/intent'
 import { createEvidence } from './desk/evidence'
 import { createEdit } from './desk/edit'
 import { createExplainers } from './desk/explainers'
+import { handoffEntries } from './desk/edit/checklist'
 import { createDialogue, NO_AGENT, type AgentTransport } from './desk/dialogue'
 
 export type { CanvasMode, ImpactQuery, Selection, Toggles, DocRef, Tab, TabGroup, ViewKind, Subject, LayoutContext, WorkspaceState } from './transition'
@@ -264,6 +265,8 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
       const v = options.version
       return isSketchRevision(v) ? designs.value.find(d => d.id === v.design) : undefined
     },
+    // LY-18：认可前检查单读对话里「需要你做的事」的条目（对话在下面创建，这里只在求值时读）
+    handoffs: () => handoffEntries(dialogue.state.value.transcript),
   })
   const allIssues = computed(() => [...issues.value, ...files.warnings.value, ...facts.gateIssues.value])
   /** W-6、Q7：返工清单——问题页签与画布角标；源码归属与代码事实只对当前版本（G9、K8），草图偏差对设计各轮也有（X4） */

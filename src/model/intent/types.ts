@@ -178,6 +178,8 @@ export type EditOp =
   | { op: 'setAbstraction'; text: string }
   /** X15：拖动节点（多选一起拖是一步） */
   | { op: 'moveNode'; positions: Record<string, SketchPoint> }
+  /** X33（第二十四轮 R6）：非根草图层带上方的额外间距（拖带头没越过相邻的带）；0 清掉 */
+  | { op: 'setStratumGap'; id: string; gap: number }
   /** X15：拖动关系标签；null 清掉 */
   | { op: 'relabel'; id: string; label: SketchPoint | null }
   /** X15、X22：重新排列——网格布局覆盖本张 layout；area 为中心区的可用区域（缺省取近似方阵） */

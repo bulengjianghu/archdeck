@@ -229,8 +229,9 @@ export function createChanges(i: ChangesInputs) {
     if (!ops.length) return { kind: 'proposal', applied: false, reasons: skipped.length ? skipped : ['改动块里没有操作'] }
     // DL-6：当前张还没有 layout（显示的是一次初始布局）时先把显示的位置落下——已有的框一个不动，合并结果按来源的重心落位（X7j）
     const cur = s.doc.sketches[s.mount]
+    // R3（X29 修订）：空推出张没有要落位的框，不发这一条（它会以「没有要移动的节点」做不成）
     const pre: DesignEditOp[] =
-      cur && !cur.layout?.modules && s.mount !== ROOT_MOUNT
+      cur && !cur.layout?.modules && s.mount !== ROOT_MOUNT && locateAll(cur).length > 0
         ? [
             {
               op: 'edit',
@@ -250,7 +251,8 @@ export function createChanges(i: ChangesInputs) {
     const notSkipped = skipped.map(x => `（没收下）${x}`)
     if (!iso.ok) return { kind: 'proposal', applied: false, reasons: [iso.reason, ...notSkipped] }
     // 条数只算 AI 的操作（不算先落位置的那条）
-    const failed = iso.failed.map(f => ({ ...f, ops: ops.filter(op => sheetOf(op, s.doc.sketches) === f.sheet).length }))
+    // R3（X29 修订）：0 条 AI 操作的张（只有先落位置那条做不成）不计入失败、不报「部分生效」
+    const failed = iso.failed.map(f => ({ ...f, ops: ops.filter(op => sheetOf(op, s.doc.sketches) === f.sheet).length })).filter(f => f.ops > 0)
     const failText = failed.map(f => `「${sheetName(f.sheet)}」那张没落（${f.ops} 条）：${f.reason}`)
     if (!iso.ops.some(op => !pre.includes(op))) return { kind: 'proposal', applied: false, reasons: [...failText, ...notSkipped] }
     const all = iso.ops

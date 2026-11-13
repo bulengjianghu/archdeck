@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
  * 设计树（LY-4e，第二十三轮 R6，ADR-0067）：草图画布下侧栏「模块」页。导航的单位是一份设计——按设计的系统层次列模块，
- * 有草图的模块带「草图」记号（改动数、未保存点），当前张加粗；单击一行 = 切到画着它的那一张并选中它（会话里没有那一张时按 X18 推出），
- * ⇧ 单击本张上的模块 = 多选（合并的输入）；单击「草图」记号或双击挂载点 = 进它那一张。框线节点不进树（LY-7b）；
+ * 有草图的模块带「草图」记号（改动数、未保存点；空推出张不标），当前张加粗；单击一行：有自己草图的模块进它那一张，叶子去父模块那张并选中它
+ * （第二十四轮 R3 改判；会话里没有那一张时按 X18 推出），⇧ 单击本张上的模块 = 多选（合并的输入）；单击「草图」记号或双击挂载点 = 进它那一张。框线节点不进树（LY-7b）；
  * 本张的引用（外部模块）折成一行「引用 N」，单击展开。树的数据是纯函数 designTree（state/desk/designTree.ts），这里只读、只发意图。
  */
 import { computed, reactive, ref } from 'vue'
@@ -28,7 +28,7 @@ const rows = computed<DesignTreeRow[]>(() => {
   if (!index) return []
   return designTree({
     index,
-    sheets: e.sheets.value.map(s => ({ mount: s.mount, dirty: s.dirty, current: s.current, changes: changeCount.value.get(s.mount) ?? 0 })),
+    sheets: e.sheets.value.map(s => ({ mount: s.mount, dirty: s.dirty, current: s.current, blank: s.blank, changes: changeCount.value.get(s.mount) ?? 0 })),
     current: current.value,
     selected: selectedId.value,
     toggled,
@@ -61,7 +61,8 @@ function click(row: DesignTreeRow, ev: MouseEvent) {
     return
   }
   e.pick([])
-  if (go(row.sheetOf)) desk.select({ kind: 'module', id: row.id })
+  // LY-4e（第二十四轮改判）：有自己草图的进它那一张、无选中；叶子去父模块那张并选中
+  if (go(row.go.mount)) desk.select(row.go.select ? { kind: 'module', id: row.id } : null)
 }
 function enter(row: DesignTreeRow) {
   if (row.id === ROOT_MOUNT || !row.sheet) return
