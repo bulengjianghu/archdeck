@@ -11,9 +11,8 @@ import {
   assignFiles,
   checkDependency,
   checkSketches,
-  designEntities,
   parseChangeTable,
-  taskList,
+  designTaskList,
   taskMarkdown,
   type SketchSet,
   type TaskList,
@@ -721,18 +720,17 @@ export function createService(opts: ServiceOptions) {
       } catch {
         table = null
       }
-      const checks = checkSketches(current, designEntities(sketches, design), new Map([[design, info.accepted ?? []]]), new Map([[design, baseline]])).filter(
-        c => c.design === design,
-      )
-      const list = taskList({
+      // R4（LY-20）：与页面「改动」标签的任务单同一个函数
+      const list = designTaskList({
         design,
         name: info.name,
         status: info.status,
         approval: info.approval,
         sketches,
         baseline,
+        current,
+        accepted: info.accepted ?? [],
         table: parseChangeTable(table),
-        checks,
       })
       return { project, list, markdown: taskMarkdown(list) }
     },

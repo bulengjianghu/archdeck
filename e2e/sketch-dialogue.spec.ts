@@ -7,7 +7,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
-import { activeTab, graphNode, LOAD_BUDGET, openDesk, openSketchPanel, query, sketchOn, openSidebar, sidePage, views } from './helpers'
+import { activeTab, graphNode, LOAD_BUDGET, openDesk, openSketchPanel, query, sketchOn, views, openChangesTab } from './helpers'
 
 const PROJECT = path.resolve(import.meta.dirname, '../model/h5p-arch-desk')
 
@@ -28,11 +28,8 @@ async function round(page: Page, text: string) {
   await expect(page.getByTestId('ai-editing')).toHaveCount(0)
   return cards(page).nth(n)
 }
-async function openChanges(page: Page) {
-  await openSidebar(page)
-  await sidePage(page, 'changes')
-  return page.getByTestId('changes-tab')
-}
+/** LY-17：「改动」在视图区下组（原侧栏「改动」页） */
+const openChanges = (page: Page) => openChangesTab(page)
 const rows = (page: Page) => page.getByTestId('change-row')
 const row = (page: Page, n: number) => page.locator(`[data-testid="change-row"][data-n="${n}"]`)
 /** 编辑会话里当前张显示的位置（相对中心区原点之前的画布坐标） */

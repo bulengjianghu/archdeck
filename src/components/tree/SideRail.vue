@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
  * 侧栏竖栏（LY-3、LY-4，负责人 2026-11-08 走查）：最左边一条 44px 竖栏，侧栏收起时它还在。
- * 顶部 44px 一格放侧栏开关（底线与三区页头的线连成一条，LY-2），下面是「模块」「场景」「改动」三页的图标，悬停显示名称；
- * 「场景」在草图编辑时不可用，「改动」只在设计的草图编辑时可用（CI-4）。
+ * 顶部 44px 一格放侧栏开关（底线与三区页头的线连成一条，LY-2），下面是「模块」「场景」两页的图标，悬停显示名称；
+ * 「场景」在草图编辑时不可用。「改动」不在侧栏：它是草图情境视图区下组的常驻资料标签（LY-17，第二十四轮 R4）。
  * 点当前页的图标收起侧栏；点另一页的图标展开侧栏并切到那一页（只由人开合，LY-3）。只发意图：开合是工作区状态，页属于界面（SIDE_NAV）。
  */
 import { computed } from 'vue'
@@ -15,17 +15,12 @@ const ws = desk.workspace
 const { page } = useSideNav()
 const open = computed(() => ws.state.value.sidebar.open)
 const ready = computed(() => desk.status.value === 'ready')
-/** CI-4：改动页只在设计的草图画布下 */
-const hasChanges = computed(() => desk.edit.active.value && desk.edit.target?.kind === 'design')
-const changeCount = computed(() => (hasChanges.value ? desk.edit.changes.items.value.length : 0))
 const PAGES: { key: SidePage; label: string }[] = [
   { key: 'modules', label: '模块' },
   { key: 'scenes', label: '场景' },
-  { key: 'changes', label: '改动' },
 ]
-const disabled = (k: SidePage) => !ready.value || (k === 'scenes' && desk.edit.active.value) || (k === 'changes' && !hasChanges.value)
-const title = (k: SidePage, label: string) =>
-  k === 'changes' && !hasChanges.value ? '改动（编辑设计的草图时可用）' : k === 'scenes' && desk.edit.active.value ? '场景（草图编辑时不可用）' : label
+const disabled = (k: SidePage) => !ready.value || (k === 'scenes' && desk.edit.active.value)
+const title = (k: SidePage, label: string) => (k === 'scenes' && desk.edit.active.value ? '场景（草图编辑时不可用）' : label)
 const toggle = () => ws.dispatch({ type: 'setSidebar', open: !open.value })
 function pick(k: SidePage) {
   if (open.value && page.value === k) {
@@ -57,7 +52,6 @@ function pick(k: SidePage) {
       @click="pick(p.key)"
     >
       <ToolIcon :name="p.key" />
-      <span v-if="p.key === 'changes' && changeCount" class="count">{{ changeCount }}</span>
     </button>
   </nav>
 </template>

@@ -7,7 +7,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
-import { graphNode, LOAD_BUDGET, openDesk, openSketchPanel, sketchOn, openSidebar, sidePage } from './helpers'
+import { graphNode, LOAD_BUDGET, openDesk, openSketchPanel, sketchOn, openChangesTab } from './helpers'
 
 const PROJECT = path.resolve(import.meta.dirname, '../model/h5p-arch-desk')
 
@@ -47,11 +47,8 @@ async function confirmAccept(page: Page) {
   await expect(page.getByTestId('accept-dialog')).toHaveCount(0, { timeout: LOAD_BUDGET })
   await expect(bar(page).locator('.chip.accepted')).toHaveText('已认可', { timeout: LOAD_BUDGET })
 }
-async function openChanges(page: Page) {
-  await openSidebar(page)
-  await sidePage(page, 'changes')
-  return page.getByTestId('changes-tab')
-}
+/** LY-17：「改动」在视图区下组（原侧栏「改动」页） */
+const openChanges = (page: Page) => openChangesTab(page)
 const shown = (page: Page) =>
   page.evaluate(() => {
     const sc = (
@@ -105,10 +102,12 @@ test('用例 9：认可——总览列出全设计改动与影响面，确认后
   const md = await page.evaluate(() => (globalThis as unknown as { navigator: { clipboard: { readText(): Promise<string> } } }).navigator.clipboard.readText())
   expect(md).toContain('# 任务单：设计「E2E zz-e2e-w3-accept」')
   expect(md).toMatch(/## #\d+ 待做 · 新增/)
+  // LY-20：导出 Markdown，与复制的那份（即 arch tasks 的输出）逐字相同
   const [download] = await Promise.all([page.waitForEvent('download'), tab.getByTestId('export-tasks').click()])
-  expect(download.suggestedFilename()).toBe('tasks-zz-e2e-w3-accept.json')
-  const json = JSON.parse(fs.readFileSync((await download.path())!, 'utf8')) as { state: string; rows: { state: string }[] }
-  expect(json).toMatchObject({ state: 'active', rows: [{ state: 'todo' }] })
+  expect(download.suggestedFilename()).toBe('tasks-zz-e2e-w3-accept.md')
+  expect(fs.readFileSync((await download.path())!, 'utf8')).toBe(md)
+  // LY-17：认可后标签名变成「任务单」
+  await expect(page.locator('[data-region="views"] .tab[data-doc="changes"]')).toContainText('任务单')
 
   // 拖框被拒：位置不变，信息条提示「回到起草」
   const before = (await shown(page))['state.desk.edit.session']

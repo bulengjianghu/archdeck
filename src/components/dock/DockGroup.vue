@@ -26,6 +26,8 @@ const kindCtx: DocKindContext = {
   moduleName: id => (id === desk.index.value?.rootId ? desk.index.value.model.system.name : (desk.index.value?.modules.get(id)?.name ?? id)),
   scenarioName: () => desk.run.scenario.value?.name ?? null,
   noteTitle: file => desk.notes.list.value.find(n => n.file === file)?.title ?? file,
+  taskMode: () => desk.edit.approval.taskMode.value,
+  changeCount: () => desk.edit.changes.items.value.length,
 }
 const label = (t: Tab) => (t.kind === 'view' ? VIEW_LABELS[t.view] : docLabel(t.doc, kindCtx))
 /** LY-8：时序图（情境标签）的进度「当前步 / 本层步数」；开头为 0 */

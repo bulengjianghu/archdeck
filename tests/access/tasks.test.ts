@@ -10,7 +10,11 @@ import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
+import { createMemoryHistory, createRouter } from 'vue-router'
 import { createService, tasksOutput } from '../../scripts/agent/service'
+import { readSketchVersion } from '../../vite/readModelDir'
+import { createDeskState } from '../../src/state/useDeskState'
+import { NO_WRITER } from '../../src/state/sync/writer'
 
 const pkg = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'arch-tasks-'))
@@ -109,5 +113,22 @@ describe('DL-37 MCP 工具 tasks 与命令行同一份结果', () => {
     } finally {
       await client.close()
     }
+  }, 60_000)
+})
+
+describe('LY-20（第二十四轮 R4）页面「改动」标签的任务单导出与命令行逐字一致', () => {
+  it('同一份设计：页面 approval.markdown() 与 arch tasks 的 Markdown 相同（共享 designTaskList）', async () => {
+    const payload = readSketchVersion(modelRoot, 'p', 'd', src)!
+    expect(payload).toBeTruthy()
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: { render: () => null } }] })
+    await router.push('/')
+    const desk = createDeskState(async () => payload, { version: { design: 'd', revision: 'sketch' }, writer: NO_WRITER, project: 'p' })
+    desk.attachRouter(router)
+    await desk.init()
+    const svc = createService({ root, modelRoot, client: 'cli', env } as Parameters<typeof createService>[0])
+    const md = desk.edit.approval.markdown()
+    expect(md).toContain('# 任务单：设计「拆出 Z」（d）')
+    expect(md).toBe(tasksOutput(svc.tasks('p', 'd'), 'markdown'))
+    expect(`${md}\n`).toBe(cli('tasks', '--design', 'd', '--project', 'p'))
   }, 60_000)
 })
