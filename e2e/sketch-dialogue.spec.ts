@@ -53,7 +53,8 @@ test('用例 1、DL-20、LY-11：进入草图画布——对话自动打开并�
   try {
     await expect(activeTab(page, 0)).toContainText('对话')
     await expect(dialogue(page).getByTestId('anchor-bar')).toContainText('当前张 DeskState')
-    await expect(dialogue(page).getByTestId('mode-badge')).toHaveText('可改')
+    // DL-72：草图里「改 / 问」合一，没有切换与徽标
+    await expect(dialogue(page).getByTestId('mode-badge')).toHaveCount(0)
     await expect(views(page).locator('[data-group="1"] .sk-panel')).toBeVisible()
     const canvas = (await page.locator('.sketch-canvas').boundingBox())!
     // 右键「编辑字段…」：在「描述」标签的草图面板里出表单，画布宽度不变
@@ -146,7 +147,7 @@ test('用例 3、DL-28：AI 回合中画布只读——信息条「AI 正在修�
     const before = (await shown(page))['state.desk.writer']
     await say(page, '#slow-merge 慢慢合并')
     await expect(page.getByTestId('ai-editing')).toContainText('AI 正在修改')
-    await expect(dialogue(page).getByTestId('msg-live')).toContainText('AI 正在修改')
+    await expect(dialogue(page).getByTestId('msg-live')).toContainText('AI 正在处理')
     const b = (await graphNode(page, 'state.desk.writer').locator('.name').boundingBox())!
     await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2)
     await page.mouse.down()
@@ -239,14 +240,13 @@ test('用例 8、DL-30、DL-6：起点与模型画布同一层的摆法一致；
   }
 })
 
-test('改 / 问切换、DL-21：「问」只回答不改图；AI 想挪已有的框——那一条不收、列进提议卡（DA-12），顶部标「未生效」；一张没落标「部分生效」（X29、X30）；存为设计说明——预览标签标「目标态 · 未实现」、设计面板有条目', async ({
+test('DL-72 改 / 问合一、DL-21：提问只回答不改图；AI 想挪已有的框——那一条不收、列进提议卡（DA-12），顶部标「未生效」；一张没落标「部分生效」（X29、X30）；存为设计说明——预览标签标「目标态 · 未实现」、设计面板有条目', async ({
   page,
 }) => {
   const { restore } = await sketchOn(page, 'zz-e2e-w2-ask')
   try {
-    await dialogue(page).getByRole('button', { name: '问', exact: true }).click()
-    await expect(dialogue(page).getByTestId('mode-badge')).toHaveText('只问')
-    await say(page, '为什么这样分？')
+    // 草图里一律按「改」发、由 AI 按意图决定；假 agent 按 #normal 只回问答卡
+    await say(page, '#normal 为什么这样分？')
     const answer = dialogue(page).getByTestId('answer-card')
     // 等 agent 一轮：与本文件其余各轮同口径（LOAD_BUDGET）
     await expect(answer).toBeVisible({ timeout: LOAD_BUDGET })
@@ -263,10 +263,8 @@ test('改 / 问切换、DL-21：「问」只回答不改图；AI 想挪已有的
     await page.locator('.vue-flow__pane').click({ position: { x: 5, y: 5 } })
     await openSketchPanel(page)
     await expect(page.getByTestId('design-notes')).toContainText('为什么这样分')
-    // 回到「改」：AI 想挪已有的框——那一条不收（这一块只有这一条，什么都不落），提议卡列出原因
+    // 下指令：AI 想挪已有的框——那一条不收（这一块只有这一条，什么都不落），提议卡列出原因
     await dock(page).locator('.tab', { hasText: '对话' }).click()
-    await dialogue(page).getByRole('button', { name: '改', exact: true }).click()
-    await expect(dialogue(page).getByTestId('mode-badge')).toHaveText('可改')
     await say(page, '#move-boxes 挪一挪')
     await expect(cards(page)).toContainText('moveNode', { timeout: LOAD_BUDGET })
     await expect(dialogue(page).getByTestId('msg-error')).toHaveCount(0)

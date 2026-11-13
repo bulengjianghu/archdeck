@@ -2,7 +2,7 @@
  * 对外端口（DA-6、DA-11；设计 dialogue-layers 的「对外端口」）：对话与外界的边界——agent 传输端口与一轮请求、草图那一面，以及没注入时的空实现。
  * 不含任何实现（传输由 agent 通道同步 state/sync/agent.ts 实现，草图那一面由编辑分组给）。
  */
-import { type AgentBlock, type AgentSettings, type Anchor, type DialogueMode, type SketchContext } from '@/model'
+import { type AgentBlock, type AgentSettings, type Anchor, type DialogueMode, type RecentRound, type SketchContext } from '@/model'
 import type { ProposalOutcome } from '../edit/changes'
 import type { AgentPush, ImageAttachment } from './state'
 
@@ -29,6 +29,8 @@ export interface AgentTurnRequest {
   design?: string
   /** 草图里：草图上下文（DL-14，波 2） */
   sketch?: SketchContext
+  /** DL-69：设计里：最近几轮的摘要（页面从转录取） */
+  recent?: RecentRound[]
 }
 
 /**

@@ -102,6 +102,20 @@ export function httpModelWriter(project: string, base = ''): ModelWriter {
       const r = await post(`designs/${encodeURIComponent(design)}/notes`, body)
       return r.ok ? { ok: true, file: r.file } : r
     },
+    editRecord: async ({ design, ...body }) => {
+      try {
+        const res = await fetch(`${base}write/${encodeURIComponent(project)}/designs/${encodeURIComponent(design)}/record`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        })
+        const out = (await res.json()) as { text?: string; error?: string }
+        return res.ok && typeof out.text === 'string' ? { ok: true, text: out.text } : { ok: false, error: out.error ?? `HTTP ${res.status}` }
+      } catch (e) {
+        return { ok: false, error: e instanceof Error ? e.message : String(e) }
+      }
+    },
+    setGoal: ({ design, goal }) => post(`designs/${encodeURIComponent(design)}/goal`, { goal }),
     createDesign: b => post('designs', b),
     feedback: b => post('feedback', b),
     allow: b => post('allow', b),

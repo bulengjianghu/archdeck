@@ -314,3 +314,40 @@ export function notesDigest(n: DesignNotes): string[] {
     lines.push(`${q.id} ${q.closed ? `已结${q.closed.decision ? `（${q.closed.decision}）` : ''}` : '待定'}：${q.question}${q.recommend ? `；推荐 ${q.recommend}` : ''}`)
   return lines
 }
+
+/** DL-67：一轮记录操作的结果——写了哪几条（一句话）、没收下的（「第 n 条：原因」）；随「说完」报出、提议卡列出、随转录落盘 */
+export interface RecordOutcome {
+  written: string[]
+  skipped: string[]
+}
+
+export const isRecordOutcome = (x: unknown): x is RecordOutcome =>
+  isObj(x) && Array.isArray(x.written) && x.written.every(s => typeof s === 'string') && Array.isArray(x.skipped) && x.skipped.every(s => typeof s === 'string')
+
+/** 写了一条的一句话（提议卡「记录：…」） */
+function writtenLine(n: DesignNotes, op: string, id: string): string {
+  const d = n.decisions.find(x => x.id === id)
+  const l = n.lineage.find(x => x.id === id)
+  const q = n.open.find(x => x.id === id)
+  if (op === 'noteDecision' && d) return `记决定 ${id}：${d.choice}`
+  if (op === 'noteLineage' && l) return `记血缘 ${id}：${l.to.join('、')} ← ${l.from.join('、')}（${LINEAGE_KIND_LABEL[l.kind]}）`
+  if (op === 'noteOpen' && q) return `记待定 ${id}：${q.question}`
+  return `结项 ${id}${q?.closed?.decision ? `（${q.closed.decision}）` : ''}`
+}
+
+/**
+ * DL-67：按序应用一个改动块里的记录操作（别的操作跳过）——不合格的单条记「第 n 条：原因」（n 是它在 ops 里的序号，与 DA-12 同一口径），其余照常
+ */
+export function applyNoteOps(n: DesignNotes, ops: readonly unknown[], at: string): { notes: DesignNotes; outcome: RecordOutcome } {
+  let notes = n
+  const outcome: RecordOutcome = { written: [], skipped: [] }
+  ops.forEach((op, k) => {
+    if (!isObj(op) || typeof op.op !== 'string' || !isNoteOp(op as { op: string })) return
+    const r = applyNoteOp(notes, op as { op: string }, at)
+    if (!r.ok) return void outcome.skipped.push(`第 ${k + 1} 条：${r.reason}`)
+    notes = r.notes
+    outcome.written.push(writtenLine(notes, op.op as string, r.id))
+    if (op.op === 'noteDecision' && op.closes !== undefined) outcome.written.push(writtenLine(notes, 'closeOpen', String(op.closes)))
+  })
+  return { notes, outcome }
+}

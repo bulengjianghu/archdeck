@@ -84,14 +84,12 @@ test('用例 12：改一半——不点按钮 ✓ 与待做、待做在前、归
   const reviewed0 = fs.existsSync(REVIEWED) ? fs.readFileSync(REVIEWED, 'utf8') : null
   const { restore, dir, yaml } = await sketchOn(page, design, { mount: 'state.desk.edit', extra: [regenerated], goal: '波 4 用例 12' })
   try {
-    // 先问一句、存为设计说明（归档后要还能开）
-    await dialogue(page).getByRole('button', { name: '问', exact: true }).click()
-    await say(page, '这一层为什么这样分？')
+    // 先问一句、存为设计说明（归档后要还能开）；草图里「改 / 问」合一（DL-72），假 agent 按 #normal 回问答卡
+    await say(page, '#normal 这一层为什么这样分？')
     await expect(dialogue(page).getByTestId('answer-card')).toBeVisible({ timeout: LOAD_BUDGET })
     await dialogue(page).getByTestId('answer-card').getByTestId('save-note').click()
     await expect(dock(page).getByTestId('note-doc')).toBeVisible({ timeout: LOAD_BUDGET })
     await dock(page).locator('.tab', { hasText: '对话' }).click()
-    await dialogue(page).getByRole('button', { name: '改', exact: true }).click()
     await round(page, '#archive-two 加认可与归档')
     await save(page)
     await accept(page)
@@ -135,7 +133,7 @@ test('用例 12：改一半——不点按钮 ✓ 与待做、待做在前、归
     await page.reload()
     await openDesk(page, `/p/h5p-arch-desk/d/${design}/sketch`)
     await expect(dialogue(page)).toBeVisible()
-    await expect(dialogue(page).getByTestId('mode-badge')).toHaveText('只问')
+    await expect(dialogue(page).getByTestId('dialogue-lock')).toBeVisible()
     await expect(dialogue(page).getByTestId('msg-user')).toHaveCount(2)
     await expect(dialogue(page).getByTestId('answer-card')).toHaveCount(1)
     // 收尾 S3：「改」的一轮恢复成提议卡（号与牵动随转录落盘），不再只给一句话

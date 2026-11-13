@@ -74,6 +74,14 @@ export interface ModelWriter {
   }): Promise<DesignSaveOutcome>
   /** DL-10：存为设计说明（designs/<设计>/notes/，AI 拥有、不登记指纹） */
   saveNote(input: { design: string; title: string; text: string; module?: string }): Promise<{ ok: true; file: string } | { ok: false; error: string }>
+  /** DL-68：人在设计面板上改 / 删设计记录的一条（notes.yaml，AI 拥有、不登记指纹）；返回改后的全文 */
+  editRecord(input: {
+    design: string
+    update?: { id: string; patch: Record<string, unknown> }
+    remove?: string
+  }): Promise<{ ok: true; text: string } | { ok: false; error: string }>
+  /** DL-70：采纳 AI 给的目标草稿——写 design.yaml 的 goal 并登记指纹 */
+  setGoal(input: { design: string; goal: string }): Promise<WriteOutcome>
   /** B6、05 裁决 3：新建设计（design.yaml 与草图）——给挂载点时底稿由服务端从基线（仓库 HEAD）复制；也可直接给草图 */
   createDesign(input: { id: string; name: string; goal?: string; mount?: string; sketch?: SketchDef }): Promise<WriteOutcome>
 }

@@ -18,6 +18,7 @@ import { canDesignAt, openNewDesign } from '@/components/edit/designHere'
 import DiagramBlock from './DiagramBlock.vue'
 import ProposalCard from './ProposalCard.vue'
 import HandoffCard from './HandoffCard.vue'
+import RecordLines from './RecordLines.vue'
 
 // 呈现层只依赖视图状态层与类型契约（rules.yaml）：对话的块、锚点、引用的类型从会话条目推出，不直引模型层
 type Anchor = DialogueEntry['anchor']
@@ -29,7 +30,7 @@ const dlg = desk.dialogue
 const s = computed(() => dlg.state.value)
 const running = computed(() => s.value.run.status === 'running')
 const isModule = computed(() => s.value.anchor.kind === 'module')
-/** 草图画布里：「改 / 问」；当前版本上：「问 / 重讲」（DL-19） */
+/** 草图画布里只有一个输入框（DL-72，模式由锁定决定）；当前版本上：「问 / 重讲」 */
 const inSketch = computed(() => s.value.perspective === 'sketch')
 const mode = computed(() => (inSketch.value ? s.value.mode : isModule.value ? s.value.mode : 'ask'))
 const BADGE = { ask: '只问', renarrate: '只动讲法', edit: '可改' } as const
@@ -46,6 +47,8 @@ const effectOf = (o: Outcome | undefined): 'full' | 'partial' | 'none' => {
   return p.failed?.length || p.skipped?.length ? 'partial' : 'full'
 }
 const renarrated = (o: Outcome | undefined) => (o && !('kind' in o) ? o : null)
+/** DL-67：只写了设计记录的一轮 */
+const recordOnly = (o: Outcome | undefined) => (o && 'kind' in o && o.kind === 'record' ? o.record : null)
 /** DL-51：恢复的「改」一轮没有补记提议卡结果（收尾 S3 之前落盘的）、有改动块时的一句话 */
 const restoredEdit = (e: Extract<DialogueEntry, { role: 'agent' }>): string | null => {
   if (e.outcome) return null
@@ -199,7 +202,6 @@ const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '�
         <div v-if="e.role === 'user'" class="msg user" data-testid="msg-user">
           <button class="link at" :title="`当时的锚点：${anchorLabel(e.anchor)}，单击定位`" @click="locate(e.anchor)">@{{ anchorLabel(e.anchor) }}</button>
           <span v-if="e.input.mode === 'renarrate'" class="tag">重讲</span>
-          <span v-else-if="e.input.mode === 'edit'" class="tag">改</span>
           <p class="text">{{ e.input.text }}</p>
           <div v-if="e.input.images.length && !hasDigest(s.transcript[i + 1] ?? e)" class="thumbs">
             <img v-for="(img, k) in e.input.images" :key="k" :src="img.dataUrl" :alt="img.name" />
@@ -268,6 +270,11 @@ const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '�
               </p>
             </div>
             <!-- DA-12：没收下的一块（或不是协议的一行）——原位一行说明，原文可展开 -->
+            <!-- DL-75：读不了的问答卡按原文当 Markdown 显示、不折叠 -->
+            <div v-else-if="b.kind === 'invalid' && b.of === 'answer'" class="card answer fallback" data-testid="answer-fallback">
+              <p class="muted small">这段回答的格式没读懂，按原文显示</p>
+              <Markdown class="part-text" :text="dlg.answerFallback(b.raw)" />
+            </div>
             <div v-else-if="b.kind === 'invalid'" class="card invalid" data-testid="block-invalid" :data-of="b.of ?? ''">
               {{ INVALID_TEXT[b.of ?? ''] ?? INVALID_TEXT[''] }}<span class="muted">：{{ b.error }}</span>
               <details class="raw" data-testid="block-raw">
@@ -323,6 +330,8 @@ const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '�
           <template v-for="(b, k) in e.blocks" :key="`h${k}`"><HandoffCard v-if="b.kind === 'handoff'" :block="b" /></template>
           <!-- DA-8：提议卡 -->
           <ProposalCard v-if="proposal(e.outcome) && effectOf(e.outcome) === 'full'" :outcome="proposal(e.outcome)!" :busy="running" :restored="!!e.restored" />
+          <!-- DL-67：只写了设计记录的一轮 -->
+          <RecordLines v-else-if="recordOnly(e.outcome)" :record="recordOnly(e.outcome)!" alone />
           <!-- DL-51：从设计目录恢复的「改」一轮没有补记提议卡结果时（收尾 S3 之前落盘的）——只给一句话，号与撤回看「改动」页签 -->
           <p v-else-if="restoredEdit(e)" class="card restored" data-testid="restored-edit">
             改动（已随设计保存）· {{ restoredEdit(e) }} <span class="muted">· 号与撤回见「改动」页签</span>
@@ -347,7 +356,7 @@ const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '�
         <div v-else class="msg stopped" data-testid="msg-stopped">{{ STOP_TEXT[e.reason] }}</div>
       </template>
       <div v-if="s.run.status === 'running'" class="msg live" data-testid="msg-live">
-        <span class="spin" aria-hidden="true" />AI 正在{{ s.run.mode === 'renarrate' ? '重讲' : s.run.mode === 'edit' ? '修改' : '回答' }}…
+        <span class="spin" aria-hidden="true" />AI 正在{{ s.run.mode === 'renarrate' ? '重讲' : s.run.mode === 'edit' ? '处理' : '回答' }}…
         <span v-if="s.queue.length" class="muted">（排队 {{ s.queue.length }} 条）</span>
         <p v-if="s.run.live" class="text plain">{{ s.run.live }}</p>
       </div>
@@ -356,20 +365,8 @@ const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '�
     <!-- DA-1：输入框钉在辅助栏底部 -->
     <footer class="input" @paste="onPaste">
       <div class="modes">
-        <template v-if="inSketch">
-          <button
-            class="seg"
-            :class="{ on: mode === 'edit' }"
-            :disabled="!!s.lock"
-            data-testid="mode-edit"
-            :title="s.lock ?? '改：说想法，AI 改草图（一轮一步，可撤回）'"
-            @click="dlg.dispatch({ type: 'setMode', mode: 'edit' })"
-          >
-            改
-          </button>
-          <button class="seg" :class="{ on: mode === 'ask' }" title="问：只回答，不改草图" @click="dlg.dispatch({ type: 'setMode', mode: 'ask' })">问</button>
-        </template>
-        <template v-else>
+        <!-- DL-72：草图里「改 / 问」合一，没有切换与徽标 -->
+        <template v-if="!inSketch">
           <button class="seg" :class="{ on: mode === 'ask' }" @click="dlg.dispatch({ type: 'setMode', mode: 'ask' })">问</button>
           <button
             class="seg"
@@ -380,8 +377,8 @@ const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '�
           >
             重讲
           </button>
+          <span class="badge" data-testid="mode-badge">{{ BADGE[mode] }}</span>
         </template>
-        <span class="badge" data-testid="mode-badge">{{ BADGE[mode] }}</span>
         <!-- DA-15、DL-59：这个模式用的模型与推理强度 -->
         <span v-if="profile" class="profile" data-testid="agent-profile" :title="profile.title">{{ profile.text }}</span>
         <!-- DL-34：设计已认可 / 已实现 / 已放弃时只能问 -->
@@ -400,7 +397,7 @@ const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '�
           rows="2"
           :placeholder="
             mode === 'edit'
-              ? '说想法，AI 改草图…（「撤回 #3」也行；Enter 发送，可粘贴白板照片）'
+              ? '说想法、提问或下指令——下指令就改图，提问只回答（「撤回 #3」也行；Enter 发送，可粘贴白板照片）'
               : mode === 'ask'
                 ? '问这个系统…（Enter 发送，Shift+Enter 换行，可粘贴图片）'
                 : '说说这张图 / 这段讲法要怎么改…'

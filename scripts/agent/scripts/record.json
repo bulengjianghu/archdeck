@@ -1,0 +1,35 @@
+{
+  "steps": [
+    { "text": "记下这一轮定下的事……" },
+    {
+      "block": {
+        "kind": "answer",
+        "parts": [{ "text": "定了：编辑会话降到规则层。" }]
+      }
+    },
+    {
+      "block": {
+        "kind": "edit",
+        "summary": "记下决定与血缘",
+        "ops": [
+          {
+            "op": "noteOpen",
+            "question": "编辑会话放哪一层",
+            "options": ["留在 state.desk.edit", "降到 state.transition"],
+            "recommend": "降到 state.transition"
+          },
+          { "op": "noteDecision", "question": "编辑会话放哪一层", "choice": "降到 state.transition", "why": "纯转移函数不该和持有混在一起", "closes": "q1" },
+          {
+            "op": "noteLineage",
+            "from": ["state.desk.edit.session"],
+            "to": ["state.transition.session"],
+            "kind": "move",
+            "note": "类型与纯转移函数降到规则层"
+          },
+          { "op": "noteLineage", "from": ["a"], "to": ["b"], "kind": "rename" }
+        ]
+      }
+    },
+    { "done": true }
+  ]
+}

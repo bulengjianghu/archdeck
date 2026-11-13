@@ -27,13 +27,14 @@ describe('DL-57 可画的方案', () => {
     expect(parseBlock({ kind: 'answer', parts: [{ text: 'x' }], options: 'no' })).toEqual({ ok: true, value: { kind: 'answer', parts: [{ text: 'x' }] } })
   })
 
-  it('「问」的输出约定写明 options 与什么时候写（能画到草图上的方案）；「改」不写（AI 直接改）', () => {
+  it('「问」的输出约定写明 options 与什么时候写（能画到草图上的方案）；草图里（DL-72 合一）只回答时同样写', () => {
     const { index } = loadModel([{ path: 'm.yaml', text: 'system: { id: s, name: S }\nmodules: [{ id: p, name: P }]' }])
     const ask = buildContextPack(index, { project: 's', anchor: { kind: 'module', module: 'p' }, mode: 'ask', text: 'x' }).output.join('\n')
     expect(ask).toContain('"options"')
     expect(ask).toContain('画成设计稿')
     const edit = buildContextPack(index, { project: 's', anchor: { kind: 'module', module: 'p' }, mode: 'edit', text: 'x' }).output.join('\n')
-    expect(edit).not.toContain('画成设计稿')
+    expect(edit).toContain('"options"')
+    expect(edit).toContain('只回答、没改图时')
   })
 
   it('「按方案画」的输入：方案短名与 plan 在前，原问答（问题、回答段落，推断标出）在后；回答超出截断', () => {
@@ -100,10 +101,10 @@ function harness(sketch?: Partial<DialogueSketchPort>, lock?: string) {
 }
 
 describe('DL-58 画成设计稿', () => {
-  it('草图里：切到「改」、以「按方案画」加原问答作为这一轮输入发出，打开对话标签', async () => {
+  it('草图里（DL-73）：直接以「按方案画」加原问答作为一轮改动发出，打开对话标签；没有切模式这一步', async () => {
     const { d, sent, answered, opened } = harness({})
     const id = await answered()
-    expect(d.state.value.mode).toBe('ask')
+    expect(d.state.value.mode).toBe('edit')
     expect(d.draw(id, 0, 1)).toEqual({ kind: 'sent' })
     await Promise.resolve()
     expect(d.state.value.mode).toBe('edit')

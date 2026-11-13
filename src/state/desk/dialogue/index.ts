@@ -15,6 +15,8 @@ import {
   diagramModules,
   diagramSvgReasons,
   drawRequest,
+  answerFallbackText,
+  isNoteOp,
   splitNoteDiagrams,
   type ExplainerRef,
   type AgentBlock,
@@ -31,6 +33,7 @@ import type { AgentTransport, DialogueSketchPort } from './ports'
 import {
   dialogueTransition,
   EMPTY_DIALOGUE,
+  mergeRecord,
   type CanvasPerspective,
   type DialogueAction,
   type DialogueEntry,
@@ -39,7 +42,7 @@ import {
   transcriptEntries,
   type TranscriptRecord,
 } from './state'
-import { checkDiagrams, citeViews, digestOf, type DiagramView, type NoteSegmentView } from './views'
+import { checkDiagrams, citeViews, digestOf, recentRounds, type DiagramView, type NoteSegmentView } from './views'
 
 export * from './anchor'
 export * from './ports'
@@ -106,9 +109,14 @@ export function createDialogue({ project, index, selection, step, perspective, t
       before.run.mode === 'edit' &&
       sketch
     ) {
-      const outcome = sketch.apply(a.event.blocks, a.event.turn)
-      if (outcome) {
-        a = { ...a, event: { ...a.event, outcome } }
+      // DL-67：记录操作已由接入层写进设计记录，应用草图操作前拿掉（不进编号表、不算没收下）；只剩记录的改动块整块不交给编辑分组
+      const sketchBlocks = a.event.blocks
+        .map(b => (b.kind === 'edit' ? { ...b, ops: b.ops.filter(o => !isNoteOp(o)) } : b))
+        .filter(b => b.kind !== 'edit' || b.ops.length || b.withdraw?.length)
+      const proposal = sketch.apply(sketchBlocks, a.event.turn)
+      const outcome = mergeRecord(proposal, a.event.outcome)
+      a = { ...a, event: { ...a.event, outcome } }
+      if (outcome?.kind === 'proposal') {
         // DL-51（收尾 S3）：提议卡的结果随设计的转录落盘，恢复后原样显示
         const d = sketch.design()
         if (d && project) void transport.outcome?.(project, { design: d, turn: a.event.turn, outcome })
@@ -129,6 +137,7 @@ export function createDialogue({ project, index, selection, step, perspective, t
       const user = [...after.transcript].reverse().find(e => e.role === 'user')
       if (user?.role === 'user' && project) {
         // 请求体在发起那一刻定下（等停止落地期间草图上下文变了也不影响这一轮）
+        const inDesign = !!(sketch?.active() ? sketch.design() : design)
         const body = {
           session,
           turn,
@@ -138,6 +147,8 @@ export function createDialogue({ project, index, selection, step, perspective, t
           images: user.input.images,
           ...((sketch?.active() ? sketch.design() : design) ? { design: sketch?.active() ? sketch.design() : design } : {}),
           ...(sketch?.active() && sketch.context() ? { sketch: sketch.context()! } : {}),
+          // DL-69：设计里每轮带最近几轮的摘要（从转录取，不含这一问）
+          ...(inDesign ? { recent: recentRounds(after.transcript) } : {}),
         }
         void stopping
           .then(() => transport.turn(project, body))
@@ -151,7 +162,8 @@ export function createDialogue({ project, index, selection, step, perspective, t
   watch([selection, step, () => sheet()], () => dispatch({ type: 'setAnchor', anchor: anchorNow() }))
   watch(perspective, p => dispatch({ type: 'setPerspective', perspective: p, anchor: anchorNow() }))
   watch(
-    () => (sketch?.active() ? (sketch.lock?.() ?? null) : null),
+    // DL-72：持久草图（不在设计里）同样只问——「改」只在设计的草图里（DL-19）
+    () => (sketch?.active() ? (sketch.lock?.() ?? (sketch.design() ? null : '持久草图里只能问：要改先在模块上「在此设计」')) : null),
     lock => dispatch({ type: 'setLock', lock }),
     { immediate: true },
   )
@@ -166,11 +178,10 @@ export function createDialogue({ project, index, selection, step, perspective, t
     },
     { immediate: true },
   )
-  /** DL-58：在草图里以「改」发出画设计稿的一轮（先对齐视角与锚点，再切「改」、打开对话标签） */
+  /** DL-58、DL-73：在草图里直接把画设计稿作为一轮改动发出（先对齐视角与锚点、打开对话标签；草图里没有模式切换） */
   function drawPlan(text: string) {
     if (!sketch?.active()) return
     dispatch({ type: 'setPerspective', perspective: perspective.value, anchor: anchorNow() })
-    dispatch({ type: 'setMode', mode: 'edit' })
     openTab()
     dispatch({ type: 'send', input: { text, mode: 'edit', images: [] } })
   }
@@ -262,6 +273,8 @@ export function createDialogue({ project, index, selection, step, perspective, t
       return { kind: 'design', text, ...(a.kind === 'module' && a.module !== idx?.rootId ? { mount: a.module } : {}) }
     },
     drawPlan,
+    /** DL-75：读不了的问答卡按原文显示的文字 */
+    answerFallback: (raw: string) => answerFallbackText(raw),
     /** DL-59：对话标签上的一行「模型 · 强度」（某个模式的；取不到设置时为 null） */
     profile: (mode: DialogueMode) => (settings.value ? profileLabel(mode, settings.value) : null),
     stop: () => dispatch({ type: 'stop' }),

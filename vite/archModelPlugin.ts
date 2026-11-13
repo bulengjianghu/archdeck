@@ -25,7 +25,7 @@ import { readExports, readSourceFile, readSourceTree } from './readSource'
 import { readCodeDeps } from './readDeps'
 import { readGateErrors, readHealth } from './readHealth'
 import { WriteError, appendAccepted, appendAllow, appendFeedback, appendIgnore, appendReviewed, appendRole, archiveDesign, archivePreview } from './writeModel'
-import { saveNote } from './designNotes'
+import { editRecord, saveNote, setDesignGoal } from './designNotes'
 import { setDesignStatus, type DesignStatusRequest } from './designStatus'
 import {
   DesignLocked,
@@ -154,7 +154,7 @@ export function archModelPlugin(options: { modelRoot: string; root: string }): P
       // B1–B6：人拥有的文件的追加写入与草图整份写回，只收同源的 JSON POST
       server.middlewares.use((req, res, next) => {
         const [url] = (req.url ?? '').split('?')
-        const many = /^\/write\/([^/]+)\/designs\/([^/]+)\/(sketches|notes|status)$/.exec(url)
+        const many = /^\/write\/([^/]+)\/designs\/([^/]+)\/(sketches|notes|status|record|goal)$/.exec(url)
         const w =
           /^\/write\/([^/]+)\/(feedback|allow|ignore|reviewed|accept|archive|sketch|designs|role)$/.exec(url) ??
           (/^\/write\/([^/]+)\/designs\/[^/]+\/sketch$/.test(url) ? [url, /^\/write\/([^/]+)\//.exec(url)![1], 'sketch'] : null) ??
@@ -201,13 +201,17 @@ export function archModelPlugin(options: { modelRoot: string; root: string }): P
                               ? setDesignStatus(modelRoot, project, decodeURIComponent(many![2]), parsed as DesignStatusRequest, root)
                               : w[2] === 'notes'
                                 ? saveNote(modelRoot, project, decodeURIComponent(many![2]), parsed as Record<string, unknown>)
-                                : w[2] === 'sketches'
-                                  ? saveDesignSketches(modelRoot, project, decodeURIComponent(many![2]), parsed as SaveDesignRequest, root)
-                                  : w[2] === 'designs'
-                                    ? createDesign(modelRoot, project, parsed as Parameters<typeof createDesign>[2], root, { base: headModel })
-                                    : (parsed as { preview?: unknown }).preview === true
-                                      ? { preview: archivePreview(modelRoot, project, body.design, root, { ratchet }) }
-                                      : archiveDesign(modelRoot, project, body.design, root, { ratchet })
+                                : w[2] === 'record'
+                                  ? editRecord(modelRoot, project, decodeURIComponent(many![2]), parsed)
+                                  : w[2] === 'goal'
+                                    ? setDesignGoal(modelRoot, project, decodeURIComponent(many![2]), parsed, root)
+                                    : w[2] === 'sketches'
+                                      ? saveDesignSketches(modelRoot, project, decodeURIComponent(many![2]), parsed as SaveDesignRequest, root)
+                                      : w[2] === 'designs'
+                                        ? createDesign(modelRoot, project, parsed as Parameters<typeof createDesign>[2], root, { base: headModel })
+                                        : (parsed as { preview?: unknown }).preview === true
+                                          ? { preview: archivePreview(modelRoot, project, body.design, root, { ratchet }) }
+                                          : archiveDesign(modelRoot, project, body.design, root, { ratchet })
             json(res, out)
           } catch (e) {
             const status =

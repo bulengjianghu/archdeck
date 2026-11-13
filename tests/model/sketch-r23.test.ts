@@ -207,7 +207,7 @@ describe('DL-60 上下文带会话、DL-61–DL-63 提示词与交给人', () =>
 
   it('DL-65（第二十三轮补丁 C25）：交给人只收做不了的设计改动与要拍板的取舍；流程动作（保存、校验、出轮次）与认可后的实现工作（改文档、改代码、规则登记）不列，画图不谈实现', () => {
     const text = buildContextPack(baseline, { project: 'p', anchor: { kind: 'none' }, mode: 'edit', text: 'x' }).output.join('\n')
-    for (const k of ['只收两类', '需要人拍板的取舍', 'design.yaml 的 goal、questions', '流程动作（保存、校验 / sketch_check、出轮次交评审', '认可之后的实现工作（改文档、改代码、规则登记', '不谈实现步骤'])
+    for (const k of ['只收两类', '需要人拍板的取舍', '"goal":"改后的目标全文草稿"', '不再列进交给人', '流程动作（保存、校验 / sketch_check、出轮次交评审', '认可之后的实现工作（改文档、改代码、规则登记', '不谈实现步骤'])
       expect(text).toContain(k)
     expect(text).not.toContain('运行 arch own')
   })

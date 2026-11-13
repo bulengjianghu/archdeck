@@ -136,6 +136,8 @@ export const invalidBlock = (error: string, raw: string, of?: string): InvalidBl
  */
 export interface HandoffItem {
   text: string
+  /** DL-70：设计目标的全文草稿（目标归人，页面给「采纳为目标」） */
+  goal?: string
   file?: string
   module?: string
   sheet?: string
@@ -181,10 +183,13 @@ export function parseBlock(raw: unknown): Parsed<AgentBlock> {
   if (!isObj(raw)) return { ok: false, error: '结构化块不是对象' }
   if (raw.kind === 'answer') {
     // DA-12：不合格的段（没有 text）与引用（字段不在表里、形状不对）各自丢掉，其余照常；一段都不剩才算这块不合法
-    if (!Array.isArray(raw.parts) || !raw.parts.length) return { ok: false, error: '问答卡缺 parts' }
+    // DL-74：parts 之外的常见写法（paragraphs / text / content / body）按 parts 读
+    const source = answerPartsSource(raw)
+    if (!source.length) return { ok: false, error: '问答卡缺 parts' }
     const parts: AnswerPart[] = []
-    for (const p of raw.parts) {
-      if (!isObj(p) || !isStr(p.text) || !p.text.trim()) continue
+    for (const p0 of source) {
+      const p: Record<string, unknown> | null = isStr(p0) ? { text: p0 } : isObj(p0) ? { ...p0, text: partText(p0) } : null
+      if (!p || !isStr(p.text) || !p.text.trim()) continue
       const cites: Citation[] = Array.isArray(p.cites)
         ? p.cites.filter((c): c is Citation => isObj(c) && isStr(c.module) && (CITE_FIELDS as readonly unknown[]).includes(c.field)).map(c => ({ module: c.module, field: c.field }))
         : []
@@ -254,7 +259,9 @@ export function parseBlock(raw: unknown): Parsed<AgentBlock> {
     for (const it of raw.items) {
       if (!isObj(it) || !isStr(it.text) || !it.text.trim()) continue
       const at = (k: 'file' | 'module' | 'sheet' | 'command') => (isStr(it[k]) && it[k].trim() ? { [k]: (it[k] as string).trim() } : {})
-      items.push({ text: it.text.trim(), ...at('file'), ...at('module'), ...at('sheet'), ...at('command') })
+      // DL-70：目标草稿保留原样（多行），只去首尾空白
+      const goal = isStr(it.goal) && it.goal.trim() ? { goal: it.goal.trim() } : {}
+      items.push({ text: it.text.trim(), ...at('file'), ...at('module'), ...at('sheet'), ...at('command'), ...goal })
     }
     if (!items.length) return { ok: false, error: '交给人块要有 items（至少一条带 text）' }
     const extra = Object.keys(raw).filter(k => !['kind', 'items'].includes(k))
@@ -262,4 +269,56 @@ export function parseBlock(raw: unknown): Parsed<AgentBlock> {
     return { ok: true, value: { kind: 'handoff', items } }
   }
   return { ok: false, error: `不认识的结构化块：${String(raw.kind)}` }
+}
+
+/** DL-74：段文字的别名——text 之外认 content、body */
+const partText = (p: Record<string, unknown>): unknown => [p.text, p.content, p.body].find(x => isStr(x) && x.trim())
+
+/** DL-74：问答卡的段从哪里读——parts，没有时 paragraphs / text / content / body（字符串即一段，字符串或对象数组每项一段） */
+function answerPartsSource(raw: Record<string, unknown>): unknown[] {
+  for (const k of ['parts', 'paragraphs', 'text', 'content', 'body']) {
+    const v = raw[k]
+    if (Array.isArray(v) && v.length) return v
+    if (isStr(v) && v.trim()) return [v]
+  }
+  return []
+}
+
+/**
+ * DL-75：读不了的问答卡按原文显示——从被拒的原文（一行 JSON 或一块）里按出现顺序取出全部文字字段（跳过 kind、type、module、field 等标识），
+ * 用空行连起来当 Markdown；原文不是 JSON 时就是原文本身
+ */
+export function answerFallbackText(raw: string): string {
+  let v: unknown
+  try {
+    v = JSON.parse(raw)
+  } catch {
+    return raw.trim()
+  }
+  const skip = new Set(['kind', 'type', 'module', 'field', 'of', 'id', 'sheet', 'file', 'command'])
+  const out: string[] = []
+  const walk = (x: unknown, key?: string) => {
+    if (isStr(x)) {
+      if (!(key && skip.has(key)) && x.trim()) out.push(x.trim())
+    } else if (Array.isArray(x)) x.forEach(y => walk(y, key))
+    else if (isObj(x)) for (const [k, y] of Object.entries(x)) walk(y, k)
+  }
+  walk(v)
+  return out.length ? out.join('\n\n') : raw.trim()
+}
+
+/**
+ * DL-74：读回的旧转录里，按旧读法记成 invalid 的问答卡（如写成 paragraphs 的）按今天的读法再读一次，读得出就换回问答卡；其余原样
+ */
+export function reviveBlock(b: AgentBlock): AgentBlock {
+  if (b.kind !== 'invalid' || b.of !== 'answer') return b
+  let raw: unknown
+  try {
+    raw = JSON.parse(b.raw)
+  } catch {
+    return b
+  }
+  const block = isObj(raw) && raw.type === 'block' ? raw.block : raw
+  const r = parseBlock(block)
+  return r.ok && r.value.kind === 'answer' ? r.value : b
 }

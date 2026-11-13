@@ -174,10 +174,10 @@ describe('DL-8 重讲', () => {
 })
 
 describe('DL-55 回答简短（第二十三轮 R2）', () => {
-  it('「问」与「改」的输出约定都带回答的写法：一句结论、最多 3 个要点或 2–3 个选项、约 300 字、术语白话、细节留给追问、Markdown 子集；「重讲」不带', () => {
+  it('「问」与「改」的输出约定都带回答的写法：一句结论、最多 3 个要点或 2–3 个选项、约 500 字（第二十四轮由 300 改）、术语白话、细节留给追问、Markdown 子集；「重讲」不带', () => {
     for (const mode of ['ask', 'edit'] as const) {
       const out = buildContextPack(index, { project: 's', anchor: { kind: 'module', module: 'p' }, mode, text: 'x' }).output.join('\n')
-      for (const rule of ['一句结论', '最多 3 个要点', '2–3 个选项', '300 字', '白话', '追问', 'Markdown']) expect(out).toContain(rule)
+      for (const rule of ['一句结论', '最多 3 个要点', '2–3 个选项', '500 字', '白话', '追问', 'Markdown']) expect(out).toContain(rule)
       expect(out.indexOf('一句结论')).toBe(out.lastIndexOf('一句结论'))
     }
     expect(buildContextPack(index, { project: 's', anchor: { kind: 'module', module: 'p' }, mode: 'renarrate', text: 'x' }).output.join('\n')).not.toContain('300 字')
@@ -200,12 +200,12 @@ describe('DL-55 回答简短（第二十三轮 R2）', () => {
       })
     const desk = loadModel(read(dir)).index
     expect(reg.questions.length).toBeGreaterThanOrEqual(6)
-    expect(reg.budget.chars).toBe(300)
+    expect(reg.budget.chars).toBe(500)
     for (const q of reg.questions) {
       expect(desk.modules.has(q.anchor.module), q.anchor.module).toBe(true)
       const text = packPrompt(buildContextPack(desk, { project: 'h5p-arch-desk', anchor: q.anchor, mode: q.mode, text: q.text }))
       expect(text).toContain(q.text.split('\n')[0].slice(0, 15))
-      expect(text).toContain('约 300 字以内')
+      expect(text).toContain('约 500 字以内')
     }
   })
 })

@@ -35,6 +35,8 @@ export interface ModelPayload {
   changes?: unknown
   /** DL-10：设计说明 */
   notes?: DesignNote[]
+  /** DL-66、DL-68：设计记录 notes.yaml 的全文 */
+  record?: string
   /** DL-51：设计里落盘的对话（各轮，贴图为 data URL） */
   transcript?: TranscriptRecord[]
 }

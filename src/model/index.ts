@@ -52,3 +52,23 @@ export function loadModel(files: readonly RawFile[]): LoadedModel {
 }
 export * from './dialogue'
 export * from './changes'
+// 设计记录（DL-66–DL-68）：与对话的讲法要求 parseNotes、草图血缘 LineageKind 同名，入口处改名导出
+export {
+  DESIGN_NOTES_FILE,
+  LINEAGE_KINDS as NOTE_LINEAGE_KINDS,
+  LINEAGE_KIND_LABEL as NOTE_LINEAGE_LABEL,
+  NOTE_OPS,
+  applyNoteOp,
+  applyNoteOps,
+  emptyNotes,
+  isEmptyNotes,
+  isNoteOp,
+  isRecordOutcome,
+  notesDigest,
+  parseNotes as parseDesignNotes,
+  removeNote,
+  sectionOf as noteSectionOf,
+  serializeNotes,
+  updateNote,
+} from './design/notes'
+export type { DesignNotes, NoteDecision, NoteLineage, NoteOpen, NoteAuthor, NoteSection, RecordOutcome, LineageKind as NoteLineageKind } from './design/notes'

@@ -96,6 +96,8 @@ export interface ModelPayload {
   notes?: { file: string; title: string; module?: string; at?: string; text: string }[]
   /** DL-51：设计里落盘的对话（各轮，贴图为 data URL） */
   transcript?: TranscriptRecord[]
+  /** DL-66、DL-68：设计记录 notes.yaml 的全文（设计面板读） */
+  record?: string
 }
 
 /** 一张草图文件：挂载点、相对项目描述目录的路径、在载荷里的路径、读取时的指纹 */
@@ -457,7 +459,7 @@ export function readSketchVersion(
 }
 
 /** DL-3、DL-10：设计目录下页面与 AI 拥有的两样——编号表与设计说明（不登记指纹） */
-function designExtras(modelRoot: string, project: string, design: string): Pick<ModelPayload, 'changes' | 'notes' | 'transcript'> {
+function designExtras(modelRoot: string, project: string, design: string): Pick<ModelPayload, 'changes' | 'notes' | 'transcript' | 'record'> {
   const dir = path.join(modelRoot, project, DESIGNS_DIR, design)
   let changes: unknown
   try {
@@ -479,7 +481,14 @@ function designExtras(modelRoot: string, project: string, design: string): Pick<
         })
     : []
   const transcript = readTranscript(dir)
-  return { ...(changes !== undefined ? { changes } : {}), ...(notes.length ? { notes } : {}), ...(transcript.length ? { transcript } : {}) }
+  const recordPath = path.join(dir, 'notes.yaml')
+  const record = fs.existsSync(recordPath) ? fs.readFileSync(recordPath, 'utf8') : undefined
+  return {
+    ...(changes !== undefined ? { changes } : {}),
+    ...(notes.length ? { notes } : {}),
+    ...(transcript.length ? { transcript } : {}),
+    ...(record !== undefined ? { record } : {}),
+  }
 }
 
 /** DL-51：设计里落盘的对话（dialogue/transcript.jsonl，一轮一行；补记的提议卡结果按轮次并进来）；贴图（设计目录里的路径）读成 data URL，超过 5 MB 或读不到的只留名字；坏行跳过 */

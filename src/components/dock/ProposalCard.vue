@@ -9,6 +9,7 @@
 import { computed, ref } from 'vue'
 import { useDesk } from '@/state/inject'
 import type { ProposalOutcome } from '@/state/desk/dialogue'
+import RecordLines from './RecordLines.vue'
 
 /** restored：从设计目录恢复的一轮（DL-51）——号与牵动原样，撤回看「改动」页签 */
 const props = defineProps<{ outcome: ProposalOutcome; busy?: boolean; restored?: boolean }>()
@@ -127,6 +128,8 @@ function withdraw() {
         <li v-for="(r, n) in reasons" :key="n">{{ r }}</li>
       </ul>
     </template>
+    <!-- DL-67：这一轮写进设计记录的 -->
+    <RecordLines v-if="outcome.record" :record="outcome.record" />
   </div>
 </template>
 

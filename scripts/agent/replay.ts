@@ -34,7 +34,7 @@ interface Question {
   text: string
 }
 const reg = JSON.parse(fs.readFileSync(file, 'utf8')) as { budget?: { chars?: number }; questions: Question[] }
-const budget = reg.budget?.chars ?? 300
+const budget = reg.budget?.chars ?? 500
 
 function stats(blocks: AgentBlock[]) {
   const answers = blocks.filter(b => b.kind === 'answer')

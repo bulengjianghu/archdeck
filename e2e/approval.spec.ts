@@ -119,9 +119,8 @@ test('用例 9：认可——总览列出全设计改动与影响面，确认后
   await page.mouse.up()
   expect((await shown(page))['state.desk.edit.session']).toEqual(before)
   await expect(bar(page).locator('.dirty')).toHaveCount(0)
-  // 对话的「改」被拒：只问，「改」灰，提示「回到起草」
-  await expect(dialogue(page).getByTestId('mode-badge')).toHaveText('只问')
-  await expect(dialogue(page).getByTestId('mode-edit')).toBeDisabled()
+  // 对话只问（草图里没有模式切换，DL-72），提示「回到起草」
+  await expect(dialogue(page).getByTestId('mode-badge')).toHaveCount(0)
   await expect(dialogue(page).getByTestId('dialogue-lock')).toContainText('回到起草')
 
   // 当前版本重新生成（这里直接写一份描述代替）：不点任何按钮，做到的项打 ✓
@@ -153,7 +152,7 @@ test('用例 10：回到起草——回「起草中」、任务单标「认可�
   const tab = await openChanges(page)
   await expect(tab.getByTestId('task-withdrawn')).toContainText('认可已撤回')
   await expect(tab.getByTestId('task-state')).toHaveCount(0)
-  await expect(dialogue(page).getByTestId('mode-badge')).toHaveText('可改')
+  await expect(dialogue(page).getByTestId('dialogue-lock')).toHaveCount(0)
   // 改一处（AI 再一轮）、保存、再认可
   await round(page, '#approval-rename save 改名')
   await save(page)
@@ -203,7 +202,7 @@ test('放弃：设计面板「放弃设计」二次确认后为「已放弃」�
   await expect(page.locator('.sketch-canvas')).toBeVisible()
   // 对话标签的正文是按需加载的组件，刚整页重新加载、负载下现编译要好几秒（同 openDesk 的负载预算）
   await expect(dialogue(page)).toBeVisible({ timeout: LOAD_BUDGET })
-  await expect(dialogue(page).getByTestId('mode-badge')).toHaveText('只问')
+  await expect(dialogue(page).getByTestId('dialogue-lock')).toBeVisible()
   // 项目卡片不再列出（卡片页读 projects.json，负载下要好几秒）
   await page.goto('./')
   const card = page.locator('ul.grid > li', { has: page.locator('code.id', { hasText: /^h5p-arch-desk$/ }) })

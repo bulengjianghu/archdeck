@@ -23,5 +23,7 @@ export const NO_WRITER: ModelWriter = {
   saveSketch: none,
   saveDesignSketches: none,
   saveNote: none,
+  editRecord: none,
+  setGoal: none,
   createDesign: none,
 }

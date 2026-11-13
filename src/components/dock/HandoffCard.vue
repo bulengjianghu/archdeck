@@ -16,6 +16,14 @@ const desk = useDesk()
 const e = desk.edit
 const done = ref<Record<number, boolean>>({})
 const note = ref('')
+/** DL-70：目标草稿——「采纳为目标」写 design.yaml（登记指纹）；只在起草中 */
+const adopted = ref<Record<number, string>>({})
+const canAdopt = () => !!desk.record.design && !e.statusLock.value
+async function adopt(n: number, goal: string) {
+  const r = await desk.record.adoptGoal(goal)
+  adopted.value = { ...adopted.value, [n]: r.ok ? '已采纳为目标（design.yaml 已更新）' : `没采纳：${r.error}` }
+  if (r.ok) done.value[n] = true
+}
 
 /** 模块所在的那一张（会话里的）：挂载点或根 */
 function sheetOf(id: string): string | null {
@@ -62,6 +70,12 @@ async function go(it: Item) {
         </label>
         <code v-if="it.command || it.file" class="where">{{ it.command ?? it.file }}</code>
         <button v-if="label(it)" class="link" data-testid="handoff-go" @click="go(it)">去做 · {{ label(it) }} ›</button>
+        <details v-if="it.goal" class="goal" data-testid="handoff-goal" open>
+          <summary>目标草稿</summary>
+          <pre>{{ it.goal }}</pre>
+          <button v-if="canAdopt() && !adopted[n]?.startsWith('已')" class="small" data-testid="handoff-adopt" @click="adopt(n, it.goal)">采纳为目标</button>
+          <span v-if="adopted[n]" class="muted small">{{ adopted[n] }}</span>
+        </details>
       </li>
     </ul>
     <p v-if="note" class="muted small">{{ note }}</p>
@@ -69,6 +83,18 @@ async function go(it: Item) {
 </template>
 
 <style scoped>
+.goal {
+  margin: 4px 0 2px 20px;
+}
+.goal pre {
+  margin: 4px 0;
+  padding: 6px 8px;
+  white-space: pre-wrap;
+  font: inherit;
+  font-size: 12px;
+  background: var(--surface-2);
+  border-radius: 6px;
+}
 .card {
   padding: 8px 10px;
   border: 1px solid var(--border);

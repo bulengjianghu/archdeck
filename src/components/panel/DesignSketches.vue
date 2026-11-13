@@ -8,6 +8,7 @@ import { computed } from 'vue'
 import { ROOT_MOUNT } from '@/model'
 import { useDesk } from '@/state/inject'
 import { ask } from '../edit/useEditDialog'
+import DesignRecord from './DesignRecord.vue'
 
 const emit = defineEmits<{ note: [text: string] }>()
 const desk = useDesk()
@@ -54,6 +55,8 @@ function go(mount: string) {
     <button v-if="canAbandon" class="small abandon" data-testid="abandon-design" title="放弃这个设计（二次确认）：任务单作废，草图与对话保留" @click="abandon">
       放弃设计
     </button>
+    <!-- DA-16、DL-68：设计记录（决定、血缘、待定；能看、能改、能删） -->
+    <DesignRecord v-if="desk.record.design" />
     <!-- DA-10、DL-31：设计说明（AI 拥有，目标态 · 未实现）——单击在辅助栏打开预览标签 -->
     <template v-if="desk.notes.list.value.length">
       <p class="cap">设计说明 {{ desk.notes.list.value.length }} 份 <span class="tgt">目标态 · 未实现</span></p>

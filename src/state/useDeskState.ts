@@ -32,6 +32,9 @@ import {
   type ModuleRole,
   type RuleKind,
   type TranscriptRecord,
+  isArchived,
+  parseDesignNotes,
+  NOTE_LINEAGE_LABEL,
 } from '@/model'
 import {
   DEFAULT_TOGGLES,
@@ -120,6 +123,8 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
   /** DL-3、DL-10：草图版本里设计的编号表与设计说明 */
   const payloadChanges = shallowRef<unknown>(undefined)
   const notes = shallowRef<DesignNote[]>([])
+  /** DL-66、DL-68：设计记录 notes.yaml 的全文（草图版本的载荷带来；面板改删后换成写端点返回的全文） */
+  const recordText = shallowRef<string | undefined>(undefined)
   /** DL-51：设计里落盘的对话（草图版本的载荷带来） */
   const transcript = shallowRef<TranscriptRecord[] | undefined>(undefined)
   /** DA-6：AI 正在修改草图（对话「改」的一轮在跑）——编辑分组据此只读；对话在编辑分组之后创建，这里先占位 */
@@ -366,6 +371,7 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
       payloadSketchFiles.value = loaded.payload.sketchFiles
       payloadChanges.value = loaded.payload.changes
       notes.value = loaded.payload.notes ?? []
+      recordText.value = loaded.payload.record
       transcript.value = loaded.payload.transcript
       loadedIndex.value = loaded.model.index
       index.value = edit.onReloaded()
@@ -494,6 +500,46 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     },
   }
 
+  /**
+   * DL-66、DL-68、DL-70：设计记录——读（宽进，坏条目的原因一并给出）、人在面板上改 / 删一条（经写端点，返回全文后就地换上）、
+   * 采纳 AI 给的目标草稿（写 design.yaml 并登记指纹，重新加载）
+   */
+  const parsedRecord = computed(() => parseDesignNotes(recordText.value ?? ''))
+  const recordGroup = {
+    design: noteDesign,
+    notes: computed(() => parsedRecord.value.notes),
+    issues: computed(() => parsedRecord.value.issues),
+    /** 血缘关系的中文名（搬移 / 合并 / 拆分） */
+    lineageLabel: NOTE_LINEAGE_LABEL,
+    /** 设计已实现 / 已放弃时只看 */
+    readonly: computed(() => {
+      const st = edit.approval.status.value
+      return !noteDesign || (!!st && isArchived(st))
+    }),
+    async update(id: string, patch: Record<string, unknown>): Promise<{ ok: true } | { ok: false; error: string }> {
+      if (!noteDesign) return { ok: false, error: '设计记录只在设计的草图里' }
+      const r = await writer.editRecord({ design: noteDesign, update: { id, patch } })
+      if (!r.ok) return r
+      recordText.value = r.text
+      return { ok: true }
+    },
+    async remove(id: string): Promise<{ ok: true } | { ok: false; error: string }> {
+      if (!noteDesign) return { ok: false, error: '设计记录只在设计的草图里' }
+      const r = await writer.editRecord({ design: noteDesign, remove: id })
+      if (!r.ok) return r
+      recordText.value = r.text
+      return { ok: true }
+    },
+    /** DL-70：采纳为目标 */
+    async adoptGoal(goal: string): Promise<{ ok: true } | { ok: false; error: string }> {
+      if (!noteDesign) return { ok: false, error: '目标只在设计的草图里采纳' }
+      const r = await writer.setGoal({ design: noteDesign, goal })
+      if (!r.ok) return r
+      await reload()
+      return { ok: true }
+    },
+  }
+
   const workspace = {
     state: workspaceState,
     context: layoutContext,
@@ -588,6 +634,7 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     workspace,
     dialogue,
     notes: notesGroup,
+    record: recordGroup,
     // 操作
     dispatch,
     init,
