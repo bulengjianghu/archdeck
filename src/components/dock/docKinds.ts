@@ -53,7 +53,7 @@ export const DOC_KIND_VIEWS: Record<string, DocKindView> = {
     label: (_d, c) => (c.taskMode?.() ? '任务单' : `改动${c.changeCount?.() ? ` ${c.changeCount()}` : ''}`),
     tip: (_d, c) => (c.taskMode?.() ? '任务单：复制给 agent、导出 Markdown（与 npm run arch -- tasks 相同）' : '改动：认可前检查单 · 改动清单 · 筛选与撤回'),
     icon: '△',
-    component: defineAsyncComponent(() => import('./ChangesDoc.vue')),
+    component: defineAsyncComponent(() => import('../tree/ChangesTab.vue')),
   },
   /** LY-4a：返工清单——画布左上 ⚠ 胶囊或「+」打开 */
   issues: {
