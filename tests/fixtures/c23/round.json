@@ -1,0 +1,276 @@
+{
+  "source": "model/h5p-arch-desk/designs/sketch-editor2/dialogue/transcript.jsonl 第二十三轮走查 C23（turn gotx4rac-t1，2026-11-13）",
+  "turn": "gotx4rac-t1",
+  "mount": "state.desk",
+  "edit": {
+    "kind": "edit",
+    "ops": [
+      {
+        "op": "edit",
+        "sketch": "state.desk",
+        "edit": {
+          "op": "removeStratum",
+          "parent": "state.desk",
+          "id": "derive"
+        }
+      },
+      {
+        "op": "edit",
+        "sketch": "state.desk",
+        "edit": {
+          "op": "updateStratum",
+          "parent": "state.desk",
+          "id": "write",
+          "patch": {
+            "name": "会话",
+            "newId": "session",
+            "asks": "状态值由谁持有、经哪里改？",
+            "admits": "它持有一个状态值（ViewState、EditSession 或对话），并且是这个值唯一的赋值处吗？",
+            "abstraction": "一个值一个会话组：浏览持有 ViewState，编辑持有 EditSession，对话持有对话会话。组内再按角色分层。组之间的接缝（进出草图、重新加载、设计索引）画成组间关系，由 createDeskState 接线。"
+          }
+        }
+      },
+      {
+        "op": "edit",
+        "sketch": "state.desk",
+        "edit": {
+          "op": "setStratumDeps",
+          "parent": "state.desk",
+          "id": "sync",
+          "mayDependOn": ["session"]
+        }
+      },
+      {
+        "op": "edit",
+        "sketch": "state.desk",
+        "edit": {
+          "op": "updateStratum",
+          "parent": "state.desk",
+          "id": "sync",
+          "patch": {
+            "admits": "它把外界的变化交给某个会话组的写入口、把状态投影到外界，自身不定义状态吗？"
+          }
+        }
+      },
+      {
+        "op": "edit",
+        "sketch": "state.desk",
+        "edit": {
+          "op": "setStratum",
+          "id": "state.desk.dialogue",
+          "stratum": "session"
+        }
+      },
+      {
+        "op": "edit",
+        "sketch": "state.desk",
+        "edit": {
+          "op": "setAbstraction",
+          "text": "领域优先、领域内按角色分层：state.desk 分两层，上面是 5 个两组共用的同步适配器，下面是会话层（浏览持有 ViewState，编辑持有 EditSession，对话持有对话会话，各自是唯一的赋值处）；createDeskState 仍是唯一协调者。会话组只向下依赖规则层（state.transition）与几何层（state.layout）的纯函数；会话到同步适配器只经 streams 投影（URL、布局），不是向上的值依赖。组内再按角色分层：浏览是写入口 → 派生，编辑是写入口 → 派生 / 写回。"
+        }
+      },
+      {
+        "op": "edit",
+        "sketch": "state.desk",
+        "edit": {
+          "op": "updateModule",
+          "id": "state.desk.edit",
+          "patch": {
+            "responsibility": "编辑会话（EditSession 的持有者，方案 C）：只持有会话的引用，并且是唯一的赋值处；手势、撤销 / 重做、AI 回合与撤回都经它进入。会话的类型与纯转移函数（begin / apply / undo / redo / saved / replay、AI 回合与撤回）归规则层 state.transition.session，真正改草图的部分仍交给 model.intent.edit。组内按角色分三层、只许向下：写入口（编辑操作）→ 派生（只读：画布数据、两级校验、对比、面板查询）与写回（经 ModelWriter 落盘，结果交还写入口，自己不给会话赋值）。不负责视图状态（交给浏览组），不直接发请求。"
+          }
+        }
+      },
+      {
+        "op": "edit",
+        "sketch": "state.desk.browse",
+        "edit": {
+          "op": "addStratum",
+          "parent": "state.desk.browse",
+          "name": "写入口",
+          "id": "write",
+          "asks": "视图状态经哪里改？",
+          "admits": "它是 ViewState 唯一的赋值处（经 state.transition 的纯函数算出下一个值）吗？",
+          "members": ["state.desk.browse.actions"]
+        }
+      },
+      {
+        "op": "edit",
+        "sketch": "state.desk.browse",
+        "edit": {
+          "op": "addStratum",
+          "parent": "state.desk.browse",
+          "name": "派生",
+          "id": "derive",
+          "asks": "画面需要的哪类数据，从视图状态与模型里怎么算出？",
+          "admits": "它只读视图状态与模型、按一个领域给出派生数据，不改状态吗？",
+          "abstraction": "派生按领域分组且只读；子模块之间没有值依赖（经协调者接线）。",
+          "members": [
+            "state.desk.browse.versions",
+            "state.desk.browse.projection",
+            "state.desk.browse.legend",
+            "state.desk.browse.facts",
+            "state.desk.browse.evolution",
+            "state.desk.browse.review",
+            "state.desk.browse.files"
+          ]
+        }
+      },
+      {
+        "op": "edit",
+        "sketch": "state.desk.browse",
+        "edit": {
+          "op": "setStratumDeps",
+          "parent": "state.desk.browse",
+          "id": "write",
+          "mayDependOn": ["derive"]
+        }
+      },
+      {
+        "op": "edit",
+        "sketch": "state.desk.edit",
+        "edit": {
+          "op": "addStratum",
+          "parent": "state.desk.edit",
+          "name": "写入口",
+          "id": "write",
+          "asks": "编辑会话经哪里改？",
+          "admits": "它持有 EditSession 的引用、是它唯一的赋值处吗？",
+          "members": ["state.desk.edit.commands"]
+        }
+      },
+      {
+        "op": "edit",
+        "sketch": "state.desk.edit",
+        "edit": {
+          "op": "addStratum",
+          "parent": "state.desk.edit",
+          "name": "派生",
+          "id": "derive",
+          "asks": "编辑画布与面板要的数据怎么从会话里算出？",
+          "admits": "它只读会话与模型，不赋值、不发请求吗？",
+          "members": ["state.desk.edit.derive"]
+        }
+      },
+      {
+        "op": "edit",
+        "sketch": "state.desk.edit",
+        "edit": {
+          "op": "addStratum",
+          "parent": "state.desk.edit",
+          "name": "写回",
+          "id": "save",
+          "asks": "改过的草图怎么落盘？",
+          "admits": "它只被写入口调用、把写入结果交还调用方，自身不持有也不赋值吗？",
+          "members": ["state.desk.edit.save"]
+        }
+      },
+      {
+        "op": "edit",
+        "sketch": "state.desk.edit",
+        "edit": {
+          "op": "setStratumDeps",
+          "parent": "state.desk.edit",
+          "id": "write",
+          "mayDependOn": ["derive", "save"]
+        }
+      },
+      {
+        "op": "edit",
+        "sketch": "state.desk.edit",
+        "edit": {
+          "op": "removeRelation",
+          "id": "rel.ed.commands-dispatch"
+        }
+      },
+      {
+        "op": "edit",
+        "sketch": "state.desk.edit",
+        "edit": {
+          "op": "removeRelation",
+          "id": "rel.ed.reload-edit"
+        }
+      },
+      {
+        "op": "edit",
+        "sketch": "state.transition",
+        "edit": {
+          "op": "removeRelation",
+          "id": "rel.r8.facts-selection"
+        }
+      },
+      {
+        "op": "edit",
+        "sketch": "state.transition",
+        "edit": {
+          "op": "removeRelation",
+          "id": "rel.p8.projection-emphasis"
+        }
+      },
+      {
+        "op": "edit",
+        "sketch": "state.desk.browse",
+        "edit": {
+          "op": "connect",
+          "from": "state.desk.browse.projection",
+          "to": "state.transition.selection",
+          "type": "queries",
+          "description": "视图派生向视角与选中规则取 selectedOf、emphasisOf：选中的对象与选中突出（V2、R15、R16）"
+        }
+      },
+      {
+        "op": "edit",
+        "sketch": "state",
+        "edit": {
+          "op": "addStratum",
+          "parent": "state",
+          "name": "外壳",
+          "id": "shell",
+          "asks": "状态由谁持有、和外界怎么往来、谁来协调？",
+          "admits": "它持有状态值、接外界或做协调（不是纯函数）吗？",
+          "members": ["state.desk"]
+        }
+      },
+      {
+        "op": "edit",
+        "sketch": "state",
+        "edit": {
+          "op": "addStratum",
+          "parent": "state",
+          "name": "纯核心",
+          "id": "core",
+          "asks": "状态值怎样合法地变，派生结果怎么排成坐标？",
+          "admits": "它只是值的类型与纯函数（转移规则或几何计算），不持有、不读外界吗？",
+          "abstraction": "规则（state.transition）与几何（state.layout）都是纯计算、互不依赖，只依赖模型层；放在同一层，避免两个单成员层。",
+          "members": ["state.transition", "state.layout"]
+        }
+      },
+      {
+        "op": "edit",
+        "sketch": "state",
+        "edit": {
+          "op": "setStratumDeps",
+          "parent": "state",
+          "id": "shell",
+          "mayDependOn": ["core"]
+        }
+      },
+      {
+        "op": "edit",
+        "sketch": "root",
+        "edit": {
+          "op": "updateModule",
+          "id": "state.transition",
+          "patch": {
+            "name": "状态规则"
+          }
+        }
+      }
+    ],
+    "summary": "把四处分层改对（state.desk、浏览组、编辑组、state 一级），清掉三张图里还指向旧 ID 的关系，并把 state.transition 改名为「状态规则」"
+  },
+  "outcome": {
+    "kind": "proposal",
+    "applied": false,
+    "reasons": ["「state」是层：它的子模块画在根草图里（sketch 写 root）"]
+  }
+}

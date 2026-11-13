@@ -21,6 +21,8 @@ import {
   revertOps,
   ROOT_MOUNT,
   gridLayout,
+  isolateBySheet,
+  sheetOf,
   splitEditBlock,
   type AgentBlock,
   type ChangeAuthor,
@@ -193,9 +195,13 @@ export function createChanges(i: ChangesInputs) {
     return out
   }
 
+  /** 张的显示名：根为「根」，其余取模块名（取不到用挂载点） */
+  const sheetName = (mount: string) => (mount === ROOT_MOUNT ? '根' : (derive.nameOf(mount) ?? mount))
+
   /**
    * DA-6、DA-9、DL-1：应用 AI 的一轮——改动块里要撤回的号先恢复到基线（「撤回 #3」，不再确认：是人让 AI 撤的），再做改动，最后安放新框；
-   * 一次性成一步。不合法的单条不应用、列进提议卡（DA-12）；收下的任一条做不成整轮不落，提议卡写原因。没有改动块时不出提议卡（undefined）。
+   * 一次性成一步。不合法的单条不应用、列进提议卡（DA-12）；收下的按张隔离（X29）：哪张有一条做不成只这一张不落，提议卡写哪张、为什么；
+   * 全部张都没落时整轮不落。没有改动块时不出提议卡（undefined）。
    */
   function applyAgentRound(blocks: readonly AgentBlock[], turn: string): ProposalOutcome | undefined {
     const edits = blocks.filter((b): b is EditBlock => b.kind === 'edit')
@@ -238,9 +244,17 @@ export function createChanges(i: ChangesInputs) {
             },
           ]
         : []
-    const all = [...pre, ...ops]
+    // X29（第二十三轮补丁 C23）：按张隔离——哪张有一条做不成只这一张不落，其他张照常；撤回（不属于某一张）做不成整轮不落
+    const iso = isolateBySheet(s.doc.sketches, [...pre, ...ops], ctx)
+    const notSkipped = skipped.map(x => `（没收下）${x}`)
+    if (!iso.ok) return { kind: 'proposal', applied: false, reasons: [iso.reason, ...notSkipped] }
+    // 条数只算 AI 的操作（不算先落位置的那条）
+    const failed = iso.failed.map(f => ({ ...f, ops: ops.filter(op => sheetOf(op, s.doc.sketches) === f.sheet).length }))
+    const failText = failed.map(f => `「${sheetName(f.sheet)}」那张没落（${f.ops} 条）：${f.reason}`)
+    if (!iso.ops.some(op => !pre.includes(op))) return { kind: 'proposal', applied: false, reasons: [...failText, ...notSkipped] }
+    const all = iso.ops
     const r = applyRound(s, [...all, ...placementOps(s, all)], ctx, turn)
-    if (!r.ok) return { kind: 'proposal', applied: false, reasons: [r.reason, ...skipped.map(x => `（没收下）${x}`)] }
+    if (!r.ok) return { kind: 'proposal', applied: false, reasons: [r.reason, ...failText, ...notSkipped] }
     i.commit(r.session, r.effects)
     const numbers = numbersOfRound(r.round.n, r.round.touched)
     const est = impactOf(numbers)
@@ -251,6 +265,7 @@ export function createChanges(i: ChangesInputs) {
       numbers,
       impact: { modules: est?.modules.length ?? 0, scenarios: est?.scenarios.length ?? 0, fresh: !!est?.fresh },
       ...(skipped.length ? { skipped } : {}),
+      ...(failed.length ? { failed } : {}),
     }
   }
 

@@ -5,6 +5,7 @@
  * 折叠成一行「模块 · 字段」（模块名单击定位、「原文」展开），推断段在段首标「推断」；梳理卡与照片并排、四组、不确定标记；重讲的结果卡（落了 / 被拒的原因）；AI 回合中的状态提示与停止；
  * 输入框钉在底部：「只问」/「重讲」、贴图（粘贴或选文件）。只读对话会话、只发意图（desk.dialogue）。
  * 草图里（波 2，DA-6–DA-10）：「改 / 问」切换（「可改」/「只问」徽标）；AI 改完一轮出提议卡（动了哪几个号、牵动谁「按当前描述估」、撤回本轮）；
+ * 改动没全落时回答之前标「未生效 / 部分生效」、提议卡放到回答前面（X30，第二十三轮补丁 C23）。
  * 梳理卡旁「按这张图起草」；问答卡「存为设计说明」。问答卡给了可画的方案时每个方案一个「画成设计稿」（DA-14、DL-58，第二十三轮）。
  * 输入框上方「模式」一行显示这个模式用的模型与推理强度，每条回答末尾小字写这一轮实际用的（DA-15、DL-59，第二十三轮）。
  * 机制图（波 4 T4.0，DL-40–DL-43）：回答里的图块由 DiagramBlock 内联显示（被拒的只出原因），存为设计说明时随文字一起存。
@@ -38,6 +39,12 @@ const profile = computed(() => dlg.profile(mode.value))
 const usedText = (a: { model?: string; effort?: string } | undefined) => (a ? [a.model?.replace(/^claude-/, ''), a.effort].filter(Boolean).join(' · ') : '')
 type Outcome = NonNullable<Extract<DialogueEntry, { role: 'agent' }>['outcome']>
 const proposal = (o: Outcome | undefined) => (o && 'kind' in o && o.kind === 'proposal' ? o : null)
+/** X30：改动生效了多少——全部落了 / 部分（有张没落、有条没收下）/ 没落 */
+const effectOf = (o: Outcome | undefined): 'full' | 'partial' | 'none' => {
+  const p = proposal(o)
+  if (!p || !p.applied) return 'none'
+  return p.failed?.length || p.skipped?.length ? 'partial' : 'full'
+}
 const renarrated = (o: Outcome | undefined) => (o && !('kind' in o) ? o : null)
 /** DL-51：恢复的「改」一轮没有补记提议卡结果（收尾 S3 之前落盘的）、有改动块时的一句话 */
 const restoredEdit = (e: Extract<DialogueEntry, { role: 'agent' }>): string | null => {
@@ -199,6 +206,18 @@ const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '�
           </div>
         </div>
         <div v-else-if="e.role === 'agent'" class="msg agent" data-testid="msg-agent">
+          <!-- X30（第二十三轮补丁 C23）：改动没全落时，回答之前醒目标「未生效 / 部分生效」，提议卡（原因）放在回答前面 -->
+          <template v-if="proposal(e.outcome) && effectOf(e.outcome) !== 'full'">
+            <p class="effect" :class="effectOf(e.outcome)" data-testid="proposal-effect" :data-effect="effectOf(e.outcome)">
+              <strong>{{ effectOf(e.outcome) === 'none' ? '未生效' : '部分生效' }}</strong>
+              <span>{{
+                effectOf(e.outcome) === 'none'
+                  ? '这一轮的改动没落到草图上；下面的回答是应用之前写的，以这里为准'
+                  : '这一轮有改动没落到草图上；下面的回答是应用之前写的，以这里为准'
+              }}</span>
+            </p>
+            <ProposalCard :outcome="proposal(e.outcome)!" :busy="running" :restored="!!e.restored" />
+          </template>
           <template v-for="(b, k) in e.blocks" :key="k">
             <!-- DA-3：问答卡 -->
             <div v-if="b.kind === 'answer'" class="card answer" data-testid="answer-card">
@@ -303,7 +322,7 @@ const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '�
           <!-- DL-63（ADR-0066）：交给人的待办，在提议卡之前 -->
           <template v-for="(b, k) in e.blocks" :key="`h${k}`"><HandoffCard v-if="b.kind === 'handoff'" :block="b" /></template>
           <!-- DA-8：提议卡 -->
-          <ProposalCard v-if="proposal(e.outcome)" :outcome="proposal(e.outcome)!" :busy="running" :restored="!!e.restored" />
+          <ProposalCard v-if="proposal(e.outcome) && effectOf(e.outcome) === 'full'" :outcome="proposal(e.outcome)!" :busy="running" :restored="!!e.restored" />
           <!-- DL-51：从设计目录恢复的「改」一轮没有补记提议卡结果时（收尾 S3 之前落盘的）——只给一句话，号与撤回看「改动」页签 -->
           <p v-else-if="restoredEdit(e)" class="card restored" data-testid="restored-edit">
             改动（已随设计保存）· {{ restoredEdit(e) }} <span class="muted">· 号与撤回见「改动」页签</span>
@@ -408,6 +427,27 @@ const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '�
 </template>
 
 <style scoped>
+.effect {
+  margin: 0 0 6px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  border: 1px solid var(--danger, #c44);
+  color: var(--danger, #c44);
+  background: color-mix(in srgb, var(--danger, #c44) 8%, transparent);
+}
+.effect.partial {
+  border-color: var(--warning);
+  color: var(--warning);
+  background: color-mix(in srgb, var(--warning) 8%, transparent);
+}
+.effect span {
+  color: var(--text-2);
+}
+
 .card.restored {
   font-size: 12px;
 }

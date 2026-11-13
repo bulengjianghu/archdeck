@@ -1,0 +1,152 @@
+# 草图（人拥有）：挂在「state.desk.edit」下的一层（ADR-0025）
+sketch:
+  id: sketch-editor2
+  mount: state.desk.edit
+  lifetime: until-implemented
+  modules:
+    - id: state.desk.edit.derive
+      name: 编辑会话的派生
+      responsibility: 只读派生：从编辑会话（经编辑会话规则读当前张、脏、拆分 / 改名的影响、各轮状态）算出设计的索引（编辑状态下作为 DeskState 的 index）、当前张的画布数据、两级校验、两个对比的计数、超七提示、待重连与面包屑，以及面板用的查询（当前张条目、父模块对外的一面、原则与血缘读法、引用外部模块的候选、经端口 / 经总线的可选项）。不负责：给会话赋值、发请求。
+    - id: state.desk.edit.commands
+      name: 编辑操作
+      responsibility: 草图编辑的唯一写入口：持有编辑会话（EditSession）的引用，是它唯一的赋值处；每个手势一个操作、下钻与切张、撤销 / 重做、AI 的一轮与三种撤回、认可、保存、保存并交给 AI、退出、新建设计都经它进入——把动作交给规则层的编辑会话规则（state.transition.session）算出下一个会话，再由自己赋值；保存时调用草图写回，拿回结果后同样经 saved 赋值。也持有画布多选、对比口径、面板提示与隐藏外部引用。不负责：会话的类型与转移规则（规则层）、派生数据（草图派生）、发请求写文件（草图写回）、ViewState 的进出（经回调交给浏览组）。
+    - id: state.desk.edit.save
+      name: 草图写回同步
+      responsibility: 同步适配器：被编辑操作调用，把改过的草图整份经注入的 ModelWriter 写回（写前比对读取时的指纹），处理冲突与校验失败，把写入结果交还调用方；自身不持有、不给会话赋值。不负责：决定写什么（由编辑操作给出）、写后会话怎么变（编辑会话规则 saved）。
+  relations:
+    - id: rel.dl.session-model
+      from: state.desk.edit.dialogue
+      to: model.review.dialogue
+      type: queries
+    - id: rel.v4.sketch-commands
+      from: present.sketch.canvas
+      to: state.desk.edit.commands
+      type: commands
+    - id: rel.v4.elements-commands
+      from: present.sketch.elements
+      to: state.desk.edit.commands
+      type: commands
+    - id: rel.v4.dialogs-commands
+      from: present.sketch.dialogs
+      to: state.desk.edit.commands
+      type: commands
+    - id: rel.v4.tree-commands
+      from: present.sketch.tree
+      to: state.desk.edit.commands
+      type: commands
+    - id: rel.v4.panel-commands
+      from: present.panel.sketch
+      to: state.desk.edit.commands
+      type: commands
+    - id: rel.ed.bar-commands
+      from: present.version.actions
+      to: state.desk.edit.commands
+      type: commands
+    - id: rel.v4.version-crumbs
+      from: present.version.identity
+      to: state.desk.edit.commands
+      type: commands
+    - id: rel.v4.compare-commands
+      from: present.version.compare
+      to: state.desk.edit.commands
+      type: commands
+    - id: rel.v4.new-design-commands
+      from: present.version.new-design
+      to: state.desk.edit.commands
+      type: commands
+    - id: rel.ed.desk-view-commands
+      from: present.desk-view
+      to: state.desk.edit.commands
+      type: commands
+    - id: rel.ed.commands-mode
+      from: state.desk.edit.commands
+      to: state.transition.edit
+      type: queries
+    - id: rel.ed.commands-dispatch
+      from: state.desk.edit.commands
+      to: state.desk.actions
+      type: commands
+    - id: rel.ed.commands-save
+      from: state.desk.edit.commands
+      to: state.desk.edit.save
+      type: commands
+      description: 编辑操作调用草图写回把整个设计写出，拿回写入结果（写了哪些、冲突、校验失败）后，自己经编辑会话规则 saved 算出新会话并赋值
+    - id: rel.ed.commands-derive
+      from: state.desk.edit.commands
+      to: state.desk.edit.derive
+      type: queries
+    - id: rel.ed.reload-edit
+      from: state.desk.actions
+      to: state.desk.edit.commands
+      type: commands
+    - id: rel.ed.commands-preview
+      from: state.desk.edit.commands
+      to: model.intent.edit
+      type: queries
+    - id: rel.ed.commands-load
+      from: state.desk.edit.commands
+      to: model.pipeline.loader
+      type: queries
+    - id: rel.ed.derive-validate
+      from: state.desk.edit.derive
+      to: model.intent.validate
+      type: queries
+    - id: rel.ed.derive-check
+      from: state.desk.edit.derive
+      to: model.intent.check
+      type: queries
+    - id: rel.ed.derive-load
+      from: state.desk.edit.derive
+      to: model
+      type: queries
+    - id: rel.ed.derive-edit
+      from: state.desk.edit.derive
+      to: model.intent.edit
+      type: queries
+    - id: rel.ed.commands-check
+      from: state.desk.edit.commands
+      to: model.intent.check
+      type: queries
+    - id: rel.ed.save-writer
+      from: state.desk.edit.save
+      to: access.writer.sketch
+      type: commands
+    - id: rel.v4.commands-sketch-layout
+      from: state.desk.edit.commands
+      to: state.layout.sketch
+      type: queries
+    - id: rel.v4.derive-sketch-layout
+      from: state.desk.edit.derive
+      to: state.layout.sketch
+      type: queries
+    - id: rel.v4.save-layout
+      from: state.desk.edit.save
+      to: model.intent.edit.layout
+      type: queries
+    - id: rel.commands-review
+      from: state.desk.edit.commands
+      to: model.review
+      type: queries
+      description: 认可 AI 的一轮前，编辑操作向确认要认可记录与审批口径（原 AI 回合与撤回的认可部分）
+    - id: rel.commands-locate
+      from: state.desk.edit.commands
+      to: model.intent.edit.locate
+      type: queries
+      description: AI 的一轮应用后，编辑操作向编辑意图的定位要改动落在哪张草图、哪个模块，用来切张与选中
+    - id: rel.commands-layout
+      from: state.desk.edit.commands
+      to: model.intent.edit.layout
+      type: queries
+      description: AI 新加的框没有位置时，编辑操作向编辑意图的布局要网格空位
+  layout:
+    modules:
+      state.desk.edit.derive:
+        x: 509
+        y: 925
+      state.desk.edit.commands:
+        x: 206
+        y: 775
+      state.desk.edit.save:
+        x: 257
+        y: 925
+  abstraction: 按角色切三件：编辑操作是写入口（持有会话、唯一赋值），草图派生只读，草图写回只同步外界、结果交还写入口；会话的值与转移规则在规则层 state.transition.session，真正改草图在 model.intent.edit。三件都只向下依赖规则层与模型层。

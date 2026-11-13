@@ -239,7 +239,7 @@ test('用例 8、DL-30、DL-6：起点与模型画布同一层的摆法一致；
   }
 })
 
-test('改 / 问切换、DL-21：「问」只回答不改图；AI 想挪已有的框——那一条不收、列进提议卡（DA-12）；存为设计说明——预览标签标「目标态 · 未实现」、设计面板有条目', async ({
+test('改 / 问切换、DL-21：「问」只回答不改图；AI 想挪已有的框——那一条不收、列进提议卡（DA-12），顶部标「未生效」；一张没落标「部分生效」（X29、X30）；存为设计说明——预览标签标「目标态 · 未实现」、设计面板有条目', async ({
   page,
 }) => {
   const { restore } = await sketchOn(page, 'zz-e2e-w2-ask')
@@ -271,6 +271,20 @@ test('改 / 问切换、DL-21：「问」只回答不改图；AI 想挪已有的
     await expect(cards(page)).toContainText('moveNode', { timeout: LOAD_BUDGET })
     await expect(dialogue(page).getByTestId('msg-error')).toHaveCount(0)
     await expect(page.locator('.info-bar .dirty')).toHaveCount(0)
+    // X30（第二十三轮补丁 C23）：什么都没落——这一轮顶部醒目标「未生效」
+    await expect(dialogue(page).getByTestId('msg-agent').last().getByTestId('proposal-effect')).toHaveAttribute('data-effect', 'none')
+    // X29、X30：一张没落、其他张照常——「部分生效」标在回答之前，提议卡列出没落的那一张（根）
+    const card = await round(page, '#sheet-fail 加一个框')
+    const msg = dialogue(page).getByTestId('msg-agent').last()
+    await expect(msg.getByTestId('proposal-effect')).toHaveAttribute('data-effect', 'partial')
+    await expect(card.getByTestId('proposal-failed')).toContainText('「根」那张')
+    await expect(card.getByTestId('proposal-failed')).toContainText('rel.zz-not-there')
+    const order = await msg.evaluate(el => {
+      const all = [...el.querySelectorAll('[data-testid="proposal-effect"], [data-testid="answer-card"]')]
+      return all.map(x => x.getAttribute('data-testid'))
+    })
+    expect(order).toEqual(['proposal-effect', 'answer-card'])
+    await expect(page.locator('.info-bar .dirty')).toHaveCount(1)
   } finally {
     await restore()
   }

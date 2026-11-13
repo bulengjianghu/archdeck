@@ -106,8 +106,8 @@ class Session {
     if (mount === ROOT_MOUNT) return this.ensure(mount)
     const known = this.ctx.baseline?.modules.has(mount) || Object.values(this.draft).some(d => locateAll(d).some(m => m.id === mount))
     if (!known) return no('not-found', `设计里没有挂在「${mount}」上的草图，基线与设计里也没有模块「${mount}」`)
-    // X9：挂载点不能是层（根的子模块）——层的子模块画在根草图里
-    if (!mount.includes('.')) return no('invalid', `「${mount}」是层：它的子模块画在根草图里（sketch 写 root）`)
+    // X9、X28：挂载点是层（根的子模块）时它的子模块画在根草图里——入口已换算到根（normalizeSheet），这里只兜底
+    if (!mount.includes('.')) return this.ensure(ROOT_MOUNT)
     return this.ensure(mount)
   }
 
@@ -719,7 +719,31 @@ function single(s: Session, mount: string, edit: EditOp): Reject | null {
   return null
 }
 
-export function applyDesignEdit(design: SketchSet, op: DesignEditOp, ctx: DesignEditContext): DesignEditResult {
+/**
+ * X28（第二十三轮补丁 C23）：草图地址换算——写到根下的层（挂载点不含点，如「state」）、设计里又没有挂在它上的那一张时，换算到根草图：
+ * 层的子模块画在根草图里（X9），地址可推出来，不要人或 AI 写对。人与 AI 同一出口（applyDesignEdit 入口）；其余地址原样。
+ */
+export const sheetAddress = (mount: string, design?: SketchSet): string =>
+  mount !== ROOT_MOUNT && mount && !mount.includes('.') && !design?.[mount] ? ROOT_MOUNT : mount
+
+export function normalizeSheet(op: DesignEditOp, design?: SketchSet): DesignEditOp {
+  if (op.op === 'restore') {
+    const remove = op.remove.map(r => ({ ...r, sketch: sheetAddress(r.sketch, design) }))
+    return remove.some((r, k) => r.sketch !== op.remove[k].sketch) ? { ...op, remove } : op
+  }
+  if ('sketch' in op && sheetAddress(op.sketch, design) !== op.sketch) return { ...op, sketch: sheetAddress(op.sketch, design) }
+  return op
+}
+
+/** 操作落在哪一张（换算后的挂载点）；moveIn 在根草图；restore / restoreEntities 不属于某一张（撤回，为 null） */
+export function sheetOf(op: DesignEditOp, design?: SketchSet): string | null {
+  if (op.op === 'moveIn') return ROOT_MOUNT
+  if (op.op === 'restore' || op.op === 'restoreEntities') return null
+  return sheetAddress(op.sketch, design)
+}
+
+export function applyDesignEdit(design: SketchSet, raw: DesignEditOp, ctx: DesignEditContext): DesignEditResult {
+  const op = normalizeSheet(raw, design)
   const s = new Session(structuredClone({ ...design }) as Draft, ctx)
   const out =
     op.op === 'edit'

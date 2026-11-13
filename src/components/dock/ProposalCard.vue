@@ -4,6 +4,7 @@
  * 「撤回本轮」（最近一轮 = 撤销；更早的按快照恢复，后面也碰过的先确认，CI-5）。没落时列原因。
  * 从设计目录恢复的一轮（DL-51）：号与牵动原样，不给「撤回本轮」（撤回看「改动」页签）。
  * DL-61（ADR-0066）：一轮跨张时号按张分组列出（张名可点，切到那一张）；已撤回的号归在最后一组。
+ * X29（第二十三轮补丁 C23）：按张隔离时没落的张单列（哪张、几条、为什么）。
  */
 import { computed, ref } from 'vue'
 import { useDesk } from '@/state/inject'
@@ -31,6 +32,7 @@ const groups = computed(() => {
   }
   return out.sort((a, b) => (a.mount === null ? 1 : b.mount === null ? -1 : 0))
 })
+const sheetName = (mount: string) => (mount === 'root' ? '根' : (desk.edit.nameOf(mount) ?? mount))
 function openSheet(mount: string | null) {
   if (!mount || mount === desk.edit.mount.value) return
   const r = desk.edit.openMount(mount)
@@ -97,6 +99,13 @@ function withdraw() {
         <template v-else>牵动 {{ applied.impact.modules }} 个模块 · 涉及 {{ applied.impact.scenarios }} 个场景</template>
         <span class="est">按当前描述估</span>
       </p>
+      <!-- X29（第二十三轮补丁 C23）：没落的张（整张回滚，其他张照常落了） -->
+      <details v-if="applied.failed?.length" class="skipped failed" data-testid="proposal-failed" open>
+        <summary>{{ applied.failed.length }} 张没落（其他张已落）</summary>
+        <ul>
+          <li v-for="f in applied.failed" :key="f.sheet" :data-sheet="f.sheet">「{{ sheetName(f.sheet) }}」那张 {{ f.ops }} 条都没落：{{ f.reason }}</li>
+        </ul>
+      </details>
       <!-- DA-12：没收下的单条（其余照常落了） -->
       <details v-if="applied.skipped?.length" class="skipped" data-testid="proposal-skipped" open>
         <summary>{{ applied.skipped.length }} 条没收下（其余已落）</summary>

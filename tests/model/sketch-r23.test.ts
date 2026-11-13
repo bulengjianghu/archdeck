@@ -140,12 +140,16 @@ describe('X25 分层操作族：根同一套', () => {
 })
 
 describe('X26 跨张：写到会话里没有的那一张时按 X18 推出再应用', () => {
-  it('一轮里改两张——会话里只有 fe.ui，core.api 那一张按基线推出后加框；挂载点不存在或是层时拒绝', () => {
+  it('一轮里改两张——会话里只有 fe.ui，core.api 那一张按基线推出后加框；挂载点不存在时拒绝、是层时换算到根（X28）', () => {
     const r = run({ 'fe.ui': ui() }, { op: 'edit', sketch: 'core.api', edit: { op: 'addModule', parent: 'core.api', name: 'Cache', id: 'cache' } })
     expect(r.effects.createdSketches).toEqual(['core.api'])
     expect(r.design['core.api'].modules!.map(m => m.id)).toEqual(['core.api.impl', 'core.api.cache'])
     expect(applyDesignEdit({ 'fe.ui': ui() }, { op: 'edit', sketch: 'core.nope', edit: { op: 'addModule', parent: 'core.nope', name: 'X' } }, ctx)).toMatchObject({ ok: false, code: 'not-found' })
-    expect(applyDesignEdit({ 'fe.ui': ui() }, { op: 'edit', sketch: 'core', edit: { op: 'addModule', parent: 'core', name: 'X' } }, ctx)).toMatchObject({ ok: false, code: 'invalid' })
+    // X28（第二十三轮补丁 C23）：写到层（core）的换算到根草图——层的子模块画在根草图里
+    const layer = run({ 'fe.ui': ui() }, { op: 'edit', sketch: 'core', edit: { op: 'addModule', parent: 'core', name: 'X', id: 'x' } })
+    expect(layer.effects.createdSketches).toEqual(['root'])
+    expect(JSON.stringify(layer.design.root)).toContain('core.x')
+    expect(layer.design.core).toBeUndefined()
     // 设计里新出现的模块（会话里有）也能作挂载点
     const two = run(r.design, { op: 'edit', sketch: 'core.api.cache', edit: { op: 'addModule', parent: 'core.api.cache', name: 'Lru', id: 'lru' } })
     expect(two.effects.createdSketches).toEqual(['core.api.cache'])

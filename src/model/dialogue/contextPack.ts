@@ -48,6 +48,8 @@ export type TranscriptProposal =
       impact: { modules: number; scenarios: number; fresh: boolean }
       /** DA-12：改动块里没收下的单条（「第 n 条：原因」），其余照常落了 */
       skipped?: string[]
+      /** X29（第二十三轮补丁 C23）：没落的张（整张回滚）——挂载点、原因、几条；其他张照常落了 */
+      failed?: { sheet: string; reason: string; ops: number }[]
     }
   | { kind: 'proposal'; applied: false; reasons: string[] }
 
@@ -59,6 +61,11 @@ export function isTranscriptProposal(x: unknown): x is TranscriptProposal {
   if (o.applied === false) return Array.isArray(o.reasons) && o.reasons.every(r => typeof r === 'string')
   if (o.applied !== true || typeof o.round !== 'number' || !Array.isArray(o.numbers) || !o.numbers.every(n => typeof n === 'number')) return false
   if (o.skipped !== undefined && !(Array.isArray(o.skipped) && o.skipped.every(r => typeof r === 'string'))) return false
+  const sheetFail = (f: unknown) => {
+    const x = f as Record<string, unknown> | null
+    return !!x && typeof x.sheet === 'string' && typeof x.reason === 'string' && typeof x.ops === 'number'
+  }
+  if (o.failed !== undefined && !(Array.isArray(o.failed) && o.failed.every(sheetFail))) return false
   const i = o.impact as Record<string, unknown> | undefined
   return !!i && typeof i.modules === 'number' && typeof i.scenarios === 'number' && typeof i.fresh === 'boolean'
 }
@@ -197,7 +204,7 @@ export const ANSWER_STYLE = [
  * 以会话为准（DL-60）、交给人的待办（DL-63）。
  */
 const EDIT_ROUND23 = [
-  '一轮改全：把这次需要的改动一次写全，不要只改当前张。每条操作带 sketch（挂载点），可以写到 sketch.others 里的任一张，也可以写到还没打开的张——挂载点是基线或设计里的模块就行（根写 root），架构台按基线推出那一张再应用；不要说「那一张要你打开后再改」。',
+  '一轮改全：把这次需要的改动一次写全，不要只改当前张。每条操作带 sketch（挂载点），可以写到 sketch.others 里的任一张，也可以写到还没打开的张——挂载点是基线或设计里的模块就行（根写 root；根下的层如 state 的子模块与分层都画在根草图里，写层 ID 也会换算到 root），架构台按基线推出那一张再应用；某一张有一条做不成时只那一张不落，其他张照常；不要说「那一张要你打开后再改」。',
   '搬移优先：模块换父或换张一律用移动类操作——降进同层的另一个模块 demote {sketch, id, target}、升到上一层 promote {sketch, id}、搬到任意父模块下 move {sketch, id, parent, newId?}（跨张也行）；不要 remove 再 addModule：那样血缘断了、改动单上看不出搬移、关系也丢了。移动不改写关系：关系始终记到具体成员，父层显示时自动聚合到容器框上，不必把关系改指到容器。',
   '分层（层是父模块对子模块的分类，不是框，ADR-0052）：edit 里 addStratum {parent, name, id?, at?, asks?, admits?, abstraction?, members?}、updateStratum {parent, id, patch:{name?, asks?, admits?, abstraction?, singular?, newId?}}、removeStratum {parent, id, moveTo?}、reorderStratum {parent, id, to}、setStratumDeps {parent, id, mayDependOn:[层 ID]}；parent 是分层所属的父模块（非根草图通常就是挂载点，根写 root），层的改名、改判定问、删空层都用它们，不要让人手改 YAML。例 {"op":"edit","sketch":"<挂载点>","edit":{"op":"updateStratum","parent":"<挂载点>","id":"write","patch":{"name":"会话","newId":"session"}}}。',
   '以会话为准：sketch.current 与 sketch.others[].sketch 是会话里各张的当前内容（含没保存的改动，unsaved: true 表示还没保存）；判断「还差什么」以它们为准，不要以磁盘上的草图文件为准。',
