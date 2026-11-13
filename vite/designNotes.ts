@@ -160,9 +160,6 @@ export function setDesignGoal(modelRoot: string, project: string, design: string
 
 // ── 设计里的图解（R1，ADR-0069）──
 
-/** 设计记录（R5，03 §2.1；A 线定义，这里只读原文） */
-export const DESIGN_RECORD_FILE = 'notes.yaml'
-
 /** DL-81：写一份设计里的图解（页面已判别并盖好依据） */
 export function saveDesignExplainer(
   modelRoot: string,
@@ -185,13 +182,10 @@ export function saveDesignExplainer(
 export function readExplainContext(designDir: string, design: string, anchor: Anchor, rootId: string): ExplainContext {
   const files = readDesignExplainers(designDir)
   const target = explainTargetOf(anchor, rootId)
-  const notesFile = path.join(designDir, DESIGN_RECORD_FILE)
-  const notes = fs.existsSync(notesFile) ? fs.readFileSync(notesFile, 'utf8') : ''
   return {
     design,
     target,
     existing: Object.keys(files),
     ...(files[target] !== undefined ? { html: files[target] } : {}),
-    ...(notes.trim() ? { notes } : {}),
   }
 }

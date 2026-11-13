@@ -271,6 +271,8 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     },
     // LY-18：认可前检查单读对话里「需要你做的事」的条目（对话在下面创建，这里只在求值时读）
     handoffs: () => handoffEntries(dialogue.state.value.transcript),
+    // 03 §2.3（合并接缝）：认可前检查单「没有图解的新模块」——设计里有图解的模块（图解分组在下面创建，求值时读）
+    explained: () => designExplainers.modules.value,
   })
   const allIssues = computed(() => [...issues.value, ...files.warnings.value, ...facts.gateIssues.value])
   /** W-6、Q7：返工清单——问题页签与画布角标；源码归属与代码事实只对当前版本（G9、K8），草图偏差对设计各轮也有（X4） */
@@ -332,6 +334,8 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     selection: () => state.value.selection,
     writer: options.writer ?? NO_WRITER,
     reload: () => reload(),
+    // EX-19（合并接缝）：设计图解引用的设计记录取 A 线的设计记录分组（在下面创建，求值时读）
+    record: () => recordGroup.notes.value,
   })
 
   /** W-6、Q9：给 agent 的指令（Markdown）；不给返工项时为整份清单 */

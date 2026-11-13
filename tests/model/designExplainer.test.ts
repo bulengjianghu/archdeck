@@ -290,9 +290,10 @@ describe('DL-82 上下文包的图解段', () => {
     expect(explainTargetOf({ kind: 'none' }, 's')).toBe(DESIGN_EXPLAINER)
   })
   it('设计里带图解段（目标、已有、原文、设计记录与写法）；不在设计里不带', () => {
-    const explain = { design: 'd', target: 'p.c', existing: ['p.c'], html: page('旧'), notes: 'notes:\n  decisions: []\n' }
+    const explain = { design: 'd', target: 'p.c', existing: ['p.c'], html: page('旧') }
     const pack = buildContextPack(design, { project: 'x', anchor: { kind: 'module', module: 'p.c', sheet: 'p' }, mode: 'edit', text: '给丙生成图解', explain })
-    expect(pack.explain).toMatchObject({ design: 'd', target: 'p.c', existing: ['p.c'], notes: explain.notes })
+    expect(pack.explain).toMatchObject({ design: 'd', target: 'p.c', existing: ['p.c'] })
+    expect(pack.explain?.guide.join('\n')).toContain('memory.record')
     expect(pack.explain?.guide).toEqual(EXPLAIN_GUIDE)
     expect(pack.explain?.guide.join('\n')).toContain('改之前')
     const plain = buildContextPack(design, { project: 'x', anchor: { kind: 'none' }, mode: 'ask', text: '问' })

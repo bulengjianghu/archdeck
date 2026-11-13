@@ -34,5 +34,5 @@
 
 - 当前版本的图解（EX-1–EX-10）与重讲（DL-8、DL-16）不变；`d1` 依据的图解复制进当前版本后按「未记录依据」处理。
 - 认可前检查单（R4，C 线）的「没有图解的新模块」取 `designExplainerModules` / `desk.designExplainers.modules`（EX-17）。
-- 与 A 线的接缝（合并会话做）：合一输入的提示词一句路由到图解段；上下文包的 `explain.notes` 与 A 的 `memory.record` 重复，去掉一份；`desk.designExplainers` 的 `record` 输入接 A 的 `desk.record.notes`；「生成图解」按钮在合一后发单一模式。
+- 与 A 线的接缝（合并会话已做，见 20-merge-report）：合一输入的提示词一句路由到图解段；上下文包的 `explain.notes` 与 A 的 `memory.record` 重复，去掉一份；`desk.designExplainers` 的 `record` 输入接 A 的 `desk.record.notes`；「生成图解」按钮在合一后发单一模式。
 - 「议」：EX-12 选中关系等也给设计图解、EX-13 设计图解不回落、EX-14 回落图解按设计解析、EX-15 依据组成与 `d1`、EX-16 去掉依据与不复制、EX-18 存为图解即替换、EX-19 `data-note` 写法、DL-81 页面盖依据、DL-83 锁定时以「问」发出、DL-84 结果卡。

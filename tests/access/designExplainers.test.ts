@@ -59,13 +59,13 @@ describe('EX-11 读进载荷', () => {
 })
 
 describe('DL-82 上下文包的图解材料', () => {
-  it('缺省目标按锚点、已有目标、目标原文与设计记录全文', () => {
+  it('缺省目标按锚点、已有目标、目标原文；设计记录不在这里带（合并后走上下文包的 memory.record，DL-69）', () => {
     write('designs/d/explainers/a.x.html', page('甲'))
     write('designs/d/notes.yaml', 'notes:\n  decisions: []\n')
     const ctx = readExplainContext(D, 'd', { kind: 'module', module: 'a.x', sheet: 'a' }, 'p')
-    expect(ctx).toEqual({ design: 'd', target: 'a.x', existing: ['a.x'], html: page('甲'), notes: 'notes:\n  decisions: []\n' })
+    expect(ctx).toEqual({ design: 'd', target: 'a.x', existing: ['a.x'], html: page('甲') })
     const atMount = readExplainContext(D, 'd', { kind: 'module', module: 'a', sheet: 'a' }, 'p')
-    expect(atMount).toEqual({ design: 'd', target: DESIGN_EXPLAINER, existing: ['a.x'], notes: 'notes:\n  decisions: []\n' })
+    expect(atMount).toEqual({ design: 'd', target: DESIGN_EXPLAINER, existing: ['a.x'] })
   })
 })
 

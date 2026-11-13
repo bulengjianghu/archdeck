@@ -44,8 +44,6 @@ export interface ExplainContext {
   existing: string[]
   /** 缺省目标已有的图解原文（重新生成时以它为底） */
   html?: string
-  /** 设计记录 designs/<设计>/notes.yaml 全文（R5，03 §2.1）；没有为空 */
-  notes?: string
 }
 
 /** DL-82：上下文包里的图解段 */
@@ -62,7 +60,7 @@ export const EXPLAIN_GUIDE = [
   '引用模块：<span data-arch="<模块 ID>">名称</span>，图里的框用 <g data-arch="…"> 包住（单击即在草图上选中）；ID 取这份设计里的（sketch.current、sketch.others 里的框，新模块也算）；不要抄写职责原文；不要写 arch-basis（架构台盖）。',
   '模块图解：父模块讲子模块之间怎么配合、为什么这样切，子模块讲自己内部；只写设计里定下来的样子（目标态）。',
   `设计图解（target 为 ${DESIGN_EXPLAINER}）固定三段，每段一张图为主：①「改之前」——这一片现在长什么样、问题在哪（按基线 sketch.baseline）；②「改之后」——新结构；③「怎么变过来」——搬了什么、拆了什么、合了什么、为什么。`,
-  '「怎么变过来」里的决定与血缘取设计记录（本段 notes）：引用一条写 <span data-note="<条目 id>">一句话</span>（如 data-note="d1"、"l2"），架构台悬停显示记录原文；记录里没有的不要编。',
+  '「怎么变过来」里的决定与血缘取设计记录（上下文包的 memory.record，DL-69）：引用一条写 <span data-note="<条目 id>">一句话</span>（如 data-note="d1"、"l2"），架构台悬停显示记录原文；记录里没有的不要编。',
   '已有图解（本段 html）时在它的基础上改：保留仍然成立的图，只改设计里变了的部分。',
 ]
 
