@@ -192,8 +192,10 @@ describe('L30 几何检查器', () => {
 // 拿掉它回到 34 / 24。上升待裁（波 5 报告）
 // 第二十二轮补丁（负责人 2026-11-08 走查）：自描述在侧栏下新增子模块「竖栏」（present.nav-tree.rail），布局代码未动——有代码事实的重合 36 → 37；
 // 把竖栏并回侧栏（不设子模块）即回到 36。上升待裁（21-patch-report）
+// 第二十三轮合并：草图面包屑从信息条挪到画布页头（R6，ADR-0067），自描述把 rel.v4.version-sketch / rel.v4.version-crumbs 的起点由「身份区」改为「面包屑」，
+// 布局代码未动——有代码事实的贴框 15 → 18；两条起点改回身份区即回到 15。上升待裁（90-final-report）
 const CEILING: Record<(typeof PROJECTS)[number], Counts> = {
-  'h5p-arch-desk': { overlap: 37, arrows: 3, crossNode: 3, labels: 0, hug: 15, onFrame: 0 },
+  'h5p-arch-desk': { overlap: 37, arrows: 3, crossNode: 3, labels: 0, hug: 18, onFrame: 0 },
   h5player: { overlap: 93, arrows: 1, crossNode: 2, labels: 0, hug: 18, onFrame: 0 },
   'media-web-player': { overlap: 23, arrows: 0, crossNode: 7, labels: 2, hug: 5, onFrame: 0 },
 }
