@@ -10,13 +10,25 @@
  * 只搬运与翻译，不解释上下文包与结构化块的含义（那在模型层 src/model/dialogue/）。
  */
 import { spawn, type ChildProcess } from 'node:child_process'
+import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
-import { AGENT_QUERY_TOOLS, createProtocolReader, type AgentBlock } from '../src/model'
+import {
+  AGENT_QUERY_TOOLS,
+  agentProfiles,
+  createProtocolReader,
+  localProfile,
+  type AgentBlock,
+  type AgentProfile,
+  type AgentSettings,
+  type DialogueMode,
+} from '../src/model'
 
 /** 推给页面的事件（页面侧 state/desk/dialogue.ts 的 AgentPush） */
 export type DialogueEvent =
   | { turn: string; type: 'text'; text: string }
-  | { turn: string; type: 'done'; blocks: AgentBlock[]; outcome?: unknown }
+  /** agent（DL-59）：这一轮实际用的模型（claude 起来时报的，没有时取配置）与推理强度（配置的；继承本机的为空） */
+  | { turn: string; type: 'done'; blocks: AgentBlock[]; outcome?: unknown; agent?: AgentProfile }
   | { turn: string; type: 'error'; message: string }
   | { turn: string; type: 'stopped'; reason: 'stopped' | 'timeout' }
 
@@ -28,7 +40,12 @@ export interface AgentConfig {
   /** 上下文包怎么给：json 原样、prompt 包一段说明（packPrompt） */
   input: 'json' | 'prompt'
   timeoutMs: number
+  /** DL-59：按模式的模型与推理强度（没写的继承本机设置）；只对 claude 生效，假 agent 收不到，但照样随「说完」报出 */
+  profiles?: Record<DialogueMode, AgentProfile>
 }
+
+/** DL-59：一个模式的配置 → claude 命令行参数（--model、--effort；没写的不传，继承本机设置） */
+export const profileArgs = (p: AgentProfile | undefined): string[] => [...(p?.model ? ['--model', p.model] : []), ...(p?.effort ? ['--effort', p.effort] : [])]
 
 export const DEFAULT_TIMEOUT_MS = 180_000
 
@@ -53,9 +70,13 @@ export function claudeArgs(deskRoot: string): string[] {
   ]
 }
 
-/** 命令从环境变量读：ARCH_AGENT_COMMAND（JSON 数组，相对路径按本包目录解析）、ARCH_AGENT_TIMEOUT_MS */
+/**
+ * 命令从环境变量读：ARCH_AGENT_COMMAND（JSON 数组，相对路径按本包目录解析）、ARCH_AGENT_TIMEOUT_MS；
+ * 模型与推理强度：ARCH_AGENT_MODEL / ARCH_AGENT_EFFORT（全部模式）、ARCH_AGENT_MODEL_ASK|EDIT|RENARRATE / ARCH_AGENT_EFFORT_…（单个模式，DL-59）
+ */
 export function agentConfigFromEnv(env: NodeJS.ProcessEnv, deskRoot: string): AgentConfig {
   const timeoutMs = Number(env.ARCH_AGENT_TIMEOUT_MS) > 0 ? Number(env.ARCH_AGENT_TIMEOUT_MS) : DEFAULT_TIMEOUT_MS
+  const profiles = agentProfiles(env)
   const custom = env.ARCH_AGENT_COMMAND ? (JSON.parse(env.ARCH_AGENT_COMMAND) as string[]) : null
   if (custom?.length) {
     const [command, ...args] = custom
@@ -65,9 +86,25 @@ export function agentConfigFromEnv(env: NodeJS.ProcessEnv, deskRoot: string): Ag
       protocol: 'thin',
       input: 'json',
       timeoutMs,
+      profiles,
     }
   }
-  return { command: 'claude', args: claudeArgs(deskRoot), protocol: 'claude', input: 'prompt', timeoutMs }
+  return { command: 'claude', args: claudeArgs(deskRoot), protocol: 'claude', input: 'prompt', timeoutMs, profiles }
+}
+
+/**
+ * DL-59：页面显示用的设置——各模式的配置，与本机 Claude Code 设置（~/.claude/settings.json，CLAUDE_CONFIG_DIR 可换目录）里的缺省模型与推理强度；
+ * 只取 model 与 effortLevel 两项，读不到为空
+ */
+export function agentSettings(config: AgentConfig, env: NodeJS.ProcessEnv = process.env): AgentSettings {
+  const dir = env.CLAUDE_CONFIG_DIR?.trim() || path.join(os.homedir(), '.claude')
+  let local: AgentProfile = {}
+  try {
+    local = localProfile(JSON.parse(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8')))
+  } catch {
+    /* 没有本机设置：都显示「本机缺省」 */
+  }
+  return { modes: config.profiles ?? { ask: {}, edit: {}, renarrate: {} }, local }
 }
 
 /** 不传任何密钥：名字像密钥、令牌、口令、凭据的环境变量一律去掉（claude 用它自己的登录态） */
@@ -77,13 +114,15 @@ export function safeEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 }
 
 /** claude 的 stream-json → 薄协议的行（文本里的 JSON 行原样当薄协议；散文按文本片段；``` 围栏丢掉） */
-export function claudeLines(raw: string): { lines: string[]; result?: { error: boolean; text?: string } } {
+export function claudeLines(raw: string): { lines: string[]; result?: { error: boolean; text?: string }; model?: string } {
   let obj: Record<string, unknown>
   try {
     obj = JSON.parse(raw) as Record<string, unknown>
   } catch {
     return { lines: [] }
   }
+  // DL-59：起来时的 init 报这一轮实际用的模型
+  if (obj.type === 'system' && obj.subtype === 'init') return { lines: [], ...(typeof obj.model === 'string' && obj.model ? { model: obj.model } : {}) }
   if (obj.type === 'assistant') {
     const content = ((obj.message as { content?: unknown[] } | undefined)?.content ?? []) as { type?: string; text?: string }[]
     const lines: string[] = []
@@ -112,6 +151,8 @@ export interface TurnStart {
   /** 对话会话（页面）的编号：同一会话同时只有一轮 */
   session: string
   turn: string
+  /** 这一轮的模式（DL-59：按模式取模型与推理强度；不给按「问」） */
+  mode?: DialogueMode
   /** 上下文包：json 模式原样发；prompt 模式发 promptText */
   pack: unknown
   promptText: string
@@ -178,7 +219,10 @@ export function createAgentRunner(config: AgentConfig, emit: (project: string, e
     const key = keyOf(t.project, t.session)
     if (running.has(key)) return { ok: false, error: '这个对话已有一轮在进行，先停止或等它说完' }
     if ([...running.values()].some(r => r.turn === t.turn && r.project === t.project)) return { ok: false, error: '轮次编号重复' }
-    const args = config.protocol === 'claude' ? [...config.args, ...(t.addDirs ?? []).flatMap(d => ['--add-dir', d])] : config.args
+    const profile = config.profiles?.[t.mode ?? 'ask']
+    const args = config.protocol === 'claude' ? [...config.args, ...profileArgs(profile), ...(t.addDirs ?? []).flatMap(d => ['--add-dir', d])] : config.args
+    /** DL-59：实际用的模型（claude 的 init 报的） */
+    let model: string | undefined
     const child = spawn(config.command, args, { cwd: t.cwd, env: safeEnv(process.env), detached: true, stdio: ['pipe', 'pipe', 'pipe'] })
     const r: Running = {
       project: t.project,
@@ -205,7 +249,13 @@ export function createAgentRunner(config: AgentConfig, emit: (project: string, e
         } catch (e) {
           return end(t.project, r, { turn: t.turn, type: 'error', message: `收尾失败：${e instanceof Error ? e.message : String(e)}` }, t.settled)
         }
-        end(t.project, r, { turn: t.turn, type: 'done', blocks, ...(outcome !== undefined ? { outcome } : {}) }, t.settled)
+        const used: AgentProfile = { ...((model ?? profile?.model) ? { model: model ?? profile?.model } : {}), ...(profile?.effort ? { effort: profile.effort } : {}) }
+        end(
+          t.project,
+          r,
+          { turn: t.turn, type: 'done', blocks, ...(outcome !== undefined ? { outcome } : {}), ...(Object.keys(used).length ? { agent: used } : {}) },
+          t.settled,
+        )
       }
       void settle()
     }
@@ -235,6 +285,7 @@ export function createAgentRunner(config: AgentConfig, emit: (project: string, e
         if (config.protocol === 'thin') onThin(raw)
         else {
           const c = claudeLines(raw)
+          if (c.model) model = c.model
           c.lines.forEach(onThin)
           if (c.result) {
             if (c.result.error)

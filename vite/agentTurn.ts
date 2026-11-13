@@ -137,6 +137,7 @@ export async function startTurn(
     project,
     session: body.session,
     turn: body.turn,
+    mode: body.mode,
     pack,
     promptText: packPrompt(pack),
     cwd,

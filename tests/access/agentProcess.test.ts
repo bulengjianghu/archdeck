@@ -2,9 +2,20 @@
  * agent 子进程管理（T1.1，DA-11，DL-18）：一律用假 agent 替身——正常一轮、超时视同停止、停止后无残留进程、崩溃出错误事件、坏块只丢自己（DA-12）；
  * 外加 claude stream-json 的适配与「不传密钥」。
  */
+import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { agentConfigFromEnv, claudeLines, createAgentRunner, safeEnv, type AgentConfig, type DialogueEvent } from '../../vite/agentProcess'
+import {
+  agentConfigFromEnv,
+  agentSettings,
+  claudeLines,
+  createAgentRunner,
+  profileArgs,
+  safeEnv,
+  type AgentConfig,
+  type DialogueEvent,
+} from '../../vite/agentProcess'
 
 const ROOT = path.resolve(import.meta.dirname, '../..')
 const FAKE = path.join(ROOT, 'scripts/agent/fake-agent.mjs')
@@ -180,5 +191,65 @@ describe('配置与边界', () => {
     const c = agentConfigFromEnv({}, ROOT)
     const mcp = JSON.parse(c.args[c.args.indexOf('--mcp-config') + 1]) as { mcpServers: { arch: { command: string; args: string[] } } }
     expect(mcp.mcpServers.arch).toMatchObject({ command: 'npm', args: ['--prefix', ROOT, 'run', '--silent', 'arch:mcp'] })
+  })
+})
+
+describe('DL-59 按模式配置模型与推理强度', () => {
+  it('环境变量：全部模式的缺省 + 单个模式覆盖；强度不在表里的忽略；假 agent 也带上配置', () => {
+    const cfg = agentConfigFromEnv(
+      { ARCH_AGENT_MODEL: 'opus', ARCH_AGENT_EFFORT: 'medium', ARCH_AGENT_MODEL_EDIT: 'claude-fable-5-2', ARCH_AGENT_EFFORT_ASK: 'turbo', ARCH_AGENT_EFFORT_RENARRATE: 'high' },
+      ROOT,
+    )
+    expect(cfg.profiles).toEqual({
+      ask: { model: 'opus', effort: 'medium' },
+      edit: { model: 'claude-fable-5-2', effort: 'medium' },
+      renarrate: { model: 'opus', effort: 'high' },
+    })
+    expect(agentConfigFromEnv({}, ROOT).profiles).toEqual({ ask: {}, edit: {}, renarrate: {} })
+    expect(agentConfigFromEnv({ ARCH_AGENT_COMMAND: '["node","x"]', ARCH_AGENT_EFFORT: 'low' }, ROOT).profiles?.ask).toEqual({ effort: 'low' })
+    expect(profileArgs({ model: 'opus', effort: 'high' })).toEqual(['--model', 'opus', '--effort', 'high'])
+    expect(profileArgs({})).toEqual([])
+  })
+
+  it('claude 子进程按这一轮的模式加 --model / --effort；「说完」报实际用的模型（init 报的）与配置的强度', async () => {
+    // 冒充 claude：先报 init，再把收到的命令行参数写进一张问答卡
+    const fake = [
+      "const argv = process.argv.slice(1).join(' ');",
+      "console.log(JSON.stringify({ type: 'system', subtype: 'init', model: 'claude-opus-5-5' }));",
+      "const card = JSON.stringify({ type: 'block', block: { kind: 'answer', parts: [{ text: argv }] } });",
+      "console.log(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: card }] } }));",
+      "console.log(JSON.stringify({ type: 'result', subtype: 'success', result: 'ok' }));",
+    ].join('\n')
+    const cfg: AgentConfig = {
+      command: process.execPath,
+      args: ['-e', fake, '--'],
+      protocol: 'claude',
+      input: 'prompt',
+      timeoutMs: 10_000,
+      profiles: { ask: {}, edit: { model: 'fable', effort: 'high' }, renarrate: {} },
+    }
+    const done = (mode: 'ask' | 'edit') =>
+      new Promise<DialogueEvent>(resolve => {
+        const runner = createAgentRunner(cfg, (_p, e) => e.type !== 'text' && resolve(e))
+        runner.start({ project: 'p', session: mode, turn: `t-${mode}`, mode, pack: {}, promptText: '?', cwd: ROOT })
+      })
+    const edit = await done('edit')
+    expect(edit.type === 'done' && edit.blocks[0].kind === 'answer' && edit.blocks[0].parts[0].text).toContain('--model fable --effort high')
+    expect(edit.type === 'done' && edit.agent).toEqual({ model: 'claude-opus-5-5', effort: 'high' })
+    const ask = await done('ask')
+    expect(ask.type === 'done' && ask.blocks[0].kind === 'answer' && ask.blocks[0].parts[0].text).not.toContain('--model')
+    expect(ask.type === 'done' && ask.agent).toEqual({ model: 'claude-opus-5-5' })
+  })
+
+  it('页面显示用的设置：各模式的配置 + 本机设置里的 model 与 effortLevel（只取这两项；读不到为空）', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'arch-claude-'))
+    fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({ effortLevel: 'medium', model: 'opus', permissions: { allow: ['x'] } }))
+    const cfg = agentConfigFromEnv({ ARCH_AGENT_EFFORT_EDIT: 'max' }, ROOT)
+    expect(agentSettings(cfg, { CLAUDE_CONFIG_DIR: dir })).toEqual({
+      modes: { ask: {}, edit: { effort: 'max' }, renarrate: {} },
+      local: { model: 'opus', effort: 'medium' },
+    })
+    expect(agentSettings(cfg, { CLAUDE_CONFIG_DIR: path.join(dir, 'none') }).local).toEqual({})
+    fs.rmSync(dir, { recursive: true, force: true })
   })
 })

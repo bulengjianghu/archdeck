@@ -2,7 +2,7 @@
  * 对外端口（DA-6、DA-11；设计 dialogue-layers 的「对外端口」）：对话与外界的边界——agent 传输端口与一轮请求、草图那一面，以及没注入时的空实现。
  * 不含任何实现（传输由 agent 通道同步 state/sync/agent.ts 实现，草图那一面由编辑分组给）。
  */
-import { type AgentBlock, type Anchor, type DialogueMode, type SketchContext } from '@/model'
+import { type AgentBlock, type AgentSettings, type Anchor, type DialogueMode, type SketchContext } from '@/model'
 import type { ProposalOutcome } from '../edit/changes'
 import type { AgentPush, ImageAttachment } from './state'
 
@@ -12,6 +12,8 @@ export interface AgentTransport {
   stop(project: string, turn: string): Promise<void>
   /** DL-51（收尾 S3）：设计里「改」一轮的提议卡结果随转录落盘（页面应用改动块之后才有）；没有实现时不落 */
   outcome?(project: string, record: { design: string; turn: string; outcome: ProposalOutcome }): Promise<void>
+  /** DL-59：各模式的模型与推理强度（与本机缺省）；没有实现或取不到时为 null，对话标签不显示 */
+  settings?(): Promise<AgentSettings | null>
   /** 订阅本项目的推送；返回取消订阅 */
   subscribe(project: string, cb: (e: AgentPush) => void): () => void
 }

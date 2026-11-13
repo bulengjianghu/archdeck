@@ -3,7 +3,7 @@
  * 锚点、视角、运行状态、排队的输入、草稿、模式与状态锁；只经纯转移函数 dialogueTransition 改变（换锚点时问「锚点」是否真的变了）。
  * 不发请求、不订阅推送、不派生显示数据。
  */
-import { type DiagramCheck, type AgentBlock, type Anchor, type DialogueMode, type TranscriptRecord } from '@/model'
+import { type DiagramCheck, type AgentBlock, type AgentProfile, type Anchor, type DialogueMode, type TranscriptRecord } from '@/model'
 import type { ProposalOutcome } from '../edit/changes'
 import { sameAnchor } from './anchor'
 
@@ -41,6 +41,8 @@ export type DialogueEntry =
       diagrams?: Record<number, DiagramCheck>
       /** DL-51：从设计目录恢复的一轮（提议卡只看不撤回，撤回看「改动」页签） */
       restored?: true
+      /** DL-59：这一轮实际用的模型与推理强度（接入层报的；继承本机的强度为空） */
+      agent?: AgentProfile
     }
   | { id: string; role: 'error'; anchor: Anchor; turn: string; message: string }
   | { id: string; role: 'stopped'; anchor: Anchor; turn: string; reason: 'stopped' | 'timeout' }
@@ -69,7 +71,7 @@ export interface DialogueState {
 /** 推送来的 agent 事件（接入层 agentProcess 的 DialogueEvent） */
 export type AgentPush =
   | { turn: string; type: 'text'; text: string }
-  | { turn: string; type: 'done'; blocks: AgentBlock[]; outcome?: TurnOutcome; diagrams?: Record<number, DiagramCheck> }
+  | { turn: string; type: 'done'; blocks: AgentBlock[]; outcome?: TurnOutcome; diagrams?: Record<number, DiagramCheck>; agent?: AgentProfile }
   | { turn: string; type: 'error'; message: string }
   | { turn: string; type: 'stopped'; reason: 'stopped' | 'timeout' }
 
@@ -94,6 +96,7 @@ export function transcriptEntries(
         blocks: res.blocks,
         restored: true,
         ...(r.outcome ? { outcome: r.outcome } : {}),
+        ...(res.agent ? { agent: res.agent } : {}),
         ...(Object.keys(checked).length ? { diagrams: checked } : {}),
       })
     } else if (res.type === 'error') out.push({ id: `r${k}e`, role: 'error', anchor, turn: r.turn, message: res.message })
@@ -222,6 +225,7 @@ export function dialogueTransition(s: DialogueState, a: DialogueAction): Dialogu
               blocks: e.blocks,
               ...(e.outcome ? { outcome: e.outcome } : {}),
               ...(e.diagrams && Object.keys(e.diagrams).length ? { diagrams: e.diagrams } : {}),
+              ...(e.agent ? { agent: e.agent } : {}),
             }
           : { id: `e${seq}`, role: 'error', anchor: lastAnchor(s), turn: e.turn, message: e.message }
       return next({ ...s, seq, transcript: [...s.transcript, entry] })

@@ -6,6 +6,7 @@
  * 输入框钉在底部：「只问」/「重讲」、贴图（粘贴或选文件）。只读对话会话、只发意图（desk.dialogue）。
  * 草图里（波 2，DA-6–DA-10）：「改 / 问」切换（「可改」/「只问」徽标）；AI 改完一轮出提议卡（动了哪几个号、牵动谁「按当前描述估」、撤回本轮）；
  * 梳理卡旁「按这张图起草」；问答卡「存为设计说明」。问答卡给了可画的方案时每个方案一个「画成设计稿」（DA-14、DL-58，第二十三轮）。
+ * 输入框上方「模式」一行显示这个模式用的模型与推理强度，每条回答末尾小字写这一轮实际用的（DA-15、DL-59，第二十三轮）。
  * 机制图（波 4 T4.0，DL-40–DL-43）：回答里的图块由 DiagramBlock 内联显示（被拒的只出原因），存为设计说明时随文字一起存。
  */
 import { computed, nextTick, ref, watch } from 'vue'
@@ -30,6 +31,11 @@ const isModule = computed(() => s.value.anchor.kind === 'module')
 const inSketch = computed(() => s.value.perspective === 'sketch')
 const mode = computed(() => (inSketch.value ? s.value.mode : isModule.value ? s.value.mode : 'ask'))
 const BADGE = { ask: '只问', renarrate: '只动讲法', edit: '可改' } as const
+/** DL-59：当前模式用的模型与推理强度 */
+const profile = computed(() => dlg.profile(mode.value))
+/** DL-59：一轮回答实际用的模型与强度（短写；继承本机的强度不写） */
+const usedText = (a: { model?: string; effort?: string } | undefined) =>
+  a ? [a.model?.replace(/^claude-/, ''), a.effort].filter(Boolean).join(' · ') : ''
 type Outcome = NonNullable<Extract<DialogueEntry, { role: 'agent' }>['outcome']>
 const proposal = (o: Outcome | undefined) => (o && 'kind' in o && o.kind === 'proposal' ? o : null)
 const renarrated = (o: Outcome | undefined) => (o && !('kind' in o) ? o : null)
@@ -313,6 +319,7 @@ const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '�
             </template>
           </div>
           <p v-if="!e.blocks.length && e.text" class="text plain">{{ e.text }}</p>
+          <p v-if="usedText(e.agent)" class="used muted" data-testid="agent-used">{{ usedText(e.agent) }}</p>
         </div>
         <div v-else-if="e.role === 'error'" class="msg error" data-testid="msg-error">{{ e.message }}（会话与描述不受影响，可重发）</div>
         <div v-else class="msg stopped" data-testid="msg-stopped">{{ STOP_TEXT[e.reason] }}</div>
@@ -353,6 +360,8 @@ const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '�
           </button>
         </template>
         <span class="badge" data-testid="mode-badge">{{ BADGE[mode] }}</span>
+        <!-- DA-15、DL-59：这个模式用的模型与推理强度 -->
+        <span v-if="profile" class="profile" data-testid="agent-profile" :title="profile.title">{{ profile.text }}</span>
         <!-- DL-34：设计已认可 / 已实现 / 已放弃时只能问 -->
         <span v-if="inSketch && s.lock" class="lock-note" data-testid="dialogue-lock">{{ s.lock }}</span>
         <span class="sp" />
@@ -717,6 +726,22 @@ const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '�
 
 .sp {
   flex: 1;
+}
+
+.profile {
+  margin-left: 4px;
+  font-size: 11px;
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.used {
+  margin: 2px 0 0;
+  font-size: 10.5px;
+  text-align: right;
 }
 
 .stop {

@@ -20,7 +20,12 @@ modules:
 
 async function setup() {
   let push: (e: AgentPush) => void = () => {}
-  const agent: AgentTransport = { turn: async () => ({ ok: true }), stop: async () => {}, subscribe: (_p, cb) => ((push = cb), () => {}) }
+  const agent: AgentTransport = {
+    turn: async () => ({ ok: true }),
+    stop: async () => {},
+    subscribe: (_p, cb) => ((push = cb), () => {}),
+    settings: async () => ({ modes: { ask: { model: 'claude-opus-5-5', effort: 'high' }, edit: {}, renarrate: {} }, local: {} }),
+  }
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:p*', component: { render: () => null } }] })
   await router.push('/?sel=m:core')
   const desk = createDeskState(
@@ -37,10 +42,10 @@ async function setup() {
   await desk.init()
   const wrapper = mount(DialogueDoc, { global: { provide: { [DESK_STATE as symbol]: desk }, plugins: [router] } })
   await flushPromises()
-  const answer = async (blocks: AgentBlock[]) => {
+  const answer = async (blocks: AgentBlock[], used?: { model?: string; effort?: 'high' }) => {
     desk.dialogue.send({ text: '为什么这样分？', mode: 'ask', images: [] })
     const run = desk.dialogue.state.value.run
-    push({ turn: run.status === 'running' ? run.turn : '', type: 'done', blocks })
+    push({ turn: run.status === 'running' ? run.turn : '', type: 'done', blocks, ...(used ? { agent: used } : {}) })
     await flushPromises()
   }
   return { desk, wrapper, answer }
@@ -125,5 +130,16 @@ describe('DL-58 画成设计稿（当前版本上）', () => {
     await btns[1].trigger('click')
     expect(newDesignRequest.value?.draw).toMatch(/^按「方案 B」画成设计稿：合成一块/)
     closeNewDesign()
+  })
+})
+
+describe('DL-59 模型与推理强度可见', () => {
+  it('输入框上方写当前模式的「模型 · 强度」；每条回答末尾小字写这一轮实际用的', async () => {
+    const { wrapper, answer } = await setup()
+    expect(wrapper.get('[data-testid="agent-profile"]').text()).toBe('opus-5-5 · high')
+    await answer([{ kind: 'answer', parts: [{ text: 'x' }] }])
+    expect(wrapper.find('[data-testid="agent-used"]').exists()).toBe(false)
+    await answer([{ kind: 'answer', parts: [{ text: 'y' }] }], { model: 'claude-opus-5-5', effort: 'high' })
+    expect(wrapper.get('[data-testid="agent-used"]').text()).toBe('opus-5-5 · high')
   })
 })

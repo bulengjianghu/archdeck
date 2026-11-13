@@ -42,7 +42,7 @@ import { historyOptions, readCommitMessage, readSourceHistory } from './readHist
 import { loadModel } from '../src/model'
 import { LEDGER_PAGE_LIMIT, governanceDir, readBaseline, readLedger } from './governanceStore'
 import type { CodeFactsSummary, FactsPayload, ModelIndex, ModuleRole, RuleKind, SourcePayload } from '../src/model'
-import { agentConfigFromEnv, createAgentRunner } from './agentProcess'
+import { agentConfigFromEnv, agentSettings, createAgentRunner } from './agentProcess'
 import { AGENT_EVENT, recordOutcome, startTurn } from './agentTurn'
 
 export const MODEL_CHANGED_EVENT = 'arch-model:changed'
@@ -104,7 +104,8 @@ export function archModelPlugin(options: { modelRoot: string; root: string }): P
         return tree
       }
       // DA-11：对话的子进程（命令、超时由环境变量配，缺省 claude 命令行）；输出经推送通道流到页面
-      const runner = createAgentRunner(agentConfigFromEnv(process.env, root), (project, e) =>
+      const agentConfig = agentConfigFromEnv(process.env, root)
+      const runner = createAgentRunner(agentConfig, (project, e) =>
         server.ws.send({ type: 'custom', event: AGENT_EVENT, data: { project, ...e } }),
       )
       server.httpServer?.on('close', () => runner.stopAll())
@@ -119,6 +120,8 @@ export function archModelPlugin(options: { modelRoot: string; root: string }): P
       }
       server.middlewares.use((req, res, next) => {
         const [url] = (req.url ?? '').split('?')
+        // DL-59：对话的模型与推理强度（各模式的配置与本机缺省），对话标签显示
+        if (url === '/agent/config' && req.method === 'GET') return json(res, agentSettings(agentConfig))
         const a = /^\/agent\/([^/]+)\/(turn|stop|outcome)$/.exec(url)
         if (!a) return next()
         if (req.method !== 'POST') return json(res, { error: '只接受 POST' }, 405)

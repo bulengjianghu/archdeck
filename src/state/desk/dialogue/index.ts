@@ -21,6 +21,9 @@ import {
   type Anchor,
   type Citation,
   type ModelIndex,
+  profileLabel,
+  type AgentSettings,
+  type DialogueMode,
 } from '@/model'
 import type { Selected } from '../../transition'
 import { anchorOf, anchorText } from './anchor'
@@ -171,6 +174,12 @@ export function createDialogue({ project, index, selection, step, perspective, t
     openTab()
     dispatch({ type: 'send', input: { text, mode: 'edit', images: [] } })
   }
+  /** DL-59：各模式的模型与推理强度（开发服务器的配置与本机缺省，打开时取一次） */
+  const settings = shallowRef<AgentSettings | null>(null)
+  void transport
+    .settings?.()
+    .then(x => (settings.value = x))
+    .catch(() => {})
   const unsubscribe = project ? transport.subscribe(project, event => dispatch({ type: 'event', event })) : () => {}
   return {
     state,
@@ -253,6 +262,8 @@ export function createDialogue({ project, index, selection, step, perspective, t
       return { kind: 'design', text, ...(a.kind === 'module' && a.module !== idx?.rootId ? { mount: a.module } : {}) }
     },
     drawPlan,
+    /** DL-59：对话标签上的一行「模型 · 强度」（某个模式的；取不到设置时为 null） */
+    profile: (mode: DialogueMode) => (settings.value ? profileLabel(mode, settings.value) : null),
     stop: () => dispatch({ type: 'stop' }),
     dispose: unsubscribe,
   }

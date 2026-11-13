@@ -29,7 +29,7 @@ export interface TranscriptRecord {
   turn: string
   request: { mode: DialogueMode; anchor: Anchor; text: string; images: { name: string; type: string; dataUrl: string }[] }
   result:
-    | { type: 'done'; blocks: import('./protocol').AgentBlock[] }
+    | { type: 'done'; blocks: import('./protocol').AgentBlock[]; agent?: import('./profile').AgentProfile }
     | { type: 'error'; message: string }
     | { type: 'stopped'; reason: 'stopped' | 'timeout' }
   /** DL-51（收尾 S3）：草图里「改」一轮的提议卡结果（页面应用改动块后补记一行，读回时按轮次并进来） */
