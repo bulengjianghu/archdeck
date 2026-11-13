@@ -232,8 +232,11 @@ test('SK-14–SK-19 主路径：导航树右键「在此设计」→ 对话框 �
     expect(saved.relations).toEqual(
       expect.arrayContaining([expect.objectContaining({ from: 'state.desk.session', to: c, type: 'commands', description: 'E2E 连线' })]),
     )
-    // 合并写入的下一层与推出结果相同：不写文件（X20、T1 裁决 5）
-    expect(fs.existsSync(path.join(box.dir, 'sketches/state.desk.session.yaml'))).toBe(false)
+    // ADR-0066（X7d、X7j）：来源与外界的关系不改指到合并结果，记精确成员、搬进下一层——下一层草图带着它们写出
+    const inner = sketchFile(box.dir, 'state.desk.session')
+    expect(inner.relations.length).toBeGreaterThan(0)
+    for (const r of inner.relations as { from: string; to: string }[]) expect([r.from, r.to].some(e => e.startsWith('state.desk.session.'))).toBe(true)
+    expect((saved.relations as { from: string; to: string }[]).filter(r => r.from === 'state.desk.session' || r.to === 'state.desk.session')).toHaveLength(1)
     const pos = saved.layout.modules['state.desk.session']
 
     // 刷新原样：位置、合并结果、关系与原则都在
