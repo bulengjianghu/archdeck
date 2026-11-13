@@ -37,8 +37,18 @@ export function blocked(state: ViewState, action: ViewAction): boolean {
   }
 }
 
+/** LY-7b（第二十三轮 R6）：草图画布上的框线节点（系统框、挂载点框、引用列框，ID 以 `frame:` 开头）是版式，不是模块 */
+export const isFrameId = (id: string) => id.startsWith('frame:')
+
 const badSelection = (s: Selection | null): boolean =>
-  s?.kind === 'file' || s?.kind === 'dep' || s?.kind === 'couple' || s?.kind === 'edge' || s?.kind === 'port' || s?.kind === 'cycle' || s?.kind === 'stratum'
+  s?.kind === 'file' ||
+  s?.kind === 'dep' ||
+  s?.kind === 'couple' ||
+  s?.kind === 'edge' ||
+  s?.kind === 'port' ||
+  s?.kind === 'cycle' ||
+  s?.kind === 'stratum' ||
+  (s?.kind === 'module' && isFrameId(s.id))
 
 /** X7a：只在草图版本上进入；进入时关闭场景、清掉文件选中，层次换成当前张的挂载点，保留仍在的模块与关系选中 */
 export function enterEdit(state: ViewState, ctx: TransitionContext, target: SketchTarget, level: string): TransitionResult {

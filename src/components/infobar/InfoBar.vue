@@ -1,17 +1,15 @@
 <script setup lang="ts">
 /**
  * 顶部信息条（F-60–F-63）：提交版本、设计轮次、草图（设计的草图与持久草图）共用，分三区——
- * 身份（kind 标签 + 名称 + 状态 chip；名称只出现这一次；草图下追加唯一一条面包屑「挂在：…」与「编辑中 ●」，#15）、
- * 动作（按模式，ActionZone）、对比（一个按钮弹层，CompareZone）。
- * 面包屑：desk.edit.breadcrumb，点一级 openMount（会话里没有时推出）；父级带 data-parent="1"，是升级的落点（画布拖动时检测，经 dragOverParent 高亮）。
+ * 身份（kind 标签 + 名称 + 状态 chip；名称只出现这一次；草图下追加「编辑中 ●」）、动作（按模式，ActionZone）、对比（一个按钮弹层，CompareZone）。
+ * 草图的面包屑在画布页头左上，与常规画布同一位置（LY-5b，第二十三轮 R6，ADR-0067；原在这里的「挂在：…」被挤得截断）。
  */
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import { isCommitVersion, isIntentVersion, isSketchVersion } from '@/model'
 import { useDesk } from '@/state/inject'
 import { DESIGN_STATUS_LABELS, intentName } from '../shared/labels'
 import ActionZone from './ActionZone.vue'
 import CompareZone from './CompareZone.vue'
-import { dragOverParent } from '../sketch/actions'
 
 const desk = useDesk()
 const v = desk.version
@@ -32,15 +30,6 @@ const who = computed(() => {
   return { name: d.value?.name ?? '', title: r.value?.date ? `${r.value.id} · ${r.value.date}` : '', chip: status }
 })
 const statusClass = computed(() => (mode === 'commit' || !d.value ? '' : d.value.status))
-/** #15：唯一一条面包屑（从根到当前张的挂载点）；最后一级是当前张，前一级是父级（升级落点） */
-const crumbs = computed(() => desk.edit.breadcrumb.value)
-const crumbNote = ref('')
-function go(mount: string) {
-  const r = desk.edit.openMount(mount)
-  if (r.ok) return
-  crumbNote.value = r.reason
-  setTimeout(() => crumbNote.value === r.reason && (crumbNote.value = ''), 3000)
-}
 const ready = computed(() => (mode === 'commit' ? !!c.value : !!d.value || isIntentVersion(v)))
 </script>
 
@@ -53,25 +42,6 @@ const ready = computed(() => (mode === 'commit' ? !!c.value : !!d.value || isInt
       <span v-if="mode === 'round' && r" class="chip rev" :title="latest ? '最新一轮' : '不是最新一轮'">{{ r.id }}{{ latest ? '' : ' · 非最新' }}</span>
       <span v-if="who.chip" class="chip" :class="statusClass">{{ who.chip }}</span>
       <template v-if="mode === 'sketch'">
-        <nav v-if="crumbs.length" class="mount" aria-label="草图面包屑">
-          <span class="muted">挂在：</span>
-          <template v-for="(x, i) in crumbs" :key="x.mount">
-            <span v-if="i" class="sep">›</span>
-            <button
-              v-if="i < crumbs.length - 1"
-              class="crumb"
-              :class="{ drop: dragOverParent && i === crumbs.length - 2, derived: !x.open }"
-              :data-crumb="x.mount"
-              :data-parent="i === crumbs.length - 2 ? '1' : undefined"
-              :title="i === crumbs.length - 2 ? '返回上一层；把节点拖到这里 = 升级到父层' : '返回这一层'"
-              @click="go(x.mount)"
-            >
-              {{ x.name }}
-            </button>
-            <strong v-else class="here" :data-crumb="x.mount">{{ x.name }}</strong>
-          </template>
-        </nav>
-        <span v-if="crumbNote" class="crumb-note" role="alert">{{ crumbNote }}</span>
         <span v-if="desk.edit.dirty.value" class="dirty" title="有未保存的改动">编辑中 ●</span>
         <!-- DA-6、ADR-0063 决策 10：AI 回合中画布只读 -->
         <!-- DL-34：设计已认可 / 已实现 / 已放弃时草图锁定（先于 AI 回合只读） -->
@@ -229,51 +199,6 @@ const ready = computed(() => (mode === 'commit' ? !!c.value : !!d.value || isInt
 .chip.implemented {
   color: var(--diff-added);
   background: var(--diff-added-soft);
-}
-
-.mount {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  min-width: 0;
-  /* 合并走查（1280 宽，认可提示出现时身份区被挤）：面包屑收窄时裁掉，不压到「编辑中 ●」上 */
-  overflow: hidden;
-  white-space: nowrap;
-  color: var(--text-2);
-}
-
-.sep {
-  color: var(--text-3);
-}
-
-.crumb {
-  font-size: 12.5px;
-  border: 1px solid transparent;
-  background: none;
-  padding: 1px 6px;
-  border-radius: 6px;
-  color: var(--accent);
-}
-
-.crumb.derived {
-  color: var(--text-2);
-}
-
-.crumb.drop {
-  border: 2px dashed var(--warning);
-  background: var(--warning-soft);
-}
-
-.here {
-  padding: 1px 4px;
-  color: var(--text);
-  font-weight: 600;
-}
-
-.crumb-note {
-  flex: none;
-  font-size: 12px;
-  color: var(--danger);
 }
 
 .dirty {
