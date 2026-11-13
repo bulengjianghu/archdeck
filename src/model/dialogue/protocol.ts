@@ -41,9 +41,22 @@ export interface AnswerPart {
   cites?: Citation[]
 }
 
+/**
+ * DL-57：问答卡里可以画的方案（DA-14）——label 是按钮上的短名（如「方案 C：按领域拆」），plan 是按这个方案要在草图上做什么（1–3 句）。
+ * 页面每个方案给一个「画成设计稿」，点了以「按方案画」作为「改」的一轮输入
+ */
+export interface AnswerOption {
+  label: string
+  plan: string
+}
+
+/** DL-57：一张问答卡至多几个可画的方案（多出的丢掉） */
+export const MAX_ANSWER_OPTIONS = 4
+
 export interface AnswerBlock {
   kind: 'answer'
   parts: AnswerPart[]
+  options?: AnswerOption[]
 }
 
 /** 梳理卡四组（DA-7）：对上 / 对不上 / 多（画了、代码里没有）/ 少（系统有、没画） */
@@ -160,7 +173,12 @@ export function parseBlock(raw: unknown): Parsed<AgentBlock> {
       parts.push({ text: p.text, ...(p.inferred === true ? { inferred: true } : {}), ...(cites.length ? { cites } : {}) })
     }
     if (!parts.length) return { ok: false, error: '问答卡的段都缺 text' }
-    return { ok: true, value: { kind: 'answer', parts } }
+    // DL-57：可画的方案——缺 label 或 plan 的那条丢掉，至多 MAX_ANSWER_OPTIONS 个
+    const options: AnswerOption[] = (Array.isArray(raw.options) ? raw.options : [])
+      .filter((o): o is AnswerOption => isObj(o) && isStr(o.label) && !!o.label.trim() && isStr(o.plan) && !!o.plan.trim())
+      .slice(0, MAX_ANSWER_OPTIONS)
+      .map(o => ({ label: o.label.trim(), plan: o.plan.trim() }))
+    return { ok: true, value: { kind: 'answer', parts, ...(options.length ? { options } : {}) } }
   }
   if (raw.kind === 'digest') {
     if (!isObj(raw.groups)) return { ok: false, error: '梳理卡缺 groups' }

@@ -104,3 +104,26 @@ describe('DL-52 没收下的块原位说明', () => {
     expect(bad[0].get('[data-testid="block-raw"] pre').text()).toContain('<svg')
   })
 })
+
+describe('DL-58 画成设计稿（当前版本上）', () => {
+  it('问答卡给了可画的方案：每个方案一个按钮；单击打开「新建设计 / 加到进行中的设计」，带着要画的那一轮输入', async () => {
+    const { newDesignRequest, closeNewDesign } = await import('../../src/components/edit/designHere')
+    closeNewDesign()
+    const { wrapper, answer } = await setup()
+    await answer([
+      {
+        kind: 'answer',
+        parts: [{ text: '两种分法。' }],
+        options: [
+          { label: '方案 A', plan: '拆成两块' },
+          { label: '方案 B', plan: '合成一块' },
+        ],
+      },
+    ])
+    const btns = wrapper.findAll('[data-testid="draw-option"]')
+    expect(btns.map(b => b.text())).toEqual(['画成设计稿 · 方案 A', '画成设计稿 · 方案 B'])
+    await btns[1].trigger('click')
+    expect(newDesignRequest.value?.draw).toMatch(/^按「方案 B」画成设计稿：合成一块/)
+    closeNewDesign()
+  })
+})

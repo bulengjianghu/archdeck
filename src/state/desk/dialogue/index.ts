@@ -14,6 +14,7 @@ import {
   diagramFence,
   diagramModules,
   diagramSvgReasons,
+  drawRequest,
   splitNoteDiagrams,
   type ExplainerRef,
   type AgentBlock,
@@ -162,6 +163,14 @@ export function createDialogue({ project, index, selection, step, perspective, t
     },
     { immediate: true },
   )
+  /** DL-58：在草图里以「改」发出画设计稿的一轮（先对齐视角与锚点，再切「改」、打开对话标签） */
+  function drawPlan(text: string) {
+    if (!sketch?.active()) return
+    dispatch({ type: 'setPerspective', perspective: perspective.value, anchor: anchorNow() })
+    dispatch({ type: 'setMode', mode: 'edit' })
+    openTab()
+    dispatch({ type: 'send', input: { text, mode: 'edit', images: [] } })
+  }
   const unsubscribe = project ? transport.subscribe(project, event => dispatch({ type: 'event', event })) : () => {}
   return {
     state,
@@ -220,6 +229,30 @@ export function createDialogue({ project, index, selection, step, perspective, t
         },
       })
     },
+    /**
+     * DA-14、DL-58：「画成设计稿」——第 entryId 条回答第 k 块问答卡的第 n 个方案。输入是「按方案画」加原问答（drawRequest）。
+     * 草图里能改：切到「改」、发出这一轮（AI 回合中照常排队）；设计锁定时不画（原因）；不在草图里：给出这一轮的输入与建议的挂载点
+     * （回答的锚点模块），由呈现层先「新建设计 / 选进行中的设计」，进入草图后经 drawPlan 发出。
+     */
+    draw(entryId: string, k: number, n: number): { kind: 'sent' } | { kind: 'design'; text: string; mount?: string } | { kind: 'refused'; reason: string } {
+      const s = state.value
+      const at = s.transcript.findIndex(e => e.id === entryId)
+      const entry = s.transcript[at]
+      const b = entry?.role === 'agent' ? entry.blocks[k] : undefined
+      const option = b?.kind === 'answer' ? b.options?.[n] : undefined
+      if (!entry || !b || b.kind !== 'answer' || !option) return { kind: 'refused', reason: '没有这个方案' }
+      const ask = [...s.transcript.slice(0, at)].reverse().find(e => e.role === 'user')
+      const text = drawRequest(option, ask?.role === 'user' ? ask.input.text : '', b.parts)
+      if (sketch?.active()) {
+        if (s.lock) return { kind: 'refused', reason: s.lock }
+        drawPlan(text)
+        return { kind: 'sent' }
+      }
+      const a = entry.anchor
+      const idx = index.value
+      return { kind: 'design', text, ...(a.kind === 'module' && a.module !== idx?.rootId ? { mount: a.module } : {}) }
+    },
+    drawPlan,
     stop: () => dispatch({ type: 'stop' }),
     dispose: unsubscribe,
   }

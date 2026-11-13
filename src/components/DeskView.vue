@@ -7,7 +7,7 @@
  * 「我在哪」（⚠、源码、版本胶囊）在画布左上角（TB-7）；回放胶囊浮在画布底部居中（CD-7）。每次进入项目创建一份独立的 DeskState，
  * 其 watch 都在本组件作用域内，离开项目时随组件销毁。
  */
-import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRouter } from 'vue-router'
 import { browserMemory, createDeskState, type ModelPayload } from '@/state/useDeskState'
 import { isCommitVersion, isIntentVersion, type VersionRef } from '@/model'
@@ -41,7 +41,7 @@ import { ask } from './edit/useEditDialog'
 import { confirmLeave } from './edit/leave'
 import SketchCanvas from './sketch/SketchCanvas.vue'
 import NewDesignDialog from './edit/NewDesignDialog.vue'
-import { closeNewDesign, newDesignRequest, takeSheet } from './edit/designHere'
+import { closeNewDesign, newDesignRequest, takeDraw, takeSheet } from './edit/designHere'
 
 const props = defineProps<{ project: string; design?: string; revision?: string; commit?: string; base?: string; intent?: string }>()
 const router = useRouter()
@@ -110,9 +110,13 @@ if (props.design)
     () => desk.edit.active.value,
     on => {
       const m = on ? takeSheet(props.design!) : null
-      if (!m) return
-      const r = desk.edit.openMount(m)
-      if (!r.ok) desk.edit.notice.value = `没能切到挂在「${m}」上的草图：${r.reason}`
+      if (m) {
+        const r = desk.edit.openMount(m)
+        if (!r.ok) desk.edit.notice.value = `没能切到挂在「${m}」上的草图：${r.reason}`
+      }
+      // DL-58：从问答卡「画成设计稿」过来的——进入草图（切到那一张）后以「改」发出那一轮
+      const draw = on ? takeDraw(props.design!) : null
+      if (draw) void nextTick(() => desk.dialogue.drawPlan(draw))
     },
     { immediate: true },
   )
@@ -343,7 +347,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
     <GuideDialog v-if="guideOpen" :section="guideSection" @close="guideOpen = false" />
     <EditDialog />
     <!-- F-10：「在此设计」（侧栏模块树、模型画布节点右键、描述标签）打开的新建设计对话框 -->
-    <NewDesignDialog v-if="newDesignRequest" :mount="newDesignRequest.mount" @close="closeNewDesign" />
+    <NewDesignDialog v-if="newDesignRequest" :mount="newDesignRequest.mount" :draw="newDesignRequest.draw" @close="closeNewDesign" />
   </div>
 </template>
 

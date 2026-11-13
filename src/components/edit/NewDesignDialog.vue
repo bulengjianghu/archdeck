@@ -5,14 +5,16 @@
  * 仓库 HEAD 并从那一版描述复制（05 裁决 3）；创建后打开新设计的草图（进入草图画布）。
  * 有草稿设计（status: draft、有草图）时多一个选项「加到设计 <名>」（T2b 裁决 6）：不新建，打开那个设计的草图并切到挂在这个模块上的一张
  * （会话里没有时按基线推出，改了才在保存时写出）。
+ * 从问答卡「画成设计稿」打开时（DA-14、DL-58）：题头说明「建好 / 选好后按方案画」，进入草图后由项目视图以「改」发出那一轮。
  */
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ROOT_MOUNT } from '@/model'
 import { useDesk } from '@/state/inject'
-import { requestSheet } from './designHere'
+import { requestDraw, requestSheet } from './designHere'
 
-const props = defineProps<{ mount?: string }>()
+/** draw（DL-58）：从问答卡「画成设计稿」过来——建好 / 选好设计后进入草图，以「改」发出这一轮 */
+const props = defineProps<{ mount?: string; draw?: string }>()
 const emit = defineEmits<{ close: [] }>()
 const desk = useDesk()
 const router = useRouter()
@@ -68,6 +70,7 @@ const valid = computed(() => (adding.value ? usable(mount.value) : idOk.value &&
 
 function addTo() {
   requestSheet(target.value, mount.value)
+  if (props.draw) requestDraw(target.value, props.draw)
   emit('close')
   void router.push({ name: 'design', params: { project: desk.project!, design: target.value, revision: 'sketch' } })
 }
@@ -79,6 +82,7 @@ async function create() {
   const r = await desk.edit.createDesign({ id: id.value.trim(), name: name.value.trim(), goal: goal.value.trim() || undefined, mount: mount.value })
   busy.value = false
   if (!r.ok) return void (error.value = r.error)
+  if (props.draw) requestDraw(id.value.trim(), props.draw)
   emit('close')
   void router.push({ name: 'design', params: { project: desk.project!, design: id.value.trim(), revision: 'sketch' } })
 }
@@ -88,6 +92,7 @@ async function create() {
   <div class="mask" role="dialog" aria-modal="true" aria-label="新建设计" @click.self="emit('close')" @keydown.esc="emit('close')">
     <form class="box" @submit.prevent="create">
       <h3>{{ mount === ROOT_MOUNT ? '改骨架：新建设计' : '新建设计' }}</h3>
+      <p v-if="draw" class="draw-note" data-testid="draw-note">建好或选好设计后，进入草图按方案画（AI 的「改」，可撤回）</p>
       <div v-if="drafts.length" class="into" role="radiogroup" aria-label="新建或加到已有设计">
         <label class="row"><input v-model="into" type="radio" value="new" name="design-into" /> 新建设计</label>
         <label class="row">
@@ -133,6 +138,12 @@ async function create() {
 </template>
 
 <style scoped>
+.draw-note {
+  margin: -4px 0 8px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
 .mask {
   position: fixed;
   inset: 0;

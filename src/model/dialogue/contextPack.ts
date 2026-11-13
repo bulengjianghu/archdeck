@@ -8,7 +8,7 @@ import { explainerOf } from '../explainer/lookup'
 import type { ModelIndex, SketchDef } from '../types'
 import { PATCH_KEYS } from '../changes/ops'
 import { DIAGRAM_LIMITS } from './diagram'
-import { CITE_FIELDS } from './protocol'
+import { CITE_FIELDS, MAX_ANSWER_OPTIONS } from './protocol'
 
 /** 锚点（DA-2）：下一句话带着哪个模块 / 哪一步；没有选中时为 none */
 export type Anchor =
@@ -192,7 +192,8 @@ export const ANSWER_STYLE = [
 const OUTPUT = {
   ask: [
     '一行一个 JSON：{"type":"text","text":…} 文本片段、{"type":"block","block":…} 结构化块、{"type":"done"} 结束。',
-    `问答卡：{"kind":"answer","parts":[{"text":…,"cites":[{"module":…,"field":…}],"inferred":true?}]}；field 取 ${CITE_FIELDS.join(' / ')}，原文由架构台填，不要抄写；推断出来的段写 inferred: true。`,
+    `问答卡：{"kind":"answer","parts":[{"text":…,"cites":[{"module":…,"field":…}],"inferred":true?}],"options":[{"label":…,"plan":…}]?}；field 取 ${CITE_FIELDS.join(' / ')}，原文由架构台填，不要抄写；推断出来的段写 inferred: true。`,
+    `可画的方案（options）：回答里给了方案或建议、而且能画到草图上（拆分、合并、改名、搬移、加减关系）时，每个方案写一条 {"label":"方案 A：一句短名","plan":"按这个方案要在草图上做什么，1–3 句，写清模块与关系"}，至多 ${MAX_ANSWER_OPTIONS} 条；页面给每条一个「画成设计稿」按钮，人点了就切到「改」照 plan 画（草图的每一轮都能撤回，所以宁可早画，不要长篇论证）。纯解释、没有可画改动的回答不写 options。`,
     '收到图片时回梳理卡：{"kind":"digest","groups":{"matched":[],"mismatched":[],"extra":[],"missing":[]}}，条目 {"label":…,"modules":[…]?,"note":…?,"uncertain":true?}——对上的 / 一个框对应代码里多个模块的 / 画了但代码里没有依赖的 / 系统有而没画的。',
     ...DIAGRAM_OUTPUT,
   ],

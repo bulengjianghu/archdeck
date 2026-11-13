@@ -5,13 +5,14 @@
  * 折叠成一行「模块 · 字段」（模块名单击定位、「原文」展开），推断段在段首标「推断」；梳理卡与照片并排、四组、不确定标记；重讲的结果卡（落了 / 被拒的原因）；AI 回合中的状态提示与停止；
  * 输入框钉在底部：「只问」/「重讲」、贴图（粘贴或选文件）。只读对话会话、只发意图（desk.dialogue）。
  * 草图里（波 2，DA-6–DA-10）：「改 / 问」切换（「可改」/「只问」徽标）；AI 改完一轮出提议卡（动了哪几个号、牵动谁「按当前描述估」、撤回本轮）；
- * 梳理卡旁「按这张图起草」；问答卡「存为设计说明」。
+ * 梳理卡旁「按这张图起草」；问答卡「存为设计说明」。问答卡给了可画的方案时每个方案一个「画成设计稿」（DA-14、DL-58，第二十三轮）。
  * 机制图（波 4 T4.0，DL-40–DL-43）：回答里的图块由 DiagramBlock 内联显示（被拒的只出原因），存为设计说明时随文字一起存。
  */
 import { computed, nextTick, ref, watch } from 'vue'
 import { useDesk } from '@/state/inject'
 import type { CiteView, DialogueEntry, ImageAttachment } from '@/state/desk/dialogue'
 import Markdown from '@/components/panel/Markdown.vue'
+import { canDesignAt, openNewDesign } from '@/components/edit/designHere'
 import DiagramBlock from './DiagramBlock.vue'
 import ProposalCard from './ProposalCard.vue'
 
@@ -65,6 +66,18 @@ async function saveNote(e: Extract<DialogueEntry, { role: 'agent' }>, k: number)
   const withDiagrams = [text, ...dlg.diagramFences(e)].join('\n\n')
   const r = await desk.notes.save({ title, text: withDiagrams, ...(e.anchor.kind === 'module' ? { module: e.anchor.module } : {}) })
   saved.value = { ...saved.value, [`${e.id}:${k}`]: r.ok ? '已存为设计说明' : `没存成：${r.error}` }
+}
+
+/**
+ * DA-14、DL-58：「画成设计稿」——草图里（未锁定）直接以「改」发出；当前版本上先「新建设计 / 加到进行中的设计」，进入草图后发出；
+ * 别的版本（设计的展开轮、提交）上不给按钮
+ */
+const canDraw = computed(() => (inSketch.value ? !s.value.lock : !desk.version))
+const drawNote = ref<Record<string, string>>({})
+function draw(e: Extract<DialogueEntry, { role: 'agent' }>, k: number, n: number) {
+  const r = dlg.draw(e.id, k, n)
+  if (r.kind === 'design') openNewDesign(r.mount && canDesignAt(desk, r.mount) ? r.mount : undefined, r.text)
+  drawNote.value = { ...drawNote.value, [`${e.id}:${k}`]: r.kind === 'refused' ? r.reason : '' }
 }
 
 const anchorLabel = (a: Anchor) => dlg.anchorText(a)
@@ -206,6 +219,21 @@ const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '�
                   </li>
                 </ul>
               </div>
+              <!-- DA-14、DL-58：可画的方案，每个一个「画成设计稿」 -->
+              <p v-if="b.options?.length && canDraw" class="card-actions options" data-testid="answer-options">
+                <button
+                  v-for="(o, n) in b.options"
+                  :key="n"
+                  class="opt"
+                  data-testid="draw-option"
+                  :title="`画成设计稿：${o.plan}`"
+                  :disabled="running && !inSketch"
+                  @click="draw(e, k, n)"
+                >
+                  画成设计稿 · {{ o.label }}
+                </button>
+                <span v-if="drawNote[`${e.id}:${k}`]" class="muted">{{ drawNote[`${e.id}:${k}`] }}</span>
+              </p>
               <p v-if="inSketch && desk.notes.design" class="card-actions">
                 <span v-if="saved[`${e.id}:${k}`]" class="muted" data-testid="note-saved">{{ saved[`${e.id}:${k}`] }}</span>
                 <button v-else class="link" data-testid="save-note" title="存为设计说明：挂在设计下，标「目标态 · 未实现」" @click="saveNote(e, k)">
@@ -383,6 +411,25 @@ const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '�
   gap: 10px;
   align-items: center;
   font-size: 12px;
+}
+
+.options {
+  flex-wrap: wrap;
+}
+
+.opt {
+  padding: 2px 10px;
+  border: 1px solid var(--accent);
+  border-radius: 12px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.opt:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .dialogue {
