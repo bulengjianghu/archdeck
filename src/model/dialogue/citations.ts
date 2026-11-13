@@ -1,6 +1,6 @@
 /**
  * 问答卡的引用（DA-3，DL-13）：AI 只写 `{模块, 字段}`，原文由架构台从描述填——AI 抄错、编造的原文进不了卡片。
- * 模块不存在、字段在描述里是空的 → 解析失败，卡片上标「引用无效」，不替 AI 补。
+ * 模块不存在、字段在描述里是空的 → 解析失败，这条引用不显示（DA-12），不替 AI 补。
  */
 import { invariantsOf, summaryOf } from '../contract'
 import { explainerOf } from '../explainer/lookup'
@@ -12,6 +12,12 @@ export const CITE_FIELD_LABELS: Record<Citation['field'], string> = {
   responsibility: '职责',
   invariants: '不变式',
   principle: '原则',
+  abstraction: '切分原则',
+  includes: '包含',
+  excludes: '不包含',
+  dataStructures: '数据结构',
+  provides: '提供',
+  codeRefs: '代码位置',
   interfaces: '接口',
   relations: '关系',
   explainer: '题解',
@@ -36,6 +42,14 @@ export function resolveCitation(index: ModelIndex, cite: Citation): ResolvedCita
       return ok(m ? invariantsOf(m).map(i => i.text).join('；') : null)
     case 'principle':
       return ok(m ? (m.principle ?? m.abstraction) : null)
+    case 'abstraction':
+      return ok(m ? (m.abstraction ?? m.principle) : null)
+    case 'includes':
+    case 'excludes':
+    case 'dataStructures':
+    case 'provides':
+    case 'codeRefs':
+      return ok(m?.[cite.field]?.join('；'))
     case 'interfaces':
       return ok(
         [...index.interfaces.values()]

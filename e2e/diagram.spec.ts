@@ -60,17 +60,20 @@ test('DL-40–DL-43 草图里：画一张图讲拆分后怎么运作——卡上
   }
 })
 
-test('DL-41 不合格的图（脚本、外链、不存在的模块）：整块拒绝，卡上只有文字与拒绝原因', async ({ page }) => {
+test('DL-41 不合格的图（脚本、外链）：只拒这一块，卡上只有文字与拒绝原因，原文可展开（DA-12）', async ({ page }) => {
   const { restore } = await sketchOn(page, 'zz-e2e-w4-diagram-bad')
   try {
     await say(page, '#diagram-bad 画一张图')
     const msg = dialogue(page).getByTestId('msg-agent')
     await expect(msg.getByTestId('answer-card')).toContainText('文字照常显示')
     const rejected = msg.getByTestId('diagram-rejected')
-    await expect(rejected).toContainText('图被拒')
+    await expect(rejected).toContainText('这张图没画出来')
     await expect(rejected).toContainText('<script>')
     await expect(rejected).toContainText('https://example.com/x.png')
-    await expect(rejected).toContainText('no.such.module')
+    // DA-12：对不上的模块不再是拒绝的原因；原文可展开看
+    await expect(rejected.locator('ul')).not.toContainText('no.such.module')
+    await rejected.getByTestId('diagram-raw').locator('summary').click()
+    await expect(rejected.getByTestId('diagram-raw')).toContainText('no.such.module')
     await expect(msg.getByTestId('diagram')).toHaveCount(0)
     await expect(msg.locator('iframe')).toHaveCount(0)
   } finally {

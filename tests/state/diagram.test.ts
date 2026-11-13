@@ -73,7 +73,9 @@ describe('DL-41 回答到达那一刻检查机制图块', () => {
     const bad = d.diagram(e, 2)!
     expect(bad.ok).toBe(false)
     expect(!bad.ok && bad.reasons.join()).toContain('<script>')
-    expect(!bad.ok && bad.reasons.join()).toContain('ghost')
+    expect(!bad.ok && bad.reasons.join()).not.toContain('ghost')
+    // DA-12：被拒的原文可展开看
+    expect(!bad.ok && bad.source).toContain('<script>')
     // 只有合格的图进设计说明
     expect(d.diagramFences(e)).toHaveLength(1)
     expect(d.diagram(e, 0)).toBeNull()
@@ -83,7 +85,9 @@ describe('DL-41 回答到达那一刻检查机制图块', () => {
     const sheet = new Set(['p', 'p.session'])
     const { d, answer } = harness(sketchPort(sheet))
     const e = answer([ANSWER, good(['p.session']), good(['p.a'])])
-    expect(e).toMatchObject({ diagrams: { 1: { ok: true }, 2: { ok: false, reasons: ['data-arch 指向的模块不存在：p.a'] } } })
+    // DA-12：当前张上没有的框不拒整张图，只不给引用
+    expect(e).toMatchObject({ diagrams: { 1: { ok: true }, 2: { ok: true, modules: [], unknown: ['p.a'] } } })
+    expect(d.diagram(e, 2)).toMatchObject({ ok: true, refs: {} })
     const v = d.diagram(e, 1)!
     expect(v.ok && v.refs['p.session']).toEqual({ name: '会话', summary: null, invariants: [], explainer: false })
     // 框后来被删掉：检查结果不变（仍显示），引用不再给（显示时删除线，EX-2）

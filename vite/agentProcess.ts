@@ -4,13 +4,14 @@
  *   工作目录 = 被描述项目的源码根，--add-dir 只加架构台目录（与贴图的临时目录）；环境变量里像密钥的一律不传（safeEnv）。
  *   ARCH_AGENT_COMMAND（JSON 数组）换成别的命令（测试用假 agent：scripts/agent/fake-agent.mjs），它说薄协议、收 JSON 上下文包。
  * - 一个对话会话（一个页面，轮次编号的前缀）同时只有一轮，不同页面互不阻塞；超时（ARCH_AGENT_TIMEOUT_MS，缺省 180s）视同停止；停止 = 终止整个进程组、这一轮什么都不落；
- *   非零退出 = 崩溃，出错误事件；不合法的产出（薄协议之外的行、不合法的结构化块）整轮拒绝。
+ *   非零退出 = 崩溃，出错误事件；不合法的产出只丢自己（DA-12、ADR-0065）：坏块与不是协议的行由逐行读法（reader.ts）记成 invalid 块、原位说明，其余照常；
+ *   改动块里的单条操作由页面逐条判（splitEditBlock），接入层不再整块拒绝。
  * - 结构化块攒到「done」才一次性交出（一轮一步，DL-1）；文本片段随到随推。
  * 只搬运与翻译，不解释上下文包与结构化块的含义（那在模型层 src/model/dialogue/）。
  */
 import { spawn, type ChildProcess } from 'node:child_process'
 import path from 'node:path'
-import { AGENT_QUERY_TOOLS, parseBlock, parseEventLine, validateEditBlock, type AgentBlock } from '../src/model'
+import { AGENT_QUERY_TOOLS, createProtocolReader, type AgentBlock } from '../src/model'
 
 /** 推给页面的事件（页面侧 state/desk/dialogue.ts 的 AgentPush） */
 export type DialogueEvent =
@@ -193,7 +194,6 @@ export function createAgentRunner(config: AgentConfig, emit: (project: string, e
     let buf = ''
     let doneSeen = false
 
-    const reject = (why: string) => end(t.project, r, { turn: t.turn, type: 'error', message: `产出不合法，整轮拒绝：${why}` }, t.settled)
     const finish = () => {
       if (doneSeen || r.ended) return
       doneSeen = true
@@ -209,22 +209,21 @@ export function createAgentRunner(config: AgentConfig, emit: (project: string, e
       }
       void settle()
     }
+    const reader = createProtocolReader()
+    const onEvents = (events: ReturnType<typeof reader.feed>) => {
+      for (const ev of events) {
+        if (r.ended || doneSeen) return
+        if (ev.type === 'text') emit(t.project, { turn: t.turn, type: 'text', text: ev.text })
+        else if (ev.type === 'block') blocks.push(ev.block)
+        else {
+          onEvents(reader.end())
+          finish()
+        }
+      }
+    }
     const onThin = (line: string) => {
       if (r.ended || doneSeen) return
-      const ev = parseEventLine(line)
-      if (!ev) return
-      if (!ev.ok) return reject(ev.error)
-      if (ev.value.type === 'text') emit(t.project, { turn: t.turn, type: 'text', text: ev.value.text })
-      else if (ev.value.type === 'block') {
-        const b = parseBlock(ev.value.block)
-        if (!b.ok) return reject(b.error)
-        // DL-21：改动块里每条操作再过编辑操作族的形状校验（AI 不许出位置类与恢复类），不合法整轮拒绝
-        if (b.value.kind === 'edit') {
-          const ops = validateEditBlock(b.value)
-          if (!ops.ok) return reject(ops.error)
-        }
-        blocks.push(b.value)
-      } else finish()
+      onEvents(reader.feed(line))
     }
     child.stdout!.setEncoding('utf8')
     child.stdout!.on('data', (chunk: string) => {
@@ -245,7 +244,10 @@ export function createAgentRunner(config: AgentConfig, emit: (project: string, e
                 { turn: t.turn, type: 'error', message: `claude 出错：${c.result.text ?? (stderr.trim().split('\n').pop() || '未知原因')}` },
                 t.settled,
               )
-            else finish()
+            else {
+              onEvents(reader.end())
+              finish()
+            }
           }
         }
       }

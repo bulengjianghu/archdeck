@@ -40,7 +40,15 @@ export interface TranscriptRecord {
  * DA-8、DL-51：提议卡的结果——这一轮动了哪几个号、牵动谁（按当前描述估）；没落时为原因。页面算出后随转录落盘
  */
 export type TranscriptProposal =
-  | { kind: 'proposal'; applied: true; round: number; numbers: number[]; impact: { modules: number; scenarios: number; fresh: boolean } }
+  | {
+      kind: 'proposal'
+      applied: true
+      round: number
+      numbers: number[]
+      impact: { modules: number; scenarios: number; fresh: boolean }
+      /** DA-12：改动块里没收下的单条（「第 n 条：原因」），其余照常落了 */
+      skipped?: string[]
+    }
   | { kind: 'proposal'; applied: false; reasons: string[] }
 
 /** DL-51：转录里补记的提议卡结果是否合格（接入层落盘前、读回时各判一次） */
@@ -50,6 +58,7 @@ export function isTranscriptProposal(x: unknown): x is TranscriptProposal {
   if (o.kind !== 'proposal') return false
   if (o.applied === false) return Array.isArray(o.reasons) && o.reasons.every(r => typeof r === 'string')
   if (o.applied !== true || typeof o.round !== 'number' || !Array.isArray(o.numbers) || !o.numbers.every(n => typeof n === 'number')) return false
+  if (o.skipped !== undefined && !(Array.isArray(o.skipped) && o.skipped.every(r => typeof r === 'string'))) return false
   const i = o.impact as Record<string, unknown> | undefined
   return !!i && typeof i.modules === 'number' && typeof i.scenarios === 'number' && typeof i.fresh === 'boolean'
 }
@@ -161,11 +170,12 @@ export const AGENT_QUERIES = [
   '源码与描述用 Read / Grep / Glob 读（工作目录限定在被描述项目与架构台目录）',
 ]
 
-/** DL-40：机制图块的约定（「问」与「改」都带；「重讲」不带——题解本身就是图） */
+/** DL-40、DL-53：机制图块的约定（「问」与「改」都带；「重讲」不带——题解本身就是图）。SVG 不进 JSON：块后面紧跟原样 SVG 段，免得手工转义写错 */
 const DIAGRAM_OUTPUT = [
-  `机制图块：用户要图，或讲拆分 / 合并之后怎么运作时，在问答卡之外再给一块 {"kind":"diagram","svg":"<svg …>…</svg>","caption":"一句说明"}——一张自包含的内联 SVG：必须写 viewBox，宽不超过 ${DIAGRAM_LIMITS.width}（资料区一列），宽高比在 1:${DIAGRAM_LIMITS.ratio} 到 ${DIAGRAM_LIMITS.ratio}:1，不超过 ${DIAGRAM_LIMITS.bytes / 1024} KB；不许 <script>、on… 事件属性、javascript:、外部链接与 <foreignObject>；颜色用 currentColor 或写死的中性色。`,
-  '图里的模块用 data-arch="<模块 ID>" 标出（单击在画布上选中），ID 必须在描述里（草图里：在当前张 sketch.current 里或就是挂载点）；不合格的图整块被拒，文字照常显示。',
-  '示例（一行）：{"type":"block","block":{"kind":"diagram","caption":"拆分后命令先进会话、再由施用者落盘","svg":"<svg xmlns=\\"http://www.w3.org/2000/svg\\" viewBox=\\"0 0 400 120\\"><g data-arch=\\"<模块 ID>\\"><rect x=\\"10\\" y=\\"30\\" width=\\"140\\" height=\\"60\\" rx=\\"8\\" fill=\\"none\\" stroke=\\"currentColor\\"/><text x=\\"80\\" y=\\"65\\" text-anchor=\\"middle\\" fill=\\"currentColor\\">会话</text></g></svg>"}}',
+  `机制图块：用户要图，或讲拆分 / 合并之后怎么运作时，在问答卡之外再给一块机制图——先一行 {"type":"block","block":{"kind":"diagram","caption":"一句说明"}}（不写 svg 字段），紧接着下一行起原样写 SVG（不转义、不加围栏，可以多行，以 <svg 开头、</svg> 结尾）。SVG 必须写 viewBox，宽不超过 ${DIAGRAM_LIMITS.width}（资料区一列），宽高比在 1:${DIAGRAM_LIMITS.ratio} 到 ${DIAGRAM_LIMITS.ratio}:1，不超过 ${DIAGRAM_LIMITS.bytes / 1024} KB；不许 <script>、on… 事件属性、javascript:、外部链接与 <foreignObject>；颜色用 currentColor 或写死的中性色。`,
+  '图里的模块用 data-arch="<模块 ID>" 标出（单击在画布上选中），ID 取描述里的（草图里：当前张 sketch.current 里的或挂载点）；对不上的只当普通图形。不合格的图只丢这一块，文字照常显示。',
+  '示例（两行）：{"type":"block","block":{"kind":"diagram","caption":"拆分后命令先进会话、再由施用者落盘"}}',
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 120"><g data-arch="<模块 ID>"><rect x="10" y="30" width="140" height="60" rx="8" fill="none" stroke="currentColor"/><text x="80" y="65" text-anchor="middle" fill="currentColor">会话</text></g></svg>',
 ]
 
 const OUTPUT = {

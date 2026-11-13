@@ -239,7 +239,7 @@ test('用例 8、DL-30、DL-6：起点与模型画布同一层的摆法一致；
   }
 })
 
-test('改 / 问切换、DL-21：「问」只回答不改图；AI 想挪已有的框整轮拒绝；存为设计说明——预览标签标「目标态 · 未实现」、设计面板有条目', async ({ page }) => {
+test('改 / 问切换、DL-21：「问」只回答不改图；AI 想挪已有的框——那一条不收、列进提议卡（DA-12）；存为设计说明——预览标签标「目标态 · 未实现」、设计面板有条目', async ({ page }) => {
   const { restore } = await sketchOn(page, 'zz-e2e-w2-ask')
   try {
     await dialogue(page).getByRole('button', { name: '问', exact: true }).click()
@@ -261,12 +261,13 @@ test('改 / 问切换、DL-21：「问」只回答不改图；AI 想挪已有的
     await page.locator('.vue-flow__pane').click({ position: { x: 5, y: 5 } })
     await openSketchPanel(page)
     await expect(page.getByTestId('design-notes')).toContainText('为什么这样分')
-    // 回到「改」：AI 想挪已有的框——整轮拒绝，什么都不落
+    // 回到「改」：AI 想挪已有的框——那一条不收（这一块只有这一条，什么都不落），提议卡列出原因
     await dock(page).locator('.tab', { hasText: '对话' }).click()
     await dialogue(page).getByRole('button', { name: '改', exact: true }).click()
     await expect(dialogue(page).getByTestId('mode-badge')).toHaveText('可改')
     await say(page, '#move-boxes 挪一挪')
-    await expect(dialogue(page).getByTestId('msg-error')).toContainText('moveNode', { timeout: LOAD_BUDGET })
+    await expect(cards(page)).toContainText('moveNode', { timeout: LOAD_BUDGET })
+    await expect(dialogue(page).getByTestId('msg-error')).toHaveCount(0)
     await expect(page.locator('.info-bar .dirty')).toHaveCount(0)
   } finally {
     await restore()

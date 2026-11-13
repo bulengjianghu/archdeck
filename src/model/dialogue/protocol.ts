@@ -2,13 +2,31 @@
  * agent 的薄协议（DL-11，ADR-0063 §7.1）：子进程的输出只认三种事件，一行一个 JSON——
  * `{ type: 'text', text }` 文本片段（流式显示，不落）、`{ type: 'block', block }` 结构化块（一轮说完时一次性落）、`{ type: 'done' }` 结束。
  * 结构化块有五种：问答卡 answer（DA-3）、梳理卡 digest（DA-7）、重讲 renarrate（DA-4、DL-8）、草图里的改动 edit（DA-6、DA-9）、机制图 diagram（DA-6、DL-40）。
- * 不合法的行或块 = 整轮拒绝（DA-11）。真实 claude 的流式 JSON 由接入层的适配器翻译成本协议，假 agent 直接说本协议。
+ * 坏块只丢自己（DA-12，ADR-0065）：形状不合法的块换成一块 invalid（原因与原文，在原位说明），整行不是协议的也记成 invalid、只丢这一行；
+ * 逐行的读法（机制图后跟原样 SVG 段、转义错的兜底）在 reader.ts。真实 claude 的流式 JSON 由接入层的适配器翻译成本协议，假 agent 直接说本协议。
  * 换一个前端（命令行、导出脚本）这层协议照样成立，所以在模型层。
  */
 
 
-/** 问答卡引用的字段（DL-13）：职责、一句话、不变式、原则、接口、关系；`explainer` 指向题解（单击打开题解） */
-export const CITE_FIELDS = ['summary', 'responsibility', 'invariants', 'principle', 'interfaces', 'relations', 'explainer'] as const
+/**
+ * 问答卡引用的字段（DL-13，DA-12 补齐描述里可引的字段）：一句话、职责、不变式、原则、切分原则、包含、不包含、数据结构、提供、代码位置、接口、关系；
+ * `explainer` 指向题解（单击打开题解）。不在表里的字段写了也不收（这条引用不显示，回答照常）
+ */
+export const CITE_FIELDS = [
+  'summary',
+  'responsibility',
+  'invariants',
+  'principle',
+  'abstraction',
+  'includes',
+  'excludes',
+  'dataStructures',
+  'provides',
+  'codeRefs',
+  'interfaces',
+  'relations',
+  'explainer',
+] as const
 export type CiteField = (typeof CITE_FIELDS)[number]
 
 export interface Citation {
@@ -78,7 +96,27 @@ export interface DiagramBlock {
   caption: string
 }
 
-export type AgentBlock = AnswerBlock | DigestBlock | RenarrateBlock | EditBlock | DiagramBlock
+/**
+ * DA-12、DL-52：没收下的一块（或不是协议的一行）——在原位说明，原文可展开看；of 是它自称的块种类（读不出为空）。
+ * 只是记录：不应用、不写任何东西；随设计的转录照样落盘。
+ */
+export interface InvalidBlock {
+  kind: 'invalid'
+  of?: string
+  error: string
+  raw: string
+}
+
+/** 原文最多留这么多字（被拒原文页面上可展开看；超出截断） */
+export const INVALID_RAW_LIMIT = 16_000
+export const invalidBlock = (error: string, raw: string, of?: string): InvalidBlock => ({
+  kind: 'invalid',
+  ...(of ? { of } : {}),
+  error,
+  raw: raw.length > INVALID_RAW_LIMIT ? `${raw.slice(0, INVALID_RAW_LIMIT)}…（截断）` : raw,
+})
+
+export type AgentBlock = AnswerBlock | DigestBlock | RenarrateBlock | EditBlock | DiagramBlock | InvalidBlock
 
 export type AgentEvent = { type: 'text'; text: string } | { type: 'block'; block: AgentBlock } | { type: 'done' }
 
@@ -111,21 +149,17 @@ export function parseEventLine(line: string): Parsed<AgentEvent> | null {
 export function parseBlock(raw: unknown): Parsed<AgentBlock> {
   if (!isObj(raw)) return { ok: false, error: '结构化块不是对象' }
   if (raw.kind === 'answer') {
+    // DA-12：不合格的段（没有 text）与引用（字段不在表里、形状不对）各自丢掉，其余照常；一段都不剩才算这块不合法
     if (!Array.isArray(raw.parts) || !raw.parts.length) return { ok: false, error: '问答卡缺 parts' }
     const parts: AnswerPart[] = []
     for (const p of raw.parts) {
-      if (!isObj(p) || !isStr(p.text)) return { ok: false, error: '问答卡的段缺 text' }
-      const cites: Citation[] = []
-      if (p.cites !== undefined) {
-        if (!Array.isArray(p.cites)) return { ok: false, error: 'cites 不是数组' }
-        for (const c of p.cites) {
-          if (!isObj(c) || !isStr(c.module) || !(CITE_FIELDS as readonly unknown[]).includes(c.field))
-            return { ok: false, error: `引用要写成 {module, field}，field 取 ${CITE_FIELDS.join(' / ')}` }
-          cites.push({ module: c.module, field: c.field as CiteField })
-        }
-      }
+      if (!isObj(p) || !isStr(p.text) || !p.text.trim()) continue
+      const cites: Citation[] = Array.isArray(p.cites)
+        ? p.cites.filter((c): c is Citation => isObj(c) && isStr(c.module) && (CITE_FIELDS as readonly unknown[]).includes(c.field)).map(c => ({ module: c.module, field: c.field }))
+        : []
       parts.push({ text: p.text, ...(p.inferred === true ? { inferred: true } : {}), ...(cites.length ? { cites } : {}) })
     }
+    if (!parts.length) return { ok: false, error: '问答卡的段都缺 text' }
     return { ok: true, value: { kind: 'answer', parts } }
   }
   if (raw.kind === 'digest') {
@@ -152,7 +186,8 @@ export function parseBlock(raw: unknown): Parsed<AgentBlock> {
   }
   if (raw.kind === 'edit') {
     const list = raw.ops ?? []
-    if (!Array.isArray(list) || !list.every(o => isObj(o) && isStr(o.op))) return { ok: false, error: '改动块：ops 要是带 op 的对象数组' }
+    // DA-12：每条操作的形状由 splitEditBlock 逐条判（不合法的单条不应用、列进提议卡），这里只要求 ops 是数组
+    if (!Array.isArray(list)) return { ok: false, error: '改动块：ops 要是数组' }
     const ops = { value: list as EditBlock['ops'] }
     if (raw.withdraw !== undefined && !(Array.isArray(raw.withdraw) && raw.withdraw.every(n => Number.isInteger(n) && n > 0)))
       return { ok: false, error: '改动块的 withdraw 要是号的数组' }
@@ -164,7 +199,7 @@ export function parseBlock(raw: unknown): Parsed<AgentBlock> {
     return { ok: true, value: { kind: 'edit', ops: ops.value, ...(withdraw.length ? { withdraw } : {}), ...(isStr(raw.summary) ? { summary: raw.summary } : {}) } }
   }
   if (raw.kind === 'diagram') {
-    // DL-40：形状不合按 DL-11 整轮拒绝；内容的检查（DL-41）只拒这一块，留给页面在回答到达时做
+    // DL-40：形状不合只丢这一块（DA-12）；内容的检查（DL-41）同样只拒这一块，留给页面在回答到达时做
     if (!isStr(raw.svg) || !raw.svg.trim() || !isStr(raw.caption) || !raw.caption.trim()) return { ok: false, error: '机制图块要有 svg（内联 SVG 文字）与 caption（一句说明）' }
     const extra = Object.keys(raw).filter(k => !['kind', 'svg', 'caption'].includes(k))
     if (extra.length) return { ok: false, error: `机制图块多出 ${extra.join('、')}` }

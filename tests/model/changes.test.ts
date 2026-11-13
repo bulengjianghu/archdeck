@@ -156,7 +156,7 @@ describe('T2.1 编辑操作的外部表示（DA-9）', () => {
     expect(parseDesignOps([samples.find(x => x.op === 'edit' && x.edit.op === 'setStratum')!], { agent: true }).ok).toBe(true)
     expect(parseDesignOps([{ op: 'edit', sketch: 'fe.ui', edit: { op: 'setStratum', id: 'fe.ui.list' } }], { agent: true }).ok).toBe(false)
   })
-  it('薄协议的改动块：合法的交出操作与要撤回的号；非法操作、空块、多出的键整块拒绝', () => {
+  it('薄协议的改动块：合法的交出操作与要撤回的号；空块、ops 不是数组、多出的键整块不收（单条操作的形状由 splitEditBlock 逐条判，DA-12）', () => {
     const ok = parseBlock({ kind: 'edit', summary: '合并', ops: SIX.merged, withdraw: [2] })
     expect(ok).toEqual({ ok: true, value: { kind: 'edit', summary: '合并', ops: SIX.merged, withdraw: [2] } })
     expect(parseBlock({ kind: 'edit', ops: [] }).ok).toBe(false)
@@ -164,7 +164,8 @@ describe('T2.1 编辑操作的外部表示（DA-9）', () => {
     const moving = parseBlock({ kind: 'edit', ops: [{ op: 'edit', sketch: 'fe.ui', edit: { op: 'moveNode', positions: {} } }] })
     expect(moving.ok).toBe(true)
     if (moving.ok && moving.value.kind === 'edit') expect(validateEditBlock(moving.value).ok).toBe(false)
-    expect(parseBlock({ kind: 'edit', ops: [{ nope: 1 }] }).ok).toBe(false)
+    expect(parseBlock({ kind: 'edit', ops: [{ nope: 1 }] }).ok).toBe(true)
+    expect(parseBlock({ kind: 'edit', ops: { nope: 1 } }).ok).toBe(false)
     expect(parseBlock({ kind: 'edit', ops: SIX.added, files: [] }).ok).toBe(false)
     expect(parseBlock({ kind: 'edit', ops: SIX.added, withdraw: [0] }).ok).toBe(false)
   })

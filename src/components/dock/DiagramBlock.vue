@@ -2,7 +2,8 @@
 /**
  * 对话里的机制图（DL-42，DA-6）：问答卡下与设计说明里共用。通过检查的图放进与图解同一机制的沙箱 iframe（explainerFrame：CSP、桥接脚本、引用按 EX-2 填），
  * 宽随资料区一列、高按 viewBox 比例，说明在图下；单击 data-arch——当前版本上同图解（revealModule，需要时换层次），草图里选中当前张的那个框。
- * 资料区不动（来源记为 'explainer'，选中的自动打开题解豁免，ADR-0061）。被拒的图（DL-41）只出「图被拒」与原因。
+ * 资料区不动（来源记为 'explainer'，选中的自动打开题解豁免，ADR-0061）。被拒的图（DL-41）只出「这张图没画出来」、原因与可展开的原文（DA-12）；
+ * 对不上的 data-arch 当普通图形（不划掉、不可点）。
  */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useDesk } from '@/state/inject'
@@ -21,6 +22,7 @@ const srcdoc = computed(() =>
         `<!doctype html><html><head><meta charset="utf-8">${DOC_STYLE}</head><body>${props.view.svg}</body></html>`,
         props.view.refs,
         window.location.origin,
+        { quiet: true },
       )
     : '',
 )
@@ -52,10 +54,15 @@ onBeforeUnmount(() => window.removeEventListener('message', onMessage))
     <figcaption data-testid="diagram-caption">{{ view.caption }}</figcaption>
   </figure>
   <div v-else class="diagram rejected" data-testid="diagram-rejected">
-    图被拒（{{ view.caption }}），只显示文字：
+    这张图没画出来（{{ view.caption }}），文字照常：
     <ul>
       <li v-for="(r, n) in view.reasons" :key="n">{{ r }}</li>
     </ul>
+    <!-- DA-12：被拒的原文可展开看 -->
+    <details v-if="view.source" class="raw" data-testid="diagram-raw">
+      <summary>看原文</summary>
+      <pre>{{ view.source }}</pre>
+    </details>
   </div>
 </template>
 
@@ -87,6 +94,23 @@ figcaption {
   border-radius: 6px;
   font-size: 12px;
   color: var(--text-2);
+}
+
+.raw summary {
+  cursor: pointer;
+  color: var(--text-3);
+}
+
+.raw pre {
+  max-height: 240px;
+  overflow: auto;
+  margin: 4px 0 0;
+  padding: 6px;
+  font-size: 11px;
+  white-space: pre-wrap;
+  word-break: break-all;
+  background: var(--surface-2);
+  border-radius: 4px;
 }
 
 .rejected ul {

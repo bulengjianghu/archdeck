@@ -1,5 +1,5 @@
 /**
- * agent 子进程管理（T1.1，DA-11，DL-18）：一律用假 agent 替身——正常一轮、超时视同停止、停止后无残留进程、崩溃出错误事件、非法产出整轮拒绝；
+ * agent 子进程管理（T1.1，DA-11，DL-18）：一律用假 agent 替身——正常一轮、超时视同停止、停止后无残留进程、崩溃出错误事件、坏块只丢自己（DA-12）；
  * 外加 claude stream-json 的适配与「不传密钥」。
  */
 import path from 'node:path'
@@ -80,10 +80,25 @@ describe('子进程一轮（假 agent）', () => {
     expect(e.type === 'error' && e.message).toMatch(/退出码 3.*崩溃/)
   })
 
-  it('非法产出整轮拒绝：结构化块不合法 → 错误事件，前面说过的块也不交出', async () => {
+  it('DA-12：坏块只丢自己——不合法的块换成 invalid（原因 + 原文），说完照常交出', async () => {
     const { events } = await runTurn(config('invalid'))
-    expect(events.some(e => e.type === 'done')).toBe(false)
-    expect(events.at(-1)).toMatchObject({ type: 'error', message: expect.stringContaining('整轮拒绝') })
+    const done = events.at(-1)!
+    expect(done.type).toBe('done')
+    expect(done.type === 'done' && done.blocks).toEqual([{ kind: 'invalid', of: 'answer', error: expect.stringContaining('text'), raw: expect.stringContaining('"answer"') }])
+  })
+
+  it('DA-12、DL-53：一轮里合法的问答卡、转义写错的图（兜底修好）、原样 SVG 段的图照常；坏的梳理卡与不是协议的行各记一块 invalid', async () => {
+    const { events } = await runTurn(config('partial'))
+    const done = events.at(-1)!
+    expect(done.type).toBe('done')
+    const blocks = done.type === 'done' ? done.blocks : []
+    expect(blocks.map(b => (b.kind === 'invalid' ? `invalid:${b.of ?? '-'}` : b.kind))).toEqual(['answer', 'diagram', 'diagram', 'invalid:digest', 'invalid:-'])
+    // 不在表里的引用字段不收，abstraction 收
+    expect(blocks[0].kind === 'answer' && blocks[0].parts[0].cites?.map(c => c.field)).toEqual(['abstraction'])
+    expect(blocks[1].kind === 'diagram' && blocks[1].svg).toContain('y1="80"')
+    expect(blocks[2].kind === 'diagram' && blocks[2].svg).toMatch(/^<svg[\s\S]*<rect[\s\S]*<\/svg>$/)
+    // 原样 SVG 段不当文本片段推给页面
+    expect(events.filter(e => e.type === 'text').map(e => e.type === 'text' && e.text)).toEqual(['一块坏不丢整轮……'])
   })
 
   it('一个对话会话同时只有一轮，不同会话（页面）互不阻塞；停止只停给定的那一轮', async () => {

@@ -112,8 +112,29 @@ export function parseDesignOps(raw: unknown, opts: { agent?: boolean } = {}): Pa
 /** 操作序列的 JSON（往返：parseDesignOps(JSON.parse(opsJson(x))) 得到同样的值） */
 export const opsJson = (ops: readonly DesignEditOp[]): string => JSON.stringify(ops)
 
-/** DL-21：agent 的改动块——每条操作过形状校验、不许出位置类与恢复类；不合法整轮拒绝（接入层收块时调，页面应用前再按 DesignEditOp 用） */
+/** DL-21：agent 的改动块整块校验（任一条不合法即不合法）；页面应用时按 DA-12 逐条隔离，用 splitEditBlock */
 export function validateEditBlock(block: EditBlock): Parsed<DesignEditOp[]> {
   const r = parseDesignOps(block.ops, { agent: true })
   return r.ok ? r : { ok: false, error: `改动块：${r.error}` }
+}
+
+/** DA-12：没收下的一条 AI 操作（第几条、原因），列进提议卡 */
+export interface SkippedOp {
+  n: number
+  error: string
+}
+
+/**
+ * DA-12（DL-21 修订，ADR-0065）：AI 的改动块逐条隔离——形状合法、AI 可用的操作收下，其余每条记原因（不应用、列进提议卡）。
+ * 收下的仍作为一步一起应用：应用时任一条做不成（如先加框后连线、加框那条没收下）整块不落，见 state/desk/edit/changes.ts。
+ */
+export function splitEditBlock(block: EditBlock): { ops: DesignEditOp[]; skipped: SkippedOp[] } {
+  const ops: DesignEditOp[] = []
+  const skipped: SkippedOp[] = []
+  block.ops.forEach((x, i) => {
+    const r = parseDesignOp(x, { agent: true })
+    if (r.ok) ops.push(r.value)
+    else skipped.push({ n: i + 1, error: r.error })
+  })
+  return { ops, skipped }
 }

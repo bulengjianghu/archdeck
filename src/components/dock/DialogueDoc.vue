@@ -56,7 +56,7 @@ async function saveNote(e: Extract<DialogueEntry, { role: 'agent' }>, k: number)
     .map(
       p =>
         `${p.inferred ? '（推断）' : ''}${p.text}${citeViews(p.cites)
-          .map(c => (c.ok ? `\n> ${c.name}：${c.text}` : ''))
+          .map(c => `\n> ${c.name}：${c.text}`)
           .join('')}`,
     )
     .join('\n\n')
@@ -83,7 +83,7 @@ function openCite(c: Citation) {
   if (c.field === 'explainer') desk.readExplainer(c.module)
   else desk.revealModule(c.module)
 }
-/** 引用的原文由架构台填（DL-13）；解析不了的标「引用无效」 */
+/** 引用的原文由架构台填（DL-13）；解析不了的不显示（DA-12） */
 const citeViews = (list: Citation[] | undefined) => dlg.citeViews(list)
 
 const digest = (b: AgentBlock) => dlg.digest(b)
@@ -137,6 +137,15 @@ watch(
   () => [s.value.transcript.length, s.value.run.status === 'running' ? s.value.run.live.length : -1],
   () => void nextTick(() => log.value && (log.value.scrollTop = log.value.scrollHeight)),
 )
+/** DA-12：没收下的块按它自称的种类说一句（读不出种类的是不是协议的一行） */
+const INVALID_TEXT: Record<string, string> = {
+  answer: '这段回答没显示出来',
+  diagram: '这张图没画出来',
+  digest: '这张梳理卡没显示出来',
+  edit: '这个改动块没落到草图上',
+  renarrate: '重讲块不合法',
+  '': '有一行不是协议，已丢',
+}
 const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '超时，视同停止：这一轮什么都没落' }
 </script>
 
@@ -171,12 +180,17 @@ const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '�
             <div v-if="b.kind === 'answer'" class="card answer" data-testid="answer-card">
               <p v-for="(p, j) in b.parts" :key="j" class="part" :class="{ inferred: p.inferred }">
                 <span v-if="p.inferred" class="tag infer" data-testid="inferred">推断</span>{{ p.text }}
-                <template v-for="(cv, n) in citeViews(p.cites)" :key="n">
-                  <button v-if="cv.ok" class="cite" data-testid="cite" :data-module="cv.module" :title="`${cv.name} · 单击定位`" @click="openCite(cv.cite)">
-                    「{{ cv.text }}」<span class="src">{{ cv.name }}</span>
-                  </button>
-                  <span v-else class="cite bad" data-testid="cite-bad" :title="cv.reason">引用无效</span>
-                </template>
+                <button
+                  v-for="(cv, n) in citeViews(p.cites)"
+                  :key="n"
+                  class="cite"
+                  data-testid="cite"
+                  :data-module="cv.module"
+                  :title="`${cv.name} · 单击定位`"
+                  @click="openCite(cv.cite)"
+                >
+                  「{{ cv.text }}」<span class="src">{{ cv.name }}</span>
+                </button>
               </p>
               <p v-if="inSketch && desk.notes.design" class="card-actions">
                 <span v-if="saved[`${e.id}:${k}`]" class="muted" data-testid="note-saved">{{ saved[`${e.id}:${k}`] }}</span>
@@ -184,6 +198,14 @@ const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '�
                   存为设计说明 ›
                 </button>
               </p>
+            </div>
+            <!-- DA-12：没收下的一块（或不是协议的一行）——原位一行说明，原文可展开 -->
+            <div v-else-if="b.kind === 'invalid'" class="card invalid" data-testid="block-invalid" :data-of="b.of ?? ''">
+              {{ INVALID_TEXT[b.of ?? ''] ?? INVALID_TEXT[''] }}<span class="muted">：{{ b.error }}</span>
+              <details class="raw" data-testid="block-raw">
+                <summary>看原文</summary>
+                <pre>{{ b.raw }}</pre>
+              </details>
             </div>
             <!-- DL-42：机制图（被拒的只出原因，文字照常） -->
             <DiagramBlock v-else-if="b.kind === 'diagram' && dlg.diagram(e, k)" :view="dlg.diagram(e, k)!" />
@@ -477,10 +499,27 @@ const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '�
   color: var(--accent);
 }
 
-.cite.bad {
+.card.invalid {
+  font-size: 12px;
+  color: var(--text-2);
+  border-style: dashed;
+}
+
+.raw summary {
+  cursor: pointer;
   color: var(--text-3);
-  text-decoration: line-through;
-  cursor: help;
+}
+
+.raw pre {
+  max-height: 240px;
+  overflow: auto;
+  margin: 4px 0 0;
+  padding: 6px;
+  font-size: 11px;
+  white-space: pre-wrap;
+  word-break: break-all;
+  background: var(--surface-2);
+  border-radius: 4px;
 }
 
 .digest-row {

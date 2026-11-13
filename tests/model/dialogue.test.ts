@@ -56,9 +56,15 @@ describe('DL-11 薄协议', () => {
     expect(parseEventLine('{"type":"block","block":{"kind":"answer","parts":[]}}')).toMatchObject({ ok: false })
   })
 
-  it('问答卡的引用只认 {module, field}，field 取固定几种；梳理卡只有四组', () => {
+  it('问答卡的引用只认 {module, field}，field 取固定几种（DA-12：补齐 abstraction 等；不认识的那条丢掉、回答照常）；梳理卡只有四组', () => {
     expect(parseBlock({ kind: 'answer', parts: [{ text: 'a', cites: [{ module: 'p', field: 'summary' }], inferred: true }] })).toMatchObject({ ok: true })
-    expect(parseBlock({ kind: 'answer', parts: [{ text: 'a', cites: [{ module: 'p', field: 'code' }] }] })).toMatchObject({ ok: false })
+    expect(parseBlock({ kind: 'answer', parts: [{ text: 'a', cites: [{ module: 'p', field: 'code' }, { module: 'p', field: 'abstraction' }] }] })).toEqual({
+      ok: true,
+      value: { kind: 'answer', parts: [{ text: 'a', cites: [{ module: 'p', field: 'abstraction' }] }] },
+    })
+    // 没有 text 的段丢掉；一段都不剩才算这块不合法
+    expect(parseBlock({ kind: 'answer', parts: [{ cites: [] }, { text: 'b' }] })).toEqual({ ok: true, value: { kind: 'answer', parts: [{ text: 'b' }] } })
+    expect(parseBlock({ kind: 'answer', parts: [{ text: ' ' }] })).toMatchObject({ ok: false })
     expect(parseBlock({ kind: 'digest', groups: { matched: [{ label: 'x' }] } })).toMatchObject({ ok: true })
     expect(parseBlock({ kind: 'digest', groups: { matched: [], weird: [] } })).toMatchObject({ ok: false, error: expect.stringContaining('weird') })
   })

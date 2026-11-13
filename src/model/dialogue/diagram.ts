@@ -13,7 +13,7 @@ import type { DiagramBlock } from './protocol'
 /** DL-41 的三个阈值（议）：宽 ≤ 640（资料区一列约 600px）、viewBox 宽高比在 1:4 到 4:1、整块 ≤ 64 KB */
 export const DIAGRAM_LIMITS = { width: 640, ratio: 4, bytes: 64 * 1024 } as const
 
-export type DiagramCheck = { ok: true; modules: string[] } | { ok: false; reasons: string[] }
+export type DiagramCheck = { ok: true; modules: string[]; unknown?: string[] } | { ok: false; reasons: string[] }
 
 const FORBIDDEN_TAGS = ['script', 'foreignObject', 'iframe', 'object', 'embed'] as const
 /** 资源引用只许页内片段或内联图片 */
@@ -66,14 +66,14 @@ export function diagramSvgReasons(svg: string): string[] {
 }
 
 /**
- * DL-41：一张图块的全部检查。known 判断 data-arch 指向的模块在不在——当前版本上是描述（含系统根，knownModule），草图里是当前张（挂载点与它画着的框）。
- * 通过时给出图里引用的模块（去重、按出现顺序）。
+ * DL-41（DA-12 修订）：一张图块的检查——只按形状、安全与尺寸拒（diagramSvgReasons）。data-arch 指向的模块对不上不再拒整张图：
+ * known 判断在不在（当前版本上是描述含系统根，草图里是当前张），通过时给出对得上的模块（去重、按出现顺序）与对不上的（显示时只当普通图形，不划掉、不可点）。
  */
 export function checkDiagram(block: Pick<DiagramBlock, 'svg'>, known: (id: string) => boolean): DiagramCheck {
   const reasons = diagramSvgReasons(block.svg)
-  const missing = [...new Set(unknownArchRefs(block.svg, known).map(r => r.module))]
-  if (missing.length) reasons.push(`data-arch 指向的模块不存在：${missing.join('、')}`)
-  return reasons.length ? { ok: false, reasons } : { ok: true, modules: diagramModules(block.svg) }
+  if (reasons.length) return { ok: false, reasons }
+  const unknown = [...new Set(unknownArchRefs(block.svg, known).map(r => r.module))]
+  return { ok: true, modules: diagramModules(block.svg).filter(id => !unknown.includes(id)), ...(unknown.length ? { unknown } : {}) }
 }
 
 /** DL-42：高宽比（viewBox 高 / 宽），显示时按它定高；读不出为 null */

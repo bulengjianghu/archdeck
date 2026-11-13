@@ -145,7 +145,11 @@ export async function startTurn(
       body.mode === 'renarrate' && a.kind === 'module'
         ? async (blocks: AgentBlock[]) => {
             const b = blocks.find(x => x.kind === 'renarrate')
-            if (!b || b.kind !== 'renarrate') return { applied: false, reasons: ['没有产出重讲块'] }
+            if (!b || b.kind !== 'renarrate') {
+              // DA-12：重讲块形状不合法时只是一块 invalid，原因带进结果
+              const bad = blocks.find(x => x.kind === 'invalid' && x.of === 'renarrate')
+              return { applied: false, reasons: [bad?.kind === 'invalid' ? `重讲块不合法：${bad.error}` : '没有产出重讲块'] }
+            }
             return applyRenarrate(ctx.modelRoot, project, ctx.root, a.module, b)
           }
         : undefined,

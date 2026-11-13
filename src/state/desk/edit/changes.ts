@@ -21,7 +21,7 @@ import {
   revertOps,
   ROOT_MOUNT,
   gridLayout,
-  validateEditBlock,
+  splitEditBlock,
   type AgentBlock,
   type ChangeAuthor,
   type ChangeItem,
@@ -195,7 +195,7 @@ export function createChanges(i: ChangesInputs) {
 
   /**
    * DA-6、DA-9、DL-1：应用 AI 的一轮——改动块里要撤回的号先恢复到基线（「撤回 #3」，不再确认：是人让 AI 撤的），再做改动，最后安放新框；
-   * 一次性成一步。任一条做不成整轮不落，提议卡写原因。没有改动块时不出提议卡（undefined）。
+   * 一次性成一步。不合法的单条不应用、列进提议卡（DA-12）；收下的任一条做不成整轮不落，提议卡写原因。没有改动块时不出提议卡（undefined）。
    */
   function applyAgentRound(blocks: readonly AgentBlock[], turn: string): ProposalOutcome | undefined {
     const edits = blocks.filter((b): b is EditBlock => b.kind === 'edit')
@@ -212,12 +212,14 @@ export function createChanges(i: ChangesInputs) {
       if (!r.ok) return { kind: 'proposal', applied: false, reasons: [`撤回 #${n}：${r.reason}`] }
       ops.push(...r.ops)
     }
-    // DL-21：接入层已校验过；页面应用前再按编辑操作族校验一次（类型由此收窄为 DesignEditOp）
-    for (const e of edits) {
-      const v = validateEditBlock(e)
-      if (!v.ok) return { kind: 'proposal', applied: false, reasons: [v.error] }
-      ops.push(...v.value)
-    }
+    // DA-12（DL-21 修订）：逐条隔离——不合法的单条不应用、列进提议卡，其余照常；收下的仍一起应用，做不成整块不落
+    const skipped: string[] = []
+    edits.forEach((e, k) => {
+      const v = splitEditBlock(e)
+      ops.push(...v.ops)
+      skipped.push(...v.skipped.map(x => `${edits.length > 1 ? `第 ${k + 1} 块` : ''}第 ${x.n} 条：${x.error}`))
+    })
+    if (!ops.length) return { kind: 'proposal', applied: false, reasons: skipped.length ? skipped : ['改动块里没有操作'] }
     // DL-6：当前张还没有 layout（显示的是一次初始布局）时先把显示的位置落下——已有的框一个不动，合并结果按来源的重心落位（X7j）
     const cur = s.doc.sketches[s.mount]
     const pre: DesignEditOp[] =
@@ -238,7 +240,7 @@ export function createChanges(i: ChangesInputs) {
         : []
     const all = [...pre, ...ops]
     const r = applyRound(s, [...all, ...placementOps(s, all)], ctx, turn)
-    if (!r.ok) return { kind: 'proposal', applied: false, reasons: [r.reason] }
+    if (!r.ok) return { kind: 'proposal', applied: false, reasons: [r.reason, ...skipped.map(x => `（没收下）${x}`)] }
     i.commit(r.session, r.effects)
     const numbers = numbersOfRound(r.round.n, r.round.touched)
     const est = impactOf(numbers)
@@ -248,6 +250,7 @@ export function createChanges(i: ChangesInputs) {
       round: r.round.n,
       numbers,
       impact: { modules: est?.modules.length ?? 0, scenarios: est?.scenarios.length ?? 0, fresh: !!est?.fresh },
+      ...(skipped.length ? { skipped } : {}),
     }
   }
 

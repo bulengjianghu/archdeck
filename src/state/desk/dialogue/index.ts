@@ -94,13 +94,6 @@ export function createDialogue({ project, index, selection, step, perspective, t
     const before = state.value
     // DA-6、DL-1：草图里「改」的一轮说完时，先把改动块应用到编辑会话（一轮一步），结果写进提议卡
     let a = a0
-    // DL-41：回答到达那一刻检查机制图块（当前版本上查描述，草图里查当前张），结果随条目留下
-    if (a.type === 'event' && a.event.type === 'done' && before.run.status === 'running' && before.run.turn === a.event.turn) {
-      const idx = index.value
-      const known = sketch?.active() ? (sketch.sheetHas ?? (() => false)) : idx ? describedModule(idx) : () => false
-      const diagrams = checkDiagrams(a.event.blocks, known)
-      if (Object.keys(diagrams).length) a = { ...a, event: { ...a.event, diagrams } }
-    }
     if (
       a.type === 'event' &&
       a.event.type === 'done' &&
@@ -116,6 +109,13 @@ export function createDialogue({ project, index, selection, step, perspective, t
         const d = sketch.design()
         if (d && project) void transport.outcome?.(project, { design: d, turn: a.event.turn, outcome })
       }
+    }
+    // DL-41：回答到达那一刻检查机制图块（当前版本上查描述，草图里查当前张——改动块先落，这一轮新加的框也算），结果随条目留下
+    if (a.type === 'event' && a.event.type === 'done' && before.run.status === 'running' && before.run.turn === a.event.turn) {
+      const idx = index.value
+      const known = sketch?.active() ? (sketch.sheetHas ?? (() => false)) : idx ? describedModule(idx) : () => false
+      const diagrams = checkDiagrams(a.event.blocks, known)
+      if (Object.keys(diagrams).length) a = { ...a, event: { ...a.event, diagrams } }
     }
     const after = dialogueTransition(before, a)
     state.value = after
@@ -183,7 +183,7 @@ export function createDialogue({ project, index, selection, step, perspective, t
       const c = entry.diagrams?.[k] ?? { ok: false, reasons: ['没有检查结果'] }
       return c.ok
         ? { ok: true, svg: b.svg, caption: b.caption, refs: diagramRefs(b.svg), aspect: diagramAspect(b.svg) ?? 0.5 }
-        : { ok: false, caption: b.caption, reasons: c.reasons }
+        : { ok: false, caption: b.caption, reasons: c.reasons, source: b.svg }
     },
     /** DL-43：存为设计说明时接在正文后的图——这条回答里通过检查的图块，按次序写成围栏块 */
     diagramFences: (entry: DialogueEntry): string[] =>
