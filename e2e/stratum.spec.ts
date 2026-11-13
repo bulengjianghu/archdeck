@@ -54,10 +54,11 @@ test('DL-44 没指定层时认可被拦并提示去「层」里指定；人在�
     // 人：选中新框 → 面板「层」字段
     await graphNode(page, NEW).locator('.name').click()
     await openSketchPanel(page)
-    const sel = page.locator('select[name="module-stratum"]')
-    await expect(sel).toHaveValue('')
-    await sel.selectOption('derive')
-    await expect(sel).toHaveValue('derive')
+    // X42（第二十四轮 R7）：层是分段按钮
+    const sel = page.locator('[data-name="module-stratum"]')
+    await expect(sel).toHaveAttribute('data-value', '')
+    await sel.locator('[data-value="derive"]').click()
+    await expect(sel).toHaveAttribute('data-value', 'derive')
     await save(page)
     await bar(page).getByRole('button', { name: '认可', exact: true }).click()
     await expect(page.getByTestId('accept-dialog')).toBeVisible()
@@ -87,7 +88,7 @@ test('X31（第二十三轮补丁 C24）：DeskState 的草图按分层画层带
     await expect(band('')).toHaveCount(0)
     await graphNode(page, NEW).locator('.name').click()
     await openSketchPanel(page)
-    await expect(page.locator('select[name="module-stratum"]')).toHaveValue('derive')
+    await expect(page.locator('[data-name="module-stratum"]')).toHaveAttribute('data-value', 'derive')
   } finally {
     await restore()
   }

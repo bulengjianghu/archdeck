@@ -1,0 +1,609 @@
+/*
+ * 草图检视器的设计语言（R7，ADR-0071；R9 对话共用字号四档与芯片）：
+ * 字号四档 16/600 名称 · 13 正文 · 12 字段名与分段 · 11.5 ID、芯片、页脚；身份卡 + 分组卡（沿用 CD-1 卡）；芯片全圆角；分段按钮浅灰槽 + 白色选中块。
+ * 只在 .ins 下生效，不外溢到别的面板。
+ */
+:root {
+  --fs-title: 16px;
+  --fs-body: 13px;
+  --fs-label: 12px;
+  --fs-meta: 11.5px;
+}
+
+.ins {
+  display: flex;
+  flex-direction: column;
+  gap: var(--card-gap, 12px);
+  font-size: var(--fs-body);
+}
+
+.ins code {
+  font-family: var(--mono);
+  font-size: var(--fs-meta);
+}
+
+.ins .hint {
+  font-size: var(--fs-meta);
+  color: var(--text-3);
+}
+
+.ins .ins-card {
+  background: var(--card-bg, var(--surface));
+  border: 1px solid var(--card-border, var(--border));
+  border-radius: var(--card-radius, 12px);
+  box-shadow: var(--card-shadow, none);
+}
+
+/* ── 身份卡 ── */
+.ins .ins-id {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 14px;
+}
+
+.ins .idline {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  font-family: var(--mono);
+  font-size: var(--fs-meta);
+}
+
+.ins .idline .pre {
+  color: var(--text-3);
+}
+
+.ins .ins-ends {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 6px;
+  font-size: var(--fs-title);
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.ins .ins-ends .arrow {
+  color: var(--rel, var(--text-3));
+  font-weight: 400;
+}
+
+.ins .badges,
+.ins .acts,
+.ins .chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.ins .acts {
+  margin-top: 4px;
+}
+
+.ins .btn {
+  font: inherit;
+  font-size: var(--fs-label);
+  line-height: 18px;
+  padding: 1px 9px;
+  color: var(--text-2);
+  background: none;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.ins .btn:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.ins .btn.danger:hover {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
+/* ── 分组卡 ── */
+.ins .grp-head {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  width: 100%;
+  padding: 6px 14px 2px;
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--text-2);
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: var(--card-radius, 12px) var(--card-radius, 12px) 0 0;
+  cursor: pointer;
+}
+
+.ins .grp-head .t {
+  flex: none;
+  font-weight: 600;
+}
+
+.ins .grp-head .caret {
+  flex: none;
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+.ins .grp-head .sum {
+  margin-left: auto;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--fs-label);
+  color: var(--text-3);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ins .grp-head .sum.warn {
+  color: var(--warning);
+}
+
+.ins .ins-grp.closed .grp-head {
+  padding-bottom: 7px;
+  border-radius: var(--card-radius, 12px);
+}
+
+.ins .grp-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 2px 14px 10px;
+}
+
+/* 字段：字段名 ≤3 字在左，说明进悬停提示（字段名下虚线） */
+.ins .field {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  gap: 2px 10px;
+  align-items: start;
+}
+
+.ins .field.stack {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.ins .field > .lab {
+  font-size: var(--fs-label);
+  line-height: 24px;
+  color: var(--text-3);
+  cursor: default;
+}
+
+.ins .field > .lab[title] {
+  text-decoration: underline dotted var(--border-strong, var(--border));
+  text-underline-offset: 3px;
+}
+
+.ins .field > .val {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ins .ferr {
+  font-size: var(--fs-meta);
+  color: var(--danger);
+}
+
+.ins .fwarn {
+  font-size: var(--fs-meta);
+  color: var(--warning);
+}
+
+.ins .ro-line {
+  font-size: var(--fs-body);
+  line-height: 24px;
+  color: var(--text-2);
+}
+
+.ins .ro-text {
+  margin: 0;
+  font-size: var(--fs-body);
+  line-height: 1.55;
+  color: var(--text-2);
+  white-space: pre-wrap;
+}
+
+/* ── 阅读态的输入（X41）：不聚焦时像正文，悬停浅底，聚焦即输入框 ── */
+.ins .rd {
+  display: block;
+  box-sizing: border-box;
+  width: calc(100% + 12px);
+  min-height: 24px;
+  margin: 0 -6px;
+  padding: 2px 6px;
+  font: inherit;
+  font-size: var(--fs-body);
+  line-height: 1.55;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  resize: none;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  cursor: text;
+}
+
+.ins textarea.rd {
+  white-space: pre-wrap;
+}
+
+.ins .rd::placeholder {
+  color: var(--text-3);
+}
+
+.ins .rd:hover {
+  background: var(--surface-2);
+}
+
+.ins .rd:focus {
+  background: var(--surface);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+  outline: 0;
+}
+
+.ins .rd.invalid {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 3px var(--danger-soft, transparent);
+}
+
+.ins .rd.title {
+  font-size: var(--fs-title);
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.ins .rd.inline {
+  display: inline-block;
+  width: auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0 3px;
+  font-family: var(--mono);
+  font-size: var(--fs-meta);
+}
+
+.ins .rd.mono {
+  font-family: var(--mono);
+}
+
+.ins .impact {
+  padding: 6px 8px;
+  font-size: var(--fs-meta);
+  line-height: 1.5;
+  color: var(--text-2);
+  background: var(--warning-soft);
+  border-radius: 6px;
+}
+
+/* ── 分段按钮 ── */
+.ins .seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-self: flex-start;
+  gap: 2px;
+  padding: 2px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.ins .seg button {
+  padding: 1px 10px;
+  font: inherit;
+  font-size: var(--fs-label);
+  line-height: 20px;
+  color: var(--text-2);
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.ins .seg button:hover {
+  color: var(--text);
+}
+
+.ins .seg button.on {
+  font-weight: 600;
+  color: var(--text);
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgb(15 23 42 / 12%);
+}
+
+.ins .seg button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.ins .seg.rel button {
+  color: color-mix(in srgb, var(--rel) 80%, var(--text-3));
+}
+
+.ins .seg.rel button.on {
+  color: var(--rel);
+  box-shadow:
+    inset 0 0 0 1px var(--rel),
+    0 1px 2px rgb(15 23 42 / 12%);
+}
+
+/* ── 芯片 ── */
+.ins .chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  min-height: 22px;
+  padding: 0 8px;
+  font: inherit;
+  font-size: var(--fs-meta);
+  line-height: 20px;
+  color: var(--text-2);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+
+.ins .chip code {
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.ins .chip .x {
+  padding: 0 0 0 2px;
+  font-size: 12px;
+  line-height: 1;
+  color: var(--text-3);
+  background: none;
+  border: 0;
+  cursor: pointer;
+  visibility: hidden;
+}
+
+.ins .chip:hover .x,
+.ins .chip:focus-within .x {
+  visibility: visible;
+}
+
+.ins .chip.toggle {
+  background: none;
+  cursor: pointer;
+}
+
+.ins .chip.toggle.on {
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: transparent;
+}
+
+.ins .chip.add {
+  color: var(--text-3);
+  background: none;
+  border-style: dashed;
+  cursor: pointer;
+}
+
+.ins .chip.add:hover,
+.ins .chip.add:focus-within {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.ins .chip.add input {
+  width: 14ch;
+  padding: 0;
+  font: inherit;
+  font-family: var(--mono);
+  color: var(--text);
+  background: none;
+  border: 0;
+  outline: 0;
+}
+
+.ins .chip.warn {
+  color: var(--warning);
+  background: var(--warning-soft);
+  border-color: transparent;
+}
+
+.ins .chip.warn code {
+  color: var(--warning);
+}
+
+.ins .chip.accent {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: transparent;
+}
+
+.ins .chip.ok {
+  color: var(--diff-added, var(--accent));
+  background: var(--diff-added-soft);
+  border-color: transparent;
+}
+
+/* ── 开关 ── */
+.ins .sw {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 6px;
+  padding: 0;
+  font: inherit;
+  font-size: var(--fs-label);
+  line-height: 24px;
+  color: var(--text-2);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.ins .sw .knob {
+  position: relative;
+  flex: none;
+  width: 26px;
+  height: 15px;
+  background: var(--surface-3, var(--border));
+  border-radius: 8px;
+  transition: background 0.15s;
+}
+
+.ins .sw .knob::after {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 11px;
+  height: 11px;
+  content: '';
+  background: var(--surface);
+  border-radius: 50%;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 25%);
+  transition: left 0.15s;
+}
+
+.ins .sw.on .knob {
+  background: var(--accent);
+}
+
+.ins .sw.on .knob::after {
+  left: 13px;
+}
+
+/* ── 一行一条的列表（对外接口、包含 / 不包含）：最后一行就是添加输入 ── */
+.ins .rows {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ins .rows > li {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 0;
+  border-top: 1px solid var(--border);
+}
+
+.ins .rows > li:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.ins .row1 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ins .row1 > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.ins .row1 code.id {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 11px;
+  color: var(--text-3);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ins .rm {
+  padding: 0 4px;
+  color: var(--text-3);
+  background: none;
+  border: 0;
+  cursor: pointer;
+  visibility: hidden;
+}
+
+.ins .rows > li:hover .rm,
+.ins .rows > li:focus-within .rm {
+  visibility: visible;
+}
+
+.ins .rm:hover {
+  color: var(--danger);
+}
+
+.ins .impl {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-meta);
+  color: var(--text-3);
+}
+
+.ins .add-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+
+.ins .rows:empty + .add-row {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.ins .add-row .plus {
+  width: 16px;
+  text-align: center;
+  color: var(--text-3);
+}
+
+.ins .add-row input {
+  flex: 1;
+  min-width: 0;
+  padding: 2px 0;
+  font: inherit;
+  font-size: var(--fs-body);
+  color: var(--text);
+  background: none;
+  border: 0;
+  outline: 0;
+}
+
+.ins .add-row input::placeholder {
+  color: var(--text-3);
+}
+
+.ins .rel-queries {
+  --rel: var(--rel-queries);
+}
+
+.ins .rel-commands {
+  --rel: var(--rel-commands);
+}
+
+.ins .rel-streams {
+  --rel: var(--rel-streams);
+}
+
+.ins .rel-notifies {
+  --rel: var(--rel-notifies);
+}
+
+.ins .rel-calls {
+  --rel: var(--rel-calls);
+}

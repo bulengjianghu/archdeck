@@ -907,7 +907,9 @@ test('E9、DV-13（第五轮 T3）：模块面板「相关决策」列编号与�
     const field = page.locator('[data-testid="sketch-module-form"] [name="module-adrs"]')
     await field.fill('ADR-0025, 27, 25')
     await field.press('Enter')
-    await expect(field).toHaveValue('25, 27')
+    // X43（第二十四轮 R7）：一个编号一个芯片，添加输入清空
+    await expect(page.locator('[data-chips="module-adrs"] [data-chip] code')).toHaveText(['ADR-0025', 'ADR-0027'])
+    await expect(field).toHaveValue('')
     await saveButton(page).click()
     await expect
       .poll(() => (sketchFile(box.dir, 'state.desk').modules as { id: string; adrs?: number[] }[]).find(m => m.id === 'state.desk.alpha')?.adrs)
@@ -960,8 +962,8 @@ test('X23、X24（第六轮 T3）：草图里声明端口与实现者（拖线�
     await dragConnect(page, user, owner)
     const connect = page.getByRole('dialog', { name: '新建关系' })
     await expect(connect.getByRole('radio', { name: '托' })).toHaveAttribute('aria-checked', 'true')
-    await connect.locator('select[name="rel-via-kind"]').selectOption('port')
-    await connect.locator('select[name="rel-via-port"]').selectOption(portId)
+    await connect.locator('[data-name="rel-via-kind"] [data-value="port"]').click()
+    await connect.locator(`[data-name="rel-via-port"] [data-value="${portId}"]`).click()
     await connect.locator('input[name="rel-description"]').fill('经端口保存')
     await connect.getByRole('button', { name: '连上' }).click()
     await expect(page.locator('.sk-edge-label', { hasText: '经端口保存' })).toBeVisible()
@@ -985,8 +987,8 @@ test('X23、X24（第六轮 T3）：草图里声明端口与实现者（拖线�
     await page.locator('.sk-edge-label', { hasText: '经端口保存' }).dispatchEvent('pointerdown')
     await openSketchPanel(page)
     const rf = page.locator('[data-testid="sketch-relation-form"]')
-    await expect(rf.locator('select[name="rel-via-kind"]')).toHaveValue('port')
-    await expect(rf.locator('select[name="rel-via-port"]')).toHaveValue(portId)
+    await expect(rf.locator('[data-name="rel-via-kind"]')).toHaveAttribute('data-value', 'port')
+    await expect(rf.locator('[data-name="rel-via-port"]')).toHaveAttribute('data-value', portId)
   } finally {
     box.restore()
   }

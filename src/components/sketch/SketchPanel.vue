@@ -3,6 +3,7 @@
  * 草图面板（present.panel.sketch，SK-17，F-40–F-46，ADR-0025）：草图画布下的属性面板。顶部两级校验、常驻「待重连 N 条」与本张的两个核验数；
  * 下面按选中分派——多选：列出并可合并；本层模块：模块表单；根草图的层：层表单；关系：关系表单；引用节点：只读与精确关系；
  * 没有选中：非根草图为父模块（名称与职责只读、原则可编辑），根草图为设计概览（各张草图、全设计计数）；最后是草图元信息。
+ * 模块、层、关系三份表单按检视器的身份卡 + 分组卡排（第二十四轮 R7，X40–X44、ADR-0071），共用 ins/ 下的部件与样式。
  */
 import { computed, ref } from 'vue'
 import { ROOT_MOUNT } from '@/model'
@@ -18,6 +19,7 @@ import RelationForm from './panel/RelationForm.vue'
 import ReferenceSection from './panel/ReferenceSection.vue'
 import MetaSection from './panel/MetaSection.vue'
 import DesignSketches from '../panel/DesignSketches.vue'
+import './panel/ins/inspector.css'
 
 const desk = useDesk()
 const e = desk.edit
@@ -92,12 +94,16 @@ const designName = computed(() => desk.versions.design.value?.name ?? e.session.
 </template>
 
 <style scoped>
+/* 第二十四轮 R7（X40）：草图面板本身不是卡，各节（校验、表单的身份卡与分组卡、概览、元信息）各是一张卡，立在属性列上（CD-2） */
 .sk-panel {
-  padding: 12px 16px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--card-gap, 12px);
   font-size: 13px;
+}
+
+.sk-panel > :is(.skp-checks, .skp-body, .skp-meta) {
+  padding: 10px 14px;
 }
 
 .err {

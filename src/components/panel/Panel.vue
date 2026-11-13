@@ -133,7 +133,7 @@ const target = computed(() => panelTargetOf(desk))
 .panel .run-note,
 .panel .design-section,
 .panel .commit-section,
-.panel .sk-panel {
+.panel .sk-panel > :is(.skp-checks, .skp-body, .skp-meta) {
   background: var(--card-bg);
   border: 1px solid var(--card-border);
   border-radius: var(--card-radius);
