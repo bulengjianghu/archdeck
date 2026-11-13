@@ -531,6 +531,12 @@ relations:
     payload: [ds.ProjectSummary]
     description: 项目列表主页向 ModelSource 插件取：GET projects.json 取项目摘要列表
   - {id: rel.ad.list-changed, from: access.model-source, to: present.project-list, type: notifies, via: 'channel:hmr', interface: if.source.endpoints, description: 任一项目描述变化后刷新摘要, purpose: 让列表在描述变化后刷新摘要 }
+  - id: rel.ad.list-coldstart
+    from: present.project-list
+    to: state.desk.url-sync
+    type: queries
+    description: '项目列表主页向路由同步取：coldStartTarget 判断冷启动打开的是不是项目链接（如 #/p/<项目>），数据到达后据此进入项目、不停在列表（R3）'
+    purpose: 冷启动直接打开项目链接时进入项目
   - id: rel.ad.desk-fetch
     from: present.desk-view
     to: access.model-source

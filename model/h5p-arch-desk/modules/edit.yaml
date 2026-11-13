@@ -205,6 +205,7 @@ modules:
       createDesign——设计 ID 合法且目录不存在；写 design.yaml（名称、目标、status: draft、base.commit = 仓库 HEAD，读不到时省略）与草图：给挂载点时在这里从基线（HEAD 那一版描述，没有时为当前版本）复制底稿（不写 layout：画布按中心区宽度排一次，X22），与「相对基线」读的是同一份（X18）；全部登记指纹。
       端点由 ModelSource 插件挂载：POST /write/<项目>/sketch（持久草图）、/write/<项目>/designs/<设计>/sketch（设计的一张）、/write/<项目>/designs/<设计>/sketches（按设计）、/write/<项目>/designs（新建），只收同源 JSON（B5）。
       设计状态（designStatus.ts，DL-33、DL-34）：POST /write/<项目>/designs/<设计>/status——认可时比对页面读到的各张草图指纹并在磁盘草图上重跑校验，写 status: accepted 与 approval（日期、各张草图指纹）；回到起草去掉指纹、记 withdrawnAt；放弃只改状态；去向与拒绝原因问意图的迁移表。已认可 / 已实现 / 已放弃的设计不再接受草图写回（409）。
+      设计目录里 AI 与页面拥有的内容（designNotes.ts）：设计说明 notes/、编号表 changes.json、设计记录 notes.yaml（一轮收尾写记录操作 applyRecordOps、面板改删 POST …/record，DL-67、DL-68）、设计里的图解 explainers/（POST …/explainers，DL-81）；采纳目标草稿写 design.yaml 的 goal 并登记指纹（POST …/goal，DL-70）。
     principle: |
       - **注释的限度**（负责人裁决接受）：注释挂在节点上，节点没变注释就在；改过的标量保留其行尾注释，删掉的条目注释随之消失，新条目没有注释。写进 04 §3.10。
       - **服务端再校验一遍**：页面的即时校验只是提示，写入端点是最后一道；两边调用同一个 validateSketch，结果一致。

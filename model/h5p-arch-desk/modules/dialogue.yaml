@@ -19,6 +19,7 @@ modules:
       梳理卡（DL-15）——四组（对上 / 对不上 / 多 / 少）的标题、模块名与不确定计数；
       重讲（DL-8）——三问判别表（进不进确认层指纹、核验、事实检查），产出里有任何一问为是的键整轮拒绝，新题解再过题解的同一套检查（未知模块、抄写、越级）；讲法要求一条一行、累积合并。
       机制图块（DL-40–DL-43）——结构化块多一种 diagram（内联 SVG + 一句说明），上下文包的「问」「改」写明何时画与一行示例；checkDiagram 过与题解同一套检查（只许内联 SVG、无脚本、无外部资源、尺寸适合视图区一列、复用图解的 archRefs 与 unknownArchRefs），只按形状、安全与尺寸拒、只拒这一块；对不上的 data-arch 不拒图，列为 unknown 当普通图形（DL-41 修订）；存为设计说明的 arch-diagram 围栏块写法与切回（diagramFence / splitNoteDiagrams）。
+      第二十四轮（ADR-0068）：设计记录（design/notes.ts，DL-66–DL-68）——notes.yaml 的决定 / 血缘 / 待定的宽进读法、写回与纯增删改、改动块里的四个记录操作（applyNoteOps）；上下文包的意图路由（草图里「改 / 问」合一，DL-72）与每轮记忆（memory：设计记录全文 + 最近 3 轮摘要，DL-69）；问答卡读法宽进与读不了按原文显示（DL-74、DL-75）。
     abstraction: 协议、上下文包、引用、梳理卡与重讲判别分文件；全部纯函数，输入索引与产出、输出数据，换一个前端（命令行、导出脚本）照样成立。
     invariants:
       - 引用原文只由架构台从描述填，AI 写的原文进不了卡片
@@ -165,6 +166,12 @@ relations:
     type: commands
     description: 'agent 子进程交给重讲落盘：重讲一轮说完时 applyRenarrate 判别并写题解与讲法要求，读已有的讲法要求进上下文包（readNotes）'
     purpose: '让重讲的产出经判别后落盘'
+  - id: rel.dl.process-design
+    from: access.agent.process
+    to: access.writer.sketch
+    type: commands
+    description: 'agent 子进程交给设计目录的写入：一轮说完、推送之前 applyRecordOps 把改动块里的记录操作写进 notes.yaml（DL-67）；每轮取设计记录全文 readDesignRecord（memory.record，DL-69）与图解材料 readExplainContext（explain 段，DL-82）放进上下文包'
+    purpose: 让设计记录随一轮落盘、每轮带记忆与图解材料
   - id: rel.dl.writer-model
     from: access.writer.explainer
     to: model.review.dialogue
