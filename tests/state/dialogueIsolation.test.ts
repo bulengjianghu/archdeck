@@ -94,6 +94,6 @@ describe('DA-12 引用宽进', () => {
       { module: 'core', field: 'excludes' },
       { module: 'ghost', field: 'summary' },
     ])
-    expect(v).toEqual([{ ok: true, cite: { module: 'core', field: 'abstraction' }, module: 'core', name: 'Core', text: '按读写切' }])
+    expect(v).toEqual([{ ok: true, cite: { module: 'core', field: 'abstraction' }, module: 'core', name: 'Core', label: '切分原则', text: '按读写切' }])
   })
 })

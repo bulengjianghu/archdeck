@@ -178,6 +178,17 @@ const DIAGRAM_OUTPUT = [
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 120"><g data-arch="<模块 ID>"><rect x="10" y="30" width="140" height="60" rx="8" fill="none" stroke="currentColor"/><text x="80" y="65" text-anchor="middle" fill="currentColor">会话</text></g></svg>',
 ]
 
+/**
+ * DL-55：问答卡的写法（「问」与「改」里的回答都带；「重讲」不带）——人的认知带宽是硬约束：先一句结论、最多 3 个要点或 2–3 个选项、
+ * 正文约 300 字以内、术语首次出现给一句白话、细节留给追问；段落文字是 Markdown 的一个子集（页面渲染）
+ */
+export const ANSWER_STYLE = [
+  '回答的写法（问答卡）：第一段只写一句结论；然后最多 3 个要点，或 2–3 个选项（每个一句话说清取舍）；所有段落合计约 300 字以内，宁短勿长。',
+  '术语第一次出现时跟一句白话解释（如「扇入：有多少模块依赖它」）；不逐条列依赖清单、不整段转述描述——要证据就写引用 {模块, 字段}，页面折叠成一行「模块 · 字段」。',
+  '细节留给追问：最后一段可以给 1–2 个建议的追问（「可以接着问：…」），不要一次讲完。',
+  '段落的 text 可以用 Markdown：小标题（###）、列表（- 或 1.）、加粗、行内代码；不要表格、图片与 HTML。说不准的段整段写 inferred: true（页面在段首标「推断」）。',
+]
+
 const OUTPUT = {
   ask: [
     '一行一个 JSON：{"type":"text","text":…} 文本片段、{"type":"block","block":…} 结构化块、{"type":"done"} 结束。',
@@ -290,7 +301,7 @@ export function buildContextPack(index: ModelIndex, input: ContextPackInput): Co
     writing: input.mode === 'edit' ? [...SKETCH_WRITING] : [],
     images: [...(input.images ?? [])],
     queries: [...AGENT_QUERIES],
-    output: [...OUTPUT[input.mode]],
+    output: [...OUTPUT[input.mode], ...(input.mode === 'renarrate' ? [] : ANSWER_STYLE)],
     boundaries: [...BOUNDARIES],
   }
 }

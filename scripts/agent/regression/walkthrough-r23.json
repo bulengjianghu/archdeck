@@ -1,0 +1,72 @@
+{
+  "note": "第二十三轮 R2 / R3 的回归样例：走查里负责人在「问」里问过的真实问题（ADR-0065）。单测断言每一问的上下文包都带回答的写法；真实回放用 scripts/agent/replay.ts。锚点按当前版本取（草图里的锚点退到所在模块）。",
+  "budget": {
+    "chars": 300,
+    "points": 3
+  },
+  "questions": [
+    {
+      "source": "走查 C1/C2",
+      "mode": "ask",
+      "anchor": {
+        "kind": "module",
+        "module": "model.rework"
+      },
+      "text": "返工清单为什么单独一层"
+    },
+    {
+      "source": "走查 C5",
+      "mode": "ask",
+      "anchor": {
+        "kind": "module",
+        "module": "model.intent"
+      },
+      "text": "意图和加载流水线命名有没有更好的建议"
+    },
+    {
+      "source": "sketch-editor2 转录",
+      "mode": "ask",
+      "anchor": {
+        "kind": "module",
+        "module": "state.desk.projection"
+      },
+      "text": "dispatch与操作 和 编辑中的草图 两个模块为什么分在一个层，一个是常规状态下的action入口，另一个是整个草图编辑的状态管理，怎么看都不应该是一个维度的"
+    },
+    {
+      "source": "sketch-editor2 转录",
+      "mode": "ask",
+      "anchor": {
+        "kind": "module",
+        "module": "state.desk.edit"
+      },
+      "text": "它现在同时管状态、派生、写入口和写回，跨了三种角色。请给出 2～3 个拆分方案，每个方案写清拆成哪几个模块、各自负责什么、关系怎么连、利弊，并给出推荐。"
+    },
+    {
+      "source": "sketch-editor2 转录",
+      "mode": "ask",
+      "anchor": {
+        "kind": "module",
+        "module": "state.desk.edit"
+      },
+      "text": "在按方案C走的前提下，反过来重新审视当前视图状态层的分层原则，是否是符合第一性原理的，是否让内部的模块清晰、有效的拆分和组织起来了。是否需要调整分层原则，是否有更好的分层原则。"
+    },
+    {
+      "source": "sketch-editor2 转录",
+      "mode": "ask",
+      "anchor": {
+        "kind": "module",
+        "module": "state.desk.edit"
+      },
+      "text": "追问：\n1、规则是指的模型中的规则，还是状态转换纯函数，会作为新模块放到DeskState中吗\n2、常规状态和编辑状态是比较独立的两块，平铺出来放在一层，是否不利于理解，在同一层内怎么处理这个大模块领域之间的分组问题？"
+    },
+    {
+      "source": "sketch-editor2 转录",
+      "mode": "ask",
+      "anchor": {
+        "kind": "module",
+        "module": "state.desk.edit"
+      },
+      "text": "本次设计，除了需要改层之外，是否全部完成了，还有哪些遗留"
+    }
+  ]
+}

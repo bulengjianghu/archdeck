@@ -172,3 +172,40 @@ describe('DL-8 重讲', () => {
     expect(parseNotes(formatNotes('p', second))).toEqual(second)
   })
 })
+
+describe('DL-55 回答简短（第二十三轮 R2）', () => {
+  it('「问」与「改」的输出约定都带回答的写法：一句结论、最多 3 个要点或 2–3 个选项、约 300 字、术语白话、细节留给追问、Markdown 子集；「重讲」不带', () => {
+    for (const mode of ['ask', 'edit'] as const) {
+      const out = buildContextPack(index, { project: 's', anchor: { kind: 'module', module: 'p' }, mode, text: 'x' }).output.join('\n')
+      for (const rule of ['一句结论', '最多 3 个要点', '2–3 个选项', '300 字', '白话', '追问', 'Markdown']) expect(out).toContain(rule)
+      expect(out.indexOf('一句结论')).toBe(out.lastIndexOf('一句结论'))
+    }
+    expect(buildContextPack(index, { project: 's', anchor: { kind: 'module', module: 'p' }, mode: 'renarrate', text: 'x' }).output.join('\n')).not.toContain('300 字')
+  })
+
+  it('回归样例（走查里的真实问题，scripts/agent/regression/walkthrough-r23.json）：每一问的锚点在当前描述里、提示文本带问题原文与回答的写法', async () => {
+    const fs = await import('node:fs')
+    const path = await import('node:path')
+    const root = path.resolve(import.meta.dirname, '../..')
+    const reg = JSON.parse(fs.readFileSync(path.join(root, 'scripts/agent/regression/walkthrough-r23.json'), 'utf8')) as {
+      budget: { chars: number }
+      questions: { mode: 'ask'; anchor: { kind: 'module'; module: string }; text: string }[]
+    }
+    const dir = path.join(root, 'model/h5p-arch-desk')
+    const read = (d: string): RawFile[] =>
+      fs.readdirSync(d, { withFileTypes: true }).flatMap(e => {
+        const p = path.join(d, e.name)
+        if (e.isDirectory()) return ['designs', 'governance'].includes(e.name) ? [] : read(p)
+        return /\.(ya?ml|html)$/.test(e.name) ? [{ path: path.relative(dir, p), text: fs.readFileSync(p, 'utf8') }] : []
+      })
+    const desk = loadModel(read(dir)).index
+    expect(reg.questions.length).toBeGreaterThanOrEqual(6)
+    expect(reg.budget.chars).toBe(300)
+    for (const q of reg.questions) {
+      expect(desk.modules.has(q.anchor.module), q.anchor.module).toBe(true)
+      const text = packPrompt(buildContextPack(desk, { project: 'h5p-arch-desk', anchor: q.anchor, mode: q.mode, text: q.text }))
+      expect(text).toContain(q.text.split('\n')[0].slice(0, 15))
+      expect(text).toContain('约 300 字以内')
+    }
+  })
+})

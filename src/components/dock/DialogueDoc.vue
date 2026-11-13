@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
  * 对话标签（DA-1–DA-5、DA-7，第二十一轮波 1）：辅助栏的常驻「对话」。
- * 锚点条粘顶（下一句话带着哪个模块 / 哪一步）；转录里每条带当时的锚点、单击定位；问答卡的引用由架构台按 {模块, 字段} 填原文、单击定位，
- * 推断段标「推断」；梳理卡与照片并排、四组、不确定标记；重讲的结果卡（落了 / 被拒的原因）；AI 回合中的状态提示与停止；
+ * 锚点条粘顶（下一句话带着哪个模块 / 哪一步）；转录里每条带当时的锚点、单击定位；问答卡的段落按 Markdown 渲染（DL-56），引用由架构台按 {模块, 字段} 填原文、
+ * 折叠成一行「模块 · 字段」（模块名单击定位、「原文」展开），推断段在段首标「推断」；梳理卡与照片并排、四组、不确定标记；重讲的结果卡（落了 / 被拒的原因）；AI 回合中的状态提示与停止；
  * 输入框钉在底部：「只问」/「重讲」、贴图（粘贴或选文件）。只读对话会话、只发意图（desk.dialogue）。
  * 草图里（波 2，DA-6–DA-10）：「改 / 问」切换（「可改」/「只问」徽标）；AI 改完一轮出提议卡（动了哪几个号、牵动谁「按当前描述估」、撤回本轮）；
  * 梳理卡旁「按这张图起草」；问答卡「存为设计说明」。
@@ -11,6 +11,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { useDesk } from '@/state/inject'
 import type { CiteView, DialogueEntry, ImageAttachment } from '@/state/desk/dialogue'
+import Markdown from '@/components/panel/Markdown.vue'
 import DiagramBlock from './DiagramBlock.vue'
 import ProposalCard from './ProposalCard.vue'
 
@@ -83,6 +84,9 @@ function openCite(c: Citation) {
   if (c.field === 'explainer') desk.readExplainer(c.module)
   else desk.revealModule(c.module)
 }
+/** DL-56：展开了原文的引用（条目 : 块 : 段 : 第几条） */
+const openCites = ref<Record<string, boolean>>({})
+const toggleCite = (key: string) => (openCites.value = { ...openCites.value, [key]: !openCites.value[key] })
 /** 引用的原文由架构台填（DL-13）；解析不了的不显示（DA-12） */
 const citeViews = (list: Citation[] | undefined) => dlg.citeViews(list)
 
@@ -178,20 +182,30 @@ const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '�
           <template v-for="(b, k) in e.blocks" :key="k">
             <!-- DA-3：问答卡 -->
             <div v-if="b.kind === 'answer'" class="card answer" data-testid="answer-card">
-              <p v-for="(p, j) in b.parts" :key="j" class="part" :class="{ inferred: p.inferred }">
-                <span v-if="p.inferred" class="tag infer" data-testid="inferred">推断</span>{{ p.text }}
-                <button
-                  v-for="(cv, n) in citeViews(p.cites)"
-                  :key="n"
-                  class="cite"
-                  data-testid="cite"
-                  :data-module="cv.module"
-                  :title="`${cv.name} · 单击定位`"
-                  @click="openCite(cv.cite)"
-                >
-                  「{{ cv.text }}」<span class="src">{{ cv.name }}</span>
-                </button>
-              </p>
+              <!-- DL-56：段落按 Markdown 渲染；「推断」是段首的小标签；引用折叠成一行「模块 · 字段」，点开看原文 -->
+              <div v-for="(p, j) in b.parts" :key="j" class="part" :class="{ inferred: p.inferred }" data-testid="answer-part">
+                <div class="part-body">
+                  <span v-if="p.inferred" class="tag infer" data-testid="inferred">推断</span>
+                  <Markdown class="part-text" :text="p.text" />
+                </div>
+                <ul v-if="citeViews(p.cites).length" class="cites">
+                  <li v-for="(cv, n) in citeViews(p.cites)" :key="n" class="cite-row">
+                    <button class="cite" data-testid="cite" :data-module="cv.module" :title="`${cv.name} · 单击定位`" @click="openCite(cv.cite)">
+                      {{ cv.name }}
+                    </button>
+                    <span class="muted"> · {{ cv.label }}</span>
+                    <button
+                      class="link cite-toggle"
+                      data-testid="cite-toggle"
+                      :aria-expanded="!!openCites[`${e.id}:${k}:${j}:${n}`]"
+                      @click="toggleCite(`${e.id}:${k}:${j}:${n}`)"
+                    >
+                      {{ openCites[`${e.id}:${k}:${j}:${n}`] ? '收起' : '原文' }}
+                    </button>
+                    <blockquote v-if="openCites[`${e.id}:${k}:${j}:${n}`]" class="cite-text" data-testid="cite-text">{{ cv.text }}</blockquote>
+                  </li>
+                </ul>
+              </div>
               <p v-if="inSketch && desk.notes.design" class="card-actions">
                 <span v-if="saved[`${e.id}:${k}`]" class="muted" data-testid="note-saved">{{ saved[`${e.id}:${k}`] }}</span>
                 <button v-else class="link" data-testid="save-note" title="存为设计说明：挂在设计下，标「目标态 · 未实现」" @click="saveNote(e, k)">
@@ -472,54 +486,66 @@ const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '�
 }
 
 .part {
-  margin: 0 0 6px;
+  margin: 0 0 8px;
   line-height: 1.6;
 }
 
-.part.inferred {
-  color: var(--text-2);
+.part-body {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+}
+
+.part-body .tag {
+  flex: none;
+}
+
+.part-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.part-text :deep(h1),
+.part-text :deep(h2),
+.part-text :deep(h3),
+.part-text :deep(h4) {
+  margin: 0.5em 0 0.2em;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.cites {
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+}
+
+.cite-row {
+  padding: 1px 0;
 }
 
 .cite {
-  display: inline;
-  margin: 0 2px;
-  padding: 0 4px;
+  padding: 0;
   border: none;
   border-bottom: 1px dashed var(--accent);
   background: none;
-  color: var(--text);
+  color: var(--accent);
   font: inherit;
   cursor: pointer;
-  text-align: left;
 }
 
-.cite .src {
-  margin-left: 4px;
-  font-size: 11px;
-  color: var(--accent);
+.cite-toggle {
+  margin-left: 6px;
+  font-size: 11.5px;
 }
 
-.card.invalid {
-  font-size: 12px;
+.cite-text {
+  margin: 2px 0 4px;
+  padding: 4px 8px;
+  border-left: 2px solid var(--border);
   color: var(--text-2);
-  border-style: dashed;
-}
-
-.raw summary {
-  cursor: pointer;
-  color: var(--text-3);
-}
-
-.raw pre {
-  max-height: 240px;
-  overflow: auto;
-  margin: 4px 0 0;
-  padding: 6px;
-  font-size: 11px;
   white-space: pre-wrap;
-  word-break: break-all;
-  background: var(--surface-2);
-  border-radius: 4px;
 }
 
 .digest-row {
