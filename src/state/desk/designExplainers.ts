@@ -13,11 +13,13 @@ import {
   explainerRequest,
   judgeExplainerBlock,
   resolveDesignExplainer,
+  noteRefs,
   stampDesignBasis,
   type AgentBlock,
   type Anchor,
   type ModelIndex,
 } from '@/model'
+import type { DesignNotes } from '@/model/design/notes'
 import type { Selection } from '../transition'
 import type { ModelWriter } from './ports'
 
@@ -35,6 +37,8 @@ export interface DesignExplainersInputs {
   selection: () => Selection | null
   writer: ModelWriter
   reload: () => Promise<void>
+  /** EX-19：设计记录（R5 的 notes.yaml，解析后）；没有接上时为空 */
+  record?: () => DesignNotes | null
 }
 
 /** DL-84：一块图解写没写成（只记本次会话里到达的；恢复的转录没有） */
@@ -95,10 +99,13 @@ export function createDesignExplainers(i: DesignExplainersInputs) {
     return write(t, diagramExplainerHtml(svg, caption, t === DESIGN_EXPLAINER ? `${i.design ?? ''} · 设计图解` : nameOf(t)))
   }
 
+  /** EX-19：设计图解里 data-note 引用的记录原文 */
+  const notes = computed(() => noteRefs(i.record?.() ?? null))
   return {
     active,
     target,
     view,
+    notes,
     modules,
     has: (id: string) => modules.value.has(id),
     outcome: (turn: string, k: number): ExplainerWriteOutcome | null => outcomes.value[`${turn}:${k}`] ?? null,

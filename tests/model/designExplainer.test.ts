@@ -21,6 +21,7 @@ import {
   isDesignExplainerTarget,
   judgeExplainerBlock,
   loadModel,
+  noteRefs,
   parseBasis,
   parseBlock,
   readBasisMeta,
@@ -200,6 +201,22 @@ describe('EX-17 有图解的模块集合', () => {
   it('不含设计图解；没有为空集', () => {
     expect([...designExplainerModules({ [DESIGN_EXPLAINER]: 'x', 'p.c': 'y' })]).toEqual(['p.c'])
     expect(designExplainerModules(undefined).size).toBe(0)
+  })
+})
+
+describe('EX-19 设计记录的引用', () => {
+  it('条目 id → 一行原文（决定、血缘、待定）；没有记录为空', () => {
+    const refs = noteRefs({
+      decisions: [{ id: 'd1', question: '会话放哪层', choice: '规则层', why: '纯函数', at: 'x', by: 'ai' }],
+      lineage: [{ id: 'l1', from: ['state.desk.edit.session'], to: ['state.transition.session'], kind: 'move', at: 'x', by: 'ai' }],
+      open: [{ id: 'q1', question: '要不要拆', recommend: '先不拆', at: 'x', by: 'ai' }],
+      seq: { d: 2, l: 2, q: 2 },
+    })
+    expect(Object.keys(refs)).toEqual(['d1', 'l1', 'q1'])
+    expect(refs.d1).toContain('会话放哪层 → 规则层')
+    expect(refs.l1).toContain('state.transition.session ← state.desk.edit.session')
+    expect(refs.q1).toContain('推荐 先不拆')
+    expect(noteRefs(null)).toEqual({})
   })
 })
 

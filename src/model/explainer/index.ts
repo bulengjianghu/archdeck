@@ -21,6 +21,7 @@ export {
   explainerCopyPlan,
   explainerCopyLine,
   diagramExplainerHtml,
+  noteRefs,
   type DesignExplainerStatus,
   type DesignExplainerView,
   type DesignExplainerInput,

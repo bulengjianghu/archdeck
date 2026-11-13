@@ -20,7 +20,9 @@ const showChanges = ref(false)
 const isDesign = computed(() => view.value?.target === '_design')
 const title = computed(() => (view.value ? (isDesign.value ? '设计图解' : `「${ex.nameOf(view.value.target)}」的图解`) : ''))
 const html = computed(() => (view.value && view.value.source !== 'none' ? view.value.html : null))
-const srcdoc = computed(() => (view.value && view.value.source !== 'none' ? explainerSrcdoc(view.value.html, view.value.refs, window.location.origin) : ''))
+const srcdoc = computed(() =>
+  view.value && view.value.source !== 'none' ? explainerSrcdoc(view.value.html, view.value.refs, window.location.origin, { notes: ex.notes.value }) : '',
+)
 const status = computed(() => (view.value?.source === 'design' ? view.value.status : null))
 const staleLine = computed(() => {
   const s = status.value
