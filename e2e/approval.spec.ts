@@ -92,7 +92,8 @@ test('用例 9：认可——总览列出全设计改动与影响面，确认后
 
   // 任务模式：号不变、多状态列、撤回变灰；复制与导出
   const tab = await openChanges(page)
-  await expect(tab.getByTestId('task-head')).toContainText('有效')
+  // 认可后任务单要等核验算完才出：负载下按 LOAD_BUDGET 等
+  await expect(tab.getByTestId('task-head')).toContainText('有效', { timeout: LOAD_BUDGET })
   await expect(tab.getByTestId('change-row')).toHaveCount(1)
   await expect(tab.getByTestId('task-state')).toHaveText(['待做'])
   for (const b of await tab.getByTestId('withdraw-item').all()) await expect(b).toBeDisabled()
@@ -163,7 +164,8 @@ test('用例 10：回到起草——回「起草中」、任务单标「认可�
   expect(second).not.toBe(first)
   expect(yaml()).not.toMatch(/withdrawnAt:/)
   await openChanges(page)
-  await expect(tab.getByTestId('task-head')).toContainText('有效')
+  // 认可后任务单要等核验算完才出：负载下按 LOAD_BUDGET 等
+  await expect(tab.getByTestId('task-head')).toContainText('有效', { timeout: LOAD_BUDGET })
   await expect(tab.getByTestId('task-state')).toHaveCount(2)
 
   // 收尾 S1（DL-45）：当前版本的「问题」资料标签里（LY-4a），这个已认可未归档设计的偏差是提醒、尾标「任务单待做」（与 lint:model 同口径；归档关仍按错误）
