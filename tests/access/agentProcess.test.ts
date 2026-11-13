@@ -147,4 +147,23 @@ describe('配置与边界', () => {
     expect(claudeLines(JSON.stringify({ type: 'result', subtype: 'success', result: 'ok' })).result).toEqual({ error: false, text: 'ok' })
     expect(claudeLines(JSON.stringify({ type: 'result', subtype: 'error_max_turns', is_error: true })).result?.error).toBe(true)
   })
+
+  it('claude 出错的 result：原因取 result 文本，没有就取 errors 数组，再没有退到子类型 / 终止原因（不再只说「未知原因」）', () => {
+    const r = (o: object) => claudeLines(JSON.stringify({ type: 'result', ...o })).result
+    expect(r({ subtype: 'success', is_error: true, result: 'Failed to authenticate. API Error: 403 Request not allowed' })).toEqual({
+      error: true,
+      text: 'Failed to authenticate. API Error: 403 Request not allowed',
+    })
+    expect(r({ subtype: 'error_max_turns', is_error: true, errors: ['Reached maximum number of turns (1)'], terminal_reason: 'max_turns' })).toEqual({
+      error: true,
+      text: 'Reached maximum number of turns (1)',
+    })
+    expect(r({ subtype: 'error_during_execution', is_error: true, errors: [] })).toEqual({ error: true, text: 'error_during_execution' })
+  })
+
+  it('MCP 用 npm --prefix 钉在架构台目录：claude 不认 MCP 配置的 cwd，子进程落在被描述项目的源码根', () => {
+    const c = agentConfigFromEnv({}, ROOT)
+    const mcp = JSON.parse(c.args[c.args.indexOf('--mcp-config') + 1]) as { mcpServers: { arch: { command: string; args: string[] } } }
+    expect(mcp.mcpServers.arch).toMatchObject({ command: 'npm', args: ['--prefix', ROOT, 'run', '--silent', 'arch:mcp'] })
+  })
 })

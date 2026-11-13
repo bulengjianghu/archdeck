@@ -33,7 +33,8 @@ export const DEFAULT_TIMEOUT_MS = 180_000
 
 /** 只读工具集：内置的读文件三件 + 架构台 MCP 里不写记录的查询（AGENT_QUERY_TOOLS） */
 export function claudeArgs(deskRoot: string): string[] {
-  const mcp = { mcpServers: { arch: { command: 'npm', args: ['run', '--silent', 'arch:mcp'], cwd: deskRoot } } }
+  // claude 不认 MCP 配置里的 cwd，MCP 进程落在被描述项目的源码根；用 --prefix 把 npm 钉回架构台目录（否则 arch:mcp 找不到、连接即断）
+  const mcp = { mcpServers: { arch: { command: 'npm', args: ['--prefix', deskRoot, 'run', '--silent', 'arch:mcp'], cwd: deskRoot } } }
   return [
     '-p',
     '--output-format',
@@ -94,8 +95,14 @@ export function claudeLines(raw: string): { lines: string[]; result?: { error: b
         }
     return { lines }
   }
-  if (obj.type === 'result')
-    return { lines: [], result: { error: obj.is_error === true || obj.subtype !== 'success', text: typeof obj.result === 'string' ? obj.result : undefined } }
+  if (obj.type === 'result') {
+    const error = obj.is_error === true || obj.subtype !== 'success'
+    // 出错的 result 不带 result 字段，原因在 errors 数组里；都没有就退到子类型 / 终止原因
+    const errors = Array.isArray(obj.errors) ? obj.errors.filter((e): e is string => typeof e === 'string' && e.trim() !== '') : []
+    const fallback = [obj.subtype, obj.terminal_reason].filter(x => typeof x === 'string' && x && x !== 'success' && x !== 'completed').join(' / ')
+    const text = typeof obj.result === 'string' && obj.result ? obj.result : error ? errors.join('；') || fallback || undefined : undefined
+    return { lines: [], result: { error, text } }
+  }
   return { lines: [] }
 }
 
@@ -231,7 +238,13 @@ export function createAgentRunner(config: AgentConfig, emit: (project: string, e
           const c = claudeLines(raw)
           c.lines.forEach(onThin)
           if (c.result) {
-            if (c.result.error) end(t.project, r, { turn: t.turn, type: 'error', message: `claude 出错：${c.result.text ?? '未知原因'}` }, t.settled)
+            if (c.result.error)
+              end(
+                t.project,
+                r,
+                { turn: t.turn, type: 'error', message: `claude 出错：${c.result.text ?? (stderr.trim().split('\n').pop() || '未知原因')}` },
+                t.settled,
+              )
             else finish()
           }
         }

@@ -26,7 +26,8 @@ const need =
 
 const relType = (v: unknown) => isStr(v) && (RELATION_TYPES as readonly string[]).includes(v)
 const mods = { via: isStr, mode: (v: unknown) => v === 'sync' || v === 'async' || v === '', pull: (v: unknown) => typeof v === 'boolean' }
-const PATCH_KEYS = ['name', 'responsibility', 'kind', 'codeRefs', 'abstraction', 'includes', 'excludes', 'role', 'adrs']
+export const PATCH_KEYS = ['name', 'responsibility', 'kind', 'codeRefs', 'abstraction', 'includes', 'excludes', 'role', 'adrs']
+const pickPatch = (p: Record<string, unknown>) => Object.fromEntries(Object.entries(p).filter(([k]) => PATCH_KEYS.includes(k)))
 
 /** 单张草图上的操作（EditOp）各自的形状 */
 const EDIT: Record<EditOp['op'], Check> = {
@@ -85,8 +86,10 @@ export function parseDesignOp(raw: unknown, opts: { agent?: boolean } = {}): Par
     const e = raw.edit as Record<string, unknown>
     if (!isStr(e.op) || !(e.op in EDIT)) return { ok: false, error: `不认识的单张操作：${String(e.op)}` }
     if (opts.agent && AGENT_FORBIDDEN_OPS.includes(e.op)) return { ok: false, error: `AI 不能用 ${e.op}：已有的框只有人能动，新框由架构台安放（DL-6）` }
-    const why = EDIT[e.op as EditOp['op']](e)
-    return why ? { ok: false, error: `${e.op}：${why}` } : { ok: true, value: raw as unknown as DesignEditOp }
+    // DL-21a：AI 的 updateModule 带了草图不收的字段（如 summary、principle、designNote）时丢掉这些字段，其余照常——不因此整轮拒绝
+    const edit = opts.agent && e.op === 'updateModule' && isObj(e.patch) ? { ...e, patch: pickPatch(e.patch) } : e
+    const why = EDIT[edit.op as EditOp['op']](edit)
+    return why ? { ok: false, error: `${e.op}：${why}` } : { ok: true, value: (edit === e ? raw : { ...raw, edit }) as unknown as DesignEditOp }
   }
   if (!(raw.op in DESIGN)) return { ok: false, error: `不认识的操作：${raw.op}` }
   if (opts.agent && AGENT_FORBIDDEN_OPS.includes(raw.op)) return { ok: false, error: `AI 不能用 ${raw.op}：撤回由架构台做（写在 withdraw 里）` }

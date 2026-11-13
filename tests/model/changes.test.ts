@@ -168,6 +168,14 @@ describe('T2.1 编辑操作的外部表示（DA-9）', () => {
     expect(parseBlock({ kind: 'edit', ops: SIX.added, files: [] }).ok).toBe(false)
     expect(parseBlock({ kind: 'edit', ops: SIX.added, withdraw: [0] }).ok).toBe(false)
   })
+  it('DL-21a：AI 的 updateModule 带了草图不收的字段时丢掉这些字段、其余照常；人的操作仍整条拒绝', () => {
+    const op = { op: 'edit', sketch: 'fe.ui', edit: { op: 'updateModule', id: 'fe.ui.list', patch: { name: '列表', summary: 's', principle: 'p', designNote: 'n' } } }
+    const agent = parseDesignOps([op], { agent: true })
+    expect(agent).toEqual({ ok: true, value: [{ ...op, edit: { ...op.edit, patch: { name: '列表' } } }] })
+    expect(parseDesignOps([op]).ok).toBe(false)
+    // 丢完为空的 patch 也收（应用时等于不改）
+    expect(parseDesignOps([{ ...op, edit: { ...op.edit, patch: { summary: 's' } } }], { agent: true }).ok).toBe(true)
+  })
 })
 
 describe('CI-1 改动项按血缘聚合（六类）', () => {
