@@ -24,7 +24,7 @@ modules:
       - 引用原文只由架构台从描述填，AI 写的原文进不了卡片
       - 重讲产出里任何一问为是的键都整轮拒绝，表外的键按事实对待；其余坏块只丢自己（DL-52）
       - 机制图块不是描述：不盖依据指纹、不落 explainers/、不进 lint:model
-    codeRefs: [src/model/dialogue/**]
+    codeRefs: [src/model/dialogue/**, src/model/design/**]
 
   # ── 视图状态层：对话会话与 agent 通道 ──
   # DeskState 声明了分层（intent/strata.yaml，人拥有），新的直接子模块要先由人登记进层；在那之前挂在写入口层的「编辑中的草图」之下

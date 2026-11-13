@@ -6,7 +6,6 @@
  * - 归档（EX-16）：模块图解复制到当前版本 explainers/，同名不覆盖。
  * 换一个前端（命令行归档、上下文包）这些照样要，所以在模型层。
  */
-import { notesDigest, type DesignNotes } from '../design/notes'
 import { hash64 } from '../review/hash'
 import type { ModelIndex } from '../types'
 import { basisEntries, basisHash, diffBasis, formatBasis, parseBasis } from './basis'
@@ -133,17 +132,6 @@ export function resolveDesignExplainer(input: DesignExplainerInput, target: stri
     if (html !== undefined) return { source: 'current', target, html, refs: designRefs(input, html, target) }
   }
   return { source: 'none', target }
-}
-
-/**
- * EX-19：设计图解引用设计记录（R5，notes.yaml）——`data-note="<条目 id>"` 的元素悬停显示记录原文（空元素填入原文）；
- * 条目 id → 一行（与上下文包同一写法 notesDigest）。记录里没有的 id 显示时划删除线
- */
-export function noteRefs(notes: DesignNotes | null | undefined): Record<string, string> {
-  if (!notes) return {}
-  const ids = [...notes.decisions, ...notes.lineage, ...notes.open].map(x => x.id)
-  const lines = notesDigest(notes)
-  return Object.fromEntries(ids.map((id, k) => [id, lines[k]]))
 }
 
 /** EX-16：归档时图解的去向——复制、同名已有不覆盖、模块不在当前版本不复制 */

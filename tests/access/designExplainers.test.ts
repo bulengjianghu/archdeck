@@ -5,7 +5,7 @@ import path from 'node:path'
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import { DESIGN_EXPLAINER, readBasisMeta } from '../../src/model'
 import { readDesignExplainers, sketchHash } from '../../vite/readModelDir'
-import { readExplainContext, saveDesignExplainer } from '../../vite/designExplainers'
+import { readExplainContext, saveDesignExplainer } from '../../vite/designNotes'
 import { WriteError, archiveDesign } from '../../vite/writeModel'
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'arch-dex-'))

@@ -23,7 +23,7 @@ import type { AgentRunner, DialogueEvent } from './agentProcess'
 import { readProject } from './readModelDir'
 import { readSourceTree } from './readSource'
 import { applyRenarrate, readNotes } from './writeExplainer'
-import { readExplainContext } from './designExplainers'
+import { readExplainContext } from './designNotes'
 
 export const AGENT_EVENT = 'arch-agent:event'
 

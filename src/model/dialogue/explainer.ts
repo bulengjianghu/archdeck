@@ -2,6 +2,7 @@
  * 设计里的图解在对话里的一面（R1，ADR-0069）：图解块的判别（DL-81）、生成一轮的请求文字（DL-83）、上下文包的图解段（DL-82）。
  * 图解本身的存放、回落、依据与归档在 explainer/design.ts（EX-11–EX-18）。
  */
+import { notesDigest, type DesignNotes } from '../design/notes'
 import { DESIGN_EXPLAINER, isDesignExplainerTarget } from '../explainer/design'
 import type { ModelIndex } from '../types'
 import type { ExplainerBlock } from './protocol'
@@ -67,3 +68,14 @@ export const EXPLAIN_GUIDE = [
 
 /** DL-82：上下文包的图解段（设计里每轮都带，A 线的合一输入据此路由「要图解」） */
 export const explainSection = (ctx: ExplainContext): ExplainSection => ({ ...ctx, existing: [...ctx.existing], guide: [...EXPLAIN_GUIDE] })
+
+/**
+ * EX-19：设计图解引用设计记录（R5，notes.yaml）——`data-note="<条目 id>"` 的元素悬停显示记录原文（空元素填入原文）；
+ * 条目 id → 一行（与上下文包同一写法 notesDigest）。记录里没有的 id 显示时划删除线
+ */
+export function noteRefs(notes: DesignNotes | null | undefined): Record<string, string> {
+  if (!notes) return {}
+  const ids = [...notes.decisions, ...notes.lineage, ...notes.open].map(x => x.id)
+  const lines = notesDigest(notes)
+  return Object.fromEntries(ids.map((id, k) => [id, lines[k]]))
+}

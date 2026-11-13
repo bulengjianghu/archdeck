@@ -25,8 +25,7 @@ import { readExports, readSourceFile, readSourceTree } from './readSource'
 import { readCodeDeps } from './readDeps'
 import { readGateErrors, readHealth } from './readHealth'
 import { WriteError, appendAccepted, appendAllow, appendFeedback, appendIgnore, appendReviewed, appendRole, archiveDesign, archivePreview } from './writeModel'
-import { saveNote } from './designNotes'
-import { saveDesignExplainer } from './designExplainers'
+import { saveDesignExplainer, saveNote } from './designNotes'
 import { setDesignStatus, type DesignStatusRequest } from './designStatus'
 import {
   DesignLocked,

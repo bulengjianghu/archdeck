@@ -3,11 +3,21 @@
  * 读在 readModelDir（草图版本的载荷带上编号表与设计说明）。
  * - 设计说明 `designs/<设计>/notes/<名>.md`：好的对话回答「存为设计说明」，头部几行写标题、模块、状态「目标态 · 未实现」与时间；随设计归档后原样可开。
  * - 编号表 `designs/<设计>/changes.json`：页面维护（保存草图时一并写），号撤回留空不复用。
+ * - 设计里的图解 `designs/<设计>/explainers/<目标>.html`（R1，ADR-0069）：页面判别图解块、按设计的索引盖好依据（EX-15）后写过来，
+ *   这里只校验目标名与大小（DL-81）；上下文包的图解材料（DL-82）也在这里读。归档复制（EX-16）在 writeModel 的 archiveDesign。
  */
 import fs from 'node:fs'
 import path from 'node:path'
-import { parseChangeTable } from '../src/model'
-import { DESIGNS_DIR, isProjectId } from './readModelDir'
+import {
+  EXPLAINER_BLOCK_LIMIT,
+  designExplainerFile,
+  explainTargetOf,
+  isDesignExplainerTarget,
+  parseChangeTable,
+  type Anchor,
+  type ExplainContext,
+} from '../src/model'
+import { DESIGNS_DIR, isProjectId, readDesignExplainers } from './readModelDir'
 import { WriteError, projectDir } from './writeModel'
 
 export const NOTES_DIR = 'notes'
@@ -59,4 +69,42 @@ export function saveNote(
 export function writeChangeTable(modelRoot: string, project: string, design: string, table: unknown): void {
   const file = path.join(designDir(modelRoot, project, design), CHANGES_FILE)
   fs.writeFileSync(file, `${JSON.stringify(parseChangeTable(table), null, 2)}\n`)
+}
+
+// ── 设计里的图解（R1，ADR-0069）──
+
+/** 设计记录（R5，03 §2.1；A 线定义，这里只读原文） */
+export const DESIGN_RECORD_FILE = 'notes.yaml'
+
+/** DL-81：写一份设计里的图解（页面已判别并盖好依据） */
+export function saveDesignExplainer(
+  modelRoot: string,
+  project: string,
+  design: string,
+  input: { target?: unknown; html?: unknown },
+): { ok: true; file: string } {
+  const dir = designDir(modelRoot, project, design)
+  if (!isDesignExplainerTarget(input.target)) throw new WriteError(`图解的目标不合法：${String(input.target)}`)
+  const html = typeof input.html === 'string' ? input.html : ''
+  if (!/<(html|body)[\s>]/i.test(html)) throw new WriteError('图解 HTML 不完整（没有 <html> 或 <body>）')
+  if (html.length > EXPLAINER_BLOCK_LIMIT) throw new WriteError(`图解 HTML 超过 ${EXPLAINER_BLOCK_LIMIT / 1024} KB`)
+  const rel = designExplainerFile(input.target)
+  fs.mkdirSync(path.join(dir, path.dirname(rel)), { recursive: true })
+  fs.writeFileSync(path.join(dir, rel), html.endsWith('\n') ? html : `${html}\n`)
+  return { ok: true, file: rel }
+}
+
+/** DL-82：一轮对话的图解材料（设计里每轮都带） */
+export function readExplainContext(designDir: string, design: string, anchor: Anchor, rootId: string): ExplainContext {
+  const files = readDesignExplainers(designDir)
+  const target = explainTargetOf(anchor, rootId)
+  const notesFile = path.join(designDir, DESIGN_RECORD_FILE)
+  const notes = fs.existsSync(notesFile) ? fs.readFileSync(notesFile, 'utf8') : ''
+  return {
+    design,
+    target,
+    existing: Object.keys(files),
+    ...(files[target] !== undefined ? { html: files[target] } : {}),
+    ...(notes.trim() ? { notes } : {}),
+  }
 }

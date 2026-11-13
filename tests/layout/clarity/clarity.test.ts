@@ -212,9 +212,10 @@ const BARE: Record<(typeof PROJECTS)[number], Counts> = {
  * h5p 3 / 1 / 1 → 1 / 0 / 0（重合 / 压节点 / 标签），h5player 重合 32 → 6、标签 18 → 3、贴框 4 → 3，media 重合 1 → 0、标签 1 → 0。
  * 任何常显的线都由所在视角的检查器测量（第十三轮评审 M7）；改变结构视角画线规则的改动，在这一组上量前后。
  * 第二十一轮波 2：新增的改动项与 AI 回合两个模块带来的依赖（代码事实）使 h5p 重合 1 → 0、贴框 0 → 1，画线规则未动。上升待裁（波 2 报告）
+ * 第二十四轮 B 线（R1 设计图解）：新增的依赖（代码事实）使 h5p 贴框 1 → 2，画线规则未动；合并后统一重新生成描述时复量。上升待裁（11 报告）
  */
 const STRUCTURE: Record<(typeof PROJECTS)[number], Counts> = {
-  'h5p-arch-desk': { overlap: 0, arrows: 0, crossNode: 0, labels: 0, hug: 1, onFrame: 0 },
+  'h5p-arch-desk': { overlap: 0, arrows: 0, crossNode: 0, labels: 0, hug: 2, onFrame: 0 },
   h5player: { overlap: 6, arrows: 0, crossNode: 0, labels: 3, hug: 3, onFrame: 0 },
   'media-web-player': { overlap: 0, arrows: 0, crossNode: 0, labels: 0, hug: 0, onFrame: 0 },
 }

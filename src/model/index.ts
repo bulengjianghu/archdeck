@@ -52,3 +52,5 @@ export function loadModel(files: readonly RawFile[]): LoadedModel {
 }
 export * from './dialogue'
 export * from './changes'
+// 设计记录（R5，A 线；B 线的设计图解只用类型，合并时以 A 线的入口导出为准）
+export type { DesignNotes } from './design/notes'

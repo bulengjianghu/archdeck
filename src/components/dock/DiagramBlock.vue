@@ -7,8 +7,9 @@
  */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useDesk } from '@/state/inject'
-import type { DiagramView } from '@/state/desk/dialogue'
-import type { Anchor } from '@/model'
+import type { DiagramView, DialogueEntry } from '@/state/desk/dialogue'
+
+type Anchor = DialogueEntry['anchor']
 import { explainerSrcdoc, isExplainerMessage } from './explainerFrame'
 
 /** anchor：这张图所在回答的锚点——给了且在设计的草图里时，图下给「存为图解」（EX-18，R1） */

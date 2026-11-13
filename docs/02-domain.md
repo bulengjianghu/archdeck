@@ -876,7 +876,7 @@
 | EX-16 | 带到实现：设计归档（DL-48）时，把设计里的**模块图解**（不含设计图解）复制到当前版本 `explainers/<模块 ID>.html` 作初稿，去掉设计的依据（之后重新生成描述时按代码核对，`lint:model` 报 `explainer.no-basis`，按 §3.11 写入依据）；当前版本已有该模块的图解（含 `explainer:` 字段指向的）不覆盖；模块不在当前版本（没实现或改了 ID）不复制；三类都列进归档结果（`explainers: { copied, kept, skipped }`，页面的归档说明与命令行各一行）。复制在设计状态改为 `implemented` 之后，不影响归档本身 | 定（R1.5）；去掉依据、不复制不在当前版本的为议 | 模型层 `explainerCopyPlan` · 接入层 `archiveDesign`（`copyDesignExplainers`） | 已实现（第二十四轮 B 线） |
 | EX-17 | 设计里有图解的模块：模块 ID 的集合（不含设计图解），给认可前检查单的「没有图解的新模块」（R4，03 §2.3）——纯函数 `designExplainerModules(载荷的 designExplainers)`，页面取 `desk.designExplainers.modules` | 定（R4.2） | 模型层 `designExplainerModules` · 视图状态 `desk.designExplainers.modules` | 已实现（第二十四轮 B 线；检查单的接线由合并会话做） |
 | EX-18 | 机制图「存为图解」：草图里一条回答的机制图（通过 DL-41 检查的）可「存为图解」——按回答的锚点定目标（锚在框上为那个框，锚在当前张的挂载点上为设计图解，同 EX-12），把图与说明包成一份自包含的图解 HTML（标题、一张图、说明，深浅色变量），经 DL-81 同一条路写入；设计里已有的同目标图解被替换（悬停提示写明） | 定（R1.3）；替换已有为议 | 模型层 `diagramExplainerHtml` · 视图状态 `saveDiagram` · `DiagramBlock` | 已实现（第二十四轮 B 线） |
-| EX-19 | 设计图解引用设计记录（R5 的 `notes.yaml`）：`<span data-note="<条目 id>">…</span>` 悬停显示那一条的原文（写法同上下文包的一行一条），空元素填入原文；记录里没有的 id 划删除线 | 定（R1.2「决定与血缘引用 R5 的设计记录」）；`data-note` 的写法为议 | 模型层 `noteRefs` · `explainerFrame`（桥接脚本） | 已实现（第二十四轮 B 线；记录的来源由合并会话接到 A 线的 `desk.record`） |
+| EX-19 | 设计图解引用设计记录（R5 的 `notes.yaml`）：`<span data-note="<条目 id>">…</span>` 悬停显示那一条的原文（写法同上下文包的一行一条），空元素填入原文；记录里没有的 id 划删除线 | 定（R1.2「决定与血缘引用 R5 的设计记录」）；`data-note` 的写法为议 | 模型层 `dialogue/explainer.ts`（noteRefs）· `explainerFrame`（桥接脚本） | 已实现（第二十四轮 B 线；记录的来源由合并会话接到 A 线的 `desk.record`） |
 
 ### 2.26 TB 工具栏与画布标题（ADR-0057）
 
