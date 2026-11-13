@@ -196,15 +196,17 @@ describe('L30 几何检查器', () => {
 // 布局代码未动——有代码事实的贴框 15 → 18；两条起点改回身份区即回到 15。负责人 2026-11-13 裁决：准予上调 15 → 18（第二十四轮 §1.2，L30）
 // 第二十四轮合并：自描述按代码补关系 rel.ad.list-coldstart（项目列表主页 → 路由同步，R3 冷启动直接进项目），布局代码未动——
 // h5p-arch-desk 压节点 3 → 4（有 / 无代码事实都是），拿掉这条关系即回到 3。上升待裁（20-merge-report）
+// 第二十四轮 D 线：自描述按代码补关系 rel.dl.tab-views（对话标签 → 卡片派生，R9 按轮分组），布局代码未动——
+// h5p-arch-desk 有代码事实的贴框 18 → 19、无代码事实的重合 26 → 27 与贴框 18 → 19，拿掉这条关系即全部回到原数。上升待裁（90-final-report）
 const CEILING: Record<(typeof PROJECTS)[number], Counts> = {
-  'h5p-arch-desk': { overlap: 37, arrows: 3, crossNode: 4, labels: 0, hug: 18, onFrame: 0 },
+  'h5p-arch-desk': { overlap: 37, arrows: 3, crossNode: 4, labels: 0, hug: 19, onFrame: 0 },
   h5player: { overlap: 93, arrows: 1, crossNode: 2, labels: 0, hug: 18, onFrame: 0 },
   'media-web-player': { overlap: 23, arrows: 0, crossNode: 7, labels: 2, hug: 5, onFrame: 0 },
 }
 // 第十五轮：模型层新增两个第二级模块（模型层入口、场景语义）后，把四层声明为层（ADR-0051 修订）——模型层由普通层次改为分层总览：
 // 有代码事实重合 62 → 53、压节点 12 → 3、贴框 6 → 10；无代码事实重合 48 → 45、压节点 12 → 3、贴框 6 → 7
 const BARE: Record<(typeof PROJECTS)[number], Counts> = {
-  'h5p-arch-desk': { overlap: 26, arrows: 0, crossNode: 4, labels: 0, hug: 18, onFrame: 0 },
+  'h5p-arch-desk': { overlap: 27, arrows: 0, crossNode: 4, labels: 0, hug: 19, onFrame: 0 },
   h5player: { overlap: 96, arrows: 0, crossNode: 0, labels: 3, hug: 13, onFrame: 0 },
   'media-web-player': { overlap: 35, arrows: 0, crossNode: 1, labels: 0, hug: 6, onFrame: 0 },
 }
