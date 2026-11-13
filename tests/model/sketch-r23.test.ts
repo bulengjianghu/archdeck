@@ -3,7 +3,7 @@
  * X7d 的精确端点与聚合显示见 sketch-v2.test.ts 与 tests/layout/sketch.test.ts。
  */
 import { describe, expect, it } from 'vitest'
-import { applyDesignEdit, applyEdit, loadModel, parseDesignOp, seedFromBaseline, validateSketch, type DesignEditContext, type DesignEditOp, type EditContext, type RawFile, type SketchDef, type SketchSet } from '../../src/model'
+import { applyDesignEdit, applyEdit, buildContextPack, buildSketchContext, loadModel, parseBlock, parseDesignOp, seedFromBaseline, validateSketch, type DesignEditContext, type DesignEditOp, type EditContext, type RawFile, type SketchDef, type SketchSet } from '../../src/model'
 
 const SKELETON = `
 sketch:
@@ -149,5 +149,65 @@ describe('X26 跨张：写到会话里没有的那一张时按 X18 推出再应�
     // 设计里新出现的模块（会话里有）也能作挂载点
     const two = run(r.design, { op: 'edit', sketch: 'core.api.cache', edit: { op: 'addModule', parent: 'core.api.cache', name: 'Lru', id: 'lru' } })
     expect(two.effects.createdSketches).toEqual(['core.api.cache'])
+  })
+})
+
+describe('X27 搬到任意父模块下（换父、换张）', () => {
+  it('跨张搬：fe.ui.view → core.api 之下——从原张摘下、写进 core.api 那一张（推出），记 from；关系记精确成员、搬到该在的那一张；同父、搬进自己子树、父不存在拒绝', () => {
+    const r = run({ 'fe.ui': ui() }, { op: 'move', sketch: 'fe.ui', id: 'fe.ui.view', parent: 'core.api' })
+    expect(r.design['fe.ui'].modules!.map(m => m.id)).toEqual(['fe.ui.list', 'fe.ui.form'])
+    expect(r.design['core.api'].modules!.map(m => [m.id, m.from])).toEqual([
+      ['core.api.impl', undefined],
+      ['core.api.view', ['fe.ui.view']],
+    ])
+    // view → core.api 成了连祖先的关系（core.api.view → core.api），去掉
+    expect(r.effects.removed).toEqual(['rel.view-api'])
+    expect(r.design['fe.ui'].strata!['fe.ui'][0].members).toEqual(['fe.ui.list'])
+    const renamed = run({ 'fe.ui': ui() }, { op: 'move', sketch: 'fe.ui', id: 'fe.ui.list', parent: 'core.store', newId: 'rows' })
+    expect(renamed.design['core.store'].modules!.map(m => [m.id, m.from])).toEqual([['core.store.rows', ['fe.ui.list']]])
+    const no = (op: DesignEditOp) => applyDesignEdit({ 'fe.ui': ui() }, op, ctx)
+    expect(no({ op: 'move', sketch: 'fe.ui', id: 'fe.ui.view', parent: 'fe.ui' })).toMatchObject({ ok: false, code: 'invalid' })
+    expect(no({ op: 'move', sketch: 'fe.ui', id: 'fe.ui.view', parent: 'nope.x' })).toMatchObject({ ok: false, code: 'not-found' })
+    expect(parseDesignOp({ op: 'move', sketch: 'fe.ui', id: 'fe.ui.view', parent: 'core.api', newId: 'v' }, { agent: true }).ok).toBe(true)
+  })
+
+  it('关系跟着走：一端留下时仍合原张（X9：另一端在范围外，是引用）就留在原张；两端都搬到同一处后成了那一张的内部关系', () => {
+    const set = { 'fe.ui': { ...ui(), relations: [{ id: 'r.vl', from: 'fe.ui.view', to: 'fe.ui.list', type: 'queries' as const }] } }
+    const one = run(set, { op: 'move', sketch: 'fe.ui', id: 'fe.ui.view', parent: 'core.store' })
+    expect(one.design['fe.ui'].relations!.find(x => x.id === 'r.vl')).toMatchObject({ from: 'core.store.view', to: 'fe.ui.list' })
+    const two = run(one.design, { op: 'move', sketch: 'fe.ui', id: 'fe.ui.list', parent: 'core.store' })
+    expect(two.design['core.store'].relations!.find(x => x.id === 'r.vl')).toMatchObject({ from: 'core.store.view', to: 'core.store.list' })
+    expect(two.design['fe.ui'].relations ?? []).toEqual([])
+  })
+})
+
+describe('DL-60 上下文带会话、DL-61–DL-63 提示词与交给人', () => {
+  it('上下文包的其他张带会话里的全文与没保存标记；当前张没保存时标 unsaved', () => {
+    const set = run({ 'fe.ui': ui() }, { op: 'edit', sketch: 'core.api', edit: { op: 'addModule', parent: 'core.api', name: 'Cache', id: 'cache' } }).design
+    const c = buildSketchContext({ design: 'd1', mount: 'fe.ui', sketches: set, baseline, current: baseline, changes: [], dirty: ['core.api'] })
+    expect(c.unsaved).toBeUndefined()
+    expect(c.others).toHaveLength(1)
+    expect(c.others[0]).toMatchObject({ mount: 'core.api', unsaved: true })
+    expect(c.others[0].sketch!.modules!.map(m => m.id)).toContain('core.api.cache')
+    expect(buildSketchContext({ design: 'd1', mount: 'fe.ui', sketches: set, baseline, current: baseline, changes: [], dirty: ['fe.ui'] }).unsaved).toBe(true)
+  })
+
+  it('「改」的输出约定列出跨张、搬移优先（move / demote / promote）、五个分层操作、以会话为准与交给人块', () => {
+    const pack = buildContextPack(baseline, { project: 'p', anchor: { kind: 'none' }, mode: 'edit', text: 'x' })
+    const text = pack.output.join('\n')
+    for (const k of ['还没打开的张', 'move {sketch, id, parent, newId?}', '不要 remove 再 addModule', 'addStratum', 'updateStratum', 'removeStratum', 'reorderStratum', 'setStratumDeps', 'unsaved', '"kind":"handoff"'])
+      expect(text).toContain(k)
+    // 「问」不带
+    expect(buildContextPack(baseline, { project: 'p', anchor: { kind: 'none' }, mode: 'ask', text: 'x' }).output.join('\n')).not.toContain('handoff')
+  })
+
+  it('交给人块：每条要 text，落点只认 file / module / sheet / command；空串落点丢掉；多出的键或空 items 拒绝', () => {
+    expect(parseBlock({ kind: 'handoff', items: [{ text: ' 改 strata ', file: 'intent/strata.yaml', command: '' }] })).toEqual({
+      ok: true,
+      value: { kind: 'handoff', items: [{ text: '改 strata', file: 'intent/strata.yaml' }] },
+    })
+    expect(parseBlock({ kind: 'handoff', items: [] })).toMatchObject({ ok: false })
+    expect(parseBlock({ kind: 'handoff', items: [{ text: 'x', owner: 'me' }] })).toMatchObject({ ok: false, error: expect.stringContaining('owner') })
+    expect(parseBlock({ kind: 'handoff', items: [{ file: 'a' }] })).toMatchObject({ ok: false })
   })
 })

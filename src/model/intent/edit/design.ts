@@ -445,6 +445,39 @@ function promote(s: Session, op: Extract<DesignEditOp, { op: 'promote' }>): Reje
   return null
 }
 
+/**
+ * X27（ADR-0066）：搬到任意父模块下（换父、换张）——同降级的写法推广：从原草图摘下、写进新父所在的那一张（没有则按 X18 推出），
+ * 记血缘（from 指向基线）、前缀级联；关系不改写端点、搬到它该在的那一张（X7d）。同父用 rename，层（根的子模块）不能搬。
+ */
+function move(s: Session, op: Extract<DesignEditOp, { op: 'move' }>): Reject | null {
+  const def = s.sketch(op.sketch)
+  if (isReject(def)) return def
+  const a = own(def, op.id)
+  if (isReject(a)) return a
+  const parent = op.parent.trim()
+  const exists = parent && (s.ctx.baseline?.modules.has(parent) || Object.values(s.draft).some(d => locateAll(d).some(m => m.id === parent)))
+  if (!exists) return no('not-found', `新父模块「${parent}」不在设计与基线里`)
+  if (under(parent, op.id)) return no('ancestor', `不能把「${op.id}」搬到它自己或它的后代之下`)
+  const from = a.parentId ?? def.mount
+  if (from === parent) return no('invalid', '父没变：改 ID 用 rename')
+  const newId = `${parent}.${op.newId?.trim() ? shortName(fullId(parent, op.newId)) : shortName(op.id)}`
+  const bad = s.checkId(newId, parent)
+  if (bad) return bad
+  const mount = homeMount(newId)
+  const dst = s.sketch(mount)
+  if (isReject(dst)) return dst
+  const touching = s.relationsTouching([op.id])
+  const node = nodeCopy(a.node, newId, s.closureOf(a.node))
+  s.detach([a])
+  placeModule(dst, node, parent)
+  place(dst, newId)
+  carry(s, def, dst, op.id, newId)
+  s.touch(op.sketch, mount)
+  s.cascade(op.id, newId)
+  s.rehome(touching)
+  return null
+}
+
 function moveIn(s: Session, op: Extract<DesignEditOp, { op: 'moveIn' }>): Reject | null {
   const root = s.ensure(ROOT_MOUNT)
   const a = own(root, op.id)
@@ -701,6 +734,8 @@ export function applyDesignEdit(design: SketchSet, op: DesignEditOp, ctx: Design
               ? promote(s, op)
               : op.op === 'moveIn'
                 ? moveIn(s, op)
+                : op.op === 'move'
+                  ? move(s, op)
                 : op.op === 'rename'
                   ? rename(s, op)
                   : op.op === 'restore'

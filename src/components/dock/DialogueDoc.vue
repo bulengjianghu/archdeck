@@ -13,6 +13,7 @@ import { useDesk } from '@/state/inject'
 import type { CiteView, DialogueEntry, ImageAttachment } from '@/state/desk/dialogue'
 import DiagramBlock from './DiagramBlock.vue'
 import ProposalCard from './ProposalCard.vue'
+import HandoffCard from './HandoffCard.vue'
 
 // 呈现层只依赖视图状态层与类型契约（rules.yaml）：对话的块、锚点、引用的类型从会话条目推出，不直引模型层
 type Anchor = DialogueEntry['anchor']
@@ -229,6 +230,8 @@ const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '�
               </div>
             </div>
           </template>
+          <!-- DL-63（ADR-0066）：交给人的待办，在提议卡之前 -->
+          <template v-for="(b, k) in e.blocks" :key="`h${k}`"><HandoffCard v-if="b.kind === 'handoff'" :block="b" /></template>
           <!-- DA-8：提议卡 -->
           <ProposalCard v-if="proposal(e.outcome)" :outcome="proposal(e.outcome)!" :busy="running" :restored="!!e.restored" />
           <!-- DL-51：从设计目录恢复的「改」一轮没有补记提议卡结果时（收尾 S3 之前落盘的）——只给一句话，号与撤回看「改动」页签 -->

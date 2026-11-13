@@ -199,6 +199,8 @@ export type DesignEditOp =
   | { op: 'demote'; sketch: string; id: string; target: string }
   | { op: 'promote'; sketch: string; id: string }
   | { op: 'moveIn'; id: string; layer: string }
+  /** X27（ADR-0066）：搬到任意父模块下（换父、换张）；newId 为新短名（缺省沿用原短名） */
+  | { op: 'move'; sketch: string; id: string; parent: string; newId?: string }
   | { op: 'rename'; sketch: string; id: string; newId: string }
   | { op: 'remove'; sketch: string; id: string }
   /**

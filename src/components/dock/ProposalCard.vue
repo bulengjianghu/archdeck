@@ -3,6 +3,7 @@
  * 提议卡（DA-8）：AI 改完一轮出一张——第几轮、动了哪几个号（可点：画布居中、改动页签滚到）、牵动谁（按当前描述估；全是新框标「新」）、
  * 「撤回本轮」（最近一轮 = 撤销；更早的按快照恢复，后面也碰过的先确认，CI-5）。没落时列原因。
  * 从设计目录恢复的一轮（DL-51）：号与牵动原样，不给「撤回本轮」（撤回看「改动」页签）。
+ * DL-61（ADR-0066）：一轮跨张时号按张分组列出（张名可点，切到那一张）；已撤回的号归在最后一组。
  */
 import { computed, ref } from 'vue'
 import { useDesk } from '@/state/inject'
@@ -16,6 +17,25 @@ const applied = computed(() => (props.outcome.applied ? props.outcome : null))
 const reasons = computed(() => (props.outcome.applied ? [] : props.outcome.reasons))
 const live = computed(() => !!applied.value && changes.rounds.value.find(r => r.n === applied.value!.round)?.state === 'live')
 const note = ref('')
+/** DL-61：号按所在的张分组（改动项的 mount）；撤回了的号查不到所在张，单列 */
+const groups = computed(() => {
+  const out: { mount: string | null; name: string; numbers: number[] }[] = []
+  for (const n of applied.value?.numbers ?? []) {
+    const mount = changes.byNumber(n)?.mount ?? null
+    let g = out.find(x => x.mount === mount)
+    if (!g) {
+      g = { mount, name: mount === null ? '已撤回' : mount === 'root' ? '根' : (desk.edit.nameOf(mount) ?? mount), numbers: [] }
+      out.push(g)
+    }
+    g.numbers.push(n)
+  }
+  return out.sort((a, b) => (a.mount === null ? 1 : b.mount === null ? -1 : 0))
+})
+function openSheet(mount: string | null) {
+  if (!mount || mount === desk.edit.mount.value) return
+  const r = desk.edit.openMount(mount)
+  note.value = r.ok ? '' : (r.reason ?? '')
+}
 function show(n: number) {
   changes.focusItem(n)
   changes.revealItem(n)
@@ -32,19 +52,46 @@ function withdraw() {
     <template v-if="applied">
       <p class="head">
         第 {{ applied.round }} 轮 · 动了
-        <button
-          v-for="n in applied.numbers"
-          :key="n"
-          class="num"
-          data-testid="proposal-number"
-          :title="changes.byNumber(n)?.summary ?? '已撤回'"
-          :disabled="!changes.byNumber(n)"
-          @click="show(n)"
-        >
-          #{{ n }}
-        </button>
+        <template v-if="groups.length <= 1">
+          <button
+            v-for="n in applied.numbers"
+            :key="n"
+            class="num"
+            data-testid="proposal-number"
+            :title="changes.byNumber(n)?.summary ?? '已撤回'"
+            :disabled="!changes.byNumber(n)"
+            @click="show(n)"
+          >
+            #{{ n }}
+          </button>
+        </template>
+        <span v-else class="muted">{{ groups.filter(g => g.mount !== null).length }} 张</span>
         <span v-if="!applied.numbers.length" class="muted">（没有留下改动项）</span>
       </p>
+      <!-- DL-61：跨张时按张列出 -->
+      <ul v-if="groups.length > 1" class="sheets" data-testid="proposal-sheets">
+        <li v-for="g in groups" :key="g.mount ?? '-'" :data-sheet="g.mount ?? ''">
+          <button
+            class="link sheet"
+            :disabled="!g.mount || g.mount === desk.edit.mount.value"
+            :title="g.mount ? `切到「${g.name}」那一张` : ''"
+            @click="openSheet(g.mount)"
+          >
+            {{ g.name }}
+          </button>
+          <button
+            v-for="n in g.numbers"
+            :key="n"
+            class="num"
+            data-testid="proposal-number"
+            :title="changes.byNumber(n)?.summary ?? '已撤回'"
+            :disabled="!changes.byNumber(n)"
+            @click="show(n)"
+          >
+            #{{ n }}
+          </button>
+        </li>
+      </ul>
       <p class="impact" data-testid="proposal-impact">
         <template v-if="applied.impact.fresh">全是新框（新）</template>
         <template v-else>牵动 {{ applied.impact.modules }} 个模块 · 涉及 {{ applied.impact.scenarios }} 个场景</template>
@@ -103,6 +150,24 @@ function withdraw() {
   opacity: 0.5;
   text-decoration: line-through;
   cursor: default;
+}
+.sheets {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.sheets li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+.sheet {
+  min-width: 6em;
+  text-align: left;
 }
 .impact {
   margin: 4px 0 0;

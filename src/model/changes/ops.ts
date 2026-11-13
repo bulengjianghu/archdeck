@@ -76,6 +76,7 @@ const DESIGN: Record<Exclude<DesignEditOp['op'], 'edit'>, Check> = {
   demote: need({ sketch: isStr, id: isStr, target: isStr }),
   promote: need({ sketch: isStr, id: isStr }),
   moveIn: need({ id: isStr, layer: isStr }),
+  move: need({ sketch: isStr, id: isStr, parent: isStr }, { newId: isStr }),
   rename: need({ sketch: isStr, id: isStr, newId: isStr }),
   remove: need({ sketch: isStr, id: isStr }),
   restore: need({ remove: v => Array.isArray(v) && v.every(x => isObj(x) && isStr(x.sketch) && isStr(x.id)), restore: isStrs }),

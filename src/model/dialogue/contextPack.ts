@@ -62,7 +62,10 @@ export interface SketchContext {
   design: string
   mount: string
   current: SketchDef
-  others: { mount: string; modules: { id: string; name: string }[] }[]
+  /** DL-60（ADR-0066）：当前张有没保存的改动 */
+  unsaved?: boolean
+  /** 同设计的其他张；DL-60：sketch 为会话里那一张的当前内容（含没保存的），unsaved 标没保存 */
+  others: { mount: string; modules: { id: string; name: string }[]; sketch?: SketchDef; unsaved?: boolean }[]
   baseline: { modules: { id: string; name: string; kind?: string }[]; relations: { id: string; from: string; to: string; type: string }[] }
   changes: { n: number; kind: string; summary: string; round: number; by: string }[]
   principle: string | null
@@ -168,6 +171,18 @@ const DIAGRAM_OUTPUT = [
   '示例（一行）：{"type":"block","block":{"kind":"diagram","caption":"拆分后命令先进会话、再由施用者落盘","svg":"<svg xmlns=\\"http://www.w3.org/2000/svg\\" viewBox=\\"0 0 400 120\\"><g data-arch=\\"<模块 ID>\\"><rect x=\\"10\\" y=\\"30\\" width=\\"140\\" height=\\"60\\" rx=\\"8\\" fill=\\"none\\" stroke=\\"currentColor\\"/><text x=\\"80\\" y=\\"65\\" text-anchor=\\"middle\\" fill=\\"currentColor\\">会话</text></g></svg>"}}',
 ]
 
+/**
+ * 第二十三轮 B 线（ADR-0066）：「改」的补充约定——一轮改全（跨张，X26、DL-61）、搬移优先（X27、DL-62）、分层操作（X25）、
+ * 以会话为准（DL-60）、交给人的待办（DL-63）。
+ */
+const EDIT_ROUND23 = [
+  '一轮改全：把这次需要的改动一次写全，不要只改当前张。每条操作带 sketch（挂载点），可以写到 sketch.others 里的任一张，也可以写到还没打开的张——挂载点是基线或设计里的模块就行（根写 root），架构台按基线推出那一张再应用；不要说「那一张要你打开后再改」。',
+  '搬移优先：模块换父或换张一律用移动类操作——降进同层的另一个模块 demote {sketch, id, target}、升到上一层 promote {sketch, id}、搬到任意父模块下 move {sketch, id, parent, newId?}（跨张也行）；不要 remove 再 addModule：那样血缘断了、改动单上看不出搬移、关系也丢了。移动不改写关系：关系始终记到具体成员，父层显示时自动聚合到容器框上，不必把关系改指到容器。',
+  '分层（层是父模块对子模块的分类，不是框，ADR-0052）：edit 里 addStratum {parent, name, id?, at?, asks?, admits?, abstraction?, members?}、updateStratum {parent, id, patch:{name?, asks?, admits?, abstraction?, singular?, newId?}}、removeStratum {parent, id, moveTo?}、reorderStratum {parent, id, to}、setStratumDeps {parent, id, mayDependOn:[层 ID]}；parent 是分层所属的父模块（非根草图通常就是挂载点，根写 root），层的改名、改判定问、删空层都用它们，不要让人手改 YAML。例 {"op":"edit","sketch":"<挂载点>","edit":{"op":"updateStratum","parent":"<挂载点>","id":"write","patch":{"name":"会话","newId":"session"}}}。',
+  '以会话为准：sketch.current 与 sketch.others[].sketch 是会话里各张的当前内容（含没保存的改动，unsaved: true 表示还没保存）；判断「还差什么」以它们为准，不要以磁盘上的草图文件为准。',
+  '交给人：改动块做不了、必须人来做的事（改人拥有的文件、运行 arch own、在别处确认）不要只写在回答里，给一块 {"kind":"handoff","items":[{"text":"要做什么、为什么（一句话）","file":"相对路径"?,"module":"模块 ID"?,"sheet":"挂载点"?,"command":"命令"?}]}，架构台把它列成待办、带「去做」。',
+]
+
 const OUTPUT = {
   ask: [
     '一行一个 JSON：{"type":"text","text":…} 文本片段、{"type":"block","block":…} 结构化块、{"type":"done"} 结束。',
@@ -191,6 +206,7 @@ const OUTPUT = {
     '不许出位置类操作（moveNode、relabel、autoArrange）：已有的框只有人能动，新框由架构台按规则安放。撤回某一项写在 withdraw 里（号见 sketch.changes），不要自己拼逆向操作。',
     '只回答不改图时照常回问答卡（answer）；收到图片时先回梳理卡（digest）。',
     ...DIAGRAM_OUTPUT,
+    ...EDIT_ROUND23,
   ],
 } as const
 
