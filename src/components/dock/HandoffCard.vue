@@ -21,10 +21,12 @@ const note = ref('')
 /** DL-70：目标草稿——「采纳为目标」写 design.yaml（登记指纹）；只在起草中 */
 const adopted = ref<Record<number, string>>({})
 const canAdopt = () => !!desk.record.design && !e.statusLock.value
-async function adopt(n: number, goal: string) {
-  const r = await desk.record.adoptGoal(goal)
+async function adopt(n: number, it: Item) {
+  if (!it.goal) return
+  const r = await desk.record.adoptGoal(it.goal)
   adopted.value = { ...adopted.value, [n]: r.ok ? '已采纳为目标（design.yaml 已更新）' : `没采纳：${r.error}` }
-  if (r.ok) done.value[n] = true
+  // 采纳了就算做过了（检查单不再数它，LY-18）
+  if (r.ok) e.toggleHandoff(handoffKey(it), true)
 }
 
 /** 模块所在的那一张（会话里的）：挂载点或根 */
@@ -75,7 +77,7 @@ async function go(it: Item) {
         <details v-if="it.goal" class="goal" data-testid="handoff-goal" open>
           <summary>目标草稿</summary>
           <pre>{{ it.goal }}</pre>
-          <button v-if="canAdopt() && !adopted[n]?.startsWith('已')" class="small" data-testid="handoff-adopt" @click="adopt(n, it.goal)">采纳为目标</button>
+          <button v-if="canAdopt() && !adopted[n]?.startsWith('已')" class="small" data-testid="handoff-adopt" @click="adopt(n, it)">采纳为目标</button>
           <span v-if="adopted[n]" class="muted small">{{ adopted[n] }}</span>
         </details>
       </li>

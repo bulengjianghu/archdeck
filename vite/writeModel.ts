@@ -24,6 +24,7 @@ import {
   designTransition,
   designCover,
   estimateGap,
+  explainerCopyPlan,
   gateContext,
   needsRatchet,
   isReviewSource,
@@ -43,7 +44,7 @@ import {
   type ReviewedOrigin,
   type RuleKind,
 } from '../src/model'
-import { DESIGNS_DIR, designSketches, isProjectId, listRevisionDirs, readDesignInfo, readModelDir, sketchHash } from './readModelDir'
+import { DESIGNS_DIR, designSketches, isProjectId, listRevisionDirs, readDesignExplainers, readDesignInfo, readModelDir, sketchHash } from './readModelDir'
 import { appendLedger, governanceDir, touchOwned } from './governanceStore'
 
 export class WriteError extends Error {}
@@ -178,6 +179,33 @@ export interface ArchiveResult extends WriteResult {
   promotedAll?: string[]
   /** DL-49：认可时的估算与实际改了的模块 */
   gap: EstimateGap
+  /** EX-16（R1）：设计里的模块图解——复制到当前版本的、当前版本已有同名而没覆盖的、模块不在当前版本的；设计里没有图解时省略 */
+  explainers?: { copied: string[]; kept: string[]; skipped: string[] }
+}
+
+/** EX-16：归档时把设计里的模块图解复制到当前版本 explainers/（作初稿，去掉设计的依据）；同名不覆盖、模块不在当前版本不复制 */
+export function copyDesignExplainers(
+  modelRoot: string,
+  project: string,
+  design: string,
+  current: ModelIndex,
+): { copied: string[]; kept: string[]; skipped: string[] } {
+  const dir = projectDir(modelRoot, project)
+  const plan = explainerCopyPlan(readDesignExplainers(path.join(dir, DESIGNS_DIR, design)), current)
+  const copied: string[] = []
+  const kept = [...plan.kept]
+  for (const c of plan.copy) {
+    const dest = path.join(dir, c.file)
+    // 计划与写之间文件出现了（别处刚写）：同样不覆盖
+    if (fs.existsSync(dest)) {
+      kept.push(c.module)
+      continue
+    }
+    fs.mkdirSync(path.dirname(dest), { recursive: true })
+    fs.writeFileSync(dest, c.html)
+    copied.push(c.module)
+  }
+  return { copied, kept, skipped: plan.skipped }
 }
 
 /**
@@ -270,7 +298,10 @@ export function archiveDesign(modelRoot: string, project: string, design: string
   const promoted = promotedAll[0]
   doc.setIn(['design', 'status'], 'implemented')
   const out = save(file, doc, root, modelRoot, project)
-  return { ...out, outcome, gap, ...(reviewed ? { reviewed } : {}), ...(promoted ? { promoted, promotedAll } : {}) }
+  // EX-16：状态改好之后复制图解（初稿；不影响归档本身）
+  const ex = copyDesignExplainers(modelRoot, project, design, index)
+  const explainers = ex.copied.length + ex.kept.length + ex.skipped.length ? ex : undefined
+  return { ...out, outcome, gap, ...(reviewed ? { reviewed } : {}), ...(promoted ? { promoted, promotedAll } : {}), ...(explainers ? { explainers } : {}) }
 }
 
 export interface ReviewedWriteResult extends WriteResult {

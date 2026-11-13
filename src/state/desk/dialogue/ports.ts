@@ -47,6 +47,8 @@ export interface DialogueSketchPort {
   lock?: () => string | null
   /** DL-41：当前张上有没有这个模块（挂载点与它画着的框）——草图里机制图的 data-arch 按它查 */
   sheetHas?: (id: string) => boolean
+  /** DL-81（R1）：一轮说完时收下这一轮的图解块（判别、盖依据、写盘；任何模式都收） */
+  explainers?: (blocks: readonly AgentBlock[], turn: string) => void
 }
 
 export const NO_AGENT: AgentTransport = {

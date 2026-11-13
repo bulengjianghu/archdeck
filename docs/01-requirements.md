@@ -803,6 +803,13 @@ SK-6–SK-11 是叠在分层总览上的编辑态（ADR-0024），由 SK-12–SK
 4. `npm run arch -- explainer --project media-web-player` 列出全部图解的依据状态；`--write` 只改写图解里的 `arch-basis`（EX-9）。`lint:model` 对图解报：指向不存在的模块（错误）、未知字段、抄写原文、越级、过期、未记录依据（EX-8）；三项目图解 0 条。
 5. 图解在系统浅色与深色下都可读；图解里的脚本发不出网络请求（CSP），父页只接受来自那个 iframe 的消息（EX-3）。
 
+**设计阶段的图解**（已实现，第二十四轮 R1，ADR-0069；EX-11–EX-19、DL-80–DL-84；自动化：`tests/model/designExplainer.test.ts`、`tests/state/designExplainers.test.ts`、`tests/access/designExplainers.test.ts`、`tests/components/designExplainer.test.ts`）——在认可前让人看懂一份设计：
+
+6. 在 sketch-editor2 的草图里选中「编辑会话规则（state.transition.session）」，「图解」标签：设计里没有时显示当前版本的图解并标「当前版本」（当前版本也没有时给「生成图解」）；点「生成图解」打开对话、发出一轮，AI 的图解块写进 `designs/sketch-editor2/explainers/state.transition.session.html` 后标签立即显示，引用按设计解析（新模块可点，单击在草图上选中）（EX-12–EX-14、DL-81、DL-83）。
+7. 取消选中（或选中设计根）：显示设计图解 `_design.html`，固定三段「改之前 / 改之后 / 怎么变过来」，「怎么变过来」里的决定与血缘悬停显示设计记录原文（EX-12、EX-19、D2）。
+8. 在设计里改这个模块的职责或它的一条关系：它的图解标「可能过期 · 设计改了 N 处」，可展开改动，给「重新生成」（EX-15）。对话里的机制图在草图里可「存为图解」（EX-18）。
+9. 设计归档后，设计里的模块图解复制到当前版本 `explainers/` 作初稿；当前版本已有同名图解的不覆盖，与模块不在当前版本的一起列进归档说明（EX-16）。当前版本上的图解行为不变。
+
 ### 6.42 工具栏治理与项目标题（已实现，第十八轮 X1，ADR-0057）
 
 1440×900，以 media-web-player 验收（TB-1–TB-11；自动化：`tests/components/sourceDelta.test.ts`、`tests/components/display.test.ts`（TB-3），浏览器端 `e2e/toolbar.spec.ts`、`e2e/layout.spec.ts`）：

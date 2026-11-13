@@ -32,7 +32,14 @@ export function httpModelWriter(project: string, base = ''): ModelWriter {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       })
-      const out = (await res.json()) as { file?: string; error?: string; outcome?: string; reviewed?: { count: number; file: string }; promoted?: string }
+      const out = (await res.json()) as {
+        file?: string
+        error?: string
+        outcome?: string
+        reviewed?: { count: number; file: string }
+        promoted?: string
+        explainers?: { copied: string[]; kept: string[]; skipped: string[] }
+      }
       if (!res.ok || !out.file) return { ok: false, error: out.error ?? `HTTP ${res.status}` }
       // X3：归档 / 晋升的结果说明
       const note =
@@ -41,7 +48,19 @@ export function httpModelWriter(project: string, base = ''): ModelWriter {
           : out.outcome === 'archive'
             ? `已归档：${out.reviewed?.count ?? 0} 条确认记录写入 ${out.reviewed?.file ?? 'reviewed.yaml'}`
             : undefined
-      return { ok: true, file: out.file, ...(note ? { note } : {}) }
+      // EX-16：归档时图解的去向
+      const e = out.outcome ? out.explainers : undefined
+      const ex = e
+        ? `图解：${[
+            e.copied.length ? `复制 ${e.copied.length} 份到当前版本作初稿` : '',
+            e.kept.length ? `当前版本已有、未覆盖 ${e.kept.join('、')}` : '',
+            e.skipped.length ? `模块不在当前版本、未复制 ${e.skipped.join('、')}` : '',
+          ]
+            .filter(Boolean)
+            .join('；')}`
+        : ''
+      const full = [note, ex].filter(Boolean).join('；')
+      return { ok: true, file: out.file, ...(full ? { note: full } : {}) }
     } catch (e) {
       return { ok: false, error: e instanceof Error ? e.message : String(e) }
     }
@@ -98,6 +117,10 @@ export function httpModelWriter(project: string, base = ''): ModelWriter {
   return {
     saveSketch,
     saveDesignSketches,
+    saveExplainer: async ({ design, ...body }) => {
+      const r = await post(`designs/${encodeURIComponent(design)}/explainers`, body)
+      return r.ok ? { ok: true, file: r.file } : r
+    },
     saveNote: async ({ design, ...body }) => {
       const r = await post(`designs/${encodeURIComponent(design)}/notes`, body)
       return r.ok ? { ok: true, file: r.file } : r

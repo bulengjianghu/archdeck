@@ -16,6 +16,7 @@ import type { CiteView, DialogueEntry, ImageAttachment } from '@/state/desk/dial
 import Markdown from '@/components/panel/Markdown.vue'
 import { canDesignAt, openNewDesign } from '@/components/edit/designHere'
 import DiagramBlock from './DiagramBlock.vue'
+import ExplainerBlockCard from './ExplainerBlockCard.vue'
 import ProposalCard from './ProposalCard.vue'
 import HandoffCard from './HandoffCard.vue'
 import RecordLines from './RecordLines.vue'
@@ -178,6 +179,7 @@ const INVALID_TEXT: Record<string, string> = {
   edit: '这个改动块没落到草图上',
   renarrate: '重讲块不合法',
   handoff: '「需要你做的事」没显示出来',
+  explainer: '图解没写成',
   '': '有一行不是协议，已丢',
 }
 const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '超时，视同停止：这一轮什么都没落' }
@@ -283,7 +285,9 @@ const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '�
               </details>
             </div>
             <!-- DL-42：机制图（被拒的只出原因，文字照常） -->
-            <DiagramBlock v-else-if="b.kind === 'diagram' && dlg.diagram(e, k)" :view="dlg.diagram(e, k)!" />
+            <DiagramBlock v-else-if="b.kind === 'diagram' && dlg.diagram(e, k)" :view="dlg.diagram(e, k)!" :anchor="e.anchor" />
+            <!-- DL-84（R1）：图解块——写没写进设计，「打开」 -->
+            <ExplainerBlockCard v-else-if="b.kind === 'explainer'" :target="b.target" :turn="e.turn" :k="k" />
             <!-- DA-7：梳理卡与照片并排 -->
             <div v-else-if="b.kind === 'digest' && digest(b)" class="digest-row" data-testid="digest">
               <div v-if="photosBefore(i).length" class="photos">

@@ -4,10 +4,27 @@
  *   一轮从不因为某一块整轮拒绝（崩溃、超时、停止另说，接入层管）。
  * - 机制图的 SVG 不靠手工转义（DL-53）：机制图块不写 svg 字段时，后面紧跟的原样 SVG 段（`<svg` 起、`</svg>` 止，可跨多行，
  *   真实 claude 的适配器把它翻成文本片段也认）就是它的 svg；仍把 SVG 写进 JSON、转义写错的（实测：`\"` 与 `"` 混用）按机制图兜底修一次。
+ * - 图解的 HTML 同理（DL-80）：图解块不写 html 字段时，后面紧跟的原样 HTML 段（`<!doctype html` 或 `<html` 起、`</html>` 止）就是它的 html。
  * 纯逻辑、有状态（一轮一个），不碰进程与文件。
  */
 import { DIAGRAM_LIMITS } from './diagram'
-import { invalidBlock, parseBlock, type AgentBlock, type AgentEvent } from './protocol'
+import { EXPLAINER_BLOCK_LIMIT, invalidBlock, parseBlock, type AgentBlock, type AgentEvent } from './protocol'
+
+/**
+ * 跟在块后面的原样段（DL-53 机制图的 SVG；DL-80 图解的 HTML）：块不写这个字段时，下一行起的原样文字就是它。
+ * start 找段的开头（返回位置，找不到为 -1），end 是段的结束标记（含在段里，取最后一次出现前的第一次出现）。
+ */
+interface RawSegment {
+  field: 'svg' | 'html'
+  start: (text: string) => number
+  end: RegExp
+  limit: number
+  what: string
+}
+const SEGMENTS: Record<string, RawSegment> = {
+  diagram: { field: 'svg', start: t => t.indexOf('<svg'), end: /<\/svg>/, limit: DIAGRAM_LIMITS.bytes * 2, what: '机制图的 SVG 段' },
+  explainer: { field: 'html', start: t => t.search(/<!doctype\s+html|<html[\s>]/i), end: /<\/html\s*>/i, limit: EXPLAINER_BLOCK_LIMIT * 2, what: '图解的 HTML 段' },
+}
 
 export interface ProtocolReader {
   /** 喂一行（不含换行）；返回这一行读出的事件（可能为空：空行、机制图正在收 SVG 段） */
@@ -52,35 +69,36 @@ export function repairDiagramLine(line: string): { kind: 'diagram'; svg: string;
 }
 
 export function createProtocolReader(): ProtocolReader {
-  /** 正在收 SVG 段的机制图块（不带 svg 的那一行）与已收到的 SVG 文字 */
-  let pending: { block: Record<string, unknown>; line: string; svg: string } | null = null
+  /** 正在收原样段的块（不带 svg / html 的那一行）、段的规则与已收到的文字 */
+  let pending: { block: Record<string, unknown>; line: string; seg: RawSegment; text: string } | null = null
 
-  const flushPending = (why: string): AgentEvent[] => {
+  const flushPending = (why?: string): AgentEvent[] => {
     if (!pending) return []
     const p = pending
     pending = null
-    return [block(invalidBlock(why, `${p.line}\n${p.svg}`.trim(), 'diagram'))]
+    const kind = p.seg.field === 'svg' ? 'diagram' : 'explainer'
+    return [block(invalidBlock(why ?? `${p.seg.what}没写完`, `${p.line}\n${p.text}`.trim(), kind))]
   }
 
-  /** 收 SVG 段：吃下这段文字返回读出的事件；不是 SVG 段（段没开始就来了别的）返回 false */
-  const takeSvg = (text: string): AgentEvent[] | false => {
+  /** 收原样段：吃下这段文字返回读出的事件；不是段（段没开始就来了别的）返回 false */
+  const takeSegment = (text: string): AgentEvent[] | false => {
     const p = pending!
     const piece = text.endsWith('\n') ? text : `${text}\n`
-    if (!p.svg) {
+    if (!p.text) {
       const t = text.trim()
       if (!t || t.startsWith('```')) return []
-      const at = piece.indexOf('<svg')
+      const at = p.seg.start(piece)
       if (at < 0) return false
-      p.svg = piece.slice(at)
-    } else p.svg += piece
-    const close = p.svg.indexOf('</svg>')
-    if (close >= 0) {
-      const svg = p.svg.slice(0, close + '</svg>'.length)
+      p.text = piece.slice(at)
+    } else p.text += piece
+    const close = p.seg.end.exec(p.text)
+    if (close) {
+      const body = p.text.slice(0, close.index + close[0].length)
       const b = p.block
       pending = null
-      return [block(checked({ ...b, svg }, `${JSON.stringify(b)}\n${svg}`))]
+      return [block(checked({ ...b, [p.seg.field]: body }, `${JSON.stringify(b)}\n${body}`))]
     }
-    if (p.svg.length > DIAGRAM_LIMITS.bytes * 2) return flushPending('机制图的 SVG 段太长，一直没有 </svg>')
+    if (p.text.length > p.seg.limit) return flushPending(`${p.seg.what}太长，一直没有结束标记`)
     return []
   }
 
@@ -96,15 +114,16 @@ export function createProtocolReader(): ProtocolReader {
         /* 下面按「不是 JSON」处理 */
       }
     }
-    // 正在收 SVG 段：原样的行与文本片段都算段里的文字
+    // 正在收原样段：原样的行与文本片段都算段里的文字
     if (pending) {
       const text = json && isObj(raw) && raw.type === 'text' && typeof raw.text === 'string' ? raw.text : json ? null : line
       if (text !== null) {
-        const r = takeSvg(text)
+        const r = takeSegment(text)
         if (r !== false) return r
       }
-      // 段没开始就来了别的：这块图没写成，接着按普通的一行读
-      return [...flushPending('机制图块后面没有跟 SVG 段（也没写 svg 字段）'), ...(t ? feed(line) : [])]
+      // 段没开始就来了别的：这块没写成，接着按普通的一行读
+      const what = pending.seg.field === 'svg' ? '机制图块后面没有跟 SVG 段（也没写 svg 字段）' : '图解块后面没有跟 HTML 段（也没写 html 字段）'
+      return [...flushPending(what), ...(t ? feed(line) : [])]
     }
     if (!t) return []
     if (!json) {
@@ -117,9 +136,10 @@ export function createProtocolReader(): ProtocolReader {
     if (raw.type === 'done') return [{ type: 'done' }]
     if (raw.type === 'block') {
       const b = raw.block
-      // DL-53：不带 svg 的机制图块——后面跟原样 SVG 段
-      if (isObj(b) && b.kind === 'diagram' && b.svg === undefined) {
-        pending = { block: b, line: t, svg: '' }
+      // DL-53、DL-80：不带 svg 的机制图块、不带 html 的图解块——后面跟原样段
+      const seg = isObj(b) && typeof b.kind === 'string' ? SEGMENTS[b.kind] : undefined
+      if (isObj(b) && seg && b[seg.field] === undefined) {
+        pending = { block: b, line: t, seg, text: '' }
         return []
       }
       return [block(checked(b, t))]
@@ -129,6 +149,6 @@ export function createProtocolReader(): ProtocolReader {
 
   return {
     feed,
-    end: () => flushPending('机制图的 SVG 段没写完（没有 </svg>）'),
+    end: () => (pending ? flushPending(pending.seg.field === 'svg' ? '机制图的 SVG 段没写完（没有 </svg>）' : '图解的 HTML 段没写完（没有 </html>）') : []),
   }
 }

@@ -122,6 +122,9 @@ export function createDialogue({ project, index, selection, step, perspective, t
         if (d && project) void transport.outcome?.(project, { design: d, turn: a.event.turn, outcome })
       }
     }
+    // DL-81（R1）：草图里一轮说完时，图解块交给设计图解分组写盘（结果在图解块的卡上）
+    if (a.type === 'event' && a.event.type === 'done' && before.run.status === 'running' && before.run.turn === a.event.turn && sketch?.active())
+      sketch.explainers?.(a.event.blocks, a.event.turn)
     // DL-41：回答到达那一刻检查机制图块（当前版本上查描述，草图里查当前张——改动块先落，这一轮新加的框也算），结果随条目留下
     if (a.type === 'event' && a.event.type === 'done' && before.run.status === 'running' && before.run.turn === a.event.turn) {
       const idx = index.value

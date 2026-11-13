@@ -1,7 +1,8 @@
 /**
  * agent 的薄协议（DL-11，ADR-0063 §7.1）：子进程的输出只认三种事件，一行一个 JSON——
  * `{ type: 'text', text }` 文本片段（流式显示，不落）、`{ type: 'block', block }` 结构化块（一轮说完时一次性落）、`{ type: 'done' }` 结束。
- * 结构化块有五种：问答卡 answer（DA-3）、梳理卡 digest（DA-7）、重讲 renarrate（DA-4、DL-8）、草图里的改动 edit（DA-6、DA-9）、机制图 diagram（DA-6、DL-40）。
+ * 结构化块有五种：问答卡 answer（DA-3）、梳理卡 digest（DA-7）、重讲 renarrate（DA-4、DL-8）、草图里的改动 edit（DA-6、DA-9）、机制图 diagram（DA-6、DL-40）；
+ * 另有交给人 handoff（DL-63）与设计里的图解 explainer（DL-80，R1）。
  * 坏块只丢自己（DA-12，ADR-0065）：形状不合法的块换成一块 invalid（原因与原文，在原位说明），整行不是协议的也记成 invalid、只丢这一行；
  * 逐行的读法（机制图后跟原样 SVG 段、转义错的兜底）在 reader.ts。真实 claude 的流式 JSON 由接入层的适配器翻译成本协议，假 agent 直接说本协议。
  * 换一个前端（命令行、导出脚本）这层协议照样成立，所以在模型层。
@@ -149,7 +150,20 @@ export interface HandoffBlock {
   items: HandoffItem[]
 }
 
-export type AgentBlock = AnswerBlock | DigestBlock | RenarrateBlock | EditBlock | DiagramBlock | HandoffBlock | InvalidBlock
+/**
+ * DL-80（R1，ADR-0069）：设计里的图解——给设计里的一个模块（target 为模块 ID）或整份设计（target 为 "_design"）生成的完整图解 HTML。
+ * 协议只看形状；HTML 不写进 JSON 时紧跟原样 HTML 段（reader.ts）。判别与写盘见 dialogue/explainer.ts（DL-81）与接入层。
+ */
+export interface ExplainerBlock {
+  kind: 'explainer'
+  target: string
+  html: string
+}
+
+/** DL-80：图解块 HTML 的上限 */
+export const EXPLAINER_BLOCK_LIMIT = 256 * 1024
+
+export type AgentBlock = AnswerBlock | DigestBlock | RenarrateBlock | EditBlock | DiagramBlock | HandoffBlock | ExplainerBlock | InvalidBlock
 
 export type AgentEvent = { type: 'text'; text: string } | { type: 'block'; block: AgentBlock } | { type: 'done' }
 
@@ -245,6 +259,15 @@ export function parseBlock(raw: unknown): Parsed<AgentBlock> {
     const extra = Object.keys(raw).filter(k => !['kind', 'svg', 'caption'].includes(k))
     if (extra.length) return { ok: false, error: `机制图块多出 ${extra.join('、')}` }
     return { ok: true, value: { kind: 'diagram', svg: raw.svg, caption: raw.caption.trim() } }
+  }
+  if (raw.kind === 'explainer') {
+    // DL-80：target 与 html 都要有；多出的键不收（DA-12：坏的只丢这一块）
+    if (!isStr(raw.target) || !raw.target.trim()) return { ok: false, error: '图解块要有 target（模块 ID 或 _design）' }
+    if (!isStr(raw.html) || !/<[a-zA-Z!]/.test(raw.html)) return { ok: false, error: '图解块要有 html（完整的图解 HTML）' }
+    if (raw.html.length > EXPLAINER_BLOCK_LIMIT) return { ok: false, error: `图解 HTML 超过 ${EXPLAINER_BLOCK_LIMIT / 1024} KB` }
+    const extra = Object.keys(raw).filter(k => !['kind', 'target', 'html'].includes(k))
+    if (extra.length) return { ok: false, error: `图解块多出 ${extra.join('、')}` }
+    return { ok: true, value: { kind: 'explainer', target: raw.target.trim(), html: raw.html } }
   }
   if (raw.kind === 'renarrate') {
     // 形状校验只认三个字段；多出的键（可能是事实字段）留给 DL-8 的判别说清原因，这里不吞
