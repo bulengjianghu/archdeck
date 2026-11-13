@@ -279,27 +279,29 @@ describe('X18 底稿从基线复制', () => {
 })
 
 describe('X7j 合并', () => {
-  it('from 为基线 ID 闭包；来源降为新模块的子模块并写入下一层草图；关系重指向、同对同类型去重；位置取重心', () => {
+  it('from 为基线 ID 闭包；来源降为新模块的子模块并写入下一层草图；关系记精确端点、搬进下一层（ADR-0066）；位置取重心', () => {
     const ui = seedUi()
     ui.layout = { modules: { 'fe.ui.view': { x: 0, y: 0 }, 'fe.ui.list': { x: 100, y: 50 }, 'fe.ui.form': { x: 0, y: 200 } } }
     const r = run({ 'fe.ui': ui }, { op: 'merge', sketch: 'fe.ui', ids: ['fe.ui.view', 'fe.ui.list'], name: '展示', id: 'show' })
     const s = r.design['fe.ui']
     expect(s.modules!.map(m => m.id)).toEqual(['fe.ui.show', 'fe.ui.form'])
     expect(s.modules![0]).toMatchObject({ id: 'fe.ui.show', name: '展示', kind: 'component', from: ['fe.ui.view', 'fe.ui.list'] })
-    // view→api 与 list→api 重指向为 show→api 后去重；view→list 成了内部关系，进下一层
-    expect(s.relations!.map(r => [r.id, r.from, r.to])).toEqual([
-      ['rel.view-api', 'fe.ui.show', 'core.api'],
-      ['rel.form-store', 'fe.ui.form', 'core.store'],
-    ])
+    // X7d（ADR-0066）：view→api 与 list→api 不改指到 show，记到 show.view / show.list 并搬进下一层（core.api 在那里是引用）；view→list 成了内部关系
+    expect(s.relations!.map(r => [r.id, r.from, r.to])).toEqual([['rel.form-store', 'fe.ui.form', 'core.store']])
     expect(s.layout!.modules!['fe.ui.show']).toEqual({ x: 50, y: 25 })
     const child = r.design['fe.ui.show']
     expect(child.modules!.map(m => [m.id, m.from])).toEqual([
       ['fe.ui.show.view', ['fe.ui.view']],
       ['fe.ui.show.list', ['fe.ui.list']],
     ])
-    expect(child.relations).toEqual([{ id: 'rel.view-list', from: 'fe.ui.show.view', to: 'fe.ui.show.list', type: 'calls' }])
+    expect(child.relations!.map(r => [r.id, r.from, r.to])).toEqual([
+      ['rel.view-list', 'fe.ui.show.view', 'fe.ui.show.list'],
+      ['rel.view-api', 'fe.ui.show.view', 'core.api'],
+      ['rel.list-api', 'fe.ui.show.list', 'core.api'],
+    ])
     expect(r.effects.sketches.sort()).toEqual(['fe.ui', 'fe.ui.show'])
-    expect(r.effects.removed).toEqual(['rel.list-api'])
+    expect(r.effects.removed).toEqual([])
+    expect(validateSketch(child, { persistent, file: 'designs/d1/sketches/fe.ui.show.yaml', index: baseline, design: r.design }).errors).toEqual([])
   })
 
   it('闭包展开：合并已合并过的结果，from 仍指向基线；闭包不足两个基线 ID 时不记 from（读作新增 + 移动）', () => {
@@ -357,7 +359,7 @@ describe('X7k 拆分与 X16 待重连', () => {
 })
 
 describe('X7d 降级 / 升级 / 移入', () => {
-  it('降级：本层消失、写入目标的下一层草图（不存在则从基线推出），关系重指向目标并去重，记 from；一步改两张', () => {
+  it('降级：本层消失、写入目标的下一层草图（不存在则从基线推出），关系不改写端点、搬进下一层，与目标之间的去掉，记 from；一步改两张', () => {
     const r = run({ 'fe.ui': seedUi() }, { op: 'demote', sketch: 'fe.ui', id: 'fe.ui.list', target: 'fe.ui.view' })
     expect(r.design['fe.ui'].modules!.map(m => m.id)).toEqual(['fe.ui.view', 'fe.ui.form'])
     expect(r.design['fe.ui'].relations!.map(x => [x.id, x.from, x.to])).toEqual([
@@ -368,11 +370,21 @@ describe('X7d 降级 / 升级 / 移入', () => {
       ['fe.ui.view.header', undefined],
       ['fe.ui.view.list', ['fe.ui.list']],
     ])
+    // ADR-0066：list→api 记到 view.list，在 view 那一张里（core.api 是引用）；view→list 连了祖先，去掉
+    expect(r.design['fe.ui.view'].relations!.map(x => [x.id, x.from, x.to])).toEqual([
+      ['rel.header-store', 'fe.ui.view.header', 'core.store'],
+      ['rel.list-api', 'fe.ui.view.list', 'core.api'],
+    ])
+    expect(r.effects.removed).toEqual(['rel.view-list'])
     expect(r.effects.createdSketches).toEqual(['fe.ui.view'])
     expect(r.effects.sketches.sort()).toEqual(['fe.ui', 'fe.ui.view'])
+    // 再升级回来：关系跟着回到父层，端点仍是精确成员
+    const back = run(r.design, { op: 'promote', sketch: 'fe.ui.view', id: 'fe.ui.view.list' })
+    expect(back.design['fe.ui'].relations!.find(x => x.id === 'rel.list-api')).toMatchObject({ from: 'fe.ui.list', to: 'core.api' })
+    expect(back.design['fe.ui.view'].relations!.map(x => x.id)).toEqual(['rel.header-store'])
   })
 
-  it('升级：成为父层的模块，下一层的关系不带上来、留作待重连；根草图里移入换层，前缀级联', () => {
+  it('升级：成为父层的模块，关系记精确端点（与原层留下的模块之间的留在原张、成为引用），不再待重连；根草图里移入换层，前缀级联', () => {
     const child = seedFromBaseline('core.api', baseline, { id: 'd1' })
     const r = run({ 'core.api': child }, { op: 'promote', sketch: 'core.api', id: 'core.api.cache' })
     expect(r.design.root.modules![1].children!.map(m => [m.id, m.from])).toEqual([
@@ -380,8 +392,8 @@ describe('X7d 降级 / 升级 / 移入', () => {
       ['core.store', undefined],
       ['core.cache', ['core.api.cache']],
     ])
-    expect(r.design['core.api'].relations).toEqual([{ id: 'rel.impl-cache', from: 'core.api.impl', to: 'core.api.cache', type: 'calls' }])
-    expect(validateSketch(r.design['core.api'], { persistent, file: 'designs/d1/sketches/core.api.yaml', index: baseline }).pending).toEqual(['rel.impl-cache'])
+    expect(r.design['core.api'].relations).toEqual([{ id: 'rel.impl-cache', from: 'core.api.impl', to: 'core.cache', type: 'calls' }])
+    expect(validateSketch(r.design['core.api'], { persistent, file: 'designs/d1/sketches/core.api.yaml', index: baseline, design: r.design }).pending).toEqual([])
     const m = run({ root: seedFromBaseline('root', baseline, { id: 'd1' }), 'fe.ui': seedUi() }, { op: 'moveIn', id: 'fe.ui', layer: 'core' })
     expect(m.design.root.modules![1].children!.at(-1)).toMatchObject({ id: 'core.ui', from: ['fe.ui'] })
     expect(m.design.root.relations!.find(x => x.id === 'rel.ui-api')).toMatchObject({ from: 'core.ui' })
@@ -590,7 +602,9 @@ describe('X17 两个对比按血缘', () => {
     const set = run({ 'fe.ui': seedUi() }, { op: 'merge', sketch: 'fe.ui', ids: ['fe.ui.view', 'fe.ui.list'], name: 'S', id: 'show' }).design
     const all = design(set)
     const c = sketchCheck(all.find(x => x.mount === 'fe.ui')!, baseline, { design: all })
-    expect(c.deviations.map(d => d.key).sort()).toEqual(['missing-module:fe.ui.show', 'missing-relation:rel.view-api', 'not-applied:fe.ui.list', 'not-applied:fe.ui.view'])
+    expect(c.deviations.map(d => d.key).sort()).toEqual(['missing-module:fe.ui.show', 'not-applied:fe.ui.list', 'not-applied:fe.ui.view'])
+    // ADR-0066：view→api 记在 show 那一张（精确端点 show.view），由那一张报缺
+    expect(sketchCheck(all.find(x => x.mount === 'fe.ui.show')!, baseline, { design: all }).deviations.map(d => d.key)).toContain('missing-relation:rel.view-api')
     expect(c.deviations.find(d => d.key === 'missing-module:fe.ui.show')!.message).toContain('合并 View、List 为 S')
     const root = seedFromBaseline('root', baseline, { id: 'd1' })
     expect(compareSketch(entity(root), baseline, { mode: 'current' }).changes).toEqual([])

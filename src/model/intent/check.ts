@@ -7,7 +7,7 @@
  *   与持久草图的矛盾得出 error / warning，带稳定键；归档门槛（X3）。
  */
 import { load } from '../load'
-import { ROOT_MOUNT, type ChangeKind, type ModelIndex, type ModuleDef, type ModuleEntity, type RawFile, type RelationType, type SketchEntity, type SketchLifetime, type SourceLoc } from '../types'
+import { ROOT_MOUNT, type ChangeKind, type ModelIndex, type ModuleDef, type ModuleEntity, type RawFile, type RelationDef, type RelationType, type SketchEntity, type SketchLifetime, type SourceLoc } from '../types'
 import { CHANGE_KINDS } from '../types'
 import { locateAll, shortName } from './edit/locate'
 import { isMergeResult, lineagePhrase, lineageSources, mapId, prefixMap, sketchLineage, unmapId, type Lineage } from './lineage'
@@ -112,6 +112,8 @@ export interface CompareOptions {
   lineage?: Lineage
   /** 设计里其他草图的模块名称（措辞用；缺省只看本草图与对象版本） */
   names?: ReadonlyMap<string, string>
+  /** X7d（ADR-0066）：设计全部草图里的关系——移动后搬到别的张的关系不算删除（缺省只看本张） */
+  relations?: readonly RelationDef[]
 }
 
 const TEXT_FIELDS = ['name', 'responsibility', 'summary', 'abstraction', 'invariants', 'includes', 'excludes', 'principle', 'codeRefs', 'docRefs', 'adrs', 'entry', 'owner', 'tags', 'status'] as const
@@ -244,10 +246,11 @@ export function compareSketch(sketch: SketchEntity, target: ModelIndex, opts: Co
   })
   if (mode === 'baseline')
     for (const id of scope.relations) {
-      if (rels.some(r => r.id === id)) continue
+      const everywhere = opts.relations ?? rels
+      if (everywhere.some(r => r.id === id)) continue
       const x = target.relations.get(id)!
       const moved = [x.from, x.to].some(e => sources.has(e) || mapId(map, e) !== e)
-      const kept = rels.some(r => r.type === x.type && lineageOnly(x.from, r.from) && lineageOnly(x.to, r.to))
+      const kept = everywhere.some(r => r.type === x.type && lineageOnly(x.from, r.from) && lineageOnly(x.to, r.to))
       const [m1, m2] = [mapId(map, x.from), mapId(map, x.to)]
       const inward = m1 === m2 || m1.startsWith(`${m2}.`) || m2.startsWith(`${m1}.`)
       if (moved && (kept || inward || [x.from, x.to].every(e => sources.has(e) || mapId(map, e) !== e))) continue
@@ -283,7 +286,8 @@ export function compareSketch(sketch: SketchEntity, target: ModelIndex, opts: Co
 export function compareDesign(sketches: readonly SketchEntity[], target: ModelIndex, mode: CompareMode): { sketches: SketchComparison[]; counts: Record<ChangeKind, number>; pending: number } {
   const lineage = sketchLineage(sketches.map(s => s.def))
   const names = new Map(sketches.flatMap(s => locateAll(s.def).map(m => [m.id, m.node.name] as const)))
-  const each = sketches.map(s => compareSketch(s, target, { mode, lineage, names }))
+  const relations = sketches.flatMap(s => s.def.relations ?? [])
+  const each = sketches.map(s => compareSketch(s, target, { mode, lineage, names, relations }))
   const counts = Object.fromEntries(CHANGE_KINDS.map(k => [k, each.reduce((n, c) => n + c.counts[k], 0)])) as Record<ChangeKind, number>
   return { sketches: each, counts, pending: each.reduce((n, c) => n + c.pending.length, 0) }
 }

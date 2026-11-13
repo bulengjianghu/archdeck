@@ -138,11 +138,15 @@ describe('编辑会话的纯函数（X7g、X7i、X20）', () => {
     expect(saveRequest(m, baseline).sketches).toEqual([{ mount: 'core.a.x', sketch: m.doc.sketches['core.a.x'], baseHash: null }])
   })
 
-  it('T1 裁决 5：合并时写入的下一层草图与推出结果相同（只差位置）不算脏、不写文件', () => {
+  it('T1 裁决 5、ADR-0066：合并时写入的下一层草图带着从上一层搬下来的关系（精确成员），与推出结果不同、算脏、作为新文件写出', () => {
     const m = ok(apply(s0, { op: 'merge', sketch: 'core.a', ids: ['core.a.x', 'core.a.y'], name: 'XY', id: 'xy' }, ctx)).session
     expect(Object.keys(m.doc.sketches).sort()).toEqual(['core.a', 'core.a.xy'])
-    expect(sketchDirty(m, 'core.a.xy', baseline)).toBe(false)
-    expect(saveRequest(m, baseline).sketches.map(w => w.mount)).toEqual(['core.a'])
+    expect(sketchDirty(m, 'core.a.xy', baseline)).toBe(true)
+    expect(
+      saveRequest(m, baseline)
+        .sketches.map(w => w.mount)
+        .sort(),
+    ).toEqual(['core.a', 'core.a.xy'])
   })
 
   it('X12、X20：级联改名的草图写到新挂载点并带 renamedFrom；删掉的草图带读取时的指纹列入 removed', () => {
@@ -589,7 +593,7 @@ describe('desk.edit：草图画布与 DeskState', () => {
     expect([desk.edit.lineageOf('core.a.xy'), desk.edit.lineageOf('core.a.z')]).toEqual(['merged', null])
     expect(desk.edit.sheets.value.map(x => [x.mount, x.file, x.dirty])).toEqual([
       ['core.a', true, true],
-      ['core.a.xy', false, false],
+      ['core.a.xy', false, true],
     ])
     expect(desk.edit.baselineFallback.value).toBe(true)
   })
