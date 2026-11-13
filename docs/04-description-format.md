@@ -29,7 +29,7 @@ model/<项目>/
 
 | 拥有者 | 文件 | 页面 | 指纹 |
 |---|---|---|---|
-| AI（按代码生成） | `system.yaml`、`modules/`（骨架之下）、`actors.yaml`、`scenarios/`、`explainers/`（图解，§3.11）；设计版本各轮快照 `designs/<设计>/r<N>/`，含该轮说明 `revision.yaml`（E8）；设计说明 `designs/<设计>/notes/`（第二十一轮波 2）与讲法要求 `explainers/<模块 ID>.notes.md`（第二十一轮波 1，ADR-0063） | 只读（notes / 讲法要求由架构台在对话里写入） | — |
+| AI（按代码生成） | `system.yaml`、`modules/`（骨架之下）、`actors.yaml`、`scenarios/`、`explainers/`（图解，§3.11）；设计版本各轮快照 `designs/<设计>/r<N>/`，含该轮说明 `revision.yaml`（E8）；设计说明 `designs/<设计>/notes/`（第二十一轮波 2）、设计里的图解 `designs/<设计>/explainers/`（第二十四轮，§3.11a）与讲法要求 `explainers/<模块 ID>.notes.md`（第二十一轮波 1，ADR-0063） | 只读（notes / 讲法要求由架构台在对话里写入） | — |
 | 人（架构师、负责人） | 草图：`intent/*.yaml`（骨架等持久草图）、`designs/<设计>/sketches/*.yaml`；`rules.yaml`（AI 重新生成时不改动，§3.8）；`source-ignore.yaml`（忽略项）；`designs/<设计>/design.yaml`（目标、状态、基线、ADR、认可偏差 `accepted`、评审意见 `revisions[].feedback`——不含每轮说明，E8）；`reviewed.yaml`（确认记录，§3.9） | 只追加：例外、忽略项、评审意见（该轮没有条目时新建，B2）、认可偏差；确认记录追加或按模块更新（Z1）；归档 / 晋升改设计状态、晋升时整份替换持久草图；草图在画布编辑后按设计整份覆盖、新建设计，级联改名与删除只限 `designs/<设计>/sketches/*`（B6、B7、X7）；其余由人编辑。`designs/<设计>/changes.json` 由页面随编辑会话维护（手改也可以，DL-3），**不登记指纹** | 记在 `governance/owned.json`：人改完后 `npm run arch -- own` 登记，页面写入自动更新，`lint:model` 不符即报错 `owned.changed`；`changes.json`、`estimate.json`、`notes/`、`*.notes.md` 不在指纹清单里 |
 | 命令行与 agent 接口 | `governance/` | 只读 | — |
 
@@ -706,6 +706,26 @@ npm run arch -- explainer <模块 ID> --project <项目> --write
 
 **对话里的机制图块与图解的区别（DL-40–DL-43，第二十一轮）**：对话（「问」与草图里的「改」）的回答可以带一张机制图——`{"kind":"diagram","svg":"<svg …>…</svg>","caption":"一句说明"}`，用户要图、或讲拆分 / 合并之后怎么运作时画。它与图解**同一套检查**（只许内联 SVG、无脚本、无外部资源、必须写 `viewBox` 且宽 ≤ 640 适合资料区一列、`data-arch` 指向的模块必须在描述里——草图里在当前张上）、同一种显示（沙箱 iframe、单击 `data-arch` 在画布上选中），但**不是描述**：不盖依据指纹（没有 `arch-basis`）、不落 `explainers/`、不进 `lint:model`、过期不提示；不合格整块拒绝、文字照常。好的图随回答「存为设计说明」，写在 `designs/<设计>/notes/<标题>.md` 正文后，每张一个 ```` ```arch-diagram <说明> ```` 围栏块（中间是 SVG 原文）；实现后它可作为该模块图解的底稿，那时按本节重新生成图解并写入依据。
 
+### 3.11a 设计里的图解（EX-11–EX-19、DL-80–DL-84，ADR-0069）
+
+设计阶段也能出图解，让人在认可前看懂一份设计。写法同上（只讲为什么、多图少文、自包含、深浅色、`data-arch` 引用、不抄写），不同处：
+
+| 项 | 设计里的图解 |
+|---|---|
+| 位置 | `designs/<设计>/explainers/<模块 ID>.html`；整份设计一份设计图解 `designs/<设计>/explainers/_design.html` |
+| 拥有者 | AI，不登记指纹、不进 `lint:model`；随设计归档原样保留 |
+| 引用 | `data-arch` 取**设计里**的模块 ID（草图里的框，新模块也算）；设计图解另用 `<span data-note="d1">…</span>` 引用设计记录 `notes.yaml`（§5「设计记录」）的决定与血缘，悬停显示原文，记录里没有的不要编 |
+| 依据 | 架构台写入时盖 `<meta name="arch-basis" content="d1 …">`（按设计的索引：EX-6 的三部分加本模块自己的关系；设计图解按全设计）；不要手写 |
+| 生成 | 对话的一轮：图解块先一行 `{"type":"block","block":{"kind":"explainer","target":"<模块 ID 或 _design>"}}`，下一行起原样写完整 HTML（`<!doctype html>` 起、`</html>` 止，不转义、不加围栏）；上下文包的 `explain` 段带写法、已有的目标、目标原文与设计记录 |
+
+**设计图解固定三段**（D2），每段一张图为主、图下不超过 3 句：
+
+1. **改之前**：这一片现在长什么样、问题在哪（按设计的基线）；
+2. **改之后**：新结构；
+3. **怎么变过来**：搬了什么、拆了什么、合了什么、为什么——决定与血缘用 `data-note` 引用记录。
+
+**带到实现**：设计归档时，模块图解复制到当前版本 `explainers/` 作初稿（去掉 `d1` 依据；当前版本已有同名的不覆盖，模块不在当前版本的不复制，都列进归档结果）；之后重新生成描述时按代码核对讲法，再按本节写入依据。
+
 ## 4. 校验与提交
 
 ```bash
@@ -735,6 +755,7 @@ model/<项目>/designs/<设计 ID>/
   changes.json                   改动项编号表（§3.10「改动项编号表」，页面维护、不登记指纹）
   estimate.json                  认可时记下的估算（DL-49）：认可前总览读到的牵动模块、是否全是新框、当前版本各模块的描述指纹；页面「认可」时写，不登记指纹，归档预览拿它比「实际改了」
   notes/                         设计说明（§3.10「设计说明」，AI 拥有）
+  explainers/                    设计里的图解（§3.11a，AI 拥有、不登记指纹）：<模块 ID>.html 与设计图解 _design.html；归档时模块图解复制到当前版本作初稿
   notes.yaml                     设计记录（下面「设计记录」，AI 拥有，不登记指纹）：讨论里定下的决定、血缘、待定；每轮随上下文包给 AI
   dialogue/                      设计里的对话（DL-51）：transcript.jsonl 每轮一行（请求与结果，接入层写）、photos/<轮次>/ 发问时贴的照片；打开设计的草图时读回恢复，随设计归档
   design.yaml                    人拥有：目标、状态、认可（含各张草图指纹）、基线、ADR、认可偏差、各轮的评审意见

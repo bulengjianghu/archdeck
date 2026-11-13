@@ -47,6 +47,7 @@ import {
   CHANGE_KINDS,
   CHANGE_KIND_LABELS,
   BASIS_CHANGE_LABELS,
+  explainerCopyLine,
   REWORK_CATEGORIES,
   RULE_LABELS,
   tierNoteText,
@@ -309,6 +310,8 @@ function run(): number {
             : `已归档：设计「${rest[1]}」状态改为 implemented（${r.file}）`,
         )
         if (r.reviewed) console.log(`确认记录 ${r.reviewed.count} 条已写入 ${r.reviewed.file}（来源 sketch:${rest[1]}）`)
+        // EX-16：设计里的模块图解复制到当前版本（同名不覆盖）
+        if (r.explainers) console.log(explainerCopyLine(r.explainers))
       }
       return 0
     }
