@@ -43,6 +43,14 @@ const EDIT: Record<EditOp['op'], Check> = {
   },
   setClosed: need({ id: isStr, closed: v => typeof v === 'boolean' }),
   setStratum: need({ id: isStr, stratum: isStr }),
+  // X25：分层操作族（根与非根同一套）
+  addStratum: need({ parent: isStr, name: isStr }, { id: isStr, at: isNum, asks: isStr, admits: isStr, abstraction: isStr, members: isStrs }),
+  updateStratum: o =>
+    need({ parent: isStr, id: isStr, patch: isObj })(o) ??
+    need({}, { name: isStr, asks: isStr, admits: isStr, abstraction: isStr, singular: isStr, newId: isStr })({ ...(o.patch as object) }),
+  removeStratum: need({ parent: isStr, id: isStr }, { moveTo: isStr }),
+  reorderStratum: need({ parent: isStr, id: isStr, to: isNum }),
+  setStratumDeps: need({ parent: isStr, id: isStr, mayDependOn: isStrs }),
   moveModule: need({ id: isStr, parent: isStr }, { newId: isStr }),
   renameModule: need({ id: isStr, newId: isStr }),
   removeModule: need({ id: isStr }),

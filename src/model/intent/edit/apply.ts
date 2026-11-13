@@ -7,7 +7,7 @@ import { migrateSketch } from '../../load'
 import { pruneStrata, setStratum } from './strata'
 import { knownModules } from './locate'
 import type { EditContext, EditOp, EditResult } from '../types'
-import { addLayer, reorderLayer, setMayDependOn } from './layers'
+import { addLayer, addStratum, removeStratum, reorderLayer, reorderStratum, setMayDependOn, setStratumDeps, updateStratum } from './layers'
 import { addModule, removeModule, setClosed, updateModule } from './modules'
 import { moveModule, renameModule } from './move'
 import { addInterface, connect, implement, removeInterface, removeRelation, updateInterface, updateRelation } from './relations'
@@ -31,6 +31,16 @@ function run(def: SketchDef, ctx: EditContext, op: EditOp): OpOutcome {
       const r = setStratum(def, op.id, op.stratum)
       return r.ok ? done() : reject(r.reason.startsWith('草图里没有') ? 'not-found' : 'invalid', r.reason)
     }
+    case 'addStratum':
+      return addStratum(def, ctx, op)
+    case 'updateStratum':
+      return updateStratum(def, ctx, op.parent, op.id, op.patch)
+    case 'removeStratum':
+      return removeStratum(def, ctx, op.parent, op.id, op.moveTo)
+    case 'reorderStratum':
+      return reorderStratum(def, ctx, op.parent, op.id, op.to)
+    case 'setStratumDeps':
+      return setStratumDeps(def, ctx, op.parent, op.id, op.mayDependOn)
     case 'setClosed':
       return setClosed(def, ctx, op.id, op.closed)
     case 'moveModule':

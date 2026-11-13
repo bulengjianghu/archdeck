@@ -6,7 +6,7 @@
  * ID 变了一律前缀级联：设计里挂在它或它后代上的草图改挂载点与其中模块 ID，被改写的模块记 from（指向基线）；
  * 关系两端、接口 owner、closed、layout 的键随之改写。from 一律指向基线 ID：沿血缘求闭包写入（X11）。纯函数，输入不动。
  */
-import { isRootLayer, pruneStrata, strataKey, stratumOfMember } from './strata'
+import { isRootLayer, pruneStrata, strataIn, strataKey, stratumOfMember } from './strata'
 import { ROOT_MOUNT, type ModuleDef, type SketchDef } from '../../types'
 import { lineageSources, mapId, prefixMap, sketchLineage } from '../lineage'
 import { mountScope } from '../scope'
@@ -97,8 +97,18 @@ class Session {
     return null
   }
 
+  /**
+   * 操作所在的那一张：会话里有就用它；X26（ADR-0066）没有、但挂载点是根或设计 / 基线里的模块时按 X18 推出再应用
+   * （AI 一轮跨张改，不再要人先打开那一张）；挂载点不存在才拒绝。
+   */
   sketch(mount: string): SketchDef | Reject {
-    return this.draft[mount] ?? no('not-found', `设计里没有挂在「${mount}」上的草图`)
+    if (this.draft[mount]) return this.draft[mount]
+    if (mount === ROOT_MOUNT) return this.ensure(mount)
+    const known = this.ctx.baseline?.modules.has(mount) || Object.values(this.draft).some(d => locateAll(d).some(m => m.id === mount))
+    if (!known) return no('not-found', `设计里没有挂在「${mount}」上的草图，基线与设计里也没有模块「${mount}」`)
+    // X9：挂载点不能是层（根的子模块）——层的子模块画在根草图里
+    if (!mount.includes('.')) return no('invalid', `「${mount}」是层：它的子模块画在根草图里（sketch 写 root）`)
+    return this.ensure(mount)
   }
 
   /** X18：没有时推出一张（基线的子树 + 血缘）；没有基线时为空草图 */
@@ -655,6 +665,13 @@ function restoreEntities(s: Session, op: Extract<DesignEditOp, { op: 'restoreEnt
 function single(s: Session, mount: string, edit: EditOp): Reject | null {
   if (edit.op === 'renameModule') return rename(s, { op: 'rename', sketch: mount, id: edit.id, newId: edit.newId })
   if (edit.op === 'removeModule') return remove(s, { op: 'remove', sketch: mount, id: edit.id })
+  // X25：根的层即模块——删层同删除模块（连子树与挂在它上的草图）
+  if (edit.op === 'removeStratum' && edit.parent === ROOT_MOUNT) {
+    const def = s.sketch(mount)
+    if (isReject(def)) return def
+    const member = stratumOfMember(def, ROOT_MOUNT, edit.id)?.members?.[0] ?? strataIn(def, ROOT_MOUNT).find(x => x.id === edit.id)?.members?.[0] ?? edit.id
+    return remove(s, { op: 'remove', sketch: mount, id: member })
+  }
   const def = s.sketch(mount)
   if (isReject(def)) return def
   if (mount !== ROOT_MOUNT && (edit.op === 'addLayer' || edit.op === 'reorderLayer' || edit.op === 'setMayDependOn'))

@@ -13,6 +13,7 @@ import ChecksSection from './panel/ChecksSection.vue'
 import ParentSection from './panel/ParentSection.vue'
 import ModuleForm from './panel/ModuleForm.vue'
 import LayerForm from './panel/LayerForm.vue'
+import StrataSection from './panel/StrataSection.vue'
 import RelationForm from './panel/RelationForm.vue'
 import ReferenceSection from './panel/ReferenceSection.vue'
 import MetaSection from './panel/MetaSection.vue'
@@ -77,6 +78,7 @@ const designName = computed(() => desk.versions.design.value?.name ?? e.session.
     </template>
     <template v-else>
       <ParentSection @note="onNote" />
+      <StrataSection @note="onNote" />
       <section class="skp-body"><DesignSketches @note="onNote" /></section>
     </template>
     <p v-if="note" class="err" role="alert">{{ note }}</p>
