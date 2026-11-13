@@ -182,6 +182,12 @@ export function updateStratum(def: SketchDef, ctx: EditContext, parent: string, 
     if (findStratum(def, parent, to)) return reject('id-taken', `「${parent}」下已有层「${to}」`)
     s.id = to
     for (const x of strataIn(def, parent)) if (x.mayDependOn?.includes(id)) x.mayDependOn = x.mayDependOn.map(d => (d === id ? to : d))
+    // X33：层带间距跟着改键
+    const gaps = parent === def.mount ? def.layout?.strata : undefined
+    if (gaps?.[id]) {
+      gaps[to] = gaps[id]
+      delete gaps[id]
+    }
     for (const m of locateAll(def)) if (m.node.stratum === id && strataKey(def, m.parentId) === parent) m.node.stratum = to
   }
   return done()
@@ -209,6 +215,12 @@ export function removeStratum(def: SketchDef, ctx: EditContext, parent: string, 
       ...(x.id === moveTo ? { members: [...new Set([...(x.members ?? []), ...members])] } : {}),
     }))
   renumber(def, parent)
+  // X33：层带间距随层删掉
+  if (parent === def.mount && def.layout?.strata?.[id]) {
+    delete def.layout.strata[id]
+    if (!Object.keys(def.layout.strata).length) delete def.layout.strata
+    if (!Object.keys(def.layout).length) delete def.layout
+  }
   return done()
 }
 

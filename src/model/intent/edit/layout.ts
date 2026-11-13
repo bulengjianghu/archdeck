@@ -137,6 +137,20 @@ export function moveNode(def: SketchDef, ctx: EditContext, positions: Readonly<R
   return done()
 }
 
+/** X33：层带上方的额外间距（非根草图、声明了的层；取整、≥ 0，0 即去掉） */
+export function setStratumGap(def: SketchDef, id: string, gap: number): OpOutcome {
+  if (def.mount === ROOT_MOUNT) return reject('root-only', '根草图的层带间距不记（X21）')
+  if (!(def.strata?.[def.mount] ?? []).some(s => s.id === id)) return reject('not-found', `「${def.mount}」下没有层「${id}」`)
+  if (!Number.isFinite(gap)) return reject('invalid', '间距不是数')
+  const v = Math.max(0, Math.round(gap))
+  const strata = (layoutOf(def).strata ??= {})
+  if (v) strata[id] = { gap: v }
+  else delete strata[id]
+  if (!Object.keys(strata).length) delete def.layout!.strata
+  if (!Object.keys(def.layout!).length) delete def.layout
+  return done()
+}
+
 export function relabel(def: SketchDef, _ctx: EditContext, id: string, label: SketchPoint | null): OpOutcome {
   if (!def.relations?.some(r => r.id === id)) return reject('not-found', `草图里没有关系「${id}」`)
   const relations = (layoutOf(def).relations ??= {})

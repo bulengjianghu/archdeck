@@ -65,6 +65,7 @@ const EDIT: Record<EditOp['op'], Check> = {
   setAbstraction: need({ text: isStr }),
   moveNode: need({ positions: v => isObj(v) && Object.values(v).every(isPoint) }),
   relabel: need({ id: isStr, label: v => v === null || isPoint(v) }),
+  setStratumGap: need({ id: isStr, gap: isNum }),
   autoArrange: need({}, { area: isObj }),
   addReference: need({ id: isStr }),
   removeReference: need({ id: isStr }),
@@ -84,7 +85,7 @@ const DESIGN: Record<Exclude<DesignEditOp['op'], 'edit'>, Check> = {
 }
 
 /** agent 不许出的操作（DL-6：已有的框 AI 不动；DL-1、DL-2：撤回由架构台做） */
-export const AGENT_FORBIDDEN_OPS: readonly string[] = ['moveNode', 'relabel', 'autoArrange', 'restore', 'restoreEntities']
+export const AGENT_FORBIDDEN_OPS: readonly string[] = ['moveNode', 'relabel', 'setStratumGap', 'autoArrange', 'restore', 'restoreEntities']
 
 /** 一条设计级编辑操作的形状校验 */
 export function parseDesignOp(raw: unknown, opts: { agent?: boolean } = {}): Parsed<DesignEditOp> {

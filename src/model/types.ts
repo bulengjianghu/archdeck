@@ -377,6 +377,8 @@ export interface SketchSpot {
 export interface SketchLayout {
   modules?: Record<string, SketchSpot>
   relations?: Record<string, { label?: SketchPoint }>
+  /** X33（第二十四轮 R6）：非根草图层带的额外间距——层 ID → 带上方比缺省多出的距离（px，≥ 0）；拖带头没越过相邻的带时记在这里 */
+  strata?: Record<string, { gap: number }>
 }
 
 /**
