@@ -735,6 +735,7 @@ model/<项目>/designs/<设计 ID>/
   changes.json                   改动项编号表（§3.10「改动项编号表」，页面维护、不登记指纹）
   estimate.json                  认可时记下的估算（DL-49）：认可前总览读到的牵动模块、是否全是新框、当前版本各模块的描述指纹；页面「认可」时写，不登记指纹，归档预览拿它比「实际改了」
   notes/                         设计说明（§3.10「设计说明」，AI 拥有）
+  notes.yaml                     设计记录（下面「设计记录」，AI 拥有，不登记指纹）：讨论里定下的决定、血缘、待定；每轮随上下文包给 AI
   dialogue/                      设计里的对话（DL-51）：transcript.jsonl 每轮一行（请求与结果，接入层写）、photos/<轮次>/ 发问时贴的照片；打开设计的草图时读回恢复，随设计归档
   design.yaml                    人拥有：目标、状态、认可（含各张草图指纹）、基线、ADR、认可偏差、各轮的评审意见
   r1/   system.yaml、intent/、modules/…、revision.yaml   第 1 轮（可选的展开快照）：AI 从当前版本完整复制后按草图扩展；revision.yaml 为本轮说明（AI 拥有）
@@ -765,6 +766,44 @@ revision:
   summary: |                    # 本轮做了什么；定稿轮附领域规则清单
   questions: [ … ]              # 待评审确认的问题，每条给出推荐
 ```
+
+### 设计记录 `notes.yaml`（DL-66–DL-70，ADR-0068）
+
+讨论里定下的事落进设计，每轮对话固定带给 AI（AI 不再翻整份转录）。AI 拥有、不登记指纹；人在设计面板上能看、能改、能删。模型 `src/model/design/notes.ts`。
+
+```yaml
+# designs/<设计>/notes.yaml
+notes:
+  decisions:                       # 决定
+    - id: d1                       # d<N>，设计内唯一，删除后不复用
+      question: 编辑会话放哪一层
+      options: [留在 state.desk.edit, 降到 state.transition]   # 可省
+      choice: 降到 state.transition
+      why: 纯转移函数不该和持有混在一起                          # 可省
+      at: '2026-11-13T10:00:00Z'
+      by: ai                       # ai | human（最后写它的人）
+  lineage:                         # 血缘：新 ID ← 旧 ID
+    - id: l1
+      from: [state.desk.edit.session]      # 旧 ID（合并时多个）
+      to: [state.transition.session]       # 新 ID（拆分时多个）
+      kind: move                           # move（搬移）| merge（合并）| split（拆分）
+      note: EditSession 的类型与纯转移函数降到规则层                 # 可省
+      at: '2026-11-13T10:00:00Z'
+      by: ai
+  open:                            # 待定
+    - id: q1
+      question: …
+      options: [ …, … ]            # 可省
+      recommend: …                 # 可省
+      at: …
+      by: ai
+      closed: { at: …, decision: d2 }      # 结项后才有；decision 可省
+  seq: { d: 3 }                    # 可省：下一个号；只在删过末号时写（号不复用）
+```
+
+- **读法宽进**（DL-66）：坏条目只丢自己并记原因；`options`、`from`、`to` 写成单个字符串也按一项读；ID 前缀与所在类不符、重复的条目丢掉。
+- **写入**（DL-67）：AI 只经改动块的四个记录操作写——`noteDecision`（可带 `closes: q<N>`，记决定的同时把那条待定结项）、`noteLineage`（同一组 from→to 改写原条，不重复记）、`noteOpen`、`closeOpen`；按 ID 改与删只由人在面板做（DL-68）。记录操作只写 notes.yaml，不动草图、不进改动编号表、不可按号撤回。
+- **与 `notes/` 目录的关系**：`notes/<名>.md`（§3.10「设计说明」，DL-10）是「存为设计说明」存下的一篇篇长回答，给人读；`notes.yaml` 是结构化的决定与血缘，给 AI 每轮读、给设计图解引用。两者并存，旧目录不迁移。
 
 轮次从目录发现：含 `system.yaml` 的 `r<N>/` 即一轮，按 N 的数字排序（E8）。早先的设计把 `date`、`summary`、`questions` 写在 `design.yaml` 的 `revisions[]` 里，照常读取；新的轮次一律写 `revision.yaml`。
 
