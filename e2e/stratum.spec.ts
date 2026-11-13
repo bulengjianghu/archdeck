@@ -65,3 +65,30 @@ test('DL-44 没指定层时认可被拦并提示去「层」里指定；人在�
     await restore()
   }
 })
+
+test('X31（第二十三轮补丁 C24）：DeskState 的草图按分层画层带；没指定层的新框在「未归层」带；拖进「派生」带 = 换层（一步，未归层带随之消失）', async ({
+  page,
+}) => {
+  test.setTimeout(90_000)
+  const { restore } = await sketchOn(page, 'zz-e2e-c24-band', { goal: '补丁 C24' })
+  try {
+    const band = (id: string) => page.locator(`[data-testid="sketch-stratum"][data-stratum="${id}"]`)
+    await expect(band('derive')).toBeVisible({ timeout: LOAD_BUDGET })
+    await round(page, '#stratum-bare 加一个运行派生')
+    await expect(band('')).toContainText('未归层')
+    await expect(band('')).toContainText('1 个')
+    // 落点取派生带的带头一行（没有模块，不会落成降级）
+    const t = (await band('derive').boundingBox())!
+    const b = (await graphNode(page, NEW).locator('.name').boundingBox())!
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(t.x + t.width - 60, t.y + 8, { steps: 10 })
+    await page.mouse.up()
+    await expect(band('')).toHaveCount(0)
+    await graphNode(page, NEW).locator('.name').click()
+    await openSketchPanel(page)
+    await expect(page.locator('select[name="module-stratum"]')).toHaveValue('derive')
+  } finally {
+    await restore()
+  }
+})

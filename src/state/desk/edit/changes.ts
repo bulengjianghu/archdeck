@@ -38,7 +38,7 @@ import {
   type Touched,
   type TranscriptProposal,
 } from '@/model'
-import { placeNewBoxes } from '@/layout/layout'
+import { placeNewBoxes, sketchStrata } from '@/layout/layout'
 import type { EditDerivations } from './derive'
 import { apply, type EditSession } from './session'
 import { applyRound, latestLive, roundState, withdrawItem, withdrawRound, type RoundState } from './rounds'
@@ -188,7 +188,8 @@ export function createChanges(i: ChangesInputs) {
         mount === ROOT_MOUNT ? Object.fromEntries(Object.entries(spots).map(([id, p]) => [id, { x: p.x, y: p.y ?? 0 }])) : derive.shownPositions(before, old)
       const existing = Object.fromEntries(old.filter(id => shown[id]).map(id => [id, shown[id]]))
       const placed = placeNewBoxes(def, existing, fresh, area)
-      const positions: Record<string, SketchPoint> = before.layout?.modules ? {} : { ...existing }
+      // X31：分层的非根草图带内只记相对位置——整张按显示的位置一起写
+      const positions: Record<string, SketchPoint> = before.layout?.modules && !sketchStrata(def).length ? {} : { ...existing }
       for (const [id, p] of Object.entries(placed)) positions[id] = { x: p.x, y: p.y }
       out.push({ op: 'edit', sketch: mount, edit: { op: 'moveNode', positions } })
     }

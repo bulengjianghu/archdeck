@@ -16,6 +16,7 @@ import {
   locateAll,
   migrateSketch,
   rootOrderOf,
+  strataIn,
   stratumOfMember,
   referenceNodes,
   referenceRelations,
@@ -43,6 +44,7 @@ import type { Point } from './geometry'
 import { sketchRoutes } from './sketchRoutes'
 
 export const SKETCH_NODE = { w: 168, h: 56 } as const
+const SKETCH_NODE_ROW = 56 + 32
 /** SK-22（ADR-0027）：核心模块画成大块；共用件（shared / bus）画成本层框底部一行「共用件」架上的紧凑块 */
 export const SKETCH_CORE = { w: 188, h: 64 } as const
 export const SKETCH_SHELF = { w: 132, h: 28, gap: 8, label: 56, top: 16 } as const
@@ -59,6 +61,10 @@ export const SKETCH_CENTER_PAD = 32
 export const SKETCH_CENTER_MIN_W = 2 * SKETCH_CENTER_PAD + 220 + SKETCH_NODE.w
 /** X21：层带的高度、带间距与带头宽度 */
 export const SKETCH_BAND = { h: 112, gap: 14, head: 200, minW: 1100 } as const
+/** X31（第二十三轮补丁 C24）：非根草图的层带——带头（层名一行）高、带内上下留白、带间距、最小带高、带内网格的行距与列距 */
+export const SKETCH_STRATUM = { head: 26, pad: 14, gap: 14, minH: 96, row: SKETCH_NODE_ROW, col: 220 } as const
+/** X31：未归层的模块单列一带（排在最后），带的 ID */
+export const UNSTRATIFIED = ''
 /** 兼容：层在非带布局下的尺寸 */
 export const SKETCH_LAYER = { w: 168, h: 56 } as const
 /** 同一对节点的多条线之间的间距 */
@@ -68,7 +74,7 @@ const ORIGIN = 40
 export type SketchNodeKind = 'module' | 'reference' | 'layer' | 'frame'
 
 /** X22：框线——最外的系统框、中心区（挂载点框）、引用列 */
-export type SketchFrameKind = 'system' | 'center' | 'column' | 'shelf' | 'ghost'
+export type SketchFrameKind = 'system' | 'center' | 'column' | 'shelf' | 'ghost' | 'stratum'
 
 export interface SketchNodeData {
   id: string
@@ -91,6 +97,8 @@ export interface SketchNodeData {
   abstraction?: string
   count?: number
   over?: boolean
+  /** X31：层带框对应的层 ID（未归层为 UNSTRATIFIED） */
+  stratum?: string
   /** X22：框线的种类；引用列的标注（「同层」） */
   frame?: SketchFrameKind
   tag?: string
@@ -203,6 +211,15 @@ export interface SketchBand {
   h: number
 }
 
+/** X31（第二十三轮补丁 C24）：非根草图的一条层带（画布坐标）——层 ID（未归层为 UNSTRATIFIED）、名称、带内成员（本层模块的直接子模块；更深的随所属直接子模块） */
+export interface SketchStratumBand {
+  id: string
+  name: string
+  y: number
+  h: number
+  members: string[]
+}
+
 export interface SketchScene {
   nodes: SketchNode[]
   edges: SketchEdge[]
@@ -220,6 +237,8 @@ export interface SketchScene {
   gridArea?: GridArea
   /** X22：引用列（隐藏外部引用时为空） */
   columns: SketchColumn[]
+  /** X31：非根草图的层带（声明了分层时；自上而下，未归层在最后）；没有分层、根草图为空 */
+  strata: SketchStratumBand[]
 }
 
 /** 聚合边的 ID（05 裁决 4） */
@@ -291,6 +310,79 @@ export function bandRelative(def: SketchDef, positions: Readonly<Record<string, 
 }
 
 /**
+ * X31（第二十三轮补丁 C24）：非根草图的层（挂载点下声明的分层，按 order、再按书写顺序）；没有分层为空。
+ * 与常规画布的层带（ADR-0052）同一套口径：层序与名称取自分层声明。
+ */
+export function sketchStrata(def: SketchDef): { id: string; name: string }[] {
+  if (def.mount === ROOT_MOUNT) return []
+  return strataIn(def, def.mount)
+    .map((x, i) => ({ x, i }))
+    .sort((a, b) => (a.x.order ?? 1e6 + a.i) - (b.x.order ?? 1e6 + b.i))
+    .map(({ x }) => ({ id: x.id, name: x.name || x.id }))
+}
+
+/** X31：模块所在的层带——本层模块（挂载点的直接子模块）按分层归属，更深的随所属的直接子模块；不在任何层为 UNSTRATIFIED */
+export function stratumBandOf(def: SketchDef, id: string): string {
+  const rest = id.startsWith(`${def.mount}.`) ? id.slice(def.mount.length + 1) : id
+  const top = `${def.mount}.${rest.split('.')[0]}`
+  return stratumOfMember(def, def.mount, top)?.id ?? UNSTRATIFIED
+}
+
+/** X31：带内位置的底稿——layout 里写了的（未写的由带内网格放） */
+function sketchBase(def: SketchDef, ids: readonly string[]): Record<string, SketchPoint> {
+  const given = def.layout?.modules ?? {}
+  return Object.fromEntries(ids.filter(id => given[id]?.y !== undefined).map(id => [id, { x: given[id].x, y: given[id].y! }]))
+}
+
+/**
+ * X31：非根草图按层带排本层模块（位置相对中心区的内容原点）——带自上而下，未归层的单列一带在最后（有才画）；
+ * 带内的位置取 layout，y 在带内按带里最上面的那个对齐到带的内容顶（同一带整体平移不改变显示，写回时整张按显示的位置写，见 positionsWith）；
+ * 没有位置的放在带内网格的空位（列宽 SKETCH_STRATUM.col，按可用宽度折行）。带高随内容增长，空的层也画出（最小带高）。
+ */
+function strataPositions(
+  def: SketchDef,
+  ids: readonly string[],
+  base: Readonly<Record<string, SketchPoint>>,
+  area?: GridArea,
+): { pos: Record<string, SketchPoint>; bands: SketchStratumBand[] } {
+  const strata = sketchStrata(def)
+  const of = new Map(ids.map(id => [id, stratumBandOf(def, id)]))
+  const rows = [...strata, ...(ids.some(id => of.get(id) === UNSTRATIFIED) ? [{ id: UNSTRATIFIED, name: '未归层' }] : [])]
+  const cols = Math.max(1, Math.floor(((area?.w ?? SKETCH_CANVAS_FALLBACK.w) + 52) / SKETCH_STRATUM.col))
+  const pos: Record<string, SketchPoint> = {}
+  const bands: SketchStratumBand[] = []
+  let top = 0
+  for (const b of rows) {
+    const members = ids.filter(id => of.get(id) === b.id)
+    const content = top + SKETCH_STRATUM.head + SKETCH_STRATUM.pad
+    const placed = members.filter(id => base[id])
+    const minY = Math.min(...placed.map(id => base[id].y))
+    const taken: SketchPoint[] = []
+    for (const id of placed) {
+      pos[id] = { x: base[id].x, y: content + base[id].y - minY }
+      taken.push(pos[id])
+    }
+    const clash = (p: SketchPoint) => taken.some(q => Math.abs(q.x - p.x) < SKETCH_NODE.w + 8 && Math.abs(q.y - p.y) < SKETCH_NODE.h + 8)
+    let slot = 0
+    for (const id of members) {
+      if (pos[id]) continue
+      let p: SketchPoint
+      do {
+        p = { x: (slot % cols) * SKETCH_STRATUM.col, y: content + Math.floor(slot / cols) * SKETCH_STRATUM.row }
+        slot++
+      } while (clash(p) && slot < 1000)
+      pos[id] = p
+      taken.push(p)
+    }
+    const bottom = Math.max(content, ...taken.map(p => p.y + SKETCH_NODE.h))
+    const h = Math.max(SKETCH_STRATUM.minH, bottom + SKETCH_STRATUM.pad - top)
+    bands.push({ id: b.id, name: b.name, y: top, h, members })
+    top += h + SKETCH_STRATUM.gap
+  }
+  return { pos, bands }
+}
+
+/**
  * 显示用的位置（非根草图为本层模块，相对中心区的内容原点）：layout 里有的照用；缺的放到初始布局（按中心区可用区域 area 排的网格）的位置，
  * 与已有节点重叠时往下找空位。引用节点不在这里（X22：位置由规则算）
  */
@@ -301,6 +393,8 @@ export function sketchPositions(
   seed?: Readonly<Record<string, SketchPoint>> | null,
 ): Record<string, SketchPoint> {
   if (def.mount === ROOT_MOUNT) return bandLayout(def).pos
+  // X31：声明了分层的非根草图按层带排（没有 layout 的不借起点、按带内网格排）
+  if (sketchStrata(def).length) return strataPositions(def, ids, sketchBase(def, ids), area).pos
   // T2.5：没有 layout 时起点借模型画布在这一层算好的位置（投影到中心区：整块居中），模型画布没有的退回网格
   const grid = { ...(gridLayout(def, area).modules ?? {}), ...(!def.layout?.modules && seed ? projectSeed(seed, ids, area) : {}) }
   const given = def.layout?.modules ?? {}
@@ -396,6 +490,7 @@ function boundaryLayout(
   origin: SketchPoint
   gridArea: GridArea
   columns: SketchColumn[]
+  strata: SketchStratumBand[]
 } {
   const { def } = input
   const layers = input.layers ?? []
@@ -412,7 +507,15 @@ function boundaryLayout(
     const availW = canvas.w - fixedW
     const gridArea = { w: availW - 2 * SKETCH_CENTER_PAD, h: canvas.h - 2 * SKETCH_FRAME_PAD - 2 * SKETCH_CENTER_PAD }
     const rel = sketchPositions(def, own, gridArea, input.seed)
-    const ps = Object.values(rel)
+    // X31：层带（相对内容原点）——带的范围也算进内容，空带同样占位
+    const strata = sketchStrata(def).length ? strataPositions(def, own, sketchBase(def, own), gridArea).bands : []
+    const ps = [
+      ...Object.values(rel),
+      ...strata.flatMap(b => [
+        { x: 0, y: b.y },
+        { x: 0, y: b.y + b.h - SKETCH_NODE.h },
+      ]),
+    ]
     const box = {
       minX: Math.min(0, ...ps.map(p => p.x)),
       minY: Math.min(0, ...ps.map(p => p.y)),
@@ -421,14 +524,14 @@ function boundaryLayout(
     }
     const needW = fixedW + Math.max(SKETCH_CENTER_MIN_W, box.maxX - box.minX + 2 * SKETCH_CENTER_PAD)
     const needH = 2 * SKETCH_FRAME_PAD + box.maxY - box.minY + 2 * SKETCH_CENTER_PAD + shelfH
-    return { canvas, availW, gridArea, rel, ...box, needW, needH }
+    return { canvas, availW, gridArea, rel, strata, ...box, needW, needH }
   }
   // 可用区域放不下（引用列 + 最小中心区，或人摆的本层模块）时，按视口的宽高比放大画布再排：适应画布后系统框仍占满视口，不留空白带
   const base = canvasArea(input.area)
   let m = measure(base)
   const k = Math.max(1, m.needW / base.w, m.needH / base.h)
   if (k > 1) m = measure({ w: Math.ceil(base.w * k), h: Math.ceil(base.h * k) })
-  const { canvas, availW, gridArea, rel, minX, minY, maxX, maxY } = m
+  const { canvas, availW, gridArea, rel, strata, minX, minY, maxX, maxY } = m
   const h = Math.max(canvas.h - 2 * SKETCH_FRAME_PAD, maxY - minY + 2 * SKETCH_CENTER_PAD + shelfH)
   const shelfW = SKETCH_SHELF.label + shelf.length * (SKETCH_SHELF.w + SKETCH_SHELF.gap)
   const center: SketchRect = {
@@ -504,7 +607,23 @@ function boundaryLayout(
         h: SKETCH_SHELF.h + 16,
       }),
     )
-  return { frames, references, pos, center, origin, gridArea, columns }
+  // X31：层带——中心区里横向的带（层名与带内模块数在带头），在模块之下
+  const bands = strata.map(b => ({ ...b, y: b.y + origin.y }))
+  for (const b of bands)
+    frames.push(
+      frame(
+        `stratum:${b.id}`,
+        'stratum',
+        b.name,
+        { x: center.x + SKETCH_CENTER_PAD / 2, y: b.y, w: center.w - SKETCH_CENTER_PAD, h: b.h },
+        {
+          stratum: b.id,
+          count: b.members.length,
+          ...(b.id === UNSTRATIFIED ? { tag: '未归层' } : {}),
+        },
+      ),
+    )
+  return { frames, references, pos, center, origin, gridArea, columns, strata: bands }
 }
 
 /** X7d（ADR-0066）：子树里的关系聚合边的 ID */
@@ -741,6 +860,7 @@ export function sketchScene(input: SketchSceneInput): SketchScene {
     origin: bounds?.origin ?? { x: 0, y: 0 },
     ...(bounds ? { gridArea: bounds.gridArea } : {}),
     columns: bounds?.columns ?? [],
+    strata: bounds?.strata ?? [],
   }
 }
 
@@ -759,6 +879,11 @@ export function outsideCenter(scene: Pick<SketchScene, 'center'>, p: SketchPoint
 /** X21：根草图里一个点落在哪条层带（不在任何带上为 null） */
 export function bandAt(bands: readonly SketchBand[], y: number): string | null {
   return bands.find(b => y >= b.y && y <= b.y + b.h)?.id ?? null
+}
+
+/** X31：非根草图里一个点落在哪条层带（不在任何带上为 null） */
+export function stratumAt(strata: readonly SketchStratumBand[], y: number): SketchStratumBand | null {
+  return strata.find(b => y >= b.y && y <= b.y + b.h) ?? null
 }
 
 /** 直线边的几何：两中心连线平移 offset 后，裁到两端节点的边框；返回起点、终点与中点 */

@@ -22,7 +22,7 @@ import {
   type SketchPoint,
   type SketchTarget,
 } from '@/model'
-import { bandRelative } from '@/layout/layout'
+import { bandRelative, sketchStrata, stratumBandOf, UNSTRATIFIED } from '@/layout/layout'
 import type { WriteOutcome } from '../ports'
 import { leaveGuard, type ViewAction } from '../../transition'
 import type { createSaveSync, SaveOutcome } from './save'
@@ -172,7 +172,9 @@ export function createCommands(i: CommandInputs) {
     const ids = locateAll(def).map(m => m.id)
     const shown = i.derive.shownPositions(def, ids)
     const have = def.layout?.modules ?? {}
-    const missing = Object.fromEntries(ids.filter(id => !have[id] && !given[id] && shown[id]).map(id => [id, shown[id]]))
+    // X31：分层的非根草图带内只记相对位置——整张按此刻显示的位置一起写，同一带里的框不错位
+    const banded = sketchStrata(def).length > 0
+    const missing = Object.fromEntries(ids.filter(id => (banded || !have[id]) && !given[id] && shown[id]).map(id => [id, shown[id]]))
     return bandRelative(def, { ...missing, ...given })
   }
 
@@ -230,6 +232,19 @@ export function createCommands(i: CommandInputs) {
       const to = `${layer}.${shortName(id)}`
       ops.push({ op: 'edit', sketch: ROOT_MOUNT, edit: { op: 'moveNode', positions: bandRelative(def, { [to]: at }, () => layer) } })
     }
+    return run(ops)
+  }
+  /**
+   * X31（第二十三轮补丁 C24）：非根草图里把模块拖进另一条层带 = 换层（setStratum），给了落点时落位与换层是一步；
+   * 拖进「未归层」不做（分层全有或全无，ADR-0052：从层里取出用面板改层）
+   */
+  function moveToStratum(id: string, stratum: string, at?: SketchPoint): EditOutcome {
+    const def = sheet()
+    if (!def) return fail('不在草图里')
+    if (stratum === UNSTRATIFIED) return fail('分层全有或全无（ADR-0052）：不能把模块放回「未归层」，换到别的层或在面板里改')
+    if (stratumBandOf(def, id) === stratum) return moveNode(at ? { [id]: at } : {})
+    const ops: DesignEditOp[] = [single({ op: 'setStratum', id, stratum })]
+    if (at) ops.push(single({ op: 'moveNode', positions: positionsWith(def, { [id]: at }) }))
     return run(ops)
   }
   /** 改 ID（只改短名，前缀级联） */
@@ -427,6 +442,7 @@ export function createCommands(i: CommandInputs) {
     demote,
     promote,
     moveIn,
+    moveToStratum,
     rename,
     updateModule,
     moveNode,

@@ -5,6 +5,7 @@
  * 带层名的引用列，不接收指针；拖出中心区时系统框高亮「松手 = 升级」）、根草图里的层带（X21：横向带，带头可编辑名称与 abstraction，
  * 标带内模块数与超七，「＋ 模块」「删层」；带身不接收指针，框选与双击新建落到画布上）。
  * 句柄：中心的两个隐藏句柄给直线边定位；模块与引用节点右侧的蓝色小圆点拖出连线（F-21）。
+ * 非根草图的层带（X31，第二十三轮补丁 C24）：中心区里横向的带框，带头写层名与带内模块数，拖进另一条带「放下 = 换到这一层」。
  * 拖到别的节点上时目标高亮「放下 = 降级为其子模块」（层带为「放下 = 移入这一层」，F-26）；图上标出变更时右上角角标（新 / 改 / 合 / 拆 / 移）。
  * 改动项的号（CI-3）：左上角徽标「#n」沿用变更标色，刚应用的一轮带强调；单击在「改动」页签里滚到那一行，悬停两边一起高亮。删除项的虚框是 ghost 框线。
  */
@@ -95,12 +96,16 @@ const scaled = computed(() => {
     class="sk-frame"
     :class="[data.frame, { drop: data.drop }]"
     :data-frame="data.frame"
-    :data-testid="data.frame === 'ghost' ? 'ghost' : undefined"
+    :data-testid="data.frame === 'ghost' ? 'ghost' : data.frame === 'stratum' ? 'sketch-stratum' : undefined"
+    :data-stratum="data.frame === 'stratum' ? data.stratum : undefined"
   >
     <span class="frame-label"
-      >{{ data.name }}<span v-if="data.tag" class="frame-tag">{{ data.tag }}</span></span
+      >{{ data.name }}<span v-if="data.tag" class="frame-tag">{{ data.tag }}</span
+      ><span v-if="data.frame === 'stratum'" class="frame-count" :title="data.over ? '超过 7 个，考虑归并（X13）' : '带内模块数'"
+        >{{ data.count ?? 0 }} 个</span
+      ></span
     >
-    <span v-if="data.drop" class="drop-hint frame-drop">松手 = 升级到上一层</span>
+    <span v-if="data.drop" class="drop-hint frame-drop">{{ data.frame === 'stratum' ? '放下 = 换到这一层' : '松手 = 升级到上一层' }}</span>
   </div>
   <div
     v-else-if="data.kind === 'reference'"
@@ -301,6 +306,28 @@ const scaled = computed(() => {
   left: 6px;
   transform: translateY(-50%);
   background: transparent;
+}
+
+/* X31（第二十三轮补丁 C24）：非根草图的层带，与常规画布的层带同一套颜色（--layer-bg / --layer-border，ADR-0052） */
+.sk-frame.stratum {
+  border: 1.5px solid var(--layer-border);
+  border-radius: 12px;
+  background: var(--layer-bg);
+}
+.sk-frame.stratum .frame-label {
+  top: 5px;
+  left: 12px;
+  padding: 0;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--text-2);
+  background: transparent;
+}
+.frame-count {
+  margin-left: 6px;
+  font-weight: 400;
+  font-size: 11px;
+  color: var(--text-3);
 }
 
 .sk-frame.drop {

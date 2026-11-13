@@ -16,7 +16,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } f
 import { ConnectionMode, VueFlow, useVueFlow, type Connection, type Edge, type GraphNode, type Node, type NodeMouseEvent } from '@vue-flow/core'
 import '@vue-flow/core/dist/style.css'
 import { ROOT_MOUNT, type SketchPoint } from '@/model'
-import { bandAt, outsideCenter, type SketchEdgeData, type SketchNodeData } from '@/layout/layout'
+import { bandAt, outsideCenter, stratumAt, type SketchEdgeData, type SketchNodeData } from '@/layout/layout'
 import { useDesk } from '@/state/inject'
 import { ask } from '../edit/useEditDialog'
 import SketchNode from './SketchNode.vue'
@@ -288,6 +288,8 @@ function toLayout(p: SketchPoint): SketchPoint {
   return { x: Math.round(p.x - o.x), y: Math.round(p.y - o.y) }
 }
 
+/** X31：非根草图层带框的节点 ID 前缀（frame:stratum:<层 ID>） */
+const STRATUM_FRAME = 'frame:stratum:'
 /** X21：根草图里第二级模块所在的层（ID 的第一段） */
 const layerOf = (id: string) => id.split('.')[0]
 /**
@@ -311,7 +313,11 @@ function onNodeDrag({ event, nodes: dragged }: { event: MouseEvent | TouchEvent;
   )
   const single = dragged.length === 1 && scene.value?.nodes.find(n => n.id === dragged[0].id)?.data.kind === 'module'
   const band = root.value && single && !hit ? bandAt(scene.value?.bands ?? [], p.y) : null
-  dropTarget.value = single && hit ? hit.id : band && band !== layerOf(dragged[0].id) ? band : null
+  // X31（第二十三轮补丁 C24）：非根草图里落到另一条层带上 = 换层
+  const strata = scene.value?.strata ?? []
+  const sband = !root.value && single && !hit && strata.length ? stratumAt(strata, p.y) : null
+  const home = strata.find(b => b.members.includes(dragged[0].id))?.id
+  dropTarget.value = single && hit ? hit.id : band && band !== layerOf(dragged[0].id) ? band : sband && sband.id !== home ? `${STRATUM_FRAME}${sband.id}` : null
   // 升级：拖到面包屑父级，或拖出中心区（X22）
   dropParent.value = !!single && !root.value && !hit && (overParentCrumb(event) || (!!scene.value && outsideCenter(scene.value, p)))
 }
@@ -323,6 +329,7 @@ function onNodeDragStop({ nodes: dragged }: { event: MouseEvent | TouchEvent; no
   dropParent.value = false
   let r: { ok: boolean; reason?: string }
   if (parent) r = e.promote(dragged[0].id)
+  else if (target?.startsWith(STRATUM_FRAME)) r = e.moveToStratum(dragged[0].id, target.slice(STRATUM_FRAME.length), toLayout(dragged[0].position))
   else if (target) {
     const kind = scene.value?.nodes.find(n => n.id === target)?.data.kind
     r =
