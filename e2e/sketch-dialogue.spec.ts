@@ -228,7 +228,10 @@ test('用例 8、DL-30、DL-6：起点与模型画布同一层的摆法一致；
     const before = await shown(page)
     await round(page, '#add 加运行派生（读描述）')
     const after = await shown(page)
-    for (const [id, p] of Object.entries(before)) expect(after[id], id).toEqual(p)
+    // 第二十四轮 R6：层带整组在中心区垂直居中——多出「未归层」带时整组一起平移；原有的框彼此之间一个不动（位移处处相同）
+    const ids = Object.keys(before)
+    const d0 = { x: after[ids[0]].x - before[ids[0]].x, y: after[ids[0]].y - before[ids[0]].y }
+    for (const id of ids) expect({ id, dx: after[id].x - before[id].x, dy: after[id].y - before[id].y }).toEqual({ id, dx: d0.x, dy: d0.y })
     // X31（第二十三轮补丁 C24）：DeskState 声明了分层——没指定层的新框落在「未归层」带（DL-6「在有关系的框旁」让位于归带）
     expect(after['state.desk.derived']).toBeDefined()
     await expect(page.locator('[data-testid="sketch-stratum"][data-stratum=""]')).toContainText('1 个')

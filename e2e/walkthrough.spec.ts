@@ -185,13 +185,13 @@ test('R15a、R16a：场景中选中模块——主语换成它、下组跟着换
   await expect(seq.locator('.msg.selected')).toHaveCount(1)
 })
 
-test('LY-3：竖栏——点当前页的图标收起侧栏，点另一个展开并切页；收起时竖栏还在；改动只在草图编辑时可用；悬停显示名称', async ({ page }) => {
+test('LY-3：竖栏——点当前页的图标收起侧栏，点另一个展开并切页；收起时竖栏还在；没有「改动」页（第二十四轮 R4 挪到视图区）；悬停显示名称', async ({ page }) => {
   await openDesk(page, '/p/h5p-arch-desk')
   await expect(sidebar(page)).toBeVisible()
   const icon = (k: string) => rail(page).locator(`[data-rail="${k}"]`)
   await expect(icon('modules')).toHaveAttribute('aria-pressed', 'true')
-  await expect(icon('changes')).toBeDisabled()
-  await expect(icon('changes')).toHaveAttribute('title', /编辑设计的草图时可用/)
+  // 第二十四轮 R4（LY-17）：「改动」挪到视图区下组的常驻标签，竖栏不再有这一页
+  await expect(icon('changes')).toHaveCount(0)
   await expect(icon('scenes')).toHaveAttribute('title', '场景')
   // 画布页头没有侧栏开关了
   await expect(page.locator('[data-head="canvas"]').getByRole('button', { name: '侧栏', exact: true })).toHaveCount(0)

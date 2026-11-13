@@ -7,7 +7,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
-import { activeTab, graphNode, openDesk, query, showView, sketchOn } from './helpers'
+import { LOAD_BUDGET, activeTab, graphNode, openDesk, query, showView, sketchOn } from './helpers'
 
 const PROJECT = path.resolve(import.meta.dirname, '../model/h5p-arch-desk')
 
@@ -25,10 +25,11 @@ test('DL-40–DL-43 草图里：画一张图讲拆分后怎么运作——卡上
   try {
     await say(page, '#diagram 画一张图讲拆分后怎么运作')
     const msg = dialogue(page).getByTestId('msg-agent')
-    await expect(msg.getByTestId('answer-card')).toBeVisible()
+    await expect(msg.getByTestId('answer-card')).toBeVisible({ timeout: LOAD_BUDGET })
     const fig = msg.getByTestId('diagram')
     await expect(fig).toBeVisible()
-    await expect(fig.getByTestId('diagram-caption')).toHaveText('拆分后：左边受理、右边落下，只经一条命令往来')
+    // 说明后面跟着图解线的「存为图解 ›」（DL-83），所以按开头比
+    await expect(fig.getByTestId('diagram-caption')).toHaveText(/^\s*拆分后：左边受理、右边落下，只经一条命令往来/)
     // 没有改动块：不出提议卡，草图不变
     await expect(dialogue(page).getByTestId('proposal-card')).toHaveCount(0)
     const frame = fig.frameLocator('iframe')
@@ -65,7 +66,8 @@ test('DL-41 不合格的图（脚本、外链）：只拒这一块，卡上只�
   try {
     await say(page, '#diagram-bad 画一张图')
     const msg = dialogue(page).getByTestId('msg-agent')
-    await expect(msg.getByTestId('answer-card')).toContainText('文字照常显示')
+    // 等 agent 一轮：负载下按 LOAD_BUDGET（与其余对话用例同口径）
+    await expect(msg.getByTestId('answer-card')).toContainText('文字照常显示', { timeout: LOAD_BUDGET })
     const rejected = msg.getByTestId('diagram-rejected')
     await expect(rejected).toContainText('这张图没画出来')
     await expect(rejected).toContainText('<script>')
