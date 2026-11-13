@@ -1,0 +1,40 @@
+# 草图（人拥有）：挂在「state.desk.browse」下的一层（ADR-0025）
+sketch:
+  id: sketch-editor2
+  mount: state.desk.browse
+  lifetime: until-implemented
+  modules:
+    - id: state.desk.browse.actions
+      name: dispatch 与操作
+      role: core
+      from:
+        - state.desk.actions
+    - id: state.desk.browse.versions
+      name: 版本与对比基线（desk.versions）
+      from:
+        - state.desk.versions
+    - id: state.desk.browse.projection
+      name: 视图派生（核心与 desk.run）
+      role: core
+      from:
+        - state.desk.projection
+    - id: state.desk.browse.legend
+      name: 图例的出现集合派生（desk.legend，L47）
+      from:
+        - state.desk.legend
+    - id: state.desk.browse.facts
+      name: 架构治理派生（desk.facts）
+      from:
+        - state.desk.facts
+    - id: state.desk.browse.evolution
+      name: 演化事实派生（desk.evolution）
+      from:
+        - state.desk.evolution
+    - id: state.desk.browse.review
+      name: 人确认层派生（desk.review）
+      from:
+        - state.desk.review
+    - id: state.desk.browse.files
+      name: 源码派生（desk.files）
+      from:
+        - state.desk.files

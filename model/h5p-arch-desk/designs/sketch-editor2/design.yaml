@@ -1,0 +1,9 @@
+# 设计「设计尝试」（人拥有）：目标、状态、基线与各轮的评审意见；每轮说明在 r<N>/revision.yaml（E8）
+design:
+  id: sketch-editor2
+  name: 设计尝试
+  status: draft
+  goal: 尝试设计
+  base:
+    commit: 02b02174e0f40d697b0e0fbcc2797c24c072a466
+    generatedAt: 2026-11-08

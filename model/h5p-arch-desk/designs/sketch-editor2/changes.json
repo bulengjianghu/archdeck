@@ -1,0 +1,197 @@
+{
+  "nextNumber": 25,
+  "items": [
+    {
+      "n": 1,
+      "key": "added:module:state.desk.browse",
+      "kind": "added",
+      "summary": "新增 浏览",
+      "round": 1,
+      "by": "ai"
+    },
+    {
+      "n": 2,
+      "key": "changed:module:state.desk",
+      "kind": "changed",
+      "summary": "修改 DeskState 的原则",
+      "round": 1,
+      "by": "ai"
+    },
+    {
+      "n": 3,
+      "key": "changed:module:state.desk.edit",
+      "kind": "changed",
+      "summary": "修改 编辑中的草图：responsibility",
+      "round": 1,
+      "by": "ai"
+    },
+    {
+      "n": 4,
+      "key": "moved:module:state.desk.browse.actions",
+      "kind": "moved",
+      "summary": "移动 dispatch 与操作 到 浏览 之下（state.desk.browse.actions）",
+      "round": 1,
+      "by": "ai"
+    },
+    {
+      "n": 5,
+      "key": "moved:module:state.desk.browse.evolution",
+      "kind": "moved",
+      "summary": "移动 演化事实派生（desk.evolution） 到 浏览 之下（state.desk.browse.evolution）",
+      "round": 1,
+      "by": "ai"
+    },
+    {
+      "n": 6,
+      "key": "moved:module:state.desk.browse.facts",
+      "kind": "moved",
+      "summary": "移动 架构治理派生（desk.facts） 到 浏览 之下（state.desk.browse.facts）",
+      "round": 1,
+      "by": "ai"
+    },
+    {
+      "n": 7,
+      "key": "moved:module:state.desk.browse.files",
+      "kind": "moved",
+      "summary": "移动 源码派生（desk.files） 到 浏览 之下（state.desk.browse.files）",
+      "round": 1,
+      "by": "ai"
+    },
+    {
+      "n": 8,
+      "key": "moved:module:state.desk.browse.legend",
+      "kind": "moved",
+      "summary": "移动 图例的出现集合派生（desk.legend，L47） 到 浏览 之下（state.desk.browse.legend）",
+      "round": 1,
+      "by": "ai"
+    },
+    {
+      "n": 9,
+      "key": "moved:module:state.desk.browse.projection",
+      "kind": "moved",
+      "summary": "移动 视图派生（核心与 desk.run） 到 浏览 之下（state.desk.browse.projection）",
+      "round": 1,
+      "by": "ai"
+    },
+    {
+      "n": 10,
+      "key": "moved:module:state.desk.browse.review",
+      "kind": "moved",
+      "summary": "移动 人确认层派生（desk.review） 到 浏览 之下（state.desk.browse.review）",
+      "round": 1,
+      "by": "ai"
+    },
+    {
+      "n": 11,
+      "key": "moved:module:state.desk.browse.versions",
+      "kind": "moved",
+      "summary": "移动 版本与对比基线（desk.versions） 到 浏览 之下（state.desk.browse.versions）",
+      "round": 1,
+      "by": "ai"
+    },
+    {
+      "n": 12,
+      "key": "added:module:state.transition.session",
+      "kind": "added",
+      "summary": "新增 编辑会话规则",
+      "round": 2,
+      "by": "ai"
+    },
+    {
+      "n": 13,
+      "key": "changed:module:state.transition",
+      "kind": "changed",
+      "summary": "修改 视图状态转移 的原则",
+      "round": 2,
+      "by": "ai"
+    },
+    {
+      "n": 14,
+      "key": "changed:module:state.transition.edit",
+      "kind": "changed",
+      "summary": "修改 编辑规则：responsibility",
+      "round": 2,
+      "by": "ai"
+    },
+    {
+      "n": 15,
+      "key": "added:relation:rel.commands-layout",
+      "kind": "added",
+      "summary": "新增关系 编辑操作 → 位置与引用节点（queries）",
+      "round": 3,
+      "by": "ai"
+    },
+    {
+      "n": 16,
+      "key": "added:relation:rel.commands-locate",
+      "kind": "added",
+      "summary": "新增关系 编辑操作 → 草图寻址与 ID 生成（queries）",
+      "round": 3,
+      "by": "ai"
+    },
+    {
+      "n": 17,
+      "key": "added:relation:rel.commands-review",
+      "kind": "added",
+      "summary": "新增关系 编辑操作 → 确认（queries）",
+      "round": 3,
+      "by": "ai"
+    },
+    {
+      "n": 18,
+      "key": "changed:module:state.desk.edit.commands",
+      "kind": "changed",
+      "summary": "修改 编辑操作：responsibility",
+      "round": 3,
+      "by": "ai"
+    },
+    {
+      "n": 19,
+      "key": "changed:module:state.desk.edit.derive",
+      "kind": "changed",
+      "summary": "修改 编辑会话的派生：responsibility",
+      "round": 3,
+      "by": "ai"
+    },
+    {
+      "n": 20,
+      "key": "changed:module:state.desk.edit.save",
+      "kind": "changed",
+      "summary": "修改 草图写回同步：responsibility",
+      "round": 3,
+      "by": "ai"
+    },
+    {
+      "n": 21,
+      "key": "changed:relation:rel.ed.commands-save",
+      "kind": "changed",
+      "summary": "修改关系 编辑操作 → 草图写回同步：description",
+      "round": 3,
+      "by": "ai"
+    },
+    {
+      "n": 22,
+      "key": "removed:module:state.desk.edit.changes",
+      "kind": "removed",
+      "summary": "删除 AI 回合与撤回",
+      "round": 3,
+      "by": "ai"
+    },
+    {
+      "n": 23,
+      "key": "removed:module:state.desk.edit.session",
+      "kind": "removed",
+      "summary": "删除 编辑会话",
+      "round": 3,
+      "by": "ai"
+    },
+    {
+      "n": 24,
+      "key": "moved:module:state.desk.dialogue",
+      "kind": "moved",
+      "summary": "移动 对话会话 到 DeskState 之下（state.desk.dialogue）",
+      "round": 4,
+      "by": "ai"
+    }
+  ]
+}
