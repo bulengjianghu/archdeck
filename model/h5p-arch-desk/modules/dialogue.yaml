@@ -74,7 +74,7 @@ modules:
     summary: 从描述与回答块派生给对话标签的显示数据
     parent: state.desk.edit.dialogue
     kind: component
-    responsibility: 从描述与回答块派生给呈现层的数据——引用原文（citeViews：带字段中文名，解析不了的不显示，DA-12、DL-56）、机制图检查（checkDiagrams，只拒那一块，被拒的带原文）、梳理卡（digestOf），以及图与设计说明图段的显示数据类型（DiagramView、NoteSegmentView）。规则在对话的模型里，这里只调用；不改会话。
+    responsibility: 从描述与回答块派生给呈现层的数据——引用原文（citeViews：带字段中文名，解析不了的不显示，DA-12、DL-56）、机制图检查（checkDiagrams，只拒那一块，被拒的带原文）、梳理卡（digestOf），以及图与设计说明图段的显示数据类型（DiagramView、NoteSegmentView）；对话按轮分组与每轮一行摘要（turnsOf / turnResult，DA-20）、旧轮展开的边界（openTurns：最近 MEMORY_LIMITS.rounds 轮与本次打开后说的，DA-22），问题摘要与每轮记忆的最近几轮同用 questionOf（DA-21、DL-69）。规则在对话的模型里，这里只调用；不改会话。
     codeRefs: [src/state/desk/dialogue/views.ts]
   - id: state.desk.edit.dialogue.transport
     name: agent 通道同步
@@ -91,14 +91,14 @@ modules:
     parent: present.desk-view.split
     kind: component
     responsibility: |
-      视图区的「对话」资料标签（DA-1–DA-5、DA-7；不跟随主语，LY-8）：锚点条粘顶（模块 / 步骤 / 系统，单击定位）；转录里每条带当时的锚点；问答卡的段落按 Markdown 渲染（复用属性栏的 Markdown 渲染件，DL-56），「推断」是段首小标签，引用折叠成一行「模块 · 字段」——模块名单击在画布上定位（题解字段打开题解）、「原文」展开架构台填的原文，解析不了的不显示；
+      视图区的「对话」资料标签（DA-1–DA-5、DA-7；不跟随主语，LY-8；第二十四轮 R9 按 Claude Code 重排版，DA-20–DA-24、ADR-0071）：按轮分组，每轮一行摘要（问题 + 结果，取卡片派生的 turnsOf），最近 3 轮与本次打开后说的展开、其余折叠，页头「全部展开」；用户消息淡底贴右、当时的锚点是气泡里一行小字（单击定位）；AI 回答是正文不套卡；提议、需要你做的事、没落、出错是同一种紧凑卡（CompactCard：色点 + 类别 + 一句结论 + 一个动作，分项平铺、原文折叠），「部分生效」并进提议卡、卡在回答之后；问答卡的段落按 Markdown 渲染（复用属性栏的 Markdown 渲染件，DL-56），「推断」是段首小标签，引用折叠成一行「模块 · 字段」——模块名单击在画布上定位（题解字段打开题解）、「原文」展开架构台填的原文，解析不了的不显示；
       没收下的块（invalid）原位一行说明、「看原文」可展开（DA-12）；问答卡给了方案时每个方案一个「画成设计稿」（DL-58：草图里直接以「改」发出，当前版本上先经「新建设计」对话框新建或加到进行中的设计）；交给人块（HandoffCard，DL-63）在提议卡前列成「需要你做的事」，「去做」打开那一张 / 定位模块 / 复制路径或命令；
-      输入框上方显示当前模式的「模型 · 强度」，每条回答末尾小字写这一轮实际用的（DA-15、DL-59）；
+      输入框页脚小字写当前模式的「模型 · 强度」，每条回答末尾小字写这一轮实际用的（DA-15、DL-59）；
       梳理卡与发问时贴的照片并排、四组、不确定标记；重讲的结果卡（落了 / 被拒的原因）；AI 回合中的状态提示、排队数与停止按钮；
-      输入框钉在底部：问 / 重讲（重讲只在锚点是模块时可选）与「只问」「只动讲法」徽标、贴图（粘贴或选文件，至多 4 张）、Enter 发送。
+      输入框钉在底部：锚点是框内左上的「@ 模块」芯片（单击定位）；当前版本上页脚「问 ▾」切问 / 重讲（重讲只在锚点是模块时可选）；贴图（粘贴或选文件，至多 4 张）、发送 / 停止在框内，Enter 发送；出错卡「重发」把那一轮的原话再发一次。
       草图里（波 2，DA-6–DA-10）：改 / 问切换与「可改」徽标；AI 改完一轮出提议卡（ProposalCard：第几轮、动了哪几个号——跨张时按张分组、张名可点，DL-61——「N 条没收下」及原因（DL-54）、牵动谁按当前描述估、撤回本轮；从设计目录恢复的只看不撤回，DL-51）；梳理卡旁「按这张图起草」；问答卡「存为设计说明」（图随文字一起存）。只读对话会话、只发意图。
       机制图（DiagramBlock，DL-42）：回答里的图放进与图解同一机制的沙箱 iframe（复用 explainerFrame），说明在图下，单击 data-arch 在画布上选中（草图里选中当前张的框），对不上的当普通图形（quiet）；没画出来的出原因与可展开的原文；设计说明预览里的图段同用它。
-    codeRefs: [src/components/dock/DialogueDoc.vue, src/components/dock/ProposalCard.vue, src/components/dock/DiagramBlock.vue, src/components/dock/HandoffCard.vue]
+    codeRefs: [src/components/dock/DialogueDoc.vue, src/components/dock/ProposalCard.vue, src/components/dock/DiagramBlock.vue, src/components/dock/HandoffCard.vue, src/components/dock/CompactCard.vue]
 
   # ── 接入层：agent 子进程与重讲落盘 ──
   - id: access.agent.process
@@ -142,6 +142,12 @@ relations:
     type: queries
     description: '会话的值与转移向锚点取：dialogueTransition 在换锚点、换视角时调 sameAnchor 判断锚点是否真的变了，没变就原样返回'
     purpose: '换锚点时判断是否真的变了'
+  - id: rel.dl.tab-views
+    from: present.desk-view.split.dialogue
+    to: state.desk.edit.dialogue.views
+    type: queries
+    description: '对话标签向卡片派生取：DialogueDoc 调 turnsOf / openTurns 把转录按轮分组、定哪些轮展开，HandoffCard 调 firstSentence 取「需要你做的事」的一句结论'
+    purpose: '按轮分组折叠与卡头结论'
   - id: rel.dl.views-model
     from: state.desk.edit.dialogue.views
     to: model.review.dialogue
