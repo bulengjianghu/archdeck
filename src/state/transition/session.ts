@@ -383,6 +383,23 @@ export function saved(
 }
 
 /**
+ * X45：保存结果接到会话上——保存的那份（saving）写回成功后的新会话；保存期间会话已继续编辑时（current 不是 saving），
+ * 只接上新读取（指纹与来源），之后的步骤留在撤销栈里（基于新读取）。
+ */
+export function afterSave(
+  current: EditSession,
+  saving: EditSession,
+  sent: Readonly<Record<string, SketchDef>>,
+  hashes: Readonly<Record<string, { file: string; hash: string }>>,
+): EditSession {
+  const next = saved(saving, sent, hashes)
+  return current === saving ? next : { ...current, read: next.read, doc: { ...current.doc, origin: next.doc.origin } }
+}
+
+/** X7i：文件已在外部改动（保存被拒绝）——会话标为已过时 */
+export const markStale = (s: EditSession): EditSession => ({ ...s, stale: true })
+
+/**
  * 描述重新加载（按设计）：指纹都相同则不变（已过时的解除）；读到的内容与会话里的一致（刚保存的）则接上新指纹；否则文件已在外部改动。
  */
 export function reloaded(s: EditSession, read: Record<string, ReadSketch>): EditSession {

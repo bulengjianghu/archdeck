@@ -3,7 +3,7 @@
  * 编辑规则在模型层（applyDesignEdit），会话规则在视图状态转移（enterEdit / openSketch / edited / exitEdit），撤销栈在编辑会话（session.ts）。
  * 单张草图上的操作包装成 { op: 'edit', sketch: <当前张> }；一个手势一步（双击空白新建 = 新建 + 落位）。
  */
-import type { ShallowRef } from 'vue'
+import { shallowRef, type Ref, type ShallowRef } from 'vue'
 import {
   load,
   locateAll,
@@ -28,10 +28,12 @@ import { leaveGuard, type ViewAction } from '../../../transition'
 import type { createSaveSync, SaveOutcome } from '../save'
 import type { EditDerivations } from '../derive'
 import {
+  afterSave,
   apply,
   begin,
   discard as discardSession,
   isDirty,
+  markStale,
   NO_DESIGN_EFFECTS,
   open,
   redo as redoSession,
@@ -55,8 +57,23 @@ export interface PayloadSketch {
   hash: string
 }
 
+/**
+ * X45：编辑会话的持有处——编辑操作（编辑组的写入口）是它唯一的赋值处：ref 只交给编辑操作，
+ * 别处（派生、认可、对话、呈现层）拿到的是只读的 view。
+ */
+export interface HeldSession {
+  ref: ShallowRef<EditSession | null>
+  view: Readonly<Ref<EditSession | null>>
+}
+
+export function holdSession(): HeldSession {
+  const ref = shallowRef<EditSession | null>(null)
+  return { ref, view: ref }
+}
+
 export interface CommandInputs {
-  session: ShallowRef<EditSession | null>
+  /** X45：编辑会话（只有这里赋值） */
+  held: HeldSession
   /** 画布上的多选（框选 / ⇧ 点选，合并用） */
   picked: ShallowRef<string[]>
   loaded: ShallowRef<ModelIndex | null>
@@ -92,7 +109,8 @@ export type EditOutcome = { ok: true; effects: DesignEditEffects } | { ok: false
 const fail = (reason: string): EditOutcome => ({ ok: false, reason })
 
 export function createCommands(i: CommandInputs) {
-  const { session, loaded, target, derive } = i
+  const session = i.held.ref
+  const { loaded, target, derive } = i
   const ctx = () => derive.ctx.value!
 
   /** 载荷里读到的各张草图（按挂载点） */
@@ -347,7 +365,12 @@ export function createCommands(i: CommandInputs) {
     const why = i.locked?.()
     if (why) return { ok: false, error: why }
     try {
-      return await i.sync.save()
+      const s = session.value
+      const r = await i.sync.save(s)
+      // X45：写回只交还结果；会话由这里经编辑会话规则接上新指纹（保存期间继续编辑的只接新读取）或标为已过时
+      if (r.written && s && session.value) session.value = afterSave(session.value, s, r.written.sent, r.written.hashes)
+      if (!r.outcome.ok && r.outcome.conflict && session.value) session.value = markStale(session.value)
+      return r.outcome
     } finally {
       if (reloadWhileSaving) {
         reloadWhileSaving = false

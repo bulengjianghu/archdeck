@@ -4,7 +4,7 @@
  * - 当前张的画布数据（state.layout.sketch：节点含引用节点、直线边、layout 坐标，无 layout 时网格布局一次、算「需初始布局」不算脏）；
  * - 两级校验（本张与全设计）、超七提示、待重连；两个对比（相对基线 / 相对当前版本）的本张与全设计计数；脏、能否撤销 / 重做；面包屑。
  */
-import { computed, type ShallowRef } from 'vue'
+import { computed, type Ref, type ShallowRef } from 'vue'
 import { stringify } from 'yaml'
 import {
   compareDesign,
@@ -115,7 +115,8 @@ export function changeMarks(c: SketchComparison | null): Map<string, ChangeKind>
 }
 
 export interface DeriveInputs {
-  session: ShallowRef<EditSession | null>
+  /** X45：只读——编辑会话只在编辑操作里赋值 */
+  session: Readonly<Ref<EditSession | null>>
   loaded: ShallowRef<ModelIndex | null>
   files: ShallowRef<RawFile[]>
   /** 当前版本（相对当前版本的对象——偏差，与 sketchCheck 同一口径；引用外部模块、名称与位置的来源） */

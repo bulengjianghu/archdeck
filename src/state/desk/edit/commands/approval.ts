@@ -3,7 +3,7 @@
  * 写后重新加载（N5）；认可前总览（全设计的改动项、影响面、涉及的场景）；认可后的任务单（模型层 taskList，与命令行同一份）。
  * 去向与拒绝原因只由模型层的迁移表给（designTransition），这里只收集条件。
  */
-import { computed, shallowRef, watch, type ComputedRef, type ShallowRef } from 'vue'
+import { computed, shallowRef, watch, type ComputedRef, type Ref } from 'vue'
 import {
   approvalDrift,
   archiveGates,
@@ -37,7 +37,8 @@ import type { ChangesGroup, NumberedItem } from './changes'
 import type { PayloadSketch } from './commands'
 
 export interface ApprovalInputs {
-  session: ShallowRef<EditSession | null>
+  /** X45：只读——编辑会话只在编辑操作里赋值 */
+  session: Readonly<Ref<EditSession | null>>
   derive: EditDerivations
   changes: ChangesGroup
   /** 设计 ID（持久草图没有认可） */

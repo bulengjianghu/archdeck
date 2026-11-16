@@ -32,10 +32,9 @@ import {
 } from '@/model'
 import type { Selection, ViewAction } from '../transition'
 import type { ModelWriter } from './ports'
-import type { EditSession } from '../transition/session'
 import { createDerive } from './edit/derive'
 import { createSaveSync } from './edit/save'
-import { AI_BUSY, createCommands, type PayloadSketch } from './edit/commands/commands'
+import { AI_BUSY, createCommands, holdSession, type PayloadSketch } from './edit/commands/commands'
 import { createApproval } from './edit/commands/approval'
 import { createChanges } from './edit/commands/changes'
 import { checklist, unassignedOf, type HandoffEntry } from './edit/checklist'
@@ -90,7 +89,9 @@ export function createEdit(i: EditInputs) {
     : isIntentVersion(i.version)
       ? { kind: 'persistent', id: i.version.intent }
       : undefined
-  const session = shallowRef<EditSession | null>(null)
+  /** X45：编辑会话由编辑操作持有并唯一赋值；这里与派生、认可、呈现层只拿只读的 view */
+  const held = holdSession()
+  const session = held.view
   /** 面板内的一条提示（如「加到设计」后没能切到那张草图），草图面板顶部显示，可关闭 */
   const notice = shallowRef('')
   /** 画布上的多选（框选 / ⇧ 点选）：合并的输入；单选仍是视图状态的 selection */
@@ -147,10 +148,10 @@ export function createEdit(i: EditInputs) {
   /** DL-34：编辑锁的原因——设计状态锁先于 AI 回合只读（DL-28） */
   const statusLock = computed(() => (target?.kind === 'design' ? editLock(i.designInfo?.()?.status) : null))
   const lockReason = (): string | null => statusLock.value ?? (i.aiBusy?.() ? AI_BUSY : null)
-  const sync = createSaveSync(i.writer, session, i.baseline, () => tableForSave())
+  const sync = createSaveSync(i.writer, i.baseline, () => tableForSave())
   const sketchFiles = () => (target?.kind === 'design' ? (i.sketchFiles.value ?? []) : i.sketch.value ? [i.sketch.value] : [])
   const commands = createCommands({
-    session,
+    held,
     picked,
     loaded: i.loaded,
     files: i.files,

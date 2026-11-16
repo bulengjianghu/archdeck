@@ -6,7 +6,7 @@
  * - 三种撤回（rounds.ts 的纯转移）；有级联时返回要确认的，由呈现层确认后再调（confirmed）。
  * - 改动页签与画布的联动：悬停的号、要居中的号、要滚到的号（只在会话里）。
  */
-import { computed, shallowRef, watch, type ShallowRef } from 'vue'
+import { computed, shallowRef, watch, type Ref } from 'vue'
 import {
   aggregateChanges,
   buildSketchContext,
@@ -57,7 +57,8 @@ export interface PendingWithdraw {
 }
 
 export interface ChangesInputs {
-  session: ShallowRef<EditSession | null>
+  /** X45：只读——编辑会话只在编辑操作里赋值 */
+  session: Readonly<Ref<EditSession | null>>
   derive: EditDerivations
   baseline: () => ModelIndex | null
   current: () => ModelIndex | null
