@@ -72,7 +72,12 @@ describe('X45：编辑会话只在写入口赋值', () => {
   it('草图写回只交还结果，不改交给它的会话', async () => {
     const writer: ModelWriter = {
       ...NO_WRITER,
-      saveDesignSketches: async input => ({ ok: true, files: input.sketches.map(w => ({ mount: w.mount, file: `x/${w.mount}.yaml`, hash: 'h1' })) }),
+      saveDesignSketches: async input => ({
+        ok: true,
+        files: input.sketches.map(w => ({ mount: w.mount, file: `x/${w.mount}.yaml`, hash: 'h1' })),
+        removed: [],
+        dropped: [],
+      }),
     }
     const sync = createSaveSync(writer, () => baseline)
     const s = edited()

@@ -1,9 +1,9 @@
 /**
- * DeskState：协调者（docs/architecture/view-state.md §2）。
- * - 持有视图状态（一个值）、加载后的模型与对比基线；
- * - 唯一写入口 dispatch(action) → transition() → 写入新状态；对外的操作都是构造动作并 dispatch 的包装；
- * - 派生要画的数据：核心（层次、选中、视角、层次视图）平铺，领域派生分组——run 回放、files 源码、versions 版本、facts 架构治理、evidence 步骤证据、explainers 图解、evolution 演化事实（ADR-0013、ADR-0015、ADR-0023，见 ./desk/）；
- * - 与外界的交互交给同步适配器：路由（sync/router）、模型源（sync/modelSource）、布局（sync/layout）、源码（sync/source）。
+ * DeskState：协调者（docs/architecture/view-state.md §2；sketch-editor2「领域优先、领域内按角色分层」）。
+ * - 上层是 5 个各组共用的同步适配器：路由（sync/router）、模型源（sync/modelSource）、描述写入（sync/writer）、布局（sync/layout）、源码（sync/source）；
+ * - 下层是会话，各持有一个值、各是它唯一的赋值处：浏览（desk/browse，ViewState——写入口 dispatch 与操作 → 派生）、
+ *   编辑（desk/edit，EditSession——写入口编辑操作 → 派生 / 写回）、对话（desk/dialogue）；
+ * - 这里只接线：组之间的接缝（进出草图、重新加载、设计索引）与工作区、设计说明与设计记录。
  * 呈现层只读这里的状态、只调这里的操作，不直接调用模型层的计算。
  */
 import { computed, ref, shallowRef, watch } from 'vue'
@@ -11,15 +11,11 @@ import type { Router } from 'vue-router'
 import {
   RELATION_TYPES,
   planScenario,
-  projectLevel,
-  stageEnds,
   type DesignInfo,
   type ModelCommit,
   type Issue,
-  type LevelView,
   type ModelIndex,
   type RawFile,
-  type ScenarioPlan,
   reworkList,
   reworkScope as reworkScopeOf,
   reworkItemMarkdown,
@@ -39,16 +35,7 @@ import {
 import {
   DEFAULT_TOGGLES,
   encodeView,
-  keyIntent,
-  viewpointOf,
-  selectedOf,
-  transition,
-  type CanvasMode,
-  type Selection,
   type Toggles,
-  type ImpactQuery,
-  type ViewAction,
-  type ViewState,
   EMPTY_WORKSPACE,
   docKey,
   hasTab,
@@ -69,6 +56,8 @@ import { createLayoutSync } from './sync/layout'
 import { bandColumnsFor, layoutView, type LayoutOptions } from '@/layout/layout'
 import { NO_SOURCE, createSourceSync, type SourceFetcher } from './sync/source'
 import { NO_WRITER, type ModelWriter, type WriteOutcome } from './sync/writer'
+import { createActions } from './desk/browse/actions'
+import { createProjection } from './desk/browse/projection'
 import { createRun } from './desk/browse/run'
 import { createFiles } from './desk/browse/files'
 import { createVersions } from './desk/browse/versions'
@@ -134,65 +123,29 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
   const designExplainerFiles = shallowRef<Record<string, string>>({})
   /** DA-6：AI 正在修改草图（对话「改」的一轮在跑）——编辑分组据此只读；对话在编辑分组之后创建，这里先占位 */
   const aiEditing = shallowRef(false)
-  const state = shallowRef<ViewState>({ levelId: '', selection: null, hover: null, toggles: DEFAULT_TOGGLES(RELATION_TYPES), playback: null })
-  /** V12：最近一次模式切换映射不过去而清空的选中（面板说明原因）；下一次改变状态的动作即收回 */
-  const droppedSelection = shallowRef<Selection | null>(null)
-  /** 每次层次切换递增，界面据此决定是否适应画布 */
-  const levelVersion = ref(0)
   let router: RouterSync | null = null
   const sourceSync = createSourceSync(options.source ?? NO_SOURCE)
 
-  // ── 唯一写入口 ──
-  /** 返回状态是否改变 */
-  function dispatch(action: ViewAction): boolean {
-    const idx = index.value
-    if (!idx) return false
-    const prev = state.value
-    const {
-      state: next,
-      history,
-      dropped,
-    } = transition(prev, action, {
-      index: idx,
+  // ── 浏览组的写入口（dispatch 与操作）：持有视图状态，dispatch 是它唯一的赋值处 ──
+  const actions = createActions({
+    initial: { levelId: '', selection: null, hover: null, toggles: DEFAULT_TOGGLES(RELATION_TYPES), playback: null },
+    index,
+    context: () => ({
       plan: plan.value,
       levelView: view.value,
       scenarioView: run.scenarioView.value,
       editable: edit.editable,
       structurePair: facts.structurePair,
-    })
-    if (next === prev) return false
-    droppedSelection.value = dropped ?? null
-    state.value = next
-    if (next.levelId !== prev.levelId) levelVersion.value++
-    router?.write(encodeView(next, idx, plan.value), history)
-    return true
-  }
+    }),
+    project: (next, idx, history) => router?.write(encodeView(next, idx, plan.value), history),
+    choices: () => run.choices.value,
+    edit: () => edit,
+    show: idx => (index.value = idx),
+  })
+  const { state, droppedSelection, levelVersion, dispatch } = actions
 
-  // ── 派生 ──
-  const levelId = computed(() => state.value.levelId)
-  const selection = computed(() => state.value.selection)
-  const hoverId = computed(() => state.value.hover)
-  /** K15b：影响面查询；null =「不看」 */
-  const impactQuery = computed(() => state.value.impactQuery ?? null)
-  const playback = computed(() => state.value.playback)
-  const levelPath = computed(() => (index.value && levelId.value ? (index.value.pathOf.get(levelId.value) ?? []) : []))
-  /** LY-6：视角只有结构 / 交互；回放 = 交互 + playback（选中一个场景） */
-  const viewpoint = computed(() => viewpointOf(state.value))
-  /** 回放中（交互视角 + 一个场景） */
-  const playing = computed(() => !!state.value.playback)
-  /** V11：画布模式（回放中为进入前的模式，退出场景即回到它） */
-  const mode = computed<CanvasMode>(() => state.value.mode ?? 'interaction')
-  const selected = computed(() => selectedOf(state.value))
-
-  /** 打开的场景的回放计划：只随场景与模型变化 */
-  const scenarioId = computed(() => state.value.playback?.scenarioId ?? null)
-  const plan = computed<ScenarioPlan | null>(() => (index.value && scenarioId.value ? planScenario(index.value, scenarioId.value) : null))
-
-  /** 层次视图只依赖层次、显示开关与打开的场景：悬停、选中、播放头变化时 togglesNow 的值不变，不引起重新投影与布局（ADR-0009） */
-  const togglesNow = computed(() => state.value.toggles)
   /** O6：分层总览中临时展开的层（只属于这次浏览，不进视图状态与 URL）；层次变化即收起 */
   const expandedBands = shallowRef<string[]>([])
-  watch(levelId, () => (expandedBands.value = []))
   const toggleBand = (layerId: string) =>
     (expandedBands.value = expandedBands.value.includes(layerId) ? expandedBands.value.filter(x => x !== layerId) : [...expandedBands.value, layerId])
   /** O7：带内列数随画布宽度变化（只在列数变化时重新布局） */
@@ -201,25 +154,10 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     const bandColumns = bandColumnsFor(px)
     if (layoutOpts.value.bandColumns !== bandColumns) layoutOpts.value = { bandColumns }
   }
-  const editing = computed(() => !!state.value.editing)
-  const view = computed<LevelView | null>(() => {
-    const t = togglesNow.value
-    // 草图画布（ADR-0025）自己布局，不走层次投影与 elk
-    if (!index.value || !levelId.value || editing.value) return null
-    try {
-      // L9：回放中舞台不受显示开关影响，并补齐场景帧端点的边界节点与参与者（P12）
-      const expanded = expandedBands.value.length ? { expandedBands: expandedBands.value } : {}
-      if (plan.value) return projectLevel(index.value, levelId.value, { showBoundaries: true, scenarioEnds: stageEnds(plan.value), ...expanded })
-      return projectLevel(index.value, levelId.value, {
-        ...expanded,
-        showBoundaries: t.showBoundaries,
-        currentOnly: t.currentOnly,
-        relationTypes: t.relationTypes.length === RELATION_TYPES.length ? undefined : t.relationTypes,
-      })
-    } catch {
-      return null
-    }
-  })
+  // ── 浏览组的派生：核心（层次、选中、视角、回放计划、层次视图） ──
+  const projection = createProjection({ state, index, expandedBands })
+  const { levelId, selection, hoverId, impactQuery, playback, levelPath, viewpoint, playing, mode, selected, plan, view } = projection
+  watch(levelId, () => (expandedBands.value = []))
   // ── 领域派生（ADR-0013）──
   const files = createFiles({ state, index, view, sync: sourceSync, design: !!options.version })
   // 架构治理先于布局：结构边与交互边并集布局（L15），两个视角共用同一份布局（V12）
@@ -397,14 +335,11 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
       transcript.value = loaded.payload.transcript
       designExplainerFiles.value = loaded.payload.designExplainers ?? {}
       loadedIndex.value = loaded.model.index
-      index.value = edit.onReloaded()
       status.value = 'ready'
       loadError.value = undefined
-      // 首次加载由 init() 按 URL 决定层次；重新加载时保留层次与选中（N5）
-      if (prevIndex) {
-        dispatch({ type: 'reloaded', previousPath })
-        void sourceSync.refresh()
-      }
+      // 编辑中的草图先比对并给出要显示的索引；首次加载由 init() 按 URL 决定层次，重新加载时保留层次与选中（N5）
+      actions.reloaded(prevIndex ? previousPath : null)
+      if (prevIndex) void sourceSync.refresh()
     } catch (e) {
       if (n < reloadApplied) return
       status.value = index.value ? 'ready' : 'error'
@@ -433,31 +368,27 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     levelVersion.value++
   }
 
-  // ── 操作：构造动作并 dispatch ──
-  const drillInto = (id: string) => dispatch({ type: 'drill', id })
-  const goTo = (id: string, select?: Selection | null) => void dispatch({ type: 'goTo', id, select })
-  const goUp = () => void dispatch({ type: 'goUp' })
-  const select = (s: Selection | null) => void dispatch({ type: 'select', selection: s })
-  const revealRelation = (id: string) => void dispatch({ type: 'revealRelation', id })
-  const revealModule = (id: string) => void dispatch({ type: 'revealModule', id })
-  const setHover = (id: string | null) => void dispatch({ type: 'hover', id })
-  /** K15b：影响面查询（null =「不看」），一次性 */
-  const queryImpact = (query: ImpactQuery | null) => void dispatch({ type: 'queryImpact', query })
-  const setToggles = (patch: Partial<Toggles>) => void dispatch({ type: 'toggle', patch })
-  const openScenario = (id: string) => void dispatch({ type: 'openScenario', id })
-  const closeScenario = () => void dispatch({ type: 'closeScenario' })
-  /** V11：切到结构 / 交互视角（回放中即退出场景） */
-  const setMode = (m: CanvasMode) => void dispatch({ type: 'setMode', mode: m })
-  const next = () => void dispatch({ type: 'next' })
-  const prev = () => void dispatch({ type: 'prev' })
-  const seek = (frameId: string | null) => void dispatch({ type: 'seek', frameId })
-  /** F6e、F6f：选分支；返回被丢弃的其他分支选择个数（界面据此提示） */
-  const chooseBranch = (pointId: string, option: number): number => {
-    const before = run.choices.value
-    dispatch({ type: 'chooseBranch', pointId, option })
-    return [...before.keys()].filter(k => k !== pointId && !run.choices.value.has(k)).length
-  }
-  const selectFile = (path: string) => select({ kind: 'file', id: path })
+  // ── 操作：构造动作并 dispatch（浏览组的写入口） ──
+  const {
+    drillInto,
+    goTo,
+    goUp,
+    select,
+    revealRelation,
+    revealModule,
+    setHover,
+    queryImpact,
+    setToggles,
+    openScenario,
+    closeScenario,
+    setMode,
+    next,
+    prev,
+    seek,
+    chooseBranch,
+    selectFile,
+    pressKey,
+  } = actions
 
   // ── 工作区（LY，ADR-0064）：视图区的排布与开合是另一个值，只经 workspaceTransition 改变；不进 URL ──
   // 视图标签跟随主语（内容是（主语, 标签类型）的纯函数），这里没有「打开资料」的协调，只有：情境 → setContext（LY-11）、选中另一个文件 → 源代码预览（G15）
@@ -593,15 +524,6 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     } else if (edit.active.value) select({ kind: 'module', id })
     else revealModule(id)
     workspace.showView('explainer')
-  }
-
-  /** 键盘（N7、N9）：返回 'leave' 表示应回到项目列表，由呈现层导航 */
-  function pressKey(key: string): 'leave' | boolean {
-    const idx = index.value
-    if (!idx) return false
-    const intent = keyIntent(state.value, idx, key)
-    if (intent === 'leave') return 'leave'
-    return intent ? dispatch(intent) : false
   }
 
   return {
