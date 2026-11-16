@@ -28,7 +28,7 @@
       "mode": "ask",
       "anchor": {
         "kind": "module",
-        "module": "state.desk.projection"
+        "module": "state.desk.browse.projection"
       },
       "text": "dispatch与操作 和 编辑中的草图 两个模块为什么分在一个层，一个是常规状态下的action入口，另一个是整个草图编辑的状态管理，怎么看都不应该是一个维度的"
     },

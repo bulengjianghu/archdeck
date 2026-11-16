@@ -198,15 +198,18 @@ describe('L30 几何检查器', () => {
 // h5p-arch-desk 压节点 3 → 4（有 / 无代码事实都是），拿掉这条关系即回到 3。上升待裁（20-merge-report）
 // 第二十四轮 D 线：自描述按代码补关系 rel.dl.tab-views（对话标签 → 卡片派生，R9 按轮分组），布局代码未动——
 // h5p-arch-desk 有代码事实的贴框 18 → 19、无代码事实的重合 26 → 27 与贴框 18 → 19，拿掉这条关系即全部回到原数。上升待裁（90-final-report）
+// 第二十五轮 sketch-editor2 实现：自描述按认可的草图重组视图状态层（state 一级声明「外壳 / 纯核心」两层、DeskState 改为 同步 → 会话、新增 浏览 与 编辑中的草图 两层下钻），
+// 布局代码未动——h5p-arch-desk 有代码事实 重合 37 → 31、贴框 19 → 20；无代码事实 重合 27 → 24、贴框 19 → 24。贴框的上升来自 state 一级新的层带（无代码事实 0 → 24）
+// 与 浏览 / 编辑 两个新层次（+5），DeskState 一层下降（48 → 20，按层次计的明细见 10-se2-impl-report）。重合按新值下调；贴框上升待裁（10-se2-impl-report）
 const CEILING: Record<(typeof PROJECTS)[number], Counts> = {
-  'h5p-arch-desk': { overlap: 37, arrows: 3, crossNode: 4, labels: 0, hug: 19, onFrame: 0 },
+  'h5p-arch-desk': { overlap: 31, arrows: 3, crossNode: 4, labels: 0, hug: 20, onFrame: 0 },
   h5player: { overlap: 93, arrows: 1, crossNode: 2, labels: 0, hug: 18, onFrame: 0 },
   'media-web-player': { overlap: 23, arrows: 0, crossNode: 7, labels: 2, hug: 5, onFrame: 0 },
 }
 // 第十五轮：模型层新增两个第二级模块（模型层入口、场景语义）后，把四层声明为层（ADR-0051 修订）——模型层由普通层次改为分层总览：
 // 有代码事实重合 62 → 53、压节点 12 → 3、贴框 6 → 10；无代码事实重合 48 → 45、压节点 12 → 3、贴框 6 → 7
 const BARE: Record<(typeof PROJECTS)[number], Counts> = {
-  'h5p-arch-desk': { overlap: 27, arrows: 0, crossNode: 4, labels: 0, hug: 19, onFrame: 0 },
+  'h5p-arch-desk': { overlap: 24, arrows: 0, crossNode: 4, labels: 0, hug: 24, onFrame: 0 },
   h5player: { overlap: 96, arrows: 0, crossNode: 0, labels: 3, hug: 13, onFrame: 0 },
   'media-web-player': { overlap: 35, arrows: 0, crossNode: 1, labels: 0, hug: 6, onFrame: 0 },
 }

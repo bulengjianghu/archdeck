@@ -6,6 +6,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { parse as parseYaml, stringify as stringifyYaml } from 'yaml'
 import {
   applyDesignEdit,
   isolateBySheet,
@@ -36,7 +37,15 @@ function realDesign() {
       if (e.isDirectory()) return ['designs', 'governance'].includes(e.name) ? [] : read(p)
       return /\.ya?ml$/.test(e.name) ? [{ path: path.relative(dir, p), text: fs.readFileSync(p, 'utf8') }] : []
     })
-  const baseline = loadModel(read(dir)).index
+  // 这一轮是 sketch-editor2 实现之前的走查：那时视图状态层（state）还没有分层。设计实现后人拥有的 intent/strata.yaml 有了 state 的「外壳 / 纯核心」，
+  // 回放时把它去掉，还原当时的基线（只改输入，断言不变）
+  const files0 = read(dir).map(f => {
+    if (f.path !== path.join('intent', 'strata.yaml')) return f
+    const doc = parseYaml(f.text) as { strata: Record<string, unknown> }
+    delete doc.strata.state
+    return { ...f, text: stringifyYaml(doc) }
+  })
+  const baseline = loadModel(files0).index
   const files: RawFile[] = fs
     .readdirSync(fixture)
     .filter(f => f.endsWith('.yaml'))
