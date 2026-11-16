@@ -25,8 +25,8 @@ import {
   type OkHistory,
   type SharedHealth,
 } from '@/model'
-import type { ViewState } from '../transition'
-import type { SourceSyncPort } from './ports'
+import type { ViewState } from '../../transition'
+import type { SourceSyncPort } from '../ports'
 import type { FactsDerivations } from './facts'
 import type { FileDerivations } from './files'
 

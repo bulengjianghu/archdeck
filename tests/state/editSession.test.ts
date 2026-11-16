@@ -24,7 +24,7 @@ import {
   renameHasImpact,
   undo,
   type ReadSketch,
-} from '../../src/state/desk/edit/session'
+} from '../../src/state/transition/session'
 import { saveRequest } from '../../src/state/desk/edit/save'
 
 const SYSTEM = { path: 'system.yaml', text: 'system: { id: sys, name: S }' }

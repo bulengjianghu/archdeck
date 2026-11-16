@@ -2,7 +2,7 @@
  * W（ADR-0039）：把三个项目所有层次的布局结果换成几何检查器的场景（checker.ts）。
  *   分层总览：常显的一组（层间边、侧边通道边、框外边）为一个场景；每个核心模块被聚焦时再加它的核心跨层边（O4）为一个场景。
  *   普通层次：内部边 + 全部框外边一起走线（运行视角「全显」，框外边最多的情形）为一个场景。
- * 布局与产品一致：结构边（L15 并集布局）、分层总览的核心跨层束与按值依赖的分层（L28）由 state/desk/layoutLinks.ts 构造，代码事实按 vite/readHealth.ts 同样读出。
+ * 布局与产品一致：结构边（L15 并集布局）、分层总览的核心跨层束与按值依赖的分层（L28）由 state/desk/browse/layoutLinks.ts 构造，代码事实按 vite/readHealth.ts 同样读出。
  * 层带的层号、环组框的环编号是文字区（障碍），环组框是框线。
  * 标签文字取画布同一口径：把手角标（L23b）或 ×N（L10）。
  * 结构视角（有代码事实时）另成一组：缺省显示偏好下画出来的束——照画的异常束（基线外违规、环上、逆稳定，L15a①）、
@@ -52,7 +52,7 @@ import { readModelDir } from '../../../vite/readModelDir'
 import { readSourceTree } from '../../../vite/readSource'
 import { readCodeDeps } from '../../../vite/readDeps'
 import { governanceDir, readBaseline } from '../../../vite/governanceStore'
-import { baseLayoutLinks, toLayoutTiers } from '../../../src/state/desk/layoutLinks'
+import { baseLayoutLinks, toLayoutTiers } from '../../../src/state/desk/browse/layoutLinks'
 import { check, countFindings, type CheckLine, type Counts, type Finding, type Obstacle, type Scene } from './checker'
 
 export const PROJECTS = ['h5p-arch-desk', 'h5player', 'media-web-player'] as const

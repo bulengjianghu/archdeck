@@ -14,7 +14,7 @@ import {
   type TranscriptRecord,
   type TurnRecord,
 } from '@/model'
-import type { ProposalOutcome } from '../edit/changes'
+import type { ProposalOutcome } from '../edit/commands/changes'
 import { sameAnchor } from './anchor'
 
 export interface ImageAttachment {

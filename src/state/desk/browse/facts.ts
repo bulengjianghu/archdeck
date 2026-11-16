@@ -85,8 +85,8 @@ import {
 } from '@/model'
 import { budgetHint, isOutsideEdge, surfaceExpansion, type Expansion, type LayoutTiers, type StructureLinks } from '@/layout/layout'
 import { baseLayoutLinks, toLayoutTiers } from './layoutLinks'
-import { viewpointOf, type ViewState } from '../transition'
-import type { SourceSyncPort } from './ports'
+import { viewpointOf, type ViewState } from '../../transition'
+import type { SourceSyncPort } from '../ports'
 import type { FileDerivations } from './files'
 
 export interface FactsInputs {

@@ -23,10 +23,10 @@ import {
   type SketchTarget,
 } from '@/model'
 import { bandRelative, sketchStrata, stratumBandOf, UNSTRATIFIED } from '@/layout/layout'
-import type { WriteOutcome } from '../ports'
-import { leaveGuard, type ViewAction } from '../../transition'
-import type { createSaveSync, SaveOutcome } from './save'
-import type { EditDerivations } from './derive'
+import type { WriteOutcome } from '../../ports'
+import { leaveGuard, type ViewAction } from '../../../transition'
+import type { createSaveSync, SaveOutcome } from '../save'
+import type { EditDerivations } from '../derive'
 import {
   apply,
   begin,
@@ -45,7 +45,7 @@ import {
   type EditSession,
   type ReadSketch,
   type SplitLoss,
-} from './session'
+} from '../../../transition/session'
 
 /** 载荷里的一张草图文件：挂载点、在载荷里的路径、读取时的指纹 */
 export interface PayloadSketch {

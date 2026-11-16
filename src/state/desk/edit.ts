@@ -32,17 +32,17 @@ import {
 } from '@/model'
 import type { Selection, ViewAction } from '../transition'
 import type { ModelWriter } from './ports'
-import type { EditSession } from './edit/session'
+import type { EditSession } from '../transition/session'
 import { createDerive } from './edit/derive'
 import { createSaveSync } from './edit/save'
-import { AI_BUSY, createCommands, type PayloadSketch } from './edit/commands'
-import { createApproval } from './edit/approval'
-import { createChanges } from './edit/changes'
+import { AI_BUSY, createCommands, type PayloadSketch } from './edit/commands/commands'
+import { createApproval } from './edit/commands/approval'
+import { createChanges } from './edit/commands/changes'
 import { checklist, unassignedOf, type HandoffEntry } from './edit/checklist'
 
-export type { EditSession } from './edit/session'
+export type { EditSession } from '../transition/session'
 export type { SaveOutcome } from './edit/save'
-export type { EditOutcome } from './edit/commands'
+export type { EditOutcome } from './edit/commands/commands'
 
 export interface EditInputs {
   version?: VersionRef

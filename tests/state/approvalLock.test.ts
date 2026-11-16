@@ -8,7 +8,7 @@ import { loadModel, seedFromBaseline, sketchText, type DesignStatus } from '../.
 import { createDeskState, type ModelPayload, type ModelWriter } from '../../src/state/useDeskState'
 import { NO_WRITER } from '../../src/state/sync/writer'
 import { EMPTY_DIALOGUE, dialogueTransition, type AgentTransport } from '../../src/state/desk/dialogue'
-import { AI_BUSY } from '../../src/state/desk/edit/commands'
+import { AI_BUSY } from '../../src/state/desk/edit/commands/commands'
 
 const SYSTEM = { path: 'system.yaml', text: 'system: { id: sys, name: S }' }
 const BASE = {

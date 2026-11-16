@@ -11,7 +11,7 @@
  */
 import { computed, type ComputedRef, type Ref, type ShallowRef } from 'vue'
 import { mechanismOf, type LevelView, type ModelIndex, type ViewEdge } from '@/model'
-import type { ViewState } from '../transition'
+import type { ViewState } from '../../transition'
 import type { FactsDerivations, StructureFilter } from './facts'
 import type { EvolutionDerivations } from './evolution'
 

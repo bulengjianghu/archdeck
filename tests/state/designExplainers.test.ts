@@ -5,7 +5,7 @@
 import { shallowRef, nextTick } from 'vue'
 import { describe, expect, it } from 'vitest'
 import { DESIGN_EXPLAINER, designExplainerStatus, loadModel, readBasisMeta, type AgentBlock, type ModelIndex } from '../../src/model'
-import { createDesignExplainers } from '../../src/state/desk/explainers'
+import { createDesignExplainers } from '../../src/state/desk/browse/explainers'
 import { createDialogue, type AgentPush, type AgentTransport, type DialogueSketchPort } from '../../src/state/desk/dialogue'
 import { NO_WRITER } from '../../src/state/sync/writer'
 import type { ModelWriter } from '../../src/state/desk/ports'

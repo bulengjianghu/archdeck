@@ -8,7 +8,7 @@ import { nextTick } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { createDeskState, type SourceFetcher } from '../../src/state/useDeskState'
 import { DEFAULT_STRUCTURE_PREFS, resetStructurePrefs, useStructurePrefs } from '../../src/components/display/useDisplayPrefs'
-import type { StructureFilter } from '../../src/state/desk/facts'
+import type { StructureFilter } from '../../src/state/desk/browse/facts'
 import type { ExportedSymbol, FactsPayload, FileDep, SourcePayload } from '../../src/model'
 
 const flush = () => new Promise(r => setTimeout(r, 0))

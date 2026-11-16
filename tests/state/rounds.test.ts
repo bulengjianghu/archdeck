@@ -14,8 +14,8 @@ import {
   type ModelIndex,
   type RawFile,
 } from '../../src/model'
-import { begin, redo, apply } from '../../src/state/desk/edit/session'
-import { applyRound, latestLive, planWithdrawRound, roundState, withdrawItem, withdrawRound } from '../../src/state/desk/edit/rounds'
+import { begin, redo, apply } from '../../src/state/transition/session'
+import { applyRound, latestLive, planWithdrawRound, roundState, withdrawItem, withdrawRound } from '../../src/state/transition/rounds'
 import { anchorOf, anchorText, createDialogue, dialogueTransition, EMPTY_DIALOGUE, type AgentPush, type AgentTransport } from '../../src/state/desk/dialogue'
 
 const MODULES = `

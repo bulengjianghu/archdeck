@@ -3,7 +3,7 @@
  * 不含任何实现（传输由 agent 通道同步 state/sync/agent.ts 实现，草图那一面由编辑分组给）。
  */
 import { type AgentBlock, type AgentSettings, type Anchor, type DialogueMode, type RecentRound, type SketchContext } from '@/model'
-import type { ProposalOutcome } from '../edit/changes'
+import type { ProposalOutcome } from '../edit/commands/changes'
 import type { AgentPush, ImageAttachment } from './state'
 
 /** 对话的传输端口（同步适配器 state/sync/agent.ts 实现；测试注入假的） */

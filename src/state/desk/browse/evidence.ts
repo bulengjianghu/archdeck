@@ -17,8 +17,8 @@ import {
   type ScenarioPlan,
   type StepEvidence,
 } from '@/model'
-import type { ViewState } from '../transition'
-import type { SourceSyncPort } from './ports'
+import type { ViewState } from '../../transition'
+import type { SourceSyncPort } from '../ports'
 import type { FileDerivations } from './files'
 
 export interface EvidenceInputs {

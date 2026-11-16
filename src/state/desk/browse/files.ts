@@ -27,8 +27,8 @@ import {
   type ModuleEntry,
   type SourceOwnership,
 } from '@/model'
-import type { ViewState } from '../transition'
-import type { SourceSyncPort } from './ports'
+import type { ViewState } from '../../transition'
+import type { SourceSyncPort } from '../ports'
 
 export interface FilesInputs {
   state: ShallowRef<ViewState>

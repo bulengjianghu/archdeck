@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { portPanel, projectLevel, structureView } from '../../src/model'
 import { loadProject } from '../layout/clarity/scenes'
-import { baseLayoutLinks, portMarkedNodes } from '../../src/state/desk/layoutLinks'
+import { baseLayoutLinks, portMarkedNodes } from '../../src/state/desk/browse/layoutLinks'
 
 describe('L11、L13（ADR-0039 修订 1）：有端口记号的节点交给布局', () => {
   const { index, report } = loadProject('h5player')

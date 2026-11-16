@@ -12,7 +12,7 @@
  */
 import { computed } from 'vue'
 import { useDesk } from '@/state/inject'
-import { createLegendPresence } from '@/state/desk/legend'
+import { createLegendPresence } from '@/state/desk/browse/legend'
 import { useDisplayPrefs } from './useDisplayPrefs'
 import RelationLegend from './RelationLegend.vue'
 import StructureLegend from './StructureLegend.vue'

@@ -30,9 +30,9 @@ import {
   type ModelIndex,
   type TaskList,
 } from '@/model'
-import type { ModelWriter } from '../ports'
-import type { EditSession } from './session'
-import type { EditDerivations } from './derive'
+import type { ModelWriter } from '../../ports'
+import type { EditSession } from '../../../transition/session'
+import type { EditDerivations } from '../derive'
 import type { ChangesGroup, NumberedItem } from './changes'
 import type { PayloadSketch } from './commands'
 

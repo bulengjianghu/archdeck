@@ -17,8 +17,8 @@ import {
   type RawFile,
   type VersionRef,
 } from '@/model'
-import type { ViewState } from '../transition'
-import type { Baseline, Baselines } from './ports'
+import type { ViewState } from '../../transition'
+import type { Baseline, Baselines } from '../ports'
 
 export interface VersionsInputs {
   state: ShallowRef<ViewState>

@@ -15,7 +15,7 @@ import { useStage } from '../stage/useStageDisplay'
 import { useStructurePrefs } from './useDisplayPrefs'
 import { heatControls } from './useEvolutionPrefs'
 import { EVOLUTION_HINT, HEAT_HINT, HEAT_LABEL, MODES, MODE_HINT, MODE_LABEL } from './labels'
-import type { StructureFilter } from '@/state/desk/facts'
+import type { StructureFilter } from '@/state/desk/browse/facts'
 
 const desk = useDesk()
 const stage = useStage()

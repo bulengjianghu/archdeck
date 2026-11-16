@@ -26,8 +26,8 @@ import {
   type ExplainerStatus,
   type ModelIndex,
 } from '@/model'
-import type { Selection } from '../transition'
-import type { ModelWriter } from './ports'
+import type { Selection } from '../../transition'
+import type { ModelWriter } from '../ports'
 
 export interface ExplainersInputs {
   index: ShallowRef<ModelIndex | null>

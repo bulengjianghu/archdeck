@@ -136,7 +136,7 @@ export interface SkippedOp {
 
 /**
  * DA-12（DL-21 修订，ADR-0065）：AI 的改动块逐条隔离——形状合法、AI 可用的操作收下，其余每条记原因（不应用、列进提议卡）。
- * 收下的仍作为一步一起应用：应用时任一条做不成（如先加框后连线、加框那条没收下）整块不落，见 state/desk/edit/changes.ts。
+ * 收下的仍作为一步一起应用：应用时任一条做不成（如先加框后连线、加框那条没收下）整块不落，见 state/desk/edit/commands/changes.ts。
  */
 export function splitEditBlock(block: EditBlock): { ops: DesignEditOp[]; skipped: SkippedOp[] } {
   const ops: DesignEditOp[] = []

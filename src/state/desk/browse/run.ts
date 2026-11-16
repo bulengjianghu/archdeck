@@ -37,7 +37,7 @@ import {
 import type { PositionedView } from '@/layout/layout'
 import { layoutSequence, type PositionedSequence } from '@/layout/sequence'
 import { stageOverlay, type StageOverlay } from '@/layout/stage'
-import { emphasisOf, type Emphasis, type ViewState } from '../transition'
+import { emphasisOf, type Emphasis, type ViewState } from '../../transition'
 
 export interface RunInputs {
   state: ShallowRef<ViewState>

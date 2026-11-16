@@ -28,7 +28,7 @@ import {
 } from '@/model'
 import { sketchPositions, sketchScene, type SketchScene } from '@/layout/layout'
 import type { Selection } from '../../transition'
-import { isDirty, sketchDirty, type EditSession } from './session'
+import { isDirty, sketchDirty, type EditSession } from '../../transition/session'
 
 /** 一张草图在载荷里的路径：设计的草图为 sketches/<mount>.yaml，持久草图为 intent/<ID>.yaml */
 export const sketchPath = (s: Pick<EditSession, 'target'>, mount: string): string =>
