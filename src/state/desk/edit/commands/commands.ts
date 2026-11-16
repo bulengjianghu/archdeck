@@ -24,7 +24,6 @@ import {
 } from '@/model'
 import { bandRelative, sketchStrata, stratumBandOf, UNSTRATIFIED } from '@/layout/layout'
 import type { WriteOutcome } from '../../ports'
-import { leaveGuard, type ViewAction } from '../../../transition'
 import type { createSaveSync, SaveOutcome } from '../save'
 import type { EditDerivations } from '../derive'
 import {
@@ -33,6 +32,7 @@ import {
   begin,
   discard as discardSession,
   isDirty,
+  leaveGuard,
   markStale,
   NO_DESIGN_EFFECTS,
   open,
@@ -47,7 +47,8 @@ import {
   type EditSession,
   type ReadSketch,
   type SplitLoss,
-} from '../../../transition/session'
+  type ViewAction,
+} from '../../../transition'
 
 /** 载荷里的一张草图文件：挂载点、在载荷里的路径、读取时的指纹 */
 export interface PayloadSketch {

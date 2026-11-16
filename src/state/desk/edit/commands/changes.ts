@@ -40,8 +40,7 @@ import {
 } from '@/model'
 import { placeNewBoxes, sketchStrata } from '@/layout/layout'
 import type { EditDerivations } from '../derive'
-import { apply, type EditSession } from '../../../transition/session'
-import { applyRound, latestLive, roundState, withdrawItem, withdrawRound, type RoundState } from '../../../transition/rounds'
+import { apply, applyRound, latestLive, roundState, withdrawItem, withdrawRound, type EditSession, type RoundState } from '../../../transition'
 
 /** 带号的改动项（页签的一行、图上的一个徽标） */
 export type NumberedItem = ChangeItem & { n: number; round: number; by: ChangeAuthor }

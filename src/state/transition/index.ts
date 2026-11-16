@@ -17,6 +17,9 @@ export { viewpointOf, subjectOf, selectedOf, emphasisOf } from './selected'
 export { leaveGuard, isEditing } from './edit'
 export { mapSelection, withMode } from './mode'
 export * from './workspace'
+// 编辑会话规则（sketch-editor2 血缘 l1：EditSession 的类型与纯转移、AI 回合与三种撤回）
+export * from './session'
+export * from './rounds'
 export type { Viewpoint, Subject, Selected, Emphasis, EmphasisContext } from './selected'
 
 export function transition(state: ViewState, action: ViewAction, ctx: TransitionContext): TransitionResult {

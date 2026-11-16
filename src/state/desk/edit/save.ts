@@ -8,7 +8,7 @@
 import { shallowRef } from 'vue'
 import { layoutForSave, type ChangeTable, type DesignEditContext, type SketchDef, type SketchValidationIssue } from '@/model'
 import type { DesignSketchWrite, ModelWriter, WriteOutcome } from '../ports'
-import { removedMounts, sketchDirty, type EditSession } from '../../transition/session'
+import { removedMounts, sketchDirty, type EditSession } from '../../transition'
 
 export type SaveOutcome =
   { ok: true; files: string[]; dropped: { mount: string; ids: string[] }[] } | { ok: false; error: string; conflict?: true; issues?: SketchValidationIssue[] }

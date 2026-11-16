@@ -39,7 +39,7 @@ import { createApproval } from './edit/commands/approval'
 import { createChanges } from './edit/commands/changes'
 import { checklist, unassignedOf, type HandoffEntry } from './edit/checklist'
 
-export type { EditSession } from '../transition/session'
+export type { EditSession } from '../transition'
 export type { SaveOutcome } from './edit/save'
 export type { EditOutcome } from './edit/commands/commands'
 
