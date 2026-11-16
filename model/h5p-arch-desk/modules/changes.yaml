@@ -1,5 +1,5 @@
 # 草图里「改」（第二十一轮波 2，ADR-0063 决策 1、6、10）：编辑操作的外部表示、改动项与编号、恢复到基线与按轮快照、影响面估算（模型层）；
-# AI 回合与三种撤回、编号表的维护（视图状态层）；侧栏「改动」页（呈现层）。
+# AI 回合与三种撤回的纯转移（编辑会话规则）、AI 回合的写入口与编号表的维护（编辑操作）（视图状态层）；侧栏「改动」页（呈现层）。
 # 规则编号（DA-6、DA-8–DA-10、CI-1–CI-7、DL-1–DL-3、DL-6、DL-7、DL-19–DL-31）见 docs/01-requirements.md §4.13–§4.14、docs/02-domain.md §2.28。
 
 modules:
@@ -25,25 +25,6 @@ modules:
       - 号只认改动项的稳定键，撤回过的号不再分配
     codeRefs: [src/model/changes/**]
 
-  # ── 视图状态层：挂在编辑中的草图下——AI 的一轮与撤回都是编辑会话上的步 ──
-  - id: state.desk.edit.changes
-    name: AI 回合与撤回
-    summary: 把 AI 的一轮应用为一步，维护编号表与三种撤回
-    parent: state.desk.edit
-    kind: component
-    responsibility: |
-      编辑分组里的改动项与 AI 回合（DA-6、DA-8、DA-9、CI-3–CI-5，DL-1、DL-2、DL-22–DL-26、DL-28）：
-      一轮（rounds.ts applyRound）——AI 说完时先恢复它要撤回的号，再做改动块的操作，当前张没有 layout 时先落下显示的位置，最后按 DL-6 安放新框，一次性成设计级撤销的一步，记下开始前的快照与碰过的东西；改动块逐条隔离（splitEditBlock，DL-54）——不合法的单条不应用、列进提议卡的 skipped，收下的任一条做不成整轮不落，返回提议卡的结果（第几轮、动了哪几个号、没收下的条与原因、牵动谁按当前描述估）；
-      三种撤回——撤回最近一轮 = 一步撤销；更早的一轮按快照恢复（之后又被改过的先列出确认）；一项 = 恢复到基线（别的项依赖它时先列出确认）；
-      编号表——会话每变一步对一次（谁、第几轮），进入草图与放弃改动时以 changes.json 为准，随保存写回；
-      与画布、侧栏「改动」页的联动——徽标的号、刚应用的一轮、悬停的号、单击行居中、单击徽标滚到、删除项的虚框位置；给 agent 的草图上下文（其他张带会话全文与没保存标记，DL-60）。
-      认可与任务单（波 3，edit/approval.ts，DL-32–DL-38）：收集认可的条件（已保存、格式错误、未解决的提示）问迁移表；认可时把编辑会话保存后接上的各张草图指纹交给写入端口；认可前总览（全设计改动项按类别、影响面按当前描述估）；任务单——会话里的草图对当前版本的核验按号归到改动项（taskList），复制 Markdown、导出 JSON；状态锁（已认可 / 已实现 / 已放弃）先于 AI 回合只读，撤回一律拒绝并说明「回到起草」。
-      归档（波 4，DL-46–DL-50）：任务模式待做在前、✓ 留着；认可时把认可前总览的影响面交给写入端口记成估算；已认可时按同一套模型函数在页面上算核验一致、草图指纹（载荷里的设计信息）与估与实际（当前版本各模块的描述指纹 reviewHashes；改动按本设计覆盖 designCover、估算闭包、同期其他改动分三组，DL-49），另两关都过了才向写入端口要棘轮（防抖），三关全绿「归档」才亮，归档后重新加载。
-    principle: |
-      - **一轮一步**：AI 的产出整轮成一步，撤回最近一轮就是撤销，不另造撤回的机制；更早的一轮和单项撤回是一步新的编辑，可反悔。
-      - **只读期由会话说了算**：AI 的一轮在跑时编辑操作一律拒绝（locked），画布与「改动」页只照着禁用。
-    codeRefs: [src/state/desk/edit/changes.ts, src/state/desk/edit/rounds.ts, src/state/desk/edit/approval.ts]
-
   # ── 呈现层：侧栏的「改动」页 ──
   - id: present.nav-tree.changes
     name: 改动页
@@ -54,11 +35,11 @@ modules:
     codeRefs: [src/components/tree/ChangesTab.vue]
 
 relations:
-  - id: rel.ch.approval-review
-    from: state.desk.edit.changes
+  - id: rel.commands-review
+    from: state.desk.edit.commands
     to: model.review
     type: queries
-    description: '认可与任务单的一面向人确认层取：reviewHashes 算当前版本各模块的描述指纹，与认可时记下的估算比出「实际改了」（DL-49）'
+    description: '认可 AI 的一轮前，编辑操作向确认要认可记录与审批口径（原 AI 回合与撤回的认可部分）；认可与任务单向人确认层取 reviewHashes 算当前版本各模块的描述指纹，与认可时记下的估算比出「实际改了」（DL-49）'
     purpose: '算归档预览的估与实际'
   # ── 模型层：改动项读核验与血缘、用编辑操作族表示撤回 ──
   - id: rel.ch.items-check
@@ -87,35 +68,29 @@ relations:
     purpose: '把恢复回来的模块放回原处'
   # ── 视图状态层：AI 回合与撤回 ──
   - id: rel.ch.session-model
-    from: state.desk.edit.changes
+    from: state.desk.edit.commands
     to: model.intent.changes
     type: queries
     description: 'AI 回合与撤回向改动项的模型取：聚合与编号（aggregateChanges、reconcileChanges、numbered）、校验改动块（validateEditBlock）、逆向操作与级联（revertOps、revertPlan）、一轮碰过的与按快照恢复的操作、影响面估算、给 agent 的草图上下文'
     purpose: '取改动项、编号、撤回操作与影响面'
-  - id: rel.ch.session-apply
-    from: state.desk.edit.changes
-    to: state.desk.edit.session
-    type: commands
-    description: 'AI 回合与撤回让编辑会话应用一步（apply / undo）：一轮的操作一次性成一步、撤回最近一轮即撤销、撤回更早一轮与撤回一项是一步新编辑'
-    purpose: '把一轮与撤回落成编辑会话的一步'
-  - id: rel.ch.session-locate
-    from: state.desk.edit.changes
+  - id: rel.commands-locate
+    from: state.desk.edit.commands
     to: model.intent.edit.locate
     type: queries
-    description: '安放新框前按模块寻址（locateAll）：这一轮新出现、还没有位置的框，与它们所在草图里原有的框'
+    description: 'AI 的一轮应用后，编辑操作向编辑意图的定位要改动落在哪张草图、哪个模块，用来切张与选中；安放新框前按模块寻址（locateAll）这一轮新出现、还没有位置的框与它们所在草图里原有的框'
     purpose: '找要安放的新框与原有的框'
-  - id: rel.ch.session-grid
-    from: state.desk.edit.changes
+  - id: rel.commands-layout
+    from: state.desk.edit.commands
     to: model.intent.edit.layout
     type: queries
-    description: '根草图的原有框没有 layout 时取网格的初始位置（gridLayout），作安放新框时的已占位置'
+    description: 'AI 新加的框没有位置时，编辑操作向编辑意图的布局要网格空位：根草图的原有框没有 layout 时取网格的初始位置（gridLayout），作安放新框时的已占位置'
     purpose: '取根草图的初始位置'
-  - id: rel.ch.session-place
-    from: state.desk.edit.changes
-    to: state.layout.sketch
+  - id: rel.session-changes
+    from: state.transition.session
+    to: model.intent.changes
     type: queries
-    description: 'AI 回合与撤回向草图布局取新框的安放位置（placeNewBoxes，DL-6：有关系的框旁 → 空位 → 中心区右侧）'
-    purpose: '给 AI 的新框找位置'
+    description: '撤回更早的一轮或某一项时，编辑会话规则向改动项要恢复操作（restoreRoundOps、revertPlan）和之后又被改过的东西（touchedBetween、laterTouched）'
+    purpose: '取撤回一轮或一项的恢复操作'
   - id: rel.ch.edit-seed
     from: state.desk.edit
     to: state.layout.runner
@@ -141,9 +116,3 @@ relations:
     type: queries
     description: '草图的边用边组件的 roundedPolyline 把正交折线画成带圆角的路径，与模型画布同一种线（DL-29）'
     purpose: '与模型画布同一种折线'
-  - id: rel.ch.approval-check
-    from: state.desk.edit.changes
-    to: model.intent.check
-    type: queries
-    description: '认可与任务单向草图核验与生命周期取：设计各张草图对当前版本的核验（checkSketches，带基线与认可的偏差）、认可能不能做与拒绝原因（designTransition）'
-    purpose: '核验推出任务状态、迁移表判认可'

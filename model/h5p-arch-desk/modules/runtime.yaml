@@ -55,8 +55,8 @@ modules:
       - 只在播放头所在的帧变化时把进度滚到中间；主语换成模块等时只把它的泳道与消息滚到可见，悬停、换层次不滚动
   - id: state.transition
     name: 视图状态转移
-    summary: 按会话规则由状态与动作算出下一个视图状态
-    abstraction: 会话规则按话题拆成纯函数，输入状态与动作、输出新状态，不碰外界；被描述系统的问题一律问模型层；工作区规则（workspace.ts）是另一个值的转移，与视图状态互不约束；主语（subjectOf）由视图状态推出，视图区的每个视图标签都是（主语, 标签类型）的纯函数。
+    summary: 按话题拆成纯函数，由值与动作算出下一个值（视图状态、工作区、编辑会话）
+    abstraction: 状态规则按话题拆成纯函数：输入值和动作，输出新值，不碰外界。被描述系统的问题一律问模型层。一个值一组规则：ViewState 由导航、视角模式、选中、回放、编辑、URL 六组规则改变；工作区状态只经 workspaceTransition 改变；编辑会话（EditSession）只经编辑会话规则改变。三个值互不约束，彼此的配合（例如进入草图、编辑后跟随）只在 DeskState 这个唯一的协调者里接线，规则之间不互相调用。主语（subjectOf）由视图状态推出，视图区的每个视图标签都是（主语, 标签类型）的纯函数。
     invariants:
       - 只引用模型层与自身文件，不依赖 Vue、路由与计时器
       - 视图状态的转移输入状态、动作与上下文，只返回新状态、是否进历史与被清空的选中
@@ -275,16 +275,16 @@ relations:
   - {id: rel.st.navigation-strata, from: state.transition.navigation, to: model.types, type: queries, description: 导航规则向类型与 Schema 取：stratumByKey 判层的选中（sel=s:）是否存在（V2、ADR-0052）, purpose: 判断选中的层是否还存在 }
   # 呈现层内部
   - { id: rel.p2.split-sequence, from: present.desk-view.split, to: present.sequence.interact, type: commands, description: 视图区交给时序图交互：回放中在时序图标签的内容区渲染时序图，「定位」调用它暴露的 centerCurrent, purpose: 在时序图标签里画时序图 }
-  - { id: rel.ws.dock-workspace, from: present.desk-view.split, to: state.desk.actions, type: commands, interface: if.desk.actions, description: 视图区交给 dispatch 与操作：标签的激活、固定、关闭、「+」开资料、拖分隔都经 desk.workspace.dispatch；图解里的引用经 readExplainer 选中（LY-8–LY-10、LY-15）, purpose: 切换、固定、关闭标签与看图解 }
-  - {id: rel.p6.nav-perspective, from: present.nav-tree, to: state.desk.projection, type: queries, payload: [ds.ViewState], description: 侧栏向视图派生（核心与 desk.run）取：进入回放时切到「场景」页、列这个场景的步骤（LY-4c）, purpose: 回放时在侧栏列步骤 }
-  - {id: rel.p3.perspective-act, from: present.perspective, to: state.desk.actions, type: commands, interface: if.desk.actions, description: 视角切换交给 dispatch 与操作：单击「结构」「交互」→ setMode（回放中单击「结构」即退出场景并切到结构，LY-6a），场景胶囊的 ✕ → closeScenario（留在交互视角）, purpose: 切换视角与退出场景 }
-  - {id: rel.p3.perspective-read, from: present.perspective, to: state.desk.projection, type: queries, payload: [ds.ViewState], description: 视角切换向视图派生（核心与 desk.run）取：当前视角与场景名, purpose: 显示当前视角与场景名 }
+  - { id: rel.ws.dock-workspace, from: present.desk-view.split, to: state.desk.browse.actions, type: commands, interface: if.desk.actions, description: 视图区交给 dispatch 与操作：标签的激活、固定、关闭、「+」开资料、拖分隔都经 desk.workspace.dispatch；图解里的引用经 readExplainer 选中（LY-8–LY-10、LY-15）, purpose: 切换、固定、关闭标签与看图解 }
+  - {id: rel.p6.nav-perspective, from: present.nav-tree, to: state.desk.browse.projection, type: queries, payload: [ds.ViewState], description: 侧栏向视图派生（核心与 desk.run）取：进入回放时切到「场景」页、列这个场景的步骤（LY-4c）, purpose: 回放时在侧栏列步骤 }
+  - {id: rel.p3.perspective-act, from: present.perspective, to: state.desk.browse.actions, type: commands, interface: if.desk.actions, description: 视角切换交给 dispatch 与操作：单击「结构」「交互」→ setMode（回放中单击「结构」即退出场景并切到结构，LY-6a），场景胶囊的 ✕ → closeScenario（留在交互视角）, purpose: 切换视角与退出场景 }
+  - {id: rel.p3.perspective-read, from: present.perspective, to: state.desk.browse.projection, type: queries, payload: [ds.ViewState], description: 视角切换向视图派生（核心与 desk.run）取：当前视角与场景名, purpose: 显示当前视角与场景名 }
   - { id: rel.ly.view-run, from: present.desk-view.split, to: present.panel.run, type: commands, description: 视图区交给运行信息：回放中主语是模块、关系、聚合边、参与者或端口时，在描述标签里面板之后渲染运行信息（RunSection，V6）, purpose: 答对象在这次流程中做了什么 }
   - { id: rel.ly.view-resident, from: present.desk-view.split, to: state.transition, type: queries, description: 视图区向视图状态转移取：标签组调用 isResident 判断标签是否常驻（图解、描述、核对始终，回放中时序图），常驻的不画 ×（LY-9）, purpose: 判断哪些标签不可关闭 }
   - { id: rel.ly.note-markdown, from: present.desk-view.split, to: present.panel.content, type: commands, description: 视图区交给内容组件：设计说明资料标签的正文交给 Markdown 渲染, purpose: 渲染设计说明的正文 }
   - { id: rel.ly.side-scenes, from: present.nav-tree, to: present.scenarios, type: commands, description: 侧栏交给场景列表：「场景」页平铺场景列表，单击进入回放（LY-4）, purpose: 在侧栏场景页列出场景 }
-  - {id: rel.p3.run-read, from: present.panel.run, to: state.desk.projection, type: queries, payload: [ds.Participation], description: 运行信息向视图派生（核心与 desk.run）取结果, purpose: 取对象在本场景参与的步骤 }
-  - {id: rel.p3.run-act, from: present.panel.run, to: state.desk.actions, type: commands, interface: if.desk.actions, description: 运行信息交给 dispatch 与操作：单击参与的步骤 → seek（R13）, purpose: 单击参与的步骤跳到那一步 }
+  - {id: rel.p3.run-read, from: present.panel.run, to: state.desk.browse.projection, type: queries, payload: [ds.Participation], description: 运行信息向视图派生（核心与 desk.run）取结果, purpose: 取对象在本场景参与的步骤 }
+  - {id: rel.p3.run-act, from: present.panel.run, to: state.desk.browse.actions, type: commands, interface: if.desk.actions, description: 运行信息交给 dispatch 与操作：单击参与的步骤 → seek（R13）, purpose: 单击参与的步骤跳到那一步 }
   - {id: rel.p2.seq-lanes, from: present.sequence.interact, to: present.sequence.lanes, type: commands, description: 时序图交互交给泳道与消息：渲染 SequenceLanes, purpose: 画出消息区 }
   - {id: rel.p2.seq-fragments, from: present.sequence.interact, to: present.sequence.fragments, type: commands, description: 时序图交互交给组合框：渲染 SequenceFragments, purpose: 画出组合框 }
   - { id: rel.p9.seq-heads, from: present.sequence.interact, to: present.sequence.heads, type: commands, description: 时序图交互交给泳道头：时序图在顶部与底部各渲染一份泳道头, purpose: 在顶部与底部固定泳道头 }
@@ -297,27 +297,27 @@ relations:
   - {id: rel.p2.scenario-content, from: present.panel.scenario, to: present.panel.content, type: commands, description: 场景面板交给内容组件：渲染 Section、Markdown、DesignNote, purpose: 用共用内容块排出场景说明 }
 
   # 呈现 → 视图状态（只读派生、只 dispatch）
-  - {id: rel.p2.list-read, from: present.scenarios, to: state.desk.projection, type: queries, payload: [ds.ModelIndex], description: 场景列表向视图派生（核心与 desk.run）取：desk.run 派生的场景列表（触发者、消息数），按 scenariosOf(当前层次) 与触发者筛选, purpose: 取场景列表、触发者与消息数 }
-  - {id: rel.p2.list-open, from: present.scenarios, to: state.desk.actions, type: commands, interface: if.desk.actions, description: 场景列表交给 dispatch 与操作：openScenario(id), purpose: 选定场景进入回放 }
-  - {id: rel.p2.player-read, from: present.player, to: state.desk.projection, type: queries, payload: [ds.ViewState, ds.ScenarioLevelView], description: 回放控制条向视图派生（核心与 desk.run）取：当前位置、本层可见消息数、是否停在分支点及其选项, purpose: 显示进度、步数与分支选项 }
-  - {id: rel.p2.player-act, from: present.player, to: state.desk.actions, type: commands, interface: if.desk.actions, description: 回放控制条交给 dispatch 与操作：prev / next / seek（拖动进度，0 = 回到开头）/ chooseBranch, purpose: 单步、拖动进度与选分支 }
-  - {id: rel.p6.modules-read, from: present.nav-tree.modules, to: state.desk.projection, type: queries, payload: [ds.ModelIndex, ds.ViewState, ds.Frame], description: 模块树向视图派生（核心与 desk.run）取：模块层级、当前层次与选中、参与模块、进度所在步骤的两端, purpose: 同步层级、选中与参与模块 }
-  - {id: rel.p6.modules-act, from: present.nav-tree.modules, to: state.desk.actions, type: commands, interface: if.desk.actions, description: 模块树交给 dispatch 与操作：单击 → revealModule / goTo(根)；双击 → drillInto；悬停 → setHover, purpose: 定位、下钻与悬停模块 }
-  - {id: rel.p6.steps-act, from: present.nav-tree.steps, to: state.desk.actions, type: commands, interface: if.desk.actions, description: 步骤树交给 dispatch 与操作：单击帧 → seek（R13）；单击分支标题 → chooseBranch；「开头」→ seek(null)；悬停 → setHover, purpose: 指向某一步、选分支或回到开头 }
-  - {id: rel.p2.seq-act, from: present.sequence.interact, to: state.desk.actions, type: commands, interface: if.desk.actions, description: 时序图交互交给 dispatch 与操作：单击消息（含未选分支上的）→ seek（R13）；单击 alt 分支条件 → chooseBranch（F6e）；悬停 → setHover, purpose: 单击消息指向那一步或改选分支 }
-  - {id: rel.p8.route-read, from: present.player.route, to: state.desk.projection, type: queries, payload: [ds.RouteItem], description: 路线总览向视图派生（核心与 desk.run）取：路线（F6f）, purpose: 取路线上的分支点与所选 }
-  - {id: rel.p8.route-act, from: present.player.route, to: state.desk.actions, type: commands, interface: if.desk.actions, description: 路线总览交给 dispatch 与操作：下拉改选 → chooseBranch，返回被丢弃的选择个数用于提示（F6f）, purpose: 改选分支并提示丢弃个数 }
+  - {id: rel.p2.list-read, from: present.scenarios, to: state.desk.browse.projection, type: queries, payload: [ds.ModelIndex], description: 场景列表向视图派生（核心与 desk.run）取：desk.run 派生的场景列表（触发者、消息数），按 scenariosOf(当前层次) 与触发者筛选, purpose: 取场景列表、触发者与消息数 }
+  - {id: rel.p2.list-open, from: present.scenarios, to: state.desk.browse.actions, type: commands, interface: if.desk.actions, description: 场景列表交给 dispatch 与操作：openScenario(id), purpose: 选定场景进入回放 }
+  - {id: rel.p2.player-read, from: present.player, to: state.desk.browse.projection, type: queries, payload: [ds.ViewState, ds.ScenarioLevelView], description: 回放控制条向视图派生（核心与 desk.run）取：当前位置、本层可见消息数、是否停在分支点及其选项, purpose: 显示进度、步数与分支选项 }
+  - {id: rel.p2.player-act, from: present.player, to: state.desk.browse.actions, type: commands, interface: if.desk.actions, description: 回放控制条交给 dispatch 与操作：prev / next / seek（拖动进度，0 = 回到开头）/ chooseBranch, purpose: 单步、拖动进度与选分支 }
+  - {id: rel.p6.modules-read, from: present.nav-tree.modules, to: state.desk.browse.projection, type: queries, payload: [ds.ModelIndex, ds.ViewState, ds.Frame], description: 模块树向视图派生（核心与 desk.run）取：模块层级、当前层次与选中、参与模块、进度所在步骤的两端, purpose: 同步层级、选中与参与模块 }
+  - {id: rel.p6.modules-act, from: present.nav-tree.modules, to: state.desk.browse.actions, type: commands, interface: if.desk.actions, description: 模块树交给 dispatch 与操作：单击 → revealModule / goTo(根)；双击 → drillInto；悬停 → setHover, purpose: 定位、下钻与悬停模块 }
+  - {id: rel.p6.steps-act, from: present.nav-tree.steps, to: state.desk.browse.actions, type: commands, interface: if.desk.actions, description: 步骤树交给 dispatch 与操作：单击帧 → seek（R13）；单击分支标题 → chooseBranch；「开头」→ seek(null)；悬停 → setHover, purpose: 指向某一步、选分支或回到开头 }
+  - {id: rel.p2.seq-act, from: present.sequence.interact, to: state.desk.browse.actions, type: commands, interface: if.desk.actions, description: 时序图交互交给 dispatch 与操作：单击消息（含未选分支上的）→ seek（R13）；单击 alt 分支条件 → chooseBranch（F6e）；悬停 → setHover, purpose: 单击消息指向那一步或改选分支 }
+  - {id: rel.p8.route-read, from: present.player.route, to: state.desk.browse.projection, type: queries, payload: [ds.RouteItem], description: 路线总览向视图派生（核心与 desk.run）取：路线（F6f）, purpose: 取路线上的分支点与所选 }
+  - {id: rel.p8.route-act, from: present.player.route, to: state.desk.browse.actions, type: commands, interface: if.desk.actions, description: 路线总览交给 dispatch 与操作：下拉改选 → chooseBranch，返回被丢弃的选择个数用于提示（F6f）, purpose: 改选分支并提示丢弃个数 }
   - {id: rel.p13.flow-canvas, from: present.canvas.flow, to: state.layout.canvas, type: commands, interface: if.layout.canvasScene, payload: [ds.PositionedView, ds.StageOverlay, ds.Emphasis, ds.CanvasScene], description: 视图转换与交互交给画布场景：画布要画的节点与边（ADR-0013）, purpose: 取画布要画的节点与边 }
   - {id: rel.p8.flow-stage-display, from: state.layout.canvas, to: state.layout.stage, type: queries, interface: if.layout.stageDisplay, payload: [ds.LevelView, ds.StageDisplay], description: 画布场景向舞台叠加取：每个节点与边显示、淡化还是隐藏（V5、V8、V9）, purpose: 决定节点与边显示、淡化或隐藏 }
-  - {id: rel.p2.flow-step, from: present.canvas.flow, to: state.desk.actions, type: commands, interface: if.desk.actions, description: 视图转换与交互交给 dispatch 与操作：单击步骤序号 → seek（R13）；单击分支预览序号 → chooseBranch；单击节点 / 边仍是 select（回放同样只是选中，V3）, purpose: 单击序号指向步骤或选分支 }
-  - {id: rel.p2.step-read, from: present.panel.step, to: state.desk.projection, type: queries, payload: [ds.Frame, ds.ScenarioLevelView, ds.ReturnPairs], description: 步骤面板向视图派生（核心与 desk.run）取：当前帧、本层投影与配对返回（输出，F7）, purpose: 取当前帧、本层投影与配对返回 }
-  - {id: rel.p2.step-act, from: present.panel.step, to: state.desk.actions, type: commands, interface: if.desk.actions, description: 步骤面板交给 dispatch 与操作：端点点击 → revealModule；关系点击 → revealRelation, purpose: 跳到步骤的端点或关系 }
-  - {id: rel.p2.scenario-act, from: present.panel.scenario, to: state.desk.actions, type: commands, interface: if.desk.actions, description: 场景面板交给 dispatch 与操作：ref → openScenario；「跳到场景所在层次」→ goTo；参与模块 → revealModule, purpose: 打开引用场景、跳层次或定位模块 }
-  - {id: rel.p2.actor-act, from: present.panel.actor, to: state.desk.actions, type: commands, interface: if.desk.actions, description: 参与者面板交给 dispatch 与操作：打开由它触发的场景, purpose: 打开由它触发的场景 }
+  - {id: rel.p2.flow-step, from: present.canvas.flow, to: state.desk.browse.actions, type: commands, interface: if.desk.actions, description: 视图转换与交互交给 dispatch 与操作：单击步骤序号 → seek（R13）；单击分支预览序号 → chooseBranch；单击节点 / 边仍是 select（回放同样只是选中，V3）, purpose: 单击序号指向步骤或选分支 }
+  - {id: rel.p2.step-read, from: present.panel.step, to: state.desk.browse.projection, type: queries, payload: [ds.Frame, ds.ScenarioLevelView, ds.ReturnPairs], description: 步骤面板向视图派生（核心与 desk.run）取：当前帧、本层投影与配对返回（输出，F7）, purpose: 取当前帧、本层投影与配对返回 }
+  - {id: rel.p2.step-act, from: present.panel.step, to: state.desk.browse.actions, type: commands, interface: if.desk.actions, description: 步骤面板交给 dispatch 与操作：端点点击 → revealModule；关系点击 → revealRelation, purpose: 跳到步骤的端点或关系 }
+  - {id: rel.p2.scenario-act, from: present.panel.scenario, to: state.desk.browse.actions, type: commands, interface: if.desk.actions, description: 场景面板交给 dispatch 与操作：ref → openScenario；「跳到场景所在层次」→ goTo；参与模块 → revealModule, purpose: 打开引用场景、跳层次或定位模块 }
+  - {id: rel.p2.actor-act, from: present.panel.actor, to: state.desk.browse.actions, type: commands, interface: if.desk.actions, description: 参与者面板交给 dispatch 与操作：打开由它触发的场景, purpose: 打开由它触发的场景 }
 
   # 视图状态内部
   - id: rel.p2.dispatch-transition
-    from: state.desk.actions
+    from: state.desk.browse.actions
     to: state.transition
     type: queries
     interface: if.state.transition
@@ -327,41 +327,41 @@ relations:
   - {id: rel.p2.router-codec, from: state.desk.url-sync, to: state.transition.url, type: queries, interface: if.state.urlCodec, description: 路由同步向 URL 编解码取：状态 ↔ 查询参数, purpose: 在状态与地址参数间转换 }
   - {id: rel.p2.layoutsync-runner, from: state.desk.layout-sync, to: state.layout.runner, type: queries, mode: async, interface: if.layout.layoutView, payload: [ds.LevelView, ds.PositionedView], description: 布局同步向布局入口与缓存取：bandColumnsFor, purpose: 按画布宽度算带内列数 }
   # 呈现层读派生数据：每次读 computed 都是一次运行时调用（S12：步骤只对应运行时关系）
-  - {id: rel.p2.seq-calls, from: present.sequence.interact, to: state.desk.projection, type: queries, payload: [ds.PositionedSequence], description: 时序图交互向视图派生（核心与 desk.run）取：读取定位好的时序图（computed）, purpose: 取定位好的时序图来画 }
-  - {id: rel.p6.steps-calls, from: present.nav-tree.steps, to: state.desk.projection, type: queries, payload: [ds.OutlineNode], description: 步骤树向视图派生（核心与 desk.run）取：读取步骤大纲与本层投影，高亮进度所在的步骤, purpose: 取步骤大纲并高亮进度 }
-  - {id: rel.p2.flow-calls, from: present.canvas.flow, to: state.desk.projection, type: queries, payload: [ds.StageOverlay], description: 视图转换与交互向视图派生（核心与 desk.run）取：读取舞台叠加：当前消息与走过的边, purpose: 取舞台叠加画出回放 }
+  - {id: rel.p2.seq-calls, from: present.sequence.interact, to: state.desk.browse.projection, type: queries, payload: [ds.PositionedSequence], description: 时序图交互向视图派生（核心与 desk.run）取：读取定位好的时序图（computed）, purpose: 取定位好的时序图来画 }
+  - {id: rel.p6.steps-calls, from: present.nav-tree.steps, to: state.desk.browse.projection, type: queries, payload: [ds.OutlineNode], description: 步骤树向视图派生（核心与 desk.run）取：读取步骤大纲与本层投影，高亮进度所在的步骤, purpose: 取步骤大纲并高亮进度 }
+  - {id: rel.p2.flow-calls, from: present.canvas.flow, to: state.desk.browse.projection, type: queries, payload: [ds.StageOverlay], description: 视图转换与交互向视图派生（核心与 desk.run）取：读取舞台叠加：当前消息与走过的边, purpose: 取舞台叠加画出回放 }
   - {id: rel.p3.perspective-opens, from: present.perspective, to: present.scenarios, type: commands, description: 视角切换交给场景列表：单击场景胶囊「场景 ▾」下拉场景列表, purpose: 点「场景 ▾」时弹出场景列表 }
-  - {id: rel.p2.layoutsync-read, from: state.desk.projection, to: state.desk.layout-sync, type: streams, payload: [ds.LevelView], description: 层次视图（Ref）交给布局同步，变化触发布局，结果回填, purpose: 让层次视图变化触发重新布局 }
+  - {id: rel.p2.layoutsync-read, from: state.desk.browse.projection, to: state.desk.layout-sync, type: streams, payload: [ds.LevelView], description: 层次视图（Ref）交给布局同步，变化触发布局，结果回填, purpose: 让层次视图变化触发重新布局 }
   - id: rel.p2.projection-plan
-    from: state.desk.projection
+    from: state.desk.browse.projection
     to: model.scenario-semantics
     type: queries
     interface: if.model.planScenario
     purpose: 打开场景时展开回放计划
     payload: [ds.ScenarioPlan]
     description: 视图派生（核心与 desk.run）向回放计划取：打开场景时展开一次，与层次无关
-  - {id: rel.p2.projection-path, from: state.desk.projection, to: model.scenario.path, type: queries, interface: if.model.resolvePath, payload: [ds.ScenarioPlan, ds.Frame, ds.RouteItem], description: 视图派生（核心与 desk.run）向回放路径取：已选分支变化时重算路径与路线（routeOf，F6f）, purpose: 按已选分支算路径与路线 }
-  - {id: rel.p8.projection-pairs, from: state.desk.projection, to: model.scenario-semantics, type: queries, interface: if.model.pairReturns, payload: [ds.ReturnPairs], description: 视图派生（核心与 desk.run）向回放计划取：打开场景时算一次调用与返回的配对（F7）；desk.run.scenariosOfRelation 要经过某条关系的场景时调用 relationScenarios（按消息绑定）, purpose: 配对调用与返回、找经过关系的场景 }
-  - {id: rel.p8.projection-emphasis, from: state.desk.projection, to: state.transition.selection, type: queries, interface: if.state.transition, payload: [ds.ViewState, ds.ScenarioLevelView, ds.SequenceModel, ds.ReturnPairs, ds.Emphasis], description: 视图派生（核心与 desk.run）向视角与选中规则取：selectedOf、emphasisOf：选中的对象与选中突出（V2、R15、R16）, purpose: 推出选中对象与选中突出 }
+  - {id: rel.p2.projection-path, from: state.desk.browse.projection, to: model.scenario.path, type: queries, interface: if.model.resolvePath, payload: [ds.ScenarioPlan, ds.Frame, ds.RouteItem], description: 视图派生（核心与 desk.run）向回放路径取：已选分支变化时重算路径与路线（routeOf，F6f）, purpose: 按已选分支算路径与路线 }
+  - {id: rel.p8.projection-pairs, from: state.desk.browse.projection, to: model.scenario-semantics, type: queries, interface: if.model.pairReturns, payload: [ds.ReturnPairs], description: 视图派生（核心与 desk.run）向回放计划取：打开场景时算一次调用与返回的配对（F7）；desk.run.scenariosOfRelation 要经过某条关系的场景时调用 relationScenarios（按消息绑定）, purpose: 配对调用与返回、找经过关系的场景 }
+  - {id: rel.p8.projection-emphasis, from: state.desk.browse.projection, to: state.transition.selection, type: queries, interface: if.state.transition, payload: [ds.ViewState, ds.ScenarioLevelView, ds.SequenceModel, ds.ReturnPairs, ds.Emphasis], description: 视图派生（核心与 desk.run）向视角与选中规则取：selectedOf、emphasisOf：选中的对象与选中突出（V2、R15、R16）, purpose: 推出选中对象与选中突出 }
   - {id: rel.p12.selection-lanes, from: state.transition.selection, to: model.scenario.sequence, type: queries, interface: if.model.lanesOf, payload: [ds.SequenceModel], description: 视角与选中规则向时序模型取：选中模块、文件归属模块、关系两端、参与者在本层时序图中的泳道（R15、R16）, purpose: 找出选中对象在时序图的泳道 }
   - id: rel.p2.projection-level
-    from: state.desk.projection
+    from: state.desk.browse.projection
     to: model.scenario.level
     type: queries
     interface: if.model.projectScenario
     purpose: 把路径投影到当前层次
     payload: [ds.LevelView, ds.Frame, ds.ScenarioLevelView]
     description: 视图派生（核心与 desk.run）向帧的层次投影取：层次视图或路径变化时重新投影
-  - {id: rel.p2.projection-sequence, from: state.desk.projection, to: model.scenario.sequence, type: queries, payload: [ds.SequenceModel], description: 视图派生（核心与 desk.run）向时序模型取：buildSequence, purpose: 产出本层的时序模型 }
+  - {id: rel.p2.projection-sequence, from: state.desk.browse.projection, to: model.scenario.sequence, type: queries, payload: [ds.SequenceModel], description: 视图派生（核心与 desk.run）向时序模型取：buildSequence, purpose: 产出本层的时序模型 }
   - id: rel.p2.projection-seqlayout
-    from: state.desk.projection
+    from: state.desk.browse.projection
     to: state.layout.sequence
     type: queries
     interface: if.layout.layoutSequence
     purpose: 给时序模型算坐标
     payload: [ds.SequenceModel, ds.PositionedSequence]
     description: 视图派生（核心与 desk.run）向时序图排布取：同步计算；泳道顺序参考画布布局
-  - {id: rel.p5.projection-stage, from: state.desk.projection, to: state.layout.stage, type: queries, interface: if.layout.stageOverlay, payload: [ds.ScenarioLevelView, ds.PositionedView, ds.StageOverlay], description: 视图派生（核心与 desk.run）向舞台叠加取：回放中派生舞台叠加, purpose: 派生回放的舞台叠加 }
+  - {id: rel.p5.projection-stage, from: state.desk.browse.projection, to: state.layout.stage, type: queries, interface: if.layout.stageOverlay, payload: [ds.ScenarioLevelView, ds.PositionedView, ds.StageOverlay], description: 视图派生（核心与 desk.run）向舞台叠加取：回放中派生舞台叠加, purpose: 派生回放的舞台叠加 }
   - { id: rel.p5.stage-runner, from: state.layout.stage, to: state.layout.runner, type: queries, payload: [ds.PositionedView], description: 舞台叠加向布局入口与缓存取：舞台调用 edgeRoute / linkRoute 按画布坐标算步骤序号与临时线的位置, purpose: 按画布走线摆步骤序号与临时线 }
 
   # 视图状态 → 模型（转移规则需要的查询）
@@ -370,8 +370,8 @@ relations:
   - {id: rel.p2.nav-projector, from: state.transition.navigation, to: model.projector, type: queries, interface: if.model.projectLevel, description: 导航规则向 Projector 层次投影取：nearestVisibleLevel（N12）, purpose: 找最近仍可见的层次 }
   - {id: rel.p2.projector-roles, from: model.projector, to: model.types, type: queries, description: Projector 层次投影向类型与 Schema 取：调用 isSharedRole 把本层的共用件分出到共用件架，不参与折叠与布局（O9）, purpose: 把共用件分出到共用件架 }
   - {id: rel.p3.nav-existing, from: state.transition.navigation, to: model.pipeline.indexer, type: queries, interface: if.model.buildIndex, description: 导航规则向 Indexer 取：nearestExisting（N5、N11）, purpose: 找最近仍存在的祖先 }
-  - {id: rel.p3.projection-participation, from: state.desk.projection, to: model.scenario.participation, type: queries, interface: if.model.participation, payload: [ds.Participation], description: 视图派生（核心与 desk.run）向参与查询取：回放中选中模块、关系、视图边、参与者时派生其运行信息；打开场景时派生参与模块（scenarioModules，T5）, purpose: 派生运行信息与参与模块 }
-  - {id: rel.p6.projection-outline, from: state.desk.projection, to: model.scenario.outline, type: queries, interface: if.model.outlineScenario, payload: [ds.OutlineNode], description: 视图派生（核心与 desk.run）向步骤大纲取：打开场景或已选分支变化时派生步骤大纲（T6）, purpose: 派生侧栏的步骤大纲 }
+  - {id: rel.p3.projection-participation, from: state.desk.browse.projection, to: model.scenario.participation, type: queries, interface: if.model.participation, payload: [ds.Participation], description: 视图派生（核心与 desk.run）向参与查询取：回放中选中模块、关系、视图边、参与者时派生其运行信息；打开场景时派生参与模块（scenarioModules，T5）, purpose: 派生运行信息与参与模块 }
+  - {id: rel.p6.projection-outline, from: state.desk.browse.projection, to: model.scenario.outline, type: queries, interface: if.model.outlineScenario, payload: [ds.OutlineNode], description: 视图派生（核心与 desk.run）向步骤大纲取：打开场景或已选分支变化时派生步骤大纲（T6）, purpose: 派生侧栏的步骤大纲 }
 
   # 模型层内部
   - {id: rel.p2.level-endpoints, from: model.scenario.level, to: model.projector.endpoints, type: queries, interface: if.model.mapEndpoint, description: 帧的层次投影向端点映射取：与结构投影共用同一套端点规则, purpose: 与结构投影共用端点规则 }

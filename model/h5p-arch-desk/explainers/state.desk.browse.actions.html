@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN">
   <head>
-    <meta name="arch-basis" content="v1 9a9ab9a488c7855a state.desk.actions#abstraction=a470106b state.desk.actions#invariants=a571a4eb state.desk.actions#responsibility=6f40dc96 state.desk.actions#summary=c8b5ff29">
+    <meta name="arch-basis" content="v1 b2a4f4c6a71f0c59 state.desk.browse.actions#abstraction=a470106b state.desk.browse.actions#invariants=a571a4eb state.desk.browse.actions#responsibility=63096d48 state.desk.browse.actions#summary=c8b5ff29">
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>dispatch 与操作 · 只有一支笔</title>
@@ -24,7 +24,7 @@ svg [data-arch]:hover rect,svg [data-arch]:focus-visible rect{stroke-width:2.6}
   <body>
 
     <h1>只有一支笔</h1>
-    <p class="lede"><span data-arch="state.desk.actions">dispatch 与操作</span>是整张桌子的写入口：想改状态，都从这里排队过。</p>
+    <p class="lede"><span data-arch="state.desk.browse.actions">dispatch 与操作</span>是浏览组的写入口：想改视图状态，都从这里排队过。</p>
 
     <h2>操作装弹，dispatch 击发，规则瞄准</h2>
     <figure>
@@ -48,7 +48,7 @@ svg [data-arch]:hover rect,svg [data-arch]:focus-visible rect{stroke-width:2.6}
         <path d="M210,190 L150,210" stroke="var(--warn)" stroke-width="1.6" fill="none" marker-end="url(#a16S)"/>
         <path d="M270,190 L330,210" stroke="var(--warn)" stroke-width="1.6" fill="none" marker-end="url(#a16S)"/>
       </svg>
-      <figcaption>每个对外操作只把意图装成一个动作，不直接写状态。视图区的标签排布走同一条路：经工作区规则算出新值。</figcaption>
+      <figcaption>每个对外操作只把意图装成一个动作，不直接写状态。视图区的标签排布是另一个值，由协调者用同一种做法接线：经工作区规则算出新值。</figcaption>
     </figure>
 
     <h2>为什么不用优先级</h2>

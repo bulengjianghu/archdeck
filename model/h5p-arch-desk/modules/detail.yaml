@@ -63,12 +63,12 @@ modules:
     codeRefs: [src/components/Breadcrumb.vue, src/components/SearchPalette.vue, src/components/CanvasTitle.vue]
   - id: state.desk
     name: DeskState
-    summary: 持有一个项目版本的视图状态并提供唯一一组操作
+    summary: 协调一个项目版本的同步适配器与浏览、编辑、对话三个会话组
     principle: 工作区的本机记忆只读写各情境的分隔比例、视图区宽度与收起、侧栏（LY-11，ADR-0067）——排布由情境的固定排布表定，不记；旧版记忆里的排布只读回分隔比例。设计树（designTree）由设计的索引、各张草图与当前张纯派生，给侧栏的设计树用。
-    abstraction: 一个协调者持有视图状态，dispatch 是唯一写入口；派生按领域分组且只读，与外界的往来全放在同步适配器里。写入口与派生按接线端口（desk/ports.ts：写入、对比基线、源码同步的形状）读写外界，端口归协调者、由同步适配器实现（ADR-0052 的分层：同步适配器 → 写入口 → 派生）。
+    abstraction: 领域优先、领域内按角色分层：state.desk 分两层，上面是 5 个各组共用的同步适配器，下面是会话层（浏览持有 ViewState，编辑持有 EditSession，对话持有对话会话，各自是唯一的赋值处）；createDeskState 仍是唯一协调者。会话组只向下依赖状态规则（state.transition）与几何（state.layout）的纯函数；会话到同步适配器只经 streams 投影（地址、布局），不是向上的值依赖。组内再按角色分层：浏览是写入口 → 派生，编辑是写入口 → 派生 / 写回。
     excludes: [读写文件与网络 → access.model-source, 布局与几何 → state.layout, 改状态的规则 → state.transition]
     invariants:
-      - 视图状态只在 dispatch 一处赋值，新值由视图状态转移算出
+      - 每个会话值只在本组的写入口赋值：视图状态在 dispatch，编辑会话在编辑操作（X45），新值都由状态规则算出
       - { text: 派生与写入口不引用同步适配器，只经 desk/ports 的端口与外界往来, adr: 52 }
       - 只在路由同步里调用路由，协调者只引用它的类型
     # sync/workspaceMemory.ts（工作区的本机记忆，ADR-0064；第二十三轮只记各情境的分隔比例、宽度、收起与侧栏）暂归协调者本身：成为「同步适配器」层的成员要改人拥有的 intent/strata.yaml（arch own，留给人）
@@ -298,7 +298,7 @@ modules:
     summary: 用可交互图例与「显示 ▾」菜单控制并解释画布记号
     parent: present.canvas
     adrs: [56, 58]
-    responsibility: 画布显示的控件按「有没有画布记号」分两处，一个开关只出现在一处（L45，ADR-0056）。图例（Legend）在画布右上角那一列的顶端，收起为「图例 ▾」、展开为一张卡，第一次进入项目时展开、之后按本机记住，卡高上限为画布高度的一半，画布角的留痕排在它下面（L48）。正文按读者看到的视觉通道分节、不按数据来源分组（ADR-0058，L19）：线（RelationLegend——颜色 = 关系类型的开关行、粗细 WidthRow、箭头、线型；结构视角换成 StructureLegend，子模块「结构视图图例」）、节点、规则与指标（结构视角）、叠加（OverlayLegend：代码事实、组装、演化热度、时间耦合四个开关行，开着时只在下面列非文字记号）、脚注「临时可见」（TempLegend：悬停 / 选中 / 回放才出现的记号，缺省折叠、按视角列条目）。节只是一行标题、不折叠。有开关也有记号的项图例行就是开关（LegendToggle：勾选态 + 示意 + 名称，单击切换，关着的行淡色常列；回放的类型行只读 L9）。进正文的行过准入三问（L47）：画布上写了字的记号不列、此刻不在画面上的不列、只解码不讲解——类型定义、机制词表、标签位格式在帮助与悬停（L51），线一节标题旁「?」经 OPEN_GUIDE 打开帮助的「读一条线」。图例按上下文显示（L47）：这里调用 state.desk.legend 算一次出现集合传给各节，没出现的记号行不列。共享通道（L18）的行三个视角同一位置、同一句话，文字只在 labels 一处（C1）。「显示 ▾」（DisplayMenu）在工具栏，放没有记号的设置：边界节点、只看现状、热度口径；结构视角另有只看交互使用、只看未解释（带收起计数）、总是展开表面；回放为交互关系的显示方式（V8）；有非默认设置时按钮上一个点、悬停提示列出它们（L49、TB-3）。悬停释义（gloss）按记号给出图例里的那一句，由画布并进边的悬停说明（L50）。开关在视图状态里、不进 URL，组装与演化的开关按项目记在本机（useAssemblyPrefs、useEvolutionPrefs）。
+    responsibility: 画布显示的控件按「有没有画布记号」分两处，一个开关只出现在一处（L45，ADR-0056）。图例（Legend）在画布右上角那一列的顶端，收起为「图例 ▾」、展开为一张卡，第一次进入项目时展开、之后按本机记住，卡高上限为画布高度的一半，画布角的留痕排在它下面（L48）。正文按读者看到的视觉通道分节、不按数据来源分组（ADR-0058，L19）：线（RelationLegend——颜色 = 关系类型的开关行、粗细 WidthRow、箭头、线型；结构视角换成 StructureLegend，子模块「结构视图图例」）、节点、规则与指标（结构视角）、叠加（OverlayLegend：代码事实、组装、演化热度、时间耦合四个开关行，开着时只在下面列非文字记号）、脚注「临时可见」（TempLegend：悬停 / 选中 / 回放才出现的记号，缺省折叠、按视角列条目）。节只是一行标题、不折叠。有开关也有记号的项图例行就是开关（LegendToggle：勾选态 + 示意 + 名称，单击切换，关着的行淡色常列；回放的类型行只读 L9）。进正文的行过准入三问（L47）：画布上写了字的记号不列、此刻不在画面上的不列、只解码不讲解——类型定义、机制词表、标签位格式在帮助与悬停（L51），线一节标题旁「?」经 OPEN_GUIDE 打开帮助的「读一条线」。图例按上下文显示（L47）：这里调用 state.desk.browse.legend 算一次出现集合传给各节，没出现的记号行不列。共享通道（L18）的行三个视角同一位置、同一句话，文字只在 labels 一处（C1）。「显示 ▾」（DisplayMenu）在工具栏，放没有记号的设置：边界节点、只看现状、热度口径；结构视角另有只看交互使用、只看未解释（带收起计数）、总是展开表面；回放为交互关系的显示方式（V8）；有非默认设置时按钮上一个点、悬停提示列出它们（L49、TB-3）。悬停释义（gloss）按记号给出图例里的那一句，由画布并进边的悬停说明（L50）。开关在视图状态里、不进 URL，组装与演化的开关按项目记在本机（useAssemblyPrefs、useEvolutionPrefs）。
     abstraction: 图例按视觉通道分节、每节一个子组件；开关行与解码行分开写，开关行即开关；没有记号的设置另成一个菜单；临时记号单独一个脚注组件；图例行、悬停释义的文字只在 labels 一处。
     invariants:
       - { text: 一个开关只出现在一处：有画布记号的在图例行上，没有的在「显示 ▾」, adr: 56 }
@@ -327,40 +327,51 @@ modules:
     parent: state.desk
     responsibility: 同步适配器之一（B1–B6，ADR-0019、ADR-0023）：定义写入来源 ModelWriter 并把「记录评审意见」「加例外」「加入忽略」「确认」「认可偏差」「归档」交给注入的实现（开发服务器的 HTTP 端点），只追加人拥有的文件；ModelWriter 另有 saveSketch / saveDesignSketches / createDesign，由编辑分组的草图写回同步调用（B6、B7、X20：持久草图单张、设计按设计整份写回，新建设计只发挂载点）。写后不改视图状态，结果由文件变化推送回来，按 N5 重新加载。
     codeRefs: [src/state/sync/writer.ts]
-  # 分组派生在 src/state/desk/（ADR-0013）；dispatch 与操作是 useDeskState.ts 内的概念划分，不写 codeRefs，文件归 DeskState（避免归属冲突，G6）
-  - id: state.desk.versions
+  # 浏览组（sketch-editor2）：写入口（dispatch 与操作）→ 派生，代码在 src/state/desk/browse/
+  - id: state.desk.browse
+    name: 浏览
+    summary: 持有视图状态，经唯一写入口改变，派生按领域分组只读
+    parent: state.desk
+    kind: component
+    responsibility: 浏览会话（ViewState 的持有者）：由 dispatch 与操作作为唯一写入口，经 state.transition 的纯转移函数改变视图状态；下属各派生分组（视图、版本与基线、图例、治理、演化、人确认、源码）只读这个值。组内按「写入口 → 派生」分层。不负责草图编辑会话，也不负责与外界的往来（交给共用的同步适配器）。
+    abstraction: 写入口与派生分开：dispatch 与操作是视图状态唯一的赋值处，七组派生只读视图状态与模型、彼此没有值依赖，经协调者接线。
+    invariants:
+      - 视图状态只在 dispatch 一处赋值，新值由视图状态转移算出
+      - 派生只有 computed：不建可写状态、不调 dispatch
+  - id: state.desk.browse.versions
     name: 版本与对比基线（desk.versions）
     summary: 给出设计版本相对对比基线的差异与基线漂移
-    parent: state.desk
+    parent: state.desk.browse
     responsibility: 设计版本下持有设计信息与本轮、对比基线（当前版本 / 上一轮）的索引；派生差异与基线漂移（载荷带的基线——base.commit 那一版描述——与当前版本的 source.commit 不一致；没带基线时不判断，E4）。
-    codeRefs: [src/state/desk/versions.ts]
-  - id: state.desk.projection
+    codeRefs: [src/state/desk/browse/versions.ts]
+  - id: state.desk.browse.projection
     name: 视图派生（核心与 desk.run）
     summary: 派生画布、时序图与面板要画的数据
-    parent: state.desk
+    parent: state.desk.browse
     responsibility: 由视图状态与模型派生要画的数据（全部是 computed，调用纯函数）。核心平铺在 DeskState 上：层次视图与坐标、选中（selectedOf）、视角。回放的派生归 desk.run（ADR-0013）：回放计划、调用与返回的配对、回放路径与路线、本层的帧投影与可见消息、选中突出（emphasisOf）、舞台叠加与参与节点、时序模型与时序图坐标，侧栏用的步骤大纲与参与模块，以及场景列表（全部场景的触发者与消息数）与当前场景的触发者、ref 引用与被引用（呈现层不再自己遍历场景）。源码与版本的派生另见 desk.files、desk.versions。
     abstraction: 按视角分组：核心派生平铺在 DeskState 上，回放的派生收进 desk.run 一组。
     invariants:
       - 只有 computed：不建可写状态、不 watch、不调 dispatch
       - 只引用模型层、Layout 与视图状态转移，不引用同步适配器
-    codeRefs: [src/state/desk/run.ts]
-  - id: state.desk.legend
+    codeRefs: [src/state/desk/browse/projection.ts, src/state/desk/browse/run.ts]
+  - id: state.desk.browse.legend
     name: 图例的出现集合派生（desk.legend，L47）
     summary: 算出当前画面上实际出现的图例记号集合
-    parent: state.desk
+    parent: state.desk.browse
     responsibility: 图例的出现集合（L47，第十五轮 G14）：按当前视角与层次的静息态画面算画布上出现的记号——交互视角与回放扫层次视图的边与节点（边界边聚焦才画、不计入，只出现在边界边上的类型单列临时键）、代码事实读 K9 的本层投影、组装读 O12 的投影、热度读 J5 的本层投影；结构视角读与画布同一份 structureDisplay 过滤后的束（形态、档、醒目度、收起计数、越过入口）。没有代码事实等加载态按空集合处理。呈现层（display/Legend）实例化一次、把集合传给各节；节结构与行序按固定词表，行只显隐、不重排；聚焦 / 悬停 / 回放才出现的临时记号归整张图例一个缺省折叠的脚注（TempLegend，ADR-0058），不进出现集合（只出现在边界边 / 核心跨层边上的类型单列 rel:temp:type 前缀的键供脚注用）。
     abstraction: 按记号来源分别扫描（交互边与节点、代码事实、组装、热度、结构束），再并成一个集合。
-    codeRefs: [src/state/desk/legend.ts]
-  - id: state.desk.actions
+    codeRefs: [src/state/desk/browse/legend.ts]
+  - id: state.desk.browse.actions
     name: dispatch 与操作
     summary: 提供视图状态唯一的写入口与对外操作
-    parent: state.desk
-    responsibility: 视图状态唯一的写入口 dispatch(action)：调用视图状态转移得到新状态并写入，层次变化时通知画布适应；对外的一组操作（下钻、跳转、返回上级、选中、定位、悬停、打开 / 关闭场景、单步、指向某一步或回到开头、选分支）都只是构造动作并 dispatch。工作区（desk.workspace，ADR-0054）同一做法：持有工作区状态，dispatch 经工作区规则算出新值；把打开场景（变为另一个）、退出场景、选中另一个文件翻译成打开时序图、关闭时序图、打开源代码预览（WS-8、G15）。
+    parent: state.desk.browse
+    responsibility: 浏览组的写入口（browse/actions.ts）：持有视图状态（ViewState），dispatch(action) 是它唯一的赋值处——调用视图状态转移得到新状态并写入，层次变化时递增 levelVersion 让画布适应，经注入的回调把新状态投影到地址；对外的一组操作（下钻、跳转、返回上级、选中、定位、悬停、影响面查询、开关、打开 / 关闭场景、切视角、单步、指向某一步、选分支、选文件、键盘）都只是构造动作并 dispatch；描述重新加载后先让编辑中的草图比对（onReloaded：认出刚保存的或标为已过时，给出要显示的索引），再 dispatch(reloaded) 保留层次与选中。工作区（desk.workspace，ADR-0054）是另一个值，由协调者经工作区规则接线，不在这里。
     abstraction: 一种用户意图一个操作，操作只负责构造动作，规则统一留给视图状态转移。
     invariants:
       - 对外操作都只构造一个动作交给 dispatch，不直接写状态
       - dispatch 是视图状态唯一的赋值处，写入前先经视图状态转移
     principle: 本身不含领域规则：所有「给定状态与动作，下一个状态是什么」都在视图状态转移里；这里只把派生的上下文（索引、本层帧投影等）交给转移函数。
+    codeRefs: [src/state/desk/browse/actions.ts]
   - id: state.desk.url-sync
     name: 路由同步
     summary: 让地址始终反映视图状态，并把地址变化交回状态
@@ -505,7 +516,7 @@ relations:
   - { id: rel.w4.desk-display-menu, from: present.desk-view, to: present.canvas.legend, type: commands, description: 项目视图在工具栏视角切换之后渲染「显示 ▾」（DisplayMenu，L49），并经 OPEN_GUIDE 提供打开帮助的入口给图例「线」一节标题旁的「?」（L51）, purpose: 在工具栏放没有记号的显示设置 }
   - { id: rel.w5.dock-explainer-text, from: present.desk-view.split, to: present.shared, type: queries, description: 视图区的图解标签向呈现共用件取过期的一句话与改动的增删改文字（staleText、BASIS_CHANGE_TEXT，EX-7）, purpose: 写出图解的过期提示 }
   - { id: rel.w5.module-explainer-text, from: present.panel.module, to: present.shared, type: queries, description: 模块面板的核对卡向呈现共用件取图解过期的一句话与改动文字（EX-7）, purpose: 写出图解的过期提示 }
-  - { id: rel.ad.legend-presence, from: present.canvas.legend, to: state.desk.legend, type: queries, payload: [ds.ViewState, ds.LevelView], description: 图例向出现集合派生取：按当前视角与层次的静息态画面算出现的记号集合（L47），传给各图例组过滤行, purpose: 只列画面上实际出现的图例行 }
+  - { id: rel.ad.legend-presence, from: present.canvas.legend, to: state.desk.browse.legend, type: queries, payload: [ds.ViewState, ds.LevelView], description: 图例向出现集合派生取：按当前视角与层次的静息态画面算出现的记号集合（L47），传给各图例组过滤行, purpose: 只列画面上实际出现的图例行 }
   - { id: rel.ad.legend-edge-style, from: present.canvas.legend, to: present.canvas.edges, type: queries, description: 图例向边组件取：图例的示意线调用画布边的 edgeStyle 与箭头、插座组件，按同一套颜色、线宽、线型与查询的半透明绘制（L10、L12）, purpose: 让示意线与画布边同一画法 }
   - {id: rel.ad.panel-module, from: present.panel.dispatch, to: present.panel.module, type: commands, description: 面板分派交给模块面板：渲染 ModulePanel, purpose: 选中模块时显示模块面板 }
   - {id: rel.ad.panel-relation, from: present.panel.dispatch, to: present.panel.relation, type: commands, description: 面板分派交给关系面板：渲染 RelationPanel, purpose: 选中关系时显示关系面板 }
@@ -551,42 +562,47 @@ relations:
 
   # 呈现 → 视图状态
   - {id: rel.ad.desk-create, from: present.desk-view, to: state.desk.loading, type: commands, interface: if.desk.createDeskState, description: 项目视图交给模型源同步：进入项目时创建并注入 DeskState，调用 init；变更通知时调用 reload, purpose: 进入项目时加载描述、变化时重载 }
-  - {id: rel.ad.desk-keys, from: present.desk-view, to: state.desk.actions, type: commands, interface: if.desk.actions, description: 项目视图交给 dispatch 与操作：Esc 只取消选中，Backspace 返回上级（N7、N9）, purpose: 把 Esc 与退格键交给会话规则 }
-  - {id: rel.ad.flow-act, from: present.canvas.flow, to: state.desk.actions, type: commands, interface: if.desk.actions, description: 视图转换与交互交给 dispatch 与操作：单击 → select，双击 → drillInto / revealModule，悬停 → setHover, purpose: 把单击、双击、悬停变成选中与下钻 }
+  - {id: rel.ad.desk-keys, from: present.desk-view, to: state.desk.browse.actions, type: commands, interface: if.desk.actions, description: 项目视图交给 dispatch 与操作：Esc 只取消选中，Backspace 返回上级（N7、N9）, purpose: 把 Esc 与退格键交给会话规则 }
+  - {id: rel.ad.flow-act, from: present.canvas.flow, to: state.desk.browse.actions, type: commands, interface: if.desk.actions, description: 视图转换与交互交给 dispatch 与操作：单击 → select，双击 → drillInto / revealModule，悬停 → setHover, purpose: 把单击、双击、悬停变成选中与下钻 }
   - {id: rel.ad.flow-bounds, from: present.canvas.flow, to: state.layout.runner, type: queries, interface: if.layout.contentBounds, description: 视图转换与交互向布局入口与缓存取：适应画布时取内容外框, purpose: 适应画布时取内容外框 }
-  - {id: rel.ad.panel-read, from: present.panel.dispatch, to: state.desk.projection, type: queries, payload: [ds.Selection], description: 面板分派向视图派生（核心与 desk.run）取结果, purpose: 取当前选中以挑面板 }
-  - {id: rel.ad.edgepanel-read, from: present.panel.edge, to: state.desk.projection, type: queries, payload: [ds.LevelView], description: 聚合边面板向视图派生（核心与 desk.run）取：在当前视图里查找聚合边, purpose: 在当前视图里找到聚合边 }
-  - {id: rel.ad.module-act, from: present.panel.module, to: state.desk.actions, type: commands, interface: if.desk.actions, description: 模块面板交给 dispatch 与操作：子模块点击、进入、可依赖层跳转, purpose: 跳到子模块或可依赖的层 }
-  - {id: rel.ad.relation-act, from: present.panel.relation, to: state.desk.actions, type: commands, interface: if.desk.actions, description: 关系面板交给 dispatch 与操作：端点跳转、定位到所在层次, purpose: 跳到端点或关系所在层次 }
-  - {id: rel.ad.content-act, from: present.panel.content, to: state.desk.actions, type: commands, interface: if.desk.actions, description: 内容组件交给 dispatch 与操作：关系行点击 → revealRelation, purpose: 单击关系行时定位到关系 }
-  - {id: rel.ad.crumb-act, from: present.nav.breadcrumb, to: state.desk.actions, type: commands, interface: if.desk.actions, description: 面包屑让 dispatch 与操作接手处理, purpose: 点击路径返回某一级 }
-  - {id: rel.ad.toolbar-act, from: present.nav.toolbar, to: state.desk.actions, type: commands, interface: if.desk.actions, description: 工具栏交给 dispatch 与操作：搜索结果 → revealModule；显示开关写入 toggles, purpose: 把搜索结果跳转到模块 }
+  - {id: rel.ad.panel-read, from: present.panel.dispatch, to: state.desk.browse.projection, type: queries, payload: [ds.Selection], description: 面板分派向视图派生（核心与 desk.run）取结果, purpose: 取当前选中以挑面板 }
+  - {id: rel.ad.edgepanel-read, from: present.panel.edge, to: state.desk.browse.projection, type: queries, payload: [ds.LevelView], description: 聚合边面板向视图派生（核心与 desk.run）取：在当前视图里查找聚合边, purpose: 在当前视图里找到聚合边 }
+  - {id: rel.ad.module-act, from: present.panel.module, to: state.desk.browse.actions, type: commands, interface: if.desk.actions, description: 模块面板交给 dispatch 与操作：子模块点击、进入、可依赖层跳转, purpose: 跳到子模块或可依赖的层 }
+  - {id: rel.ad.relation-act, from: present.panel.relation, to: state.desk.browse.actions, type: commands, interface: if.desk.actions, description: 关系面板交给 dispatch 与操作：端点跳转、定位到所在层次, purpose: 跳到端点或关系所在层次 }
+  - {id: rel.ad.content-act, from: present.panel.content, to: state.desk.browse.actions, type: commands, interface: if.desk.actions, description: 内容组件交给 dispatch 与操作：关系行点击 → revealRelation, purpose: 单击关系行时定位到关系 }
+  - {id: rel.ad.crumb-act, from: present.nav.breadcrumb, to: state.desk.browse.actions, type: commands, interface: if.desk.actions, description: 面包屑让 dispatch 与操作接手处理, purpose: 点击路径返回某一级 }
+  - {id: rel.ad.toolbar-act, from: present.nav.toolbar, to: state.desk.browse.actions, type: commands, interface: if.desk.actions, description: 工具栏交给 dispatch 与操作：搜索结果 → revealModule；显示开关写入 toggles, purpose: 把搜索结果跳转到模块 }
   - {id: rel.x1.title-source, from: present.nav.canvas-title, to: present.source, type: commands, description: 画布标题行交给源代码预览：渲染源码胶囊（SourceDeltaChip），交给它描述与源码树的提交差或读取失败的原因（G22、TB-8）, purpose: 在标题行标出描述落后多少 }
   - {id: rel.x1.title-labels, from: present.nav.canvas-title, to: present.shared, type: queries, description: 画布标题行向呈现共用件取：持久草图的显示名（intentName）, purpose: 给版本胶囊取草图的显示名 }
-  - {id: rel.x1.title-versions, from: present.nav.canvas-title, to: state.desk.versions, type: queries, payload: [ds.DesignInfo], description: 画布标题行向版本与对比基线（desk.versions）取：设计名与提交，写版本胶囊（TB-9）, purpose: 写出非当前版本的名称 }
+  - {id: rel.x1.title-versions, from: present.nav.canvas-title, to: state.desk.browse.versions, type: queries, payload: [ds.DesignInfo], description: 画布标题行向版本与对比基线（desk.versions）取：设计名与提交，写版本胶囊（TB-9）, purpose: 写出非当前版本的名称 }
   - {id: rel.x1.title-rework, from: present.nav.canvas-title, to: state.desk.loading, type: queries, payload: [ds.Issue], description: 画布标题行向模型源同步取：返工清单的错误与提醒计数（W-6）, purpose: 写出 ⚠ 问题数 }
-  - {id: rel.x1.title-files, from: present.nav.canvas-title, to: state.desk.files, type: queries, description: 画布标题行向源码派生（desk.files）取：源码清单里的提交差 commitDelta 或读取失败的原因, purpose: 判断源码胶囊写什么 }
+  - {id: rel.x1.title-files, from: present.nav.canvas-title, to: state.desk.browse.files, type: queries, description: 画布标题行向源码派生（desk.files）取：源码清单里的提交差 commitDelta 或读取失败的原因, purpose: 判断源码胶囊写什么 }
   - {id: rel.x1.title-shell, from: present.nav.canvas-title, to: present.shell, type: commands, via: 'channel:router', description: 画布标题行交给应用外壳与路由：版本胶囊的 × 导航到当前版本的路由，带上当前 level / sel, purpose: 一键回到当前版本 }
   - {id: rel.ad.issues-read, from: present.issues, to: state.desk.loading, type: commands, payload: [ds.Issue], description: 「问题」资料标签让模型源同步接手处理, purpose: 取加载后汇总的返工清单 }
-  - {id: rel.ad.version-read, from: present.version, to: state.desk.versions, type: commands, payload: [ds.DesignInfo, ds.ModelDiff], description: 版本切换与设计信息条交给版本与对比基线（desk.versions）：设计、轮次、对比基线、变更计数；对比基线与标出变更写入 toggles, purpose: 切换对比基线与标出变更 }
-  - {id: rel.ad.flow-diff, from: present.canvas.flow, to: state.desk.versions, type: queries, payload: [ds.ModelDiff], description: 视图转换与交互向版本与对比基线（desk.versions）取：节点与边的变更标记, purpose: 给节点与边标出新增与修改 }
-  - {id: rel.ad.design-read, from: present.panel.design, to: state.desk.versions, type: queries, payload: [ds.DesignInfo, ds.ModelDiff], description: 设计面板向版本与对比基线（desk.versions）取结果, purpose: 取设计信息与变更清单 }
-  - {id: rel.ad.design-act, from: present.panel.design, to: state.desk.actions, type: commands, interface: if.desk.actions, description: 设计面板交给 dispatch 与操作：变更清单点击 → revealModule / revealRelation, purpose: 从变更清单跳到实体 }
-  - {id: rel.ad.content-diff, from: present.panel.content, to: state.desk.versions, type: queries, payload: [ds.ModelDiff], description: 内容组件向版本与对比基线（desk.versions）取：新增 / 修改标记与改了哪些字段, purpose: 标出新增、修改与改动字段 }
+  - {id: rel.ad.version-read, from: present.version, to: state.desk.browse.versions, type: commands, payload: [ds.DesignInfo, ds.ModelDiff], description: 版本切换与设计信息条交给版本与对比基线（desk.versions）：设计、轮次、对比基线、变更计数；对比基线与标出变更写入 toggles, purpose: 切换对比基线与标出变更 }
+  - {id: rel.ad.flow-diff, from: present.canvas.flow, to: state.desk.browse.versions, type: queries, payload: [ds.ModelDiff], description: 视图转换与交互向版本与对比基线（desk.versions）取：节点与边的变更标记, purpose: 给节点与边标出新增与修改 }
+  - {id: rel.ad.design-read, from: present.panel.design, to: state.desk.browse.versions, type: queries, payload: [ds.DesignInfo, ds.ModelDiff], description: 设计面板向版本与对比基线（desk.versions）取结果, purpose: 取设计信息与变更清单 }
+  - {id: rel.ad.design-act, from: present.panel.design, to: state.desk.browse.actions, type: commands, interface: if.desk.actions, description: 设计面板交给 dispatch 与操作：变更清单点击 → revealModule / revealRelation, purpose: 从变更清单跳到实体 }
+  - {id: rel.ad.content-diff, from: present.panel.content, to: state.desk.browse.versions, type: queries, payload: [ds.ModelDiff], description: 内容组件向版本与对比基线（desk.versions）取：新增 / 修改标记与改了哪些字段, purpose: 标出新增、修改与改动字段 }
 
   # 呈现 → 模型（只依赖契约「类型与 Schema」，U10）
   - {id: rel.ad.crumb-name, from: present.nav.breadcrumb, to: model.types, type: queries, description: 面包屑向类型与 Schema 取：moduleName 取显示名, purpose: 取模块显示名 }
 
   # 视图状态内部与 → 模型
   - {id: rel.ad.loading-entry, from: state.desk.loading, to: model, type: queries, interface: if.model.loadModel, payload: [ds.ModelIndex, ds.Issue], description: 模型源同步向 loadModel 入口取：loadModel, purpose: 把描述原文加载成模型索引 }
-  - {id: rel.ad.loading-baselines, from: state.desk.loading, to: state.desk.versions, type: streams, pull: true, payload: [ds.ModelPayload], description: 设计版本的载荷附带设计信息与对比基线原文, purpose: 把设计信息与基线原文交给版本派生 }
-  - {id: rel.ad.versions-diff, from: state.desk.versions, to: model.diff, type: queries, interface: if.model.diffModels, payload: [ds.ModelDiff], description: 版本与对比基线（desk.versions）向版本对比取：切换对比基线或重新加载时重算, purpose: 算设计版本相对基线的差异 }
-  - {id: rel.ad.loading-keep, from: state.desk.loading, to: state.desk.actions, type: commands, interface: if.desk.actions, description: 模型源同步交给 dispatch 与操作：加载完成 → dispatch(loaded / reloaded)，层次回退由转移规则决定, purpose: 把加载结果作为动作写入状态 }
-  - {id: rel.ad.url-actions, from: state.desk.url-sync, to: state.desk.actions, type: commands, via: 'channel:callback@state.desk.url-sync', interface: if.desk.actions, description: 路由同步交给 dispatch 与操作：外部路由变化 → decode → dispatch, purpose: 把外部地址变化交给 dispatch }
-  - {id: rel.ad.actions-url, from: state.desk.actions, to: state.desk.url-sync, type: streams, payload: [ds.ViewState], description: 状态改变后写地址（router.write），地址 = encode(状态), purpose: 让地址跟上新的视图状态 }
+  - {id: rel.ad.loading-baselines, from: state.desk.loading, to: state.desk.browse.versions, type: streams, pull: true, payload: [ds.ModelPayload], description: 设计版本的载荷附带设计信息与对比基线原文, purpose: 把设计信息与基线原文交给版本派生 }
+  # ── 会话组之间的接缝（sketch-editor2）：由协调者接线 ──
+  - {id: rel.edit-browse, from: state.desk.edit, to: state.desk.browse, type: notifies, description: 编辑中的草图经回调（协调者注入的 dispatch）通知浏览组进入、退出草图和已改动（enterEdit / exitEdit / edited），视图状态跟着变, purpose: 宣告进出草图与编辑后的跟随 }
+  - {id: rel.browse-edit, from: state.desk.browse, to: state.desk.edit, type: commands, description: 重新加载后，浏览组的写入口调用编辑中的草图的 onReloaded，认出刚保存的版本，或标为已过时, purpose: 重新加载后让草图认出保存或过时 }
+  - {id: rel.browse-edit-queries, from: state.desk.browse, to: state.desk.edit, type: queries, description: 编辑状态下，浏览组向编辑中的草图要设计的索引（onReloaded 的返回值），作为当前的 index, purpose: 编辑态下取设计的索引作 index }
+  - {id: rel.projection-selection, from: state.desk.browse.projection, to: state.transition.selection, type: queries, description: 视图派生向视角与选中规则取选中的对象与选中突出（selectedOf、emphasisOf）, purpose: 取选中对象与回放中的突出 }
+  - {id: rel.ad.versions-diff, from: state.desk.browse.versions, to: model.diff, type: queries, interface: if.model.diffModels, payload: [ds.ModelDiff], description: 版本与对比基线（desk.versions）向版本对比取：切换对比基线或重新加载时重算, purpose: 算设计版本相对基线的差异 }
+  - {id: rel.ad.loading-keep, from: state.desk.loading, to: state.desk.browse.actions, type: commands, interface: if.desk.actions, description: 模型源同步交给 dispatch 与操作：加载完成 → dispatch(loaded / reloaded)，层次回退由转移规则决定, purpose: 把加载结果作为动作写入状态 }
+  - {id: rel.ad.url-actions, from: state.desk.url-sync, to: state.desk.browse.actions, type: commands, via: 'channel:callback@state.desk.url-sync', interface: if.desk.actions, description: 路由同步交给 dispatch 与操作：外部路由变化 → decode → dispatch, purpose: 把外部地址变化交给 dispatch }
+  - {id: rel.ad.actions-url, from: state.desk.browse.actions, to: state.desk.url-sync, type: streams, payload: [ds.ViewState], description: 状态改变后写地址（router.write），地址 = encode(状态), purpose: 让地址跟上新的视图状态 }
   - {id: rel.ad.actions-lca, from: state.transition.navigation, to: model.projector.hierarchy, type: queries, interface: if.model.lowestCommonAncestor, description: 导航规则向层次顺序与公共祖先取：定位关系用最近公共祖先, purpose: 定位关系时取两端最近公共祖先 }
   - id: rel.ad.projection-project
-    from: state.desk.projection
+    from: state.desk.browse.projection
     to: model.projector
     type: queries
     interface: if.model.projectLevel
@@ -594,7 +610,7 @@ relations:
     payload: [ds.ProjectOptions, ds.LevelView]
     description: 视图派生（核心与 desk.run）向 Projector 层次投影取：索引、层次或开关变化时重新投影
   - id: rel.ad.projection-layout
-    from: state.desk.projection
+    from: state.desk.browse.projection
     to: state.layout.runner
     type: queries
     mode: async
@@ -625,11 +641,11 @@ relations:
   - { id: rel.gv.ports-type-labels, from: present.panel.governance, to: present.shared, type: commands, description: 架构治理面板交给呈现共用件：治理面板经 useOpenPreview 以资料标签打开证据文件, purpose: 打开证据文件 }
   - { id: rel.ad.design-labels, from: present.panel.design, to: present.shared, type: commands, description: 设计面板交给呈现共用件：调用 intentName 显示持久草图名，经 useOpenPreview 以资料标签预览 ADR 与草图文件, purpose: 显示草图名并预览 ADR 与草图 }
   - { id: rel.ad.actor-labels, from: present.panel.actor, to: present.shared, type: commands, description: 参与者面板交给呈现共用件：经 useOpenPreview 以资料标签打开证据文件, purpose: 打开证据文件 }
-  - {id: rel.ad.nodes-act, from: present.canvas.nodes, to: state.desk.actions, type: commands, interface: if.desk.actions, description: 节点组件交给 dispatch 与操作：分支预览选这一支（chooseBranch）、步骤序号指向这一步（seek）, purpose: 从分支预览选分支、从序号指向步骤 }
-  - { id: rel.ad.port-marks-act, from: present.canvas.nodes.ports, to: state.desk.actions, type: commands, interface: if.desk.actions, description: 端口记号交给 dispatch 与操作：单击端口 select 端口（L13），单击合成的「端口 ×N」select 定义模块, purpose: 单击记号选中端口或定义模块 }
-  - {id: rel.ad.system-read, from: present.panel.system, to: state.desk.projection, type: queries, description: 系统面板向视图派生（核心与 desk.run）取：读索引、层次视图与版本, purpose: 取索引、层次视图与版本信息 }
-  - {id: rel.ad.system-act, from: present.panel.system, to: state.desk.actions, type: commands, interface: if.desk.actions, description: 系统面板交给 dispatch 与操作：选中模块或问题, purpose: 跳到选中的模块或问题 }
-  - { id: rel.ad.projection-names, from: state.desk.projection, to: model.pipeline.indexer, type: queries, description: 视图派生（核心与 desk.run）向 Indexer 取：派生场景列表时调用 triggerOf 取每个场景的触发者, purpose: 取每个场景的触发者 }
+  - {id: rel.ad.nodes-act, from: present.canvas.nodes, to: state.desk.browse.actions, type: commands, interface: if.desk.actions, description: 节点组件交给 dispatch 与操作：分支预览选这一支（chooseBranch）、步骤序号指向这一步（seek）, purpose: 从分支预览选分支、从序号指向步骤 }
+  - { id: rel.ad.port-marks-act, from: present.canvas.nodes.ports, to: state.desk.browse.actions, type: commands, interface: if.desk.actions, description: 端口记号交给 dispatch 与操作：单击端口 select 端口（L13），单击合成的「端口 ×N」select 定义模块, purpose: 单击记号选中端口或定义模块 }
+  - {id: rel.ad.system-read, from: present.panel.system, to: state.desk.browse.projection, type: queries, description: 系统面板向视图派生（核心与 desk.run）取：读索引、层次视图与版本, purpose: 取索引、层次视图与版本信息 }
+  - {id: rel.ad.system-act, from: present.panel.system, to: state.desk.browse.actions, type: commands, interface: if.desk.actions, description: 系统面板交给 dispatch 与操作：选中模块或问题, purpose: 跳到选中的模块或问题 }
+  - { id: rel.ad.projection-names, from: state.desk.browse.projection, to: model.pipeline.indexer, type: queries, description: 视图派生（核心与 desk.run）向 Indexer 取：派生场景列表时调用 triggerOf 取每个场景的触发者, purpose: 取每个场景的触发者 }
   - id: rel.pd.abandon-ask
     from: present.panel.design
     to: present.version.actions
@@ -722,7 +738,7 @@ interfaces:
     semantics: 每个项目的每个版本一份；在组件 setup 中创建，其 watch 与同步适配器随组件销毁。草图画布下核心的 index 为设计的索引（各张草图连同 system.yaml、持久草图与引用的外部模块）。
   - id: if.desk.actions
     name: DeskState 操作
-    owner: state.desk.actions
+    owner: state.desk.browse.actions
     signature: |
       dispatch(action: ViewAction): boolean                   // 唯一写入口；返回状态是否改变
       // 以下都是构造动作并 dispatch 的便捷包装

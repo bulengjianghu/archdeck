@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN">
   <head>
-    <meta name="arch-basis" content="v1 5b9fe9fbc5d29733 rel:rel.ed.edit-navigation=fb2ca7dd rel:rel.gv.url-mode=aeebf769 rel:rel.p2.url-navigation=788e0f07 state.transition#abstraction=8f9d7502 state.transition#children=bca91cfb state.transition#invariants=df23229d state.transition#responsibility=14855441 state.transition#summary=349bf794 state.transition.edit#summary=9911dcf0 state.transition.mode#summary=16d0566a state.transition.navigation#summary=a37973ba state.transition.playback#summary=69730b70 state.transition.selection#summary=c9cc5c4f state.transition.url#summary=980dd767">
+    <meta name="arch-basis" content="v1 2b8e30ad611b1c1c rel:rel.ed.edit-navigation=fb2ca7dd rel:rel.gv.url-mode=aeebf769 rel:rel.p2.url-navigation=788e0f07 state.transition#abstraction=1b8fb54d state.transition#children=e07284a6 state.transition#invariants=df23229d state.transition#responsibility=14855441 state.transition#summary=a0d36f13 state.transition.edit#summary=9911dcf0 state.transition.mode#summary=16d0566a state.transition.navigation#summary=a37973ba state.transition.playback#summary=69730b70 state.transition.selection#summary=c9cc5c4f state.transition.session#invariants=c1686788 state.transition.session#summary=335daff2 state.transition.url#summary=980dd767">
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>视图状态转移 · 规则机器</title>
@@ -24,7 +24,7 @@ svg [data-arch]:hover rect,svg [data-arch]:focus-visible rect{stroke-width:2.6}
   <body>
 
     <h1>规则机器</h1>
-    <p class="lede"><span data-arch="state.transition">视图状态转移</span>是一组纯函数：给它当前状态和一个动作，它算出下一个状态。浏览中的每一条会话规则都住在这里。</p>
+    <p class="lede"><span data-arch="state.transition">视图状态转移</span>是一组纯函数：给它当前状态和一个动作，它算出下一个状态。浏览中的每一条会话规则都住在这里；草图的编辑会话（一个值）也只经这里的编辑会话规则改变，持有和赋值留给编辑操作。</p>
 
     <h2>三进三出，全是数据</h2>
     <figure>

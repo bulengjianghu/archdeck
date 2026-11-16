@@ -224,7 +224,7 @@ layoutSequence(model: SequenceModel, structure?: PositionedView): PositionedSequ
 | 步骤 | 做什么 |
 |---|---|
 | 1. 不判定 | 一端是参与者 → `actor`；绑定的关系写了 `via` → `via`（同 K5b）；一端或其祖先是目标态 → `target`；两端文件相同（同一模块或同一宿主，K5a）→ `host` |
-| 2. 两端文件 | 模块子树的归属文件（`moduleFiles`，G4），加上它在两端最近公共祖先之下的各级祖先的直接归属文件（如 `state.desk.actions` 取 DeskState 的 `useDeskState.ts`、`inject.ts`，`state.transition.playback` 取 `transition/index.ts`）；都没有时取宿主的直接归属文件 |
+| 2. 两端文件 | 模块子树的归属文件（`moduleFiles`，G4），加上它在两端最近公共祖先之下的各级祖先的直接归属文件（如 `state.desk.browse.actions` 取 DeskState 的 `useDeskState.ts`、`inject.ts`，`state.transition.playback` 取 `transition/index.ts`）；都没有时取宿主的直接归属文件 |
 | 3. 方向 | `call` / `async`：发送方文件 → 接收方文件；`return`：接收方文件 → 发送方文件；绑定关系是 `notifies` / `streams` 时两个方向都算 |
 | 4. 候选 | 依赖方在一侧、目标在另一侧的文件依赖；经由文件是目标侧模块的入口文件（G10，`entryOf`）的也算 |
 | 5. 接口名 | 帧的接口（含 S14 继承的）的 `name` 去掉括号与泛型后是标识符时用它，否则取接口 ID 的最后一段 |
@@ -237,7 +237,7 @@ layoutSequence(model: SequenceModel, structure?: PositionedView): PositionedSequ
 
 | 位置 | 内容 |
 |---|---|
-| DeskState 证据派生 `evidence`（`src/state/desk/evidence.ts`，随代码事实与计划变化） | 打开场景时按计划算一次 `scenarioEvidence`；选中步骤的证据、场景汇总；场景列表用的各场景无证据帧数（全部场景，随事实刷新） |
+| DeskState 证据派生 `evidence`（`src/state/desk/browse/evidence.ts`，随代码事实与计划变化） | 打开场景时按计划算一次 `scenarioEvidence`；选中步骤的证据、场景汇总；场景列表用的各场景无证据帧数（全部场景，随事实刷新） |
 | Layout `layoutSequence(model, structure, evidence?)` | 每条消息的证据等级：合并的各帧有一个 `none` 即 `none`，否则有 `module` 即 `module`，否则有 `name` 即 `name`，全部不判定为 `skipped`；时序图对 `none` 在标签后加「?」 |
 | 步骤面板「代码证据」 | 在「经由接口」之后：等级与说明（按名字匹配时给出接口名；不判定时给原因）、候选列表（依赖方文件:行 → 目标，经由不同于目标时注明），单击在资料区预览并滚到该行 |
 | 场景面板「证据」 | 先 S15 的证据文件，后「按名字 a · 按依赖 b · 无证据 c · 不判定 d」 |

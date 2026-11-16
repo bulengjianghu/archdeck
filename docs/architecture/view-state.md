@@ -66,10 +66,12 @@ URL 与此一致，编码不需区分：选中步骤时只有 `step`；选中场
 
 每个项目的每个版本一份，在项目视图组件中创建并注入，生命周期随组件。
 
+**组织**（设计 sketch-editor2，负责人 2026-11-16 认可）：领域优先、领域内按角色分层。上层是 5 个各组共用的同步适配器（§4）；下层是会话，一个值一个会话组、各是它唯一的赋值处——**浏览**（`src/state/desk/browse/`，持有 `ViewState`：写入口 `actions.ts` → 派生 `projection.ts`、`run.ts` 与各领域派生）、**编辑**（`src/state/desk/edit/`，持有 `EditSession`：写入口 `commands/` → 派生 `derive.ts` / 写回 `save.ts`，§7）、**对话**（`src/state/desk/dialogue/`）。会话的值与纯转移都在状态规则（`src/state/transition/`）里。`useDeskState.ts` 只接线：组之间的接缝（进出草图、重新加载、设计索引）、工作区、设计说明与设计记录。
+
 | 职责 | 内容 |
 |---|---|
 | 持有 | `ViewState`（`shallowRef`）、加载后的模型索引与问题、设计信息与对比基线索引、源码清单 `SourcePayload` |
-| 唯一写入口 | `dispatch(action)`：`transition(state, action, ctx)` 得到新状态与历史标注，写入；对外的操作都是构造动作并 dispatch 的包装 |
+| 唯一写入口 | 浏览组的 `dispatch(action)`（`desk/browse/actions.ts`）：`transition(state, action, ctx)` 得到新状态与历史标注，写入；对外的操作都是构造动作并 dispatch 的包装 |
 | 派生（`computed`，调用纯函数） | 选中 `selectedOf`（V2）与选中突出 `emphasisOf`（R15、R16，泳道取自时序模型的 `lanesOf`）与调用返回配对 `pairReturns`（F7）；路线 `routeOf`（F6f）；层次视图 `projectLevel`（运行视角下为舞台视图：不受显示开关影响并补齐场景端点，L9、P12）；打开场景时：回放计划 → 回放路径 → 本层帧投影与可见消息 → 时序模型 → 时序图坐标，以及步骤大纲 `outlineScenario` 与参与模块 `scenarioModules`（导航树用，T5、T6）；视角；选中对象（非步骤、非场景）的参与信息；设计版本的差异 `diffModels` 与基线漂移；源码：归属 `assignFiles`、目录树 `fileTree`、选中模块的文件 / 入口、选中文件的归属模块与本层投影 `fileNodes`（G14）、归属警告 `sourceIssues`（只在当前版本并入问题列表，G9）；架构治理：治理报告 `governanceReport`、交互视角开关开启时的本层投影 `levelFacts`（K9、Y4）、门禁错误 `gateIssues`（并入问题列表，U9）、选中叠加线的 `depsBetween`（K10）、拦截摘要 `summarizeLedger`（Q4）；人确认层：各模块的确认状态与差异 `reviewStates`、范围与计数（Z3–Z5） |
 | 外界同步 | 交给四个同步适配器（§4） |
 | 对外的形状 | 核心平铺：视图状态与直接推出的层次、选中、视角、开关、层次视图与坐标、`playback`，以及全部操作；领域派生分四组，代码在 `src/state/desk/`（ADR-0013）：`desk.run` 运行视角、`desk.files` 源码、`desk.versions` 设计版本、提交版本与对比、`desk.facts` 架构治理（ADR-0015）、`desk.review` 人确认层（Z） |
@@ -218,12 +220,12 @@ keyIntent(state, index, key: 'Escape' | 'Backspace'): ViewAction | 'leave' | nul
 | 状态 | 在哪 | 为什么 |
 |---|---|---|
 | 正在编辑什么 `editing: SketchTarget \| null`（`{ kind: 'design'; design }` 或 `{ kind: 'persistent'; id }`）；层次 `levelId` 为当前张的挂载点（根挂载为系统根） | 视图状态 `ViewState` | 与视角、文件选中互斥，要和它们在同一个值里由转移函数约束；下钻与面包屑只换层次（`openSketch`，不进浏览器历史）；不进 URL |
-| 编辑会话 `EditSession`：一个设计的全部草图（文件里读到的与会话里推出的）、各文件读取时的指纹、当前张、一条设计级撤销栈、已过时 | DeskState 的 `edit` 组 | 一次编辑会话的内容，与浏览的层次、选中只经「影响」相互作用；不进 URL，换成命令行也不需要（原则 3） |
+| 编辑会话 `EditSession`：一个设计的全部草图（文件里读到的与会话里推出的）、各文件读取时的指纹、当前张、一条设计级撤销栈、已过时 | DeskState 的 `edit` 组：由写入口编辑操作（`desk/edit/commands/`）持有并唯一赋值（X45），值的类型与纯转移在状态规则 `transition/session.ts`、`transition/rounds.ts` | 一次编辑会话的内容，与浏览的层次、选中只经「影响」相互作用；不进 URL，换成命令行也不需要（原则 3） |
 
 - **会话规则**（`transition/edit.ts`）：`enterEdit { target, level }` / `exitEdit`（退出回到进入草图之前的版本由呈现层经路由完成，#20b）与互斥（X7a：其下打开场景、模型画布的层次导航、选中文件 / 依赖线 / 耦合线 / 聚合边、打开代码事实与演化叠加为无效动作）；`openSketch { level }`（下钻与面包屑切张）；`edited { effects, previousPath, level }`——改名（含前缀级联）换成新 ID、删除清空选中、新建 / 合并 / 拆分选中结果、撤销到别的张时层次跟过去（X7h、X7g）；`leaveGuard(脏) → 放行 / 需要确认`。信息条「退出」有未保存改动时三选保存 / 放弃 / 取消；切换版本、回项目列表、浏览器前进后退同样三选（X7a）；关闭页面受 `beforeunload` 限制为浏览器的两选确认。
-- **编辑会话的纯函数**（`desk/edit/session.ts`）：`begin(target, id, 读到的各张与指纹)`、`open(mount)`（下一层草图不存在时按「基线子树 + 血缘」推出，X18；不进撤销栈，推出且未改动的不算脏）、`apply(ops)`（调用模型层 `applyDesignEdit(草图集合, op, ctx)`，几个操作原子地成一步，记前后的文档与当前张）、`splitImpact(op)`（拆分前的二次确认范围，不改会话：随原模块删掉的下一层草图与模块数，下一层还没出现时按基线推出计入，X7k）、`renameImpact(op)`（表单改 ID 提交前的影响，不改会话：试算设计级改名，列后代数、关系数、随之改名的下一层草图、当前版本里的引用；`renameHasImpact` 为假时直接应用，X7d）、`undo` / `redo`（深度上限 200）、`saved`、`reloaded`、`replay`、`discard`。「脏」= 任一张与读取时不同（推出的与此刻推出的结果比结构、与出现时比位置，X20）。
+- **编辑会话的纯函数**（`transition/session.ts`）：`begin(target, id, 读到的各张与指纹)`、`open(mount)`（下一层草图不存在时按「基线子树 + 血缘」推出，X18；不进撤销栈，推出且未改动的不算脏）、`apply(ops)`（调用模型层 `applyDesignEdit(草图集合, op, ctx)`，几个操作原子地成一步，记前后的文档与当前张）、`splitImpact(op)`（拆分前的二次确认范围，不改会话：随原模块删掉的下一层草图与模块数，下一层还没出现时按基线推出计入，X7k）、`renameImpact(op)`（表单改 ID 提交前的影响，不改会话：试算设计级改名，列后代数、关系数、随之改名的下一层草图、当前版本里的引用；`renameHasImpact` 为假时直接应用，X7d）、`undo` / `redo`（深度上限 200）、`saved`、`reloaded`、`replay`、`discard`。「脏」= 任一张与读取时不同（推出的与此刻推出的结果比结构、与出现时比位置，X20）。
 - **派生**（`desk/edit/derive.ts`）：设计的索引（各张草图序列化后与 `system.yaml`、持久草图、引用的外部模块一起加载，作为草图画布下 DeskState 的 `index`）；当前张的画布数据（草图布局 `sketchScene`：模块、根草图的层带、由关系派生并折叠的引用节点——非根草图按所属层成列、带框线与中心区，层的顺序与模块所属的层取设计的索引，X22——直线边，本层模块的位置取草图 `layout`，没有时按中心区的可用区域网格布局一次、不写回，X15、X19、X21；「隐藏外部引用」是编辑分组里只在会话里的开关 `hideReferences`，只影响画布数据；画布的可用区域 `area` 由草图画布用 ResizeObserver 量出、经 `setArea` 写入编辑分组，也只在会话里，X22）；各张的两级校验（X14）、待重连（X16）、超七（X13）；两个对比（相对基线 / 相对当前版本，本张与全设计，X17；持久草图只有相对当前版本，即偏差、同 `sketchCheck`；另派生交给 AI 时的改动摘要 `handoff`，对象为去掉它贡献后的当前版本，只进「说明」、不进计数）；脏、能否撤销 / 重做、面包屑。
-- **同步**（`desk/edit/save.ts`）：保存整个设计，经注入的 `ModelWriter.saveDesignSketches` 一次发出改过的草图与各自指纹（推出且改过的为新文件、级联改名的带 `renamedFrom`、删掉的列入 `removed`），写前丢掉没有关系的引用并列出（X19）；只拦格式错误；409 → 已过时，可重新加载并重放（X7i）；持久草图走单张写回。`saveAndHandToAi` = 没有格式错误与语义提示时先保存、重新读入，再取载荷里的指令（X20）。
+- **写回**（`desk/edit/save.ts`）：只被编辑操作调用，把写入结果（写了哪些与新指纹、冲突、校验失败）交还它，自己不给会话赋值——写后会话由编辑操作经 `afterSave` / `markStale` 算出并赋值（X45）。保存整个设计，经注入的 `ModelWriter.saveDesignSketches` 一次发出改过的草图与各自指纹（推出且改过的为新文件、级联改名的带 `renamedFrom`、删掉的列入 `removed`），写前丢掉没有关系的引用并列出（X19）；只拦格式错误；409 → 已过时，可重新加载并重放（X7i）；持久草图走单张写回。`saveAndHandToAi` = 没有格式错误与语义提示时先保存、重新读入，再取载荷里的指令（X20）。
 
 ```ts
 interface EditSession {
