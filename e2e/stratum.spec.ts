@@ -29,11 +29,11 @@ test('DL-44 AI 用 setStratum 给新框指定层：保存后草图文件写进�
   test.setTimeout(90_000)
   const { restore, dir } = await sketchOn(page, 'zz-e2e-w4-stratum-ai', { goal: '波 4 T4.R' })
   try {
-    await round(page, '#stratum-add 加一个运行派生，放进派生层')
+    await round(page, '#stratum-add 加一个运行派生，放进会话层')
     await expect(graphNode(page, NEW)).toBeVisible()
     await save(page)
     const text = fs.readFileSync(`${dir}/sketches/state.desk.yaml`, 'utf8')
-    expect(text).toMatch(/- id: derive[\s\S]*?- state\.desk\.run-derive/)
+    expect(text).toMatch(/- id: session[\s\S]*?- state\.desk\.run-derive/)
     await bar(page).getByRole('button', { name: '认可', exact: true }).click()
     await expect(page.getByTestId('accept-dialog')).toBeVisible()
     await expect(page.getByTestId('accept-dialog').getByTestId('accept-item')).toContainText('运行派生')
@@ -57,8 +57,8 @@ test('DL-44 没指定层时认可被拦并提示去「层」里指定；人在�
     // X42（第二十四轮 R7）：层是分段按钮
     const sel = page.locator('[data-name="module-stratum"]')
     await expect(sel).toHaveAttribute('data-value', '')
-    await sel.locator('[data-value="derive"]').click()
-    await expect(sel).toHaveAttribute('data-value', 'derive')
+    await sel.locator('[data-value="session"]').click()
+    await expect(sel).toHaveAttribute('data-value', 'session')
     await save(page)
     await bar(page).getByRole('button', { name: '认可', exact: true }).click()
     await expect(page.getByTestId('accept-dialog')).toBeVisible()
@@ -67,19 +67,19 @@ test('DL-44 没指定层时认可被拦并提示去「层」里指定；人在�
   }
 })
 
-test('X31（第二十三轮补丁 C24）：DeskState 的草图按分层画层带；没指定层的新框在「未归层」带；拖进「派生」带 = 换层（一步，未归层带随之消失）', async ({
+test('X31（第二十三轮补丁 C24）：DeskState 的草图按分层画层带；没指定层的新框在「未归层」带；拖进「会话」带 = 换层（一步，未归层带随之消失）', async ({
   page,
 }) => {
   test.setTimeout(90_000)
   const { restore } = await sketchOn(page, 'zz-e2e-c24-band', { goal: '补丁 C24' })
   try {
     const band = (id: string) => page.locator(`[data-testid="sketch-stratum"][data-stratum="${id}"]`)
-    await expect(band('derive')).toBeVisible({ timeout: LOAD_BUDGET })
+    await expect(band('session')).toBeVisible({ timeout: LOAD_BUDGET })
     await round(page, '#stratum-bare 加一个运行派生')
     await expect(band('')).toContainText('未归层')
     await expect(band('')).toContainText('1 个')
-    // 落点取派生带的带头一行（没有模块，不会落成降级）
-    const t = (await band('derive').boundingBox())!
+    // 落点取会话带的带头一行（没有模块，不会落成降级）
+    const t = (await band('session').boundingBox())!
     const b = (await graphNode(page, NEW).locator('.name').boundingBox())!
     await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2)
     await page.mouse.down()
@@ -88,7 +88,7 @@ test('X31（第二十三轮补丁 C24）：DeskState 的草图按分层画层带
     await expect(band('')).toHaveCount(0)
     await graphNode(page, NEW).locator('.name').click()
     await openSketchPanel(page)
-    await expect(page.locator('[data-name="module-stratum"]')).toHaveAttribute('data-value', 'derive')
+    await expect(page.locator('[data-name="module-stratum"]')).toHaveAttribute('data-value', 'session')
   } finally {
     await restore()
   }
