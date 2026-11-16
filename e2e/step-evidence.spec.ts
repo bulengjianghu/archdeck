@@ -2,7 +2,7 @@
 import { expect, test } from '@playwright/test'
 import { activeTab, openCheckList, openDesk } from './helpers'
 
-test('单步到 transition(openScenario)：面板按名字匹配到 useDeskState.ts 的一行，单击在资料区预览并滚到该行', async ({ page }) => {
+test('单步到 transition(openScenario)：面板按名字匹配到 desk/browse/actions.ts 的一行，单击在资料区预览并滚到该行', async ({ page }) => {
   await openDesk(page, '/p/h5p-arch-desk?sc=sc.open-and-play')
   // 从开头单步，直到选中 transition(openScenario) 那一步
   // LY-7、LY-13b：步骤的名称在主语条
@@ -20,16 +20,16 @@ test('单步到 transition(openScenario)：面板按名字匹配到 useDeskState
   await expect(chain.locator('.link-interaction')).toContainText('交互')
   await expect(chain.locator('.link-interaction .verdict')).toHaveText('齐全')
   await expect(chain.locator('.link-carrier')).toContainText('直接：各段都接到元素')
-  await expect(chain.locator('.link-segment').first()).toContainText(/useDeskState\.ts:\d+/)
+  await expect(chain.locator('.link-segment').first()).toContainText(/actions\.ts:\d+/)
   await expect(chain.locator('.link-dependency')).toHaveCount(0)
   await expect(section.locator('.evidence-level .badge')).toHaveText('按名字匹配')
   await expect(section).toContainText('导入名含接口名「transition」')
-  const candidate = section.locator('.candidates').getByRole('button', { name: /^src\/state\/useDeskState\.ts:\d+$/ })
+  const candidate = section.locator('.candidates').getByRole('button', { name: /^src\/state\/desk\/browse\/actions\.ts:\d+$/ })
   await expect(candidate).toHaveCount(1)
   const line = Number((await candidate.textContent())!.split(':')[1])
 
   await candidate.click()
-  await expect(activeTab(page, 0)).toContainText('useDeskState.ts')
+  await expect(activeTab(page, 0)).toContainText('actions.ts')
   // 全量并行跑时首次读源码与加载语法可能超过 10s，留足余量
   const target = page.locator('.source-view .line.target')
   await expect(target).toHaveCount(1, { timeout: 20_000 })

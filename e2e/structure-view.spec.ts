@@ -200,7 +200,8 @@ test('C6、L20（ADR-0036）：节点角标「表面 W」；选中模块展开�
 })
 
 test('L20②（ADR-0036）：选中 A 再换选中 B，节点 bbox 不变', async ({ page }) => {
-  await openDesk(page, '/p/h5p-arch-desk?level=state&v=s&sel=m:state.desk')
+  // sketch-editor2 之后 h5p-arch-desk 的视图状态层声明了「外壳 / 纯核心」，DeskState 画成层带、跨层束收成角标；改用 h5player 未分层的基础设施层
+  await openDesk(page, '/p/h5player?level=infra&v=s&sel=m:infra.framework')
   await openPanel(page) // 抽屉缺省收起（第二十轮 §4）
   await expect(page.locator('[data-testid="surface-marks"]').first()).toBeAttached()
   const boxes = () =>
@@ -214,7 +215,9 @@ test('L20②（ADR-0036）：选中 A 再换选中 B，节点 bbox 不变', asyn
       ]),
     )
   const a = await boxes()
-  const other = (await page.locator('.vue-flow__node-module').evaluateAll(els => els.map(n => n.getAttribute('data-id')!))).find(id => id !== 'state.desk')!
+  const other = (await page.locator('.vue-flow__node-module').evaluateAll(els => els.map(n => n.getAttribute('data-id')!))).find(
+    id => id !== 'infra.framework',
+  )!
   // 按依赖分层（L28）后节点可能落在右上角的图例之下：先收起面板再点
   const display = page.locator('.display .head-btn[aria-expanded="true"]')
   if (await display.isVisible()) await display.click()
@@ -297,9 +300,10 @@ test('§6.22、L16（ADR-0035）：结构视角的依赖全部虚线，形态只
 })
 
 test('L20②（ADR-0036 返工）：同一束散开到几个点，分叉后的线两两没有重合线段、都带箭头', async ({ page }) => {
-  await openDesk(page, '/p/h5p-arch-desk?level=state&v=s&sel=m:state.transition')
+  // sketch-editor2 之后 h5p-arch-desk 的视图状态层分层、DeskState → 状态规则成了跨层束（角标）；改用 h5player 基础设施层里启动 → 框架的一束
+  await openDesk(page, '/p/h5player?level=infra&v=s&sel=m:infra.framework')
   await openPanel(page) // 抽屉缺省收起（第二十轮 §4）
-  const lines = page.locator('.vue-flow__edge-dep[data-id^="el:state.desk->state.transition:"]')
+  const lines = page.locator('.vue-flow__edge-dep[data-id^="el:infra.bootstrap->infra.framework:"]')
   await expect(lines.first()).toBeAttached()
   const all = await lines.evaluateAll(gs =>
     gs.map(g => {

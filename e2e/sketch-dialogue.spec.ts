@@ -73,7 +73,7 @@ test('用例 2、5：合并一轮——标色打号、提议卡「按当前描�
   test.setTimeout(120_000)
   const { restore } = await sketchOn(page, 'zz-e2e-w2-merge')
   try {
-    const card = await round(page, '#merge 把 edit 与 versions 合并为编辑会话')
+    const card = await round(page, '#merge 把 edit 与 browse 合并为编辑会话')
     await expect(graphNode(page, 'state.desk.session')).toBeVisible()
     await expect(graphNode(page, 'state.desk.edit')).toHaveCount(0)
     await expect(card.getByTestId('proposal-number')).toHaveText(['#1'])
@@ -92,14 +92,14 @@ test('用例 2、5：合并一轮——标色打号、提议卡「按当前描�
     // 第二、三轮：新增运行派生、改 ID writer → persist；人再删一个（删除项）
     await round(page, '#add 加一个运行派生')
     await round(page, '#rename writer 改名')
-    await graphNode(page, 'state.desk.legend').locator('.name').click({ button: 'right' })
+    await graphNode(page, 'state.desk.source-sync').locator('.name').click({ button: 'right' })
     await page.getByRole('menuitem', { name: '删除' }).click()
     // 有连带删除的关系时二次确认（X7e）
     await page
-      .getByRole('dialog', { name: /删除 state\.desk\.legend/ })
+      .getByRole('dialog', { name: /删除 state\.desk\.source-sync/ })
       .getByRole('button', { name: '删除' })
       .click()
-    await expect(graphNode(page, 'state.desk.legend')).toHaveCount(0)
+    await expect(graphNode(page, 'state.desk.source-sync')).toHaveCount(0)
     const tab = await openChanges(page)
     await expect(rows(page)).toHaveCount(4)
     // 重做得新号（#1 撤回后留空）：合并现在是 #2
@@ -179,7 +179,7 @@ test('用例 6、DL-26：第 3 轮之后撤回第 1 轮——第 1 轮碰过的�
       .click()
     await expect(graphNode(page, 'state.desk.session')).toHaveCount(0)
     await expect(graphNode(page, 'state.desk.edit')).toBeVisible()
-    await expect(graphNode(page, 'state.desk.versions')).toBeVisible()
+    await expect(graphNode(page, 'state.desk.browse')).toBeVisible()
     await expect(graphNode(page, 'state.desk.derived')).toBeVisible()
     await expect(first.getByTestId('withdraw-round')).toHaveText('本轮已撤回')
   } finally {
@@ -212,16 +212,17 @@ test('用例 8、DL-30、DL-6：起点与模型画布同一层的摆法一致；
   // 模型画布上 DeskState 那一层的相对位置
   await openDesk(page, '/p/h5p-arch-desk?level=state.desk')
   const model = async (id: string) => (await graphNode(page, id).boundingBox())!
-  const [m1, m2] = [await model('state.desk.loading'), await model('state.desk.projection')]
+  const [m1, m2] = [await model('state.desk.loading'), await model('state.desk.browse')]
   const { restore } = await sketchOn(page, 'zz-e2e-w2-start')
   try {
-    await expect.poll(async () => Object.keys(await shown(page)).length).toBeGreaterThan(10)
+    // sketch-editor2：DeskState 一层 8 个模块（原 14 个）
+    await expect.poll(async () => Object.keys(await shown(page)).length).toBeGreaterThanOrEqual(8)
     // 起点算好（异步）后与模型画布同向：左右、上下的先后一致
     await expect
       .poll(async () => {
         const s = await shown(page)
         const a = s['state.desk.loading']
-        const b = s['state.desk.projection']
+        const b = s['state.desk.browse']
         return [Math.sign(Math.round(b.x - a.x)), Math.sign(Math.round(b.y - a.y))]
       })
       .toEqual([Math.sign(Math.round(m2.x - m1.x)), Math.sign(Math.round(m2.y - m1.y))])
@@ -296,7 +297,8 @@ test('DL-72 改 / 问合一、DL-21：提问只回答不改图；AI 想挪已有
 test('收尾 S3（DL-51）：草图里 AI 改一轮、保存后真的重新加载——提议卡的结果随转录落盘，恢复后仍显示动了哪几号、牵动谁', async ({ page }) => {
   test.setTimeout(120_000)
   const design = 'zz-e2e-s3-reload'
-  const { restore, dir } = await sketchOn(page, design, { mount: 'state.desk.edit' })
+  // sketch-editor2 之后编辑组声明了分层、会话降到状态规则：改挂未分层、带 session 的状态规则（#approval-add 连到 <挂载点>.session）
+  const { restore, dir } = await sketchOn(page, design, { mount: 'state.transition' })
   try {
     const card = await round(page, '#approval-add 加一个认可')
     const numbers = await card.getByTestId('proposal-number').allInnerTexts()

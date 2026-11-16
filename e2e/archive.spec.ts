@@ -1,5 +1,5 @@
 /**
- * 归档闭环（第二十一轮波 4 T4.1，07 §12 用例 11、12，DL-46–DL-50）：挂在 state.desk.edit 上的临时设计，假 agent 加框、认可，
+ * 归档闭环（第二十一轮波 4 T4.1，07 §12 用例 11、12，DL-46–DL-50）：挂在 state.transition 上的临时设计（sketch-editor2 之后编辑组声明了分层，改挂未分层的状态规则），假 agent 加框、认可，
  * 用直接写一份描述代替「重新生成当前版本」；结束后删掉设计、临时描述，撤销确认记录、指纹与拦截记录里的痕迹。
  */
 import fs from 'node:fs'
@@ -38,15 +38,15 @@ async function accept(page: Page) {
 const openChanges = (page: Page) => openChangesTab(page)
 const archiveBtn = (page: Page) => bar(page).getByRole('button', { name: '归档', exact: true })
 const MOD = (id: string, name: string) =>
-  `  - { id: state.desk.edit.${id}, name: ${name}, parent: state.desk.edit, responsibility: E2E 临时, summary: E2E 临时 }\n`
+  `  - { id: state.transition.${id}, name: ${name}, parent: state.transition, responsibility: E2E 临时, summary: E2E 临时 }\n`
 const REL = (id: string) =>
-  `relations:\n  - { id: rel.e2e-${id}, from: state.desk.edit.${id}, to: state.desk.edit.session, type: queries, description: 读编辑会话, purpose: E2E }\n`
+  `relations:\n  - { id: rel.e2e-${id}, from: state.transition.${id}, to: state.transition.session, type: queries, description: 读编辑会话, purpose: E2E }\n`
 
 test('用例 11：认可后在文件里手改草图——「归档」灰、三关提示「草图自认可后已改动」，直接请求归档也被拒', async ({ page }) => {
   test.setTimeout(120_000)
   const design = 'zz-e2e-w4-drift'
   const regenerated = path.join(PROJECT, 'modules/zz-e2e-w4-drift.yaml')
-  const { restore, dir } = await sketchOn(page, design, { mount: 'state.desk.edit', extra: [regenerated], goal: '波 4 用例 11' })
+  const { restore, dir } = await sketchOn(page, design, { mount: 'state.transition', extra: [regenerated], goal: '波 4 用例 11' })
   try {
     await round(page, '#archive-one 加一个核对')
     await save(page)
@@ -56,7 +56,7 @@ test('用例 11：认可后在文件里手改草图——「归档」灰、三�
     fs.writeFileSync(regenerated, `modules:\n${MOD('w4-drift', '核对')}${REL('w4-drift')}`)
     await expect(tab.getByTestId('task-state')).toHaveText(['✓'], { timeout: 20_000 })
     // 手改草图文件（认可之后、在架构台之外）
-    const file = path.join(dir, 'sketches/state.desk.edit.yaml')
+    const file = path.join(dir, 'sketches/state.transition.yaml')
     fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('name: 核对', 'name: 核对（手改）'))
     await expect(tab.getByTestId('task-gate-why')).toContainText('草图自认可后已改动', { timeout: 20_000 })
     await expect(tab.locator('[data-gate="drift"]')).toHaveClass(/bad/)
@@ -79,7 +79,7 @@ test('用例 12：改一半——不点按钮 ✓ 与待做、待做在前、归
   const regenerated = path.join(PROJECT, 'modules/zz-e2e-w4-archive.yaml')
   const owned0 = fs.readFileSync(OWNED, 'utf8')
   const reviewed0 = fs.existsSync(REVIEWED) ? fs.readFileSync(REVIEWED, 'utf8') : null
-  const { restore, dir, yaml } = await sketchOn(page, design, { mount: 'state.desk.edit', extra: [regenerated], goal: '波 4 用例 12' })
+  const { restore, dir, yaml } = await sketchOn(page, design, { mount: 'state.transition', extra: [regenerated], goal: '波 4 用例 12' })
   try {
     // 先问一句、存为设计说明（归档后要还能开）；草图里「改 / 问」合一（DL-72），假 agent 按 #normal 回问答卡
     await say(page, '#normal 这一层为什么这样分？')
@@ -112,7 +112,7 @@ test('用例 12：改一半——不点按钮 ✓ 与待做、待做在前、归
     await expect(dlg.getByTestId('archive-gates').locator('.pass')).toHaveCount(3)
     // 同期别的用例也在改当前版本的描述：落在本设计覆盖外、估算外的单列一句（DL-49 三组）
     await expect(dlg.getByTestId('archive-gap-line')).toHaveText(/^认可时估牵动 (\d+|新) · 实际改了 \d+（其中新加 2）( · 另有同期其他改动 \d+)?$/)
-    // 收尾 S2：认可以来的改动分三组——本设计覆盖的（挂载点 state.desk.edit 之下新加的两个）、估算闭包内的、同期其他改动
+    // 收尾 S2：认可以来的改动分三组——本设计覆盖的（挂载点 state.transition 之下新加的两个）、估算闭包内的、同期其他改动
     const groups = dlg.getByTestId('archive-groups')
     await expect(groups.locator('li')).toHaveCount(3)
     await expect(groups.locator('[data-group="covered"]')).toContainText(/本设计覆盖的.*认可.*归档|本设计覆盖的.*归档.*认可/)
@@ -125,7 +125,7 @@ test('用例 12：改一半——不点按钮 ✓ 与待做、待做在前、归
     expect(yaml()).toMatch(/status: implemented/)
     // 确认层：草图覆盖的模块「已确认」，来源 sketch:<设计>
     const rec = fs.readFileSync(REVIEWED, 'utf8')
-    expect(rec).toMatch(new RegExp(`module: state\\.desk\\.edit\\.w4-accept[\\s\\S]*?source: sketch:${design}`))
+    expect(rec).toMatch(new RegExp(`module: state\\.transition\\.w4-accept[\\s\\S]*?source: sketch:${design}`))
     // 归档后的设计里：真的重新加载页面（内存里的会话没了），对话从设计目录恢复（DL-51：只问、两轮都在、「改」的一轮恢复成提议卡）与设计说明仍可开
     await page.reload()
     await openDesk(page, `/p/h5p-arch-desk/d/${design}/sketch`)

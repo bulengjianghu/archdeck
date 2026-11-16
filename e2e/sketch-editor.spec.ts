@@ -112,7 +112,7 @@ async function designHere(page: Page, layer: string, id: string) {
   await page.getByRole('menuitem', { name: '在此设计' }).click()
 }
 
-test('SK-14–SK-19 主路径：导航树右键「在此设计」→ 对话框 → 底稿 14 个模块与折叠引用、引用按层成列、隐藏外部引用（X22）→ 合并两个 → 拖位置 → 连关系 → 父模块原则 → 保存 → 文件含 mount / abstraction / layout / from → 刷新原样 → 面板两个核验数与清单 → 拆分前二次确认（X7k）→ 拖出挂载点框 = 升级（X22）', async ({
+test('SK-14–SK-19 主路径：导航树右键「在此设计」→ 对话框 → 底稿 8 个模块与折叠引用、引用按层成列、隐藏外部引用（X22）→ 合并两个 → 拖位置 → 连关系 → 父模块原则 → 保存 → 文件含 mount / abstraction / layout / from → 刷新原样 → 面板两个核验数与清单 → 拆分前二次确认（X7k）→ 拖出挂载点框 = 升级（X22）', async ({
   page,
 }) => {
   const box = sandbox('zz-e2e-sketch')
@@ -131,12 +131,12 @@ test('SK-14–SK-19 主路径：导航树右键「在此设计」→ 对话框 �
     await expect(page.locator('.info-bar .name')).toHaveText('E2E 草图')
     await expect(saveButton(page)).toBeVisible()
 
-    // 基线 = 仓库 HEAD；底稿：挂载点 DeskState 的一层从基线复制（14 个，波 3 G14 起含 state.desk.legend），不带职责文字；不写初始布局（X22：画布按中心区宽度排一次）
+    // 基线 = 仓库 HEAD；底稿：挂载点 DeskState 的一层从基线复制（8 个：5 个同步适配器与浏览、编辑、对话三个会话组，sketch-editor2），不带职责文字；不写初始布局（X22：画布按中心区宽度排一次）
     expect(parse(fs.readFileSync(path.join(box.dir, 'design.yaml'), 'utf8')).design.base.commit).toBe(HEAD())
     const seed = sketchFile(box.dir, 'state.desk')
     expect(seed).toMatchObject({ id: 'zz-e2e-sketch', mount: 'state.desk' })
     const ids: string[] = seed.modules.map((m: { id: string }) => m.id)
-    expect(ids).toHaveLength(14)
+    expect(ids).toHaveLength(8)
     expect(seed.modules.every((m: { responsibility?: string }) => !m.responsibility)).toBe(true)
     expect(seed.layout).toBeUndefined()
     for (const id of ids) await expect(graphNode(page, id)).toBeVisible()
@@ -145,7 +145,8 @@ test('SK-14–SK-19 主路径：导航树右键「在此设计」→ 对话框 �
     const ends = new Set<string>((seed.relations as { from: string; to: string }[]).flatMap(r => [r.from, r.to]).filter(x => !ids.includes(x)))
     const refs = page.locator('.sk-ref')
     await expect(refs.first()).toBeVisible()
-    expect(await refs.count()).toBeLessThan(ends.size)
+    // sketch-editor2 之后这一层的 9 个外部端点恰好各折成一个引用（没有两个落进同一个父模块），只能断言不多于端点
+    expect(await refs.count()).toBeLessThanOrEqual(ends.size)
     // ADR-0052：接到模型层入口的关系端点是 model 自身（撤掉门面模块），折叠后的引用至多到第二级
     for (const r of await refs.evaluateAll(els => els.map(e => e.closest('.vue-flow__node')!.getAttribute('data-id')!)))
       expect(r.split('.').length).toBeLessThanOrEqual(2)
@@ -162,7 +163,7 @@ test('SK-14–SK-19 主路径：导航树右键「在此设计」→ 对话框 �
     expect(presentCol.x + presentCol.width).toBeLessThanOrEqual(center.x)
     expect(sameCol.x).toBeGreaterThanOrEqual(center.x + center.width)
     expect(modelCol.x).toBeGreaterThan(sameCol.x)
-    expect(await graphNode(page, 'present.panel').evaluate(el => el.classList.contains('draggable'))).toBe(false)
+    expect(await graphNode(page, 'present.desk-view').evaluate(el => el.classList.contains('draggable'))).toBe(false)
     // X22：隐藏外部引用——引用列与引用线都不画，中心区占满；再点恢复；不改草图
     await page.getByRole('button', { name: '隐藏外部引用' }).click()
     await expect(refs).toHaveCount(0)

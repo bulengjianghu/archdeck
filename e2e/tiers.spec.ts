@@ -49,16 +49,19 @@ test('ADR-0052：本项目「模型层」声明四层（层是分类、不占级
   }).toPass({ timeout: 90_000 })
 })
 
-test('ST-1、K21：DeskState 声明了三层（同步适配器 → 写入口 → 派生）——分层总览、不算依赖深度；选中后面板「拆分信号」列出不占文件的子模块', async ({ page }) => {
+test('ST-1、K21：DeskState 声明了两层（同步适配器 → 会话，sketch-editor2）——分层总览、不算依赖深度；选中后面板「拆分信号」列出不占文件的子模块', async ({
+  page,
+}) => {
   await openDesk(page, '/p/h5p-arch-desk?level=state.desk')
   await openPanel(page) // 抽屉缺省收起（第二十轮 §4）
-  for (const id of ['s:state.desk/sync', 's:state.desk/write', 's:state.desk/derive']) await expect(graphNode(page, id)).toBeVisible()
+  for (const id of ['s:state.desk/sync', 's:state.desk/session']) await expect(graphNode(page, id)).toBeVisible()
   await expect(page.getByTestId('tier-hint')).toHaveCount(0)
   await expect(page.locator('.vue-flow__node[data-id^="tier:"]')).toHaveCount(0)
   // 单击多成员层的带选中层（V2，sel=s:），面板为层面板
-  await graphNode(page, 's:state.desk/derive').click({ position: { x: 40, y: 12 } })
-  await expect(page.getByTestId('stratum-panel')).toContainText('只读状态与模型')
-  await openDesk(page, '/p/h5p-arch-desk?level=state&sel=m:state.desk')
+  await graphNode(page, 's:state.desk/session').click({ position: { x: 40, y: 12 } })
+  await expect(page.getByTestId('stratum-panel')).toContainText('持有一个状态值')
+  // sketch-editor2 之后 dispatch 与操作有了自己的文件，DeskState 下不再有不占文件的子模块；「不占文件」改看编辑规则（进入退出、跟随两个概念子模块）
+  await openDesk(page, '/p/h5p-arch-desk?level=state.transition&sel=m:state.transition.edit')
   // LY-13：「拆分信号」是核对卡的清单（核对标签）；openCheckList 一并展开证据与清单
   await openCheckList(page)
   const split = page.getByTestId('split-signals')
@@ -66,7 +69,9 @@ test('ST-1、K21：DeskState 声明了三层（同步适配器 → 写入口 →
   await split.getByRole('button', { name: /^▸ 拆分信号/ }).click()
   await expect(split).toContainText('不占文件')
   // 声明了分层的层次只查向上的线（K22），不再报「有交互、没有值依赖」（K21③ 只对普通层次）
-  await expect(split).not.toContainText('有交互、没有值依赖')
+  await openDesk(page, '/p/h5p-arch-desk?level=state&sel=m:state.desk')
+  await openCheckList(page)
+  await expect(page.locator('[data-region="views"]')).not.toContainText('有交互、没有值依赖')
 })
 
 test('K22：h5player「MUs 媒体单元」缓冲 → 校正器向上，面板写明是控制反转', async ({ page }) => {

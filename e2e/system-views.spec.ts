@@ -211,7 +211,8 @@ test('LY-15、I1：视图里悬停模块引用，画布提示它的位置（悬�
 })
 
 test('LY-13：描述没有身份卡与核对卡（名称只在主语条），核对只放核对卡；系统与层的核对先给汇总', async ({ page }) => {
-  await openDesk(page, '/p/h5p-arch-desk?level=state&sel=m:state.desk')
+  // sketch-editor2：DeskState 成了视图状态层的单成员层（层的核对先给汇总），普通模块改用状态规则
+  await openDesk(page, '/p/h5p-arch-desk?level=state&sel=m:state.transition')
   await page.locator('[data-region="views"] [data-view-tab="description"] .lbl').click()
   const desc = views(page).locator('.panel[data-part="description"]')
   await expect(desc.locator('[data-card="understand"]')).toBeVisible()

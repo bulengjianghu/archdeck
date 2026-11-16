@@ -66,7 +66,7 @@ test('用例 9：认可——总览列出全设计改动与影响面，确认后
   test.setTimeout(120_000)
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   const regenerated = path.join(PROJECT, 'modules/zz-e2e-w3-derived.yaml')
-  const { restore, yaml } = await sketchOn(page, 'zz-e2e-w3-accept', { mount: 'state.desk.edit', extra: [regenerated] })
+  const { restore, yaml } = await sketchOn(page, 'zz-e2e-w3-accept', { mount: 'state.transition', extra: [regenerated] })
   cleanup = restore
   await round(page, '#approval-add 加一个认可')
   // 未保存时「认可」被拒并说明
@@ -88,7 +88,7 @@ test('用例 9：认可——总览列出全设计改动与影响面，确认后
   await expect(bar(page).getByRole('button', { name: '回到起草' })).toBeVisible()
   await expect(bar(page).getByRole('button', { name: '保存' })).toHaveCount(0)
   expect(yaml()).toMatch(/status: accepted/)
-  expect(yaml()).toMatch(/approval:[\s\S]*sketches\/state\.desk\.edit\.yaml: [0-9a-f]{40}/)
+  expect(yaml()).toMatch(/approval:[\s\S]*sketches\/state\.transition\.yaml: [0-9a-f]{40}/)
 
   // 任务模式：号不变、多状态列、撤回变灰；复制与导出
   const tab = await openChanges(page)
@@ -111,13 +111,13 @@ test('用例 9：认可——总览列出全设计改动与影响面，确认后
   await expect(page.locator('[data-region="views"] .tab[data-doc="changes"]')).toContainText('任务单')
 
   // 拖框被拒：位置不变，信息条提示「回到起草」
-  const before = (await shown(page))['state.desk.edit.session']
-  const b = (await graphNode(page, 'state.desk.edit.session').locator('.name').boundingBox())!
+  const before = (await shown(page))['state.transition.session']
+  const b = (await graphNode(page, 'state.transition.session').locator('.name').boundingBox())!
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2)
   await page.mouse.down()
   await page.mouse.move(b.x + b.width / 2 + 60, b.y + b.height / 2 + 30, { steps: 8 })
   await page.mouse.up()
-  expect((await shown(page))['state.desk.edit.session']).toEqual(before)
+  expect((await shown(page))['state.transition.session']).toEqual(before)
   await expect(bar(page).locator('.dirty')).toHaveCount(0)
   // 对话只问（草图里没有模式切换，DL-72），提示「回到起草」
   await expect(dialogue(page).getByTestId('mode-pick')).toHaveCount(0)
@@ -126,7 +126,7 @@ test('用例 9：认可——总览列出全设计改动与影响面，确认后
   // 当前版本重新生成（这里直接写一份描述代替）：不点任何按钮，做到的项打 ✓
   fs.writeFileSync(
     regenerated,
-    'modules:\n  - { id: state.desk.edit.approval, name: 认可, parent: state.desk.edit, responsibility: E2E 临时, summary: E2E 临时 }\nrelations:\n  - { id: rel.e2e-w3-approval, from: state.desk.edit.approval, to: state.desk.edit.session, type: queries, description: 读编辑会话, purpose: E2E }\n',
+    'modules:\n  - { id: state.transition.approval, name: 认可, parent: state.transition, responsibility: E2E 临时, summary: E2E 临时 }\nrelations:\n  - { id: rel.e2e-w3-approval, from: state.transition.approval, to: state.transition.session, type: queries, description: 读编辑会话, purpose: E2E }\n',
   )
   await openChanges(page)
   await expect(tab.getByTestId('task-state')).toHaveText(['✓'], { timeout: 20_000 })
@@ -135,13 +135,13 @@ test('用例 9：认可——总览列出全设计改动与影响面，确认后
 
 test('用例 10：回到起草——回「起草中」、任务单标「认可已撤回」；改一处再认可，指纹更新、任务单重算', async ({ page }) => {
   test.setTimeout(120_000)
-  const { restore, yaml } = await sketchOn(page, 'zz-e2e-w3-withdraw', { mount: 'state.desk.edit' })
+  const { restore, yaml } = await sketchOn(page, 'zz-e2e-w3-withdraw', { mount: 'state.transition' })
   cleanup = restore
   await round(page, '#approval-add 加一个认可')
   await save(page)
   await accept(page)
   await confirmAccept(page)
-  const first = /sketches\/state\.desk\.edit\.yaml: ([0-9a-f]{40})/.exec(yaml())![1]
+  const first = /sketches\/state\.transition\.yaml: ([0-9a-f]{40})/.exec(yaml())![1]
   // 回到起草：二次确认
   await bar(page).getByRole('button', { name: '回到起草' }).click()
   await page.getByRole('dialog', { name: '回到起草？' }).getByRole('button', { name: '回到起草' }).click()
@@ -155,12 +155,12 @@ test('用例 10：回到起草——回「起草中」、任务单标「认可�
   await expect(tab.getByTestId('task-state')).toHaveCount(0)
   await expect(dialogue(page).getByTestId('dialogue-lock')).toHaveCount(0)
   // 改一处（AI 再一轮）、保存、再认可
-  await round(page, '#approval-rename save 改名')
+  await round(page, '#approval-rename url 改名')
   await save(page)
   await expect(tab.getByTestId('change-row')).toHaveCount(2)
   await accept(page)
   await confirmAccept(page)
-  const second = /sketches\/state\.desk\.edit\.yaml: ([0-9a-f]{40})/.exec(yaml())![1]
+  const second = /sketches\/state\.transition\.yaml: ([0-9a-f]{40})/.exec(yaml())![1]
   expect(second).not.toBe(first)
   expect(yaml()).not.toMatch(/withdrawnAt:/)
   await openChanges(page)
@@ -184,7 +184,7 @@ test('用例 10：回到起草——回「起草中」、任务单标「认可�
 test('放弃：设计面板「放弃设计」二次确认后为「已放弃」、只看；项目卡片不再列出，草图与对话仍可开', async ({ page }) => {
   // 打开两次画布（负载下各可达 LOAD_BUDGET），60 s 不够
   test.setTimeout(120_000)
-  const { restore, yaml } = await sketchOn(page, 'zz-e2e-w3-abandon', { mount: 'state.desk.edit' })
+  const { restore, yaml } = await sketchOn(page, 'zz-e2e-w3-abandon', { mount: 'state.transition' })
   cleanup = restore
   await openSketchPanel(page)
   await page.getByTestId('abandon-design').click()

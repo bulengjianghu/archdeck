@@ -83,9 +83,10 @@ test('LY-16：选中不自动开标签——视图区排布不变，图解随选
   await waitSettled(page)
   const before = await tabIds(page)
   expect(before).toHaveLength(3)
-  await graphNode(page, 'state.desk').click()
+  // sketch-editor2：视图状态层分「外壳 / 纯核心」两层，DeskState 是单成员层（画成层带），改点纯核心层里的两个模块
+  await graphNode(page, 'state.layout').click()
   await expect(story(page).locator('h1').first()).toBeVisible()
-  await expect(views(page).locator('.explainer')).toHaveAttribute('data-explainer', 'state.desk')
+  await expect(views(page).locator('.explainer')).toHaveAttribute('data-explainer', 'state.layout')
   await graphNode(page, 'state.transition').click()
   await expect(views(page).locator('.explainer')).toHaveAttribute('data-explainer', 'state.transition')
   expect(await tabIds(page)).toEqual(before)
