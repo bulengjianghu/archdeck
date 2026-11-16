@@ -112,6 +112,7 @@ modules:
     principle: |
       - **只看草图本身**：不对照版本的偏差（那是核验 sketchCheck 的事）；只有矛盾检查两边都有，同一函数与稳定键。
       - **引用的范围**：本草图 ∪ 持久草图 ∪ 同一设计的其他草图 ∪ 范围外的模块（当前版本或基线，作为引用节点的端点，X19）；前缀推出的后代认作存在（X12）。
+      - **回退到设计的基线**（X46、X47）：当前版本里没有、设计的基线里有的引用算存在；起草中 / 已认可的设计每个这样的 ID 报提醒 sketch.ref-moved，已实现 / 已放弃的不报。
     codeRefs: [src/model/intent/validate.ts]
   - id: state.transition.edit
     name: 编辑规则

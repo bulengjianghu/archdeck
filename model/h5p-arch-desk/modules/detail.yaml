@@ -91,6 +91,7 @@ modules:
       - 只读：读描述与读 git 快照都不写任何文件
       - git 经 execFileSync 调用、提交号只收十六进制，不经 shell
       - 读当前版本时跳过 designs/ 与 governance/，随描述带上的只有 YAML / JSON 与图解 explainers/*.html（EX-1）
+    principle: 设计的草图作为版本读出时，草图引用、当前版本里已没有的模块从设计的基线（base.commit 那一版）补进引用文件，基线索引按「目录@提交」缓存一次（X46）。
     codeRefs: [vite/readModelDir.ts, vite/readGit.ts]
   - id: access.lint
     name: 命令行校验
