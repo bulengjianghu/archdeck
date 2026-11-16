@@ -119,40 +119,82 @@ strata:
       mayDependOn: []
       members: [ access.reader, access.writer, access.source, access.deps, access.governance-store, access.history ]
 
-  # DeskState（14）：原则原文「dispatch 是唯一写入口；派生按领域分组且只读，与外界的往来全放在同步适配器里」
+  # DeskState（8，设计 sketch-editor2 认可 2026-11-16）：领域优先、领域内按角色分层——上层同步适配器（各组共用），下层会话（一个值一组，各是唯一的赋值处）
   state.desk:
     - id: sync
       name: 同步适配器
       order: 1
-      asks: 状态与外界（模型源、文件、路由、布局、源码）怎么往来？
-      admits: 它把外界的变化交给写入口、把状态投影到外界，自身不定义状态吗？
-      mayDependOn: [ write, derive ]
+      admits: 它把外界的变化交给某个会话组的写入口、把状态投影到外界，自身不定义状态吗？
+      mayDependOn: [session]
       members: [ state.desk.loading, state.desk.writer, state.desk.url-sync, state.desk.layout-sync, state.desk.source-sync ]
+    - id: session
+      name: 会话
+      order: 2
+      asks: 状态值由谁持有、经哪里改？
+      admits: 它持有一个状态值（ViewState、EditSession 或对话会话），并且是这个值唯一的赋值处吗？
+      abstraction: 一个值一个会话组：浏览持有 ViewState，编辑持有 EditSession，对话持有对话会话；组内再按角色分层。组之间的接缝（进出草图、重新加载、设计索引）画成组间关系，由 createDeskState 接线。
+      mayDependOn: []
+      members: [ state.desk.edit, state.desk.browse, state.desk.dialogue ]
+
+  # 浏览（8，sketch-editor2）：写入口 → 派生
+  state.desk.browse:
     - id: write
       name: 写入口
-      order: 2
-      asks: 状态经哪里改？
-      admits: 它是改状态的入口（dispatch 与操作、编辑操作），而不是只读的派生吗？
-      abstraction: 只有写入口改状态。「编辑中的草图」主要职责是编辑操作的入口，内含会话与派生，归这里（designNote 见描述）。
-      mayDependOn: [ derive ]
-      members: [ state.desk.actions, state.desk.edit ]
+      order: 1
+      asks: 视图状态经哪里改？
+      admits: 它是 ViewState 唯一的赋值处（经 state.transition 的纯函数算出下一个值）吗？
+      mayDependOn: [derive]
+      members: [ state.desk.browse.actions ]
     - id: derive
       name: 派生
-      order: 3
-      asks: 画面需要的哪类数据，从状态与模型里怎么算出？
-      admits: 它只读状态与模型、按一个领域给出派生数据，不改状态吗？
-      abstraction: 派生按领域分组且只读；子模块之间没有值依赖（经协调者文件接线），方向由这条规则守住。
+      order: 2
+      asks: 画面需要的哪类数据，从视图状态与模型里怎么算出？
+      admits: 它只读视图状态与模型、按一个领域给出派生数据，不改状态吗？
+      abstraction: 派生按领域分组且只读；彼此之间基本没有值依赖，经协调者接线。
       mayDependOn: []
-      members:
-        [
-          state.desk.projection,
-          state.desk.versions,
-          state.desk.legend,
-          state.desk.facts,
-          state.desk.evolution,
-          state.desk.review,
-          state.desk.files,
-        ]
+      members: [ state.desk.browse.versions, state.desk.browse.projection, state.desk.browse.legend, state.desk.browse.facts, state.desk.browse.evolution, state.desk.browse.review, state.desk.browse.files ]
+
+  # 编辑中的草图（3，sketch-editor2）：写入口 → 派生 / 写回
+  state.desk.edit:
+    - id: write
+      name: 写入口
+      order: 1
+      asks: 编辑会话经哪里改？
+      admits: 它持有 EditSession 的引用、是它唯一的赋值处吗？
+      mayDependOn: [derive, save]
+      members: [ state.desk.edit.commands ]
+    - id: derive
+      name: 派生
+      order: 2
+      asks: 编辑画布与面板要的数据怎么从会话里算出？
+      admits: 它只读会话与模型，不赋值、不发请求吗？
+      mayDependOn: []
+      members: [ state.desk.edit.derive ]
+    - id: save
+      name: 写回
+      order: 3
+      asks: 改过的草图怎么落盘？
+      admits: 它只被写入口调用、把写入结果交还调用方，自身不持有也不赋值吗？
+      mayDependOn: []
+      members: [ state.desk.edit.save ]
+
+  # 视图状态层（3，sketch-editor2）：外壳 → 纯核心
+  state:
+    - id: shell
+      name: 外壳
+      order: 1
+      asks: 状态由谁持有、和外界怎么往来、谁来协调？
+      admits: 它持有状态值、接外界或做协调（不是纯函数）吗？
+      mayDependOn: [core]
+      members: [ state.desk ]
+    - id: core
+      name: 纯核心
+      order: 2
+      asks: 状态值怎样合法地变，派生结果怎么排成坐标？
+      admits: 它只是值的类型与纯函数（转移规则或几何计算），不持有、不读外界吗？
+      abstraction: 状态规则（state.transition）与几何（state.layout）都是纯计算、互不依赖，只依赖模型层；放在同一层，避免出现两个单成员层。
+      mayDependOn: []
+      members: [ state.transition, state.layout ]
 
   # 架构治理（10）：原则原文「事实比对、规则判定与环各算一类，报告只组合它们；本层投影、结构视图与查询都只是读法，不新增事实」
   model.governance:
