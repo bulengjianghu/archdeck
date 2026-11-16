@@ -33,6 +33,7 @@ import {
   type Issue,
   type RawFile,
   type SketchCheck,
+  type ModelIndex,
 } from '../src/model'
 import {
   DESIGNS_DIR,
@@ -41,11 +42,13 @@ import {
   listDesigns,
   listProjectIds,
   readModelDir,
+  baselineIndex,
   readSketchVersion,
   resolveModelRoot,
   type ModelPayload,
 } from '../vite/readModelDir'
 import { readSourceTree } from '../vite/readSource'
+import { readModelAt } from '../vite/readGit'
 import { readCodeDeps } from '../vite/readDeps'
 import { governanceDir, ownedHashes, readBaseline, readOwned } from '../vite/governanceStore'
 
@@ -64,7 +67,7 @@ interface Entry {
   /** 草图版本自己是尺子，不核验 */
   skipSketches?: boolean
   /** X14：草图版本逐张校验（格式错误为 error，语义提示为 warning） */
-  validate?: { design: string; project: string }
+  validate?: { design: string; project: string; fallback?: { index: ModelIndex; label: string; report: boolean } }
   /** 项目描述目录（草图偏差的位置相对它） */
   project?: string
   /** DL-45：对当前版本核验已认可设计的草图——偏差按门禁口径降为提醒、标「任务单待做」 */
@@ -90,9 +93,23 @@ for (const dir of projectDirs) {
       console.log(`  error   ${path.relative(root, path.join(dir, DESIGNS_DIR, d.id, 'design.yaml'))}  ${p}  [design]`)
       totalErrors++
     }
-    const sketch = d.sketch && projectId ? readSketchVersion(modelRoot, projectId, d.id, root) : null
+    // X46：草图版本的外部引用当前版本里没有的，按设计的基线（base.commit）补；X47：已实现 / 已放弃的不报，起草中 / 已认可的报提醒
+    const sketch = d.sketch && projectId ? readSketchVersion(modelRoot, projectId, d.id, root, root, { baseline: readModelAt }) : null
+    const baseFiles = sketch && d.base?.commit ? readModelAt(dir, d.base.commit) : null
+    const fallback = baseFiles
+      ? {
+          index: baselineIndex({ dir: `${dir}@${d.base!.commit}`, files: baseFiles }),
+          label: d.base!.commit!.slice(0, 8),
+          report: d.status !== 'implemented' && d.status !== 'abandoned',
+        }
+      : undefined
     if (sketch)
-      dirs.push({ dir: path.join(dir, DESIGNS_DIR, d.id, SKETCHES_DIR), payload: sketch, skipSketches: true, validate: { design: d.id, project: dir } })
+      dirs.push({
+        dir: path.join(dir, DESIGNS_DIR, d.id, SKETCHES_DIR),
+        payload: sketch,
+        skipSketches: true,
+        validate: { design: d.id, project: dir, ...(fallback ? { fallback } : {}) },
+      })
     // X4：设计的草图只对最新一轮把关（早先各轮是演进的历史，页面上照常看它们的偏差）
     const own = d.sketch ? designSketches(dir, d.id) : []
     const latest = d.revisions[d.revisions.length - 1]?.id
@@ -137,7 +154,13 @@ for (const entry of dirs) {
     const mine = parseDesignSketches(designSketches(entry.validate.project, entry.validate.design))
     const set = Object.fromEntries(mine.map(s => [s.def.mount, s.def]))
     for (const s of mine)
-      for (const v of validateSketch(s.def, { persistent, file: s.file, index: cur, design: set }).issues)
+      for (const v of validateSketch(s.def, {
+        persistent,
+        file: s.file,
+        index: cur,
+        design: set,
+        ...(entry.validate.fallback ? { fallback: entry.validate.fallback } : {}),
+      }).issues)
         if (v.severity !== 'hint')
           issues.push({
             severity: v.severity,

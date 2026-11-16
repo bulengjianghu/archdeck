@@ -23,6 +23,11 @@ export interface ValidateContext {
   index?: ModelIndex | null
   /** 同一设计的其他草图（引用范围） */
   design?: SketchSet
+  /**
+   * X46、X47：当前版本里没有的引用再按设计的基线（base.commit 那一版）解析；label 为「基于 <短号>」里的短号，
+   * report 为真（起草中 / 已认可的设计）时回退到的每个 ID 报一条提醒 sketch.ref-moved，否则（已实现 / 已放弃）算一致、不报
+   */
+  fallback?: { index: ModelIndex; label: string; report: boolean }
 }
 
 /** X13：一张草图的模块数软限 */
@@ -56,7 +61,16 @@ export function validateSketch(input: SketchDef, ctx: ValidateContext): SketchVa
   const local = new Set(own.map(m => m.id))
   const fromPersistent = knownModules({ id: '', mount: ROOT_MOUNT }, persistent)
   const fromDesign = new Set(others.flatMap(d => locateAll(d).map(m => m.id)))
-  const plain = (id: string) => local.has(id) || fromPersistent.has(id) || fromDesign.has(id) || !!ctx.index?.modules.has(id) || !!ctx.index?.actors.has(id)
+  /** X46：当前版本里没有、在设计的基线里有的引用 */
+  const moved = new Set<string>()
+  const inFallback = (id: string) => {
+    const f = ctx.fallback?.index
+    if (!f || (!f.modules.has(id) && !f.actors.has(id))) return false
+    moved.add(id)
+    return true
+  }
+  const plain = (id: string) =>
+    local.has(id) || fromPersistent.has(id) || fromDesign.has(id) || !!ctx.index?.modules.has(id) || !!ctx.index?.actors.has(id) || inFallback(id)
   // X12：前缀级联换了 ID、没有草图覆盖的后代（由前缀映射推出）也算存在——按映射回到基线里的 ID 查
   const prefixes = prefixMap(sketchLineage([sketch, ...others]))
   const known = (id: string) => {
@@ -118,6 +132,7 @@ export function validateSketch(input: SketchDef, ctx: ValidateContext): SketchVa
   const within = (id: string) => root || id === sketch.mount || id.startsWith(`${sketch.mount}.`)
   const ifaces = new Set([...(sketch.interfaces ?? []), ...persistent.flatMap(p => p.def.interfaces ?? []), ...others.flatMap(d => d.interfaces ?? [])].map(x => x.id))
   for (const x of ctx.index?.interfaces.keys() ?? []) ifaces.add(x)
+  for (const x of ctx.fallback?.index.interfaces.keys() ?? []) ifaces.add(x)
   const pending: string[] = []
   /**
    * X23：连线的类型与修饰的格式——类型取四类（迁移期的 calls 只提示「待分类」，不进两级）；via 合四形态（旧的平铺取值只提示），
@@ -250,6 +265,10 @@ export function validateSketch(input: SketchDef, ctx: ValidateContext): SketchVa
     push('hint', 'sketch.over-seven', `${own.filter(m => !isSharedRole(m.node.role)).length} 个模块，考虑归并（X13）`)
   for (const m of own) if (!m.node.responsibility?.trim()) push('hint', 'sketch.empty', `「${m.node.name || m.id}」还没写职责`, { module: m.id }, m.path)
 
+  // X47：起草中 / 已认可的设计回退到基线的引用报提醒（还要落地，人得知道引用已过时）
+  if (ctx.fallback?.report)
+    for (const id of [...moved].sort())
+      push('warning', 'sketch.ref-moved', `引用的模块在当前版本已改名或不在：${id}，基于 ${ctx.fallback.label}`, { module: id })
   return finish(pending)
 }
 

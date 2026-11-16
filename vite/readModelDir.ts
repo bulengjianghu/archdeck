@@ -411,6 +411,16 @@ function baselineSource(
   return files ? { label: `基线 ${commit!.slice(0, 8)}`, dir: `${dir}@${commit!.slice(0, 8)}`, files } : null
 }
 
+/** X46：设计基线的索引，按「目录@提交」缓存一次（同一提交的描述不会变） */
+const baselineIndexCache = new Map<string, ModelIndex>()
+export function baselineIndex(src: { dir: string; files: RawFile[] }): ModelIndex {
+  const hit = baselineIndexCache.get(src.dir)
+  if (hit) return hit
+  const { index } = loadModel(src.files)
+  baselineIndexCache.set(src.dir, index)
+  return index
+}
+
 export function readSketchVersion(
   modelRoot: string,
   project: string,
@@ -437,7 +447,7 @@ export function readSketchVersion(
         .join('\n')
     : ''
   const primary = refs.find(r => r.mount === ROOT_MOUNT) ?? refs[0]
-  const stubs = referenceStubs(loadModel(current.files).index, [...base, ...files])
+  const stubs = referenceStubs(loadModel(current.files).index, [...base, ...files], baseSrc ? baselineIndex(baseSrc) : null)
   return {
     project,
     dir: path.relative(projectRoot, designDir) || '.',
@@ -560,7 +570,7 @@ function readTranscript(designDir: string): TranscriptRecord[] {
 /** X19：草图版本里的引用文件——草图引用、但草图与持久草图都没有定义的模块（与它们缺的祖先）与参与者，取当前版本的名称与位置，让草图版本自成一份可加载的描述 */
 export const REFERENCES_FILE = 'references.yaml'
 
-export function referenceStubs(current: ModelIndex, files: readonly RawFile[]): RawFile | null {
+export function referenceStubs(current: ModelIndex, files: readonly RawFile[], fallback?: ModelIndex | null): RawFile | null {
   const { index } = loadModel(files)
   const need = new Set<string>()
   for (const s of index.model.sketches) {
@@ -574,19 +584,21 @@ export function referenceStubs(current: ModelIndex, files: readonly RawFile[]): 
   const actors: { id: string; name: string; kind: string }[] = []
   const add = (id: string) => {
     if (index.modules.has(id) || own.has(id) || modules.some(m => m.id === id)) return
-    const m = current.modules.get(id)
-    if (!m) return
-    if (m.parentId !== current.rootId) add(m.parentId)
+    // X46：当前版本里没有的再按设计的基线补
+    const from = current.modules.has(id) ? current : fallback?.modules.has(id) ? fallback : null
+    const m = from?.modules.get(id)
+    if (!from || !m) return
+    if (m.parentId !== from.rootId) add(m.parentId)
     modules.push({
       id,
       name: m.name,
-      ...(m.parentId !== current.rootId ? { parent: m.parentId } : {}),
+      ...(m.parentId !== from.rootId ? { parent: m.parentId } : {}),
       ...(m.kind ? { kind: m.kind } : {}),
       ...(m.responsibility ? { responsibility: m.responsibility } : {}),
     })
   }
   for (const id of need) {
-    const a = current.actors.get(id)
+    const a = current.actors.get(id) ?? fallback?.actors.get(id)
     if (a && !index.actors.has(id)) actors.push({ id, name: a.name, kind: a.kind })
     else add(id)
   }

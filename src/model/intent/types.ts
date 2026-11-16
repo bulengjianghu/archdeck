@@ -284,6 +284,7 @@ export type SketchValidationCode =
   | 'sketch.scope'
   | 'sketch.name'
   | 'sketch.ref'
+  | 'sketch.ref-moved'
   | 'sketch.ancestor'
   | 'sketch.layer-cycle'
   | 'sketch.stratum'
