@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-11-13T11:21:50.771Z",
+  "updatedAt": "2026-11-16T07:56:01.352Z",
   "files": {
     "designs/desk-state/design.yaml": "646ab47feadda8b8f049b8a396c5590c5a5ca2c4",
     "designs/desk-state/sketches/state.desk.edit.yaml": "d44025108fa1919e099626a711981d87652d6eca",
@@ -19,7 +19,7 @@
     "designs/sketch-editor/sketches/present.version.yaml": "decb6bdfbb19e28f2238a4ee237642906b6f53a6",
     "designs/sketch-editor/sketches/state.desk.yaml": "897b32887108fbe8242de35e035d1d9d9bbadf0a",
     "designs/sketch-editor/sketches/state.transition.yaml": "50fa541560439058344f6d120aa818134d8af9ae",
-    "designs/sketch-editor2/design.yaml": "26213c8ec9eac78190280d8372bc3a364c4ea512",
+    "designs/sketch-editor2/design.yaml": "42671d03dc58044e8a608beff66b175bec16f9c8",
     "designs/sketch-editor2/sketches/root.yaml": "d0028efc9a6cf7b6cbbd2335633d17425988eec7",
     "designs/sketch-editor2/sketches/state.desk.browse.yaml": "f02a18db34573290c95f2f3ed4fe8a970804dd99",
     "designs/sketch-editor2/sketches/state.desk.edit.yaml": "a300abaad741b46c1d9ff1d658a9b4349da307b3",
