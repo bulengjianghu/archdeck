@@ -71,6 +71,9 @@ function submit() {
   flex-direction: column;
   gap: 8px;
   width: 380px;
+  /* 「经端口」列出全部端口，项目的接口一多就比视口高：限高、内部滚动，按钮总能点到 */
+  max-height: calc(100vh - 32px);
+  overflow: auto;
   padding: 12px 14px;
   background: var(--surface);
   border-radius: var(--radius);
