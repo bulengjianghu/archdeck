@@ -242,6 +242,15 @@ watch(
     if (ws.state.value.collapsed) openViews()
   },
 )
+// LY-21：「认可」被拦时点它——激活「改动」标签（视图区收起着就展开），检查单自己滚到顶
+watch(
+  () => desk.edit.checklistReveal.value,
+  n => {
+    if (!n) return
+    ws.dispatch({ type: 'activate', id: 'changes' })
+    if (ws.state.value.collapsed) openViews()
+  },
+)
 // CI-5、DL-2：撤回有级联 / 之后又被改过时先列出确认（与编辑的二次确认同一对话框）
 watch(
   () => desk.edit.changes.pending.value,

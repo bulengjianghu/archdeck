@@ -11,14 +11,23 @@ export const DESIGN_NOTES_FILE = 'notes.yaml'
 /** 最后写这一条的是谁 */
 export type NoteAuthor = 'ai' | 'human'
 
+/** DL-90：作废——条目留着（留痕），不再参与检查单与上下文包的判断 */
+export interface NoteVoid {
+  at: string
+  reason?: string
+}
+
 export interface NoteDecision {
   id: string
   question: string
   options?: string[]
   choice: string
   why?: string
+  /** DL-90、DL-92：保留草图写法的实体 ID（基线之后已变的那几处，任务单照草图做） */
+  keeps?: string[]
   at: string
   by: NoteAuthor
+  void?: NoteVoid
 }
 
 export const LINEAGE_KINDS = ['move', 'merge', 'split'] as const
@@ -35,6 +44,7 @@ export interface NoteLineage {
   note?: string
   at: string
   by: NoteAuthor
+  void?: NoteVoid
 }
 
 export interface NoteOpen {
@@ -48,31 +58,53 @@ export interface NoteOpen {
   closed?: { at: string; decision?: string }
 }
 
+/** DL-90：交接条目的结项（「已做」「不用做了」）——人在检查单上点的，跨会话记得（ADR-0066 Q7 改判，ADR-0075） */
+export const HANDOFF_OUTCOMES = ['done', 'dropped'] as const
+export type HandoffOutcome = (typeof HANDOFF_OUTCOMES)[number]
+export const HANDOFF_OUTCOME_LABEL: Record<HandoffOutcome, string> = { done: '已做', dropped: '不用做了' }
+
+export interface NoteHandoff {
+  id: string
+  /** 交接条目的键（同句同去处，handoffKey） */
+  key: string
+  /** 条目原话（留痕；键对不上时人能看懂是哪一条） */
+  text: string
+  /** 第几轮提出的 */
+  round?: number
+  outcome: HandoffOutcome
+  at: string
+  by: NoteAuthor
+}
+
 /** 下一个号（DL-67：删除后不复用）；缺省按现有最大号 + 1 */
 export interface NoteSeq {
   d: number
   l: number
   q: number
+  h: number
 }
 
 export interface DesignNotes {
   decisions: NoteDecision[]
   lineage: NoteLineage[]
   open: NoteOpen[]
+  /** DL-90：交接条目的结项 */
+  handoffs: NoteHandoff[]
   seq: NoteSeq
 }
 
-export type NoteSection = 'decisions' | 'lineage' | 'open'
-const PREFIX: Record<NoteSection, keyof NoteSeq> = { decisions: 'd', lineage: 'l', open: 'q' }
-const SECTION_OF: Record<keyof NoteSeq, NoteSection> = { d: 'decisions', l: 'lineage', q: 'open' }
+export type NoteSection = 'decisions' | 'lineage' | 'open' | 'handoffs'
+const PREFIX: Record<NoteSection, keyof NoteSeq> = { decisions: 'd', lineage: 'l', open: 'q', handoffs: 'h' }
+const SECTION_OF: Record<keyof NoteSeq, NoteSection> = { d: 'decisions', l: 'lineage', q: 'open', h: 'handoffs' }
+const SEQ_KEYS = ['d', 'l', 'q', 'h'] as const
 
-export const emptyNotes = (): DesignNotes => ({ decisions: [], lineage: [], open: [], seq: { d: 1, l: 1, q: 1 } })
+export const emptyNotes = (): DesignNotes => ({ decisions: [], lineage: [], open: [], handoffs: [], seq: { d: 1, l: 1, q: 1, h: 1 } })
 
-export const isEmptyNotes = (n: DesignNotes): boolean => !n.decisions.length && !n.lineage.length && !n.open.length
+export const isEmptyNotes = (n: DesignNotes): boolean => !n.decisions.length && !n.lineage.length && !n.open.length && !n.handoffs.length
 
-/** 条目 ID 属于哪一类：d<N> 决定、l<N> 血缘、q<N> 待定 */
+/** 条目 ID 属于哪一类：d<N> 决定、l<N> 血缘、q<N> 待定、h<N> 交接结项 */
 export function sectionOf(id: string): NoteSection | null {
-  const m = /^([dlq])(\d+)$/.exec(id)
+  const m = /^([dlqh])(\d+)$/.exec(id)
   return m ? SECTION_OF[m[1] as keyof NoteSeq] : null
 }
 
@@ -83,6 +115,11 @@ const strList = (x: unknown): string[] | undefined => {
   return list.length ? list : undefined
 }
 const author = (x: unknown): NoteAuthor => (x === 'human' ? 'human' : 'ai')
+const voidOf = (x: unknown): NoteVoid | undefined => {
+  if (!isObj(x)) return undefined
+  const reason = str(x.reason)
+  return { at: str(x.at) ?? '', ...(reason ? { reason } : {}) }
+}
 const numOf = (id: string) => Number(id.slice(1))
 
 export interface ParsedNotes {
@@ -126,7 +163,19 @@ export function parseNotes(text: string): ParsedNotes {
     if (!question || !choice) return void issues.push(`决定 ${String(o.id)} 要有 question 与 choice`)
     const options = strList(o.options)
     const why = str(o.why)
-    notes.decisions.push({ id: str(o.id)!, question, ...(options ? { options } : {}), choice, ...(why ? { why } : {}), at: str(o.at) ?? '', by: author(o.by) })
+    const keeps = strList(o.keeps)
+    const v = voidOf(o.void)
+    notes.decisions.push({
+      id: str(o.id)!,
+      question,
+      ...(options ? { options } : {}),
+      choice,
+      ...(why ? { why } : {}),
+      ...(keeps ? { keeps } : {}),
+      at: str(o.at) ?? '',
+      by: author(o.by),
+      ...(v ? { void: v } : {}),
+    })
   })
   list('lineage').forEach((it, i) => {
     const o = take('lineage', i, it)
@@ -136,7 +185,8 @@ export function parseNotes(text: string): ParsedNotes {
     const kind = (LINEAGE_KINDS as readonly unknown[]).includes(o.kind) ? (o.kind as LineageKind) : null
     if (!from || !to || !kind) return void issues.push(`血缘 ${String(o.id)} 要有 from、to 与 kind（move / merge / split）`)
     const note = str(o.note)
-    notes.lineage.push({ id: str(o.id)!, from, to, kind, ...(note ? { note } : {}), at: str(o.at) ?? '', by: author(o.by) })
+    const v = voidOf(o.void)
+    notes.lineage.push({ id: str(o.id)!, from, to, kind, ...(note ? { note } : {}), at: str(o.at) ?? '', by: author(o.by), ...(v ? { void: v } : {}) })
   })
   list('open').forEach((it, i) => {
     const o = take('open', i, it)
@@ -157,9 +207,19 @@ export function parseNotes(text: string): ParsedNotes {
       ...(c ? { closed: { at: str(c.at) ?? '', ...(decision ? { decision } : {}) } } : {}),
     })
   })
+  list('handoffs').forEach((it, i) => {
+    const o = take('handoffs', i, it)
+    if (!o) return
+    const key = str(o.key)
+    const text = str(o.text)
+    const outcome = (HANDOFF_OUTCOMES as readonly unknown[]).includes(o.outcome) ? (o.outcome as HandoffOutcome) : null
+    if (!key || !text || !outcome) return void issues.push(`交接结项 ${String(o.id)} 要有 key、text 与 outcome（done / dropped）`)
+    const round = Number.isInteger(o.round) && (o.round as number) > 0 ? (o.round as number) : undefined
+    notes.handoffs.push({ id: str(o.id)!, key, text, ...(round ? { round } : {}), outcome, at: str(o.at) ?? '', by: author(o.by) })
+  })
   // DL-67：下一个号——文件里记的与现有最大号 + 1 取大者
   const seqRaw = isObj(root.seq) ? root.seq : {}
-  for (const k of ['d', 'l', 'q'] as const) {
+  for (const k of SEQ_KEYS) {
     const maxUsed = Math.max(0, ...notes[SECTION_OF[k]].map(e => numOf(e.id)))
     const declared = Number.isInteger(seqRaw[k]) ? (seqRaw[k] as number) : 0
     notes.seq[k] = Math.max(maxUsed + 1, declared, 1)
@@ -173,8 +233,9 @@ export function serializeNotes(n: DesignNotes): string {
   if (n.decisions.length) body.decisions = n.decisions
   if (n.lineage.length) body.lineage = n.lineage
   if (n.open.length) body.open = n.open
+  if (n.handoffs.length) body.handoffs = n.handoffs
   const seq: Partial<NoteSeq> = {}
-  for (const k of ['d', 'l', 'q'] as const) {
+  for (const k of SEQ_KEYS) {
     const natural = Math.max(0, ...n[SECTION_OF[k]].map(e => numOf(e.id))) + 1
     if (n.seq[k] > natural) seq[k] = n.seq[k]
   }
@@ -194,6 +255,7 @@ export interface DecisionInput {
   choice: unknown
   options?: unknown
   why?: unknown
+  keeps?: unknown
 }
 export interface LineageInput {
   from: unknown
@@ -214,8 +276,13 @@ export function addDecision(n: DesignNotes, input: DecisionInput, by: NoteAuthor
   if (!question || !choice) return { ok: false, reason: '记决定要有 question 与 choice' }
   const options = strList(input.options)
   const why = str(input.why)
+  const keeps = strList(input.keeps)
   const [id, seq] = nextId(n, 'decisions')
-  return { ok: true, id, notes: { ...n, seq, decisions: [...n.decisions, { id, question, ...(options ? { options } : {}), choice, ...(why ? { why } : {}), at, by }] } }
+  return {
+    ok: true,
+    id,
+    notes: { ...n, seq, decisions: [...n.decisions, { id, question, ...(options ? { options } : {}), choice, ...(why ? { why } : {}), ...(keeps ? { keeps } : {}), at, by }] },
+  }
 }
 
 /** DL-67：记血缘（新 ID ← 旧 ID）；同一组 from→to 已有一条时改写它，不重复记 */
@@ -305,11 +372,148 @@ export function applyNoteOp(n: DesignNotes, op: { op: string; [k: string]: unkno
   }
 }
 
+/**
+ * DL-90：交接条目结项（「已做」「不用做了」）——同一个键已有一条时改写它（改主意）；outcome 为 null 时去掉（取消勾选）。
+ * 人在检查单上点的，by 记 human。
+ */
+export function closeHandoff(
+  n: DesignNotes,
+  input: { key: unknown; text: unknown; round?: unknown; outcome: unknown },
+  by: NoteAuthor,
+  at: string,
+): NotesResult {
+  const key = str(input.key)
+  const text = str(input.text)
+  if (!key || !text) return { ok: false, reason: '交接结项要有 key 与 text' }
+  const same = n.handoffs.find(h => h.key === key)
+  if (input.outcome === null) {
+    if (!same) return { ok: false, reason: '这条交接还没有结项' }
+    return { ok: true, id: same.id, notes: { ...n, handoffs: n.handoffs.filter(h => h !== same) } }
+  }
+  const outcome = (HANDOFF_OUTCOMES as readonly unknown[]).includes(input.outcome) ? (input.outcome as HandoffOutcome) : null
+  if (!outcome) return { ok: false, reason: '交接结项的 outcome 只能是 done / dropped' }
+  const round = Number.isInteger(input.round) && (input.round as number) > 0 ? (input.round as number) : undefined
+  const entry = (id: string): NoteHandoff => ({ id, key, text, ...(round ? { round } : {}), outcome, at, by })
+  if (same) return { ok: true, id: same.id, notes: { ...n, handoffs: n.handoffs.map(h => (h === same ? entry(same.id) : h)) } }
+  const [id, seq] = nextId(n, 'handoffs')
+  return { ok: true, id, notes: { ...n, seq, handoffs: [...n.handoffs, entry(id)] } }
+}
+
+/** DL-90、DL-93：决定或血缘「这条作废」——条目留着、带 void；再作废一次改写理由 */
+export function voidNote(n: DesignNotes, id: unknown, reason: unknown, at: string): NotesResult {
+  const nid = str(id)
+  const section = nid ? sectionOf(nid) : null
+  if (!nid || (section !== 'decisions' && section !== 'lineage') || !(n[section] as { id: string }[]).some(e => e.id === nid))
+    return { ok: false, reason: `没有可作废的决定或血缘 ${String(id)}` }
+  const why = str(reason)
+  const v: NoteVoid = { at, ...(why ? { reason: why } : {}) }
+  return section === 'decisions'
+    ? { ok: true, id: nid, notes: { ...n, decisions: n.decisions.map(d => (d.id === nid ? { ...d, void: v } : d)) } }
+    : { ok: true, id: nid, notes: { ...n, lineage: n.lineage.map(l => (l.id === nid ? { ...l, void: v } : l)) } }
+}
+
+/**
+ * DL-90：页面上的记录操作（经写端点 record {op}，by 记 human）——
+ * closeHandoff {key, text, round?, outcome: done / dropped / null}、voidNote {id, reason?}、
+ * keepSketch {ids, question?, why?}（DL-92「保留草图写法」：记一条带 keeps 的决定）。AI 的改动块里不收这几种（NOTE_OPS 不含）。
+ */
+export const PAGE_NOTE_OPS = ['closeHandoff', 'voidNote', 'keepSketch'] as const
+export type PageNoteOp =
+  | { op: 'closeHandoff'; key: string; text: string; round?: number; outcome: HandoffOutcome | null }
+  | { op: 'voidNote'; id: string; reason?: string }
+  | { op: 'keepSketch'; ids: string[]; question?: string; why?: string }
+
+export function applyPageNoteOp(n: DesignNotes, op: unknown, at: string): NotesResult {
+  if (!isObj(op)) return { ok: false, reason: '记录操作要是对象' }
+  switch (op.op) {
+    case 'closeHandoff':
+      return closeHandoff(n, op as { key: unknown; text: unknown; round?: unknown; outcome: unknown }, 'human', at)
+    case 'voidNote':
+      return voidNote(n, op.id, op.reason, at)
+    case 'keepSketch': {
+      const ids = strList(op.ids)
+      if (!ids) return { ok: false, reason: '保留草图写法要给实体 ID' }
+      return addDecision(
+        n,
+        {
+          question: str(op.question) ?? `基线之后已变：${ids.join('、')} 按当前版本更新草图，还是保留草图写法`,
+          choice: '保留草图写法：任务单照草图做',
+          why: op.why,
+          keeps: ids,
+        },
+        'human',
+        at,
+      )
+    }
+    default:
+      return { ok: false, reason: `不是页面的记录操作：${String(op.op)}` }
+  }
+}
+
+/** DL-92：已「保留草图写法」的实体 ID（没作废的决定的 keeps） */
+export const keptIds = (n: DesignNotes): Set<string> => new Set(n.decisions.filter(d => !d.void).flatMap(d => d.keeps ?? []))
+
+/** DL-93：记录与草图对不上的一条 */
+export interface RecordMismatch {
+  /** 记录条目 ID（l<N> / d<N>） */
+  id: string
+  kind: 'lineage' | 'decision'
+  /** 草图里找不到的 ID */
+  missing: string[]
+  /** 一句话 */
+  message: string
+}
+
+const FILE_LIKE = /\.(ts|tsx|js|vue|ya?ml|json|md|html|css)$/
+const ID_LIKE = /[a-z][a-z0-9-]*(?:\.[a-z0-9][a-z0-9-]*)+/g
+
+/** 决定的选择里像实体 ID 的词：首段要是已知实体的首段（rel.、state. 之类），去掉文件名 */
+export function referencedIds(text: string, heads: ReadonlySet<string>): string[] {
+  const out: string[] = []
+  for (const m of text.matchAll(ID_LIKE)) {
+    const t = m[0]
+    if (FILE_LIKE.test(t) || !heads.has(t.slice(0, t.indexOf('.'))) || out.includes(t)) continue
+    out.push(t)
+  }
+  return out
+}
+
+/**
+ * DL-93：记录与草图不一致——血缘的新 ID（to）在设计里找不到；决定的选择里提到的实体 ID 在设计里找不到（全 ID 或某个 ID 的尾段都算找到）。
+ * 作废的条目不查。`has` 由调用方给：设计的草图连同没动过的基线（设计索引）。
+ */
+export function recordMismatches(n: DesignNotes, ids: readonly string[]): RecordMismatch[] {
+  const all = new Set(ids)
+  const heads = new Set(ids.map(x => x.slice(0, x.indexOf('.') < 0 ? x.length : x.indexOf('.'))))
+  const found = (x: string) => all.has(x) || ids.some(y => y.endsWith(`.${x}`))
+  const out: RecordMismatch[] = []
+  for (const l of n.lineage) {
+    if (l.void) continue
+    const missing = l.to.filter(x => !all.has(x))
+    if (missing.length)
+      out.push({
+        id: l.id,
+        kind: 'lineage',
+        missing,
+        message: `血缘 ${l.id}（${LINEAGE_KIND_LABEL[l.kind]} ${l.from.join('、')} → ${l.to.join('、')}）：草图里没有 ${missing.join('、')}`,
+      })
+  }
+  for (const d of n.decisions) {
+    if (d.void) continue
+    const missing = referencedIds(d.choice, heads).filter(x => !found(x))
+    if (missing.length) out.push({ id: d.id, kind: 'decision', missing, message: `决定 ${d.id}（${d.choice}）：草图里没有 ${missing.join('、')}` })
+  }
+  return out
+}
+
 /** 给 AI 的一行一条（上下文包、设计图解引用）：结项的待定标「已结」 */
 export function notesDigest(n: DesignNotes): string[] {
   const lines: string[] = []
-  for (const d of n.decisions) lines.push(`${d.id} 决定：${d.question} → ${d.choice}${d.why ? `（${d.why}）` : ''}`)
-  for (const l of n.lineage) lines.push(`${l.id} 血缘（${LINEAGE_KIND_LABEL[l.kind]}）：${l.to.join('、')} ← ${l.from.join('、')}${l.note ? `：${l.note}` : ''}`)
+  const voided = (v?: NoteVoid) => (v ? `（已作废${v.reason ? `：${v.reason}` : ''}）` : '')
+  for (const d of n.decisions)
+    lines.push(`${d.id} 决定${voided(d.void)}：${d.question} → ${d.choice}${d.why ? `（${d.why}）` : ''}${d.keeps ? `；保留草图写法：${d.keeps.join('、')}` : ''}`)
+  for (const l of n.lineage)
+    lines.push(`${l.id} 血缘（${LINEAGE_KIND_LABEL[l.kind]}）${voided(l.void)}：${l.to.join('、')} ← ${l.from.join('、')}${l.note ? `：${l.note}` : ''}`)
   for (const q of n.open)
     lines.push(`${q.id} ${q.closed ? `已结${q.closed.decision ? `（${q.closed.decision}）` : ''}` : '待定'}：${q.question}${q.recommend ? `；推荐 ${q.recommend}` : ''}`)
   return lines

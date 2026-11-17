@@ -5,7 +5,10 @@
 import { computed, shallowRef, watch, type ShallowRef } from 'vue'
 import { layoutView } from '@/layout/layout'
 import {
+  baselineDrift,
   editLock,
+  keptIds,
+  recordMismatches,
   isRootLayer,
   isIntentVersion,
   isSketchRevision,
@@ -24,6 +27,7 @@ import {
   type ChangeKind,
   type CompareMode,
   type DesignInfo,
+  type DesignNotes,
   type ModelIndex,
   type RawFile,
   type SketchPoint,
@@ -37,7 +41,7 @@ import { createSaveSync } from './edit/save'
 import { AI_BUSY, createCommands, holdSession, type PayloadSketch } from './edit/commands/commands'
 import { createApproval } from './edit/commands/approval'
 import { createChanges } from './edit/commands/changes'
-import { checklist, unassignedOf, type HandoffEntry } from './edit/checklist'
+import { acceptGate, checklist, unassignedOf, type Checklist, type HandoffEntry } from './edit/checklist'
 
 export type { EditSession } from '../transition'
 export type { SaveOutcome } from './edit/save'
@@ -76,11 +80,15 @@ export interface EditInputs {
   handoffs?: () => readonly HandoffEntry[]
   /** LY-18（03 §2.3）：有图解的模块 ID——由图解一线（B）提供；缺省为空集 */
   explained?: () => ReadonlySet<string>
+  /** DL-90–DL-93：设计记录（交接结项、保留草图写法、记录与草图一致）；缺省为空 */
+  notes?: () => DesignNotes | null
 }
 
 /** R3（SK-25）：空推出张——会话里推出（没有文件）、未改动、一个模块都没有的非根草图 */
 export const blankSheet = (x: { mount: string; file: boolean; dirty: boolean; modules: number }): boolean =>
   x.mount !== ROOT_MOUNT && !x.file && !x.dirty && x.modules === 0
+
+const EMPTY_NOTES: DesignNotes = { decisions: [], lineage: [], open: [], handoffs: [], seq: { d: 1, l: 1, q: 1, h: 1 } }
 
 export function createEdit(i: EditInputs) {
   const editable = isSketchVersion(i.version)
@@ -179,7 +187,10 @@ export function createEdit(i: EditInputs) {
     locked: lockReason,
   })
   tableForSave = changes.tableForSave
+  /** DL-94：认可只看检查单（检查单在下面算，这里求值时读） */
+  let checksRef: () => Checklist | null = () => null
   const approval = createApproval({
+    gate: () => acceptGate(checksRef()),
     session,
     derive,
     changes,
@@ -309,9 +320,24 @@ export function createEdit(i: EditInputs) {
         .sort((a, b) => (a.mount === ROOT_MOUNT ? -1 : b.mount === ROOT_MOUNT ? 1 : a.mount.localeCompare(b.mount)))
     )
   })
-  /** LY-18：「需要你做的事」已勾的条目（只在本次会话，ADR-0066 Q7） */
-  const handoffDone = shallowRef<ReadonlySet<string>>(new Set())
   const noExplainers: ReadonlySet<string> = new Set()
+  const notes = computed(() => i.notes?.() ?? null)
+  /** DL-92：基线之后已变（设计的草图；没有基线提交时基线即当前版本，为空）；保留草图写法的不列 */
+  const drift = computed(() => {
+    const s = session.value
+    const b = i.baseline()
+    const c = i.current()
+    if (!s || !b || !c || target?.kind !== 'design' || !(i.hasBase?.() ?? true)) return []
+    const n = notes.value
+    return baselineDrift({ sketches: s.doc.sketches, baseline: b, current: c, ...(n ? { kept: keptIds(n) } : {}) })
+  })
+  /** DL-93：记录与草图不一致——设计里找得到的 ID 取设计的索引（各张草图连同没动过的部分） */
+  const records = computed(() => {
+    const n = notes.value
+    const idx = i.loaded.value
+    if (!n || !idx || target?.kind !== 'design') return []
+    return recordMismatches(n, [...idx.modules.keys(), ...idx.relations.keys(), ...idx.interfaces.keys()])
+  })
   /** LY-18：认可前检查单（全部由页面算出） */
   const checks = computed(() => {
     const s = session.value
@@ -322,23 +348,30 @@ export function createEdit(i: EditInputs) {
       issues: [...derive.designErrors.value, ...derive.designWarnings.value],
       unassigned: unassignedOf(s.doc.sketches),
       handoffs: i.handoffs?.() ?? [],
-      handoffDone: handoffDone.value,
+      notes: notes.value ?? EMPTY_NOTES,
+      drift: drift.value,
+      records: records.value,
       added: items.filter(x => x.kind === 'added' && x.entity === 'module').flatMap(x => x.modules.map(id => ({ id, mount: x.mount }))),
       explained: i.explained?.() ?? noExplainers,
       nameOf: id => derive.nameOf(id) ?? id,
     })
   })
+  checksRef = () => checks.value
+  /** LY-21：「认可」被拦时点它——请「改动」标签展开并滚到检查单（序号递增即一次请求） */
+  const checklistReveal = shallowRef(0)
   return {
+    checklistReveal,
+    revealChecklist: () => (checklistReveal.value += 1),
     lookup,
     parent,
-    /** LY-18：认可前检查单与「需要你做的事」的勾选 */
+    /** LY-18：认可前检查单（交接结项落在设计记录，DL-90） */
     checklist: checks,
-    handoffDone,
-    toggleHandoff: (key: string, on: boolean) => {
-      const next = new Set(handoffDone.value)
-      if (on) next.add(key)
-      else next.delete(key)
-      handoffDone.value = next
+    /** DL-92：按当前版本更新草图（一步，进撤销） */
+    refreshDrift: (key: string) => {
+      const d = drift.value.find(x => x.key === key)
+      if (!d) return { ok: false as const, reason: '这一处已经不是基线之后已变的了' }
+      if (!d.refresh) return { ok: false as const, reason: '这一处一步改不回当前版本的样子：在画布上改，或保留草图写法' }
+      return commands.run(d.refresh)
     },
     principleOf,
     layersOf,

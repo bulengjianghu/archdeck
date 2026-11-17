@@ -139,6 +139,21 @@ describe('DL-68 面板改与删', () => {
   })
 })
 
+describe('DL-90 页面的记录操作（record {op}）', () => {
+  it('交接结项、作废、保留草图写法写进 notes.yaml，by 记人；不合格的拒；AI 的记录操作不收这几种', () => {
+    applyRecordOps(modelRoot, 'p', 'd1', [{ kind: 'edit', ops: [{ op: 'noteLineage', from: 'a.x', to: 'a.y', kind: 'move' }] }])
+    editRecord(modelRoot, 'p', 'd1', { op: { op: 'closeHandoff', key: '定名字|', text: '定名字', round: 2, outcome: 'dropped' } })
+    editRecord(modelRoot, 'p', 'd1', { op: { op: 'voidNote', id: 'l1', reason: '不画了' } })
+    const r = editRecord(modelRoot, 'p', 'd1', { op: { op: 'keepSketch', ids: ['rel.x'] } })
+    const n = parseDesignNotes(r.text).notes
+    expect(n.handoffs[0]).toMatchObject({ id: 'h1', outcome: 'dropped', round: 2, by: 'human' })
+    expect(n.lineage[0].void).toMatchObject({ reason: '不画了' })
+    expect(n.decisions.at(-1)).toMatchObject({ keeps: ['rel.x'], by: 'human' })
+    expect(() => editRecord(modelRoot, 'p', 'd1', { op: { op: 'voidNote', id: 'q9' } })).toThrow(/没有可作废/)
+    expect(applyRecordOps(modelRoot, 'p', 'd1', [{ kind: 'edit', ops: [{ op: 'closeHandoff', key: 'k', text: 't', outcome: 'done' }] }] as never)).toBeNull()
+  })
+})
+
 describe('DL-70 目标归人', () => {
   it('采纳目标：写 design.yaml 的 goal 并登记指纹（不出 owned.changed）；空目标、非起草中的设计拒绝', () => {
     setDesignGoal(modelRoot, 'p', 'd1', { goal: '新目标：拆开编辑组\n第二行' }, tmp)

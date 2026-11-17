@@ -788,7 +788,7 @@ revision:
   questions: [ … ]              # 待评审确认的问题，每条给出推荐
 ```
 
-### 设计记录 `notes.yaml`（DL-66–DL-70，ADR-0068）
+### 设计记录 `notes.yaml`（DL-66–DL-70，ADR-0068；DL-90，ADR-0075、ADR-0076）
 
 讨论里定下的事落进设计，每轮对话固定带给 AI（AI 不再翻整份转录）。AI 拥有、不登记指纹；人在设计面板上能看、能改、能删。模型 `src/model/design/notes.ts`。
 
@@ -801,8 +801,10 @@ notes:
       options: [留在 state.desk.edit, 降到 state.transition]   # 可省
       choice: 降到 state.transition
       why: 纯转移函数不该和持有混在一起                          # 可省
+      keeps: [rel.x]               # 可省（DL-92）：保留草图写法的实体 ID——基线之后已变、人选了「保留」
       at: '2026-11-13T10:00:00Z'
       by: ai                       # ai | human（最后写它的人）
+      void: { at: …, reason: … }   # 可省（DL-90）：作废——条目留着留痕，检查单与上下文包不再据它判断；血缘同样可带
   lineage:                         # 血缘：新 ID ← 旧 ID
     - id: l1
       from: [state.desk.edit.session]      # 旧 ID（合并时多个）
@@ -819,11 +821,19 @@ notes:
       at: …
       by: ai
       closed: { at: …, decision: d2 }      # 结项后才有；decision 可省
+  handoffs:                        # 交接结项（DL-90，ADR-0075）：人在检查单上点的「已做 / 不用做了」
+    - id: h1
+      key: '定一下 X 的名字|core.a.x'      # 交接条目的键（原话 | 去处）
+      text: 定一下 X 的名字
+      round: 3                     # 可省：第几轮提出的
+      outcome: done                # done（已做）| dropped（不用做了）
+      at: …
+      by: human
   seq: { d: 3 }                    # 可省：下一个号；只在删过末号时写（号不复用）
 ```
 
 - **读法宽进**（DL-66）：坏条目只丢自己并记原因；`options`、`from`、`to` 写成单个字符串也按一项读；ID 前缀与所在类不符、重复的条目丢掉。
-- **写入**（DL-67）：AI 只经改动块的四个记录操作写——`noteDecision`（可带 `closes: q<N>`，记决定的同时把那条待定结项）、`noteLineage`（同一组 from→to 改写原条，不重复记）、`noteOpen`、`closeOpen`；按 ID 改与删只由人在面板做（DL-68）。记录操作只写 notes.yaml，不动草图、不进改动编号表、不可按号撤回。
+- **写入**（DL-67）：AI 只经改动块的四个记录操作写——`noteDecision`（可带 `closes: q<N>`，记决定的同时把那条待定结项）、`noteLineage`（同一组 from→to 改写原条，不重复记）、`noteOpen`、`closeOpen`；按 ID 改与删只由人在面板做（DL-68）；交接结项、作废、保留草图写法只由页面经写端点 `record {op}` 写（DL-90），AI 不写。记录操作只写 notes.yaml，不动草图、不进改动编号表、不可按号撤回。
 - **目标不在记录里**：设计目标仍是 `design.yaml` 的 `goal`，只由人写；AI 认为要改时在交给人块里给 `goal` 草稿，人在页面上「采纳为目标」写入并登记指纹（DL-70）。
 - **每轮带给 AI**：上下文包的 `memory.record` 是这份文件的全文，`memory.recent` 是页面从转录取的最近 3 轮摘要（DL-69）。
 - **与 `notes/` 目录的关系**：`notes/<名>.md`（§3.10「设计说明」，DL-10）是「存为设计说明」存下的一篇篇长回答，给人读；`notes.yaml` 是结构化的决定与血缘，给 AI 每轮读、给设计图解引用。两者并存，旧目录不迁移。

@@ -4,6 +4,7 @@
  */
 import type { ShallowRef } from 'vue'
 import type {
+  PageNoteOp,
   ArchivePreview,
   ChangeTable,
   ExportedSymbol,
@@ -79,6 +80,8 @@ export interface ModelWriter {
     design: string
     update?: { id: string; patch: Record<string, unknown> }
     remove?: string
+    /** DL-90：检查单上的交接结项、作废、保留草图写法 */
+    op?: PageNoteOp
   }): Promise<{ ok: true; text: string } | { ok: false; error: string }>
   /** DL-70：采纳 AI 给的目标草稿——写 design.yaml 的 goal 并登记指纹 */
   setGoal(input: { design: string; goal: string }): Promise<WriteOutcome>

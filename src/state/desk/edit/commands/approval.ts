@@ -57,6 +57,8 @@ export interface ApprovalInputs {
   sketchFiles: () => readonly PayloadSketch[]
   writer: ModelWriter
   reload: () => Promise<void>
+  /** DL-94：认可前检查单的拦法（acceptGate）——「认可」只看它；null = 全绿 */
+  gate: () => string | null
 }
 
 export type ApprovalOutcome = { ok: true } | { ok: false; reason: string }
@@ -70,20 +72,15 @@ export interface ApprovalOverview {
 
 export function createApproval(i: ApprovalInputs) {
   const status = computed(() => i.status())
-  /** DL-32：「认可」此刻能不能做（不能时为原因） */
+  /**
+   * DL-32、DL-94：「认可」此刻能不能做（不能时为原因）——状态由迁移表判（已认可等），条件只看认可前检查单（与检查单同一个函数 acceptGate）：
+   * 检查单包含了迁移表的三个条件（未保存、格式错误、语义提示）并多出未归层、基线之后已变、记录与草图不一致、还没结项的交接
+   */
   const acceptBlocked = computed<string | null>(() => {
     const s = status.value
     if (!i.design || !s || !i.session.value) return '只有设计的草图能认可'
-    const errors = i.derive.designErrors.value
-    const hints = i.derive.designWarnings.value
-    const r = designTransition(s, 'accept', {
-      saved: !i.derive.dirty.value,
-      errors: errors.length,
-      firstError: errors[0]?.message,
-      hints: hints.length,
-      firstHint: hints[0]?.message,
-    })
-    return r.ok ? null : r.reason
+    const r = designTransition(s, 'accept', { saved: true, errors: 0, hints: 0 })
+    return r.ok ? i.gate() : r.reason
   })
 
   const overview: ComputedRef<ApprovalOverview> = computed(() => {
