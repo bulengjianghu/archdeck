@@ -30,6 +30,7 @@ import {
   sourceDeltaNote,
   validateSketch,
   sourceIssues,
+  intentAhead,
   type AcceptedDeviation,
   type GovernanceReport,
   type Issue,
@@ -54,6 +55,7 @@ import { readModelAt } from '../vite/readGit'
 import { readCodeDeps } from '../vite/readDeps'
 import { governanceDir, ownedHashes, readBaseline, readOwned } from '../vite/governanceStore'
 import { measureClarity } from './clarity/scenes'
+import { activeEarly } from '../vite/writeModel'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const arg = process.argv.slice(2).find(a => a !== '--')
@@ -75,6 +77,8 @@ interface Entry {
   project?: string
   /** DL-45：对当前版本核验已认可设计的草图——偏差按门禁口径降为提醒、标「任务单待做」 */
   gate?: boolean
+  /** X50、DL-45：提前生效中的设计（已认可）写了的意图——相对代码的偏差降为提醒、标「意图已先行」 */
+  early?: { design: string; keys: string[] }[]
 }
 const dirs: Entry[] = []
 let totalErrors = 0
@@ -90,6 +94,14 @@ for (const dir of projectDirs) {
     accepted,
     project: dir,
     gate: true,
+    early: projectId
+      ? designs
+          .filter(d => d.status === 'accepted')
+          .flatMap(d => {
+            const e = activeEarly(modelRoot, projectId, d.id)
+            return e ? [{ design: d.id, keys: e.keys ?? [] }] : []
+          })
+      : [],
   })
   for (const d of designs) {
     for (const p of d.problems) {
@@ -204,10 +216,12 @@ for (const entry of dirs) {
     const where = i.file ? `${payload.dir}/${i.file}${i.line ? `:${i.line}` : ''}` : '(全局)'
     return `  ${i.severity === 'error' ? 'error  ' : i.severity === 'info' ? 'info   ' : 'warning'} ${where}  ${i.message}  [${i.code}]`
   }
-  const errors = issues.filter(i => i.severity === 'error')
-  const warnings = issues.filter(i => i.severity === 'warning')
+  // X50：提前生效的意图相对代码的偏差是「待实现」，降为提醒
+  const judged = entry.early?.length ? intentAhead(issues, entry.early) : issues
+  const errors = judged.filter(i => i.severity === 'error')
+  const warnings = judged.filter(i => i.severity === 'warning')
   // L53：清晰度变好（clarity.fell）是给人的信息，随提醒一起列出；其余 info 只在摘要里计数
-  for (const i of [...errors, ...warnings, ...issues.filter(i => i.code === 'clarity.fell')]) console.log(fmt(i))
+  for (const i of [...errors, ...warnings, ...judged.filter(i => i.code === 'clarity.fell')]) console.log(fmt(i))
   const top = (index.childrenOf.get(index.rootId) ?? []).length
   console.log(
     `${payload.dir}：${payload.files.length} 个文件，${index.modules.size} 个模块（根下 ${top} 个），` +

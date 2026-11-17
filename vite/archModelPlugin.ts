@@ -24,7 +24,21 @@ import { isModelFile, listProjects, readDesignRevision, readIntentVersion, readP
 import { readExports, readSourceFile, readSourceTree } from './readSource'
 import { readCodeDeps } from './readDeps'
 import { readGateErrors, readHealth, readLintDelta } from './readHealth'
-import { WriteError, appendAccepted, appendAllow, appendFeedback, appendIgnore, appendReviewed, appendRole, archiveDesign, archivePreview } from './writeModel'
+import {
+  WriteError,
+  activeEarly,
+  applyEarly,
+  earlyPlan,
+  revertEarly,
+  appendAccepted,
+  appendAllow,
+  appendFeedback,
+  appendIgnore,
+  appendReviewed,
+  appendRole,
+  archiveDesign,
+  archivePreview,
+} from './writeModel'
 import { editRecord, saveDesignExplainer, saveNote, setDesignGoal } from './designNotes'
 import { setDesignStatus, type DesignStatusRequest } from './designStatus'
 import {
@@ -154,7 +168,7 @@ export function archModelPlugin(options: { modelRoot: string; root: string }): P
       // B1–B6：人拥有的文件的追加写入与草图整份写回，只收同源的 JSON POST
       server.middlewares.use((req, res, next) => {
         const [url] = (req.url ?? '').split('?')
-        const many = /^\/write\/([^/]+)\/designs\/([^/]+)\/(sketches|notes|status|record|goal|explainers)$/.exec(url)
+        const many = /^\/write\/([^/]+)\/designs\/([^/]+)\/(sketches|notes|status|record|goal|explainers|early)$/.exec(url)
         const w =
           /^\/write\/([^/]+)\/(feedback|allow|ignore|reviewed|accept|archive|sketch|designs|role)$/.exec(url) ??
           (/^\/write\/([^/]+)\/designs\/[^/]+\/sketch$/.test(url) ? [url, /^\/write\/([^/]+)\//.exec(url)![1], 'sketch'] : null) ??
@@ -203,19 +217,21 @@ export function archModelPlugin(options: { modelRoot: string; root: string }): P
                               ? setDesignStatus(modelRoot, project, decodeURIComponent(many![2]), parsed as DesignStatusRequest, root)
                               : w[2] === 'explainers'
                                 ? saveDesignExplainer(modelRoot, project, decodeURIComponent(many![2]), parsed as Record<string, unknown>)
-                                : w[2] === 'notes'
-                                  ? saveNote(modelRoot, project, decodeURIComponent(many![2]), parsed as Record<string, unknown>)
-                                  : w[2] === 'record'
-                                    ? editRecord(modelRoot, project, decodeURIComponent(many![2]), parsed)
-                                    : w[2] === 'goal'
-                                      ? setDesignGoal(modelRoot, project, decodeURIComponent(many![2]), parsed, root)
-                                      : w[2] === 'sketches'
-                                        ? saveDesignSketches(modelRoot, project, decodeURIComponent(many![2]), parsed as SaveDesignRequest, root)
-                                        : w[2] === 'designs'
-                                          ? createDesign(modelRoot, project, parsed as Parameters<typeof createDesign>[2], root, { base: headModel })
-                                          : (parsed as { preview?: unknown }).preview === true
-                                            ? { preview: archivePreview(modelRoot, project, body.design, root, { ratchet, lint }) }
-                                            : archiveDesign(modelRoot, project, body.design, root, { ratchet, lint })
+                                : w[2] === 'early'
+                                  ? { state: earlyState(modelRoot, project, decodeURIComponent(many![2]), root, (parsed as { action?: string }).action) }
+                                  : w[2] === 'notes'
+                                    ? saveNote(modelRoot, project, decodeURIComponent(many![2]), parsed as Record<string, unknown>)
+                                    : w[2] === 'record'
+                                      ? editRecord(modelRoot, project, decodeURIComponent(many![2]), parsed)
+                                      : w[2] === 'goal'
+                                        ? setDesignGoal(modelRoot, project, decodeURIComponent(many![2]), parsed, root)
+                                        : w[2] === 'sketches'
+                                          ? saveDesignSketches(modelRoot, project, decodeURIComponent(many![2]), parsed as SaveDesignRequest, root)
+                                          : w[2] === 'designs'
+                                            ? createDesign(modelRoot, project, parsed as Parameters<typeof createDesign>[2], root, { base: headModel })
+                                            : (parsed as { preview?: unknown }).preview === true
+                                              ? { preview: archivePreview(modelRoot, project, body.design, root, { ratchet, lint }) }
+                                              : archiveDesign(modelRoot, project, body.design, root, { ratchet, lint })
             json(res, out)
           } catch (e) {
             const status =
@@ -303,4 +319,23 @@ export function archModelPlugin(options: { modelRoot: string; root: string }): P
       })
     },
   }
+}
+
+/** X50：提前生效的写端点——preview / apply / revert，回将写的每一处与生效中的记录（人点了才 apply） */
+function earlyState(modelRoot: string, project: string, design: string, root: string, action: string | undefined) {
+  if (action !== 'preview' && action !== 'apply' && action !== 'revert') throw new WriteError('action 只能是 preview / apply / revert')
+  const done =
+    action === 'apply'
+      ? applyEarly(modelRoot, project, design, root, 'page')
+      : action === 'revert'
+        ? revertEarly(modelRoot, project, design, 'page')
+        : undefined
+  let plan: { file: string; what: string }[] = []
+  try {
+    plan = earlyPlan(modelRoot, project, design, root).edits.map(e => ({ file: e.file, what: e.what }))
+  } catch (e) {
+    if (!(e instanceof WriteError)) throw e
+  }
+  const a = activeEarly(modelRoot, project, design)
+  return { plan, active: a ? { at: a.at, what: a.what } : null, ...(done ? { done: { files: done.files, noop: done.noop } } : {}) }
 }

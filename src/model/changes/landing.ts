@@ -8,8 +8,11 @@
 import type { ConfirmStatus } from '../governance/types'
 import type { SketchChange } from '../intent/check'
 import type { SketchSet } from '../intent/types'
-import { ROLES_FILE, STRATA_FILE, type ModelIndex } from '../types'
+import { ROLES_FILE, type ModelIndex } from '../types'
 import type { ChangeItem } from './items'
+import { locateAll } from '../intent/edit/locate'
+import { inSkeleton, strataHome, SKELETON_FILE } from '../intent/promotion'
+export { inSkeleton, strataHome, SKELETON_FILE }
 
 export type TaskLanding = 'code' | 'describe' | 'owner'
 
@@ -18,8 +21,16 @@ export const TASK_LANDINGS: readonly TaskLanding[] = ['code', 'describe', 'owner
 
 export const TASK_LANDING_LABELS: Record<TaskLanding, string> = { code: '改代码', describe: '改说明', owner: '人来做' }
 
-/** 代码证据的状态：已证实 / 未证实（两端之间代码里没有这条依赖）/ 当前版本没有这条关系 / 静态事实判定不了（经总线、同文件等） */
-export type EvidenceStatus = 'confirmed' | 'unconfirmed' | 'absent' | 'unjudged'
+/** 代码证据的状态：已证实 / 未证实（两端之间代码里没有这条依赖）/ 当前版本没有这条关系 / 静态事实判定不了（经总线、同文件等）/ 代码事实不可得 */
+export type EvidenceStatus = 'confirmed' | 'unconfirmed' | 'absent' | 'unjudged' | 'unknown'
+
+export const EVIDENCE_LABELS: Record<EvidenceStatus, string> = {
+  confirmed: '已证实',
+  unconfirmed: '未证实',
+  absent: '当前版本没有',
+  unjudged: '判定不了',
+  unknown: '代码事实不可得',
+}
 
 /** `code` 组的一条代码证据：本设计新增或改指的关系在代码事实里的状态（必要条件，不是充分证明） */
 export interface CodeEvidence {
@@ -27,6 +38,8 @@ export interface CodeEvidence {
   /** 「A → B」 */
   name: string
   status: EvidenceStatus
+  /** 当前版本里对应的关系（ID 不同但两端与类型相同时为它） */
+  current?: string
 }
 
 /** 人拥有的意图文件里要改的一处（owner 组的项、或混在 code / describe 项里的那一部分） */
@@ -61,7 +74,6 @@ export interface TaskLandingInfo {
   manual: string[]
 }
 
-export const SKELETON_FILE = 'intent/skeleton.yaml'
 
 /** 文字字段：只改这些的修改项落在 describe */
 export const TEXT_LANDING_FIELDS: ReadonlySet<string> = new Set([
@@ -92,19 +104,35 @@ const relName = (ctx: LandingContext, id: string): string => {
   return d ? `${nm(d.from)} → ${nm(d.to)}` : id
 }
 
-/** 模块的定义在人拥有的骨架里（第二级名称属人的意图） */
-export const inSkeleton = (index: ModelIndex | undefined, id: string): boolean => index?.modules.get(id)?.src.file === SKELETON_FILE
+/** 草图里一条关系在当前版本里的对应：同 ID，或两端与类型相同的那一条 */
+function currentRelation(ctx: LandingContext, id: string): string | undefined {
+  const cur = ctx.current
+  if (!cur) return undefined
+  if (cur.relations.has(id)) return id
+  const d = Object.values(ctx.sketches)
+    .flatMap(x => x.relations ?? [])
+    .find(r => r.id === id)
+  if (!d) return undefined
+  return [...cur.relations.values()].find(r => r.from === d.from && r.to === d.to && r.type === d.type)?.id
+}
 
 /** 一处变更里落在人拥有文件上的部分 */
 function ownerParts(c: SketchChange, ctx: LandingContext): OwnerDuty[] {
   const out: OwnerDuty[] = []
   const fields = c.fields ?? []
-  if (fields.includes(STRATA_FIELD)) out.push({ file: STRATA_FILE, what: `「${c.name}」的分层照草图` })
+  if (fields.includes(STRATA_FIELD)) out.push({ file: strataHome(ctx, c.id), what: `「${c.name}」的分层照草图` })
   if (c.entity === 'module' && fields.includes('role')) {
     const role = Object.values(ctx.sketches)
-      .flatMap(s => s.modules ?? [])
-      .find(m => m.id === c.id)?.role
+      .flatMap(s => locateAll(s))
+      .find(m => m.id === c.id)?.node.role
     out.push({ file: inSkeleton(ctx.current, c.id) ? SKELETON_FILE : ROLES_FILE, what: `「${c.name}」的角色${role ? ` 记为 ${role}` : ' 去掉'}` })
+  }
+  // 新增、移动、改 ID、合并的模块写了角色：登记到新 ID（角色住在人拥有的文件）
+  if (c.entity === 'module' && c.kind !== 'changed' && c.kind !== 'removed' && c.kind !== 'split') {
+    const role = Object.values(ctx.sketches)
+      .flatMap(s => locateAll(s))
+      .find(m => m.id === c.id)?.node.role
+    if (role) out.push({ file: inSkeleton(ctx.current, c.id) ? SKELETON_FILE : ROLES_FILE, what: `「${c.name}」（${c.id}）的角色记为 ${role}` })
   }
   if (c.entity === 'module' && fields.includes('name') && inSkeleton(ctx.current, c.id)) out.push({ file: SKELETON_FILE, what: `「${c.id}」的名称改为「${c.name}」` })
   return out
@@ -125,14 +153,24 @@ export function taskLanding(item: ChangeItem, ctx: LandingContext): TaskLandingI
   const relations = [...new Set(item.parts.filter(c => c.entity === 'relation' && structural(c) && c.kind !== 'removed').map(c => c.id))]
   const evidence: CodeEvidence[] = code
     ? relations.map(id => {
-        const st = ctx.facts?.relations.get(id)
-        const status: EvidenceStatus = !ctx.current?.relations.has(id) ? 'absent' : st === 'confirmed' ? 'confirmed' : st === 'skipped' || !st ? 'unjudged' : 'unconfirmed'
-        return { relation: id, name: relName(ctx, id), status }
+        const cur = currentRelation(ctx, id)
+        const st = cur ? ctx.facts?.relations.get(cur) : undefined
+        const status: EvidenceStatus = !ctx.facts
+          ? 'unknown'
+          : !cur
+            ? 'absent'
+            : st === 'confirmed'
+              ? 'confirmed'
+              : st === 'unconfirmed'
+                ? 'unconfirmed'
+                : 'unjudged'
+        return { relation: id, name: relName(ctx, id), status, ...(cur && cur !== id ? { current: cur } : {}) }
       })
     : []
   const manual: string[] = []
   if (code) {
     for (const e of evidence) if (e.status === 'unjudged') manual.push(`关系 ${e.name} 静态事实判定不了（经总线 / 同文件等）：需要人看或测试证明`)
+    if (evidence.some(e => e.status === 'unknown')) manual.push('代码事实不可得：关系是否落到代码里没有查，需要人看或在有源码处重跑')
     if (item.parts.some(c => c.entity === 'relation' && c.kind === 'removed')) manual.push('删掉的关系：代码里已没有这条交互，需要人看或测试证明')
     manual.push('调用时机与控制流对不对：现有单测与 E2E 全绿，或人看')
   }

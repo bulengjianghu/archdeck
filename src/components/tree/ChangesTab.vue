@@ -34,12 +34,44 @@ function jump(it: CheckItem) {
   else if (it.kind === 'handoff') desk.workspace.dispatch({ type: 'activate', id: 'dlg' })
 }
 const approval = desk.edit.approval
+/** X50：提前生效（人来做一组的动作） */
+const early = desk.edit.early
+const earlyOpen = ref(false)
+async function openEarly() {
+  await early.refresh()
+  earlyOpen.value = true
+}
+async function confirmEarly() {
+  const r = await early.apply()
+  if (r.ok) earlyOpen.value = false
+}
+watch(
+  () => approval.taskMode.value,
+  on => void (on && early.available && early.refresh()),
+  { immediate: true },
+)
 const taskMode = computed(() => approval.taskMode.value)
 const tasks = computed(() => approval.tasks.value)
-const rowOf = computed(() => new Map((tasks.value?.rows ?? []).filter(r => r.n !== null).map(r => [r.n!, r])))
+const rowOf = computed(() => new Map((tasks.value?.rows ?? []).filter(r => r.n !== null && !r.provisional).map(r => [r.n!, r])))
 const withdrawn = computed(() => tasks.value?.state === 'withdrawn')
 const gates = computed(() => approval.preview.value?.gates ?? null)
 const STATE = { done: '✓', todo: '待做', unchecked: '不核验' } as const
+/** DL-85：落点三组（改代码 / 改说明 / 人来做），任务单按组排 */
+const LANDING = { code: '改代码', describe: '改说明', owner: '人来做' } as const
+const LANDING_ORDER = { code: 0, describe: 1, owner: 2 } as const
+/** 一行的悬停说明：怎样算做到、代码证据、人来做的部分、需要人看或测试证明的 */
+type TaskRow = NonNullable<typeof approval.tasks.value>['rows'][number]
+const taskTip = (r: TaskRow | undefined) =>
+  r
+    ? [
+        `${LANDING[r.landing]}：${r.landingReason}`,
+        ...r.criteria.map(c => `怎样算做到：${c.text}`),
+        ...r.owner.map(o => `人来做：${o.what}（${o.file}）`),
+        ...r.manual.map(m => `需要人看或测试证明：${m}`),
+      ].join('\n')
+    : ''
+/** 编号表里没有号的任务单行（如认可后才有的张级分层改动，DL-86）：任务单暂编号（DL-89），列在清单后面 */
+const unnumbered = computed(() => (taskMode.value ? (tasks.value?.rows ?? []).filter(r => r.n === null || r.provisional) : []))
 const copied = ref(false)
 async function copyTasks() {
   try {
@@ -66,9 +98,10 @@ const shown = computed(() => {
   const list = items.value.filter(i =>
     filter.value === 'all' ? true : filter.value === 'round' ? latest.value !== null && i.round === latest.value && i.by === 'ai' : i.mount === filter.value,
   )
-  // DL-46：任务模式下待做在前、不核验其次、✓ 留在最后（同态按号）
+  // DL-85、DL-46：任务模式下按落点分三组，组内待做在前、不核验其次、✓ 留在最后（同态按号）
   if (!taskMode.value) return list
-  return [...list].sort((a, b) => approval.taskRank(a.n) - approval.taskRank(b.n) || a.n - b.n)
+  const land = (n: number) => LANDING_ORDER[rowOf.value.get(n)?.landing ?? 'code']
+  return [...list].sort((a, b) => land(a.n) - land(b.n) || approval.taskRank(a.n) - approval.taskRank(b.n) || a.n - b.n)
 })
 const six = computed(() => sixCounts(changes.counts.value as Parameters<typeof sixCounts>[0]))
 const sheetName = (m: string) => (m === 'root' ? '根' : (desk.edit.nameOf(m) ?? m))
@@ -127,12 +160,45 @@ watch(
           >✓ {{ tasks.counts.done }} · 待做 {{ tasks.counts.todo
           }}<template v-if="tasks.counts.unchecked"> · 不核验 {{ tasks.counts.unchecked }}</template></span
         >
+        <span class="task-landings" data-testid="task-landings"
+          >改代码 {{ tasks.landings.code }} · 改说明 {{ tasks.landings.describe }} · 人来做 {{ tasks.landings.owner }}</span
+        >
         <div class="task-out">
           <button data-testid="copy-tasks" title="把任务单（Markdown）复制给写代码的 agent；与 npm run arch -- tasks 同一份" @click="copyTasks">
             {{ copied ? '已复制' : '复制给 agent' }}
           </button>
           <button data-testid="export-tasks" title="导出任务单 Markdown；与 npm run arch -- tasks 逐字相同" @click="exportMarkdown">导出 Markdown</button>
         </div>
+      </div>
+      <!-- X50：「人来做」一组的提前生效——先看将写的每一处，人确认才写；生效中可撤回 -->
+      <div v-if="taskMode && tasks && early.available && (tasks.landings.owner || early.state.value?.active)" class="early" data-testid="task-early">
+        <template v-if="early.state.value?.active">
+          <span class="early-on" data-testid="early-active" :title="early.state.value.active.what.join('\n')"
+            >意图已先行（{{ early.state.value.active.at.slice(0, 10) }}，{{ early.state.value.active.what.length }} 处）：代码还没跟上的显示为「待实现」</span
+          >
+          <button data-testid="early-revert" :disabled="early.busy.value" @click="early.revert()">撤回提前生效</button>
+        </template>
+        <template v-if="earlyOpen && early.state.value">
+          <p class="muted">提前生效会把下面这些写进人拥有的意图文件并登记（归档时不再重复写）：</p>
+          <ul class="early-plan">
+            <li v-for="(x, k) in early.state.value.plan" :key="k">{{ x.file }}：{{ x.what }}</li>
+          </ul>
+          <p v-if="!early.state.value.plan.length" class="muted">意图文件已与草图一致，没有要写的。</p>
+          <button data-testid="early-confirm" class="ok" :disabled="early.busy.value || !early.state.value.plan.length" @click="confirmEarly">
+            确认提前生效
+          </button>
+          <button @click="earlyOpen = false">取消</button>
+        </template>
+        <button
+          v-else-if="!early.state.value?.active"
+          data-testid="early-open"
+          :disabled="early.busy.value"
+          title="实施中需要新的分层、角色先生效（如测试依赖它）时由人点"
+          @click="openEarly"
+        >
+          提前生效…
+        </button>
+        <span v-if="early.error.value" class="bad">{{ early.error.value }}</span>
       </div>
       <!-- DL-50：三关（归档条件），随描述与文件变化重算 -->
       <p v-if="taskMode && gates" class="gates" data-testid="task-gates">
@@ -192,19 +258,12 @@ watch(
             }}<template v-if="sheets.length > 1"> · {{ sheetName(i.mount) }}</template></span
           >
         </button>
-        <span
-          v-if="taskMode"
-          class="state"
-          :class="rowOf.get(i.n)?.state"
-          data-testid="task-state"
-          :title="
-            rowOf
-              .get(i.n)
-              ?.criteria.map(c => `怎样算做到：${c.text}`)
-              .join('\n')
-          "
-          >{{ STATE[rowOf.get(i.n)?.state ?? 'todo'] }}</span
-        >
+        <span v-if="taskMode && rowOf.get(i.n)" class="landing" :class="rowOf.get(i.n)!.landing" data-testid="task-landing">{{
+          LANDING[rowOf.get(i.n)!.landing]
+        }}</span>
+        <span v-if="taskMode" class="state" :class="rowOf.get(i.n)?.state" data-testid="task-state" :title="taskTip(rowOf.get(i.n))">{{
+          STATE[rowOf.get(i.n)?.state ?? 'todo']
+        }}</span>
         <button
           class="withdraw"
           :disabled="desk.edit.locked.value"
@@ -216,6 +275,15 @@ watch(
         </button>
       </li>
     </ul>
+    <section v-if="unnumbered.length" class="unmatched" data-testid="task-unnumbered">
+      <p class="cap">暂编的项 {{ unnumbered.length }}<span class="muted">（编号表里没有：认可后才算出的张级改动）</span></p>
+      <p v-for="r in unnumbered" :key="r.key" class="pad un-row" :title="taskTip(r)">
+        <span class="n">{{ r.n === null ? '—' : `#${r.n}` }}</span>
+        <span class="landing" :class="r.landing">{{ LANDING[r.landing] }}</span>
+        <span class="state" :class="r.state">{{ STATE[r.state] }}</span>
+        {{ r.summary }}
+      </p>
+    </section>
     <section v-if="taskMode && tasks?.unmatched.length" class="unmatched" data-testid="task-unmatched">
       <p class="cap">对不上号 {{ tasks.unmatched.length }}</p>
       <p v-for="d in tasks.unmatched" :key="d.key" class="muted pad" :title="d.reason">{{ d.message }}</p>
@@ -224,6 +292,46 @@ watch(
 </template>
 
 <style scoped>
+.early {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: center;
+  margin: 4px 0;
+}
+
+.early-on {
+  color: var(--accent);
+}
+
+.early-plan {
+  margin: 2px 0;
+  padding-left: 16px;
+}
+
+.landing {
+  flex: none;
+  padding: 0 5px;
+  border-radius: 8px;
+  font-size: 11px;
+  color: var(--text-2);
+  background: var(--surface-2, rgb(0 0 0 / 5%));
+}
+
+.landing.owner {
+  color: var(--accent);
+}
+
+.task-landings {
+  color: var(--text-2);
+}
+
+.un-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
 .gates {
   display: flex;
   flex-wrap: wrap;

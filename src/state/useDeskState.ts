@@ -31,6 +31,7 @@ import {
   isArchived,
   parseDesignNotes,
   NOTE_LINEAGE_LABEL,
+  taskBrief,
 } from '@/model'
 import {
   DEFAULT_TOGGLES,
@@ -80,7 +81,7 @@ export { isResident, docGroupOf } from './transition'
 export { browserMemory } from './sync/workspaceMemory'
 export type { CompareSource, ModelPayload, FetchModel } from './sync/modelSource'
 export type { SourceFetcher, Resource } from './sync/source'
-export type { ModelWriter, WriteOutcome, SketchSaveOutcome, DesignSaveOutcome, DesignSketchWrite, ArchivePreview } from './sync/writer'
+export type { ModelWriter, WriteOutcome, SketchSaveOutcome, DesignSaveOutcome, DesignSketchWrite, ArchivePreview, EarlyState, EarlyAction } from './sync/writer'
 
 export type DeskOptions = RouterSyncOptions & {
   /** 被描述项目的源码（G1、G2）；缺省为没有源码来源（只看描述的测试） */
@@ -193,6 +194,19 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     hasBase: () => !!baselines.value.base,
     // X17：设计的基线——载荷给出 base.commit 那一版时用它，否则为当前版本（新建设计时底稿即从当前版本复制）
     baseline: () => baselines.value.base?.index ?? baselines.value.current?.index ?? null,
+    // DL-85：任务单的代码证据——当前版本的关系在代码事实里的证实状态
+    codeFacts: () => {
+      const cur = baselines.value.current?.index
+      const rel = cur ? facts.confirmationsFor(cur) : null
+      return rel ? { relations: rel } : null
+    },
+    // DL-89：任务单的实施约定——设计记录（下面创建，求值时读）与设计里的图解目标
+    brief: () => {
+      const v = options.version
+      return isSketchRevision(v)
+        ? taskBrief(v.design, recordGroup.notes.value, Object.keys(designExplainerFiles.value ?? {}), edit.session.value?.doc.sketches)
+        : undefined
+    },
     prompt: () => sketchPrompt.value,
     selection: () => state.value.selection,
     showDiff: () => state.value.toggles.showDiff,

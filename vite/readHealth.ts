@@ -11,6 +11,7 @@ import {
   loadModel,
   projectHealth,
   sourceIssues,
+  type ConfirmStatus,
   type LintDelta,
   reviewCounts,
   type ModelIndex,
@@ -50,13 +51,14 @@ export function readGateErrors(
   index: ModelIndex,
   root: string,
   env: NodeJS.ProcessEnv = process.env,
-): { errors: { message: string }[] | null; note?: string } {
+): { errors: { message: string }[] | null; note?: string; relations?: Map<string, ConfirmStatus> } {
   try {
     const tree = readSourceTree(modelRoot, project, root, env)
     if (!tree || tree.status !== 'local') return { errors: null, note: `代码事实不可得：${tree?.reason ?? '项目不存在'}` }
     const own = assignFiles(index, tree.files, index.model.sourceIgnore)
     const report = governanceReport(index, own, tree, readCodeDeps(tree.root, tree.files, tree.packages), readBaseline(governanceDir(modelRoot, project)))
-    return { errors: gateIssues(report).map(i => ({ message: i.message })) }
+    // DL-88：关系的证实状态一并交回（第二关查本设计的关系）
+    return { errors: gateIssues(report).map(i => ({ message: i.message })), relations: new Map([...report.relations].map(([id, c]) => [id, c.status])) }
   } catch (e) {
     return { errors: null, note: `代码事实读取失败：${e instanceof Error ? e.message : String(e)}` }
   }

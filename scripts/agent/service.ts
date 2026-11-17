@@ -68,12 +68,15 @@ import {
   formatBasis,
   writeBasisMeta,
   lintCount,
+  taskBrief,
+  parseDesignNotes,
   sourceIssues,
   lintDelta,
   type RawFile,
 } from '../../src/model'
 import {
   designSketchFiles,
+  readDesignExplainers,
   designSketches,
   listProjectIds,
   readDesignRevision,
@@ -82,7 +85,7 @@ import {
   type SketchFileRef,
 } from '../../vite/readModelDir'
 import { readModelAt } from '../../vite/readGit'
-import { archiveDesign, archivePreview, WriteError } from '../../vite/writeModel'
+import { activeEarly, applyEarly, archiveDesign, archivePreview, earlyPlan, revertEarly, WriteError } from '../../vite/writeModel'
 import { exportsResolver, readSourceTree } from '../../vite/readSource'
 import { createResolver, readCodeDeps, resolveImport } from '../../vite/readDeps'
 import { historyOptions, readSourceHistory } from '../../vite/readHistory'
@@ -166,12 +169,21 @@ export function createService(opts: ServiceOptions) {
     return id
   }
 
-  /** Q11：没给项目时由设计 ID 推出——在全部项目里找这个设计，恰好一个即用它，否则报错并列出候选 */
+  /** DL-68：设计记录（notes.yaml，宽进）；没有时为 null */
+  function recordOf(designDir: string) {
+    const f = path.join(designDir, 'notes.yaml')
+    return fs.existsSync(f) ? parseDesignNotes(fs.readFileSync(f, 'utf8')).notes : null
+  }
+
   /** DL-47 第二关与 X49 的 lint 对比：当前版本的门禁错误取同一份治理报告（U8）；源码不可得时这一关不过 */
   function archiveOpts(project: string) {
     const ratchet = () => {
       try {
-        return { errors: gateIssues(load(project, true).report).map(i => ({ message: i.message })) }
+        const report = load(project, true).report
+        return {
+          errors: gateIssues(report).map(i => ({ message: i.message })),
+          relations: new Map([...report.relations].map(([id, c]) => [id, c.status] as const)),
+        }
       } catch (e) {
         return { errors: null, note: `代码事实不可得：${e instanceof Error ? e.message : String(e)}` }
       }
@@ -194,6 +206,21 @@ export function createService(opts: ServiceOptions) {
       }
     }
     return { ratchet, lint }
+  }
+
+  /** Q11：没给项目时由设计 ID 推出——在全部项目里找这个设计，恰好一个即用它，否则报错并列出候选 */
+  /** DL-89（命令行统一）：没给项目时由模块 ID 推出——多项目里恰好一个项目的当前版本有这个模块即用它 */
+  function projectOfModule(p: string | undefined, module: string | undefined): string {
+    if (p || !module || env.ARCH_PROJECT) return projectId(p)
+    const ids = listProjectIds(modelRoot)
+    if (ids.length === 1) return ids[0]
+    const hits = ids.filter(id => {
+      const payload = readProject(modelRoot, id, opts.root)
+      return !!payload && loadModel(payload.files).index.modules.has(module)
+    })
+    if (hits.length === 1) return hits[0]
+    if (!hits.length) throw new ServiceError(`没有项目有模块「${module}」（项目：${ids.join('、')}）`)
+    throw new ServiceError(`多个项目都有模块「${module}」，请用 --project 指定：${hits.join('、')}`)
   }
 
   function projectOfDesign(p: string | undefined, design: string | undefined): string {
@@ -692,6 +719,11 @@ export function createService(opts: ServiceOptions) {
      * X4、X17：草图核验——缺省为活动草图对当前版本；给了 design 时为该设计的各张草图逐张对当前版本（revision 为某一轮时对那一轮），
      * 并附两个对比（相对基线：架构师改了什么；相对当前版本 / 该轮：实现还差什么），按血缘表述；基线读设计 base.commit 那一版描述（git）。
      */
+    /** DL-89：命令行统一——给了设计时按设计推出项目（没给设计时同 projectId） */
+    projectFor(p?: string, design?: string): string {
+      return projectOfDesign(p, design)
+    },
+
     sketchCheck(
       p?: string,
       design?: string,
@@ -744,7 +776,10 @@ export function createService(opts: ServiceOptions) {
       if (!info) throw new ServiceError(`设计不存在：${design}`)
       const entities = parseDesignSketches(files)
       const sketches: SketchSet = Object.fromEntries(entities.map(e => [e.def.mount, e.def]))
-      const current = load(project).index
+      const loaded = load(project)
+      const current = loaded.index
+      // DL-85：code 组的代码证据——关系在代码事实里的证实状态（K5）
+      const facts = { relations: new Map([...loaded.report.relations].map(([id, c]) => [id, c.status] as const)) }
       const commit = info.base?.commit
       const baseFiles = commit ? readModelAt(dir, commit) : null
       const baseline = baseFiles ? loadModel(baseFiles).index : current
@@ -765,6 +800,9 @@ export function createService(opts: ServiceOptions) {
         current,
         accepted: info.accepted ?? [],
         table: parseChangeTable(table),
+        facts,
+        // DL-89：实施约定的素材（与页面同一份 notes.yaml 与图解目标）
+        brief: taskBrief(design, recordOf(path.join(dir, 'designs', design)), Object.keys(readDesignExplainers(path.join(dir, 'designs', design))), sketches),
       })
       return { project, list, markdown: taskMarkdown(list) }
     },
@@ -782,6 +820,23 @@ export function createService(opts: ServiceOptions) {
         const r = archiveDesign(modelRoot, project, design, opts.root, archiveOpts(project))
         cache.delete(project)
         return { project, ...r }
+      } catch (e) {
+        if (e instanceof WriteError) throw new ServiceError(e.message)
+        throw e
+      }
+    },
+
+    /**
+     * X50：提前生效——只由人执行（与页面「提前生效」同一函数）。preview 只列将写的；apply 写意图文件、登记指纹、ledger 记 early；revert 按记录还原
+     */
+    sketchEarly(p: string | undefined, design: string, action: 'preview' | 'apply' | 'revert') {
+      const project = projectOfDesign(p, design)
+      try {
+        if (action === 'preview')
+          return { project, action, plan: earlyPlan(modelRoot, project, design, opts.root), active: activeEarly(modelRoot, project, design) }
+        const r = action === 'apply' ? applyEarly(modelRoot, project, design, opts.root, 'cli') : revertEarly(modelRoot, project, design, 'cli')
+        cache.delete(project)
+        return { project, action, result: r }
       } catch (e) {
         if (e instanceof WriteError) throw new ServiceError(e.message)
         throw e
@@ -811,7 +866,7 @@ export function createService(opts: ServiceOptions) {
      * 给了模块时只看它的图解
      */
     explainers(p?: string, module?: string, write = false) {
-      const l = load(p, true)
+      const l = load(projectOfModule(p, module), true)
       const owners = explainerModules(l.index)
       if (module && !owners.has(module)) throw new ServiceError(`「${module}」没有图解（EX-1）`)
       const dir = path.join(modelRoot, l.project)

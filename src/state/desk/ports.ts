@@ -53,6 +53,11 @@ export interface ModelWriter {
   role(input: { module: string; role: ModuleRole }): Promise<WriteOutcome>
   /** X3：归档 / 晋升 */
   archive(input: { design: string }): Promise<WriteOutcome>
+  /**
+   * X50（R2.4）：提前生效——preview 列将写的（与生效中的记录），apply 写人拥有的意图文件并登记、ledger 记 early，revert 按记录还原；
+   * 人点了才调；重复 apply / revert 是空操作。可选：没有写入来源时没有这个按钮
+   */
+  early?(input: { design: string; action: EarlyAction }): Promise<{ ok: true; state: EarlyState } | { ok: false; error: string }>
   /** DL-50：归档预览（三关、估与实际；不写文件） */
   archivePreview(input: { design: string }): Promise<{ ok: true; preview: ArchivePreview } | { ok: false; error: string }>
   /** DL-33：设计状态——认可（带页面读到的各张草图指纹）、回到起草、放弃 */
@@ -113,4 +118,14 @@ export interface SourceSyncPort {
   file(path: string): ShallowRef<Resource<SourceFile>>
   exports(path: string): ShallowRef<Resource<ExportedSymbol[]>>
   commit(hash: string): ShallowRef<Resource<{ hash: string; message: string }>>
+}
+
+/** X50：提前生效的动作 */
+export type EarlyAction = 'preview' | 'apply' | 'revert'
+
+/** X50：提前生效的状态——将写的每一处、生效中的记录、这次写了 / 还原了的文件 */
+export interface EarlyState {
+  plan: { file: string; what: string }[]
+  active: { at: string; what: string[] } | null
+  done?: { files: string[]; noop: boolean }
 }
