@@ -3,7 +3,7 @@
  * 外界是状态的投影：这里只搬运请求与事件，不改对话会话（会话只经 dialogueTransition 改变）。
  */
 import type { AgentSettings } from '@/model'
-import type { AgentPush, AgentTransport, AgentTurnRequest } from '../desk/dialogue'
+import { AGENT_UNREACHABLE, type AgentPush, type AgentTransport, type AgentTurnRequest } from '../desk/dialogue'
 
 export const AGENT_EVENT = 'arch-agent:event'
 
@@ -21,7 +21,11 @@ export function httpAgentTransport(base: string, events: AgentEvents | undefined
   }
   return {
     turn: (project: string, request: AgentTurnRequest) =>
-      post(`agent/${encodeURIComponent(project)}/turn`, request).catch(e => ({ ok: false as const, error: e instanceof Error ? e.message : String(e) })),
+      // LY-25：fetch 抛错 = 请求没到达服务（服务没在运行、端口连不上），加前缀让出错卡说清
+      post(`agent/${encodeURIComponent(project)}/turn`, request).catch(e => ({
+        ok: false as const,
+        error: `${AGENT_UNREACHABLE}${e instanceof Error ? e.message : String(e)}`,
+      })),
     stop: async (project: string, turn: string) => void (await post(`agent/${encodeURIComponent(project)}/stop`, { turn }).catch(() => null)),
     outcome: async (project, record) => void (await post(`agent/${encodeURIComponent(project)}/outcome`, record).catch(() => null)),
     // DL-59：对话的模型与推理强度

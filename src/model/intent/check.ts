@@ -85,6 +85,8 @@ export interface SketchChange {
   from?: string[]
   /** 拆分的结果 */
   to?: string[]
+  /** 移动的去处：设计里的父模块（W5：改动行的标题「谁 → 去哪」） */
+  parent?: string
   /** 修改了的字段 */
   fields?: string[]
   /** 摘要措辞：「合并 A、B 为 N」 */
@@ -198,7 +200,7 @@ export function compareSketch(sketch: SketchEntity, target: ModelIndex, opts: Co
       continue
     }
     const kind = sameParent(srcParent, parent) ? 'renamed' : 'moved'
-    changes.push({ kind, entity: 'module', id: m.id, name: name(m.id), from, message: lineagePhrase(kind, m.id, { from, parent: m.parentId, name }), at: at(m.path) })
+    changes.push({ kind, entity: 'module', id: m.id, name: name(m.id), from, ...(kind === 'moved' ? { parent } : {}), message: lineagePhrase(kind, m.id, { from, parent: m.parentId, name }), at: at(m.path) })
   }
   for (const [src, to] of splits)
     changes.push({ kind: 'split', entity: 'module', id: src, name: target.modules.get(src)?.name ?? src, to, message: lineagePhrase('split', src, { to, name }) })

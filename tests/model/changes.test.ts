@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
+  aggregateChanges,
   applyDesignEdit,
   baselineOrigins,
   changeItems,
@@ -372,5 +373,16 @@ describe('DL-6 AI 新框的安放', () => {
   it('已有的框一个不动（只给新框位置）', () => {
     const p = placeNewBoxes(def([{ from: 'fe.ui.n', to: 'fe.ui.a' }]), existing, ['fe.ui.n'])
     expect(Object.keys(p)).toEqual(['fe.ui.n'])
+  })
+})
+
+describe('LY-24 一项一行：同一个键只成一项', () => {
+  it('同一个模块在父模块那张改了职责、在自己那张改了原则：并成一项，字段合并，两步都在', () => {
+    const cmp = (mount: string, fields: string[], message: string) =>
+      ({ sketch: 'd1', mount, mode: 'baseline', changes: [{ kind: 'changed', entity: 'module', id: 'fe.ui', name: 'UI', fields, message }], counts: {}, absorbed: [], pending: [] }) as never
+    const list = aggregateChanges([cmp('root', ['responsibility'], '修改 UI：responsibility'), cmp('fe.ui', ['abstraction'], '修改 UI 的原则')], () => [])
+    expect(list).toHaveLength(1)
+    expect(list[0]).toMatchObject({ key: 'changed:module:fe.ui', fields: ['responsibility', 'abstraction'] })
+    expect(list[0].parts.map(p => p.message)).toEqual(['修改 UI：responsibility', '修改 UI 的原则'])
   })
 })

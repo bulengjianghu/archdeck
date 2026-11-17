@@ -16,7 +16,7 @@
  */
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useDesk } from '@/state/inject'
-import { openTurns, turnsOf, type CiteView, type DialogueEntry, type ImageAttachment } from '@/state/desk/dialogue'
+import { isUnreachable, openTurns, turnsOf, unreachableDetail, type CiteView, type DialogueEntry, type ImageAttachment } from '@/state/desk/dialogue'
 import Markdown from '@/components/panel/Markdown.vue'
 import { canDesignAt, openNewDesign } from '@/components/edit/designHere'
 import DiagramBlock from './DiagramBlock.vue'
@@ -390,15 +390,23 @@ const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '�
               <p v-if="usedText(e.agent)" class="used muted" data-testid="agent-used">{{ usedText(e.agent) }}</p>
             </div>
             <!-- DA-23：出错——紧凑卡，结论说人话，原始报错收进「原文」，卡头右侧「重发」 -->
-            <CompactCard v-else-if="e.role === 'error'" kind="error" label="出错" class="msg error" data-testid="msg-error">
-              这一轮出错，什么都没落；会话与描述不受影响，可以重发。
+            <CompactCard
+              v-else-if="e.role === 'error'"
+              kind="error"
+              label="出错"
+              class="msg error"
+              data-testid="msg-error"
+              :data-unreachable="isUnreachable(e.message) || undefined"
+            >
+              <template v-if="isUnreachable(e.message)">架构台服务没在运行（端口连不上），这一轮没有发出去；在终端重启服务后点「重发」。</template>
+              <template v-else>这一轮出错，什么都没落；会话与描述不受影响，可以重发。</template>
               <template #act>
                 <button class="linkbtn" data-testid="dialogue-resend" :disabled="s.transcript[t.start]?.role !== 'user'" @click="resend(t.start)">重发</button>
               </template>
               <template #body>
                 <details>
                   <summary>原文</summary>
-                  <pre>{{ e.message }}</pre>
+                  <pre>{{ unreachableDetail(e.message) }}</pre>
                 </details>
               </template>
             </CompactCard>

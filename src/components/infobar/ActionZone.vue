@@ -3,7 +3,7 @@
  * 信息条的动作区（F-61，E-1–E-3、SK-6、SK-9、DV-10，ADR-0024、ADR-0025）：
  * - 提交版本 / 设计轮次：说明（根层的设计说明与变更清单）；
  * - 设计的草图（DL-38，TK-1）：保存（⌘S）· 放弃（本次未保存的改动）· 撤销 / 重做 · 校验（全设计的格式错误与语义提示）· 认可 ▾（先开认可前总览；
- *   下拉保留「交给 AI 展开一轮」＝原「保存并交给 AI」，可选预览）；已认可时只剩「回到起草」（二次确认，指纹作废、任务单标「认可已撤回」）；已实现 / 已放弃只看；
+ *   下拉保留「复制展开指令」＝原「交给 AI 展开一轮」「保存并交给 AI」，只复制指令、不跑 AI，复制后在按钮下弹出可见提示，LY-25）；已认可时只剩「回到起草」（二次确认，指纹作废、任务单标「认可已撤回」）；已实现 / 已放弃只看；
  * - 持久草图：保存（⌘S）、撤销 / 重做、保存并交给 AI（没有未保存改动时为「交给 AI」；全设计有格式错误或语义提示时禁用，F-52）、
  *   说明（全设计变更清单按血缘分组的弹层，F-53；持久草图另有一节「交给 AI 时的改动摘要」——与去掉这张草图贡献后的当前版本比，不进计数，X17）、退出（脏时三选保存 / 放弃 / 取消，退出回到进入草图之前的版本，#20b、leave.ts）；
  * - 文件已在外部改动：整个区换成横幅「重新加载并重放 / 放弃本次改动」，重放有失败时列出失败的操作。
@@ -116,7 +116,7 @@ async function handToAi() {
     if (!r.ok) return flash(r.reason)
     await navigator.clipboard.writeText(r.prompt)
     copied.value = true
-    setTimeout(() => (copied.value = false), 1500)
+    setTimeout(() => (copied.value = false), 2500)
   } catch {
     copied.value = false
     flash('复制到剪贴板失败')
@@ -243,9 +243,11 @@ onBeforeUnmount(() => {
             <button class="caret" aria-label="更多认可动作" :aria-expanded="menuOpen" @click="menuOpen = !menuOpen">▾</button>
             <div v-if="menuOpen" class="menu" role="menu">
               <button role="menuitem" :disabled="!!handBlocked || handing || e.saving.value" :title="handTitle" @click="((menuOpen = false), handToAi())">
-                {{ copied ? '已复制指令' : '交给 AI 展开一轮' }}<span class="muted">可选预览</span>
+                复制展开指令<span class="muted">可选预览</span>
               </button>
             </div>
+            <!-- LY-25（W13）：菜单先关，提示贴在按钮下方弹出，看得见 -->
+            <span v-if="copied" class="copied-tip" role="status" data-testid="handoff-copied">已复制展开指令：贴给 AI，它按指令展开一轮</span>
           </span>
         </template>
         <span v-else class="hand-wrap" :title="handTitle">
@@ -367,6 +369,20 @@ kbd {
   border-left: none;
   border-top-left-radius: 0;
   border-bottom-left-radius: 0;
+}
+
+.copied-tip {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 30;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--text);
+  color: var(--surface);
+  font-size: 12px;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 18%);
 }
 
 .menu {

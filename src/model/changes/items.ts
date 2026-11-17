@@ -86,6 +86,14 @@ export function aggregateChanges(comparisons: readonly SketchComparison[], ends:
       if (c.entity === 'relation') (c.kind === 'removed' ? host.removed : host.relations).push(c.id)
       continue
     }
+    // W4（LY-24）：同一个键只成一项——同一个模块在父模块那张改了字段、在它自己那张改了原则，是一处改动的两步
+    const same = items.find(x => x.key === keyOf(c))
+    if (same) {
+      same.parts.push(c)
+      if (c.fields) same.fields = [...new Set([...(same.fields ?? []), ...c.fields])]
+      same.summary = `${same.summary}；${c.message}`
+      continue
+    }
     items.push({
       key: keyOf(c),
       kind: c.kind,
