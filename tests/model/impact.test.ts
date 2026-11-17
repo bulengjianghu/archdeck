@@ -111,9 +111,11 @@ describe('DL-97 直接依赖者只看一跳，闭包只给数字', () => {
 })
 
 describe('R5 验收：sketch-editor2 认可快照（2f632ace，夹具）', () => {
-  const baseline = loadModel(walk(path.join(FIX, 'baseline'))).index
+  // 第二十五轮合并：与 B 线的同一份夹具共用（base = 设计基线的自描述，design/sketch-editor2/sketches = 认可时的草图）
+  const SKETCHES = path.join(FIX, 'design/sketch-editor2/sketches')
+  const baseline = loadModel(walk(path.join(FIX, 'base'))).index
   const entities = parseDesignSketches(
-    fs.readdirSync(path.join(FIX, 'sketches')).map(f => ({ design: 'sketch-editor2', file: { path: `designs/sketch-editor2/sketches/${f}`, text: fs.readFileSync(path.join(FIX, 'sketches', f), 'utf8') } })),
+    fs.readdirSync(SKETCHES).map(f => ({ design: 'sketch-editor2', file: { path: `designs/sketch-editor2/sketches/${f}`, text: fs.readFileSync(path.join(SKETCHES, f), 'utf8') } })),
   )
   const set: SketchSet = Object.fromEntries(entities.map(e => [e.def.mount, e.def]))
   const actual = JSON.parse(fs.readFileSync(path.join(FIX, 'actual.json'), 'utf8')) as { covered: string[]; closure: string[]; missedBefore: string[] }
