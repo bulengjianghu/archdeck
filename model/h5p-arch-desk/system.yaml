@@ -6,5 +6,5 @@ system:
     按依赖方向分为呈现 / 视图状态 / 接入 / 模型四层，关于被描述系统的知识只放在不依赖 Vue 与布局库的模型层，会话状态是一个值、只经纯转移函数改变（见 docs/03-architecture.md）。
   source:
     repo: h5player-demo/packages/h5p-arch-desk
-    commit: b9d6a04016eb4f4ad4fbd65d35c82af29b911455
-    generatedAt: '2026-11-16'
+    commit: 94db83f0928933eee99f077e5775f3c9ca6c6bf4
+    generatedAt: '2026-11-17'
