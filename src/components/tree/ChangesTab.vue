@@ -11,7 +11,8 @@
  */
 import { computed, nextTick, ref, watch } from 'vue'
 import { useDesk } from '@/state/inject'
-import { CHECK_KIND_LABELS, CHECK_KINDS, CHECK_REMINDERS, type CheckItem, type CheckKind } from '@/state/desk/edit/checklist'
+import ChecklistCard from './ChecklistCard.vue'
+import AcceptDeviation from './AcceptDeviation.vue'
 import { CHANGE_BADGES, sixCounts } from '../sketch/labels'
 
 const desk = useDesk()
@@ -20,19 +21,6 @@ const changes = desk.edit.changes
 const isDesign = computed(() => desk.edit.target?.kind === 'design')
 /** LY-18：认可前检查单（认可后不再显示） */
 const checks = computed(() => (isDesign.value && !taskMode.value ? desk.edit.checklist.value : null))
-const CHECK_FOLD = 5
-const unfolded = ref(new Set<CheckKind>())
-const groupsOf = computed(() => CHECK_KINDS.map(kind => ({ kind, items: checks.value?.items.filter(x => x.kind === kind) ?? [] })).filter(g => g.items.length))
-/** 单击一项：切到那一张、选中模块 / 关系；只给了「需要你做的事」的话 → 激活对话标签 */
-function jump(it: CheckItem) {
-  if (it.mount && it.mount !== desk.edit.mount.value) {
-    const r = desk.edit.openMount(it.mount)
-    if (!r.ok) return void (note.value = r.reason)
-  }
-  if (it.module) desk.select({ kind: 'module', id: it.module })
-  else if (it.relation) desk.select({ kind: 'relation', id: it.relation })
-  else if (it.kind === 'handoff') desk.workspace.dispatch({ type: 'activate', id: 'dlg' })
-}
 const approval = desk.edit.approval
 /** X50：提前生效（人来做一组的动作） */
 const early = desk.edit.early
@@ -131,28 +119,8 @@ watch(
 <template>
   <div class="changes-tab" :class="{ tasks: taskMode }" data-testid="changes-tab">
     <p v-if="!isDesign" class="muted pad">改动编号与认可只在设计的草图里：持久草图的变更清单在信息条「说明」里。</p>
-    <!-- LY-18：认可前检查单 -->
-    <section v-if="checks" class="checks" :class="{ green: checks.green }" data-testid="checklist">
-      <p class="checks-head" data-testid="checklist-head">
-        <template v-if="checks.green"
-          >✓ 认可前检查全绿<template v-if="checks.counts.explainer"> · {{ checks.counts.explainer }} 条提醒</template></template
-        >
-        <template v-else>认可前还差 {{ checks.blocking }} 项</template>
-      </p>
-      <div v-for="g in groupsOf" :key="g.kind" class="check-group" :data-check="g.kind">
-        <p class="check-cap" :class="{ remind: CHECK_REMINDERS.has(g.kind) }">
-          {{ CHECK_KIND_LABELS[g.kind] }} {{ g.items.length }}<span v-if="CHECK_REMINDERS.has(g.kind)" class="muted">（提醒，不拦认可）</span>
-        </p>
-        <ul>
-          <li v-for="(it, k) in unfolded.has(g.kind) ? g.items : g.items.slice(0, CHECK_FOLD)" :key="k">
-            <button class="check-item" data-testid="check-item" :title="it.text" @click="jump(it)">{{ it.text }}</button>
-          </li>
-        </ul>
-        <button v-if="g.items.length > CHECK_FOLD && !unfolded.has(g.kind)" class="link" @click="unfolded = new Set([...unfolded, g.kind])">
-          还有 {{ g.items.length - CHECK_FOLD }} 条
-        </button>
-      </div>
-    </section>
+    <!-- LY-18、LY-22：认可前检查单 -->
+    <ChecklistCard v-if="checks" />
     <header v-if="isDesign" class="head">
       <div v-if="taskMode && tasks" class="task-head" data-testid="task-head">
         <span class="task-note">任务单 · {{ tasks.note }}</span>
@@ -273,6 +241,12 @@ watch(
         >
           撤回
         </button>
+        <!-- LY-23：待做项的偏差就地「认可偏差（写理由）」 -->
+        <AcceptDeviation
+          v-if="taskMode && !withdrawn && rowOf.get(i.n)?.state === 'todo'"
+          :deviations="rowOf.get(i.n)?.remaining ?? []"
+          :landing="rowOf.get(i.n)?.landing"
+        />
       </li>
     </ul>
     <section v-if="unnumbered.length" class="unmatched" data-testid="task-unnumbered">
@@ -287,6 +261,7 @@ watch(
     <section v-if="taskMode && tasks?.unmatched.length" class="unmatched" data-testid="task-unmatched">
       <p class="cap">对不上号 {{ tasks.unmatched.length }}</p>
       <p v-for="d in tasks.unmatched" :key="d.key" class="muted pad" :title="d.reason">{{ d.message }}</p>
+      <AcceptDeviation v-if="!withdrawn" :deviations="tasks.unmatched" />
     </section>
   </div>
 </template>
@@ -366,47 +341,6 @@ watch(
   padding: 4px 12px;
   margin: 0;
 }
-.checks {
-  padding: 6px 10px 8px;
-  border-bottom: 1px solid var(--border);
-  font-size: 12px;
-}
-.checks-head {
-  margin: 0 0 4px;
-  font-weight: 600;
-  color: var(--diff-changed);
-}
-.checks.green .checks-head {
-  color: var(--diff-added);
-}
-.check-group ul {
-  list-style: none;
-  margin: 0 0 4px;
-  padding: 0;
-}
-.check-cap {
-  margin: 4px 0 2px;
-  color: var(--text-2);
-}
-.check-cap.remind {
-  color: var(--text-3);
-}
-.check-item {
-  display: block;
-  width: 100%;
-  overflow: hidden;
-  padding: 2px 6px;
-  border: none;
-  background: none;
-  text-align: left;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 12px;
-  color: var(--text);
-}
-.check-item:hover {
-  background: var(--surface-2);
-}
 .link {
   border: none;
   background: none;
@@ -471,6 +405,7 @@ watch(
 }
 .item {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   gap: 4px;
   padding: 2px 8px 2px 4px;
@@ -482,6 +417,7 @@ watch(
 }
 .row {
   flex: 1;
+  min-width: 0;
   display: grid;
   grid-template-columns: auto auto 1fr;
   gap: 2px 6px;

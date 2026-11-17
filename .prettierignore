@@ -9,3 +9,5 @@ playwright-report
 test-results
 *.md
 tests/fixtures/frozen
+# 夹具：sketch-editor2 认可快照的原样副本（第二十五轮 B 线），不改格式
+tests/fixtures/se2-approval/**/*.yaml

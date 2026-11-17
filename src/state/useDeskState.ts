@@ -28,6 +28,7 @@ import {
   type ModuleRole,
   type RuleKind,
   type TranscriptRecord,
+  type PageNoteOp,
   isArchived,
   parseDesignNotes,
   NOTE_LINEAGE_LABEL,
@@ -225,6 +226,8 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     handoffs: () => handoffEntries(dialogue.state.value.transcript),
     // 03 §2.3（合并接缝）：认可前检查单「没有图解的新模块」——设计里有图解的模块（图解分组在下面创建，求值时读）
     explained: () => designExplainers.modules.value,
+    // DL-90–DL-93：设计记录（交接结项、保留草图写法、记录与草图一致）；记录分组在下面创建，求值时读
+    notes: () => (noteDesign ? recordGroup.notes.value : null),
   })
   const allIssues = computed(() => [...issues.value, ...files.warnings.value, ...facts.gateIssues.value])
   /** W-6、Q7：返工清单——问题页签与画布角标；源码归属与代码事实只对当前版本（G9、K8），草图偏差对设计各轮也有（X4） */
@@ -495,6 +498,14 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     async remove(id: string): Promise<{ ok: true } | { ok: false; error: string }> {
       if (!noteDesign) return { ok: false, error: '设计记录只在设计的草图里' }
       const r = await writer.editRecord({ design: noteDesign, remove: id })
+      if (!r.ok) return r
+      recordText.value = r.text
+      return { ok: true }
+    },
+    /** DL-90：检查单上的交接结项、作废、保留草图写法（经写端点，返回全文后就地换上） */
+    async act(op: PageNoteOp): Promise<{ ok: true } | { ok: false; error: string }> {
+      if (!noteDesign) return { ok: false, error: '设计记录只在设计的草图里' }
+      const r = await writer.editRecord({ design: noteDesign, op })
       if (!r.ok) return r
       recordText.value = r.text
       return { ok: true }

@@ -45,9 +45,16 @@ const checkLines = computed(() => [
   ...e.designErrors.value.map(x => `错误 · 「${x.mount}」${x.message}`),
   ...e.designWarnings.value.map(x => `提示 · 「${x.mount}」${x.message}`),
 ])
+/** LY-21：被拦时不 flash 在行尾——原因贴着按钮弹出，并展开「改动」标签里的检查单（与检查单同一个说法，DL-94） */
+const acceptWhy = ref('')
 function openAccept() {
   const why = e.approval.acceptBlocked.value
-  if (why) return flash(why)
+  if (why) {
+    acceptWhy.value = why
+    e.revealChecklist()
+    return
+  }
+  acceptWhy.value = ''
   accepting.value = true
 }
 async function withdraw() {
@@ -158,11 +165,13 @@ function onDocDown(ev: MouseEvent) {
   if (notesOpen.value && notesRoot.value && !notesRoot.value.contains(ev.target as Node)) notesOpen.value = false
   if (menuOpen.value && menuRoot.value && !menuRoot.value.contains(ev.target as Node)) menuOpen.value = false
   if (checkOpen.value && checkRoot.value && !checkRoot.value.contains(ev.target as Node)) checkOpen.value = false
+  if (acceptWhy.value && menuRoot.value && !menuRoot.value.contains(ev.target as Node)) acceptWhy.value = ''
 }
 function onEsc(ev: KeyboardEvent) {
-  if (!(notesOpen.value || menuOpen.value || checkOpen.value) || ev.key !== 'Escape') return
+  if (!(notesOpen.value || menuOpen.value || checkOpen.value || acceptWhy.value) || ev.key !== 'Escape') return
   ev.stopImmediatePropagation()
   notesOpen.value = menuOpen.value = checkOpen.value = false
+  acceptWhy.value = ''
 }
 onMounted(() => {
   window.addEventListener('keydown', onKey)
@@ -232,14 +241,19 @@ onBeforeUnmount(() => {
           <span ref="menuRoot" class="split">
             <button
               class="accept"
-              :class="{ ready: e.checklist.value?.green }"
+              :class="{ ready: !e.approval.acceptBlocked.value, blocked: !!e.approval.acceptBlocked.value }"
               data-testid="accept-button"
+              :aria-disabled="!!e.approval.acceptBlocked.value"
               aria-label="认可"
               :title="e.approval.acceptBlocked.value ?? '认可这张设计：先看全设计的改动清单与影响面，确认后草图锁定、出任务单'"
               @click="openAccept"
             >
               <span class="ico">✔</span><span class="txt">认可</span>
             </button>
+            <div v-if="acceptWhy" class="pop why" role="status" data-testid="accept-why">
+              <p>{{ acceptWhy }}</p>
+              <p class="muted">检查单在右侧「改动」标签顶部，逐条处理完「认可」才可用。</p>
+            </div>
             <button class="caret" aria-label="更多认可动作" :aria-expanded="menuOpen" @click="menuOpen = !menuOpen">▾</button>
             <div v-if="menuOpen" class="menu" role="menu">
               <button role="menuitem" :disabled="!!handBlocked || handing || e.saving.value" :title="handTitle" @click="((menuOpen = false), handToAi())">
@@ -358,6 +372,23 @@ kbd {
 .split .accept.ready {
   background: var(--accent);
   color: #fff;
+}
+
+/* LY-21：被检查单拦着——不可用的样子，但仍可点（点了展开检查单、原因贴按钮） */
+.split .accept.blocked {
+  border-color: var(--border);
+  color: var(--text-3);
+  cursor: help;
+}
+
+.pop.why {
+  right: auto;
+  left: 0;
+  width: 300px;
+}
+
+.pop.why p {
+  margin: 0 0 4px;
 }
 
 .split .caret {

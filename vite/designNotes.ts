@@ -13,6 +13,7 @@ import {
   DESIGN_NOTES_FILE,
   EXPLAINER_BLOCK_LIMIT,
   applyNoteOps,
+  applyPageNoteOp,
   designExplainerFile,
   explainTargetOf,
   isArchived,
@@ -124,19 +125,21 @@ export function applyRecordOps(
   return outcome
 }
 
-/** DL-68：人在设计面板上改一条（{update:{id, patch}}）或删一条（{remove:id}）；设计已实现 / 已放弃时只看 */
+/** DL-68：人在设计面板上改一条（{update:{id, patch}}）或删一条（{remove:id}）；DL-90：检查单上的结项、作废、保留草图写法（{op}）；设计已实现 / 已放弃时只看 */
 export function editRecord(modelRoot: string, project: string, design: string, body: unknown): { ok: true; text: string } {
   const info = readDesignInfo(designDir(modelRoot, project, design), design)
   if (info && isArchived(info.status)) throw new WriteError('设计已结束，设计记录只看')
   const file = recordFile(modelRoot, project, design)
-  const b = (body ?? {}) as { update?: { id?: unknown; patch?: unknown }; remove?: unknown }
+  const b = (body ?? {}) as { update?: { id?: unknown; patch?: unknown }; remove?: unknown; op?: unknown }
   const notes = readRecord(file)
   const r =
-    typeof b.remove === 'string'
-      ? removeNote(notes, b.remove)
-      : b.update && typeof b.update.id === 'string' && b.update.patch && typeof b.update.patch === 'object' && !Array.isArray(b.update.patch)
-        ? updateNote(notes, b.update.id, b.update.patch as Record<string, unknown>, new Date().toISOString())
-        : ({ ok: false, reason: '要给 update {id, patch} 或 remove' } as const)
+    b.op !== undefined
+      ? applyPageNoteOp(notes, b.op, new Date().toISOString())
+      : typeof b.remove === 'string'
+        ? removeNote(notes, b.remove)
+        : b.update && typeof b.update.id === 'string' && b.update.patch && typeof b.update.patch === 'object' && !Array.isArray(b.update.patch)
+          ? updateNote(notes, b.update.id, b.update.patch as Record<string, unknown>, new Date().toISOString())
+          : ({ ok: false, reason: '要给 update {id, patch}、remove 或 op' } as const)
   if (!r.ok) throw new WriteError(r.reason)
   const text = serializeNotes(r.notes)
   fs.writeFileSync(file, text)

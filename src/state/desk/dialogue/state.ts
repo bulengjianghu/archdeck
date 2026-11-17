@@ -76,6 +76,8 @@ export type DialogueEntry =
       restored?: true
       /** DL-59：这一轮实际用的模型与推理强度（接入层报的；继承本机的强度为空） */
       agent?: AgentProfile
+      /** DL-91：从设计目录恢复的一轮落盘的时间（检查单判断交接是否已写进记录） */
+      at?: string
     }
   | { id: string; role: 'error'; anchor: Anchor; turn: string; message: string }
   | { id: string; role: 'stopped'; anchor: Anchor; turn: string; reason: 'stopped' | 'timeout' }
@@ -132,6 +134,7 @@ export function transcriptEntries(
         text: '',
         blocks,
         restored: true,
+        ...(r.at ? { at: r.at } : {}),
         ...(outcome ? { outcome } : {}),
         ...(res.agent ? { agent: res.agent } : {}),
         ...(Object.keys(checked).length ? { diagrams: checked } : {}),

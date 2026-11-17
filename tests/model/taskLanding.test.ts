@@ -154,7 +154,8 @@ describe('DL-89 任务单即实施简报', () => {
         { id: 'l2', from: ['fe.ui.list'], to: ['fe.elsewhere'], kind: 'move' as const, at: 't', by: 'ai' as const },
       ],
       open: [],
-      seq: { d: 2, l: 3, q: 1 },
+      handoffs: [],
+      seq: { d: 2, l: 3, q: 1, h: 1 },
     }
     const md = taskMarkdown(taskList(input(set, baseline, { current: baseline, brief: taskBrief('d1', notes, ['_design'], set) })))
     expect(md).toMatch(/## 一、改代码（1）[\s\S]*## 实施约定/)

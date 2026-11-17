@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
  * 交给人（DL-63，ADR-0066）：AI 做不了、要人做的事列成待办，每条带「去做」——草图（挂载点）打开那一张、模块在画布上定位
- * （草图里切到它所在的那一张并选中），文件路径与命令复制到剪贴板。勾选只在本次会话里（提醒自己做过了），不落盘；
- * 勾选记在编辑分组（desk.edit.handoffDone），「改动」标签的认可前检查单按它数还没勾的（LY-18）。
+ * （草图里切到它所在的那一张并选中），文件路径与命令复制到剪贴板。勾选 =「已做」，落盘为设计记录的交接结项（DL-90，ADR-0075 改判 ADR-0066 Q7），
+ * 下次打开还记得；「改动」标签的认可前检查单与这里同一份（LY-18、DL-91）。
  * 第二十四轮 R9（DA-23）：紧凑卡，紫色点；类别行「需要你做的事 · N 件」，结论一句话，分项是勾选项 + 文件 / 命令 + 「去做 ›」。
  */
 import { computed, ref } from 'vue'
@@ -18,7 +18,12 @@ type Item = Handoff['items'][number]
 const props = defineProps<{ block: Handoff }>()
 const desk = useDesk()
 const e = desk.edit
-const isDone = (it: Item) => e.handoffDone.value.has(handoffKey(it))
+const isDone = (it: Item) => desk.record.notes.value.handoffs.some(h => h.key === handoffKey(it))
+/** DL-90：勾上 = 已做（落盘）；取消 = 去掉结项 */
+async function toggle(it: Item, on: boolean) {
+  const r = await desk.record.act({ op: 'closeHandoff', key: handoffKey(it), text: it.text, outcome: on ? 'done' : null })
+  note.value = r.ok ? '' : `没记上：${r.error}`
+}
 const note = ref('')
 const conclusion = computed(() => {
   const list = props.block.items
@@ -38,7 +43,7 @@ async function adopt(n: number, it: Item) {
   const r = await desk.record.adoptGoal(it.goal)
   adopted.value = { ...adopted.value, [n]: r.ok ? '已采纳为目标（design.yaml 已更新）' : `没采纳：${r.error}` }
   // 采纳了就算做过了（检查单不再数它，LY-18）
-  if (r.ok) e.toggleHandoff(handoffKey(it), true)
+  if (r.ok) await toggle(it, true)
 }
 
 /** 模块所在的那一张（会话里的）：挂载点或根 */
@@ -81,7 +86,7 @@ async function go(it: Item) {
     <template #body>
       <div v-for="(it, n) in block.items" :key="n" class="item" :class="{ done: isDone(it) }" data-testid="handoff-item">
         <label class="todo">
-          <input type="checkbox" :checked="isDone(it)" @change="e.toggleHandoff(handoffKey(it), ($event.target as HTMLInputElement).checked)" />
+          <input type="checkbox" :checked="isDone(it)" @change="toggle(it, ($event.target as HTMLInputElement).checked)" />
           <span class="tx">{{ it.text }}</span>
         </label>
         <div v-if="it.command || it.file || label(it)" class="where">

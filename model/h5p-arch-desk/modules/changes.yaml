@@ -32,7 +32,7 @@ modules:
     parent: present.nav-tree
     kind: component
     responsibility: 侧栏的「改动」页（CI-4，DL-5，LY-4）：只在设计的草图画布下出现，与「问题」资料标签同形——顶部六类计数、筛选（全部 / 本轮 / 某张草图）、撤回本轮；每行 #n · 类别 · 一句话 · 第几轮 · 谁 · 撤回；单击行画布居中、单击画布徽标清单滚到并闪一下、悬停两边一起高亮（删除项在原位置显示虚框）。只读编辑分组的改动项、只发意图。设计已认可时切任务模式（DL-38）：每行多一列状态（✓ / 待做 / 不核验，悬停给怎样算做到），撤回变灰，顶部任务单头与「复制给 agent」（Markdown）「导出 JSON」，对不上号的偏差列在最后；认可已撤回时顶部标出。
-    codeRefs: [src/components/tree/ChangesTab.vue]
+    codeRefs: [src/components/tree/ChangesTab.vue, src/components/tree/ChecklistCard.vue, src/components/tree/AcceptDeviation.vue]
 
 relations:
   - id: rel.commands-review
@@ -104,6 +104,12 @@ relations:
     type: queries
     description: '改动页用草图画布的变更标签与六类计数（CHANGE_BADGES、sixCounts）标类别、算顶部计数，与画布角标同一套字'
     purpose: '与画布同一套类别标签'
+  - id: rel.ch.tab-write-form
+    from: present.nav-tree.changes
+    to: present.panel
+    type: commands
+    description: '任务单待做项旁就地「认可偏差（写理由）」复用属性面板的写入小表单（WriteForm），提交经 desk.write.accept 写进 design.yaml 的 accepted（LY-23）'
+    purpose: '认可偏差与设计面板「草图核验」同一个表单、同一个写端点'
   - id: rel.ch.canvas-props
     from: present.sketch.canvas
     to: present.shared

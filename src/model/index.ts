@@ -55,6 +55,13 @@ export * from './changes'
 // 设计记录（DL-66–DL-68）：与对话的讲法要求 parseNotes、草图血缘 LineageKind 同名，入口处改名导出
 export {
   DESIGN_NOTES_FILE,
+  HANDOFF_OUTCOMES,
+  HANDOFF_OUTCOME_LABEL,
+  PAGE_NOTE_OPS,
+  applyPageNoteOp,
+  keptIds,
+  recordMismatches,
+  referencedIds,
   LINEAGE_KINDS as NOTE_LINEAGE_KINDS,
   LINEAGE_KIND_LABEL as NOTE_LINEAGE_LABEL,
   NOTE_OPS,
@@ -71,4 +78,18 @@ export {
   serializeNotes,
   updateNote,
 } from './design/notes'
-export type { DesignNotes, NoteDecision, NoteLineage, NoteOpen, NoteAuthor, NoteSection, RecordOutcome, LineageKind as NoteLineageKind } from './design/notes'
+export type {
+  DesignNotes,
+  HandoffOutcome,
+  NoteDecision,
+  NoteHandoff,
+  NoteLineage,
+  NoteOpen,
+  NoteAuthor,
+  NoteSection,
+  NoteVoid,
+  PageNoteOp,
+  RecordMismatch,
+  RecordOutcome,
+  LineageKind as NoteLineageKind,
+} from './design/notes'
