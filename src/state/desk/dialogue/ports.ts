@@ -6,6 +6,14 @@ import { type AgentBlock, type AgentSettings, type Anchor, type DialogueMode, ty
 import type { ProposalOutcome } from '../edit/commands/changes'
 import type { AgentPush, ImageAttachment } from './state'
 
+/**
+ * LY-25（W11）：发一轮时连不上架构台服务（开发服务器没在运行、端口连不上——请求根本没有到达）：传输把出错原文加上这个前缀，
+ * 出错卡据此写明「服务没在运行」，不再只说「出错」。服务回了错误（HTTP 4xx / 5xx）不算。
+ */
+export const AGENT_UNREACHABLE = 'unreachable: '
+export const isUnreachable = (message: string): boolean => message.startsWith(AGENT_UNREACHABLE)
+export const unreachableDetail = (message: string): string => (isUnreachable(message) ? message.slice(AGENT_UNREACHABLE.length) : message)
+
 /** 对话的传输端口（同步适配器 state/sync/agent.ts 实现；测试注入假的） */
 export interface AgentTransport {
   turn(project: string, request: AgentTurnRequest): Promise<{ ok: true } | { ok: false; error: string }>

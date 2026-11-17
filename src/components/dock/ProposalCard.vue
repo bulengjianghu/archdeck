@@ -139,9 +139,12 @@ function withdraw() {
           </span>
         </div>
         <div class="cc-row">
-          <span class="k">牵动</span>
+          <span class="k">影响</span>
           <span class="v" data-testid="proposal-impact"
             ><template v-if="applied.impact.fresh">全是新框（新）</template
+            ><template v-else-if="applied.impact.direct !== undefined"
+              >直接改 {{ applied.impact.direct }} 个模块<template v-if="applied.impact.dependents"> · 直接受影响 {{ applied.impact.dependents }} 个</template
+              ><template v-if="applied.impact.scenarios"> · 涉及 {{ applied.impact.scenarios }} 个场景</template></template
             ><template v-else>牵动 {{ applied.impact.modules }} 个模块 · 涉及 {{ applied.impact.scenarios }} 个场景</template
             ><span class="muted"> · 按当前描述估</span></span
           >

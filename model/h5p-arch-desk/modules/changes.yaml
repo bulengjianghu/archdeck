@@ -31,8 +31,8 @@ modules:
     summary: 列出带号的改动项，可定位、可撤回
     parent: present.nav-tree
     kind: component
-    responsibility: 侧栏的「改动」页（CI-4，DL-5，LY-4）：只在设计的草图画布下出现，与「问题」资料标签同形——顶部六类计数、筛选（全部 / 本轮 / 某张草图）、撤回本轮；每行 #n · 类别 · 一句话 · 第几轮 · 谁 · 撤回；单击行画布居中、单击画布徽标清单滚到并闪一下、悬停两边一起高亮（删除项在原位置显示虚框）。只读编辑分组的改动项、只发意图。设计已认可时切任务模式（DL-38）：每行多一列状态（✓ / 待做 / 不核验，悬停给怎样算做到），撤回变灰，顶部任务单头与「复制给 agent」（Markdown）「导出 JSON」，对不上号的偏差列在最后；认可已撤回时顶部标出。
-    codeRefs: [src/components/tree/ChangesTab.vue, src/components/tree/ChecklistCard.vue, src/components/tree/AcceptDeviation.vue]
+    responsibility: 侧栏的「改动」页（CI-4，DL-5，LY-4）：只在设计的草图画布下出现，与「问题」资料标签同形——顶部六类计数（0 不显示）、筛选（全部 / 本轮 / 各张草图的分段按钮）、撤回本轮；一项一行（LY-24）：▸ 展开看几步 · #n · 类别芯片 · 「谁 → 去哪」与小字 ID · 第几轮 · 谁，「撤回」悬停才出现；认可前检查单「没有图解的新模块」一组交给批量生成组件（每条「生成」、「为全部生成」、「停」，EX-21）；单击行画布居中、单击画布徽标清单滚到并闪一下、悬停两边一起高亮（删除项在原位置显示虚框）。只读编辑分组的改动项、只发意图。设计已认可时切任务模式（DL-38）：每行多一列状态（✓ / 待做 / 不核验，悬停给怎样算做到），撤回变灰，顶部任务单头与「复制给 agent」（Markdown）「导出 JSON」，对不上号的偏差列在最后；认可已撤回时顶部标出。
+    codeRefs: [src/components/tree/ChangesTab.vue, src/components/tree/ChecklistCard.vue, src/components/tree/AcceptDeviation.vue, src/components/tree/changeRow.ts, src/components/tree/ExplainerBatch.vue]
 
 relations:
   - id: rel.commands-review

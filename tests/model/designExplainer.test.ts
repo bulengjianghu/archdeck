@@ -87,8 +87,17 @@ describe('EX-11 存放与目标名', () => {
   })
 })
 
-describe('EX-12 标签的目标', () => {
-  it('选中非根模块为它；没有选中、选中根、选中关系为设计图解', () => {
+describe('EX-12 标签的目标（第二十五轮修订：跟着主语）', () => {
+  it('非根张无选中 → 挂载模块的图解；选中关系等别的对象同无选中', () => {
+    expect(designExplainerTarget(null, 's', 'p.c')).toBe('p.c')
+    expect(designExplainerTarget({ kind: 'relation', id: 'r1' }, 's', 'p.c')).toBe('p.c')
+  })
+  it('根张无选中、或在任何张上选中设计根 → 设计图解；选中非根模块 → 它', () => {
+    expect(designExplainerTarget(null, 's', 'root')).toBe(DESIGN_EXPLAINER)
+    expect(designExplainerTarget({ kind: 'module', id: 's' }, 's', 'p.c')).toBe(DESIGN_EXPLAINER)
+    expect(designExplainerTarget({ kind: 'module', id: 'p.c.d' }, 's', 'p.c')).toBe('p.c.d')
+  })
+  it('不知道所在张（缺省）按根张', () => {
     expect(designExplainerTarget({ kind: 'module', id: 'p.c' }, 's')).toBe('p.c')
     expect(designExplainerTarget(null, 's')).toBe(DESIGN_EXPLAINER)
     expect(designExplainerTarget({ kind: 'module', id: 's' }, 's')).toBe(DESIGN_EXPLAINER)

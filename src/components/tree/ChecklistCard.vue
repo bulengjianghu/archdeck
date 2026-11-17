@@ -7,6 +7,8 @@
  */
 import { computed, nextTick, ref, watch } from 'vue'
 import { useDesk } from '@/state/inject'
+import ExplainerBatch from './ExplainerBatch.vue'
+import ExplainerJob from './ExplainerJob.vue'
 import { CHECK_KIND_LABELS, CHECK_KINDS, CHECK_REMINDERS, type CheckItem, type CheckKind } from '@/state/desk/edit/checklist'
 
 const desk = useDesk()
@@ -103,6 +105,8 @@ watch(
     <div v-for="g in groups" :key="g.kind" class="check-group" :data-check="g.kind">
       <p class="check-cap" :class="{ remind: CHECK_REMINDERS.has(g.kind) }">
         {{ CHECK_KIND_LABELS[g.kind] }} {{ g.items.length }}<span v-if="CHECK_REMINDERS.has(g.kind)" class="muted">（提醒，不拦认可）</span>
+        <!-- EX-21：没有图解的新模块——组头「为全部生成」，每条「生成」（排队逻辑在 desk.explainerQueue） -->
+        <ExplainerBatch v-if="g.kind === 'explainer'" :items="g.items" />
       </p>
       <ul>
         <li
@@ -129,8 +133,9 @@ watch(
             <span v-if="it.round" class="round">第 {{ it.round }} 轮</span>
             <button v-if="hasTarget(it)" class="go" title="跳到那一处" aria-label="跳到那一处" data-testid="check-jump" @click="jump(it)">↗</button>
           </span>
-          <span v-if="it.kind === 'drift' || it.kind === 'record' || it.kind === 'handoff'" class="acts">
-            <template v-if="it.kind === 'drift'">
+          <span v-if="it.kind === 'drift' || it.kind === 'record' || it.kind === 'handoff' || (it.kind === 'explainer' && it.module)" class="acts">
+            <ExplainerJob v-if="it.kind === 'explainer' && it.module" :module="it.module" :text="it.text" />
+            <template v-else-if="it.kind === 'drift'">
               <button
                 v-if="it.drift?.refresh"
                 :disabled="e.locked.value"

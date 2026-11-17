@@ -73,6 +73,7 @@ import { createExplainers } from './desk/browse/explainers'
 import { handoffEntries } from './desk/edit/checklist'
 import { createDesignExplainers } from './desk/browse/explainers'
 import { createDialogue, NO_AGENT, type AgentTransport } from './desk/dialogue'
+import { createExplainerQueue } from './desk/edit/explainerQueue'
 
 export type { CanvasMode, ImpactQuery, Selection, Toggles, DocRef, Tab, TabGroup, ViewKind, Subject, LayoutContext, WorkspaceState } from './transition'
 export type { ExplainerRefView, BasisChangeKind } from './desk/browse/explainers'
@@ -287,6 +288,7 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     current: () => baselines.value.current?.index ?? null,
     active: () => edit.active.value && edit.target?.kind === 'design',
     selection: () => state.value.selection,
+    sheet: () => edit.session.value?.mount ?? null,
     writer: options.writer ?? NO_WRITER,
     reload: () => reload(),
     // EX-19（合并接缝）：设计图解引用的设计记录取 A 线的设计记录分组（在下面创建，求值时读）
@@ -449,6 +451,15 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
       sheetHas: id => edit.sheetHas(id),
     },
   })
+  // EX-21（R6）：检查单「没有图解的新模块」的批量生成——逐个排队成对话的一轮，每轮锚到那个模块，可停
+  const explainerQueue = createExplainerQueue({
+    running: () => (dialogue.state.value.run.status === 'running' ? dialogue.state.value.run.turn : null),
+    generate: target => {
+      dialogue.open(target)
+      dialogue.send({ text: designExplainers.request(target), mode: dialogue.state.value.lock ? 'ask' : 'edit', images: [] })
+    },
+    stop: () => dialogue.dispatch({ type: 'stop' }),
+  })
   // DA-6、ADR-0063 决策 10：AI 修改草图的一轮在跑时，编辑分组只读
   watch(
     () => dialogue.editing(),
@@ -599,6 +610,7 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     review,
     explainers,
     designExplainers,
+    explainerQueue,
     evolution,
     intent,
     evidence,

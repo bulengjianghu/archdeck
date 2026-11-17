@@ -75,9 +75,9 @@ test('用例 9：认可——总览列出全设计改动与影响面，确认后
   await expect(page.getByTestId('accept-dialog')).toHaveCount(0)
   await expect(bar(page).getByRole('status')).toContainText('先保存')
   await save(page)
-  // 认可 ▾ 的下拉保留「交给 AI 展开一轮」
+  // 认可 ▾ 的下拉保留「复制展开指令」
   await bar(page).getByRole('button', { name: '更多认可动作' }).click()
-  await expect(page.getByRole('menuitem', { name: /交给 AI 展开一轮/ })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: /复制展开指令/ })).toBeVisible()
   await page.keyboard.press('Escape')
   // 认可前总览：带号的改动、影响面（按当前描述估）
   const dlg = await accept(page)

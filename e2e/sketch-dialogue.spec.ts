@@ -79,7 +79,7 @@ test('用例 2、5：合并一轮——标色打号、提议卡「按当前描�
     await expect(graphNode(page, 'state.desk.edit')).toHaveCount(0)
     await expect(card.getByTestId('proposal-number')).toHaveText(['#1'])
     await expect(card.getByTestId('proposal-impact')).toContainText('按当前描述估')
-    await expect(card.getByTestId('proposal-impact')).toContainText(/牵动 \d+ 个模块/)
+    await expect(card.getByTestId('proposal-impact')).toContainText(/直接改 \d+ 个模块/)
     await expect(graphNode(page, 'state.desk.session').getByTestId('change-badge')).toHaveText('#1')
     await expect(graphNode(page, 'state.desk.session').locator('.badge')).toHaveText('合')
     // 撤回本轮 = 一步撤销；重做恢复

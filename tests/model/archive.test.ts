@@ -99,12 +99,12 @@ describe('DL-49 估与实际', () => {
   it('差集：估了没改、改了没估，新加的单列；估 N · 实际 N′', () => {
     const g = estimateGap({ at: '2026-11-06', modules: ['a', 'b'], fresh: false, current: before }, after, all)
     expect(g).toMatchObject({ recorded: true, estimated: 2, actual: 3, touched: ['b', 'c'], added: ['e'], spared: ['a'], missed: ['c'], others: [] })
-    expect(gapLine(g)).toBe('认可时估牵动 2 · 实际改了 3（其中新加 1）')
+    expect(gapLine(g)).toBe('认可时估直接改动与一跳 2 · 实际改了 3（其中新加 1）')
   })
   it('全是新框：估写「新」不给数；没有估算记录时注明无从比对', () => {
     const g = estimateGap({ modules: [], fresh: true, current: before }, after, all)
     expect(g.estimated).toBeNull()
-    expect(gapLine(g)).toBe('认可时估牵动 新 · 实际改了 3（其中新加 1）')
+    expect(gapLine(g)).toBe('认可时估直接改动与一跳 新 · 实际改了 3（其中新加 1）')
     const none = estimateGap(undefined, after, all)
     expect(none.recorded).toBe(false)
     expect(gapLine(none)).toBe('认可时没有记下估算，无从比对')
@@ -128,7 +128,7 @@ describe('DL-49 估与实际', () => {
       expect(g.missed).not.toContain('x')
       expect(g.actual).toBe(3)
       expect(g.touched).toEqual(['a', 'b'])
-      expect(gapLine(g)).toBe('认可时估牵动 2 · 实际改了 3（其中新加 1） · 另有同期其他改动 2')
+      expect(gapLine(g)).toBe('认可时估直接改动与一跳 2 · 实际改了 3（其中新加 1） · 另有同期其他改动 2')
     })
   })
   it('覆盖：草图的挂载点、草图里的模块与它们在当前版本里的后代', () => {

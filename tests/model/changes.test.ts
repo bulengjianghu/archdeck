@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
+  aggregateChanges,
   applyDesignEdit,
   baselineOrigins,
   changeItems,
@@ -305,17 +306,19 @@ describe('DL-3 编号表', () => {
   })
 })
 
-describe('DL-7 影响面按当前描述估', () => {
+describe('DL-7 影响面按当前描述估（第二十五轮修订：直接改动 + 一跳）', () => {
   const incoming = incomingByRelations(baseline)
-  it('映射回基线后取传入闭包：改 list 牵动 view（view 依赖它）', () => {
+  it('只改文字：直接改动是 list（文字改动），没有直接依赖者', () => {
     const set = run(seed(), ...SIX.changed)
-    expect(estimateImpact(items(set), set, baseline, baseline, incoming)).toMatchObject({ origins: ['fe.ui.list'], modules: ['fe.ui.list', 'fe.ui.view'], fresh: false })
+    expect(estimateImpact(items(set), set, baseline, baseline, incoming)).toMatchObject({ origins: ['fe.ui.list'], directModules: ['fe.ui.list'], dependents: [], modules: ['fe.ui.list'], fresh: false })
   })
-  it('合并算两者；全新的框标「新」不给数', () => {
+  it('合并算两者，依赖它们的模块是一跳；全新的框标「新」', () => {
     const set = run(seed(), ...SIX.merged)
-    expect(estimateImpact(items(set), set, baseline, baseline, incoming).origins).toEqual(['fe.ui.list', 'fe.ui.view'])
+    const est = estimateImpact(items(set), set, baseline, baseline, incoming)
+    expect(est.origins).toEqual(['fe.ui.list', 'fe.ui.view'])
+    expect(est.direct.filter(d => !d.alias).map(d => d.module)).toContain('fe.ui.pane')
     const fresh = run(seed(), ...SIX.added)
-    expect(estimateImpact(items(fresh), fresh, baseline, baseline, incoming)).toMatchObject({ fresh: true, modules: [] })
+    expect(estimateImpact(items(fresh), fresh, baseline, baseline, incoming)).toMatchObject({ fresh: true, dependents: [] })
   })
 })
 
@@ -370,5 +373,16 @@ describe('DL-6 AI 新框的安放', () => {
   it('已有的框一个不动（只给新框位置）', () => {
     const p = placeNewBoxes(def([{ from: 'fe.ui.n', to: 'fe.ui.a' }]), existing, ['fe.ui.n'])
     expect(Object.keys(p)).toEqual(['fe.ui.n'])
+  })
+})
+
+describe('LY-24 一项一行：同一个键只成一项', () => {
+  it('同一个模块在父模块那张改了职责、在自己那张改了原则：并成一项，字段合并，两步都在', () => {
+    const cmp = (mount: string, fields: string[], message: string) =>
+      ({ sketch: 'd1', mount, mode: 'baseline', changes: [{ kind: 'changed', entity: 'module', id: 'fe.ui', name: 'UI', fields, message }], counts: {}, absorbed: [], pending: [] }) as never
+    const list = aggregateChanges([cmp('root', ['responsibility'], '修改 UI：responsibility'), cmp('fe.ui', ['abstraction'], '修改 UI 的原则')], () => [])
+    expect(list).toHaveLength(1)
+    expect(list[0]).toMatchObject({ key: 'changed:module:fe.ui', fields: ['responsibility', 'abstraction'] })
+    expect(list[0].parts.map(p => p.message)).toEqual(['修改 UI：responsibility', '修改 UI 的原则'])
   })
 })

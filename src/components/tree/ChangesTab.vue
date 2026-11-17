@@ -2,7 +2,8 @@
 /**
  * 「改动」资料标签（LY-17，第二十四轮 R4，D5；原导航树「改动」页签 CI-4）：草图情境视图区下组常驻、不可关。
  * 认可前：顶部是认可前检查单（LY-18，页面算出，每项可点、跳到那一张 / 那个模块 / 对话），全绿时信息条「认可」高亮；
- * 其下六类计数、筛选（全部 / 本轮 / 某张草图）、撤回本轮；每行 #n · 类别 · 一句话 · 第几轮 · 谁 · 撤回。
+ * 其下六类计数（0 不显示）、筛选（全部 / 本轮 / 各张草图，分段按钮）、撤回本轮；一项一行（LY-24）：#n · 类别芯片 · 「谁 → 去哪」 · 小字 ID · 第几轮 · 谁，
+ * 行首 ▸ 展开看这一项的几步，「撤回」悬停才出现；选中（单击过的）与悬停底色不同，行上不挂重复内容的悬停提示，只有居中图标带「单击：画布居中」。
  * 单击行：画布切到那张草图并居中；单击画布上的徽标：清单滚到那一行；悬停：两边一起高亮，删除项在原位置显示虚框（CI-3）。
  * 撤回一项 = 恢复到基线（有级联时先确认）；撤回本轮 = 最近一轮（撤销）。只读编辑分组的改动项、只发意图（desk.edit.changes）。
  * 任务模式（DL-38，TK-2–TK-4）：设计已认可时标签名变成「任务单」，号不变，每行多一列状态（✓ / 待做 / 不核验，由核验推出、不能勾），撤回变灰，
@@ -13,7 +14,8 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { useDesk } from '@/state/inject'
 import ChecklistCard from './ChecklistCard.vue'
 import AcceptDeviation from './AcceptDeviation.vue'
-import { CHANGE_BADGES, sixCounts } from '../sketch/labels'
+import { sixCounts } from '../sketch/labels'
+import { CHANGE_CHIP, changeRowTitle, changeSteps } from './changeRow'
 
 const desk = useDesk()
 const changes = desk.edit.changes
@@ -91,7 +93,21 @@ const shown = computed(() => {
   const land = (n: number) => LANDING_ORDER[rowOf.value.get(n)?.landing ?? 'code']
   return [...list].sort((a, b) => land(a.n) - land(b.n) || approval.taskRank(a.n) - approval.taskRank(b.n) || a.n - b.n)
 })
-const six = computed(() => sixCounts(changes.counts.value as Parameters<typeof sixCounts>[0]))
+/** W7：为 0 的类别不显示 */
+const six = computed(() => sixCounts(changes.counts.value as Parameters<typeof sixCounts>[0]).filter(c => c.n > 0))
+/** W4：展开看几步；选中（单击过的）一行 */
+const expanded = ref(new Set<number>())
+const toggle = (n: number) => {
+  const next = new Set(expanded.value)
+  if (!next.delete(n)) next.add(n)
+  expanded.value = next
+}
+const selected = ref<number | null>(null)
+function focusRow(n: number) {
+  selected.value = n
+  changes.focusItem(n)
+}
+const titleOf = (i: (typeof items.value)[number]) => changeRowTitle(i, id => desk.edit.nameOf(id) ?? id)
 const sheetName = (m: string) => (m === 'root' ? '根' : (desk.edit.nameOf(m) ?? m))
 const note = ref('')
 function say(r: { ok: boolean; reason?: string }) {
@@ -119,7 +135,7 @@ watch(
 <template>
   <div class="changes-tab" :class="{ tasks: taskMode }" data-testid="changes-tab">
     <p v-if="!isDesign" class="muted pad">改动编号与认可只在设计的草图里：持久草图的变更清单在信息条「说明」里。</p>
-    <!-- LY-18、LY-22：认可前检查单 -->
+    <!-- LY-18、LY-22：认可前检查单（EX-21 的逐条生成与为全部生成在检查单组件里） -->
     <ChecklistCard v-if="checks" />
     <header v-if="isDesign" class="head">
       <div v-if="taskMode && tasks" class="task-head" data-testid="task-head">
@@ -178,20 +194,25 @@ watch(
       </p>
       <p v-else-if="withdrawn" class="withdrawn" data-testid="task-withdrawn">{{ tasks?.note }}</p>
       <div class="six" data-testid="changes-six">
-        <span v-for="c in six" :key="c.key" class="six-n" :class="[c.key, { zero: !c.n }]" :title="c.label">{{ c.mark }} {{ c.n }}</span>
+        <span v-for="c in six" :key="c.key" class="six-n" :class="c.key" :title="c.label">{{ c.mark }} {{ c.n }}</span>
       </div>
       <div class="filters" role="group" aria-label="筛选改动">
         <button :class="{ on: filter === 'all' }" @click="filter = 'all'">全部 {{ items.length }}</button>
         <button :class="{ on: filter === 'round' }" :disabled="latest === null" data-testid="filter-round" @click="filter = 'round'">本轮</button>
-        <select
-          v-if="sheets.length > 1"
-          :value="sheets.includes(filter) ? filter : ''"
-          aria-label="按草图筛选"
-          @change="filter = ($event.target as HTMLSelectElement).value || 'all'"
-        >
-          <option value="">某张草图…</option>
-          <option v-for="m in sheets" :key="m" :value="m">{{ sheetName(m) }}</option>
-        </select>
+        <!-- W7：按草图筛选用分段按钮，不用下拉 -->
+        <template v-if="sheets.length > 1">
+          <button
+            v-for="m in sheets"
+            :key="m"
+            :class="{ on: filter === m }"
+            data-testid="filter-sheet"
+            :data-sheet="m"
+            :aria-pressed="filter === m"
+            @click="filter = filter === m ? 'all' : m"
+          >
+            {{ sheetName(m) }}
+          </button>
+        </template>
         <span class="sp" />
         <button
           class="danger-link"
@@ -211,42 +232,51 @@ watch(
         v-for="i in shown"
         :key="i.n"
         class="item"
-        :class="[i.kind, { flash: flash === i.n, hot: changes.hover.value === i.n }]"
+        :class="[i.kind, { flash: flash === i.n, hot: changes.hover.value === i.n, sel: selected === i.n, open: expanded.has(i.n) }]"
         :data-n="i.n"
         data-testid="change-row"
         @mouseenter="changes.setHover(i.n)"
         @mouseleave="changes.setHover(null)"
       >
-        <button class="row" :title="`${i.summary}（单击：画布居中）`" @click="changes.focusItem(i.n)">
-          <span class="n">#{{ i.n }}</span>
-          <span class="kind" :class="i.kind">{{ CHANGE_BADGES[i.kind].title }}</span>
-          <span class="title">{{ i.summary }}</span>
-          <span class="meta"
-            >{{ i.round ? `第 ${i.round} 轮` : '起始' }} · {{ i.by === 'ai' ? 'AI' : '人'
-            }}<template v-if="sheets.length > 1"> · {{ sheetName(i.mount) }}</template></span
+        <div class="line">
+          <button class="caret" :aria-expanded="expanded.has(i.n)" :aria-label="`展开 #${i.n} 的几步`" data-testid="change-expand" @click="toggle(i.n)">
+            {{ expanded.has(i.n) ? '▾' : '▸' }}
+          </button>
+          <button class="row" @click="focusRow(i.n)">
+            <span class="n">#{{ i.n }}</span>
+            <span class="kind" :class="i.kind" data-testid="change-chip">{{ CHANGE_CHIP[i.kind] }}</span>
+            <span class="title" data-testid="change-title">{{ titleOf(i).title }}</span>
+            <span class="aim" title="单击：画布居中" aria-hidden="true">⌖</span>
+            <span class="meta"
+              ><span class="id">{{ titleOf(i).sub }}</span> · {{ i.round ? `第 ${i.round} 轮` : '起始' }} · {{ i.by === 'ai' ? 'AI' : '人'
+              }}<template v-if="sheets.length > 1"> · {{ sheetName(i.mount) }}</template></span
+            >
+          </button>
+          <span v-if="taskMode && rowOf.get(i.n)" class="landing" :class="rowOf.get(i.n)!.landing" data-testid="task-landing">{{
+            LANDING[rowOf.get(i.n)!.landing]
+          }}</span>
+          <span v-if="taskMode" class="state" :class="rowOf.get(i.n)?.state" data-testid="task-state" :title="taskTip(rowOf.get(i.n))">{{
+            STATE[rowOf.get(i.n)?.state ?? 'todo']
+          }}</span>
+          <button
+            class="withdraw"
+            :disabled="desk.edit.locked.value"
+            data-testid="withdraw-item"
+            :title="`撤回 #${i.n}：恢复成基线的样子（一步，可反悔）`"
+            @click="withdraw(i.n)"
           >
-        </button>
-        <span v-if="taskMode && rowOf.get(i.n)" class="landing" :class="rowOf.get(i.n)!.landing" data-testid="task-landing">{{
-          LANDING[rowOf.get(i.n)!.landing]
-        }}</span>
-        <span v-if="taskMode" class="state" :class="rowOf.get(i.n)?.state" data-testid="task-state" :title="taskTip(rowOf.get(i.n))">{{
-          STATE[rowOf.get(i.n)?.state ?? 'todo']
-        }}</span>
-        <button
-          class="withdraw"
-          :disabled="desk.edit.locked.value"
-          data-testid="withdraw-item"
-          :title="`撤回 #${i.n}：恢复成基线的样子（一步，可反悔）`"
-          @click="withdraw(i.n)"
-        >
-          撤回
-        </button>
+            撤回
+          </button>
+        </div>
         <!-- LY-23：待做项的偏差就地「认可偏差（写理由）」 -->
         <AcceptDeviation
           v-if="taskMode && !withdrawn && rowOf.get(i.n)?.state === 'todo'"
           :deviations="rowOf.get(i.n)?.remaining ?? []"
           :landing="rowOf.get(i.n)?.landing"
         />
+        <ol v-if="expanded.has(i.n)" class="steps" data-testid="change-steps">
+          <li v-for="(st, k) in changeSteps(i)" :key="k">{{ st }}</li>
+        </ol>
       </li>
     </ul>
     <section v-if="unnumbered.length" class="unmatched" data-testid="task-unnumbered">
@@ -365,11 +395,9 @@ watch(
   flex-wrap: wrap;
   font-size: 12px;
 }
-.six-n.zero {
-  color: var(--text-3);
-}
 .filters {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
   align-items: center;
 }
@@ -381,9 +409,6 @@ watch(
   background: var(--accent-soft);
   color: var(--accent);
   border-color: var(--accent);
-}
-.filters select {
-  font-size: 12px;
 }
 .sp {
   flex: 1;
@@ -404,28 +429,67 @@ watch(
   padding: 0;
 }
 .item {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 4px;
-  padding: 2px 8px 2px 4px;
+  padding: 2px 8px 2px 2px;
   border-bottom: 1px solid var(--border-soft, var(--border));
 }
-.item.hot,
+.line {
+  display: flex;
+  align-items: flex-start;
+  gap: 2px;
+}
+/* LY-24：悬停浅底，选中（单击过的）深一档，闪一下同选中 */
+.item.hot {
+  background: var(--surface-2);
+}
+.item.sel,
 .item.flash {
   background: var(--accent-soft);
+}
+.caret {
+  flex: none;
+  width: 18px;
+  margin-top: 4px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text-3);
+  font-size: 11px;
+  cursor: pointer;
 }
 .row {
   flex: 1;
   min-width: 0;
   display: grid;
-  grid-template-columns: auto auto 1fr;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
   gap: 2px 6px;
   text-align: left;
   border: none;
   background: none;
   padding: 4px;
   font-size: 12.5px;
+}
+.row .title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.row .aim {
+  color: var(--text-3);
+  opacity: 0;
+}
+.item:hover .aim {
+  opacity: 1;
+}
+.row .id {
+  font-family: var(--mono);
+  font-size: 11px;
+}
+.steps {
+  margin: 0 0 4px 40px;
+  padding-left: 16px;
+  font-size: 12px;
+  color: var(--text-2);
 }
 .row .n {
   font-weight: 600;
@@ -503,5 +567,11 @@ watch(
   margin-top: 4px;
   padding: 1px 6px;
   font-size: 11.5px;
+  opacity: 0;
+}
+/* W8：「撤回」悬停（或键盘聚焦在行内）才出现 */
+.item:hover .withdraw,
+.item:focus-within .withdraw {
+  opacity: 1;
 }
 </style>

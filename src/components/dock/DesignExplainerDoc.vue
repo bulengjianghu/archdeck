@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /**
- * 草图里的「图解」标签（R1，ADR-0069；EX-12–EX-15、DL-83）：选中非根模块看它的图解，设计根或没有选中模块看设计图解。
+ * 草图里的「图解」标签（R1，ADR-0069；EX-12–EX-15、DL-83；EX-12 第二十五轮修订、EX-20，ADR-0079）：跟着主语——选中非根模块看它的图解；
+ * 没有选中模块时非根张看挂载模块的图解，根张或选中设计根看设计图解；模块图解顶部「设计图解 ›」临时看整份设计。
  * 设计里有的优先；没有时模块回落到当前版本的图解并标「当前版本」；都没有给「生成图解」。设计里的图解改了职责或关系后标「可能过期」、给「重新生成」。
  * 生成走对话的一轮（打开对话标签、发出「给 X 生成图解」），结果写进设计目录后随载荷立即显示。
  * iframe 与当前版本的图解同一机制（explainerFrame）：引用按设计的索引解析，单击在草图上选中那个框。
@@ -60,6 +61,12 @@ onBeforeUnmount(() => window.removeEventListener('message', onMessage))
 
 <template>
   <div v-if="view" class="explainer" :data-design-explainer="view.target" :data-source="view.source">
+    <div v-if="!isDesign" class="crumb">
+      <button class="link" data-testid="explainer-to-design" title="看整份设计的图解；选中或换张后回到主语的图解" @click="ex.showDesign()">设计图解 ›</button>
+    </div>
+    <div v-else-if="ex.overview.value" class="crumb">
+      <button class="link" data-testid="explainer-back" @click="ex.showDesign(false)">‹ 回到「{{ ex.nameOf(ex.subject.value) }}」的图解</button>
+    </div>
     <div class="bar">
       <span class="title">{{ title }}</span>
       <span v-if="view.source === 'current'" class="chip" data-testid="explainer-current" title="设计里还没有它的图解，这是当前版本的">当前版本</span>
@@ -105,6 +112,25 @@ onBeforeUnmount(() => window.removeEventListener('message', onMessage))
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
+}
+
+.crumb {
+  padding: 6px 16px 0;
+  font-size: 12px;
+  flex: none;
+}
+
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  cursor: pointer;
+  font: inherit;
+}
+
+.link:hover {
+  text-decoration: underline;
 }
 
 .bar {

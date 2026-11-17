@@ -7,7 +7,7 @@
  * 换一个前端（命令行归档、上下文包）这些照样要，所以在模型层。
  */
 import { hash64 } from '../review/hash'
-import type { ModelIndex } from '../types'
+import { ROOT_MOUNT, type ModelIndex } from '../types'
 import { basisEntries, basisHash, diffBasis, formatBasis, parseBasis } from './basis'
 import { htmlRefs, explainerOf } from './lookup'
 import { readBasisMeta, writeBasisMeta } from './html'
@@ -36,9 +36,14 @@ export function designExplainerModules(files: Readonly<Record<string, string>> |
   return new Set(Object.keys(files ?? {}).filter(t => t !== DESIGN_EXPLAINER))
 }
 
-/** EX-12：草图里「图解」标签的目标——选中非根模块为它，设计根、没有选中模块（含选中关系等别的对象）为设计图解 */
-export function designExplainerTarget(selection: { kind: string; id?: string } | null | undefined, rootId: string): string {
-  return selection?.kind === 'module' && selection.id && selection.id !== rootId ? selection.id : DESIGN_EXPLAINER
+/**
+ * EX-12（第二十五轮修订，R6，ADR-0079）：草图里「图解」标签的目标跟着主语——
+ * 选中非根模块为它；选中设计根为设计图解；没有选中模块（含选中关系等别的对象）时看所在的张：非根张为它的挂载模块，根张为设计图解。
+ * sheet 为当前张的挂载点（根张为 root；缺省按根张）。
+ */
+export function designExplainerTarget(selection: { kind: string; id?: string } | null | undefined, rootId: string, sheet?: string | null): string {
+  if (selection?.kind === 'module' && selection.id) return selection.id === rootId || selection.id === ROOT_MOUNT ? DESIGN_EXPLAINER : selection.id
+  return sheet && sheet !== ROOT_MOUNT && sheet !== rootId ? sheet : DESIGN_EXPLAINER
 }
 
 const short = (text: string) => hash64(text).slice(0, 8)

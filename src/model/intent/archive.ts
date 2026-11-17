@@ -137,7 +137,7 @@ export interface EstimateGap {
   missed: string[]
   /** 第一组：本设计覆盖的（草图模块及后代、新加），改了与新加的 */
   covered: string[]
-  /** 第二组：估算闭包内的（不在覆盖里、在估的牵动里） */
+  /** 第二组：估算内的（不在覆盖里、在估的直接改动与一跳里；第二十五轮前的估算为传入闭包） */
   closure: string[]
   /** 第三组：同期其他改动（两者之外），单列、不计入实际与差 */
   others: string[]
@@ -172,7 +172,7 @@ export function estimateGap(estimate: DesignEstimate | undefined, now: Readonly<
 /** 归档预览的一行：「认可时估牵动 N · 实际改了 N′」，同期其他改动单列一句 */
 export function gapLine(g: EstimateGap): string {
   if (!g.recorded) return '认可时没有记下估算，无从比对'
-  return `认可时估牵动 ${g.estimated === null ? '新' : g.estimated} · 实际改了 ${g.actual}${g.added.length ? `（其中新加 ${g.added.length}）` : ''}${g.others.length ? ` · 另有同期其他改动 ${g.others.length}` : ''}`
+  return `认可时估直接改动与一跳 ${g.estimated === null ? '新' : g.estimated} · 实际改了 ${g.actual}${g.added.length ? `（其中新加 ${g.added.length}）` : ''}${g.others.length ? ` · 另有同期其他改动 ${g.others.length}` : ''}`
 }
 
 /** DL-50：归档预览（写端点算、页面与命令行同一份）——三关、估与实际、将写确认记录的模块、将晋升替换的持久草图；不能归档时带原因 */

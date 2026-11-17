@@ -26,7 +26,9 @@ import {
   type DesignApproval,
   type DesignEstimate,
   type DesignStatus,
+  directByGroup,
   type ImpactEstimate,
+  type ImpactGroup,
   type ModelIndex,
   type TaskList,
   type LandingFacts,
@@ -74,6 +76,8 @@ export interface ApprovalOverview {
   groups: { kind: ChangeKind; items: NumberedItem[] }[]
   total: number
   impact: ImpactEstimate | null
+  /** DL-97：直接改动按分组（结构 / 文字 / 张级意图），呈现层只读 */
+  direct: { group: ImpactGroup; modules: string[] }[]
 }
 
 export function createApproval(i: ApprovalInputs) {
@@ -92,7 +96,8 @@ export function createApproval(i: ApprovalInputs) {
   const overview: ComputedRef<ApprovalOverview> = computed(() => {
     const items = i.changes.items.value
     const groups = CHANGE_KINDS.map(kind => ({ kind, items: items.filter(x => x.kind === kind) })).filter(g => g.items.length)
-    return { groups, total: items.length, impact: items.length ? i.changes.impactOf(items.map(x => x.n)) : null }
+    const impact = items.length ? i.changes.impactOf(items.map(x => x.n)) : null
+    return { groups, total: items.length, impact, direct: impact ? directByGroup(impact) : [] }
   })
 
   async function act(action: 'accept' | 'withdraw' | 'abandon'): Promise<ApprovalOutcome> {

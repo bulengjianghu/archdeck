@@ -91,13 +91,16 @@ export function aggregateChanges(comparisons: readonly SketchComparison[], ends:
       if (c.entity === 'relation') (c.kind === 'removed' ? host.removed : host.relations).push(c.id)
       continue
     }
-    // 同一模块的几处修改（挂载点的原则在它自己那张、字段在父模块那张）是一项：键相同即并入（DL-86）
-    const same = c.entity === 'module' && c.kind === 'changed' ? items.find(it => it.key === keyOf(c)) : undefined
+    // 同一个键只成一项（DL-86、LY-24）：同一个模块在父模块那张改了字段、在它自己那张改了原则，是一处改动的两步；记下涉及的各张
+    const same = items.find(x => x.key === keyOf(c))
     if (same) {
       same.parts.push(c)
       if (!same.mounts?.includes(mount)) same.mounts = [...(same.mounts ?? [same.mount]), mount]
-      same.fields = [...new Set([...(same.fields ?? []), ...(c.fields ?? [])])]
-      same.summary = `修改 ${c.name}：${same.fields.map(f => (f === 'abstraction' ? '原则' : f)).join('、')}`
+      if (c.fields) same.fields = [...new Set([...(same.fields ?? []), ...c.fields])]
+      same.summary =
+        c.entity === 'module' && c.kind === 'changed' && same.fields?.length
+          ? `修改 ${c.name}：${same.fields.map(f => (f === 'abstraction' ? '原则' : f)).join('、')}`
+          : `${same.summary}；${c.message}`
       continue
     }
     items.push({

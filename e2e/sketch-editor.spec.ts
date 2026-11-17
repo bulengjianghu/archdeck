@@ -341,11 +341,13 @@ test('SK-14–SK-19 主路径：导航树右键「在此设计」→ 对话框 �
     await crumbs.locator('.crumb', { hasText: 'DeskState' }).click()
     await expect(graphNode(page, 'state.desk.session')).toBeVisible()
 
-    // 「认可 ▾」下拉里的「交给 AI 展开一轮」（#20a，DL-38 起为可选预览）：有未保存改动时一步保存再复制指令；指令含草图全文与相对基线的变更
+    // 「认可 ▾」下拉里的「复制展开指令」（原「交给 AI 展开一轮」）（#20a，DL-38 起为可选预览）：有未保存改动时一步保存再复制指令；指令含草图全文与相对基线的变更
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
     await page.evaluate<void>("navigator.clipboard.writeText('')")
     await page.locator('.info-bar').getByRole('button', { name: '更多认可动作' }).click()
-    await page.getByRole('menuitem', { name: /交给 AI 展开一轮/ }).click()
+    await page.getByRole('menuitem', { name: /复制展开指令/ }).click()
+    // LY-25（W13）：复制后按钮下方弹出看得见的提示（菜单已关）
+    await expect(page.getByTestId('handoff-copied')).toBeVisible({ timeout: 30_000 })
     // 保存、重新读入（服务端读 git 算基线与改动摘要）再复制：全量并行跑时服务端偏慢，多给等待（第五轮 T4）；失败时带出信息条说明
     await expect
       .poll(

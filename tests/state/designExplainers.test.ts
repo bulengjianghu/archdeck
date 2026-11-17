@@ -37,6 +37,7 @@ function setup(opts: { files?: Record<string, string>; active?: boolean; writer?
   const files = shallowRef<Record<string, string>>(opts.files ?? {})
   const index = shallowRef<ModelIndex | null>(load(DESIGN))
   const selection = shallowRef<Selection | null>(null)
+  const sheet = shallowRef<string | null>('root')
   const writes: { design: string; target: string; html: string }[] = []
   let reloads = 0
   const writer: ModelWriter = opts.writer ?? {
@@ -54,10 +55,11 @@ function setup(opts: { files?: Record<string, string>; active?: boolean; writer?
     current: () => load(CURRENT, { 'explainers/p.a.html': page('当前版本的甲') }),
     active: () => opts.active ?? true,
     selection: () => selection.value,
+    sheet: () => sheet.value,
     writer,
     reload: async () => void reloads++,
   })
-  return { ex, files, index, selection, writes, reloads: () => reloads }
+  return { ex, files, index, selection, sheet, writes, reloads: () => reloads }
 }
 
 describe('EX-12、EX-13 草图里的图解标签', () => {
@@ -79,6 +81,35 @@ describe('EX-12、EX-13 草图里的图解标签', () => {
     const { ex } = setup({ files: { [DESIGN_EXPLAINER]: page(''), 'p.c': page('') } })
     expect([...ex.modules.value]).toEqual(['p.c'])
     expect(ex.has('p.c')).toBe(true)
+  })
+})
+
+describe('EX-12 修订、EX-20 图解跟主语，「设计图解 ›」', () => {
+  it('进入非根张不选中：挂载模块的图解（主语头与内容一致）；回到根张为设计图解', () => {
+    const { ex, sheet } = setup({ files: { p: page('父的') } })
+    sheet.value = 'p'
+    expect(ex.view.value).toMatchObject({ source: 'design', target: 'p' })
+    sheet.value = 'root'
+    expect(ex.target.value).toBe(DESIGN_EXPLAINER)
+  })
+  it('模块图解上点「设计图解 ›」看整份设计；选中或换张后回到主语的图解', async () => {
+    const { ex, sheet, selection } = setup()
+    sheet.value = 'p'
+    ex.showDesign()
+    expect(ex.target.value).toBe(DESIGN_EXPLAINER)
+    expect(ex.subject.value).toBe('p')
+    selection.value = { kind: 'module', id: 'p.a' }
+    await nextTick()
+    expect(ex.target.value).toBe('p.a')
+    ex.showDesign()
+    ex.showDesign(false)
+    expect(ex.target.value).toBe('p.a')
+    // 主语本来就是设计图解时不起作用
+    sheet.value = 'root'
+    selection.value = null
+    await nextTick()
+    ex.showDesign()
+    expect(ex.overview.value).toBe(false)
   })
 })
 
