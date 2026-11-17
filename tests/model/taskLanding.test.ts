@@ -142,3 +142,48 @@ describe('DL-86 张级的分层改动自成一项、落在 owner', () => {
     expect(t.unmatched).toEqual([])
   })
 })
+
+describe('DL-89 任务单即实施简报', () => {
+  it('Markdown 按三组输出，末尾自带实施约定：三组做法、搬移关系（不在草图里的标「本设计不做」）、决定、图解、工程约定、禁止项', async () => {
+    const { taskBrief } = await import('../../src/model')
+    const set = connected()
+    const notes = {
+      decisions: [{ id: 'd1', question: '放哪', choice: 'A', why: '因为', at: 't', by: 'ai' as const }],
+      lineage: [
+        { id: 'l1', from: ['fe.ui.view'], to: ['fe.ui.form'], kind: 'move' as const, note: '搬代码', at: 't', by: 'ai' as const },
+        { id: 'l2', from: ['fe.ui.list'], to: ['fe.elsewhere'], kind: 'move' as const, at: 't', by: 'ai' as const },
+      ],
+      open: [],
+      seq: { d: 2, l: 3, q: 1 },
+    }
+    const md = taskMarkdown(taskList(input(set, baseline, { current: baseline, brief: taskBrief('d1', notes, ['_design'], set) })))
+    expect(md).toMatch(/## 一、改代码（1）[\s\S]*## 实施约定/)
+    expect(md).toContain('### 三组各怎么做')
+    expect(md).toContain('- l1 搬移：fe.ui.view → fe.ui.form。搬代码')
+    expect(md).toMatch(/l2（fe\.ui\.list → fe\.elsewhere）/)
+    expect(md).toContain('本设计不做')
+    expect(md).toContain('d1 放哪：A（因为）')
+    expect(md).toContain('designs/d1/explainers/_design.html')
+    expect(md).toContain('arch own')
+    expect(md).toContain('不许碰')
+  })
+
+  it('偏差按「所在草图 + 实体 ID」归项，归不到时取最深的那一项（不挂到上一层的项下）', () => {
+    // 两项：fe.ui 的原则、fe.ui.view 的职责；当前版本里 rel.view-list 改了起点 → 偏差的两端在 fe.ui.view 之下，归 fe.ui.view 的项
+    const set = run(
+      { op: 'edit', sketch: 'fe.ui', edit: { op: 'setAbstraction', text: '按角色分' } },
+      { op: 'edit', sketch: 'fe.ui', edit: { op: 'updateModule', id: 'fe.ui.view', patch: { responsibility: '画' } } },
+    )
+    const drifted = version(MODULES.replace('{ id: rel.view-list, from: fe.ui.view, to: fe.ui.list, type: queries }', '{ id: rel.view-list, from: fe.ui.form, to: fe.ui.list, type: queries }'))
+    const t = taskList(input(set, drifted))
+    const row = t.rows.find(r => r.remaining.some(d => d.key.includes('rel.view-list')))
+    expect(row?.id).toBe('fe.ui.view')
+  })
+
+  it('对不上号按偏差种类给具体原因：草图沿用基线、当前版本之后改了的关系 → 基线之后已变', () => {
+    const set: SketchSet = { 'fe.ui': { ...seed()['fe.ui'], closed: undefined } }
+    const drifted = version(MODULES.replace('{ id: rel.view-list, from: fe.ui.view, to: fe.ui.list, type: queries }', '{ id: rel.view-list, from: fe.ui.form, to: fe.ui.list, type: queries }'))
+    const t = taskList(input(set, drifted))
+    expect(t.unmatched.find(u => u.key.includes('rel.view-list'))?.reason).toContain('基线之后已变')
+  })
+})

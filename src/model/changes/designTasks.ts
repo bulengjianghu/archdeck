@@ -9,6 +9,10 @@ import type { ModelIndex } from '../types'
 import { changeItems, designEntities } from './items'
 import { taskLanding, type LandingFacts } from './landing'
 import type { SketchEntity } from '../types'
+import type { DesignNotes } from '../design/notes'
+import type { SketchSet } from '../intent/types'
+import { locateAll } from '../intent/edit/locate'
+import type { TaskBrief } from './tasks'
 import { taskList, taskMarkdown, type TaskInput, type TaskList } from './tasks'
 
 export interface DesignTaskInput extends Omit<TaskInput, 'checks'> {
@@ -39,4 +43,22 @@ export function designUnproven(entities: readonly SketchEntity[], current: Model
     const l = taskLanding(item, { sketches, current, facts })
     return l.landing === 'code' ? l.evidence.filter(e => e.status === 'unconfirmed' || e.status === 'absent').map(e => e.name) : []
   })
+}
+
+/** DL-89：实施约定的素材——设计记录的血缘与决定、设计里的图解（命令行与页面同一份：同一个 notes.yaml、同一组图解目标） */
+export function taskBrief(design: string, notes: DesignNotes | null | undefined, explainerTargets: Iterable<string>, sketches?: SketchSet): TaskBrief {
+  // 血缘的去向不在任何一张草图里：讨论里记了、图里没画——不是本设计要做的（认可前检查「记录与草图不一致」管它）
+  const drawn = sketches ? new Set(Object.values(sketches).flatMap(d => [d.mount, ...locateAll(d).map(m => m.id)])) : null
+  return {
+    lineage: (notes?.lineage ?? []).map(x => ({
+      id: x.id,
+      kind: x.kind,
+      from: [...x.from],
+      to: [...x.to],
+      ...(x.note ? { note: x.note } : {}),
+      ...(drawn && !x.to.some(t => drawn.has(t)) ? { undrawn: true as const } : {}),
+    })),
+    decisions: (notes?.decisions ?? []).map(x => ({ id: x.id, question: x.question, choice: x.choice, ...(x.why ? { why: x.why } : {}) })),
+    explainers: [...explainerTargets].sort().map(t => `designs/${design}/explainers/${t}.html`),
+  }
 }

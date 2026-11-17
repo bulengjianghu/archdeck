@@ -236,10 +236,10 @@ server.registerTool(
   {
     title: '任务单',
     description:
-      '认可后的设计的任务单（TK-2–TK-4）：每一项是「代码现在是这样、草图要它变成那样」的一条差别，带改动项原号、怎样算做到（对应的核验条目）与状态（✓ / 待做 / 不核验）。语义是「把代码改到位」，不是返工清单（issues）那种「描述有问题」：照「待做」的项改代码、重新生成当前描述后再查，✓ 由核验推出，不要手工勾，也不要改草图、规则与确认记录。任务单头写明是否有效（已认可 / 认可已撤回 / 预览 / 作废）。',
+      '认可后的设计的任务单（TK-2–TK-4）：每一项是「代码现在是这样、草图要它变成那样」的一条差别，按落点分三组（改代码 / 改说明 / 人来做，DL-85），带改动项原号、怎样算做到（对应的核验条目）、代码证据（code 组的关系在代码事实里已证实是最低门槛）与状态（✓ / 待做 / 不核验）；Markdown 末尾自带「实施约定」（DL-89）。语义是「把代码改到位」，不是返工清单（issues）那种「描述有问题」：照「待做」的项改代码、重新生成当前描述后再查，✓ 由核验推出，不要手工勾，也不要改草图、规则与确认记录。任务单头写明是否有效（已认可 / 认可已撤回 / 预览 / 作废）。',
     inputSchema: {
       design: z.string().describe('设计 ID'),
-      format: z.enum(['markdown', 'json']).optional().describe('缺省 markdown（与命令行 npm run arch -- tasks --design <设计> 相同）；json 与 --json 相同'),
+      format: z.enum(['markdown', 'json']).optional().describe('缺省 markdown（与命令行 npm run arch -- tasks <设计> 相同）；json 与 --json 相同'),
       project,
     },
   },

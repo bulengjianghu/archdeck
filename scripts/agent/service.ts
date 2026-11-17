@@ -67,12 +67,15 @@ import {
   formatBasis,
   writeBasisMeta,
   lintCount,
+  taskBrief,
+  parseDesignNotes,
   sourceIssues,
   lintDelta,
   type RawFile,
 } from '../../src/model'
 import {
   designSketchFiles,
+  readDesignExplainers,
   designSketches,
   listProjectIds,
   readDesignRevision,
@@ -165,13 +168,21 @@ export function createService(opts: ServiceOptions) {
     return id
   }
 
-  /** Q11：没给项目时由设计 ID 推出——在全部项目里找这个设计，恰好一个即用它，否则报错并列出候选 */
+  /** DL-68：设计记录（notes.yaml，宽进）；没有时为 null */
+  function recordOf(designDir: string) {
+    const f = path.join(designDir, 'notes.yaml')
+    return fs.existsSync(f) ? parseDesignNotes(fs.readFileSync(f, 'utf8')).notes : null
+  }
+
   /** DL-47 第二关与 X49 的 lint 对比：当前版本的门禁错误取同一份治理报告（U8）；源码不可得时这一关不过 */
   function archiveOpts(project: string) {
     const ratchet = () => {
       try {
         const report = load(project, true).report
-        return { errors: gateIssues(report).map(i => ({ message: i.message })), relations: new Map([...report.relations].map(([id, c]) => [id, c.status] as const)) }
+        return {
+          errors: gateIssues(report).map(i => ({ message: i.message })),
+          relations: new Map([...report.relations].map(([id, c]) => [id, c.status] as const)),
+        }
       } catch (e) {
         return { errors: null, note: `代码事实不可得：${e instanceof Error ? e.message : String(e)}` }
       }
@@ -194,6 +205,21 @@ export function createService(opts: ServiceOptions) {
       }
     }
     return { ratchet, lint }
+  }
+
+  /** Q11：没给项目时由设计 ID 推出——在全部项目里找这个设计，恰好一个即用它，否则报错并列出候选 */
+  /** DL-89（命令行统一）：没给项目时由模块 ID 推出——多项目里恰好一个项目的当前版本有这个模块即用它 */
+  function projectOfModule(p: string | undefined, module: string | undefined): string {
+    if (p || !module || env.ARCH_PROJECT) return projectId(p)
+    const ids = listProjectIds(modelRoot)
+    if (ids.length === 1) return ids[0]
+    const hits = ids.filter(id => {
+      const payload = readProject(modelRoot, id, opts.root)
+      return !!payload && loadModel(payload.files).index.modules.has(module)
+    })
+    if (hits.length === 1) return hits[0]
+    if (!hits.length) throw new ServiceError(`没有项目有模块「${module}」（项目：${ids.join('、')}）`)
+    throw new ServiceError(`多个项目都有模块「${module}」，请用 --project 指定：${hits.join('、')}`)
   }
 
   function projectOfDesign(p: string | undefined, design: string | undefined): string {
@@ -692,6 +718,11 @@ export function createService(opts: ServiceOptions) {
      * X4、X17：草图核验——缺省为活动草图对当前版本；给了 design 时为该设计的各张草图逐张对当前版本（revision 为某一轮时对那一轮），
      * 并附两个对比（相对基线：架构师改了什么；相对当前版本 / 该轮：实现还差什么），按血缘表述；基线读设计 base.commit 那一版描述（git）。
      */
+    /** DL-89：命令行统一——给了设计时按设计推出项目（没给设计时同 projectId） */
+    projectFor(p?: string, design?: string): string {
+      return projectOfDesign(p, design)
+    },
+
     sketchCheck(
       p?: string,
       design?: string,
@@ -769,6 +800,8 @@ export function createService(opts: ServiceOptions) {
         accepted: info.accepted ?? [],
         table: parseChangeTable(table),
         facts,
+        // DL-89：实施约定的素材（与页面同一份 notes.yaml 与图解目标）
+        brief: taskBrief(design, recordOf(path.join(dir, 'designs', design)), Object.keys(readDesignExplainers(path.join(dir, 'designs', design))), sketches),
       })
       return { project, list, markdown: taskMarkdown(list) }
     },
@@ -815,7 +848,7 @@ export function createService(opts: ServiceOptions) {
      * 给了模块时只看它的图解
      */
     explainers(p?: string, module?: string, write = false) {
-      const l = load(p, true)
+      const l = load(projectOfModule(p, module), true)
       const owners = explainerModules(l.index)
       if (module && !owners.has(module)) throw new ServiceError(`「${module}」没有图解（EX-1）`)
       const dir = path.join(modelRoot, l.project)

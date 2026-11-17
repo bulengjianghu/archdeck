@@ -16,8 +16,10 @@ export interface ChangeItem {
   entity: SketchChange['entity']
   /** 设计里的 ID（拆分、删除为基线 ID） */
   id: string
-  /** 所在草图（挂载点） */
+  /** 所在草图（挂载点）：主变更所在的那一张 */
   mount: string
+  /** DL-89：本项各处变更所在的全部草图（并进来的变更可能在别的张） */
+  mounts?: string[]
   /** 一句话（按血缘措辞，X11） */
   summary: string
   /** 修改了的字段（修改项） */
@@ -70,6 +72,7 @@ export function aggregateChanges(comparisons: readonly SketchComparison[], ends:
       entity: 'module',
       id: c.id,
       mount,
+      mounts: [mount],
       summary: c.message,
       modules: e.design,
       relations: [],
@@ -84,6 +87,7 @@ export function aggregateChanges(comparisons: readonly SketchComparison[], ends:
     const host = c.entity === 'module' ? undefined : ends(c).map(e => owner.get(e)).find(x => !!x)
     if (host) {
       host.parts.push(c)
+      if (!host.mounts?.includes(mount)) host.mounts = [...(host.mounts ?? [host.mount]), mount]
       if (c.entity === 'relation') (c.kind === 'removed' ? host.removed : host.relations).push(c.id)
       continue
     }
@@ -91,6 +95,7 @@ export function aggregateChanges(comparisons: readonly SketchComparison[], ends:
     const same = c.entity === 'module' && c.kind === 'changed' ? items.find(it => it.key === keyOf(c)) : undefined
     if (same) {
       same.parts.push(c)
+      if (!same.mounts?.includes(mount)) same.mounts = [...(same.mounts ?? [same.mount]), mount]
       same.fields = [...new Set([...(same.fields ?? []), ...(c.fields ?? [])])]
       same.summary = `修改 ${c.name}：${same.fields.map(f => (f === 'abstraction' ? '原则' : f)).join('、')}`
       continue
@@ -101,6 +106,7 @@ export function aggregateChanges(comparisons: readonly SketchComparison[], ends:
       entity: c.entity,
       id: c.id,
       mount,
+      mounts: [mount],
       summary: c.message,
       ...(c.fields ? { fields: [...c.fields] } : {}),
       modules: c.entity === 'module' ? [c.id] : [],

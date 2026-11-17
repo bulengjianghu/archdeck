@@ -31,6 +31,7 @@ import {
   isArchived,
   parseDesignNotes,
   NOTE_LINEAGE_LABEL,
+  taskBrief,
 } from '@/model'
 import {
   DEFAULT_TOGGLES,
@@ -198,6 +199,13 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
       const cur = baselines.value.current?.index
       const rel = cur ? facts.confirmationsFor(cur) : null
       return rel ? { relations: rel } : null
+    },
+    // DL-89：任务单的实施约定——设计记录（下面创建，求值时读）与设计里的图解目标
+    brief: () => {
+      const v = options.version
+      return isSketchRevision(v)
+        ? taskBrief(v.design, recordGroup.notes.value, Object.keys(designExplainerFiles.value ?? {}), edit.session.value?.doc.sketches)
+        : undefined
     },
     prompt: () => sketchPrompt.value,
     selection: () => state.value.selection,

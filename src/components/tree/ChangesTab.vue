@@ -36,7 +36,7 @@ function jump(it: CheckItem) {
 const approval = desk.edit.approval
 const taskMode = computed(() => approval.taskMode.value)
 const tasks = computed(() => approval.tasks.value)
-const rowOf = computed(() => new Map((tasks.value?.rows ?? []).filter(r => r.n !== null).map(r => [r.n!, r])))
+const rowOf = computed(() => new Map((tasks.value?.rows ?? []).filter(r => r.n !== null && !r.provisional).map(r => [r.n!, r])))
 const withdrawn = computed(() => tasks.value?.state === 'withdrawn')
 const gates = computed(() => approval.preview.value?.gates ?? null)
 const STATE = { done: '✓', todo: '待做', unchecked: '不核验' } as const
@@ -54,8 +54,8 @@ const taskTip = (r: TaskRow | undefined) =>
         ...r.manual.map(m => `需要人看或测试证明：${m}`),
       ].join('\n')
     : ''
-/** 编号表里没有号的任务单行（如张级的分层改动，DL-86）：列在清单后面 */
-const unnumbered = computed(() => (taskMode.value ? (tasks.value?.rows ?? []).filter(r => r.n === null) : []))
+/** 编号表里没有号的任务单行（如认可后才有的张级分层改动，DL-86）：任务单暂编号（DL-89），列在清单后面 */
+const unnumbered = computed(() => (taskMode.value ? (tasks.value?.rows ?? []).filter(r => r.n === null || r.provisional) : []))
 const copied = ref(false)
 async function copyTasks() {
   try {
@@ -230,8 +230,9 @@ watch(
       </li>
     </ul>
     <section v-if="unnumbered.length" class="unmatched" data-testid="task-unnumbered">
-      <p class="cap">张级改动 {{ unnumbered.length }}</p>
+      <p class="cap">暂编的项 {{ unnumbered.length }}<span class="muted">（编号表里没有：认可后才算出的张级改动）</span></p>
       <p v-for="r in unnumbered" :key="r.key" class="pad un-row" :title="taskTip(r)">
+        <span class="n">{{ r.n === null ? '—' : `#${r.n}` }}</span>
         <span class="landing" :class="r.landing">{{ LANDING[r.landing] }}</span>
         <span class="state" :class="r.state">{{ STATE[r.state] }}</span>
         {{ r.summary }}
