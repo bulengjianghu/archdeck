@@ -9,10 +9,11 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { readProject, type ModelPayload } from '../../vite/readModelDir'
 import { createDeskState } from '../../src/state/useDeskState'
 import { loadModel, type RawFile } from '../../src/model'
+import { modelRootFor } from '../fixtures/frozen'
 
 const ROOT = path.resolve(import.meta.dirname, '../..')
 const payload = (project: string, extra: RawFile[] = []): ModelPayload => {
-  const p = readProject(path.join(ROOT, 'model'), project, ROOT)!
+  const p = readProject(modelRootFor(project), project, ROOT)!
   return { ...p, files: [...p.files, ...extra] }
 }
 

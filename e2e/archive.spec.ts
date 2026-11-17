@@ -2,12 +2,13 @@
  * 归档闭环（第二十一轮波 4 T4.1，07 §12 用例 11、12，DL-46–DL-50）：挂在 state.transition 上的临时设计（sketch-editor2 之后编辑组声明了分层，改挂未分层的状态规则），假 agent 加框、认可，
  * 用直接写一份描述代替「重新生成当前版本」；结束后删掉设计、临时描述，撤销确认记录、指纹与拦截记录里的痕迹。
  */
+import { modelDir } from './modelRoot'
 import fs from 'node:fs'
 import path from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 import { LOAD_BUDGET, openDesk, restoreOwned, sketchOn, openChangesTab } from './helpers'
 
-const PROJECT = path.resolve(import.meta.dirname, '../model/h5p-arch-desk')
+const PROJECT = modelDir('h5p-arch-desk')
 const OWNED = path.join(PROJECT, 'governance/owned.json')
 const REVIEWED = path.join(PROJECT, 'reviewed.yaml')
 const dock = (page: Page) => page.locator('[data-region="views"]')

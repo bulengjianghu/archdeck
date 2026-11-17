@@ -1,4 +1,5 @@
 /** E2E 公共步骤：打开项目视图并等画布布局完成（布局在 Worker 中异步完成） */
+import { modelDir } from './modelRoot'
 import fs from 'node:fs'
 import path from 'node:path'
 import { expect, type Locator, type Page } from '@playwright/test'
@@ -233,7 +234,7 @@ export async function openSketchPanel(page: Page) {
 /** 草图面板在视图区，不挡画布；保留这个步骤以便旧用例照常调用 */
 export async function closeSketchPanel(_page: Page) {}
 
-const SELF_PROJECT = path.resolve(import.meta.dirname, '../model/h5p-arch-desk')
+const SELF_PROJECT = modelDir('h5p-arch-desk')
 
 /**
  * 在架构台自身（h5p-arch-desk）上新建一个临时设计并打开它的草图；返回清理函数与读 design.yaml。

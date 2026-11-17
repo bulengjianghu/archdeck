@@ -2,6 +2,7 @@
  * 架构治理的数据类型（docs/architecture/governance.md §4.1）：接入层产出的文件依赖、基线与拦截记录，模型层产出的比对、违规与环。
  * 路径一律相对源码根目录、以 `/` 分隔。
  */
+import type { ClarityCounts } from './clarity'
 import type { Issue, ModuleRole, RelationType, RelationVia, RuleKind } from '../types'
 import type { ExportKind, SourceOwnership, ExportedSymbol } from '../source/types'
 
@@ -62,6 +63,8 @@ export interface Baseline {
   /** 违规键（U6），排序 */
   violations: string[]
   cyclicity: Cyclicity
+  /** L53：线的清晰度计数（L30）；人还没记过时没有 */
+  clarity?: ClarityCounts
 }
 
 export interface Cyclicity {

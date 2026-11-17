@@ -5,6 +5,7 @@
  * 项目下的设计版本（designs/<设计>/<轮次>/，ADR-0002）逐轮一并校验，design.yaml 的问题按 error 计；设计的草图（sketches/*.yaml）按草图版本校验，并逐张两级校验（DV-10、X14）。
  * 当前版本附带源码归属警告（G9：未归属、归属冲突、entry 不存在）与架构治理（K、U、Y）：
  * 基线外的新增违规、环度上升为 error（U8，棘轮），其余为 warning；读不到源码为 error（G1，源码在本地是前提）；设计版本不对应代码，不报。
+ * 基线记了线的清晰度（L30）时量当前版本的计数，比基线变差为 warning clarity.grew、变好为 info clarity.fell（L53，人 arch baseline 推进）。
  * 当前版本另比对人拥有文件的指纹（X6）：登记后被改动为 error owned.changed，未登记为 warning。
  * 活动草图的核验（X4）：持久草图对每个版本、已定稿设计的草图对当前版本、设计的草图对本设计各轮；偏差按严重度报出（已认可的不报）。
  * 有 error 时退出码为 1；只有 warning 时为 0。
@@ -14,6 +15,7 @@ import { fileURLToPath } from 'node:url'
 import {
   assignFiles,
   checkSketches,
+  clarityIssues,
   compareOwned,
   contractCoverage,
   contractNote,
@@ -51,6 +53,7 @@ import { readSourceTree } from '../vite/readSource'
 import { readModelAt } from '../vite/readGit'
 import { readCodeDeps } from '../vite/readDeps'
 import { governanceDir, ownedHashes, readBaseline, readOwned } from '../vite/governanceStore'
+import { measureClarity } from './clarity/scenes'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const arg = process.argv.slice(2).find(a => a !== '--')
@@ -186,6 +189,8 @@ for (const entry of dirs) {
     const report = governanceReport(index, own, tree, readCodeDeps(tree.root, tree.files, tree.packages), readBaseline(governanceDir(modelRoot, project!)))
     issues.push(...report.issues)
     governanceNote = governanceSummary(report)
+    // L53：基线记了线的清晰度时，量当前描述的计数与它比——变差提醒、变好给信息，人 arch baseline 推进（布局代码的回退由单测在冻结夹具上拦，L54）
+    if (report.baseline?.clarity) issues.push(...clarityIssues(await measureClarity({ index, report }), report.baseline.clarity))
   } else if (tree) issues.push({ severity: 'error', code: 'source.missing', message: `读不到源码（源码在本地是前提，G1）：${tree.reason}` })
   // U14：设计版本没有代码事实（K8），端口孤立只按描述判定
   else issues.push(...portIssues(index, null))
@@ -197,11 +202,12 @@ for (const entry of dirs) {
   const reviewNote = rc ? `；确认：已确认 ${rc.reviewed} / ${rc.scope} · 需复核 ${rc.stale}` : ''
   const fmt = (i: Issue) => {
     const where = i.file ? `${payload.dir}/${i.file}${i.line ? `:${i.line}` : ''}` : '(全局)'
-    return `  ${i.severity === 'error' ? 'error  ' : 'warning'} ${where}  ${i.message}  [${i.code}]`
+    return `  ${i.severity === 'error' ? 'error  ' : i.severity === 'info' ? 'info   ' : 'warning'} ${where}  ${i.message}  [${i.code}]`
   }
   const errors = issues.filter(i => i.severity === 'error')
   const warnings = issues.filter(i => i.severity === 'warning')
-  for (const i of [...errors, ...warnings]) console.log(fmt(i))
+  // L53：清晰度变好（clarity.fell）是给人的信息，随提醒一起列出；其余 info 只在摘要里计数
+  for (const i of [...errors, ...warnings, ...issues.filter(i => i.code === 'clarity.fell')]) console.log(fmt(i))
   const top = (index.childrenOf.get(index.rootId) ?? []).length
   console.log(
     `${payload.dir}：${payload.files.length} 个文件，${index.modules.size} 个模块（根下 ${top} 个），` +

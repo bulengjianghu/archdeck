@@ -1,14 +1,15 @@
 /**
  * 任意层次的模块分级（ADR-0027，C-16、C-17、GV-12）：下钻 DeskState 默认主体不超过七个、单击「+N」临时展开再收起；
  * 疑似共用件一键认可写进 intent/roles.yaml，认可后它收进本层框底部的共用件架、使用者带「共用 ×N」、悬停时才画线、本层框常驻计数。
- * 认可会改真实的 model/h5p-arch-desk/intent/roles.yaml、指纹 governance/owned.json 与拦截记录 governance/ledger.jsonl，结束时原样恢复。
+ * 认可会改本轮临时模型根目录的 h5p-arch-desk/（ADR-0077）intent/roles.yaml、指纹 governance/owned.json 与拦截记录 governance/ledger.jsonl，结束时原样恢复。
  */
+import { modelDir } from './modelRoot'
 import fs from 'node:fs'
 import path from 'node:path'
 import { expect, test } from '@playwright/test'
 import { collapseDisplay, graphNode, openCheckList, openDesk, restoreOwned } from './helpers'
 
-const MODEL = path.resolve(import.meta.dirname, '../model/h5p-arch-desk')
+const MODEL = modelDir('h5p-arch-desk')
 const ROLES = path.join(MODEL, 'intent/roles.yaml')
 const OWNED = path.join(MODEL, 'governance/owned.json')
 const LEDGER = path.join(MODEL, 'governance/ledger.jsonl')

@@ -1,15 +1,16 @@
 /**
  * 人确认层的核心路径（§6.11，RV-1–RV-4）：确认一个模块 → reviewed.yaml 多一条 → 改描述的职责一行（模拟内容被改动）→
  * 树与面板出现「需复核」且差异只有那一行、返工清单多一条 → 复核并确认后消失、记录仍是一条。
- * 直接改真实的 model/h5p-arch-desk/，结束时原样恢复（其他 spec 只读这份描述，临时改一行职责不影响它们的断言）。
+ * 直接改本轮临时模型根目录的 h5p-arch-desk/（ADR-0077），结束时原样恢复（其他 spec 只读这份描述，临时改一行职责不影响它们的断言）。
  * 第二级模块的职责写在骨架 intent/skeleton.yaml（X1）；页面写入会更新指纹 governance/owned.json（X6）、追加拦截记录 governance/ledger.jsonl（Z6），一并恢复。
  */
+import { modelDir } from './modelRoot'
 import fs from 'node:fs'
 import path from 'node:path'
 import { expect, test } from '@playwright/test'
 import { openCheckList, openDesk, openFilters, openSidebar, restoreOwned } from './helpers'
 
-const MODEL = path.resolve(import.meta.dirname, '../model/h5p-arch-desk')
+const MODEL = modelDir('h5p-arch-desk')
 const LAYERS = path.join(MODEL, 'intent/skeleton.yaml')
 const OWNED = path.join(MODEL, 'governance/owned.json')
 const REVIEWED = path.join(MODEL, 'reviewed.yaml')
@@ -51,9 +52,14 @@ test('确认 → 改职责一行 → 需复核（差异只有那一行）→ 复
     await expect(badge).toHaveAttribute('title', /已确认的内容与代码是否一致由代码事实判断/)
     const hash1 = entry()
     expect(hash1).toBeTruthy()
-    // 确认写入记一行拦截记录，来源 page（Z6）
-    const last = fs.readFileSync(LEDGER, 'utf8').trim().split('\n').at(-1)!
-    expect(JSON.parse(last)).toMatchObject({ tool: 'reviewed', origin: 'page', modules: 1 })
+    // 确认写入记一行拦截记录，来源 page（Z6）；并行的草图用例也往同一份拦截记录里追加，取最后一条 reviewed
+    const last = fs
+      .readFileSync(LEDGER, 'utf8')
+      .trim()
+      .split('\n')
+      .map(l => JSON.parse(l) as { tool?: string })
+      .findLast(e => e.tool === 'reviewed')
+    expect(last).toMatchObject({ tool: 'reviewed', origin: 'page', modules: 1 })
     expect(fs.readFileSync(REVIEWED, 'utf8')).toContain('note: E2E 确认')
     await expect(treeRow.locator('.tag.reviewed')).toHaveText('✓')
 

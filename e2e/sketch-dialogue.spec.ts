@@ -1,15 +1,16 @@
 /**
  * 草图里「改」（第二十一轮波 2；验收草案 07 §12 用例 1、2、3、5、6、7、8，DA-6–DA-10、CI-1–CI-7、DL-19–DL-31）：
  * 开发服务器的 agent 是假 agent 替身（playwright.config 的 ARCH_AGENT_COMMAND），剧本按输入里的「#名字」挑（scripts/agent/scripts/），
- * 「改」没有标签时用 edit.json。每个用例在真实的 model/h5p-arch-desk/designs/ 下建一个临时设计（挂在 DeskState 上），结束后删掉，
+ * 「改」没有标签时用 edit.json。每个用例在本轮临时模型根目录的 h5p-arch-desk/（ADR-0077）designs/ 下建一个临时设计（挂在 DeskState 上），结束后删掉，
  * 指纹 owned.json 与拦截记录 ledger.jsonl 里它留下的痕迹一并撤销。
  */
+import { modelDir } from './modelRoot'
 import fs from 'node:fs'
 import path from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 import { activeTab, graphNode, LOAD_BUDGET, openDesk, openSketchPanel, query, sketchOn, views, openChangesTab } from './helpers'
 
-const PROJECT = path.resolve(import.meta.dirname, '../model/h5p-arch-desk')
+const PROJECT = modelDir('h5p-arch-desk')
 
 const dock = (page: Page) => page.locator('[data-region="views"]')
 const dialogue = (page: Page) => dock(page).getByTestId('dialogue')

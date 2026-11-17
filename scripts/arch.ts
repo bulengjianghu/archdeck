@@ -47,6 +47,9 @@ import {
   archivePreviewText,
   CHANGE_KINDS,
   CHANGE_KIND_LABELS,
+  CLARITY_KINDS,
+  CLARITY_KIND_LABELS,
+  type ClarityTally,
   BASIS_CHANGE_LABELS,
   explainerCopyLine,
   REWORK_CATEGORIES,
@@ -59,6 +62,7 @@ import {
 import type { DesignComparison } from './agent/service'
 import { ServiceError, createService, tasksOutput } from './agent/service'
 import { printClassify, runClassify } from './agent/classify'
+import { measureClarity } from './clarity/scenes'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const argv = process.argv.slice(2).filter(a => a !== '--')
@@ -208,7 +212,7 @@ function printStrata(r: ReturnType<typeof svc.strata>) {
   for (const x of r.notes) console.log(`  提示：${x.message}`)
 }
 
-function run(): number {
+async function run(): Promise<number> {
   switch (cmd) {
     case 'projects':
       return out(svc.projects())
@@ -360,11 +364,14 @@ function run(): number {
       return 0
     }
     case 'baseline': {
-      const b = svc.baseline(project)
+      const b = await svc.baseline(project, measureClarity)
+      const tally = (c: ClarityTally | null) => (c ? CLARITY_KINDS.map(k => `${CLARITY_KIND_LABELS[k]} ${c[k]}`).join('、') : '—')
       console.log(
         `已写入 ${b.file}：${b.violations} 条违规，环度 模块 ${b.cyclicity.modules} / 文件 ${b.cyclicity.files}${b.commit ? `，源码提交 ${b.commit.slice(0, 8)}` : ''}`,
       )
-      console.log('请评审后提交这个文件；此后 lint:model 只允许违规与环度不增加。')
+      if (b.clarity)
+        console.log(`线的清晰度（L53）：有代码事实 ${tally(b.clarity.facts)}；无代码事实 ${tally(b.clarity.bare)}；结构视角 ${tally(b.clarity.structure)}`)
+      console.log('请评审后提交这个文件；此后 lint:model 只允许违规与环度不增加，清晰度比它变差时提醒。')
       return 0
     }
     default:
@@ -399,7 +406,7 @@ function out(value: unknown): number {
 
 // 用 exitCode 而不是 exit()：输出接管道时 exit() 会截断还没写完的 stdout
 try {
-  process.exitCode = run()
+  process.exitCode = await run()
 } catch (e) {
   console.error(e instanceof ServiceError ? e.message : e)
   process.exitCode = 2
