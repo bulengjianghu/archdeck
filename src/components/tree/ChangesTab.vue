@@ -13,6 +13,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { useDesk } from '@/state/inject'
 import { CHECK_KIND_LABELS, CHECK_KINDS, CHECK_REMINDERS, type CheckItem, type CheckKind } from '@/state/desk/edit/checklist'
 import { CHANGE_BADGES, sixCounts } from '../sketch/labels'
+import ExplainerBatch from './ExplainerBatch.vue'
 
 const desk = useDesk()
 const changes = desk.edit.changes
@@ -110,12 +111,25 @@ watch(
         <p class="check-cap" :class="{ remind: CHECK_REMINDERS.has(g.kind) }">
           {{ CHECK_KIND_LABELS[g.kind] }} {{ g.items.length }}<span v-if="CHECK_REMINDERS.has(g.kind)" class="muted">（提醒，不拦认可）</span>
         </p>
-        <ul>
+        <!-- EX-21：没有图解的新模块——每条「生成」、组头「为全部生成」（独立组件，排队逻辑在 desk.explainerQueue） -->
+        <ExplainerBatch
+          v-if="g.kind === 'explainer'"
+          :items="g.items"
+          :fold="CHECK_FOLD"
+          :unfolded="unfolded.has(g.kind)"
+          @jump="jump"
+          @unfold="unfolded = new Set([...unfolded, g.kind])"
+        />
+        <ul v-else>
           <li v-for="(it, k) in unfolded.has(g.kind) ? g.items : g.items.slice(0, CHECK_FOLD)" :key="k">
             <button class="check-item" data-testid="check-item" :title="it.text" @click="jump(it)">{{ it.text }}</button>
           </li>
         </ul>
-        <button v-if="g.items.length > CHECK_FOLD && !unfolded.has(g.kind)" class="link" @click="unfolded = new Set([...unfolded, g.kind])">
+        <button
+          v-if="g.kind !== 'explainer' && g.items.length > CHECK_FOLD && !unfolded.has(g.kind)"
+          class="link"
+          @click="unfolded = new Set([...unfolded, g.kind])"
+        >
           还有 {{ g.items.length - CHECK_FOLD }} 条
         </button>
       </div>

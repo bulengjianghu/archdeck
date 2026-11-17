@@ -2,7 +2,7 @@
  * DeskState 的图解派生（desk.explainers，EX-1–EX-7，ADR-0055）：哪些模块有图解、图解原文与要填入的引用、↑ ↓ 导航、依据是否过期。
  * 都是模型层纯函数的投影，随索引变化重算；呈现层只读这里，不直接调模型层（U10）。
  */
-import { computed, nextTick, shallowRef, type ShallowRef } from 'vue'
+import { computed, nextTick, shallowRef, watch, type ShallowRef } from 'vue'
 import {
   DESIGN_EXPLAINER,
   designExplainerModules,
@@ -79,6 +79,8 @@ export interface DesignExplainersInputs {
   /** 在设计的草图画布里 */
   active: () => boolean
   selection: () => Selection | null
+  /** EX-12（第二十五轮修订）：当前张的挂载点（根张为 root；不在草图里为 null） */
+  sheet?: () => string | null
   writer: ModelWriter
   reload: () => Promise<void>
   /** EX-19：设计记录（R5 的 notes.yaml，解析后）；没有接上时为空 */
@@ -90,8 +92,13 @@ export type ExplainerWriteOutcome = { ok: true; target: string; file: string } |
 
 export function createDesignExplainers(i: DesignExplainersInputs) {
   const active = computed(() => !!i.design && i.active())
-  /** EX-12：标签的目标 */
-  const target = computed(() => designExplainerTarget(i.selection(), i.index.value?.rootId ?? ''))
+  /** EX-12：主语的目标（跟着主语：选中的模块，否则所在张的挂载模块，根张为设计图解） */
+  const subject = computed(() => designExplainerTarget(i.selection(), i.index.value?.rootId ?? '', i.sheet?.() ?? null))
+  /** EX-20：模块图解顶部「设计图解 ›」——临时看整份设计；主语一变（选中、换张）就回到主语的图解 */
+  const overview = shallowRef(false)
+  watch(subject, () => (overview.value = false))
+  /** 标签显示的目标 */
+  const target = computed(() => (overview.value ? DESIGN_EXPLAINER : subject.value))
   const input = () => {
     const idx = i.index.value
     return idx ? { design: idx, files: i.files.value, current: i.current() } : null
@@ -148,6 +155,10 @@ export function createDesignExplainers(i: DesignExplainersInputs) {
   return {
     active,
     target,
+    subject,
+    overview,
+    /** EX-20：看设计图解 / 回到主语的图解 */
+    showDesign: (on = true) => void (overview.value = on && subject.value !== DESIGN_EXPLAINER),
     view,
     notes,
     modules,
