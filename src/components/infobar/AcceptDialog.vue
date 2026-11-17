@@ -1,10 +1,10 @@
 <script setup lang="ts">
 /**
- * 认可前总览（TK-1，DL-38）：全设计的改动项（带号、按类别分组）、影响面（各项映射回基线模块的并集加传入闭包，按当前描述估，DL-27）、
+ * 认可前总览（TK-1，DL-38）：全设计的改动项（带号、按类别分组）、影响面（DL-7 第二十五轮修订：直接改动按分组、直接依赖者只看一跳、更远的牵连只给数，按当前描述估，DL-27）、
  * 涉及的场景；「确认认可」才写 design.yaml（status: accepted + 各张草图指纹）。认可后草图锁定、改动页签切任务模式。
  */
 import { computed, nextTick, onMounted, ref } from 'vue'
-import { CHANGE_KIND_LABELS } from '@/model'
+import { CHANGE_KIND_LABELS, directByGroup, IMPACT_GROUP_LABELS } from '@/model'
 import { useDesk } from '@/state/inject'
 
 const emit = defineEmits<{ close: [] }>()
@@ -15,6 +15,8 @@ const busy = ref(false)
 const error = ref('')
 const okBtn = ref<HTMLButtonElement | null>(null)
 const scenarioName = (id: string) => desk.index.value?.scenarios.get(id)?.name ?? id
+const moduleName = (id: string) => desk.index.value?.modules.get(id)?.name ?? id
+const direct = computed(() => (ov.value.impact ? directByGroup(ov.value.impact) : []))
 
 async function confirm() {
   busy.value = true
@@ -53,13 +55,20 @@ onMounted(async () => {
       </section>
       <section v-if="ov.impact" data-testid="accept-impact">
         <h4>影响面 <span class="est">按当前描述估</span></h4>
-        <p v-if="ov.impact.fresh">全是新框：映射不回基线，不给数</p>
-        <template v-else>
-          <p>
-            牵动 <strong>{{ ov.impact.modules.length }}</strong> 个模块 · 涉及 <strong>{{ ov.impact.scenarios.length }}</strong> 个场景
-          </p>
-          <p v-if="ov.impact.scenarios.length" class="muted">场景：{{ ov.impact.scenarios.map(scenarioName).join('、') }}</p>
-        </template>
+        <p data-testid="accept-impact-summary">
+          直接改动 <strong>{{ ov.impact.directCount }}</strong> 个模块<template v-if="ov.impact.fresh">（全是新框）</template> · 直接受影响
+          <strong>{{ ov.impact.dependents.length }}</strong> 个（只看一跳）<template v-if="ov.impact.closure"> · 更远的牵连 {{ ov.impact.closure }} 个</template
+          ><template v-if="ov.impact.scenarios.length"> · 涉及 {{ ov.impact.scenarios.length }} 个场景</template>
+        </p>
+        <div v-for="g in direct" :key="g.group" class="group" :data-group="g.group" data-testid="accept-impact-group">
+          <span class="kind">{{ IMPACT_GROUP_LABELS[g.group] }} {{ g.modules.length }}</span>
+          <p class="mods">{{ g.modules.map(moduleName).join('、') }}</p>
+        </div>
+        <details v-if="ov.impact.dependents.length" class="deps">
+          <summary>直接受影响的 {{ ov.impact.dependents.length }} 个</summary>
+          <p class="mods">{{ ov.impact.dependents.map(moduleName).join('、') }}</p>
+        </details>
+        <p v-if="ov.impact.scenarios.length" class="muted">场景：{{ ov.impact.scenarios.map(scenarioName).join('、') }}</p>
       </section>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <div class="actions">
@@ -118,6 +127,16 @@ h4 {
 ul {
   margin: 2px 0;
   padding-left: 18px;
+}
+
+.mods {
+  margin: 2px 0 0 12px;
+  line-height: 1.5;
+}
+
+.deps summary {
+  cursor: pointer;
+  color: var(--text-2);
 }
 
 .no {

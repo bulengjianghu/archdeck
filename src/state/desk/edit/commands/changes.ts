@@ -134,14 +134,14 @@ export function createChanges(i: ChangesInputs) {
   })
   const latest = computed(() => (session.value ? (latestLive(session.value)?.n ?? null) : null))
 
-  /** DL-7：一组号的影响面（按当前描述估；当前版本描述的关系图——设计里没有代码事实，K8） */
-  function impactOf(numbers: readonly number[]): ImpactEstimate | null {
+  /** DL-7（第二十五轮修订）：一组号的影响面——直接改动 + 一跳（按当前描述估；当前版本描述的关系图——设计里没有代码事实，K8）；sheets: false 时不带张级分层（一轮的提议卡） */
+  function impactOf(numbers: readonly number[], opts: { sheets?: boolean } = {}): ImpactEstimate | null {
     const s = session.value
     const b = i.baseline()
     const cur = i.current() ?? b
     if (!s || !b || !cur) return null
     const list = items.value.filter(x => numbers.includes(x.n))
-    return estimateImpact(list, s.doc.sketches, b, cur, incomingByRelations(cur))
+    return estimateImpact(list, s.doc.sketches, b, cur, incomingByRelations(cur), opts)
   }
 
   /** 一轮动过的号：这一轮新出现的号，加上碰过的框 / 关系所在的项 */
@@ -260,13 +260,13 @@ export function createChanges(i: ChangesInputs) {
     if (!r.ok) return { kind: 'proposal', applied: false, reasons: [r.reason, ...failText, ...notSkipped] }
     i.commit(r.session, r.effects)
     const numbers = numbersOfRound(r.round.n, r.round.touched)
-    const est = impactOf(numbers)
+    const est = impactOf(numbers, { sheets: false })
     return {
       kind: 'proposal',
       applied: true,
       round: r.round.n,
       numbers,
-      impact: { modules: est?.modules.length ?? 0, scenarios: est?.scenarios.length ?? 0, fresh: !!est?.fresh },
+      impact: { modules: est?.modules.length ?? 0, direct: est?.directCount ?? 0, dependents: est?.dependents.length ?? 0, scenarios: est?.scenarios.length ?? 0, fresh: !!est?.fresh },
       ...(skipped.length ? { skipped } : {}),
       ...(failed.length ? { failed } : {}),
     }

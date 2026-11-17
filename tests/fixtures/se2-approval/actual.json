@@ -1,0 +1,48 @@
+{
+  "source": "estimateGap(2f632ace estimate.json, 2c768541 当前版本)",
+  "covered": [
+    "present.canvas.legend",
+    "state",
+    "state.desk",
+    "state.desk.browse",
+    "state.desk.browse.actions",
+    "state.desk.browse.evolution",
+    "state.desk.browse.facts",
+    "state.desk.browse.files",
+    "state.desk.browse.legend",
+    "state.desk.browse.projection",
+    "state.desk.browse.review",
+    "state.desk.browse.versions",
+    "state.desk.dialogue",
+    "state.desk.dialogue.anchor",
+    "state.desk.dialogue.ports",
+    "state.desk.dialogue.state",
+    "state.desk.dialogue.transport",
+    "state.desk.dialogue.views",
+    "state.desk.edit",
+    "state.desk.edit.commands",
+    "state.desk.edit.derive",
+    "state.desk.edit.save",
+    "state.transition",
+    "state.transition.edit",
+    "state.transition.session"
+  ],
+  "closure": [
+    "state.desk.actions",
+    "state.desk.edit.changes",
+    "state.desk.edit.dialogue",
+    "state.desk.edit.dialogue.state",
+    "state.desk.edit.dialogue.views",
+    "state.desk.edit.session",
+    "state.desk.evolution",
+    "state.desk.facts",
+    "state.desk.files",
+    "state.desk.legend",
+    "state.desk.projection",
+    "state.desk.review",
+    "state.desk.versions"
+  ],
+  "missedBefore": [
+    "state"
+  ]
+}

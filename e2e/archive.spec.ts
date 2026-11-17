@@ -111,7 +111,7 @@ test('用例 12：改一半——不点按钮 ✓ 与待做、待做在前、归
     const dlg = page.getByTestId('archive-dialog')
     await expect(dlg.getByTestId('archive-gates').locator('.pass')).toHaveCount(3)
     // 同期别的用例也在改当前版本的描述：落在本设计覆盖外、估算外的单列一句（DL-49 三组）
-    await expect(dlg.getByTestId('archive-gap-line')).toHaveText(/^认可时估牵动 (\d+|新) · 实际改了 \d+（其中新加 2）( · 另有同期其他改动 \d+)?$/)
+    await expect(dlg.getByTestId('archive-gap-line')).toHaveText(/^认可时估直接改动与一跳 (\d+|新) · 实际改了 \d+（其中新加 2）( · 另有同期其他改动 \d+)?$/)
     // 收尾 S2：认可以来的改动分三组——本设计覆盖的（挂载点 state.transition 之下新加的两个）、估算闭包内的、同期其他改动
     const groups = dlg.getByTestId('archive-groups')
     await expect(groups.locator('li')).toHaveCount(3)

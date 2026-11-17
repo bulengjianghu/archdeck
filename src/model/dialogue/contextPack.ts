@@ -52,7 +52,8 @@ export type TranscriptProposal =
       applied: true
       round: number
       numbers: number[]
-      impact: { modules: number; scenarios: number; fresh: boolean }
+      /** DL-7（第二十五轮修订）：modules = 直接改动 + 一跳；direct、dependents 分开给（之前的转录没有这两项） */
+      impact: { modules: number; direct?: number; dependents?: number; scenarios: number; fresh: boolean }
       /** DA-12：改动块里没收下的单条（「第 n 条：原因」），其余照常落了 */
       skipped?: string[]
       /** X29（第二十三轮补丁 C23）：没落的张（整张回滚）——挂载点、原因、几条；其他张照常落了 */

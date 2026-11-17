@@ -305,17 +305,19 @@ describe('DL-3 编号表', () => {
   })
 })
 
-describe('DL-7 影响面按当前描述估', () => {
+describe('DL-7 影响面按当前描述估（第二十五轮修订：直接改动 + 一跳）', () => {
   const incoming = incomingByRelations(baseline)
-  it('映射回基线后取传入闭包：改 list 牵动 view（view 依赖它）', () => {
+  it('只改文字：直接改动是 list（文字改动），没有直接依赖者', () => {
     const set = run(seed(), ...SIX.changed)
-    expect(estimateImpact(items(set), set, baseline, baseline, incoming)).toMatchObject({ origins: ['fe.ui.list'], modules: ['fe.ui.list', 'fe.ui.view'], fresh: false })
+    expect(estimateImpact(items(set), set, baseline, baseline, incoming)).toMatchObject({ origins: ['fe.ui.list'], directModules: ['fe.ui.list'], dependents: [], modules: ['fe.ui.list'], fresh: false })
   })
-  it('合并算两者；全新的框标「新」不给数', () => {
+  it('合并算两者，依赖它们的模块是一跳；全新的框标「新」', () => {
     const set = run(seed(), ...SIX.merged)
-    expect(estimateImpact(items(set), set, baseline, baseline, incoming).origins).toEqual(['fe.ui.list', 'fe.ui.view'])
+    const est = estimateImpact(items(set), set, baseline, baseline, incoming)
+    expect(est.origins).toEqual(['fe.ui.list', 'fe.ui.view'])
+    expect(est.direct.filter(d => !d.alias).map(d => d.module)).toContain('fe.ui.pane')
     const fresh = run(seed(), ...SIX.added)
-    expect(estimateImpact(items(fresh), fresh, baseline, baseline, incoming)).toMatchObject({ fresh: true, modules: [] })
+    expect(estimateImpact(items(fresh), fresh, baseline, baseline, incoming)).toMatchObject({ fresh: true, dependents: [] })
   })
 })
 
