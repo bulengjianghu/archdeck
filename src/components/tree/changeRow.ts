@@ -2,7 +2,10 @@
  * 「改动」标签的一行（LY-24，第二十四轮走查 W4–W7）：类别芯片只写类别；标题写「谁 → 去哪」，ID 放小字；展开看这一项的几步。
  * 措辞是呈现层的事（换个前端可以换说法），只读改动项的字段，名字由调用方给。
  */
-import type { ChangeItem, ChangeKind } from '@/model'
+import type { ChangeKind } from '@/model'
+import type { NumberedItem } from '@/state/desk/edit/commands/changes'
+
+type ChangeItem = NumberedItem
 
 /** W5：类别芯片——只写类别，不带括号说明 */
 export const CHANGE_CHIP: Readonly<Record<ChangeKind, string>> = {

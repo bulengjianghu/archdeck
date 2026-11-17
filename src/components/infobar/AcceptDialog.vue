@@ -4,7 +4,7 @@
  * 涉及的场景；「确认认可」才写 design.yaml（status: accepted + 各张草图指纹）。认可后草图锁定、改动页签切任务模式。
  */
 import { computed, nextTick, onMounted, ref } from 'vue'
-import { CHANGE_KIND_LABELS, directByGroup, IMPACT_GROUP_LABELS } from '@/model'
+import { CHANGE_KIND_LABELS } from '@/model'
 import { useDesk } from '@/state/inject'
 
 const emit = defineEmits<{ close: [] }>()
@@ -16,7 +16,9 @@ const error = ref('')
 const okBtn = ref<HTMLButtonElement | null>(null)
 const scenarioName = (id: string) => desk.index.value?.scenarios.get(id)?.name ?? id
 const moduleName = (id: string) => desk.index.value?.modules.get(id)?.name ?? id
-const direct = computed(() => (ov.value.impact ? directByGroup(ov.value.impact) : []))
+const direct = computed(() => ov.value.direct)
+/** DL-96 的三组（措辞是呈现层的事） */
+const GROUP_LABEL = { structure: '结构改动', text: '文字改动', intent: '张级意图' } as const
 
 async function confirm() {
   busy.value = true
@@ -61,7 +63,7 @@ onMounted(async () => {
           ><template v-if="ov.impact.scenarios.length"> · 涉及 {{ ov.impact.scenarios.length }} 个场景</template>
         </p>
         <div v-for="g in direct" :key="g.group" class="group" :data-group="g.group" data-testid="accept-impact-group">
-          <span class="kind">{{ IMPACT_GROUP_LABELS[g.group] }} {{ g.modules.length }}</span>
+          <span class="kind">{{ GROUP_LABEL[g.group] }} {{ g.modules.length }}</span>
           <p class="mods">{{ g.modules.map(moduleName).join('、') }}</p>
         </div>
         <details v-if="ov.impact.dependents.length" class="deps">

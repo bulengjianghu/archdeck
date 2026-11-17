@@ -21,7 +21,6 @@ export type IncomingOf = (module: string) => readonly string[] | null
  */
 export type ImpactGroup = 'structure' | 'text' | 'intent'
 export const IMPACT_GROUPS: readonly ImpactGroup[] = ['structure', 'text', 'intent']
-export const IMPACT_GROUP_LABELS: Record<ImpactGroup, string> = { structure: '结构改动', text: '文字改动', intent: '张级意图' }
 /** 映射点：本分组 → R1 的落点（code / describe / owner） */
 export const IMPACT_GROUP_LANDING: Record<ImpactGroup, 'code' | 'describe' | 'owner'> = { structure: 'code', text: 'describe', intent: 'owner' }
 

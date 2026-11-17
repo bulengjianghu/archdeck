@@ -33,10 +33,12 @@ export function enqueueJobs(jobs: readonly ExplainerJob[], targets: readonly str
 }
 
 /** 纯转移：停下——还没发的标「已停」；正在跑的也标「已停」 */
-export const stopJobs = (jobs: readonly ExplainerJob[]): ExplainerJob[] => jobs.map(j => (j.status === 'queued' || j.status === 'running' ? { ...j, status: 'stopped' } : j))
+export const stopJobs = (jobs: readonly ExplainerJob[]): ExplainerJob[] =>
+  jobs.map(j => (j.status === 'queued' || j.status === 'running' ? { ...j, status: 'stopped' } : j))
 
 /** 纯转移：一轮说完——正在跑的那一个记「做完」 */
-export const finishJob = (jobs: readonly ExplainerJob[], turn: string): ExplainerJob[] => jobs.map(j => (j.status === 'running' && j.turn === turn ? { ...j, status: 'done' } : j))
+export const finishJob = (jobs: readonly ExplainerJob[], turn: string): ExplainerJob[] =>
+  jobs.map(j => (j.status === 'running' && j.turn === turn ? { ...j, status: 'done' } : j))
 
 export function createExplainerQueue(ports: ExplainerQueuePorts) {
   const jobs = shallowRef<ExplainerJob[]>([])

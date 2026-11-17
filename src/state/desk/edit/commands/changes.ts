@@ -266,7 +266,13 @@ export function createChanges(i: ChangesInputs) {
       applied: true,
       round: r.round.n,
       numbers,
-      impact: { modules: est?.modules.length ?? 0, direct: est?.directCount ?? 0, dependents: est?.dependents.length ?? 0, scenarios: est?.scenarios.length ?? 0, fresh: !!est?.fresh },
+      impact: {
+        modules: est?.modules.length ?? 0,
+        direct: est?.directCount ?? 0,
+        dependents: est?.dependents.length ?? 0,
+        scenarios: est?.scenarios.length ?? 0,
+        fresh: !!est?.fresh,
+      },
       ...(skipped.length ? { skipped } : {}),
       ...(failed.length ? { failed } : {}),
     }
