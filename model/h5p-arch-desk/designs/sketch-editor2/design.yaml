@@ -15,6 +15,10 @@ design:
     **血缘说明**：下面两处在变更清单上显示成删除和新增，实际是搬移或合并，实现时应当搬代码，不要另写：
     1. **state.transition.session（编辑会话规则）就是原来的 state.desk.edit.session（编辑会话）**：EditSession 的类型与纯转移函数（begin / apply / undo / redo / saved / replay）降到规则层，原来 rounds.ts 里的 AI 回合与撤回一并搬入。
     2. **「AI 回合与撤回」并进编辑操作（state.desk.edit.commands）**：它的值与纯函数部分随第 1 条降到规则层，剩下的写入口职责（认可、定位、网格空位的调用）由编辑操作承担，编辑组只剩一个写入口。
+  accepted:
+    - deviation: 'missing-relation:rel.v4.version-crumbs'
+      reason: 第 23 轮已按代码把起点改到面包屑（present.nav.breadcrumb → 编辑操作）；身份区 InfoBar 只读编辑状态，没有委托
+      at: '2026-11-17'
   base:
     commit: 02b02174e0f40d697b0e0fbcc2797c24c072a466
     generatedAt: 2026-11-08

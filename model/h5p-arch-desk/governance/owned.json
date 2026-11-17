@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-11-16T07:56:01.352Z",
+  "updatedAt": "2026-11-17T02:19:51.293Z",
   "files": {
     "designs/desk-state/design.yaml": "646ab47feadda8b8f049b8a396c5590c5a5ca2c4",
     "designs/desk-state/sketches/state.desk.edit.yaml": "d44025108fa1919e099626a711981d87652d6eca",
@@ -19,7 +19,7 @@
     "designs/sketch-editor/sketches/present.version.yaml": "decb6bdfbb19e28f2238a4ee237642906b6f53a6",
     "designs/sketch-editor/sketches/state.desk.yaml": "897b32887108fbe8242de35e035d1d9d9bbadf0a",
     "designs/sketch-editor/sketches/state.transition.yaml": "50fa541560439058344f6d120aa818134d8af9ae",
-    "designs/sketch-editor2/design.yaml": "42671d03dc58044e8a608beff66b175bec16f9c8",
+    "designs/sketch-editor2/design.yaml": "ab60dc81a53ceeaa69c0403f9c10488b3920657b",
     "designs/sketch-editor2/sketches/root.yaml": "d0028efc9a6cf7b6cbbd2335633d17425988eec7",
     "designs/sketch-editor2/sketches/state.desk.browse.yaml": "f02a18db34573290c95f2f3ed4fe8a970804dd99",
     "designs/sketch-editor2/sketches/state.desk.edit.yaml": "a300abaad741b46c1d9ff1d658a9b4349da307b3",
@@ -28,9 +28,9 @@
     "designs/sketch-v2/design.yaml": "168e2021850d6abe9af948dcff96962df8b0e47f",
     "designs/sketch-v2/sketches/present.panel.yaml": "0cfa557263bd23ff3d6592e373a3044d74c5dbca",
     "designs/sketch-v2/sketches/root.yaml": "e5864c95659d40221645d59ccddb2b6c8c0b4cdb",
-    "intent/roles.yaml": "4f46ba974d866ad0acf337677142ebb82122bc1c",
-    "intent/skeleton.yaml": "c2fe4ae351c4020fe44eb5dc063e2468adf936f8",
-    "intent/strata.yaml": "ce4dc94236fabe81cac188f7daf3de655283f36f",
+    "intent/roles.yaml": "ad2287334107d58ddd6ee6126367c901b0313e96",
+    "intent/skeleton.yaml": "3fd2c2c4f234b5a50489e5eaeefe46e5b7fdc7f4",
+    "intent/strata.yaml": "48f2e183875086b4e64d51a8be3d1b4a48521386",
     "reviewed.yaml": "2db09710a0f38997a0763ed208093be46eb11c3b",
     "rules.yaml": "c7651875c7f9dd22a0c1d81974e31c6ec34d5c1d",
     "source-ignore.yaml": "308aa1e447d02c2521eb9bb6803faa300d2f3860"
