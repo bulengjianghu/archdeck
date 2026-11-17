@@ -12,7 +12,7 @@
  */
 import fs from 'node:fs'
 import path from 'node:path'
-import { isMap, isSeq, parseDocument, type Document } from 'yaml'
+import { isMap, isScalar, isSeq, parseDocument, visit, type Document } from 'yaml'
 import {
   MODULE_ROLES,
   ROLES_FILE,
@@ -28,6 +28,12 @@ import {
   gateContext,
   needsRatchet,
   isReviewSource,
+  promotionPatch,
+  type LintDelta,
+  type PromotionSummary,
+  type RawFile,
+  type SketchDef,
+  type SketchEntity,
   loadModel,
   parseDesignSketches,
   reviewEntries,
@@ -46,6 +52,7 @@ import {
 } from '../src/model'
 import { DESIGNS_DIR, designSketches, isProjectId, listRevisionDirs, readDesignExplainers, readDesignInfo, readModelDir, sketchHash } from './readModelDir'
 import { appendLedger, governanceDir, touchOwned } from './governanceStore'
+import { readModelAt } from './readGit'
 
 export class WriteError extends Error {}
 
@@ -218,6 +225,73 @@ export function copyDesignExplainers(
 export interface ArchiveOptions {
   /** 第二关：当前版本的门禁错误（U8 的 rule.new、cycle.grew），errors 为 null 表示代码事实不可得、note 给原因 */
   ratchet?: (index: ModelIndex) => { errors: readonly { message: string }[] | null; note?: string }
+  /** X49：晋升前后当前版本的 lint 问题数（同棘轮的时机才算）；没给时预览写「没算」 */
+  lint?: (before: readonly RawFile[], after: readonly RawFile[]) => { delta: LintDelta | null; note?: string }
+}
+
+/** 写 YAML 节点：标量数组用行内写法（与人拥有文件的写法一致） */
+function yamlNode(doc: Document, value: unknown) {
+  const node = doc.createNode(value)
+  visit(node as Parameters<typeof visit>[0], {
+    Seq(_, n) {
+      if (n.items.every(i => isScalar(i))) n.flow = true
+    },
+  })
+  return node
+}
+
+/** X48：一张 supersedes 草图晋升后的持久草图文本——草图文档按合并补丁补上持久草图里没写的字段 */
+function promotedSketch(
+  dir: string,
+  entity: SketchEntity,
+  versions: readonly ModelIndex[],
+): { target: string; file: string; text: string; summary: PromotionSummary } {
+  const target = entity.def.supersedes!
+  if (!isProjectId(target)) throw new WriteError(`supersedes 不合法：${target}`)
+  const file = `intent/${target}.yaml`
+  const dest = path.join(dir, file)
+  const sdoc = openDoc(path.join(dir, entity.file), '')
+  const pdoc = fs.existsSync(dest) ? openDoc(dest, '') : null
+  const prev = (pdoc?.toJS() as { sketch?: SketchDef } | null)?.sketch ?? null
+  const patch = promotionPatch((sdoc.toJS() as { sketch: SketchDef }).sketch, prev, target, { versions })
+  for (const f of patch.fill) sdoc.setIn(f.path, yamlNode(sdoc, f.value))
+  for (const x of patch.set) sdoc.setIn(x.path, typeof x.value === 'object' ? yamlNode(sdoc, x.value) : x.value)
+  for (const d of patch.drop) if (sdoc.hasIn(d)) sdoc.deleteIn(d)
+  // 补上的字段排在 children 之前（与人写的骨架一致）
+  visit(sdoc, {
+    Map(_, m) {
+      const at = m.items.findIndex(p => isScalar(p.key) && p.key.value === 'children')
+      if (at >= 0 && at < m.items.length - 1) m.items.push(...m.items.splice(at, 1))
+    },
+  })
+  // 文件头沿用持久草图的注释（持久草图没有注释时留草图的）
+  const head = (d: Document) => {
+    const c = d.contents as { commentBefore?: string | null } | null
+    const k = isMap(d.contents) ? (d.contents.items[0]?.key as { commentBefore?: string | null } | undefined) : undefined
+    return { doc: d.commentBefore, contents: c?.commentBefore, key: k?.commentBefore, c, k }
+  }
+  const ph = pdoc ? head(pdoc) : null
+  if (ph && (ph.doc || ph.contents || ph.key)) {
+    const sh = head(sdoc)
+    sdoc.commentBefore = ph.doc ?? null
+    if (sh.c) sh.c.commentBefore = ph.contents ?? null
+    if (sh.k) sh.k.commentBefore = ph.key ?? null
+  }
+  return {
+    target,
+    file,
+    text: sdoc.toString({ lineWidth: 0 }),
+    summary: {
+      target,
+      file,
+      modules: patch.kept.length,
+      fields: patch.kept.reduce((n, k) => n + k.fields.length, 0),
+      notes: [
+        ...(patch.strataWritten.length ? [`分层写进 ${file}：${patch.strataWritten.join('、')}`] : []),
+        ...(patch.strataUnchanged.length ? [`分层与基线或当前版本相同、不写：${patch.strataUnchanged.join('、')}`] : []),
+      ],
+    },
+  }
 }
 
 /** DL-47–DL-50：归档的计划——三关、估与实际、将写确认记录的模块、将晋升的持久草图；归档与预览同一份 */
@@ -253,12 +327,47 @@ function archivePlan(modelRoot: string, project: string, design: string, root: s
   const gap = estimateGap(info.estimate, reviewHashes(index), designCover(entities, index))
   const covered: string[] = []
   const promotes: string[] = []
+  const promoted: ReturnType<typeof promotedSketch>[] = []
+  // X48：对照的版本——当前版本与设计的基线（读不到基线时只有当前版本）
+  let vs: ModelIndex[] | null = null
+  const versions = () => {
+    if (vs) return vs
+    const commit = info.base?.commit
+    const baseFiles = commit ? readModelAt(dir, commit) : null
+    vs = baseFiles ? [index, loadModel(baseFiles).index] : [index]
+    return vs
+  }
   entities.forEach((entity, i) => {
-    if (verdicts[i].outcome === 'promote') promotes.push(entity.def.supersedes!)
-    else covered.push(...sketchModules(entity, index).filter(id => !covered.includes(id)))
+    if (verdicts[i].outcome === 'promote') {
+      promotes.push(entity.def.supersedes!)
+      promoted.push(promotedSketch(dir, entity, versions()))
+    } else covered.push(...sketchModules(entity, index).filter(id => !covered.includes(id)))
   })
-  const preview: ArchivePreview = { status: info.status, gates, gap, covered, promotes, ...(reason ? { reason } : {}) }
-  return { dir, file, index, entities, verdicts, preview }
+  // X49：晋升前后的 lint 对比（与棘轮同一时机：另两关过了才算）
+  let lint: { delta: LintDelta | null; note?: string } | undefined
+  if (promoted.length && ratchet.errors !== undefined) {
+    if (opts.lint) {
+      const before = readModelDir(dir, root).files
+      const repl = new Map(promoted.map(p => [p.file, p.text]))
+      const after = [...before.filter(f => !repl.has(f.path)), ...promoted.map(p => ({ path: p.file, text: p.text }))].sort((a, b) =>
+        a.path.localeCompare(b.path),
+      )
+      lint = opts.lint(before, after)
+    } else lint = { delta: null, note: '没有给出 lint 对比（代码事实不可得）' }
+  }
+  const preview: ArchivePreview = {
+    status: info.status,
+    gates,
+    gap,
+    covered,
+    promotes,
+    ...(reason ? { reason } : {}),
+    ...(promoted.length ? { promotion: promoted.map(p => p.summary) } : {}),
+    ...(lint?.delta ? { lint: lint.delta } : {}),
+    ...(lint && !lint.delta ? { lintNote: lint.note ?? 'lint 对比算不了' } : {}),
+    ...(promoted.length && !lint ? { lintNote: '核验一致与草图指纹两关过了再算' } : {}),
+  }
+  return { dir, file, index, entities, verdicts, preview, promoted }
 }
 
 /** DL-50：归档预览——不写任何文件 */
@@ -267,7 +376,7 @@ export function archivePreview(modelRoot: string, project: string, design: strin
 }
 
 export function archiveDesign(modelRoot: string, project: string, design: string, root: string, opts: ArchiveOptions = {}): ArchiveResult {
-  const { dir, file, index, entities, verdicts, preview } = archivePlan(modelRoot, project, design, root, opts)
+  const { dir, file, index, entities, verdicts, preview, promoted: plans } = archivePlan(modelRoot, project, design, root, opts)
   if (preview.reason) throw new WriteError(`不能归档：${preview.reason}`)
   const gap = preview.gap
   const at = today()
@@ -277,16 +386,13 @@ export function archiveDesign(modelRoot: string, project: string, design: string
   const covered: string[] = []
   entities.forEach((entity, i) => {
     if (verdicts[i].outcome === 'promote') {
-      // 晋升：草图整份（含 layout，X15）替换同挂载点的持久草图（B6）
-      const target = entity.def.supersedes!
-      if (!isProjectId(target)) throw new WriteError(`supersedes 不合法：${target}`)
-      const sdoc = openDoc(path.join(dir, entity.file), '')
-      sdoc.setIn(['sketch', 'id'], target)
-      sdoc.setIn(['sketch', 'lifetime'], 'persistent')
-      sdoc.deleteIn(['sketch', 'supersedes'])
-      const dest = path.join(dir, 'intent', `${target}.yaml`)
+      // X48：晋升 = 合并（草图写了的覆盖，没写的按 ID 从持久草图保留），不再整份替换
+      const p = plans.find(x => x.target === entity.def.supersedes)!
+      const dest = path.join(dir, p.file)
       fs.mkdirSync(path.dirname(dest), { recursive: true })
-      promotedAll.push(save(dest, sdoc, root, modelRoot, project).file)
+      fs.writeFileSync(dest, p.text)
+      touchOwned(modelRoot, project, p.file)
+      promotedAll.push(path.relative(root, dest).split(path.sep).join('/'))
     } else covered.push(...sketchModules(entity, index).filter(id => !covered.includes(id)))
   })
   let reviewed: ArchiveResult['reviewed']

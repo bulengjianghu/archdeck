@@ -44,6 +44,7 @@ import path from 'node:path'
 import { parse as parseYaml } from 'yaml'
 import { fileURLToPath } from 'node:url'
 import {
+  archivePreviewText,
   CHANGE_KINDS,
   CHANGE_KIND_LABELS,
   BASIS_CHANGE_LABELS,
@@ -300,13 +301,20 @@ function run(): number {
     }
     case 'sketch': {
       if (rest[0] === 'list' && rest[1]) return out(svc.designSketches(project, rest[1]))
-      if (rest[0] !== 'archive' || !rest[1]) throw new ServiceError('用法：npm run arch -- sketch archive <设计> | sketch list <设计>')
+      if (rest[0] === 'preview' && rest[1]) {
+        // DL-50、X49：只读的归档预览（三关、晋升合并保留了什么、lint 前后对比）
+        const { preview: pv } = svc.sketchArchivePreview(project, rest[1])
+        if (asJson) console.log(JSON.stringify(pv, null, 2))
+        else console.log(archivePreviewText(pv))
+        return 0
+      }
+      if (rest[0] !== 'archive' || !rest[1]) throw new ServiceError('用法：npm run arch -- sketch archive <设计> | sketch preview <设计> | sketch list <设计>')
       const r = svc.sketchArchive(project, rest[1])
       if (asJson) console.log(JSON.stringify(r, null, 2))
       else {
         console.log(
           r.outcome === 'promote'
-            ? `已晋升：草图（连 layout）替换了 ${(r.promotedAll ?? [r.promoted]).join('、')}；设计「${rest[1]}」状态改为 implemented（${r.file}）`
+            ? `已晋升：草图与持久草图合并（草图写了的覆盖、没写的保留，X48）写入 ${(r.promotedAll ?? [r.promoted]).join('、')}；设计「${rest[1]}」状态改为 implemented（${r.file}）`
             : `已归档：设计「${rest[1]}」状态改为 implemented（${r.file}）`,
         )
         if (r.reviewed) console.log(`确认记录 ${r.reviewed.count} 条已写入 ${r.reviewed.file}（来源 sketch:${rest[1]}）`)

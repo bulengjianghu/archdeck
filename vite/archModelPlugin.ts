@@ -23,7 +23,7 @@ import type { Plugin } from 'vite'
 import { isModelFile, listProjects, readDesignRevision, readIntentVersion, readProject, type ModelPayload } from './readModelDir'
 import { readExports, readSourceFile, readSourceTree } from './readSource'
 import { readCodeDeps } from './readDeps'
-import { readGateErrors, readHealth } from './readHealth'
+import { readGateErrors, readHealth, readLintDelta } from './readHealth'
 import { WriteError, appendAccepted, appendAllow, appendFeedback, appendIgnore, appendReviewed, appendRole, archiveDesign, archivePreview } from './writeModel'
 import { editRecord, saveDesignExplainer, saveNote, setDesignGoal } from './designNotes'
 import { setDesignStatus, type DesignStatusRequest } from './designStatus'
@@ -41,7 +41,7 @@ import { headModel, listModelCommits, readCommitVersion, readFileAtHead, readMod
 import { historyOptions, readCommitMessage, readSourceHistory } from './readHistory'
 import { loadModel } from '../src/model'
 import { LEDGER_PAGE_LIMIT, governanceDir, readBaseline, readLedger } from './governanceStore'
-import type { CodeFactsSummary, FactsPayload, ModelIndex, ModuleRole, RuleKind, SourcePayload } from '../src/model'
+import type { CodeFactsSummary, FactsPayload, ModelIndex, ModuleRole, RawFile, RuleKind, SourcePayload } from '../src/model'
 import { agentConfigFromEnv, agentSettings, createAgentRunner } from './agentProcess'
 import { AGENT_EVENT, recordOutcome, startTurn } from './agentTurn'
 
@@ -178,6 +178,7 @@ export function archModelPlugin(options: { modelRoot: string; root: string }): P
             const project = decodeURIComponent(w[1])
             // DL-47 第二关：当前版本的门禁错误（U8），按源码现算
             const ratchet = (index: ModelIndex) => readGateErrors(modelRoot, project, index, root)
+            const lint = (before: readonly RawFile[], after: readonly RawFile[]) => readLintDelta(modelRoot, project, before, after, root)
             const out =
               w[2] === 'feedback'
                 ? appendFeedback(modelRoot, project, body.design, body.revision, body.text, root)
@@ -213,8 +214,8 @@ export function archModelPlugin(options: { modelRoot: string; root: string }): P
                                         : w[2] === 'designs'
                                           ? createDesign(modelRoot, project, parsed as Parameters<typeof createDesign>[2], root, { base: headModel })
                                           : (parsed as { preview?: unknown }).preview === true
-                                            ? { preview: archivePreview(modelRoot, project, body.design, root, { ratchet }) }
-                                            : archiveDesign(modelRoot, project, body.design, root, { ratchet })
+                                            ? { preview: archivePreview(modelRoot, project, body.design, root, { ratchet, lint }) }
+                                            : archiveDesign(modelRoot, project, body.design, root, { ratchet, lint })
             json(res, out)
           } catch (e) {
             const status =

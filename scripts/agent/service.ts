@@ -66,6 +66,10 @@ import {
   explainerStatus,
   formatBasis,
   writeBasisMeta,
+  lintCount,
+  sourceIssues,
+  lintDelta,
+  type RawFile,
 } from '../../src/model'
 import {
   designSketchFiles,
@@ -77,7 +81,7 @@ import {
   type SketchFileRef,
 } from '../../vite/readModelDir'
 import { readModelAt } from '../../vite/readGit'
-import { archiveDesign, WriteError } from '../../vite/writeModel'
+import { archiveDesign, archivePreview, WriteError } from '../../vite/writeModel'
 import { exportsResolver, readSourceTree } from '../../vite/readSource'
 import { createResolver, readCodeDeps, resolveImport } from '../../vite/readDeps'
 import { historyOptions, readSourceHistory } from '../../vite/readHistory'
@@ -162,6 +166,35 @@ export function createService(opts: ServiceOptions) {
   }
 
   /** Q11：没给项目时由设计 ID 推出——在全部项目里找这个设计，恰好一个即用它，否则报错并列出候选 */
+  /** DL-47 第二关与 X49 的 lint 对比：当前版本的门禁错误取同一份治理报告（U8）；源码不可得时这一关不过 */
+  function archiveOpts(project: string) {
+    const ratchet = () => {
+      try {
+        return { errors: gateIssues(load(project, true).report).map(i => ({ message: i.message })) }
+      } catch (e) {
+        return { errors: null, note: `代码事实不可得：${e instanceof Error ? e.message : String(e)}` }
+      }
+    }
+    // X49：与页面插件的 readLintDelta 同一组模型函数（agent 接口不依赖页面插件）
+    const lint = (before: readonly RawFile[], after: readonly RawFile[]) => {
+      try {
+        const tree = readSourceTree(modelRoot, project, opts.root)
+        if (!tree || tree.status !== 'local') return { delta: null, note: `代码事实不可得：${tree?.reason ?? '项目不存在'}` }
+        const deps = readCodeDeps(tree.root, tree.files, tree.packages)
+        const baseline = readBaseline(governanceDir(modelRoot, project))
+        const count = (files: readonly RawFile[]) => {
+          const loaded = loadModel(files)
+          const own = assignFiles(loaded.index, tree.files, loaded.index.model.sourceIgnore)
+          return lintCount([...loaded.issues, ...sourceIssues(loaded.index, own, tree), ...governanceReport(loaded.index, own, tree, deps, baseline).issues])
+        }
+        return { delta: lintDelta(count(before), count(after)) }
+      } catch (e) {
+        return { delta: null, note: `代码事实读取失败：${e instanceof Error ? e.message : String(e)}` }
+      }
+    }
+    return { ratchet, lint }
+  }
+
   function projectOfDesign(p: string | undefined, design: string | undefined): string {
     if (p || !design || env.ARCH_PROJECT) return projectId(p)
     const ids = listProjectIds(modelRoot)
@@ -741,21 +774,23 @@ export function createService(opts: ServiceOptions) {
       return { project, design, sketches: designSketchFiles(path.join(modelRoot, project), design) }
     },
 
-    /** X3、X8：归档 / 晋升，与页面同一函数；不一致即拒绝 */
+    /** X3、X8：归档 / 晋升，与页面同一函数；不一致即拒绝。preview 为真时只给归档预览（DL-50，X49 的 lint 对比），不写 */
     sketchArchive(p: string | undefined, design: string) {
       const project = projectOfDesign(p, design)
       try {
-        // DL-47 第二关：当前版本的门禁错误取同一份治理报告（U8）；源码不可得时这一关不过
-        const ratchet = () => {
-          try {
-            return { errors: gateIssues(load(project, true).report).map(i => ({ message: i.message })) }
-          } catch (e) {
-            return { errors: null, note: `代码事实不可得：${e instanceof Error ? e.message : String(e)}` }
-          }
-        }
-        const r = archiveDesign(modelRoot, project, design, opts.root, { ratchet })
+        const r = archiveDesign(modelRoot, project, design, opts.root, archiveOpts(project))
         cache.delete(project)
         return { project, ...r }
+      } catch (e) {
+        if (e instanceof WriteError) throw new ServiceError(e.message)
+        throw e
+      }
+    },
+
+    sketchArchivePreview(p: string | undefined, design: string) {
+      const project = projectOfDesign(p, design)
+      try {
+        return { project, preview: archivePreview(modelRoot, project, design, opts.root, archiveOpts(project)) }
       } catch (e) {
         if (e instanceof WriteError) throw new ServiceError(e.message)
         throw e

@@ -8,7 +8,17 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import { parse } from 'yaml'
 import { loadModel, reviewHash, reviewStates } from '../../src/model'
 import { readModelDir, sketchHash } from '../../vite/readModelDir'
-import { WriteError, appendAccepted, appendAllow, appendFeedback, appendIgnore, appendReviewed, appendRole, archiveDesign } from '../../vite/writeModel'
+import {
+  WriteError,
+  appendAccepted,
+  appendAllow,
+  appendFeedback,
+  appendIgnore,
+  appendReviewed,
+  appendRole,
+  archiveDesign,
+  archivePreview,
+} from '../../vite/writeModel'
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'arch-write-'))
 const modelRoot = path.join(root, 'model')
@@ -300,14 +310,14 @@ describe('X4 认可偏差 · X3 归档 / 晋升', () => {
     expect(d.approval.sketches['sketches/a.yaml']).toBe(sketchHash(sketch))
   })
 
-  it('晋升：声明 supersedes 的草图整份替换 intent/<ID>.yaml（id、lifetime 改写，去掉 supersedes），设计同样归档', () => {
+  it('晋升：声明 supersedes 的草图与 intent/<ID>.yaml 合并（X48：草图写了的覆盖、没写的按 ID 保留；id、lifetime 改写，去掉 supersedes），设计同样归档', () => {
     write(
       'intent/skeleton.yaml',
       'sketch:\n  id: skeleton\n  mount: root\n  lifetime: persistent\n  closed: [a]\n  modules:\n    - { id: a, name: A, kind: layer, order: 1, abstraction: x, responsibility: x }\n    - { id: b, name: B, kind: layer, order: 2, abstraction: y, responsibility: y }\n',
     )
     write(
       'designs/d/sketches/root.yaml',
-      '# 新骨架\nsketch:\n  id: d\n  mount: root\n  supersedes: skeleton\n  closed: [a]\n  modules:\n    - { id: a, name: A, kind: layer, order: 1, abstraction: x, responsibility: x, children: [{ id: a.x, name: X }] }\n    - { id: b, name: B, kind: layer, order: 2, abstraction: y, responsibility: y }\n  layout:\n    modules: { a: { x: 1, y: 2 } }\n',
+      '# 新骨架\nsketch:\n  id: d\n  mount: root\n  supersedes: skeleton\n  closed: [a]\n  modules:\n    - { id: a, name: A, kind: layer, order: 1, abstraction: x, responsibility: x, children: [{ id: a.x, name: X }] }\n    - { id: b, name: B2, kind: layer, order: 2 }\n  layout:\n    modules: { a: { x: 1, y: 2 } }\n',
     )
     write('modules/m.yaml', 'modules:\n  - { id: a.x, name: X, parent: a, responsibility: z }\n')
     acceptNow()
@@ -319,9 +329,36 @@ describe('X4 认可偏差 · X3 归档 / 晋升', () => {
     expect(parse(text).sketch.supersedes).toBeUndefined()
     expect(parse(text).sketch.modules).toHaveLength(2)
     expect(parse(text).sketch.modules[0].children).toEqual([{ id: 'a.x', name: 'X' }])
+    // X48：草图没写的职责与原则从持久草图按 ID 保留，写了的名称覆盖
+    expect(parse(text).sketch.modules[1]).toMatchObject({ id: 'b', name: 'B2', abstraction: 'y', responsibility: 'y' })
     // X15：晋升连 layout 一并替换
     expect(parse(text).sketch.layout).toEqual({ modules: { a: { x: 1, y: 2 } } })
     expect(parse(read('designs/d/design.yaml')).design.status).toBe('implemented')
+  })
+
+  it('X48：草图里与当前版本相同的一节分层不写进骨架（它在 intent/strata.yaml，同一处分层只留一处）；预览给出 lint 前后与保留了什么', () => {
+    write('intent/skeleton.yaml', 'sketch:\n  id: skeleton\n  mount: root\n  lifetime: persistent\n  modules:\n    - { id: a, name: A, responsibility: x }\n')
+    write(
+      'intent/strata.yaml',
+      'strata:\n  a:\n    - { id: s1, name: 上, order: 1, mayDependOn: [s2], members: [a.x], asks: 问 }\n    - { id: s2, name: 下, order: 2, members: [a.y] }\n',
+    )
+    write('modules/m.yaml', 'modules:\n  - { id: a.x, name: X, parent: a, responsibility: z }\n  - { id: a.y, name: Y, parent: a, responsibility: z }\n')
+    write(
+      'designs/d/sketches/root.yaml',
+      'sketch:\n  id: d\n  mount: root\n  supersedes: skeleton\n  modules:\n    - { id: a, name: A }\n  strata:\n    a:\n      - { id: s1, name: 上, order: 1, mayDependOn: [s2], members: [a.x] }\n      - { id: s2, name: 下, order: 2, members: [a.y] }\n',
+    )
+    acceptNow()
+    const lint = () => ({
+      delta: { before: { errors: 0, warnings: 1, byCode: { x: 1 } }, after: { errors: 0, warnings: 1, byCode: { x: 1 } }, grew: false, increased: [] },
+    })
+    const pv = archivePreview(modelRoot, 'p', 'd', root, { ...GREEN, lint })
+    expect(pv.promotion?.[0]).toMatchObject({ target: 'skeleton', modules: 1, fields: 1 })
+    expect(pv.promotion?.[0].notes?.join()).toContain('不写：a')
+    expect(pv.lint?.grew).toBe(false)
+    archiveDesign(modelRoot, 'p', 'd', root, GREEN)
+    const sk = parse(read('intent/skeleton.yaml')).sketch
+    expect(sk.strata).toBeUndefined()
+    expect(sk.modules[0]).toMatchObject({ id: 'a', responsibility: 'x' })
   })
 })
 
