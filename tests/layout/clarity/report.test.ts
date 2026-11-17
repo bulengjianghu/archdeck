@@ -1,5 +1,5 @@
 import { it } from 'vitest'
-import { KINDS } from '../../../scripts/clarity/checker'
+import { KINDS } from './checker'
 import { PROJECTS, checkFrozen as checkProject, frozenProject } from './frozen'
 
 it.skipIf(!process.env.CLARITY_REPORT)(
@@ -25,7 +25,7 @@ it.skipIf(!process.env.CLARITY_LEVEL)(
   'W 某层明细',
   async () => {
     const [p, level, perspective] = process.env.CLARITY_LEVEL!.split(':')
-    const { checkLevel } = await import('../../../scripts/clarity/scenes')
+    const { checkLevel } = await import('./scenes')
     const r = await checkLevel(frozenProject(p), level, perspective === 'structure' ? 'structure' : 'interaction')
     for (const f of r!.findings) console.log(f.kind, f.ids.join('  '), Math.round(f.at.x), Math.round(f.at.y))
   },

@@ -132,7 +132,7 @@ modules:
     summary: 汇成治理报告，按基线给出门禁错误
     parent: model.governance
     responsibility: 组合事实、比对、违规、环与基线成治理报告（含端口实现者 implementers（K5c）、子类 subclasses（K12）、组装 assembly 与组装根 assemblyRoots（K13）；疑似共用件与共用件反向依赖，反向依赖报 warning 不进门禁，U11、U12；端口孤立并入问题，U14）；按基线标出新增 / 已知并给出门禁问题（U8）；页面只取门禁错误（U9）；由报告生成基线（U7）。
-    codeRefs: [src/model/governance/report.ts]
+    codeRefs: [src/model/governance/report.ts, src/model/governance/clarity.ts]
   - id: model.governance.level
     name: 本层投影
     summary: 把代码事实投影到当前层次的节点与边

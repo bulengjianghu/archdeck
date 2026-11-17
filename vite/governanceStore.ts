@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
-import { SKETCHES_DIR, isOwnedFile, type Baseline, type LedgerEntry, type OwnedRecord } from '../src/model'
+import { SKETCHES_DIR, isOwnedFile, type Baseline, type ClarityCounts, type LedgerEntry, type OwnedRecord } from '../src/model'
 import { DESIGNS_DIR, GOVERNANCE_DIR, isModelFile } from './readModelDir'
 
 export { GOVERNANCE_DIR }
@@ -34,6 +34,32 @@ export function writeBaseline(dir: string, baseline: Baseline): string {
   const file = path.join(dir, BASELINE_FILE)
   fs.writeFileSync(file, `${JSON.stringify({ ...baseline, violations: [...baseline.violations].sort() }, null, 2)}\n`)
   return file
+}
+
+/** L53：量具进程输出里结果那一行的前缀 */
+export const CLARITY_MARK = 'CLARITY_JSON'
+/** L53：量具（测试工具，tests/layout/clarity/measure-cli.ts）的位置，相对包目录 */
+export const CLARITY_PROBE = 'tests/layout/clarity/measure-cli.ts'
+
+/**
+ * L53（ADR-0077）：量一个项目当前描述的线的清晰度（L30 的三组计数）。量具要跑整条布局，属测试工具、不在被描述的系统里，
+ * 所以起一个进程调用它（同调用 git），接入层不引布局代码。量具不在（发布产物）或失败时抛错，由调用方决定怎么报
+ */
+export function measureClarityProcess(root: string, modelRoot: string, project: string, env: NodeJS.ProcessEnv = process.env): ClarityCounts {
+  const probe = path.join(root, CLARITY_PROBE)
+  if (!fs.existsSync(probe)) throw new Error(`量具不在：${CLARITY_PROBE}`)
+  const out = execFileSync(path.join(root, 'node_modules', '.bin', 'vite-node'), [probe, '--', modelRoot, project], {
+    cwd: root,
+    env,
+    maxBuffer: 64 * 1024 * 1024,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  }).toString('utf8')
+  const line = out
+    .split('\n')
+    .reverse()
+    .find(l => l.startsWith(`${CLARITY_MARK} `))
+  if (!line) throw new Error('量具没有给出结果')
+  return JSON.parse(line.slice(CLARITY_MARK.length + 1)) as ClarityCounts
 }
 
 /** Q4：最近 limit 行；坏行跳过 */

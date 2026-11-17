@@ -30,7 +30,7 @@ modules:
     summary: 按地址打开项目列表或某个项目的某个版本
     abstraction: 外壳只按路由选页，切换项目或版本时整块重建视图，自身不持有任何浏览状态。
     principle: 全局样式里有一组卡片设计变量（--card-*）与 .desk-card / .desk-pill（CD-1，ADR-0057）：属性卡片、图例、画布角与缩放、回放胶囊都用它。
-    codeRefs: [index.html, env.d.ts, src/main.ts, src/App.vue, src/styles.css]
+    codeRefs: [index.html, env.d.ts, src/main.ts, src/App.vue, src/styles.css, src/components/ServerBanner.vue]
   - id: present.project-list
     name: 项目列表主页
     summary: 列出全部项目的健康度与推进中的设计，点击进入
@@ -321,7 +321,7 @@ modules:
     summary: 取回描述并加载成模型，描述变化时重新加载
     parent: state.desk
     responsibility: 同步适配器之一：取回项目描述并调用 loadModel，把加载结果作为动作交给 dispatch（首次加载 / 重新加载）；监听本项目的变更通知触发重新加载。「保留层次与选中、失效时退到上级」不在这里，是转移规则。
-    codeRefs: [src/state/sync/modelSource.ts]
+    codeRefs: [src/state/sync/modelSource.ts, src/state/sync/connection.ts]
   - id: state.desk.writer
     name: 描述写入同步
     summary: 把人拥有文件的写入与草图写回交给注入的实现

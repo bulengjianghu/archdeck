@@ -14,7 +14,7 @@
 ## 决策
 
 1. **冻结夹具（L54）**：`tests/fixtures/frozen/<日期>/` 放某个时刻的描述副本（本项目含设计与图解，供 E2E；h5player、media-web-player 只放当前版本，供 L30）。源码不进仓库：按副本的 `system.source.commit` 从活的源码仓库 `git archive` 出那棵树，解到系统临时目录、按项目与提交缓存（跨进程原子落盘）。描述与代码事实一起冻结——测试结果只随工具代码变。依赖自描述结构的单测（治理验收、源码验收、导航树、运行视角、对话回归样例、草图隔离回放、L30）与全部 E2E 读它。
-2. **清晰度进治理基线（L53）**：L30 的三组计数记进 `governance/baseline.json` 的 `clarity`，`arch baseline` 由人记录与推进；`lint:model` 比基线变差报提醒 `clarity.grew`、变好报信息 `clarity.fell`。判定是模型层的纯函数（`clarityIssues`），量具（几何检查器与场景）从 `tests/` 挪到 `scripts/clarity/`，单测、lint、命令行共用。单测里的上限量的是冻结夹具，上升只可能是布局代码的回退，直接拦。
+2. **清晰度进治理基线（L53）**：L30 的三组计数记进 `governance/baseline.json` 的 `clarity`，`arch baseline` 由人记录与推进；`lint:model` 比基线变差报提醒 `clarity.grew`、变好报信息 `clarity.fell`。判定是模型层的纯函数（`clarityIssues`），计数的形状在契约 `governance/types.ts`。量具（几何检查器与场景）要跑整条布局，留在 `tests/layout/clarity/`（测试工具，不在被描述的系统里）；`lint:model` 与 `arch baseline` 经治理存储 `measureClarityProcess` 起一个进程调用 `measure-cli.ts`，接入层不引布局代码（第二十五轮合并时改：放在 `scripts/clarity/` 会让接入层依赖视图状态层，`lint:model` 报 11 条新增违规）。单测里的上限量的是冻结夹具，上升只可能是布局代码的回退，直接拦。
 3. **E2E 在临时副本里写**：`playwright.config.ts` 每次运行复制出一个临时模型根目录（本项目用冻结快照，其余项目复制 `model/`），开发服务器经 `ARCH_MODEL_ROOT` 读写它、`ARCH_SOURCE_ROOT_H5P_ARCH_DESK` 指冻结的源码；整轮结束删掉。临时目录是一个 git 仓库：借真仓库的对象库（alternates），目录层级与真仓库相同，快照提交接在真仓库 HEAD 之后，描述的提交列表与设计的基线提交照常可读。不复用端口上已有的服务（它读的不是本轮的副本，可能就是走查服务），端口被占即报错。
 4. **连不上服务时出横条（DL-95）**：同步适配器 `state/sync/connection.ts` 把 HMR 连接的断开 / 重连与断开期间的探测投影成一个值，`ServerBanner` 在页面顶上出「架构台服务没有响应」；服务恢复后 Vite 整页刷新。
 5. **走查服务在终端常驻**：写进包内 CLAUDE.md §4——走查服务在终端标签里常驻（`npx vite --port <走查端口>`），`.claude/launch.json` 只放开发端口；E2E 不再碰 `model/`，跑测试期间走查页面看到的内容不变。
@@ -25,6 +25,7 @@
 |---|---|
 | 夹具只冻结描述、源码读活的 | 描述冻在旧架构、代码是新的，代码事实对不上（未证实、未归属），断言照样跟着代码变；冻结要两样一起 |
 | 源码副本进仓库 | 本项目一份 12 MB、h5player 40 MB；`git archive` 按提交取，零仓库成本，缓存一次即可 |
+| 量具放进 `scripts/`（接入层）直接引用 | 接入层只许依赖模型层，量具要引布局与视图状态层的代码；起进程调用测试工具，层次不破 |
 | L30 基线记在测试里、按描述指纹判断该不该比 | 两处真源；描述变了时测试只能跳过，等于没守。冻结夹具让测试只看布局代码，当前描述交给治理基线，各管一件事 |
 | 描述引起的变差也报错误 | D5 已裁：描述变化带来的计数变化要人看图后决定，不该挡住描述跟上代码 |
 | 门禁固定在单独的 `wt/<轮>-gate` 跑、E2E 照写 `model/` | 只隔开走查，单个 worktree 里单测、E2E、lint 仍不能并发；写临时副本两件事一起解决 |
@@ -36,5 +37,5 @@
 - 换快照 = 复制新的描述到新日期目录、改 `FROZEN_DATE`，再按 `CLARITY_REPORT=1` 重录上限；不换也不影响测试，只是夹具渐渐不像现在的自己——「对现在的自己能用」由 `lint:model`、E2E 以外的走查保证。
 - 第一次在一台机器上跑要解出三份源码（约 140 MB，系统临时目录），之后复用。源码仓库或提交不在时测试直接报环境错误。
 - `lint:model` 在基线记了 `clarity` 后每个项目多量一次（本项目约 7 秒）；记之前不量。现有基线都还没记，需要人执行 `arch baseline`。
-- `tsconfig.node.json` 加了 DOM 与 `vite/client` 类型：量具在 Node 里跑布局代码，布局代码带着浏览器端的 Worker 分支。
+- `lint:model` 量清晰度要起一个 vite-node 进程（本项目约 7 秒）；量具不在（发布产物）时报提醒 `clarity.unmeasured`。
 - 「议」：h5player、media-web-player 也冻结（只冻结当前版本）；清晰度变好报 info；源码读不到的组不比；横条的探测间隔与文案、浮在页面上不挤布局。

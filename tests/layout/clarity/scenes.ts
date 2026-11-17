@@ -30,7 +30,7 @@ import {
   type ModelIndex,
   type StructureView,
   type ViewEdge,
-} from '../../src/model'
+} from '../../../src/model'
 import {
   BAND,
   bandTextBoxes,
@@ -44,21 +44,21 @@ import {
   type Box,
   type EdgeRoute,
   type PositionedView,
-} from '../../src/layout/layout'
-import { overlayTags, routeMidpoint } from '../../src/layout/canvas'
-import { bundleItem, depLabel, depViewEdge, routeToPoint } from '../../src/layout/canvas/structure'
-import { composeLabel, composePill, pillWidth } from '../../src/layout/labels'
-import { mechTags } from '../../src/layout/routes'
-import { readModelDir } from '../../vite/readModelDir'
-import { readSourceTree } from '../../vite/readSource'
-import { readCodeDeps } from '../../vite/readDeps'
-import { governanceDir, readBaseline } from '../../vite/governanceStore'
-import { baseLayoutLinks, toLayoutTiers } from '../../src/state/desk/browse/layoutLinks'
+} from '../../../src/layout/layout'
+import { overlayTags, routeMidpoint } from '../../../src/layout/canvas'
+import { bundleItem, depLabel, depViewEdge, routeToPoint } from '../../../src/layout/canvas/structure'
+import { composeLabel, composePill, pillWidth } from '../../../src/layout/labels'
+import { mechTags } from '../../../src/layout/routes'
+import { readModelDir } from '../../../vite/readModelDir'
+import { readSourceTree } from '../../../vite/readSource'
+import { readCodeDeps } from '../../../vite/readDeps'
+import { governanceDir, readBaseline } from '../../../vite/governanceStore'
+import { baseLayoutLinks, toLayoutTiers } from '../../../src/state/desk/browse/layoutLinks'
 import { check, countFindings, type CheckLine, type Counts, type Finding, type Obstacle, type Scene } from './checker'
 
 export const PROJECTS = ['h5p-arch-desk', 'h5player', 'media-web-player'] as const
 
-const MODEL_ROOT = path.resolve(__dirname, '../../model')
+const MODEL_ROOT = path.resolve(__dirname, '../../../model')
 
 export interface Project {
   index: ModelIndex
@@ -66,7 +66,7 @@ export interface Project {
   report: GovernanceReport | null
 }
 
-const PACKAGE_ROOT = path.resolve(__dirname, '../..')
+const PACKAGE_ROOT = path.resolve(__dirname, '../../..')
 
 /** 从哪里读：模型根目录（缺省本包 model/）与解析源码根用的环境（测试传冻结的副本，L54） */
 export interface ProjectSource {

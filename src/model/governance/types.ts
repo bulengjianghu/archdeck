@@ -2,7 +2,6 @@
  * 架构治理的数据类型（docs/architecture/governance.md §4.1）：接入层产出的文件依赖、基线与拦截记录，模型层产出的比对、违规与环。
  * 路径一律相对源码根目录、以 `/` 分隔。
  */
-import type { ClarityCounts } from './clarity'
 import type { Issue, ModuleRole, RelationType, RelationVia, RuleKind } from '../types'
 import type { ExportKind, SourceOwnership, ExportedSymbol } from '../source/types'
 
@@ -53,6 +52,16 @@ export interface CodeDeps {
   external: Record<string, number>
   /** 解析了多少个脚本文件 */
   parsed: number
+}
+
+/** L53：几何检查器的六类（L30 ①–⑤，箭头叠是 ②） */
+export type ClarityKind = 'overlap' | 'arrows' | 'crossNode' | 'labels' | 'hug' | 'onFrame'
+export type ClarityTally = Record<ClarityKind, number>
+/** L53：一个项目的三组计数：有代码事实的交互视角、没有代码事实的布局、结构视角；源码读不到时 facts 与 structure 为 null */
+export interface ClarityCounts {
+  facts: ClarityTally | null
+  bare: ClarityTally
+  structure: ClarityTally | null
 }
 
 /** 基线（U7） */

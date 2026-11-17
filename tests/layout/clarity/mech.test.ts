@@ -7,7 +7,7 @@ import { MECHANISMS, projectLevel, type ModelIndex, type LevelView, type ViewEdg
 import { edgeLabel, handleBadge } from '../../../src/layout/layout'
 import { composeLabel, composePill } from '../../../src/layout/labels'
 import { mechTags } from '../../../src/layout/routes'
-import { levelIds } from '../../../scripts/clarity/scenes'
+import { levelIds } from './scenes'
 import { PROJECTS, frozenProject as loadProject } from './frozen'
 
 /** 第十四轮前的标签位：×N 与把手、回调（L24）、混合（同步 / 异步或 via 不一致，D8） */

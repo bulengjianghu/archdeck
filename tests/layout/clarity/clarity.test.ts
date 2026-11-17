@@ -2,8 +2,12 @@
  * L30（ADR-0039）：线的清晰度——几何检查器自身的单测，与冻结的三个项目所有层次的计数回归（L54，只降不升，见下方 CEILING 的说明）。
  */
 import { describe, expect, it } from 'vitest'
-import { check, countFindings, KINDS, type CheckLine, type Counts } from '../../../scripts/clarity/checker'
-import { PROJECTS, checkFrozen as checkProject } from './frozen'
+import { check, countFindings, KINDS, type CheckLine, type Counts } from './checker'
+import path from 'node:path'
+import { PROJECTS, checkFrozen as checkProject, frozenProject } from './frozen'
+import { measureClarity } from './scenes'
+import { FROZEN_MODEL_ROOT, frozenEnv } from '../../fixtures/frozen'
+import { measureClarityProcess } from '../../../vite/governanceStore'
 import { clarityDeltas, clarityIssues } from '../../../src/model'
 
 const line = (id: string, pts: [number, number][], extra: Partial<CheckLine> = {}): CheckLine => ({
@@ -233,4 +237,12 @@ describe('L53 清晰度进治理基线：比基线变了只提醒，由人推进
     expect(clarityIssues({ facts: null, bare: t(), structure: null }, { ...base, facts: t({ overlap: 0 }) })).toEqual([])
     expect(clarityDeltas({ facts: null, bare: t({ arrows: 1 }), structure: null }, base)).toEqual([{ group: 'bare', kind: 'arrows', from: 0, to: 1 }])
   })
+})
+
+describe('L53 lint 与命令行经进程量（接入层不引布局代码）', () => {
+  it('measureClarityProcess 起量具进程，结果与量具同一份', async () => {
+    const env = frozenEnv(['media-web-player'])
+    const viaProcess = measureClarityProcess(path.resolve(import.meta.dirname, '../../..'), FROZEN_MODEL_ROOT, 'media-web-player', env)
+    expect(viaProcess).toEqual(await measureClarity(frozenProject('media-web-player')))
+  }, 180000)
 })

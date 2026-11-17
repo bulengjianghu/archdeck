@@ -1,15 +1,14 @@
 /**
  * L53（ADR-0077）：线的清晰度计数（L30）进治理基线——与违规、环度同一个棘轮，由人 `arch baseline` 推进。
- * 计数由几何检查器量出（scripts/clarity，Node 侧）；这里只有基线里的形状与「比基线变了」的判定，命令行、lint 与测试共用。
+ * 计数由几何检查器量出（测试工具 tests/layout/clarity，lint 与命令行经治理存储起进程调用）；这里只有基线里的形状与「比基线变了」的判定，命令行、lint 与测试共用。
  * 描述或被描述系统的代码变了引起的计数变化不是门禁：变差报提醒（warning），变好报信息（info），人决定是否重定基线；
  * 布局代码引起的变差由单测在冻结的夹具上拦（L54），不在这里。
  */
 import type { Issue } from '../types'
+import type { ClarityCounts, ClarityKind } from './types'
 
-/** 几何检查器的六类（L30 ①–⑤，箭头叠是 ②） */
-export const CLARITY_KINDS = ['overlap', 'arrows', 'crossNode', 'labels', 'hug', 'onFrame'] as const
-export type ClarityKind = (typeof CLARITY_KINDS)[number]
-export type ClarityTally = Record<ClarityKind, number>
+/** 几何检查器的六类（类型在契约 types.ts） */
+export const CLARITY_KINDS: readonly ClarityKind[] = ['overlap', 'arrows', 'crossNode', 'labels', 'hug', 'onFrame']
 
 export const CLARITY_KIND_LABELS: Record<ClarityKind, string> = {
   overlap: '重合',
@@ -18,13 +17,6 @@ export const CLARITY_KIND_LABELS: Record<ClarityKind, string> = {
   labels: '标签互压',
   hug: '贴框',
   onFrame: '终点落框',
-}
-
-/** 一个项目的三组：有代码事实的交互视角、没有代码事实的布局、结构视角；源码读不到时 facts 与 structure 为 null */
-export interface ClarityCounts {
-  facts: ClarityTally | null
-  bare: ClarityTally
-  structure: ClarityTally | null
 }
 
 export const CLARITY_GROUPS = ['facts', 'bare', 'structure'] as const

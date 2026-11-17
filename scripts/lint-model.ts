@@ -53,8 +53,7 @@ import {
 import { readSourceTree } from '../vite/readSource'
 import { readModelAt } from '../vite/readGit'
 import { readCodeDeps } from '../vite/readDeps'
-import { governanceDir, ownedHashes, readBaseline, readOwned } from '../vite/governanceStore'
-import { measureClarity } from './clarity/scenes'
+import { governanceDir, measureClarityProcess, ownedHashes, readBaseline, readOwned } from '../vite/governanceStore'
 import { activeEarly } from '../vite/writeModel'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -202,7 +201,12 @@ for (const entry of dirs) {
     issues.push(...report.issues)
     governanceNote = governanceSummary(report)
     // L53：基线记了线的清晰度时，量当前描述的计数与它比——变差提醒、变好给信息，人 arch baseline 推进（布局代码的回退由单测在冻结夹具上拦，L54）
-    if (report.baseline?.clarity) issues.push(...clarityIssues(await measureClarity({ index, report }), report.baseline.clarity))
+    if (report.baseline?.clarity)
+      try {
+        issues.push(...clarityIssues(measureClarityProcess(root, modelRoot, project!), report.baseline.clarity))
+      } catch (e) {
+        issues.push({ severity: 'warning', code: 'clarity.unmeasured', message: `线的清晰度没有量（L53）：${(e as Error).message.split('\n')[0]}` })
+      }
   } else if (tree) issues.push({ severity: 'error', code: 'source.missing', message: `读不到源码（源码在本地是前提，G1）：${tree.reason}` })
   // U14：设计版本没有代码事实（K8），端口孤立只按描述判定
   else issues.push(...portIssues(index, null))

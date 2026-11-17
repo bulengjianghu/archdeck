@@ -9,8 +9,8 @@
  *   onFrame   终点落在框线上（不在任何节点的边上）
  * 曲线按画布的 S 形曲线采样成折线参与「压节点」与「贴框」，不参与「重合」。
  */
-import type { Box, Point } from '../../src/layout/layout'
-import { CLARITY_KINDS, type ClarityKind, type ClarityTally } from '../../src/model'
+import type { Box, Point } from '../../../src/layout/layout'
+import { CLARITY_KINDS, type ClarityKind, type ClarityTally } from '../../../src/model'
 
 export interface CheckLine {
   id: string

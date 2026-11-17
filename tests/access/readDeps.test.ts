@@ -1,7 +1,7 @@
 /**
  * 依赖提取、治理存储与 agent 接口（docs/02-domain.md K1–K3、K8、U7、Q3–Q6）：在临时目录里搭工作区与被描述项目验证。
  */
-import { measureClarity } from '../../scripts/clarity/scenes'
+import { measureClarity } from '../layout/clarity/scenes'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'

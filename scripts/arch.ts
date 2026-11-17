@@ -68,7 +68,8 @@ import {
 import type { DesignComparison } from './agent/service'
 import { ServiceError, createService, tasksOutput } from './agent/service'
 import { printClassify, runClassify } from './agent/classify'
-import { measureClarity } from './clarity/scenes'
+import { measureClarityProcess } from '../vite/governanceStore'
+import { resolveModelRoot } from '../vite/readModelDir'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const argv = process.argv.slice(2).filter(a => a !== '--')
@@ -393,7 +394,7 @@ async function run(): Promise<number> {
       return 0
     }
     case 'baseline': {
-      const b = await svc.baseline(project, measureClarity)
+      const b = await svc.baseline(project, async ({ id }) => measureClarityProcess(root, resolveModelRoot(root), id))
       const tally = (c: ClarityTally | null) => (c ? CLARITY_KINDS.map(k => `${CLARITY_KIND_LABELS[k]} ${c[k]}`).join('、') : '—')
       console.log(
         `已写入 ${b.file}：${b.violations} 条违规，环度 模块 ${b.cyclicity.modules} / 文件 ${b.cyclicity.files}${b.commit ? `，源码提交 ${b.commit.slice(0, 8)}` : ''}`,

@@ -896,12 +896,12 @@ export function createService(opts: ServiceOptions) {
 
     /** U7：只给命令行，由人执行 */
     /**
-     * U7、L53：违规、环度与线的清晰度一起记。清晰度由调用方量（命令行注入 scripts/clarity 的 measureClarity）——
-     * 量具带着布局代码，不进开发服务器也用到的这个模块
+     * U7、L53：违规、环度与线的清晰度一起记。清晰度由调用方量（命令行注入 measureClarityProcess，单测注入量具本身）——
+     * 量具带着布局代码，这个模块只拿结果
      */
-    async baseline(p?: string, measure?: (project: { index: ModelIndex; report: GovernanceReport }) => Promise<ClarityCounts>) {
+    async baseline(p?: string, measure?: (project: { id: string; index: ModelIndex; report: GovernanceReport }) => Promise<ClarityCounts>) {
       const l = load(p, true)
-      const clarity = measure ? await measure({ index: l.index, report: l.report }) : undefined
+      const clarity = measure ? await measure({ id: l.project, index: l.index, report: l.report }) : undefined
       const b = makeBaseline(l.report, new Date().toISOString(), sourceCommit(l.tree.root), clarity)
       const file = writeBaseline(governanceDir(modelRoot, l.project), b)
       cache.delete(l.project)
