@@ -170,7 +170,8 @@ export function createService(opts: ServiceOptions) {
   function archiveOpts(project: string) {
     const ratchet = () => {
       try {
-        return { errors: gateIssues(load(project, true).report).map(i => ({ message: i.message })) }
+        const report = load(project, true).report
+        return { errors: gateIssues(report).map(i => ({ message: i.message })), relations: new Map([...report.relations].map(([id, c]) => [id, c.status] as const)) }
       } catch (e) {
         return { errors: null, note: `代码事实不可得：${e instanceof Error ? e.message : String(e)}` }
       }
@@ -743,7 +744,10 @@ export function createService(opts: ServiceOptions) {
       if (!info) throw new ServiceError(`设计不存在：${design}`)
       const entities = parseDesignSketches(files)
       const sketches: SketchSet = Object.fromEntries(entities.map(e => [e.def.mount, e.def]))
-      const current = load(project).index
+      const loaded = load(project)
+      const current = loaded.index
+      // DL-85：code 组的代码证据——关系在代码事实里的证实状态（K5）
+      const facts = { relations: new Map([...loaded.report.relations].map(([id, c]) => [id, c.status] as const)) }
       const commit = info.base?.commit
       const baseFiles = commit ? readModelAt(dir, commit) : null
       const baseline = baseFiles ? loadModel(baseFiles).index : current
@@ -764,6 +768,7 @@ export function createService(opts: ServiceOptions) {
         current,
         accepted: info.accepted ?? [],
         table: parseChangeTable(table),
+        facts,
       })
       return { project, list, markdown: taskMarkdown(list) }
     },

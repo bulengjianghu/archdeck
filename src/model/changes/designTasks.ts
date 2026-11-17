@@ -6,7 +6,9 @@
 import type { AcceptedDeviation } from '../intent/types'
 import { checkSketches } from '../intent/check'
 import type { ModelIndex } from '../types'
-import { designEntities } from './items'
+import { changeItems, designEntities } from './items'
+import { taskLanding, type LandingFacts } from './landing'
+import type { SketchEntity } from '../types'
 import { taskList, taskMarkdown, type TaskInput, type TaskList } from './tasks'
 
 export interface DesignTaskInput extends Omit<TaskInput, 'checks'> {
@@ -26,3 +28,15 @@ export function designTaskList(i: DesignTaskInput): TaskList {
 
 /** 复制给 agent / 导出 Markdown 的那一份（与 `npm run arch -- tasks <设计>` 逐字相同） */
 export const designTaskMarkdown = (i: DesignTaskInput): string => taskMarkdown(designTaskList(i))
+
+/**
+ * DL-88：归档第二关——本设计新增或改指的关系（code 组的代码证据）在代码事实里未证实或当前版本没有的，「A → B」。
+ * 只拦未证实，判定不了（经总线、同文件）的不拦，也不宣称行为正确。
+ */
+export function designUnproven(entities: readonly SketchEntity[], current: ModelIndex, baseline: ModelIndex, design: string, facts: LandingFacts): string[] {
+  const sketches = Object.fromEntries(entities.map(e => [e.def.mount, e.def]))
+  return changeItems(sketches, baseline, design).flatMap(item => {
+    const l = taskLanding(item, { sketches, current, facts })
+    return l.landing === 'code' ? l.evidence.filter(e => e.status === 'unconfirmed' || e.status === 'absent').map(e => e.name) : []
+  })
+}

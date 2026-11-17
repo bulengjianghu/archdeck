@@ -47,7 +47,8 @@ function moduleEnds(c: SketchChange): { design: string[]; baseline: string[] } {
   return { design: [c.id], baseline: [...(c.from ?? [])] }
 }
 
-const keyOf = (c: SketchChange): string => `${c.kind}:${c.entity}:${c.id}`
+/** DL-86：张级的分层改动另成一键，不与同一模块的原则 / 字段修改相撞 */
+const keyOf = (c: SketchChange): string => (c.fields?.includes('strata') ? `${c.kind}:strata:${c.id}` : `${c.kind}:${c.entity}:${c.id}`)
 
 /** 关系变更的两端、接口变更的 owner（设计侧与基线侧都给；compareSketch 的变更本身不带） */
 export type ChangeEnds = (c: SketchChange) => readonly string[]
@@ -84,6 +85,14 @@ export function aggregateChanges(comparisons: readonly SketchComparison[], ends:
     if (host) {
       host.parts.push(c)
       if (c.entity === 'relation') (c.kind === 'removed' ? host.removed : host.relations).push(c.id)
+      continue
+    }
+    // 同一模块的几处修改（挂载点的原则在它自己那张、字段在父模块那张）是一项：键相同即并入（DL-86）
+    const same = c.entity === 'module' && c.kind === 'changed' ? items.find(it => it.key === keyOf(c)) : undefined
+    if (same) {
+      same.parts.push(c)
+      same.fields = [...new Set([...(same.fields ?? []), ...(c.fields ?? [])])]
+      same.summary = `修改 ${c.name}：${same.fields.map(f => (f === 'abstraction' ? '原则' : f)).join('、')}`
       continue
     }
     items.push({

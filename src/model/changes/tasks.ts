@@ -10,7 +10,8 @@ import type { SketchChange } from '../intent/check'
 import { CHANGE_KIND_LABELS, type ChangeKind, type ModelIndex } from '../types'
 import { changeItems, type ChangeItem } from './items'
 import { activeNumbers, type ChangeAuthor, type ChangeTable } from './numbering'
-import { taskLanding, TASK_LANDINGS, type CodeEvidence, type LandingFacts, type OwnerDuty, type TaskLanding } from './landing'
+import { taskLanding, TASK_LANDINGS, EVIDENCE_LABELS, STRATA_FIELD, type CodeEvidence, type LandingFacts, type OwnerDuty, type TaskLanding } from './landing'
+import { locateAll } from '../intent/edit/locate'
 
 /** 一项的状态：✓（偏差消失）/ 待做（还在）/ 不核验（核验比不到的改动，由评审看） */
 export type TaskState = 'done' | 'todo' | 'unchecked'
@@ -136,6 +137,82 @@ function criterion(c: SketchChange): TaskCriterion | null {
   return null
 }
 
+/** DL-87：可核验的文字字段（当前描述以草图原文开头即做到；列表字段为草图写的每一项都在） */
+const TEXT_CHECK_FIELDS: Record<SketchChange['entity'], readonly string[]> = {
+  module: ['name', 'responsibility', 'summary', 'abstraction', 'principle', 'includes', 'excludes', 'docRefs', 'invariants'],
+  relation: ['description', 'purpose'],
+  interface: ['name', 'signature', 'description', 'semantics'],
+}
+
+const norm = (x: unknown) => (typeof x === 'string' ? x.trim().replace(/\s+/g, ' ') : JSON.stringify(x ?? null))
+/** 一个文字字段做到了没有：名称要相等；字符串以草图原文开头（允许在后面补充，不许改写）；列表包含草图写的每一项 */
+export function textMatches(field: string, sketch: unknown, current: unknown): boolean {
+  if (sketch === undefined) return true
+  if (Array.isArray(sketch)) return Array.isArray(current) && sketch.every(x => current.some(y => norm(y) === norm(x)))
+  if (typeof sketch !== 'string') return norm(sketch) === norm(current)
+  if (typeof current !== 'string') return false
+  return field === 'name' ? norm(sketch) === norm(current) : norm(current).startsWith(norm(sketch))
+}
+
+const TEXT_LABELS: Record<string, string> = {
+  name: '名称',
+  responsibility: '职责',
+  summary: '一句话职责',
+  abstraction: '原则',
+  principle: '原则正文',
+  includes: '包含',
+  excludes: '不含',
+  docRefs: '文档',
+  invariants: '不变式',
+  description: '说明',
+  purpose: '目的',
+  signature: '签名',
+  semantics: '语义',
+}
+
+/** DL-87：一项里文字字段的核验——草图写的原文与当前描述比 */
+function textChecks(item: ChangeItem, i: TaskInput): { criteria: TaskCriterion[]; remaining: TaskRow['remaining'] } {
+  const criteria: TaskCriterion[] = []
+  const remaining: TaskRow['remaining'] = []
+  const cur = i.current
+  if (!cur) return { criteria, remaining }
+  const defs = Object.values(i.sketches)
+  for (const c of item.parts) {
+    if (c.kind === 'removed' || c.kind === 'split') continue
+    // 修改：改了的文字字段；新增、移动、改 ID、合并的模块：草图写了的文字字段（新框的职责同样要照草图写）
+    const node =
+      c.entity === 'module' && c.kind !== 'changed'
+        ? (defs.flatMap(d => locateAll(d)).find(m => m.id === c.id)?.node as unknown as Record<string, unknown> | undefined)
+        : undefined
+    const fields =
+      c.kind === 'changed'
+        ? (c.fields ?? []).filter(f => TEXT_CHECK_FIELDS[c.entity].includes(f))
+        : c.entity === 'module'
+          ? TEXT_CHECK_FIELDS.module.filter(f => f !== 'name' && node?.[f] !== undefined)
+          : []
+    for (const f of fields) {
+      let want: unknown
+      let have: unknown
+      if (c.entity === 'module') {
+        const node = defs.flatMap(d => locateAll(d)).find(m => m.id === c.id)?.node as unknown as Record<string, unknown> | undefined
+        want = node?.[f] ?? (f === 'abstraction' ? defs.find(d => d.mount === c.id)?.abstraction : undefined)
+        have = (cur.modules.get(c.id) as unknown as Record<string, unknown> | undefined)?.[f]
+      } else if (c.entity === 'relation') {
+        want = (defs.flatMap(d => d.relations ?? []).find(r => r.id === c.id) as unknown as Record<string, unknown> | undefined)?.[f]
+        have = (cur.relations.get(c.id) as unknown as Record<string, unknown> | undefined)?.[f]
+      } else {
+        want = (defs.flatMap(d => d.interfaces ?? []).find(r => r.id === c.id) as unknown as Record<string, unknown> | undefined)?.[f]
+        have = (cur.interfaces.get(c.id) as unknown as Record<string, unknown> | undefined)?.[f]
+      }
+      if (want === undefined) continue
+      const label = TEXT_LABELS[f] ?? f
+      criteria.push({ text: `当前描述里 ${c.name} 的${label}以草图原文开头（可在后面补充，不改写）`, codes: ['text.field'] })
+      if (!textMatches(f, want, have)) remaining.push({ key: `text.field:${c.id}#${f}`, code: 'text.field', message: `${c.name} 的${label}还不是草图原文` })
+    }
+  }
+  return { criteria, remaining }
+}
+
 /** 不核验的说明 */
 function uncheckedText(item: ChangeItem): string {
   if (item.entity === 'relation' && item.kind === 'removed') return '删除关系不进核验（X4 只比草图写了的）：由评审确认代码里已没有这条交互'
@@ -161,7 +238,14 @@ export function taskList(i: TaskInput): TaskList {
   // （改 ID、合并时随之重指向的关系与下一层，相对基线被血缘吸收、不另成项）
   const rels = new Map(Object.values(i.sketches).flatMap(d => (d.relations ?? []).map(r => [r.id, [r.from, r.to]] as const)))
   const owner = new Map<SketchDeviation, ChangeItem>()
+  // DL-86：分层的偏差（位置在 sketch.strata.<父模块>）先归到那一节的分层项
   for (const d of open) {
+    const at = d.at?.path?.match(/^sketch\.strata\.(.+)$/)?.[1]
+    const hit = at ? items.find(it => it.parts.some(c => c.fields?.includes(STRATA_FIELD) && c.id === at)) : undefined
+    if (hit) owner.set(d, hit)
+  }
+  for (const d of open) {
+    if (owner.has(d)) continue
     const e = deviationEntity(d)
     const hit = items.find(it => touched(it).has(e))
     if (hit) owner.set(d, hit)
@@ -177,9 +261,22 @@ export function taskList(i: TaskInput): TaskList {
   const rows: TaskRow[] = items.map(item => {
     const rec = numbers.get(item.key)
     const mine = open.filter(d => owner.get(d) === item)
-    const criteria = item.parts.map(criterion).filter((x): x is TaskCriterion => !!x)
-    const state: TaskState = mine.length ? 'todo' : criteria.length ? 'done' : 'unchecked'
     const land = taskLanding(item, { sketches: i.sketches, ...(i.current ? { current: i.current } : {}), ...(i.facts !== undefined ? { facts: i.facts } : {}) })
+    const text = textChecks(item, i)
+    // DL-85：code 组的最低门槛——本项新增或改指的关系在代码事实里已证实（必要条件）；代码事实不可得时不判
+    const proof = land.evidence.filter(e => e.status === 'unconfirmed' || e.status === 'absent')
+    const criteria = [
+      ...item.parts.map(criterion).filter((x): x is TaskCriterion => !!x),
+      ...text.criteria,
+      ...(land.evidence.length ? [{ text: `代码事实里本项的关系已证实（必要条件，不是充分证明；另需现有单测与 E2E 全绿）：${land.evidence.map(e => e.name).join('、')}`, codes: ['fact.confirmed'] }] : []),
+      ...item.parts.filter(c => c.fields?.includes(STRATA_FIELD)).map(c => ({ text: `当前版本里 ${c.name} 的分层与草图一致`, codes: ['sketch.field'] })),
+    ]
+    const remaining = [
+      ...mine.map(d => ({ key: d.key, code: d.code, message: d.message })),
+      ...text.remaining,
+      ...proof.map(e => ({ key: `fact:${e.relation}`, code: 'fact.unconfirmed', message: `关系 ${e.name} 在代码事实里${EVIDENCE_LABELS[e.status]}` })),
+    ]
+    const state: TaskState = remaining.length ? 'todo' : criteria.length ? 'done' : 'unchecked'
     return {
       n: rec?.n ?? null,
       key: item.key,
@@ -191,7 +288,7 @@ export function taskList(i: TaskInput): TaskList {
       ...(rec ? { round: rec.round, by: rec.by } : {}),
       state,
       criteria: criteria.length ? criteria : [{ text: uncheckedText(item), codes: [] }],
-      remaining: mine.map(d => ({ key: d.key, code: d.code, message: d.message })),
+      remaining,
       landing: land.landing,
       landingReason: land.reason,
       owner: land.owner,

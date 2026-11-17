@@ -12,6 +12,7 @@ import { CHANGE_KINDS } from '../types'
 import { locateAll, shortName } from './edit/locate'
 import { isMergeResult, lineagePhrase, lineageSources, mapId, prefixMap, sketchLineage, unmapId, type Lineage } from './lineage'
 import { looksLocal, mountScope, type MountScope } from './scope'
+import { strataSame } from './promotion'
 import type { AcceptedDeviation, SketchCheck, SketchDeviation, SketchDeviationCode, SketchSet } from './types'
 
 /** 草图里的一个模块：父模块（undefined = 根）、写了的字段 */
@@ -275,6 +276,12 @@ export function compareSketch(sketch: SketchEntity, target: ModelIndex, opts: Co
     const host = tm && tm !== ROOT_MOUNT ? target.modules.get(tm) : undefined
     if (def.abstraction !== undefined && def.mount !== ROOT_MOUNT && (!host || !same(def.abstraction.trim(), host.abstraction?.trim())))
       changes.push({ kind: 'changed', entity: 'module', id: def.mount, name: name(def.mount), fields: ['abstraction'], message: `修改 ${name(def.mount)} 的原则`, at: at('sketch.abstraction') })
+    // DL-86：张级的分层改动也是一项（每个父模块一节一项，键 changed:strata:<父模块>）——与基线相同（写了的文字才比）的不算
+    for (const parent of Object.keys(def.strata ?? {}))
+      if (!strataSame(def, parent, target)) {
+        const n = parent === ROOT_MOUNT ? '根' : name(parent)
+        changes.push({ kind: 'changed', entity: 'module', id: parent, name: n, fields: ['strata'], message: `修改 ${n} 的分层`, at: at(`sketch.strata.${parent}`) })
+      }
   }
 
   changes.sort((a, b) => CHANGE_KINDS.indexOf(a.kind) - CHANGE_KINDS.indexOf(b.kind))

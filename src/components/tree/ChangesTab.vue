@@ -40,6 +40,22 @@ const rowOf = computed(() => new Map((tasks.value?.rows ?? []).filter(r => r.n !
 const withdrawn = computed(() => tasks.value?.state === 'withdrawn')
 const gates = computed(() => approval.preview.value?.gates ?? null)
 const STATE = { done: '✓', todo: '待做', unchecked: '不核验' } as const
+/** DL-85：落点三组（改代码 / 改说明 / 人来做），任务单按组排 */
+const LANDING = { code: '改代码', describe: '改说明', owner: '人来做' } as const
+const LANDING_ORDER = { code: 0, describe: 1, owner: 2 } as const
+/** 一行的悬停说明：怎样算做到、代码证据、人来做的部分、需要人看或测试证明的 */
+type TaskRow = NonNullable<typeof approval.tasks.value>['rows'][number]
+const taskTip = (r: TaskRow | undefined) =>
+  r
+    ? [
+        `${LANDING[r.landing]}：${r.landingReason}`,
+        ...r.criteria.map(c => `怎样算做到：${c.text}`),
+        ...r.owner.map(o => `人来做：${o.what}（${o.file}）`),
+        ...r.manual.map(m => `需要人看或测试证明：${m}`),
+      ].join('\n')
+    : ''
+/** 编号表里没有号的任务单行（如张级的分层改动，DL-86）：列在清单后面 */
+const unnumbered = computed(() => (taskMode.value ? (tasks.value?.rows ?? []).filter(r => r.n === null) : []))
 const copied = ref(false)
 async function copyTasks() {
   try {
@@ -66,9 +82,10 @@ const shown = computed(() => {
   const list = items.value.filter(i =>
     filter.value === 'all' ? true : filter.value === 'round' ? latest.value !== null && i.round === latest.value && i.by === 'ai' : i.mount === filter.value,
   )
-  // DL-46：任务模式下待做在前、不核验其次、✓ 留在最后（同态按号）
+  // DL-85、DL-46：任务模式下按落点分三组，组内待做在前、不核验其次、✓ 留在最后（同态按号）
   if (!taskMode.value) return list
-  return [...list].sort((a, b) => approval.taskRank(a.n) - approval.taskRank(b.n) || a.n - b.n)
+  const land = (n: number) => LANDING_ORDER[rowOf.value.get(n)?.landing ?? 'code']
+  return [...list].sort((a, b) => land(a.n) - land(b.n) || approval.taskRank(a.n) - approval.taskRank(b.n) || a.n - b.n)
 })
 const six = computed(() => sixCounts(changes.counts.value as Parameters<typeof sixCounts>[0]))
 const sheetName = (m: string) => (m === 'root' ? '根' : (desk.edit.nameOf(m) ?? m))
@@ -126,6 +143,9 @@ watch(
         <span class="task-counts" data-testid="task-counts"
           >✓ {{ tasks.counts.done }} · 待做 {{ tasks.counts.todo
           }}<template v-if="tasks.counts.unchecked"> · 不核验 {{ tasks.counts.unchecked }}</template></span
+        >
+        <span class="task-landings" data-testid="task-landings"
+          >改代码 {{ tasks.landings.code }} · 改说明 {{ tasks.landings.describe }} · 人来做 {{ tasks.landings.owner }}</span
         >
         <div class="task-out">
           <button data-testid="copy-tasks" title="把任务单（Markdown）复制给写代码的 agent；与 npm run arch -- tasks 同一份" @click="copyTasks">
@@ -192,19 +212,12 @@ watch(
             }}<template v-if="sheets.length > 1"> · {{ sheetName(i.mount) }}</template></span
           >
         </button>
-        <span
-          v-if="taskMode"
-          class="state"
-          :class="rowOf.get(i.n)?.state"
-          data-testid="task-state"
-          :title="
-            rowOf
-              .get(i.n)
-              ?.criteria.map(c => `怎样算做到：${c.text}`)
-              .join('\n')
-          "
-          >{{ STATE[rowOf.get(i.n)?.state ?? 'todo'] }}</span
-        >
+        <span v-if="taskMode && rowOf.get(i.n)" class="landing" :class="rowOf.get(i.n)!.landing" data-testid="task-landing">{{
+          LANDING[rowOf.get(i.n)!.landing]
+        }}</span>
+        <span v-if="taskMode" class="state" :class="rowOf.get(i.n)?.state" data-testid="task-state" :title="taskTip(rowOf.get(i.n))">{{
+          STATE[rowOf.get(i.n)?.state ?? 'todo']
+        }}</span>
         <button
           class="withdraw"
           :disabled="desk.edit.locked.value"
@@ -216,6 +229,14 @@ watch(
         </button>
       </li>
     </ul>
+    <section v-if="unnumbered.length" class="unmatched" data-testid="task-unnumbered">
+      <p class="cap">张级改动 {{ unnumbered.length }}</p>
+      <p v-for="r in unnumbered" :key="r.key" class="pad un-row" :title="taskTip(r)">
+        <span class="landing" :class="r.landing">{{ LANDING[r.landing] }}</span>
+        <span class="state" :class="r.state">{{ STATE[r.state] }}</span>
+        {{ r.summary }}
+      </p>
+    </section>
     <section v-if="taskMode && tasks?.unmatched.length" class="unmatched" data-testid="task-unmatched">
       <p class="cap">对不上号 {{ tasks.unmatched.length }}</p>
       <p v-for="d in tasks.unmatched" :key="d.key" class="muted pad" :title="d.reason">{{ d.message }}</p>
@@ -224,6 +245,29 @@ watch(
 </template>
 
 <style scoped>
+.landing {
+  flex: none;
+  padding: 0 5px;
+  border-radius: 8px;
+  font-size: 11px;
+  color: var(--text-2);
+  background: var(--surface-2, rgb(0 0 0 / 5%));
+}
+
+.landing.owner {
+  color: var(--accent);
+}
+
+.task-landings {
+  color: var(--text-2);
+}
+
+.un-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
 .gates {
   display: flex;
   flex-wrap: wrap;

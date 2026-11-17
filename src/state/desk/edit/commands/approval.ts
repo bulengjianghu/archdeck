@@ -29,6 +29,7 @@ import {
   type ImpactEstimate,
   type ModelIndex,
   type TaskList,
+  type LandingFacts,
 } from '@/model'
 import type { ModelWriter } from '../../ports'
 import type { EditSession } from '../../../transition'
@@ -57,6 +58,8 @@ export interface ApprovalInputs {
   sketchFiles: () => readonly PayloadSketch[]
   writer: ModelWriter
   reload: () => Promise<void>
+  /** DL-85：当前版本的关系证实状态（任务单 code 组的代码证据）；代码事实不可得时为 null */
+  codeFacts?: () => LandingFacts | null
 }
 
 export type ApprovalOutcome = { ok: true } | { ok: false; reason: string }
@@ -133,6 +136,7 @@ export function createApproval(i: ApprovalInputs) {
       current: cur,
       accepted: i.accepted(),
       table: i.changes.table.value,
+      facts: i.codeFacts?.() ?? null,
     })
   })
   /** 任务模式（DL-38）：设计已认可（或认可已撤回仍要提示）时「改动」页签带状态列 */

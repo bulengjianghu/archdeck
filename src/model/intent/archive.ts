@@ -31,7 +31,7 @@ export interface ArchiveGates {
   first: ArchiveGate | null
 }
 
-export const ARCHIVE_GATE_LABELS: Record<ArchiveGateKey, string> = { consistent: '核验一致', ratchet: '棘轮无新增', drift: '草图指纹一致' }
+export const ARCHIVE_GATE_LABELS: Record<ArchiveGateKey, string> = { consistent: '核验一致', ratchet: '棘轮无新增、关系已证实', drift: '草图指纹一致' }
 
 export interface ArchiveGateInput {
   /** 本设计各张草图对当前版本的核验（按原严重度，DL-45 的门禁降级不作用于这里） */
@@ -40,6 +40,8 @@ export interface ArchiveGateInput {
   gateErrors?: readonly { message: string }[] | null
   /** gateErrors 为 null 时的原因 */
   ratchetUnknown?: string
+  /** DL-88：本设计新增或改指的关系里，代码事实里未证实或当前版本没有的（「A → B」）；没算时不给 */
+  unproven?: readonly string[]
   /** 认可指纹比对（DL-35） */
   drift: ApprovalDrift
 }
@@ -67,7 +69,14 @@ export function archiveGates(input: ArchiveGateInput): ArchiveGates {
       ? { key: 'ratchet', label: ARCHIVE_GATE_LABELS.ratchet, ok: false, detail: input.ratchetUnknown ?? '代码事实不可得，判断不了棘轮' }
       : errs.length
         ? { key: 'ratchet', label: ARCHIVE_GATE_LABELS.ratchet, ok: false, detail: `规则有 ${errs.length} 条新违反：${errs[0].message}` }
-        : { key: 'ratchet', label: ARCHIVE_GATE_LABELS.ratchet, ok: true, detail: '规则没有新违反' }
+        : input.unproven?.length
+          ? {
+              key: 'ratchet',
+              label: ARCHIVE_GATE_LABELS.ratchet,
+              ok: false,
+              detail: `本设计的关系有 ${input.unproven.length} 条在代码事实里未证实（只改了描述、代码没跟上？）：${input.unproven.slice(0, 3).join('、')}`,
+            }
+          : { key: 'ratchet', label: ARCHIVE_GATE_LABELS.ratchet, ok: true, detail: `规则没有新违反${input.unproven ? '，本设计的关系在代码事实里都已证实（必要条件）' : ''}` }
   const drift: ArchiveGate = { key: 'drift', label: ARCHIVE_GATE_LABELS.drift, ok: input.drift.intact, detail: driftText(input.drift) }
   const gates = [consistent, ratchet, drift]
   // 第一道没过的关：判过的优先（暂不判的棘轮不挡在没过的指纹关前面）

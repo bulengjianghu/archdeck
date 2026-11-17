@@ -24,6 +24,7 @@ import {
   type ChangeKind,
   type CompareMode,
   type DesignInfo,
+  type LandingFacts,
   type ModelIndex,
   type RawFile,
   type SketchPoint,
@@ -56,6 +57,8 @@ export interface EditInputs {
   handoffCurrent?: () => ModelIndex | null
   /** 设计的基线（载荷没有给出时为当前版本） */
   baseline: () => ModelIndex | null
+  /** DL-85：当前版本的关系证实状态（任务单 code 组的代码证据，与命令行同口径）；代码事实不可得时为 null */
+  codeFacts?: () => LandingFacts | null
   /** 05 裁决 3：载荷给出了基线（base.commit 那一版）；没有时相对基线退化为相对当前版本 */
   hasBase?: () => boolean
   prompt: () => string
@@ -195,6 +198,7 @@ export function createEdit(i: EditInputs) {
     sketchFiles,
     writer: i.writer,
     reload: i.reload,
+    codeFacts: () => i.codeFacts?.() ?? null,
   })
   /** 当前张里的条目（面板显示草图写了的字段；不在本张里的为 undefined——引用节点或属于别的草图） */
   const lookup = {

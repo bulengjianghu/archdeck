@@ -52,6 +52,8 @@ import {
   entryResolver,
   gateIssues as gateOf,
   governanceReport,
+  assignFiles as assignFilesForFacts,
+  type ConfirmStatus,
   levelAssembly,
   levelFacts,
   portEntry,
@@ -766,7 +768,25 @@ export function createFacts({ state, index, view, files, sync, design, sketches,
   const structurePair = (fromModule: string, toModule: string): boolean =>
     !!report.value && !!index.value && !!view.value && hasStructureEdge(index.value, view.value, report.value, fromModule, toModule)
 
+  /**
+   * DL-85：某一版描述（设计视图里是当前版本）每条关系在代码事实里的证实状态——任务单 code 组的代码证据；
+   * 源码与依赖取同一份资源，按索引缓存（同一份当前版本只算一次）；代码事实不可得时为 null
+   */
+  const confirmCache = new WeakMap<ModelIndex, Map<string, ConfirmStatus>>()
+  const confirmationsFor = (idx: ModelIndex): ReadonlyMap<string, ConfirmStatus> | null => {
+    const r = resource.value
+    const p = files.payload.value
+    if (r?.status !== 'ok' || p?.status !== 'local') return null
+    const hit = confirmCache.get(idx)
+    if (hit) return hit
+    const rep = governanceReport(idx, assignFilesForFacts(idx, p.files, idx.model.sourceIgnore), p, r.value.deps, r.value.baseline)
+    const out = new Map([...rep.relations].map(([id, c]) => [id, c.status] as const))
+    confirmCache.set(idx, out)
+    return out
+  }
+
   return {
+    confirmationsFor,
     status,
     error,
     report,

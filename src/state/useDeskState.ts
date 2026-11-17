@@ -193,6 +193,12 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     hasBase: () => !!baselines.value.base,
     // X17：设计的基线——载荷给出 base.commit 那一版时用它，否则为当前版本（新建设计时底稿即从当前版本复制）
     baseline: () => baselines.value.base?.index ?? baselines.value.current?.index ?? null,
+    // DL-85：任务单的代码证据——当前版本的关系在代码事实里的证实状态
+    codeFacts: () => {
+      const cur = baselines.value.current?.index
+      const rel = cur ? facts.confirmationsFor(cur) : null
+      return rel ? { relations: rel } : null
+    },
     prompt: () => sketchPrompt.value,
     selection: () => state.value.selection,
     showDiff: () => state.value.toggles.showDiff,
