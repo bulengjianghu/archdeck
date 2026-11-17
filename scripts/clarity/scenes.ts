@@ -24,12 +24,13 @@ import {
   shelfOf,
   projectLevel,
   structureView,
+  type ClarityCounts,
   type GovernanceReport,
   type LevelView,
   type ModelIndex,
   type StructureView,
   type ViewEdge,
-} from '../../../src/model'
+} from '../../src/model'
 import {
   BAND,
   bandTextBoxes,
@@ -43,21 +44,21 @@ import {
   type Box,
   type EdgeRoute,
   type PositionedView,
-} from '../../../src/layout/layout'
-import { overlayTags, routeMidpoint } from '../../../src/layout/canvas'
-import { bundleItem, depLabel, depViewEdge, routeToPoint } from '../../../src/layout/canvas/structure'
-import { composeLabel, composePill, pillWidth } from '../../../src/layout/labels'
-import { mechTags } from '../../../src/layout/routes'
-import { readModelDir } from '../../../vite/readModelDir'
-import { readSourceTree } from '../../../vite/readSource'
-import { readCodeDeps } from '../../../vite/readDeps'
-import { governanceDir, readBaseline } from '../../../vite/governanceStore'
-import { baseLayoutLinks, toLayoutTiers } from '../../../src/state/desk/browse/layoutLinks'
+} from '../../src/layout/layout'
+import { overlayTags, routeMidpoint } from '../../src/layout/canvas'
+import { bundleItem, depLabel, depViewEdge, routeToPoint } from '../../src/layout/canvas/structure'
+import { composeLabel, composePill, pillWidth } from '../../src/layout/labels'
+import { mechTags } from '../../src/layout/routes'
+import { readModelDir } from '../../vite/readModelDir'
+import { readSourceTree } from '../../vite/readSource'
+import { readCodeDeps } from '../../vite/readDeps'
+import { governanceDir, readBaseline } from '../../vite/governanceStore'
+import { baseLayoutLinks, toLayoutTiers } from '../../src/state/desk/browse/layoutLinks'
 import { check, countFindings, type CheckLine, type Counts, type Finding, type Obstacle, type Scene } from './checker'
 
 export const PROJECTS = ['h5p-arch-desk', 'h5player', 'media-web-player'] as const
 
-const MODEL_ROOT = path.resolve(__dirname, '../../../model')
+const MODEL_ROOT = path.resolve(__dirname, '../../model')
 
 export interface Project {
   index: ModelIndex
@@ -65,16 +66,23 @@ export interface Project {
   report: GovernanceReport | null
 }
 
-const PACKAGE_ROOT = path.resolve(__dirname, '../../..')
+const PACKAGE_ROOT = path.resolve(__dirname, '../..')
 
-export function loadProject(id: string): Project {
-  if (!fs.existsSync(path.join(MODEL_ROOT, id))) throw new Error(`没有项目 ${id}`)
-  const { files } = readModelDir(path.join(MODEL_ROOT, id), MODEL_ROOT)
+/** 从哪里读：模型根目录（缺省本包 model/）与解析源码根用的环境（测试传冻结的副本，L54） */
+export interface ProjectSource {
+  modelRoot?: string
+  env?: NodeJS.ProcessEnv
+}
+
+export function loadProject(id: string, from: ProjectSource = {}): Project {
+  const modelRoot = from.modelRoot ?? MODEL_ROOT
+  if (!fs.existsSync(path.join(modelRoot, id))) throw new Error(`没有项目 ${id}`)
+  const { files } = readModelDir(path.join(modelRoot, id), modelRoot)
   const { index } = loadModel(files)
-  const tree = readSourceTree(MODEL_ROOT, id, PACKAGE_ROOT)
+  const tree = readSourceTree(modelRoot, id, PACKAGE_ROOT, from.env)
   if (!tree || tree.status !== 'local') return { index, report: null }
   const own = assignFiles(index, tree.files, index.model.sourceIgnore)
-  const report = governanceReport(index, own, tree, readCodeDeps(tree.root, tree.files, tree.packages), readBaseline(governanceDir(MODEL_ROOT, id)))
+  const report = governanceReport(index, own, tree, readCodeDeps(tree.root, tree.files, tree.packages), readBaseline(governanceDir(modelRoot, id)))
   return { index, report }
 }
 
@@ -309,10 +317,10 @@ async function levelScenes({ index, report }: Project, level: string, perspectiv
 
 /** facts 为 false 时按没有代码事实的布局量（设计版本、提交版本：只按交互边与允许边，不分层） */
 export async function checkProject(
-  id: string,
-  opts: { facts?: boolean; perspective?: 'interaction' | 'structure' } = {},
+  id: string | Project,
+  opts: { facts?: boolean; perspective?: 'interaction' | 'structure' } & ProjectSource = {},
 ): Promise<{ levels: LevelResult[]; total: Counts }> {
-  const loaded = loadProject(id)
+  const loaded = typeof id === 'string' ? loadProject(id, opts) : id
   const project = opts.facts === false ? { ...loaded, report: null } : loaded
   const levels: LevelResult[] = []
   for (const level of levelIds(project.index)) {
@@ -321,6 +329,20 @@ export async function checkProject(
   }
   const total = countFindings(levels.flatMap(l => l.findings.map(f => ({ ...f, ids: [l.level, ...f.ids] }))))
   return { levels, total }
+}
+
+/**
+ * L53：一个项目的三组计数（治理基线 clarity 的口径）——有代码事实的交互视角、没有代码事实的布局、结构视角。
+ * 没有代码事实（源码读不到）时 facts 与 structure 不量，为 null。
+ */
+export async function measureClarity(project: Project): Promise<ClarityCounts> {
+  const bare = (await checkProject(project, { facts: false })).total
+  if (!project.report) return { facts: null, bare, structure: null }
+  return {
+    facts: (await checkProject(project)).total,
+    bare,
+    structure: (await checkProject(project, { perspective: 'structure' })).total,
+  }
 }
 
 export { BAND }

@@ -2,14 +2,15 @@
  * 对话里的机制图（第二十一轮波 4 T4.0，DA-6，DL-40–DL-43）：假 agent 替身按「#名字」挑剧本（diagram / diagram-ask / diagram-bad）。
  * 草图里：说「画一张图讲拆分后怎么运作」→ 卡上一张图，单击图里的框画布选中，存为设计说明后预览里有图；不合格的图只出文字与拒绝原因。
  * 当前版本上：图里单击模块，画布选中（与图解同一机制），资料区不动。
- * 草图用例在真实的 model/h5p-arch-desk/designs/ 下建临时设计，结束后删掉并撤销指纹与拦截记录里的痕迹（同 sketch-dialogue.spec）。
+ * 草图用例在本轮临时模型根目录的 h5p-arch-desk/（ADR-0077）designs/ 下建临时设计，结束后删掉并撤销指纹与拦截记录里的痕迹（同 sketch-dialogue.spec）。
  */
+import { modelDir } from './modelRoot'
 import fs from 'node:fs'
 import path from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 import { LOAD_BUDGET, activeTab, graphNode, openDesk, query, showView, sketchOn } from './helpers'
 
-const PROJECT = path.resolve(import.meta.dirname, '../model/h5p-arch-desk')
+const PROJECT = modelDir('h5p-arch-desk')
 
 const dock = (page: Page) => page.locator('[data-region="views"]')
 const dialogue = (page: Page) => dock(page).getByTestId('dialogue')

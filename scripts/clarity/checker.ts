@@ -1,5 +1,5 @@
 /**
- * W（ADR-0039）：线的清晰度几何检查器——测试工具，跑在布局结果上，数画出来以后读不清的几类几何问题（L30）。
+ * W（ADR-0039）：线的清晰度几何检查器——测试与治理共用的量具（单测量冻结的夹具 L54，lint:model 与 arch baseline 量当前描述 L53），跑在布局结果上，数画出来以后读不清的几类几何问题（L30）。
  * 输入是一组「同时画出来」的线（走线点、是否曲线、标签位置与文字）与障碍（节点、文字区、框线）；输出每类的计数与位置。
  *   overlap   线段与线段重合：两条不同的线有一段平行、中心相距不到 OVERLAP_NEAR 且重叠超过 OVERLAP_MIN（共线或近到分不出两条）
  *   arrows    箭头终点重合：两条线的终点相距不到 ARROW_MIN
@@ -9,7 +9,8 @@
  *   onFrame   终点落在框线上（不在任何节点的边上）
  * 曲线按画布的 S 形曲线采样成折线参与「压节点」与「贴框」，不参与「重合」。
  */
-import type { Box, Point } from '../../../src/layout/layout'
+import type { Box, Point } from '../../src/layout/layout'
+import { CLARITY_KINDS, type ClarityKind, type ClarityTally } from '../../src/model'
 
 export interface CheckLine {
   id: string
@@ -37,8 +38,9 @@ export interface Scene {
   anchors?: readonly Box[]
 }
 
-export const KINDS = ['overlap', 'arrows', 'crossNode', 'labels', 'hug', 'onFrame'] as const
-export type Kind = (typeof KINDS)[number]
+// 六类与计数的形状在模型层（治理基线 clarity 也用它们，L53）
+export const KINDS = CLARITY_KINDS
+export type Kind = ClarityKind
 
 export interface Finding {
   kind: Kind
@@ -213,7 +215,7 @@ export function check(scene: Scene): Finding[] {
   return out
 }
 
-export type Counts = Record<Kind, number>
+export type Counts = ClarityTally
 export const zeroCounts = (): Counts => Object.fromEntries(KINDS.map(k => [k, 0])) as Counts
 
 /** 多个场景的发现去重（同一类、同一组 ID 只计一次）后计数 */

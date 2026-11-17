@@ -2,14 +2,15 @@
  * 草图（§6.13）：打开设计的草图、对比当前版本、「交给 AI」；故意制造偏差后问题页签出现「草图偏差」，认可后消失。
  * 偏差用加文件的方式制造（往 r4 快照里塞一个挂在封闭子树下的模块），结束后删掉；认可写进真实的 design.yaml，结束后恢复。
  */
+import { modelDir } from './modelRoot'
 import fs from 'node:fs'
 import path from 'node:path'
 import { expect, test } from '@playwright/test'
 import { openDesk, openSketchPanel, restoreOwned, switchVersion, openPanel } from './helpers'
 
-const DESIGN = path.resolve(import.meta.dirname, '../model/h5p-arch-desk/designs/phase2-dynamic')
+const DESIGN = path.join(modelDir('h5p-arch-desk'), 'designs/phase2-dynamic')
 const EXTRA = path.join(DESIGN, 'r4/modules/zz-e2e-deviation.yaml')
-const OWNED = path.resolve(import.meta.dirname, '../model/h5p-arch-desk/governance/owned.json')
+const OWNED = path.join(modelDir('h5p-arch-desk'), 'governance/owned.json')
 const designYaml = path.join(DESIGN, 'design.yaml')
 
 test.describe.configure({ mode: 'serial' })

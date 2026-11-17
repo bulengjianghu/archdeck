@@ -2,14 +2,15 @@
  * 认可与任务单（第二十一轮波 3；验收草案 07 §12 用例 9、10，TK-1–TK-4、DL-32–DL-38）：
  * 认可前总览 → 已认可（草图锁定：拖框、对话的「改」都被拒并提示「回到起草」）→ 改动页签切任务模式（状态列、撤回灰、复制给 agent、导出 JSON，
  * 当前版本重新生成后自动重算）→ 回到起草（任务单标「认可已撤回」）→ 改一处再认可（指纹更新、任务单重算）；放弃后设计不在卡片上、草图与对话仍可开。
- * agent 是假 agent 替身；每个用例在真实的 model/h5p-arch-desk/designs/ 下建一个临时设计（挂在 DeskState 上），结束后删掉并撤销指纹与拦截记录里的痕迹。
+ * agent 是假 agent 替身；每个用例在本轮临时模型根目录的 h5p-arch-desk/（ADR-0077）designs/ 下建一个临时设计（挂在 DeskState 上），结束后删掉并撤销指纹与拦截记录里的痕迹。
  */
+import { modelDir } from './modelRoot'
 import fs from 'node:fs'
 import path from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 import { graphNode, LOAD_BUDGET, openDesk, openSketchPanel, sketchOn, openChangesTab } from './helpers'
 
-const PROJECT = path.resolve(import.meta.dirname, '../model/h5p-arch-desk')
+const PROJECT = modelDir('h5p-arch-desk')
 
 // 收尾 S0：临时设计的清理放在 afterEach——用例超时或断言失败时 try/finally 可能被打断，afterEach 一定跑（sketchOn 自己没建成时已清过）
 let cleanup: (() => Promise<void>) | undefined

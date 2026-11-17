@@ -18,6 +18,7 @@ import {
   type RawFile,
   type RenarrateBlock,
 } from '../../src/model'
+import { FROZEN_MODEL_ROOT, SELF } from '../fixtures/frozen'
 
 const YAML = `
 system: { id: s, name: 系统, description: 一个用来测试对话的系统 }
@@ -191,7 +192,8 @@ describe('DL-55 回答简短（第二十三轮 R2）', () => {
       budget: { chars: number }
       questions: { mode: 'ask'; anchor: { kind: 'module'; module: string }; text: string }[]
     }
-    const dir = path.join(root, 'model/h5p-arch-desk')
+    // L54：回归样例的锚点对冻结的自描述（描述换了架构，样例不跟着改）
+    const dir = path.join(FROZEN_MODEL_ROOT, SELF)
     const read = (d: string): RawFile[] =>
       fs.readdirSync(d, { withFileTypes: true }).flatMap(e => {
         const p = path.join(d, e.name)

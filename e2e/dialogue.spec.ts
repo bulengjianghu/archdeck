@@ -2,6 +2,7 @@
  * 对话标签（第二十一轮波 1，DA-1–DA-5、DA-7；验收草案 13、14）：开发服务器的 agent 换成假 agent 替身（playwright.config 的 ARCH_AGENT_COMMAND），
  * 剧本按输入里的「#名字」挑（scripts/agent/scripts/）。
  */
+import { modelDir } from './modelRoot'
 import fs from 'node:fs'
 import path from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
@@ -99,7 +100,7 @@ test('验收 7（梳理卡部分）：贴图后假 agent 回梳理卡——照�
 
 test.describe('验收 14：重讲', () => {
   // 改的是真实描述目录里的题解与讲法要求：用 h5player 的「领域端口」（其他用例不读它的题解），结束原样写回
-  const dir = path.resolve(import.meta.dirname, '../model/h5player')
+  const dir = modelDir('h5player')
   const html = path.join(dir, 'explainers/domain.ports.html')
   const notes = path.join(dir, 'explainers/domain.ports.notes.md')
   const snapshot = () => Object.fromEntries(fs.readdirSync(path.join(dir, 'modules')).map(f => [f, fs.readFileSync(path.join(dir, 'modules', f), 'utf8')]))

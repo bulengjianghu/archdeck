@@ -54,6 +54,7 @@ import {
   type CheckTarget,
   type EntryOf,
   type FileDep,
+  type ClarityCounts,
   type GovernanceReport,
   type Issue,
   type LedgerClient,
@@ -804,12 +805,17 @@ export function createService(opts: ServiceOptions) {
     },
 
     /** U7：只给命令行，由人执行 */
-    baseline(p?: string) {
+    /**
+     * U7、L53：违规、环度与线的清晰度一起记。清晰度由调用方量（命令行注入 scripts/clarity 的 measureClarity）——
+     * 量具带着布局代码，不进开发服务器也用到的这个模块
+     */
+    async baseline(p?: string, measure?: (project: { index: ModelIndex; report: GovernanceReport }) => Promise<ClarityCounts>) {
       const l = load(p, true)
-      const b = makeBaseline(l.report, new Date().toISOString(), sourceCommit(l.tree.root))
+      const clarity = measure ? await measure({ index: l.index, report: l.report }) : undefined
+      const b = makeBaseline(l.report, new Date().toISOString(), sourceCommit(l.tree.root), clarity)
       const file = writeBaseline(governanceDir(modelRoot, l.project), b)
       cache.delete(l.project)
-      return { file: path.relative(opts.root, file), violations: b.violations.length, cyclicity: b.cyclicity, commit: b.commit }
+      return { file: path.relative(opts.root, file), violations: b.violations.length, cyclicity: b.cyclicity, commit: b.commit, clarity }
     },
   }
 }

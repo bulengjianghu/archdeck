@@ -1,0 +1,173 @@
+# 草图（人拥有）：挂在「state.desk.edit」下的一层，架构师的意图，AI 按它展开各轮（ADR-0023、ADR-0025）
+sketch:
+  id: desk-state
+  mount: state.desk.edit
+  lifetime: until-implemented
+  modules:
+    - id: state.desk.edit.changes
+      name: AI 回合与撤回
+      kind: component
+    - id: state.desk.edit.dialogue
+      name: 对话会话
+      kind: component
+    - id: state.desk.edit.session
+      name: 编辑会话
+    - id: state.desk.edit.derive
+      name: 编辑会话的派生
+    - id: state.desk.edit.commands
+      name: 编辑操作
+    - id: state.desk.edit.save
+      name: 草图写回同步
+  relations:
+    - id: rel.ch.approval-review
+      from: state.desk.edit.changes
+      to: model.review
+      type: queries
+    - id: rel.ch.session-model
+      from: state.desk.edit.changes
+      to: model.intent.changes
+      type: queries
+    - id: rel.ch.session-apply
+      from: state.desk.edit.changes
+      to: state.desk.edit.session
+      type: commands
+    - id: rel.ch.session-locate
+      from: state.desk.edit.changes
+      to: model.intent.edit.locate
+      type: queries
+    - id: rel.ch.session-grid
+      from: state.desk.edit.changes
+      to: model.intent.edit.layout
+      type: queries
+    - id: rel.ch.session-place
+      from: state.desk.edit.changes
+      to: state.layout.sketch
+      type: queries
+    - id: rel.ch.approval-check
+      from: state.desk.edit.changes
+      to: model.intent.check
+      type: queries
+    - id: rel.dl.session-model
+      from: state.desk.edit.dialogue
+      to: model.review.dialogue
+      type: queries
+    - id: rel.v4.sketch-commands
+      from: present.sketch.canvas
+      to: state.desk.edit.commands
+      type: commands
+    - id: rel.v4.elements-commands
+      from: present.sketch.elements
+      to: state.desk.edit.commands
+      type: commands
+    - id: rel.v4.dialogs-commands
+      from: present.sketch.dialogs
+      to: state.desk.edit.commands
+      type: commands
+    - id: rel.v4.tree-commands
+      from: present.sketch.tree
+      to: state.desk.edit.commands
+      type: commands
+    - id: rel.v4.panel-commands
+      from: present.panel.sketch
+      to: state.desk.edit.commands
+      type: commands
+    - id: rel.ed.bar-commands
+      from: present.version.actions
+      to: state.desk.edit.commands
+      type: commands
+    - id: rel.v4.version-crumbs
+      from: present.version.identity
+      to: state.desk.edit.commands
+      type: commands
+    - id: rel.v4.compare-commands
+      from: present.version.compare
+      to: state.desk.edit.commands
+      type: commands
+    - id: rel.v4.new-design-commands
+      from: present.version.new-design
+      to: state.desk.edit.commands
+      type: commands
+    - id: rel.ed.desk-view-commands
+      from: present.desk-view
+      to: state.desk.edit.commands
+      type: commands
+    - id: rel.ed.commands-session
+      from: state.desk.edit.commands
+      to: state.desk.edit.session
+      type: commands
+    - id: rel.ed.commands-mode
+      from: state.desk.edit.commands
+      to: state.transition.edit
+      type: queries
+    - id: rel.ed.commands-dispatch
+      from: state.desk.edit.commands
+      to: state.desk.actions
+      type: commands
+    - id: rel.ed.commands-save
+      from: state.desk.edit.commands
+      to: state.desk.edit.save
+      type: commands
+    - id: rel.ed.commands-derive
+      from: state.desk.edit.commands
+      to: state.desk.edit.derive
+      type: queries
+    - id: rel.ed.save-session
+      from: state.desk.edit.save
+      to: state.desk.edit.session
+      type: commands
+    - id: rel.ed.derive-session
+      from: state.desk.edit.derive
+      to: state.desk.edit.session
+      type: queries
+    - id: rel.ed.reload-edit
+      from: state.desk.actions
+      to: state.desk.edit.commands
+      type: commands
+    - id: rel.ed.session-apply
+      from: state.desk.edit.session
+      to: model.intent.edit
+      type: queries
+    - id: rel.ed.commands-preview
+      from: state.desk.edit.commands
+      to: model.intent.edit
+      type: queries
+    - id: rel.ed.commands-load
+      from: state.desk.edit.commands
+      to: model.pipeline.loader
+      type: queries
+    - id: rel.ed.derive-validate
+      from: state.desk.edit.derive
+      to: model.intent.validate
+      type: queries
+    - id: rel.ed.derive-check
+      from: state.desk.edit.derive
+      to: model.intent.check
+      type: queries
+    - id: rel.ed.derive-load
+      from: state.desk.edit.derive
+      to: model
+      type: queries
+    - id: rel.ed.derive-edit
+      from: state.desk.edit.derive
+      to: model.intent.edit
+      type: queries
+    - id: rel.ed.commands-check
+      from: state.desk.edit.commands
+      to: model.intent.check
+      type: queries
+    - id: rel.ed.save-writer
+      from: state.desk.edit.save
+      to: access.writer.sketch
+      type: commands
+    - id: rel.v4.commands-sketch-layout
+      from: state.desk.edit.commands
+      to: state.layout.sketch
+      type: queries
+    - id: rel.v4.derive-sketch-layout
+      from: state.desk.edit.derive
+      to: state.layout.sketch
+      type: queries
+    - id: rel.v4.save-layout
+      from: state.desk.edit.save
+      to: model.intent.edit.layout
+      type: queries

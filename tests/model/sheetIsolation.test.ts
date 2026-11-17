@@ -25,12 +25,14 @@ import {
   type RawFile,
   type SketchSet,
 } from '../../src/model'
+import { FROZEN_MODEL_ROOT, SELF } from '../fixtures/frozen'
 
 const root = path.resolve(import.meta.dirname, '../..')
 const fixture = path.join(root, 'tests/fixtures/c23')
 
 function realDesign() {
-  const dir = path.join(root, 'model/h5p-arch-desk')
+  // L54：冻结的自描述（快照 a40e35d2，已在 sketch-editor2 实现之后）
+  const dir = path.join(FROZEN_MODEL_ROOT, SELF)
   const read = (d: string): RawFile[] =>
     fs.readdirSync(d, { withFileTypes: true }).flatMap(e => {
       const p = path.join(d, e.name)

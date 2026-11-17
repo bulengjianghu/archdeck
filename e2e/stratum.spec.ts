@@ -1,7 +1,7 @@
 /**
  * 草图里指定层（第二十一轮波 4 T4.R，DL-44，ADR-0063 修订节）：DeskState（state.desk）声明了分层——
  * AI 加一个框并用 setStratum 指定层，认可不再被「不属于任何一层」拦；人在选中面板的「层」字段指定同样解开。
- * 临时设计挂在真实的 model/h5p-arch-desk/designs/ 下，结束后删掉并撤销指纹与拦截记录里的痕迹。
+ * 临时设计挂在本轮临时模型根目录的 h5p-arch-desk/（ADR-0077）designs/ 下，结束后删掉并撤销指纹与拦截记录里的痕迹。
  */
 import fs from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'

@@ -3,8 +3,9 @@
  * 隐藏外部引用 → 合并两个 → 拖位置 →
  * 连关系 → 父模块原则 → 保存 → 文件含 mount / abstraction / layout / from → 刷新原样 → 面板两个核验数；根草图的层带与移入；
  * 持久草图（骨架）打开即草图画布，退出回到进入前的版本。
- * 设计目录建在真实的 model/h5p-arch-desk/designs/ 下，结束后删掉；指纹 owned.json 与拦截记录 ledger.jsonl 结束后恢复。
+ * 设计目录建在本轮临时模型根目录的 h5p-arch-desk/（ADR-0077）designs/ 下，结束后删掉；指纹 owned.json 与拦截记录 ledger.jsonl 结束后恢复。
  */
+import { modelDir } from './modelRoot'
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -24,7 +25,7 @@ import {
   closeNav,
 } from './helpers'
 
-const PROJECT = path.resolve(import.meta.dirname, '../model/h5p-arch-desk')
+const PROJECT = modelDir('h5p-arch-desk')
 const GOV = path.join(PROJECT, 'governance')
 const OWNED = path.join(GOV, 'owned.json')
 const LEDGER = path.join(GOV, 'ledger.jsonl')

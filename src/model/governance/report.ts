@@ -5,6 +5,7 @@ import { stratumByKey } from '../names'
 import { RULE_LABELS, moduleName } from '../names'
 import { moduleEntry, type LocalSource, type SourceOwnership } from '../source'
 import type { Issue, ModelIndex } from '../types'
+import type { ClarityCounts } from './clarity'
 import { assemblyFacts, confirmImplementers, confirmRelations, heritageFacts, implementerReason, implementerWarns, liftDeps, undescribedDeps, unconfirmedCode, unconfirmedReason, unconfirmedWarns } from './facts'
 import { portIssues } from './ports'
 import { cyclicityOf, fileCycles, moduleCycles } from './cycles'
@@ -174,7 +175,7 @@ export function governanceReport(
 export const gateIssues = (report: GovernanceReport): Issue[] => report.issues.filter(i => i.code === 'rule.new' || i.code === 'cycle.grew')
 
 /** U7：由当前报告生成基线 */
-export function makeBaseline(report: GovernanceReport, createdAt: string, commit?: string): Baseline {
+export function makeBaseline(report: GovernanceReport, createdAt: string, commit?: string, clarity?: ClarityCounts): Baseline {
   return {
     createdAt,
     ...(commit ? { commit } : {}),
@@ -183,5 +184,6 @@ export function makeBaseline(report: GovernanceReport, createdAt: string, commit
       .map(v => v.key)
       .sort(),
     cyclicity: report.cyclicity,
+    ...(clarity ? { clarity } : {}),
   }
 }

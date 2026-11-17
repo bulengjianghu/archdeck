@@ -16,12 +16,16 @@ import { SideHost as NavTree, sideTab } from '../components/sideHost'
 import Panel from '../../src/components/panel/Panel.vue'
 import SourceView from '../../src/components/source/SourceView.vue'
 import { assignFiles, sourceIssues, type RawFile, type SourcePayload } from '../../src/model'
+import { FROZEN_MODEL_ROOT, SELF, frozenEnv, frozenSourceRoot } from '../fixtures/frozen'
 
 const ROOT = path.resolve(import.meta.dirname, '../..')
-const MODEL = path.join(ROOT, 'model')
+const LIVE = path.join(ROOT, 'model')
+// L54：本项目读冻结的描述与源码（被描述的自己改了架构，这里的断言不跟着变）；其他项目读 model/
+const MODEL_OF = (project: string) => (project === SELF ? FROZEN_MODEL_ROOT : LIVE)
+const ENV_OF = (project: string) => (project === SELF ? frozenEnv([SELF]) : process.env)
 
 function nodeFetcher(project: string): SourceFetcher {
-  const tree = () => readSourceTree(MODEL, project, ROOT) as SourcePayload
+  const tree = () => readSourceTree(MODEL_OF(project), project, ROOT, ENV_OF(project)) as SourcePayload
   return {
     tree: async () => tree(),
     file: async p => {
@@ -53,7 +57,7 @@ const expand = async (panel: ReturnType<typeof mount>, title: string) => {
 async function open(project: string, url = `/p/${project}`, extra: RawFile[] = []) {
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/p/:project', component: { render: () => null } }] })
   await router.push(url)
-  const p = readProject(MODEL, project, ROOT)!
+  const p = readProject(MODEL_OF(project), project, ROOT)!
   const desk = createDeskState(async () => ({ ...p, files: [...p.files, ...extra] }), { project, source: nodeFetcher(project) })
   desk.attachRouter(router)
   await desk.init()
@@ -73,7 +77,8 @@ describe('§6.4 源代码验收', () => {
     const { nav, tab, fileRow } = await open('h5p-arch-desk')
     await tab('文件').trigger('click')
     await settle()
-    expect(nav.find('.file-tree').text()).toContain(ROOT)
+    // 文件页签写源码根目录（冻结的本包源码，L54）
+    expect(nav.find('.file-tree').text()).toContain(frozenSourceRoot(SELF))
     expect(nav.findAll('.row.dir').some(r => r.attributes('data-dir') === 'src')).toBe(true)
     expect(fileRow('package.json')).toBeTruthy()
     // G18：docs/、model/、tests/ 内部全部忽略，目录本身也标为已忽略；src/ 不是
@@ -175,11 +180,11 @@ describe('§6.4 源代码验收', () => {
     expect(desk.allIssues.value.filter(i => i.code === 'source.conflict').map(i => i.message)).toEqual([expect.stringContaining('FileTree.vue')])
 
     // 不写忽略清单时，文档等文件都是未归属（页面与 lint 用同一套 sourceIssues）
-    const p = readProject(MODEL, 'h5p-arch-desk', ROOT)!
+    const p = readProject(FROZEN_MODEL_ROOT, SELF, ROOT)!
     const files = p.files.filter(f => f.path !== 'source-ignore.yaml')
     const bare = await open('h5p-arch-desk', '/p/h5p-arch-desk')
     const { index } = (await import('../../src/model')).loadModel(files)
-    const tree = readSourceTree(MODEL, 'h5p-arch-desk', ROOT)
+    const tree = readSourceTree(FROZEN_MODEL_ROOT, SELF, ROOT, frozenEnv([SELF]))
     if (tree?.status !== 'local') throw new Error('本包源码应在本地')
     const lintIssues = sourceIssues(index, assignFiles(index, tree.files, index.model.sourceIgnore), tree)
     expect(lintIssues.some(i => i.code === 'source.unowned' && i.message.includes('docs/README.md'))).toBe(true)
