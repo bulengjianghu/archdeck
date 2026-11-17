@@ -10,6 +10,7 @@ import type { SketchChange } from '../intent/check'
 import { CHANGE_KIND_LABELS, type ChangeKind, type ModelIndex } from '../types'
 import { changeItems, type ChangeItem } from './items'
 import { activeNumbers, type ChangeAuthor, type ChangeTable } from './numbering'
+import { taskLanding, TASK_LANDINGS, type CodeEvidence, type LandingFacts, type OwnerDuty, type TaskLanding } from './landing'
 
 /** 一项的状态：✓（偏差消失）/ 待做（还在）/ 不核验（核验比不到的改动，由评审看） */
 export type TaskState = 'done' | 'todo' | 'unchecked'
@@ -45,6 +46,16 @@ export interface TaskRow {
   criteria: TaskCriterion[]
   /** 待做：还在的偏差 */
   remaining: { key: string; code: string; message: string }[]
+  /** DL-85（A/B 接缝）：落点——改代码 / 改说明 / 人来做 */
+  landing: TaskLanding
+  /** 为什么落在这一组 */
+  landingReason: string
+  /** 人拥有文件里要改的部分 */
+  owner: OwnerDuty[]
+  /** code 组：关系的代码证据（必要条件） */
+  evidence: CodeEvidence[]
+  /** 工具查不了、需要人看或测试证明的 */
+  manual: string[]
 }
 
 export interface TaskList {
@@ -61,6 +72,8 @@ export interface TaskList {
   /** 归不到任何改动项的偏差（DL-36） */
   unmatched: { key: string; code: string; message: string; reason: string }[]
   counts: Record<TaskState, number> & { unmatched: number }
+  /** DL-85：各落点的项数 */
+  landings: Record<TaskLanding, number>
 }
 
 export interface TaskInput {
@@ -75,6 +88,10 @@ export interface TaskInput {
   table: ChangeTable
   /** 设计各张草图对当前版本的核验（X4，带基线以查「删掉的仍在」，带认可的偏差） */
   checks: readonly SketchCheck[]
+  /** DL-85：当前版本（文字字段比对、骨架名称归属） */
+  current?: ModelIndex
+  /** DL-85：代码事实（关系的证实状态）；不可得时为 null / 不给 */
+  facts?: LandingFacts | null
 }
 
 /** 相对当前版本比得到的结构字段（X17：文字只参与相对基线） */
@@ -162,6 +179,7 @@ export function taskList(i: TaskInput): TaskList {
     const mine = open.filter(d => owner.get(d) === item)
     const criteria = item.parts.map(criterion).filter((x): x is TaskCriterion => !!x)
     const state: TaskState = mine.length ? 'todo' : criteria.length ? 'done' : 'unchecked'
+    const land = taskLanding(item, { sketches: i.sketches, ...(i.current ? { current: i.current } : {}), ...(i.facts !== undefined ? { facts: i.facts } : {}) })
     return {
       n: rec?.n ?? null,
       key: item.key,
@@ -174,6 +192,11 @@ export function taskList(i: TaskInput): TaskList {
       state,
       criteria: criteria.length ? criteria : [{ text: uncheckedText(item), codes: [] }],
       remaining: mine.map(d => ({ key: d.key, code: d.code, message: d.message })),
+      landing: land.landing,
+      landingReason: land.reason,
+      owner: land.owner,
+      evidence: land.evidence,
+      manual: land.manual,
     }
   })
   // DL-46：待做在前、不核验其次、✓ 留在最后；同一态内按号
@@ -188,7 +211,8 @@ export function taskList(i: TaskInput): TaskList {
     }))
   const counts = { done: 0, todo: 0, unchecked: 0, unmatched: unmatched.length }
   for (const r of rows) counts[r.state]++
-  return { design: i.design, name: i.name ?? i.design, status: i.status, ...headOf(i), rows, unmatched, counts }
+  const landings = Object.fromEntries(TASK_LANDINGS.map(l => [l, rows.filter(r => r.landing === l).length])) as Record<TaskLanding, number>
+  return { design: i.design, name: i.name ?? i.design, status: i.status, ...headOf(i), rows, unmatched, counts, landings }
 }
 
 /** DL-37：给写代码的 agent 的 Markdown（复制）；与返工清单（AG-4）区分：这是「把代码改到草图那样」 */

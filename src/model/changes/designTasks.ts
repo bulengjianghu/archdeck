@@ -21,7 +21,7 @@ export function designTaskList(i: DesignTaskInput): TaskList {
   const checks = checkSketches(current, designEntities(i.sketches, i.design), new Map([[i.design, accepted]]), new Map([[i.design, i.baseline]])).filter(
     c => c.design === i.design,
   )
-  return taskList({ ...rest, checks })
+  return taskList({ ...rest, current, checks })
 }
 
 /** 复制给 agent / 导出 Markdown 的那一份（与 `npm run arch -- tasks <设计>` 逐字相同） */
