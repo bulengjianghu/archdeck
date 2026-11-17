@@ -11,6 +11,8 @@ import type { SketchSet } from '../intent/types'
 import { ROLES_FILE, ROOT_MOUNT, STRATA_FILE, type ModelIndex } from '../types'
 import type { ChangeItem } from './items'
 import { locateAll } from '../intent/edit/locate'
+import { inSkeleton, strataHome, SKELETON_FILE } from '../intent/promotion'
+export { inSkeleton, strataHome, SKELETON_FILE }
 
 export type TaskLanding = 'code' | 'describe' | 'owner'
 
@@ -72,7 +74,6 @@ export interface TaskLandingInfo {
   manual: string[]
 }
 
-export const SKELETON_FILE = 'intent/skeleton.yaml'
 
 /** 文字字段：只改这些的修改项落在 describe */
 export const TEXT_LANDING_FIELDS: ReadonlySet<string> = new Set([
@@ -101,18 +102,6 @@ const relName = (ctx: LandingContext, id: string): string => {
     .find(r => r.id === id)
   const nm = (m: string) => ctx.current?.modules.get(m)?.name ?? m
   return d ? `${nm(d.from)} → ${nm(d.to)}` : id
-}
-
-/** 模块的定义在人拥有的骨架里（第二级名称属人的意图） */
-export const inSkeleton = (index: ModelIndex | undefined, id: string): boolean => index?.modules.get(id)?.src.file === SKELETON_FILE
-
-/** 一节分层现在住在哪个人拥有的文件：当前版本里它的出处；没有时根与有骨架晋升的写骨架，其余写 intent/strata.yaml */
-export function strataHome(ctx: Pick<LandingContext, 'current' | 'sketches'>, parent: string): string {
-  const pid = parent === ROOT_MOUNT ? ctx.current?.rootId ?? parent : parent
-  const file = ctx.current?.strata.get(pid)?.[0]?.src.file
-  if (file === SKELETON_FILE || file === STRATA_FILE) return file
-  const host = Object.values(ctx.sketches).find(d => d.strata && parent in d.strata)
-  return parent === ROOT_MOUNT || host?.supersedes === 'skeleton' ? SKELETON_FILE : STRATA_FILE
 }
 
 /** 草图里一条关系在当前版本里的对应：同 ID，或两端与类型相同的那一条 */

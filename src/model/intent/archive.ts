@@ -185,6 +185,8 @@ export interface ArchivePreview {
   reason?: string
   /** X48：晋升合并——每个被替换的持久草图，按 ID 保留了哪些模块的哪些字段 */
   promotion?: PromotionSummary[]
+  /** X50：将写进人拥有的意图文件的每一处（分层、角色、骨架名称；去重的分层） */
+  intent?: { file: string; what: string }[]
   /** X49：晋升前后当前版本 lint:model 的问题数（三关的另两关过了才算，同棘轮） */
   lint?: LintDelta
   /** lint 没算或算不了的原因 */
@@ -257,6 +259,7 @@ export function archivePreviewText(p: ArchivePreview): string {
     gapLine(p.gap),
     `确认记录 ${p.covered.length} 个模块`,
     ...(p.promotion ?? []).map(x => `晋升合并 ${x.target} → ${x.file}：按 ID 保留了 ${x.modules} 个模块的 ${x.fields} 处字段${x.notes?.length ? `；${x.notes.join('；')}` : ''}`),
+    ...(p.intent ?? []).map(x => `写意图 ${x.file}：${x.what}`),
     ...(p.lint ? [`${p.lint.grew ? '⚠ ' : ''}${lintLine(p.lint)}`] : p.lintNote ? [`lint 对比：${p.lintNote}`] : []),
   ]
   if (p.reason) out.push(`不能归档：${p.reason}`)

@@ -36,6 +36,8 @@
  *   凡是取设计的命令（tasks、sketch-check、sketch list|preview|archive、classify）都可写位置参数或 --design <设计>，没给 --project 时按设计推出项目。
  *   sketch list <设计>            设计的各张草图（挂载点、文件、是否需要初始布局）
  *   sketch preview <设计>         归档预览（DL-50）：三关、估与实际、晋升合并保留了什么（X48）、lint:model 前后（X49），不写
+ *   sketch early <设计> [--apply|--revert]  提前生效（X50，只由人执行）：把认可草图里的分层、角色、骨架名称先写进人拥有的意图文件并登记；
+ *                                 缺省只预览，--revert 按记录还原；重复执行是空操作
  *   sketch archive <设计>         归档 / 晋升（X3、X48）：三关都过才执行；晋升与持久草图合并（草图写了的覆盖、没写的按 ID 保留）
  *   classify [--design <设计> [--revision <轮次|sketch>] | --all-designs] [--core-only] [--override <文件>] [--write]
  *                                 未分类（calls）关系的查询 / 委托建议（ADR-0029 §5）：关系、两端、建议类型、置信度与依据；
@@ -314,8 +316,24 @@ function run(): number {
         else console.log(archivePreviewText(pv))
         return 0
       }
+      if (rest[0] === 'early' && design) {
+        // X50：提前生效（只由人执行）：缺省预览，--apply 写，--revert 撤回
+        const action = flags.has('apply') ? 'apply' : flags.has('revert') ? 'revert' : 'preview'
+        const r = svc.sketchEarly(project, design, action)
+        if (asJson) console.log(JSON.stringify(r, null, 2))
+        else if ('plan' in r && r.plan) {
+          console.log(r.active ? `提前生效中（${r.active.at}）：${r.active.what.join('；')}` : '没有生效中的提前生效')
+          console.log(r.plan.edits.length ? r.plan.edits.map(e => `将写 ${e.file}：${e.what}`).join('\n') : '没有要写的（意图文件已与草图一致）')
+        } else if ('result' in r && r.result)
+          console.log(
+            r.result.noop
+              ? '空操作：没有要写或要撤回的'
+              : `${action === 'apply' ? '已提前生效' : '已撤回提前生效'}：${r.result.files.join('、')}（指纹已登记）`,
+          )
+        return 0
+      }
       if (rest[0] !== 'archive' || !design)
-        throw new ServiceError('用法：npm run arch -- sketch archive|preview|list <设计>（或 --design <设计>；项目按设计推出）')
+        throw new ServiceError('用法：npm run arch -- sketch archive|preview|list|early <设计> [--apply|--revert]（或 --design <设计>；项目按设计推出）')
       const r = svc.sketchArchive(project, design)
       if (asJson) console.log(JSON.stringify(r, null, 2))
       else {

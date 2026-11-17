@@ -7,7 +7,11 @@
  * 输出是「往草图文档里补什么、删什么」的一组补丁（路径相对草图文件的 YAML 根），由接入层按补丁写 YAML 文档（保留草图的格式与注释）。纯函数。
  */
 import { prefixMap, sketchLineage, unmapId } from './lineage'
-import { ROOT_MOUNT, type ModelIndex, type ModuleDef, type SketchDef, type StratumDef } from '../types'
+import { ROOT_MOUNT, STRATA_FILE, type ModelIndex, type ModuleDef, type SketchDef, type StratumDef } from '../types'
+import type { SketchSet } from './types'
+
+export const SKELETON_FILE = 'intent/skeleton.yaml'
+
 
 export type YamlPath = (string | number)[]
 
@@ -188,3 +192,16 @@ export function applyPromotion(raw: { sketch: SketchDef }, patch: PromotionPatch
   for (const d of patch.drop) dropAt(d)
   return out as unknown as { sketch: SketchDef }
 }
+
+/** 模块的定义在人拥有的骨架里（第二级名称属人的意图） */
+export const inSkeleton = (index: ModelIndex | undefined, id: string): boolean => index?.modules.get(id)?.src.file === SKELETON_FILE
+
+/** 一节分层现在住在哪个人拥有的文件：当前版本里它的出处；没有时根与有骨架晋升的写骨架，其余写 intent/strata.yaml */
+export function strataHome(ctx: { current?: ModelIndex; sketches: SketchSet }, parent: string): string {
+  const pid = parent === ROOT_MOUNT ? ctx.current?.rootId ?? parent : parent
+  const file = ctx.current?.strata.get(pid)?.[0]?.src.file
+  if (file === SKELETON_FILE || file === STRATA_FILE) return file
+  const host = Object.values(ctx.sketches).find(d => d.strata && parent in d.strata)
+  return parent === ROOT_MOUNT || host?.supersedes === 'skeleton' ? SKELETON_FILE : STRATA_FILE
+}
+

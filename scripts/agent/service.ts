@@ -84,7 +84,7 @@ import {
   type SketchFileRef,
 } from '../../vite/readModelDir'
 import { readModelAt } from '../../vite/readGit'
-import { archiveDesign, archivePreview, WriteError } from '../../vite/writeModel'
+import { activeEarly, applyEarly, archiveDesign, archivePreview, earlyPlan, revertEarly, WriteError } from '../../vite/writeModel'
 import { exportsResolver, readSourceTree } from '../../vite/readSource'
 import { createResolver, readCodeDeps, resolveImport } from '../../vite/readDeps'
 import { historyOptions, readSourceHistory } from '../../vite/readHistory'
@@ -819,6 +819,23 @@ export function createService(opts: ServiceOptions) {
         const r = archiveDesign(modelRoot, project, design, opts.root, archiveOpts(project))
         cache.delete(project)
         return { project, ...r }
+      } catch (e) {
+        if (e instanceof WriteError) throw new ServiceError(e.message)
+        throw e
+      }
+    },
+
+    /**
+     * X50：提前生效——只由人执行（与页面「提前生效」同一函数）。preview 只列将写的；apply 写意图文件、登记指纹、ledger 记 early；revert 按记录还原
+     */
+    sketchEarly(p: string | undefined, design: string, action: 'preview' | 'apply' | 'revert') {
+      const project = projectOfDesign(p, design)
+      try {
+        if (action === 'preview')
+          return { project, action, plan: earlyPlan(modelRoot, project, design, opts.root), active: activeEarly(modelRoot, project, design) }
+        const r = action === 'apply' ? applyEarly(modelRoot, project, design, opts.root, 'cli') : revertEarly(modelRoot, project, design, 'cli')
+        cache.delete(project)
+        return { project, action, result: r }
       } catch (e) {
         if (e instanceof WriteError) throw new ServiceError(e.message)
         throw e

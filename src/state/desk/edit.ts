@@ -38,6 +38,7 @@ import { createDerive } from './edit/derive'
 import { createSaveSync } from './edit/save'
 import { AI_BUSY, createCommands, holdSession, type PayloadSketch } from './edit/commands/commands'
 import { createApproval } from './edit/commands/approval'
+import { createEarly } from './edit/commands/early'
 import { createChanges } from './edit/commands/changes'
 import { checklist, unassignedOf, type HandoffEntry } from './edit/checklist'
 
@@ -204,6 +205,8 @@ export function createEdit(i: EditInputs) {
     codeFacts: () => i.codeFacts?.() ?? null,
     brief: () => i.brief?.(),
   })
+  /** X50：提前生效（任务单「人来做」一组的动作，人点了才写） */
+  const early = createEarly({ design: target?.kind === 'design' ? target.design : null, writer: i.writer, reload: i.reload })
   /** 当前张里的条目（面板显示草图写了的字段；不在本张里的为 undefined——引用节点或属于别的草图） */
   const lookup = {
     module: (id: string) => (derive.sketch.value ? locate(derive.sketch.value, id)?.node : undefined),
@@ -392,6 +395,7 @@ export function createEdit(i: EditInputs) {
     changes,
     /** TK-1–TK-4：认可、回到起草、放弃与任务单 */
     approval,
+    early,
     /** T2.5：各层借来的起点（画布据此在起点算好时再适应一次） */
     seeds,
     /** 画布只读：设计已锁定（DL-34）或 AI 回合中（DA-6） */

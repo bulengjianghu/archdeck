@@ -42,7 +42,7 @@ export function summarizeLedger(entries: readonly LedgerEntry[]): LedgerSummary 
     } else if (e.tool === 'reviewed') s.reviewedWrites++
     else if (e.tool === 'sketch') s.sketchWrites++
     else if (e.tool === 'roles') s.roleWrites++
-    else {
+    else if (e.tool === 'rescan') {
       s.rescans++
       const point = { at: e.at, violations: e.violations, cyclicity: e.cyclicity }
       s.first ??= point

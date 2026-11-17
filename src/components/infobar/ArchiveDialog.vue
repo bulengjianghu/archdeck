@@ -40,7 +40,7 @@ onMounted(async () => {
     <div class="box">
       <h3>归档设计「{{ desk.versions.design.value?.name }}」</h3>
       <p class="lead">
-        归档一个动作做三件事：状态改「已实现」，草图覆盖的模块写入确认记录（指纹取此刻的当前版本），声明替换的草图与持久草图合并（草图写了的覆盖，没写的保留）。草图、对话、设计说明原样留在设计里。
+        归档一个动作做三件事：状态改「已实现」，草图覆盖的模块写入确认记录（指纹取此刻的当前版本），声明替换的草图与持久草图合并（草图写了的覆盖，没写的保留），草图里人的意图（分层、角色、骨架名称）写进意图文件并登记。草图、对话、设计说明原样留在设计里。
       </p>
       <p v-if="!p" class="muted">{{ a.archiveBlocked.value }}</p>
       <template v-else>
@@ -78,6 +78,13 @@ onMounted(async () => {
               ><br /><span class="muted">{{ n }}</span></template
             >
           </p>
+          <!-- X50：人的意图（分层、角色、骨架名称）一并写进意图文件并登记——确认归档即写，不再另跑登记命令 -->
+          <template v-if="p.intent?.length">
+            <p data-testid="archive-intent-head">写进人拥有的意图文件（{{ p.intent.length }} 处，写后自动登记）：</p>
+            <ul class="groups" data-testid="archive-intent">
+              <li v-for="(x, k) in p.intent" :key="k">{{ x.file }}：{{ x.what }}</li>
+            </ul>
+          </template>
         </section>
         <!-- X49：晋升前后的 lint:model 问题数；增加标红，人看过再确认（不拦归档） -->
         <section v-if="p.lint || p.lintNote" data-testid="archive-lint">

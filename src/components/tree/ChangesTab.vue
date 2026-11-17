@@ -34,6 +34,22 @@ function jump(it: CheckItem) {
   else if (it.kind === 'handoff') desk.workspace.dispatch({ type: 'activate', id: 'dlg' })
 }
 const approval = desk.edit.approval
+/** X50：提前生效（人来做一组的动作） */
+const early = desk.edit.early
+const earlyOpen = ref(false)
+async function openEarly() {
+  await early.refresh()
+  earlyOpen.value = true
+}
+async function confirmEarly() {
+  const r = await early.apply()
+  if (r.ok) earlyOpen.value = false
+}
+watch(
+  () => approval.taskMode.value,
+  on => void (on && early.available && early.refresh()),
+  { immediate: true },
+)
 const taskMode = computed(() => approval.taskMode.value)
 const tasks = computed(() => approval.tasks.value)
 const rowOf = computed(() => new Map((tasks.value?.rows ?? []).filter(r => r.n !== null && !r.provisional).map(r => [r.n!, r])))
@@ -154,6 +170,36 @@ watch(
           <button data-testid="export-tasks" title="导出任务单 Markdown；与 npm run arch -- tasks 逐字相同" @click="exportMarkdown">导出 Markdown</button>
         </div>
       </div>
+      <!-- X50：「人来做」一组的提前生效——先看将写的每一处，人确认才写；生效中可撤回 -->
+      <div v-if="taskMode && tasks && early.available && (tasks.landings.owner || early.state.value?.active)" class="early" data-testid="task-early">
+        <template v-if="early.state.value?.active">
+          <span class="early-on" data-testid="early-active" :title="early.state.value.active.what.join('\n')"
+            >意图已先行（{{ early.state.value.active.at.slice(0, 10) }}，{{ early.state.value.active.what.length }} 处）：代码还没跟上的显示为「待实现」</span
+          >
+          <button data-testid="early-revert" :disabled="early.busy.value" @click="early.revert()">撤回提前生效</button>
+        </template>
+        <template v-if="earlyOpen && early.state.value">
+          <p class="muted">提前生效会把下面这些写进人拥有的意图文件并登记（归档时不再重复写）：</p>
+          <ul class="early-plan">
+            <li v-for="(x, k) in early.state.value.plan" :key="k">{{ x.file }}：{{ x.what }}</li>
+          </ul>
+          <p v-if="!early.state.value.plan.length" class="muted">意图文件已与草图一致，没有要写的。</p>
+          <button data-testid="early-confirm" class="ok" :disabled="early.busy.value || !early.state.value.plan.length" @click="confirmEarly">
+            确认提前生效
+          </button>
+          <button @click="earlyOpen = false">取消</button>
+        </template>
+        <button
+          v-else-if="!early.state.value?.active"
+          data-testid="early-open"
+          :disabled="early.busy.value"
+          title="实施中需要新的分层、角色先生效（如测试依赖它）时由人点"
+          @click="openEarly"
+        >
+          提前生效…
+        </button>
+        <span v-if="early.error.value" class="bad">{{ early.error.value }}</span>
+      </div>
       <!-- DL-50：三关（归档条件），随描述与文件变化重算 -->
       <p v-if="taskMode && gates" class="gates" data-testid="task-gates">
         <span v-for="g in gates.gates" :key="g.key" :class="g.skipped ? 'skip' : g.ok ? 'ok' : 'bad'" :data-gate="g.key" :title="g.detail"
@@ -246,6 +292,23 @@ watch(
 </template>
 
 <style scoped>
+.early {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: center;
+  margin: 4px 0;
+}
+
+.early-on {
+  color: var(--accent);
+}
+
+.early-plan {
+  margin: 2px 0;
+  padding-left: 16px;
+}
+
 .landing {
   flex: none;
   padding: 0 5px;

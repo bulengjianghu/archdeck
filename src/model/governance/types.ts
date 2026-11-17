@@ -85,6 +85,8 @@ export type LedgerEntry =
   | { at: string; tool: 'sketch'; origin: 'page' | 'cli'; file: string; design?: string; created?: boolean; removed?: boolean; renamedFrom?: string }
   /** U11、M16：在 intent/roles.yaml 认可一个模块的角色（ADR-0027） */
   | { at: string; tool: 'roles'; origin: 'page' | 'cli'; file: string; module: string; role: ModuleRole }
+  /** X50：提前生效 / 撤回 / 归档时写人的意图（写之前的全文存在 governance/early/<设计>.json，供撤回） */
+  | { at: string; tool: 'early' | 'early-revert' | 'archive-intent'; origin: 'page' | 'cli' | 'archive'; design: string; files: string[] }
 
 /** 开发态端点 source/<项目>/facts.json 的内容（K8） */
 export interface FactsPayload {
