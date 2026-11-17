@@ -83,7 +83,7 @@ npm run build         # ~21s
 
 - **E2E 端口**：每个 worktree 各用各的高位端口（如 5671，缺省 5393）；E2E 不复用端口上已有的服务（它读的不是本轮的副本），端口被占即报错，换 `E2E_PORT`。手动看页面同理：`npx vite --port <端口> --strictPort`。
 - **E2E 不写工作树**（ADR-0077）：每次运行复制出一个临时模型根目录（系统临时目录下 `h5p-arch-desk-e2e-*`，本项目用冻结快照 `tests/fixtures/frozen/`，其余项目复制 `model/`），开发服务器读写它，整轮结束删掉；跑 E2E 期间 `model/` 与走查页面看到的内容不变。单测里要写的用例同样复制到临时目录。
-- **测试读冻结的夹具**（L54）：依赖自描述结构的单测与 E2E 读 `tests/fixtures/frozen/<日期>/`，源码按副本的 `source.commit` 用 `git archive` 取出（缓存在系统临时目录）。改自描述不需要改测试；L30 上限量的是夹具，上升就是布局代码的回退。当前描述的清晰度记在治理基线（L53），`lint:model` 报 `clarity.grew` 提醒时由人看图、`arch baseline` 推进。
+- **测试读冻结的夹具**（L54）：依赖自描述结构的单测与 E2E 读 `tests/fixtures/frozen/<日期>/`，源码按副本的 `source.commit` 检出一份借对象库的克隆（带历史，缓存在系统临时目录；E2E 每轮另有私有副本可写）。改自描述不需要改测试；L30 上限量的是夹具，上升就是布局代码的回退。当前描述的清晰度记在治理基线（L53），`lint:model` 报 `clarity.grew` 提醒时由人看图、`arch baseline` 推进。
 - **走查服务在终端常驻**：给负责人走查的服务（如 5720）开在终端标签里（`npx vite --port <走查端口> --strictPort`，带上面两个环境变量），不挂在会话的预览上——会话或应用退出会把它一起停掉。`.claude/launch.json` 只放开发端口。服务停了页面顶上会出「架构台服务没有响应」（DL-95）。
 - **不并发混跑**：单测与 lint:model 读 `model/`，同一个 worktree 里改描述时不要同时跑；跑完 `git status` 应当干净。
 - **超时预算（实测定，2026-10-28，本机）**：单测单个用例 20s（`vite.config.ts` testTimeout；最重的是 acceptance 里 h5player 全树 TS 解析 ~4.5s，全量并发下会拉伸，默认 5s 曾被挤爆误报超时）；E2E 单个用例 60s、断言 10s、整轮 globalTimeout 15 分钟（超过即环境问题，先查开发服务器与端口占用，再谈红绿）。改了影响面（源码读取、布局）之后用实测重新校准这些数字。

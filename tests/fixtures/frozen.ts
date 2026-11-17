@@ -2,7 +2,7 @@
  * L54（ADR-0077）：冻结的描述与源码——测试读这里，不读正在变化的 model/。
  *
  * 描述：tests/fixtures/frozen/<日期>/<项目>/ 是某个时刻的描述副本（h5p-arch-desk 含设计与图解，供 E2E；其余项目只有当前版本，供 L30）。
- * 源码：按副本里 system.source.commit 从活的源码仓库 `git archive` 出来，解到系统临时目录（按项目与提交缓存，跨进程原子落盘），
+ * 源码：按副本里 system.source.commit 从活的源码仓库克隆（--shared 借对象库、稀疏检出、停在那个提交），放在系统临时目录（按项目与提交缓存，跨进程原子落盘），
  *   所以代码事实也是冻结的——工具代码变了才会改变测试结果，被描述系统（包括架构台自己）变了不会。
  * 换快照：复制新的描述到新的日期目录、改 FROZEN_DATE；源码随副本的 source.commit 自动跟上。
  */
@@ -53,28 +53,53 @@ export function frozenSourceRoot(project: string, env: NodeJS.ProcessEnv = proce
   const root = liveSourceRoot(project, system, env)
   if (!root) throw new Error(`冻结的 ${project}：找不到活的源码仓库（检查 ARCH_WORKSPACE_ROOT 与 ${sourceRootEnvKey(project)}）`)
   const live = { root }
-  const dir = path.join(fs.realpathSync(os.tmpdir()), 'h5p-arch-desk-frozen', `${project}-${commit.slice(0, 12)}`)
-  if (fs.existsSync(dir)) return dir
-  const top = git(live.root, ['rev-parse', '--show-toplevel']).toString('utf8').trim()
-  const prefix = git(live.root, ['rev-parse', '--show-prefix']).toString('utf8').trim().replace(/\/$/, '')
-  let tar: Buffer
-  try {
-    tar = git(top, ['archive', '--format=tar', commit, ...(prefix ? [prefix] : [])])
-  } catch (e) {
-    throw new Error(`冻结的 ${project}：仓库 ${live.root} 里取不到提交 ${commit}（${(e as Error).message.split('\n')[0]}）`)
-  }
+  const { top, prefix } = repoOf(live.root)
+  // 一个借活仓库对象库的克隆（--shared，不复制对象），稀疏检出源码那一层、停在 source.commit：
+  // 代码事实与演化事实（git 历史，J 系列）都冻结在那个提交
+  const dir = path.join(fs.realpathSync(os.tmpdir()), 'h5p-arch-desk-frozen', `${project}-${commit.slice(0, 12)}-git`)
+  const at = (d: string) => (prefix ? path.join(d, prefix) : d)
+  if (fs.existsSync(dir)) return at(dir)
   fs.mkdirSync(path.dirname(dir), { recursive: true })
   const tmp = fs.mkdtempSync(`${dir}.part-`)
-  const strip = prefix ? prefix.split('/').length : 0
-  execFileSync('tar', ['-x', '-C', tmp, ...(strip ? [`--strip-components=${strip}`] : [])], { input: tar, maxBuffer: 64 * 1024 * 1024 })
-  if (!fs.readdirSync(tmp).length) throw new Error(`冻结的 ${project}：提交 ${commit} 的 ${prefix || '根目录'} 是空的`)
+  checkoutAt(project, top, prefix, commit, tmp)
   try {
     fs.renameSync(tmp, dir)
   } catch {
     // 并行的另一个进程先落盘了
     fs.rmSync(tmp, { recursive: true, force: true })
   }
-  return dir
+  return at(dir)
+}
+
+function repoOf(root: string): { top: string; prefix: string } {
+  return {
+    top: git(root, ['rev-parse', '--show-toplevel']).toString('utf8').trim(),
+    prefix: git(root, ['rev-parse', '--show-prefix']).toString('utf8').trim().replace(/\/$/, ''),
+  }
+}
+
+function checkoutAt(project: string, top: string, prefix: string, commit: string, dest: string): void {
+  try {
+    git(path.dirname(dest), ['clone', '--quiet', '--shared', '--no-checkout', top, dest])
+    if (prefix) git(dest, ['sparse-checkout', 'set', prefix])
+    git(dest, ['checkout', '--quiet', '--detach', commit])
+  } catch (e) {
+    fs.rmSync(dest, { recursive: true, force: true })
+    throw new Error(`冻结的 ${project}：仓库 ${top} 里取不到提交 ${commit}（${(e as Error).message.split('\n')[0]}）`)
+  }
+  if (!fs.existsSync(prefix ? path.join(dest, prefix) : dest)) throw new Error(`冻结的 ${project}：提交 ${commit} 里没有 ${prefix || '根目录'}`)
+}
+
+/**
+ * 冻结源码的一份私有副本（放在 dest，返回源码根）：要往源码里写的场合（E2E 模拟「代码已改到位」）用它，不写共享的缓存。
+ * 从缓存的克隆再克隆（同样借对象库），停在同一个提交
+ */
+export function frozenSourceCopy(project: string, dest: string, env: NodeJS.ProcessEnv = process.env): string {
+  const cached = frozenSourceRoot(project, env)
+  const { top, prefix } = repoOf(cached)
+  const commit = git(cached, ['rev-parse', 'HEAD']).toString('utf8').trim()
+  checkoutAt(project, top, prefix, commit, dest)
+  return prefix ? path.join(dest, prefix) : dest
 }
 
 /** 读冻结项目时用的环境：各项目的源码根指到冻结的源码 */

@@ -14,6 +14,9 @@ import { CHECK_KIND_LABELS, CHECK_KINDS, CHECK_REMINDERS, type CheckItem, type C
 const desk = useDesk()
 const e = desk.edit
 const checks = computed(() => e.checklist.value)
+// DL-97（第二十五轮合并：D 线 R5「检查单也显示影响面」）：与认可总览同一份数据，按当前描述估
+const ov = computed(() => e.approval.overview.value)
+const GROUP_LABEL = { structure: '结构', text: '文字', intent: '张级意图' } as const
 const FOLD = 5
 const unfolded = ref(new Set<CheckKind>())
 const open = ref(new Set<string>())
@@ -102,6 +105,13 @@ watch(
       >
       <template v-else>认可前还差 {{ checks.blocking }} 项</template>
     </p>
+    <p v-if="ov.impact" class="impact" data-testid="checklist-impact" title="影响面，按当前描述估（DL-97）：与认可总览同一份">
+      影响面：直接改动 {{ ov.impact.directCount }} 个模块<template v-if="ov.direct.length"
+        >（<span v-for="(g, k) in ov.direct" :key="g.group" :data-group="g.group">{{ k ? ' · ' : '' }}{{ GROUP_LABEL[g.group] }} {{ g.modules.length }}</span
+        >）</template
+      >
+      · 直接受影响 {{ ov.impact.dependents.length }} 个<template v-if="ov.impact.closure"> · 更远的牵连 {{ ov.impact.closure }} 个</template>
+    </p>
     <div v-for="g in groups" :key="g.kind" class="check-group" :data-check="g.kind">
       <p class="check-cap" :class="{ remind: CHECK_REMINDERS.has(g.kind) }">
         {{ CHECK_KIND_LABELS[g.kind] }} {{ g.items.length }}<span v-if="CHECK_REMINDERS.has(g.kind)" class="muted">（提醒，不拦认可）</span>
@@ -174,6 +184,12 @@ watch(
 </template>
 
 <style scoped>
+.impact {
+  margin: 0 0 6px;
+  color: var(--text-2);
+  font-size: 11.5px;
+}
+
 .checks {
   padding: 6px 10px 8px;
   border-bottom: 1px solid var(--border);

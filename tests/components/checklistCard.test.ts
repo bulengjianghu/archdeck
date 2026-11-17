@@ -47,7 +47,7 @@ afterEach(() => {
   while (mounted.length) mounted.pop()!.unmount()
 })
 
-async function setup() {
+async function setup(sketch = SKETCH) {
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: { render: () => null } }] })
   await router.push('/')
   let record = NOTES
@@ -64,7 +64,7 @@ async function setup() {
   }
   const payload: ModelPayload = {
     dir: 'x',
-    files: [SYSTEM, SKETCH],
+    files: [SYSTEM, sketch],
     compare: { current: { label: '当前版本', dir: 'x', files: [SYSTEM, BASE] } },
     sketch: { file: 'designs/d/sketches/core.a.yaml', path: 'sketches/core.a.yaml', hash: 'h0' },
     sketchFiles: [{ mount: 'core.a', file: 'designs/d/sketches/core.a.yaml', path: 'sketches/core.a.yaml', hash: 'h0' }],
@@ -109,6 +109,29 @@ describe('LY-22 检查单条目', () => {
     await flushPromises()
     expect(desk.edit.checklist.value!.green).toBe(true)
     expect(w.find('[data-testid="checklist-head"]').text()).toContain('认可前检查全绿')
+  })
+})
+
+describe('DL-97 检查单也显示影响面（第二十五轮合并，D 线 R5 的呈现补到 B 线的检查单）', () => {
+  it('有改动时检查单头下一行：直接改动按分组计数、直接受影响一跳、更远只给数，与认可总览同一份数据', async () => {
+    const def = seedFromBaseline('core.a', baseline, { id: 'd' })
+    def.modules!.push({ id: 'core.a.w', name: 'W' })
+    const { desk, global } = await setup({ path: 'sketches/core.a.yaml', text: sketchText(def) })
+    const w = mount(ChecklistCard, { global })
+    mounted.push(w)
+    const ov = desk.edit.approval.overview.value
+    expect(ov.impact).not.toBeNull()
+    const line = w.find('[data-testid="checklist-impact"]')
+    expect(line.exists()).toBe(true)
+    expect(line.text()).toContain(`直接改动 ${ov.impact!.directCount} 个模块`)
+    for (const g of ov.direct) expect(line.find(`[data-group="${g.group}"]`).text()).toContain(String(g.modules.length))
+    expect(line.text()).toContain(`直接受影响 ${ov.impact!.dependents.length} 个`)
+  })
+  it('没有改动时不显示', async () => {
+    const { global } = await setup()
+    const w = mount(ChecklistCard, { global })
+    mounted.push(w)
+    expect(w.find('[data-testid="checklist-impact"]').exists()).toBe(false)
   })
 })
 

@@ -4,7 +4,7 @@
  * 当前版本重新生成后自动重算）→ 回到起草（任务单标「认可已撤回」）→ 改一处再认可（指纹更新、任务单重算）；放弃后设计不在卡片上、草图与对话仍可开。
  * agent 是假 agent 替身；每个用例在本轮临时模型根目录的 h5p-arch-desk/（ADR-0077）designs/ 下建一个临时设计（挂在 DeskState 上），结束后删掉并撤销指纹与拦截记录里的痕迹。
  */
-import { modelDir } from './modelRoot'
+import { modelDir, transitionCodeRef, writeTransitionCode } from './modelRoot'
 import fs from 'node:fs'
 import path from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
@@ -14,7 +14,10 @@ const PROJECT = modelDir('h5p-arch-desk')
 
 // 收尾 S0：临时设计的清理放在 afterEach——用例超时或断言失败时 try/finally 可能被打断，afterEach 一定跑（sketchOn 自己没建成时已清过）
 let cleanup: (() => Promise<void>) | undefined
+let cleanCode = () => {}
 test.afterEach(async () => {
+  cleanCode()
+  cleanCode = () => {}
   await cleanup?.()
   cleanup = undefined
 })
@@ -37,7 +40,7 @@ async function save(page: Page) {
   await expect(bar(page).locator('.dirty')).toHaveCount(0, { timeout: LOAD_BUDGET })
 }
 async function accept(page: Page) {
-  await bar(page).getByRole('button', { name: '认可', exact: true }).click()
+  await bar(page).getByRole('button', { name: '认可', exact: true }).click({ force: true }) // LY-21：被拦时只是 aria-disabled 的样子，仍可点（点了说原因）
   const dlg = page.getByTestId('accept-dialog')
   await expect(dlg).toBeVisible()
   return dlg
@@ -71,9 +74,9 @@ test('用例 9：认可——总览列出全设计改动与影响面，确认后
   cleanup = restore
   await round(page, '#approval-add 加一个认可')
   // 未保存时「认可」被拒并说明
-  await bar(page).getByRole('button', { name: '认可', exact: true }).click()
+  await bar(page).getByRole('button', { name: '认可', exact: true }).click({ force: true }) // LY-21：被拦时只是 aria-disabled 的样子，仍可点（点了说原因）
   await expect(page.getByTestId('accept-dialog')).toHaveCount(0)
-  await expect(bar(page).getByRole('status')).toContainText('先保存')
+  await expect(bar(page).getByRole('status')).toContainText('未保存')
   await save(page)
   // 认可 ▾ 的下拉保留「复制展开指令」
   await bar(page).getByRole('button', { name: '更多认可动作' }).click()
@@ -124,10 +127,11 @@ test('用例 9：认可——总览列出全设计改动与影响面，确认后
   await expect(dialogue(page).getByTestId('mode-pick')).toHaveCount(0)
   await expect(dialogue(page).getByTestId('dialogue-lock')).toContainText('回到起草')
 
-  // 当前版本重新生成（这里直接写一份描述代替）：不点任何按钮，做到的项打 ✓
+  // 代码按草图改好（DL-88：关系要有代码证据）、当前版本重新生成（这里直接写一份描述代替）：不点任何按钮，做到的项打 ✓
+  cleanCode = writeTransitionCode('approval')
   fs.writeFileSync(
     regenerated,
-    'modules:\n  - { id: state.transition.approval, name: 认可, parent: state.transition, responsibility: E2E 临时, summary: E2E 临时 }\nrelations:\n  - { id: rel.e2e-w3-approval, from: state.transition.approval, to: state.transition.session, type: queries, description: 读编辑会话, purpose: E2E }\n',
+    `modules:\n  - { id: state.transition.approval, name: 认可, parent: state.transition, responsibility: E2E 临时, summary: E2E 临时, codeRefs: [${transitionCodeRef('approval')}] }\nrelations:\n  - { id: rel.e2e-w3-approval, from: state.transition.approval, to: state.transition.session, type: queries, description: 读编辑会话, purpose: E2E }\n`,
   )
   await openChanges(page)
   await expect(tab.getByTestId('task-state')).toHaveText(['✓'], { timeout: 20_000 })

@@ -1,5 +1,6 @@
 /** L54：冻结的夹具——源码根与 G1、G22 同一口径；冻结的源码是 source.commit 那棵树 */
 import fs from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { parse } from 'yaml'
@@ -21,11 +22,11 @@ describe('L54 冻结的描述与源码', () => {
     }
   })
 
-  it('本项目冻结的源码是快照 source.commit 的包目录：有 package.json 与 src/，不是 git 仓库', () => {
+  it('本项目冻结的源码是快照 source.commit 那一版的包目录，带 git 历史（演化事实可读）、HEAD 就是那个提交', () => {
     const dir = frozenSourceRoot(SELF)
     expect(fs.existsSync(path.join(dir, 'package.json'))).toBe(true)
     expect(fs.existsSync(path.join(dir, 'src', 'model'))).toBe(true)
-    expect(fs.existsSync(path.join(dir, '.git'))).toBe(false)
-    expect(path.basename(dir)).toBe(`${SELF}-${systemOf(SELF).source!.commit!.slice(0, 12)}`)
+    expect(path.basename(dir)).toBe(SELF)
+    expect(execFileSync('git', ['rev-parse', 'HEAD'], { cwd: dir }).toString().trim()).toBe(systemOf(SELF).source!.commit)
   })
 })

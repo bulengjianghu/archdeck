@@ -10,6 +10,6 @@ export default function globalSetup() {
     console.warn('\n⚠ 缺环境变量 ARCH_WORKSPACE_ROOT：被描述项目（h5player 等）的源码读不到，代码事实类用例将假红。按 CLAUDE.md §4 设好再跑。\n')
   const tmp = process.env.E2E_TMP_ROOT
   return () => {
-    if (tmp) fs.rmSync(tmp, { recursive: true, force: true })
+    if (tmp) for (const d of [tmp, `${tmp}-src`]) fs.rmSync(d, { recursive: true, force: true })
   }
 }

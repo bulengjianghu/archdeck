@@ -34,9 +34,10 @@ test('DL-44 AI 用 setStratum 给新框指定层：保存后草图文件写进�
     await save(page)
     const text = fs.readFileSync(`${dir}/sketches/state.desk.yaml`, 'utf8')
     expect(text).toMatch(/- id: session[\s\S]*?- state\.desk\.run-derive/)
-    await bar(page).getByRole('button', { name: '认可', exact: true }).click()
+    await bar(page).getByRole('button', { name: '认可', exact: true }).click({ force: true }) // LY-21：被拦时只是 aria-disabled 的样子，仍可点（点了说原因）
     await expect(page.getByTestId('accept-dialog')).toBeVisible()
-    await expect(page.getByTestId('accept-dialog').getByTestId('accept-item')).toContainText('运行派生')
+    // DL-86：给新框指定层同时是一节分层改动，自成一项（「修改 DeskState 的分层」）
+    await expect(page.getByTestId('accept-dialog').getByTestId('accept-item').filter({ hasText: '运行派生' })).toHaveCount(1)
   } finally {
     await restore()
   }
@@ -48,9 +49,10 @@ test('DL-44 没指定层时认可被拦并提示去「层」里指定；人在�
   try {
     await round(page, '#stratum-bare 加一个运行派生')
     await save(page)
-    await bar(page).getByRole('button', { name: '认可', exact: true }).click()
+    await bar(page).getByRole('button', { name: '认可', exact: true }).click({ force: true }) // LY-21：被拦时只是 aria-disabled 的样子，仍可点（点了说原因）
     await expect(page.getByTestId('accept-dialog')).toHaveCount(0, { timeout: LOAD_BUDGET })
-    await expect(bar(page).getByRole('status')).toContainText('不属于任何一层')
+    // LY-21：原因贴在「认可」按钮下（accept-why）
+    await expect(bar(page).getByTestId('accept-why')).toContainText('不属于任何一层')
     // 人：选中新框 → 面板「层」字段
     await graphNode(page, NEW).locator('.name').click()
     await openSketchPanel(page)
@@ -60,7 +62,7 @@ test('DL-44 没指定层时认可被拦并提示去「层」里指定；人在�
     await sel.locator('[data-value="session"]').click()
     await expect(sel).toHaveAttribute('data-value', 'session')
     await save(page)
-    await bar(page).getByRole('button', { name: '认可', exact: true }).click()
+    await bar(page).getByRole('button', { name: '认可', exact: true }).click({ force: true }) // LY-21：被拦时只是 aria-disabled 的样子，仍可点（点了说原因）
     await expect(page.getByTestId('accept-dialog')).toBeVisible()
   } finally {
     await restore()

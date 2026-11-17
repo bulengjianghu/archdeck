@@ -77,10 +77,11 @@ test('用例 2、5：合并一轮——标色打号、提议卡「按当前描�
     const card = await round(page, '#merge 把 edit 与 browse 合并为编辑会话')
     await expect(graphNode(page, 'state.desk.session')).toBeVisible()
     await expect(graphNode(page, 'state.desk.edit')).toHaveCount(0)
-    await expect(card.getByTestId('proposal-number')).toHaveText(['#1'])
+    // DL-86：DeskState 声明了分层，合并改了层的成员——「修改 DeskState 的分层」自成一项（#2）
+    await expect(card.getByTestId('proposal-number')).toHaveText(['#1', '#2'])
     await expect(card.getByTestId('proposal-impact')).toContainText('按当前描述估')
     await expect(card.getByTestId('proposal-impact')).toContainText(/直接改 \d+ 个模块/)
-    await expect(graphNode(page, 'state.desk.session').getByTestId('change-badge')).toHaveText('#1')
+    await expect(graphNode(page, 'state.desk.session').getByTestId('change-badge')).toHaveText('#2')
     await expect(graphNode(page, 'state.desk.session').locator('.badge')).toHaveText('合')
     // 撤回本轮 = 一步撤销；重做恢复
     await card.getByTestId('withdraw-round').click()
@@ -102,7 +103,8 @@ test('用例 2、5：合并一轮——标色打号、提议卡「按当前描�
       .click()
     await expect(graphNode(page, 'state.desk.source-sync')).toHaveCount(0)
     const tab = await openChanges(page)
-    await expect(rows(page)).toHaveCount(4)
+    // 合并、新增、改 ID、删除，加上分层一项（DL-86：改 ID 与删除也改了层的成员，与合并带来的同键并成一项）
+    await expect(rows(page)).toHaveCount(5)
     // 重做得新号（#1 撤回后留空）：合并现在是 #2
     const merged = rows(page).filter({ hasText: '合并' })
     await expect(merged).toContainText('第 1 轮 · AI')
@@ -126,7 +128,7 @@ test('用例 2、5：合并一轮——标色打号、提议卡「按当前描�
     await expect(graphNode(page, 'state.desk.derived')).toHaveCount(0)
     await expect(graphNode(page, 'state.desk.session')).toBeVisible()
     await expect(graphNode(page, 'state.desk.persist')).toBeVisible()
-    await expect(rows(page)).toHaveCount(3)
+    await expect(rows(page)).toHaveCount(4)
     await page.locator('.info-bar').getByRole('button', { name: '撤销' }).click()
     await expect(graphNode(page, 'state.desk.derived')).toBeVisible()
     // 页签的「撤回本轮」= 最近一轮（改 ID）——最近一步是人的删除与撤回，最近一轮的那一步不在栈顶，按快照恢复
