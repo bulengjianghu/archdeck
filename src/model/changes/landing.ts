@@ -8,7 +8,7 @@
 import type { ConfirmStatus } from '../governance/types'
 import type { SketchChange } from '../intent/check'
 import type { SketchSet } from '../intent/types'
-import { ROLES_FILE, ROOT_MOUNT, STRATA_FILE, type ModelIndex } from '../types'
+import { ROLES_FILE, type ModelIndex } from '../types'
 import type { ChangeItem } from './items'
 import { locateAll } from '../intent/edit/locate'
 import { inSkeleton, strataHome, SKELETON_FILE } from '../intent/promotion'
