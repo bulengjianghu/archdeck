@@ -14,3 +14,6 @@
 {"at":"2026-11-13T10:27:23.892Z","tool":"sketch","origin":"page","file":"designs/sketch-editor2/sketches/state.desk.yaml","design":"sketch-editor2"}
 {"at":"2026-11-13T10:27:23.892Z","tool":"sketch","origin":"page","file":"designs/sketch-editor2/sketches/state.transition.yaml","design":"sketch-editor2"}
 {"at":"2026-11-13T10:27:23.892Z","tool":"sketch","origin":"page","file":"designs/sketch-editor2/sketches/root.yaml","design":"sketch-editor2","created":true}
+{"at":"2026-11-17T08:44:04.689Z","tool":"archive-intent","origin":"archive","design":"sketch-editor2","files":["intent/skeleton.yaml"]}
+{"at":"2026-11-17T08:44:04.757Z","tool":"reviewed","origin":"archive","modules":26,"design":"sketch-editor2"}
+{"at":"2026-11-17T08:45:55.131Z","tool":"reviewed","origin":"cli","modules":5}

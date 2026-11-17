@@ -2,7 +2,7 @@
 design:
   id: sketch-editor2
   name: 视图状态层按领域与角色重新组织
-  status: accepted
+  status: implemented
   goal: |
     **目标**：拆开「编辑中的草图」这个跨了四种角色的领域整包（纯函数、持有、派生、写回都在里面），让视图状态层按「领域优先、领域内按角色分层」组织，每一层只回答一个问题。
     - **state.desk（DeskState）**：分两层。上层是同步适配器，5 个，浏览和编辑两组共用；下层是会话，成员是浏览、编辑、对话，各自持有一个状态值，并且是这个值唯一的赋值处。createDeskState 仍是唯一的协调者。

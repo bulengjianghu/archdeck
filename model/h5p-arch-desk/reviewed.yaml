@@ -220,27 +220,27 @@ reviewed:
         一期已有的意图计算（草图修订后归这里）：草图与持久草图的矛盾检查 sketchContradictions（供草图校验共用）；核验 sketchCheck / checkSketches——按口径比对设计某一轮或当前版本得出偏差、应用认可偏差（X2、X4）；
         归档判定 archiveVerdict 与草图覆盖的模块 sketchModules（X3，交给确认层写确认记录）；人拥有文件的指纹比对 compareOwned（X6）。输入是草图定义与模型索引，不碰文件系统。
   - module: state.desk.edit
-    at: 2026-10-22
-    hash: ca97798c479dccfa
-    source: sketch:sketch-editor
+    at: 2026-11-17
+    hash: 6885e4660637d1c8
+    source: sketch:sketch-editor2
     summary:
-      responsibility: |-
-        DeskState 的编辑分组（desk.edit）：持有编辑会话（ds.EditSession，一个值：编辑目标、读取时的草图与文件指纹、编辑中的草图、撤销 / 重做栈），由纯函数改变；
-        对外提供编辑操作（每个画布 / 面板意图一个，经 model.intent.edit 应用）、撤销 / 重做、保存、放弃、新建设计；
-        编辑态下把编辑中的草图加载成模型索引，作为 DeskState 的 index 交给已有的投影、布局、导航树与面板——派生给画布与面板的只有草图本身；并派生即时校验、对当前版本的实时核验（L-1）、本次改动摘要（L-2）与晋升预览（L-4）。
+      responsibility: 编辑会话（EditSession 的持有者，方案 C）：只持有会话的引用，并且是唯一的赋值处；手势、撤销 / 重做、AI 回合与撤回都经它进入。会话的类型与纯转移函数（begin / apply / undo / redo / saved / replay、AI 回合与撤回）归规则层 state.transition.session，真正改草图的部分仍交给 model.intent.edit。组内按角色分三层、只许向下：写入口（编辑操作）→ 派生（只读：画布数据、两级校验、对比、面板查询）与写回（经 ModelWriter 落盘，结果交还写入口，自己不给会话赋值）。不负责视图状态（交给浏览组），不直接发请求。
+      abstraction: 按角色切三件：编辑操作是写入口（持有会话、唯一赋值），草图派生只读，草图写回只同步外界、结果交还写入口；会话的值与转移规则在规则层 state.transition.session，真正改草图在 model.intent.edit。三件都只向下依赖规则层与模型层。
       children:
         - state.desk.edit.commands
         - state.desk.edit.derive
         - state.desk.edit.save
-        - state.desk.edit.session
+      strata:
+        - 1 | write | 写入口 | 编辑会话经哪里改？ | 它持有 EditSession 的引用、是它唯一的赋值处吗？ |  | derive,save | state.desk.edit.commands
+        - 2 | derive | 派生 | 编辑画布与面板要的数据怎么从会话里算出？ | 它只读会话与模型，不赋值、不发请求吗？ |  |  | state.desk.edit.derive
+        - 3 | save | 写回 | 改过的草图怎么落盘？ | 它只被写入口调用、把写入结果交还调用方，自身不持有也不赋值吗？ |  |  | state.desk.edit.save
   - module: state.transition.edit
-    at: 2026-10-22
-    hash: 663e8e54a7187978
-    source: sketch:sketch-editor
+    at: 2026-11-17
+    hash: ba4cd4b3e26d102e
+    source: sketch:sketch-editor2
     summary:
-      responsibility: |-
-        编辑态的会话规则（纯函数）：进入编辑态（只在草图版本上、视图状态里记下编辑目标）与退出；编辑态与运行视角、文件选中、代码事实互斥（E-4：进入编辑态时退出场景、清掉文件选中，编辑态下打开场景、选中文件的动作无效）；
-        Esc 只取消选中（N7 不变，编辑态下不另赋含义）；有未保存改动时离开（切换版本、退出编辑、关闭页面）要确认（E-3）；编辑改名与删除后层次与选中怎么跟随。
+      responsibility: ViewState 里和草图编辑有关的会话规则：进入 / 退出草图画布（enterEdit / exitEdit / openSketch）；编辑中哪些动作要拦下（blocked）；离开前要不要确认（leaveGuard，脏由编辑会话规则推出后传进来）；编辑之后层次和选中怎么跟（edited，问模型层最近仍存在的祖先）。只改 ViewState，不持有也不改编辑会话（交给编辑会话规则）。
+      abstraction: 按关注点分两件：进入退出与互斥管草图画布能做什么，跟随管编辑后选中与层次去哪。
       children:
         - state.transition.edit.follow
         - state.transition.edit.mode
@@ -362,38 +362,215 @@ reviewed:
         草图画布下的属性面板（SK-17、SK-18）：顶部两级校验（红色格式错误、黄色语义提示，单击定位，跨草图也能定位）、常驻「待重连 N 条」、不进两级的提示、本张的两个核验数（相对当前版本 N 处偏差 / 相对基线改了 N 处，可展开清单；持久草图只有前者）与面板内提示；
         无选中时为父模块——原则可编辑、「带入现有原则」，名称与职责只读（上一层没写时显示当前版本的文字并标出来源）；根草图无选中时为设计概览（全设计计数与各张草图）；多选时合并 / 删除所选；
         层：名称、ID、抽象原则、包含 / 不包含、可依赖的层、删层；模块：名称、ID（前缀与唯一校验）、职责、核心、封闭、代码落点、对外接口、原则、血缘只读（来自 A、B · 合并 / 拆分 / 改 ID / 移动）、「进入下一层 →」；关系：类型、说明、经由接口；引用节点：当前版本里的职责与位置、折叠进来的精确关系、「在模型里查看」「打开挂在它身上的草图」；元信息：挂载点、lifetime、supersedes。
-  - module: state.desk.edit.dialogue.transport
-    at: 2026-11-06
-    hash: 727a00508c01be17
-    source: sketch:dialogue-layers
+  - module: state.desk.browse.actions
+    at: 2026-11-17
+    hash: b0aeaefc544ef59c
+    source: sketch:sketch-editor2
     summary:
-      responsibility: AgentTransport 的 HTTP 实现（设计 dialogue-layers：发一轮、停止，订阅开发服务器推送的 agent 事件交回会话；不碰会话的值）。同步适配器（DA-11）：AgentTransport 的 HTTP 实现——POST /agent/<项目>/turn 起一轮、/agent/<项目>/stop 停止；订阅开发服务器的推送 `arch-agent:event`，只把本项目的事件交回对话会话。只搬运，不改会话。
-  - module: state.desk.edit.dialogue.state
-    at: 2026-11-06
-    hash: fcb5be62a7f06233
-    source: sketch:dialogue-layers
+      responsibility: 浏览组的写入口（browse/actions.ts）：持有视图状态（ViewState），dispatch(action) 是它唯一的赋值处——调用视图状态转移得到新状态并写入，层次变化时递增 levelVersion 让画布适应，经注入的回调把新状态投影到地址；对外的一组操作（下钻、跳转、返回上级、选中、定位、悬停、影响面查询、开关、打开 / 关闭场景、切视角、单步、指向某一步、选分支、选文件、键盘）都只是构造动作并 dispatch；描述重新加载后先让编辑中的草图比对（onReloaded：认出刚保存的或标为已过时，给出要显示的索引），再 dispatch(reloaded) 保留层次与选中。工作区（desk.workspace，ADR-0054）是另一个值，由协调者经工作区规则接线，不在这里。
+      abstraction: 一种用户意图一个操作，操作只负责构造动作，规则统一留给视图状态转移。
+  - module: state.desk.browse.versions
+    at: 2026-11-17
+    hash: 2a257f3d0d295bb7
+    source: sketch:sketch-editor2
+    summary:
+      responsibility: 设计版本下持有设计信息与本轮、对比基线（当前版本 / 上一轮）的索引；派生差异与基线漂移（载荷带的基线——base.commit 那一版描述——与当前版本的 source.commit 不一致；没带基线时不判断，E4）。
+  - module: state.desk.browse.projection
+    at: 2026-11-17
+    hash: f8a5260347bdfefa
+    source: sketch:sketch-editor2
+    summary:
+      responsibility: 由视图状态与模型派生要画的数据（全部是 computed，调用纯函数）。核心平铺在 DeskState 上：层次视图与坐标、选中（selectedOf）、视角。回放的派生归 desk.run（ADR-0013）：回放计划、调用与返回的配对、回放路径与路线、本层的帧投影与可见消息、选中突出（emphasisOf）、舞台叠加与参与节点、时序模型与时序图坐标，侧栏用的步骤大纲与参与模块，以及场景列表（全部场景的触发者与消息数）与当前场景的触发者、ref 引用与被引用（呈现层不再自己遍历场景）。源码与版本的派生另见 desk.files、desk.versions。
+      abstraction: 按视角分组：核心派生平铺在 DeskState 上，回放的派生收进 desk.run 一组。
+  - module: state.desk.browse.legend
+    at: 2026-11-17
+    hash: ee599f5098ce1867
+    source: sketch:sketch-editor2
+    summary:
+      responsibility: 图例的出现集合（L47，第十五轮 G14）：按当前视角与层次的静息态画面算画布上出现的记号——交互视角与回放扫层次视图的边与节点（边界边聚焦才画、不计入，只出现在边界边上的类型单列临时键）、代码事实读 K9 的本层投影、组装读 O12 的投影、热度读 J5 的本层投影；结构视角读与画布同一份 structureDisplay 过滤后的束（形态、档、醒目度、收起计数、越过入口）。没有代码事实等加载态按空集合处理。呈现层（display/Legend）实例化一次、把集合传给各节；节结构与行序按固定词表，行只显隐、不重排；聚焦 / 悬停 / 回放才出现的临时记号归整张图例一个缺省折叠的脚注（TempLegend，ADR-0058），不进出现集合（只出现在边界边 / 核心跨层边上的类型单列 rel:temp:type 前缀的键供脚注用）。
+      abstraction: 按记号来源分别扫描（交互边与节点、代码事实、组装、热度、结构束），再并成一个集合。
+  - module: state.desk.browse.facts
+    at: 2026-11-17
+    hash: cad0daac427a0a08
+    source: sketch:sketch-editor2
+    summary:
+      responsibility: 由源码同步取得的代码事实派生（computed，调用模型层架构治理）：事实状态（设计版本或历史提交、取数中、失败——源码清单读取失败也算，K8、G1）、治理报告、本层向上的交互边 upward（K22：普通层次取 levelTiers 的结果、分层总览取 layerUpward，画布据此写「向上」、边面板据此说明，ADR-0041）、交互视角「代码事实」开关开启时（缺省开启）或结构视角下的本层投影（只取基线外的违规，K9、Y4）、门禁错误（U9）、拦截记录摘要（Q4）、选中的代码依赖叠加线（K10）、选中节点所在的本层环（Y5）、模块治理信息与关系证实（含知识方向与经端口的证实，K5b）。四类交互与端口（ADR-0029）：端口面板 portOf / portsOf（K11；有代码事实时实现者带证据档并含「仅代码事实」的，否则只按描述）、本层要画端口记号的节点 portMarks（L13，只在交互视角，分层总览只画核心模块）、端口孤立（U14，治理面板）、未分类条数与其中核心之间的（M17）；子类与组装事实 structureOf（模块的子类 / 基类、组装 / 被组装于、是否组装根）与 structureBetween（两端之间的，关系与代码依赖面板用，K12、K13）；「组装」开关开启时组装事实与组装根的本层投影 assembly（O12，不参与布局）。结构视图（ADR-0031）：结构视角下本层的结构视图 structure（有代码事实时为束与元素级边，否则为允许依赖图，活动草图的 mayDependOn 一并投影，U16）；交给布局同步的结构边 layoutLinks（不论视角，本层全部束与元素级边，分层总览另加全部核心块的跨层束 chipDeps，普通层次带按值依赖的分层；构造逻辑是纯函数 baseLayoutLinks / toLayoutTiers，线的几何检查器（测试）同用一份；读取中为空，L15 并集布局；有表面展开时带 expansion——选中模块 / 交互 / 视图边或「总是展开表面」（setSurfaceAlways 交来）时展开的节点与元素端口、交互束的散开，两个视角一份，L20a）；全系统指标 metrics / valueMetrics 与模块明细 metricsOf（K16）、模块的影响面 impactOf（K15）与按视图状态的影响面查询算好的 queried（K15b，缺省只看值依赖）、逆稳定 againstOf（U17）、交互图互查 isolatedOf（K17）；视角切换用的 structurePair（V12）；结构视角画布按显示偏好过滤、跨界折叠与聚焦的 structureDisplay（L21a）；表面 surfaceOf / surfaceMetricsOf / bypassesOf、展开元素的悬停数据 surfaceInfo（K18、K19）；承载 carriers / carrierOf / stepCarrierOf 与交互束散开 interactionSpread / spreads（K5d、S18b、D7）；留痕计数 hiddenFacts（L45）与 hiddenByCurrentOnly（L7，「只看现状」隐藏的目标态模块及其后代，画布角留痕用——呈现层不直接调模型层的计算，波 3 起）。
+  - module: state.desk.browse.evolution
+    at: 2026-11-17
+    hash: dd3206b33a87af09
+    source: sketch:sketch-editor2
+    summary:
+      responsibility: 由源码同步取得的 git 历史派生（computed，调用模型层演化事实）：演化状态（设计版本、取数中、读不到 git 历史带原因，J1）、模块统计与时间耦合、结构 / 交互视角下热度或耦合开关开启时的本层投影（J5）、选中的耦合线（J7）、模块的统计与耦合对端、热度前 N、无依赖无关系的耦合对、提交说明按需取。
+  - module: state.desk.browse.review
+    at: 2026-11-17
+    hash: 6a8f73f6cac28a1d
+    source: sketch:sketch-editor2
+    summary:
+      responsibility: 每个模块的确认状态与差异、确认范围与计数（调用模型层「确认」，Z3–Z5）；「确认」的写入意图——按当天、来源 manual 生成记录，经注入的 ModelWriter 分批写入，结果由文件变化推送回来（N5）；只对当前版本（Z1）。图解派生（desk.explainers，ADR-0055）与确认过期同一套机制、放在这里：有图解的模块与路径（EX-1）、各图解的依据状态与改动（EX-7）、原文与要填入的引用原文（EX-2）、↑ ↓ 导航（EX-4），以及呈现层用的形状；呈现层只读这里，不直接调模型层（U10）。
+  - module: state.desk.browse.files
+    at: 2026-11-17
+    hash: 1ceb3bdd1bb84ae5
+    source: sketch:sketch-editor2
+    summary:
+      responsibility: 由源码清单与模型派生源码相关的数据（computed，调用模型层源码归属）：归属与未归属 / 冲突、目录树、行数与超长阈值（G19、G20）、模块的行数合计与超长数（G21）、选中文件的归属模块与在本层的投影（G14）、选中模块的文件（G13）、入口与导出对应（G10–G12）、归属警告（只对当前版本，G9）；模块的相关决策与上级模块的决策（E9：编号、文件、标题取自源码清单附带的 ADR 标题）；按需取文件内容与导出（转交源码同步）。
+  - module: state.desk.edit.derive
+    at: 2026-11-17
+    hash: e96faa3739b6b7a8
+    source: sketch:sketch-editor2
+    summary:
+      responsibility: 只读派生：从编辑会话（经编辑会话规则读当前张、脏、拆分 / 改名的影响、各轮状态）算出设计的索引（编辑状态下作为 DeskState 的 index）、当前张的画布数据、两级校验、两个对比的计数、超七提示、待重连与面包屑，以及面板用的查询（当前张条目、父模块对外的一面、原则与血缘读法、引用外部模块的候选、经端口 / 经总线的可选项）。不负责：给会话赋值、发请求。
+  - module: state.desk.edit.commands
+    at: 2026-11-17
+    hash: bd644134995e3897
+    source: sketch:sketch-editor2
+    summary:
+      responsibility: 草图编辑的唯一写入口：持有编辑会话（EditSession）的引用，是它唯一的赋值处；每个手势一个操作、下钻与切张、撤销 / 重做、AI 的一轮与三种撤回、认可、保存、保存并交给 AI、退出、新建设计都经它进入——把动作交给规则层的编辑会话规则（state.transition.session）算出下一个会话，再由自己赋值；保存时调用草图写回，拿回结果后同样经 saved 赋值。也持有画布多选、对比口径、面板提示与隐藏外部引用。不负责：会话的类型与转移规则（规则层）、派生数据（草图派生）、发请求写文件（草图写回）、ViewState 的进出（经回调交给浏览组）。
+  - module: state.desk.edit.save
+    at: 2026-11-17
+    hash: de6ace9382bf557b
+    source: sketch:sketch-editor2
+    summary:
+      responsibility: 同步适配器：被编辑操作调用，把改过的草图整份经注入的 ModelWriter 写回（写前比对读取时的指纹），处理冲突与校验失败，把写入结果交还调用方；自身不持有、不给会话赋值。不负责：决定写什么（由编辑操作给出）、写后会话怎么变（编辑会话规则 saved）。
+  - module: state.desk.loading
+    at: 2026-11-17
+    hash: b6c012ad9a81b0f6
+    source: sketch:sketch-editor2
+    summary:
+      responsibility: 同步适配器之一：取回项目描述并调用 loadModel，把加载结果作为动作交给 dispatch（首次加载 / 重新加载）；监听本项目的变更通知触发重新加载。「保留层次与选中、失效时退到上级」不在这里，是转移规则。
+  - module: state.desk.writer
+    at: 2026-11-17
+    hash: 08e02de0d1dbc06e
+    source: sketch:sketch-editor2
+    summary:
+      responsibility: 同步适配器之一（B1–B6，ADR-0019、ADR-0023）：定义写入来源 ModelWriter 并把「记录评审意见」「加例外」「加入忽略」「确认」「认可偏差」「归档」交给注入的实现（开发服务器的 HTTP 端点），只追加人拥有的文件；ModelWriter 另有 saveSketch / saveDesignSketches / createDesign，由编辑分组的草图写回同步调用（B6、B7、X20：持久草图单张、设计按设计整份写回，新建设计只发挂载点）。写后不改视图状态，结果由文件变化推送回来，按 N5 重新加载。
+  - module: state.desk.url-sync
+    at: 2026-11-17
+    hash: 724c552d5f6b1420
+    source: sketch:sketch-editor2
+    summary:
+      responsibility: 同步适配器之一：让地址始终等于 encode(视图状态)；外部的后退 / 前进 / 改地址 / 打开分享链接时，decode 成动作交给 dispatch。进不进浏览器历史由转移结果标注（规则 N10、R10）。
+  - module: state.desk.layout-sync
+    at: 2026-11-17
+    hash: c45108a25ea97930
+    source: sketch:sketch-editor2
+    summary:
+      responsibility: 同步适配器之一：层次视图变化后调用异步布局，按序号丢弃过期结果，把定位好的视图回填给派生数据；交出有没有进行中的布局（desk.layoutPending，画布首次适应等它，WS-3）。布局失败不留旧层（L52，ADR-0067）：抛错或超时（20 秒）清掉旧层、交出原因（layoutFailure）与重试（retryLayout），超过约 1 秒还没排出同样清掉旧层、交出 layoutSlow；失败之后迟到的结果不再采用。
+  - module: state.desk.source-sync
+    at: 2026-11-17
+    hash: 6e826bcdba63543b
+    source: sketch:sketch-editor2
+    summary:
+      responsibility: 同步适配器之一：进入项目、描述重新加载、用户刷新时经注入的 SourceFetcher 取源码清单（404 或取数失败为 error 并带原因，G1）；文件内容与导出按路径按需取、缓存，刷新清单时作废。只负责外界，归属由视图派生调用模型层计算。
+  - module: state.desk.browse
+    at: 2026-11-17
+    hash: 748edf5822eaf737
+    source: sketch:sketch-editor2
+    summary:
+      responsibility: 浏览会话（ViewState 的持有者）：由 dispatch 与操作作为唯一写入口，经 state.transition 的纯转移函数改变视图状态；下属各派生分组（视图、版本与基线、图例、治理、演化、人确认、源码）只读这个值。组内按「写入口 → 派生」分层。不负责草图编辑会话，也不负责与外界的往来（交给共用的同步适配器）。
+      abstraction: 写入口与派生分开：dispatch 与操作是视图状态唯一的赋值处，七组派生只读视图状态与模型、彼此没有值依赖，经协调者接线。
+      children:
+        - state.desk.browse.actions
+        - state.desk.browse.evolution
+        - state.desk.browse.facts
+        - state.desk.browse.files
+        - state.desk.browse.legend
+        - state.desk.browse.projection
+        - state.desk.browse.review
+        - state.desk.browse.versions
+      strata:
+        - 1 | write | 写入口 | 视图状态经哪里改？ | 它是 ViewState 唯一的赋值处（经 state.transition 的纯函数算出下一个值）吗？ |  | derive | state.desk.browse.actions
+        - 2 | derive | 派生 | 画面需要的哪类数据，从视图状态与模型里怎么算出？ | 它只读视图状态与模型、按一个领域给出派生数据，不改状态吗？ | 派生按领域分组且只读；彼此之间基本没有值依赖，经协调者接线。 |  | state.desk.browse.evolution,state.desk.browse.facts,state.desk.browse.files,state.desk.browse.legend,state.desk.browse.projection,state.desk.browse.review,state.desk.browse.versions
+  - module: state.desk.dialogue
+    at: 2026-11-17
+    hash: ce061fae811e05f6
+    source: sketch:sketch-editor2
+    summary:
+      responsibility: |-
+        对话会话（DA-1、DA-2、DA-11，DL-12）：会话是一个值、规则是纯函数、协调只翻译（设计 dialogue-layers 定下的下一层）——
+        会话的值与转移（state）、锚点（anchor）、对外端口（ports）、卡片派生（views）、agent 通道同步（transport）各是一个子模块；
+        它自己是协调者 createDialogue：选中 / 视角 → 换锚点；进入新的运行轮次 → 经注入的 AgentTransport 发一轮（停止请求在途时等它落地再发），停止 → 通知子进程；推送的事件 → 转移；
+        一轮说完时草图里先把改动块交给编辑分组（逐条隔离，DL-21、DL-54），再按「当前版本查描述、草图里查当前张」检查机制图（DL-41）；「画成设计稿」（draw / drawPlan，DL-58：草图里切到「改」发出，当前版本上交回输入与建议的挂载点由呈现层先新建设计）；打开时经传输取一次各模式的模型与推理强度（profile，DL-59）；给呈现层派生引用原文、梳理卡、图与设计说明图段、锚点文字。
+        当前版本上的会话只在内存，设计里的随设计落盘（接入层按请求带的设计写），打开设计的草图时从载荷恢复（DL-51：会话为空时整份放进来，回答里的图按当前张判一次）。
+      abstraction: 会话是值、规则是纯函数、协调只翻译——与编辑会话同一套分法；轮次 = 会话编号 + 序号，多个页面的推送不串。
+      children:
+        - state.desk.dialogue.anchor
+        - state.desk.dialogue.ports
+        - state.desk.dialogue.state
+        - state.desk.dialogue.transport
+        - state.desk.dialogue.views
+  - module: state.transition.selection
+    at: 2026-11-17
+    hash: a038b8d42912aa27
+    source: sketch:sketch-editor2
+    summary:
+      responsibility: 视角只有结构与交互两个（viewpointOf：模式 mode 为结构且不在回放、不在草图编辑时为结构，否则为交互，缺省交互，V1、V11、LY-6）；回放 = 交互视角 + 打开的场景（playing）与选中由视图状态推出（V1、V2、selectedOf）：选中是唯一且排他的主语——显式选中的对象，否则回放中为进度所在的步骤，进度在开头时为场景（ADR-0012）；回放中「指向」对象即选中它，下钻选中被下钻的模块（V3）；取消选中即回到进度所在的步骤（V4）。选中突出（emphasisOf，R15、R16）同样由状态推出：选中步骤时为它所在的可见消息与配对帧所在的消息；选中模块 / 文件 / 关系 / 视图边 / 参与者时为相关泳道（问模型层 lanesOf；选中端口时按它的定义模块，L13），不突出消息；选中场景不突出。影响面查询 impactQuery 是视图状态里的一次性值（queryImpact 只在结构视角、选中模块时生效），每个动作之后选中或视角变了即去掉（K15b、ADR-0037）。
+  - module: state.transition.navigation
+    at: 2026-11-17
+    hash: 25ddf70dd953a327
+    source: sketch:sketch-editor2
+    summary:
+      responsibility: 层次与选中的会话规则：下钻、跳转、返回上级、选中（含端口——端口就是接口，选中后层次不变，L13、V2）、定位关系 / 模块时选中与层次怎么变、Esc 只取消选中、进不进浏览器历史（规则 N1–N13；跳转与定位只在层次改变时进历史，N10）；「重新加载后退到哪」「被『只看现状』隐藏时退到哪」等定位问题调用模型层的 nearestExisting / nearestVisibleLevel。
+  - module: state.transition.playback
+    at: 2026-11-17
+    hash: cdb7a26c8964ed13
+    source: sketch:sketch-editor2
+    summary:
+      responsibility: 回放的会话规则：回放只由用户驱动（R1）——打开场景停在开头并选中场景（R12，从带步骤的链接进入选中该步）、退出场景、前进 / 后退（在第一步后退回到开头）、指向某一步或回到开头、选分支（任何分支点，不在路径上时先补齐到达它的选择；进度不在新路径上时停在分支点之前，F6e；选中不变）（规则 R1、R5、R6、R10、R12、R13、F6、F6e、V7）。「下一步是哪一帧」「到达某帧需要哪些分支选择」「改选后保留哪些选择」都调用模型层的场景查询。
+  - module: state.transition.url
+    at: 2026-11-17
+    hash: 538e9addaa454b33
+    source: sketch:sketch-editor2
+    summary:
+      responsibility: "视图状态与查询参数互相转换：`level` `sel`（m: / r: / e: / a: / f: / d: / c: / p: 前缀，p: 为端口，L13；结构视角选中依赖边为 d:）`v`（`v=s` 为结构视角，交互为缺省不写，回放中照写以便退出场景后回到它，V11）`sc` `step` `alt`（已选分支，按分支点有序编码）；「组装」等叠加开关不进 URL（O12）；选中步骤时只有 `step`，选中场景时两者都没有，选中其他对象时 `sel` 与表示进度的 `step` 并存（ADR-0012）；解码时丢弃无效值并给出最接近的合法状态；标注一次转移是否进浏览器历史（N10、R10）。"
+  - module: state.transition.mode
+    at: 2026-11-17
+    hash: 664d3184da2f2d0b
+    source: sketch:sketch-editor2
+    summary:
+      responsibility: 结构 / 交互视角的切换规则（V11、V12，ADR-0031）：setMode 改视图状态的 mode（打开场景时先退出场景，退出场景回到进入前的模式）；切换时把选中映射到对面视图的边——关系、交互边切到结构视角时，这对节点之间有结构边就换成依赖边（sel=d:<依赖方>-><被依赖方>），没有结构边或没有代码事实时清空并交给面板说明（droppedSelection）；端口换成定义模块；依赖边切到交互视角时，同一对节点有交互边就换成它（取关系类型声明顺序中的第一条），没有时保留代码依赖选中（K10）；节点、层次与模块选中不动。「这对节点之间有没有结构边 / 交互边」是关于被描述系统的知识，调用模型层（hasStructureEdge 经 desk.facts 给出，interactionEdgeBetween、nodeOf 直接调用）。
+  - module: state.transition.session
+    at: 2026-11-17
+    hash: caff381130ef9bba
+    source: sketch:sketch-editor2
+    summary:
+      responsibility: 编辑会话这个值（EditSession：设计的全部草图、当前张、设计级撤销 / 重做栈、各张读取时的指纹）的类型和纯转移函数（方案 C，从 state.desk.edit.session 降下来）：begin、apply（原子的一步，压撤销栈，当前张被改名或删除时跟着走）、undo / redo、open（会话里没有的草图按 X18 推出）、splitImpact / renameImpact（只预览，不改会话）、sketchDirty / isDirty / removedMounts、saved / reloaded / replay / discard；还有作用在这个值上的 AI 回合与三种撤回（applyRound、withdrawRound、withdrawItem，原 rounds.ts）。真正改草图的部分交给 model.intent.edit，恢复操作的序列交给 model.intent.changes。不负责：持有会话的引用和给它赋值（交给 state.desk.edit 的写入口）、写文件、ViewState 的进出与跟随（交给编辑规则）。
+  - module: state.desk.dialogue.transport
+    at: 2026-11-17
+    hash: c03b85e428693763
+    source: manual
+    note: 负责人 2026-11-17 授权协调者：sketch-editor2 改名（state.desk.edit.dialogue.* → state.desk.dialogue.*）后在新模块上重新确认，职责与改名前记录对照一致
+    summary:
+      responsibility: AgentTransport 的 HTTP 实现（设计 dialogue-layers：发一轮、停止，订阅开发服务器推送的 agent 事件交回会话；不碰会话的值）。同步适配器（DA-11）：AgentTransport 的 HTTP 实现——POST /agent/<项目>/turn 起一轮、/agent/<项目>/stop 停止、/agent/<项目>/outcome 补记提议卡结果（DL-51）、GET /agent/config 取各模式的模型与推理强度（DL-59）；订阅开发服务器的推送 `arch-agent:event`，只把本项目的事件交回对话会话。只搬运，不改会话。
+  - module: state.desk.dialogue.state
+    at: 2026-11-17
+    hash: 09a09c8e5195c0ca
+    source: manual
+    note: 负责人 2026-11-17 授权协调者：sketch-editor2 改名（state.desk.edit.dialogue.* → state.desk.dialogue.*）后在新模块上重新确认，职责与改名前记录对照一致
     summary:
       responsibility: |-
         会话的值（DialogueState：转录——每条带当时的锚点：用户、回答、错误、已停止；锚点、视角、运行状态、排队的输入、草稿、模式、状态锁）与纯转移 dialogueTransition：
         发送（空闲开一轮，运行中进队列）、停止（这一轮不落，排队的退回草稿）、换锚点与换视角（转录不变）、改 / 问 / 重讲切换与锁定（DL-19、DL-34）、
-        agent 事件（片段累加、说完落一条并接着发队首、出错记错误卡、超时视同停止，别的轮次与停止后的迟到事件不认）；modeFor：重讲只对模块。
-        restore（DL-51）：落盘的各轮按 transcriptEntries 还原成转录，只在转录为空、空闲时整份放进来。
+        agent 事件（片段累加、说完落一条——带这一轮实际用的模型与强度 agent，DL-59——并接着发队首、出错记错误卡、超时视同停止，别的轮次与停止后的迟到事件不认）；modeFor：重讲只对模块。
+        restore（DL-51）：落盘的各轮按 transcriptEntries 还原成转录（补记了提议卡结果的「改」一轮带上结果，恢复的回答标 restored），只在转录为空、空闲时整份放进来。
         不发请求、不订阅推送、不派生显示数据。
-  - module: state.desk.edit.dialogue.anchor
-    at: 2026-11-06
+  - module: state.desk.dialogue.anchor
+    at: 2026-11-17
     hash: 37dff86112180229
-    source: sketch:dialogue-layers
+    source: manual
+    note: 负责人 2026-11-17 授权协调者：sketch-editor2 改名（state.desk.edit.dialogue.* → state.desk.dialogue.*）后在新模块上重新确认，职责与改名前记录对照一致
     summary:
       responsibility: 由选中、步骤与当前张推出锚点（anchorOf；草图里总有锚点：选中的框或当前张的挂载点），判断两个锚点是否相同（sameAnchor），给锚点条生成文字（anchorText）。不记录会话，也不决定什么时候换锚点。
-  - module: state.desk.edit.dialogue.ports
-    at: 2026-11-06
-    hash: 09d9ed36f75dfb44
-    source: sketch:dialogue-layers
+  - module: state.desk.dialogue.ports
+    at: 2026-11-17
+    hash: af561d616b0f0e4d
+    source: manual
+    note: 负责人 2026-11-17 授权协调者：sketch-editor2 改名（state.desk.edit.dialogue.* → state.desk.dialogue.*）后在新模块上重新确认，职责与改名前记录对照一致
     summary:
-      responsibility: 声明对话与外界的边界——agent 传输端口 AgentTransport 与一轮请求 AgentTurnRequest、草图那一面 DialogueSketchPort（在不在草图里、当前张、草图上下文、把改动块应用到编辑会话、状态锁、当前张有没有某个框），以及没注入时的空实现 NO_AGENT。不含任何实现（传输由 agent 通道同步实现，草图那一面由编辑分组给）。
-  - module: state.desk.edit.dialogue.views
-    at: 2026-11-06
-    hash: db35e12ba87a3bd9
-    source: sketch:dialogue-layers
+      responsibility: 声明对话与外界的边界——agent 传输端口 AgentTransport（发一轮、停止、补记结果、取模型与推理强度 settings、订阅）与一轮请求 AgentTurnRequest、草图那一面 DialogueSketchPort（在不在草图里、当前张、草图上下文、把改动块应用到编辑会话、状态锁、当前张有没有某个框），以及没注入时的空实现 NO_AGENT。不含任何实现（传输由 agent 通道同步实现，草图那一面由编辑分组给）。
+  - module: state.desk.dialogue.views
+    at: 2026-11-17
+    hash: b66611b3ecc19aa0
+    source: manual
+    note: 负责人 2026-11-17 授权协调者：sketch-editor2 改名（state.desk.edit.dialogue.* → state.desk.dialogue.*）后在新模块上重新确认，职责与改名前记录对照一致
     summary:
-      responsibility: 从描述与回答块派生给呈现层的数据——引用原文（citeViews，解析不了的标「引用无效」）、机制图检查（checkDiagrams，只拒那一块）、梳理卡（digestOf），以及图与设计说明图段的显示数据类型（DiagramView、NoteSegmentView）。规则在对话的模型里，这里只调用；不改会话。
+      responsibility: 从描述与回答块派生给呈现层的数据——引用原文（citeViews：带字段中文名，解析不了的不显示，DA-12、DL-56）、机制图检查（checkDiagrams，只拒那一块，被拒的带原文）、梳理卡（digestOf），以及图与设计说明图段的显示数据类型（DiagramView、NoteSegmentView）；对话按轮分组与每轮一行摘要（turnsOf / turnResult，DA-20）、旧轮展开的边界（openTurns：最近 MEMORY_LIMITS.rounds 轮与本次打开后说的，DA-22），问题摘要与每轮记忆的最近几轮同用 questionOf（DA-21、DL-69）。规则在对话的模型里，这里只调用；不改会话。
