@@ -1,6 +1,6 @@
 /**
  * IO-1–IO-8（ADR-0085）：输入输出的纯投影。小夹具逐条验规则；DeskState 用冻结快照（L54）验原型 3、4、5 号的读法。
- * 端口次序用本地假实现（tests/__fakes__/portOrder.ts，C4 签名）；B 合入后接缝提交换成 @/model 的 portOrder。
+ * 端口次序读 @/model 的 portOrder（K25，线 B）。
  */
 import fs from 'node:fs'
 import path from 'node:path'
@@ -14,6 +14,7 @@ import {
   ioProjection,
   loadModel,
   projectLevel,
+  portOrder,
   pseudoPortModule,
   surfaceOf,
   type IoLayerProjection,
@@ -23,7 +24,7 @@ import {
   type RawFile,
 } from '../../src/model'
 import { FROZEN_MODEL_ROOT, SELF } from '../fixtures/frozen'
-import { portOrder } from '../__fakes__/portOrder'
+
 
 const SMALL: RawFile[] = Object.entries({
   'system.yaml': 'system: { id: sys, name: S }',
@@ -200,6 +201,17 @@ describe('IO-4 方位字样', () => {
     const p = mod(small, 'svc', { kind: 'module', id: 'svc.api' })
     const sides = new Map(p.groups.flatMap(g => [...g.ports.flatMap(r => r.callers), ...g.calls]).map(c => [c.name, c.sideLabel]))
     expect(Object.fromEntries(sides)).toEqual({ 核心: '服务层 内', 界面层: '上层', 用户: '参与者', 数据层: '下层' })
+  })
+})
+
+describe('IO-4 方位：节点上有 side 时读它（R1，同顶层的层口径）', () => {
+  it('边界节点带 side 时用它，没有时用兜底', () => {
+    const { ports, spreads } = bind(small)
+    const v = projectLevel(small, 'svc')
+    const withSide = { ...v, nodes: v.nodes.map(n => (n.id === 'boundary:ui' ? { ...n, side: 'below' } : n)) }
+    const p = ioProjection(small, withSide, { kind: 'module', id: 'svc.api' }, ports, spreads) as IoModuleProjection
+    const ui = p.groups.flatMap(g => g.ports.flatMap(r => r.callers)).find(c => c.name === '界面层')!
+    expect(ui.sideLabel).toBe('下层')
   })
 })
 

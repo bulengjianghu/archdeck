@@ -1,13 +1,12 @@
 // @vitest-environment jsdom
 /**
  * IO-5、IO-7、IO-8（ADR-0085）：输入输出端口行的呈现——次序、伪端口、不画箭头、选中只亮来去方、悬停写统一通道、层内 N 发定位。
- * 投影用小夹具真算（端口次序是本地假实现 tests/__fakes__/portOrder.ts，B 合入后换真的）。
+ * 投影用小夹具真算（端口次序读 @/model 的 portOrder，K25）。
  */
 import { describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
 import IoRows from '../../src/components/views/IoRows.vue'
-import { interactionBundle, ioProjection, loadModel, projectLevel, surfaceOf, type IoProjection, type RawFile } from '../../src/model'
-import { portOrder } from '../__fakes__/portOrder'
+import { interactionBundle, ioProjection, loadModel, portOrder, projectLevel, surfaceOf, type IoProjection, type RawFile } from '../../src/model'
 
 const FILES: RawFile[] = Object.entries({
   'system.yaml': 'system: { id: sys, name: S }',

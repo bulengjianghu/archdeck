@@ -14,22 +14,13 @@ import { moduleName, stratumByKey } from './names'
 import { mapEndpoint } from './project'
 import { RELATION_TYPES, type LevelView, type ModelIndex, type RelationEntity, type RelationType } from './types'
 import type { ElementKind, InteractionBundle } from './governance/types'
+import type { PortEntry } from './ports/order'
 
-// ── 输入：端口次序（C4 的形状）、散开数据、主语 ──
+// ── 输入：端口次序（C4 portOrder）、散开数据、主语 ──
 
-/** C4 PortEntry 的形状（拥有者 B，`model/ports/order.ts`）：选中键 `p:` 的 id、端口名、元素种类、接口、表面是否描述到 */
-export interface IoPortEntry {
-  key: string
-  name: string
-  kind: ElementKind
-  interfaceId?: string
-  described: boolean
-}
-/** C4 PortGroup 的形状：子模块（null = 本体）与它的端口 */
-export interface IoPortGroup {
-  child: string | null
-  ports: readonly IoPortEntry[]
-}
+/** C4（K25，ADR-0082）：端口条目与组，读 `model/ports/order.ts` 的 portOrder */
+export type IoPortEntry = PortEntry
+export type IoPortGroup = { child: string | null; ports: readonly PortEntry[] }
 /** 一个模块的端口次序（调用方绑定 portOrder 与表面） */
 export type IoPorts = (moduleId: string) => readonly IoPortGroup[]
 /** D7：交互束按接收方表面散开（调用方绑定 interactionBundle 与接收方表面） */
@@ -210,6 +201,9 @@ interface Placed {
   folded: boolean
 }
 
+/** 边界节点 side 字段（A-02 的写法）→ 方位 */
+const SIDE_OF_NODE: Record<string, IoSide> = { above: 'upper', same: 'same', below: 'lower', upper: 'upper', lower: 'lower' }
+
 function placer(index: ModelIndex, view: LevelView) {
   const parent = view.parentId
   const parentName = moduleName(index, parent)
@@ -231,6 +225,8 @@ function placer(index: ModelIndex, view: LevelView) {
     const ob = b.order ?? 0
     return oa < ob ? 'upper' : oa > ob ? 'lower' : 'same'
   }
+  // R1（03 §9）：边界节点上有方位（F 的 side，按顶层的层比）就读它，没有时用 sideOf 兜底（同一口径）
+  const sideField = new Map(view.nodes.flatMap(n => ((n as { side?: string }).side ? [[n.id, (n as { side?: string }).side!] as const] : [])))
   const place = (id: string): Placed => {
     const e = mapEndpoint(index, parent, id)
     if (e.kind === 'actor') return { node: id, module: id, side: 'actor', folded: false }
@@ -238,7 +234,10 @@ function placer(index: ModelIndex, view: LevelView) {
       const node = view.alias?.[e.node] ?? e.node
       return { node, module: e.node, side: 'inside', folded: !e.exact || node !== e.node }
     }
-    if (e.kind === 'external') return { node: `boundary:${e.node}`, module: e.node, side: sideOf(e.node), folded: !e.exact }
+    if (e.kind === 'external') {
+      const node = `boundary:${e.node}`
+      return { node, module: e.node, side: SIDE_OF_NODE[sideField.get(node) ?? ''] ?? sideOf(e.node), folded: !e.exact }
+    }
     return { node: parent, module: parent, side: 'inside', folded: false }
   }
   const label = (side: IoSide): string =>
@@ -322,7 +321,10 @@ function moduleProjection(index: ModelIndex, view: LevelView, m: string, ports: 
   }
 
   // 端口次序（C4）：深拷贝成可变的组
-  const groups0 = ports(m).map(g => ({ child: g.child, ports: [...g.ports] }))
+  // B 的表面未描述伪端口（`<模块>#from:<来源模块>`，按 seq）换成按视图算的（来源换成层内模块或视图节点、次序按视图节点，C4、E-01）
+  const groups0 = ports(m)
+    .map(g => ({ child: g.child, ports: g.ports.filter(p => p.described || !p.key.startsWith(`${m}${FROM}`)) }))
+    .filter(g => g.ports.length)
   const entryOf = new Map<string, IoPortEntry>()
   for (const g of groups0) for (const p of g.ports) if (p.interfaceId && !entryOf.has(p.interfaceId)) entryOf.set(p.interfaceId, p)
   const anyDescribed = groups0.some(g => g.ports.some(p => p.described))
