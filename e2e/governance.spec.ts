@@ -9,11 +9,14 @@ import { openDesk, openPanel, query } from './helpers'
 
 const lens = (page: Page, l: 'claim' | 'contrast' | 'fact') => page.locator(`[data-head="canvas"] [data-lens="${l}"]`)
 /** 节点位置与视口：Vue Flow 的变换与各节点的 transform */
-const geometry = (page: Page) =>
-  page.evaluate(() => ({
-    pane: document.querySelector('.vue-flow__transformationpane')?.getAttribute('style') ?? '',
-    nodes: [...document.querySelectorAll<HTMLElement>('.vue-flow__node')].map(n => `${n.dataset.id}@${n.style.transform}`).sort(),
-  }))
+const geometry = async (page: Page) => ({
+  pane: (await page.locator('.vue-flow__transformationpane').getAttribute('style')) ?? '',
+  nodes: (
+    await page
+      .locator('.vue-flow__node')
+      .evaluateAll(els => els.map(n => `${n.getAttribute('data-id')}@${n.getAttribute('style')?.match(/transform:[^;]+/)?.[0]}`))
+  ).sort(),
+})
 
 test('主张态不写「未证实」，页头给「对照 · N 处」；对照态页头计数、逐处定位停在一处（b:）、差异线有对照样子（V20、V21、V24）', async ({ page }) => {
   await openDesk(page, '/p/h5player?level=infra')
