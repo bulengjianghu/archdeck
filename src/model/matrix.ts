@@ -11,7 +11,7 @@
  */
 import { isInversion, layerUpward, levelTiers } from './governance/tiers'
 import { tierOf } from './governance/surface'
-import { stratumByKey, stratumKey } from './names'
+import { isSingular, stratumByKey, stratumKey } from './names'
 import { bandNodeId, compareKeys, edgeId, hierarchyKey, mapEndpoint } from './project'
 import type { Coupling } from './evolution/types'
 import type { ContrastPlace, LevelContrast } from './governance/contrast'
@@ -260,7 +260,7 @@ export function matrixProjection(
       const key = stratumKey(index, s)
       const band = bandNodeId(index, s)
       const members = s.members.filter(visible)
-      const single = s.members.length === 1 ? s.members[0] : undefined
+      const single = isSingular(s) ? s.members[0] : undefined
       const contents = single ? (index.childrenOf.get(single) ?? []).filter(visible) : members
       members.forEach(m => placed.add(m))
       const asBand = summary !== 'module' && !expand.has(band)

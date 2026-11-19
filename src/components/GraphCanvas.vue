@@ -24,7 +24,7 @@ import { VueFlow, useVueFlow, type Edge, type Node } from '@vue-flow/core'
 import '@vue-flow/core/dist/style.css'
 import { useDesk } from '@/state/inject'
 import { pairKey, targetsOf, type Selection } from '@/state/transition'
-import { RELATION_TYPES } from '@/model'
+import { RELATION_TYPES, UNSTRATIFIED_STRATUM } from '@/model'
 import { budgetLine, contentBounds, layerStatusOf, restLines, type PositionedView } from '@/layout/layout'
 import { canvasScene, withEdgeHover, type NodeData, type RouteEdgeData, type StructureInput } from '@/layout/canvas'
 import { edgeOfRelations } from './panel/surfaceFocus'
@@ -123,7 +123,8 @@ const layerStatus = computed(() => {
   // ADR-0052：单成员层按成员模块，多成员层的原则随父模块确认（Z2）
   return new Map(
     v.nodes
-      .filter(n => n.role === 'layer')
+      // X60（线 H）：草图里合成的「未归层」带不是声明的层，没有确认状态
+      .filter(n => n.role === 'layer' && !n.moduleId.endsWith(`/${UNSTRATIFIED_STRATUM}`))
       .map(n => [n.moduleId, layerStatusOf(desk.review.of(n.moduleId.startsWith('s:') ? v.parentId : n.moduleId).status)] as const),
   )
 })

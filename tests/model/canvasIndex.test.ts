@@ -182,3 +182,48 @@ describe('X60 草图的删除、改动在画布上生效；上下文按血缘接
     expect(c.strata.get(MOUNT)!.find(s => s.id === 'low')!.members).toEqual(['fe.ui.b', 'fe.ui.c', 'fe.ui.d'])
   })
 })
+
+describe('X60 负例：草图与当前版本分歧时，草图写了的关系以草图为准（不被当前版本同 ID 的关系吞掉）', () => {
+  /** 当前版本相对设计的基线变了：rel.a-b 的端点改到更深一层（不再写在 fe.ui 这一层），另加一条 ID 恰好与草图新关系相同的上下文关系 */
+  const CURRENT_FILES: RawFile[] = raw.map(f =>
+    f.path === 'modules/all.yaml'
+      ? {
+          ...f,
+          text: f.text
+            .replace('{ id: rel.a-b, from: fe.ui.a, to: fe.ui.b, type: queries }', '{ id: rel.a-b, from: fe.ui.a.x, to: fe.ui.b.y, type: queries }')
+            .concat('  - { id: rel.dup, from: core.api, to: fe.ui, type: notifies }\n'),
+        }
+      : f,
+  )
+  const drifted: ModelIndex = loadModel(CURRENT_FILES).index
+  function designOn(cur: ModelIndex, ...ops: DesignEditOp[]) {
+    const set: SketchSet = ops.reduce<SketchSet>(
+      (s, op) => {
+        const r = applyDesignEdit(s, op, ctx)
+        if (!r.ok) throw new Error(r.reason)
+        return r.design
+      },
+      { [MOUNT]: seedFromBaseline(MOUNT, current, { id: 'd1' }) },
+    )
+    const s = begin({ kind: 'design', design: 'd1' }, 'd1', { [MOUNT]: { file: `sketches/${MOUNT}.yaml`, hash: '', def: set[MOUNT] } })
+    return canvasIndex(cur, designIndex(payload, s, cur), set, current)
+  }
+
+  it('当前版本把关系挪出了这一层：草图里仍写在这一层的那条照草图画（a → b），不画成当前版本的 a.x → b.y', () => {
+    expect(drifted.relations.get('rel.a-b')).toMatchObject({ from: 'fe.ui.a.x', to: 'fe.ui.b.y' })
+    const c = designOn(drifted).index
+    expect(c.relations.get('rel.a-b')).toMatchObject({ from: 'fe.ui.a', to: 'fe.ui.b' })
+    expect(projectLevel(c, MOUNT).edges.flatMap(e => e.relationIds)).toContain('rel.a-b')
+  })
+
+  it('当前版本后来有了同 ID 的关系：草图新加的那条（同 ID）以草图为准，不被吞掉', () => {
+    const c = designOn(drifted, edit({ op: 'connect', from: 'fe.ui.a', to: 'fe.ui.c', type: 'commands', id: 'rel.dup' })).index
+    expect(c.relations.get('rel.dup')).toMatchObject({ from: 'fe.ui.a', to: 'fe.ui.c', type: 'commands' })
+    expect([...c.relations.keys()].filter(id => id === 'rel.dup')).toHaveLength(1)
+  })
+
+  it('草图删了的关系，当前版本把它挪出了这一层：也不画（删除以草图为准）', () => {
+    const c = designOn(drifted, edit({ op: 'removeRelation', id: 'rel.a-b' })).index
+    expect(c.relations.has('rel.a-b')).toBe(false)
+  })
+})

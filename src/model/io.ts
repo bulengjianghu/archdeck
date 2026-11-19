@@ -10,7 +10,7 @@
  * 模块一个端口也没有时按来源列（`<模块>#from:<来源视图节点>`，来源次序 = 视图节点次序）。
  * 模型层：不依赖视图状态层，主语与端口次序、散开数据都由调用方给出（同签名 C7）。
  */
-import { moduleName, stratumByKey } from './names'
+import { isSingular, moduleName, stratumByKey } from './names'
 import { mapEndpoint } from './project'
 import { RELATION_TYPES, type LevelView, type ModelIndex, type RelationEntity, type RelationType } from './types'
 import type { ElementKind, InteractionBundle } from './governance/types'
@@ -518,7 +518,7 @@ export function ioProjection(index: ModelIndex, view: LevelView, subject: IoSubj
     case 'stratum': {
       const s = stratumByKey(index, subject.id)
       if (!s) return null
-      return s.members.length === 1 ? asModule(s.members[0]) : layerProjection(index, view, subject.id, s.name, s.members, null)
+      return isSingular(s) ? asModule(s.members[0]) : layerProjection(index, view, subject.id, s.name, s.members, null)
     }
     case 'port': {
       const m = portModule(index, view, subject.id, ports)

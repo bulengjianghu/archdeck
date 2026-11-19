@@ -231,7 +231,8 @@ export async function expectSketchLayout(page: Page) {
   // LY-11：草图情境的缺省排布——上组激活的是固定的对话
   await expect(activeTab(page, 0)).toHaveAttribute('data-doc', 'dlg')
   await expect(activeTab(page, 0)).not.toHaveClass(/preview/)
-  await expect(activeTab(page, 1)).toHaveAttribute('data-view-tab', 'description')
+  // LY-26（ADR-0083）：草图下组缺省激活「改动」
+  await expect(activeTab(page, 1)).toHaveAttribute('data-doc', 'changes')
 }
 
 /** DL-20（第二十二轮波 2）：草图面板（表单）在下组的「描述」标签 */

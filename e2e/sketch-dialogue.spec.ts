@@ -53,7 +53,8 @@ test('用例 1、DL-20、LY-11：进入草图画布——对话自动打开并�
   const { restore } = await sketchOn(page, 'zz-e2e-w2-layout')
   try {
     await expect(activeTab(page, 0)).toContainText('对话')
-    await expect(dialogue(page).getByTestId('anchor-chip')).toContainText('当前张 DeskState')
+    // 对话标签的正文按需加载，负载下现编译要几秒（同 openDesk 的负载预算）
+    await expect(dialogue(page).getByTestId('anchor-chip')).toContainText('当前张 DeskState', { timeout: LOAD_BUDGET })
     // DL-72：草图里「改 / 问」合一，没有切换与徽标
     await expect(dialogue(page).getByTestId('mode-pick')).toHaveCount(0)
     // LY-26（ADR-0083）：草图下组〔改动 图解 描述 核对 输入输出 矩阵〕缺省激活改动；草图面板在「描述」
