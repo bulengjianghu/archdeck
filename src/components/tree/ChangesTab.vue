@@ -9,6 +9,8 @@
  * 任务模式（DL-38，TK-2–TK-4）：设计已认可时标签名变成「任务单」，号不变，每行多一列状态（✓ / 待做 / 不核验，由核验推出、不能勾），撤回变灰，
  * 顶部「复制给 agent」与「导出 Markdown」（与 npm run arch -- tasks 逐字相同，LY-20），对不上号的偏差列在最后；当前版本重新生成后随描述重新加载自动重算。
  * 认可已撤回时顶部标「认可已撤回」。
+ * 第二十六轮（DL-99、DL-98，ADR-0088）：清单顶「本回合 N · 全部 M」（本回合 = 上次发给 AI 之后人的改动，含撤回；全部 = 还在的项，侧栏、标签取同一份）；
+ * AI 回合中清单只读——撤回换成「只读」，刚随那句交出去的人的改动写「已交给 AI」。换带项（X51）标题「模块名：原带 → 新带」。
  */
 import { computed, nextTick, ref, watch } from 'vue'
 import { useDesk } from '@/state/inject'
@@ -81,6 +83,11 @@ function exportMarkdown() {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 const items = computed(() => changes.items.value)
+/** DL-99：清单顶的两个数（与侧栏、标签、对话提示条同一份清单） */
+const tally = computed(() => changes.tally.value)
+/** DL-98：AI 回合中只读；刚交出去的人的改动写「已交给 AI」 */
+const aiTurn = computed(() => desk.edit.aiBusy.value)
+const handed = (i: (typeof items.value)[number]) => aiTurn.value && !!i.handedAt && i.handedAt === changes.lastHandoff.value
 const filter = ref<'all' | 'round' | string>('all')
 const sheets = computed(() => [...new Set(items.value.map(i => i.mount))].sort())
 const latest = computed(() => changes.latest.value)
@@ -196,6 +203,7 @@ watch(
       <div class="six" data-testid="changes-six">
         <span v-for="c in six" :key="c.key" class="six-n" :class="c.key" :title="c.label">{{ c.mark }} {{ c.n }}</span>
       </div>
+      <p class="tally" data-testid="changes-tally">本回合 {{ tally.round }} · 全部 {{ tally.all }}</p>
       <div class="filters" role="group" aria-label="筛选改动">
         <button :class="{ on: filter === 'all' }" @click="filter = 'all'">全部 {{ items.length }}</button>
         <button :class="{ on: filter === 'round' }" :disabled="latest === null" data-testid="filter-round" @click="filter = 'round'">本轮</button>
@@ -249,7 +257,9 @@ watch(
             <span class="aim" title="单击：画布居中" aria-hidden="true">⌖</span>
             <span class="meta"
               ><span class="id">{{ titleOf(i).sub }}</span> · {{ i.round ? `第 ${i.round} 轮` : '起始' }} · {{ i.by === 'ai' ? 'AI' : '人'
-              }}<template v-if="sheets.length > 1"> · {{ sheetName(i.mount) }}</template></span
+              }}<template v-if="sheets.length > 1"> · {{ sheetName(i.mount) }}</template
+              ><span v-if="handed(i)" class="handed" data-testid="change-handed"> · 已交给 AI</span
+              ><span v-else-if="i.pending" class="pending" data-testid="change-pending"> · 本回合</span></span
             >
           </button>
           <span v-if="taskMode && rowOf.get(i.n)" class="landing" :class="rowOf.get(i.n)!.landing" data-testid="task-landing">{{
@@ -258,7 +268,9 @@ watch(
           <span v-if="taskMode" class="state" :class="rowOf.get(i.n)?.state" data-testid="task-state" :title="taskTip(rowOf.get(i.n))">{{
             STATE[rowOf.get(i.n)?.state ?? 'todo']
           }}</span>
+          <span v-if="aiTurn" class="readonly" data-testid="change-readonly" title="AI 回合中清单只读：这一轮说完后再撤回">只读</span>
           <button
+            v-else
             class="withdraw"
             :disabled="desk.edit.locked.value"
             data-testid="withdraw-item"
@@ -502,6 +514,28 @@ watch(
   border-radius: 8px;
   font-size: 11px;
   background: var(--surface-2);
+}
+.row .kind.restratified {
+  color: #fff;
+  background: #6a4fc4;
+}
+.tally {
+  margin: 0 0 2px;
+  font-size: 11.5px;
+  color: var(--text-2);
+}
+.meta .handed {
+  color: #3d2a73;
+}
+.meta .pending {
+  color: #5b3fa8;
+}
+.readonly {
+  flex: none;
+  margin-top: 6px;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text-3);
 }
 .row .meta {
   grid-column: 1 / -1;
