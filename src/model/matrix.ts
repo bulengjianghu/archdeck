@@ -476,8 +476,10 @@ export function matrixProjection(
         const d = contrast.deps.get(k)
         if (!d) continue
         if (d.undescribed) bump('undescribed')
-        if (d.violation === 'new') bump('violation')
-        else if (d.violation === 'known') bump('known')
+        // K29（B-02）：违规按条——新的记 violation、已登记的记 known，同一依赖可两样都有；未解释按依赖、与违规兼有时两样各记
+        const fresh = d.violations - d.knownViolations
+        if (fresh) diff.violation = (diff.violation ?? 0) + fresh
+        if (d.knownViolations) diff.known = (diff.known ?? 0) + d.knownViolations
       }
       if (Object.keys(diff).length) c.diff = diff
       c.quiet = !Object.keys(diff).some(k => k !== 'unjudged')

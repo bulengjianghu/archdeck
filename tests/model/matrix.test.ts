@@ -5,6 +5,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   BODY_ID,
+  DEFAULT_PROJECT_OPTIONS,
+  carriersOf,
   bodyNodeId,
   levelContrast,
   pairId,
@@ -18,6 +20,7 @@ import {
   matrixTargets,
   projectLevel,
   shortNames,
+  type Baseline,
   type Coupling,
   type FileDep,
   type LevelView,
@@ -25,6 +28,7 @@ import {
 } from '@/model'
 import { fakeContrast, frozenDesk } from './__fakes__/matrix'
 import { frozenSelf } from './governance/contrastFrozen'
+import { RULES, setup as governanceSetup } from './governance/helpers'
 import { bodyNodeKey, pairKey } from '../../src/state/transition/targets'
 
 /** 画布聚合口径：本层一对视图节点之间的交互条数（L5 各类型的边合计；共用件的边也算） */
@@ -469,5 +473,33 @@ describe('审核 86 · S1：矩阵发出的悬停 / 选中对象画布接得上�
         }
       }
     }
+  })
+})
+
+describe('K29（B-02）：违规按条计——一条依赖多条违规、新旧混合、兼有未解释时，矩阵格的小计 = 页头', () => {
+  // 同线 B tests/model/governance/contrast.test.ts「K29 违规与未解释的口径」的夹具：core.impl → ui.view 两条违规（层规则已登记、白名单新增）且未解释；ui.view → core.util 已登记且未解释
+  const rules = RULES.replace(
+    '    - { module: ui.view, mayDependOn: [ui.store], reason: 视图只认状态 }',
+    '    - { module: ui.view, mayDependOn: [ui.store], reason: 视图只认状态 }\n    - { module: core.impl, mayDependOn: [], reason: 实现不外依赖 }',
+  )
+  const baseline: Baseline = { createdAt: '2026-11-19', violations: ['deps:ui.view:ui.view->core.util', 'layer:core:core.impl->ui.view'], cyclicity: governanceSetup(rules).report.cyclicity }
+  const s = governanceSetup(rules, baseline)
+
+  it.each([
+    ['sys', 'auto'],
+    ['sys', 'module'],
+    ['ui', 'auto'],
+    ['core', 'auto'],
+  ] as const)('层次 %s（%s 粒度）：violation + known = counts.violations，known = counts.knownViolations，undescribed = counts.undescribed', (level, grain) => {
+    const view = projectLevel(s.index, level, DEFAULT_PROJECT_OPTIONS)
+    const c = levelContrast(s.index, view, s.report, carriersOf(s.index, s.report, { entryOf: s.entryOf, own: s.own }), baseline)
+    const cells = [...matrixProjection(s.index, view, 'contrast', grain, c, s.report).cells.values()]
+    const d = (k: 'violation' | 'known' | 'undescribed') => cells.reduce((n, x) => n + (x.diff?.[k] ?? 0), 0)
+    expect({ violations: d('violation') + d('known'), knownViolations: d('known'), undescribed: d('undescribed') }).toEqual({
+      violations: c.counts.violations,
+      knownViolations: c.counts.knownViolations,
+      undescribed: c.counts.undescribed,
+    })
+    if (level === 'sys') expect(c.counts).toMatchObject({ violations: 4, knownViolations: 2, undescribed: 3 })
   })
 })
