@@ -142,6 +142,13 @@ watch(
   },
   { immediate: true },
 )
+/** C3（线 H，ADR-0089）：悬停一项 = 统一悬停它的模块（没有模块时第一条关系）——画布、视图区读同一个通道；号的高亮仍在清单里 */
+function hoverItem(it: { n: number; modules: string[]; relations: string[] } | null) {
+  changes.setHover(it?.n ?? null)
+  const m = it?.modules[0]
+  const r = it?.relations[0]
+  desk.setHover(m ? { kind: 'module', id: m } : r ? { kind: 'relation', id: r } : null)
+}
 </script>
 
 <template>
@@ -259,8 +266,8 @@ watch(
         :class="[i.kind, { flash: flash === i.n, hot: changes.hover.value === i.n, sel: selected === i.n, open: expanded.has(i.n) }]"
         :data-n="i.n"
         data-testid="change-row"
-        @mouseenter="changes.setHover(i.n)"
-        @mouseleave="changes.setHover(null)"
+        @mouseenter="hoverItem(i)"
+        @mouseleave="hoverItem(null)"
       >
         <div class="line">
           <button class="caret" :aria-expanded="expanded.has(i.n)" :aria-label="`展开 #${i.n} 的几步`" data-testid="change-expand" @click="toggle(i.n)">

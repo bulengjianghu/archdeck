@@ -2,7 +2,7 @@
  * 编辑操作的外部表示（T2.1，DA-9、DL-11）：设计级编辑操作（DesignEditOp）本来就是可序列化的值（X7i 靠它重放）；
  * 这里给 JSON → 操作序列的形状校验——agent 产出的「改」块里的操作逐条校验，任一条不合法整轮拒绝（不应用任何一条）。
  * 只校验形状（键、类型、取值）；能不能做成由 applyDesignEdit 判（X7b），做不成同样整轮拒绝（视图状态层）。
- * agent 不许出的操作：位置类（moveNode、relabel、autoArrange——已有的框 AI 不动，新框由架构台安放，DL-6）与两种恢复（撤回由架构台做，DL-1、DL-2）。纯函数。
+ * agent 不许出的操作：位置类（moveNode、relabel、setStratumGap、autoArrange——第二十六轮起草图不存坐标、这些操作已删，ADR-0089；名字留在禁用表里给出明确的拒绝原因）与两种恢复（撤回由架构台做，DL-1、DL-2）。纯函数。
  */
 import type { EditBlock, Parsed } from '../dialogue/protocol'
 import { SKETCH_PATCH_KEYS, type DesignEditOp, type EditOp } from '../intent/types'
@@ -12,7 +12,6 @@ const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 
 const isStr = (x: unknown): x is string => typeof x === 'string'
 const isStrs = (x: unknown): x is string[] => Array.isArray(x) && x.every(isStr)
 const isNum = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x)
-const isPoint = (x: unknown) => isObj(x) && isNum(x.x) && (x.y === undefined || isNum(x.y))
 
 type Check = (o: Record<string, unknown>) => string | null
 const need =
@@ -63,10 +62,6 @@ const EDIT: Record<EditOp['op'], Check> = {
   implement: need({ interface: isStr, module: isStr }, { remove: v => typeof v === 'boolean' }),
   setMeta: need({ patch: isObj }),
   setAbstraction: need({ text: isStr }),
-  moveNode: need({ positions: v => isObj(v) && Object.values(v).every(isPoint) }),
-  relabel: need({ id: isStr, label: v => v === null || isPoint(v) }),
-  setStratumGap: need({ id: isStr, gap: isNum }),
-  autoArrange: need({}, { area: isObj }),
   addReference: need({ id: isStr }),
   removeReference: need({ id: isStr }),
 }
@@ -94,8 +89,8 @@ export function parseDesignOp(raw: unknown, opts: { agent?: boolean } = {}): Par
     const bad = need({ sketch: isStr, edit: isObj })(raw)
     if (bad) return { ok: false, error: `edit：${bad}` }
     const e = raw.edit as Record<string, unknown>
+    if (opts.agent && isStr(e.op) && AGENT_FORBIDDEN_OPS.includes(e.op)) return { ok: false, error: `AI 不能用 ${e.op}：草图不存坐标，位置由架构台的布局引擎排（ADR-0089）` }
     if (!isStr(e.op) || !(e.op in EDIT)) return { ok: false, error: `不认识的单张操作：${String(e.op)}` }
-    if (opts.agent && AGENT_FORBIDDEN_OPS.includes(e.op)) return { ok: false, error: `AI 不能用 ${e.op}：已有的框只有人能动，新框由架构台安放（DL-6）` }
     // DL-21a：AI 的 updateModule 带了草图不收的字段（如 summary、principle、designNote）时丢掉这些字段，其余照常——不因此整轮拒绝
     const edit = opts.agent && e.op === 'updateModule' && isObj(e.patch) ? { ...e, patch: pickPatch(e.patch) } : e
     const why = EDIT[edit.op as EditOp['op']](edit)

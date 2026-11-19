@@ -12,9 +12,11 @@ export interface ProjectionInputs {
   index: Readonly<Ref<ModelIndex | null>>
   /** O6：分层总览中临时展开的层（协调者持有，只属于这次浏览） */
   expandedBands: Readonly<Ref<readonly string[]>>
+  /** X56、X59（ADR-0089）：草图里视图的编辑加工（总是画出的被改动关系从「未画」挪进视图边）；编辑会话建好后由协调者接上 */
+  editView?: Readonly<Ref<((v: LevelView) => LevelView) | null>>
 }
 
-export function createProjection({ state, index, expandedBands }: ProjectionInputs) {
+export function createProjection({ state, index, expandedBands, editView }: ProjectionInputs) {
   const levelId = computed(() => state.value.levelId)
   const selection = computed(() => state.value.selection)
   /** V19：统一悬停（Selection | null）；读的一方用 targetsOf 换成本层的节点与边 */
@@ -38,9 +40,13 @@ export function createProjection({ state, index, expandedBands }: ProjectionInpu
   const editing = computed(() => !!state.value.editing)
   const view = computed<LevelView | null>(() => {
     const t = togglesNow.value
-    // 草图画布（ADR-0025）自己布局，不走层次投影与 elk
-    if (!index.value || !levelId.value || editing.value) return null
+    if (!index.value || !levelId.value) return null
     try {
+      // X56（ADR-0089）：草图 = 浏览的画布——同一个投影（画布索引，显示开关取缺省），再经编辑层加工（X59）
+      if (editing.value) {
+        const v = projectLevel(index.value, levelId.value)
+        return editView?.value ? editView.value(v) : v
+      }
       // L9：回放中舞台不受显示开关影响，并补齐场景帧端点的边界节点与参与者（P12）
       const expanded = expandedBands.value.length ? { expandedBands: expandedBands.value } : {}
       if (plan.value) return projectLevel(index.value, levelId.value, { showBoundaries: true, scenarioEnds: stageEnds(plan.value), ...expanded })

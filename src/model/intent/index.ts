@@ -55,7 +55,7 @@ export {
   isRootSketch,
   ID_PATTERN,
 } from './edit'
-export { strataKey, isRootLayer, strataIn, stratumOfMember, rootOrderOf } from './edit'
+export { strataKey, isRootLayer, strataIn, stratumOfMember, rootOrderOf, sketchStrata, stratumBandOf, UNSTRATIFIED } from './edit'
 export type { LocatedModule, SeedOptions, GridArea, SheetFailure, SheetIsolation } from './edit'
 export { validateSketch, SKETCH_SOFT_LIMIT } from './validate'
 export type { ValidateContext } from './validate'

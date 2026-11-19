@@ -557,7 +557,8 @@ export function createFacts({ state, index, view, files, sync, design, sketches,
       const d = structureDisplay({ typeOnly: false, invokesOnly: false, uncoveredOnly: false }, { rest: true })
       return d ? budgetLine({ shown: d.shown.length, actors: 0, undrawn: und, folded }) : null
     }
-    const shown = v.edges.filter(e => !isBoundaryEdge(e))
+    // Q9（线 H，ADR-0089）：草图里总是画出的被改动关系（editEdges）计入常显关系束
+    const shown = [...v.edges, ...(v.editEdges ?? [])].filter(e => !isBoundaryEdge(e))
     const actors = new Set(v.nodes.filter(n => n.role === 'actor').map(n => n.id))
     return budgetLine({ shown: shown.length, actors: shown.filter(e => actors.has(e.from) || actors.has(e.to)).length, undrawn: und, folded })
   })
@@ -748,7 +749,21 @@ export function createFacts({ state, index, view, files, sync, design, sketches,
       .map(([key, d]) => ({ key, ...d }))
   }
 
+  // ── 线 H（ADR-0089，X60）：草图的行借打开时当前版本的代码事实（Q3）——设计版本页上 report 为空，这里按给定的索引另算一份，按索引缓存 ──
+  const reportCache = new WeakMap<ModelIndex, GovernanceReport>()
+  const reportFor = (idx: ModelIndex | null): GovernanceReport | null => {
+    const r = resource.value
+    const p = files.payload.value
+    if (!idx || r?.status !== 'ok' || p?.status !== 'local') return null
+    const hit = reportCache.get(idx)
+    if (hit) return hit
+    const rep = governanceReport(idx, assignFilesForFacts(idx, p.files, idx.model.sourceIgnore), p, r.value.deps, r.value.baseline)
+    reportCache.set(idx, rep)
+    return rep
+  }
+
   return {
+    reportFor,
     contrast,
     place,
     nextPlace,

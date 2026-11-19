@@ -6,7 +6,7 @@
  * 非根草图的模块坐标相对中心区（挂载点框）的内容原点（X22）。
  * 根草图（X21）：层画成横向带，layout 对层不记位置，带内的第二级模块记 x 与 y（y 相对带顶），带高随内容增长。纯函数。
  */
-import { ROOT_MOUNT, type ModuleDef, type RelationDef, type SketchDef, type SketchLayout, type SketchPoint, type SketchSpot } from '../../types'
+import { ROOT_MOUNT, type RelationDef, type SketchDef, type SketchLayout, type SketchSpot } from '../../types'
 import type { EditContext } from '../types'
 import { locateAll } from './locate'
 import { done, isKnown, reject, type OpOutcome } from './shared'
@@ -105,72 +105,8 @@ export function gridLayout(def: SketchDef, area?: GridArea): SketchLayout {
   return { modules }
 }
 
-/** X21：根草图里一个模块在布局里记的样子——层不记，第二级记 x 与 y（y 相对带顶，不小于 0；调用方换算好） */
-function spotFor(def: SketchDef, layers: ReadonlySet<string>, id: string, p: SketchPoint | SketchSpot): SketchSpot | null {
-  if (def.mount !== ROOT_MOUNT) return { x: p.x, y: p.y ?? 0 }
-  if (layers.has(id)) return null
-  return { x: p.x, y: Math.max(0, p.y ?? ROOT_BAND_PAD) }
-}
-
-/** X21：根草图的顶层模块即层的带（ADR-0052：根的单成员层），布局不记 */
-const layerIds = (def: SketchDef): Set<string> => new Set(def.mount === ROOT_MOUNT ? (def.modules ?? []).filter((m: ModuleDef) => m.parent === undefined).map(m => m.id) : [])
-
+/** 会话里的占位（引用节点的键，X19）；位置本身不再使用（ADR-0088、ADR-0089） */
 const layoutOf = (def: SketchDef): SketchLayout => (def.layout ??= {})
-
-export function moveNode(def: SketchDef, ctx: EditContext, positions: Readonly<Record<string, SketchPoint>>): OpOutcome {
-  const ids = Object.keys(positions)
-  if (!ids.length) return reject('invalid', '没有要移动的节点')
-  const missing = ids.filter(id => !isKnown(def, ctx, id) && !referenceNodes(def).includes(id))
-  if (missing.length) return reject('not-found', `画布上没有：${missing.join('、')}`)
-  // X22：引用节点的位置由规则算，layout 不记
-  const own = new Set(locateAll(def).map(m => m.id))
-  const placed = ids.filter(id => own.has(id))
-  if (!placed.length) return reject('invalid', '引用节点的位置按所属层排布，不能拖动（X22）')
-  const modules = (layoutOf(def).modules ??= {})
-  const layers = layerIds(def)
-  for (const id of placed) {
-    const spot = spotFor(def, layers, id, positions[id])
-    if (spot) modules[id] = spot
-  }
-  if (!Object.keys(modules).length) delete def.layout!.modules
-  if (!Object.keys(def.layout!).length) delete def.layout
-  return done()
-}
-
-/** X33：层带上方的额外间距（非根草图、声明了的层；取整、≥ 0，0 即去掉） */
-export function setStratumGap(def: SketchDef, id: string, gap: number): OpOutcome {
-  if (def.mount === ROOT_MOUNT) return reject('root-only', '根草图的层带间距不记（X21）')
-  if (!(def.strata?.[def.mount] ?? []).some(s => s.id === id)) return reject('not-found', `「${def.mount}」下没有层「${id}」`)
-  if (!Number.isFinite(gap)) return reject('invalid', '间距不是数')
-  const v = Math.max(0, Math.round(gap))
-  const strata = (layoutOf(def).strata ??= {})
-  if (v) strata[id] = { gap: v }
-  else delete strata[id]
-  if (!Object.keys(strata).length) delete def.layout!.strata
-  if (!Object.keys(def.layout!).length) delete def.layout
-  return done()
-}
-
-export function relabel(def: SketchDef, _ctx: EditContext, id: string, label: SketchPoint | null): OpOutcome {
-  if (!def.relations?.some(r => r.id === id)) return reject('not-found', `草图里没有关系「${id}」`)
-  const relations = (layoutOf(def).relations ??= {})
-  if (label) relations[id] = { label: { x: label.x, y: label.y } }
-  else delete relations[id]
-  if (!Object.keys(relations).length) delete def.layout!.relations
-  return done()
-}
-
-/**
- * X15、X22：重新排列覆盖本张的模块坐标（关系标签回到缺省位置）；area 为中心区的可用区域（宽 = 画布宽 − 两侧引用列宽）。
- * 还没有关系的引用的占位保留（它们只在会话里，保存时去掉）
- */
-export function autoArrange(def: SketchDef, area?: GridArea): OpOutcome {
-  const own = new Set(locateAll(def).map(m => m.id))
-  const marks = Object.keys(def.layout?.modules ?? {}).filter(id => !own.has(id))
-  def.layout = gridLayout(def, area)
-  for (const id of marks) def.layout.modules![id] = { x: 0, y: 0 }
-  return done()
-}
 
 /** X19、X22：把外部模块放上画布作为待连端点——会话里以 layout.modules 的键占位（值不用；位置按所属层排布），连上关系前保存即丢掉 */
 export function addReference(def: SketchDef, ctx: EditContext, id: string): OpOutcome {

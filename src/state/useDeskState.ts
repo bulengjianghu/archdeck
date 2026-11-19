@@ -33,6 +33,8 @@ import {
   parseDesignNotes,
   NOTE_LINEAGE_LABEL,
   taskBrief,
+  type LevelView,
+  reclassified,
 } from '@/model'
 import {
   DEFAULT_TOGGLES,
@@ -60,6 +62,9 @@ import { attachWorkspaceMemory, type WorkspaceMemory } from './sync/workspaceMem
 import { fetchAndLoad, watchModelChanges, type Baselines, type ChangeEvents, type DesignNote, type FetchModel } from './sync/modelSource'
 import { createLayoutSync } from './sync/layout'
 import { bandColumnsFor, layoutView, type LayoutOptions } from '@/layout/layout'
+import type { LayoutTiers } from '@/layout/tiers'
+import { editMarks, withAlwaysDrawn, type EditMarks } from '@/layout/canvas/editMarks'
+import { sketchTiers } from './desk/edit/derive'
 import { NO_SOURCE, createSourceSync, type SourceFetcher } from './sync/source'
 import { NO_WRITER, type ModelWriter, type WriteOutcome } from './sync/writer'
 import { createActions } from './desk/browse/actions'
@@ -169,7 +174,10 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     if (layoutOpts.value.bandColumns !== bandColumns) layoutOpts.value = { bandColumns }
   }
   // ── 浏览组的派生：核心（层次、选中、视角、回放计划、层次视图） ──
-  const projection = createProjection({ state, index, expandedBands })
+  /** X56、X59、L28⑤（线 H，ADR-0089）：草图的视图加工与草图的行——编辑会话建好后接上（会话依赖下面的派生，先留位置） */
+  const editViewHook = shallowRef<((v: LevelView) => LevelView) | null>(null)
+  const sketchTiersHook = shallowRef<(() => LayoutTiers | null) | null>(null)
+  const projection = createProjection({ state, index, expandedBands, editView: editViewHook })
   const { levelId, selection, hover, impactQuery, playback, levelPath, lens, playing, selected, plan, view } = projection
   watch(levelId, () => (expandedBands.value = []))
   // ── 领域派生（ADR-0013）──
@@ -181,13 +189,15 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     if (surfaceAlways.value !== on) surfaceAlways.value = on
   }
   const facts = createFacts({ state, index, view, files, sync: sourceSync, design: !!options.version, sketches, surfaceAlways })
+  /** 交给布局的行：草图里用草图的行（打开时当前版本的依赖深度，sketchTiers），浏览用当前层的（L28） */
+  const layoutTiersNow = computed<LayoutTiers | null>(() => (state.value.editing && sketchTiersHook.value ? sketchTiersHook.value() : facts.layoutTiers.value))
   const {
     positioned,
     pending: layoutPending,
     slow: layoutSlow,
     failure: layoutFailure,
     retry: retryLayout,
-  } = createLayoutSync(view, layoutView, layoutOpts, facts.layoutTiers, {})
+  } = createLayoutSync(view, layoutView, layoutOpts, layoutTiersNow, {})
   // 步骤的代码证据（S16、S17）：时序图的「?」由 run 交给 Layout，所以先于 run 创建
   const evidence = createEvidence({ state, index, plan, planOf: planScenario, files, sync: sourceSync, design: !!options.version, carrierOf: facts.carrierOf })
   const run = createRun({ state, index, levelId, plan, view, positioned, fileOwners: files.owners, evidence: evidence.levels })
@@ -465,6 +475,31 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
       sheetHas: id => edit.sheetHas(id),
     },
   })
+  // ── 线 H（ADR-0089）：编辑层——草图的行、总是画出的被改动关系、改动晕与徽标（只在编辑态；校验与改动清单读设计索引，不受影响） ──
+  /**
+   * 裁决 22：因换带变了归类的关系——改动项里的（设计索引口径），加上画布索引里同一层的（更深一层聚合上来的关系只在画布索引里，X60）
+   */
+  const reclassifiedNow = (): string[] => {
+    const items = edit.changes.items.value
+    const out = new Set(items.flatMap(it => it.reclassified ?? []))
+    const base = baselines.value.base?.index ?? baselines.value.current?.index
+    const idx = index.value
+    const parent = state.value.levelId
+    if (base && idx && parent && items.some(it => it.kind === 'restratified')) for (const r of reclassified(base, idx, parent)) out.add(r)
+    return [...out]
+  }
+  editViewHook.value = v => {
+    const idx = index.value
+    return idx ? withAlwaysDrawn(v, editMarks(v, edit.changes.items.value, reclassifiedNow()).alwaysDrawn, idx) : v
+  }
+  sketchTiersHook.value = () => {
+    const cur = baselines.value.current?.index ?? null
+    return view.value ? sketchTiers(cur, facts.reportFor(cur), view.value) : null
+  }
+  /** C8：画布场景的编辑输入（浏览时为 null） */
+  const editMarksNow = computed<EditMarks | null>(() =>
+    state.value.editing && view.value ? editMarks(view.value, edit.changes.items.value, reclassifiedNow()) : null,
+  )
   // EX-21（R6）：检查单「没有图解的新模块」的批量生成——逐个排队成对话的一轮，每轮锚到那个模块，可停
   const explainerQueue = createExplainerQueue({
     running: () => (dialogue.state.value.run.status === 'running' ? dialogue.state.value.run.turn : null),
@@ -624,6 +659,10 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     toggles,
     view,
     positioned,
+    /** C8（线 H）：草图画布的编辑记号；浏览时为 null */
+    editMarks: editMarksNow,
+    /** C1：交给布局的行的来源（草图里为 sketchTiers）；编辑层按它求行（rowsFor） */
+    layoutTiers: layoutTiersNow,
     layoutPending,
     /** L52：布局等得久（画布写「正在排布…」）、失败的原因（画布给错误与「重试」）、重试 */
     layoutSlow,

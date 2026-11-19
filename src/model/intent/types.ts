@@ -2,7 +2,7 @@
  * 意图的数据类型与小谓词（X1–X6，docs/architecture/governance.md §4.4）：属于模型层的契约，呈现层、命令行与 MCP 直接引用。
  * 草图定义本身（SketchDef、SketchEntity）在 ../types.ts，与描述文件的形状放在一起。
  */
-import type { IssueSeverity, ModelIndex, ModuleDef, RelationType, SketchDef, SketchEntity, SketchLifetime, SketchPoint, SourceLoc } from '../types'
+import type { IssueSeverity, ModelIndex, ModuleDef, RelationType, SketchDef, SketchEntity, SketchLifetime, SourceLoc } from '../types'
 
 /** X9：设计的草图目录 designs/<设计>/sketches/ */
 export const SKETCHES_DIR = 'sketches'
@@ -176,14 +176,6 @@ export type EditOp =
   | { op: 'setMeta'; patch: { lifetime?: SketchLifetime; supersedes?: string | null } }
   /** X10：挂载点模块对内的原则（根挂载不用） */
   | { op: 'setAbstraction'; text: string }
-  /** X15：拖动节点（多选一起拖是一步） */
-  | { op: 'moveNode'; positions: Record<string, SketchPoint> }
-  /** X33（第二十四轮 R6）：非根草图层带上方的额外间距（拖带头没越过相邻的带）；0 清掉 */
-  | { op: 'setStratumGap'; id: string; gap: number }
-  /** X15：拖动关系标签；null 清掉 */
-  | { op: 'relabel'; id: string; label: SketchPoint | null }
-  /** X15、X22：重新排列——网格布局覆盖本张 layout；area 为中心区的可用区域（缺省取近似方阵） */
-  | { op: 'autoArrange'; area?: { w: number; h?: number } }
   /** X19、X22：把外部模块放上画布作为待连端点（会话里的占位，位置按所属层排布；保存时去掉，没有关系的提示丢弃） */
   | { op: 'addReference'; id: string }
   /** X19：删引用节点 = 删以它为端点的关系与它的位置 */

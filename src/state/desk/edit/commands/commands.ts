@@ -13,7 +13,6 @@ import {
   stratumOfMember,
   referenceNodes,
   ROOT_MOUNT,
-  shortName,
   type DesignEditEffects,
   type DesignEditOp,
   type EditOp,
@@ -22,11 +21,10 @@ import {
   type RawFile,
   type RelationModifiers,
   type RelationType,
+  UNSTRATIFIED,
   type SketchDef,
-  type SketchPoint,
   type SketchTarget,
 } from '@/model'
-import { bandRelative, sketchStrata, stratumBandOf, UNSTRATIFIED } from '@/layout/layout'
 import type { WriteOutcome } from '../../ports'
 import type { createSaveSync, SaveOutcome } from '../save'
 import type { EditDerivations } from '../derive'
@@ -137,9 +135,18 @@ export function createCommands(i: CommandInputs) {
 
   /** 挂载点的层次：根挂载为系统根 */
   const levelOf = (mount: string) => (mount === ROOT_MOUNT ? (loaded.value?.rootId ?? '') : mount)
-  const showSession = () => i.show(session.value ? derive.index.value : loaded.value)
+  // X60：编辑态下 DeskState 的索引是画布索引（画布、面板、对话锚点）；校验、对比、改动清单读 derive.index（设计索引）
+  const showSession = () => i.show(session.value ? derive.canvas.value : loaded.value)
+  /** X56（ADR-0089）：根草图里正在看的那一层（层是根草图画着的层次，不是另一张草图）；不在根草图或在根层为 null */
+  const viewedLayer = (): string | null => {
+    const m = session.value?.mount
+    const path = i.levelPath()
+    const cur = path[path.length - 1]
+    const idx = derive.canvas.value
+    return m === ROOT_MOUNT && cur && idx && idx.modules.get(cur)?.parentId === idx.rootId ? cur : null
+  }
   const follow = (effects: DesignEditEffects, previousPath: readonly string[]) =>
-    i.dispatch({ type: 'edited', effects, previousPath, level: levelOf(session.value?.mount ?? ROOT_MOUNT) })
+    i.dispatch({ type: 'edited', effects, previousPath, level: viewedLayer() ?? levelOf(session.value?.mount ?? ROOT_MOUNT) })
 
   /** X7a：进入草图画布（草图版本打开即进入）；会话已在时只同步层次 */
   function enter(): boolean {
@@ -193,32 +200,10 @@ export function createCommands(i: CommandInputs) {
   const edit = (op: EditOp) => run(single(op))
 
   /**
-   * X15：写位置时补齐还没写进 layout 的本层模块当前显示的位置（没有 layout 的草图第一次拖动即落下整张的初始布局），一步；引用节点不记（X22）。
-   * 根草图（X21）给的是画布上的位置，换成相对所属层带顶的 y；非根草图给的已是相对中心区内容原点的位置（画布换算，X22）
+   * F-23：新建模块（页头「＋ 模块」、空白处右键）——非根草图为挂载点的子模块（ID = <挂载点>.<短名>）；
+   * 根草图（X21）给了层时为该层的第二级模块（ID = <层>.<短名>），没给时为一条新层（「＋ 层」，排在最后）。位置由引擎排（ADR-0089）。
    */
-  function positionsWith(def: SketchDef, given: Record<string, SketchPoint>): Record<string, SketchPoint> {
-    const ids = locateAll(def).map(m => m.id)
-    const shown = i.derive.shownPositions(def, ids)
-    const have = def.layout?.modules ?? {}
-    // X31：分层的非根草图带内只记相对位置——整张按此刻显示的位置一起写，同一带里的框不错位
-    const banded = sketchStrata(def).length > 0
-    const missing = Object.fromEntries(ids.filter(id => (banded || !have[id]) && !given[id] && shown[id]).map(id => [id, shown[id]]))
-    return bandRelative(def, { ...missing, ...given })
-  }
-
-  /** F-20：拖节点（多选一起拖）的落点，一步 */
-  function moveNode(positions: Record<string, SketchPoint>): EditOutcome {
-    const def = sheet()
-    if (!def) return fail('不在草图里')
-    return edit({ op: 'moveNode', positions: positionsWith(def, positions) })
-  }
-
-  /**
-   * F-23：新建模块（双击空白 / 工具条「＋ 模块」）——非根草图为挂载点的子模块（ID = <挂载点>.<短名>）；
-   * 根草图（X21）给了层带时为该层的第二级模块（ID = <层>.<短名>），没给时为一条新层（「＋ 层」，排在最后）。
-   * 给了位置时新建与落位是一步。
-   */
-  function addModule(name: string, short: string, at?: SketchPoint, layer?: string): EditOutcome {
+  function addModule(name: string, short: string, layer?: string): EditOutcome {
     const def = sheet()
     if (!def) return fail('不在草图里')
     const m = mount()
@@ -228,9 +213,7 @@ export function createCommands(i: CommandInputs) {
     const parent = root ? layer : m
     const id = parent ? `${parent}.${sid}` : sid
     const add: DesignEditOp = parent ? single({ op: 'addModule', parent, name, id }) : single({ op: 'addLayer', name, id, at: (def.modules ?? []).length })
-    const ops: DesignEditOp[] = [add]
-    if (at && parent) ops.push(single({ op: 'moveNode', positions: positionsWith(def, { [id]: at }) }))
-    return run(ops)
+    return run([add])
   }
 
   /** F-21、X23：连线——类型（四类）与修饰（机制 via、异步、拉取） */
@@ -248,33 +231,12 @@ export function createCommands(i: CommandInputs) {
     const r = splitImpact(s, { op: 'split', sketch: mount(), id, parts }, ctx())
     return r.ok ? { sketches: r.sketches } : { rejected: r.reason }
   }
-  /** F-26：降级——拖到同层另一节点上 */
+  /** F-26：降级为同层另一模块的子模块（右键菜单命令，ADR-0089） */
   const demote = (id: string, onto: string) => run({ op: 'demote', sketch: mount(), id, target: onto })
-  /** F-26：升级——拖到面包屑的父级 */
+  /** F-26：升级到上一层（右键菜单命令，ADR-0089） */
   const promote = (id: string) => run({ op: 'promote', sketch: mount(), id })
-  /** F-26、X21：移入——根草图里拖到另一条层带；给了落点（画布上的位置）时落位与移入是一步（新 ID = <层>.<短名>，y 换成相对目标带顶） */
-  function moveIn(id: string, layer: string, at?: SketchPoint): EditOutcome {
-    const ops: DesignEditOp[] = [{ op: 'moveIn', id, layer }]
-    const def = sheet()
-    if (at && def) {
-      const to = `${layer}.${shortName(id)}`
-      ops.push({ op: 'edit', sketch: ROOT_MOUNT, edit: { op: 'moveNode', positions: bandRelative(def, { [to]: at }, () => layer) } })
-    }
-    return run(ops)
-  }
-  /**
-   * X31（第二十三轮补丁 C24）：非根草图里把模块拖进另一条层带 = 换层（setStratum），给了落点时落位与换层是一步；
-   * 拖进「未归层」不做（分层全有或全无，ADR-0052：从层里取出用面板改层）
-   */
-  function moveToStratum(id: string, stratum: string, at?: SketchPoint): EditOutcome {
-    const def = sheet()
-    if (!def) return fail('不在草图里')
-    if (stratum === UNSTRATIFIED) return fail('分层全有或全无（ADR-0052）：不能把模块放回「未归层」，换到别的层或在面板里改')
-    if (stratumBandOf(def, id) === stratum) return moveNode(at ? { [id]: at } : {})
-    const ops: DesignEditOp[] = [single({ op: 'setStratum', id, stratum })]
-    if (at) ops.push(single({ op: 'moveNode', positions: positionsWith(def, { [id]: at }) }))
-    return run(ops)
-  }
+  /** F-26、X21：移入——根草图里把第二级模块移到另一层（右键菜单命令，ADR-0089；新 ID = <层>.<短名>） */
+  const moveIn = (id: string, layer: string) => run([{ op: 'moveIn', id, layer }])
   /**
    * X51（C6，ADR-0088，裁决 36、37）：换带的命令入口——把当前张上的模块换到同一父模块下的另一条带（setStratum），一步、进撤销；
    * 成为一条模块粒度的改动项（键 `stratum:<模块 ID>`，来源记最后一次改它的人）。同带是空操作（不产生改动）。
@@ -321,12 +283,7 @@ export function createCommands(i: CommandInputs) {
   }
   const updateModule = (id: string, patch: ModulePatch) => edit({ op: 'updateModule', id, patch })
   /** F-22：拖关系标签 */
-  const relabel = (id: string, label: SketchPoint | null) => edit({ op: 'relabel', id, label })
-  /** F-31、X22：重新排列——非根草图按中心区的可用区域排网格 */
-  const autoArrange = () => {
-    const area = i.derive.scene.value?.gridArea
-    return edit({ op: 'autoArrange', ...(area ? { area } : {}) })
-  }
+
   /** F-28：引用外部模块（放上画布作为待连端点，位置按所属层排布） */
   const addReference = (id: string) => edit({ op: 'addReference', id })
   /** F-40：父模块原则 */
@@ -381,6 +338,15 @@ export function createCommands(i: CommandInputs) {
   }
 
   /** F-27：下钻——打开挂在这个模块上的草图（层不是层次：层的子模块在根草图里） */
+  /** X56（ADR-0089）：根草图里看某一层（层的子模块画在根草图里，这一层就是根草图的一部分，不换张）；回根层传根 ID */
+  function viewLayer(id: string): EditOutcome {
+    if (session.value?.mount !== ROOT_MOUNT) return fail('只在根草图里按层看')
+    const idx = derive.canvas.value
+    if (!idx || (id !== idx.rootId && idx.modules.get(id)?.parentId !== idx.rootId)) return fail(`「${id}」不是根下的层`)
+    i.dispatch({ type: 'openSketch', level: id })
+    return { ok: true, effects: NO_DESIGN_EFFECTS }
+  }
+
   function openChild(id: string): EditOutcome {
     const def = sheet()
     if (!def || !locateAll(def).some(m => m.id === id)) return fail(`「${id}」不是本层的模块`)
@@ -508,14 +474,10 @@ export function createCommands(i: CommandInputs) {
     demote,
     promote,
     moveIn,
-    moveToStratum,
     restratify,
     restratifyRefusal,
     rename,
     updateModule,
-    moveNode,
-    relabel,
-    autoArrange,
     addReference,
     setAbstraction,
     remove,
@@ -523,6 +485,7 @@ export function createCommands(i: CommandInputs) {
     previewSplit,
     previewRename,
     openChild,
+    viewLayer,
     /** 切到挂在某个模块上的草图（面包屑回到某一级、设计面板点一张、引用节点「打开」；会话里没有时按基线推出） */
     openMount,
     undo: step(undoSession),

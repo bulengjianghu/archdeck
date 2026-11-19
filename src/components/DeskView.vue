@@ -40,7 +40,6 @@ import { useAssemblyPrefs } from './display/useAssemblyPrefs'
 import EditDialog from './edit/EditDialog.vue'
 import { ask } from './edit/useEditDialog'
 import { confirmLeave } from './edit/leave'
-import SketchCanvas from './sketch/SketchCanvas.vue'
 import NewDesignDialog from './edit/NewDesignDialog.vue'
 import { closeNewDesign, newDesignRequest, takeDraw, takeSheet } from './edit/designHere'
 
@@ -352,8 +351,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
             <button @click="router.push('/')">返回项目列表</button>
           </div>
         </div>
-        <!-- X7a：进入草图即草图画布（ADR-0025） -->
-        <SketchCanvas v-else-if="desk.edit.active.value" />
+        <!-- X56（ADR-0089）：草图 = 浏览的画布 + 编辑层——同一个 GraphCanvas，编辑态多挂编辑层（GraphCanvas 里） -->
         <template v-else>
           <GraphCanvas />
           <!-- TB-7：画布左上角——⚠、源码胶囊、版本胶囊（LY-5） -->

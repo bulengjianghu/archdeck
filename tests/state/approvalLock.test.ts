@@ -93,13 +93,13 @@ async function setup(status: DesignStatus, agent = transport()) {
 const add = { op: 'addModule' as const, parent: 'core.a', name: 'W', id: 'w' }
 
 describe('DL-34 已认可：编辑分组拒绝一切改动，原因「回到起草」', () => {
-  it('编辑操作（新建、拖动摆位）被拒，会话不变', async () => {
+  it('编辑操作（新建、换带）被拒，会话不变', async () => {
     const { desk } = await setup('accepted')
     expect(desk.edit.statusLock.value).toContain('回到起草')
     expect(desk.edit.locked.value).toBe(true)
     const r = desk.edit.edit(add)
     expect(r).toMatchObject({ ok: false, reason: expect.stringContaining('回到起草') })
-    expect(desk.edit.moveNode({ 'core.a.x': { x: 5, y: 5 } })).toMatchObject({ ok: false })
+    expect(desk.edit.addModule('新', 'fresh')).toMatchObject({ ok: false })
     expect(desk.edit.dirty.value).toBe(false)
   })
 

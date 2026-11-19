@@ -102,9 +102,13 @@ describe('C8 editMarks：改动晕、徽标、总是画出', () => {
     const { view, items } = marksOf(run(seed(), edit({ op: 'setStratum', id: 'fe.ui.list', stratum: 'low' })))
     const m = editMarks(view, items, ['rel.view-list'])
     const bundle = view.edges.find(e => e.relationIds.includes('rel.view-list'))!
-    expect(m.notes.get(bundle.id)).toBe('含换带 1')
+    // 整束都是变了归类的：只有晕，不写注记（晕已说明）
+    expect(m.notes.has(bundle.id)).toBe(false)
     expect(m.halo.get(bundle.id)).toBe('restratified')
     expect(m.alwaysDrawn).toContain('rel.view-list')
+    // 束里还有别的关系：写「含换带 1」
+    const mixed = { ...view, edges: view.edges.map(e => (e.id === bundle.id ? { ...e, relationIds: [...e.relationIds, 'rel.other'] } : e)) }
+    expect(editMarks(mixed, items, ['rel.view-list']).notes.get(bundle.id)).toBe('含换带 1')
   })
 
   it('新增模块与新增关系：晕「added」、徽标「新」；关系落到视图边上', () => {

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import Handles from './Handles.vue'
 import DiffMark from './DiffMark.vue'
+import EditMark from '../edit/EditMark.vue'
 import StructMarks from './StructMarks.vue'
 import RimTag from './RimTag.vue'
 import CycleMark from './CycleMark.vue'
@@ -30,6 +31,7 @@ const desk = useDesk()
   >
     <Handles />
     <DiffMark :data="data" />
+    <EditMark :data="data" />
     <StructMarks :data="data" />
     <span class="name" :title="data.name">{{ data.name }}</span>
     <span class="tags">

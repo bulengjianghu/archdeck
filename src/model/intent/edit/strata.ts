@@ -141,3 +141,22 @@ export function setStratum(
   delete hit.node.stratum
   return { ok: true, changed: true }
 }
+
+/** X31：模块不在任何层（「未归层」）时 bandOf 的返回值 */
+export const UNSTRATIFIED = ''
+
+/** X31：非根草图里挂载点的层（按层序；根草图的层是模块，返回空） */
+export function sketchStrata(def: SketchDef): { id: string; name: string }[] {
+  if (def.mount === ROOT_MOUNT) return []
+  return strataIn(def, def.mount)
+    .map((x, i) => ({ x, i }))
+    .sort((a, b) => (a.x.order ?? 1e6 + a.i) - (b.x.order ?? 1e6 + b.i))
+    .map(({ x }) => ({ id: x.id, name: x.name || x.id }))
+}
+
+/** X31：模块所在的层——本层模块按分层归属，更深的随所属的直接子模块；不在任何层为 UNSTRATIFIED */
+export function stratumBandOf(def: SketchDef, id: string): string {
+  const rest = id.startsWith(`${def.mount}.`) ? id.slice(def.mount.length + 1) : id
+  const top = `${def.mount}.${rest.split('.')[0]}`
+  return stratumOfMember(def, def.mount, top)?.id ?? UNSTRATIFIED
+}

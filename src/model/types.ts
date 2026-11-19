@@ -752,6 +752,11 @@ export interface LevelView {
    * 不含：框外与参与者的线（芯片量感）、共用件的边、聚合进带间线或核心跨层线的关系、单成员带的层内（Band.inner）。
    */
   undrawn?: { from: string; to: string; relationIds: string[] }[]
+  /**
+   * X59、Q9（线 H，ADR-0089）：草图里总是画出的被改动关系（带内直连等，从 undrawn 挪来）——不进布局（节点位置只由视图节点与行定），
+   * 在排好的节点上另行走线（routeOverlay）；计入常显关系束。浏览时没有。
+   */
+  editEdges?: ViewEdge[]
 }
 
 export interface ProjectOptions {

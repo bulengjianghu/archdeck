@@ -12,7 +12,7 @@ import { addModule, removeModule, setClosed, updateModule } from './modules'
 import { moveModule, renameModule } from './move'
 import { addInterface, connect, implement, removeInterface, removeRelation, updateInterface, updateRelation } from './relations'
 import { setMeta } from './seed'
-import { addReference, autoArrange, moveNode, relabel, removeReference, setAbstraction, setStratumGap } from './layout'
+import { addReference, removeReference, setAbstraction } from './layout'
 import { done, reject, type OpOutcome } from './shared'
 
 function run(def: SketchDef, ctx: EditContext, op: EditOp): OpOutcome {
@@ -67,14 +67,6 @@ function run(def: SketchDef, ctx: EditContext, op: EditOp): OpOutcome {
       return setMeta(def, ctx, op.patch)
     case 'setAbstraction':
       return setAbstraction(def, op.text)
-    case 'moveNode':
-      return moveNode(def, ctx, op.positions)
-    case 'relabel':
-      return relabel(def, ctx, op.id, op.label)
-    case 'setStratumGap':
-      return setStratumGap(def, op.id, op.gap)
-    case 'autoArrange':
-      return autoArrange(def, op.area)
     case 'addReference':
       return addReference(def, ctx, op.id)
     case 'removeReference':

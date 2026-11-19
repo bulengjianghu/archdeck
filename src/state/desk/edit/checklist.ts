@@ -15,7 +15,7 @@ import {
   type RecordMismatch,
   type SketchSet,
 } from '@/model'
-import { sketchStrata, stratumBandOf, UNSTRATIFIED } from '@/layout/layout'
+import { sketchStrata, stratumBandOf, UNSTRATIFIED } from '@/model'
 
 export type CheckKind = 'unsaved' | 'invalid' | 'pending' | 'unassigned' | 'drift' | 'record' | 'handoff' | 'explainer'
 

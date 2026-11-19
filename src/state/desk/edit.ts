@@ -2,8 +2,7 @@
  * DeskState 的编辑分组（desk.edit，X7、X20，ADR-0024、ADR-0025）：按设计的编辑会话（一个值）、派生、操作与草图写回同步。
  * 只在草图版本（设计的草图、持久草图）上有会话：打开草图即进入草图画布；此时 DeskState 的 index 为设计的索引（各张草图连同 system.yaml 与持久草图）。
  */
-import { computed, shallowRef, watch, type ShallowRef } from 'vue'
-import { layoutView } from '@/layout/layout'
+import { computed, shallowRef, type ShallowRef } from 'vue'
 import {
   baselineDrift,
   editLock,
@@ -16,7 +15,6 @@ import {
   kebab,
   locate,
   locateAll,
-  projectLevel,
   referenceNodes,
   referenceRelations,
   ROOT_MOUNT,
@@ -32,7 +30,6 @@ import {
   type DesignNotes,
   type ModelIndex,
   type RawFile,
-  type SketchPoint,
   type SketchTarget,
   type VersionRef,
 } from '@/model'
@@ -111,22 +108,11 @@ export function createEdit(i: EditInputs) {
   const notice = shallowRef('')
   /** 画布上的多选（框选 / ⇧ 点选）：合并的输入；单选仍是视图状态的 selection */
   const picked = shallowRef<string[]>([])
-  /** X22：草图画布「隐藏外部引用」——只在会话里，不进 URL、不写文件 */
-  const hideReferences = shallowRef(false)
-  /** X22：草图画布的可用区域（画布容器的实际尺寸，草图画布用 ResizeObserver 量；只在会话里） */
-  const area = shallowRef<{ w: number; h: number } | null>(null)
   /** 持久草图只有「相对当前版本」一个对比（偏差，同 sketchCheck）：它没有基线（不属于设计）；交给 AI 的改动摘要另算（handoff） */
   const twoBases = target?.kind !== 'persistent'
   /** 对比口径（对比弹层设定，设计的草图缺省相对基线，持久草图固定相对当前版本） */
   const compareMode = shallowRef<CompareMode>(twoBases ? 'baseline' : 'current')
-  /**
-   * T2.5：新建草图的起点——模型画布在那一层算好的节点位置（同一套布局 layoutView，按基线投影本层）；按挂载点算一次、只在会话里。
-   * 根草图按层带排（X21），不借。
-   */
-  const seeds = shallowRef<Record<string, Record<string, SketchPoint>>>({})
-  const seedFor = (mount: string) => seeds.value[mount] ?? null
   const derive = createDerive({
-    seed: seedFor,
     session,
     loaded: i.loaded,
     files: i.files,
@@ -137,29 +123,9 @@ export function createEdit(i: EditInputs) {
     compareMode: () => compareMode.value,
     showDiff: i.showDiff,
     selection: i.selection,
-    multi: () => picked.value,
-    hideReferences: () => hideReferences.value,
-    area: () => area.value,
   })
   /** DL-3：保存时一并写编号表（下面 createChanges 之后接上） */
   let tableForSave: () => unknown = () => null
-  watch(
-    () => session.value?.mount,
-    async mount => {
-      const s = session.value
-      const idx = i.baseline()
-      if (!s || !mount || mount === ROOT_MOUNT || seeds.value[mount] || s.doc.sketches[mount]?.layout?.modules || !idx?.modules.has(mount)) return
-      try {
-        const pv = await layoutView(projectLevel(idx, mount))
-        const out: Record<string, SketchPoint> = {}
-        for (const [id, b] of pv.nodes) if (idx.modules.get(id)?.parentId === mount) out[id] = { x: Math.round(b.x), y: Math.round(b.y) }
-        if (Object.keys(out).length) seeds.value = { ...seeds.value, [mount]: out }
-      } catch {
-        // 模型画布排不出（层次被隐藏等）：退回网格
-      }
-    },
-    { immediate: true },
-  )
   /** DL-34：编辑锁的原因——设计状态锁先于 AI 回合只读（DL-28） */
   const statusLock = computed(() => (target?.kind === 'design' ? editLock(i.designInfo?.()?.status) : null))
   const lockReason = (): string | null => statusLock.value ?? (i.aiBusy?.() ? AI_BUSY : null)
@@ -404,15 +370,6 @@ export function createEdit(i: EditInputs) {
     compareMode,
     setCompareMode: (m: CompareMode) => (compareMode.value = twoBases ? m : 'current'),
     pick: (ids: readonly string[]) => (picked.value = [...new Set(ids)]),
-    hideReferences,
-    toggleReferences: () => (hideReferences.value = !hideReferences.value),
-    area,
-    /** X22：量到的可用区域（只在变了时更新，避免重复派生） */
-    setArea: (a: { w: number; h: number } | null) => {
-      const cur = area.value
-      if (a && cur && Math.round(a.w) === Math.round(cur.w) && Math.round(a.h) === Math.round(cur.h)) return
-      area.value = a ? { w: Math.round(a.w), h: Math.round(a.h) } : null
-    },
     active: computed(() => !!session.value),
     stale: computed(() => !!session.value?.stale),
     ...derive,
@@ -429,8 +386,6 @@ export function createEdit(i: EditInputs) {
     /** TK-1–TK-4：认可、回到起草、放弃与任务单 */
     approval,
     early,
-    /** T2.5：各层借来的起点（画布据此在起点算好时再适应一次） */
-    seeds,
     /** 画布只读：设计已锁定（DL-34）或 AI 回合中（DA-6） */
     locked: computed(() => !!lockReason()),
     /** 只读的原因（信息条、画布提示同一句） */

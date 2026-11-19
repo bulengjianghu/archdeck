@@ -6,7 +6,18 @@
  * 删掉的模块和关系本轮不上画布（只在改动清单里，2-5「不做」）。
  * previewRestratum（1-3）：拖到目标带时，算松手后「向上」的关系多几条 / 少几条——对假想的分层投影一次，与画布的向上记号同一个判法（layerUpward，裁决 40）。
  */
-import { layerUpward, projectLevel, type ChangeItem, type ChangeKind, type LevelView, type ModelIndex } from '@/model'
+import {
+  edgeId,
+  layerUpward,
+  mechanismOf,
+  projectLevel,
+  relationMode,
+  type ChangeItem,
+  type ChangeKind,
+  type LevelView,
+  type ModelIndex,
+  type ViewEdge,
+} from '@/model'
 
 /** 改动晕的种类：新增、修改（含合并、拆分、改名、移动）、换带 */
 export type EditHalo = 'added' | 'changed' | 'restratified'
@@ -55,7 +66,7 @@ function nodeOfModule(view: LevelView): (id: string) => string | undefined {
 }
 
 /** 本层的全部视图边（主边、核心跨层边、共用件边） */
-const allEdges = (view: LevelView) => [...view.edges, ...(view.coreEdges ?? []), ...(view.shelfEdges ?? [])]
+const allEdges = (view: LevelView) => [...view.edges, ...(view.coreEdges ?? []), ...(view.shelfEdges ?? []), ...(view.editEdges ?? [])]
 
 /**
  * C8：编辑层的记号。items 取改动清单（desk.edit.changes.items）；reclassified 取各换带项的 reclassified 之并（或 check.ts 的 reclassified）。
@@ -101,7 +112,8 @@ export function editMarks(view: LevelView, items: readonly ChangeItem[], reclass
       if (h) put(halo, e.id, h)
       if (re.has(r)) n++
     }
-    if (n) notes.set(e.id, `含换带 ${n}`)
+    // 束里只有一部分是变了归类的才写（原型 9 号「×4 含换带 1」）；整条都是的，晕已说明
+    if (n && n < e.relationIds.length) notes.set(e.id, `含换带 ${n}`)
   }
   return { halo, badges, alwaysDrawn, relations, notes }
 }
@@ -141,4 +153,44 @@ export function previewRestratum(
 export function upwardHint(delta: number): string | null {
   if (!delta) return null
   return `松手后向上的关系${delta > 0 ? '多' : '少'} ${Math.abs(delta)} 条`
+}
+
+/**
+ * X59、Q9：把总是画出的关系从「未画」挪进视图边——草图里被改动的带内直连（及因换带变了归类的）画成模块对模块的线，
+ * 它们进 view.editEdges（不进 edges：不参与布局，节点不动），画布在排好的节点上另行走线；预算计入常显关系束、「+N 条未画」不再计入。
+ * 两端落到同一个视图节点的（都折进「+N」）画不出，留在未画里。同一对节点同一类型合成一条（ID 前缀 edit:，与投影的边不重名）。
+ */
+export function withAlwaysDrawn(view: LevelView, alwaysDrawn: readonly string[], index: ModelIndex): LevelView {
+  const want = new Set(alwaysDrawn)
+  if (!want.size || !view.undrawn?.length) return view
+  const edges: ViewEdge[] = []
+  const undrawn: NonNullable<LevelView['undrawn']> = []
+  let moved = 0
+  // 未画按子模块对（模块 ID）给出：两端都是本视图的节点才画得出（非核心成员收在带节点里、折进「+N」的，画不出）
+  const nodes = new Set(view.nodes.map(n => n.id))
+  for (const u of view.undrawn) {
+    if (!nodes.has(u.from) || !nodes.has(u.to)) {
+      undrawn.push(u)
+      continue
+    }
+    const keep = u.relationIds.filter(r => !want.has(r))
+    const take = u.relationIds.filter(r => want.has(r))
+    if (keep.length) undrawn.push({ ...u, relationIds: keep })
+    for (const id of take) {
+      const r = index.relations.get(id)
+      if (!r || u.from === u.to) continue
+      const eid = `edit:${edgeId(u.from, u.to, r.type)}`
+      let e = edges.find(x => x.id === eid)
+      if (!e) {
+        e = { id: eid, kind: 'direct', from: u.from, to: u.to, type: r.type, relationIds: [], mode: relationMode(r) }
+        edges.push(e)
+      } else if (e.mode !== relationMode(r)) e.mode = 'mixed'
+      e.relationIds.push(id)
+      if (e.relationIds.length > 1) e.kind = 'aggregate'
+      const m = mechanismOf(r)
+      if (m) e.mechs = { ...e.mechs, [m]: (e.mechs?.[m] ?? 0) + 1 }
+      moved++
+    }
+  }
+  return moved ? { ...view, undrawn, editEdges: edges } : view
 }

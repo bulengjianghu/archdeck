@@ -19,6 +19,7 @@ import ArrowMarker from './ArrowMarker.vue'
 import SocketMarker from './SocketMarker.vue'
 import EdgePill, { type PillPart } from './EdgePill.vue'
 import UmlMarker from './UmlMarker.vue'
+import { EDIT_STYLE } from '@/layout/canvas/editMarks'
 import { DOT_ARROW, FLOW, LENS, arrowDepth, arrowSize, isDependencyLine, strokeColor, strokeStyle } from './edgeStyle'
 import { depEnds, umlDepth } from './depStyle'
 
@@ -64,6 +65,15 @@ const maskId = computed(() => `${markerId.value}-gap`)
 const socket = computed(() => !!props.data.port)
 const socketId = computed(() => `socket-${markerId.value.slice('arrow-'.length)}`)
 /** L26：标签位——变淡时不写；没给段的整串为一段，按 warn 着色；对照态与承载链按色调分段 */
+/** C8、X59（线 H，ADR-0089）：「含换带 N」贴在标签位右侧（原型 9 号③：底 #e5defa、字 #3d2a73 9.5 粗，高 17）；没有标签位时贴在线中点 */
+const editNote = computed(() => {
+  const text = props.data.editNote
+  const at = props.data.route.label
+  if (!text || props.data.dim || !at) return null
+  const w = Math.round(text.length * 9.5 + 10)
+  const left = pill.value ? labelWidth(props.data.label) / 2 + 6 : -w / 2
+  return { x: at.x + left, y: at.y - 8.5, w, text }
+})
 const pill = computed(() => {
   const { label, dim, route, segments, warn, tones } = props.data
   if (dim || !label || !route.label) return null
@@ -139,6 +149,18 @@ const placeHalo = computed(() => (props.data.selected && props.data.lens ? Numbe
     stroke-linejoin="round"
     :opacity="data.dim ? 0.06 : 0.28"
   />
+  <path
+    v-if="data.editHalo"
+    :d="path"
+    class="edge-edit-halo"
+    :data-halo="data.editHalo"
+    fill="none"
+    :stroke="EDIT_STYLE.halo[data.editHalo]"
+    stroke-width="10"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    :opacity="data.dim ? 0.3 : 1"
+  />
   <path v-if="placeHalo" :d="path" class="edge-place-halo" fill="none" :stroke-width="placeHalo" stroke-linejoin="round" />
   <path
     v-if="halo"
@@ -192,6 +214,12 @@ const placeHalo = computed(() => (props.data.selected && props.data.lens ? Numbe
     />
     <path v-if="gap" :d="gap.ticks" class="edge-gap-tick" fill="none" :stroke="color" stroke-width="2" />
     <EdgePill v-if="pill" :x="pill.x" :y="pill.y" :segments="pill.segments" :pill="!!data.pill" />
+    <g v-if="editNote" class="edge-edit-note" data-testid="edit-note">
+      <rect :x="editNote.x" :y="editNote.y" :width="editNote.w" height="17" rx="4" :fill="EDIT_STYLE.note.fill" />
+      <text :x="editNote.x + editNote.w / 2" :y="editNote.y + 12" font-size="9.5" font-weight="600" text-anchor="middle" :fill="EDIT_STYLE.note.text">{{
+        editNote.text
+      }}</text>
+    </g>
   </g>
   <path v-if="socket" :d="path" class="edge-socket" fill="none" stroke="none" :opacity="style0.opacity" :marker-end="`url(#${socketId})`" />
   <template v-if="data.play === 'current'">

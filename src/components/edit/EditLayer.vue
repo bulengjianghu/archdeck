@@ -109,6 +109,14 @@ function onDown(e: PointerEvent) {
   pressed.value = { id, at: p, pointer: e.pointerId }
 }
 
+/** 拖动换带不能和画布平移抢：按在能拖的模块上时，mousedown 不往下传（Vue Flow 的平移听 mousedown）；空白处照常平移 */
+function onMouseDown(e: MouseEvent) {
+  if (e.button !== 0 || !host.value) return
+  const r = host.value.getBoundingClientRect()
+  const id = moduleAt(props.positioned, toFlow({ x: e.clientX - r.left, y: e.clientY - r.top }, props.viewport))
+  if (id && stratumOfModule(id)) e.stopPropagation()
+}
+
 function aim(id: string, p: Point) {
   const from = drag.value!.from
   const band = bandAt(bands.value, toFlow(p, props.viewport))
@@ -177,6 +185,7 @@ onMounted(() => {
   const h = host.value
   if (!h) return
   h.addEventListener('pointerdown', onDown, true)
+  h.addEventListener('mousedown', onMouseDown, true)
   h.addEventListener('pointermove', onMove, true)
   h.addEventListener('pointerup', onUpCapture, true)
   h.addEventListener('pointercancel', reset, true)
@@ -186,6 +195,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   const h = host.value
   h?.removeEventListener('pointerdown', onDown, true)
+  h?.removeEventListener('mousedown', onMouseDown, true)
   h?.removeEventListener('pointermove', onMove, true)
   h?.removeEventListener('pointerup', onUpCapture, true)
   h?.removeEventListener('pointercancel', reset, true)
