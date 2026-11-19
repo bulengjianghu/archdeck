@@ -7,7 +7,7 @@
 import { moduleName } from '../names'
 import type { SourceOwnership } from '../source'
 import { parseVia, type ModelIndex, type RelationEntity, type RelationType } from '../types'
-import { contractNames, judgeable, portOwner, related } from './facts'
+import { contractNames, judgeable, portOwner, related, within } from './facts'
 import { elementSlots, gateModule, slotKey, surfaceContext, type SurfaceContext } from './surface'
 import {
   CARRIER_ROLE_TEXT,
@@ -154,7 +154,7 @@ export function carrierOf(
   const verdict: CarrierVerdict =
     missing === segments.length ? 'none' : missing ? 'partial' : segments.some(s => s.moduleLevel) ? 'module-level' : 'complete'
   if (verdict === 'none' && conflicted?.size) {
-    const touched = (x: string) => x !== '*' && [...conflicted].some(m => related(index, m, x))
+    const touched = (x: string) => x !== '*' && [...conflicted].some(m => within(index, m, x))
     if (segments.some(s => s.missing && (touched(s.from) || touched(s.to)))) return null
   }
   return { relation: r.id, template, segments, verdict }
