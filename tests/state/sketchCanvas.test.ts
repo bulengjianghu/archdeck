@@ -103,6 +103,11 @@ describe('X57 换带：一条改动项，图按新的带重排，改动晕进画
     expect(desk.view.value!.editEdges?.some(e => e.relationIds.includes('rel.y-z'))).toBe(true)
     expect(desk.view.value!.edges.some(e => e.relationIds.includes('rel.y-z'))).toBe(false)
     expect((desk.view.value!.undrawn ?? []).flatMap(u => u.relationIds)).not.toContain('rel.y-z')
+    // Q9：预算把它计入常显关系束、「+N 条未画」不计它（草图里预算与未画照常给，1-1）
+    const editEdges = desk.view.value!.editEdges!.length
+    const inner = desk.view.value!.edges.filter(e => !e.from.startsWith('boundary:') && !e.to.startsWith('boundary:')).length
+    expect(desk.facts.lineBudget.value!.shown).toBe(inner + editEdges)
+    expect(desk.facts.undrawn.value?.total ?? 0).toBe((desk.view.value!.undrawn ?? []).reduce((n, u) => n + u.relationIds.length, 0))
   })
 
   it('禁区：「未归层」与不存在的带给原因、不产生改动', async () => {
