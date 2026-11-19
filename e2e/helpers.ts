@@ -80,14 +80,15 @@ export function query(page: Page): URLSearchParams {
  * 组 `data-group`。E2E 只认这些锚点，不认版式（波 2 换版式时选择器不动）。
  */
 export const views = (page: Page) => page.locator('[data-region="views"]')
-export const viewTab = (page: Page, kind: 'explainer' | 'description' | 'check' | 'sequence') => views(page).locator(`.tab[data-view-tab="${kind}"]`)
+export const viewTab = (page: Page, kind: 'io' | 'matrix' | 'explainer' | 'description' | 'check' | 'sequence') =>
+  views(page).locator(`.tab[data-view-tab="${kind}"]`)
 export const docTab = (page: Page, id: string) => views(page).locator(`.tab[data-doc="${id}"]`)
 /** 资料标签（不跟随主语的那一类） */
 export const docTabs = (page: Page) => views(page).locator('.tab[data-doc-tab]')
 /** 第 group 组激活的标签 */
 export const activeTab = (page: Page, group = 0) => views(page).locator(`[data-group="${group}"] .tab.on`)
 /** 激活某个视图标签 */
-export async function showView(page: Page, kind: 'explainer' | 'description' | 'check' | 'sequence') {
+export async function showView(page: Page, kind: 'io' | 'matrix' | 'explainer' | 'description' | 'check' | 'sequence') {
   // 视图区收起时先展开（LY-12）
   if (!(await views(page).count())) await page.locator('[data-head="canvas"]').getByRole('button', { name: '视图区', exact: true }).click()
   await viewTab(page, kind).locator('.lbl').click()

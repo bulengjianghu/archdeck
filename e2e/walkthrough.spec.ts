@@ -68,20 +68,18 @@ test('LY-2、LY-2a：竖栏顶格、侧栏、画布、视图区四段页头底�
   await expect.poll(async () => (await box(page, '[data-region="views"]')).width).toBeGreaterThan(w0 + 40)
 })
 
-test('LY-8、LY-9：视图标签是文字 + 下划线、全部常驻没有 ×；资料标签的 × 只在悬停时出现；「+」只开资料标签', async ({ page }) => {
+test('LY-8、LY-9、LY-26：视图标签是文字、选中为浅蓝底蓝字（原型 .tab.on，ADR-0083）、全部常驻没有 ×；资料标签的 × 只在悬停时出现；「资料」只开资料标签', async ({
+  page,
+}) => {
   await openDesk(page, '/p/h5p-arch-desk')
   const bar = views(page).locator('[data-group="0"] .tabs')
-  expect((await bar.boundingBox())!.height).toBeLessThanOrEqual(34)
-  expect(await rgb(page, '[data-region="views"] [data-group="0"] .tabs', 'border-bottom-width')).toBe('0px')
-  for (const v of ['explainer', 'description', 'check'] as const) await expect(viewTab(page, v).locator('.x')).toHaveCount(0)
-  // 选中态：2px 下划线压在标签栏底边，没有底色胶囊
+  expect((await bar.boundingBox())!.height).toBeLessThanOrEqual(37)
+  for (const v of ['io', 'matrix', 'explainer', 'description', 'check'] as const) await expect(viewTab(page, v).locator('.x')).toHaveCount(0)
+  // 选中态：浅蓝底（--accent-soft）、蓝字（--accent）
   const on = viewTab(page, 'explainer')
   await expect(on).toHaveClass(/\bon\b/)
-  const under = (await page.evaluate(
-    `(() => { const s = getComputedStyle(document.querySelector('[data-view-tab="explainer"]'), '::after'); return [s.height, s.bottom] })()`,
-  )) as string[]
-  expect(under).toEqual(['2px', '0px'])
-  expect(await rgb(page, '[data-view-tab="explainer"]', 'background-color')).toBe('rgba(0, 0, 0, 0)')
+  expect(await rgb(page, '[data-view-tab="explainer"]', 'background-color')).toBe('rgb(230, 238, 252)')
+  expect(await rgb(page, '[data-view-tab="explainer"]', 'color')).toBe('rgb(47, 111, 228)')
   // 「+」只有资料一节
   await views(page).getByRole('button', { name: '添加标签' }).click()
   const menu = views(page).getByRole('menu', { name: '添加标签' })
@@ -117,13 +115,17 @@ test('LY-9b：「核对」标签名带结论——数字等于核对标签里各
   }
 })
 
-test('LY-11、LY-8：场景缺省排布——上组只有时序图（情境标签，名带进度），下组图解 描述 核对，约 46/54', async ({ page }) => {
+test('LY-11、LY-8、LY-26：场景缺省排布——上组时序图（情境标签，名带进度）· 输入输出 · 矩阵，下组图解 描述 核对，约 46/54', async ({ page }) => {
   await openDesk(page, '/p/h5p-arch-desk?sc=sc.open-and-play')
   await waitSettled(page)
   const groups = views(page).locator('.group')
   await expect(groups).toHaveCount(2)
-  await expect(groups.nth(0).locator('.tabs > .tab')).toHaveCount(1)
-  await expect(groups.nth(0).locator('.tabs > .tab').first()).toHaveAttribute('data-view-tab', 'sequence')
+  expect(
+    await groups
+      .nth(0)
+      .locator('.tabs > .tab')
+      .evaluateAll(ts => ts.map(t => t.getAttribute('data-view-tab'))),
+  ).toEqual(['sequence', 'io', 'matrix'])
   await expect(groups.nth(1).locator('.tabs > .tab')).toHaveCount(3)
   expect(
     await groups

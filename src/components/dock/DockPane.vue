@@ -19,6 +19,8 @@ const refPeek = useRefPeek()
 /** LY-10f：下组没有标签时折成一条，上组占满、分隔不可拖 */
 const stripped = computed(() => ws.state.value.groups[1].tabs.length === 0)
 const docsAt = computed(() => docGroupOf(ws.state.value.context))
+/** LY-26：下组空、又不是资料组（自由情境只有一组，原型 1 号②）——连那一条也不画 */
+const single = computed(() => stripped.value && docsAt.value !== 1)
 const flexOf = (gi: number) => (stripped.value ? undefined : { flex: `${gi === 0 ? ws.state.value.split : 1 - ws.state.value.split} 1 0` })
 
 // LY-10b：上下两组的分隔可拖（比例 0.2–0.8 由状态层夹住）
@@ -44,16 +46,18 @@ function onSplitDown(e: PointerEvent) {
     <SubjectBar />
     <div ref="groupsEl" class="groups">
       <template v-for="(g, gi) in ws.state.value.groups" :key="gi">
-        <div
-          v-if="gi > 0 && !stripped"
-          class="gsplit"
-          role="separator"
-          aria-orientation="horizontal"
-          aria-label="拖动调整上下组高度"
-          @pointerdown="onSplitDown"
-        />
-        <div v-else-if="gi > 0" class="gline" />
-        <DockGroup :group="g" :gi="gi" :count="stripped ? 1 : 2" :docs="gi === docsAt" :strip="gi > 0 && stripped" :style="flexOf(gi)" />
+        <template v-if="gi === 0 || !single">
+          <div
+            v-if="gi > 0 && !stripped"
+            class="gsplit"
+            role="separator"
+            aria-orientation="horizontal"
+            aria-label="拖动调整上下组高度"
+            @pointerdown="onSplitDown"
+          />
+          <div v-else-if="gi > 0" class="gline" />
+          <DockGroup :group="g" :gi="gi" :count="stripped ? 1 : 2" :docs="gi === docsAt" :strip="gi > 0 && stripped" :style="flexOf(gi)" />
+        </template>
       </template>
     </div>
   </section>

@@ -118,6 +118,93 @@ const layerStatus = computed(() => {
 const upwardRelations = computed(() =>
   structure.value ? null : new Map(desk.facts.upward.value.filter(u => !u.inversion).map(u => [u.edge, u.relations] as const)),
 )
+// ── V19：统一悬停——画布的鼠标悬停也写 desk.hover；读时经 targetsOf / 边的数据换回本层的节点与画布边 ──
+
+/** 画布自己悬停着的节点（别处写来的悬停才加 LY-15a 的 peek 描边） */
+const ownNode = ref<string | null>(null)
+/** 悬停在画布上的节点：模块 / 参与者节点按选中键写 */
+function onNodeEnter({ node }: { node: Node<NodeData> }) {
+  ownNode.value = node.id
+  if (node.type === 'actor') desk.setHover({ kind: 'actor', id: node.data!.moduleId })
+  else if (node.type === 'core' || node.type === 'module' || node.type === 'shared' || node.type === 'boundary')
+    desk.setHover({ kind: 'module', id: node.data!.moduleId })
+}
+
+function onNodeLeave() {
+  ownNode.value = null
+  desk.setHover(null)
+}
+
+/** 画布边 → 它代表的可选中对象（同 onEdgeClick 的落点，不改选中）；临时线、承载段不悬停 */
+function hoverTargetOfEdge(edge: Edge<RouteEdgeData>): Selection | null {
+  const d = edge.data
+  if (!d || d.temp === 'unmodeled' || d.temp === 'carrier-gap' || d.dep?.carrier) return null
+  const ends = d.dep ?? d.overlay ?? d.assembly
+  if (ends) return { kind: 'dep', id: `${ends.fromModule}->${ends.toModule}` }
+  if (d.couple) return { kind: 'couple', id: d.couple.primary }
+  const e = d.edge
+  const part = e.id.includes('#to:')
+  if (e.kind === 'direct' || (part && e.relationIds.length === 1) || d.temp === 'carried') return { kind: 'relation', id: e.relationIds[0] }
+  return { kind: 'edge', id: part ? e.id.replace(/#to:.*$/, '') : e.id }
+}
+/** 悬停的画布边：自己写进统一悬停时记下是哪一条，别处写来的按对象找本层对应的第一条 */
+const ownEdge = ref<{ id: string; target: Selection } | null>(null)
+function onEdgeEnter({ edge }: { edge: Edge<RouteEdgeData> }) {
+  const target = hoverTargetOfEdge(edge)
+  ownEdge.value = target ? { id: edge.id, target } : null
+  desk.setHover(target)
+}
+function onEdgeLeave({ edge }: { edge: Edge<RouteEdgeData> }) {
+  if (ownEdge.value?.id !== edge.id) return
+  ownEdge.value = null
+  desk.setHover(null)
+}
+// 换层次后旧的画布边不留（统一悬停本身由 withLevel 清空）
+watch(desk.levelVersion, () => (ownEdge.value = null))
+const same = (a: Selection | null, b: Selection | null) => a?.kind === b?.kind && a?.id === b?.id
+
+/** V19：统一悬停 → 本层的一条画布边（没有则 null；模块、参与者悬停不对应边，走节点的一跳聚焦） */
+function edgeOfHover(h: Selection | null): string | null {
+  if (!h) return null
+  if (ownEdge.value && same(ownEdge.value.target, h)) return ownEdge.value.id
+  const edges = scene.value.edges
+  switch (h.kind) {
+    case 'relation':
+      return edgeOfRelations(edges, [h.id])
+    case 'dep': {
+      const [from, to] = h.id.split('->')
+      return edges.find(e => [e.data?.dep, e.data?.overlay].some(x => x?.fromModule === from && x?.toModule === to))?.id ?? null
+    }
+    case 'couple':
+      return edges.find(e => e.data?.couple?.primary === h.id)?.id ?? null
+    case 'edge':
+    case 'pair': {
+      const v = positioned.value?.view
+      const want = new Set(v ? targetsOf(h, v).edges : [])
+      return edges.find(e => want.has(e.id) || want.has(e.id.replace(/#to:.*$/, '')))?.id ?? null
+    }
+    default:
+      return null
+  }
+}
+
+/**
+ * V19 → 画布场景的悬停输入（视图节点 ID，或回放中 `step:<帧>`）：模块、参与者取它在本层的节点；
+ * 回放中悬停一条关系（时序图消息、步骤树）取本层路径上第一条落在这条关系上的帧
+ */
+const hoverNode = computed<string | null>(() => {
+  const h = desk.hover.value
+  const v = positioned.value?.view
+  if (!h || !v) return null
+  if (h.kind === 'module' || h.kind === 'actor') return targetsOf(h, v).nodes[0] ?? null
+  const sv = desk.run.scenarioView.value
+  const plan = desk.plan.value
+  if (h.kind === 'relation' && sv && plan) {
+    for (const f of sv.messageOf.keys()) if (plan.frames.get(f)?.relation === h.id) return `step:${f}`
+  }
+  return null
+})
+
 /** 画布场景（Layout 的纯函数 canvasScene，ADR-0013）：节点与边的数据、显隐、变淡、回放态与选中突出 */
 const scene = computed(() =>
   canvasScene({
@@ -162,7 +249,12 @@ const hovered = computed(() => {
   const e = withEdgeHover(scene.value.nodes, scene.value.edges, id)
   return id ? e : withElementHover(e.nodes, e.edges, dotHover.value)
 })
-const nodes = computed<Node<NodeData>[]>(() => hovered.value.nodes)
+/** LY-15a：视图区、树等别处悬停一个模块时，它在本层的节点加强调色虚线描边（peek），不移动视口 */
+const nodes = computed<Node<NodeData>[]>(() => {
+  const p = hoverNode.value
+  if (!p || p === ownNode.value || p.startsWith('step:')) return hovered.value.nodes
+  return hovered.value.nodes.map(n => (n.id === p ? { ...n, class: `${n.class ?? ''} peek`.trim() } : n))
+})
 /**
  * L50：悬停说明末尾附上这个记号的图例释义（文字与图例行同一份词表，display/gloss）；在这里附、不在边组件里附——
  * 边组件被图例的示意线引用，反过来引用图例会成环。按边对象缓存，悬停时只重算变了的那几条。
@@ -252,89 +344,6 @@ function onEdgeClick({ edge }: { edge: Edge<RouteEdgeData> }) {
   if (e.kind === 'direct' || (part && e.relationIds.length === 1)) desk.select({ kind: 'relation', id: e.relationIds[0] })
   else desk.select({ kind: 'edge', id: part ? e.id.replace(/#to:.*$/, '') : e.id })
 }
-
-// ── V19：统一悬停——画布的鼠标悬停也写 desk.hover；读时经 targetsOf / 边的数据换回本层的节点与画布边 ──
-
-/** 悬停在画布上的节点：模块 / 参与者节点按选中键写 */
-function onNodeEnter({ node }: { node: Node<NodeData> }) {
-  if (node.type === 'actor') desk.setHover({ kind: 'actor', id: node.data!.moduleId })
-  else if (node.type === 'core' || node.type === 'module' || node.type === 'shared' || node.type === 'boundary')
-    desk.setHover({ kind: 'module', id: node.data!.moduleId })
-}
-
-function onNodeLeave() {
-  desk.setHover(null)
-}
-
-/** 画布边 → 它代表的可选中对象（同 onEdgeClick 的落点，不改选中）；临时线、承载段不悬停 */
-function hoverTargetOfEdge(edge: Edge<RouteEdgeData>): Selection | null {
-  const d = edge.data
-  if (!d || d.temp === 'unmodeled' || d.temp === 'carrier-gap' || d.dep?.carrier) return null
-  const ends = d.dep ?? d.overlay ?? d.assembly
-  if (ends) return { kind: 'dep', id: `${ends.fromModule}->${ends.toModule}` }
-  if (d.couple) return { kind: 'couple', id: d.couple.primary }
-  const e = d.edge
-  const part = e.id.includes('#to:')
-  if (e.kind === 'direct' || (part && e.relationIds.length === 1) || d.temp === 'carried') return { kind: 'relation', id: e.relationIds[0] }
-  return { kind: 'edge', id: part ? e.id.replace(/#to:.*$/, '') : e.id }
-}
-/** 悬停的画布边：自己写进统一悬停时记下是哪一条，别处写来的按对象找本层对应的第一条 */
-const ownEdge = ref<{ id: string; target: Selection } | null>(null)
-function onEdgeEnter({ edge }: { edge: Edge<RouteEdgeData> }) {
-  const target = hoverTargetOfEdge(edge)
-  ownEdge.value = target ? { id: edge.id, target } : null
-  desk.setHover(target)
-}
-function onEdgeLeave({ edge }: { edge: Edge<RouteEdgeData> }) {
-  if (ownEdge.value?.id !== edge.id) return
-  ownEdge.value = null
-  desk.setHover(null)
-}
-// 换层次后旧的画布边不留（统一悬停本身由 withLevel 清空）
-watch(desk.levelVersion, () => (ownEdge.value = null))
-const same = (a: Selection | null, b: Selection | null) => a?.kind === b?.kind && a?.id === b?.id
-
-/** V19：统一悬停 → 本层的一条画布边（没有则 null；模块、参与者悬停不对应边，走节点的一跳聚焦） */
-function edgeOfHover(h: Selection | null): string | null {
-  if (!h) return null
-  if (ownEdge.value && same(ownEdge.value.target, h)) return ownEdge.value.id
-  const edges = scene.value.edges
-  switch (h.kind) {
-    case 'relation':
-      return edgeOfRelations(edges, [h.id])
-    case 'dep': {
-      const [from, to] = h.id.split('->')
-      return edges.find(e => [e.data?.dep, e.data?.overlay].some(x => x?.fromModule === from && x?.toModule === to))?.id ?? null
-    }
-    case 'couple':
-      return edges.find(e => e.data?.couple?.primary === h.id)?.id ?? null
-    case 'edge':
-    case 'pair': {
-      const v = positioned.value?.view
-      const want = new Set(v ? targetsOf(h, v).edges : [])
-      return edges.find(e => want.has(e.id) || want.has(e.id.replace(/#to:.*$/, '')))?.id ?? null
-    }
-    default:
-      return null
-  }
-}
-
-/**
- * V19 → 画布场景的悬停输入（视图节点 ID，或回放中 `step:<帧>`）：模块、参与者取它在本层的节点；
- * 回放中悬停一条关系（时序图消息、步骤树）取本层路径上第一条落在这条关系上的帧
- */
-const hoverNode = computed<string | null>(() => {
-  const h = desk.hover.value
-  const v = positioned.value?.view
-  if (!h || !v) return null
-  if (h.kind === 'module' || h.kind === 'actor') return targetsOf(h, v).nodes[0] ?? null
-  const sv = desk.run.scenarioView.value
-  const plan = desk.plan.value
-  if (h.kind === 'relation' && sv && plan) {
-    for (const f of sv.messageOf.keys()) if (plan.frames.get(f)?.relation === h.id) return `step:${f}`
-  }
-  return null
-})
 
 // ── 视角：切换层次后自动适应画布 ──
 // 视野：内容边界直接取自布局结果（不依赖 Vue Flow 对节点尺寸的测量，首帧即可用）；

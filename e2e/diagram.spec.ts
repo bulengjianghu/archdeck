@@ -98,6 +98,6 @@ test('DL-42 当前版本上：图里单击模块，画布选中（与图解同�
   expect(id).toMatch(/^state\./)
   await child.locator('rect').click()
   await expect.poll(() => query(page).get('sel')).toBe(`m:${id}`)
-  // 当前版本（自由情境）的对话开在下组（LY-10a，ADR-0067）
-  await expect(activeTab(page, 1)).toContainText('对话')
+  // 当前版本（自由情境）的对话开在唯一的一组（LY-10a，ADR-0083）
+  await expect(activeTab(page, 0)).toContainText('对话')
 })

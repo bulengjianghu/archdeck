@@ -23,17 +23,17 @@ const depEdges = (page: Page) => page.locator('.vue-flow__edge-dep')
 const routeEdges = (page: Page) => page.locator('.vue-flow__edge-route')
 const seg = (page: Page, mode: 'structure' | 'interaction') => page.locator(`.viewpoint [data-mode="${mode}"]`)
 
-test('V11、V12：顶部「结构 ｜ 交互 ｜ 运行」单击切到结构视角，URL 写 v=s；节点一个不动，交互边换成结构边', async ({ page }) => {
+test('V17、V12：页头三态「线：主张 ｜ 对照 ｜ 事实」单击切到事实态，URL 写 v=f；节点一个不动，交互边换成结构边', async ({ page }) => {
   await openDesk(page, '/p/h5player?level=infra')
   await openPanel(page) // 抽屉缺省收起（第二十轮 §4）
   await expect(seg(page, 'interaction')).toHaveClass(/on/)
-  await expect(seg(page, 'structure')).toHaveAttribute('title', '结构视角：谁依赖谁、改哪牵动哪里')
-  await expect(seg(page, 'interaction')).toHaveAttribute('title', '交互视角：谁调谁、谁负责后果')
+  await expect(seg(page, 'structure')).toHaveAttribute('title', '事实：只画代码依赖（虚线）')
+  await expect(seg(page, 'interaction')).toHaveAttribute('title', '主张：只画描述里的交互（实线）')
   await expect(routeEdges(page).first()).toBeAttached()
   const before = await boxes(page)
 
   await seg(page, 'structure').click()
-  expect(query(page).get('v')).toBe('s')
+  await expect.poll(() => query(page).get('v')).toBe('f')
   await expect(seg(page, 'structure')).toHaveClass(/on/)
   await expect(depEdges(page).first()).toBeAttached()
   await expect(routeEdges(page)).toHaveCount(0)
@@ -258,27 +258,28 @@ test('O13③：分层总览下的结构视角——带间画层间依赖，聚�
   }).toPass({ timeout: 20_000 })
 })
 
-test('LY-6、LY-6a、LY-6b：旧地址 v=s + 场景打开为交互 + 场景（地址规范化）；退出场景留在交互视角；回放中单击「结构」退出场景并切到结构', async ({ page }) => {
+test('V17、LY-6a 修订（ADR-0083）：旧地址 v=s + 场景打开为事实态 + 场景（写回 v=f）；回放中切三态不退出场景；退出场景三态不变', async ({ page }) => {
   await openDesk(page, '/p/h5player?v=s&sc=sc.command')
   await expect(page.locator('[data-scene-chip]')).toHaveClass(/\bon\b/)
-  await expect(seg(page, 'interaction')).toHaveClass(/on/)
-  await expect.poll(() => query(page).get('v')).toBeNull()
+  await expect(seg(page, 'structure')).toHaveClass(/on/)
+  await expect.poll(() => query(page).get('v')).toBe('f')
   expect(query(page).get('sc')).toBe('sc.command')
-  await expect(depEdges(page)).toHaveCount(0)
   await page.locator('[data-scene-chip]').getByRole('button', { name: '退出场景' }).click()
-  expect(query(page).get('sc')).toBeNull()
-  expect(query(page).get('v')).toBeNull()
-  await expect(seg(page, 'interaction')).toHaveClass(/on/)
+  await expect.poll(() => query(page).get('sc')).toBeNull()
+  expect(query(page).get('v')).toBe('f')
+  await expect(seg(page, 'structure')).toHaveClass(/on/)
 
   await page.goto('./#/p/h5player?sc=sc.command')
   await expect(page.locator('[data-scene-chip]')).toHaveClass(/\bon\b/)
-  // LY-6a：回放中单击「交互」无动作（回放就是交互视角 + 场景）
-  await seg(page, 'interaction').click()
-  expect(query(page).get('sc')).toBe('sc.command')
+  await expect(seg(page, 'interaction')).toHaveClass(/on/)
+  // 回放中单击「事实」：不退出场景（当前步仍是主语，裁决 26）
   await seg(page, 'structure').click()
-  await expect.poll(() => query(page).get('sc')).toBeNull()
-  expect(query(page).get('v')).toBe('s')
+  await expect.poll(() => query(page).get('v')).toBe('f')
+  expect(query(page).get('sc')).toBe('sc.command')
   await expect(seg(page, 'structure')).toHaveClass(/on/)
+  await seg(page, 'interaction').click()
+  await expect.poll(() => query(page).get('v')).toBeNull()
+  expect(query(page).get('sc')).toBe('sc.command')
 })
 
 test('§6.22、L16（ADR-0035）：结构视角的依赖全部虚线，形态只靠端点记号——端口实现在被依赖方一端为空心菱形 ◇，子类为空心三角', async ({ page }) => {

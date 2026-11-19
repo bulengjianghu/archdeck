@@ -77,7 +77,8 @@ test('LY-9、LY-12：视图区常在（图解常驻）、可整体收起——�
   await dock(page).getByRole('button', { name: '收起视图区' }).click()
   await expect(dock(page)).toHaveCount(0)
   await viewsBtn(page).click()
-  await expect(tabs(page)).toHaveCount(4)
+  // 场景排布：上〔时序图 输入输出 矩阵〕下〔图解 描述 核对〕（LY-26）
+  await expect(tabs(page)).toHaveCount(6)
 })
 
 test('LY-3：侧栏停靠——开关在竖栏顶格、挤压画布；宽度可拖（200–400）；开合与宽度按本机记住', async ({ page }) => {
@@ -112,7 +113,7 @@ test('LY-3：侧栏停靠——开关在竖栏顶格、挤压画布；宽度可�
   expect(Math.round((await page.locator('.side-area').boundingBox())!.width)).toBe(400)
 })
 
-test('G15、LY-8a、LY-4b：侧栏「按文件」的树中选中文件——地址带 sel=f:，视图区下组（自由情境的资料组，LY-10a）打开源代码预览标签；下一次单击替换它，双击标签固定', async ({
+test('G15、LY-8a、LY-4b：侧栏「按文件」的树中选中文件——地址带 sel=f:，视图区资料组（自由情境只有一组，LY-10a、LY-26）打开源代码预览标签；下一次单击替换它，双击标签固定', async ({
   page,
 }) => {
   await openDesk(page, '/p/h5p-arch-desk')
@@ -120,17 +121,17 @@ test('G15、LY-8a、LY-4b：侧栏「按文件」的树中选中文件——地�
   await pick('src/main.ts')
   expect(query(page).get('sel')).toBe('f:src/main.ts')
   await expect(docTabs(page)).toHaveCount(1)
-  await expect(activeTab(page, 1)).toContainText('main.ts')
-  await expect(activeTab(page, 1)).toHaveClass(/preview/)
+  await expect(activeTab(page, 0)).toContainText('main.ts')
+  await expect(activeTab(page, 0)).toHaveClass(/preview/)
   await expect(dock(page).locator('.source-view')).toContainText('createApp')
 
   // 下一次单击：替换预览，不堆积
   await pick('src/App.vue')
   await expect(docTabs(page)).toHaveCount(1)
-  await expect(activeTab(page, 1)).toContainText('App.vue')
+  await expect(activeTab(page, 0)).toContainText('App.vue')
   // 双击标签固定；再单击另一个文件：追加新的预览
-  await activeTab(page, 1).dblclick()
-  await expect(activeTab(page, 1)).not.toHaveClass(/preview/)
+  await activeTab(page, 0).dblclick()
+  await expect(activeTab(page, 0)).not.toHaveClass(/preview/)
   await pick('src/main.ts')
   await expect(docTabs(page)).toHaveCount(2)
   await expect(docTabs(page).nth(0)).toContainText('App.vue')
@@ -176,9 +177,9 @@ test('LY-8：选中与单步不改排布，视图标签内容随主语变；退�
   await graphNode(page, 'state.desk').click()
   // 标签集合不跟随选中
   expect(await tabIds(page)).toEqual(before)
-  // 退出场景：自由排布（图解 描述 核对），时序图移出，源代码留着（LY-9a、LY-11b）
+  // 退出场景：自由排布（输入输出 矩阵 │ 图解 描述 核对），时序图移出，源代码留着（LY-9a、LY-11b、LY-26）
   await page.locator('[data-scene-chip]').getByRole('button', { name: '退出场景' }).click()
   await expect(viewTab(page, 'sequence')).toHaveCount(0)
-  await expect(tabs(page)).toHaveCount(4)
+  await expect(tabs(page)).toHaveCount(6)
   await expect(docTab(page, 'src:src/main.ts')).toHaveCount(1)
 })

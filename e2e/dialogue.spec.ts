@@ -27,7 +27,8 @@ test('验收 13：点「讨论 ›」打开对话；假 agent 回带引用的问
   test.setTimeout(120_000)
   await openDesk(page, '/p/h5p-arch-desk?sel=m:state')
   await discuss(page).click()
-  await expect(activeTab(page, 1)).toContainText('对话')
+  // 自由情境只有一组，资料开在这一组（LY-10a、LY-26）
+  await expect(activeTab(page, 0)).toContainText('对话')
   await expect(dialogue(page).getByTestId('anchor-chip')).toContainText('视图状态层')
   await expect(dialogue(page).getByTestId('mode-pick')).toHaveText('问 ▾')
 
@@ -43,7 +44,7 @@ test('验收 13：点「讨论 ›」打开对话；假 agent 回带引用的问
   await graphNode(page, 'model').click()
   await expect.poll(() => query(page).get('sel')).toBe('m:model')
   // LY-16：选中不再自动打开理解页，对话标签留在前面（资料标签不跟随主语）
-  await expect(activeTab(page, 1)).toHaveAttribute('data-doc', 'dlg')
+  await expect(activeTab(page, 0)).toHaveAttribute('data-doc', 'dlg')
   await expect(dialogue(page).getByTestId('anchor-chip')).toContainText('模型层')
   expect(await dialogue(page).getByTestId('dialogue-log').innerText()).toBe(transcript)
 

@@ -123,7 +123,9 @@ test('结构视角（L19、L21、L45、L49）：「只引类型」档行即开�
   await expect(typeRow).toContainText(`· ${n} 条已收起`)
 })
 
-test('交互视角「叠加」一节的代码事实：开关行后只列非文字记号，关闭后只剩开关行、画布角留痕写明口径、单击恢复（L22、L26、L45，ADR-0058）', async ({ page }) => {
+test('主张态「叠加」一节没有代码事实开关（V17：三态取代事实叠加开关，ADR-0083），画布角没有「代码事实已关」；缺段在脚注（L22、L26、ADR-0058）', async ({
+  page,
+}) => {
   await openDesk(page, '/p/h5p-arch-desk')
   const legend = legendOf(page)
   // 未解释 / 未证实 / 违规是写在线上的字，图例不列；缺段是选中交互才画出的临时记号，在脚注
@@ -132,19 +134,10 @@ test('交互视角「叠加」一节的代码事实：开关行后只列非文�
   await legend.getByTestId('legend-temp').click()
   await expect(legend.getByTestId('carrier-legend')).toContainText('承载叠加')
   await legend.getByTestId('legend-temp').click()
-  const facts = legend.getByRole('switch', { name: '代码事实' })
-  await expect(facts).toHaveAttribute('aria-checked', 'true')
+  await expect(legend.getByRole('switch', { name: '代码事实' })).toHaveCount(0)
   await expect(legend.getByRole('switch', { name: '组装' })).toHaveAttribute('aria-checked', 'false')
-  await facts.click()
-  await expect(facts).toHaveAttribute('aria-checked', 'false')
   await expect(legend.locator('[data-tag]')).toHaveCount(0)
-  const factsCorner = page.getByTestId('facts-off-corner')
-  await expect(factsCorner).toHaveText(/代码事实已关 · 隐藏 \d+ 处标记/)
-  await expect(factsCorner).toHaveAttribute('title', /未证实关系的「\?」标签/)
-  await expect(factsCorner).toHaveAttribute('title', /违规视图边的红晕/)
-  await factsCorner.click()
-  await expect(facts).toHaveAttribute('aria-checked', 'true')
-  await expect(factsCorner).toHaveCount(0)
+  await expect(page.getByTestId('facts-off-corner')).toHaveCount(0)
 })
 
 test('L48：图例收起后记在本机，重新进入仍收起；L51：「线」一节标题旁的「?」打开帮助的「读一条线」', async ({ page }) => {

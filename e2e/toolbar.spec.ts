@@ -9,7 +9,7 @@ import { openDesk, openProjectMenu, query, switchVersion } from './helpers'
 const head = (page: Page) => page.locator('[data-head="canvas"]')
 const title = (page: Page) => page.locator('.canvas-title')
 
-test('验收 6.44（LY-5，取代 6.42 第 1 条）：画布页头——侧栏开关、面包屑、视角段「结构 ｜ 交互」、场景胶囊、显示 ▾、⌕、⋯、视图区开关；没有全宽顶栏（LY-1）', async ({
+test('验收 6.44（LY-5，取代 6.42 第 1 条；V17 改写）：画布页头——侧栏开关、面包屑、三态「线：主张 ｜ 对照 ｜ 事实」、场景胶囊、显示 ▾、⌕、⋯、视图区开关；没有全宽顶栏（LY-1）', async ({
   page,
 }) => {
   await openDesk(page, '/p/media-web-player?level=kit')
@@ -17,7 +17,8 @@ test('验收 6.44（LY-5，取代 6.42 第 1 条）：画布页头——侧栏�
   const names = await head(page)
     .getByRole('button')
     .evaluateAll(els => els.filter(e => !e.closest('.crumbs')).map(e => e.getAttribute('aria-label') ?? e.textContent!.trim()))
-  expect(names).toEqual(['结构', '交互', '场景', '显示 ▾', '搜索模块', '更多', '视图区'])
+  // V17（ADR-0083）：三态「线：主张 ｜ 对照 ｜ 事实」取代视角段（「对照 · N」的数字由 G 接）
+  expect(names).toEqual(['主张', '对照', '事实', '场景', '显示 ▾', '搜索模块', '更多', '视图区'])
   await expect(head(page).locator('.crumbs')).toHaveText(/^根层\s*\/\s*播放器 Kit$/)
   for (const name of ['搜索模块', '更多', '视图区']) {
     const svg = head(page).getByRole('button', { name, exact: true }).locator('svg')
@@ -28,7 +29,7 @@ test('验收 6.44（LY-5，取代 6.42 第 1 条）：画布页头——侧栏�
   await expect(head(page).getByRole('button', { name: '视图区', exact: true })).toHaveClass(/\bon\b/)
   await expect(page.locator('[data-head="rail"]').getByRole('button', { name: '侧栏', exact: true })).toHaveClass(/\bon\b/)
 
-  // 回放中：场景胶囊写场景名（≤ 12 字、悬停看全名）带 ✕；「交互」为按下态（回放 = 交互 + 场景，LY-6）
+  // 回放中：场景胶囊写场景名（≤ 12 字、悬停看全名）带 ✕；三态不变（缺省主张为按下态）
   await openDesk(page, '/p/media-web-player?level=kit&sc=sc.command')
   const chip = page.locator('[data-scene-chip]')
   await expect(chip).toHaveClass(/\bon\b/)

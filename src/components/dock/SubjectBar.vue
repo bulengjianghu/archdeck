@@ -1,12 +1,15 @@
 <script setup lang="ts">
 /**
  * 主语条（LY-7、LY-2）：视图区的页头，44px（含 1px 底线），与侧栏项目标题、画布页头底线对齐。
- * 一行：所在路径（灰）› 名称 + ID + 角色徽标；全页只这一处。右端收起视图区（LY-12）。只读主语、只发意图。
+ * 一行：所在路径（灰）› 名称 + ID + 角色徽标；全页只这一处。右端两个图标按钮「视图区占满」「画布占满」（LY-27，原型 1 号⑨；悬停给文字）。
+ * 视图区占满时（画布收成窄栏）三态控件挪到这里（LY-28，原型 7 号②；草图里不挪、只写「线：主张」，协调者裁定 Q7），
+ * 其后留一个插槽给 G 的对照页头（计数与「‹ 第 k 处 ›」），再后「Esc 还原」。只读主语、只发意图。
  */
 import { computed } from 'vue'
 import { useDesk } from '@/state/inject'
 import { moduleName } from '@/model'
 import { subjectLabel } from './subjectLabel'
+import LensSwitch from '../LensSwitch.vue'
 
 const desk = useDesk()
 const label = computed(() => {
@@ -22,7 +25,9 @@ const label = computed(() => {
       : null
   return subjectLabel(idx, s, step)
 })
-const collapse = () => desk.workspace.dispatch({ type: 'setCollapsed', collapsed: true })
+const ws = desk.workspace
+const fill = computed(() => ws.state.value.fill)
+const sketch = computed(() => desk.edit.active.value)
 </script>
 
 <template>
@@ -34,8 +39,34 @@ const collapse = () => desk.workspace.dispatch({ type: 'setCollapsed', collapsed
       <span v-if="label.badge" class="tag">{{ label.badge }}</span>
     </div>
     <span v-else class="st" />
-    <button class="ib" title="收起视图区（专注地图）" aria-label="收起视图区" @click="collapse">
-      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" /></svg>
+    <template v-if="fill === 'view'">
+      <LensSwitch v-if="sketch" static />
+      <LensSwitch v-else />
+      <!-- G：对照态的页头计数与逐处导航挂在这里（同画布页头那一份组件） -->
+      <slot name="lens-head" />
+      <span class="esc" title="按 Esc 或单击左边的窄栏还原画布">Esc 还原</span>
+    </template>
+    <button
+      class="ib"
+      data-fill="view"
+      :class="{ on: fill === 'view' }"
+      :aria-pressed="fill === 'view'"
+      :title="fill === 'view' ? '视图区占满（已开）：再点还原' : '视图区占满：画布收成左边窄栏'"
+      :aria-label="fill === 'view' ? '视图区占满（已开）' : '视图区占满'"
+      @click="ws.setFill('view')"
+    >
+      <svg viewBox="0 0 16 16" aria-hidden="true">
+        <rect x="2" y="3" width="12" height="10" rx="1.5" />
+        <path d="M6 3v10" />
+        <path d="M11 6.5L9 8l2 1.5" />
+      </svg>
+    </button>
+    <button class="ib" data-fill="canvas" title="画布占满：收起视图区（专注地图）" aria-label="画布占满（收起视图区）" @click="ws.setFill('canvas')">
+      <svg viewBox="0 0 16 16" aria-hidden="true">
+        <rect x="2" y="3" width="12" height="10" rx="1.5" />
+        <path d="M10 3v10" />
+        <path d="M5 6.5L7 8 5 9.5" />
+      </svg>
     </button>
   </header>
 </template>
@@ -47,7 +78,7 @@ const collapse = () => desk.workspace.dispatch({ type: 'setCollapsed', collapsed
   height: var(--head-h, 44px);
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   padding: 0 8px 0 16px;
   border-bottom: 1px solid var(--border);
   background: var(--surface);
@@ -101,8 +132,8 @@ const collapse = () => desk.workspace.dispatch({ type: 'setCollapsed', collapsed
 
 .ib {
   flex: none;
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   display: grid;
   place-items: center;
   padding: 0;
@@ -115,6 +146,20 @@ const collapse = () => desk.workspace.dispatch({ type: 'setCollapsed', collapsed
 .ib:hover {
   background: var(--surface-2);
   color: var(--text);
+}
+
+/* 原型 .ic.on：选中的图标按钮浅蓝底蓝字 */
+.ib.on {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.esc {
+  flex: none;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text-3);
+  white-space: nowrap;
 }
 
 .ib svg {

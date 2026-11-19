@@ -178,6 +178,8 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
   /** O7：带内列数随画布宽度变化（只在列数变化时重新布局） */
   const layoutOpts = shallowRef<LayoutOptions>({})
   const setCanvasWidth = (px: number) => {
+    // LY-27：视图区占满时画布收起（宽 0），不当作画布变窄重新布局
+    if (px <= 0) return
     const bandColumns = bandColumnsFor(px)
     if (layoutOpts.value.bandColumns !== bandColumns) layoutOpts.value = { bandColumns }
   }

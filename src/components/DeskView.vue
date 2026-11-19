@@ -4,7 +4,9 @@
  * 没有全宽顶栏，竖栏顶格、侧栏、画布、视图区的页头同高 44px、底线连成一条（LY-2）；选中不改变任何区域的宽度（I3）。侧栏、视图区的开合与宽度是工作区状态，只由人开合。
  * 底色按区域性质分（LY-2a，负责人 2026-11-08 走查）：竖栏、侧栏、视图区与三区页头是面板底（--surface），画布正文是唯一下沉的台面（--bg）；
  * 区与区之间只画 1px 线，拖拽的命中区在线两侧透明扩展，不占可见宽度。
- * 「我在哪」（⚠、源码、版本胶囊）在画布左上角（TB-7）；回放胶囊浮在画布底部居中（CD-7）。每次进入项目创建一份独立的 DeskState，
+ * 「我在哪」（⚠、源码、版本胶囊）在画布左上角（TB-7）；回放胶囊浮在画布底部居中（CD-7）。
+ * 占满（LY-27，ADR-0083）：视图区占满时画布整块（页头 + 画布）收成左边一条窄栏「画布 · 层名 · 已收起」，点它或 Esc 还原，三态挪到视图区页头（LY-28）；
+ * 画布占满即视图区收起（同 LY-12 的胶囊）。占满不改视图区宽度的值，主语在视图状态里、不受影响。每次进入项目创建一份独立的 DeskState，
  * 其 watch 都在本组件作用域内，离开项目时随组件销毁。
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
@@ -139,8 +141,18 @@ provide(SIDE_NAV, sideNav)
 provide(SIDE_FILTERS, createSideFilters())
 /** LY-3：侧栏开合与宽度是工作区状态（本机记忆经同步适配器），只由人开合 */
 const sidebar = computed(() => ws.state.value.sidebar)
-/** LY-12：视图区可整体收起；宽度是占竖栏右边这块（侧栏 + 画布 + 视图区）的比例（LY-10b），竖栏的 44px 不参与 */
-const viewsShown = computed(() => !ws.state.value.collapsed)
+/** LY-12、LY-27：视图区可整体收起（或画布占满）；宽度是占竖栏右边这块（侧栏 + 画布 + 视图区）的比例（LY-10b），竖栏的 44px 不参与 */
+const viewsShown = computed(() => ws.shown.value)
+/** LY-27：视图区占满——画布收成窄栏 */
+const viewFill = computed(() => ws.state.value.fill === 'view')
+const restoreCanvas = () => ws.setFill('none')
+/** 窄栏上写的层名（当前层次；根层为系统名） */
+const levelName = computed(() => {
+  const idx = desk.index.value
+  const id = desk.levelId.value
+  if (!idx || !id) return ''
+  return id === idx.rootId ? idx.model.system.name : (idx.modules.get(id)?.name ?? id)
+})
 const viewsWidth = computed(() => ws.state.value.width)
 const desktop = ref<HTMLElement>()
 /** LY-3：竖栏宽（与 SideRail 同） */
@@ -275,6 +287,11 @@ provide(STAGE_DISPLAY, useStageDisplay(props.project, desk))
 function onKey(e: KeyboardEvent) {
   const t = e.target as HTMLElement
   if (t.closest('input, textarea, select, [contenteditable="true"]')) return
+  // LY-27：视图区占满时 Esc 先还原画布（不取消选中）
+  if (e.key === 'Escape' && viewFill.value) {
+    restoreCanvas()
+    return
+  }
   // X7a：草图画布自己处理键盘（Delete、⌘Z / ⇧⌘Z、⌘S、Esc）
   if (desk.edit.active.value) return
   if (desk.playing.value) {
@@ -306,7 +323,23 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
       <SideBar v-if="desk.status.value === 'ready'" />
     </aside>
 
-    <section class="sys" aria-label="系统">
+    <!-- LY-27：视图区占满——画布收成左边窄栏，点它或 Esc 还原（原型 7 号①） -->
+    <div v-if="viewFill" class="canvas-rail" data-region="canvas-rail" aria-label="画布（已收起）">
+      <div class="rail-head" data-head="canvas">
+        <button class="rail-ib" title="还原画布（Esc）" aria-label="还原画布" @click="restoreCanvas">
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <rect x="2" y="3" width="12" height="10" rx="1.5" />
+            <path d="M10 3v10" />
+            <path d="M5 6.5L7 8 5 9.5" />
+          </svg>
+        </button>
+      </div>
+      <button class="rail-body" :title="`还原画布（Esc）：${levelName}`" @click="restoreCanvas">
+        <span class="v">画布 · {{ levelName }}</span>
+        <span class="v sub">已收起</span>
+      </button>
+    </div>
+    <section v-show="!viewFill" class="sys" aria-label="系统">
       <CanvasHead v-model:search="searchOpen" />
       <InfoBar v-if="version && desk.status.value === 'ready'" />
       <main ref="canvasArea" class="canvas-area" data-region="canvas" :style="viewsShown ? undefined : { '--views-pill-h': '34px' }">
@@ -342,8 +375,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
     </section>
 
     <template v-if="viewsShown">
-      <div class="divider" role="separator" aria-orientation="vertical" aria-label="拖动调整视图区宽度" @pointerdown="onDividerDown" />
-      <div class="views-area" :style="{ width: `calc((100% - ${RAIL_W}px) * ${viewsWidth})` }">
+      <div v-if="!viewFill" class="divider" role="separator" aria-orientation="vertical" aria-label="拖动调整视图区宽度" @pointerdown="onDividerDown" />
+      <div class="views-area" :class="{ fill: viewFill }" :style="viewFill ? undefined : { width: `calc((100% - ${RAIL_W}px) * ${viewsWidth})` }">
         <DockPane />
       </div>
     </template>
@@ -439,6 +472,85 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   flex: none;
   min-width: 280px;
   min-height: 0;
+}
+
+/* LY-27：视图区占满时占掉画布让出的全部宽度 */
+.views-area.fill {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* LY-27：画布收成的窄栏（原型 7 号①：页头一枚「还原画布」，其下竖写「画布 · 层名」「已收起」） */
+.canvas-rail {
+  flex: none;
+  width: 44px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+}
+
+.rail-head {
+  flex: none;
+  box-sizing: border-box;
+  height: var(--head-h, 44px);
+  display: grid;
+  place-items: center;
+  border-bottom: 1px solid var(--border);
+}
+
+.rail-ib {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: none;
+  border-radius: 7px;
+  background: none;
+  color: var(--text-2);
+}
+
+.rail-ib:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.rail-ib svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+
+.rail-body {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 0 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+}
+
+.rail-body:hover {
+  background: var(--surface-2);
+}
+
+.rail-body .v {
+  writing-mode: vertical-rl;
+  letter-spacing: 0.1em;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.rail-body .v.sub {
+  font-size: 11px;
+  color: var(--text-3);
 }
 
 .state {

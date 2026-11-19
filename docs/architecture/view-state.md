@@ -11,11 +11,11 @@
 interface ViewState {
   levelId: string
   selection: Selection | null        // 显式选中的对象 { kind: 'module' | 'relation' | 'edge' | 'actor' | 'file' | 'dep'; id }（文件的 id 为相对源码根目录的路径；dep 为代码依赖叠加线，id 为 `<依赖方模块>-><被依赖方模块>`，K10）；运行视角下为 null 即选中进度所在的步骤 / 场景
-  hover: string | null
-  toggles: Toggles                   // showBoundaries · currentOnly · relationTypes · showDiff · compareTo · showFacts（代码事实叠加，K9）
-  playback: PlaybackState | null     // null = 结构 / 交互视角（按 mode）
-  mode?: 'structure'                 // 不开场景时的画布模式：'structure' 为结构视角，缺省（不写）为交互视角；URL `v=s`（V11）
-  impactQuery?: ImpactQuery | null   // 影响面查询（K15b，ADR-0037）：一次性，选中或视角一变即去掉；不进 URL
+  hover: Selection | null            // 统一悬停（V19，ADR-0083）：所有地方只写这一个，读的一方经 targetsOf 换成本层的节点与边
+  toggles: Toggles                   // showBoundaries · currentOnly · relationTypes · showDiff · compareTo · heat · coupling · assembly（showFacts 第二十六轮删除）
+  playback: PlaybackState | null     // null = 没有场景
+  lens?: 'contrast' | 'fact'         // 画布三态（V17）：缺省（不写）为主张；URL `v=c` / `v=f`，旧 `v=s` 解码为事实；与场景正交
+  impactQuery?: ImpactQuery | null   // 影响面查询（K15b，ADR-0037；第二十六轮修订）：一次性，选中一变即去掉、切三态不清；不进 URL
 }
 
 interface PlaybackState {
@@ -25,16 +25,17 @@ interface PlaybackState {
 }
 ```
 
-视角与选中由状态推出，不另存字段（V1、V2、V7）：
+三态、主语与选中由状态推出，不另存字段（V2、V7、V17）：
 
 ```text
-视角 = playback ≠ null ? 运行 : (mode = 'structure' 且不在草图画布 ? 结构 : 交互)
+三态 = editing ≠ null ? 主张 : (lens ?? 主张)          // lensOf；可用性 lensAvailability(state, hasFacts)
+（过渡）旧画布视角 = playback 或 editing ? 交互 : (三态 = 主张 ? 交互 : 结构)   // viewpointOf / legacyModeOf，G 合入时删
 选中 = selection ≠ null ? selection
        运行视角：frameId ≠ null ? 步骤(frameId) : 场景(scenarioId)
        结构 / 交互视角：无（面板显示当前父模块，N13）
 ```
 
-**视角模式**（ADR-0031）：不开场景时的视角是视图状态里的**模式值** `ViewState.mode`（`'structure'` 为结构，不写为交互），进 URL（`v=s` 为结构视角，交互不写），切换进历史；打开场景即运行视角，退出回到进入前的模式（V11）。结构与交互之间切换时层次、节点位置与开关不变，只换边与角标；选中映射（`transition/mode.ts`）：关系与视图边 → 同一对节点同方向的依赖边（`dep`，没有结构边或没有代码事实时清空，被清空的由 `droppedSelection` 交给面板说明），端口 → 定义模块；依赖边切回交互视角时换成同一对节点同方向的交互边，没有时仍为 `dep`（V12、V12a）。DeskState 另派生结构视角的本层结构视图、影响面与指标（`desk.facts`，K14–K17、U15–U17）；第八轮另派生表面、越过入口、承载、按显示偏好过滤的束与聚焦集合（`structureDisplay`）、表面展开（`expansion`，两个视角同一份，并进布局同步）与按承载对齐的步骤证据等级（K18–K20、K5d、L20–L22、S18b）。依赖边（`dep`）即束，元素级边的选中同其束的键（L21⑥）。
+**三态**（V17，ADR-0083；取代 ADR-0031 的视角模式）：`ViewState.lens`（主张不写），进 URL（`v=c` 对照、`v=f` 事实；旧链接 `v=s` 解码为事实），切换进历史（`transition/lens.ts` 的 `setLens`）；**不退出场景**、不清影响面查询，层次、节点位置与开关不变，只换线与记号。草图与没有代码事实的版本只有主张（`lensAvailability`，不可用的态切不过去、URL 按主张恢复）。选中映射（V12 修订）：只有依赖（`dep`）切到主张态时换成同一对节点同方向的交互边，找不到即清空（`droppedSelection` 交面板说明）；其余选中三态都有效。选中键另有束 `b:<视图节点>=><视图节点>` 与输入输出的伪端口 `p:<模块>#body` / `p:<模块>#from:<来源>`（V18，`transition/targets.ts`）。过渡期画布代码仍按「交互 / 结构」两视角画（`legacyModeOf`：主张 = 交互，对照 / 事实 = 结构），G 改画法时删除。DeskState 另派生结构视角的本层结构视图、影响面与指标（`desk.facts`，K14–K17、U15–U17）；第八轮另派生表面、越过入口、承载、按显示偏好过滤的束与聚焦集合（`structureDisplay`）、表面展开（`expansion`，两个视角同一份，并进布局同步）与按承载对齐的步骤证据等级（K18–K20、K5d、L20–L22、S18b）。依赖边（`dep`）即束，元素级边的选中同其束的键（L21⑥）。
 
 选中是唯一的主语（ADR-0012）。步骤与场景不存进 `selection`：运行视角下 `selection` 为空即「选中进度所在的步骤」，进度在开头时即「选中场景」。不变式「选中的步骤就是进度所在的一步」（V7）因此由表示本身保证——单步、指向、拖动进度只需移动 `frameId` 并清空 `selection`；选中其他对象只设 `selection`，进度不动；取消选中（V4）就回到进度所在的步骤。
 
@@ -55,10 +56,11 @@ URL 与此一致，编码不需区分：选中步骤时只有 `step`；选中场
 
 源码（文件清单、归属）与代码事实（文件依赖、基线、拦截记录）不是视图状态：它们是关于被描述系统的数据，像模型索引一样由协调者持有、由源码同步取得。
 
-- **工作区状态**（LY，ADR-0064，`transition/workspace.ts`；第二十二轮波 1 落视图状态层，呈现层待波 2）：视图区的排布与开合是另一个值 `WorkspaceState`——`context`（情境：自由 / 场景 / 草图，由视图状态与编辑会话推出，LY-11c）、`groups`（恒为上下两组，每组标签序列与激活标签，下组可空；标签分两类：视图标签 `{ kind: 'view', view }` 与资料标签 `{ kind: 'doc', doc, preview }`，LY-8）、`split`（分隔比例）、`collapsed`（视图区收起，LY-12）、`sidebar`（开关与宽度，LY-3）、`splits`（人调过的各情境分隔比例，LY-10b）、`lastActive`（离开各情境时的激活，会话内，LY-11e）；第二十三轮删去 `memory`（人改过的排布，LY-11b 作废，ADR-0067）。只经纯函数 `workspaceTransition(state, action)` 改变（打开资料 / 激活 / 固定 / 关闭 / 分隔 / 换情境 / 视图区与侧栏开合与宽度；`move` 已删），每次转移之后统一 `normalize`：按情境的固定排布表 `DEFAULT_ARRANGEMENTS` 放置一切——视图标签常驻在表定的位置、有场景时时序图常驻、无场景时移出、资料标签接在表指定的资料组（LY-9、LY-10e、LY-10a）。它不并进 `ViewState`，不进 URL 与浏览器历史；视图标签跟随主语，没有「打开资料」的协调——协调者只把情境（场景开 / 关、草图进 / 出）与「选中另一个文件」翻译成 `setContext` 与打开源代码预览，并把各情境的分隔比例、侧栏与视图区的开合宽度经 `sync/workspaceMemory.ts` 读写本机。
+- **工作区状态**（LY，ADR-0064，`transition/workspace.ts`；第二十六轮 ADR-0083 加 `fill`（占满，LY-27）、`locate`（视图区的一次性定位，LY-29）与「看」类标签 `io`、`matrix`、新排布表 LY-26）：视图区的排布与开合是另一个值 `WorkspaceState`——`context`（情境：自由 / 场景 / 草图，由视图状态与编辑会话推出，LY-11c）、`groups`（恒为上下两组，每组标签序列与激活标签，下组可空；标签分两类：视图标签 `{ kind: 'view', view }` 与资料标签 `{ kind: 'doc', doc, preview }`，LY-8）、`split`（分隔比例）、`collapsed`（视图区收起，LY-12）、`sidebar`（开关与宽度，LY-3）、`splits`（人调过的各情境分隔比例，LY-10b）、`lastActive`（离开各情境时的激活，会话内，LY-11e）；第二十三轮删去 `memory`（人改过的排布，LY-11b 作废，ADR-0067）。只经纯函数 `workspaceTransition(state, action)` 改变（打开资料 / 激活 / 固定 / 关闭 / 分隔 / 换情境 / 视图区与侧栏开合与宽度；`move` 已删），每次转移之后统一 `normalize`：按情境的固定排布表 `DEFAULT_ARRANGEMENTS` 放置一切——视图标签常驻在表定的位置、有场景时时序图常驻、无场景时移出、资料标签接在表指定的资料组（LY-9、LY-10e、LY-10a）。它不并进 `ViewState`，不进 URL 与浏览器历史；视图标签跟随主语，没有「打开资料」的协调——协调者只把情境（场景开 / 关、草图进 / 出）与「选中另一个文件」翻译成 `setContext` 与打开源代码预览，并把各情境的分隔比例、侧栏与视图区的开合宽度经 `sync/workspaceMemory.ts` 读写本机。
 - **主语**（LY-7、LY-7a，`subjectOf(state, index)`）：选中的对象；没有选中时是进度所在的步骤 / 场景（回放中，V7），否则是当前层次的父模块（根层即系统）。视图区的每个视图标签都是（主语, 标签类型）的纯函数，不另存状态。
 
-- **影响面查询**（ADR-0037，K15b①）：`ViewState.impactQuery`（`{ mode: 'in' | 'out' | 'both'; types?: true }`，没有即「不看」）是会话里的一次性查询，不是偏好——动作 `queryImpact` 只在结构视角、选中模块时生效；`transition` 在每个动作之后统一检查，选中（种类或 ID）或视角变了就去掉它（S2-1），所以换选中、取消选中、切换视角、下钻都回到「不看」；不进 URL、不记在本地，刷新即无。画布与面板都只读它。
+- **影响面查询**（ADR-0037，K15b①；第二十六轮修订，ADR-0083）：`ViewState.impactQuery`（`{ mode: 'in' | 'out' | 'both'; types?: true }`，没有即「不看」）是会话里的一次性查询，不是偏好——动作 `queryImpact` 在三态都可设（选中模块时，草图里不可设）；`transition` 在每个动作之后统一检查，选中（种类或 ID）变了、进出场景就去掉它（S2-1），**切三态不清**（看交互还是依赖跟随当前态）；不进 URL、不记在本地，刷新即无。画布与面板都只读它。
+- **统一悬停**（V19，ADR-0083）：`ViewState.hover` 是一个选中对象；画布（节点、边）、模块树、步骤树（写这一步的关系）、时序图、视图区引用（`useRefPeek`）、协作行、矩阵、输入输出都只写它（动作 `hover`），`targetsOf(sel, view)` 把它换成当前视图里的节点与视图边——画布据此高亮那条边或那个节点（别处写来的模块悬停加 LY-15a 的虚线描边）。悬停不改主语、不进 URL。
 - **结构视角的显示偏好**（ADR-0031、ADR-0032）：`useDisplayPrefs` 按项目记在本地、不进视图状态与 URL，画布与面板共用一份——第七轮 `typeOnly`（只引类型显示）、`valuesOnly`（只看值依赖；第十一轮起只作用于指标与逆稳定，影响面查询有自己的「含只引类型」）（L19a；第七轮的 `impactMode` 第十一轮改为上面的 `impactQuery`，本地记着的旧值忽略）；第八轮另加 `invokesOnly`（只看交互使用，缺省关）、`uncoveredOnly`（只看未解释，缺省关）、`surfaceAlways`（总是展开表面，缺省关）（L21、L20）；`surfaceAlways` 经意图 `setSurfaceAlways` 交给 DeskState（表面展开并进布局同步），其余三个开关作为 `structureDisplay(filter)` 的参数。表面展开（选中模块或交互时，L20、L23；选中束不展开）由选中推出，不是独立的状态；展开引起的本层重排不属于视角切换（V12）。表面元素没有自己的选中种类，单击元素即选中其模块并请求面板定位到该元素（`focusSurfaceElement`，呈现层的一次浏览提示，不进视图状态与 URL，L20④）。
 - **端口、组装与场景类别**（ADR-0029、ADR-0030）：选中多一种「端口」（`sel=p:<接口 ID>`，L13、V2）；「组装」叠加开关同热度开关，按项目记在本地、不进 URL（O12）；场景列表的「主流程 / 全部」切换记在本地（R17）。
 

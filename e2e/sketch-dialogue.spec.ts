@@ -53,6 +53,9 @@ test('用例 1、DL-20、LY-11：进入草图画布——对话自动打开并�
     await expect(dialogue(page).getByTestId('anchor-chip')).toContainText('当前张 DeskState')
     // DL-72：草图里「改 / 问」合一，没有切换与徽标
     await expect(dialogue(page).getByTestId('mode-pick')).toHaveCount(0)
+    // LY-26（ADR-0083）：草图下组〔改动 图解 描述 核对 输入输出 矩阵〕缺省激活改动；草图面板在「描述」
+    await expect(activeTab(page, 1)).toContainText('改动')
+    await views(page).locator('[data-group="1"] .tab[data-view-tab="description"] .lbl').click()
     await expect(views(page).locator('[data-group="1"] .sk-panel')).toBeVisible()
     const canvas = (await page.locator('.sketch-canvas').boundingBox())!
     // 右键「编辑字段…」：在「描述」标签的草图面板里出表单，画布宽度不变

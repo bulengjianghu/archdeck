@@ -1,13 +1,15 @@
 <script setup lang="ts">
 /**
  * 画布页头（LY-5、LY-2，ADR-0064）：44px（含 1px 底线），与侧栏项目标题、视图区主语条底线对齐；取代全宽顶栏（LY-1、LY-16）。
- * 左起：面包屑（侧栏开关在竖栏顶格，负责人 2026-11-08 走查）；右侧：视角段「结构 ｜ 交互」与场景胶囊、「显示 ▾」、⌕、⋯（帮助）、视图区开关。
- * 只发意图：开合是工作区状态（侧栏 LY-3、视图区 LY-12），只由人开合。草图画布下面包屑是草图的（各张挂载点，LY-5b），没有视角段与显示。
+ * 左起：面包屑（侧栏开关在竖栏顶格，负责人 2026-11-08 走查）；右侧：三态「线：主张 ｜ 对照 · N ｜ 事实」（V17，ADR-0083）与场景胶囊、「显示 ▾」、⌕、⋯（帮助）、视图区开关。
+ * 只发意图：开合是工作区状态（侧栏 LY-3、视图区 LY-12），只由人开合。草图画布下面包屑是草图的（各张挂载点，LY-5b），三态只有主张（对照、事实置灰带原因，1-5m），没有场景与显示。
+ * 视图区占满（LY-27）时画布整块收成窄栏、页头不在，三态挪到视图区页头（LY-28，SubjectBar）。「对照 · N」的数字由 G 接（contrast.counts.places）。
  */
 import { computed } from 'vue'
 import { useDesk } from '@/state/inject'
 import Breadcrumb from './Breadcrumb.vue'
-import PerspectiveSwitch from './PerspectiveSwitch.vue'
+import LensSwitch from './LensSwitch.vue'
+import ScenarioChip from './ScenarioChip.vue'
 import DisplayMenu from './display/DisplayMenu.vue'
 import SearchPalette from './SearchPalette.vue'
 import MoreMenu from './MoreMenu.vue'
@@ -17,7 +19,7 @@ const search = defineModel<boolean>('search', { required: true })
 const desk = useDesk()
 const ws = desk.workspace
 const ready = computed(() => desk.status.value === 'ready')
-const viewsOpen = computed(() => !ws.state.value.collapsed)
+const viewsOpen = computed(() => ws.shown.value)
 const toggleViews = () => ws.dispatch({ type: 'setCollapsed', collapsed: viewsOpen.value })
 </script>
 
@@ -25,7 +27,8 @@ const toggleViews = () => ws.dispatch({ type: 'setCollapsed', collapsed: viewsOp
   <header class="canvas-head" data-head="canvas" aria-label="画布页头">
     <Breadcrumb v-if="ready" />
     <span class="spacer" />
-    <PerspectiveSwitch v-if="ready && !desk.edit.active.value" />
+    <LensSwitch v-if="ready" />
+    <ScenarioChip v-if="ready && !desk.edit.active.value" />
     <!-- L49、TB-3：「显示 ▾」——没有画布记号的显示设置；有非默认设置时带一个点 -->
     <DisplayMenu v-if="ready && !desk.edit.active.value" />
     <button

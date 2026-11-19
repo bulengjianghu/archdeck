@@ -90,20 +90,44 @@ test('LY-7：主语条一行——所在路径（灰）› 名称 + ID + 角色�
   await expect(bar.locator('[data-testid="subject-name"]')).toHaveText('视图状态层')
 })
 
-test('LY-10e、LY-10f（ADR-0067）：标签不可拖、位置由情境的排布表定；下组没有标签时折成一条，资料开在下组；分隔可拖', async ({ page }) => {
+test('LY-10e、LY-26（ADR-0067、ADR-0083）：标签不可拖、位置由情境的排布表定；自由一组「输入输出 · 矩阵 │ 图解 · 描述 · 核对 · 资料」，资料开在这一组；场景两组、分隔可拖', async ({
+  page,
+}) => {
   await openDesk(page, '/p/h5p-arch-desk')
   const groups = views(page).locator('.group')
   await expect(views(page).locator('.tab[data-view-tab] .x')).toHaveCount(0)
   await expect(views(page).locator('.tab[draggable="true"]')).toHaveCount(0)
-  // 自由情境：上组三个主语标签，下组空、折成一条（只有「资料」与「+」）
-  await expect(views(page).locator('[data-group="0"] .tab')).toHaveCount(3)
-  await expect(views(page).locator('[data-group="1"][data-strip]')).toBeVisible()
+  // 自由情境：只有一组，看（输入输出、矩阵）与读（图解、描述、核对）之间一条竖分隔，末尾「资料」；没有下组
+  await expect(views(page).locator('[data-group="0"] .tab')).toHaveCount(5)
+  expect(
+    await views(page)
+      .locator('[data-group="0"] .tab')
+      .evaluateAll(ts => ts.map(t => t.getAttribute('data-view-tab'))),
+  ).toEqual(['io', 'matrix', 'explainer', 'description', 'check'])
+  await expect(views(page).locator('[data-group="0"] .sep')).toHaveCount(1)
+  await expect(views(page).locator('[data-group="0"] .plus')).toHaveText('资料')
+  await expect(views(page).locator('[data-group="1"]')).toHaveCount(0)
   await expect(views(page).locator('.gsplit')).toHaveCount(0)
-  // 从下组的「+」开「问题」：资料开在下组，下组展开、分隔可拖
-  await views(page).locator('[data-group="1"] .plus').click()
+  // 根层（主语是系统）：输入输出置灰，悬停写原因（原型 13 号⑦）
+  const io = views(page).locator('.tab[data-view-tab="io"]')
+  await expect(io).toHaveAttribute('data-unavailable', '')
+  await expect(io.locator('.lbl')).toHaveAttribute('title', '根层不提供输入输出')
+  // 「资料」开「问题」：资料开在这一组并激活
+  await views(page).locator('[data-group="0"] .plus').click()
   await page.locator('[data-add-doc="issues"]').click()
-  await expect(activeTab(page, 1)).toHaveAttribute('data-doc-tab', 'issues')
-  await expect(views(page).locator('[data-group="1"][data-strip]')).toHaveCount(0)
+  await expect(activeTab(page, 0)).toHaveAttribute('data-doc-tab', 'issues')
+  // 场景：上组〔时序图 输入输出 矩阵〕下组〔图解 描述 核对〕，分隔可拖
+  await openDesk(page, '/p/h5p-arch-desk?sc=sc.open-and-play')
+  expect(
+    await views(page)
+      .locator('[data-group="0"] .tab[data-view-tab]')
+      .evaluateAll(ts => ts.map(t => t.getAttribute('data-view-tab'))),
+  ).toEqual(['sequence', 'io', 'matrix'])
+  expect(
+    await views(page)
+      .locator('[data-group="1"] .tab[data-view-tab]')
+      .evaluateAll(ts => ts.map(t => t.getAttribute('data-view-tab'))),
+  ).toEqual(['explainer', 'description', 'check'])
   const top0 = (await groups.nth(0).boundingBox())!.height
   const sep = (await views(page).locator('.gsplit').boundingBox())!
   await page.mouse.move(sep.x + sep.width / 2, sep.y + 2)
@@ -111,10 +135,6 @@ test('LY-10e、LY-10f（ADR-0067）：标签不可拖、位置由情境的排布
   await page.mouse.move(sep.x + sep.width / 2, sep.y + 80, { steps: 5 })
   await page.mouse.up()
   await expect.poll(async () => (await groups.nth(0).boundingBox())!.height).toBeGreaterThan(top0 + 40)
-  // 关掉资料：下组又折成一条
-  await activeTab(page, 1).hover()
-  await activeTab(page, 1).locator('.x').click()
-  await expect(views(page).locator('[data-group="1"][data-strip]')).toBeVisible()
 })
 
 test('LY-4、LY-4a：竖栏两页（「改动」在草图情境的视图区，LY-17）；画布 ⚠ 打开「问题」资料标签，「+」菜单只开资料', async ({ page }) => {
@@ -130,8 +150,8 @@ test('LY-4、LY-4a：竖栏两页（「改动」在草图情境的视图区，LY
   await expect(side.locator('.scenario-list')).toBeVisible()
   // ⚠ → 问题资料标签（不跟随主语）
   await page.locator('.issue-badge').click()
-  // 自由情境的资料开在下组（LY-10a，ADR-0067）
-  await expect(activeTab(page, 1)).toHaveAttribute('data-doc-tab', 'issues')
+  // 自由情境的资料开在唯一的一组（LY-10a，ADR-0083）
+  await expect(activeTab(page, 0)).toHaveAttribute('data-doc-tab', 'issues')
   await expect(views(page).locator('.issue-list')).toBeVisible()
   await collapseDisplay(page)
   await page.locator('.vue-flow__node-module, .vue-flow__node-core').first().click()
@@ -190,7 +210,8 @@ test('LY-15、I1：视图里悬停模块引用，画布提示它的位置（悬�
   await openDesk(page, '/p/h5p-arch-desk?level=state')
   await collapseDisplay(page)
   await waitSettled(page)
-  const hover = () => page.evaluate('window.__desk.hoverId.value') as Promise<string | null>
+  // V19：统一悬停（Selection | null）
+  const hover = () => page.evaluate('window.__desk.hover.value?.id ?? null') as Promise<string | null>
   const viewport = () => page.evaluate(`getComputedStyle(document.querySelector('.vue-flow__transformationpane')).transform`)
   await page.locator('[data-region="views"] [data-view-tab="description"] .lbl').click()
   const ref = views(page).locator('[data-ref-module="state.desk"]').first()
@@ -248,4 +269,50 @@ test('LY-13、LY-14：图解只放讲解；主语没有讲解时给空态——�
   await expect(empty.getByTestId('explainer-link').first()).toBeVisible()
   await empty.getByTestId('to-description').click()
   await expect(activeTab(page, 0)).toHaveAttribute('data-view-tab', 'description')
+})
+
+test('V17、LY-27、LY-28（ADR-0083）：画布页头三态「线：主张 ｜ 对照 ｜ 事实」写进地址（v=c / v=f，旧 v=s 即事实）；视图区占满时画布收成窄栏、三态挪到视图区页头，Esc 或单击窄栏还原，主语不丢', async ({
+  page,
+}) => {
+  await openDesk(page, '/p/h5p-arch-desk?level=state&sel=m:state.desk')
+  await waitSettled(page)
+  const head = page.locator('[data-head="canvas"]')
+  const lens = (l: string) => head.locator(`.seg.lens [data-lens="${l}"]`)
+  await expect(lens('claim')).toHaveAttribute('aria-pressed', 'true')
+  await lens('contrast').click()
+  await expect.poll(() => query(page).get('v')).toBe('c')
+  await lens('fact').click()
+  await expect.poll(() => query(page).get('v')).toBe('f')
+  await lens('claim').click()
+  await expect.poll(() => query(page).get('v')).toBeNull()
+  // 旧链接：v=s 解码成事实态，写回 v=f
+  await openDesk(page, '/p/h5p-arch-desk?level=state&sel=m:state.desk&v=s')
+  await expect(lens('fact')).toHaveAttribute('aria-pressed', 'true')
+  await expect.poll(() => query(page).get('v')).toBe('f')
+  // 视图区占满：画布收成左边窄栏，三态在视图区页头；侧栏不动
+  const side0 = await page.locator('.side-area').boundingBox()
+  await views(page).locator('[data-fill="view"]').click()
+  await expect(page.locator('[data-region="canvas-rail"]')).toBeVisible()
+  await expect(page.locator('[data-region="canvas-rail"]')).toContainText('已收起')
+  await expect(page.locator('[data-head="views"] .seg.lens [data-lens="fact"]')).toHaveAttribute('aria-pressed', 'true')
+  expect(await page.locator('.side-area').boundingBox()).toEqual(side0)
+  // 在视图区页头切三态：画布的状态，写进地址
+  await page.locator('[data-head="views"] .seg.lens [data-lens="contrast"]').click()
+  await expect.poll(() => query(page).get('v')).toBe('c')
+  // Esc 还原：主语不丢
+  await page.keyboard.press('Escape')
+  await expect(page.locator('[data-region="canvas-rail"]')).toHaveCount(0)
+  await expect(page.locator('[data-region="canvas"]')).toBeVisible()
+  expect(query(page).get('sel')).toBe('m:state.desk')
+  await expect(page.locator('[data-testid="subject-name"]')).toHaveText('DeskState')
+  // 再占满、单击窄栏还原
+  await views(page).locator('[data-fill="view"]').click()
+  await page.locator('[data-region="canvas-rail"] .rail-body').click()
+  await expect(page.locator('[data-region="canvas-rail"]')).toHaveCount(0)
+  // 画布占满 = 收起视图区：胶囊展开
+  await views(page).locator('[data-fill="canvas"]').click()
+  await expect(views(page)).toHaveCount(0)
+  await page.locator('[data-views-pill]').click()
+  await expect(views(page)).toBeVisible()
+  expect(query(page).get('sel')).toBe('m:state.desk')
 })
