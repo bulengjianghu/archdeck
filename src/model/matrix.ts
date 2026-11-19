@@ -37,7 +37,7 @@ export type MatrixSelection =
   | { kind: 'dep'; id: string }
 
 /** C5 对照结果里矩阵读的部分（`levelContrast` 的结果直接可传；四处同源） */
-export type MatrixContrastInput = Pick<LevelContrast, 'claims' | 'deps'> & { places?: readonly Pick<ContrastPlace, 'key'>[] }
+export type MatrixContrastInput = Pick<LevelContrast, 'claims' | 'deps'> & { places?: readonly (Pick<ContrastPlace, 'key'> & Partial<Pick<ContrastPlace, 'members'>>)[] }
 
 export type MatrixSide = 'actor' | 'up' | 'frame' | 'body' | 'same' | 'down'
 export type MatrixAxisKind = 'layer' | 'band' | 'module' | 'boundary' | 'actor' | 'body'

@@ -99,7 +99,7 @@ export function diffText(c: MatrixCell): string {
   return out.join(' · ')
 }
 
-/** 宽窄：放得下全名竖排列头（每格 38 px）就用宽版，否则窄版（每格 27 px、两字短名）；再窄行头也用短名 */
+/** 宽窄：放得下全名竖排列头（每格 38 px）就用宽版，否则窄版（列头两字短名）；窄版里的格宽与行头用全名还是短名见 fitNarrow */
 export function widthMode(width: number, cols: number, detail: boolean): 'wide' | 'narrow' | 'tight' {
   const extra = detail ? 350 : 0
   if (width >= 190 + cols * 40 + extra) return 'wide'
@@ -111,3 +111,19 @@ export function widthMode(width: number, cols: number, detail: boolean): 'wide' 
 export const textPx = (s: string) => [...s].reduce((n, ch) => n + (/[ -~]/.test(ch) ? 7 : 12), 0)
 /** 横写列名时的列宽：至少 38，放得下列名 */
 export const colWidth = (label: string) => Math.max(38, textPx(label) + 12)
+
+/** 窄版格宽的上下限与「出」一列的宽 */
+export const CELL_MAX = 27
+export const CELL_MIN = 20
+const TOTAL_PX = 34
+
+/**
+ * 窄版的格宽（MX-7，议-10 修订）：格宽 = 余下的宽 ÷ 列数，夹在 20–27 px；行头用全名时每格还有 24 px 就用全名（narrow），
+ * 否则行头改短名（tight）再算一次。行头宽按 11px 字估（含方位注与定位的「▸」）。仍放不下时最小 20 px、横向滚动。
+ */
+export function fitNarrow(width: number, cols: number, fullLabelPx: number, shortLabelPx: number): { mode: 'narrow' | 'tight'; cell: number } {
+  const per = (label: number) => Math.floor((width - label - TOTAL_PX) / Math.max(cols, 1))
+  const full = per(fullLabelPx)
+  if (full >= 24) return { mode: 'narrow', cell: Math.min(CELL_MAX, full) }
+  return { mode: 'tight', cell: Math.max(CELL_MIN, Math.min(CELL_MAX, per(shortLabelPx))) }
+}

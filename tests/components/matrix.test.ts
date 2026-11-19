@@ -7,7 +7,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { mount, type VueWrapper } from '@vue/test-utils'
 import MatrixDoc from '../../src/components/views/MatrixDoc.vue'
-import { shadeOf, tipText, widthMode } from '../../src/components/views/matrixCell'
+import { fitNarrow, shadeOf, tipText, widthMode } from '../../src/components/views/matrixCell'
 import { matrixProjection, projectLevel } from '../../src/model'
 import { fakeContrast, frozenDesk } from '../model/__fakes__/matrix'
 
@@ -176,6 +176,10 @@ describe('MX-7 窄时短名、悬停全名', () => {
     expect(widthMode(300, 14, false)).toBe('tight')
     expect([1, 2, 10, 63].map(n => shadeOf(n, 63))).toEqual([0, 1, 2, 3])
     expect(shadeOf(0, 63)).toBe(-1)
+    // 窄版格宽：行头用全名每格还有 24 px 就用全名；否则行头改短名、格宽夹在 20–27（视图区缺省 0.29 时 DeskState 走这一档，不横向滚动）
+    expect(fitNarrow(560, 14, 110, 50)).toEqual({ mode: 'narrow', cell: Math.min(27, Math.floor((560 - 110 - 34) / 14)) })
+    expect(fitNarrow(377, 14, 110, 50)).toEqual({ mode: 'tight', cell: 20 })
+    expect(fitNarrow(900, 4, 110, 50)).toEqual({ mode: 'narrow', cell: 27 })
   })
 })
 
@@ -261,5 +265,43 @@ describe('接缝：MatrixView 接到 DeskState（C3 选中 / 统一悬停、C7 �
     await flushPromises()
     expect(w.find('[data-testid=matrix-locate]').text()).toBe('定位说明')
     expect(w.find(`tr[data-row="${row}"] th`).text().startsWith('▸')).toBe(true)
+  })
+})
+
+describe('复核：逐处导航停在一处时（G 的 facts.place）', () => {
+  it('细节区写「第 k 处（共 N 处）· 成员 m / n」，列出这一处的成员、当前成员加粗；单击成员 = 选中它（r: / d:）', async () => {
+    const browse = 'state.desk.browse'
+    const claim = matrixProjection(index, projectLevel(index, 'state.desk'), 'claim', 'auto', null, report)
+    const rels = claim.cells.get(`${browse}|state.desk.url-sync`)!.relations
+    const contrast = {
+      ...fakeContrast({ [rels[0]]: 'none' }),
+      places: [
+        { key: 'x=>y', members: [], known: false },
+        {
+          key: `${browse}=>state.desk.url-sync`,
+          members: [
+            { kind: 'relation' as const, id: rels[0], diff: 'none' as const, known: false },
+            { kind: 'dep' as const, id: 'a->b', diff: 'undescribed' as const, known: false },
+          ],
+          known: false,
+        },
+      ],
+    }
+    const w = mountMatrix('state.desk', {
+      lens: 'contrast',
+      contrast,
+      width: 1100,
+      selection: { kind: 'relation', id: rels[0] },
+      cursor: { place: 1, member: 0, total: 2 },
+    })
+    const d = w.find('[data-testid=matrix-detail]')
+    expect(d.find('.d-head').text()).toBe('选中的格 · 第 2 处（共 2 处）· 成员 1 / 2')
+    const ms = d.findAll('.d-mem')
+    expect(ms).toHaveLength(2)
+    expect(ms[0].classes()).toContain('on')
+    expect(ms[1].text()).toContain('未解释')
+    await ms[1].trigger('click')
+    expect(w.emitted('select')!.at(-1)).toEqual([{ kind: 'dep', id: 'a->b' }])
+    expect(styleOf(w, browse, 'state.desk.url-sync').outline).toBe('2.5px solid #1c2330')
   })
 })

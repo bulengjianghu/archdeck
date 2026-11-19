@@ -38,6 +38,7 @@ const toSelection = (s: MatrixSelection): Selection => s
     :locate="locate"
     :carrier-of="desk.facts.carrierOf"
     :canvas-collapsed="collapsed"
+    :cursor="desk.facts.place.value"
     @select="s => desk.select(toSelection(s))"
     @hover="s => desk.setHover(s ? toSelection(s) : null)"
     @show-io="desk.workspace.showView('io')"

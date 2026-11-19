@@ -40,6 +40,7 @@ import {
   tipText,
   UPWARD_BG,
   widthMode,
+  fitNarrow,
   colWidth,
   textPx,
 } from './matrixCell'
@@ -64,6 +65,8 @@ const props = withDefaults(
     carrierOf?: ((relationId: string) => Carrier | null) | null
     /** 画布已收起（视图区占满）：细节区给「展开画布」 */
     canvasCollapsed?: boolean
+    /** V24 逐处导航的位置（G 的 facts.place，从选中推出）：第 k 处、成员 m（从 0 起）、处数 */
+    cursor?: { place: number | null; member: number | null; total: number } | null
     /** 测试与截图用：固定宽度，不量容器 */
     width?: number
   }>(),
@@ -78,6 +81,7 @@ const props = withDefaults(
     locate: null,
     carrierOf: null,
     canvasCollapsed: false,
+    cursor: null,
     width: undefined,
   },
 )
@@ -130,12 +134,37 @@ onMounted(() => {
   measured.value = root.value.clientWidth
 })
 onBeforeUnmount(() => ro?.disconnect())
+/** 停在一处时的那一处（C5 places 的一项）；不在任何一处为 null */
+const place = computed(() => {
+  const i = props.cursor?.place
+  return i === null || i === undefined ? null : (props.contrast?.places?.[i] ?? null)
+})
+/** 选中落到的格：对照态里一处是带对带时只取带里标出差异的格（逐处导航停在那一处，原型 7 号） */
+const selectedCells = computed(() => {
+  const cells = selected.value.cells
+  if (props.lens !== 'contrast' || cells.length < 2) return cells
+  const flagged = cells.filter(k => {
+    const c = m.value.cells.get(k)
+    return !!c?.diff && !c.quiet
+  })
+  return flagged.length ? flagged : cells
+})
 const detailCell = computed(() => {
   if (props.lens !== 'contrast' || m.value.couple) return null
-  const k = selected.value.cells[0]
+  const k = selectedCells.value[0]
   return k ? (m.value.cells.get(k) ?? null) : null
 })
-const mode = computed(() => widthMode(props.width ?? (measured.value || 560), m.value.cols.length, !!detailCell.value))
+const avail = computed(() => props.width ?? (measured.value || 560))
+/** 窄版：按行头宽与列数算格宽（20–27 px），行头放不下全名时改短名 */
+const narrowFit = computed(() => {
+  const note = (a: MatrixAxis) => (a.kind === 'boundary' ? 30 : 0)
+  const px = (s: string) => Math.ceil((textPx(s) * 11) / 12)
+  const full = Math.max(40, ...m.value.rows.map(r => px(r.label) + note(r))) + 22
+  const short = Math.max(24, ...m.value.rows.map(r => px(r.short) + (r.kind === 'boundary' ? 12 : 0))) + 22
+  return fitNarrow(avail.value - 28, m.value.cols.length, full, short)
+})
+const mode = computed(() => (widthMode(avail.value, m.value.cols.length, !!detailCell.value) === 'wide' ? 'wide' : narrowFit.value.mode))
+const cellPx = computed(() => (mode.value === 'wide' ? 38 : narrowFit.value.cell))
 /** 宽版里列名放得下就横写（原型 13、14 号），格随列名加宽；放不下才竖写（原型 7 号） */
 const flatCols = computed(() => {
   if (mode.value !== 'wide') return null
@@ -158,7 +187,8 @@ const breaks = (axes: MatrixAxis[]) => {
 const rowBreaks = computed(() => breaks(m.value.rows))
 const colBreaks = computed(() => breaks(m.value.cols))
 
-const sideNote = (a: MatrixAxis) => (a.kind === 'boundary' ? (mode.value === 'wide' ? `${a.note} · 框外` : `（${a.note}）`) : '')
+const sideNote = (a: MatrixAxis) =>
+  a.kind === 'boundary' ? (mode.value === 'wide' ? `${a.note} · 框外` : mode.value === 'tight' ? a.note! : `（${a.note}）`) : ''
 const rowLabel = (a: MatrixAxis) => (mode.value === 'tight' ? a.short : a.label)
 
 function cellStyle(r: MatrixAxis, c: MatrixAxis): Record<string, string> {
@@ -184,7 +214,7 @@ function cellStyle(r: MatrixAxis, c: MatrixAxis): Record<string, string> {
   if (bg) s.background = bg
   if (rowBreaks.value.has(r.id)) s.borderTop = '2.5px solid #4d5767'
   if (colBreaks.value.has(c.id)) s.borderLeft = '2.5px solid #4d5767'
-  const isSel = selected.value.cells.includes(k)
+  const isSel = selectedCells.value.includes(k)
   const isHover = hoverKey.value === k || hovered.value.cells.includes(k)
   const dash = x && props.lens === 'contrast' && !m.value.couple ? diffOutline(x) : null
   if (isSel) {
@@ -242,6 +272,15 @@ const ROLE: Record<CarrierRole, string> = {
 }
 const NO = ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨']
 const nameOf = (id: string) => props.index.modules.get(id)?.name ?? id
+const DIFF_TAG: Record<string, string> = { none: '无承载', partial: '缺段', undescribed: '未解释', violation: '违规' }
+const relText = (id: string) => {
+  const r = props.index.relations.get(id)
+  return r ? `${nameOf(r.from)} → ${nameOf(r.to)}` : id
+}
+const depText = (k: string) => {
+  const [a, b] = k.split('->')
+  return `依赖 ${nameOf(a)} → ${nameOf(b)}`
+}
 const detail = computed(() => {
   const c = detailCell.value
   if (!c) return null
@@ -252,7 +291,10 @@ const detail = computed(() => {
   const members = c.relations
     .map(id => ({ id, rel: props.index.relations.get(id), verdict: props.contrast?.claims.get(id)?.verdict ?? 'complete' }))
     .filter(x => x.verdict === 'none' || x.verdict === 'partial' || x.verdict === 'unjudged')
-  const first = members[0] ?? (c.relations[0] ? { id: c.relations[0], rel: props.index.relations.get(c.relations[0]), verdict: 'complete' } : null)
+  const cur = props.cursor?.member != null && place.value ? (place.value.members?.[props.cursor.member] ?? null) : null
+  const curRel =
+    cur?.kind === 'relation' ? { id: cur.id, rel: props.index.relations.get(cur.id), verdict: props.contrast?.claims.get(cur.id)?.verdict ?? 'complete' } : null
+  const first = curRel ?? members[0] ?? (c.relations[0] ? { id: c.relations[0], rel: props.index.relations.get(c.relations[0]), verdict: 'complete' } : null)
   const carrier = first && props.carrierOf ? props.carrierOf(first.id) : null
   const deps = c.deps
     .map(k => ({ k, d: props.contrast?.deps.get(k) }))
@@ -262,7 +304,20 @@ const detail = computed(() => {
       return { k, text: `${nameOf(a)} → ${nameOf(b)}`, tag: d!.undescribed ? '未解释' : d!.violation === 'known' ? '违规（已登记）' : '违规' }
     })
   return {
-    head: at >= 0 ? `选中的格 · 第 ${at + 1} 处（共 ${places.length} 处）` : '选中的格',
+    head:
+      place.value && props.cursor?.place != null
+        ? `选中的格 · 第 ${props.cursor.place + 1} 处（共 ${props.cursor.total} 处）· 成员 ${props.cursor.member != null ? props.cursor.member + 1 : '–'} / ${place.value.members?.length ?? 0}`
+        : at >= 0
+          ? `选中的格 · 第 ${at + 1} 处（共 ${places.length} 处）`
+          : '选中的格',
+    members: (place.value?.members ?? []).map((x, i: number) => ({
+      i,
+      sel: { kind: x.kind, id: x.id } as MatrixSelection,
+      on: props.cursor?.member === i,
+      text: x.kind === 'relation' ? relText(x.id) : depText(x.id),
+      tag: DIFF_TAG[x.diff] + (x.known ? '（已登记）' : ''),
+      tone: x.diff === 'undescribed' ? '' : x.diff === 'partial' ? 'amber' : 'red',
+    })),
     title: `${r.label} → ${col.label}`,
     count: c.relations.length,
     tags: [
@@ -293,7 +348,7 @@ function toggleBand(id: string) {
 </script>
 
 <template>
-  <div ref="root" class="mx-doc" :class="mode" data-testid="matrix">
+  <div ref="root" class="mx-doc" :class="mode" :style="{ '--cell': `${cellPx}px` }" data-testid="matrix">
     <div class="head">
       <span class="follow">
         跟随画布：<b>{{ follow.lens }}</b
@@ -367,6 +422,13 @@ function toggleBand(id: string) {
           <span v-for="t in detail.tags" :key="t.t" class="tag" :class="t.w">{{ t.t }}</span>
         </div>
         <div class="d-sum">{{ detail.summary }}</div>
+        <template v-if="detail.members.length">
+          <div class="d-sub">这一处的成员</div>
+          <button v-for="x in detail.members" :key="x.i" class="d-seg d-mem" :class="{ on: x.on }" :data-member="x.i" @click="emit('select', x.sel)">
+            <span>{{ x.i + 1 }}. {{ x.text }}</span
+            ><span class="tag" :class="x.tone">{{ x.tag }}</span>
+          </button>
+        </template>
         <template v-if="detail.carrier.length">
           <div class="d-sub">
             承载链<template v-if="detail.relation">（{{ detail.relation }}）</template>
@@ -556,8 +618,8 @@ th.row .note {
   margin-left: 6px;
 }
 td.cell {
-  width: 27px;
-  min-width: 27px;
+  width: var(--cell, 27px);
+  min-width: var(--cell, 27px);
   height: 27px;
   border: 1px solid #e4e7ec;
   text-align: center;
@@ -672,6 +734,20 @@ tr.in td.grand {
   gap: 8px;
   padding: 4px 0;
   border-bottom: 1px solid #f1f3f6;
+}
+.d-mem {
+  border: none;
+  border-bottom: 1px solid #f1f3f6;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  width: 100%;
+}
+.d-mem.on {
+  font-weight: 600;
+  background: #f6f7f9;
 }
 .d-btns,
 .grain {

@@ -410,3 +410,35 @@ describe('接缝：真实的 levelContrast（C5，四处同源的矩阵一环）
     expect([...matrixProjection(index, forced, 'claim', 'auto', null, report).rows].find(a => a.id === 'boundary:model')?.side).toBe('up')
   })
 })
+
+describe('复核：与 F 的边界节点字段对账（side、bodyIn / bodyOut）', () => {
+  const { index, report } = frozenDesk()
+  const levels = [index.rootId, ...[...index.childrenOf.keys()].filter(id => id !== index.rootId && (index.childrenOf.get(id)?.length ?? 0) > 0)]
+
+  it('每一层的每个框外节点：节点上的 side 与矩阵的兜底口径（R1，顶层的层）逐个相同', () => {
+    let n = 0
+    for (const level of levels) {
+      const view = projectLevel(index, level)
+      for (const node of view.nodes.filter(x => x.role === 'boundary' && x.side)) {
+        const want = { above: 'up', same: 'same', below: 'down' }[node.side!]
+        expect(boundarySide(index, level, node.moduleId), `${level} · ${node.id}`).toBe(want)
+        n++
+      }
+    }
+    expect(n).toBeGreaterThan(20)
+  })
+
+  it('1-7b：芯片上的本体条数（bodyOut / bodyIn）= 矩阵本体行 / 列在那个框外节点上的格', () => {
+    let n = 0
+    for (const level of levels.filter(l => l !== index.rootId)) {
+      const view = projectLevel(index, level)
+      const m = matrixProjection(index, view, 'claim', 'auto', null, report)
+      for (const node of view.nodes.filter(x => x.role === 'boundary')) {
+        expect(cell(m, BODY_ID, node.id)?.count ?? 0, `${level} 本体 → ${node.id}`).toBe(node.bodyOut ?? 0)
+        expect(cell(m, node.id, BODY_ID)?.count ?? 0, `${node.id} → ${level} 本体`).toBe(node.bodyIn ?? 0)
+        n += (node.bodyOut ?? 0) + (node.bodyIn ?? 0)
+      }
+    }
+    expect(n).toBeGreaterThan(0)
+  })
+})
