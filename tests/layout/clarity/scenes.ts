@@ -1,7 +1,7 @@
 /**
  * W（ADR-0039）：把三个项目所有层次的布局结果换成几何检查器的场景（checker.ts）。
  *   分层总览：常显的一组（层间边、侧边通道边、框外边）为一个场景；每个核心模块被聚焦时再加它的核心跨层边（O4）为一个场景。
- *   普通层次：内部边 + 全部框外边一起走线（运行视角「全显」，框外边最多的情形）为一个场景。
+ *   普通层次（主张态，ADR-0081）：常显的内部边 + 参与者的线为一个场景；每个框外芯片（与压在框线上的边界角色）聚焦时它的线另成一个场景（L58：静息不画、选中一跳才画）。
  * 布局与产品一致：结构边（L15 并集布局）、分层总览的核心跨层束与按值依赖的分层（L28）由 state/desk/browse/layoutLinks.ts 构造，代码事实按 vite/readHealth.ts 同样读出。
  * 层带的层号、环组框的环编号是文字区（障碍），环组框是框线。
  * 标签文字取画布同一口径：把手角标（L23b）或 ×N（L10）。
@@ -35,25 +35,25 @@ import {
   BAND,
   bandTextBoxes,
   edgeLabel,
-  handleBadge,
   isOutsideEdge,
   labelWidth,
   layoutView,
   outsideRoutes,
+  routeOverlay,
   tierTextBoxes,
   type Box,
   type EdgeRoute,
   type PositionedView,
 } from '../../../src/layout/layout'
-import { overlayTags, routeMidpoint } from '../../../src/layout/canvas'
-import { bundleItem, depLabel, depViewEdge, routeToPoint } from '../../../src/layout/canvas/structure'
-import { composeLabel, composePill, pillWidth } from '../../../src/layout/labels'
+import { routeMidpoint } from '../../../src/layout/canvas'
+import { bundleItem, depLabel, routeToPoint } from '../../../src/layout/canvas/structure'
+import { composePill, pillWidth } from '../../../src/layout/labels'
 import { mechTags } from '../../../src/layout/routes'
 import { readModelDir } from '../../../vite/readModelDir'
 import { readSourceTree } from '../../../vite/readSource'
 import { readCodeDeps } from '../../../vite/readDeps'
 import { governanceDir, readBaseline } from '../../../vite/governanceStore'
-import { baseLayoutLinks, toLayoutTiers } from '../../../src/state/desk/browse/layoutLinks'
+import { toLayoutTiers } from '../../../src/state/desk/browse/layoutLinks'
 import { check, countFindings, type CheckLine, type Counts, type Finding, type Obstacle, type Scene } from './checker'
 
 export const PROJECTS = ['h5p-arch-desk', 'h5player', 'media-web-player'] as const
@@ -93,13 +93,13 @@ export function levelIds(index: ModelIndex): string[] {
 }
 
 /**
- * 交互视角静息态的标签位（与画布 makeEdge 同口径，L26②、ADR-0041）：×N 与把手、向上（K22，分层是事实、不随开关）、机制（L35）、混合（L23），
+ * 主张态静息的标签位（与画布 makeEdge 同口径，L26②、ADR-0041）：×N（把手角标随 1-7 撤掉，ADR-0081）、向上（K22，分层是事实、不随开关）、机制（L35）、混合（L23），
  * 按两段与上限组装；只随「代码事实」开关出现的异常（违规、未证实）不算
  */
 function labelOf(index: ModelIndex, view: LevelView, e: ViewEdge, up: ReadonlyMap<string, readonly string[]>) {
   const n = e.relationIds.length
   const ups = up.get(e.id)?.filter(id => e.relationIds.includes(id)) ?? []
-  return composePill(handleBadge(index, view, e)?.label || edgeLabel(e), [
+  return composePill(edgeLabel(e), [
     ups.length > 0 && { tag: '向上', count: ups.length, total: n },
     ...mechTags(e.mechs, n),
     e.mode === 'mixed' && { tag: '混合' },
@@ -184,45 +184,23 @@ function structureLines(
     const it = bundleItem(index, b, [])
     return g.exceptions.get(b.id)?.includes('upward') ? { ...it, look: { ...it.look, upward: true as const } } : it
   })
-  const sizes = new Map(
-    items.flatMap(e => {
-      const t = depLabel(e.look).label
-      return t ? [[e.id, { w: labelWidth(t), h: 18 }] as const] : []
-    }),
+  // L57、C2（ADR-0081）：事实态的依赖束（框内的、连框外芯片的）都在固定的节点上经 routeOverlay 走线，与画布事实态同一个走线器
+  const routed = routeOverlay(
+    pv,
+    items
+      .filter(e => !shelf.has(e.from) && !shelf.has(e.to))
+      .map(e => {
+        const t = depLabel(e.look).label
+        return { id: e.id, from: e.from, to: e.to, ...(t ? { label: { w: labelWidth(t), h: 18 } } : {}) }
+      }),
   )
-  const outside = view.mode === 'layered' ? new Map<string, EdgeRoute>() : outsideRoutes(pv, items.map(depViewEdge), sizes)
   return items.flatMap(e => {
-    const r =
-      outside.get(e.id) ??
-      pv.edges.get(e.id) ??
-      (shelf.has(e.from) || shelf.has(e.to) ? routeToPoint(pv.nodes.get(e.from), undefined, pv.nodes.get(e.to)) : undefined)
+    const r = routed.get(e.id) ?? (shelf.has(e.from) || shelf.has(e.to) ? routeToPoint(pv.nodes.get(e.from), undefined, pv.nodes.get(e.to)) : undefined)
     if (!r) return []
     const text = depLabel(e.look).label
     const at = r.label ?? routeMidpoint(r)
     return [{ id: e.id, points: r.points, ...(r.curve ? { curve: r.curve } : {}), ...(text ? { label: { at, text } } : {}), ends: [e.from, e.to] as const }]
   })
-}
-
-function reducedLinks(
-  index: ModelIndex,
-  view: LevelView,
-  sv: Extract<StructureView, { facts: true }>,
-  report: GovernanceReport,
-  links: ReturnType<typeof baseLayoutLinks>,
-): ReturnType<typeof baseLayoutLinks> {
-  const facts = levelFacts(index, view, report)
-  const bnd = new Set(view.nodes.filter(n => n.role === 'boundary' || n.rim || (index.modules.has(n.moduleId) && isTarget(index, n.moduleId))).map(n => n.id))
-  const shelf = shelfOf(view)
-  const t = levelTiers(index, view, report)
-  const g = gradeBundles({
-    bundles: sv.bundles,
-    inner: n => !bnd.has(n) && !shelf.has(n),
-    cycleEdges: new Set(facts.levelCycles.flatMap(c => c.edges.map(e => `${e.from}->${e.to}`))),
-    tier: t?.tier ?? null,
-    ...(t?.foldSpan ? { noTier: new Set([t.foldSpan.node]) } : {}),
-  })
-  const drop = (id: string) => g.grade.get(id) === 'reducible' || g.grade.get(id) === 'cycle'
-  return { ...links, edges: links.edges.filter(e => !drop(e.id)), ...(links.elements ? { elements: links.elements.filter(e => !drop(e.bundle)) } : {}) }
 }
 
 /** perspective：interaction 为交互视角的线（缺省）；structure 为结构视角的束（只在有代码事实时，否则为 null） */
@@ -247,15 +225,10 @@ async function levelScenes({ index, report }: Project, level: string, perspectiv
     return null
   }
   if (!view.nodes.length) return null
-  // 与 DeskState 同一份布局输入（facts.ts 的 baseLinks）：结构边、核心跨层束、分层
+  // 与 DeskState 同一份布局输入（facts.ts 的 layoutTiers，C1）：行由声明的分层或依赖深度给出，依赖线不进布局（ADR-0081）
   const sv = structureView(index, view, report)
   const tiers = report ? toLayoutTiers(levelTiers(index, view, report)) : null
-  const links = baseLayoutLinks(index, view, sv, report, tiers)
-  // 第十四轮 F9 对照实验（ADR-0046，不上线）：CLARITY_ELK=reduced 时交给 elk 的束去掉静息态不画的（环内、可推出），量节点位置变了之后的线
-  const pv = {
-    ...(await layoutView(view, {}, process.env.CLARITY_ELK === 'reduced' && sv.facts && report ? reducedLinks(index, view, sv, report, links) : links)),
-    view,
-  }
+  const pv = { ...(await layoutView(view, {}, tiers)), view }
   const { obstacles, frames, anchors } = obstaclesOf(pv)
   // K22（ADR-0041）：向上又不是控制反转的边——普通层次按算出的层号（有代码事实时），分层总览按声明的层序
   const ups = view.mode === 'layered' ? layerUpward(index, view) : report ? (levelTiers(index, view, report)?.upward ?? []) : []
@@ -290,27 +263,22 @@ async function levelScenes({ index, report }: Project, level: string, perspectiv
       const r = pv.edges.get(e.id)
       return r && !isOutsideEdge(view, e) ? [lineOf(index, view, e, r, up)] : []
     })
-    // L44（第十四轮 F12）：常显的代码依赖叠加线（两端都在本层）取并集布局里束的走线，一起量；框外的只在聚焦时临时出现，不量
-    const overlays = report ? levelFacts(index, view, report).overlays.filter(o => !o.from.startsWith('boundary:') && !o.to.startsWith('boundary:')) : []
-    const innerOverlays = new Map(
-      overlays.flatMap(o => {
-        const r = pv.edges.get(`bundle:${o.from}->${o.to}`)
-        return r ? [[o.id, r] as const] : []
-      }),
-    )
-    const outside = outsideRoutes(pv, view.edges, undefined, innerOverlays.size ? innerOverlays : undefined)
-    const outer = view.edges.flatMap(e => {
-      const r = outside.get(e.id)
-      return r ? [lineOf(index, view, e, r, up)] : []
-    })
-    const overlayLines = overlays.flatMap(o => {
-      const r = pv.edges.get(`bundle:${o.from}->${o.to}`)
-      if (!r) return []
-      const text = composeLabel('', overlayTags(o))
-      const at = r.label ?? routeMidpoint(r)
-      return [{ id: o.id, points: r.points, ...(text ? { label: { at, text } } : {}), ends: [o.from, o.to] as const }]
-    })
-    scenes.push({ lines: [...inner, ...outer, ...overlayLines], obstacles, frames, anchors })
+    // 主张态（ADR-0081）：只画交互。静息常显的是内部边与参与者的线（1-4：参与者的线常显）——一个场景；
+    // 框外芯片的线只在选中一跳时画（L58）：每个芯片聚焦时它的线与常显的线一起走线、分轨，各一个场景
+    const isActorEdge = (e: ViewEdge) => [e.from, e.to].some(id => view.nodes.some(n => n.id === id && n.role === 'actor'))
+    const outerLines = (visible: readonly ViewEdge[]) => {
+      const outside = outsideRoutes(pv, visible)
+      return visible.flatMap(e => {
+        const r = outside.get(e.id)
+        return r ? [lineOf(index, view, e, r, up)] : []
+      })
+    }
+    const actorEdges = view.edges.filter(e => isOutsideEdge(view, e) && isActorEdge(e))
+    scenes.push({ lines: [...inner, ...outerLines(actorEdges)], obstacles, frames, anchors })
+    for (const n of view.nodes.filter(x => x.role === 'boundary' || x.rim)) {
+      const mine = view.edges.filter(e => isOutsideEdge(view, e) && !isActorEdge(e) && (e.from === n.id || e.to === n.id))
+      if (mine.length) scenes.push({ lines: [...inner, ...outerLines([...actorEdges, ...mine])], obstacles, frames, anchors })
+    }
   }
   return scenes
 }

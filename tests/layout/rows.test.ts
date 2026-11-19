@@ -1,0 +1,142 @@
+/**
+ * C1、L55、L56（ADR-0081；裁决 43、44）：行的来源（声明的层 / 依赖深度 / 未归层 / 没有 tiers 一行）、带内次序 = 声明顺序、
+ * 稳定性（加一个模块其他模块次序不变、换宽度次序不变）、布局输入里没有依赖线（三态切换节点不动）。
+ */
+import { describe, expect, it } from 'vitest'
+import { loadModel, projectLevel, type LevelView, type RawFile } from '../../src/model'
+import { ISOLATED_ROW, UNSTRATIFIED_ROW, cacheKey, layoutView, rowsFor, withOverlay, type LayoutTiers, type PositionedView } from '../../src/layout/layout'
+
+const files = (children: string[], strata?: string): RawFile[] =>
+  Object.entries({
+    'system.yaml': 'system: { id: sys, name: S }',
+    'modules/all.yaml': `
+modules:
+  - { id: app, name: App }
+${children.map(c => `  - { id: app.${c}, name: ${c.toUpperCase()}, parent: app }`).join('\n')}
+relations:
+  - { id: r1, from: app.a, to: app.b, type: queries }
+  - { id: r2, from: app.b, to: app.c, type: commands }
+  - { id: r3, from: app.a, to: app.d, type: queries }
+`,
+    ...(strata ? { 'intent/strata.yaml': strata } : {}),
+  }).map(([path, text]) => ({ path, text }))
+
+const viewOf = (children: string[], strata?: string) => projectLevel(loadModel(files(children, strata)).index, 'app')
+
+/** 行内的阅读顺序：按排（y）再按 x */
+const readingOrder = (pv: PositionedView, ids: readonly string[]) =>
+  [...ids].sort((p, q) => pv.nodes.get(p)!.y - pv.nodes.get(q)!.y || pv.nodes.get(p)!.x - pv.nodes.get(q)!.x)
+
+describe('C1 rowsFor：行的来源', () => {
+  it('tiers 为 null（没有代码事实、也没有基点）：全部内部节点一行，按声明顺序', () => {
+    const v = viewOf(['a', 'b', 'c', 'd'])
+    expect(rowsFor(v, null)).toEqual([
+      { id: UNSTRATIFIED_ROW, kind: 'unstratified', members: ['app.a', 'app.b', 'app.c', 'app.d'], label: '未归层', draggable: false },
+    ])
+  })
+
+  it('依赖深度：一层号一行（kind depth、不可拖）；孤立的一行「无依赖」；tiers 里没有的（草图新加的模块）进「未归层」排最下', () => {
+    const v = viewOf(['a', 'b', 'c', 'd', 'e', 'n'])
+    const tiers: LayoutTiers = { tier: { 'app.a': 0, 'app.b': 1, 'app.d': 1, 'app.c': 2 }, count: 3, groups: [], isolated: ['app.e'], banded: false }
+    const rows = rowsFor(v, tiers)
+    expect(rows.map(r => [r.id, r.kind, r.members, r.draggable])).toEqual([
+      ['tier:0', 'depth', ['app.a'], false],
+      ['tier:1', 'depth', ['app.b', 'app.d'], false],
+      ['tier:2', 'depth', ['app.c'], false],
+      [ISOLATED_ROW, 'depth', ['app.e'], false],
+      [UNSTRATIFIED_ROW, 'unstratified', ['app.n'], false],
+    ])
+    expect(rows[0].label).toBe('依赖深度 1')
+  })
+
+  it('声明了分层（非根）：一层一行，成员按声明顺序（索引把 strata.members 归一到 childrenOf 的次序），可拖（裁决 36）；根层声明的层不可拖', () => {
+    const strata = `
+strata:
+  app:
+    - { id: top, name: 上, order: 1, mayDependOn: [low], members: [app.d, app.a] }
+    - { id: low, name: 下, order: 2, mayDependOn: [], members: [app.c, app.b] }
+`
+    const v = viewOf(['a', 'b', 'c', 'd'], strata)
+    expect(v.mode).toBe('layered')
+    const rows = rowsFor(v, null)
+    expect(rows.map(r => [r.kind, r.members, r.draggable])).toEqual([
+      ['declared', ['app.a', 'app.d'], true],
+      ['declared', ['app.b', 'app.c'], true],
+    ])
+    expect(rows.map(r => r.id)).toEqual(v.bands!.map(b => b.layerId))
+    const rootStrata = `
+strata:
+  sys:
+    - { id: app, name: App, order: 1, mayDependOn: [], members: [app] }
+`
+    const root = projectLevel(loadModel(files(['a', 'b'], rootStrata)).index, 'sys')
+    expect(rowsFor(root, null).every(r => r.kind === 'declared' && !r.draggable)).toBe(true)
+  })
+})
+
+describe('L56 带内次序 = 声明顺序：稳定性', () => {
+  const tiersOf = (v: LevelView): LayoutTiers => ({
+    tier: Object.fromEntries(v.nodes.filter(n => n.role === 'module').map(n => [n.id, ['app.a', 'app.n'].includes(n.id) ? 0 : 1])),
+    count: 2,
+    groups: [],
+    isolated: [],
+    banded: false,
+  })
+
+  for (const where of ['末尾', '中间'] as const)
+    it(`同一视图在声明${where}加一个模块，其他模块的行内次序不变（行由依赖深度给出、多排换行也一样）`, async () => {
+      const base = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']
+      const more = where === '末尾' ? [...base, 'n'] : ['a', 'b', 'c', 'n', 'd', 'e', 'f', 'g', 'h']
+      const v0 = viewOf(base)
+      const v1 = viewOf(more)
+      for (const tiers of [null, tiersOf(v0)]) {
+        const t1 = tiers && tiersOf(v1)
+        const p0 = await layoutView(v0, { bandColumns: 3 }, tiers)
+        const p1 = await layoutView(v1, { bandColumns: 3 }, t1)
+        for (const r of rowsFor(v0, tiers)) {
+          const ids = r.members
+          expect(readingOrder(p1, ids)).toEqual(readingOrder(p0, ids))
+          expect(readingOrder(p0, ids)).toEqual(ids)
+        }
+      }
+    })
+
+  it('同一视图三种 bandColumns（画布宽度）：行内次序不变，只改换行', async () => {
+    const v = viewOf(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'])
+    const ids = rowsFor(v, null)[0].members
+    const orders = await Promise.all([3, 5, 8].map(async c => readingOrder(await layoutView(v, { bandColumns: c }, null), ids)))
+    for (const o of orders) expect(o).toEqual(ids)
+    const lines = async (c: number) =>
+      new Set([...(await layoutView(v, { bandColumns: c }, null)).nodes].filter(([id]) => ids.includes(id)).map(([, b]) => b.y)).size
+    expect(await lines(3)).toBe(3)
+    expect(await lines(8)).toBe(1)
+  })
+
+  it('分层总览（声明的层）同样：带内次序 = 声明顺序，不再按「与上方带相连的边数」重排（O2a 修订；旧算法会把与上方带相连的 d 提到 c 前面）', async () => {
+    const strata = `
+strata:
+  app:
+    - { id: top, name: 上, order: 1, mayDependOn: [low], members: [app.a] }
+    - { id: low, name: 下, order: 2, mayDependOn: [], members: [app.c, app.b, app.d, app.e] }
+`
+    const v = viewOf(['a', 'b', 'c', 'd', 'e'], strata)
+    for (const c of [3, 5, 8]) {
+      const pv = await layoutView(v, { bandColumns: c }, null)
+      const low = rowsFor(v, null)[1].members.filter(id => pv.nodes.has(id))
+      expect(readingOrder(pv, low)).toEqual(['app.b', 'app.c', 'app.d', 'app.e'])
+    }
+  })
+})
+
+describe('C1、L57：布局输入里没有依赖线', () => {
+  it('layoutView 只收视图、选项与行；依赖线另行走线（withOverlay / routeOverlay）不改节点；缓存键与依赖线、三态无关', async () => {
+    const v = viewOf(['a', 'b', 'c', 'd'])
+    const pv = await layoutView(v, {}, null)
+    const withDeps = withOverlay(pv, { edges: [{ id: 'bundle:app.c->app.a', from: 'app.c', to: 'app.a' }] })
+    expect(withDeps.nodes).toBe(pv.nodes)
+    expect(withDeps.edges.has('bundle:app.c->app.a')).toBe(true)
+    expect(pv.edges.has('bundle:app.c->app.a')).toBe(false)
+    expect(layoutView.length).toBeLessThanOrEqual(3)
+    expect(cacheKey(v, {}, null)).toBe(cacheKey({ ...v }, {}, null))
+  })
+})

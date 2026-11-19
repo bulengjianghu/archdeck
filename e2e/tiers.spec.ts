@@ -77,7 +77,8 @@ test('ST-1、K21：DeskState 声明了两层（同步适配器 → 会话，sket
 test('K22：h5player「MUs 媒体单元」缓冲 → 校正器向上，面板写明是控制反转', async ({ page }) => {
   await openDesk(page, '/p/h5player?level=infra.mus')
   await openPanel(page) // 抽屉缺省收起（第二十轮 §4）
-  expect(await top(page, 'infra.mus.buffer')).toBeGreaterThan(await top(page, 'infra.mus.corrector'))
+  // L55（ADR-0081）：行由依赖深度给出，代码事实到了才分行（之前全部一行）——等到分行再比
+  await expect.poll(async () => (await top(page, 'infra.mus.buffer')) - (await top(page, 'infra.mus.corrector'))).toBeGreaterThan(0)
   const edge = page.locator('.vue-flow__edge[data-id^="infra.mus.buffer->infra.mus.corrector"]').first()
   const id = await edge.getAttribute('data-id')
   await openDesk(page, `/p/h5player?level=infra.mus&sel=${encodeURIComponent(`e:${id}`)}`)

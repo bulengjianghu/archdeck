@@ -144,8 +144,9 @@ describe('L26② 两段与上限（ADR-0041 裁决 3）', () => {
       relationIds: ['r1', 'r2'],
       mode: 'mixed' as const,
     }
-    expect(labelSize(e)!.w).toBe(labelWidth('×2 · 2 把手 · 混合'))
-    expect(labelSize({ ...e, mechs: { 端口: 2, 注入: 1 } })!.w).toBe(labelWidth('×2 · 2 把手 · 端口 · 注入 1 · +1'))
+    // ADR-0081：把手角标撤掉（1-7），估宽只按 ×N
+    expect(labelSize(e)!.w).toBe(labelWidth('×2 · 混合'))
+    expect(labelSize({ ...e, mechs: { 端口: 2, 注入: 1 } })!.w).toBe(labelWidth('×2 · 端口 · 注入 1 · +1'))
     // 单条边：只有机制时也占位；什么都不写时不占位
     expect(labelSize({ ...e, relationIds: ['r1'], mode: 'sync', mechs: { 回调: 1 } })!.w).toBe(labelWidth('回调'))
     expect(labelSize({ ...e, relationIds: ['r1'], mode: 'sync' })).toBeNull()

@@ -1,24 +1,36 @@
 import { describe, expect, it } from 'vitest'
-import { portPanel, projectLevel, structureView } from '../../src/model'
+import { levelTiers, projectLevel, structureView } from '../../src/model'
+import { cacheKey } from '../../src/layout/layout'
 import { frozenProject as loadProject } from '../layout/clarity/frozen'
-import { baseLayoutLinks, portMarkedNodes } from '../../src/state/desk/browse/layoutLinks'
+import { baseOverlayLinks, toLayoutTiers } from '../../src/state/desk/browse/layoutLinks'
 
-describe('L11、L13（ADR-0039 修订 1）：有端口记号的节点交给布局', () => {
+describe('L57、C2（ADR-0081）：依赖线另行走线，不进布局', () => {
   const { index, report } = loadProject('h5player')
 
-  it('普通层次只给声明了算端口的接口的子模块；分层总览不给', () => {
+  it('普通层次：本层全部束（束 ID 不变，选中键 d: 不变）；分层总览另加核心跨层束', () => {
     const v = projectLevel(index, 'infra.framework')
-    const marked = portMarkedNodes(index, v, report)
-    expect(marked).toContain('infra.framework.contracts')
-    const inner = v.nodes.filter(n => n.role === 'module' || n.role === 'core')
-    expect(marked.length).toBeLessThan(inner.length)
-    for (const n of inner) expect(marked.includes(n.id)).toBe(portPanel(index, report, n.moduleId).some(p => p.isPort))
-    expect(portMarkedNodes(index, projectLevel(index, index.rootId), report)).toEqual([])
+    const sv = structureView(index, v, report)
+    const links = baseOverlayLinks(index, v, sv, report)
+    expect(links.edges.map(e => e.id)).toEqual(sv.facts ? sv.bundles.map(b => b.id) : [])
+    expect(links.edges.every(e => e.id.startsWith('bundle:'))).toBe(true)
+    expect(links.core).toBeUndefined()
+    const root = projectLevel(index, index.rootId)
+    const rootLinks = baseOverlayLinks(index, root, structureView(index, root, report), report)
+    expect(rootLinks.core!.every(e => e.id.startsWith('chip:bundle:'))).toBe(true)
   })
 
-  it('并集布局的输入带上它（有无代码事实都给）', () => {
-    const v = projectLevel(index, 'infra.framework')
-    expect(baseLayoutLinks(index, v, structureView(index, v, report), report, null).marked).toEqual(portMarkedNodes(index, v, report))
-    expect(baseLayoutLinks(index, v, structureView(index, v, null), null, null).marked).toEqual(portMarkedNodes(index, v, null))
+  it('没有代码事实时为允许边（U16）', () => {
+    const v = projectLevel(index, index.rootId)
+    const sv = structureView(index, v, null)
+    expect(baseOverlayLinks(index, v, sv, null).edges.map(e => e.id)).toEqual(sv.facts ? [] : sv.edges.map(e => e.id))
+  })
+
+  it('布局的缓存键只含视图、行与列数：依赖线不进键（三态切换节点不动）', () => {
+    const v = projectLevel(index, 'infra')
+    const tiers = toLayoutTiers(levelTiers(index, v, report!))
+    const key = cacheKey(v, {}, tiers)
+    const links = baseOverlayLinks(index, v, structureView(index, v, report), report)
+    expect(links.edges.length).toBeGreaterThan(0)
+    for (const l of links.edges) expect(key).not.toContain(l.id)
   })
 })

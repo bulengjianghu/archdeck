@@ -27,9 +27,9 @@ export interface PositionedView {
   edges: Map<string, EdgeRoute>
   /** layered：核心跨层边的走线 */
   coreEdges: Map<string, EdgeRoute>
-  /** 普通层次：elk 的布局方向，内部节点的入口 / 出口侧随之而定 */
+  /** 普通层次：恒为自上而下（行引擎，ADR-0081） */
   direction?: 'DOWN' | 'RIGHT'
-  /** 普通层次：elk 排出的端口位置（`<边 ID>#in` / `#out`，含框外边在内部节点上的占位端口，L11） */
+  /** 普通层次：行引擎排出的端口位置（`<边 ID>#in` / `#out`，含框外边在内部节点上的占位端口，L11） */
   ports?: Map<string, Point>
   /** 父模块框：包住当前层的内部结构（分层总览为全部带与右侧通道）；根层就是系统框 */
   parentFrame?: Box
@@ -45,8 +45,6 @@ export interface PositionedView {
   spread?: ReadonlySet<string>
   /** L28、L29：普通层次按依赖分层时的层带与环组框；没有分层时不给 */
   tiers?: TierGeometry
-  /** L11、L13：普通层次中有端口记号的内部节点（进边一侧后半留给记号）；没有时不给 */
-  marked?: ReadonlySet<string>
 }
 
 export const NODE_SIZE = {
@@ -55,7 +53,8 @@ export const NODE_SIZE = {
   core: { w: 248, h: 96 },
   /** O8：普通层次的「+N 个其他模块」占位 */
   more: { w: 208, h: 48 },
-  boundary: { w: 176, h: 48 },
+  /** L58：框外芯片，按最长文字「下层 · 出 6 + 本体出 2」估宽（线 F 的芯片内容） */
+  boundary: { w: 196, h: 48 },
   actor: { w: 160, h: 52 },
 }
 

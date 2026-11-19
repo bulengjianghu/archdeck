@@ -7,9 +7,8 @@
  */
 import { describe, expect, it } from 'vitest'
 import { loadModel, projectLevel, structureView, type FileDep } from '@/model'
-import { LAYOUT_VERSION, cacheKey, layoutView, type PositionedView } from '../../src/layout/layout'
-import { DOTS } from '../../src/layout/dots'
-import { EDGE_HOVER_Z, EDGE_Z, canvasScene, type CanvasInput } from '../../src/layout/canvas'
+import { LAYOUT_VERSION, cacheKey, layoutView, withOverlay, type PositionedView } from '../../src/layout/layout'
+import { canvasScene, type CanvasInput } from '../../src/layout/canvas'
 import { DEPS, MODEL, openDesk, sceneOf, settle } from './bundleDesk'
 
 type Scene = ReturnType<typeof canvasScene>
@@ -41,14 +40,14 @@ describe('L15、L21 束：一对节点一条，换边不换节点', () => {
     }
   })
 
-  it('布局交给 elk 的是束（缓存键按束 ID，布局版本已升）；收起的束仍参与布局，开关切换节点不动', async () => {
+  it('L57（ADR-0081）：束不进布局，另行走线（routeOverlay）；缓存键不含束 ID；开关切换节点不动', async () => {
     const desk = await openDesk()
     const links = desk.facts.layoutLinks.value!
     expect(links.edges.map(e => e.id).every(id => id.startsWith('bundle:'))).toBe(true)
     expect(links.edges.map(e => e.id)).toContain('bundle:core.util->core.log')
-    const key = cacheKey(desk.view.value!, {}, links)
+    const key = cacheKey(desk.view.value!, {}, desk.facts.layoutTiers.value)
     expect(key).toContain(LAYOUT_VERSION)
-    expect(key).toContain('bundle:core.util->core.log')
+    expect(key).not.toContain('bundle:core.util->core.log')
     const closed = (await sceneOf(desk)).scene
     const open = (await sceneOf(desk, { typeOnly: true })).scene
     expect(ids(closed)).not.toContain('bundle:core.util->core.log')
@@ -134,8 +133,8 @@ describe('B2 跨界折叠', () => {
     desk.setHover(null)
     desk.select({ kind: 'module', id: 'core.api' })
     await settle(desk)
-    // 选中一端时画出（这时被依赖方表面展开，跨界的束散开到元素）
-    expect(ids((await sceneOf(desk)).scene)).toContain('el:boundary:ui->core.api:use:get')
+    // 选中一端时画出（ADR-0081：表面展开不再进布局，束不散开到元素）
+    expect(ids((await sceneOf(desk)).scene)).toContain('bundle:boundary:ui->core.api')
   })
 })
 
@@ -160,110 +159,6 @@ describe('B3 选中束：聚焦与反向高亮承载的交互（L22）', () => {
     const back = (await sceneOf(desk)).scene
     expect(deps(back).some(e => e.data.dim)).toBe(false)
     expect(back.edges.some(e => e.data.temp === 'carried')).toBe(false)
-  })
-})
-
-describe('C6、L20 表面展开', () => {
-  it('节点角标「表面 W」与「入 · 出」同一行，没有入口不给', async () => {
-    const desk = await openDesk()
-    const { scene: s } = await sceneOf(desk)
-    expect(node(s, 'core.api').data.metrics!.w).toBe(2)
-    expect(node(s, 'core.impl').data.metrics!.w).toBeUndefined()
-  })
-
-  it('选中模块：元素作为端口点排在入边一侧、节点位置与尺寸不变（ADR-0036），束散开为元素级边接到各自的点；越过入口接到节点本体并带记号', async () => {
-    const bypass: FileDep = {
-      from: 'src/core/log/l.ts',
-      to: 'src/core/api/client.ts',
-      via: 'src/core/api/client.ts',
-      kind: 'value',
-      line: 7,
-      names: ['get'],
-      uses: true,
-      invokes: true,
-    }
-    const desk = await openDesk('/?level=core&v=s', [...DEPS, bypass])
-    const before = (await sceneOf(desk)).scene
-    desk.select({ kind: 'module', id: 'core.api' })
-    await settle(desk)
-    const { scene: s, positioned: pv, expansion } = await sceneOf(desk)
-    expect(expansion!.expand).toMatchObject([{ node: 'core.api', elements: ['get', 'Client'], from: null }])
-    // L20②：选中前后全部节点的位置与尺寸相同
-    const boxes = (sc: typeof s) => sc.nodes.map(n => [n.id, n.position, n.width, n.height])
-    expect(boxes(s)).toEqual(boxes(before))
-    const api = node(s, 'core.api')
-    // L20④（返工）：展开的节点画在边之上（含悬停提到最上层的边），点不被扇出线盖住
-    expect(api.zIndex).toBeGreaterThan(EDGE_HOVER_Z)
-    expect(node(s, 'core.impl').zIndex).toBeLessThan(EDGE_Z.active)
-    expect(api.data.surface!.items.map(i => [i.name, i.kind, i.fanIn, i.used])).toEqual([
-      ['get', 'port', 3, true],
-      ['Client', 'operation', 1, true],
-    ])
-    // 元素级边的终点落在各自的点的边缘（箭头尖，ADR-0036 返工；自左向右时在点的左侧）
-    const tip = (p: { x: number; y: number }) => (pv!.direction === 'RIGHT' ? { x: p.x - DOTS.r, y: p.y } : { x: p.x, y: p.y - DOTS.r })
-    const at = (name: string) => pv!.elements!.get('core.api')!.find(p => p.name === name)!
-    const end = (id: string) => dep(s, id).data.route.points.at(-1)!
-    expect(end('el:core.impl->core.api:assembly:Client')).toMatchObject({
-      x: expect.closeTo(tip(at('Client')).x, -1),
-      y: expect.closeTo(tip(at('Client')).y, -1),
-    })
-    expect(end('el:core.util->core.api:use:get')).toMatchObject({ x: expect.closeTo(tip(at('get')).x, -1), y: expect.closeTo(tip(at('get')).y, -1) })
-    expect(dep(s, 'el:core.util->core.api:use:get').data.dep).toMatchObject({ kind: 'use', tier: 'invokes', element: { name: 'get', kind: 'port' } })
-    // 束不再画；越过入口的元素级边接到节点本体、标「越过入口」
-    expect(ids(s)).not.toContain('bundle:core.util->core.api')
-    const by = deps(s).find(e => e.data.dep!.bypass)!
-    expect(by.data.label).toContain('越过入口')
-    // 端口实现 get 是只引类型档：随只引类型开关收起（T0 裁决 11）
-    expect(ids(s)).not.toContain('el:core.impl->core.api:implements:get')
-    expect(ids((await sceneOf(desk, { typeOnly: true })).scene)).toContain('el:core.impl->core.api:implements:get')
-  })
-
-  it('总是展开表面：本层全部有元素的模块展开；取消后收起', async () => {
-    const desk = await openDesk()
-    const { expansion, scene } = await sceneOf(desk, { surfaceAlways: true })
-    expect(expansion!.expand.map(x => x.node)).toEqual(['core.api'])
-    expect(node(scene, 'core.api').data.surface).toBeDefined()
-    expect((await sceneOf(desk)).expansion).toBeNull()
-  })
-
-  it('交互视角展开接收方：交互束按接口散开到元素，没写接口的留在原边；只画被交互接到的元素；束内修饰不一致标「混合」（D7、D8、L23）', async () => {
-    const desk = await openDesk('/?level=core')
-    const quiet = (await sceneOf(desk)).scene
-    const edge = quiet.edges.find(e => e.id === 'core.util->core.api:queries')!
-    expect(edge.data).toMatchObject({ mixed: true })
-    expect(edge.data.label).toContain('混合')
-    expect(edge.data.title).toContain('同步 / 异步')
-    desk.select({ kind: 'module', id: 'core.api' })
-    await settle(desk)
-    const { scene: s } = await sceneOf(desk)
-    const part = s.edges.find(e => e.id === 'core.util->core.api:queries#to:get')!
-    expect(part.data.edge.relationIds).toEqual(['rel.q'])
-    const rest = s.edges.find(e => e.id === 'core.util->core.api:queries')!
-    expect(rest.data.edge.relationIds).toEqual(['rel.q2'])
-    // 只画被交互接到的元素（get），不画元素清单（Client）
-    expect(node(s, 'core.api').data.surface!.items.map(i => i.name)).toEqual(['get'])
-    // 两个视角同一份展开布局（V12）
-    desk.setMode('structure')
-    const st = (await sceneOf(desk)).scene
-    expect(st.nodes.map(n => [n.id, n.position, n.width, n.height])).toEqual(s.nodes.map(n => [n.id, n.position, n.width, n.height]))
-    // L20②：节点也与没有选中时相同
-    expect(s.nodes.map(n => [n.id, n.position, n.width, n.height])).toEqual(quiet.nodes.map(n => [n.id, n.position, n.width, n.height]))
-  })
-
-  it('L20②（ADR-0036）：换选中、总是展开表面都不动节点；换选中直接命中收起态那一份布局（不重排）', async () => {
-    const desk = await openDesk('/?level=core&v=s')
-    const boxes = async (prefs = {}) => (await sceneOf(desk, prefs)).scene.nodes.map(n => [n.id, n.position, n.width, n.height])
-    const none = await boxes()
-    desk.select({ kind: 'module', id: 'core.api' })
-    await settle(desk)
-    const a = await boxes()
-    desk.select({ kind: 'module', id: 'core.util' })
-    await settle(desk)
-    expect(await boxes()).toEqual(none)
-    expect(a).toEqual(none)
-    desk.select(null)
-    await settle(desk)
-    expect(await boxes({ surfaceAlways: true })).toEqual(none)
   })
 })
 
@@ -352,7 +247,7 @@ describe('U16 没有代码事实时的允许依赖图', () => {
     ])
     const view = projectLevel(index, index.rootId)
     const sv = structureView(index, view, null)
-    const pv = await layoutView(view, {}, { edges: sv.facts ? [] : sv.edges })
+    const pv = withOverlay(await layoutView(view, {}, null), { edges: sv.facts ? [] : sv.edges })
     const s = canvasScene(plain({ view: sv }, pv, index))
     expect(deps(s).map(e => [e.id, e.data.dep!.kind])).toEqual([['allowed:ui->core', 'allowed']])
     expect(s.structure!.note).toBe('没有代码事实，只画允许依赖')
@@ -377,7 +272,9 @@ describe('O13③ 分层总览', () => {
     const hovered = (await sceneOf(desk)).scene
     const chip = dep(hovered, 'chip:bundle:ui->core.api')
     expect(chip.data.route).toEqual(pv!.coreEdges.get(chip.id))
-    expect(chip.data.route.curve).toBe(true)
+    // L57（ADR-0081）：核心跨层依赖也经 routeOverlay 走正交线（不再是曲线）
+    expect(chip.data.route.curve).toBeFalsy()
+    expect(chip.data.route.points.length).toBeGreaterThan(1)
   })
 })
 

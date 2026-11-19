@@ -1,10 +1,10 @@
 /**
  * L14 边界角色的位置（ADR-0030，ADR-0039 修订）：port 压在父模块框上边（用户一侧）、adapter 压在左边（外部系统一侧，A7）；常显、不折叠进「+N」（O8 的例外）；
- * 普通层次不交给 elk、布局后摆在框线上，边按需正交走线；分层总览里是带内的块——port 压在带的上边、adapter 在带内最左一列（标题栏旁）。
+ * 普通层次不进行（L55）、布局后摆在框线上，边按需正交走线；分层总览里是带内的块——port 压在带的上边、adapter 在带内最左一列（标题栏旁）。
  */
 import { describe, expect, it } from 'vitest'
 import { loadModel, projectLevel } from '../../src/model'
-import { BAND, LAYOUT_VERSION, compassOf, edgeRoute, isOutsideEdge, layoutLayered, layoutView, toElkGraph } from '../../src/layout/layout'
+import { BAND, LAYOUT_VERSION, compassOf, edgeRoute, isOutsideEdge, layoutLayered, layoutView, rowsFor } from '../../src/layout/layout'
 import { sampleFiles } from '../fixtures/sample'
 
 const ZONE = `
@@ -34,14 +34,18 @@ describe('L14 普通层次', () => {
     expect(compassOf(view.nodes.find(n => n.id === 'infra.zone.ext')!)).toBe('rim-left')
   })
 
-  it('不交给 elk；它们的边是框外边（按需正交走线），内部节点上照常占端口', () => {
-    const g = toElkGraph(view)
-    expect(g.children!.map(c => c.id)).not.toContain('infra.zone.api')
-    expect(g.children!.map(c => c.id)).not.toContain('infra.zone.ext')
+  it('不进行；它们的边是框外边（按需正交走线），内部节点上照常排端口（朝对端方位）', async () => {
+    const rows = rowsFor(view, null)
+    expect(rows.flatMap(r => r.members)).not.toContain('infra.zone.api')
+    expect(rows.flatMap(r => r.members)).not.toContain('infra.zone.ext')
     const e = view.edges.find(x => x.relationIds.includes('z1'))!
     const e2 = view.edges.find(x => x.relationIds.includes('z2'))!
-    expect(g.children!.find(c => c.id === 'infra.zone.c0')!.ports!.map(p => p.id)).toEqual(expect.arrayContaining([`${e.id}#in`, `${e2.id}#out`]))
-    expect(g.edges!.map(x => x.id)).not.toContain(e.id)
+    const pv = await layoutView(view)
+    const c0 = pv.nodes.get('infra.zone.c0')!
+    // port 在上：进 c0 的端口在顶边；adapter 在左：出 c0 的端口在左边
+    expect(pv.ports!.get(`${e.id}#in`)!.y).toBeCloseTo(c0.y)
+    expect(pv.ports!.get(`${e2.id}#out`)!.x).toBeCloseTo(c0.x)
+    expect(pv.edges.has(e.id)).toBe(false)
     expect(isOutsideEdge(view, e)).toBe(true)
   })
 
@@ -64,7 +68,7 @@ describe('L14 普通层次', () => {
     expect(r1.points[0].y).toBeCloseTo(api.y + api.h)
     const r2 = edgeRoute(pv, z2)!
     expect(r2.points[r2.points.length - 1].x).toBeCloseTo(ext.x + ext.w)
-    expect(LAYOUT_VERSION).toBe('L11-marked-1')
+    expect(LAYOUT_VERSION).toBe('L55-rows-1')
   })
 })
 

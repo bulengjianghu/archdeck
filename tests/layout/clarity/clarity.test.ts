@@ -174,40 +174,43 @@ describe('L30 几何检查器', () => {
  * `CLARITY_REPORT=levels` 逐层、`CLARITY_LEVEL=<项目>:<层次>` 逐条）。
  * 当前描述（model/）的计数不在这里管：它记在各项目的治理基线里，lint:model 比基线变差报提醒，人 `arch baseline` 推进（L53）。
  * 上限录于快照 2026-11-17（h5p-arch-desk 为 a40e35d2 的描述、b9d6a040 的代码；h5player、media-web-player 为描述各自 source.commit 的代码）。
- * 第一轮至第二十五轮的上调与裁决记录见这个文件的 git 历史与 ADR-0039、0040、0046、0077。
- * CEILING：交互视角（分层总览含逐个聚焦核心模块，普通层次含全部框外边）；BARE：没有代码事实时的布局（设计版本、提交版本）；
- * STRUCTURE：结构视角（有代码事实，缺省显示偏好）画出来的束（ADR-0040 裁决 3）。
+ * 第二十六轮（ADR-0081）按新引擎全部重定：浏览与草图共用一个引擎（行 = 声明的层或依赖深度，带内次序 = 声明顺序），依赖线不进布局、另行走线（routeOverlay）。
+ * 新旧数与口径变化见 plans/arch-desk-round26/51-A-layout-report.md；第一轮至第二十五轮的上调与裁决记录见这个文件的 git 历史与 ADR-0039、0040、0046、0077。
+ * CLAIM：主张态的常显线（分层总览含逐个聚焦核心模块；普通层次为内部交互与参与者的线，另加逐个框外芯片聚焦时它的线，L58）；
+ * CLAIM_BARE：同上，没有代码事实时（设计版本、提交版本：没有依赖深度，普通层次一行）；
+ * FACT：事实态的常显线（有代码事实，缺省显示偏好下画出来的依赖束，经 routeOverlay 走线，ADR-0040 裁决 3）。
+ * 对照态的场景与上限由线 G 新增（第二波），不改这里的数。
  */
-const CEILING: Record<(typeof PROJECTS)[number], Counts> = {
-  'h5p-arch-desk': { overlap: 31, arrows: 3, crossNode: 4, labels: 0, hug: 20, onFrame: 0 },
-  h5player: { overlap: 93, arrows: 1, crossNode: 2, labels: 0, hug: 18, onFrame: 0 },
-  'media-web-player': { overlap: 21, arrows: 0, crossNode: 5, labels: 2, hug: 6, onFrame: 0 },
+const CLAIM: Record<(typeof PROJECTS)[number], Counts> = {
+  'h5p-arch-desk': { overlap: 11, arrows: 0, crossNode: 4, labels: 0, hug: 22, onFrame: 0 },
+  h5player: { overlap: 46, arrows: 0, crossNode: 0, labels: 11, hug: 18, onFrame: 0 },
+  'media-web-player': { overlap: 21, arrows: 0, crossNode: 2, labels: 3, hug: 5, onFrame: 0 },
 }
-const BARE: Record<(typeof PROJECTS)[number], Counts> = {
-  'h5p-arch-desk': { overlap: 24, arrows: 0, crossNode: 4, labels: 0, hug: 24, onFrame: 0 },
-  h5player: { overlap: 96, arrows: 0, crossNode: 0, labels: 3, hug: 13, onFrame: 0 },
-  'media-web-player': { overlap: 35, arrows: 0, crossNode: 1, labels: 0, hug: 6, onFrame: 0 },
+const CLAIM_BARE: Record<(typeof PROJECTS)[number], Counts> = {
+  'h5p-arch-desk': { overlap: 10, arrows: 0, crossNode: 4, labels: 0, hug: 21, onFrame: 0 },
+  h5player: { overlap: 30, arrows: 0, crossNode: 0, labels: 11, hug: 3, onFrame: 0 },
+  'media-web-player': { overlap: 15, arrows: 0, crossNode: 1, labels: 3, hug: 3, onFrame: 0 },
 }
-const STRUCTURE: Record<(typeof PROJECTS)[number], Counts> = {
-  'h5p-arch-desk': { overlap: 0, arrows: 0, crossNode: 0, labels: 0, hug: 1, onFrame: 0 },
-  h5player: { overlap: 6, arrows: 0, crossNode: 0, labels: 3, hug: 3, onFrame: 0 },
-  'media-web-player': { overlap: 0, arrows: 0, crossNode: 0, labels: 0, hug: 0, onFrame: 0 },
+const FACT: Record<(typeof PROJECTS)[number], Counts> = {
+  'h5p-arch-desk': { overlap: 5, arrows: 0, crossNode: 0, labels: 0, hug: 1, onFrame: 0 },
+  h5player: { overlap: 11, arrows: 0, crossNode: 0, labels: 2, hug: 8, onFrame: 0 },
+  'media-web-player': { overlap: 1, arrows: 0, crossNode: 0, labels: 0, hug: 2, onFrame: 0 },
 }
 
 describe('L30、L54 计数回归（冻结的夹具，只降不升）', () => {
   for (const [facts, limits] of [
-    [true, CEILING],
-    [false, BARE],
+    [true, CLAIM],
+    [false, CLAIM_BARE],
   ] as const)
     for (const p of PROJECTS)
-      it(`${p}${facts ? '' : '（无代码事实）'}`, async () => {
+      it(`${p}：主张${facts ? '' : '（无代码事实）'}`, async () => {
         const { total } = await checkProject(p, { facts })
         for (const k of KINDS) expect({ kind: k, count: total[k] }).toEqual({ kind: k, count: Math.min(total[k], limits[p][k]) })
       }, 180000)
   for (const p of PROJECTS)
-    it(`${p}（结构视角）`, async () => {
+    it(`${p}：事实`, async () => {
       const { total } = await checkProject(p, { perspective: 'structure' })
-      for (const k of KINDS) expect({ kind: k, count: total[k] }).toEqual({ kind: k, count: Math.min(total[k], STRUCTURE[p][k]) })
+      for (const k of KINDS) expect({ kind: k, count: total[k] }).toEqual({ kind: k, count: Math.min(total[k], FACT[p][k]) })
     }, 180000)
 })
 

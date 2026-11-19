@@ -85,8 +85,8 @@ import {
   type RawFile,
   countHiddenByCurrentOnly,
 } from '@/model'
-import { budgetHint, isOutsideEdge, surfaceExpansion, type Expansion, type LayoutTiers, type StructureLinks } from '@/layout/layout'
-import { baseLayoutLinks, toLayoutTiers } from './layoutLinks'
+import { budgetHint, isOutsideEdge, type LayoutTiers, type OverlayLinks } from '@/layout/layout'
+import { baseOverlayLinks, toLayoutTiers, type SurfaceExpansionStub } from './layoutLinks'
 import { legacyModeOf, lensOf, viewpointOf, type ViewState } from '../../transition'
 import type { SourceSyncPort } from '../ports'
 import type { FileDerivations } from './files'
@@ -156,7 +156,7 @@ export interface StructureDisplay {
   expanded: Map<string, Set<string> | null>
 }
 
-export function createFacts({ state, index, view, files, sync, design, sketches, surfaceAlways = ref(false) }: FactsInputs) {
+export function createFacts({ state, index, view, files, sync, design, sketches, surfaceAlways: _surfaceAlways = ref(false) }: FactsInputs) {
   const resource = sync.facts
   const status = computed<FactsStatus>(() => {
     if (design) return 'design'
@@ -471,12 +471,12 @@ export function createFacts({ state, index, view, files, sync, design, sketches,
   /** L28：交给布局的分层（纯数据，进缓存键） */
   const layoutTiers = computed<LayoutTiers | null>(() => toLayoutTiers(tiers.value))
 
-  /** L15、L21：并集布局的基础输入——本层全部束与元素级边（不含表面展开）；没有代码事实时为允许边（U16），读取中为 null */
-  const baseLinks = computed<StructureLinks | null>(() => {
+  /** L57、C2（ADR-0081）：另行走线的依赖线——本层全部束，分层总览另加核心跨层束；没有代码事实时为允许边（U16），读取中为 null。不进布局 */
+  const baseLinks = computed<OverlayLinks | null>(() => {
     const sv = levelStructure.value
     const v = view.value
     if (!sv || !v || !index.value) return null
-    return baseLayoutLinks(index.value, v, sv, report.value, layoutTiers.value)
+    return baseOverlayLinks(index.value, v, sv, report.value)
   })
 
   /** D7、D8：本层交互视图边按接收方表面散开的数据（结构 / 交互视角都给：布局取并集；回放与代码事实未就绪时为 null） */
@@ -495,47 +495,11 @@ export function createFacts({ state, index, view, files, sync, design, sketches,
    * C6、L20、L23：表面展开（两个视角同一套规则，V12）——选中模块、选中交互（接收方）或「总是展开表面」时展开的节点、元素端口与散开范围；
    * 选中束不展开（T2-7）。回放、分层总览、没有元素级边时为 null。布局同步与画布、structureDisplay 同读这一份。
    */
-  const expansion = computed<Expansion | null>(() => {
-    const v = view.value
-    const links = baseLinks.value
-    if (state.value.playback || !v || !links?.elements?.length) return null
-    // 没有展开的触发（选中模块 / 交互 / 视图边或总是展开）时不取散开数据（它要读接收方的入口导出）
-    const sel = state.value.selection
-    if (!surfaceAlways.value && sel?.kind !== 'module' && sel?.kind !== 'relation' && sel?.kind !== 'edge') return null
-    return surfaceExpansion({ view: v, selection: sel, always: surfaceAlways.value, links, spreads: spreads.value, groupOf: elementGroupOf(v) })
-  })
+  // ADR-0081（线 A）：表面展开不再进布局（L20a② 作废，surface.ts 删除）；呈现侧由线 F 删，过渡期恒为 null
+  const expansion = computed<SurfaceExpansionStub | null>(() => null)
 
-  /** L20b：本层展开节点的元素所属子模块（元素 owner 在节点模块之下的那一级，rank 为声明顺序）；本体为 null。按节点记忆一次计算 */
-  const elementGroupOf = (v: LevelView) => {
-    const memo = new Map<string, Map<string, { sub: string; rank: number } | null>>()
-    return (node: string, name: string) => {
-      if (!memo.has(node)) {
-        const m = v.nodes.find(n => n.id === node)?.moduleId
-        const idx = index.value
-        const out = new Map<string, { sub: string; rank: number } | null>()
-        if (m && idx) {
-          const order = idx.childrenOf.get(m) ?? []
-          for (const el of surfaceOfModule(m)?.elements ?? []) {
-            const sub = surfaceSubOf(m, el)
-            out.set(el.name, sub ? { sub, rank: order.indexOf(sub) < 0 ? order.length : order.indexOf(sub) } : null)
-          }
-        }
-        memo.set(node, out)
-      }
-      return memo.get(node)!.get(name) ?? null
-    }
-  }
-
-  /**
-   * L15、L21、V12：交给布局的结构边——本层全部束（一对节点同方向一条，含只引类型、聚焦才画的）与元素级边，
-   * 分层总览另加全部块的跨层依赖（chipDeps，按对合成一条）；没有代码事实时为允许边（U16），读取中为 null（只按交互边布局，读到后重算一次）。
-   * C6：有表面展开时带上展开的节点与交互束的散开（本层重排，等同下钻）。不论视角都给，两个视角共用同一份布局（布局同步适配器只读这里）。
-   */
-  const layoutLinks = computed<StructureLinks | null>(() => {
-    const base = baseLinks.value
-    const x = expansion.value
-    return base && x ? { ...base, expand: x.expand, interactions: x.interactions } : base
-  })
+  /** L55、L57（ADR-0081）：布局同步读的依赖线（不进布局，节点排好后另行走线）；同 baseLinks */
+  const layoutLinks = baseLinks
 
   /** C6、L20、L20b：展开节点（模块）的元素种类、扇入与所属子模块（元素记号的悬停与分组）；没有展开时为 null */
   const surfaceInfo = computed<Map<string, Map<string, SurfaceInfo>> | null>(() => {
@@ -794,6 +758,7 @@ export function createFacts({ state, index, view, files, sync, design, sketches,
     report,
     structure,
     layoutLinks,
+    layoutTiers,
     tiers,
     upward,
     tierHints,

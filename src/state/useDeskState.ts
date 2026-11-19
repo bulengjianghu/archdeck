@@ -202,7 +202,7 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     slow: layoutSlow,
     failure: layoutFailure,
     retry: retryLayout,
-  } = createLayoutSync(view, layoutView, layoutOpts, facts.layoutLinks)
+  } = createLayoutSync(view, layoutView, layoutOpts, facts.layoutTiers, {}, facts.layoutLinks)
   // 步骤的代码证据（S16、S17）：时序图的「?」由 run 交给 Layout，所以先于 run 创建
   const evidence = createEvidence({ state, index, plan, planOf: planScenario, files, sync: sourceSync, design: !!options.version, carrierOf: facts.carrierOf })
   const run = createRun({ state, index, levelId, plan, view, positioned, fileOwners: files.owners, evidence: evidence.levels })
