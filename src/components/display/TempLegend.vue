@@ -121,8 +121,8 @@ const title = computed(() => `${props.run ? '回放' : '悬停'} / 选中时另�
           <div class="item" data-testid="surface-cap">
             <span class="sw kind"><span class="chip">+N</span></span>
             <span
-              >展开的表面是一排点：线在节点前分叉、各带小箭头指到自己的点，悬停点看名字与使用者；一个节点最多
-              16 个点，其余收进「+N」、清单在面板「表面」一节</span
+              >展开的表面是一排点：线在节点前分叉、各带小箭头指到自己的点，悬停点看名字与使用者；一个节点最多 16
+              个点，其余收进「+N」、清单在面板「表面」一节</span
             >
           </div>
         </template>
