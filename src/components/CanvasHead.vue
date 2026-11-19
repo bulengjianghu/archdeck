@@ -109,6 +109,8 @@ const places = computed(() => (desk.lens.value === 'claim' ? (desk.facts.contras
   border-bottom: 1px solid var(--border);
   background: var(--surface);
   min-width: 0;
+  /* G15：画布很窄时右侧控件放不下的部分横向裁掉，不压到视图区页头上（下拉、搜索面板向下展开，不受影响；窄画布退化随 1-10 下一轮） */
+  overflow-x: clip;
 }
 
 .canvas-head > * {

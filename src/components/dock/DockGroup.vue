@@ -42,6 +42,8 @@ const progress = computed(() => {
 })
 /** LY-9b：核对标签带的结论——核对卡里「要看」的项数 */
 const checkCount = computed(() => checkWarnCount(desk))
+/** 原型 7 号②：对照态「核对」标签写本层差异处数「N 处」（= facts.contrast.counts.places，与页头同源）；其余三态仍是核对项数 ⚠N（LY-9b） */
+const checkPlaces = computed(() => (desk.lens.value === 'contrast' ? (desk.facts.contrast.value?.counts.places ?? null) : null))
 const icon = (t: Tab) => (t.kind === 'doc' ? docKindView(t.doc)?.icon : undefined)
 const tip = (t: Tab) =>
   t.kind === 'view'
@@ -107,7 +109,8 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDoc))
           >
             <span v-if="icon(t)" class="kind-ic" aria-hidden="true">{{ icon(t) }}</span
             >{{ label(t) }}<span v-if="t.kind === 'view' && t.view === 'sequence' && progress" class="ctx" data-tab-progress> · {{ progress }}</span
-            ><span v-if="t.kind === 'view' && t.view === 'check' && checkCount" class="cnt" data-tab-count>⚠{{ checkCount }}</span>
+            ><span v-if="t.kind === 'view' && t.view === 'check' && checkPlaces !== null" class="cnt" data-tab-count data-places>{{ checkPlaces }} 处</span
+            ><span v-else-if="t.kind === 'view' && t.view === 'check' && checkCount" class="cnt" data-tab-count>⚠{{ checkCount }}</span>
           </button>
           <button
             v-if="!resident(t)"
