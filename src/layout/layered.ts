@@ -44,6 +44,9 @@ export const BAND = {
 /** 根层的带（原型 13 号）：带名一行在上沿，没有左右栏 */
 export const ROOT_BAND = { ...BAND, left: 10, right: 10, head: 28, minH: 92, frameTop: 30, gap: 40, chip: { w: 70, h: 32 } }
 
+/** 根层带头一行左端带名与「N 个模块 · 只露核心」的文字区宽度（边界角色、线都要让开它） */
+export const ROOT_TITLE_W = 190
+
 /** 根层的分层总览：层带的层是根下的层（stratumKey 不含「/」，names.ts） */
 export const isRootBands = (view: Pick<LevelView, 'bands'>) => !!view.bands?.length && view.bands.every(b => !b.stratum.includes('/'))
 
@@ -208,22 +211,26 @@ export function layoutLayered(view: LevelView, opts: LayoutOptions = {}): Positi
     const slots = cores.length + (hasChip(band) ? 1 : 0)
     const rows = Math.max(1, Math.ceil(slots / perRow))
     // port 一半压在带内：核心模块行往下让出半块
-    const rimTop = ports.length ? B.chip.h / 2 : 0
+    // port 一半压在带内：核心模块行往下让出半块；根层带名一行已经留出这块高度（port 排在带名文字区右边，见下），不再让
+    const rimTop = ports.length ? Math.max(0, B.chip.h / 2 - B.head) : 0
     // O9：带底的共用件架，紧凑一行（放不下换行），左侧留出「共用件」字样；adapter 列在架之上
     const shelf = band.shelf ?? []
     const shelfPerRow = Math.max(1, Math.floor((middle - B.chipGap - SHELF.label + SHELF.gap) / (SHELF.w + SHELF.gap)))
     const shelfRows = Math.ceil(shelf.length / shelfPerRow)
     const shelfH = shelfRows ? shelfRows * (SHELF.h + SHELF.gap) - SHELF.gap + B.shelfGap : 0
-    const adaptersH = adapters.length ? adapters.length * B.chip.h + (adapters.length - 1) * B.chipGap + 2 * B.padY + rimTop + shelfH : 0
+    const adaptersH = adapters.length ? B.head + adapters.length * B.chip.h + (adapters.length - 1) * B.chipGap + 2 * B.padY + rimTop + shelfH : 0
     const coreH = rows * B.chip.h + (rows - 1) * B.chipGap
     const h = Math.max(B.minH, B.head + coreH + 2 * B.padY + shelfH + rimTop, adaptersH)
     nodes.set(band.layerId, { x: 0, y, w: width, h })
     const rowTop = y + B.head + rimTop + (h - B.head - rimTop - shelfH - coreH) / 2
-    ports.forEach((id, k) => nodes.set(id, { x: chipLeft + B.chipGap + k * (B.chip.w + B.chipGap), y: y - B.chip.h / 2, w: B.chip.w, h: B.chip.h }))
+    // L14（第二十六轮「密度」）：根层的 port 压在带上边时让开带名文字区（bandTextBoxes：左端约 190），排在带头一行的空段里
+    const portLeft = B.head ? Math.max(chipLeft + B.chipGap, ROOT_TITLE_W + 10) : chipLeft + B.chipGap
+    ports.forEach((id, k) => nodes.set(id, { x: portLeft + k * (B.chip.w + B.chipGap), y: y - B.chip.h / 2, w: B.chip.w, h: B.chip.h }))
     adapters.forEach((id, k) =>
       nodes.set(id, {
         x: B.left + B.chipGap / 2,
-        y: y + rimTop + B.padY + k * (B.chip.h + B.chipGap),
+        // 根层：adapter 从带名一行之下排起，不盖住带名（L14、原型 13 号）
+        y: y + B.head + rimTop + B.padY + k * (B.chip.h + B.chipGap),
         w: B.chip.w,
         h: B.chip.h,
       }),
@@ -464,7 +471,7 @@ export function bandTextBoxes(band: Box, _counts: boolean, root = false): Box[] 
   // 根层：左端带名与「N 个模块 · 只露核心」（约 190）、右端「层内 N」（约 70）；中间空着，线可以从上沿进块
   if (root)
     return [
-      { x: band.x + 6, y: band.y + 2, w: Math.min(190, band.w / 2), h: ROOT_BAND.head - 4 },
+      { x: band.x + 6, y: band.y + 2, w: Math.min(ROOT_TITLE_W, band.w / 2), h: ROOT_BAND.head - 4 },
       { x: band.x + band.w - 76, y: band.y + 2, w: 70, h: ROOT_BAND.head - 4 },
     ]
   return [

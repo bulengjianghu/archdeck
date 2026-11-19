@@ -516,8 +516,10 @@ function fitNow(only?: ReadonlySet<string>): boolean {
   if (!b) return false
   // 第二十六轮「密度」（线 A）：四周留 24 px（原型），缩放上限 1——小层次不放大成巨块、居中即可
   const pad = 24
-  const zoom = Math.min(1, (width - 2 * pad) / b.w, (height - 2 * pad) / b.h)
-  void setViewport({ x: (width - b.w * zoom) / 2 - b.x * zoom, y: (height - b.h * zoom) / 2 - b.y * zoom, zoom })
+  // 画布顶上一条是状态胶囊（「⚠ N」、描述落后）与右上角的图例按钮、「+N 条未画」：适应时算作不可用，内容从它下面开始（线 A，2026-11-19 全量 E2E）
+  const top = 56
+  const zoom = Math.min(1, (width - 2 * pad) / b.w, (height - top - pad) / b.h)
+  void setViewport({ x: (width - b.w * zoom) / 2 - b.x * zoom, y: top + (height - top - pad - b.h * zoom) / 2 - b.y * zoom, zoom })
   return true
 }
 
