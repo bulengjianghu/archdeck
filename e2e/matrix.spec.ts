@@ -59,3 +59,18 @@ test('MX-9、1-7d：从画布「+N 条未画」单击跳来——矩阵标签打
   await expect(matrix(page).locator('[data-testid="matrix-locate"]')).toBeVisible()
   await expect(matrix(page).locator('tr[data-row="state.desk.browse"] th')).toHaveText(/^▸/)
 })
+
+test('审核 86 · I5：缺省宽度、对照态「下一处」——矩阵的格仍在，细节放到矩阵下方，标题写选中的那一束（带名 ⇒ 带名）', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await openDesk(page, '/p/h5p-arch-desk?level=state.desk&v=c')
+  await showView(page, 'matrix')
+  await page.locator('[data-testid="place-next"]:visible').first().click()
+  await expect(matrix(page).locator('.body')).toHaveClass(/below/)
+  await expect(cell(page, 'boundary:present', 'state.desk.browse')).toBeVisible()
+  const title = matrix(page).locator('[data-testid="matrix-detail"] .d-title')
+  await expect(title).toContainText('⇒')
+  const [from, to] = decodeURIComponent(query(page).get('sel') ?? '')
+    .replace(/^b:/, '')
+    .split('=>')
+  expect(from && to).toBeTruthy()
+})

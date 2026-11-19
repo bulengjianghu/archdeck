@@ -442,3 +442,32 @@ describe('复核：与 F 的边界节点字段对账（side、bodyIn / bodyOut�
     expect(n).toBeGreaterThan(0)
   })
 })
+
+describe('审核 86 · S1：矩阵发出的悬停 / 选中对象画布接得上（与 G 对齐，D-02）', () => {
+  const { index, report } = frozenDesk()
+  it.each([
+    ['根层（层对层）', index.rootId, 'auto'],
+    ['呈现层（带对带）', 'present', 'auto'],
+    ['呈现层（模块粒度，含折进「+N」的模块）', 'present', 'module'],
+    ['DeskState（模块对模块）', 'state.desk', 'auto'],
+  ] as const)('%s：每一格的 b: 两端是本层视图节点、alias 的键或本体 body:<父>；e: 是画布上存在的边', (_n, level, grain) => {
+    const view = projectLevel(index, level)
+    const nodes = new Set(view.nodes.map(n => n.id))
+    const alias = new Set(Object.keys(view.alias ?? {}))
+    const edges = new Set([...view.edges, ...(view.coreEdges ?? []), ...(view.shelfEdges ?? [])].map(e => e.id))
+    const ok = (id: string) => nodes.has(id) || alias.has(id) || id === bodyNodeKey(level) || (index.pathOf.get(id) ?? []).includes(level)
+    for (const lens of ['claim', 'contrast', 'fact'] as const) {
+      const m = matrixProjection(index, view, lens, grain, null, report)
+      for (const c of m.cells.values()) {
+        const s = c.select
+        if (!s) continue
+        if (s.kind === 'edge') expect(edges.has(s.id), s.id).toBe(true)
+        else {
+          expect(s.kind).toBe('pair')
+          const [a, b] = s.id.split('=>')
+          expect(ok(a) && ok(b), s.id).toBe(true)
+        }
+      }
+    }
+  })
+})
