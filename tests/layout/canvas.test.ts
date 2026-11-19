@@ -252,14 +252,11 @@ describe('canvasScene', () => {
     expect(hiddenBoundary.length).toBeGreaterThan(0)
   })
 
-  it('A7、L4：框表示边界——下钻后外框为系统、内框为当前父模块，边界节点在两框之间；根层只有系统框', async () => {
+  it('A7、L4（第二十六轮「密度」修订）：下钻后只画当前父模块的框，芯片在框外、不再套系统框；根层只有系统框', async () => {
     const input = await structure('infra')
     const s = canvasScene(input)
     const frames = s.nodes.filter(n => n.type === 'frame')
-    expect(frames.map(f => [f.id, f.data.name])).toEqual([
-      ['frame', index.model.system.name],
-      ['frame:parent', index.modules.get('infra')!.name],
-    ])
+    expect(frames.map(f => [f.id, f.data.name])).toEqual([['frame:parent', index.modules.get('infra')!.name]])
     const root = canvasScene({ ...input, positioned: await layoutView(projectLevel(index, index.rootId)) })
     expect(root.nodes.filter(n => n.type === 'frame').map(f => f.data.name)).toEqual([index.model.system.name])
   })

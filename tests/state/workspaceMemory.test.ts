@@ -11,8 +11,8 @@ const store = (init: Record<string, string> = {}, width = 1280): WorkspaceMemory
 
 describe('读回', () => {
   it('没有记忆：侧栏按窗口宽度推出（LY-3：≥ 1440 展开），其余缺省', () => {
-    expect(readWorkspaceMemory(store({}, 1440))).toEqual({ type: 'restore', splits: {}, sidebar: { open: true, width: 240 } })
-    expect(readWorkspaceMemory(store({}, 1280)).sidebar).toEqual({ open: false, width: 240 })
+    expect(readWorkspaceMemory(store({}, 1440))).toEqual({ type: 'restore', splits: {}, sidebar: { open: true, width: 232 } })
+    expect(readWorkspaceMemory(store({}, 1280)).sidebar).toEqual({ open: false, width: 232 })
   })
   it('坏 JSON、形状不对的项丢弃', () => {
     expect(readWorkspaceMemory(store({ [WORKSPACE_KEY]: '{oops' })).splits).toEqual({})

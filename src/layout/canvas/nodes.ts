@@ -47,11 +47,6 @@ function heatOf(ctx: SceneContext, id: string): Pick<NodeData, 'heat'> {
   return h ? { heat: { ...h, kind: ctx.evo!.kind } } : {}
 }
 
-/** 两框重合时系统框外扩的量（px） */
-const FRAME_GAP = 16
-const sameBox = (a: Box, b: Box) => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h
-const grow = (b: Box, d: number): Box => ({ x: b.x - d, y: b.y - d, w: b.w + 2 * d, h: b.h + 2 * d })
-
 /** 浮在激活的边（EDGE_Z）之上的节点：步骤徽标、分支预览、带内「+N」占位块（单击不被线挡住） */
 const OVER_EDGES = { step: 1003, preview: 1004, more: 1003 } as const
 
@@ -85,7 +80,7 @@ function diffOf(marks: ModelDiff | null, moduleId: string): Pick<NodeData, 'chan
 export function moduleNodes(ctx: SceneContext, idx: ModelIndex): CanvasNode[] {
   const { pv } = ctx
   const nodes: CanvasNode[] = []
-  // A7、L4：框表示边界——根层只有系统框；下钻后外框为系统边界、内框为当前父模块，边界节点在两框之间，参与者在外框之外。
+  // A7、L4：框表示边界——根层只有系统框；下钻后只有当前父模块的框，芯片与参与者在框外（第二十六轮「密度」）。
   // 没有框外元素时不画框（内容即全部）；本层有共用件或折叠时画父模块框，承载共用件架与计数（O9、O11）
   const graded = levelCounts(pv)
   const frameData = (id: string): NodeData => ({ moduleId: id, name: moduleName(idx, id), childCount: 0, selected: false, dim: false })
@@ -97,14 +92,10 @@ export function moduleNodes(ctx: SceneContext, idx: ModelIndex): CanvasNode[] {
   })
   const root = pv.view.parentId === idx.rootId
   if (pv.frame) {
+    // 第二十六轮「密度」（原型 1、14 号）：下钻后只画当前父模块的框，框外是芯片，不再套一圈系统框；根层只有系统框（原型 13 号）
     if (root || !pv.parentFrame)
       nodes.push(placeNode(ctx, 'frame', root ? (pv.parentFrame ?? pv.frame) : pv.frame, 'frame', root ? ownFrame(idx.rootId) : frameData(idx.rootId), -2))
-    else {
-      // 没有边界节点时两框重合：系统框向外让出一圈，内外框都看得见
-      const sys = sameBox(pv.frame, pv.parentFrame) ? grow(pv.frame, FRAME_GAP) : pv.frame
-      nodes.push(placeNode(ctx, 'frame', sys, 'frame', frameData(idx.rootId), -2))
-      nodes.push(placeNode(ctx, 'frame:parent', pv.parentFrame, 'frame', ownFrame(pv.view.parentId), -1))
-    }
+    else nodes.push(placeNode(ctx, 'frame:parent', pv.parentFrame, 'frame', ownFrame(pv.view.parentId), -1))
   } else if (graded && pv.parentFrame && pv.view.mode !== 'layered')
     nodes.push(placeNode(ctx, root ? 'frame' : 'frame:parent', pv.parentFrame, 'frame', ownFrame(root ? idx.rootId : pv.view.parentId), -1))
   for (const n of pv.view.nodes) {
@@ -252,6 +243,9 @@ function bandNodes(ctx: SceneContext, idx: ModelIndex, n: ViewNode, box: Box, ba
       ...(s?.admits ? { admits: s.admits } : {}),
       mayDependOn: s ? stratumNames(idx, s.parent, mayDependOnOf(s) ?? []) : [],
       hiddenCount: band?.hiddenCount ?? 0,
+      // 第二十六轮「密度」：带头写「N 个模块」（露出的、折叠的与共用件）；根层的带换成上沿一行的写法
+      ...(band ? { members: band.coreModuleIds.length + band.hiddenCount + (band.shelf?.length ?? 0) } : {}),
+      ...(band && !band.stratum.includes('/') ? { root: true } : {}),
       // L62（ADR-0086）：单成员带的「层内 N」——成员子树内部、子模块之间的关系（根层的层内关系不计入「+N 条未画」，裁决 20）
       ...(band?.inner ? { inner: band.inner } : {}),
       ...(ctx.input.layerStatus?.get(n.moduleId) ? { status: ctx.input.layerStatus.get(n.moduleId) } : {}),

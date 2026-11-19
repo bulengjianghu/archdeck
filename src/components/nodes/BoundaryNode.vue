@@ -53,7 +53,7 @@ const title = computed(() =>
   position: relative;
   width: 100%;
   height: 100%;
-  padding: 6px 10px;
+  padding: 4px 10px;
   border: 1px solid var(--border-strong);
   border-radius: 7px;
   background: var(--bg);

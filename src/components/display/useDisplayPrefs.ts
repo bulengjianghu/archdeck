@@ -1,5 +1,5 @@
 /**
- * 图例的本机记忆（L48，ADR-0056；ADR-0058 起各节不再折叠，只记整卡的收放）：图例的收放按项目记在 localStorage，没记过（第一次进入这个项目）为展开。
+ * 图例的本机记忆（L48，ADR-0056；ADR-0058 起各节不再折叠，只记整卡的收放）：图例的收放按项目记在 localStorage，没记过（第一次进入这个项目）为收起（第二十六轮「密度」：原型里没有常开的图例，展开的卡会盖住画布右上角与「+N 条未画」）。
  * 结构视角的显示偏好（ADR-0031、ADR-0032）：只引类型的束是否画出（typeOnly，L15、B1，缺省收起）、只看交互使用（invokesOnly，B1）、
  * 只看交互未覆盖（uncoveredOnly，B4）、不稳定度色条（stability，L17 修订，ADR-0086：取代撤掉的「总是展开表面」）、
  * 只看值依赖（valuesOnly，K16、U17，缺省否）——开关缺省都关；影响面方向第十一轮起是视图状态的一次性查询 impactQuery（K15b，ADR-0037），不在这里，本地记着的旧 impactMode 忽略；按项目记在本地、各组件共享同一份（画布读、面板写），不进视图状态与 URL。
@@ -93,8 +93,8 @@ export function resetStructurePrefs() {
 export const legendOpenKey = (project = '') => `h5p-arch-desk:legend-open:${project}`
 
 export function useDisplayPrefs(project?: string) {
-  // L48：第一次进入项目（没有记过）展开，之后按记住的
-  const open = ref(read(legendOpenKey(project), true))
+  // L48（第二十六轮修订）：第一次进入项目（没有记过）收起，人展开后记住
+  const open = ref(read(legendOpenKey(project), false))
 
   function toggleOpen() {
     open.value = !open.value

@@ -23,11 +23,13 @@ defineProps<{ data: NodeData }>()
     <Handles />
     <DiffMark :data="data" />
     <StructMarks :data="data" />
-    <span class="name">{{ data.name }}</span>
-    <RimTag v-if="data.rim" :rim="data.rim" />
-    <CycleMark :data="data" />
-    <ExplainerMark :module-id="data.moduleId" />
-    <span v-if="data.childCount > 0" class="drill">⌄ {{ data.childCount }}</span>
+    <span class="name" :title="data.name">{{ data.name }}</span>
+    <span class="tags">
+      <RimTag v-if="data.rim" :rim="data.rim" />
+      <CycleMark :data="data" />
+      <ExplainerMark :module-id="data.moduleId" />
+    </span>
+    <span v-if="data.childCount > 0" class="drill" :title="`可下钻：${data.childCount} 个子模块`">⌄ {{ data.childCount }}</span>
   </div>
 </template>
 
@@ -39,7 +41,8 @@ defineProps<{ data: NodeData }>()
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 0 10px;
+  justify-content: center;
+  padding: 0 8px;
   background: var(--surface);
   border: 1px solid var(--border-strong);
   border-radius: 6px;
@@ -64,7 +67,7 @@ defineProps<{ data: NodeData }>()
 }
 
 .name {
-  flex: 1;
+  min-width: 0;
   text-align: center;
   font-size: 11.5px;
   color: var(--text);
@@ -73,9 +76,34 @@ defineProps<{ data: NodeData }>()
   text-overflow: ellipsis;
 }
 
+.tags {
+  position: absolute;
+  top: -8px;
+  right: 4px;
+  display: flex;
+  gap: 2px;
+}
+
+.tags :deep(.rim-tag),
+.tags :deep(.cycle-mark) {
+  font-size: 9px;
+  line-height: 13px;
+  padding: 0 3px;
+}
+
+.tags :deep(.explainer-mark) {
+  font-size: 10px;
+  line-height: 13px;
+  background: var(--surface);
+}
+
+/* 原型 1 号：可下钻的提示在右下角（9 px） */
 .drill {
-  flex: none;
-  font-size: 11px;
+  position: absolute;
+  right: 3px;
+  bottom: 1px;
+  font-size: 8.5px;
+  line-height: 10px;
   color: var(--accent);
 }
 </style>

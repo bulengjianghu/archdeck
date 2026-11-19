@@ -131,8 +131,9 @@ export type WorkspaceAction =
 export const SPLIT_RANGE = [0.2, 0.8] as const
 export const WIDTH_RANGE = [0.2, 0.75] as const
 export const SIDEBAR_RANGE = [200, 400] as const
-export const DEFAULT_WIDTH = 0.36
-export const DEFAULT_SIDEBAR_WIDTH = 240
+/** 第二十六轮「密度」（原型）：1440 宽时视图区约 405、侧栏 232，画布约 760；本机记住的宽度仍然优先 */
+export const DEFAULT_WIDTH = 0.29
+export const DEFAULT_SIDEBAR_WIDTH = 232
 /** LY-3：没有本机记忆时，窗口宽 ≥ 1440 侧栏缺省展开 */
 export const SIDEBAR_OPEN_MIN = 1440
 export const defaultSidebarOpen = (windowWidth: number) => windowWidth >= SIDEBAR_OPEN_MIN

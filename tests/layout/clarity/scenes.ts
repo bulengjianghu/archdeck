@@ -34,6 +34,7 @@ import {
 import {
   BAND,
   bandTextBoxes,
+  isRootBands,
   edgeLabel,
   isOutsideEdge,
   labelWidth,
@@ -128,11 +129,11 @@ function obstaclesOf(pv: PositionedView): { obstacles: Obstacle[]; frames: Box[]
       continue
     }
     anchors.push(box)
-    // 带的文字区：左侧标题与说明栏、右侧「可依赖」栏、上边框的计数标签（O11）
+    // 带的文字区：非根层左侧标签列与右侧「可依赖」列，根层上沿一行
     const band = pv.view.bands!.find(b => b.layerId === id)!
-    const [title, deps, counts] = bandTextBoxes(box, !!(band.shelf?.length || band.hiddenCount))
-    obstacles.push({ id: `${id}#title`, box: title, kind: 'text' }, { id: `${id}#deps`, box: deps, kind: 'text' })
-    if (counts) obstacles.push({ id: `${id}#counts`, box: counts, kind: 'text' })
+    bandTextBoxes(box, !!(band.shelf?.length || band.hiddenCount), isRootBands(pv.view)).forEach((t, i) =>
+      obstacles.push({ id: `${id}#text${i}`, box: t, kind: 'text' }),
+    )
   }
   tierTextBoxes(pv.tiers).forEach((box, i) => obstacles.push({ id: `tier-text:${i}`, box, kind: 'text' }))
   const frames = [pv.frame, pv.parentFrame, ...[...bandIds].map(id => pv.nodes.get(id)), ...(pv.tiers?.groups ?? []).map(g => g.box)].filter(

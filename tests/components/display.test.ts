@@ -89,6 +89,8 @@ async function openFoot(w: Awaited<ReturnType<typeof open>>['wrapper']) {
 
 beforeEach(() => {
   localStorage.clear()
+  // 图例缺省收起（L48 第二十六轮修订）；这里测的是展开后的正文，先记成展开（L48 那条单独测缺省）
+  localStorage.setItem(legendOpenKey(''), 'true')
   resetStructurePrefs()
   resetHeatKind()
 })
@@ -260,15 +262,16 @@ describe('L45：图例行即开关；L47：关着的开关行常列', () => {
 })
 
 describe('L48：图例的位置与收放', () => {
-  it('第一次进入项目时展开，之后按本机记住的收放（按项目，不分视角）', async () => {
+  it('第一次进入项目时收起（第二十六轮修订：原型没有常开的图例），人展开后按本机记住（按项目，不分视角）', async () => {
+    localStorage.removeItem(legendOpenKey(''))
     const a = await open('/')
-    expect(a.wrapper.find('.body').exists()).toBe(true)
-    await a.wrapper.find('.head-btn').trigger('click')
     expect(a.wrapper.find('.body').exists()).toBe(false)
-    expect(localStorage.getItem(legendOpenKey(''))).toBe('false')
-    // 再次进入（换视角也一样）：按记住的收起
+    await a.wrapper.find('.head-btn').trigger('click')
+    expect(a.wrapper.find('.body').exists()).toBe(true)
+    expect(localStorage.getItem(legendOpenKey(''))).toBe('true')
+    // 再次进入（换视角也一样）：按记住的展开
     const b = await open('/?v=s')
-    expect(b.wrapper.find('.body').exists()).toBe(false)
+    expect(b.wrapper.find('.body').exists()).toBe(true)
     expect(b.wrapper.find('.head-btn').text()).toContain('图例')
   })
 })

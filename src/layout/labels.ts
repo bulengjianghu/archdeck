@@ -87,9 +87,9 @@ export function composePill(head: string, parts: readonly MaybePart[], max = MAX
 /** 标签里有异常：pill 带警示色（有异常段） */
 export const hasWarnTag = (parts: readonly MaybePart[]): boolean => parts.some(p => !!p && isWarnTag(p.tag))
 
-/** 标签 pill 一段的估宽：字号 11，中文按 11 px、其余按 6.5 px，左右内边距共 12 */
+/** 标签 pill 一段的估宽：字号 10（原型 1 号），中文按 10 px、其余按 6 px，左右内边距共 14（原型「×3」宽 26、「回调 1」宽 46） */
 export function labelWidth(text: string): number {
-  return [...text].reduce((n, c) => n + (/[\u3000-\u9fff\uff00-\uffef]/.test(c) ? 11 : 6.5), 0) + 12
+  return [...text].reduce((n, c) => n + (/[\u3000-\u9fff\uff00-\uffef]/.test(c) ? 10 : 6), 0) + 14
 }
 
 /** 两段之间的间距（画布 EdgePill 与估宽共用） */

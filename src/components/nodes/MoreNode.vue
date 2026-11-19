@@ -11,7 +11,12 @@ defineProps<{ data: NodeData }>()
     :class="{ dim: data.dim, expanded: !!data.expanded }"
     :title="data.expanded ? '收起临时展开的模块' : data.graphFold ? '单击临时展开（不改层次）' : '单击临时展开（不改层次），双击下钻到这一层'"
   >
-    <span>{{ data.expanded ? `收起 ${data.expanded} 个` : `+${data.hiddenCount} 个其他模块` }}</span>
+    <template v-if="data.expanded"
+      ><span class="n">收起 {{ data.expanded }} 个</span></template
+    >
+    <template v-else
+      ><span class="n">+{{ data.hiddenCount }} 个</span><span class="sub">其他模块</span></template
+    >
     <span v-if="data.foldTiers" class="fold-tiers" data-testid="fold-tiers">折叠 {{ data.hiddenCount }} · {{ data.foldTiers.tiers }}</span>
     <span
       v-if="data.foldTiers?.warn"
@@ -30,24 +35,33 @@ defineProps<{ data: NodeData }>()
   display: flex;
   flex-direction: column;
   justify-content: center;
-  padding: 0 12px;
-  font-size: 12px;
-  color: var(--text-3);
-  border: 1px dashed var(--layer-border);
-  border-radius: var(--radius);
+  align-items: center;
+  padding: 0 4px;
+  font-size: 10px;
+  line-height: 12px;
+  color: var(--text-2);
+  background: var(--surface);
+  border: 1px dashed var(--border-strong);
+  border-radius: 6px;
+  white-space: nowrap;
 }
 
 .more {
   cursor: pointer;
 }
 
+.sub {
+  font-size: 9px;
+  color: var(--text-3);
+}
+
 .fold-tiers {
-  font-size: 10.5px;
+  font-size: 9px;
   color: var(--text-3);
 }
 
 .fold-warn {
-  font-size: 10.5px;
+  font-size: 9px;
   color: var(--warning);
 }
 

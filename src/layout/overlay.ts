@@ -8,7 +8,7 @@
 import type { EdgeRoute, Point, PositionedView } from './geometry'
 import { PARALLEL_GAP, LABEL_SLOT } from './routes'
 import { ARRIVE, BusyLines, allocateTracks, clampStub, detour, frameLines, placeLabelBoxes, type PortAt } from './routing'
-import { bandTextBoxes } from './layered'
+import { bandTextBoxes, isRootBands } from './layered'
 import { tierTextBoxes } from './tiers'
 
 export interface OverlayLink {
@@ -67,7 +67,7 @@ export function routeOverlay(positioned: PositionedView, links: readonly Overlay
   const texts = [
     ...[...bands.values()].flatMap(b => {
       const box = pv.nodes.get(b.layerId)
-      return box ? bandTextBoxes(box, !!(b.shelf?.length || b.hiddenCount)) : []
+      return box ? bandTextBoxes(box, !!(b.shelf?.length || b.hiddenCount), isRootBands(pv.view)) : []
     }),
     ...tierTextBoxes(pv.tiers),
   ]

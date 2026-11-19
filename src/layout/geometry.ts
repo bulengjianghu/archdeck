@@ -47,19 +47,23 @@ export interface PositionedView {
   tiers?: TierGeometry
 }
 
+/**
+ * 节点尺寸（第二十六轮「密度」，ADR-0081）：照原型 1、12a、13、14 号的实际尺寸——模块块 76×32（名称 11.5 px、一行、放不下省略号、悬停给全名），
+ * 核心模块同尺寸（用描边区分，ADR-0027 的「大块常显」改为「常显」）；框外芯片 132×40（名称 + 「上层 · 入 81」两行），参与者 96×40。
+ */
 export const NODE_SIZE = {
-  module: { w: 208, h: 76 },
-  /** ADR-0027：普通层次的核心模块大块常显 */
-  core: { w: 248, h: 96 },
+  module: { w: 76, h: 32 },
+  /** ADR-0027：普通层次的核心模块常显（与普通模块同尺寸，描边区分） */
+  core: { w: 76, h: 32 },
   /** O8：普通层次的「+N 个其他模块」占位 */
-  more: { w: 208, h: 48 },
-  /** L58：框外芯片，按最长文字「下层 · 出 6 + 本体出 2」估宽（线 F 的芯片内容） */
-  boundary: { w: 196, h: 48 },
-  actor: { w: 160, h: 52 },
+  more: { w: 62, h: 32 },
+  /** L58：框外芯片（原型：上层 180、下层 124、同层 110，取中） */
+  boundary: { w: 132, h: 40 },
+  actor: { w: 96, h: 40 },
 }
 
 /** O9：共用件架——架上的紧凑块、块间距、架左侧「共用件」字样的宽度、与上方内容的间距 */
-export const SHELF = { w: 140, h: 30, gap: 8, label: 60, top: 18 }
+export const SHELF = { w: 76, h: 24, gap: 6, label: 44, top: 12 }
 
 /** O13③：核心模块的跨层依赖按对合成一条（束）的 ID */
 export const chipBundleId = (from: string, to: string) => `chip:bundle:${from}->${to}`

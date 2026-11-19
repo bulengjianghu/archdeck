@@ -50,7 +50,18 @@ export interface NodeData {
    */
   chip?: { side?: 'above' | 'same' | 'below'; inbound?: number; outbound?: number; bodyIn?: number; bodyOut?: number }
   /** 带（层）专用 */
-  band?: { abstraction?: string; asks?: string; admits?: string; mayDependOn: string[]; hiddenCount: number; status?: LayerStatus; inner?: number }
+  /** 带：members 为这条带里的模块数（露出的、折叠的与共用件，原型「5 个模块」）；root 为根层的带（带名一行在上沿，原型 13 号） */
+  band?: {
+    abstraction?: string
+    asks?: string
+    admits?: string
+    mayDependOn: string[]
+    hiddenCount: number
+    status?: LayerStatus
+    inner?: number
+    members?: number
+    root?: boolean
+  }
   /** +N 占位块 */
   hiddenCount?: number
   /** O6：带内 +N 临时展开后，展开出来的模块数（占位块变为「收起」） */

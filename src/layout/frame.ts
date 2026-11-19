@@ -4,8 +4,10 @@
 import { SHELF, type Box } from './geometry'
 
 /** 父模块虚线框的内边距：到内部节点 / 到走线（px），与 elk.spacing.nodeNode 同量级 */
-export const FRAME_PAD = 28
-export const FRAME_EDGE_PAD = 12
+export const FRAME_PAD = 20
+export const FRAME_EDGE_PAD = 8
+/** 框标题（12 px 粗体）写在框内左上，上沿多留的高度（原型 1 号框上沿到第一条带 34 = 16 + 18） */
+export const FRAME_TITLE = 18
 
 /** O9：一行至少放这么多共用件（框太窄时加宽框，不让架竖成一列） */
 const SHELF_MIN_PER_ROW = 4

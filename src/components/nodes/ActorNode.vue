@@ -15,7 +15,7 @@ const ICON = { user: '👤', system: '⇄', time: '⏱' } as const
     <div class="text">
       <div class="name">{{ data.name }}</div>
       <div class="kind">
-        外部参与者 · {{ ACTOR_KIND_LABELS[data.actorKind ?? 'system']
+        参与者 · {{ ACTOR_KIND_LABELS[data.actorKind ?? 'system']
         }}<template v-if="data.chip && chipCounts(data.chip)">
           · <b data-testid="actor-counts">{{ chipCounts(data.chip) }}</b></template
         >
@@ -28,12 +28,12 @@ const ICON = { user: '👤', system: '⇄', time: '⏱' } as const
 .actor-node {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 5px;
   width: 100%;
   height: 100%;
-  padding: 6px 12px;
-  border: 1.5px solid var(--actor);
-  border-radius: 26px;
+  padding: 3px 8px;
+  border: 1px solid var(--actor);
+  border-radius: 7px;
   background: var(--actor-soft);
   color: var(--text);
   transition: opacity 0.15s;
@@ -49,7 +49,7 @@ const ICON = { user: '👤', system: '⇄', time: '⏱' } as const
 }
 
 .icon {
-  font-size: 18px;
+  font-size: 13px;
   line-height: 1;
 }
 
@@ -58,15 +58,15 @@ const ICON = { user: '👤', system: '⇄', time: '⏱' } as const
 }
 
 .name {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 11.5px;
+  font-weight: 500;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .kind {
-  font-size: 11px;
+  font-size: 10px;
   color: var(--text-3);
   white-space: nowrap;
   overflow: hidden;

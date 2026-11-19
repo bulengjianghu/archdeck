@@ -13,7 +13,7 @@
  */
 import type { LevelView, ViewEdge } from '@/model'
 import { contentBounds, NODE_SIZE, sizeOf, type Box, type EdgeRoute, type LayoutOptions, type Point, type PositionedView } from './geometry'
-import { FRAME_EDGE_PAD, FRAME_PAD, placeShelf } from './frame'
+import { FRAME_EDGE_PAD, FRAME_PAD, FRAME_TITLE, placeShelf } from './frame'
 import { DEFAULT_BAND_COLUMNS } from './layered'
 import { compassOf, isOutsideEdge, labelSize, outsideRoutes, PARALLEL_GAP, placeOutside, placeRims, sideToward } from './routes'
 import { allocateTracks, placeLabelBoxes } from './routing'
@@ -23,15 +23,15 @@ import { placeTierLabels, tierGeometry, type LayoutTiers } from './tiers'
 /** 行引擎的间距（px） */
 export const ROW = {
   /** 同一排相邻两块之间（竖巷） */
-  colGap: 56,
+  colGap: 16,
   /** 两排之间的最小空隙 */
-  minGap: 72,
+  minGap: 40,
   /** 第一排之上、最后一排之下（框内留白，有横段时撑开） */
   edgeGap: 8,
-  /** 空隙里的轨距：放得下 ×N 标签（高 18）上下错开 */
-  track: 16,
+  /** 空隙里的轨距：放得下 ×N 标签（高 16）上下错开 */
+  track: 12,
   /** 最外一条轨道到节点边的距离：箭头与拐角圆角的直段 */
-  trackPad: 26,
+  trackPad: 14,
   /** 竖巷里多条竖段的间距 */
   alley: PARALLEL_GAP,
 }
@@ -60,20 +60,24 @@ export function layoutRows(view: LevelView, tiers: LayoutTiers | null, opts: Lay
   const lines: string[][] = rows.flatMap(r =>
     Array.from({ length: Math.ceil(r.members.length / perRow) }, (_, k) => r.members.slice(k * perRow, (k + 1) * perRow)),
   )
-  const colW = Math.max(NODE_SIZE.module.w, ...view.nodes.filter(n => lines.some(l => l.includes(n.id))).map(n => sizeOf(n).w))
-  const pitch = colW + ROW.colGap
-  const gridW = Math.max(1, ...lines.map(l => l.length)) * pitch - ROW.colGap
+  // 第二十六轮「密度」：块缺省 76 宽（原型 12a 号）；连到它的线多时按端口数加宽，一侧的端口间距不小于 PARALLEL_GAP（只由视图决定）
+  const degree = new Map<string, number>()
+  for (const e of view.edges) for (const id of [e.from, e.to]) degree.set(id, (degree.get(id) ?? 0) + 1)
+  const widthOf = (id: string) => Math.max(sizeOf(nodeOf.get(id)!).w, (Math.ceil((degree.get(id) ?? 0) * 0.6) - 1) * PARALLEL_GAP + 24)
+  const lineW = (l: readonly string[]) => l.reduce((n, id) => n + widthOf(id), 0) + ROW.colGap * Math.max(0, l.length - 1)
+  const gridW = Math.max(1, ...lines.map(lineW))
   const lineOf = new Map<string, number>()
   const xOf = new Map<string, number>()
-  lines.forEach((l, i) =>
-    l.forEach((id, k) => {
+  lines.forEach((l, i) => {
+    let x = (gridW - lineW(l)) / 2
+    for (const id of l) {
       lineOf.set(id, i)
-      const w = sizeOf(nodeOf.get(id)!).w
-      xOf.set(id, (gridW - (l.length * pitch - ROW.colGap)) / 2 + k * pitch + (colW - w) / 2)
-    }),
-  )
+      xOf.set(id, x)
+      x += widthOf(id) + ROW.colGap
+    }
+  })
   const lineH = lines.map(l => Math.max(...l.map(id => sizeOf(nodeOf.get(id)!).h)))
-  const box0 = (id: string) => ({ x: xOf.get(id)!, w: sizeOf(nodeOf.get(id)!).w, h: sizeOf(nodeOf.get(id)!).h })
+  const box0 = (id: string) => ({ x: xOf.get(id)!, w: widthOf(id), h: sizeOf(nodeOf.get(id)!).h })
 
   // ── 内部边与端口所在的边 ──
   const inner = view.edges.filter(e => lineOf.has(e.from) && lineOf.has(e.to) && e.from !== e.to).sort(byId)
@@ -313,8 +317,9 @@ export function layoutRows(view: LevelView, tiers: LayoutTiers | null, opts: Lay
   ]
   const x1 = boxes.length ? Math.min(...boxes.map(b => b.x1)) : 0
   const y1 = boxes.length ? Math.min(...boxes.map(b => b.y1)) : 0
+  // 框标题写在框内左上（原型 1、12a 号）：上沿多留一条标题带
   const parentFrame = boxes.length
-    ? { x: x1, y: y1, w: Math.max(...boxes.map(b => b.x2)) - x1, h: Math.max(...boxes.map(b => b.y2)) - y1 }
+    ? { x: x1, y: y1 - FRAME_TITLE, w: Math.max(...boxes.map(b => b.x2)) - x1, h: Math.max(...boxes.map(b => b.y2)) - y1 + FRAME_TITLE }
     : { x: 0, y: 0, w: NODE_SIZE.module.w, h: NODE_SIZE.module.h }
   const shelved = placeShelf(view.shelf ?? [], nodes, parentFrame)
   const rimmed = placeRims(view, nodes, shelved.frame)

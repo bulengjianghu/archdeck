@@ -11,7 +11,7 @@ import { ARRIVE, BusyLines, allocateTracks, clampStub, detour, frameLines, place
 
 export const isActorNode = (view: LevelView, id: string) => view.nodes.some(n => n.id === id && n.role === 'actor')
 export const hasActors = (view: LevelView) => view.nodes.some(n => n.role === 'actor')
-export const ACTOR_GAP = 72
+export const ACTOR_GAP = 40
 
 /**
  * 参与者排布（A7，第二十六轮修订 ADR-0081）：参与者与外部系统、时间一律在系统框左侧一列（离系统框 sideGap），「用户在上方」作废；
@@ -29,7 +29,7 @@ export function placeActors(view: LevelView, nodes: Map<string, Box>, frame: Box
     return vs.length ? vs.reduce((a, b) => a + b, 0) / vs.length : frame.y + frame.h / 2
   }
   const { w, h } = NODE_SIZE.actor
-  const gap = 20
+  const gap = 10
   const list = [...actors].sort((a, b) => anchor(a.id) - anchor(b.id))
   let y = frame.y + frame.h / 2 - (list.length * h + (list.length - 1) * gap) / 2
   for (const a of list) {
@@ -76,7 +76,7 @@ export const mechTags = (mechs: ViewEdge['mechs'], total: number): TagPart[] =>
 export function labelSize(e: ViewEdge): { w: number; h: number } | null {
   const n = e.relationIds.length
   const pill = composePill(edgeLabel(e), [...mechTags(e.mechs, n), e.mode === 'mixed' && { tag: '混合' }])
-  return pill.segments.length ? { w: pillWidth(pill.segments), h: 18 } : null
+  return pill.segments.length ? { w: pillWidth(pill.segments), h: 16 } : null
 }
 
 /** L10：线宽档位——聚合条数 1 / 2–4 / ≥5 */
@@ -94,7 +94,7 @@ export function nearPoints(p: Point, pts: readonly Point[], pad: number): boolea
   return p.x >= Math.min(...xs) - pad && p.x <= Math.max(...xs) + pad && p.y >= Math.min(...ys) - pad && p.y <= Math.max(...ys) + pad
 }
 /** elk 标签槽的最小尺寸：放得下「?」或「×N」 */
-export const LABEL_SLOT = { w: 24, h: 18 }
+export const LABEL_SLOT = { w: 24, h: 16 }
 
 /**
  * L10：同一对节点之间（不论方向）的多条边按序号对称错开，序号按边在视图中的顺序；只有一条的为 0。
@@ -158,8 +158,8 @@ export function isBoundaryEdge(e: ViewEdge): boolean {
 // ── 框外的元素：方位表示角色（A7、L4）──────────────────────────
 
 /** 父模块框到边界节点行（放得下进边界节点的 ARRIVE 短桩与错开量）；边界节点行到系统框（px） */
-export const BOUNDARY_GAP = 72
-export const SYSTEM_PAD = 44
+export const BOUNDARY_GAP = 40
+export const SYSTEM_PAD = 16
 
 /**
  * 方位（A7、L4，第二十六轮 L58 修订，ADR-0081）：框外芯片按层序——上层在父模块框上方（top）、同层在右（right）、下层在下（bottom）；
@@ -186,7 +186,7 @@ export function compassOf(n: { role?: string; actorKind?: string; rim?: string }
 }
 
 /** L14：边界角色节点之间、框线上的间距（px） */
-export const RIM_GAP = 32
+export const RIM_GAP = 12
 
 /**
  * L14：普通层次的边界角色压在父模块框线上——port 一行横跨上边（中心在框线上），adapter 一列横跨左边；按所连节点的位置排序以减少交叉。
@@ -242,7 +242,7 @@ export function placeOutside(view: LevelView, nodes: Map<string, Box>, parentFra
   let frame = parentFrame
   if (bs.length) {
     const { w, h } = NODE_SIZE.boundary
-    const gap = 20
+    const gap = 10
     let hull = parentFrame
     const row = (list: typeof bs, y: number) => {
       const rowW = list.length * w + (list.length - 1) * gap
@@ -436,10 +436,10 @@ export function outsideRoutes(
       return r?.label && size && !isOutsideEdge(pv.view, e) ? [{ x: r.label.x - size.w / 2, y: r.label.y - size.h / 2, ...size }] : []
     }),
     // L44：先走好的那组线的标签（按 ×N 估宽）
-    ...[...(after ?? [])].flatMap(([, r]) => (r.label ? [{ x: r.label.x - 12, y: r.label.y - 9, w: 24, h: 18 }] : [])),
+    ...[...(after ?? [])].flatMap(([, r]) => (r.label ? [{ x: r.label.x - 12, y: r.label.y - 8, w: 24, h: 16 }] : [])),
   ]
   const labels = placeLabelBoxes(
-    [...tracks].map(([id, points]) => ({ id, points, size: sizes?.get(id) ?? labelSize(byId.get(id)!) ?? { w: 24, h: 18 } })),
+    [...tracks].map(([id, points]) => ({ id, points, size: sizes?.get(id) ?? labelSize(byId.get(id)!) ?? { w: 24, h: 16 } })),
     { obstacles: [...pv.nodes.values(), ...innerLabels, ...texts] },
   )
   const result = new Map([...tracks].map(([id, points]) => [id, { points, label: labels.get(id)! }]))

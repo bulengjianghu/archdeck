@@ -3,6 +3,7 @@ import { loadModel, projectLevel } from '../../src/model'
 import type { Box } from '../../src/layout/geometry'
 import {
   BAND,
+  ROOT_BAND,
   bandColumnsFor,
   PARALLEL_GAP,
   cacheKey,
@@ -35,12 +36,15 @@ describe('layoutLayered · 分层总览', () => {
   const view = projectLevel(index, 'sys')
   const pv = layoutLayered(view)
 
-  it('O7：带宽按画布宽度铺开——列数随宽度增加，至少 3、至多 maxColumns；缓存按列数区分', () => {
+  it('O7（第二十六轮「密度」修订）：列数随画布宽度，至少 3、至多 maxColumns，只决定每行放几个；带宽随内容（不按画布铺满）；缓存按列数区分', () => {
     expect(bandColumnsFor(400)).toBe(3)
     expect(bandColumnsFor(10_000)).toBe(BAND.maxColumns)
-    const narrow = layoutLayered(view, { bandColumns: 3 }).nodes.get('infra')!.w
-    const wide = layoutLayered(view, { bandColumns: 8 }).nodes.get('infra')!.w
-    expect(wide).toBeGreaterThan(narrow)
+    // 原型 1 号：760 px 宽的画布（减去框留白与两侧栏）一行放 6 块，DeskState 的 5 块一行放下
+    expect(bandColumnsFor(760)).toBe(6)
+    const narrow = layoutLayered(view, { bandColumns: 3 }).nodes.get('infra')!
+    const wide = layoutLayered(view, { bandColumns: 8 }).nodes.get('infra')!
+    expect(wide.w).toBeGreaterThanOrEqual(narrow.w)
+    expect(wide.h).toBeLessThanOrEqual(narrow.h)
     expect(cacheKey(view, { bandColumns: 3 })).not.toBe(cacheKey(view, { bandColumns: 8 }))
   })
 
@@ -52,7 +56,8 @@ describe('layoutLayered · 分层总览', () => {
   it('带按层序自上而下排列，等宽且互不重叠', () => {
     const bands = ['infra', 'app', 'domain'].map(id => pv.nodes.get(id)!)
     expect(new Set(bands.map(b => b.w)).size).toBe(1)
-    for (let i = 1; i < bands.length; i++) expect(bands[i].y).toBeGreaterThanOrEqual(bands[i - 1].y + bands[i - 1].h + BAND.gap)
+    // 样例的 sys 是根层：带名一行在上沿的根层带（原型 13 号）
+    for (let i = 1; i < bands.length; i++) expect(bands[i].y).toBeGreaterThanOrEqual(bands[i - 1].y + bands[i - 1].h + ROOT_BAND.gap)
   })
 
   it('核心模块与 +N 占位块落在所属带的中栏内', () => {
@@ -60,9 +65,10 @@ describe('layoutLayered · 分层总览', () => {
       const b = pv.nodes.get(band.layerId)!
       const chips = [...band.coreModuleIds, ...(band.hiddenCount ? [moreChipId(band.layerId)] : [])].map(id => pv.nodes.get(id)!)
       for (const c of chips) {
-        expect(c.x).toBeGreaterThanOrEqual(BAND.left)
-        expect(c.x + c.w).toBeLessThanOrEqual(b.w - BAND.right)
-        expect(c.y).toBeGreaterThanOrEqual(b.y)
+        expect(c.x).toBeGreaterThanOrEqual(ROOT_BAND.left)
+        expect(c.x + c.w).toBeLessThanOrEqual(b.w - ROOT_BAND.right)
+        // 根层：块在带名一行之下
+        expect(c.y).toBeGreaterThanOrEqual(b.y + ROOT_BAND.head)
         expect(c.y + c.h).toBeLessThanOrEqual(b.y + b.h)
       }
     }
@@ -513,7 +519,7 @@ describe('第十二轮 G1、G2、W（ADR-0039）', () => {
     const tall = layoutLayered({ ...base, coreEdges: [...(base.coreEdges ?? []), ...many] })
     const flat = layoutLayered(base)
     const gapOf = (p: ReturnType<typeof layoutLayered>) => p.nodes.get('app')!.y - (p.nodes.get('infra')!.y + p.nodes.get('infra')!.h)
-    expect(gapOf(flat)).toBeGreaterThanOrEqual(BAND.gap)
+    expect(gapOf(flat)).toBeGreaterThanOrEqual(ROOT_BAND.gap)
     expect(gapOf(tall)).toBeGreaterThan(gapOf(flat))
     // 同时画出的（有共同端点的）横段互相离开至少一个轨距
     const ys = many.filter(e => e.from === 'infra.framework').map(e => tall.coreEdges.get(e.id)!.points[1].y)

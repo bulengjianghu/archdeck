@@ -408,8 +408,9 @@ function fitNow(only?: ReadonlySet<string>): boolean {
   if (!pv || width <= 0 || height === 0) return false
   const b = contentBounds(pv, only ?? visibleIds.value ?? undefined)
   if (!b) return false
-  const pad = 0.08
-  const zoom = Math.min(1.2, (width * (1 - 2 * pad)) / b.w, (height * (1 - 2 * pad)) / b.h)
+  // 第二十六轮「密度」（线 A）：四周留 24 px（原型），缩放上限 1——小层次不放大成巨块、居中即可
+  const pad = 24
+  const zoom = Math.min(1, (width - 2 * pad) / b.w, (height - 2 * pad) / b.h)
   void setViewport({ x: (width - b.w * zoom) / 2 - b.x * zoom, y: (height - b.h * zoom) / 2 - b.y * zoom, zoom })
   return true
 }

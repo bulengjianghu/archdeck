@@ -15,37 +15,38 @@ defineProps<{ data: NodeData }>()
 </template>
 
 <style scoped>
+/* 第二十六轮「密度」（原型 1、13 号）：框实线细边、圆角 11、近白底，标题 12 px 粗体写在框内左上 */
 .frame-node {
   width: 100%;
   height: 100%;
-  border: 1.5px dashed var(--border-strong);
-  border-radius: 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: 11px;
+  background: var(--surface);
   pointer-events: none;
 }
 
-.label,
+.label {
+  position: absolute;
+  top: 8px;
+  left: 14px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+}
+
 .counts {
   position: absolute;
-  top: -10px;
-  padding: 0 6px;
-  font-size: 11px;
+  top: 9px;
+  right: 14px;
+  font-size: 10px;
   color: var(--text-3);
-  background: var(--bg);
-}
-
-.label {
-  left: 16px;
-}
-
-.counts {
-  right: 16px;
 }
 
 .shelf-label {
   position: absolute;
-  left: 28px;
+  left: 18px;
   transform: translateY(-50%);
-  font-size: 11px;
+  font-size: 10px;
   color: var(--text-3);
 }
 </style>

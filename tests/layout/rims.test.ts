@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { loadModel, projectLevel } from '../../src/model'
-import { BAND, LAYOUT_VERSION, compassOf, edgeRoute, isOutsideEdge, layoutLayered, layoutView, rowsFor } from '../../src/layout/layout'
+import { BAND, ROOT_BAND, LAYOUT_VERSION, compassOf, edgeRoute, isOutsideEdge, layoutLayered, layoutView, rowsFor } from '../../src/layout/layout'
 import { sampleFiles } from '../fixtures/sample'
 
 const ZONE = `
@@ -84,8 +84,8 @@ describe('L14 分层总览', () => {
     const z = pv.nodes.get('infra.zone')!
     const mus = pv.nodes.get('infra.mus')!
     expect(z.y + z.h / 2).toBeCloseTo(band.y)
-    // 紧贴带左侧的标题栏（BAND.left），在所有核心模块之左（外部系统一侧，A7）
-    expect(mus.x).toBeCloseTo(band.x + BAND.left + BAND.chipGap / 2)
+    // 紧贴带的左沿（根层的带没有左侧标签列，ROOT_BAND.left），在所有核心模块之左（外部系统一侧，A7）
+    expect(mus.x).toBeCloseTo(band.x + ROOT_BAND.left + BAND.chipGap / 2)
     expect(mus.x + mus.w).toBeLessThan(Math.min(...['infra.player', 'infra.framework'].map(id => pv.nodes.get(id)!.x)))
     expect(mus.w).toBe(BAND.chip.w)
     // 核心模块在 port 之下

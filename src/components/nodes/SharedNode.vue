@@ -30,8 +30,8 @@ defineProps<{ data: NodeData }>()
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 0 8px;
-  font-size: 12px;
+  padding: 0 6px;
+  font-size: 10.5px;
   background: var(--surface-2, var(--surface));
   border: 1px solid var(--border);
   border-radius: 6px;
