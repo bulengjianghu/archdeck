@@ -26,7 +26,7 @@ import { useDesk } from '@/state/inject'
 import { pairKey, targetsOf, type Selection } from '@/state/transition'
 import { RELATION_TYPES } from '@/model'
 import { contentBounds, layerStatusOf, type PositionedView } from '@/layout/layout'
-import { canvasScene, contrastLines, withEdgeHover, type NodeData, type RouteEdgeData, type StructureInput } from '@/layout/canvas'
+import { canvasScene, withEdgeHover, type NodeData, type RouteEdgeData, type StructureInput } from '@/layout/canvas'
 import { edgeOfRelations } from './panel/surfaceFocus'
 import { useStage } from './stage/useStageDisplay'
 import LayerStatus from './nodes/LayerStatus.vue'
@@ -107,11 +107,9 @@ const carrier = computed(() => {
 const contrast = computed(() => {
   const c = desk.facts.contrast.value
   const r = desk.facts.report.value
-  const v = positioned.value?.view
-  const idx = desk.index.value
-  if (lens.value !== 'contrast' || desk.playing.value || !c || !r || !v || !idx) return null
+  if (lens.value !== 'contrast' || desk.playing.value || !c || !r) return null
   const p = structurePrefs.prefs.value
-  return { lines: contrastLines(idx, v, c, r), weak: { module: p.weakModule, external: p.weakExternal } }
+  return { result: c, report: r, weak: { module: p.weakModule, external: p.weakExternal } }
 })
 
 /** L36：分层总览的带（声明的层）的状态记号——按层模块的确认状态（Z3） */
@@ -155,6 +153,8 @@ function hoverTargetOfEdge(edge: Edge<RouteEdgeData>): Selection | null {
   const ends = d.dep ?? d.overlay ?? d.assembly
   if (ends) return { kind: 'dep', id: `${ends.fromModule}->${ends.toModule}` }
   const e = d.edge
+  // 原型 1 号：带到带合成的一束——这一对带（b:）
+  if (e.id.startsWith('pair:')) return { kind: 'pair', id: e.id.slice('pair:'.length) }
   const part = e.id.includes('#to:')
   if (e.kind === 'direct' || (part && e.relationIds.length === 1) || d.temp === 'carried') return { kind: 'relation', id: e.relationIds[0] }
   return { kind: 'edge', id: part ? e.id.replace(/#to:.*$/, '') : e.id }
@@ -192,6 +192,7 @@ function edgeOfHover(h: Selection | null): string | null {
     }
     case 'edge':
     case 'pair': {
+      if (h.kind === 'pair' && edges.some(e => e.id === `pair:${h.id}`)) return `pair:${h.id}`
       const v = positioned.value?.view
       const want = new Set(v ? targetsOf(h, v).edges : [])
       return edges.find(e => want.has(e.id) || want.has(e.id.replace(/#to:.*$/, '')))?.id ?? null
@@ -347,6 +348,8 @@ function onEdgeClick({ edge }: { edge: Edge<RouteEdgeData> }) {
   const a = edge.data!.assembly
   if (a) return desk.select({ kind: 'dep', id: `${a.fromModule}->${a.toModule}` })
   const e = edge.data!.edge
+  // 原型 1 号：带到带合成的一束——选中这一对带（b:，束面板按种类、按条展开）
+  if (e.id.startsWith('pair:')) return desk.select({ kind: 'pair', id: e.id.slice('pair:'.length) })
   // D7：散开到元素的一段——一条关系即选中它，几条即选中原视图边
   const part = e.id.includes('#to:')
   if (e.kind === 'direct' || (part && e.relationIds.length === 1)) desk.select({ kind: 'relation', id: e.relationIds[0] })

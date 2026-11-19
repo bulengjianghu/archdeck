@@ -37,12 +37,6 @@ export interface PositionedView {
   shelf?: Box
   /** 系统框：有边界节点或参与者时给出，包住父模块框与边界节点行；参与者在它之外（A7、L4） */
   frame?: Box
-  /** C6、L20a②：展开表面的节点 → 端口点（名字与位置，按入边一侧的顺序；dots.ts 在收起态的节点上排出）；没有展开时不给 */
-  elements?: Map<string, { name: string; x: number; y: number }[]>
-  /** C6：展开节点端口封顶后没画成端口的元素数（「+N 个元素」） */
-  elementsMore?: Map<string, number>
-  /** C6：本布局里被散开为元素级边的束（ID）；没有展开时不给 */
-  spread?: ReadonlySet<string>
   /** L28、L29：普通层次按依赖分层时的层带与环组框；没有分层时不给 */
   tiers?: TierGeometry
 }

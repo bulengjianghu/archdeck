@@ -8,7 +8,7 @@ import type { RouteEdgeData } from '@/layout/canvas'
 
 /** 决定一条线怎么画的字段；RouteEdgeData 直接满足它，图例只给需要的几个 */
 export type StrokeLook = Partial<
-  Pick<RouteEdgeData, 'temp' | 'violated' | 'play' | 'muted' | 'dim' | 'weight' | 'factState' | 'lens' | 'contrastDep' | 'future'>
+  Pick<RouteEdgeData, 'temp' | 'violated' | 'play' | 'muted' | 'dim' | 'weight' | 'factState' | 'lens' | 'contrastDep' | 'future' | 'mixedKinds'>
 > & {
   type?: RelationType
 }
@@ -45,14 +45,15 @@ export const PREVIEW_OPACITY = 0.6
 /** L18（ADR-0035）：这条线是依赖（虚线）——代码依赖线（对照态的依赖差异线 V22）、组装叠加（O12）、承载链（V23）；其余线都是交互（实线） */
 export const isDependencyLine = (d: Pick<StrokeLook, 'temp'>): boolean => d.temp === 'code' || d.temp === 'assembly' || d.temp === 'chain'
 /**
- * 箭头（L10：实心 = 同步，空心「V」= 异步）：大小随线宽档走，14 / 16 / 18 px；
+ * 箭头（L10：实心 = 同步，空心「V」= 异步）：大小随线宽档走，10 / 11 / 12 px（第二十六轮照原型收紧）；
  * 形状画在 10×10 的 viewBox 里，底边在 x = 1、尖端在 x = 9，标记的参考点在底边中点——线回缩一个箭头深度后接在底边上，尖端落在原终点。
  */
 export type ArrowKind = 'closed' | 'open'
 export const ARROW_PATH: Record<ArrowKind, string> = { closed: 'M1,1 L9,5 L1,9 Z', open: 'M1,1 L9,5 L1,9' }
-export const arrowSize = (weight: 1 | 2 | 3 = 1): number => 12 + weight * 2
+/** 第二十六轮（ADR-0087，A-03）：照原型 1:1 的尺寸——箭头宽约 10 px（原型 `M347 229 L352 220 L357 229`），三档 10 / 11 / 12 */
+export const arrowSize = (weight: 1 | 2 | 3 = 1): number => 9 + weight
 /** L20②（ADR-0036 返工）：接到端口点的一端的记号尺寸——比最细一档小，宽 8px，点距压到 9px 时 16 个并排也互不压住 */
-export const DOT_ARROW = 10
+export const DOT_ARROW = 8
 /** 尖端到底边的距离（px） */
 export const arrowDepth = (size: number): number => (size * 8) / 10
 
@@ -83,6 +84,8 @@ export function strokeColor(d: CoupleLook): string {
   if (d.temp === 'unmodeled') return 'var(--danger)'
   if (d.play === 'preview') return 'var(--warning)'
   if (d.muted) return 'var(--text-3)'
+  // 原型 1 号：带到带的一束种类不止一种——混合灰
+  if (d.mixedKinds) return 'var(--edge-mixed, #7d8794)'
   return `var(--rel-${d.type ?? 'calls'})`
 }
 

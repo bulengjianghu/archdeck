@@ -91,8 +91,10 @@ function mechPartsOf(ctx: SceneContext, e: ViewEdge, total: number): TagPart[] {
 
 /** K22、L26（ADR-0041）：边上向上又不是控制反转的关系（交互朝上、又没有任何机制）；结构视角不标 */
 const upwardOf = (ctx: SceneContext, e: ViewEdge): string[] => {
-  const ids = ctx.structure ? undefined : ctx.input.upward?.get(e.id)
-  return ids ? e.relationIds.filter(id => ids.includes(id)) : []
+  const parts = ctx.bands?.merged.get(e.id) ?? [e.id]
+  if (ctx.structure || !ctx.input.upward) return []
+  const ids = parts.flatMap(p => ctx.input.upward?.get(p) ?? [])
+  return e.relationIds.filter(id => ids.includes(id))
 }
 
 /** L26⑤：被「+k」收起的标签逐条列出——机制列带它的关系，其余写标签与条数 */
@@ -278,6 +280,7 @@ function makeEdge(ctx: SceneContext, e: ViewEdge, route0: EdgeRoute | undefined,
       ...(label ? { pill: true } : {}),
       ...(pill?.segments.some(x => x.warn) || lensC?.tones?.some(t => t.tone !== 'plain') ? { warn: true } : {}),
       ...(lensC ?? {}),
+      ...(ctx.bands?.mixedKinds.has(e.id) ? { mixedKinds: true as const } : {}),
       factState: state,
       arrow: arrowOf(e),
       weight: edgeWeight(e),

@@ -204,7 +204,7 @@ const FACT: Record<(typeof PROJECTS)[number], Counts> = {
  */
 const CONTRAST: Record<(typeof PROJECTS)[number], Counts> = {
   'h5p-arch-desk': { overlap: 7, arrows: 0, crossNode: 0, labels: 2, hug: 12, onFrame: 0 },
-  h5player: { overlap: 1, arrows: 0, crossNode: 0, labels: 14, hug: 1, onFrame: 0 },
+  h5player: { overlap: 1, arrows: 0, crossNode: 0, labels: 13, hug: 1, onFrame: 0 },
   'media-web-player': { overlap: 1, arrows: 0, crossNode: 1, labels: 0, hug: 1, onFrame: 0 },
 }
 

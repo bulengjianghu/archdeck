@@ -6,7 +6,7 @@ import { nextTick } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { createDeskState, type SourceFetcher } from '../../src/state/useDeskState'
 import type { PositionedView } from '../../src/layout/layout'
-import { canvasScene, contrastLines, type CanvasInput } from '../../src/layout/canvas'
+import { canvasScene, type CanvasInput } from '../../src/layout/canvas'
 import { targetsOf } from '../../src/state/transition'
 import type { ExportedSymbol, FactsPayload, FileDep, SourcePayload } from '../../src/model'
 
@@ -192,7 +192,7 @@ export async function sceneOf(desk: Desk, prefs: Partial<Prefs> = {}, extra: Par
     lens,
     contrast:
       lens === 'contrast' && c && f.report.value && positioned && desk.index.value
-        ? { lines: contrastLines(desk.index.value, positioned.view, c, f.report.value), weak: { module: false, external: false } }
+        ? { result: c, report: f.report.value, weak: { module: false, external: false } }
         : null,
     depCarries: lens === 'claim' ? null : (c?.deps ?? null),
     pair: sel?.kind === 'pair' ? sel.id : null,

@@ -1,0 +1,82 @@
+/**
+ * 带到带的一束（ADR-0087 V21⑫，原型 1 号；协调者 2026-11-19）：声明了分层的层（分层总览），带到带每个方向画一束——
+ * 按种类各一条的视图边（L5）在画布上合成一条：条数相加（×N），关系、机制、同步 / 异步照合；种类不止一种时线色为混合灰。
+ * 合成的这一束 ID 是 `pair:<from>=><to>`，选中键是 b:（两端是带节点）；面板（束面板）按种类、按条展开。
+ * 依赖深度的行不聚合（Q2，那是模块对模块的线）；回放中不合（舞台的落点按原视图边）。纯函数，只在画布场景里用，不改投影与布局。
+ */
+import type { PositionedView } from '../layout'
+import type { ViewEdge } from '@/model'
+
+export const PAIR_EDGE = 'pair:'
+export const pairEdgeId = (from: string, to: string) => `${PAIR_EDGE}${from}=>${to}`
+
+export interface BandMerge {
+  pv: PositionedView
+  /** 合成的束 ID → 它合了哪些视图边 */
+  merged: Map<string, string[]>
+  /** 原视图边 ID → 合进的束 ID */
+  into: Map<string, string>
+  /** 种类不止一种的束 */
+  mixedKinds: Set<string>
+}
+
+const memo = new WeakMap<PositionedView, BandMerge>()
+
+export function mergeBandEdges(pv: PositionedView): BandMerge {
+  const hit = memo.get(pv)
+  if (hit) return hit
+  const view = pv.view
+  const empty: BandMerge = { pv, merged: new Map(), into: new Map(), mixedKinds: new Set() }
+  if (view.mode !== 'layered') {
+    memo.set(pv, empty)
+    return empty
+  }
+  const layers = new Set(view.nodes.filter(n => n.role === 'layer').map(n => n.id))
+  const groups = new Map<string, ViewEdge[]>()
+  for (const e of view.edges) {
+    if (!layers.has(e.from) || !layers.has(e.to)) continue
+    const k = `${e.from}=>${e.to}`
+    groups.set(k, [...(groups.get(k) ?? []), e])
+  }
+  const merged = new Map<string, string[]>()
+  const into = new Map<string, string>()
+  const mixedKinds = new Set<string>()
+  const replace = new Map<string, ViewEdge>()
+  const routes = new Map(pv.edges)
+  for (const [, list] of groups) {
+    if (list.length < 2) continue
+    const first = list[0]
+    const id = pairEdgeId(first.from, first.to)
+    const modes = new Set(list.map(e => e.mode))
+    const mechs: NonNullable<ViewEdge['mechs']> = {}
+    for (const e of list) for (const [m, n] of Object.entries(e.mechs ?? {})) mechs[m as keyof typeof mechs] = (mechs[m as keyof typeof mechs] ?? 0) + (n ?? 0)
+    const edge: ViewEdge = {
+      id,
+      kind: 'aggregate',
+      from: first.from,
+      to: first.to,
+      type: first.type,
+      relationIds: list.flatMap(e => e.relationIds),
+      mode: modes.size === 1 ? first.mode : 'mixed',
+      ...(Object.keys(mechs).length ? { mechs } : {}),
+    }
+    if (new Set(list.map(e => e.type)).size > 1) mixedKinds.add(id)
+    merged.set(
+      id,
+      list.map(e => e.id),
+    )
+    for (const e of list) into.set(e.id, id)
+    replace.set(first.id, edge)
+    // 走线取这一组里布局给的第一条（布局按种类各排了一条，合成后只画一条）
+    const r = list.map(e => pv.edges.get(e.id)).find(Boolean)
+    if (r) routes.set(id, r)
+  }
+  if (!merged.size) {
+    memo.set(pv, empty)
+    return empty
+  }
+  const edges = view.edges.flatMap(e => (replace.has(e.id) ? [replace.get(e.id)!] : into.has(e.id) ? [] : [e]))
+  const out: BandMerge = { pv: { ...pv, view: { ...view, edges }, edges: routes }, merged, into, mixedKinds }
+  memo.set(pv, out)
+  return out
+}

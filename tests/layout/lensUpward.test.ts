@@ -27,8 +27,9 @@ describe('「向上」记号的态（裁决 40）', () => {
     expect(up.find(u => u.relations.includes('rel.inv'))?.inversion ?? true).toBe(true)
     const upward = new Map(up.filter(u => !u.inversion).map(u => [u.edge, u.relations] as const))
     const claim = (await sceneOf(desk, {}, { upward })).scene
-    expect(labelsOn(claim, 'rel.up').join(' ')).toContain('向上')
-    expect(labelsOn(claim, 'rel.inv').join(' ')).not.toContain('向上')
+    // 根层带到带每个方向一束（原型 1 号）：内核 → 界面合成一束，两条里只有没写机制的查询算向上——「向上 1」
+    expect(labelsOn(claim, 'rel.up').join(' ')).toMatch(/向上 1\b/)
+    expect(labelsOn(claim, 'rel.inv').join(' ')).not.toMatch(/向上 2|向上(?! 1)/)
     desk.setLens('contrast')
     await settle(desk)
     const contrast = (await sceneOf(desk, {}, { upward })).scene

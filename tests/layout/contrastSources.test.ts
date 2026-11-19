@@ -92,3 +92,37 @@ describe('A4、A5：承载链与面板同一份判定；未解释的依赖反查
     }
   })
 })
+
+describe('带到带每个方向一束（原型 1 号，ADR-0087）', () => {
+  it('DeskState：同步适配器 → 会话按种类的几条视图边在画布上合成一条（×N、混合灰、选中键 b:），选中合进去的一条视图边时这一束也选中', async () => {
+    const { mergeBandEdges } = await import('../../src/layout/canvas/bands')
+    const { layoutView } = await import('../../src/layout/layout')
+    const { canvasScene } = await import('../../src/layout/canvas')
+    const { s, view } = setup('state.desk')
+    const pv = await layoutView(view, {}, null)
+    const m = mergeBandEdges(pv)
+    const id = 'pair:s:state.desk/sync=>s:state.desk/session'
+    expect(m.merged.get(id)?.length).toBeGreaterThan(1)
+    expect(m.mixedKinds.has(id)).toBe(true)
+    const total = view.edges.filter(e => e.from === 's:state.desk/sync' && e.to === 's:state.desk/session').reduce((n, e) => n + e.relationIds.length, 0)
+    const base = {
+      index: s.index,
+      hover: null,
+      stage: null,
+      scenarioView: null,
+      emphasis: null,
+      participants: new Map(),
+      mode: 'hide' as const,
+      reveal: [],
+      diff: null,
+      fileHits: null,
+      branchPointId: null,
+    }
+    const scene = canvasScene({ ...base, positioned: pv, selection: { kind: 'edge', id: m.merged.get(id)![0] } })
+    const e = scene.edges.find(x => x.id === id)!
+    expect(e.data.label.startsWith(`×${total}`)).toBe(true)
+    expect(e.data.mixedKinds).toBe(true)
+    expect(e.data.selected).toBe(true)
+    expect(scene.edges.filter(x => m.merged.get(id)!.includes(x.id))).toHaveLength(0)
+  })
+})

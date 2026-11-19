@@ -53,6 +53,7 @@ import {
 import { routeMidpoint } from '../../../src/layout/canvas'
 import { bundleItem, depLabel, routeToPoint } from '../../../src/layout/canvas/structure'
 import { contrastLines, contrastSegments, depLineSegments, segmentsText } from '../../../src/layout/canvas/contrast'
+import { mergeBandEdges } from '../../../src/layout/canvas/bands'
 import { composePill, pillWidth } from '../../../src/layout/labels'
 import { mechTags } from '../../../src/layout/routes'
 import { readModelDir } from '../../../vite/readModelDir'
@@ -304,13 +305,19 @@ async function levelScenes({ index, report, carriers }: Project, level: string, 
  */
 function contrastSceneLines(
   index: ModelIndex,
-  view: LevelView,
-  pv: PositionedView,
+  view0: LevelView,
+  pv0: PositionedView,
   report: GovernanceReport,
   carriers: Map<string, Carrier>,
-  up: ReadonlyMap<string, readonly string[]>,
+  up0: ReadonlyMap<string, readonly string[]>,
 ): CheckLine[] {
-  const c = levelContrast(index, view, report, carriers, report.baseline)
+  // 与画布同：分层总览带到带每个方向一束（bands.ts）
+  const bands = mergeBandEdges(pv0)
+  const pv = bands.pv
+  const view = pv.view
+  const up = new Map<string, readonly string[]>([...bands.merged].map(([id, parts]) => [id, parts.flatMap(p => up0.get(p) ?? [])]))
+  for (const [k, v] of up0) if (!up.has(k)) up.set(k, v)
+  const c = levelContrast(index, view0, report, carriers, report.baseline)
   const lines = contrastLines(index, view, c, report)
   const fresh = (id: string) => {
     const x = lines.edges.get(id)

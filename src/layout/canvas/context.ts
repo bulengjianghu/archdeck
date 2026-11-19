@@ -4,7 +4,8 @@ import type { EdgeRoute, PositionedView } from '../layout'
 import { landingId, stageDisplay, type StageDisplay, type StageOverlay } from '../stage'
 import { structureScene, type StructureScene } from './structure'
 import { carrierNodes } from './edges'
-import { contrastDepId, type ContrastLines } from './contrast'
+import { contrastDepId, contrastLines, type ContrastLines } from './contrast'
+import type { BandMerge } from './bands'
 import type { CanvasInput } from './types'
 
 /** 画布场景各部分（节点、关系边、回放叠加、代码事实叠加）共用的派生 */
@@ -47,21 +48,28 @@ export interface SceneContext {
   structure: StructureScene | null
   /** V20–V22（ADR-0087）：对照态的线集合；主张、事实态与回放为 null */
   contrast: ContrastLines | null
+  /** 带到带合成的束（bands.ts）；没有合束为 null */
+  bands: BandMerge | null
 }
 
-export function sceneContext(input: CanvasInput, pv: PositionedView): SceneContext {
+export function sceneContext(input: CanvasInput, pv: PositionedView, bands: BandMerge | null = null): SceneContext {
   const { stage: st, scenarioView: sv } = input
   const layered = pv.view.mode === 'layered'
   // 结构视角：交互图的叠加（代码事实 K9、组装 O12）不画；演化（J5）是共享通道照画
   const { focusIds, hoverFocus } = focusOf(input, pv)
   const structure = !st && input.structure ? structureScene(input, pv, focusIds, hoverFocus) : null
-  const contrast = !st && !structure && input.lens === 'contrast' ? (input.contrast?.lines ?? null) : null
+  const contrast =
+    !st && !structure && input.lens === 'contrast' && input.contrast && input.index
+      ? contrastLines(input.index, pv.view, input.contrast.result, input.contrast.report)
+      : null
   // 对照态：旧的事实叠加（证实标记、违规描边、叠加线，K9）由对照的线集合取代（ADR-0087），只留本层的环（Y4）
   const facts0 = st || structure ? null : (input.facts ?? null)
   const facts = facts0 && contrast ? { ...facts0, edgeFacts: new Map(), unconfirmed: undefined, violatedEdges: new Set<string>(), overlays: [] } : facts0
   const evo = st ? null : (input.evolution ?? null)
   const hoverLanding = hoverLandingOf(input.hover, sv)
   const selectedEdgeIds = selectedEdgesOf(input, pv, facts, evo, contrast)
+  // 合进一束的视图边被选中（e:，如矩阵的格）时，画布上的那一束同样选中
+  for (const id of [...selectedEdgeIds]) if (bands?.into.has(id)) selectedEdgeIds.add(bands.into.get(id)!)
   for (const id of structure?.selected ?? []) selectedEdgeIds.add(id)
   const playEdges = new Set<string>(st?.walked.keys() ?? [])
   for (const p of st?.previews ?? []) if (p.at?.kind === 'edge') playEdges.add(p.at.edgeId)
@@ -102,6 +110,7 @@ export function sceneContext(input: CanvasInput, pv: PositionedView): SceneConte
     routes: new Map(),
     structure,
     contrast,
+    bands,
   }
 }
 

@@ -33,6 +33,7 @@ import {
 import { composeLabel } from './labels'
 import { labelWidth, outsideRoutes, routeOverlay } from './layout'
 import { depLineSegments, segmentsText } from './canvas/contrast'
+import { mergeBandEdges } from './canvas/bands'
 import { moduleNodes, replayNodes } from './canvas/nodes'
 import { tierNodes } from './canvas/tiers'
 import { jumpsOf } from './routing'
@@ -94,7 +95,9 @@ export { JUMP_RADIUS } from './routing'
 
 export function canvasScene(input: CanvasInput): CanvasScene {
   if (!input.positioned) return { nodes: [], edges: [], visibleIds: null }
-  const ctx = sceneContext(input, input.positioned)
+  // 原型 1 号（ADR-0087）：分层总览带到带每个方向一束（回放不合，舞台的落点按原视图边）
+  const bands = input.stage ? null : mergeBandEdges(input.positioned)
+  const ctx = sceneContext(input, bands?.pv ?? input.positioned, bands?.merged.size ? bands : null)
   // L11：画出来的框外边一起走线、分配轨道；边与步骤序号都用分配后的走线
   // L44：聚焦时画出的框外代码依赖叠加线与此刻的框外边一起分轨，标签按实际文字避让（静息态没有，框外边的走线不变）
   const overlays = overlayViewEdges(ctx)
@@ -104,7 +107,7 @@ export function canvasScene(input: CanvasInput): CanvasScene {
       .map(o => [o.id, { w: labelWidth(composeLabel('', overlayTags(o))), h: 18 as number }] as const),
   )
   // 常显的（两端都在本层的）叠加线另行走线（C2 routeOverlay），框外边分轨时只占不动地避开它们
-  const pv = input.positioned
+  const pv = ctx.pv
   const isOut = (o: { from: string; to: string }) => o.from.startsWith('boundary:') || o.to.startsWith('boundary:')
   // V22：对照态的依赖差异线——本层内的另行走线（routeOverlay，按实际标签估宽），框外的与此刻画出来的框外边一起分轨
   const cdeps = (ctx.contrast?.deps ?? []).filter(d => contrastDepShown(ctx, d))

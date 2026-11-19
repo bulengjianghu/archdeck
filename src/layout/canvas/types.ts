@@ -8,6 +8,7 @@ import type {
   ElementEdge,
   ElementKind,
   GovernanceReport,
+  LevelContrast,
   Impact,
   ModuleMetrics,
   StabilityBand,
@@ -31,7 +32,7 @@ import type { StageOverlay, StaticMode, TempLine } from '../stage'
 import type { RestMark } from './marks'
 import type { LayerStatus } from '../tiers'
 import type { PillSegment } from '../layout'
-import type { ContrastLines, ContrastLook, ContrastSegment, WeakDetail } from './contrast'
+import type { ContrastLook, ContrastSegment, WeakDetail } from './contrast'
 
 /** 画布节点的公共数据 */
 export interface NodeData {
@@ -235,6 +236,8 @@ export interface RouteEdgeData {
     | { kind: 'chip'; at: Point; place?: string }
     | { kind: 'third'; box: Box; name: string; role: string }
     | { kind: 'future'; at: Point; steps: { n: number; frameId: string }[] }
+  /** 原型 1 号（ADR-0087）：带到带合成的一束里种类不止一种——线色为混合灰 */
+  mixedKinds?: true
   /** 2-4、裁决 23（ADR-0087）：场景的后续步——这条边上还没走到的步骤；画成淡实线（不用虚线），步号空心 */
   future?: number[]
   /** L15、L16：结构视角的结构边（依赖边）；有它时由 DepEdge 按结构视图的编码画 */
@@ -310,8 +313,8 @@ export interface CanvasInput {
   carrier?: Carrier | null
   /** V17（ADR-0083）：三态；缺省主张。回放中仍按交互画（舞台），对照 / 事实态只多当前步的承载链（裁决 26） */
   lens?: 'claim' | 'contrast' | 'fact'
-  /** V20–V22（ADR-0087）：对照态的线集合（canvas/contrast.ts contrastLines，出自 facts.contrast）与弱承载细分开关；其余态为 null */
-  contrast?: { lines: ContrastLines; weak: WeakDetail } | null
+  /** V20–V22（ADR-0087）：对照态的对照结果（facts.contrast，四处同源）、它用的治理报告与弱承载细分开关；画布场景在（带到带合束后的）视图上算线集合；其余态为 null */
+  contrast?: { result: LevelContrast; report: Pick<GovernanceReport, 'violations' | 'moduleDeps'>; weak: WeakDetail } | null
   /**
    * L22 修订（ADR-0087）：模块依赖 → 承载链命中它的交互（K20，facts.contrast.deps 的 carries）。对照 / 事实态选中一条依赖时按它反查撑着的交互（不是按覆盖关系 K17）
    */
