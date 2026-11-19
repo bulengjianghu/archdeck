@@ -11,7 +11,7 @@
  */
 import { computed, type ComputedRef, type Ref, type ShallowRef } from 'vue'
 import { mechanismOf, type LevelView, type ModelIndex, type ViewEdge } from '@/model'
-import type { ViewState } from '../../transition'
+import { legacyModeOf, type ViewState } from '../../transition'
 import type { FactsDerivations, StructureFilter } from './facts'
 import type { EvolutionDerivations } from './evolution'
 
@@ -40,7 +40,7 @@ export function createLegendPresence(inputs: LegendInputs): LegendPresence {
     if (!v || !idx) return set
     const st = inputs.state.value
     const t = st.toggles
-    const structure = st.mode === 'structure' && !st.playback
+    const structure = legacyModeOf(st) === 'structure' && !st.playback
     const lf = inputs.facts.level.value
     // ── 静息态画出的交互边（边界边聚焦才画，不在内；回放舞台缺省淡显，同一集合）──
     const restEdges = v.edges.filter(e => !boundaryEnd(e))

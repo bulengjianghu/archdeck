@@ -208,19 +208,9 @@ describe('L45：图例行即开关；L47：关着的开关行常列', () => {
     expect(listed()).toContain(absent)
   })
 
-  it('代码事实、组装、时间耦合的开关行在「叠加」一节；单击切换视图状态，关着淡色；开关行后面不写说明（说明在悬停）', async () => {
+  it('组装、时间耦合的开关行在「叠加」一节（代码事实开关随三态撤掉，V17）；单击切换视图状态，关着淡色；开关行后面不写说明（说明在悬停）', async () => {
     const { wrapper, desk } = await open('/')
-    const facts = () => wrapper.find('[data-testid="toggle-facts"]')
-    expect(facts().attributes('aria-checked')).toBe('true')
-    expect(facts().find('.text').text()).toBe('代码事实')
-    expect(facts().attributes('title')).toContain('叠加代码事实')
-    await facts().trigger('click')
-    expect(desk.toggles.showFacts).toBe(false)
-    expect(facts().classes()).toContain('off')
-    // 关着时「叠加」一节里只剩开关行：没有解码行
-    expect(wrapper.find('[aria-label="叠加"] .item.sub').exists()).toBe(false)
-    await facts().trigger('click')
-    expect(desk.toggles.showFacts).toBe(true)
+    expect(wrapper.find('[data-testid="toggle-facts"]').exists()).toBe(false)
 
     const asm = wrapper.find('[data-testid="toggle-assembly"]')
     expect(asm.attributes('aria-checked')).toBe('false')
@@ -323,13 +313,12 @@ describe('L49：「显示 ▾」菜单', () => {
     expect(m.text()).toContain('场景中显示全部节点与关系类型')
   })
 
-  it('交互视角的非默认设置（TB-3）：隐藏的关系类别、代码事实已关（来自图例行的开关）', async () => {
+  it('交互视角的非默认设置（TB-3）：隐藏的关系类别（「代码事实已关」随开关撤掉，V17）', async () => {
     const { wrapper, menu } = await open('/')
     await toggleOf(wrapper, '[data-type="calls"]').trigger('click')
-    await wrapper.find('[data-testid="toggle-facts"]').trigger('click')
     const summary = menu.find('[data-testid="display-summary"]').attributes('data-summary')!
     expect(summary).toContain('隐藏 1 类关系')
-    expect(summary).toContain('代码事实已关')
+    expect(summary).not.toContain('代码事实已关')
   })
 
   it('热度口径：热度关着时只记下、不打开；开着时立即换口径', async () => {
@@ -380,8 +369,8 @@ describe('L49：「显示 ▾」菜单', () => {
 })
 
 describe('L47：环与代码事实的出现集合（ADR-0058：按通道归位）', () => {
-  it('环编号在交互与结构视角都常显（T0 裁决 3）——本层有环时列「↻N」行（交互在代码事实下、结构在「规则」一节），没有环时不列', async () => {
-    for (const url of ['/', '/?v=s']) {
+  it('环编号在对照、事实态常显（T0 裁决 3；V17 过渡：主张态不叠事实）——本层有环时在「规则」一节列「↻N」行，没有环时不列', async () => {
+    for (const url of ['/', '/?v=c', '/?v=s']) {
       const { wrapper } = await open(url)
       expect(wrapper.find('[data-tag="环"]').exists()).toBe(false)
     }
@@ -391,8 +380,8 @@ describe('L47：环与代码事实的出现集合（ADR-0058：按通道归位�
       { from: 'src/domain/m.ts', to: 'src/app/s.ts', via: 'src/app/s.ts', kind: 'value', line: 2, uses: true, invokes: true },
     ]
     for (const [url, sec] of [
-      ['/', '叠加'],
-      ['/?v=s', '规则'],
+      ['/?v=c', '规则'],
+      ['/?v=f', '规则'],
     ] as const) {
       const { wrapper } = await open(url, CYCLE)
       const row = wrapper.find(`[aria-label="${sec}"] [data-tag="环"]`)

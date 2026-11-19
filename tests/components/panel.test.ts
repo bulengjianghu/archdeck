@@ -306,7 +306,7 @@ modules:
     desk.attachRouter(router)
     await desk.init()
     await flushPromises()
-    desk.setToggles({ showFacts: true })
+    desk.setLens('contrast')
     const wrapper = mount(Panel, { global: { provide: { [DESK_STATE as symbol]: desk, panelUnfold: { value: true } }, plugins: [router] } })
     await flushPromises()
     // PC-8：「架构治理」是核对卡的清单（panelUnfold 展开全部）

@@ -14,8 +14,9 @@
  * 悬停端口点或面板「表面」一节的元素行（useSurfaceHover）时落在点上的边与发起方高亮（L20④）；
  * 交互视角选中交互时叠加承载（L22），交互束按接收方表面散开、混合标记（L23）。
  * 开启「演化」时叠加热度角标与时间耦合的波浪线（J5）；单击耦合线即选中它（J7）。
- * 画布角另给「隐藏必留痕」（L45，第十五轮 G13）：关系类型筛选（隐藏 N 类关系）、「只看现状」（目标态 N 个模块已隐藏）、
- * 「代码事实」已关（隐藏 N 处标记）三处计数，单击撤销对应开关；结构视角既有的只引类型 / 值使用 / 已解释三钮不变。
+ * 画布角另给「隐藏必留痕」（L45，第十五轮 G13）：关系类型筛选（隐藏 N 类关系）、「只看现状」（目标态 N 个模块已隐藏）两处计数，
+ * 单击撤销对应开关（「代码事实已关」随事实叠加开关撤掉，三态取代，ADR-0083）；结构视角既有的只引类型 / 值使用 / 已解释三钮不变。
+ * 悬停（V19，ADR-0083）：画布只读统一悬停 desk.hover（树、时序图、视图区、面板与画布自己都写它），经 targetsOf 换成本层的节点与边。
  * 节点右键：「在此设计」（F-10：以该模块为挂载点新建设计，只在当前版本、不能是层）。
  * 画什么由 Layout 的 canvasScene 算出（ADR-0013）；这里只把结果写入 Vue Flow、把交互转成操作、适应画布。
  */
@@ -23,10 +24,11 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { VueFlow, useVueFlow, type Edge, type Node } from '@vue-flow/core'
 import '@vue-flow/core/dist/style.css'
 import { useDesk } from '@/state/inject'
+import { targetsOf, type Selection } from '@/state/transition'
 import { RELATION_TYPES } from '@/model'
 import { contentBounds, layerStatusOf, type PositionedView } from '@/layout/layout'
 import { canvasScene, withEdgeHover, withElementHover, type NodeData, type RouteEdgeData, type StructureInput } from '@/layout/canvas'
-import { edgeOfRelations, useRelationHover, useSurfaceHover } from './panel/surfaceFocus'
+import { edgeOfRelations, useSurfaceHover } from './panel/surfaceFocus'
 import { useStage } from './stage/useStageDisplay'
 import LayerStatus from './nodes/LayerStatus.vue'
 import ModuleNode from './nodes/ModuleNode.vue'
@@ -48,8 +50,6 @@ import { depGloss, routeGloss, withGloss } from './display/gloss'
 import SketchMenu from './sketch/SketchMenu.vue'
 import { canDesignAt, openNewDesign } from './edit/designHere'
 
-/** LY-15：视图里悬停的模块引用在本层的节点（项目视图给）——加 peek 描边，不移动视口 */
-const props = defineProps<{ peek?: string | null }>()
 const desk = useDesk()
 const stageUi = useStage()
 const { setViewport, zoomIn, zoomOut, dimensions, setNodes, setEdges } = useVueFlow('arch-desk')
@@ -124,7 +124,7 @@ const scene = computed(() =>
     positioned: positioned.value,
     index: desk.index.value,
     selection: desk.selection.value,
-    hover: desk.hoverId.value,
+    hover: hoverNode.value,
     stage: stage.value,
     scenarioView: desk.run.scenarioView.value,
     emphasis: desk.run.emphasis.value,
@@ -148,8 +148,6 @@ const scene = computed(() =>
     surfaceInfo: desk.facts.surfaceInfo.value,
   }),
 )
-/** L25：悬停的边（画布局部状态，不进视图状态与 URL）——这条边高亮、提到最上层，两端节点加描边环 */
-const hoverEdge = ref<string | null>(null)
 /** L20④：悬停的端口点（画布或面板「表面」一节）——模块换成本层的视图节点 */
 const surfaceHover = useSurfaceHover()
 const dotHover = computed(() => {
@@ -157,18 +155,14 @@ const dotHover = computed(() => {
   const node = h && positioned.value?.view.nodes.find(n => n.moduleId === h.module && positioned.value?.elements?.has(n.id))
   return node && h ? { node: node.id, element: h.element } : null
 })
-/** PC-5：属性栏悬停的协作行——承载这些关系的边按悬停边的样式高亮（同 L25） */
-const relationHover = useRelationHover()
-const relationEdge = computed(() => edgeOfRelations(scene.value.edges, relationHover.value))
+/** L25、V19：悬停的边——统一悬停对应的那条画布边（这条边高亮、提到最上层，两端节点加描边环） */
+const hoverEdge = computed(() => edgeOfHover(desk.hover.value))
 const hovered = computed(() => {
-  const id = hoverEdge.value ?? relationEdge.value
+  const id = hoverEdge.value
   const e = withEdgeHover(scene.value.nodes, scene.value.edges, id)
   return id ? e : withElementHover(e.nodes, e.edges, dotHover.value)
 })
-const nodes = computed<Node<NodeData>[]>(() => {
-  const p = props.peek
-  return p ? hovered.value.nodes.map(n => (n.id === p ? { ...n, class: `${n.class ?? ''} peek`.trim() } : n)) : hovered.value.nodes
-})
+const nodes = computed<Node<NodeData>[]>(() => hovered.value.nodes)
 /**
  * L50：悬停说明末尾附上这个记号的图例释义（文字与图例行同一份词表，display/gloss）；在这里附、不在边组件里附——
  * 边组件被图例的示意线引用，反过来引用图例会成环。按边对象缓存，悬停时只重算变了的那几条。
@@ -259,22 +253,88 @@ function onEdgeClick({ edge }: { edge: Edge<RouteEdgeData> }) {
   else desk.select({ kind: 'edge', id: part ? e.id.replace(/#to:.*$/, '') : e.id })
 }
 
+// ── V19：统一悬停——画布的鼠标悬停也写 desk.hover；读时经 targetsOf / 边的数据换回本层的节点与画布边 ──
+
+/** 悬停在画布上的节点：模块 / 参与者节点按选中键写 */
 function onNodeEnter({ node }: { node: Node<NodeData> }) {
-  if (node.type === 'core' || node.type === 'module' || node.type === 'shared' || node.type === 'boundary' || node.type === 'actor') desk.setHover(node.id)
+  if (node.type === 'actor') desk.setHover({ kind: 'actor', id: node.data!.moduleId })
+  else if (node.type === 'core' || node.type === 'module' || node.type === 'shared' || node.type === 'boundary')
+    desk.setHover({ kind: 'module', id: node.data!.moduleId })
 }
 
 function onNodeLeave() {
   desk.setHover(null)
 }
 
+/** 画布边 → 它代表的可选中对象（同 onEdgeClick 的落点，不改选中）；临时线、承载段不悬停 */
+function hoverTargetOfEdge(edge: Edge<RouteEdgeData>): Selection | null {
+  const d = edge.data
+  if (!d || d.temp === 'unmodeled' || d.temp === 'carrier-gap' || d.dep?.carrier) return null
+  const ends = d.dep ?? d.overlay ?? d.assembly
+  if (ends) return { kind: 'dep', id: `${ends.fromModule}->${ends.toModule}` }
+  if (d.couple) return { kind: 'couple', id: d.couple.primary }
+  const e = d.edge
+  const part = e.id.includes('#to:')
+  if (e.kind === 'direct' || (part && e.relationIds.length === 1) || d.temp === 'carried') return { kind: 'relation', id: e.relationIds[0] }
+  return { kind: 'edge', id: part ? e.id.replace(/#to:.*$/, '') : e.id }
+}
+/** 悬停的画布边：自己写进统一悬停时记下是哪一条，别处写来的按对象找本层对应的第一条 */
+const ownEdge = ref<{ id: string; target: Selection } | null>(null)
 function onEdgeEnter({ edge }: { edge: Edge<RouteEdgeData> }) {
-  hoverEdge.value = edge.id
+  const target = hoverTargetOfEdge(edge)
+  ownEdge.value = target ? { id: edge.id, target } : null
+  desk.setHover(target)
 }
 function onEdgeLeave({ edge }: { edge: Edge<RouteEdgeData> }) {
-  if (hoverEdge.value === edge.id) hoverEdge.value = null
+  if (ownEdge.value?.id !== edge.id) return
+  ownEdge.value = null
+  desk.setHover(null)
 }
-// 换层次、换视角后旧的悬停不留
-watch([desk.levelVersion, desk.viewpoint, desk.playing], () => (hoverEdge.value = null))
+// 换层次后旧的画布边不留（统一悬停本身由 withLevel 清空）
+watch(desk.levelVersion, () => (ownEdge.value = null))
+const same = (a: Selection | null, b: Selection | null) => a?.kind === b?.kind && a?.id === b?.id
+
+/** V19：统一悬停 → 本层的一条画布边（没有则 null；模块、参与者悬停不对应边，走节点的一跳聚焦） */
+function edgeOfHover(h: Selection | null): string | null {
+  if (!h) return null
+  if (ownEdge.value && same(ownEdge.value.target, h)) return ownEdge.value.id
+  const edges = scene.value.edges
+  switch (h.kind) {
+    case 'relation':
+      return edgeOfRelations(edges, [h.id])
+    case 'dep': {
+      const [from, to] = h.id.split('->')
+      return edges.find(e => [e.data?.dep, e.data?.overlay].some(x => x?.fromModule === from && x?.toModule === to))?.id ?? null
+    }
+    case 'couple':
+      return edges.find(e => e.data?.couple?.primary === h.id)?.id ?? null
+    case 'edge':
+    case 'pair': {
+      const v = positioned.value?.view
+      const want = new Set(v ? targetsOf(h, v).edges : [])
+      return edges.find(e => want.has(e.id) || want.has(e.id.replace(/#to:.*$/, '')))?.id ?? null
+    }
+    default:
+      return null
+  }
+}
+
+/**
+ * V19 → 画布场景的悬停输入（视图节点 ID，或回放中 `step:<帧>`）：模块、参与者取它在本层的节点；
+ * 回放中悬停一条关系（时序图消息、步骤树）取本层路径上第一条落在这条关系上的帧
+ */
+const hoverNode = computed<string | null>(() => {
+  const h = desk.hover.value
+  const v = positioned.value?.view
+  if (!h || !v) return null
+  if (h.kind === 'module' || h.kind === 'actor') return targetsOf(h, v).nodes[0] ?? null
+  const sv = desk.run.scenarioView.value
+  const plan = desk.plan.value
+  if (h.kind === 'relation' && sv && plan) {
+    for (const f of sv.messageOf.keys()) if (plan.frames.get(f)?.relation === h.id) return `step:${f}`
+  }
+  return null
+})
 
 // ── 视角：切换层次后自动适应画布 ──
 // 视野：内容边界直接取自布局结果（不依赖 Vue Flow 对节点尺寸的测量，首帧即可用）；
@@ -447,12 +507,6 @@ const hiddenTargets = computed(() => {
   if (!desk.index.value || !desk.toggles.currentOnly || !traceable.value) return 0
   return desk.facts.hiddenByCurrentOnly.value ?? 0
 })
-/** 「代码事实」关闭时本层被隐藏的异常标记数（K9，交互视角） */
-const factsOff = computed(() => {
-  if (!interaction.value || !traceable.value || desk.toggles.showFacts || desk.facts.status.value !== 'ready') return 0
-  return desk.facts.hiddenFacts.value ?? 0
-})
-const showFacts = () => desk.setToggles({ showFacts: true })
 </script>
 
 <template>
@@ -502,10 +556,7 @@ const showFacts = () => desk.setToggles({ showFacts: true })
     <!-- L48：画布右上角一列——图例在顶端，留痕与提示排在它下面，图例再长也不盖住它们；视图区收起时让出顶上的「视图 ›」胶囊（LY-12，--views-pill-h） -->
     <div class="top-right">
       <Legend />
-      <div
-        v-if="foldHint || structureCorner || tierHints.length || layerNote || lineBudget || pending || hiddenRelationTypes || hiddenTargets || factsOff"
-        class="corner"
-      >
+      <div v-if="foldHint || structureCorner || tierHints.length || layerNote || lineBudget || pending || hiddenRelationTypes || hiddenTargets" class="corner">
         <span
           v-if="pending?.overlays"
           class="fold-hint"
@@ -593,15 +644,6 @@ const showFacts = () => desk.setToggles({ showFacts: true })
           @click="desk.setToggles({ currentOnly: false })"
         >
           目标态 {{ hiddenTargets }} 个模块已隐藏
-        </button>
-        <button
-          v-if="factsOff"
-          class="type-only"
-          data-testid="facts-off-corner"
-          title="「代码事实」已关闭：三类异常标记都不画（K9）——未证实关系的「?」标签、未解释与违规的代码依赖叠加线（点线）、违规视图边的红晕；「N 处标记」是这三类的合计，单击打开恢复显示"
-          @click="showFacts"
-        >
-          代码事实已关 · 隐藏 {{ factsOff }} 处标记
         </button>
       </div>
     </div>

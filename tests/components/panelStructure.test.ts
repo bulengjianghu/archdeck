@@ -232,12 +232,12 @@ describe('依赖边面板（结构视角 sel=d:）', () => {
 })
 
 describe('V12：被清空的选中', () => {
-  it('关系切到结构视角没有对应的依赖边：面板顶部说明，下一次动作即收回', async () => {
-    const { wrapper, desk } = await open('/?sel=r:r6&level=infra.framework')
-    desk.setMode('structure')
+  it('代码依赖切到主张态没有对应的交互边：面板顶部说明，下一次动作即收回（V12 第二十六轮修订）', async () => {
+    const { wrapper, desk } = await open('/?sel=d:infra.framework.pipeline->infra.framework.sm&level=infra.framework&v=f')
+    desk.setLens('claim')
     await flushPromises()
     expect(desk.selection.value).toBeNull()
-    expect(wrapper.find('.dropped').text()).toContain('切换视角后原选中（关系 StateMachine → Pipeline）没有对应的依赖边')
+    expect(wrapper.find('.dropped').text()).toContain('切到主张态后原选中（代码依赖 Pipeline → StateMachine）没有对应的交互边')
     desk.select({ kind: 'module', id: 'infra.framework.sm' })
     await flushPromises()
     expect(wrapper.find('.dropped').exists()).toBe(false)

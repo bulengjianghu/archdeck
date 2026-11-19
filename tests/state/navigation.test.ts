@@ -17,7 +17,10 @@ describe('导航规则', () => {
   })
 
   it('N2：下钻后清空选中与悬停', () => {
-    const r = run(at('infra', { selection: { kind: 'module', id: 'infra.framework' }, hover: 'infra.mus' }), { type: 'drill', id: 'infra.framework' })
+    const r = run(at('infra', { selection: { kind: 'module', id: 'infra.framework' }, hover: { kind: 'module', id: 'infra.mus' } }), {
+      type: 'drill',
+      id: 'infra.framework',
+    })
     expect(r.state.selection).toBeNull()
     expect(r.state.hover).toBeNull()
   })
@@ -124,7 +127,10 @@ describe('导航规则', () => {
   })
 
   it('悬停与开关只改各自的字段', () => {
-    expect(run(base, { type: 'hover', id: 'infra' }).state.hover).toBe('infra')
+    expect(run(base, { type: 'hover', target: { kind: 'module', id: 'infra' } }).state.hover).toEqual({ kind: 'module', id: 'infra' })
+    // V19：同一对象不变（同一个状态值）
+    const h = run(base, { type: 'hover', target: { kind: 'module', id: 'infra' } }).state
+    expect(run(h, { type: 'hover', target: { kind: 'module', id: 'infra' } }).state).toBe(h)
     const r = run(base, { type: 'toggle', patch: { showBoundaries: false } })
     expect(r.state.toggles.showBoundaries).toBe(false)
     expect(r.state.levelId).toBe('sys')

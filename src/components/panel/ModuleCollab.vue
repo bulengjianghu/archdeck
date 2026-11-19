@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * 理解卡 ⑥ 协作（PC-4、PC-5；ADR-0060 修订）：跨子树边界的关系按（方向，对端）合成一行「← / → 对端 ×N 目的」，目的全文换行、不截字；
- * 关系类型与条数在悬停（画布的线上已有颜色与 ×N），单击目的展开逐条；悬停一行（或一条）时画布上承载它的边高亮（L25 的机制）。
+ * 关系类型与条数在悬停（画布的线上已有颜色与 ×N），单击目的展开逐条；悬停一行（或一条）写统一悬停（V19，ADR-0083：这一行的第一条关系），画布上承载它的边高亮（L25 的机制）。
  * 对端为画布上与本模块相邻的那个节点（collaborationsOf，模型层）。整节在理解卡里缺省折叠（ModuleUnderstand）。
  */
 import { computed, onBeforeUnmount, reactive } from 'vue'
@@ -9,7 +9,6 @@ import { useDesk } from '@/state/inject'
 import { moduleName, purposeOf, type RelationType } from '@/model'
 import { relationTypeLabel } from './panelCheck'
 import RelationRow from './RelationRow.vue'
-import { hoverRelations } from './surfaceFocus'
 
 const props = defineProps<{ id: string }>()
 const desk = useDesk()
@@ -27,6 +26,8 @@ const pick = (peer: string) => (idx.value.actors.has(peer) ? desk.select({ kind:
 const purposeText = (id: string) => purposeOf(idx.value.relations.get(id)!)
 const rowTitle = (c: (typeof rows.value)[number]) =>
   `${c.dir === 'in' ? '←' : '→'} ${name(c.peer)}：${c.types.map(relationTypeLabel).join('、')} ×${c.relations.length}${c.purpose?.pending ? '（目的待提炼：取自说明首句）' : ''}\n${open[c.key] ? '收起' : '单击目的逐条展开'}`
+/** V19：悬停一行 / 一条写统一悬停（关系）；移开清空 */
+const hoverRelations = (ids: readonly string[] | null) => desk.setHover(ids?.length ? { kind: 'relation', id: ids[0] } : null)
 onBeforeUnmount(() => hoverRelations(null))
 </script>
 

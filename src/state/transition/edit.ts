@@ -19,7 +19,7 @@ export function blocked(state: ViewState, action: ViewAction): boolean {
   if (!state.editing) return false
   switch (action.type) {
     case 'openScenario':
-    case 'setMode':
+    case 'setLens':
     case 'drill':
     case 'goUp':
     case 'revealModule':

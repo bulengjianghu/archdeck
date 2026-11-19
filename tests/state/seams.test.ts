@@ -13,12 +13,13 @@ describe('DL-5 资料种类可扩展', () => {
 
   it('键按种类与其余字段推出；打开、激活、关闭只认键', () => {
     expect(docKey(fake)).toBe('notes:d1')
-    // 自由情境的资料开在下组（LY-10a，ADR-0067）
+    // 自由情境的资料开在唯一的一组（LY-10a；第二十六轮排布表，ADR-0083）
+    const docs = (st: typeof EMPTY_WORKSPACE) => st.groups[0].tabs.filter(t => t.kind === 'doc').map(t => t.id)
     let s = workspaceTransition(EMPTY_WORKSPACE, { type: 'open', doc: fake, pin: true })
     s = workspaceTransition(s, { type: 'open', doc: { kind: 'source', path: 'a.ts' } })
-    expect(s.groups[1].tabs.map(t => t.id)).toEqual(['notes:d1', 'src:a.ts'])
+    expect(docs(s)).toEqual(['notes:d1', 'src:a.ts'])
     s = workspaceTransition(s, { type: 'close', id: 'notes:d1' })
-    expect(s.groups[1].tabs.map(t => t.id)).toEqual(['src:a.ts'])
+    expect(docs(s)).toEqual(['src:a.ts'])
   })
 
   it('标签名：种类表里加一行就有名字与说明；没登记也退回种类名', () => {

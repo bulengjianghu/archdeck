@@ -78,7 +78,6 @@ const summary = computed(() => {
     hidden ? `隐藏 ${hidden} 类关系` : '',
     t.showBoundaries ? '' : '无边界节点',
     t.currentOnly ? '只看现状' : '',
-    t.showFacts || desk.facts.status.value !== 'ready' ? '' : '代码事实已关',
     t.heat === 'off' ? '' : `热度：${HEAT_LABEL[t.heat]}`,
     t.coupling ? '时间耦合' : '',
     t.assembly ? '组装' : '',

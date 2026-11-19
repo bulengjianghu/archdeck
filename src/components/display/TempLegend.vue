@@ -40,7 +40,7 @@ const factsReady = computed(() => desk.facts.status.value === 'ready')
 const interaction = computed(() => !props.run && !props.structure)
 /** 只在边界边 / 核心跨层边上出现的类型（legend.ts 的 rel:temp:type: 键） */
 const tempTypes = computed<RelationType[]>(() => (props.structure ? [] : TYPE_ORDER.filter(t => props.presence.has(`rel:temp:type:${t}`))))
-const gap = computed(() => interaction.value && factsReady.value && !!desk.toggles.showFacts)
+const gap = computed(() => interaction.value && factsReady.value)
 const couple = computed(() => !props.run && desk.evolution.status.value === 'ready' && !!desk.toggles.coupling)
 const has = (k: string) => props.structure && props.presence.has(k)
 const structFacts = computed(() => props.structure && factsReady.value)

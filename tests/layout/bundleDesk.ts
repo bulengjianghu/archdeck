@@ -7,6 +7,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { createDeskState, type SourceFetcher } from '../../src/state/useDeskState'
 import { layoutView, surfaceExpansion, type PositionedView } from '../../src/layout/layout'
 import { canvasScene, type CanvasInput } from '../../src/layout/canvas'
+import { targetsOf } from '../../src/state/transition'
 import type { ExportedSymbol, FactsPayload, FileDep, InteractionBundle, SourcePayload } from '../../src/model'
 
 export const MODEL = `
@@ -177,7 +178,11 @@ export async function sceneOf(desk: Desk, prefs: Partial<Prefs> = {}, extra: Par
     positioned,
     index: desk.index.value,
     selection: sel,
-    hover: desk.hoverId.value,
+    // V19：统一悬停换成本层的视图节点（同 GraphCanvas 的 hoverNode）
+    hover: (() => {
+      const h = desk.hover.value
+      return h && positioned && (h.kind === 'module' || h.kind === 'actor') ? (targetsOf(h, positioned.view).nodes[0] ?? null) : null
+    })(),
     stage: null,
     scenarioView: null,
     emphasis: null,

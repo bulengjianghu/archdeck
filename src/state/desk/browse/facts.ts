@@ -87,7 +87,7 @@ import {
 } from '@/model'
 import { budgetHint, isOutsideEdge, surfaceExpansion, type Expansion, type LayoutTiers, type StructureLinks } from '@/layout/layout'
 import { baseLayoutLinks, toLayoutTiers } from './layoutLinks'
-import { viewpointOf, type ViewState } from '../../transition'
+import { legacyModeOf, lensOf, viewpointOf, type ViewState } from '../../transition'
 import type { SourceSyncPort } from '../ports'
 import type { FileDerivations } from './files'
 
@@ -177,9 +177,9 @@ export function createFacts({ state, index, view, files, sync, design, sketches,
     return governanceReport(index.value, files.ownership.value, p, r.value.deps, r.value.baseline)
   })
 
-  /** K9、Y4：交互视角、开关开启时的本层投影；结构视角常有（本层的环常显，T0 裁决 3） */
+  /** K9、Y4（第二十六轮 C 线只换判断条件，ADR-0083）：对照、事实态的本层投影（主张态不给，取代原事实叠加开关）；画法由 G 改 */
   const level = computed<LevelFacts | null>(() =>
-    report.value && index.value && view.value && !state.value.playback && (state.value.toggles.showFacts || state.value.mode === 'structure')
+    report.value && index.value && view.value && !state.value.playback && lensOf(state.value) !== 'claim'
       ? levelFacts(index.value, view.value, report.value)
       : null,
   )
@@ -188,7 +188,7 @@ export function createFacts({ state, index, view, files, sync, design, sketches,
   const hiddenFacts = computed<number | null>(() => {
     const r = report.value
     if (!r || !index.value || !view.value || state.value.playback) return null
-    if (state.value.mode === 'structure' || state.value.toggles.showFacts) return null
+    if (lensOf(state.value) !== 'claim') return null
     const lf = levelFacts(index.value, view.value, r)
     return lf.overlays.length + lf.violatedEdges.size + (lf.unconfirmed?.size ?? 0)
   })
@@ -394,7 +394,7 @@ export function createFacts({ state, index, view, files, sync, design, sketches,
   })
 
   /** L15、U16：结构视角下本层的结构视图；其余视角为 null */
-  const structure = computed<StructureView | null>(() => (state.value.playback || state.value.mode !== 'structure' ? null : levelStructure.value))
+  const structure = computed<StructureView | null>(() => (state.value.playback || legacyModeOf(state.value) !== 'structure' ? null : levelStructure.value))
 
   /** L28、K21③、K22：本层按值依赖的分层（普通层次、有代码事实时；不论视角，两个视角同一份布局 V12） */
   const tiers = computed<LevelTiers | null>(() => {
@@ -673,7 +673,9 @@ export function createFacts({ state, index, view, files, sync, design, sketches,
     const odd = anomalies.value
     const touch = (id: string | null | undefined, node: string) => !!id && (node === id || node === `boundary:${id}`)
     // L43：rest 时按静息态算（不看悬停与选中），线的预算用
-    const near = (b: Bundle) => !opts.rest && [s.hover, s.selection?.kind === 'module' ? s.selection.id : null].some(id => touch(id, b.from) || touch(id, b.to))
+    const hoverNode = s.hover?.kind === 'module' || s.hover?.kind === 'actor' ? s.hover.id : null
+    const near = (b: Bundle) =>
+      !opts.rest && [hoverNode, s.selection?.kind === 'module' ? s.selection.id : null].some(id => touch(id, b.from) || touch(id, b.to))
     const reach = new Map<string, BundleReach>()
     const cross = new Map<string, { in: number; out: number }>()
     const hidden = { type: 0, value: 0, covered: 0, cross: 0, reducible: 0, cycle: 0 }

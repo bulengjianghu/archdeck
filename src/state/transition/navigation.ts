@@ -3,6 +3,7 @@
  * 「重新加载后退到哪」等关于被描述系统的问题交给模型层的架构查询（nearestExisting、lowestCommonAncestor）。
  */
 import { lowestCommonAncestor, nearestExisting, nearestVisibleLevel, stratumByKey, type ModelIndex, coupleEnds } from '@/model'
+import { nodeIdExists, pairEnds, parsePort } from './targets'
 import type { Selection, Toggles, TransitionResult, ViewAction, ViewState } from './types'
 
 /** 选中的对象在本模型中是否存在；视图边按 ID 规则重算、文件不在模型里（G16，由面板提示），总视为存在 */
@@ -25,9 +26,18 @@ export function selectionExists(index: ModelIndex, s: Selection | null): s is Se
       const ends = s.id.split('->')
       return ends.length === 2 && ends.every(id => index.modules.has(id) || index.actors.has(id))
     }
-    // L13、V2：端口就是接口
-    case 'port':
-      return index.interfaces.has(s.id)
+    // L13、V2：端口就是接口；V18：输入输出的伪端口（本体、按来源）要求所属模块存在
+    case 'port': {
+      const p = parsePort(s.id)
+      if (!p) return false
+      if (p.kind === 'interface') return index.interfaces.has(p.id)
+      return index.modules.has(p.module) && (p.kind === 'body' || nodeIdExists(index, p.source))
+    }
+    // V18：束的两端在模型里都可能是视图节点；是否在当前视图里由 URL 恢复时另判（pairInView）
+    case 'pair': {
+      const ends = pairEnds(s.id)
+      return !!ends && ends.every(e => nodeIdExists(index, e))
+    }
     case 'couple': {
       // J7：两端都是存在的模块
       const ends = coupleEnds(s.id)

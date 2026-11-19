@@ -110,7 +110,8 @@ export function createRun({ state, index, levelId, plan, view, positioned, fileO
       s.kind === 'couple' ||
       s.kind === 'port' ||
       s.kind === 'cycle' ||
-      s.kind === 'stratum'
+      s.kind === 'stratum' ||
+      s.kind === 'pair'
     )
       return null
     return participation(index.value, path.value.frames, scenarioView.value, s, frameId())

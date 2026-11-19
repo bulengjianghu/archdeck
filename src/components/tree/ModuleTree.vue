@@ -111,7 +111,7 @@ function drill(id: string) {
   if (childrenOf(id).length) desk.drillInto(id)
 }
 function hover(id: string | null) {
-  desk.setHover(id && viewNodes.value.has(id) ? id : null)
+  desk.setHover(id && viewNodes.value.has(id) ? { kind: 'module', id } : null)
 }
 /** F-10：右键菜单 */
 const menu = ref<{ x: number; y: number; id: string } | null>(null)

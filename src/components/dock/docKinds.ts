@@ -29,7 +29,14 @@ export interface DocKindView {
 }
 
 /** LY-8：视图标签的名字（按类型各一个，不带主语——主语在主语条） */
-export const VIEW_LABELS: Record<ViewKind, string> = { explainer: '图解', description: '描述', check: '核对', sequence: '时序图' }
+export const VIEW_LABELS: Record<ViewKind, string> = {
+  io: '输入输出',
+  matrix: '矩阵',
+  explainer: '图解',
+  description: '描述',
+  check: '核对',
+  sequence: '时序图',
+}
 
 export const DOC_KIND_VIEWS: Record<string, DocKindView> = {
   source: {

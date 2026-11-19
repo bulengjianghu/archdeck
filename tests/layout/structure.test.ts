@@ -61,7 +61,7 @@ describe('L16、L21① 束的编码', () => {
   it('线型与端点取最强形态、档取最强；线宽按束内元素级边条数三档；形态不止一种时「×N 元素」角标，悬停列各形态与元素', async () => {
     const desk = await openDesk()
     // impl → api 可推出（L42）：悬停 impl 时画出
-    desk.setHover('core.impl')
+    desk.setHover({ kind: 'module', id: 'core.impl' })
     const { scene: s } = await sceneOf(desk, { typeOnly: true })
     const asm = dep(s, 'bundle:core.impl->core.api').data
     expect(asm.dep).toMatchObject({ kind: 'assembly', tier: 'invokes', forms: ['assembly', 'implements'], elements: 2, deps: 2 })
@@ -129,7 +129,7 @@ describe('B2 跨界折叠', () => {
     expect(mark.title).toContain('入 UI')
     expect(['top', 'bottom', 'left', 'right']).toContain(mark.side)
     expect(node(s, 'core.impl').data.crossFold).toBeUndefined()
-    desk.setHover('boundary:ui')
+    desk.setHover({ kind: 'module', id: 'ui' })
     expect(ids((await sceneOf(desk)).scene)).toContain('bundle:boundary:ui->core.api')
     desk.setHover(null)
     desk.select({ kind: 'module', id: 'core.api' })
@@ -310,7 +310,7 @@ describe('L17 指标角标、O13 共用件折叠、K15 影响面', () => {
     expect(node(s, 'core.impl').data).toMatchObject({ sharedCount: 1, sharedByDeps: true })
     expect(node(s, 'core.util').data.sharedCount).toBe(1)
     expect(node(s, 'core.log').data.metrics?.inOnly).toBe(true)
-    desk.setHover('core.impl')
+    desk.setHover({ kind: 'module', id: 'core.impl' })
     expect(ids((await sceneOf(desk)).scene)).toContain('bundle:core.impl->core.log')
   })
 
@@ -373,7 +373,7 @@ describe('O13③ 分层总览', () => {
     expect(band.data.route).toEqual(pv!.edges.get('bundle:ui->core'))
     expect(ids(quiet).some(id => id.startsWith('chip:'))).toBe(false)
     expect(desk.facts.layoutLinks.value!.core!.map(e => e.id)).toContain('chip:bundle:ui->core.api')
-    desk.setHover('core.api')
+    desk.setHover({ kind: 'module', id: 'core.api' })
     const hovered = (await sceneOf(desk)).scene
     const chip = dep(hovered, 'chip:bundle:ui->core.api')
     expect(chip.data.route).toEqual(pv!.coreEdges.get(chip.id))
@@ -411,7 +411,7 @@ describe('L42 环按组、可推出的退到计数（第十四轮 F9、F10）', 
     const { scene: s } = await sceneOf(desk)
     expect(node(s, 'core.impl').data.direct).toMatchObject({ count: 1 })
     expect(node(s, 'core.impl').data.direct!.title).toContain('→ Api')
-    desk.setHover('core.api')
+    desk.setHover({ kind: 'module', id: 'core.api' })
     expect(ids((await sceneOf(desk)).scene)).toContain('bundle:core.impl->core.api')
   })
 })

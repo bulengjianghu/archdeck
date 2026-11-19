@@ -15,6 +15,7 @@ import {
   type Selection,
   type Toggles,
   type CanvasMode,
+  type Lens,
   type TransitionContext,
   type ViewAction,
   type ViewState,
@@ -40,7 +41,7 @@ export interface ActionInputs {
 
 export function createActions(i: ActionInputs) {
   const state: ShallowRef<ViewState> = shallowRef(i.initial)
-  /** V12：最近一次模式切换映射不过去而清空的选中（面板说明原因）；下一次改变状态的动作即收回 */
+  /** V12：最近一次三态切换映射不过去而清空的选中（面板说明原因）；下一次改变状态的动作即收回 */
   const droppedSelection = shallowRef<Selection | null>(null)
   /** 每次层次切换递增，界面据此决定是否适应画布 */
   const levelVersion = ref(0)
@@ -74,14 +75,17 @@ export function createActions(i: ActionInputs) {
     select,
     revealRelation: (id: string) => void dispatch({ type: 'revealRelation', id }),
     revealModule: (id: string) => void dispatch({ type: 'revealModule', id }),
-    setHover: (id: string | null) => void dispatch({ type: 'hover', id }),
+    /** V19：统一悬停（画布、树、时序图、矩阵、输入输出、面板都写这一个；null = 移开） */
+    setHover: (target: Selection | null) => void dispatch({ type: 'hover', target }),
     /** K15b：影响面查询（null =「不看」），一次性 */
     queryImpact: (query: ImpactQuery | null) => void dispatch({ type: 'queryImpact', query }),
     setToggles: (patch: Partial<Toggles>) => void dispatch({ type: 'toggle', patch }),
     openScenario: (id: string) => void dispatch({ type: 'openScenario', id }),
     closeScenario: () => void dispatch({ type: 'closeScenario' }),
-    /** V11：切到结构 / 交互视角（回放中即退出场景） */
-    setMode: (m: CanvasMode) => void dispatch({ type: 'setMode', mode: m }),
+    /** V17：切三态（不退出场景、不清影响面查询） */
+    setLens: (lens: Lens) => void dispatch({ type: 'setLens', lens }),
+    /** 过渡用（G 合入时删除）：旧代码的「切到结构 / 交互视角」→ 事实 / 主张 */
+    setMode: (m: CanvasMode) => void dispatch({ type: 'setLens', lens: m === 'structure' ? 'fact' : 'claim' }),
     next: () => void dispatch({ type: 'next' }),
     prev: () => void dispatch({ type: 'prev' }),
     seek: (frameId: string | null) => void dispatch({ type: 'seek', frameId }),

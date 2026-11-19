@@ -96,9 +96,9 @@ describe('模块树', () => {
   it('T3：悬停本层可见的模块等同悬停画布节点；不在本层的不算', async () => {
     const { desk, row } = await mountTree('/?level=infra')
     await row('infra.player')!.trigger('mouseenter')
-    expect(desk.hoverId.value).toBe('infra.player')
+    expect(desk.hover.value).toEqual({ kind: 'module', id: 'infra.player' })
     await row('sys')!.trigger('mouseenter')
-    expect(desk.hoverId.value).toBeNull()
+    expect(desk.hover.value).toBeNull()
   })
 
   it('T2：结构视角下「只看现状」开启时不列目标态模块；运行视角下不受开关影响', async () => {

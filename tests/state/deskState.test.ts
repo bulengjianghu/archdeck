@@ -444,7 +444,7 @@ describe('ADR-0009：悬停与选中不引起重新投影', () => {
     desk.next()
     const view = desk.view.value
     const seq = desk.run.sequence.value
-    desk.setHover('infra')
+    desk.setHover({ kind: 'module', id: 'infra' })
     desk.select({ kind: 'module', id: 'infra' })
     expect(desk.view.value).toBe(view)
     expect(desk.run.sequence.value).toBe(seq)

@@ -126,7 +126,7 @@ describe('§6.10 架构治理验收', () => {
     expect(panel.find('[data-check="verify"]').text()).toMatch(/条关系全部被代码证实|条关系中 \d+ 条未证实/)
     expect(panel.find('[data-check="governance"]').text()).toMatch(/违规 .*模块环 \d+/)
 
-    desk.setToggles({ showFacts: true })
+    desk.setLens('contrast')
     const level = desk.facts.level.value!
     expect([...level.edgeFacts.values()]).toContain('confirmed')
     const o = level.overlays[0]

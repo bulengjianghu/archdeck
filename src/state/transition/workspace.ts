@@ -1,7 +1,7 @@
 /**
  * 工作区规则（LY，ADR-0064；第二十三轮 ADR-0067 改为按情境固定排布）：视图区的排布（两组的标签、各组激活标签、分隔比例）、
  * 视图区与侧栏的开合与宽度是一个值 WorkspaceState，只经纯函数 workspaceTransition 改变；每次转移之后统一 normalize。
- * 标签分三类（LY-8）：视图标签（图解、描述、核对）按类型各一个、内容随主语变、全部常驻；
+ * 标签分三类（LY-8）：视图标签（输入输出、矩阵、图解、描述、核对）按类型各一个、内容随主语变、全部常驻（输入输出、矩阵是「看」类二级图，LY-26）；
  * 情境标签（时序图）跟随场景、不跟随主语，有场景时常驻；资料标签（源代码、对话、设计说明、问题）不跟随主语。
  * 排布由情境的固定排布表决定（LY-10e、LY-11）：标签在哪一组、组内次序都由表定，不可拖、不可跨组；资料标签开在表指定的组。
  * 这里只记「有哪几个、哪个激活」，内容是（主语 / 场景, 标签类型）的纯函数，不在工作区里。
@@ -22,13 +22,34 @@ export type DocRef =
   /** LY-17（第二十四轮 R4，D5）：设计的改动（认可前检查单 + 改动清单；认可后为任务单）——只在草图情境，下组常驻、不可关 */
   | { kind: 'changes' }
 
-/** LY-8：视图标签（看主语的三个角度）与情境标签（时序图，看当前场景）——工作区里都按类型各一个 */
-export type ViewKind = 'explainer' | 'description' | 'check' | 'sequence'
-export const VIEW_KINDS: readonly ViewKind[] = ['explainer', 'description', 'check', 'sequence']
+/**
+ * LY-8、LY-26（ADR-0083）：视图标签与情境标签（时序图，看当前场景）——工作区里都按类型各一个。
+ * 输入输出（io）、矩阵（matrix）是二级图：当前主语换一个维度的投影，不持有状态
+ */
+export type ViewKind = 'io' | 'matrix' | 'explainer' | 'description' | 'check' | 'sequence'
+export const VIEW_KINDS: readonly ViewKind[] = ['io', 'matrix', 'explainer', 'description', 'check', 'sequence']
 /** LY-8：情境标签——跟随场景，不跟随主语 */
 export const isContextView = (view: ViewKind) => view === 'sequence'
-/** LY-9：始终常驻的视图标签（跟随主语的三个，主语标签） */
-export const SUBJECT_VIEWS: readonly ViewKind[] = ['explainer', 'description', 'check']
+/** LY-9、LY-26：始终常驻的视图标签（跟随主语，主语标签） */
+export const SUBJECT_VIEWS: readonly ViewKind[] = ['io', 'matrix', 'explainer', 'description', 'check']
+
+/** LY-26（ADR-0083）：标签按「看 / 读 / 做」排——看 = 二级图；读 = 图解、描述、核对、资料；做 = 对话、改动（只在草图） */
+export type TabSection = 'see' | 'read' | 'do'
+export function sectionOf(tab: Tab): TabSection {
+  if (tab.kind === 'view') return tab.view === 'io' || tab.view === 'matrix' || tab.view === 'sequence' ? 'see' : 'read'
+  return tab.doc.kind === 'dialogue' || tab.doc.kind === 'changes' ? 'do' : 'read'
+}
+
+/** LY-27（ADR-0083）：占满——none 常态；view = 视图区占满（画布收成左边窄栏）；canvas = 画布占满（视图区收起） */
+export type Fill = 'none' | 'view' | 'canvas'
+
+/** C7：视图区的一次性定位（不进 URL，不是选中）：打开矩阵并把这些行（与格）标成定位态，note 是一行说明；用户再操作即清 */
+export interface Locate {
+  view: 'matrix'
+  rows: string[]
+  pairs?: string[]
+  note: string
+}
 
 export type Tab =
   | { id: string; kind: 'view'; view: ViewKind }
@@ -81,6 +102,10 @@ export interface WorkspaceState {
   width: number
   /** LY-3 */
   sidebar: SidebarState
+  /** LY-27：占满（不记本机，不改 width）；缺省 none */
+  fill: Fill
+  /** C7：视图区的一次性定位（矩阵的定位态）；用户再操作即清 */
+  locate?: Locate | null
 }
 
 export type WorkspaceAction =
@@ -95,6 +120,10 @@ export type WorkspaceAction =
   | { type: 'setCollapsed'; collapsed: boolean }
   | { type: 'setWidth'; width: number }
   | { type: 'setSidebar'; open?: boolean; width?: number }
+  /** LY-27：占满切换；再点同一个即回到 none（主语不丢——主语在视图状态里，这里不碰） */
+  | { type: 'setFill'; fill: Fill }
+  /** C7：打开矩阵标签并定位（null = 清掉定位态）；画布占满时先还原，视图区收起时展开 */
+  | { type: 'locate'; target: Locate | null }
   /** 同步适配器读到的本机记忆（启动时一次）：各情境的分隔比例、视图区收起、宽度、侧栏 */
   | { type: 'restore'; splits?: Partial<Record<LayoutContext, number>>; collapsed?: boolean; width?: number; sidebar?: SidebarState }
 
@@ -111,21 +140,28 @@ export const defaultSidebarOpen = (windowWidth: number) => windowWidth >= SIDEBA
 const clamp = (v: number, [lo, hi]: readonly [number, number]) => Math.min(hi, Math.max(lo, v))
 
 /**
- * LY-11：固定排布表——加一种情境只加一行。自由：上组三个主语标签，资料开在下组（没有资料时下组折成一条，LY-10f）；
- * 场景：上组时序图（情境标签）、资料随它开在上组，下组三个主语标签，约 46/54（负责人 2026-11-08 走查）；
- * 草图：上〔对话 图解〕、资料开在上组，下〔描述 核对 改动〕；对话、改动常驻不可关（LY-11a、LY-11d；第二十四轮 D5、LY-17）
+ * LY-11、LY-26（第二十六轮，ADR-0083 换表；草图那张原出 ADR-0070 决策 4 / LY-17）：固定排布表——加一种情境只加一行。
+ * 自由：一组 `输入输出 · 矩阵 │ 图解 · 描述 · 核对`，资料随它开在同一组（下组空、折成一条，LY-10f）；
+ * 场景：上组 `时序图 · 输入输出 · 矩阵`、资料开在上组，下组 `图解 · 描述 · 核对`，约 46/54；
+ * 草图：上组 `对话`，下组 `改动 · 图解 · 描述 · 核对 · 输入输出 · 矩阵`、资料开在下组；对话、改动常驻不可关（LY-11a、LY-17）。
+ * 「│」是看 / 读 / 做的分段，由 sectionOf 推出、不占格。同时最多三块内容区：画布、上组、下组
  */
 export const DEFAULT_ARRANGEMENTS: Readonly<Record<LayoutContext, Arrangement>> = {
-  free: { groups: [['explainer', 'description', 'check'], []], active: ['explainer', null], split: 0.58, docs: 1 },
-  scenario: { groups: [['sequence'], ['explainer', 'description', 'check']], active: ['sequence', 'explainer'], split: 0.46, docs: 0 },
-  sketch: {
+  free: { groups: [['io', 'matrix', 'explainer', 'description', 'check'], []], active: ['explainer', null], split: 0.58, docs: 0 },
+  scenario: {
     groups: [
-      ['dialogue', 'explainer'],
-      ['description', 'check', 'changes'],
+      ['sequence', 'io', 'matrix'],
+      ['explainer', 'description', 'check'],
     ],
-    active: ['dialogue', 'description'],
-    split: 0.6,
+    active: ['sequence', 'explainer'],
+    split: 0.46,
     docs: 0,
+  },
+  sketch: {
+    groups: [['dialogue'], ['changes', 'explainer', 'description', 'check', 'io', 'matrix']],
+    active: ['dialogue', 'changes'],
+    split: 0.6,
+    docs: 1,
   },
 }
 
@@ -238,6 +274,8 @@ export function initialWorkspace(context: LayoutContext = 'free'): WorkspaceStat
     collapsed: false,
     width: DEFAULT_WIDTH,
     sidebar: { open: false, width: DEFAULT_SIDEBAR_WIDTH },
+    fill: 'none',
+    locate: null,
   })
 }
 
@@ -269,8 +307,33 @@ function relayout(s: WorkspaceState, context: LayoutContext): WorkspaceState {
   return withActives(placed, wants)
 }
 
+/** LY-27：视图区是否露出（没收起、也不是画布占满） */
+export const viewsShownOf = (s: Pick<WorkspaceState, 'collapsed' | 'fill'>) => !s.collapsed && s.fill !== 'canvas'
+
+/** C7：用户在视图区的操作（换标签、关标签、换情境）即清掉一次性定位 */
+const LOCATE_CLEARED_BY: ReadonlySet<WorkspaceAction['type']> = new Set(['activate', 'close', 'setContext', 'open'])
+
 export function workspaceTransition(s: WorkspaceState, a: WorkspaceAction): WorkspaceState {
+  const next = step(s, a)
+  return next.locate && LOCATE_CLEARED_BY.has(a.type) && next !== s ? { ...next, locate: null } : next
+}
+
+function step(s: WorkspaceState, a: WorkspaceAction): WorkspaceState {
   switch (a.type) {
+    case 'setFill': {
+      const fill: Fill = a.fill === s.fill ? 'none' : a.fill
+      // 从画布占满还原时一并展开收起的视图区（两种说法同一件事：视图区不在）
+      if (fill === s.fill) return s
+      return { ...s, fill, ...(fill === 'none' && s.collapsed ? { collapsed: false } : {}) }
+    }
+    case 'locate': {
+      if (!a.target) return s.locate ? { ...s, locate: null } : s
+      const opened = withActives({ ...s, ...(s.fill === 'canvas' ? { fill: 'none' as const } : {}), collapsed: false }, [
+        [viewKey('matrix')],
+        [viewKey('matrix')],
+      ])
+      return { ...opened, locate: a.target }
+    }
     case 'open':
       return open(s, a.doc, !!a.pin)
     case 'activate': {
@@ -299,6 +362,7 @@ export function workspaceTransition(s: WorkspaceState, a: WorkspaceAction): Work
     case 'setContext':
       return a.context === s.context ? s : relayout(s, a.context)
     case 'setCollapsed':
+      if (!a.collapsed && s.fill === 'canvas') return { ...s, collapsed: false, fill: 'none' }
       return a.collapsed === s.collapsed ? s : { ...s, collapsed: a.collapsed }
     case 'setWidth': {
       const width = clamp(a.width, WIDTH_RANGE)

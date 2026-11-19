@@ -7,16 +7,21 @@
  * 选中是唯一的主语；步骤与场景不存进 selection，「选中的步骤就是进度所在的一步」（V7）由表示本身保证。
  */
 import { coupleEnds, lanesOf, type LevelView, type ModelIndex, type ReturnPairs, type ScenarioLevelView, type SequenceModel } from '@/model'
+import { legacyModeOf } from './lens'
+import { pairEnds, portOwner } from './targets'
 import type { Selection, TransitionResult, ViewState } from './types'
 
-/** LY-6（ADR-0064）：视角只有两个——结构（结构图）、交互（交互图）；回放 = 交互视角 + 一个场景 */
+/** 过渡用（G 合入时删除）：旧画布代码的两视角——三态经 legacyModeOf 折成结构 / 交互 */
 export type Viewpoint = 'structure' | 'interaction'
 
 /** 选中的对象：显式选中，或回放中进度所在的步骤 / 场景 */
 export type Selected = Selection | { kind: 'step'; id: string } | { kind: 'scenario'; id: string }
 
-/** LY-6：视角——回放中、草图画布（X7a）下都是交互视角 */
-export const viewpointOf = (state: ViewState): Viewpoint => (state.mode === 'structure' && !state.playback && !state.editing ? 'structure' : 'interaction')
+/**
+ * 过渡用（G 合入时删除）：旧画布代码的视角——回放中、草图画布（X7a）下仍按交互画（画法由 G 改），其余按 legacyModeOf（主张 = 交互，对照 / 事实 = 结构）。
+ * 三态本身由 lensOf 给出，回放中切对照 / 事实不退出场景（V17、LY-6a 修订）
+ */
+export const viewpointOf = (state: ViewState): Viewpoint => (state.playback || state.editing ? 'interaction' : legacyModeOf(state))
 
 /** LY-7：主语——选中的对象；系统（根层无选中） */
 export type Subject = Selected | { kind: 'system' }
@@ -112,10 +117,16 @@ export function emphasisOf(state: ViewState, ctx: EmphasisContext): Emphasis | n
     case 'couple':
       coupleEnds(s.id)?.forEach(add)
       break
-    // L13：端口按定义模块突出泳道
+    // L13：端口按定义模块突出泳道（V18：伪端口取键里的模块）
     case 'port': {
-      const owner = index.interfaces.get(s.id)?.owner
+      const owner = portOwner(index, s.id)
       if (owner) add(owner)
+      break
+    }
+    // V18：束按两端视图节点的模块突出泳道
+    case 'pair': {
+      const lv = ctx.levelView
+      for (const n of pairEnds(s.id) ?? []) add(lv?.nodes.find(x => x.id === n)?.moduleId ?? n)
       break
     }
     case 'edge': {

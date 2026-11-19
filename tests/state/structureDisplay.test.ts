@@ -97,13 +97,13 @@ describe('L21、B1–B4 结构视角画布的束', () => {
     expect(ids(unc.shown)).toEqual([])
     expect(unc.hidden.covered).toBe(3)
     expect(unc.hidden.cross).toBe(1)
-    desk.setHover('edge')
+    desk.setHover({ kind: 'module', id: 'edge' })
     expect(ids(desk.facts.structureDisplay({ ...OFF, uncoveredOnly: true })!.shown)).toEqual(['bundle:edge->lib'])
   })
 
   it('B2：悬停或选中边界节点的一端时画出跨界的束', async () => {
     const desk = await open()
-    desk.setHover('edge')
+    desk.setHover({ kind: 'module', id: 'edge' })
     expect(ids(desk.facts.structureDisplay(OFF)!.shown)).toContain('bundle:edge->lib')
     desk.setHover(null)
     desk.select({ kind: 'module', id: 'lib' })

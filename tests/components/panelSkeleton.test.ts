@@ -14,7 +14,6 @@ import { createDeskState } from '../../src/state/useDeskState'
 import { DESK_STATE } from '../../src/state/inject'
 import { orderNotices, splitSignalCount, type PanelNotice } from '../../src/components/panel/panelNotices'
 import { checkSummary, moduleCheckRows, rowsFromNotices, type CheckRow } from '../../src/components/panel/panelCheck'
-import { useRelationHover } from '../../src/components/panel/surfaceFocus'
 import { sampleFiles, scenarioFiles } from '../fixtures/sample'
 import type { FileDep } from '../../src/model'
 
@@ -270,14 +269,13 @@ describe('PC-4、PC-5：协作', () => {
     expect(desk.selection.value).toEqual({ kind: 'module', id: 'app' })
   })
 
-  it('悬停一行：写入悬停的关系（画布据此高亮承载它们的边，L25）；移开清空', async () => {
-    const { wrapper } = await mountDoc('infra.framework', '/?level=infra&sel=m:infra.framework', files())
+  it('悬停一行：写统一悬停（V19：这一行的第一条关系，画布据此高亮承载它的边，L25）；移开清空', async () => {
+    const { wrapper, desk } = await mountDoc('infra.framework', '/?level=infra&sel=m:infra.framework', files())
     await wrapper.find('[data-testid="collab-fold"]').trigger('click')
-    const hover = useRelationHover()
     await wrapper.find('[data-peer="infra.mus"]').trigger('mouseenter')
-    expect(hover.value).toEqual(['r4', 'rq', 'rq2'])
+    expect(desk.hover.value).toEqual({ kind: 'relation', id: 'r4' })
     await wrapper.find('[data-peer="infra.mus"]').trigger('mouseleave')
-    expect(hover.value).toBeNull()
+    expect(desk.hover.value).toBeNull()
   })
 })
 

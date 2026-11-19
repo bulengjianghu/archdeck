@@ -17,15 +17,13 @@ function scenarioView(state: ViewState, ctx: TransitionContext, choices = state.
   return projectScenario(ctx.index, ctx.levelView, ctx.plan, choices)
 }
 
-/** LY-6、R5、R12：打开场景（或换场景）即交互视角 + 这个场景，不改层次；停在开头、选中场景（V2）；R10：进历史 */
+/** R5、R12：打开场景（或换场景），不改层次、不改三态（V17：场景与三态正交）；停在开头、选中场景（V2）；R10：进历史 */
 export function openScenario(state: ViewState, ctx: TransitionContext, id: string): TransitionResult {
   if (!ctx.index.scenarios.has(id)) return replace(state)
-  // 交互视角不存字段（同 mode.ts 的 withMode；不引用它，回放规则与视角模式互不依赖）
-  const { mode: _mode, ...interaction } = state
-  return push({ ...interaction, selection: null, playback: { scenarioId: id, frameId: null, choices: new Map() } })
+  return push({ ...state, selection: null, playback: { scenarioId: id, frameId: null, choices: new Map() } })
 }
 
-/** LY-6a：退出场景留在交互视角，层次与选中保留（R10：进历史） */
+/** LY-6a：退出场景，三态、层次与选中保留（R10：进历史） */
 export function closeScenario(state: ViewState): TransitionResult {
   return state.playback ? push({ ...state, playback: null }) : replace(state)
 }

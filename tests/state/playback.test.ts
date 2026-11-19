@@ -65,7 +65,7 @@ describe('视角与选中', () => {
 
   it('V3：运行视角下指向任何对象（选中、跳转、定位）即选中它，进度不动；悬停不算', () => {
     const s = open('sys', next).state
-    expect(run(s, { type: 'hover', id: 'infra' }).state.selection).toBeNull()
+    expect(run(s, { type: 'hover', target: { kind: 'module', id: 'infra' } }).state.selection).toBeNull()
     const sel = run(s, { type: 'select', selection: { kind: 'edge', id: 'infra->app:calls' } }).state
     expect(selectedOf(sel)).toEqual({ kind: 'edge', id: 'infra->app:calls' })
     for (const a of [

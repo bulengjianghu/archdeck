@@ -72,21 +72,23 @@ describe('U9 门禁错误进问题提示', () => {
   })
 })
 
-describe('K9、Y4 本层投影只在结构视角、开关开启时', () => {
-  it('GV-6：开关缺省开启，有本层的环；关闭为 null；运行视角下为 null', async () => {
+describe('K9、Y4 本层投影只在对照、事实态（V17：三态取代事实叠加开关，ADR-0083）', () => {
+  it('GV-6：主张态（缺省）为 null；对照态有本层的环；回到主张为 null；回放中为 null', async () => {
     const { desk } = await setup()
-    expect(desk.toggles.showFacts).toBe(true)
-    expect([...desk.facts.level.value!.cycles.keys()].sort()).toEqual(['app', 'infra'])
-    desk.setToggles({ showFacts: false })
+    expect(desk.lens.value).toBe('claim')
     expect(desk.facts.level.value).toBeNull()
-    desk.setToggles({ showFacts: true })
+    desk.setLens('contrast')
+    expect([...desk.facts.level.value!.cycles.keys()].sort()).toEqual(['app', 'infra'])
+    desk.setLens('claim')
+    expect(desk.facts.level.value).toBeNull()
+    desk.setLens('contrast')
     desk.openScenario('sc.play')
     expect(desk.facts.level.value).toBeNull()
   })
 
   it('画布场景：本层环的节点带编号，违规的叠加线标红并可按模块对选中', async () => {
     const { desk } = await setup()
-    desk.setToggles({ showFacts: true })
+    desk.setLens('contrast')
     const level = desk.facts.level.value!
     const positioned = await layoutView(desk.view.value!)
     const base = {
@@ -114,18 +116,17 @@ describe('K9、Y4 本层投影只在结构视角、开关开启时', () => {
     expect(canvasScene({ ...base, facts: null }).edges.some(e => e.data.temp === 'code')).toBe(false)
   })
 
-  it('L45：代码事实关闭时 hiddenFacts 给出本层被隐藏的异常标记数（画布角留痕）；开启、结构视角、运行视角为 null', async () => {
+  it('L45：主张态下 hiddenFacts 给出本层不画的异常标记数；对照、事实态、运行视角为 null', async () => {
     const { desk } = await setup()
+    desk.setLens('contrast')
     const on = desk.facts.level.value!
     const marks = on.overlays.length + on.violatedEdges.size + (on.unconfirmed?.size ?? 0)
     expect(marks).toBeGreaterThan(0)
     expect(desk.facts.hiddenFacts.value).toBeNull()
-    desk.setToggles({ showFacts: false })
-    expect(desk.facts.hiddenFacts.value).toBe(marks)
-    // 结构视角不受这个开关影响（K9：只适用于交互视角）
-    desk.setMode('structure')
+    desk.setLens('fact')
     expect(desk.facts.hiddenFacts.value).toBeNull()
-    desk.setMode('interaction')
+    desk.setLens('claim')
+    expect(desk.facts.hiddenFacts.value).toBe(marks)
     // 运行视角下舞台不受显示开关影响（L9）
     desk.openScenario('sc.play')
     expect(desk.facts.hiddenFacts.value).toBeNull()
@@ -135,9 +136,8 @@ describe('K9、Y4 本层投影只在结构视角、开关开启时', () => {
 describe('Y5 选中节点所在的本层环', () => {
   it('选中带环编号的模块给出环的节点与本层依赖；不在环中、开关关闭、运行视角为 null', async () => {
     const { desk } = await setup('/?sel=m:app')
-    desk.setToggles({ showFacts: false })
     expect(desk.facts.selectedCycle.value).toBeNull()
-    desk.setToggles({ showFacts: true })
+    desk.setLens('contrast')
     const c = desk.facts.selectedCycle.value!
     expect(c.id).toBe(desk.facts.level.value!.cycles.get('app'))
     expect(c.nodes.map(n => n.id).sort()).toEqual(['app', 'infra'])

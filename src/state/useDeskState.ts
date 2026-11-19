@@ -42,7 +42,11 @@ import {
   docKey,
   hasTab,
   layoutContextOf,
+  lensAvailability,
   subjectOf,
+  viewsShownOf,
+  type Fill,
+  type Locate,
   viewKey,
   workspaceTransition,
   type DocRef,
@@ -75,7 +79,22 @@ import { createDesignExplainers } from './desk/browse/explainers'
 import { createDialogue, NO_AGENT, type AgentTransport } from './desk/dialogue'
 import { createExplainerQueue } from './desk/edit/explainerQueue'
 
-export type { CanvasMode, ImpactQuery, Selection, Toggles, DocRef, Tab, TabGroup, ViewKind, Subject, LayoutContext, WorkspaceState } from './transition'
+export type {
+  CanvasMode,
+  ImpactQuery,
+  Selection,
+  Toggles,
+  DocRef,
+  Tab,
+  TabGroup,
+  ViewKind,
+  Subject,
+  LayoutContext,
+  WorkspaceState,
+  Lens,
+  Fill,
+  Locate,
+} from './transition'
 export type { ExplainerRefView, BasisChangeKind } from './desk/browse/explainers'
 export type { DesignExplainerViewData, ExplainerWriteOutcome } from './desk/browse/explainers'
 export { encodeSelection, decodeSelection } from './transition'
@@ -139,6 +158,7 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
       scenarioView: run.scenarioView.value,
       editable: edit.editable,
       structurePair: facts.structurePair,
+      hasFacts: hasFacts(),
     }),
     project: (next, idx, history) => router?.write(encodeView(next, idx, plan.value), history),
     choices: () => run.choices.value,
@@ -146,6 +166,10 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     show: idx => (index.value = idx),
   })
   const { state, droppedSelection, levelVersion, dispatch } = actions
+  /** V17：有没有代码事实——设计版本、历史提交没有（对照、事实不可用）；读取中、出错仍算有（画布自己说明） */
+  function hasFacts(): boolean {
+    return facts.status.value !== 'design'
+  }
 
   /** O6：分层总览中临时展开的层（只属于这次浏览，不进视图状态与 URL）；层次变化即收起 */
   const expandedBands = shallowRef<string[]>([])
@@ -159,7 +183,7 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
   }
   // ── 浏览组的派生：核心（层次、选中、视角、回放计划、层次视图） ──
   const projection = createProjection({ state, index, expandedBands })
-  const { levelId, selection, hoverId, impactQuery, playback, levelPath, viewpoint, playing, mode, selected, plan, view } = projection
+  const { levelId, selection, hover, impactQuery, playback, levelPath, lens, viewpoint, playing, mode, selected, plan, view } = projection
   watch(levelId, () => (expandedBands.value = []))
   // ── 领域派生（ADR-0013）──
   const files = createFiles({ state, index, view, sync: sourceSync, design: !!options.version })
@@ -401,6 +425,7 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     openScenario,
     closeScenario,
     setMode,
+    setLens,
     next,
     prev,
     seek,
@@ -531,6 +556,13 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     },
   }
 
+  /** V17：三态各自是否可用（null = 可用，否则为原因）——草图、没有代码事实的版本只有主张 */
+  const lensAvailable = computed(() => lensAvailability(state.value, hasFacts()))
+  // C7：视图区的定位是一次性的——主语（层次、选中）或三态一变即清（「用户再操作即清」的视图状态一半；工作区一半在 workspaceTransition）
+  watch([levelId, selection, lens], () => {
+    if (workspaceState.value.locate) workspaceDispatch({ type: 'locate', target: null })
+  })
+
   const workspace = {
     state: workspaceState,
     context: layoutContext,
@@ -541,9 +573,15 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     isOpen: (doc: DocRef) => hasTab(workspaceState.value, docKey(doc)),
     /** 视图里的引用请求看某个视图标签——激活它（视图标签常驻，LY-9；时序图只在场景里），视图区收起时展开 */
     showView: (view: ViewKind) => {
-      if (workspaceState.value.collapsed) workspaceDispatch({ type: 'setCollapsed', collapsed: false })
+      if (!viewsShownOf(workspaceState.value)) workspaceDispatch({ type: 'setCollapsed', collapsed: false })
       workspaceDispatch({ type: 'activate', id: viewKey(view) })
     },
+    /** LY-27：占满切换（再点同一个还原；主语不丢） */
+    setFill: (fill: Fill) => workspaceDispatch({ type: 'setFill', fill }),
+    /** C7：打开矩阵并定位（「+N 条未画」、输入输出「层内 N 条」发）；null = 清掉 */
+    locate: (target: Locate | null) => workspaceDispatch({ type: 'locate', target }),
+    /** LY-27：视图区是否露出 */
+    shown: computed(() => viewsShownOf(workspaceState.value)),
   }
 
   if (options.memory) attachWorkspaceMemory(options.memory, workspaceState, workspaceDispatch)
@@ -585,9 +623,14 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     levelPath,
     selection,
     selected,
-    hoverId,
+    hover,
     impactQuery,
     playing,
+    /** V17：三态与各自可用性 */
+    lens,
+    lensAvailable,
+    plan,
+    /** 过渡用（G 合入时删除）：旧画布代码的视角 / 模式 */
     viewpoint,
     mode,
     subject,
@@ -638,6 +681,7 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     openScenario,
     closeScenario,
     setMode,
+    setLens,
     next,
     prev,
     seek,

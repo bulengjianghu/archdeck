@@ -1,11 +1,11 @@
 /**
  * 浏览组的视图派生·核心（state.desk.browse.projection，与 run.ts 同属一个模块）：由视图状态与模型派生画布要的核心数据——
- * 层次与路径、选中（selectedOf）、视角与画布模式、打开的场景的回放计划、层次视图（projectLevel）。
+ * 层次与路径、选中（selectedOf）、三态（V17）与过渡用的旧视角、打开的场景的回放计划、层次视图（projectLevel）。
  * 只有 computed：不建可写状态、不 watch、不调 dispatch；回放的派生在 run.ts。
  */
 import { computed, type Ref } from 'vue'
 import { RELATION_TYPES, planScenario, projectLevel, stageEnds, type LevelView, type ModelIndex, type ScenarioPlan } from '@/model'
-import { selectedOf, viewpointOf, type CanvasMode, type ViewState } from '../../transition'
+import { legacyModeOf, lensOf, selectedOf, viewpointOf, type CanvasMode, type Lens, type ViewState } from '../../transition'
 
 export interface ProjectionInputs {
   state: Readonly<Ref<ViewState>>
@@ -17,17 +17,20 @@ export interface ProjectionInputs {
 export function createProjection({ state, index, expandedBands }: ProjectionInputs) {
   const levelId = computed(() => state.value.levelId)
   const selection = computed(() => state.value.selection)
-  const hoverId = computed(() => state.value.hover)
+  /** V19：统一悬停（Selection | null）；读的一方用 targetsOf 换成本层的节点与边 */
+  const hover = computed(() => state.value.hover)
   /** K15b：影响面查询；null =「不看」 */
   const impactQuery = computed(() => state.value.impactQuery ?? null)
   const playback = computed(() => state.value.playback)
   const levelPath = computed(() => (index.value && levelId.value ? (index.value.pathOf.get(levelId.value) ?? []) : []))
-  /** LY-6：视角只有结构 / 交互；回放 = 交互 + playback（选中一个场景） */
+  /** V17：三态（草图强制主张） */
+  const lens = computed<Lens>(() => lensOf(state.value))
+  /** 过渡用（G 合入时删除）：旧画布代码的视角（主张 = 交互，对照 / 事实 = 结构；回放、草图按交互画） */
   const viewpoint = computed(() => viewpointOf(state.value))
   /** 回放中（交互视角 + 一个场景） */
   const playing = computed(() => !!state.value.playback)
-  /** V11：画布模式（回放中为进入前的模式，退出场景即回到它） */
-  const mode = computed<CanvasMode>(() => state.value.mode ?? 'interaction')
+  /** 过渡用（G 合入时删除）：三态折成的旧画布模式 */
+  const mode = computed<CanvasMode>(() => legacyModeOf(state.value))
   const selected = computed(() => selectedOf(state.value))
 
   /** 打开的场景的回放计划：只随场景与模型变化 */
@@ -56,7 +59,7 @@ export function createProjection({ state, index, expandedBands }: ProjectionInpu
     }
   })
 
-  return { levelId, selection, hoverId, impactQuery, playback, levelPath, viewpoint, playing, mode, selected, plan, view }
+  return { levelId, selection, hover, impactQuery, playback, levelPath, lens, viewpoint, playing, mode, selected, plan, view }
 }
 
 export type CoreProjection = ReturnType<typeof createProjection>

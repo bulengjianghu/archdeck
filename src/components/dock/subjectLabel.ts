@@ -4,6 +4,7 @@
  */
 import { moduleName, stratumByKey, type ModelIndex } from '@/model'
 import type { Subject } from '@/state/useDeskState'
+import { pairEnds, portOwner } from '@/state/transition'
 
 export interface SubjectLabel {
   /** 所在路径（祖先，不含根与自己），灰字 */
@@ -62,12 +63,21 @@ export function subjectLabel(idx: ModelIndex, s: Subject, step?: StepInfo | null
       const [a, b] = s.id.split('~')
       return { path: [], name: `${name(a)} ~ ${name(b)}`, id: s.id, badge: '时间耦合' }
     }
-    case 'port':
-      return { path: [], name: idx.interfaces.get(s.id)?.name ?? s.id, id: s.id, badge: '端口' }
+    case 'port': {
+      // V18：伪端口（本体、按来源）写所属模块的名字
+      const owner = idx.interfaces.has(s.id) ? null : portOwner(idx, s.id)
+      const pseudo = owner ? `${name(owner)} · ${s.id.endsWith('#body') ? '本体' : '表面未描述'}` : null
+      return { path: [], name: idx.interfaces.get(s.id)?.name ?? pseudo ?? s.id, id: s.id, badge: '端口' }
+    }
     case 'cycle':
       return { path: [], name: `环 ${s.id}`, id: s.id, badge: '环' }
     case 'stratum':
       return { path: [], name: stratumByKey(idx, s.id)?.name ?? s.id, id: s.id, badge: '层' }
+    // V18：束——两端视图节点（边界节点去前缀）
+    case 'pair': {
+      const [a, b] = (pairEnds(s.id) ?? [s.id, '']).map(x => (x.startsWith('boundary:') ? x.slice('boundary:'.length) : x))
+      return { path: [], name: `${name(a)} ⇒ ${name(b)}`, id: s.id, badge: '束' }
+    }
     case 'scenario':
       return { path: [], name: idx.scenarios.get(s.id)?.name ?? s.id, id: s.id, badge: '场景' }
     case 'step':

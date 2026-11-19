@@ -139,11 +139,11 @@ describe('§6.4 源代码验收', () => {
     await settle()
     // G14：分层总览高亮所在的带与路径上露出的模块
     expect([...desk.files.hits.value!.nodes]).toEqual(['s:present/block', 'present.nav-tree'])
-    // G15、LY-8a、LY-10a：选中文件即在视图区的资料组（自由情境 = 下组，ADR-0067）打开它的源代码预览标签（资料标签不跟随主语）
-    expect(desk.workspace.state.value.groups[1].tabs.filter(t => t.kind === 'doc')).toEqual([
+    // G15、LY-8a、LY-10a：选中文件即在视图区的资料组（自由情境只有一组，ADR-0083）打开它的源代码预览标签（资料标签不跟随主语）
+    expect(desk.workspace.state.value.groups[0].tabs.filter(t => t.kind === 'doc')).toEqual([
       { id: `src:${file}`, kind: 'doc', doc: { kind: 'source', path: file }, preview: true },
     ])
-    expect(desk.workspace.state.value.groups[1].active).toBe(`src:${file}`)
+    expect(desk.workspace.state.value.groups[0].active).toBe(`src:${file}`)
     const view = mount(SourceView, { props: { path: file }, global })
     await settle()
     expect(view.text()).toContain('只读')
@@ -197,14 +197,14 @@ describe('§6.4 源代码验收', () => {
     const { desk } = await open('h5p-arch-desk')
     const ws = desk.workspace
     const ids = () => ws.state.value.groups.flatMap(g => g.tabs.map(t => (t.kind === 'view' ? t.view : `${t.id}${t.preview ? '~' : ''}`)))
-    expect(ids()).toEqual(['explainer', 'description', 'check'])
+    expect(ids()).toEqual(['io', 'matrix', 'explainer', 'description', 'check'])
     desk.openScenario('sc.open-and-play')
     await settle()
-    expect(ids()).toEqual(['sequence', 'explainer', 'description', 'check'])
+    expect(ids()).toEqual(['sequence', 'io', 'matrix', 'explainer', 'description', 'check'])
     desk.selectFile('src/state/useDeskState.ts')
     await settle()
     expect(desk.selected.value).toEqual({ kind: 'file', id: 'src/state/useDeskState.ts' })
-    expect(ids()).toEqual(['sequence', 'src:src/state/useDeskState.ts~', 'explainer', 'description', 'check'])
+    expect(ids()).toEqual(['sequence', 'io', 'matrix', 'src:src/state/useDeskState.ts~', 'explainer', 'description', 'check'])
     expect(ws.state.value.groups[0].active).toBe('src:src/state/useDeskState.ts')
     const before = ws.state.value
     desk.next()
@@ -216,16 +216,16 @@ describe('§6.4 源代码验收', () => {
     // 另一个文件：替换预览标签
     desk.selectFile('src/state/inject.ts')
     await settle()
-    expect(ids()).toEqual(['sequence', 'src:src/state/inject.ts~', 'explainer', 'description', 'check'])
+    expect(ids()).toEqual(['sequence', 'io', 'matrix', 'src:src/state/inject.ts~', 'explainer', 'description', 'check'])
     // 关掉标签后再选同一个文件：选中没变，不重新打开（只有选中变为另一个文件才打开）
     ws.dispatch({ type: 'close', id: 'src:src/state/inject.ts' })
     desk.selectFile('src/state/inject.ts')
     await settle()
-    expect(ids()).toEqual(['sequence', 'explainer', 'description', 'check'])
+    expect(ids()).toEqual(['sequence', 'io', 'matrix', 'explainer', 'description', 'check'])
     // 退出场景：回到自由情境的排布，时序图移出（LY-9a）
     desk.closeScenario()
     await settle()
-    expect(ids()).toEqual(['explainer', 'description', 'check'])
+    expect(ids()).toEqual(['io', 'matrix', 'explainer', 'description', 'check'])
   })
 
   it('h5player：Framework 的入口导出与描述的接口对应，描述的真实归属问题报为警告', async () => {
