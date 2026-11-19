@@ -20,7 +20,7 @@ import SocketMarker from './SocketMarker.vue'
 import EdgePill, { type PillPart } from './EdgePill.vue'
 import UmlMarker from './UmlMarker.vue'
 import { EDIT_STYLE } from '@/layout/canvas'
-import { DOT_ARROW, FLOW, LENS, arrowDepth, arrowSize, isDependencyLine, strokeColor, strokeStyle } from './edgeStyle'
+import { DOT_ARROW, FLOW, HIT_WIDTH, LENS, arrowDepth, arrowSize, isDependencyLine, strokeColor, strokeStyle } from './edgeStyle'
 import { depEnds, umlDepth } from './depStyle'
 
 const props = defineProps<{ id: string; data: RouteEdgeData }>()
@@ -200,7 +200,7 @@ const placeHalo = computed(() => (props.data.selected && props.data.lens ? Numbe
       :marker-end="`url(#${markerId})`"
       :marker-start="dep?.start ? `url(#${depStartId})` : undefined"
       :style="style"
-      :interaction-width="16"
+      :interaction-width="HIT_WIDTH"
       :class="{ 'edge-selected': data.selected, 'edge-core': data.core }"
     />
     <path

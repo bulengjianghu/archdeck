@@ -185,5 +185,9 @@ describe('27 U、V21⑬（ADR-0087）：主张态的影响面按交互；分层�
     const core = scene.edges.filter(e => e.id.startsWith('core:'))
     expect(core.length).toBeGreaterThan(0)
     expect(core.every(e => !e.data.route.curve)).toBe(true)
+    // 一跳线与核心跨层边是激活的线（浮在带之上）；节点（芯片、核心模块）连同 ▣ 等记号仍在它们之上，命中区盖不住（explainer.spec:14）
+    const leaves = scene.nodes.filter(n => n.type !== 'band' && n.type !== 'frame' && n.type !== 'tier')
+    const top = Math.max(...[...hops, ...core].map(e => e.zIndex))
+    expect(leaves.filter(n => chips.has(n.id) || n.id === 'state.desk.browse').every(n => n.zIndex > top)).toBe(true)
   })
 })

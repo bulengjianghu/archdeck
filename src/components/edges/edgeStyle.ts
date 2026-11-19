@@ -54,6 +54,9 @@ export const ARROW_PATH: Record<ArrowKind, string> = { closed: 'M1,1 L9,5 L1,9 Z
 export const arrowSize = (weight: 1 | 2 | 3 = 1): number => 9 + weight
 /** L20②（ADR-0036 返工）：接到端口点的一端的记号尺寸——比最细一档小，宽 8px，点距压到 9px 时 16 个并排也互不压住 */
 export const DOT_ARROW = 8
+
+/** 线的命中区宽度（px）：第二十六轮密度收紧后节点小、线贴得近，由 16 收到 10；节点在线之上（nodes.ts OVER_EDGES），命中区盖不到节点上的记号 */
+export const HIT_WIDTH = 10
 /** 尖端到底边的距离（px） */
 export const arrowDepth = (size: number): number => (size * 8) / 10
 

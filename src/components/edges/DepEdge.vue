@@ -10,7 +10,7 @@ import { BaseEdge } from '@vue-flow/core'
 import type { RouteEdgeData } from '@/layout/canvas'
 import type { Point } from '@/layout/layout'
 import { horizontalCurve, retractEnd, roundedPolyline, verticalCurve } from './routePath'
-import { DOT_ARROW } from './edgeStyle'
+import { DOT_ARROW, HIT_WIDTH } from './edgeStyle'
 import { DEP_ARROW, depEnds, depStroke, umlDepth } from './depStyle'
 import UmlMarker from './UmlMarker.vue'
 
@@ -87,7 +87,7 @@ const safe = computed(() => props.id.replace(/[^\w-]/g, c => `_${c.charCodeAt(0)
         :marker-end="`url(#dep-end-${safe})`"
         :marker-start="ends.start ? `url(#dep-start-${safe})` : undefined"
         :style="style"
-        :interaction-width="16"
+        :interaction-width="HIT_WIDTH"
         :label="data.dim || !data.label ? undefined : data.label"
         :label-x="data.route.label?.x"
         :label-y="data.route.label?.y"
