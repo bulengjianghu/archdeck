@@ -1,0 +1,212 @@
+// @vitest-environment jsdom
+/**
+ * MX-3–MX-9 的呈现（第二十六轮 · 线 D，ADR-0084）：MatrixDoc 只读 props、只发意图——单击 = select，悬停 = hover；
+ * 定位态、悬停态、选中态各自可辨；窄时短名、悬停全名；根层按层汇总、呈现层按带汇总加本体行；对照态细节区；共变开关。
+ * 数据读冻结快照（L54）；对照结果用线 D 的假实现（B 合入后接缝换真的）。
+ */
+import { afterEach, describe, expect, it } from 'vitest'
+import { mount, type VueWrapper } from '@vue/test-utils'
+import MatrixDoc from '../../src/components/views/MatrixDoc.vue'
+import { shadeOf, tipText, widthMode } from '../../src/components/views/matrixCell'
+import { matrixProjection, projectLevel } from '../../src/model'
+import { fakeContrast, frozenDesk } from '../model/__fakes__/matrix'
+
+const { index, report } = frozenDesk()
+const mounted: VueWrapper[] = []
+afterEach(() => {
+  while (mounted.length) mounted.pop()!.unmount()
+})
+
+function mountMatrix(level: string, props: Record<string, unknown> = {}) {
+  const view = projectLevel(index, level)
+  const w = mount(MatrixDoc, { props: { index, view, lens: 'claim', report, width: 560, ...props } })
+  mounted.push(w)
+  return w
+}
+const td = (w: VueWrapper, row: string, col: string) => w.find(`td[data-cell="${row}|${col}"]`)
+const styleOf = (w: VueWrapper, row: string, col: string) => (td(w, row, col).element as HTMLElement).style
+
+describe('MX-3 跟随画布三态，只有「共变」一个开关', () => {
+  it('主张：交互条数；页头写「跟随画布：主张（交互条数）」', () => {
+    const w = mountMatrix('state.desk')
+    expect(w.find('.follow').text()).toContain('跟随画布：主张（交互条数）')
+    expect(w.findAll('input[type=checkbox]')).toHaveLength(1)
+    expect(td(w, 'boundary:present', 'state.desk.browse').text()).toBe('63')
+    expect(w.find('tr[data-row="state.desk.browse"] td.total').text()).toBe('33')
+  })
+
+  it('换成事实态：依赖条数，图例写只引类型未计入；矩阵跟着变', async () => {
+    const w = mountMatrix('state.desk')
+    await w.setProps({ lens: 'fact' })
+    expect(w.find('.follow').text()).toContain('事实（依赖条数）')
+    const m = matrixProjection(index, projectLevel(index, 'state.desk'), 'fact', 'auto', null, report)
+    expect(w.find('td.grand').text()).toBe(String(m.total))
+    expect(w.find('.lg').text()).not.toContain('向上')
+  })
+
+  it('对照态：对得上的格淡显，差异标在格里；单击差异格后右侧细节写差异与按钮', async () => {
+    const browse = 'state.desk.browse'
+    const claim = matrixProjection(index, projectLevel(index, 'state.desk'), 'claim', 'auto', null, report)
+    const rel = claim.cells.get(`${browse}|state.desk.url-sync`)!.relations[0]
+    const contrast = fakeContrast({ [rel]: 'partial' }, {}, [`${browse}=>state.desk.url-sync`])
+    const w = mountMatrix('state.desk', { lens: 'contrast', contrast, width: 1100 })
+    expect(td(w, browse, 'state.desk.url-sync').find('.mark.partial').text()).toBe('缺')
+    expect(styleOf(w, browse, 'state.desk.url-sync').outline).toContain('dashed')
+    expect(styleOf(w, 'boundary:present', browse).color).toBe('rgb(138, 147, 160)') // 淡显
+    expect(w.find('[data-testid=matrix-detail]').exists()).toBe(false)
+    await w.setProps({ selection: { kind: 'pair', id: `${browse}=>state.desk.url-sync` } })
+    const d = w.find('[data-testid=matrix-detail]')
+    expect(d.text()).toContain('第 1 处（共 1 处）')
+    expect(d.text()).toContain('缺段')
+    expect(d.text()).toContain('在输入输出里看')
+    expect(d.text()).not.toContain('展开画布')
+    await w.setProps({ canvasCollapsed: true })
+    await w.find('[data-testid=matrix-detail] .btn').trigger('click')
+    expect(w.emitted('expandCanvas')).toHaveLength(1)
+    expect(w.find('.lg').text()).toContain('模块级、外部：算对得上')
+  })
+
+  it('共变：开关打开后格内改画同提交次数；没有演化数据时说明', async () => {
+    const w = mountMatrix('state.desk')
+    await w.find('[data-testid=matrix-couple]').setValue(true)
+    expect(w.find('.follow').text()).toContain('共变')
+    expect(w.text()).toContain('没有演化数据')
+    const couples = [
+      {
+        id: 'state.desk.browse~state.desk.edit',
+        a: 'state.desk.browse',
+        b: 'state.desk.edit',
+        shared: 7,
+        ratioA: 0.4,
+        ratioB: 0.5,
+        dependency: true,
+        relation: true,
+        commits: ['a', 'b', 'c', 'd', 'e', 'f', 'g'],
+      },
+    ]
+    await w.setProps({ couples })
+    expect(td(w, 'state.desk.browse', 'state.desk.edit').text()).toBe('7')
+    await td(w, 'state.desk.browse', 'state.desk.edit').trigger('click')
+    expect(w.emitted('select')!.at(-1)).toEqual([{ kind: 'couple', id: 'state.desk.browse~state.desk.edit' }])
+  })
+})
+
+describe('MX-4 联动：单击 = 选中，悬停 = 统一悬停；三种指示状态各自可辨', () => {
+  it('悬停一格：发 hover（同一选中对象），黄色虚框画在格外沿（不盖数字），提示放在矩阵下方；移出发 null', async () => {
+    const w = mountMatrix('state.desk')
+    const cell = td(w, 'boundary:present', 'state.desk.browse')
+    await cell.trigger('mouseenter')
+    expect(w.emitted('hover')!.at(-1)).toEqual([{ kind: 'pair', id: 'boundary:present=>state.desk.browse' }])
+    const s = styleOf(w, 'boundary:present', 'state.desk.browse')
+    expect(s.outline).toBe('2.5px dashed #b58a00')
+    expect(s.outlineOffset).toBe('1px')
+    expect(cell.text()).toBe('63')
+    const tip = w.find('[data-testid=matrix-tip]')
+    expect(tip.text()).toContain('呈现层 → 浏览 · 63 条')
+    expect(tip.text()).toContain('单击 = 选中这一束')
+    await w.find('table').trigger('mouseleave')
+    expect(w.emitted('hover')!.at(-1)).toEqual([null])
+  })
+
+  it('单击 = 直接发出选中（没有「回到画布并选中」按钮）；表头单击选中模块', async () => {
+    const w = mountMatrix('state.desk')
+    await td(w, 'boundary:present', 'state.desk.browse').trigger('click')
+    expect(w.emitted('select')).toEqual([[{ kind: 'pair', id: 'boundary:present=>state.desk.browse' }]])
+    await w.find('tr[data-row="state.desk.browse"] th').trigger('click')
+    expect(w.emitted('select')!.at(-1)).toEqual([{ kind: 'module', id: 'state.desk.browse' }])
+    expect(w.text()).not.toContain('回到画布')
+  })
+
+  it('选中 = 深色描边加光晕；画布上悬停同一束 = 矩阵格黄色虚框；定位 = 整行淡紫底加「▸」与一行说明；三者样式不同', async () => {
+    const w = mountMatrix('state.desk', {
+      selection: { kind: 'pair', id: 'state.desk.browse=>state.desk.edit' },
+      hover: { kind: 'pair', id: 'boundary:present=>state.desk.browse' },
+      locate: { rows: ['state.desk.browse'], note: '已定位到「浏览」行：浏览 → 编辑中的草图 2 条（带内直连，画布上没画）。' },
+    })
+    const sel = styleOf(w, 'state.desk.browse', 'state.desk.edit')
+    expect(sel.outline).toBe('2.5px solid #1c2330')
+    expect(sel.boxShadow.replace(/\s/g, '')).toMatch(/rgba\(28,35,48,0?\.14\)/)
+    expect(styleOf(w, 'boundary:present', 'state.desk.browse').outline).toBe('2.5px dashed #b58a00')
+    const head = w.find('tr[data-row="state.desk.browse"] th')
+    expect(head.text().startsWith('▸')).toBe(true)
+    expect((head.element as HTMLElement).style.background).toBe('rgb(241, 238, 251)')
+    expect(w.find('[data-testid=matrix-locate]').text()).toContain('已定位到「浏览」行')
+    const plain = styleOf(w, 'state.desk.browse', 'state.desk.loading')
+    expect(plain.background).toBe('rgb(247, 245, 253)')
+    expect(plain.outline).toBe('')
+  })
+})
+
+describe('MX-7 窄时短名、悬停全名', () => {
+  it('窄：列头两字短名，title 是全名；宽：列头全名', async () => {
+    const w = mountMatrix('state.desk', { width: 560 })
+    const heads = w.findAll('th.col')
+    const loading = heads.find(h => h.attributes('title') === '模型源同步')!
+    expect(loading.text()).toBe('模源') // 与「模型层」撞名，取首尾（原型 6 号同）
+    expect(w.classes()).toContain('narrow')
+    await w.setProps({ width: 1400 })
+    expect(w.classes()).toContain('wide')
+    expect(
+      w
+        .findAll('th.col')
+        .find(h => h.attributes('title') === '模型源同步')!
+        .text(),
+    ).toBe('模型源同步')
+  })
+
+  it('再窄：行头也用短名', () => {
+    const w = mountMatrix('state.desk', { width: 300 })
+    expect(w.classes()).toContain('tight')
+    expect(w.find('tr[data-row="state.desk.loading"] th').text()).toBe('模源')
+    expect(w.find('tr[data-row="state.desk.loading"] th').attributes('title')).toBe('模型源同步')
+  })
+
+  it('宽窄判定与深浅档', () => {
+    expect(widthMode(1000, 14, false)).toBe('wide')
+    expect(widthMode(560, 14, false)).toBe('narrow')
+    expect(widthMode(300, 14, false)).toBe('tight')
+    expect([1, 2, 10, 63].map(n => shadeOf(n, 63))).toEqual([0, 1, 2, 3])
+    expect(shadeOf(0, 63)).toBe(-1)
+  })
+})
+
+describe('MX-8 汇总粒度与本体行', () => {
+  it('根层按层汇总：层内条数在对角格、标「层内」', () => {
+    const w = mountMatrix(index.rootId)
+    expect(w.find('.follow').text()).toContain('按层汇总')
+    expect(td(w, 'present', 'present').find('.mark.inner').text()).toBe('层内')
+    expect(w.find('[data-testid=matrix-grain]').text()).toBe('切到模块粒度')
+  })
+
+  it('呈现层按带汇总，本体一行；「展开区块带」「切到模块粒度」', async () => {
+    const w = mountMatrix('present')
+    expect(w.find('.follow').text()).toContain('按带汇总')
+    expect(w.find('tr[data-row="@body"] th').text()).toContain('本体（呈现层自己）')
+    const expand = w.findAll('.grain .btn').find(b => b.text().startsWith('展开区块带'))!
+    expect(expand.text()).toMatch(/展开区块带（\d+ 个模块）/)
+    await expand.trigger('click')
+    expect(w.findAll('.grain .btn').some(b => b.text() === '收起区块带')).toBe(true)
+    await w.find('[data-testid=matrix-grain]').trigger('click')
+    expect(w.find('.follow').text()).toContain('模块粒度')
+    expect(w.find('[data-testid=matrix-grain]').text()).toBe('回到按带汇总')
+    expect(w.findAll('tbody tr').length).toBeGreaterThan(10)
+  })
+
+  it('提示文字：层内格说明它在画布上的去处；事实态写只引类型', () => {
+    const view = projectLevel(index, index.rootId)
+    const m = matrixProjection(index, view, 'claim', 'auto', null, report)
+    const p = m.rows.find(r => r.id === 'present')!
+    expect(tipText(m, p, p, m.cells.get('present|present'))).toContain('层内')
+    const f = matrixProjection(index, view, 'fact', 'auto', null, report)
+    const c = [...f.cells.values()].find(x => x.typeOnly > 0 && !x.inner)
+    if (c)
+      expect(
+        tipText(
+          f,
+          f.rows.find(r => r.id === c.row)!,
+          f.cols.find(x => x.id === c.col)!,
+          c,
+        ),
+      ).toContain('只引类型')
+  })
+})

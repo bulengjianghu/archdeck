@@ -116,7 +116,7 @@ export interface MatrixProjection {
   /** 事实态：没计入的只引类型依赖总数 */
   typeOnly: number
   /** 按带汇总时可展开的带（「展开区块带」，MX-8） */
-  expandable: { id: string; label: string; count: number }[]
+  expandable: { id: string; label: string; count: number; open: boolean }[]
   /** 可切到模块粒度 / 已切到 */
   canModule: boolean
   /** 当前态没有数据的原因（事实、对照没有代码事实，共变没有演化数据）；有数据时为 null */
@@ -258,6 +258,7 @@ export function matrixProjection(
       const contents = single ? (index.childrenOf.get(single) ?? []).filter(visible) : members
       members.forEach(m => placed.add(m))
       const asBand = summary !== 'module' && !expand.has(band)
+      if (summary === 'band' && contents.length > 1) expandable.push({ id: band, label: s.name, count: contents.length, open: !asBand })
       if (asBand) {
         add({
           id: band,
@@ -271,7 +272,6 @@ export function matrixProjection(
           members,
         })
         for (const m of members) childUnit.set(m, band)
-        if (summary === 'band' && contents.length > 1) expandable.push({ id: band, label: s.name, count: contents.length })
         continue
       }
       // 模块粒度：带内的内容一行一个；单成员带写在成员本身的端点落到「<成员>（本体）」
