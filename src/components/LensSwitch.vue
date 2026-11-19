@@ -4,7 +4,6 @@
  * 「对照 · N」的 N 由 props 给（G 接 contrast.counts.places，主张态的对照入口，裁决 39②）；不可用的态（草图、没有代码事实的版本）置灰，悬停写原因。
  * 同一个组件挂在画布页头，视图区占满时挂到视图区页头（LY-28）；草图里视图区占满时不挪，只写「线：主张」（协调者裁定 Q7，用 static）。
  * 只发意图（desk.setLens）。样式取自原型静态页的 .seg（1 号①、7 号②）。
- * 过渡（G 合入时删）：根元素带 class viewpoint、主张 / 事实两段带 data-mode="interaction" / "structure"，给还没迁的 E2E 选择器用。
  */
 import { computed } from 'vue'
 import { useDesk } from '@/state/inject'
@@ -14,10 +13,10 @@ const props = defineProps<{ count?: number | null; static?: boolean }>()
 const desk = useDesk()
 const lens = computed(() => desk.lens.value)
 const avail = computed(() => desk.lensAvailable.value)
-const LENS_ITEMS: { lens: Lens; label: string; hint: string; legacy?: string }[] = [
-  { lens: 'claim', label: '主张', hint: '主张：只画描述里的交互（实线）', legacy: 'interaction' },
+const LENS_ITEMS: { lens: Lens; label: string; hint: string }[] = [
+  { lens: 'claim', label: '主张', hint: '主张：只画描述里的交互（实线）' },
   { lens: 'contrast', label: '对照', hint: '对照：看主张与代码事实的差异——对得上的安静画，醒目画无承载、缺段、未解释与违规' },
-  { lens: 'fact', label: '事实', hint: '事实：只画代码依赖（虚线）', legacy: 'structure' },
+  { lens: 'fact', label: '事实', hint: '事实：只画代码依赖（虚线）' },
 ]
 const text = (l: Lens, label: string) => (l === 'contrast' && props.count != null ? `${label} · ${props.count}` : label)
 const title = (l: Lens, hint: string) => {
@@ -28,16 +27,15 @@ const title = (l: Lens, hint: string) => {
 </script>
 
 <template>
-  <span v-if="static" class="seg lens viewpoint" role="group" aria-label="线" data-lens-static>
+  <span v-if="static" class="seg lens" role="group" aria-label="线" data-lens-static>
     <span class="l">线</span><span class="fixed" :title="avail.contrast ?? undefined">主张</span>
   </span>
-  <span v-else class="seg lens viewpoint" role="group" aria-label="线">
+  <span v-else class="seg lens" role="group" aria-label="线">
     <span class="l">线</span>
     <button
       v-for="it in LENS_ITEMS"
       :key="it.lens"
       :data-lens="it.lens"
-      :data-mode="it.legacy"
       :class="{ on: lens === it.lens }"
       :aria-pressed="lens === it.lens"
       :disabled="!!avail[it.lens]"

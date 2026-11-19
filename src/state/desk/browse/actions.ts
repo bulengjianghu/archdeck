@@ -14,7 +14,6 @@ import {
   type ImpactQuery,
   type Selection,
   type Toggles,
-  type CanvasMode,
   type Lens,
   type TransitionContext,
   type ViewAction,
@@ -85,7 +84,6 @@ export function createActions(i: ActionInputs) {
     /** V17：切三态（不退出场景、不清影响面查询） */
     setLens: (lens: Lens) => void dispatch({ type: 'setLens', lens }),
     /** 过渡用（G 合入时删除）：旧代码的「切到结构 / 交互视角」→ 事实 / 主张 */
-    setMode: (m: CanvasMode) => void dispatch({ type: 'setLens', lens: m === 'structure' ? 'fact' : 'claim' }),
     next: () => void dispatch({ type: 'next' }),
     prev: () => void dispatch({ type: 'prev' }),
     seek: (frameId: string | null) => void dispatch({ type: 'seek', frameId }),

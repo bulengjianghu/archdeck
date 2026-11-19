@@ -17,7 +17,6 @@ import type {
   DepOverlay,
   EdgeFact,
   HeatKind,
-  LevelCoupling,
   LevelEvolution,
   LevelFacts,
   ModelDiff,
@@ -98,6 +97,8 @@ export interface NodeData {
   graphFold?: boolean
   /** L39②、L40②：按依赖分层时「+N」成员的层号跨度（「第 X–Y 层」）与跨 ≥ 3 层的提示 */
   foldTiers?: { tiers: string; warn: string | null }
+  /** 裁决 31、V21（ADR-0087）：对照态「内 N」——这个子模块子树内部的差异条数（无承载、缺段、未解释、新违规），点它下钻 */
+  innerDiff?: number
   /** J5：热度角标（右下角三档色块）：档位、种类、热度值与次数 */
   heat?: NodeHeat & { kind: HeatKind }
   /**
@@ -209,8 +210,6 @@ export interface RouteEdgeData {
   title?: string
   /** L23（ADR-0041）：交互束内同步与异步不一致（标签位加「混合」，L26）；via 不一致由机制标签表达（L35） */
   mixed?: boolean
-  /** L23b：收起的交互束的把手角标（`×N · M 把手`）；有它时 title 为按子模块分组的悬停列表 */
-  handles?: string
   /** K9：关系边的证实 */
   fact?: EdgeFact
   /** K9：边含违规 */
@@ -219,8 +218,6 @@ export interface RouteEdgeData {
   jumps?: Point[]
   /** K9：代码依赖叠加线的内容 */
   overlay?: DepOverlay
-  /** J5：耦合线的内容（次数、两端、是否无依赖无关系） */
-  couple?: LevelCoupling
   /** O12：组装叠加线的内容 */
   assembly?: AssemblyOverlay
   /**
@@ -234,7 +231,12 @@ export interface RouteEdgeData {
   /** V23：承载链的一段（中性深灰，裁决 35）：第几段（①②…）与状态；缺段画成带文字的断口 */
   chain?: { no: number; state: 'complete' | 'module-level' | 'missing' }
   /** 不是线的标记（画在边层）：框外芯片的差异聚合（原型 12 号⑤）、承载链的第三个节点（V23，框边临时区或框外） */
-  mark?: { kind: 'chip'; at: Point; place?: string } | { kind: 'third'; box: Box; name: string; role: string }
+  mark?:
+    | { kind: 'chip'; at: Point; place?: string }
+    | { kind: 'third'; box: Box; name: string; role: string }
+    | { kind: 'future'; at: Point; steps: { n: number; frameId: string }[] }
+  /** 2-4、裁决 23（ADR-0087）：场景的后续步——这条边上还没走到的步骤；画成淡实线（不用虚线），步号空心 */
+  future?: number[]
   /** L15、L16：结构视角的结构边（依赖边）；有它时由 DepEdge 按结构视图的编码画 */
   dep?: DepEdgeLook
 }

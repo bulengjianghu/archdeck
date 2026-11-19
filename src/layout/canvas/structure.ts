@@ -122,8 +122,6 @@ export interface StructureScene {
   impact: Map<string, LevelImpactHit> | null
   /** K15：选中的模块所在的节点 */
   impactSelf: string | null
-  /** O13：使用者节点 → 它依赖的不同共用件数（含只引类型） */
-  sharedCounts: Map<string, number>
   /** L27：与聚焦节点相连的节点——选中的一跳 ∪ 悬停的一跳；影响面查询生效时只有悬停的一跳；没有聚焦时为 null */
   near: Set<string> | null
   /** L27：悬停节点的一跳（叠加在影响面查询之上，inImpact 用）；没有悬停时为 null */
@@ -136,8 +134,6 @@ export interface StructureScene {
   carried: string[]
   /** B2：本层节点 → 跨界折叠的束（入 / 出与另一端的名字） */
   cross: Map<string, { in: number; out: number; targets: string[]; side: 'top' | 'bottom' | 'left' | 'right' }>
-  /** C6：展开表面的节点 → 有画出来的边接到的元素名 */
-  usedElements: Map<string, Set<string>>
 }
 
 const ruleText = (r: Bundle['ruling']): string => {
@@ -341,10 +337,6 @@ export function routeToPoint(a: Box | undefined, p: Point | undefined, b?: Box):
   return linkRoute(a, { x: p.x, y: p.y, w: 0, h: 0 })
 }
 
-/** C6：元素端口的位置 */
-export const elementAt = (pv: PositionedView, node: string, element: string | undefined): Point | undefined =>
-  element ? pv.elements?.get(node)?.find(x => x.name === element) : undefined
-
 /** B2：跨界折叠记号画在节点朝外的一侧——朝着折叠进来的另一端（边界节点）的平均方向 */
 function outwardSide(pv: PositionedView, node: string, others: readonly string[]): 'top' | 'bottom' | 'left' | 'right' {
   const b = pv.nodes.get(node)
@@ -379,7 +371,6 @@ export function structureScene(input: CanvasInput, pv: PositionedView, focusIds:
   let focus: ReadonlySet<string> | null = null
   let carried: string[] = []
   const cross: StructureScene['cross'] = new Map()
-  const usedElements = new Map<string, Set<string>>()
 
   if (sv && !sv.facts) {
     // U16：允许边——边界节点的只在聚焦其一端时画（同 L4），两端都是边界节点的只在聚焦时画
@@ -401,28 +392,8 @@ export function structureScene(input: CanvasInput, pv: PositionedView, focusIds:
       if (shelf.has(b.from) || shelf.has(b.to)) return touches(b) || disp.anomalies.has(b.id) || inCycle(b) || (shelf.has(b.from) && !shelf.has(b.to))
       return true
     }
-    // C6：被依赖方表面展开、本布局散开了的束换成元素级边（随只引类型 / 只看交互使用过滤；照画的束不过滤）
-    const spread = pv.spread ?? new Set<string>()
-    for (const b of list.filter(keep)) {
-      const own = byBundle.get(b.id) ?? []
-      if (!spread.has(b.id) || !own.length) {
-        items.push(bundleItem(idx, b, own))
-        continue
-      }
-      const odd = disp.anomalies.has(b.id) || b.id === picked?.id
-      const fits = (e: ElementEdge) => odd || ((s.typeOnly || e.tier !== 'type') && (!s.invokesOnly || e.tier === 'invokes'))
-      const ports = new Set((pv.elements?.get(b.to) ?? []).map(p => p.name))
-      const rest: ElementEdge[] = []
-      for (const e of own.filter(fits)) {
-        if (!e.element || !ports.has(e.element.name)) {
-          rest.push(e)
-          continue
-        }
-        items.push(elementItem(idx, e, b))
-        ;(usedElements.get(e.to) ?? usedElements.set(e.to, new Set()).get(e.to)!).add(e.element.name)
-      }
-      if (rest.length) items.push(restItem(idx, b, rest))
-    }
+    // 第二十六轮（ADR-0086、ADR-0087）：表面点阵撤掉、束不再散开到元素（元素级信息在输入输出与承载链）
+    for (const b of list.filter(keep)) items.push(bundleItem(idx, b, byBundle.get(b.id) ?? []))
     // F10：向上的束（依赖违背算出的层）标「向上」；L43：照画的例外画得最醒目
     for (const e of items) {
       const b = e.bundle ?? e.id
@@ -503,12 +474,6 @@ export function structureScene(input: CanvasInput, pv: PositionedView, focusIds:
     impactSelf = pv.nodes.has(m) ? m : pv.nodes.has(`boundary:${m}`) ? `boundary:${m}` : nodeOf(idx, view, new Set(view.nodes.map(n => n.id)), m)
   }
 
-  // O13②：使用者依赖的不同共用件数（含只引类型）——按全部束
-  const sharedSets = new Map<string, Set<string>>()
-  for (const b of sv?.facts ? sv.bundles : [])
-    if (!shelf.has(b.from) && shelf.has(b.to)) (sharedSets.get(b.from) ?? sharedSets.set(b.from, new Set()).get(b.from)!).add(b.to)
-  const sharedCounts = new Map([...sharedSets].map(([k, v]) => [k, v.size]))
-
   // L27 聚焦变淡：与聚焦节点之间有画出来的结构边的节点照常——选中给底、悬停叠加；分层总览只有核心模块、共用件参与聚焦（同交互视角）
   const focusable = (id: string) => pv.nodes.has(id) && (!layered || view.nodes.some(n => n.id === id && (n.role === 'core' || n.role === 'shared')))
   const hop = (f: string) => {
@@ -542,14 +507,12 @@ export function structureScene(input: CanvasInput, pv: PositionedView, focusIds:
     note,
     impact,
     impactSelf,
-    sharedCounts,
     near,
     hoverNear,
     selected,
     focus,
     carried,
     cross,
-    usedElements,
   }
 }
 

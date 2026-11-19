@@ -5,7 +5,7 @@
  */
 import { computed, type Ref } from 'vue'
 import { RELATION_TYPES, planScenario, projectLevel, stageEnds, type LevelView, type ModelIndex, type ScenarioPlan } from '@/model'
-import { legacyModeOf, lensOf, selectedOf, viewpointOf, type CanvasMode, type Lens, type ViewState } from '../../transition'
+import { lensOf, selectedOf, type Lens, type ViewState } from '../../transition'
 
 export interface ProjectionInputs {
   state: Readonly<Ref<ViewState>>
@@ -25,12 +25,8 @@ export function createProjection({ state, index, expandedBands }: ProjectionInpu
   const levelPath = computed(() => (index.value && levelId.value ? (index.value.pathOf.get(levelId.value) ?? []) : []))
   /** V17：三态（草图强制主张） */
   const lens = computed<Lens>(() => lensOf(state.value))
-  /** 过渡用（G 合入时删除）：旧画布代码的视角（主张 = 交互，对照 / 事实 = 结构；回放、草图按交互画） */
-  const viewpoint = computed(() => viewpointOf(state.value))
   /** 回放中（交互视角 + 一个场景） */
   const playing = computed(() => !!state.value.playback)
-  /** 过渡用（G 合入时删除）：三态折成的旧画布模式 */
-  const mode = computed<CanvasMode>(() => legacyModeOf(state.value))
   const selected = computed(() => selectedOf(state.value))
 
   /** 打开的场景的回放计划：只随场景与模型变化 */
@@ -59,7 +55,7 @@ export function createProjection({ state, index, expandedBands }: ProjectionInpu
     }
   })
 
-  return { levelId, selection, hover, impactQuery, playback, levelPath, lens, viewpoint, playing, mode, selected, plan, view }
+  return { levelId, selection, hover, impactQuery, playback, levelPath, lens, playing, selected, plan, view }
 }
 
 export type CoreProjection = ReturnType<typeof createProjection>

@@ -86,7 +86,7 @@ describe('模块面板「结构」一节（K15、K16、K17）', () => {
     expect(text).toContain('依赖它最多')
     expect(text).toContain('Extra')
     // 交互视角没有这一节
-    desk.setMode('interaction')
+    desk.setLens('claim')
     await flushPromises()
     expect(wrapper.find('.module-structure').exists()).toBe(false)
   })
@@ -151,7 +151,8 @@ describe('模块面板「结构」一节（K15、K16、K17）', () => {
     expect(cross.text()).not.toContain('StateMachine → Solution')
     await item.trigger('click')
     await flushPromises()
-    expect(desk.viewpoint.value).toBe('interaction')
+    // 关系在三态都有效（V12），单击覆盖关系只选中、不切态（ADR-0087）
+    expect(desk.lens.value).toBe('fact')
     expect(desk.selection.value).toEqual({ kind: 'relation', id: 'r6' })
     // 单击不跳层次：关系不在本层时面板说明「不在本层，已选中」（T3 裁决 5）
     expect(desk.view.value!.edges.some(e => e.relationIds.includes('r6'))).toBe(false)
@@ -209,7 +210,8 @@ describe('依赖边面板（结构视角 sel=d:）', () => {
     expect(wrapper.find('.dep-ruling').text()).toContain('层规则：「Infrastructure」可依赖')
     await cover.find('.cover-rel').trigger('click')
     await flushPromises()
-    expect(desk.viewpoint.value).toBe('interaction')
+    // 关系在三态都有效（V12），单击覆盖关系只选中、不切态（ADR-0087）
+    expect(desk.lens.value).toBe('fact')
     expect(desk.selection.value).toEqual({ kind: 'relation', id: 'r1' })
   })
 

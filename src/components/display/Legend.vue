@@ -20,12 +20,15 @@ import RuleLegend from './RuleLegend.vue'
 import MetricLegend from './MetricLegend.vue'
 import OverlayLegend from './OverlayLegend.vue'
 import TempLegend from './TempLegend.vue'
+import ContrastLegend from './ContrastLegend.vue'
 import './legend.css'
 
 const desk = useDesk()
 const run = computed(() => desk.playing.value)
 /** 结构视角（ADR-0031）：「线」一节换成结构视图的 */
-const structure = computed(() => desk.viewpoint.value === 'structure')
+const structure = computed(() => desk.lens.value === 'fact' && !desk.playing.value)
+/** V21（ADR-0087）：对照态另有「对照」一节 */
+const contrast = computed(() => desk.lens.value === 'contrast' && !desk.playing.value)
 const { open, toggleOpen, prefs } = useDisplayPrefs(desk.project)
 /** L47：图例的出现集合——按当前视角 + 层次的静息态画面算一次，各节只显隐行 */
 /** ADR-0086：框外芯片自己写字（「上层 · 入 81」），不占图例行；虚线框只剩目标态的模块 */
@@ -55,6 +58,7 @@ const presence = createLegendPresence({
         <span v-if="presence.has('node:drill')" class="pair"><span class="box stack" />可下钻</span>
         <span v-if="presence.has('node:outer') && hasTarget" class="pair"><span class="box dashed" />目标态</span>
       </div>
+      <ContrastLegend v-if="contrast" :presence="presence" />
       <template v-if="structure">
         <RuleLegend :presence="presence" />
         <MetricLegend :presence="presence" />

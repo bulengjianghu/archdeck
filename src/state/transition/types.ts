@@ -59,9 +59,6 @@ export interface PlaybackState {
 export type Lens = 'claim' | 'contrast' | 'fact'
 export const LENSES: readonly Lens[] = ['claim', 'contrast', 'fact']
 
-/** 过渡用（G 合入时删除）：旧画布代码的两视角——主张 = 交互，对照 / 事实 = 结构（见 lens.ts legacyModeOf） */
-export type CanvasMode = 'interaction' | 'structure'
-
 export interface ViewState {
   /** 当前层次（父模块 ID）；未加载时为空串 */
   levelId: string

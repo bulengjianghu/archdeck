@@ -94,7 +94,7 @@ import {
 import { budgetLine, isBoundaryEdge, type BudgetLine, type LayoutTiers } from '@/layout/layout'
 import { toLayoutTiers } from './layoutLinks'
 import { placeCursor, stepMember, stepPlace, type PlaceCursor } from './places'
-import { legacyModeOf, lensOf, type ViewState } from '../../transition'
+import { lensOf, type ViewState } from '../../transition'
 import type { SourceSyncPort } from '../ports'
 import type { FileDerivations } from './files'
 
@@ -375,7 +375,7 @@ export function createFacts({ state, index, view, files, sync, design, sketches,
   })
 
   /** L15、U16：结构视角下本层的结构视图；其余视角为 null */
-  const structure = computed<StructureView | null>(() => (state.value.playback || legacyModeOf(state.value) !== 'structure' ? null : levelStructure.value))
+  const structure = computed<StructureView | null>(() => (state.value.playback || lensOf(state.value) !== 'fact' ? null : levelStructure.value))
 
   /** L28、K21③、K22：本层按值依赖的分层（普通层次、有代码事实时；不论视角，两个视角同一份布局 V12） */
   const tiers = computed<LevelTiers | null>(() => {

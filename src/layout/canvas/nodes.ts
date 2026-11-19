@@ -190,6 +190,7 @@ function moduleNode(ctx: SceneContext, idx: ModelIndex, n: ViewNode, box: Box): 
     // ADR-0031：事实 / 对照态换成影响面、常显的环与可选的不稳定度色条（K15、Y4、L17 修订）
     ...(ctx.structure ? structureMarks(ctx.structure, ctx.input, n) : {}),
     ...(n.role === 'boundary' ? chipOf(n) : {}),
+    ...(ctx.contrast?.inner.get(n.id) ? { innerDiff: ctx.contrast.inner.get(n.id) } : {}),
   }
   // L42：所在的环组被选中
   if (base.cycle !== undefined && sel?.kind === 'cycle' && sel.id === String(base.cycle)) base.cycleSelected = true

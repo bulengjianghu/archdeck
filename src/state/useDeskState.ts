@@ -79,22 +79,7 @@ import { createDesignExplainers } from './desk/browse/explainers'
 import { createDialogue, NO_AGENT, type AgentTransport } from './desk/dialogue'
 import { createExplainerQueue } from './desk/edit/explainerQueue'
 
-export type {
-  CanvasMode,
-  ImpactQuery,
-  Selection,
-  Toggles,
-  DocRef,
-  Tab,
-  TabGroup,
-  ViewKind,
-  Subject,
-  LayoutContext,
-  WorkspaceState,
-  Lens,
-  Fill,
-  Locate,
-} from './transition'
+export type { ImpactQuery, Selection, Toggles, DocRef, Tab, TabGroup, ViewKind, Subject, LayoutContext, WorkspaceState, Lens, Fill, Locate } from './transition'
 export type { ExplainerRefView, BasisChangeKind } from './desk/browse/explainers'
 export type { DesignExplainerViewData, ExplainerWriteOutcome } from './desk/browse/explainers'
 export { encodeSelection, decodeSelection } from './transition'
@@ -185,7 +170,7 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
   }
   // ── 浏览组的派生：核心（层次、选中、视角、回放计划、层次视图） ──
   const projection = createProjection({ state, index, expandedBands })
-  const { levelId, selection, hover, impactQuery, playback, levelPath, lens, viewpoint, playing, mode, selected, plan, view } = projection
+  const { levelId, selection, hover, impactQuery, playback, levelPath, lens, playing, selected, plan, view } = projection
   watch(levelId, () => (expandedBands.value = []))
   // ── 领域派生（ADR-0013）──
   const files = createFiles({ state, index, view, sync: sourceSync, design: !!options.version })
@@ -426,7 +411,6 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     setToggles,
     openScenario,
     closeScenario,
-    setMode,
     setLens,
     next,
     prev,
@@ -451,7 +435,8 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
   /** LY-7、LY-7a：主语——选中；没有时为当前层次的父模块，根层即系统 */
   const subject = computed<Subject | null>(() => (index.value ? subjectOf(state.value, index.value.rootId) : null))
   // ── 对话（DA-1、DL-12）：选中 / 视角 → 锚点；进入草图画布的对话标签由草图情境的排布给出（LY-11） ──
-  const canvas = computed(() => (edit.active.value ? 'sketch' : viewpoint.value))
+  // 对话锚点的画布情境：草图；主张态与回放按交互；对照 / 事实态按结构（DA-1 的 perspective 仍是这三个词）
+  const canvas = computed(() => (edit.active.value ? 'sketch' : lens.value === 'claim' || playing.value ? 'interaction' : 'structure'))
   const dialogue = createDialogue({
     project: options.project,
     index,
@@ -634,9 +619,6 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     lens,
     lensAvailable,
     plan,
-    /** 过渡用（G 合入时删除）：旧画布代码的视角 / 模式 */
-    viewpoint,
-    mode,
     subject,
     droppedSelection,
     toggles,
@@ -684,7 +666,6 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     pressKey,
     openScenario,
     closeScenario,
-    setMode,
     setLens,
     next,
     prev,

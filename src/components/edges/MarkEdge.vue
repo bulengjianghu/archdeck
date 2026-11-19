@@ -7,9 +7,11 @@
  */
 import { computed } from 'vue'
 import type { RouteEdgeData } from '@/layout/canvas'
+import { useDesk } from '@/state/inject'
 import EdgePill, { type PillPart } from './EdgePill.vue'
 
 const props = defineProps<{ id: string; data: RouteEdgeData }>()
+const desk = useDesk()
 const mark = computed(() => props.data.mark ?? null)
 const parts = computed<PillPart[]>(() => (props.data.tones ?? []).map(t => ({ text: t.text, warn: t.tone !== 'plain', tone: t.tone })))
 </script>
@@ -18,6 +20,14 @@ const parts = computed<PillPart[]>(() => (props.data.tones ?? []).map(t => ({ te
   <g v-if="mark?.kind === 'chip'" class="mark-chip" :data-mark="id" :data-place="mark.place" :opacity="data.dim ? 0.35 : 1">
     <title v-if="data.title">{{ data.title }}</title>
     <EdgePill :x="mark.at.x" :y="mark.at.y" :segments="parts" pill />
+  </g>
+  <!-- 2-4、裁决 23：场景后续步的空心步号（单击指向那一步） -->
+  <g v-else-if="mark?.kind === 'future'" class="mark-future" :data-mark="id">
+    <g v-for="(s, i) in mark.steps" :key="s.n" class="future-step" :data-step="s.n" @click.stop="desk.seek(s.frameId)">
+      <title>第 {{ s.n }} 步（还没走到）——单击指向这一步</title>
+      <circle :cx="mark.at.x + (i - (mark.steps.length - 1) / 2) * 20" :cy="mark.at.y" r="9" class="future-ring" />
+      <text :x="mark.at.x + (i - (mark.steps.length - 1) / 2) * 20" :y="mark.at.y + 3.5" class="future-n">{{ s.n }}</text>
+    </g>
   </g>
   <g v-else-if="mark?.kind === 'third'" class="mark-third" :data-mark="id">
     <title>{{ mark.name }}——承载链的第三个节点，只在选中时临时出现，不占带、不动节点（V23）</title>
@@ -30,6 +40,23 @@ const parts = computed<PillPart[]>(() => (props.data.tones ?? []).map(t => ({ te
 <style scoped>
 .mark-chip {
   cursor: pointer;
+}
+
+.future-step {
+  cursor: pointer;
+}
+
+.future-ring {
+  fill: var(--surface);
+  stroke: var(--text-3);
+  stroke-width: 1.2;
+}
+
+.future-n {
+  font-size: 10px;
+  font-weight: 600;
+  text-anchor: middle;
+  fill: var(--text-3);
 }
 
 .third-box {

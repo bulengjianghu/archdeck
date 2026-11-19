@@ -19,6 +19,7 @@ import {
   carriedEdges,
   carrierEdges,
   chipMarks,
+  futureMarks,
   contrastDepEdges,
   contrastDepShown,
   depEdges,
@@ -73,7 +74,7 @@ export {
   type ContrastTone,
   type WeakDetail,
 } from './canvas/contrast'
-export { EDGE_HOVER_Z, landsOn, withEdgeHover, withElementHover } from './canvas/hover'
+export { EDGE_HOVER_Z, landsOn, withEdgeHover } from './canvas/hover'
 export {
   EDGE_TAGS,
   MAX_TAGS,
@@ -130,6 +131,7 @@ export function canvasScene(input: CanvasInput): CanvasScene {
     ...carriedEdges(ctx),
     ...carrierEdges(ctx),
     ...chipMarks(ctx),
+    ...futureMarks(ctx),
     ...replayEdges(ctx),
     ...factEdges(ctx),
     ...assemblyEdges(ctx),

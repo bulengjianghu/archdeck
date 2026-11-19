@@ -225,7 +225,7 @@ describe('C7：模块「表面」一节', () => {
   it('没有入口时说明原因；交互视角没有这一节；没有代码事实时只有声明接口', async () => {
     const { wrapper, desk } = await open('/?v=s&sel=m:bare')
     expect(wrapper.find('.module-surface .no-entry').text()).toContain('没有入口')
-    desk.setMode('interaction')
+    desk.setLens('claim')
     await flush()
     expect(wrapper.find('.module-surface').exists()).toBe(false)
     const nf = await open('/?v=s&sel=m:lib', { facts: false })

@@ -391,7 +391,7 @@ describe('V15c、PC-8：核对卡的清单', () => {
     const { wrapper, desk } = await mountWithSource('/?v=s&sel=m:app.solution', source, files)
     await openCheck(wrapper)
     expect(listsOf(wrapper).some(t => t.includes('结构指标'))).toBe(true)
-    desk.setMode('interaction')
+    desk.setLens('claim')
     await flushPromises()
     expect(listsOf(wrapper).some(t => t.includes('结构指标'))).toBe(false)
   })

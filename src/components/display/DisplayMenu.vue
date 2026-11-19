@@ -22,7 +22,11 @@ const stage = useStage()
 const sp = useStructurePrefs(desk.project)
 const heat = heatControls(desk.project ?? '', desk)
 const run = computed(() => desk.playing.value)
-const structure = computed(() => desk.viewpoint.value === 'structure')
+const structure = computed(() => desk.lens.value === 'fact' && !desk.playing.value)
+/** V21（ADR-0087，裁决 29、Q5）：对照态的「弱承载」细分——模块级、外部各一行 */
+const contrast = computed(() => desk.lens.value === 'contrast' && !desk.playing.value)
+const weakModule = computed({ get: () => sp.prefs.value.weakModule, set: sp.setWeakModule })
+const weakExternal = computed({ get: () => sp.prefs.value.weakExternal, set: sp.setWeakExternal })
 
 const open = ref(false)
 const root = ref<HTMLElement>()
@@ -74,6 +78,8 @@ const summary = computed(() => {
     ].filter(Boolean)
   const hidden = RELATION_TYPES.length - t.relationTypes.length
   return [
+    contrast.value && weakModule.value ? '弱承载：模块级' : '',
+    contrast.value && weakExternal.value ? '弱承载：外部' : '',
     hidden ? `隐藏 ${hidden} 类关系` : '',
     t.showBoundaries ? '' : '无边界节点',
     t.currentOnly ? '只看现状' : '',
@@ -142,6 +148,18 @@ const summary = computed(() => {
           <label class="check" title="节点左缘画不稳定度三档色条（L17，ADR-0086：对照 / 事实态的可选叠加，缺省关；入出的明细在矩阵与面板「结构」）">
             <input v-model="stability" type="checkbox" role="switch" aria-label="不稳定度色条" data-testid="toggle-stability" />
             <span>不稳定度色条</span>
+          </label>
+        </template>
+
+        <template v-if="contrast && desk.facts.contrast.value">
+          <div class="group-label">弱承载（对得上，安静画）</div>
+          <label class="check" title="模块级：各段都有依赖，但有的只对得上模块、对不到元素；算对得上（裁决 29），打开后在线上另写「模块级 N」">
+            <input v-model="weakModule" type="checkbox" role="switch" aria-label="细分模块级" data-testid="toggle-weak-module" />
+            <span>细分「模块级」</span>
+          </label>
+          <label class="check" title="外部：经通道、没写契约模块，静态引用核不了；算对得上（裁决 29、Q5 单列），打开后在线上另写「外部 N」">
+            <input v-model="weakExternal" type="checkbox" role="switch" aria-label="细分外部" data-testid="toggle-weak-external" />
+            <span>细分「外部」</span>
           </label>
         </template>
 

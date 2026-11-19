@@ -11,7 +11,6 @@ import {
   bodyPortKey,
   decodeLens,
   encodeView,
-  legacyModeOf,
   lensAvailability,
   lensOf,
   pairEnds,
@@ -24,7 +23,6 @@ import {
   stepHover,
   targetsOf,
   transition,
-  viewpointOf,
   type TransitionContext,
   type ViewAction,
   type ViewState,
@@ -56,12 +54,8 @@ describe('V17 三态（取代 V11 / LY-6 的两视角与 K9 事实叠加开关�
     expect('lens' in back.state).toBe(false)
   })
 
-  it('legacyModeOf（过渡）：主张 = 交互，对照 / 事实 = 结构；viewpointOf 回放与草图里按交互画', () => {
-    expect(legacyModeOf(base)).toBe('interaction')
-    expect(legacyModeOf({ ...base, lens: 'contrast' })).toBe('structure')
-    expect(legacyModeOf({ ...base, lens: 'fact' })).toBe('structure')
-    expect(viewpointOf({ ...base, lens: 'fact' })).toBe('structure')
-    expect(viewpointOf({ ...base, lens: 'fact', playback: { scenarioId: 's', frameId: null, choices: new Map() } })).toBe('interaction')
+  it('回放中切对照 / 事实不退出场景，三态照记（过渡函数 legacyModeOf、viewpointOf 第二十六轮 ADR-0087 删除）', () => {
+    expect(lensOf({ ...base, lens: 'fact', playback: { scenarioId: 's', frameId: null, choices: new Map() } })).toBe('fact')
   })
 
   it('LY-6a 修订：场景里切对照 / 事实不退出场景，当前步仍是主语；打开、退出场景不改三态', () => {
@@ -112,7 +106,7 @@ describe('V17 三态（取代 V11 / LY-6 的两视角与 K9 事实叠加开关�
   it('草图画布（X7a）下切换无效', () => {
     const editing: ViewState = { ...base, editing: { kind: 'persistent', file: 'intent/skeleton.yaml' } as never }
     expect(run(editing, to('fact')).state).toBe(editing)
-    expect(viewpointOf({ ...editing, lens: 'fact' })).toBe('interaction')
+    expect(lensOf({ ...editing, lens: 'fact' })).toBe('claim')
   })
 })
 
@@ -187,8 +181,6 @@ describe('DeskState 的三态', () => {
   it('旧链接 v=s 直达事实态；结构视图派生（过渡：对照 / 事实）只在非主张态有；切换写进 URL（v=f / v=c，主张不写）', async () => {
     const { desk, router } = await open('/?v=s')
     expect(desk.lens.value).toBe('fact')
-    expect(desk.mode.value).toBe('structure')
-    expect(desk.viewpoint.value).toBe('structure')
     expect(desk.lensAvailable.value).toEqual({ claim: null, contrast: null, fact: null })
     const sv = desk.facts.structure.value!
     expect(sv.facts).toBe(true)

@@ -63,6 +63,8 @@ export interface ContrastLines {
   edges: Map<string, EdgeContrast>
   deps: ContrastDepLine[]
   chips: Map<string, ChipContrast>
+  /** 裁决 31：「内 N」——子模块节点 → 它子树内部的差异条数（= contrast.inner） */
+  inner: ReadonlyMap<string, number>
 }
 
 export const contrastDepId = (pair: string): string => `cdep:${pair}`
@@ -169,7 +171,7 @@ export function contrastLines(
   }
   for (const [id, c] of chips) if (!c.none && !c.partial && !c.violations && !c.undescribed) chips.delete(id)
 
-  return { edges, deps, chips }
+  return { edges, deps, chips, inner: contrast.inner }
 }
 
 function edgeContrast(

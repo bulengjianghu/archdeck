@@ -382,7 +382,7 @@ describe('L47：环与代码事实的出现集合（ADR-0058：按通道归位�
       { from: 'src/domain/m.ts', to: 'src/app/s.ts', via: 'src/app/s.ts', kind: 'value', line: 2, uses: true, invokes: true },
     ]
     for (const [url, sec] of [
-      ['/?v=c', '规则'],
+      ['/?v=c', '对照'],
       ['/?v=f', '规则'],
     ] as const) {
       const { wrapper } = await open(url, CYCLE)

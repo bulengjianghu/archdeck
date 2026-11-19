@@ -227,7 +227,7 @@ function makeEdge(ctx: SceneContext, e: ViewEdge, route0: EdgeRoute | undefined,
   const state = factState(fact)
   // L26④：回放中走过的边由步骤序号标注，不标条数，标签照写；L23b：收起的交互束条数带把手数
   const quiet = !!ctx.st && !!play.play
-  const head = quiet ? '' : (extra.handles ?? edgeLabel(e))
+  const head = quiet ? '' : edgeLabel(e)
   const total = e.relationIds.length
   // L26②：标签位按词表次序合并、分两段——违规（K9）、向上（K22）、未证实（K9；③分层总览只写在聚合边上、总带条数）；机制（L35，含回调 L24）、混合（L23）
   const violated = !!ctx.facts?.violatedEdges.has(e.id)
@@ -290,6 +290,14 @@ function makeEdge(ctx: SceneContext, e: ViewEdge, route0: EdgeRoute | undefined,
       dim: edgeDim(ctx, e, core, selected, !!play.play),
       // R15：选中步骤时，不属于选中 / 配对消息的走过的边淡为灰色
       muted: play.play === 'walked' && !!ctx.emphEdges && !ctx.emphEdges.has(e.id),
+      ...(!play.play && futureOf(ctx).has(e.id)
+        ? {
+            future: futureOf(ctx)
+              .get(e.id)!
+              .map(s => s.n),
+            dim: false,
+          }
+        : {}),
       ...play,
       ...extra,
       ...(callbacks.length ? { callback: true } : {}),
@@ -299,10 +307,42 @@ function makeEdge(ctx: SceneContext, e: ViewEdge, route0: EdgeRoute | undefined,
   }
 }
 
-/** 回放中舞台隐藏的边仍画出回放经过的与选中的 */
+/** 回放中舞台隐藏的边仍画出回放经过的、选中的与后续步（2-4） */
 function stageShown(ctx: SceneContext, e: ViewEdge): boolean {
   if (!ctx.st || ctx.display?.edges.get(e.id) !== 'hide') return true
-  return ctx.playEdges.has(e.id) || ctx.selectedEdgeIds.has(e.id) || !!playOf(ctx, e.id).play
+  return ctx.playEdges.has(e.id) || ctx.selectedEdgeIds.has(e.id) || !!playOf(ctx, e.id).play || futureOf(ctx).has(e.id)
+}
+
+/** 2-4（ADR-0087）：场景里还没走到的步骤——落在本层视图边上的可见消息（走过的与当前之外），边 ID → 步骤（序号与帧） */
+const futureMemo = new WeakMap<SceneContext, Map<string, { n: number; frameId: string }[]>>()
+export function futureOf(ctx: SceneContext): Map<string, { n: number; frameId: string }[]> {
+  const hit = futureMemo.get(ctx)
+  if (hit) return hit
+  const out = new Map<string, { n: number; frameId: string }[]>()
+  const { st, sv } = ctx
+  if (st && sv) {
+    const cur = st.current ? landingId(st.current.at) : null
+    for (const m of sv.messages) {
+      if (m.at.kind !== 'edge' || m.at.core) continue
+      const id = m.at.edgeId
+      if (st.walked.has(id) || id === cur) continue
+      out.set(id, [...(out.get(id) ?? []), { n: m.index + 1, frameId: m.frameIds[0] }])
+    }
+  }
+  futureMemo.set(ctx, out)
+  return out
+}
+
+/** 2-4：后续步的空心步号（画在边层，单击指向那一步） */
+export function futureMarks(ctx: SceneContext): CanvasEdge[] {
+  const out: CanvasEdge[] = []
+  for (const [id, steps] of futureOf(ctx)) {
+    const e = ctx.pv.view.edges.find(x => x.id === id)
+    const r = ctx.routes.get(id) ?? (e ? edgeRoute(ctx.pv, e) : undefined)
+    if (!r || !e) continue
+    out.push(markEdge(`future:${id}`, e.from, { kind: 'future', at: routeMidpoint(r), steps }))
+  }
+  return out
 }
 
 /** 边界边默认隐藏：只在聚焦（悬停 / 选中）其任一端、被选中或回放经过时出现，避免外部关系淹没内部结构 */
@@ -668,7 +708,7 @@ function thirdRole(template: Carrier['template'], role: Carrier['segments'][numb
 
 /** 画在边层的标记（不是线）：Vue Flow 的边要挂在节点上，挂在任一节点上、不参与悬停与跳线 */
 export function markEdge(id: string, anchor: string, mark: NonNullable<RouteEdgeData['mark']>, extra: Partial<RouteEdgeData> = {}): CanvasEdge {
-  const at = mark.kind === 'chip' ? mark.at : { x: mark.box.x, y: mark.box.y }
+  const at = mark.kind === 'third' ? { x: mark.box.x, y: mark.box.y } : mark.at
   return {
     id,
     source: anchor,

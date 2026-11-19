@@ -28,11 +28,6 @@ export function lensAvailability(s: ViewState, hasFacts: boolean): Record<Lens, 
   return { claim: null, contrast: reason, fact: reason }
 }
 
-/** 过渡用，G 合入时删除：claim→'interaction'，contrast / fact→'structure'（还没迁到三态的画布代码据此照旧画） */
-export function legacyModeOf(s: ViewState): 'interaction' | 'structure' {
-  return lensOf(s) === 'claim' ? 'interaction' : 'structure'
-}
-
 /** 模块投影到本层的节点（同 K9、K10 的 nodeOf）；参与者不是依赖的端点 */
 function nodeFor(index: ModelIndex, view: LevelView, id: string): string | null {
   if (!index.modules.has(id)) return null

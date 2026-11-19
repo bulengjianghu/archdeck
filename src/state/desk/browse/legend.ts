@@ -11,7 +11,8 @@
  */
 import { computed, type ComputedRef, type Ref, type ShallowRef } from 'vue'
 import { mechanismOf, type LevelView, type ModelIndex, type ViewEdge } from '@/model'
-import { legacyModeOf, type ViewState } from '../../transition'
+import { lensOf, type ViewState } from '../../transition'
+import { contrastLines } from '@/layout/canvas/contrast'
 import type { FactsDerivations, StructureFilter } from './facts'
 import type { EvolutionDerivations } from './evolution'
 
@@ -40,8 +41,11 @@ export function createLegendPresence(inputs: LegendInputs): LegendPresence {
     if (!v || !idx) return set
     const st = inputs.state.value
     const t = st.toggles
-    const structure = legacyModeOf(st) === 'structure' && !st.playback
-    const lf = inputs.facts.level.value
+    const structure = lensOf(st) === 'fact' && !st.playback
+    const contrastLens = lensOf(st) === 'contrast' && !st.playback
+    // 对照态：旧的事实叠加（K9 的证实、违规描边、叠加线）由对照的线集合取代（ADR-0087），只留本层的环
+    const lf0 = inputs.facts.level.value
+    const lf = lf0 && contrastLens ? { ...lf0, edgeFacts: new Map(), unconfirmed: undefined, violatedEdges: new Set<string>(), overlays: [] } : lf0
     // ── 静息态画出的交互边（边界边聚焦才画，不在内；回放舞台缺省淡显，同一集合）──
     const restEdges = v.edges.filter(e => !boundaryEnd(e))
     const boundaryEdges = v.edges.filter(boundaryEnd)
@@ -152,10 +156,7 @@ export function createLegendPresence(inputs: LegendInputs): LegendPresence {
         }
         if (exception) set.add('struct:salience:exception')
         if (skeleton) set.add('struct:salience:skeleton')
-        if (disp.hidden.cross > 0 || disp.cross.size) set.add('struct:fold:cross')
         if (disp.anomalies.size || disp.upward.size) set.add('struct:fold:exceptions')
-        if (disp.cycleHidden.size) set.add('struct:fold:cycle')
-        if (disp.direct.size || disp.hidden.reducible > 0) set.add('struct:fold:direct')
         if (bypass) set.add('struct:surface:bypass')
         if (weight) set.add('shared:width')
         if (disp.shown.length) {
@@ -179,11 +180,8 @@ export function createLegendPresence(inputs: LegendInputs): LegendPresence {
           return !!m && m.ca + m.ce > 0
         })
         if (marked.length) {
-          set.add('metric:fan')
           set.add('metric:bands')
         }
-        if (marked.some(n => n.role !== 'shared' && n.role !== 'layer' && metrics?.get(n.moduleId)?.w != null)) set.add('struct:surface:w')
-        if (v.nodes.some(n => n.sharedCount)) set.add('metric:shared')
       }
     } else {
       // 交互 / 回放的共享通道：违规红晕、线宽、线型、标签位（环编号在上面按 lf 统一算；回放没有 K9 → 虚线不列）
@@ -194,6 +192,24 @@ export function createLegendPresence(inputs: LegendInputs): LegendPresence {
         set.add('shared:label')
       }
       if (lf?.overlays.length) set.add('shared:dashed')
+    }
+    // ── 对照态（V21、V22，ADR-0087）：本层静息画面上的对照记号，与画布同一份线集合（canvas/contrast.ts） ──
+    const c = inputs.facts.contrast.value
+    const report = inputs.facts.report.value
+    if (contrastLens && c && report) {
+      const lines = contrastLines(idx, v, c, report)
+      for (const e of restEdges) {
+        const x = lines.edges.get(e.id)
+        if (!x) continue
+        // 部分无承载（diff）的线是实线加文字，不是图例记号
+        if (x.look !== 'diff') set.add(`contrast:${x.look}`)
+        if (x.violations > x.knownViolations) set.add('contrast:violation')
+      }
+      for (const d of lines.deps) {
+        if (d.from.startsWith('boundary:') || d.to.startsWith('boundary:')) continue
+        if (d.undescribed) set.add('contrast:undescribed')
+        if (d.violations > d.knownViolations) set.add('contrast:violation')
+      }
     }
     if (set.has('evo:heat') || (t.coupling && evo && evo.couplings.length)) set.add('shared:evolution')
     return set

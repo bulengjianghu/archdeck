@@ -7,7 +7,9 @@ import type { RelationType } from '@/model'
 import type { RouteEdgeData } from '@/layout/canvas'
 
 /** 决定一条线怎么画的字段；RouteEdgeData 直接满足它，图例只给需要的几个 */
-export type StrokeLook = Partial<Pick<RouteEdgeData, 'temp' | 'violated' | 'play' | 'muted' | 'dim' | 'weight' | 'factState' | 'lens' | 'contrastDep'>> & {
+export type StrokeLook = Partial<
+  Pick<RouteEdgeData, 'temp' | 'violated' | 'play' | 'muted' | 'dim' | 'weight' | 'factState' | 'lens' | 'contrastDep' | 'future'>
+> & {
   type?: RelationType
 }
 
@@ -35,6 +37,8 @@ export const WIDTH = [1.5, 2.5, 3.5] as const
 export const QUERY_OPACITY = 0.6
 /** L18：依赖的虚线——结构边、代码依赖叠加线、组装叠加、承载段与缺段同一种 */
 export const DASHED = '6 4'
+/** 2-4（ADR-0087）：场景后续步的淡实线 */
+export const FUTURE_OPACITY = 0.32
 /** F6：分支预览线的不透明度（实线，降低不透明度与走过的边区分） */
 export const PREVIEW_OPACITY = 0.6
 
@@ -110,6 +114,7 @@ export function strokeStyle(d: CoupleLook) {
   return {
     stroke,
     strokeWidth: WIDTH[(d.weight ?? 1) - 1],
-    opacity: (d.dim ? 0.12 : d.muted ? 0.45 : 1) * typeAlpha(d) * (d.play === 'preview' ? PREVIEW_OPACITY : 1) * lens,
+    // 2-4、裁决 23：场景的后续步——淡实线（不用虚线）
+    opacity: (d.dim ? 0.12 : d.muted ? 0.45 : d.future ? FUTURE_OPACITY : 1) * typeAlpha(d) * (d.play === 'preview' ? PREVIEW_OPACITY : 1) * lens,
   }
 }

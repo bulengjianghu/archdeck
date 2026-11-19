@@ -1,27 +1,17 @@
 /**
  * 视角与选中（V2–V4、V7；LY-6，ADR-0064）：由视图状态推出，不另存字段（ADR-0012）。
- *   视角 = 结构 / 交互（回放与草图画布下都是交互）；回放 = 交互视角 + playback（选中一个场景）
+ *   画布三态由 lensOf 给出（V17，ADR-0083；旧的「结构 / 交互」视角与过渡函数 legacyModeOf、viewpointOf 第二十六轮 ADR-0087 删除）；回放 = playback（选中一个场景）
  *   选中 = selection ≠ null ? selection
  *          回放中：frameId ≠ null ? 步骤(frameId) : 场景
  *          否则：无（主语为当前父模块，LY-7a）
  * 选中是唯一的主语；步骤与场景不存进 selection，「选中的步骤就是进度所在的一步」（V7）由表示本身保证。
  */
 import { coupleEnds, lanesOf, type LevelView, type ModelIndex, type ReturnPairs, type ScenarioLevelView, type SequenceModel } from '@/model'
-import { legacyModeOf } from './lens'
 import { pairEnds, portOwner } from './targets'
 import type { Selection, TransitionResult, ViewState } from './types'
 
-/** 过渡用（G 合入时删除）：旧画布代码的两视角——三态经 legacyModeOf 折成结构 / 交互 */
-export type Viewpoint = 'structure' | 'interaction'
-
 /** 选中的对象：显式选中，或回放中进度所在的步骤 / 场景 */
 export type Selected = Selection | { kind: 'step'; id: string } | { kind: 'scenario'; id: string }
-
-/**
- * 过渡用（G 合入时删除）：旧画布代码的视角——回放中、草图画布（X7a）下仍按交互画（画法由 G 改），其余按 legacyModeOf（主张 = 交互，对照 / 事实 = 结构）。
- * 三态本身由 lensOf 给出，回放中切对照 / 事实不退出场景（V17、LY-6a 修订）
- */
-export const viewpointOf = (state: ViewState): Viewpoint => (state.playback || state.editing ? 'interaction' : legacyModeOf(state))
 
 /** LY-7：主语——选中的对象；系统（根层无选中） */
 export type Subject = Selected | { kind: 'system' }
