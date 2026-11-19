@@ -6,7 +6,7 @@ import { createRouterSync } from '../../src/state/sync/router'
 import { createLayoutSync } from '../../src/state/sync/layout'
 import { watchModelChanges, type ChangeEvents } from '../../src/state/sync/modelSource'
 import type { LevelView } from '../../src/model'
-import type { LayoutTiers, OverlayLinks, PositionedView } from '../../src/layout/layout'
+import type { LayoutTiers, PositionedView } from '../../src/layout/layout'
 
 const tick = () => new Promise(r => setTimeout(r, 0))
 
@@ -75,11 +75,10 @@ describe('布局同步', () => {
     expect(positioned.value).toBeNull()
   })
 
-  it('C1（ADR-0081）：行（tiers）变化重新布局；依赖线变化不重排节点，只在同一份布局上重走依赖线', async () => {
+  it('C1（ADR-0081）：行（tiers）变化重新布局；依赖线不是布局输入（ADR-0087 起由画布场景另行走线）', async () => {
     const v = { mode: 'graph', parentId: 'a', nodes: [], edges: [] } as LevelView
     const view = shallowRef<LevelView | null>(v)
     const tiers = shallowRef<LayoutTiers | null>(null)
-    const overlay = shallowRef<OverlayLinks | null>(null)
     const calls: (LayoutTiers | null | undefined)[] = []
     const { positioned } = createLayoutSync(
       view,
@@ -90,17 +89,12 @@ describe('布局同步', () => {
       shallowRef({}),
       tiers,
       {},
-      overlay,
     )
     tiers.value = { tier: { x: 0 }, count: 1, groups: [], isolated: [], banded: false }
     await nextTick()
     await tick()
     expect(calls).toEqual([tiers.value])
-    const before = positioned.value
-    overlay.value = { edges: [{ id: 'bundle:a->b', from: 'a', to: 'b' }] }
-    await nextTick()
-    expect(calls).toHaveLength(1)
-    expect(positioned.value!.nodes).toBe(before!.nodes)
+    expect(positioned.value!.edges.size).toBe(0)
   })
 })
 

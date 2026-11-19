@@ -21,13 +21,15 @@ const ws = desk.workspace
 const ready = computed(() => desk.status.value === 'ready')
 const viewsOpen = computed(() => ws.shown.value)
 const toggleViews = () => ws.dispatch({ type: 'setCollapsed', collapsed: viewsOpen.value })
+/** 裁决 39②、V20（ADR-0087）：「对照 · N 处」的 N = 本层的处数（facts.contrast.counts.places，四处同源）；没有代码事实时不写 */
+const places = computed(() => (desk.lens.value === 'claim' ? (desk.facts.contrast.value?.counts.places ?? null) : null))
 </script>
 
 <template>
   <header class="canvas-head" data-head="canvas" aria-label="画布页头">
     <Breadcrumb v-if="ready" />
     <span class="spacer" />
-    <LensSwitch v-if="ready" />
+    <LensSwitch v-if="ready" :count="places" />
     <ScenarioChip v-if="ready && !desk.edit.active.value" />
     <!-- L49、TB-3：「显示 ▾」——没有画布记号的显示设置；有非默认设置时带一个点 -->
     <DisplayMenu v-if="ready && !desk.edit.active.value" />

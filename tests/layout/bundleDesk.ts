@@ -6,7 +6,7 @@ import { nextTick } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { createDeskState, type SourceFetcher } from '../../src/state/useDeskState'
 import type { PositionedView } from '../../src/layout/layout'
-import { canvasScene, type CanvasInput } from '../../src/layout/canvas'
+import { canvasScene, contrastLines, type CanvasInput } from '../../src/layout/canvas'
 import { targetsOf } from '../../src/state/transition'
 import type { ExportedSymbol, FactsPayload, FileDep, SourcePayload } from '../../src/model'
 
@@ -137,27 +137,23 @@ export async function settle(desk: Desk) {
     await flush()
     await nextTick()
     desk.facts.surfaceOf('core.api')
-    const links = desk.facts.layoutLinks.value
     const pv = desk.positioned.value
-    if (
-      desk.facts.status.value === 'ready' &&
-      links &&
-      pv &&
-      links.edges.every(e => pv.edges.has(e.id) || !pv.nodes.has(e.from) || !pv.nodes.has(e.to) || e.from.startsWith('boundary:'))
-    ) {
+    if (desk.facts.status.value === 'ready' && pv && pv.view === desk.view.value && !desk.layoutPending.value) {
       if (i > 3) return
     }
   }
 }
 
-/** 与 GraphCanvas 同样地组装画布输入：结构视角的束与显示派生、承载（表面展开与交互束散开第二十六轮撤掉，ADR-0086） */
+/** 与 GraphCanvas 同样地组装画布输入：三态（V17）、事实态的束与显示派生、对照态的线集合、承载链与依赖反查（ADR-0087） */
 export async function sceneOf(desk: Desk, prefs: Partial<Prefs> = {}, extra: Partial<CanvasInput> = {}) {
   const p = { ...OFF, ...prefs }
   const f = desk.facts
   const positioned: PositionedView | null = desk.positioned.value
-  const structureMode = desk.viewpoint.value === 'structure'
-  const interaction = desk.viewpoint.value === 'interaction' && !desk.playing.value
+  const lens = desk.lens.value
+  const structureMode = lens === 'fact' && !desk.playing.value
+  const interaction = lens !== 'fact' && !desk.playing.value
   const sel = desk.selection.value
+  const c = f.contrast.value
   const input: CanvasInput = {
     positioned,
     index: desk.index.value,
@@ -176,7 +172,6 @@ export async function sceneOf(desk: Desk, prefs: Partial<Prefs> = {}, extra: Par
     diff: null,
     fileHits: null,
     branchPointId: null,
-    facts: null,
     evolution: null,
     structure: structureMode
       ? {
@@ -194,6 +189,14 @@ export async function sceneOf(desk: Desk, prefs: Partial<Prefs> = {}, extra: Par
         }
       : null,
     carrier: interaction && sel?.kind === 'relation' ? f.carrierOf(sel.id) : null,
+    lens,
+    contrast:
+      lens === 'contrast' && c && f.report.value && positioned && desk.index.value
+        ? { lines: contrastLines(desk.index.value, positioned.view, c, f.report.value), weak: { module: false, external: false } }
+        : null,
+    depCarries: lens === 'claim' ? null : (c?.deps ?? null),
+    pair: sel?.kind === 'pair' ? sel.id : null,
+    facts: interaction && lens === 'contrast' ? f.level.value : null,
     ...extra,
   }
   return { scene: canvasScene(input), positioned }

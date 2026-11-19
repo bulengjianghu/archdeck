@@ -7,7 +7,6 @@
 import { computed, useId } from 'vue'
 import { FLOW, arrowDepth, arrowSize, isDependencyLine, strokeColor, strokeStyle, type ArrowKind, type CoupleLook } from '../edges/edgeStyle'
 import { depEnds, umlDepth } from '../edges/depStyle'
-import { wavyPath } from '../edges/routePath'
 import ArrowMarker from '../edges/ArrowMarker.vue'
 import SocketMarker from '../edges/SocketMarker.vue'
 import UmlMarker from '../edges/UmlMarker.vue'
@@ -46,8 +45,6 @@ const startId = `${markerId}-start`
 const tip = computed(() => props.width - 1 - (props.pill ? 10 : 0) - (props.mark ? 7 : 0))
 const end = computed(() => tip.value - (dep.value ? umlDepth(dep.value.end, size.value) : props.arrow ? arrowDepth(size.value) : 0))
 const begin = computed(() => 1 + (dep.value?.start ? umlDepth(dep.value.start, size.value) : 0))
-/** J5：耦合线的示意是波浪线 */
-const wavy = computed(() => (props.look.temp === 'couple' ? wavyPath({ x: 1, y: 5 }, { x: end.value, y: 5 }, 2.5, 8) : null))
 </script>
 
 <template>
@@ -73,7 +70,6 @@ const wavy = computed(() => (props.look.temp === 'couple' ? wavyPath({ x: 1, y: 
         stroke-linecap="round"
       />
     </template>
-    <path v-else-if="wavy" :d="wavy" fill="none" :stroke="style.stroke" :stroke-width="style.strokeWidth" stroke-linecap="round" stroke-linejoin="round" />
     <line
       v-else
       :x1="begin"
@@ -84,7 +80,6 @@ const wavy = computed(() => (props.look.temp === 'couple' ? wavyPath({ x: 1, y: 
       :stroke-width="style.strokeWidth"
       :stroke-dasharray="style.strokeDasharray"
       :opacity="style.opacity"
-      :stroke-linecap="'strokeLinecap' in style ? style.strokeLinecap : undefined"
       :marker-end="arrow ? `url(#${markerId})` : undefined"
       :marker-start="dep?.start ? `url(#${startId})` : undefined"
     />

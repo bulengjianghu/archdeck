@@ -4,6 +4,7 @@ import type { EdgeRoute, PositionedView } from '../layout'
 import { landingId, stageDisplay, type StageDisplay, type StageOverlay } from '../stage'
 import { structureScene, type StructureScene } from './structure'
 import { carrierNodes } from './edges'
+import { contrastDepId, type ContrastLines } from './contrast'
 import type { CanvasInput } from './types'
 
 /** 画布场景各部分（节点、关系边、回放叠加、代码事实叠加）共用的派生 */
@@ -44,6 +45,8 @@ export interface SceneContext {
   routes: Map<string, EdgeRoute>
   /** ADR-0031：结构视角的派生（结构边、影响面、角标）；交互视角与回放为 null */
   structure: StructureScene | null
+  /** V20–V22（ADR-0087）：对照态的线集合；主张、事实态与回放为 null */
+  contrast: ContrastLines | null
 }
 
 export function sceneContext(input: CanvasInput, pv: PositionedView): SceneContext {
@@ -52,10 +55,13 @@ export function sceneContext(input: CanvasInput, pv: PositionedView): SceneConte
   // 结构视角：交互图的叠加（代码事实 K9、组装 O12）不画；演化（J5）是共享通道照画
   const { focusIds, hoverFocus } = focusOf(input, pv)
   const structure = !st && input.structure ? structureScene(input, pv, focusIds, hoverFocus) : null
-  const facts = st || structure ? null : (input.facts ?? null)
+  const contrast = !st && !structure && input.lens === 'contrast' ? (input.contrast?.lines ?? null) : null
+  // 对照态：旧的事实叠加（证实标记、违规描边、叠加线，K9）由对照的线集合取代（ADR-0087），只留本层的环（Y4）
+  const facts0 = st || structure ? null : (input.facts ?? null)
+  const facts = facts0 && contrast ? { ...facts0, edgeFacts: new Map(), unconfirmed: undefined, violatedEdges: new Set<string>(), overlays: [] } : facts0
   const evo = st ? null : (input.evolution ?? null)
   const hoverLanding = hoverLandingOf(input.hover, sv)
-  const selectedEdgeIds = selectedEdgesOf(input, pv, facts, evo)
+  const selectedEdgeIds = selectedEdgesOf(input, pv, facts, evo, contrast)
   for (const id of structure?.selected ?? []) selectedEdgeIds.add(id)
   const playEdges = new Set<string>(st?.walked.keys() ?? [])
   for (const p of st?.previews ?? []) if (p.at?.kind === 'edge') playEdges.add(p.at.edgeId)
@@ -85,15 +91,33 @@ export function sceneContext(input: CanvasInput, pv: PositionedView): SceneConte
     emphEdges: emphEdgesOf(emphMessages, sv),
     visibleCoreEdges,
     visibleShelfEdges,
-    // L22：交互视角选中交互、有承载叠加时，承载涉及的节点之外变淡（悬停照常优先）
+    // L22：交互视角选中交互、有承载叠加时，承载涉及的节点之外变淡（悬停照常优先）；对照态选中依赖时只留它撑着的交互与它两端（L22 修订）
     near: structure
       ? structure.near
       : !st && !input.hover && input.carrier
         ? carrierNodes({ input, pv })
-        : union(focusIds.map(f => nearOf(pv, layered, f, [...visibleCoreEdges, ...visibleShelfEdges]))),
+        : contrast && input.selection?.kind === 'dep'
+          ? depNear(pv, contrast, input.selection.id, carriedOf(input))
+          : union(focusIds.map(f => nearOf(pv, layered, f, [...visibleCoreEdges, ...visibleShelfEdges]))),
     routes: new Map(),
     structure,
+    contrast,
   }
+}
+
+/** L22 修订（ADR-0087）：对照态选中一条依赖时，承载链命中它的交互（K20） */
+export function carriedOf(input: Pick<CanvasInput, 'selection' | 'depCarries'>): readonly string[] {
+  const sel = input.selection
+  return sel?.kind === 'dep' ? (input.depCarries?.get(sel.id)?.carries ?? []) : []
+}
+
+/** 对照态选中依赖：这条依赖的两端与它撑着的交互所在边的两端照常，其余变淡（命中 0 条时只剩依赖两端） */
+function depNear(pv: PositionedView, contrast: ContrastLines, depId: string, carried: readonly string[]): Set<string> {
+  const out = new Set<string>()
+  for (const d of contrast.deps) if (d.deps.includes(depId)) out.add(d.from).add(d.to)
+  const want = new Set(carried)
+  for (const e of [...pv.view.edges, ...(pv.view.coreEdges ?? [])]) if (e.relationIds.some(id => want.has(id))) out.add(e.from).add(e.to)
+  return out
 }
 
 function hoverLandingOf(hover: string | null, sv: ScenarioLevelView | null): VisibleLanding | null {
@@ -127,10 +151,20 @@ function selectedEdgesOf(
   pv: PositionedView,
   facts: LevelFacts | null,
   evo: LevelEvolution | null,
+  contrast: ContrastLines | null,
 ): Set<string> {
   if (sel?.kind === 'edge') return new Set([sel.id])
+  // C3：一处（b:）= 这一对视图节点之间全部种类的线（交互的视图边、对照态的依赖差异线）
+  if (sel?.kind === 'pair') {
+    const [from, to] = sel.id.split('=>')
+    const ids = [...pv.view.edges, ...(pv.view.coreEdges ?? []), ...(pv.view.shelfEdges ?? [])].filter(e => e.from === from && e.to === to).map(e => e.id)
+    return new Set([...ids, ...(contrast ? [contrastDepId(sel.id)] : [])])
+  }
   if (sel?.kind === 'dep')
-    return new Set([...(facts?.overlays ?? []), ...(st ? [] : (assembly ?? []))].filter(o => `${o.fromModule}->${o.toModule}` === sel.id).map(o => o.id))
+    return new Set([
+      ...[...(facts?.overlays ?? []), ...(st ? [] : (assembly ?? []))].filter(o => `${o.fromModule}->${o.toModule}` === sel.id).map(o => o.id),
+      ...(contrast?.deps ?? []).filter(d => d.deps.includes(sel.id)).map(d => d.id),
+    ])
   // J7：选中的耦合对所在的耦合线
   if (sel?.kind === 'couple') return new Set((evo?.couplings ?? []).filter(l => l.pairs.includes(sel.id)).map(l => l.id))
   if (sel?.kind === 'relation') {

@@ -26,7 +26,7 @@ import { useDesk } from '@/state/inject'
 import { pairKey, targetsOf, type Selection } from '@/state/transition'
 import { RELATION_TYPES } from '@/model'
 import { contentBounds, layerStatusOf, type PositionedView } from '@/layout/layout'
-import { canvasScene, withEdgeHover, type NodeData, type RouteEdgeData, type StructureInput } from '@/layout/canvas'
+import { canvasScene, contrastLines, withEdgeHover, type NodeData, type RouteEdgeData, type StructureInput } from '@/layout/canvas'
 import { edgeOfRelations } from './panel/surfaceFocus'
 import { useStage } from './stage/useStageDisplay'
 import LayerStatus from './nodes/LayerStatus.vue'
@@ -43,6 +43,7 @@ import StepBadge from './nodes/StepBadge.vue'
 import BranchPreview from './nodes/BranchPreview.vue'
 import RouteEdge from './edges/RouteEdge.vue'
 import DepEdge from './edges/DepEdge.vue'
+import MarkEdge from './edges/MarkEdge.vue'
 import { useStructurePrefs } from './display/useDisplayPrefs'
 import Legend from './display/Legend.vue'
 import { depGloss, routeGloss, withGloss } from './display/gloss'
@@ -53,15 +54,18 @@ const desk = useDesk()
 const stageUi = useStage()
 const { setViewport, zoomIn, zoomOut, dimensions, setNodes, setEdges } = useVueFlow('arch-desk')
 
-/** 回放的舞台叠加；结构 / 交互视角为 null */
+/** 回放的舞台叠加；不在回放为 null */
 const stage = computed(() => (desk.playing.value ? desk.run.overlay.value : null))
-const interaction = computed(() => desk.viewpoint.value === 'interaction' && !desk.playing.value)
+/** V17：三态（草图里只有主张）；回放中画布仍是舞台，对照 / 事实态只多当前步的承载链（裁决 26） */
+const lens = computed(() => (desk.edit.active.value ? 'claim' : desk.lens.value))
+/** 交互线（主张、对照态）；回放另按舞台 */
+const interaction = computed(() => lens.value !== 'fact' && !desk.playing.value)
 /** ADR-0031、ADR-0032：结构视角的显示偏好（只引类型、只看交互使用、只看未解释、总是展开表面、只看值依赖），与图例、「显示 ▾」共享 */
 const structurePrefs = useStructurePrefs(desk.project)
 
-/** 结构视角的画布输入；其余视角为 null */
+/** 事实态的画布输入（依赖束，ADR-0031 的结构视角）；其余态与回放为 null */
 const structure = computed<StructureInput | null>(() => {
-  if (desk.viewpoint.value !== 'structure') return null
+  if (lens.value !== 'fact' || desk.playing.value) return null
   const f = desk.facts
   const p = structurePrefs.prefs.value
   const loading = f.status.value === 'loading'
@@ -87,10 +91,27 @@ const structure = computed<StructureInput | null>(() => {
 /** 画布用的布局：DeskState 的布局 */
 const positioned = computed<PositionedView | null>(() => desk.positioned.value)
 
-/** L22：交互视角选中一条交互时它的承载 */
+/**
+ * V23（ADR-0087）：承载链——主张、对照态选中一条交互时画它的承载；场景中切到对照 / 事实态时当前步是主语，只画这一步那条交互的承载证据（裁决 26）
+ */
 const carrier = computed(() => {
   const sel = desk.selection.value
+  if (desk.playing.value) {
+    const f = desk.run.frame.value
+    return lens.value !== 'claim' && f ? desk.facts.stepCarrierOf(f).carrier : null
+  }
   return interaction.value && sel?.kind === 'relation' ? desk.facts.carrierOf(sel.id) : null
+})
+
+/** V20–V22：对照态的线集合（出自 facts.contrast，四处同源）与弱承载细分开关；其余态为 null */
+const contrast = computed(() => {
+  const c = desk.facts.contrast.value
+  const r = desk.facts.report.value
+  const v = positioned.value?.view
+  const idx = desk.index.value
+  if (lens.value !== 'contrast' || desk.playing.value || !c || !r || !v || !idx) return null
+  const p = structurePrefs.prefs.value
+  return { lines: contrastLines(idx, v, c, r), weak: { module: p.weakModule, external: p.weakExternal } }
 })
 
 /** L36：分层总览的带（声明的层）的状态记号——按层模块的确认状态（Z3） */
@@ -105,9 +126,9 @@ const layerStatus = computed(() => {
   )
 })
 
-/** K22、L26（ADR-0041）：向上又不是控制反转的视图边 → 那些关系（标签位写「向上」）；结构视角不给 */
+/** K22、L26（ADR-0041；裁决 40）：向上又不是控制反转的视图边 → 那些关系（标签位写「向上」）；主张、对照态标，事实态不标 */
 const upwardRelations = computed(() =>
-  structure.value ? null : new Map(desk.facts.upward.value.filter(u => !u.inversion).map(u => [u.edge, u.relations] as const)),
+  lens.value === 'fact' ? null : new Map(desk.facts.upward.value.filter(u => !u.inversion).map(u => [u.edge, u.relations] as const)),
 )
 // ── V19：统一悬停——画布的鼠标悬停也写 desk.hover；读时经 targetsOf / 边的数据换回本层的节点与画布边 ──
 
@@ -129,10 +150,10 @@ function onNodeLeave() {
 /** 画布边 → 它代表的可选中对象（同 onEdgeClick 的落点，不改选中）；临时线、承载段不悬停 */
 function hoverTargetOfEdge(edge: Edge<RouteEdgeData>): Selection | null {
   const d = edge.data
-  if (!d || d.temp === 'unmodeled' || d.temp === 'carrier-gap' || d.dep?.carrier) return null
+  if (!d || d.temp === 'unmodeled' || d.temp === 'chain' || d.mark || d.dep?.carrier) return null
+  if (d.contrastDep) return { kind: 'dep', id: d.contrastDep.deps[0] }
   const ends = d.dep ?? d.overlay ?? d.assembly
   if (ends) return { kind: 'dep', id: `${ends.fromModule}->${ends.toModule}` }
-  if (d.couple) return { kind: 'couple', id: d.couple.primary }
   const e = d.edge
   const part = e.id.includes('#to:')
   if (e.kind === 'direct' || (part && e.relationIds.length === 1) || d.temp === 'carried') return { kind: 'relation', id: e.relationIds[0] }
@@ -164,10 +185,11 @@ function edgeOfHover(h: Selection | null): string | null {
       return edgeOfRelations(edges, [h.id])
     case 'dep': {
       const [from, to] = h.id.split('->')
-      return edges.find(e => [e.data?.dep, e.data?.overlay].some(x => x?.fromModule === from && x?.toModule === to))?.id ?? null
+      return (
+        edges.find(e => [e.data?.dep, e.data?.overlay].some(x => x?.fromModule === from && x?.toModule === to) || e.data?.contrastDep?.deps.includes(h.id))
+          ?.id ?? null
+      )
     }
-    case 'couple':
-      return edges.find(e => e.data?.couple?.primary === h.id)?.id ?? null
     case 'edge':
     case 'pair': {
       const v = positioned.value?.view
@@ -212,8 +234,8 @@ const scene = computed(() =>
     diff: desk.toggles.showDiff ? desk.versions.diff.value : null,
     fileHits: desk.files.hits.value?.nodes ?? null,
     branchPointId: desk.run.branchPoint.value?.id ?? null,
-    // 代码事实与组装叠加只在交互视角（K9、O12）；结构视角另给 structure
-    facts: interaction.value ? desk.facts.level.value : null,
+    // 本层的环（Y4）在对照态给；主张态没有事实叠加（裁决 34），事实态另给 structure；组装叠加归主张、对照态的「显示」（O12，27 V）
+    facts: interaction.value && lens.value === 'contrast' ? desk.facts.level.value : null,
     evolution: desk.evolution.level.value,
     assembly: interaction.value ? (desk.facts.assembly.value?.overlays ?? null) : null,
     assemblyRoots: interaction.value ? (desk.facts.assembly.value?.roots ?? null) : null,
@@ -221,6 +243,10 @@ const scene = computed(() =>
     structure: structure.value,
     upward: upwardRelations.value,
     carrier: carrier.value,
+    lens: lens.value,
+    contrast: contrast.value,
+    depCarries: lens.value === 'claim' ? null : (desk.facts.contrast.value?.deps ?? null),
+    pair: desk.selection.value?.kind === 'pair' ? desk.selection.value.id : null,
   }),
 )
 /** L25、V19：悬停的边——统一悬停对应的那条画布边（这条边高亮、提到最上层，两端节点加描边环） */
@@ -301,12 +327,15 @@ function onMenu(key: string) {
 }
 
 function onEdgeClick({ edge }: { edge: Edge<RouteEdgeData> }) {
-  if (edge.data!.temp === 'unmodeled' || edge.data!.temp === 'carrier-gap') return
-  // L22 反向：结构视角里临时画出的承载交互——切到交互视角并选中它（同 K17 面板）
-  if (edge.data!.temp === 'carried' && !edge.data!.dep) {
-    desk.setMode('interaction')
-    return desk.select({ kind: 'relation', id: edge.data!.edge.relationIds[0] })
-  }
+  if (edge.data!.temp === 'unmodeled' || edge.data!.temp === 'chain') return
+  // 原型 12 号⑤：框外芯片的差异聚合——停在这一处（b:）
+  const mk = edge.data!.mark
+  if (mk) return mk.kind === 'chip' && mk.place ? desk.select({ kind: 'pair', id: mk.place }) : undefined
+  // V22：对照态的依赖差异线——选中它的第一条模块依赖（d:，反查撑着的交互）
+  const cd = edge.data!.contrastDep
+  if (cd) return desk.select({ kind: 'dep', id: cd.deps[0] })
+  // L22 反向：事实 / 对照态里临时画出的承载交互——选中它（三态都有效，V12；不切态）
+  if (edge.data!.temp === 'carried' && !edge.data!.dep) return desk.select({ kind: 'relation', id: edge.data!.edge.relationIds[0] })
   // L22：承载段不改选中（选中仍是那条交互）
   if (edge.data!.dep?.carrier) return
   // L15：结构边落到这对节点的代码依赖（K10 的 sel=d:），同一对节点的各种类同一个键
@@ -317,8 +346,6 @@ function onEdgeClick({ edge }: { edge: Edge<RouteEdgeData> }) {
   // O12：组装叠加线同样落到这对节点的代码依赖（K10）
   const a = edge.data!.assembly
   if (a) return desk.select({ kind: 'dep', id: `${a.fromModule}->${a.toModule}` })
-  const c = edge.data!.couple
-  if (c) return desk.select({ kind: 'couple', id: c.primary })
   const e = edge.data!.edge
   // D7：散开到元素的一段——一条关系即选中它，几条即选中原视图边
   const part = e.id.includes('#to:')
@@ -392,9 +419,9 @@ watch(desk.facts.status, (now, was) => {
 })
 /** V5：回放隐藏了静态内容时只按可见节点适应画布；否则为 null（取全部内容） */
 const visibleIds = computed(() => scene.value.visibleIds)
-// 进出回放、切换显示方式后重新适应
+// 进出回放、切换显示方式后重新适应；切三态不适应——节点不动、缩放与视口焦点不变（V12，验收 A2）
 watch(
-  () => [desk.viewpoint.value, desk.playing.value, stageUi.mode.value] as const,
+  () => [desk.playing.value, stageUi.mode.value] as const,
   async () => {
     pendingFit.value = true
     await nextTick()
@@ -547,6 +574,7 @@ const hiddenTargets = computed(() => {
       <template #node-preview="p"><BranchPreview :data="p.data" /></template>
       <template #edge-route="p"><RouteEdge :id="p.id" :data="p.data" /></template>
       <template #edge-dep="p"><DepEdge :id="p.id" :data="p.data" /></template>
+      <template #edge-mark="p"><MarkEdge :id="p.id" :data="p.data" /></template>
     </VueFlow>
 
     <div v-if="isEmpty" class="empty">这个模块没有子模块</div>

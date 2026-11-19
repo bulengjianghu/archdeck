@@ -8,6 +8,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { isCommitVersion, isIntentVersion, isSketchVersion } from '@/model'
 import { useDesk } from '@/state/inject'
 import SourceDeltaChip from './source/SourceDeltaChip.vue'
+import ContrastBar from './ContrastBar.vue'
 import { intentName } from './shared/labels'
 
 const emit = defineEmits<{ issues: [] }>()
@@ -57,6 +58,8 @@ const toCurrent = () => void router.push({ name: 'project', params: { project: d
       {{ versionChip.label }}
       <button class="x" title="回到当前版本" aria-label="回到当前版本" @click="toCurrent">×</button>
     </span>
+    <!-- V24（ADR-0087）：对照态的页头计数与逐处导航；回放中当前步是主语，不给 -->
+    <ContrastBar v-if="desk.lens.value === 'contrast' && !desk.playing.value && !desk.edit.active.value" />
   </div>
 </template>
 

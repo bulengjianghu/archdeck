@@ -122,7 +122,7 @@ export async function layoutView(view: LevelView, opts: LayoutOptions = {}, tier
 
 // C1：画布的行；C2：依赖线另行走线
 export { ISOLATED_ROW, UNSTRATIFIED_ROW, depthRowId, isRowNode, rowsFor, type LayoutRow } from './rows'
-export { routeOverlay, withOverlay, type OverlayLink, type OverlayLinks } from './overlay'
+export { routeOverlay, type OverlayLink } from './overlay'
 
 // 第二十一轮波 2：AI 新框的安放（DL-6）与折线取点（草图走线的标签位，DL-29），经本入口访问
 export { placeNewBoxes, type Placement, type PlacementTier } from './placement'

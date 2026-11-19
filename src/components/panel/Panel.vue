@@ -22,6 +22,8 @@ import CyclePanel from './CyclePanel.vue'
 import StratumPanel from './StratumPanel.vue'
 import SketchPanel from '../sketch/SketchPanel.vue'
 import StepPanel from './StepPanel.vue'
+import PairPanel from './PairPanel.vue'
+import ContrastPlaces from './ContrastPlaces.vue'
 import ScenarioPanel from './ScenarioPanel.vue'
 import { PANEL_PART, type PanelPart } from '../shared/panelPart'
 import { panelTargetOf } from './checkRows'
@@ -49,6 +51,9 @@ const target = computed(() => panelTargetOf(desk))
     <SketchPanel v-if="desk.edit.active.value && part !== 'check'" />
     <p v-if="desk.edit.active.value && part === 'check'" class="run-note" role="note">草图的核验在「描述」标签的草图面板里</p>
     <p v-if="dropped && !desk.edit.active.value" class="dropped" role="note">切到主张态后原选中（{{ dropped }}）没有对应的交互边，已取消选中</p>
+    <!-- V24（ADR-0087）：对照态的「核对」先列本层的处（原型 2 号⑦、12 号⑧），与页头、画布、矩阵同一份结果 -->
+    <ContrastPlaces v-if="part === 'check' && desk.lens.value === 'contrast' && !desk.playing.value && !desk.edit.active.value" />
+    <template v-if="dropped && !desk.edit.active.value" />
     <template v-else-if="target">
       <!-- 回放中的步骤 / 场景面板（V6；第二十二轮波 4 起不再是运行视角特化：同一个分派） -->
       <StepPanel v-if="target.kind === 'step'" :key="`st:${target.id}`" />
@@ -64,6 +69,7 @@ const target = computed(() => panelTargetOf(desk))
         <EdgePanel v-else-if="target.kind === 'edge'" :id="target.id" :key="`e:${target.id}`" />
         <ActorPanel v-else-if="target.kind === 'actor'" :id="target.id" :key="`a:${target.id}`" />
         <PortPanel v-else-if="target.kind === 'port'" :id="target.id" :key="`p:${target.id}`" />
+        <PairPanel v-else-if="target.kind === 'pair'" :id="target.id" :key="`b:${target.id}`" />
         <SystemPanel v-else />
       </template>
     </template>

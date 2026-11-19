@@ -129,23 +129,3 @@ export function routeOverlay(positioned: PositionedView, links: readonly Overlay
   byNodes.set(key, out)
   return out
 }
-
-/** 一层的依赖线：本层的束（视图节点对），分层总览另有核心模块之间的跨层依赖（chipBundleId，按对合成一条） */
-export interface OverlayLinks {
-  edges: readonly OverlayLink[]
-  core?: readonly OverlayLink[]
-}
-
-/**
- * 过渡（ADR-0081，第二波 G 改为在画布场景里按三态的线集合调用 routeOverlay 后删除）：把依赖线的走线并进布局结果——
- * 束进 edges、核心跨层依赖进 coreEdges（按 ID 取，结构边 ID 不变）。节点与交互线的走线不变（依赖线在它们之后走、只避让）。
- */
-export function withOverlay(pv: PositionedView, links: OverlayLinks | null | undefined): PositionedView {
-  if (!links || (!links.edges.length && !links.core?.length)) return pv
-  const routes = routeOverlay(pv, [...links.edges, ...(links.core ?? [])])
-  const core = new Set((links.core ?? []).map(l => l.id))
-  const edges = new Map(pv.edges)
-  const coreEdges = new Map(pv.coreEdges)
-  for (const [id, r] of routes) (core.has(id) ? coreEdges : edges).set(id, r)
-  return { ...pv, edges, coreEdges }
-}

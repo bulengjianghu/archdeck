@@ -9,7 +9,7 @@
  */
 import { ref, shallowRef, watch, type Ref, type ShallowRef } from 'vue'
 import type { LevelView } from '@/model'
-import { layoutView, withOverlay, type LayoutOptions, type LayoutTiers, type OverlayLinks, type PositionedView } from '@/layout/layout'
+import { layoutView, type LayoutOptions, type LayoutTiers, type PositionedView } from '@/layout/layout'
 
 export interface LayoutTiming {
   /** 超过这么久还没回填即显示「正在排布…」并清掉旧层（ms） */
@@ -34,7 +34,7 @@ export interface LayoutSync {
 
 /**
  * opts：布局的外部输入（按画布宽度得出的每行个数，O7）；tiers：没声明分层的层按依赖深度分行（C1）；变化时重新布局。
- * overlay：本层另行走线的依赖线（C2）——只在排好的节点上走线（过渡：并进 positioned 的 edges / coreEdges，第二波 G 移到画布场景）。
+ * 依赖线不进布局（C2，ADR-0081）：画布场景按三态的线集合在排好的节点上另行走线（routeOverlay，ADR-0087），这里只排节点与交互线。
  */
 export function createLayoutSync(
   view: Readonly<Ref<LevelView | null>>,
@@ -42,13 +42,10 @@ export function createLayoutSync(
   opts: Readonly<Ref<LayoutOptions>> = ref({}),
   tiers: Readonly<Ref<LayoutTiers | null>> = ref(null),
   timing: LayoutTiming = {},
-  overlay: Readonly<Ref<OverlayLinks | null>> = ref(null),
 ): LayoutSync {
   const slowMs = timing.slowMs ?? LAYOUT_SLOW_MS
   const timeoutMs = timing.timeoutMs ?? LAYOUT_TIMEOUT_MS
   const positioned = shallowRef<PositionedView | null>(null)
-  /** 布局结果（不含依赖线）：依赖线变化时在它上面重走 */
-  let laid: PositionedView | null = null
   const pending = ref(false)
   const slow = ref(false)
   const failure = ref<string | null>(null)
@@ -76,7 +73,6 @@ export function createLayoutSync(
     failure.value = null
     slow.value = false
     if (!v) {
-      laid = null
       positioned.value = null
       pending.value = false
       return
@@ -97,16 +93,11 @@ export function createLayoutSync(
     }
     if (mine !== seq) return
     clearTimers()
-    laid = result
-    positioned.value = withOverlay(result, overlay.value)
+    positioned.value = result
     pending.value = false
     slow.value = false
   }
 
   watch([view, opts, tiers], () => void run())
-  // C2：依赖线只重走线、不重排节点（同一份节点布局）
-  watch(overlay, o => {
-    if (laid && laid.view === view.value && !pending.value) positioned.value = withOverlay(laid, o)
-  })
   return { positioned, pending, slow, failure, retry: () => void run() }
 }

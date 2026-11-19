@@ -1,0 +1,270 @@
+/**
+ * 对照态的线集合（V20–V22，ADR-0087；裁决 11、18、25、29–32、46）：把本层的对照结果（C5 levelContrast，四处同源）落成画布上的线——
+ *   ① 交互的视图边：按束（视图边）画一条，不拆线——对得上的（齐全、模块级、外部）安静画；全部无承载的空心线；含缺段的线上带文字「缺段」的断口；
+ *      其余（部分无承载）实线、标签位写「无承载 a / n」；全部不判定的灰显（不计数）。同方向的违规挂在这条交互线上：徽标 + 线外红色光晕（新），
+ *      已登记的只留浅色描边的徽标（Q8）；线芯保留交互种类色。
+ *   ② 依赖线：本层两个视图节点之间有未解释或违规的依赖、同方向却没有交互线的，画虚线（未解释粗虚线），另行走线（C2 routeOverlay）。
+ *   ③ 框外：一端是框外芯片的差异静息不画线，按芯片聚合在框边（「无承载 4 / 35」，原型 12 号⑤）；聚焦（悬停 / 选中）这个芯片或它的一端时按模块散开画线，
+ *      有新违规的照画。
+ * 纯函数：画布（canvas/edges.ts）与线的几何检查器（tests/layout/clarity，L30 对照态）共用，检查器量到的就是画布画的。
+ */
+import { nodeOf, type GovernanceReport, type LevelContrast, type LevelView, type ModelIndex, type ViewEdge } from '@/model'
+
+/** 一条交互线（视图边）在对照态的样子 */
+export type ContrastLook = 'quiet' | 'hollow' | 'gap' | 'diff' | 'unjudged'
+
+/** 一条交互线上的对照：各判定的条数与同方向依赖的差异 */
+export interface EdgeContrast {
+  look: ContrastLook
+  total: number
+  none: number
+  partial: number
+  unjudged: number
+  /** 弱承载（算对得上，裁决 29）：模块级、外部 */
+  moduleLevel: number
+  external: number
+  /** 同方向（同一对视图节点）的违规条数：新的、已登记的（K28） */
+  violations: number
+  knownViolations: number
+  /** 同方向的未解释依赖条数（模块依赖） */
+  undescribed: number
+  /** 这条线所在的「处」（pair 键 `<from>=><to>`）；不是差异所在为 null */
+  place: string | null
+}
+
+/** 一条要画的依赖差异线（同方向没有交互线的） */
+export interface ContrastDepLine {
+  /** `cdep:<from>=><to>` */
+  id: string
+  from: string
+  to: string
+  /** 投影到这一对的模块依赖键（K10 的 d: 落点取第一条） */
+  deps: string[]
+  violations: number
+  knownViolations: number
+  undescribed: number
+  place: string
+}
+
+/** 框外芯片（边界节点）上的差异聚合：与本框之间的交互里无承载、缺段的条数，依赖的违规、未解释 */
+export interface ChipContrast {
+  node: string
+  total: number
+  none: number
+  partial: number
+  violations: number
+  knownViolations: number
+  undescribed: number
+  /** 这个芯片涉及的处（逐处导航停在其中一处时，芯片的线散开画） */
+  places: string[]
+}
+
+export interface ContrastLines {
+  edges: Map<string, EdgeContrast>
+  deps: ContrastDepLine[]
+  chips: Map<string, ChipContrast>
+}
+
+export const contrastDepId = (pair: string): string => `cdep:${pair}`
+const isBoundary = (id: string) => id.startsWith('boundary:')
+
+/** 违规在对照里的状态（同 levelContrast：已豁免不计；基线外为新，已登记为 known，K28） */
+const violationState = (status: string | undefined): 'new' | 'known' | null => (status === 'allowed' ? null : status === 'known' ? 'known' : 'new')
+
+/**
+ * V20–V22：本层对照态要画的线。edges 只覆盖本层的视图边、共用件边与核心跨层边（与 levelContrast 的 claims 同口径）；
+ * 计数全部取自 contrast（claims、deps、places）与同一份 report 的违规（与 contrast.counts.violations 同口径：已豁免不计、投影到本层两个不同节点）。
+ */
+export function contrastLines(
+  index: ModelIndex,
+  view: LevelView,
+  contrast: LevelContrast,
+  report: Pick<GovernanceReport, 'violations' | 'moduleDeps'>,
+): ContrastLines {
+  const present = new Set(view.nodes.map(n => n.id))
+  const project = (d: { from: string; to: string }): string | null => {
+    const a = nodeOf(index, view, present, d.from)
+    const b = nodeOf(index, view, present, d.to)
+    return a && b && a !== b ? `${a}=>${b}` : null
+  }
+  const places = new Set(contrast.places.map(p => p.key))
+
+  // 依赖差异按视图节点对合计
+  const byPair = new Map<string, { violations: number; known: number; undescribed: number; deps: Set<string> }>()
+  const pairOf = (k: string) => byPair.get(k) ?? byPair.set(k, { violations: 0, known: 0, undescribed: 0, deps: new Set() }).get(k)!
+  for (const v of report.violations) {
+    const st = violationState(v.status)
+    const k = st ? project(v) : null
+    if (!k) continue
+    const p = pairOf(k)
+    p.violations++
+    if (st === 'known') p.known++
+    p.deps.add(`${v.from}->${v.to}`)
+  }
+  for (const [key, d] of contrast.deps) {
+    if (!d.undescribed) continue
+    const md = report.moduleDeps.get(key)
+    const k = md ? project(md) : null
+    if (!k) continue
+    const p = pairOf(k)
+    p.undescribed++
+    p.deps.add(key)
+  }
+
+  // 交互线
+  const edges = new Map<string, EdgeContrast>()
+  const claimPairs = new Set<string>()
+  for (const e of [...view.edges, ...(view.shelfEdges ?? []), ...(view.coreEdges ?? [])]) {
+    if (edges.has(e.id)) continue
+    const pair = `${e.from}=>${e.to}`
+    // 同一对节点按种类有几条视图边（L5）时，依赖的差异只挂在第一条上（计数不重复）
+    const first = !claimPairs.has(pair)
+    claimPairs.add(pair)
+    edges.set(e.id, edgeContrast(e, contrast, first ? byPair.get(pair) : undefined, places.has(pair) ? pair : null))
+  }
+
+  // 依赖线：同方向没有交互线的差异对
+  const deps: ContrastDepLine[] = []
+  for (const [pair, p] of byPair) {
+    if (claimPairs.has(pair) || !places.has(pair)) continue
+    const [from, to] = pair.split('=>')
+    deps.push({
+      id: contrastDepId(pair),
+      from,
+      to,
+      deps: [...p.deps].sort(),
+      violations: p.violations,
+      knownViolations: p.known,
+      undescribed: p.undescribed,
+      place: pair,
+    })
+  }
+  deps.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+
+  // 框外芯片的聚合（交互取一端是芯片的视图边，依赖取一端是芯片的差异对）
+  const chips = new Map<string, ChipContrast>()
+  const chipOf = (id: string) =>
+    chips.get(id) ?? chips.set(id, { node: id, total: 0, none: 0, partial: 0, violations: 0, knownViolations: 0, undescribed: 0, places: [] }).get(id)!
+  for (const e of view.edges) {
+    const chip = isBoundary(e.from) ? e.from : isBoundary(e.to) ? e.to : null
+    if (!chip || (isBoundary(e.from) && isBoundary(e.to))) continue
+    const c = edges.get(e.id)!
+    const x = chipOf(chip)
+    x.total += c.total
+    x.none += c.none
+    x.partial += c.partial
+    x.violations += c.violations
+    x.knownViolations += c.knownViolations
+    x.undescribed += c.undescribed
+    if (c.place) x.places.push(c.place)
+  }
+  for (const d of deps) {
+    const chip = isBoundary(d.from) ? d.from : isBoundary(d.to) ? d.to : null
+    if (!chip || (isBoundary(d.from) && isBoundary(d.to))) continue
+    const x = chipOf(chip)
+    x.violations += d.violations
+    x.knownViolations += d.knownViolations
+    x.undescribed += d.undescribed
+    x.places.push(d.place)
+  }
+  for (const [id, c] of chips) if (!c.none && !c.partial && !c.violations && !c.undescribed) chips.delete(id)
+
+  return { edges, deps, chips }
+}
+
+function edgeContrast(
+  e: ViewEdge,
+  contrast: LevelContrast,
+  dep: { violations: number; known: number; undescribed: number } | undefined,
+  place: string | null,
+): EdgeContrast {
+  let none = 0
+  let partial = 0
+  let unjudged = 0
+  let moduleLevel = 0
+  let external = 0
+  for (const id of e.relationIds) {
+    const v = contrast.claims.get(id)?.verdict
+    if (v === 'none') none++
+    else if (v === 'partial') partial++
+    else if (v === 'unjudged') unjudged++
+    else if (v === 'module-level') moduleLevel++
+    else if (v === 'external') external++
+  }
+  const total = e.relationIds.length
+  const look: ContrastLook =
+    total > 0 && none === total ? 'hollow' : partial > 0 ? 'gap' : none > 0 ? 'diff' : total > 0 && unjudged === total ? 'unjudged' : 'quiet'
+  return {
+    look,
+    total,
+    none,
+    partial,
+    unjudged,
+    moduleLevel,
+    external,
+    violations: dep?.violations ?? 0,
+    knownViolations: dep?.known ?? 0,
+    undescribed: dep?.undescribed ?? 0,
+    place,
+  }
+}
+
+/** 一段标签：文字与色调——无承载（红）、缺段（琥珀）、违规（红）、已登记的违规（浅描边）、未解释（中性深）、弱承载与 ×N（中性） */
+export type ContrastTone = 'none' | 'gap' | 'violation' | 'known' | 'undescribed' | 'up' | 'chain' | 'plain'
+export interface ContrastSegment {
+  text: string
+  tone: ContrastTone
+}
+
+/** 弱承载细分（「显示」里的开关，Q5：外部单列一行） */
+export interface WeakDetail {
+  module: boolean
+  external: boolean
+}
+
+/**
+ * V21：交互线在对照态的标签位——差异在前（违规、无承载 a / n、缺段 b、未解释）、×N 与弱承载细分在后；
+ * 对得上的只写 ×N（安静）；违规已登记的单独一段浅色（「违规 k（已登记）」）。
+ */
+export function contrastSegments(c: EdgeContrast, head: string, weak: WeakDetail = { module: false, external: false }): ContrastSegment[] {
+  const out: ContrastSegment[] = []
+  const fresh = c.violations - c.knownViolations
+  if (fresh > 0) out.push({ text: `违规 ${fresh}`, tone: 'violation' })
+  if (c.none > 0) out.push({ text: c.none === c.total ? (c.total > 1 ? `无承载 ${c.none}` : '无承载') : `无承载 ${c.none} / ${c.total}`, tone: 'none' })
+  if (c.partial > 0) out.push({ text: c.partial > 1 ? `缺段 ${c.partial}` : '缺段', tone: 'gap' })
+  if (c.undescribed > 0) out.push({ text: `未解释 ${c.undescribed}`, tone: 'undescribed' })
+  if (c.knownViolations > 0) out.push({ text: `违规 ${c.knownViolations}（已登记）`, tone: 'known' })
+  const plain = [
+    out.length ? '' : head,
+    weak.module && c.moduleLevel ? `模块级 ${c.moduleLevel}` : '',
+    weak.external && c.external ? `外部 ${c.external}` : '',
+  ].filter(Boolean)
+  if (plain.length) out.push({ text: plain.join(' · '), tone: 'plain' })
+  return out
+}
+
+/** V22：依赖差异线的标签位——违规、未解释，后写「只有依赖」 */
+export function depLineSegments(d: Pick<ContrastDepLine, 'violations' | 'knownViolations' | 'undescribed'>): ContrastSegment[] {
+  const out: ContrastSegment[] = []
+  const fresh = d.violations - d.knownViolations
+  if (fresh > 0) out.push({ text: `违规 ${fresh}`, tone: 'violation' })
+  if (d.undescribed > 0) out.push({ text: `未解释 ${d.undescribed}`, tone: 'undescribed' })
+  if (d.knownViolations > 0) out.push({ text: `违规 ${d.knownViolations}（已登记）`, tone: 'known' })
+  out.push({ text: '只有依赖', tone: 'plain' })
+  return out
+}
+
+/** 原型 12 号⑤：框外芯片的聚合标签——「无承载 a / n」「缺段 b」「违规 k」「未解释 m」 */
+export function chipSegments(c: ChipContrast): ContrastSegment[] {
+  const out: ContrastSegment[] = []
+  const fresh = c.violations - c.knownViolations
+  if (fresh > 0) out.push({ text: `违规 ${fresh}`, tone: 'violation' })
+  if (c.none > 0) out.push({ text: `无承载 ${c.none} / ${c.total}`, tone: 'none' })
+  if (c.partial > 0) out.push({ text: `缺段 ${c.partial}`, tone: 'gap' })
+  if (c.undescribed > 0) out.push({ text: `未解释 ${c.undescribed}`, tone: 'undescribed' })
+  if (c.knownViolations > 0) out.push({ text: `违规 ${c.knownViolations}（已登记）`, tone: 'known' })
+  return out
+}
+
+/** 标签位整串（估宽与几何检查器用） */
+export const segmentsText = (s: readonly ContrastSegment[]): string => s.map(x => x.text).join(' · ')

@@ -7,8 +7,7 @@ import type { DepEdgeLook, RouteEdgeData } from '@/layout/canvas'
 import {
   ALLOWED_TEXT,
   ASSEMBLY_LINE_TEXT,
-  COUPLE_ISOLATED_TEXT,
-  COUPLE_TEXT,
+  CHAIN_TEXT,
   DEP_FORM_HINT,
   DEP_FORM_LABEL,
   DEP_TIER_HINT,
@@ -41,17 +40,15 @@ export function labelGloss(label: string | undefined): string[] {
 }
 
 /** 交互边与临时线：按种类给记号的那一句，再加标签词 */
-export function routeGloss(d: Pick<RouteEdgeData, 'temp' | 'edge' | 'label' | 'violated' | 'couple'>): string[] {
+export function routeGloss(d: Pick<RouteEdgeData, 'temp' | 'edge' | 'label' | 'violated'>): string[] {
   const head = (() => {
     switch (d.temp) {
       case 'code':
         return factLine(d.violated ? '违规' : '未解释')
       case 'assembly':
         return ASSEMBLY_LINE_TEXT
-      case 'couple':
-        return d.couple?.isolated ? `${COUPLE_TEXT}；${COUPLE_ISOLATED_TEXT}` : COUPLE_TEXT
-      case 'carrier-gap':
-        return factLine('缺段')
+      case 'chain':
+        return CHAIN_TEXT
       case 'upper':
         return UPPER_TEXT
       case 'unmodeled':

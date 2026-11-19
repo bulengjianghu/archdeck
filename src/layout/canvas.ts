@@ -18,6 +18,9 @@ import {
   assemblyEdges,
   carriedEdges,
   carrierEdges,
+  chipMarks,
+  contrastDepEdges,
+  contrastDepShown,
   depEdges,
   factEdges,
   interactionEdges,
@@ -27,7 +30,8 @@ import {
   shownEdges,
 } from './canvas/edges'
 import { composeLabel } from './labels'
-import { labelWidth, outsideRoutes } from './layout'
+import { labelWidth, outsideRoutes, routeOverlay } from './layout'
+import { depLineSegments, segmentsText } from './canvas/contrast'
 import { moduleNodes, replayNodes } from './canvas/nodes'
 import { tierNodes } from './canvas/tiers'
 import { jumpsOf } from './routing'
@@ -52,7 +56,23 @@ export type {
 export { DEP_KIND_LABELS, DEP_TIER_LABELS, depWeight, violationLook } from './canvas/structure'
 export { CHIP_SIDE_TEXT, chipCounts } from './canvas/nodes'
 export { NODE_MARK_SLOTS, REST_MARKS, REST_PRIORITY, markShown, presentMarks, restMarks, type RestMark } from './canvas/marks'
-export { EDGE_Z, overlayShown, overlayTags, routeMidpoint } from './canvas/edges'
+export { EDGE_Z, overlayShown, overlayTags, routeMidpoint, THIRD_BOX, thirdBoxes, chainNo } from './canvas/edges'
+export {
+  contrastLines,
+  contrastSegments,
+  depLineSegments,
+  chipSegments,
+  segmentsText,
+  contrastDepId,
+  type ContrastLines,
+  type EdgeContrast,
+  type ContrastDepLine,
+  type ChipContrast,
+  type ContrastLook,
+  type ContrastSegment,
+  type ContrastTone,
+  type WeakDetail,
+} from './canvas/contrast'
 export { EDGE_HOVER_Z, landsOn, withEdgeHover, withElementHover } from './canvas/hover'
 export {
   EDGE_TAGS,
@@ -80,24 +100,36 @@ export function canvasScene(input: CanvasInput): CanvasScene {
   const sizes = new Map(
     (ctx.facts?.overlays ?? [])
       .filter(o => overlays.some(e => e.id === o.id))
-      .map(o => [o.id, { w: labelWidth(composeLabel('', overlayTags(o))), h: 18 }] as const),
+      .map(o => [o.id, { w: labelWidth(composeLabel('', overlayTags(o))), h: 18 as number }] as const),
   )
-  // 常显的（两端都在本层的）叠加线走束的走线，框外边分轨时只占不动地避开它们
+  // 常显的（两端都在本层的）叠加线另行走线（C2 routeOverlay），框外边分轨时只占不动地避开它们
   const pv = input.positioned
-  const inner = new Map(
-    (ctx.facts?.overlays ?? []).flatMap(o => {
-      const r = !o.from.startsWith('boundary:') && !o.to.startsWith('boundary:') ? pv.edges.get(`bundle:${o.from}->${o.to}`) : undefined
-      return r ? [[o.id, r] as const] : []
-    }),
-  )
-  ctx.routes = ctx.structure ? ctx.structure.routes : outsideRoutes(pv, [...shownEdges(ctx), ...overlays], sizes, inner.size ? inner : undefined)
+  const isOut = (o: { from: string; to: string }) => o.from.startsWith('boundary:') || o.to.startsWith('boundary:')
+  // V22：对照态的依赖差异线——本层内的另行走线（routeOverlay，按实际标签估宽），框外的与此刻画出来的框外边一起分轨
+  const cdeps = (ctx.contrast?.deps ?? []).filter(d => contrastDepShown(ctx, d))
+  const cdepSize = (d: (typeof cdeps)[number]) => ({ w: labelWidth(segmentsText(depLineSegments(d))), h: 16 })
+  for (const d of cdeps.filter(isOut)) sizes.set(d.id, cdepSize(d))
+  const innerLinks = [
+    ...(ctx.facts?.overlays ?? [])
+      .filter(o => !isOut(o))
+      .map(o => ({ id: o.id, from: o.from, to: o.to, label: sizes.get(o.id) ?? { w: labelWidth(composeLabel('', overlayTags(o))), h: 16 } })),
+    ...cdeps.filter(d => !isOut(d)).map(d => ({ id: d.id, from: d.from, to: d.to, label: cdepSize(d) })),
+  ]
+  const inner = innerLinks.length ? routeOverlay(pv, innerLinks) : new Map()
+  const outer = cdeps
+    .filter(isOut)
+    .map(d => ({ id: d.id, kind: 'direct' as const, from: d.from, to: d.to, type: 'calls' as const, relationIds: [], mode: 'sync' as const }))
+  ctx.routes = ctx.structure ? ctx.structure.routes : outsideRoutes(pv, [...shownEdges(ctx), ...overlays, ...outer], sizes, inner.size ? inner : undefined)
+  for (const [id, r] of inner) if (!ctx.routes.has(id)) ctx.routes.set(id, r)
   const nodes = input.index ? [...tierNodes(ctx), ...moduleNodes(ctx, input.index), ...replayNodes(ctx)] : []
   // 回放叠加只在回放；代码事实与组装叠加只在交互视角；结构边只在结构视角；演化叠加在交互与结构视角（共享通道）
   const edges = [
     ...interactionEdges(ctx),
     ...depEdges(ctx),
+    ...contrastDepEdges(ctx),
     ...carriedEdges(ctx),
     ...carrierEdges(ctx),
+    ...chipMarks(ctx),
     ...replayEdges(ctx),
     ...factEdges(ctx),
     ...assemblyEdges(ctx),

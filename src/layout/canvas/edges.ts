@@ -16,6 +16,7 @@ import {
   nodeOf as nodeOfModule,
   parseVia,
   relationMode,
+  type Carrier,
   type EdgeFact,
   type ModelDiff,
   type ModelIndex,
@@ -34,11 +35,16 @@ import {
   tagText,
   type TagPart,
   type EdgeRoute,
+  contentBounds,
+  labelWidth,
+  type Box,
+  type PositionedView,
 } from '../layout'
 import { isTemp, landingId } from '../stage'
-import type { SceneContext } from './context'
-import { DEP_KIND_LABELS, DEP_TIER_LABELS, ELEMENT_KIND_LABELS, depViewEdge, depWeight, elementAt, inImpact, routeToPoint } from './structure'
+import { carriedOf, type SceneContext } from './context'
+import { DEP_KIND_LABELS, DEP_TIER_LABELS, ELEMENT_KIND_LABELS, depViewEdge, depWeight, inImpact } from './structure'
 import { depLabel } from './structure'
+import { chipSegments, contrastSegments, depLineSegments, type ContrastDepLine, type ContrastSegment } from './contrast'
 import type { CanvasEdge, EdgeArrow, FactState, RouteEdgeData } from './types'
 
 /** K9：证实状态（只进数据与面板，不改线型——L10、ADR-0035） */
@@ -175,6 +181,43 @@ export function routeMidpoint(route: EdgeRoute): { x: number; y: number } {
 /** makeEdge 的附加数据：tags 为这条线自带的 L26 标签（缺段、经上层、未建模、叠加线的计数），与关系边的标签一起按词表次序合并 */
 type EdgeExtra = Partial<RouteEdgeData> & { tags?: TagPart[] }
 
+/**
+ * V21（ADR-0087）：对照态交互线的标签段与样子——差异（违规、向上、无承载、缺段、未解释、已登记的违规）在前，对得上的只写 ×N 与机制（安静）；
+ * 弱承载细分按「显示」里的开关（Q5）。没有对照的线（临时线、回放）为 null
+ */
+function contrastOf(
+  ctx: SceneContext,
+  e: ViewEdge,
+  head: string,
+  up: readonly string[],
+  mechs: readonly TagPart[],
+): Pick<RouteEdgeData, 'lens' | 'tones'> | null {
+  const c = ctx.contrast?.edges.get(e.id)
+  if (!c) return null
+  const tones: ContrastSegment[] = contrastSegments(c, head, ctx.input.contrast?.weak)
+  if (up.length)
+    tones.splice(tones.findIndex(t => t.tone !== 'violation') === -1 ? tones.length : tones.findIndex(t => t.tone !== 'violation'), 0, {
+      text: up.length < e.relationIds.length ? `向上 ${up.length}` : '向上',
+      tone: 'up',
+    })
+  const quiet = tones.every(t => t.tone === 'plain')
+  if (quiet && mechs.length) {
+    const plain = tones.find(t => t.tone === 'plain')
+    const text = [plain?.text ?? '', ...mechs.map(tagText)].filter(Boolean).join(' · ')
+    if (plain) plain.text = text
+    else tones.push({ text, tone: 'plain' })
+  }
+  const fresh = c.violations - c.knownViolations
+  return {
+    lens: {
+      look: c.look,
+      ...(fresh > 0 ? { violation: 'new' as const } : c.knownViolations > 0 ? { violation: 'known' as const } : {}),
+      ...(c.place ? { place: c.place } : {}),
+    },
+    tones: tones.filter(t => t.text),
+  }
+}
+
 function makeEdge(ctx: SceneContext, e: ViewEdge, route0: EdgeRoute | undefined, core: boolean, extra0: EdgeExtra = {}): CanvasEdge | null {
   if (!route0) return null
   const { tags, ...extra } = extra0
@@ -206,8 +249,9 @@ function makeEdge(ctx: SceneContext, e: ViewEdge, route0: EdgeRoute | undefined,
     extra.mixed ? { tag: '混合' } : null,
     ...(tags ?? []),
   ]
-  const pill = extra.label === undefined ? composePill(head, parts) : null
-  const label = extra.label ?? pill!.text
+  const lensC = extra.temp ? null : contrastOf(ctx, e, head, up, mechPartsOf(ctx, e, total))
+  const pill = extra.label === undefined && !lensC ? composePill(head, parts) : null
+  const label = lensC ? (lensC.tones ?? []).map(t => t.text).join(' · ') : (extra.label ?? pill!.text)
   const route = label && !route0.label ? { ...route0, label: routeMidpoint(route0) } : route0
   // L24：悬停说明接在其余说明之后；配对的正向关系供悬停时一起高亮（L25）；L26⑤：未证实逐条列出
   const cbTitle = callbackTitle(ctx.input.index, callbacks, total > 1)
@@ -232,7 +276,8 @@ function makeEdge(ctx: SceneContext, e: ViewEdge, route0: EdgeRoute | undefined,
       label,
       ...(pill && pill.segments.length > 1 ? { segments: pill.segments } : {}),
       ...(label ? { pill: true } : {}),
-      ...(pill?.segments.some(x => x.warn) ? { warn: true } : {}),
+      ...(pill?.segments.some(x => x.warn) || lensC?.tones?.some(t => t.tone !== 'plain') ? { warn: true } : {}),
+      ...(lensC ?? {}),
       factState: state,
       arrow: arrowOf(e),
       weight: edgeWeight(e),
@@ -270,8 +315,15 @@ function boundaryShown(ctx: SceneContext, e: ViewEdge): boolean {
     ctx.playEdges.has(e.id) ||
     touchesFocus(ctx, e) ||
     (!!st && (input.mode === 'show' || revealed(e.from) || revealed(e.to))) ||
-    !!ctx.facts?.violatedEdges.has(e.id)
+    !!ctx.facts?.violatedEdges.has(e.id) ||
+    // V22：对照态里有新违规的框外线照画（已登记的不抢眼，聚合在芯片上）
+    contrastFresh(ctx, e.id)
   )
+}
+
+const contrastFresh = (ctx: SceneContext, id: string): boolean => {
+  const c = ctx.contrast?.edges.get(id)
+  return !!c && c.violations > c.knownViolations
 }
 
 /** 本层画出来的视图边（舞台显示与边界边的显隐之后）；结构视角不画交互边 */
@@ -439,10 +491,10 @@ export function depEdges(ctx: SceneContext): (CanvasEdge | null)[] {
  * （两个视角共用一份布局，交互边本就有走线），不参与布局与跳线；单击选中那条交互。
  */
 export function carriedEdges(ctx: SceneContext): (CanvasEdge | null)[] {
-  const sc = ctx.structure
-  if (!sc?.carried.length) return []
+  const carried = ctx.structure ? ctx.structure.carried : ctx.contrast ? carriedOf(ctx.input) : []
+  if (!carried.length) return []
   const { pv } = ctx
-  const want = new Set(sc.carried)
+  const want = new Set(carried)
   const seen = new Set<string>()
   const out: (CanvasEdge | null)[] = []
   for (const e of [...pv.view.edges, ...(pv.view.coreEdges ?? [])]) {
@@ -460,84 +512,271 @@ export function carriedEdges(ctx: SceneContext): (CanvasEdge | null)[] {
         factState: 'confirmed',
         selected: false,
         dim: false,
-        title: ['这条束承载的交互（K17 覆盖，L22）：', ...rel.map(id => relationText(idx, id))].join('\n'),
+        title: ['这条依赖撑着的交互（承载链命中，K20；L22 修订）：', ...rel.map(id => relationText(idx, id))].join('\n'),
       }),
     )
   }
   return out.map(e => (e ? { ...e, zIndex: EDGE_Z.active } : e))
 }
 
+/** V23：承载链各段的短名（段的标签位，①②… 接在前面） */
+const CHAIN_ROLE: Readonly<Record<Carrier['segments'][number]['role'], string>> = {
+  call: '调用',
+  'use-port': '用端口',
+  implement: '实现',
+  assemble: '组装',
+  publish: '发布',
+  subscribe: '订阅',
+  register: '注册',
+  'contract-from': '契约',
+  'contract-to': '契约',
+}
+const CIRCLED = '①②③④⑤⑥⑦⑧⑨⑩'
+export const chainNo = (i: number): string => CIRCLED[i] ?? `(${i + 1})`
+
+/** V23：第三个节点（端口定义模块、总线、组装者）的临时框尺寸 */
+export const THIRD_BOX = { w: 150, h: 36, gap: 14 } as const
+
 /**
- * L22、D4：交互视角选中一条交互时它的承载段临时画在同一画布上并高亮——元素级边按结构视图的形态记号（DepEdge），
- * 接到元素端口（被依赖方展开时）或节点本体；缺的段画成警示色虚线、标「缺段」（L26）；两端投到本层同一节点或不在本层的段不画（面板定位）。不参与布局与跳线。
+ * V23（ADR-0087，裁决 35）：承载链的第三个节点放哪——所在层次之外的（祖先，如总线、组装者）放在框外上方；层内没有节点代表的放在框边临时区（框内下沿）；
+ * 其余框外的放框外右侧。逐个找不压已有节点、芯片与别的临时框的位置；不进布局、不占带、不动节点。
+ */
+export function thirdBoxes(pv: PositionedView, idx: ModelIndex, modules: readonly string[]): Map<string, Box> {
+  const out = new Map<string, Box>()
+  if (!modules.length) return out
+  const frame = pv.frame ?? contentBounds(pv)
+  if (!frame) return out
+  const parent = pv.view.parentId
+  const taken: Box[] = [...pv.nodes.values()].filter(
+    b => !(b.x <= frame.x && b.y <= frame.y && b.x + b.w >= frame.x + frame.w && b.y + b.h >= frame.y + frame.h),
+  )
+  const free = (b: Box) => !taken.some(o => b.x < o.x + o.w + 6 && o.x < b.x + b.w + 6 && b.y < o.y + o.h + 6 && o.y < b.y + b.h + 6)
+  const { w, h, gap } = THIRD_BOX
+  for (const m of modules) {
+    const ancestor = !!idx.pathOf.get(parent)?.includes(m) || m === idx.rootId
+    const inside = !ancestor && !!idx.pathOf.get(m)?.includes(parent)
+    let box: Box | null = null
+    for (let k = 0; k < 40 && !box; k++) {
+      const c: Box = ancestor
+        ? { x: frame.x + frame.w - w - k * (w + gap), y: frame.y - h - 26 - Math.floor(k / 6) * (h + gap), w, h }
+        : inside
+          ? { x: frame.x + frame.w - w - 10 - k * (w + gap), y: frame.y + frame.h - h - 8, w, h }
+          : { x: frame.x + frame.w + 28 + Math.floor(k / 8) * (w + gap), y: frame.y + 10 + (k % 8) * (h + gap), w, h }
+      if (free(c)) box = c
+    }
+    box ??= { x: frame.x + frame.w + 28, y: frame.y - h - 26, w, h }
+    taken.push(box)
+    out.set(m, box)
+  }
+  return out
+}
+
+/**
+ * V23（ADR-0087，裁决 35；L22、D4 画法修订）：选中一条交互（主张、对照态）或场景当前步（对照、事实态）时，承载链各段临时画在同一画布上——
+ * 中性深灰的依赖虚线（不借用种类色），段的标签位写「① 角色 · 元素名 · 齐全 / 模块级」；缺段画成带文字「缺段」的断口（不画点线）。
+ * 段的一端在本层没有节点代表时（端口定义模块、总线、组装者）画第三个节点的临时框（thirdBoxes）；两端投到本层同一节点的段不画（面板列出）。不参与布局与跳线。
  */
 export function carrierEdges(ctx: SceneContext): (CanvasEdge | null)[] {
   const c = ctx.input.carrier
   const idx = ctx.input.index
-  if (!c || ctx.st || ctx.structure || !idx) return []
+  if (!c || !idx) return []
   const { pv } = ctx
+  const ends = c.segments.map(seg => {
+    const fm = seg.edge?.fromModule ?? seg.from
+    const tm = seg.edge?.toModule ?? seg.to
+    return { fm, tm, a: projectNode(ctx, fm), b: projectNode(ctx, tm) }
+  })
+  const thirds = thirdBoxes(pv, idx, [
+    ...new Set(
+      ends.flatMap(x => [!x.a && x.fm !== '*' ? x.fm : null, !x.b && x.tm !== '*' ? x.tm : null]).filter((m): m is string => !!m && idx.modules.has(m)),
+    ),
+  ])
+  const boxOf = (node: string | null, m: string) => (node ? pv.nodes.get(node) : thirds.get(m))
   const out: (CanvasEdge | null)[] = []
+  const anchor = pv.view.nodes[0]?.id ?? ''
+  for (const [m, box] of thirds) {
+    const role = c.segments.find(s => s.from === m || s.to === m || s.edge?.fromModule === m || s.edge?.toModule === m)?.role
+    out.push(
+      markEdge(`chain-third:${c.relation}:${m}`, anchor, { kind: 'third', box, name: moduleName(idx, m), role: role ? thirdRole(c.template, role) : '承载链' }),
+    )
+  }
   c.segments.forEach((seg, i) => {
-    const a = projectNode(ctx, seg.edge?.fromModule ?? seg.from)
-    const b = projectNode(ctx, seg.edge?.toModule ?? seg.to)
-    if (!a || !b || a === b) return
-    const role = CARRIER_ROLE_TEXT[seg.role](moduleName(idx, seg.from === '*' ? seg.to : seg.from), moduleName(idx, seg.to))
+    const { fm, tm, a, b } = ends[i]
+    if (fm === '*' || tm === '*') return
+    if (a && b && a === b) return
+    const ba = boxOf(a, fm)
+    const bb = boxOf(b, tm)
+    if (!ba || !bb) return
     const id = `carrier:${c.relation}:${i}`
-    const ve: ViewEdge = { id, kind: 'direct', from: a, to: b, type: 'calls', relationIds: [], mode: 'sync' }
-    if (seg.missing || !seg.edge) {
-      if (!seg.missing) return
-      const route = linkRoute(pv.nodes.get(a), pv.nodes.get(b))
-      out.push(
-        makeEdge(ctx, ve, route, false, {
-          temp: 'carrier-gap',
-          tags: [{ tag: '缺段' }],
-          factState: 'unconfirmed',
-          selected: false,
-          dim: false,
-          title: `承载（${CARRIER_TEMPLATE_LABELS[c.template]}）缺段：${role}——代码里没有这一段依赖（K5d）`,
-        }),
-      )
-      return
-    }
+    const from = a ?? `third:${fm}`
+    const to = b ?? `third:${tm}`
+    const ve: ViewEdge = { id, kind: 'direct', from, to, type: 'calls', relationIds: [], mode: 'sync' }
+    const role = CHAIN_ROLE[seg.role]
+    const el = seg.edge?.element?.name ?? seg.element
+    const state: 'complete' | 'module-level' | 'missing' = seg.missing || !seg.edge ? 'missing' : seg.moduleLevel ? 'module-level' : 'complete'
+    const roleText = CARRIER_ROLE_TEXT[seg.role](moduleName(idx, seg.from === '*' ? seg.to : seg.from), moduleName(idx, seg.to))
+    const head = [`${chainNo(i)} ${role}`, el ?? ''].filter(Boolean).join(' · ')
+    const tones: ContrastSegment[] =
+      state === 'missing' ? [{ text: `${head} · 缺段`, tone: 'gap' }] : [{ text: `${head} · ${state === 'complete' ? '齐全' : '模块级'}`, tone: 'chain' }]
     const e = seg.edge
-    const el = e.element?.name
-    const route = routeToPoint(pv.nodes.get(a), elementAt(pv, b, el), pv.nodes.get(b))
-    if (!route) return
+    const title = [
+      `承载链第 ${i + 1} 段（${CARRIER_TEMPLATE_LABELS[c.template]} · 整条${CARRIER_VERDICT_LABELS[c.verdict]}）：${roleText}`,
+      state === 'missing'
+        ? '缺段：代码里没有这一段依赖（K5d）'
+        : `${DEP_KIND_LABELS[e!.form]}（${DEP_TIER_LABELS[e!.tier]}）：${moduleName(idx, e!.fromModule)} → ${moduleName(idx, e!.toModule)}${e!.element ? ` · ${e!.element.name}（${ELEMENT_KIND_LABELS[e!.element.kind]}）` : ''}`,
+      ...(state === 'module-level' ? ['只在模块级成立（边接到模块本体或别的元素，K5 回退）'] : []),
+      ...(e?.files.slice(0, 3).map(f => `${f.from}:${f.line}`) ?? []),
+    ].join('\n')
+    const route0 = linkRoute(ba, bb)
+    if (!route0) return
+    const label = tones.map(t => t.text).join(' · ')
     out.push({
       id,
-      source: a,
-      target: b,
-      type: 'dep',
-      zIndex: EDGE_Z.active,
+      source: a ?? anchor,
+      target: b ?? anchor,
+      type: 'route',
+      zIndex: EDGE_Z.current,
       data: {
-        route,
+        route: { ...route0, label: routeMidpoint(route0) },
         edge: ve,
-        label: seg.moduleLevel ? '模块级' : '',
-        factState: 'confirmed',
+        label,
+        pill: true,
+        tones,
+        ...(state === 'missing' ? { warn: true } : {}),
+        factState: state === 'missing' ? 'unconfirmed' : 'confirmed',
         arrow: 'open',
         weight: 1,
-        selected: true,
+        selected: false,
         dim: false,
-        temp: 'carried',
-        dep: {
-          kind: e.form,
-          tier: e.tier,
-          fromModule: e.fromModule,
-          toModule: e.toModule,
-          deps: 1,
-          files: e.files.length,
-          carrier: true,
-          ...(e.element ? { element: { name: e.element.name, kind: e.element.kind } } : {}),
-          title: [
-            `承载（${CARRIER_TEMPLATE_LABELS[c.template]} · ${CARRIER_VERDICT_LABELS[c.verdict]}）：${role}`,
-            `${DEP_KIND_LABELS[e.form]}（${DEP_TIER_LABELS[e.tier]}）：${moduleName(idx, e.fromModule)} → ${moduleName(idx, e.toModule)}${e.element ? ` · ${e.element.name}（${ELEMENT_KIND_LABELS[e.element.kind]}）` : ''}`,
-            ...(seg.moduleLevel ? ['只在模块级成立（边接到模块本体或别的元素，K5 回退）'] : []),
-            ...e.files.slice(0, 3).map(f => `${f.from}:${f.line}`),
-          ].join('\n'),
-        },
+        temp: 'chain',
+        chain: { no: i + 1, state },
+        title,
       },
     })
   })
+  return out
+}
+
+/** V23：第三个节点的身份（框里第二行）：总线、端口定义模块、组装者、契约模块 */
+function thirdRole(template: Carrier['template'], role: Carrier['segments'][number]['role']): string {
+  if (role === 'assemble') return '组装者 · 选中时临时出现'
+  if (role === 'publish' || role === 'subscribe' || role === 'register') return '总线 · 选中时临时出现'
+  if (role === 'use-port' || role === 'implement') return '端口定义 · 选中时临时出现'
+  if (role === 'contract-from' || role === 'contract-to') return '契约 · 选中时临时出现'
+  return `${CARRIER_TEMPLATE_LABELS[template]} · 选中时临时出现`
+}
+
+/** 画在边层的标记（不是线）：Vue Flow 的边要挂在节点上，挂在任一节点上、不参与悬停与跳线 */
+export function markEdge(id: string, anchor: string, mark: NonNullable<RouteEdgeData['mark']>, extra: Partial<RouteEdgeData> = {}): CanvasEdge {
+  const at = mark.kind === 'chip' ? mark.at : { x: mark.box.x, y: mark.box.y }
+  return {
+    id,
+    source: anchor,
+    target: anchor,
+    type: 'mark',
+    zIndex: EDGE_Z.current,
+    data: {
+      route: { points: [at, at] },
+      edge: { id, kind: 'direct', from: anchor, to: anchor, type: 'calls', relationIds: [], mode: 'sync' },
+      label: '',
+      factState: 'confirmed',
+      arrow: 'open',
+      weight: 1,
+      selected: false,
+      dim: false,
+      mark,
+      ...extra,
+    },
+  }
+}
+
+/** V22（ADR-0087）：对照态的依赖差异线——同方向没有交互线的未解释 / 违规依赖，依赖虚线（未解释加粗）；框外的只在聚焦一端、选中或有新违规时画 */
+export function contrastDepShown(ctx: Pick<SceneContext, 'focusIds' | 'selectedEdgeIds'>, d: ContrastDepLine): boolean {
+  const a = d.from.startsWith('boundary:')
+  const b = d.to.startsWith('boundary:')
+  if (!a && !b) return true
+  // 两端都在框外的（B 议 10）：穿过本框、与本层结构无关，只在停在这一处（选中）时画
+  if (a && b) return ctx.selectedEdgeIds.has(d.id)
+  return ctx.selectedEdgeIds.has(d.id) || ctx.focusIds.some(f => f === d.from || f === d.to) || d.violations > d.knownViolations
+}
+
+export function contrastDepEdges(ctx: SceneContext): (CanvasEdge | null)[] {
+  const cl = ctx.contrast
+  if (!cl) return []
+  return cl.deps
+    .filter(d => contrastDepShown(ctx, d))
+    .map(d => {
+      const ve: ViewEdge = { id: d.id, kind: 'direct', from: d.from, to: d.to, type: 'calls', relationIds: [], mode: 'sync' }
+      const route = ctx.routes.get(d.id) ?? linkRoute(ctx.pv.nodes.get(d.from), ctx.pv.nodes.get(d.to))
+      const tones = depLineSegments(d)
+      const idx = ctx.input.index
+      const title = [
+        `只有依赖（V22）：${d.deps.length} 对模块依赖，同方向没有交互`,
+        ...(d.violations ? [`违规 ${d.violations} 条（已登记 ${d.knownViolations}）`] : []),
+        ...(d.undescribed ? [`未解释 ${d.undescribed} 条：有调用而没有交互覆盖（按产品规则 report.undescribed）`] : []),
+        ...d.deps.slice(0, 6).map(k => {
+          const [f, t] = k.split('->')
+          return `· ${idx ? moduleName(idx, f) : f} ┄▸ ${idx ? moduleName(idx, t) : t}`
+        }),
+      ].join('\n')
+      return makeEdge(ctx, ve, route, false, {
+        temp: 'code',
+        label: tones.map(t => t.text).join(' · '),
+        tones,
+        warn: true,
+        pill: true,
+        factState: 'undescribed',
+        contrastDep: { deps: d.deps, undescribed: d.undescribed, violations: d.violations, knownViolations: d.knownViolations, place: d.place },
+        ...(d.violations > d.knownViolations
+          ? { lens: { look: 'diff' as const, violation: 'new' as const, place: d.place } }
+          : d.knownViolations
+            ? { lens: { look: 'diff' as const, violation: 'known' as const, place: d.place } }
+            : { lens: { look: 'diff' as const, place: d.place } }),
+        title,
+      })
+    })
+}
+
+/** 原型 12 号⑤：框外芯片的差异聚合——标签贴在芯片朝框的一侧（上层芯片在下沿、下层在上沿、同层在左、参与者在右） */
+export function chipMarks(ctx: SceneContext): CanvasEdge[] {
+  const cl = ctx.contrast
+  if (!cl) return []
+  const out: CanvasEdge[] = []
+  for (const c of cl.chips.values()) {
+    const box = ctx.pv.nodes.get(c.node)
+    if (!box) continue
+    const tones = chipSegments(c)
+    const w = tones.reduce((n, t) => n + labelWidth(t.text), 0) + 3 * Math.max(0, tones.length - 1)
+    const side = ctx.pv.view.nodes.find(n => n.id === c.node)?.side
+    const at =
+      side === 'above'
+        ? { x: box.x + box.w / 2, y: box.y + box.h + 14 }
+        : side === 'same'
+          ? { x: box.x - 10 - w / 2, y: box.y + box.h / 2 }
+          : { x: box.x + box.w / 2, y: box.y - 14 }
+    const idx = ctx.input.index
+    const name = idx ? moduleName(idx, c.node.replace(/^boundary:/, '')) : c.node
+    out.push(
+      markEdge(
+        `chip-diff:${c.node}`,
+        c.node,
+        { kind: 'chip', at, ...(c.places[0] ? { place: c.places[0] } : {}) },
+        {
+          label: tones.map(t => t.text).join(' · '),
+          tones,
+          pill: true,
+          warn: true,
+          dim: !!ctx.near && !ctx.near.has(c.node),
+          title: [
+            `框外差异（按芯片聚合，原型 12 号⑤）：本框与「${name}」之间`,
+            `交互 ${c.total} 条：无承载 ${c.none} · 缺段 ${c.partial}`,
+            `依赖：违规 ${c.violations} 条（已登记 ${c.knownViolations}）· 未解释 ${c.undescribed}`,
+            '单击停在这一处；选中本框里的模块时按模块散开画线',
+          ].join('\n'),
+        },
+      ),
+    )
+  }
   return out
 }
 

@@ -91,8 +91,9 @@ import {
   levelContrast,
   type LevelContrast,
 } from '@/model'
-import { budgetLine, isBoundaryEdge, type BudgetLine, type LayoutTiers, type OverlayLinks } from '@/layout/layout'
-import { baseOverlayLinks, toLayoutTiers } from './layoutLinks'
+import { budgetLine, isBoundaryEdge, type BudgetLine, type LayoutTiers } from '@/layout/layout'
+import { toLayoutTiers } from './layoutLinks'
+import { placeCursor, stepMember, stepPlace, type PlaceCursor } from './places'
 import { legacyModeOf, lensOf, type ViewState } from '../../transition'
 import type { SourceSyncPort } from '../ports'
 import type { FileDerivations } from './files'
@@ -451,14 +452,6 @@ export function createFacts({ state, index, view, files, sync, design, sketches,
   /** L28：交给布局的分层（纯数据，进缓存键） */
   const layoutTiers = computed<LayoutTiers | null>(() => toLayoutTiers(tiers.value))
 
-  /** L57、C2（ADR-0081）：另行走线的依赖线——本层全部束，分层总览另加核心跨层束；没有代码事实时为允许边（U16），读取中为 null。不进布局 */
-  const baseLinks = computed<OverlayLinks | null>(() => {
-    const sv = levelStructure.value
-    const v = view.value
-    if (!sv || !v || !index.value) return null
-    return baseOverlayLinks(index.value, v, sv, report.value)
-  })
-
   /** D7、D8：本层交互视图边按接收方表面散开的数据（结构 / 交互视角都给：布局取并集；回放与代码事实未就绪时为 null） */
   const spreads = computed<Map<string, InteractionBundle> | null>(() => {
     const v = view.value
@@ -470,9 +463,6 @@ export function createFacts({ state, index, view, files, sync, design, sketches,
     }
     return out
   })
-
-  /** L55、L57（ADR-0081）：布局同步读的依赖线（不进布局，节点排好后另行走线）；同 baseLinks */
-  const layoutLinks = baseLinks
 
   /** K16：面板「结构」一节——模块的 Ca / Ce / I、贡献最多的依赖方 / 被依赖方、本层节点数；没有代码事实时为 null */
   const metricsOf = (id: string, valuesOnly = false): ModuleMetricsDetail | null =>
@@ -731,14 +721,21 @@ export function createFacts({ state, index, view, files, sync, design, sketches,
     return idx && v && r && c ? levelContrast(idx, v, r, c, r.baseline) : null
   })
 
+  /** V24：逐处导航——当前选中在本层第几处、第几个成员（不另存状态，见 places.ts）；上一处 / 下一处、上一个 / 下一个成员给出要选中的对象 */
+  const place = computed<PlaceCursor>(() => placeCursor(contrast.value, state.value.selection))
+  const nextPlace = (dir: 1 | -1) => stepPlace(contrast.value, state.value.selection, dir)
+  const nextMember = (dir: 1 | -1) => stepMember(contrast.value, state.value.selection, dir)
+
   return {
     contrast,
+    place,
+    nextPlace,
+    nextMember,
     confirmationsFor,
     status,
     error,
     report,
     structure,
-    layoutLinks,
     layoutTiers,
     tiers,
     upward,

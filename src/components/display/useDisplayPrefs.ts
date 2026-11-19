@@ -35,6 +35,10 @@ export interface StructurePrefsValue {
   uncoveredOnly: boolean
   /** L17 修订（ADR-0086，27 1.15）：对照 / 事实态节点左缘画不稳定度三档色条（缺省关） */
   stability: boolean
+  /** V21（ADR-0087，裁决 29）：对照态「弱承载」细分——对得上的线上另写「模块级 N」（缺省关） */
+  weakModule: boolean
+  /** V21、Q5：「弱承载」细分里「外部」单列一行——对得上的线上另写「外部 N」（缺省关） */
+  weakExternal: boolean
 }
 
 export const DEFAULT_STRUCTURE_PREFS: StructurePrefsValue = {
@@ -43,6 +47,8 @@ export const DEFAULT_STRUCTURE_PREFS: StructurePrefsValue = {
   invokesOnly: false,
   uncoveredOnly: false,
   stability: false,
+  weakModule: false,
+  weakExternal: false,
 }
 
 export interface StructurePrefs {
@@ -52,9 +58,11 @@ export interface StructurePrefs {
   setInvokesOnly(v: boolean): void
   setUncoveredOnly(v: boolean): void
   setStability(v: boolean): void
+  setWeakModule(v: boolean): void
+  setWeakExternal(v: boolean): void
 }
 
-const FLAGS = ['typeOnly', 'valuesOnly', 'invokesOnly', 'uncoveredOnly', 'stability'] as const
+const FLAGS = ['typeOnly', 'valuesOnly', 'invokesOnly', 'uncoveredOnly', 'stability', 'weakModule', 'weakExternal'] as const
 
 const structureStores = new Map<string, StructurePrefs>()
 
@@ -79,6 +87,8 @@ export function useStructurePrefs(project = ''): StructurePrefs {
     setInvokesOnly: v => set({ invokesOnly: v }),
     setUncoveredOnly: v => set({ uncoveredOnly: v }),
     setStability: v => set({ stability: v }),
+    setWeakModule: v => set({ weakModule: v }),
+    setWeakExternal: v => set({ weakExternal: v }),
   }
   structureStores.set(project, store)
   return store

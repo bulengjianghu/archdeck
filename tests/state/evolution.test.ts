@@ -173,8 +173,8 @@ describe('J7 耦合线的选中', () => {
     const s = canvasScene({ ...base, evolution: desk.evolution.level.value })
     expect(s.nodes.find(n => n.id === 'infra.framework.extra')!.data.heat).toEqual({ tier: 3, kind: 'changes', value: 5 * Math.sqrt(400), count: 5 })
     // 第二十六轮（ADR-0086，裁决 8⑤）：时间耦合波浪线撤到矩阵「共变」——选中、悬停一端都不画；热度角标保留
-    expect(s.edges.some(e => e.data.temp === 'couple')).toBe(false)
+    expect(s.edges.some(e => (e.data.temp as string) === 'couple')).toBe(false)
     const hovered = canvasScene({ ...base, selection: null, hover: 'infra.framework.extra', evolution: desk.evolution.level.value })
-    expect(hovered.edges.some(e => e.data.temp === 'couple')).toBe(false)
+    expect(hovered.edges.some(e => (e.data.temp as string) === 'couple')).toBe(false)
   })
 })

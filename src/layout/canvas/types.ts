@@ -27,11 +27,12 @@ import type {
   ScenarioLevelView,
   ViewEdge,
 } from '@/model'
-import type { EdgeRoute, Point, PositionedView } from '../layout'
+import type { Box, EdgeRoute, Point, PositionedView } from '../layout'
 import type { StageOverlay, StaticMode, TempLine } from '../stage'
 import type { RestMark } from './marks'
 import type { LayerStatus } from '../tiers'
 import type { PillSegment } from '../layout'
+import type { ContrastLines, ContrastLook, ContrastSegment, WeakDetail } from './contrast'
 
 /** 画布节点的公共数据 */
 export interface NodeData {
@@ -203,7 +204,7 @@ export interface RouteEdgeData {
   /** 当前消息与边的箭头方向相反（P10） */
   flowReverse?: boolean
   /** 本层没有视图边时的临时线：经由上层关系（P15）/ 结构中未建模（P11）；代码依赖叠加线（K9）；时间耦合的波浪线（J5） */
-  temp?: TempLine['kind'] | 'code' | 'couple' | 'assembly' | 'carried' | 'carrier-gap'
+  temp?: TempLine['kind'] | 'code' | 'assembly' | 'carried' | 'chain'
   /** 悬停说明（D8：交互束内修饰不一致时列出各条；L22：缺段的说明） */
   title?: string
   /** L23（ADR-0041）：交互束内同步与异步不一致（标签位加「混合」，L26）；via 不一致由机制标签表达（L35） */
@@ -222,6 +223,18 @@ export interface RouteEdgeData {
   couple?: LevelCoupling
   /** O12：组装叠加线的内容 */
   assembly?: AssemblyOverlay
+  /**
+   * V21（ADR-0087）：对照态的交互线——样子（安静 / 空心 / 缺段断口 / 差异 / 不判定灰显）、同方向违规的光晕档（新的红色光晕，已登记的不加光晕）、所在的处
+   */
+  lens?: { look: ContrastLook; violation?: 'new' | 'known'; place?: string }
+  /** V21、V22、V23：带色调的标签段（对照态的线、依赖差异线、承载链、芯片聚合）；有它时 EdgePill 按色调画，label 为整串 */
+  tones?: ContrastSegment[]
+  /** V22：对照态的依赖差异线（同方向没有交互线的未解释 / 违规依赖）：选中落到第一条模块依赖（d:） */
+  contrastDep?: { deps: string[]; undescribed: number; violations: number; knownViolations: number; place: string }
+  /** V23：承载链的一段（中性深灰，裁决 35）：第几段（①②…）与状态；缺段画成带文字的断口 */
+  chain?: { no: number; state: 'complete' | 'module-level' | 'missing' }
+  /** 不是线的标记（画在边层）：框外芯片的差异聚合（原型 12 号⑤）、承载链的第三个节点（V23，框边临时区或框外） */
+  mark?: { kind: 'chip'; at: Point; place?: string } | { kind: 'third'; box: Box; name: string; role: string }
   /** L15、L16：结构视角的结构边（依赖边）；有它时由 DepEdge 按结构视图的编码画 */
   dep?: DepEdgeLook
 }
@@ -250,7 +263,7 @@ export interface CanvasEdge {
   id: string
   source: string
   target: string
-  type: 'route' | 'dep'
+  type: 'route' | 'dep' | 'mark'
   zIndex: number
   data: RouteEdgeData
 }
@@ -291,8 +304,18 @@ export interface CanvasInput {
   structure?: StructureInput | null
   /** K22、L26（ADR-0041）：本层向上、又有不是控制反转的关系的视图边 → 这些关系（标签位写「向上」）；结构视角不给 */
   upward?: ReadonlyMap<string, readonly string[]> | null
-  /** L22：交互视角选中一条交互时它的承载（不判定或没有代码事实时为 null） */
+  /** L22、V23：选中一条交互（主张、对照态）或场景当前步（对照、事实态）时它的承载（不判定或没有代码事实时为 null） */
   carrier?: Carrier | null
+  /** V17（ADR-0083）：三态；缺省主张。回放中仍按交互画（舞台），对照 / 事实态只多当前步的承载链（裁决 26） */
+  lens?: 'claim' | 'contrast' | 'fact'
+  /** V20–V22（ADR-0087）：对照态的线集合（canvas/contrast.ts contrastLines，出自 facts.contrast）与弱承载细分开关；其余态为 null */
+  contrast?: { lines: ContrastLines; weak: WeakDetail } | null
+  /**
+   * L22 修订（ADR-0087）：模块依赖 → 承载链命中它的交互（K20，facts.contrast.deps 的 carries）。对照 / 事实态选中一条依赖时按它反查撑着的交互（不是按覆盖关系 K17）
+   */
+  depCarries?: ReadonlyMap<string, { carries: readonly string[] }> | null
+  /** V12、C3：选中的一处（b:<from>=><to>）；没有为 null */
+  pair?: string | null
 }
 
 /**

@@ -15,7 +15,7 @@ import { heatControls, resetHeatKind } from '../../src/components/display/useEvo
 import { effectScope, nextTick, shallowRef } from 'vue'
 import {
   ASSEMBLY_LINE_TEXT,
-  COUPLE_TEXT,
+  CHAIN_TEXT,
   DEP_FORM_HINT,
   DEP_TIER_HINT,
   FACT_TAG_HINT,
@@ -398,7 +398,7 @@ describe('L47：环与代码事实的出现集合（ADR-0058：按通道归位�
     expect(wrapper.text()).not.toContain('未解释')
     expect(wrapper.find('[data-testid="carrier-legend"]').exists()).toBe(false)
     const foot = await openFoot(wrapper)
-    expect(foot.find('[data-testid="carrier-legend"]').text()).toContain('缺的一段画成警示色虚线')
+    expect(foot.find('[data-testid="carrier-legend"]').text()).toContain('带文字的断口')
     expect(foot.find('[data-tag="缺段"]').exists()).toBe(true)
   })
 })
@@ -440,8 +440,8 @@ describe('L50：悬停释义取自图例同一份词表', () => {
     expect(routeGloss({ edge: edge('commands'), label: '', temp: 'code' })).toEqual([fact('未解释')])
     expect(routeGloss({ edge: edge('commands'), label: '违规', temp: 'code', violated: true })).toEqual([fact('违规')])
     expect(routeGloss({ edge: edge('commands'), label: '', temp: 'assembly' })).toEqual([ASSEMBLY_LINE_TEXT])
-    expect(routeGloss({ edge: edge('commands'), label: '×3', temp: 'couple' })[0]).toBe(COUPLE_TEXT)
-    expect(routeGloss({ edge: edge('commands'), label: '缺段', temp: 'carrier-gap' })).toEqual([fact('缺段')])
+    expect(routeGloss({ edge: edge('commands'), label: '① 发布 · 齐全', temp: 'chain' })[0]).toBe(CHAIN_TEXT)
+    expect(routeGloss({ edge: edge('commands'), label: '② 订阅 · 缺段', temp: 'chain' })).toEqual([CHAIN_TEXT, fact('缺段')])
     expect(routeGloss({ edge: edge('commands'), label: '', temp: 'upper' })).toEqual([UPPER_TEXT])
   })
 

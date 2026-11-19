@@ -61,7 +61,7 @@ const title = computed(() => `${props.run ? '回放' : '悬停'} / 选中时另�
       <div v-if="gap" class="item" data-testid="carrier-legend" data-tag="缺段">
         <span class="sw tag"><span class="tag-pill warn">缺段</span></span>
         <span
-          >{{ gapText }}<span class="inline-sw"><LineSwatch :look="{ temp: 'carrier-gap' }" arrow="open" /></span>（承载叠加：关系面板「承载」一节列各段）</span
+          >{{ gapText }}<span class="inline-sw"><LineSwatch :look="{ temp: 'chain' }" arrow="open" /></span>（承载叠加：关系面板「承载」一节列各段）</span
         >
       </div>
 

@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { loadModel, projectLevel, type LevelView, type RawFile } from '../../src/model'
-import { ISOLATED_ROW, UNSTRATIFIED_ROW, cacheKey, layoutView, rowsFor, withOverlay, type LayoutTiers, type PositionedView } from '../../src/layout/layout'
+import { ISOLATED_ROW, UNSTRATIFIED_ROW, cacheKey, layoutView, routeOverlay, rowsFor, type LayoutTiers, type PositionedView } from '../../src/layout/layout'
 
 const files = (children: string[], strata?: string): RawFile[] =>
   Object.entries({
@@ -129,12 +129,11 @@ strata:
 })
 
 describe('C1、L57：布局输入里没有依赖线', () => {
-  it('layoutView 只收视图、选项与行；依赖线另行走线（withOverlay / routeOverlay）不改节点；缓存键与依赖线、三态无关', async () => {
+  it('layoutView 只收视图、选项与行；依赖线另行走线（routeOverlay）不改节点；缓存键与依赖线、三态无关', async () => {
     const v = viewOf(['a', 'b', 'c', 'd'])
     const pv = await layoutView(v, {}, null)
-    const withDeps = withOverlay(pv, { edges: [{ id: 'bundle:app.c->app.a', from: 'app.c', to: 'app.a' }] })
-    expect(withDeps.nodes).toBe(pv.nodes)
-    expect(withDeps.edges.has('bundle:app.c->app.a')).toBe(true)
+    const routes = routeOverlay(pv, [{ id: 'bundle:app.c->app.a', from: 'app.c', to: 'app.a' }])
+    expect(routes.has('bundle:app.c->app.a')).toBe(true)
     expect(pv.edges.has('bundle:app.c->app.a')).toBe(false)
     expect(layoutView.length).toBeLessThanOrEqual(3)
     expect(cacheKey(v, {}, null)).toBe(cacheKey({ ...v }, {}, null))

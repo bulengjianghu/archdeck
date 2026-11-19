@@ -351,7 +351,7 @@ export function portCheckRowsOf(desk: DeskState, id: string): CheckRow[] {
 
 /** 面板按选中分派的对象（V2，ADR-0012）：回放中步骤 / 场景；无选中时为当前父模块，根层为系统（N13）。Panel 与核对计数共用 */
 export type PanelTarget = {
-  kind: 'step' | 'scenario' | 'module' | 'relation' | 'edge' | 'actor' | 'file' | 'dep' | 'couple' | 'port' | 'cycle' | 'stratum' | 'system'
+  kind: 'step' | 'scenario' | 'module' | 'relation' | 'edge' | 'actor' | 'file' | 'dep' | 'couple' | 'port' | 'cycle' | 'stratum' | 'pair' | 'system'
   id: string
 } | null
 
@@ -371,6 +371,8 @@ export function panelTargetOf(desk: DeskState): PanelTarget {
   if (s?.kind === 'port') return { kind: 'port', id: s.id }
   if (s?.kind === 'cycle') return { kind: 'cycle', id: s.id }
   if (s?.kind === 'stratum') return { kind: 'stratum', id: s.id }
+  // C3、V24（ADR-0087）：一处——「束」面板
+  if (s?.kind === 'pair') return { kind: 'pair', id: s.id }
   const level = desk.levelId.value
   return level && level !== idx.rootId ? { kind: 'module', id: level } : { kind: 'system', id: idx.rootId }
 }
@@ -380,7 +382,7 @@ export function panelTargetOf(desk: DeskState): PanelTarget {
  * 核对卡为 ⚠ 的分项数（checkSummary.warn），子树汇总卡为五类计数之和（LY-13d）。草图编辑、没有核对卡的主语为 0。
  */
 export function checkWarnCount(desk: DeskState): number {
-  if (desk.edit.active.value || (desk.droppedSelection.value && desk.viewpoint.value === 'structure')) return 0
+  if (desk.edit.active.value || (desk.droppedSelection.value && desk.lens.value !== 'claim')) return 0
   const t = panelTargetOf(desk)
   const idx = desk.index.value
   if (!t || !idx) return 0

@@ -1,10 +1,10 @@
 /**
- * 交给布局的输入（L28、L55、L57，ADR-0081）：按值依赖的分层（levelTiers → 行，C1）与另行走线的依赖线（本层结构视图的束、
- * 分层总览的核心跨层束 chipDeps，C2）。依赖线不进布局（L15 并集布局作废），只在排好的节点上走线。
- * 纯函数：DeskState（facts.ts 的 layoutTiers / baseLinks）与线的几何检查器（tests/layout/clarity，L30）共用，检查器量到的就是产品的布局。
+ * 交给布局的输入（L28、L55，ADR-0081）：按值依赖的分层（levelTiers → 行，C1）。依赖线不进布局（L15 并集布局作废），
+ * 由画布场景按三态的线集合在排好的节点上另行走线（C2 routeOverlay，ADR-0087）。
+ * 纯函数：DeskState（facts.ts 的 layoutTiers）与线的几何检查器（tests/layout/clarity，L30）共用，检查器量到的就是产品的布局。
  */
-import { chipDeps, type GovernanceReport, type LevelTiers, type LevelView, type ModelIndex, type StructureView } from '@/model'
-import { chipBundleId, type LayoutTiers, type OverlayLinks } from '@/layout/layout'
+import type { LevelTiers } from '@/model'
+import type { LayoutTiers } from '@/layout/layout'
 
 /** L28：交给布局的分层（纯数据，进缓存键）；没有层号但有孤立节点时只给孤立列 */
 export function toLayoutTiers(t: LevelTiers | null): LayoutTiers | null {
@@ -17,19 +17,4 @@ export function toLayoutTiers(t: LevelTiers | null): LayoutTiers | null {
     banded: t.banded,
     ...(t.foldSpan ? { fold: t.foldSpan } : {}),
   }
-}
-
-/**
- * L57、C2：本层另行走线的依赖线——本层全部束（一对节点同方向一条，含只引类型、聚焦才画的），分层总览另加全部块的跨层依赖（按对合成一条）；
- * 没有代码事实时为允许边（U16）。束 ID 不变（选中键 d: 不变）。
- */
-export function baseOverlayLinks(index: ModelIndex, view: LevelView, sv: StructureView, report: GovernanceReport | null): OverlayLinks {
-  const link = (e: { id: string; from: string; to: string }) => ({ id: e.id, from: e.from, to: e.to })
-  if (!sv.facts) return { edges: sv.edges.map(link) }
-  const chips = new Set(view.nodes.filter(n => n.role === 'core' || n.role === 'shared').map(n => n.id))
-  const pairs = new Map<string, { id: string; from: string; to: string }>()
-  if (view.mode === 'layered' && report)
-    for (const c of chipDeps(index, view, report, chips)) pairs.set(chipBundleId(c.from, c.to), { id: chipBundleId(c.from, c.to), from: c.from, to: c.to })
-  const core = [...pairs.values()]
-  return { edges: sv.bundles.map(b => ({ ...link(b), weight: b.files })), ...(core.length ? { core } : {}) }
 }

@@ -34,7 +34,18 @@ import {
   type ViewEdge,
   type ViolationStatus,
 } from '@/model'
-import { chipBundleId, labelWidth, linkRoute, restEdgeId, outsideRoutes, type Box, type EdgeRoute, type Point, type PositionedView } from '../layout'
+import {
+  chipBundleId,
+  labelWidth,
+  linkRoute,
+  restEdgeId,
+  outsideRoutes,
+  routeOverlay,
+  type Box,
+  type EdgeRoute,
+  type Point,
+  type PositionedView,
+} from '../layout'
 import { composeLabel, type TagPart } from '../labels'
 import type { CanvasInput, DepEdgeKind, DepEdgeLook, DepViolation } from './types'
 
@@ -380,7 +391,8 @@ export function structureScene(input: CanvasInput, pv: PositionedView, focusIds:
     const bundles = new Map(sv.bundles.map(b => [b.id, b]))
     const picked = disp.focus ? bundles.get(disp.focus.bundle) : undefined
     focus = disp.focus ? disp.focus.bundles : null
-    carried = picked ? [...picked.coverage.relations] : []
+    // L22 修订（ADR-0087）：反查按承载链命中（K20），不按覆盖关系（K17）；束合了几对模块依赖时取并集
+    carried = picked ? [...new Set(picked.deps.flatMap(k => input.depCarries?.get(k)?.carries ?? []))] : []
     // 选中的束不论过滤照画
     const list = picked && !disp.shown.some(b => b.id === picked.id) ? [...disp.shown, picked] : [...disp.shown]
     const keep = (b: Bundle) => {
@@ -464,13 +476,20 @@ export function structureScene(input: CanvasInput, pv: PositionedView, focusIds:
       return t ? [[e.id, { w: labelWidth(t), h: 18 }] as const] : []
     }),
   )
-  const outside = layered ? new Map<string, EdgeRoute>() : outsideRoutes(pv, outer.map(depViewEdge), sizes)
+  // C2（ADR-0081）：本层内的依赖线与分层总览的跨层依赖另行走线（routeOverlay，依赖线不进布局），框外的与此刻画出来的一起分轨（outsideRoutes）
+  const isOut = (e: { from: string; to: string }) => e.from.startsWith('boundary:') || e.to.startsWith('boundary:')
+  const overlay = routeOverlay(
+    pv,
+    shown
+      .filter(e => (layered || !isOut(e)) && !shelf.has(e.from) && !shelf.has(e.to))
+      .map(e => ({ id: e.id, from: e.from, to: e.to, ...(sizes.has(e.id) ? { label: sizes.get(e.id)! } : {}) })),
+  )
+  const outside = layered ? new Map<string, EdgeRoute>() : outsideRoutes(pv, outer.filter(isOut).map(depViewEdge), sizes, overlay.size ? overlay : undefined)
   for (const e of shown) {
-    const r = e.chip
-      ? pv.coreEdges.get(e.id)
-      : (outside.get(e.id) ??
-        pv.edges.get(e.id) ??
-        (shelf.has(e.from) || shelf.has(e.to) ? routeToPoint(pv.nodes.get(e.from), elementAt(pv, e.to, e.element), pv.nodes.get(e.to)) : undefined))
+    const r =
+      outside.get(e.id) ??
+      overlay.get(e.id) ??
+      (shelf.has(e.from) || shelf.has(e.to) ? routeToPoint(pv.nodes.get(e.from), undefined, pv.nodes.get(e.to)) : undefined)
     if (r) routes.set(e.id, r)
   }
 
