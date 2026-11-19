@@ -5,8 +5,12 @@
  */
 import { shallowRef, type Ref, type ShallowRef } from 'vue'
 import {
+  isRootLayer,
   load,
   locateAll,
+  strataIn,
+  strataKey,
+  stratumOfMember,
   referenceNodes,
   ROOT_MOUNT,
   shortName,
@@ -108,6 +112,11 @@ export const AI_BUSY = 'AI 正在修改…：等这一轮说完，或先停止'
 
 export type EditOutcome = { ok: true; effects: DesignEditEffects } | { ok: false; reason: string }
 const fail = (reason: string): EditOutcome => ({ ok: false, reason })
+
+/** X57（裁决 36）：换带的禁区说明（H 的拖动手势拖起时显示同一句） */
+export const RESTRATIFY_AI_BUSY = 'AI 回合中不能拖动'
+export const RESTRATIFY_ROOT = '根层的带就是层模块，换带等于移入，本轮不做'
+export const RESTRATIFY_UNDECLARED = '行由代码依赖算出，不能拖进去'
 
 export function createCommands(i: CommandInputs) {
   const session = i.held.ref
@@ -265,6 +274,39 @@ export function createCommands(i: CommandInputs) {
     const ops: DesignEditOp[] = [single({ op: 'setStratum', id, stratum })]
     if (at) ops.push(single({ op: 'moveNode', positions: positionsWith(def, { [id]: at }) }))
     return run(ops)
+  }
+  /**
+   * X51（C6，ADR-0088，裁决 36、37）：换带的命令入口——把当前张上的模块换到同一父模块下的另一条带（setStratum），一步、进撤销；
+   * 成为一条模块粒度的改动项（键 `stratum:<模块 ID>`，来源记最后一次改它的人）。同带是空操作（不产生改动）。
+   * 拒绝（原因即提示语）：见 restratifyRefusal。
+   */
+  function restratify(id: string, stratum: string): EditOutcome {
+    const why = restratifyRefusal(id, stratum)
+    if (why) return fail(why)
+    const def = sheet()!
+    const hit = locateAll(def).find(m => m.id === id)!
+    if (stratumOfMember(def, strataKey(def, hit.parentId), id, hit.node)?.id === stratum) return { ok: true, effects: NO_DESIGN_EFFECTS }
+    return edit({ op: 'setStratum', id, stratum })
+  }
+  /**
+   * X51、X57（裁决 36）：这个模块能不能换带（给了目标带时连目标一起判）；能为 null，否则为原因（拖起 / 松手时的提示语）：
+   * AI 回合中、设计已锁定、不在当前张、根层（根层的带就是层模块，换带等于移入，本轮不做）、所在层没有声明分层（行由代码依赖算出）、
+   * 目标是「未归层」或不存在的带。
+   */
+  function restratifyRefusal(id: string, stratum?: string): string | null {
+    const why = i.locked?.()
+    if (why) return why === AI_BUSY ? RESTRATIFY_AI_BUSY : why
+    const def = sheet()
+    if (!def || !loaded.value) return '不在草图里'
+    const hit = locateAll(def).find(m => m.id === id)
+    if (!hit) return `当前这张草图上没有「${id}」`
+    if (isRootLayer(def, id)) return RESTRATIFY_ROOT
+    const list = strataIn(def, strataKey(def, hit.parentId))
+    if (!list.length) return RESTRATIFY_UNDECLARED
+    if (stratum === undefined) return null
+    if (stratum === UNSTRATIFIED) return '「未归层」不能拖进去：分层全有或全无（ADR-0052），从层里取出在面板里改'
+    if (!list.some(x => x.id === stratum)) return `没有这条带「${stratum}」`
+    return null
   }
   /** 改 ID（只改短名，前缀级联） */
   const rename = (id: string, newId: string) => run({ op: 'rename', sketch: mount(), id, newId })
@@ -467,6 +509,8 @@ export function createCommands(i: CommandInputs) {
     promote,
     moveIn,
     moveToStratum,
+    restratify,
+    restratifyRefusal,
     rename,
     updateModule,
     moveNode,

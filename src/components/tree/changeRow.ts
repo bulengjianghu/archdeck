@@ -15,6 +15,7 @@ export const CHANGE_CHIP: Readonly<Record<ChangeKind, string>> = {
   merged: '合并',
   split: '拆分',
   moved: '移动',
+  restratified: '换带',
   removed: '删除',
 }
 

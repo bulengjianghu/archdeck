@@ -90,9 +90,18 @@ export interface SketchChange {
   parent?: string
   /** 修改了的字段 */
   fields?: string[]
+  /** X51（ADR-0088）：换带——父模块（根写 root）、基线里的层 ID、设计里的层 ID */
+  facet?: RestratumFacet
   /** 摘要措辞：「合并 A、B 为 N」 */
   message: string
   at?: SourceLoc
+}
+
+/** X51（ADR-0088，C6）：换带的方面——同一父模块下从哪条带换到哪条带（层的局部 ID） */
+export interface RestratumFacet {
+  parent: string
+  from: string
+  to: string
 }
 
 export interface SketchComparison {
@@ -529,6 +538,39 @@ export function checkSketches(
       }),
     )
   return out
+}
+
+/**
+ * 裁决 22（C6，X52）：派生归类比较——在父模块 parentId 这一层，两端都在、关系本身没改（两端与类型相同）、两端投影到 parentId 的直接子模块后
+ * 仍是同一对（不同的两个子模块）、但「是否同带」变了（跨带 ↔ 带内）的关系 ID。它们不成改动项，只作为「被改动」画改动晕、在换带项下列出。
+ * 父模块在任一边没有声明分层时为空（行由依赖深度算，不是分类）。按 ID 排序。纯函数。
+ */
+export function reclassified(base: ModelIndex, design: ModelIndex, parentId: string): string[] {
+  const pid = (x: ModelIndex) => (parentId === ROOT_MOUNT ? x.rootId : parentId)
+  const pb = pid(base)
+  const pd = pid(design)
+  if (!base.strata.get(pb)?.length || !design.strata.get(pd)?.length) return []
+  const childUnder = (x: ModelIndex, p: string, id: string): string | undefined => {
+    const path = x.pathOf.get(id)
+    const k = path?.indexOf(p) ?? -1
+    return path && k >= 0 && k + 1 < path.length ? path[k + 1] : undefined
+  }
+  const band = (x: ModelIndex, p: string, child: string): string | undefined => {
+    const s = x.stratumOf.get(child)
+    return s && s.parent === p ? s.id : undefined
+  }
+  const out: string[] = []
+  for (const r of design.relations.values()) {
+    const b = base.relations.get(r.id)
+    if (!b || b.from !== r.from || b.to !== r.to || b.type !== r.type) continue
+    const [df, dt] = [childUnder(design, pd, r.from), childUnder(design, pd, r.to)]
+    const [bf, bt] = [childUnder(base, pb, b.from), childUnder(base, pb, b.to)]
+    if (!df || !dt || df === dt || df !== bf || dt !== bt) continue
+    const [xf, xt, yf, yt] = [band(base, pb, bf), band(base, pb, bt), band(design, pd, df), band(design, pd, dt)]
+    if (!xf || !xt || !yf || !yt) continue
+    if ((xf === xt) !== (yf === yt)) out.push(r.id)
+  }
+  return out.sort()
 }
 
 export type { SketchSet }
