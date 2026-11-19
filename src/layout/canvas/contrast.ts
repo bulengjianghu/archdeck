@@ -246,10 +246,16 @@ export interface WeakDetail {
 }
 
 /**
- * V21：交互线在对照态的标签位——差异在前（违规、无承载 a / n、缺段 b、未解释）、×N 与弱承载细分在后；
- * 对得上的只写 ×N（安静）；违规已登记的单独一段浅色（「违规 k（已登记）」）。
+ * V21：交互线在对照态的标签位——差异段在前（违规、无承载 a / n、缺段 b、未解释、已登记的违规浅色一段），最后一段中性：
+ * 对得上的写 ×N，再接机制字样（端口、回调……，L35，与主张态同一套词）与弱承载细分；有差异时不写 ×N（差异里已有 a / n），机制照写。
  */
-export function contrastSegments(c: EdgeContrast, head: string, weak: WeakDetail = { module: false, external: false }): ContrastSegment[] {
+export function contrastSegments(
+  c: EdgeContrast,
+  head: string,
+  weak: WeakDetail = { module: false, external: false },
+  /** L35：这条线上的机制字样（「端口 1」「回调」…，中性），差异之后照写，与主张态同一套词 */
+  mechs: readonly string[] = [],
+): ContrastSegment[] {
   const out: ContrastSegment[] = []
   const fresh = c.violations - c.knownViolations
   if (fresh > 0) out.push({ text: `违规 ${fresh}`, tone: 'violation' })
@@ -259,6 +265,7 @@ export function contrastSegments(c: EdgeContrast, head: string, weak: WeakDetail
   if (c.knownViolations > 0) out.push({ text: `违规 ${c.knownViolations}（已登记）`, tone: 'known' })
   const plain = [
     out.length ? '' : head,
+    ...mechs,
     weak.module && c.moduleLevel ? `模块级 ${c.moduleLevel}` : '',
     weak.external && c.external ? `外部 ${c.external}` : '',
   ].filter(Boolean)

@@ -10,7 +10,7 @@
  */
 import type { DepTier } from '@/model'
 import type { DepEdgeKind } from '@/layout/canvas'
-import { DASHED, WIDTH } from './edgeStyle'
+import { DASHED } from './edgeStyle'
 
 export interface DepStrokeLook {
   kind: DepEdgeKind
@@ -25,8 +25,12 @@ export interface DepStrokeLook {
 export const SKELETON_COLOR = 'var(--dep-skeleton)'
 /** L43：逐条的例外（L0）的深色 */
 export const EXCEPTION_COLOR = 'var(--dep-exception)'
-/** L43：例外比骨架宽半档（px） */
-export const EXCEPTION_EXTRA = 0.75
+/** L43：例外比骨架宽一点（px）；第二十六轮照原型 11 号收紧（ADR-0087：骨架 2、例外与选中至多 2.6） */
+export const EXCEPTION_EXTRA = 0.4
+/** 依赖线的线宽三档（px，仍按聚合条数，L18 共享通道）：照原型 11 号（FactDep.html 依赖线 2、未解释 2.4、选中 2.6）收紧，比交互线细一档 */
+export const DEP_WIDTH = [1.8, 2, 2.2] as const
+/** 依赖线头开口箭头的尺寸（px）：原型 11 号的开口「V」约 10 宽、9 深 */
+export const DEP_ARROW = 9
 /** L43：只引类型的点线（档的新通道） */
 export const DOTTED = '1.5 3.5'
 /** U16 允许边的颜色：意图色浅一档（不用透明度——透明度属共享通道「聚焦变淡」） */
@@ -43,7 +47,7 @@ export const depDash = (_kind: DepEdgeKind, tier?: DepTier): string => (tier ===
 export function depStroke(d: DepStrokeLook) {
   return {
     stroke: depColor(d),
-    strokeWidth: WIDTH[(d.weight ?? 1) - 1] + (d.exception ? EXCEPTION_EXTRA : 0),
+    strokeWidth: DEP_WIDTH[(d.weight ?? 1) - 1] + (d.exception ? EXCEPTION_EXTRA : 0),
     strokeDasharray: depDash(d.kind, d.tier),
     opacity: d.dim ? 0.12 : 1,
   }

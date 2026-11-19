@@ -10,8 +10,8 @@ import { BaseEdge } from '@vue-flow/core'
 import type { RouteEdgeData } from '@/layout/canvas'
 import type { Point } from '@/layout/layout'
 import { horizontalCurve, retractEnd, roundedPolyline, verticalCurve } from './routePath'
-import { DOT_ARROW, arrowSize } from './edgeStyle'
-import { depEnds, depStroke, umlDepth } from './depStyle'
+import { DOT_ARROW } from './edgeStyle'
+import { DEP_ARROW, depEnds, depStroke, umlDepth } from './depStyle'
 import UmlMarker from './UmlMarker.vue'
 
 const props = defineProps<{ id: string; data: RouteEdgeData }>()
@@ -27,7 +27,7 @@ const style = computed(() => (props.data.hovered ? { ...base.value, strokeWidth:
 const casing = computed(() => (props.data.hovered ? Number(style.value.strokeWidth) + 4 : 0))
 /** L20②（ADR-0036 返工）：接到端口点的元素级边——走线终点就是点的边缘，终点记号小一档（16 个点并排不互相压住），起点记号照常 */
 const toDot = computed(() => !!look.value.element && !look.value.rest)
-const size = computed(() => arrowSize(props.data.weight) + (look.value.kind === 'subclass' || look.value.kind === 'implements' ? 2 : 0))
+const size = computed(() => DEP_ARROW + (look.value.kind === 'subclass' || look.value.kind === 'implements' ? 2 : 0))
 const endSize = computed(() => (toDot.value ? DOT_ARROW : size.value))
 /** C3：越过入口的元素级边在终点画一个小叉（接到节点本体，没有经过入口） */
 const bypassAt = computed(() => {

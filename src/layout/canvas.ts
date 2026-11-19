@@ -162,7 +162,7 @@ export function canvasScene(input: CanvasInput): CanvasScene {
   if (input.edit) withEditMarks(input.edit, nodes, edges)
   return {
     nodes,
-    edges: withJumps(ctx.contrast ? withSpreadLabels(edges, pv) : edges),
+    edges: withJumps(ctx.st ? edges : withSpreadLabels(edges, pv, !!ctx.structure)),
     visibleIds: visibleIdsOf(ctx.display),
     ...(sc
       ? {
@@ -176,16 +176,25 @@ export function canvasScene(input: CanvasInput): CanvasScene {
   }
 }
 
-/** V21：对照态的标签比布局留的槽长——压到别的标签或节点时沿自己的线滑开（spreadLabels，与 L30 对照场景同一份） */
-function withSpreadLabels(edges: CanvasEdge[], pv: PositionedView): CanvasEdge[] {
+/**
+ * V21：标签压到别的标签、节点或线头的箭头时沿自己的线滑开（spreadLabels，与 L30 对照场景同一份）——对照态的标签比布局留的槽长；
+ * 主张态聚焦时的一跳线与事实态的依赖束（标签由另行走线给出）同样适用（验收 b03、b12b，2026-11-20）。回放不动（步号跟着线）
+ */
+function withSpreadLabels(edges: CanvasEdge[], pv: PositionedView, arrowTips: boolean): CanvasEdge[] {
   const slots = edges.flatMap(e => {
     const d = e.data
-    if (e.type !== 'route' || d.mark || !d.label || !d.route.label || d.temp === 'chain') return []
+    if (e.type === 'mark' || d.mark || !d.label || !d.route.label || d.temp === 'chain' || d.dim) return []
     const w = tonesWidth(d.tones ?? [{ text: d.label }])
     return [{ id: e.id, points: d.route.points, at: d.route.label, w }]
   })
   const bands = new Set((pv.view.bands ?? []).map(b => b.layerId))
-  const obstacles = [...pv.nodes].filter(([id]) => !bands.has(id)).map(([, b]) => b)
+  // 事实态：线头的箭头也避开（依赖束的标签由另行走线给出，常落在线头；验收 b12b）——每条画出来的线两端各一个 14 px 的小方块
+  const tips = (arrowTips ? edges : []).flatMap(e => {
+    const pts = e.type === 'mark' || e.data.dim ? [] : e.data.route.points
+    // 线头（箭头）与线尾（组装的实心菱形等起点记号）
+    return pts.length ? [pts[pts.length - 1], pts[0]].map(p => ({ x: p.x - 7, y: p.y - 7, w: 14, h: 14 })) : []
+  })
+  const obstacles = [...[...pv.nodes].filter(([id]) => !bands.has(id)).map(([, b]) => b), ...tips]
   const moved = spreadLabels(slots, obstacles)
   // 原型 12 号⑤：芯片聚合的标签压到线的标签时，挪到芯片背离本框的一侧
   const boxes = slots.map(s => {

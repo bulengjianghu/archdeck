@@ -54,7 +54,7 @@ import { routeMidpoint } from '../../../src/layout/canvas'
 import { bundleItem, depLabel, routeToPoint } from '../../../src/layout/canvas/structure'
 import { contrastLines, contrastSegments, depLineSegments, segmentsText, spreadLabels, tonesWidth } from '../../../src/layout/canvas/contrast'
 import { mergeBandEdges } from '../../../src/layout/canvas/bands'
-import { composePill, pillWidth } from '../../../src/layout/labels'
+import { composePill, pillWidth, tagText } from '../../../src/layout/labels'
 import { mechTags } from '../../../src/layout/routes'
 import { readModelDir } from '../../../vite/readModelDir'
 import { readSourceTree } from '../../../vite/readSource'
@@ -327,8 +327,12 @@ function contrastSceneLines(
   const tonesOf = (e: ViewEdge) => {
     const x = lines.edges.get(e.id)
     const ups = up.get(e.id)?.filter(id => e.relationIds.includes(id)) ?? []
-    const tones = x ? contrastSegments(x, edgeLabel(e)) : []
-    if (ups.length) tones.push({ text: '向上', tone: 'up' })
+    const tones = x ? contrastSegments(x, edgeLabel(e), undefined, mechTags(e.mechs, e.relationIds.length).map(tagText)) : []
+    // 同画布（edges.ts contrastOf）：「向上」插在违规之后
+    if (ups.length) {
+      const at = tones.findIndex(t => t.tone !== 'violation')
+      tones.splice(at === -1 ? tones.length : at, 0, { text: ups.length < e.relationIds.length ? `向上 ${ups.length}` : '向上', tone: 'up' })
+    }
     return tones
   }
   const line = (e: ViewEdge, r: EdgeRoute, id = e.id): CheckLine => {
