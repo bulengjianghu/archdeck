@@ -6,6 +6,10 @@
  */
 import type { SourceOwnership } from '../source'
 import type { ModelIndex } from '../types'
+import { moduleName } from '../names'
+import { elementSub } from '../governance/carrier'
+import { within } from '../governance/facts'
+import { elementOrder } from '../governance/surface'
 import type { ElementKind, ModuleSurface } from '../governance/types'
 
 export interface PortEntry {
@@ -31,9 +35,47 @@ export interface PortGroup {
  * 表面未描述（surface 为 null 或没有元素）：按调用来源列伪端口，来源次序 = 描述里交互的顺序（seq），全部归本体组，described: false。
  */
 export function portOrder(index: ModelIndex, moduleId: string, surface: ModuleSurface | null, own?: Pick<SourceOwnership, 'owners'> | null): PortGroup[] {
-  void index
-  void moduleId
-  void surface
-  void own
-  throw new Error('portOrder: 待实现（线 B）')
+  if (!index.modules.has(moduleId)) return []
+  if (!surface?.elements.length) {
+    const body = sourcePorts(index, moduleId)
+    return body.length ? [{ child: null, ports: body }] : []
+  }
+  const groups = new Map<string | null, PortEntry[]>()
+  for (const el of [...surface.elements].sort(elementOrder)) {
+    const child = elementSub(index, own, moduleId, el)
+    const list = groups.get(child) ?? groups.set(child, []).get(child)!
+    list.push({
+      key: el.interfaceId ?? `${surface.module}#${el.name}`,
+      name: el.name,
+      kind: el.kind,
+      ...(el.interfaceId ? { interfaceId: el.interfaceId } : {}),
+      described: true,
+    })
+  }
+  const rank = childRank(index, moduleId)
+  return [...groups]
+    .map(([child, ports]) => ({ child, ports }))
+    .sort((a, b) => (a.child === null ? Infinity : (rank.get(a.child) ?? rank.size)) - (b.child === null ? Infinity : (rank.get(b.child) ?? rank.size)))
+}
+
+/** K25：子模块的组序——分层声明的带序（order，再按 members），没进任何层的按 childrenOf 声明顺序排在后面 */
+export function childRank(index: ModelIndex, moduleId: string): Map<string, number> {
+  const strata = index.strata.get(moduleId) ?? [] // 已按 order 排序（ST）
+  const seq = [...strata.flatMap(s => s.members), ...(index.childrenOf.get(moduleId) ?? [])]
+  const rank = new Map<string, number>()
+  for (const c of seq) if (!rank.has(c)) rank.set(c, rank.size)
+  return rank
+}
+
+/** K25：表面未描述——按调用来源列伪端口：子树外进到模块子树内的交互的发起方，按交互的描述顺序（seq）首次出现 */
+function sourcePorts(index: ModelIndex, moduleId: string): PortEntry[] {
+  const out: PortEntry[] = []
+  const seen = new Set<string>()
+  for (const r of [...index.relations.values()].sort((a, b) => a.seq - b.seq)) {
+    if (!within(index, r.to, moduleId) || within(index, r.from, moduleId) || seen.has(r.from)) continue
+    seen.add(r.from)
+    const name = moduleName(index, r.from)
+    out.push({ key: `${moduleId}#from:${r.from}`, name, kind: 'operation', described: false })
+  }
+  return out
 }

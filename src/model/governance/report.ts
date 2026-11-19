@@ -11,7 +11,7 @@ import { portIssues } from './ports'
 import { cyclicityOf, fileCycles, moduleCycles } from './cycles'
 import { evaluateRules, type EntryOf } from './rules'
 import { sharedHostOf, sharedReverse, sharedSuggestions } from './roles'
-import { carrierGap, carrierNote, carrierOf, moduleElementEdges } from './carrier'
+import { carrierGap, carrierNote, carrierOf, conflictedModules, moduleElementEdges } from './carrier'
 import { surfaceIssues } from './surface'
 import { tierIssues } from './tiers'
 import { strataIssues } from './strata'
@@ -99,12 +99,14 @@ export function governanceReport(
     }
   // K6：交互关系未证实且两端之间没有任何依赖；D6：附承载缺段的原因（K5d）
   const surface = { entryOf, own }
+  // K27（ADR-0082）：归属冲突造成的无承载不判定，命令行、lint 与页面同口径
+  const conflictedMods = conflictedModules(own, conflicted)
   let elementEdges: ElementEdge[] | null = null
   for (const [id, c] of relations) {
     const r = index.relations.get(id)!
     if (!unconfirmedWarns(r, c)) continue
     elementEdges ??= moduleElementEdges(index, { moduleDeps, implementers }, surface)
-    const gap = carrierGap(index, carrierOf(index, { moduleDeps, implementers, relations }, elementEdges, r))
+    const gap = carrierGap(index, carrierOf(index, { moduleDeps, implementers, relations }, elementEdges, r, conflictedMods))
     issues.push({
       severity: 'warning',
       code: unconfirmedCode(c),
@@ -128,7 +130,7 @@ export function governanceReport(
   for (const r of [...index.relations.values()].sort((a, b) => a.seq - b.seq)) {
     if (!r.via) continue
     elementEdges ??= moduleElementEdges(index, { moduleDeps, implementers }, surface)
-    const c = carrierOf(index, { moduleDeps, implementers, relations }, elementEdges, r)
+    const c = carrierOf(index, { moduleDeps, implementers, relations }, elementEdges, r, conflictedMods)
     if (!c || (c.verdict !== 'partial' && c.verdict !== 'none' && c.verdict !== 'external')) continue
     issues.push({
       severity: 'info',
