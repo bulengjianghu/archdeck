@@ -13,11 +13,14 @@
  *   第二十六轮（ADR-0086）：画布减负——表面点阵、节点端口记号、把手角标、节点上的入出与表面 W、时间耦合线撤掉，元素级信息在输入输出与矩阵。
  * 本文件是入口，只组合各部分：共用派生 canvas/context.ts、节点 canvas/nodes.ts、边 canvas/edges.ts、对外类型 canvas/types.ts。
  */
+import type { EditMarks } from './canvas/editMarks'
+import type { CanvasNode as EditNode, RouteEdgeData as EditRouteData } from './canvas/types'
 import { sceneContext, visibleIdsOf } from './canvas/context'
 import {
   assemblyEdges,
   carriedEdges,
   carrierEdges,
+  editViewEdges,
   chipMarks,
   futureMarks,
   contrastDepEdges,
@@ -93,6 +96,19 @@ export {
   type TagPart,
 } from './labels'
 export { JUMP_RADIUS } from './routing'
+// C8（线 H，ADR-0089）：编辑层记号，经本入口访问
+export {
+  EDIT_BADGE,
+  EDIT_STYLE,
+  NO_EDIT_MARKS,
+  editMarks,
+  haloOf,
+  previewRestratum,
+  upwardHint,
+  withAlwaysDrawn,
+  type EditHalo,
+  type EditMarks,
+} from './canvas/editMarks'
 
 export function canvasScene(input: CanvasInput): CanvasScene {
   if (!input.positioned) return { nodes: [], edges: [], visibleIds: null }
@@ -131,6 +147,7 @@ export function canvasScene(input: CanvasInput): CanvasScene {
   // 回放叠加只在回放；代码事实与组装叠加只在交互视角；结构边只在结构视角；演化叠加在交互与结构视角（共享通道）
   const edges = [
     ...interactionEdges(ctx),
+    ...editViewEdges(ctx),
     ...depEdges(ctx),
     ...contrastDepEdges(ctx),
     ...carriedEdges(ctx),
@@ -142,6 +159,7 @@ export function canvasScene(input: CanvasInput): CanvasScene {
     ...assemblyEdges(ctx),
   ].filter((e): e is CanvasEdge => e !== null)
   const sc = ctx.structure
+  if (input.edit) withEditMarks(input.edit, nodes, edges)
   return {
     nodes,
     edges: withJumps(ctx.contrast ? withSpreadLabels(edges, pv) : edges),
@@ -208,4 +226,20 @@ function withJumps(edges: CanvasEdge[]): CanvasEdge[] {
     .map(e => ({ id: e.id, points: e.data.route.points, pair: [e.source, e.target].sort().join('|') }))
   const jumps = jumpsOf(lines)
   return jumps.size ? edges.map(e => (jumps.has(e.id) ? { ...e, data: { ...e.data, jumps: jumps.get(e.id) } } : e)) : edges
+}
+
+/** C8、X56、X59（线 H，ADR-0089）：草图的编辑层记号写进节点与边的数据——晕与徽标（新 / 改 / 移）、边的晕与「含换带 N」；不改线色 */
+function withEditMarks(marks: EditMarks, nodes: EditNode[], edges: CanvasEdge[]): void {
+  for (const n of nodes) {
+    const h = marks.halo.get(n.id)
+    if (h) n.data = { ...n.data, edit: { halo: h, badge: marks.badges.get(n.id) ?? '' } } as typeof n.data
+  }
+  for (const e of edges) {
+    const d = e.data as EditRouteData | undefined
+    const id = d?.edge?.id
+    if (!d || !id) continue
+    const h = marks.halo.get(id) ?? d.edge.relationIds.map(r => marks.relations.get(r)).find(Boolean)
+    const note = marks.notes.get(id)
+    if (h || note) e.data = { ...d, ...(h ? { editHalo: h } : {}), ...(note ? { editNote: note } : {}) }
+  }
 }

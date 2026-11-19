@@ -35,7 +35,7 @@ const rows = computed<DesignTreeRow[]>(() => {
   })
 })
 /** 本张的引用（外部模块，X19）：折成一行 */
-const references = computed(() => (e.scene.value?.nodes ?? []).filter(n => n.data.kind === 'reference').map(n => ({ id: n.id, name: n.data.name })))
+const references = computed(() => e.references.value)
 const refsOpen = ref(false)
 
 const note = ref('')

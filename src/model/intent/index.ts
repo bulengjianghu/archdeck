@@ -55,7 +55,7 @@ export {
   isRootSketch,
   ID_PATTERN,
 } from './edit'
-export { strataKey, isRootLayer, strataIn, stratumOfMember, rootOrderOf } from './edit'
+export { strataKey, isRootLayer, strataIn, stratumOfMember, rootOrderOf, sketchStrata, stratumBandOf, UNSTRATIFIED } from './edit'
 export type { LocatedModule, SeedOptions, GridArea, SheetFailure, SheetIsolation } from './edit'
 export { validateSketch, SKETCH_SOFT_LIMIT } from './validate'
 export type { ValidateContext } from './validate'
@@ -65,3 +65,5 @@ export { sketchLineage, lineageSources, isMergeResult, prefixMap, mapId, unmapId
 export type { Lineage, LineageKind } from './lineage'
 export * from './promotion'
 export * from './intentPromotion'
+// X60（线 H，ADR-0089）：画布索引（只给草图画布投影）
+export { canvasIndex, UNSTRATIFIED_STRATUM, type CanvasIndex } from './canvasIndex'

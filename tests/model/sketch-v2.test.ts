@@ -18,11 +18,6 @@ import {
   gridLayout,
   referenceNodes,
   referenceRelations,
-  ROOT_BAND_COLS,
-  ROOT_BAND_GAP,
-  ROOT_BAND_PAD,
-  ROOT_BAND_ROW,
-  ROOT_BAND_X0,
   load,
   loadModel,
   prefixMap,
@@ -417,45 +412,6 @@ describe('X7d 降级 / 升级 / 移入', () => {
 })
 
 describe('X15 位置、X19 引用节点', () => {
-  it('拖动节点、拖动标签、重新排列（网格）；改 ID 时位置跟着走', () => {
-    let s = seedUi()
-    const step = (op: Parameters<typeof applyEdit>[1]) => {
-      const r = applyEdit(s, op, { persistent, designSketch: true, known: id => baseline.modules.has(id) })
-      if (!r.ok) throw new Error(r.reason)
-      s = r.sketch
-    }
-    step({ op: 'autoArrange' })
-    // X22：引用节点的位置由规则算，重新排列只排本层模块
-    expect(Object.keys(s.layout!.modules!)).toEqual(['fe.ui.view', 'fe.ui.list', 'fe.ui.form'])
-    step({ op: 'moveNode', positions: { 'fe.ui.view': { x: 5, y: 6 } } })
-    step({ op: 'relabel', id: 'rel.view-api', label: { x: 1, y: 1 } })
-    expect(s.layout).toMatchObject({ modules: { 'fe.ui.view': { x: 5, y: 6 } }, relations: { 'rel.view-api': { label: { x: 1, y: 1 } } } })
-    const r = run({ 'fe.ui': s }, { op: 'rename', sketch: 'fe.ui', id: 'fe.ui.view', newId: 'screen' })
-    expect(r.design['fe.ui'].layout!.modules!['fe.ui.screen']).toEqual({ x: 5, y: 6 })
-  })
-
-  it('X21（T2b 裁决 3）根草图：layout 对层不记位置，带内的第二级模块记 x 与相对带顶的 y（不小于 0）；初始布局按列数折行；移入带走位置', () => {
-    const root = seedFromBaseline('root', baseline, { id: 'd1' })
-    const grid = gridLayout(root).modules!
-    expect(grid.core).toBeUndefined()
-    expect(grid['core.store']).toEqual({ x: ROOT_BAND_X0 + ROOT_BAND_GAP, y: ROOT_BAND_PAD })
-    const r = applyEdit(root, { op: 'moveNode', positions: { 'core.api': { x: 300, y: 120 }, core: { x: 1, y: 2 } } }, { persistent, designSketch: true })
-    if (!r.ok) throw new Error(r.reason)
-    expect(r.sketch.layout!.modules).toEqual({ 'core.api': { x: 300, y: 120 } })
-    const neg = applyEdit(root, { op: 'moveNode', positions: { 'core.api': { x: 300, y: -5 } } }, { persistent, designSketch: true })
-    if (!neg.ok) throw new Error(neg.reason)
-    expect(neg.sketch.layout!.modules!['core.api']).toEqual({ x: 300, y: 0 })
-    const moved = run({ root: r.sketch }, { op: 'moveIn', id: 'core.api', layer: 'fe' })
-    expect(moved.design.root.layout!.modules).toEqual({ 'fe.api': { x: 300, y: 120 } })
-    // 折行：一条带里超过 ROOT_BAND_COLS 个时，第 COLS+1 个到第二行行首
-    const wide: SketchDef = {
-      id: 'w',
-      mount: 'root',
-      modules: [{ id: 'l', name: 'L', kind: 'layer', children: Array.from({ length: ROOT_BAND_COLS + 1 }, (_, i) => ({ id: `l.m${i}`, name: `M${i}` })) }],
-    }
-    expect(gridLayout(wide).modules![`l.m${ROOT_BAND_COLS}`]).toEqual({ x: ROOT_BAND_X0, y: ROOT_BAND_PAD + ROOT_BAND_ROW })
-  })
-
   it('05 裁决 4：外部端点按与挂载点同深度的祖先折叠——引用节点显示折叠后的 ID，数据仍记精确端点；根草图不折叠', () => {
     expect(foldReference('fe.ui', 'core.api.impl')).toBe('core.api')
     expect(foldReference('fe.ui', 'core.api')).toBe('core.api')
@@ -514,15 +470,6 @@ describe('X15 位置、X19 引用节点', () => {
     const wide = gridLayout(def, { w: 2000, h: 456 }).modules!
     // 宽度够：一行排开；给了高度时整块垂直居中
     expect(new Set(Object.values(wide).map(p => p.y))).toEqual(new Set([200]))
-  })
-
-  it('X22：拖动只记本层模块的位置——引用节点不记，只拖引用时拒绝', () => {
-    const c = { persistent, designSketch: true, known: (id: string) => baseline.modules.has(id) }
-    const def: SketchDef = { ...seedUi(), relations: [{ id: 'r1', from: 'fe.ui.view', to: 'core.api', type: 'calls' }] }
-    const r = applyEdit(def, { op: 'moveNode', positions: { 'fe.ui.view': { x: 5, y: 6 }, 'core.api': { x: 900, y: 9 } } }, c)
-    if (!r.ok) throw new Error(r.reason)
-    expect(r.sketch.layout!.modules).toEqual({ 'fe.ui.view': { x: 5, y: 6 } })
-    expect(applyEdit(def, { op: 'moveNode', positions: { 'core.api': { x: 900, y: 9 } } }, c)).toMatchObject({ ok: false, code: 'invalid' })
   })
 
   it('引用外部模块：只是布局里的位置；保存时没有关系的引用丢弃并给出清单；两端都是引用的关系不能建', () => {

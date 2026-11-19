@@ -77,7 +77,17 @@ class Session {
   /** 单张草图编辑的上下文：范围外可引用设计里其他草图与基线的模块 */
   editContext(): EditContext {
     const all = new Set(Object.values(this.draft).flatMap(d => locateAll(d).map(m => m.id)))
-    return { persistent: this.ctx.persistent, designSketch: true, known: id => all.has(id) || !!this.ctx.baseline?.modules.has(id) }
+    const base = this.ctx.baseline
+    return {
+      persistent: this.ctx.persistent,
+      designSketch: true,
+      known: id => all.has(id) || !!base?.modules.has(id),
+      // X58（ADR-0089）：基线里同一父模块下这条带的成员次序
+      strataBase: (id, stratum) => {
+        const parent = base?.modules.get(id)?.parentId
+        return parent ? base!.strata.get(parent)?.find(s => s.id === stratum)?.members : undefined
+      },
+    }
   }
 
   /** 已占用的模块 ID：设计里的，加上基线里没有被血缘带走的 */

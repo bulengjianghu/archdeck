@@ -250,12 +250,13 @@ const SELF_PROJECT = modelDir('h5p-arch-desk')
  * 清理：还在跑的一轮先停下，删目录（停止前子进程可能已说完、随后追加转录会把目录又建出来——等一下再删一次），
  * 删 `extra` 里的文件，撤销指纹与拦截记录里这个设计的痕迹。
  */
-export async function sketchOn(page: Page, design: string, opts: { mount?: string; extra?: readonly string[]; goal?: string } = {}) {
-  const { mount = 'state.desk', extra = [], goal = 'E2E' } = opts
-  const dir = path.join(SELF_PROJECT, 'designs', design)
-  const OWNED = path.join(SELF_PROJECT, 'governance/owned.json')
-  const LEDGER = path.join(SELF_PROJECT, 'governance/ledger.jsonl')
-  const owned0 = fs.readFileSync(OWNED, 'utf8')
+export async function sketchOn(page: Page, design: string, opts: { mount?: string; extra?: readonly string[]; goal?: string; project?: string } = {}) {
+  const { mount = 'state.desk', extra = [], goal = 'E2E', project = 'h5p-arch-desk' } = opts
+  const root = project === 'h5p-arch-desk' ? SELF_PROJECT : modelDir(project)
+  const dir = path.join(root, 'designs', design)
+  const OWNED = path.join(root, 'governance/owned.json')
+  const LEDGER = path.join(root, 'governance/ledger.jsonl')
+  const owned0 = fs.existsSync(OWNED) ? fs.readFileSync(OWNED, 'utf8') : null
   const restore = async () => {
     const stop = page.getByTestId('dialogue-stop')
     if (await stop.isVisible().catch(() => false)) await stop.click().catch(() => {})
@@ -264,7 +265,8 @@ export async function sketchOn(page: Page, design: string, opts: { mount?: strin
     await new Promise(r => setTimeout(r, 1500))
     fs.rmSync(dir, { recursive: true, force: true })
     for (const f of extra) fs.rmSync(f, { force: true })
-    restoreOwned(OWNED, owned0, [`designs/${design}/`])
+    if (owned0 !== null) restoreOwned(OWNED, owned0, [`designs/${design}/`])
+    else fs.rmSync(OWNED, { force: true })
     if (fs.existsSync(LEDGER)) {
       const lines = fs.readFileSync(LEDGER, 'utf8').split('\n')
       const rest = lines.filter(l => !l.includes(`"design":"${design}"`) && !l.includes(`"file":"designs/${design}/`))
@@ -276,10 +278,12 @@ export async function sketchOn(page: Page, design: string, opts: { mount?: strin
   for (const f of extra) fs.rmSync(f, { force: true })
   // 建好设计之后的任何一步失败都先清理再抛（收尾 S0：负载下打开画布超时曾留下临时设计）
   try {
-    const r = await page.request.post(`./write/h5p-arch-desk/designs`, { data: { id: design, name: `E2E ${design}`, goal, mount } })
+    const r = await page.request.post(`./write/${project}/designs`, { data: { id: design, name: `E2E ${design}`, goal, mount } })
     expect(r.ok()).toBe(true)
-    await openDesk(page, `/p/h5p-arch-desk/d/${design}/sketch`)
-    await expect(page.locator('.sketch-canvas')).toBeVisible()
+    await openDesk(page, `/p/${project}/d/${design}/sketch`)
+    // X56（ADR-0089）：草图 = 浏览的画布 + 编辑层
+    await expect(page.locator('.canvas .edit-layer')).toBeAttached({ timeout: LOAD_BUDGET })
+    await expect(page.locator('.vue-flow__node').first()).toBeVisible({ timeout: LOAD_BUDGET })
   } catch (e) {
     await restore()
     throw e

@@ -93,9 +93,8 @@ describe('线 I：换带 → 清单 → 交给 AI → AI 回合只读', () => {
     desk.edit.restratify('core.a.x', 'sync')
     expect(ch.items.value).toEqual([])
     expect(ch.tally.value).toEqual({ round: 0, all: 0 })
-    // 不写坐标：换带后写回的草图没有 layout（旧画布在内存里落的位置也不写）
+    // 不写坐标：换带后写回的草图没有 layout（ADR-0089 起草图画布不再落位置）
     desk.edit.restratify('core.a.x', 'session')
-    desk.edit.moveNode({ 'core.a.x': { x: 10, y: 20 } })
     const req = saveRequest(desk.edit.session.value!, baseline)
     expect(req.sketches.map(w => [w.mount, w.sketch.layout])).toEqual([['core.a', undefined]])
   })

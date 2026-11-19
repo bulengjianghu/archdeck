@@ -39,6 +39,7 @@ import {
   labelWidth,
   type Box,
   type PositionedView,
+  routeOverlay,
 } from '../layout'
 import { isTemp, landingId } from '../stage'
 import { carriedOf, type SceneContext } from './context'
@@ -867,4 +868,18 @@ export function carrierNodes(ctx: Pick<SceneContext, 'input' | 'pv'>): Set<strin
     if (n) out.add(n)
   }
   return out
+}
+
+/**
+ * X59、Q9（线 H，ADR-0089）：草图里总是画出的被改动关系（view.editEdges：带内直连等）——不参与布局，在排好的节点上另行走线（C2 routeOverlay），
+ * 画法同普通交互边（线色、线型不变；改动晕由编辑层记号给）。浏览时没有。
+ */
+export function editViewEdges(ctx: SceneContext): (CanvasEdge | null)[] {
+  const list = ctx.pv.view.editEdges ?? []
+  if (!list.length || ctx.structure || ctx.st) return []
+  const routes = routeOverlay(
+    ctx.pv,
+    list.map(e => ({ id: e.id, from: e.from, to: e.to, label: { w: labelWidth(edgeLabel(e)), h: 16 } })),
+  )
+  return list.map(e => makeEdge(ctx, e, routes.get(e.id), false, mixedOf(ctx, e)))
 }

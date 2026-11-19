@@ -81,13 +81,13 @@ describe('编辑会话的纯函数（X7g、X7i、X20）', () => {
         s0,
         [
           { op: 'edit', sketch: 'core.a', edit: { op: 'addModule', parent: 'core.a', name: 'W', id: 'w' } },
-          { op: 'edit', sketch: 'core.a', edit: { op: 'moveNode', positions: { 'core.a.w': { x: 9, y: 9 } } } },
+          { op: 'edit', sketch: 'core.a', edit: { op: 'updateModule', id: 'core.a.w', patch: { name: 'W2' } } },
         ],
         ctx,
       ),
     )
     expect(two.session.past).toHaveLength(1)
-    expect(two.session.doc.sketches['core.a'].layout?.modules?.['core.a.w']).toEqual({ x: 9, y: 9 })
+    expect(two.session.doc.sketches['core.a'].modules!.find(m => m.id === 'core.a.w')?.name).toBe('W2')
     const bad = apply(
       a.session,
       [
@@ -108,13 +108,13 @@ describe('编辑会话的纯函数（X7g、X7i、X20）', () => {
     expect(isDirty(u.session, baseline)).toBe(false)
     const r = redo(u.session)!
     expect(r.session.doc).toBe(a.session.doc)
-    const again = ok(apply(u.session, { op: 'edit', sketch: 'core.a', edit: { op: 'autoArrange' } }, ctx))
+    const again = ok(apply(u.session, { op: 'edit', sketch: 'core.a', edit: { op: 'updateModule', id: 'core.a.x', patch: { name: 'X2' } } }, ctx))
     expect(again.session.future).toEqual([])
     expect(undo(s0)).toBeNull()
   })
 
   it('X7g：撤销的一步在别的草图上时切到那张；重做切到那一步做完后所在的草图', () => {
-    const a = ok(apply(s0, { op: 'edit', sketch: 'core.a', edit: { op: 'autoArrange' } }, ctx))
+    const a = ok(apply(s0, { op: 'edit', sketch: 'core.a', edit: { op: 'updateModule', id: 'core.a.x', patch: { name: 'X2' } } }, ctx))
     const child = ok(open(a.session, 'core.a.x', ctx))
     expect(child.session.mount).toBe('core.a.x')
     const u = undo(child.session)!
@@ -125,7 +125,7 @@ describe('编辑会话的纯函数（X7g、X7i、X20）', () => {
   it('X7g：撤销栈深度上限', () => {
     let s = s0
     for (let k = 0; k < UNDO_LIMIT + 5; k++)
-      s = ok(apply(s, { op: 'edit', sketch: 'core.a', edit: { op: 'moveNode', positions: { 'core.a.x': { x: k, y: 0 } } } }, ctx)).session
+      s = ok(apply(s, { op: 'edit', sketch: 'core.a', edit: { op: 'updateModule', id: 'core.a.x', patch: { name: `X${k}` } } }, ctx)).session
     expect(s.past).toHaveLength(UNDO_LIMIT)
   })
 
@@ -159,7 +159,7 @@ describe('编辑会话的纯函数（X7g、X7i、X20）', () => {
     expect(saveRequest(d, baseline).removed).toEqual([{ mount: 'core.a.x', baseHash: 'hx' }])
   })
 
-  it('ADR-0088（1-2，A11）：草图不写坐标——旧草图的 layout 读忽略、保存时整节去掉；只动位置（moveNode）不算改动、不写回', () => {
+  it('ADR-0088（1-2，A11）：草图不写坐标——旧草图的 layout 读忽略、保存时整节去掉', () => {
     const def = s0.doc.sketches['core.a']
     const old = { ...def, layout: { modules: { 'core.a.x': { x: 1, y: 2 }, 'core.b': { x: 900, y: 40 } } } }
     // 读到的就带 layout：只是读，不算脏
@@ -169,13 +169,10 @@ describe('编辑会话的纯函数（X7g、X7i、X20）', () => {
       doc: { ...s0.doc, sketches: { ...s0.doc.sketches, 'core.a': old } },
     }
     expect(sketchDirty(read, 'core.a', baseline)).toBe(false)
-    // 只拖位置：不脏、没有要写的
-    const moved = ok(apply(read, { op: 'edit', sketch: 'core.a', edit: { op: 'moveNode', positions: { 'core.a.y': { x: 5, y: 6 } } } }, ctx)).session
-    expect(sketchDirty(moved, 'core.a', baseline)).toBe(false)
-    expect(saveRequest(moved, baseline).sketches).toEqual([])
-    // 改了别的：写回的草图里没有 layout（旧坐标与新位置都不写），有关系的引用不算丢掉
+    expect(saveRequest(read, baseline).sketches).toEqual([])
+    // 改了内容：写回的草图里没有 layout（旧坐标不写），有关系的引用不算丢掉
     const changed = ok(
-      apply(moved, { op: 'edit', sketch: 'core.a', edit: { op: 'updateModule', id: 'core.a.x', patch: { responsibility: '改' } } }, ctx),
+      apply(read, { op: 'edit', sketch: 'core.a', edit: { op: 'updateModule', id: 'core.a.x', patch: { responsibility: '改' } } }, ctx),
     ).session
     const req = saveRequest(changed, baseline)
     expect(req.sketches.map(w => w.mount)).toEqual(['core.a'])
@@ -255,7 +252,7 @@ describe('编辑会话的纯函数（X7g、X7i、X20）', () => {
   })
 
   it('保存即清空两个栈、接上新指纹；重新加载：指纹相同不变，内容与会话一致接上新指纹，否则标为已过时', () => {
-    const a = ok(apply(s0, { op: 'edit', sketch: 'core.a', edit: { op: 'autoArrange' } }, ctx)).session
+    const a = ok(apply(s0, { op: 'edit', sketch: 'core.a', edit: { op: 'updateModule', id: 'core.a.x', patch: { name: 'X2' } } }, ctx)).session
     const def = a.doc.sketches['core.a']
     const sv = saved(a, { 'core.a': def }, { 'core.a': { file: 'sketches/core.a.yaml', hash: 'h1' } })
     expect(sv).toMatchObject({ past: [], future: [], read: { 'core.a': { hash: 'h1' } } })
@@ -339,59 +336,33 @@ describe('desk.edit：草图画布与 DeskState', () => {
     expect(desk.edit.active.value).toBe(true)
     expect(desk.state.value.editing).toEqual({ kind: 'design', design: 'd' })
     expect(desk.levelId.value).toBe('core.a')
-    expect(desk.view.value).toBeNull()
+    // X56（ADR-0089）：草图即浏览的画布——层次视图照常投影，不再另有草图画布
+    expect(desk.view.value?.mode).toBe('graph')
   })
 
-  it('派生：index 为设计的索引（含引用的外部模块）；画布数据含引用节点与直线边、无 layout 时网格布局一次且不算脏', async () => {
+  it('派生：index 为设计的索引（含引用的外部模块）；打开即不脏', async () => {
     const { desk } = await setup(SKETCH_VERSION, fakeWriter().writer)
     expect(desk.index.value!.modules.has('core.a.x')).toBe(true)
     expect(desk.index.value!.modules.has('core.b')).toBe(true)
-    const scene = desk.edit.scene.value!
-    expect(scene.nodes.filter(n => n.data.kind === 'frame').map(n => n.data.frame)).toEqual(['system', 'center', 'column'])
-    expect(scene.nodes.filter(n => n.data.kind !== 'frame').map(n => [n.id, n.data.kind])).toEqual([
-      ['core.a.x', 'module'],
-      ['core.a.y', 'module'],
-      ['core.a.z', 'module'],
-      ['core.b', 'reference'],
-    ])
-    expect(scene.edges.map(e => e.id)).toEqual(['r.xy', 'r.xb'])
-    expect([desk.edit.needsLayout.value, desk.edit.dirty.value]).toEqual([true, false])
+    expect(desk.edit.dirty.value).toBe(false)
   })
 
-  it('X22：「隐藏外部引用」只改会话里的显示——引用与引用线不画、中心区变宽，草图不变、不算脏', async () => {
+  it('X15：新建是一步并选中新模块；ID 不成立时拒绝', async () => {
     const { desk } = await setup(SKETCH_VERSION, fakeWriter().writer)
-    const before = desk.edit.scene.value!
-    const def = desk.edit.sketch.value
-    desk.edit.toggleReferences()
-    const after = desk.edit.scene.value!
-    expect(after.nodes.some(n => n.data.kind === 'reference')).toBe(false)
-    expect(after.edges.map(e => e.id)).toEqual(['r.xy'])
-    expect(after.center!.w).toBeGreaterThan(before.center!.w)
-    expect([desk.edit.sketch.value, desk.edit.dirty.value, desk.edit.session.value!.past.length]).toEqual([def, false, 0])
-    desk.edit.toggleReferences()
-    expect(desk.edit.scene.value!.nodes.some(n => n.data.kind === 'reference')).toBe(true)
-  })
-
-  it('X15：第一次拖动落下整张的初始布局，一步；新建（双击空白）与落位是一步并选中新模块', async () => {
-    const { desk } = await setup(SKETCH_VERSION, fakeWriter().writer)
-    ok(desk.edit.moveNode({ 'core.a.x': { x: 500, y: 500 } }))
-    expect(Object.keys(desk.edit.sketch.value!.layout!.modules!).sort()).toEqual(['core.a.x', 'core.a.y', 'core.a.z'])
-    expect(desk.edit.session.value!.past).toHaveLength(1)
-    ok(desk.edit.addModule('Wide', 'wide', { x: 10, y: 20 }))
-    expect(desk.edit.sketch.value!.layout!.modules!['core.a.wide']).toEqual({ x: 10, y: 20 })
+    ok(desk.edit.addModule('Wide', 'wide'))
+    expect(desk.edit.sketch.value!.modules!.map(m => m.id)).toContain('core.a.wide')
     expect(desk.selection.value).toEqual({ kind: 'module', id: 'core.a.wide' })
-    expect(desk.edit.session.value!.past).toHaveLength(2)
+    expect(desk.edit.session.value!.past).toHaveLength(1)
     expect(desk.edit.addModule('中文', '').ok).toBe(false)
   })
 
-  it('X17：底稿复制后相对基线 0；合并两个后「合并 1」，图上标出变更时合并结果带角标', async () => {
+  it('X17：底稿复制后相对基线 0；合并两个后「合并 1」、选中合并结果', async () => {
     const { desk } = await setup(SKETCH_VERSION, fakeWriter().writer)
     const zero = desk.edit.vsBaseline.value!.counts
     expect(Object.values(zero).every(n => n === 0)).toBe(true)
     ok(desk.edit.merge(['core.a.x', 'core.a.y'], 'XY', 'xy'))
     expect(desk.edit.vsBaseline.value!.counts.merged).toBe(1)
     expect(desk.edit.vsBaseline.value!.sheet?.mount).toBe('core.a')
-    expect(desk.edit.scene.value!.nodes.find(n => n.id === 'core.a.xy')?.data.change).toBe('merged')
     expect(desk.selection.value).toEqual({ kind: 'module', id: 'core.a.xy' })
     // 相对当前版本：只比结构
     expect(desk.edit.vsCurrent.value!.mode).toBe('current')
@@ -402,7 +373,7 @@ describe('desk.edit：草图画布与 DeskState', () => {
     ok(desk.edit.merge(['core.a.x', 'core.a.y'], 'XY', 'xy'))
     ok(desk.edit.openChild('core.a.xy'))
     expect([desk.edit.mount.value, desk.levelId.value, desk.selection.value]).toEqual(['core.a.xy', 'core.a.xy', null])
-    expect(desk.edit.scene.value!.nodes.filter(n => n.data.kind === 'module').map(n => n.id)).toEqual(['core.a.xy.x', 'core.a.xy.y'])
+    expect(desk.edit.sketch.value!.modules!.map(m => m.id)).toEqual(['core.a.xy.x', 'core.a.xy.y'])
     expect(desk.edit.breadcrumb.value.map(b => b.mount)).toEqual(['root', 'core.a', 'core.a.xy'])
     expect(desk.edit.dirty.value).toBe(true) // 本层的合并
     ok(desk.edit.openMount('core.a'))
@@ -424,10 +395,9 @@ describe('desk.edit：草图画布与 DeskState', () => {
     expect(desk.edit.session.value!.doc.sketches['core.a'].modules!.map(m => m.id)).toContain('core.a.z')
   })
 
-  it('X14、X13、X16：两级校验（本张与全设计）；超七只是提示；拆分后待重连为语义提示', async () => {
+  it('X14、X13、X16：两级校验（本张与全设计）；拆分后待重连为语义提示', async () => {
     const { desk } = await setup(SKETCH_VERSION, fakeWriter().writer)
     for (const k of ['a', 'b', 'c', 'd', 'e']) ok(desk.edit.addModule(k.toUpperCase(), k))
-    expect(desk.edit.overSeven.value?.message).toContain('8 个模块')
     expect(desk.edit.designWarnings.value).toEqual([])
     ok(
       desk.edit.split('core.a.x', [
@@ -445,7 +415,6 @@ describe('desk.edit：草图画布与 DeskState', () => {
     expect(desk.edit.previewRemove(['core.a.x'])).toMatchObject({ removed: expect.arrayContaining(['core.a.x', 'r.xy', 'r.xb']) })
     ok(desk.edit.remove(['core.b']))
     expect(desk.edit.sketch.value!.relations!.map(r => r.id)).toEqual(['r.xy'])
-    expect(desk.edit.scene.value!.nodes.some(n => n.id === 'core.b')).toBe(false)
   })
 
   it('X20：保存整个设计——改过的草图带读取时的指纹；成功后停留在草图、清空撤销栈、不脏；有未保存改动时离开要确认', async () => {
@@ -568,28 +537,22 @@ describe('desk.edit：草图画布与 DeskState', () => {
     expect(desk.edit.currentIndex.value!.modules.has('core.a')).toBe(true)
   })
 
-  it('X21 根草图的层带：带内新建与落位一步（y 记相对带顶）；拖到另一条带 = 移入，与落位是一步（y 相对目标带顶）；层带按 order、带内模块数', async () => {
+  it('X21 根草图的层：指定层新建是一步；移到另一层 = 移入，一步，撤销回到原层', async () => {
     const { desk } = await setup({ intent: 'skeleton' }, fakeWriter().writer, {
       files: [SYSTEM, SKELETON],
       sketch: { file: 'intent/skeleton.yaml', path: 'intent/skeleton.yaml', hash: 'k0' },
       sketchFiles: undefined,
     })
     ok(desk.edit.addModule('Share', 'share'))
-    expect(desk.edit.scene.value!.bands.map(b => b.id)).toEqual(['core', 'share'])
-    const coreTop = desk.edit.scene.value!.bands.find(b => b.id === 'core')!.y
-    ok(desk.edit.addModule('N', 'n', { x: 520, y: coreTop + 40 }, 'core'))
-    expect(desk.edit.sketch.value!.layout!.modules!['core.n']).toEqual({ x: 520, y: 40 })
+    expect(desk.edit.sketch.value!.modules!.map(m => m.id)).toEqual(['core', 'share'])
+    ok(desk.edit.addModule('N', 'n', 'core'))
+    expect(desk.edit.sketch.value!.modules!.find(m => m.id === 'core')!.children!.map(m => m.id)).toContain('core.n')
     const past = desk.edit.session.value!.past.length
-    const shareTop = desk.edit.scene.value!.bands.find(b => b.id === 'share')!.y
-    ok(desk.edit.moveIn('core.b', 'share', { x: 300, y: shareTop + 30 }))
+    ok(desk.edit.moveIn('core.b', 'share'))
     expect(desk.edit.session.value!.past.length).toBe(past + 1)
-    expect(desk.edit.sketch.value!.layout!.modules!['share.b']).toEqual({ x: 300, y: 30 })
-    const band = desk.edit.scene.value!.bands.find(b => b.id === 'share')!
-    expect(desk.edit.scene.value!.nodes.find(n => n.id === 'share.b')!.position).toMatchObject({ x: 300 })
-    expect(desk.edit.scene.value!.nodes.find(n => n.id === 'share.b')!.position.y).toBeGreaterThan(band.y)
-    expect(desk.edit.scene.value!.nodes.find(n => n.id === 'core')!.data.count).toBe(2)
+    expect(desk.edit.sketch.value!.modules!.find(m => m.id === 'share')!.children!.map(m => m.id)).toEqual(['share.b'])
     desk.edit.undo()
-    expect(desk.edit.sketch.value!.layout!.modules!['share.b']).toBeUndefined()
+    expect(desk.edit.sketch.value!.modules!.find(m => m.id === 'core')!.children!.map(m => m.id)).toContain('core.b')
   })
 
   it('F-40、F-41、#3：面板的父模块（上一层没写职责时取当前版本并标出、现有原则）、血缘读法、各张草图（推出的标出）', async () => {

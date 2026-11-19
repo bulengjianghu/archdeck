@@ -96,10 +96,32 @@ export function renumberRoot(def: SketchDef, members: readonly string[]): void {
 }
 
 /**
+ * X58（ADR-0089；I 报告议 1，协调者裁定）：模块换进一条带时的位置——基线里这条带有它（撤回换带、拖回原带），按基线次序插回：
+ * 放在带里基线中排它前面的最后一个成员之后（没有就放带首）；基线里这条带没有它，排带尾（L56 新模块排带尾）。
+ */
+export function insertByBase(members: readonly string[], id: string, baseOrder?: readonly string[]): string[] {
+  const at = baseOrder?.indexOf(id) ?? -1
+  if (at < 0) return [...members, id]
+  const rank = new Map(baseOrder!.map((m, i) => [m, i]))
+  let pos = 0
+  members.forEach((m, i) => {
+    const r = rank.get(m)
+    if (r !== undefined && r < at) pos = i + 1
+  })
+  return [...members.slice(0, pos), id, ...members.slice(pos)]
+}
+
+/**
  * DL-44（ADR-0063 修订节）：草图里给框指定所在层——写进该层的 members、从同一父模块下其他层的 members 去掉、去掉框自己的 stratum。
  * 拒绝：框不在本草图、父模块在本草图没有分层、层不存在、根草图的顶层（换层用 moveIn）。同层重设是空操作。
+ * baseOrder：基线里目标带的成员次序（X58：撤回 / 拖回原带按基线次序插回；不给时排带尾）。
  */
-export function setStratum(def: SketchDef, id: string, stratum: string): { ok: true; changed: boolean } | { ok: false; reason: string } {
+export function setStratum(
+  def: SketchDef,
+  id: string,
+  stratum: string,
+  baseOrder?: readonly string[],
+): { ok: true; changed: boolean } | { ok: false; reason: string } {
   const hit = locateAll(def).find(m => m.id === id)
   if (!hit) return { ok: false, reason: `草图里没有模块「${id}」` }
   if (isRootLayer(def, id)) return { ok: false, reason: `「${id}」是根草图的顶层：换层用「移入」（moveIn）` }
@@ -113,9 +135,28 @@ export function setStratum(def: SketchDef, id: string, stratum: string): { ok: t
   if (before === stratum && !inOthers && listed && hit.node.stratum === undefined) return { ok: true, changed: false }
   def.strata![key] = list.map(s => {
     const rest = (s.members ?? []).filter(m => m !== id)
-    if (s.id === stratum) return { ...s, members: [...rest, id] }
+    if (s.id === stratum) return { ...s, members: insertByBase(rest, id, baseOrder) }
     return s.members ? { ...s, members: rest } : s
   })
   delete hit.node.stratum
   return { ok: true, changed: true }
+}
+
+/** X31：模块不在任何层（「未归层」）时 bandOf 的返回值 */
+export const UNSTRATIFIED = ''
+
+/** X31：非根草图里挂载点的层（按层序；根草图的层是模块，返回空） */
+export function sketchStrata(def: SketchDef): { id: string; name: string }[] {
+  if (def.mount === ROOT_MOUNT) return []
+  return strataIn(def, def.mount)
+    .map((x, i) => ({ x, i }))
+    .sort((a, b) => (a.x.order ?? 1e6 + a.i) - (b.x.order ?? 1e6 + b.i))
+    .map(({ x }) => ({ id: x.id, name: x.name || x.id }))
+}
+
+/** X31：模块所在的层——本层模块按分层归属，更深的随所属的直接子模块；不在任何层为 UNSTRATIFIED */
+export function stratumBandOf(def: SketchDef, id: string): string {
+  const rest = id.startsWith(`${def.mount}.`) ? id.slice(def.mount.length + 1) : id
+  const top = `${def.mount}.${rest.split('.')[0]}`
+  return stratumOfMember(def, def.mount, top)?.id ?? UNSTRATIFIED
 }

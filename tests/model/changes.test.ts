@@ -1,6 +1,6 @@
 /**
  * 改动项与恢复操作（第二十一轮波 2，T2.1 / T2.2；CI-1、CI-2、CI-5、CI-6、CI-7，DL-1、DL-2、DL-3、DL-6、DL-7）：
- * 编辑操作的 JSON 往返与校验、改动项的血缘聚合（六类）、恢复到基线（六类 + 级联）、编号表、影响面估算、按轮快照、AI 新框安放。
+ * 编辑操作的 JSON 往返与校验、改动项的血缘聚合（六类）、恢复到基线（六类 + 级联）、编号表、影响面估算、按轮快照。
  */
 import { describe, expect, it } from 'vitest'
 import {
@@ -30,8 +30,6 @@ import {
   type RawFile,
   type SketchSet,
 } from '../../src/model'
-import { placeNewBoxes } from '../../src/layout/placement'
-import { SKETCH_NODE } from '../../src/layout/sketch'
 
 const SKELETON = `
 sketch:
@@ -117,9 +115,6 @@ describe('T2.1 编辑操作的外部表示（DA-9）', () => {
     { op: 'edit', sketch: 'root', edit: { op: 'addLayer', name: 'X', at: 1 } },
     { op: 'edit', sketch: 'root', edit: { op: 'reorderLayer', id: 'fe', to: 1 } },
     { op: 'edit', sketch: 'root', edit: { op: 'setMayDependOn', id: 'fe', layers: ['core'] } },
-    { op: 'edit', sketch: 'fe.ui', edit: { op: 'moveNode', positions: { 'fe.ui.view': { x: 1, y: 2 } } } },
-    { op: 'edit', sketch: 'fe.ui', edit: { op: 'relabel', id: 'rel.view-api', label: null } },
-    { op: 'edit', sketch: 'fe.ui', edit: { op: 'autoArrange' } },
     { op: 'edit', sketch: 'fe.ui', edit: { op: 'addReference', id: 'core.store' } },
     { op: 'edit', sketch: 'fe.ui', edit: { op: 'removeReference', id: 'core.store' } },
     { op: 'restore', remove: [{ sketch: 'fe.ui', id: 'fe.ui.pane' }], restore: ['fe.ui.view'] },
@@ -147,10 +142,15 @@ describe('T2.1 编辑操作的外部表示（DA-9）', () => {
     }
   })
   it('AI 不许出位置类与恢复类操作（DL-6：已有的框 AI 不动）', () => {
-    for (const op of ['moveNode', 'relabel', 'autoArrange']) {
-      const sample = samples.find(x => x.op === 'edit' && x.edit.op === op)!
-      expect(parseDesignOps([sample], { agent: true }).ok).toBe(false)
-      expect(parseDesignOps([sample]).ok).toBe(true)
+    // 位置类操作已删（ADR-0089），名字仍在禁用表里：AI 出了按「不许」拒绝
+    for (const raw of [
+      { op: 'edit', sketch: 'fe.ui', edit: { op: 'moveNode', positions: { 'fe.ui.view': { x: 1, y: 2 } } } },
+      { op: 'edit', sketch: 'fe.ui', edit: { op: 'relabel', id: 'rel.view-api', label: null } },
+      { op: 'edit', sketch: 'fe.ui', edit: { op: 'autoArrange' } },
+    ]) {
+      const r = parseDesignOps([raw], { agent: true })
+      expect(r.ok).toBe(false)
+      expect(JSON.stringify(r)).toContain(`AI 不能用 ${raw.edit.op}`)
     }
     expect(parseDesignOps([samples.find(x => x.op === 'restore')!], { agent: true }).ok).toBe(false)
     // DL-44：指定层是结构类操作，AI 可出；缺 stratum 拒绝
@@ -346,33 +346,6 @@ describe('DL-1 按轮快照', () => {
     const back = run(s1, ...restoreRoundOps(s0, touchedBetween(s0, s1)))
     expect(Object.keys(back)).toEqual(['fe.ui'])
     expect(items(back)).toEqual([])
-  })
-})
-
-describe('DL-6 AI 新框的安放', () => {
-  const def = (rels: { from: string; to: string }[] = []) => ({
-    ...seedFromBaseline('fe.ui', baseline, { id: 'd1' }),
-    modules: [{ id: 'fe.ui.a', name: 'A' }, { id: 'fe.ui.b', name: 'B' }, { id: 'fe.ui.n', name: 'N' }],
-    relations: rels.map((r, i) => ({ id: `r${i}`, type: 'queries' as const, ...r })),
-  })
-  const existing = { 'fe.ui.a': { x: 0, y: 0 }, 'fe.ui.b': { x: 440, y: 0 } }
-  it('① 有关系的框旁最近的空位', () => {
-    const p = placeNewBoxes(def([{ from: 'fe.ui.n', to: 'fe.ui.b' }]), existing, ['fe.ui.n'], { w: 1200, h: 600 })
-    expect(p['fe.ui.n']).toMatchObject({ tier: 'near', y: 0 })
-    expect(p['fe.ui.n'].x).toBeGreaterThan(440)
-  })
-  it('② 没有关系：中心区里的空位', () => {
-    const p = placeNewBoxes(def(), existing, ['fe.ui.n'], { w: 1200, h: 600 })
-    expect(p['fe.ui.n']).toMatchObject({ tier: 'free', x: 220, y: 0 })
-  })
-  it('③ 中心区放满：放到右侧', () => {
-    const full = { 'fe.ui.a': { x: 0, y: 0 }, 'fe.ui.b': { x: 0, y: 120 } }
-    const p = placeNewBoxes(def(), full, ['fe.ui.n'], { w: SKETCH_NODE.w, h: SKETCH_NODE.h + 120 })
-    expect(p['fe.ui.n']).toMatchObject({ tier: 'right', x: 220, y: 0 })
-  })
-  it('已有的框一个不动（只给新框位置）', () => {
-    const p = placeNewBoxes(def([{ from: 'fe.ui.n', to: 'fe.ui.a' }]), existing, ['fe.ui.n'])
-    expect(Object.keys(p)).toEqual(['fe.ui.n'])
   })
 })
 

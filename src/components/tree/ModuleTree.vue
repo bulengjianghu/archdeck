@@ -14,7 +14,7 @@ import { heatCount, heatValue, type HeatKind } from '@/model'
 import { useDesk } from '@/state/inject'
 import ModuleTreeNode from './ModuleTreeNode.vue'
 import { useSideFilters } from '../shared/sideFilters'
-import SketchMenu from '../sketch/SketchMenu.vue'
+import SketchMenu from '../shared/SketchMenu.vue'
 import { canDesignAt, openNewDesign } from '../edit/designHere'
 
 const desk = useDesk()

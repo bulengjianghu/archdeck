@@ -153,11 +153,7 @@ function addIf() {
 const removeIf = (id: string) => report('ifaces', e.edit({ op: 'removeInterface', id }))
 // ── X24：端口的实现者（写进接口的 implementedBy；画布上从模块拖线到端口记号同此）──
 /** 候选：本层模块与引用节点，除了定义模块自己 */
-const implCandidates = computed(() =>
-  (e.scene.value?.nodes ?? [])
-    .filter(n => (n.data.kind === 'module' || n.data.kind === 'reference') && n.id !== m.value.id)
-    .map(n => ({ id: n.id, name: n.data.name })),
-)
+const implCandidates = computed(() => [...e.sheetModules.value, ...e.references.value].filter(n => n.id !== m.value.id))
 const picking = ref<string | null>(null)
 function implement(iface: string, module: string, remove = false) {
   if (module) report('ifaces', e.edit({ op: 'implement', interface: iface, module, ...(remove ? { remove } : {}) }))
@@ -187,6 +183,8 @@ function implement(iface: string, module: string, remove = false) {
       </div>
       <div class="acts">
         <button type="button" class="btn" @click="act(e.openChild(m.id))">进入下一层 →</button>
+        <!-- Q1（ADR-0089）：撤掉连线柄后「加关系」的面板入口——选目标后进同一个新建关系对话框 -->
+        <button type="button" class="btn" data-testid="panel-connect" @click="requestSketch({ kind: 'connect', ids: [m.id] })">加关系…</button>
         <button type="button" class="btn" @click="requestSketch({ kind: 'split', ids: [m.id] })">拆分…</button>
         <button type="button" class="btn danger" @click="requestSketch({ kind: 'remove', ids: [m.id] })">删除</button>
       </div>

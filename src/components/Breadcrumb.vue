@@ -3,12 +3,11 @@
  * 面包屑（N7、TB-7、LY-5；第二十三轮 LY-5b，ADR-0067）：画布页头的第一项，常规画布与草图画布同一位置。父级不截断，放不下时只截当前一级。
  * 常规画布：「根层 / … / 当前层次」——以「根层」开头（悬停写系统名），中间各级单击返回并选中刚离开的那一级，当前层次粗体。
  * 草图画布：从根到当前张的挂载点（desk.edit.breadcrumb），单击一级 openMount（会话里没有时推出）；父级带 data-parent="1"，
- * 是升级的落点（画布拖动时检测，经 dragOverParent 高亮）。回项目列表在项目菜单（TB-6）。
+ * 回项目列表在项目菜单（TB-6）。
  */
 import { computed, ref } from 'vue'
 import { useDesk } from '@/state/inject'
 import { moduleName } from '@/model'
-import { dragOverParent } from './sketch/actions'
 
 const desk = useDesk()
 const sketching = computed(() => desk.edit.active.value)
@@ -48,7 +47,7 @@ function go(mount: string) {
       <button
         v-if="i < sheets.length - 1"
         class="crumb"
-        :class="{ drop: dragOverParent && i === sheets.length - 2, derived: !x.open }"
+        :class="{ derived: !x.open }"
         :data-crumb="x.mount"
         :data-parent="i === sheets.length - 2 ? '1' : undefined"
         :title="i === sheets.length - 2 ? '返回上一层；把节点拖到这里 = 升级到父层' : '返回这一层'"

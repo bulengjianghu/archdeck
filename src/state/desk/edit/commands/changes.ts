@@ -17,13 +17,11 @@ import {
   pendingRefs,
   withReclassified,
   incomingByRelations,
-  locateAll,
   numbered,
   parseChangeTable,
   reconcileChanges,
   revertOps,
   ROOT_MOUNT,
-  gridLayout,
   isolateBySheet,
   sheetOf,
   splitEditBlock,
@@ -38,13 +36,11 @@ import {
   type ImpactEstimate,
   type ModelIndex,
   type SketchContext,
-  type SketchPoint,
   type Touched,
   type TranscriptProposal,
 } from '@/model'
-import { placeNewBoxes, sketchStrata } from '@/layout/layout'
 import type { EditDerivations } from '../derive'
-import { apply, applyRound, latestLive, roundState, withdrawItem, withdrawRound, type EditSession, type RoundState } from '../../../transition'
+import { applyRound, latestLive, roundState, withdrawItem, withdrawRound, type EditSession, type RoundState } from '../../../transition'
 
 /** 带号的改动项（页签的一行、图上的一个徽标）；pending：本回合（DL-99）；handedAt：最近一次交给 AI 的时间（DL-98） */
 export type NumberedItem = ChangeItem & { n: number; round: number; by: ChangeAuthor; pending?: true; handedAt?: string }
@@ -187,43 +183,6 @@ export function createChanges(i: ChangesInputs) {
       .map(x => x.n)
   }
 
-  /**
-   * DL-6：新框的安放——这一串操作试算后新出现、还没有位置的模块，按规则安放；所在草图原本没有 layout 时先把显示的位置落下（已有的框不动）。
-   * 返回追加的 moveNode 操作（每张草图一条）。
-   */
-  function placementOps(s: EditSession, ops: readonly DesignEditOp[]): DesignEditOp[] {
-    const ctx = derive.ctx.value
-    if (!ctx) return []
-    const trial = apply(s, [...ops], ctx)
-    if (!trial.ok) return []
-    const out: DesignEditOp[] = []
-    const created = new Set(trial.effects.created)
-    for (const [mount, def] of Object.entries(trial.session.doc.sketches)) {
-      const before = s.doc.sketches[mount]
-      if (!before) continue
-      const ids = locateAll(def)
-        .filter(m => !(mount === ROOT_MOUNT && m.parentId === undefined))
-        .map(m => m.id)
-      const fresh = ids.filter(id => created.has(id) && !def.layout?.modules?.[id])
-      if (!fresh.length) continue
-      const area = mount === s.mount ? derive.scene.value?.gridArea : undefined
-      const old = locateAll(before)
-        .filter(m => !(mount === ROOT_MOUNT && m.parentId === undefined))
-        .map(m => m.id)
-        .filter(id => ids.includes(id))
-      const spots = { ...(gridLayout(before).modules ?? {}), ...(before.layout?.modules ?? {}) }
-      const shown: Record<string, SketchPoint> =
-        mount === ROOT_MOUNT ? Object.fromEntries(Object.entries(spots).map(([id, p]) => [id, { x: p.x, y: p.y ?? 0 }])) : derive.shownPositions(before, old)
-      const existing = Object.fromEntries(old.filter(id => shown[id]).map(id => [id, shown[id]]))
-      const placed = placeNewBoxes(def, existing, fresh, area)
-      // X31：分层的非根草图带内只记相对位置——整张按显示的位置一起写
-      const positions: Record<string, SketchPoint> = before.layout?.modules && !sketchStrata(def).length ? {} : { ...existing }
-      for (const [id, p] of Object.entries(placed)) positions[id] = { x: p.x, y: p.y }
-      out.push({ op: 'edit', sketch: mount, edit: { op: 'moveNode', positions } })
-    }
-    return out
-  }
-
   /** 张的显示名：根为「根」，其余取模块名（取不到用挂载点） */
   const sheetName = (mount: string) => (mount === ROOT_MOUNT ? '根' : (derive.nameOf(mount) ?? mount))
 
@@ -255,36 +214,16 @@ export function createChanges(i: ChangesInputs) {
       skipped.push(...v.skipped.map(x => `${edits.length > 1 ? `第 ${k + 1} 块` : ''}第 ${x.n} 条：${x.error}`))
     })
     if (!ops.length) return { kind: 'proposal', applied: false, reasons: skipped.length ? skipped : ['改动块里没有操作'] }
-    // DL-6：当前张还没有 layout（显示的是一次初始布局）时先把显示的位置落下——已有的框一个不动，合并结果按来源的重心落位（X7j）
-    const cur = s.doc.sketches[s.mount]
-    // R3（X29 修订）：空推出张没有要落位的框，不发这一条（它会以「没有要移动的节点」做不成）
-    const pre: DesignEditOp[] =
-      cur && !cur.layout?.modules && s.mount !== ROOT_MOUNT && locateAll(cur).length > 0
-        ? [
-            {
-              op: 'edit',
-              sketch: s.mount,
-              edit: {
-                op: 'moveNode',
-                positions: derive.shownPositions(
-                  cur,
-                  locateAll(cur).map(m => m.id),
-                ),
-              },
-            },
-          ]
-        : []
     // X29（第二十三轮补丁 C23）：按张隔离——哪张有一条做不成只这一张不落，其他张照常；撤回（不属于某一张）做不成整轮不落
-    const iso = isolateBySheet(s.doc.sketches, [...pre, ...ops], ctx)
+    const iso = isolateBySheet(s.doc.sketches, ops, ctx)
     const notSkipped = skipped.map(x => `（没收下）${x}`)
     if (!iso.ok) return { kind: 'proposal', applied: false, reasons: [iso.reason, ...notSkipped] }
-    // 条数只算 AI 的操作（不算先落位置的那条）
-    // R3（X29 修订）：0 条 AI 操作的张（只有先落位置那条做不成）不计入失败、不报「部分生效」
+    // 第二十六轮（ADR-0089）：位置不归人，不再先落位置、不安放新框（DL-6 作废）
     const failed = iso.failed.map(f => ({ ...f, ops: ops.filter(op => sheetOf(op, s.doc.sketches) === f.sheet).length })).filter(f => f.ops > 0)
     const failText = failed.map(f => `「${sheetName(f.sheet)}」那张没落（${f.ops} 条）：${f.reason}`)
-    if (!iso.ops.some(op => !pre.includes(op))) return { kind: 'proposal', applied: false, reasons: [...failText, ...notSkipped] }
+    if (!iso.ops.length) return { kind: 'proposal', applied: false, reasons: [...failText, ...notSkipped] }
     const all = iso.ops
-    const r = applyRound(s, [...all, ...placementOps(s, all)], ctx, turn)
+    const r = applyRound(s, all, ctx, turn)
     if (!r.ok) return { kind: 'proposal', applied: false, reasons: [r.reason, ...failText, ...notSkipped] }
     i.commit(r.session, r.effects)
     const numbers = numbersOfRound(r.round.n, r.round.touched)
@@ -371,25 +310,6 @@ export function createChanges(i: ChangesInputs) {
   const reveal = shallowRef<{ n: number; seq: number } | null>(null)
   let seq = 0
 
-  /** CI-3：删除项悬停时的虚框——被删的模块在它被删之前最后的位置（撤销栈、各轮快照里找；找不到为空） */
-  function ghostOf(n: number): { id: string; mount: string; at: SketchPoint }[] {
-    const it = byNumber(n)
-    const s = session.value
-    if (!it || !s) return []
-    const docs = [...s.past.map(st => st.before.sketches), ...s.rounds.map(r => r.before)].reverse()
-    const out: { id: string; mount: string; at: SketchPoint }[] = []
-    for (const id of it.removed) {
-      for (const d of docs) {
-        const p = d[it.mount]?.layout?.modules?.[id]
-        if (p) {
-          out.push({ id, mount: it.mount, at: { x: p.x, y: p.y ?? 0 } })
-          break
-        }
-      }
-    }
-    return out
-  }
-
   /** DL-14：给 agent 的草图上下文（当前张、其他草图、基线同层、带号的改动清单、父模块原则） */
   function context(): SketchContext | null {
     const s = session.value
@@ -438,7 +358,6 @@ export function createChanges(i: ChangesInputs) {
     reveal,
     /** 单击画布上的徽标：清单滚到那一行 */
     revealItem: (n: number) => (reveal.value = { n, seq: ++seq }),
-    ghostOf,
     context,
     byNumber,
   }

@@ -24,8 +24,9 @@ test('DV-10：版本切换里草图排在 r1 之前；打开草图即草图画�
   await switchVersion(page, 'phase2-dynamic/sketch')
   const bar = page.locator('.info-bar')
   await expect(bar.locator('.kind')).toHaveText('草图')
-  await expect(page.locator('.sketch-canvas')).toBeVisible()
-  await expect(page.locator('.sk-band')).toHaveCount(3)
+  // X56（ADR-0089）：草图 = 浏览的画布 + 编辑层
+  await expect(page.locator('.canvas .edit-layer')).toBeAttached()
+  await expect(page.locator('.vue-flow__node-band')).toHaveCount(3)
   // 面包屑在画布页头（LY-5b，根草图只有一级）；对比区：六类计数，口径缺省相对基线
   await expect(page.locator('[data-head="canvas"] [data-testid="sketch-crumbs"] [data-crumb="root"]')).toHaveCount(1)
   await expect(bar.locator('.cmp-btn')).toContainText('对比 相对基线')

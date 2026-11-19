@@ -32,16 +32,19 @@ async function round(page: Page, text: string) {
 /** LY-17：「改动」在视图区下组（原侧栏「改动」页） */
 const openChanges = (page: Page) => openChangesTab(page)
 const rows = (page: Page) => page.getByTestId('change-row')
-const row = (page: Page, n: number) => page.locator(`[data-testid="change-row"][data-n="${n}"]`)
-/** 编辑会话里当前张显示的位置（相对中心区原点之前的画布坐标） */
-const shown = (page: Page) =>
+/** 画布上模块节点的位置（画布内容坐标，读 Vue Flow 节点的 transform；X56：草图就是浏览的画布，位置由引擎排） */
+type Pos = Record<string, { x: number; y: number }>
+const shown = (page: Page): Promise<Pos> =>
   page.evaluate(() => {
-    const sc = (
-      globalThis as unknown as {
-        __desk: { edit: { scene: { value: { nodes: { id: string; position: { x: number; y: number }; data: { kind: string } }[] } } } }
-      }
-    ).__desk.edit.scene.value
-    return Object.fromEntries(sc.nodes.filter(n => n.data.kind === 'module').map(n => [n.id, n.position]))
+    type El = { dataset: { id?: string }; style: { transform: string } }
+    const doc = (globalThis as unknown as { document: { querySelectorAll(q: string): ArrayLike<El> } }).document
+    const out: Record<string, { x: number; y: number }> = {}
+    for (const n of Array.from(doc.querySelectorAll('.vue-flow__node-module, .vue-flow__node-core, .vue-flow__node-band'))) {
+      const id = n.dataset.id ?? ''
+      const m = /translate\(([-\d.]+)px, ([-\d.]+)px\)/.exec(n.style.transform)
+      if (!id.startsWith('s:') && m) out[id] = { x: Number(m[1]), y: Number(m[2]) }
+    }
+    return out
   })
 
 test('用例 1、DL-20、LY-11：进入草图画布——对话自动打开并固定、锚点「当前张 DeskState」、缺省「改」；草图面板在下组「描述」，右键「编辑字段…」在那里出表单、画布宽度不变', async ({
@@ -57,11 +60,11 @@ test('用例 1、DL-20、LY-11：进入草图画布——对话自动打开并�
     await expect(activeTab(page, 1)).toContainText('改动')
     await views(page).locator('[data-group="1"] .tab[data-view-tab="description"] .lbl').click()
     await expect(views(page).locator('[data-group="1"] .sk-panel')).toBeVisible()
-    const canvas = (await page.locator('.sketch-canvas').boundingBox())!
+    const canvas = (await page.locator('.canvas').boundingBox())!
     // 右键「编辑字段…」：在「描述」标签的草图面板里出表单，画布宽度不变
     await graphNode(page, 'state.desk.writer').locator('.name').click({ button: 'right' })
     await page.getByRole('menuitem', { name: '编辑字段…' }).click()
-    expect((await page.locator('.sketch-canvas').boundingBox())!.width).toBe(canvas.width)
+    expect((await page.locator('.canvas').boundingBox())!.width).toBe(canvas.width)
     await expect(page.locator('[data-testid="sketch-module-form"]')).toBeVisible()
     // 选中框后锚点条带上框
     await expect(dialogue(page).getByTestId('anchor-chip')).toContainText('当前张 DeskState · ')
@@ -70,7 +73,7 @@ test('用例 1、DL-20、LY-11：进入草图画布——对话自动打开并�
   }
 })
 
-test('用例 2、5：合并一轮——标色打号、提议卡「按当前描述估」、撤回本轮复原、重做恢复；三处改动后页签三行，单击行居中、单击徽标滚到、撤回一项 ⌘Z 可反悔；删除项悬停显示虚框', async ({
+test('用例 2、5：合并一轮——改动晕与徽标、提议卡「按当前描述估」、撤回本轮复原、重做恢复；改动后页签各行，单击行居中、悬停行即统一悬停、撤回一项 ⌘Z 可反悔', async ({
   page,
 }) => {
   // 四轮对话加一串页签操作：比单个用例的缺省 60s 长
@@ -84,8 +87,8 @@ test('用例 2、5：合并一轮——标色打号、提议卡「按当前描�
     await expect(card.getByTestId('proposal-number')).toHaveText(['#1', '#2'])
     await expect(card.getByTestId('proposal-impact')).toContainText('按当前描述估')
     await expect(card.getByTestId('proposal-impact')).toContainText(/直接改 \d+ 个模块/)
-    await expect(graphNode(page, 'state.desk.session').getByTestId('change-badge')).toHaveText('#2')
-    await expect(graphNode(page, 'state.desk.session').locator('.badge')).toHaveText('合')
+    // X56（ADR-0089）：画布上改动用晕与徽标（合并归「改」，原型 9 号）；号只在清单与提议卡里
+    await expect(graphNode(page, 'state.desk.session').getByTestId('edit-badge')).toHaveText('改')
     // 撤回本轮 = 一步撤销；重做恢复
     await card.getByTestId('withdraw-round').click()
     await expect(graphNode(page, 'state.desk.edit')).toBeVisible()
@@ -116,16 +119,11 @@ test('用例 2、5：合并一轮——标色打号、提议卡「按当前描�
     const added = rows(page).filter({ hasText: '新增' })
     await added.locator('.row').click()
     await expect.poll(() => query(page).get('sel')).toBe('m:state.desk.derived')
-    // 单击画布徽标：清单滚到那一行（闪一下）——先单击它的行让画布居中到它（X31：新框在底部「未归层」带，居中到新框后它不在视口里）
-    await rows(page).filter({ hasText: '改 ID' }).locator('.row').click()
-    const n = Number(await graphNode(page, 'state.desk.persist').getByTestId('change-badge').getAttribute('data-n'))
-    await graphNode(page, 'state.desk.persist').getByTestId('change-badge').click()
-    await expect(row(page, n)).toHaveClass(/flash/)
-    // 删除项不常驻虚影，悬停时在原位置显示虚框，移开即消失
-    await rows(page).filter({ hasText: '删除' }).hover()
-    await expect(page.getByTestId('ghost')).toHaveCount(1)
+    // C3（ADR-0089）：悬停一行 = 统一悬停它的模块（画布上那个节点加悬停环），移开即消失；删除项本轮不上画布（2-5「不做」）
+    await rows(page).filter({ hasText: '改 ID' }).hover()
+    await expect(graphNode(page, 'state.desk.persist')).toHaveClass(/peek/)
     await input(page).hover()
-    await expect(page.getByTestId('ghost')).toHaveCount(0)
+    await expect(graphNode(page, 'state.desk.persist')).not.toHaveClass(/peek/)
     // 撤回一项（新增）：恢复到基线，别的项不动；⌘Z 反悔
     await added.getByTestId('withdraw-item').click()
     await expect(graphNode(page, 'state.desk.derived')).toHaveCount(0)
@@ -133,7 +131,8 @@ test('用例 2、5：合并一轮——标色打号、提议卡「按当前描�
     await expect(graphNode(page, 'state.desk.persist')).toBeVisible()
     await expect(rows(page)).toHaveCount(4)
     await page.locator('.info-bar').getByRole('button', { name: '撤销' }).click()
-    await expect(graphNode(page, 'state.desk.derived')).toBeVisible()
+    // X60：没指定层的新框在最下面的「未归层」带，可能在视口外（不为它重新适应，免得地图跳）——查在不在
+    await expect(graphNode(page, 'state.desk.derived')).toHaveCount(1)
     // 页签的「撤回本轮」= 最近一轮（改 ID）——最近一步是人的删除与撤回，最近一轮的那一步不在栈顶，按快照恢复
     await tab.getByTestId('tab-withdraw-round').click()
     await expect(graphNode(page, 'state.desk.writer')).toBeVisible()
@@ -186,7 +185,8 @@ test('用例 6、DL-26：第 3 轮之后撤回第 1 轮——第 1 轮碰过的�
     await expect(graphNode(page, 'state.desk.session')).toHaveCount(0)
     await expect(graphNode(page, 'state.desk.edit')).toBeVisible()
     await expect(graphNode(page, 'state.desk.browse')).toBeVisible()
-    await expect(graphNode(page, 'state.desk.derived')).toBeVisible()
+    // X60：没指定层的新框在最下面的「未归层」带，可能在视口外（不为它重新适应，免得地图跳）——查在不在
+    await expect(graphNode(page, 'state.desk.derived')).toHaveCount(1)
     await expect(first.getByTestId('withdraw-round')).toHaveText('本轮已撤回')
   } finally {
     await restore()
@@ -214,34 +214,30 @@ test('用例 7：草图里贴白板照片——梳理卡旁「按这张图起草
   }
 })
 
-test('用例 8、DL-30、DL-6：起点与模型画布同一层的摆法一致；AI 加一个框——原有的框一个不动，没指定层的新框在「未归层」带（X31）', async ({ page }) => {
-  // 模型画布上 DeskState 那一层的相对位置
+test('用例 8、X56、A11：刚复制的草图与浏览同一层位置逐个相同；AI 加一个没指定层的框——原有的框一个不动，新框在最下面的「未归层」', async ({ page }) => {
+  // 浏览：DeskState 那一层各节点的位置（画布内容坐标）
   await openDesk(page, '/p/h5p-arch-desk?level=state.desk')
-  const model = async (id: string) => (await graphNode(page, id).boundingBox())!
-  const [m1, m2] = [await model('state.desk.loading'), await model('state.desk.browse')]
+  await expect(graphNode(page, 'state.desk.browse')).toBeVisible()
+  const model = await shown(page)
   const { restore } = await sketchOn(page, 'zz-e2e-w2-start')
   try {
-    // sketch-editor2：DeskState 一层 8 个模块（原 14 个）
-    await expect.poll(async () => Object.keys(await shown(page)).length).toBeGreaterThanOrEqual(8)
-    // 起点算好（异步）后与模型画布同向：左右、上下的先后一致
-    await expect
-      .poll(async () => {
-        const s = await shown(page)
-        const a = s['state.desk.loading']
-        const b = s['state.desk.browse']
-        return [Math.sign(Math.round(b.x - a.x)), Math.sign(Math.round(b.y - a.y))]
-      })
-      .toEqual([Math.sign(Math.round(m2.x - m1.x)), Math.sign(Math.round(m2.y - m1.y))])
-    const before = await shown(page)
+    await expect.poll(async () => Object.keys(await shown(page)).length).toBe(Object.keys(model).length)
+    expect(await shown(page)).toEqual(model)
     await round(page, '#add 加运行派生（读描述）')
     const after = await shown(page)
-    // 第二十四轮 R6：层带整组在中心区垂直居中——多出「未归层」带时整组一起平移；原有的框彼此之间一个不动（位移处处相同）
-    const ids = Object.keys(before)
-    const d0 = { x: after[ids[0]].x - before[ids[0]].x, y: after[ids[0]].y - before[ids[0]].y }
-    for (const id of ids) expect({ id, dx: after[id].x - before[id].x, dy: after[id].y - before[id].y }).toEqual({ id, dx: d0.x, dy: d0.y })
-    // X31（第二十三轮补丁 C24）：DeskState 声明了分层——没指定层的新框落在「未归层」带（DL-6「在有关系的框旁」让位于归带）
+    // A11：未改动的模块带内次序不变——同一行的还在同一行、左右次序不变、行的上下次序不变（带间距可随新边变，ADR-0081 L28③）
+    const rowsOf = (pos: Pos) => {
+      const ys = [...new Set(Object.keys(model).map(id => pos[id].y))].sort((a, b) => a - b)
+      return ys.map(y =>
+        Object.keys(model)
+          .filter(id => pos[id].y === y)
+          .sort((a, b) => pos[a].x - pos[b].x),
+      )
+    }
+    expect(rowsOf(after)).toEqual(rowsOf(model))
+    // X60：DeskState 声明了分层——没指定层的新框在画布索引补的「未归层」带，排在最下
     expect(after['state.desk.derived']).toBeDefined()
-    await expect(page.locator('[data-testid="sketch-stratum"][data-stratum=""]')).toContainText('1 个')
+    expect(after['state.desk.derived'].y).toBeGreaterThan(Math.max(...Object.values(model).map(p => p.y)))
   } finally {
     await restore()
   }

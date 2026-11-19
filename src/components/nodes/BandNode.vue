@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import Handles from './Handles.vue'
 import DiffMark from './DiffMark.vue'
+import EditMark from '../edit/EditMark.vue'
 import StructMarks from './StructMarks.vue'
 import CycleMark from './CycleMark.vue'
 import ExplainerMark from './ExplainerMark.vue'
@@ -32,6 +33,7 @@ const abstraction = computed(() => `${props.data.name}：${props.data.band?.abst
   >
     <Handles />
     <DiffMark :data="data" />
+    <EditMark :data="data" />
     <StructMarks :data="data" />
     <CycleMark :data="data" band />
     <template v-if="data.band?.root">

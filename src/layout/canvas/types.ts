@@ -1,4 +1,5 @@
 /** 画布场景的对外类型（ADR-0013）：与 Vue Flow 的节点、边同形，经 src/layout/canvas.ts 再导出 */
+import type { EditHalo, EditMarks } from './editMarks'
 import type {
   ActorEntity,
   Bundle,
@@ -36,6 +37,8 @@ import type { ContrastLook, ContrastSegment, WeakDetail } from './contrast'
 
 /** 画布节点的公共数据 */
 export interface NodeData {
+  /** C8、X56（线 H，ADR-0089）：草图里的改动晕与徽标（新 / 改 / 移）；浏览时不给 */
+  edit?: { halo: EditHalo; badge: string }
   moduleId: string
   name: string
   module?: ModuleEntity
@@ -166,6 +169,9 @@ export type FactState = 'confirmed' | 'unconfirmed' | 'undescribed'
 export type EdgeArrow = 'closed' | 'open'
 
 export interface RouteEdgeData {
+  /** C8、X59（线 H）：草图里被改动的关系的改动晕；束里有因换带变了归类的关系时的注记「含换带 N」 */
+  editHalo?: EditHalo
+  editNote?: string
   route: EdgeRoute
   edge: ViewEdge
   /** L26：标签位——×N、把手与词表里的异常和修饰（` · ` 连接，含「+k」）；回放走过的边不标条数 */
@@ -274,6 +280,8 @@ export interface CanvasEdge {
 }
 
 export interface CanvasInput {
+  /** C8（线 H，ADR-0089）：草图的编辑记号；浏览时不给 */
+  edit?: EditMarks | null
   positioned: PositionedView | null
   index: ModelIndex | null
   selection: { kind: string; id: string } | null
