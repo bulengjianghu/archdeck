@@ -35,6 +35,7 @@ export {
   moreNodeId,
   viewNodeOf,
   shelfOf,
+  chipSide,
 } from './project'
 export type { Endpoint } from './project'
 export { diffModels } from './diff'

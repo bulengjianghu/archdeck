@@ -681,7 +681,18 @@ export interface ViewNode {
   hiddenCount?: number
   /** O8：more 节点临时展开出来的模块数（占位变为「收起 N 个」） */
   expanded?: number
+  /** L58（ADR-0081 / 0086，R1）：边界节点相对当前框的层序（按顶层的层比）；参与者与系统外不带 */
+  side?: ChipSide
+  /** L60（ADR-0086）：边界节点 / 参与者与当前框之间的关系条数——入（进当前框）、出（出当前框），不含本体 */
+  inbound?: number
+  outbound?: number
+  /** L60、1-7b（C7）：写在父模块本身、没落到子模块的交互条数（边界芯片与参与者上，D、E 读） */
+  bodyIn?: number
+  bodyOut?: number
 }
+
+/** L58：框外芯片的层序方位 */
+export type ChipSide = 'above' | 'same' | 'below'
 
 export type ViewEdgeKind = 'direct' | 'aggregate'
 
