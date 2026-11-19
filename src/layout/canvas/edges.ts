@@ -199,19 +199,12 @@ function contrastOf(
 ): Pick<RouteEdgeData, 'lens' | 'tones'> | null {
   const c = ctx.contrast?.edges.get(e.id)
   if (!c) return null
-  const tones: ContrastSegment[] = contrastSegments(c, head, ctx.input.contrast?.weak)
+  const tones: ContrastSegment[] = contrastSegments(c, head, ctx.input.contrast?.weak, mechs.map(tagText))
   if (up.length)
     tones.splice(tones.findIndex(t => t.tone !== 'violation') === -1 ? tones.length : tones.findIndex(t => t.tone !== 'violation'), 0, {
       text: up.length < e.relationIds.length ? `向上 ${up.length}` : '向上',
       tone: 'up',
     })
-  const quiet = tones.every(t => t.tone === 'plain')
-  if (quiet && mechs.length) {
-    const plain = tones.find(t => t.tone === 'plain')
-    const text = [plain?.text ?? '', ...mechs.map(tagText)].filter(Boolean).join(' · ')
-    if (plain) plain.text = text
-    else tones.push({ text, tone: 'plain' })
-  }
   const fresh = c.violations - c.knownViolations
   return {
     lens: {
