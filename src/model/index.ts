@@ -104,3 +104,5 @@ export type { ClaimVerdict, ContrastMember, ContrastPlace, DiffKind, LevelContra
 export { unjudgedReason } from './governance/contrast'
 export { conflictedModules } from './governance/carrier'
 export { childRank } from './ports/order'
+// ── 第二十六轮 · 线 D：矩阵（MX，ADR-0084） ──
+export * from './matrix'
