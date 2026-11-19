@@ -3,11 +3,12 @@
  * 开「时间耦合」后本层出现波浪线，单击选中它看面板。以 h5p-arch-desk 自身验收（源码在本地、是 git 仓库）。
  */
 import { expect, test } from '@playwright/test'
-import { openCheckList, openDesk, openPanel, openFilters, openSidebar } from './helpers'
+import { expandLegend, openCheckList, openDesk, openPanel, openFilters, openSidebar } from './helpers'
 
 test('缺省关闭：没有角标与耦合线；开启「缺陷」热度后出现角标，刷新后仍开启；回放不叠加', async ({ page }) => {
   await openDesk(page, '/p/h5p-arch-desk?level=present')
   await openPanel(page) // 抽屉缺省收起（第二十轮 §4）
+  await expandLegend(page)
   const panel = page.getByRole('region', { name: '图例' })
   const heat = panel.getByRole('switch', { name: '演化热度' })
   await expect(heat).toHaveAttribute('aria-checked', 'false')

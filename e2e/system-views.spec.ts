@@ -164,7 +164,9 @@ test('LY-4、LY-4a：竖栏两页（「改动」在草图情境的视图区，LY
   await expect(menu.locator('[data-add-doc]')).toHaveText([/对话/])
 })
 
-test('T3.5 下钻与直达的适应缩放：侧栏与视图区宽度定下后才适应——节点包围盒的中心落在画布中央的容差内（1440、侧栏展开）', async ({ page }) => {
+test('T3.5 下钻与直达的适应缩放：侧栏与视图区宽度定下后才适应——节点包围盒的中心落在画布中央的容差内；缩放不超过 1、四周留白不少于 24（1440、侧栏展开）', async ({
+  page,
+}) => {
   await openDesk(page, '/p/h5p-arch-desk')
   await waitSettled(page)
   const center = async () =>
@@ -172,8 +174,20 @@ test('T3.5 下钻与直达的适应缩放：侧栏与视图区宽度定下后才
       const c = document.querySelector('[data-region="canvas"] .vue-flow').getBoundingClientRect()
       const ns = [...document.querySelectorAll('.vue-flow__node')].map(n => n.getBoundingClientRect()).filter(r => r.width > 0)
       const l = Math.min(...ns.map(r => r.left)), t = Math.min(...ns.map(r => r.top)), r = Math.max(...ns.map(r => r.right)), b = Math.max(...ns.map(r => r.bottom))
-      return { dx: (l + r) / 2 - (c.left + c.width / 2), dy: (t + b) / 2 - (c.top + c.height / 2), w: c.width, h: c.height, bw: r - l, bh: b - t }
-    })()`)) as { dx: number; dy: number; w: number; h: number; bw: number; bh: number }
+      const t2 = getComputedStyle(document.querySelector('.vue-flow__transformationpane')).transform
+      const zoom = Number((t2.match(/matrix\\(([^,]+)/) || [0, 1])[1])
+      return {
+        dx: (l + r) / 2 - (c.left + c.width / 2), dy: (t + b) / 2 - (c.top + c.height / 2), w: c.width, h: c.height, bw: r - l, bh: b - t, zoom,
+        margin: Math.min(l - c.left, t - c.top, c.right - r, c.bottom - b),
+      }
+    })()`)) as { dx: number; dy: number; w: number; h: number; bw: number; bh: number; zoom: number; margin: number }
+  // 第二十六轮「密度」：适应的缩放上限 1、四周留白 24 px——缩放不超过 1，节点四周离画布边不少于 24（适应按含框的内容外框算，节点只会更靠里）；
+  // 只有内容比画布大（缩放小于 1）时才要求贴满一边，小层次按 1 倍居中、不铺满
+  const fitted = (m: { w: number; h: number; bw: number; bh: number; zoom: number; margin: number }, what: string) => {
+    expect(m.zoom, `${what} 缩放不超过 1`).toBeLessThanOrEqual(1.001)
+    expect(m.margin, `${what} 四周留白`).toBeGreaterThanOrEqual(23)
+    if (m.zoom < 0.999) expect(Math.max(m.bw / m.w, m.bh / m.h), `${what} 内容比画布大时贴满一边`).toBeGreaterThan(0.6)
+  }
   for (const level of ['state', 'present']) {
     await page.locator(`[data-region="sidebar"] .row[data-id="${level}"]`).dblclick()
     await expect.poll(() => query(page).get('level')).toBe(level)
@@ -181,19 +195,18 @@ test('T3.5 下钻与直达的适应缩放：侧栏与视图区宽度定下后才
     const m = await center()
     expect(Math.abs(m.dx), `${level} 水平居中`).toBeLessThan(m.w * 0.08)
     expect(Math.abs(m.dy), `${level} 垂直居中`).toBeLessThan(m.h * 0.08)
-    // 适应后占满画布的一边（不是缩在一角）
-    expect(Math.max(m.bw / m.w, m.bh / m.h)).toBeGreaterThan(0.6)
+    fitted(m, level)
     await page.keyboard.press('Backspace')
     await expect.poll(() => query(page).get('level')).toBeNull()
     await waitSettled(page)
   }
-  // 首次进入就在下一层、带选中（地址直达）：同样居中、占满
+  // 首次进入就在下一层、带选中（地址直达）：同样居中、按新口径适应
   await openDesk(page, '/p/h5p-arch-desk?level=state&sel=m:state.desk')
   await waitSettled(page)
   const m = await center()
   expect(Math.abs(m.dx), '直达 水平居中').toBeLessThan(m.w * 0.08)
   expect(Math.abs(m.dy), '直达 垂直居中').toBeLessThan(m.h * 0.08)
-  expect(Math.max(m.bw / m.w, m.bh / m.h)).toBeGreaterThan(0.6)
+  fitted(m, '直达')
   // 地址栏里改层次（不重新加载，同一张画布）：同样
   await openDesk(page, '/p/h5p-arch-desk?v=s')
   await waitSettled(page)
@@ -203,7 +216,7 @@ test('T3.5 下钻与直达的适应缩放：侧栏与视图区宽度定下后才
   const n = await center()
   expect(Math.abs(n.dx), '改地址 水平居中').toBeLessThan(n.w * 0.08)
   expect(Math.abs(n.dy), '改地址 垂直居中').toBeLessThan(n.h * 0.08)
-  expect(Math.max(n.bw / n.w, n.bh / n.h)).toBeGreaterThan(0.6)
+  fitted(n, '改地址')
 })
 
 test('LY-15、I1：视图里悬停模块引用，画布提示它的位置（悬停，不移动视口），离开即消失；单击引用 = 画布选中，视图跟随主语', async ({ page }) => {

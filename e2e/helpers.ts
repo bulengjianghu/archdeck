@@ -62,6 +62,14 @@ export async function setSwitch(toggle: Locator, on: boolean) {
   await expect(toggle).toHaveAttribute('aria-checked', String(on))
 }
 
+/** 展开图例（L48 第二十六轮修订：第一次进入项目缺省收起，要读图例正文的用例先展开；人展开后按项目记在本机） */
+export async function expandLegend(page: Page) {
+  const btn = page.locator('.display .head-btn')
+  await expect(btn).toBeVisible()
+  if ((await btn.getAttribute('aria-expanded')) !== 'true') await btn.click()
+  await expect(btn).toHaveAttribute('aria-expanded', 'true')
+}
+
 /** 收起图例（展开时叠在画布右上，会挡住那里的节点，L48），随后等布局稳定，悬停 / 点击才落在节点上 */
 export async function collapseDisplay(page: Page) {
   const btn = page.locator('.display .head-btn')

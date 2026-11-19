@@ -86,17 +86,18 @@ test('LY-3：侧栏停靠——开关在竖栏顶格、挤压画布；宽度可�
   // ≥ 1440 缺省展开
   await expect(sidebar(page)).toBeVisible()
   const side0 = (await page.locator('.side-area').boundingBox())!
-  expect(Math.round(side0.width)).toBe(240)
+  // 缺省宽 232（第二十六轮「密度」，原型）
+  expect(Math.round(side0.width)).toBe(232)
   const canvas0 = (await page.locator('.canvas-area').boundingBox())!
-  // 竖栏 44 + 侧栏 240
-  expect(Math.round(canvas0.x)).toBe(284)
+  // 竖栏 44 + 侧栏 232
+  expect(Math.round(canvas0.x)).toBe(276)
   // 拖宽：右沿往右 80
   const handle = (await sidebar(page).locator('.resize').boundingBox())!
   await page.mouse.move(handle.x + handle.width / 2, handle.y + 200)
   await page.mouse.down()
   await page.mouse.move(handle.x + handle.width / 2 + 80, handle.y + 200, { steps: 6 })
   await page.mouse.up()
-  await expect.poll(async () => Math.abs(Math.round((await page.locator('.side-area').boundingBox())!.width) - 320)).toBeLessThanOrEqual(2)
+  await expect.poll(async () => Math.abs(Math.round((await page.locator('.side-area').boundingBox())!.width) - 312)).toBeLessThanOrEqual(2)
   // 拖过头夹在 400
   const h2 = (await sidebar(page).locator('.resize').boundingBox())!
   await page.mouse.move(h2.x + h2.width / 2, h2.y + 200)

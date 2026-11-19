@@ -1,10 +1,10 @@
 /**
  * 图例与「显示 ▾」（第十七轮 R4，ADR-0056；L45、L47–L51、W-2）：有记号的开关就是图例行（单击切换、关着淡色常列），
  * 没有记号的设置在工具栏「显示 ▾」，两处不重复；隐藏画布内容的开关在画布角留痕计数、单击撤销；图例在画布右上角，
- * 第一次进入展开、之后按本机记住；三问四修饰在帮助，图例关系组「?」过去；悬停线时提示末尾附图例释义；时序图图例在时序图标签
+ * 第一次进入收起（第二十六轮修订）、人展开后按本机记住；三问四修饰在帮助，图例关系组「?」过去；悬停线时提示末尾附图例释义；时序图图例在时序图标签
  */
 import { expect, test } from '@playwright/test'
-import { openDesk } from './helpers'
+import { expandLegend, openDesk } from './helpers'
 
 const legendOf = (page: import('@playwright/test').Page) => page.getByRole('region', { name: '图例' })
 const menuBtn = (page: import('@playwright/test').Page) => page.getByRole('button', { name: /^显示 ▾/ })
@@ -12,8 +12,9 @@ const menuBtn = (page: import('@playwright/test').Page) => page.getByRole('butto
 test('交互视角：类型行即开关——单击隐藏一类、行变淡仍列着，画布角留痕、单击恢复；摘要在「显示 ▾」旁（L45、L47、L49）', async ({ page }) => {
   await openDesk(page, '/p/h5p-arch-desk')
   const legend = legendOf(page)
-  // L48：画布右上角，第一次进入展开
-  await expect(legend.locator('.head-btn')).toHaveAttribute('aria-expanded', 'true')
+  // L48（第二十六轮修订）：画布右上角，第一次进入收起，展开后读正文
+  await expect(legend.locator('.head-btn')).toHaveAttribute('aria-expanded', 'false')
+  await expandLegend(page)
   const box = (await legend.boundingBox())!
   const canvas = (await page.locator('.canvas-area').boundingBox())!
   expect(box.y - canvas.y).toBeLessThan(40)
@@ -52,6 +53,7 @@ test('交互视角：类型行即开关——单击隐藏一类、行变淡仍�
 
 test('回放：交互关系显示方式在「显示 ▾」里，结构类开关不出现；关系类型行只读（L9、L49）', async ({ page }) => {
   await openDesk(page, '/p/h5p-arch-desk?sc=sc.open-and-play')
+  await expandLegend(page)
   await expect(page.getByTestId('display-summary')).toHaveCount(0)
   await menuBtn(page).click()
   const menu = page.getByRole('menu', { name: '显示' })
@@ -72,6 +74,7 @@ test('回放：交互关系显示方式在「显示 ▾」里，结构类开关�
 
 test('结构视角（L19、L21、L45、L49）：「只引类型」档行即开关、带收起条数；只看交互使用 / 只看未解释 / 总是展开表面在「显示 ▾」', async ({ page }) => {
   await openDesk(page, '/p/h5p-arch-desk?v=s')
+  await expandLegend(page)
   const legend = legendOf(page)
   // ADR-0058：按视觉通道分节（线 / 节点 / 指标 / 叠加 / 临时可见），不再有可折叠的组
   await expect(legend.locator('.body > [aria-label="线"]')).toBeVisible()
@@ -109,6 +112,7 @@ test('结构视角（L19、L21、L45、L49）：「只引类型」档行即开�
 
   // h5player 领域层有只引类型的束：单击档行画出，条数不变，再单击收起；画布角留痕随之消失 / 出现（L15、L45）
   await openDesk(page, '/p/h5player?level=domain&v=s')
+  await expandLegend(page)
   const typeRow = legendOf(page).getByRole('switch', { name: '只引类型' })
   await expect(typeRow).toHaveAttribute('aria-checked', 'false')
   await expect(typeRow).toContainText(/· \d+ 条已收起/)
@@ -127,6 +131,7 @@ test('主张态「叠加」一节没有代码事实开关（V17：三态取代�
   page,
 }) => {
   await openDesk(page, '/p/h5p-arch-desk')
+  await expandLegend(page)
   const legend = legendOf(page)
   // 未解释 / 未证实 / 违规是写在线上的字，图例不列；缺段是选中交互才画出的临时记号，在脚注
   for (const t of ['未解释', '违规', '未证实']) await expect(legend.locator(`[data-tag="${t}"]`)).toHaveCount(0)
@@ -140,8 +145,9 @@ test('主张态「叠加」一节没有代码事实开关（V17：三态取代�
   await expect(page.getByTestId('facts-off-corner')).toHaveCount(0)
 })
 
-test('L48：图例收起后记在本机，重新进入仍收起；L51：「线」一节标题旁的「?」打开帮助的「读一条线」', async ({ page }) => {
+test('L48：图例展开后收起也记在本机，重新进入仍收起；L51：「线」一节标题旁的「?」打开帮助的「读一条线」', async ({ page }) => {
   await openDesk(page, '/p/h5p-arch-desk')
+  await expandLegend(page)
   const legend = legendOf(page)
   await legend.getByRole('button', { name: '怎么读一条线' }).click()
   const guide = page.getByRole('dialog', { name: '怎么读这张图' })

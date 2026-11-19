@@ -3,7 +3,7 @@
  * 端口选中（V2，sel=p:<接口 ID>）的副栏是端口面板（K11）——定义 · 实现者（描述 / 仅代码事实）· 使用者，单击实现者选中该模块。
  */
 import { expect, test } from '@playwright/test'
-import { openDesk, query, openPanel } from './helpers'
+import { expandLegend, openDesk, query, openPanel } from './helpers'
 
 test('L13 作废（ADR-0086）：画布不画节点端口记号；端口选中从 URL / 面板进，副栏是端口面板，单击实现者选中该模块', async ({ page }) => {
   await openDesk(page, '/p/h5player?level=infra.framework&sel=p:if.framework.plugin.PluginBase')
@@ -26,6 +26,7 @@ test('L10、L12：图例示意与画布同一套样式——查询半透明、�
   // L47（G14）：换到 app 层量——infra 层静息态没有经端口机制的边，端口示意（带插座）不列
   await openDesk(page, '/p/h5player?level=app')
   await openPanel(page) // 抽屉缺省收起（第二十轮 §4）
+  await expandLegend(page)
   // L45（第十七轮 R4）：类型行即开关（.item 按钮），示意仍与画布同一套样式
   const types = page.getByRole('region', { name: '图例' }).locator('.type-list')
   const swatch = (label: string) => types.locator('.item', { hasText: label }).first().locator('svg.swatch line').first()

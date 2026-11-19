@@ -24,7 +24,8 @@ test('下钻呈现层：「区块」层超七，核心常显、普通成员折�
   const n = await cores.count()
   // 「页面」层两个成员都露出（不超七全显）
   for (const id of ['present.project-list', 'present.desk-view']) await expect(graphNode(page, id)).toBeVisible()
-  const folded = Number(/\+(\d+) 个其他模块/.exec(await chip.innerText())![1])
+  // 第二十六轮「密度」：占位块写成两行「+N 个 / 其他模块」
+  const folded = Number(/\+(\d+) 个\s*其他模块/.exec(await chip.innerText())![1])
   expect(folded).toBeGreaterThan(0)
   await chip.click()
   await expect(chip).toContainText(`收起 ${folded} 个`)

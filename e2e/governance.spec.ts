@@ -4,7 +4,7 @@
  * 两个项目的未解释的交互都已为 0（ADR-0026），h5player 的违规都在基线内（不画线）：叠加线用例拦截事实端点去掉基线，让违规成为「无基线的全部违规」画出来（K9）。
  */
 import { expect, test } from '@playwright/test'
-import { openCheckList, openDesk, query, setSwitch, openPanel } from './helpers'
+import { expandLegend, openCheckList, openDesk, query, setSwitch, openPanel } from './helpers'
 
 test('开启代码事实：未证实的边标「未证实」、仍是实线，已证实的不标 ✓（K9、L10、L26）', async ({ page }) => {
   await openDesk(page, '/p/h5player')
@@ -13,6 +13,7 @@ test('开启代码事实：未证实的边标「未证实」、仍是实线，�
   await expect(page.locator('.panel [data-check="verify"]')).toContainText(/条关系全部被代码证实|条关系中 \d+ 条未证实/)
   await expect(page.locator('.panel [data-check="governance"]')).toContainText(/违规/)
   // L45（第十七轮 R4）：代码事实的开关是图例「代码事实」组的第一行
+  await expandLegend(page)
   const toggle = page.getByRole('region', { name: '图例' }).getByRole('switch', { name: '代码事实' })
   await expect(toggle).toBeEnabled()
   await setSwitch(toggle, true)
@@ -48,6 +49,7 @@ test('h5player：没有基线时违规画成叠加线；单击叠加线选中它
   await expect(page.locator('.panel [data-check="governance"]')).toContainText(/违规/)
 
   // L45（第十七轮 R4）：代码事实的开关是图例「代码事实」组的第一行
+  await expandLegend(page)
   const toggle = page.getByRole('region', { name: '图例' }).getByRole('switch', { name: '代码事实' })
   await expect(toggle).toBeEnabled()
   await setSwitch(toggle, true)
