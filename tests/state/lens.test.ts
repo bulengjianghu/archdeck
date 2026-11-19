@@ -7,12 +7,22 @@ import {
   DEFAULT_TOGGLES,
   LENS_REASON_NO_FACTS,
   LENS_REASON_SKETCH,
+  bodyNodeKey,
+  bodyPortKey,
   decodeLens,
   encodeView,
   legacyModeOf,
   lensAvailability,
   lensOf,
+  pairEnds,
+  pairInView,
+  pairKey,
+  parsePort,
+  portOwner,
   selectedOf,
+  sourcePortKey,
+  stepHover,
+  targetsOf,
   transition,
   viewpointOf,
   type TransitionContext,
@@ -220,5 +230,74 @@ describe('DeskState 的三态', () => {
     expect(desk.facts.structure.value).toBeNull()
     expect(desk.facts.metricsOf('app.solution')).toBeNull()
     expect(desk.facts.impactOf('app.solution')).toBeNull()
+  })
+})
+
+describe('V18 束与伪端口的键', () => {
+  it('束：pairKey / pairEnds 往返；URL 往返；两端在模型里不存在即丢弃；给了目标层次视图时两端要是它能指到的（节点、alias、本体、子树模块）', () => {
+    const edge = view.edges.find(e => e.from === 'infra.framework' && e.to === 'infra.mus')!
+    const id = pairKey(edge.from, edge.to)
+    expect(pairEnds(id)).toEqual([edge.from, edge.to])
+    expect(pairEnds('a=>a')).toBeNull()
+    expect(pairEnds('ab')).toBeNull()
+    const s = run(base, { type: 'select', selection: { kind: 'pair', id } }).state
+    expect(encodeView(s, index).sel).toBe(`b:${id}`)
+    expect(run(base, { type: 'restore', query: { level: 'infra', sel: `b:${id}` } }).state.selection).toEqual({ kind: 'pair', id })
+    expect(run(base, { type: 'restore', query: { level: 'infra', sel: 'b:nope=>infra.mus' } }).state.selection).toBeNull()
+    // 本体与子树里的模块（矩阵模块粒度，D-01）
+    expect(pairInView(view, `${bodyNodeKey('infra')}=>infra.mus`)).toBe(true)
+    expect(run(base, { type: 'restore', query: { level: 'infra', sel: 'b:body:infra=>infra.mus' } }).state.selection).toEqual({
+      kind: 'pair',
+      id: 'body:infra=>infra.mus',
+    })
+    expect(pairInView(view, 'infra.framework.sm=>infra.mus')).toBe(false)
+    expect(pairInView(view, 'infra.framework.sm=>infra.mus', index)).toBe(true)
+    // 另一层的节点：不在 infra 的视图里
+    expect(pairInView(view, 'app=>infra.mus', index)).toBe(false)
+  })
+
+  it('伪端口：本体 #body、按来源 #from:<来源>（来源可带 boundary: 前缀）；所属模块不存在或格式不对即丢弃', () => {
+    expect(bodyPortKey('infra.framework')).toBe('infra.framework#body')
+    expect(sourcePortKey('infra.framework', 'boundary:app')).toBe('infra.framework#from:boundary:app')
+    expect(parsePort('if.sm')).toEqual({ kind: 'interface', id: 'if.sm' })
+    expect(parsePort('infra.framework#from:boundary:app')).toEqual({ kind: 'from', module: 'infra.framework', source: 'boundary:app' })
+    expect(parsePort('infra.framework#x')).toBeNull()
+    const restoreSel = (sel: string) => run(base, { type: 'restore', query: { level: 'infra', sel } }).state.selection
+    expect(restoreSel('p:infra.framework#body')).toEqual({ kind: 'port', id: 'infra.framework#body' })
+    expect(restoreSel('p:infra.framework#from:boundary:app')).toEqual({ kind: 'port', id: 'infra.framework#from:boundary:app' })
+    expect(restoreSel('p:nope#body')).toBeNull()
+    expect(restoreSel('p:infra.framework#from:nope')).toBeNull()
+    expect(portOwner(index, 'if.sm')).toBe('infra.framework.sm')
+    expect(portOwner(index, 'infra.framework#body')).toBe('infra.framework')
+  })
+})
+
+describe('V19 统一悬停与 targetsOf', () => {
+  it('模块 → 本层节点（含边界节点）；关系、视图边、束 → 边与两端；伪端口 → 所属模块；文件、环为空', () => {
+    const edge = view.edges.find(e => e.from === 'infra.framework' && e.to === 'infra.mus')!
+    expect(targetsOf({ kind: 'module', id: 'infra.mus' }, view).nodes).toEqual(['infra.mus'])
+    const boundary = view.nodes.find(n => n.role === 'boundary')
+    if (boundary) expect(targetsOf({ kind: 'module', id: boundary.moduleId }, view).nodes).toEqual([boundary.id])
+    expect(targetsOf({ kind: 'edge', id: edge.id }, view)).toEqual({ nodes: [edge.from, edge.to], edges: [edge.id] })
+    const rel = edge.relationIds[0]
+    expect(targetsOf({ kind: 'relation', id: rel }, view).edges).toContain(edge.id)
+    expect(targetsOf({ kind: 'pair', id: pairKey(edge.from, edge.to) }, view)).toEqual({
+      nodes: [edge.from, edge.to],
+      edges: view.edges.filter(e => e.from === edge.from && e.to === edge.to).map(e => e.id),
+    })
+    expect(targetsOf({ kind: 'port', id: 'infra.framework#body' }, view).nodes).toEqual(['infra.framework'])
+    expect(targetsOf({ kind: 'file', id: 'src/a.ts' }, view)).toEqual({ nodes: [], edges: [] })
+  })
+
+  it('stepHover：一步写它的关系；没有关系的帧不悬停', () => {
+    const plan = {
+      frames: new Map([
+        ['f1', { relation: 'r1' }],
+        ['f2', {}],
+      ]),
+    }
+    expect(stepHover(plan, 'f1')).toEqual({ kind: 'relation', id: 'r1' })
+    expect(stepHover(plan, 'f2')).toBeNull()
+    expect(stepHover(null, 'f1')).toBeNull()
   })
 })

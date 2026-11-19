@@ -37,21 +37,29 @@ export function parsePort(id: string): PortRef | null {
   return null
 }
 
-/** 视图节点 ID 对应的模型实体 ID（边界节点去掉前缀） */
-const entityOfNode = (nodeId: string) => (nodeId.startsWith('boundary:') ? nodeId.slice('boundary:'.length) : nodeId)
+/** V18：矩阵本体一行的端点（1-7b）——`body:<父模块 ID>` */
+export const bodyNodeKey = (parentId: string) => `body:${parentId}`
 
-/** V18：一个视图节点 ID 在模型里是否可能存在（模块、参与者、根、层的带 `s:`）；只按模型判，视图里在不在由 pairInView 判 */
+/** 视图节点 ID 对应的模型实体 ID（边界节点、本体端点去掉前缀） */
+const entityOfNode = (nodeId: string) =>
+  nodeId.startsWith('boundary:') ? nodeId.slice('boundary:'.length) : nodeId.startsWith('body:') ? nodeId.slice('body:'.length) : nodeId
+
+/** V18：一个视图节点 ID 在模型里是否可能存在（模块、参与者、根、层的带 `s:`、本体 `body:<模块>`）；只按模型判，视图里在不在由 pairInView 判 */
 export function nodeIdExists(index: ModelIndex, nodeId: string): boolean {
   const id = entityOfNode(nodeId)
   return index.modules.has(id) || index.actors.has(id) || id === index.rootId || id.startsWith('s:') || id.startsWith('more:')
 }
 
-/** V18：束的两端都是这个视图里的节点 */
-export function pairInView(view: LevelView, id: string): boolean {
+/**
+ * V18：束的两端都是这个视图能指到的东西——视图节点；矩阵模块粒度下折在「+N」或带里的模块（`view.alias` 的键，D-01）；
+ * 本层的本体 `body:<当前父模块>`（1-7b，矩阵本体一行）；给了 index 时另认本层子树里任一深度的模块（分层总览单成员带下的子模块）
+ */
+export function pairInView(view: LevelView, id: string, index?: ModelIndex): boolean {
   const ends = pairEnds(id)
   if (!ends) return false
   const ids = new Set(view.nodes.map(n => n.id))
-  return ends.every(e => ids.has(e))
+  const inSubtree = (e: string) => !!index && index.modules.has(e) && (index.pathOf.get(e) ?? []).includes(view.parentId)
+  return ends.every(e => ids.has(e) || (view.alias && e in view.alias) || e === bodyNodeKey(view.parentId) || inSubtree(e))
 }
 
 const allEdges = (view: LevelView): ViewEdge[] => [...view.edges, ...(view.coreEdges ?? []), ...(view.shelfEdges ?? [])]
@@ -91,8 +99,11 @@ export function targetsOf(sel: Selection, view: LevelView): { nodes: string[]; e
       const ends = pairEnds(sel.id)
       if (!ends) return none
       const ids = new Set(view.nodes.map(n => n.id))
-      const hit = allEdges(view).filter(e => e.from === ends[0] && e.to === ends[1])
-      return { nodes: ends.filter(e => ids.has(e)), edges: hit.map(e => e.id) }
+      // 折叠的模块（alias）换成画它的那个视图节点；本体端点没有节点
+      const at = (e: string) => (ids.has(e) ? e : (view.alias?.[e] ?? null))
+      const [a, b] = ends.map(at)
+      const hit = a && b ? allEdges(view).filter(e => e.from === a && e.to === b) : []
+      return { nodes: [a, b].filter((x): x is string => !!x && ids.has(x)), edges: hit.map(e => e.id) }
     }
     case 'dep': {
       const ends = sel.id.split('->')

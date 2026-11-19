@@ -97,7 +97,7 @@ export function restore(state: ViewState, ctx: TransitionContext, query: Query):
 function pairOk(ctx: TransitionContext, sel: Selection | null, level: string): boolean {
   if (sel?.kind !== 'pair') return true
   const v = ctx.levelView
-  return !v || v.parentId !== level || pairInView(v, sel.id)
+  return !v || v.parentId !== level || pairInView(v, sel.id, ctx.index)
 }
 
 function restorePlayback(state: ViewState, ctx: TransitionContext, query: Query): PlaybackState | null {

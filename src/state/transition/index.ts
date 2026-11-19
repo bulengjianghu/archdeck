@@ -16,7 +16,7 @@ export { encodeSelection, decodeSelection, encodeView, sameQuery, decodeLens } f
 export { viewpointOf, subjectOf, selectedOf, emphasisOf } from './selected'
 export { leaveGuard, isEditing } from './edit'
 export { mapSelection, withLens, lensOf, lensAvailability, legacyModeOf, LENS_REASON_SKETCH, LENS_REASON_NO_FACTS } from './lens'
-export { targetsOf, pairKey, pairEnds, pairInView, bodyPortKey, sourcePortKey, parsePort, portOwner, stepHover, type PortRef } from './targets'
+export { targetsOf, pairKey, pairEnds, pairInView, bodyNodeKey, bodyPortKey, sourcePortKey, parsePort, portOwner, stepHover, type PortRef } from './targets'
 export * from './workspace'
 // 编辑会话规则（sketch-editor2 血缘 l1：EditSession 的类型与纯转移、AI 回合与三种撤回）
 export * from './session'
