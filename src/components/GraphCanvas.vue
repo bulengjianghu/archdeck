@@ -576,11 +576,12 @@ watch(
 const foldHint = computed(() => (!desk.playing.value ? (desk.positioned.value?.view.foldHint ?? 0) : 0))
 /** L29、K21③：按依赖分层的提示——本层没有依赖（拆分信号）、大环照样分层；回放不给 */
 const tierHints = computed(() => desk.facts.tierHints.value)
-/** L43③、L63（ADR-0086）：线的预算提示（常显关系束 X / 15 · 可在矩阵查到的未画 N 条），画布下沿一行；草图编辑态与回放不给 */
-const lineBudget = computed(() => (traceable.value ? desk.facts.lineBudget.value : null))
+/** L43③、L63（ADR-0086）：线的预算提示（常显关系束 X / 15 · 可在矩阵查到的未画 N 条），画布下沿一行；回放不给 */
+// 1-1（线 H，ADR-0089）：预算提示与「+N 条未画」不是开关留痕——草图里照样有（规则同浏览，Q9 已在数据里）
+const lineBudget = computed(() => (desk.playing.value ? null : desk.facts.lineBudget.value))
 
 // ── 线 F（ADR-0086）：「+N 条未画」（L61）——右上角胶囊；单击发 locate 打开矩阵并定位全部，同时列出各对，单击一对只定位它 ──
-const undrawn = computed(() => (traceable.value ? desk.facts.undrawn.value : null))
+const undrawn = computed(() => (desk.playing.value ? null : desk.facts.undrawn.value))
 const undrawnOpen = ref(false)
 watch(desk.levelVersion, () => (undrawnOpen.value = false))
 const nameOf = (id: string) => desk.index.value?.modules.get(id)?.name ?? id

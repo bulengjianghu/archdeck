@@ -57,6 +57,7 @@ async function dragOver(page: Page, from: string, to: string) {
 
 test.describe('A1 浏览与刚复制的草图逐项一致', () => {
   for (const c of [
+    // 1-1：位置、行、「+N 条未画」、预算提示逐项相同
     { name: 'DeskState（声明了分层）', project: 'h5p-arch-desk', level: 'state.desk', design: 'zz-e2e-h-a1', ready: null },
     // 依赖深度的行要等代码事实（h5player 的源码解析较重）：浏览侧等到深度层带画出来
     {
@@ -75,6 +76,15 @@ test.describe('A1 浏览与刚复制的草图逐项一致', () => {
       await expect(page.locator('.canvas-head button[data-lens="contrast"]')).toBeEnabled({ timeout: LOAD_BUDGET })
       if (c.ready) await expect(page.locator(c.ready).first()).toBeAttached({ timeout: 60_000 })
       const browse = await settled(page)
+      // 1-1、L61、L63：「+N 条未画」与画布下沿的预算提示两边逐字相同（草图里总画的被改动关系计入常显，Q9；刚复制时没有）
+      const counts = () =>
+        Promise.all(
+          [page.getByTestId('undrawn-pill'), page.getByTestId('line-budget')].map(async l =>
+            (await l.count()) ? (await l.first().textContent())?.trim() : null,
+          ),
+        )
+      const browseCounts = await counts()
+      expect(browseCounts[1]).toBeTruthy()
       const { restore } = await sketchOn(page, c.design, { project: c.project, mount: c.level })
       try {
         await expect
@@ -87,6 +97,7 @@ test.describe('A1 浏览与刚复制的草图逐项一致', () => {
               .map(k => [k, browse[k], now[k]])
             throw new Error(`${(e as Error).message.slice(0, 80)}\nDIFF ${JSON.stringify(diff)}`)
           })
+        await expect.poll(counts, { timeout: LOAD_BUDGET }).toEqual(browseCounts)
       } finally {
         await restore()
       }

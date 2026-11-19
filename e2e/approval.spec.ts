@@ -53,14 +53,12 @@ async function confirmAccept(page: Page) {
 }
 /** LY-17：「改动」在视图区下组（原侧栏「改动」页） */
 const openChanges = (page: Page) => openChangesTab(page)
-const shown = (page: Page) =>
+/** 画布上节点的位置（Vue Flow 节点的 transform；X56：草图就是浏览的画布，位置由引擎排） */
+const shown = (page: Page): Promise<Record<string, string>> =>
   page.evaluate(() => {
-    const sc = (
-      globalThis as unknown as {
-        __desk: { edit: { scene: { value: { nodes: { id: string; position: { x: number; y: number }; data: { kind: string } }[] } } } }
-      }
-    ).__desk.edit.scene.value
-    return Object.fromEntries(sc.nodes.filter(n => n.data.kind === 'module').map(n => [n.id, n.position]))
+    type El = { dataset: { id?: string }; style: { transform: string } }
+    const doc = (globalThis as unknown as { document: { querySelectorAll(q: string): ArrayLike<El> } }).document
+    return Object.fromEntries(Array.from(doc.querySelectorAll('.vue-flow__node')).map(n => [n.dataset.id ?? '', n.style.transform]))
   })
 
 test('用例 9：认可——总览列出全设计改动与影响面，确认后「已认可」、草图锁定；页签切任务模式（状态列、撤回灰、复制与导出）；拖框与对话的「改」被拒并提示「回到起草」；当前版本重新生成后自动重算', async ({
@@ -114,14 +112,18 @@ test('用例 9：认可——总览列出全设计改动与影响面，确认后
   // LY-17：认可后标签名变成「任务单」
   await expect(page.locator('[data-region="views"] .tab[data-doc="changes"]')).toContainText('任务单')
 
-  // 拖框被拒：位置不变，信息条提示「回到起草」
-  const before = (await shown(page))['state.transition.session']
+  // 拖框被拒（X57，ADR-0089）：认可锁定后拖起即给出原因（「回到起草」）、不产生改动项、节点不动
+  const before = await shown(page)
+  const items = await page.getByTestId('change-row').count()
   const b = (await graphNode(page, 'state.transition.session').locator('.name').boundingBox())!
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2)
   await page.mouse.down()
+  await expect(page.locator('.canvas .edit-layer .edit-refused-why')).toContainText('回到起草')
   await page.mouse.move(b.x + b.width / 2 + 60, b.y + b.height / 2 + 30, { steps: 8 })
   await page.mouse.up()
-  expect((await shown(page))['state.transition.session']).toEqual(before)
+  await expect(page.locator('.canvas .edit-layer')).toHaveAttribute('data-state', 'idle')
+  expect(await shown(page)).toEqual(before)
+  await expect(page.getByTestId('change-row')).toHaveCount(items)
   await expect(bar(page).locator('.dirty')).toHaveCount(0)
   // 对话只问（草图里没有模式切换，DL-72），提示「回到起草」
   await expect(dialogue(page).getByTestId('mode-pick')).toHaveCount(0)
