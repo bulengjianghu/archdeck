@@ -470,11 +470,13 @@ const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '�
           v-model="draft"
           rows="2"
           :placeholder="
-            mode === 'edit'
-              ? '说想法、提问或下指令——下指令就改图，提问只回答（「撤回 #3」也行；Enter 发送，可粘贴白板照片）'
-              : mode === 'ask'
-                ? '问这个系统…（Enter 发送，Shift+Enter 换行，可粘贴图片）'
-                : '说说这张图 / 这段讲法要怎么改…'
+            s.run.status === 'running'
+              ? 'AI 回合中…'
+              : mode === 'edit'
+                ? '说想法、提问或下指令——下指令就改图，提问只回答（「撤回 #3」也行；Enter 发送，可粘贴白板照片）'
+                : mode === 'ask'
+                  ? '问这个系统…（Enter 发送，Shift+Enter 换行，可粘贴图片）'
+                  : '说说这张图 / 这段讲法要怎么改…'
           "
           aria-label="对话输入"
           @keydown="onKey"

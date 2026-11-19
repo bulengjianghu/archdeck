@@ -181,6 +181,7 @@ export function createEdit(i: EditInputs) {
     reload: i.reload,
     codeFacts: () => i.codeFacts?.() ?? null,
     brief: () => i.brief?.(),
+    aiBusy: () => !!i.aiBusy?.(),
   })
   /** X50：提前生效（任务单「人来做」一组的动作，人点了才写） */
   const early = createEarly({ design: target?.kind === 'design' ? target.design : null, writer: i.writer, reload: i.reload })
@@ -377,10 +378,11 @@ export function createEdit(i: EditInputs) {
     lastSave: sync.last,
     serverIssues: sync.serverIssues,
     ...commands,
-    /** 放弃本次改动：编号表也回到文件里的样子 */
+    /** 放弃本次改动：编号表也回到文件里的样子（DL-101：被锁时不做，编号表也不动） */
     async discard() {
-      await commands.discard()
-      changes.reset()
+      const r = await commands.discard()
+      if (r.ok) changes.reset()
+      return r
     },
     changes,
     /** TK-1–TK-4：认可、回到起草、放弃与任务单 */

@@ -24,10 +24,13 @@ export type LeaveKind = 'exit' | 'switch'
  * 没有改动直接放行。返回 true 即可以离开（会话由调用方结束：退出时 exit，切换版本时项目视图随路由卸载）。
  */
 export async function confirmLeave(
-  e: Pick<EditGroup, 'canLeave' | 'designErrors' | 'save'>,
+  e: Pick<EditGroup, 'canLeave' | 'designErrors' | 'save'> & Partial<Pick<EditGroup, 'leaveRefusal'>>,
   kind: LeaveKind,
   report: (text: string) => void,
 ): Promise<boolean> {
+  // DL-101（ADR-0088）：AI 回合中不离开草图（先停止这一轮）
+  const why = e.leaveRefusal?.()
+  if (why) return (report(why), false)
   if (e.canLeave() === 'free') return true
   const a = await choose({
     title: kind === 'exit' ? '有未保存的改动，退出草图？' : '有未保存的改动，离开草图？',

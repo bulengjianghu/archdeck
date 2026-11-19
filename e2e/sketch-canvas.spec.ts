@@ -134,8 +134,8 @@ test('A10 拖动换带：Esc 不留痕；松手一条「换带 · 你」、撤�
         throw new Error(`${(e as Error).message.slice(0, 60)} DIAG notice=${JSON.stringify(notice)} state=${st} rows=${await rows(page).count()}`)
       })
     await expect(rows(page).first()).toContainText('路由同步：同步适配器 → 会话')
-    // 来源记最后修改人（线 I 的清单写「人」）
-    await expect(rows(page).first()).toContainText('人')
+    // 来源记最后修改人（清单写「你」/「AI」，需求 1-3「换带 · 你」，审核 G6）
+    await expect(rows(page).first()).toContainText('· 你')
     await expect(graphNode(page, 'state.desk.url-sync').getByTestId('edit-badge')).toHaveText('移')
     const sessionBand = (await graphNode(page, 's:state.desk/session').boundingBox())!
     const moved = await centerOf(page, 'state.desk.url-sync')

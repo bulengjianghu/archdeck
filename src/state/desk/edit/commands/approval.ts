@@ -38,7 +38,7 @@ import type { ModelWriter } from '../../ports'
 import type { EditSession } from '../../../transition'
 import type { EditDerivations } from '../derive'
 import type { ChangesGroup, NumberedItem } from './changes'
-import type { PayloadSketch } from './commands'
+import { AI_BUSY, type PayloadSketch } from './commands'
 
 export interface ApprovalInputs {
   /** X45：只读——编辑会话只在编辑操作里赋值 */
@@ -65,6 +65,8 @@ export interface ApprovalInputs {
   codeFacts?: () => LandingFacts | null
   /** DL-89：任务单实施约定的素材 */
   brief?: () => TaskBrief | undefined
+  /** DL-101（ADR-0088）：AI 回合中——认可、回到起草、放弃设计、归档都不做 */
+  aiBusy?: () => boolean
   /** DL-94：认可前检查单的拦法（acceptGate）——「认可」只看它；null = 全绿 */
   gate: () => string | null
 }
@@ -89,6 +91,7 @@ export function createApproval(i: ApprovalInputs) {
   const acceptBlocked = computed<string | null>(() => {
     const s = status.value
     if (!i.design || !s || !i.session.value) return '只有设计的草图能认可'
+    if (i.aiBusy?.()) return AI_BUSY
     const r = designTransition(s, 'accept', { saved: true, errors: 0, hints: 0 })
     return r.ok ? i.gate() : r.reason
   })
@@ -103,6 +106,7 @@ export function createApproval(i: ApprovalInputs) {
   async function act(action: 'accept' | 'withdraw' | 'abandon'): Promise<ApprovalOutcome> {
     const s = status.value
     if (!i.design || !s) return { ok: false, reason: '只有设计能改状态' }
+    if (i.aiBusy?.()) return { ok: false, reason: AI_BUSY }
     if (action === 'accept' && acceptBlocked.value) return { ok: false, reason: acceptBlocked.value }
     const t = designTransition(s, action)
     if (!t.ok) return { ok: false, reason: t.reason }
@@ -216,6 +220,7 @@ export function createApproval(i: ApprovalInputs) {
   })
   /** 「归档」此刻能不能点（不能时为原因） */
   const archiveBlocked = computed<string | null>(() => {
+    if (i.aiBusy?.()) return AI_BUSY
     if (status.value !== 'accepted') return '设计还没认可'
     const p = preview.value
     if (!p) return previewError.value ?? '正在核对棘轮…'
