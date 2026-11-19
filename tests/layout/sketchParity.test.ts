@@ -29,6 +29,7 @@ import {
 } from '../../src/model'
 import { toLayoutTiers } from '../../src/state/desk/browse/layoutLinks'
 import { designIndex, sketchTiers } from '../../src/state/desk/edit/derive'
+import { canvasIndex } from '../../src/model/intent/canvasIndex'
 import { begin } from '../../src/state/transition/session'
 import { frozenProject } from './clarity/frozen'
 import { readModelDir } from '../../vite/readModelDir'
@@ -38,20 +39,22 @@ import path from 'node:path'
 type Project = ReturnType<typeof frozenProject>
 
 /**
- * 载荷的两种口径：
- *   version —— 现行「草图作为版本」（DV-10，readSketchVersion）：当前版本的 system.yaml + intent/**，没有 modules/、actors.yaml；
- *   full    —— 参照：当前版本的全部文件（除 designs/）。它逐项一致，说明引擎、行、sketchTiers 两边已是同一套，差异只来自设计索引的范围。
+ * 草图一侧用哪个索引投影：
+ *   canvas —— 画布索引（X60，canvasIndex：当前版本作底 + 草图覆盖）：草图画布实际用的，**必须逐项一致**；
+ *   design —— 设计索引（DV-10 载荷：当前版本的 system.yaml + intent/**，经 designIndex）：校验、对比、改动清单用的；
+ *             它画出来与浏览不同（D1–D3，报告 59 第三节），留着作两套索引边界的证据。
  */
-type Payload = 'version' | 'full'
-const PAYLOADS: readonly Payload[] = ['version', 'full']
+type Mode = 'canvas' | 'design'
+const MODES: readonly Mode[] = ['canvas', 'design']
 
-/** 刚复制出的设计：挂载点 mount 的一张草图，经 designIndex 成为设计索引 */
-function freshDesign(project: string, current: ModelIndex, mount: string, mode: Payload): ModelIndex {
+/** 刚复制出的设计：挂载点 mount 的一张草图（seedFromBaseline），设计索引与画布索引 */
+function freshDesign(project: string, current: ModelIndex, mount: string, mode: Mode): ModelIndex {
   const { files } = readModelDir(path.join(FROZEN_MODEL_ROOT, project), FROZEN_MODEL_ROOT)
-  const payload: RawFile[] = files.filter(f => (mode === 'full' ? !f.path.startsWith('designs/') : f.path === 'system.yaml' || f.path.startsWith('intent/')))
+  const payload: RawFile[] = files.filter(f => f.path === 'system.yaml' || f.path.startsWith('intent/'))
   const def = seedFromBaseline(mount, current, { id: 'parity' })
   const s = begin({ kind: 'design', design: 'parity' }, 'parity', { [mount]: { file: `sketches/${mount}.yaml`, hash: '', def } })
-  return designIndex(payload, s, current)
+  const design = designIndex(payload, s, current)
+  return mode === 'design' ? design : canvasIndex(current, design, s.doc.sketches).index
 }
 
 /** 画布下沿的预算提示（主张态，同 facts.ts lineBudget 的口径） */
@@ -135,15 +138,13 @@ const LEVELS: Level[] = [
 ]
 
 /**
- * 已知差异（第一段实测，2026-11-19，主线 2ef13c62 + 本线；第二段收掉）：层 → 不一致的方面。
- * 键为「载荷口径:层」；每一项的原因写在报告 59 第三节。D1–D3 出自现行设计载荷的范围；全量载荷下只剩 D4（未画的次序）。
+ * 已知差异：键为「口径:层」，值为不一致的方面。只有设计索引口径有（D1 范围外的关系、D2 孙模块之间的关系、D3 参与者，报告 59 第三节）；
+ * 画布索引口径必须为空——1-1 验收。列出的项也要真的不一致（防止清单过期）。
  */
 const KNOWN: Readonly<Record<string, readonly Aspect[]>> = {
-  'version:DeskState（声明了分层、非根）': ['nodes', 'boxes', 'edges', 'chips', 'budget', 'frames'],
-  'version:根层': ['nodes', 'boxes', 'edges', 'chips', 'budget', 'frames'],
-  'version:呈现层（根的子模块，画在根草图里）': ['nodes', 'boxes', 'edges', 'chips', 'budget', 'undrawn', 'frames'],
-  // D4：未画的次序 = 关系的声明顺序，设计索引里草图先于 modules/ 加载，次序变了（集合相同）
-  'full:呈现层（根的子模块，画在根草图里）': ['undrawn'],
+  'design:DeskState（声明了分层、非根）': ['nodes', 'boxes', 'edges', 'chips', 'budget', 'frames'],
+  'design:根层': ['nodes', 'boxes', 'edges', 'chips', 'budget', 'frames'],
+  'design:呈现层（根的子模块，画在根草图里）': ['nodes', 'boxes', 'edges', 'chips', 'budget', 'undrawn', 'frames'],
 }
 
 const projects = new Map<string, Project>()
@@ -163,7 +164,7 @@ beforeAll(async () => {
     const parent = l.project === 'h5player' ? depthLevel(p) : l.parent(cur)
     const mount = l.project === 'h5player' ? parent : l.mount(cur)
     const browse = await side(cur, parent, v => toLayoutTiers(p.report ? levelTiers(cur, v, p.report) : null))
-    for (const mode of PAYLOADS) {
+    for (const mode of MODES) {
       try {
         const design = freshDesign(l.project, cur, mount, mode)
         const sketchParent = parent === cur.rootId ? design.rootId : parent
@@ -181,15 +182,15 @@ describe('两边一致：浏览当前版本 = 草图里刚复制出的设计（1
     const p = projects.get('h5player')!
     expect(p.report).toBeTruthy()
     expect(depthLevel(p)).toBeTruthy()
-    const r = results.get(`version:${LEVELS[0].name}`)
+    const r = results.get(`canvas:${LEVELS[0].name}`)
     expect(r).not.toBeInstanceOf(Error)
     if (r && !(r instanceof Error)) expect(r.browse.view.mode).toBe('layered')
   })
 
-  for (const mode of PAYLOADS)
+  for (const mode of MODES)
     for (const l of LEVELS) {
       const key = `${mode}:${l.name}`
-      describe(`${mode === 'version' ? '现行设计载荷' : '参照：全量载荷'} · ${l.name}`, () => {
+      describe(`${mode === 'canvas' ? '画布索引' : '设计索引（对照）'} · ${l.name}`, () => {
         it('草图侧能投影出这一层', () => {
           const r = results.get(key)
           expect(r instanceof Error ? r.message : 'ok').toBe('ok')
@@ -227,7 +228,7 @@ describe('sketchTiers（C1「草图的行」，Q3）', () => {
     )
     if (!r.ok) throw new Error(r.reason)
     const s = begin({ kind: 'design', design: 'parity' }, 'parity', { [mount]: { file: `sketches/${mount}.yaml`, hash: '', def: r.design[mount] } })
-    const idx = designIndex(payload, s, cur)
+    const idx = canvasIndex(cur, designIndex(payload, s, cur), s.doc.sketches).index
     const view = projectLevel(idx, mount)
     const t = sketchTiers(cur, p.report, view)!
     expect(t.tier[`${mount}.brand-new`]).toBeUndefined()
@@ -236,6 +237,8 @@ describe('sketchTiers（C1「草图的行」，Q3）', () => {
     expect(rows.at(-1)).toMatchObject({ kind: 'unstratified', label: '未归层', draggable: false })
     expect(rows.at(-1)!.members).toContain(`${mount}.brand-new`)
     const browse = rowsFor(projectLevel(cur, mount), toLayoutTiers(levelTiers(cur, projectLevel(cur, mount), p.report!)))
+    // 议 9：层带底色沿用当前版本同一层的判定
+    expect(t.banded).toBe(toLayoutTiers(levelTiers(cur, projectLevel(cur, mount), p.report!))!.banded)
     expect(rows.slice(0, browse.length).map(x => [x.id, x.members.filter(m => m !== `${mount}.brand-new`)])).toEqual(browse.map(x => [x.id, x.members]))
   })
 
