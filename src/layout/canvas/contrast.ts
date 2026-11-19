@@ -30,6 +30,11 @@ export interface EdgeContrast {
   undescribed: number
   /** 这条线所在的「处」（pair 键 `<from>=><to>`）；不是差异所在为 null */
   place: string | null
+  /**
+   * 计数口径（与 levelContrast 同）：同一条关系同时在视图边与核心跨层 / 共用件边上时只算在第一条上（视图边优先）。
+   * 上面的 none / partial / unjudged 是这条线画出来的样子与标签用的（线上全部关系），合计要用这里的
+   */
+  own: { none: number; partial: number; unjudged: number }
 }
 
 /** 一条要画的依赖差异线（同方向没有交互线的） */
@@ -116,13 +121,16 @@ export function contrastLines(
   // 交互线
   const edges = new Map<string, EdgeContrast>()
   const claimPairs = new Set<string>()
+  const counted = new Set<string>()
   for (const e of [...view.edges, ...(view.shelfEdges ?? []), ...(view.coreEdges ?? [])]) {
     if (edges.has(e.id)) continue
     const pair = `${e.from}=>${e.to}`
     // 同一对节点按种类有几条视图边（L5）时，依赖的差异只挂在第一条上（计数不重复）
     const first = !claimPairs.has(pair)
     claimPairs.add(pair)
-    edges.set(e.id, edgeContrast(e, contrast, first ? byPair.get(pair) : undefined, places.has(pair) ? pair : null))
+    const own = e.relationIds.filter(id => !counted.has(id))
+    for (const id of own) counted.add(id)
+    edges.set(e.id, edgeContrast(e, contrast, first ? byPair.get(pair) : undefined, places.has(pair) ? pair : null, own))
   }
 
   // 依赖线：同方向没有交互线的差异对
@@ -179,7 +187,9 @@ function edgeContrast(
   contrast: LevelContrast,
   dep: { violations: number; known: number; undescribed: number } | undefined,
   place: string | null,
+  own: readonly string[],
 ): EdgeContrast {
+  const verdictOf = (id: string) => contrast.claims.get(id)?.verdict
   let none = 0
   let partial = 0
   let unjudged = 0
@@ -208,6 +218,11 @@ function edgeContrast(
     knownViolations: dep?.known ?? 0,
     undescribed: dep?.undescribed ?? 0,
     place,
+    own: {
+      none: own.filter(id => verdictOf(id) === 'none').length,
+      partial: own.filter(id => verdictOf(id) === 'partial').length,
+      unjudged: own.filter(id => verdictOf(id) === 'unjudged').length,
+    },
   }
 }
 

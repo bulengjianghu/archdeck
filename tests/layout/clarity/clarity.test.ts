@@ -198,6 +198,16 @@ const FACT: Record<(typeof PROJECTS)[number], Counts> = {
   'media-web-player': { overlap: 4, arrows: 0, crossNode: 2, labels: 2, hug: 4, onFrame: 0 },
 }
 
+/**
+ * 线 G（ADR-0087）只新增的一组：对照态静息的常显线（canvas/contrast.ts 的同一份线集合；交互线换成对照的标签文字，框外只画有新违规的，
+ * 同方向没有交互的依赖差异线另行走线）。录于 2026-11-19（round26/g），不改上面 A 定的数。
+ */
+const CONTRAST: Record<(typeof PROJECTS)[number], Counts> = {
+  'h5p-arch-desk': { overlap: 7, arrows: 0, crossNode: 0, labels: 2, hug: 12, onFrame: 0 },
+  h5player: { overlap: 1, arrows: 0, crossNode: 0, labels: 14, hug: 1, onFrame: 0 },
+  'media-web-player': { overlap: 1, arrows: 0, crossNode: 1, labels: 0, hug: 1, onFrame: 0 },
+}
+
 describe('L30、L54 计数回归（冻结的夹具，只降不升）', () => {
   for (const [facts, limits] of [
     [true, CLAIM],
@@ -212,6 +222,11 @@ describe('L30、L54 计数回归（冻结的夹具，只降不升）', () => {
     it(`${p}：事实`, async () => {
       const { total } = await checkProject(p, { perspective: 'structure' })
       for (const k of KINDS) expect({ kind: k, count: total[k] }).toEqual({ kind: k, count: Math.min(total[k], FACT[p][k]) })
+    }, 180000)
+  for (const p of PROJECTS)
+    it(`${p}：对照（线 G）`, async () => {
+      const { total } = await checkProject(p, { perspective: 'contrast' })
+      for (const k of KINDS) expect({ kind: k, count: total[k] }).toEqual({ kind: k, count: Math.min(total[k], CONTRAST[p][k]) })
     }, 180000)
 })
 

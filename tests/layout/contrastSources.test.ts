@@ -1,0 +1,94 @@
+/**
+ * 1-5「线、表、详情、页头同一份数据」、验收 A3（线 G，ADR-0087）：同一个 LevelContrast（架构台自己的真实判定，冻结快照）喂四处——
+ * 画布的线集合（canvas/contrast.ts contrastLines）、页头计数（counts）、核对的处清单（panel/contrastRows.ts）、矩阵投影（model/matrix.ts）——
+ * 各处的计数与判定逐项相等。另含逐处导航（places.ts）与承载链和面板一致（A4）、未解释依赖反查零命中（A5）。
+ */
+import { describe, expect, it } from 'vitest'
+import { matrixProjection, projectLevel, type LevelContrast } from '@/model'
+import { levelContrast } from '@/model'
+import { contrastLines } from '../../src/layout/canvas/contrast'
+import { contrastRows } from '../../src/components/panel/contrastRows'
+import { placeCursor, stepMember, stepPlace } from '../../src/state/desk/browse/places'
+import { frozenSelf } from '../model/governance/contrastFrozen'
+
+const LEVELS = ['state.desk', 'state', 'present', 'model']
+
+function setup(level: string) {
+  const s = frozenSelf()
+  const view = projectLevel(s.index, level)
+  const c = levelContrast(s.index, view, s.report, s.carriers, s.report.baseline)
+  return { s, view, c }
+}
+
+const sum = <T>(xs: Iterable<T>, f: (x: T) => number) => [...xs].reduce((n, x) => n + f(x), 0)
+
+describe('四处同源（C5、1-5、A3）：画布、页头、核对、矩阵读同一个 LevelContrast', () => {
+  for (const level of LEVELS)
+    it(`${level}：各处的条数与处逐项相等`, () => {
+      const { s, view, c } = setup(level)
+      // ① 画布：交互线（视图边）上的无承载 / 缺段、交互线与依赖差异线上的违规 / 未解释
+      const lines = contrastLines(s.index, view, c, s.report)
+      // 同一条关系在视图边与核心跨层边上都出现时只算一次（own，同 levelContrast 的口径）
+      expect(sum(lines.edges.values(), e => e.own.none)).toBe(c.counts.none)
+      expect(sum(lines.edges.values(), e => e.own.partial)).toBe(c.counts.partial)
+      expect(sum(lines.edges.values(), e => e.own.unjudged)).toBe(c.counts.unjudged)
+      expect(sum(lines.edges.values(), e => e.violations) + sum(lines.deps, d => d.violations)).toBe(c.counts.violations)
+      expect(sum(lines.edges.values(), e => e.knownViolations) + sum(lines.deps, d => d.knownViolations)).toBe(c.counts.knownViolations)
+      expect(sum(lines.edges.values(), e => e.undescribed) + sum(lines.deps, d => d.undescribed)).toBe(c.counts.undescribed)
+      // 画布上标了「处」的线 = 页头的处
+      const drawnPlaces = new Set([...[...lines.edges.values()].flatMap(e => (e.place ? [e.place] : [])), ...lines.deps.map(d => d.place)])
+      expect([...drawnPlaces].sort()).toEqual(c.places.map(p => p.key).sort())
+      // ② 页头：未证实 = 无承载 + 缺段；处数 = places
+      expect(c.counts.unproven).toBe(c.counts.none + c.counts.partial)
+      expect(c.counts.places).toBe(c.places.length)
+      // ③ 核对：处清单与页头同数、同序；交互成员的无承载 / 缺段合计 = 页头
+      const rows = contrastRows(c)
+      expect(rows.map(r => r.key)).toEqual(c.places.map(p => p.key))
+      expect(sum(rows, r => r.none)).toBe(c.counts.none)
+      expect(sum(rows, r => r.partial)).toBe(c.counts.partial)
+      // ④ 矩阵（D）：对照态格里的交互差异合计 = 页头
+      const m = matrixProjection(s.index, view, 'contrast', 'module', c, s.report)
+      const cells = [...m.cells.values()]
+      expect(sum(cells, x => x.diff?.none ?? 0)).toBe(c.counts.none)
+      expect(sum(cells, x => x.diff?.partial ?? 0)).toBe(c.counts.partial)
+    })
+})
+
+describe('V24 逐处导航（places.ts）：停在一处选中 b:，当前成员选中 r: / d:；先过新的', () => {
+  const { c } = setup('state.desk')
+  it('不在任何一处时下一处 = 第 1 处；首尾循环；成员按处内次序', () => {
+    expect(c.places.length).toBeGreaterThan(1)
+    const first = stepPlace(c, null, 1)
+    expect(first).toEqual({ kind: 'pair', id: c.places[0].key })
+    expect(placeCursor(c, first)).toEqual({ place: 0, member: null, total: c.places.length })
+    expect(stepPlace(c, first, -1)).toEqual({ kind: 'pair', id: c.places[c.places.length - 1].key })
+    const m = stepMember(c, first, 1)!
+    const m0 = c.places[0].members[0]
+    expect(m).toEqual({ kind: m0.kind === 'relation' ? 'relation' : 'dep', id: m0.id })
+    expect(placeCursor(c, m)).toMatchObject({ place: 0, member: 0 })
+    // 从成员上「下一处」走到第 2 处
+    expect(stepPlace(c, m, 1)).toEqual({ kind: 'pair', id: c.places[1].key })
+  })
+  it('已登记的处排在新的之后（K29，裁决 46③）', () => {
+    const known = (x: LevelContrast['places'][number]) => x.known
+    const firstKnown = c.places.findIndex(known)
+    if (firstKnown >= 0) expect(c.places.slice(firstKnown).every(known)).toBe(true)
+  })
+})
+
+describe('A4、A5：承载链与面板同一份判定；未解释的依赖反查零命中', () => {
+  it('承载链命中（K20）与承载的段一致：每条依赖的 carries 里的交互，其承载链都有一段落在这条依赖上', () => {
+    const { s, c } = setup('state.desk')
+    for (const [key, d] of c.deps)
+      for (const r of d.carries) expect(s.carriers.get(r)!.segments.some(seg => seg.edge && `${seg.edge.fromModule}->${seg.edge.toModule}` === key)).toBe(true)
+  })
+  it('未解释的依赖：承载链命中 0 条（没有交互亮起），也没有覆盖关系', () => {
+    const { c } = setup('state.desk')
+    const undescribed = [...c.deps.values()].filter(d => d.undescribed)
+    expect(undescribed.length).toBeGreaterThan(0)
+    for (const d of undescribed) {
+      expect(d.carries).toEqual([])
+      expect(d.covers).toEqual([])
+    }
+  })
+})

@@ -25,6 +25,10 @@ import {
   projectLevel,
   structureView,
   type ClarityCounts,
+  type Carrier,
+  carriersOf,
+  entryResolver,
+  levelContrast,
   type GovernanceReport,
   type LevelView,
   type ModelIndex,
@@ -48,6 +52,7 @@ import {
 } from '../../../src/layout/layout'
 import { routeMidpoint } from '../../../src/layout/canvas'
 import { bundleItem, depLabel, routeToPoint } from '../../../src/layout/canvas/structure'
+import { contrastLines, contrastSegments, depLineSegments, segmentsText } from '../../../src/layout/canvas/contrast'
 import { composePill, pillWidth } from '../../../src/layout/labels'
 import { mechTags } from '../../../src/layout/routes'
 import { readModelDir } from '../../../vite/readModelDir'
@@ -65,6 +70,8 @@ export interface Project {
   index: ModelIndex
   /** 代码事实；源码读不到时为 null（布局退回只按交互边与允许边） */
   report: GovernanceReport | null
+  /** K5d：承载判定（对照态的场景用，线 G 新增，ADR-0087）；没有代码事实时不给 */
+  carriers?: Map<string, Carrier>
 }
 
 const PACKAGE_ROOT = path.resolve(__dirname, '../../..')
@@ -84,7 +91,7 @@ export function loadProject(id: string, from: ProjectSource = {}): Project {
   if (!tree || tree.status !== 'local') return { index, report: null }
   const own = assignFiles(index, tree.files, index.model.sourceIgnore)
   const report = governanceReport(index, own, tree, readCodeDeps(tree.root, tree.files, tree.packages), readBaseline(governanceDir(modelRoot, id)))
-  return { index, report }
+  return { index, report, carriers: carriersOf(index, report, { entryOf: entryResolver(index, own, tree), own }) }
 }
 
 /** 有子模块的全部层次（含根），按路径排序 */
@@ -205,8 +212,10 @@ function structureLines(
   })
 }
 
-/** perspective：interaction 为交互视角的线（缺省）；structure 为结构视角的束（只在有代码事实时，否则为 null） */
-export async function checkLevel(project: Project, level: string, perspective: 'interaction' | 'structure' = 'interaction'): Promise<LevelResult | null> {
+/** 量哪一态的常显线：interaction = 主张态（缺省）；structure = 事实态的束；contrast = 对照态（线 G 新增，ADR-0087）。后两者只在有代码事实时，否则为 null */
+export type Perspective = 'interaction' | 'structure' | 'contrast'
+
+export async function checkLevel(project: Project, level: string, perspective: Perspective = 'interaction'): Promise<LevelResult | null> {
   const scenes = await levelScenes(project, level, perspective)
   if (!scenes) return null
   const findings = scenes.flatMap(check)
@@ -214,12 +223,12 @@ export async function checkLevel(project: Project, level: string, perspective: '
 }
 
 /** 第十四轮：静息态常显的线（场景的第一组）；不适用时为 null */
-export async function restLines(project: Project, level: string, perspective: 'interaction' | 'structure'): Promise<readonly CheckLine[] | null> {
+export async function restLines(project: Project, level: string, perspective: Perspective): Promise<readonly CheckLine[] | null> {
   const scenes = await levelScenes(project, level, perspective)
   return scenes ? (scenes[0]?.lines ?? []) : null
 }
 
-async function levelScenes({ index, report }: Project, level: string, perspective: 'interaction' | 'structure'): Promise<Scene[] | null> {
+async function levelScenes({ index, report, carriers }: Project, level: string, perspective: Perspective): Promise<Scene[] | null> {
   let view: LevelView
   try {
     view = projectLevel(index, level)
@@ -236,7 +245,10 @@ async function levelScenes({ index, report }: Project, level: string, perspectiv
   const ups = view.mode === 'layered' ? layerUpward(index, view) : report ? (levelTiers(index, view, report)?.upward ?? []) : []
   const up = new Map(ups.filter(u => !u.inversion).map(u => [u.edge, u.relations] as const))
   const scenes: Scene[] = []
-  if (perspective === 'structure') {
+  if (perspective === 'contrast') {
+    if (!report || !carriers) return null
+    scenes.push({ lines: contrastSceneLines(index, view, pv, report, carriers, up), obstacles, frames, anchors })
+  } else if (perspective === 'structure') {
     if (!sv.facts || !report) return null
     scenes.push({ lines: structureLines(index, view, sv, report, pv), obstacles, frames, anchors })
   } else if (view.mode === 'layered') {
@@ -285,10 +297,102 @@ async function levelScenes({ index, report }: Project, level: string, perspectiv
   return scenes
 }
 
+/**
+ * 线 G（ADR-0087）新增：对照态静息的常显线——与画布同一份线集合（canvas/contrast.ts contrastLines）：交互线（内部边、参与者的线、分层总览的层间边）
+ * 标签换成对照的文字；一端是框外芯片的只画有新违规的；同方向没有交互的依赖差异线另行走线（routeOverlay，框外的与框外边一起分轨）。
+ * 芯片上的聚合标签与选中才出现的承载链、反查不在静息画面里，不量。
+ */
+function contrastSceneLines(
+  index: ModelIndex,
+  view: LevelView,
+  pv: PositionedView,
+  report: GovernanceReport,
+  carriers: Map<string, Carrier>,
+  up: ReadonlyMap<string, readonly string[]>,
+): CheckLine[] {
+  const c = levelContrast(index, view, report, carriers, report.baseline)
+  const lines = contrastLines(index, view, c, report)
+  const fresh = (id: string) => {
+    const x = lines.edges.get(id)
+    return !!x && x.violations > x.knownViolations
+  }
+  const isActor = (id: string) => view.nodes.some(n => n.id === id && n.role === 'actor')
+  const labelOf = (e: ViewEdge) => {
+    const x = lines.edges.get(e.id)
+    const ups = up.get(e.id)?.filter(id => e.relationIds.includes(id)) ?? []
+    const tones = x ? contrastSegments(x, edgeLabel(e)) : []
+    if (ups.length) tones.push({ text: '向上', tone: 'up' })
+    return segmentsText(tones)
+  }
+  const line = (e: ViewEdge, r: EdgeRoute, id = e.id): CheckLine => {
+    const text = labelOf(e)
+    const at = r.label ?? routeMidpoint(r)
+    return { id, points: r.points, ...(r.curve ? { curve: r.curve } : {}), ...(text ? { label: { at, text, w: labelWidth(text) } } : {}), ends: [e.from, e.to] }
+  }
+  const out: CheckLine[] = []
+  const outside: ViewEdge[] = []
+  for (const e of view.edges) {
+    const r = pv.edges.get(e.id)
+    if (view.mode === 'layered') {
+      if (r) out.push(line(e, r))
+    } else if (!isOutsideEdge(view, e)) {
+      if (r) out.push(line(e, r))
+    } else if ([e.from, e.to].some(isActor) || fresh(e.id)) outside.push(e)
+  }
+  const isOut = (d: { from: string; to: string }) => d.from.startsWith('boundary:') || d.to.startsWith('boundary:')
+  const shownDeps = lines.deps.filter(
+    d => !isOut(d) || ((!d.from.startsWith('boundary:') || !d.to.startsWith('boundary:')) && d.violations > d.knownViolations),
+  )
+  const size = (d: (typeof shownDeps)[number]) => ({ w: labelWidth(segmentsText(depLineSegments(d))), h: 16 })
+  const inner = routeOverlay(
+    pv,
+    shownDeps.filter(d => !isOut(d)).map(d => ({ id: d.id, from: d.from, to: d.to, label: size(d) })),
+  )
+  const outerDeps = shownDeps.filter(isOut)
+  const sizes = new Map(outerDeps.map(d => [d.id, size(d)] as const))
+  const routed =
+    view.mode === 'layered'
+      ? new Map<string, EdgeRoute>()
+      : outsideRoutes(
+          pv,
+          [
+            ...outside,
+            ...outerDeps.map(d => ({
+              id: d.id,
+              kind: 'direct' as const,
+              from: d.from,
+              to: d.to,
+              type: 'calls' as const,
+              relationIds: [],
+              mode: 'sync' as const,
+            })),
+          ],
+          sizes,
+          inner.size ? inner : undefined,
+        )
+  for (const e of outside) {
+    const r = routed.get(e.id)
+    if (r) out.push(line(e, r))
+  }
+  for (const d of shownDeps) {
+    const r = routed.get(d.id) ?? inner.get(d.id)
+    if (!r) continue
+    const text = segmentsText(depLineSegments(d))
+    out.push({
+      id: d.id,
+      points: r.points,
+      ...(r.curve ? { curve: r.curve } : {}),
+      label: { at: r.label ?? routeMidpoint(r), text, w: labelWidth(text) },
+      ends: [d.from, d.to],
+    })
+  }
+  return out
+}
+
 /** facts 为 false 时按没有代码事实的布局量（设计版本、提交版本：只按交互边与允许边，不分层） */
 export async function checkProject(
   id: string | Project,
-  opts: { facts?: boolean; perspective?: 'interaction' | 'structure' } & ProjectSource = {},
+  opts: { facts?: boolean; perspective?: Perspective } & ProjectSource = {},
 ): Promise<{ levels: LevelResult[]; total: Counts }> {
   const loaded = typeof id === 'string' ? loadProject(id, opts) : id
   const project = opts.facts === false ? { ...loaded, report: null } : loaded
