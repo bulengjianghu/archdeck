@@ -130,6 +130,11 @@ export function createChanges(i: ChangesInputs) {
   const roundChanges = computed<ChangeRef[]>(() => pendingRefs(table.value))
   /** DL-99：清单顶「本回合 N · 全部 M」：全部 = 还在的改动项 */
   const tally = computed(() => ({ round: roundChanges.value.length, all: items.value.length }))
+  /**
+   * DL-99（原型 10 号④）：拖动换带中、还没松手的待定项——线 H 的拖动手势在目标带上时写、离开或松手 / Esc 时清；
+   * 清单顶上多一行「你拖的 · 松手后加入」，顶部「本回合 N 待定 · 全部 M + 1」。只在会话里，不进编号表。
+   */
+  const dragDraft = shallowRef<{ module: string; name: string; from: string; to: string } | null>(null)
   /** DL-98：最近一次交给 AI 的时间（AI 回合中清单里这几条写「已交给 AI」） */
   const lastHandoff = shallowRef<string | null>(null)
   /** DL-98：随一句话交出本回合的改动——清掉「本回合」、记下交出的时间、返回附件 */
@@ -414,6 +419,9 @@ export function createChanges(i: ChangesInputs) {
     tally,
     handOff,
     lastHandoff,
+    dragDraft,
+    /** DL-99：拖动换带的待定项（H 的手势写；null 清掉） */
+    setDragDraft: (d: { module: string; name: string; from: string; to: string } | null) => (dragDraft.value = d),
     rounds,
     latest,
     impactOf,

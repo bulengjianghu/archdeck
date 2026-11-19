@@ -85,6 +85,11 @@ function exportMarkdown() {
 const items = computed(() => changes.items.value)
 /** DL-99：清单顶的两个数（与侧栏、标签、对话提示条同一份清单） */
 const tally = computed(() => changes.tally.value)
+/** DL-99（原型 10 号④）：拖动换带中、还没松手的待定项 */
+const draft = computed(() => changes.dragDraft.value)
+const tallyText = computed(() =>
+  draft.value ? `本回合 ${tally.value.round + 1} 待定 · 全部 ${tally.value.all} + 1` : `本回合 ${tally.value.round} · 全部 ${tally.value.all}`,
+)
 /** DL-98：AI 回合中只读；刚交出去的人的改动写「已交给 AI」 */
 const aiTurn = computed(() => desk.edit.aiBusy.value)
 const handed = (i: (typeof items.value)[number]) => aiTurn.value && !!i.handedAt && i.handedAt === changes.lastHandoff.value
@@ -203,7 +208,7 @@ watch(
       <div class="six" data-testid="changes-six">
         <span v-for="c in six" :key="c.key" class="six-n" :class="c.key" :title="c.label">{{ c.mark }} {{ c.n }}</span>
       </div>
-      <p class="tally" data-testid="changes-tally">本回合 {{ tally.round }} · 全部 {{ tally.all }}</p>
+      <p class="tally" data-testid="changes-tally">{{ tallyText }}</p>
       <div class="filters" role="group" aria-label="筛选改动">
         <button :class="{ on: filter === 'all' }" @click="filter = 'all'">全部 {{ items.length }}</button>
         <button :class="{ on: filter === 'round' }" :disabled="latest === null" data-testid="filter-round" @click="filter = 'round'">本轮</button>
@@ -236,6 +241,17 @@ watch(
     <p v-if="note" class="muted pad">{{ note }}</p>
     <p v-if="!shown.length" class="muted pad">{{ items.length ? '没有符合筛选条件的改动。' : '还没有改动：说一句想法，或直接在画布上改。' }}</p>
     <ul ref="list" class="items">
+      <li v-if="draft" class="item draft" data-testid="change-draft">
+        <div class="line">
+          <span class="caret" aria-hidden="true" />
+          <span class="row">
+            <span class="n">待定</span>
+            <span class="kind restratified">{{ CHANGE_CHIP.restratified }}</span>
+            <span class="title">{{ draft.name }}：{{ draft.from }} → {{ draft.to }}</span>
+            <span class="meta">你拖的 · 松手后加入</span>
+          </span>
+        </div>
+      </li>
       <li
         v-for="i in shown"
         :key="i.n"
@@ -259,7 +275,7 @@ watch(
               ><span class="id">{{ titleOf(i).sub }}</span> · {{ i.round ? `第 ${i.round} 轮` : '起始' }} · {{ i.by === 'ai' ? 'AI' : '人'
               }}<template v-if="sheets.length > 1"> · {{ sheetName(i.mount) }}</template
               ><span v-if="handed(i)" class="handed" data-testid="change-handed"> · 已交给 AI</span
-              ><span v-else-if="i.pending" class="pending" data-testid="change-pending"> · 本回合</span></span
+              ><span v-else-if="i.pending" class="pending" data-testid="change-pending"> · 还没交给 AI</span></span
             >
           </button>
           <span v-if="taskMode && rowOf.get(i.n)" class="landing" :class="rowOf.get(i.n)!.landing" data-testid="task-landing">{{
@@ -518,6 +534,11 @@ watch(
 .row .kind.restratified {
   color: #fff;
   background: #6a4fc4;
+}
+.item.draft {
+  background: #f3edfb;
+  border: 1px dashed #b9a6e6;
+  border-radius: 6px;
 }
 .tally {
   margin: 0 0 2px;

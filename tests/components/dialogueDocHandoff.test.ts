@@ -82,6 +82,21 @@ describe('线 I · 改动行（X51）', () => {
   })
 })
 
+describe('线 I · 拖动中的待定项（DL-99，原型 10 号④）', () => {
+  it('手势写入待定：清单顶上「你拖的 · 松手后加入」，顶部「本回合 1 待定 · 全部 0 + 1」；清掉后回到原样', async () => {
+    const { desk, list } = await setup()
+    desk.edit.changes.setDragDraft({ module: 'core.a.x', name: '路由同步', from: '同步适配器', to: '会话' })
+    await flushPromises()
+    expect(list.get('[data-testid="change-draft"]').text()).toContain('路由同步：同步适配器 → 会话')
+    expect(list.get('[data-testid="change-draft"]').text()).toContain('你拖的 · 松手后加入')
+    expect(list.get('[data-testid="changes-tally"]').text()).toBe('本回合 1 待定 · 全部 0 + 1')
+    desk.edit.changes.setDragDraft(null)
+    await flushPromises()
+    expect(list.find('[data-testid="change-draft"]').exists()).toBe(false)
+    expect(list.get('[data-testid="changes-tally"]').text()).toBe('本回合 0 · 全部 0')
+  })
+})
+
 describe('线 I · 交给 AI（DL-98、DL-99）', () => {
   it('换带后：提示条与清单顶同一个数；发出后气泡带附件、提示条消失、本回合归零；AI 回合中清单只读并写「已交给 AI」；说完后恢复', async () => {
     const { desk, dialogue, list, push } = await setup()
@@ -94,7 +109,7 @@ describe('线 I · 交给 AI（DL-98、DL-99）', () => {
     expect(list.get('[data-testid="changes-tally"]').text()).toBe('本回合 1 · 全部 1')
     expect(list.get('[data-testid="change-chip"]').text()).toBe('换带')
     expect(list.get('[data-testid="change-title"]').text()).toBe('路由同步：同步适配器 → 会话')
-    expect(list.find('[data-testid="change-pending"]').exists()).toBe(true)
+    expect(list.get('[data-testid="change-pending"]').text()).toContain('还没交给 AI')
     expect(list.find('[data-testid="withdraw-item"]').exists()).toBe(true)
 
     desk.dialogue.send({ text: '路由同步挪过来以后还有没有逆着带的流', mode: 'edit', images: [] })
