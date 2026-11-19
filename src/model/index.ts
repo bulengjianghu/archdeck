@@ -101,3 +101,5 @@ export type { ClaimVerdict, ContrastMember, ContrastPlace, DiffKind, LevelContra
 export { unjudgedReason } from './governance/contrast'
 export { conflictedModules } from './governance/carrier'
 export { childRank } from './ports/order'
+// 第二十六轮 线 E：输入输出（IO，ADR-0085）
+export * from './io'
