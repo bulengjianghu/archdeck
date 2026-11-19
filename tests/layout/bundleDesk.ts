@@ -5,7 +5,7 @@
 import { nextTick } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { createDeskState, type SourceFetcher } from '../../src/state/useDeskState'
-import { layoutView, surfaceExpansion, type PositionedView } from '../../src/layout/layout'
+import type { PositionedView } from '../../src/layout/layout'
 import { canvasScene, type CanvasInput } from '../../src/layout/canvas'
 import type { ExportedSymbol, FactsPayload, FileDep, InteractionBundle, SourcePayload } from '../../src/model'
 
@@ -159,10 +159,9 @@ export async function sceneOf(desk: Desk, prefs: Partial<Prefs> = {}, extra: Par
     const b = f.interactionSpread(e.id)
     if (b) spreads.set(e.id, b)
   }
-  const links = f.layoutLinks.value
-  const x = links ? surfaceExpansion({ view: v, selection: desk.selection.value, always: p.surfaceAlways, links, spreads }) : null
-  const positioned: PositionedView | null =
-    x && links ? await layoutView(v, {}, { ...links, expand: x.expand, interactions: x.interactions }) : desk.positioned.value
+  // ADR-0081：表面展开不再进布局（L20a② 作废），布局只有一份
+  const x: { expand: readonly { node: string }[] } | null = null as { expand: readonly { node: string }[] } | null
+  const positioned: PositionedView | null = desk.positioned.value
   const structureMode = desk.viewpoint.value === 'structure'
   const interaction = desk.viewpoint.value === 'interaction' && !desk.playing.value
   const sel = desk.selection.value

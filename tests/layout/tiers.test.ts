@@ -70,19 +70,19 @@ describe('L28 elkLayers', () => {
   })
 
   it('布局结果层序不交叠：上一层的底在下一层的顶之上；分层进缓存键', async () => {
-    const pv = await layoutView(view, {}, { edges: [], tiers: TIERS })
+    const pv = await layoutView(view, {}, TIERS)
     const b = (id: string) => pv.nodes.get(id)!
     expect(b('p.a').y + b('p.a').h).toBeLessThan(b('p.b').y)
     expect(b('p.b').y + b('p.b').h).toBeLessThan(b('p.c').y)
     expect(b('p.f').y).toBe(b('p.b').y)
     expect(pv.direction).toBe('DOWN')
-    expect(cacheKey(view, {}, { edges: [], tiers: TIERS })).not.toBe(cacheKey(view, {}, { edges: [] }))
+    expect(cacheKey(view, {}, TIERS)).not.toBe(cacheKey(view, {}, null))
   })
 })
 
 describe('L29 层带与环组框', () => {
   it('banded 时每层一条横跨父模块框的带、相邻不重叠；环组框包住成员', async () => {
-    const pv = await layoutView(view, {}, { edges: [], tiers: TIERS })
+    const pv = await layoutView(view, {}, TIERS)
     const t = pv.tiers!
     expect(t.bands.map(x => x.tier)).toEqual([0, 1, 2])
     for (let i = 1; i < t.bands.length; i++) expect(t.bands[i - 1].box.y + t.bands[i - 1].box.h).toBeLessThanOrEqual(t.bands[i].box.y + 0.001)
@@ -115,7 +115,7 @@ describe('L29 层带与环组框', () => {
   })
 
   it('画布：结构 / 交互视角出层带节点（第 1 层写入口、最下写被依赖），运行视角不出', async () => {
-    const positioned = await layoutView(view, {}, { edges: [], tiers: TIERS })
+    const positioned = await layoutView(view, {}, TIERS)
     const input: CanvasInput = {
       positioned,
       index,
