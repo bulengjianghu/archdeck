@@ -313,6 +313,8 @@ export interface CanvasInput {
   assembly?: readonly AssemblyOverlay[] | null
   /** O12：本层节点 ID → 落在它上面的组装根个数（「组装根」角标）；开关关闭时为空 */
   assemblyRoots?: ReadonlyMap<string, number> | null
+  /** L62（ADR-0086）：根层层带头「层内 N」——带视图节点 ID → 矩阵对角的条数（facts.bandInner）；不给时不写 */
+  bandInner?: ReadonlyMap<string, number> | null
   /** L36：声明的层（分层总览的带）的状态记号，按层模块的确认状态（Z3）；不给时不画 */
   layerStatus?: ReadonlyMap<string, LayerStatus> | null
   /** ADR-0031：结构视角的输入；交互视角与回放为 null（照交互图画） */

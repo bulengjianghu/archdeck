@@ -11,6 +11,8 @@ import { createDeskState, type ModelPayload } from '../../src/state/useDeskState
 import { NO_WRITER } from '../../src/state/sync/writer'
 import { saveRequest } from '../../src/state/desk/edit/save'
 import { rowsFor } from '../../src/layout/rows'
+import { layoutView, restLines } from '../../src/layout/layout'
+import { canvasScene } from '../../src/layout/canvas'
 
 const SYSTEM = { path: 'system.yaml', text: 'system: { id: sys, name: S }' }
 const BASE = {
@@ -104,9 +106,28 @@ describe('X57 换带：一条改动项，图按新的带重排，改动晕进画
     expect(desk.view.value!.edges.some(e => e.relationIds.includes('rel.y-z'))).toBe(false)
     expect((desk.view.value!.undrawn ?? []).flatMap(u => u.relationIds)).not.toContain('rel.y-z')
     // Q9：预算把它计入常显关系束、「+N 条未画」不计它（草图里预算与未画照常给，1-1）
-    const editEdges = desk.view.value!.editEdges!.length
-    const inner = desk.view.value!.edges.filter(e => !e.from.startsWith('boundary:') && !e.to.startsWith('boundary:')).length
-    expect(desk.facts.lineBudget.value!.shown).toBe(inner + editEdges)
+    // 预算数画布静息场景画出的线（budget.ts restLines，审核 86 G3）：编辑层把 editEdges 画出来，所以计入
+    const v = desk.view.value!
+    const scene = canvasScene({
+      positioned: await layoutView(v),
+      index: desk.index.value,
+      selection: null,
+      hover: null,
+      stage: null,
+      scenarioView: null,
+      emphasis: null,
+      participants: new Map(),
+      mode: 'hide',
+      reveal: [],
+      diff: null,
+      fileHits: null,
+      branchPointId: null,
+      edit: desk.editMarks.value,
+    })
+    const shown = restLines(scene.edges, new Set()).shown
+    const drawnEdit = scene.edges.filter(e => v.editEdges!.some(x => x.id === e.id)).length
+    expect(drawnEdit).toBe(v.editEdges!.length)
+    expect(shown).toBeGreaterThanOrEqual(v.editEdges!.length + 1)
     expect(desk.facts.undrawn.value?.total ?? 0).toBe((desk.view.value!.undrawn ?? []).reduce((n, u) => n + u.relationIds.length, 0))
   })
 

@@ -25,7 +25,7 @@ import '@vue-flow/core/dist/style.css'
 import { useDesk } from '@/state/inject'
 import { pairKey, targetsOf, type Selection } from '@/state/transition'
 import { RELATION_TYPES } from '@/model'
-import { contentBounds, layerStatusOf, type PositionedView } from '@/layout/layout'
+import { budgetLine, contentBounds, layerStatusOf, restLines, type PositionedView } from '@/layout/layout'
 import { canvasScene, withEdgeHover, type NodeData, type RouteEdgeData, type StructureInput } from '@/layout/canvas'
 import { edgeOfRelations } from './panel/surfaceFocus'
 import { useStage } from './stage/useStageDisplay'
@@ -238,40 +238,64 @@ const hoverNode = computed<string | null>(() => {
 })
 
 /** 画布场景（Layout 的纯函数 canvasScene，ADR-0013）：节点与边的数据、显隐、变淡、回放态与选中突出 */
+/** 画布场景的输入里与选中、悬停无关的部分（静息场景与当前场景共用） */
+const sceneBase = computed(() => ({
+  positioned: positioned.value,
+  index: desk.index.value,
+  stage: stage.value,
+  scenarioView: desk.run.scenarioView.value,
+  emphasis: desk.run.emphasis.value,
+  participants: desk.run.stageParticipants.value,
+  mode: stageUi.mode.value,
+  reveal: stageUi.reveal.value,
+  // X56（线 H）：草图里改动只用编辑层的晕与徽标（同一份改动清单），不再叠版本对比的标记
+  diff: desk.toggles.showDiff && !desk.edit.active.value ? desk.versions.diff.value : null,
+  fileHits: desk.files.hits.value?.nodes ?? null,
+  branchPointId: desk.run.branchPoint.value?.id ?? null,
+  // 本层的环（Y4）在对照态给；主张态没有事实叠加（裁决 34），事实态另给 structure；组装叠加归主张、对照态的「显示」（O12，27 V）
+  facts: interaction.value && lens.value === 'contrast' ? desk.facts.level.value : null,
+  evolution: desk.evolution.level.value,
+  assembly: interaction.value ? (desk.facts.assembly.value?.overlays ?? null) : null,
+  assemblyRoots: interaction.value ? (desk.facts.assembly.value?.roots ?? null) : null,
+  layerStatus: layerStatus.value,
+  structure: structure.value,
+  upward: upwardRelations.value,
+  lens: lens.value,
+  contrast: contrast.value,
+  depCarries: lens.value === 'claim' ? null : (desk.facts.contrast.value?.deps ?? null),
+  lensMarks: lensMarks.value,
+  // C8（线 H，ADR-0089）：草图的编辑层记号（改动晕、徽标、「含换带 N」）；浏览时为 null
+  edit: desk.editMarks.value,
+  bandInner: desk.facts.bandInner.value,
+}))
 const scene = computed(() =>
   canvasScene({
-    positioned: positioned.value,
-    index: desk.index.value,
+    ...sceneBase.value,
     selection: desk.selection.value,
     hover: hoverNode.value,
-    stage: stage.value,
-    scenarioView: desk.run.scenarioView.value,
-    emphasis: desk.run.emphasis.value,
-    participants: desk.run.stageParticipants.value,
-    mode: stageUi.mode.value,
-    reveal: stageUi.reveal.value,
-    // X56（线 H）：草图里改动只用编辑层的晕与徽标（同一份改动清单），不再叠版本对比的标记
-    diff: desk.toggles.showDiff && !desk.edit.active.value ? desk.versions.diff.value : null,
-    fileHits: desk.files.hits.value?.nodes ?? null,
-    branchPointId: desk.run.branchPoint.value?.id ?? null,
-    // 本层的环（Y4）在对照态给；主张态没有事实叠加（裁决 34），事实态另给 structure；组装叠加归主张、对照态的「显示」（O12，27 V）
-    facts: interaction.value && lens.value === 'contrast' ? desk.facts.level.value : null,
-    evolution: desk.evolution.level.value,
-    assembly: interaction.value ? (desk.facts.assembly.value?.overlays ?? null) : null,
-    assemblyRoots: interaction.value ? (desk.facts.assembly.value?.roots ?? null) : null,
-    layerStatus: layerStatus.value,
-    structure: structure.value,
-    upward: upwardRelations.value,
     carrier: carrier.value,
-    lens: lens.value,
-    contrast: contrast.value,
-    depCarries: lens.value === 'claim' ? null : (desk.facts.contrast.value?.deps ?? null),
     pair: desk.selection.value?.kind === 'pair' ? desk.selection.value.id : null,
-    lensMarks: lensMarks.value,
-    // C8（线 H，ADR-0089）：草图的编辑层记号（改动晕、徽标、「含换带 N」）；浏览时为 null
-    edit: desk.editMarks.value,
   }),
 )
+/**
+ * L63（审核 86 G3、Codex 第 8 条）：静息场景——同一份输入去掉选中、悬停、承载链与聚焦（事实态的束按静息过滤），预算数它实际画出的线；
+ * 只随层次、三态、显示开关重算，悬停与选中不触发
+ */
+const restScene = computed(() => {
+  if (desk.playing.value || !positioned.value) return null
+  const st = structure.value
+  const f = desk.facts
+  const p = structurePrefs.prefs.value
+  const restStructure =
+    st && st.display
+      ? {
+          ...st,
+          impact: null,
+          display: f.structureDisplay({ typeOnly: p.typeOnly, invokesOnly: p.invokesOnly, uncoveredOnly: p.uncoveredOnly }, { rest: true }),
+        }
+      : st
+  return canvasScene({ ...sceneBase.value, structure: restStructure, selection: null, hover: null, carrier: null, pair: null })
+})
 /** L25、V19：悬停的边——统一悬停对应的那条画布边（这条边高亮、提到最上层，两端节点加描边环） */
 const hoverEdge = computed(() => edgeOfHover(desk.hover.value))
 const hovered = computed(() => {
@@ -602,12 +626,37 @@ const foldHint = computed(() => (!desk.playing.value ? (desk.positioned.value?.v
 const tierHints = computed(() => desk.facts.tierHints.value)
 /** L43③、L63（ADR-0086）：线的预算提示（常显关系束 X / 15 · 可在矩阵查到的未画 N 条），画布下沿一行；回放不给 */
 // 1-1（线 H，ADR-0089）：预算提示与「+N 条未画」不是开关留痕——草图里照样有（规则同浏览，Q9 已在数据里）
-const lineBudget = computed(() => (desk.playing.value ? null : desk.facts.lineBudget.value))
+const lineBudget = computed(() => {
+  const rest = restScene.value
+  const v = positioned.value?.view
+  if (!rest || !v) return null
+  const actors = new Set(v.nodes.filter(n => n.role === 'actor').map(n => n.id))
+  return budgetLine({ ...restLines(rest.edges, actors), undrawn: desk.facts.undrawn.value?.total ?? 0, folded: desk.facts.budgetFolded.value ?? [] })
+})
 
 // ── 线 F（ADR-0086）：「+N 条未画」（L61）——右上角胶囊；单击发 locate 打开矩阵并定位全部，同时列出各对，单击一对只定位它 ──
 const undrawn = computed(() => (desk.playing.value ? null : desk.facts.undrawn.value))
 const undrawnOpen = ref(false)
-watch(desk.levelVersion, () => (undrawnOpen.value = false))
+// 审核 86 G1：弹层点别处、按 Esc 关闭；换层次、换选中、换三态时关闭
+watch([desk.levelVersion, () => desk.selection.value, () => desk.lens.value], () => (undrawnOpen.value = false))
+const undrawnBox = ref<HTMLElement | null>(null)
+function closeUndrawnOutside(e: PointerEvent) {
+  if (undrawnOpen.value && !undrawnBox.value?.contains(e.target as globalThis.Node)) undrawnOpen.value = false
+}
+function closeUndrawnOnEsc(e: KeyboardEvent) {
+  if (undrawnOpen.value && e.key === 'Escape') {
+    undrawnOpen.value = false
+    e.stopPropagation()
+  }
+}
+onMounted(() => {
+  document.addEventListener('pointerdown', closeUndrawnOutside, true)
+  window.addEventListener('keydown', closeUndrawnOnEsc, true)
+})
+onBeforeUnmount(() => {
+  document.removeEventListener('pointerdown', closeUndrawnOutside, true)
+  window.removeEventListener('keydown', closeUndrawnOnEsc, true)
+})
 const nameOf = (id: string) => desk.index.value?.modules.get(id)?.name ?? id
 const locateUndrawn = (pairs: readonly { from: string; to: string; count: number }[], note: string) =>
   desk.workspace.locate({ view: 'matrix', rows: [...new Set(pairs.map(p => p.from))], pairs: pairs.map(p => pairKey(p.from, p.to)), note })
@@ -715,7 +764,7 @@ const hiddenTargets = computed(() => {
       <Legend />
       <div v-if="foldHint || structureCorner || tierHints.length || layerNote || undrawn?.total || hiddenRelationTypes || hiddenTargets" class="corner">
         <!-- L61（ADR-0086）：「+N 条未画」只计带内直连与两端折进同一个「+N」的线；根层的层内关系写在层带头「层内 N」，不计入 -->
-        <div v-if="undrawn?.total" class="undrawn">
+        <div v-if="undrawn?.total" ref="undrawnBox" class="undrawn">
           <button
             class="undrawn-pill"
             data-testid="undrawn-pill"

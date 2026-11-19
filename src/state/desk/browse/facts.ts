@@ -7,6 +7,8 @@
 import { computed, ref, type ComputedRef, type Ref, type ShallowRef } from 'vue'
 import {
   carriersOf,
+  layerInnerCounts,
+  tierOf,
   stratumByKey,
   undrawnDeps,
   undrawnSummary,
@@ -92,7 +94,7 @@ import {
   nodeOf,
   type LevelContrast,
 } from '@/model'
-import { budgetLine, isBoundaryEdge, type BudgetLine, type LayoutTiers } from '@/layout/layout'
+import { type LayoutTiers } from '@/layout/layout'
 import { toLayoutTiers } from './layoutLinks'
 import { placeCursor, stepMember, stepPlace, type PlaceCursor } from './places'
 import { lensOf, type ViewState } from '../../transition'
@@ -543,24 +545,14 @@ export function createFacts({ state, index, view, files, sync, design, sketches,
   )
 
   /**
-   * L43③ 修订、L63（第二十六轮 ADR-0086，裁决 33）：线的预算提示——常显关系束（画布上静息可见的束，参与者的线计入；承载链、悬停、选中时出现的线、
-   * 框外芯片的一跳不计）与「可在矩阵查到的未画 N 条」（L61），一行写在画布下沿；有多成员带被折叠时并入「X 带已折叠」。只提示，不挑线、不改折叠（裁决 48）。
-   * 事实态数缺省偏好下静息画出的依赖束、未画数按依赖算；回放中与没有代码事实的事实态不给。
+   * L63（ADR-0086；审核 86 G3、Codex 第 8 条修订）：预算提示里视图状态这边的两样——多成员带被折叠时的带名（「区块带已折叠 · 」）与未画条数（undrawn）。
+   * 常显关系束的数取画布静息场景实际画出的线（budget.ts restLines，GraphCanvas 组装），与带到带合束、对照态添线同一份；回放中不给。
    */
-  const lineBudget = computed<BudgetLine | null>(() => {
+  const budgetFolded = computed<string[] | null>(() => {
     const v = view.value
     const idx = index.value
     if (!v || !idx || state.value.playback) return null
-    const folded = (v.bands ?? []).filter(b => b.hiddenCount > 0 && b.layerId.startsWith('s:')).map(b => stratumByKey(idx, b.stratum)?.name ?? b.stratum)
-    const und = undrawn.value?.total ?? 0
-    if (lensOf(state.value) === 'fact') {
-      const d = structureDisplay({ typeOnly: false, invokesOnly: false, uncoveredOnly: false }, { rest: true })
-      return d ? budgetLine({ shown: d.shown.length, actors: 0, undrawn: und, folded }) : null
-    }
-    // Q9（线 H，ADR-0089）：草图里总是画出的被改动关系（editEdges）计入常显关系束
-    const shown = [...v.edges, ...(v.editEdges ?? [])].filter(e => !isBoundaryEdge(e))
-    const actors = new Set(v.nodes.filter(n => n.role === 'actor').map(n => n.id))
-    return budgetLine({ shown: shown.length, actors: shown.filter(e => actors.has(e.from) || actors.has(e.to)).length, undrawn: und, folded })
+    return (v.bands ?? []).filter(b => b.hiddenCount > 0 && b.layerId.startsWith('s:')).map(b => stratumByKey(idx, b.stratum)?.name ?? b.stratum)
   })
 
   /** L15a①、F10、L42：照画的束——逐条的例外（基线外违规、向上、逆稳定；未解释只在两端都是内部节点时）；环上的按组呈现 */
@@ -710,8 +702,31 @@ export function createFacts({ state, index, view, files, sync, design, sketches,
     const v = view.value
     const idx = index.value
     if (!v || !idx || state.value.playback) return null
-    if (lensOf(state.value) === 'fact') return report.value ? undrawnSummary(undrawnDeps(idx, v, [...report.value.moduleDeps.values()])) : null
+    // 事实态（Codex 第 8 条）：只数值依赖——只引类型的依赖静息本就收起、矩阵事实格也不计（matrix.ts 的格数 = 值依赖），与矩阵同口径
+    if (lensOf(state.value) === 'fact')
+      return report.value
+        ? undrawnSummary(
+            undrawnDeps(
+              idx,
+              v,
+              [...report.value.moduleDeps.values()].filter(d => tierOf(d.files) !== 'type'),
+            ),
+          )
+        : null
     return undrawnSummary((v.undrawn ?? []).map(u => ({ from: u.from, to: u.to, count: u.relationIds.length })))
+  })
+
+  /**
+   * L62（ADR-0086；Codex 第 8 条修订）：根层层带头的「层内 N」直接读矩阵对角——同一个 matrixProjection、同样的过滤（关系类型、只看现状）与三态，
+   * 这一层内部的全部交互（事实态为值依赖），含更深一层内部的；只给按层汇总（根层）时的层。层带视图节点 ID → 条数；回放与非分层总览为 null
+   */
+  const bandInner = computed<Map<string, number> | null>(() => {
+    const v = view.value
+    const idx = index.value
+    if (!v || !idx || state.value.playback || v.mode !== 'layered') return null
+    const s = state.value
+    const m = layerInnerCounts(idx, v, lensOf(s), report.value, { relationTypes: s.toggles.relationTypes, currentOnly: s.toggles.currentOnly })
+    return m.size ? m : null
   })
 
   // ── 线 G（ADR-0087）：对照结果，C5 在浏览侧唯一的接线处 ─────────────────────────────
@@ -791,7 +806,8 @@ export function createFacts({ state, index, view, files, sync, design, sketches,
     structureDisplay,
     grading,
     cycleHidden,
-    lineBudget,
+    budgetFolded,
+    bandInner,
     undrawn,
     spreads,
     surfaceSource,
