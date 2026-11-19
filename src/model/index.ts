@@ -106,3 +106,6 @@ export { conflictedModules } from './governance/carrier'
 export { childRank } from './ports/order'
 // ── 第二十六轮 · 线 D：矩阵（MX，ADR-0084） ──
 export * from './matrix'
+
+// 第二十六轮 线 E：输入输出（IO，ADR-0085）
+export * from './io'

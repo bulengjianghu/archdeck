@@ -5,13 +5,14 @@
  */
 import { defineAsyncComponent, type Component } from 'vue'
 import type { ViewKind } from '@/state/useDeskState'
+import { ioAvailability, type LevelView, type ModelIndex } from '@/model'
 
 export const VIEW_COMPONENTS: Partial<Record<ViewKind, Component>> = {
-  // io: defineAsyncComponent(() => import('./IoDoc.vue')),        ← E 的接缝提交
+  io: defineAsyncComponent(() => import('./IoDoc.vue')),
   matrix: defineAsyncComponent(() => import('./MatrixView.vue')),
 }
 
-/** LY-26：标签暂不可用的原因（null = 可用）——根层（主语是系统）不提供输入输出（需求 2-2、十） */
-export function viewUnavailable(view: ViewKind, subjectKind: string | null): string | null {
-  return view === 'io' && subjectKind === 'system' ? '根层不提供输入输出' : null
+/** LY-26、IO-6：标签暂不可用的原因（null = 可用）——输入输出读模型层的 ioAvailability（根层不提供，需求 2-2、十）；层次未加载时不置灰 */
+export function viewUnavailable(view: ViewKind, index: ModelIndex | null, level: Pick<LevelView, 'parentId'> | null): string | null {
+  return view === 'io' && index && level ? ioAvailability(index, level) : null
 }
