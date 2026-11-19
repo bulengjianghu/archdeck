@@ -260,6 +260,8 @@ export interface EditContext {
   designSketch: boolean
   /** X19：范围外可引用的模块（基线、当前版本或设计的其他草图里有的）；不给时只认本草图与持久草图 */
   known?: (id: string) => boolean
+  /** X58（ADR-0089）：基线里模块所在父模块下这条带的成员次序（撤回换带、拖回原带按它插回）；不给或基线没有时排带尾 */
+  strataBase?: (id: string, stratum: string) => readonly string[] | undefined
 }
 
 /** 移动前的影响预览（X7d） */

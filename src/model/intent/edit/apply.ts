@@ -28,7 +28,7 @@ function run(def: SketchDef, ctx: EditContext, op: EditOp): OpOutcome {
     case 'updateModule':
       return updateModule(def, ctx, op.id, op.patch)
     case 'setStratum': {
-      const r = setStratum(def, op.id, op.stratum)
+      const r = setStratum(def, op.id, op.stratum, ctx.strataBase?.(op.id, op.stratum))
       return r.ok ? done() : reject(r.reason.startsWith('草图里没有') ? 'not-found' : 'invalid', r.reason)
     }
     case 'addStratum':
