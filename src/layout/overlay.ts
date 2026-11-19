@@ -3,7 +3,7 @@
  * （依赖线退出布局输入，L15 并集布局作废），参与 L32 分轨与 L33 标签避让。同样的输入同样的输出（按节点布局与线集合记忆）。
  *   端口：对端在下方从底边出、在上方从顶边出；同一行（纵向重叠）的从朝对端的侧边出入。同一节点同一侧的多条线沿边错开。
  *   通道：detour 在节点之间挑不穿节点的竖直通道（L32 避开已占的竖段）；再整体分轨（allocateTracks），框线与已有的线只占不动。
- *   分层总览里带是容器（不是障碍）：带的文字区是障碍；连到带的线落在带边上。
+ *   分层总览里带是容器：两端所在的带不挡线，别的带与各带的文字区是障碍；连到带的线落在带边上。
  */
 import type { EdgeRoute, Point, PositionedView } from './geometry'
 import { PARALLEL_GAP, LABEL_SLOT } from './routes'
@@ -74,6 +74,7 @@ export function routeOverlay(positioned: PositionedView, links: readonly Overlay
   // 带是容器，不是障碍（连到带的线落在带边上；穿过别的带由层间空隙走）
   const boxes = [...pv.nodes].filter(([id]) => !bands.has(id)).map(([, b]) => b)
   const obstacles = [...boxes, ...texts]
+  const layerOf = new Map(pv.view.nodes.flatMap(n => (n.layerId ? [[n.id, n.layerId] as const] : [])))
 
   // 每个节点每一侧的端点，按对端的位置排（横向的边按对端 x，纵向的按对端 y），先定序号
   const ends = new Map<string, { id: string; other: Point }[]>()
@@ -109,7 +110,10 @@ export function routeOverlay(positioned: PositionedView, links: readonly Overlay
     const from = clampStub(portAt(pv.nodes.get(l.from)!, sa, slot.get(`${l.id}:out`)!, 14), boxes)
     const to = clampStub(portAt(pv.nodes.get(l.to)!, sb, slot.get(`${l.id}:in`)!, ARRIVE), boxes)
     const others = obstacles.filter(o => o !== pv.nodes.get(l.from) && o !== pv.nodes.get(l.to))
-    return { id: l.id, points: detour(from, to, [...others, pv.nodes.get(l.from)!, pv.nodes.get(l.to)!], busy) }
+    // 分层总览：两端所在的带以外，别的带也是障碍（不穿过中间的带）
+    const home = new Set([l.from, l.to].flatMap(id => [id, layerOf.get(id) ?? id]))
+    const walls = [...bands.keys()].filter(id => !home.has(id)).flatMap(id => (pv.nodes.get(id) ? [pv.nodes.get(id)!] : []))
+    return { id: l.id, points: detour(from, to, [...others, ...walls, pv.nodes.get(l.from)!, pv.nodes.get(l.to)!], busy) }
   })
   const tracks = allocateTracks(base, PARALLEL_GAP, { fixed: [...fixed, ...frameLines([pv.parentFrame, pv.frame])], obstacles })
   const sizeOf = new Map(list.flatMap(l => (l.label ? [[l.id, l.label] as const] : [])))

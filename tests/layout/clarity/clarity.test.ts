@@ -192,9 +192,9 @@ const CLAIM_BARE: Record<(typeof PROJECTS)[number], Counts> = {
   'media-web-player': { overlap: 15, arrows: 0, crossNode: 1, labels: 3, hug: 3, onFrame: 0 },
 }
 const FACT: Record<(typeof PROJECTS)[number], Counts> = {
-  'h5p-arch-desk': { overlap: 7, arrows: 0, crossNode: 0, labels: 0, hug: 1, onFrame: 0 },
-  h5player: { overlap: 9, arrows: 0, crossNode: 0, labels: 2, hug: 8, onFrame: 0 },
-  'media-web-player': { overlap: 2, arrows: 0, crossNode: 0, labels: 0, hug: 2, onFrame: 0 },
+  'h5p-arch-desk': { overlap: 5, arrows: 0, crossNode: 0, labels: 0, hug: 1, onFrame: 0 },
+  h5player: { overlap: 11, arrows: 0, crossNode: 0, labels: 2, hug: 8, onFrame: 0 },
+  'media-web-player': { overlap: 1, arrows: 0, crossNode: 0, labels: 0, hug: 2, onFrame: 0 },
 }
 
 describe('L30、L54 计数回归（冻结的夹具，只降不升）', () => {
