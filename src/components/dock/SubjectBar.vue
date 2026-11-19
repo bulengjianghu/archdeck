@@ -20,10 +20,15 @@ const label = computed(() => {
   if (!idx || !s) return null
   const f = desk.run.frame.value
   const sc = desk.run.scenario.value
+  // 第二十六轮走查 G14：与回放胶囊同一写法——分支点之后未定时总数写「≥ N」
   const total = desk.run.scenarioView.value?.messages.length ?? 0
   const step =
     s.kind === 'step' && f && sc
-      ? { scenario: sc.name, label: f.label || `${moduleName(idx, f.from)} → ${moduleName(idx, f.to)}`, position: `第 ${desk.run.walked.value} / ${total} 步` }
+      ? {
+          scenario: sc.name,
+          label: f.label || `${moduleName(idx, f.from)} → ${moduleName(idx, f.to)}`,
+          position: `第 ${desk.run.walked.value} / ${desk.run.path.value?.pending ? '≥ ' : ''}${total} 步`,
+        }
       : null
   return subjectLabel(idx, s, step)
 })
@@ -38,7 +43,7 @@ const contrastHead = computed(() => desk.lens.value === 'contrast' && !desk.play
 
 <template>
   <header class="subject" data-head="views" aria-label="主语">
-    <div v-if="label" class="st" :title="[...label.path, label.name].join(' › ')">
+    <div v-if="label" class="st" :title="`${[...label.path, label.name].join(' › ')}（${label.id}）`">
       <span v-if="label.path.length" class="path">{{ label.path.join(' › ') }} ›</span>
       <b class="nm" data-testid="subject-name">{{ label.name }}</b>
       <code class="id">{{ label.id }}</code>
@@ -99,9 +104,10 @@ const contrastHead = computed(() => desk.lens.value === 'contrast' && !desk.play
   white-space: nowrap;
 }
 
+/* 第二十六轮走查 G4：名称优先完整显示，路径与 ID 先让位（截断），全称与 ID 在悬停提示里 */
 .path {
-  flex: none;
-  max-width: 40%;
+  flex: 0 100 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   font-size: 12.5px;
@@ -109,7 +115,8 @@ const contrastHead = computed(() => desk.lens.value === 'contrast' && !desk.play
 }
 
 .nm {
-  min-width: 0;
+  flex: 0 1 auto;
+  min-width: 2em;
   overflow: hidden;
   text-overflow: ellipsis;
   font-size: 13.5px;
@@ -117,8 +124,8 @@ const contrastHead = computed(() => desk.lens.value === 'contrast' && !desk.play
 }
 
 .id {
-  flex: none;
-  max-width: 40%;
+  flex: 0 100 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   font-family: var(--mono);

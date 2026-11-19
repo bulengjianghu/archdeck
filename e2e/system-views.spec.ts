@@ -317,6 +317,9 @@ test('V17、LY-27、LY-28（ADR-0083）：画布页头三态「线：主张 ｜ 
   await expect(headBar).toBeVisible()
   await expect(headBar).toContainText(/本层\s*未证实/)
   await expect(page.locator('[data-testid="contrast-bar"]')).toHaveCount(1)
+  // 走查 G2：对照态「核对」标签写本层差异处数「N 处」，与页头同源；占满前后一样
+  const places = await headBar.getAttribute('data-places')
+  await expect(views(page).locator('.tab[data-view-tab="check"] [data-tab-count]')).toHaveText(`${places} 处`)
   if (Number(await headBar.getAttribute('data-places')) > 0) {
     await headBar.getByTestId('place-next').click()
     await expect.poll(() => query(page).get('sel')).toMatch(/^b:/)
@@ -339,4 +342,27 @@ test('V17、LY-27、LY-28（ADR-0083）：画布页头三态「线：主张 ｜ 
   await page.locator('[data-views-pill]').click()
   await expect(views(page)).toBeVisible()
   expect(query(page).get('sel')).toBe('m:state.desk')
+})
+
+test('走查 G2、G4、G15（ADR-0083）：主张态「对照 · N 处」写出单位；选中模块时主语条名称完整、路径与 ID 让位；画布很窄时面包屑父级收成「…」、当前一级仍在', async ({
+  page,
+}) => {
+  await openDesk(page, '/p/h5p-arch-desk?level=state.desk&sel=m:state.desk.browse')
+  await waitSettled(page)
+  const head = page.locator('[data-head="canvas"]')
+  await expect(head.locator('.seg.lens [data-lens="contrast"]')).toHaveText(/^对照 · \d+ 处$/)
+  // 主张态的核对标签仍是核对项数
+  await expect(views(page).locator('.tab[data-view-tab="check"] [data-tab-count]')).not.toHaveText(/处/)
+  // G4：名称「浏览」完整可见（不被路径与 ID 挤掉）
+  const name = page.locator('[data-head="views"] [data-testid="subject-name"]')
+  await expect(name).toHaveText('浏览')
+  expect(await name.evaluate(e => e.scrollWidth <= e.clientWidth + 1)).toBe(true)
+  // G15：视图区拉到很宽，画布页头的面包屑还在：当前一级完整，父级收缩
+  await page.evaluate("window.__desk.workspace.dispatch({ type: 'setWidth', width: 0.62 })")
+  const cur = head.locator('.crumbs .crumb.current')
+  await expect(cur).toHaveText('DeskState')
+  await expect.poll(() => cur.evaluate(e => e.scrollWidth <= e.clientWidth + 1 && e.getBoundingClientRect().width > 20)).toBe(true)
+  const h = (await head.boundingBox())!
+  const c = (await cur.boundingBox())!
+  expect(c.x + c.width).toBeLessThanOrEqual(h.x + h.width)
 })
