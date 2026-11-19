@@ -31,7 +31,19 @@ test('V17、V12：页头三态「线：主张 ｜ 对照 ｜ 事实」单击切�
   await expect(seg(page, 'interaction')).toHaveAttribute('title', '主张：只画描述里的交互（实线）')
   await expect(routeEdges(page).first()).toBeAttached()
   await waitSettled(page)
-  const before = await boxes(page)
+  // 代码事实到达后按依赖深度分行会重排一次（L55）：读到连续两次相同的位置再比
+  let before = await boxes(page)
+  await expect
+    .poll(
+      async () => {
+        const now = await boxes(page)
+        const same = JSON.stringify(now) === JSON.stringify(before)
+        before = now
+        return same
+      },
+      { intervals: [700] },
+    )
+    .toBe(true)
 
   await seg(page, 'structure').click()
   await expect.poll(() => query(page).get('v')).toBe('f')
