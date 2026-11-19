@@ -19,9 +19,24 @@ export interface ContrastMember {
   kind: 'relation' | 'dep'
   /** 关系 ID，或模块依赖的键（`<依赖方模块>-><被依赖方模块>`，depKey） */
   id: string
+  /** 成员的主差异：交互为无承载 / 缺段；依赖有违规时为违规（不论兼有未解释），否则为未解释 */
   diff: DiffKind
-  /** 违规已登记（基线 known） */
+  /** 违规已登记：这条依赖的违规全部在基线里（K28）；交互与没有违规的依赖为 false */
   known: boolean
+  /** 这条依赖的违规条数（U6 合并后的条，同一对模块不同规则各一条）与其中已登记的条数；交互为 0 */
+  violations: number
+  knownViolations: number
+  /** 这条依赖未解释（K7；与违规可兼有）；交互为 false */
+  undescribed: boolean
+}
+
+/** 一处的各类差异条数——与页头 counts 同口径：各处相加 = 页头（none、partial、undescribed、violations、knownViolations） */
+export interface ContrastPlaceCounts {
+  none: number
+  partial: number
+  undescribed: number
+  violations: number
+  knownViolations: number
 }
 
 export interface ContrastPlace {
@@ -29,15 +44,29 @@ export interface ContrastPlace {
   key: string
   /** 束内的差异成员，次序：交互在前、依赖在后，各按 ID */
   members: ContrastMember[]
-  /** 全部成员都是已登记的违规 */
+  /** 全部成员都是已登记的违规、且都没有未解释（这一处没有任何新的差异） */
   known: boolean
+  /** 这一处的各类差异条数（K29：违规按条、未解释按依赖，兼有的两样各记） */
+  counts: ContrastPlaceCounts
 }
 
 export interface LevelContrast {
   /** 本层视图边上的交互 → 判定；weak = module-level | external（弱承载，算对得上） */
   claims: Map<string, { verdict: ClaimVerdict; reason?: UnjudgedReason; weak: boolean }>
   /** 投影到本层两个不同节点的模块依赖（键同 report.moduleDeps）→ 未解释、违规、承载链命中（K20）、覆盖关系（K17） */
-  deps: Map<string, { undescribed: boolean; violation: 'new' | 'known' | null; carries: string[]; covers: string[] }>
+  deps: Map<
+    string,
+    {
+      undescribed: boolean
+      /** 有任一新违规为 new，违规全部已登记为 known，没有违规为 null */
+      violation: 'new' | 'known' | null
+      /** 违规条数（U6 的条）与其中已登记的条数——页头、矩阵、核对按它们相加 */
+      violations: number
+      knownViolations: number
+      carries: string[]
+      covers: string[]
+    }
+  >
   /** 条数；places 为处数 */
   counts: { unproven: number; none: number; partial: number; undescribed: number; violations: number; knownViolations: number; unjudged: number; places: number }
   /** 已排序：新的在前（含任一未登记成员）、已登记的在后；各组内按视图节点次序（from 在 view.nodes 的序，再 to） */
@@ -61,6 +90,22 @@ export function unjudgedReason(index: ModelIndex, report: Pick<GovernanceReport,
   }
   if (carrierTemplate(r) === 'port' && !portOwner(index, parseVia(r.via)!.target!)) return 'port-owner-missing'
   return 'ownership-conflict'
+}
+
+/** K29：一处的各类差异条数（成员相加：交互按条，依赖的违规按条、未解释按依赖） */
+export function placeCounts(members: readonly ContrastMember[]): ContrastPlaceCounts {
+  const c: ContrastPlaceCounts = { none: 0, partial: 0, undescribed: 0, violations: 0, knownViolations: 0 }
+  for (const m of members) {
+    if (m.kind === 'relation') {
+      if (m.diff === 'none') c.none++
+      else if (m.diff === 'partial') c.partial++
+      continue
+    }
+    c.violations += m.violations
+    c.knownViolations += m.knownViolations
+    if (m.undescribed) c.undescribed++
+  }
+  return c
 }
 
 /** 关系在本层的线：先看常显的视图边，再看共用件边、核心跨层边（同一条关系只算一次，落在第一条上） */
@@ -122,7 +167,7 @@ export function levelContrast(index: ModelIndex, view: LevelView, report: Govern
     if (c.verdict === 'none' || c.verdict === 'partial') {
       if (c.verdict === 'none') none++
       else partial++
-      addMember(e.from, e.to, { kind: 'relation', id: r.id, diff: c.verdict, known: false })
+      addMember(e.from, e.to, { kind: 'relation', id: r.id, diff: c.verdict, known: false, violations: 0, knownViolations: 0, undescribed: false })
     }
   }
 
@@ -153,18 +198,41 @@ export function levelContrast(index: ModelIndex, view: LevelView, report: Govern
     const sts = violationsOf.get(d.key) ?? []
     const violation = sts.includes('new') ? 'new' : sts.length ? 'known' : null
     const unexplained = undescribed.has(d.key)
-    deps.set(d.key, { undescribed: unexplained, violation, carries: carriesOf.get(d.key) ?? [], covers: coveringRelations(index, d.from, d.to) })
+    const known = sts.filter(x => x === 'known').length
+    deps.set(d.key, {
+      undescribed: unexplained,
+      violation,
+      violations: sts.length,
+      knownViolations: known,
+      carries: carriesOf.get(d.key) ?? [],
+      covers: coveringRelations(index, d.from, d.to),
+    })
     if (unexplained) undescribedCount++
-    if (violation) addMember(p[0], p[1], { kind: 'dep', id: d.key, diff: 'violation', known: violation === 'known' })
-    else if (unexplained) addMember(p[0], p[1], { kind: 'dep', id: d.key, diff: 'undescribed', known: false })
+    if (violation || unexplained)
+      addMember(p[0], p[1], {
+        kind: 'dep',
+        id: d.key,
+        diff: violation ? 'violation' : 'undescribed',
+        known: violation === 'known',
+        violations: sts.length,
+        knownViolations: known,
+        undescribed: unexplained,
+      })
   }
 
   // 处
   const byId = (a: ContrastMember, b: ContrastMember) => (a.kind === b.kind ? (a.id < b.id ? -1 : a.id > b.id ? 1 : 0) : a.kind === 'relation' ? -1 : 1)
   const places = [...placeMembers.entries()]
-    .map(([key, p]) => ({ key, from: p.from, to: p.to, members: p.members.sort(byId), known: p.members.every(m => m.diff === 'violation' && m.known) }))
+    .map(([key, p]) => ({
+      key,
+      from: p.from,
+      to: p.to,
+      members: p.members.sort(byId),
+      known: p.members.every(m => m.diff === 'violation' && m.known && !m.undescribed),
+      counts: placeCounts(p.members),
+    }))
     .sort((a, b) => Number(a.known) - Number(b.known) || (order.get(a.from) ?? 0) - (order.get(b.from) ?? 0) || (order.get(a.to) ?? 0) - (order.get(b.to) ?? 0))
-    .map(({ key, members, known }) => ({ key, members, known }))
+    .map(({ key, members, known, counts }) => ({ key, members, known, counts }))
 
   // 内 N
   const inner = new Map<string, number>()

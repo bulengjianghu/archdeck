@@ -100,8 +100,8 @@ export type {
 export { portOrder } from './ports/order'
 export type { PortEntry, PortGroup } from './ports/order'
 export { levelContrast } from './governance/contrast'
-export type { ClaimVerdict, ContrastMember, ContrastPlace, DiffKind, LevelContrast, UnjudgedReason } from './governance/contrast'
-export { unjudgedReason } from './governance/contrast'
+export type { ClaimVerdict, ContrastMember, ContrastPlace, ContrastPlaceCounts, DiffKind, LevelContrast, UnjudgedReason } from './governance/contrast'
+export { placeCounts, unjudgedReason } from './governance/contrast'
 export { conflictedModules } from './governance/carrier'
 export { childRank } from './ports/order'
 // ── 第二十六轮 · 线 D：矩阵（MX，ADR-0084） ──

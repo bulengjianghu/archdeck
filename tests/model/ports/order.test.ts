@@ -57,6 +57,20 @@ describe('K25 端口次序', () => {
     expect(gs[3].ports.map(p => p.kind)).toEqual(['operation', 'operation', 'type'])
   })
 
+  it('带内按声明顺序（裁决 38）：分层里 members 写的次序与声明不同，组序仍按声明顺序（ST 归一化 members 为子模块顺序）', () => {
+    // 上层 members 写成 [app.cli, app.ui]：声明里 ui 在 cli 之前，所以仍是 ui、cli
+    const index = load(
+      STRATA.replace(/stratum: \w+, /g, '')
+        .replace("asks: 从哪进来？, admits: 它只接用户？, mayDependOn: [base] }", "asks: 从哪进来？, admits: 它只接用户？, mayDependOn: [base], members: [app.cli, app.ui] }")
+        .replace("asks: 靠什么？, admits: 它不认识入口？, mayDependOn: [] }", "asks: 靠什么？, admits: 它不认识入口？, mayDependOn: [], members: [app.util, app.core] }"),
+    )
+    expect(index.strata.get('app')!.map(x => x.members)).toEqual([
+      ['app.ui', 'app.cli'],
+      ['app.core', 'app.util'],
+    ])
+    expect(names(portOrder(index, 'app', surfaceOf(index, null, 'app'))).map(g => g[0])).toEqual(['app.ui', 'app.cli', 'app.core', 'app.util', null])
+  })
+
   it('没分带：按 childrenOf 声明顺序', () => {
     const index = load(STRATA.replace(/strata:\n {2}app:\n(?: {4}-.*\n)+/, '').replace(/stratum: \w+, /g, ''))
     expect(index.strata.get('app')).toBeUndefined()

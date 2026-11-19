@@ -36,7 +36,11 @@ export function fakeContrast(
 ): MatrixContrastInput {
   return {
     claims: new Map(Object.entries(claims).map(([k, verdict]) => [k, { verdict, weak: verdict === 'module-level' || verdict === 'external' }])),
-    deps: new Map(Object.entries(deps).map(([k, v]) => [k, { undescribed: !!v.undescribed, violation: v.violation ?? null, carries: [], covers: [] }])),
+    deps: new Map(Object.entries(deps).map(([k, v]) => [
+        k,
+        // 线 B 2026-11-19 补：K29 的违规条数（一条依赖一条违规；多条违规的用例改用真实 levelContrast）
+        { undescribed: !!v.undescribed, violation: v.violation ?? null, violations: v.violation ? 1 : 0, knownViolations: v.violation === 'known' ? 1 : 0, carries: [], covers: [] },
+      ])),
     places: places.map(key => ({ key })),
   }
 }

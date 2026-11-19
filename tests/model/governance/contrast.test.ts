@@ -12,6 +12,8 @@ import {
   entryResolver,
   governanceReport,
   levelContrast,
+  matrixProjection,
+  placeCounts,
   loadModel,
   moduleElementEdges,
   projectLevel,
@@ -20,7 +22,8 @@ import {
   type LevelContrast,
 } from '@/model'
 import { setup } from './helpers'
-import { frozenSelf } from './contrastFrozen'
+import { frozenH5player, frozenSelf } from './contrastFrozen'
+import { RULES } from './helpers'
 
 /** 四处同源要用到的不变式：计数出自 claims / deps / places，本身自洽 */
 function selfConsistent(c: LevelContrast) {
@@ -46,13 +49,41 @@ function selfConsistent(c: LevelContrast) {
   for (const p of c.places) {
     const kinds = p.members.map(m => m.kind)
     expect(kinds).toEqual([...kinds].sort((a, b) => (a === b ? 0 : a === 'relation' ? -1 : 1)))
-    expect(p.known).toBe(p.members.every(m => m.diff === 'violation' && m.known))
+    expect(p.known).toBe(p.members.every(m => m.diff === 'violation' && m.known && !m.undescribed))
+    expect(p.counts).toEqual(placeCounts(p.members))
   }
+  // K29 口径：各处的条数相加 = 页头；依赖表的违规条数相加 = 页头（一条依赖多条违规各算一条、兼有未解释两样各记）
+  for (const k of ['none', 'partial', 'undescribed', 'violations', 'knownViolations'] as const) expect(sum(c.places, p => p.counts[k])).toBe(c.counts[k])
+  expect(sum(c.deps.values(), d => d.violations)).toBe(c.counts.violations)
+  expect(sum(c.deps.values(), d => d.knownViolations)).toBe(c.counts.knownViolations)
+  for (const [, d] of c.deps) {
+    expect(d.violation).toBe(d.violations === 0 ? null : d.knownViolations === d.violations ? 'known' : 'new')
+  }
+  for (const m of c.places.flatMap(p => p.members))
+    if (m.kind === 'dep') {
+      const d = c.deps.get(m.id)!
+      expect([m.violations, m.knownViolations, m.undescribed]).toEqual([d.violations, d.knownViolations, d.undescribed])
+      expect(m.diff).toBe(d.violation ? 'violation' : 'undescribed')
+      expect(m.known).toBe(d.violation === 'known')
+    } else expect([m.violations, m.knownViolations, m.undescribed]).toEqual([0, 0, false])
 }
+
+const sum = <T,>(xs: Iterable<T>, f: (x: T) => number) => [...xs].reduce((n, x) => n + f(x), 0)
+const rel = (id: string, diff: 'none' | 'partial') => ({ kind: 'relation', id, diff, known: false, violations: 0, knownViolations: 0, undescribed: false })
+const dep = (id: string, violations: number, knownViolations: number, undescribed: boolean) => ({
+  kind: 'dep',
+  id,
+  diff: violations ? 'violation' : 'undescribed',
+  known: violations > 0 && knownViolations === violations,
+  violations,
+  knownViolations,
+  undescribed,
+})
+const counts = (none: number, partial: number, undescribed: number, violations: number, knownViolations: number) => ({ none, partial, undescribed, violations, knownViolations })
 
 describe('K26–K29 一层的对照结果（两层四模块的夹具）', () => {
   const base = setup()
-  const firstViolation = base.report.violations.find(v => v.status !== 'allowed')!.key // deps:ui.view:ui.view->core.util
+  const firstViolation = 'exposes:core.api:ui.store->core.api' // 已登记：违规、且被 rel.2 覆盖（不是未解释）
   const baseline: Baseline = { createdAt: '2026-11-19', violations: [firstViolation], cyclicity: base.report.cyclicity }
   const s = setup(undefined, baseline)
   const carriers = carriersOf(s.index, s.report, { entryOf: s.entryOf, own: s.own })
@@ -73,10 +104,11 @@ describe('K26–K29 一层的对照结果（两层四模块的夹具）', () => 
 
   it('依赖：未解释沿用 report.undescribed；违规新 / 已登记（基线 known）；已豁免的不算；承载链命中（K20）与覆盖关系（K17）分别给出', () => {
     const c = at('sys')
-    expect(c.deps.get('ui.view->core.util')).toEqual({ undescribed: true, violation: 'known', carries: [], covers: [] })
-    expect(c.deps.get('core.impl->ui.view')).toEqual({ undescribed: true, violation: 'new', carries: [], covers: [] })
-    expect(c.deps.get('core.util->ui.view')).toEqual({ undescribed: true, violation: null, carries: [], covers: [] })
-    expect(c.deps.get('ui.store->core.api')).toEqual({ undescribed: false, violation: 'new', carries: ['rel.2'], covers: ['rel.2'] })
+    const none = { violation: null, violations: 0, knownViolations: 0 }
+    expect(c.deps.get('ui.view->core.util')).toEqual({ undescribed: true, violation: 'new', violations: 1, knownViolations: 0, carries: [], covers: [] })
+    expect(c.deps.get('core.impl->ui.view')).toEqual({ undescribed: true, violation: 'new', violations: 1, knownViolations: 0, carries: [], covers: [] })
+    expect(c.deps.get('core.util->ui.view')).toEqual({ undescribed: true, ...none, carries: [], covers: [] })
+    expect(c.deps.get('ui.store->core.api')).toEqual({ undescribed: false, violation: 'known', violations: 1, knownViolations: 1, carries: ['rel.2'], covers: ['rel.2'] })
     expect(c.counts).toMatchObject({ violations: 3, knownViolations: 1, undescribed: 3 })
   })
 
@@ -86,28 +118,24 @@ describe('K26–K29 一层的对照结果（两层四模块的夹具）', () => 
     expect(sys.places).toEqual([
       {
         key: 'ui=>core',
-        members: [
-          { kind: 'dep', id: 'ui.store->core.api', diff: 'violation', known: false },
-          { kind: 'dep', id: 'ui.view->core.util', diff: 'violation', known: true },
-        ],
+        members: [dep('ui.store->core.api', 1, 1, false), dep('ui.view->core.util', 1, 0, true)],
         known: false,
+        counts: counts(0, 0, 1, 2, 1),
       },
       {
         key: 'core=>ui',
-        members: [
-          { kind: 'dep', id: 'core.impl->ui.view', diff: 'violation', known: false },
-          { kind: 'dep', id: 'core.util->ui.view', diff: 'undescribed', known: false },
-        ],
+        members: [dep('core.impl->ui.view', 1, 0, true), dep('core.util->ui.view', 0, 0, true)],
         known: false,
+        counts: counts(0, 0, 2, 1, 0),
       },
     ])
     const ui = at('ui')
     selfConsistent(ui)
-    // ui.view 在视图里排第一，但它出发的那处只有已登记的违规，排到最后
+    // ui.store 在视图里排在 boundary:core 之前，但它出发的那处只有已登记的违规，排到最后
     expect(ui.places.map(p => [p.key, p.known])).toEqual([
-      ['ui.store=>boundary:core', false],
+      ['ui.view=>boundary:core', false],
       ['boundary:core=>ui.view', false],
-      ['ui.view=>boundary:core', true],
+      ['ui.store=>boundary:core', true],
     ])
   })
 
@@ -190,27 +218,30 @@ describe('K26–K29 架构台自己的真实判定（冻结快照，裁决 39③
       {
         key: 's:state.desk/sync=>s:state.desk/session',
         members: [
-          { kind: 'relation', id: 'rel.ad.loading-baselines', diff: 'none', known: false },
-          { kind: 'relation', id: 'rel.ad.loading-keep', diff: 'none', known: false },
-          { kind: 'relation', id: 'rel.ad.url-actions', diff: 'partial', known: false },
+          rel('rel.ad.loading-baselines', 'none'),
+          rel('rel.ad.loading-keep', 'none'),
+          rel('rel.ad.url-actions', 'partial'),
         ],
         known: false,
+        counts: counts(2, 1, 0, 0, 0),
       },
       {
         key: 's:state.desk/session=>s:state.desk/sync',
         members: [
-          { kind: 'relation', id: 'rel.ad.actions-url', diff: 'none', known: false },
-          { kind: 'relation', id: 'rel.p2.layoutsync-read', diff: 'none', known: false },
+          rel('rel.ad.actions-url', 'none'),
+          rel('rel.p2.layoutsync-read', 'none'),
         ],
         known: false,
+        counts: counts(2, 0, 0, 0, 0),
       },
       {
         key: 'boundary:state.layout=>boundary:model',
         members: [
-          { kind: 'dep', id: 'state.layout.runner.boundaries->model.governance.structure', diff: 'undescribed', known: false },
-          { kind: 'dep', id: 'state.layout.runner.boundaries->model.types', diff: 'undescribed', known: false },
+          dep('state.layout.runner.boundaries->model.governance.structure', 0, 0, true),
+          dep('state.layout.runner.boundaries->model.types', 0, 0, true),
         ],
         known: false,
+        counts: counts(0, 0, 2, 0, 0),
       },
     ])
     // 未解释的依赖：承载链命中 0 条（裁决 30 的反查）
@@ -231,5 +262,70 @@ describe('K26–K29 架构台自己的真实判定（冻结快照，裁决 39③
 
   it('同一份结果：同样的输入两次计算逐项相等', () => {
     expect(at('state.desk')).toEqual(at('state.desk'))
+  })
+})
+
+describe('K29 违规与未解释的口径：一条依赖多条违规、新旧混合、兼有未解释（Codex 实现审核第 3 条）', () => {
+  // core.impl 再加一条白名单规则：core.impl → ui.view 同时违背层规则与白名单（两条违规），其中层规则那条已登记；ui.view → core.util 已登记且未解释
+  const rules = RULES.replace('    - { module: ui.view, mayDependOn: [ui.store], reason: 视图只认状态 }', '    - { module: ui.view, mayDependOn: [ui.store], reason: 视图只认状态 }\n    - { module: core.impl, mayDependOn: [], reason: 实现不外依赖 }')
+  const baseline: Baseline = { createdAt: '2026-11-19', violations: ['deps:ui.view:ui.view->core.util', 'layer:core:core.impl->ui.view'], cyclicity: setup(rules).report.cyclicity }
+  const s = setup(rules, baseline)
+  const view = projectLevel(s.index, 'sys', DEFAULT_PROJECT_OPTIONS)
+  const c = levelContrast(s.index, view, s.report, carriersOf(s.index, s.report, { entryOf: s.entryOf, own: s.own }), baseline)
+
+  it('违规按条（U6）：同一依赖两条违规各算一条，新旧分开计；未解释按依赖、与违规兼有时两样各记；处与页头逐项相等', () => {
+    selfConsistent(c)
+    expect(s.report.violations.filter(v => v.status !== 'allowed').map(v => `${v.key} ${v.status}`)).toEqual([
+      'deps:core.impl:core.impl->ui.view new',
+      'deps:ui.view:ui.view->core.util known',
+      'exposes:core.api:ui.store->core.api new',
+      'layer:core:core.impl->ui.view known',
+    ])
+    expect(c.counts).toMatchObject({ undescribed: 3, violations: 4, knownViolations: 2 })
+    expect(c.deps.get('core.impl->ui.view')).toMatchObject({ undescribed: true, violation: 'new', violations: 2, knownViolations: 1 })
+    expect(c.places).toEqual([
+      { key: 'ui=>core', members: [dep('ui.store->core.api', 1, 0, false), dep('ui.view->core.util', 1, 1, true)], known: false, counts: counts(0, 0, 1, 2, 1) },
+      { key: 'core=>ui', members: [dep('core.impl->ui.view', 2, 1, true), dep('core.util->ui.view', 0, 0, true)], known: false, counts: counts(0, 0, 2, 2, 1) },
+    ])
+  })
+
+  it('已登记违规兼有未解释的依赖不算「已登记的一处」：未解释是新的差异，导航不往后排', () => {
+    const ui = levelContrast(s.index, projectLevel(s.index, 'ui', DEFAULT_PROJECT_OPTIONS), s.report, carriersOf(s.index, s.report, { entryOf: s.entryOf, own: s.own }), baseline)
+    selfConsistent(ui)
+    const p = ui.places.find(x => x.key === 'ui.view=>boundary:core')!
+    expect(p.members).toEqual([dep('ui.view->core.util', 1, 1, true)])
+    expect(p.members[0].known).toBe(true)
+    expect(p.known).toBe(false)
+  })
+})
+
+describe('K29 h5player 两层的对账（冻结快照 d7f40860 + 当时的治理基线：违规 164 条，已登记 141）', () => {
+  const s = frozenH5player()
+  const at = (level: string) => {
+    const view = projectLevel(s.index, level, DEFAULT_PROJECT_OPTIONS)
+    return { view, c: levelContrast(s.index, view, s.report, s.carriers, s.report.baseline) }
+  }
+  const matrixSums = (level: string) => {
+    const { view, c } = at(level)
+    const cells = [...matrixProjection(s.index, view, 'contrast', 'module', c, s.report).cells.values()]
+    const d = (k: string) => sum(cells, x => (x.diff as Record<string, number> | undefined)?.[k] ?? 0)
+    return { none: d('none'), partial: d('partial'), undescribed: d('undescribed'), violations: d('violation') + d('known'), knownViolations: d('known'), unjudged: d('unjudged') }
+  }
+
+  it('Infrastructure：页头 = 各处相加 = 依赖表相加 = 矩阵格相加（未证实 9 · 未解释 0 · 违规 164 条（已登记 141）· 9 处）', () => {
+    const { c } = at('infra')
+    selfConsistent(c)
+    expect(c.counts).toEqual({ unproven: 9, none: 9, partial: 0, undescribed: 0, violations: 164, knownViolations: 141, unjudged: 15, places: 9 })
+    expect(matrixSums('infra')).toEqual({ none: 9, partial: 0, undescribed: 0, violations: 164, knownViolations: 141, unjudged: 15 })
+    // 这个快照里没有一条依赖多条违规、新旧混合或兼有未解释——这几种情形由上面的夹具覆盖
+    expect([...c.deps.values()].filter(d => d.violations > 1 || (d.violations && d.undescribed) || (d.knownViolations && d.knownViolations < d.violations))).toEqual([])
+  })
+
+  it('Application：页头 = 各处相加 = 依赖表相加 = 矩阵格相加（未证实 23（无承载 22 · 缺段 1）· 未解释 0 · 违规 164 条（已登记 141）· 12 处）', () => {
+    const { c } = at('app')
+    selfConsistent(c)
+    expect(c.counts).toEqual({ unproven: 23, none: 22, partial: 1, undescribed: 0, violations: 164, knownViolations: 141, unjudged: 14, places: 12 })
+    expect(matrixSums('app')).toEqual({ none: 22, partial: 1, undescribed: 0, violations: 164, knownViolations: 141, unjudged: 14 })
+    expect([...c.deps.values()].filter(d => d.violations > 1 || (d.violations && d.undescribed) || (d.knownViolations && d.knownViolations < d.violations))).toEqual([])
   })
 })
