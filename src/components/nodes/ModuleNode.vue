@@ -6,8 +6,10 @@ import RimTag from './RimTag.vue'
 import CycleMark from './CycleMark.vue'
 import ExplainerMark from './ExplainerMark.vue'
 import type { NodeData } from './types'
+import { useDesk } from '@/state/inject'
 
 defineProps<{ data: NodeData }>()
+const desk = useDesk()
 </script>
 
 <template>
@@ -31,6 +33,17 @@ defineProps<{ data: NodeData }>()
     <StructMarks :data="data" />
     <span class="name" :title="data.name">{{ data.name }}</span>
     <span class="tags">
+      <!-- 裁决 31、V21⑩（ADR-0087）：对照态「内 N」——子树内部还有差异，点它下钻（原型 12 号：红字 9 px） -->
+      <button
+        v-if="data.innerDiff"
+        class="inner-diff"
+        data-testid="inner-diff"
+        :data-count="data.innerDiff"
+        :title="`内部差异 ${data.innerDiff} 条（无承载、缺段、未解释、新违规）——单击下钻`"
+        @click.stop="desk.drillInto(data.moduleId)"
+      >
+        内 {{ data.innerDiff }}
+      </button>
       <RimTag v-if="data.rim" :rim="data.rim" />
       <CycleMark :data="data" />
       <ExplainerMark :module-id="data.moduleId" />
@@ -108,6 +121,19 @@ defineProps<{ data: NodeData }>()
   font-size: 9px;
   line-height: 13px;
   padding: 0 3px;
+}
+
+.inner-diff {
+  padding: 0 4px;
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 13px;
+  color: #b42318;
+  background: #fde8e6;
+  border: 1px solid #e5a39b;
+  border-radius: 4px;
+  cursor: pointer;
+  pointer-events: auto;
 }
 
 .tags :deep(.explainer-mark) {
