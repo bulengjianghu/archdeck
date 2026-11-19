@@ -175,7 +175,7 @@ const locateInner = () => {
         <span>入 {{ lay.in }} · 出 {{ lay.out }}</span>
         <span class="muted">只画边界</span>
       </div>
-      <div class="io-grid io-head" aria-hidden="true">
+      <div class="io-grid io-head io-lcols" aria-hidden="true">
         <span class="r">谁进来（按层）</span>
         <span class="c">进到 / 从哪个模块出去</span>
         <span>到哪（按层）</span>
@@ -262,6 +262,8 @@ const locateInner = () => {
 
 <style scoped>
 .io {
+  /* IO-7：视图区窄（缺省约 405 px）时两侧的芯片列压缩、芯片截断，中间列定宽不被压 */
+  container-type: inline-size;
   max-width: 720px;
   padding: 6px 14px 14px;
   font-size: 11px;
@@ -279,7 +281,7 @@ const locateInner = () => {
 }
 .io-grid {
   display: grid;
-  grid-template-columns: minmax(118px, 1fr) minmax(56px, max-content) minmax(160px, 1.3fr);
+  grid-template-columns: minmax(0, 1fr) 8.5em minmax(0, 1.3fr);
   column-gap: 8px;
   align-items: center;
 }
@@ -370,6 +372,9 @@ const locateInner = () => {
 }
 .chip {
   font: inherit;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 10.5px;
   padding: 1px 6px;
   border-radius: 9px;
@@ -416,15 +421,46 @@ const locateInner = () => {
   grid-column: 3;
 }
 .io-member {
-  flex-direction: row;
-  justify-content: space-between;
-  gap: 10px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
   text-align: left;
   background: var(--surface);
   color: var(--text);
   border-color: var(--border-strong);
   font-weight: 500;
-  min-width: 180px;
+  min-width: 0;
+}
+/* 一层：中间列（成员名 + 入 · 出）定宽，两侧芯片多时换行，不压到它 */
+.io-lrow,
+.io-lcols {
+  grid-template-columns: minmax(0, 1fr) 10em minmax(0, 1fr);
+}
+.io-port,
+.io-member {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.io-port .pn,
+.io-member .pn {
+  /* 名字换行、不截断（端口名是这张图的主角） */
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.io-member .num {
+  white-space: nowrap;
+}
+.io-callers,
+.calls,
+.io-right {
+  min-width: 0;
+}
+@container (max-width: 520px) {
+  /* 窄时芯片不写方位字样（悬停提示里仍有） */
+  .chip .side {
+    display: none;
+  }
 }
 .io-member .num {
   color: var(--text-2);
