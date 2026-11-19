@@ -266,8 +266,8 @@ function bandNodes(ctx: SceneContext, idx: ModelIndex, n: ViewNode, box: Box, ba
       ...(band ? { members: band.coreModuleIds.length + band.hiddenCount + (band.shelf?.length ?? 0) } : {}),
       ...(band && !band.stratum.includes('/') ? { root: true } : {}),
       ...(band && !band.coreModuleIds.length && !band.hiddenCount && !band.shelf?.length ? { empty: true } : {}),
-      // L62（ADR-0086）：单成员带的「层内 N」——成员子树内部、子模块之间的关系（根层的层内关系不计入「+N 条未画」，裁决 20）
-      ...(band?.inner ? { inner: band.inner } : {}),
+      // L62（ADR-0086，Codex 第 8 条修订）：根层的「层内 N」= 矩阵对角（facts.bandInner，同一个 matrixProjection）；不计入「+N 条未画」（裁决 20）
+      ...(ctx.input.bandInner?.get(n.id) ? { inner: ctx.input.bandInner.get(n.id) } : {}),
       ...(ctx.input.layerStatus?.get(n.moduleId) ? { status: ctx.input.layerStatus.get(n.moduleId) } : {}),
     },
     // O11：带右上角常驻「共用件 N · 折叠 M」

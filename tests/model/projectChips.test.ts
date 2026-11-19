@@ -1,12 +1,29 @@
 /** L58 / R1、L60（ADR-0086）：框外芯片的层序 side、量感「入 · 出」与本体——读冻结的架构台描述 */
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { loadModel, projectLevel, chipSide, undrawnDeps, type ViewNode } from '@/model'
+import { cellKey, layerInnerCounts, loadModel, matrixProjection, projectLevel, chipSide, undrawnDeps, type ViewNode } from '@/model'
+import { layoutView, type PositionedView } from '../../src/layout/layout'
+import { canvasScene, type CanvasInput } from '../../src/layout/canvas'
 import { readModelDir } from '../../vite/readModelDir'
 import { FROZEN_MODEL_ROOT, SELF } from '../fixtures/frozen'
 
 const { files } = readModelDir(path.join(FROZEN_MODEL_ROOT, SELF), FROZEN_MODEL_ROOT)
 const { index } = loadModel(files)
+const restInput = (positioned: PositionedView): CanvasInput => ({
+  positioned,
+  index,
+  selection: null,
+  hover: null,
+  stage: null,
+  scenarioView: null,
+  emphasis: null,
+  participants: new Map(),
+  mode: 'hide',
+  reveal: [],
+  diff: null,
+  fileHits: null,
+  branchPointId: null,
+})
 const chips = (parent: string) => new Map(projectLevel(index, parent).nodes.filter(n => n.role === 'boundary').map(n => [n.moduleId, n] as [string, ViewNode]))
 
 describe('L58 / R1：边界芯片按顶层的层比', () => {
@@ -74,12 +91,19 @@ describe('L61「+N 条未画」与 L62「层内 N」', () => {
     )
     expect(u.reduce((n, p) => n + (p[2] as number), 0)).toBe(4)
   })
-  it('根层：层内关系不计入「+N」，写在单成员带的「层内 N」（视图状态层 18，原型 13 号）；没有真正省掉的线', () => {
+  it('根层：层内关系不计入「+N」，没有真正省掉的线；带头「层内 N」等于矩阵按层汇总的对角（同一个 matrixProjection，Codex 第 8 条）', async () => {
     const v = projectLevel(index, index.rootId)
     expect(v.undrawn).toBeUndefined()
-    const inner = new Map(v.bands!.map(b => [b.layerId, b.inner]))
-    expect(inner.get('state')).toBe(18)
-    for (const b of v.bands!) expect(b.inner ?? 0).toBeGreaterThan(0)
+    const inner = layerInnerCounts(index, v, 'claim', null)
+    const m = matrixProjection(index, v, 'claim', 'auto', null, null)
+    const diag = new Map(m.rows.filter(a => a.kind === 'layer').map(a => [a.node, m.cells.get(cellKey(a.id, a.id))?.count ?? 0]))
+    expect(diag.size).toBe(v.bands!.length)
+    expect(inner).toEqual(diag)
+    // 含更深一层内部的交互：视图状态层的对角大于它的子模块之间的条数（原 18）
+    expect(inner.get('state')!).toBeGreaterThan(18)
+    // 画布的带头读同一份：canvasScene 的带节点数据 = 矩阵对角
+    const scene = canvasScene({ ...restInput(await layoutView(v)), bandInner: inner })
+    for (const b of v.bands!) expect(scene.nodes.find(n => n.id === b.layerId)!.data.band?.inner).toBe(diag.get(b.layerId) || undefined)
   })
   it('普通层次：两端都折进同一个「+N」占位的关系计入；聚合进带间线 / 画出的线不计', () => {
     const files = [

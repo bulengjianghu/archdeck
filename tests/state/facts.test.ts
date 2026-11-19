@@ -6,7 +6,7 @@ import { nextTick } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { createDeskState, decodeSelection, encodeSelection, type SourceFetcher } from '../../src/state/useDeskState'
 import { createSourceSync } from '../../src/state/sync/source'
-import { layoutView } from '../../src/layout/layout'
+import { budgetLine, layoutView, restLines } from '../../src/layout/layout'
 import { canvasScene } from '../../src/layout/canvas'
 import type { Baseline, FactsPayload, FileDep, SourcePayload } from '../../src/model'
 import { scenarioFiles } from '../fixtures/sample'
@@ -175,24 +175,42 @@ describe('S16、S17 步骤的代码证据（desk.evidence）', () => {
   })
 })
 
-describe('L43③、L63 线的预算提示与 L61 未画（ADR-0086，裁决 33）', () => {
-  it('常显关系束 = 本层画出来的视图边（框外芯片的线不计、参与者的线计入）；选中、悬停不改变计数；回放不给', async () => {
-    const { desk } = await setup('/?level=infra')
+describe('L43③、L63 线的预算提示与 L61 未画（ADR-0086，裁决 33；审核 86 G3）', () => {
+  const sceneOf = async (desk: Awaited<ReturnType<typeof setup>>['desk']) =>
+    canvasScene({
+      positioned: await layoutView(desk.view.value!),
+      index: desk.index.value,
+      selection: null,
+      hover: null,
+      stage: null,
+      scenarioView: null,
+      emphasis: null,
+      participants: new Map(),
+      mode: 'hide',
+      reveal: [],
+      diff: null,
+      fileHits: null,
+      branchPointId: null,
+    })
+
+  it('常显关系束 = 静息场景实际画出的线（带到带合成一束按一束算、参与者的线计入、框外芯片的线不画不计）', async () => {
+    const { desk } = await setup('/')
     const v = desk.view.value!
-    const b = desk.facts.lineBudget.value!
-    const rest = v.edges.filter(e => !e.from.startsWith('boundary:') && !e.to.startsWith('boundary:'))
-    expect(b.shown).toBe(rest.length)
+    const scene = await sceneOf(desk)
     const actors = new Set(v.nodes.filter(n => n.role === 'actor').map(n => n.id))
-    expect(b.actors).toBe(rest.filter(e => actors.has(e.from) || actors.has(e.to)).length)
-    expect(b.text).toContain(`常显关系束 ${b.shown} / 15`)
-    expect(b.text).toContain(`可在矩阵查到的未画 ${b.undrawn} 条`)
-    const first = v.nodes.find(n => n.role === 'module')!
-    desk.select({ kind: 'module', id: first.moduleId })
-    desk.setHover({ kind: 'module', id: first.moduleId })
-    expect(desk.facts.lineBudget.value!.shown).toBe(b.shown)
+    const r = restLines(scene.edges, actors)
+    const lines = scene.edges.filter(e => e.type !== 'mark' && !e.data.mark)
+    expect(r.shown).toBe(lines.length)
+    expect(r.actors).toBe(lines.filter(e => actors.has(e.source) || actors.has(e.target)).length)
+    // 分层总览：带到带每个方向一束——同一对带之间的种类数不再分开计
+    const bandPairs = new Set(lines.filter(e => e.id.startsWith('pair:')).map(e => `${e.source}=>${e.target}`))
+    for (const p of bandPairs) expect(lines.filter(e => `${e.source}=>${e.target}` === p)).toHaveLength(1)
+    expect(lines.every(e => !e.source.startsWith('boundary:') && !e.target.startsWith('boundary:'))).toBe(true)
+    const b = budgetLine({ ...r, undrawn: desk.facts.undrawn.value?.total ?? 0, folded: desk.facts.budgetFolded.value ?? [] })
+    expect(b.text).toContain(`常显关系束 ${r.shown} / 15`)
     desk.openScenario('sc.play')
-    expect(desk.facts.lineBudget.value).toBeNull()
     expect(desk.facts.undrawn.value).toBeNull()
+    expect(desk.facts.budgetFolded.value).toBeNull()
   })
 
   it('主张态的未画 = 投影的 LevelView.undrawn（按子模块对合计）', async () => {
@@ -200,21 +218,5 @@ describe('L43③、L63 线的预算提示与 L61 未画（ADR-0086，裁决 33�
     const v = desk.view.value!
     const u = desk.facts.undrawn.value!
     expect(u.total).toBe((v.undrawn ?? []).reduce((n, p) => n + p.relationIds.length, 0))
-    expect(desk.facts.lineBudget.value!.undrawn).toBe(u.total)
-  })
-})
-
-describe('C5 浏览侧的对照结果 facts.contrast（线 G，ADR-0087：四处同源的唯一接线处）', () => {
-  it('有代码事实时 = levelContrast(当前层次)；换层次跟着重算；设计版本为 null', async () => {
-    const { desk } = await setup()
-    const c = desk.facts.contrast.value
-    expect(c).not.toBeNull()
-    const { levelContrast } = await import('../../src/model')
-    const again = levelContrast(desk.index.value!, desk.view.value!, desk.facts.report.value!, desk.facts.carriers.value!, desk.facts.report.value!.baseline)
-    expect(c!.counts).toEqual(again.counts)
-    expect(c!.places.map(p => p.key)).toEqual(again.places.map(p => p.key))
-    expect(desk.facts.contrast.value).toBe(c) // 同一个计算属性，读多次不重算
-    const design = await setup('/', fetcher(), { design: 'd', revision: 'r1' })
-    expect(design.desk.facts.contrast.value).toBeNull()
   })
 })

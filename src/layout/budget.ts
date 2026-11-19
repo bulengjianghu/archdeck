@@ -38,3 +38,15 @@ export function budgetLine(x: { shown: number; actors: number; undrawn: number; 
     undrawn: x.undrawn,
   }
 }
+
+/**
+ * L63（审核 86 G3、Codex 第 8 条修订）：常显关系束 = 画布静息场景实际画出来的线（同一份 canvasScene：带到带合成一束、对照态的依赖差异线、
+ * 草图总是画出的改动关系都按画面算；记号类的边（`type: 'mark'`）不算）；其中一端是参与者的计入「含参与者 k 条」。
+ */
+export function restLines(
+  edges: readonly { source: string; target: string; type: string; data: { mark?: unknown } }[],
+  actorIds: ReadonlySet<string>,
+): { shown: number; actors: number } {
+  const lines = edges.filter(e => e.type !== 'mark' && !e.data.mark)
+  return { shown: lines.length, actors: lines.filter(e => actorIds.has(e.source) || actorIds.has(e.target)).length }
+}

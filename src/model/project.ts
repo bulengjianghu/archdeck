@@ -85,8 +85,6 @@ interface LevelScope {
   rep: (node: string) => string
   /** O9：本层共用件（普通层次） */
   shelf: ReadonlySet<string>
-  /** L62：单成员带的成员（分层总览）——成员子树内部的关系记「层内 N」 */
-  innerBand: (node: string) => boolean
 }
 
 /** 关系投影到本层的结果：视图边、共用件的边、出现的参与者与边界节点 */
@@ -99,8 +97,6 @@ interface Projected {
   chip: Map<string, ChipCounts>
   /** L61（ADR-0086）：没有任何一条线代表的本层关系（带内直连、两端折进同一个「+N」）：子模块对 → 关系 */
   undrawn: Map<string, { from: string; to: string; relationIds: string[] }>
-  /** L62：单成员带的「层内 N」——带（成员）→ 成员子树内部的关系条数 */
-  inner: Map<string, number>
 }
 
 /** L60：芯片上的量感（以当前框为准，裁决 28）与本体（1-7b） */
@@ -148,7 +144,6 @@ export function projectLevel(index: ModelIndex, parentId: string, opts: ProjectO
   // ST：多成员层的成员在本层映射到它的带（同单成员层：端点落在带里即落到带上）
   const bandOf = new Map<string, string>()
   for (const { s, members } of strata) for (const id of members) bandOf.set(id, bandNodeId(index, s))
-  const single = new Set(strata.filter(x => x.s.members.length === 1).flatMap(x => x.members))
   const scope: LevelScope = {
     index,
     parentId,
@@ -157,14 +152,13 @@ export function projectLevel(index: ModelIndex, parentId: string, opts: ProjectO
     children,
     rep: n => alias[n] ?? bandOf.get(n) ?? n,
     shelf: new Set(shelf),
-    innerBand: n => single.has(n),
   }
 
   const relations = index.model.relations.filter(r => {
     if (opts.relationTypes && opts.relationTypes.length > 0 && !opts.relationTypes.includes(r.type)) return false
     return (index.actors.has(r.from) || visible(r.from)) && (index.actors.has(r.to) || visible(r.to))
   })
-  const proj: Projected = { edges: new EdgeCollector(), shelfEdges: new EdgeCollector(), actorIds: new Set(), boundaryOrder: [], chip: new Map(), undrawn: new Map(), inner: new Map() }
+  const proj: Projected = { edges: new EdgeCollector(), shelfEdges: new EdgeCollector(), actorIds: new Set(), boundaryOrder: [], chip: new Map(), undrawn: new Map() }
   for (const r of relations) projectRelation(scope, proj, r)
   addScenarioEnds(scope, proj)
 
@@ -209,7 +203,7 @@ function withSharedCounts(view: LevelView): LevelView {
 }
 
 /** 关系 a → b 投影到本层：参与者与本层子树之间的边、本层子模块之间的边、与外部的边界边；一端在共用件架上的进 shelfEdges（O10） */
-function projectRelation({ index, parentId, opts, rep, shelf, children, innerBand }: LevelScope, proj: Projected, r: RelationEntity) {
+function projectRelation({ index, parentId, opts, rep, shelf, children }: LevelScope, proj: Projected, r: RelationEntity) {
   const a0 = mapEndpoint(index, parentId, r.from)
   const b0 = mapEndpoint(index, parentId, r.to)
   // L60、1-7b：写在父模块本身（端点恰好是 P）、另一端在框外的交互挂在芯片的「本体」上；本体不是节点，不画线。
@@ -250,12 +244,6 @@ function projectRelation({ index, parentId, opts, rep, shelf, children, innerBan
       const u = proj.undrawn.get(k) ?? { from: a0.node, to: b0.node, relationIds: [] }
       u.relationIds.push(r.id)
       proj.undrawn.set(k, u)
-    } else if (a0.kind === 'local' && b0.kind === 'local' && innerBand(a0.node)) {
-      // L62：单成员带的「层内 N」——成员的两个不同子模块之间的关系（下钻进这一层时画出的那些）
-      const at = index.pathOf.get(parentId)!.length + 1
-      const ca = index.pathOf.get(r.from)?.[at]
-      const cb = index.pathOf.get(r.to)?.[at]
-      if (ca && cb && ca !== cb) proj.inner.set(a0.node, (proj.inner.get(a0.node) ?? 0) + 1)
     }
     return
   }
@@ -402,7 +390,6 @@ function layeredOverview(scope: LevelScope, strata: { s: StratumEntity; members:
       hiddenCount: b.contents.length - core.length - shelf.length,
       ...(expanded.has(b.id) && core.length > always ? { expanded: core.length - always } : {}),
       shelf,
-      ...(b.member && proj.inner.get(b.member) ? { inner: proj.inner.get(b.member) } : {}),
     }
   })
   const byChild = new Map<string, BandScope>()

@@ -678,3 +678,21 @@ export function matrixLocate(m: MatrixProjection, rows: readonly string[], pairs
   }
   return { rows: rs, cells: cs }
 }
+
+/**
+ * L62（ADR-0086；Codex 第 8 条修订）：根层层带头的「层内 N」= 矩阵按层汇总时对角格的数——同一次 matrixProjection（同三态、同过滤），
+ * 这一层内部的全部交互（事实态为值依赖），含更深一层内部的。层带视图节点 ID → 条数；没有按层汇总的轴时为空表
+ */
+export function layerInnerCounts(
+  index: ModelIndex,
+  view: LevelView,
+  lens: MatrixLens,
+  report: Pick<GovernanceReport, 'moduleDeps'> | null,
+  opts: Pick<MatrixOptions, 'relationTypes' | 'currentOnly'> = {},
+): Map<string, number> {
+  const out = new Map<string, number>()
+  if (view.mode !== 'layered') return out
+  const m = matrixProjection(index, view, lens, 'auto', null, report, null, opts)
+  for (const a of m.rows) if (a.kind === 'layer') out.set(a.node, m.cells.get(cellKey(a.id, a.id))?.count ?? 0)
+  return out
+}

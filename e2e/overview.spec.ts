@@ -1,6 +1,6 @@
 /** 入门页与分层总览（W-10、ADR-0029 三问四修饰、O6、O7、DV-6、DV-9）：「帮助」打开「怎么读这张图」；带内 +N 单击临时展开、不改层次；版本切换里已归档的设计单独一组；设计面板链到 ADR */
 import { expect, test } from '@playwright/test'
-import { openDesk, query, collapseDisplay, openPanel } from './helpers'
+import { openDesk, query, collapseDisplay, openPanel, showView } from './helpers'
 
 test('「⋯ 更多 → 怎么读这张图」打开「怎么读这张图」：结构 / 交互 / 读一条线（三问四修饰）/ 运行 / 对照与治理，另有三视角共享一段（W-10、ADR-0031），Esc 关闭', async ({
   page,
@@ -64,9 +64,28 @@ test('L58、L60、L61、L63（ADR-0086）：DeskState 的框外芯片写「上�
   await pill.click()
   await expect(page.getByTestId('undrawn-pair')).toHaveCount(3)
   await expect(page.locator('[data-view-tab="matrix"] [role="tab"]').first()).toHaveAttribute('aria-selected', 'true')
-  await expect(page.getByTestId('line-budget')).toContainText(/常显关系束 \d+ \/ 15（含参与者.*）· 可在矩阵查到的未画 4 条/)
-  // 根层：层内关系写在层带头「层内 N」，没有真正省掉的线，不显示「+N」
+  // 审核 86 G1：弹层按 Esc、点画布空白、换选中都关
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('undrawn-list')).toHaveCount(0)
+  await pill.click()
+  await expect(page.getByTestId('undrawn-list')).toBeVisible()
+  await page.locator('.vue-flow__pane').click({ position: { x: 20, y: 300 } })
+  await expect(page.getByTestId('undrawn-list')).toHaveCount(0)
+  await pill.click()
+  await expect(page.getByTestId('undrawn-list')).toBeVisible()
+  await page.locator('.vue-flow__node[data-id="boundary:model"]').click()
+  await expect(page.getByTestId('undrawn-list')).toHaveCount(0)
+  // 审核 86 G3：预算数画面上静息画出的束——DeskState 带到带每个方向一束，共 2 束（不按种类数）
+  await page.locator('.vue-flow__pane').click({ position: { x: 20, y: 300 } })
+  const budget = page.getByTestId('line-budget')
+  await expect(budget).toContainText(/常显关系束 2 \/ 15（含参与者）· 可在矩阵查到的未画 4 条/)
+  await expect(budget).toHaveAttribute('data-shown', '2')
+  // 根层：层内关系写在层带头「层内 N」= 矩阵按层汇总的对角（Codex 第 8 条），没有真正省掉的线，不显示「+N」
   await openDesk(page, '/p/h5p-arch-desk')
   await expect(page.getByTestId('undrawn-pill')).toHaveCount(0)
-  await expect(page.locator('.vue-flow__node[data-id="state"] [data-testid="band-inner"]')).toHaveAttribute('data-count', '18')
+  const inner = page.locator('.vue-flow__node[data-id="state"] [data-testid="band-inner"]')
+  await expect(inner).toHaveAttribute('data-count', /^\d+$/)
+  const n = await inner.getAttribute('data-count')
+  await showView(page, 'matrix')
+  await expect(page.locator('td[data-cell="state|state"]')).toContainText(n!)
 })

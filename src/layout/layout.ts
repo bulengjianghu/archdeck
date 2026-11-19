@@ -67,7 +67,7 @@ export {
 } from './labels'
 export { FRAME_EDGE_PAD, FRAME_PAD, placeShelf } from './frame'
 export { ROW, layoutRows } from './rowLayout'
-export { LINE_BUDGET, budgetLine, type BudgetLine } from './budget'
+export { LINE_BUDGET, budgetLine, restLines, type BudgetLine } from './budget'
 export {
   placeTierLabels,
   tierBandLabel,
