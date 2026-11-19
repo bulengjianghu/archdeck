@@ -208,7 +208,7 @@ describe('IO-4 方位：节点上有 side 时读它（R1，同顶层的层口径
   it('边界节点带 side 时用它，没有时用兜底', () => {
     const { ports, spreads } = bind(small)
     const v = projectLevel(small, 'svc')
-    const withSide = { ...v, nodes: v.nodes.map(n => (n.id === 'boundary:ui' ? { ...n, side: 'below' } : n)) }
+    const withSide = { ...v, nodes: v.nodes.map(n => (n.id === 'boundary:ui' ? { ...n, side: 'below' as const } : n)) }
     const p = ioProjection(small, withSide, { kind: 'module', id: 'svc.api' }, ports, spreads) as IoModuleProjection
     const ui = p.groups.flatMap(g => g.ports.flatMap(r => r.callers)).find(c => c.name === '界面层')!
     expect(ui.sideLabel).toBe('下层')
