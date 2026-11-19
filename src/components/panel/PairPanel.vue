@@ -6,7 +6,7 @@
  */
 import { computed } from 'vue'
 import { useDesk } from '@/state/inject'
-import { moduleName, nodeOf } from '@/model'
+import { moduleName } from '@/model'
 import Section from './Section.vue'
 import { UNJUDGED_TEXT, contrastRows, verdictText, viewNodeName } from './contrastRows'
 import { RELATION_TYPE_LABELS } from '../shared/labels'
@@ -28,21 +28,8 @@ const relations = computed(() => {
   const ids = [...(v?.edges ?? []), ...(v?.coreEdges ?? []), ...(v?.shelfEdges ?? [])].filter(e => e.from === a && e.to === b).flatMap(e => e.relationIds)
   return [...new Set(ids)].map(id => ({ id, rel: desk.index.value?.relations.get(id), claim: c.value?.claims.get(id) }))
 })
-/** 投影到这一对的模块依赖（键同 report.moduleDeps） */
-const deps = computed(() => {
-  const idx = desk.index.value
-  const v = desk.view.value
-  const r = desk.facts.report.value
-  if (!idx || !v || !r || !c.value) return []
-  const present = new Set(v.nodes.map(n => n.id))
-  const [a, b] = ends.value
-  return [...c.value.deps]
-    .filter(([key]) => {
-      const md = r.moduleDeps.get(key)
-      return !!md && nodeOf(idx, v, present, md.from) === a && nodeOf(idx, v, present, md.to) === b
-    })
-    .map(([key, d]) => ({ key, ...d }))
-})
+/** 投影到这一对的模块依赖（键同 report.moduleDeps；视图状态层算） */
+const deps = computed(() => desk.facts.pairDeps(props.id))
 const depName = (key: string) =>
   key
     .split('->')

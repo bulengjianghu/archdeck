@@ -89,6 +89,7 @@ import {
   type RawFile,
   countHiddenByCurrentOnly,
   levelContrast,
+  nodeOf,
   type LevelContrast,
 } from '@/model'
 import { budgetLine, isBoundaryEdge, type BudgetLine, type LayoutTiers } from '@/layout/layout'
@@ -725,12 +726,29 @@ export function createFacts({ state, index, view, files, sync, design, sketches,
   const place = computed<PlaceCursor>(() => placeCursor(contrast.value, state.value.selection))
   const nextPlace = (dir: 1 | -1) => stepPlace(contrast.value, state.value.selection, dir)
   const nextMember = (dir: 1 | -1) => stepMember(contrast.value, state.value.selection, dir)
+  /** 束面板（C3 b:）：投影到这一对视图节点的模块依赖（键同 report.moduleDeps）与它们的对照判定 */
+  const pairDeps = (pair: string) => {
+    const idx = index.value
+    const v = view.value
+    const r = report.value
+    const c = contrast.value
+    if (!idx || !v || !r || !c) return []
+    const present = new Set(v.nodes.map(n => n.id))
+    const [a, b] = pair.split('=>')
+    return [...c.deps]
+      .filter(([key]) => {
+        const md = r.moduleDeps.get(key)
+        return !!md && nodeOf(idx, v, present, md.from) === a && nodeOf(idx, v, present, md.to) === b
+      })
+      .map(([key, d]) => ({ key, ...d }))
+  }
 
   return {
     contrast,
     place,
     nextPlace,
     nextMember,
+    pairDeps,
     confirmationsFor,
     status,
     error,

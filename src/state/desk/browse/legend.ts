@@ -12,7 +12,7 @@
 import { computed, type ComputedRef, type Ref, type ShallowRef } from 'vue'
 import { mechanismOf, type LevelView, type ModelIndex, type ViewEdge } from '@/model'
 import { lensOf, type ViewState } from '../../transition'
-import { contrastLines } from '@/layout/canvas/contrast'
+import { contrastLines } from '@/layout/canvas'
 import type { FactsDerivations, StructureFilter } from './facts'
 import type { EvolutionDerivations } from './evolution'
 

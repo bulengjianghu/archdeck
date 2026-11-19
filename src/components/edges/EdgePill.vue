@@ -7,7 +7,7 @@
  */
 import { computed, ref, watchPostEffect } from 'vue'
 import { PILL_GAP, labelWidth, type PillSegment } from '@/layout/canvas'
-import type { ContrastTone } from '@/layout/canvas/contrast'
+import type { ContrastTone } from '@/layout/canvas'
 
 export type PillPart = PillSegment & { tone?: ContrastTone }
 
