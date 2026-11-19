@@ -1,0 +1,254 @@
+/**
+ * 「两边一致」（1-1 验收、主线完成标志 1；第五节「新增 · H」，ADR-0089）：同一份冻结描述，
+ *   浏览：projectLevel(当前版本) + layoutView(…, 浏览的行 toLayoutTiers(levelTiers(当前版本)))
+ *   草图：刚复制出的设计 projectLevel(设计索引) + layoutView(…, sketchTiers(当前版本, 代码事实, 设计视图))
+ * 节点坐标、行、聚合边、芯片、预算计数、未画条数逐项相等。
+ * 「刚复制出的设计」照服务端建设计（createDesign）与草图作为版本（DV-10）的口径：载荷 = 当前版本的 system.yaml + intent/**，
+ *   会话里一张 seedFromBaseline(挂载点, 当前版本) 的草图，经 derive.ts 的 designIndex 成为设计索引（引用的范围外模块按当前版本补齐）。
+ * 第一段（骨架）：逐层逐项比，结果分「已一致」与「已知差异」两组；已知差异的清单写进报告 59，是第二段的工作依据——
+ *   第二段收掉一项就把它从 KNOWN 里删掉，KNOWN 为空即 1-1 验收通过。KNOWN 里的项也要真的不一致（防止清单过期）。
+ */
+import { beforeAll, describe, expect, it } from 'vitest'
+import { layoutView } from '../../src/layout/layout'
+import { rowsFor } from '../../src/layout/rows'
+import { budgetLine } from '../../src/layout/budget'
+import type { LayoutTiers } from '../../src/layout/tiers'
+import type { PositionedView } from '../../src/layout/geometry'
+import { isBoundaryEdge } from '../../src/layout/layout'
+import {
+  applyDesignEdit,
+  levelTiers,
+  projectLevel,
+  ROOT_MOUNT,
+  seedFromBaseline,
+  stratumByKey,
+  undrawnSummary,
+  type LevelView,
+  type ModelIndex,
+  type RawFile,
+} from '../../src/model'
+import { toLayoutTiers } from '../../src/state/desk/browse/layoutLinks'
+import { designIndex, sketchTiers } from '../../src/state/desk/edit/derive'
+import { begin } from '../../src/state/transition/session'
+import { frozenProject } from './clarity/frozen'
+import { readModelDir } from '../../vite/readModelDir'
+import { FROZEN_MODEL_ROOT } from '../fixtures/frozen'
+import path from 'node:path'
+
+type Project = ReturnType<typeof frozenProject>
+
+/**
+ * 载荷的两种口径：
+ *   version —— 现行「草图作为版本」（DV-10，readSketchVersion）：当前版本的 system.yaml + intent/**，没有 modules/、actors.yaml；
+ *   full    —— 参照：当前版本的全部文件（除 designs/）。它逐项一致，说明引擎、行、sketchTiers 两边已是同一套，差异只来自设计索引的范围。
+ */
+type Payload = 'version' | 'full'
+const PAYLOADS: readonly Payload[] = ['version', 'full']
+
+/** 刚复制出的设计：挂载点 mount 的一张草图，经 designIndex 成为设计索引 */
+function freshDesign(project: string, current: ModelIndex, mount: string, mode: Payload): ModelIndex {
+  const { files } = readModelDir(path.join(FROZEN_MODEL_ROOT, project), FROZEN_MODEL_ROOT)
+  const payload: RawFile[] = files.filter(f => (mode === 'full' ? !f.path.startsWith('designs/') : f.path === 'system.yaml' || f.path.startsWith('intent/')))
+  const def = seedFromBaseline(mount, current, { id: 'parity' })
+  const s = begin({ kind: 'design', design: 'parity' }, 'parity', { [mount]: { file: `sketches/${mount}.yaml`, hash: '', def } })
+  return designIndex(payload, s, current)
+}
+
+/** 画布下沿的预算提示（主张态，同 facts.ts lineBudget 的口径） */
+function claimBudget(idx: ModelIndex, v: LevelView) {
+  const folded = (v.bands ?? []).filter(b => b.hiddenCount > 0 && b.layerId.startsWith('s:')).map(b => stratumByKey(idx, b.stratum)?.name ?? b.stratum)
+  const und = undrawnSummary((v.undrawn ?? []).map(u => ({ from: u.from, to: u.to, count: u.relationIds.length }))).total
+  const shown = v.edges.filter(e => !isBoundaryEdge(e))
+  const actors = new Set(v.nodes.filter(n => n.role === 'actor').map(n => n.id))
+  return budgetLine({ shown: shown.length, actors: shown.filter(e => actors.has(e.from) || actors.has(e.to)).length, undrawn: und, folded })
+}
+
+interface Side {
+  view: LevelView
+  tiers: LayoutTiers | null
+  positioned: PositionedView
+  idx: ModelIndex
+}
+
+const round = (n: number) => Math.round(n * 10) / 10
+/** 逐项比的各个方面（每项化成可直接 toEqual 的纯数据） */
+const ASPECTS = {
+  /** 节点：ID、角色、模块 */
+  nodes: (s: Side) => s.view.nodes.map(n => [n.id, n.role, n.moduleId]).sort(),
+  /** 节点坐标 */
+  boxes: (s: Side) =>
+    [...s.positioned.nodes.entries()]
+      .map(([id, b]) => [id, round(b.x), round(b.y), round(b.w), round(b.h)])
+      .sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
+  /** 行（来源、成员、可拖） */
+  rows: (s: Side) => rowsFor(s.view, s.tiers).map(r => [r.id, r.kind, r.members.join(','), r.draggable]),
+  /** 聚合边（主边、核心跨层边、共用件边）与它们代表的关系 */
+  edges: (s: Side) =>
+    [...s.view.edges, ...(s.view.coreEdges ?? []), ...(s.view.shelfEdges ?? [])]
+      .map(e => [e.id, e.kind, [...e.relationIds].sort().join(',')])
+      .sort((a, b) => a[0].localeCompare(b[0])),
+  /** 框外芯片：方位与本体计数（线 F 的 side、bodyIn / bodyOut） */
+  chips: (s: Side) =>
+    s.view.nodes
+      .filter(n => n.role === 'boundary' || n.role === 'actor')
+      .map(n => {
+        const x = n as typeof n & { side?: string; bodyIn?: number; bodyOut?: number }
+        return [n.id, x.side ?? null, x.bodyIn ?? 0, x.bodyOut ?? 0]
+      })
+      .sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
+  /** 预算提示 */
+  budget: (s: Side) => claimBudget(s.idx, s.view),
+  /** 未画（L61） */
+  undrawn: (s: Side) => (s.view.undrawn ?? []).map(u => [u.from, u.to, [...u.relationIds].sort().join(',')]),
+  /** 父模块框与层带的几何 */
+  frames: (s: Side) =>
+    [s.positioned.parentFrame, s.positioned.frame, s.positioned.shelf, s.positioned.tiers?.bands.map(b => [b.tier, b.box])].map(x => JSON.stringify(x ?? null)),
+} as const
+type Aspect = keyof typeof ASPECTS
+
+interface Level {
+  name: string
+  project: string
+  /** 浏览侧的层次（父模块 ID） */
+  parent: (idx: ModelIndex) => string
+  /** 草图的挂载点（根的子模块画在根草图里，X9） */
+  mount: (idx: ModelIndex) => string
+}
+
+/** h5player 一个没声明分层、按依赖深度分行的层（深度 ≥ 2、能当挂载点、层号至少两层）：按路径排序取第一个，冻结夹具下固定 */
+function depthLevel(p: Project): string {
+  const { index, report } = p
+  const ids = [...index.childrenOf.keys()].filter(id => {
+    const m = index.modules.get(id)
+    if (!m || m.parentId === index.rootId || index.strata.has(id) || (index.childrenOf.get(id)?.length ?? 0) < 3) return false
+    const t = report ? levelTiers(index, projectLevel(index, id), report) : null
+    return !!t && t.count >= 2
+  })
+  return ids.sort()[0]
+}
+
+const LEVELS: Level[] = [
+  { name: 'DeskState（声明了分层、非根）', project: 'h5p-arch-desk', parent: () => 'state.desk', mount: () => 'state.desk' },
+  { name: '根层', project: 'h5p-arch-desk', parent: idx => idx.rootId, mount: () => ROOT_MOUNT },
+  { name: '呈现层（根的子模块，画在根草图里）', project: 'h5p-arch-desk', parent: () => 'present', mount: () => ROOT_MOUNT },
+  { name: 'h5player 依赖深度的层', project: 'h5player', parent: () => '', mount: () => '' },
+]
+
+/**
+ * 已知差异（第一段实测，2026-11-19，主线 2ef13c62 + 本线；第二段收掉）：层 → 不一致的方面。
+ * 键为「载荷口径:层」；每一项的原因写在报告 59 第三节。D1–D3 出自现行设计载荷的范围；全量载荷下只剩 D4（未画的次序）。
+ */
+const KNOWN: Readonly<Record<string, readonly Aspect[]>> = {
+  'version:DeskState（声明了分层、非根）': ['nodes', 'boxes', 'edges', 'chips', 'budget', 'frames'],
+  'version:根层': ['nodes', 'boxes', 'edges', 'chips', 'budget', 'frames'],
+  'version:呈现层（根的子模块，画在根草图里）': ['nodes', 'boxes', 'edges', 'chips', 'budget', 'undrawn', 'frames'],
+  // D4：未画的次序 = 关系的声明顺序，设计索引里草图先于 modules/ 加载，次序变了（集合相同）
+  'full:呈现层（根的子模块，画在根草图里）': ['undrawn'],
+}
+
+const projects = new Map<string, Project>()
+const results = new Map<string, { browse: Side; sketch: Side } | Error>()
+
+async function side(idx: ModelIndex, parent: string, tiers: (v: LevelView) => LayoutTiers | null): Promise<Side> {
+  const view = projectLevel(idx, parent)
+  const t = tiers(view)
+  return { view, tiers: t, positioned: await layoutView(view, {}, t), idx }
+}
+
+beforeAll(async () => {
+  for (const id of new Set(LEVELS.map(l => l.project))) projects.set(id, frozenProject(id))
+  for (const l of LEVELS) {
+    const p = projects.get(l.project)!
+    const cur = p.index
+    const parent = l.project === 'h5player' ? depthLevel(p) : l.parent(cur)
+    const mount = l.project === 'h5player' ? parent : l.mount(cur)
+    const browse = await side(cur, parent, v => toLayoutTiers(p.report ? levelTiers(cur, v, p.report) : null))
+    for (const mode of PAYLOADS) {
+      try {
+        const design = freshDesign(l.project, cur, mount, mode)
+        const sketchParent = parent === cur.rootId ? design.rootId : parent
+        const sketch = await side(design, sketchParent, v => sketchTiers(cur, p.report, v))
+        results.set(`${mode}:${l.name}`, { browse, sketch })
+      } catch (e) {
+        results.set(`${mode}:${l.name}`, e as Error)
+      }
+    }
+  }
+}, 120_000)
+
+describe('两边一致：浏览当前版本 = 草图里刚复制出的设计（1-1、A1）', () => {
+  it('h5player 有可用的依赖深度层，DeskState 浏览侧确是声明了分层的非根层', () => {
+    const p = projects.get('h5player')!
+    expect(p.report).toBeTruthy()
+    expect(depthLevel(p)).toBeTruthy()
+    const r = results.get(`version:${LEVELS[0].name}`)
+    expect(r).not.toBeInstanceOf(Error)
+    if (r && !(r instanceof Error)) expect(r.browse.view.mode).toBe('layered')
+  })
+
+  for (const mode of PAYLOADS)
+    for (const l of LEVELS) {
+      const key = `${mode}:${l.name}`
+      describe(`${mode === 'version' ? '现行设计载荷' : '参照：全量载荷'} · ${l.name}`, () => {
+        it('草图侧能投影出这一层', () => {
+          const r = results.get(key)
+          expect(r instanceof Error ? r.message : 'ok').toBe('ok')
+        })
+        for (const a of Object.keys(ASPECTS) as Aspect[]) {
+          const known = KNOWN[key]?.includes(a)
+          it(`${a}${known ? '（已知差异，第二段收掉）' : ''}`, () => {
+            const r = results.get(key)
+            if (!r || r instanceof Error) throw r ?? new Error('没有结果')
+            const [b, s] = [ASPECTS[a](r.browse), ASPECTS[a](r.sketch)]
+            if (known) expect(s).not.toEqual(b)
+            else expect(s).toEqual(b)
+          })
+        }
+      })
+    }
+})
+
+describe('sketchTiers（C1「草图的行」，Q3）', () => {
+  it('草图新加的模块不进层号、不进孤立列，进「未归层」行（排最下）；其余行与浏览相同', () => {
+    const p = projects.get('h5player')!
+    const cur = p.index
+    const mount = depthLevel(p)
+    const { files } = readModelDir(path.join(FROZEN_MODEL_ROOT, 'h5player'), FROZEN_MODEL_ROOT)
+    const payload = files.filter(f => f.path === 'system.yaml' || f.path.startsWith('intent/'))
+    const seed = seedFromBaseline(mount, cur, { id: 'parity' })
+    const r = applyDesignEdit(
+      { [mount]: seed },
+      { op: 'edit', sketch: mount, edit: { op: 'addModule', parent: mount, name: '新模块', id: `${mount}.brand-new` } },
+      {
+        design: 'parity',
+        persistent: cur.model.sketches,
+        baseline: cur,
+      },
+    )
+    if (!r.ok) throw new Error(r.reason)
+    const s = begin({ kind: 'design', design: 'parity' }, 'parity', { [mount]: { file: `sketches/${mount}.yaml`, hash: '', def: r.design[mount] } })
+    const idx = designIndex(payload, s, cur)
+    const view = projectLevel(idx, mount)
+    const t = sketchTiers(cur, p.report, view)!
+    expect(t.tier[`${mount}.brand-new`]).toBeUndefined()
+    expect(t.isolated).not.toContain(`${mount}.brand-new`)
+    const rows = rowsFor(view, t)
+    expect(rows.at(-1)).toMatchObject({ kind: 'unstratified', label: '未归层', draggable: false })
+    expect(rows.at(-1)!.members).toContain(`${mount}.brand-new`)
+    const browse = rowsFor(projectLevel(cur, mount), toLayoutTiers(levelTiers(cur, projectLevel(cur, mount), p.report!)))
+    expect(rows.slice(0, browse.length).map(x => [x.id, x.members.filter(m => m !== `${mount}.brand-new`)])).toEqual(browse.map(x => [x.id, x.members]))
+  })
+
+  it('没有代码事实 → null（一行）；分层总览 → null（行按声明）；父模块在当前版本里没有 → 空分层（全部进「未归层」）', () => {
+    const p = projects.get('h5p-arch-desk')!
+    const cur = p.index
+    const layered = projectLevel(cur, 'state.desk')
+    expect(sketchTiers(cur, p.report, layered)).toBeNull()
+    const plain = projectLevel(projects.get('h5player')!.index, depthLevel(projects.get('h5player')!))
+    expect(sketchTiers(cur, null, plain)).toBeNull()
+    const orphan = { ...plain, parentId: 'no.such.parent' }
+    const t = sketchTiers(cur, p.report, orphan)!
+    expect(t).toEqual({ tier: {}, count: 0, groups: [], isolated: [], banded: false })
+    expect(rowsFor(orphan, t).map(r => r.kind)).toEqual(['unstratified'])
+  })
+})
