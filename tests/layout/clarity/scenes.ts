@@ -119,7 +119,7 @@ function lineOf(index: ModelIndex, view: LevelView, e: ViewEdge, r: EdgeRoute, u
   }
 }
 
-function obstaclesOf(pv: PositionedView): { obstacles: Obstacle[]; frames: Box[]; anchors: Box[] } {
+function obstaclesOf(pv: PositionedView, root: boolean): { obstacles: Obstacle[]; frames: Box[]; anchors: Box[] } {
   const bandIds = new Set((pv.view.bands ?? []).map(b => b.layerId))
   const obstacles: Obstacle[] = []
   const anchors: Box[] = []
@@ -136,7 +136,8 @@ function obstaclesOf(pv: PositionedView): { obstacles: Obstacle[]; frames: Box[]
     )
   }
   tierTextBoxes(pv.tiers).forEach((box, i) => obstacles.push({ id: `tier-text:${i}`, box, kind: 'text' }))
-  const frames = [pv.frame, pv.parentFrame, ...[...bandIds].map(id => pv.nodes.get(id)), ...(pv.tiers?.groups ?? []).map(g => g.box)].filter(
+  // 画出来的框（第二十六轮「密度」：下钻后不再画系统框，只有根层画）
+  const frames = [root ? pv.frame : undefined, pv.parentFrame, ...[...bandIds].map(id => pv.nodes.get(id)), ...(pv.tiers?.groups ?? []).map(g => g.box)].filter(
     (b): b is Box => !!b,
   )
   return { obstacles, frames, anchors }
@@ -230,7 +231,7 @@ async function levelScenes({ index, report }: Project, level: string, perspectiv
   const sv = structureView(index, view, report)
   const tiers = report ? toLayoutTiers(levelTiers(index, view, report)) : null
   const pv = { ...(await layoutView(view, {}, tiers)), view }
-  const { obstacles, frames, anchors } = obstaclesOf(pv)
+  const { obstacles, frames, anchors } = obstaclesOf(pv, level === index.rootId)
   // K22（ADR-0041）：向上又不是控制反转的边——普通层次按算出的层号（有代码事实时），分层总览按声明的层序
   const ups = view.mode === 'layered' ? layerUpward(index, view) : report ? (levelTiers(index, view, report)?.upward ?? []) : []
   const up = new Map(ups.filter(u => !u.inversion).map(u => [u.edge, u.relations] as const))

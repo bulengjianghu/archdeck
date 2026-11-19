@@ -39,8 +39,8 @@ describe('layoutLayered · 分层总览', () => {
   it('O7（第二十六轮「密度」修订）：列数随画布宽度，至少 3、至多 maxColumns，只决定每行放几个；带宽随内容（不按画布铺满）；缓存按列数区分', () => {
     expect(bandColumnsFor(400)).toBe(3)
     expect(bandColumnsFor(10_000)).toBe(BAND.maxColumns)
-    // 原型 1 号：760 px 宽的画布（减去框留白与两侧栏）一行放 6 块，DeskState 的 5 块一行放下
-    expect(bandColumnsFor(760)).toBe(6)
+    // 原型 1 号：760 px 宽的画布（减去框留白与两侧栏）一行放 7 块，DeskState 的 5 块一行放下
+    expect(bandColumnsFor(760)).toBe(7)
     const narrow = layoutLayered(view, { bandColumns: 3 }).nodes.get('infra')!
     const wide = layoutLayered(view, { bandColumns: 8 }).nodes.get('infra')!
     expect(wide.w).toBeGreaterThanOrEqual(narrow.w)

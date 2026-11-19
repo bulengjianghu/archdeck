@@ -138,7 +138,7 @@ const abstraction = computed(() => `${props.data.name}：${props.data.band?.abst
   right: 4px;
   top: 0;
   bottom: 0;
-  width: 42px;
+  width: 38px;
   display: flex;
   flex-direction: column;
   justify-content: center;

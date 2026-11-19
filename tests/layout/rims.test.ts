@@ -87,7 +87,7 @@ describe('L14 分层总览', () => {
     // 紧贴带的左沿（根层的带没有左侧标签列，ROOT_BAND.left），在所有核心模块之左（外部系统一侧，A7）
     expect(mus.x).toBeCloseTo(band.x + ROOT_BAND.left + BAND.chipGap / 2)
     expect(mus.x + mus.w).toBeLessThan(Math.min(...['infra.player', 'infra.framework'].map(id => pv.nodes.get(id)!.x)))
-    expect(mus.w).toBe(BAND.chip.w)
+    expect(mus.w).toBe(ROOT_BAND.chip.w)
     // 核心模块在 port 之下
     const core = pv.nodes.get('infra.player')!
     expect(core.y).toBeGreaterThanOrEqual(z.y + z.h)

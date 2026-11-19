@@ -11,7 +11,7 @@ import { ARRIVE, BusyLines, allocateTracks, clampStub, detour, frameLines, place
 
 export const isActorNode = (view: LevelView, id: string) => view.nodes.some(n => n.id === id && n.role === 'actor')
 export const hasActors = (view: LevelView) => view.nodes.some(n => n.role === 'actor')
-export const ACTOR_GAP = 40
+export const ACTOR_GAP = 28
 
 /**
  * 参与者排布（A7，第二十六轮修订 ADR-0081）：参与者与外部系统、时间一律在系统框左侧一列（离系统框 sideGap），「用户在上方」作废；
@@ -159,7 +159,9 @@ export function isBoundaryEdge(e: ViewEdge): boolean {
 
 /** 父模块框到边界节点行（放得下进边界节点的 ARRIVE 短桩与错开量）；边界节点行到系统框（px） */
 export const BOUNDARY_GAP = 40
-export const SYSTEM_PAD = 16
+export const SYSTEM_PAD = 0
+/** L58：同层芯片一列离父模块框（原型 1 号 16；留出一条走线通道） */
+export const SIDE_GAP = 24
 
 /**
  * 方位（A7、L4，第二十六轮 L58 修订，ADR-0081）：框外芯片按层序——上层在父模块框上方（top）、同层在右（right）、下层在下（bottom）；
@@ -261,7 +263,7 @@ export function placeOutside(view: LevelView, nodes: Map<string, Box>, parentFra
     const right = bs.filter(n => compassOf(n) === 'right')
     if (right.length) {
       const colH = right.length * h + (right.length - 1) * gap
-      const x = parentFrame.x + parentFrame.w + BOUNDARY_GAP
+      const x = parentFrame.x + parentFrame.w + SIDE_GAP
       const y0 = parentFrame.y + parentFrame.h / 2 - colH / 2
       right.forEach((n, i) => nodes.set(n.id, { x, y: y0 + i * (h + gap), w, h }))
       hull = union(hull, { x, y: y0, w, h: colH })

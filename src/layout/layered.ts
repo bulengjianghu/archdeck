@@ -9,12 +9,12 @@ import { allocateTracks, curvePoints, detour, frameLines, placeLabelBoxes, type 
 
 /**
  * 分层总览的尺寸（第二十六轮「密度」，ADR-0081：照原型 1、13、14 号的实际数值）。
- * 非根层（原型 1 号 DeskState、14 号呈现层）：带左侧标签列 94（带名、状态徽标、「N 个模块」）、右侧「可依赖」列 50，块 76×32、间距 6，带高至少 92。
- * 根层（原型 13 号）：带名一行在带的上沿（「呈现层 16 个模块 · 只露核心 … 层内 88」），块在下面一行，左右各留 10，没有「可依赖」列。
+ * 非根层（原型 1 号 DeskState、14 号呈现层）：带左侧标签列 94（带名、状态徽标、「N 个模块」）、右侧「可依赖」列 44，块 76×32、间距 6，带高至少 92。
+ * 根层（原型 13 号）：带名一行在带的上沿（「呈现层 16 个模块 · 只露核心 … 层内 88」），块 70×32 在下面一行，左右各留 10，没有「可依赖」列。
  */
 export const BAND = {
   left: 94,
-  right: 50,
+  right: 44,
   /** 带内容区（块所在的中栏）的最小宽度：带宽随内容，不再按画布铺满（O7 修订） */
   minMiddle: 200,
   chip: { w: 76, h: 32 },
@@ -42,7 +42,7 @@ export const BAND = {
 }
 
 /** 根层的带（原型 13 号）：带名一行在上沿，没有左右栏 */
-export const ROOT_BAND = { ...BAND, left: 10, right: 10, head: 28, minH: 92, frameTop: 30, gap: 40 }
+export const ROOT_BAND = { ...BAND, left: 10, right: 10, head: 28, minH: 92, frameTop: 30, gap: 40, chip: { w: 70, h: 32 } }
 
 /** 根层的分层总览：层带的层是根下的层（stratumKey 不含「/」，names.ts） */
 export const isRootBands = (view: Pick<LevelView, 'bands'>) => !!view.bands?.length && view.bands.every(b => !b.stratum.includes('/'))
@@ -134,7 +134,7 @@ export function layoutLayered(view: LevelView, opts: LayoutOptions = {}): Positi
   const multi = bands.some(b => b.layerId.startsWith('s:'))
   const perRow = Math.max(3, Math.min(maxCore, multi ? Math.max(columns, 8) : columns))
   // O7（第二十六轮「密度」修订）：列数只决定每行最多几个；带宽随内容（最宽的一条带），不再按画布铺满
-  const middle = Math.max(B.minMiddle, Math.min(perRow, maxCore) * (B.chip.w + B.chipGap) - B.chipGap + 2 * B.chipGap)
+  const middle = Math.max(B.minMiddle, Math.min(perRow, maxCore) * (B.chip.w + B.chipGap) + B.chipGap)
   // L14：有 adapter 时带内最左多一列，紧贴左侧标题栏（外部系统一侧，A7）
   const adapterCol = view.nodes.some(n => n.rim === 'adapter' && n.role === 'core') ? B.chip.w + B.chipGap : 0
   const chipLeft = B.left + adapterCol

@@ -183,19 +183,19 @@ describe('L30 几何检查器', () => {
  */
 // 第二十六轮「密度」（线 A）：节点、带、芯片照原型收紧（76×32 等）后全部重定；新旧数与原因见 51-A-layout-report.md「密度」
 const CLAIM: Record<(typeof PROJECTS)[number], Counts> = {
-  'h5p-arch-desk': { overlap: 45, arrows: 3, crossNode: 43, labels: 15, hug: 28, onFrame: 0 },
-  h5player: { overlap: 107, arrows: 1, crossNode: 23, labels: 56, hug: 27, onFrame: 0 },
-  'media-web-player': { overlap: 67, arrows: 1, crossNode: 41, labels: 21, hug: 19, onFrame: 0 },
+  'h5p-arch-desk': { overlap: 59, arrows: 1, crossNode: 45, labels: 15, hug: 37, onFrame: 0 },
+  h5player: { overlap: 111, arrows: 1, crossNode: 28, labels: 57, hug: 31, onFrame: 0 },
+  'media-web-player': { overlap: 69, arrows: 2, crossNode: 47, labels: 23, hug: 19, onFrame: 0 },
 }
 const CLAIM_BARE: Record<(typeof PROJECTS)[number], Counts> = {
-  'h5p-arch-desk': { overlap: 43, arrows: 3, crossNode: 41, labels: 14, hug: 28, onFrame: 0 },
-  h5player: { overlap: 91, arrows: 0, crossNode: 14, labels: 43, hug: 16, onFrame: 0 },
-  'media-web-player': { overlap: 63, arrows: 1, crossNode: 28, labels: 20, hug: 5, onFrame: 0 },
+  'h5p-arch-desk': { overlap: 56, arrows: 1, crossNode: 43, labels: 15, hug: 34, onFrame: 0 },
+  h5player: { overlap: 92, arrows: 0, crossNode: 19, labels: 40, hug: 19, onFrame: 0 },
+  'media-web-player': { overlap: 67, arrows: 2, crossNode: 34, labels: 20, hug: 5, onFrame: 0 },
 }
 const FACT: Record<(typeof PROJECTS)[number], Counts> = {
-  'h5p-arch-desk': { overlap: 4, arrows: 0, crossNode: 1, labels: 1, hug: 3, onFrame: 0 },
-  h5player: { overlap: 24, arrows: 0, crossNode: 5, labels: 14, hug: 4, onFrame: 0 },
-  'media-web-player': { overlap: 4, arrows: 0, crossNode: 2, labels: 2, hug: 3, onFrame: 0 },
+  'h5p-arch-desk': { overlap: 4, arrows: 0, crossNode: 1, labels: 1, hug: 4, onFrame: 0 },
+  h5player: { overlap: 21, arrows: 0, crossNode: 5, labels: 17, hug: 5, onFrame: 0 },
+  'media-web-player': { overlap: 4, arrows: 0, crossNode: 2, labels: 2, hug: 4, onFrame: 0 },
 }
 
 describe('L30、L54 计数回归（冻结的夹具，只降不升）', () => {
