@@ -66,4 +66,4 @@ export type { Lineage, LineageKind } from './lineage'
 export * from './promotion'
 export * from './intentPromotion'
 // X60（线 H，ADR-0089）：画布索引（只给草图画布投影）
-export { canvasIndex, UNSTRATIFIED_STRATUM, type CanvasIndex } from './canvasIndex'
+export { canvasIndex, type CanvasIndex } from './canvasIndex'

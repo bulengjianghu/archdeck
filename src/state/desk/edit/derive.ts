@@ -163,7 +163,7 @@ export function createDerive(i: DeriveInputs) {
     const d = index.value
     const c = i.current()
     const s = session.value
-    return d && c && s ? canvasIndex(c, d, s.doc.sketches).index : d
+    return d && c && s ? canvasIndex(c, d, s.doc.sketches, i.baseline()).index : d
   })
   const sketch = computed<SketchDef | null>(() => session.value?.doc.sketches[session.value.mount] ?? null)
   const mount = computed(() => session.value?.mount ?? null)

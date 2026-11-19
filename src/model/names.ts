@@ -32,8 +32,11 @@ export function stratumByKey(index: ModelIndex, key: string): StratumEntity | un
   return index.strata.get(parent)?.find(s => s.id === id)
 }
 
-/** ST：单成员层（它的带就是成员，O2） */
-export const isSingular = (s: Pick<StratumEntity, 'members'>): boolean => s.members.length === 1
+/** X60（ADR-0089）：画布索引里合成的「未归层」带的层 ID——不是声明的层，永远按多成员的带画、带名「未归层」 */
+export const UNSTRATIFIED_STRATUM = '__unstratified'
+
+/** ST：单成员层（它的带就是成员，O2）；合成的「未归层」带不算（X60） */
+export const isSingular = (s: Pick<StratumEntity, 'members'> & { id?: string }): boolean => s.members.length === 1 && s.id !== UNSTRATIFIED_STRATUM
 
 /** ST：层生效的可依赖的层（局部 ID）；迁移来的旧层没写时不约束（undefined，M26），新写法没写等于 [] */
 export function mayDependOnOf(s: Pick<StratumEntity, 'mayDependOn' | 'migrated'>): readonly string[] | undefined {

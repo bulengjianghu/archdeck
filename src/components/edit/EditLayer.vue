@@ -14,6 +14,7 @@ import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import type { LayoutRow, PositionedView } from '@/layout/layout'
 import { upwardHint } from '@/layout/canvas'
 import { UNSTRATIFIED_STRATUM } from '@/model'
+import { RESTRATIFY_ROOT, RESTRATIFY_UNDECLARED } from '@/state/desk/edit/commands/commands'
 import {
   bandAt,
   boxToScreen,
@@ -105,13 +106,22 @@ function onDown(e: PointerEvent) {
   const p = local(e)
   const id = moduleAt(props.positioned, toFlow(p, props.viewport))
   if (!id) return
-  const why = props.refusal(id)
+  // 命令层放行、但它所在的行不是可拖的带（G8：根层带里的核心模块、依赖深度的行）——拖起同样给原因
+  const why = props.refusal(id) ?? rowRefusal(id)
   if (why) {
     // 拖起即说明（原型 16 号③）；不拦点击：短按照常选中
     refused.value = { at: p, why }
     return
   }
   pressed.value = { id, at: p, pointer: e.pointerId }
+}
+
+/** 行本身不让拖的原因：根层的带（就是层模块）、依赖深度的行；能拖或不在任何行里为 null */
+function rowRefusal(id: string): string | null {
+  if (stratumOfModule(id)) return null
+  const row = rowOfModule(props.rows, id)
+  if (!row) return null
+  return row.kind === 'depth' || row.kind === 'unstratified' ? RESTRATIFY_UNDECLARED : RESTRATIFY_ROOT
 }
 
 /** 拖动换带不能和画布平移抢：按在能拖的模块上时，mousedown 不往下传（Vue Flow 的平移听 mousedown）；空白处照常平移 */

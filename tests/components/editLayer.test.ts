@@ -73,7 +73,7 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-function render(over: { refusal?: (id: string, s?: string) => string | null; preview?: (id: string, s: string) => number } = {}) {
+function render(over: { refusal?: (id: string, s?: string) => string | null; preview?: (id: string, s: string) => number; rows?: LayoutRow[] } = {}) {
   const host = document.createElement('div')
   document.body.appendChild(host)
   const inner = document.createElement('div')
@@ -82,7 +82,7 @@ function render(over: { refusal?: (id: string, s?: string) => string | null; pre
     attachTo: inner,
     props: {
       positioned,
-      rows,
+      rows: over.rows ?? rows,
       viewport: VP,
       nameOf: (id: string) => index.modules.get(id)?.name ?? id,
       stratumName: (s: string) => NAMES[s] ?? s,
@@ -189,6 +189,17 @@ describe('EditLayer：拖动换带', () => {
     await fire(host, 'pointerup', center('fe.ui.extra'))
     expect(w.attributes('data-state')).toBe('idle')
     expect(w.emitted('draft')).toBeUndefined()
+    expect(w.emitted('drop')).toBeUndefined()
+  })
+
+  it('G8：命令层放行、但所在的带不可拖（根层的带里的核心模块）——拖起即说明，不进拖动', async () => {
+    const { w, host } = render({ rows: rows.map(r => ({ ...r, draggable: false })) })
+    await fire(host, 'pointerdown', center('fe.ui.list'))
+    expect(w.attributes('data-state')).toBe('refused')
+    expect(w.find('.edit-refused-why').text()).toBe('根层的带就是层模块，换带等于移入，本轮不做')
+    await fire(host, 'pointermove', center('fe.ui.extra'))
+    expect(w.find('.edit-ghost').exists()).toBe(false)
+    await fire(host, 'pointerup', center('fe.ui.extra'))
     expect(w.emitted('drop')).toBeUndefined()
   })
 

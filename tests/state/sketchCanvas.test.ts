@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest'
 import { nextTick } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import { loadModel, seedFromBaseline, sketchText, UNSTRATIFIED, type EditBlock } from '../../src/model'
+import { loadModel, seedFromBaseline, sketchText, stratumByKey, UNSTRATIFIED, UNSTRATIFIED_STRATUM, type EditBlock } from '../../src/model'
 import { createDeskState, type ModelPayload } from '../../src/state/useDeskState'
 import { NO_WRITER } from '../../src/state/sync/writer'
 import { saveRequest } from '../../src/state/desk/edit/save'
@@ -124,6 +124,25 @@ describe('X57 换带：一条改动项，图按新的带重排，改动晕进画
     expect(band(desk, 'up').coreModuleIds).toEqual(['core.a.x', 'core.a.y'])
     expect(desk.edit.changes.items.value).toEqual([])
     expect(desk.edit.dirty.value).toBe(false)
+  })
+})
+
+describe('X60 「未归层」带：没指定层的新模块落在最下面一条合成带里，永远按多成员的带画、带名「未归层」', () => {
+  it('只加一个也不按单成员层画（不以模块自己命名）；不是落点、不在设计索引里', async () => {
+    const desk = await setup()
+    expect(
+      desk.edit.changes.applyAgentRound(
+        [edit([{ op: 'edit', sketch: 'core.a', edit: { op: 'addModule', parent: 'core.a', name: '新的', id: 'core.a.fresh' } }])],
+        't1',
+      ),
+    ).toMatchObject({ applied: true })
+    const last = desk.view.value!.bands!.at(-1)!
+    expect(last.stratum).toBe(`core.a/${UNSTRATIFIED_STRATUM}`)
+    expect(last.layerId.startsWith('s:')).toBe(true)
+    expect(last.coreModuleIds).toEqual(['core.a.fresh'])
+    expect(stratumByKey(desk.index.value!, last.stratum)?.name).toBe('未归层')
+    expect(desk.view.value!.nodes.find(n => n.id === 'core.a.fresh')?.role).toBe('core')
+    expect(desk.edit.index.value!.strata.get('core.a')!.some(s => s.id === UNSTRATIFIED_STRATUM)).toBe(false)
   })
 })
 

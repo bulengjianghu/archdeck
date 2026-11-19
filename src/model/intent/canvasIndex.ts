@@ -11,7 +11,8 @@
  *  2. 草图画到的那一层（mountScope）里、当前版本有而草图里没有（且不是任何模块血缘来源可接上的）模块：连同子树从底里去掉。
  *  3. 改 ID、移动、合并：按血缘（from）的前缀映射（X12 prefixMap / mapId）把底里的 ID 换到设计里的 ID——子树跟着走，
  *     合并的来源成为「结果.来源短名」（同 X12）；拆分的来源接不上（一个来源对多个结果），连同子树去掉。
- *  4. 关系：当前版本全部关系作底，按当前版本的声明顺序；写在草图那一层的关系（mountScope.relations）以草图为准——草图里删了就去掉；
+ *  4. 关系：当前版本全部关系作底，按当前版本的声明顺序；草图（会话里各张）写了的关系一律以草图为准（同 ID 的当前版本关系不论在哪一层都让位）；
+ *     写在草图那一层（当前版本与设计基线两边的 mountScope.relations）而草图里没有的——删了，不画；
  *     其余关系两端按 3 换 ID，接不上的（一端被去掉、合并后成了自己连自己）丢掉并计数；草图新增的关系排在后面。
  *  5. 接口同关系（草图那一层的接口以草图为准；其余按 owner 换 ID，接不上的丢掉）。参与者 = 当前版本 ∪ 设计。
  *  6. 分层：草图画到的父模块（挂载点；根挂载为根与各层）以设计索引为准；其余取当前版本，父与成员按 3 换 ID、去掉接不上的。
@@ -21,13 +22,14 @@
  */
 import { ROOT_MOUNT, type ArchModel, type InterfaceEntity, type ModelIndex, type ModuleEntity, type RelationEntity, type StratumEntity } from '../types'
 import { buildIndex } from '../indexer'
+import { UNSTRATIFIED_STRATUM } from '../names'
 import { lineageSources, mapId, prefixMap, sketchLineage } from './lineage'
 import { mountScope } from './scope'
 import { locateAll } from './edit/locate'
 import type { SketchSet } from './types'
 
 /** 画布索引里「未归层」带的层 ID（X60；不是落点，设计索引里没有它） */
-export const UNSTRATIFIED_STRATUM = '__unstratified'
+export { UNSTRATIFIED_STRATUM } from '../names'
 
 export interface CanvasIndex {
   index: ModelIndex
@@ -47,7 +49,7 @@ function drawnParents(design: ModelIndex, sketches: SketchSet): Set<string> {
   return out
 }
 
-export function canvasIndex(current: ModelIndex, design: ModelIndex, sketches: SketchSet): CanvasIndex {
+export function canvasIndex(current: ModelIndex, design: ModelIndex, sketches: SketchSet, baseline?: ModelIndex | null): CanvasIndex {
   const defs = Object.values(sketches)
   const lineage = sketchLineage(defs)
   const map = prefixMap(lineage)
@@ -59,7 +61,10 @@ export function canvasIndex(current: ModelIndex, design: ModelIndex, sketches: S
   // 草图画到的那一层（当前版本里的 ID）：模块、写在这一层的关系与接口
   const scopes = Object.keys(sketches).map(m => mountScope(current, m))
   const scopeModules = new Set(scopes.flatMap(s => s.modules))
-  const scopeRelations = new Set(scopes.flatMap(s => s.relations))
+  // 写在草图那一层的关系：当前版本与设计的基线两边的那一层都算（基线到当前版本之间关系可能被挪出这一层，草图删了它仍要不画）
+  const scopeRelations = new Set([...scopes.flatMap(s => s.relations), ...(baseline ? Object.keys(sketches).flatMap(m => mountScope(baseline, m).relations) : [])])
+  // 草图（会话里的各张）亲手写了的关系：一律以草图为准——不管当前版本里同 ID 的关系在哪一层、端点是什么（负例见 canvasIndex.test）
+  const sketchRelations = new Set(defs.flatMap(d => (d.relations ?? []).map(r => r.id)))
   const scopeInterfaces = new Set(scopes.flatMap(s => s.interfaces))
 
   // 规则 2、3：去掉的根（当前版本 ID）——草图那一层里接不上的模块
@@ -116,16 +121,23 @@ export function canvasIndex(current: ModelIndex, design: ModelIndex, sketches: S
   }
   const has = (id: string) => known.has(id) || design.actors.has(id) || current.actors.has(id)
 
-  // 规则 4：关系
+  // 规则 4：关系（次序按当前版本的声明顺序；草图写了的就地换成草图的，新增的排后）
   const relations: RelationEntity[] = []
-  const relSeen = new Set<string>()
+  const relDone = new Set<string>()
+  const fromDesign = (id: string): boolean => {
+    const d = design.relations.get(id)
+    if (!d || relDone.has(id) || !has(d.from) || !has(d.to)) return false
+    relations.push({ ...d, seq: relations.length })
+    relDone.add(id)
+    return true
+  }
   for (const r of current.model.relations) {
-    relSeen.add(r.id)
-    if (scopeRelations.has(r.id)) {
-      const d = design.relations.get(r.id)
-      if (d && has(d.from) && has(d.to)) relations.push({ ...r, ...d, seq: relations.length })
+    if (sketchRelations.has(r.id)) {
+      fromDesign(r.id)
       continue
     }
+    // 写在草图那一层、草图里却没有：删了
+    if (scopeRelations.has(r.id)) continue
     const from = current.actors.has(r.from) ? r.from : translate(r.from)
     const to = current.actors.has(r.to) ? r.to : translate(r.to)
     if (!from || !to || from === to || !has(from) || !has(to)) {
@@ -133,12 +145,9 @@ export function canvasIndex(current: ModelIndex, design: ModelIndex, sketches: S
       continue
     }
     relations.push({ ...r, from, to, seq: relations.length })
+    relDone.add(r.id)
   }
-  for (const d of design.model.relations)
-    if (!relSeen.has(d.id) && has(d.from) && has(d.to)) {
-      relations.push({ ...d, seq: relations.length })
-      relSeen.add(d.id)
-    }
+  for (const d of design.model.relations) if (sketchRelations.has(d.id)) fromDesign(d.id)
 
   // 规则 5：接口与参与者
   const interfaces: InterfaceEntity[] = []

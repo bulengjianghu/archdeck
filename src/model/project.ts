@@ -8,7 +8,7 @@
  * 同一 (from, to, type) 的关系合并成一条边（L5：同一对节点之间不同类型的关系各成一条）。
  */
 import { isBoundaryRole, isSharedRole, mechanismOf, relationMode } from './types'
-import { stratumKey } from './names'
+import { isSingular, stratumKey } from './names'
 import type {
   Band,
   ChipSide,
@@ -63,7 +63,7 @@ export const stratumNodeId = (key: string): string => `s:${key}`
 
 /** ST：分层总览里一个层的带节点 ID */
 export function bandNodeId(index: Pick<ModelIndex, 'rootId'>, s: Pick<StratumEntity, 'parent' | 'id' | 'members'>): string {
-  return s.members.length === 1 ? s.members[0] : stratumNodeId(stratumKey(index, s))
+  return isSingular(s) ? s.members[0] : stratumNodeId(stratumKey(index, s))
 }
 
 /** O8：本层子模块端点（mapEndpoint 的 local / external 结果）在视图里对应的节点：折叠进「+N」的换成占位 */
@@ -148,7 +148,7 @@ export function projectLevel(index: ModelIndex, parentId: string, opts: ProjectO
   // ST：多成员层的成员在本层映射到它的带（同单成员层：端点落在带里即落到带上）
   const bandOf = new Map<string, string>()
   for (const { s, members } of strata) for (const id of members) bandOf.set(id, bandNodeId(index, s))
-  const single = new Set(strata.filter(x => x.s.members.length === 1).flatMap(x => x.members))
+  const single = new Set(strata.filter(x => isSingular(x.s)).flatMap(x => x.members))
   const scope: LevelScope = {
     index,
     parentId,
@@ -374,7 +374,7 @@ function layeredOverview(scope: LevelScope, strata: { s: StratumEntity; members:
   const expanded = new Set(scope.opts.expandedBands ?? [])
   const scopes: BandScope[] = strata.map(({ s, members }) => {
     const id = bandNodeId(index, s)
-    const member = s.members.length === 1 ? s.members[0] : undefined
+    const member = isSingular(s) ? s.members[0] : undefined
     const contents = member ? visibleChildren(scope, member) : members
     const shelf = new Set(contents.filter(c => isSharedRole(roleOf(index, c))))
     const rest = contents.filter(c => !shelf.has(c))
