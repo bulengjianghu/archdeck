@@ -51,7 +51,7 @@ export interface ContrastDepLine {
   place: string
 }
 
-/** 框外芯片（边界节点）上的差异聚合：与本框之间的交互里无承载、缺段的条数，依赖的违规、未解释 */
+/** 框外芯片（边界节点）上的差异聚合：与本框之间静息不画线的那些（不含有新违规而照画的线）——交互里无承载、缺段的条数，依赖的已登记违规、未解释 */
 export interface ChipContrast {
   node: string
   total: number
@@ -159,6 +159,8 @@ export function contrastLines(
     const chip = isBoundary(e.from) ? e.from : isBoundary(e.to) ? e.to : null
     if (!chip || (isBoundary(e.from) && isBoundary(e.to))) continue
     const c = edges.get(e.id)!
+    // 有新违规的框外线静息照画（V20③），它的差异写在线上，不再进芯片的聚合
+    if (c.violations > c.knownViolations) continue
     const x = chipOf(chip)
     x.total += c.total
     x.none += c.none
@@ -170,7 +172,7 @@ export function contrastLines(
   }
   for (const d of deps) {
     const chip = isBoundary(d.from) ? d.from : isBoundary(d.to) ? d.to : null
-    if (!chip || (isBoundary(d.from) && isBoundary(d.to))) continue
+    if (!chip || (isBoundary(d.from) && isBoundary(d.to)) || d.violations > d.knownViolations) continue
     const x = chipOf(chip)
     x.violations += d.violations
     x.knownViolations += d.knownViolations
