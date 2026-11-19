@@ -115,7 +115,13 @@ test('A10 拖动换带：Esc 不留痕；松手一条「换带 · 你」、撤�
     await dragOver(page, 'state.desk.url-sync', 's:state.desk/session')
     await expect(layer(page).locator('.edit-hint-main')).toHaveText('松手：换到「会话」带')
     await page.mouse.up()
-    await expect(rows(page)).toHaveCount(1)
+    await expect(rows(page))
+      .toHaveCount(1)
+      .catch(async e => {
+        const notice = await page.getByTestId('edit-notice').allTextContents()
+        const st = await layer(page).getAttribute('data-state')
+        throw new Error(`${(e as Error).message.slice(0, 60)} DIAG notice=${JSON.stringify(notice)} state=${st} rows=${await rows(page).count()}`)
+      })
     await expect(rows(page).first()).toContainText('路由同步：同步适配器 → 会话')
     // 来源记最后修改人（线 I 的清单写「人」）
     await expect(rows(page).first()).toContainText('人')

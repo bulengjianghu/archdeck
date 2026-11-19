@@ -119,7 +119,15 @@ function onMouseDown(e: MouseEvent) {
   if (e.button !== 0 || !host.value) return
   const r = host.value.getBoundingClientRect()
   const id = moduleAt(props.positioned, toFlow({ x: e.clientX - r.left, y: e.clientY - r.top }, props.viewport))
-  if (id && stratumOfModule(id)) e.stopPropagation()
+  if (id && stratumOfModule(id)) {
+    e.stopPropagation()
+    // 不起文字选择与浏览器自带的拖放（它们会发 pointercancel，把拖动打断）；单击照常触发 click（选中）
+    e.preventDefault()
+  }
+}
+/** 手势进行中不让浏览器起原生拖放 */
+function onDragStart(e: DragEvent) {
+  if (pressed.value || drag.value) e.preventDefault()
 }
 
 function aim(id: string, p: Point) {
@@ -191,6 +199,7 @@ onMounted(() => {
   if (!h) return
   h.addEventListener('pointerdown', onDown, true)
   h.addEventListener('mousedown', onMouseDown, true)
+  h.addEventListener('dragstart', onDragStart, true)
   h.addEventListener('pointermove', onMove, true)
   h.addEventListener('pointerup', onUpCapture, true)
   h.addEventListener('pointercancel', reset, true)
@@ -201,6 +210,7 @@ onBeforeUnmount(() => {
   const h = host.value
   h?.removeEventListener('pointerdown', onDown, true)
   h?.removeEventListener('mousedown', onMouseDown, true)
+  h?.removeEventListener('dragstart', onDragStart, true)
   h?.removeEventListener('pointermove', onMove, true)
   h?.removeEventListener('pointerup', onUpCapture, true)
   h?.removeEventListener('pointercancel', reset, true)
