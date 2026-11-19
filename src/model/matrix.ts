@@ -14,6 +14,7 @@ import { tierOf } from './governance/surface'
 import { stratumByKey, stratumKey } from './names'
 import { bandNodeId, compareKeys, edgeId, hierarchyKey, mapEndpoint } from './project'
 import type { Coupling } from './evolution/types'
+import type { ContrastPlace, LevelContrast } from './governance/contrast'
 import type { GovernanceReport } from './governance/types'
 import type { LevelView, ModelIndex, RelationEntity, RelationType, StratumEntity } from './types'
 
@@ -35,12 +36,8 @@ export type MatrixSelection =
   | { kind: 'stratum'; id: string }
   | { kind: 'dep'; id: string }
 
-/** C5 对照结果里矩阵要读的两张表（结构上是 LevelContrast 的子集，真实实现合入后直接传 levelContrast 的结果） */
-export interface MatrixContrastInput {
-  claims: ReadonlyMap<string, { verdict: 'complete' | 'module-level' | 'external' | 'partial' | 'none' | 'unjudged'; weak?: boolean }>
-  deps: ReadonlyMap<string, { undescribed: boolean; violation: 'new' | 'known' | null }>
-  places?: readonly { key: string }[]
-}
+/** C5 对照结果里矩阵读的部分（`levelContrast` 的结果直接可传；四处同源） */
+export type MatrixContrastInput = Pick<LevelContrast, 'claims' | 'deps'> & { places?: readonly Pick<ContrastPlace, 'key'>[] }
 
 export type MatrixSide = 'actor' | 'up' | 'frame' | 'body' | 'same' | 'down'
 export type MatrixAxisKind = 'layer' | 'band' | 'module' | 'boundary' | 'actor' | 'body'
@@ -123,6 +120,8 @@ export interface MatrixProjection {
   missing: string | null
   /** 任意节点 ID / 模块 ID → 它所在的行列实体 ID（定位、悬停、选中映射用） */
   axisOf: (id: string) => string | null
+  /** 视图节点 → 它在矩阵里对应的全部实体（带节点在模块粒度下展开成带里的模块） */
+  axesOf: (id: string) => string[]
 }
 
 export interface MatrixOptions {
@@ -168,21 +167,28 @@ export function shortNames(labels: readonly string[]): string[] {
   return labels.map((l, i) => (seen.get(first[i])! > 1 ? cut(strip(l), 1) : first[i]))
 }
 
-/** 框外节点的方位（L58 的同一口径：上层 / 同层 / 下层），按最近公共祖先上声明的层序比；那里没声明分层时算同层 */
+/**
+ * 框外节点的方位（03 第九节裁定 R1，同 L58 / F 给边界节点的 side）：按**顶层的层**比——邻居与当前框在同一个顶层的层里 = 同层（同一层里不同的带仍算同层）；
+ * 邻居所在的顶层的层在上 = 上层、在下 = 下层；根没声明分层、或任一端不在声明的层里 = 同层。
+ */
 export function boundarySide(index: ModelIndex, parentId: string, ext: string): 'up' | 'same' | 'down' {
-  const pp = index.pathOf.get(parentId) ?? []
-  const ep = index.pathOf.get(ext) ?? []
-  let i = 0
-  while (i < pp.length && i < ep.length && pp[i] === ep[i]) i++
-  const lca = ep[i - 1]
-  const mine = pp[i]
-  if (!lca || !mine) return 'same'
-  const strata = index.strata.get(lca) ?? []
-  const orderOf = (m: string) => strata.find(s => s.members.includes(m))?.order
-  const a = orderOf(mine)
+  const top = (id: string) => index.pathOf.get(id)?.[1]
+  const strata = index.strata.get(index.rootId) ?? []
+  const orderOf = (id: string) => {
+    const t = top(id)
+    const s = t ? strata.find(x => x.members.includes(t)) : undefined
+    return s ? { key: s.id, order: s.order ?? Infinity } : undefined
+  }
+  const a = orderOf(parentId)
   const b = orderOf(ext)
-  if (a === undefined || b === undefined || a === b) return 'same'
-  return b < a ? 'up' : 'down'
+  if (!a || !b || a.key === b.key || a.order === b.order) return 'same'
+  return b.order < a.order ? 'up' : 'down'
+}
+
+/** 视图节点上的方位（F 给边界节点的 side：above / same / below，A-02）；没有时为 undefined */
+function sideOnNode(view: LevelView, nodeId: string): 'up' | 'same' | 'down' | undefined {
+  const side = (view.nodes.find(n => n.id === nodeId) as { side?: string } | undefined)?.side
+  return side === 'above' ? 'up' : side === 'below' ? 'down' : side === 'same' ? 'same' : undefined
 }
 
 interface Unit {
@@ -317,8 +323,8 @@ export function matrixProjection(
     const ep = mapEndpoint(index, parentId, id)
     if (ep.kind === 'skip') return null
     if (ep.kind === 'external') {
-      const side = boundarySide(index, parentId, ep.node)
       const bid = `boundary:${ep.node}`
+      const side = sideOnNode(view, bid) ?? boundarySide(index, parentId, ep.node)
       return {
         id: bid,
         kind: 'boundary',
@@ -383,20 +389,23 @@ export function matrixProjection(
     if (upward.has(r.id)) c.upward = true
   }
   /** 两端都能落到实体且这一对算数时登记两端实体 */
-  function endsOf(from: string, to: string): [string, string] | null {
+  function endsOf(from: string, to: string, what: 'relation' | 'dep' = 'relation'): [string, string] | null {
     const x = resolve(from)
     const y = resolve(to)
     if (x === null || y === null) return null
     const ax = typeof x === 'string' ? units.get(x)!.axis : x
     const ay = typeof y === 'string' ? units.get(y)!.axis : y
-    if (!pairAllowed(ax, ay)) return null
+    if (!pairAllowed(ax, ay, what)) return null
     return [ensure(x), ensure(y)]
   }
-  /** 同画布：参与者只和本层子树（含本体）之间；框外两端不画；同一模块实体内部属于更深层次（汇总实体的内部计入层内 / 带内） */
-  function pairAllowed(a: MatrixAxis, b: MatrixAxis) {
+  /**
+   * 同画布：参与者只和本层子树（含本体）之间；框外两端之间的交互不画（L1–L4），依赖照算（画布事实态的「外围」束、对照的处，同 levelContrast）；
+   * 同一模块实体内部属于更深层次（汇总实体的内部计入层内 / 带内）
+   */
+  function pairAllowed(a: MatrixAxis, b: MatrixAxis, what: 'relation' | 'dep') {
     const ka = a.kind
     const kb = b.kind
-    if (ka === 'boundary' && kb === 'boundary') return false
+    if (ka === 'boundary' && kb === 'boundary') return what === 'dep' && a.id !== b.id
     if ((ka === 'actor' && (kb === 'boundary' || kb === 'actor')) || (kb === 'actor' && ka === 'boundary')) return false
     if (a.id === b.id) return ka === 'layer' || ka === 'band'
     return true
@@ -406,7 +415,7 @@ export function matrixProjection(
   let typeOnlyTotal = 0
   if (report)
     for (const d of report.moduleDeps.values()) {
-      const ends = endsOf(d.from, d.to)
+      const ends = endsOf(d.from, d.to, 'dep')
       if (!ends) continue
       const c = cellAt(...ends)
       c.deps.push(d.key)
@@ -519,7 +528,7 @@ export function matrixProjection(
   for (const [k, { from: _f, ...c }] of cells) if (c.count > 0 || c.relations.length || c.deps.length || c.couple) finalCells.set(k, c)
 
   const missing =
-    coupleOn && !couples ? '没有演化数据（只有当前版本、且源码在 git 仓库里时才有）' : lens !== 'claim' && !report ? '没有代码事实' : lens === 'contrast' && !contrast ? '对照结果未就绪' : null
+    coupleOn && !couples ? '没有演化数据（只有当前版本、且源码在 git 仓库里时才有）' : lens !== 'claim' && !report ? '没有代码事实' : lens === 'contrast' && !contrast ? '对照结果还没有接入：格里暂不标差异' : null
 
   // 任意 ID → 实体
   const axisOf = (id: string): string | null => {
@@ -549,6 +558,24 @@ export function matrixProjection(
     return null
   }
 
+  /** 一个视图节点在矩阵里对应的全部实体：带节点在模块粒度下是带里的每个模块，「+N」占位是折进去的每个模块 */
+  const axesOf = (id: string): string[] => {
+    if (units.has(id)) return [id]
+    const block = [...units.values()].filter(u => u.axis.block === `band:${id}`).map(u => u.axis.id)
+    if (block.length) return block
+    if (id.startsWith('more:'))
+      return [
+        ...new Set(
+          Object.entries(view.alias ?? {})
+            .filter(([, v]) => v === id)
+            .map(([k]) => axisOf(k))
+            .filter((x): x is string => !!x),
+        ),
+      ]
+    const one = axisOf(id)
+    return one ? [one] : []
+  }
+
   return {
     lens,
     couple: coupleOn,
@@ -565,6 +592,7 @@ export function matrixProjection(
     canModule: layered,
     missing,
     axisOf,
+    axesOf,
   }
 }
 
@@ -595,9 +623,11 @@ export function matrixTargets(
   switch (sel.kind) {
     case 'pair': {
       const [a, b] = sel.id.split('=>')
-      const x = m.axisOf(a)
-      const y = m.axisOf(b)
-      return x && y ? { cells: [cellKey(x, y)], axes: [] } : { cells: [], axes: [] }
+      const xs = m.axesOf(a)
+      const ys = m.axesOf(b)
+      if (xs.length === 1 && ys.length === 1) return { cells: [cellKey(xs[0], ys[0])], axes: [] }
+      // 带对带（或占位）：带里有内容的那些格
+      return { cells: xs.flatMap(x => ys.map(y => cellKey(x, y))).filter(k => m.cells.has(k)), axes: [] }
     }
     case 'edge': {
       const e = [...view.edges, ...(view.coreEdges ?? []), ...(view.shelfEdges ?? [])].find(x => x.id === sel.id)
@@ -637,13 +667,14 @@ export function matrixTargets(
 
 /** 定位（C7 locate）：行（视图节点或模块 ID）与格（`<from>=><to>`）在矩阵里对应的实体与格 */
 export function matrixLocate(m: MatrixProjection, rows: readonly string[], pairs: readonly string[] = []): { rows: string[]; cells: string[] } {
-  const rs = [...new Set(rows.map(r => m.axisOf(r)).filter((x): x is string => !!x))]
+  const rs = [...new Set(rows.flatMap(r => m.axesOf(r)))]
   const cs: string[] = []
   for (const p of pairs) {
     const [a, b] = p.split('=>')
-    const x = m.axisOf(a)
-    const y = m.axisOf(b)
-    if (x && y) cs.push(cellKey(x, y))
+    const xs = m.axesOf(a)
+    const ys = m.axesOf(b)
+    if (xs.length === 1 && ys.length === 1) cs.push(cellKey(xs[0], ys[0]))
+    else cs.push(...xs.flatMap(x => ys.map(y => cellKey(x, y))).filter(k => m.cells.has(k)))
   }
   return { rows: rs, cells: cs }
 }

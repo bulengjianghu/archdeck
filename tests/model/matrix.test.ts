@@ -5,6 +5,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   BODY_ID,
+  bodyNodeId,
+  levelContrast,
+  pairId,
   assignFiles,
   boundarySide,
   cellKey,
@@ -21,6 +24,8 @@ import {
   type MatrixProjection,
 } from '@/model'
 import { fakeContrast, frozenDesk } from './__fakes__/matrix'
+import { frozenSelf } from './governance/contrastFrozen'
+import { bodyNodeKey, pairKey } from '../../src/state/transition/targets'
 
 /** 画布聚合口径：本层一对视图节点之间的交互条数（L5 各类型的边合计；共用件的边也算） */
 function canvasPairs(view: LevelView): Map<string, number> {
@@ -288,11 +293,11 @@ describe('MX-1 参与者、本体与框外', () => {
     expect(m.cols.map(c => c.id)).toEqual(['app.view', CORE, 'boundary:lib'])
     expect(cell(m, BODY_ID, 'boundary:lib')!.count).toBe(1)
     expect(m.rows.find(r => r.id === BODY_ID)).toMatchObject({ node: 'body:app', label: '本体（应用自己）' })
-    expect(boundarySide(index, 'app.svc', 'app.view')).toBe('up')
-    expect(boundarySide(index, 'app.view', 'app.svc')).toBe('down')
+    // R1：按顶层的层比；这个夹具的根没声明分层，同一个顶层模块里的带不分上下
+    expect(boundarySide(index, 'app.svc', 'app.view')).toBe('same')
     expect(boundarySide(index, 'app', 'lib')).toBe('same')
     const svc = matrixProjection(index, projectLevel(index, 'app.svc'), 'claim', 'auto', null, report)
-    expect(svc.rows.find(r => r.id === 'boundary:app.view')).toMatchObject({ side: 'up', note: '上' })
+    expect(svc.rows.find(r => r.id === 'boundary:app.view')).toMatchObject({ side: 'same', note: '同' })
   })
 })
 
@@ -360,5 +365,48 @@ describe('MX-9 定位（C7 locate）', () => {
     expect(matrixLocate(m, ['app.svc', 'nope'], ['app.view=>app.svc'])).toEqual({ rows: [CORE], cells: [cellKey('app.view', CORE)] })
     const mod = matrixProjection(index, view, 'claim', 'module', null, report)
     expect(matrixLocate(mod, ['app.svc']).rows).toEqual(['app.svc'])
+  })
+})
+
+describe('接缝：真实的 levelContrast（C5，四处同源的矩阵一环）、C3 的键、R1 方位', () => {
+  it('DeskState 对照态：有差异的格恰好是 levelContrast 的「处」；格里的差异条数逐项来自同一份结果', () => {
+    const s = frozenSelf()
+    const view = projectLevel(s.index, 'state.desk')
+    const contrast = levelContrast(s.index, view, s.report, s.carriers, s.baseline)
+    const m = matrixProjection(s.index, view, 'contrast', 'auto', contrast, s.report)
+    const flagged = [...m.cells.values()].filter(c => c.diff && !c.quiet && !c.inner).map(c => cellKey(c.row, c.col))
+    const byPlace = contrast.places.map(p => matrixTargets(m, { kind: 'pair', id: p.key }, view).cells)
+    expect(contrast.places.length).toBeGreaterThan(0)
+    // 每一处在矩阵里至少有一格标出差异；标出差异的格都落在某一处里（DeskState 的处是带对带、外围依赖）
+    for (const cells of byPlace) expect(cells.some(k => flagged.includes(k))).toBe(true)
+    for (const k of flagged) expect(byPlace.some(cells => cells.includes(k))).toBe(true)
+    // 差异条数合计 = 页头的条数（未证实 = 无承载 + 缺段；未解释）
+    const sum = (k: 'none' | 'partial' | 'undescribed') => [...m.cells.values()].reduce((n, c) => n + (c.diff?.[k] ?? 0), 0)
+    expect([sum('none'), sum('partial'), sum('undescribed')]).toEqual([contrast.counts.none, contrast.counts.partial, contrast.counts.undescribed])
+    for (const c of m.cells.values()) {
+      if (c.inner) continue
+      const none = c.relations.filter(id => contrast.claims.get(id)?.verdict === 'none').length
+      const und = c.deps.filter(k => contrast.deps.get(k)?.undescribed).length
+      expect(c.diff?.none ?? 0).toBe(none)
+      expect(c.diff?.undescribed ?? 0).toBe(und)
+    }
+  })
+
+  it('本体与束的键与 C3 同一写法（bodyNodeKey、pairKey）', () => {
+    expect(bodyNodeId('present')).toBe(bodyNodeKey('present'))
+    expect(pairId('a', 'b')).toBe(pairKey('a', 'b'))
+  })
+
+  it('R1：方位按顶层的层比——DeskState 旁的「状态规则」「Layout」是同层，呈现层是上层，接入层、模型层是下层；节点上有 side 时优先用它', () => {
+    const { index, report } = frozenDesk()
+    const view = projectLevel(index, 'state.desk')
+    const m = matrixProjection(index, view, 'claim', 'auto', null, report)
+    const side = (id: string) => [...m.rows, ...m.cols].find(a => a.id === id)?.side
+    expect(side('boundary:present')).toBe('up')
+    expect(side('boundary:state.transition')).toBe('same')
+    expect(side('boundary:state.layout')).toBe('same')
+    expect(side('boundary:model')).toBe('down')
+    const forced = { ...view, nodes: view.nodes.map(n => (n.id === 'boundary:model' ? { ...n, side: 'above' } : n)) } as LevelView
+    expect([...matrixProjection(index, forced, 'claim', 'auto', null, report).rows].find(a => a.id === 'boundary:model')?.side).toBe('up')
   })
 })

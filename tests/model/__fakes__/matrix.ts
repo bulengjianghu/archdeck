@@ -36,7 +36,7 @@ export function fakeContrast(
 ): MatrixContrastInput {
   return {
     claims: new Map(Object.entries(claims).map(([k, verdict]) => [k, { verdict, weak: verdict === 'module-level' || verdict === 'external' }])),
-    deps: new Map(Object.entries(deps).map(([k, v]) => [k, { undescribed: !!v.undescribed, violation: v.violation ?? null }])),
+    deps: new Map(Object.entries(deps).map(([k, v]) => [k, { undescribed: !!v.undescribed, violation: v.violation ?? null, carries: [], covers: [] }])),
     places: places.map(key => ({ key })),
   }
 }

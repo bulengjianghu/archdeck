@@ -210,3 +210,47 @@ describe('MX-8 汇总粒度与本体行', () => {
       ).toContain('只引类型')
   })
 })
+
+describe('接缝：MatrixView 接到 DeskState（C3 选中 / 统一悬停、C7 定位、registry）', () => {
+  async function setupDesk() {
+    const { createMemoryHistory, createRouter } = await import('vue-router')
+    const { flushPromises } = await import('@vue/test-utils')
+    const { createDeskState } = await import('../../src/state/useDeskState')
+    const { DESK_STATE } = await import('../../src/state/inject')
+    const { sampleFiles } = await import('../fixtures/sample')
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: { render: () => null } }] })
+    await router.push('/')
+    const desk = createDeskState(async () => ({ dir: 'model/test', files: sampleFiles() }))
+    desk.attachRouter(router)
+    await desk.init()
+    await flushPromises()
+    return { desk, global: { provide: { [DESK_STATE as symbol]: desk }, plugins: [router] }, flushPromises }
+  }
+
+  it('registry 登记了矩阵；单击一格 = desk 的选中（同一个对象），悬停 = desk.hover，定位态读工作区的 locate', async () => {
+    const { VIEW_COMPONENTS } = await import('../../src/components/views/registry')
+    expect(VIEW_COMPONENTS.matrix).toBeTruthy()
+    const MatrixView = (await import('../../src/components/views/MatrixView.vue')).default
+    const { desk, global, flushPromises } = await setupDesk()
+    const w = mount(MatrixView, { global })
+    mounted.push(w)
+    await flushPromises()
+    const cells = w.findAll('td.cell').filter(c => c.text() !== '')
+    expect(cells.length).toBeGreaterThan(0)
+    const first = cells.find(c => (c.element as HTMLElement).style.cursor === 'pointer')!
+    await first.trigger('mouseenter')
+    expect(desk.hover.value).not.toBeNull()
+    await w.find('table').trigger('mouseleave')
+    expect(desk.hover.value).toBeNull()
+    await first.trigger('click')
+    const sel = desk.selection.value!
+    expect(['pair', 'edge']).toContain(sel.kind)
+    await flushPromises()
+    expect((w.find(`td[data-cell="${first.attributes('data-cell')}"]`).element as HTMLElement).style.outline).toBe('2.5px solid #1c2330')
+    const row = first.attributes('data-cell')!.split('|')[0]
+    desk.workspace.locate({ view: 'matrix', rows: [row], note: '定位说明' })
+    await flushPromises()
+    expect(w.find('[data-testid=matrix-locate]').text()).toBe('定位说明')
+    expect(w.find(`tr[data-row="${row}"] th`).text().startsWith('▸')).toBe(true)
+  })
+})
