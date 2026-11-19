@@ -65,6 +65,8 @@ export interface NodeData {
     inner?: number
     members?: number
     root?: boolean
+    /** 带里没有块（单成员层的成员是叶子）：带名用整条带宽写全 */
+    empty?: boolean
   }
   /** +N 占位块 */
   hiddenCount?: number

@@ -514,11 +514,35 @@ function fitNow(only?: ReadonlySet<string>): boolean {
   if (!pv || width <= 0 || height === 0) return false
   const b = contentBounds(pv, only ?? visibleIds.value ?? undefined)
   if (!b) return false
-  // 第二十六轮「密度」（线 A）：四周留 24 px（原型），缩放上限 1——小层次不放大成巨块、居中即可
+  // 第二十六轮「密度」（线 A）：缩放上限 1——小层次不放大成巨块、居中即可；内容放在「安全区」里（验收 round1）
+  const { top, bottom } = safeInsets(height)
   const pad = 24
-  const zoom = Math.min(1, (width - 2 * pad) / b.w, (height - 2 * pad) / b.h)
-  void setViewport({ x: (width - b.w * zoom) / 2 - b.x * zoom, y: (height - b.h * zoom) / 2 - b.y * zoom, zoom })
+  const zoom = Math.min(1, (width - 2 * pad) / b.w, (height - top - bottom) / b.h)
+  void setViewport({ x: (width - b.w * zoom) / 2 - b.x * zoom, y: top + (height - top - bottom - b.h * zoom) / 2 - b.y * zoom, zoom })
   return true
+}
+
+/** 画布四角浮层（不随画布缩放）：上方状态胶囊一行、对照页头、右上角图例按钮（展开的卡不算，人自己展开的）与「+N 条未画」；下方预算提示行与缩放胶囊 */
+const OVERLAYS = '.canvas-title > *, .top-right .head-btn, .top-right .corner, .line-budget, .zoom, .contrast-bar, .play-hint'
+
+/**
+ * 适应的安全区（线 A，验收 round1）：量画布上此刻显示的浮层，上半边的浮层下沿以上、下半边的浮层上沿以下都算不可用，
+ * 内容不落进去；四周至少留 24 px（原型）。放不下时宁可缩小（仍不超过 1 倍）。
+ */
+function safeInsets(height: number): { top: number; bottom: number } {
+  const el = host.value
+  let top = 24
+  let bottom = 24
+  if (!el) return { top, bottom }
+  const H = el.getBoundingClientRect()
+  for (const o of (el.parentElement ?? el).querySelectorAll<HTMLElement>(OVERLAYS)) {
+    const r = o.getBoundingClientRect()
+    if (!r.width || !r.height || r.height > height / 2) continue
+    const mid = (r.top + r.bottom) / 2 - H.top
+    if (mid < height / 2) top = Math.max(top, r.bottom - H.top + 12)
+    else bottom = Math.max(bottom, H.bottom - r.top + 12)
+  }
+  return { top, bottom }
 }
 
 /**
