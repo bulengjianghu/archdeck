@@ -165,8 +165,12 @@ export function createCommands(i: CommandInputs) {
     return i.dispatch({ type: 'enterEdit', target, level: levelOf(session.value.mount) })
   }
 
-  /** X7a：有未保存改动时返回 'confirm'，由呈现层确认（保存 / 放弃 / 取消）后 force 退出；退出后回到进入草图之前的版本由呈现层导航 */
-  function exit(force = false): 'confirm' | 'done' {
+  /**
+   * X7a：有未保存改动时返回 'confirm'，由呈现层确认（保存 / 放弃 / 取消）后 force 退出；退出后回到进入草图之前的版本由呈现层导航。
+   * DL-101（ADR-0088）：AI 回合中不能退出（退出会丢掉这一轮的落点与没保存的改动）——返回 'locked'，原因见 leaveRefusal。
+   */
+  function exit(force = false): 'confirm' | 'done' | 'locked' {
+    if (leaveRefusal()) return 'locked'
     if (!force && canLeave() === 'confirm') return 'confirm'
     session.value = null
     i.picked.value = []
@@ -398,6 +402,9 @@ export function createCommands(i: CommandInputs) {
   /** F-52、X20：保存并交给 AI——有格式错误或语义提示时不做并说明；有未保存改动先保存，再取新读到的指令 */
   async function saveAndHandToAi(): Promise<{ ok: true; prompt: string } | { ok: false; reason: string }> {
     if (!session.value) return { ok: false, reason: '不在草图里' }
+    // DL-101：AI 回合中、设计锁定时不交（交出去的指令会被这一轮的改动作废）
+    const why = i.locked?.()
+    if (why) return { ok: false, reason: why }
     const errors = derive.designErrors.value
     if (errors.length) return { ok: false, reason: `有 ${errors.length} 个格式错误，先改正（${errors[0].message}）` }
     const warnings = derive.designWarnings.value
@@ -410,10 +417,26 @@ export function createCommands(i: CommandInputs) {
     return { ok: true, prompt: i.prompt() }
   }
 
-  /** 放弃本次改动；已过时时先重新加载，以新文件重新开始（X7i 的兜底） */
-  async function discard(): Promise<void> {
+  /**
+   * DL-101（ADR-0088）：会丢掉会话改动的入口（放弃、重新加载并重放）此刻被锁的原因——AI 回合中一律锁（这一轮正在改这份设计）；
+   * 设计锁定（已认可等）时只在会话有未保存改动时锁（没有改动时只是重新读一遍文件）。不锁为 null。
+   */
+  function dropRefusal(): string | null {
+    const why = i.locked?.()
+    if (!why) return null
+    if (why === AI_BUSY) return why
     const s = session.value
-    if (!s) return
+    return s && isDirty(s, i.baseline()) ? why : null
+  }
+  /** DL-101：离开草图（退出、切换版本）此刻被锁的原因——AI 回合中锁（先停止这一轮）；其余放行（未保存的改动由三选对话框管） */
+  const leaveRefusal = (): string | null => (i.locked?.() === AI_BUSY ? `${AI_BUSY}；先停止这一轮再离开草图` : null)
+
+  /** 放弃本次改动；已过时时先重新加载，以新文件重新开始（X7i 的兜底）。DL-101：被锁时不做、返回原因 */
+  async function discard(): Promise<{ ok: true } | { ok: false; reason: string }> {
+    const s = session.value
+    if (!s) return { ok: false, reason: '不在草图里' }
+    const why = dropRefusal()
+    if (why) return { ok: false, reason: why }
     if (s.stale) await i.reload()
     const read = readSketches()
     const previousPath = i.levelPath()
@@ -422,12 +445,15 @@ export function createCommands(i: CommandInputs) {
     i.sync.serverIssues.value = []
     showSession()
     follow(NO_DESIGN_EFFECTS, previousPath)
+    return { ok: true }
   }
 
   /** X7i：重新加载并把本次的每一步按序重放到新文件上，返回失败的操作 */
-  async function replayOnReload(): Promise<{ failed: DesignEditOp[] }> {
+  async function replayOnReload(): Promise<{ failed: DesignEditOp[]; reason?: string }> {
     const s = session.value
     if (!s) return { failed: [] }
+    const why = dropRefusal()
+    if (why) return { failed: [], reason: why }
     await i.reload()
     const read = readSketches()
     if (!read) return { failed: s.past.flatMap(p => p.ops) }
@@ -501,6 +527,8 @@ export function createCommands(i: CommandInputs) {
     saveAndHandToAi,
     discard,
     replayOnReload,
+    dropRefusal,
+    leaveRefusal,
     createDesign,
     canLeave,
     onReloaded,

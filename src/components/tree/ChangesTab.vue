@@ -10,7 +10,7 @@
  * 顶部「复制给 agent」与「导出 Markdown」（与 npm run arch -- tasks 逐字相同，LY-20），对不上号的偏差列在最后；当前版本重新生成后随描述重新加载自动重算。
  * 认可已撤回时顶部标「认可已撤回」。
  * 第二十六轮（DL-99、DL-98，ADR-0088）：清单顶「本回合 N · 全部 M」（本回合 = 上次发给 AI 之后人的改动，含撤回；全部 = 还在的项，侧栏、标签取同一份）；
- * AI 回合中清单只读——撤回换成「只读」，刚随那句交出去的人的改动写「已交给 AI」。换带项（X51）标题「模块名：原带 → 新带」。
+ * 来源写「你」/「AI」（需求 1-3、原型 10 号「换带 · 你」，第二十六轮审核 G6）。AI 回合中清单只读——撤回换成「只读」，刚随那句交出去的人的改动写「已交给 AI」。换带项（X51）标题「模块名：原带 → 新带」。
  */
 import { computed, nextTick, ref, watch } from 'vue'
 import { useDesk } from '@/state/inject'
@@ -255,7 +255,7 @@ function hoverItem(it: { n: number; modules: string[]; relations: string[] } | n
             <span class="n">待定</span>
             <span class="kind restratified">{{ CHANGE_CHIP.restratified }}</span>
             <span class="title">{{ draft.name }}：{{ draft.from }} → {{ draft.to }}</span>
-            <span class="meta">你拖的 · 松手后加入</span>
+            <span class="meta">你 · 松手后加入</span>
           </span>
         </div>
       </li>
@@ -279,7 +279,7 @@ function hoverItem(it: { n: number; modules: string[]; relations: string[] } | n
             <span class="title" data-testid="change-title">{{ titleOf(i).title }}</span>
             <span class="aim" title="单击：画布居中" aria-hidden="true">⌖</span>
             <span class="meta"
-              ><span class="id">{{ titleOf(i).sub }}</span> · {{ i.round ? `第 ${i.round} 轮` : '起始' }} · {{ i.by === 'ai' ? 'AI' : '人'
+              ><span class="id">{{ titleOf(i).sub }}</span> · {{ i.round ? `第 ${i.round} 轮` : '起始' }} · {{ i.by === 'ai' ? 'AI' : '你'
               }}<template v-if="sheets.length > 1"> · {{ sheetName(i.mount) }}</template
               ><span v-if="handed(i)" class="handed" data-testid="change-handed"> · 已交给 AI</span
               ><span v-else-if="i.pending" class="pending" data-testid="change-pending"> · 还没交给 AI</span></span

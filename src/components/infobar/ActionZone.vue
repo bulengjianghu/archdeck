@@ -9,6 +9,7 @@
  * - 文件已在外部改动：整个区换成横幅「重新加载并重放 / 放弃本次改动」，重放有失败时列出失败的操作。
  * ⌘S 与撤销 / 重做的快捷键由草图画布处理；输入框里的 ⌘S 在这里接：先失焦提交，再保存。
  * 窄屏（< 1100px）按钮只剩图标，名称在 aria-label 与 title 里。
+ * DL-101（第二十六轮，ADR-0088）：AI 回合中保存、撤销 / 重做、放弃、认可、复制展开指令、退出、「重新加载并重放 / 放弃本次改动」都置灰，悬停写原因；停止在对话里。
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
@@ -34,6 +35,8 @@ const editing = computed(() => props.mode === 'sketch' && e.active.value)
 const isDesign = computed(() => e.target?.kind === 'design')
 const status = computed(() => e.approval.status.value)
 const locked = computed(() => !!e.statusLock.value)
+/** DL-101：AI 回合中的只读原因（编辑按钮置灰、悬停写它） */
+const aiLock = computed(() => (e.aiBusy.value ? e.lockReason.value : null))
 const accepting = ref(false)
 const archiving = ref(false)
 const menuOpen = ref(false)
@@ -134,6 +137,8 @@ async function handToAi() {
 
 /** X7a、#20b：脏时三选（保存 / 放弃 / 取消，与切换版本同一个对话框）；退出回到进入草图之前的版本 */
 async function exit() {
+  const why = e.leaveRefusal()
+  if (why) return flash(why)
   if (!(await confirmLeave(e, 'exit', flash))) return
   e.exit(true)
   leaveSketch(router, desk.project!)
@@ -141,14 +146,18 @@ async function exit() {
 
 async function replay() {
   const r = await e.replayOnReload()
+  if (r.reason) return flash(r.reason)
   failed.value = r.failed.map(op => JSON.stringify(op))
   flash(r.failed.length ? `${r.failed.length} 个操作重放失败` : '已重放到新文件上')
 }
 
 async function discard() {
+  const why = e.dropRefusal()
+  if (why) return flash(why)
   if (e.dirty.value && !(await ask({ title: '放弃本次未保存的改动？', lines: ['草图回到上次保存（或读取）时的内容'], ok: '放弃改动', danger: true }))) return
   failed.value = []
-  await e.discard()
+  const r = await e.discard()
+  if (!r.ok) flash(r.reason)
 }
 
 /** 输入框里的 ⌘S（画布不接输入框里的按键）：先让正在输入的字段失焦提交，再保存 */
@@ -189,8 +198,10 @@ onBeforeUnmount(() => {
   <div class="actions" aria-label="动作">
     <div v-if="editing && e.stale.value" class="stale" role="alert">
       <span>文件已变：</span>
-      <button @click="replay">重新加载并重放</button>
-      <button @click="discard">放弃本次改动</button>
+      <button :disabled="!!e.dropRefusal()" :title="e.dropRefusal() ?? '重新读入文件，把本次的每一步按序重放上去'" @click="replay">重新加载并重放</button>
+      <button :disabled="!!e.dropRefusal()" :title="e.dropRefusal() ?? '放弃本次改动，以新文件重新开始'" data-testid="stale-discard" @click="discard">
+        放弃本次改动
+      </button>
     </div>
     <template v-else>
       <template v-if="editing && isDesign && locked">
@@ -211,20 +222,26 @@ onBeforeUnmount(() => {
           class="save"
           :class="{ primary: e.dirty.value }"
           aria-label="保存"
-          title="保存整个设计（⌘S）"
-          :disabled="e.saving.value || !e.dirty.value"
+          :title="aiLock ?? '保存整个设计（⌘S）'"
+          :disabled="!!aiLock || e.saving.value || !e.dirty.value"
           @click="save"
         >
           <span class="ico">⤓</span><span class="txt">保存 <kbd>⌘S</kbd></span>
         </button>
-        <button class="icon" aria-label="撤销" title="撤销（⌘Z）" :disabled="!e.canUndo.value" @click="e.undo()">
+        <button class="icon" aria-label="撤销" :title="aiLock ?? '撤销（⌘Z）'" :disabled="!!aiLock || !e.canUndo.value" @click="e.undo()">
           <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 3 2.5 6.5 6 10M3 6.5h6.5a3.5 3.5 0 0 1 0 7H7" /></svg>
         </button>
-        <button class="icon" aria-label="重做" title="重做（⇧⌘Z）" :disabled="!e.canRedo.value" @click="e.redo()">
+        <button class="icon" aria-label="重做" :title="aiLock ?? '重做（⇧⌘Z）'" :disabled="!!aiLock || !e.canRedo.value" @click="e.redo()">
           <svg class="mirror" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 3 2.5 6.5 6 10M3 6.5h6.5a3.5 3.5 0 0 1 0 7H7" /></svg>
         </button>
         <template v-if="isDesign">
-          <button aria-label="放弃改动" title="放弃本次未保存的改动，回到上次保存时的草图" :disabled="!e.dirty.value || e.saving.value" @click="discard">
+          <button
+            aria-label="放弃改动"
+            data-testid="discard-button"
+            :title="aiLock ?? '放弃本次未保存的改动，回到上次保存时的草图'"
+            :disabled="!!aiLock || !e.dirty.value || e.saving.value"
+            @click="discard"
+          >
             <span class="ico">⟲</span><span class="txt">放弃</span>
           </button>
           <span ref="checkRoot" class="notes-wrap">
@@ -256,7 +273,12 @@ onBeforeUnmount(() => {
             </div>
             <button class="caret" aria-label="更多认可动作" :aria-expanded="menuOpen" @click="menuOpen = !menuOpen">▾</button>
             <div v-if="menuOpen" class="menu" role="menu">
-              <button role="menuitem" :disabled="!!handBlocked || handing || e.saving.value" :title="handTitle" @click="((menuOpen = false), handToAi())">
+              <button
+                role="menuitem"
+                :disabled="!!aiLock || !!handBlocked || handing || e.saving.value"
+                :title="aiLock ?? handTitle"
+                @click="((menuOpen = false), handToAi())"
+              >
                 复制展开指令<span class="muted">可选预览</span>
               </button>
             </div>
@@ -268,7 +290,7 @@ onBeforeUnmount(() => {
           <button
             class="hand"
             :aria-label="e.dirty.value ? '保存并交给 AI' : '交给 AI'"
-            :disabled="!!handBlocked || handing || e.saving.value"
+            :disabled="!!aiLock || !!handBlocked || handing || e.saving.value"
             @click="handToAi"
           >
             <span class="ico">✦</span><span class="txt">{{ copied ? '已复制指令' : e.dirty.value ? '保存并交给 AI' : '交给 AI' }}</span>
@@ -292,7 +314,15 @@ onBeforeUnmount(() => {
           </section>
         </div>
       </span>
-      <button v-if="editing" class="ghost" aria-label="退出" title="退出草图，回到进入草图之前的版本" @click="exit">
+      <button
+        v-if="editing"
+        class="ghost"
+        aria-label="退出"
+        data-testid="exit-sketch"
+        :title="e.leaveRefusal() ?? '退出草图，回到进入草图之前的版本'"
+        :disabled="!!e.leaveRefusal()"
+        @click="exit"
+      >
         <span class="ico">✕</span><span class="txt">退出</span>
       </button>
     </template>

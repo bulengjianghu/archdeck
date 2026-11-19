@@ -1067,6 +1067,7 @@
 | DL-98 | 改动附件随下一句发出（2-5，裁决 42②）：草图里发出一句（「改」）时，本回合的改动（DL-99）作为附件随它一起交给 AI——请求的草图上下文带 `sketch.handoff`（号、种类、措辞，撤回的标 `withdrawn`），上下文包写明「先读、接着做、不要改回人的改动」；用户消息记 `attachments`，气泡里写「附：你改了 N 处 · 路由同步换带、…」（换带写「模块名换带」，撤回写「撤回 #n」）；发出后这些改动标「AI 已知道」与交出时间，不再算本回合；AI 回合中清单里它们写「已交给 AI」 | 定（2-5）；附件措辞、`handoff` 字段名为议 | 模型 changes/numbering（handOff）· 视图状态 dialogue（协调者附件、请求体）、edit/changes（handOff、lastHandoff）· 模型 dialogue/contextPack（SketchContext.handoff）· 呈现 DialogueDoc | 已实现（第二十六轮线 I）；恢复的转录不带附件（议，见报告） |
 | DL-99 | 本回合与全部同源（2-5）：「本回合」= 上次发给 AI 之后**人**的改动——编号表里人做出、改了、撤回的项（撤回只在 AI 见过它时才算：做了又撤、AI 没见过的不算）；AI 做的不算；「全部」= 还在的改动项。清单顶「本回合 N · 全部 M」、对话输入框上方「你改了 N 处，会随下一句一起交给 AI · 查看」、侧栏「N 处改动」与标签「改动 N」（取全部）都读同一份编号表与改动项 | 定（2-5） | 模型 changes/numbering（reconcileChanges 的 pending / sent、pendingRefs）· 视图状态 edit/changes（roundChanges、tally）· 呈现 ChangesTab、DialogueDoc、DockGroup | 已实现（第二十六轮线 I） |
 | DL-100 | AI 回合中清单只读（2-5，原型 16 号⑥）：AI 回合中（DA-6）改动清单每行的「撤回」换成「只读」、撤回本轮置灰，撤回调用被拒（DL-28 锁）；刚交出去的人的改动写「已交给 AI」；这一轮说完后恢复 | 定（2-5） | 呈现 ChangesTab · 视图状态 edit/changes（locked） | 已实现（第二十六轮线 I；画布只读：线 H） |
+| DL-101 | AI 回合中编辑入口全锁（2-5，第二十六轮审核 Codex 1；DL-28 的补全）：AI 回合中凡是会改草图或丢弃改动的入口都拒绝并给原因——编辑操作（页头工具、面板表单、右键菜单都经 `run`）、换带、撤销 / 重做、保存、复制展开指令、放弃本次改动、重新加载并重放、退出与离开草图、撤回一项 / 一轮、认可 / 回到起草 / 放弃设计 / 归档；动作区对应按钮置灰、悬停写原因；切张、对比口径照常，「停止」可用，停止后恢复。认可锁定时编辑与撤销照旧被锁，放弃 / 重放只在有未保存改动时锁，离开放行 | 定（审核 Codex 1，协调者 2026-11-19）；认可锁定时放弃 / 重放的口径为议 | 视图状态 edit/commands（dropRefusal、leaveRefusal、discard、replayOnReload、saveAndHandToAi、exit）、approval（aiBusy）· 呈现 ActionZone、edit/leave | 已实现（第二十六轮线 I） |
 
 ### 2.29 LY 系统 | 视图（ADR-0064）
 
