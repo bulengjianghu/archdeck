@@ -14,27 +14,13 @@ import type { LayoutOptions, PositionedView } from './geometry'
 import type { LayoutTiers } from './tiers'
 
 export * from './geometry'
-export {
-  BAND,
-  DEFAULT_BAND_COLUMNS,
-  bandColumnsFor,
-  bandShelfTop,
-  bandTextBoxes,
-  coreHandleBadges,
-  gapHeight,
-  gapTracks,
-  layoutLayered,
-  moreChipId,
-} from './layered'
+export { BAND, DEFAULT_BAND_COLUMNS, bandColumnsFor, bandShelfTop, bandTextBoxes, gapHeight, gapTracks, layoutLayered, moreChipId } from './layered'
 export {
   ACTOR_GAP,
   LABEL_SLOT,
   PARALLEL_GAP,
   edgeLabel,
   edgeWeight,
-  handleBadge,
-  handleLabel,
-  type HandleBadge,
   isBoundaryEdge,
   compassOf,
   edgeRoute,

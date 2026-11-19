@@ -100,4 +100,27 @@ describe('L58 框外芯片按层序方位', () => {
     expect(r(inner, 'boundary:same1')[0].x).toBeCloseTo(n.x + n.w)
     expect(r(inner, 'boundary:down1')[0].y).toBeCloseTo(n.y + n.h)
   })
+
+  it('同层芯片的线多于左边放得下的端口时，两头多出来的溢到芯片顶边与底边，端点互不重合（F 合入后复核）', async () => {
+    const ids = rowsFor(base, null)[0].members
+    const many: LevelView = {
+      ...base,
+      nodes: [...base.nodes.filter(n => n.role !== 'boundary'), chip('same1', 'same')],
+      edges: [
+        ...base.edges.filter(e => !e.from.startsWith('boundary:') && !e.to.startsWith('boundary:')),
+        ...ids.flatMap(id => [edge(id, 'boundary:same1'), { ...edge(id, 'boundary:same1'), id: `${id}->boundary:same1:queries`, type: 'queries' as const }]),
+      ],
+    }
+    const pv = await layoutView(many)
+    const c = pv.nodes.get('boundary:same1')!
+    const ends = many.edges.filter(e => e.to === 'boundary:same1').map(e => edgeRoute(pv, e)!.points.at(-1)!)
+    expect(ends.length).toBeGreaterThan(Math.floor((c.h - 16) / 10) + 1)
+    const sides = new Set(
+      ends.map(p => (Math.abs(p.x - c.x) < 0.5 ? 'left' : Math.abs(p.y - c.y) < 0.5 ? 'top' : Math.abs(p.y - c.y - c.h) < 0.5 ? 'bottom' : 'right')),
+    )
+    expect(sides.has('left')).toBe(true)
+    expect(sides.has('top') || sides.has('bottom')).toBe(true)
+    for (let i = 0; i < ends.length; i++)
+      for (let j = i + 1; j < ends.length; j++) expect(Math.hypot(ends[i].x - ends[j].x, ends[i].y - ends[j].y)).toBeGreaterThanOrEqual(4)
+  })
 })

@@ -1,7 +1,7 @@
 /**
  * 手工走线与边界：参与者排布与曲线（A7）、边的标签与线宽档、平行边错开（L10），边界边的判定（L4）。
  */
-import { MECHANISMS, bundleHandles, moduleName, type BundleHandles, type LevelView, type ModelIndex, type RelationType, type ViewEdge } from '@/model'
+import { MECHANISMS, type LevelView, type ViewEdge } from '@/model'
 import { NODE_SIZE, type Box, type EdgeRoute, type Point, type PositionedView } from './geometry'
 import { tierTextBoxes } from './tiers'
 import { composePill, pillWidth, type TagPart } from './labels'
@@ -61,45 +61,6 @@ export function actorRoute(a?: Box, b?: Box): EdgeRoute | undefined {
 export function edgeLabel(e: ViewEdge): string {
   const n = e.relationIds.length
   return n > 1 ? `×${n}` : ''
-}
-
-/** L23b：悬停列表里的关系种类（与图例、面板的关系类型名同一套） */
-const TYPE_NAMES: Record<RelationType, string> = { queries: '查询', commands: '委托', notifies: '通知', streams: '流', calls: '未分类' }
-
-/** L23b：交互束的把手角标与悬停分组（ADR-0033） */
-export interface HandleBadge {
-  /** 角标：`×N · M 把手`；M 为 0 时只写 `×N`；N 为 1 时为空 */
-  label: string
-  /** 悬停：束的两端与 N / M，各组「子模块（条数）」与各条「接口名 · 所属子模块 · 种类」 */
-  title: string
-  handles: BundleHandles
-}
-
-/** L23b：角标文本——N 为 1 不写（同 L10 的 ×N），M 为 0 不写把手段 */
-export function handleLabel(n: number, m: number): string {
-  if (n <= 1) return ''
-  return m > 0 ? `×${n} · ${m} 把手` : `×${n}`
-}
-
-/**
- * L23b：一条交互视图边的把手角标与悬停分组——接收方为边的 to 节点对应的模块（分层总览提升到层时为层模块）；
- * 接收方不是模块（参与者）时为 null。只读描述，与代码事实无关。
- */
-export function handleBadge(index: ModelIndex, view: LevelView, e: ViewEdge): HandleBadge | null {
-  const to = view.nodes.find(n => n.id === e.to)
-  if (!to || !index.modules.has(to.moduleId)) return null
-  const h = bundleHandles(index, to.moduleId, e.relationIds)
-  const from = view.nodes.find(n => n.id === e.from)
-  const name = (id: string) => (index.modules.has(id) ? moduleName(index, id) : id)
-  const subName = (sub: string | null) => (sub ? name(sub) : '本体')
-  const head = `${from ? name(from.moduleId) : e.from} → ${name(to.moduleId)} · ${TYPE_NAMES[e.type]} ×${h.relations}${h.handles ? ` · ${h.handles} 把手` : ''}（L23b）`
-  const lines = h.groups.flatMap(g => [
-    `${subName(g.sub)}（${g.items.length} 条）`,
-    ...g.items.map(
-      it => `  ${it.name ?? '（没写接口）'} · ${subName(g.sub)} · ${TYPE_NAMES[it.type]}${it.name && !it.handle ? '（接口不在接收方表面上，接到本体）' : ''}`,
-    ),
-  ])
-  return { label: handleLabel(h.relations, h.handles), title: [head, ...lines].join('\n'), handles: h }
 }
 
 export { labelWidth } from './labels'
@@ -488,7 +449,7 @@ export function outsideRoutes(
 
 /**
  * L14：框线上的边界角色朝对端出入——port 对端在它上方时走顶边、否则走底边；adapter 对端在它左侧（参与者）时走左边、否则走右边。
- * L58：内部节点连框外元素的一端朝对端的方位（sideToward）；其余节点按方位（portFor）。
+ * L58：内部节点连框外元素的一端朝对端的方位（sideToward）；芯片与参与者按方位（outerPort）。
  */
 function rimPort(box: Box, other: Box, compass: Compass, otherCompass: Compass, end: 'in' | 'out', slot: { i: number; n: number }, stub?: number): PortAt {
   if (compass === 'rim-top' && other.y + other.h <= box.y) return portFor(box, 'bottom', end, 'DOWN', slot, stub)
@@ -496,6 +457,70 @@ function rimPort(box: Box, other: Box, compass: Compass, otherCompass: Compass, 
   if (compass === 'inner') return portOnSide(box, sideToward(otherCompass), slot, stub)
   return portFor(box, compass, end, 'DOWN', slot, stub)
 }
+
+/** L58：芯片 / 参与者朝框的那一侧（上层芯片底边、下层顶边、同层左边、参与者右边） */
+const FACING: Partial<Record<Compass, Side>> = { top: 'bottom', bottom: 'top', right: 'left', left: 'right' }
+
+/**
+ * L58、L31（ADR-0081）：芯片与参与者上的端口——朝框的一侧按对端位置排开；放不下（端口间距小于 PARALLEL_GAP）时，
+ * 两头多出来的溢到相邻两侧（朝框一侧是左 / 右边时溢到顶边与底边，是顶 / 底边时溢到左边与右边），不在短边上挤成一团。
+ */
+function outerPort(pv: PositionedView, node: string, box: Box, compass: Compass, id: string, group: readonly ViewEdge[], stub?: number): PortAt | null {
+  const side = FACING[compass]
+  if (!side) return null
+  const vertical = side === 'left' || side === 'right'
+  const center = (n: string) => {
+    const b = pv.nodes.get(n)
+    return b ? (vertical ? b.y + b.h / 2 : b.x + b.w / 2) : 0
+  }
+  const mine = group
+    .filter(x => x.from === node || x.to === node)
+    .map(x => ({ id: x.id, at: center(x.from === node ? x.to : x.from) }))
+    .sort((p, q) => p.at - q.at || (p.id < q.id ? -1 : p.id > q.id ? 1 : 0))
+  const i = mine.findIndex(x => x.id === id)
+  const n = mine.length
+  const cap = Math.floor(((vertical ? box.h : box.w) - 16) / PARALLEL_GAP) + 1
+  if (n <= cap || i < 0) return portOnSide(box, side, { i: Math.max(0, i), n }, stub)
+  const over = n - cap
+  const head = Math.ceil(over / 2)
+  const [before, after]: [Side, Side] = vertical ? ['top', 'bottom'] : ['left', 'right']
+  if (i < head) return portOnSide(box, before, { i, n: head }, stub)
+  if (i >= head + cap) return portOnSide(box, after, { i: i - head - cap, n: over - head }, stub)
+  return portOnSide(box, side, { i: i - head, n: cap }, stub)
+}
+
+/**
+ * L58（ADR-0081，F 合入后复核）：压在框左边的 adapter 连右侧同层芯片时要横穿整个框——右边的端口挪到 adapter 高度范围内
+ * 一条向右直到芯片都不碰节点的水平线上（通常是两排之间的空隙），离中心最近的；找不到时不动。
+ */
+function across(p: PortAt, box: Box, other: Box, compass: Compass, otherCompass: Compass, boxes: readonly Box[]): PortAt {
+  if (compass !== 'rim-left' || otherCompass !== 'right' || p.axis !== 'h' || p.dir !== 1) return p
+  const x1 = box.x + box.w
+  const x2 = other.x
+  const blockers = boxes.filter(o => o !== box && o !== other && o.x < x2 && o.x + o.w > x1)
+  const clear = (y: number) => blockers.every(o => y <= o.y - 6 || y >= o.y + o.h + 6)
+  // 保留这条线在这一侧的错开量（同一个 adapter 的几条线平移到同一条空隙里，彼此仍隔 PARALLEL_GAP）
+  const off = p.y - (box.y + box.h / 2)
+  const cy = box.y + box.h / 2
+  // 同一个 adapter 的线共用同一条中线（只看中线是否通畅），各自保留错开量，不会落到同一高度
+  for (let d = 0; d <= box.h / 2 - 6; d += 2)
+    for (const c of [cy - d, cy + d]) {
+      const y = Math.max(box.y + 4, Math.min(box.y + box.h - 4, c + off))
+      if (c >= box.y + 6 && c <= box.y + box.h - 6 && clear(c) && clear(y)) return { ...p, y }
+    }
+  // 高度范围内没有空隙：顶边 / 底边外那条水平线通畅、且不撞同一列的另一个块时，从顶边 / 底边出（短桩到那条线再横过去）
+  const column = boxes.filter(o => o !== box && o.x < box.x + box.w && box.x < o.x + o.w)
+  for (const side of ['top', 'bottom'] as const) {
+    const y = side === 'top' ? box.y - STUB_OUT : box.y + box.h + STUB_OUT
+    const near = column.some(o => (side === 'top' ? o.y + o.h > y - 6 && o.y < box.y : o.y < y + 6 && o.y + o.h > box.y + box.h))
+    const free = boxes.filter(o => o !== box && o !== other && o.x < x2 && o.x + o.w > box.x).every(o => y <= o.y - 6 || y >= o.y + o.h + 6)
+    if (!near && free) return { ...portOnSide(box, side, { i: 0, n: 1 }, p.stub), x: box.x + box.w / 2 + off, lane: p.lane }
+  }
+  return p
+}
+
+/** 从顶 / 底边绕出的短桩长度（到那条水平线） */
+const STUB_OUT = 14
 
 function outsideRoute(pv: PositionedView, e: ViewEdge, group?: readonly ViewEdge[], busy?: BusyLines): EdgeRoute | undefined {
   const a = pv.nodes.get(e.from)
@@ -514,10 +539,30 @@ function outsideRoute(pv: PositionedView, e: ViewEdge, group?: readonly ViewEdge
     const side = Math.abs(q.y - box.y) < 0.5 ? 'top' : Math.abs(q.y - box.y - box.h) < 0.5 ? 'bottom' : Math.abs(q.x - box.x) < 0.5 ? 'left' : 'right'
     return { ...portOnSide(box, side, { i: 0, n: 1 }, p.stub), lane: p.lane, x: q.x, y: q.y }
   }
-  const from = at(rimPort(a, b, compassOf(na), compassOf(nb), 'out', fs), `${e.id}#out`)
-  // 终点短桩加长到 ARRIVE：箭头前留出直段，拐弯不贴着箭头
-  const to = at(withSourceLane(rimPort(b, a, compassOf(nb), compassOf(na), 'in', slotOf(outside, e.to, e.id), ARRIVE), fs), `${e.id}#in`)
-  // 两端自身也是障碍：中间三段（横、竖通道、横）都在两端的短桩之外，不能穿过它们；L32：短桩不伸进对面的节点
   const boxes = [...pv.nodes.values()]
+  const from = across(
+    at(outerPort(pv, e.from, a, compassOf(na), e.id, outside) ?? rimPort(a, b, compassOf(na), compassOf(nb), 'out', fs), `${e.id}#out`),
+    a,
+    b,
+    compassOf(na),
+    compassOf(nb),
+    boxes,
+  )
+  // 终点短桩加长到 ARRIVE：箭头前留出直段，拐弯不贴着箭头
+  const to = across(
+    at(
+      withSourceLane(
+        outerPort(pv, e.to, b, compassOf(nb), e.id, outside, ARRIVE) ?? rimPort(b, a, compassOf(nb), compassOf(na), 'in', slotOf(outside, e.to, e.id), ARRIVE),
+        fs,
+      ),
+      `${e.id}#in`,
+    ),
+    b,
+    a,
+    compassOf(nb),
+    compassOf(na),
+    boxes,
+  )
+  // 两端自身也是障碍：中间三段（横、竖通道、横）都在两端的短桩之外，不能穿过它们；L32：短桩不伸进对面的节点
   return { points: detour(clampStub(from, boxes), clampStub(to, boxes), boxes, busy) }
 }
