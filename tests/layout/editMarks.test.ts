@@ -53,9 +53,12 @@ strata:
     - { id: mid, name: 中, order: 2, asks: 问, admits: 判, mayDependOn: [low], members: [fe.ui.list] }
     - { id: low, name: 底, order: 3, asks: 问, admits: 判, members: [fe.ui.form] }
 `
-const BASE: RawFile[] = Object.entries({ 'system.yaml': 'system: { id: sys, name: S }', 'intent/skeleton.yaml': SKELETON, 'modules/all.yaml': MODULES, 'intent/strata.yaml': STRATA }).map(
-  ([path, text]) => ({ path, text }),
-)
+const BASE: RawFile[] = Object.entries({
+  'system.yaml': 'system: { id: sys, name: S }',
+  'intent/skeleton.yaml': SKELETON,
+  'modules/all.yaml': MODULES,
+  'intent/strata.yaml': STRATA,
+}).map(([path, text]) => ({ path, text }))
 const baseline: ModelIndex = loadModel(BASE).index
 const ctx: DesignEditContext = { design: 'd1', persistent: baseline.model.sketches, baseline }
 const seed = (): SketchSet => ({ 'fe.ui': seedFromBaseline('fe.ui', baseline, { id: 'd1' }) })

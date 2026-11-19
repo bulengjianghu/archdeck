@@ -25,7 +25,8 @@ export interface EditMarks {
 }
 
 /** 改动的种类 → 晕；删除不上画布 */
-export const haloOf = (kind: ChangeKind): EditHalo | null => (kind === 'removed' ? null : kind === 'added' ? 'added' : kind === 'restratified' ? 'restratified' : 'changed')
+export const haloOf = (kind: ChangeKind): EditHalo | null =>
+  kind === 'removed' ? null : kind === 'added' ? 'added' : kind === 'restratified' ? 'restratified' : 'changed'
 
 /** 徽标字（与改动清单的单字色块同字，原型 9、10、15 号） */
 export const EDIT_BADGE: Readonly<Record<EditHalo, string>> = { added: '新', changed: '改', restratified: '移' }
@@ -117,7 +118,12 @@ const upwardCount = (index: ModelIndex, parentId: string): number =>
  * 1-3：把 moduleId 换到 parentId 下的 toStratum 后，本层向上的关系条数的变化（正 = 多出，负 = 少掉，0 = 不变）。
  * index 是设计的索引；对假想的分层（只改这一个成员）投影一次，不改 index。父模块没声明分层、层不存在、模块不是成员时为 0。
  */
-export function previewRestratum(index: ModelIndex, parentId: string, moduleId: string, toStratum: string): { upwardDelta: number; before: number; after: number } {
+export function previewRestratum(
+  index: ModelIndex,
+  parentId: string,
+  moduleId: string,
+  toStratum: string,
+): { upwardDelta: number; before: number; after: number } {
   const list = index.strata.get(parentId)
   if (!list?.length || !list.some(s => s.id === toStratum) || !list.some(s => s.members.includes(moduleId))) return { upwardDelta: 0, before: 0, after: 0 }
   const moved = list.map(s => {
