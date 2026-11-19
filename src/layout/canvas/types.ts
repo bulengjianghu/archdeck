@@ -7,7 +7,6 @@ import type {
   DepTier,
   ElementEdge,
   ElementKind,
-  InteractionBundle,
   GovernanceReport,
   Impact,
   ModuleMetrics,
@@ -25,7 +24,6 @@ import type {
   ModelIndex,
   ModuleEntity,
   NodeHeat,
-  PortPanel,
   ScenarioLevelView,
   ViewEdge,
 } from '@/model'
@@ -46,8 +44,13 @@ export interface NodeData {
   dim: boolean
   /** 边界节点：外部模块所在路径 */
   path?: string
+  /**
+   * L58、L60（ADR-0086）：框外芯片——相对当前框的层序（上层 / 同层 / 下层，参与者不给）与量感：入（进当前框）、出（出当前框）、
+   * 本体入 / 出（写在父模块本身的交互，1-7b）；只给非零的
+   */
+  chip?: { side?: 'above' | 'same' | 'below'; inbound?: number; outbound?: number; bodyIn?: number; bodyOut?: number }
   /** 带（层）专用 */
-  band?: { abstraction?: string; asks?: string; admits?: string; mayDependOn: string[]; hiddenCount: number; status?: LayerStatus }
+  band?: { abstraction?: string; asks?: string; admits?: string; mayDependOn: string[]; hiddenCount: number; status?: LayerStatus; inner?: number }
   /** +N 占位块 */
   hiddenCount?: number
   /** O6：带内 +N 临时展开后，展开出来的模块数（占位块变为「收起」） */
@@ -65,8 +68,6 @@ export interface NodeData {
   preview?: { pointId: string; option: number; label: string }
   /** Y4：本层环的编号 */
   cycle?: number
-  /** L42：环内静息态收起的束数（悬停说明） */
-  cycleHidden?: number
   /** L42：所在的环组被选中（sel=y:<环编号>） */
   cycleSelected?: boolean
   /** ADR-0027：普通层次的核心模块（大块） */
@@ -75,12 +76,6 @@ export interface NodeData {
   rim?: 'port' | 'adapter'
   /** O12：组装根角标（组装开关开启、本节点含组装根时） */
   assemblyRoot?: number
-  /** O10：「共用 ×N」角标 */
-  sharedCount?: number
-  /** O13②：结构视角下「共用 ×N」按依赖计（含只引类型），悬停文字随之 */
-  sharedByDeps?: true
-  /** L38：结构视角静息态没画出来的可推出直连（传递约简，F9）——下边右「另直连 N」（L37 ⑧） */
-  direct?: { count: number; title: string }
   /** L37：静息态超出上限、此刻收起的注记（悬停或选中该节点时为空） */
   restHidden?: readonly RestMark[]
   /** O11：本层框（父模块框、分层总览的带）常驻计数「共用件 N · 折叠 M」 */
@@ -93,44 +88,18 @@ export interface NodeData {
   foldTiers?: { tiers: string; warn: string | null }
   /** J5：热度角标（右下角三档色块）：档位、种类、热度值与次数 */
   heat?: NodeHeat & { kind: HeatKind }
-  /** L13：节点定义的端口记号——画在进边一侧（side）的后半；超过 PORT_MERGE 个时合成一个「端口 ×N」（merged 为端口数） */
-  ports?: NodePorts
-  /** L17、L20①：结构视角的指标角标「入 Ca · 出 Ce · 表面 W」与不稳定度三档色条；共用件架上的块只标入（inOnly）；W 只在有入口时给；Ca + Ce = 0 时不给 */
-  metrics?: { ca: number; ce: number; instability: number | null; band: StabilityBand | null; inOnly?: boolean; w?: number }
+  /**
+   * L17 修订（ADR-0086，27 1.15）：不稳定度三档色条——对照 / 事实态「显示」里的可选叠加（缺省关）；节点上不再写「入 · 出」「表面 W」，
+   * 入出挪到矩阵行列合计与面板「结构」一节
+   */
+  stability?: { band: StabilityBand; instability: number | null; ca: number; ce: number }
   /** K15b：结构视角查询影响面时，本节点在影响面（传入）/ 依赖面（传出）里的方向与最短距离；K15d：可能波及（possible）时标浅一档 */
   impact?: { direction: 'in' | 'out' | 'both'; distance: number; inCycle: boolean; possible?: true }
   /** K15：影响面的中心（选中的模块所在的节点） */
   impactSelf?: boolean
-  /** C6、L20、L23：展开表面的节点——元素记号在入边一侧（side），坐标相对节点左上角；交互视角只给被交互接到的元素 */
-  surface?: NodeSurface
-  /** B2、L21③：跨界折叠的束——朝外一侧的小记号「界外 入 N · 出 M」，悬停列目标 */
-  crossFold?: { in: number; out: number; side: 'top' | 'bottom' | 'left' | 'right'; title: string }
   /** L29：层带（层号与读法）或环组框（Y4 编号） */
   /** offset：层号文字离带左沿的距离（L30，避开节点与内部边） */
   tierBand?: { kind: 'band' | 'group'; label: string; offset?: number }
-}
-
-/** C6、L20②：节点上的一个端口点（不写名字，形状按种类） */
-export interface SurfaceMark {
-  name: string
-  kind?: ElementKind
-  /** K19：扇入（使用它的模块数） */
-  fanIn?: number
-  x: number
-  y: number
-  /** 本层有画出来的边接到它（结构视角：被显示偏好收起的为 false，记号变淡） */
-  used: boolean
-  /** L20b：所属子模块的名称（悬停「属于 <子模块>」）；本体为「本体」；节点没有子模块分组时不给 */
-  owner?: string
-  /** L20④：使用它的模块（名称），悬停提示「扇入 N（…）」 */
-  users?: string[]
-}
-
-export interface NodeSurface {
-  side: 'top' | 'left'
-  items: SurfaceMark[]
-  /** 没画成端口的元素数（「+N 个元素」，清单在面板「表面」一节） */
-  more?: number
 }
 
 /** L16、K14：结构边的形态——使用、组装、子类、端口实现（第八轮按形态，A2）；没有代码事实时的允许边（U16） */
@@ -174,23 +143,6 @@ export interface DepEdgeLook {
   exception?: true
   /** 悬停说明：种类与档、条数、覆盖、规则判定 */
   title: string
-}
-
-/** L13：一个端口记号——接口 ID、名称、实现者数（描述与代码事实的并集） */
-export interface PortMark {
-  id: string
-  name: string
-  implementers: number
-}
-
-export interface NodePorts {
-  side: 'top' | 'left'
-  /** 单独画的端口；合成时为空 */
-  items: PortMark[]
-  /** 合成「端口 ×N」时的端口数 */
-  merged?: number
-  /** 选中的端口（V2） */
-  selected?: string
 }
 
 /** K9：事实状态——已证实或没有代码事实 / 未证实或部分证实 / 代码有描述无；不进线型（L10、ADR-0035），未证实写在标签位（L26） */
@@ -318,8 +270,6 @@ export interface CanvasInput {
   facts?: LevelFacts | null
   /** J5：结构视角下开启热度或时间耦合时的本层投影；否则为 null */
   evolution?: LevelEvolution | null
-  /** L13：本层节点（模块 ID）定义的端口；回放为 null（不画） */
-  ports?: ReadonlyMap<string, readonly PortPanel[]> | null
   /** O12：结构视角下开启「组装」时的组装叠加线；否则为空 */
   assembly?: readonly AssemblyOverlay[] | null
   /** O12：本层节点 ID → 落在它上面的组装根个数（「组装根」角标）；开关关闭时为空 */
@@ -330,12 +280,8 @@ export interface CanvasInput {
   structure?: StructureInput | null
   /** K22、L26（ADR-0041）：本层向上、又有不是控制反转的关系的视图边 → 这些关系（标签位写「向上」）；结构视角不给 */
   upward?: ReadonlyMap<string, readonly string[]> | null
-  /** D7、D8：本层交互视图边 → 按接收方表面散开的数据与束内混合（交互视角用；回放为 null） */
-  spreads?: ReadonlyMap<string, InteractionBundle> | null
   /** L22：交互视角选中一条交互时它的承载（不判定或没有代码事实时为 null） */
   carrier?: Carrier | null
-  /** C6：展开表面的节点模块 → 元素名 → 种类与扇入（元素记号的悬停） */
-  surfaceInfo?: ReadonlyMap<string, ReadonlyMap<string, { kind: ElementKind; fanIn: number; sub?: string | null; users?: readonly string[] }>> | null
 }
 
 /**
@@ -370,8 +316,10 @@ export interface StructureInput {
   invokesOnly?: boolean
   /** B4：只看未解释（跨界折叠的目标清单与计数同口径） */
   uncoveredOnly?: boolean
-  /** L17：各模块的 Ca / Ce / I（没有代码事实时为 null） */
+  /** L17：各模块的 Ca / Ce / I（没有代码事实时为 null）；节点上只用来画可选的不稳定度色条（stability） */
   metrics: ReadonlyMap<string, ModuleMetrics> | null
+  /** L17 修订（ADR-0086）：「显示」里打开了不稳定度色条（缺省关） */
+  stability?: boolean
   /** K15b：面板显式查询的影响面（全系统，视图状态 impactQuery）；不看、没有选中模块或没有代码事实时为 null */
   impact: Impact | null
   /** K15b：查询的方向——影响面（传入）、依赖面（传出）或两者；impact 为 null 时不用 */
@@ -388,12 +336,10 @@ export interface CanvasScene {
   nodes: CanvasNode[]
   edges: CanvasEdge[]
   /**
-   * 结构视角：画布角的计数与说明——收起的只引类型束（L15、B1）、只看交互使用时收起的值使用（B1）、只看未解释时收起的已解释（B4），
-   * 没有代码事实时的说明（U16）；其余视角不给
+   * 结构视角：画布角的留痕与说明——只看交互使用时收起的值使用（B1）、只看未解释时收起的已解释（B4），没有代码事实时的说明（U16）；其余视角不给。
+   * 第二十六轮（ADR-0086，27 P）：只引类型、另直连、环内、框外代码依赖、时间耦合的计数不再占画布角，去处见 ADR-0086「撤掉 → 去处」
    */
-  structure?: { typeOnlyHidden: number; valueHidden: number; coveredHidden: number; reducibleHidden: number; cycleHidden: number; note: string | null }
-  /** L44、F7：只能临时出现、此刻收起的线——框外的代码依赖叠加线（其中带违规的）、时间耦合；都没有时不给 */
-  pending?: { overlays: number; overlayViolations: number; couples: number }
+  structure?: { valueHidden: number; coveredHidden: number; note: string | null }
   /** V5：回放隐藏了静态内容时只按这些节点适应画布；否则为 null（取全部内容） */
   visibleIds: Set<string> | null
 }

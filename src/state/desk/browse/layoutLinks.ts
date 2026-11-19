@@ -33,11 +33,3 @@ export function baseOverlayLinks(index: ModelIndex, view: LevelView, sv: Structu
   const core = [...pairs.values()]
   return { edges: sv.bundles.map(b => ({ ...link(b), weight: b.files })), ...(core.length ? { core } : {}) }
 }
-
-/**
- * 过渡（ADR-0081）：表面展开随 L20a②、ADR-0036 裁决 4、5 撤掉，布局不再排端口点；facts.ts 里展开相关的计算（线 F 删呈现）
- * 暂读这个空形状，F 合入时连同 expansion 一并删除。
- */
-export interface SurfaceExpansionStub {
-  expand: readonly { node: string; elements: readonly string[]; from: readonly string[] | null }[]
-}

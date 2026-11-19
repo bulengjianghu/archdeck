@@ -1,7 +1,7 @@
 /** L58 / R1、L60（ADR-0086）：框外芯片的层序 side、量感「入 · 出」与本体——读冻结的架构台描述 */
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { loadModel, projectLevel, chipSide, type ViewNode } from '@/model'
+import { loadModel, projectLevel, chipSide, undrawnDeps, type ViewNode } from '@/model'
 import { readModelDir } from '../../vite/readModelDir'
 import { FROZEN_MODEL_ROOT, SELF } from '../fixtures/frozen'
 
@@ -58,5 +58,52 @@ describe('L60 / 1-7b：芯片量感与本体', () => {
       expect(n.inbound ?? 0).toBe(inc)
       expect(n.outbound ?? 0).toBe(out)
     }
+  })
+})
+
+describe('L61「+N 条未画」与 L62「层内 N」', () => {
+  it('DeskState：只计多成员带的带内直连——4 条（原型 1 号：浏览 → 编辑中的草图 2、编辑中的草图 → 浏览 1、模型源同步 → 源码同步 1）', () => {
+    const v = projectLevel(index, 'state.desk')
+    const u = (v.undrawn ?? []).map(p => [p.from, p.to, p.relationIds.length])
+    expect(u).toEqual(
+      expect.arrayContaining([
+        ['state.desk.browse', 'state.desk.edit', 2],
+        ['state.desk.edit', 'state.desk.browse', 1],
+        ['state.desk.loading', 'state.desk.source-sync', 1],
+      ]),
+    )
+    expect(u.reduce((n, p) => n + (p[2] as number), 0)).toBe(4)
+  })
+  it('根层：层内关系不计入「+N」，写在单成员带的「层内 N」（视图状态层 18，原型 13 号）；没有真正省掉的线', () => {
+    const v = projectLevel(index, index.rootId)
+    expect(v.undrawn).toBeUndefined()
+    const inner = new Map(v.bands!.map(b => [b.layerId, b.inner]))
+    expect(inner.get('state')).toBe(18)
+    for (const b of v.bands!) expect(b.inner ?? 0).toBeGreaterThan(0)
+  })
+  it('普通层次：两端都折进同一个「+N」占位的关系计入；聚合进带间线 / 画出的线不计', () => {
+    const files = [
+      { path: 'system.yaml', text: 'system: { id: sys, name: Sys }' },
+      {
+        path: 'modules.yaml',
+        text: `modules:
+  - { id: p, name: P, responsibility: x }
+${['c', 'a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7', 'a8'].map(id => `  - { id: p.${id}, parent: p, name: ${id}, responsibility: x${id === 'c' ? ', role: core' : ''} }`).join('\n')}
+relations:
+  - { id: r1, from: p.a1, to: p.a2, type: commands }
+  - { id: r2, from: p.a1, to: p.a2, type: queries }
+  - { id: r3, from: p.c, to: p.a3, type: commands }
+`,
+      },
+    ]
+    const { index: idx } = loadModel(files)
+    const v = projectLevel(idx, 'p')
+    expect(v.fold?.members.length).toBe(8)
+    expect(v.undrawn).toEqual([{ from: 'p.a1', to: 'p.a2', relationIds: ['r1', 'r2'] }])
+    expect(undrawnDeps(idx, v, [{ from: 'p.a1', to: 'p.a3' }, { from: 'p.c', to: 'p.a3' }])).toEqual([{ from: 'p.a1', to: 'p.a3', count: 1 }])
+  })
+  it('叶子模块的层次为空：本体关系不补芯片', () => {
+    const leaf = [...index.modules.keys()].find(id => !(index.childrenOf.get(id) ?? []).length)!
+    expect(projectLevel(index, leaf).nodes).toEqual([])
   })
 })

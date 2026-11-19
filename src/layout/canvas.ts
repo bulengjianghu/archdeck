@@ -7,10 +7,10 @@
  *   选中文件：归属模块在本层的投影节点加文件高亮（G14）。
  *   跳线（L11）：画出来的折线关系边之间的交叉处，水平段起一个半圆小桥；曲线与临时线不参与。
  *   代码事实（结构视角、开关开启，K9、Y4）：关系边标证实、含违规的边红色描边、未解释的交互与违规画成不参与布局的叠加线、本层环的节点标编号。
- *   演化（交互与结构视角、热度或耦合开启，J5）：节点的热度角标、时间耦合的波浪线（不参与布局）。
+ *   演化（交互与结构视角、热度开启，J5）：节点的热度角标；时间耦合线第二十六轮撤到矩阵「共变」（ADR-0086）。
  *   结构视角（ADR-0031）：交互边换成结构边（L15、L16，canvas/structure.ts），节点不动（V12），角标换成指标、影响面与常显的环（L17、K15、Y4）。
- *   第八轮（ADR-0032）：结构边即束（L21），表面展开时散开为元素级边、元素记号排在节点入边一侧（C6、L20）；选中束时反向高亮它承载的交互（L22）；
- *   交互视角选中交互时承载段叠加（L22），交互束按接收方表面散开、束内修饰不一致标「混合」（L23）。
+ *   第八轮（ADR-0032）：结构边即束（L21）；选中束时反向高亮它承载的交互（L22）；交互视角选中交互时承载段叠加（L22），束内修饰不一致标「混合」（L23）。
+ *   第二十六轮（ADR-0086）：画布减负——表面点阵、节点端口记号、把手角标、节点上的入出与表面 W、时间耦合线撤掉，元素级信息在输入输出与矩阵。
  * 本文件是入口，只组合各部分：共用派生 canvas/context.ts、节点 canvas/nodes.ts、边 canvas/edges.ts、对外类型 canvas/types.ts。
  */
 import { sceneContext, visibleIdsOf } from './canvas/context'
@@ -19,11 +19,8 @@ import {
   carriedEdges,
   carrierEdges,
   depEdges,
-  evolutionEdges,
   factEdges,
   interactionEdges,
-  coupleShown,
-  overlayShown,
   overlayTags,
   overlayViewEdges,
   replayEdges,
@@ -44,22 +41,18 @@ export type {
   CanvasScene,
   DepEdgeKind,
   DepEdgeLook,
-  NodeSurface,
   StructureDisplayInput,
-  SurfaceMark,
   DepViolation,
   EdgeArrow,
   FactState,
   NodeData,
-  NodePorts,
-  PortMark,
   RouteEdgeData,
   StructureInput,
 } from './canvas/types'
 export { DEP_KIND_LABELS, DEP_TIER_LABELS, depWeight, violationLook } from './canvas/structure'
-export { PORT_MERGE } from './canvas/nodes'
+export { CHIP_SIDE_TEXT, chipCounts } from './canvas/nodes'
 export { NODE_MARK_SLOTS, REST_MARKS, REST_PRIORITY, markShown, presentMarks, restMarks, type RestMark } from './canvas/marks'
-export { EDGE_Z, coupleShown, overlayShown, overlayTags, routeMidpoint } from './canvas/edges'
+export { EDGE_Z, overlayShown, overlayTags, routeMidpoint } from './canvas/edges'
 export { EDGE_HOVER_Z, landsOn, withEdgeHover, withElementHover } from './canvas/hover'
 export {
   EDGE_TAGS,
@@ -108,26 +101,17 @@ export function canvasScene(input: CanvasInput): CanvasScene {
     ...replayEdges(ctx),
     ...factEdges(ctx),
     ...assemblyEdges(ctx),
-    ...evolutionEdges(ctx),
   ].filter((e): e is CanvasEdge => e !== null)
   const sc = ctx.structure
-  // L44、F7：只能临时出现的线收起时的计数（画布角）——框外的代码依赖叠加线、时间耦合
-  const overlaysOff = (ctx.facts?.overlays ?? []).filter(o => !overlayShown(ctx, o))
-  const couplesOff = (ctx.evo?.couplings ?? []).filter(l => !coupleShown(ctx, l)).length
-  const pending = overlaysOff.length || couplesOff
   return {
     nodes,
     edges: withJumps(edges),
     visibleIds: visibleIdsOf(ctx.display),
-    ...(pending ? { pending: { overlays: overlaysOff.length, overlayViolations: overlaysOff.filter(o => o.violations).length, couples: couplesOff } } : {}),
     ...(sc
       ? {
           structure: {
-            typeOnlyHidden: sc.typeOnlyHidden,
             valueHidden: sc.valueHidden,
             coveredHidden: sc.coveredHidden,
-            reducibleHidden: sc.reducibleHidden,
-            cycleHidden: sc.cycleHidden,
             note: sc.note,
           },
         }

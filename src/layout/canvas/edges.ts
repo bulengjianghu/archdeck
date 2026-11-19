@@ -1,6 +1,6 @@
 /**
  * 画布场景的边（ADR-0013）：关系边（本层视图边与分层总览的核心跨层边）、回放叠加的临时线（P11、P15）与分支预览、
- * 代码事实叠加线（K9）、时间耦合的波浪线（J5）、组装叠加线（O12）。显隐、变淡、回放态、选中突出的灰化，以及视觉通道（L10：箭头、线宽档；标签位按 L26 组装，labels.ts）都在这里定。
+ * 代码事实叠加线（K9）、组装叠加线（O12）（时间耦合的波浪线第二十六轮撤到矩阵「共变」，ADR-0086）。显隐、变淡、回放态、选中突出的灰化，以及视觉通道（L10：箭头、线宽档；标签位按 L26 组装，labels.ts）都在这里定。
  * 线型不在这里定：实线 = 交互、虚线 = 依赖（L18，ADR-0035），由画布按临时线种类取（edgeStyle）。
  */
 import {
@@ -22,11 +22,9 @@ import {
   type ViewEdge,
 } from '@/model'
 import {
-  coreHandleBadges,
   edgeLabel,
   edgeRoute,
   edgeWeight,
-  handleBadge,
   isBoundaryEdge,
   linkRoute,
   mechTags,
@@ -35,11 +33,7 @@ import {
   isWarnTag,
   tagText,
   type TagPart,
-  spreadEdgeId,
-  type Box,
   type EdgeRoute,
-  type HandleBadge,
-  type Point,
 } from '../layout'
 import { isTemp, landingId } from '../stage'
 import type { SceneContext } from './context'
@@ -287,10 +281,9 @@ export const shownEdges = (ctx: SceneContext): ViewEdge[] => (ctx.structure ? []
 export function interactionEdges(ctx: SceneContext): (CanvasEdge | null)[] {
   const { pv } = ctx
   if (ctx.structure) return []
-  const list = shownEdges(ctx).flatMap(e => spreadEdges(ctx, e, ctx.routes.get(e.id) ?? edgeRoute(pv, e)))
-  // O4、L23b：核心跨层边带把手角标与悬停分组（总览不展开表面）
-  const badges = ctx.layered && ctx.input.index && !ctx.st ? coreHandleBadges(pv.view, ctx.input.index) : null
-  if (ctx.layered) list.push(...ctx.visibleCoreEdges.map(e => makeEdge(ctx, e, pv.coreEdges.get(e.id), true, withHandles(mixedOf(ctx, e), badges?.get(e.id)))))
+  // 第二十六轮（ADR-0086）：把手角标「M 把手」与悬停分组、按接收方表面散开到元素撤掉，线上只留 ×N（裁决 8①、7）
+  const list: (CanvasEdge | null)[] = shownEdges(ctx).map(e => makeEdge(ctx, e, ctx.routes.get(e.id) ?? edgeRoute(pv, e), false, mixedOf(ctx, e)))
+  if (ctx.layered) list.push(...ctx.visibleCoreEdges.map(e => makeEdge(ctx, e, pv.coreEdges.get(e.id), true, mixedOf(ctx, e))))
   // O10：共用件的边不参与布局，悬停 / 选中一端时画成曲线
   list.push(
     ...ctx.visibleShelfEdges.map(e =>
@@ -300,75 +293,10 @@ export function interactionEdges(ctx: SceneContext): (CanvasEdge | null)[] {
   return list
 }
 
-/**
- * L23b：收起的交互束——角标 `×N · M 把手`（M 为 0 只写 ×N）、悬停按所属子模块分组列出各条；束内修饰不一致时「混合」的说明接在后面。
- * 散开到元素的各段与回放不带（ADR-0033）。
- */
-function withHandles(extra: Partial<RouteEdgeData>, badge: HandleBadge | null | undefined): Partial<RouteEdgeData> {
-  if (!badge?.label) return extra
-  return { ...extra, handles: badge.label, title: [badge.title, extra.title].filter(Boolean).join('\n\n') }
-}
-
-/** L23b：普通层次的交互视图边的把手角标（回放不给） */
-const badgeOf = (ctx: SceneContext, e: ViewEdge): HandleBadge | null =>
-  ctx.st || ctx.layered || !ctx.input.index ? null : handleBadge(ctx.input.index, ctx.pv.view, e)
-
 /** L23（ADR-0041 裁决 4）：束内同步与异步不一致——「混合」与悬停列出各条（回放不标）；via 不一致由机制标签表达（L35） */
 function mixedOf(ctx: SceneContext, e: ViewEdge): Partial<RouteEdgeData> {
   if (ctx.st || ctx.structure || e.mode !== 'mixed') return {}
   return { mixed: true, title: ['束内同步 / 异步不一致（L23）：', ...e.relationIds.map(id => relationText(ctx.input.index, id))].join('\n') }
-}
-
-/**
- * D7、L23：接收方表面展开时，交互束按关系的接口散开到对应元素——每个元素一段（取布局里接到元素端口的那条走线），
- * 没写接口（或元素不在本层展开里）的留在原视图边上接到模块本体；只画被交互接到的元素。框外边与回放不散开。
- */
-function spreadEdges(ctx: SceneContext, e: ViewEdge, route: EdgeRoute | undefined): (CanvasEdge | null)[] {
-  const sp = ctx.input.spreads?.get(e.id)
-  const placed = ctx.pv.elements?.get(e.to)
-  const mixed = mixedOf(ctx, e)
-  const whole = () => [makeEdge(ctx, e, route, false, withHandles(mixed, badgeOf(ctx, e)))]
-  if (ctx.st || !sp || !placed) return whole()
-  const groups = new Map<string, string[]>()
-  for (const it of sp.items) {
-    const name = it.element?.name
-    if (name && placed.some(p => p.name === name) && ctx.pv.edges.has(spreadEdgeId(e.id, name))) groups.set(name, [...(groups.get(name) ?? []), it.relation])
-  }
-  if (!groups.size) return whole()
-  const sel = ctx.input.selection
-  const out: (CanvasEdge | null)[] = []
-  for (const [name, rels] of groups) {
-    const id = spreadEdgeId(e.id, name)
-    if ((sel?.kind === 'relation' && rels.includes(sel.id)) || (sel?.kind === 'edge' && sel.id === e.id)) ctx.selectedEdgeIds.add(id)
-    const part: ViewEdge = { ...e, id, relationIds: rels }
-    out.push(makeEdge(ctx, part, ctx.pv.edges.get(id), false))
-  }
-  const rest = e.relationIds.filter(id => ![...groups.values()].some(r => r.includes(id)))
-  if (rest.length) out.push(makeEdge(ctx, { ...e, relationIds: rest }, route, false, mixed))
-  return out
-}
-
-/** C6、L23：交互视角里被画出来的散开段接到的元素（节点上只画这些元素记号） */
-export function spreadHits(ctx: SceneContext): Map<string, Set<string>> {
-  const out = new Map<string, Set<string>>()
-  if (ctx.st || ctx.structure) return out
-  for (const e of shownEdges(ctx)) {
-    const sp = ctx.input.spreads?.get(e.id)
-    const placed = ctx.pv.elements?.get(e.to)
-    if (!sp || !placed) continue
-    for (const it of sp.items) {
-      const name = it.element?.name
-      if (name && placed.some(p => p.name === name) && ctx.pv.edges.has(spreadEdgeId(e.id, name)))
-        (out.get(e.to) ?? out.set(e.to, new Set()).get(e.to)!).add(name)
-    }
-  }
-  // L22：承载段接到的元素也画
-  for (const seg of ctx.input.carrier?.segments ?? []) {
-    const el = seg.edge?.element?.name
-    const b = seg.edge ? projectNode(ctx, seg.edge.toModule) : null
-    if (el && b && ctx.pv.elements?.get(b)?.some(p => p.name === el)) (out.get(b) ?? out.set(b, new Set()).get(b)!).add(el)
-  }
-  return out
 }
 
 /** 回放叠加的边：P11、P15 本层没有视图边的消息画临时线，不参与布局——经由上层关系为关系类型色的实线、标「经上层」，未建模为红色实线、标「未建模」（L18、L26）；分支预览同样画临时线 */
@@ -393,50 +321,6 @@ export function replayEdges(ctx: SceneContext): (CanvasEdge | null)[] {
       )
   }
   return list
-}
-
-/** 盒子边框上朝向另一点的出口（中心连线与边框的交点） */
-function borderPoint(box: Box, toward: Point): Point {
-  const cx = box.x + box.w / 2
-  const cy = box.y + box.h / 2
-  const dx = toward.x - cx
-  const dy = toward.y - cy
-  if (dx === 0 && dy === 0) return { x: cx, y: cy }
-  const t = Math.min(dx === 0 ? Infinity : box.w / 2 / Math.abs(dx), dy === 0 ? Infinity : box.h / 2 / Math.abs(dy))
-  return { x: cx + dx * t, y: cy + dy * t }
-}
-
-/** J5：耦合线的走线——两框中心连线裁到边框，直线两点（画布按它画波浪线），不参与布局 */
-export function coupleRoute(a?: Box, b?: Box): EdgeRoute | undefined {
-  if (!a || !b) return undefined
-  const ca = { x: a.x + a.w / 2, y: a.y + a.h / 2 }
-  const cb = { x: b.x + b.w / 2, y: b.y + b.h / 2 }
-  const p1 = borderPoint(a, cb)
-  const p2 = borderPoint(b, ca)
-  return { points: [p1, p2], label: { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 } }
-}
-
-/** F7（L44）：时间耦合线不进布局，只能临时出现——聚焦（选中或悬停）一端、或选中这对耦合时画；常显的只剩面板清单与画布角计数 */
-export const coupleShown = (ctx: Pick<SceneContext, 'focusIds' | 'input'>, l: { from: string; to: string; pairs: readonly string[] }): boolean =>
-  ctx.focusIds.some(f => f === l.from || f === l.to) || (ctx.input.selection?.kind === 'couple' && l.pairs.includes(ctx.input.selection.id))
-
-/** 时间耦合（J5）：本层两端之间的灰色波浪线，标 ×N，无依赖无关系的更深色；不参与布局、不算跳线；按需显示（F7，L44） */
-export function evolutionEdges(ctx: SceneContext): (CanvasEdge | null)[] {
-  return (ctx.evo?.couplings ?? [])
-    .filter(l => coupleShown(ctx, l))
-    .map(l => {
-      const ve: ViewEdge = { id: l.id, kind: 'direct', from: l.from, to: l.to, type: 'calls', relationIds: [], mode: 'sync' }
-      const route = coupleRoute(ctx.pv.nodes.get(l.from), ctx.pv.nodes.get(l.to))
-      return makeEdge(ctx, ve, route, false, {
-        temp: 'couple',
-        label: `×${l.shared}`,
-        pill: true,
-        warn: false,
-        factState: 'confirmed',
-        couple: l,
-        violated: false,
-      })
-    })
 }
 
 /**

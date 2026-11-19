@@ -2,6 +2,7 @@
 import Handles from './Handles.vue'
 import type { NodeData } from './types'
 import { ACTOR_KIND_LABELS } from '../shared/labels'
+import { chipCounts } from '@/layout/canvas'
 
 defineProps<{ data: NodeData }>()
 const ICON = { user: '👤', system: '⇄', time: '⏱' } as const
@@ -13,7 +14,12 @@ const ICON = { user: '👤', system: '⇄', time: '⏱' } as const
     <span class="icon">{{ ICON[data.actorKind ?? 'system'] }}</span>
     <div class="text">
       <div class="name">{{ data.name }}</div>
-      <div class="kind">外部参与者 · {{ ACTOR_KIND_LABELS[data.actorKind ?? 'system'] }}</div>
+      <div class="kind">
+        外部参与者 · {{ ACTOR_KIND_LABELS[data.actorKind ?? 'system']
+        }}<template v-if="data.chip && chipCounts(data.chip)">
+          · <b data-testid="actor-counts">{{ chipCounts(data.chip) }}</b></template
+        >
+      </div>
     </div>
   </div>
 </template>
@@ -62,5 +68,14 @@ const ICON = { user: '👤', system: '⇄', time: '⏱' } as const
 .kind {
   font-size: 11px;
   color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* L60：参与者的量感（以当前框为准，原型 13、14 号「架构师 入 11」） */
+.kind b {
+  font-weight: 600;
+  color: var(--text);
 }
 </style>

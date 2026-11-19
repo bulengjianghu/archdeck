@@ -1,5 +1,5 @@
 /**
- * 端口实体的视图状态与呈现数据（ADR-0029）：端口选中与 URL（V2、L13，sel=p:<接口 ID>）、画布的端口记号（L13：位置、实现者数、合并阈值、运行视角不画）、
+ * 端口实体的视图状态与呈现数据（ADR-0029）：端口选中与 URL（V2、L13，sel=p:<接口 ID>）、画布的端口记号（L13，第二十六轮作废：只断言节点不再带端口数据）、
  * 端口面板数据（K11）、治理面板的端口孤立（U14，当前版本）、子类与组装事实（K12、K13）。
  */
 import { describe, expect, it } from 'vitest'
@@ -7,8 +7,8 @@ import { nextTick } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { createDeskState, decodeSelection, encodeSelection, type SourceFetcher } from '../../src/state/useDeskState'
 import { layoutView } from '../../src/layout/layout'
-import { canvasScene, PORT_MERGE, type CanvasInput } from '../../src/layout/canvas'
-import type { FactsPayload, FileDep, PortPanel, SourcePayload } from '../../src/model'
+import { canvasScene, type CanvasInput } from '../../src/layout/canvas'
+import type { FactsPayload, FileDep, SourcePayload } from '../../src/model'
 import { scenarioFiles } from '../fixtures/sample'
 
 const flush = () => new Promise(r => setTimeout(r, 0))
@@ -85,12 +85,9 @@ describe('K11 端口面板数据', () => {
   })
 })
 
-describe('L13 画布的端口记号', () => {
-  it('普通层次：定义了端口的子模块带记号（实现者数），按布局方向取进边一侧；运行视角不画', async () => {
+describe('L13 作废（ADR-0086）：画布不画节点端口记号', () => {
+  it('画布场景的节点不带端口数据；端口仍在面板（portsOf）', async () => {
     const { desk } = await setup('/?level=app')
-    const marks = desk.facts.portMarks.value!
-    // 子模块与边界节点（domain 的子树定义了 if.model）
-    expect([...marks.keys()]).toEqual(['app.solution', 'domain'])
     const input: CanvasInput = {
       positioned: await layoutView(desk.view.value!),
       index: desk.index.value,
@@ -105,34 +102,10 @@ describe('L13 画布的端口记号', () => {
       diff: null,
       fileHits: null,
       branchPointId: null,
-      ports: marks,
     }
     const scene = canvasScene(input)
-    const node = scene.nodes.find(n => n.id === 'app.solution')!
-    expect(node.data.ports).toEqual({
-      side: input.positioned!.direction === 'RIGHT' ? 'left' : 'top',
-      items: [{ id: 'if.plan', name: 'Plan', implementers: 1 }],
-      selected: 'if.plan',
-    })
-    expect(scene.nodes.filter(n => n.data.ports).map(n => n.id)).toEqual(['app.solution', 'boundary:domain'])
-    // 边界节点的进边在顶边
-    expect(scene.nodes.find(n => n.id === 'boundary:domain')!.data.ports).toMatchObject({ side: 'top', items: [{ id: 'if.model', implementers: 2 }] })
-    // 超过 3 个合成「端口 ×N」
-    const many: PortPanel[] = Array.from({ length: PORT_MERGE + 1 }, (_, i) => ({ port: 'if.plan', isPort: true, implementers: [], users: [], owner: `x${i}` }))
-    const merged = canvasScene({ ...input, ports: new Map([['app.solution', many]]) }).nodes.find(n => n.id === 'app.solution')!
-    expect(merged.data.ports).toMatchObject({ items: [], merged: PORT_MERGE + 1 })
-    desk.openScenario('sc.play')
-    expect(desk.facts.portMarks.value).toBeNull()
-  })
-
-  it('分层总览只画核心模块的端口', async () => {
-    const { desk } = await setup('/')
-    const marks = desk.facts.portMarks.value!
-    const cores = new Set(desk.view.value!.nodes.filter(n => n.role === 'core').map(n => n.moduleId))
-    for (const id of marks.keys()) expect(cores.has(id)).toBe(true)
-    expect(marks.has('app.solution')).toBe(true)
-    // domain.models 不是核心：它的端口 if.model 在分层总览不画
-    expect(marks.has('domain.models')).toBe(false)
+    expect(scene.nodes.every(n => !('ports' in n.data))).toBe(true)
+    expect(desk.facts.portsOf('app.solution').map(p => p.port)).toEqual(['if.plan'])
   })
 })
 

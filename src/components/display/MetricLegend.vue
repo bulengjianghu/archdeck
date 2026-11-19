@@ -1,18 +1,20 @@
 <script setup lang="ts">
 /**
- * 图例 · 指标（结构视角，K16、L17；ADR-0058）：只解码节点上的两个记号——角标「入 Ca · 出 Ce」与左缘色条（不稳定度三档）。
- * 口径（扇入扇出的定义、I 的公式与阈值）在悬停，不占行。共用件折叠的「共用 ×N」是写字的角标、线悬停才画出（O13），归脚注。
+ * 图例 · 指标（事实 / 对照态，K16、L17；ADR-0058；第二十六轮 ADR-0086 修订）：只解码节点左缘的不稳定度三档色条——它是「显示」里的可选叠加，
+ * 打开时才有这一节。节点上的「入 · 出」撤掉（入出在矩阵行列合计与面板「结构」），口径在悬停。
  * 图例按上下文显示（L47，G14）：本层没有带角标的节点时整节不出现；没有代码事实时也不出现（原因在「线」一节写明）。
  */
 import { computed } from 'vue'
 import { STABILITY_BANDS } from '@/model'
 import { useDesk } from '@/state/inject'
 import { STABILITY_LABEL } from './labels'
+import { useStructurePrefs } from './useDisplayPrefs'
 
 const props = defineProps<{ presence: Set<string> }>()
 const desk = useDesk()
 const ready = computed(() => desk.facts.status.value === 'ready')
-const show = computed(() => ready.value && (props.presence.has('metric:fan') || props.presence.has('metric:bands')))
+const prefs = useStructurePrefs(desk.project).prefs
+const show = computed(() => ready.value && prefs.value.stability && props.presence.has('metric:bands'))
 const pct = (x: number) => x.toFixed(2)
 const bandsTitle = `不稳定度 I = 出 ÷（入 + 出）：${STABILITY_LABEL.stable} I < ${pct(STABILITY_BANDS[0])}，${STABILITY_LABEL.unstable} I > ${pct(STABILITY_BANDS[1])}；I 高不等于坏`
 </script>
@@ -20,10 +22,6 @@ const bandsTitle = `不稳定度 I = 出 ÷（入 + 出）：${STABILITY_LABEL.s
 <template>
   <section v-if="show" class="sec" aria-label="指标">
     <div class="sec-title">指标</div>
-    <div v-if="presence.has('metric:fan')" class="item" title="扇入 / 扇出：依赖它的、它依赖的不同模块数（与层次无关）">
-      <span class="sw kind"><span class="chip">入 3 · 出 5</span></span>
-      <span>扇入 · 扇出</span>
-    </div>
     <div v-if="presence.has('metric:bands')" class="item bands" aria-label="不稳定度三档" :title="bandsTitle">
       <span class="sw kind"><span class="bar stable" /><span class="bar balanced" /><span class="bar unstable" /></span>
       <span

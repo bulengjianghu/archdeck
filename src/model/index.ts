@@ -36,8 +36,10 @@ export {
   viewNodeOf,
   shelfOf,
   chipSide,
+  undrawnDeps,
+  undrawnSummary,
 } from './project'
-export type { Endpoint } from './project'
+export type { Endpoint, UndrawnPair, UndrawnSummary } from './project'
 export { diffModels } from './diff'
 
 export interface LoadedModel {

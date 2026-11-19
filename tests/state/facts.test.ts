@@ -115,22 +115,6 @@ describe('K9、Y4 本层投影只在对照、事实态（V17：三态取代事�
     // 开关关闭（facts 为 null）时没有叠加
     expect(canvasScene({ ...base, facts: null }).edges.some(e => e.data.temp === 'code')).toBe(false)
   })
-
-  it('L45：主张态下 hiddenFacts 给出本层不画的异常标记数；对照、事实态、运行视角为 null', async () => {
-    const { desk } = await setup()
-    desk.setLens('contrast')
-    const on = desk.facts.level.value!
-    const marks = on.overlays.length + on.violatedEdges.size + (on.unconfirmed?.size ?? 0)
-    expect(marks).toBeGreaterThan(0)
-    expect(desk.facts.hiddenFacts.value).toBeNull()
-    desk.setLens('fact')
-    expect(desk.facts.hiddenFacts.value).toBeNull()
-    desk.setLens('claim')
-    expect(desk.facts.hiddenFacts.value).toBe(marks)
-    // 运行视角下舞台不受显示开关影响（L9）
-    desk.openScenario('sc.play')
-    expect(desk.facts.hiddenFacts.value).toBeNull()
-  })
 })
 
 describe('Y5 选中节点所在的本层环', () => {
@@ -188,5 +172,34 @@ describe('S16、S17 步骤的代码证据（desk.evidence）', () => {
     const design = await setup('/?sc=sc.play', fetcher(), { design: 'd', revision: 'r1' })
     expect(design.desk.evidence.scenario.value).toBeNull()
     expect(design.desk.evidence.unevidenced.value.size).toBe(0)
+  })
+})
+
+describe('L43③、L63 线的预算提示与 L61 未画（ADR-0086，裁决 33）', () => {
+  it('常显关系束 = 本层画出来的视图边（框外芯片的线不计、参与者的线计入）；选中、悬停不改变计数；回放不给', async () => {
+    const { desk } = await setup('/?level=infra')
+    const v = desk.view.value!
+    const b = desk.facts.lineBudget.value!
+    const rest = v.edges.filter(e => !e.from.startsWith('boundary:') && !e.to.startsWith('boundary:'))
+    expect(b.shown).toBe(rest.length)
+    const actors = new Set(v.nodes.filter(n => n.role === 'actor').map(n => n.id))
+    expect(b.actors).toBe(rest.filter(e => actors.has(e.from) || actors.has(e.to)).length)
+    expect(b.text).toContain(`常显关系束 ${b.shown} / 15`)
+    expect(b.text).toContain(`可在矩阵查到的未画 ${b.undrawn} 条`)
+    const first = v.nodes.find(n => n.role === 'module')!
+    desk.select({ kind: 'module', id: first.moduleId })
+    desk.setHover({ kind: 'module', id: first.moduleId })
+    expect(desk.facts.lineBudget.value!.shown).toBe(b.shown)
+    desk.openScenario('sc.play')
+    expect(desk.facts.lineBudget.value).toBeNull()
+    expect(desk.facts.undrawn.value).toBeNull()
+  })
+
+  it('主张态的未画 = 投影的 LevelView.undrawn（按子模块对合计）', async () => {
+    const { desk } = await setup('/')
+    const v = desk.view.value!
+    const u = desk.facts.undrawn.value!
+    expect(u.total).toBe((v.undrawn ?? []).reduce((n, p) => n + p.relationIds.length, 0))
+    expect(desk.facts.lineBudget.value!.undrawn).toBe(u.total)
   })
 })

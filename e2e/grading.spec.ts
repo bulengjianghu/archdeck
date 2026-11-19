@@ -1,6 +1,6 @@
 /**
  * 任意层次的模块分级（ADR-0027，C-16、C-17、GV-12）：下钻 DeskState 默认主体不超过七个、单击「+N」临时展开再收起；
- * 疑似共用件一键认可写进 intent/roles.yaml，认可后它收进本层框底部的共用件架、使用者带「共用 ×N」、悬停时才画线、本层框常驻计数。
+ * 疑似共用件一键认可写进 intent/roles.yaml，认可后它收进本层框底部的共用件架、悬停时才画线（「共用 ×N」角标第二十六轮撤掉）、本层框常驻计数。
  * 认可会改本轮临时模型根目录的 h5p-arch-desk/（ADR-0077）intent/roles.yaml、指纹 governance/owned.json 与拦截记录 governance/ledger.jsonl，结束时原样恢复。
  */
 import { modelDir } from './modelRoot'
@@ -34,7 +34,7 @@ test('下钻呈现层：「区块」层超七，核心常显、普通成员折�
   await expect.poll(() => cores.count()).toBe(n)
 })
 
-test('疑似共用件一键认可写进 intent/roles.yaml；认可后收进共用件架，使用者带「共用 ×N」，悬停才画线（U11、O9–O11）', async ({ page }) => {
+test('疑似共用件一键认可写进 intent/roles.yaml；认可后收进共用件架，悬停才画线（U11、O9–O11；「共用 ×N」角标撤掉，ADR-0086）', async ({ page }) => {
   const roles0 = fs.existsSync(ROLES) ? fs.readFileSync(ROLES, 'utf8') : null
   const owned0 = fs.readFileSync(OWNED, 'utf8')
   const ledger0 = fs.existsSync(LEDGER) ? fs.readFileSync(LEDGER, 'utf8') : null
@@ -57,8 +57,8 @@ test('疑似共用件一键认可写进 intent/roles.yaml；认可后收进共�
     const shelf = page.locator('.vue-flow__node-shared[data-id="present.shared"]')
     await expect(shelf).toBeVisible()
     await expect(graphNode(page, 'present').getByTestId('band-counts')).toContainText('共用件 1')
-    const user = page.locator('.vue-flow__node-core', { has: page.locator('.shared-mark') }).first()
-    await expect(user.locator('.shared-mark')).toHaveText(/^共用 ×\d+$/)
+    // ADR-0086（O10 修订）：使用者节点上不再写「共用 ×N」，数量在矩阵
+    await expect(page.locator('.vue-flow__node .shared-mark')).toHaveCount(0)
     // 共用件的边默认不画，悬停共用件时画出它与使用者之间的线
     const shelfEdges = page.locator('.vue-flow__edge[data-id*="present.shared"]')
     await expect(shelfEdges).toHaveCount(0)

@@ -85,6 +85,8 @@ interface LevelScope {
   rep: (node: string) => string
   /** O9：本层共用件（普通层次） */
   shelf: ReadonlySet<string>
+  /** L62：单成员带的成员（分层总览）——成员子树内部的关系记「层内 N」 */
+  innerBand: (node: string) => boolean
 }
 
 /** 关系投影到本层的结果：视图边、共用件的边、出现的参与者与边界节点 */
@@ -95,6 +97,10 @@ interface Projected {
   boundaryOrder: string[]
   /** L60（ADR-0086）：边界节点 / 参与者 → 与当前框之间的关系条数（入 = 进当前框、出 = 出当前框；本体 = 端点恰好是父模块自身） */
   chip: Map<string, ChipCounts>
+  /** L61（ADR-0086）：没有任何一条线代表的本层关系（带内直连、两端折进同一个「+N」）：子模块对 → 关系 */
+  undrawn: Map<string, { from: string; to: string; relationIds: string[] }>
+  /** L62：单成员带的「层内 N」——带（成员）→ 成员子树内部的关系条数 */
+  inner: Map<string, number>
 }
 
 /** L60：芯片上的量感（以当前框为准，裁决 28）与本体（1-7b） */
@@ -142,13 +148,23 @@ export function projectLevel(index: ModelIndex, parentId: string, opts: ProjectO
   // ST：多成员层的成员在本层映射到它的带（同单成员层：端点落在带里即落到带上）
   const bandOf = new Map<string, string>()
   for (const { s, members } of strata) for (const id of members) bandOf.set(id, bandNodeId(index, s))
-  const scope: LevelScope = { index, parentId, opts, visible, children, rep: n => alias[n] ?? bandOf.get(n) ?? n, shelf: new Set(shelf) }
+  const single = new Set(strata.filter(x => x.s.members.length === 1).flatMap(x => x.members))
+  const scope: LevelScope = {
+    index,
+    parentId,
+    opts,
+    visible,
+    children,
+    rep: n => alias[n] ?? bandOf.get(n) ?? n,
+    shelf: new Set(shelf),
+    innerBand: n => single.has(n),
+  }
 
   const relations = index.model.relations.filter(r => {
     if (opts.relationTypes && opts.relationTypes.length > 0 && !opts.relationTypes.includes(r.type)) return false
     return (index.actors.has(r.from) || visible(r.from)) && (index.actors.has(r.to) || visible(r.to))
   })
-  const proj: Projected = { edges: new EdgeCollector(), shelfEdges: new EdgeCollector(), actorIds: new Set(), boundaryOrder: [], chip: new Map() }
+  const proj: Projected = { edges: new EdgeCollector(), shelfEdges: new EdgeCollector(), actorIds: new Set(), boundaryOrder: [], chip: new Map(), undrawn: new Map(), inner: new Map() }
   for (const r of relations) projectRelation(scope, proj, r)
   addScenarioEnds(scope, proj)
 
@@ -172,6 +188,7 @@ export function projectLevel(index: ModelIndex, parentId: string, opts: ProjectO
       ...(folding ? { fold: { id: moreNodeId(parentId), members: expanded ? [] : normal, expanded } } : {}),
       ...(over && !folding ? { foldHint: normal.length } : {}),
       ...(Object.keys(alias).length ? { alias } : {}),
+      ...undrawnOf(proj),
     })
   }
   return layeredOverview(scope, strata, relations, proj, tail)
@@ -192,7 +209,7 @@ function withSharedCounts(view: LevelView): LevelView {
 }
 
 /** 关系 a → b 投影到本层：参与者与本层子树之间的边、本层子模块之间的边、与外部的边界边；一端在共用件架上的进 shelfEdges（O10） */
-function projectRelation({ index, parentId, opts, rep, shelf, children }: LevelScope, proj: Projected, r: RelationEntity) {
+function projectRelation({ index, parentId, opts, rep, shelf, children, innerBand }: LevelScope, proj: Projected, r: RelationEntity) {
   const a0 = mapEndpoint(index, parentId, r.from)
   const b0 = mapEndpoint(index, parentId, r.to)
   // L60、1-7b：写在父模块本身（端点恰好是 P）、另一端在框外的交互挂在芯片的「本体」上；本体不是节点，不画线。
@@ -227,6 +244,19 @@ function projectRelation({ index, parentId, opts, rep, shelf, children }: LevelS
   }
   if (a.kind === 'local' && b.kind === 'local') {
     if (a.node !== b.node) into(a.node, b.node).add(a.node, b.node, r, a.exact && b.exact)
+    else if (a0.kind === 'local' && b0.kind === 'local' && a0.node !== b0.node) {
+      // L61：两个不同的子模块落到同一个视图节点（多成员带、普通层次的「+N」占位）——静息没有线代表它们
+      const k = `${a0.node}=>${b0.node}`
+      const u = proj.undrawn.get(k) ?? { from: a0.node, to: b0.node, relationIds: [] }
+      u.relationIds.push(r.id)
+      proj.undrawn.set(k, u)
+    } else if (a0.kind === 'local' && b0.kind === 'local' && innerBand(a0.node)) {
+      // L62：单成员带的「层内 N」——成员的两个不同子模块之间的关系（下钻进这一层时画出的那些）
+      const at = index.pathOf.get(parentId)!.length + 1
+      const ca = index.pathOf.get(r.from)?.[at]
+      const cb = index.pathOf.get(r.to)?.[at]
+      if (ca && cb && ca !== cb) proj.inner.set(a0.node, (proj.inner.get(a0.node) ?? 0) + 1)
+    }
     return
   }
   if (opts.showBoundaries) addBoundaryEdge(proj, a, b, r, shelf)
@@ -269,6 +299,11 @@ const visibleChildren = ({ index, visible }: LevelScope, id: string) => (index.c
 
 function childNode(scope: LevelScope, id: string, role: 'module' | 'layer'): ViewNode {
   return { id, moduleId: id, role, hasChildren: visibleChildren(scope, id).length > 0 }
+}
+
+/** L61：未画的关系（按子模块对，声明顺序） */
+function undrawnOf(proj: Projected): Pick<LevelView, 'undrawn'> {
+  return proj.undrawn.size ? { undrawn: [...proj.undrawn.values()] } : {}
 }
 
 /** L60：芯片量感字段（只给非零的） */
@@ -367,6 +402,7 @@ function layeredOverview(scope: LevelScope, strata: { s: StratumEntity; members:
       hiddenCount: b.contents.length - core.length - shelf.length,
       ...(expanded.has(b.id) && core.length > always ? { expanded: core.length - always } : {}),
       shelf,
+      ...(b.member && proj.inner.get(b.member) ? { inner: proj.inner.get(b.member) } : {}),
     }
   })
   const byChild = new Map<string, BandScope>()
@@ -386,6 +422,7 @@ function layeredOverview(scope: LevelScope, strata: { s: StratumEntity; members:
     coreEdges: coreEdges.result(),
     ...(shelfList.length ? { shelfEdges: shelfList } : {}),
     ...(Object.keys(alias).length ? { alias } : {}),
+    ...undrawnOf(proj),
   })
 }
 
@@ -525,4 +562,38 @@ export function countHiddenByCurrentOnly(index: ModelIndex): number {
   let n = 0
   for (const id of index.modules.keys()) if (!visible(id)) n++
   return n
+}
+
+/** L61（ADR-0086）：「+N 条未画」的一对子模块与条数（关系或模块依赖） */
+export interface UndrawnPair {
+  from: string
+  to: string
+  count: number
+}
+
+export interface UndrawnSummary {
+  total: number
+  pairs: UndrawnPair[]
+}
+
+/** L61：按条数合计（次序不变） */
+export const undrawnSummary = (pairs: UndrawnPair[]): UndrawnSummary => ({ total: pairs.reduce((n, p) => n + p.count, 0), pairs })
+
+/**
+ * L61（事实态）：模块依赖里静息没有线代表的——两端落到本层不同的子模块、却落到同一个视图节点（多成员带的带内、两端都折进「+N」）。
+ * 口径同投影的 LevelView.undrawn（交互），只是数的是依赖；按子模块对合并，次序 = 依赖的出现顺序。
+ */
+export function undrawnDeps(index: ModelIndex, view: Pick<LevelView, 'parentId' | 'alias'>, deps: readonly { from: string; to: string }[]): UndrawnPair[] {
+  const out = new Map<string, UndrawnPair>()
+  for (const d of deps) {
+    const a = mapEndpoint(index, view.parentId, d.from)
+    const b = mapEndpoint(index, view.parentId, d.to)
+    if (a.kind !== 'local' || b.kind !== 'local' || a.node === b.node) continue
+    if (viewNodeOf(view, a.node) !== viewNodeOf(view, b.node)) continue
+    const k = `${a.node}=>${b.node}`
+    const p = out.get(k) ?? { from: a.node, to: b.node, count: 0 }
+    p.count++
+    out.set(k, p)
+  }
+  return [...out.values()]
 }

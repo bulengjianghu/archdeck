@@ -10,10 +10,9 @@
  * 结构视角（ADR-0031）：节点不动，交互边换成结构边（L15、L16），单击结构边即选中这对节点的代码依赖（`sel=d:`）；节点标指标与不稳定度（L17）、
  * 选中模块时标影响面（K15）、本层的环常显（Y4）；画布角计收起的只引类型依赖边（L15），没有代码事实时说明只画允许依赖（U16）。
  * 第八轮（ADR-0032）：结构边即束，按显示偏好过滤（desk.facts.structureDisplay，L21），画布角计收起的只引类型 / 值使用 / 已解释；
- * 表面展开（C6、L20、L23；ADR-0036）：展开集合与端口点由 DeskState 的布局同步给出（desk.facts.expansion），节点不动、视口不动，只多端口点与重新走线；
- * 悬停端口点或面板「表面」一节的元素行（useSurfaceHover）时落在点上的边与发起方高亮（L20④）；
- * 交互视角选中交互时叠加承载（L22），交互束按接收方表面散开、混合标记（L23）。
- * 开启「演化」时叠加热度角标与时间耦合的波浪线（J5）；单击耦合线即选中它（J7）。
+ * 交互视角选中交互时叠加承载（L22）、混合标记（L23）；开启「演化」时叠加热度角标（J5）。
+ * 第二十六轮减负（ADR-0086）：表面点阵、端口记号、把手角标、节点上的入出与表面 W、时间耦合线撤掉；画布角的计数只剩「+N 条未画」（右上，
+ * 单击列出各对、发 locate 打开矩阵并定位，L61）与画布下沿的预算提示（L63），其余计数的去处见 ADR-0086。
  * 画布角另给「隐藏必留痕」（L45，第十五轮 G13）：关系类型筛选（隐藏 N 类关系）、「只看现状」（目标态 N 个模块已隐藏）两处计数，
  * 单击撤销对应开关（「代码事实已关」随事实叠加开关撤掉，三态取代，ADR-0083）；结构视角既有的只引类型 / 值使用 / 已解释三钮不变。
  * 悬停（V19，ADR-0083）：画布只读统一悬停 desk.hover（树、时序图、视图区、面板与画布自己都写它），经 targetsOf 换成本层的节点与边。
@@ -24,11 +23,11 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { VueFlow, useVueFlow, type Edge, type Node } from '@vue-flow/core'
 import '@vue-flow/core/dist/style.css'
 import { useDesk } from '@/state/inject'
-import { targetsOf, type Selection } from '@/state/transition'
+import { pairKey, targetsOf, type Selection } from '@/state/transition'
 import { RELATION_TYPES } from '@/model'
 import { contentBounds, layerStatusOf, type PositionedView } from '@/layout/layout'
-import { canvasScene, withEdgeHover, withElementHover, type NodeData, type RouteEdgeData, type StructureInput } from '@/layout/canvas'
-import { edgeOfRelations, useSurfaceHover } from './panel/surfaceFocus'
+import { canvasScene, withEdgeHover, type NodeData, type RouteEdgeData, type StructureInput } from '@/layout/canvas'
+import { edgeOfRelations } from './panel/surfaceFocus'
 import { useStage } from './stage/useStageDisplay'
 import LayerStatus from './nodes/LayerStatus.vue'
 import ModuleNode from './nodes/ModuleNode.vue'
@@ -76,6 +75,7 @@ const structure = computed<StructureInput | null>(() => {
     invokesOnly: p.invokesOnly,
     uncoveredOnly: p.uncoveredOnly,
     metrics: (p.valuesOnly ? f.valueMetrics.value : f.metrics.value) ?? null,
+    stability: p.stability,
     impact: hit?.impact ?? null,
     impactMode: hit?.mode ?? 'in',
     cycles: f.level.value?.cycles ?? null,
@@ -84,16 +84,7 @@ const structure = computed<StructureInput | null>(() => {
   }
 })
 
-// ── 表面展开（C6、L20、L23）：展开集合与元素端口由 DeskState 的布局同步负责（desk.facts.expansion → layoutLinks），这里只交偏好、读结果 ──
-
-// C6：「总是展开表面」是本地显示偏好，交给 DeskState（意图），本层带元素端口重新布局
-watch(
-  () => structurePrefs.prefs.value.surfaceAlways,
-  on => desk.setSurfaceAlways(on),
-  { immediate: true },
-)
-
-/** 画布用的布局：DeskState 的并集布局（含表面展开） */
+/** 画布用的布局：DeskState 的布局 */
 const positioned = computed<PositionedView | null>(() => desk.positioned.value)
 
 /** L22：交互视角选中一条交互时它的承载 */
@@ -224,30 +215,20 @@ const scene = computed(() =>
     // 代码事实与组装叠加只在交互视角（K9、O12）；结构视角另给 structure
     facts: interaction.value ? desk.facts.level.value : null,
     evolution: desk.evolution.level.value,
-    ports: desk.facts.portMarks.value,
     assembly: interaction.value ? (desk.facts.assembly.value?.overlays ?? null) : null,
     assemblyRoots: interaction.value ? (desk.facts.assembly.value?.roots ?? null) : null,
     layerStatus: layerStatus.value,
     structure: structure.value,
-    spreads: interaction.value ? desk.facts.spreads.value : null,
     upward: upwardRelations.value,
     carrier: carrier.value,
-    surfaceInfo: desk.facts.surfaceInfo.value,
   }),
 )
-/** L20④：悬停的端口点（画布或面板「表面」一节）——模块换成本层的视图节点 */
-const surfaceHover = useSurfaceHover()
-const dotHover = computed(() => {
-  const h = surfaceHover.value
-  const node = h && positioned.value?.view.nodes.find(n => n.moduleId === h.module && positioned.value?.elements?.has(n.id))
-  return node && h ? { node: node.id, element: h.element } : null
-})
 /** L25、V19：悬停的边——统一悬停对应的那条画布边（这条边高亮、提到最上层，两端节点加描边环） */
 const hoverEdge = computed(() => edgeOfHover(desk.hover.value))
 const hovered = computed(() => {
   const id = hoverEdge.value
   const e = withEdgeHover(scene.value.nodes, scene.value.edges, id)
-  return id ? e : withElementHover(e.nodes, e.edges, dotHover.value)
+  return e
 })
 /** LY-15a：视图区、树等别处悬停一个模块时，它在本层的节点加强调色虚线描边（peek），不移动视口 */
 const nodes = computed<Node<NodeData>[]>(() => {
@@ -488,10 +469,22 @@ watch(
 const foldHint = computed(() => (!desk.playing.value ? (desk.positioned.value?.view.foldHint ?? 0) : 0))
 /** L29、K21③：按依赖分层的提示——本层没有依赖（拆分信号）、大环照样分层；回放不给 */
 const tierHints = computed(() => desk.facts.tierHints.value)
-/** L44、F7：只能临时出现的线收起时的计数 */
-const pending = computed(() => scene.value.pending ?? null)
-/** L43：线的预算（超出时提示） */
-const lineBudget = computed(() => desk.facts.lineBudget.value)
+/** L43③、L63（ADR-0086）：线的预算提示（常显关系束 X / 15 · 可在矩阵查到的未画 N 条），画布下沿一行；草图编辑态与回放不给 */
+const lineBudget = computed(() => (traceable.value ? desk.facts.lineBudget.value : null))
+
+// ── 线 F（ADR-0086）：「+N 条未画」（L61）——右上角胶囊；单击发 locate 打开矩阵并定位全部，同时列出各对，单击一对只定位它 ──
+const undrawn = computed(() => (traceable.value ? desk.facts.undrawn.value : null))
+const undrawnOpen = ref(false)
+watch(desk.levelVersion, () => (undrawnOpen.value = false))
+const nameOf = (id: string) => desk.index.value?.modules.get(id)?.name ?? id
+const locateUndrawn = (pairs: readonly { from: string; to: string; count: number }[], note: string) =>
+  desk.workspace.locate({ view: 'matrix', rows: [...new Set(pairs.map(p => p.from))], pairs: pairs.map(p => pairKey(p.from, p.to)), note })
+function onUndrawn() {
+  const u = undrawn.value
+  if (!u?.total) return
+  undrawnOpen.value = !undrawnOpen.value
+  if (undrawnOpen.value) locateUndrawn(u.pairs, `未画 ${u.total} 条`)
+}
 /** L36：算出的依赖深度的状态记号（一组同一状态，写一次） */
 const layerNote = computed(() => desk.facts.layerNote.value)
 /** L28、ST-1（ADR-0052）：子模块多于七个又没声明分层时画布角一行；回放与草图编辑态不给 */
@@ -565,22 +558,31 @@ const hiddenTargets = computed(() => {
     <!-- L48：画布右上角一列——图例在顶端，留痕与提示排在它下面，图例再长也不盖住它们；视图区收起时让出顶上的「视图 ›」胶囊（LY-12，--views-pill-h） -->
     <div class="top-right">
       <Legend />
-      <div v-if="foldHint || structureCorner || tierHints.length || layerNote || lineBudget || pending || hiddenRelationTypes || hiddenTargets" class="corner">
-        <span
-          v-if="pending?.overlays"
-          class="fold-hint"
-          data-testid="overlay-corner"
-          title="一端在框外的代码依赖叠加线不进静息态的布局（L44），同框外的交互边，悬停或选中一端时画出"
-          >框外代码依赖 {{ pending.overlays }} 条{{ pending.overlayViolations ? `（违规 ${pending.overlayViolations}）` : '' }}：悬停或选中一端时画出</span
-        >
-        <span
-          v-if="pending?.couples"
-          class="fold-hint"
-          data-testid="couple-corner"
-          title="时间耦合不是交互也不是依赖，不进布局（F7、L44）：悬停或选中一端时画出，清单在面板"
-          >时间耦合 {{ pending.couples }} 对：悬停或选中一端时画出</span
-        >
-        <div v-if="lineBudget" class="fold-hint" data-testid="line-budget">{{ lineBudget }}</div>
+      <div v-if="foldHint || structureCorner || tierHints.length || layerNote || undrawn?.total || hiddenRelationTypes || hiddenTargets" class="corner">
+        <!-- L61（ADR-0086）：「+N 条未画」只计带内直连与两端折进同一个「+N」的线；根层的层内关系写在层带头「层内 N」，不计入 -->
+        <div v-if="undrawn?.total" class="undrawn">
+          <button
+            class="undrawn-pill"
+            data-testid="undrawn-pill"
+            :data-count="undrawn.total"
+            :aria-expanded="undrawnOpen"
+            title="静息时没有线代表的本层关系（带内直连、折进「+N」的模块之间）；单击在矩阵里定位，并列出是哪几对（L61）"
+            @click="onUndrawn"
+          >
+            +{{ undrawn.total }} 条未画 ›
+          </button>
+          <ul v-if="undrawnOpen" class="undrawn-list" data-testid="undrawn-list" role="list">
+            <li v-for="p in undrawn.pairs" :key="`${p.from}=>${p.to}`">
+              <button
+                data-testid="undrawn-pair"
+                :data-pair="`${p.from}=>${p.to}`"
+                @click="locateUndrawn([p], `${nameOf(p.from)} → ${nameOf(p.to)} ${p.count} 条`)"
+              >
+                {{ nameOf(p.from) }} → {{ nameOf(p.to) }} <b>{{ p.count }}</b>
+              </button>
+            </li>
+          </ul>
+        </div>
         <div v-if="layerNote" class="fold-hint" data-testid="layer-note">
           依赖深度<LayerStatus :status="layerNote.status" />本层按值依赖算出 {{ layerNote.count }} 个深度（L28）：是证据，不是分层（ADR-0052）
         </div>
@@ -595,29 +597,6 @@ const hiddenTargets = computed(() => {
         <div v-if="foldHint" class="fold-hint" data-testid="fold-hint">{{ foldHint }} 个模块，考虑标出核心</div>
         <div v-for="h in tierHints" :key="h" class="fold-hint" data-testid="tier-hint">{{ h }}</div>
         <div v-if="structureCorner?.note" class="structure-note" data-testid="structure-note">{{ structureCorner.note }}</div>
-        <span
-          v-if="structureCorner?.reducibleHidden"
-          class="fold-hint"
-          data-testid="reducible-corner"
-          title="可由别的路径推出的依赖（传递约简，L42）静息态不画；依赖方节点下边右标「另直连 N」，悬停或选中节点时画出"
-          >另直连 {{ structureCorner.reducibleHidden }} 条已收起</span
-        >
-        <span
-          v-if="structureCorner?.cycleHidden"
-          class="fold-hint"
-          data-testid="cycle-corner"
-          title="环是组的属性（L42）：环内的依赖静息态只计数，单击节点上的「↻ N」选中环组或聚焦成员时画出"
-          >环内 {{ structureCorner.cycleHidden }} 条已收起</span
-        >
-        <button
-          v-if="structureCorner?.typeOnlyHidden"
-          class="type-only"
-          data-testid="type-only-corner"
-          title="只引类型的束缺省收起（L15、L21②）；单击画出，图例「只引类型」一行可再收起"
-          @click="structurePrefs.setTypeOnly(true)"
-        >
-          只引类型 {{ structureCorner.typeOnlyHidden }} 条已收起
-        </button>
         <button
           v-if="structureCorner?.valueHidden"
           class="type-only"
@@ -655,6 +634,17 @@ const hiddenTargets = computed(() => {
           目标态 {{ hiddenTargets }} 个模块已隐藏
         </button>
       </div>
+    </div>
+    <!-- L63（ADR-0086）：预算提示在画布下沿，一行；超出或有带被折叠时为提醒样式（原型 13、14 号） -->
+    <div
+      v-if="lineBudget"
+      class="line-budget"
+      :class="{ warn: lineBudget.warn }"
+      data-testid="line-budget"
+      :data-shown="lineBudget.shown"
+      :data-undrawn="lineBudget.undrawn"
+    >
+      <template v-if="lineBudget.warn">⚠ </template>{{ lineBudget.text }}
     </div>
     <SketchMenu
       v-if="menu"
@@ -788,6 +778,92 @@ const hiddenTargets = computed(() => {
   border: 1px dashed var(--border-strong);
   border-radius: var(--pill-radius);
   pointer-events: none;
+}
+
+/* L61：「+N 条未画」胶囊（原型 1 号：虚线描边、圆角 14、12 px）与点开的清单 */
+.undrawn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  pointer-events: auto;
+}
+
+.undrawn-pill {
+  padding: 4px 11px;
+  font-size: 12px;
+  color: var(--text-2);
+  background: var(--surface);
+  border: 1px dashed #9aa3b0;
+  border-radius: 14px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.undrawn-pill:hover,
+.undrawn-pill[aria-expanded='true'] {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.undrawn-list {
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  max-height: 240px;
+  overflow: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.1);
+}
+
+.undrawn-list button {
+  display: block;
+  width: 100%;
+  padding: 3px 8px;
+  font-size: 12px;
+  text-align: left;
+  color: var(--text-2);
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.undrawn-list button:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.undrawn-list b {
+  font-weight: 600;
+  color: var(--text);
+}
+
+/* L63：预算提示——画布下沿一行浅字（原型 13 号 10.5 px）；超出或有带折叠时琥珀胶囊（原型 14 号） */
+.line-budget {
+  position: absolute;
+  left: 16px;
+  bottom: 60px;
+  z-index: 4;
+  max-width: calc(100% - 32px);
+  font-size: 10.5px;
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+.line-budget.warn {
+  padding: 5px 14px;
+  font-size: 11px;
+  color: #6b4e00;
+  background: #fff4e0;
+  border: 1px solid #e0b44b;
+  border-radius: 14px;
 }
 
 .zoom {

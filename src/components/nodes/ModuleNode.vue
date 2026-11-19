@@ -2,8 +2,6 @@
 import Handles from './Handles.vue'
 import DiffMark from './DiffMark.vue'
 import StructMarks from './StructMarks.vue'
-import PortMarks from './PortMarks.vue'
-import SurfaceMarks from './SurfaceMarks.vue'
 import RimTag from './RimTag.vue'
 import CycleMark from './CycleMark.vue'
 import ExplainerMark from './ExplainerMark.vue'
@@ -24,14 +22,11 @@ defineProps<{ data: NodeData }>()
       core: !!data.core,
       [`rim-${data.rim}`]: !!data.rim,
       [`diff-${data.change}`]: !!data.change,
-      [`surface-${data.surface?.side}`]: !!data.surface,
     }"
   >
     <Handles />
     <DiffMark :data="data" />
     <StructMarks :data="data" />
-    <PortMarks v-if="data.ports" :ports="data.ports" :module-id="data.moduleId" />
-    <SurfaceMarks v-if="data.surface" :surface="data.surface" :module-id="data.moduleId" />
     <div class="head">
       <span class="name">{{ data.name }}</span>
       <RimTag v-if="data.rim" :rim="data.rim" />
@@ -124,7 +119,7 @@ defineProps<{ data: NodeData }>()
 .drill {
   position: absolute;
   right: 8px;
-  top: 8px;
+  bottom: 6px;
   font-size: 11px;
   color: var(--accent);
 }

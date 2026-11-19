@@ -181,11 +181,11 @@ describe('canvasScene', () => {
     expect(edge(both, 'dep:infra.mus->infra.player')!.data).toMatchObject({ label: '违规 1 · 未解释 2', violated: true })
     // 开关关闭（没有代码事实）时不写这些标签
     expect(edge(plain, 'infra.framework->infra.player:notifies')!.data.label).toBe('')
-    // L44（第十四轮 F12）：一端在框外的叠加线不进静息态的布局，同框外的交互边——不画、画布角计数；聚焦一端时画出
+    // L44（第十四轮 F12）：一端在框外的叠加线不进静息态的布局，同框外的交互边——不画；聚焦一端时画出（画布角计数第二十六轮撤掉，ADR-0086）
     const outer = { ...facts.overlays[0], id: 'dep:boundary:x->infra.player', from: 'boundary:x', fromModule: 'x', violations: 1 }
     const rest = canvasScene({ ...input, facts: { ...facts, overlays: [outer] } })
     expect(edge(rest, outer.id)).toBeUndefined()
-    expect(rest.pending).toEqual({ overlays: 1, overlayViolations: 1, couples: 0 })
+    expect('pending' in rest).toBe(false)
     expect(overlayShown({ focusIds: ['infra.player'], input: { ...input, facts: null } }, outer)).toBe(true)
   })
 

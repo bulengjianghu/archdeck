@@ -140,9 +140,9 @@ describe('L19：图例按视角整体替换；ADR-0058：按视觉通道分节�
     const foot = await openFoot(wrapper)
     expect(foot.text()).not.toContain('越过入口')
     expect(foot.find('[data-testid="cross-count"]').exists()).toBe(false)
-    // ADR-0058：表面元素四类与「+N」是展开表面才出现的记号，归脚注
-    expect(foot.find('[aria-label="表面元素四类"]').text()).toMatch(/端口.*操作.*类型.*数据/)
-    expect(foot.find('[data-testid="surface-cap"]').text()).toContain('+N')
+    // ADR-0086：表面点阵撤掉，脚注不再列表面元素四类与「+N」
+    expect(foot.find('[aria-label="表面元素四类"]').exists()).toBe(false)
+    expect(foot.find('[data-testid="surface-cap"]').exists()).toBe(false)
     expect(foot.text()).toContain(SHARED_TEXT.solid)
   })
 
@@ -208,7 +208,7 @@ describe('L45：图例行即开关；L47：关着的开关行常列', () => {
     expect(listed()).toContain(absent)
   })
 
-  it('组装、时间耦合的开关行在「叠加」一节（代码事实开关随三态撤掉，V17）；单击切换视图状态，关着淡色；开关行后面不写说明（说明在悬停）', async () => {
+  it('组装的开关行在「叠加」一节（代码事实开关随三态撤掉，V17；时间耦合开关随耦合线撤到矩阵，ADR-0086）；单击切换视图状态，关着淡色；开关行后面不写说明（说明在悬停）', async () => {
     const { wrapper, desk } = await open('/')
     expect(wrapper.find('[data-testid="toggle-facts"]').exists()).toBe(false)
 
@@ -217,8 +217,7 @@ describe('L45：图例行即开关；L47：关着的开关行常列', () => {
     expect(asm.find('.text').text()).toBe('组装')
     await asm.trigger('click')
     expect(desk.toggles.assembly).toBe(true)
-    const couple = wrapper.find('[data-testid="toggle-coupling"]')
-    expect(couple.find('.text').text()).toBe('时间耦合')
+    expect(wrapper.find('[data-testid="toggle-coupling"]').exists()).toBe(false)
   })
 
   it('演化热度行打开为记住的口径（缺省修改），再单击关；没有演化事实时置灰', async () => {
@@ -297,11 +296,11 @@ describe('L49：「显示 ▾」菜单', () => {
     expect(menu.find('[data-testid="display-summary"]').exists()).toBe(false)
     await m.find('input[aria-label="只看交互使用"]').setValue(true)
     await m.find('input[aria-label="只看未解释"]').setValue(true)
-    await m.find('input[aria-label="总是展开表面"]').setValue(true)
+    await m.find('input[aria-label="不稳定度色条"]').setValue(true)
     expect(m.find('[data-testid="value-count"]').text()).toMatch(/值使用的束 \d+ 条已收起/)
-    expect(useStructurePrefs('').prefs.value).toMatchObject({ invokesOnly: true, uncoveredOnly: true, surfaceAlways: true })
+    expect(useStructurePrefs('').prefs.value).toMatchObject({ invokesOnly: true, uncoveredOnly: true, stability: true })
     const summary = menu.find('[data-testid="display-summary"]').attributes('data-summary')!
-    for (const s of ['只看交互使用', '只看未解释', '总是展开表面']) expect(summary).toContain(s)
+    for (const s of ['只看交互使用', '只看未解释', '不稳定度色条']) expect(summary).toContain(s)
   })
 
   it('运行视角：只有交互关系的显示方式与一行说明；显示方式是缺省的「隐藏」时没有点（TB-3）', async () => {

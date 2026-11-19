@@ -156,13 +156,15 @@ describe('布局与画布：共用件架、计数与按需画线', () => {
     expect(u.y).toBeGreaterThan(pv.nodes.get('p')!.y + pv.nodes.get('p')!.h)
   })
 
-  it('O11：本层框常驻「共用件 N · 折叠 M」（展开时 M 为 0）；共用件的边默认不画，悬停使用者或共用件时画；O10 角标与 O8 占位进节点数据', async () => {
+  it('O11：本层框常驻「共用件 N · 折叠 M」（展开时 M 为 0）；共用件的边默认不画，悬停使用者或共用件时画；O8 占位进节点数据（O10 角标撤掉，ADR-0086）', async () => {
     const s = canvasScene(await input('p'))
     const frame = s.nodes.find(n => n.id === 'frame:parent')!
     expect(frame.data.counts).toEqual({ shared: 2, folded: 9 })
     expect(frame.data.shelfAt).toBeGreaterThan(0)
     expect(s.nodes.find(n => n.id === 'p.labels')!.type).toBe('shared')
-    expect(s.nodes.find(n => n.id === 'p.c1')!.data).toMatchObject({ core: true, sharedCount: 2 })
+    // O10（第二十六轮 ADR-0086）：「共用 ×N」不再画在节点上（投影里仍有，矩阵读）
+    expect(s.nodes.find(n => n.id === 'p.c1')!.data).toMatchObject({ core: true })
+    expect('sharedCount' in s.nodes.find(n => n.id === 'p.c1')!.data).toBe(false)
     expect(s.nodes.find(n => n.id === 'more:p')!.data).toMatchObject({ graphFold: true, hiddenCount: 9 })
     expect(s.edges.some(e => e.data.shelf)).toBe(false)
     const hovered = canvasScene(await input('p', { hover: 'p.c1' }))

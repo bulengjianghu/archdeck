@@ -17,13 +17,20 @@ defineProps<{ data: NodeData }>()
     <StructMarks :data="data" />
     <CycleMark :data="data" band />
     <div class="left">
-      <div class="name">
-        {{ data.name }}<LayerStatus v-if="data.band?.status" :status="data.band.status" /><ExplainerMark :module-id="data.moduleId" band />
-      </div>
+      <div class="name">{{ data.name }}<ExplainerMark :module-id="data.moduleId" band /></div>
+      <div v-if="data.band?.status" class="status"><LayerStatus :status="data.band.status" /></div>
       <div class="abstraction">{{ data.band?.abstraction || '（未填写抽象原则）' }}</div>
     </div>
     <span v-if="data.counts" class="counts" data-testid="band-counts">共用件 {{ data.counts.shared }} · 折叠 {{ data.counts.folded }}</span>
     <span v-if="data.shelfAt !== undefined" class="shelf-label" :style="{ top: `${data.shelfAt}px` }">共用件</span>
+    <span
+      v-if="data.band?.inner"
+      class="inner"
+      data-testid="band-inner"
+      :data-count="data.band.inner"
+      :title="`层内 ${data.band.inner} 条：这一层子模块之间的关系，下钻进这一层时画出；不计入「+N 条未画」（L62、裁决 20），矩阵按层汇总时在对角格`"
+      >层内 <b>{{ data.band.inner }}</b></span
+    >
     <div class="right">
       <div class="label">可依赖</div>
       <div class="deps">{{ data.band?.mayDependOn.length ? data.band.mayDependOn.join(' · ') : '无' }}</div>
@@ -114,14 +121,33 @@ defineProps<{ data: NodeData }>()
   color: var(--text-3);
 }
 
+.status :deep(.layer-status) {
+  margin-left: 0;
+}
+
+/* L62：层带头右端「层内 N」（原型 13 号：10.5 px，数字加粗） */
+.inner {
+  position: absolute;
+  top: 8px;
+  right: 172px;
+  font-size: 10.5px;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.inner b {
+  font-weight: 600;
+}
+
+/* 「可依赖」的摆法照原型 1 号：右侧竖线分隔，标签 9.5 px 浅灰、层名 10 px */
 .label {
-  font-size: 11px;
+  font-size: 9.5px;
   color: var(--text-3);
 }
 
 .deps {
-  font-size: 12px;
-  font-weight: 500;
+  font-size: 10px;
+  color: var(--text-2);
   line-height: 1.5;
 }
 </style>

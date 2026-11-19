@@ -48,3 +48,25 @@ test('DV-6、DV-9：已归档的设计在版本切换里单独一组；设计面
   await page.locator('.design-section .adr button').click()
   await expect(page.locator('.source-view')).toContainText('ADR-0003')
 })
+
+test('L58、L60、L61、L63（ADR-0086）：DeskState 的框外芯片写「上层 · 入 81」等，「+4 条未画」单击打开矩阵并列出 3 对，预算提示在画布下沿', async ({ page }) => {
+  await openDesk(page, '/p/h5p-arch-desk?level=state.desk')
+  const chip = (id: string) => page.locator(`.vue-flow__node[data-id="boundary:${id}"] [data-testid="chip-counts"]`)
+  await expect(chip('present')).toHaveText(/上层\s*·\s*入 81/)
+  await expect(chip('state.transition')).toHaveText(/同层\s*·\s*出 9/)
+  await expect(chip('model')).toHaveText(/下层\s*·\s*出 35 \+ 本体出 2/)
+  // 节点上不再有表面点阵、端口记号、入出与「共用 ×N」
+  await expect(
+    page.locator('.vue-flow__node .surface-marks, .vue-flow__node .port-mark, .vue-flow__node [data-testid="node-metrics"], .vue-flow__node .shared-mark'),
+  ).toHaveCount(0)
+  const pill = page.getByTestId('undrawn-pill')
+  await expect(pill).toHaveText(/\+4 条未画/)
+  await pill.click()
+  await expect(page.getByTestId('undrawn-pair')).toHaveCount(3)
+  await expect(page.locator('[data-view-tab="matrix"] [role="tab"]').first()).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByTestId('line-budget')).toContainText(/常显关系束 \d+ \/ 15（含参与者.*）· 可在矩阵查到的未画 4 条/)
+  // 根层：层内关系写在层带头「层内 N」，没有真正省掉的线，不显示「+N」
+  await openDesk(page, '/p/h5p-arch-desk')
+  await expect(page.getByTestId('undrawn-pill')).toHaveCount(0)
+  await expect(page.locator('.vue-flow__node[data-id="state"] [data-testid="band-inner"]')).toHaveAttribute('data-count', '18')
+})

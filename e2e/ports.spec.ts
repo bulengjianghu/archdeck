@@ -1,28 +1,18 @@
 /**
- * 四类交互与端口的画法（ADR-0029）：L10 查询淡（半透明、线宽不变）、委托实色；L13 端口记号在进边一侧后半、标实现者数，
- * 单击端口即选中（V2，sel=p:<接口 ID>），副栏是端口面板（K11）——定义 · 实现者（描述 / 仅代码事实）· 使用者，单击实现者选中该模块。
+ * 四类交互与端口的画法（ADR-0029）：L10 查询淡（半透明、线宽不变）、委托实色；L13 节点端口记号第二十六轮撤掉（ADR-0086，线终点插座保留），
+ * 端口选中（V2，sel=p:<接口 ID>）的副栏是端口面板（K11）——定义 · 实现者（描述 / 仅代码事实）· 使用者，单击实现者选中该模块。
  */
 import { expect, test } from '@playwright/test'
 import { openDesk, query, openPanel } from './helpers'
 
-test('L13、V2、K11：单击端口记号出端口面板，URL 带 sel=p:，单击实现者选中该模块', async ({ page }) => {
-  await openDesk(page, '/p/h5player?level=infra.framework')
+test('L13 作废（ADR-0086）：画布不画节点端口记号；端口选中从 URL / 面板进，副栏是端口面板，单击实现者选中该模块', async ({ page }) => {
+  await openDesk(page, '/p/h5player?level=infra.framework&sel=p:if.framework.plugin.PluginBase')
   await openPanel(page) // 抽屉缺省收起（第二十轮 §4）
-  const mark = page.locator('.vue-flow__node[data-id="infra.framework.plugin"] .port-mark')
-  await expect(mark).toHaveCount(1)
-  await expect(mark).toHaveAttribute('aria-label', /端口 PluginBase，实现者 \d+/)
-  // 记号骑在节点顶边（进边一侧）的后半
-  const node = (await page.locator('.vue-flow__node[data-id="infra.framework.plugin"]').boundingBox())!
-  const m = (await mark.boundingBox())!
-  expect(m.x).toBeGreaterThanOrEqual(node.x + node.width / 2 - 1)
-  expect(Math.abs(m.y + m.height / 2 - node.y)).toBeLessThan(m.height)
-  await mark.dispatchEvent('click')
-  await expect.poll(() => query(page).get('sel')).toBe('p:if.framework.plugin.PluginBase')
+  await expect(page.locator('.vue-flow__node .port-mark')).toHaveCount(0)
   const panel = page.locator('.panel')
   await expect(panel.locator('h2')).toHaveText('端口 PluginBase')
   await expect(panel).toContainText('定义于')
   await expect(panel.locator('.implementers .tag', { hasText: '仅代码事实' }).first()).toBeVisible()
-  await expect(mark).toHaveClass(/selected/)
   await panel.locator('.implementers .party .link').first().click()
   await expect.poll(() => query(page).get('sel')).toMatch(/^m:/)
   // 从 URL 恢复端口选中

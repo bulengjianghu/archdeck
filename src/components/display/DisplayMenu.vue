@@ -48,7 +48,7 @@ onBeforeUnmount(() => {
 const facts = computed(() => desk.facts.status.value === 'ready' && !!desk.facts.structure.value?.facts)
 const invokesOnly = computed({ get: () => sp.prefs.value.invokesOnly, set: sp.setInvokesOnly })
 const uncoveredOnly = computed({ get: () => sp.prefs.value.uncoveredOnly, set: sp.setUncoveredOnly })
-const surfaceAlways = computed({ get: () => sp.prefs.value.surfaceAlways, set: sp.setSurfaceAlways })
+const stability = computed({ get: () => sp.prefs.value.stability, set: sp.setStability })
 const filter = computed<StructureFilter>(() => ({ typeOnly: sp.prefs.value.typeOnly, invokesOnly: invokesOnly.value, uncoveredOnly: uncoveredOnly.value }))
 /** 按某个开关的取值算收起的条数（其余开关按当前取值） */
 const hiddenWith = (patch: Partial<StructureFilter>) => desk.facts.structureDisplay({ ...filter.value, ...patch })?.hidden ?? null
@@ -69,9 +69,8 @@ const summary = computed(() => {
       sp.prefs.value.typeOnly ? '只引类型已显示' : '',
       invokesOnly.value ? '只看交互使用' : '',
       uncoveredOnly.value ? '只看未解释' : '',
-      surfaceAlways.value ? '总是展开表面' : '',
+      stability.value ? '不稳定度色条' : '',
       t.heat === 'off' ? '' : `热度：${HEAT_LABEL[t.heat]}`,
-      t.coupling ? '时间耦合' : '',
     ].filter(Boolean)
   const hidden = RELATION_TYPES.length - t.relationTypes.length
   return [
@@ -79,7 +78,6 @@ const summary = computed(() => {
     t.showBoundaries ? '' : '无边界节点',
     t.currentOnly ? '只看现状' : '',
     t.heat === 'off' ? '' : `热度：${HEAT_LABEL[t.heat]}`,
-    t.coupling ? '时间耦合' : '',
     t.assembly ? '组装' : '',
   ].filter(Boolean)
 })
@@ -126,7 +124,7 @@ const summary = computed(() => {
         >
 
         <template v-if="structure && facts">
-          <div class="group-label">结构筛选与表面</div>
+          <div class="group-label">结构筛选与叠加</div>
           <label class="check" title="只画交互使用档的束，值使用也收起（聚焦时用）；收起时画布角留痕计数">
             <input v-model="invokesOnly" type="checkbox" role="switch" aria-label="只看交互使用" />
             <span data-testid="value-count"
@@ -141,9 +139,9 @@ const summary = computed(() => {
               ><span v-else class="hint">打开后收起已解释的束 {{ coveredCount }} 条</span></span
             >
           </label>
-          <label class="check" title="本层全部模块展开表面元素（缺省只在选中模块时展开）">
-            <input v-model="surfaceAlways" type="checkbox" role="switch" aria-label="总是展开表面" />
-            <span>总是展开表面</span>
+          <label class="check" title="节点左缘画不稳定度三档色条（L17，ADR-0086：对照 / 事实态的可选叠加，缺省关；入出的明细在矩阵与面板「结构」）">
+            <input v-model="stability" type="checkbox" role="switch" aria-label="不稳定度色条" data-testid="toggle-stability" />
+            <span>不稳定度色条</span>
           </label>
         </template>
 

@@ -7,6 +7,10 @@
 import { computed, ref, type ComputedRef, type Ref, type ShallowRef } from 'vue'
 import {
   carriersOf,
+  stratumByKey,
+  undrawnDeps,
+  undrawnSummary,
+  type UndrawnSummary,
   strataMetrics,
   type StratumMetrics,
   elementSub,
@@ -85,9 +89,9 @@ import {
   type RawFile,
   countHiddenByCurrentOnly,
 } from '@/model'
-import { budgetHint, isOutsideEdge, type LayoutTiers, type OverlayLinks } from '@/layout/layout'
-import { baseOverlayLinks, toLayoutTiers, type SurfaceExpansionStub } from './layoutLinks'
-import { legacyModeOf, lensOf, viewpointOf, type ViewState } from '../../transition'
+import { budgetLine, isBoundaryEdge, type BudgetLine, type LayoutTiers, type OverlayLinks } from '@/layout/layout'
+import { baseOverlayLinks, toLayoutTiers } from './layoutLinks'
+import { legacyModeOf, lensOf, type ViewState } from '../../transition'
 import type { SourceSyncPort } from '../ports'
 import type { FileDerivations } from './files'
 
@@ -101,7 +105,7 @@ export interface FactsInputs {
   design: boolean
   /** X4：载荷附带的设计草图（U16：活动草图里层的 mayDependOn 一并画进允许依赖图） */
   sketches?: ShallowRef<{ design: string; file: RawFile }[]>
-  /** C6：显示偏好「总是展开表面」（呈现层的本地偏好经 desk.setSurfaceAlways 交来，表面展开并进布局同步） */
+  /** 过渡（ADR-0086）：表面展开撤掉后不再读；参数留给 useDeskState 的现有传参，C 线删 setSurfaceAlways 时一起删 */
   surfaceAlways?: Readonly<Ref<boolean>>
 }
 
@@ -184,15 +188,6 @@ export function createFacts({ state, index, view, files, sync, design, sketches,
       : null,
   )
 
-  /** L45：交互视角、「代码事实」关闭时本层被隐藏的异常标记数（叠加线、违规晕的边、未证实的关系），画布角留痕用；开着或结构视角（不受开关影响）为 null */
-  const hiddenFacts = computed<number | null>(() => {
-    const r = report.value
-    if (!r || !index.value || !view.value || state.value.playback) return null
-    if (lensOf(state.value) !== 'claim') return null
-    const lf = levelFacts(index.value, view.value, r)
-    return lf.overlays.length + lf.violatedEdges.size + (lf.unconfirmed?.size ?? 0)
-  })
-
   /** L7 / L45：「只看现状」隐藏的目标态模块及其后代数（画布角留痕计数用）——呈现层不直接调模型层的计算，经这里取（U10，波 3 收敛 rule.violation） */
   const hiddenByCurrentOnly = computed<number | null>(() => {
     const idx = index.value
@@ -258,23 +253,6 @@ export function createFacts({ state, index, view, files, sync, design, sketches,
   const portOf = (id: string): PortPanel | null => (index.value ? portEntry(index.value, report.value, id) : null)
   /** K11：模块的端口一节——它声明的接口中算端口的（裁决 4） */
   const portsOf = (id: string): PortPanel[] => (index.value ? portPanel(index.value, report.value, id).filter(p => p.isPort) : [])
-
-  /**
-   * L13：本层要画端口记号的节点（模块 ID → 端口），结构视角才有（回放不画）：普通层次的子模块与边界节点，分层总览只画核心模块。
-   * 一个节点的端口为它声明的、算端口的接口（portsOf）。
-   */
-  const portMarks = computed<Map<string, PortPanel[]> | null>(() => {
-    const v = view.value
-    if (!index.value || !v || state.value.playback) return null
-    const out = new Map<string, PortPanel[]>()
-    for (const n of v.nodes) {
-      const drawn = v.mode === 'layered' ? n.role === 'core' : n.role === 'module' || n.role === 'core' || n.role === 'boundary'
-      if (!drawn || out.has(n.moduleId)) continue
-      const ports = portsOf(n.moduleId)
-      if (ports.length) out.set(n.moduleId, ports)
-    }
-    return out
-  })
 
   /** M17：未分类关系的条数与其中核心之间的（描述查询，设计版本也有） */
   const unclassified = computed(() => {
@@ -491,38 +469,8 @@ export function createFacts({ state, index, view, files, sync, design, sketches,
     return out
   })
 
-  /**
-   * C6、L20、L23：表面展开（两个视角同一套规则，V12）——选中模块、选中交互（接收方）或「总是展开表面」时展开的节点、元素端口与散开范围；
-   * 选中束不展开（T2-7）。回放、分层总览、没有元素级边时为 null。布局同步与画布、structureDisplay 同读这一份。
-   */
-  // ADR-0081（线 A）：表面展开不再进布局（L20a② 作废，surface.ts 删除）；呈现侧由线 F 删，过渡期恒为 null
-  const expansion = computed<SurfaceExpansionStub | null>(() => null)
-
   /** L55、L57（ADR-0081）：布局同步读的依赖线（不进布局，节点排好后另行走线）；同 baseLinks */
   const layoutLinks = baseLinks
-
-  /** C6、L20、L20b：展开节点（模块）的元素种类、扇入与所属子模块（元素记号的悬停与分组）；没有展开时为 null */
-  const surfaceInfo = computed<Map<string, Map<string, SurfaceInfo>> | null>(() => {
-    const x = expansion.value
-    const v = view.value
-    if (!x || !v) return null
-    const out = new Map<string, Map<string, SurfaceInfo>>()
-    for (const e of x.expand) {
-      const m = v.nodes.find(n => n.id === e.node)?.moduleId
-      if (!m || out.has(m)) continue
-      const uses = new Map((surfaceMetricsOf(m)?.uses ?? []).map(u => [u.element.name, u.modules]))
-      out.set(
-        m,
-        new Map(
-          (surfaceOfModule(m)?.elements ?? []).map(el => {
-            const users = [...(uses.get(el.name) ?? [])]
-            return [el.name, { kind: el.kind, fanIn: users.length, sub: surfaceSubOf(m, el), users }]
-          }),
-        ),
-      )
-    }
-    return out
-  })
 
   /** K16：面板「结构」一节——模块的 Ca / Ce / I、贡献最多的依赖方 / 被依赖方、本层节点数；没有代码事实时为 null */
   const metricsOf = (id: string, valuesOnly = false): ModuleMetricsDetail | null =>
@@ -597,17 +545,23 @@ export function createFacts({ state, index, view, files, sync, design, sketches,
   )
 
   /**
-   * L43（第十四轮 F11）：线的预算——本层静息态常显的线数超过 LINE_BUDGET 时画布角提示；结构视角数缺省偏好下画出的束，
-   * 交互视角数本层内部的交互边（分层总览为带间边）；回放中与没有代码事实的结构视角不给
+   * L43③ 修订、L63（第二十六轮 ADR-0086，裁决 33）：线的预算提示——常显关系束（画布上静息可见的束，参与者的线计入；承载链、悬停、选中时出现的线、
+   * 框外芯片的一跳不计）与「可在矩阵查到的未画 N 条」（L61），一行写在画布下沿；有多成员带被折叠时并入「X 带已折叠」。只提示，不挑线、不改折叠（裁决 48）。
+   * 事实态数缺省偏好下静息画出的依赖束、未画数按依赖算；回放中与没有代码事实的事实态不给。
    */
-  const lineBudget = computed<string | null>(() => {
+  const lineBudget = computed<BudgetLine | null>(() => {
     const v = view.value
-    if (!v || state.value.playback) return null
-    if (viewpointOf(state.value) === 'structure') {
+    const idx = index.value
+    if (!v || !idx || state.value.playback) return null
+    const folded = (v.bands ?? []).filter(b => b.hiddenCount > 0 && b.layerId.startsWith('s:')).map(b => stratumByKey(idx, b.stratum)?.name ?? b.stratum)
+    const und = undrawn.value?.total ?? 0
+    if (lensOf(state.value) === 'fact') {
       const d = structureDisplay({ typeOnly: false, invokesOnly: false, uncoveredOnly: false }, { rest: true })
-      return d ? budgetHint('structure', d.shown.length) : null
+      return d ? budgetLine({ shown: d.shown.length, actors: 0, undrawn: und, folded }) : null
     }
-    return budgetHint('interaction', v.edges.filter(e => v.mode === 'layered' || !isOutsideEdge(v, e)).length)
+    const shown = v.edges.filter(e => !isBoundaryEdge(e))
+    const actors = new Set(v.nodes.filter(n => n.role === 'actor').map(n => n.id))
+    return budgetLine({ shown: shown.length, actors: shown.filter(e => actors.has(e.from) || actors.has(e.to)).length, undrawn: und, folded })
   })
 
   /** L15a①、F10、L42：照画的束——逐条的例外（基线外违规、向上、逆稳定；未解释只在两端都是内部节点时）；环上的按组呈现 */
@@ -704,12 +658,8 @@ export function createFacts({ state, index, view, files, sync, design, sketches,
         nodes: [picked.from, picked.to],
         bundles: new Set(sv.bundles.filter(b => [b.from, b.to].some(n => n === picked.from || n === picked.to)).map(b => b.id)),
       }
-    // C6：表面展开（同布局同步的 expansion，两个视角一份）——模块 ID → 展开的元素名（null 为全部依赖方都散开）
+    // C6（第二十六轮 ADR-0086）：表面展开撤掉，画布上不再散开元素级边（元素级信息在输入输出与承载链）
     const expanded = new Map<string, Set<string> | null>()
-    for (const x of expansion.value?.expand ?? []) {
-      const m = v.nodes.find(n => n.id === x.node)?.moduleId
-      if (m) expanded.set(m, x.from === null ? null : new Set(x.elements))
-    }
     const drawn = new Set(shown.map(b => b.id))
     const elementEdges = sv.elementEdges.filter(e => {
       if (!drawn.has(e.bundle) || !expanded.has(e.toModule)) return false
@@ -751,6 +701,20 @@ export function createFacts({ state, index, view, files, sync, design, sketches,
     return out
   }
 
+  // ── 线 F（ADR-0086）：「+N 条未画」──────────────────────────────────────────────
+
+  /**
+   * L61（ADR-0086，裁决 10、15、20）：「+N 条未画」——静息时没有任何一条线代表的本层关系，可在矩阵查到。主张 / 对照态数交互（投影的 LevelView.undrawn）；
+   * 事实态数依赖：模块依赖两端落到本层不同的子模块、却落到同一个视图节点的（undrawnDeps）。按子模块对给出，单击定位到矩阵（C7 locate）。回放中不给。
+   */
+  const undrawn = computed<UndrawnSummary | null>(() => {
+    const v = view.value
+    const idx = index.value
+    if (!v || !idx || state.value.playback) return null
+    if (lensOf(state.value) === 'fact') return report.value ? undrawnSummary(undrawnDeps(idx, v, [...report.value.moduleDeps.values()])) : null
+    return undrawnSummary((v.undrawn ?? []).map(u => ({ from: u.from, to: u.to, count: u.relationIds.length })))
+  })
+
   return {
     confirmationsFor,
     status,
@@ -776,9 +740,8 @@ export function createFacts({ state, index, view, files, sync, design, sketches,
     grading,
     cycleHidden,
     lineBudget,
-    expansion,
+    undrawn,
     spreads,
-    surfaceInfo,
     surfaceSource,
     surfaceOf: surfaceOfModule,
     surfaceSubOf,
@@ -792,7 +755,6 @@ export function createFacts({ state, index, view, files, sync, design, sketches,
     againstOf,
     isolatedOf,
     level,
-    hiddenFacts,
     hiddenByCurrentOnly,
     assembly,
     gateIssues,
@@ -805,7 +767,6 @@ export function createFacts({ state, index, view, files, sync, design, sketches,
     relationFact,
     portOf,
     portsOf,
-    portMarks,
     portProblems,
     unclassified,
     structureOf,

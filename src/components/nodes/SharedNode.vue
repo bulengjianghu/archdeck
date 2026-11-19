@@ -16,7 +16,7 @@ defineProps<{ data: NodeData }>()
   >
     <Handles />
     <DiffMark :data="data" />
-    <StructMarks :data="data" compact />
+    <StructMarks :data="data" />
     <span class="name">{{ data.name }}</span>
     <span v-if="data.childCount > 0" class="drill">⌄ {{ data.childCount }}</span>
   </div>

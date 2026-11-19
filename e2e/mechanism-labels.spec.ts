@@ -31,7 +31,7 @@ test('§6.28-2：media-web-player 根层分层总览——层间边照写机制�
 test('§6.28-3：h5player「Application」代码事实开（缺省）——异常（未证实）在警示段、机制在其后的中性段', async ({ page }) => {
   await openDesk(page, '/p/h5player?level=app')
   await collapseDisplay(page)
-  // 两段：同一个 pill 里先 warn 段、后 plain 段（如「×5 · 2 把手 · 未证实 4」「端口 1」）
+  // 两段：同一个 pill 里先 warn 段、后 plain 段（如「×5 · 未证实 4」「端口 1」；「M 把手」第二十六轮撤掉，ADR-0086）
   const two = pills(page)
     .filter({ has: page.locator('rect.warn') })
     .filter({ has: page.locator('rect.plain') })

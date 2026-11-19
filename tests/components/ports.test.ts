@@ -1,13 +1,12 @@
 // @vitest-environment jsdom
 /**
  * 端口与四类交互的面板呈现（ADR-0029）：端口面板（K11，选中端口 L13）、模块面板的端口一节与「知识」行旁的子类 / 组装（K12、K13）、
- * 关系面板的机制（viaLabel）与经端口、画布端口记号的单击（V2）、治理面板的端口孤立与交互分类（U14、U13、M17）、返工清单的新类别（Q7）。
+ * 关系面板的机制（viaLabel）与经端口（画布端口记号第二十六轮撤掉，ADR-0086）、治理面板的端口孤立与交互分类（U14、U13、M17）、返工清单的新类别（Q7）。
  */
 import { describe, expect, it } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import Panel from '../../src/components/panel/Panel.vue'
-import PortMarks from '../../src/components/nodes/PortMarks.vue'
 import IssueList from '../../src/components/tree/IssueList.vue'
 import { createDeskState, type SourceFetcher } from '../../src/state/useDeskState'
 import { DESK_STATE } from '../../src/state/inject'
@@ -121,26 +120,6 @@ describe('关系面板：机制与同步性（ADR-0029）', () => {
     expect(q.wrapper.find('.badges').text()).toContain('经 HTTP')
     expect(q.wrapper.find('.badges').text()).toContain('异步')
     expect(q.wrapper.text()).toContain('不判定：经 HTTP')
-  })
-})
-
-describe('V2 画布端口记号的单击', () => {
-  it('单击端口记号选中端口；合成的「端口 ×N」选中定义模块', async () => {
-    const { desk } = await mountWith('/?level=app', Panel, false)
-    const marks = mount(PortMarks, {
-      props: { moduleId: 'app.solution', ports: { side: 'top', items: [{ id: 'if.plan', name: 'Plan', implementers: 1 }] } },
-      global: { provide: { [DESK_STATE as symbol]: desk, panelUnfold: { value: true } } },
-    })
-    expect(marks.find('.port-mark').attributes('aria-label')).toBe('端口 Plan，实现者 1')
-    await marks.find('.port-mark').trigger('click')
-    expect(desk.selection.value).toEqual({ kind: 'port', id: 'if.plan' })
-    const merged = mount(PortMarks, {
-      props: { moduleId: 'app.solution', ports: { side: 'left', items: [], merged: 5 } },
-      global: { provide: { [DESK_STATE as symbol]: desk, panelUnfold: { value: true } } },
-    })
-    expect(merged.text()).toContain('端口 ×5')
-    await merged.find('.port-mark').trigger('click')
-    expect(desk.selection.value).toEqual({ kind: 'module', id: 'app.solution' })
   })
 })
 

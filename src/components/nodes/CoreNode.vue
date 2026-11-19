@@ -2,8 +2,6 @@
 import Handles from './Handles.vue'
 import DiffMark from './DiffMark.vue'
 import StructMarks from './StructMarks.vue'
-import PortMarks from './PortMarks.vue'
-import SurfaceMarks from './SurfaceMarks.vue'
 import RimTag from './RimTag.vue'
 import CycleMark from './CycleMark.vue'
 import ExplainerMark from './ExplainerMark.vue'
@@ -20,14 +18,11 @@ defineProps<{ data: NodeData }>()
       dim: data.dim,
       target: data.module?.status === 'target',
       [`diff-${data.change}`]: !!data.change,
-      [`surface-${data.surface?.side}`]: !!data.surface,
     }"
   >
     <Handles />
     <DiffMark :data="data" />
     <StructMarks :data="data" />
-    <PortMarks v-if="data.ports" :ports="data.ports" :module-id="data.moduleId" />
-    <SurfaceMarks v-if="data.surface" :surface="data.surface" :module-id="data.moduleId" />
     <span class="name">{{ data.name }}</span>
     <RimTag v-if="data.rim" :rim="data.rim" />
     <CycleMark :data="data" />
@@ -44,10 +39,10 @@ defineProps<{ data: NodeData }>()
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 0 12px;
+  padding: 0 10px;
   background: var(--surface);
-  border: 1.5px solid var(--border-strong);
-  border-radius: var(--radius);
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
   transition: opacity 0.15s;
 }
 
@@ -70,8 +65,9 @@ defineProps<{ data: NodeData }>()
 
 .name {
   flex: 1;
-  font-weight: 600;
-  font-size: 13px;
+  text-align: center;
+  font-size: 11.5px;
+  color: var(--text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

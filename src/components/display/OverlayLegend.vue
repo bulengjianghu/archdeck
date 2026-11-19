@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * 图例 · 叠加（交互与结构视角；L45、ADR-0056、ADR-0058）：缺省不画、打开才叠到图上的三件事各一行开关——
- * 组装（O12，交互视角）、演化热度与时间耦合（J5，两个视角）。代码事实开关随三态撤掉（V17，ADR-0083：主张态不叠事实，看差异切到对照态）。一行 = 勾选态 + 示意 + 名称，
+ * 组装（O12，交互视角）、演化热度（J5，两个视角；时间耦合线第二十六轮撤到矩阵「共变」，ADR-0086）。代码事实开关随三态撤掉（V17，ADR-0083：主张态不叠事实，看差异切到对照态）。一行 = 勾选态 + 示意 + 名称，
  * 单击切换；说明与统计在悬停（TOGGLE_HINT），不占行；热度行后面带口径（修改 / 缺陷），口径在工具栏「显示 ▾」里选（L49）。
  * 开着时只解码画布上出现、且不是写字的记号（ADR-0058 准入三问）：红晕 = 违规、↻N = 本层的环（代码事实）；菱形虚线 = 组装；三档角标 = 热度。
  * 未证实 / 违规 / 未解释 / 组装根是写在线上、节点上的字（L26），不列——悬停有释义（L50）；缺段与波浪线是选中 / 悬停才出现的临时记号，归脚注。
@@ -29,12 +29,6 @@ const evoHint = computed(() => {
   return st === 'error' && desk.evolution.error.value ? `${EVOLUTION_HINT.error}：${desk.evolution.error.value}` : EVOLUTION_HINT[st]
 })
 const heatOn = computed(() => evoReady.value && desk.toggles.heat !== 'off')
-const coupleOn = computed(() => evoReady.value && !!desk.toggles.coupling)
-const coupleTitle = computed(() => {
-  if (!evoReady.value) return evoHint.value
-  const s = desk.evolution.stats.value
-  return s ? `${TOGGLE_HINT.coupling}；近 ${s.days} 天 ${s.commits} 次提交` : TOGGLE_HINT.coupling
-})
 </script>
 
 <template>
@@ -74,15 +68,5 @@ const coupleTitle = computed(() => {
       <span><span class="heat tier-2" />中</span>
       <span><span class="heat tier-3" />高（本层分档）</span>
     </div>
-    <LegendToggle
-      :on="coupleOn"
-      :label="TOGGLE_LABEL.coupling"
-      :title="coupleTitle"
-      :disabled="!evoReady"
-      data-testid="toggle-coupling"
-      @toggle="desk.setToggles({ coupling: !desk.toggles.coupling })"
-    >
-      <template #swatch><LineSwatch :look="{ temp: 'couple' }" /></template>
-    </LegendToggle>
   </section>
 </template>

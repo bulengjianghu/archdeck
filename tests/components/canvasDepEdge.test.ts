@@ -184,7 +184,7 @@ describe('结构视角的显示偏好（useStructurePrefs）', () => {
       valuesOnly: false,
       invokesOnly: false,
       uncoveredOnly: false,
-      surfaceAlways: false,
+      stability: false,
     })
     a.setTypeOnly(true)
     expect(useStructurePrefs('p1').prefs.value).toMatchObject({ typeOnly: true })

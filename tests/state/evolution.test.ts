@@ -151,7 +151,7 @@ describe('J7 耦合线的选中', () => {
     expect(ghost.desk.selection.value).toBeNull()
   })
 
-  it('画布场景：角标、耦合线（×N、可选中）；开关关闭时没有', async () => {
+  it('画布场景：热度角标；时间耦合线不再画（ADR-0086）', async () => {
     const { desk } = await setup('/?level=infra.framework&sel=c:app.solution.core~infra.framework.extra')
     desk.setToggles({ heat: 'changes', coupling: true })
     const positioned = await layoutView(desk.view.value!)
@@ -172,19 +172,9 @@ describe('J7 耦合线的选中', () => {
     }
     const s = canvasScene({ ...base, evolution: desk.evolution.level.value })
     expect(s.nodes.find(n => n.id === 'infra.framework.extra')!.data.heat).toEqual({ tier: 3, kind: 'changes', value: 5 * Math.sqrt(400), count: 5 })
-    const line = s.edges.find(e => e.data.temp === 'couple')!
-    expect(line.source).toBe('boundary:app')
-    expect(line.target).toBe('infra.framework.extra')
-    expect(line.data.label).toBe('×5')
-    expect(line.data.selected).toBe(true)
-    expect(line.data.couple?.isolated).toBe(false)
-    expect(line.data.jumps).toBeUndefined()
-    expect(canvasScene({ ...base, evolution: null }).edges.some(e => e.data.temp === 'couple')).toBe(false)
-    // F7（L44）：按需显示——不选中、不聚焦时不画，画布角计数；悬停一端时画出
-    const rest = canvasScene({ ...base, selection: null, evolution: desk.evolution.level.value })
-    expect(rest.edges.some(e => e.data.temp === 'couple')).toBe(false)
-    expect(rest.pending?.couples).toBeGreaterThan(0)
+    // 第二十六轮（ADR-0086，裁决 8⑤）：时间耦合波浪线撤到矩阵「共变」——选中、悬停一端都不画；热度角标保留
+    expect(s.edges.some(e => e.data.temp === 'couple')).toBe(false)
     const hovered = canvasScene({ ...base, selection: null, hover: 'infra.framework.extra', evolution: desk.evolution.level.value })
-    expect(hovered.edges.some(e => e.data.temp === 'couple')).toBe(true)
+    expect(hovered.edges.some(e => e.data.temp === 'couple')).toBe(false)
   })
 })

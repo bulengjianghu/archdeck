@@ -17,10 +17,10 @@ import {
 import { SHELF, bandShelfTop, moreChipId, type Box, type PositionedView } from '../layout'
 import type { Visibility } from '../stage'
 import type { SceneContext } from './context'
-import { routeMidpoint, spreadHits } from './edges'
+import { routeMidpoint } from './edges'
 import { restMarks } from './marks'
-import { inImpact, structureNodeMarks } from './structure'
-import type { CanvasNode, CanvasNodeType, NodeData, NodePorts, NodeSurface, SurfaceMark } from './types'
+import { inImpact, type StructureScene } from './structure'
+import type { CanvasInput, CanvasNode, CanvasNodeType, NodeData } from './types'
 
 const visOf = (ctx: SceneContext, id: string): Visibility => ctx.display?.nodes.get(id) ?? 'show'
 /** 回放：按舞台显示（V5、V8、V9）；结构视角：与聚焦对象无关的变淡 */
@@ -53,7 +53,7 @@ const sameBox = (a: Box, b: Box) => a.x === b.x && a.y === b.y && a.w === b.w &&
 const grow = (b: Box, d: number): Box => ({ x: b.x - d, y: b.y - d, w: b.w + 2 * d, h: b.h + 2 * d })
 
 /** 浮在激活的边（EDGE_Z）之上的节点：步骤徽标、分支预览、带内「+N」占位块（单击不被线挡住） */
-const OVER_EDGES = { step: 1003, preview: 1004, more: 1003, surface: 1004 } as const
+const OVER_EDGES = { step: 1003, preview: 1004, more: 1003 } as const
 
 export function placeNode(ctx: SceneContext, id: string, box: Box, type: CanvasNodeType, data: NodeData, zIndex: number): CanvasNode {
   return {
@@ -88,7 +88,6 @@ export function moduleNodes(ctx: SceneContext, idx: ModelIndex): CanvasNode[] {
   // A7、L4：框表示边界——根层只有系统框；下钻后外框为系统边界、内框为当前父模块，边界节点在两框之间，参与者在外框之外。
   // 没有框外元素时不画框（内容即全部）；本层有共用件或折叠时画父模块框，承载共用件架与计数（O9、O11）
   const graded = levelCounts(pv)
-  const hits = ctx.structure || ctx.st ? null : spreadHits(ctx)
   const frameData = (id: string): NodeData => ({ moduleId: id, name: moduleName(idx, id), childCount: 0, selected: false, dim: false })
   // O11：计数与架的字样挂在代表当前父模块的框上
   const ownFrame = (id: string): NodeData => ({
@@ -112,7 +111,7 @@ export function moduleNodes(ctx: SceneContext, idx: ModelIndex): CanvasNode[] {
     const box = pv.nodes.get(n.id)
     if (!box || (ctx.st && visOf(ctx, n.id) === 'hide')) continue
     if (n.role === 'actor') nodes.push(actorNode(ctx, idx, n, box))
-    else nodes.push(...moduleNode(ctx, idx, n, box, surfaceOf(ctx, n, box, hits)))
+    else nodes.push(...moduleNode(ctx, idx, n, box))
   }
   return nodes
 }
@@ -128,7 +127,7 @@ export function levelCounts(pv: PositionedView): { shared: number; folded: numbe
 function actorNode(ctx: SceneContext, idx: ModelIndex, n: ViewNode, box: Box): CanvasNode {
   const sel = ctx.input.selection
   const a = idx.actors.get(n.moduleId)
-  const data = { moduleId: n.moduleId, name: a?.name ?? n.moduleId, actor: a, actorKind: n.actorKind, childCount: 0 }
+  const data = { moduleId: n.moduleId, name: a?.name ?? n.moduleId, actor: a, actorKind: n.actorKind, childCount: 0, ...chipOf(n) }
   return placeNode(
     ctx,
     n.id,
@@ -139,71 +138,48 @@ function actorNode(ctx: SceneContext, idx: ModelIndex, n: ViewNode, box: Box): C
   )
 }
 
-/**
- * C6、L20、L23（ADR-0036）：展开表面的节点上的端口点——位置取布局在收起态节点上排出的点（相对节点），种类、扇入与使用者取 surfaceInfo；
- * 结构视角画全部点（被显示偏好收起的变淡），交互视角只画被交互（或承载段）接到的点；回放不画。
- * L20b：有属于子模块的元素时，悬停写「属于 <子模块>」（返工：画布上不写组名）。
- */
-function surfaceOf(ctx: SceneContext, n: ViewNode, box: Box, hits: Map<string, Set<string>> | null): Pick<NodeData, 'surface'> {
-  const placed = ctx.pv.elements?.get(n.id)
-  if (!placed?.length || ctx.st) return {}
-  const info = ctx.input.surfaceInfo?.get(n.moduleId)
-  const used = ctx.structure ? ctx.structure.usedElements.get(n.id) : hits?.get(n.id)
-  const idx = ctx.input.index
-  const items: SurfaceMark[] = placed
-    .filter(p => ctx.structure || used?.has(p.name))
-    .map(p => {
-      const x = info?.get(p.name)
-      const users = x?.users?.map(u => (idx ? moduleName(idx, u) : u))
-      return {
-        name: p.name,
-        x: p.x - box.x,
-        y: p.y - box.y,
-        used: !!used?.has(p.name),
-        ...(x ? { kind: x.kind, fanIn: x.fanIn } : {}),
-        ...(users?.length ? { users } : {}),
-      }
-    })
-  // L20b（ADR-0036 返工）：不写组名，所属子模块只进悬停提示（组间隙由布局按 groups 留出）
-  const subOf = (name: string) => info?.get(name)?.sub ?? null
-  if (items.some(m => subOf(m.name) !== null))
-    for (const m of items) {
-      const sub = subOf(m.name)
-      m.owner = sub && idx ? `${moduleName(idx, sub)}（${shortName(n.moduleId, sub)}）` : '本体'
-    }
-  // 交互视角没有被接到的元素时也给（空的）记号层：入边一侧照样让出
-  const more = ctx.structure ? ctx.pv.elementsMore?.get(n.id) : undefined
-  const surface: NodeSurface = { side: ctx.pv.direction === 'RIGHT' ? 'left' : 'top', items, ...(more ? { more } : {}) }
-  return { surface }
-}
-
-/** L20b：子模块短名——ID 去掉父模块前缀（`pipeline.latency.timers` → `timers`） */
-export const shortName = (parent: string, sub: string): string => (sub.startsWith(`${parent}.`) ? sub.slice(parent.length + 1) : sub.split('.').pop()!)
-
-/** L13：一个节点的端口超过这么多个时合成一个「端口 ×N」 */
-export const PORT_MERGE = 3
+/** L58：芯片的层序字样 */
+export const CHIP_SIDE_TEXT = { above: '上层', same: '同层', below: '下层' } as const
 
 /**
- * L13：节点的端口记号——画在进边一侧的后半（L11：普通层次自左向右布局时为左边，其余为顶边）；回放不画（ports 为空）。
- * 分层总览只画核心模块的（state 层已按层次筛好）；实现者数为描述与代码事实的并集。
+ * L60（ADR-0086，裁决 28、1-7b）：芯片的量感文字（以当前框为准）——「入 N」「出 M」，本体另写「+ 本体入 k」「+ 本体出 k」；
+ * 只有本体时写「本体出 k」。各部分以「 · 」相接；都没有时为空串。
  */
-function portsOf(ctx: SceneContext, idx: ModelIndex, n: ViewNode): Pick<NodeData, 'ports'> {
-  // 回放不画；结构视角也不画（端口实现画成结构边，选中端口换成其定义模块，V12）；展开表面的节点由元素记号代替（入边一侧被元素占用）
-  if (ctx.st || ctx.structure || ctx.pv.elements?.has(n.id)) return {}
-  const list = ctx.input.ports?.get(n.moduleId)
-  if (!list?.length) return {}
-  const side = !ctx.layered && n.role !== 'boundary' && ctx.pv.direction === 'RIGHT' ? 'left' : 'top'
-  const sel = ctx.input.selection
-  const selected = sel?.kind === 'port' && list.some(p => p.port === sel.id) ? sel.id : undefined
-  const items = list.map(p => ({ id: p.port, name: idx.interfaces.get(p.port)?.name ?? p.port, implementers: p.implementers.length }))
-  const ports: NodePorts =
-    items.length > PORT_MERGE
-      ? { side, items: [], merged: items.length, ...(selected ? { selected } : {}) }
-      : { side, items, ...(selected ? { selected } : {}) }
-  return { ports }
+export function chipCounts(c: NonNullable<NodeData['chip']>): string {
+  const part = (dir: '入' | '出', n = 0, body = 0) => (n && body ? `${dir} ${n} + 本体${dir} ${body}` : n ? `${dir} ${n}` : body ? `本体${dir} ${body}` : '')
+  return [part('入', c.inbound, c.bodyIn), part('出', c.outbound, c.bodyOut)].filter(Boolean).join(' · ')
 }
 
-function moduleNode(ctx: SceneContext, idx: ModelIndex, n: ViewNode, box: Box, surface: Pick<NodeData, 'surface'> = {}): CanvasNode[] {
+/** L60（ADR-0086）：框外芯片与参与者的量感（以当前框为准）与层序；没有时不给 */
+function chipOf(n: ViewNode): Pick<NodeData, 'chip'> {
+  const chip = {
+    ...(n.side ? { side: n.side } : {}),
+    ...(n.inbound ? { inbound: n.inbound } : {}),
+    ...(n.outbound ? { outbound: n.outbound } : {}),
+    ...(n.bodyIn ? { bodyIn: n.bodyIn } : {}),
+    ...(n.bodyOut ? { bodyOut: n.bodyOut } : {}),
+  }
+  return Object.keys(chip).length ? { chip } : {}
+}
+
+/**
+ * 事实 / 对照态（ADR-0031，第二十六轮 ADR-0086 修订）节点上的注记：影响面（K15）、本层的环编号（Y4）、可选的不稳定度色条（L17 修订）。
+ * 「入 · 出」「表面 W」「共用 ×N」「另直连 N」「界外」「环内 N」不再写在节点上（27 1.15、1.18、1.19、P）。
+ */
+function structureMarks(scene: StructureScene, input: CanvasInput, n: ViewNode): Pick<NodeData, 'impact' | 'impactSelf' | 'cycle' | 'stability'> {
+  const s = input.structure!
+  const out: Pick<NodeData, 'impact' | 'impactSelf' | 'cycle' | 'stability'> = {}
+  const m = s.stability && n.role !== 'actor' && n.role !== 'more' ? s.metrics?.get(n.moduleId) : undefined
+  if (m?.band && m.ca + m.ce > 0) out.stability = { band: m.band, instability: m.instability, ca: m.ca, ce: m.ce }
+  const hit = scene.impact?.get(n.id)
+  if (hit) out.impact = hit
+  if (scene.impactSelf === n.id) out.impactSelf = true
+  const c = s.cycles?.get(n.id)
+  if (c !== undefined) out.cycle = c
+  return out
+}
+
+function moduleNode(ctx: SceneContext, idx: ModelIndex, n: ViewNode, box: Box): CanvasNode[] {
   const sel = ctx.input.selection
   const m = idx.modules.get(n.moduleId)
   const base: NodeData = {
@@ -217,14 +193,12 @@ function moduleNode(ctx: SceneContext, idx: ModelIndex, n: ViewNode, box: Box, s
     ...diffOf(ctx.input.diff, n.moduleId),
     ...(ctx.facts?.cycles.has(n.id) ? { cycle: ctx.facts.cycles.get(n.id) } : {}),
     ...heatOf(ctx, n.id),
-    ...(n.sharedCount ? { sharedCount: n.sharedCount } : {}),
     ...(n.core ? { core: true } : {}),
     ...(n.rim ? { rim: n.rim } : {}),
     ...(!ctx.structure && ctx.input.assemblyRoots?.get(n.id) ? { assemblyRoot: ctx.input.assemblyRoots.get(n.id) } : {}),
-    ...portsOf(ctx, idx, n),
-    // ADR-0031：结构视角换成指标、影响面、常显的环与按依赖计的「共用 ×N」（L17、K15、Y4、O13）
-    ...(ctx.structure ? structureNodeMarks(ctx.structure, ctx.input, n) : {}),
-    ...surface,
+    // ADR-0031：事实 / 对照态换成影响面、常显的环与可选的不稳定度色条（K15、Y4、L17 修订）
+    ...(ctx.structure ? structureMarks(ctx.structure, ctx.input, n) : {}),
+    ...(n.role === 'boundary' ? chipOf(n) : {}),
   }
   // L42：所在的环组被选中
   if (base.cycle !== undefined && sel?.kind === 'cycle' && sel.id === String(base.cycle)) base.cycleSelected = true
@@ -261,8 +235,7 @@ function moduleNode(ctx: SceneContext, idx: ModelIndex, n: ViewNode, box: Box, s
     ]
   // O9：共用件架上的紧凑块；回放中照常显示但淡化（P18）
   if (n.role === 'shared') return [placeNode(ctx, n.id, box, 'shared', { ...base, dim: ctx.st ? !playClass(ctx, n.id) : base.dim }, 2)]
-  // L20④（ADR-0036 返工）：展开表面的节点画在边之上（含悬停提到最上层的边），端口点不被扇出线的命中区盖住
-  return [placeNode(ctx, n.id, box, n.role === 'core' ? 'core' : 'module', base, base.surface ? OVER_EDGES.surface : 2)]
+  return [placeNode(ctx, n.id, box, n.role === 'core' ? 'core' : 'module', base, 2)]
 }
 
 /** 分层总览的带（层）与它的 +N 占位块 */
@@ -279,6 +252,8 @@ function bandNodes(ctx: SceneContext, idx: ModelIndex, n: ViewNode, box: Box, ba
       ...(s?.admits ? { admits: s.admits } : {}),
       mayDependOn: s ? stratumNames(idx, s.parent, mayDependOnOf(s) ?? []) : [],
       hiddenCount: band?.hiddenCount ?? 0,
+      // L62（ADR-0086）：单成员带的「层内 N」——成员子树内部、子模块之间的关系（根层的层内关系不计入「+N 条未画」，裁决 20）
+      ...(band?.inner ? { inner: band.inner } : {}),
       ...(ctx.input.layerStatus?.get(n.moduleId) ? { status: ctx.input.layerStatus.get(n.moduleId) } : {}),
     },
     // O11：带右上角常驻「共用件 N · 折叠 M」

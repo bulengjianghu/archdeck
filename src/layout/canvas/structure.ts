@@ -36,7 +36,7 @@ import {
 } from '@/model'
 import { chipBundleId, labelWidth, linkRoute, restEdgeId, outsideRoutes, type Box, type EdgeRoute, type Point, type PositionedView } from '../layout'
 import { composeLabel, type TagPart } from '../labels'
-import type { CanvasInput, DepEdgeKind, DepEdgeLook, DepViolation, NodeData } from './types'
+import type { CanvasInput, DepEdgeKind, DepEdgeLook, DepViolation } from './types'
 
 /** L16：结构边形态的名称（悬停说明与图例） */
 export const DEP_KIND_LABELS: Readonly<Record<DepEdgeKind, string>> = {
@@ -539,66 +539,6 @@ function isBoundaryNode(idx: ModelIndex | null, view: PositionedView['view'], id
   const n = view.nodes.find(x => x.id === id)
   if (!n) return id.startsWith('boundary:')
   return n.role === 'boundary' || !!n.rim || (!!idx && idx.modules.has(n.moduleId) && isTarget(idx, n.moduleId))
-}
-
-/** L17、L20①、K15、Y4、O13、B2：节点在结构视角下的角标数据（交互视角的角标——端口、组装根——不画） */
-export function structureNodeMarks(
-  scene: StructureScene,
-  input: CanvasInput,
-  n: { id: string; moduleId: string; role: string; layerId?: string },
-): Pick<NodeData, 'metrics' | 'impact' | 'impactSelf' | 'cycle' | 'cycleHidden' | 'sharedCount' | 'sharedByDeps' | 'crossFold' | 'direct'> {
-  const s = input.structure!
-  const out: Pick<NodeData, 'metrics' | 'impact' | 'impactSelf' | 'cycle' | 'cycleHidden' | 'sharedCount' | 'sharedByDeps' | 'crossFold' | 'direct'> = {}
-  const m = n.role === 'actor' || n.role === 'more' ? undefined : s.metrics?.get(n.moduleId)
-  if (m && m.ca + m.ce > 0)
-    out.metrics = {
-      ca: m.ca,
-      ce: m.ce,
-      instability: m.instability,
-      band: m.band,
-      ...(n.role === 'shared' ? { inOnly: true } : {}),
-      // L20①：「表面 W」与「入 · 出」同一行；没有入口（W 不给）不显示
-      ...(m.w != null && n.role !== 'shared' && n.role !== 'layer' ? { w: m.w } : {}),
-    }
-  const hit = scene.impact?.get(n.id)
-  if (hit) out.impact = hit
-  if (scene.impactSelf === n.id) out.impactSelf = true
-  const c = s.cycles?.get(n.id)
-  if (c !== undefined) out.cycle = c
-  const ch = c === undefined ? 0 : (s.display?.cycleHidden?.get(c) ?? 0)
-  if (ch) out.cycleHidden = ch
-  // L42（F9）：依赖方节点的「另直连 N」（L37 ⑧ 下边右）——静息态没画出来的可推出束，悬停列另一端与替代路径
-  const direct = s.display?.direct?.get(n.id)
-  if (direct?.length) {
-    const nameOf = (id: string) => {
-      const m = input.positioned?.view.nodes.find(x => x.id === id)?.moduleId ?? id
-      return input.index ? moduleName(input.index, m) : m
-    }
-    out.direct = {
-      count: direct.length,
-      title: [
-        `另直连 ${direct.length} 条：可由别的路径推出的依赖（传递约简），静息态不画，悬停或选中本节点时画出（L42）`,
-        ...direct.slice(0, 12).map(b => `→ ${nameOf(b.to)}`),
-        ...(direct.length > 12 ? [`等 ${direct.length} 条`] : []),
-      ].join('\n'),
-    }
-  }
-  const shared = scene.sharedCounts.get(n.id)
-  out.sharedCount = shared || undefined
-  if (shared) out.sharedByDeps = true
-  const x = scene.cross.get(n.id)
-  if (x)
-    out.crossFold = {
-      in: x.in,
-      out: x.out,
-      side: x.side,
-      title: [
-        '跨界折叠：一端是边界节点的束缺省不画，悬停或选中任一端时画出（L21③）',
-        ...x.targets.slice(0, 12),
-        ...(x.targets.length > 12 ? [`等 ${x.targets.length} 条`] : []),
-      ].join('\n'),
-    }
-  return out
 }
 
 /** K15b：影响面查询生效时节点是否不变淡（自身、闭包内、悬停的一跳 L27；分层总览的核心块与架上共用件跟随它所在的带） */

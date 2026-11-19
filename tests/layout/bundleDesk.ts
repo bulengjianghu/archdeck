@@ -8,7 +8,7 @@ import { createDeskState, type SourceFetcher } from '../../src/state/useDeskStat
 import type { PositionedView } from '../../src/layout/layout'
 import { canvasScene, type CanvasInput } from '../../src/layout/canvas'
 import { targetsOf } from '../../src/state/transition'
-import type { ExportedSymbol, FactsPayload, FileDep, InteractionBundle, SourcePayload } from '../../src/model'
+import type { ExportedSymbol, FactsPayload, FileDep, SourcePayload } from '../../src/model'
 
 export const MODEL = `
 modules:
@@ -104,9 +104,9 @@ export interface Prefs {
   typeOnly: boolean
   invokesOnly: boolean
   uncoveredOnly: boolean
-  surfaceAlways: boolean
+  stability: boolean
 }
-export const OFF: Prefs = { typeOnly: false, invokesOnly: false, uncoveredOnly: false, surfaceAlways: false }
+export const OFF: Prefs = { typeOnly: false, invokesOnly: false, uncoveredOnly: false, stability: false }
 
 export async function openDesk(url = '/?level=core&v=s', deps: FileDep[] = DEPS, model = MODEL) {
   const facts: FactsPayload = { deps: { deps, external: {}, parsed: SRC.length }, baseline: null, ledger: [] }
@@ -150,29 +150,14 @@ export async function settle(desk: Desk) {
   }
 }
 
-/** 与 GraphCanvas 同样地组装画布输入：结构视角的束与显示派生、表面展开的布局、交互束散开与承载 */
+/** 与 GraphCanvas 同样地组装画布输入：结构视角的束与显示派生、承载（表面展开与交互束散开第二十六轮撤掉，ADR-0086） */
 export async function sceneOf(desk: Desk, prefs: Partial<Prefs> = {}, extra: Partial<CanvasInput> = {}) {
   const p = { ...OFF, ...prefs }
   const f = desk.facts
-  const v = desk.view.value!
-  const spreads = new Map<string, InteractionBundle>()
-  for (const e of v.edges) {
-    const b = f.interactionSpread(e.id)
-    if (b) spreads.set(e.id, b)
-  }
-  // ADR-0081：表面展开不再进布局（L20a② 作废），布局只有一份
-  const x: { expand: readonly { node: string }[] } | null = null as { expand: readonly { node: string }[] } | null
   const positioned: PositionedView | null = desk.positioned.value
   const structureMode = desk.viewpoint.value === 'structure'
   const interaction = desk.viewpoint.value === 'interaction' && !desk.playing.value
   const sel = desk.selection.value
-  const surfaceInfo = new Map(
-    (x?.expand ?? []).map(e => {
-      const m = v.nodes.find(n => n.id === e.node)!.moduleId
-      const fan = new Map((f.surfaceMetricsOf(m)?.uses ?? []).map(u => [u.element.name, u.modules.length]))
-      return [m, new Map((f.surfaceOf(m)?.elements ?? []).map(el => [el.name, { kind: el.kind, fanIn: fan.get(el.name) ?? 0 }]))]
-    }),
-  )
   const input: CanvasInput = {
     positioned,
     index: desk.index.value,
@@ -193,7 +178,6 @@ export async function sceneOf(desk: Desk, prefs: Partial<Prefs> = {}, extra: Par
     branchPointId: null,
     facts: null,
     evolution: null,
-    ports: f.portMarks.value,
     structure: structureMode
       ? {
           view: f.structure.value,
@@ -202,16 +186,15 @@ export async function sceneOf(desk: Desk, prefs: Partial<Prefs> = {}, extra: Par
           invokesOnly: p.invokesOnly,
           uncoveredOnly: p.uncoveredOnly,
           metrics: f.metrics.value,
+          stability: p.stability,
           impact: f.queried.value?.impact ?? null,
           impactMode: f.queried.value?.mode ?? 'in',
           cycles: f.level.value?.cycles ?? null,
           report: f.report.value,
         }
       : null,
-    spreads: interaction ? spreads : null,
     carrier: interaction && sel?.kind === 'relation' ? f.carrierOf(sel.id) : null,
-    surfaceInfo,
     ...extra,
   }
-  return { scene: canvasScene(input), positioned, expansion: x }
+  return { scene: canvasScene(input), positioned }
 }

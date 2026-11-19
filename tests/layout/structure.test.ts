@@ -29,8 +29,8 @@ describe('L15、L21 束：一对节点一条，换边不换节点', () => {
     expect(s.nodes.map(n => [n.id, n.position, n.width, n.height])).toEqual(i.nodes.map(n => [n.id, n.position, n.width, n.height]))
     expect(s.edges.every(e => e.type === 'dep')).toBe(true)
     expect(i.edges.every(e => e.type === 'route')).toBe(true)
-    // 只引类型（util → log）收起，跨界（ui → api）折叠；impl → api 可由 impl → util → api 推出，静息态不画、impl 标「另直连 1」（L42）
-    expect(node(s, 'core.impl').data.direct?.count).toBe(1)
+    // 只引类型（util → log）收起，跨界（ui → api）折叠；impl → api 可由 impl → util → api 推出，静息态不画（L42）；节点上不再标「另直连 N」（ADR-0086）
+    expect('direct' in node(s, 'core.impl').data).toBe(false)
     expect(ids(s)).toEqual(['bundle:core.api->core.log', 'bundle:core.impl->core.log', 'bundle:core.impl->core.util', 'bundle:core.util->core.api'])
     const pairs = deps(s).map(e => `${e.source}|${e.target}`)
     expect(new Set(pairs).size).toBe(pairs.length)
@@ -98,16 +98,15 @@ describe('L16、L21① 束的编码', () => {
   })
 })
 
-describe('B1–B4 过滤与画布角计数', () => {
+describe('B1–B4 过滤与计数', () => {
   it('缺省只引类型收起；只看交互使用时值使用也收起；只看未解释只留未解释的束；各自计数', async () => {
     const desk = await openDesk()
-    expect((await sceneOf(desk)).scene.structure).toEqual({
-      typeOnlyHidden: 1,
-      valueHidden: 0,
-      coveredHidden: 0,
-      reducibleHidden: 1,
-      cycleHidden: 0,
-      note: null,
+    // ADR-0086：画布角只剩值使用 / 已解释的留痕与说明；只引类型、另直连的计数挪到面板与矩阵（structureDisplay.hidden 照旧计数）
+    expect((await sceneOf(desk)).scene.structure).toEqual({ valueHidden: 0, coveredHidden: 0, note: null })
+    expect(desk.facts.structureDisplay({ typeOnly: false, invokesOnly: false, uncoveredOnly: false })!.hidden).toMatchObject({
+      type: 1,
+      reducible: 1,
+      cycle: 0,
     })
     const inv = (await sceneOf(desk, { invokesOnly: true })).scene
     expect(ids(inv)).not.toContain('bundle:core.impl->core.log')
@@ -119,15 +118,11 @@ describe('B1–B4 过滤与画布角计数', () => {
 })
 
 describe('B2 跨界折叠', () => {
-  it('一端是边界节点的束缺省不画，本层那一端节点朝外一侧标「界外 入 N · 出 M」、悬停列目标；悬停或选中一端时画出', async () => {
+  it('一端是边界节点的束缺省不画（「界外」记号撤掉，量感在框外芯片的入 · 出，ADR-0086）；悬停或选中一端时画出', async () => {
     const desk = await openDesk()
     const { scene: s } = await sceneOf(desk)
     expect(ids(s)).not.toContain('bundle:boundary:ui->core.api')
-    const mark = node(s, 'core.api').data.crossFold!
-    expect(mark).toMatchObject({ in: 1, out: 0 })
-    expect(mark.title).toContain('入 UI')
-    expect(['top', 'bottom', 'left', 'right']).toContain(mark.side)
-    expect(node(s, 'core.impl').data.crossFold).toBeUndefined()
+    expect('crossFold' in node(s, 'core.api').data).toBe(false)
     desk.setHover({ kind: 'module', id: 'ui' })
     expect(ids((await sceneOf(desk)).scene)).toContain('bundle:boundary:ui->core.api')
     desk.setHover(null)
@@ -186,25 +181,26 @@ describe('L22 承载叠加（交互视角）', () => {
 })
 
 describe('L17 指标角标、O13 共用件折叠、K15 影响面', () => {
-  it('结构视角每个模块节点标 Ca / Ce 与不稳定度档，交互视角不标', async () => {
+  it('L17 修订（ADR-0086）：节点上不写 Ca / Ce；不稳定度色条只在「显示」打开时给（缺省关），交互视角不给', async () => {
     const desk = await openDesk()
     const { scene: s } = await sceneOf(desk)
+    expect(node(s, 'core.impl').data.stability).toBeUndefined()
+    expect('metrics' in node(s, 'core.impl').data).toBe(false)
     const m = desk.facts.metrics.value!.get('core.impl')!
-    expect(node(s, 'core.impl').data.metrics).toEqual({ ca: m.ca, ce: m.ce, instability: m.instability, band: m.band })
+    const { scene: on } = await sceneOf(desk, { stability: true })
+    if (m.band) expect(node(on, 'core.impl').data.stability).toEqual({ band: m.band, instability: m.instability, ca: m.ca, ce: m.ce })
     desk.setMode('interaction')
-    expect(node((await sceneOf(desk)).scene, 'core.impl').data.metrics).toBeUndefined()
+    expect(node((await sceneOf(desk, { stability: true })).scene, 'core.impl').data.stability).toBeUndefined()
   })
 
-  it('与架上共用件之间的束缺省不画、聚焦时画；「共用 ×N」按依赖计（含只引类型）', async () => {
+  it('与架上共用件之间的束缺省不画、聚焦时画；节点上不再标「共用 ×N」（ADR-0086，去矩阵）', async () => {
     const shared = MODEL.replace('{ id: core.log, name: Log,', '{ id: core.log, name: Log, role: shared,')
     const desk = await openDesk('/?level=core&v=s', DEPS, shared)
     const { scene: s, positioned } = await sceneOf(desk)
     expect(positioned!.view.shelf).toEqual(['core.log'])
     // api → log 未解释（逐条的例外，F10），但另一端是共用件：仍按共用件折叠（L42①，议）
     expect(ids(s).some(id => id.endsWith('->core.log'))).toBe(false)
-    expect(node(s, 'core.impl').data).toMatchObject({ sharedCount: 1, sharedByDeps: true })
-    expect(node(s, 'core.util').data.sharedCount).toBe(1)
-    expect(node(s, 'core.log').data.metrics?.inOnly).toBe(true)
+    expect('sharedCount' in node(s, 'core.impl').data).toBe(false)
     desk.setHover({ kind: 'module', id: 'core.impl' })
     expect(ids((await sceneOf(desk)).scene)).toContain('bundle:core.impl->core.log')
   })
@@ -251,7 +247,7 @@ describe('U16 没有代码事实时的允许依赖图', () => {
     const s = canvasScene(plain({ view: sv }, pv, index))
     expect(deps(s).map(e => [e.id, e.data.dep!.kind])).toEqual([['allowed:ui->core', 'allowed']])
     expect(s.structure!.note).toBe('没有代码事实，只画允许依赖')
-    expect(s.nodes.every(n => !n.data.metrics)).toBe(true)
+    expect(s.nodes.every(n => !n.data.stability)).toBe(true)
     const loading = canvasScene(plain({ view: null, note: '正在读取代码事实…' }, pv, index))
     expect(deps(loading)).toHaveLength(0)
     expect(loading.structure!.note).toBe('正在读取代码事实…')
@@ -283,7 +279,7 @@ describe('L42 环按组、可推出的退到计数（第十四轮 F9、F10）', 
   const use = (from: string, to: string): FileDep => ({ from, to, via: to, kind: 'value', line: 9, names: ['X'], uses: true })
   const CYC = [...DEPS, use('src/core/log/l.ts', 'src/core/util/u.ts'), use('src/core/util/u.ts', 'src/core/log/l.ts')]
 
-  it('环内的束静息态不画、计数（环编号悬停与画布角）；单击环编号选中环组时画出，成员之外变淡', async () => {
+  it('环内的束静息态不画（计数去面板「环」与环编号，画布角与节点不再写，ADR-0086）；单击环编号选中环组时画出，成员之外变淡', async () => {
     // 环：util → api → log → util（api → log 未解释，是逐条的例外，照画），另有 util → log
     const desk = await openDesk('/?level=core&v=s', CYC)
     const { scene: s } = await sceneOf(desk)
@@ -291,9 +287,9 @@ describe('L42 环按组、可推出的退到计数（第十四轮 F9、F10）', 
     expect(ids(s)).not.toContain('bundle:core.util->core.log')
     expect(ids(s)).not.toContain('bundle:core.log->core.util')
     expect(ids(s)).not.toContain('bundle:core.util->core.api')
-    expect(s.structure!.cycleHidden).toBe(3)
+    expect('cycleHidden' in s.structure!).toBe(false)
     const no = node(s, 'core.util').data.cycle!
-    expect(node(s, 'core.util').data.cycleHidden).toBe(3)
+    expect(desk.facts.cycleHidden.value.get(no)).toBe(3)
     desk.select({ kind: 'cycle', id: String(no) })
     await settle(desk)
     const { scene: picked } = await sceneOf(desk)
@@ -303,11 +299,11 @@ describe('L42 环按组、可推出的退到计数（第十四轮 F9、F10）', 
     expect(desk.facts.cycleHidden.value.get(no) ?? 0).toBe(0)
   })
 
-  it('可推出的束：依赖方标「另直连 N」（下边右），悬停一端时画出', async () => {
+  it('可推出的束：静息不画（节点不再标「另直连 N」，ADR-0086），悬停一端时画出', async () => {
     const desk = await openDesk()
     const { scene: s } = await sceneOf(desk)
-    expect(node(s, 'core.impl').data.direct).toMatchObject({ count: 1 })
-    expect(node(s, 'core.impl').data.direct!.title).toContain('→ Api')
+    expect(ids(s)).not.toContain('bundle:core.impl->core.api')
+    expect(desk.facts.structureDisplay({ typeOnly: false, invokesOnly: false, uncoveredOnly: false })!.direct.get('core.impl')).toHaveLength(1)
     desk.setHover({ kind: 'module', id: 'core.api' })
     expect(ids((await sceneOf(desk)).scene)).toContain('bundle:core.impl->core.api')
   })

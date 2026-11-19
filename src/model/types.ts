@@ -723,6 +723,8 @@ export interface Band {
   expanded?: number
   /** O9：该层的共用件（role: shared / bus），收进带底的共用件架 */
   shelf: string[]
+  /** L62（ADR-0086）：单成员层的带——成员子树内部的关系条数，写在带头「层内 N」（根层的层内关系不计入「+N 条未画」，裁决 20） */
+  inner?: number
 }
 
 export interface LevelView {
@@ -744,6 +746,12 @@ export interface LevelView {
   foldHint?: number
   /** O8：折叠进占位的模块 → 占位节点 ID（端点映射到本层后再经它换成视图节点，viewNodeOf） */
   alias?: Record<string, string>
+  /**
+   * L61（ADR-0086）：「+N 条未画」——静息时没有任何一条线代表的本层关系：两端是不同的子模块、却落到同一个视图节点
+   * （多成员带的带内直连、普通层次两端都折进「+N」）。按子模块对（模块 ID）给出，次序 = 关系的声明顺序。
+   * 不含：框外与参与者的线（芯片量感）、共用件的边、聚合进带间线或核心跨层线的关系、单成员带的层内（Band.inner）。
+   */
+  undrawn?: { from: string; to: string; relationIds: string[] }[]
 }
 
 export interface ProjectOptions {
