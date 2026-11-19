@@ -93,3 +93,8 @@ export type {
   RecordOutcome,
   LineageKind as NoteLineageKind,
 } from './design/notes'
+// ── 第二十六轮 线 B（ADR-0082）：端口次序（K25）与一层的对照结果（K26–K29） ──
+export { portOrder } from './ports/order'
+export type { PortEntry, PortGroup } from './ports/order'
+export { levelContrast } from './governance/contrast'
+export type { ClaimVerdict, ContrastMember, ContrastPlace, DiffKind, LevelContrast, UnjudgedReason } from './governance/contrast'
