@@ -31,8 +31,8 @@ import {
   shownEdges,
 } from './canvas/edges'
 import { composeLabel } from './labels'
-import { labelWidth, outsideRoutes, routeOverlay } from './layout'
-import { depLineSegments, segmentsText } from './canvas/contrast'
+import { labelWidth, outsideRoutes, routeOverlay, type PositionedView } from './layout'
+import { depLineSegments, segmentsText, spreadLabels, tonesWidth } from './canvas/contrast'
 import { mergeBandEdges } from './canvas/bands'
 import { moduleNodes, replayNodes } from './canvas/nodes'
 import { tierNodes } from './canvas/tiers'
@@ -142,7 +142,7 @@ export function canvasScene(input: CanvasInput): CanvasScene {
   const sc = ctx.structure
   return {
     nodes,
-    edges: withJumps(edges),
+    edges: withJumps(ctx.contrast ? withSpreadLabels(edges, pv) : edges),
     visibleIds: visibleIdsOf(ctx.display),
     ...(sc
       ? {
@@ -154,6 +154,20 @@ export function canvasScene(input: CanvasInput): CanvasScene {
         }
       : {}),
   }
+}
+
+/** V21：对照态的标签比布局留的槽长——压到别的标签或节点时沿自己的线滑开（spreadLabels，与 L30 对照场景同一份） */
+function withSpreadLabels(edges: CanvasEdge[], pv: PositionedView): CanvasEdge[] {
+  const slots = edges.flatMap(e => {
+    const d = e.data
+    if (e.type !== 'route' || d.mark || !d.label || !d.route.label || d.temp === 'chain') return []
+    const w = tonesWidth(d.tones ?? [{ text: d.label }])
+    return [{ id: e.id, points: d.route.points, at: d.route.label, w }]
+  })
+  const bands = new Set((pv.view.bands ?? []).map(b => b.layerId))
+  const obstacles = [...pv.nodes].filter(([id]) => !bands.has(id)).map(([, b]) => b)
+  const moved = spreadLabels(slots, obstacles)
+  return moved.size ? edges.map(e => (moved.has(e.id) ? { ...e, data: { ...e.data, route: { ...e.data.route, label: moved.get(e.id)! } } } : e)) : edges
 }
 
 /** L11：只在画出来的折线关系边之间算交叉（隐藏的边界边、舞台隐藏的边本就不在这里） */

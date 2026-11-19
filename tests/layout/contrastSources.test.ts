@@ -126,3 +126,23 @@ describe('带到带每个方向一束（原型 1 号，ADR-0087）', () => {
     expect(scene.edges.filter(x => m.merged.get(id)!.includes(x.id))).toHaveLength(0)
   })
 })
+
+describe('V21 对照标签的避让（spreadLabels）', () => {
+  it('压到已放的标签时沿自己的线滑开；不压的不动；同样输入同样输出', async () => {
+    const { spreadLabels } = await import('../../src/layout/canvas/contrast')
+    const line = (id: string, y: number) => ({
+      id,
+      points: [
+        { x: 0, y },
+        { x: 400, y },
+      ],
+      at: { x: 200, y },
+      w: 80,
+    })
+    const slots = [line('a', 0), line('b', 6), line('c', 100)]
+    const moved = spreadLabels(slots, [])
+    expect([...moved.keys()]).toEqual(['b'])
+    expect(moved.get('b')!.x).not.toBe(200)
+    expect(spreadLabels(slots, [])).toEqual(moved)
+  })
+})

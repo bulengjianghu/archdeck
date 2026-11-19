@@ -9,6 +9,7 @@
  * 纯函数：画布（canvas/edges.ts）与线的几何检查器（tests/layout/clarity，L30 对照态）共用，检查器量到的就是画布画的。
  */
 import { nodeOf, type GovernanceReport, type LevelContrast, type LevelView, type ModelIndex, type ViewEdge } from '@/model'
+import { labelWidth } from '../labels'
 
 /** 一条交互线（视图边）在对照态的样子 */
 export type ContrastLook = 'quiet' | 'hollow' | 'gap' | 'diff' | 'unjudged'
@@ -285,5 +286,60 @@ export function chipSegments(c: ChipContrast): ContrastSegment[] {
   return out
 }
 
+/** 带色调的标签位估宽：各段估宽相加，段间 3 px（同 EdgePill） */
+export const tonesWidth = (tones: readonly { text: string }[]): number => tones.reduce((n, t) => n + labelWidth(t.text), 0) + 3 * Math.max(0, tones.length - 1)
+
 /** 标签位整串（估宽与几何检查器用） */
 export const segmentsText = (s: readonly ContrastSegment[]): string => s.map(x => x.text).join(' · ')
+
+/** 标签位的避让（V21，ADR-0087）：对照态的标签比布局留的 ×N 槽长，压到别的标签或节点时沿自己的线滑到别处 */
+export interface LabelSlot {
+  id: string
+  points: readonly { x: number; y: number }[]
+  at: { x: number; y: number }
+  w: number
+}
+
+type Rect = { x: number; y: number; w: number; h: number }
+const LABEL_H = 16
+const hit = (a: Rect, b: Rect, pad = 2) => a.x < b.x + b.w + pad && b.x < a.x + a.w + pad && a.y < b.y + b.h + pad && b.y < a.y + a.h + pad
+const boxAt = (p: { x: number; y: number }, w: number): Rect => ({ x: p.x - w / 2, y: p.y - LABEL_H / 2, w, h: LABEL_H })
+
+/** 折线上按长度比例取点 */
+function along(pts: readonly { x: number; y: number }[], t: number): { x: number; y: number } {
+  const lens = pts.slice(1).map((p, i) => Math.hypot(p.x - pts[i].x, p.y - pts[i].y))
+  let rest = lens.reduce((n, l) => n + l, 0) * t
+  for (let i = 0; i < lens.length; i++) {
+    if (rest <= lens[i] && lens[i] > 0) {
+      const k = rest / lens[i]
+      return { x: pts[i].x + (pts[i + 1].x - pts[i].x) * k, y: pts[i].y + (pts[i + 1].y - pts[i].y) * k }
+    }
+    rest -= lens[i]
+  }
+  return pts[pts.length - 1]
+}
+
+/**
+ * 按 ID 次序逐条放：原位置不压已放的标签与节点就不动；压了就沿自己的线试 0.35、0.65、0.25、0.75、0.15、0.85 处，取第一个不压的；都压就留原位。
+ * 同样的输入同样的输出；只返回挪了位置的。
+ */
+export function spreadLabels(slots: readonly LabelSlot[], obstacles: readonly Rect[]): Map<string, { x: number; y: number }> {
+  const moved = new Map<string, { x: number; y: number }>()
+  const placed: Rect[] = []
+  for (const s of [...slots].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) {
+    const free = (p: { x: number; y: number }) => {
+      const r = boxAt(p, s.w)
+      return !placed.some(o => hit(r, o)) && !obstacles.some(o => hit(r, o, 0))
+    }
+    let at = s.at
+    if (!free(at) && s.points.length > 1) {
+      const c = [0.35, 0.65, 0.25, 0.75, 0.15, 0.85].map(t => along(s.points, t)).find(free)
+      if (c) {
+        at = c
+        moved.set(s.id, c)
+      }
+    }
+    placed.push(boxAt(at, s.w))
+  }
+  return moved
+}

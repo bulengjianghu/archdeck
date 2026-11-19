@@ -52,7 +52,7 @@ import {
 } from '../../../src/layout/layout'
 import { routeMidpoint } from '../../../src/layout/canvas'
 import { bundleItem, depLabel, routeToPoint } from '../../../src/layout/canvas/structure'
-import { contrastLines, contrastSegments, depLineSegments, segmentsText } from '../../../src/layout/canvas/contrast'
+import { contrastLines, contrastSegments, depLineSegments, segmentsText, spreadLabels, tonesWidth } from '../../../src/layout/canvas/contrast'
 import { mergeBandEdges } from '../../../src/layout/canvas/bands'
 import { composePill, pillWidth } from '../../../src/layout/labels'
 import { mechTags } from '../../../src/layout/routes'
@@ -324,17 +324,24 @@ function contrastSceneLines(
     return !!x && x.violations > x.knownViolations
   }
   const isActor = (id: string) => view.nodes.some(n => n.id === id && n.role === 'actor')
-  const labelOf = (e: ViewEdge) => {
+  const tonesOf = (e: ViewEdge) => {
     const x = lines.edges.get(e.id)
     const ups = up.get(e.id)?.filter(id => e.relationIds.includes(id)) ?? []
     const tones = x ? contrastSegments(x, edgeLabel(e)) : []
     if (ups.length) tones.push({ text: '向上', tone: 'up' })
-    return segmentsText(tones)
+    return tones
   }
   const line = (e: ViewEdge, r: EdgeRoute, id = e.id): CheckLine => {
-    const text = labelOf(e)
+    const tones = tonesOf(e)
+    const text = segmentsText(tones)
     const at = r.label ?? routeMidpoint(r)
-    return { id, points: r.points, ...(r.curve ? { curve: r.curve } : {}), ...(text ? { label: { at, text, w: labelWidth(text) } } : {}), ends: [e.from, e.to] }
+    return {
+      id,
+      points: r.points,
+      ...(r.curve ? { curve: r.curve } : {}),
+      ...(text ? { label: { at, text, w: tonesWidth(tones) } } : {}),
+      ends: [e.from, e.to],
+    }
   }
   const out: CheckLine[] = []
   const outside: ViewEdge[] = []
@@ -384,16 +391,22 @@ function contrastSceneLines(
   for (const d of shownDeps) {
     const r = routed.get(d.id) ?? inner.get(d.id)
     if (!r) continue
-    const text = segmentsText(depLineSegments(d))
+    const tones = depLineSegments(d)
     out.push({
       id: d.id,
       points: r.points,
       ...(r.curve ? { curve: r.curve } : {}),
-      label: { at: r.label ?? routeMidpoint(r), text, w: labelWidth(text) },
+      label: { at: r.label ?? routeMidpoint(r), text: segmentsText(tones), w: tonesWidth(tones) },
       ends: [d.from, d.to],
     })
   }
-  return out
+  // 与画布同：标签压到别的标签或节点时沿自己的线滑开（spreadLabels）
+  const bandIds = new Set((view.bands ?? []).map(b => b.layerId))
+  const moved = spreadLabels(
+    out.flatMap(l => (l.label ? [{ id: l.id, points: l.points, at: l.label.at, w: l.label.w ?? labelWidth(l.label.text) }] : [])),
+    [...pv.nodes].filter(([id]) => !bandIds.has(id)).map(([, b]) => b),
+  )
+  return out.map(l => (moved.has(l.id) && l.label ? { ...l, label: { ...l.label, at: moved.get(l.id)! } } : l))
 }
 
 /** facts 为 false 时按没有代码事实的布局量（设计版本、提交版本：只按交互边与允许边，不分层） */
