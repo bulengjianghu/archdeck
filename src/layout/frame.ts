@@ -1,13 +1,26 @@
 /**
  * 普通层次的父模块框（A7、L4）：框的内边距与 O9 共用件架。
  */
-import { SHELF, type Box } from './geometry'
+import { SHELF, nameWidth, type Box, type PositionedView } from './geometry'
 
 /** 父模块虚线框的内边距：到内部节点 / 到走线（px），与 elk.spacing.nodeNode 同量级 */
 export const FRAME_PAD = 20
 export const FRAME_EDGE_PAD = 8
 /** 框标题（12 px 粗体）写在框内左上，上沿多留的高度（原型 1 号框上沿到第一条带 34 = 16 + 18） */
 export const FRAME_TITLE = 18
+
+/**
+ * 审核 G11：画出来的那个框（父模块框，根层为系统框）左上的标题占的区域——走线与标签的障碍，线不压框标题。
+ * 标题 12 px 粗体，框内左 14、上 8（FrameNode）；四周各留 4。
+ */
+export function frameTitleBox(pv: PositionedView): Box | undefined {
+  return titleBoxOf(pv.parentFrame ?? pv.frame, pv.view.parentName)
+}
+
+/** 同上，布局中途（框刚定、还没有 PositionedView）按框与名字算 */
+export function titleBoxOf(f: Box | undefined, name: string | undefined): Box | undefined {
+  return f && name ? { x: f.x + 10, y: f.y + 4, w: nameWidth(name, 12.5) + 8, h: 24 } : undefined
+}
 
 /** O9：一行至少放这么多共用件（框太窄时加宽框，不让架竖成一列） */
 const SHELF_MIN_PER_ROW = 4

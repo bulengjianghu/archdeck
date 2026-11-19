@@ -663,6 +663,8 @@ export interface ViewNode {
   id: string
   /** 对应的模块 ID；actor 节点为参与者 ID */
   moduleId: string
+  /** 显示名（模块名 / 参与者名；布局按它定节点宽，ADR-0081 密度修订）；占位块与多成员层的带不给 */
+  name?: string
   role: ViewNodeRole
   hasChildren: boolean
   /** core 节点（与分层总览中 shared 节点）所在的带（带节点的视图 ID） */
@@ -728,6 +730,8 @@ export interface Band {
 export interface LevelView {
   mode: ViewMode
   parentId: string
+  /** 父模块（根层为系统）的显示名：框标题按它估宽，线不压框标题（审核 G11）。投影时由 projectLevel 补上 */
+  parentName?: string
   nodes: ViewNode[]
   edges: ViewEdge[]
   /** 仅 layered：每层一条带，按 order 升序 */

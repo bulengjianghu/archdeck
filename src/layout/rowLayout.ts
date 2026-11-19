@@ -23,18 +23,23 @@ import { placeTierLabels, tierGeometry, type LayoutTiers } from './tiers'
 /** 行引擎的间距（px） */
 export const ROW = {
   /** 同一排相邻两块之间（竖巷） */
-  colGap: 16,
+  colGap: 24,
   /** 两排之间的最小空隙 */
-  minGap: 40,
+  minGap: 48,
   /** 第一排之上、最后一排之下（框内留白，有横段时撑开） */
   edgeGap: 8,
   /** 空隙里的轨距：放得下 ×N 标签（高 16）上下错开 */
-  track: 12,
+  track: 16,
   /** 最外一条轨道到节点边的距离：箭头与拐角圆角的直段 */
-  trackPad: 14,
+  trackPad: 18,
   /** 竖巷里多条竖段的间距 */
   alley: PARALLEL_GAP,
 }
+
+/** 线 G 的要求（G-02）：同一侧端口中心距 16（箭头 9 + 留白 7） */
+export const PORT_GAP = 16
+/** 审核 G11：框标题（frameTitleBox，框内上 4–28）之下到线的留白：线在框上沿下 FRAME_EDGE_PAD + TITLE_CLEAR 处 */
+const TITLE_CLEAR = 24
 
 type Side = 'top' | 'bottom' | 'left' | 'right'
 
@@ -61,10 +66,24 @@ export function layoutRows(view: LevelView, tiers: LayoutTiers | null, opts: Lay
     Array.from({ length: Math.ceil(r.members.length / perRow) }, (_, k) => r.members.slice(k * perRow, (k + 1) * perRow)),
   )
   // 第二十六轮「密度」：块缺省 76 宽（原型 12a 号）；连到它的线多时按端口数加宽，一侧的端口间距不小于 PARALLEL_GAP（只由视图决定）
-  const degree = new Map<string, number>()
-  for (const e of view.edges) for (const id of [e.from, e.to]) degree.set(id, (degree.get(id) ?? 0) + 1)
-  const widthOf = (id: string) => Math.max(sizeOf(nodeOf.get(id)!).w, (Math.ceil((degree.get(id) ?? 0) * 0.6) - 1) * PARALLEL_GAP + 24)
-  const lineW = (l: readonly string[]) => l.reduce((n, id) => n + widthOf(id), 0) + ROW.colGap * Math.max(0, l.length - 1)
+  // 一侧的端口数：进线大多在一侧（顶边或底边），出线在另一侧——按进、出各自的条数估
+  const inDeg = new Map<string, number>()
+  const outDeg = new Map<string, number>()
+  for (const e of view.edges) {
+    inDeg.set(e.to, (inDeg.get(e.to) ?? 0) + 1)
+    outDeg.set(e.from, (outDeg.get(e.from) ?? 0) + 1)
+  }
+  const degree = new Map([...new Set([...inDeg.keys(), ...outDeg.keys()])].map(id => [id, Math.max(inDeg.get(id) ?? 0, outDeg.get(id) ?? 0) / 0.6]))
+  // 审核 S2、G-02：一侧的端口中心距不小于 PORT_GAP（进线一侧画箭头，9 px 宽 + 留白）；线多的块按端口数加宽（名字之外）
+  const widthOf = (id: string) => Math.max(sizeOf(nodeOf.get(id)!).w, (Math.ceil((degree.get(id) ?? 0) * 0.6) - 1) * PORT_GAP + 24)
+  // 审核 S2：内容明显小于画布安全区时，列间距按比例放大到占安全区宽约八成（最多 +48；只在本层有一定线量时）
+  const naturalW = (gap: number) => Math.max(1, ...lines.map(l => l.reduce((n, id) => n + widthOf(id), 0) + gap * Math.max(0, l.length - 1)))
+  const maxLen = Math.max(1, ...lines.map(l => l.length))
+  const inLines = new Set(lines.flat())
+  const busy = view.edges.filter(e => inLines.has(e.from) && inLines.has(e.to)).length >= 8
+  const colGap =
+    opts.area && busy && maxLen > 1 ? ROW.colGap + Math.max(0, Math.min(48, (opts.area.w * 0.8 - 320 - naturalW(ROW.colGap)) / (maxLen - 1))) : ROW.colGap
+  const lineW = (l: readonly string[]) => l.reduce((n, id) => n + widthOf(id), 0) + colGap * Math.max(0, l.length - 1)
   const gridW = Math.max(1, ...lines.map(lineW))
   const lineOf = new Map<string, number>()
   const xOf = new Map<string, number>()
@@ -73,7 +92,7 @@ export function layoutRows(view: LevelView, tiers: LayoutTiers | null, opts: Lay
     for (const id of l) {
       lineOf.set(id, i)
       xOf.set(id, x)
-      x += widthOf(id) + ROW.colGap
+      x += widthOf(id) + colGap
     }
   })
   const lineH = lines.map(l => Math.max(...l.map(id => sizeOf(nodeOf.get(id)!).h)))
@@ -150,7 +169,7 @@ export function layoutRows(view: LevelView, tiers: LayoutTiers | null, opts: Lay
     const { node, side } = group[0]
     const len = side === 'top' || side === 'bottom' ? box0(node).w : box0(node).h
     const sorted = [...group].sort((p, q) => p.order - q.order || (p.key < q.key ? -1 : p.key > q.key ? 1 : 0))
-    const step = Math.min(PARALLEL_GAP + 4, (len - 24) / Math.max(1, sorted.length - 1))
+    const step = Math.min(PORT_GAP, (len - 24) / Math.max(1, sorted.length - 1))
     sorted.forEach((x, i) => offset.set(x.key, (i - (sorted.length - 1) / 2) * step))
   }
   const portX = (key: string, node: string) => xOf.get(node)! + box0(node).w / 2 + (offset.get(key) ?? 0)
@@ -158,8 +177,8 @@ export function layoutRows(view: LevelView, tiers: LayoutTiers | null, opts: Lay
   // ── 跨多排的竖巷：避开中间各排节点（只看横向），离两端口最近；同一条巷里的竖段错开 ──
   const verticals: { x: number; lo: number; hi: number }[] = []
   const alleyOf = new Map<string, number>()
-  const left = Math.min(0, ...[...xOf.values()]) - ROW.colGap / 2
-  const right = gridW + ROW.colGap / 2
+  const left = Math.min(0, ...[...xOf.values()]) - colGap / 2
+  const right = gridW + colGap / 2
   // 各空隙里的端口短桩（竖段）：竖巷不与它们同一 x
   const stubs = plans.flatMap(p => [
     { id: p.e.id, x: portX(`${p.e.id}#out`, p.e.from), gap: p.g1 },
@@ -178,7 +197,7 @@ export function layoutRows(view: LevelView, tiers: LayoutTiers | null, opts: Lay
       verticals.every(v => Math.abs(v.x - x) >= ROW.alley || v.hi <= lo || hi <= v.lo) &&
       stubs.every(t => t.id === p.e.id || Math.abs(t.x - x) >= ROW.alley || t.gap < lo || t.gap > hi)
     const want = (x1 + x2) / 2
-    const cands = [x1, x2, ...blocks.flatMap(([a, b]) => [a - ROW.colGap / 2 + 8, b + ROW.colGap / 2 - 8]), left, right].flatMap(c =>
+    const cands = [x1, x2, ...blocks.flatMap(([a, b]) => [a - colGap / 2 + 8, b + colGap / 2 - 8]), left, right].flatMap(c =>
       Array.from({ length: 5 }, (_, k) => [c + k * ROW.alley, c - k * ROW.alley]).flat(),
     )
     const cost = (x: number) => Math.abs(x - x1) + Math.abs(x - x2) + Math.abs(x - want) * 0.01
@@ -246,6 +265,20 @@ export function layoutRows(view: LevelView, tiers: LayoutTiers | null, opts: Lay
     counts[g] = tracks.length
   }
   const gapH = counts.map((t, g) => gapHeight(t, g === 0 || g === lines.length ? ROW.edgeGap : ROW.minGap))
+  // 审核 S2：内容明显小于画布安全区时，把多出来的高度按轨道数分给有横段的空隙，轨距随之放大（最多 32），节点不变
+  const trackOf2 = counts.map(() => ROW.track)
+  if (opts.area) {
+    const natural = lineH.reduce((n, h) => n + h, 0) + gapH.reduce((n, h) => n + h, 0)
+    const spare = opts.area.h * 0.8 - 160 - natural
+    const total = counts.reduce((n, t) => n + Math.max(0, t - 1), 0)
+    if (spare > 0 && total > 0)
+      counts.forEach((t, g) => {
+        if (t < 2) return
+        const add = Math.min(spare * ((t - 1) / total), (32 - ROW.track) * (t - 1))
+        trackOf2[g] = ROW.track + add / (t - 1)
+        gapH[g] += add
+      })
+  }
 
   // ── 纵向位置 ──
   const nodes = new Map<string, Box>()
@@ -264,7 +297,7 @@ export function layoutRows(view: LevelView, tiers: LayoutTiers | null, opts: Lay
   const trackY = (g: number, t: number) => {
     const top = gapTop(g)
     const h = gapH[g]
-    return top + h / 2 + (t - (counts[g] - 1) / 2) * ROW.track
+    return top + h / 2 + (t - (counts[g] - 1) / 2) * trackOf2[g]
   }
 
   // ── 走线 ──
@@ -316,10 +349,10 @@ export function layoutRows(view: LevelView, tiers: LayoutTiers | null, opts: Lay
     ...pts.map(p => ({ x1: p.x - FRAME_EDGE_PAD, y1: p.y - FRAME_EDGE_PAD, x2: p.x + FRAME_EDGE_PAD, y2: p.y + FRAME_EDGE_PAD })),
   ]
   const x1 = boxes.length ? Math.min(...boxes.map(b => b.x1)) : 0
-  const y1 = boxes.length ? Math.min(...boxes.map(b => b.y1)) : 0
-  // 框标题写在框内左上（原型 1、12a 号）：上沿多留一条标题带
+  // 框标题写在框内左上（原型 1、12a 号）：上沿多留一条标题带；审核 G11：最上面的是线（第一排之上的轨道）时，标题带整个让在线的上方
+  const top = Math.min(...[...nodes.values()].map(b => b.y - FRAME_PAD - FRAME_TITLE), ...pts.map(p => p.y - FRAME_EDGE_PAD - TITLE_CLEAR))
   const parentFrame = boxes.length
-    ? { x: x1, y: y1 - FRAME_TITLE, w: Math.max(...boxes.map(b => b.x2)) - x1, h: Math.max(...boxes.map(b => b.y2)) - y1 + FRAME_TITLE }
+    ? { x: x1, y: top, w: Math.max(...boxes.map(b => b.x2)) - x1, h: Math.max(...boxes.map(b => b.y2)) - top }
     : { x: 0, y: 0, w: NODE_SIZE.module.w, h: NODE_SIZE.module.h }
   const shelved = placeShelf(view.shelf ?? [], nodes, parentFrame)
   const rimmed = placeRims(view, nodes, shelved.frame)

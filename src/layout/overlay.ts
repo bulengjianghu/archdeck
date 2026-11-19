@@ -6,10 +6,21 @@
  *   分层总览里带是容器：两端所在的带不挡线，别的带与各带的文字区是障碍；连到带的线落在带边上。
  */
 import type { EdgeRoute, Point, PositionedView } from './geometry'
-import { PARALLEL_GAP, LABEL_SLOT } from './routes'
+import { LABEL_SLOT, PARALLEL_GAP, compassOf, sideToward, type Compass } from './routes'
 import { ARRIVE, BusyLines, allocateTracks, clampStub, detour, frameLines, placeLabelBoxes, type PortAt } from './routing'
 import { bandTextBoxes, isRootBands } from './layered'
 import { tierTextBoxes } from './tiers'
+import { frameTitleBox } from './frame'
+
+/** 框外元素朝框的一侧（上层芯片底边、下层芯片顶边、同层芯片左边、参与者右边；压框线的边界角色朝框内） */
+const FACE: Partial<Record<Compass, 'top' | 'bottom' | 'left' | 'right'>> = {
+  top: 'bottom',
+  bottom: 'top',
+  right: 'left',
+  left: 'right',
+  'rim-top': 'bottom',
+  'rim-left': 'right',
+}
 
 export interface OverlayLink {
   id: string
@@ -39,10 +50,10 @@ function sidesOf(a: Rect, b: Rect, boxes: readonly Rect[]): [Side, Side] {
   return b.x + b.w / 2 >= a.x + a.w / 2 ? ['right', 'left'] : ['left', 'right']
 }
 
-/** 端口：沿这一侧按序号错开 PARALLEL_GAP（放不下时等分压缩） */
+/** 端口：沿这一侧按序号错开 16（G-02：依赖线的箭头 9 px 宽 + 留白；放不下时等分压缩） */
 function portAt(box: Rect, side: Side, slot: { i: number; n: number }, stub: number): PortAt {
   const len = side === 'top' || side === 'bottom' ? box.w : box.h
-  const step = Math.min(PARALLEL_GAP, (len - 16) / Math.max(1, slot.n - 1))
+  const step = Math.min(16, (len - 16) / Math.max(1, slot.n - 1))
   const off = (slot.i - (slot.n - 1) / 2) * step
   const cx = box.x + box.w / 2
   const cy = box.y + box.h / 2
@@ -70,6 +81,8 @@ export function routeOverlay(positioned: PositionedView, links: readonly Overlay
       return box ? bandTextBoxes(box, !!(b.shelf?.length || b.hiddenCount), isRootBands(pv.view)) : []
     }),
     ...tierTextBoxes(pv.tiers),
+    // 审核 G11：线不压框标题
+    ...(frameTitleBox(pv) ? [frameTitleBox(pv)!] : []),
   ]
   // 带是容器，不是障碍（连到带的线落在带边上；穿过别的带由层间空隙走）
   const boxes = [...pv.nodes].filter(([id]) => !bands.has(id)).map(([, b]) => b)
@@ -83,8 +96,33 @@ export function routeOverlay(positioned: PositionedView, links: readonly Overlay
     const b = pv.nodes.get(id)!
     return { x: b.x + b.w / 2, y: b.y + b.h / 2 }
   }
+  const viewNode = new Map(pv.view.nodes.map(n => [n.id, n]))
+  const compassAt = (id: string): Compass => (viewNode.get(id) ? compassOf(viewNode.get(id)!) : 'inner')
+  // 框内那端朝芯片；朝左右而同一排里挡着别的块时改走上下边（芯片中心在上方走顶边，否则走底边），由行间空隙绕出去
+  const innerSide = (id: string, chip: string, c: Compass): Side => {
+    const want = sideToward(c) as Side
+    if (want !== 'left' && want !== 'right') return want
+    const a = pv.nodes.get(id)!
+    const b = pv.nodes.get(chip)!
+    const blocked = boxes.some(
+      o =>
+        o !== a &&
+        o !== b &&
+        o.y < a.y + a.h &&
+        a.y < o.y + o.h &&
+        (want === 'right' ? o.x >= a.x + a.w - 0.5 && o.x < b.x : o.x + o.w <= a.x + 0.5 && o.x + o.w > b.x + b.w),
+    )
+    if (!blocked) return want
+    return b.y + b.h / 2 < a.y + a.h / 2 - 0.5 ? 'top' : 'bottom'
+  }
   for (const l of list) {
-    const s = sidesOf(pv.nodes.get(l.from)!, pv.nodes.get(l.to)!, boxes)
+    // L58（审核 G12）：恰好一端是框外芯片或参与者时按方位——芯片那端用朝框的一侧，框内那端朝芯片；两端都在框内、或两端都在框外（芯片到芯片）时按相对位置
+    const ca = compassAt(l.from)
+    const cb = compassAt(l.to)
+    const s: [Side, Side] =
+      (ca !== 'inner') !== (cb !== 'inner')
+        ? [ca !== 'inner' ? (FACE[ca] ?? 'bottom') : innerSide(l.from, l.to, cb), cb !== 'inner' ? (FACE[cb] ?? 'top') : innerSide(l.to, l.from, ca)]
+        : sidesOf(pv.nodes.get(l.from)!, pv.nodes.get(l.to)!, boxes)
     sideOf.set(l.id, s)
     for (const [node, side, other, end] of [
       [l.from, s[0], l.to, 'out'],
@@ -102,13 +140,20 @@ export function routeOverlay(positioned: PositionedView, links: readonly Overlay
     sorted.forEach((x, i) => slot.set(x.id, { i, n: sorted.length }))
   }
 
+  // 带内的块连左右两侧的芯片、从上下边出时，短桩伸出所在的带到带间空隙（带两端的文字区占满带高，横段只能在带外走）
+  const outStub = (id: string, side: Side, other: Compass, stub: number): number => {
+    const band = pv.nodes.get(layerOf.get(id) ?? '')
+    const box = pv.nodes.get(id)!
+    if (!band || !bands.has(layerOf.get(id)!) || (side !== 'top' && side !== 'bottom') || !['left', 'right', 'rim-left'].includes(other)) return stub
+    return Math.max(stub, side === 'top' ? box.y - band.y + 12 : band.y + band.h + 12 - box.y - box.h)
+  }
   const fixed = [...pv.edges].map(([id, r]) => ({ id, points: r.points }))
   const busy = new BusyLines()
   for (const l of fixed) busy.add(l.points)
   const base = list.map(l => {
     const [sa, sb] = sideOf.get(l.id)!
-    const from = clampStub(portAt(pv.nodes.get(l.from)!, sa, slot.get(`${l.id}:out`)!, 14), boxes)
-    const to = clampStub(portAt(pv.nodes.get(l.to)!, sb, slot.get(`${l.id}:in`)!, ARRIVE), boxes)
+    const from = clampStub(portAt(pv.nodes.get(l.from)!, sa, slot.get(`${l.id}:out`)!, outStub(l.from, sa, compassAt(l.to), 14)), boxes)
+    const to = clampStub(portAt(pv.nodes.get(l.to)!, sb, slot.get(`${l.id}:in`)!, outStub(l.to, sb, compassAt(l.from), ARRIVE)), boxes)
     const others = obstacles.filter(o => o !== pv.nodes.get(l.from) && o !== pv.nodes.get(l.to))
     // 分层总览：两端所在的带以外，别的带也是障碍（不穿过中间的带）
     const home = new Set([l.from, l.to].flatMap(id => [id, layerOf.get(id) ?? id]))

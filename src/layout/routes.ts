@@ -2,8 +2,9 @@
  * 手工走线与边界：参与者排布与曲线（A7）、边的标签与线宽档、平行边错开（L10），边界边的判定（L4）。
  */
 import { MECHANISMS, type LevelView, type ViewEdge } from '@/model'
-import { NODE_SIZE, type Box, type EdgeRoute, type Point, type PositionedView } from './geometry'
+import { NODE_SIZE, sizeOf, type Box, type EdgeRoute, type Point, type PositionedView } from './geometry'
 import { tierTextBoxes } from './tiers'
+import { frameTitleBox } from './frame'
 import { composePill, pillWidth, type TagPart } from './labels'
 import { ARRIVE, BusyLines, allocateTracks, clampStub, detour, frameLines, placeLabelBoxes, type PortAt } from './routing'
 
@@ -243,13 +244,19 @@ export function placeOutside(view: LevelView, nodes: Map<string, Box>, parentFra
   if (!bs.length && !hasActors(view)) return undefined
   let frame = parentFrame
   if (bs.length) {
-    const { w, h } = NODE_SIZE.boundary
+    const { h } = NODE_SIZE.boundary
+    // 审核 I1：芯片宽随名字（最少 NODE_SIZE.boundary.w，封顶 180）
+    const wOf = (n: (typeof bs)[number]) => sizeOf(n).w
     const gap = 10
     let hull = parentFrame
     const row = (list: typeof bs, y: number) => {
-      const rowW = list.length * w + (list.length - 1) * gap
+      const rowW = list.reduce((n, b) => n + wOf(b), 0) + Math.max(0, list.length - 1) * gap
       const x0 = parentFrame.x + parentFrame.w / 2 - rowW / 2
-      list.forEach((n, i) => nodes.set(n.id, { x: x0 + i * (w + gap), y, w, h }))
+      let x = x0
+      for (const n of list) {
+        nodes.set(n.id, { x, y, w: wOf(n), h })
+        x += wOf(n) + gap
+      }
       if (list.length) hull = union(hull, { x: x0, y, w: rowW, h })
     }
     row(
@@ -265,8 +272,8 @@ export function placeOutside(view: LevelView, nodes: Map<string, Box>, parentFra
       const colH = right.length * h + (right.length - 1) * gap
       const x = parentFrame.x + parentFrame.w + SIDE_GAP
       const y0 = parentFrame.y + parentFrame.h / 2 - colH / 2
-      right.forEach((n, i) => nodes.set(n.id, { x, y: y0 + i * (h + gap), w, h }))
-      hull = union(hull, { x, y: y0, w, h: colH })
+      right.forEach((n, i) => nodes.set(n.id, { x, y: y0 + i * (h + gap), w: wOf(n), h }))
+      hull = union(hull, { x, y: y0, w: Math.max(...right.map(wOf)), h: colH })
     }
     frame = expand(hull, SYSTEM_PAD)
   }
@@ -424,7 +431,9 @@ export function outsideRoutes(
   })
   // L32：elk 排好的内部边只占不动，分轨时避开它们、框线与节点
   // L30：层带的层号、环组框的环编号也是障碍
-  const texts = tierTextBoxes(pv.tiers)
+  // 审核 G11：框标题也是障碍（线不压框标题）
+  const title = frameTitleBox(pv)
+  const texts = [...tierTextBoxes(pv.tiers), ...(title ? [title] : [])]
   const tracks = allocateTracks(base, PARALLEL_GAP, {
     fixed: [...fixed, ...frameLines([pv.parentFrame, pv.frame])],
     obstacles: [...pv.nodes.values(), ...texts],
@@ -541,7 +550,8 @@ function outsideRoute(pv: PositionedView, e: ViewEdge, group?: readonly ViewEdge
     const side = Math.abs(q.y - box.y) < 0.5 ? 'top' : Math.abs(q.y - box.y - box.h) < 0.5 ? 'bottom' : Math.abs(q.x - box.x) < 0.5 ? 'left' : 'right'
     return { ...portOnSide(box, side, { i: 0, n: 1 }, p.stub), lane: p.lane, x: q.x, y: q.y }
   }
-  const boxes = [...pv.nodes.values()]
+  const title = frameTitleBox(pv)
+  const boxes = [...pv.nodes.values(), ...(title ? [title] : [])]
   const from = across(
     at(outerPort(pv, e.from, a, compassOf(na), e.id, outside) ?? rimPort(a, b, compassOf(na), compassOf(nb), 'out', fs), `${e.id}#out`),
     a,

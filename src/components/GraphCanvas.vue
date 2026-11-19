@@ -509,9 +509,9 @@ const host = ref<HTMLElement | null>(null)
 let resize: ResizeObserver | null = null
 onMounted(() => {
   if (!host.value) return
-  desk.setCanvasWidth(host.value.clientWidth)
+  desk.setCanvasWidth(host.value.clientWidth, host.value.clientHeight)
   if (typeof ResizeObserver !== 'undefined') {
-    resize = new ResizeObserver(entries => desk.setCanvasWidth(entries[0].contentRect.width))
+    resize = new ResizeObserver(entries => desk.setCanvasWidth(entries[0].contentRect.width, entries[0].contentRect.height))
     resize.observe(host.value)
   }
 })

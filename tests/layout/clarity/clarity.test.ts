@@ -182,30 +182,33 @@ describe('L30 几何检查器', () => {
  * 对照态的场景与上限由线 G 新增（第二波），不改这里的数。
  */
 // 第二十六轮「密度」（线 A）：节点、带、芯片照原型收紧（76×32 等）后全部重定；新旧数与原因见 51-A-layout-report.md「密度」
+// 第二十六轮实现审核（线 A，86 / 85）：名字定宽、端口 16、根层聚合线在带右端、线不压框标题（框标题新算作障碍）、一跳线进芯片朝框的一侧后再重定；
+// 本轮基点 → 现在见 51-A-layout-report.md「实现审核」
 const CLAIM: Record<(typeof PROJECTS)[number], Counts> = {
-  'h5p-arch-desk': { overlap: 59, arrows: 1, crossNode: 45, labels: 15, hug: 37, onFrame: 0 },
-  h5player: { overlap: 111, arrows: 1, crossNode: 28, labels: 57, hug: 31, onFrame: 0 },
-  'media-web-player': { overlap: 69, arrows: 2, crossNode: 47, labels: 23, hug: 19, onFrame: 0 },
+  'h5p-arch-desk': { overlap: 48, arrows: 0, crossNode: 36, labels: 11, hug: 22, onFrame: 0 },
+  h5player: { overlap: 102, arrows: 1, crossNode: 16, labels: 42, hug: 21, onFrame: 0 },
+  'media-web-player': { overlap: 73, arrows: 1, crossNode: 39, labels: 19, hug: 12, onFrame: 0 },
 }
 const CLAIM_BARE: Record<(typeof PROJECTS)[number], Counts> = {
-  'h5p-arch-desk': { overlap: 56, arrows: 1, crossNode: 43, labels: 15, hug: 34, onFrame: 0 },
-  h5player: { overlap: 92, arrows: 0, crossNode: 19, labels: 40, hug: 19, onFrame: 0 },
-  'media-web-player': { overlap: 67, arrows: 2, crossNode: 34, labels: 20, hug: 5, onFrame: 0 },
+  'h5p-arch-desk': { overlap: 47, arrows: 0, crossNode: 36, labels: 13, hug: 25, onFrame: 0 },
+  h5player: { overlap: 90, arrows: 0, crossNode: 13, labels: 29, hug: 15, onFrame: 0 },
+  'media-web-player': { overlap: 68, arrows: 1, crossNode: 28, labels: 16, hug: 5, onFrame: 0 },
 }
 const FACT: Record<(typeof PROJECTS)[number], Counts> = {
-  'h5p-arch-desk': { overlap: 4, arrows: 0, crossNode: 1, labels: 1, hug: 4, onFrame: 0 },
-  h5player: { overlap: 21, arrows: 0, crossNode: 5, labels: 17, hug: 5, onFrame: 0 },
-  'media-web-player': { overlap: 4, arrows: 0, crossNode: 2, labels: 2, hug: 4, onFrame: 0 },
+  'h5p-arch-desk': { overlap: 1, arrows: 0, crossNode: 2, labels: 1, hug: 3, onFrame: 0 },
+  h5player: { overlap: 13, arrows: 0, crossNode: 7, labels: 10, hug: 4, onFrame: 0 },
+  'media-web-player': { overlap: 1, arrows: 0, crossNode: 0, labels: 4, hug: 2, onFrame: 0 },
 }
 
 /**
  * 线 G（ADR-0087）只新增的一组：对照态静息的常显线（canvas/contrast.ts 的同一份线集合；交互线换成对照的标签文字，框外只画有新违规的，
  * 同方向没有交互的依赖差异线另行走线，标签压到别的标签或节点时沿线滑开）。录于 2026-11-19（round26/g，A 的密度合入后 0c0e314d 上重定），不改上面 A 定的数；h5player Infrastructure（最密一层）标签 0 处互压。对照态差异线照写机制字样（L35，2026-11-20）后 h5player、media 标签互压各 +1（13 → 14、2 → 3），Infrastructure 仍为 0。
+ * 第二十六轮实现审核（线 A）后再重定，全部只降（24/0/1/1/29 → 21/0/0/1/17 等；见 51「实现审核」）。
  */
 const CONTRAST: Record<(typeof PROJECTS)[number], Counts> = {
-  'h5p-arch-desk': { overlap: 24, arrows: 0, crossNode: 1, labels: 1, hug: 29, onFrame: 0 },
-  h5player: { overlap: 9, arrows: 0, crossNode: 2, labels: 14, hug: 13, onFrame: 0 },
-  'media-web-player': { overlap: 8, arrows: 0, crossNode: 7, labels: 3, hug: 4, onFrame: 0 },
+  'h5p-arch-desk': { overlap: 21, arrows: 0, crossNode: 0, labels: 1, hug: 17, onFrame: 0 },
+  h5player: { overlap: 2, arrows: 0, crossNode: 2, labels: 11, hug: 0, onFrame: 0 },
+  'media-web-player': { overlap: 4, arrows: 0, crossNode: 2, labels: 1, hug: 0, onFrame: 0 },
 }
 
 describe('L30、L54 计数回归（冻结的夹具，只降不升）', () => {

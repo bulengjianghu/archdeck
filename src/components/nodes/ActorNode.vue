@@ -9,14 +9,18 @@ const ICON = { user: '👤', system: '⇄', time: '⏱' } as const
 </script>
 
 <template>
-  <div class="actor-node" :class="{ selected: data.selected, dim: data.dim, [`kind-${data.actorKind}`]: true }">
+  <!-- 原型 13、14 号：「参与者 · 入 11」——量感写在第二行，种类（用户 / 外部系统 / 时间）在悬停与图标（审核 I1） -->
+  <div
+    class="actor-node"
+    :class="{ selected: data.selected, dim: data.dim, [`kind-${data.actorKind}`]: true }"
+    :title="`${data.name}（外部参与者 · ${ACTOR_KIND_LABELS[data.actorKind ?? 'system']}）`"
+  >
     <Handles />
     <span class="icon">{{ ICON[data.actorKind ?? 'system'] }}</span>
     <div class="text">
       <div class="name">{{ data.name }}</div>
       <div class="kind">
-        参与者 · {{ ACTOR_KIND_LABELS[data.actorKind ?? 'system']
-        }}<template v-if="data.chip && chipCounts(data.chip)">
+        参与者<template v-if="data.chip && chipCounts(data.chip)">
           · <b data-testid="actor-counts">{{ chipCounts(data.chip) }}</b></template
         >
       </div>
