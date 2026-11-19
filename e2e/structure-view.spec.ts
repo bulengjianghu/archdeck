@@ -21,7 +21,7 @@ async function boxes(page: Page) {
 
 const depEdges = (page: Page) => page.locator('.vue-flow__edge-dep')
 const routeEdges = (page: Page) => page.locator('.vue-flow__edge-route')
-const seg = (page: Page, mode: 'structure' | 'interaction') => page.locator(`.viewpoint [data-mode="${mode}"]`)
+const seg = (page: Page, mode: 'structure' | 'interaction') => page.locator(`.lens [data-lens="${mode === 'structure' ? 'fact' : 'claim'}"]`)
 
 test('V17、V12：页头三态「线：主张 ｜ 对照 ｜ 事实」单击切到事实态，URL 写 v=f；节点一个不动，交互边换成结构边', async ({ page }) => {
   await openDesk(page, '/p/h5player?level=infra')
@@ -30,6 +30,7 @@ test('V17、V12：页头三态「线：主张 ｜ 对照 ｜ 事实」单击切�
   await expect(seg(page, 'structure')).toHaveAttribute('title', '事实：只画代码依赖（虚线）')
   await expect(seg(page, 'interaction')).toHaveAttribute('title', '主张：只画描述里的交互（实线）')
   await expect(routeEdges(page).first()).toBeAttached()
+  await waitSettled(page)
   const before = await boxes(page)
 
   await seg(page, 'structure').click()
@@ -38,35 +39,13 @@ test('V17、V12：页头三态「线：主张 ｜ 对照 ｜ 事实」单击切�
   await expect(depEdges(page).first()).toBeAttached()
   await expect(routeEdges(page)).toHaveCount(0)
   expect(await boxes(page)).toEqual(before)
-  // L17：节点标「入 Ca · 出 Ce」
-  await expect(graphNode(page, 'infra.framework').getByTestId('node-metrics')).toHaveText(/入 \d+ · 出 \d+/)
+  // L17 修订（ADR-0086）：节点上不再写「入 · 出」
+  await expect(graphNode(page, 'infra.framework').getByTestId('node-metrics')).toHaveCount(0)
 
   await seg(page, 'interaction').click()
   expect(query(page).get('v')).toBeNull()
   await expect(depEdges(page)).toHaveCount(0)
   expect(await boxes(page)).toEqual(before)
-})
-
-test('L15：只引类型的依赖边缺省收起、画布角计数；单击计数画出（边界节点的照 L4 聚焦才画），边数随之增加', async ({ page }) => {
-  await openDesk(page, '/p/h5player?level=domain&v=s')
-  await openPanel(page) // 抽屉缺省收起（第二十轮 §4）
-  // 画布角多了「环内 N 条已收起」（L42），收起图例（与计数按钮同一列，L48）
-  await collapseDisplay(page)
-  const count = page.getByTestId('type-only-corner')
-  await expect(count).toHaveText(/只引类型 \d+ 条已收起/)
-  const hidden = Number((await count.textContent())!.match(/(\d+) 条/)![1])
-  await expect(depEdges(page).first()).toBeAttached()
-  const before = await depEdges(page).count()
-  // 只引类型而向上（依赖违背算出的层）的是例外，照画（K23、L42）
-  const typeRest = '.dep-edge[data-tier="type"]:not([data-exception])'
-  expect(await page.locator(typeRest).count()).toBe(0)
-  await count.click()
-  await expect(count).toHaveCount(0)
-  // 计数是本层全部只引类型的依赖边；其中边界节点、共用件的边照 L4、O13 只在聚焦一端时画
-  await expect(page.locator(typeRest).first()).toBeAttached()
-  const shown = await page.locator(typeRest).count()
-  expect(shown).toBeLessThanOrEqual(hidden)
-  await expect(depEdges(page)).toHaveCount(before + shown)
 })
 
 test('L21：一对节点一条束（同方向不重复），形态混合的束标「×N 元素」', async ({ page }) => {
@@ -111,12 +90,11 @@ test('B1、B4：只看交互使用、只看未解释两个开关按项目记本�
   await page.evaluate(() => localStorage.removeItem('h5p-arch-desk:structure-prefs:h5player'))
 })
 
-test('B2：一端是边界节点的束跨界折叠——节点标「界外 入 N · 出 M」，悬停另一端（边界节点）时画出', async ({ page }) => {
+test('B2：一端是边界节点的束静息不画（「界外」记号随减负撤掉，量感在芯片的入 · 出，ADR-0086），悬停另一端（边界节点）时画出', async ({ page }) => {
   await openDesk(page, '/p/h5player?level=infra&v=s')
   await openPanel(page) // 抽屉缺省收起（第二十轮 §4）
-  const mark = page.getByTestId('cross-fold').first()
-  await expect(mark).toHaveText(/界外 (入 \d+|出 \d+)/)
-  await expect(mark).toHaveAttribute('title', /跨界折叠/)
+  await expect(page.getByTestId('cross-fold')).toHaveCount(0)
+  await expect(depEdges(page).first()).toBeAttached()
   const before = await depEdges(page).count()
   await graphNode(page, 'boundary:domain').hover({ force: true })
   await expect.poll(() => depEdges(page).count()).toBeGreaterThan(before)
@@ -137,93 +115,6 @@ test('K10、B3：单击束选中这对节点的代码依赖（sel=d:），它高
   // T2-7：选中束只聚焦与高亮，不展开被依赖方、不重排
   await expect(graphNode(page, to).getByTestId('surface-marks')).toHaveCount(0)
   await expect(page.locator('.vue-flow__edge-dep[data-id^="el:"]')).toHaveCount(0)
-})
-
-test('C6、L20（ADR-0036）：节点角标「表面 W」；选中模块展开表面——入边一侧一排端口点、束散开为元素级边，节点与视口不动，取消选中收起', async ({ page }) => {
-  await openDesk(page, '/p/h5player?level=infra&v=s')
-  await openPanel(page) // 抽屉缺省收起（第二十轮 §4）
-  // 展开的图例叠在画布右上，分层后 infra.framework 落在它下面
-  await collapseDisplay(page)
-  // 先预热——选中一次、等布局稳定（选中不改变区域宽度，I3），之后「选中不动视口」量的是同一几何
-  await graphNode(page, 'infra.framework').click()
-  await waitSettled(page)
-  await expect(graphNode(page, 'infra.framework').getByTestId('node-surface-w')).toHaveText(/表面 \d+/)
-  const boxes = () =>
-    page.locator('.vue-flow__node-module, .vue-flow__node-core').evaluateAll(els =>
-      els.map(n => [
-        n.getAttribute('data-id'),
-        n
-          .getAttribute('style')
-          ?.match(/translate\([^)]*\)|width: [\d.]+px|height: [\d.]+px/g)
-          ?.join(' '),
-      ]),
-    )
-  const before = await boxes()
-  const viewport = () => page.locator('.vue-flow__transformationpane').getAttribute('style')
-  const vp = await viewport()
-  await graphNode(page, 'infra.framework').click()
-  const marks = graphNode(page, 'infra.framework').getByTestId('surface-marks').locator('.dot')
-  await expect(marks.first()).toBeAttached()
-  expect(await marks.count()).toBeLessThanOrEqual(16)
-  // 点不写名字、不写组名；封顶外收进「+N」
-  expect((await marks.allInnerTexts()).every(t => t === '')).toBe(true)
-  await expect(graphNode(page, 'infra.framework').getByTestId('surface-more')).toHaveText(/^\+\d+$/)
-  await expect(page.locator('.vue-flow__edge-dep[data-id^="el:"]').first()).toBeAttached()
-  await expect(marks.first()).toHaveAttribute('aria-label', /扇入 \d+/)
-  await expect(graphNode(page, 'infra.framework').getByTestId('surface-group')).toHaveCount(0)
-  // L20②：全部节点的位置与尺寸不变，视口不动
-  await expect.poll(boxes).toEqual(before)
-  expect(await viewport()).toBe(vp)
-  // 返工：到点的线有箭头 marker
-  const toDots = page.locator('.vue-flow__edge-dep[data-id^="el:"]:not([data-id$="#rest"]) path.vue-flow__edge-path')
-  expect(await toDots.count()).toBeGreaterThan(0)
-  expect(await toDots.evaluateAll(ps => ps.filter(p => !p.getAttribute('marker-end')).length)).toBe(0)
-  // T2-4、C9：单击点直接定位到面板「表面」一节的该元素
-  const name = (await marks.first().getAttribute('data-element'))!
-  // LY-13：「表面」清单在核对卡（核对标签）
-  await openCheckList(page)
-  await marks.first().click()
-  await expect(page.locator(`li.element[data-element="${name}"]`)).toHaveClass(/flash/)
-  // L20④：悬停点——落在它上的边高亮（衬边），面板「表面」一节同一行同亮
-  await page.mouse.move(0, 0)
-  await marks.first().hover()
-  // 返工：悬停点一定出现提示框（指针下就是这个点，不被扇出线盖住）
-  await expect(page.getByTestId('surface-tip')).toBeVisible()
-  await expect(page.getByTestId('surface-tip')).toContainText(name)
-  await expect(page.getByTestId('surface-tip')).toContainText(/扇入 \d+/)
-  await expect(page.locator(`li.element[data-element="${name}"]`)).toHaveClass(/hot/)
-  await expect(page.locator('.vue-flow__edge-dep[data-id^="el:"] path.edge-hover-casing').first()).toBeAttached()
-  await page.locator('.vue-flow__pane').click({ position: { x: 5, y: 5 } })
-  await expect(graphNode(page, 'infra.framework').getByTestId('surface-marks')).toHaveCount(0)
-  await expect(page.locator('.vue-flow__edge-dep[data-id^="el:"]')).toHaveCount(0)
-  expect(await boxes()).toEqual(before)
-})
-
-test('L20②（ADR-0036）：选中 A 再换选中 B，节点 bbox 不变', async ({ page }) => {
-  // sketch-editor2 之后 h5p-arch-desk 的视图状态层声明了「外壳 / 纯核心」，DeskState 画成层带、跨层束收成角标；改用 h5player 未分层的基础设施层
-  await openDesk(page, '/p/h5player?level=infra&v=s&sel=m:infra.framework')
-  await openPanel(page) // 抽屉缺省收起（第二十轮 §4）
-  await expect(page.locator('[data-testid="surface-marks"]').first()).toBeAttached()
-  const boxes = () =>
-    page.locator('.vue-flow__node-module, .vue-flow__node-core').evaluateAll(els =>
-      els.map(n => [
-        n.getAttribute('data-id'),
-        n
-          .getAttribute('style')
-          ?.match(/translate\([^)]*\)|width: [\d.]+px|height: [\d.]+px/g)
-          ?.join(' '),
-      ]),
-    )
-  const a = await boxes()
-  const other = (await page.locator('.vue-flow__node-module').evaluateAll(els => els.map(n => n.getAttribute('data-id')!))).find(
-    id => id !== 'infra.framework',
-  )!
-  // 按依赖分层（L28）后节点可能落在右上角的图例之下：先收起面板再点
-  const display = page.locator('.display .head-btn[aria-expanded="true"]')
-  if (await display.isVisible()) await display.click()
-  await graphNode(page, other).click()
-  expect(query(page).get('sel')).toBe(`m:${other}`)
-  await expect.poll(boxes).toEqual(a)
 })
 
 test('K15、K15b：结构视角选中模块后在面板查询影响面，按距离标在节点上，闭包外变淡', async ({ page }) => {
@@ -298,42 +189,4 @@ test('§6.22、L16（ADR-0035）：结构视角的依赖全部虚线，形态只
   await expect(endPath('implements')).toHaveAttribute('d', /^M0,0 L[\d.]+,-[\d.]+ L[\d.]+,0 L[\d.]+,[\d.]+ Z$/)
   await expect(endPath('implements')).toHaveAttribute('fill', 'var(--surface)')
   if (await page.locator('g.dep-edge[data-kind="subclass"]').count()) await expect(endPath('subclass')).toHaveAttribute('d', /^M[\d.]+,0 L0,/)
-})
-
-test('L20②（ADR-0036 返工）：同一束散开到几个点，分叉后的线两两没有重合线段、都带箭头', async ({ page }) => {
-  // sketch-editor2 之后 h5p-arch-desk 的视图状态层分层、DeskState → 状态规则成了跨层束（角标）；改用 h5player 基础设施层里启动 → 框架的一束
-  await openDesk(page, '/p/h5player?level=infra&v=s&sel=m:infra.framework')
-  await openPanel(page) // 抽屉缺省收起（第二十轮 §4）
-  const lines = page.locator('.vue-flow__edge-dep[data-id^="el:infra.bootstrap->infra.framework:"]')
-  await expect(lines.first()).toBeAttached()
-  const all = await lines.evaluateAll(gs =>
-    gs.map(g => {
-      const p = g.querySelector('path.vue-flow__edge-path')!
-      const pts: { x: number; y: number }[] = []
-      for (const m of (p.getAttribute('d') ?? '').matchAll(/([MLQ])([^MLQa]*)/g)) {
-        const v = m[2]
-          .trim()
-          .split(/[\s,]+/)
-          .map(Number)
-        if (m[1] === 'Q') pts.push({ x: v[0], y: v[1] }, { x: v[2], y: v[3] })
-        else pts.push({ x: v[0], y: v[1] })
-      }
-      return { marker: p.getAttribute('marker-end'), pts }
-    }),
-  )
-  expect(all.length).toBeGreaterThan(1)
-  expect(all.every(l => l.marker)).toBe(true)
-  // 分叉后：每条线的最后三个点（分叉点 → 点上方 → 点的边缘）
-  const segs = all.flatMap((l, i) => {
-    const b = l.pts.slice(-3)
-    return b.slice(1).map((q, k) => ({ i, a: b[k], b: q }))
-  })
-  const overlap = (u: (typeof segs)[number], v: (typeof segs)[number]) => {
-    const h = Math.abs(u.a.y - u.b.y) < 0.5 && Math.abs(v.a.y - v.b.y) < 0.5 && Math.abs(u.a.y - v.a.y) < 1
-    const w = Math.abs(u.a.x - u.b.x) < 0.5 && Math.abs(v.a.x - v.b.x) < 0.5 && Math.abs(u.a.x - v.a.x) < 1
-    if (!h && !w) return 0
-    const [p1, p2, q1, q2] = h ? [u.a.x, u.b.x, v.a.x, v.b.x] : [u.a.y, u.b.y, v.a.y, v.b.y]
-    return Math.min(Math.max(p1, p2), Math.max(q1, q2)) - Math.max(Math.min(p1, p2), Math.min(q1, q2))
-  }
-  for (const u of segs) for (const v of segs) if (u.i < v.i) expect(overlap(u, v)).toBeLessThanOrEqual(2)
 })

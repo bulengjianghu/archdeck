@@ -51,7 +51,7 @@ for (const project of ['h5p-arch-desk', 'h5player', 'media-web-player']) {
   }
 }
 
-test('G14 行为（h5p-arch-desk）：回放中不列「线型」行；脚注三视角都列选中与变淡；结构视角「表面 W」随角标出现在脚注', async ({ page }) => {
+test('G14 行为（h5p-arch-desk）：回放中不列「线型」行；脚注三视角都列选中与变淡；事实态不再列「表面 W」', async ({ page }) => {
   // 回放中：没有 K9 叠加（lf 为 null）→ 线型行不列；选中与变淡在脚注常列
   await openDesk(page, '/p/h5p-arch-desk?sc=sc.open-and-play')
   const panel = page.locator('.display')
@@ -63,9 +63,9 @@ test('G14 行为（h5p-arch-desk）：回放中不列「线型」行；脚注三
   await expect(foot).toContainText('选中：强调色窄晕')
   await expect(foot).toContainText('变淡：不在焦点内的节点与线降低不透明度')
   await expect(foot).not.toContainText('虚线 = 依赖')
-  // 结构视角：代码事实就绪后，「表面 W」行随本层角标出现在脚注（h5p 根层有带 W 的节点）
-  await openDesk(page, '/p/h5p-arch-desk?v=s')
+  // 事实态：节点上的「表面 W」随减负撤掉（ADR-0086），脚注不再列
+  await openDesk(page, '/p/h5p-arch-desk?v=f')
   await waitSettled(page)
   await legendRows(page, '结构')
-  await expect(panel.locator('[aria-label="临时可见的记号"]')).toContainText('表面 W')
+  await expect(panel.locator('[aria-label="临时可见的记号"]')).not.toContainText('表面 W')
 })

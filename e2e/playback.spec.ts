@@ -5,7 +5,8 @@
 import { expect, test } from '@playwright/test'
 import { activeTab, openDesk, openFilters, query, sidebar, sidePage, viewTab, views, waitSettled } from './helpers'
 
-const seg = (page: import('@playwright/test').Page, mode: 'structure' | 'interaction') => page.locator(`[data-head="canvas"] [data-mode="${mode}"]`)
+const seg = (page: import('@playwright/test').Page, mode: 'structure' | 'interaction') =>
+  page.locator(`[data-head="canvas"] [data-lens="${mode === 'structure' ? 'fact' : 'claim'}"]`)
 const chip = (page: import('@playwright/test').Page) => page.locator('[data-scene-chip]')
 const position = (page: import('@playwright/test').Page) => page.locator('[data-head="views"] .id')
 

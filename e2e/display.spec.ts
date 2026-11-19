@@ -72,23 +72,20 @@ test('回放：交互关系显示方式在「显示 ▾」里，结构类开关�
   await expect(legend).toContainText('当前步骤（沿消息方向流动）')
 })
 
-test('结构视角（L19、L21、L45、L49）：「只引类型」档行即开关、带收起条数；只看交互使用 / 只看未解释 / 总是展开表面在「显示 ▾」', async ({ page }) => {
+test('事实态（L19、L21、L45、L49）：「只引类型」档行即开关、带收起条数；只看交互使用 / 只看未解释在「显示 ▾」', async ({ page }) => {
   await openDesk(page, '/p/h5p-arch-desk?v=s')
   await expandLegend(page)
   const legend = legendOf(page)
   // ADR-0058：按视觉通道分节（线 / 节点 / 指标 / 叠加 / 临时可见），不再有可折叠的组
   await expect(legend.locator('.body > [aria-label="线"]')).toBeVisible()
-  await expect(legend.locator('.body > [aria-label="指标"]')).toBeVisible()
+  // 「指标」一节只在「显示」里打开不稳定度色条时出现（ADR-0086）
+  await expect(legend.locator('.body > [aria-label="指标"]')).toHaveCount(0)
   await expect(legend.locator('.group-btn')).toHaveCount(0)
   for (const t of ['= 空心三角，在基类一端', '= 实心菱形，在组装者一端', '= 空心菱形 ◇', '= 开口箭头，指向被依赖方']) await expect(legend).toContainText(t)
-  // 束的概念在帮助；表面元素四类、+N、表面 W 是展开表面才出现的记号——在脚注
+  // 束的概念在帮助；表面点阵与「表面 W」随减负撤掉（ADR-0086），图例不再有这些行
   await expect(legend).not.toContainText('一对模块之间画一条束')
   await expect(legend.getByLabel('表面元素四类')).toHaveCount(0)
-  await legend.getByTestId('legend-temp').click()
-  await expect(legend.getByLabel('表面元素四类')).toContainText('端口')
-  await expect(legend).toContainText('表面 W')
-  await expect(legend).not.toContainText('越过入口')
-  await legend.getByTestId('legend-temp').click()
+  await expect(legend).not.toContainText('表面 W')
   await expect(legend.getByRole('switch', { name: '代码事实' })).toHaveCount(0)
   // 只引类型：缺省关、淡色常列（L47），带本层收起条数
   await expect(legend.getByRole('switch', { name: '只引类型' })).toHaveAttribute('aria-checked', 'false')
@@ -104,9 +101,8 @@ test('结构视角（L19、L21、L45、L49）：「只引类型」档行即开�
   await expect(unc).toContainText(/打开后收起已解释的束 \d+ 条/)
   await menu.getByRole('switch', { name: '只看未解释' }).check()
   await expect(unc).toContainText(/已解释的束 \d+ 条已收起/)
-  await menu.getByRole('switch', { name: '总是展开表面' }).check()
-  await expect(page.getByTestId('display-summary')).toHaveAttribute('data-summary', '只看交互使用 · 只看未解释 · 总是展开表面')
-  for (const name of ['只看交互使用', '只看未解释', '总是展开表面']) await menu.getByRole('switch', { name }).uncheck()
+  await expect(page.getByTestId('display-summary')).toHaveAttribute('data-summary', '只看交互使用 · 只看未解释')
+  for (const name of ['只看交互使用', '只看未解释']) await menu.getByRole('switch', { name }).uncheck()
   await page.keyboard.press('Escape')
   await expect(page.getByTestId('display-summary')).toHaveCount(0)
 
@@ -118,10 +114,10 @@ test('结构视角（L19、L21、L45、L49）：「只引类型」档行即开�
   await expect(typeRow).toContainText(/· \d+ 条已收起/)
   const n = (await typeRow.textContent())!.match(/(\d+) 条已收起/)![1]
   expect(Number(n)).toBeGreaterThan(0)
-  await expect(page.getByTestId('type-only-corner')).toBeVisible()
+  // 画布角的「只引类型 N 条已收起」随减负撤掉（ADR-0086，计数在图例行与矩阵）
+  await expect(page.getByTestId('type-only-corner')).toHaveCount(0)
   await typeRow.click()
   await expect(typeRow).toContainText(`· ${n} 条已显示`)
-  await expect(page.getByTestId('type-only-corner')).toHaveCount(0)
   await expect(page.getByTestId('display-summary')).toHaveAttribute('data-summary', '只引类型已显示')
   await typeRow.click()
   await expect(typeRow).toContainText(`· ${n} 条已收起`)

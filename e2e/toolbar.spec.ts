@@ -34,7 +34,7 @@ test('验收 6.44（LY-5，取代 6.42 第 1 条；V17 改写）：画布页头�
   const chip = page.locator('[data-scene-chip]')
   await expect(chip).toHaveClass(/\bon\b/)
   expect(await chip.getAttribute('title')).toContain('命令（play / pause / stop / seek')
-  await expect(head(page).locator('[data-mode="interaction"]')).toHaveClass(/\bon\b/)
+  await expect(head(page).locator('[data-lens="claim"]')).toHaveClass(/\bon\b/)
   await expect(chip.getByRole('button', { name: '退出场景' })).toBeVisible()
   // 页头放得下：视图区开关贴着画布列右沿，不被挤出
   const h = (await head(page).boundingBox())!
@@ -52,7 +52,7 @@ test('LY-5：「场景 ▾」下拉场景列表，选定即进入回放；✕ �
   await expect.poll(() => query(page).get('sc')).toBe('sc.open-and-play')
   await page.locator('[data-scene-chip]').getByRole('button', { name: '退出场景' }).click()
   await expect.poll(() => query(page).get('sc')).toBeNull()
-  await expect(head(page).locator('[data-mode="interaction"]')).toHaveClass(/\bon\b/)
+  await expect(head(page).locator('[data-lens="claim"]')).toHaveClass(/\bon\b/)
 })
 
 test('验收 6.42 第 2 条：项目菜单切版本（版本胶囊 × 回当前版本）、编辑骨架、新建设计、所有项目（TB-6、TB-9）', async ({ page }) => {
