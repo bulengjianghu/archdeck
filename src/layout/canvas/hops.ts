@@ -51,8 +51,51 @@ export function coreChipHops(index: ModelIndex, view: LevelView, focus: readonly
 /** 一跳的线（核心跨层边与到芯片的线）一起另行走正交线；走不出来的不在结果里 */
 export function hopRoutes(pv: PositionedView, edges: readonly ViewEdge[]): Map<string, EdgeRoute> {
   if (!edges.length) return new Map()
-  return routeOverlay(
-    pv,
-    edges.map(e => ({ id: e.id, from: e.from, to: e.to, weight: e.relationIds.length })),
+  return separateParallel(
+    routeOverlay(
+      pv,
+      edges.map(e => ({ id: e.id, from: e.from, to: e.to, weight: e.relationIds.length })),
+    ),
   )
+}
+
+/**
+ * 同一走廊里的几条一跳线分开轨道：两条线的中段（不含接到节点的首尾两段）共线且重叠时，后一条的这一段平移一个轨距（10 px），
+ * 相邻的两段跟着伸缩（正交折线平移一段仍是正交折线）。按 ID 次序处理，同样的输入同样的输出。
+ */
+export function separateParallel(routes: Map<string, EdgeRoute>, gap = 10): Map<string, EdgeRoute> {
+  const ids = [...routes.keys()].sort()
+  const placed: { a: number; b: number; at: number; vertical: boolean }[] = []
+  const out = new Map(routes)
+  for (const id of ids) {
+    const r = out.get(id)!
+    if (r.curve || r.points.length < 4) {
+      for (let i = 1; i < r.points.length; i++) placed.push(seg(r.points[i - 1], r.points[i]))
+      continue
+    }
+    const pts = r.points.map(p => ({ ...p }))
+    for (let i = 2; i < pts.length - 1; i++) {
+      // 中段：pts[i-1] → pts[i]（首段 0→1、末段 n-2→n-1 不动）
+      let s = seg(pts[i - 1], pts[i])
+      for (let k = 0; k < 4 && placed.some(o => o.vertical === s.vertical && Math.abs(o.at - s.at) < gap - 0.5 && o.a < s.b - 1 && s.a < o.b - 1); k++) {
+        const d = gap * (k % 2 === 0 ? 1 : -1) * (Math.floor(k / 2) + 1)
+        if (s.vertical) {
+          pts[i - 1].x += d
+          pts[i].x += d
+        } else {
+          pts[i - 1].y += d
+          pts[i].y += d
+        }
+        s = seg(pts[i - 1], pts[i])
+      }
+    }
+    for (let i = 1; i < pts.length; i++) placed.push(seg(pts[i - 1], pts[i]))
+    out.set(id, { ...r, points: pts, ...(r.label ? { label: undefined } : {}) })
+  }
+  return out
+}
+
+function seg(p: { x: number; y: number }, q: { x: number; y: number }) {
+  const vertical = Math.abs(p.x - q.x) < 0.5
+  return vertical ? { vertical, at: p.x, a: Math.min(p.y, q.y), b: Math.max(p.y, q.y) } : { vertical, at: p.y, a: Math.min(p.x, q.x), b: Math.max(p.x, q.x) }
 }

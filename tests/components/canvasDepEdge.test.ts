@@ -9,6 +9,8 @@ import { mount } from '@vue/test-utils'
 import DepEdge from '../../src/components/edges/DepEdge.vue'
 import {
   ALLOWED_COLOR,
+  DEP_ARROW,
+  DEP_WIDTH,
   DOTTED,
   EXCEPTION_COLOR,
   EXCEPTION_EXTRA,
@@ -20,7 +22,7 @@ import {
   umlDepth,
   umlPath,
 } from '../../src/components/edges/depStyle'
-import { DASHED, DOT_ARROW, WIDTH, arrowSize } from '../../src/components/edges/edgeStyle'
+import { DASHED, DOT_ARROW } from '../../src/components/edges/edgeStyle'
 import { DEFAULT_STRUCTURE_PREFS, resetStructurePrefs, useStructurePrefs } from '../../src/components/display/useDisplayPrefs'
 import { depWeight, violationLook, type DepEdgeLook, type RouteEdgeData } from '../../src/layout/canvas'
 
@@ -76,7 +78,7 @@ describe('L16 编码表', () => {
     for (const tier of ['invokes', 'value', 'type'] as const) expect(depColor({ kind: 'use', tier })).toBe(SKELETON_COLOR)
     expect(depColor({ kind: 'subclass' })).toBe(SKELETON_COLOR)
     expect(depColor({ kind: 'use', tier: 'value', exception: true })).toBe(EXCEPTION_COLOR)
-    expect(depStroke({ kind: 'use', weight: 1, exception: true }).strokeWidth).toBe(WIDTH[0] + EXCEPTION_EXTRA)
+    expect(depStroke({ kind: 'use', weight: 1, exception: true }).strokeWidth).toBe(DEP_WIDTH[0] + EXCEPTION_EXTRA)
     expect(depDash('use', 'type')).toBe(DOTTED)
     expect(depDash('use', 'value')).toBe(DASHED)
     expect(depColor({ kind: 'allowed' })).toBe(ALLOWED_COLOR)
@@ -84,9 +86,11 @@ describe('L16 编码表', () => {
     expect(depStroke({ kind: 'use', tier: 'type', dim: true }).opacity).toBeLessThan(1)
   })
 
-  it('线宽 = 聚合的模块依赖条数三档（与交互边同一套宽度）', () => {
+  it('线宽 = 聚合的模块依赖条数三档（ADR-0087：照原型 11 号比交互线细一档，1.8 / 2 / 2.2；例外加 0.4，至多 2.6）', () => {
     expect([1, 2, 4, 5, 9].map(depWeight)).toEqual([1, 2, 2, 3, 3])
-    expect(depStroke({ kind: 'use', weight: 3 }).strokeWidth).toBe(WIDTH[2])
+    expect(DEP_WIDTH).toEqual([1.8, 2, 2.2])
+    expect(depStroke({ kind: 'use', weight: 3 }).strokeWidth).toBe(DEP_WIDTH[2])
+    expect(depStroke({ kind: 'use', weight: 3, exception: true }).strokeWidth).toBeCloseTo(2.6)
   })
 
   it('违规状态投到三档红晕：新增与无基线、已知、已豁免', () => {
@@ -136,7 +140,7 @@ describe('DepEdge', () => {
     expect(main.attributes('style')).toContain('stroke-dasharray: 6 4')
     expect(main.attributes('marker-end')).toContain('dep-end-')
     expect(main.attributes('marker-start')).toBeUndefined()
-    expect(main.attributes('d')!.endsWith(`L0,${100 - umlDepth('open', arrowSize(1))}`)).toBe(true)
+    expect(main.attributes('d')!.endsWith(`L0,${100 - umlDepth('open', DEP_ARROW)}`)).toBe(true)
     expect(w.findAll('marker')).toHaveLength(1)
   })
 
@@ -147,7 +151,7 @@ describe('DepEdge', () => {
     expect(markers).toHaveLength(2)
     expect(markers[1].attributes('orient')).toBe('auto-start-reverse')
     expect(markers[1].find('path').attributes('fill')).not.toBe('none')
-    expect(main.attributes('d')!.startsWith(`M0,${umlDepth('diamond', arrowSize(1))}`)).toBe(true)
+    expect(main.attributes('d')!.startsWith(`M0,${umlDepth('diamond', DEP_ARROW)}`)).toBe(true)
   })
 
   it('子类：虚线、空心三角（填底色）；端口实现：虚线、空心菱形 ◇（填底色）——两者只靠端点记号区分', () => {
@@ -157,7 +161,7 @@ describe('DepEdge', () => {
     const imp = render({ kind: 'implements', tier: undefined })
     expect(imp.main.attributes('style')).toContain('stroke-dasharray: 6 4')
     expect(imp.w.find('marker path').attributes('fill')).toBe('var(--surface)')
-    expect(imp.w.find('marker path').attributes('d')).toBe(umlPath('port', arrowSize(1) + 2))
+    expect(imp.w.find('marker path').attributes('d')).toBe(umlPath('port', DEP_ARROW + 2))
     expect(imp.w.find('marker path').attributes('d')).not.toBe(sub.w.find('marker path').attributes('d'))
   })
 
