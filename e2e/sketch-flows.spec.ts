@@ -348,3 +348,71 @@ test('⑦′ 从「未归层」带拖进某条带：一步归层，「未归层�
     await restore()
   }
 })
+
+test('⑧ 主路径（原 SK-14–SK-19）：树上「在此设计」→ 新建设计 → 打开即同一张画布；右键「合并为新模块…」（勾同层其余模块）→ 保存——文件有 mount、合并结果的血缘 from、不写坐标', async ({
+  page,
+}) => {
+  test.setTimeout(90_000)
+  const box = sandbox('zz-e2e-h-main')
+  try {
+    await openDesk(page, '/p/h5p-arch-desk')
+    await designHere(page, 'state', 'state.desk')
+    const dialog = page.getByRole('dialog', { name: '新建设计' })
+    await expect(dialog.locator('select[name="design-mount"]')).toHaveValue('state.desk')
+    await dialog.locator('input[name="design-name"]').fill('E2E 主路径')
+    await dialog.locator('input[name="design-goal"]').fill('合并两个同步')
+    await dialog.locator('input[name="design-id"]').fill('zz-e2e-h-main')
+    await dialog.getByRole('button', { name: '创建并打开草图' }).click()
+    await expect(page).toHaveURL(/\/d\/zz-e2e-h-main\/sketch/)
+    await canvasReady(page)
+    // 合并：右键一个模块 → 选择框勾同层的另一个 → 名称与 ID
+    await graphNode(page, 'state.desk.layout-sync').locator('.name').click({ button: 'right' })
+    await page.getByRole('menuitem', { name: '合并为新模块…' }).click()
+    await page.getByTestId('edit-pick').locator('[data-option="state.desk.url-sync"]').check()
+    await page.getByTestId('edit-pick-ok').click()
+    const parts = page.getByRole('dialog', { name: '合并为新模块' })
+    await parts.locator('input').first().fill('视图同步')
+    await parts.locator('input').nth(1).fill('view-sync')
+    await parts.getByRole('button', { name: '合并' }).click()
+    await expect(graphNode(page, 'state.desk.view-sync')).toHaveCount(1)
+    await expect(graphNode(page, 'state.desk.url-sync')).toHaveCount(0)
+    await saveButton(page).click()
+    await expect(bar(page).locator('.dirty')).toHaveCount(0, { timeout: LOAD_BUDGET })
+    const saved = sketchFile(box.dir, 'state.desk')
+    expect(saved.mount).toBe('state.desk')
+    expect(saved.layout).toBeUndefined()
+    const merged = (saved.modules as { id: string; from?: string[] }[]).find(m => m.id === 'state.desk.view-sync')!
+    expect([...(merged.from ?? [])].sort()).toEqual(['state.desk.layout-sync', 'state.desk.url-sync'])
+  } finally {
+    box.restore()
+  }
+})
+
+test('⑨ 根草图（原 X21 移入）：双击一层按层看（不换张）；右键「移入层…」选另一层——模块换了父（新 ID）、改动清单一条', async ({ page }) => {
+  test.setTimeout(90_000)
+  const { restore } = await sketchOn(page, 'zz-e2e-h-movein', { mount: 'root' })
+  try {
+    await graphNode(page, 'state').dblclick()
+    await expect(graphNode(page, 'state.layout')).toHaveCount(1)
+    await expect(page.locator('[data-testid="sketch-crumbs"] .here')).toHaveAttribute('data-crumb', 'root')
+    await graphNode(page, 'state.layout').locator('.name').click({ button: 'right' })
+    await page.getByRole('menuitem', { name: '移入层…' }).click()
+    await page.getByTestId('edit-pick').locator('[data-option="model"]').check()
+    await page.getByTestId('edit-pick-ok').click()
+    await expect(graphNode(page, 'state.layout')).toHaveCount(0)
+    await expect
+      .poll(() =>
+        select(page, { kind: 'module', id: 'model.layout' }).then(() =>
+          page.evaluate(
+            () =>
+              (globalThis as unknown as { __desk: { index: { value: { modules: Map<string, { parentId: string }> } } } }).__desk.index.value.modules.get(
+                'model.layout',
+              )?.parentId,
+          ),
+        ),
+      )
+      .toBe('model')
+  } finally {
+    await restore()
+  }
+})
