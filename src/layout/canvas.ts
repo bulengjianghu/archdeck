@@ -96,6 +96,19 @@ export {
   type TagPart,
 } from './labels'
 export { JUMP_RADIUS } from './routing'
+// C8（线 H，ADR-0089）：编辑层记号，经本入口访问
+export {
+  EDIT_BADGE,
+  EDIT_STYLE,
+  NO_EDIT_MARKS,
+  editMarks,
+  haloOf,
+  previewRestratum,
+  upwardHint,
+  withAlwaysDrawn,
+  type EditHalo,
+  type EditMarks,
+} from './canvas/editMarks'
 
 export function canvasScene(input: CanvasInput): CanvasScene {
   if (!input.positioned) return { nodes: [], edges: [], visibleIds: null }

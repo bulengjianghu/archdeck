@@ -15,7 +15,7 @@ import {
   type RawFile,
   type SketchSet,
 } from '../../src/model'
-import { canvasIndex } from '../../src/model/intent/canvasIndex'
+import { canvasIndex } from '../../src/model'
 import { mountScope } from '../../src/model/intent/scope'
 import { designIndex } from '../../src/state/desk/edit/derive'
 import { begin } from '../../src/state/transition/session'

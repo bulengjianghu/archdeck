@@ -51,8 +51,8 @@ import SketchMenu from './shared/SketchMenu.vue'
 import { canDesignAt, openNewDesign } from './edit/designHere'
 import EditLayer from './edit/EditLayer.vue'
 import EditTools from './edit/EditTools.vue'
-import { previewRestratum } from '@/layout/canvas/editMarks'
-import { rowsFor } from '@/layout/rows'
+import { previewRestratum } from '@/layout/canvas'
+import { rowsFor } from '@/layout/layout'
 
 const desk = useDesk()
 const stageUi = useStage()

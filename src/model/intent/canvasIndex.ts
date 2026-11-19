@@ -15,6 +15,7 @@
  *     其余关系两端按 3 换 ID，接不上的（一端被去掉、合并后成了自己连自己）丢掉并计数；草图新增的关系排在后面。
  *  5. 接口同关系（草图那一层的接口以草图为准；其余按 owner 换 ID，接不上的丢掉）。参与者 = 当前版本 ∪ 设计。
  *  6. 分层：草图画到的父模块（挂载点；根挂载为根与各层）以设计索引为准；其余取当前版本，父与成员按 3 换 ID、去掉接不上的。
+ *  6′. 草图画到的、声明了分层的父模块下还没归层的子模块，放进最后一条「未归层」带（只在画布索引里）。
  *  7. 场景不带（画布投影用不到；回放不在草图里）。
  * 纯函数。刚复制出的设计（草图 = seedFromBaseline）得到的画布索引与当前版本逐项相同。
  */
@@ -24,6 +25,9 @@ import { lineageSources, mapId, prefixMap, sketchLineage } from './lineage'
 import { mountScope } from './scope'
 import { locateAll } from './edit/locate'
 import type { SketchSet } from './types'
+
+/** 画布索引里「未归层」带的层 ID（X60；不是落点，设计索引里没有它） */
+export const UNSTRATIFIED_STRATUM = '__unstratified'
 
 export interface CanvasIndex {
   index: ModelIndex
@@ -166,6 +170,21 @@ export function canvasIndex(current: ModelIndex, design: ModelIndex, sketches: S
     if (!parent || drawn.has(parent) || declared.has(parent) || !known.has(parent)) continue
     const members = s.members.map(translate).filter((x): x is string => !!x && known.has(x))
     if (members.length) strata.push({ ...s, parent, members })
+  }
+
+  // 规则 6′（X60）：草图画到的、声明了分层的父模块下，还没归层的子模块（草图新加、AI 没指定层的）放进最后一条「未归层」带——
+  // 只在画布索引里（设计索引照旧报 ST-6「全有或全无」），图上看得见、能拖进某条带；它不是落点
+  const kidsOf = new Map<string, string[]>()
+  for (const m of modules) kidsOf.set(m.parentId, [...(kidsOf.get(m.parentId) ?? []), m.id])
+  for (const parent of drawn) {
+    if (parent === design.rootId) continue
+    const list = strata.filter(x => x.parent === parent)
+    if (!list.length) continue
+    const placed = new Set(list.flatMap(x => x.members))
+    const rest = (kidsOf.get(parent) ?? []).filter(id => !placed.has(id))
+    if (!rest.length) continue
+    const order = Math.max(0, ...list.map(x => x.order ?? 0)) + 1
+    strata.push({ id: UNSTRATIFIED_STRATUM, name: '未归层', order, parent, members: rest, src: list[0].src })
   }
 
   const model: ArchModel = {

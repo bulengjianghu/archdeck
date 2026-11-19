@@ -3,7 +3,7 @@
  * 编辑规则在模型层（applyDesignEdit），会话规则在视图状态转移（enterEdit / openSketch / edited / exitEdit），撤销栈在编辑会话（session.ts）。
  * 单张草图上的操作包装成 { op: 'edit', sketch: <当前张> }；一个手势一步（双击空白新建 = 新建 + 落位）。
  */
-import { shallowRef, type Ref, type ShallowRef } from 'vue'
+import { shallowRef, watch, type Ref, type ShallowRef } from 'vue'
 import {
   isRootLayer,
   load,
@@ -137,6 +137,13 @@ export function createCommands(i: CommandInputs) {
   const levelOf = (mount: string) => (mount === ROOT_MOUNT ? (loaded.value?.rootId ?? '') : mount)
   // X60：编辑态下 DeskState 的索引是画布索引（画布、面板、对话锚点）；校验、对比、改动清单读 derive.index（设计索引）
   const showSession = () => i.show(session.value ? derive.canvas.value : loaded.value)
+  // X60：画布索引依赖当前版本（载荷里的对比基线），它可能晚于进入草图才到——到了（或任何输入变了）就重新交给 DeskState
+  watch(
+    () => derive.canvas.value,
+    idx => {
+      if (session.value && idx) i.show(idx)
+    },
+  )
   /** X56（ADR-0089）：根草图里正在看的那一层（层是根草图画着的层次，不是另一张草图）；不在根草图或在根层为 null */
   const viewedLayer = (): string | null => {
     const m = session.value?.mount

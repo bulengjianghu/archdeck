@@ -3,7 +3,7 @@
  * 编辑层的节点记号（C8、X56，ADR-0089；原型 9、10、15 号）：草图里被改动的模块外圈一层改动晕（新 绿 / 改 琥珀 / 移 紫）、右上角一个徽标。
  * 用描边与徽标，不改节点本身的颜色（一个通道一个意思）。浏览时节点数据没有 edit，什么都不画。
  */
-import { EDIT_STYLE } from '@/layout/canvas/editMarks'
+import { EDIT_STYLE } from '@/layout/canvas'
 import type { NodeData } from '@/layout/canvas'
 
 defineProps<{ data: Pick<NodeData, 'edit'> }>()

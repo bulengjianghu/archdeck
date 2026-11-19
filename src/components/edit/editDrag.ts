@@ -4,9 +4,8 @@
  *   落点：同一父模块下的另一条带（draggable 行）；同带 = 不换；依赖深度的行、「未归层」行、根层的带不是落点（拖起时由 restratifyRefusal 说明原因）。
  *   坐标：画布内容坐标（positioned 的盒子）↔ 编辑层的屏幕坐标（相对画布容器左上角），按视口 { x, y, zoom } 换算（同 Vue Flow）。
  */
-import type { Box } from '@/layout/geometry'
-import type { LayoutRow } from '@/layout/rows'
-import type { PositionedView } from '@/layout/geometry'
+import type { Box, LayoutRow, PositionedView } from '@/layout/layout'
+import { UNSTRATIFIED_STRATUM } from '@/model'
 
 export interface Viewport {
   x: number
@@ -43,7 +42,10 @@ export function dropBands(positioned: PositionedView, rows: readonly LayoutRow[]
   return rows.flatMap(r => {
     const key = stratumOf.get(r.id)
     const box = positioned.nodes.get(r.id)
-    return r.kind === 'declared' && r.draggable && key && box ? [{ row: r.id, stratum: localStratum(key), box }] : []
+    // 「未归层」带（X60，画布索引里补的）不是落点
+    return r.kind === 'declared' && r.draggable && key && box && localStratum(key) !== UNSTRATIFIED_STRATUM
+      ? [{ row: r.id, stratum: localStratum(key), box }]
+      : []
   })
 }
 

@@ -87,7 +87,8 @@ test('验收 6.42 第 2 条：项目菜单切版本（版本胶囊 × 回当前�
   await openProjectMenu(page)
   await menu.getByRole('menuitem', { name: '编辑骨架' }).click()
   await expect(page).toHaveURL(/\/i\/skeleton/)
-  await expect(page.locator('.sketch-canvas')).toBeVisible()
+  // X56（ADR-0089）：草图 = 浏览的画布 + 编辑层
+  await expect(page.locator('.canvas .edit-layer')).toBeAttached()
 
   // 所有项目：回项目列表
   await openProjectMenu(page)

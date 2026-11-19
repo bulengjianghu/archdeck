@@ -29,7 +29,7 @@ import {
 } from '../../src/model'
 import { toLayoutTiers } from '../../src/state/desk/browse/layoutLinks'
 import { designIndex, sketchTiers } from '../../src/state/desk/edit/derive'
-import { canvasIndex } from '../../src/model/intent/canvasIndex'
+import { canvasIndex } from '../../src/model'
 import { begin } from '../../src/state/transition/session'
 import { frozenProject } from './clarity/frozen'
 import { readModelDir } from '../../vite/readModelDir'

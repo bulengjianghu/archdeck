@@ -7,6 +7,7 @@
 import { computed, type Ref, type ShallowRef } from 'vue'
 import { stringify } from 'yaml'
 import {
+  canvasIndex,
   compareDesign,
   referenceNodes,
   levelTiers,
@@ -30,9 +31,8 @@ import {
   type SketchSet,
   type SketchValidation,
 } from '@/model'
-import type { LayoutTiers } from '@/layout/tiers'
+import type { LayoutTiers } from '@/layout/layout'
 import { toLayoutTiers } from '../browse/layoutLinks'
-import { canvasIndex } from '@/model/intent/canvasIndex'
 import { isDirty, sketchDirty, type EditSession, type Selection } from '../../transition'
 
 /** 一张草图在载荷里的路径：设计的草图为 sketches/<mount>.yaml，持久草图为 intent/<ID>.yaml */

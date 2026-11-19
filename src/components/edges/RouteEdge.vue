@@ -19,7 +19,7 @@ import ArrowMarker from './ArrowMarker.vue'
 import SocketMarker from './SocketMarker.vue'
 import EdgePill, { type PillPart } from './EdgePill.vue'
 import UmlMarker from './UmlMarker.vue'
-import { EDIT_STYLE } from '@/layout/canvas/editMarks'
+import { EDIT_STYLE } from '@/layout/canvas'
 import { DOT_ARROW, FLOW, LENS, arrowDepth, arrowSize, isDependencyLine, strokeColor, strokeStyle } from './edgeStyle'
 import { depEnds, umlDepth } from './depStyle'
 

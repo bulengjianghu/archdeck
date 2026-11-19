@@ -11,9 +11,9 @@
  * 监听挂在编辑层的父元素（画布容器）上、捕获阶段；拖动中拦下指针事件，不让画布平移、不触发选中。层本身 pointer-events: none。
  */
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
-import type { PositionedView } from '@/layout/geometry'
-import type { LayoutRow } from '@/layout/rows'
-import { upwardHint } from '@/layout/canvas/editMarks'
+import type { LayoutRow, PositionedView } from '@/layout/layout'
+import { upwardHint } from '@/layout/canvas'
+import { UNSTRATIFIED_STRATUM } from '@/model'
 import {
   bandAt,
   boxToScreen,
@@ -22,6 +22,7 @@ import {
   dropBands,
   dropHint,
   GHOST,
+  localStratum,
   moduleAt,
   rowOfModule,
   toFlow,
@@ -77,7 +78,11 @@ const local = (e: PointerEvent): Point => {
 const stratumOfModule = (id: string): string | null => {
   const row = rowOfModule(props.rows, id)
   if (!row) return null
-  return bands.value.find(b => b.row === row.id)?.stratum ?? null
+  const hit = bands.value.find(b => b.row === row.id)?.stratum
+  if (hit) return hit
+  // 「未归层」带里的模块也能拖进某条带（X60）
+  const key = props.positioned.view.bands?.find(b => b.layerId === row.id)?.stratum
+  return key && localStratum(key) === UNSTRATIFIED_STRATUM ? UNSTRATIFIED_STRATUM : null
 }
 
 const lastDraft = ref<string | null>(null)

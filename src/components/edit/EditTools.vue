@@ -298,6 +298,21 @@ watch(sketchRequest, r => {
   else if (r.kind === 'merge' || r.kind === 'split') parts.value = { kind: r.kind, ids: r.ids }
 })
 
+// 改动清单、提议卡单击一个号（changes.focusItem）：在画布上选中它（模块优先，没有模块选第一条关系）；在别的张上先切过去
+watch(
+  () => e.changes.focus.value,
+  f => {
+    if (!f) return
+    const it = e.changes.items.value.find(x => x.n === f.n)
+    if (!it) return
+    if (it.mount !== mount.value) e.openMount(it.mount)
+    const m = it.modules[0]
+    const r = it.relations[0]
+    if (m) desk.select({ kind: 'module', id: m })
+    else if (r) desk.select({ kind: 'relation', id: r })
+  },
+)
+
 defineExpose({ nodeMenu, edgeMenu, paneMenu, drill, reference: () => guard() && (referencing.value = true), notify })
 </script>
 
