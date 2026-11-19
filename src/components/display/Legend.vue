@@ -28,6 +28,8 @@ const run = computed(() => desk.playing.value)
 const structure = computed(() => desk.viewpoint.value === 'structure')
 const { open, toggleOpen, prefs } = useDisplayPrefs(desk.project)
 /** L47：图例的出现集合——按当前视角 + 层次的静息态画面算一次，各节只显隐行 */
+/** ADR-0086：框外芯片自己写字（「上层 · 入 81」），不占图例行；虚线框只剩目标态的模块 */
+const hasTarget = computed(() => (desk.view.value?.nodes ?? []).some(n => desk.index.value?.modules.get(n.moduleId)?.status === 'target'))
 const presence = createLegendPresence({
   state: desk.state,
   index: desk.index,
@@ -51,7 +53,7 @@ const presence = createLegendPresence({
         <span class="dim">节点</span>
         <span class="pair"><span class="box" />模块</span>
         <span v-if="presence.has('node:drill')" class="pair"><span class="box stack" />可下钻</span>
-        <span v-if="presence.has('node:outer')" class="pair"><span class="box dashed" />目标态 / 外部</span>
+        <span v-if="presence.has('node:outer') && hasTarget" class="pair"><span class="box dashed" />目标态</span>
       </div>
       <template v-if="structure">
         <RuleLegend :presence="presence" />
