@@ -181,22 +181,13 @@ export function layoutLayered(view: LevelView, opts: LayoutOptions = {}): Positi
   const { trackOf, counts } = gapTracks(items)
   const gapH = counts.map((t, g) => gapHeight(t, g === 0 || g === bands.length ? BAND.framePad : BAND.gap))
 
-  // ADR-0052：多成员层的带内放的是成员本身，换行时第二行的成员会被从上方来的边穿过第一行——与上方的带有边的成员排在前面（同分照声明顺序）
-  const fromAbove = (id: string, i: number) =>
-    core.filter(e => (e.to === id && (bandOf.get(e.from) ?? i) < i) || (e.from === id && (bandOf.get(e.to) ?? i) < i)).length
-  const ordered = (band: (typeof bands)[number], i: number) => {
-    const list = regular(band)
-    if (!band.layerId.startsWith('s:')) return list
-    return list
-      .map((id, k) => ({ id, k, up: fromAbove(id, i) }))
-      .sort((a, b) => b.up - a.up || a.k - b.k)
-      .map(x => x.id)
-  }
+  // L56（ADR-0081，O2a 修订）：带内次序 = 声明顺序（strata.members / childrenOf），不按与上方带相连的边数重排；新模块在声明末尾，自然排在带尾
+  const ordered = (band: (typeof bands)[number]) => regular(band)
 
   // ── 带与块的位置 ──
   let y = 0
   bands.forEach((band, i) => {
-    const cores = ordered(band, i)
+    const cores = ordered(band)
     const ports = band.coreModuleIds.filter(id => rimOf.get(id) === 'port')
     const adapters = band.coreModuleIds.filter(id => rimOf.get(id) === 'adapter')
     const slots = cores.length + (hasChip(band) ? 1 : 0)

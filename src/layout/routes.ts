@@ -518,7 +518,11 @@ function outsideRoute(pv: PositionedView, e: ViewEdge, group?: readonly ViewEdge
   // 内部节点那一端用布局排出的端口（与内部边的端口一起沿边排开，L58 朝对端方位）；没有时按整条边错开
   const at = (p: PortAt, id: string): PortAt => {
     const q = pv.ports?.get(id)
-    return q ? { ...p, x: q.x, y: q.y } : p
+    if (!q) return p
+    // 布局排出的端口在节点的哪一侧（行引擎可能因同排兄弟改走顶 / 底边），短桩方向随之
+    const box = id.endsWith('#out') ? a : b
+    const side = Math.abs(q.y - box.y) < 0.5 ? 'top' : Math.abs(q.y - box.y - box.h) < 0.5 ? 'bottom' : Math.abs(q.x - box.x) < 0.5 ? 'left' : 'right'
+    return { ...portOnSide(box, side, { i: 0, n: 1 }, p.stub), lane: p.lane, x: q.x, y: q.y }
   }
   const from = at(rimPort(a, b, compassOf(na), compassOf(nb), 'out', fs), `${e.id}#out`)
   // 终点短桩加长到 ARRIVE：箭头前留出直段，拐弯不贴着箭头

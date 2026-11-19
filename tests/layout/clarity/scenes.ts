@@ -1,7 +1,7 @@
 /**
  * W（ADR-0039）：把三个项目所有层次的布局结果换成几何检查器的场景（checker.ts）。
  *   分层总览：常显的一组（层间边、侧边通道边、框外边）为一个场景；每个核心模块被聚焦时再加它的核心跨层边（O4）为一个场景。
- *   普通层次：内部边 + 全部框外边一起走线（运行视角「全显」，框外边最多的情形）为一个场景。
+ *   普通层次（主张态，ADR-0081）：常显的内部边 + 参与者的线为一个场景；每个框外芯片（与压在框线上的边界角色）聚焦时它的线另成一个场景（L58：静息不画、选中一跳才画）。
  * 布局与产品一致：结构边（L15 并集布局）、分层总览的核心跨层束与按值依赖的分层（L28）由 state/desk/browse/layoutLinks.ts 构造，代码事实按 vite/readHealth.ts 同样读出。
  * 层带的层号、环组框的环编号是文字区（障碍），环组框是框线。
  * 标签文字取画布同一口径：把手角标（L23b）或 ×N（L10）。
@@ -47,7 +47,7 @@ import {
   type PositionedView,
 } from '../../../src/layout/layout'
 import { routeMidpoint } from '../../../src/layout/canvas'
-import { bundleItem, depLabel, depViewEdge, routeToPoint } from '../../../src/layout/canvas/structure'
+import { bundleItem, depLabel, routeToPoint } from '../../../src/layout/canvas/structure'
 import { composePill, pillWidth } from '../../../src/layout/labels'
 import { mechTags } from '../../../src/layout/routes'
 import { readModelDir } from '../../../vite/readModelDir'
@@ -185,23 +185,18 @@ function structureLines(
     const it = bundleItem(index, b, [])
     return g.exceptions.get(b.id)?.includes('upward') ? { ...it, look: { ...it.look, upward: true as const } } : it
   })
-  const sizes = new Map(
-    items.flatMap(e => {
-      const t = depLabel(e.look).label
-      return t ? [[e.id, { w: labelWidth(t), h: 18 }] as const] : []
-    }),
-  )
-  const outside = view.mode === 'layered' ? new Map<string, EdgeRoute>() : outsideRoutes(pv, items.map(depViewEdge), sizes)
-  // L57（ADR-0081）：框内的依赖束在固定的节点上另行走线（routeOverlay，C2），与画布事实态同一个走线器
-  const inner = routeOverlay(
+  // L57、C2（ADR-0081）：事实态的依赖束（框内的、连框外芯片的）都在固定的节点上经 routeOverlay 走线，与画布事实态同一个走线器
+  const routed = routeOverlay(
     pv,
-    items.filter(e => !outside.has(e.id) && !shelf.has(e.from) && !shelf.has(e.to)).map(e => ({ id: e.id, from: e.from, to: e.to })),
+    items
+      .filter(e => !shelf.has(e.from) && !shelf.has(e.to))
+      .map(e => {
+        const t = depLabel(e.look).label
+        return { id: e.id, from: e.from, to: e.to, ...(t ? { label: { w: labelWidth(t), h: 18 } } : {}) }
+      }),
   )
   return items.flatMap(e => {
-    const r =
-      outside.get(e.id) ??
-      inner.get(e.id) ??
-      (shelf.has(e.from) || shelf.has(e.to) ? routeToPoint(pv.nodes.get(e.from), undefined, pv.nodes.get(e.to)) : undefined)
+    const r = routed.get(e.id) ?? (shelf.has(e.from) || shelf.has(e.to) ? routeToPoint(pv.nodes.get(e.from), undefined, pv.nodes.get(e.to)) : undefined)
     if (!r) return []
     const text = depLabel(e.look).label
     const at = r.label ?? routeMidpoint(r)
@@ -269,13 +264,22 @@ async function levelScenes({ index, report }: Project, level: string, perspectiv
       const r = pv.edges.get(e.id)
       return r && !isOutsideEdge(view, e) ? [lineOf(index, view, e, r, up)] : []
     })
-    // 主张态（ADR-0081）：只画交互——内部边与全部框外边（参与者的线常显，框外芯片的线选中一跳才画，这里取最多的情形）
-    const outside = outsideRoutes(pv, view.edges)
-    const outer = view.edges.flatMap(e => {
-      const r = outside.get(e.id)
-      return r ? [lineOf(index, view, e, r, up)] : []
-    })
-    scenes.push({ lines: [...inner, ...outer], obstacles, frames, anchors })
+    // 主张态（ADR-0081）：只画交互。静息常显的是内部边与参与者的线（1-4：参与者的线常显）——一个场景；
+    // 框外芯片的线只在选中一跳时画（L58）：每个芯片聚焦时它的线与常显的线一起走线、分轨，各一个场景
+    const isActorEdge = (e: ViewEdge) => [e.from, e.to].some(id => view.nodes.some(n => n.id === id && n.role === 'actor'))
+    const outerLines = (visible: readonly ViewEdge[]) => {
+      const outside = outsideRoutes(pv, visible)
+      return visible.flatMap(e => {
+        const r = outside.get(e.id)
+        return r ? [lineOf(index, view, e, r, up)] : []
+      })
+    }
+    const actorEdges = view.edges.filter(e => isOutsideEdge(view, e) && isActorEdge(e))
+    scenes.push({ lines: [...inner, ...outerLines(actorEdges)], obstacles, frames, anchors })
+    for (const n of view.nodes.filter(x => x.role === 'boundary' || x.rim)) {
+      const mine = view.edges.filter(e => isOutsideEdge(view, e) && !isActorEdge(e) && (e.from === n.id || e.to === n.id))
+      if (mine.length) scenes.push({ lines: [...inner, ...outerLines([...actorEdges, ...mine])], obstacles, frames, anchors })
+    }
   }
   return scenes
 }

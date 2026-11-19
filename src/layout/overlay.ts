@@ -17,6 +17,8 @@ export interface OverlayLink {
   to: string
   /** 条数（标签与线宽用；不影响走线） */
   weight?: number
+  /** L33：标签的实际尺寸（画布按标签文字估宽）；不给时按 ×N 的槽（LABEL_SLOT）。只加不改的可选字段 */
+  label?: { w: number; h: number }
 }
 
 type Side = 'top' | 'bottom' | 'left' | 'right'
@@ -24,10 +26,16 @@ type Rect = { x: number; y: number; w: number; h: number }
 
 const memo = new WeakMap<Map<string, Rect>, Map<string, Map<string, EdgeRoute>>>()
 
-/** 两个盒子的相对方位：b 在 a 的下方 / 上方 / 右 / 左（纵向有重叠时按左右） */
-function sidesOf(a: Rect, b: Rect): [Side, Side] {
+/** 两个盒子的相对方位：b 在 a 的下方 / 上方 / 右 / 左（纵向有重叠时按左右；同一排中间隔着别的块、或挨得太近时两端都走底边，绕到下方空隙） */
+function sidesOf(a: Rect, b: Rect, boxes: readonly Rect[]): [Side, Side] {
   if (b.y >= a.y + a.h - 0.5) return ['bottom', 'top']
   if (b.y + b.h <= a.y + 0.5) return ['top', 'bottom']
+  const [l, r] = a.x <= b.x ? [a, b] : [b, a]
+  const between = boxes.some(
+    o => o !== a && o !== b && o.x >= l.x + l.w - 0.5 && o.x + o.w <= r.x + 0.5 && o.y < Math.max(a.y + a.h, b.y + b.h) && Math.min(a.y, b.y) < o.y + o.h,
+  )
+  // 挨得太近（放不下标签与箭头的直段）也绕到下方
+  if (between || r.x - (l.x + l.w) < 72) return ['bottom', 'bottom']
   return b.x + b.w / 2 >= a.x + a.w / 2 ? ['right', 'left'] : ['left', 'right']
 }
 
@@ -51,7 +59,7 @@ export function routeOverlay(positioned: PositionedView, links: readonly Overlay
   if (!list.length) return new Map()
   let byNodes = memo.get(pv.nodes)
   if (!byNodes) memo.set(pv.nodes, (byNodes = new Map()))
-  const key = list.map(l => `${l.id}|${l.from}|${l.to}|${l.weight ?? 1}`).join('\n')
+  const key = list.map(l => `${l.id}|${l.from}|${l.to}|${l.weight ?? 1}|${l.label ? `${l.label.w}x${l.label.h}` : ''}`).join('\n')
   const hit = byNodes.get(key)
   if (hit) return hit
 
@@ -75,7 +83,7 @@ export function routeOverlay(positioned: PositionedView, links: readonly Overlay
     return { x: b.x + b.w / 2, y: b.y + b.h / 2 }
   }
   for (const l of list) {
-    const s = sidesOf(pv.nodes.get(l.from)!, pv.nodes.get(l.to)!)
+    const s = sidesOf(pv.nodes.get(l.from)!, pv.nodes.get(l.to)!, boxes)
     sideOf.set(l.id, s)
     for (const [node, side, other, end] of [
       [l.from, s[0], l.to, 'out'],
@@ -104,12 +112,13 @@ export function routeOverlay(positioned: PositionedView, links: readonly Overlay
     return { id: l.id, points: detour(from, to, [...others, pv.nodes.get(l.from)!, pv.nodes.get(l.to)!], busy) }
   })
   const tracks = allocateTracks(base, PARALLEL_GAP, { fixed: [...fixed, ...frameLines([pv.parentFrame, pv.frame])], obstacles })
+  const sizeOf = new Map(list.flatMap(l => (l.label ? [[l.id, l.label] as const] : [])))
   // L33：标签（×N）沿线挑不压节点、文字区与已有标签的位置
   const placedLabels = [...pv.edges.values()].flatMap(r =>
     r.label ? [{ x: r.label.x - LABEL_SLOT.w / 2, y: r.label.y - LABEL_SLOT.h / 2, ...LABEL_SLOT }] : [],
   )
   const labels = placeLabelBoxes(
-    [...tracks].map(([id, points]) => ({ id, points, size: LABEL_SLOT })),
+    [...tracks].map(([id, points]) => ({ id, points, size: sizeOf.get(id) ?? LABEL_SLOT })),
     { obstacles: [...obstacles, ...placedLabels] },
   )
   const out = new Map([...tracks].map(([id, points]) => [id, { points, ...(labels.get(id) ? { label: labels.get(id)! } : {}) }]))

@@ -43,6 +43,8 @@ interface Seg {
   gap: number
   lo: number
   hi: number
+  /** 横段两端的竖段：up 接到空隙上方（源 / 目标在上、或从上方竖巷来），down 接到下方 */
+  stubs?: { x: number; dir: 'up' | 'down' }[]
 }
 
 const byId = (a: { id: string }, b: { id: string }) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
@@ -127,7 +129,12 @@ export function layoutRows(view: LevelView, tiers: LayoutTiers | null, opts: Lay
       [e.to, e.from, 'in'],
     ] as const) {
       if (!lineOf.has(node) || !nodeOf.get(other)) continue
-      const side = sideToward(compassOf(nodeOf.get(other)!))
+      // L58：朝对端方位；朝左 / 右但本排在那一侧还有兄弟时改走顶边（进）/ 底边（出），不横穿兄弟
+      const toward = sideToward(compassOf(nodeOf.get(other)!))
+      const line = lines[lineOf.get(node)!]
+      const k = line.indexOf(node)
+      const blocked = (toward === 'left' && k > 0) || (toward === 'right' && k < line.length - 1)
+      const side: Side = blocked ? (end === 'in' ? 'top' : 'bottom') : toward
       // 框外端：上下两侧排在最右（芯片的位置在框定下来之后才知道）；左右两侧按视图次序
       ends.push({ key: `${e.id}#${end}`, node, side, order: side === 'top' || side === 'bottom' ? 1e6 + i : i })
     }
@@ -149,6 +156,11 @@ export function layoutRows(view: LevelView, tiers: LayoutTiers | null, opts: Lay
   const alleyOf = new Map<string, number>()
   const left = Math.min(0, ...[...xOf.values()]) - ROW.colGap / 2
   const right = gridW + ROW.colGap / 2
+  // 各空隙里的端口短桩（竖段）：竖巷不与它们同一 x
+  const stubs = plans.flatMap(p => [
+    { id: p.e.id, x: portX(`${p.e.id}#out`, p.e.from), gap: p.g1 },
+    { id: p.e.id, x: portX(`${p.e.id}#in`, p.e.to), gap: p.g2 },
+  ])
   for (const p of plans) {
     const lo = Math.min(p.g1, p.g2)
     const hi = Math.max(p.g1, p.g2)
@@ -157,7 +169,10 @@ export function layoutRows(view: LevelView, tiers: LayoutTiers | null, opts: Lay
     const x2 = portX(`${p.e.id}#in`, p.e.to)
     // 中间各排（lo..hi-1）的节点横向区间
     const blocks = lines.slice(lo, hi).flatMap(l => l.map(id => [xOf.get(id)! - 8, xOf.get(id)! + box0(id).w + 8] as const))
-    const free = (x: number) => blocks.every(([a, b]) => x <= a || x >= b) && verticals.every(v => Math.abs(v.x - x) >= ROW.alley || v.hi <= lo || hi <= v.lo)
+    const free = (x: number) =>
+      blocks.every(([a, b]) => x <= a || x >= b) &&
+      verticals.every(v => Math.abs(v.x - x) >= ROW.alley || v.hi <= lo || hi <= v.lo) &&
+      stubs.every(t => t.id === p.e.id || Math.abs(t.x - x) >= ROW.alley || t.gap < lo || t.gap > hi)
     const want = (x1 + x2) / 2
     const cands = [x1, x2, ...blocks.flatMap(([a, b]) => [a - ROW.colGap / 2 + 8, b + ROW.colGap / 2 - 8]), left, right].flatMap(c =>
       Array.from({ length: 5 }, (_, k) => [c + k * ROW.alley, c - k * ROW.alley]).flat(),
@@ -170,27 +185,59 @@ export function layoutRows(view: LevelView, tiers: LayoutTiers | null, opts: Lay
 
   // ── 横段：每个空隙里区间着色分轨（不相交的共用一条），轨数撑开空隙 ──
   const segs: Seg[] = []
+  const vdir = (side: Side): 'up' | 'down' => (side === 'bottom' ? 'up' : 'down')
   for (const p of plans) {
     const x1 = portX(`${p.e.id}#out`, p.e.from)
     const x2 = portX(`${p.e.id}#in`, p.e.to)
     const ax = alleyOf.get(p.e.id)
+    const s1 = { x: x1, dir: vdir(p.from) }
+    const s2 = { x: x2, dir: vdir(p.to) }
     if (ax === undefined) {
-      if (Math.abs(x1 - x2) > 0.5 || p.g1 === p.g2) segs.push({ key: `${p.e.id}:1`, gap: p.g1, lo: Math.min(x1, x2), hi: Math.max(x1, x2) })
+      if (Math.abs(x1 - x2) > 0.5 || p.g1 === p.g2) segs.push({ key: `${p.e.id}:1`, gap: p.g1, lo: Math.min(x1, x2), hi: Math.max(x1, x2), stubs: [s1, s2] })
     } else {
-      segs.push({ key: `${p.e.id}:1`, gap: p.g1, lo: Math.min(x1, ax), hi: Math.max(x1, ax) })
-      segs.push({ key: `${p.e.id}:2`, gap: p.g2, lo: Math.min(x2, ax), hi: Math.max(x2, ax) })
+      const down = p.g2 > p.g1
+      segs.push({ key: `${p.e.id}:1`, gap: p.g1, lo: Math.min(x1, ax), hi: Math.max(x1, ax), stubs: [s1, { x: ax, dir: down ? 'down' : 'up' }] })
+      segs.push({ key: `${p.e.id}:2`, gap: p.g2, lo: Math.min(x2, ax), hi: Math.max(x2, ax), stubs: [s2, { x: ax, dir: down ? 'up' : 'down' }] })
     }
   }
+  // 通道布线的竖向约束：A 有接上方的竖段、B 有接下方的竖段且同一 x（相距不到一个轨距加余量）→ A 的轨道必须在 B 之上，否则两段竖线重合
+  const above = (a: Seg, b: Seg) =>
+    (a.stubs ?? []).some(p => p.dir === 'up' && (b.stubs ?? []).some(q => q.dir === 'down' && Math.abs(p.x - q.x) < PARALLEL_GAP + 2))
   const trackOf = new Map<string, number>()
   const counts = Array.from({ length: lines.length + 1 }, () => 0)
   for (let g = 0; g <= lines.length; g++) {
     const list = segs.filter(s => s.gap === g).sort((a, b) => b.hi - b.lo - (a.hi - a.lo) || (a.key < b.key ? -1 : 1))
+    // 约束图（只取不成环的边，按 list 次序加入）与每段的最小轨号
+    const preds = new Map<string, string[]>(list.map(x => [x.key, []]))
+    const reach = (from: string, to: string, seen = new Set<string>()): boolean =>
+      from === to || (!seen.has(from) && (seen.add(from), (preds.get(from) ?? []).some(p => reach(p, to, seen))))
+    for (const a of list) for (const b of list) if (a !== b && above(a, b) && !reach(a.key, b.key)) preds.get(b.key)!.push(a.key)
     const tracks: Seg[][] = []
-    for (const s of list) {
-      let t = tracks.findIndex(tr => tr.every(o => o.hi + 12 < s.lo || s.hi + 12 < o.lo))
-      if (t < 0) t = tracks.push([]) - 1
+    const placed = new Set<string>()
+    const pending = [...list]
+    while (pending.length) {
+      // 先放前驱都放好了的（没有可放的说明成环——取第一个硬放）
+      const k = Math.max(
+        0,
+        pending.findIndex(x => preds.get(x.key)!.every(p => placed.has(p))),
+      )
+      const s = pending.splice(k, 1)[0]
+      const min =
+        Math.max(
+          -1,
+          ...preds
+            .get(s.key)!
+            .filter(p => placed.has(p))
+            .map(p => trackOf.get(p)!),
+        ) + 1
+      let t = tracks.findIndex((tr, i) => i >= min && tr.every(o => o.hi + 12 < s.lo || s.hi + 12 < o.lo))
+      if (t < 0) {
+        while (tracks.length < min) tracks.push([])
+        t = tracks.push([]) - 1
+      }
       tracks[t].push(s)
       trackOf.set(s.key, t)
+      placed.add(s.key)
     }
     counts[g] = tracks.length
   }
