@@ -312,6 +312,17 @@ test('V17、LY-27、LY-28（ADR-0083）：画布页头三态「线：主张 ｜ 
   // 在视图区页头切三态：画布的状态，写进地址
   await page.locator('[data-head="views"] .seg.lens [data-lens="contrast"]').click()
   await expect.poll(() => query(page).get('v')).toBe('c')
+  // 原型 7 号②：画布收起时对照计数与逐处导航在视图区页头（同 facts.contrast）；画布上那一份不再出现
+  const headBar = page.locator('[data-head="views"] [data-testid="contrast-bar"]')
+  await expect(headBar).toBeVisible()
+  await expect(headBar).toContainText(/本层\s*未证实/)
+  await expect(page.locator('[data-testid="contrast-bar"]')).toHaveCount(1)
+  if (Number(await headBar.getAttribute('data-places')) > 0) {
+    await headBar.getByTestId('place-next').click()
+    await expect.poll(() => query(page).get('sel')).toMatch(/^b:/)
+    await expect(headBar.getByTestId('place-where')).toHaveText(/^第 1 处/)
+  }
+  await page.evaluate("window.__desk.select({ kind: 'module', id: 'state.desk' })")
   // Esc 还原：主语不丢
   await page.keyboard.press('Escape')
   await expect(page.locator('[data-region="canvas-rail"]')).toHaveCount(0)

@@ -15,7 +15,9 @@ test('验收 6.41 第 1 条（LY-15 改写）：图解标签常驻、跟随主�
   await openDesk(page, '/p/media-web-player?level=kit&sel=m:kit')
   // 图例展开时叠在画布右上，会盖住节点上的 ▣（L48）
   await collapseDisplay(page)
-  await expect(tabs(page)).toHaveCount(3)
+  // LY-26（ADR-0083）：自由情境一组五个视图标签「输入输出 · 矩阵 │ 图解 · 描述 · 核对」，缺省激活图解
+  await expect(tabs(page)).toHaveCount(5)
+  expect(await tabs(page).evaluateAll(ts => ts.map(t => t.getAttribute('data-view-tab')))).toEqual(['io', 'matrix', 'explainer', 'description', 'check'])
   await expect(activeTab(page)).toHaveAttribute('data-view-tab', 'explainer')
   await expect(viewTab(page, 'explainer').locator('.x')).toHaveCount(0)
   await expect(story(page).locator('h1')).toContainText('播放器 Kit')
@@ -23,7 +25,7 @@ test('验收 6.41 第 1 条（LY-15 改写）：图解标签常驻、跟随主�
   await graphNode(page, 'kit.kernel').locator('[data-testid="explainer-mark"]').click()
   await expect.poll(() => query(page).get('sel')).toBe('m:kit.kernel')
   await expect(story(page).locator('h1')).toContainText('会话内核')
-  await expect(tabs(page)).toHaveCount(3)
+  await expect(tabs(page)).toHaveCount(5)
 
   // 换到描述再点 ▣：图解标签被激活
   await showView(page, 'description')
@@ -82,7 +84,8 @@ test('LY-16：选中不自动开标签——视图区排布不变，图解随选
   await openDesk(page, '/p/h5p-arch-desk?level=state')
   await waitSettled(page)
   const before = await tabIds(page)
-  expect(before).toHaveLength(3)
+  // LY-26：自由情境一组五个视图标签；选中不自动开标签（LY-16），集合不变
+  expect(before).toEqual(['view:io', 'view:matrix', 'view:explainer', 'view:description', 'view:check'])
   // sketch-editor2：视图状态层分「外壳 / 纯核心」两层，DeskState 是单成员层（画成层带），改点纯核心层里的两个模块
   await graphNode(page, 'state.layout').click()
   await expect(story(page).locator('h1').first()).toBeVisible()
@@ -91,7 +94,7 @@ test('LY-16：选中不自动开标签——视图区排布不变，图解随选
   await expect(views(page).locator('.explainer')).toHaveAttribute('data-explainer', 'state.transition')
   expect(await tabIds(page)).toEqual(before)
 
-  // 回放：场景排布——上〔时序图〕下〔图解 描述 核对〕（负责人 2026-11-08 走查）
+  // 回放：场景排布——上〔时序图 输入输出 矩阵〕下〔图解 描述 核对〕（LY-26）
   await openDesk(page, '/p/h5p-arch-desk?sc=sc.open-and-play')
   await page.reload()
   await waitSettled(page)

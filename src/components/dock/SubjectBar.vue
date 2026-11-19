@@ -3,13 +3,15 @@
  * 主语条（LY-7、LY-2）：视图区的页头，44px（含 1px 底线），与侧栏项目标题、画布页头底线对齐。
  * 一行：所在路径（灰）› 名称 + ID + 角色徽标；全页只这一处。右端两个图标按钮「视图区占满」「画布占满」（LY-27，原型 1 号⑨；悬停给文字）。
  * 视图区占满时（画布收成窄栏）三态控件挪到这里（LY-28，原型 7 号②；草图里不挪、只写「线：主张」，协调者裁定 Q7），
- * 其后留一个插槽给 G 的对照页头（计数与「‹ 第 k 处 ›」），再后「Esc 还原」。只读主语、只发意图。
+ * 对照态时其后是对照页头（G 的 ContrastBar：计数与「‹ 第 k 处 · 成员 m / n ›」，同画布左上角那一份组件、同一份 facts.contrast，原型 7 号②），
+ * 再后「Esc 还原」。只读主语、只发意图。
  */
 import { computed } from 'vue'
 import { useDesk } from '@/state/inject'
 import { moduleName } from '@/model'
 import { subjectLabel } from './subjectLabel'
 import LensSwitch from '../LensSwitch.vue'
+import ContrastBar from '../ContrastBar.vue'
 
 const desk = useDesk()
 const label = computed(() => {
@@ -28,6 +30,10 @@ const label = computed(() => {
 const ws = desk.workspace
 const fill = computed(() => ws.state.value.fill)
 const sketch = computed(() => desk.edit.active.value)
+/** 主张态「对照 · N 处」的 N（同画布页头，裁决 39②） */
+const places = computed(() => (desk.lens.value === 'claim' ? (desk.facts.contrast.value?.counts.places ?? null) : null))
+/** LY-28、原型 7 号②：画布收起时对照计数与逐处导航挂在这里（回放、草图里没有，同画布那一处的条件） */
+const contrastHead = computed(() => desk.lens.value === 'contrast' && !desk.playing.value && !sketch.value)
 </script>
 
 <template>
@@ -41,9 +47,8 @@ const sketch = computed(() => desk.edit.active.value)
     <span v-else class="st" />
     <template v-if="fill === 'view'">
       <LensSwitch v-if="sketch" static />
-      <LensSwitch v-else />
-      <!-- G：对照态的页头计数与逐处导航挂在这里（同画布页头那一份组件） -->
-      <slot name="lens-head" />
+      <LensSwitch v-else :count="places" />
+      <span v-if="contrastHead" class="head-contrast" data-testid="views-contrast-head"><ContrastBar /></span>
       <span class="esc" title="按 Esc 或单击左边的窄栏还原画布">Esc 还原</span>
     </template>
     <button
@@ -152,6 +157,23 @@ const sketch = computed(() => desk.edit.active.value)
 .ib.on {
   background: var(--accent-soft);
   color: var(--accent);
+}
+
+/* 原型 7 号 .cnt：页头里的计数条——细描边 7px 圆角、11.5px、不带投影（画布上那一份是浮动胶囊） */
+.head-contrast {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.head-contrast :deep(.contrast-bar) {
+  padding: 2px 4px 2px 9px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface);
+  box-shadow: none;
+  font-size: 11.5px;
+  line-height: 20px;
 }
 
 .esc {
