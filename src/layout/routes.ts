@@ -103,28 +103,18 @@ export function handleBadge(index: ModelIndex, view: LevelView, e: ViewEdge): Ha
 }
 
 export { labelWidth } from './labels'
-import { labelWidth } from './labels'
 
 /** L35②：视图边的机制标签（按词表次序，聚合边带条数；全部都带时省略） */
 export const mechTags = (mechs: ViewEdge['mechs'], total: number): TagPart[] =>
   MECHANISMS.filter(m => mechs?.[m]).map(tag => ({ tag, count: mechs![tag], total }))
 
 /**
- * L33：交给 elk 的标签槽——只按把手角标「×N · M 把手」（M = N）估：槽决定 elk 的直段长度与走线，机制标签不改走线（ADR-0041：节点与线不动，只挪标签）；
- * 只有一条关系的边不占槽
- */
-export function slotSize(e: ViewEdge): { w: number; h: number } | null {
-  const n = e.relationIds.length
-  return n > 1 ? { w: labelWidth(handleLabel(n, n)), h: 18 } : null
-}
-
-/**
- * L33（ADR-0041）：布局时给标签留的尺寸——按画布实际写的文字：把手角标「×N · M 把手」（L23b；布局时不知道 M，按 M = N 估）或 ×N，
+ * L33（ADR-0041；第二十六轮 ADR-0081 修订）：布局时给标签留的尺寸——按画布实际写的文字：×N（把手角标「· M 把手」随 1-7 撤到输入输出，不再估），
  * 加机制与「混合」（L35、L23），照 L26② 的上限与分段估宽；只随代码事实或分层出现的异常不进估宽。什么都不写的边不占位。
  */
 export function labelSize(e: ViewEdge): { w: number; h: number } | null {
   const n = e.relationIds.length
-  const pill = composePill(n > 1 ? handleLabel(n, n) : '', [...mechTags(e.mechs, n), e.mode === 'mixed' && { tag: '混合' }])
+  const pill = composePill(edgeLabel(e), [...mechTags(e.mechs, n), e.mode === 'mixed' && { tag: '混合' }])
   return pill.segments.length ? { w: pillWidth(pill.segments), h: 18 } : null
 }
 

@@ -35,7 +35,6 @@ import {
   BAND,
   bandTextBoxes,
   edgeLabel,
-  handleBadge,
   isOutsideEdge,
   labelWidth,
   layoutView,
@@ -94,13 +93,13 @@ export function levelIds(index: ModelIndex): string[] {
 }
 
 /**
- * 交互视角静息态的标签位（与画布 makeEdge 同口径，L26②、ADR-0041）：×N 与把手、向上（K22，分层是事实、不随开关）、机制（L35）、混合（L23），
+ * 主张态静息的标签位（与画布 makeEdge 同口径，L26②、ADR-0041）：×N（把手角标随 1-7 撤掉，ADR-0081）、向上（K22，分层是事实、不随开关）、机制（L35）、混合（L23），
  * 按两段与上限组装；只随「代码事实」开关出现的异常（违规、未证实）不算
  */
 function labelOf(index: ModelIndex, view: LevelView, e: ViewEdge, up: ReadonlyMap<string, readonly string[]>) {
   const n = e.relationIds.length
   const ups = up.get(e.id)?.filter(id => e.relationIds.includes(id)) ?? []
-  return composePill(handleBadge(index, view, e)?.label || edgeLabel(e), [
+  return composePill(edgeLabel(e), [
     ups.length > 0 && { tag: '向上', count: ups.length, total: n },
     ...mechTags(e.mechs, n),
     e.mode === 'mixed' && { tag: '混合' },

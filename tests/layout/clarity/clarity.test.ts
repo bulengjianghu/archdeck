@@ -183,12 +183,12 @@ describe('L30 几何检查器', () => {
  */
 const CLAIM: Record<(typeof PROJECTS)[number], Counts> = {
   'h5p-arch-desk': { overlap: 11, arrows: 0, crossNode: 4, labels: 0, hug: 22, onFrame: 0 },
-  h5player: { overlap: 46, arrows: 0, crossNode: 0, labels: 3, hug: 18, onFrame: 0 },
+  h5player: { overlap: 46, arrows: 0, crossNode: 0, labels: 11, hug: 18, onFrame: 0 },
   'media-web-player': { overlap: 21, arrows: 0, crossNode: 2, labels: 3, hug: 5, onFrame: 0 },
 }
 const CLAIM_BARE: Record<(typeof PROJECTS)[number], Counts> = {
   'h5p-arch-desk': { overlap: 10, arrows: 0, crossNode: 4, labels: 0, hug: 21, onFrame: 0 },
-  h5player: { overlap: 30, arrows: 0, crossNode: 0, labels: 3, hug: 3, onFrame: 0 },
+  h5player: { overlap: 30, arrows: 0, crossNode: 0, labels: 11, hug: 3, onFrame: 0 },
   'media-web-player': { overlap: 15, arrows: 0, crossNode: 1, labels: 3, hug: 3, onFrame: 0 },
 }
 const FACT: Record<(typeof PROJECTS)[number], Counts> = {
