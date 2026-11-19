@@ -167,11 +167,15 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     (expandedBands.value = expandedBands.value.includes(layerId) ? expandedBands.value.filter(x => x !== layerId) : [...expandedBands.value, layerId])
   /** O7：带内列数随画布宽度变化（只在列数变化时重新布局） */
   const layoutOpts = shallowRef<LayoutOptions>({})
-  const setCanvasWidth = (px: number) => {
+  const setCanvasWidth = (px: number, hpx?: number) => {
     // LY-27：视图区占满时画布收起（宽 0），不当作画布变窄重新布局
     if (px <= 0) return
     const bandColumns = bandColumnsFor(px)
-    if (layoutOpts.value.bandColumns !== bandColumns) layoutOpts.value = { bandColumns }
+    // 审核 S2：画布安全区的大致宽高（扣掉四周留白与上下浮层），按 20 px 取整，窗口小幅变化不重排
+    const q = (v: number) => Math.max(0, Math.floor(v / 20) * 20)
+    const area = hpx && hpx > 0 ? { w: q(px - 48), h: q(hpx - 170) } : layoutOpts.value.area
+    const same = layoutOpts.value.bandColumns === bandColumns && layoutOpts.value.area?.w === area?.w && layoutOpts.value.area?.h === area?.h
+    if (!same) layoutOpts.value = { bandColumns, ...(area ? { area } : {}) }
   }
   // ── 浏览组的派生：核心（层次、选中、视角、回放计划、层次视图） ──
   /** X56、X59、L28⑤（线 H，ADR-0089）：草图的视图加工与草图的行——编辑会话建好后接上（会话依赖下面的派生，先留位置） */

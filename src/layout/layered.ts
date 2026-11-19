@@ -3,8 +3,9 @@
  * 带间空隙按穿过它的横段撑开（O14）：每条横段占一条轨道，轨道的次序让核心车道的线互不交叉（O15）；外部系统与时间在左侧，右侧只留层间关系线（O16）。
  */
 import type { LevelView, ViewEdge } from '@/model'
-import { SHELF, type Box, type EdgeRoute, type LayoutOptions, type PositionedView } from './geometry'
+import { SHELF, blockWidth, type Box, type EdgeRoute, type LayoutOptions, type PositionedView } from './geometry'
 import { compassOf, isOutsideEdge, PARALLEL_GAP, labelSize, placeOutside, portFor, slotOf, withSourceLane, type Compass } from './routes'
+import { titleBoxOf } from './frame'
 import { allocateTracks, curvePoints, detour, frameLines, placeLabelBoxes, type LabelLine, type PortAt } from './routing'
 
 /**
@@ -122,6 +123,8 @@ export function gapTracks(items: readonly (readonly GapItem[])[]): { trackOf: Ma
 }
 
 /** O14：放得下 t 条轨道的空隙高度（不低于 floor） */
+/** 审核 G11：框标题那一行的高度（第一条带之上的空隙里，轨道排在它下面） */
+const TITLE_ROW = 28
 export const gapHeight = (t: number, floor: number) => Math.max(floor, t ? (t - 1) * BAND.track + 2 * BAND.trackPad : 0)
 
 export function layoutLayered(view: LevelView, opts: LayoutOptions = {}): PositionedView {
@@ -137,9 +140,16 @@ export function layoutLayered(view: LevelView, opts: LayoutOptions = {}): Positi
   const multi = bands.some(b => b.layerId.startsWith('s:'))
   const perRow = Math.max(3, Math.min(maxCore, multi ? Math.max(columns, 8) : columns))
   // O7（第二十六轮「密度」修订）：列数只决定每行最多几个；带宽随内容（最宽的一条带），不再按画布铺满
-  const middle = Math.max(B.minMiddle, Math.min(perRow, maxCore) * (B.chip.w + B.chipGap) + B.chipGap)
+  // 审核 I1：块宽随名字（下限为这一形态的块宽 76 / 70，上限 132）；每排按实际块宽累加，带宽取最宽的一排
+  const byIdW = new Map(view.nodes.map(n => [n.id, n]))
+  const chipW = (id: string) => blockWidth(byIdW.get(id)?.name, B.chip.w)
+  const rowsOf = (list: readonly string[]) => Array.from({ length: Math.ceil(list.length / perRow) }, (_, k) => list.slice(k * perRow, (k + 1) * perRow))
+  const slotsOf = (b: (typeof bands)[number]) => [...regular(b), ...(hasChip(b) ? [moreChipId(b.layerId)] : [])]
+  const rowWidth = (row: readonly string[]) => row.reduce((n, id) => n + chipW(id) + B.chipGap, 0)
+  const middle = Math.max(B.minMiddle, ...bands.flatMap(b => rowsOf(slotsOf(b)).map(rowWidth)).map(w => w + B.chipGap))
   // L14：有 adapter 时带内最左多一列，紧贴左侧标题栏（外部系统一侧，A7）
-  const adapterCol = view.nodes.some(n => n.rim === 'adapter' && n.role === 'core') ? B.chip.w + B.chipGap : 0
+  const adapterW = Math.max(0, ...view.nodes.filter(n => n.rim === 'adapter' && n.role === 'core').map(n => chipW(n.id)))
+  const adapterCol = adapterW ? adapterW + B.chipGap : 0
   const chipLeft = B.left + adapterCol
   const width = B.left + adapterCol + middle + B.right
 
@@ -197,7 +207,10 @@ export function layoutLayered(view: LevelView, opts: LayoutOptions = {}): Positi
         if (side !== 'left') items[side === 'top' ? i : i + 1].push({ key: `${e.id}:${end}`, edge: e, group: 'side', lane: 0, always })
       }
   const { trackOf, counts } = gapTracks(items)
-  const gapH = counts.map((t, g) => gapHeight(t, g === 0 ? B.frameTop : g === bands.length ? B.framePad : B.gap))
+  // 审核 G11：第一条带之上的空隙顶上是框标题那一行，轨道排在标题行之下（线不压框标题）
+  const gapH = counts.map((t, g) =>
+    g === 0 ? (t ? Math.max(B.frameTop, TITLE_ROW + gapHeight(t, 0)) : B.frameTop) : gapHeight(t, g === bands.length ? B.framePad : B.gap),
+  )
 
   // L56（ADR-0081，O2a 修订）：带内次序 = 声明顺序（strata.members / childrenOf），不按与上方带相连的边数重排；新模块在声明末尾，自然排在带尾
   const ordered = (band: (typeof bands)[number]) => regular(band)
@@ -225,13 +238,17 @@ export function layoutLayered(view: LevelView, opts: LayoutOptions = {}): Positi
     const rowTop = y + B.head + rimTop + (h - B.head - rimTop - shelfH - coreH) / 2
     // L14（第二十六轮「密度」）：根层的 port 压在带上边时让开带名文字区（bandTextBoxes：左端约 190），排在带头一行的空段里
     const portLeft = B.head ? Math.max(chipLeft + B.chipGap, ROOT_TITLE_W + 10) : chipLeft + B.chipGap
-    ports.forEach((id, k) => nodes.set(id, { x: portLeft + k * (B.chip.w + B.chipGap), y: y - B.chip.h / 2, w: B.chip.w, h: B.chip.h }))
+    let px = portLeft
+    for (const id of ports) {
+      nodes.set(id, { x: px, y: y - B.chip.h / 2, w: chipW(id), h: B.chip.h })
+      px += chipW(id) + B.chipGap
+    }
     adapters.forEach((id, k) =>
       nodes.set(id, {
         x: B.left + B.chipGap / 2,
         // 根层：adapter 从带名一行之下排起，不盖住带名（L14、原型 13 号）
         y: y + B.head + rimTop + B.padY + k * (B.chip.h + B.chipGap),
-        w: B.chip.w,
+        w: chipW(id),
         h: B.chip.h,
       }),
     )
@@ -244,14 +261,13 @@ export function layoutLayered(view: LevelView, opts: LayoutOptions = {}): Positi
         h: SHELF.h,
       }),
     )
-    const chipBox = (k: number): Box => ({
-      x: chipLeft + B.chipGap + (k % perRow) * (B.chip.w + B.chipGap),
-      y: rowTop + Math.floor(k / perRow) * (B.chip.h + B.chipGap),
-      w: B.chip.w,
-      h: B.chip.h,
+    rowsOf(slotsOf(band)).forEach((row, r) => {
+      let x = chipLeft + B.chipGap
+      for (const id of row) {
+        nodes.set(id, { x, y: rowTop + r * (B.chip.h + B.chipGap), w: chipW(id), h: B.chip.h })
+        x += chipW(id) + B.chipGap
+      }
     })
-    cores.forEach((id, k) => nodes.set(id, chipBox(k)))
-    if (hasChip(band)) nodes.set(moreChipId(band.layerId), chipBox(cores.length))
     y += h + (i < bands.length - 1 ? gapH[i + 1] : 0)
   })
   const bandBoxes = bands.map(b => nodes.get(b.layerId)!)
@@ -264,7 +280,8 @@ export function layoutLayered(view: LevelView, opts: LayoutOptions = {}): Positi
   const trackY = (key: string): number | undefined => {
     const at = trackOf.get(key)
     if (!at) return undefined
-    const [top, bottom] = gapSpan(at.gap)
+    const [top0, bottom] = gapSpan(at.gap)
+    const top = at.gap === 0 ? top0 + TITLE_ROW : top0
     return (top + bottom) / 2 + (at.t - (counts[at.gap] - 1) / 2) * B.track
   }
 
@@ -287,8 +304,13 @@ export function layoutLayered(view: LevelView, opts: LayoutOptions = {}): Positi
     gapCount.set(key, (gapCount.get(key) ?? 0) + 1)
   }
   const gapStep = (key: string) => Math.min(112, (middle / 2 - B.chipGap) / Math.max(1, Math.ceil(((gapCount.get(key) ?? 1) - 1) / 2)))
+  // 方案 C、原型 13 号②（审核 Codex）：根层相邻层的聚合线在带的右端（块区的右沿往左排开）；非根层照旧走块间竖巷
   const alleyX = (key: string, slot: number) =>
-    (gapCount.get(key) ?? 0) <= alleys.length ? alleys[slot] : mid + (slot % 2 === 0 ? 1 : -1) * Math.ceil(slot / 2) * gapStep(key)
+    B === ROOT_BAND
+      ? chipLeft + middle - 24 - slot * 2 * B.track
+      : (gapCount.get(key) ?? 0) <= alleys.length
+        ? alleys[slot]
+        : mid + (slot % 2 === 0 ? 1 : -1) * Math.ceil(slot / 2) * gapStep(key)
   const gapSlots = new Map<string, number>()
   let lane = 0
   // 跨多层的通道边：先定车道，端口在带右边统一分配（O3a）
@@ -365,7 +387,9 @@ export function layoutLayered(view: LevelView, opts: LayoutOptions = {}): Positi
   }
 
   // 框外元素的边：正交走线，进出带与核心模块时先到空隙里自己的轨道，不贴着带的边框走（O14）
-  const route = outsideRouter(view, nodes, bands, bandOf, trackY)
+  // 审核 G11：框标题是框外边的障碍（画出来的是父模块框，根层为系统框，与 frameTitleBox 同一个）
+  const title = titleBoxOf(parentFrame, view.parentName)
+  const route = outsideRouter(view, nodes, bands, bandOf, trackY, title)
   // 常显的框外边与核心跨层边中的框外边在参与者上一起排端口位置：聚焦时画出的不与常显的同位（L31）
   const allOutside = [...outside, ...coreOutside]
   const outsideBase = outside.flatMap(e => {
@@ -374,7 +398,11 @@ export function layoutLayered(view: LevelView, opts: LayoutOptions = {}): Positi
   })
   // L32：常显的框外边一起分轨（左侧参与者与系统框之间的竖段、同一轨道上的横段）
   const fixedLines = [...edges].map(([id, r]) => ({ id, points: r.points }))
-  const outsideObstacles = [...bandBoxes, ...view.nodes.filter(n => compassOf(n) !== 'inner').flatMap(n => (nodes.get(n.id) ? [nodes.get(n.id)!] : []))]
+  const outsideObstacles = [
+    ...bandBoxes,
+    ...(title ? [title] : []),
+    ...view.nodes.filter(n => compassOf(n) !== 'inner').flatMap(n => (nodes.get(n.id) ? [nodes.get(n.id)!] : [])),
+  ]
   for (const [id, points] of allocateTracks(outsideBase, PARALLEL_GAP, {
     fixed: [...fixedLines, ...frameLines([parentFrame, frame])],
     obstacles: outsideObstacles,
@@ -414,7 +442,18 @@ export function layoutLayered(view: LevelView, opts: LayoutOptions = {}): Positi
       return [{ id: e.id, node: id, side, end, otherX }]
     }),
   )
-  const coreX0 = sidePorts(nodes, coreEnds)
+  // 带间聚合线（相邻层，两点竖线）落在节点上下边的 x：核心跨层线的端口让开
+  const landed = new Map<string, number[]>()
+  for (const r of edges.values()) {
+    if (r.points.length !== 2) continue
+    for (const p of r.points)
+      for (const [id, b] of nodes) {
+        if (p.x < b.x || p.x > b.x + b.w) continue
+        const side = Math.abs(p.y - b.y) < 0.5 ? 'top' : Math.abs(p.y - b.y - b.h) < 0.5 ? 'bottom' : undefined
+        if (side) landed.set(`${id}\n${side}`, [...(landed.get(`${id}\n${side}`) ?? []), p.x])
+      }
+  }
+  const coreX0 = sidePorts(nodes, coreEnds, landed)
   const coreLeftY = bandSidePorts(nodes, leftEnds(coreOutside))
   // 核心跨层边中的框外边：聚焦时与常显的线一起画，分轨时常显的线只占不动（L32）
   const coreOutsideBase = coreOutside.flatMap(e => {
@@ -543,7 +582,7 @@ interface SideEnd {
  * O3b：节点顶边 / 底边的端口分配，键为 `<边 ID>:<in|out>`，值为端口的 x。同一侧左半进、右半出，各半内居中、按 otherX 从左到右、
  * PARALLEL_GAP 错开；L31：这一侧只有进或只有出时用整条边，放不下时等分压缩。
  */
-function sidePorts(nodes: ReadonlyMap<string, Box>, ends: readonly SideEnd[]): Map<string, number> {
+function sidePorts(nodes: ReadonlyMap<string, Box>, ends: readonly SideEnd[], avoid: ReadonlyMap<string, readonly number[]> = new Map()): Map<string, number> {
   const out = new Map<string, number>()
   const groups = new Map<string, SideEnd[]>()
   for (const x of ends) {
@@ -558,8 +597,19 @@ function sidePorts(nodes: ReadonlyMap<string, Box>, ends: readonly SideEnd[]): M
     const shared = groups.has(`${node}\n${side}\n${end === 'in' ? 'out' : 'in'}`)
     const len = shared ? box.w / 2 : box.w
     const center = !shared ? box.x + box.w / 2 : end === 'in' ? box.x + len / 2 : box.x + len + len / 2
-    const step = Math.min(PARALLEL_GAP, (len - 16) / Math.max(1, sorted.length - 1))
-    sorted.forEach((x, i) => out.set(`${x.id}:${x.end}`, center + (i - (sorted.length - 1) / 2) * step))
+    // G-02：进线一端画箭头，端口中心距 16（放不下时等分压缩）
+    const step = Math.min(end === 'in' ? 16 : PARALLEL_GAP, (len - 16) / Math.max(1, sorted.length - 1))
+    const n = sorted.length
+    let xs = sorted.map((_, i) => center + (i - (n - 1) / 2) * step)
+    // 审核（arrows）：同一侧已有带间聚合线落点（单成员带的中线）时，端口在格子里让开那一格，箭头不叠
+    const near = (avoid.get(`${node}\n${side}`) ?? []).find(a => xs.some(x => Math.abs(x - a) < 12))
+    if (near !== undefined) {
+      const s2 = Math.min(step, (len - 16) / n)
+      const grid = Array.from({ length: n + 1 }, (_, j) => center + (j - n / 2) * s2)
+      const k = grid.reduce((best, x, j) => (Math.abs(x - near) < Math.abs(grid[best] - near) ? j : best), 0)
+      xs = grid.filter((_, j) => j !== k)
+    }
+    sorted.forEach((x, i) => out.set(`${x.id}:${x.end}`, xs[i]))
   }
   return out
 }
@@ -610,10 +660,15 @@ function outsideRouter(
   bands: readonly { layerId: string; coreModuleIds: string[] }[],
   bandOf: ReadonlyMap<string, number>,
   trackY: (key: string) => number | undefined,
+  title?: Box,
 ) {
   const bandBoxes = bands.map(b => nodes.get(b.layerId)!)
   const byId = new Map(view.nodes.map(n => [n.id, n]))
-  const obstacles = [...bandBoxes, ...view.nodes.filter(n => compassOf(n) !== 'inner').flatMap(n => (nodes.get(n.id) ? [nodes.get(n.id)!] : []))]
+  const obstacles = [
+    ...bandBoxes,
+    ...(title ? [title] : []),
+    ...view.nodes.filter(n => compassOf(n) !== 'inner').flatMap(n => (nodes.get(n.id) ? [nodes.get(n.id)!] : [])),
+  ]
   return (e: ViewEdge, group: readonly ViewEdge[], leftY: ReadonlyMap<string, number>, sideX?: ReadonlyMap<string, number>): EdgeRoute | undefined => {
     const port = (id: string, other: string, end: 'in' | 'out'): PortAt | undefined => {
       const box = nodes.get(id)

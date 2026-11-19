@@ -8,7 +8,7 @@
  * 同一 (from, to, type) 的关系合并成一条边（L5：同一对节点之间不同类型的关系各成一条）。
  */
 import { isBoundaryRole, isSharedRole, mechanismOf, relationMode } from './types'
-import { stratumKey } from './names'
+import { moduleName, stratumKey } from './names'
 import type {
   Band,
   ChipSide,
@@ -126,6 +126,17 @@ const rimOf = (index: ModelIndex, id: string): Pick<ViewNode, 'rim'> => {
 }
 
 export function projectLevel(index: ModelIndex, parentId: string, opts: ProjectOptions = DEFAULT_PROJECT_OPTIONS): LevelView {
+  return withNames(index, projectLevelRaw(index, parentId, opts))
+}
+
+/** 审核 I1（ADR-0081 密度修订）：节点写显示名——布局按名字定节点宽（下限 76、上限 132），名字写全 */
+function withNames(index: ModelIndex, v: LevelView): LevelView {
+  const nameOf = (n: ViewNode) =>
+    n.role === 'actor' ? (index.actors.get(n.moduleId)?.name ?? n.moduleId) : n.role === 'more' || (n.role === 'layer' && n.id.startsWith('s:')) ? undefined : moduleName(index, n.moduleId)
+  return { ...v, parentName: moduleName(index, v.parentId), nodes: v.nodes.map(n => (nameOf(n) ? { ...n, name: nameOf(n) } : n)) }
+}
+
+function projectLevelRaw(index: ModelIndex, parentId: string, opts: ProjectOptions): LevelView {
   const visible = makeVisibility(index, opts)
   if (!index.pathOf.has(parentId) || !visible(parentId)) throw new Error(`未知或已隐藏的层次：${parentId}`)
   const children = (index.childrenOf.get(parentId) ?? []).filter(visible)

@@ -84,7 +84,7 @@ const cache = new Map<string, PositionedView>()
 const CACHE_LIMIT = 64
 
 /** 布局算法的版本：行、端口、走线等规则改了就升，旧结果不再命中 */
-export const LAYOUT_VERSION = 'L55-rows-1'
+export const LAYOUT_VERSION = 'L55-rows-2'
 
 /**
  * L55、L57：缓存键只含决定节点位置与交互线走线的输入——视图（节点与交互边）、行（tiers）、每行个数（bandColumns）；
@@ -94,10 +94,16 @@ export function cacheKey(view: LevelView, opts: LayoutOptions = {}, tiers?: Layo
   return JSON.stringify([
     LAYOUT_VERSION,
     opts.bandColumns ?? DEFAULT_BAND_COLUMNS,
+    view.mode === 'layered' ? null : (opts.area ?? null),
     view.mode,
     view.parentId,
-    view.nodes.map(n => (n.actorKind ? `${n.id}:${n.actorKind}` : n.rim ? `${n.id}:${n.rim}` : n.id)),
-    view.edges.map(e => [e.id, e.relationIds.length]),
+    // 审核（Codex）：布局读到的节点属性都进键——角色、所在带、边界角色、参与者种类、芯片方位、名字（节点宽随名字）
+    view.nodes.map(n => [n.id, n.role, n.layerId ?? '', n.rim ?? '', n.actorKind ?? '', n.side ?? '', n.name ?? '', n.hiddenCount ?? 0, n.expanded ?? 0]),
+    view.edges.map(e => [e.id, e.from, e.to, e.relationIds.length]),
+    // 分层总览：带的成员、折叠、共用件与核心跨层边的端点（总量相同、成员或端点变了也要重算，草图换带时尤其要紧）
+    (view.bands ?? []).map(b => [b.layerId, b.coreModuleIds, b.hiddenCount, b.expanded ?? 0, b.shelf]),
+    (view.coreEdges ?? []).map(e => [e.id, e.from, e.to, e.relationIds.length]),
+    view.shelf ?? [],
     view.mode === 'layered' ? null : (tiers ?? null),
   ])
 }

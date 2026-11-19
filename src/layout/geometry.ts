@@ -83,14 +83,30 @@ export interface LayoutExpansion {
 export interface LayoutOptions {
   /** O7：分层总览的带内列数（bandColumnsFor 由画布宽度得出） */
   bandColumns?: number
+  /**
+   * 审核 S2（协调者裁定）：画布安全区的大致宽高（按 20 px 取整）。普通层次的内容明显小于它时，只放大行间、列间空隙到约八成（节点与字不变）；
+   * 不给时按自然间距。只影响空隙，不影响次序（L56）。
+   */
+  area?: { w: number; h: number }
 }
 
+/** 名字的估宽：中文按字号、其余按 0.58 倍字号（与画布 11.5 px 的节点名同一口径） */
+export const nameWidth = (text: string, size = 11.5) => [...text].reduce((n, c) => n + (/[\u3000-\u9fff\uff00-\uffef]/.test(c) ? size : size * 0.58), 0)
+
+/** 审核 I1（ADR-0081 密度修订）：块宽随名字，下限 76（原型），上限 132，超过上限才省略 */
+export const NAME_WIDTH = { min: 76, max: 132, pad: 20 }
+export const blockWidth = (name: string | undefined, min: number = NAME_WIDTH.min) =>
+  Math.round(Math.min(NAME_WIDTH.max, Math.max(min, name ? nameWidth(name) + NAME_WIDTH.pad : 0)))
+
 export function sizeOf(n: ViewNode): { w: number; h: number } {
-  if (n.role === 'boundary') return NODE_SIZE.boundary
-  if (n.role === 'actor') return NODE_SIZE.actor
+  // 框外芯片：名字一行 + 「上层 · 入 55 · 出 35」一行，宽在 120–180 之间随名字
+  if (n.role === 'boundary')
+    return { w: Math.round(Math.min(180, Math.max(NODE_SIZE.boundary.w, n.name ? nameWidth(n.name) + 22 : 0))), h: NODE_SIZE.boundary.h }
+  // 参与者：图标 + 名字 / 「参与者 · 入 11」
+  if (n.role === 'actor') return { w: Math.round(Math.min(160, Math.max(NODE_SIZE.actor.w, n.name ? nameWidth(n.name) + 40 : 0))), h: NODE_SIZE.actor.h }
   if (n.role === 'shared') return { w: SHELF.w, h: SHELF.h }
   if (n.role === 'more') return NODE_SIZE.more
-  return n.core ? NODE_SIZE.core : NODE_SIZE.module
+  return { w: blockWidth(n.name), h: NODE_SIZE.module.h }
 }
 
 export function contentBounds(pv: PositionedView, only?: ReadonlySet<string>): Box | null {

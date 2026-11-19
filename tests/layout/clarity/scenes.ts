@@ -56,6 +56,7 @@ import { contrastLines, contrastSegments, depLineSegments, segmentsText, spreadL
 import { mergeBandEdges } from '../../../src/layout/canvas/bands'
 import { composePill, pillWidth, tagText } from '../../../src/layout/labels'
 import { mechTags } from '../../../src/layout/routes'
+import { frameTitleBox } from '../../../src/layout/frame'
 import { readModelDir } from '../../../vite/readModelDir'
 import { readSourceTree } from '../../../vite/readSource'
 import { readCodeDeps } from '../../../vite/readDeps'
@@ -144,6 +145,9 @@ function obstaclesOf(pv: PositionedView, root: boolean): { obstacles: Obstacle[]
     )
   }
   tierTextBoxes(pv.tiers).forEach((box, i) => obstacles.push({ id: `tier-text:${i}`, box, kind: 'text' }))
+  // 审核 G11：框标题（线不压框标题）
+  const title = frameTitleBox(pv)
+  if (title) obstacles.push({ id: 'frame-title', box: title, kind: 'text' })
   // 画出来的框（第二十六轮「密度」：下钻后不再画系统框，只有根层画）
   const frames = [root ? pv.frame : undefined, pv.parentFrame, ...[...bandIds].map(id => pv.nodes.get(id)), ...(pv.tiers?.groups ?? []).map(g => g.box)].filter(
     (b): b is Box => !!b,
