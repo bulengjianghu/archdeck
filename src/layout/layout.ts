@@ -1,7 +1,7 @@
 /**
  * Layout：给 LevelView 算坐标与边的走线——入口与缓存；外部只经本文件引用（state.layout 的访问面）。
- * - graph：elkjs layered 算法，正交走线（graph.ts，L4、L11）；
- * - layered：按层序分带，规则排布，不调用 elk（layered.ts，O2、O3）；
+ * - rowLayout：普通层次按行（依赖深度 / 未归层）排布，自写的分层引擎（rowLayout.ts，L55、L56）；
+ * - layered：分层总览按声明的层分带（layered.ts，O2、O3）；
  * - 手工走线与边界（routes.ts）、几何类型（geometry.ts）。
  * 第二十六轮（ADR-0081）：节点位置只由视图、行（rows.ts，C1）与每行个数决定；依赖线不进布局（L15 并集布局作废），
  * 事实态、对照态的依赖线在固定的节点上另行走线（overlay.ts，C2）；表面展开不再进布局（L20a② 作废）。
@@ -9,7 +9,7 @@
  */
 import type { LevelView } from '@/model'
 import { DEFAULT_BAND_COLUMNS, layoutLayered } from './layered'
-import { layoutGraph } from './graph'
+import { layoutRows } from './rowLayout'
 import type { LayoutOptions, PositionedView } from './geometry'
 import type { LayoutTiers } from './tiers'
 
@@ -67,10 +67,10 @@ export {
   type PillSegment,
   type TagPart,
 } from './labels'
-export { RESERVED, fromElkGraph, placeShelf, portSide, toElkGraph } from './graph'
+export { FRAME_EDGE_PAD, FRAME_PAD, placeShelf } from './frame'
+export { ROW, layoutRows } from './rowLayout'
 export { LINE_BUDGET, budgetHint } from './budget'
 export {
-  elkLayers,
   placeTierLabels,
   tierBandLabel,
   tierGeometry,
@@ -115,7 +115,7 @@ export async function layoutView(view: LevelView, opts: LayoutOptions = {}, tier
   let result: PositionedView
   if (view.mode === 'layered') result = layoutLayered(view, opts)
   else if (view.nodes.length === 0) result = { view, nodes: new Map(), edges: new Map(), coreEdges: new Map() }
-  else result = await layoutGraph(view, tiers ?? null)
+  else result = layoutRows(view, tiers ?? null, opts)
   result = { ...result, view }
   if (cache.size >= CACHE_LIMIT) cache.delete(cache.keys().next().value!)
   cache.set(key, result)

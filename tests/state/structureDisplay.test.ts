@@ -122,22 +122,6 @@ describe('L21、B1–B4 结构视角画布的束', () => {
     expect(desk.facts.expansion.value).toBeNull()
   })
 
-  it('C6：选中模块展开它的全部元素；总是展开表面时本层有元素的模块全部展开（展开集合在 DeskState，两个视角同一份，T2-1 / T2-2）', async () => {
-    const desk = await open()
-    desk.select({ kind: 'module', id: 'lib' })
-    const d = desk.facts.structureDisplay({ ...OFF, typeOnly: true })!
-    expect(d.expanded.get('lib')).toBeNull()
-    expect(ids(d.elementEdges).sort()).toEqual(['el:a->lib:use:run', 'el:b->lib:use:Item', 'el:edge->lib:use:run'])
-    expect(desk.facts.layoutLinks.value!.expand!.map(x => x.node)).toEqual(['lib'])
-    desk.select(null)
-    expect(desk.facts.expansion.value).toBeNull()
-    desk.setSurfaceAlways(true)
-    expect([...desk.facts.structureDisplay(OFF)!.expanded.keys()].sort()).toEqual(['lib'])
-    // 交互视角同一份展开（V12）；运行视角不展开
-    desk.setMode('interaction')
-    expect(desk.facts.expansion.value!.expand.map(x => x.node)).toEqual(['lib'])
-  })
-
   it('不在结构视角时为 null', async () => {
     const desk = await open('/')
     expect(desk.facts.structureDisplay(OFF)).toBeNull()

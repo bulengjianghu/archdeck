@@ -6,7 +6,7 @@ import { createRouterSync } from '../../src/state/sync/router'
 import { createLayoutSync } from '../../src/state/sync/layout'
 import { watchModelChanges, type ChangeEvents } from '../../src/state/sync/modelSource'
 import type { LevelView } from '../../src/model'
-import type { PositionedView, StructureLinks } from '../../src/layout/layout'
+import type { LayoutTiers, OverlayLinks, PositionedView } from '../../src/layout/layout'
 
 const tick = () => new Promise(r => setTimeout(r, 0))
 
@@ -75,23 +75,32 @@ describe('布局同步', () => {
     expect(positioned.value).toBeNull()
   })
 
-  it('L15：结构边（并集布局）变化也重新布局，传给布局的是当前的结构边', async () => {
+  it('C1（ADR-0081）：行（tiers）变化重新布局；依赖线变化不重排节点，只在同一份布局上重走依赖线', async () => {
     const v = { mode: 'graph', parentId: 'a', nodes: [], edges: [] } as LevelView
     const view = shallowRef<LevelView | null>(v)
-    const links = shallowRef<StructureLinks | null>(null)
-    const calls: (StructureLinks | null | undefined)[] = []
-    createLayoutSync(
+    const tiers = shallowRef<LayoutTiers | null>(null)
+    const overlay = shallowRef<OverlayLinks | null>(null)
+    const calls: (LayoutTiers | null | undefined)[] = []
+    const { positioned } = createLayoutSync(
       view,
-      async (x, _o, l) => {
-        calls.push(l)
-        return { view: x } as PositionedView
+      async (x, _o, t) => {
+        calls.push(t)
+        return { view: x, nodes: new Map(), edges: new Map(), coreEdges: new Map() } as PositionedView
       },
       shallowRef({}),
-      links,
+      tiers,
+      {},
+      overlay,
     )
-    links.value = { edges: [{ id: 'dependency:a->b', from: 'a', to: 'b' }] }
+    tiers.value = { tier: { x: 0 }, count: 1, groups: [], isolated: [], banded: false }
     await nextTick()
-    expect(calls).toEqual([links.value])
+    await tick()
+    expect(calls).toEqual([tiers.value])
+    const before = positioned.value
+    overlay.value = { edges: [{ id: 'bundle:a->b', from: 'a', to: 'b' }] }
+    await nextTick()
+    expect(calls).toHaveLength(1)
+    expect(positioned.value!.nodes).toBe(before!.nodes)
   })
 })
 

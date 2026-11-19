@@ -1,7 +1,7 @@
-/** 按依赖分层的布局与层带（L28、L29，ADR-0038）：层号展开为 elk 的层、布局后层序不交叠、层带与环组框、画布的层带节点 */
+/** 按依赖分层的布局与层带（L28、L29，ADR-0038；L55 ADR-0081）：依赖深度分行、布局后层序不交叠、层带与环组框、画布的层带节点 */
 import { describe, expect, it } from 'vitest'
 import { loadModel, projectLevel } from '../../src/model'
-import { cacheKey, elkLayers, layoutView, tierGeometry, toElkGraph, type LayoutTiers } from '../../src/layout/layout'
+import { cacheKey, layoutView, rowsFor, tierGeometry, type LayoutTiers } from '../../src/layout/layout'
 import { canvasScene, type CanvasInput } from '../../src/layout/canvas'
 
 // 八个子模块：a 依赖 b、b 依赖 c、d、e、f 依赖 c；交互边 c → a（向上）、d → e（同层）
@@ -33,40 +33,16 @@ const TIERS: LayoutTiers = {
   banded: true,
 }
 
-describe('L28 elkLayers', () => {
-  it('层号逐层展开；同层有边相连的错开为子层；孤立的单列且不与同层节点相连', () => {
-    const ids = view.nodes.map(n => n.id)
-    const edges = view.edges.map(e => [e.from, e.to] as const)
-    const l = elkLayers(ids, edges, TIERS)
-    // 第 0 层：a、d 在子层 0，e 与 d 相连错开到子层 1
-    expect(l.get('p.a')).toBe(0)
-    expect(l.get('p.d')).toBe(0)
-    expect(l.get('p.e')).toBe(1)
-    expect(l.get('p.b')).toBe(2)
-    expect(l.get('p.f')).toBe(2)
-    expect(l.get('p.c')).toBe(3)
-    // 孤立的 g、h 从顶上逐个往下放，g → h 相连不同层
-    expect(l.get('p.g')).toBe(0)
-    expect(l.get('p.h')).toBe(1)
-    for (const [a, b] of edges) expect(l.get(a)).not.toBe(l.get(b))
-  })
-
-  it('全部没有层号时排成网格（不按交互另排）', () => {
-    const ids = ['x1', 'x2', 'x3', 'x4']
-    const l = elkLayers(ids, [], { tier: {}, count: 0, groups: [], isolated: ids, banded: false })
-    expect([...l.values()].sort()).toEqual([0, 0, 1, 1])
-  })
-
-  it('toElkGraph：分层时用 INTERACTIVE、按层给坐标、不交标签、不拆连通分量', () => {
-    const g = toElkGraph(view, 'DOWN', TIERS)
-    expect(g.layoutOptions!['elk.layered.layering.strategy']).toBe('INTERACTIVE')
-    expect(g.layoutOptions!['elk.separateConnectedComponents']).toBe('false')
-    expect(g.edges!.every(e => !e.labels)).toBe(true)
-    const y = (id: string) => g.children!.find(c => c.id === id)!.y!
-    expect(y('p.a')).toBeLessThan(y('p.b'))
-    expect(y('p.b')).toBeLessThan(y('p.c'))
-    // 不分层时同原来
-    expect(toElkGraph(view).layoutOptions!['elk.layered.layering.strategy']).toBeUndefined()
+describe('L28、L55 依赖深度分行', () => {
+  it('行 = 依赖深度，同一行按声明顺序（同层有边相连也不错开，Q2）；孤立的一行「无依赖」', () => {
+    const rows = rowsFor(view, TIERS)
+    expect(rows.map(r => [r.id, r.kind, r.members])).toEqual([
+      ['tier:0', 'depth', ['p.a', 'p.d', 'p.e']],
+      ['tier:1', 'depth', ['p.b', 'p.f']],
+      ['tier:2', 'depth', ['p.c']],
+      ['tier:isolated', 'depth', ['p.g', 'p.h']],
+    ])
+    expect(rows.map(r => r.label)).toEqual(['依赖深度 1', '依赖深度 2', '依赖深度 3', '无依赖'])
   })
 
   it('布局结果层序不交叠：上一层的底在下一层的顶之上；分层进缓存键', async () => {
@@ -75,6 +51,10 @@ describe('L28 elkLayers', () => {
     expect(b('p.a').y + b('p.a').h).toBeLessThan(b('p.b').y)
     expect(b('p.b').y + b('p.b').h).toBeLessThan(b('p.c').y)
     expect(b('p.f').y).toBe(b('p.b').y)
+    // 同一深度有边相连（d → e）也在同一排，按声明顺序从左到右
+    expect(b('p.d').y).toBe(b('p.e').y)
+    expect(b('p.a').x).toBeLessThan(b('p.d').x)
+    expect(b('p.d').x).toBeLessThan(b('p.e').x)
     expect(pv.direction).toBe('DOWN')
     expect(cacheKey(view, {}, TIERS)).not.toBe(cacheKey(view, {}, null))
   })

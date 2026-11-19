@@ -6,7 +6,6 @@ import {
   bandColumnsFor,
   PARALLEL_GAP,
   cacheKey,
-  portSide,
   edgeRoute,
   isBoundaryEdge,
   isOutsideEdge,
@@ -20,16 +19,12 @@ import {
   layoutView,
   moreChipId,
   parallelOffsets,
-  toElkGraph,
-  fromElkGraph,
-  LABEL_SLOT,
-  RESERVED,
   spreadEnds,
-  unionView,
   type EdgeRoute,
   gapHeight,
   gapTracks,
   portFor,
+  rowsFor,
 } from '../../src/layout/layout'
 import type { LevelView, ViewEdge } from '../../src/model'
 import { sampleFiles, scenarioFiles } from '../fixtures/sample'
@@ -47,21 +42,6 @@ describe('layoutLayered · 分层总览', () => {
     const wide = layoutLayered(view, { bandColumns: 8 }).nodes.get('infra')!.w
     expect(wide).toBeGreaterThan(narrow)
     expect(cacheKey(view, { bandColumns: 3 })).not.toBe(cacheKey(view, { bandColumns: 8 }))
-  })
-
-  it('L15 并集布局：相邻带间的竖线条数多时收窄间距，最外一条仍在带的中间区域内；缓存键含结构边', () => {
-    const links = {
-      edges: Array.from({ length: 12 }, (_, i) => ({ id: `dependency:${i}`, from: i % 2 ? 'infra' : 'app', to: i % 2 ? 'app' : 'infra' })),
-    }
-    const u = layoutLayered(unionView(view, links))
-    const band = u.nodes.get('infra')!
-    for (const l of links.edges) {
-      const x = u.edges.get(l.id)!.points[0].x
-      expect(x).toBeGreaterThan(band.x + BAND.left)
-      expect(x).toBeLessThan(band.x + band.w - BAND.right)
-    }
-    expect(new Set(links.edges.map(l => u.edges.get(l.id)!.points[0].x)).size).toBe(12)
-    expect(cacheKey(view, {}, links)).not.toBe(cacheKey(view))
   })
 
   it('O6：展开的层的占位块变为「收起」，仍占一个位置', () => {
@@ -221,7 +201,7 @@ describe('layoutLayered · 分层总览', () => {
 })
 
 describe('layoutView', () => {
-  it('普通层次用 elk 排布：节点不重叠、每条边都有走线（边界边按需走线，edgeRoute）', async () => {
+  it('普通层次用行引擎排布（L55）：节点不重叠、每条边都有走线（边界边按需走线，edgeRoute）', async () => {
     const view = projectLevel(index, 'infra')
     const pv = await layoutView(view)
     const boxes = [...pv.nodes.values()]
@@ -273,10 +253,16 @@ describe('边界节点', () => {
       expect(r.curve).toBeUndefined()
       expect(edgeRoute(pv, e)).toBe(r)
       r.points.slice(1).forEach((p, i) => expect(p.x === r.points[i].x || p.y === r.points[i].y).toBe(true))
-      // 进入目标的最后一段自上而下
+      // L58：进入目标的最后一段朝着对端——进边界芯片（下层）自上而下进它的顶边，从芯片进内部节点自下而上进它的底边
       const [p, q] = r.points.slice(-2)
-      expect(q.y).toBe(pv.nodes.get(e.to)!.y)
-      expect(p.y).toBeLessThan(q.y)
+      const t = pv.nodes.get(e.to)!
+      if (e.to.startsWith('boundary:')) {
+        expect(q.y).toBe(t.y)
+        expect(p.y).toBeLessThan(q.y)
+      } else {
+        expect(q.y).toBe(t.y + t.h)
+        expect(p.y).toBeGreaterThan(q.y)
+      }
       // 除进出端口的首尾两段外，不穿过任何节点（含两端自身）；首尾两段不穿过两端以外的节点
       for (const [id, b] of pv.nodes) {
         r.points.slice(1).forEach((p2, i) => {
@@ -295,13 +281,13 @@ describe('方位表示角色、框表示边界（A7、L4）', () => {
   const inside = (b: Box, f: Box) => b.x >= f.x && b.y >= f.y && b.x + b.w <= f.x + f.w && b.y + b.h <= f.y + f.h
   const orthogonal = (pts: readonly { x: number; y: number }[]) => pts.slice(1).every((p, i) => p.x === pts[i].x || p.y === pts[i].y)
 
-  it('分层总览：用户在系统框上方、外部系统在系统框左侧（右侧只留层间关系线）；参与者的边正交走线，进核心模块时先到空隙里自己的轨道', async () => {
+  it('分层总览：参与者（用户与外部系统）都在系统框左侧（A7 第二十六轮修订：用户在上方作废；右侧只留层间关系线）；参与者的边正交走线，进核心模块时先到空隙里自己的轨道', async () => {
     const view = projectLevel(idx, 'sys')
     const pv = await layoutView(view)
     const f = pv.frame!
     const viewer = pv.nodes.get('actor.viewer')!
     const biz = pv.nodes.get('actor.biz')!
-    expect(viewer.y + viewer.h).toBeLessThan(f.y)
+    expect(viewer.x + viewer.w).toBeLessThan(f.x)
     expect(biz.x + biz.w).toBeLessThan(f.x)
     for (const e of view.edges.filter(x => x.from.startsWith('actor'))) {
       const r = pv.edges.get(e.id)!
@@ -319,7 +305,7 @@ describe('方位表示角色、框表示边界（A7、L4）', () => {
     }
   })
 
-  it('普通层次：内部节点在父模块框内；边界节点在父模块框下方、系统框之内，按层次顺序；用户在系统框上方，外部系统在系统框左侧', async () => {
+  it('普通层次：内部节点在父模块框内；边界节点（没给层序时按下层）在父模块框下方、系统框之内，按层次顺序；参与者都在系统框左侧', async () => {
     const view = projectLevel(idx, 'infra', { showBoundaries: true })
     const pv = await layoutView(view)
     const pf = pv.parentFrame!
@@ -336,11 +322,11 @@ describe('方位表示角色、框表示边界（A7、L4）', () => {
     expect(inside(pf, f)).toBe(true)
     const viewer = pv.nodes.get('actor.viewer')!
     const biz = pv.nodes.get('actor.biz')!
-    expect(viewer.y + viewer.h).toBeLessThan(f.y)
+    expect(viewer.x + viewer.w).toBeLessThan(f.x)
     expect(biz.x + biz.w).toBeLessThan(f.x)
   })
 
-  it('普通层次：框外元素的边不参与布局，按需正交走线——外部系统从右边（朝系统框）进出、用户从底边出发、都从目标的入口侧进入', async () => {
+  it('普通层次：框外元素的边不参与布局，按需正交走线——参与者在左、从右边（朝系统框）进出，内部节点那一端在朝参与者的左边（L58）', async () => {
     const view = projectLevel(idx, 'infra', { showBoundaries: true })
     const pv = await layoutView(view)
     for (const e of view.edges.filter(x => isOutsideEdge(view, x))) {
@@ -355,12 +341,11 @@ describe('方位表示角色、框表示边界（A7、L4）', () => {
     const biz = pv.nodes.get('actor.biz')!
     expect(fromBiz.points[0].x).toBe(biz.x + biz.w)
     expect(fromBiz.points[1].x).toBeGreaterThan(biz.x + biz.w)
-    const fromViewer = edgeRoute(
-      pv,
-      view.edges.find(e => e.from === 'actor.viewer')!,
-    )!
+    const toViewer = view.edges.find(e => e.from === 'actor.viewer')!
+    const fromViewer = edgeRoute(pv, toViewer)!
     const viewer = pv.nodes.get('actor.viewer')!
-    expect(fromViewer.points[0].y).toBe(viewer.y + viewer.h)
+    expect(fromViewer.points[0].x).toBe(viewer.x + viewer.w)
+    expect(fromViewer.points.at(-1)!.x).toBe(pv.nodes.get(toViewer.to)!.x)
   })
 
   it('L11：可见的框外边一起走线、分配轨道——任两条边没有共线且重叠的中间段，标签在各自的线上', async () => {
@@ -415,50 +400,24 @@ describe('L10：标签、线宽档、平行边', () => {
     expect([o.get('a'), o.get('b'), o.get('c'), o.get('d')]).toEqual([-PARALLEL_GAP, 0, PARALLEL_GAP, 0])
   })
 
-  it('同一对节点按类型的平行边都交给 elk，各有端口', () => {
+  it('同一对节点按类型的平行边各自走线、各有端口（行引擎沿边错开）', async () => {
     const { index: idx } = loadModel(sampleFiles({ 'z.yaml': 'relations: [{ id: x1, from: infra.player, to: app.solution, type: calls }]' }))
     const view = projectLevel(idx, 'infra', { showBoundaries: true })
     const pair = view.edges.filter(e => e.from === 'infra.player' && e.to === 'boundary:app')
     expect(pair.map(e => e.type).sort()).toEqual(['calls', 'queries'])
-    const inner = {
+    const inner: LevelView = {
       ...view,
       edges: [ve('p:calls', 'infra.player', 'infra.framework', 1), ve('p:queries', 'infra.player', 'infra.framework', 2, 'queries')],
     }
-    expect(toElkGraph(inner).edges!.map(e => [e.id, e.labels![0].text])).toEqual([
-      ['p:calls', ''],
-      ['p:queries', '×2'],
-    ])
+    const pv = await layoutView(inner)
+    const [a, b] = ['p:calls', 'p:queries'].map(id => pv.edges.get(id)!.points)
+    const key = (q: { x: number; y: number }) => `${q.x},${q.y}`
+    expect(key(a[0])).not.toBe(key(b[0]))
+    expect(key(a.at(-1)!)).not.toBe(key(b.at(-1)!))
   })
 })
 
 describe('边标签与终点（L10）', () => {
-  // 取有两条以上直接边（交给 elk）的层次
-  const view = ['sys', 'infra', 'infra.framework', 'app'].map(id => projectLevel(index, id)).find(v => toElkGraph(v).edges!.length >= 2)!
-
-  it('每条直接边都申请至少放得下「?」/「×N」的标签槽', () => {
-    for (const e of toElkGraph(view).edges!) {
-      expect(e.labels![0].width).toBeGreaterThanOrEqual(LABEL_SLOT.w)
-      expect(e.labels![0].height).toBe(LABEL_SLOT.h)
-    }
-  })
-
-  it('elk 留在原点、离走线太远的标签坐标不用（画布按中点兜底），走线附近的照用', () => {
-    const graph = toElkGraph(view)
-    const [a, b] = graph.edges!
-    const children = graph.children!.map((c, i) => ({ ...c, x: 300 + i * 260, y: 300 }))
-    const sections = (y: number) => [{ id: 's', startPoint: { x: 400, y }, endPoint: { x: 400, y: y + 80 } }]
-    const out = fromElkGraph(view, {
-      ...graph,
-      children,
-      edges: [
-        { ...a, sections: sections(400), labels: [{ ...a.labels![0], x: 0, y: 0 }] },
-        { ...b, sections: sections(600), labels: [{ ...b.labels![0], x: 390, y: 630 }] },
-      ],
-    })
-    expect(out.edges.get(a.id)!.label).toBeUndefined()
-    expect(out.edges.get(b.id)!.label).toEqual({ x: 390 + b.labels![0].width! / 2, y: 630 + LABEL_SLOT.h / 2 })
-  })
-
   it('平行边终点重合时沿目标节点边缘错开 PARALLEL_GAP，最后一段保持正交', () => {
     const edges = new Map<string, EdgeRoute>([
       [
@@ -492,119 +451,36 @@ describe('边标签与终点（L10）', () => {
   })
 })
 
-describe('L11 端口方向', () => {
-  const view = projectLevel(loadModel(scenarioFiles()).index, 'infra', { showBoundaries: true })
-  const side = (g: ReturnType<typeof toElkGraph>, port: string) => {
-    const owner = g.children!.find(c => c.ports?.some(p => p.id === port))!
-    return owner.ports!.find(p => p.id === port)!.layoutOptions!['elk.port.side']
-  }
+describe('L11 端口方向（行引擎）', () => {
+  const idx = loadModel(scenarioFiles()).index
+  const view = projectLevel(idx, 'infra', { showBoundaries: true })
 
-  it('elk 只排父模块框内的子模块与它们之间的边；进边在上、出边在下（RIGHT：左进右出）；端口固定边、各边各有端口', () => {
-    // 有端口记号的节点（L13）才保留进边一侧的后半：这里让全部内部节点都有
-    const all = view.nodes.filter(n => compassOf(n) === 'inner').map(n => n.id)
-    const g = toElkGraph(view, 'DOWN', null, all)
-    expect(g.children!.map(c => c.id).sort()).toEqual(
-      view.nodes
-        .filter(n => compassOf(n) === 'inner')
-        .map(n => n.id)
-        .sort(),
-    )
-    expect(
-      g.edges!.every(
-        e =>
-          !isOutsideEdge(
-            view,
-            view.edges.find(x => x.id === e.id)!,
-          ),
-      ),
-    ).toBe(true)
-    const inner = view.edges.find(e => !isOutsideEdge(view, e))!
-    expect([side(g, `${inner.id}#out`), side(g, `${inner.id}#in`)]).toEqual(['SOUTH', 'NORTH'])
-    const r = toElkGraph(view, 'RIGHT', null, all)
-    expect([side(r, `${inner.id}#out`), side(r, `${inner.id}#in`)]).toEqual(['EAST', 'WEST'])
-    expect(portSide('in', 'DOWN')).toBe('NORTH')
-    for (const c of g.children!) expect(c.layoutOptions!['elk.portConstraints']).toBe('FIXED_ORDER')
-    // 内部边两端各一个端口；框外边在内部节点那一端只占位（不连线，与内部边一起排序）；每个有端口记号的内部节点另有一个保留端口（L13）
-    const ports = g.children!.flatMap(c => c.ports!.map(p => p.id))
-    const innerIds = new Set(g.children!.map(c => c.id))
-    const placeholders = view.edges.filter(e => isOutsideEdge(view, e) && (innerIds.has(e.from) || innerIds.has(e.to)))
-    expect(new Set(ports).size).toBe(g.edges!.length * 2 + placeholders.length + g.children!.length)
-    // 顶边：保留端口（半边宽）排在最后——关系边的端口都在它左边（顶边的顺时针序即自左向右）
-    for (const c of g.children!) {
-      const north = c.ports!.filter(p => p.layoutOptions!['elk.port.side'] === 'NORTH')
-      const reserved = north.find(p => p.id === `${c.id}${RESERVED}`)!
-      expect(reserved.width).toBe(c.width! / 2)
-      const idx = (p: (typeof north)[number]) => Number(p.layoutOptions!['elk.port.index'])
-      for (const p of north) if (p !== reserved) expect(idx(p)).toBeLessThan(idx(reserved))
-    }
-    // RIGHT：左边，保留端口在下半（左边的顺时针序自下而上，序号最小）
-    for (const c of r.children!) {
-      const west = c.ports!.filter(p => p.layoutOptions!['elk.port.side'] === 'WEST')
-      const reserved = west.find(p => p.id === `${c.id}${RESERVED}`)!
-      expect(reserved.height).toBe(c.height! / 2)
-      for (const p of west)
-        if (p !== reserved) expect(Number(p.layoutOptions!['elk.port.index'])).toBeGreaterThan(Number(reserved.layoutOptions!['elk.port.index']))
-    }
-  })
-
-  it('L11：有端口记号的节点，进边的进点都在入口侧的前半（顶边左半 / 左边上半），后半留给端口记号；框外边同一规则', async () => {
-    const idx2 = loadModel(scenarioFiles()).index
+  it('向下的边从源的底边出、进目标的顶边；向上的边从顶边出、进底边；同一排的两端在同一侧；全程正交', async () => {
+    const tiers = { tier: Object.fromEntries(rowsFor(view, null)[0].members.map((id, i) => [id, i % 2])), count: 2, groups: [], isolated: [], banded: false }
+    const pv = await layoutView(view, {}, tiers)
     let checked = 0
-    for (const level of ['infra', 'infra.framework', 'app']) {
-      const v = projectLevel(idx2, level, { showBoundaries: true })
-      const pv = await layoutView(v, {}, { edges: [], marked: v.nodes.filter(x => compassOf(x) === 'inner').map(x => x.id) })
-      const allocated = outsideRoutes(pv, v.edges)
-      const route = (e: (typeof v.edges)[number]) => allocated.get(e.id) ?? pv.edges.get(e.id)
-      for (const n of v.nodes.filter(x => compassOf(x) === 'inner')) {
-        const box = pv.nodes.get(n.id)!
-        for (const e of v.edges.filter(x => x.to === n.id && route(x))) {
-          const end = route(e)!.points.at(-1)!
-          // spreadEnds 平行错开最多半个 PARALLEL_GAP
-          if (pv.direction === 'RIGHT') expect(end.y).toBeLessThanOrEqual(box.y + box.h / 2 + PARALLEL_GAP)
-          else expect(end.x).toBeLessThanOrEqual(box.x + box.w / 2 + PARALLEL_GAP)
-          checked++
-        }
-      }
+    for (const e of view.edges.filter(x => !isOutsideEdge(view, x))) {
+      const r = pv.edges.get(e.id)!
+      const a = pv.nodes.get(e.from)!
+      const b = pv.nodes.get(e.to)!
+      const s0 = r.points[0]
+      const t0 = r.points.at(-1)!
+      if (b.y > a.y + a.h) {
+        expect(s0.y).toBeCloseTo(a.y + a.h)
+        expect(t0.y).toBeCloseTo(b.y)
+      } else if (a.y > b.y + b.h) {
+        expect(s0.y).toBeCloseTo(a.y)
+        expect(t0.y).toBeCloseTo(b.y + b.h)
+      } else expect([a.y, a.y + a.h].some(y => Math.abs(y - s0.y) < 0.5) && Math.abs(s0.y - a.y) < 0.5 === Math.abs(t0.y - b.y) < 0.5).toBe(true)
+      r.points.slice(1).forEach((p, i) => expect(Math.abs(p.x - r.points[i].x) < 0.5 || Math.abs(p.y - r.points[i].y) < 0.5).toBe(true))
+      checked++
     }
     expect(checked).toBeGreaterThan(0)
   })
 
-  it('L11、L13（ADR-0039 修订 1）：没有端口记号的节点不保留后半，扇入的进边用整条边', async () => {
-    const g = toElkGraph(view, 'DOWN')
-    expect(g.children!.flatMap(c => c.ports!.map(p => p.id)).some(id => id.endsWith(RESERVED))).toBe(false)
-    const one = view.nodes.find(n => compassOf(n) === 'inner')!.id
-    const g1 = toElkGraph(view, 'DOWN', null, [one])
-    expect(g1.children!.flatMap(c => c.ports!.map(p => p.id)).filter(id => id.endsWith(RESERVED))).toEqual([`${one}${RESERVED}`])
-    // 五个节点扇入同一个节点：不保留时进点越过中线进入后半，保留时都在前半
-    const fan: LevelView = {
-      ...view,
-      nodes: ['a', 'b', 'c', 'd', 'e', 't'].map(id => ({ id, moduleId: id, role: 'module' as const, hasChildren: false })),
-      edges: ['a', 'b', 'c', 'd', 'e'].map(f => ({
-        id: `${f}->t:calls`,
-        kind: 'direct' as const,
-        from: f,
-        to: 't',
-        type: 'calls' as const,
-        relationIds: ['x'],
-        mode: 'sync' as const,
-      })),
-    }
-    const ends = async (marked?: string[]) => {
-      const pv = await layoutView(fan, {}, { edges: [], ...(marked ? { marked } : {}) })
-      const box = pv.nodes.get('t')!
-      return { box, xs: fan.edges.map(e => pv.edges.get(e.id)!.points.at(-1)!.x) }
-    }
-    const whole = await ends()
-    expect(Math.max(...whole.xs)).toBeGreaterThan(whole.box.x + whole.box.w / 2)
-    const half = await ends(['t'])
-    expect(Math.max(...half.xs)).toBeLessThanOrEqual(half.box.x + half.box.w / 2 + PARALLEL_GAP)
-    // 有端口记号的节点进缓存键
-    expect(cacheKey(fan, {}, { edges: [], marked: ['t'] })).not.toBe(cacheKey(fan, {}, { edges: [] }))
-  })
-
-  it('方位：用户 top、外部系统 left（A7）、边界节点 bottom、其余 inner', () => {
+  it('方位：参与者都在 left（A7 第二十六轮修订）、边界节点没给层序时 bottom（L58）、其余 inner', () => {
     const of = (id: string) => compassOf(view.nodes.find(n => n.id === id)!)
-    expect(of('actor.viewer')).toBe('top')
+    expect(of('actor.viewer')).toBe('left')
     expect(of('actor.biz')).toBe('left')
     expect(compassOf(view.nodes.find(n => n.role === 'boundary')!)).toBe('bottom')
     expect(compassOf(view.nodes.find(n => n.role === 'module')!)).toBe('inner')
