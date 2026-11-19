@@ -295,7 +295,7 @@ describe('复核：逐处导航停在一处时（G 的 facts.place）', () => {
       cursor: { place: 1, member: 0, total: 2 },
     })
     const d = w.find('[data-testid=matrix-detail]')
-    expect(d.find('.d-head').text()).toBe('选中的格 · 第 2 处（共 2 处）· 成员 1 / 2')
+    expect(d.find('.d-head span').text()).toBe('选中的格 · 第 2 处（共 2 处）· 成员 1 / 2')
     const ms = d.findAll('.d-mem')
     expect(ms).toHaveLength(2)
     expect(ms[0].classes()).toContain('on')
@@ -303,5 +303,59 @@ describe('复核：逐处导航停在一处时（G 的 facts.place）', () => {
     await ms[1].trigger('click')
     expect(w.emitted('select')!.at(-1)).toEqual([{ kind: 'dep', id: 'a->b' }])
     expect(styleOf(w, browse, 'state.desk.url-sync').outline).toBe('2.5px solid #1c2330')
+  })
+})
+
+describe('审核 86 · I5：窄视图区里选中一处，矩阵本体始终可见；细节标题写选中的那一束', () => {
+  const browse = 'state.desk.browse'
+  const claim = () => matrixProjection(index, projectLevel(index, 'state.desk'), 'claim', 'auto', null, report)
+  const contrastFor = () => {
+    const rel = claim().cells.get(`${browse}|state.desk.url-sync`)!.relations[0]
+    const key = 's:state.desk/session=>s:state.desk/sync'
+    return {
+      key,
+      rel,
+      contrast: {
+        ...fakeContrast({ [rel]: 'none' }),
+        places: [{ key, members: [{ kind: 'relation' as const, id: rel, diff: 'none' as const, known: false }], known: false }],
+      },
+    }
+  }
+
+  it('缺省宽度（约 405 px）：细节放到矩阵下方，格子都还在；标题是「会话 ⇒ 同步适配器」与这一束的条数；可收起', async () => {
+    const { key, contrast } = contrastFor()
+    const w = mountMatrix('state.desk', {
+      lens: 'contrast',
+      contrast,
+      width: 405,
+      selection: { kind: 'pair', id: key },
+      cursor: { place: 0, member: null, total: 1 },
+    })
+    expect(w.find('.body').classes()).toContain('below')
+    expect(w.findAll('td.cell').length).toBe(claim().rows.length * claim().cols.length)
+    const d = w.find('[data-testid=matrix-detail]')
+    const m = claim()
+    const n = [...m.cells.values()]
+      .filter(
+        c => m.rows.find(r => r.id === c.row)?.block === 'band:s:state.desk/session' && m.cols.find(x => x.id === c.col)?.block === 'band:s:state.desk/sync',
+      )
+      .reduce((s, c) => s + c.relations.length, 0)
+    expect(d.find('.d-title').text()).toBe(`会话 ⇒ 同步适配器 ${n}`)
+    expect(d.find('.d-head').text()).toContain('第 1 处（共 1 处）· 成员 – / 1')
+    await d.find('[data-testid=matrix-detail-fold]').trigger('click')
+    expect(w.find('[data-testid=matrix-detail] .d-title').exists()).toBe(false)
+  })
+
+  it('够宽（占满）：细节与矩阵并排（原型 7 号）', () => {
+    const { key, contrast } = contrastFor()
+    const w = mountMatrix('state.desk', {
+      lens: 'contrast',
+      contrast,
+      width: 1400,
+      selection: { kind: 'pair', id: key },
+      cursor: { place: 0, member: null, total: 1 },
+    })
+    expect(w.find('.body').classes()).not.toContain('below')
+    expect(w.find('[data-testid=matrix-detail-fold]').exists()).toBe(false)
   })
 })

@@ -8,6 +8,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   cellKey,
+  stratumByKey,
   matrixLocate,
   matrixProjection,
   matrixTargets,
@@ -163,7 +164,7 @@ const narrowFit = computed(() => {
   const short = Math.max(24, ...m.value.rows.map(r => px(r.short) + (r.kind === 'boundary' ? 12 : 0))) + 22
   return fitNarrow(avail.value - 28, m.value.cols.length, full, short)
 })
-const mode = computed(() => (widthMode(avail.value, m.value.cols.length, !!detailCell.value) === 'wide' ? 'wide' : narrowFit.value.mode))
+const mode = computed(() => (widthMode(avail.value, m.value.cols.length, false) === 'wide' ? 'wide' : narrowFit.value.mode))
 const cellPx = computed(() => (mode.value === 'wide' ? 38 : narrowFit.value.cell))
 /** 宽版里列名放得下就横写（原型 13、14 号），格随列名加宽；放不下才竖写（原型 7 号） */
 const flatCols = computed(() => {
@@ -281,6 +282,52 @@ const depText = (k: string) => {
   const [a, b] = k.split('->')
   return `依赖 ${nameOf(a)} → ${nameOf(b)}`
 }
+/** 一个视图节点（选中键 b: 的一端）的名字：带写带名，框外写模块名，本体写「本体」 */
+const nodeLabel = (id: string): string => {
+  const a = [...m.value.rows, ...m.value.cols].find(x => x.node === id && x.kind !== 'module')
+  if (a) return a.label
+  if (id.startsWith('s:')) return stratumByKey(props.index, id.slice(2))?.name ?? id
+  if (id.startsWith('body:')) return '本体'
+  return nameOf(id.replace(/^boundary:/, ''))
+}
+/** 细节区说的那一束（I5）：停在一处时是那一处，选中 b: 时是那一对；其余为 null（退回到格） */
+const bundle = computed(() => {
+  const key = place.value?.key ?? (props.selection?.kind === 'pair' ? props.selection.id : null)
+  if (!key) return null
+  const [a, b] = key.split('=>')
+  if (!a || !b) return null
+  const cells = matrixTargets(m.value, { kind: 'pair', id: key }, props.view)
+    .cells.map(k => m.value.cells.get(k))
+    .filter((c): c is MatrixCell => !!c)
+  const diff: NonNullable<MatrixCell['diff']> = {}
+  for (const c of cells) for (const [k, n] of Object.entries(c.diff ?? {})) diff[k as keyof typeof diff] = (diff[k as keyof typeof diff] ?? 0) + (n ?? 0)
+  return {
+    title: `${nodeLabel(a)} ⇒ ${nodeLabel(b)}`,
+    count: cells.reduce((n, c) => n + c.relations.length, 0),
+    upward: cells.some(c => c.upward),
+    diff,
+  }
+})
+/** 细节与矩阵并排要的宽：放得下矩阵本体再加细节 350 px，否则细节放到矩阵下方（I5：矩阵本体始终可见） */
+const tableEl = ref<HTMLElement>()
+const tableW = ref(0)
+let tro: ResizeObserver | null = null
+onMounted(() => {
+  if (typeof ResizeObserver === 'undefined' || !tableEl.value) return
+  tro = new ResizeObserver(() => (tableW.value = tableEl.value?.offsetWidth ?? 0))
+  tro.observe(tableEl.value)
+})
+onBeforeUnmount(() => tro?.disconnect())
+const detailBelow = computed(() => {
+  // 表的自然宽（格有最小宽，挤不小）；测不到时（jsdom、首帧）按格宽估
+  const est =
+    Math.max(40, ...m.value.rows.map(r => textPx(mode.value === 'tight' ? r.short : r.label) + (r.kind === 'boundary' ? 60 : 0))) +
+    16 +
+    (flatCols.value ? [...flatCols.value.values()].reduce((a, b) => a + b, 0) : m.value.cols.length * cellPx.value) +
+    40
+  return avail.value < (tableW.value || est) + 350
+})
+const detailOpen = ref(true)
 const detail = computed(() => {
   const c = detailCell.value
   if (!c) return null
@@ -318,15 +365,16 @@ const detail = computed(() => {
       tag: DIFF_TAG[x.diff] + (x.known ? '（已登记）' : ''),
       tone: x.diff === 'undescribed' ? '' : x.diff === 'partial' ? 'amber' : 'red',
     })),
-    title: `${r.label} → ${col.label}`,
-    count: c.relations.length,
+    title: bundle.value?.title ?? `${r.label} → ${col.label}`,
+    count: bundle.value?.count ?? c.relations.length,
     tags: [
-      ...(c.diff?.none ? [{ t: '无承载', w: 'red' }] : []),
-      ...(c.diff?.partial ? [{ t: '缺段', w: 'amber' }] : []),
-      ...(c.upward ? [{ t: '向上', w: 'red' }] : []),
-      ...(first?.rel ? [{ t: first.rel.type === 'streams' ? '流' : (first.rel.via ?? first.rel.type), w: '' }] : []),
+      ...((bundle.value?.diff ?? c.diff)?.none ? [{ t: '无承载', w: 'red' }] : []),
+      ...((bundle.value?.diff ?? c.diff)?.partial ? [{ t: '缺段', w: 'amber' }] : []),
+      ...((bundle.value?.diff ?? c.diff)?.undescribed ? [{ t: '未解释', w: '' }] : []),
+      ...((bundle.value?.upward ?? c.upward) ? [{ t: '向上', w: 'red' }] : []),
+      ...(!bundle.value && first?.rel ? [{ t: first.rel.type === 'streams' ? '流' : (first.rel.via ?? first.rel.type), w: '' }] : []),
     ],
-    summary: props.contrast ? diffText(c) || '对得上' : '对照结果还没有接入：暂不判差异',
+    summary: props.contrast ? diffText(bundle.value ? { ...c, diff: bundle.value.diff } : c) || '对得上' : '对照结果还没有接入：暂不判差异',
     relation: first?.rel ? `${nameOf(first.rel.from)} → ${nameOf(first.rel.to)}` : null,
     carrier: carrier
       ? carrier.segments.map((s, i) => ({
@@ -358,9 +406,9 @@ function toggleBand(id: string) {
     </div>
     <div v-if="locate" class="locate" role="status" data-testid="matrix-locate">{{ locate.note }}</div>
     <div v-if="m.missing" class="missing">{{ m.missing }}</div>
-    <div class="body">
+    <div class="body" :class="{ below: detailBelow }">
       <div class="grid-wrap">
-        <table class="grid" :aria-label="`${view.parentId} 矩阵：行调用列`" @mouseleave="leave">
+        <table ref="tableEl" class="grid" :aria-label="`${view.parentId} 矩阵：行调用列`" @mouseleave="leave">
           <thead>
             <tr>
               <th></th>
@@ -413,42 +461,49 @@ function toggleBand(id: string) {
           </tbody>
         </table>
       </div>
-      <aside v-if="detail" class="detail" data-testid="matrix-detail">
-        <div class="d-head">{{ detail.head }}</div>
-        <div class="d-title">
-          {{ detail.title }} <span class="mono">{{ detail.count }}</span>
-        </div>
-        <div class="d-tags">
-          <span v-for="t in detail.tags" :key="t.t" class="tag" :class="t.w">{{ t.t }}</span>
-        </div>
-        <div class="d-sum">{{ detail.summary }}</div>
-        <template v-if="detail.members.length">
-          <div class="d-sub">这一处的成员</div>
-          <button v-for="x in detail.members" :key="x.i" class="d-seg d-mem" :class="{ on: x.on }" :data-member="x.i" @click="emit('select', x.sel)">
-            <span>{{ x.i + 1 }}. {{ x.text }}</span
-            ><span class="tag" :class="x.tone">{{ x.tag }}</span>
+      <aside v-if="detail" class="detail" :class="{ closed: !detailOpen }" data-testid="matrix-detail">
+        <div class="d-head">
+          <span>{{ detail.head }}</span
+          ><button v-if="detailBelow" class="d-fold" data-testid="matrix-detail-fold" :aria-expanded="detailOpen" @click="detailOpen = !detailOpen">
+            {{ detailOpen ? '收起' : '展开' }}
           </button>
-        </template>
-        <template v-if="detail.carrier.length">
-          <div class="d-sub">
-            承载链<template v-if="detail.relation">（{{ detail.relation }}）</template>
-          </div>
-          <div v-for="s in detail.carrier" :key="s.text" class="d-seg">
-            <span>{{ s.text }}</span
-            ><span class="tag" :class="s.status === '缺' ? 'amber' : s.status === '齐全' ? 'green' : ''">{{ s.status }}</span>
-          </div>
-        </template>
-        <template v-if="detail.deps.length">
-          <div class="d-sub">依赖</div>
-          <div v-for="d in detail.deps" :key="d.k" class="d-seg">
-            <span>{{ d.text }}</span
-            ><span class="tag" :class="d.tag === '未解释' ? '' : 'red'">{{ d.tag }}</span>
-          </div>
-        </template>
-        <div class="d-btns">
-          <button v-if="canvasCollapsed" class="btn" @click="emit('expandCanvas')">展开画布</button>
-          <button class="btn" @click="emit('showIo')">在输入输出里看</button>
         </div>
+        <template v-if="detailOpen || !detailBelow">
+          <div class="d-title">
+            {{ detail.title }} <span class="mono">{{ detail.count }}</span>
+          </div>
+          <div class="d-tags">
+            <span v-for="t in detail.tags" :key="t.t" class="tag" :class="t.w">{{ t.t }}</span>
+          </div>
+          <div class="d-sum">{{ detail.summary }}</div>
+          <template v-if="detail.members.length">
+            <div class="d-sub">这一处的成员</div>
+            <button v-for="x in detail.members" :key="x.i" class="d-seg d-mem" :class="{ on: x.on }" :data-member="x.i" @click="emit('select', x.sel)">
+              <span>{{ x.i + 1 }}. {{ x.text }}</span
+              ><span class="tag" :class="x.tone">{{ x.tag }}</span>
+            </button>
+          </template>
+          <template v-if="detail.carrier.length">
+            <div class="d-sub">
+              承载链<template v-if="detail.relation">（{{ detail.relation }}）</template>
+            </div>
+            <div v-for="s in detail.carrier" :key="s.text" class="d-seg">
+              <span>{{ s.text }}</span
+              ><span class="tag" :class="s.status === '缺' ? 'amber' : s.status === '齐全' ? 'green' : ''">{{ s.status }}</span>
+            </div>
+          </template>
+          <template v-if="detail.deps.length">
+            <div class="d-sub">依赖</div>
+            <div v-for="d in detail.deps" :key="d.k" class="d-seg">
+              <span>{{ d.text }}</span
+              ><span class="tag" :class="d.tag === '未解释' ? '' : 'red'">{{ d.tag }}</span>
+            </div>
+          </template>
+          <div class="d-btns">
+            <button v-if="canvasCollapsed" class="btn" @click="emit('expandCanvas')">展开画布</button>
+            <button class="btn" @click="emit('showIo')">在输入输出里看</button>
+          </div>
+        </template>
       </aside>
     </div>
     <div v-if="m.expandable.length || m.canModule" class="grain">
@@ -523,6 +578,31 @@ function toggleBand(id: string) {
   display: flex;
   gap: 20px;
   align-items: flex-start;
+}
+.body.below {
+  flex-direction: column;
+  gap: 10px;
+}
+.body.below .detail {
+  width: 100%;
+  max-width: 560px;
+  border-left: none;
+  border-top: 1px solid #eef0f3;
+  padding: 8px 0 0;
+}
+.d-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.d-fold {
+  border: none;
+  background: none;
+  color: #2f6fe4;
+  font: inherit;
+  cursor: pointer;
+  padding: 0;
 }
 .grid-wrap {
   overflow-x: auto;
