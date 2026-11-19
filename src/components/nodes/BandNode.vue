@@ -20,6 +20,11 @@ const countText = computed(() => {
   if (props.data.counts?.shared) parts.push(`共用件 ${props.data.counts.shared}`)
   return parts.join(' · ')
 })
+const countLines = computed(() => {
+  const b = props.data.band
+  if (!b || !b.members) return []
+  return [`${b.members} 个模块`, ...(b.hiddenCount ? ['只露核心'] : []), ...(props.data.counts?.shared ? [`共用件 ${props.data.counts.shared}`] : [])]
+})
 const deps = computed(() => (props.data.band?.mayDependOn.length ? props.data.band.mayDependOn.join(' · ') : '无'))
 const abstraction = computed(() => `${props.data.name}：${props.data.band?.abstraction || '（未填写抽象原则）'}`)
 </script>
@@ -53,10 +58,13 @@ const abstraction = computed(() => `${props.data.name}：${props.data.band?.abst
       </div>
     </template>
     <template v-else>
-      <div class="left">
+      <div class="left" :class="{ wide: data.band?.empty }">
         <div class="name" :title="abstraction">{{ data.name }}<ExplainerMark :module-id="data.moduleId" band /></div>
         <div v-if="data.band?.status" class="status"><LayerStatus :status="data.band.status" /></div>
-        <div class="count" data-testid="band-counts">{{ countText }}</div>
+        <!-- 标签列只有 80 宽：「N 个模块」「只露核心」「共用件 N」各占一行，不出省略号（验收 round1） -->
+        <div v-if="countLines.length" class="counts" data-testid="band-counts">
+          <div v-for="l in countLines" :key="l" class="count">{{ l }}</div>
+        </div>
         <div
           v-if="data.band?.inner"
           class="inner"
@@ -128,6 +136,15 @@ const abstraction = computed(() => `${props.data.name}：${props.data.band?.abst
   flex-direction: column;
   justify-content: center;
   gap: 3px;
+}
+
+/* 带里没有块（单成员层的成员是叶子）：标签列伸到「可依赖」列之前，带名写全 */
+.left.wide {
+  width: calc(100% - 70px);
+}
+
+.counts .count {
+  line-height: 13px;
 }
 
 .status :deep(.layer-status) {

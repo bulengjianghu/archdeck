@@ -265,6 +265,7 @@ function bandNodes(ctx: SceneContext, idx: ModelIndex, n: ViewNode, box: Box, ba
       // 第二十六轮「密度」：带头写「N 个模块」（露出的、折叠的与共用件）；根层的带换成上沿一行的写法
       ...(band ? { members: band.coreModuleIds.length + band.hiddenCount + (band.shelf?.length ?? 0) } : {}),
       ...(band && !band.stratum.includes('/') ? { root: true } : {}),
+      ...(band && !band.coreModuleIds.length && !band.hiddenCount && !band.shelf?.length ? { empty: true } : {}),
       // L62（ADR-0086）：单成员带的「层内 N」——成员子树内部、子模块之间的关系（根层的层内关系不计入「+N 条未画」，裁决 20）
       ...(band?.inner ? { inner: band.inner } : {}),
       ...(ctx.input.layerStatus?.get(n.moduleId) ? { status: ctx.input.layerStatus.get(n.moduleId) } : {}),
