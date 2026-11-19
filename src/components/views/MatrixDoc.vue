@@ -40,6 +40,8 @@ import {
   tipText,
   UPWARD_BG,
   widthMode,
+  colWidth,
+  textPx,
 } from './matrixCell'
 
 type Sel = { kind: string; id: string } | null
@@ -134,6 +136,14 @@ const detailCell = computed(() => {
   return k ? (m.value.cells.get(k) ?? null) : null
 })
 const mode = computed(() => widthMode(props.width ?? (measured.value || 560), m.value.cols.length, !!detailCell.value))
+/** 宽版里列名放得下就横写（原型 13、14 号），格随列名加宽；放不下才竖写（原型 7 号） */
+const flatCols = computed(() => {
+  if (mode.value !== 'wide') return null
+  const widths = m.value.cols.map(c => colWidth(c.label))
+  const rowPx = Math.max(...m.value.rows.map(r => textPx(r.label) + (r.kind === 'boundary' ? 70 : 0)), 40) + 16
+  const need = rowPx + widths.reduce((a, b) => a + b, 0) + 60 + (detailCell.value ? 350 : 0)
+  return need <= (props.width ?? (measured.value || 560)) && widths.every(w => w <= 96) ? new Map(m.value.cols.map((c, i) => [c.id, widths[i]])) : null
+})
 
 // ── 分块粗线：块不同的相邻实体之间；参与者与本体不另起块 ──
 const breaks = (axes: MatrixAxis[]) => {
@@ -261,7 +271,7 @@ const detail = computed(() => {
       ...(c.upward ? [{ t: '向上', w: 'red' }] : []),
       ...(first?.rel ? [{ t: first.rel.type === 'streams' ? '流' : (first.rel.via ?? first.rel.type), w: '' }] : []),
     ],
-    summary: diffText(c) || '对得上',
+    summary: props.contrast ? diffText(c) || '对得上' : '对照结果还没有接入：暂不判差异',
     relation: first?.rel ? `${nameOf(first.rel.from)} → ${nameOf(first.rel.to)}` : null,
     carrier: carrier
       ? carrier.segments.map((s, i) => ({
@@ -303,7 +313,8 @@ function toggleBand(id: string) {
                 v-for="c in m.cols"
                 :key="c.id"
                 class="col"
-                :class="{ brk: colBreaks.has(c.id), on: selected.axes.includes(c.id) }"
+                :class="{ brk: colBreaks.has(c.id), on: selected.axes.includes(c.id), flat: !!flatCols }"
+                :style="flatCols ? { width: `${flatCols.get(c.id)}px`, minWidth: `${flatCols.get(c.id)}px` } : undefined"
                 :title="c.label"
                 @click="pickAxis(c)"
               >
@@ -488,6 +499,13 @@ th.col {
   vertical-align: bottom;
   font-size: 12px;
   color: #4d5767;
+}
+.wide th.col.flat {
+  writing-mode: horizontal-tb;
+  text-align: center;
+  height: 22px;
+  padding: 0 4px 4px;
+  white-space: nowrap;
 }
 th.col.brk {
   border-left: 2.5px solid #4d5767;

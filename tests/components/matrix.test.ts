@@ -154,6 +154,15 @@ describe('MX-7 窄时短名、悬停全名', () => {
     ).toBe('模型源同步')
   })
 
+  it('宽且列名放得下：列头横写、格随列名加宽（原型 13、14 号）；放不下才竖写（原型 7 号）', () => {
+    const root = mountMatrix(index.rootId, { width: 900 })
+    expect(root.findAll('th.col.flat')).toHaveLength(4)
+    expect(root.findAll('th.col')[1].text()).toBe('视图状态层')
+    const desk = mountMatrix('state.desk', { width: 760 })
+    expect(desk.classes()).toContain('wide')
+    expect(desk.findAll('th.col.flat')).toHaveLength(0)
+  })
+
   it('再窄：行头也用短名', () => {
     const w = mountMatrix('state.desk', { width: 300 })
     expect(w.classes()).toContain('tight')

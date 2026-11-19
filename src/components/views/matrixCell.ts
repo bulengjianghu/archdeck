@@ -79,7 +79,7 @@ export function tipText(m: MatrixProjection, row: MatrixAxis, col: MatrixAxis, c
   else {
     parts.push(`${head} · ${c.relations.length} 条`, typeText(c.types), c.sources > 1 ? `来自 ${c.sources} 个模块` : '')
     if (c.upward) parts.push('含向上（不是控制反转的）')
-    if (m.lens === 'contrast') parts.push(diffText(c) || '对得上')
+    if (m.lens === 'contrast') parts.push(m.missing ? '' : diffText(c) || '对得上')
   }
   if (c.select) parts.push('单击 = 选中这一束')
   return parts.filter(Boolean).join('　')
@@ -106,3 +106,8 @@ export function widthMode(width: number, cols: number, detail: boolean): 'wide' 
   if (width >= 150 + cols * 29) return 'narrow'
   return 'tight'
 }
+
+/** 估文字宽（12px：中文一字 12、拉丁约 7） */
+export const textPx = (s: string) => [...s].reduce((n, ch) => n + (/[ -~]/.test(ch) ? 7 : 12), 0)
+/** 横写列名时的列宽：至少 38，放得下列名 */
+export const colWidth = (label: string) => Math.max(38, textPx(label) + 12)
