@@ -63,10 +63,9 @@ const refsCount = computed(() => (m.value.codeRefs?.length ?? 0) + (m.value.docR
     </Section>
     <div data-sec="evidence.source"><ModuleSource :id="id" /></div>
     <ModuleEvolution :id="id" data-sec="evidence.evolution" />
-    <template v-if="desk.lens.value === 'fact' && !desk.playing.value">
-      <ModuleStructure :id="id" fold data-sec="boundary.structure" />
-      <ModuleSurface :id="id" fold data-sec="boundary.surface" />
-    </template>
+    <!-- 27 U（ADR-0087）：影响面查询三态都可设（主张态按交互、对照 / 事实态按依赖），「结构」一节三态都给；表面仍只在事实态 -->
+    <ModuleStructure v-if="!desk.playing.value" :id="id" fold data-sec="boundary.structure" />
+    <ModuleSurface v-if="desk.lens.value === 'fact' && !desk.playing.value" :id="id" fold data-sec="boundary.surface" />
     <ModulePorts :id="id" fold data-sec="boundary.ports" />
     <ModuleGovernance :id="id" fold data-sec="evidence.governance" />
     <ModuleSplit :id="id" fold data-sec="evidence.split" />

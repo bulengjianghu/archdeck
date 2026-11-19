@@ -149,3 +149,41 @@ describe('V21 对照标签的避让（spreadLabels）', () => {
     expect(spreadLabels(slots, [])).toEqual(moved)
   })
 })
+
+describe('27 U、V21⑬（ADR-0087）：主张态的影响面按交互；分层总览选中核心模块时到框外芯片的一跳', () => {
+  it('interactionImpact：传入 / 传出闭包按交互走、带最短距离，子树内不算', async () => {
+    const { interactionImpact } = await import('../../src/state/desk/browse/facts')
+    const { s } = setup('state.desk')
+    const imp = interactionImpact(s.index, 'state.desk.browse')!
+    expect(imp.outgoing.length).toBeGreaterThan(0)
+    expect(imp.incoming.every(e => !e.module.startsWith('state.desk.browse.'))).toBe(true)
+    expect(imp.outgoing[0].distance).toBe(1)
+  })
+  it('选中「浏览」：它到呈现层、状态规则、Layout、模型层的一跳各一条（ID pair:），走正交线；核心跨层边也改走正交线', async () => {
+    const { layoutView } = await import('../../src/layout/layout')
+    const { canvasScene } = await import('../../src/layout/canvas')
+    const { s, view } = setup('state.desk')
+    const pv = await layoutView(view, {}, null)
+    const base = {
+      index: s.index,
+      hover: null,
+      stage: null,
+      scenarioView: null,
+      emphasis: null,
+      participants: new Map(),
+      mode: 'hide' as const,
+      reveal: [],
+      diff: null,
+      fileHits: null,
+      branchPointId: null,
+    }
+    const scene = canvasScene({ ...base, positioned: pv, selection: { kind: 'module', id: 'state.desk.browse' } })
+    const hops = scene.edges.filter(e => e.id.startsWith('pair:state.desk.browse=>') || (e.id.startsWith('pair:') && e.id.endsWith('=>state.desk.browse')))
+    const chips = new Set(hops.map(e => (e.source === 'state.desk.browse' ? e.target : e.source)))
+    expect(chips.has('boundary:model')).toBe(true)
+    expect(hops.every(e => !e.data.dim && !e.data.route.curve)).toBe(true)
+    const core = scene.edges.filter(e => e.id.startsWith('core:'))
+    expect(core.length).toBeGreaterThan(0)
+    expect(core.every(e => !e.data.route.curve)).toBe(true)
+  })
+})

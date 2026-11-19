@@ -482,6 +482,11 @@ export function createFacts({ state, index, view, files, sync, design, sketches,
     const q = state.value.impactQuery
     const sel = state.value.selection
     if (!q || sel?.kind !== 'module') return null
+    // 27 U（ADR-0087）：影响面看交互还是依赖跟随当前态——主张态按交互的影响面，对照、事实态按代码依赖的
+    if (lensOf(state.value) === 'claim') {
+      const impact = index.value ? interactionImpact(index.value, sel.id) : null
+      return impact ? { impact, level: view.value && index.value ? levelImpact(index.value, view.value, impact) : null, mode: q.mode } : null
+    }
     const hit = impactOfModule(sel.id, !q.types)
     return hit ? { ...hit, mode: q.mode } : null
   })
@@ -807,3 +812,37 @@ export function createFacts({ state, index, view, files, sync, design, sketches,
 }
 
 export type FactsDerivations = ReturnType<typeof createFacts>
+
+/**
+ * 27 U（ADR-0087）：主张态的影响面——按交互（描述里的关系，模块对模块）走的传入 / 传出闭包，各带到 M 子树的最短距离；
+ * 与 K15 的 impactOf 同形（Impact），只是图换成交互：传入 = 能经交互到达 M 子树的模块（谁会牵动它），传出 = 从 M 子树经交互能到达的模块。
+ * 参与者与目标态不在图里；不标环、不分「可能波及」（那是代码依赖的概念）。
+ */
+export function interactionImpact(index: ModelIndex, id: string): Impact | null {
+  if (!index.modules.has(id)) return null
+  const fwd = new Map<string, string[]>()
+  const back = new Map<string, string[]>()
+  for (const r of index.relations.values()) {
+    if (!index.modules.has(r.from) || !index.modules.has(r.to) || r.from === r.to) continue
+    ;(fwd.get(r.from) ?? fwd.set(r.from, []).get(r.from)!).push(r.to)
+    ;(back.get(r.to) ?? back.set(r.to, []).get(r.to)!).push(r.from)
+  }
+  const inside = (m: string) => m === id || !!index.pathOf.get(m)?.includes(id)
+  const seeds = [...new Set([...fwd.keys(), ...back.keys()])].filter(inside)
+  const walk = (adj: Map<string, string[]>) => {
+    const dist = new Map<string, number>()
+    let frontier = seeds
+    for (let k = 1; frontier.length; k++) {
+      const next: string[] = []
+      for (const m of frontier)
+        for (const n of adj.get(m) ?? [])
+          if (!inside(n) && !dist.has(n)) {
+            dist.set(n, k)
+            next.push(n)
+          }
+      frontier = next
+    }
+    return [...dist].sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0])).map(([module, distance]) => ({ module, distance, inCycle: false }))
+  }
+  return { module: id, valuesOnly: false, incoming: walk(back), outgoing: walk(fwd), inCycle: false }
+}

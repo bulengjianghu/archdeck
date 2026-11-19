@@ -170,6 +170,22 @@ function structureMarks(scene: StructureScene, input: CanvasInput, n: ViewNode):
   return out
 }
 
+/**
+ * 27 U、裁决 8③（ADR-0087，线 G）：主张、对照态节点上的影响面（方向与距离、中心）与对照态可选的不稳定度色条——与 structureMarks 同形，
+ * 数据来自 input.lensMarks（事实态在 structure 里给）
+ */
+function lensMarks(ctx: SceneContext, n: ViewNode): Pick<NodeData, 'impact' | 'impactSelf' | 'stability'> {
+  const lm = ctx.input.lensMarks
+  const out: Pick<NodeData, 'impact' | 'impactSelf' | 'stability'> = {}
+  if (!lm) return out
+  const m = lm.stability && ctx.input.lens === 'contrast' && n.role !== 'actor' && n.role !== 'more' ? lm.metrics?.get(n.moduleId) : undefined
+  if (m?.band && m.ca + m.ce > 0) out.stability = { band: m.band, instability: m.instability, ca: m.ca, ce: m.ce }
+  const hit = ctx.lensImpact?.hits.get(n.id)
+  if (hit) out.impact = hit
+  if (ctx.lensImpact?.self === n.id) out.impactSelf = true
+  return out
+}
+
 function moduleNode(ctx: SceneContext, idx: ModelIndex, n: ViewNode, box: Box): CanvasNode[] {
   const sel = ctx.input.selection
   const m = idx.modules.get(n.moduleId)
@@ -188,7 +204,7 @@ function moduleNode(ctx: SceneContext, idx: ModelIndex, n: ViewNode, box: Box): 
     ...(n.rim ? { rim: n.rim } : {}),
     ...(!ctx.structure && ctx.input.assemblyRoots?.get(n.id) ? { assemblyRoot: ctx.input.assemblyRoots.get(n.id) } : {}),
     // ADR-0031：事实 / 对照态换成影响面、常显的环与可选的不稳定度色条（K15、Y4、L17 修订）
-    ...(ctx.structure ? structureMarks(ctx.structure, ctx.input, n) : {}),
+    ...(ctx.structure ? structureMarks(ctx.structure, ctx.input, n) : lensMarks(ctx, n)),
     ...(n.role === 'boundary' ? chipOf(n) : {}),
     ...(ctx.contrast?.inner.get(n.id) ? { innerDiff: ctx.contrast.inner.get(n.id) } : {}),
   }
@@ -196,6 +212,8 @@ function moduleNode(ctx: SceneContext, idx: ModelIndex, n: ViewNode, box: Box): 
   if (base.cycle !== undefined && sel?.kind === 'cycle' && sel.id === String(base.cycle)) base.cycleSelected = true
   // K15：影响面生效时闭包外的节点变淡（带也参与）
   if (ctx.structure?.impact) base.dim = !inImpact(ctx.structure, n)
+  // 27 U（ADR-0087）：主张、对照态的影响面——闭包外的节点变淡（带跟随所在的带）
+  else if (ctx.lensImpact && ctx.near) base.dim = !ctx.near.has(n.id) && !(n.layerId && ctx.near.has(n.layerId))
   // L37：写字的注记静息态最多 REST_MARKS 个；悬停或选中该节点时全部出现（带有自己的标题栏，不受此限）
   const open = base.selected || ctx.hoverFocus === n.id
   if (n.role !== 'layer') Object.assign(base, restMarks(base, open))

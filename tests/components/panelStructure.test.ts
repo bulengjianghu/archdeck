@@ -85,10 +85,10 @@ describe('模块面板「结构」一节（K15、K16、K17）', () => {
     expect(text).toContain('入 1 · 出 2')
     expect(text).toContain('依赖它最多')
     expect(text).toContain('Extra')
-    // 交互视角没有这一节
+    // 27 U（ADR-0087）：影响面查询三态都可设，「结构」一节在主张态也在（面板影响面按交互算）
     desk.setLens('claim')
     await flushPromises()
-    expect(wrapper.find('.module-structure').exists()).toBe(false)
+    expect(wrapper.find('.module-structure').exists()).toBe(true)
   })
 
   it('K15b、K15c：缺省「不看」不列闭包；点「影响面」查一次（缺省只看值依赖，「含只引类型」按全部种类），按距离分组、列模块与文件数，缺省只展开距离 1；切到依赖面、两者；换选中回到不看', async () => {

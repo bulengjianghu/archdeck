@@ -153,6 +153,8 @@ const touchesHover = (ctx: SceneContext, e: { from: string; to: string }) => !!c
 /** 回放：按舞台显示（V5、V8）；分层总览：层间边在聚焦核心模块时变淡；普通层次：与聚焦对象无关的边变淡 */
 function edgeDim(ctx: SceneContext, e: ViewEdge, core: boolean, selected: boolean, played: boolean): boolean {
   if (ctx.st) return !played && !selected && (ctx.display?.edges.get(e.id) ?? 'show') === 'dim'
+  // 27 U：主张、对照态查询影响面时，两端都在闭包里的线照常，其余变淡（同结构视角 K15b）
+  if (ctx.lensImpact && ctx.near) return !selected && !(ctx.near.has(e.from) && ctx.near.has(e.to))
   if (ctx.layered) return !!ctx.near && !core && !selected
   return !!ctx.near && !touchesFocus(ctx, e) && !selected
 }
@@ -280,7 +282,7 @@ function makeEdge(ctx: SceneContext, e: ViewEdge, route0: EdgeRoute | undefined,
       ...(label ? { pill: true } : {}),
       ...(pill?.segments.some(x => x.warn) || lensC?.tones?.some(t => t.tone !== 'plain') ? { warn: true } : {}),
       ...(lensC ?? {}),
-      ...(ctx.bands?.mixedKinds.has(e.id) ? { mixedKinds: true as const } : {}),
+      ...(ctx.bands?.mixedKinds.has(e.id) || ctx.hopMixed.has(e.id) ? { mixedKinds: true as const } : {}),
       factState: state,
       arrow: arrowOf(e),
       weight: edgeWeight(e),
@@ -378,7 +380,13 @@ export function interactionEdges(ctx: SceneContext): (CanvasEdge | null)[] {
   if (ctx.structure) return []
   // 第二十六轮（ADR-0086）：把手角标「M 把手」与悬停分组、按接收方表面散开到元素撤掉，线上只留 ×N（裁决 8①、7）
   const list: (CanvasEdge | null)[] = shownEdges(ctx).map(e => makeEdge(ctx, e, ctx.routes.get(e.id) ?? edgeRoute(pv, e), false, mixedOf(ctx, e)))
-  if (ctx.layered) list.push(...ctx.visibleCoreEdges.map(e => makeEdge(ctx, e, pv.coreEdges.get(e.id), true, mixedOf(ctx, e))))
+  // V21⑬：聚焦核心模块时的一跳——核心跨层边与到框外芯片的线走正交线（hopRoutes），走不出来的退回布局给的曲线
+  if (ctx.layered) list.push(...ctx.visibleCoreEdges.map(e => makeEdge(ctx, e, ctx.hopRoutes.get(e.id) ?? pv.coreEdges.get(e.id), true, mixedOf(ctx, e))))
+  list.push(
+    ...ctx.hopEdges
+      .map(e => makeEdge(ctx, e, ctx.hopRoutes.get(e.id), false, { ...mixedOf(ctx, e), dim: false }))
+      .map(e => (e ? { ...e, zIndex: EDGE_Z.active } : e)),
+  )
   // O10：共用件的边不参与布局，悬停 / 选中一端时画成曲线
   list.push(
     ...ctx.visibleShelfEdges.map(e =>

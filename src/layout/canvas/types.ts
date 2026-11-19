@@ -321,6 +321,11 @@ export interface CanvasInput {
   depCarries?: ReadonlyMap<string, { carries: readonly string[] }> | null
   /** V12、C3：选中的一处（b:<from>=><to>）；没有为 null */
   pair?: string | null
+  /**
+   * 27 U、裁决 8③（ADR-0087）：主张、对照态节点上的影响面（K15b 的查询结果——主张态按交互、对照态按依赖，facts.queried）与对照态可选的不稳定度色条；
+   * 事实态这些在 structure 里给；回放不给
+   */
+  lensMarks?: { impact: Impact | null; impactMode: 'in' | 'out' | 'both'; metrics: ReadonlyMap<string, ModuleMetrics> | null; stability: boolean } | null
 }
 
 /**

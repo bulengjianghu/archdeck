@@ -376,7 +376,7 @@ describe('V15c、PC-8：核对卡的清单', () => {
     expect(wrapper.find('[data-card="check"] .lists button.fold[aria-expanded="true"]').exists()).toBe(false)
   })
 
-  it('结构视角才有「结构指标」「表面元素」两个清单（④ 视角敏感，ADR-0031）', async () => {
+  it('「结构指标」清单三态都有（27 U，ADR-0087）；「表面元素」只在事实态（④ 视角敏感，ADR-0031）', async () => {
     const files = sampleFiles({
       'modules/zz-facts.yaml':
         'modules:\n  - { id: infra.framework.extra, parent: infra.framework, name: Extra, responsibility: x, codeRefs: [src/framework/**] }\n  - { id: app.solution.core, parent: app.solution, name: Core, responsibility: x, codeRefs: [src/app/**] }',
@@ -391,9 +391,10 @@ describe('V15c、PC-8：核对卡的清单', () => {
     const { wrapper, desk } = await mountWithSource('/?v=s&sel=m:app.solution', source, files)
     await openCheck(wrapper)
     expect(listsOf(wrapper).some(t => t.includes('结构指标'))).toBe(true)
+    // 27 U（ADR-0087）：「结构」一节三态都给（影响面三态都可设）；「表面元素」仍只在事实态
     desk.setLens('claim')
     await flushPromises()
-    expect(listsOf(wrapper).some(t => t.includes('结构指标'))).toBe(false)
+    expect(listsOf(wrapper).some(t => t.includes('结构指标'))).toBe(true)
   })
 })
 

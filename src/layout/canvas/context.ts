@@ -1,11 +1,21 @@
 /** 画布场景各部分共用的派生（ADR-0013）：聚焦对象、选中的边、回放经过的边、舞台显示、选中突出与相邻节点 */
-import type { LevelEvolution, LevelFacts, ScenarioLevelView, ViewEdge, VisibleLanding } from '@/model'
+import {
+  levelImpact,
+  nodeOf,
+  type LevelEvolution,
+  type LevelFacts,
+  type LevelImpactHit,
+  type ScenarioLevelView,
+  type ViewEdge,
+  type VisibleLanding,
+} from '@/model'
 import type { EdgeRoute, PositionedView } from '../layout'
 import { landingId, stageDisplay, type StageDisplay, type StageOverlay } from '../stage'
 import { structureScene, type StructureScene } from './structure'
 import { carrierNodes } from './edges'
 import { contrastDepId, contrastLines, type ContrastLines } from './contrast'
 import type { BandMerge } from './bands'
+import { coreChipHops } from './hops'
 import type { CanvasInput } from './types'
 
 /** 画布场景各部分（节点、关系边、回放叠加、代码事实叠加）共用的派生 */
@@ -50,6 +60,13 @@ export interface SceneContext {
   contrast: ContrastLines | null
   /** 带到带合成的束（bands.ts）；没有合束为 null */
   bands: BandMerge | null
+  /** V21⑬（ADR-0087）：分层总览聚焦核心模块时它到框外芯片的一跳（hops.ts）与其中种类不止一种的；其余为空 */
+  hopEdges: ViewEdge[]
+  hopMixed: Set<string>
+  /** 一跳的线（核心跨层边与到芯片的线）另行走的正交线（canvasScene 填入）；没有的退回布局给的 */
+  hopRoutes: Map<string, EdgeRoute>
+  /** 27 U（ADR-0087）：主张、对照态的影响面投影到本层（节点 → 方向与距离）与它的中心节点；没有查询为 null */
+  lensImpact: { hits: Map<string, LevelImpactHit>; self: string | null } | null
 }
 
 export function sceneContext(input: CanvasInput, pv: PositionedView, bands: BandMerge | null = null): SceneContext {
@@ -79,6 +96,11 @@ export function sceneContext(input: CanvasInput, pv: PositionedView, bands: Band
   const shown = (e: ViewEdge) => focusIds.some(f => e.from === f || e.to === f) || selectedEdgeIds.has(e.id) || playEdges.has(e.id)
   // 结构视角不画交互图的核心跨层边与共用件的边（换成结构边，O13）
   const visibleCoreEdges = structure ? [] : (pv.view.coreEdges ?? []).filter(shown)
+  // 停在一跳的一束（b:<核心模块>=><芯片>）时这一跳仍画着（单击它不会让它消失）
+  const hopFocus = input.selection?.kind === 'pair' ? [...focusIds, ...input.selection.id.split('=>')] : focusIds
+  const hops = !st && !structure && layered && input.index ? coreChipHops(input.index, pv.view, hopFocus) : { edges: [], mixedKinds: new Set<string>() }
+  if (input.selection?.kind === 'pair') selectedEdgeIds.add(`pair:${input.selection.id}`)
+  const lensImpact = !st && !structure ? lensImpactOf(input, pv) : null
   // O10：回放不画共用件的临时线（P18）
   const visibleShelfEdges = st || structure ? [] : (pv.view.shelfEdges ?? []).filter(shown)
   return {
@@ -100,18 +122,40 @@ export function sceneContext(input: CanvasInput, pv: PositionedView, bands: Band
     visibleCoreEdges,
     visibleShelfEdges,
     // L22：交互视角选中交互、有承载叠加时，承载涉及的节点之外变淡（悬停照常优先）；对照态选中依赖时只留它撑着的交互与它两端（L22 修订）
+    // 影响面查询生效时闭包代替选中的一跳（同结构视角，K15b），悬停照常叠加
     near: structure
       ? structure.near
-      : !st && !input.hover && input.carrier
-        ? carrierNodes({ input, pv })
-        : contrast && input.selection?.kind === 'dep'
-          ? depNear(pv, contrast, input.selection.id, carriedOf(input))
-          : union(focusIds.map(f => nearOf(pv, layered, f, [...visibleCoreEdges, ...visibleShelfEdges]))),
+      : lensImpact
+        ? new Set([
+            ...lensImpact.hits.keys(),
+            ...(lensImpact.self ? [lensImpact.self] : []),
+            ...(hoverFocus ? (nearOf(pv, layered, hoverFocus, []) ?? []) : []),
+          ])
+        : !st && !input.hover && input.carrier
+          ? carrierNodes({ input, pv })
+          : contrast && input.selection?.kind === 'dep'
+            ? depNear(pv, contrast, input.selection.id, carriedOf(input))
+            : union(focusIds.map(f => nearOf(pv, layered, f, [...visibleCoreEdges, ...visibleShelfEdges, ...hops.edges]))),
     routes: new Map(),
     structure,
     contrast,
     bands,
+    hopEdges: hops.edges,
+    hopMixed: hops.mixedKinds,
+    hopRoutes: new Map(),
+    lensImpact,
   }
+}
+
+/** 27 U：主张、对照态的影响面投影（方向按查询裁掉一边，同 structureScene） */
+function lensImpactOf(input: CanvasInput, pv: PositionedView): SceneContext['lensImpact'] {
+  const lm = input.lensMarks
+  const idx = input.index
+  if (!lm?.impact || !idx) return null
+  const imp = lm.impactMode === 'in' ? { ...lm.impact, outgoing: [] } : lm.impactMode === 'out' ? { ...lm.impact, incoming: [] } : lm.impact
+  const m = lm.impact.module
+  const self = pv.nodes.has(m) ? m : pv.nodes.has(`boundary:${m}`) ? `boundary:${m}` : nodeOf(idx, pv.view, new Set(pv.view.nodes.map(n => n.id)), m)
+  return { hits: levelImpact(idx, pv.view, imp), self }
 }
 
 /** L22 修订（ADR-0087）：对照态选中一条依赖时，承载链命中它的交互（K20） */

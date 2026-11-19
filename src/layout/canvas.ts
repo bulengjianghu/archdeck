@@ -34,6 +34,7 @@ import { composeLabel } from './labels'
 import { labelWidth, outsideRoutes, routeOverlay, type PositionedView } from './layout'
 import { depLineSegments, segmentsText, spreadLabels, tonesWidth } from './canvas/contrast'
 import { mergeBandEdges } from './canvas/bands'
+import { hopRoutes } from './canvas/hops'
 import { moduleNodes, replayNodes } from './canvas/nodes'
 import { tierNodes } from './canvas/tiers'
 import { jumpsOf } from './routing'
@@ -123,6 +124,7 @@ export function canvasScene(input: CanvasInput): CanvasScene {
   const outer = cdeps
     .filter(isOut)
     .map(d => ({ id: d.id, kind: 'direct' as const, from: d.from, to: d.to, type: 'calls' as const, relationIds: [], mode: 'sync' as const }))
+  ctx.hopRoutes = hopRoutes(pv, [...ctx.visibleCoreEdges, ...ctx.hopEdges])
   ctx.routes = ctx.structure ? ctx.structure.routes : outsideRoutes(pv, [...shownEdges(ctx), ...overlays, ...outer], sizes, inner.size ? inner : undefined)
   for (const [id, r] of inner) if (!ctx.routes.has(id)) ctx.routes.set(id, r)
   const nodes = input.index ? [...tierNodes(ctx), ...moduleNodes(ctx, input.index), ...replayNodes(ctx)] : []

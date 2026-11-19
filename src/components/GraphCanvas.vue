@@ -124,6 +124,20 @@ const layerStatus = computed(() => {
   )
 })
 
+/** 27 U、裁决 8③（ADR-0087）：主张、对照态的影响面（facts.queried：主张按交互、对照按依赖）与对照态可选的不稳定度色条；事实态在 structure 里 */
+const lensMarks = computed(() => {
+  if (lens.value === 'fact' || desk.playing.value) return null
+  const f = desk.facts
+  const p = structurePrefs.prefs.value
+  const hit = f.status.value === 'loading' ? null : f.queried.value
+  return {
+    impact: hit?.impact ?? null,
+    impactMode: hit?.mode ?? ('in' as const),
+    metrics: (p.valuesOnly ? f.valueMetrics.value : f.metrics.value) ?? null,
+    stability: p.stability,
+  }
+})
+
 /** K22、L26（ADR-0041；裁决 40）：向上又不是控制反转的视图边 → 那些关系（标签位写「向上」）；主张、对照态标，事实态不标 */
 const upwardRelations = computed(() =>
   lens.value === 'fact' ? null : new Map(desk.facts.upward.value.filter(u => !u.inversion).map(u => [u.edge, u.relations] as const)),
@@ -248,6 +262,7 @@ const scene = computed(() =>
     contrast: contrast.value,
     depCarries: lens.value === 'claim' ? null : (desk.facts.contrast.value?.deps ?? null),
     pair: desk.selection.value?.kind === 'pair' ? desk.selection.value.id : null,
+    lensMarks: lensMarks.value,
   }),
 )
 /** L25、V19：悬停的边——统一悬停对应的那条画布边（这条边高亮、提到最上层，两端节点加描边环） */

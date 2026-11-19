@@ -79,6 +79,7 @@ const summary = computed(() => {
   const hidden = RELATION_TYPES.length - t.relationTypes.length
   return [
     contrast.value && weakModule.value ? '弱承载：模块级' : '',
+    contrast.value && stability.value ? '不稳定度色条' : '',
     contrast.value && weakExternal.value ? '弱承载：外部' : '',
     hidden ? `隐藏 ${hidden} 类关系` : '',
     t.showBoundaries ? '' : '无边界节点',
@@ -152,6 +153,11 @@ const summary = computed(() => {
         </template>
 
         <template v-if="contrast && desk.facts.contrast.value">
+          <div class="group-label">叠加</div>
+          <label class="check" title="节点左缘画不稳定度三档色条（裁决 8③：对照 / 事实态的可选叠加，缺省关）">
+            <input v-model="stability" type="checkbox" role="switch" aria-label="不稳定度色条" data-testid="toggle-stability" />
+            <span>不稳定度色条</span>
+          </label>
           <div class="group-label">弱承载（对得上，安静画）</div>
           <label class="check" title="模块级：各段都有依赖，但有的只对得上模块、对不到元素；算对得上（裁决 29），打开后在线上另写「模块级 N」">
             <input v-model="weakModule" type="checkbox" role="switch" aria-label="细分模块级" data-testid="toggle-weak-module" />
