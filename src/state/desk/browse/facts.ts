@@ -88,6 +88,8 @@ import {
   sketchLifetime,
   type RawFile,
   countHiddenByCurrentOnly,
+  levelContrast,
+  type LevelContrast,
 } from '@/model'
 import { budgetLine, isBoundaryEdge, type BudgetLine, type LayoutTiers, type OverlayLinks } from '@/layout/layout'
 import { baseOverlayLinks, toLayoutTiers } from './layoutLinks'
@@ -715,7 +717,22 @@ export function createFacts({ state, index, view, files, sync, design, sketches,
     return undrawnSummary((v.undrawn ?? []).map(u => ({ from: u.from, to: u.to, count: u.relationIds.length })))
   })
 
+  // ── 线 G（ADR-0087）：对照结果，C5 在浏览侧唯一的接线处 ─────────────────────────────
+
+  /**
+   * C5（裁决 29–32、39、46）：本层的对照结果。画布的差异线、页头计数与逐处导航、矩阵（D）、核对行都读这一个计算属性，不各算各的（四处同源）。
+   * 没有代码事实（设计版本、草图、加载中、出错）时为 null——对照、事实两态置灰（lensAvailability）。已登记违规取 report.baseline（K28）。
+   */
+  const contrast = computed<LevelContrast | null>(() => {
+    const idx = index.value
+    const v = view.value
+    const r = report.value
+    const c = carriers.value
+    return idx && v && r && c ? levelContrast(idx, v, r, c, r.baseline) : null
+  })
+
   return {
+    contrast,
     confirmationsFor,
     status,
     error,

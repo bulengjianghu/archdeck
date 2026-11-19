@@ -203,3 +203,18 @@ describe('L43③、L63 线的预算提示与 L61 未画（ADR-0086，裁决 33�
     expect(desk.facts.lineBudget.value!.undrawn).toBe(u.total)
   })
 })
+
+describe('C5 浏览侧的对照结果 facts.contrast（线 G，ADR-0087：四处同源的唯一接线处）', () => {
+  it('有代码事实时 = levelContrast(当前层次)；换层次跟着重算；设计版本为 null', async () => {
+    const { desk } = await setup()
+    const c = desk.facts.contrast.value
+    expect(c).not.toBeNull()
+    const { levelContrast } = await import('../../src/model')
+    const again = levelContrast(desk.index.value!, desk.view.value!, desk.facts.report.value!, desk.facts.carriers.value!, desk.facts.report.value!.baseline)
+    expect(c!.counts).toEqual(again.counts)
+    expect(c!.places.map(p => p.key)).toEqual(again.places.map(p => p.key))
+    expect(desk.facts.contrast.value).toBe(c) // 同一个计算属性，读多次不重算
+    const design = await setup('/', fetcher(), { design: 'd', revision: 'r1' })
+    expect(design.desk.facts.contrast.value).toBeNull()
+  })
+})

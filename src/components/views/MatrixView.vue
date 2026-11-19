@@ -2,17 +2,17 @@
 /**
  * 矩阵标签的接线（C7 registry，ADR-0084）：从 DeskState 取主语与三态、只发意图——单击 = desk.select，悬停 = desk.setHover（统一悬停），
  * 「在输入输出里看」= 激活输入输出标签，「展开画布」= 取消视图区占满。正文在 MatrixDoc（只吃 props）。
- * 对照结果读浏览侧的 facts.contrast（线 G 接，C5 四处同源）；G 合入前没有这个计算属性，对照态退化为不标差异。
+ * 对照结果读浏览侧的 facts.contrast（线 G 接，C5 四处同源）；没有代码事实时为 null，对照态不标差异。
  */
-import { computed, type Ref } from 'vue'
+import { computed } from 'vue'
 import type { LevelContrast, MatrixSelection } from '@/model'
 import type { Lens, Selection } from '@/state/useDeskState'
 import { useDesk } from '@/state/inject'
 import MatrixDoc from './MatrixDoc.vue'
 
 const desk = useDesk()
-/** C5：G 在 facts 里加的 contrast（computed）；没有时为 null */
-const contrast = computed<LevelContrast | null>(() => (desk.facts as { contrast?: Ref<LevelContrast | null> }).contrast?.value ?? null)
+/** C5：浏览侧唯一的对照结果（facts.contrast，四处同源）；没有代码事实时为 null */
+const contrast = computed<LevelContrast | null>(() => desk.facts.contrast.value)
 const lens = computed<Lens>(() => desk.lens.value)
 const locate = computed(() => desk.workspace.state.value.locate ?? null)
 const collapsed = computed(() => desk.workspace.state.value.fill === 'view')
