@@ -15,6 +15,7 @@ export const CHANGE_CHIP: Readonly<Record<ChangeKind, string>> = {
   merged: '合并',
   split: '拆分',
   moved: '移动',
+  restratified: '换带',
   removed: '删除',
 }
 
@@ -66,6 +67,9 @@ export function changeRowTitle(
       return { title: `${(c?.from ?? []).map(nameOf).join('、')} → ${name}`, sub: it.id }
     case 'split':
       return { title: `${name} → ${(c?.to ?? []).map(nameOf).join('、')}`, sub: it.id }
+    case 'restratified':
+      // X51：「模块名：原带 → 新带」（措辞里已有层名，去掉类别前缀；类别由芯片给）
+      return { title: (c?.message ?? name).replace(/^换带 · /, ''), sub: it.id }
     default:
       return { title: name, sub: it.id }
   }

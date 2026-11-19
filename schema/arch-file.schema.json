@@ -296,7 +296,8 @@
         "layout": {
           "type": "object",
           "additionalProperties": false,
-          "description": "布局（X15、X22）：本层模块的坐标（非根草图相对中心区的内容原点；引用节点不记，读到的旧坐标忽略、保存时去掉）与关系标签位置；人拥有，随草图归档",
+          "deprecated": true,
+          "description": "第二十六轮起忽略（ADR-0088，位置不归人）：读盘照常解析不报错、不使用；保存不再写，已有的 layout 节下一次保存时自然消失。原为布局（X15、X22）：本层模块的坐标与关系标签位置",
           "properties": {
             "modules": {
               "type": "object",

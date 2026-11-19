@@ -471,6 +471,8 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
       design: () => (edit.target?.kind === 'design' ? edit.target.design : undefined),
       mount: () => edit.session.value?.mount ?? null,
       context: () => edit.changes.context(),
+      // DL-98（线 I）：发送时把本回合人的改动作为附件交给 AI
+      handOff: () => edit.changes.handOff(),
       apply: (blocks, turn) => edit.changes.applyAgentRound(blocks, turn),
       explainers: (blocks, turn) => void designExplainers.accept(blocks, turn),
       nameOf: id => (id === ROOT_MOUNT ? (baselines.value.current?.index.model.system.name ?? id) : edit.nameOf(id)),

@@ -159,24 +159,37 @@ describe('编辑会话的纯函数（X7g、X7i、X20）', () => {
     expect(saveRequest(d, baseline).removed).toEqual([{ mount: 'core.a.x', baseHash: 'hx' }])
   })
 
-  it('X22：引用节点的位置不写回——旧草图里记下的引用坐标保存时去掉，有关系的引用不算丢掉', () => {
+  it('ADR-0088（1-2，A11）：草图不写坐标——旧草图的 layout 读忽略、保存时整节去掉；只动位置（moveNode）不算改动、不写回', () => {
     const def = s0.doc.sketches['core.a']
     const old = { ...def, layout: { modules: { 'core.a.x': { x: 1, y: 2 }, 'core.b': { x: 900, y: 40 } } } }
-    const r = ok(apply(s0, { op: 'edit', sketch: 'core.a', edit: { op: 'moveNode', positions: { 'core.a.y': { x: 5, y: 6 } } } }, ctx)).session
-    const withOld = {
-      ...r,
-      doc: { ...r.doc, sketches: { ...r.doc.sketches, 'core.a': { ...old, layout: { modules: { ...old.layout.modules, 'core.a.y': { x: 5, y: 6 } } } } } },
+    // 读到的就带 layout：只是读，不算脏
+    const read = {
+      ...s0,
+      read: { ...s0.read, 'core.a': { ...s0.read['core.a'], def: old } },
+      doc: { ...s0.doc, sketches: { ...s0.doc.sketches, 'core.a': old } },
     }
-    const req = saveRequest(withOld, baseline)
-    expect(req.sketches[0].sketch.layout!.modules).toEqual({ 'core.a.x': { x: 1, y: 2 }, 'core.a.y': { x: 5, y: 6 } })
+    expect(sketchDirty(read, 'core.a', baseline)).toBe(false)
+    // 只拖位置：不脏、没有要写的
+    const moved = ok(apply(read, { op: 'edit', sketch: 'core.a', edit: { op: 'moveNode', positions: { 'core.a.y': { x: 5, y: 6 } } } }, ctx)).session
+    expect(sketchDirty(moved, 'core.a', baseline)).toBe(false)
+    expect(saveRequest(moved, baseline).sketches).toEqual([])
+    // 改了别的：写回的草图里没有 layout（旧坐标与新位置都不写），有关系的引用不算丢掉
+    const changed = ok(
+      apply(moved, { op: 'edit', sketch: 'core.a', edit: { op: 'updateModule', id: 'core.a.x', patch: { responsibility: '改' } } }, ctx),
+    ).session
+    const req = saveRequest(changed, baseline)
+    expect(req.sketches.map(w => w.mount)).toEqual(['core.a'])
+    expect(req.sketches[0].sketch.layout).toBeUndefined()
     expect(req.dropped).toEqual([])
   })
 
-  it('X19：保存前丢掉没有关系的引用节点，并列出', () => {
+  it('X19：保存前丢掉没有关系的引用节点，并列出（引用只是占位，单独加一个不算改动）', () => {
     const r = ok(apply(s0, { op: 'edit', sketch: 'core.a', edit: { op: 'addReference', id: 'core.b.q' } }, ctx)).session
-    const req = saveRequest(r, baseline)
+    expect(saveRequest(r, baseline).sketches).toEqual([])
+    const c = ok(apply(r, { op: 'edit', sketch: 'core.a', edit: { op: 'updateModule', id: 'core.a.x', patch: { responsibility: '改' } } }, ctx)).session
+    const req = saveRequest(c, baseline)
     expect(req.dropped).toEqual([{ mount: 'core.a', ids: ['core.b.q'] }])
-    expect(req.sketches[0].sketch.layout?.modules?.['core.b.q']).toBeUndefined()
+    expect(req.sketches[0].sketch.layout).toBeUndefined()
   })
 
   it('X7h：当前张被删除（或改名）时当前张跟着走——删除回到父草图', () => {

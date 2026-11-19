@@ -13,6 +13,8 @@
  * 其余折叠，页头「全部展开」；用户消息淡底贴右、宽随内容，锚点是气泡里一行小字；AI 回答是正文不套卡；提议、需要你做的事、没落、出错同一种紧凑卡，
  * 「部分生效」并进提议卡（不再在回答之前另起横条、卡片回到回答之后）；锚点从粘顶条改为输入框左上的「@ 模块」芯片；模式（当前版本上「问 ▾」）与模型
  * 进输入框页脚小字，贴图、发送 / 停止在框内。只改展示，不改协议与读法。
+ * 第二十六轮（DL-98、DL-99，ADR-0088）：草图里人改了以后，输入框上方一条「你改了 N 处，会随下一句一起交给 AI · 查看」（本回合，与改动清单同一份）；
+ * 发送时这些改动作为附件随那句发出（协调者附上），用户消息气泡里写「附：你改了 N 处 · …」。
  */
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useDesk } from '@/state/inject'
@@ -38,6 +40,17 @@ const running = computed(() => s.value.run.status === 'running')
 const isModule = computed(() => s.value.anchor.kind === 'module')
 /** 草图画布里只有一个输入框（DL-72，模式由锁定决定）；当前版本上：「问 / 重讲」 */
 const inSketch = computed(() => s.value.perspective === 'sketch')
+/** DL-99：本回合人的改动（草图里；与改动清单、侧栏、标签同一份） */
+const roundChanges = computed(() => (inSketch.value && desk.edit.active.value ? desk.edit.changes.roundChanges.value : []))
+/** DL-98：附件的一句话——「你改了 N 处 · 路由同步换带、…」（换带写「模块名换带」，撤回写「撤回 #n」，其余用措辞） */
+type Attachments = NonNullable<Extract<DialogueEntry, { role: 'user' }>['input']['attachments']>
+function refPhrase(r: Attachments[number]): string {
+  if (r.withdrawn) return `撤回 #${r.n}`
+  if (r.kind === 'restratified') return `${r.summary.replace(/^换带 · /, '').split('：')[0]}换带`
+  return r.summary
+}
+const attachText = (list: Attachments) => `附：你改了 ${list.length} 处 · ${list.map(refPhrase).join('、')}`
+const showChanges = () => desk.workspace.open({ kind: 'changes' }, true)
 const mode = computed(() => (inSketch.value ? s.value.mode : isModule.value ? s.value.mode : 'ask'))
 /** 当前版本上的模式（页脚「问 ▾」） */
 const MODE_TEXT = { ask: '问', renarrate: '重讲', edit: '改' } as const
@@ -243,6 +256,13 @@ const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '�
             <div v-if="e.role === 'user'" class="msg user" data-testid="msg-user">
               <button class="at" :title="`当时的锚点：${anchorLabel(e.anchor)}，单击定位`" @click="locate(e.anchor)">@ {{ anchorLabel(e.anchor) }}</button>
               <p class="text">{{ e.input.text }}</p>
+              <span
+                v-if="e.input.attachments?.length"
+                class="attach"
+                data-testid="msg-attachments"
+                :title="e.input.attachments.map(r => `#${r.n} ${r.summary}`).join('\n')"
+                >{{ attachText(e.input.attachments) }}</span
+              >
               <div v-if="e.input.images.length && !hasDigest(s.transcript[i + 1] ?? e)" class="thumbs">
                 <img v-for="(img, k) in e.input.images" :key="k" :src="img.dataUrl" :alt="img.name" />
               </div>
@@ -423,6 +443,11 @@ const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '�
 
     <!-- DA-1：输入区钉在底部；锚点芯片在框内左上，贴图、发送在框内，模式与模型在页脚小字 -->
     <footer class="composer" @paste="onPaste">
+      <!-- DL-98：人改了（含撤回）以后的提示条；AI 回合中不出（改动已交出或清单只读） -->
+      <div v-if="roundChanges.length && s.run.status !== 'running'" class="handoff-hint" data-testid="handoff-hint">
+        <span>你改了 {{ roundChanges.length }} 处，会随下一句一起交给 AI</span>
+        <button class="link" data-testid="handoff-view" @click="showChanges">查看</button>
+      </div>
       <div class="box">
         <div class="ctx">
           <!-- DA-2：锚点——下一句话挂在谁身上；单击定位 -->
@@ -943,6 +968,39 @@ const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '�
 .composer {
   flex: none;
   padding: 8px 12px 12px;
+}
+
+/* DL-98：样式取原型 15 号（SketchAI）输入框上方一条与 16 号气泡附件 */
+.handoff-hint {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+  padding: 6px 10px;
+  font-size: 12px;
+  color: #3d2a73;
+  background: #f3edfb;
+  border: 1px solid #d9cdf2;
+  border-radius: 8px;
+}
+
+.handoff-hint .link {
+  padding: 0;
+  font: inherit;
+  color: #5b3fa8;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.msg .attach {
+  display: inline-block;
+  margin-top: 6px;
+  padding: 2px 7px;
+  font-size: 11px;
+  color: #3d2a73;
+  background: #f3edfb;
+  border-radius: 5px;
 }
 
 .box {

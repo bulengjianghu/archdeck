@@ -2,6 +2,7 @@
  * 恢复到基线（CI-5，DL-2）：输入一个改动项，输出把那处恢复成基线样子的逆向操作序列（与现有编辑操作族同一表示，进同一条撤销记录）。
  * - 新增的模块 → 删除；删除的模块 → restore 放回；合并 → 删掉合并结果、放回来源；拆分 → 删掉拆出的、放回原来的；
  *   移动 → 删掉移到别处的、放回原处；改 ID（同父）→ 改回原 ID 并恢复名称（子树与下一层草图跟着改回）。
+ * - 换带（X51）：只把这个模块放回基线里的那条带（setStratum），同一父下的其他换带不动。
  * - 修改的模块：结构字段（名称、kind、role）取基线的值，文字字段去掉（底稿不写文字，X18）；层的可依赖层取基线；挂载点的原则去掉。
  * - 关系：新增 → 删；删除 → 按基线两端、类型、ID 连回；修改 → 两端变了就删了重连，否则类型与修饰取基线、说明去掉。
  * - 接口：新增 → 删；修改 → 名称与签名取基线。
@@ -40,6 +41,11 @@ export function revertOps(item: ChangeItem, sketches: SketchSet, baseline: Model
         return { ok: true, ops: [{ op: 'restore', remove: (main.to ?? []).map(at), restore: [item.id] }] }
       case 'moved':
         return { ok: true, ops: [{ op: 'restore', remove: [at(item.id)], restore: [...(main.from ?? [])] }] }
+      case 'restratified': {
+        // X51（C6）：只把这个模块放回基线里那条带，不动同一父下其他换带
+        if (!item.facet) return { ok: false, reason: `「${item.id}」没有记下原来的带` }
+        return { ok: true, ops: [{ op: 'edit', sketch: at(item.id).sketch, edit: { op: 'setStratum', id: item.id, stratum: item.facet.from } }] }
+      }
       case 'renamed': {
         const src = main.from?.[0]
         const b = src ? baseline.modules.get(src) : undefined

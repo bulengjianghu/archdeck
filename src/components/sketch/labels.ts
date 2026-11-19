@@ -8,6 +8,8 @@ export const CHANGE_BADGES: Readonly<Record<ChangeKind, { text: string; title: s
   merged: { text: '合', title: '合并' },
   split: { text: '拆', title: '拆分' },
   moved: { text: '移', title: '移动（降级 / 升级 / 移入）' },
+  // X51（ADR-0088，线 I 只补这一行以通过类型检查；旧画布由线 H 删）
+  restratified: { text: '移', title: '换带' },
   removed: { text: '删', title: '删除' },
 }
 

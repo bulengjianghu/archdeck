@@ -13,8 +13,9 @@ export {
   changeSummary,
   byDesign,
   typesCorrespond,
+  reclassified,
 } from './check'
-export type { FlatSketchModule, SketchCheckOptions, CompareMode, CompareOptions, SketchChange, SketchComparison } from './check'
+export type { FlatSketchModule, SketchCheckOptions, CompareMode, CompareOptions, SketchChange, SketchComparison, RestratumFacet } from './check'
 export { archiveVerdict, gateSeverity, PENDING_TASK_NOTE, sketchModules } from './lifecycle'
 export * from './approval'
 export * from './archive'

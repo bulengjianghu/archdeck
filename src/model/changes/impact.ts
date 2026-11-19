@@ -150,6 +150,11 @@ function itemDirect(item: ChangeItem, sketches: SketchSet, baseline: ModelIndex,
   const designSide = new Set(item.modules)
   // 改 ID、移动、合并后的旧 ID：只为「估 / 实际」对得上而列，呈现时不另算（alias）
   const old = (o: string) => (designSide.has(o) ? undefined : (true as const))
+  // X51（ADR-0088）：换带沿用张级意图——父模块的分层（人拥有）变了，算父模块一处张级意图；不动代码结构、不牵动依赖者
+  if (item.kind === 'restratified') {
+    if (item.facet) add(item.facet.parent, 'intent')
+    return out
+  }
   if (item.entity === 'module' && item.kind === 'changed') {
     const groups = new Set((item.fields ?? []).map(fieldGroup))
     for (const g of groups.size ? groups : new Set<ImpactGroup>(['text'])) {

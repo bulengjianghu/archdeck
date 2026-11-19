@@ -106,6 +106,8 @@ export interface SketchContext {
   others: { mount: string; modules: { id: string; name: string }[]; sketch?: SketchDef; unsaved?: boolean }[]
   baseline: { modules: { id: string; name: string; kind?: string }[]; relations: { id: string; from: string; to: string; type: string }[] }
   changes: { n: number; kind: string; summary: string; round: number; by: string }[]
+  /** DL-98（第二十六轮，ADR-0088）：随这句交给 AI 的人的改动——上次发给 AI 之后人亲手做的（含撤回，withdrawn） */
+  handoff?: { n: number; kind: string; summary: string; withdrawn?: true }[]
   principle: string | null
 }
 
@@ -299,7 +301,8 @@ const OUTPUT = {
     `可用操作：merge {sketch, ids, name, id}、split {sketch, id, parts:[{name,id}]}、demote {sketch, id, target}、promote {sketch, id}、rename {sketch, id, newId}、remove {sketch, id}、edit {sketch, edit}；edit 里：addModule {parent, name, id?, kind?}、updateModule {id, patch}（patch 只收 ${PATCH_KEYS.join(' / ')}；summary、principle、designNote 等草图不收，理由写进 summary 或回答）、connect {from, to, type, description?}、updateRelation {id, patch}、removeRelation {id}、addInterface {owner, name, signature?}、setAbstraction {text}、setStratum {id, stratum}。sketch 是挂载点（sketch.mount）。`,
     '当前张写了分层（sketch.strata 里以挂载点为键的层）时，每个新框都要用 setStratum 指定所在层（stratum 取层 ID），例 {"op":"edit","sketch":"<挂载点>","edit":{"op":"setStratum","id":"<挂载点>.approval","stratum":"<层 ID>"}}；不指定时认可会被「不属于任何一层」拦下。',
     '单张操作也要写 op，包在 edit 里：例 {"op":"edit","sketch":"<挂载点>","edit":{"op":"addModule","parent":"<挂载点>","name":"认可","id":"approval"}}；连线 {"op":"edit","sketch":"<挂载点>","edit":{"op":"connect","from":"<挂载点>.approval","to":"<挂载点>.session","type":"queries"}}（新框的完整 ID = 父 ID + . + id）。',
-    '不许出位置类操作（moveNode、relabel、autoArrange）：已有的框只有人能动，新框由架构台按规则安放。撤回某一项写在 withdraw 里（号见 sketch.changes），不要自己拼逆向操作。',
+    '不许出位置类操作（moveNode、relabel、autoArrange）：位置由架构台的布局引擎排，草图不存坐标。撤回某一项写在 withdraw 里（号见 sketch.changes），不要自己拼逆向操作。',
+    'sketch.handoff（有时）是人自上次发给你之后亲手做的改动（换带 restratified、新增、修改、撤回 withdrawn 等），随这句话一起交给你：先读它们，这一轮接着它们做；不要撤回或改回人的这些改动，除非这句话要你这么做。换带是把模块换到同一父模块下的另一条带（setStratum），改的是人拥有的分层，不要求改代码。',
     '只回答不改图时照常回问答卡（answer）；收到图片时先回梳理卡（digest）。',
     `问答卡：{"kind":"answer","parts":[{"text":…,"cites":[{"module":…,"field":…}],"inferred":true?}],"options":[{"label":…,"plan":…}]?}；段落写在 parts 里（不要写成 paragraphs 或 content）；field 取 ${CITE_FIELDS.join(' / ')}，原文由架构台填，不要抄写。`,
     `可画的方案（options）：只回答、没改图时，回答里能画到草图上的方案每个写一条 {"label":"方案 A：一句短名","plan":"按这个方案要在草图上做什么，1–3 句，写清模块与关系"}，至多 ${MAX_ANSWER_OPTIONS} 条；人点「画成设计稿」就照 plan 发出一轮改动。`,

@@ -213,23 +213,15 @@ export function setAbstraction(def: SketchDef, text: string): OpOutcome {
 }
 
 /**
- * X19、X22：保存前的 layout——去掉全部引用节点的键（引用的位置由规则算，旧草图里记下的坐标也在这里去掉）与已不存在的关系的标签位置；
- * 返回去掉后的草图与其中没有关系而丢掉的引用（供提示；有关系的引用只是不记坐标，关系照存）。
+ * 保存前的草图（第二十六轮修订，ADR-0088）：整节 layout 去掉（位置不归人，草图不存坐标；已有的 layout 节下一次保存时自然消失）；
+ * 返回去掉后的草图与其中没有关系而丢掉的引用占位（X19，供提示；有关系的引用照存关系）。
  */
 export function layoutForSave(def: SketchDef): { sketch: SketchDef; dropped: string[] } {
   if (!def.layout) return { sketch: def, dropped: [] }
+  // 第二十六轮（ADR-0088，1-2「位置不归人」）：layout 写不出——读到的旧坐标与会话里的位置都不落盘；没有关系的引用占位照旧报出（供提示）
   const own = new Set(locateAll(def).map(m => m.id))
   const ends = new Set((def.relations ?? []).flatMap(r => [r.from, r.to]).flatMap(e => [e, foldReference(def.mount, e)]))
-  const foreign = Object.keys(def.layout.modules ?? {}).filter(id => !own.has(id))
-  const dropped = foreign.filter(id => !ends.has(id))
-  const relIds = new Set((def.relations ?? []).map(r => r.id))
-  const staleLabels = Object.keys(def.layout.relations ?? {}).filter(id => !relIds.has(id))
-  if (!foreign.length && !staleLabels.length) return { sketch: def, dropped }
-  const sketch = structuredClone(def)
-  for (const id of foreign) delete sketch.layout!.modules![id]
-  for (const id of staleLabels) delete sketch.layout!.relations![id]
-  if (sketch.layout!.modules && !Object.keys(sketch.layout!.modules).length) delete sketch.layout!.modules
-  if (sketch.layout!.relations && !Object.keys(sketch.layout!.relations).length) delete sketch.layout!.relations
-  if (!Object.keys(sketch.layout!).length) delete sketch.layout
+  const dropped = Object.keys(def.layout.modules ?? {}).filter(id => !own.has(id) && !ends.has(id))
+  const { layout: _layout, ...sketch } = def
   return { sketch, dropped }
 }

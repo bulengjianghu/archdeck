@@ -373,7 +373,9 @@ export interface SketchSpot {
   y?: number
 }
 
-/** X15：草图的布局——模块坐标（引用节点按它显示的模块 ID 记，X19）与关系标签位置；人拥有，随草图归档，不进模型索引 */
+/**
+ * @deprecated 第二十六轮起忽略（ADR-0088，位置不归人）：读盘照常解析不报错、不使用；写盘不再写；脏判定不看。
+ * X15：草图的布局——模块坐标（引用节点按它显示的模块 ID 记，X19）与关系标签位置；人拥有，随草图归档，不进模型索引 */
 export interface SketchLayout {
   modules?: Record<string, SketchSpot>
   relations?: Record<string, { label?: SketchPoint }>
@@ -404,7 +406,7 @@ export interface SketchDef {
   relations?: RelationDef[]
   interfaces?: InterfaceDef[]
   dataStructures?: DataStructureDef[]
-  /** X15：人摆放的位置 */
+  /** @deprecated 第二十六轮起忽略（ADR-0088）：读忽略、写不出、脏判定不看；已有的 layout 节下一次保存时自然消失 */
   layout?: SketchLayout
 }
 
@@ -605,8 +607,6 @@ export interface SketchEntity {
   src: SourceLoc
   /** X9：挂载点（即 def.mount） */
   mount?: string
-  /** X15：没有 layout——打开时自动布局一次，不因此写回 */
-  needsLayout?: boolean
   /** 设计的草图：所属设计 ID（由接入层按路径或载荷给出，模型层只透传） */
   design?: string
 }
@@ -750,8 +750,9 @@ export interface ProjectOptions {
 // ── 版本对比（E1、E2）：计算在 diff.ts ──
 
 /** 变更种类：按 ID 的新增 / 修改 / 删除，与按血缘的合并 / 拆分 / 改 ID / 移动（X11、X17） */
-export type ChangeKind = 'added' | 'changed' | 'removed' | 'merged' | 'split' | 'renamed' | 'moved'
-export const CHANGE_KINDS: readonly ChangeKind[] = ['added', 'changed', 'merged', 'split', 'renamed', 'moved', 'removed']
+/** restratified（X51，ADR-0088）：换带——模块粒度的分层成员变化（同一父下从一条带换到另一条），键 `stratum:<模块 ID>` */
+export type ChangeKind = 'added' | 'changed' | 'removed' | 'merged' | 'split' | 'renamed' | 'moved' | 'restratified'
+export const CHANGE_KINDS: readonly ChangeKind[] = ['added', 'changed', 'merged', 'split', 'renamed', 'moved', 'restratified', 'removed']
 export const CHANGE_KIND_LABELS: Readonly<Record<ChangeKind, string>> = {
   added: '新增',
   changed: '修改',
@@ -759,6 +760,7 @@ export const CHANGE_KIND_LABELS: Readonly<Record<ChangeKind, string>> = {
   split: '拆分',
   renamed: '改 ID',
   moved: '移动',
+  restratified: '换带',
   removed: '删除',
 }
 export type EntityKind = 'module' | 'relation' | 'interface' | 'dataStructure'
