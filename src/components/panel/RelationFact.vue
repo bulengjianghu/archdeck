@@ -8,12 +8,15 @@ import { useDesk } from '@/state/inject'
 import { moduleName, viaLabel } from '@/model'
 import Section from './Section.vue'
 import FileDepList from './FileDepList.vue'
+import { carrierConclusion } from './checkRows'
 
 const props = defineProps<{ id: string; /** G11 V15c：有文件证据时缺省折叠 */ fold?: boolean }>()
 const desk = useDesk()
 const fact = computed(() => desk.facts.relationFact(props.id))
 const files = computed(() => fact.value?.deps.flatMap(d => d.files) ?? [])
 const name = (id: string) => (desk.index.value ? moduleName(desk.index.value, id) : id)
+/** 审核 G5：有承载判定时以它为准（与核对卡同一句） */
+const concl = computed(() => carrierConclusion(desk.facts.carrierOf(props.id)))
 </script>
 
 <template>
@@ -29,6 +32,7 @@ const name = (id: string) => (desk.index.value ? moduleName(desk.index.value, id
         fact.deps.map(d => `${name(d.from)} → ${name(d.to)}`).join('；')
       }}，接收方是它已证实的实现者
     </p>
+    <p v-else-if="concl && (fact.via || fact.host)" class="muted" data-testid="fact-by-carrier">按承载判定：{{ concl }}（K20，见「承载」）</p>
     <p v-else-if="fact.via" class="muted">不判定：经 {{ viaLabel(fact.via, desk.index.value ?? undefined) }}（静态导入证实不了，K5b）</p>
     <p v-else-if="fact.host" class="muted">不判定：概念拆分，同文件（两端的代码都在「{{ name(fact.host) }}」的文件里）</p>
     <p v-else-if="fact.status === 'confirmed'" class="ok">✓ 已证实：{{ fact.deps.map(d => `${name(d.from)} → ${name(d.to)}`).join('；') }}</p>

@@ -378,7 +378,7 @@ const detail = computed(() => {
     relation: first?.rel ? `${nameOf(first.rel.from)} → ${nameOf(first.rel.to)}` : null,
     carrier: carrier
       ? carrier.segments.map((s, i) => ({
-          text: `${NO[i] ?? i + 1} ${ROLE[s.role]}：${nameOf(s.from)} ┄▸ ${nameOf(s.to)}${s.element ? `（${s.element}）` : ''}`,
+          text: `${NO[i] ?? i + 1} ${ROLE[s.role]}：${nameOf(s.from)} ┄▸ ${nameOf(s.to)}${(s.port?.name ?? s.element) ? `（${s.port?.name ?? s.element}）` : ''}`,
           status: s.missing || !s.edge ? '缺' : s.moduleLevel ? '模块级' : '齐全',
         }))
       : [],

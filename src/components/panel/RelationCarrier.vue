@@ -95,7 +95,7 @@ const segText = (s: CarrierSegment) => CARRIER_ROLE_TEXT[s.role](name(s.from), n
         </div>
         <div v-else-if="s.edge" class="s-body">
           <span class="muted">{{ name(s.edge.fromModule) }} →</span>
-          <code v-if="s.edge.element">{{ s.edge.element.name }}</code>
+          <code v-if="s.edge.element" :data-port="s.port?.key">{{ s.port?.name ?? s.edge.element.name }}</code>
           <span v-if="s.edge.element" class="muted">{{ ELEMENT_KIND_LABEL[s.edge.element.kind] }}</span>
           <span v-else class="muted">{{ name(s.edge.toModule) }}（模块本体）</span>
           <span v-if="s.moduleLevel" class="badge" title="边接到模块本体或别的元素，按模块依赖回退（K5）">模块级</span>

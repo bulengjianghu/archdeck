@@ -6,13 +6,15 @@
  *   放在框边临时区或框外，不占带、不动节点。
  */
 import { computed } from 'vue'
-import type { RouteEdgeData } from '@/layout/canvas'
+import { labelWidth, type RouteEdgeData } from '@/layout/canvas'
 import { useDesk } from '@/state/inject'
 import EdgePill, { type PillPart } from './EdgePill.vue'
 
 const props = defineProps<{ id: string; data: RouteEdgeData }>()
 const desk = useDesk()
 const mark = computed(() => props.data.mark ?? null)
+/** 「到上级」pill 的宽：字宽加左右各 12 */
+const upW = computed(() => labelWidth(props.data.label ?? '') + 24)
 const parts = computed<PillPart[]>(() => (props.data.tones ?? []).map(t => ({ text: t.text, warn: t.tone !== 'plain', tone: t.tone })))
 </script>
 
@@ -20,6 +22,12 @@ const parts = computed<PillPart[]>(() => (props.data.tones ?? []).map(t => ({ te
   <g v-if="mark?.kind === 'chip'" class="mark-chip" :data-mark="id" :data-place="mark.place" :opacity="data.dim ? 0.35 : 1">
     <title v-if="data.title">{{ data.title }}</title>
     <EdgePill :x="mark.at.x" :y="mark.at.y" :segments="parts" pill />
+  </g>
+  <!-- 审核 I4、原型 11 号⑦：事实态框上沿「到上级 · N 条」（虚线框，单击选中第一条，GraphCanvas） -->
+  <g v-else-if="mark?.kind === 'up'" class="mark-up" :class="{ selected: data.selected }" :data-mark="id" data-testid="up-deps">
+    <title v-if="data.title">{{ data.title }}</title>
+    <rect :x="mark.at.x - upW / 2" :y="mark.at.y - 11" :width="upW" height="22" rx="11" class="up-box" />
+    <text :x="mark.at.x" :y="mark.at.y + 3.5" class="up-text">{{ data.label }}</text>
   </g>
   <!-- 2-4、裁决 23：场景后续步的空心步号（单击指向那一步） -->
   <g v-else-if="mark?.kind === 'future'" class="mark-future" :data-mark="id">
@@ -40,6 +48,29 @@ const parts = computed<PillPart[]>(() => (props.data.tones ?? []).map(t => ({ te
 <style scoped>
 .mark-chip {
   cursor: pointer;
+}
+
+.mark-up {
+  cursor: pointer;
+}
+
+.up-box {
+  fill: var(--surface);
+  stroke: #9aa3b0;
+  stroke-width: 1;
+  stroke-dasharray: 4 3;
+}
+
+.mark-up.selected .up-box {
+  stroke: var(--text);
+  stroke-width: 1.6;
+  stroke-dasharray: none;
+}
+
+.up-text {
+  font-size: 10.5px;
+  text-anchor: middle;
+  fill: var(--text);
 }
 
 .future-step {

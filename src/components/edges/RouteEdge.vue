@@ -41,7 +41,7 @@ const base = computed(() => {
 })
 /** L25：悬停的边加粗一档、不透明度拉满（查询线悬停时也变实）；衬边比线宽 4px */
 const style0 = computed(() => (props.data.hovered ? { ...base.value, strokeWidth: Number(base.value.strokeWidth) + 1, opacity: 1 } : base.value))
-const casing = computed(() => (props.data.hovered || props.data.hoverPair ? Number(style0.value.strokeWidth) + 4 : 0))
+const casing = computed(() => (props.data.hovered || props.data.hoverPair ? Number(style0.value.strokeWidth) + (props.data.hovered ? 9 : 4) : 0))
 /** L20②、L23a②（ADR-0036 返工）：散开到端口点的一段（`#to:`）——走线终点就是点的边缘，箭头小一档 */
 const toDot = computed(() => props.id.includes('#to:'))
 /** 箭头大小随线宽档；线在箭头处回缩一个箭头深度（晕仍沿完整走线） */
@@ -92,6 +92,8 @@ const gap = computed(() => {
   const w = p.segments.reduce((n, s) => n + labelWidth(s.text), 0) + 3 * Math.max(0, p.segments.length - 1)
   const pts = d.route.points
   let horizontal = true
+  // 断口落在线上：标签贴在竖线旁边时（审核 I3，标签避让），断口取标签中心在最近一段上的投影
+  let q = { x: p.x, y: p.y }
   if (d.route.curve || pts.length < 2) {
     const a = pts[0]
     const b = pts[pts.length - 1]
@@ -108,6 +110,9 @@ const gap = computed(() => {
       if (dist < best) {
         best = dist
         horizontal = !vertical
+        q = vertical
+          ? { x: a.x, y: Math.min(Math.max(p.y, Math.min(a.y, b.y)), Math.max(a.y, b.y)) }
+          : { x: Math.min(Math.max(p.x, Math.min(a.x, b.x)), Math.max(a.x, b.x)), y: a.y }
       }
     }
   }
@@ -115,10 +120,10 @@ const gap = computed(() => {
   const t = LENS.gapTick
   const hw = w / 2 + pad
   const hh = 8 + pad
-  const rect = horizontal ? { x: p.x - hw, y: p.y - 12, w: hw * 2, h: 24 } : { x: p.x - 40, y: p.y - hh, w: 80, h: hh * 2 }
+  const rect = horizontal ? { x: q.x - hw, y: q.y - 12, w: hw * 2, h: 24 } : { x: q.x - 40, y: q.y - hh, w: 80, h: hh * 2 }
   const ticks = horizontal
-    ? `M${p.x - hw},${p.y - t} V${p.y + t} M${p.x + hw},${p.y - t} V${p.y + t}`
-    : `M${p.x - t},${p.y - hh} H${p.x + t} M${p.x - t},${p.y + hh} H${p.x + t}`
+    ? `M${q.x - hw},${q.y - t} V${q.y + t} M${q.x + hw},${q.y - t} V${q.y + t}`
+    : `M${q.x - t},${q.y - hh} H${q.x + t} M${q.x - t},${q.y + hh} H${q.x + t}`
   return { rect, ticks }
 })
 const style = computed(() => (gap.value ? { ...style0.value, mask: `url(#${maskId.value})` } : style0.value))
@@ -272,12 +277,13 @@ const placeHalo = computed(() => (props.data.selected && props.data.lens ? Numbe
 /* L25（第十一轮）：悬停——线下垫背景色衬边并加投影，线本身加粗一档、不透明；配对边（L24）只垫衬边、不加投影 */
 .edge-hover-casing {
   pointer-events: none;
-  stroke: var(--surface);
-  filter: drop-shadow(0 1px 2.5px var(--hover-shadow));
+  /* 原型 6 号②（审核 G13）：悬停是线下的黄色光晕（线宽 + 9） */
+  stroke: var(--hover-halo);
 }
 
 .edge-hover-casing.pair {
-  filter: none;
+  /* L24：配对的正向边只垫背景色衬边 */
+  stroke: var(--surface);
 }
 
 /* 选中：强调色窄晕，与回放当前步骤的宽晕区分；线宽不变 */

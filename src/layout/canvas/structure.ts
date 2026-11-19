@@ -383,7 +383,8 @@ export function structureScene(input: CanvasInput, pv: PositionedView, focusIds:
     const picked = disp.focus ? bundles.get(disp.focus.bundle) : undefined
     focus = disp.focus ? disp.focus.bundles : null
     // L22 修订（ADR-0087）：反查按承载链命中（K20），不按覆盖关系（K17）；束合了几对模块依赖时取并集
-    carried = picked ? [...new Set(picked.deps.flatMap(k => input.depCarries?.get(k)?.carries ?? []))] : []
+    // 成员与面板反查同一个函数（facts.depSelection，Codex 审核第 4 条）：选中的是一条模块依赖时只取它
+    carried = picked ? [...new Set((disp.focus?.deps ?? picked.deps).flatMap(k => input.depCarries?.get(k)?.carries ?? []))] : []
     // 选中的束不论过滤照画
     const list = picked && !disp.shown.some(b => b.id === picked.id) ? [...disp.shown, picked] : [...disp.shown]
     const keep = (b: Bundle) => {
@@ -434,6 +435,16 @@ export function structureScene(input: CanvasInput, pv: PositionedView, focusIds:
     items.push(...chips)
     shown.push(...chips)
     if (sel?.kind === 'dep') for (const c of chips) if (`${c.look.fromModule}->${c.look.toModule}` === sel.id) selected.add(c.id)
+  }
+
+  // Codex 审核第 4 条：选中的依赖在本层没有画着的线（带内直连、本层没有它的束）时，按它的成员（与面板反查同一份）临时画出当前线
+  if (sel?.kind === 'dep' && sv?.facts && idx && s.report && s.pick?.deps.length && !selected.size) {
+    const only = new Set(s.pick.deps)
+    const picks = chipItems(idx, chipDeps(idx, view, s.report, new Set(), { only, sameLayer: true })).filter(c => !items.some(x => x.id === c.id))
+    items.push(...picks)
+    shown.push(...picks)
+    for (const c of picks) selected.add(c.id)
+    if (!carried.length) carried = [...new Set(s.pick.deps.flatMap(k => input.depCarries?.get(k)?.carries ?? []))]
   }
 
   // 走线（L15，并集布局）：与交互边同一个走线器——布局给出的按 ID 取；普通层次的框外边按画出来的这一组走线（同 L11），

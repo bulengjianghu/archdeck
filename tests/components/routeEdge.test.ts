@@ -169,7 +169,7 @@ describe('RouteEdge', () => {
     expect(h.style).toBe(render({}).style)
   })
 
-  it('L25（第十一轮）：悬停的边下垫背景色衬边（沿回缩后的走线、比线宽 4px）、线加粗一档且不透明；配对边只垫衬边、不加粗', () => {
+  it('L25（第十一轮；第二十六轮审核 G13 改黄色）：悬停的边下垫悬停黄光晕（沿回缩后的走线、比线宽 9px，原型 6 号②）、线加粗一档且不透明；配对边只垫背景色衬边（比线宽 4px）、不加粗', () => {
     expect(render({}).w.find('.edge-hover-casing').exists()).toBe(false)
     const width = (d: Partial<RouteEdgeData>) => Number(render(d).style.match(/stroke-width: ([\d.]+)/)![1])
     const h = render({ hovered: true, selected: true, type: 'queries' } as Partial<RouteEdgeData>)
@@ -178,7 +178,7 @@ describe('RouteEdge', () => {
     expect(casing.classes()).not.toContain('pair')
     expect(h.w.find('.edge-selected-glow').exists()).toBe(true)
     expect(width({ hovered: true })).toBe(width({}) + 1)
-    expect(Number(casing.attributes('stroke-width'))).toBe(width({ hovered: true }) + 4)
+    expect(Number(casing.attributes('stroke-width'))).toBe(width({ hovered: true }) + 9)
     // 衬边走回缩后的线，不伸进节点（与主线同一条 path）
     expect(casing.attributes('d')).toBe(h.w.find('path.vue-flow__edge-path').attributes('d'))
     expect(h.style).toContain('opacity: 1')

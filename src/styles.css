@@ -12,6 +12,10 @@
   --accent-soft: #e6eefc;
   /* L25：悬停边衬边的投影（暗色主题为浅色外发光） */
   --hover-shadow: rgba(15, 23, 42, 0.38);
+  /* 原型 6 号②（审核 G13）：悬停同一族黄色——线下的光晕、节点的描边与底 */
+  --hover-halo: #fde68a;
+  --hover-ink: #b58a00;
+  --hover-fill: #fffbe8;
   --danger: #c93a3a;
   --danger-soft: #fbeaea;
   --warning: #a86a0a;
@@ -93,6 +97,9 @@
     --accent: #6b9cf5;
     --accent-soft: #1f2d48;
     --hover-shadow: rgba(255, 255, 255, 0.32);
+    --hover-halo: #6b5a1c;
+    --hover-ink: #e2c057;
+    --hover-fill: #2e2a1a;
     --danger: #ef7a7a;
     --danger-soft: #3a2224;
     --warning: #e2a646;
@@ -344,7 +351,7 @@ a {
 
 /* L25：悬停一条边时两端节点的描边环（比选中节点的描边细一档、同强调色）；类名由画布场景的悬停叠加加在 Vue Flow 节点外层 */
 .vue-flow__node.edge-end {
-  outline: 1.5px solid var(--accent);
+  outline: 1.8px solid var(--hover-ink);
   outline-offset: 3px;
   border-radius: 10px;
 }
@@ -410,9 +417,10 @@ a {
   border-radius: var(--pill-radius);
 }
 
-/* LY-15a、V19：别处（视图区引用、树、面板）悬停的模块——画布上那个节点加强调色虚线描边（不移动视口），离开即消失 */
+/* LY-15a、V19：别处（视图区引用、树、面板）悬停的模块——画布上那个节点加悬停黄描边（原型 6 号②，审核 G13；不移动视口），离开即消失 */
 .vue-flow__node.peek {
-  outline: 2px dashed var(--accent);
+  outline: 1.8px solid var(--hover-ink);
+  box-shadow: 0 0 0 6px var(--hover-halo);
   outline-offset: 3px;
   border-radius: 10px;
 }

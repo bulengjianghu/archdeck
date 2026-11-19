@@ -13,6 +13,7 @@ import {
   CARRIER_ROLE_TEXT,
   CARRIER_TEMPLATE_LABELS,
   type Carrier,
+  type CarrierPorts,
   type CarrierRole,
   type CarrierSegment,
   type CarrierTemplate,
@@ -99,6 +100,7 @@ export function carrierOf(
   edges: readonly ElementEdge[],
   r: RelationEntity,
   conflicted?: ReadonlySet<string>,
+  ports?: CarrierPorts,
 ): Carrier | null {
   if (!judgeable(index, r) || report.relations.get(r.id)?.host) return null
   const template = carrierTemplate(r)
@@ -110,13 +112,28 @@ export function carrierOf(
     const x = id ? index.interfaces.get(id) : undefined
     return x ? (e: ElementEdge) => !!e.element && (e.element.interfaceId === id || e.element.name === bareName(x.name)) : isOp
   }
+  // 1-8、A6：元素在这一段被接方（段的 to，含子树）端口次序里的位置与那一项——与输入输出里这个模块的端口行同源
+  const portOf = (e: ElementEdge, owner: string): { i: number; key: string; name: string } | null => {
+    const el = e.element
+    if (!ports || !el || owner === '*') return null
+    const list = ports(owner)
+    const i = list.findIndex(p => (!!el.interfaceId && p.interfaceId === el.interfaceId) || (!p.interfaceId && p.name === el.name))
+    return i < 0 ? null : { i, key: list[i].key, name: list[i].name }
+  }
+  const byPort = (es: readonly ElementEdge[], owner: string) =>
+    ports ? es.map((e, k) => ({ e, k, p: portOf(e, owner) })).sort((a, b) => (a.p?.i ?? Infinity) - (b.p?.i ?? Infinity) || a.k - b.k).map(x => x.e) : [...es]
+  const withPort = (e: ElementEdge, owner: string) => {
+    const p = portOf(e, owner)
+    return p ? { port: { key: p.key, name: p.name } } : {}
+  }
   const seg = (role: CarrierRole, from: string, to: string, want: (e: ElementEdge) => boolean, element?: string): CarrierSegment => {
     const base = { role, from, to, ...(element ? { element } : {}) }
     // 一端在另一端子树内（同一组代码）：这一段不需要边
     if (related(index, from, to)) return { ...base, edge: null }
-    const cands = between(from, to)
+    // 段内有几个候选元素时按端口次序取（K25）
+    const cands = byPort(between(from, to), to)
     const hit = cands.find(want)
-    if (hit) return { ...base, edge: hit }
+    if (hit) return { ...base, edge: hit, ...withPort(hit, to) }
     if (cands.length) return { ...base, edge: cands[0], moduleLevel: true }
     return { ...base, edge: null, missing: true }
   }
@@ -139,8 +156,12 @@ export function carrierOf(
     if (!related(index, r.to, owner)) {
       segments.push(seg('implement', r.to, owner, e => e.form === 'implements' && (!e.element || e.element.name === pname || e.element.interfaceId === port), pname))
       const asm = edges.filter(e => related(index, e.toModule, r.to) && !related(index, e.fromModule, r.to) && e.form === 'assembly')
-      const hit = asm.find(e => e.element) ?? asm[0]
-      segments.push(hit ? { role: 'assemble', from: hit.fromModule, to: r.to, edge: hit, ...(hit.element ? {} : { moduleLevel: true as const }) } : { role: 'assemble', from: '*', to: r.to, edge: null, missing: true })
+      const hit = byPort(asm, r.to).find(e => e.element) ?? asm[0]
+      segments.push(
+        hit
+          ? { role: 'assemble', from: hit.fromModule, to: r.to, edge: hit, ...(hit.element ? withPort(hit, r.to) : { moduleLevel: true as const }) }
+          : { role: 'assemble', from: '*', to: r.to, edge: null, missing: true },
+      )
     }
   } else if (template === 'bus') {
     const bus = v!.target!
@@ -161,12 +182,12 @@ export function carrierOf(
 }
 
 /** K5d：全部交互的承载（不判定的不在其中，含 K27 归属冲突），按描述顺序；report 带 conflicted 时按 src.own 判归属冲突 */
-export function carriersOf(index: ModelIndex, report: ReportPart, src: SurfaceSource, ctx?: SurfaceContext): Map<string, Carrier> {
+export function carriersOf(index: ModelIndex, report: ReportPart, src: SurfaceSource, ctx?: SurfaceContext, ports?: CarrierPorts): Map<string, Carrier> {
   const edges = moduleElementEdges(index, report, src, ctx)
   const conflicted = conflictedModules(src.own, report.conflicted)
   const out = new Map<string, Carrier>()
   for (const r of [...index.relations.values()].sort((a, b) => a.seq - b.seq)) {
-    const c = carrierOf(index, report, edges, r, conflicted)
+    const c = carrierOf(index, report, edges, r, conflicted, ports)
     if (c) out.set(r.id, c)
   }
   return out

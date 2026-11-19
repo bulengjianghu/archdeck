@@ -52,7 +52,8 @@ export interface NodeData {
    * L58、L60（ADR-0086）：框外芯片——相对当前框的层序（上层 / 同层 / 下层，参与者不给）与量感：入（进当前框）、出（出当前框）、
    * 本体入 / 出（写在父模块本身的交互，1-7b）；只给非零的
    */
-  chip?: { side?: 'above' | 'same' | 'below'; inbound?: number; outbound?: number; bodyIn?: number; bodyOut?: number }
+  /** background：事实态，条数是主张的交互，芯片只写「主张背景」（原型 11 号，审核 I4） */
+  chip?: { side?: 'above' | 'same' | 'below'; inbound?: number; outbound?: number; bodyIn?: number; bodyOut?: number; background?: true }
   /** 带（层）专用 */
   /** 带：members 为这条带里的模块数（露出的、折叠的与共用件，原型「5 个模块」）；root 为根层的带（带名一行在上沿，原型 13 号） */
   band?: {
@@ -244,6 +245,8 @@ export interface RouteEdgeData {
     | { kind: 'chip'; at: Point; place?: string }
     | { kind: 'third'; box: Box; name: string; role: string }
     | { kind: 'future'; at: Point; steps: { n: number; frameId: string }[] }
+    /** 审核 I4、原型 11 号⑦：事实态框边的「到上级 · N 条」入口——本层子模块指向上级（父模块本体及其祖先）的依赖，单击选中第一条 */
+    | { kind: 'up'; at: Point; deps: string[] }
   /** 原型 1 号（ADR-0087）：带到带合成的一束里种类不止一种——线色为混合灰 */
   mixedKinds?: true
   /** 2-4、裁决 23（ADR-0087）：场景的后续步——这条边上还没走到的步骤；画成淡实线（不用虚线），步号空心 */
@@ -338,6 +341,17 @@ export interface CanvasInput {
    * 事实态这些在 structure 里给；回放不给
    */
   lensMarks?: { impact: Impact | null; impactMode: 'in' | 'out' | 'both'; metrics: ReadonlyMap<string, ModuleMetrics> | null; stability: boolean } | null
+  /**
+   * V21⑱（审核 S1、I2）：二级图（矩阵、输入输出、面板）的悬停与选中在本层的联动目标（DeskState 的 linkTargets 算，同一份映射）——
+   * `focus` 保持一跳与选中样子的节点（选中端口时的所属模块），`pairs` 本层的束 `<视图节点>=><视图节点>`：
+   * 画着的加光晕（悬停黄、选中强调色），没画的临时画出来。回放不用
+   */
+  link?: { hover: CanvasLink | null; select: CanvasLink | null } | null
+}
+
+export interface CanvasLink {
+  focus: string | null
+  pairs: readonly string[]
 }
 
 /**
@@ -356,7 +370,7 @@ export interface StructureDisplayInput {
   cross: ReadonlyMap<string, { in: number; out: number }>
   reach: ReadonlyMap<string, 'sibling' | 'cross' | 'outer'>
   anomalies: ReadonlySet<string>
-  focus: { bundle: string; nodes: readonly [string, string] | string[]; bundles: ReadonlySet<string> } | null
+  focus: { bundle: string; nodes: readonly [string, string] | string[]; bundles: ReadonlySet<string>; deps?: readonly string[] } | null
   expanded: ReadonlyMap<string, ReadonlySet<string> | null>
 }
 
@@ -366,6 +380,8 @@ export interface StructureInput {
   view: StructureView | null
   /** B1–B4、C6：按显示偏好过滤后的束、收起计数、跨界折叠、聚焦与展开（desk.facts.structureDisplay）；没有代码事实时为 null */
   display?: StructureDisplayInput | null
+  /** Codex 审核第 4 条：选中依赖（d:）的成员（desk.facts.depSelection，与面板反查同一个函数）；本层没有画它的束时据此临时画出当前线 */
+  pick?: { deps: readonly string[] } | null
   /** L15：只引类型的依赖边是否画出（缺省收起，显示偏好 typeOnly）；展开后的元素级边同样随它（T0 裁决 11） */
   typeOnly: boolean
   /** B1：只看交互使用（展开后的元素级边同样随它） */
@@ -383,7 +399,7 @@ export interface StructureInput {
   /** Y4：本层的环（节点 → 编号），结构视角常显 */
   cycles: ReadonlyMap<string, number> | null
   /** O13③：分层总览中核心模块的跨层依赖（聚焦核心模块时画）要用的模块依赖与违规；没有代码事实时为 null */
-  report?: Pick<GovernanceReport, 'moduleDeps' | 'violations'> | null
+  report?: Pick<GovernanceReport, 'moduleDeps' | 'violations' | 'nested'> | null
   /** 画布角的说明（没有代码事实、正在读取） */
   note?: string | null
 }
@@ -398,4 +414,6 @@ export interface CanvasScene {
   structure?: { valueHidden: number; coveredHidden: number; note: string | null }
   /** V5：回放隐藏了静态内容时只按这些节点适应画布；否则为 null（取全部内容） */
   visibleIds: Set<string> | null
+  /** V21⑱：统一悬停经联动目标落到的画布边（加黄色悬停光晕）；没有为空 */
+  hoverEdges?: string[]
 }

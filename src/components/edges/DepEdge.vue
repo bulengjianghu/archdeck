@@ -24,7 +24,7 @@ const draw = (pts: Point[]) => {
 const base = computed(() => ({ ...depStroke({ ...look.value, weight: props.data.weight, dim: props.data.dim }), transition: 'opacity 0.15s' }))
 /** L25：悬停的边加粗一档、不透明度拉满；衬边比线宽 4px */
 const style = computed(() => (props.data.hovered ? { ...base.value, strokeWidth: Number(base.value.strokeWidth) + 1, opacity: 1 } : base.value))
-const casing = computed(() => (props.data.hovered ? Number(style.value.strokeWidth) + 4 : 0))
+const casing = computed(() => (props.data.hovered ? Number(style.value.strokeWidth) + 9 : 0))
 /** L20②（ADR-0036 返工）：接到端口点的元素级边——走线终点就是点的边缘，终点记号小一档（16 个点并排不互相压住），起点记号照常 */
 const toDot = computed(() => !!look.value.element && !look.value.rest)
 const size = computed(() => DEP_ARROW + (look.value.kind === 'subclass' || look.value.kind === 'implements' ? 2 : 0))
@@ -131,8 +131,8 @@ const safe = computed(() => props.id.replace(/[^\w-]/g, c => `_${c.charCodeAt(0)
 /* L25（第十一轮）：悬停——线下垫背景色衬边并加投影，线本身加粗一档、不透明；配对边（L24）只垫衬边、不加投影 */
 .edge-hover-casing {
   pointer-events: none;
-  stroke: var(--surface);
-  filter: drop-shadow(0 1px 2.5px var(--hover-shadow));
+  /* 原型 6 号②（审核 G13）：悬停是线下的黄色光晕（线宽 + 9） */
+  stroke: var(--hover-halo);
 }
 
 .edge-selected-glow {

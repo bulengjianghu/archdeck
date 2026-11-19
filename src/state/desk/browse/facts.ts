@@ -6,6 +6,11 @@
  */
 import { computed, ref, type ComputedRef, type Ref, type ShallowRef } from 'vue'
 import {
+  ioPortFocus,
+  ioProjection,
+  portOrder,
+  type IoProjection,
+  type IoSubject,
   carriersOf,
   layerInnerCounts,
   tierOf,
@@ -161,7 +166,7 @@ export interface StructureDisplay {
   /** 不论档位、过滤与折叠照画的束——逐条的例外（F10）：基线外违规、向上、逆稳定、未解释（L15a①、B1、B2；环上的按组，见 cycleHidden） */
   anomalies: Set<string>
   /** B3：选中束（K10 的 dep 选中）时与它两端相连的束；没有选中束时为 null */
-  focus: { bundle: string; nodes: [string, string]; bundles: Set<string> } | null
+  focus: { bundle: string; nodes: [string, string]; bundles: Set<string>; deps: string[] } | null
   /** C6：表面展开——模块 ID → 展开的元素名（null 为全部元素）；同 desk.facts.expansion */
   expanded: Map<string, Set<string> | null>
 }
@@ -324,9 +329,24 @@ export function createFacts({ state, index, view, files, sync, design, sketches,
   const bypassesOf = (id: string): FileDep[] => surfaceMetricsOf(id)?.bypasses ?? []
 
   /** K5d、K20：全部交互的承载（不判定的不在其中）；没有代码事实时为 null */
-  const carriers = computed<Map<string, Carrier> | null>(() =>
-    report.value && index.value && surfaceSource.value ? carriersOf(index.value, report.value, surfaceSource.value) : null,
-  )
+  const carriers = computed<Map<string, Carrier> | null>(() => {
+    const idx = index.value
+    const rep = report.value
+    const src = surfaceSource.value
+    if (!rep || !idx || !src) return null
+    // 1-8、A6（Codex 审核第 5 条）：段内元素按被接方的端口次序取、名字取端口行的名字——与输入输出同一份 portOrder
+    const own = files.ownership.value
+    const memo = new Map<string, ReturnType<typeof portOrder>[number]['ports']>()
+    const ports = (m: string) =>
+      memo.get(m) ??
+      memo
+        .set(
+          m,
+          portOrder(idx, m, surfaceOfModule(m), own).flatMap(g => g.ports),
+        )
+        .get(m)!
+    return carriersOf(idx, rep, src, undefined, ports)
+  })
   /** K5d：一条交互的承载；不判定或没有代码事实时为 null */
   const carrierOf = (relationId: string): Carrier | null => carriers.value?.get(relationId) ?? null
   /** ADR-0052（层面板 V2）：父模块各层的 Ca / Ce / I 与向上依赖；没有代码事实时指标为空 */
@@ -642,12 +662,15 @@ export function createFacts({ state, index, view, files, sync, design, sketches,
     // B3：选中束
     let focus: StructureDisplay['focus'] = null
     const sel = s.selection
-    const picked = sel?.kind === 'dep' ? sv.bundles.find(b => `${b.fromModule}->${b.toModule}` === sel.id) : undefined
+    // Codex 审核第 4 条：选中依赖落到哪一束、取哪些成员，与面板反查同一个函数（depSelection）
+    const pickedSel = sel?.kind === 'dep' ? depSelection(sel.id) : null
+    const picked = pickedSel?.bundle ?? undefined
     if (picked)
       focus = {
         bundle: picked.id,
         nodes: [picked.from, picked.to],
         bundles: new Set(sv.bundles.filter(b => [b.from, b.to].some(n => n === picked.from || n === picked.to)).map(b => b.id)),
+        deps: pickedSel!.deps,
       }
     // C6（第二十六轮 ADR-0086）：表面展开撤掉，画布上不再散开元素级边（元素级信息在输入输出与承载链）
     const expanded = new Map<string, Set<string> | null>()
@@ -669,6 +692,28 @@ export function createFacts({ state, index, view, files, sync, design, sketches,
     if (!e) return null
     const receiver = v.nodes.find(n => n.id === e.to)?.moduleId
     return interactionBundle(index.value, receiver ? surfaceOfModule(receiver) : null, e.relationIds)
+  }
+
+  /**
+   * Codex 审核第 4 条（1-6、A5）：选中的依赖键（d:）在本层落到哪一束、成员是哪几条模块依赖——画布（当前线）与面板（DepReverse 反查）同一个函数：
+   * ① 键就是一条模块依赖（逐处导航、承载链段、面板列出的）→ 成员只有它，束是本层合了它的那一束；
+   * ② 键是一束的两端模块（画布上单击束）→ 成员是这一束合的全部模块依赖；
+   * ③ 都不是（本层没有画它的束）→ 成员按两端子树取模块依赖的并集，束为 null；
+   * 祖先与后代之间的依赖（「到上级」，K4 不提升）成员为空、nested 为 true
+   */
+  const depSelection = (key: string): { bundle: Bundle | null; deps: string[]; nested: boolean } => {
+    const r = report.value
+    const idx = index.value
+    const sv = structure.value
+    const nested = !!r?.nested?.has(key)
+    if (!r || !idx) return { bundle: null, deps: [], nested }
+    const bundles = sv?.facts ? sv.bundles : []
+    if (r.moduleDeps.has(key)) return { bundle: bundles.find(b => b.deps.includes(key)) ?? null, deps: [key], nested }
+    const byEnds = bundles.find(b => `${b.fromModule}->${b.toModule}` === key)
+    if (byEnds) return { bundle: byEnds, deps: [...byEnds.deps], nested }
+    const [a, b] = key.split('->')
+    const under = (m: string, top: string) => m === top || !!idx.pathOf.get(m)?.includes(top)
+    return { bundle: null, deps: [...r.moduleDeps.values()].filter(d => under(d.from, a) && under(d.to, b)).map(d => d.key), nested }
   }
 
   /** V12：本层这对节点之间有没有结构边——模式切换时把关系 / 视图边的选中映射成依赖边；没有代码事实时不给 */
@@ -764,6 +809,29 @@ export function createFacts({ state, index, view, files, sync, design, sketches,
       .map(([key, d]) => ({ key, ...d }))
   }
 
+  /**
+   * IO（ADR-0085）：一个主语的输入输出投影——视图区「输入输出」与画布的端口联动（V21⑱）读同一份：端口次序 portOrder（K25）、
+   * 交互命中端口按交互散开（interactionBundle）
+   */
+  const io = (subject: IoSubject | null): IoProjection | null => {
+    const idx = index.value
+    const v = view.value
+    if (!idx || !v) return null
+    const own = files.ownership.value
+    return ioProjection(
+      idx,
+      v,
+      subject,
+      m => portOrder(idx, m, surfaceOfModule(m), own),
+      (m, ids) => interactionBundle(idx, surfaceOfModule(m), ids),
+    )
+  }
+  /** V21⑱：经一个端口（p:）进来的交互——输入输出那一行的 relations；所属模块不在本层投影里时为空 */
+  const portRelations = (key: string): string[] => {
+    const p = io({ kind: 'port', id: key })
+    return p?.kind === 'module' ? (ioPortFocus(p, key)?.row.relations ?? []) : []
+  }
+
   // ── 线 H（ADR-0089，X60）：草图的行借打开时当前版本的代码事实（Q3）——设计版本页上 report 为空，这里按给定的索引另算一份，按索引缓存 ──
   const reportCache = new WeakMap<ModelIndex, GovernanceReport>()
   const reportFor = (idx: ModelIndex | null): GovernanceReport | null => {
@@ -784,6 +852,9 @@ export function createFacts({ state, index, view, files, sync, design, sketches,
     nextPlace,
     nextMember,
     pairDeps,
+    depSelection,
+    io,
+    portRelations,
     confirmationsFor,
     status,
     error,

@@ -14,11 +14,13 @@ import type { NodeData } from './types'
 
 const props = defineProps<{ data: NodeData }>()
 const side = computed(() => (props.data.chip?.side ? CHIP_SIDE_TEXT[props.data.chip.side] : '外部'))
-const counts = computed(() => (props.data.chip ? chipCounts(props.data.chip) : ''))
+const counts = computed(() => (props.data.chip ? (props.data.chip.background ? '' : chipCounts(props.data.chip)) : ''))
 const title = computed(() =>
   [
     `${props.data.name}（${props.data.path ?? ''}）`,
-    `${side.value}${counts.value ? ` · ${counts.value}` : ''}：与当前框之间的关系条数（入 = 进当前框，出 = 出当前框）`,
+    props.data.chip?.background
+      ? `${side.value} · 主张背景：事实态里芯片只是位置背景，不写交互条数（不是依赖条数）；到芯片的依赖选中一端看，条数在矩阵`
+      : `${side.value}${counts.value ? ` · ${counts.value}` : ''}：与当前框之间的关系条数（入 = 进当前框，出 = 出当前框）`,
     props.data.chip?.bodyIn || props.data.chip?.bodyOut ? '本体 = 写在父模块本身、没落到子模块的交互（1-7b），矩阵里是「本体」一行' : '',
     '静息不画到芯片的线；选中一端时画一跳（L4）',
   ]
@@ -40,8 +42,8 @@ const title = computed(() =>
     <StructMarks :data="data" />
     <div class="name">{{ data.name }} <CycleMark :data="data" /></div>
     <div class="sub" data-testid="chip-counts">
-      {{ side
-      }}<template v-if="counts">
+      {{ side }}<template v-if="data.chip?.background"> · <span class="bg-note" data-testid="chip-background">主张背景</span></template
+      ><template v-else-if="counts">
         · <b>{{ counts }}</b></template
       >
     </div>
@@ -49,6 +51,10 @@ const title = computed(() =>
 </template>
 
 <style scoped>
+.bg-note {
+  color: var(--text-3);
+}
+
 .boundary-node {
   position: relative;
   width: 100%;

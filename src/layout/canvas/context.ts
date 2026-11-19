@@ -14,7 +14,7 @@ import { landingId, stageDisplay, type StageDisplay, type StageOverlay } from '.
 import { structureScene, type StructureScene } from './structure'
 import { carrierNodes } from './edges'
 import { contrastDepId, contrastLines, type ContrastLines } from './contrast'
-import type { BandMerge } from './bands'
+import { pairEdgeId, type BandMerge } from './bands'
 import { coreChipHops } from './hops'
 import type { CanvasInput } from './types'
 
@@ -65,6 +65,10 @@ export interface SceneContext {
   hopMixed: Set<string>
   /** 一跳的线（核心跨层边与到芯片的线）另行走的正交线（canvasScene 填入）；没有的退回布局给的 */
   hopRoutes: Map<string, EdgeRoute>
+  /** V21⑱：二级图悬停落到的画布边 ID（视图边、合成的束 `pair:`、一跳）；加黄色悬停光晕 */
+  hoverEdgeIds: Set<string>
+  /** V21⑱：选中端口时保持选中样子与一跳的所属模块节点；其余为 null */
+  linkFocus: string | null
   /** 27 U（ADR-0087）：主张、对照态的影响面投影到本层（节点 → 方向与距离）与它的中心节点；没有查询为 null */
   lensImpact: { hits: Map<string, LevelImpactHit>; self: string | null } | null
 }
@@ -73,7 +77,10 @@ export function sceneContext(input: CanvasInput, pv: PositionedView, bands: Band
   const { stage: st, scenarioView: sv } = input
   const layered = pv.view.mode === 'layered'
   // 结构视角：交互图的叠加（代码事实 K9、组装 O12）不画；演化（J5）是共享通道照画
-  const { focusIds, hoverFocus } = focusOf(input, pv)
+  // V21⑱：二级图的联动目标（回放不用）
+  const link = st ? null : (input.link ?? null)
+  const linkFocus = input.selection?.kind === 'port' ? (link?.select?.focus ?? null) : null
+  const { focusIds, hoverFocus } = focusOf(input, pv, linkFocus)
   const structure = !st && input.structure ? structureScene(input, pv, focusIds, hoverFocus) : null
   const contrast =
     !st && !structure && input.lens === 'contrast' && input.contrast && input.index
@@ -85,6 +92,9 @@ export function sceneContext(input: CanvasInput, pv: PositionedView, bands: Band
   const evo = st ? null : (input.evolution ?? null)
   const hoverLanding = hoverLandingOf(input.hover, sv)
   const selectedEdgeIds = selectedEdgesOf(input, pv, facts, evo, contrast)
+  for (const id of linkEdgeIds(pv, link?.select?.pairs ?? [])) selectedEdgeIds.add(id)
+  const hoverEdgeIds = linkEdgeIds(pv, link?.hover?.pairs ?? [])
+  for (const id of [...hoverEdgeIds]) if (bands?.into.has(id)) hoverEdgeIds.add(bands.into.get(id)!)
   // 合进一束的视图边被选中（e:，如矩阵的格）时，画布上的那一束同样选中
   for (const id of [...selectedEdgeIds]) if (bands?.into.has(id)) selectedEdgeIds.add(bands.into.get(id)!)
   for (const id of structure?.selected ?? []) selectedEdgeIds.add(id)
@@ -93,12 +103,25 @@ export function sceneContext(input: CanvasInput, pv: PositionedView, bands: Band
   if (hoverLanding?.kind === 'edge') playEdges.add(hoverLanding.edgeId)
   const em = input.emphasis
   const emphMessages = em?.selected == null ? null : new Set([em.selected, ...em.paired])
-  const shown = (e: ViewEdge) => focusIds.some(f => e.from === f || e.to === f) || selectedEdgeIds.has(e.id) || playEdges.has(e.id)
+  const shown = (e: ViewEdge) => focusIds.some(f => e.from === f || e.to === f) || selectedEdgeIds.has(e.id) || hoverEdgeIds.has(e.id) || playEdges.has(e.id)
   // 结构视角不画交互图的核心跨层边与共用件的边（换成结构边，O13）
   const visibleCoreEdges = structure ? [] : (pv.view.coreEdges ?? []).filter(shown)
   // 停在一跳的一束（b:<核心模块>=><芯片>）时这一跳仍画着（单击它不会让它消失）
   const hopFocus = input.selection?.kind === 'pair' ? [...focusIds, ...input.selection.id.split('=>')] : focusIds
   const hops = !st && !structure && layered && input.index ? coreChipHops(input.index, pv.view, hopFocus) : { edges: [], mixedKinds: new Set<string>() }
+  // V21⑱：二级图指到的核心模块 ↔ 框外芯片的束静息不画——悬停 / 选中时临时画出这一跳（只这一束）
+  if (!st && !structure && layered && input.index)
+    for (const p of [...(link?.select?.pairs ?? []), ...(link?.hover?.pairs ?? [])]) {
+      if (hops.edges.some(e => e.id === pairEdgeId(...(p.split('=>') as [string, string])))) continue
+      const core = p.split('=>').find(x => pv.view.nodes.some(n => n.id === x && (n.role === 'core' || n.role === 'shared')))
+      if (!core) continue
+      const extra = coreChipHops(input.index, pv.view, [core])
+      const want = pairEdgeId(...(p.split('=>') as [string, string]))
+      for (const e of extra.edges.filter(x => x.id === want)) {
+        hops.edges.push(e)
+        if (extra.mixedKinds.has(e.id)) hops.mixedKinds.add(e.id)
+      }
+    }
   if (input.selection?.kind === 'pair') selectedEdgeIds.add(`pair:${input.selection.id}`)
   const lensImpact = !st && !structure ? lensImpactOf(input, pv) : null
   // O10：回放不画共用件的临时线（P18）
@@ -144,7 +167,22 @@ export function sceneContext(input: CanvasInput, pv: PositionedView, bands: Band
     hopMixed: hops.mixedKinds,
     hopRoutes: new Map(),
     lensImpact,
+    hoverEdgeIds,
+    linkFocus,
   }
+}
+
+/** V21⑱：本层一对视图节点的束在画布上可能的边 ID——这一对之间的视图边（含核心跨层、共用件的边）与合成的一束 / 一跳 `pair:` */
+function linkEdgeIds(pv: PositionedView, pairs: readonly string[]): Set<string> {
+  const out = new Set<string>()
+  if (!pairs.length) return out
+  const all = [...pv.view.edges, ...(pv.view.coreEdges ?? []), ...(pv.view.shelfEdges ?? [])]
+  for (const p of pairs) {
+    const [a, b] = p.split('=>')
+    out.add(pairEdgeId(a, b))
+    for (const e of all) if (e.from === a && e.to === b) out.add(e.id)
+  }
+  return out
 }
 
 /** 27 U：主张、对照态的影响面投影（方向按查询裁掉一边，同 structureScene） */
@@ -181,7 +219,7 @@ function hoverLandingOf(hover: string | null, sv: ScenarioLevelView | null): Vis
 }
 
 /** L27：选中给底（模块、参与者；选中的外部模块以边界节点出现），悬停叠加（时序图消息的悬停不算） */
-function focusOf({ hover, selection: sel }: CanvasInput, pv: PositionedView): { focusIds: string[]; hoverFocus: string | null } {
+function focusOf({ hover, selection: sel }: CanvasInput, pv: PositionedView, linkFocus: string | null): { focusIds: string[]; hoverFocus: string | null } {
   const hoverFocus = hover && !hover.startsWith('step:') ? hover : null
   const picked =
     sel?.kind === 'actor'
@@ -190,7 +228,7 @@ function focusOf({ hover, selection: sel }: CanvasInput, pv: PositionedView): { 
         ? !pv.nodes.has(sel.id) && pv.nodes.has(`boundary:${sel.id}`)
           ? `boundary:${sel.id}`
           : sel.id
-        : null
+        : linkFocus
   return { focusIds: [...new Set([picked, hoverFocus].filter((x): x is string => !!x))], hoverFocus }
 }
 

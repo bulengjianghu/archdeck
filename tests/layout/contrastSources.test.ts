@@ -191,3 +191,124 @@ describe('27 U、V21⑬（ADR-0087）：主张态的影响面按交互；分层�
     expect(leaves.filter(n => chips.has(n.id) || n.id === 'state.desk.browse').every(n => n.zIndex > top)).toBe(true)
   })
 })
+
+describe('V21⑱（审核 S1、I2）：二级图的悬停与选中在画布上有对应的高亮目标（linkTargets 同一份映射，画布只管画）', async () => {
+  const { layoutView } = await import('../../src/layout/layout')
+  const { canvasScene } = await import('../../src/layout/canvas')
+  const { linkTargets } = await import('../../src/state/transition/targets')
+  const base = {
+    hover: null,
+    stage: null,
+    scenarioView: null,
+    emphasis: null,
+    participants: new Map(),
+    mode: 'hide' as const,
+    reveal: [],
+    diff: null,
+    fileHits: null,
+    branchPointId: null,
+  }
+  const { s, view } = setup('state.desk')
+  const pv = await layoutView(view, {}, null)
+  const idx = s.index
+  // 应用里取输入输出同一份投影的那一行（desk.facts.portRelations）；单测没有表面数据，按交互声明的接口取
+  const portRelations = (key: string) => [...idx.relations.values()].filter(r => r.interface === key).map(r => r.id)
+  const scene = (sel: { kind: string; id: string } | null, hover: { kind: string; id: string } | null) =>
+    canvasScene({
+      ...base,
+      index: idx,
+      positioned: pv,
+      selection: sel,
+      link: {
+        hover: hover ? linkTargets(hover as never, view, idx, portRelations) : null,
+        select: sel ? linkTargets(sel as never, view, idx, portRelations) : null,
+      },
+    })
+  // 静息不画的一束：框外芯片 → 核心模块「浏览」（矩阵的格按模块写，画布上落到芯片）
+  const chipPair = () => {
+    const sel = canvasScene({ ...base, index: idx, positioned: pv, selection: { kind: 'module', id: 'state.desk.browse' } })
+    const hop = sel.edges.find(e => e.id.startsWith('pair:') && e.target === 'state.desk.browse' && e.source.startsWith('boundary:'))!
+    return hop.id.slice('pair:'.length)
+  }
+
+  it('悬停矩阵格（模块对模块，静息不画）：画布临时画出这一束并加悬停光晕；离开收回', () => {
+    const pair = chipPair()
+    const rest = scene(null, null)
+    expect(rest.edges.some(e => e.id === `pair:${pair}`)).toBe(false)
+    const h = scene(null, { kind: 'pair', id: pair })
+    expect(h.edges.some(e => e.id === `pair:${pair}`)).toBe(true)
+    expect(h.hoverEdges).toContain(`pair:${pair}`)
+  })
+
+  it('悬停画着的一束（带到带合成的）：落到那一束', () => {
+    const merged = scene(null, null).edges.find(e => e.id.startsWith('pair:') && !e.data.dim)!
+    const h = scene(null, { kind: 'pair', id: merged.id.slice('pair:'.length) })
+    expect(h.hoverEdges).toContain(merged.id)
+  })
+
+  it('选中端口（p:）：所属模块保持选中样子、一跳照旧，端口所在的束加选中光晕；悬停端口行落到同一束', () => {
+    const key = 'if.desk.actions'
+    const t = linkTargets({ kind: 'port', id: key }, view, idx, portRelations)!
+    expect(t.focus).toBe('state.desk.browse')
+    expect(t.relations.length).toBeGreaterThan(0)
+    expect(t.pairs.length).toBeGreaterThan(0)
+    const sc = scene({ kind: 'port', id: key }, null)
+    expect(sc.nodes.find(n => n.id === 'state.desk.browse')!.data.selected).toBe(true)
+    const modSel = canvasScene({ ...base, index: idx, positioned: pv, selection: { kind: 'module', id: 'state.desk.browse' } })
+    const hops = (x: typeof sc) =>
+      x.edges.filter(e => e.id.startsWith('pair:') && (e.source === 'state.desk.browse' || e.target === 'state.desk.browse')).map(e => e.id)
+    expect(hops(sc).sort()).toEqual(hops(modSel).sort())
+    const glowing = sc.edges.filter(e => e.data.selected).map(e => `${e.source}=>${e.target}`)
+    for (const p of t.pairs) expect(glowing).toContain(p)
+    const h = scene(null, { kind: 'port', id: key })
+    expect(h.hoverEdges?.length).toBeGreaterThan(0)
+  })
+})
+
+describe('1-8、A6（Codex 审核第 5 条）：承载链的元素名与次序和输入输出的端口行同源（portOrder）', async () => {
+  const { carriersOf, ioProjection, interactionBundle, portOrder, surfaceOf } = await import('../../src/model')
+  const s = frozenSelf()
+  const src = { entryOf: s.entryOf, own: s.own }
+  const surface = (m: string) => surfaceOf(s.index, src, m, s.report)
+  const ports = (m: string) => portOrder(s.index, m, surface(m), s.own).flatMap(g => g.ports)
+  const carriers = carriersOf(s.index, s.report, src, undefined, ports)
+  const segs = [...carriers.values()].flatMap(c => c.segments.filter(x => x.port && x.edge))
+  /** 输入输出里一个模块的端口行（同一份 portOrder 与交互散开），按显示次序 */
+  const ioRows = (m: string) => {
+    const parent = s.index.pathOf.get(m)!.slice(-2)[0]
+    const io = ioProjection(
+      s.index,
+      projectLevel(s.index, parent),
+      { kind: 'module', id: m },
+      x => portOrder(s.index, x, surface(x), s.own),
+      (x, ids) => interactionBundle(s.index, surface(x), ids),
+    )
+    return io?.kind === 'module' ? io.groups.flatMap(g => g.ports) : []
+  }
+
+  it('每一段找到的元素是这一段被接方的一个端口：键与名与输入输出那一行相同', () => {
+    let checked = 0
+    for (const seg of segs) {
+      // 输入输出按「一层」看的模块（层模块）没有端口行，不比
+      const rows = ioRows(seg.to)
+      if (!rows.length) continue
+      checked++
+      expect(rows.find(r => r.key === seg.port!.key)?.name).toBe(seg.port!.name)
+    }
+    expect(checked).toBeGreaterThan(0)
+  })
+
+  it('段内有几个候选元素时取端口次序最前的那个（与输入输出的行序一致）：不给端口次序时取到的不会排在它前面', () => {
+    const plain = carriersOf(s.index, s.report, src)
+    for (const [id, c] of carriers)
+      c.segments.forEach((seg, i) => {
+        if (!seg.port) return
+        const keys = ioRows(seg.to).map(r => r.key)
+        const mine = keys.indexOf(seg.port.key)
+        const other = plain.get(id)!.segments[i].edge?.element
+        const otherKey = other ? (other.interfaceId ?? keys.find(k => k.endsWith(`#${other.name}`))) : undefined
+        const theirs = otherKey ? keys.indexOf(otherKey) : -1
+        if (mine >= 0 && theirs >= 0) expect(mine).toBeLessThanOrEqual(theirs)
+      })
+  })
+})

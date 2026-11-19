@@ -123,7 +123,7 @@ export function levelCounts(pv: PositionedView): { shared: number; folded: numbe
 function actorNode(ctx: SceneContext, idx: ModelIndex, n: ViewNode, box: Box): CanvasNode {
   const sel = ctx.input.selection
   const a = idx.actors.get(n.moduleId)
-  const data = { moduleId: n.moduleId, name: a?.name ?? n.moduleId, actor: a, actorKind: n.actorKind, childCount: 0, ...chipOf(n) }
+  const data = { moduleId: n.moduleId, name: a?.name ?? n.moduleId, actor: a, actorKind: n.actorKind, childCount: 0, ...chipOf(n, ctx) }
   return placeNode(
     ctx,
     n.id,
@@ -147,8 +147,10 @@ export function chipCounts(c: NonNullable<NodeData['chip']>): string {
 }
 
 /** L60（ADR-0086）：框外芯片与参与者的量感（以当前框为准）与层序；没有时不给 */
-function chipOf(n: ViewNode): Pick<NodeData, 'chip'> {
+function chipOf(n: ViewNode, ctx?: SceneContext): Pick<NodeData, 'chip'> {
   const chip = {
+    // 审核 I4、原型 11 号：事实态里芯片上的条数是主张的交互，不是依赖——不写条数，标「主张背景」
+    ...(ctx?.structure ? { background: true as const } : {}),
     ...(n.side ? { side: n.side } : {}),
     ...(n.inbound ? { inbound: n.inbound } : {}),
     ...(n.outbound ? { outbound: n.outbound } : {}),
@@ -199,7 +201,8 @@ function moduleNode(ctx: SceneContext, idx: ModelIndex, n: ViewNode, box: Box): 
     name: m?.name ?? moduleName(idx, n.moduleId),
     module: m,
     childCount: idx.childrenOf.get(n.moduleId)?.length ?? 0,
-    selected: sel?.kind === 'module' && sel.id === n.moduleId,
+    // V21⑱：选中端口时它的所属模块保持选中的样子（原型 3 号②）
+    selected: (sel?.kind === 'module' && sel.id === n.moduleId) || (!!ctx.linkFocus && ctx.linkFocus === n.id),
     // 分层总览中带不参与变淡，只有核心模块会
     dim: dimmed(ctx, n.id, farFromFocus(ctx, n.id) && !(ctx.layered && n.role === 'layer')),
     ...diffOf(ctx.input.diff, n.moduleId),
@@ -210,7 +213,7 @@ function moduleNode(ctx: SceneContext, idx: ModelIndex, n: ViewNode, box: Box): 
     ...(!ctx.structure && ctx.input.assemblyRoots?.get(n.id) ? { assemblyRoot: ctx.input.assemblyRoots.get(n.id) } : {}),
     // ADR-0031：事实 / 对照态换成影响面、常显的环与可选的不稳定度色条（K15、Y4、L17 修订）
     ...(ctx.structure ? structureMarks(ctx.structure, ctx.input, n) : lensMarks(ctx, n)),
-    ...(n.role === 'boundary' ? chipOf(n) : {}),
+    ...(n.role === 'boundary' ? chipOf(n, ctx) : {}),
     ...(ctx.contrast?.inner.get(n.id) ? { innerDiff: ctx.contrast.inner.get(n.id) } : {}),
   }
   // L42：所在的环组被选中

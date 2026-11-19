@@ -97,7 +97,7 @@ export const EXPORTS: Record<string, ExportedSymbol[]> = {
   ],
 }
 
-const LOCAL: SourcePayload = { status: 'local', root: '/repo', files: SRC, packages: {} }
+const LOCAL: Extract<SourcePayload, { status: 'local' }> = { status: 'local', root: '/repo', files: SRC, packages: {} }
 const flush = () => new Promise(r => setTimeout(r, 2))
 
 export interface Prefs {
@@ -110,7 +110,10 @@ export const OFF: Prefs = { typeOnly: false, invokesOnly: false, uncoveredOnly: 
 
 export async function openDesk(url = '/?level=core&v=s', deps: FileDep[] = DEPS, model = MODEL) {
   const facts: FactsPayload = { deps: { deps, external: {}, parsed: SRC.length }, baseline: null, ledger: [] }
-  const fetcher: SourceFetcher = { tree: async () => LOCAL, file: async () => null, exports: async p => EXPORTS[p] ?? [], facts: async () => facts }
+  // 依赖里提到的文件也在源码树里（用例另加的文件，如父模块本身的代码）
+  const files = [...new Set([...SRC, ...deps.flatMap(d => [d.from, d.to])])]
+  const tree: SourcePayload = { ...LOCAL, files }
+  const fetcher: SourceFetcher = { tree: async () => tree, file: async () => null, exports: async p => EXPORTS[p] ?? [], facts: async () => facts }
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: { render: () => null } }] })
   await router.push(url)
   const desk = createDeskState(
