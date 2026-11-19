@@ -607,8 +607,6 @@ export interface SketchEntity {
   src: SourceLoc
   /** X9：挂载点（即 def.mount） */
   mount?: string
-  /** X15：没有 layout——打开时自动布局一次，不因此写回 */
-  needsLayout?: boolean
   /** 设计的草图：所属设计 ID（由接入层按路径或载荷给出，模型层只透传） */
   design?: string
 }

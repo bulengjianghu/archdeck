@@ -10,6 +10,7 @@ import {
   type AgentBlock,
   type AgentProfile,
   type Anchor,
+  type ChangeRef,
   type DialogueMode,
   type TranscriptRecord,
   type TurnRecord,
@@ -28,6 +29,8 @@ export interface DialogueInput {
   text: string
   mode: DialogueMode
   images: ImageAttachment[]
+  /** DL-98：随这句发给 AI 的人的改动（草图里发送那一刻的本回合；撤回的标 withdrawn）；消息气泡显示「附：你改了 N 处 · …」 */
+  attachments?: ChangeRef[]
 }
 
 /** 重讲的结果（DL-8）：落了（题解与讲法要求已写、依据已盖）或被拒（原因） */

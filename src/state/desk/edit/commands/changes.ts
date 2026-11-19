@@ -13,6 +13,9 @@ import {
   changeEnds,
   EMPTY_CHANGE_TABLE,
   estimateImpact,
+  handOff as handOffTable,
+  pendingRefs,
+  withReclassified,
   incomingByRelations,
   locateAll,
   numbered,
@@ -27,6 +30,7 @@ import {
   type AgentBlock,
   type ChangeAuthor,
   type ChangeItem,
+  type ChangeRef,
   type ChangeTable,
   type DesignEditEffects,
   type DesignEditOp,
@@ -42,8 +46,8 @@ import { placeNewBoxes, sketchStrata } from '@/layout/layout'
 import type { EditDerivations } from '../derive'
 import { apply, applyRound, latestLive, roundState, withdrawItem, withdrawRound, type EditSession, type RoundState } from '../../../transition'
 
-/** 带号的改动项（页签的一行、图上的一个徽标） */
-export type NumberedItem = ChangeItem & { n: number; round: number; by: ChangeAuthor }
+/** 带号的改动项（页签的一行、图上的一个徽标）；pending：本回合（DL-99）；handedAt：最近一次交给 AI 的时间（DL-98） */
+export type NumberedItem = ChangeItem & { n: number; round: number; by: ChangeAuthor; pending?: true; handedAt?: string }
 
 /** 提议卡（DA-8）：这一轮动了哪几个号、牵动谁（按当前描述估）；没落时为原因 */
 export type ProposalOutcome = TranscriptProposal
@@ -80,7 +84,10 @@ export function createChanges(i: ChangesInputs) {
     const b = i.baseline()
     const c = derive.vsBaseline.value
     if (!s || !b || !c || !i.design) return []
-    return aggregateChanges(c.sheets, changeEnds(s.doc.sketches, b))
+    const items = aggregateChanges(c.sheets, changeEnds(s.doc.sketches, b))
+    // X52：换带项带上连带变了归类的关系（设计的索引）
+    const d = derive.index.value
+    return d ? withReclassified(items, b, d) : items
   })
   /** 这一刻改动的来源：撤销栈顶是 AI 的一轮就记它，否则记人（已有几轮） */
   const attribution = (): { round: number; by: ChangeAuthor } => {
@@ -119,6 +126,22 @@ export function createChanges(i: ChangesInputs) {
     }
     return { modules, relations }
   })
+  /** DL-99：本回合——上次发给 AI 之后人的改动（含撤回）；侧栏、改动标签、清单顶、对话提示条都从这一份清单取 */
+  const roundChanges = computed<ChangeRef[]>(() => pendingRefs(table.value))
+  /** DL-99：清单顶「本回合 N · 全部 M」：全部 = 还在的改动项 */
+  const tally = computed(() => ({ round: roundChanges.value.length, all: items.value.length }))
+  /** DL-98：最近一次交给 AI 的时间（AI 回合中清单里这几条写「已交给 AI」） */
+  const lastHandoff = shallowRef<string | null>(null)
+  /** DL-98：随一句话交出本回合的改动——清掉「本回合」、记下交出的时间、返回附件 */
+  function handOff(): ChangeRef[] {
+    if (!session.value || !i.design) return []
+    const at = new Date().toISOString()
+    const r = handOffTable(table.value, at)
+    if (!r.refs.length) return []
+    table.value = r.table
+    lastHandoff.value = at
+    return r.refs
+  }
   /** 六类计数（改 ID 与移动分开计，同变更清单 X17） */
   const counts = computed(() => {
     const out: Record<string, number> = {}
@@ -385,6 +408,12 @@ export function createChanges(i: ChangesInputs) {
     items,
     badges,
     counts,
+    /** DL-99：本回合的改动（附件预览、提示条「你改了 N 处」） */
+    roundChanges,
+    /** DL-99：本回合 N · 全部 M */
+    tally,
+    handOff,
+    lastHandoff,
     rounds,
     latest,
     impactOf,

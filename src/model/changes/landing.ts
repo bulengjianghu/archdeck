@@ -8,7 +8,7 @@
 import type { ConfirmStatus } from '../governance/types'
 import type { SketchChange } from '../intent/check'
 import type { SketchSet } from '../intent/types'
-import { ROLES_FILE, type ModelIndex } from '../types'
+import { ROLES_FILE, ROOT_MOUNT, type ModelIndex } from '../types'
 import type { ChangeItem } from './items'
 import { locateAll } from '../intent/edit/locate'
 import { inSkeleton, strataHome, SKELETON_FILE } from '../intent/promotion'
@@ -121,6 +121,11 @@ function ownerParts(c: SketchChange, ctx: LandingContext): OwnerDuty[] {
   const out: OwnerDuty[] = []
   const fields = c.fields ?? []
   if (fields.includes(STRATA_FIELD)) out.push({ file: strataHome(ctx, c.id), what: `「${c.name}」的分层照草图` })
+  // X51（ADR-0088）：换带落人拥有的分层文件（父模块那一节），归档时写入
+  if (c.kind === 'restratified' && c.facet) {
+    const p = c.facet.parent
+    out.push({ file: strataHome(ctx, p), what: `「${c.name}」换到「${layerName(ctx, p, c.facet.to)}」带（原「${layerName(ctx, p, c.facet.from)}」）` })
+  }
   if (c.entity === 'module' && fields.includes('role')) {
     const role = Object.values(ctx.sketches)
       .flatMap(s => locateAll(s))
@@ -128,7 +133,7 @@ function ownerParts(c: SketchChange, ctx: LandingContext): OwnerDuty[] {
     out.push({ file: inSkeleton(ctx.current, c.id) ? SKELETON_FILE : ROLES_FILE, what: `「${c.name}」的角色${role ? ` 记为 ${role}` : ' 去掉'}` })
   }
   // 新增、移动、改 ID、合并的模块写了角色：登记到新 ID（角色住在人拥有的文件）
-  if (c.entity === 'module' && c.kind !== 'changed' && c.kind !== 'removed' && c.kind !== 'split') {
+  if (c.entity === 'module' && c.kind !== 'changed' && c.kind !== 'removed' && c.kind !== 'split' && c.kind !== 'restratified') {
     const role = Object.values(ctx.sketches)
       .flatMap(s => locateAll(s))
       .find(m => m.id === c.id)?.node.role
@@ -138,8 +143,18 @@ function ownerParts(c: SketchChange, ctx: LandingContext): OwnerDuty[] {
   return out
 }
 
-/** 一处变更是不是结构差别（要动代码） */
+/** 层的显示名：草图里写的优先，再取当前版本的，都没有用 ID */
+function layerName(ctx: LandingContext, parent: string, id: string): string {
+  const sketched = Object.values(ctx.sketches)
+    .flatMap(d => d.strata?.[parent] ?? [])
+    .find(l => l.id === id)?.name
+  const pid = parent === ROOT_MOUNT ? ctx.current?.rootId : parent
+  return sketched || (pid ? ctx.current?.strata.get(pid)?.find(l => l.id === id)?.name : undefined) || id
+}
+
+/** 一处变更是不是结构差别（要动代码）；换带不是（X51：改的是人拥有的分层，不需要 AI 改代码） */
 function structural(c: SketchChange): boolean {
+  if (c.kind === 'restratified') return false
   if (c.entity === 'module') return c.kind !== 'changed' || (c.fields ?? []).some(f => f === 'parent' || f === 'kind' || f === 'codeRefs')
   if (c.entity === 'relation') return c.kind !== 'changed' || (c.fields ?? []).some(f => f === 'from' || f === 'to' || f === 'type' || f === 'via')
   return c.kind !== 'changed' || (c.fields ?? []).some(f => f === 'owner' || f === 'implementedBy')

@@ -101,6 +101,11 @@ export function createDialogue({ project, index, selection, step, perspective, t
     const before = state.value
     // DA-6、DL-1：草图里「改」的一轮说完时，先把改动块应用到编辑会话（一轮一步），结果写进提议卡
     let a = a0
+    // DL-98：草图里发出一句（「改」）时，本回合人的改动作为附件随它一起交给 AI（含撤回）；发出后不再算本回合
+    if (a.type === 'send' && a.input.mode === 'edit' && sketch?.active() && sketch.handOff && !before.lock) {
+      const refs = sketch.handOff()
+      if (refs.length) a = { ...a, input: { ...a.input, attachments: refs } }
+    }
     if (
       a.type === 'event' &&
       a.event.type === 'done' &&
@@ -149,7 +154,9 @@ export function createDialogue({ project, index, selection, step, perspective, t
           text: user.input.text,
           images: user.input.images,
           ...((sketch?.active() ? sketch.design() : design) ? { design: sketch?.active() ? sketch.design() : design } : {}),
-          ...(sketch?.active() && sketch.context() ? { sketch: sketch.context()! } : {}),
+          ...(sketch?.active() && sketch.context()
+            ? { sketch: { ...sketch.context()!, ...(user.input.attachments?.length ? { handoff: user.input.attachments } : {}) } }
+            : {}),
           // DL-69：设计里每轮带最近几轮的摘要（从转录取，不含这一问）
           ...(inDesign ? { recent: recentRounds(after.transcript) } : {}),
         }

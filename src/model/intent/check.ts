@@ -7,9 +7,10 @@
  *   与持久草图的矛盾得出 error / warning，带稳定键；归档门槛（X3）。
  */
 import { load } from '../load'
-import { ROOT_MOUNT, type ChangeKind, type ModelIndex, type ModuleDef, type ModuleEntity, type RawFile, type RelationDef, type RelationType, type SketchEntity, type SketchLifetime, type SourceLoc } from '../types'
+import { ROOT_MOUNT, type ChangeKind, type ModelIndex, type ModuleDef, type SketchDef, type ModuleEntity, type RawFile, type RelationDef, type RelationType, type SketchEntity, type SketchLifetime, type SourceLoc } from '../types'
 import { CHANGE_KINDS } from '../types'
 import { locateAll, shortName } from './edit/locate'
+import { strataIn, strataKey, stratumOfMember } from './edit/strata'
 import { isMergeResult, lineagePhrase, lineageSources, mapId, prefixMap, sketchLineage, unmapId, type Lineage } from './lineage'
 import { looksLocal, mountScope, type MountScope } from './scope'
 import { strataSame } from './promotion'
@@ -287,17 +288,79 @@ export function compareSketch(sketch: SketchEntity, target: ModelIndex, opts: Co
     const host = tm && tm !== ROOT_MOUNT ? target.modules.get(tm) : undefined
     if (def.abstraction !== undefined && def.mount !== ROOT_MOUNT && (!host || !same(def.abstraction.trim(), host.abstraction?.trim())))
       changes.push({ kind: 'changed', entity: 'module', id: def.mount, name: name(def.mount), fields: ['abstraction'], message: `修改 ${name(def.mount)} 的原则`, at: at('sketch.abstraction') })
-    // DL-86：张级的分层改动也是一项（每个父模块一节一项，键 changed:strata:<父模块>）——与基线相同（写了的文字才比）的不算
-    for (const parent of Object.keys(def.strata ?? {}))
-      if (!strataSame(def, parent, target)) {
+    // X51（ADR-0088）：非根父模块下，基线与设计里都在、都有所属带、带变了的直接子模块各成一项「换带」（键 stratum:<模块>）
+    // DL-86（第二十六轮修订）：其余的分层改动（层名、层序、可依赖、增删层、其他成员变化）仍按父模块成一项（键 changed:strata:<父模块>）
+    for (const parent of Object.keys(def.strata ?? {})) {
+      const moved = parent === ROOT_MOUNT ? [] : restratifiedIn(def, parent, target)
+      for (const m of moved)
+        changes.push({
+          kind: 'restratified',
+          entity: 'module',
+          id: m.id,
+          name: name(m.id),
+          facet: { parent, from: m.from, to: m.to },
+          message: `换带 · ${name(m.id)}：${m.fromName} → ${m.toName}`,
+          at: at(`sketch.strata.${parent}`),
+        })
+      const same = moved.length ? strataSameExcept(def, parent, target, new Set(moved.map(m => m.id))) : strataSame(def, parent, target)
+      if (!same) {
         const n = parent === ROOT_MOUNT ? '根' : name(parent)
         changes.push({ kind: 'changed', entity: 'module', id: parent, name: n, fields: ['strata'], message: `修改 ${n} 的分层`, at: at(`sketch.strata.${parent}`) })
       }
+    }
   }
 
   changes.sort((a, b) => CHANGE_KINDS.indexOf(a.kind) - CHANGE_KINDS.indexOf(b.kind))
   const counts = Object.fromEntries(CHANGE_KINDS.map(k => [k, changes.filter(c => c.kind === k).length])) as Record<ChangeKind, number>
   return { sketch: def.id, mount: def.mount, ...(sketch.design ? { design: sketch.design } : {}), mode, changes, counts, absorbed, pending }
+}
+
+/** 草图里父模块 parent 的直接子模块（本张写了的） */
+function childrenIn(def: SketchDef, parent: string): { id: string; node: ModuleDef }[] {
+  return locateAll(def)
+    .filter(m => strataKey(def, m.parentId) === parent)
+    .map(m => ({ id: m.id, node: m.node }))
+}
+
+/**
+ * X51：父模块 parent（非根）下换了带的子模块——基线里它是同一父的直接子模块、属于一条带，设计里也属于一条带，两条带不同（层的局部 ID）。
+ * 只在一边有带的（从未归层放进带、或所在的层被删）不算换带，算父模块那一项的成员变化。
+ */
+function restratifiedIn(def: SketchDef, parent: string, target: ModelIndex): { id: string; from: string; to: string; fromName: string; toName: string }[] {
+  const layers = strataIn(def, parent)
+  const out: { id: string; from: string; to: string; fromName: string; toName: string }[] = []
+  for (const k of childrenIn(def, parent)) {
+    const was = target.stratumOf.get(k.id)
+    if (!was || was.parent !== parent || target.modules.get(k.id)?.parentId !== parent) continue
+    const now = stratumOfMember(def, parent, k.id, k.node)
+    if (!now || now.id === was.id) continue
+    out.push({ id: k.id, from: was.id, to: now.id, fromName: was.name || was.id, toName: now.name || now.id })
+  }
+  return out.sort((a, b) => layers.findIndex(l => l.members?.includes(a.id)) - layers.findIndex(l => l.members?.includes(b.id)) || a.id.localeCompare(b.id))
+}
+
+/** DL-86（第二十六轮修订）：除去换了带的模块（X51，它们各成一项）之外，这一节分层与基线相同（层、层序、可依赖、其余成员、写了的文字） */
+function strataSameExcept(def: SketchDef, parent: string, target: ModelIndex, moved: ReadonlySet<string>): boolean {
+  const layers = strataIn(def, parent)
+  const actual = target.strata.get(parent) ?? []
+  if (layers.length !== actual.length) return false
+  const kids = childrenIn(def, parent)
+  const txt = (x: string | undefined) => (x ?? '').trim()
+  const rest = (ids: readonly string[]) => ids.filter(id => !moved.has(id))
+  return layers.every(l => {
+    const a = actual.find(x => x.id === l.id)
+    const members = [...(l.members ?? []), ...kids.filter(k => k.node.stratum === l.id).map(k => k.id)]
+    return (
+      !!a &&
+      txt(l.name) === txt(a.name) &&
+      (l.order ?? null) === (a.order ?? null) &&
+      sameSet(l.mayDependOn, a.mayDependOn) &&
+      sameSet(rest(members), rest(a.members)) &&
+      (l.asks === undefined || txt(l.asks) === txt(a.asks)) &&
+      (l.admits === undefined || txt(l.admits) === txt(a.admits)) &&
+      (l.abstraction === undefined || txt(l.abstraction) === txt(a.abstraction))
+    )
+  })
 }
 
 /** X17：一个设计的全部草图对同一对象的对比（全设计 = 各张的并集，血缘按全设计算） */

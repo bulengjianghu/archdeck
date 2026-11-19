@@ -110,8 +110,6 @@ export interface SketchFileRef {
   file: string
   path?: string
   hash: string
-  /** X15：没有 layout，打开时自动布局一次、不写回 */
-  needsLayout?: boolean
 }
 
 /** X7i：草图文件的指纹——与 owned.json 同一算法（SHA-1）；不引治理存储，避免读取 ↔ 治理存储成环 */
@@ -185,7 +183,7 @@ export function designSketches(projectDir: string, design: string): { design: st
     .map(f => ({ design, file: { path: `${DESIGNS_DIR}/${design}/${SKETCHES_DIR}/${f}`, text: fs.readFileSync(path.join(dir, f), 'utf8') } }))
 }
 
-/** X9、X15：设计的草图清单（设计面板列出、按设计写回用）：挂载点、路径、指纹、是否需要初始布局 */
+/** X9：设计的草图清单（设计面板列出、按设计写回用）：挂载点、路径、指纹 */
 export function designSketchFiles(projectDir: string, design: string): SketchFileRef[] {
   return designSketches(projectDir, design).map(({ file }) => {
     const parsed = load([file]).model.sketches[0]
@@ -194,7 +192,6 @@ export function designSketchFiles(projectDir: string, design: string): SketchFil
       file: file.path,
       path: `${SKETCHES_DIR}/${path.basename(file.path)}`,
       hash: sketchHash(file.text),
-      ...(parsed?.needsLayout ? { needsLayout: true } : {}),
     }
   })
 }
@@ -298,9 +295,7 @@ export function readDesignInfo(designDir: string, id: string): DesignInfo {
     base,
     ...(adr.length ? { adr } : {}),
     revisions,
-    ...(sketch
-      ? { sketch, sketches: files.map(f => ({ mount: f.mount ?? '', file: f.file, hash: f.hash, ...(f.needsLayout ? { needsLayout: true } : {}) })) }
-      : {}),
+    ...(sketch ? { sketch, sketches: files.map(f => ({ mount: f.mount ?? '', file: f.file, hash: f.hash })) } : {}),
     ...(accepted.length ? { accepted } : {}),
     ...(approval ? { approval } : {}),
     ...(estimate ? { estimate } : {}),

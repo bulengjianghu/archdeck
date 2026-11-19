@@ -102,7 +102,7 @@ describe('E8 轮次从目录发现', () => {
       revisions: [],
       problems: [],
       sketch: true,
-      sketches: [{ mount: 'core.a', file: 'designs/n/sketches/core.a.yaml', needsLayout: true }],
+      sketches: [{ mount: 'core.a', file: 'designs/n/sketches/core.a.yaml' }],
     })
   })
 
@@ -193,7 +193,9 @@ describe('X20、B7 按设计写回', () => {
     )
     expect(out.files.map(f => f.file)).toEqual(['model/p/designs/d/sketches/core.a.yaml', 'model/p/designs/d/sketches/core.a.x.yaml'])
     expect(out.dropped).toEqual([{ mount: 'core.a', ids: ['core'] }])
-    expect(sketchOf(rel).layout).toEqual({ modules: { 'core.a.x': { x: 1, y: 2 } } })
+    // ADR-0088（1-2）：草图不写坐标——送来的 layout 整节不落盘
+    expect(sketchOf(rel).layout).toBeUndefined()
+    expect(read(rel)).not.toMatch(/^\s*layout:/m)
     expect(read(rel)).toMatch(/- id: core\.a\.x +# 要钉住的/)
     expect(sketchOf('designs/d/sketches/core.a.x.yaml')).toMatchObject({ mount: 'core.a.x', modules: [{ id: 'core.a.x.inner' }] })
     const owned = readOwned(path.join(P, 'governance'))!.files
@@ -316,7 +318,6 @@ describe('草图版本的指纹、持久草图版本与改动摘要', () => {
       file: 'designs/d/sketches/core.a.yaml',
       path: 'sketches/core.a.yaml',
       hash: sketchHash(read('designs/d/sketches/core.a.yaml')),
-      needsLayout: true,
     }
     const sv = readDesignRevision(modelRoot, 'p', 'd', 'sketch', root)!
     expect(sv.sketch).toEqual(ref)

@@ -98,7 +98,7 @@ const codes = (issues: { code: string }[]) => issues.map(i => i.code)
 const seedUi = () => seedFromBaseline('fe.ui', baseline, { id: 'd1' })
 
 describe('X9 挂载点：读取', () => {
-  it('非根草图的模块挂在 mount 下；abstraction 落到挂载点模块；from、layout 不进索引；无 layout 标 needsLayout', () => {
+  it('非根草图的模块挂在 mount 下；abstraction 落到挂载点模块；from、layout 不进索引；layout 只读忽略（ADR-0088：照常解析不报错、不标 needsLayout）', () => {
     const sk = `sketch:\n  id: d1\n  mount: fe.ui.view\n  abstraction: 只读派生\n  modules:\n    - { id: fe.ui.view.body, name: Body, from: [fe.ui.view.header] }\n  layout:\n    modules: { fe.ui.view.body: { x: 1, y: 2 } }\n`
     const { index, issues } = loadModel(files({ 'sketches/fe.ui.view.yaml': sk }))
     expect(issues.filter(i => i.severity === 'error')).toEqual([])
@@ -106,8 +106,9 @@ describe('X9 挂载点：读取', () => {
     expect(index.modules.get('fe.ui.view.body')).not.toHaveProperty('from')
     expect(index.modules.get('fe.ui.view')?.abstraction).toBe('只读派生')
     const s = index.model.sketches.find(x => x.def.id === 'd1')!
-    expect(s).toMatchObject({ mount: 'fe.ui.view', needsLayout: false })
-    expect(index.model.sketches.find(x => x.def.id === 'skeleton')).toMatchObject({ mount: 'root', needsLayout: true })
+    expect(s).toMatchObject({ mount: 'fe.ui.view' })
+    expect(s).not.toHaveProperty('needsLayout')
+    expect(index.model.sketches.find(x => x.def.id === 'skeleton')).toMatchObject({ mount: 'root' })
   })
 
   it('非草图文件写了不同的原则即重定义（以草图为准）；挂载点不存在只提醒', () => {

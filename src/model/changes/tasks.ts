@@ -139,6 +139,8 @@ function criterion(c: SketchChange): TaskCriterion | null {
     if (c.kind === 'renamed' || c.kind === 'moved')
       return { text: `当前版本里是 ${c.id}（${c.name}），${list(c.from)} 不在原处`, codes: ['sketch.missing-module', 'sketch.not-applied'] }
     if (c.kind === 'removed') return { text: `当前版本里没有 ${c.id}（${c.name}）`, codes: ['sketch.not-removed'] }
+    // X51：换带——当前版本里它在新带（归档写入分层文件后，或人点「提前生效」后）
+    if (c.kind === 'restratified' && c.facet) return { text: `当前版本里 ${c.id}（${c.name}）在「${c.facet.to}」层（分层与草图一致）`, codes: ['sketch.field'] }
     const fields = (c.fields ?? []).filter(f => STRUCTURAL_MODULE_FIELDS.has(f))
     return fields.length ? { text: `${c.id}（${c.name}）的 ${fields.join('、')} 与草图一致`, codes: ['sketch.field'] } : null
   }
@@ -193,7 +195,8 @@ function textChecks(item: ChangeItem, i: TaskInput): { criteria: TaskCriterion[]
   if (!cur) return { criteria, remaining }
   const defs = Object.values(i.sketches)
   for (const c of item.parts) {
-    if (c.kind === 'removed' || c.kind === 'split') continue
+    // X51：换带只关分层，文字字段归同一模块的修改项
+    if (c.kind === 'removed' || c.kind === 'split' || c.kind === 'restratified') continue
     // 修改：改了的文字字段；新增、移动、改 ID、合并的模块：草图写了的文字字段（新框的职责同样要照草图写）
     const node =
       c.entity === 'module' && c.kind !== 'changed'
@@ -274,8 +277,18 @@ export function taskList(i: TaskInput): TaskList {
   // DL-86：分层的偏差（位置在 sketch.strata.<父模块>）先归到那一节的分层项
   for (const d of open) {
     const at = d.at?.path?.match(/^sketch\.strata\.(.+)$/)?.[1]
-    const hit = at ? items.find(it => it.parts.some(c => c.fields?.includes(STRATA_FIELD) && c.id === at)) : undefined
+    const hit = at
+      ? (items.find(it => it.parts.some(c => c.fields?.includes(STRATA_FIELD) && c.id === at)) ?? items.find(it => it.facet?.parent === at))
+      : undefined
     if (hit) owner.set(d, hit)
+  }
+  // X51：换带项按当前版本里它所在的层直接判（分层的偏差一条列着这一节的全部成员，按模块分不开）
+  const restratumLeft = (item: ChangeItem): boolean =>
+    !!item.facet && !!i.current && i.current.stratumOf.get(item.id)?.id !== item.facet.to
+  /** 这一节的分层偏差归到了换带项上：所有换带项都已做到时它说的是别的差别，照常列为还差 */
+  const strataOnlyMoves = (d: SketchDeviation): boolean => {
+    const it = owner.get(d)
+    return !!it?.facet && items.some(x => x.facet?.parent === it.facet!.parent && restratumLeft(x))
   }
   // DL-89：先按「所在草图 + 实体 ID」归（同一实体出现在几项里时取偏差所在那一张的）；再看关系两端或所在模块落在哪一项的设计侧模块之下，取最深的那一项
   const sheetOf = (d: SketchDeviation) => d.at?.file?.match(/sketches\/(.+)\.yaml$/)?.[1]
@@ -326,7 +339,8 @@ export function taskList(i: TaskInput): TaskList {
       ...item.parts.filter(c => c.fields?.includes(STRATA_FIELD)).map(c => ({ text: `当前版本里 ${c.name} 的分层与草图一致`, codes: ['sketch.field'] })),
     ]
     const remaining = [
-      ...mine.map(d => ({ key: d.key, code: d.code, message: d.message })),
+      ...(restratumLeft(item) ? [{ key: `stratum:${item.id}`, code: 'sketch.field', message: `${item.id}（${item.parts[0]?.name ?? item.id}）在当前版本里还不在「${item.facet!.to}」层` }] : []),
+      ...mine.filter(d => !(item.facet && strataOnlyMoves(d))).map(d => ({ key: d.key, code: d.code, message: d.message })),
       ...text.remaining,
       ...proof.map(e => ({ key: `fact:${e.relation}`, code: 'fact.unconfirmed', message: `关系 ${e.name} 在代码事实里${EVIDENCE_LABELS[e.status]}` })),
     ]

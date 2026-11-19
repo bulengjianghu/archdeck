@@ -129,19 +129,22 @@ function derivedNow(s: EditSession, mount: string, baseline: DesignEditContext['
 }
 
 /**
- * X20：一张草图是否要写回——读自文件的：挂载点或内容与读取时不同；会话里出现的：结构与此刻推出的结果不同（合并时写入的下一层与推出相同不算，
- * T1 裁决 5），或位置与出现时不同。
+ * X20：一张草图是否要写回——读自文件的：挂载点或内容（不含 layout）与读取时不同；会话里出现的：结构与此刻推出的结果不同（合并时写入的下一层与推出相同不算，
+ * T1 裁决 5）。位置（layout）不算（ADR-0088）。
  */
 export function sketchDirty(s: EditSession, mount: string, baseline?: DesignEditContext['baseline']): boolean {
   const def = s.doc.sketches[mount]
   if (!def) return false
   const o = s.doc.origin[mount]
-  if (o !== undefined) return o !== mount || !same(def, s.read[o]?.def)
+  // 第二十六轮（ADR-0088，DL-6/29/30 作废）：位置不归人——脏判定不看 layout（读到的旧坐标忽略，会话里的位置不落盘）
+  if (o !== undefined) {
+    const r = s.read[o]
+    return o !== mount || !r || !same(withoutLayout(def), withoutLayout(r.def))
+  }
   const born = s.doc.born[mount]
   if (!born) return true
   const now = derivedNow(s, mount, baseline)
-  const structure = !same(withoutLayout(def), withoutLayout(now ?? born))
-  return structure || !same(def.layout, born.layout)
+  return !same(withoutLayout(def), withoutLayout(now ?? born))
 }
 
 /** 读自文件、已不在会话里的草图（删掉的） */

@@ -201,7 +201,8 @@ export function load(files: readonly RawFile[]): LoadResult {
       sketch.relations?.forEach((r, i) => pushRelation(r, ['sketch', 'relations', i]))
       sketch.interfaces?.forEach((x, i) => pushInterface(x, ['sketch', 'interfaces', i]))
       sketch.dataStructures?.forEach((x, i) => pushDataStructure(x, ['sketch', 'dataStructures', i]))
-      sketches.push({ def: sketch, file: file.path, src: locate(['sketch']), mount: sketch.mount, needsLayout: !sketch.layout })
+      // 第二十六轮（ADR-0088）：layout 只读忽略——照常解析、不报错、不使用（needsLayout 去掉）
+      sketches.push({ def: sketch, file: file.path, src: locate(['sketch']), mount: sketch.mount })
     }
     if (data.module) pushModule(data.module, undefined, ['module'], false)
     data.modules?.forEach((m, i) => pushModule(m, undefined, ['modules', i], false))
