@@ -167,7 +167,36 @@ function withSpreadLabels(edges: CanvasEdge[], pv: PositionedView): CanvasEdge[]
   const bands = new Set((pv.view.bands ?? []).map(b => b.layerId))
   const obstacles = [...pv.nodes].filter(([id]) => !bands.has(id)).map(([, b]) => b)
   const moved = spreadLabels(slots, obstacles)
-  return moved.size ? edges.map(e => (moved.has(e.id) ? { ...e, data: { ...e.data, route: { ...e.data.route, label: moved.get(e.id)! } } } : e)) : edges
+  // 原型 12 号⑤：芯片聚合的标签压到线的标签时，挪到芯片背离本框的一侧
+  const boxes = slots.map(s => {
+    const at = moved.get(s.id) ?? s.at
+    return { x: at.x - s.w / 2, y: at.y - 8, w: s.w, h: 16 }
+  })
+  const hits = (r: { x: number; y: number; w: number; h: number }) =>
+    boxes.some(b => r.x < b.x + b.w + 2 && b.x < r.x + r.w + 2 && r.y < b.y + b.h + 2 && b.y < r.y + r.h + 2)
+  const chipAt = new Map<string, { x: number; y: number }>()
+  for (const e of edges) {
+    const mk = e.data.mark
+    if (mk?.kind !== 'chip') continue
+    const w = tonesWidth(e.data.tones ?? [])
+    if (!hits({ x: mk.at.x - w / 2, y: mk.at.y - 8, w, h: 16 })) continue
+    const box = pv.nodes.get(e.source)
+    if (!box) continue
+    const flip =
+      mk.at.y < box.y
+        ? { x: mk.at.x, y: box.y + box.h + 14 }
+        : mk.at.y > box.y + box.h
+          ? { x: mk.at.x, y: box.y - 14 }
+          : { x: box.x + box.w + 10 + w / 2, y: mk.at.y }
+    chipAt.set(e.id, flip)
+  }
+  if (!moved.size && !chipAt.size) return edges
+  return edges.map(e => {
+    if (moved.has(e.id)) return { ...e, data: { ...e.data, route: { ...e.data.route, label: moved.get(e.id)! } } }
+    const c = chipAt.get(e.id)
+    const mk = e.data.mark
+    return c && mk?.kind === 'chip' ? { ...e, data: { ...e.data, mark: { ...mk, at: c } } } : e
+  })
 }
 
 /** L11：只在画出来的折线关系边之间算交叉（隐藏的边界边、舞台隐藏的边本就不在这里） */

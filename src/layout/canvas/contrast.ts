@@ -36,6 +36,8 @@ export interface EdgeContrast {
    * 上面的 none / partial / unjudged 是这条线画出来的样子与标签用的（线上全部关系），合计要用这里的
    */
   own: { none: number; partial: number; unjudged: number }
+  /** 挂在这条线上的同方向差异依赖（模块依赖键）：选中其中一条（d:）时这条线画出并选中 */
+  deps: string[]
 }
 
 /** 一条要画的依赖差异线（同方向没有交互线的） */
@@ -188,7 +190,7 @@ export function contrastLines(
 function edgeContrast(
   e: ViewEdge,
   contrast: LevelContrast,
-  dep: { violations: number; known: number; undescribed: number } | undefined,
+  dep: { violations: number; known: number; undescribed: number; deps: Set<string> } | undefined,
   place: string | null,
   own: readonly string[],
 ): EdgeContrast {
@@ -226,6 +228,7 @@ function edgeContrast(
       partial: own.filter(id => verdictOf(id) === 'partial').length,
       unjudged: own.filter(id => verdictOf(id) === 'unjudged').length,
     },
+    deps: dep ? [...dep.deps].sort() : [],
   }
 }
 

@@ -12,7 +12,29 @@ import RelationRow from './RelationRow.vue'
 
 const props = defineProps<{ depKey: string }>()
 const desk = useDesk()
-const d = computed(() => desk.facts.contrast.value?.deps.get(props.depKey) ?? null)
+/**
+ * 选中的键是一条模块依赖，或事实态的一条束（两端是视图节点对应的模块，束合了几对模块依赖）：后者按两端子树取并集（与画布 structure.ts 的 picked.deps 同口径）
+ */
+const d = computed(() => {
+  const all = desk.facts.contrast.value?.deps
+  const idx = desk.index.value
+  if (!all) return null
+  const hit = all.get(props.depKey)
+  if (hit) return hit
+  const [a, b] = props.depKey.split('->')
+  const under = (m: string, top: string) => m === top || !!idx?.pathOf.get(m)?.includes(top)
+  const parts = [...all].filter(([k]) => {
+    const [x, y] = k.split('->')
+    return under(x, a) && under(y, b)
+  })
+  if (!parts.length) return null
+  return {
+    undescribed: parts.some(([, p]) => p.undescribed),
+    violation: null,
+    carries: [...new Set(parts.flatMap(([, p]) => p.carries))],
+    covers: [...new Set(parts.flatMap(([, p]) => p.covers))],
+  }
+})
 /** 没投到本层两个不同节点的依赖不在 contrast.deps 里：直接按报告判（覆盖与未解释同口径） */
 const fallback = computed(() => {
   const r = desk.facts.report.value

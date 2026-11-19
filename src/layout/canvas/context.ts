@@ -124,6 +124,7 @@ export function carriedOf(input: Pick<CanvasInput, 'selection' | 'depCarries'>):
 function depNear(pv: PositionedView, contrast: ContrastLines, depId: string, carried: readonly string[]): Set<string> {
   const out = new Set<string>()
   for (const d of contrast.deps) if (d.deps.includes(depId)) out.add(d.from).add(d.to)
+  for (const e of pv.view.edges) if (contrast.edges.get(e.id)?.deps.includes(depId)) out.add(e.from).add(e.to)
   const want = new Set(carried)
   for (const e of [...pv.view.edges, ...(pv.view.coreEdges ?? [])]) if (e.relationIds.some(id => want.has(id))) out.add(e.from).add(e.to)
   return out
@@ -173,6 +174,8 @@ function selectedEdgesOf(
     return new Set([
       ...[...(facts?.overlays ?? []), ...(st ? [] : (assembly ?? []))].filter(o => `${o.fromModule}->${o.toModule}` === sel.id).map(o => o.id),
       ...(contrast?.deps ?? []).filter(d => d.deps.includes(sel.id)).map(d => d.id),
+      // 挂在同方向交互线上的差异依赖：那条交互线
+      ...[...(contrast?.edges ?? [])].filter(([, c]) => c.deps.includes(sel.id)).map(([id]) => id),
     ])
   // J7：选中的耦合对所在的耦合线
   if (sel?.kind === 'couple') return new Set((evo?.couplings ?? []).filter(l => l.pairs.includes(sel.id)).map(l => l.id))

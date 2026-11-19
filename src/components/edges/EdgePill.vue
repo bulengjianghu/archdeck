@@ -93,12 +93,12 @@ const boxes = computed(() => {
   stroke: var(--warning);
 }
 
-/* V21–V23 色调（原型 2、12 号静态页的样式值） */
+/* V21–V23 色调（原型 2、12 号静态页的样式值）；描边压过全局「含异常的 pill 警示色描边」（styles.css .edge-label-warn） */
 .vue-flow__edge-textbg.tone-none,
 .vue-flow__edge-textbg.tone-violation,
 .vue-flow__edge-textbg.tone-up {
   fill: #fde8e6;
-  stroke: #e5a39b;
+  stroke: #e5a39b !important;
 }
 .pill-text.tone-none,
 .pill-text.tone-violation,
@@ -108,7 +108,7 @@ const boxes = computed(() => {
 }
 .vue-flow__edge-textbg.tone-gap {
   fill: #fff4e0;
-  stroke: #e0b44b;
+  stroke: #e0b44b !important;
 }
 .pill-text.tone-gap {
   fill: #7a5200;
@@ -117,7 +117,7 @@ const boxes = computed(() => {
 /* Q8：已登记的违规弱一档——白底、浅色描边、浅字 */
 .vue-flow__edge-textbg.tone-known {
   fill: var(--surface);
-  stroke: #efc9c4;
+  stroke: #efc9c4 !important;
 }
 .pill-text.tone-known {
   fill: #c97f78;
@@ -125,7 +125,7 @@ const boxes = computed(() => {
 }
 .vue-flow__edge-textbg.tone-undescribed {
   fill: #eef1f6;
-  stroke: #9aa3b0;
+  stroke: #9aa3b0 !important;
 }
 .pill-text.tone-undescribed {
   fill: #2c3440;
@@ -133,7 +133,7 @@ const boxes = computed(() => {
 }
 .vue-flow__edge-textbg.tone-chain {
   fill: var(--surface);
-  stroke: #9fd3ae;
+  stroke: #9fd3ae !important;
 }
 .pill-text.tone-chain {
   fill: #2c3440;
@@ -141,7 +141,7 @@ const boxes = computed(() => {
 }
 .vue-flow__edge-textbg.tone-plain {
   fill: var(--surface);
-  stroke: var(--border-strong);
+  stroke: var(--border-strong) !important;
 }
 .pill-text.tone-plain {
   fill: var(--text-2);

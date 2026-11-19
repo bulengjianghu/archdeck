@@ -35,6 +35,9 @@ describe('四处同源（C5、1-5、A3）：画布、页头、核对、矩阵读
       expect(sum(lines.edges.values(), e => e.violations) + sum(lines.deps, d => d.violations)).toBe(c.counts.violations)
       expect(sum(lines.edges.values(), e => e.knownViolations) + sum(lines.deps, d => d.knownViolations)).toBe(c.counts.knownViolations)
       expect(sum(lines.edges.values(), e => e.undescribed) + sum(lines.deps, d => d.undescribed)).toBe(c.counts.undescribed)
+      // 每条差异依赖都能在画布上找到它的线（依赖差异线，或它挂着的同方向交互线）——选中它（d:）时那条线画出
+      const onLines = new Set([...lines.deps.flatMap(d => d.deps), ...[...lines.edges.values()].flatMap(e => e.deps)])
+      for (const p of c.places) for (const m of p.members) if (m.kind === 'dep') expect(onLines.has(m.id)).toBe(true)
       // 画布上标了「处」的线 = 页头的处
       const drawnPlaces = new Set([...[...lines.edges.values()].flatMap(e => (e.place ? [e.place] : [])), ...lines.deps.map(d => d.place)])
       expect([...drawnPlaces].sort()).toEqual(c.places.map(p => p.key).sort())
