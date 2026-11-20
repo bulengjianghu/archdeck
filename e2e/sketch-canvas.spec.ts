@@ -60,13 +60,13 @@ test.describe('A1 浏览与刚复制的草图逐项一致', () => {
     // 1-1：位置、行、「+N 条未画」、预算提示逐项相同
     // 第二十七轮：DeskState 撤分层，声明了分层的非根层次换成视图状态层（DeskState / 状态规则 ∥ Layout）
     { name: '视图状态层（声明了分层）', project: 'h5p-arch-desk', level: 'state', design: 'zz-e2e-h-a1', ready: null },
-    // 依赖深度的行要等代码事实（h5player 的源码解析较重）：浏览侧等到深度层带画出来
+    // 依赖深度的行要等代码事实（h5player 的源码解析较重）：第二十七轮 L66 不再画深度层带，浏览侧等画布的代码事实到齐（data-facts）
     {
       name: 'h5player app.plugins（依赖深度）',
       project: 'h5player',
       level: 'app.plugins',
       design: 'zz-e2e-h-a1-h5',
-      ready: '.vue-flow__node[data-id^="tier:"]',
+      ready: '.canvas[data-facts="ready"]',
     },
   ])
     test(c.name, async ({ page }) => {

@@ -5,7 +5,9 @@ import { describe, expect, it } from 'vitest'
 import { check, countFindings, KINDS, type CheckLine, type Counts } from './checker'
 import path from 'node:path'
 import { PROJECTS, checkFrozen as checkProject, frozenProject } from './frozen'
-import { measureClarity } from './scenes'
+import { focusScene, measureClarity } from './scenes'
+import { SELF } from '../../fixtures/frozen'
+import { bandColumnsFor } from '../../../src/layout/layout'
 import { FROZEN_MODEL_ROOT, frozenEnv } from '../../fixtures/frozen'
 import { measureClarityProcess } from '../../../vite/governanceStore'
 import { clarityDeltas, clarityIssues } from '../../../src/model'
@@ -184,19 +186,22 @@ describe('L30 几何检查器', () => {
 // 第二十六轮「密度」（线 A）：节点、带、芯片照原型收紧（76×32 等）后全部重定；新旧数与原因见 51-A-layout-report.md「密度」
 // 第二十六轮实现审核（线 A，86 / 85）：名字定宽、端口 16、根层聚合线在带右端、线不压框标题（框标题新算作障碍）、一跳线进芯片朝框的一侧后再重定；
 // 本轮基点 → 现在见 51-A-layout-report.md「实现审核」
+// 第二十七轮线 B（ADR-0091）：聚焦一组改量按层收束的线（selectionBundles + bundleRoutes / sameBandRoutes，与画布同一份），
+// 依赖深度不画带、行按位置函数（没有代码事实时按交互推出，所以「无代码事实」的普通层次也分行了）；同时 A 的 ST-8 让冻结快照 2026-11-17 的
+// 多成员层失效。这里的数是**临时重定**（量在 A 的 410b803d + B 上，旧快照），A 的新快照（Q2）到了以后再按新快照重定一次。新旧数见 52-B-canvas-report.md
 const CLAIM: Record<(typeof PROJECTS)[number], Counts> = {
-  'h5p-arch-desk': { overlap: 70, arrows: 0, crossNode: 58, labels: 21, hug: 7, onFrame: 0 },
-  h5player: { overlap: 102, arrows: 1, crossNode: 16, labels: 42, hug: 21, onFrame: 0 },
-  'media-web-player': { overlap: 73, arrows: 1, crossNode: 39, labels: 19, hug: 12, onFrame: 0 },
+  'h5p-arch-desk': { overlap: 116, arrows: 8, crossNode: 71, labels: 16, hug: 28, onFrame: 0 },
+  h5player: { overlap: 100, arrows: 1, crossNode: 8, labels: 43, hug: 32, onFrame: 0 },
+  'media-web-player': { overlap: 100, arrows: 1, crossNode: 39, labels: 35, hug: 26, onFrame: 0 },
 }
 const CLAIM_BARE: Record<(typeof PROJECTS)[number], Counts> = {
-  'h5p-arch-desk': { overlap: 63, arrows: 0, crossNode: 45, labels: 23, hug: 9, onFrame: 0 },
-  h5player: { overlap: 90, arrows: 0, crossNode: 13, labels: 29, hug: 15, onFrame: 0 },
-  'media-web-player': { overlap: 68, arrows: 1, crossNode: 28, labels: 16, hug: 5, onFrame: 0 },
+  'h5p-arch-desk': { overlap: 112, arrows: 8, crossNode: 70, labels: 10, hug: 33, onFrame: 0 },
+  h5player: { overlap: 82, arrows: 1, crossNode: 13, labels: 31, hug: 42, onFrame: 0 },
+  'media-web-player': { overlap: 97, arrows: 1, crossNode: 34, labels: 38, hug: 38, onFrame: 0 },
 }
 const FACT: Record<(typeof PROJECTS)[number], Counts> = {
-  'h5p-arch-desk': { overlap: 8, arrows: 0, crossNode: 6, labels: 5, hug: 3, onFrame: 0 },
-  h5player: { overlap: 13, arrows: 0, crossNode: 7, labels: 10, hug: 4, onFrame: 0 },
+  'h5p-arch-desk': { overlap: 10, arrows: 0, crossNode: 2, labels: 1, hug: 1, onFrame: 0 },
+  h5player: { overlap: 13, arrows: 0, crossNode: 4, labels: 11, hug: 5, onFrame: 0 },
   'media-web-player': { overlap: 1, arrows: 0, crossNode: 0, labels: 4, hug: 2, onFrame: 0 },
 }
 
@@ -207,8 +212,9 @@ const FACT: Record<(typeof PROJECTS)[number], Counts> = {
  * 审核 I3（线 G，2026-11-20，在 A 的新布局 c7d90052 上）：标签再避开框标题（frameTitleBox）、横段可贴在线上下——h5p-arch-desk 标签互压 1 → 0、h5player 11 → 4，media 仍 1；剩下 h5player 的 4 处：app.plugins 两条到框外的线标签与框标题、相邻两标签，app.plugins.device 一处与框标题，infra.mus 一处压节点 buffer。
  */
 const CONTRAST: Record<(typeof PROJECTS)[number], Counts> = {
-  'h5p-arch-desk': { overlap: 2, arrows: 0, crossNode: 6, labels: 1, hug: 2, onFrame: 0 },
-  h5player: { overlap: 2, arrows: 0, crossNode: 2, labels: 4, hug: 0, onFrame: 0 },
+  // 第二十七轮线 B 临时重定（A 的 ST-8 + 旧快照；A 新快照后再定）：21/0/0/0/17 → 1/1/4/1/5
+  'h5p-arch-desk': { overlap: 1, arrows: 1, crossNode: 4, labels: 1, hug: 5, onFrame: 0 },
+  h5player: { overlap: 2, arrows: 0, crossNode: 0, labels: 3, hug: 0, onFrame: 0 },
   'media-web-player': { overlap: 4, arrows: 0, crossNode: 2, labels: 1, hug: 0, onFrame: 0 },
 }
 
@@ -232,6 +238,28 @@ describe('L30、L54 计数回归（冻结的夹具，只降不升）', () => {
       const { total } = await checkProject(p, { perspective: 'contrast' })
       for (const k of KINDS) expect({ kind: k, count: total[k] }).toEqual({ kind: k, count: Math.min(total[k], CONTRAST[p][k]) })
     }, 180000)
+})
+
+describe('ADR-0091 验收（2-2、2-4）：根层选中 DeskState', () => {
+  it('收束后的一幅（带到带的线 + DeskState 的束与单根）：线压节点 0、标签互压 0；1440×900 三栏全开的画布宽度与缺省列数两种都量', async () => {
+    const p = frozenProject(SELF)
+    const root = p.index.rootId
+    // A 的新快照（Q2）之前：在旧快照上把接入层的层序改成与视图状态层相同（第五节「视图状态层、接入层并列」），其余照旧
+    const st = p.index.strata.get(root)!
+    const order = st.find(s => s.members.includes('state'))!.order
+    if (!st.some(s => s.members.includes('access') && s.order === order))
+      p.index.strata.set(
+        root,
+        st.map(s => (s.members.includes('access') ? { ...s, order } : s)),
+      )
+    for (const cols of [undefined, bandColumnsFor(758)]) {
+      const scene = await focusScene(p, root, 'state.desk', cols)
+      expect(scene.lines.filter(l => l.id.startsWith('pair:state.desk') || l.id.endsWith('=>state.desk')).length).toBeGreaterThanOrEqual(5)
+      const f = check(scene)
+      expect(f.filter(x => x.kind === 'crossNode')).toEqual([])
+      expect(f.filter(x => x.kind === 'labels')).toEqual([])
+    }
+  }, 60000)
 })
 
 describe('L53 清晰度进治理基线：比基线变了只提醒，由人推进', () => {

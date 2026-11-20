@@ -21,6 +21,29 @@ relations:
     ...(strata ? { 'intent/strata.yaml': strata } : {}),
   }).map(([path, text]) => ({ path, text }))
 
+/** 层 = 一个模块（ADR-0090）：app 下两层 app.top、app.low，各自的子模块都是核心（带内常显），按 low 的给定次序声明；d 与上方带相连 */
+const layeredFiles = (low: string[]): RawFile[] =>
+  Object.entries({
+    'system.yaml': 'system: { id: sys, name: S }',
+    'modules/all.yaml': `
+modules:
+  - { id: app, name: App }
+  - { id: app.top, name: Top, parent: app }
+  - { id: app.top.y, name: Y, parent: app.top, role: core }
+  - { id: app.top.x, name: X, parent: app.top, role: core }
+  - { id: app.low, name: Low, parent: app }
+${low.map(c => `  - { id: app.low.${c}, name: ${c.toUpperCase()}, parent: app.low, role: core }`).join('\n')}
+relations:
+  - { id: r1, from: app.top.x, to: app.low.d, type: queries }
+`,
+    'intent/strata.yaml': `
+strata:
+  app:
+    - { id: top, name: 上, order: 1, mayDependOn: [low], members: [app.top] }
+    - { id: low, name: 下, order: 2, mayDependOn: [], members: [app.low] }
+`,
+  }).map(([path, text]) => ({ path, text }))
+
 const viewOf = (children: string[], strata?: string) => projectLevel(loadModel(files(children, strata)).index, 'app')
 
 /** 行内的阅读顺序：按排（y）再按 x */
@@ -51,19 +74,13 @@ describe('C1 rowsFor：行的来源', () => {
     expect(rows.map(r => r.line)).toEqual([0, 1, 2, 3, 4])
   })
 
-  it('声明了分层（非根）：一层一行，成员按声明顺序（索引把 strata.members 归一到 childrenOf 的次序）；L67：多成员带可拖、单成员带（层模块）与根层的带不可拖', () => {
-    const strata = `
-strata:
-  app:
-    - { id: top, name: 上, order: 1, mayDependOn: [low], members: [app.d, app.a] }
-    - { id: low, name: 下, order: 2, mayDependOn: [], members: [app.c, app.b] }
-`
-    const v = viewOf(['a', 'b', 'c', 'd'], strata)
+  it('声明了分层（非根）：一层一条带（层 = 一个模块，ADR-0090），带内是层模块的子模块、按声明顺序；L67：单成员带（层模块）与根层的带不可拖', () => {
+    const v = projectLevel(loadModel(layeredFiles(['c', 'b', 'd', 'e'])).index, 'app')
     expect(v.mode).toBe('layered')
     const rows = rowsFor(v, null)
-    expect(rows.map(r => [r.kind, r.members, r.draggable])).toEqual([
-      ['declared', ['app.a', 'app.d'], true],
-      ['declared', ['app.b', 'app.c'], true],
+    expect(rows.map(r => [r.id, r.kind, r.members, r.draggable, r.line])).toEqual([
+      ['app.top', 'declared', ['app.top.y', 'app.top.x'], false, 0],
+      ['app.low', 'declared', ['app.low.c', 'app.low.b', 'app.low.d', 'app.low.e'], false, 1],
     ])
     expect(rows.map(r => r.id)).toEqual(v.bands!.map(b => b.layerId))
     const rootStrata = `
@@ -114,18 +131,12 @@ describe('L56 带内次序 = 声明顺序：稳定性', () => {
     expect(await lines(8)).toBe(1)
   })
 
-  it('分层总览（声明的层）同样：带内次序 = 声明顺序，不再按「与上方带相连的边数」重排（O2a 修订；旧算法会把与上方带相连的 d 提到 c 前面）', async () => {
-    const strata = `
-strata:
-  app:
-    - { id: top, name: 上, order: 1, mayDependOn: [low], members: [app.a] }
-    - { id: low, name: 下, order: 2, mayDependOn: [], members: [app.c, app.b, app.d, app.e] }
-`
-    const v = viewOf(['a', 'b', 'c', 'd', 'e'], strata)
+  it('分层总览（声明的层）同样：带内次序 = 声明顺序，不再按「与上方带相连的边数」重排（O2a 修订）', async () => {
+    const v = projectLevel(loadModel(layeredFiles(['c', 'b', 'd', 'e'])).index, 'app')
     for (const c of [3, 5, 8]) {
       const pv = await layoutView(v, { bandColumns: c }, null)
       const low = rowsFor(v, null)[1].members.filter(id => pv.nodes.has(id))
-      expect(readingOrder(pv, low)).toEqual(['app.b', 'app.c', 'app.d', 'app.e'])
+      expect(readingOrder(pv, low)).toEqual(['app.low.c', 'app.low.b', 'app.low.d', 'app.low.e'])
     }
   })
 })

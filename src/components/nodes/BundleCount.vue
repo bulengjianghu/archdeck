@@ -6,7 +6,9 @@ defineProps<{ data: NodeData }>()
 </script>
 
 <template>
-  <span v-if="data.bundleCount" class="bundle-count" data-testid="bundle-count" :title="`和选中节点之间 ${data.bundleCount} 条关系`">×{{ data.bundleCount }}</span>
+  <span v-if="data.bundleCount" class="bundle-count" data-testid="bundle-count" :title="`和选中节点之间 ${data.bundleCount} 条关系`"
+    >×{{ data.bundleCount }}</span
+  >
 </template>
 
 <style scoped>

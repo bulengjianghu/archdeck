@@ -161,7 +161,16 @@ export function layoutLayered(view: LevelView, opts: LayoutOptions = {}): Positi
   const naturalW = (b: (typeof bands)[number], alone: boolean) =>
     B.left + adapterColOf(b) + Math.max(alone ? B.minMiddle : B.minMiddle / 2, naturalMiddle(b)) + B.right
   const lineW = (l: readonly string[]) =>
-    l.reduce((n, id) => n + naturalW(bands.find(b => b.layerId === id)!, l.length === 1), 0) + (l.length - 1) * B.colGap
+    l.reduce(
+      (n, id) =>
+        n +
+        naturalW(
+          bands.find(b => b.layerId === id)!,
+          l.length === 1,
+        ),
+      0,
+    ) +
+    (l.length - 1) * B.colGap
   const width = Math.max(B.left + B.minMiddle + B.right, ...lines.map(lineW))
   /** 每条带的左沿与宽度：单独一行铺满；并列时按自然宽度、多出的平分 */
   const bandX = new Map<string, { x: number; w: number }>()
@@ -169,7 +178,11 @@ export function layoutLayered(view: LevelView, opts: LayoutOptions = {}): Positi
     const extra = (width - lineW(l)) / l.length
     let x = 0
     for (const id of l) {
-      const w = naturalW(bands.find(b => b.layerId === id)!, l.length === 1) + extra
+      const w =
+        naturalW(
+          bands.find(b => b.layerId === id)!,
+          l.length === 1,
+        ) + extra
       bandX.set(id, { x, w })
       x += w + B.colGap
     }
@@ -359,7 +372,9 @@ export function layoutLayered(view: LevelView, opts: LayoutOptions = {}): Positi
     return o.l <= 0.5 && o.r >= width - 0.5
   }
   const gapKey = (e: ViewEdge, a: Box, b: Box) =>
-    fullSpan(a, b) ? `${Math.min(bandOf.get(e.from)!, bandOf.get(e.to)!)}` : `${Math.min(bandOf.get(e.from)!, bandOf.get(e.to)!)}:${[e.from, e.to].sort().join('|')}`
+    fullSpan(a, b)
+      ? `${Math.min(bandOf.get(e.from)!, bandOf.get(e.to)!)}`
+      : `${Math.min(bandOf.get(e.from)!, bandOf.get(e.to)!)}:${[e.from, e.to].sort().join('|')}`
   const gapCount = new Map<string, number>()
   for (const e of view.edges.filter(adjacent)) {
     const key = gapKey(e, nodes.get(e.from)!, nodes.get(e.to)!)
@@ -402,12 +417,25 @@ export function layoutLayered(view: LevelView, opts: LayoutOptions = {}): Positi
       if (neighbours) {
         const x1 = right ? a.x + a.w : a.x
         const x2 = right ? b.x : b.x + b.w
-        edges.set(e.id, { points: [{ x: x1, y: yy }, { x: x2, y: yy }], label: { x: (x1 + x2) / 2, y: yy } })
+        edges.set(e.id, {
+          points: [
+            { x: x1, y: yy },
+            { x: x2, y: yy },
+          ],
+          label: { x: (x1 + x2) / 2, y: yy },
+        })
       } else {
         const below = a.y + a.h + 12 + slot * B.track
         const xa = a.x + a.w / 2
         const xb = b.x + b.w / 2
-        edges.set(e.id, { points: [{ x: xa, y: a.y + a.h }, { x: xa, y: below }, { x: xb, y: below }, { x: xb, y: b.y + b.h }] })
+        edges.set(e.id, {
+          points: [
+            { x: xa, y: a.y + a.h },
+            { x: xa, y: below },
+            { x: xb, y: below },
+            { x: xb, y: b.y + b.h },
+          ],
+        })
       }
       continue
     }
@@ -452,7 +480,9 @@ export function layoutLayered(view: LevelView, opts: LayoutOptions = {}): Positi
           [e.from, e.to, 'out'],
           [e.to, e.from, 'in'],
         ] as const
-      ).flatMap(([id, other, end]) => (bandIds.has(id) && compassAt(other) === 'left' && leftmost(id) ? [{ id: e.id, band: id, end, other: nodes.get(other), lane: 0 }] : [])),
+      ).flatMap(([id, other, end]) =>
+        bandIds.has(id) && compassAt(other) === 'left' && leftmost(id) ? [{ id: e.id, band: id, end, other: nodes.get(other), lane: 0 }] : [],
+      ),
     )
   const rightY = bandSidePorts(
     nodes,

@@ -108,7 +108,7 @@ import {
   type MatrixProjection,
 } from '@/model'
 import { type LayoutTiers } from '@/layout/layout'
-import { toLayoutTiers } from './layoutLinks'
+import { layoutTiersOf } from './layoutLinks'
 import { placeCursor, stepMember, stepPlace, type PlaceCursor } from './places'
 import { lensOf, type ViewState } from '../../transition'
 import type { SourceSyncPort } from '../ports'
@@ -484,7 +484,11 @@ export function createFacts({ state, index, view, files, sync, design, sketches 
   }
 
   /** L28：交给布局的分层（纯数据，进缓存键） */
-  const layoutTiers = computed<LayoutTiers | null>(() => toLayoutTiers(tiers.value))
+  // L66（ADR-0091）：行由位置函数给（没有代码事实时按声明的交互推出），依赖深度不画带
+  const layoutTiers = computed<LayoutTiers | null>(() => {
+    const v = view.value
+    return v && index.value ? layoutTiersOf(index.value, v, report.value ?? null) : null
+  })
 
   /** D7、D8：本层交互视图边按接收方表面散开的数据（结构 / 交互视角都给：布局取并集；回放与代码事实未就绪时为 null） */
   const spreads = computed<Map<string, InteractionBundle> | null>(() => {

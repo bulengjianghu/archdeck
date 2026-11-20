@@ -113,7 +113,9 @@ describe('editDrag：几何', () => {
   it('模块所在的行：带成员，或单成员层的带节点本身', () => {
     expect(rowOfModule(rows, 'fe.ui.list')?.id).toBe('s:fe.ui/mid')
     expect(rowOfModule(rows, 'fe.ui.view')?.id).toBe('s:fe.ui/top')
-    expect(rowOfModule([{ id: 'fe.ui.solo', kind: 'declared', members: [], label: '', draggable: false, line: 0, bands: ['fe.ui.solo'] }], 'fe.ui.solo')?.id).toBe('fe.ui.solo')
+    expect(
+      rowOfModule([{ id: 'fe.ui.solo', kind: 'declared', members: [], label: '', draggable: false, line: 0, bands: ['fe.ui.solo'] }], 'fe.ui.solo')?.id,
+    ).toBe('fe.ui.solo')
     expect(rowOfModule(rows, 'more:x')).toBeUndefined()
   })
   it('指针下的模块与带（屏幕 → 内容坐标）', () => {

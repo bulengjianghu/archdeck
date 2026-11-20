@@ -10,7 +10,6 @@ import {
   canvasIndex,
   compareDesign,
   referenceNodes,
-  levelTiers,
   type GovernanceReport,
   type LevelView,
   locateAll,
@@ -31,7 +30,7 @@ import {
   type SketchValidation,
 } from '@/model'
 import type { LayoutTiers } from '@/layout/layout'
-import { toLayoutTiers } from '../browse/layoutLinks'
+import { layoutTiersOf } from '../browse/layoutLinks'
 import { isDirty, sketchDirty, type EditSession, type Selection } from '../../transition'
 
 /** 一张草图在载荷里的路径：设计的草图为 sketches/<mount>.yaml，持久草图为 intent/<ID>.yaml */
@@ -100,11 +99,11 @@ export function editContext(s: EditSession, loaded: ModelIndex, baseline: ModelI
 
 /**
  * 草图的行（C1「草图的行」，L28⑤ 第二十六轮修订，裁决 43；Q3：基点 = 打开草图时的当前版本）：
- * 用当前版本的索引与代码事实，对设计视图（projectLevel(设计索引, 挂载点)）跑同一个 levelTiers——当前版本里有的模块按代码依赖得层号，
+ * 用当前版本的索引与代码事实，对设计视图（projectLevel(设计索引, 挂载点)）跑同一个位置函数（layoutTiersOf → levelPositions，L66）——当前版本里有的模块按代码依赖得层号，
  * 依赖只取当前版本的值依赖；草图新加的模块（当前版本里没有）不进层号、不进孤立列，由 rowsFor 放进「未归层」行（排最下）。
  * 父模块在当前版本里不存在（草图新建的父）→ 空分层，全部进「未归层」一行；没有代码事实 → null（一行，同浏览）。
  * 分层总览（声明了分层）行按声明，返回 null。只算、不写进草图文件。
- * 刚复制出的设计与当前版本视图相同时，结果与浏览的 toLayoutTiers(levelTiers(current, view, report)) 逐项相等（两边一致，1-1）。
+ * 刚复制出的设计与当前版本视图相同时，结果与浏览的 layoutTiersOf(current, view, report) 逐项相等（两边一致，1-1）。
  */
 export function sketchTiers(current: ModelIndex | null, report: Pick<GovernanceReport, 'moduleDeps'> | null, view: LevelView): LayoutTiers | null {
   if (view.mode === 'layered' || !current || !report) return null
@@ -112,7 +111,8 @@ export function sketchTiers(current: ModelIndex | null, report: Pick<GovernanceR
   if (!current.modules.has(view.parentId) && view.parentId !== current.rootId) return EMPTY
   // 当前版本里有的视图节点：模块本身在当前版本里，或是「+N」占位（层号取成员里最上的一层，levelTiers 自己算）
   const known = (id: string) => current.modules.has(view.nodes.find(n => n.id === id)?.moduleId ?? id) || id === view.fold?.id
-  const t = toLayoutTiers(levelTiers(current, view, report))
+  // L66、Q3：与浏览同一个位置函数（借当前版本的代码依赖）
+  const t = layoutTiersOf(current, view, report)
   if (!t) return EMPTY
   const tier = Object.fromEntries(Object.entries(t.tier).filter(([id]) => known(id)))
   const groups = t.groups.map(g => ({ ...g, nodes: g.nodes.filter(known) })).filter(g => g.nodes.length)

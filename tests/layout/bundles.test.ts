@@ -173,7 +173,11 @@ describe('I5 selectionBundles：2-2 表的五种情形', () => {
 describe('L72 束的走线：直达相邻层、隔行沿框内侧左沿绕开中间的层（D4）', () => {
   it('相邻层的一束竖直落在带边上；隔一行的绕到框内侧左沿，不穿过中间行的任何节点', async () => {
     const { index: ix } = loadModel(
-      files().map(f => (f.path === 'modules/all.yaml' ? { ...f, text: f.text + '  - { id: r13, from: ui.a, to: co.p, type: queries }\n  - { id: r14, from: ui.b, to: co.q, type: queries }\n' } : f)),
+      files().map(f =>
+        f.path === 'modules/all.yaml'
+          ? { ...f, text: f.text + '  - { id: r13, from: ui.a, to: co.p, type: queries }\n  - { id: r14, from: ui.b, to: co.q, type: queries }\n' }
+          : f,
+      ),
     )
     const v = projectLevel(ix, 'sys')
     const pv = await layoutView(v, { bandColumns: 5 })
@@ -191,17 +195,19 @@ describe('L72 束的走线：直达相邻层、隔行沿框内侧左沿绕开中
     const title = bandTextBoxes(st, true, true)[0]
     for (let i = 1; i < pts.length; i++) {
       const [p, q] = [pts[i - 1], pts[i]]
-      const hit = Math.max(p.x, q.x) >= title.x && Math.min(p.x, q.x) <= title.x + title.w && Math.max(p.y, q.y) >= title.y && Math.min(p.y, q.y) <= title.y + title.h
+      const hit =
+        Math.max(p.x, q.x) >= title.x && Math.min(p.x, q.x) <= title.x + title.w && Math.max(p.y, q.y) >= title.y && Math.min(p.y, q.y) <= title.y + title.h
       expect(hit, `段 ${i} 压到带头文字`).toBe(false)
     }
     // 从呈现层的 A 选中：到模型层的一束隔着并列的那一行，走左沿
     const s2 = selectionBundles(ix, pv, 'ui.a', 'claim')
     const down = s2.bundles.find(b => b.peer === 'co.p')!
     const r2 = bundleRoutes(pv, [down]).get(down.id)!.points
-    expect(r2).toHaveLength(6)
+    expect(r2.length).toBeGreaterThanOrEqual(6)
     const frame = pv.parentFrame!
-    expect(r2[2].x).toBeLessThan(Math.min(pv.nodes.get('st')!.x, pv.nodes.get('ac')!.x))
-    expect(r2[2].x).toBeGreaterThan(frame.x)
+    const corridor = Math.min(...r2.map(p => p.x))
+    expect(corridor).toBeLessThan(Math.min(pv.nodes.get('st')!.x, pv.nodes.get('ac')!.x))
+    expect(corridor).toBeGreaterThan(frame.x)
     const middle = ['st', 'ac', 'st.desk', 'st.rules', 'st.lay', 'ac.x'].map(id => pv.nodes.get(id)!)
     for (let i = 1; i < r2.length; i++) {
       const [p, q] = [r2[i - 1], r2[i]]

@@ -64,7 +64,7 @@ import { readModelDir } from '../../../vite/readModelDir'
 import { readSourceTree } from '../../../vite/readSource'
 import { readCodeDeps } from '../../../vite/readDeps'
 import { governanceDir, readBaseline } from '../../../vite/governanceStore'
-import { toLayoutTiers } from '../../../src/state/desk/browse/layoutLinks'
+import { layoutTiersOf } from '../../../src/state/desk/browse/layoutLinks'
 import { check, countFindings, type CheckLine, type Counts, type Finding, type Obstacle, type Scene } from './checker'
 
 export const PROJECTS = ['h5p-arch-desk', 'h5player', 'media-web-player'] as const
@@ -246,7 +246,7 @@ async function levelScenes({ index, report, carriers }: Project, level: string, 
   if (!view.nodes.length) return null
   // 与 DeskState 同一份布局输入（facts.ts 的 layoutTiers，C1）：行由声明的分层或依赖深度给出，依赖线不进布局（ADR-0081）
   const sv = structureView(index, view, report)
-  const tiers = report ? toLayoutTiers(levelTiers(index, view, report)) : null
+  const tiers = layoutTiersOf(index, view, report)
   const pv = { ...(await layoutView(view, {}, tiers)), view }
   const { obstacles, frames, anchors } = obstaclesOf(pv, level === index.rootId)
   // K22（ADR-0041）：向上又不是控制反转的边——普通层次按算出的层号（有代码事实时），分层总览按声明的层序
@@ -318,7 +318,9 @@ export function bundleLines(index: ModelIndex, pv: PositionedView, focus: string
     const rels = b.relationIds.flatMap(id => (index.relations.has(id) ? [index.relations.get(id)!] : []))
     const pill = composePill(bundleHead(b), [...mechTags(mechanismCounts(rels), rels.length)])
     const at = r.label ?? routeMidpoint(r)
-    return [{ id: b.id, points: r.points, ...(pill.text ? { label: { at, text: pill.text, w: pillWidth(pill.segments) } } : {}), ends: [e.from, e.to] as const }]
+    return [
+      { id: b.id, points: r.points, ...(pill.text ? { label: { at, text: pill.text, w: pillWidth(pill.segments) } } : {}), ends: [e.from, e.to] as const },
+    ]
   })
 }
 
@@ -477,7 +479,7 @@ export { BAND }
 export async function focusScene(project: Project, level: string, focus: string, bandColumns?: number): Promise<Scene> {
   const { index, report } = project
   const view = projectLevel(index, level)
-  const tiers = report && view.mode !== 'layered' ? toLayoutTiers(levelTiers(index, view, report)) : null
+  const tiers = layoutTiersOf(index, view, report)
   const pv = { ...(await layoutView(view, bandColumns ? { bandColumns } : {}, tiers)), view }
   const { obstacles, frames, anchors } = obstaclesOf(pv, level === index.rootId)
   const merged = mergeBandEdges(pv)
