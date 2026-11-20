@@ -7,7 +7,7 @@
  */
 import { computed, onMounted, onUpdated, ref, watch } from 'vue'
 import { useDesk } from '@/state/inject'
-import { moduleName, reviewDiffText } from '@/model'
+import { moduleName } from '@/model'
 import { hintLines, todoModuleName, type TodoItem, type TodoTarget } from '@/state/desk/browse/todo'
 import type { CheckRow } from './panelCheck'
 import { useSideJump } from './intents'
@@ -30,10 +30,7 @@ const side = useSideJump()
 
 // ── 待确认：看改动（行内展开差异）、确认（写入，结果由文件推送回来） ──
 const diffOpen = ref<string | null>(null)
-const diffText = (it: TodoItem) => {
-  const d = it.module ? desk.review.of(it.module).diff : undefined
-  return d ? reviewDiffText(d) : '记录里没有确认时的摘要，列不出差异'
-}
+const diffText = (it: TodoItem) => it.detail ?? ''
 const busy = ref<string | null>(null)
 const error = ref<string | null>(null)
 async function confirm(it: TodoItem) {

@@ -18,6 +18,7 @@ import {
   itemUnder,
   lowestCommonAncestor,
   moduleName,
+  reviewDiffText,
   type EvolutionStats,
   type GovernanceReport,
   type ModelIndex,
@@ -91,7 +92,7 @@ export interface TodoItem {
   target: TodoTarget | null
   /** 一句话（页面与核对卡同一句） */
   text: string
-  /** 补充说明（返工项的 detail；核对卡、待办页第二行） */
+  /** 补充说明：待修为返工项的 detail（第二行）；待确认为确认以来的差异（「看改动」展开） */
   detail?: string
   /** 待确认：确认后改了什么 · n 处 */
   changes?: number
@@ -234,6 +235,8 @@ export function todoItemOf(
   }
   if (group === 'confirm') {
     if (st?.diff) out.changes = st.diff.count
+    // 「看改动」行内展开的差异（呈现层不直接调模型层的计算）
+    out.detail = st?.diff ? reviewDiffText(st.diff) : '记录里没有确认时的摘要，列不出差异'
   } else if (item.detail) out.detail = item.detail
   return out
 }
