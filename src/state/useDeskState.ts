@@ -11,6 +11,7 @@ import { computed, ref, shallowRef, watch } from 'vue'
 import type { Router } from 'vue-router'
 import {
   RELATION_TYPES,
+  isLong,
   uncheckedInvariants,
   planScenario,
   type DesignInfo,
@@ -623,6 +624,16 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     report: () => (options.version ? null : facts.report.value),
     ownersOf: file => files.ownership.value?.owners.get(file) ?? [],
     uncheckedInvariants,
+    againstOf: id => (facts.status.value === 'ready' ? facts.againstOf(id) : []),
+    longFilesOf: id => {
+      const max = files.maxLines.value
+      const list = files
+        .filesOf(id)
+        .map(file => ({ file, lines: files.lines.value[file] ?? 0 }))
+        .filter(f => isLong(f.lines, max))
+        .sort((a, b) => b.lines - a.lines)
+      return { files: list, max }
+    },
   })
 
   function readExplainer(id: string) {

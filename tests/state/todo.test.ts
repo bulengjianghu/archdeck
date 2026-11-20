@@ -237,6 +237,42 @@ describe('TD-6、TD-7 合成提示', () => {
   })
 })
 
+describe('TD-11、TD-12 合成提示：逆稳定与超长文件（01 4-2）', () => {
+  const s = todo({
+    againstOf: id =>
+      id === 'ui.view'
+        ? [
+            { module: 'core.impl', hit: { from: 0.47, to: 0.8 } },
+            { module: 'core.api', hit: { from: 0.47, to: 0.6 } },
+          ]
+        : [],
+    longFilesOf: id => ({
+      files:
+        id === 'ui.view'
+          ? [
+              { file: 'src/ui/a.ts', lines: 1004 },
+              { file: 'src/ui/b.ts', lines: 716 },
+            ]
+          : [],
+      max: 500,
+    }),
+  })
+  it('模块范围各合成一行，不计入件数；逆稳定的目标是第一个更易变的模块，超长文件没有图上目标', () => {
+    const v = s.of('ui.view')!
+    const a = v.hint.find(i => i.key === 'against:ui.view')!
+    expect(a).toMatchObject({ kind: 'against', target: { kind: 'module', id: 'core.impl' }, text: '依赖比自己更易变的模块 2 个：实现、接口 · I 0.47 → 0.80' })
+    const l = v.hint.find(i => i.key === 'long-files:ui.view')!
+    expect(l).toMatchObject({ kind: 'split', target: null, text: '2 个文件超过 500 行：a.ts 1004 · b.ts 716' })
+    expect(v.count).toBe(v.confirm.length + v.fix.length)
+  })
+  it('系统范围不合成；没有的不出；合成项各自一行，不与同种类的返工项合并', () => {
+    expect(s.project.value!.hint.some(i => i.key.startsWith('against:') || i.key.startsWith('long-files:'))).toBe(false)
+    expect(s.of('ui.store')!.hint.some(i => i.key.startsWith('against:'))).toBe(false)
+    const lines = hintLines([...s.of('core')!.hint, ...s.of('ui.view')!.hint])
+    expect(lines.filter(l => l.kind === 'split').map(l => l.key)).toEqual(['split', 'long-files:ui.view'])
+  })
+})
+
 describe('TD-8 提示按种类合成一行', () => {
   it('同种类合成一行带全部条目；其他提示按返工类别细分并用类别名', () => {
     const lines = hintLines(todo().project.value!.hint)
@@ -245,7 +281,7 @@ describe('TD-8 提示按种类合成一行', () => {
       ['split', 1],
       ['surface', 1],
       ['uplift', 1],
-      ['unchecked-invariants', 1],
+      ['invariants:sys', 1],
       ['other-hint:violation', 1],
       ['other-hint:unconfirmed', 1],
       ['other-hint:undescribed', 1],

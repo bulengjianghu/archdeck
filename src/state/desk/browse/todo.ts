@@ -128,6 +128,10 @@ export interface TodoInputs {
   ownersOf?: (file: string) => readonly string[]
   /** TD-7：一个模块子树里没有检查的不变式条数（线 A 的 uncheckedInvariants，I3）；不给时按「没写 rule 的都没有检查」数 */
   uncheckedInvariants?: (index: ModelIndex, root: string) => number
+  /** TD-11：本模块依赖的、比自己更易变的模块（U17 逆稳定，desk.facts.againstOf）；没有代码事实为空 */
+  againstOf?: (id: string) => readonly { module: string; hit: { from: number; to: number } }[]
+  /** TD-12：本模块超过行数上限的文件（G21，按行数降序）与上限 */
+  longFilesOf?: (id: string) => { files: readonly { file: string; lines: number }[]; max: number }
 }
 
 // ── 纯函数：一条返工项 → 一条待办 ──
@@ -269,9 +273,39 @@ export function createTodo(i: TodoInputs): TodoGroupState {
   })
   const unchecked = (index: ModelIndex, root: string) => (i.uncheckedInvariants ?? uncheckedInvariantsFallback)(index, root)
 
-  /** 合成的两种提示（TD-6、TD-7）：热度只在模块范围；不变式在任何范围（有才出） */
+  /** 合成的提示（TD-6、TD-7、TD-11、TD-12）：逆稳定、超长文件、热度只在模块范围；不变式在任何范围（有才出） */
   function synthesized(index: ModelIndex, scope: string): TodoItem[] {
     const out: TodoItem[] = []
+    const isModule = scope !== index.rootId
+    const base = (kind: TodoKind, key: string) => ({
+      key: `${key}:${scope}`,
+      group: 'hint' as const,
+      kind,
+      module: isModule ? scope : null,
+      top: topOf(index, scope),
+    })
+    const against = isModule ? (i.againstOf?.(scope) ?? []) : []
+    if (against.length) {
+      const names = against.map(a => moduleName(index, a.module))
+      const h = against[0].hit
+      out.push({
+        ...base('against', 'against'),
+        target: { kind: 'module', id: against[0].module },
+        text: `依赖比自己更易变的模块 ${against.length} 个：${names.join('、')} · I ${h.from.toFixed(2)} → ${h.to.toFixed(2)}`,
+      })
+    }
+    const long = isModule ? i.longFilesOf?.(scope) : undefined
+    if (long?.files.length) {
+      const base1 = (f: string) => f.slice(f.lastIndexOf('/') + 1)
+      out.push({
+        ...base('split', 'long-files'),
+        target: null,
+        text: `${long.files.length} 个文件超过 ${long.max} 行：${long.files
+          .slice(0, 3)
+          .map(f => `${base1(f.file)} ${f.lines}`)
+          .join(' · ')}${long.files.length > 3 ? ' …' : ''}`,
+      })
+    }
     const stats = i.evolution.stats.value
     const rank = scope !== index.rootId ? heatRank(stats, index, scope) : null
     const h = rank && stats?.modules.get(scope)
@@ -355,7 +389,8 @@ export interface HintLine {
 export function hintLines(items: readonly TodoItem[]): HintLine[] {
   const order = Object.keys(TODO_KIND_LABELS) as TodoKind[]
   const cat = (it: TodoItem) => (it.reworkId ?? '').split(':')[0] as ReworkCategory
-  const keyOf = (it: TodoItem) => (it.kind === 'other-hint' ? `other-hint:${cat(it)}` : it.kind)
+  // 合成的提示（没有 reworkId）各自一行，不与同种类的返工项合并
+  const keyOf = (it: TodoItem) => (!it.reworkId ? it.key : it.kind === 'other-hint' ? `other-hint:${cat(it)}` : it.kind)
   const by = new Map<string, HintLine>()
   for (const it of items) {
     const key = keyOf(it)
