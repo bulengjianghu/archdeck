@@ -19,6 +19,8 @@ export function withEdgeHover<N extends Pick<CanvasNode, 'id' | 'class'>, E exte
   const hits = edges.filter(e => ids.has(e.id))
   if (!hits.length) return { nodes: [...nodes], edges: [...edges] }
   const hitSet = new Set<E>(hits)
+  // ADR-0091（L70）：悬停一束只给它的成员模块描黄（不加线、不描整条带与两端）
+  const members = new Set(hits.flatMap(h => h.data.bundleMembers ?? []))
   const ends = new Set(hits.flatMap(h => [h.source, h.target]))
   // L24：悬停回调边时，交来执行器的正向边减一档同时高亮
   // 只认端点正好相反的边（本层同一对节点之间），层间聚合边等含配对关系但端点不同的不亮
@@ -29,7 +31,13 @@ export function withEdgeHover<N extends Pick<CanvasNode, 'id' | 'class'>, E exte
       return pairs.size > 0 && e.source === h.target && e.target === h.source && e.data.edge.relationIds.some(id => pairs.has(id))
     })
   return {
-    nodes: nodes.map(n => (ends.has(n.id) ? { ...n, class: [n.class, 'edge-end'].filter(Boolean).join(' ') } : n)),
+    nodes: nodes.map(n =>
+      members.has(n.id)
+        ? { ...n, class: [n.class, 'bundle-peek'].filter(Boolean).join(' ') }
+        : ends.has(n.id) && !members.size
+          ? { ...n, class: [n.class, 'edge-end'].filter(Boolean).join(' ') }
+          : n,
+    ),
     edges: edges.map(e =>
       hitSet.has(e)
         ? { ...e, zIndex: EDGE_HOVER_Z, data: { ...e.data, hovered: true, dim: false } }

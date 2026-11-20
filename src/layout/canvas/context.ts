@@ -16,6 +16,7 @@ import { carrierNodes } from './edges'
 import { contrastDepId, contrastLines, type ContrastLines } from './contrast'
 import { pairEdgeId, type BandMerge } from './bands'
 import { coreChipHops } from './hops'
+import { bundleFocusOfPair, bundleFocusable, bundleViewEdge, selectionBundles, type BundleScene, type SelectionBundle } from './bundles'
 import type { CanvasInput } from './types'
 
 /** 画布场景各部分（节点、关系边、回放叠加、代码事实叠加）共用的派生 */
@@ -63,8 +64,13 @@ export interface SceneContext {
   /** V21⑬（ADR-0087）：分层总览聚焦核心模块时它到框外芯片的一跳（hops.ts）与其中种类不止一种的；其余为空 */
   hopEdges: ViewEdge[]
   hopMixed: Set<string>
-  /** 一跳的线（核心跨层边与到芯片的线）另行走的正交线（canvasScene 填入）；没有的退回布局给的 */
+  /** 一跳的线（收束的束、核心跨层边与到芯片的线）另行走的正交线（canvasScene 填入）；没有的退回布局给的 */
   hopRoutes: Map<string, EdgeRoute>
+  /**
+   * ADR-0091（L68–L71）：分层总览选中（或悬停）带内模块时的收束——收束的束（bundles.ts）、画出来的视图边（散开的那一束换成逐条线）、
+   * 画布边 ID → 它所属的束、散开的逐条线 → 散开前的那一束；回放、结构视角、没有可收束的聚焦时为 null
+   */
+  bundles: { scene: BundleScene; edges: ViewEdge[]; of: Map<string, SelectionBundle>; spread: Map<string, SelectionBundle> } | null
   /** V21⑱：二级图悬停落到的画布边 ID（视图边、合成的束 `pair:`、一跳）；加黄色悬停光晕 */
   hoverEdgeIds: Set<string>
   /** V21⑱：选中端口时保持选中样子与一跳的所属模块节点；其余为 null */
@@ -104,15 +110,26 @@ export function sceneContext(input: CanvasInput, pv: PositionedView, bands: Band
   const em = input.emphasis
   const emphMessages = em?.selected == null ? null : new Set([em.selected, ...em.paired])
   const shown = (e: ViewEdge) => focusIds.some(f => e.from === f || e.to === f) || selectedEdgeIds.has(e.id) || hoverEdgeIds.has(e.id) || playEdges.has(e.id)
-  // 结构视角不画交互图的核心跨层边与共用件的边（换成结构边，O13）
-  const visibleCoreEdges = structure ? [] : (pv.view.coreEdges ?? []).filter(shown)
+  // ADR-0091：分层总览聚焦带内模块（选中、悬停，或选中它的一束 b:）时按层收束，取代核心跨层边的逐条线与芯片一跳
+  const bundles = !st && !structure && layered && input.index ? bundlesOf(input, pv, focusIds, contrast) : null
+  const bundled = new Set(bundles ? [...bundles.of.values()].map(b => b.focus) : [])
+  // 结构视角不画交互图的核心跨层边与共用件的边（换成结构边，O13）；收束的聚焦节点的核心跨层边由束代替（只留单独选中的）
+  const visibleCoreEdges = structure
+    ? []
+    : (pv.view.coreEdges ?? []).filter(e =>
+        bundled.has(e.from) || bundled.has(e.to)
+          ? (input.selection?.kind === 'edge' || input.selection?.kind === 'relation') && selectedEdgeIds.has(e.id)
+          : shown(e),
+      )
   // 停在一跳的一束（b:<核心模块>=><芯片>）时这一跳仍画着（单击它不会让它消失）
-  const hopFocus = input.selection?.kind === 'pair' ? [...focusIds, ...input.selection.id.split('=>')] : focusIds
+  // ADR-0091：收束的聚焦节点到芯片的线已在束里（每个芯片每个方向一根），一跳只给没收束的
+  const hopFocus = (input.selection?.kind === 'pair' ? [...focusIds, ...input.selection.id.split('=>')] : focusIds).filter(f => !bundled.has(f))
   const hops = !st && !structure && layered && input.index ? coreChipHops(input.index, pv.view, hopFocus) : { edges: [], mixedKinds: new Set<string>() }
   // V21⑱：二级图指到的核心模块 ↔ 框外芯片的束静息不画——悬停 / 选中时临时画出这一跳（只这一束）
   if (!st && !structure && layered && input.index)
     for (const p of [...(link?.select?.pairs ?? []), ...(link?.hover?.pairs ?? [])]) {
       if (hops.edges.some(e => e.id === pairEdgeId(...(p.split('=>') as [string, string])))) continue
+      if (bundles?.of.has(pairEdgeId(...(p.split('=>') as [string, string])))) continue
       const core = p.split('=>').find(x => pv.view.nodes.some(n => n.id === x && (n.role === 'core' || n.role === 'shared')))
       if (!core) continue
       const extra = coreChipHops(input.index, pv.view, [core])
@@ -158,7 +175,11 @@ export function sceneContext(input: CanvasInput, pv: PositionedView, bands: Band
           ? carrierNodes({ input, pv })
           : contrast && input.selection?.kind === 'dep'
             ? depNear(pv, contrast, input.selection.id, carriedOf(input))
-            : union(focusIds.map(f => nearOf(pv, layered, f, [...visibleCoreEdges, ...visibleShelfEdges, ...hops.edges]))),
+            : union([
+                ...focusIds.map(f => nearOf(pv, layered, f, [...visibleCoreEdges, ...visibleShelfEdges, ...hops.edges, ...(bundles?.edges ?? [])])),
+                // ADR-0091：收束到带的一束，带里相关模块亮起（不变淡）
+                ...(bundles ? [new Set([...bundles.of.values()].flatMap(b => [b.focus, b.peer, ...b.members.map(m => m.node)]))] : []),
+              ]),
     routes: new Map(),
     structure,
     contrast,
@@ -166,10 +187,62 @@ export function sceneContext(input: CanvasInput, pv: PositionedView, bands: Band
     hopEdges: hops.edges,
     hopMixed: hops.mixedKinds,
     hopRoutes: new Map(),
+    bundles,
     lensImpact,
     hoverEdgeIds,
     linkFocus,
   }
+}
+
+/**
+ * ADR-0091：聚焦对象的收束。可收束的聚焦：选中 / 悬停的带内模块与共用件；选中一束（b:）时取它的聚焦端（散开这一束）。
+ * 同一个节点只算一次；画出来的边是全部束（散开的那一束换成它的逐条线）
+ */
+function bundlesOf(input: CanvasInput, pv: PositionedView, focusIds: readonly string[], contrast: ContrastLines | null): SceneContext['bundles'] {
+  const view = pv.view
+  const sel = input.selection
+  const pair = sel?.kind === 'pair' ? sel.id : null
+  const focus = [...new Set([...(pair ? [bundleFocusOfPair(view, pair)] : []), ...focusIds].filter((f): f is string => !!f && bundleFocusable(view, f)))]
+  if (!focus.length || !input.index) return null
+  const lens = input.lens ?? 'claim'
+  const of = new Map<string, SelectionBundle>()
+  const edges: ViewEdge[] = []
+  let first: BundleScene | null = null
+  const nodeCounts = new Map<string, number>()
+  const spread = new Map<string, SelectionBundle>()
+  for (const f of focus) {
+    const scene = selectionBundles(input.index, pv, f, lens, { selected: pair, contrast })
+    first ??= scene
+    for (const [n, c] of scene.nodeCounts) if (f === focus[0]) nodeCounts.set(n, c)
+    for (const b of scene.bundles) {
+      if (of.has(b.id)) continue
+      of.set(b.id, b)
+      if (scene.expanded?.bundle === b.id)
+        for (const e of scene.expanded.edges) {
+          if (of.has(e.id)) continue
+          const peer = e.from === f ? e.to : e.from
+          of.set(e.id, {
+            ...b,
+            id: e.id,
+            from: e.from,
+            to: e.to,
+            peer,
+            peerKind: peer.startsWith('more:') ? 'more' : 'module',
+            relationIds: e.relationIds,
+            members: [{ node: peer, count: e.relationIds.length }],
+            collapsed: false,
+            count: e.relationIds.length,
+            modules: 1,
+            mixedKinds: new Set(e.relationIds.map(id => input.index!.relations.get(id)?.type)).size > 1,
+          })
+          edges.push(e)
+          spread.set(e.id, b)
+        }
+      else edges.push(bundleViewEdge(input.index, b))
+    }
+  }
+  if (!of.size) return null
+  return { scene: { ...first!, nodeCounts }, edges, of, spread }
 }
 
 /** V21⑱：本层一对视图节点的束在画布上可能的边 ID——这一对之间的视图边（含核心跨层、共用件的边）与合成的一束 / 一跳 `pair:` */

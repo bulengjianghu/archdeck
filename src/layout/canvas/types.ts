@@ -120,6 +120,10 @@ export interface NodeData {
   /** L29：层带（层号与读法）或环组框（Y4 编号） */
   /** offset：层号文字离带左沿的距离（L30，避开节点与内部边） */
   tierBand?: { kind: 'band' | 'group'; label: string; offset?: number }
+  /** ADR-0091（L69，D6）：选中按层收束时节点右上角的 ×n——和选中节点之间的关系条数 */
+  bundleCount?: number
+  /** ADR-0091（L68）：收成一束的带里相关的模块亮起 */
+  bundleLit?: boolean
 }
 
 /** L16、K14：结构边的形态——使用、组装、子类、端口实现（第八轮按形态，A2）；没有代码事实时的允许边（U16） */
@@ -234,6 +238,10 @@ export interface RouteEdgeData {
    * V21（ADR-0087）：对照态的交互线——样子（安静 / 空心 / 缺段断口 / 差异 / 不判定灰显）、同方向违规的光晕档（新的红色光晕，已登记的不加光晕）、所在的处
    */
   lens?: { look: ContrastLook; violation?: 'new' | 'known'; place?: string }
+  /** ADR-0091（L70）：收束的束或散开的一根——悬停时只给这些成员节点描黄（不加线），选中键 b: */
+  bundleMembers?: string[]
+  /** ADR-0091（L68）：收成一束（落在带边、标「×N · k 个模块」） */
+  bundleCollapsed?: true
   /** V21、V22、V23：带色调的标签段（对照态的线、依赖差异线、承载链、芯片聚合）；有它时 EdgePill 按色调画，label 为整串 */
   tones?: ContrastSegment[]
   /** V22：对照态的依赖差异线（同方向没有交互线的未解释 / 违规依赖）：选中落到第一条模块依赖（d:） */

@@ -11,7 +11,6 @@ import {
   compareDesign,
   referenceNodes,
   levelTiers,
-  tierView,
   type GovernanceReport,
   type LevelView,
   locateAll,
@@ -117,9 +116,8 @@ export function sketchTiers(current: ModelIndex | null, report: Pick<GovernanceR
   if (!t) return EMPTY
   const tier = Object.fromEntries(Object.entries(t.tier).filter(([id]) => known(id)))
   const groups = t.groups.map(g => ({ ...g, nodes: g.nodes.filter(known) })).filter(g => g.nodes.length)
-  // 议 9（协调者裁定）：有没有层带底色（L29 门槛）沿用当前版本同一层的判定，不按草图节点数重算——刚复制的设计与浏览一致、加模块不翻转
-  const banded = levelTiers(current, tierView(current, view.parentId), report)?.banded ?? t.banded
-  return { ...t, tier, groups, isolated: t.isolated.filter(known), banded }
+  // L66（ADR-0091）：依赖深度不画带，草图与浏览同样 banded: false（L29 层带作废）
+  return { ...t, tier, groups, isolated: t.isolated.filter(known), banded: false }
 }
 
 /** 一种对比的结果：全设计计数与本张 */

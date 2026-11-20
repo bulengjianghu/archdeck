@@ -14,7 +14,27 @@ export function toLayoutTiers(t: LevelTiers | null): LayoutTiers | null {
     count: t.count,
     groups: t.groups.map((g, i) => ({ id: t.groupIds[i], nodes: g })),
     isolated: t.isolated,
-    banded: t.banded,
+    // L66（ADR-0091）：依赖深度不画带——行只定位置
+    banded: false,
     ...(t.foldSpan ? { fold: t.foldSpan } : {}),
+  }
+}
+
+/**
+ * L66（ADR-0091）：位置函数（ADR-0090 I4 `levelPositions`）的结果交给布局——行号即层号，环组照给（画布标环），孤立节点单列；不画带。
+ * 只取结构上需要的字段，A 的 `LevelPositions` 可直接传入。
+ */
+export function positionsToLayoutTiers(
+  p: { row: ReadonlyMap<string, number>; rows: number; cycles: readonly (readonly string[])[]; isolated: readonly string[] } | null,
+  cycleIds?: readonly number[],
+): LayoutTiers | null {
+  if (!p) return null
+  if (!p.rows) return p.isolated.length ? { tier: {}, count: 0, groups: [], isolated: [...p.isolated], banded: false } : null
+  return {
+    tier: Object.fromEntries(p.row),
+    count: p.rows,
+    groups: p.cycles.map((g, i) => ({ id: cycleIds?.[i] ?? i + 1, nodes: [...g] })),
+    isolated: [...p.isolated],
+    banded: false,
   }
 }

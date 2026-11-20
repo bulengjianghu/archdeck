@@ -43,6 +43,7 @@ import {
 } from '../layout'
 import { isTemp, landingId } from '../stage'
 import { carriedOf, type SceneContext } from './context'
+import { bundleHead, worstLook } from './bundles'
 import { DEP_KIND_LABELS, DEP_TIER_LABELS, ELEMENT_KIND_LABELS, depViewEdge, depWeight, inImpact } from './structure'
 import { depLabel } from './structure'
 import { chipSegments, contrastSegments, depLineSegments, type ContrastDepLine, type ContrastSegment } from './contrast'
@@ -184,7 +185,7 @@ export function routeMidpoint(route: EdgeRoute): { x: number; y: number } {
 }
 
 /** makeEdge 的附加数据：tags 为这条线自带的 L26 标签（缺段、经上层、未建模、叠加线的计数），与关系边的标签一起按词表次序合并 */
-type EdgeExtra = Partial<RouteEdgeData> & { tags?: TagPart[] }
+type EdgeExtra = Partial<RouteEdgeData> & { tags?: TagPart[]; head?: string }
 
 /**
  * V21（ADR-0087）：对照态交互线的标签段与样子——差异（违规、向上、无承载、缺段、未解释、已登记的违规）在前，对得上的只写 ×N 与机制（安静）；
@@ -218,14 +219,14 @@ function contrastOf(
 
 function makeEdge(ctx: SceneContext, e: ViewEdge, route0: EdgeRoute | undefined, core: boolean, extra0: EdgeExtra = {}): CanvasEdge | null {
   if (!route0) return null
-  const { tags, ...extra } = extra0
+  const { tags, head: head0, ...extra } = extra0
   const selected = ctx.selectedEdgeIds.has(e.id)
   const play = playOf(ctx, e.id)
   const fact = ctx.facts?.edgeFacts.get(e.id)
   const state = factState(fact)
   // L26④：回放中走过的边由步骤序号标注，不标条数，标签照写；L23b：收起的交互束条数带把手数
   const quiet = !!ctx.st && !!play.play
-  const head = quiet ? '' : edgeLabel(e)
+  const head = quiet ? '' : (head0 ?? edgeLabel(e))
   const total = e.relationIds.length
   // L26②：标签位按词表次序合并、分两段——违规（K9）、向上（K22）、未证实（K9；③分层总览只写在聚合边上、总带条数）；机制（L35，含回调 L24）、混合（L23）
   const violated = !!ctx.facts?.violatedEdges.has(e.id)
@@ -382,6 +383,8 @@ export function interactionEdges(ctx: SceneContext): (CanvasEdge | null)[] {
       .map(e => makeEdge(ctx, e, ctx.hopRoutes.get(e.id), false, { ...mixedOf(ctx, e), dim: false }))
       .map(e => (e ? { ...e, zIndex: EDGE_Z.active } : e)),
   )
+  // ADR-0091（L68–L71）：选中按层收束——到别的层一束「×N · k 个模块」，单根不写数，散开的逐条线不写数（第一根写「· 已散开」）
+  if (ctx.bundles) list.push(...bundleEdges(ctx))
   // O10：共用件的边不参与布局，悬停 / 选中一端时画成曲线
   list.push(
     ...ctx.visibleShelfEdges.map(e =>
@@ -389,6 +392,32 @@ export function interactionEdges(ctx: SceneContext): (CanvasEdge | null)[] {
     ),
   )
   return list
+}
+
+/** ADR-0091：收束的束与散开的逐条线 */
+function bundleEdges(ctx: SceneContext): (CanvasEdge | null)[] {
+  const b = ctx.bundles!
+  const firstSpread = new Set<string>()
+  for (const [id, parent] of b.spread) if (![...firstSpread].some(x => b.spread.get(x) === parent)) firstSpread.add(id)
+  return b.edges.map(e => {
+    const bundle = b.of.get(e.id)!
+    const parent = b.spread.get(e.id)
+    const head = parent ? (firstSpread.has(e.id) ? `${bundleHead(parent)} · 已散开` : '') : bundleHead(bundle)
+    const look = bundle.worst ? worstLook(bundle.worst) : null
+    const members = parent ? [bundle.peer] : bundle.collapsed ? bundle.members.map(m => m.node) : [bundle.peer]
+    // 收成一束的标签只写「×N · k 个模块」（D6）；同步 / 异步混合写在悬停说明里
+    const mixed = mixedOf(ctx, e)
+    const made = makeEdge(ctx, e, ctx.hopRoutes.get(e.id), false, {
+      ...(bundle.collapsed || parent ? (mixed.title ? { title: mixed.title } : {}) : mixed),
+      dim: false,
+      head,
+      bundleMembers: members,
+      ...(bundle.collapsed ? { bundleCollapsed: true as const } : {}),
+      ...(bundle.mixedKinds ? { mixedKinds: true as const } : {}),
+      ...(look ? { lens: look, ...(look.violation ? { tags: [{ tag: '违规' as const }] } : {}) } : {}),
+    })
+    return made ? { ...made, zIndex: EDGE_Z.active } : made
+  })
 }
 
 /** L23（ADR-0041 裁决 4）：束内同步与异步不一致——「混合」与悬停列出各条（回放不标）；via 不一致由机制标签表达（L35） */

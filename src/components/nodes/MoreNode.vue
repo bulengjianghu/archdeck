@@ -1,5 +1,6 @@
 <script setup lang="ts">
 /** O8「+N」占位；L39②、L40②：按依赖分层时写成员的层号跨度，跨 ≥ 3 层提示「该标核心或该拆」 */
+import BundleCount from './BundleCount.vue'
 import type { NodeData } from './types'
 
 defineProps<{ data: NodeData }>()
@@ -8,9 +9,10 @@ defineProps<{ data: NodeData }>()
 <template>
   <div
     class="more"
-    :class="{ dim: data.dim, expanded: !!data.expanded }"
+    :class="{ dim: data.dim, expanded: !!data.expanded, lit: !!data.bundleLit }"
     :title="data.expanded ? '收起临时展开的模块' : data.graphFold ? '单击临时展开（不改层次）' : '单击临时展开（不改层次），双击下钻到这一层'"
   >
+    <BundleCount :data="data" />
     <template v-if="data.expanded"
       ><span class="n">收起 {{ data.expanded }} 个</span></template
     >
@@ -30,6 +32,7 @@ defineProps<{ data: NodeData }>()
 
 <style scoped>
 .more {
+  position: relative;
   width: 100%;
   height: 100%;
   display: flex;
@@ -67,6 +70,11 @@ defineProps<{ data: NodeData }>()
 
 .more.expanded {
   border-style: solid;
+  color: var(--accent);
+}
+
+.more.lit {
+  border-color: var(--accent);
   color: var(--accent);
 }
 

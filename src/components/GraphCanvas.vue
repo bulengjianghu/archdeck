@@ -1182,3 +1182,13 @@ const hiddenTargets = computed(() => {
   font-family: inherit;
 }
 </style>
+
+<style>
+/* ADR-0091（L70）：悬停一束时它的成员模块描黄（同 L25 悬停的黄，不加线）；类名由画布场景的悬停叠加加在 Vue Flow 节点外层 */
+.vue-flow__node.bundle-peek {
+  outline: 1.8px solid var(--hover-ink);
+  outline-offset: 2px;
+  border-radius: 8px;
+  box-shadow: 0 0 0 5px var(--hover-halo);
+}
+</style>

@@ -1,0 +1,361 @@
+/**
+ * 选中按层收束（ADR-0091 L68–L71，第二十七轮 2-2；取代 ADR-0087 V21⑬⑯ 的逐条直角折线与 hops.ts 的芯片一跳）。
+ * 分层总览里选中（或悬停）一个模块时，它与本层别的节点之间的关系按「对端在哪」收成线：
+ *   对端在另一个层模块（带）里、相关模块 ≥ 2：每个方向一束，落到那条带的边上，标签「×N · k 个模块」；带里相关模块亮起、节点右上角 ×n；
+ *   只有 1 个相关模块：一根直接画到那个模块（它在「+N」里就画到「+N」上），线上不写数（数在节点的 ×n 上，D6）；
+ *   同一层（同一条带）：逐条到模块（走带内留白，routeOverlay 的同排绕行）；
+ *   框外芯片：每个芯片每个方向一根；参与者：每个参与者每个方向一根（逐条）。
+ * 回放不收束（调用方不调）；没选中时带到带每个方向一束（bands.ts V21⑫）不变。父模块没分层时不收束（视图边本来就是模块对模块，L69）。
+ * 对照态：一束的样子取成员关系所在线里最重的结论（违规 > 无承载 > 缺段 > 未解释 > 对得上，L71）。
+ * 单击一束（b:<from>=><to>，V18 pairKey）：这一束散成逐条线（focus ↔ 每个成员节点）。纯函数，不改投影与布局。
+ */
+import { mapEndpoint, type LevelView, type ModelIndex, type ViewEdge } from '@/model'
+import type { EdgeRoute, PositionedView } from '../layout'
+import { bandLines } from '../rows'
+import { pairEdgeId } from './bands'
+import type { ContrastLines, EdgeContrast } from './contrast'
+
+export type BundlePeer = 'band' | 'module' | 'more' | 'chip' | 'actor'
+export type BundleWorst = 'violation' | 'none' | 'partial' | 'undescribed' | 'ok' | 'unjudged'
+
+export interface SelectionBundle {
+  /** 画布边 ID：同 pairEdgeId(from, to)（`pair:<from>=><to>`）；选中键 b:<from>=><to>（V18 pairKey） */
+  id: string
+  from: string
+  to: string
+  /** 选中节点一侧为 focus，另一端为 peer */
+  focus: string
+  peer: string
+  peerKind: BundlePeer
+  dir: 'out' | 'in'
+  /** 这一束的全部关系（主张、对照态） */
+  relationIds: string[]
+  /** 事实态的依赖键（本实现事实态走结构视角的跨层依赖，这里恒为空，见报告「议」） */
+  depKeys: string[]
+  /** 对端带里相关的视图节点 → 关系条数；peerKind 为 band 时成员 ≥ 1 个节点、≥ 2 个模块，否则只一个 */
+  members: { node: string; count: number }[]
+  /** ×N 与 k（k = 相关的模块数，「+N」里的按模块计） */
+  count: number
+  modules: number
+  /** 收成一束（peerKind band）还是一根到单个对端；单根不写数 */
+  collapsed: boolean
+  /** 对照态：成员里最重的结论（同 contrastLines 的档） */
+  worst?: BundleWorst
+  mixedKinds: boolean
+}
+
+export interface BundleScene {
+  bundles: SelectionBundle[]
+  /** 节点右上角的 ×n：视图节点 → 和选中节点之间的关系条数（两个方向合计；芯片、参与者不标） */
+  nodeCounts: Map<string, number>
+  /** 当前被散开的那一束（选中 b: 且这一束是 collapsed 时）：散开后的逐条边 */
+  expanded: { bundle: string; edges: ViewEdge[] } | null
+}
+
+const EMPTY: BundleScene = { bundles: [], nodeCounts: new Map(), expanded: null }
+
+/** 分层总览里能收束的聚焦节点：带内露出的模块与架上共用件 */
+export const bundleFocusable = (view: LevelView, id: string): boolean =>
+  view.mode === 'layered' && view.nodes.some(n => n.id === id && (n.role === 'core' || n.role === 'shared'))
+
+/**
+ * 选中一束（b:<a>=><b>）时，它的聚焦端：两端里是带内模块 / 共用件的那一端（两端都是时取 from）；都不是为 null
+ */
+export function bundleFocusOfPair(view: LevelView, pair: string): string | null {
+  const [a, b] = pair.split('=>')
+  if (bundleFocusable(view, a)) return a
+  if (bundleFocusable(view, b)) return b
+  return null
+}
+
+/** 关系端点（模块或参与者 ID）→ 本层的视图节点，以及它在带内落到的「模块」（k 的计数单位） */
+function resolver(index: ModelIndex, view: LevelView, placed: ReadonlyMap<string, unknown>) {
+  const present = new Map(view.nodes.map(n => [n.id, n]))
+  // 「+N」占位不是视图节点，只在布局里（moreChipId）
+  const more = (band: string) => (placed.has(`more:${band}`) ? `more:${band}` : band)
+  const parentPath = index.pathOf.get(view.parentId)
+  const depth = (parentPath?.length ?? 1) - 1
+  const bandIds = new Set((view.bands ?? []).map(b => b.layerId))
+  const shown = (id: string | undefined) => {
+    const n = id ? present.get(id) : undefined
+    return !!n && (n.role === 'core' || n.role === 'shared')
+  }
+  return (m: string): { node: string; module: string } | null => {
+    if (index.actors.has(m)) return present.has(m) ? { node: m, module: m } : null
+    const e = mapEndpoint(index, view.parentId, m)
+    if (e.kind === 'external') return present.has(`boundary:${e.node}`) ? { node: `boundary:${e.node}`, module: e.node } : null
+    if (e.kind !== 'local') return null
+    const path = index.pathOf.get(m) ?? []
+    const c = path[depth + 1]
+    // 多成员带（旧写法）：带内露出的就是这个子模块
+    if (shown(c)) return { node: c, module: c }
+    if (bandIds.has(c)) {
+      const g = path[depth + 2]
+      if (!g) return { node: c, module: c }
+      if (shown(g)) return { node: g, module: g }
+      return { node: more(c), module: g }
+    }
+    const band = view.alias?.[c]
+    if (band) return { node: more(band), module: c }
+    return present.has(c) ? { node: c, module: c } : null
+  }
+}
+
+/** 视图节点所在的带（带节点 ID）；芯片、参与者为 null */
+function bandOfNode(view: LevelView, id: string): string | null {
+  if ((view.bands ?? []).some(b => b.layerId === id)) return id
+  if (id.startsWith('more:')) return id.slice('more:'.length)
+  return view.nodes.find(n => n.id === id)?.layerId ?? null
+}
+
+function kindOf(view: LevelView, id: string): BundlePeer {
+  if (id.startsWith('boundary:')) return 'chip'
+  if (id.startsWith('more:')) return 'more'
+  const n = view.nodes.find(x => x.id === id)
+  if (n?.role === 'actor') return 'actor'
+  if (n?.role === 'layer') return 'band'
+  return 'module'
+}
+
+const WORST: readonly BundleWorst[] = ['violation', 'none', 'partial', 'undescribed', 'ok', 'unjudged']
+function worstOf(c: EdgeContrast): BundleWorst {
+  if (c.violations - c.knownViolations > 0) return 'violation'
+  if (c.none > 0) return 'none'
+  if (c.partial > 0) return 'partial'
+  if (c.undescribed > 0) return 'undescribed'
+  if (c.unjudged >= c.total && c.total > 0) return 'unjudged'
+  return 'ok'
+}
+
+/** L71：束的结论 → 画布线的对照样子（同 contrastLines 的 look；违规挂违规徽标） */
+export function worstLook(w: BundleWorst): { look: 'quiet' | 'hollow' | 'gap' | 'diff' | 'unjudged'; violation?: 'new' } {
+  switch (w) {
+    case 'violation':
+      return { look: 'diff', violation: 'new' }
+    case 'none':
+      return { look: 'hollow' }
+    case 'partial':
+      return { look: 'gap' }
+    case 'undescribed':
+      return { look: 'diff' }
+    case 'unjudged':
+      return { look: 'unjudged' }
+    default:
+      return { look: 'quiet' }
+  }
+}
+
+/**
+ * I5：选中（或悬停）节点 focus 的收束。focus 不是分层总览里的带内模块 / 共用件时为空。
+ * lens 为 contrast 且给了 contrast 时算每束的最重结论；opts.selected 为选中的 b: 键（`<from>=><to>`），命中一束时散开它。
+ */
+export function selectionBundles(
+  index: ModelIndex,
+  pv: PositionedView,
+  focus: string,
+  lens: 'claim' | 'contrast' | 'fact',
+  opts: { selected?: string | null; contrast?: ContrastLines | null } = {},
+): BundleScene {
+  const view = pv.view
+  if (!bundleFocusable(view, focus)) return EMPTY
+  const focusNode = view.nodes.find(n => n.id === focus)!
+  const fm = focusNode.moduleId
+  const inside = (m: string) => m === fm || !!index.pathOf.get(m)?.includes(fm)
+  const resolve = resolver(index, view, pv.nodes)
+  const focusBand = bandOfNode(view, focus)
+  // 关系范围：本层投影画得到的关系（视图边、核心跨层边、共用件的边），另加同一条带里的（投影不画带内关系，O4）
+  const drawn = new Set([...view.edges, ...(view.coreEdges ?? []), ...(view.shelfEdges ?? [])].flatMap(e => e.relationIds))
+  type Acc = { dir: 'out' | 'in'; peer: string; band: string | null; rels: string[]; mods: Set<string>; byNode: Map<string, string[]> }
+  const groups = new Map<string, Acc>()
+  for (const r of index.model.relations) {
+    const a = inside(r.from)
+    const b = inside(r.to)
+    if (a === b) continue
+    const other = a ? r.to : r.from
+    const hit = resolve(other)
+    if (!hit || hit.node === focus) continue
+    const pb = bandOfNode(view, hit.node)
+    if (!drawn.has(r.id) && !(pb && pb === focusBand)) continue
+    const dir = a ? 'out' : 'in'
+    const kind = kindOf(view, hit.node)
+    const cross = kind !== 'chip' && kind !== 'actor' && !!pb && pb !== focusBand
+    const key = cross ? `${dir}|band:${pb}` : `${dir}|${hit.node}`
+    const g = groups.get(key) ?? groups.set(key, { dir, peer: cross ? pb! : hit.node, band: pb, rels: [], mods: new Set(), byNode: new Map() }).get(key)!
+    g.rels.push(r.id)
+    g.mods.add(hit.module)
+    g.byNode.set(hit.node, [...(g.byNode.get(hit.node) ?? []), r.id])
+  }
+
+  // 对照态：关系 → 它所在的线的对照（视图边优先，同 levelContrast 的口径）
+  const contrastOfRel = new Map<string, EdgeContrast>()
+  if (lens === 'contrast' && opts.contrast)
+    for (const e of [...view.edges, ...(view.coreEdges ?? []), ...(view.shelfEdges ?? [])]) {
+      const c = opts.contrast.edges.get(e.id)
+      if (c) for (const id of e.relationIds) if (!contrastOfRel.has(id)) contrastOfRel.set(id, c)
+    }
+
+  const bundles: SelectionBundle[] = []
+  const nodeCounts = new Map<string, number>()
+  const edgeOf = (ids: readonly string[]): { type: ViewEdge['type']; mode: ViewEdge['mode']; mixed: boolean } => {
+    const types = new Set(ids.map(id => index.relations.get(id)?.type).filter(Boolean))
+    const modes = new Set(ids.map(id => (index.relations.get(id)?.mode === 'async' ? 'async' : 'sync')))
+    return {
+      type: ([...types][0] ?? 'calls') as ViewEdge['type'],
+      mode: modes.size > 1 ? 'mixed' : ([...modes][0] as ViewEdge['mode']),
+      mixed: types.size > 1,
+    }
+  }
+  for (const g of [...groups.values()].sort((p, q) => (p.dir + p.peer < q.dir + q.peer ? -1 : 1))) {
+    const crossBand = g.band !== null && g.band !== focusBand && g.peer === g.band && kindOf(view, g.peer) === 'band'
+    const collapsed = crossBand && g.mods.size >= 2
+    // 只有一个相关模块：画到那个模块（在「+N」里画到「+N」上）
+    const peer = collapsed || !crossBand ? g.peer : [...g.byNode.keys()][0]
+    const [from, to] = g.dir === 'out' ? [focus, peer] : [peer, focus]
+    const relationIds = [...new Set(g.rels)].sort()
+    const worst =
+      lens === 'contrast' && opts.contrast
+        ? relationIds
+            .map(id => contrastOfRel.get(id))
+            .filter((c): c is EdgeContrast => !!c)
+            .map(worstOf)
+            .sort((p, q) => WORST.indexOf(p) - WORST.indexOf(q))[0]
+        : undefined
+    const info = edgeOf(relationIds)
+    bundles.push({
+      id: pairEdgeId(from, to),
+      from,
+      to,
+      focus,
+      peer,
+      peerKind: collapsed ? 'band' : kindOf(view, peer),
+      dir: g.dir,
+      relationIds,
+      depKeys: [],
+      members: [...g.byNode].map(([node, ids]) => ({ node, count: ids.length })),
+      count: relationIds.length,
+      modules: g.mods.size,
+      collapsed,
+      ...(worst ? { worst } : {}),
+      mixedKinds: info.mixed,
+    })
+    const kind = kindOf(view, peer)
+    if (kind !== 'chip' && kind !== 'actor') for (const [node, ids] of g.byNode) nodeCounts.set(node, (nodeCounts.get(node) ?? 0) + ids.length)
+  }
+
+  let expanded: BundleScene['expanded'] = null
+  const sel = opts.selected ? bundles.find(b => b.id === pairEdgeId(...(opts.selected!.split('=>') as [string, string]))) : undefined
+  if (sel?.collapsed) {
+    const byNode = groups.get(`${sel.dir}|band:${sel.peer}`)?.byNode ?? new Map<string, string[]>()
+    expanded = {
+      bundle: sel.id,
+      edges: [...byNode].map(([node, ids]) => {
+        const [from, to] = sel.dir === 'out' ? [focus, node] : [node, focus]
+        const info = edgeOf(ids)
+        return { id: pairEdgeId(from, to), kind: 'aggregate' as const, from, to, type: info.type, relationIds: [...ids].sort(), mode: info.mode }
+      }),
+    }
+  }
+  return { bundles, nodeCounts, expanded }
+}
+
+/** 一束 → 画布上的视图边（合成边，kind aggregate；ID 同束） */
+export function bundleViewEdge(index: ModelIndex, b: SelectionBundle): ViewEdge {
+  const types = new Set(b.relationIds.map(id => index.relations.get(id)?.type).filter(Boolean))
+  const modes = new Set(b.relationIds.map(id => (index.relations.get(id)?.mode === 'async' ? 'async' : 'sync')))
+  return {
+    id: b.id,
+    kind: 'aggregate',
+    from: b.from,
+    to: b.to,
+    type: ([...types][0] ?? 'calls') as ViewEdge['type'],
+    relationIds: b.relationIds,
+    mode: modes.size > 1 ? 'mixed' : ([...modes][0] as ViewEdge['mode']),
+  }
+}
+
+/** 束的标签头：收成一束写「×N · k 个模块」，单根不写数（D6） */
+export const bundleHead = (b: Pick<SelectionBundle, 'collapsed' | 'count' | 'modules'>): string => (b.collapsed ? `×${b.count} · ${b.modules} 个模块` : '')
+
+/**
+ * L72（ADR-0091，高保真 D3、D4）：跨层的线（收成一束的，或只到另一层里一个模块的）专用走线——
+ *   从选中节点朝对端的一侧（对端在上走顶边、在下走底边）出，端口沿这一侧错开；
+ *   对端那一行紧挨着：竖直直达（对端是带时落在带边上与端口同一个 x；是模块时在两行之间的空隙里拐到它的 x）；
+ *   中间隔着别的行：先到本行外侧的空隙，沿父模块框内侧左沿绕过中间的行（不从别的节点下面穿过），再到对端那一行近侧的空隙、拐到对端。
+ * 同层、框外芯片、参与者的线不归这里（routeOverlay）。纯函数；走不出来（缺坐标）的不在结果里。
+ */
+export function bundleRoutes(pv: PositionedView, edges: readonly { id: string; from: string; to: string; focus: string; peer: string }[]): Map<string, EdgeRoute> {
+  const out = new Map<string, EdgeRoute>()
+  const view = pv.view
+  const lines = bandLines(view.bands ?? [])
+  const lineOf = (node: string) => {
+    const band = bandOfNode(view, node)
+    return band ? lines.findIndex(l => l.includes(band)) : -1
+  }
+  const span = (k: number) => {
+    const boxes = lines[k].map(id => pv.nodes.get(id)).filter((b): b is NonNullable<typeof b> => !!b)
+    return { top: Math.min(...boxes.map(b => b.y)), bottom: Math.max(...boxes.map(b => b.y + b.h)) }
+  }
+  const frame = pv.parentFrame
+  type Item = { id: string; f: string; p: string; reverse: boolean; side: 'top' | 'bottom'; lf: number; lp: number; xT: number }
+  const items: Item[] = []
+  for (const e of edges) {
+    const fb = pv.nodes.get(e.focus)
+    const pb = pv.nodes.get(e.peer)
+    const lf = lineOf(e.focus)
+    const lp = lineOf(e.peer)
+    if (!fb || !pb || lf < 0 || lp < 0 || lf === lp) continue
+    items.push({ id: e.id, f: e.focus, p: e.peer, reverse: e.from !== e.focus, side: lp < lf ? 'top' : 'bottom', lf, lp, xT: pb.x + pb.w / 2 })
+  }
+  // 端口：同一节点同一侧按对端的横向位置排（隔行的走左沿，排最左），间距 12
+  const groups = new Map<string, Item[]>()
+  for (const it of items) groups.set(`${it.f}\n${it.side}`, [...(groups.get(`${it.f}\n${it.side}`) ?? []), it])
+  let corridor = 0
+  for (const group of groups.values()) {
+    const fb = pv.nodes.get(group[0].f)!
+    const key = (it: Item) => (Math.abs(it.lp - it.lf) > 1 ? -1e6 : it.xT)
+    const sorted = [...group].sort((a, b) => key(a) - key(b) || (a.id < b.id ? -1 : 1))
+    const step = Math.min(12, (fb.w - 16) / Math.max(1, sorted.length))
+    sorted.forEach((it, i) => {
+      const pb = pv.nodes.get(it.p)!
+      const x0 = fb.x + fb.w / 2 + (i - (sorted.length - 1) / 2) * step
+      const up = it.side === 'top'
+      const y0 = up ? fb.y : fb.y + fb.h
+      const own = span(it.lf)
+      const yExit = up ? own.top - 10 - i * 8 : own.bottom + 10 + i * 8
+      const band = (view.bands ?? []).some(b => b.layerId === it.p)
+      const inside = x0 >= pb.x + 12 && x0 <= pb.x + pb.w - 12
+      const xT = band && inside ? x0 : band ? Math.min(Math.max(x0, pb.x + 24), pb.x + pb.w - 24) : pb.x + pb.w / 2
+      const yT = up ? pb.y + pb.h : pb.y
+      let pts: { x: number; y: number }[]
+      if (Math.abs(it.lp - it.lf) === 1)
+        pts =
+          Math.abs(xT - x0) < 0.5
+            ? [
+                { x: x0, y: y0 },
+                { x: x0, y: yT },
+              ]
+            : [
+                { x: x0, y: y0 },
+                { x: x0, y: yExit },
+                { x: xT, y: yExit },
+                { x: xT, y: yT },
+              ]
+      else {
+        const near = span(it.lp)
+        const yEnter = up ? near.bottom + 10 + i * 8 : near.top - 10 - i * 8
+        const cx = (frame ? frame.x : Math.min(...[...pv.nodes.values()].map(b => b.x)) - 20) + 8 + corridor * 8
+        corridor++
+        pts = [
+          { x: x0, y: y0 },
+          { x: x0, y: yExit },
+          { x: cx, y: yExit },
+          { x: cx, y: yEnter },
+          { x: xT, y: yEnter },
+          { x: xT, y: yT },
+        ]
+      }
+      out.set(it.id, { points: it.reverse ? [...pts].reverse() : pts })
+    })
+  }
+  return out
+}

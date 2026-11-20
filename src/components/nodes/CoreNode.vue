@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import Handles from './Handles.vue'
+import BundleCount from './BundleCount.vue'
 import DiffMark from './DiffMark.vue'
 import EditMark from '../edit/EditMark.vue'
 import StructMarks from './StructMarks.vue'
@@ -17,11 +18,13 @@ defineProps<{ data: NodeData }>()
     :class="{
       selected: data.selected,
       dim: data.dim,
+      lit: !!data.bundleLit,
       target: data.module?.status === 'target',
       [`diff-${data.change}`]: !!data.change,
     }"
   >
     <Handles />
+    <BundleCount :data="data" />
     <DiffMark :data="data" />
     <EditMark :data="data" />
     <StructMarks :data="data" />
@@ -58,6 +61,11 @@ defineProps<{ data: NodeData }>()
 .core.selected {
   border-color: var(--accent);
   outline: 2px solid var(--accent-soft);
+}
+
+.core.lit {
+  border-color: var(--accent);
+  border-width: 1.5px;
 }
 
 .core.dim {

@@ -109,7 +109,19 @@ export function moduleNodes(ctx: SceneContext, idx: ModelIndex): CanvasNode[] {
     if (n.role === 'actor') nodes.push(actorNode(ctx, idx, n, box))
     else nodes.push(...moduleNode(ctx, idx, n, box))
   }
-  return nodes
+  return ctx.bundles ? withBundleMarks(ctx, nodes) : nodes
+}
+
+/** ADR-0091（L68、L69）：收束时节点右上角的 ×n、收成一束的带里相关模块亮起（不变淡） */
+function withBundleMarks(ctx: SceneContext, nodes: CanvasNode[]): CanvasNode[] {
+  const b = ctx.bundles!
+  const counts = b.scene.nodeCounts
+  const lit = new Set([...b.of.values()].filter(x => x.collapsed || b.spread.has(x.id)).flatMap(x => x.members.map(m => m.node)))
+  return nodes.map(n => {
+    const c = counts.get(n.id)
+    if (!c && !lit.has(n.id)) return n
+    return { ...n, data: { ...n.data, ...(c ? { bundleCount: c } : {}), ...(lit.has(n.id) ? { bundleLit: true, dim: false } : {}) } }
+  })
 }
 
 /** O11：普通层次的本层计数——共用件数与折叠在「+N」里的模块数；两者都为 0 时为 null（分层总览的计数在各带上） */

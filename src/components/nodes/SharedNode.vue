@@ -2,6 +2,7 @@
 /** O9：共用件架上的共用件——紧凑一行的小块；单击选中、双击下钻，悬停或选中时画出它与使用者之间的边（O10） */
 import Handles from './Handles.vue'
 import DiffMark from './DiffMark.vue'
+import BundleCount from './BundleCount.vue'
 import StructMarks from './StructMarks.vue'
 import type { NodeData } from './types'
 
@@ -11,11 +12,12 @@ defineProps<{ data: NodeData }>()
 <template>
   <div
     class="shared-node"
-    :class="{ selected: data.selected, dim: data.dim, target: data.module?.status === 'target', [`diff-${data.change}`]: !!data.change }"
+    :class="{ selected: data.selected, dim: data.dim, lit: !!data.bundleLit, target: data.module?.status === 'target', [`diff-${data.change}`]: !!data.change }"
     :title="`${data.name}（共用件${data.module?.role === 'bus' ? '：事件总线' : ''}）`"
   >
     <Handles />
     <DiffMark :data="data" />
+    <BundleCount :data="data" />
     <StructMarks :data="data" />
     <span class="name">{{ data.name }}</span>
     <span v-if="data.childCount > 0" class="drill">⌄ {{ data.childCount }}</span>
@@ -45,6 +47,11 @@ defineProps<{ data: NodeData }>()
 
 .shared-node.selected {
   outline: 2px solid var(--accent-soft);
+}
+
+.shared-node.lit {
+  border-color: var(--accent);
+  border-width: 1.5px;
 }
 
 .shared-node.dim {

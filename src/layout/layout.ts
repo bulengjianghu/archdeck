@@ -127,5 +127,5 @@ export async function layoutView(view: LevelView, opts: LayoutOptions = {}, tier
 }
 
 // C1：画布的行；C2：依赖线另行走线
-export { ISOLATED_ROW, UNSTRATIFIED_ROW, depthRowId, isRowNode, rowsFor, type LayoutRow } from './rows'
+export { ISOLATED_ROW, UNSTRATIFIED_ROW, bandLines, depthRowId, isRowNode, rowsFor, type LayoutRow } from './rows'
 export { routeOverlay, type OverlayLink } from './overlay'
