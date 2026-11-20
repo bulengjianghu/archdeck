@@ -30,7 +30,7 @@ const runSide = computed(() => {
 const stepSide = computed(() => playing.value && (subject.value?.kind === 'step' || subject.value?.kind === 'scenario'))
 /** LY-26：二级图的正文组件（registry）与不可用原因 */
 const secondary = computed(() => (props.view === 'io' || props.view === 'matrix' ? (VIEW_COMPONENTS[props.view] ?? null) : undefined))
-const unavailable = computed(() => viewUnavailable(props.view, desk.index.value, desk.view.value))
+const unavailable = computed(() => viewUnavailable(props.view, desk.facts.ioUnavailable()))
 const key = computed(() => `${subject.value?.kind}:${'id' in (subject.value ?? {}) ? (subject.value as { id: string }).id : ''}`)
 </script>
 

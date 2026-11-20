@@ -55,7 +55,7 @@ const resident = (t: Tab) => isResident(ws.state.value, t.id)
 /** LY-26：「看」之后接「读」处一条竖分隔（原型 1、7、13 号的「输入输出 · 矩阵 │ 图解…」；草图下组「改动 · 图解 … 输入输出 · 矩阵」不画，同原型 9 号） */
 const sepBefore = (i: number) => i > 0 && sectionOf(props.group.tabs[i - 1]) === 'see' && sectionOf(props.group.tabs[i]) === 'read'
 /** 根层的输入输出置灰（原型 13 号⑦） */
-const off = (t: Tab) => (t.kind === 'view' ? viewUnavailable(t.view, desk.index.value, desk.view.value) : null)
+const off = (t: Tab) => (t.kind === 'view' ? viewUnavailable(t.view, desk.facts.ioUnavailable()) : null)
 /** 新种类的正文组件 */
 const bodyOf = computed(() => (active.value?.kind === 'doc' ? docKindView(active.value.doc)?.component : undefined))
 

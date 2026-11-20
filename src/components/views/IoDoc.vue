@@ -7,15 +7,17 @@
  */
 import { computed } from 'vue'
 import { useDesk } from '@/state/inject'
-import type { Selection } from '@/state/transition/types'
-import { ioAvailability, type IoSubject } from '@/model'
+import type { Selection } from '@/state/transition'
+import type { IoSubject } from '@/model'
 import IoRows, { type IoTarget } from './IoRows.vue'
 
 const desk = useDesk()
 
 /** 与画布的端口联动同一份投影（desk.facts.io，V21⑱） */
 const projection = computed(() => desk.facts.io(desk.selection.value as IoSubject | null))
-const unavailable = computed(() => (desk.index.value && desk.view.value ? ioAvailability(desk.index.value, desk.view.value) : null))
+const unavailable = computed(() => desk.facts.ioUnavailable())
+/** IO-5：选中端口的来去方（desk.facts.ioFocus） */
+const focus = computed(() => (desk.selection.value?.kind === 'port' ? desk.facts.ioFocus(projection.value, desk.selection.value.id) : null))
 
 const asSelection = (t: IoTarget) => t as Selection
 const onSelect = (t: IoTarget) => desk.select(asSelection(t))
@@ -31,6 +33,7 @@ const onLocate = (t: { rows: string[]; pairs: string[]; note: string }) => desk.
       :projection="projection"
       :selection="desk.selection.value"
       :hover="desk.hover.value"
+      :focus="focus"
       @select="onSelect"
       @hover="onHover"
       @locate="onLocate"

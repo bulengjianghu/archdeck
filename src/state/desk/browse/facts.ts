@@ -7,10 +7,12 @@
 import { computed, ref, type ComputedRef, type Ref, type ShallowRef } from 'vue'
 import {
   ioPortFocus,
+  ioAvailability,
   ioProjection,
   portOrder,
   type IoProjection,
   type IoSubject,
+  type IoModuleProjection,
   carriersOf,
   layerInnerCounts,
   tierOf,
@@ -837,6 +839,12 @@ export function createFacts({ state, index, view, files, sync, design, sketches,
     return p?.kind === 'module' ? (ioPortFocus(p, key)?.row.relations ?? []) : []
   }
 
+  // ── 线 E（ADR-0085，IO-5、IO-6）：输入输出给呈现层的另两样——可用性（根层置灰的原因）与选中端口的来去方；组件与 registry 只读这里 ──
+  /** IO-6：当前层次能不能看输入输出；能为 null，否则为原因（「根层不提供输入输出」）；层次未加载时 null（不置灰） */
+  const ioUnavailable = (): string | null => (index.value && view.value ? ioAvailability(index.value, view.value) : null)
+  /** IO-5：选中端口时亮的来去方（这一行与它所在的组）；投影不是端口行或这张图里没有这个端口时为 null */
+  const ioFocus = (p: IoProjection | null, key: string | null | undefined) => (p?.kind === 'module' && key ? ioPortFocus(p as IoModuleProjection, key) : null)
+
   // ── 线 H（ADR-0089，X60）：草图的行借打开时当前版本的代码事实（Q3）——设计版本页上 report 为空，这里按给定的索引另算一份，按索引缓存 ──
   const reportCache = new WeakMap<ModelIndex, GovernanceReport>()
   const reportFor = (idx: ModelIndex | null): GovernanceReport | null => {
@@ -861,6 +869,8 @@ export function createFacts({ state, index, view, files, sync, design, sketches,
     depSelection,
     io,
     portRelations,
+    ioUnavailable,
+    ioFocus,
     confirmationsFor,
     status,
     error,

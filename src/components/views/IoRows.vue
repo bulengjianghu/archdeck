@@ -5,7 +5,7 @@
  * 本地只有「哪些折叠的一方展开了」这一项界面态（点开展开，主语变了清空）。样式值取自原型 html/DrillIO.html、LayerIO.html。
  */
 import { computed, ref, watch } from 'vue'
-import { ioPortFocus, type IoGroup, type IoLayerRow, type IoParty, type IoPortRow, type IoProjection, type RelationType } from '@/model'
+import type { IoGroup, IoLayerRow, IoParty, IoPortRow, IoProjection, RelationType } from '@/model'
 
 /** 选中 / 悬停对象的形状（视图状态层 Selection 的子集） */
 export interface IoTarget {
@@ -19,6 +19,8 @@ const props = defineProps<{
   selection: IoTarget | null
   /** 统一悬停通道当前的对象（画布上的悬停也会亮到这里） */
   hover: IoTarget | null
+  /** IO-5：选中端口时这一行与它所在的组（desk.facts.ioFocus）；没有选中端口为 null */
+  focus?: { row: IoPortRow; group: IoGroup } | null
 }>()
 const emit = defineEmits<{
   select: [target: IoTarget]
@@ -49,7 +51,8 @@ const mod = computed(() => (props.projection.kind === 'module' ? props.projectio
 const lay = computed(() => (props.projection.kind === 'layer' ? props.projection : null))
 
 /** IO-5：选中的端口（这张图里有它时） */
-const focus = computed(() => (mod.value && props.selection?.kind === 'port' ? ioPortFocus(mod.value, props.selection.id) : null))
+/** IO-5：选中端口的来去方由视图状态层给（desk.facts.ioFocus），这里只呈现 */
+const focus = computed(() => (mod.value ? (props.focus ?? null) : null))
 const dimRow = (r: IoPortRow) => !!focus.value && focus.value.row.key !== r.key
 const dimGroup = (g: IoGroup) => !!focus.value && focus.value.group !== g
 const hovered = (kind: string, id: string | null | undefined) => !!id && props.hover?.kind === kind && props.hover.id === id
