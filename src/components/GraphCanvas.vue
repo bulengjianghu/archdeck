@@ -334,11 +334,33 @@ const hoverEdge = computed<string[]>(() => {
   return one ? [one] : []
 })
 const hovered = computed(() => withEdgeHover(scene.value.nodes, scene.value.edges, hoverEdge.value))
-/** LY-15a：视图区、树等别处悬停一个模块时，它在本层的节点加强调色虚线描边（peek），不移动视口 */
+/**
+ * I8 flashBand（ADR-0093 描述「在图上 ›」，第二十七轮跨线许可 2）：工作区的一次性信号 `flash = { band, seq }`，序号变了、这条带在本层画着时闪一下（约 1.2 秒）；
+ * 不改选中、不进 URL。带还没画出来（刚下钻、布局未到）时等它出现再闪，同一个序号只闪一次
+ */
+const flashing = ref<string | null>(null)
+let flashedSeq = 0
+let flashTimer: ReturnType<typeof setTimeout> | null = null
+watch(
+  () => [desk.workspace.state.value.flash, positioned.value] as const,
+  ([f, pv]) => {
+    if (!f || f.seq === flashedSeq || !pv?.nodes.has(f.band)) return
+    flashedSeq = f.seq
+    flashing.value = f.band
+    if (flashTimer) clearTimeout(flashTimer)
+    flashTimer = setTimeout(() => (flashing.value = null), 1200)
+  },
+  { immediate: true },
+)
+onBeforeUnmount(() => flashTimer && clearTimeout(flashTimer))
+
+/** LY-15a：视图区、树等别处悬停一个模块时，它在本层的节点加强调色虚线描边（peek），不移动视口；I8：闪的那条带加 band-flash */
 const nodes = computed<Node<NodeData>[]>(() => {
   const p = hoverNode.value
-  if (!p || p === ownNode.value || p.startsWith('step:')) return hovered.value.nodes
-  return hovered.value.nodes.map(n => (n.id === p ? { ...n, class: `${n.class ?? ''} peek`.trim() } : n))
+  const f = flashing.value
+  const base = !f ? hovered.value.nodes : hovered.value.nodes.map(n => (n.id === f ? { ...n, class: `${n.class ?? ''} band-flash`.trim() } : n))
+  if (!p || p === ownNode.value || p.startsWith('step:')) return base
+  return base.map(n => (n.id === p ? { ...n, class: `${n.class ?? ''} peek`.trim() } : n))
 })
 /**
  * L50：悬停说明末尾附上这个记号的图例释义（文字与图例行同一份词表，display/gloss）；在这里附、不在边组件里附——
@@ -1184,6 +1206,18 @@ const hiddenTargets = computed(() => {
 </style>
 
 <style>
+/* I8 flashBand：带闪一下（强调色光圈两次） */
+.vue-flow__node.band-flash {
+  animation: band-flash 0.6s ease-in-out 2;
+  border-radius: 10px;
+}
+@keyframes band-flash {
+  50% {
+    box-shadow: 0 0 0 6px var(--accent-soft);
+    outline: 2px solid var(--accent);
+  }
+}
+
 /* ADR-0091（L70）：悬停一束时它的成员模块描黄（同 L25 悬停的黄，不加线）；类名由画布场景的悬停叠加加在 Vue Flow 节点外层 */
 .vue-flow__node.bundle-peek {
   outline: 1.8px solid var(--hover-ink);
