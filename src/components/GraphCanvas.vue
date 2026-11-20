@@ -297,6 +297,15 @@ const scene = computed(() =>
   }),
 )
 /**
+ * 代码事实到齐（data-facts="ready"）：先算一次画布场景（它会按需取本层用到的导出清单），再看事实已读到、导出清单都已到；
+ * 没有代码事实可等（设计版本、读取失败）时也算到齐。图例与菜单的计数在这之前可能还会变，E2E 等它再读
+ */
+const factsSettled = computed(() => {
+  void scene.value
+  const st = desk.facts.status.value
+  return st === 'ready' ? desk.facts.settled.value : st !== 'loading'
+})
+/**
  * L63（审核 86 G3、Codex 第 8 条）：静息场景——同一份输入去掉选中、悬停、承载链与聚焦（事实态的束按静息过滤），预算数它实际画出的线；
  * 只随层次、三态、显示开关重算，悬停与选中不触发
  */
@@ -720,7 +729,7 @@ const hiddenTargets = computed(() => {
 </script>
 
 <template>
-  <div ref="host" class="canvas" :class="{ unrevealed: !revealed }">
+  <div ref="host" class="canvas" :class="{ unrevealed: !revealed }" :data-facts="factsSettled ? 'ready' : 'loading'">
     <VueFlow
       id="arch-desk"
       :min-zoom="0.1"

@@ -56,6 +56,14 @@ export async function waitSettled(page: Page) {
     .toBe(true)
 }
 
+/**
+ * 代码事实到齐：画布根上的 data-facts="ready"（事实已读到、按需取的导出清单都已到，GraphCanvas factsSettled）。
+ * 图例、显示菜单的计数（如「只引类型 · N 条」）在这之前还会随导出清单变——读计数前等它，不加固定等待
+ */
+export async function waitFacts(page: Page) {
+  await expect(page.locator('.canvas[data-facts="ready"]')).toHaveCount(1, { timeout: LOAD_BUDGET })
+}
+
 /** L45：把图例的开关行设成开或关（开关行是 role=switch 的按钮，aria-checked 表状态） */
 export async function setSwitch(toggle: Locator, on: boolean) {
   if ((await toggle.getAttribute('aria-checked')) !== String(on)) await toggle.click()

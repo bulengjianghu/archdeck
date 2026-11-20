@@ -4,7 +4,7 @@
  * 第一次进入收起（第二十六轮修订）、人展开后按本机记住；三问四修饰在帮助，图例关系组「?」过去；悬停线时提示末尾附图例释义；时序图图例在时序图标签
  */
 import { expect, test } from '@playwright/test'
-import { expandLegend, openDesk } from './helpers'
+import { expandLegend, openDesk, waitFacts } from './helpers'
 
 const legendOf = (page: import('@playwright/test').Page) => page.getByRole('region', { name: '图例' })
 const menuBtn = (page: import('@playwright/test').Page) => page.getByRole('button', { name: /^显示 ▾/ })
@@ -74,6 +74,8 @@ test('回放：交互关系显示方式在「显示 ▾」里，结构类开关�
 
 test('事实态（L19、L21、L45、L49）：「只引类型」档行即开关、带收起条数；只看交互使用 / 只看未解释在「显示 ▾」', async ({ page }) => {
   await openDesk(page, '/p/h5p-arch-desk?v=s')
+  // 计数随按需取的导出清单变：等代码事实到齐再读（data-facts="ready"）
+  await waitFacts(page)
   await expandLegend(page)
   const legend = legendOf(page)
   // ADR-0058：按视觉通道分节（线 / 节点 / 指标 / 叠加 / 临时可见），不再有可折叠的组
@@ -108,6 +110,7 @@ test('事实态（L19、L21、L45、L49）：「只引类型」档行即开关�
 
   // h5player 领域层有只引类型的束：单击档行画出，条数不变，再单击收起；画布角留痕随之消失 / 出现（L15、L45）
   await openDesk(page, '/p/h5player?level=domain&v=s')
+  await waitFacts(page)
   await expandLegend(page)
   const typeRow = legendOf(page).getByRole('switch', { name: '只引类型' })
   await expect(typeRow).toHaveAttribute('aria-checked', 'false')

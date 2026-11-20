@@ -120,6 +120,8 @@ export interface SourceSyncPort {
   refresh(): Promise<void>
   file(path: string): ShallowRef<Resource<SourceFile>>
   exports(path: string): ShallowRef<Resource<ExportedSymbol[]>>
+  /** 还在路上的导出清单请求数（按需取，表面与束随之重算；0 = 已取到的都到了，E2E 等它再读计数） */
+  exportsPending: ShallowRef<number>
   commit(hash: string): ShallowRef<Resource<{ hash: string; message: string }>>
 }
 
