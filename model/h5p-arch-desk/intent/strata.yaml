@@ -152,7 +152,7 @@ strata:
       admits: 它只读视图状态与模型、按一个领域给出派生数据，不改状态吗？
       abstraction: 派生按领域分组且只读；彼此之间基本没有值依赖，经协调者接线。
       mayDependOn: []
-      members: [ state.desk.browse.versions, state.desk.browse.projection, state.desk.browse.legend, state.desk.browse.facts, state.desk.browse.evolution, state.desk.browse.review, state.desk.browse.files ]
+      members: [ state.desk.browse.versions, state.desk.browse.projection, state.desk.browse.legend, state.desk.browse.facts, state.desk.browse.evolution, state.desk.browse.review, state.desk.browse.files, state.desk.browse.places ]
 
   # 编辑中的草图（3，sketch-editor2）：写入口 → 派生 / 写回
   state.desk.edit:
@@ -204,7 +204,7 @@ strata:
       asks: 怎么把事实与判定组合成报告、回答与建议？
       admits: 它只组合下面几层的结果（报告、查询、建议），不新增事实吗？
       mayDependOn: [ read, judge, facts ]
-      members: [ model.governance.report, model.governance.query, model.governance.classify ]
+      members: [ model.governance.report, model.governance.query, model.governance.classify, model.governance.contrast ]
     - id: read
       name: 读法
       order: 2

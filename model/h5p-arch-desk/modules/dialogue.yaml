@@ -145,6 +145,7 @@ relations:
     from: present.desk-view.split.dialogue
     to: state.desk.dialogue.views
     type: queries
+    interface: if.state.desk.dialogue.views
     description: '对话标签向卡片派生取：DialogueDoc 调 turnsOf / openTurns 把转录按轮分组、定哪些轮展开，HandoffCard 调 firstSentence 取「需要你做的事」的一句结论'
     purpose: '按轮分组折叠与卡头结论'
   - id: rel.dl.views-model
@@ -157,6 +158,7 @@ relations:
     from: access.model-source
     to: access.agent.process
     type: commands
+    interface: if.access.agent.process
     description: 'ModelSource 插件交给 agent 子进程：挂 POST /agent/<项目>/turn、/stop、/outcome 三个端点与 GET /agent/config（agentSettings），createAgentRunner 起子进程、startTurn 起一轮、recordOutcome 补记提议卡结果；子进程的事件经插件推送 arch-agent:event'
     purpose: '起停对话的子进程并推送输出'
   - id: rel.dl.source-service
@@ -193,6 +195,7 @@ relations:
     from: access.writer.explainer
     to: access.reader
     type: queries
+    interface: if.reader.projects
     description: '重讲落盘向描述读取取：readProject 读项目当前版本的描述文件（含题解）'
     purpose: '读描述来判别与盖依据'
   - id: rel.dl.writer-load
@@ -205,5 +208,74 @@ relations:
     from: present.desk-view
     to: state.desk.dialogue.transport
     type: commands
+    interface: if.state.desk.dialogue.transport
     description: '项目视图交给 agent 通道同步：创建 DeskState 时用 httpAgentTransport 注入对话的传输（开发服务器的 /agent 端点与 import.meta.hot 的推送）'
     purpose: '把对话的传输接到开发服务器'
+
+interfaces:
+  - id: if.state.desk.dialogue.state
+    name: "desk.dialogue"
+    owner: state.desk.dialogue.state
+    signature: |
+      mergeRecord
+      transcriptEntries
+      EMPTY_DIALOGUE
+      modeFor
+      sketchMode
+      dialogueTransition
+    semantics: 第二十六轮 S-1 补的表面：会话的值与转移对外的入口（名字取自代码里的导出），输入输出按它把调用归到这个子模块。
+  - id: if.state.desk.dialogue.anchor
+    name: "anchorOf"
+    owner: state.desk.dialogue.anchor
+    signature: |
+      sameAnchor
+      anchorOf
+      anchorText
+    semantics: 第二十六轮 S-1 补的表面：锚点对外的入口（名字取自代码里的导出），输入输出按它把调用归到这个子模块。
+  - id: if.state.desk.dialogue.ports
+    name: "isUnreachable"
+    owner: state.desk.dialogue.ports
+    signature: |
+      AGENT_UNREACHABLE
+      isUnreachable
+      unreachableDetail
+      NO_AGENT
+    semantics: 第二十六轮 S-1 补的表面：对外端口对外的入口（名字取自代码里的导出），输入输出按它把调用归到这个子模块。
+  - id: if.state.desk.dialogue.views
+    name: "turnsOf"
+    owner: state.desk.dialogue.views
+    signature: |
+      citeViews
+      checkDiagrams
+      digestOf
+      firstSentence
+      questionOf
+      recentRounds
+      turnResult
+      turnsOf
+      openTurns
+    semantics: 第二十六轮 S-1 补的表面：卡片派生对外的入口（名字取自代码里的导出），输入输出按它把调用归到这个子模块。
+  - id: if.state.desk.dialogue.transport
+    name: "httpAgentTransport"
+    owner: state.desk.dialogue.transport
+    signature: |
+      AGENT_EVENT
+      httpAgentTransport
+    semantics: 第二十六轮 S-1 补的表面：agent 通道同步对外的入口（名字取自代码里的导出），输入输出按它把调用归到这个子模块。
+  - id: if.access.agent.process
+    name: "createAgentRunner"
+    owner: access.agent.process
+    signature: |
+      profileArgs
+      DEFAULT_TIMEOUT_MS
+      claudeArgs
+      agentConfigFromEnv
+      agentSettings
+      safeEnv
+      claudeLines
+      createAgentRunner
+      AGENT_EVENT
+      recentOf
+      TurnInvalid
+      IMAGE_LIMIT
+    semantics: 第二十六轮 S-1 补的表面：agent 子进程对外的入口（名字取自代码里的导出），输入输出按它把调用归到这个子模块。

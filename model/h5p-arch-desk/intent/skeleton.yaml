@@ -40,17 +40,17 @@ sketch:
           responsibility: 信息条三区（身份 / 动作 / 对比）；草图下一条挂载点面包屑，也是升级的落点；保存并交给 AI（SK-20）。
           docRefs: [ docs/adr/0002-design-versions.md ]
         - id: present.sketch
-          name: 草图画布
+          name: 草图编辑
           kind: subsystem
-          responsibility: 独立于模型画布的草图编辑画布：一张草图一个挂载点一个层次，自由布局、直线边、引用节点，合并 / 拆分 / 降级 / 升级手势与下钻；只发编辑操作（SK-15、SK-16）。
+          responsibility: 草图不另有画布：打开草图就是浏览的画布（同一套行与带、线、折叠、框外芯片），这里只多一层编辑——拖动换带（只在声明了分层的非根层）、改动的晕与徽标、右键菜单与新建 / 加关系 / 合并 / 拆分的对话框；位置由引擎算、不归人，只发编辑操作（X56、X57，ADR-0089）。
         - id: present.scenarios
           name: 场景列表
           kind: subsystem
           responsibility: 列出项目的场景（D-1）：默认只列与当前层次相关的（有帧端点落在当前父模块子树内，规则 R4a），可切到全部，可按发起者（外部参与者）筛选；显示名称、触发者、消息数；选定即进入运行视角（不改层次，规则 R5）。
         - id: present.perspective
-          name: 视角切换
+          name: 线的三态与场景入口
           kind: subsystem
-          responsibility: 顶部显式展示当前视角「结构 ｜ 运行：<场景名>」（V1）：结构视角下点「运行」弹出场景列表；运行视角下可换场景或「退出场景」回到结构视角（保留层次与选中）。
+          responsibility: 画布页头的三态控件「线：主张 ｜ 对照 · N 处 ｜ 事实」（V17，取代「结构 ｜ 交互」视角与事实叠加开关）、场景胶囊（「场景 ▾」下拉场景列表，回放中「场景名 ✕」退出场景）与对照态的页头计数和逐处导航；三态与场景由视图状态推出，这里只显示并发出切换意图（ADR-0080、ADR-0083、ADR-0087）。
         - id: present.sequence
           name: 时序图
           kind: subsystem
@@ -78,12 +78,12 @@ sketch:
           name: 画布
           kind: subsystem
           role: core
-          responsibility: 把带坐标的视图画成节点和边；处理平移、缩放、单击、双击、悬停；聚焦时只显示相关的边、其余变淡；运行视角下结构图作为舞台：默认只显示参与本场景的节点与走过的边，不参与的节点与静态边按显示方式隐藏 / 淡显 / 全显，布局不变（V5、V8），「在画布上显示」的对象的静态边照常（V9）；叠加回放；选中步骤时其余走过的边变灰（D-3、R15）；右下角浮动的「显示」面板（显示设置与图例）。 分层总览中单击带内「+N」临时展开该层全部模块（O6）；容器宽度交给协调者换算成带内列数（O7）。
+          responsibility: 把带坐标的视图画成节点和边；处理平移、缩放、单击、双击、悬停；页头三态（主张 / 对照 / 事实）只换线、节点不动；聚焦时只显示相关的边、其余变淡；回放时画布作为舞台：默认只显示参与本场景的节点与走过的边，不参与的节点与静态边按显示方式隐藏 / 淡显 / 全显，布局不变（V5、V8），「在画布上显示」的对象的静态边照常（V9）；叠加回放；选中步骤时其余走过的边变灰（D-3、R15）；图例在画布右上角，「显示 ▾」在画布页头。 分层总览中单击带内「+N」临时展开该层全部模块（O6）；容器宽度交给协调者换算成带内列数（O7）。
         - id: present.panel
           name: 属性面板
           kind: subsystem
           role: core
-          responsibility: 显示**选中**（唯一的主语，ADR-0012）的对象：结构视角下为选中的对象，无选中时为当前父模块；运行视角下选中步骤时为步骤（作用、输入、输出在前），选中场景时为场景概览，选中模块 / 关系 / 边 / 参与者时先回答「在这次流程中做了什么」，结构信息折叠在下方，可在画布上显示（V9）。对象种类：系统（设计版本另含设计说明与变更清单）、模块、关系、聚合边、外部参与者、场景、步骤；设计版本中标出新增 / 修改与设计说明。 信息顺序（§4.3）：模块为职责 → 对外接口 → 子模块 → 出入边 → 架构治理 → 源代码，实现原理、核心数据结构、代码与文档引用默认折叠；根层为健康度 → 分层 → 简介 → 生成来源与规模 → 治理明细。人拥有的文件的追加写入在这里发起（WriteForm：加例外、加入忽略、记录评审意见，B1–B4）。
+          responsibility: 显示**选中**（唯一的主语，ADR-0012）的对象：浏览时为选中的对象（含束、端口），无选中时为当前父模块；回放中选中步骤时为步骤（作用、输入、输出在前），选中场景时为场景概览，选中模块 / 关系 / 边 / 参与者时先回答「在这次流程中做了什么」，结构信息折叠在下方，可在画布上显示（V9）。对象种类：系统（设计版本另含设计说明与变更清单）、模块、关系、聚合边、外部参与者、场景、步骤；设计版本中标出新增 / 修改与设计说明。 信息顺序（§4.3）：模块为职责 → 对外接口 → 子模块 → 出入边 → 架构治理 → 源代码，实现原理、核心数据结构、代码与文档引用默认折叠；根层为健康度 → 分层 → 简介 → 生成来源与规模 → 治理明细。人拥有的文件的追加写入在这里发起（WriteForm：加例外、加入忽略、记录评审意见，B1–B4）。
           codeRefs: [ src/components/panel/** ]
         - id: present.nav
           name: 导航
@@ -106,7 +106,7 @@ sketch:
       name: 视图状态层
       kind: subsystem
       abstraction: 关于**一次浏览会话**的规则与协调：「现在看哪里、选中了什么、走到哪一步、怎么摆」。视图状态是一个值，会话规则是纯函数，一个协调者负责持有、派生与和外界同步；关于被描述系统的问题一律问模型层
-      responsibility: 会话规则（视图状态转移，纯函数）决定视角、选中与进度的关系、浏览器历史与 URL；DeskState 持有视图状态、派生要画的数据、经同步适配器与路由 / 描述文件 / 布局保持一致；Layout 把层次视图与时序模型排成坐标与走线。
+      responsibility: 会话规则（视图状态转移，纯函数）决定三态、选中与进度的关系、浏览器历史与 URL；DeskState 持有视图状态、派生要画的数据、经同步适配器与路由 / 描述文件 / 布局保持一致；Layout 把层次视图与时序模型排成坐标与走线。
       includes: [ 视图状态与会话规则, URL 编解码, 协调与同步适配器, 布局与缓存 ]
       excludes: [ DOM 渲染, 关于被描述系统的知识（投影、最近祖先、本层下一步等，属于模型层）, 文件读取 ]
       children:
@@ -119,7 +119,7 @@ sketch:
           name: 状态规则
           kind: subsystem
           role: core
-          responsibility: 会话规则的纯函数：给定视图状态、动作与上下文，算出下一个视图状态及是否进浏览器历史。管视角与选中（V）、选中与进度（播放头）、悬停的关系、开关、浏览器历史与 URL 编解码；凡是关于被描述系统的问题（最近存在 / 可见的祖先、本层的下一步、到达某帧需要的分支选择、谁参与了哪一步）都调用模型层的架构查询，自己不实现。不依赖 Vue、路由、计时器。
+          responsibility: 会话规则的纯函数：给定视图状态、动作与上下文，算出下一个视图状态及是否进浏览器历史。管三态与选中（V）、选中与进度（播放头）、统一悬停与联动映射、开关、浏览器历史与 URL 编解码；凡是关于被描述系统的问题（最近存在 / 可见的祖先、本层的下一步、到达某帧需要的分支选择、谁参与了哪一步）都调用模型层的架构查询，自己不实现。不依赖 Vue、路由、计时器。
           principle: |
             - **一个事实一个值**：层次、选中、开关、场景、进度、已选分支互相约束，是同一个视图状态（ds.ViewState），不拆成多个有状态模块。
             - **一个主语**：选中是唯一且排他的主语，含步骤与场景；进度只是内部的「走到哪一步」，选中的步骤就是进度所在的一步（ADR-0012）；回放只由用户驱动，状态里没有「播放中」（ADR-0006）。
@@ -129,7 +129,7 @@ sketch:
           name: Layout
           kind: subsystem
           role: core
-          responsibility: 给层次视图算坐标与边的走线：分层总览按层序分带规则排布（带内列数按画布宽度换算，O7），普通层次用 elkjs；框外的角色按方位摆放（A7、L4），交叉处画跳线（L11）；给时序模型算泳道与步骤坐标；舞台叠加与舞台显示；画布场景（节点与边的数据、显隐、变淡、回放态，ADR-0013）；结果按视图内容缓存。
+          responsibility: 给层次视图算坐标与边的走线：分层总览按层序分带规则排布（带内列数按画布宽度换算，O7），普通层次用行引擎（行 = 依赖深度，带内次序 = 声明顺序，ADR-0081）；依赖线在排好的节点上另行走线；框外芯片按层序方位摆放（A7、L58），交叉处画跳线（L11）；给时序模型算泳道与步骤坐标；舞台叠加与舞台显示；画布场景（节点与边的数据、显隐、变淡、回放态，ADR-0013）；结果按视图内容缓存。
           codeRefs: [ src/layout/** ]
           docRefs: [ docs/02-tech-selection.md ]
     - id: access
@@ -379,6 +379,7 @@ sketch:
       from: present.project-list
       to: access.model-source
       type: queries
+      interface: if.source.endpoints
     - id: rel.ad.list-changed
       from: access.model-source
       to: present.project-list
@@ -387,6 +388,7 @@ sketch:
       from: present.desk-view
       to: access.model-source
       type: queries
+      interface: if.source.endpoints
     - id: rel.ad.desk-changed
       from: access.model-source
       to: present.desk-view
@@ -399,10 +401,12 @@ sketch:
       from: access.model-source
       to: access.reader
       type: queries
+      interface: if.reader.projects
     - id: rel.ad.lint-reader
       from: access.lint
       to: access.reader
       type: queries
+      interface: if.reader.projects
     - id: rel.ad.reader-types
       from: access.reader
       to: model.types
@@ -451,6 +455,7 @@ sketch:
       from: access.agent
       to: access.reader
       type: queries
+      interface: if.reader.projects
     - id: rel.gv.agent-source
       from: access.agent
       to: access.source
@@ -519,6 +524,7 @@ sketch:
       from: access.governance-store
       to: access.reader
       type: queries
+      interface: if.reader.projects
     - id: rel.gv.evolution-types
       from: model.evolution
       to: model.types
@@ -555,6 +561,7 @@ sketch:
       from: access.history
       to: access.reader
       type: queries
+      interface: if.reader.projects
     - id: rel.gv.history-evolution
       from: access.history
       to: model.evolution
@@ -620,6 +627,7 @@ sketch:
       from: access.source
       to: access.reader
       type: queries
+      interface: if.reader.projects
     - id: rel.version-sketch
       from: present.version
       to: present.sketch

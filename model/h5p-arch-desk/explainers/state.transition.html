@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN">
   <head>
-    <meta name="arch-basis" content="v1 2b8e30ad611b1c1c rel:rel.ed.edit-navigation=fb2ca7dd rel:rel.gv.url-mode=aeebf769 rel:rel.p2.url-navigation=788e0f07 state.transition#abstraction=1b8fb54d state.transition#children=e07284a6 state.transition#invariants=df23229d state.transition#responsibility=14855441 state.transition#summary=a0d36f13 state.transition.edit#summary=9911dcf0 state.transition.mode#summary=16d0566a state.transition.navigation#summary=a37973ba state.transition.playback#summary=69730b70 state.transition.selection#summary=c9cc5c4f state.transition.session#invariants=c1686788 state.transition.session#summary=335daff2 state.transition.url#summary=980dd767">
+    <meta name="arch-basis" content="v1 5c6ffb135b08e067 rel:rel.ed.edit-navigation=fb2ca7dd rel:rel.gv.url-mode=aeebf769 rel:rel.p2.url-navigation=788e0f07 rel:rel.r26.nav-targets=b6ffa0b9 rel:rel.r26.selection-targets=d2a658d7 rel:rel.r26.url-targets=49090472 state.transition#abstraction=1b8fb54d state.transition#children=166d8c92 state.transition#invariants=df23229d state.transition#responsibility=7caa6b00 state.transition#summary=a0d36f13 state.transition.edit#summary=9911dcf0 state.transition.mode#summary=40f58e0e state.transition.navigation#summary=a37973ba state.transition.playback#summary=69730b70 state.transition.selection#summary=c9cc5c4f state.transition.session#invariants=c1686788 state.transition.session#summary=335daff2 state.transition.targets#summary=40be5d4a state.transition.url#summary=980dd767">
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>视图状态转移 · 规则机器</title>
@@ -30,7 +30,7 @@ svg [data-arch]:hover rect,svg [data-arch]:focus-visible rect{stroke-width:2.6}
     <figure>
       <svg viewBox="0 0 480 198" role="img" aria-label="规则机器三进三出：当前状态、动作、上下文进，新状态、是否进历史、被清掉的选中出">
         <defs><marker id="a11P" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--accent)"/></marker><marker id="a11S" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--warn)"/></marker><marker id="a11A" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--ok)"/></marker><marker id="a11M" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--hot)"/></marker><marker id="a11g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--text-2)"/></marker><marker id="a11l" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--line)"/></marker></defs>
-        <rect x="6" y="8" width="130" height="46" rx="8" fill="var(--warn-soft)" stroke="var(--warn)"/><text x="71.0" y="28.1" font-size="12.5" text-anchor="middle">当前状态</text><text x="71.0" y="42.6" font-size="10.5" text-anchor="middle" class="muted">层次 · 选中 · 进度</text>
+        <rect x="6" y="8" width="130" height="46" rx="8" fill="var(--warn-soft)" stroke="var(--warn)"/><text x="71.0" y="28.1" font-size="12.5" text-anchor="middle">当前状态</text><text x="71.0" y="42.6" font-size="10.5" text-anchor="middle" class="muted">层次·三态·选中·进度</text>
         <path d="M136,31 C156,31 156,94 170,94" stroke="var(--text-2)" stroke-width="1.8" fill="none" marker-end="url(#a11g)"/>
         <rect x="6" y="70" width="130" height="46" rx="8" fill="var(--accent-soft)" stroke="var(--accent)"/><text x="71.0" y="90.1" font-size="12.5" text-anchor="middle">动作</text><text x="71.0" y="104.6" font-size="10.5" text-anchor="middle" class="muted">点了一下 · 按了键</text>
         <path d="M136,93 C156,93 156,94 170,94" stroke="var(--text-2)" stroke-width="1.8" fill="none" marker-end="url(#a11g)"/>
@@ -47,16 +47,16 @@ svg [data-arch]:hover rect,svg [data-arch]:focus-visible rect{stroke-width:2.6}
       <figcaption>规则需要「这一层有谁」时，去问上下文里的模型层投影，自己不存系统知识。同样的输入永远同样的输出，所以不用启动浏览器就能逐条验证。</figcaption>
     </figure>
 
-    <h2>六个工位，一个值</h2>
+    <h2>七个工位，一个值</h2>
     <figure>
-      <svg viewBox="0 0 480 270" role="img" aria-label="六个工位改同一个视图状态：导航、视角模式、视角与选中、回放、编辑、URL 编解码">
+      <svg viewBox="0 0 480 270" role="img" aria-label="七个工位改同一个视图状态：导航、三态与选中映射、视角与选中、回放、编辑、URL 编解码、联动映射">
         <defs><marker id="a12P" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--accent)"/></marker><marker id="a12S" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--warn)"/></marker><marker id="a12A" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--ok)"/></marker><marker id="a12M" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--hot)"/></marker><marker id="a12g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--text-2)"/></marker><marker id="a12l" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--line)"/></marker></defs>
-        <rect x="150" y="108" width="180" height="54" rx="8" fill="var(--warn-soft)" stroke="var(--warn)"/><text x="240.0" y="132.5" font-size="13.5" text-anchor="middle" font-weight="600">一个视图状态</text><text x="240.0" y="147.0" font-size="10.5" text-anchor="middle" class="muted">六个工位改同一个值</text>
+        <rect x="150" y="108" width="180" height="54" rx="8" fill="var(--warn-soft)" stroke="var(--warn)"/><text x="240.0" y="132.5" font-size="13.5" text-anchor="middle" font-weight="600">一个视图状态</text><text x="240.0" y="147.0" font-size="10.5" text-anchor="middle" class="muted">七个工位改同一个值</text>
         <g data-arch="state.transition.navigation"><rect x="4" y="8" width="136" height="50" rx="8" fill="var(--warn-soft)" stroke="var(--warn)"/><text x="72.0" y="29.9" font-size="12" text-anchor="middle">导航规则</text><text x="72.0" y="44.5" font-size="10.5" text-anchor="middle" class="muted">下钻 · 跳转 · 返回</text></g>
         <path d="M140,33 C152,33 150,135 148,135" stroke="var(--warn)" stroke-width="1.4" fill="none" marker-end="url(#a12S)"/>
-        <g data-arch="state.transition.mode"><rect x="4" y="110" width="136" height="50" rx="8" fill="var(--warn-soft)" stroke="var(--warn)"/><text x="72.0" y="131.9" font-size="12" text-anchor="middle">视角模式与选中映射</text><text x="72.0" y="146.4" font-size="10.5" text-anchor="middle" class="muted">结构 ⇄ 交互</text></g>
+        <g data-arch="state.transition.mode"><rect x="4" y="110" width="136" height="50" rx="8" fill="var(--warn-soft)" stroke="var(--warn)"/><text x="72.0" y="131.9" font-size="12" text-anchor="middle">三态与选中映射</text><text x="72.0" y="146.4" font-size="10.5" text-anchor="middle" class="muted">主张 · 对照 · 事实</text></g>
         <path d="M140,135 C152,135 150,135 148,135" stroke="var(--warn)" stroke-width="1.4" fill="none" marker-end="url(#a12S)"/>
-        <g data-arch="state.transition.selection"><rect x="4" y="212" width="136" height="50" rx="8" fill="var(--warn-soft)" stroke="var(--warn)"/><text x="72.0" y="233.9" font-size="12" text-anchor="middle">视角与选中规则</text><text x="72.0" y="248.4" font-size="10.5" text-anchor="middle" class="muted">唯一选中 · 突出</text></g>
+        <g data-arch="state.transition.selection"><rect x="4" y="212" width="136" height="50" rx="8" fill="var(--warn-soft)" stroke="var(--warn)"/><text x="72.0" y="233.9" font-size="12" text-anchor="middle">主语与选中规则</text><text x="72.0" y="248.4" font-size="10.5" text-anchor="middle" class="muted">唯一选中 · 突出</text></g>
         <path d="M140,237 C152,237 150,135 148,135" stroke="var(--warn)" stroke-width="1.4" fill="none" marker-end="url(#a12S)"/>
         <g data-arch="state.transition.playback"><rect x="340" y="8" width="136" height="50" rx="8" fill="var(--warn-soft)" stroke="var(--warn)"/><text x="408.0" y="29.9" font-size="12" text-anchor="middle">回放规则</text><text x="408.0" y="44.5" font-size="10.5" text-anchor="middle" class="muted">开场景 · 单步 · 分支</text></g>
         <path d="M340,33 C328,33 330,135 332,135" stroke="var(--warn)" stroke-width="1.4" fill="none" marker-end="url(#a12S)"/>
@@ -64,8 +64,10 @@ svg [data-arch]:hover rect,svg [data-arch]:focus-visible rect{stroke-width:2.6}
         <path d="M340,135 C328,135 330,135 332,135" stroke="var(--warn)" stroke-width="1.4" fill="none" marker-end="url(#a12S)"/>
         <g data-arch="state.transition.url"><rect x="340" y="212" width="136" height="50" rx="8" fill="var(--warn-soft)" stroke="var(--warn)"/><text x="408.0" y="233.9" font-size="12" text-anchor="middle">URL 编解码</text><text x="408.0" y="248.4" font-size="10.5" text-anchor="middle" class="muted">状态 ⇄ 地址</text></g>
         <path d="M340,237 C328,237 330,135 332,135" stroke="var(--warn)" stroke-width="1.4" fill="none" marker-end="url(#a12S)"/>
+        <g data-arch="state.transition.targets"><rect x="172" y="212" width="136" height="50" rx="8" fill="var(--warn-soft)" stroke="var(--warn)"/><text x="240.0" y="233.9" font-size="12" text-anchor="middle">联动映射</text><text x="240.0" y="248.4" font-size="10.5" text-anchor="middle" class="muted">画布 ⇄ 二级图同亮</text></g>
+        <path d="M240,212 L240,166" stroke="var(--warn)" stroke-width="1.4" fill="none" marker-end="url(#a12S)"/>
       </svg>
-      <figcaption>每个工位只回答一类变化，但改的都是同一个值——互相约束的东西不拆成几面旗子。比如打开场景就切到交互视角，这件事只在一处规则里说。</figcaption>
+      <figcaption>每个工位只回答一类变化，但改的都是同一个值——互相约束的东西不拆成几面旗子。比如切到对照或事实只换线、不退出场景，这件事只在一处规则里说；一个对象在画布和二级图上各该亮什么，也只由联动映射算一份。</figcaption>
     </figure>
 
     <h2>一个主语</h2>

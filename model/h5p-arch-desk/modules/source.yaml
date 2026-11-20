@@ -91,22 +91,22 @@ modules:
 
 relations:
   # 呈现层
-  - {id: rel.p7.files-read, from: present.nav-tree.files, to: state.desk.browse.files, type: queries, payload: [ds.SourceOwnership, ds.Selection], description: 文件树向源码派生（desk.files）取：目录树、归属标记、选中模块的文件、选中文件, purpose: 取目录树、归属标记与选中状态 }
+  - {id: rel.p7.files-read, from: present.nav-tree.files, to: state.desk.browse.files, type: queries, interface: if.state.desk.browse.files, payload: [ds.SourceOwnership, ds.Selection], description: 文件树向源码派生（desk.files）取：目录树、归属标记、选中模块的文件、选中文件, purpose: 取目录树、归属标记与选中状态 }
   - {id: rel.p7.files-act, from: present.nav-tree.files, to: state.desk.browse.actions, type: commands, interface: if.desk.actions, description: 文件树交给 dispatch 与操作：单击文件 → selectFile；刷新 → refreshSource, purpose: 单击文件选中它，刷新源码清单 }
   - { id: rel.p7.split-source, from: present.desk-view.split, to: present.source, type: commands, description: 视图区交给源代码预览：在源代码标签的内容区渲染源码视图（带目标行时滚到该行）, purpose: 在源代码标签里预览文件 }
-  - {id: rel.p7.source-read, from: present.source, to: state.desk.browse.files, type: queries, payload: [ds.SourceOwnership], description: 源代码预览向源码派生（desk.files）取：预览文件的归属模块与状态, purpose: 标出预览文件的归属与状态 }
+  - {id: rel.p7.source-read, from: present.source, to: state.desk.browse.files, type: queries, interface: if.state.desk.browse.files, payload: [ds.SourceOwnership], description: 源代码预览向源码派生（desk.files）取：预览文件的归属模块与状态, purpose: 标出预览文件的归属与状态 }
   - {id: rel.p7.source-file, from: present.source, to: state.desk.source-sync, type: queries, mode: async, interface: if.desk.actions, payload: [ds.SourcePayload], description: 源代码预览向源码同步取：sourceFile(path) 按需取文件内容, purpose: 按需取文件内容来显示 }
   - { id: rel.p7.panel-file, from: present.panel.dispatch, to: present.panel.file, type: commands, description: 面板分派交给文件面板：选中文件时面板分派渲染文件面板, purpose: 选中文件时显示文件面板 }
   - {id: rel.p7.module-source, from: present.panel.module, to: present.panel.module-source, type: commands, description: 模块面板交给模块的源代码：渲染 ModuleSource, purpose: 在模块面板列出源代码一节 }
   - { id: rel.p7.file-exports, from: present.panel.file, to: present.panel.module-source, type: commands, description: 文件面板交给模块的源代码：渲染导出分组列表（ExportSection）, purpose: 列出文件的导出分组 }
-  - {id: rel.p7.file-read, from: present.panel.file, to: state.desk.browse.files, type: queries, payload: [ds.SourceOwnership, ds.FileNodes], description: 文件面板向源码派生（desk.files）取结果, purpose: 取文件的归属、投影与导出 }
+  - {id: rel.p7.file-read, from: present.panel.file, to: state.desk.browse.files, type: queries, interface: if.state.desk.browse.files, payload: [ds.SourceOwnership, ds.FileNodes], description: 文件面板向源码派生（desk.files）取结果, purpose: 取文件的归属、投影与导出 }
   - {id: rel.p7.file-act, from: present.panel.file, to: state.desk.browse.actions, type: commands, interface: if.desk.actions, description: 文件面板交给 dispatch 与操作：归属模块 → revealModule, purpose: 跳到文件的归属模块 }
   - {id: rel.p7.file-preview, from: present.panel.file, to: present.desk-view, type: commands, via: 'channel:inject', description: 文件面板交给项目视图：「预览源码」调用项目视图注入的 openPreview，在视图区打开源代码预览这个资料标签（G15）, purpose: 在视图区重新打开源码预览 }
-  - {id: rel.p7.modsrc-read, from: present.panel.module-source, to: state.desk.browse.files, type: queries, payload: [ds.ModuleEntry, ds.ExportedSymbol], description: 模块的源代码向源码派生（desk.files）取：模块的文件、入口、导出对应, purpose: 取模块的文件、入口与导出对应 }
+  - {id: rel.p7.modsrc-read, from: present.panel.module-source, to: state.desk.browse.files, type: queries, interface: if.state.desk.browse.files, payload: [ds.ModuleEntry, ds.ExportedSymbol], description: 模块的源代码向源码派生（desk.files）取：模块的文件、入口、导出对应, purpose: 取模块的文件、入口与导出对应 }
   - {id: rel.p7.modsrc-act, from: present.panel.module-source, to: state.desk.browse.actions, type: commands, interface: if.desk.actions, description: 模块的源代码交给 dispatch 与操作：单击文件 → selectFile, purpose: 单击文件选中它 }
   - { id: rel.p7.modsrc-content, from: present.panel.module-source, to: present.panel.content, type: commands, description: 模块的源代码交给内容组件：模块源码节渲染签名代码块与接口折叠项（CodeBlock、InterfaceItem）, purpose: 用共用代码块排出签名与接口 }
-  - {id: rel.p7.flow-file, from: present.canvas.flow, to: state.desk.browse.files, type: queries, payload: [ds.FileNodes], description: 视图转换与交互向源码派生（desk.files）取：选中文件时高亮其归属模块在本层的投影节点, purpose: 高亮选中文件的归属节点 }
-  - {id: rel.p7.modtree-file, from: present.nav-tree.modules, to: state.desk.browse.files, type: queries, description: 模块树向源码派生（desk.files）取：选中文件时展开并标出归属模块, purpose: 展开并标出选中文件的归属模块 }
+  - {id: rel.p7.flow-file, from: present.canvas.flow, to: state.desk.browse.files, type: queries, interface: if.state.desk.browse.files, payload: [ds.FileNodes], description: 视图转换与交互向源码派生（desk.files）取：选中文件时高亮其归属模块在本层的投影节点, purpose: 高亮选中文件的归属节点 }
+  - {id: rel.p7.modtree-file, from: present.nav-tree.modules, to: state.desk.browse.files, type: queries, interface: if.state.desk.browse.files, description: 模块树向源码派生（desk.files）取：选中文件时展开并标出归属模块, purpose: 展开并标出选中文件的归属模块 }
 
   # 视图状态层
   - id: rel.p7.desk-source-fetch
@@ -119,9 +119,9 @@ relations:
     purpose: 取源码清单、文件与导出
     payload: [ds.SourcePayload, ds.ExportedSymbol]
     description: 项目视图向 ModelSource 插件取：创建的 httpSourceFetcher：GET source/<项目>.json、file.json、exports.json（清单 404 为 error），注入给源码同步
-  - { id: rel.p7.desk-source-inject, from: present.desk-view, to: state.desk.source-sync, type: commands, description: 项目视图交给源码同步：调用 createDeskState 建会话时注入 SourceFetcher, purpose: 让会话能经 HTTP 取源码 }
+  - { id: rel.p7.desk-source-inject, from: present.desk-view, to: state.desk.source-sync, type: commands, interface: if.state.desk.source-sync, description: 项目视图交给源码同步：调用 createDeskState 建会话时注入 SourceFetcher, purpose: 让会话能经 HTTP 取源码 }
   - {id: rel.p7.files-ownership, from: state.desk.browse.files, to: model.source.ownership, type: queries, interface: if.model.assignFiles, payload: [ds.SourceOwnership], description: 源码派生（desk.files）向归属与入口取：归属、目录树、模块的文件与入口、选中文件的投影、归属警告（只对当前版本）, purpose: 算归属、目录树、入口与归属警告 }
-  - {id: rel.p7.loading-source, from: state.desk.loading, to: state.desk.source-sync, type: commands, description: 模型源同步交给源码同步：描述重新加载后重新取源码清单, purpose: 描述重载后重新取源码清单 }
+  - {id: rel.p7.loading-source, from: state.desk.loading, to: state.desk.source-sync, type: commands, interface: if.state.desk.source-sync, description: 模型源同步交给源码同步：描述重新加载后重新取源码清单, purpose: 描述重载后重新取源码清单 }
 
   # 接入层
   - {id: rel.p7.plugin-source, from: access.model-source, to: access.source, type: queries, interface: if.source.readSourceTree, payload: [ds.SourcePayload, ds.ExportedSymbol], description: ModelSource 插件向源码读取取：源码端点委托源码读取, purpose: 把源码端点委托给源码读取 }
@@ -144,6 +144,33 @@ relations:
   - { id: rel.p7.file-preview-key, from: present.panel.file, to: present.shared, type: queries, description: 文件面板向呈现共用件取：调用 useOpenPreview 取项目视图注入的「以资料标签预览」, purpose: 取资料标签预览的入口 }
 
 interfaces:
+  - id: if.state.desk.browse.files
+    name: "desk.files"
+    owner: state.desk.browse.files
+    signature: |
+      createFiles
+    semantics: 第二十六轮 S-1 补的表面：源码派生（desk.files）对外的入口（名字取自代码里的导出），输入输出按它把调用归到这个子模块。
+  - id: if.state.desk.source-sync
+    name: "createSourceSync"
+    owner: state.desk.source-sync
+    signature: |
+      NO_SOURCE
+      createSourceSync
+    semantics: 第二十六轮 S-1 补的表面：源码同步对外的入口（名字取自代码里的导出），输入输出按它把调用归到这个子模块。
+  - id: if.present.panel.file
+    name: "FilePanel"
+    owner: present.panel.file
+    signature: |
+      FilePanel
+    semantics: 第二十六轮 S-1 补的表面：文件面板对外的入口（名字取自代码里的导出），输入输出按它把调用归到这个子模块。
+  - id: if.present.panel.module-source
+    name: "ModuleSource"
+    owner: present.panel.module-source
+    signature: |
+      ModuleSource
+      ExportSection
+      ExportItem
+    semantics: 第二十六轮 S-1 补的表面：模块的源代码对外的入口（名字取自代码里的导出），输入输出按它把调用归到这个子模块。
   - id: if.source.readSourceTree
     name: readSourceTree
     owner: access.source

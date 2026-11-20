@@ -95,6 +95,7 @@ relations:
     from: state.desk.edit
     to: state.layout.runner
     type: queries
+    interface: if.layout.layoutView
     description: '编辑中的草图按挂载点向布局入口要模型画布那一层的布局（layoutView），作新建草图的起点（DL-30）'
     purpose: '借模型画布的位置作草图起点'
   # ── 呈现层 ──
@@ -110,15 +111,3 @@ relations:
     type: commands
     description: '任务单待做项旁就地「认可偏差（写理由）」复用属性面板的写入小表单（WriteForm），提交经 desk.write.accept 写进 design.yaml 的 accepted（LY-23）'
     purpose: '认可偏差与设计面板「草图核验」同一个表单、同一个写端点'
-  - id: rel.ch.canvas-props
-    from: present.sketch.canvas
-    to: present.shared
-    type: queries
-    description: '草图画布的右键「编辑字段…」经共用件 openProps 请项目视图按需展开选中面板（DL-20）'
-    purpose: '按需展开选中面板'
-  - id: rel.ch.edge-path
-    from: present.sketch.elements
-    to: present.canvas.edges
-    type: queries
-    description: '草图的边用边组件的 roundedPolyline 把正交折线画成带圆角的路径，与模型画布同一种线（DL-29）'
-    purpose: '与模型画布同一种折线'
