@@ -67,7 +67,7 @@ governanceReport(index, own, tree, deps, baseline)      模型层：纯函数
 | `undescribedDeps(index, moduleDeps, implementers)` | 未解释的交互：有调用类的交互使用（文件依赖的 `invokes`，种类含 `call` 或没记种类）、且没有交互关系（四类，迁移期含未分类）覆盖的模块依赖（端点相同或互为祖先后代、方向一致，`notifies`、`streams` 不论方向）；只引类型（含枚举）的、纯值读取（只有 `uses` 没有 `invokes`）的、只有继承或只有组装使用的（子类 / 组装事实承载）、依赖方是被依赖方子树内某端口的实现者的（K5c）不算；info | K7 |
 | `unclassifiedRelations(index)` · `isCoreBetween(index, r)` · `coresOf(index, id)` | 描述查询：未分类关系与其中「核心之间」的——两端各自是核心或在核心子树内、且不在同一核心子树内（T0 裁决 12）；`lint:model` 摘要、治理面板与返工清单共用 | M17 |
 | `portEntry(index, report, portId)` · `portPanel(index, report, moduleId)` · `portIssues(index, report)`（`ports.ts`） | 端口面板：一个接口的定义模块（`portOwner`）· 实现者（给了报告时取 `implementers`，带证据档并含「仅代码事实」的；否则为描述的 `implementedBy`）· 使用者（经端口 `via: port:<P>`，或直接以它为 `interface`、发起方在定义模块子树外的交互关系，带证实状态），`isPort` 为「被经端口引用或有实现者」（T0 裁决 4）；`portPanel` 为模块声明的每个接口（`moduleInterfaces`，G12）各一份；端口孤立：算端口而没有任何实现者 → warning `port.no-implementer`，有实现者没有使用者 → info `port.no-user`，定义模块或全部实现者是目标态的不报，没有代码事实时只按描述 | K11、U14 |
-| `judge(index, rules, entryOf, dep)` | 一条（依赖方模块，被依赖方模块，经由文件及其归属）对全部规则的判定：层规则、白名单、访问面，返回命中的 `{ kind, at, reason }` 与是否有规则约束；`allow` 匹配的标为已豁免 | U2–U5 |
+| `judge(index, rules, entryOf, dep)` | 一条（依赖方模块，被依赖方模块，经由文件及其归属）对全部规则的判定：层规则、次序规则（U20，`orderJudgement`：最近公共祖先下两端所在子模块命中某条规则的禁止对，ADR-0090）、白名单、访问面，返回命中的 `{ kind, at, reason }` 与是否有规则约束；`allow` 匹配的标为已豁免 | U2–U5 |
 | `evaluateRules(index, own, moduleDeps, entryOf)` | 对每条模块依赖的每条文件证据 `judge`，按 `<种类>:<规则所在>:<A>-><B>` 合并为 `Violation` | U6 |
 | `stronglyConnected(edges)` · `valueDeps(moduleDeps)` · `moduleCycles` · `fileCycles` | Tarjan 强连通分量，返回规模 ≥ 2 的分量，成员按名称排序；环只按值依赖：`valueDeps` 只留含 `value` 文件依赖的模块依赖（证据也只留 `value`），文件环只取 `value` 文件依赖——模块环、文件环、本层环（Y4、Y5）与写前判定的环影响（Q2）同一口径 | Y1 |
 | `cyclicity(cycles)` | 未容忍的环的 Σ 规模² | Y2、Y3 |
@@ -75,7 +75,9 @@ governanceReport(index, own, tree, deps, baseline)      模型层：纯函数
 | `levelFacts(index, view, report)` | 当前层次：视图边的证实标记与违规；未解释的交互与违规投影成的叠加线；本层的环编号；每个本层环的构成（环内节点按视图顺序，环内每条本层依赖带同方向视图边与投影来的模块依赖，均只取值依赖 `valueDeps`）——与环编号同一次投影得出，不另取事实 | K9、Y4、Y5 |
 | `depsBetween(index, view, report, from, to)` | 叠加线选中时的内容：投影到这对节点的模块依赖、违规与文件证据 | K10 |
 | `levelAssembly(index, view, report)` | 组装叠加：组装事实按 `mapEndpoint` 投影到本层（同 K9 的叠加线：分层总览落到带、普通层次落到子模块、折叠的落在「+N」、外部的落在边界节点），两端为本层不同节点的成为叠加线、同一对节点合并（单击落到这对节点的代码依赖，`depsBetween` 同一投影）；组装根聚合到本层最深的可见节点（T1 裁决 9） | O12 |
-| `rulesFor(index, moduleId)` | 对一个模块生效的规则：所在各级层的 `mayDependOn`、祖先链上的白名单与访问面 | Q1 |
+| `rulesFor(index, moduleId)` | 对一个模块生效的规则：所在各级层的 `mayDependOn`、路径上各级的次序规则（`orders`，第二十七轮）、祖先链上的白名单与访问面 | Q1、U20 |
+| `orderStatus(report, rule)` · `invariantStatus(index, report, inv)` · `uncheckedInvariants(index, root)`（`orders.ts`） | 「守住什么」的检查状态：次序规则、层规则与写了 `rule` 的不变式给 ok / violated，没有代码事实或没写 `rule` 的为 unchecked；子树里没检查的不变式条数（裁决 34、35） | ST-14 |
+| `claimDeps(index, view)` · `levelPositions(index, view, report)`（`position.ts`） | 未分层的层次里节点的上下位置：有代码事实取本层值依赖，没有时由声明的交互按机制推出（跨进程不推）；环同行、「+N」取成员最上一行；只定位置、不进判定（ADR-0090 §4） | L28 修订 |
 | `describeModule(index, own, report, entryOf, id)` · `locate(…, file)` | agent 用的模块 / 文件说明：路径与各级职责、生效的规则、接口签名、入口、出入关系与违规 | Q1 |
 | `checkDependency(index, own, report, entryOf, from, targets)` | 写前判定：对每个目标 `judge`，取最严；环影响为在值依赖的模块图（`valueDeps`）上加边后重算包含两端的强连通分量；附覆盖关系与目标模块语义 | Q2 |
 | `stepEvidence(frame, index, own, deps, entryOf)` · `scenarioEvidence(plan, …)` | 步骤的候选调用点与证据等级（按名字匹配 / 按模块依赖 / 无证据 / 不判定）、场景各等级计数；算法见[场景投影与回放 §10](./scenario.md#10-步骤的代码证据) | S16 |

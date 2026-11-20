@@ -19,7 +19,7 @@
  *                                 有入口的模块另带表面宽度 W 与越过入口数 B（K19）
  *   tiers <父模块>                依赖深度（L28、K21、K22；ADR-0052：证据，不是分层）：每一深度的子模块（深度 1 为入口）、环组、孤立的、向上的交互边与拆分信号；
  *                                 声明了分层的父模块改用 strata
- *   strata <父模块|root>          声明的分层（ADR-0052）：各层的问题、判定问、可依赖的层、成员、Ca / Ce / I、向上依赖与 ST-3–ST-5 提示
+ *   strata <父模块|root>          声明的分层与次序规则（ADR-0052、ADR-0090）：各层的问题、判定问、可依赖的层、成员、Ca / Ce / I、向上依赖、次序规则与检查状态、ST-10 / ST-5 提示
  *   place <父模块|root> "<职责>"  新模块归属的建议（ST-2、M33）：已分层的列各层的判定问，未分层的列子模块，按职责文字的重合度排序；否定边界命中给出去向
  *   surface <模块>                模块表面（Q16、K18、K19）：元素清单（种类 · 声明状态 · 扇入）、W / B、越过入口清单与建议
  *   report                        拦截报告（Q4）
@@ -215,6 +215,10 @@ function printStrata(r: ReturnType<typeof svc.strata>) {
     if (s.admits) console.log(`     判定：${s.admits}`)
     console.log(`     成员：${s.members.map(m => m.name).join('、')}`)
     for (const u of s.upward) console.log(`     向上：${u.from.name} → ${u.to.name}（层 ${u.layer}${u.typeOnly ? '，只引类型' : ''}，${u.files} 处）`)
+  }
+  for (const o of r.orders) {
+    const mark = o.state === 'ok' ? '✓' : o.state === 'violated' ? `⚠ ${o.violations} 处违规` : '—'
+    console.log(`  次序规则 ${o.id}：${o.text}  ${mark}${o.base ? `（底座：${o.base.name}）` : ''}`)
   }
   for (const x of r.notes) console.log(`  提示：${x.message}`)
 }

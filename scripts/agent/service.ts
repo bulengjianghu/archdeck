@@ -35,6 +35,7 @@ import {
   placeSuggestion,
   strataMetrics,
   strataFindings,
+  orderStatus,
   splitSignals,
   tierView,
   listedCouplings,
@@ -608,7 +609,7 @@ export function createService(opts: ServiceOptions) {
     },
 
     /**
-     * ST（ADR-0052）：父模块声明的分层——各层的问题、判定问、原则、可依赖的层、成员、Ca / Ce / I、本层的向上依赖，与 ST-3–ST-5 的提示。只读。
+     * ST（ADR-0052、ADR-0090）：父模块声明的分层——各层的问题、判定问、原则、可依赖的层、成员、Ca / Ce / I、本层的向上依赖、这一级的次序规则与检查状态，与 ST-10、ST-5 的提示。只读。
      */
     strata(parent: string, p?: string) {
       const l = load(p)
@@ -616,7 +617,18 @@ export function createService(opts: ServiceOptions) {
       if (id !== l.index.rootId && !l.index.modules.has(id)) throw new ServiceError(`「${parent}」不是模块`)
       const layers = strataMetrics(l.index, id, l.report)
       const under = (x: string) => layers.some(s => s.members.some(m => (l.index.pathOf.get(x) ?? []).includes(m)))
-      const findings = strataFindings(l.index, l.report).filter(f => f.modules[0] === id || f.modules.some(under))
+      const findings = strataFindings(l.index, l.report, 'error' in l.evolution ? undefined : l.evolution).filter(
+        f => f.modules[0] === id || f.modules.some(under),
+      )
+      // ST-11、U20（ADR-0090）：这一级的次序规则与各自的检查状态
+      const orders = (l.index.orders.get(id) ?? []).map(r => ({
+        id: r.id,
+        text: r.text,
+        form: r.form,
+        forbid: r.forbid.map(f => ({ lower: f.lower.map(m => ({ id: m, name: name(l, m) })), upper: f.upper.map(m => ({ id: m, name: name(l, m) })) })),
+        ...(r.base ? { base: { id: r.base, name: name(l, r.base) } } : {}),
+        ...orderStatus(l.report, r),
+      }))
       return {
         project: l.project,
         parent: id,
@@ -628,6 +640,7 @@ export function createService(opts: ServiceOptions) {
           members: s.members.map(m => ({ id: m, name: name(l, m) })),
           upward: s.upward.map(u => ({ ...u, from: { id: u.from, name: name(l, u.from) }, to: { id: u.to, name: name(l, u.to) } })),
         })),
+        orders,
         notes: findings.map(f => ({ code: f.issue.code, message: f.issue.message })),
         ...(layers.length
           ? {}

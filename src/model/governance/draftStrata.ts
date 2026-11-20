@@ -6,7 +6,7 @@
 import { isLayered } from '../indexer'
 import { moduleName } from '../names'
 import { FOLD_LIMIT } from '../project'
-import type { LevelPositions } from '../governance/position'
+import type { LevelPositions } from './position'
 import type { ModelIndex, StratumDef } from '../types'
 
 export interface StrataDraft {

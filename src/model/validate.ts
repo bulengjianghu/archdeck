@@ -331,18 +331,11 @@ function checkStrata(input: ArchModel, { modules, rootId, err, info, warn }: Che
         k.stratum = own
       }
     }
-    // ST-8（ADR-0090）：层要是一个模块。当前版本里多成员层报错、这一父模块的整份分层不生效（投影为未分层）；
-    // 草图与设计版本里只提醒、照旧生效（Q4、Q16）
-    const multi = list.filter(l => l.members.length > 1)
-    if (multi.length) {
-      const draft = ST8_ENFORCED ? list.some(l => l.draft) : true
-      for (const l of multi)
-        (draft ? warn : err)('stratum.multi-member', `层「${l.name}」有 ${l.members.length} 个成员（${l.members.join('、')}）：层要是一个模块，多个成员请收成一个模块或改写成次序规则（ST-8，ADR-0090）`, l.src)
-      if (!draft) {
-        for (const k of kids) delete k.stratum
-        continue
-      }
-    }
+    // ST-8（ADR-0090）：层要是一个模块。当前版本里多成员层是错误（门禁拦下），草图与设计版本里只提醒（Q4、Q16）。
+    // 议：声明照旧生效、不撤分层——Q16 要旧草图、换带命令与它的测试照常可用，而它们的基线（当前版本）就是多成员层；错误已足以拦住门禁
+    for (const l of list)
+      if (l.members.length > 1)
+        (list.some(x => x.draft) ? warn : err)('stratum.multi-member', `层「${l.name}」有 ${l.members.length} 个成员（${l.members.join('、')}）：层要是一个模块，多个成员请收成一个模块或改写成次序规则（ST-8，ADR-0090）`, l.src)
     for (const l of list) if (l.members.length === 1) l.module = l.members[0]
     // ST-9：order 相同的层是并列的层，缺省彼此不许依赖（互不在对方 mayDependOn 里，U2 判违规）；
     // 并列的两层互相写进 mayDependOn 报错并都去掉（议：只写一个方向的放行，如接入层 model-source → agent，裁决 27）
@@ -371,9 +364,6 @@ function checkInvariantRules({ modules, rootId, err }: Checked, strata: readonly
       delete x.rule
     }
 }
-
-/** ST-8 的落处：当前版本里多成员层报错并撤这一父模块的分层（草图与设计版本只提醒，Q16） */
-const ST8_ENFORCED = true
 
 /**
  * ST-11（ADR-0090）：次序规则的校验与归一——父模块存在（否则提醒 order.parent-missing）；id 在父模块内唯一（order.duplicate）；

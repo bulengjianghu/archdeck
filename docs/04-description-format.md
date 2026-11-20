@@ -107,7 +107,7 @@ sketch:
         - { id: domain.rules, name: Rules, role: shared, responsibility: … }  # 共用件，收进带底的共用件架（O9）
   strata:                        # 层是父模块对子模块的分类，不是节点（ADR-0052）；根写 root
     root:
-      - { id: domain, name: Domain, order: 3, asks: 规则是什么？, admits: 它是纯决策、不碰 DOM 与网络吗？, mayDependOn: [share], singular: 边界模块, members: [domain] }
+      - { id: domain, name: Domain, order: 3, asks: 规则是什么？, admits: 它是纯决策、不碰 DOM 与网络吗？, mayDependOn: [share], members: [domain] }
 ```
 
 ```yaml
@@ -183,16 +183,45 @@ system:
 | | `share.errors` 错误原语 | `packages/share/src/errors/**` |
 | | `share.utils` 通用原语 | `packages/share/src/utils/**` |
 
-#### 分层（strata，ADR-0052）
+#### 分层（strata，ADR-0052、ADR-0090）与次序规则（orders）
 
-层是父模块对子模块的**分类**，不是模块、不占级：写在草图的 `strata`（挂载点或草图里的模块，根写 `root`）或约定文件 `intent/strata.yaml`（人拥有；同一父模块草图写了的以草图为准），成员用层的 `members` 或子模块上的 `stratum: <层 ID>`。
+**层是一个模块**（ADR-0090）：它和兄弟模块之间有升维的上下关系——依赖从易变的一方指向更稳定、更通用的一方。分层是父模块对子模块的声明，写在草图的 `strata`（挂载点或草图里的模块，根写 `root`）或约定文件 `intent/strata.yaml`（人拥有；同一父模块草图写了的以草图为准），成员用层的 `members` 或子模块上的 `stratum: <层 ID>`。
 
-- **什么时候分**（ST-1）：子模块 ≤ 5 不分层；6–7 有原则性的分类才分；**多于 7 个应当处理**——能归纳出 2–5 个有原则的层就声明，归纳不出（同类对等件）就保持平铺、记一条拆分信号。先读父模块的原则（`abstraction`）：原则里常常已经写了分类。
-- **有原则**：每层写 `asks`（回答的问题）与 `admits`（归属判定问：新模块只看职责就能答是 / 否）、`order`（自上而下）、`mayDependOn`（同一父模块的层 ID，不写等于 `[]`）；单成员层写 `singular` 说明为什么单独成层（ST-4）。
+- **什么时候分**（ST-1）：子模块 ≤ 5 不分层；6–7 有原则性的分类才分；**多于 7 个应当处理**——能找出真正上下关系的兄弟就分层，找不出（同类对等件、流水线上的先后）就保持平铺、写次序规则、记一条拆分信号。先读父模块的原则（`abstraction`）。
+- **升维判据**：方向（依赖全部朝下）、稳定（下层更稳定，ST-10 会提示）、变化（看**变化原因**，不看改动次数）、通用（下层被多个兄弟用）、词汇（下层是上层的共同词汇）。
+- **一层一个模块**（ST-8）：每层的 `members` 恰好一个；多个兄弟想放一层时，收成一个模块（只改描述也可以：新建父模块、ID 改为 `<父>.<名>`）或改写成次序规则。当前版本里多成员层是错误。
+- **写法**：每层写 `asks`（回答的问题）与 `admits`（归属判定问）、`order`（自上而下；**相同即并列**：同一行、彼此不依赖，ST-9）、`mayDependOn`（同一父模块的层 ID，不写等于 `[]`；并列的两层不能互相写）。`singular` 已废弃（ST-4 作废），写了不报错、不再使用。
 - **全有或全无**（ST-6）：声明了分层的父模块，每个直接子模块恰好属于一层，共用件、总线也要归层。
-- **新模块的归属**（ST-2）：在已分层的父模块下新增模块，按各层的 `admits` 逐个回答选层，`designNote` 写一句理由；可先跑 `npm run arch -- place <父模块> "<职责>"`。
+- **新模块的归属**（ST-2）：按各层的 `admits` 逐个回答选层，`designNote` 写一句理由；可先跑 `npm run arch -- place <父模块> "<职责>"`。
 - **出现层规则违规时**：先按 `admits` 判成员是否归错；归属无误就是依赖本身错了，改代码，不为消违规挪层、不改 `rules.yaml`。
-- 算出的依赖深度（`arch tiers`）只是证据，不写成层。
+- 算出的依赖深度（`arch tiers`）只是证据，不写成层；它只决定没分层时节点的上下位置。没分层、子模块多于 7 个的层次，画布角落给「这一级还没分层 · 据此起草 ›」（ST-13）。
+
+**次序规则**（ST-11）：同一层次的单向约束写在 `intent/strata.yaml` 顶层 `orders:`（与 `strata:` 并列；草图写 `sketch.orders`），违反即违规（U20），不画形状：
+
+```yaml
+orders:
+  model:                           # 父模块 ID（根写 root）
+    - id: desc-not-explain         # 父模块内唯一
+      text: 描述不依赖解释          # 一句人话（必填）
+      from: [ model.pipeline, model.intent ]
+      to: [ model.projector, model.governance ]
+    - id: base-types
+      text: 契约不依赖任何兄弟
+      from: [ model.types ]
+      to: '*'                      # 其余全部兄弟；from 只有一个即「底座」，画在共用件架（ST-12）
+  model.governance:
+    - id: pipeline
+      text: 组合 → 读法 → 判定 → 事实，反向不许
+      chain:                       # 自上而下的组；后面的组不得依赖前面的组
+        - [ model.governance.report ]
+        - [ model.governance.level ]
+        - [ model.governance.facts ]
+```
+
+- 两种写法恰好一种；引用的都是父模块的**直接子模块**；`from` 与 `to` 不相交；链至少两组、组间不重。写错整条不生效（`order.*` 错误）。
+- 例外照 U5 写在 `rules.allow`，可限定 `rule: order`。
+
+**不变式引用规则**（ST-14）：「守住什么」里能由机器检查的不变式写成 `{ text, rule }`，`rule` 为 `order:<父模块>/<规则 ID>` 或 `layer:<层的全局键>`（根的层为层 ID，其余 `<父模块>/<层 ID>`）；只有写了 `rule` 的不变式在描述页上有 ✓ / ⚠，其余显示「—」。
 
 ### 3.2 模块
 
@@ -206,7 +235,7 @@ system:
   | ✅ | 「把描述文件变成校验过的索引」「串行施用宿主命令，发出事件与快照」 |
   | ❌ | 「门面、内核、规则与适配四部分」（内部构成）、「负责……的模块」（不是动词开头）、「按 M17 读入未分类」（规则编号） |
 - **原则 `abstraction`**（对内的一面，ADR-0042；ADR-0053 收窄）：一句话说清「**内部怎么切分**」——按什么取舍、子模块之间守什么约束，不复述职责、不列子模块，**不兼任职责**（对外承诺写 `summary`）。**核心模块与第二级模块必须写**（没写时 `lint:model` 提示 `module.missing-abstraction`，M24），其余有子模块的模块建议写，叶子模块不写。第二级模块在骨架（人拥有）里，原则写在对应的 `modules/` 区域文件里，作为补充条目（只含 `id`、`name`、`abstraction`）；挂在它身上的草图写了原则时不写（X10：草图写了以草图为准，写了不同的值即 `sketch-redefined`）。原则进确认指纹（Z2），改写已确认模块的原则会让它需复核：只在原则确实变了时改。面板首段「说明」= 职责 + 原则。
-- **不变式 `invariants`**（M28，ADR-0053）：回答「它靠什么一直是这个样子」，≤ 3 条，每条一句；有相关决策时写成 `{ text, adr }`（`adr` 为整数编号），否则写字符串。**核心模块与有内部分层（声明了 `strata`）的模块写**，其余有明确约束的可写。只写**代码里真成立**的约束（单通道、唯一属主、单向依赖、纯函数、不碰某类 API……），拿不准就读源码核对，核对不了的不写；不写愿望、不写「应当」。从 `abstraction`、`principle` 与相关 ADR 里提炼，提炼出来后 `abstraction` 不再重复它。超过 3 条提示 `module.invariants-many`。
+- **不变式 `invariants`**（M28，ADR-0053）：回答「它靠什么一直是这个样子」，≤ 3 条，每条一句；有相关决策时写成 `{ text, adr }`（`adr` 为整数编号），能对上一条次序规则或层规则时加 `rule`（ST-14，见 §3.1「次序规则」），否则写字符串。**核心模块与有内部分层（声明了 `strata`）的模块写**，其余有明确约束的可写。只写**代码里真成立**的约束（单通道、唯一属主、单向依赖、纯函数、不碰某类 API……），拿不准就读源码核对，核对不了的不写；不写愿望、不写「应当」。从 `abstraction`、`principle` 与相关 ADR 里提炼，提炼出来后 `abstraction` 不再重复它。超过 3 条提示 `module.invariants-many`。
 
 
 - **否定边界 `excludes`**（M33，ADR-0060）：≤ 3 条，每条「短语」或「短语 → 模块 ID」（箭头可写 → 或 ->），回答「别人容易以为是它负责、其实不是」的事，并指出谁负责；不写显然无关的。理解卡「不负责」一行显示、去向是链接；核心模块没写时 `lint:model` 提示 `module.excludes-missing`；`arch place` 对未分层的父模块用它给出去向。层（单成员层的模块）的「不包含」是同一字段。
@@ -576,7 +605,7 @@ sketch:
         - { id: present.version, name: 版本切换与设计信息条, kind: subsystem }
   strata:                        # 根的层（单成员层：带即成员）；也可以为草图里的模块写它对子模块的层
     root:
-      - { id: present, name: 呈现层, order: 1, asks: …, admits: …, mayDependOn: [state, model], singular: …, members: [present] }
+      - { id: present, name: 呈现层, order: 1, asks: …, admits: …, mayDependOn: [state, model], members: [present] }
   relations:                     # 自 v2 起骨架包含第二级之间的关系（显式写在本层，X18）
     - { id: rel.ad.desk-version, from: present.desk-view, to: present.version, type: commands }
 ```

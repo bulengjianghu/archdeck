@@ -1,6 +1,6 @@
 # ADR-0090：层是模块，分层之外的次序写成规则
 
-- 状态：已采纳，待实现（第二十七轮线 A；负责人 2026-11-20「裁决项按建议」）
+- 状态：已采纳，已实现（第二十七轮线 A：模型与治理、本项目描述；画布与核对的呈现见 ADR-0091、ADR-0093）
 - 日期：2026-11-20
 - 决策人：项目负责人
 - 取代：[ADR-0052](./0052-strata-are-classifications.md) 决策「层是分类」（第 1、5 条：层可以有多个成员、带不是模块）与第 8 条的分层判据；[ADR-0038](./0038-tiers-by-dependency.md) 与 ADR-0052 Q13 中「依赖深度画成带」（L28、L29 的带）
@@ -98,3 +98,23 @@ ST-1 改为：子模块超过七个的父模块要处理——能找出满足升
 - 外部项目（h5player、media-web-player、gix-next）的旧写法经 M26 读成根的单成员层，不受影响；它们没声明分层的层次失去「深度 N」带，清晰度基线（L30、L53）要重测，由负责人看图后 `arch baseline`。
 - 模块改名（`access.store.*`、`state.desk.sync.*`）牵动描述、规则、确认指纹与基线；相关模块变为需复核，收尾由负责人统一确认、`arch own`。历史设计版本里的旧 ID 只作提醒、不改。
 - 新规则的编号与细则见 `docs/02-domain.md` ST 节（第二十七轮线 A 登记）。
+
+## 实现（第二十七轮线 A）
+
+| 决策 | 落点 | 规则 |
+|---|---|---|
+| 层是一个模块 | `validate.ts` `checkStrata`：多成员层当前版本报错、草图与设计版本提醒；`StratumEntity.module`、`order`（必有） | ST-8 |
+| 并列的层 | `order` 相同即并列；索引 `strataRows`、`isParallel`；互相写进 `mayDependOn` 报错 | ST-9、U2 |
+| 升维判据进核对 | 相邻两行逐对比兄弟口径的 I，下层不更稳定给提示；改动次数只进文字 | ST-10（取代 ST-3；ST-4 作废） |
+| 次序规则 | `intent/strata.yaml` / 草图的 `orders` 段（JSON Schema `orderRule`）；Loader `mergeOrders`、Validator `checkOrders`、索引 `orders`；判定 `orderJudgement`，`RuleKind 'order'`，违规键 `order:<父>/<ID>:<from>-><to>`，走 `report.violations` 一条路 | ST-11、U20、U5 |
+| 底座 | `to: '*'` 且 `from` 只有一个；索引 `baseOf`、`isBase`；未分层时上共用件架 | ST-12、O9 |
+| 位置按依赖方向 | `governance/position.ts`：`levelPositions`（代码依赖或 `claimDeps` 由交互推出；跨进程不推；只定位置） | L28 修订 |
+| 据此起草 | `governance/draftStrata.ts`（解释侧：用位置函数，守住「描述不依赖解释」）：`needsDraft`、`draftStrata`、`draftPrompt`；非根草图里编辑分层延后 | ST-13 |
+| 守住什么的状态 | `governance/orders.ts`：`orderStatus`、`invariantStatus`、`uncheckedInvariants`；不变式 `rule` 引用规则 | ST-14 |
+| 本项目 11 处 | `model/h5p-arch-desk/intent/strata.yaml`、`skeleton.yaml`：根（视图状态层 ∥ 接入层）、接入层、视图状态层三处分层；8 处改写成 `orders`；`access.store`、`state.desk.sync` 收拢改名（只改描述） | 裁决 23–33 |
+
+实现中定的细则（「议」，见 `docs/02-domain.md` 各行与第二十七轮线 A 报告）：
+1. 当前版本里的多成员层报错，但声明照旧生效（不撤分层）：旧草图、换带命令与它的测试的基线就是多成员层（Q16）；错误已足以拦住门禁。
+2. 并列的两层只写一个方向的 `mayDependOn` 时放行（接入层 model-source → agent，裁决 27）；互相写才报错。
+3. 草图版本里当前版本后来才有的子模块没归层只提醒；从当前版本带来的次序规则对不上时不用，只给 info。
+4. 缺 `order` 的层按声明次序补；同份声明里另有写了 `order` 的，补的排在其后（保持旧的「没写排最后」）。

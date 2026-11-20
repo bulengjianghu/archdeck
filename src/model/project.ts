@@ -319,7 +319,7 @@ function chipFields(c: ChipCounts | undefined): Pick<ViewNode, 'inbound' | 'outb
 
 /**
  * L58 / R1（ADR-0086）：框外芯片相对当前框的层序——按**顶层的层**（根的分层）比：与当前框同在一个顶层的层 = same，
- * 所在的层在上 = above，在下 = below。根没有声明分层、或任一方不在根的某一层里：不给（布局按下层摆，「议」）。
+ * 所在的层在上 = above，在下 = below（按 order 比，并列的层算 same，ADR-0090）。根没有声明分层、或任一方不在根的某一层里：不给（布局按下层摆，「议」）。
  */
 export function chipSide(index: ModelIndex, parentId: string, moduleId: string): ChipSide | undefined {
   const top = (id: string) => index.pathOf.get(id)?.[1]
@@ -328,9 +328,8 @@ export function chipSide(index: ModelIndex, parentId: string, moduleId: string):
   const sa = index.stratumOf.get(top(parentId) ?? '')
   const sb = index.stratumOf.get(top(moduleId) ?? '')
   if (!sa || !sb || sa.parent !== index.rootId || sb.parent !== index.rootId) return undefined
-  const ia = order.indexOf(sa)
-  const ib = order.indexOf(sb)
-  return ib < ia ? 'above' : ib > ia ? 'below' : 'same'
+  // ST-9（ADR-0090）：按 order 比，并列的层（order 相同）同层——与矩阵的 boundarySide 同一口径
+  return sb.order < sa.order ? 'above' : sb.order > sa.order ? 'below' : 'same'
 }
 
 /** L4：边界节点按层次顺序排列，与时序图泳道一致（P9）；L58 / L60：带方位与芯片量感 */
