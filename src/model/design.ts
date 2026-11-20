@@ -63,8 +63,8 @@ export interface DesignInfo {
   revisions: RevisionInfo[]
   /** DV-5、DV-10：有草图（designs/<设计>/sketches/*.yaml） */
   sketch?: boolean
-  /** X9：设计的各张草图（挂载点、相对项目描述目录的路径；needsLayout：没有 layout），设计面板列出 */
-  sketches?: { mount: string; file: string; needsLayout?: boolean; /** DL-47：此刻的内容指纹（与认可记录同一口径，归档第三关） */ hash?: string }[]
+  /** X9：设计的各张草图（挂载点、相对项目描述目录的路径），设计面板列出 */
+  sketches?: { mount: string; file: string; /** DL-47：此刻的内容指纹（与认可记录同一口径，归档第三关） */ hash?: string }[]
   /** X4：认可的偏差（design.yaml 的 accepted） */
   accepted?: { deviation: string; reason: string; at?: string }[]
   /** DL-33：设计的认可记录（design.yaml 的 approval） */

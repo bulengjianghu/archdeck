@@ -9,12 +9,11 @@
  * 内容跟随画布三态（MX-3）：主张 = 交互条数（同画布聚合口径 L5，不分类型）；事实 = 依赖条数（report.moduleDeps 提升到行列实体，只引类型另计）；
  * 对照 = 交互条数加差异标记，读 levelContrast 的同一份结果（C5，四处同源）。共变（MX-6）：格内改画时间耦合（同提交次数，J7）。
  */
-import { isInversion, layerUpward, levelTiers } from './governance/tiers'
-import { tierOf } from './governance/surface'
+import { isInversion, layerUpward, levelTiers, tierOf } from './governance'
 import { BODY_ID, bodyNodeId, cellKey, isSingular, pairId, stratumByKey, stratumKey } from './names'
 import { bandNodeId, compareKeys, edgeId, hierarchyKey, mapEndpoint } from './project'
 import type { Coupling } from './evolution/types'
-import type { ContrastPlace, LevelContrast } from './governance/contrast'
+import type { ContrastPlace, LevelContrast } from './governance'
 import type { GovernanceReport } from './governance/types'
 import type { LevelView, MatrixAxis, MatrixCell, MatrixDiff, MatrixGrain, MatrixLens, MatrixOptions, MatrixProjection, MatrixSelection, MatrixSide, MatrixSummary, ModelIndex, RelationEntity, RelationType, StratumEntity } from './types'
 

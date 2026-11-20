@@ -12,7 +12,6 @@ import { lineageSources, mapId, prefixMap, sketchLineage } from '../lineage'
 import { mountScope } from '../scope'
 import type { DesignEditContext, DesignEditEffects, DesignEditOp, DesignEditResult, EditContext, EditOp, EditRejectCode, SketchSet } from '../types'
 import { applyEdit } from './apply'
-import { GRID_GAP_X, gridLayout } from './layout'
 import { ID_PATTERN, knownModules, locate, locateAll, shortName, type LocatedModule } from './locate'
 import { deriveChildSketch, seedFromBaseline, structural } from './seed'
 import { placeModule } from './modules'
@@ -280,12 +279,6 @@ function carry(s: Session, src: SketchDef, dst: SketchDef, id: string, to: strin
   void s
 }
 
-/** 新模块在目标草图里的位置：目标有布局时取网格里的空位 */
-function place(dst: SketchDef, id: string) {
-  if (!dst.layout?.modules) return
-  dst.layout.modules[id] ??= gridLayout(dst).modules![id]
-}
-
 function merge(s: Session, op: Extract<DesignEditOp, { op: 'merge' }>): Reject | null {
   const def = s.sketch(op.sketch)
   if (isReject(def)) return def
@@ -320,20 +313,7 @@ function merge(s: Session, op: Extract<DesignEditOp, { op: 'merge' }>): Reject |
   first.list.splice(first.index, 0, node)
   const shifted = hits.map(h => (h.list === first.list && h.index >= first.index ? { ...h, index: h.index + 1 } : h))
   s.detach(shifted)
-  // 位置：选中节点的重心；来源的相对位置带进下一层
-  const pos = ids.map(id => def.layout?.modules?.[id]).filter(p => !!p)
-  // 根草图的位置只有 x（X21）：带进下一层（非根草图）的只取 x、y 都有的
-  const childLayout: Record<string, { x: number; y: number }> = {}
-  for (const id of ids) {
-    const p = def.layout?.modules?.[id]
-    if (p && p.y !== undefined) childLayout[`${newId}.${shortName(id)}`] = { x: p.x, y: p.y }
-  }
   for (const id of ids) if (def.layout?.modules?.[id]) delete def.layout.modules[id]
-  if (pos.length) {
-    const x = Math.round(pos.reduce((a, p) => a + p.x, 0) / pos.length)
-    const ys = pos.map(p => p.y).filter((y): y is number => y !== undefined)
-    def.layout!.modules![newId] = op.sketch === ROOT_MOUNT || ys.length < pos.length ? { x } : { x, y: Math.round(ys.reduce((a, y) => a + y, 0) / ys.length) }
-  }
   // 下一层草图：来源各成一个子模块（from 指向基线来源），来源之间的关系、来源的接口与 closed 随来源进入
   const child = s.ensure(newId)
   const as = (id: string) => `${newId}.${shortName(id)}`
@@ -345,7 +325,6 @@ function merge(s: Session, op: Extract<DesignEditOp, { op: 'merge' }>): Reject |
     child.relations = [...(child.relations ?? []).filter(r => !inside.some(x => x.id === r.id)), ...inside.map(r => ({ ...r, from: as(r.from), to: as(r.to) }))]
   }
   for (const id of ids) carry(s, def, child, id, as(id))
-  if (Object.keys(childLayout).length) child.layout = { ...(child.layout ?? {}), modules: { ...(child.layout?.modules ?? {}), ...childLayout } }
   // X7j、X7d（ADR-0066）：来源与外界的关系不改写端点——级联后记到来源的新 ID，随之搬进新模块的下一层（那里是引用），父层显示时聚合到新模块上
   const touching = s.relationsTouching(ids)
   s.fx.created.push(newId)
@@ -412,7 +391,6 @@ function demote(s: Session, op: Extract<DesignEditOp, { op: 'demote' }>): Reject
   if (bad) return bad
   const child = s.ensure(op.target)
   ;(child.modules ??= []).push(nodeCopy(a.node, newId, s.closureOf(a.node)))
-  place(child, newId)
   carry(s, def, child, op.id, newId)
   s.detach([a])
   // X7d（ADR-0066）：关系不改写端点、记精确成员——级联后搬进目标的下一层（另一端成为那里的引用），父层显示时聚合到目标框上；与目标之间的关系成了连祖先，去掉
@@ -444,7 +422,6 @@ function promote(s: Session, op: Extract<DesignEditOp, { op: 'promote' }>): Reje
     if (!layer) return no('not-found', `根草图里没有层「${up.parent}」`)
     ;(layer.node.children ??= []).push(node)
   } else (target.modules ??= []).push(node)
-  place(target, newId)
   carry(s, def, target, op.id, newId)
   s.detach([x])
   s.touch(op.sketch, up.mount)
@@ -480,7 +457,6 @@ function move(s: Session, op: Extract<DesignEditOp, { op: 'move' }>): Reject | n
   const node = nodeCopy(a.node, newId, s.closureOf(a.node))
   s.detach([a])
   placeModule(dst, node, parent)
-  place(dst, newId)
   carry(s, def, dst, op.id, newId)
   s.touch(op.sketch, mount)
   s.cascade(op.id, newId)
@@ -569,16 +545,12 @@ function restore(s: Session, op: Extract<DesignEditOp, { op: 'restore' }>): Reje
   const b = s.ctx.baseline
   if (!b) return no('invalid', '没有基线：不能恢复到基线（X18）')
   for (const id of op.restore) if (!b.modules.has(id)) return no('not-found', `基线里没有模块「${id}」`)
-  const pts = op.remove.map(r => s.draft[r.sketch]?.layout?.modules?.[r.id]).filter(p => !!p)
   for (const r of op.remove) {
     const out = remove(s, { op: 'remove', sketch: r.sketch, id: r.id })
     if (out) return out
   }
   const map = prefixMap(sketchLineage(Object.values(s.draft)))
-  const cx = pts.length ? Math.round(pts.reduce((a, p) => a + p.x, 0) / pts.length) : undefined
-  const ys = pts.map(p => p.y).filter((y): y is number => y !== undefined)
-  const cy = ys.length ? Math.round(ys.reduce((a, y) => a + y, 0) / ys.length) : undefined
-  op.restore.forEach((id, i) => {
+  op.restore.forEach(id => {
     const parent = b.modules.get(id)!.parentId
     const at = parent === b.rootId ? parent : mapId(map, parent)
     const as = at === parent ? id : `${at}.${shortName(id)}`
@@ -589,10 +561,6 @@ function restore(s: Session, op: Extract<DesignEditOp, { op: 'restore' }>): Reje
     const node: ModuleDef = { ...structural(b, id, as), ...(as !== id ? { from: [id] } : {}) }
     placeModule(def, node, parent === b.rootId ? undefined : at)
     s.fx.created.push(as)
-    if (def.layout?.modules) {
-      if (cx !== undefined) def.layout.modules[as] = { x: cx + (i - (op.restore.length - 1) / 2) * GRID_GAP_X, ...(cy !== undefined && mount !== ROOT_MOUNT ? { y: cy } : {}) }
-      else place(def, as)
-    }
     // 底稿里与它相连的关系（两端在编辑中可见、同一对同类型没有的）沿用基线 ID 放回
     const ctx = s.editContext()
     const known = (x: string) => !!locate(def, x) || !!ctx.known?.(x) || x === def.mount

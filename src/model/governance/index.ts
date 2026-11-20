@@ -103,3 +103,7 @@ export { classifyRelation, classifyRelations, interactionDescription, nameLean, 
 export type { CallSiteFact, Classification, ClassifiedType, ClassifyCode, ClassifyConfidence, DeclFact, FileStateFact, ReturnShape } from './classify'
 export { bundleHandles, elementOwner, elementSub, interfaceOwner, subUnder } from './carrier'
 export type { BundleHandles, HandleGroup, HandleItem } from './carrier'
+// 第二十六轮（ADR-0082，K26–K29）：对照结果；端口次序（model/ports/order.ts）经这里取表面元素的次序
+export { levelContrast, placeCounts, unjudgedReason } from './contrast'
+export type { ClaimVerdict, ContrastMember, ContrastPlace, ContrastPlaceCounts, DiffKind, LevelContrast, UnjudgedReason } from './contrast'
+export { elementOrder } from './surface'

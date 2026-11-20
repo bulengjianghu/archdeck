@@ -187,12 +187,7 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
   // ── 领域派生（ADR-0013）──
   const files = createFiles({ state, index, view, sync: sourceSync, design: !!options.version })
   // 架构治理先于布局：结构边与交互边并集布局（L15），两个视角共用同一份布局（V12）
-  /** C6：显示偏好「总是展开表面」——呈现层的本地偏好交来（意图），表面展开并进布局同步 */
-  const surfaceAlways = shallowRef(false)
-  const setSurfaceAlways = (on: boolean) => {
-    if (surfaceAlways.value !== on) surfaceAlways.value = on
-  }
-  const facts = createFacts({ state, index, view, files, sync: sourceSync, design: !!options.version, sketches, surfaceAlways })
+  const facts = createFacts({ state, index, view, files, sync: sourceSync, design: !!options.version, sketches })
   /** 交给布局的行：草图里用草图的行（打开时当前版本的依赖深度，sketchTiers），浏览用当前层的（L28） */
   const layoutTiersNow = computed<LayoutTiers | null>(() => (state.value.editing && sketchTiersHook.value ? sketchTiersHook.value() : facts.layoutTiers.value))
   const {
@@ -644,7 +639,6 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     expandedBands,
     toggleBand,
     setCanvasWidth,
-    setSurfaceAlways,
     write,
     modelDir,
     levelId,

@@ -7,9 +7,7 @@
 import type { SourceOwnership } from '../source'
 import type { ModelIndex } from '../types'
 import { moduleName } from '../names'
-import { elementSub } from '../governance/carrier'
-import { within } from '../governance/facts'
-import { elementOrder } from '../governance/surface'
+import { elementOrder, elementSub, within } from '../governance'
 import type { ElementKind, ModuleSurface } from '../governance/types'
 
 export interface PortEntry {

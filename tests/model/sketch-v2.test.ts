@@ -12,10 +12,7 @@ import {
   deriveChildSketch,
   diffModels,
   layoutForSave,
-  GRID_GAP_X,
-  GRID_GAP_Y,
   foldReference,
-  gridLayout,
   referenceNodes,
   referenceRelations,
   load,
@@ -275,7 +272,7 @@ describe('X18 底稿从基线复制', () => {
 })
 
 describe('X7j 合并', () => {
-  it('from 为基线 ID 闭包；来源降为新模块的子模块并写入下一层草图；关系记精确端点、搬进下一层（ADR-0066）；位置取重心', () => {
+  it('from 为基线 ID 闭包；来源降为新模块的子模块并写入下一层草图；关系记精确端点、搬进下一层（ADR-0066）；不再写坐标（ADR-0088）', () => {
     const ui = seedUi()
     ui.layout = { modules: { 'fe.ui.view': { x: 0, y: 0 }, 'fe.ui.list': { x: 100, y: 50 }, 'fe.ui.form': { x: 0, y: 200 } } }
     const r = run({ 'fe.ui': ui }, { op: 'merge', sketch: 'fe.ui', ids: ['fe.ui.view', 'fe.ui.list'], name: '展示', id: 'show' })
@@ -284,7 +281,9 @@ describe('X7j 合并', () => {
     expect(s.modules![0]).toMatchObject({ id: 'fe.ui.show', name: '展示', kind: 'component', from: ['fe.ui.view', 'fe.ui.list'] })
     // X7d（ADR-0066）：view→api 与 list→api 不改指到 show，记到 show.view / show.list 并搬进下一层（core.api 在那里是引用）；view→list 成了内部关系
     expect(s.relations!.map(r => [r.id, r.from, r.to])).toEqual([['rel.form-store', 'fe.ui.form', 'core.store']])
-    expect(s.layout!.modules!['fe.ui.show']).toEqual({ x: 50, y: 25 })
+    // 第二十六轮（ADR-0088）：草图不存坐标——合并不再按重心写位置，来源的旧坐标随之去掉
+    expect(s.layout?.modules?.['fe.ui.show']).toBeUndefined()
+    expect(s.layout?.modules?.['fe.ui.view']).toBeUndefined()
     const child = r.design['fe.ui.show']
     expect(child.modules!.map(m => [m.id, m.from])).toEqual([
       ['fe.ui.show.view', ['fe.ui.view']],
@@ -442,34 +441,6 @@ describe('X15 位置、X19 引用节点', () => {
       ok: false,
       code: 'root-only',
     })
-  })
-
-  it('X22 初始布局：本层模块按中心区的可用宽度排网格、整块水平居中（坐标相对中心区的内容原点），引用节点不进 layout', () => {
-    const def: SketchDef = {
-      ...seedUi(),
-      relations: [
-        { id: 'r1', from: 'fe.ui.view', to: 'core.api', type: 'calls' },
-        { id: 'r2', from: 'core.store', to: 'fe.ui.form', type: 'notifies' },
-      ],
-    }
-    const g = gridLayout(def).modules!
-    expect(Object.keys(g)).toEqual(['fe.ui.view', 'fe.ui.list', 'fe.ui.form'])
-    // 没给宽度：近似方阵（3 个 → 2 列）
-    expect([g['fe.ui.view'], g['fe.ui.list'], g['fe.ui.form']]).toEqual([
-      { x: 0, y: 0 },
-      { x: GRID_GAP_X, y: 0 },
-      { x: 0, y: GRID_GAP_Y },
-    ])
-    // 宽度只够两列：两列，居中
-    const two = gridLayout(def, { w: 168 + GRID_GAP_X + 40 }).modules!
-    expect([two['fe.ui.view'], two['fe.ui.list'], two['fe.ui.form']]).toEqual([
-      { x: 20, y: 0 },
-      { x: 20 + GRID_GAP_X, y: 0 },
-      { x: 20, y: GRID_GAP_Y },
-    ])
-    const wide = gridLayout(def, { w: 2000, h: 456 }).modules!
-    // 宽度够：一行排开；给了高度时整块垂直居中
-    expect(new Set(Object.values(wide).map(p => p.y))).toEqual(new Set([200]))
   })
 
   it('引用外部模块：只是布局里的位置；保存时没有关系的引用丢弃并给出清单；两端都是引用的关系不能建', () => {

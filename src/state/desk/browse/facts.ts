@@ -4,7 +4,7 @@
  * 结构视图（ADR-0031）：本层结构边、指标与影响面；没有代码事实时只有允许依赖图（U16）。
  * 模块表面与承载链（ADR-0032）：束与元素级边、表面、越过入口、承载，以及结构视角画布按显示偏好过滤、聚焦、跨界折叠与表面展开的派生（structureDisplay）。
  */
-import { computed, ref, type ComputedRef, type Ref, type ShallowRef } from 'vue'
+import { computed, type ComputedRef, type ShallowRef } from 'vue'
 import {
   ioPortFocus,
   ioAvailability,
@@ -124,8 +124,6 @@ export interface FactsInputs {
   design: boolean
   /** X4：载荷附带的设计草图（U16：活动草图里层的 mayDependOn 一并画进允许依赖图） */
   sketches?: ShallowRef<{ design: string; file: RawFile }[]>
-  /** 过渡（ADR-0086）：表面展开撤掉后不再读；参数留给 useDeskState 的现有传参，C 线删 setSurfaceAlways 时一起删 */
-  surfaceAlways?: Readonly<Ref<boolean>>
 }
 
 /** C6、L20b：展开节点上一个元素的种类、扇入与所属子模块（本体为 null） */
@@ -179,7 +177,7 @@ export interface StructureDisplay {
   expanded: Map<string, Set<string> | null>
 }
 
-export function createFacts({ state, index, view, files, sync, design, sketches, surfaceAlways: _surfaceAlways = ref(false) }: FactsInputs) {
+export function createFacts({ state, index, view, files, sync, design, sketches }: FactsInputs) {
   const resource = sync.facts
   const status = computed<FactsStatus>(() => {
     if (design) return 'design'
