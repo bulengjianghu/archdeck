@@ -933,3 +933,136 @@ export interface MatrixOptions {
   couple?: boolean
 }
 
+// ── 第二十六轮收尾：输入输出投影的类型（IO，ADR-0085；W-01 从 io.ts 挪来——呈现层只依赖契约，U10） ──
+
+/** K18、C2：表面元素的四类——端口（算端口的声明接口）、操作（函数、可调用常量、类）、类型（interface / type）、数据（枚举、纯数据常量） */
+export type ElementKind = 'port' | 'operation' | 'type' | 'data'
+
+/** 主语（视图状态层 Selection 的形状；模型层不引视图状态层） */
+export interface IoSubject {
+  kind: string
+  id: string
+}
+
+/** 一方相对当前层次的方位：层内（当前层次的兄弟）、上层 / 同层 / 下层（按祖先的分层）、框外（没有分层可比）、参与者 */
+export type IoSide = 'inside' | 'upper' | 'same' | 'lower' | 'outside' | 'actor'
+
+/** 一个实际端点（展开折叠的一方时列出） */
+export interface IoEnd {
+  id: string
+  name: string
+  relations: string[]
+}
+
+/** 一方：调用方或被调方，按当前视图的节点归并（IO-4：框外的按层折叠成芯片，点开展开成实际端点） */
+export interface IoParty {
+  /** 视图节点 ID（框外为 `boundary:<模块>`，参与者为它自己；多成员带里的模块为带节点，所以几方可同一节点） */
+  node: string
+  /** 视图节点对应的模块或参与者 ID */
+  module: string
+  name: string
+  side: IoSide
+  /** 方位的字样：「<父> 内」「上层」「同层」「下层」「框外」「参与者」 */
+  sideLabel: string
+  /** 经这一方的交互（条数即长度），按描述顺序 */
+  relations: string[]
+  /** 出现的交互类型，按图例顺序 */
+  types: RelationType[]
+  /** 实际端点（视图节点是端点的祖先时不止一个），按描述顺序首次出现 */
+  ends: IoEnd[]
+  /** 视图节点是端点的祖先（芯片可展开） */
+  folded: boolean
+  /** 这一方与对面在画布上的那一束（选中 / 悬停键 b: 的 id，`<从>=><到>`）；对面不是当前视图的节点时不给 */
+  pair?: string
+}
+
+/** 一个端口行（IO-1） */
+export interface IoPortRow {
+  /** 选中键 p: 的 id：接口 ID，或伪端口 `<模块>#body`、`<模块>#from:<来源视图节点>` */
+  key: string
+  name: string
+  kind: ElementKind | null
+  interfaceId?: string
+  /** 表面描述到了（false = 表面未描述） */
+  described: boolean
+  pseudo?: 'body' | 'from'
+  /** 经这个端口进来的调用方 */
+  callers: IoParty[]
+  /** 进来的交互条数 */
+  in: number
+  relations: string[]
+  /** 伪端口：交互实际落到的子模块（落在模块本身不列） */
+  into: string[]
+}
+
+/** 一组：一个子模块（或本体）的端口与从它调出的 */
+export interface IoGroup {
+  child: string | null
+  /** 子模块名；本体为「本体」 */
+  name: string
+  /** 子模块在当前视图里的节点（下钻时是画布上的节点）；没有为 null */
+  node: string | null
+  ports: IoPortRow[]
+  /** 从这一组调出到哪（被调方，按视图节点归并） */
+  calls: IoParty[]
+  out: number
+  outRelations: string[]
+}
+
+export interface IoModuleProjection {
+  kind: 'module'
+  module: string
+  name: string
+  /** 下钻：模块就是当前层次的父模块 */
+  drill: boolean
+  groups: IoGroup[]
+  /** 全部端口行的键，按显示次序（= portOrder 次序，伪端口在其后） */
+  ports: string[]
+  in: number
+  out: number
+  /** 子模块之间的交互条数（不画） */
+  inner: number
+}
+
+/** 一层的一个成员行（IO-3） */
+export interface IoLayerRow {
+  /** 成员模块 ID；落在层模块本身的为层模块 ID（本体行） */
+  module: string
+  /** 成员在当前视图里的节点；没有为 null */
+  node: string | null
+  name: string
+  body?: true
+  /** 所在的带（层 ID）；没有为 null */
+  band: string | null
+  /** 只算跨边界的 */
+  in: number
+  out: number
+  callers: IoParty[]
+  targets: IoParty[]
+}
+
+export interface IoLayerProjection {
+  kind: 'layer'
+  /** 层模块 ID；层（多成员带）主语为层的全局键 */
+  module: string
+  name: string
+  /** 有外部入口：组内按带序，同带按框外调入条数降序 */
+  entry: IoLayerRow[]
+  /** 只有外部出口：同上 */
+  exitOnly: IoLayerRow[]
+  /** 没有边界交互的成员，按声明顺序 */
+  idle: { module: string; name: string }[]
+  /** 层内（成员之间）的交互条数 */
+  inner: number
+  /** 层内交互所在的成员对（`<从>=><到>`，视图节点），定位矩阵用 */
+  innerPairs: string[]
+  /** 成员的视图节点（定位矩阵的行） */
+  members: string[]
+  in: number
+  out: number
+  /** 全部进来的调用方 / 出去的被调方，按视图节点归并 */
+  callers: IoParty[]
+  targets: IoParty[]
+}
+
+export type IoProjection = IoModuleProjection | IoLayerProjection
