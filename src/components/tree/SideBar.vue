@@ -265,13 +265,20 @@ function onResizeDown(e: PointerEvent) {
   height: 36px;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
   padding: 0 8px 0 14px;
 }
 
 .page-name {
+  flex: none;
   font-weight: 600;
   font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.page-head > * {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .todo-n {
@@ -287,7 +294,8 @@ function onResizeDown(e: PointerEvent) {
 }
 
 .sorts button {
-  padding: 2px 3px;
+  white-space: nowrap;
+  padding: 2px 2px;
   border: none;
   background: none;
   font-size: 12px;

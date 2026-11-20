@@ -154,6 +154,10 @@ test('A10 拖动换带：Esc 不留痕；松手一条「换带 · 你」、撤�
     await page.mouse.up()
     await expect(rows(page)).toHaveCount(1)
     await expect(dialogue(page).getByTestId('handoff-hint')).toContainText('你改了 1 处')
+    // LY-38（ADR-0092，Q8）：「查看」切到侧栏「改动」页（对话条收着时提示也在）
+    await page.locator('[data-region="rail"] [data-rail="modules"]').click()
+    await dialogue(page).getByTestId('handoff-view').click()
+    await expect(page.locator('[data-region="sidebar"] [data-side-page-name]')).toHaveText('改动')
     await input(page).fill('#timeout 帮我看看路由同步挪过来以后还有没有向上的流')
     await input(page).press('Enter')
     await expect(dialogue(page).getByTestId('msg-attachments').last()).toContainText('路由同步')

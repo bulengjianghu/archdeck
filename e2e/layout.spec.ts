@@ -3,22 +3,7 @@
  * 资料标签预览替换与固定、进上组、不跟随主语；选中文件在视图区打开源代码（G15、§6.4）。选中抽屉、导航浮层已删（LY-16）。
  */
 import { expect, test, type Page } from '@playwright/test'
-import {
-  clickName,
-  activeTab,
-  closeNav,
-  collapseDisplay,
-  docTab,
-  docTabs,
-  openDesk,
-  openFilters,
-  query,
-  sidebar,
-  sidePage,
-  viewTab,
-  views,
-  openSidebar,
-} from './helpers'
+import { clickName, activeTab, closeNav, collapseDisplay, docTab, docTabs, openDesk, query, sidebar, sidePage, viewTab, views, openSidebar } from './helpers'
 
 const dock = views
 /** 标签的键（标签名里带核对结论与时序图进度，会随主语与进度变，比较排布只看键） */
@@ -26,23 +11,25 @@ const tabIds = (page: Page) => tabs(page).evaluateAll(ts => ts.map(t => t.getAtt
 const tabs = (page: Page) => dock(page).locator('.tabs > .tab')
 const viewsBtn = (page: Page) => page.locator('[data-head="canvas"]').getByRole('button', { name: '视图区', exact: true })
 
-/** 侧栏模块页「按文件」的树里单击 / 双击一个文件（目录未展开时先展开，LY-4b） */
-async function pickFile(page: Page, path: string, dbl = false) {
-  // LY-4d：「按文件」收在模块页的「筛选 ▾」弹层里，选完收起弹层
-  await sidePage(page, 'modules')
-  if (!(await sidebar(page).locator('.file-tree').count())) {
-    const pop = await openFilters(page)
-    await pop.locator('[data-side-mode="files"]').click()
-    await sidebar(page).locator('[data-side-filter]').click()
-  }
+/**
+ * 侧栏「文件」页（LY-32，ADR-0092）里点一个文件（目录未展开时先展开）：
+ * open = 行尾「打开」（选中文件，Q9）；dbl = 双击行（同样选中文件）；owner = 单击行（选中它所属的模块，文件保持高亮）
+ */
+async function pickFile(page: Page, path: string, how: 'open' | 'dbl' | 'owner' = 'open') {
+  await sidePage(page, 'files')
   const parts = path.split('/').slice(0, -1)
   for (let i = 1; i <= parts.length; i++) {
     const dir = page.locator(`.row.dir[data-dir="${parts.slice(0, i).join('/')}"]`)
     if ((await dir.locator('.caret').innerText()) === '▸') await dir.click()
   }
-  const row = page.locator(`.row.file[data-path="${path}"]`)
-  if (dbl) await row.dblclick()
-  else await row.click()
+  const row = sidebar(page).locator(`.row.file[data-path="${path}"]`)
+  if (how === 'dbl') await row.dblclick()
+  else if (how === 'owner') await row.click()
+  else {
+    // 「打开」只在悬停时出现
+    await row.hover()
+    await row.locator('[data-file-open]').click()
+  }
 }
 
 test('LY-9、LY-12：视图区常在（图解常驻）、可整体收起——收起时画布右上角「视图 · 主语名 ›」单击展开；收起按本机记住；回放中按场景排布', async ({ page }) => {
@@ -114,11 +101,11 @@ test('LY-3：侧栏停靠——开关在竖栏顶格、挤压画布；宽度可�
   expect(Math.round((await page.locator('.side-area').boundingBox())!.width)).toBe(400)
 })
 
-test('G15、LY-8a、LY-4b：侧栏「按文件」的树中选中文件——地址带 sel=f:，视图区资料组（自由情境只有一组，LY-10a、LY-26）打开源代码预览标签；下一次单击替换它，双击标签固定', async ({
+test('G15、LY-8a、LY-32：侧栏「文件」页里「打开」文件——地址带 sel=f:，视图区资料组打开源代码预览标签；下一次打开替换它，双击标签固定；单击行 = 选中所属模块（Q9）', async ({
   page,
 }) => {
   await openDesk(page, '/p/h5p-arch-desk')
-  const pick = (path: string, dbl = false) => pickFile(page, path, dbl)
+  const pick = (path: string, how: 'open' | 'dbl' | 'owner' = 'open') => pickFile(page, path, how)
   await pick('src/main.ts')
   expect(query(page).get('sel')).toBe('f:src/main.ts')
   await expect(docTabs(page)).toHaveCount(1)
@@ -137,16 +124,22 @@ test('G15、LY-8a、LY-4b：侧栏「按文件」的树中选中文件——地�
   await expect(docTabs(page)).toHaveCount(2)
   await expect(docTabs(page).nth(0)).toContainText('App.vue')
   await expect(docTabs(page).nth(1)).toHaveClass(/preview/)
-  // 文件树里双击：固定打开
-  await pick('src/main.ts', true)
-  await expect(docTabs(page).nth(1)).not.toHaveClass(/preview/)
+  // Q9：单击行 = 选中它所属的模块（主语是模块），文件页保持这个文件高亮；标签不动
+  await pick('src/main.ts', 'owner')
+  await expect.poll(() => query(page).get('sel')).toMatch(/^m:/)
+  await expect(sidebar(page).locator('.row.file[data-path="src/main.ts"]')).toHaveClass(/\bpicked\b/)
+  await expect(docTabs(page)).toHaveCount(2)
+  // 双击行 = 选中文件（已开着的标签激活）
+  await pick('src/App.vue', 'dbl')
+  await expect.poll(() => query(page).get('sel')).toBe('f:src/App.vue')
+  await expect(activeTab(page, 0)).toContainText('App.vue')
   // 单独关闭一个资料标签；图解常驻没有 ×（LY-9）
   await dock(page).getByRole('button', { name: '关闭源代码 · main.ts' }).click()
   await expect(docTabs(page)).toHaveCount(1)
   await expect(viewTab(page, 'explainer').locator('.x')).toHaveCount(0)
 })
 
-test('LY-10a、LY-11、LY-9：场景排布上下两组，新资料进上组；视图标签常驻不可关，「+」只在资料所在的上组', async ({ page }) => {
+test('LY-10a、LY-11、LY-9、LY-39：场景排布上下两组，新资料进上组；视图标签常驻不可关，「+」只在资料所在的上组、只开文档', async ({ page }) => {
   await openDesk(page, '/p/h5p-arch-desk?sc=sc.open-and-play')
   const groups = dock(page).locator('.group')
   await expect(groups).toHaveCount(2)
@@ -160,11 +153,14 @@ test('LY-10a、LY-11、LY-9：场景排布上下两组，新资料进上组；�
   // 视图标签与时序图常驻：没有关闭按钮
   await expect(dock(page).getByRole('button', { name: '关闭核对' })).toHaveCount(0)
   await expect(dock(page).getByRole('button', { name: '关闭时序图' })).toHaveCount(0)
-  // 「+」只在资料所在的组（场景 = 上组，LY-10a、ADR-0067）：打开「问题」进上组并激活
-  await expect(groups.nth(1).getByRole('button', { name: '添加标签' })).toHaveCount(0)
-  await groups.nth(0).getByRole('button', { name: '添加标签' }).click()
-  await groups.nth(0).locator('[data-add-doc="issues"]').click()
-  await expect(activeTab(page, 0)).toHaveAttribute('data-doc-tab', 'issues')
+  // 「+」只在资料所在的组（场景 = 上组，LY-10a）；菜单「打开文档」只有源代码 / 设计说明 / ADR（LY-39，ADR-0092），没有对话、问题
+  await expect(groups.nth(1).locator('[data-plus]')).toHaveCount(0)
+  await groups.nth(0).locator('[data-plus]').click()
+  const menu = groups.nth(0).locator('[data-plus-menu]')
+  await expect(menu.locator('.mh')).toHaveText('打开文档')
+  await expect(menu.locator('[data-add-doc="issues"], [data-add-doc="dialogue"]')).toHaveCount(0)
+  // 主语是选中的文件（不是模块）：灰显写原因
+  await expect(menu.locator('[data-plus-empty]')).toContainText('当前主语不是模块')
 })
 
 test('LY-8：选中与单步不改排布，视图标签内容随主语变；退出场景回到自由排布，资料标签留着', async ({ page }) => {

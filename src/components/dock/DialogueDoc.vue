@@ -1071,12 +1071,12 @@ const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '�
 
 /* DL-102：主语芯片「关于：<主语> ✕」（原型 1、2 号：输入框左下，细框灰底） */
 .anchor-chip {
-  flex: 0 1 auto;
+  flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
   gap: 2px;
   min-width: 48px;
-  max-width: 70%;
+  max-width: 55%;
   padding: 0 4px 0 7px;
   overflow: hidden;
   font: inherit;

@@ -27,7 +27,17 @@ const picked = ref<string | null>(null)
 const own = computed(() => desk.files.ownership.value)
 const tree = computed(() => desk.files.tree.value)
 const local = computed(() => (desk.files.payload.value?.status === 'local' ? desk.files.payload.value : null))
-const hits = computed(() => desk.files.moduleFiles.value)
+/** 子树的文件（模块的全部文件，面板「源代码」同口径） */
+const subtree = computed(() => desk.files.moduleFiles.value)
+/**
+ * LY-32（验收：选 DeskState 后它的 6 个文件高亮）：文件页高亮模块**自己认领**的文件；模块自己不认领文件（层、只有子模块的父模块）时退回子树
+ */
+const hits = computed(() => {
+  const m = selectedModule.value
+  if (!m) return subtree.value
+  const own = new Set([...subtree.value].filter(f => (desk.files.ownership.value?.owners.get(f) ?? []).includes(m)))
+  return own.size ? own : subtree.value
+})
 const selectedModule = computed(() => (desk.selection.value?.kind === 'module' ? desk.selection.value.id : null))
 
 const dirsOf = (file: string) => {
@@ -152,9 +162,13 @@ const longFiles = computed(() => Object.keys(desk.files.lines.value).filter(f =>
           <span v-if="own.unowned.length" class="warn">未归属 {{ own.unowned.length }}</span>
           <span v-if="own.conflicts.length" class="warn">冲突 {{ own.conflicts.length }}</span>
           <span v-if="own.ignored.size" class="muted">忽略 {{ own.ignored.size }}</span>
-          <span v-if="tree.long" class="bad">超长 {{ tree.long }}（&gt; {{ desk.files.maxLines.value }} 行）</span>
+          <span v-if="tree.long" class="bad" :title="`超过 ${desk.files.maxLines.value} 行`">超长 {{ tree.long }}</span>
         </div>
-        <div v-if="selectedModule" class="hint" data-file-hint>{{ moduleName(desk.index.value!, selectedModule) }}：{{ hits.size }} 个文件</div>
+        <div v-if="selectedModule" class="hint" data-file-hint>
+          {{ moduleName(desk.index.value!, selectedModule) }}：{{ hits.size }} 个文件<template v-if="hits.size !== subtree.size"
+            >（含子模块 {{ subtree.size }}）</template
+          >
+        </div>
       </header>
       <ul class="tree" role="tree">
         <FileTreeNode :dir="tree" :depth="0" :ctx="ctx" @pick="pick" @pin="openFile" @toggle="toggle" />
@@ -175,6 +189,7 @@ const longFiles = computed(() => Object.keys(desk.files.lines.value).filter(f =>
 }
 
 .stats {
+  white-space: nowrap;
   display: flex;
   gap: 8px;
   align-items: center;

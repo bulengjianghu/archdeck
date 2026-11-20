@@ -99,7 +99,11 @@ describe('§6.4 源代码验收', () => {
     await expand(panel, '源代码文件')
     expect(panel.text()).toContain('src/components/tree/FileTree.vue')
     expect(fileRow('src/components/tree/SideBar.vue')!.classes()).toContain('hit')
-    expect(nav.findAll('.row.file.hit')).toHaveLength(files.length)
+    // LY-32：文件页高亮模块自己认领的文件（子模块的不高亮），页头写「N 个文件（含子模块 M）」
+    const own = files.filter(f => desk.files.ownership.value!.owners.get(f)?.includes('present.nav-tree'))
+    expect(own.length).toBeGreaterThan(0)
+    expect(nav.findAll('.row.file.hit')).toHaveLength(own.length)
+    expect(nav.find('[data-file-hint]').text()).toContain(`含子模块 ${files.length}`)
 
     desk.revealModule('present')
     await settle()

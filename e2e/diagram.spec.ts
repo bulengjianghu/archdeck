@@ -8,7 +8,7 @@ import { modelDir } from './modelRoot'
 import fs from 'node:fs'
 import path from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
-import { LOAD_BUDGET, activeTab, graphNode, openDesk, query, showView, sketchOn } from './helpers'
+import { LOAD_BUDGET, activeTab, dialogueBar, graphNode, openDesk, query, sketchOn } from './helpers'
 
 const PROJECT = modelDir('h5p-arch-desk')
 
@@ -42,7 +42,9 @@ test('DL-40–DL-43 草图里：画一张图讲拆分后怎么运作——卡上
     await boxes.nth(1).locator('rect').click()
     await expect(graphNode(page, id).locator('.selected').first()).toBeAttached()
     await expect(dialogue(page).getByTestId('anchor-chip')).toContainText('当前张 DeskState · ')
-    await expect(activeTab(page, 0)).toContainText('对话')
+    // LY-36（ADR-0092）：资料区（上半标签）不动，对话条仍展开着
+    await expect(activeTab(page, 0)).toHaveAttribute('data-view-tab', 'explainer')
+    await expect(dialogueBar(page)).toHaveAttribute('data-open', '')
 
     // 存为设计说明：图随文字写进 notes/，预览里有图
     await msg.getByTestId('save-note').click()
@@ -86,8 +88,7 @@ test('DL-41 不合格的图（脚本、外链）：只拒这一块，卡上只�
 
 test('DL-42 当前版本上：图里单击模块，画布选中（与图解同一机制），资料区不动', async ({ page }) => {
   await openDesk(page, '/p/h5p-arch-desk?sel=m:state')
-  await showView(page, 'description')
-  await dock(page).locator('.panel[data-part="description"] [data-action="discuss"]').click()
+  // LY-36（ADR-0092）：对话常驻底部（「讨论 ›」已删）——直接在对话条里问，开始输入即展开
   await say(page, '#diagram-ask 画一张图讲它怎么运作')
   const fig = dialogue(page).getByTestId('diagram')
   await expect(fig).toBeVisible()
@@ -98,6 +99,7 @@ test('DL-42 当前版本上：图里单击模块，画布选中（与图解同�
   expect(id).toMatch(/^state\./)
   await child.locator('rect').click()
   await expect.poll(() => query(page).get('sel')).toBe(`m:${id}`)
-  // 当前版本（自由情境）的对话开在唯一的一组（LY-10a，ADR-0083）
-  await expect(activeTab(page, 0)).toContainText('对话')
+  // LY-36：资料区（上半标签）不动，对话条仍展开着
+  await expect(activeTab(page, 0)).toHaveAttribute('data-view-tab', 'explainer')
+  await expect(dialogueBar(page)).toHaveAttribute('data-open', '')
 })

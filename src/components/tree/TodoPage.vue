@@ -344,9 +344,15 @@ button.nm {
 }
 
 .item {
-  align-items: flex-start;
+  display: block;
   padding-left: 26px;
   line-height: 1.45;
+  white-space: normal;
+}
+
+.item .mn,
+.item .warn {
+  display: inline;
 }
 
 .item.deep {

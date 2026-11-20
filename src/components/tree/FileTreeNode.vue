@@ -125,6 +125,11 @@ ul {
   padding: 0;
 }
 
+.row.file > .name {
+  flex-shrink: 0;
+  max-width: 64%;
+}
+
 .row {
   display: flex;
   align-items: center;
@@ -148,6 +153,8 @@ ul {
 }
 
 .name {
+  flex: 0 1 auto;
+  min-width: 3em;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -202,10 +209,12 @@ ul {
   background: var(--accent-soft);
 }
 
-/* LY-32：行右侧的所属模块（选中模块的文件写成强调色） */
+/* LY-32：行右侧的所属模块（选中模块的文件写成强调色）；文件名优先，模块名占剩下的宽度、放不下省略 */
 .owner {
-  flex: none;
-  max-width: 50%;
+  flex: 1 1 0;
+  min-width: 2em;
+  text-align: right;
+  white-space: nowrap;
   margin-left: auto;
   padding-left: 8px;
   overflow: hidden;

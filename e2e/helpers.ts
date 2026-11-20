@@ -111,12 +111,11 @@ export async function showView(page: Page, kind: 'io' | 'matrix' | 'explainer' |
   await expect(viewTab(page, kind)).toHaveClass(/\bon\b/)
 }
 
-/** LY-17（第二十四轮 R4）：草图情境下组常驻的「改动」标签（原侧栏「改动」页）——激活它，返回标签正文 */
+/** LY-38（ADR-0092）：侧栏「改动」页（原草图情境视图区的「改动」标签）——切过去，返回正文 */
 export async function openChangesTab(page: Page) {
-  if (!(await views(page).count())) await page.locator('[data-head="canvas"]').getByRole('button', { name: '视图区', exact: true }).click()
-  await docTab(page, 'changes').locator('.lbl').click()
-  await expect(docTab(page, 'changes')).toHaveClass(/\bon\b/)
-  return page.getByTestId('changes-tab')
+  // LY-38（ADR-0092，Q8）：「改动」（含认可后的任务单）整体在侧栏「改动」页，不再是视图区标签
+  await sidePage(page, 'changes')
+  return sidebar(page).getByTestId('changes-tab')
 }
 
 /** 结构图上的视图节点 */
@@ -160,11 +159,21 @@ export async function closeNav(page: Page) {
   await expect(page.locator('[data-head="sidebar"]')).toHaveCount(0)
 }
 /** 切到侧栏的某一页：竖栏图标——侧栏收起时展开并切页；已在这一页时不动（再点会收起） */
-export async function sidePage(page: Page, name: 'modules' | 'scenes' | 'changes') {
+export async function sidePage(page: Page, name: 'modules' | 'scenes' | 'files' | 'todo' | 'changes') {
   const icon = rail(page).locator(`[data-rail="${name}"]`)
   if ((await icon.getAttribute('aria-pressed')) !== 'true') await icon.click()
   await expect(icon).toHaveAttribute('aria-pressed', 'true')
 }
+/** LY-36（ADR-0092）：视图区底部的对话条；展开它（已展开不动） */
+export const dialogueBar = (page: Page) => views(page).locator('[data-dialogue-bar]')
+export async function expandDialogue(page: Page) {
+  const bar = dialogueBar(page)
+  if ((await bar.getAttribute('data-open')) === null) await bar.getByTestId('dialogue-expand').click()
+  await expect(bar).toHaveAttribute('data-open', '')
+}
+/** LY-34：画布左上「⚠ N 待办」胶囊 */
+export const todoPill = (page: Page) => page.locator('[data-todo-pill]')
+
 /** 侧栏这一页的「筛选 ▾」弹层（LY-4d）：打开并返回它 */
 export async function openFilters(page: Page) {
   const pop = sidebar(page).locator('[data-filter-pop]')
@@ -241,14 +250,14 @@ export async function openRelated(page: Page) {
 }
 
 /**
- * LY-11（第二十二轮）：进入草图画布时视图区按草图情境的排布——上组对话（固定、激活），下组描述（草图面板）
+ * LY-26 修订（ADR-0092）：进入草图画布时视图区只有一组（图解激活），对话条在底部（不自动展开，Q7），竖栏多「改动」
  */
 export async function expectSketchLayout(page: Page) {
-  // LY-11：草图情境的缺省排布——上组激活的是固定的对话
-  await expect(activeTab(page, 0)).toHaveAttribute('data-doc', 'dlg')
-  await expect(activeTab(page, 0)).not.toHaveClass(/preview/)
-  // LY-26（ADR-0083）：草图下组缺省激活「改动」
-  await expect(activeTab(page, 1)).toHaveAttribute('data-doc', 'changes')
+  await expect(activeTab(page, 0)).toHaveAttribute('data-view-tab', 'explainer')
+  await expect(views(page).locator('[data-group="1"] .tab')).toHaveCount(0)
+  await expect(dialogueBar(page)).toBeVisible()
+  await expect(dialogueBar(page)).not.toHaveAttribute('data-open', '')
+  await expect(rail(page).locator('[data-rail="changes"]')).toBeVisible()
 }
 
 /** DL-20（第二十二轮波 2）：草图面板（表单）在下组的「描述」标签 */

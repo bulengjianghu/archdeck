@@ -80,7 +80,11 @@ const docItems = computed<DocItem[]>(() => {
   const m = subjectModule.value
   if (!m) return []
   const entry = desk.files.entryOf(m.id)?.file
-  const files = desk.files.filesOf(m.id)
+  // 入口文件在前；其次模块自己认领的（子树的文件很多）
+  const depth = (f: string) => f.split('/').length
+  // 模块自己认领的文件在子模块的之前（同文件页 LY-32 的高亮口径）
+  const own = (f: string) => ((desk.files.ownership.value?.owners.get(f) ?? []).includes(m.id) ? 0 : 1)
+  const files = [...desk.files.filesOf(m.id)].sort((a, b) => own(a) - own(b) || depth(b) - depth(a) || a.localeCompare(b))
   const sources = entry ? [entry, ...files.filter(f => f !== entry)] : files
   const adrs = (m.adrs ?? []).flatMap(n => {
     const a = desk.files.adrLink(n)
@@ -92,14 +96,14 @@ const docItems = computed<DocItem[]>(() => {
     ...adrs,
   ]
 })
-/** 每类先列 6 条（源代码常常很多），其余「另 N 个」展开 */
-const DOC_LIMIT = 6
+/** 原型 1 号④：每类先列一行（源代码是子树的全部文件，常常几十个），设计说明、ADR 各 3 条，其余「另 N 个」展开 */
+const DOC_LIMIT = { source: 1, note: 3, adr: 3 } as const
 const showAll = ref(false)
 const docGroups = computed(() =>
   (['source', 'note', 'adr'] as const)
     .map(kind => {
       const all = docItems.value.filter(d => d.kind === kind)
-      return { kind, all, items: showAll.value ? all : all.slice(0, DOC_LIMIT) }
+      return { kind, all, items: showAll.value ? all : all.slice(0, DOC_LIMIT[kind]) }
     })
     .filter(g => g.all.length),
 )
