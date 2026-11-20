@@ -179,6 +179,11 @@ export function createFacts({ state, index, view, files, sync, design, sketches,
     if (!r) return files.payload.value === null ? 'loading' : 'error'
     return r.status === 'ok' ? 'ready' : r.status === 'loading' ? 'loading' : 'error'
   })
+  /**
+   * 代码事实到齐：事实已读到（status ready）且按需取的导出清单都到了（表面、束的档随导出清单重算）。
+   * 计数（图例「只引类型 · N 条」、显示菜单、页脚预算）在这之前可能还会变；E2E 等画布根上的 data-facts="ready" 再读
+   */
+  const settled = computed(() => status.value === 'ready' && sync.exportsPending.value === 0)
   const error = computed(() => {
     const p = files.payload.value
     if (p?.status === 'error') return p.reason
@@ -847,6 +852,7 @@ export function createFacts({ state, index, view, files, sync, design, sketches,
 
   return {
     reportFor,
+    settled,
     contrast,
     place,
     nextPlace,
