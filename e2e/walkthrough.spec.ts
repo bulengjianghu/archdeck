@@ -97,21 +97,20 @@ test('LY-8、LY-9、LY-26：视图标签是文字、选中为浅蓝底蓝字（�
   await expect(issues).toHaveCount(0)
 })
 
-test('LY-9b：「核对」标签名带结论——数字等于核对标签里各卡卡头「要看」的项数之和（系统、模块），没有要看的不带数', async ({ page }) => {
-  const sumOfHeads = async () => {
-    const text = await views(page).locator('.panel[data-part="check"]').innerText()
-    return [...text.matchAll(/⚠ (\d+) 项要看/g)].reduce((n, m) => n + Number(m[1]), 0)
-  }
+test('LY-13（ADR-0093）：「核对 ⚠k」的 k = 核对卡卡头件数（待确认 + 待修，提示不计入）——不再是两张卡相加；0 件不写数', async ({ page }) => {
   for (const url of ['/p/h5p-arch-desk', '/p/h5p-arch-desk?level=state&sel=m:state.desk']) {
     await openDesk(page, url)
     await waitSettled(page)
     // 标签没激活时就有数
     const tab = viewTab(page, 'check').locator('[data-tab-count]')
-    await expect(tab).toHaveText(/^⚠\d+$/)
     await viewTab(page, 'check').locator('.lbl').click()
-    await expect(views(page).locator('.panel[data-part="check"] [data-card]').first()).toBeVisible()
-    await expect.poll(sumOfHeads).toBeGreaterThan(0)
-    expect(await tab.innerText()).toBe(`⚠${await sumOfHeads()}`)
+    const card = views(page).locator('.panel[data-part="check"] [data-card="check"]')
+    await expect(card).toHaveCount(1)
+    const k = Number(await card.getAttribute('data-count'))
+    if (k) {
+      await expect(tab).toHaveText(`⚠${k}`)
+      await expect(card.getByTestId('check-head')).toHaveText(`⚠ ${k} 件要你处理`)
+    } else await expect(tab).toHaveCount(0)
   }
 })
 

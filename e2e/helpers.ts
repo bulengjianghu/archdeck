@@ -183,7 +183,7 @@ export async function openPropsDrawer(page: Page) {
   await expect(views(page).locator('.panel[data-part="description"], [data-testid="dock-step-side"]').first()).toBeVisible()
 }
 
-/** 核对卡（PC-2）收起时展开它；给了 data-sec 时再展开那个折叠的清单（PC-8）。核对卡住「核对」标签（LY-13） */
+/** 核对卡（PC-2）收起时展开它（ADR-0093 的一张卡不收起）；给了 data-sec 时再展开那个折叠的清单（PC-8）。核对卡住「核对」标签（LY-13） */
 export async function openCheckList(page: Page, sec?: string) {
   await expect(page.locator('.canvas-area .state')).toHaveCount(0, { timeout: 30_000 })
   await showView(page, 'check')
@@ -204,6 +204,18 @@ export async function openCheckList(page: Page, sec?: string) {
     if (!sec) return
     const fold = side.locator(`[data-sec="${sec}"] .fold`).first()
     if ((await fold.count()) && (await fold.getAttribute('aria-expanded')) === 'false') await fold.click()
+    return
+  }
+  // ADR-0093：模块、层模块、系统的核对是一张卡（ScopeCheckCard），没有收起态——等卡出现，打开「证据与清单」即可
+  const scopeCard = page.locator('.panel .scope-check [data-card="check"]').first()
+  await expect(page.locator('.panel [data-card="check"]').first()).toBeVisible()
+  if (await scopeCard.count()) {
+    await expect(scopeCard).not.toContainText('核对数据读取中', { timeout: 20_000 })
+    await openPanelLists(page)
+    if (!sec) return
+    const f = page.locator(`.panel [data-sec="${sec}"] .fold`).first()
+    await expect(f).toBeVisible()
+    if ((await f.getAttribute('aria-expanded')) === 'false') await f.click()
     return
   }
   const toggle = page.locator('.panel [data-card="check"] .card-toggle').first()

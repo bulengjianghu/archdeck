@@ -2,28 +2,21 @@
 import { expect, test } from '@playwright/test'
 import { openDesk, waitSettled, openCheckList } from './helpers'
 
-test('核对卡：有异常自动展开，异常条目逐条单击跳到对应清单，目标展开并进入视口', async ({ page }) => {
+test('核对一张卡（ADR-0093 CD-7）：待修每条「在图上 ›」切到对照态并停在那一处；件数 = 待确认 + 待修，提示不计入', async ({ page }) => {
   await page.setViewportSize({ width: 1700, height: 1100 })
   await openDesk(page, '/p/h5player?level=app&sel=m:app.solution&v=s')
   await waitSettled(page)
-  await openCheckList(page) // LY-13：核对卡在核对标签；ADR-0060：证据与清单缺省折叠，一并展开
-  await page.waitForSelector('[data-sec="boundary.structure"]', { timeout: 20_000 })
-  const card = page.locator('.panel [data-card="check"]')
-  await expect(card.locator('.card-toggle')).toHaveAttribute('aria-expanded', 'true')
-  await expect(card.locator('.card-sum')).toHaveText(/^⚠ \d+ 项要看/)
-  const items = card.locator('[data-check-item][data-target]')
-  const n = await items.count()
-  expect(n, 'h5player app.solution 应有带跳转目标的异常条目').toBeGreaterThan(0)
-  for (let i = 0; i < n; i++) {
-    // 上一次跳转的闪烁类留在原清单上，先清掉，只认这一次的目标
-    await page.evaluate(`document.querySelectorAll('.jump-flash').forEach(el => el.classList.remove('jump-flash'))`)
-    const key = `${await items.nth(i).getAttribute('data-check-item')} → ${await items.nth(i).getAttribute('data-target')}`
-    await items.nth(i).click()
-    const target = page.locator('.panel .jump-flash')
-    await expect(target, key).toHaveCount(1)
-    await expect(target, key).toBeInViewport()
-    // 折叠的清单自动展开（目标自己的折叠按钮不再是收起态）
-    await expect(target.locator('.fold[aria-expanded="false"]').first()).toHaveCount(0)
-    await card.scrollIntoViewIfNeeded()
+  await openCheckList(page)
+  const card = page.locator('.panel [data-card="check"]').first()
+  const k = Number(await card.getAttribute('data-count'))
+  const confirm = await card.locator('[data-group="confirm"] [data-todo]').count()
+  const fix = card.locator('[data-group="fix"] [data-todo]')
+  expect(confirm + (await fix.count())).toBe(k)
+  await expect(card.getByTestId('check-head')).toHaveText(k ? `⚠ ${k} 件要你处理` : '✓ 都正常')
+  const go = card.locator('[data-group="fix"] [data-testid="check-on-map"]').first()
+  if (await go.count()) {
+    await go.click()
+    // 停在那一处：选中变成一处（b:）或模块（m:），地址随之改变
+    await expect(page).toHaveURL(/sel=(b|m|r|f):/)
   }
 })

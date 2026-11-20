@@ -12,7 +12,7 @@ async function rect(page: Page, sel: string) {
   return b!
 }
 
-test('CD-1、CD-2（第二十二轮 LY-13 改写）：抽屉删了（LY-16），原面板的卡住在视图区——描述标签里理解等各卡、核对标签里只有核对卡；面板头只是一行操作（不成卡）', async ({
+test('CD-1、CD-2（第二十二轮 LY-13 改写）：抽屉删了（LY-16），原面板的卡住在视图区——描述标签里四块（ADR-0093）、核对标签里只有核对卡；没有面板头', async ({
   page,
 }) => {
   await openDesk(page, '/p/media-web-player?sel=m:kit')
@@ -24,12 +24,9 @@ test('CD-1、CD-2（第二十二轮 LY-13 改写）：抽屉删了（LY-16），
       return { radius: s.borderTopLeftRadius, shadow: s.boxShadow !== 'none' }
     })`)) as { radius: string; shadow: boolean }[]
   await showView(page, 'description')
-  await expect(page.locator('[data-region="views"] .panel[data-part="description"] [data-card="understand"]')).toBeVisible()
-  // LY-13b：面板头是一行操作——不成卡、没有名称
-  const head = (await page.evaluate(
-    `(() => { const s = getComputedStyle(document.querySelector('[data-region="views"] .panel[data-part="description"] .id-card')); return { shadow: s.boxShadow, position: s.position } })()`,
-  )) as { shadow: string; position: string }
-  expect(head).toEqual({ shadow: 'none', position: 'static' })
+  // ADR-0093：描述只留四块（做什么、怎么分、守住什么、在别处看），没有面板头那一行操作
+  await expect(page.locator('[data-region="views"] .panel[data-part="description"] [data-card="what"]')).toBeVisible()
+  await expect(page.locator('[data-region="views"] .panel[data-part="description"] .id-card')).toHaveCount(0)
   const d = await looks()
   expect(d.length).toBeGreaterThanOrEqual(1)
   for (const l of d) expect(l).toMatchObject({ radius: '12px', shadow: true })
@@ -40,14 +37,18 @@ test('CD-1、CD-2（第二十二轮 LY-13 改写）：抽屉删了（LY-16），
   for (const l of await looks()) expect(l).toMatchObject({ radius: '12px', shadow: true })
 })
 
-test('CD-3 作废（第二十二轮 LY-13b）：名称只在主语条；描述顶上一行操作（讨论 ›、进入、在此设计），图解跟随选中', async ({ page }) => {
+test('PC-14（ADR-0093）：名称只在主语条；描述顶上不再有「图解 › 讨论 › 进入 ⌄ 在此设计」，底部是出处与「让 AI 改描述」；图解跟随选中', async ({ page }) => {
   await openDesk(page, '/p/h5p-arch-desk?sel=m:state.desk')
   await waitSettled(page)
   await expect(page.locator('[data-region="views"] .explainer')).toHaveAttribute('data-explainer', 'state.desk')
   await showView(page, 'description')
-  const row = page.locator('[data-region="views"] .panel[data-part="description"] .id-card')
-  await expect(row.locator('h2')).toHaveCount(0)
-  await expect(row.getByRole('button', { name: '讨论 ›' })).toBeVisible()
+  const desc = page.locator('[data-region="views"] .panel[data-part="description"]')
+  await expect(desc.locator('.id-card')).toHaveCount(0)
+  for (const name of ['讨论 ›', '图解 ›', '进入 ⌄', '在此设计']) await expect(desc.getByRole('button', { name })).toHaveCount(0)
+  await expect(desc.getByTestId('ask-rewrite')).toBeVisible()
+  // 4-1 验收：DeskState 的描述里没有「不负责」「可依赖」「协作」「层的问题与包含」这些独立节
+  for (const sec of ['excludes', 'collab', 'surface']) await expect(desc.locator(`[data-sec="${sec}"]`)).toHaveCount(0)
+  await expect(desc.locator('.describe > .card')).toHaveCount(4)
   await expect(page.locator('[data-head="views"] [data-testid="subject-name"]')).toHaveText('DeskState')
   await expect(page.getByTestId('props-mini')).toHaveCount(0)
 })

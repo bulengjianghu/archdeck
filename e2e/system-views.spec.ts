@@ -244,30 +244,25 @@ test('LY-15、I1：视图里悬停模块引用，画布提示它的位置（悬�
   await expect(page.locator('[data-testid="subject-name"]')).toHaveText('DeskState')
 })
 
-test('LY-13：描述没有身份卡与核对卡（名称只在主语条），核对只放核对卡；系统与层的核对先给汇总', async ({ page }) => {
-  // sketch-editor2：DeskState 成了视图状态层的单成员层（层的核对先给汇总），普通模块改用状态规则
+test('LY-13、ADR-0093：描述只留四块、没有核对卡（名称只在主语条）；核对是一张卡（范围行 + 卡头件数），系统与层不再另有汇总卡', async ({ page }) => {
   await openDesk(page, '/p/h5p-arch-desk?level=state&sel=m:state.transition')
   await page.locator('[data-region="views"] [data-view-tab="description"] .lbl').click()
   const desc = views(page).locator('.panel[data-part="description"]')
-  await expect(desc.locator('[data-card="understand"]')).toBeVisible()
+  await expect(desc.locator('[data-card="what"]')).toBeVisible()
   await expect(desc.locator('[data-card="check"]')).toHaveCount(0)
-  await expect(desc.locator('.id-card h2')).toHaveCount(0)
-  await expect(desc.getByRole('button', { name: '讨论 ›' })).toBeVisible()
+  await expect(desc.locator('.id-card')).toHaveCount(0)
+  await expect(desc.getByRole('button', { name: '讨论 ›' })).toHaveCount(0)
   await page.locator('[data-region="views"] [data-view-tab="check"] .lbl').click()
   const check = views(page).locator('.panel[data-part="check"]')
-  await expect(check.locator('[data-card="check"]').first()).toBeVisible()
-  await expect(check.locator('[data-card="understand"]')).toHaveCount(0)
-  await expect(check.locator('[data-testid="scope-summary"]')).toHaveCount(0)
-  // 系统：汇总（违规、环、未证实、未归属、需复核）
+  await expect(check.locator('[data-card="check"]')).toHaveCount(1)
+  await expect(check.locator('[data-card="what"]')).toHaveCount(0)
+  await expect(check.getByTestId('check-scope')).toHaveText(/^范围：状态规则 及其子模块 · 全项目待办在侧栏 ›$/)
+  // 系统：范围是全项目；没有汇总卡
   await openDesk(page, '/p/h5p-arch-desk')
   await page.locator('[data-region="views"] [data-view-tab="check"] .lbl').click()
-  const sum = views(page).locator('[data-testid="scope-summary"]')
-  await expect(sum).toBeVisible()
-  await expect(sum.locator('[data-scope]')).toHaveCount(5)
-  // 层（单成员层即模块）：同样有汇总
-  await openDesk(page, '/p/h5p-arch-desk?sel=m:state')
-  await page.locator('[data-region="views"] [data-view-tab="check"] .lbl').click()
-  await expect(views(page).locator('[data-testid="scope-summary"]')).toBeVisible()
+  await expect(views(page).getByTestId('check-scope')).toContainText('全项目')
+  await expect(views(page).locator('[data-testid="scope-summary"]')).toHaveCount(0)
+  await expect(views(page).locator('.panel[data-part="check"] [data-card="check"]')).toHaveCount(1)
 })
 
 test('LY-13、LY-14：图解只放讲解；主语没有讲解时给空态——相关模块的图解链接与「到描述看事实 ›」', async ({ page }) => {
