@@ -89,7 +89,7 @@ watch(
       <template v-else>
         <div v-if="todo.confirm.length" class="group" data-group="confirm">
           <h4>待确认 · {{ todo.confirm.length }}</h4>
-          <div v-for="it in todo.confirm" :key="it.key" class="item" :data-todo="it.kind">
+          <div v-for="it in todo.confirm" :key="it.key" class="todo-row" :data-todo="it.kind">
             <span class="st">⚠</span>
             <div class="body">
               <div class="title">{{ todoModuleName(idx, it.module) }}</div>
@@ -110,7 +110,7 @@ watch(
 
         <div v-if="todo.fix.length" class="group" data-group="fix">
           <h4>待修 · {{ todo.fix.length }}</h4>
-          <div v-for="it in todo.fix" :key="it.key" class="item" :data-todo="it.kind">
+          <div v-for="it in todo.fix" :key="it.key" class="todo-row" :data-todo="it.kind">
             <span class="st bad">⚠</span>
             <div class="body">
               <div class="title">{{ it.text }}</div>
@@ -124,7 +124,7 @@ watch(
 
         <div v-if="lines.length" class="group" data-group="hint">
           <h4>提示 · 不计入</h4>
-          <div v-for="l in lines" :key="l.key" class="item hint" :data-todo="l.kind">
+          <div v-for="l in lines" :key="l.key" class="todo-row hint" :data-todo="l.kind">
             <span class="st">·</span>
             <div class="body">
               <div class="title">
@@ -140,7 +140,13 @@ watch(
               <button v-if="l.items.length > 1" class="link" :aria-expanded="hintOpen.has(l.key)" @click="toggleHint(l.key)">
                 {{ hintOpen.has(l.key) ? '收起' : '全部' }}
               </button>
-              <button v-else-if="l.items[0].target && l.kind !== 'heat'" class="link" @click="go(l.items[0].target, false)">在图上 ›</button>
+              <button
+                v-else-if="l.items[0].target && l.kind !== 'heat' && l.kind !== 'unchecked-invariants'"
+                class="link"
+                @click="go(l.items[0].target, false)"
+              >
+                在图上 ›
+              </button>
             </div>
           </div>
         </div>
@@ -213,7 +219,7 @@ watch(
   color: var(--text-2);
 }
 
-.item {
+.todo-row {
   display: flex;
   gap: 8px;
   align-items: baseline;
@@ -222,7 +228,7 @@ watch(
   border-top: 1px solid var(--border);
 }
 
-.group h4 + .item {
+.group h4 + .todo-row {
   border-top: 0;
 }
 
