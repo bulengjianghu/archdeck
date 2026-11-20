@@ -31,7 +31,8 @@ const ctx = (context: WorkspaceState['context']): WorkspaceAction => ({ type: 's
 const FREE = ['io', 'matrix', 'explainer', 'description', 'check']
 const SC_TOP = ['sequence', 'io', 'matrix']
 const READ = ['explainer', 'description', 'check']
-const SK_LOW = ['changes', 'explainer', 'description', 'check', 'io', 'matrix']
+/** LY-31（ADR-0092）：草图一组——对话在底部对话条、改动在侧栏页，不再占格 */
+const SK = ['explainer', 'description', 'check', 'io', 'matrix']
 
 describe('LY-11 排布由情境推出（固定排布表）', () => {
   it('LY-26 自由 = 一组〔输入输出 矩阵 │ 图解 描述 核对〕、下组空（折成一条，LY-10f），图解激活', () => {
@@ -45,10 +46,10 @@ describe('LY-11 排布由情境推出（固定排布表）', () => {
     expect(actives(s)).toEqual([V('sequence'), V('explainer')])
     expect(s.split).toBe(0.46)
   })
-  it('LY-26、LY-17 草图编辑 = 上〔对话〕下〔改动 图解 描述 核对 输入输出 矩阵〕，对话固定、激活，下组激活改动', () => {
+  it('LY-31（ADR-0092）草图编辑 = 一组〔图解 描述 核对 输入输出 矩阵〕、下组空，图解激活（对话、改动不再占格）', () => {
     const s = run(EMPTY_WORKSPACE, ctx('sketch'))
-    expect(groups(s)).toEqual([['dlg'], SK_LOW])
-    expect(actives(s)).toEqual(['dlg', 'changes'])
+    expect(groups(s)).toEqual([SK, []])
+    expect(actives(s)).toEqual([V('explainer'), null])
     expect(groups(initialWorkspace('sketch'))).toEqual(groups(s))
   })
   it('回到自由情境即回到自由的排布；同一情境无动作', () => {
@@ -62,22 +63,22 @@ describe('LY-11 排布由情境推出（固定排布表）', () => {
     expect(layoutContextOf(true, true)).toBe('sketch')
     expect(layoutContextOf(false, true)).toBe('sketch')
   })
-  it('LY-10a 资料标签开在排布表指定的组：自由、场景开在上组（自由只有一组），草图开在下组；换情境时随表移过去', () => {
-    expect([docGroupOf('free'), docGroupOf('scenario'), docGroupOf('sketch')]).toEqual([0, 0, 1])
+  it('LY-10a 资料标签开在排布表指定的组：三种情境都开在上组；换情境时随表移过去', () => {
+    expect([docGroupOf('free'), docGroupOf('scenario'), docGroupOf('sketch')]).toEqual([0, 0, 0])
     const free = run(EMPTY_WORKSPACE, { type: 'open', doc: src('a.ts'), pin: true })
     expect(groups(free)).toEqual([[...FREE, 'src:a.ts'], []])
     expect(actives(free)).toEqual(['src:a.ts', null])
     const sc = run(free, ctx('scenario'))
     expect(groups(sc)).toEqual([[...SC_TOP, 'src:a.ts'], READ])
     const sk = run(free, ctx('sketch'))
-    expect(groups(sk)).toEqual([['dlg'], [...SK_LOW, 'src:a.ts']])
+    expect(groups(sk)).toEqual([[...SK, 'src:a.ts'], []])
   })
-  it('对话：自由里是普通资料（开在资料所在的组）；进草图占表里的格；离开草图随草图排布移出', () => {
-    const free = run(EMPTY_WORKSPACE, { type: 'open', doc: { kind: 'dialogue' }, pin: true })
-    expect(groups(free)[0]).toEqual([...FREE, 'dlg'])
-    const sk = run(free, ctx('sketch'))
-    expect(groups(sk)[0]).toEqual(['dlg'])
-    expect(groups(run(sk, ctx('free')))).toEqual(groups(EMPTY_WORKSPACE))
+  it('LY-40 迁移：旧版留下的对话、问题、改动标签在规整时丢掉（不再是资料种类）', () => {
+    const old = { id: 'dlg', kind: 'doc', doc: { kind: 'dialogue' }, preview: false } as unknown as WorkspaceState['groups'][0]['tabs'][0]
+    const issues = { id: 'issues', kind: 'doc', doc: { kind: 'issues' }, preview: false } as unknown as WorkspaceState['groups'][0]['tabs'][0]
+    const s = normalize({ ...EMPTY_WORKSPACE, groups: [{ tabs: [...EMPTY_WORKSPACE.groups[0].tabs, old, issues], active: 'dlg' }, EMPTY_WORKSPACE.groups[1]] })
+    expect(groups(s)).toEqual([FREE, []])
+    expect(actives(s)[0]).toBe(V('explainer'))
   })
 })
 
@@ -147,18 +148,11 @@ describe('LY-9 常驻', () => {
     const f = run(EMPTY_WORKSPACE, { type: 'open', doc: src('a.ts'), pin: true }, { type: 'close', id: 'src:a.ts' })
     expect(groups(f)).toEqual(groups(EMPTY_WORKSPACE))
   })
-  it('LY-17（D5）草图里的对话、改动常驻不可关；离开草图移出（改动只在草图里）', () => {
+  it('LY-31（ADR-0092）草图里没有常驻资料（对话、改动移出视图区）；离开再回来恢复上次的激活（LY-11e）', () => {
     const sk = run(EMPTY_WORKSPACE, ctx('sketch'))
-    expect([isResident(sk, 'dlg'), isResident(sk, 'changes')]).toEqual([true, true])
-    expect(workspaceTransition(sk, { type: 'close', id: 'dlg' })).toBe(sk)
-    expect(workspaceTransition(sk, { type: 'close', id: 'changes' })).toBe(sk)
-    const free = run(sk, ctx('free'))
-    expect(groups(free).flat()).not.toContain('changes')
-    expect(groups(free).flat()).not.toContain('dlg')
-    expect(isResident(free, 'dlg')).toBe(false)
-    // 激活图解后离开再回来：恢复到图解（LY-11e）
-    const back = run(sk, { type: 'activate', id: V('explainer') }, ctx('free'), ctx('sketch'))
-    expect(actives(back)).toEqual(['dlg', V('explainer')])
+    expect([isResident(sk, 'dlg'), isResident(sk, 'changes')]).toEqual([false, false])
+    const back = run(sk, { type: 'activate', id: V('check') }, ctx('free'), ctx('sketch'))
+    expect(actives(back)).toEqual([V('check'), null])
   })
 })
 
@@ -187,7 +181,7 @@ describe('LY-9c、LY-11e 进出场景的激活', () => {
     const sc = run(EMPTY_WORKSPACE, ctx('scenario'), { type: 'activate', id: V('check') }, ctx('free'), ctx('scenario'))
     expect(actives(sc)).toEqual([V('sequence'), V('check')])
     const sk = run(EMPTY_WORKSPACE, ctx('sketch'), { type: 'activate', id: V('matrix') }, ctx('free'), ctx('sketch'))
-    expect(actives(sk)[1]).toBe(V('matrix'))
+    expect(actives(sk)[0]).toBe(V('matrix'))
   })
   it('记下的激活标签已不在（资料关了）时取表的缺省', () => {
     const s = run(EMPTY_WORKSPACE, { type: 'open', doc: src('a.ts'), pin: true }, ctx('scenario'), { type: 'close', id: 'src:a.ts' }, ctx('free'))
@@ -258,8 +252,8 @@ describe('LY-10b、LY-12、LY-3 分隔、开合与宽度', () => {
   })
 })
 
-describe('LY-26 看 / 读 / 做分段', () => {
-  it('输入输出、矩阵、时序图是「看」；图解、描述、核对与资料是「读」；对话、改动是「做」', () => {
+describe('LY-26 看 / 读分段', () => {
+  it('输入输出、矩阵、时序图是「看」；图解、描述、核对与资料是「读」（「做」的对话、改动移出标签，ADR-0092）', () => {
     const sk = run(EMPTY_WORKSPACE, ctx('sketch'), { type: 'open', doc: src('a.ts'), pin: true })
     const sec = (st: WorkspaceState) => st.groups.map(g => g.tabs.map(sectionOf))
     expect(sec(EMPTY_WORKSPACE)).toEqual([['see', 'see', 'read', 'read', 'read'], []])
@@ -267,7 +261,7 @@ describe('LY-26 看 / 读 / 做分段', () => {
       ['see', 'see', 'see'],
       ['read', 'read', 'read'],
     ])
-    expect(sec(sk)).toEqual([['do'], ['do', 'read', 'read', 'read', 'see', 'see', 'read']])
+    expect(sec(sk)).toEqual([['read', 'read', 'read', 'see', 'see', 'read'], []])
   })
   it('同时最多三块内容区：画布、上组、下组——排布表恒为两组', () => {
     for (const c of ['free', 'scenario', 'sketch'] as const) expect(DEFAULT_ARRANGEMENTS[c].groups).toHaveLength(2)
@@ -305,7 +299,7 @@ describe('C7 定位', () => {
     expect(s.locate).toEqual(target)
     expect(viewsShownOf(s)).toBe(true)
     const sk = run(EMPTY_WORKSPACE, ctx('sketch'), { type: 'locate', target })
-    expect(actives(sk)).toEqual(['dlg', V('matrix')])
+    expect(actives(sk)).toEqual([V('matrix'), null])
   })
   it('用户再操作即清：换标签、关标签、换情境、打开资料；locate null 也清', () => {
     const s = run(EMPTY_WORKSPACE, { type: 'locate', target })
@@ -315,5 +309,42 @@ describe('C7 定位', () => {
     expect(run(s, { type: 'locate', target: null }).locate).toBeNull()
     // 分隔、宽度这类调整不算「再操作」
     expect(run(s, { type: 'setWidth', width: 0.5 }).locate).toEqual(target)
+  })
+})
+
+describe('LY-36 对话条（ADR-0092）', () => {
+  it('缺省收着、高度 0.5；展开 / 收起；高度夹在 0.25–0.75；没变化返回原状态', () => {
+    expect(EMPTY_WORKSPACE.dialogue).toEqual({ open: false, height: 0.5 })
+    const o = run(EMPTY_WORKSPACE, { type: 'setDialogueBar', open: true })
+    expect(o.dialogue.open).toBe(true)
+    expect(run(o, { type: 'setDialogueBar', height: 0.9 }).dialogue.height).toBe(0.75)
+    expect(run(o, { type: 'setDialogueBar', height: 0.1 }).dialogue.height).toBe(0.25)
+    expect(workspaceTransition(o, { type: 'setDialogueBar', open: true })).toBe(o)
+    expect(run(o, { type: 'setDialogueBar', open: false }).dialogue.open).toBe(false)
+  })
+  it('展开是人的动作：视图区收起、画布占满时一并露出视图区；收起不动视图区', () => {
+    const c = run(EMPTY_WORKSPACE, { type: 'setFill', fill: 'canvas' }, { type: 'setDialogueBar', open: true })
+    expect(viewsShownOf(c)).toBe(true)
+    const col = run(EMPTY_WORKSPACE, { type: 'setCollapsed', collapsed: true }, { type: 'setDialogueBar', open: true })
+    expect(col.collapsed).toBe(false)
+  })
+  it('换情境不动对话条（进草图不自动展开，Q7）', () => {
+    const s = run(EMPTY_WORKSPACE, ctx('sketch'), ctx('scenario'))
+    expect(s.dialogue).toEqual(EMPTY_WORKSPACE.dialogue)
+  })
+  it('restore 读回本机记下的高度（夹住），不读展开', () => {
+    expect(run(EMPTY_WORKSPACE, { type: 'restore', dialogueHeight: 0.9 }).dialogue).toEqual({ open: false, height: 0.75 })
+  })
+})
+
+describe('I8 flashBand（ADR-0092）', () => {
+  it('每次请求序号加一（画布按序号变化闪一下），不改排布与选中', () => {
+    const a = run(EMPTY_WORKSPACE, { type: 'flashBand', band: 'state' })
+    const b = run(a, { type: 'flashBand', band: 'state' })
+    expect([a.flash, b.flash]).toEqual([
+      { band: 'state', seq: 1 },
+      { band: 'state', seq: 2 },
+    ])
+    expect(groups(b)).toEqual(groups(EMPTY_WORKSPACE))
   })
 })

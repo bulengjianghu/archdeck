@@ -457,7 +457,8 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     }),
     perspective: canvas,
     transport: options.agent ?? NO_AGENT,
-    openTab: () => workspaceDispatch({ type: 'open', doc: { kind: 'dialogue' }, pin: true }),
+    // 线 C（ADR-0092，DL-104）：对话常驻视图区底部——「打开对话」= 展开对话条（原「对话」资料标签删除）
+    openTab: () => workspaceDispatch({ type: 'setDialogueBar', open: true }),
     history: () => transcript.value,
     // DA-6：草图里的「改」——锚点带当前张，请求带草图上下文，一轮说完应用到编辑会话（提议卡）
     sketch: {
@@ -605,6 +606,11 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     locate: (target: Locate | null) => workspaceDispatch({ type: 'locate', target }),
     /** LY-27：视图区是否露出 */
     shown: computed(() => viewsShownOf(workspaceState.value)),
+    // ── 线 C（ADR-0092）：对话条与闪带 ──
+    /** LY-36：对话条展开 / 收起、拖高度 */
+    setDialogueBar: (bar: { open?: boolean; height?: number }) => workspaceDispatch({ type: 'setDialogueBar', ...bar }),
+    /** I8 flashBand：让画布上这条带（层模块）闪一下；画布读 state.flash（线 B） */
+    flashBand: (band: string) => workspaceDispatch({ type: 'flashBand', band }),
   }
 
   if (options.memory) attachWorkspaceMemory(options.memory, workspaceState, workspaceDispatch)

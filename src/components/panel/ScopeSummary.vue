@@ -4,6 +4,8 @@
  * 卡头给结论，全部为 0 时写「都正常」，单击「在问题里看 ›」打开问题资料标签（LY-4a）。口径同返工清单（reworkScope）。
  */
 import { computed } from 'vue'
+// 线 C（ADR-0092）跨线最小改动：「问题」资料标签删除，改切侧栏待办页（见 60-shared-notes/C-to-D.md）
+import { openSidePage, useSideNav } from '../shared/navTab'
 import { useDesk } from '@/state/inject'
 import { REWORK_CATEGORY_LABELS, SCOPE_CATEGORIES } from '@/model'
 import PanelCard from './PanelCard.vue'
@@ -11,6 +13,7 @@ import { scopeTotalOf } from './checkRows'
 
 const props = defineProps<{ roots: readonly string[] }>()
 const desk = useDesk()
+const sideNav = useSideNav()
 const scope = computed(() => desk.reworkScope(props.roots))
 const total = computed(() => scopeTotalOf(desk, props.roots) ?? 0)
 const facts = computed(() => !!desk.rework.value?.facts)
@@ -32,7 +35,7 @@ const LABEL: Record<(typeof SCOPE_CATEGORIES)[number], string> = {
         <span class="n">{{ scope.counts[c] }}</span>
       </div>
       <p v-if="!facts" class="muted note">没有代码事实：违规、环、未证实要等代码事实读到才算（K8）</p>
-      <button class="link" @click="desk.workspace.open({ kind: 'issues' }, true)">在「问题」里看全部 ›</button>
+      <button class="link" @click="openSidePage(sideNav, desk, 'todo')">在「问题」里看全部 ›</button>
     </div>
   </PanelCard>
 </template>

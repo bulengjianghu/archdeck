@@ -2,25 +2,30 @@
  * 工作区规则（LY，ADR-0064；第二十三轮 ADR-0067 改为按情境固定排布）：视图区的排布（两组的标签、各组激活标签、分隔比例）、
  * 视图区与侧栏的开合与宽度是一个值 WorkspaceState，只经纯函数 workspaceTransition 改变；每次转移之后统一 normalize。
  * 标签分三类（LY-8）：视图标签（输入输出、矩阵、图解、描述、核对）按类型各一个、内容随主语变、全部常驻（输入输出、矩阵是「看」类二级图，LY-26）；
- * 情境标签（时序图）跟随场景、不跟随主语，有场景时常驻；资料标签（源代码、对话、设计说明、问题）不跟随主语。
+ * 情境标签（时序图）跟随场景、不跟随主语，有场景时常驻；资料标签（源代码、设计说明）不跟随主语。
+ * 第二十七轮（ADR-0092）：对话不再是资料标签，是视图区底部常驻的对话条（dialogue：展开与高度，LY-36）；「问题」改为侧栏待办页、「改动」改为侧栏页（LY-31、LY-34）。
  * 排布由情境的固定排布表决定（LY-10e、LY-11）：标签在哪一组、组内次序都由表定，不可拖、不可跨组；资料标签开在表指定的组。
  * 这里只记「有哪几个、哪个激活」，内容是（主语 / 场景, 标签类型）的纯函数，不在工作区里。
  * 与 ViewState 不互相约束（情境由协调者从视图状态推出后经 setContext 告知），不进 URL 与历史。
  */
 
 /**
- * 资料（LY-8 的资料标签）：源代码按路径；对话一个项目一份（DA-1）；设计说明按文件（DL-10）。
+ * 资料（LY-8 的资料标签）：源代码按路径（「+」打开的仓库文档、ADR 也按路径开成源代码，LY-39）；设计说明按文件（DL-10）。
  * 种类可扩展（DL-5）：加一种 kind 只动这个联合、DOC_KEYS 里的一行（可省，缺省按 kind 与其余字段推出键）与呈现层的种类表（dock/docKinds.ts）。
+ * 第二十七轮（ADR-0092）删去对话（→ 底部对话条）、问题（→ 侧栏待办页）、改动（→ 侧栏改动页）三种。
  */
 export type DocRef =
   | { kind: 'source'; path: string; line?: number | null }
-  | { kind: 'dialogue' }
-  /** DA-10、DL-10：设计说明（designs/<设计>/notes/<名>.md）的预览标签 */
+  /** DA-10、DL-10：设计说明（designs/<设计>/notes/<名>.md 或仓库文档）的预览标签 */
   | { kind: 'note'; file: string }
-  /** LY-4a：返工清单（原导航树「问题」页签）——会话里的工作物，不跟随主语 */
-  | { kind: 'issues' }
-  /** LY-17（第二十四轮 R4，D5）：设计的改动（认可前检查单 + 改动清单；认可后为任务单）——只在草图情境，下组常驻、不可关 */
-  | { kind: 'changes' }
+
+/** LY-36：视图区底部的对话条——open 展开（占视图区下半），height 展开时占视图区高度的比例（0.25–0.75，本机记住） */
+export interface DialogueBarState {
+  open: boolean
+  height: number
+}
+export const DIALOGUE_HEIGHT_RANGE = [0.25, 0.75] as const
+export const DEFAULT_DIALOGUE_HEIGHT = 0.5
 
 /**
  * LY-8、LY-26（ADR-0083）：视图标签与情境标签（时序图，看当前场景）——工作区里都按类型各一个。
@@ -33,11 +38,11 @@ export const isContextView = (view: ViewKind) => view === 'sequence'
 /** LY-9、LY-26：始终常驻的视图标签（跟随主语，主语标签） */
 export const SUBJECT_VIEWS: readonly ViewKind[] = ['io', 'matrix', 'explainer', 'description', 'check']
 
-/** LY-26（ADR-0083）：标签按「看 / 读 / 做」排——看 = 二级图；读 = 图解、描述、核对、资料；做 = 对话、改动（只在草图） */
-export type TabSection = 'see' | 'read' | 'do'
+/** LY-26（ADR-0083）：标签按「看 / 读」排——看 = 二级图；读 = 图解、描述、核对、资料（「做」的对话、改动在第二十七轮移出标签，ADR-0092） */
+export type TabSection = 'see' | 'read'
 export function sectionOf(tab: Tab): TabSection {
   if (tab.kind === 'view') return tab.view === 'io' || tab.view === 'matrix' || tab.view === 'sequence' ? 'see' : 'read'
-  return tab.doc.kind === 'dialogue' || tab.doc.kind === 'changes' ? 'do' : 'read'
+  return 'read'
 }
 
 /** LY-27（ADR-0083）：占满——none 常态；view = 视图区占满（画布收成左边窄栏）；canvas = 画布占满（视图区收起） */
@@ -65,12 +70,8 @@ export interface TabGroup {
 export type LayoutContext = 'free' | 'scenario' | 'sketch'
 export const LAYOUT_CONTEXTS: readonly LayoutContext[] = ['free', 'scenario', 'sketch']
 
-/** 排布里的一格：视图标签，或草图情境的两个常驻资料——对话、改动（LY-11、LY-17） */
-export type Slot = ViewKind | 'dialogue' | 'changes'
-/** LY-17：排布表里占格的资料（草图情境常驻、不可关） */
-export type DocSlot = Extract<Slot, 'dialogue' | 'changes'>
-const DOC_SLOTS: readonly DocSlot[] = ['dialogue', 'changes']
-const isDocSlot = (slot: Slot): slot is DocSlot => (DOC_SLOTS as readonly Slot[]).includes(slot)
+/** 排布里的一格：视图标签（第二十七轮起草图情境不再有占格的资料——对话、改动移出视图区，ADR-0092） */
+export type Slot = ViewKind
 
 /** 一个情境的固定排布（LY-10e、LY-11）：上下两组的格子次序、各组缺省激活的格子、缺省分隔比例、资料标签开在第几组 */
 export interface Arrangement {
@@ -106,6 +107,10 @@ export interface WorkspaceState {
   fill: Fill
   /** C7：视图区的一次性定位（矩阵的定位态）；用户再操作即清 */
   locate?: Locate | null
+  /** LY-36：底部对话条（展开、高度）；高度本机记住 */
+  dialogue: DialogueBarState
+  /** I8 flashBand：让画布上某条带闪一下的一次性信号（层模块 ID + 序号；画布读、闪完不清，序号变才闪）；不进 URL、不改选中 */
+  flash?: { band: string; seq: number } | null
 }
 
 export type WorkspaceAction =
@@ -124,8 +129,19 @@ export type WorkspaceAction =
   | { type: 'setFill'; fill: Fill }
   /** C7：打开矩阵标签并定位（null = 清掉定位态）；画布占满时先还原，视图区收起时展开 */
   | { type: 'locate'; target: Locate | null }
-  /** 同步适配器读到的本机记忆（启动时一次）：各情境的分隔比例、视图区收起、宽度、侧栏 */
-  | { type: 'restore'; splits?: Partial<Record<LayoutContext, number>>; collapsed?: boolean; width?: number; sidebar?: SidebarState }
+  /** LY-36：对话条展开 / 收起、拖高度（比例夹在 0.25–0.75） */
+  | { type: 'setDialogueBar'; open?: boolean; height?: number }
+  /** I8：让一条带闪一下 */
+  | { type: 'flashBand'; band: string }
+  /** 同步适配器读到的本机记忆（启动时一次）：各情境的分隔比例、视图区收起、宽度、侧栏、对话条高度 */
+  | {
+      type: 'restore'
+      splits?: Partial<Record<LayoutContext, number>>
+      collapsed?: boolean
+      width?: number
+      sidebar?: SidebarState
+      dialogueHeight?: number
+    }
 
 /** LY-10b：取值范围与缺省 */
 export const SPLIT_RANGE = [0.2, 0.8] as const
@@ -144,7 +160,7 @@ const clamp = (v: number, [lo, hi]: readonly [number, number]) => Math.min(hi, M
  * LY-11、LY-26（第二十六轮，ADR-0083 换表；草图那张原出 ADR-0070 决策 4 / LY-17）：固定排布表——加一种情境只加一行。
  * 自由：一组 `输入输出 · 矩阵 │ 图解 · 描述 · 核对`，资料随它开在同一组（下组空、折成一条，LY-10f）；
  * 场景：上组 `时序图 · 输入输出 · 矩阵`、资料开在上组，下组 `图解 · 描述 · 核对`，约 46/54；
- * 草图：上组 `对话`，下组 `改动 · 图解 · 描述 · 核对 · 输入输出 · 矩阵`、资料开在下组；对话、改动常驻不可关（LY-11a、LY-17）。
+ * 草图（第二十七轮 ADR-0092 改）：一组 `图解 · 描述 · 核对 · 输入输出 · 矩阵`，资料随它开在同一组；对话在底部对话条、改动在侧栏改动页。
  * 「│」是看 / 读 / 做的分段，由 sectionOf 推出、不占格。同时最多三块内容区：画布、上组、下组
  */
 export const DEFAULT_ARRANGEMENTS: Readonly<Record<LayoutContext, Arrangement>> = {
@@ -158,12 +174,7 @@ export const DEFAULT_ARRANGEMENTS: Readonly<Record<LayoutContext, Arrangement>> 
     split: 0.46,
     docs: 0,
   },
-  sketch: {
-    groups: [['dialogue'], ['changes', 'explainer', 'description', 'check', 'io', 'matrix']],
-    active: ['dialogue', 'changes'],
-    split: 0.6,
-    docs: 1,
-  },
+  sketch: { groups: [['explainer', 'description', 'check', 'io', 'matrix'], []], active: ['explainer', null], split: 0.58, docs: 0 },
 }
 
 export const defaultArrangement = (context: LayoutContext): Arrangement => DEFAULT_ARRANGEMENTS[context]
@@ -171,8 +182,6 @@ export const defaultArrangement = (context: LayoutContext): Arrangement => DEFAU
 /** 已有种类的键（沿用旧键：E2E 认它们）；不在表里的种类按 genericDocKey 推出 */
 const DOC_KEYS: Record<string, (doc: never) => string> = {
   source: (d: { path: string }) => `src:${d.path}`,
-  dialogue: () => 'dlg',
-  changes: () => 'changes',
 }
 
 /** DL-5：缺省键 = 种类 + 除定位行号外的其余字段（按字段名排序），同一份资料同一个键 */
@@ -193,17 +202,13 @@ export function docKey(doc: DocRef): string {
 export const viewKey = (view: ViewKind) => `view:${view}`
 
 const viewTab = (view: ViewKind): Tab => ({ id: viewKey(view), kind: 'view', view })
-const slotDoc = (slot: DocSlot): DocRef => ({ kind: slot })
-const slotId = (slot: Slot) => (isDocSlot(slot) ? docKey(slotDoc(slot)) : viewKey(slot))
-const docTab = (slot: DocSlot): Tab => ({ id: slotId(slot), kind: 'doc', doc: slotDoc(slot), preview: false })
-/** 草图情境的常驻资料的键（离开草图时移出） */
-const SKETCH_DOC_IDS = new Set(DOC_SLOTS.map(slotId))
+const slotId = (slot: Slot) => viewKey(slot)
+/** LY-31：第二十七轮之前的种类（对话、问题、改动）——不再是资料标签；规整时丢掉（迁移，03 第六节） */
+const RETIRED_DOC_KINDS: ReadonlySet<string> = new Set(['dialogue', 'issues', 'changes'])
 
-/** LY-9：常驻标签——图解、描述、核对始终；时序图在场景情境；对话、改动在草图情境（LY-17，D5） */
+/** LY-9：常驻标签——图解、描述、核对、输入输出、矩阵始终；时序图在场景情境 */
 export function isResident(s: Pick<WorkspaceState, 'context'>, id: string): boolean {
-  return (
-    SUBJECT_VIEWS.some(v => id === viewKey(v)) || (id === viewKey('sequence') && s.context === 'scenario') || (s.context === 'sketch' && SKETCH_DOC_IDS.has(id))
-  )
+  return SUBJECT_VIEWS.some(v => id === viewKey(v)) || (id === viewKey('sequence') && s.context === 'scenario')
 }
 
 export const findTab = (s: Pick<WorkspaceState, 'groups'>, id: string): { group: number; index: number } | null => {
@@ -230,11 +235,11 @@ export function normalize(s: WorkspaceState): WorkspaceState {
   const all = s.groups.flatMap(g => g.tabs).filter(t => !seen.has(t.id) && seen.add(t.id))
   const byId = new Map(all.map(t => [t.id, t]))
   const slotted = new Set(a.groups.flat().map(slotId))
-  const docs = all.filter(t => !slotted.has(t.id) && t.kind === 'doc')
+  const docs = all.filter(t => !slotted.has(t.id) && t.kind === 'doc' && !RETIRED_DOC_KINDS.has(t.doc.kind))
   const groups = a.groups.map((slots, g) => {
     const tabs: Tab[] = []
     for (const slot of slots) {
-      tabs.push(byId.get(slotId(slot)) ?? (isDocSlot(slot) ? docTab(slot) : viewTab(slot)))
+      tabs.push(byId.get(slotId(slot)) ?? viewTab(slot))
     }
     if (g === a.docs) tabs.push(...docs)
     const old = s.groups[g]?.active
@@ -277,6 +282,8 @@ export function initialWorkspace(context: LayoutContext = 'free'): WorkspaceStat
     sidebar: { open: false, width: DEFAULT_SIDEBAR_WIDTH },
     fill: 'none',
     locate: null,
+    dialogue: { open: false, height: DEFAULT_DIALOGUE_HEIGHT },
+    flash: null,
   })
 }
 
@@ -289,8 +296,7 @@ export const EMPTY_WORKSPACE: WorkspaceState = initialWorkspace()
  */
 function relayout(s: WorkspaceState, context: LayoutContext): WorkspaceState {
   const lastActive = { ...s.lastActive, [s.context]: [s.groups[0].active, s.groups[1].active] as const }
-  let tabs = s.groups.flatMap(g => g.tabs)
-  if (s.context === 'sketch') tabs = tabs.filter(t => !SKETCH_DOC_IDS.has(t.id))
+  const tabs = s.groups.flatMap(g => g.tabs)
   const a = defaultArrangement(context)
   const placed = normalize({
     ...s,
@@ -374,6 +380,16 @@ function step(s: WorkspaceState, a: WorkspaceAction): WorkspaceState {
       const width = a.width === undefined ? s.sidebar.width : clamp(a.width, SIDEBAR_RANGE)
       return open === s.sidebar.open && width === s.sidebar.width ? s : { ...s, sidebar: { open, width } }
     }
+    case 'setDialogueBar': {
+      const open = a.open ?? s.dialogue.open
+      const height = a.height === undefined ? s.dialogue.height : clamp(a.height, DIALOGUE_HEIGHT_RANGE)
+      if (open === s.dialogue.open && height === s.dialogue.height) return s
+      // 展开对话条是人的动作：视图区收起或画布占满时一并还原（同 locate）
+      const shown = open && !s.dialogue.open ? { collapsed: false, ...(s.fill === 'canvas' ? { fill: 'none' as const } : {}) } : {}
+      return { ...s, ...shown, dialogue: { open, height } }
+    }
+    case 'flashBand':
+      return { ...s, flash: { band: a.band, seq: (s.flash?.seq ?? 0) + 1 } }
     case 'restore': {
       const splits: Partial<Record<LayoutContext, number>> = {}
       for (const c of LAYOUT_CONTEXTS) {
@@ -387,6 +403,10 @@ function step(s: WorkspaceState, a: WorkspaceAction): WorkspaceState {
         collapsed: a.collapsed ?? s.collapsed,
         width: a.width === undefined ? s.width : clamp(a.width, WIDTH_RANGE),
         sidebar: a.sidebar ? { open: a.sidebar.open, width: clamp(a.sidebar.width, SIDEBAR_RANGE) } : s.sidebar,
+        dialogue:
+          typeof a.dialogueHeight === 'number' && Number.isFinite(a.dialogueHeight)
+            ? { ...s.dialogue, height: clamp(a.dialogueHeight, DIALOGUE_HEIGHT_RANGE) }
+            : s.dialogue,
       }
     }
   }

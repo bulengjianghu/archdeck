@@ -18,6 +18,8 @@ export interface ModuleTreeContext {
   reviewed: ReadonlySet<string>
   /** J8：「按热度」排序时每个模块的次数（显示在行尾）；描述顺序时为 null */
   heatCount?: ((id: string) => number) | null
+  /** LY-33（ADR-0092）：子树里的待办数（行尾 ⚠N，0 不显示） */
+  todoCount?: (id: string) => number
 }
 
 /** 文件树（G13）：展开状态、选中与高亮、归属标记 */
@@ -35,6 +37,11 @@ export interface FileTreeContext {
   lines: Readonly<Record<string, number>>
   maxLines: number
   onlyLong: boolean
+  /** LY-32（ADR-0092）：文件行右侧写所属模块（冲突写「a · b」）；目录写其下文件的最近共同模块（与上一级相同不重复） */
+  ownerLabel: (file: string) => string
+  dirLabel: (dir: string) => string
+  /** LY-32、Q9：单击过的文件（选中它所属的模块后在文件页保持高亮）；只属于这块界面 */
+  picked: string | null
 }
 
 /** T7：一帧在步骤树上的标记 */

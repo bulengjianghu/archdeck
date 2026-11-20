@@ -66,7 +66,7 @@ async function open(project: string, url = `/p/${project}`, extra: RawFile[] = [
   const nav = mount(NavTree, { global })
   const panel = mount(Panel, { global })
   await settle()
-  /** LY-4b：「文件」是模块页的按文件树 */
+  /** LY-32：「文件」是侧栏独立的一页 */
   const tab = (name: string) => sideTab(nav, name)
   const fileRow = (f: string) => nav.findAll('.row.file').find(r => r.attributes('data-path') === f)
   return { desk, router, nav, panel, tab, fileRow, global }
@@ -78,7 +78,7 @@ describe('§6.4 源代码验收', () => {
     await tab('文件').trigger('click')
     await settle()
     // 文件页签写源码根目录（冻结的本包源码，L54）
-    expect(nav.find('.file-tree').text()).toContain(frozenSourceRoot(SELF))
+    expect(nav.find('.file-tree [data-root]').attributes('title')).toContain(frozenSourceRoot(SELF))
     expect(nav.findAll('.row.dir').some(r => r.attributes('data-dir') === 'src')).toBe(true)
     expect(fileRow('package.json')).toBeTruthy()
     // G18：docs/、model/、tests/ 内部全部忽略，目录本身也标为已忽略；src/ 不是
@@ -122,8 +122,6 @@ describe('§6.4 源代码验收', () => {
     const nav = mount(NavTree, { global })
     await settle()
     await nav.find('[data-rail=modules]').trigger('click')
-    await nav.find('[data-side-filter]').trigger('click')
-    await nav.findAll('[aria-label=树] button')[0].trigger('click')
     await settle()
     expect(
       nav

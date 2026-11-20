@@ -30,7 +30,8 @@ import SideBar from './tree/SideBar.vue'
 import SideRail from './tree/SideRail.vue'
 import { OPEN_PREVIEW } from './shared/preview'
 import { HAS_EXPLAINER } from './panel/related'
-import { SIDE_NAV, type ModulesMode, type SidePage } from './shared/navTab'
+import { SIDE_NAV, openSidePage, type SidePage } from './shared/navTab'
+import DialogueBar from './dock/DialogueBar.vue'
 import { OPEN_PROPS } from './shared/openProps'
 import { SIDE_FILTERS, createSideFilters } from './shared/sideFilters'
 import { playerPlacement } from './shared/playerPlacement'
@@ -133,8 +134,8 @@ onMounted(() => window.addEventListener('beforeunload', onUnload))
 onBeforeUnmount(() => window.removeEventListener('beforeunload', onUnload))
 
 const ws = desk.workspace
-// LY-4：侧栏的页（模块 / 场景）只属于界面，由项目视图持有（场景胶囊、改动徽标要能切页）
-const sideNav = { page: ref<SidePage>('modules'), mode: ref<ModulesMode>('modules') }
+// LY-4、LY-31：侧栏的页（模块 / 场景 / 文件 / 待办 / 改动）只属于界面，由项目视图持有（待办胶囊、改动徽标、场景胶囊、核对卡要能切页）
+const sideNav = { page: ref<SidePage>('modules') }
 provide(SIDE_NAV, sideNav)
 // LY-4d：侧栏页的筛选（侧栏「筛选 ▾」与画布「场景 ▾」共用一份）
 provide(SIDE_FILTERS, createSideFilters())
@@ -234,27 +235,20 @@ function openGuide(section?: GuideSection) {
   guideOpen.value = true
 }
 provide(OPEN_GUIDE, openGuide)
-/** LY-4a：画布的 ⚠ 胶囊打开「问题」资料标签 */
-function showIssues() {
-  ws.open({ kind: 'issues' }, true)
-  if (ws.state.value.collapsed) openViews()
-}
-// CI-4、LY-17：单击画布上的改动徽标——激活视图区下组的「改动」标签（人的单击：视图区收起着就展开）
+/** LY-34：画布的「⚠ N 待办」胶囊切到侧栏待办页（侧栏关着就打开） */
+const showTodo = () => openSidePage(sideNav, desk, 'todo')
+// CI-4、LY-31（Q8）：单击画布上的改动徽标——切到侧栏「改动」页（人的单击：侧栏关着就打开）
 watch(
   () => desk.edit.changes.reveal.value,
   r => {
-    if (!r) return
-    ws.dispatch({ type: 'activate', id: 'changes' })
-    if (ws.state.value.collapsed) openViews()
+    if (r) openSidePage(sideNav, desk, 'changes')
   },
 )
-// LY-21：「认可」被拦时点它——激活「改动」标签（视图区收起着就展开），检查单自己滚到顶
+// LY-21：「认可」被拦时点它——切到侧栏「改动」页，检查单自己滚到顶
 watch(
   () => desk.edit.checklistReveal.value,
   n => {
-    if (!n) return
-    ws.dispatch({ type: 'activate', id: 'changes' })
-    if (ws.state.value.collapsed) openViews()
+    if (n) openSidePage(sideNav, desk, 'changes')
   },
 )
 // CI-5、DL-2：撤回有级联 / 之后又被改过时先列出确认（与编辑的二次确认同一对话框）
@@ -355,7 +349,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
         <template v-else>
           <GraphCanvas />
           <!-- TB-7：画布左上角——⚠、源码胶囊、版本胶囊（LY-5） -->
-          <CanvasTitle @issues="showIssues" />
+          <CanvasTitle @todo="showTodo" />
         </template>
         <!-- LY-12：视图区收起时，画布右上角的「视图 · 主语名 ›」 -->
         <button
@@ -375,7 +369,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
     <template v-if="viewsShown">
       <div v-if="!viewFill" class="divider" role="separator" aria-orientation="vertical" aria-label="拖动调整视图区宽度" @pointerdown="onDividerDown" />
       <div class="views-area" :class="{ fill: viewFill }" :style="viewFill ? undefined : { width: `calc((100% - ${RAIL_W}px) * ${viewsWidth})` }">
-        <DockPane />
+        <DockPane>
+          <!-- LY-36（ADR-0092）：对话常驻视图区底部 -->
+          <DialogueBar v-if="desk.status.value === 'ready'" />
+        </DockPane>
       </div>
     </template>
 

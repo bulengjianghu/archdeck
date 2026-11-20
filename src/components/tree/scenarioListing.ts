@@ -8,6 +8,8 @@ export interface ScenarioFilterValues {
   scope: 'level' | 'all'
   kinds: 'main' | 'all'
   trigger: string
+  /** LY-33（ADR-0092）：只列这个模块出现的场景（描述「出现在 n 个场景 ›」带过来）；带了它时范围不再按当前层次 */
+  module?: string | null
 }
 
 export function scenarioListing(desk: DeskState, f: ScenarioFilterValues) {
@@ -19,7 +21,8 @@ export function scenarioListing(desk: DeskState, f: ScenarioFilterValues) {
   }))
   const related = new Set(desk.index.value?.scenariosOf.get(desk.levelId.value) ?? [])
   const triggers = [...new Map(all.filter(x => x.by).map(x => [x.by!, x.byName])).entries()]
-  const inScope = all.filter(x => (f.scope === 'all' || related.has(x.s.id)) && (!f.trigger || x.by === f.trigger))
+  const ofModule = f.module ? new Set(desk.index.value?.scenariosOf.get(f.module) ?? []) : null
+  const inScope = all.filter(x => (ofModule ? ofModule.has(x.s.id) : f.scope === 'all' || related.has(x.s.id)) && (!f.trigger || x.by === f.trigger))
   const mainCount = filterScenariosByKind(
     inScope.map(x => x.s),
     'main',

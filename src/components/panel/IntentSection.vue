@@ -5,10 +5,13 @@
  * 偏差怎么判（缺模块、封闭子树多出子模块、字段不一致为错误；关系与接口没有对应为提醒，可在设计面板认可）是讲解，在标题悬停（PC-13）。
  */
 import { computed } from 'vue'
+// 线 C（ADR-0092）跨线最小改动：「问题」资料标签删除，改切侧栏待办页（见 60-shared-notes/C-to-D.md）
+import { openSidePage, useSideNav } from '../shared/navTab'
 import { useDesk } from '@/state/inject'
 import Section from './Section.vue'
 
 const desk = useDesk()
+const sideNav = useSideNav()
 const checks = computed(() => desk.intent.checks.value)
 const who = (c: { sketch: string; design?: string }) => (c.design ? `设计「${c.design}」的草图` : `持久草图「${c.sketch}」`)
 const open = (c: { counts: { error: number; warning: number } }) => c.counts.error + c.counts.warning
@@ -25,7 +28,7 @@ const HINT = '草图是架构师的意图：缺模块、封闭子树多出子模
           偏差 {{ open(c) }}
         </span>
         <span v-else class="ok">一致{{ c.counts.info ? `（已认可 ${c.counts.info}）` : '' }}</span>
-        <button v-if="open(c)" class="link" @click="desk.workspace.open({ kind: 'issues' }, true)">查看偏差</button>
+        <button v-if="open(c)" class="link" @click="openSidePage(sideNav, desk, 'todo')">查看偏差</button>
       </li>
     </ul>
   </Section>

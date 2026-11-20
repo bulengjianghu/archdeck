@@ -1,23 +1,28 @@
 <script setup lang="ts">
 /**
- * 文件树（SR-1、SR-2、G13）：被描述项目的源码目录树。
+ * 文件树（SR-1、SR-2、G13）：被描述项目的源码目录树——第二十七轮起是侧栏独立的「文件」页（LY-32，ADR-0092）。
+ * - 每个文件行右侧写它属于哪个模块（冲突写「a · b」），目录行写其下文件的最近共同模块（与上一级相同不重复）；
+ * - 单击文件 = 选中它所属的模块（主语是模块，文件页保持这个文件高亮；归属冲突时选第一个、行上标「冲突」），
+ *   双击或行尾「打开」= 选中文件（文件面板与源码，G16）——主会话裁定 Q9；未归属的文件单击即选中文件（没有模块可选）。
  * - 状态 → 树：选中模块（含层）时其文件高亮、所在目录标点，展开的目录恰为含高亮文件的目录（其余收起），并滚到第一个文件；
  *   选中文件、步骤、边等其他对象时树的展开与滚动不动，只更新高亮；
  *   文件标出未归属、归属冲突、已忽略。
- * - 树 → 意图：单击文件即选中（G16）；单击目录展开 / 折叠。页面只读，不提供忽略操作（ADR-0007）。
- * 展开状态与「只看未归属」只属于这块界面。
+ * - 树 → 意图：见上；单击目录展开 / 折叠。页面只读，不提供忽略操作（ADR-0007）。
+ * 展开状态、单击过的文件只属于这块界面；「只看未归属 / 只看超长」在侧栏页名一行的「筛选 ▾」里（sideFilters）。
  */
 import { computed, nextTick, ref, watch } from 'vue'
 import { useDesk } from '@/state/inject'
 import { moduleName } from '@/model'
 import FileTreeNode from './FileTreeNode.vue'
 import type { FileTreeContext } from './types'
+import { useSideFilters } from '../shared/sideFilters'
 
 const desk = useDesk()
 const root = ref<HTMLElement>()
-const onlyUnowned = ref(false)
-const onlyLong = ref(false)
+const { fileOnlyUnowned: onlyUnowned, fileOnlyLong: onlyLong } = useSideFilters()
 const expanded = ref(new Set<string>())
+/** Q9：单击过的文件——它所属的模块被选中后，文件页保持它高亮；选中换到别的模块（它不在那个模块的文件里）即清 */
+const picked = ref<string | null>(null)
 
 const own = computed(() => desk.files.ownership.value)
 const tree = computed(() => desk.files.tree.value)
@@ -47,6 +52,64 @@ watch(
   },
   { immediate: true },
 )
+watch(selectedModule, () => {
+  if (picked.value && !hits.value.has(picked.value)) picked.value = null
+})
+
+const idxName = (id: string) => (desk.index.value ? moduleName(desk.index.value, id) : id)
+const ownersOf = (f: string) => own.value?.owners.get(f) ?? []
+/** 两个模块的最近共同祖先（不含系统根） */
+function common(a: string | null, b: string): string | null {
+  const idx = desk.index.value
+  if (!idx) return null
+  if (a === null) return b
+  const pa = idx.pathOf.get(a) ?? []
+  const pb = idx.pathOf.get(b) ?? []
+  let k = 0
+  while (k < pa.length && k < pb.length && pa[k] === pb[k]) k++
+  const at = pa[k - 1]
+  return at && at !== idx.rootId ? at : ''
+}
+/** 目录 → 其下有归属文件的最近共同模块（'' = 跨顶层或只到系统根，不写） */
+const dirOwner = computed(() => {
+  const out = new Map<string, string>()
+  const acc = new Map<string, string | null>()
+  for (const [f, owners] of own.value?.owners ?? []) {
+    if (!owners.length) continue
+    for (const d of dirsOf(f)) {
+      const cur = acc.has(d) ? acc.get(d)! : null
+      if (cur === '') continue
+      acc.set(d, common(cur, owners[0]))
+    }
+  }
+  for (const [d, m] of acc) if (m) out.set(d, m)
+  return out
+})
+const dirLabel = (dir: string) => {
+  const m = dirOwner.value.get(dir)
+  if (!m) return ''
+  const parent = dir.includes('/') ? dirOwner.value.get(dir.slice(0, dir.lastIndexOf('/'))) : undefined
+  return m === parent ? '' : idxName(m)
+}
+const ownerLabel = (f: string) => ownersOf(f).map(idxName).join(' · ')
+
+/** Q9：单击 = 选中所属模块（保持文件高亮）；没有归属时选中文件 */
+function pick(f: string) {
+  const owners = ownersOf(f).filter(m => desk.index.value?.modules.has(m))
+  if (!owners.length) {
+    picked.value = null
+    desk.selectFile(f)
+    return
+  }
+  picked.value = f
+  desk.revealModule(owners[0])
+}
+/** Q9：双击或行尾「打开」= 选中文件 */
+function openFile(f: string) {
+  picked.value = null
+  desk.selectFile(f)
+}
+
 function toggle(path: string) {
   const next = new Set(expanded.value)
   if (!next.delete(path)) next.add(path)
@@ -69,6 +132,9 @@ const ctx = computed<FileTreeContext>(() => ({
   lines: desk.files.lines.value,
   maxLines: desk.files.maxLines.value,
   onlyLong: onlyLong.value,
+  ownerLabel,
+  dirLabel,
+  picked: picked.value,
 }))
 /** 「只看超长」时展开到全部超长文件 */
 const longFiles = computed(() => Object.keys(desk.files.lines.value).filter(f => desk.files.lines.value[f] > desk.files.maxLines.value))
@@ -81,30 +147,17 @@ const longFiles = computed(() => Object.keys(desk.files.lines.value).filter(f =>
     </p>
     <template v-else-if="tree && own">
       <header class="head">
-        <div class="root" :title="local.root">{{ local.root }}</div>
-        <div class="stats">
+        <div class="stats" data-root :title="local.root">
           <span>{{ local.files.length }} 个文件</span>
           <span v-if="own.unowned.length" class="warn">未归属 {{ own.unowned.length }}</span>
           <span v-if="own.conflicts.length" class="warn">冲突 {{ own.conflicts.length }}</span>
           <span v-if="own.ignored.size" class="muted">忽略 {{ own.ignored.size }}</span>
           <span v-if="tree.long" class="bad">超长 {{ tree.long }}（&gt; {{ desk.files.maxLines.value }} 行）</span>
         </div>
-        <div class="tools">
-          <label><input v-model="onlyUnowned" type="checkbox" /> 只看未归属</label>
-          <label><input v-model="onlyLong" type="checkbox" /> 只看超长</label>
-          <button class="small" title="重新列出源码文件" @click="desk.files.refresh()">刷新</button>
-        </div>
-        <div v-if="selectedModule" class="hint">{{ moduleName(desk.index.value!, selectedModule) }}：{{ hits.size }} 个文件</div>
+        <div v-if="selectedModule" class="hint" data-file-hint>{{ moduleName(desk.index.value!, selectedModule) }}：{{ hits.size }} 个文件</div>
       </header>
       <ul class="tree" role="tree">
-        <FileTreeNode
-          :dir="tree"
-          :depth="0"
-          :ctx="ctx"
-          @pick="desk.selectFile"
-          @pin="p => desk.workspace.open({ kind: 'source', path: p }, true)"
-          @toggle="toggle"
-        />
+        <FileTreeNode :dir="tree" :depth="0" :ctx="ctx" @pick="pick" @pin="openFile" @toggle="toggle" />
       </ul>
     </template>
   </div>
@@ -121,26 +174,11 @@ const longFiles = computed(() => Object.keys(desk.files.lines.value).filter(f =>
   gap: 3px;
 }
 
-.root {
-  color: var(--text-3);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  direction: rtl;
-  text-align: left;
-}
-
-.stats,
-.tools {
+.stats {
   display: flex;
   gap: 8px;
   align-items: center;
-}
-
-.tools button {
-  margin-left: auto;
-  font-size: 11px;
-  padding: 0 6px;
+  color: var(--text-3);
 }
 
 .warn {

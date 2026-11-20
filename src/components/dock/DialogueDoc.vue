@@ -15,6 +15,10 @@
  * 进输入框页脚小字，贴图、发送 / 停止在框内。只改展示，不改协议与读法。
  * 第二十六轮（DL-98、DL-99，ADR-0088）：草图里人改了以后，输入框上方一条「你改了 N 处，会随下一句一起交给 AI · 查看」（本回合，与改动清单同一份）；
  * 发送时这些改动作为附件随那句发出（协调者附上），用户消息气泡里写「附：你改了 N 处 · …」。
+ * 第二十七轮（ADR-0092，DL-102–DL-104）：不再是资料标签，是视图区底部对话条（DialogueBar）的正文——收着时只有输入框（collapsed，转录不画），
+ * 展开时转录 + 输入框；开始输入即请对话条展开（expand）。锚点芯片改为「关于：<主语> ✕」：✕ = 这一句不带主语（DL-102，主语换了或发出即复原）；
+ * 「你改了 N 处 · 查看」打开侧栏「改动」页；回答里的引用带 data-ref-module——悬停在画布上描出它（统一悬停通道），单击选中。
+ * 草图提示、AI 回合的只读锁与「停止」的规则一条不改（第二十六轮）。
  */
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useDesk } from '@/state/inject'
@@ -27,6 +31,11 @@ import ProposalCard from './ProposalCard.vue'
 import CompactCard from './CompactCard.vue'
 import HandoffCard from './HandoffCard.vue'
 import RecordLines from './RecordLines.vue'
+import { openSidePage, useSideNav } from '../shared/navTab'
+
+const props = defineProps<{ /** DL-101：对话条收着——只画输入框 */ collapsed?: boolean }>()
+const emit = defineEmits<{ expand: [] }>()
+const sideNav = useSideNav()
 
 // 呈现层只依赖视图状态层与类型契约（rules.yaml）：对话的块、锚点、引用的类型从会话条目推出，不直引模型层
 type Anchor = DialogueEntry['anchor']
@@ -50,7 +59,8 @@ function refPhrase(r: Attachments[number]): string {
   return r.summary
 }
 const attachText = (list: Attachments) => `附：你改了 ${list.length} 处 · ${list.map(refPhrase).join('、')}`
-const showChanges = () => desk.workspace.open({ kind: 'changes' }, true)
+/** Q8：「查看」打开侧栏「改动」页（原「改动」资料标签） */
+const showChanges = () => openSidePage(sideNav, desk, 'changes')
 const mode = computed(() => (inSketch.value ? s.value.mode : isModule.value ? s.value.mode : 'ask'))
 /** 当前版本上的模式（页脚「问 ▾」） */
 const MODE_TEXT = { ask: '问', renarrate: '重讲', edit: '改' } as const
@@ -177,6 +187,24 @@ function send() {
   dlg.send({ text, mode: mode.value, images: images.value })
   images.value = []
 }
+/** DL-101：开始输入即展开（收着时） */
+function onInput() {
+  if (props.collapsed) emit('expand')
+}
+/** DL-102：主语芯片——草图里锚点由当前张兜底，不能去掉 */
+const unanchored = computed(() => !!s.value.unanchored && !inSketch.value)
+const chipRemovable = computed(() => !inSketch.value && s.value.anchor.kind !== 'none')
+const placeholder = computed(() =>
+  s.value.run.status === 'running'
+    ? 'AI 回合中…'
+    : mode.value === 'edit'
+      ? '让 AI 改这张草图…（Enter 发送，「撤回 #3」也行，可粘贴白板照片）'
+      : mode.value === 'renarrate'
+        ? '说说这张图 / 这段讲法要怎么改…'
+        : s.value.transcript.length
+          ? '继续问…'
+          : '问一问，或让 AI 改…',
+)
 function onKey(e: KeyboardEvent) {
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
     e.preventDefault()
@@ -236,7 +264,7 @@ const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '�
 
 <template>
   <div class="dialogue" data-testid="dialogue">
-    <div ref="log" class="log" data-testid="dialogue-log">
+    <div v-if="!collapsed" ref="log" class="log" data-testid="dialogue-log">
       <!-- DA-22：有折叠的旧轮时，页头「全部展开」 -->
       <p v-if="anyAutoFolded" class="log-head">
         <button class="link" data-testid="expand-all" @click="toggleAll">{{ folded ? `全部展开（${folded} 轮折叠）` : '收起旧轮' }}</button>
@@ -280,7 +308,14 @@ const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '�
                     <ul v-if="citeViews(p.cites).length" class="cites">
                       <li v-for="(cv, n) in citeViews(p.cites)" :key="n" class="cite-row">
                         <span class="muted">依据 </span>
-                        <button class="cite" data-testid="cite" :data-module="cv.module" :title="`${cv.name} · 单击定位`" @click="openCite(cv.cite)">
+                        <button
+                          class="cite"
+                          data-testid="cite"
+                          :data-module="cv.module"
+                          :data-ref-module="cv.module"
+                          :title="`${cv.name} · 悬停在画布上描出，单击选中`"
+                          @click="openCite(cv.cite)"
+                        >
                           {{ cv.name }}
                         </button>
                         <span class="muted"> · {{ cv.label }} · </span>
@@ -449,39 +484,46 @@ const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '�
         <button class="link" data-testid="handoff-view" @click="showChanges">查看</button>
       </div>
       <div class="box">
-        <div class="ctx">
-          <!-- DA-2：锚点——下一句话挂在谁身上；单击定位 -->
-          <button
-            class="anchor-chip"
-            data-testid="anchor-chip"
-            :title="`下一句话挂在${anchorKind(s.anchor)}「${anchorLabel(s.anchor)}」上；在画布上换选中即换。单击定位`"
-            :disabled="s.anchor.kind === 'none'"
-            @click="locate(s.anchor)"
-          >
-            <span class="k">@</span>{{ anchorLabel(s.anchor) }}
-          </button>
-          <span v-if="images.length" class="pending">
+        <div v-if="images.length" class="ctx">
+          <span class="pending">
             <span v-for="(img, k) in images" :key="k" class="pimg">
               <img :src="img.dataUrl" :alt="img.name" /><button class="x" :aria-label="`去掉 ${img.name}`" @click="images.splice(k, 1)">×</button>
             </span>
           </span>
         </div>
-        <textarea
-          v-model="draft"
-          rows="2"
-          :placeholder="
-            s.run.status === 'running'
-              ? 'AI 回合中…'
-              : mode === 'edit'
-                ? '说想法、提问或下指令——下指令就改图，提问只回答（「撤回 #3」也行；Enter 发送，可粘贴白板照片）'
-                : mode === 'ask'
-                  ? '问这个系统…（Enter 发送，Shift+Enter 换行，可粘贴图片）'
-                  : '说说这张图 / 这段讲法要怎么改…'
-          "
-          aria-label="对话输入"
-          @keydown="onKey"
-        />
+        <textarea v-model="draft" :rows="collapsed ? 1 : 2" :placeholder="placeholder" aria-label="对话输入" @keydown="onKey" @input="onInput" />
         <div class="foot">
+          <!-- DA-2、DL-102：主语芯片「关于：<主语> ✕」——下一句话挂在谁身上；单击定位，✕ 这一句不带主语 -->
+          <span v-if="!unanchored" class="anchor-chip" data-testid="anchor-chip" :data-anchor-kind="s.anchor.kind">
+            <button
+              class="t"
+              :title="`下一句话挂在${anchorKind(s.anchor)}「${anchorLabel(s.anchor)}」上；在画布上换选中即换。单击定位`"
+              :disabled="s.anchor.kind === 'none'"
+              @click="locate(s.anchor)"
+            >
+              <span class="k">关于：</span>{{ anchorLabel(s.anchor) }}
+            </button>
+            <button
+              v-if="chipRemovable"
+              class="x"
+              data-testid="anchor-off"
+              title="这一句不带主语（发出或换了选中后复原）"
+              aria-label="这一句不带主语"
+              @click="dlg.dispatch({ type: 'setUnanchored', on: true })"
+            >
+              ✕
+            </button>
+          </span>
+          <button
+            v-else
+            class="anchor-chip off"
+            data-testid="anchor-chip"
+            data-anchor-kind="off"
+            title="这一句不带主语；单击恢复"
+            @click="dlg.dispatch({ type: 'setUnanchored', on: false })"
+          >
+            不带主语 · 恢复「{{ anchorLabel(s.anchor) }}」
+          </button>
           <!-- DL-72：草图里「改 / 问」合一，没有模式；当前版本上「问 ▾」 -->
           <span v-if="!inSketch" class="modewrap">
             <button
@@ -506,10 +548,10 @@ const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '�
                 重讲
               </button>
             </span>
-            <span class="dotsep">·</span>
+            <span v-if="!collapsed && profile" class="dotsep">·</span>
           </span>
           <!-- DA-15、DL-59：这个模式用的模型与推理强度 -->
-          <span v-if="profile" class="profile" data-testid="agent-profile" :title="profile.title">{{ profile.text }}</span>
+          <span v-if="profile && !collapsed" class="profile" data-testid="agent-profile" :title="profile.title">{{ profile.text }}</span>
           <!-- DL-34：设计已认可 / 已实现 / 已放弃时只能问 -->
           <span v-if="inSketch && s.lock" class="lock-note" data-testid="dialogue-lock">{{ s.lock }}</span>
           <span class="sp" />
@@ -1027,33 +1069,62 @@ const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '�
   gap: 6px;
 }
 
+/* DL-102：主语芯片「关于：<主语> ✕」（原型 1、2 号：输入框左下，细框灰底） */
 .anchor-chip {
+  flex: 0 1 auto;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  max-width: 100%;
-  padding: 0 7px;
+  gap: 2px;
+  min-width: 48px;
+  max-width: 70%;
+  padding: 0 4px 0 7px;
   overflow: hidden;
   font: inherit;
-  font-size: 11.5px;
-  line-height: 20px;
-  color: var(--accent);
+  font-size: 12px;
+  line-height: 22px;
+  color: var(--text);
   white-space: nowrap;
-  text-overflow: ellipsis;
-  background: var(--accent-soft);
-  border: 0;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
   border-radius: 6px;
+}
+
+.anchor-chip .t {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
   cursor: pointer;
 }
 
-.anchor-chip:disabled {
+.anchor-chip .t:disabled {
   color: var(--text-3);
-  background: var(--surface-2);
   cursor: default;
 }
 
 .anchor-chip .k {
+  color: var(--text-2);
+}
+
+.anchor-chip .x {
+  flex: none;
+  padding: 0 3px;
+  font-size: 11px;
+  color: var(--text-2);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.anchor-chip.off {
+  padding: 0 7px;
   color: var(--text-3);
+  border-style: dashed;
+  cursor: pointer;
 }
 
 .pending {
@@ -1082,7 +1153,7 @@ const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '�
 }
 
 .box textarea {
-  min-height: 42px;
+  min-height: 24px;
   max-height: 160px;
   padding: 2px 0;
   font: inherit;
@@ -1114,12 +1185,14 @@ const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '�
 
 .modewrap {
   position: relative;
+  flex: none;
   display: inline-flex;
   align-items: center;
   gap: 6px;
 }
 
 .modepick {
+  white-space: nowrap;
   padding: 0 2px;
   font: inherit;
   color: var(--text-2);
@@ -1169,6 +1242,7 @@ const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '�
 }
 
 .profile {
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;

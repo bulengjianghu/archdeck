@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 场景的筛选（R4、R4a、R17；LY-4d）：范围（本层相关 / 全部）、类别（主流程 / 全部类别）、发起者。
+ * 场景的筛选（R4、R4a、R17；LY-4d）：范围（本层相关 / 全部）、类别（主流程 / 全部类别）、发起者；模块（LY-33，描述「出现在 n 个场景 ›」带来，可去掉）。
  * 平铺在画布「场景 ▾」下拉的列表上方；在侧栏「筛选 ▾」弹层里按组竖排、带组名（stacked）。读写同一份 sideFilters。
  */
 import { computed } from 'vue'
@@ -10,12 +10,19 @@ import { scenarioListing } from './scenarioListing'
 
 defineProps<{ stacked?: boolean }>()
 const desk = useDesk()
-const { scope, kinds, trigger } = useSideFilters()
-const listing = computed(() => scenarioListing(desk, { scope: scope.value, kinds: kinds.value, trigger: trigger.value }))
+const { scope, kinds, trigger, module } = useSideFilters()
+const listing = computed(() => scenarioListing(desk, { scope: scope.value, kinds: kinds.value, trigger: trigger.value, module: module.value }))
 </script>
 
 <template>
   <div class="scenario-filters" :class="{ stacked }">
+    <!-- LY-33：从描述「出现在 n 个场景 ›」带过来的模块筛选，✕ 去掉 -->
+    <div v-if="module" class="grp" data-scene-module-filter>
+      <div v-if="stacked" class="fl">模块</div>
+      <span class="mod"
+        >{{ desk.index.value?.modules.get(module)?.name ?? module }} <button class="x" aria-label="去掉模块筛选" @click="module = null">✕</button></span
+      >
+    </div>
     <div class="grp">
       <div v-if="stacked" class="fl">范围</div>
       <div class="seg" role="group" aria-label="范围">
@@ -45,6 +52,20 @@ const listing = computed(() => scenarioListing(desk, { scope: scope.value, kinds
 </template>
 
 <style scoped>
+.mod {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.mod .x {
+  padding: 0 3px;
+  border: none;
+  background: none;
+  color: var(--text-3);
+}
+
 .scenario-filters {
   display: flex;
   flex-wrap: wrap;

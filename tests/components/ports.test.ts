@@ -3,11 +3,11 @@
  * 端口与四类交互的面板呈现（ADR-0029）：端口面板（K11，选中端口 L13）、模块面板的端口一节与「知识」行旁的子类 / 组装（K12、K13）、
  * 关系面板的机制（viaLabel）与经端口（画布端口记号第二十六轮撤掉，ADR-0086）、治理面板的端口孤立与交互分类（U14、U13、M17）、返工清单的新类别（Q7）。
  */
+import { REWORK_CATEGORY_LABELS } from '../../src/model'
 import { describe, expect, it } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import Panel from '../../src/components/panel/Panel.vue'
-import IssueList from '../../src/components/tree/IssueList.vue'
 import { createDeskState, type SourceFetcher } from '../../src/state/useDeskState'
 import { DESK_STATE } from '../../src/state/inject'
 import type { FactsPayload, FileDep, SourcePayload } from '../../src/model'
@@ -144,10 +144,10 @@ describe('治理面板与返工清单（U13、U14、M17、Q7）', () => {
     expect(desk.selection.value).toEqual({ kind: 'port', id: 'if.model' })
   })
 
-  it('返工清单的类别下拉含新三类（端口孤立、查询副作用、未分类），有条目的可选', async () => {
-    const { wrapper } = await mountWith('/', IssueList)
-    const options = wrapper.findAll('select.category option').map(o => [o.text(), o.attributes('disabled') === undefined])
-    for (const label of ['端口孤立', '查询副作用', '未分类']) expect(options.some(([t]) => String(t).startsWith(label))).toBe(true)
-    expect(options.find(([t]) => String(t).startsWith('端口孤立'))![1]).toBe(true)
+  it('返工清单含新三类（端口孤立、查询副作用、未分类）的类别名（侧栏待办页「按种类」用同一组名）', async () => {
+    const { desk } = await mountWith('/', { render: () => null })
+    const cats = new Set(desk.rework.value!.items.map(i => i.category))
+    expect(cats.has('port')).toBe(true)
+    for (const c of ['port', 'query-side-effect', 'unclassified'] as const) expect(REWORK_CATEGORY_LABELS[c]).toBeTruthy()
   })
 })

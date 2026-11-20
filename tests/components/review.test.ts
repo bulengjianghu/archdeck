@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import Panel from '../../src/components/panel/Panel.vue'
+import { useTodo } from '../../src/components/tree/todoSource'
 import SideBar from '../../src/components/tree/SideBar.vue'
 import { createDeskState, type ModelWriter } from '../../src/state/useDeskState'
 import { DESK_STATE } from '../../src/state/inject'
@@ -127,23 +128,25 @@ describe('系统与层的确认（RV-7、Z7，ADR-0042）', () => {
 })
 
 describe('模块树的需复核标记（RV-4）', () => {
-  it('需复核的节点带「需复核」，已确认的带 ✓；「只看需复核」只列含需复核模块的分支并展开到它', async () => {
-    // LY-4d：「只看需复核」收在侧栏「筛选 ▾」弹层里
-    const { wrapper } = await mountWith(SideBar, '/')
+  it('LY-33（ADR-0092）：需复核的模块计入它和祖先的 ⚠N（原「需复核」行尾标签删除），已确认的带 ✓；「只看有待办」只列有待办的分支', async () => {
+    // LY-4d：「只看有待办」收在侧栏「筛选 ▾」弹层里
+    const { wrapper, desk } = await mountWith(SideBar, '/')
+    const todo = useTodo(desk)
     const row = (id: string) => wrapper.find(`[data-id="${id}"]`)
     expect(row('infra').exists()).toBe(true)
+    expect(todo.countOf('infra.mus')).toBeGreaterThan(0)
+    expect(row('infra').find('[data-todo-count]').text()).toBe(`⚠${todo.countOf('infra')}`)
     await wrapper.find('[data-side-filter]').trigger('click')
-    expect(wrapper.find('.chk').text()).toContain('只看需复核 1')
+    expect(wrapper.find('.chk').text()).toContain(`只看有待办 ${todo.project.value!.count}`)
     await wrapper.find('.chk input').setValue(true)
     await flushPromises()
     expect(row('infra.mus').exists()).toBe(true)
-    expect(row('infra.mus').find('.tag.stale').text()).toBe('需复核')
-    expect(row('infra.framework').exists()).toBe(false)
-    expect(row('app').exists()).toBe(false)
+    expect(row('infra.mus').find('.tag.stale').exists()).toBe(false)
+    expect(row('app').exists()).toBe(todo.countOf('app') > 0)
     expect(wrapper.find('[data-filter-count]').text()).toBe('1')
     await wrapper.find('.chk input').setValue(false)
     await flushPromises()
-    expect(row('infra.framework').find('.tag.reviewed').text()).toBe('✓')
     expect(row('app').exists()).toBe(true)
+    if (!todo.countOf('infra.framework')) expect(row('infra.framework').find('.tag.reviewed').text()).toBe('✓')
   })
 })

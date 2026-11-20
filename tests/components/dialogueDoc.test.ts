@@ -170,12 +170,21 @@ describe('DA-20、DA-23 对话的版式（第二十四轮 R9）', () => {
     expect(wrapper.get('[data-testid="answer-card"]').classes()).not.toContain('card')
   })
 
-  it('锚点是输入框左上的「@ 模块」芯片（没有粘顶的锚点条）；当前版本上的模式「问 ▾」与模型在页脚，菜单里切到「重讲」', async () => {
+  it('DL-102（ADR-0092）：主语芯片「关于：<主语> ✕」在输入框左下；✕ 这一句不带主语（发出即复原）；模式「问 ▾」与模型在页脚，菜单里切到「重讲」', async () => {
     const { desk, wrapper } = await setup()
     expect(wrapper.find('[data-testid="anchor-bar"]').exists()).toBe(false)
-    const chip = wrapper.get('.composer [data-testid="anchor-chip"]')
-    expect(chip.text()).toBe('@核心')
     const foot = wrapper.get('.composer .foot')
+    const chip = foot.get('[data-testid="anchor-chip"]')
+    expect(chip.text()).toBe('关于：核心 ✕')
+    await chip.get('[data-testid="anchor-off"]').trigger('click')
+    expect(desk.dialogue.state.value.unanchored).toBe(true)
+    expect(wrapper.get('[data-testid="anchor-chip"]').attributes('data-anchor-kind')).toBe('off')
+    desk.dialogue.send({ text: '整个系统怎么分？', mode: 'ask', images: [] })
+    const sent = desk.dialogue.state.value.transcript.at(-1)!
+    expect(sent.anchor).toEqual({ kind: 'none' })
+    expect(desk.dialogue.state.value.unanchored).toBeUndefined()
+    desk.dialogue.stop()
+    await flushPromises()
     expect(foot.get('[data-testid="mode-pick"]').text()).toBe('问 ▾')
     expect(foot.get('[data-testid="agent-profile"]').text()).toBe('opus-5-5 · high')
     await foot.get('[data-testid="mode-pick"]').trigger('click')

@@ -104,6 +104,17 @@ export interface DialogueState {
   session: string
   /** DL-34：设计已认可 / 已实现 / 已放弃时草图里不能「改」，只能问（原因一句，对话标签显示） */
   lock?: string
+  /** DL-102（ADR-0092）：主语芯片的 ✕——下一句不带主语（锚点按「无」发）；发出或主语换了即复原 */
+  unanchored?: boolean
+  /** DL-103（ADR-0092）：「新对话」收起的旧对话（新的在前）；从对话头的下拉里找回 */
+  threads?: DialogueThread[]
+}
+
+/** DL-103：一条收起的对话——转录原样留着，标题取第一问的首句 */
+export interface DialogueThread {
+  id: string
+  title: string
+  transcript: DialogueEntry[]
 }
 
 /** 推送来的 agent 事件（接入层 agentProcess 的 DialogueEvent） */
@@ -159,6 +170,19 @@ export type DialogueAction =
   | { type: 'setMode'; mode: DialogueMode }
   | { type: 'setLock'; lock: string | null }
   | { type: 'event'; event: AgentPush }
+  /** DL-102：这一句带不带主语（芯片 ✕ / 复原） */
+  | { type: 'setUnanchored'; on: boolean }
+  /** DL-103：开一条新对话（AI 回合中不行）——当前的收进 threads；空对话不收 */
+  | { type: 'newThread' }
+  /** DL-103：找回一条旧对话——与当前的对换（AI 回合中不行） */
+  | { type: 'switchThread'; id: string }
+
+/** DL-103：对话的标题——第一问的首句（最多 24 字） */
+export function threadTitle(transcript: readonly DialogueEntry[]): string {
+  const u = transcript.find(e => e.role === 'user')
+  const t = (u?.role === 'user' ? u.input.text : '').trim().split('\n')[0]
+  return t ? (t.length > 24 ? `${t.slice(0, 24)}…` : t) : '（没有提问）'
+}
 
 export const EMPTY_DIALOGUE: DialogueState = {
   transcript: [],
@@ -186,11 +210,17 @@ function begin(s: DialogueState, input: DialogueInput): DialogueState {
   const mode = s.perspective === 'sketch' ? sketchMode(s.lock) : modeFor(s.anchor, s.lock && input.mode === 'edit' ? 'ask' : input.mode)
   const seq = s.seq + 1
   const turn = `${s.session}-t${seq}`
+  // DL-102：芯片 ✕ 过的一句不带主语（草图里锚点由当前张兜底，不受影响）；发出即复原
+  const anchor: Anchor = s.unanchored && s.perspective !== 'sketch' ? { kind: 'none' } : s.anchor
+  const { unanchored: _u, ...rest } = s
   return {
-    ...s,
+    ...rest,
     seq,
-    transcript: [...s.transcript, { id: `u${seq}`, role: 'user', anchor: s.anchor, input: { ...input, mode } }],
-    run: { status: 'running', turn, live: '', mode },
+    transcript: [
+      ...s.transcript,
+      { id: `u${seq}`, role: 'user', anchor, input: { ...input, mode: anchor.kind === 'none' && mode === 'renarrate' ? 'ask' : mode } },
+    ],
+    run: { status: 'running', turn, live: '', mode: anchor.kind === 'none' && mode === 'renarrate' ? 'ask' : mode },
   }
 }
 
@@ -227,9 +257,30 @@ export function dialogueTransition(s: DialogueState, a: DialogueAction): Dialogu
       return s.run.status === 'running' ? halt(s, s.run.turn, 'stopped') : s
     case 'restore':
       return s.transcript.length || s.run.status !== 'idle' || !a.entries.length ? s : { ...s, transcript: a.entries }
-    case 'setAnchor':
-      // DA-2：换锚点不动转录（历史消息各自记着当时的锚点）
-      return sameAnchor(s.anchor, a.anchor) ? s : { ...s, anchor: a.anchor }
+    case 'setAnchor': {
+      // DA-2：换锚点不动转录（历史消息各自记着当时的锚点）；DL-102：主语换了芯片复原
+      if (sameAnchor(s.anchor, a.anchor)) return s
+      const { unanchored: _u, ...rest } = s
+      return { ...rest, anchor: a.anchor }
+    }
+    case 'setUnanchored': {
+      if (!!s.unanchored === a.on) return s
+      const { unanchored: _u, ...rest } = s
+      return a.on ? { ...rest, unanchored: true } : rest
+    }
+    case 'newThread': {
+      if (s.run.status === 'running' || !s.transcript.length) return s
+      const thread: DialogueThread = { id: `th${s.seq + 1}`, title: threadTitle(s.transcript), transcript: s.transcript }
+      return { ...s, seq: s.seq + 1, transcript: [], queue: [], threads: [thread, ...(s.threads ?? [])] }
+    }
+    case 'switchThread': {
+      const list = s.threads ?? []
+      const at = list.findIndex(t => t.id === a.id)
+      if (s.run.status === 'running' || at < 0) return s
+      const rest = list.filter((_, k) => k !== at)
+      const back: DialogueThread[] = s.transcript.length ? [{ id: `th${s.seq + 1}`, title: threadTitle(s.transcript), transcript: s.transcript }] : []
+      return { ...s, seq: s.seq + 1, transcript: list[at].transcript, threads: [...back, ...rest] }
+    }
     case 'setPerspective': {
       // DL-12：换视角只换锚点（回放中锚点随选中的步骤），转录、运行中的一轮与队列都不动
       if (s.perspective === a.perspective && sameAnchor(s.anchor, a.anchor)) return s

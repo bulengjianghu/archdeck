@@ -58,7 +58,7 @@ export interface DialogueInputs {
   perspective: Readonly<Ref<CanvasPerspective>>
   transport: AgentTransport
   design?: string
-  /** 打开（固定）对话标签（DL-4、DL-5） */
+  /** 展开视图区底部的对话条（DL-4；第二十七轮 ADR-0092 起对话不再是资料标签） */
   openTab: () => void
   /** 草图里的一面（没有时只在当前版本上对话） */
   sketch?: DialogueSketchPort
@@ -205,12 +205,24 @@ export function createDialogue({ project, index, selection, step, perspective, t
   return {
     state,
     dispatch,
-    /** 「讨论 ›」：打开并固定对话标签；给了模块且与选中不同时锚点改到它 */
+    /** 「讨论 ›」：展开对话条；给了模块且与选中不同时锚点改到它 */
     open(module?: string) {
       if (module) dispatch({ type: 'setAnchor', anchor: { kind: 'module', module } })
       openTab()
     },
     send: (input: DialogueInput) => dispatch({ type: 'send', input }),
+    /**
+     * I8 askDialogue（DL-104，ADR-0092）：展开对话条并把一句预填的话放进输入框（不发送，人看过再发）；给了模块时锚点改到它。
+     * 「加检查」「让 AI 改描述」「据此起草」都走这里
+     */
+    ask(text: string, module?: string) {
+      if (module) dispatch({ type: 'setAnchor', anchor: { kind: 'module', module } })
+      dispatch({ type: 'setDraft', text })
+      openTab()
+    },
+    /** DL-103：开一条新对话 / 找回旧的（AI 回合中不行） */
+    newThread: () => dispatch({ type: 'newThread' }),
+    switchThread: (id: string) => dispatch({ type: 'switchThread', id }),
     /** 派生给呈现层：引用原文、梳理卡、锚点文字（呈现层不直接调模型层的计算） */
     citeViews: (list: readonly Citation[] | undefined) => citeViews(index.value, list),
     digest: (block: AgentBlock) => digestOf(index.value, block),

@@ -29,16 +29,17 @@ describe('DL-5 资料种类可扩展', () => {
     expect(docTip(fake, ctx, views)).toBe('设计说明 · 目标态')
   })
 
-  it('「对话」是其中一种：一个项目一份，键 dlg', () => {
-    expect(docKey({ kind: 'dialogue' })).toBe('dlg')
-    expect(docLabel({ kind: 'dialogue' }, ctx)).toBe('对话')
+  it('LY-31、LY-39（ADR-0092）：对话、问题、改动不再是资料种类；仓库文档按路径开成源代码，.md 写「文档」', () => {
+    expect(Object.keys(DOC_KIND_VIEWS).sort()).toEqual(['note', 'source'])
+    expect(docLabel({ kind: 'source', path: 'docs/adr/0092-x.md' }, ctx)).toBe('文档 · 0092-x.md')
+    expect(docLabel({ kind: 'source', path: 'src/a.ts' }, ctx)).toBe('源代码 · a.ts')
   })
 })
 
 describe('LY-11 缺省排布是一张表（取代 DL-4 主语表）', () => {
-  it('三种情境各一行；草图那一行里有对话', () => {
+  it('三种情境各一行；草图那一行只有视图标签（对话在底部对话条，ADR-0092）', () => {
     expect(Object.keys(DEFAULT_ARRANGEMENTS).sort()).toEqual(['free', 'scenario', 'sketch'])
-    expect(DEFAULT_ARRANGEMENTS.sketch.groups[0][0]).toBe('dialogue')
+    expect(DEFAULT_ARRANGEMENTS.sketch.groups[0]).toEqual(['explainer', 'description', 'check', 'io', 'matrix'])
   })
 })
 
