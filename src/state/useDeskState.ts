@@ -6,6 +6,7 @@
  * - 这里只接线：组之间的接缝（进出草图、重新加载、设计索引）与工作区、设计说明与设计记录。
  * 呈现层只读这里的状态、只调这里的操作，不直接调用模型层的计算。
  */
+import { createTodo } from './desk/browse/todo'
 import { computed, ref, shallowRef, watch } from 'vue'
 import type { Router } from 'vue-router'
 import {
@@ -612,6 +613,16 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
   /**
    * LY-15、EX-5：看某个模块的图解 = 选中它（系统 = 回到根层、取消选中），并激活图解标签——视图标签跟随主语，没有「按模块开图解」
    */
+  // 线 D（ADR-0093 TD-1）：待办分组；对照计数（levelContrast）不另算，违规条目与它同源（TD-9）
+  const todo = createTodo({
+    index: () => index.value,
+    rework: () => rework.value,
+    review,
+    evolution,
+    report: () => (options.version ? null : facts.report.value),
+    ownersOf: file => files.ownership.value?.owners.get(file) ?? [],
+  })
+
   function readExplainer(id: string) {
     const idx = index.value
     if (!idx) return
@@ -710,6 +721,8 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     chooseBranch,
     selectFile,
     readExplainer,
+    // ── 线 D（第二十七轮，ADR-0093 TD-1）：待办的唯一数据源——核对卡、待办页、胶囊、竖栏徽标、模块树 ⚠N 都读它 ──
+    todo,
   }
 }
 

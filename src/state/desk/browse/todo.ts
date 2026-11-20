@@ -1,0 +1,374 @@
+/**
+ * TD-1–TD-10（ADR-0093，第二十七轮 4-3）：待办的唯一数据源（desk.todo）。
+ * 按范围（某模块子树或全项目）给出 待确认 / 待修 / 提示 三组条目；核对卡、侧栏待办页、画布胶囊、竖栏徽标、模块树 ⚠N 都读它，不另算。
+ *
+ * 分组口径（TD-2，Q5 裁定）：返工清单（desk.rework）里严重度为 error / warning 的项全部是待办——
+ *   类别 review 进「待确认」（有差异摘要的写 kind review「需复核」，记录里没有摘要、列不出差异的写 kind stale「确认过期」）；
+ *   其余 error / warning 进「待修」（violation 里规则种类为 order 的写 kind order；01 列举之外的类别写 other-fix）；
+ *   info 的项进「提示」，另合成两种提示：改动热度排名（TD-6，只在模块范围）、「N 条不变式没有检查」（TD-7，裁决 34）。
+ * 所以 project.count = 返工清单的 error + warning，与第二十六轮胶囊同一口径。
+ */
+import { computed, type ComputedRef } from 'vue'
+import {
+  REVIEW_FIELDS,
+  REVIEW_FIELD_LABELS,
+  REWORK_CATEGORIES,
+  REWORK_CATEGORY_LABELS,
+  heatRank,
+  itemUnder,
+  lowestCommonAncestor,
+  moduleName,
+  type EvolutionStats,
+  type GovernanceReport,
+  type ModelIndex,
+  type ReviewState,
+  type ReworkCategory,
+  type ReworkItem,
+  type ReworkList,
+} from '@/model'
+import type { Selection } from '../../transition'
+import { pairKey } from '../../transition/targets'
+
+export type TodoGroup = 'confirm' | 'fix' | 'hint'
+export type TodoKind =
+  // 待确认
+  | 'review'
+  | 'stale'
+  // 待修
+  | 'violation'
+  | 'order'
+  | 'cycle'
+  | 'unproven'
+  | 'undescribed'
+  | 'unevidenced'
+  | 'other-fix'
+  // 提示
+  | 'against'
+  | 'split'
+  | 'surface'
+  | 'uplift'
+  | 'heat'
+  | 'unchecked-invariants'
+  | 'other-hint'
+
+/** TD-3：种类的名称（核对卡、待办页按种类排时的组名同一份） */
+export const TODO_KIND_LABELS: Record<TodoKind, string> = {
+  review: '需复核',
+  stale: '确认过期',
+  violation: '违规',
+  order: '被违反的次序规则',
+  cycle: '环',
+  unproven: '未证实',
+  undescribed: '未解释',
+  unevidenced: '步骤无证据',
+  'other-fix': '其他待修',
+  against: '逆稳定',
+  split: '拆分信号',
+  surface: '表面提示',
+  uplift: '升维提示',
+  heat: '改动热度',
+  'unchecked-invariants': '不变式没有检查',
+  'other-hint': '其他提示',
+}
+
+export const TODO_GROUP_LABELS: Record<TodoGroup, string> = { confirm: '待确认', fix: '待修', hint: '提示' }
+
+export type TodoTarget =
+  | { kind: 'module'; id: string }
+  /** 对照态的一处（pairKey）：切对照态并停在那里 */
+  | { kind: 'place'; level: string; place: string }
+  /** 关系、依赖、步骤、文件等 */
+  | { kind: 'selection'; level: string; selection: Selection }
+
+export interface TodoItem {
+  /** 稳定键：返工项 id（`<类别>:<根因键>`），合成项用 `heat:<模块>`、`invariants:<模块>` */
+  key: string
+  group: TodoGroup
+  kind: TodoKind
+  /** 所属模块（待办页按它分组）与它所在的顶层（根的子模块，按「层 → 模块」排用）；都没有为 null（归「系统」） */
+  module: string | null
+  top: string | null
+  target: TodoTarget | null
+  /** 一句话（页面与核对卡同一句） */
+  text: string
+  /** 补充说明（返工项的 detail；核对卡、待办页第二行） */
+  detail?: string
+  /** 待确认：确认后改了什么 · n 处 */
+  changes?: number
+  reworkId?: string
+}
+
+export interface TodoScope {
+  /** 模块 ID 或系统根 ID */
+  scope: string
+  confirm: TodoItem[]
+  fix: TodoItem[]
+  hint: TodoItem[]
+  /** = confirm.length + fix.length；提示不计入 */
+  count: number
+}
+
+export interface TodoGroupState {
+  /** 全项目（侧栏待办页、画布胶囊、竖栏徽标） */
+  project: ComputedRef<TodoScope | null>
+  /** 某模块子树（核对卡、标签 ⚠k）；根 ID = project */
+  of: (scope: string) => TodoScope | null
+  /** 模块树 ⚠N：of(id).count 的快速版（同一份分组结果按模块累计，不逐个重算） */
+  countOf: (moduleId: string) => number
+}
+
+export interface TodoInputs {
+  index: () => ModelIndex | null
+  rework: () => ReworkList | null
+  review: { of: (id: string) => ReviewState }
+  evolution: { stats: { readonly value: EvolutionStats | null } }
+  report: () => GovernanceReport | null
+  /** 文件的归属模块（返工项只指向文件时用来定所属模块）；不给时这类项归「系统」 */
+  ownersOf?: (file: string) => readonly string[]
+  /** TD-7：一个模块子树里没有检查的不变式条数（线 A 的 uncheckedInvariants，I3）；不给时按「没写 rule 的都没有检查」数 */
+  uncheckedInvariants?: (index: ModelIndex, root: string) => number
+}
+
+// ── 纯函数：一条返工项 → 一条待办 ──
+
+const FIX_KINDS: Partial<Record<ReworkItem['category'], TodoKind>> = {
+  violation: 'violation',
+  cycle: 'cycle',
+  unconfirmed: 'unproven',
+  undescribed: 'undescribed',
+  unevidenced: 'unevidenced',
+}
+
+const HINT_KINDS: Partial<Record<ReworkItem['category'], TodoKind>> = { split: 'split', surface: 'surface' }
+
+/** 违规项的规则种类：返工项 id 为 `violation:<基线状态>:<种类>:<规则所在>:*-><被依赖方>` */
+const violationKind = (item: ReworkItem) => item.id.split(':')[2]
+
+/** TD-2：分组与种类 */
+export function todoKindOf(item: ReworkItem, review?: ReviewState): { group: TodoGroup; kind: TodoKind } {
+  if (item.severity === 'info') {
+    if (item.category === 'strata')
+      return { group: 'hint', kind: item.code === 'stratum.not-uplift' ? 'uplift' : item.code === 'stratum.instability-order' ? 'against' : 'other-hint' }
+    return { group: 'hint', kind: HINT_KINDS[item.category] ?? 'other-hint' }
+  }
+  if (item.category === 'review') return { group: 'confirm', kind: review && review.status === 'stale' && !review.diff ? 'stale' : 'review' }
+  if (item.category === 'violation' && violationKind(item) === 'order') return { group: 'fix', kind: 'order' }
+  return { group: 'fix', kind: FIX_KINDS[item.category] ?? 'other-fix' }
+}
+
+/** TD-4：所属模块——target.modules[0] → 关系的依赖方 → 依赖的依赖方 → 文件的唯一归属模块；都没有为 null */
+export function todoModuleOf(index: ModelIndex, item: ReworkItem, ownersOf?: (file: string) => readonly string[]): string | null {
+  const t = item.target
+  const first = t.modules?.find(m => index.modules.has(m) || m === index.rootId)
+  if (first) return first
+  const r = t.relation ? index.relations.get(t.relation) : undefined
+  if (r && index.modules.has(r.from)) return r.from
+  const from = t.dep?.split('->')[0]
+  if (from && index.modules.has(from)) return from
+  const owners = t.file && ownersOf ? ownersOf(t.file) : []
+  return owners.length === 1 ? owners[0] : null
+}
+
+/** 所在顶层（根的子模块）；根自己或不在树里为 null */
+export function topOf(index: ModelIndex, id: string | null): string | null {
+  const path = id ? index.pathOf.get(id) : undefined
+  return path && path.length > 1 ? path[1] : null
+}
+
+/** 两个模块在它们最近公共祖先这一层的视图节点（祖先的直接子模块）；一个是另一个的祖先时为 null */
+function pairAt(index: ModelIndex, a: string, b: string): { level: string; place: string } | null {
+  if (!index.pathOf.has(a) || !index.pathOf.has(b)) return null
+  const level = lowestCommonAncestor(index, a, b)
+  const under = (id: string) => {
+    const p = index.pathOf.get(id)!
+    const i = p.indexOf(level)
+    return i >= 0 && i + 1 < p.length ? p[i + 1] : null
+  }
+  const x = under(a)
+  const y = under(b)
+  return x && y && x !== y ? { level, place: pairKey(x, y) } : null
+}
+
+/** TD-5：跳转目标——指向两个模块的（违规、次序、未解释、步骤无证据……）停在对照态它们之间的那一处；关系到它；文件选中；其余到所属模块 */
+export function todoTargetOf(index: ModelIndex, item: ReworkItem, module: string | null): TodoTarget | null {
+  const t = item.target
+  // 违规的 modules 是 [被依赖方, ...依赖方]；步骤无证据、未建模等是 [一端, 另一端]
+  const ms = t.modules ?? []
+  const dep = t.dep ?? (ms.length >= 2 ? (item.category === 'violation' ? `${ms[1]}->${ms[0]}` : `${ms[0]}->${ms[1]}`) : undefined)
+  if (dep) {
+    const [a, b] = dep.split('->')
+    const p = pairAt(index, a, b)
+    if (p) return { kind: 'place', ...p }
+  }
+  if (t.relation && index.relations.has(t.relation)) {
+    const r = index.relations.get(t.relation)!
+    return { kind: 'selection', level: lowestCommonAncestor(index, r.from, r.to), selection: { kind: 'relation', id: t.relation } }
+  }
+  if (t.file && module) return { kind: 'selection', level: index.modules.get(module)?.parentId ?? index.rootId, selection: { kind: 'file', id: t.file } }
+  return module && module !== index.rootId ? { kind: 'module', id: module } : null
+}
+
+/** 待确认的一句话：「确认后 职责、子模块 变了」 */
+function confirmText(st: ReviewState | undefined): string {
+  const changed = st?.diff ? REVIEW_FIELDS.filter(f => st.diff![f].length).map(f => REVIEW_FIELD_LABELS[f]) : []
+  return changed.length ? `确认后${changed.join('、')}变了` : '确认后内容变了（记录里没有确认时的摘要）'
+}
+
+export function todoItemOf(
+  index: ModelIndex,
+  item: ReworkItem,
+  opts: { review?: (id: string) => ReviewState; ownersOf?: (file: string) => readonly string[] } = {},
+): TodoItem {
+  const module = todoModuleOf(index, item, opts.ownersOf)
+  const st = item.category === 'review' && module ? opts.review?.(module) : undefined
+  const { group, kind } = todoKindOf(item, st)
+  const out: TodoItem = {
+    key: item.id,
+    group,
+    kind,
+    module,
+    top: topOf(index, module),
+    target: todoTargetOf(index, item, module),
+    text: group === 'confirm' ? confirmText(st) : item.title,
+    reworkId: item.id,
+  }
+  if (group === 'confirm') {
+    if (st?.diff) out.changes = st.diff.count
+  } else if (item.detail) out.detail = item.detail
+  return out
+}
+
+/** TD-7 的缺省：子树里没写 rule 的不变式条数（线 A 的 uncheckedInvariants 合入前的回落；口径同裁决 35「其余一律 —」） */
+export function uncheckedInvariantsFallback(index: ModelIndex, root: string): number {
+  let n = 0
+  for (const m of index.modules.values()) {
+    if (root !== index.rootId && !(index.pathOf.get(m.id) ?? []).includes(root)) continue
+    for (const x of m.invariants ?? []) if (typeof x === 'string' ? x.trim() : x.text.trim() && !(x as { rule?: string }).rule) n++
+  }
+  return n
+}
+
+const groupOf = (scope: string, items: readonly TodoItem[]): TodoScope => {
+  const confirm = items.filter(i => i.group === 'confirm')
+  const fix = items.filter(i => i.group === 'fix')
+  const hint = items.filter(i => i.group === 'hint')
+  return { scope, confirm, fix, hint, count: confirm.length + fix.length }
+}
+
+/** TD-1：分组状态（协调者挂成 desk.todo） */
+export function createTodo(i: TodoInputs): TodoGroupState {
+  /** 整份清单一次转成待办，按返工项保留原次序（严重度 → 类别） */
+  const all = computed(() => {
+    const index = i.index()
+    const list = i.rework()
+    if (!index || !list) return null
+    return list.items.map(item => ({ item, todo: todoItemOf(index, item, { review: i.review.of, ownersOf: i.ownersOf }) }))
+  })
+  const unchecked = (index: ModelIndex, root: string) => (i.uncheckedInvariants ?? uncheckedInvariantsFallback)(index, root)
+
+  /** 合成的两种提示（TD-6、TD-7）：热度只在模块范围；不变式在任何范围（有才出） */
+  function synthesized(index: ModelIndex, scope: string): TodoItem[] {
+    const out: TodoItem[] = []
+    const stats = i.evolution.stats.value
+    const rank = scope !== index.rootId ? heatRank(stats, index, scope) : null
+    const h = rank && stats?.modules.get(scope)
+    if (rank && h && h.changes) {
+      out.push({
+        key: `heat:${scope}`,
+        group: 'hint',
+        kind: 'heat',
+        module: scope,
+        top: topOf(index, scope),
+        target: { kind: 'module', id: scope },
+        text: `改动热度：近 ${(stats as EvolutionStats).days} 天 ${h.changes} 次 · 缺陷 ${h.fixes} · 全项目第 ${rank.rank} / ${rank.of}`,
+      })
+    }
+    const n = unchecked(index, scope)
+    if (n)
+      out.push({
+        key: `invariants:${scope}`,
+        group: 'hint',
+        kind: 'unchecked-invariants',
+        module: scope === index.rootId ? null : scope,
+        top: topOf(index, scope),
+        target: scope === index.rootId ? null : { kind: 'module', id: scope },
+        text: `${n} 条不变式没有检查`,
+      })
+    return out
+  }
+
+  function of(scope: string): TodoScope | null {
+    const index = i.index()
+    const rows = all.value
+    if (!index || !rows) return null
+    if (scope !== index.rootId && !index.modules.has(scope)) return null
+    const items = rows.filter(r => itemUnder(index, scope, r.item)).map(r => r.todo)
+    return groupOf(scope, [...items, ...synthesized(index, scope)])
+  }
+
+  const project = computed(() => {
+    const index = i.index()
+    return index ? of(index.rootId) : null
+  })
+
+  /** 每个模块子树的待办件数：一条返工项落在哪些子树（itemUnder 的口径：目标模块、关系两端、依赖两端的全部祖先） */
+  const counts = computed(() => {
+    const index = i.index()
+    const rows = all.value
+    const out = new Map<string, number>()
+    if (!index || !rows) return out
+    for (const { item, todo } of rows) {
+      if (todo.group === 'hint') continue
+      const roots = new Set<string>()
+      const add = (id: string | undefined) => {
+        for (const a of (id && index.pathOf.get(id)) || []) roots.add(a)
+      }
+      const t = item.target
+      t.modules?.forEach(add)
+      const r = t.relation ? index.relations.get(t.relation) : undefined
+      if (r) {
+        add(r.from)
+        add(r.to)
+      }
+      if (t.dep) t.dep.split('->').forEach(add)
+      roots.add(index.rootId)
+      for (const id of roots) out.set(id, (out.get(id) ?? 0) + 1)
+    }
+    return out
+  })
+
+  return { project, of, countOf: (id: string) => counts.value.get(id) ?? 0 }
+}
+
+export interface HintLine {
+  /** 种类；other-hint 再按返工类别细分（`other-hint:<类别>`） */
+  key: string
+  kind: TodoKind
+  label: string
+  items: TodoItem[]
+}
+
+/** TD-8：核对卡与待办页的提示按种类合成一行（同种类多条只出一行，带条数）；次序同 TODO_KIND_LABELS，其他提示按返工类别次序 */
+export function hintLines(items: readonly TodoItem[]): HintLine[] {
+  const order = Object.keys(TODO_KIND_LABELS) as TodoKind[]
+  const cat = (it: TodoItem) => (it.reworkId ?? '').split(':')[0] as ReworkCategory
+  const keyOf = (it: TodoItem) => (it.kind === 'other-hint' ? `other-hint:${cat(it)}` : it.kind)
+  const by = new Map<string, HintLine>()
+  for (const it of items) {
+    const key = keyOf(it)
+    const line = by.get(key)
+    if (line) line.items.push(it)
+    else
+      by.set(key, {
+        key,
+        kind: it.kind,
+        label: it.kind === 'other-hint' ? (REWORK_CATEGORY_LABELS[cat(it)] ?? TODO_KIND_LABELS[it.kind]) : TODO_KIND_LABELS[it.kind],
+        items: [it],
+      })
+  }
+  const rank = (l: HintLine) => order.indexOf(l.kind) * 100 + (l.kind === 'other-hint' ? REWORK_CATEGORIES.indexOf(cat(l.items[0])) : 0)
+  return [...by.values()].sort((a, b) => rank(a) - rank(b))
+}
+
+/** 模块名（核对卡、待办页的条目标题）；系统级（null）写系统名 */
+export const todoModuleName = (index: ModelIndex, id: string | null) => (id ? moduleName(index, id) : index.model.system.name)
