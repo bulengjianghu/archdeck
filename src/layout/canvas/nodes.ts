@@ -47,8 +47,13 @@ function heatOf(ctx: SceneContext, id: string): Pick<NodeData, 'heat'> {
   return h ? { heat: { ...h, kind: ctx.evo!.kind } } : {}
 }
 
-/** 浮在激活的边（EDGE_Z）之上的节点：步骤徽标、分支预览、带内「+N」占位块（单击不被线挡住） */
-const OVER_EDGES = { step: 1003, preview: 1004, more: 1003 } as const
+/**
+ * 浮在全部线（EDGE_Z 与悬停边 EDGE_HOVER_Z = 1003）之上的节点（单击不被线的命中区挡住）：
+ * 叶子节点（模块、核心、共用件、边界、参与者）连同节点上的可点记号（▣、⌄ N、改动徽标、「内 N」）——悬停节点时与它相邻的线提到 1001，
+ * 线贴着节点出发，命中区曾盖住 ▣（验收 explainer.spec:14，ADR-0087 V21⑭）；步骤徽标、分支预览、带内「+N」占位块再高。
+ * 框、带、环带（容器）仍在线之下，线从它们上面穿过。
+ */
+export const OVER_EDGES = { node: 1004, more: 1004, step: 1005, preview: 1006 } as const
 
 export function placeNode(ctx: SceneContext, id: string, box: Box, type: CanvasNodeType, data: NodeData, zIndex: number): CanvasNode {
   return {
@@ -118,14 +123,14 @@ export function levelCounts(pv: PositionedView): { shared: number; folded: numbe
 function actorNode(ctx: SceneContext, idx: ModelIndex, n: ViewNode, box: Box): CanvasNode {
   const sel = ctx.input.selection
   const a = idx.actors.get(n.moduleId)
-  const data = { moduleId: n.moduleId, name: a?.name ?? n.moduleId, actor: a, actorKind: n.actorKind, childCount: 0, ...chipOf(n) }
+  const data = { moduleId: n.moduleId, name: a?.name ?? n.moduleId, actor: a, actorKind: n.actorKind, childCount: 0, ...chipOf(n, ctx) }
   return placeNode(
     ctx,
     n.id,
     box,
     'actor',
     { ...data, selected: sel?.kind === 'actor' && sel.id === n.moduleId, dim: dimmed(ctx, n.id, farFromFocus(ctx, n.id)) },
-    2,
+    OVER_EDGES.node,
   )
 }
 
@@ -142,8 +147,10 @@ export function chipCounts(c: NonNullable<NodeData['chip']>): string {
 }
 
 /** L60（ADR-0086）：框外芯片与参与者的量感（以当前框为准）与层序；没有时不给 */
-function chipOf(n: ViewNode): Pick<NodeData, 'chip'> {
+function chipOf(n: ViewNode, ctx?: SceneContext): Pick<NodeData, 'chip'> {
   const chip = {
+    // 审核 I4、原型 11 号：事实态里芯片上的条数是主张的交互，不是依赖——不写条数，标「主张背景」
+    ...(ctx?.structure ? { background: true as const } : {}),
     ...(n.side ? { side: n.side } : {}),
     ...(n.inbound ? { inbound: n.inbound } : {}),
     ...(n.outbound ? { outbound: n.outbound } : {}),
@@ -194,7 +201,8 @@ function moduleNode(ctx: SceneContext, idx: ModelIndex, n: ViewNode, box: Box): 
     name: m?.name ?? moduleName(idx, n.moduleId),
     module: m,
     childCount: idx.childrenOf.get(n.moduleId)?.length ?? 0,
-    selected: sel?.kind === 'module' && sel.id === n.moduleId,
+    // V21⑱：选中端口时它的所属模块保持选中的样子（原型 3 号②）
+    selected: (sel?.kind === 'module' && sel.id === n.moduleId) || (!!ctx.linkFocus && ctx.linkFocus === n.id),
     // 分层总览中带不参与变淡，只有核心模块会
     dim: dimmed(ctx, n.id, farFromFocus(ctx, n.id) && !(ctx.layered && n.role === 'layer')),
     ...diffOf(ctx.input.diff, n.moduleId),
@@ -205,7 +213,7 @@ function moduleNode(ctx: SceneContext, idx: ModelIndex, n: ViewNode, box: Box): 
     ...(!ctx.structure && ctx.input.assemblyRoots?.get(n.id) ? { assemblyRoot: ctx.input.assemblyRoots.get(n.id) } : {}),
     // ADR-0031：事实 / 对照态换成影响面、常显的环与可选的不稳定度色条（K15、Y4、L17 修订）
     ...(ctx.structure ? structureMarks(ctx.structure, ctx.input, n) : lensMarks(ctx, n)),
-    ...(n.role === 'boundary' ? chipOf(n) : {}),
+    ...(n.role === 'boundary' ? chipOf(n, ctx) : {}),
     ...(ctx.contrast?.inner.get(n.id) ? { innerDiff: ctx.contrast.inner.get(n.id) } : {}),
   }
   // L42：所在的环组被选中
@@ -219,7 +227,7 @@ function moduleNode(ctx: SceneContext, idx: ModelIndex, n: ViewNode, box: Box): 
   if (n.role !== 'layer') Object.assign(base, restMarks(base, open))
   if (n.role === 'boundary') {
     const path = (idx.pathOf.get(n.moduleId) ?? []).slice(1, -1).map(id => idx.modules.get(id)?.name ?? id)
-    return [placeNode(ctx, n.id, box, 'boundary', { ...base, path: path.length ? path.join(' / ') : idx.model.system.name }, 1)]
+    return [placeNode(ctx, n.id, box, 'boundary', { ...base, path: path.length ? path.join(' / ') : idx.model.system.name }, OVER_EDGES.node)]
   }
   if (n.role === 'layer') return bandNodes(ctx, idx, n, box, base, m)
   // O8：普通层次的「+N」占位（单击临时展开；z 序在边之上，单击不被线挡住）
@@ -244,8 +252,8 @@ function moduleNode(ctx: SceneContext, idx: ModelIndex, n: ViewNode, box: Box): 
       ),
     ]
   // O9：共用件架上的紧凑块；回放中照常显示但淡化（P18）
-  if (n.role === 'shared') return [placeNode(ctx, n.id, box, 'shared', { ...base, dim: ctx.st ? !playClass(ctx, n.id) : base.dim }, 2)]
-  return [placeNode(ctx, n.id, box, n.role === 'core' ? 'core' : 'module', base, 2)]
+  if (n.role === 'shared') return [placeNode(ctx, n.id, box, 'shared', { ...base, dim: ctx.st ? !playClass(ctx, n.id) : base.dim }, OVER_EDGES.node)]
+  return [placeNode(ctx, n.id, box, n.role === 'core' ? 'core' : 'module', base, OVER_EDGES.node)]
 }
 
 /** 分层总览的带（层）与它的 +N 占位块 */

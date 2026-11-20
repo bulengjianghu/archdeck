@@ -20,7 +20,8 @@ const ICON = { user: '👤', system: '⇄', time: '⏱' } as const
     <div class="text">
       <div class="name">{{ data.name }}</div>
       <div class="kind">
-        参与者<template v-if="data.chip && chipCounts(data.chip)">
+        参与者<template v-if="data.chip?.background"> · <span class="bg-note" data-testid="chip-background">主张背景</span></template
+        ><template v-else-if="data.chip && chipCounts(data.chip)">
           · <b data-testid="actor-counts">{{ chipCounts(data.chip) }}</b></template
         >
       </div>
@@ -29,6 +30,10 @@ const ICON = { user: '👤', system: '⇄', time: '⏱' } as const
 </template>
 
 <style scoped>
+.bg-note {
+  color: var(--text-3);
+}
+
 .actor-node {
   display: flex;
   align-items: center;

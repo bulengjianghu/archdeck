@@ -50,7 +50,7 @@ import {
   type EdgeRoute,
   type PositionedView,
 } from '../../../src/layout/layout'
-import { routeMidpoint } from '../../../src/layout/canvas'
+import { labelObstacles, routeMidpoint } from '../../../src/layout/canvas'
 import { bundleItem, depLabel, routeToPoint } from '../../../src/layout/canvas/structure'
 import { contrastLines, contrastSegments, depLineSegments, segmentsText, spreadLabels, tonesWidth } from '../../../src/layout/canvas/contrast'
 import { mergeBandEdges } from '../../../src/layout/canvas/bands'
@@ -408,11 +408,12 @@ function contrastSceneLines(
       ends: [d.from, d.to],
     })
   }
-  // 与画布同：标签压到别的标签或节点时沿自己的线滑开（spreadLabels）
-  const bandIds = new Set((view.bands ?? []).map(b => b.layerId))
+  // 与画布同：标签压到别的标签、节点或别的线时沿自己的线滑开（spreadLabels）
   const moved = spreadLabels(
     out.flatMap(l => (l.label ? [{ id: l.id, points: l.points, at: l.label.at, w: l.label.w ?? labelWidth(l.label.text) }] : [])),
-    [...pv.nodes].filter(([id]) => !bandIds.has(id)).map(([, b]) => b),
+    labelObstacles(pv),
+    // 与画布同（审核 I3）：标签尽量不落在别的线上
+    out.map(l => ({ id: l.id, points: l.points })),
   )
   return out.map(l => (moved.has(l.id) && l.label ? { ...l, label: { ...l.label, at: moved.get(l.id)! } } : l))
 }

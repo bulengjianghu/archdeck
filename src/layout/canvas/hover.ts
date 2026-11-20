@@ -12,20 +12,26 @@ export const EDGE_HOVER_Z = EDGE_Z.current + 1
 export function withEdgeHover<N extends Pick<CanvasNode, 'id' | 'class'>, E extends CanvasEdge>(
   nodes: readonly N[],
   edges: readonly E[],
-  hoverId: string | null,
+  hoverId: string | readonly string[] | null,
 ): { nodes: N[]; edges: E[] } {
-  const hit = hoverId ? edges.find(e => e.id === hoverId) : undefined
-  if (!hit) return { nodes: [...nodes], edges: [...edges] }
-  const ends = new Set([hit.source, hit.target])
+  // V21⑱：二级图悬停一束时可能落到几条画布边（同一对节点之间的交互线与依赖线），一起高亮
+  const ids = new Set(hoverId == null ? [] : typeof hoverId === 'string' ? [hoverId] : hoverId)
+  const hits = edges.filter(e => ids.has(e.id))
+  if (!hits.length) return { nodes: [...nodes], edges: [...edges] }
+  const hitSet = new Set<E>(hits)
+  const ends = new Set(hits.flatMap(h => [h.source, h.target]))
   // L24：悬停回调边时，交来执行器的正向边减一档同时高亮
-  const pairs = new Set(hit.data.callbackPairs ?? [])
   // 只认端点正好相反的边（本层同一对节点之间），层间聚合边等含配对关系但端点不同的不亮
   const paired = (e: E) =>
-    e !== hit && pairs.size > 0 && e.source === hit.target && e.target === hit.source && e.data.edge.relationIds.some(id => pairs.has(id))
+    !hitSet.has(e) &&
+    hits.some(h => {
+      const pairs = new Set(h.data.callbackPairs ?? [])
+      return pairs.size > 0 && e.source === h.target && e.target === h.source && e.data.edge.relationIds.some(id => pairs.has(id))
+    })
   return {
     nodes: nodes.map(n => (ends.has(n.id) ? { ...n, class: [n.class, 'edge-end'].filter(Boolean).join(' ') } : n)),
     edges: edges.map(e =>
-      e === hit
+      hitSet.has(e)
         ? { ...e, zIndex: EDGE_HOVER_Z, data: { ...e.data, hovered: true, dim: false } }
         : paired(e)
           ? { ...e, zIndex: EDGE_HOVER_Z - 1, data: { ...e.data, hoverPair: true, dim: false } }

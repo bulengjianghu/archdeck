@@ -351,6 +351,7 @@ function boundaryShown(ctx: SceneContext, e: ViewEdge): boolean {
   const revealed = (id: string) => input.reveal.includes(id)
   return (
     ctx.selectedEdgeIds.has(e.id) ||
+    ctx.hoverEdgeIds.has(e.id) ||
     ctx.playEdges.has(e.id) ||
     touchesFocus(ctx, e) ||
     (!!st && (input.mode === 'show' || revealed(e.from) || revealed(e.to))) ||
@@ -657,7 +658,8 @@ export function carrierEdges(ctx: SceneContext): (CanvasEdge | null)[] {
     const to = b ?? `third:${tm}`
     const ve: ViewEdge = { id, kind: 'direct', from, to, type: 'calls', relationIds: [], mode: 'sync' }
     const role = CHAIN_ROLE[seg.role]
-    const el = seg.edge?.element?.name ?? seg.element
+    // 1-8、A6：元素名取端口次序那一项的名字（与输入输出的端口行同源）
+    const el = seg.port?.name ?? seg.edge?.element?.name ?? seg.element
     const state: 'complete' | 'module-level' | 'missing' = seg.missing || !seg.edge ? 'missing' : seg.moduleLevel ? 'module-level' : 'complete'
     const roleText = CARRIER_ROLE_TEXT[seg.role](moduleName(idx, seg.from === '*' ? seg.to : seg.from), moduleName(idx, seg.to))
     const head = [`${chainNo(i)} ${role}`, el ?? ''].filter(Boolean).join(' · ')
@@ -783,6 +785,52 @@ export function contrastDepEdges(ctx: SceneContext): (CanvasEdge | null)[] {
 }
 
 /** 原型 12 号⑤：框外芯片的差异聚合——标签贴在芯片朝框的一侧（上层芯片在下沿、下层在上沿、同层在左、参与者在右） */
+/**
+ * 审核 I4、原型 11 号⑦（04 的 11-⑦）：事实态里本层子模块指向上级（当前父模块本体及其祖先的本体）的依赖不在任何两个节点之间，
+ * 画布不画线——在框的上沿给一个入口「到上级 · N 条」（虚线框 pill），悬停列出、单击选中第一条（面板写反查）。只在事实态
+ */
+export function upMarks(ctx: SceneContext): CanvasEdge[] {
+  const s = ctx.input.structure
+  const idx = ctx.input.index
+  const frame = ctx.pv.parentFrame ?? ctx.pv.frame
+  if (!ctx.structure || !s?.report || !idx || !frame || ctx.st) return []
+  const parent = ctx.pv.view.parentId
+  const ups = new Set((idx.pathOf.get(parent) ?? [parent]).filter(m => m !== idx.rootId || m === parent))
+  const inside = (m: string) => m !== parent && !!idx.pathOf.get(m)?.includes(parent)
+  // 祖先与后代之间的依赖不提升为模块依赖（K4），在报告的 nested 里只有键
+  const deps = [...(s.report.nested ?? [])]
+    .map(key => {
+      const [from, to] = key.split('->')
+      return { key, from, to }
+    })
+    .filter(d => inside(d.from) && ups.has(d.to))
+    .sort((a, b) => (a.key < b.key ? -1 : 1))
+  if (!deps.length) return []
+  const name = moduleName(idx, parent)
+  const text = `到上级 ${name} · ${deps.length} 条`
+  const w = labelWidth(text)
+  const at = { x: frame.x + frame.w - 24 - w / 2, y: frame.y }
+  const sel = ctx.input.selection
+  const selected = sel?.kind === 'dep' && deps.some(d => d.key === sel.id)
+  return [
+    markEdge(
+      'up-deps',
+      ctx.pv.view.nodes[0]?.id ?? '',
+      { kind: 'up', at, deps: deps.map(d => d.key) },
+      {
+        label: text,
+        selected,
+        title: [
+          `到上级的依赖 ${deps.length} 条（原型 11 号⑦）：本层子模块依赖上级模块本身的代码，不在本层任何两个节点之间，画布上不画线`,
+          ...deps.slice(0, 8).map(d => `${moduleName(idx, d.from)} ┄▸ ${moduleName(idx, d.to)}`),
+          ...(deps.length > 8 ? [`…另 ${deps.length - 8} 条`] : []),
+          '单击选中第一条，面板写反查',
+        ].join('\n'),
+      },
+    ),
+  ]
+}
+
 export function chipMarks(ctx: SceneContext): CanvasEdge[] {
   const cl = ctx.contrast
   if (!cl) return []

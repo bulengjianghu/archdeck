@@ -339,3 +339,15 @@ describe('D-25、S18b：包含链改元素级，证据等级由承载判定导�
     expect(stepChain(idx, { relation: 'r2', relationInferred: false }, desk.facts.carrierOf('r2'), null).carrier.state).toBe('missing')
   })
 })
+
+describe('审核 G5：一条关系一个结论——证实不判定（经机制）而承载有判定时，以承载为准', () => {
+  it('经总线缺段（r3）：知识行与代码事实一节写「按承载判定：N 段中缺 M 段」，不再写「不判定：经…」；核对卡只有承载一行', async () => {
+    const { wrapper, desk } = await open('/?sel=r:r3')
+    expect(desk.facts.carrierOf('r3')?.verdict).toBe('partial')
+    const text = wrapper.text()
+    expect(text).toContain('按承载判定：2 段中缺 1 段')
+    expect(text).not.toContain('不判定：经')
+    const { relationCheckRowsOf } = await import('../../src/components/panel/checkRows')
+    expect(relationCheckRowsOf(desk, 'r3').map(r => [r.key, r.text])).toEqual([['carrier', '2 段中缺 1 段']])
+  })
+})

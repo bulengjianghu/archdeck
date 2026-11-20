@@ -225,7 +225,7 @@ describe('canvasScene', () => {
     expect(e.data.route.label).not.toEqual({ x: 0, y: 0 })
   })
 
-  it('激活的边浮在节点之上（高于 Vue Flow 选中节点的 1000）：与悬停节点相邻的边；其余边在模块节点之下', async () => {
+  it('激活的边高于 Vue Flow 选中节点的 1000（不被选中的带盖住）：与悬停节点相邻的边；叶子节点（连同 ▣ 等可点记号）在全部线之上', async () => {
     const input = await structure('infra')
     const e0 = [...input.positioned!.view.edges].find(e => !e.from.startsWith('boundary:') && !e.to.startsWith('boundary:'))!
     const s = canvasScene({ ...input, hover: e0.from })
@@ -236,6 +236,13 @@ describe('canvasScene', () => {
     }
     expect(EDGE_Z.active).toBeGreaterThan(1000)
     expect(EDGE_Z.idle).toBeLessThan(mod.zIndex)
+    // 验收 explainer.spec:14：悬停节点时相邻的线提上来，命中区不得盖住节点上的 ▣——叶子节点高于任何线（含悬停边）
+    const lines = Math.max(EDGE_HOVER_Z, ...s.edges.map(e => e.zIndex))
+    const leaves = s.nodes.filter(n => ['module', 'core', 'shared', 'boundary', 'actor'].includes(n.type))
+    expect(leaves.length).toBeGreaterThan(0)
+    expect(leaves.every(n => n.zIndex > lines)).toBe(true)
+    // 容器（框、带）仍在线之下，线从上面穿过
+    expect(s.nodes.filter(n => n.type === 'frame' || n.type === 'band').every(n => n.zIndex < EDGE_Z.active)).toBe(true)
     // 回放当前步骤的边再高一档，步骤徽标仍在它之上
     const r = canvasScene(await run())
     const cur = r.edges.find(e => e.data.play === 'current')!

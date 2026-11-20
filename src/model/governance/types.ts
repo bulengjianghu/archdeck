@@ -269,6 +269,11 @@ export interface GateSummary {
 /** 治理报告（K4–K7、U2–U9、Y1–Y3） */
 export interface GovernanceReport {
   moduleDeps: Map<string, ModuleDep>
+  /**
+   * 两端是祖先与后代的模块依赖（键 `<从>-><到>`，K4：不提升为模块依赖、不判规则）；审核 I4 的「到上级 · N 条」读它
+   * （本层子模块指向上级本体的依赖）。旧的报告没有这一项
+   */
+  nested?: ReadonlySet<string>
   /** 有一端未归属或已忽略、未提升的文件依赖条数（K4） */
   skipped: number
   /** 有一端是归属冲突文件（G6）、未提升的文件依赖（K4）；返工清单按冲突项计数 */
@@ -575,7 +580,15 @@ export interface CarrierSegment {
   missing?: true
   /** 只在模块级成立（边接到模块本体或别的元素，K5 回退） */
   moduleLevel?: true
+  /**
+   * 1-8、A6（Codex 审核第 5 条）：找到的元素在被接方端口次序（K25 portOrder）里的那一项——键与名与输入输出的端口行同源；
+   * 段内有几个候选元素时按端口次序取第一个。没有给端口次序或元素不在其中时不给
+   */
+  port?: { key: string; name: string }
 }
+
+/** K25：承载链按端口次序取元素时读的端口清单（portOrder 摊平；结构同 PortEntry，避免 governance 反向依赖 ports） */
+export type CarrierPorts = (moduleId: string) => readonly { key: string; name: string; interfaceId?: string }[]
 
 /** K5d、K20：一条交互的承载 */
 export interface Carrier {

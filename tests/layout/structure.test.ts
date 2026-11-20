@@ -315,3 +315,43 @@ describe('L43 醒目度跟信息量走（第十四轮 F11）', () => {
     expect(dep(s, 'bundle:core.util->core.api').data.dep!.exception).toBeUndefined()
   })
 })
+
+describe('审核 I4（04 的 11-⑦，原型 11 号⑦）：事实态的空图要有交代', () => {
+  // core 本身也有代码（src/core/root.ts）；impl 依赖它 = 到上级的依赖，不在本层任何两个节点之间
+  const model = MODEL.replace(
+    '    responsibility: 内核层\n    mayDependOn: []',
+    '    responsibility: 内核层\n    codeRefs: [src/core/root.ts]\n    mayDependOn: []',
+  )
+  const up: FileDep = {
+    from: 'src/core/impl/i.ts',
+    to: 'src/core/root.ts',
+    via: 'src/core/root.ts',
+    kind: 'value',
+    line: 9,
+    names: ['boot'],
+    uses: true,
+    invokes: true,
+  }
+
+  it('①到上级的依赖在框上沿给入口「到上级 Core · N 条」（单击选中第一条）；没有时不画', async () => {
+    const desk = await openDesk('/?level=core&v=f', [...DEPS, up], model)
+    const { scene } = await sceneOf(desk)
+    const mark = scene.edges.find(e => e.data.mark?.kind === 'up')
+    expect(mark?.data.label).toBe('到上级 Core · 1 条')
+    expect(mark?.data.mark?.kind === 'up' && mark.data.mark.deps).toEqual(['core.impl->core'])
+    const none = await sceneOf(await openDesk('/?level=core&v=f'))
+    expect(none.scene.edges.some(e => e.data.mark?.kind === 'up')).toBe(false)
+  })
+
+  it('②芯片在事实态写「主张背景」，不写交互条数；③本层子模块之间一条依赖都没有时画布角说明「不是没有依赖」', async () => {
+    const desk = await openDesk('/?level=core&v=f', [up, DEPS[DEPS.length - 1]], model)
+    const { scene } = await sceneOf(desk)
+    const chips = scene.nodes.filter(n => n.type === 'boundary')
+    expect(chips.length).toBeGreaterThan(0)
+    expect(chips.every(n => n.data.chip?.background)).toBe(true)
+    expect(scene.structure?.note).toContain('不是没有依赖')
+    expect(scene.structure?.note).toContain('到上级 1 条')
+    const full = await sceneOf(await openDesk('/?level=core&v=f'))
+    expect(full.scene.structure?.note ?? null).toBeNull()
+  })
+})

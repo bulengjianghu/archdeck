@@ -5,7 +5,7 @@
  * - targetsOf：一个选中 / 悬停对象在当前视图里对应哪些节点与边（画布、矩阵、输入输出共用）。
  * 纯函数。
  */
-import type { LevelView, ModelIndex, ViewEdge } from '@/model'
+import { nodeOf, type LevelView, type ModelIndex, type ViewEdge } from '@/model'
 import type { Selection } from './types'
 
 /** V18：束的键 */
@@ -125,6 +125,70 @@ export function targetsOf(sel: Selection, view: LevelView): { nodes: string[]; e
     case 'file':
     case 'cycle':
       return none
+  }
+}
+
+/**
+ * V19 修订（ADR-0087 V21⑱，审核 S1、I2）：一个选中 / 悬停对象在画布上的联动目标——同一份映射，画布只管画：
+ * - `focus`：要保持一跳与选中样子的节点（模块、参与者自己；端口的所属模块——下钻进它时为 null）；
+ * - `relations`：落在它上面的交互（关系自己；端口经它进来的交互，由 `portRelations` 给，与输入输出同一份投影）；
+ * - `pairs`：它在本层对应的束（`<视图节点>=><视图节点>`）——b: 的两端（模块、带、层、折叠的模块都换成画它的视图节点），视图边的两端，
+ *   以及 `relations` 投到本层的两端；画布上画着的这一束加光晕，没画的临时画出来。两端落在同一节点或画不出来的不给。
+ * 依赖、耦合、文件、环不在这里（各有自己的画法）。纯函数。
+ */
+export interface LinkTargets {
+  focus: string | null
+  relations: string[]
+  pairs: string[]
+}
+
+export function linkTargets(sel: Selection, view: LevelView, index: ModelIndex, portRelations?: (key: string) => readonly string[]): LinkTargets | null {
+  const present = new Set(view.nodes.map(n => n.id))
+  // 模块落到画着它的视图节点：先找画在本层的最近的自己或祖先（分层总览带里单独画出的核心模块），再按投影（带、「+N」、边界节点）
+  const nodeFor = (m: string): string | null => {
+    for (const c of [m, ...[...(index.pathOf.get(m) ?? [])].reverse()]) {
+      if (c === view.parentId) break
+      if (present.has(c) && view.nodes.some(n => n.id === c && n.role !== 'layer')) return c
+    }
+    return nodeOf(index, view, present, m)
+  }
+  const at = (e: string): string | null =>
+    present.has(e) ? e : (view.alias?.[e] ?? (e.startsWith('body:') || e.startsWith('s:') ? null : nodeFor(e.replace(/^boundary:/, ''))))
+  const pairsOf = (rels: readonly string[]) => {
+    const out = new Set<string>()
+    for (const id of rels) {
+      const r = index.relations.get(id)
+      const a = r && nodeFor(r.from)
+      const b = r && nodeFor(r.to)
+      if (a && b && a !== b) out.add(pairKey(a, b))
+    }
+    return [...out]
+  }
+  switch (sel.kind) {
+    case 'module':
+    case 'actor':
+      return { focus: nodesOfEntity(view, sel.id)[0] ?? null, relations: [], pairs: [] }
+    case 'relation':
+      return { focus: null, relations: [sel.id], pairs: pairsOf([sel.id]) }
+    case 'edge': {
+      const e = allEdges(view).find(x => x.id === sel.id)
+      return e ? { focus: null, relations: [...e.relationIds], pairs: [pairKey(e.from, e.to)] } : null
+    }
+    case 'pair': {
+      const ends = pairEnds(sel.id)
+      const a = ends && at(ends[0])
+      const b = ends && at(ends[1])
+      return a && b && a !== b ? { focus: null, relations: [], pairs: [pairKey(a, b)] } : null
+    }
+    case 'port': {
+      const owner = portOwner(index, sel.id)
+      if (!owner) return null
+      const rels = [...(portRelations?.(sel.id) ?? [])]
+      const focus = owner === view.parentId ? null : (nodesOfEntity(view, owner)[0] ?? nodeFor(owner))
+      return { focus, relations: rels, pairs: pairsOf(rels) }
+    }
+    default:
+      return null
   }
 }
 

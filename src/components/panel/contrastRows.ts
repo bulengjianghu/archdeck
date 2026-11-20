@@ -19,6 +19,8 @@ export interface ContrastRowMember {
   /** 无承载 / 缺段 / 未解释 / 违规（已登记） */
   tag: string
   tone: 'none' | 'gap' | 'undescribed' | 'violation' | 'known'
+  /** B-02（K29）：违规的依赖兼有未解释时的副标签——核对行看得出这一条两样都有 */
+  alsoUndescribed?: true
 }
 
 export interface ContrastRow {
@@ -29,7 +31,7 @@ export interface ContrastRow {
   to: string
   known: boolean
   members: ContrastRowMember[]
-  /** 这一处各类差异的条数（同页头口径：交互按条，依赖按模块依赖） */
+  /** 这一处各类差异的条数（place.counts，同页头口径：交互按条，违规按条，未解释按依赖，B-02） */
   none: number
   partial: number
   undescribed: number
@@ -54,9 +56,11 @@ export function contrastRows(contrast: Pick<LevelContrast, 'places'>): ContrastR
         id: m.id,
         tag: m.diff === 'violation' && m.known ? '违规（已登记）' : t.tag,
         tone: m.diff === 'violation' && m.known ? ('known' as const) : t.tone,
+        ...(m.diff === 'violation' && m.undescribed ? { alsoUndescribed: true as const } : {}),
       }
     })
-    const count = (d: string, known?: boolean) => p.members.filter(m => m.diff === d && (known === undefined || m.known === known)).length
+    // B-02（K29）：每处的五个数直接取 place.counts（违规按条、新旧可同在一条依赖、兼有未解释两样各记；各处相加 = 页头）
+    const c = p.counts
     return {
       no: i + 1,
       key: p.key,
@@ -64,11 +68,11 @@ export function contrastRows(contrast: Pick<LevelContrast, 'places'>): ContrastR
       to,
       known: p.known,
       members,
-      none: count('none'),
-      partial: count('partial'),
-      undescribed: count('undescribed'),
-      violations: count('violation'),
-      knownViolations: count('violation', true),
+      none: c.none,
+      partial: c.partial,
+      undescribed: c.undescribed,
+      violations: c.violations,
+      knownViolations: c.knownViolations,
     }
   })
 }

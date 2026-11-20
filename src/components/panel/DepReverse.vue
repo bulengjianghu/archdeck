@@ -13,20 +13,14 @@ import RelationRow from './RelationRow.vue'
 const props = defineProps<{ depKey: string }>()
 const desk = useDesk()
 /**
- * 选中的键是一条模块依赖，或事实态的一条束（两端是视图节点对应的模块，束合了几对模块依赖）：后者按两端子树取并集（与画布 structure.ts 的 picked.deps 同口径）
+ * 成员与画布同一个函数（desk.facts.depSelection，Codex 审核第 4 条）：一条模块依赖只取它；一束取它合的全部；本层没画它的束时按两端子树取并集
  */
+const sel = computed(() => desk.facts.depSelection(props.depKey))
 const d = computed(() => {
   const all = desk.facts.contrast.value?.deps
-  const idx = desk.index.value
   if (!all) return null
-  const hit = all.get(props.depKey)
-  if (hit) return hit
-  const [a, b] = props.depKey.split('->')
-  const under = (m: string, top: string) => m === top || !!idx?.pathOf.get(m)?.includes(top)
-  const parts = [...all].filter(([k]) => {
-    const [x, y] = k.split('->')
-    return under(x, a) && under(y, b)
-  })
+  const parts = sel.value.deps.flatMap(k => (all.has(k) ? [[k, all.get(k)!] as const] : []))
+  if (parts.length === 1 && parts[0][0] === props.depKey) return parts[0][1]
   if (!parts.length) return null
   return {
     undescribed: parts.some(([, p]) => p.undescribed),
@@ -43,6 +37,11 @@ const fallback = computed(() => {
 })
 const verdict = computed(() => {
   const x = d.value
+  if (sel.value.nested)
+    return {
+      undescribed: false,
+      text: '到上级的依赖：依赖方在被依赖模块的子树里（依赖上级模块本身的代码），祖先与后代之间不提升为模块依赖、不判规则与未解释（K4）',
+    }
   const undescribed = x?.undescribed ?? fallback.value?.undescribed ?? false
   if (undescribed)
     return {

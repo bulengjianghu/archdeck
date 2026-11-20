@@ -15,13 +15,14 @@
  */
 import type { EditMarks } from './canvas/editMarks'
 import type { CanvasNode as EditNode, RouteEdgeData as EditRouteData } from './canvas/types'
-import { sceneContext, visibleIdsOf } from './canvas/context'
+import { sceneContext, visibleIdsOf, type SceneContext } from './canvas/context'
 import {
   assemblyEdges,
   carriedEdges,
   carrierEdges,
   editViewEdges,
   chipMarks,
+  upMarks,
   futureMarks,
   contrastDepEdges,
   contrastDepShown,
@@ -34,7 +35,8 @@ import {
   shownEdges,
 } from './canvas/edges'
 import { composeLabel } from './labels'
-import { labelWidth, outsideRoutes, routeOverlay, type PositionedView } from './layout'
+import { frameTitleBox } from './frame'
+import { bandTextBoxes, isRootBands, labelWidth, outsideRoutes, routeOverlay, tierTextBoxes, type Box, type PositionedView } from './layout'
 import { depLineSegments, segmentsText, spreadLabels, tonesWidth } from './canvas/contrast'
 import { mergeBandEdges } from './canvas/bands'
 import { hopRoutes } from './canvas/hops'
@@ -46,6 +48,7 @@ import type { CanvasEdge, CanvasInput, CanvasScene } from './canvas/types'
 export type {
   CanvasEdge,
   CanvasInput,
+  CanvasLink,
   CanvasNode,
   CanvasNodeType,
   CanvasScene,
@@ -153,6 +156,7 @@ export function canvasScene(input: CanvasInput): CanvasScene {
     ...carriedEdges(ctx),
     ...carrierEdges(ctx),
     ...chipMarks(ctx),
+    ...upMarks(ctx),
     ...futureMarks(ctx),
     ...replayEdges(ctx),
     ...factEdges(ctx),
@@ -162,14 +166,16 @@ export function canvasScene(input: CanvasInput): CanvasScene {
   if (input.edit) withEditMarks(input.edit, nodes, edges)
   return {
     nodes,
-    edges: withJumps(ctx.st ? edges : withSpreadLabels(edges, pv, !!ctx.structure)),
+    // 回放：步号跟着线不动，只让承载链的段标签避开步号与别的标签（审核 A13：场景切事实 / 对照态时「① 调用 … 」被步号盖住）
+    edges: withJumps(ctx.st ? withSpreadLabels(edges, pv, false, { chainOnly: true, extra: stepBoxes(nodes) }) : withSpreadLabels(edges, pv, !!ctx.structure)),
     visibleIds: visibleIdsOf(ctx.display),
+    ...hoverEdgesOf(ctx, edges),
     ...(sc
       ? {
           structure: {
             valueHidden: sc.valueHidden,
             coveredHidden: sc.coveredHidden,
-            note: sc.note,
+            note: sc.note ?? emptyLayerNote(ctx, edges),
           },
         }
       : {}),
@@ -177,25 +183,86 @@ export function canvasScene(input: CanvasInput): CanvasScene {
 }
 
 /**
+ * 审核 I4（04 的 11-⑦③）：事实态本层画布上一条子模块之间的依赖线都没有时说一句，别让空图被读成「没有依赖」——依赖在哪（到上级、带内直连、到框外芯片）
+ */
+function emptyLayerNote(ctx: SceneContext, edges: readonly CanvasEdge[]): string | null {
+  const s = ctx.input.structure
+  if (!s?.view?.facts || !s.report || !ctx.input.index) return null
+  const chip = (id: string) => id.startsWith('boundary:') || ctx.pv.view.nodes.some(n => n.id === id && n.role === 'actor')
+  if (s.view.bundles.some(b => !chip(b.from) && !chip(b.to))) return null
+  // 选中依赖时临时画出的当前线也算（不再是空图）
+  if (edges.some(e => e.type === 'dep' && !chip(e.source) && !chip(e.target))) return null
+  const up = edges.find(e => e.data.mark?.kind === 'up')
+  const upN = up?.data.mark?.kind === 'up' ? up.data.mark.deps.length : 0
+  const where = [upN ? `到上级 ${upN} 条在框上沿` : '', '带内直连在「条未画」', '到框外的选中模块看'].filter(Boolean).join('，')
+  return `子模块之间没有画出的依赖线，不是没有依赖：${where}`
+}
+
+/**
+ * 标签避让的障碍（V21；审核 I3）：节点（带除外——线从带里穿过）、带的文字区（标签列、「可依赖」列、根层上沿一行）、环带的字样与框标题；
+ * 画布与 L30 量具同一份
+ */
+export function labelObstacles(pv: PositionedView): Box[] {
+  const bands = new Map((pv.view.bands ?? []).map(b => [b.layerId, b] as const))
+  const root = isRootBands(pv.view)
+  return [
+    ...[...pv.nodes].flatMap(([id, box]) => {
+      const band = bands.get(id)
+      return band ? bandTextBoxes(box, !!(band.shelf?.length || band.hiddenCount), root) : [box]
+    }),
+    ...tierTextBoxes(pv.tiers),
+    // 审核 G11：框标题（与走线、L30 量具同一个 frameTitleBox）
+    ...(frameTitleBox(pv) ? [frameTitleBox(pv)!] : []),
+  ]
+}
+
+/**
+ * V21⑱：二级图悬停落到的画布边——联动目标的 ID（视图边、合成的束、一跳），另按两端认出同一对节点之间画着的其他线
+ * （事实态的依赖束、对照态的依赖差异线）；记号、承载链段、变淡的不算
+ */
+function hoverEdgesOf(ctx: SceneContext, edges: readonly CanvasEdge[]): Pick<CanvasScene, 'hoverEdges'> {
+  const pairs = new Set(ctx.input.link?.hover?.pairs ?? [])
+  if (ctx.st || (!pairs.size && !ctx.hoverEdgeIds.size)) return {}
+  const hit = edges.filter(
+    e => e.type !== 'mark' && !e.data.mark && e.data.temp !== 'chain' && (ctx.hoverEdgeIds.has(e.id) || pairs.has(`${e.source}=>${e.target}`)),
+  )
+  return hit.length ? { hoverEdges: hit.map(e => e.id) } : {}
+}
+
+/**
  * V21：标签压到别的标签、节点或线头的箭头时沿自己的线滑开（spreadLabels，与 L30 对照场景同一份）——对照态的标签比布局留的槽长；
  * 主张态聚焦时的一跳线与事实态的依赖束（标签由另行走线给出）同样适用（验收 b03、b12b，2026-11-20）。回放不动（步号跟着线）
  */
-function withSpreadLabels(edges: CanvasEdge[], pv: PositionedView, arrowTips: boolean): CanvasEdge[] {
+/** 回放的步号徽标（画在线上的节点）占的位置——承载链标签避开它们 */
+function stepBoxes(nodes: readonly { type?: string; position: { x: number; y: number } }[]): Box[] {
+  return nodes.filter(n => n.type === 'step').map(n => ({ x: n.position.x - 12, y: n.position.y - 12, w: 24, h: 24 }))
+}
+
+function withSpreadLabels(
+  edges: CanvasEdge[],
+  pv: PositionedView,
+  arrowTips: boolean,
+  opts: { chainOnly?: boolean; extra?: readonly Box[] } = {},
+): CanvasEdge[] {
   const slots = edges.flatMap(e => {
     const d = e.data
-    if (e.type === 'mark' || d.mark || !d.label || !d.route.label || d.temp === 'chain' || d.dim) return []
+    if (e.type === 'mark' || d.mark || !d.label || !d.route.label || d.dim || (opts.chainOnly && d.temp !== 'chain')) return []
     const w = tonesWidth(d.tones ?? [{ text: d.label }])
-    return [{ id: e.id, points: d.route.points, at: d.route.label, w }]
+    // 审核 I3：承载链的段标签是主语，先放，别的标签让它
+    return [{ id: e.id, points: d.route.points, at: d.route.label, w, rank: d.temp === 'chain' ? 0 : 1 }]
   })
-  const bands = new Set((pv.view.bands ?? []).map(b => b.layerId))
+  // 审核 I3：标签尽量不落在别的线上（被盖住第一个字）
+  const lines = edges.flatMap(e =>
+    e.type === 'mark' || e.data.mark || e.data.dim || !e.data.route.points.length ? [] : [{ id: e.id, points: e.data.route.points }],
+  )
   // 事实态：线头的箭头也避开（依赖束的标签由另行走线给出，常落在线头；验收 b12b）——每条画出来的线两端各一个 14 px 的小方块
   const tips = (arrowTips ? edges : []).flatMap(e => {
     const pts = e.type === 'mark' || e.data.dim ? [] : e.data.route.points
     // 线头（箭头）与线尾（组装的实心菱形等起点记号）
     return pts.length ? [pts[pts.length - 1], pts[0]].map(p => ({ x: p.x - 7, y: p.y - 7, w: 14, h: 14 })) : []
   })
-  const obstacles = [...[...pv.nodes].filter(([id]) => !bands.has(id)).map(([, b]) => b), ...tips]
-  const moved = spreadLabels(slots, obstacles)
+  const obstacles = [...labelObstacles(pv), ...tips, ...(opts.extra ?? [])]
+  const moved = spreadLabels(slots, obstacles, opts.chainOnly ? [] : lines)
   // 原型 12 号⑤：芯片聚合的标签压到线的标签时，挪到芯片背离本框的一侧
   const boxes = slots.map(s => {
     const at = moved.get(s.id) ?? s.at

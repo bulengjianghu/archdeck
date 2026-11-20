@@ -79,11 +79,10 @@ export const contrastDepId = (pair: string): string => `cdep:${pair}`
 const isBoundary = (id: string) => id.startsWith('boundary:')
 
 /** 违规在对照里的状态（同 levelContrast：已豁免不计；基线外为新，已登记为 known，K28） */
-const violationState = (status: string | undefined): 'new' | 'known' | null => (status === 'allowed' ? null : status === 'known' ? 'known' : 'new')
 
 /**
  * V20–V22：本层对照态要画的线。edges 只覆盖本层的视图边、共用件边与核心跨层边（与 levelContrast 的 claims 同口径）；
- * 计数全部取自 contrast（claims、deps、places）与同一份 report 的违规（与 contrast.counts.violations 同口径：已豁免不计、投影到本层两个不同节点）。
+ * 计数全部取自 contrast（claims、deps 的违规条数与已登记条数、places，B-02 K29），report 只用来把模块依赖投影到本层两个不同节点。
  */
 export function contrastLines(
   index: ModelIndex,
@@ -102,22 +101,17 @@ export function contrastLines(
   // 依赖差异按视图节点对合计
   const byPair = new Map<string, { violations: number; known: number; undescribed: number; deps: Set<string> }>()
   const pairOf = (k: string) => byPair.get(k) ?? byPair.set(k, { violations: 0, known: 0, undescribed: 0, deps: new Set() }).get(k)!
-  for (const v of report.violations) {
-    const st = violationState(v.status)
-    const k = st ? project(v) : null
-    if (!k) continue
-    const p = pairOf(k)
-    p.violations++
-    if (st === 'known') p.known++
-    p.deps.add(`${v.from}->${v.to}`)
-  }
+  // B-02（K29）：违规按条、已登记按条、未解释按依赖——都读 contrast.deps（levelContrast 已按同一份基线判好），四处同一份
   for (const [key, d] of contrast.deps) {
-    if (!d.undescribed) continue
+    if (!d.undescribed && !d.violations) continue
     const md = report.moduleDeps.get(key)
-    const k = md ? project(md) : null
+    const [from, to] = key.split('->')
+    const k = project(md ?? { from, to })
     if (!k) continue
     const p = pairOf(k)
-    p.undescribed++
+    p.violations += d.violations
+    p.known += d.knownViolations
+    if (d.undescribed) p.undescribed++
     p.deps.add(key)
   }
 
@@ -308,10 +302,19 @@ export interface LabelSlot {
   points: readonly { x: number; y: number }[]
   at: { x: number; y: number }
   w: number
+  /** 先放的一组（小的先放，缺省 1）：承载链的段标签是主语，先放（审核 I3） */
+  rank?: number
 }
 
+/** 别的线（审核 I3）：标签尽量不落在别的线上（被线盖住第一个字）；放不下时退回只避标签与节点 */
+export interface LabelLine {
+  id: string
+  points: readonly { x: number; y: number }[]
+}
 type Rect = { x: number; y: number; w: number; h: number }
 const LABEL_H = 16
+/** 两个标签之间至少留的空（审核 I3：挨着的标签分不出各属哪条线） */
+const LABEL_GAP = 6
 const hit = (a: Rect, b: Rect, pad = 2) => a.x < b.x + b.w + pad && b.x < a.x + a.w + pad && a.y < b.y + b.h + pad && b.y < a.y + a.h + pad
 const boxAt = (p: { x: number; y: number }, w: number): Rect => ({ x: p.x - w / 2, y: p.y - LABEL_H / 2, w, h: LABEL_H })
 
@@ -330,20 +333,48 @@ function along(pts: readonly { x: number; y: number }[], t: number): { x: number
 }
 
 /**
- * 按 ID 次序逐条放：原位置不压已放的标签与节点就不动；压了就沿自己的线试 0.35、0.65、0.25、0.75、0.15、0.85 处，取第一个不压的；都压就留原位。
- * 同样的输入同样的输出；只返回挪了位置的。
+ * 按（rank、ID）次序逐条放。原位置不压已放的标签（留 LABEL_GAP 的空）与障碍、不压别的线就不动；挪去的位置「好」= 这些之外还不压还没放的标签的原位置；
+ * 「可用」= 不压已放的标签（至少 2 px）与障碍。沿自己的线试 0.5、0.4、0.6、0.3、0.7、0.2、0.8、0.12、0.88 处，
+ * 取第一个好的；再试贴在线旁（竖段右、左，横段上、下）的；没有好的、原位置又不可用时取第一个可用的；都不行留原位。同样的输入同样的输出；只返回挪了位置的。
  */
-export function spreadLabels(slots: readonly LabelSlot[], obstacles: readonly Rect[]): Map<string, { x: number; y: number }> {
+export function spreadLabels(slots: readonly LabelSlot[], obstacles: readonly Rect[], lines: readonly LabelLine[] = []): Map<string, { x: number; y: number }> {
   const moved = new Map<string, { x: number; y: number }>()
   const placed: Rect[] = []
-  for (const s of [...slots].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) {
-    const free = (p: { x: number; y: number }) => {
+  const order = [...slots].sort((a, b) => (a.rank ?? 1) - (b.rank ?? 1) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+  // 还没放的标签的原位置：挪开时也不挪到它们身上（它们多半原地不动）
+  const origin = new Map(order.map(x => [x.id, boxAt(x.at, x.w)] as const))
+  for (const s of order) {
+    origin.delete(s.id)
+    const usable = (p: { x: number; y: number }, gap = 2) => {
       const r = boxAt(p, s.w)
-      return !placed.some(o => hit(r, o)) && !obstacles.some(o => hit(r, o, 0))
+      return !placed.some(o => hit(r, o, gap)) && !obstacles.some(o => hit(r, o, 0))
+    }
+    const offLines = (p: { x: number; y: number }) => {
+      const r = boxAt(p, s.w)
+      return !lines.some(l => l.id !== s.id && crosses(l.points, r))
+    }
+    // 挪去的位置还要空着（不压还没放的标签的原位置）；原位置只看已放的
+    const good = (p: { x: number; y: number }) => {
+      const r = boxAt(p, s.w)
+      return usable(p, LABEL_GAP) && ![...origin.values()].some(o => hit(r, o)) && offLines(p)
     }
     let at = s.at
-    if (!free(at) && s.points.length > 1) {
-      const c = [0.35, 0.65, 0.25, 0.75, 0.15, 0.85].map(t => along(s.points, t)).find(free)
+    if (!(usable(at, LABEL_GAP) && offLines(at)) && s.points.length > 1) {
+      const cands = [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8, 0.12, 0.88].map(t => along(s.points, t))
+      // 竖段上的标签还可以贴在线的右边或左边（仍挨着自己的线，边缘离线 4 px）：竖线两侧常有并行的别的线穿过居中的标签
+      const beside = cands.flatMap(p =>
+        verticalAt(s.points, p)
+          ? [
+              { x: p.x + s.w / 2 + 4, y: p.y },
+              { x: p.x - s.w / 2 - 4, y: p.y },
+            ]
+          : // 横段同理可以贴在线的上边或下边（边缘离线 3 px）
+            [
+              { x: p.x, y: p.y - LABEL_H / 2 - 3 },
+              { x: p.x, y: p.y + LABEL_H / 2 + 3 },
+            ],
+      )
+      const c = cands.find(good) ?? beside.find(good) ?? (usable(at) ? undefined : cands.find(p => usable(p)))
       if (c) {
         at = c
         moved.set(s.id, c)
@@ -352,4 +383,30 @@ export function spreadLabels(slots: readonly LabelSlot[], obstacles: readonly Re
     placed.push(boxAt(at, s.w))
   }
   return moved
+}
+
+/** 点落在折线的竖段上 */
+function verticalAt(pts: readonly { x: number; y: number }[], p: { x: number; y: number }): boolean {
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1]
+    const b = pts[i]
+    if (Math.abs(a.x - b.x) < 0.5 && Math.abs(p.x - a.x) < 0.5 && p.y >= Math.min(a.y, b.y) - 0.5 && p.y <= Math.max(a.y, b.y) + 0.5) return true
+  }
+  return false
+}
+
+/** 折线有一段穿过矩形（略收 1 px，贴边不算） */
+function crosses(pts: readonly { x: number; y: number }[], r: Rect): boolean {
+  const x0 = r.x + 1
+  const x1 = r.x + r.w - 1
+  const y0 = r.y + 1
+  const y1 = r.y + r.h - 1
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1]
+    const b = pts[i]
+    // 正交线段居多；斜段按包围盒近似
+    if (Math.max(a.x, b.x) < x0 || Math.min(a.x, b.x) > x1 || Math.max(a.y, b.y) < y0 || Math.min(a.y, b.y) > y1) continue
+    return true
+  }
+  return false
 }

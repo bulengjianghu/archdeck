@@ -151,6 +151,7 @@ export function governanceReport(
 
   return {
     moduleDeps,
+    nested,
     skipped,
     conflicted,
     fileDeps: code.deps.length,

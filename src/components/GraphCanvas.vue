@@ -23,7 +23,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { VueFlow, useVueFlow, type Edge, type Node } from '@vue-flow/core'
 import '@vue-flow/core/dist/style.css'
 import { useDesk } from '@/state/inject'
-import { pairKey, targetsOf, type Selection } from '@/state/transition'
+import { linkTargets, pairKey, targetsOf, type Selection } from '@/state/transition'
 import { RELATION_TYPES, UNSTRATIFIED_STRATUM } from '@/model'
 import { budgetLine, contentBounds, layerStatusOf, restLines, type PositionedView } from '@/layout/layout'
 import { canvasScene, withEdgeHover, type NodeData, type RouteEdgeData, type StructureInput } from '@/layout/canvas'
@@ -88,6 +88,8 @@ const structure = computed<StructureInput | null>(() => {
     impactMode: hit?.mode ?? 'in',
     cycles: f.level.value?.cycles ?? null,
     report: f.report.value,
+    // Codex 审核第 4 条：选中依赖的成员与面板反查同一个函数
+    pick: !loading && desk.selection.value?.kind === 'dep' ? { deps: f.depSelection(desk.selection.value.id).deps } : null,
     note: loading ? '正在读取代码事实…' : null,
   }
 })
@@ -238,6 +240,21 @@ const hoverNode = computed<string | null>(() => {
   return null
 })
 
+/**
+ * V21⑱（审核 S1、I2）：二级图的悬停与选中在本层的联动目标——DeskState 的 linkTargets（同一份映射，端口经它进来的交互取输入输出同一份投影），
+ * 画布只管画：悬停的束加黄色光晕、没画的临时画出；选中端口时所属模块保持选中样子与一跳、端口所在的束加选中光晕。
+ * 画布自己悬停的边（ownEdge）、模块与参与者的悬停（走节点的一跳）不经这里；回放不用
+ */
+const link = computed(() => {
+  const idx = desk.index.value
+  const v = positioned.value?.view
+  if (!idx || !v || desk.playing.value) return null
+  const of = (s: Selection | null) => (s ? linkTargets(s, v, idx, desk.facts.portRelations) : null)
+  const h = desk.hover.value
+  const ownHover = !h || h.kind === 'module' || h.kind === 'actor' || (ownEdge.value && same(ownEdge.value.target, h))
+  return { hover: ownHover ? null : of(h), select: of(desk.selection.value) }
+})
+
 /** 画布场景（Layout 的纯函数 canvasScene，ADR-0013）：节点与边的数据、显隐、变淡、回放态与选中突出 */
 /** 画布场景的输入里与选中、悬停无关的部分（静息场景与当前场景共用） */
 const sceneBase = computed(() => ({
@@ -276,6 +293,7 @@ const scene = computed(() =>
     hover: hoverNode.value,
     carrier: carrier.value,
     pair: desk.selection.value?.kind === 'pair' ? desk.selection.value.id : null,
+    link: link.value,
   }),
 )
 /**
@@ -298,12 +316,15 @@ const restScene = computed(() => {
   return canvasScene({ ...sceneBase.value, structure: restStructure, selection: null, hover: null, carrier: null, pair: null })
 })
 /** L25、V19：悬停的边——统一悬停对应的那条画布边（这条边高亮、提到最上层，两端节点加描边环） */
-const hoverEdge = computed(() => edgeOfHover(desk.hover.value))
-const hovered = computed(() => {
-  const id = hoverEdge.value
-  const e = withEdgeHover(scene.value.nodes, scene.value.edges, id)
-  return e
+const hoverEdge = computed<string[]>(() => {
+  const h = desk.hover.value
+  if (ownEdge.value && same(ownEdge.value.target, h)) return [ownEdge.value.id]
+  // V21⑱：联动目标落到的画布边（束、一跳、同一对节点之间的依赖线）；依赖的悬停仍按依赖线找
+  if (scene.value.hoverEdges?.length) return scene.value.hoverEdges
+  const one = edgeOfHover(h)
+  return one ? [one] : []
 })
+const hovered = computed(() => withEdgeHover(scene.value.nodes, scene.value.edges, hoverEdge.value))
 /** LY-15a：视图区、树等别处悬停一个模块时，它在本层的节点加强调色虚线描边（peek），不移动视口 */
 const nodes = computed<Node<NodeData>[]>(() => {
   const p = hoverNode.value
@@ -432,7 +453,12 @@ function onEdgeClick({ edge }: { edge: Edge<RouteEdgeData> }) {
   if (edge.data!.temp === 'unmodeled' || edge.data!.temp === 'chain') return
   // 原型 12 号⑤：框外芯片的差异聚合——停在这一处（b:）
   const mk = edge.data!.mark
-  if (mk) return mk.kind === 'chip' && mk.place ? desk.select({ kind: 'pair', id: mk.place }) : undefined
+  if (mk) {
+    if (mk.kind === 'chip' && mk.place) desk.select({ kind: 'pair', id: mk.place })
+    // 审核 I4：「到上级 · N 条」选中第一条到上级的依赖（面板写反查）
+    else if (mk.kind === 'up' && mk.deps[0]) desk.select({ kind: 'dep', id: mk.deps[0] })
+    return
+  }
   // V22：对照态的依赖差异线——选中它的第一条模块依赖（d:，反查撑着的交互）
   const cd = edge.data!.contrastDep
   if (cd) return desk.select({ kind: 'dep', id: cd.deps[0] })

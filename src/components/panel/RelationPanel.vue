@@ -21,7 +21,7 @@ import StructureFacts, { type StructureGroup } from './StructureFacts.vue'
 import PanelCard from './PanelCard.vue'
 import CheckCard from './CheckCard.vue'
 import { usePanelJump } from './panelNotices'
-import { relationCheckRowsOf } from './checkRows'
+import { carrierConclusion, relationCheckRowsOf } from './checkRows'
 
 const props = defineProps<{ id: string }>()
 const desk = useDesk()
@@ -46,14 +46,17 @@ const knowledge = computed(() => {
   const from = name(x.from)
   const to = name(x.to)
   const via = parseVia(x.via)
+  // 审核 G5：证实「不判定」而承载有判定时，以承载为准，与核对卡同一句
+  const concl = carrierConclusion(desk.facts.carrierOf(x.id))
+  const byCarrier = concl ? `按承载判定：${concl}（见核对「承载」）` : null
   // K5b：经端口而证实——发起方依赖端口的定义模块，接收方是端口已证实的实现者
   if (via?.kind === 'port' && c?.port)
     return `经端口：${from} 只知道端口「${desk.index.value!.interfaces.get(via.target!)?.name ?? via.target}」，${to} 是它的实现者`
   if (via?.kind === 'port' && !via.target) return '经端口（未指明）：两端只知道端口契约，由第三方接线'
-  if (x.via) return `不判定：经 ${viaLabel(x.via, desk.index.value!)}`
-  if (!c) return '不判定：没有代码事实'
-  if (c.host) return '不判定：概念拆分，同文件'
-  if (c.status === 'skipped') return '不判定：端点是参与者或目标态'
+  if (x.via) return byCarrier ?? `不判定：经 ${viaLabel(x.via, desk.index.value!)}`
+  if (!c) return byCarrier ?? '不判定：没有代码事实'
+  if (c.host) return byCarrier ?? '不判定：概念拆分，同文件'
+  if (c.status === 'skipped') return byCarrier ?? '不判定：端点是参与者或目标态'
   if (c.structural) return `同向：${from} 只引了 ${to} 的数据类型（结构性实现，代码未显式声明）`
   if (c.likeDepends) return `同向：${from} 使用 ${to} 的实现，没有引用它的接口（证据像使用）`
   if (c.knows === 'forward') return `同向：${from} 知道 ${to}`
