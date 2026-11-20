@@ -10,9 +10,8 @@
  */
 import { computed, ref } from 'vue'
 import { useDesk } from '@/state/inject'
-import { moduleName } from '@/model'
 import { useSideFilters } from '../shared/sideFilters'
-import { kindLabel, useTodo, TODO_GROUP_LABELS, type TodoGroup, type TodoItem, type TodoScope } from './todoSource'
+import { hintLines, kindLabel, todoModuleName, useTodo, TODO_GROUP_LABELS, type TodoGroup, type TodoItem, type TodoScope } from './todoSource'
 
 const desk = useDesk()
 const todo = useTodo(desk)
@@ -23,7 +22,7 @@ const idx = computed(() => desk.index.value)
 const data = computed<TodoScope | null>(() =>
   filters.todoScope.value === 'level' && desk.levelId.value && desk.levelId.value !== idx.value?.rootId ? todo.of(desk.levelId.value) : todo.project.value,
 )
-const nameOf = (id: string | null) => (!id ? '系统' : idx.value ? (id === idx.value.rootId ? idx.value.model.system.name : moduleName(idx.value, id)) : id)
+const nameOf = (id: string | null) => (idx.value ? todoModuleName(idx.value, id === idx.value.rootId ? null : id) : (id ?? ''))
 
 /** 根的子模块的描述次序（按模块排时层的先后） */
 const topOrder = computed(() => new Map((idx.value?.childrenOf.get(idx.value.rootId) ?? []).map((id, k) => [id, k])))
@@ -59,11 +58,14 @@ interface KindBlock {
 function byKind(items: readonly TodoItem[]): KindBlock[] {
   const m = new Map<string, TodoItem[]>()
   for (const it of items) {
-    const k = kindLabel(it, desk.rework.value)
+    const k = kindLabel(it)
     m.set(k, [...(m.get(k) ?? []), it])
   }
   return [...m].map(([label, l]) => ({ label, items: l })).sort((a, b) => b.items.length - a.items.length)
 }
+
+/** 提示按种类合成（同核对卡，hintLines） */
+const hints = computed<KindBlock[]>(() => hintLines(data.value?.hint ?? []).map(l => ({ label: l.label, items: l.items })))
 
 const GROUPS: readonly Exclude<TodoGroup, 'hint'>[] = ['confirm', 'fix']
 
@@ -95,9 +97,9 @@ function go(it: TodoItem) {
     else if (t.selection.kind === 'module') desk.revealModule(t.selection.id)
     else desk.goTo(t.level, t.selection)
   } else {
-    // 对照态的一处（I7 place）：切到对照态、到那一层，再选中那一处（V21 的处是视图边，选中键同边）
+    // 对照态的一处（I7 place）：切到对照态、到那一层，再选中那一处（选中键 pair，同 D 的核对卡「在图上 ›」）
     desk.setLens('contrast')
-    desk.goTo(t.level, { kind: 'edge', id: t.place })
+    desk.goTo(t.level, { kind: 'pair', id: t.place })
   }
 }
 const isSel = (it: TodoItem) => {
@@ -106,7 +108,7 @@ const isSel = (it: TodoItem) => {
   if (!t || !s) return false
   if (t.kind === 'module') return s.kind === 'module' && s.id === t.id
   if (t.kind === 'selection') return s.kind === t.selection.kind && 'id' in s && 'id' in t.selection && s.id === t.selection.id
-  return s.kind === 'edge' && s.id === t.place
+  return s.kind === 'pair' && s.id === t.place
 }
 const pickModule = (id: string | null) => id && idx.value?.modules.has(id) && desk.revealModule(id)
 /** 一条的显示：待确认写模块名 + 改了什么；其余写一句话（模块名在前，按模块排时已在组名里就不重复） */
@@ -198,14 +200,10 @@ defineExpose({ data })
           >（不计入）
         </button>
         <p v-if="!hintOpen" class="summary muted" data-todo-hint-summary>
-          {{
-            byKind(data.hint)
-              .map(k => `${k.label} ${k.items.length}`)
-              .join(' · ')
-          }}
+          {{ hints.map(k => `${k.label} ${k.items.length}`).join(' · ') }}
         </p>
         <ul v-else class="list">
-          <li v-for="k in byKind(data.hint)" :key="k.label">
+          <li v-for="k in hints" :key="k.label">
             <button class="row top" :aria-expanded="isOpen(`hint#${k.label}`)" @click="toggle(`hint#${k.label}`)">
               <span class="caret">{{ isOpen(`hint#${k.label}`) ? '▾' : '▸' }}</span>
               <span class="nm">{{ k.label }}</span>

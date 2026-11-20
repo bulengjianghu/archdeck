@@ -15,7 +15,7 @@
  * 进输入框页脚小字，贴图、发送 / 停止在框内。只改展示，不改协议与读法。
  * 第二十六轮（DL-98、DL-99，ADR-0088）：草图里人改了以后，输入框上方一条「你改了 N 处，会随下一句一起交给 AI · 查看」（本回合，与改动清单同一份）；
  * 发送时这些改动作为附件随那句发出（协调者附上），用户消息气泡里写「附：你改了 N 处 · …」。
- * 第二十七轮（ADR-0092，DL-102–DL-104）：不再是资料标签，是视图区底部对话条（DialogueBar）的正文——收着时只有输入框（collapsed，转录不画），
+ * 第二十七轮（ADR-0092，LY-36、DL-102–DL-105）：不再是资料标签，是视图区底部对话条（DialogueBar）的正文——收着时只有输入框（collapsed，转录不画），
  * 展开时转录 + 输入框；开始输入即请对话条展开（expand）。锚点芯片改为「关于：<主语> ✕」：✕ = 这一句不带主语（DL-102，主语换了或发出即复原）；
  * 「你改了 N 处 · 查看」打开侧栏「改动」页；回答里的引用带 data-ref-module——悬停在画布上描出它（统一悬停通道），单击选中。
  * 草图提示、AI 回合的只读锁与「停止」的规则一条不改（第二十六轮）。
@@ -33,7 +33,7 @@ import HandoffCard from './HandoffCard.vue'
 import RecordLines from './RecordLines.vue'
 import { openSidePage, useSideNav } from '../shared/navTab'
 
-const props = defineProps<{ /** DL-101：对话条收着——只画输入框 */ collapsed?: boolean }>()
+const props = defineProps<{ /** LY-36：对话条收着——只画输入框 */ collapsed?: boolean }>()
 const emit = defineEmits<{ expand: [] }>()
 const sideNav = useSideNav()
 
@@ -187,7 +187,7 @@ function send() {
   dlg.send({ text, mode: mode.value, images: images.value })
   images.value = []
 }
-/** DL-101：开始输入即展开（收着时） */
+/** LY-36：开始输入即展开（收着时） */
 function onInput() {
   if (props.collapsed) emit('expand')
 }

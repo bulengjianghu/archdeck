@@ -10,7 +10,7 @@ import { SIDE_NAV, type SidePage } from '../../src/components/shared/navTab'
 import { SIDE_FILTERS, createSideFilters } from '../../src/components/shared/sideFilters'
 import { createDeskState } from '../../src/state/useDeskState'
 import { DESK_STATE } from '../../src/state/inject'
-import { todoFromRework, useTodo } from '../../src/components/tree/todoSource'
+import { useTodo } from '../../src/components/tree/todoSource'
 import { sampleFiles, scenarioFiles } from '../fixtures/sample'
 
 async function mountTree(url = '/', files = sampleFiles()) {
@@ -232,7 +232,9 @@ describe('LY-34 待办页（ADR-0092）', () => {
     })
   it('三处同一个数：竖栏徽标 = 页头「待办 N」= 待确认 + 待修（提示不计入）', async () => {
     const { wrapper, desk } = await mountTree('/', bad())
-    const t = todoFromRework(desk.index.value!, desk.rework.value!, desk.index.value!.rootId)
+    // 读的是唯一数据源 desk.todo（I7，线 D）
+    const t = desk.todo.project.value!
+    expect(useTodo(desk)).toBe(desk.todo)
     expect(t.count).toBe(t.confirm.length + t.fix.length)
     expect(t.count).toBe((desk.rework.value!.counts.error ?? 0) + (desk.rework.value!.counts.warning ?? 0))
     expect(t.count).toBeGreaterThan(0)
