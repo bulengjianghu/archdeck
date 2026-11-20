@@ -10,7 +10,7 @@
  * | `alt`   | 已选分支：路径上依次经过的分支点的选项，以 `.` 连接 |
  * | `v`     | 三态（V17）：`c` 对照、`f` 事实，主张缺省不写；旧地址的 `v=s`（结构视角）解码为事实、不再编码；与场景可并存 |
  */
-import { choiceList, choicesFromList, planScenario, resolvePath, type ModelIndex, type ScenarioPlan } from '@/model'
+import { choiceList, choicesFromList, planScenario, resolvePath, stratumByKey, type ModelIndex, type ScenarioPlan } from '@/model'
 import { lensAvailability, withLens } from './lens'
 import { pairInView } from './targets'
 import { selectionExists, withLevel } from './navigation'
@@ -61,6 +61,16 @@ export function decodeSelection(raw: unknown): Selection | null {
   return { kind: SELECTION_KIND[m[1] as keyof typeof SELECTION_KIND], id: m[2] }
 }
 
+/**
+ * 旧地址迁移（第二十七轮线 A，ADR-0090 ST-8；03 第六节）：多成员层的选中键 `s:<父>/<层>`——这一层在索引里是单成员层（层就是那个模块）时
+ * 换成 `m:<层模块>`；仍是多成员层（只在草图与设计版本里）照旧；找不到的原样交给「不存在的选中被丢弃」
+ */
+export function migrateStratum(index: ModelIndex, sel: Selection | null): Selection | null {
+  if (sel?.kind !== 'stratum') return sel
+  const s = stratumByKey(index, sel.id)
+  return s?.module ? { kind: 'module', id: s.module } : sel
+}
+
 export function encodeView(state: ViewState, index: ModelIndex, plan?: ScenarioPlan | null): Record<string, string> {
   const query: Record<string, string> = {}
   if (state.levelId && state.levelId !== index.rootId) query.level = state.levelId
@@ -85,7 +95,7 @@ export function encodeView(state: ViewState, index: ModelIndex, plan?: ScenarioP
 export function restore(state: ViewState, ctx: TransitionContext, query: Query): TransitionResult {
   const { index } = ctx
   const level = query.level ?? index.rootId
-  const sel = decodeSelection(query.sel)
+  const sel = migrateStratum(index, decodeSelection(query.sel))
   const playback = restorePlayback(state, ctx, query)
   const placed = withLevel(state, index, level, { select: selectionExists(index, sel) && pairOk(ctx, sel, level) ? sel : null })
   const want = decodeLens(query.v)

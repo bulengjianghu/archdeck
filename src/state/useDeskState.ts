@@ -38,6 +38,14 @@ import {
   taskBrief,
   type LevelView,
   reclassified,
+  // 线 A（第二十七轮 ST-13）：据此起草
+  isLayered,
+  moduleName,
+  levelPositions,
+  tierView,
+  draftStrata as draftStrataOf,
+  draftPrompt,
+  seedFromBaseline,
 } from '@/model'
 import {
   DEFAULT_TOGGLES,
@@ -653,6 +661,40 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     workspace.showView('explainer')
   }
 
+  // ── 线 A（第二十七轮，ADR-0090 ST-13，I8 draftStrata）：据此起草分层——新建一个设计、草图里写入按依赖深度排的草案，展开对话并预填请 AI 起名与自查 ──
+  /**
+   * 草案取当前版本（loadedIndex）：位置按 levelPositions（有代码事实取值依赖，没有时由交互推出，Q14）。
+   * 挂载点：根与根的子模块画在根草图里（X9），其余挂在父模块自己；草案写在草图的 strata[父模块]（多成员层在草图里只提醒，ST-8）。
+   * 新建成功后不在这里换路由——调用方（模块树右键、画布角）按返回的 design 打开 /d/<设计>/sketch；对话的预填在这里先放好。
+   * 非根草图里编辑分层（ADR-0052 Q6）本轮不做：草案只是写进文件交给对话。
+   */
+  async function draftStrata(parentId: string): Promise<{ ok: true; design: string } | { ok: false; error: string }> {
+    const idx = loadedIndex.value ?? index.value
+    if (!idx) return { ok: false, error: '描述还没加载' }
+    if (options.version) return { ok: false, error: '只在当前版本上起草' }
+    if (parentId !== idx.rootId && !idx.modules.has(parentId)) return { ok: false, error: `没有模块「${parentId}」` }
+    if (isLayered(idx, parentId)) return { ok: false, error: `「${moduleName(idx, parentId)}」已经声明了分层` }
+    const positions = levelPositions(idx, tierView(idx, parentId), facts.reportFor(idx))
+    if (!positions) return { ok: false, error: '这一级不能按依赖深度起草' }
+    const draft = draftStrataOf(idx, parentId, positions)
+    const parentOfMount = parentId === idx.rootId || idx.modules.get(parentId)?.parentId === idx.rootId
+    const mount = parentOfMount ? ROOT_MOUNT : parentId
+    const key = parentId === idx.rootId ? ROOT_MOUNT : parentId
+    const id = `draft-strata-${parentId.replace(/[^A-Za-z0-9]+/g, '-')}-${Date.now().toString(36)}`
+    const seed = seedFromBaseline(mount, idx, { id })
+    const sketch = { ...seed, strata: { ...(seed.strata ?? {}), [key]: draft.strata } }
+    const r = await writer.createDesign({
+      id,
+      name: `据此起草：${moduleName(idx, parentId)} 的分层`,
+      goal: '按依赖深度给出分层草案，请 AI 起名与按升维判据自查（ADR-0090）',
+      mount,
+      sketch,
+    })
+    if (!r.ok) return { ok: false, error: r.error }
+    dialogue.ask(draftPrompt(idx, parentId, draft), parentId === idx.rootId ? undefined : parentId)
+    return { ok: true, design: id }
+  }
+
   return {
     project: options.project,
     version: options.version,
@@ -740,6 +782,8 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     chooseBranch,
     selectFile,
     readExplainer,
+    // 线 A（第二十七轮，ST-13）：据此起草分层（模块树右键、画布角都调它）
+    draftStrata,
     // ── 线 D（第二十七轮，ADR-0093 TD-1）：待办的唯一数据源——核对卡、待办页、胶囊、竖栏徽标、模块树 ⚠N 都读它 ──
     todo,
   }

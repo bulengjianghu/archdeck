@@ -448,7 +448,12 @@ modules:
   })
 
   it('层：理解卡按五问（问题 → 说明 → 成员 · 一句话 → 可依赖的层）；核对卡为「结构」一行', async () => {
-    const { wrapper } = await mountPanel('/?sel=s:app/top', sampleFiles({ 'intent/strata.yaml': STRATA }))
+    // 第二十七轮线 A（ADR-0090 ST-8、03 第六节）：单成员层的旧键 s:<父>/<层> 迁移成 m:<层模块>，不再开层面板
+    const single = await mountPanel('/?sel=s:app/top', sampleFiles({ 'intent/strata.yaml': STRATA }))
+    expect(single.desk.state.value.selection).toEqual({ kind: 'module', id: 'app.solution' })
+    // 层面板只给多成员层（当前版本里报错 stratum.multi-member、声明照旧生效；草图版本里只提醒）
+    const MULTI = 'strata:\n  app:\n    - { id: top, name: 入口层, order: 1, asks: 从哪进来？, members: [app.solution, app.fragments] }\n'
+    const { wrapper } = await mountPanel('/?sel=s:app/top', sampleFiles({ 'intent/strata.yaml': MULTI }))
     // ADR-0093：汇总卡并入核对卡（多成员层本轮起只在草图里出现）
     expect(cardsOf(wrapper)).toEqual(['understand', 'check'])
     expect(wrapper.find('[data-testid="stratum-members"]').text()).toContain('Solution')
