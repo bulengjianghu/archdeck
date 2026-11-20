@@ -321,7 +321,9 @@ function checkStrata(input: ArchModel, { modules, rootId, err, info, warn }: Che
     }
     for (const k of kids) {
       const got = [...(claims.get(k.id) ?? [])]
-      if (got.length === 0) err('stratum.missing', `「${parent}」声明了分层，「${k.id}」不属于任何一层（全有或全无，ADR-0052）`, k.src)
+      // 议（第二十七轮）：草图版本里，当前版本后来才有的子模块（不是设计的草图画的）没归层只提醒——设计是在它出现之前画的（同历史设计版本里旧 ID 只提醒）
+      const late = list.some(l => l.draft) && !k.src.file?.startsWith('sketches/')
+      if (got.length === 0) (late ? warn : err)('stratum.missing', `「${parent}」声明了分层，「${k.id}」不属于任何一层（全有或全无，ADR-0052）`, k.src)
       else if (got.length > 1) err('stratum.multiple', `「${k.id}」同时属于 ${got.map(g => `「${g}」`).join('、')} 几层，只能属于一层`, k.src)
       const own = got[0]
       if (own !== undefined) {
@@ -342,15 +344,14 @@ function checkStrata(input: ArchModel, { modules, rootId, err, info, warn }: Che
       }
     }
     for (const l of list) if (l.members.length === 1) l.module = l.members[0]
-    // ST-9：order 相同的层是并列的层，彼此不许依赖——互相写进 mayDependOn 报错并去掉
-    for (const l of list)
-      if (l.mayDependOn)
-        l.mayDependOn = l.mayDependOn.filter(id => {
-          const o = list.find(x => x.id === id)
-          if (!o || o.order !== l.order) return true
-          err('stratum.parallel-depends', `层「${l.name}」与「${o.name}」并列（order 相同），并列的层彼此不许依赖（ST-9，ADR-0090）`, l.src)
-          return false
-        })
+    // ST-9：order 相同的层是并列的层，缺省彼此不许依赖（互不在对方 mayDependOn 里，U2 判违规）；
+    // 并列的两层互相写进 mayDependOn 报错并都去掉（议：只写一个方向的放行，如接入层 model-source → agent，裁决 27）
+    const mutual = list.filter(l => (l.mayDependOn ?? []).some(id => { const o = list.find(x => x.id === id); return !!o && o !== l && o.order === l.order && (o.mayDependOn ?? []).includes(l.id) }))
+    for (const l of mutual) {
+      const peers = (l.mayDependOn ?? []).filter(id => mutual.some(o => o.id === id && o.order === l.order && (o.mayDependOn ?? []).includes(l.id)))
+      for (const id of peers) if (l.id < id) err('stratum.parallel-depends', `层「${l.name}」与「${list.find(x => x.id === id)!.name}」并列（order 相同）却互相可依赖：并列的层不能互相依赖（ST-9，ADR-0090）`, l.src)
+    }
+    for (const l of mutual) l.mayDependOn = (l.mayDependOn ?? []).filter(id => !mutual.some(o => o.id === id && o.order === l.order))
     out.push(...list.map((l, i) => [l, i] as const).sort(([a, i], [b, j]) => a.order - b.order || i - j).map(([l]) => l))
   }
   return out
@@ -371,15 +372,15 @@ function checkInvariantRules({ modules, rootId, err }: Checked, strata: readonly
     }
 }
 
-/** ST-8 的落处是否生效（接口先行的提交里暂不生效，只提醒；下一提交随本项目描述改动一起打开） */
-const ST8_ENFORCED = false
+/** ST-8 的落处：当前版本里多成员层报错并撤这一父模块的分层（草图与设计版本只提醒，Q16） */
+const ST8_ENFORCED = true
 
 /**
  * ST-11（ADR-0090）：次序规则的校验与归一——父模块存在（否则提醒 order.parent-missing）；id 在父模块内唯一（order.duplicate）；
  * text 非空（order.text-missing）；恰好一种写法、链至少两组且组间不重、from 与 to 不相交（order.form）；引用的都是父模块的直接子模块（order.unknown）；
  * 同一模块不能是两条底座规则的 from（提醒 order.base-duplicate）。坏规则整条丢弃。归一成禁止对 forbid（lower 不得依赖 upper），to: '*' 展开为其余兄弟。
  */
-function checkOrders(input: ArchModel, { modules, rootId, err, warn }: Checked): OrderRuleEntity[] {
+function checkOrders(input: ArchModel, { modules, rootId, err: errReport, warn, info }: Checked): OrderRuleEntity[] {
   const kidsOf = new Map<string, string[]>()
   for (const m of [...modules.values()].sort((a, b) => a.seq - b.seq)) kidsOf.set(m.parentId, [...(kidsOf.get(m.parentId) ?? []), m.id])
   const out: OrderRuleEntity[] = []
@@ -388,26 +389,32 @@ function checkOrders(input: ArchModel, { modules, rootId, err, warn }: Checked):
   for (const r of input.orders ?? []) {
     const parent = r.parent
     if (parent !== rootId && !modules.has(parent)) {
+      // 只有草图的版本本来就只画了一部分模块：带来的规则没有落处不提醒（同 ST-6）
+      if (r.inherited) continue
       warn('order.parent-missing', `次序规则「${r.id}」的父模块「${parent}」不在描述里，这条规则没有落处`, r.src)
       continue
     }
     const ids = seen.get(parent) ?? new Set<string>()
     seen.set(parent, ids)
     if (!r.id) {
-      err('order.form', `「${parent}」下有一条次序规则没有 id`, r.src)
+      errReport('order.form', `「${parent}」下有一条次序规则没有 id`, r.src)
       continue
     }
     if (ids.has(r.id)) {
-      err('order.duplicate', `「${parent}」下的次序规则 ID「${r.id}」重复`, r.src)
+      errReport('order.duplicate', `「${parent}」下的次序规则 ID「${r.id}」重复`, r.src)
       continue
     }
     ids.add(r.id)
     if (!r.text.trim()) {
-      err('order.text-missing', `次序规则「${r.id}」没有写一句人话 text`, r.src)
+      errReport('order.text-missing', `次序规则「${r.id}」没有写一句人话 text`, r.src)
       continue
     }
     const kids = kidsOf.get(parent) ?? []
     const kidSet = new Set(kids)
+    // ST-6 同理：从当前版本带来的规则在本版本里对不上（设计改了这一层）就不用，只给 info
+    const err: Report = r.inherited
+      ? (_code, _message, src) => info('order.not-inherited', `「${parent}」在这个版本里的子模块与当前版本的次序规则「${r.id}」对不上（设计改了这一层），本版本不用这条规则`, src)
+      : errReport
     const hasForbid = r.from !== undefined || r.to !== undefined
     const hasChain = r.chain !== undefined
     const bad = (msg: string) => err('order.form', `次序规则「${r.id}」${msg}（ST-11）`, r.src)

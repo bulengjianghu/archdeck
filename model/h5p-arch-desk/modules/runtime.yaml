@@ -349,13 +349,13 @@ relations:
     purpose: 由会话规则算出新状态
     payload: [ds.ViewState, ds.ViewAction, ds.WorkspaceState]
     description: dispatch 与操作向视图状态转移取：唯一写入口：dispatch → transition → 写入新状态；工作区同一做法，desk.workspace.dispatch → workspaceTransition → 写入新的工作区状态（ADR-0064）；情境（场景开关、草图进出）经 setContext 告知工作区
-  - {id: rel.p2.router-codec, from: state.desk.url-sync, to: state.transition.url, type: queries, interface: if.state.urlCodec, description: 路由同步向 URL 编解码取：状态 ↔ 查询参数, purpose: 在状态与地址参数间转换 }
-  - {id: rel.p2.layoutsync-runner, from: state.desk.layout-sync, to: state.layout.runner, type: queries, mode: async, interface: if.layout.layoutView, payload: [ds.LevelView, ds.PositionedView], description: 布局同步向布局入口与缓存取：bandColumnsFor, purpose: 按画布宽度算带内列数 }
+  - {id: rel.p2.router-codec, from: state.desk.sync.url-sync, to: state.transition.url, type: queries, interface: if.state.urlCodec, description: 路由同步向 URL 编解码取：状态 ↔ 查询参数, purpose: 在状态与地址参数间转换 }
+  - {id: rel.p2.layoutsync-runner, from: state.desk.sync.layout-sync, to: state.layout.runner, type: queries, mode: async, interface: if.layout.layoutView, payload: [ds.LevelView, ds.PositionedView], description: 布局同步向布局入口与缓存取：bandColumnsFor, purpose: 按画布宽度算带内列数 }
   # 呈现层读派生数据：每次读 computed 都是一次运行时调用（S12：步骤只对应运行时关系）
   - {id: rel.p2.seq-calls, from: present.sequence.interact, to: state.desk.browse.projection, type: queries, interface: if.state.desk.browse.projection, payload: [ds.PositionedSequence], description: 时序图交互向视图派生（核心与 desk.run）取：读取定位好的时序图（computed）, purpose: 取定位好的时序图来画 }
   - {id: rel.p6.steps-calls, from: present.nav-tree.steps, to: state.desk.browse.projection, type: queries, interface: if.state.desk.browse.projection, payload: [ds.OutlineNode], description: 步骤树向视图派生（核心与 desk.run）取：读取步骤大纲与本层投影，高亮进度所在的步骤, purpose: 取步骤大纲并高亮进度 }
   - {id: rel.p2.flow-calls, from: present.canvas.flow, to: state.desk.browse.projection, type: queries, interface: if.state.desk.browse.projection, payload: [ds.StageOverlay], description: 视图转换与交互向视图派生（核心与 desk.run）取：读取舞台叠加：当前消息与走过的边, purpose: 取舞台叠加画出回放 }
-  - {id: rel.p3.perspective-opens, from: present.perspective, to: present.scenarios, type: commands, description: 线的三态与场景入口交给场景列表：单击场景胶囊「场景 ▾」下拉场景列表, purpose: 点「场景 ▾」时弹出场景列表 }
+  - {id: rel.p3.perspective-opens, from: present.nav-tree, to: present.scenarios, type: commands, description: 侧栏场景页列出并选定场景：竖栏切到「场景」页时由导航树打开场景列表（第二十七轮 3-3：选场景只在侧栏，画布页头不再有「场景 ▾」）, purpose: 侧栏场景页列出并选定场景 }
   - {id: rel.r26.title-contrast, from: present.nav.canvas-title, to: present.perspective, type: commands, description: 画布标题行交给线的三态与场景入口：对照态在画布左上角的状态胶囊一行渲染对照页头（ContrastBar）, purpose: 在画布左上角写对照计数与逐处导航 }
   - {id: rel.r26.subject-lens, from: present.desk-view.split, to: present.perspective, type: commands, description: 视图区交给线的三态与场景入口：视图区占满时主语条渲染三态控件与对照页头（LY-28）, purpose: 画布收起时三态挪到视图区页头 }
   - {id: rel.r26.flow-targets, from: present.canvas.flow, to: state.transition.targets, type: queries, interface: if.state.transition.targets, description: 视图转换与交互向联动映射取：targetsOf、linkTargets 求选中与悬停要亮的节点与边，pairKey 拼束的选中键, purpose: 画布与二级图同一份高亮 }
@@ -370,14 +370,14 @@ relations:
   - {id: rel.r26.projection-lens, from: state.desk.browse.projection, to: state.transition.mode, type: queries, interface: if.state.transition.mode, description: 视图派生向三态与选中映射取：lensOf 当前三态, purpose: 按三态派生画面 }
   - {id: rel.r26.nodes-scene, from: present.canvas.nodes, to: state.layout.canvas, type: queries, interface: if.layout.canvasScene, description: 节点组件向画布场景取：NodeData 类型与 chipCounts 芯片上的入出计数, purpose: 画框外芯片的「入 · 出」 }
   - {id: rel.r26.edges-desk, from: present.canvas.edges, to: state.desk, type: queries, description: 边组件向 DeskState 取：承载链与对照记号的边（MarkEdge）读当前三态与选中, purpose: 按三态与选中画记号边 }
-  - {id: rel.r26.shell-connection, from: present.shell, to: state.desk.loading, type: queries, interface: if.state.desk.loading, description: 应用外壳向模型源同步取：httpProbe、watchConnection 探测服务是否还在，断了出横条（DL-95）, purpose: 服务断连时提示 }
+  - {id: rel.r26.shell-connection, from: present.shell, to: state.desk.sync.loading, type: queries, interface: if.state.desk.loading, description: 应用外壳向模型源同步取：httpProbe、watchConnection 探测服务是否还在，断了出横条（DL-95）, purpose: 服务断连时提示 }
   - {id: rel.r26.dialogue-ports, from: present.desk-view.split.dialogue, to: state.desk.dialogue.ports, type: queries, interface: if.state.desk.dialogue.ports, description: 对话标签向对外端口取：isUnreachable、unreachableDetail 判 agent 连不上并写原因, purpose: agent 不可达时说明 }
   - {id: rel.r26.views-io, from: present.desk-view.split.views, to: present.desk-view.split.io, type: commands, description: 二级图注册交给输入输出标签：io 标签的正文是 IoDoc, purpose: 视图区挂输入输出 }
   - {id: rel.r26.views-matrix, from: present.desk-view.split.views, to: present.desk-view.split.matrix, type: commands, description: 二级图注册交给矩阵标签：matrix 标签的正文是 MatrixView, purpose: 视图区挂矩阵 }
   - {id: rel.r26.io-projection, from: present.desk-view.split.io, to: state.desk.browse.facts, type: queries, interface: if.state.desk.browse.facts, description: 输入输出标签向架构治理派生（desk.facts）取：io 投影、ioAvailability 可用性与端口聚焦（来去方），组件只引类型, purpose: 画端口行、选中端口时只亮来去方 }
   - {id: rel.r26.matrix-facts, from: present.desk-view.split.matrix, to: state.desk.browse.facts, type: queries, interface: if.state.desk.browse.facts, description: 矩阵标签向架构治理派生（desk.facts）取：matrix 投影、matrixHits 单击格的选中对象、matrixLocated 定位行, purpose: 算矩阵、定位与单击的选中对象 }
   - {id: rel.r26.semantics-types, from: model.scenario-semantics, to: model.types, type: queries, description: 场景语义向类型与 Schema 取：RUNTIME_RELATION_TYPES、relationMode 绑定消息到关系, purpose: 按关系类型与形态绑定消息 }
-  - {id: rel.p2.layoutsync-read, from: state.desk.browse.projection, to: state.desk.layout-sync, type: streams, interface: if.state.desk.layout-sync, payload: [ds.LevelView], description: 层次视图（Ref）交给布局同步，变化触发布局，结果回填, purpose: 让层次视图变化触发重新布局 }
+  - {id: rel.p2.layoutsync-read, from: state.desk.browse.projection, to: state.desk.sync.layout-sync, type: streams, interface: if.state.desk.layout-sync, payload: [ds.LevelView], description: 层次视图（Ref）交给布局同步，变化触发布局，结果回填, purpose: 让层次视图变化触发重新布局 }
   - id: rel.p2.projection-plan
     from: state.desk.browse.projection
     to: model.scenario-semantics

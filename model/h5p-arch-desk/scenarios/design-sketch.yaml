@@ -19,9 +19,9 @@ scenario:
     - call: {id: create, from: actor.architect, to: present.version.new-design, label: '填设计 ID、名称、目标，点「新建」'}
     - call: {from: present.version.new-design, to: state.desk.edit.commands, label: 'createDesign({ id, name, goal, mount })'}
     - call: {from: state.desk.edit.commands, to: state.desk.edit.save, label: '交给写回同步'}
-    - async: {from: state.desk.edit.save, to: access.writer.sketch, relation: rel.ed.save-writer, label: 'POST /write/<项目>/designs { id, name, goal, mount }'}
-    - call: {from: access.writer.sketch, to: model.intent, label: 'seedFromBaseline(mount, HEAD 那一版描述)：底稿（不写坐标）'}
-    - return: {from: access.writer.sketch, to: state.desk.edit.save, label: '{ file, files }：design.yaml（base.commit = HEAD）与 sketches/<mount>.yaml，登记指纹'}
+    - async: {from: state.desk.edit.save, to: access.store.writer.sketch, relation: rel.ed.save-writer, label: 'POST /write/<项目>/designs { id, name, goal, mount }'}
+    - call: {from: access.store.writer.sketch, to: model.intent, label: 'seedFromBaseline(mount, HEAD 那一版描述)：底稿（不写坐标）'}
+    - return: {from: access.store.writer.sketch, to: state.desk.edit.save, label: '{ file, files }：design.yaml（base.commit = HEAD）与 sketches/<mount>.yaml，登记指纹'}
     - call: {from: present.version.new-design, to: present.shell, label: '进入新设计的草图 /d/<设计>/sketch'}
     - async: {id: enter, from: state.desk.edit.commands, to: state.desk.browse.actions, label: 'dispatch(enterEdit)：打开草图版本即进入草图画布'}
     - call: {from: state.desk.browse.actions, to: state.transition.edit, relation: rel.p2.dispatch-transition, label: 'transition(enterEdit)：层次为挂载点，退出场景、清掉文件选中'}
@@ -39,19 +39,19 @@ scenario:
     - call: {id: hand, from: actor.architect, to: present.version.actions, label: '点「保存并交给 AI」'}
     - call: {from: present.version.actions, to: state.desk.edit.commands, label: 'saveAndHandToAi()：没有格式错误与语义提示才做'}
     - call: {from: state.desk.edit.commands, to: state.desk.edit.save, label: '保存整个设计'}
-    - async: {from: state.desk.edit.save, to: access.writer.sketch, relation: rel.ed.save-writer, label: 'POST /write/<项目>/designs/<设计>/sketches', payload: ds.SaveDesignRequest}
-    - call: {from: access.writer.sketch, to: model.intent.validate, label: '逐张再校验（只拦格式错误）'}
+    - async: {from: state.desk.edit.save, to: access.store.writer.sketch, relation: rel.ed.save-writer, label: 'POST /write/<项目>/designs/<设计>/sketches', payload: ds.SaveDesignRequest}
+    - call: {from: access.store.writer.sketch, to: model.intent.validate, label: '逐张再校验（只拦格式错误）'}
     - alt:
         - when: 指纹相同且没有格式错误
           steps:
-            - return: {id: saved, from: access.writer.sketch, to: state.desk.edit.save, label: '合并写回、更新指纹、记拦截记录'}
+            - return: {id: saved, from: access.store.writer.sketch, to: state.desk.edit.save, label: '合并写回、更新指纹、记拦截记录'}
             - return: {from: state.desk.edit.save, to: state.desk.edit.commands, label: '写了哪些与新指纹'}
             - call: {from: state.desk.edit.commands, to: state.transition.session, label: 'afterSave：清空撤销栈，接上新指纹（X45：由编辑操作赋值）'}
             - async: {from: present.desk-view, to: access.model-source, relation: rel.ad.desk-fetch, label: '重新读入草图版本'}
-            - call: {from: access.model-source, to: access.reader, label: 'readSketchVersion：指令 = 草图全文 + 相对基线的变更（按血缘）'}
+            - call: {from: access.model-source, to: access.store.reader, label: 'readSketchVersion：指令 = 草图全文 + 相对基线的变更（按血缘）'}
             - return: {from: state.desk.edit.commands, to: present.version.actions, label: '指令，复制到剪贴板'}
         - when: 文件已在外部改动
           steps:
-            - return: {id: conflict, from: access.writer.sketch, to: state.desk.edit.save, label: '409「文件已变，重新加载后再改」'}
+            - return: {id: conflict, from: access.store.writer.sketch, to: state.desk.edit.save, label: '409「文件已变，重新加载后再改」'}
             - return: {from: state.desk.edit.save, to: state.desk.edit.commands, label: '冲突'}
             - call: {from: state.desk.edit.commands, to: state.transition.session, label: 'markStale：已过时；可「重新加载并重放」'}

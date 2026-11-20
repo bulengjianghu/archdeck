@@ -657,6 +657,8 @@ export interface OrderRuleEntity {
   adr?: number
   designNote?: string
   fromSketch?: true
+  /** 只有草图的版本（DV-10）从当前版本带来的 intent/strata.yaml 规则：本版本里对不上（引用的模块不是直接子模块）时不用、只给 info（同 ST-6） */
+  inherited?: true
   src: SourceLoc
 }
 

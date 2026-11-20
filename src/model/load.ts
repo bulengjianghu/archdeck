@@ -284,7 +284,7 @@ export function load(files: readonly RawFile[]): LoadResult {
     // ST-8（Q16）：草图版本里的多成员层只提醒
     return { ...s, ...(s.fromSketch ? {} : { inherited: true as const }), draft: true as const }
   })
-  const mergedOrders = mergeOrders(orders, system.id, issues)
+  const mergedOrders = mergeOrders(orders, system.id, issues).map(r => (sketchVersion && !r.fromSketch ? { ...r, inherited: true as const } : r))
 
   return {
     model: {

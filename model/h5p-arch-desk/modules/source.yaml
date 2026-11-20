@@ -15,7 +15,7 @@ modules:
     adrs: [64]
     responsibility: 最左 44px 竖栏（LY-3，负责人 2026-11-08 走查）：顶格放侧栏开关（底线与三区页头的线连成一条，LY-2），其下「模块」「场景」「改动」三页的图标，悬停显示名称；点当前页的图标收起侧栏，点另一页的图标展开并切页；「场景」在草图编辑时、「改动」在设计的草图编辑以外不可用，「改动」带改动数。侧栏收起时竖栏还在。开合经工作区状态的 setSidebar 意图，页经 SIDE_NAV。
     codeRefs: [src/components/tree/SideRail.vue]
-  - id: access.source
+  - id: access.store.source
     name: 源码读取
     summary: 读出被描述项目的源码清单、文件内容与导出
     abstraction: 只读文件清单与内容、解析导出，不判断归属；读不到即配置错误，带原因与尝试的路径返回。
@@ -51,10 +51,10 @@ modules:
     codeRefs: [src/components/panel/ModuleSource.vue, src/components/panel/ExportSection.vue, src/components/panel/ExportItem.vue]
 
   # ── 视图状态层 ──────────────────────────────────────────
-  - id: state.desk.source-sync
+  - id: state.desk.sync.source-sync
     name: 源码同步
     summary: 按需取回源码清单、文件内容与导出并缓存
-    parent: state.desk
+    parent: state.desk.sync
     responsibility: 同步适配器之一：进入项目、描述重新加载、用户刷新时经注入的 SourceFetcher 取源码清单（404 或取数失败为 error 并带原因，G1）；文件内容与导出按路径按需取、缓存，刷新清单时作废。只负责外界，归属由视图派生调用模型层计算。
     codeRefs: [src/state/sync/source.ts]
   - id: state.desk.browse.files
@@ -95,7 +95,7 @@ relations:
   - {id: rel.p7.files-act, from: present.nav-tree.files, to: state.desk.browse.actions, type: commands, interface: if.desk.actions, description: 文件树交给 dispatch 与操作：单击文件 → selectFile；刷新 → refreshSource, purpose: 单击文件选中它，刷新源码清单 }
   - { id: rel.p7.split-source, from: present.desk-view.split, to: present.source, type: commands, description: 视图区交给源代码预览：在源代码标签的内容区渲染源码视图（带目标行时滚到该行）, purpose: 在源代码标签里预览文件 }
   - {id: rel.p7.source-read, from: present.source, to: state.desk.browse.files, type: queries, interface: if.state.desk.browse.files, payload: [ds.SourceOwnership], description: 源代码预览向源码派生（desk.files）取：预览文件的归属模块与状态, purpose: 标出预览文件的归属与状态 }
-  - {id: rel.p7.source-file, from: present.source, to: state.desk.source-sync, type: queries, mode: async, interface: if.desk.actions, payload: [ds.SourcePayload], description: 源代码预览向源码同步取：sourceFile(path) 按需取文件内容, purpose: 按需取文件内容来显示 }
+  - {id: rel.p7.source-file, from: present.source, to: state.desk.sync.source-sync, type: queries, mode: async, interface: if.desk.actions, payload: [ds.SourcePayload], description: 源代码预览向源码同步取：sourceFile(path) 按需取文件内容, purpose: 按需取文件内容来显示 }
   - { id: rel.p7.panel-file, from: present.panel.dispatch, to: present.panel.file, type: commands, description: 面板分派交给文件面板：选中文件时面板分派渲染文件面板, purpose: 选中文件时显示文件面板 }
   - {id: rel.p7.module-source, from: present.panel.module, to: present.panel.module-source, type: commands, description: 模块面板交给模块的源代码：渲染 ModuleSource, purpose: 在模块面板列出源代码一节 }
   - { id: rel.p7.file-exports, from: present.panel.file, to: present.panel.module-source, type: commands, description: 文件面板交给模块的源代码：渲染导出分组列表（ExportSection）, purpose: 列出文件的导出分组 }
@@ -119,16 +119,16 @@ relations:
     purpose: 取源码清单、文件与导出
     payload: [ds.SourcePayload, ds.ExportedSymbol]
     description: 项目视图向 ModelSource 插件取：创建的 httpSourceFetcher：GET source/<项目>.json、file.json、exports.json（清单 404 为 error），注入给源码同步
-  - { id: rel.p7.desk-source-inject, from: present.desk-view, to: state.desk.source-sync, type: commands, interface: if.state.desk.source-sync, description: 项目视图交给源码同步：调用 createDeskState 建会话时注入 SourceFetcher, purpose: 让会话能经 HTTP 取源码 }
+  - { id: rel.p7.desk-source-inject, from: present.desk-view, to: state.desk.sync.source-sync, type: commands, interface: if.state.desk.source-sync, description: 项目视图交给源码同步：调用 createDeskState 建会话时注入 SourceFetcher, purpose: 让会话能经 HTTP 取源码 }
   - {id: rel.p7.files-ownership, from: state.desk.browse.files, to: model.source.ownership, type: queries, interface: if.model.assignFiles, payload: [ds.SourceOwnership], description: 源码派生（desk.files）向归属与入口取：归属、目录树、模块的文件与入口、选中文件的投影、归属警告（只对当前版本）, purpose: 算归属、目录树、入口与归属警告 }
-  - {id: rel.p7.loading-source, from: state.desk.loading, to: state.desk.source-sync, type: commands, interface: if.state.desk.source-sync, description: 模型源同步交给源码同步：描述重新加载后重新取源码清单, purpose: 描述重载后重新取源码清单 }
+  - {id: rel.p7.loading-source, from: state.desk.sync.loading, to: state.desk.sync.source-sync, type: commands, interface: if.state.desk.source-sync, description: 模型源同步交给源码同步：描述重新加载后重新取源码清单, purpose: 描述重载后重新取源码清单 }
 
   # 接入层
-  - {id: rel.p7.plugin-source, from: access.model-source, to: access.source, type: queries, interface: if.source.readSourceTree, payload: [ds.SourcePayload, ds.ExportedSymbol], description: ModelSource 插件向源码读取取：源码端点委托源码读取, purpose: 把源码端点委托给源码读取 }
-  - {id: rel.p7.source-entry, from: access.source, to: model, type: queries, interface: if.model.loadModel, description: 源码读取向 loadModel 入口取：取 system.source.repo 解析源码根目录, purpose: 读 system.source.repo 定位源码根 }
-  - {id: rel.p7.lint-source, from: access.lint, to: access.source, type: queries, interface: if.source.readSourceTree, description: 命令行校验向源码读取取：当前版本的源码清单, purpose: 取源码清单做归属警告 }
+  - {id: rel.p7.plugin-source, from: access.model-source, to: access.store.source, type: queries, interface: if.source.readSourceTree, payload: [ds.SourcePayload, ds.ExportedSymbol], description: ModelSource 插件向源码读取取：源码端点委托源码读取, purpose: 把源码端点委托给源码读取 }
+  - {id: rel.p7.source-entry, from: access.store.source, to: model, type: queries, interface: if.model.loadModel, description: 源码读取向 loadModel 入口取：取 system.source.repo 解析源码根目录, purpose: 读 system.source.repo 定位源码根 }
+  - {id: rel.p7.lint-source, from: access.lint, to: access.store.source, type: queries, interface: if.source.readSourceTree, description: 命令行校验向源码读取取：当前版本的源码清单, purpose: 取源码清单做归属警告 }
   - {id: rel.p7.lint-ownership, from: access.lint, to: model.source.ownership, type: queries, interface: if.model.assignFiles, description: 命令行校验向归属与入口取：归属警告（G9）, purpose: 输出源码归属警告 }
-  - {id: rel.p7.source-resolve, from: access.source, to: model.source.resolve, type: queries, interface: if.model.specResolver, description: 源码读取向路径补全与包入口取：再导出的相对路径补全（G11）, purpose: 解析再导出的相对路径 }
+  - {id: rel.p7.source-resolve, from: access.store.source, to: model.source.resolve, type: queries, interface: if.model.specResolver, description: 源码读取向路径补全与包入口取：再导出的相对路径补全（G11）, purpose: 解析再导出的相对路径 }
 
   # 模型层
   - {id: rel.p7.ownership-glob, from: model.source.ownership, to: model.source.glob, type: queries, interface: if.model.matchRef, description: 归属与入口向 glob 匹配取：matchRef、hasWildcard、staticPrefix、normalizeRef, purpose: 按 codeRefs 匹配文件 }
@@ -136,7 +136,7 @@ relations:
   - {id: rel.p7.ownership-types, from: model.source.ownership, to: model.types, type: queries, payload: [ds.ModelIndex, ds.LevelView, ds.Issue], description: 归属与入口向类型与 Schema 取：isLong, purpose: 判断文件是否超长 }
   - {id: rel.p7.ownership-resolve, from: model.source.ownership, to: model.source.resolve, type: queries, interface: if.model.specResolver, description: 归属与入口向路径补全与包入口取：入口文件取包入口或 index.*（G10）, purpose: 找出模块的入口文件 }
   # 呈现层与接入层补齐（K7）
-  - {id: rel.p7.source-reader, from: access.source, to: access.reader, type: queries, description: 源码读取向描述读取取：readProject：读 system.yaml 取源码位置, purpose: 读 system.yaml 找到源码位置 }
+  - {id: rel.p7.source-reader, from: access.store.source, to: access.store.reader, type: queries, description: 源码读取向描述读取取：readProject：读 system.yaml 取源码位置, purpose: 读 system.yaml 找到源码位置 }
   - { id: rel.p7.filetree-ownership, from: present.nav-tree.files, to: model.types, type: queries, description: 文件树向类型与 Schema 取：调用 isLong 标出超长文件、moduleName 显示归属模块名, purpose: 标超长文件、显示归属模块名 }
   - { id: rel.p7.file-ownership, from: present.panel.file, to: model.types, type: queries, description: 文件面板向类型与 Schema 取：调用 isLong 标超长文件、moduleName 显示归属、isArchived 判已归档, purpose: 标超长、显示归属与归档状态 }
   - { id: rel.p7.modsrc-ownership, from: present.panel.module-source, to: model.types, type: queries, description: 模块的源代码向类型与 Schema 取：模块源码节调用 isLong 标超长文件、moduleName 显示归属、isArchived 判已归档, purpose: 标超长文件、显示归属模块名 }
@@ -152,7 +152,7 @@ interfaces:
     semantics: 第二十六轮 S-1 补的表面：源码派生（desk.files）对外的入口（名字取自代码里的导出），输入输出按它把调用归到这个子模块。
   - id: if.state.desk.source-sync
     name: "createSourceSync"
-    owner: state.desk.source-sync
+    owner: state.desk.sync.source-sync
     signature: |
       NO_SOURCE
       createSourceSync
@@ -173,7 +173,7 @@ interfaces:
     semantics: 第二十六轮 S-1 补的表面：模块的源代码对外的入口（名字取自代码里的导出），输入输出按它把调用归到这个子模块。
   - id: if.source.readSourceTree
     name: readSourceTree
-    owner: access.source
+    owner: access.store.source
     signature: |
       readSourceTree(modelRoot: string, project: string, projectRoot: string, env?): SourcePayload | null
       readSourceFile(root: string, files: readonly string[], path: string): SourceFile | null

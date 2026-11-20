@@ -114,10 +114,10 @@ modules:
       - **三种产出都不直接写文件**：问只读；重讲的题解与讲法要求由架构台判别后写；改（波 2）的编辑操作由架构台应用到编辑会话。
       - **自动化不调真实 claude**：单测与 E2E 一律用假 agent（scripts/agent/fake-agent.mjs），真实 claude 只由人手动走查。
     codeRefs: [vite/agentProcess.ts, vite/agentTurn.ts]
-  - id: access.writer.explainer
+  - id: access.store.writer.explainer
     name: 重讲落盘
     summary: 判别放行后写题解并盖依据，累积讲法要求
-    parent: access.writer
+    parent: access.store.writer
     kind: component
     responsibility: 重讲落盘（DA-4、DA-5，DL-8）：读描述、要求产出指向锚点模块，经模型层判别（三问 + 新题解过同一套检查）放行后写题解（盖现在的依据指纹，与 arch explainer --write 同一个写法）与讲法要求 explainers/<模块 ID>.notes.md（AI 拥有、不登记指纹，已有的在前、新的追加）；被拒则什么都不写。只碰这两个文件。
     codeRefs: [vite/writeExplainer.ts]
@@ -169,37 +169,37 @@ relations:
     purpose: '给上下文包取代码事实摘要'
   - id: rel.dl.process-writer
     from: access.agent.process
-    to: access.writer.explainer
+    to: access.store.writer.explainer
     type: commands
     description: 'agent 子进程交给重讲落盘：重讲一轮说完时 applyRenarrate 判别并写题解与讲法要求，读已有的讲法要求进上下文包（readNotes）'
     purpose: '让重讲的产出经判别后落盘'
   - id: rel.dl.process-design
     from: access.agent.process
-    to: access.writer.sketch
+    to: access.store.writer.sketch
     type: commands
     description: 'agent 子进程交给设计目录的写入：一轮说完、推送之前 applyRecordOps 把改动块里的记录操作写进 notes.yaml（DL-67）；每轮取设计记录全文 readDesignRecord（memory.record，DL-69）与图解材料 readExplainContext（explain 段，DL-82）放进上下文包'
     purpose: 让设计记录随一轮落盘、每轮带记忆与图解材料
   - id: rel.dl.writer-model
-    from: access.writer.explainer
+    from: access.store.writer.explainer
     to: model.review.dialogue
     type: queries
     description: '重讲落盘向对话的模型取：judgeRenarrate 三问判别与新题解检查、mergeNotes / formatNotes / parseNotes 累积讲法要求'
     purpose: '判别重讲产出并累积讲法要求'
   - id: rel.dl.writer-explainer
-    from: access.writer.explainer
+    from: access.store.writer.explainer
     to: model.review.explainer
     type: queries
     description: '重讲落盘向图解取：explainerStatus 算新题解现在的依据，formatBasis / writeBasisMeta 盖进 arch-basis（与 arch explainer --write 同一写法）'
     purpose: '给新题解盖上现在的依据'
   - id: rel.dl.writer-reader
-    from: access.writer.explainer
-    to: access.reader
+    from: access.store.writer.explainer
+    to: access.store.reader
     type: queries
     interface: if.reader.projects
     description: '重讲落盘向描述读取取：readProject 读项目当前版本的描述文件（含题解）'
     purpose: '读描述来判别与盖依据'
   - id: rel.dl.writer-load
-    from: access.writer.explainer
+    from: access.store.writer.explainer
     to: model
     type: queries
     description: '重讲落盘向模型层取：loadModel 加载现在的描述与换上新题解的候选描述'

@@ -1,13 +1,14 @@
 /**
- * 声明的分层的校验与查询（ADR-0052，ST-3–ST-5、ST-2）：层由人声明（原则），代码事实校验声明（证据）。
- * - ST-3 稳定性单调：各层的不稳定度 I（只数同一父模块下兄弟之间的依赖）沿可依赖方向应递减，逆序超过 0.15 给 info（互不可依赖的并列层不比）；
- * - ST-4 单成员层没写 singular：info；
+ * 声明的分层的校验与查询（ADR-0052、ADR-0090，ST-10、ST-5、ST-2）：层由人声明（原则），代码事实校验声明（证据）。
+ * - ST-10 升维提示（取代 ST-3）：相邻两行的层逐对比兄弟口径的不稳定度 I，下层比上层易变超过 0.15 给 info（并列同行不比）；改动次数只作文字参考；
+ * - ST-4 作废（ADR-0090：层就是一个模块）；
  * - ST-5 底层（mayDependOn: []）的成员只引类型的向上 import：info（U2 的口径不计只引类型的依赖时，底层的「不依赖任何层」会失真）。
- * 迁移来的旧层（M26）不提示 ST-4（它们由 kind: layer 读来，等作者改写为 strata）。关于被描述系统的知识，lint:model、页面与 agent 接口共用。
+ * 关于被描述系统的知识，lint:model、页面与 agent 接口共用。
  */
 import { excludesOf, summaryOf, type ExcludeDef } from '../contract'
 import { mayDependOnOf, moduleName, stratumKey } from '../names'
 import type { Issue, ModelIndex, StratumEntity } from '../types'
+import type { EvolutionStats } from '../evolution/types'
 import { within } from './facts'
 import type { GovernanceReport, ModuleDep } from './types'
 
@@ -86,50 +87,46 @@ export function strataMetrics(index: ModelIndex, parent: string, report?: Pick<G
   })
 }
 
-/** ST-3–ST-5 的一条发现，连同指向的对象（返工清单定位用） */
+/** ST-10、ST-5 的一条发现，连同指向的对象（返工清单定位用） */
 export interface StrataFinding {
   issue: Issue
   modules: string[]
 }
 
-/** ST-3–ST-5：全部声明了分层的父模块；report 缺省（没有代码事实）时只查 ST-4 */
-export function strataFindings(index: ModelIndex, report?: Pick<GovernanceReport, 'moduleDeps'>): StrataFinding[] {
+/**
+ * ST-10、ST-5：全部声明了分层的父模块；report 缺省（没有代码事实）时什么都不查。
+ * ST-4（单成员层写理由）作废（ADR-0090：层就是一个模块）。evo 只用于提示文字里的改动次数参考（裁决 15，不作判定条件）
+ */
+export function strataFindings(index: ModelIndex, report?: Pick<GovernanceReport, 'moduleDeps'>, evo?: Pick<EvolutionStats, 'modules'>): StrataFinding[] {
   const out: StrataFinding[] = []
   const name = (id: string) => moduleName(index, id)
   for (const [parent, list] of index.strata) {
-    // ST-4：单成员层要写理由
-    for (const s of list)
-      if (s.members.length === 1 && !s.migrated && !s.singular?.trim())
-        out.push({
-          issue: {
-            severity: 'info',
-            code: 'stratum.singular',
-            message: `「${name(parent)}」的层「${s.name}」只有一个成员「${name(s.members[0])}」：层名能否概括、是否该与相邻层合并？确属单独的写 singular 说明理由（ST-4）`,
-            ...s.src,
-          },
-          modules: [parent, ...s.members],
-        })
     if (!report) continue
     const metrics = strataMetrics(index, parent, report)
-    // ST-3：上层可（经 mayDependOn 传递）依赖的下层应更稳定；下层比上层易变超过容差即逆序。互不可依赖的并列层不比（它们的上下只是摆放）
-    const reach = reachable(list)
-    for (let i = 0; i < metrics.length; i++)
-      for (let j = i + 1; j < metrics.length; j++) {
-        const up = metrics[i]
-        const low = metrics[j]
-        if (!reach.get(up.id)?.has(low.id)) continue
-        if (up.instability === null || low.instability === null || low.instability - up.instability <= STRATA_ORDER_TOLERANCE) continue
-        const top = topContributor(index, report, low)
-        out.push({
-          issue: {
-            severity: 'info',
-            code: 'stratum.instability-order',
-            message: `「${name(parent)}」的层「${low.name}」（I ${low.instability.toFixed(2)}）在「${up.name}」（I ${up.instability.toFixed(2)}）之下却更易变：层序与稳定性不一致${top ? `，贡献最大的成员「${name(top)}」` : ''}（ST-3）`,
-            ...stratumSrc(list, low.id),
-          },
-          modules: [parent, ...(top ? [top] : [])],
-        })
-      }
+    const byId = new Map(metrics.map(m => [m.id, m]))
+    // ST-10（ADR-0090，取代 ST-3）：升维提示——相邻两行逐对比（并列的同行不比，Q13）；下层兄弟口径的 I 比上层大出容差，即「可能不是上下关系」
+    const rows = index.strataRows.get(parent) ?? []
+    const changes = (s: StratumEntity) => (evo ? s.members.reduce((n, id) => n + (evo.modules.get(id)?.changes ?? 0), 0) : undefined)
+    for (let k = 0; k + 1 < rows.length; k++)
+      for (const us of rows[k])
+        for (const ls of rows[k + 1]) {
+          const up = byId.get(us.id)!
+          const low = byId.get(ls.id)!
+          if (up.instability === null || low.instability === null || low.instability - up.instability <= STRATA_ORDER_TOLERANCE) continue
+          const top = topContributor(index, report, low)
+          const cu = changes(us)
+          const cl = changes(ls)
+          const ref = cu !== undefined && cl !== undefined ? `；近期改动 上 ${cu} 次、下 ${cl} 次（只作参考）` : ''
+          out.push({
+            issue: {
+              severity: 'info',
+              code: 'stratum.not-uplift',
+              message: `「${name(parent)}」的「${up.name}」与「${low.name}」可能不是上下关系：下层 I ${low.instability.toFixed(2)} 不比上层 I ${up.instability.toFixed(2)} 更稳定${top ? `，贡献最大的成员「${name(top)}」` : ''}${ref}（ST-10）`,
+              ...stratumSrc(list, low.id),
+            },
+            modules: [parent, ...(top ? [top] : [])],
+          })
+        }
     // ST-5：底层只引类型的向上 import
     for (const m of metrics) {
       if (!m.mayDependOn || m.mayDependOn.length) continue
@@ -149,25 +146,6 @@ export function strataFindings(index: ModelIndex, report?: Pick<GovernanceReport
 }
 
 export const strataIssues = (index: ModelIndex, report?: Pick<GovernanceReport, 'moduleDeps'>): Issue[] => strataFindings(index, report).map(f => f.issue)
-
-/** 每层经 mayDependOn 传递可依赖的层（迁移来的旧层没写时按层序：可依赖下面的全部层） */
-function reachable(list: readonly StratumEntity[]): Map<string, Set<string>> {
-  const direct = new Map(list.map((s, i) => [s.id, mayDependOnOf(s) ?? list.slice(i + 1).map(x => x.id)] as const))
-  const out = new Map<string, Set<string>>()
-  for (const s of list) {
-    const seen = new Set<string>()
-    const walk = (id: string) => {
-      for (const d of direct.get(id) ?? [])
-        if (!seen.has(d)) {
-          seen.add(d)
-          walk(d)
-        }
-    }
-    walk(s.id)
-    out.set(s.id, seen)
-  }
-  return out
-}
 
 const stratumSrc = (list: readonly StratumEntity[], id: string) => list.find(s => s.id === id)?.src ?? {}
 

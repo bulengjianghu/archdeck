@@ -74,14 +74,14 @@ reviewed:
         - state.desk.actions
         - state.desk.facts
         - state.desk.files
-        - state.desk.layout-sync
-        - state.desk.loading
+        - state.desk.sync.layout-sync
+        - state.desk.sync.loading
         - state.desk.projection
         - state.desk.review
-        - state.desk.source-sync
-        - state.desk.url-sync
+        - state.desk.sync.source-sync
+        - state.desk.sync.url-sync
         - state.desk.versions
-        - state.desk.writer
+        - state.desk.sync.writer
   - module: state.transition
     at: 2026-10-22
     hash: aea9d7094c04ed6e
@@ -113,7 +113,7 @@ reviewed:
     note: 第三轮自举样本：按 docs/03 §3 模块表核对职责、对外接口与子模块
     summary:
       responsibility: 提供 /projects.json（附健康度，Q10）、/models/<项目>.json、/models/<项目>/designs/<设计>/<轮次>.json、/models/<项目>/commits/<提交>.json（E5、E6），各版本附改动过描述的最近提交，并按项目推送 arch-model:changed（含设计版本的变化）；另提供 /source/<项目>.json、/source/<项目>/file.json、/source/<项目>/exports.json、/source/<项目>/facts.json（代码事实、基线与拦截记录，K8；源码清单短暂缓存）；挂载 POST /write/<项目>/feedback | allow | ignore（只收同源 JSON，B1–B5）。
-  - module: access.reader
+  - module: access.store.reader
     at: 2026-10-22
     hash: deca7a98c9670f75
     source: manual
@@ -244,7 +244,7 @@ reviewed:
       children:
         - state.transition.edit.follow
         - state.transition.edit.mode
-  - module: access.writer.sketch
+  - module: access.store.writer.sketch
     at: 2026-10-22
     hash: 499e5a1cb1cca457
     source: sketch:sketch-editor
@@ -255,7 +255,7 @@ reviewed:
         然后用 YAML 文档模型把新草图合并进原文档：映射逐键、带 id 的列表按 id 对齐、标量只在值变了才替换，没变的节点原样保留（连同注释）；写回后更新 owned.json 的指纹并在 ledger.jsonl 记一行（来源 page、种类 sketch）。
         createDesign——设计 ID 合法且目录不存在；写 design.yaml（名称、目标、status: draft、base.commit 取当前版本 system.source.commit）与 sketch.yaml（底稿），两者都登记指纹。
         端点由 ModelSource 插件挂载：POST /write/<项目>/sketch（持久草图，正文带草图 ID）、/write/<项目>/designs/<设计>/sketch、/write/<项目>/designs（新建），只收同源 JSON（B5）。
-  - module: access.writer.append
+  - module: access.store.writer.append
     at: 2026-10-22
     hash: e5d8ae85de3f021d
     source: sketch:sketch-editor
@@ -431,31 +431,31 @@ reviewed:
     source: sketch:sketch-editor2
     summary:
       responsibility: 同步适配器：被编辑操作调用，把改过的草图整份经注入的 ModelWriter 写回（写前比对读取时的指纹），处理冲突与校验失败，把写入结果交还调用方；自身不持有、不给会话赋值。不负责：决定写什么（由编辑操作给出）、写后会话怎么变（编辑会话规则 saved）。
-  - module: state.desk.loading
+  - module: state.desk.sync.loading
     at: 2026-11-17
     hash: b6c012ad9a81b0f6
     source: sketch:sketch-editor2
     summary:
       responsibility: 同步适配器之一：取回项目描述并调用 loadModel，把加载结果作为动作交给 dispatch（首次加载 / 重新加载）；监听本项目的变更通知触发重新加载。「保留层次与选中、失效时退到上级」不在这里，是转移规则。
-  - module: state.desk.writer
+  - module: state.desk.sync.writer
     at: 2026-11-17
     hash: 08e02de0d1dbc06e
     source: sketch:sketch-editor2
     summary:
       responsibility: 同步适配器之一（B1–B6，ADR-0019、ADR-0023）：定义写入来源 ModelWriter 并把「记录评审意见」「加例外」「加入忽略」「确认」「认可偏差」「归档」交给注入的实现（开发服务器的 HTTP 端点），只追加人拥有的文件；ModelWriter 另有 saveSketch / saveDesignSketches / createDesign，由编辑分组的草图写回同步调用（B6、B7、X20：持久草图单张、设计按设计整份写回，新建设计只发挂载点）。写后不改视图状态，结果由文件变化推送回来，按 N5 重新加载。
-  - module: state.desk.url-sync
+  - module: state.desk.sync.url-sync
     at: 2026-11-17
     hash: 724c552d5f6b1420
     source: sketch:sketch-editor2
     summary:
       responsibility: 同步适配器之一：让地址始终等于 encode(视图状态)；外部的后退 / 前进 / 改地址 / 打开分享链接时，decode 成动作交给 dispatch。进不进浏览器历史由转移结果标注（规则 N10、R10）。
-  - module: state.desk.layout-sync
+  - module: state.desk.sync.layout-sync
     at: 2026-11-17
     hash: c45108a25ea97930
     source: sketch:sketch-editor2
     summary:
       responsibility: 同步适配器之一：层次视图变化后调用异步布局，按序号丢弃过期结果，把定位好的视图回填给派生数据；交出有没有进行中的布局（desk.layoutPending，画布首次适应等它，WS-3）。布局失败不留旧层（L52，ADR-0067）：抛错或超时（20 秒）清掉旧层、交出原因（layoutFailure）与重试（retryLayout），超过约 1 秒还没排出同样清掉旧层、交出 layoutSlow；失败之后迟到的结果不再采用。
-  - module: state.desk.source-sync
+  - module: state.desk.sync.source-sync
     at: 2026-11-17
     hash: 6e826bcdba63543b
     source: sketch:sketch-editor2

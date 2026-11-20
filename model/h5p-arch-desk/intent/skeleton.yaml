@@ -158,34 +158,41 @@ sketch:
             - **写前判定**：agent 在写下 import 之前询问；判定之外附上目标模块的职责、访问面与接口签名，让它知道该走哪里，而不只是「不行」。
             - **架构师的意图只读**：不提供改规则、生成基线的工具，规则由人或设计版本定；拦截记录让效果可量化。
           docRefs: [ docs/architecture/governance.md, docs/adr/0015-architecture-governance.md ]
-        - id: access.reader
-          name: 描述读取
+        - id: access.store
+          name: 存取件
           kind: subsystem
-          role: core
-          responsibility: 约定「模型根目录下含 system.yaml 的子目录即项目、其下 designs/<设计>/ 是设计版本」，读取项目当前版本（跳过 designs/ 与 governance/）或设计某一轮的描述文件（YAML / JSON）及对比基线，读 design.yaml，并跑一遍模型层生成项目摘要。
-        - id: access.writer
-          name: 描述写入
-          kind: subsystem
-          responsibility: 人拥有文件的写入（B1–B6，ADR-0019、ADR-0023、ADR-0024）：只追加——设计某一轮的评审意见（design.yaml feedback，该轮没有条目时新建）、架构规则的例外（rules.yaml 的 rules.allow，两端须为存在的模块、理由必填）、源码忽略项（source-ignore.yaml）、确认记录（reviewed.yaml，同一模块更新那一条）、认可偏差（design.yaml accepted）；归档 / 晋升（改设计状态、晋升时整份替换持久草图）；草图整份写回与新建设计（比对读取时的指纹、写前校验、未改动的节点保留注释）。写后更新指纹（X6）；AI 生成的 modules/、scenarios/、system.yaml 不写；用 YAML 文档模型修改。端点由 ModelSource 插件挂载，只收同源的 JSON POST。
-        - id: access.source
-          name: 源码读取
-          kind: subsystem
-          responsibility: 按 system.source.repo 解析被描述项目的源码根目录（工作区根目录 + repo，环境变量可覆盖；源码在本地是前提，读不到是配置错误，返回原因与尝试的路径，G1）；列出文件清单（git 仓库内按 git 的忽略规则，否则排除依赖与产物目录，G2）与各 package.json 的入口字段；读取单个文件（必须在清单中，过大或二进制只给提示，G17）；用 TypeScript 语法树解析导出的名称、类别与签名，顺着相对路径的再导出往下找（路径补全用模型层那一套，G11）。不判断文件属于哪个模块；统计 TS / JS / Vue 文件的物理行数，按修改时间与大小缓存（G19）。
-          docRefs: [ docs/architecture/source.md ]
-        - id: access.deps
-          name: 依赖提取
-          kind: subsystem
-          responsibility: 用 TypeScript 语法树提取被描述项目的文件依赖（import / import type / export … from / import() / require，Vue 取 <script> 块，K1）；把说明符解析到清单中的文件——读出 tsconfig paths，交给模型层的说明符解析（相对路径补全、工作区包名与包入口，K2）；命名导入沿再导出链追到声明文件，记目标与经由（K3），类型与值按每个名字区分（K1a）；每个目标另记落到它的导入名与是否被类的 implements / extends 引用（K5 的 implements 证据）；按修改时间与大小缓存。不判断归属与规则。
-          docRefs: [ docs/architecture/governance.md ]
-        - id: access.governance-store
-          name: 治理存储
-          kind: subsystem
-          responsibility: 读写项目下 governance/（不属于描述）：基线 baseline.json（只由命令行生成，U7）、拦截记录 ledger.jsonl（追加，Q4）；读源码根目录的 git 提交。
-        - id: access.history
-          name: 源码历史读取
-          kind: subsystem
-          responsibility: 读被描述项目源码仓库的 git 历史（git log --no-merges --numstat，参数经 execFile 不经 shell）：每条提交的哈希、日期、标题、是否缺陷修复、涉及的源码清单内文件及增删行数，按 HEAD 与窗口缓存；按需读一个提交的说明；不在 git 仓库内或 git 不可用时给出原因、不报错（J1）。端点 /source/<项目>/history.json、commit.json 由 ModelSource 插件挂载。不判断归属（在模型层）。
-          docRefs: [ docs/architecture/evolution.md ]
+          responsibility: 把磁盘上的描述、源码、依赖、治理数据、演化历史读写成模型层要的形状，供三个入口（ModelSource 插件、命令行校验、agent 接口）共用；一类磁盘或 git 对象一件，只搬运文本或事实，彼此可借用（如写入后按读取校验）。
+          abstraction: 一类磁盘对象一件，只搬运文本或事实；三个入口共用同一份存取能力（「一份能力、多种入口」）。
+          designNote: 第二十七轮（ADR-0090，裁决 27）：6 个存取件收成一个模块，只改描述、不搬文件；ID 改为 access.store.<名>。它没有自己的文件，子模块认领 vite/ 下的全部文件不变。
+          children:
+            - id: access.store.reader
+              name: 描述读取
+              kind: subsystem
+              role: core
+              responsibility: 约定「模型根目录下含 system.yaml 的子目录即项目、其下 designs/<设计>/ 是设计版本」，读取项目当前版本（跳过 designs/ 与 governance/）或设计某一轮的描述文件（YAML / JSON）及对比基线，读 design.yaml，并跑一遍模型层生成项目摘要。
+            - id: access.store.writer
+              name: 描述写入
+              kind: subsystem
+              responsibility: 人拥有文件的写入（B1–B6，ADR-0019、ADR-0023、ADR-0024）：只追加——设计某一轮的评审意见（design.yaml feedback，该轮没有条目时新建）、架构规则的例外（rules.yaml 的 rules.allow，两端须为存在的模块、理由必填）、源码忽略项（source-ignore.yaml）、确认记录（reviewed.yaml，同一模块更新那一条）、认可偏差（design.yaml accepted）；归档 / 晋升（改设计状态、晋升时整份替换持久草图）；草图整份写回与新建设计（比对读取时的指纹、写前校验、未改动的节点保留注释）。写后更新指纹（X6）；AI 生成的 modules/、scenarios/、system.yaml 不写；用 YAML 文档模型修改。端点由 ModelSource 插件挂载，只收同源的 JSON POST。
+            - id: access.store.source
+              name: 源码读取
+              kind: subsystem
+              responsibility: 按 system.source.repo 解析被描述项目的源码根目录（工作区根目录 + repo，环境变量可覆盖；源码在本地是前提，读不到是配置错误，返回原因与尝试的路径，G1）；列出文件清单（git 仓库内按 git 的忽略规则，否则排除依赖与产物目录，G2）与各 package.json 的入口字段；读取单个文件（必须在清单中，过大或二进制只给提示，G17）；用 TypeScript 语法树解析导出的名称、类别与签名，顺着相对路径的再导出往下找（路径补全用模型层那一套，G11）。不判断文件属于哪个模块；统计 TS / JS / Vue 文件的物理行数，按修改时间与大小缓存（G19）。
+              docRefs: [ docs/architecture/source.md ]
+            - id: access.store.deps
+              name: 依赖提取
+              kind: subsystem
+              responsibility: 用 TypeScript 语法树提取被描述项目的文件依赖（import / import type / export … from / import() / require，Vue 取 <script> 块，K1）；把说明符解析到清单中的文件——读出 tsconfig paths，交给模型层的说明符解析（相对路径补全、工作区包名与包入口，K2）；命名导入沿再导出链追到声明文件，记目标与经由（K3），类型与值按每个名字区分（K1a）；每个目标另记落到它的导入名与是否被类的 implements / extends 引用（K5 的 implements 证据）；按修改时间与大小缓存。不判断归属与规则。
+              docRefs: [ docs/architecture/governance.md ]
+            - id: access.store.governance-store
+              name: 治理存储
+              kind: subsystem
+              responsibility: 读写项目下 governance/（不属于描述）：基线 baseline.json（只由命令行生成，U7）、拦截记录 ledger.jsonl（追加，Q4）；读源码根目录的 git 提交。
+            - id: access.store.history
+              name: 源码历史读取
+              kind: subsystem
+              responsibility: 读被描述项目源码仓库的 git 历史（git log --no-merges --numstat，参数经 execFile 不经 shell）：每条提交的哈希、日期、标题、是否缺陷修复、涉及的源码清单内文件及增删行数，按 HEAD 与窗口缓存；按需读一个提交的说明；不在 git 仓库内或 git 不可用时给出原因、不报错（J1）。端点 /source/<项目>/history.json、commit.json 由 ModelSource 插件挂载。不判断归属（在模型层）。
+              docRefs: [ docs/architecture/evolution.md ]
     - id: model
       name: 模型层
       kind: subsystem
@@ -281,6 +288,8 @@ sketch:
           kind: subsystem
           role: core
           responsibility: 模型层的契约：描述文件的形状（JSON Schema 与对应的 TS 类型；顶层键含 actors、scenario / scenarios 与步骤树），加载、索引、投影、场景投影、源码归属、架构治理各阶段的数据类型（声明收在 types.ts、scenario/types.ts、source/types.ts、governance/types.ts），领域枚举，以及只查表的名称查询与小谓词（moduleName、isLong、isArchived、RULE_LABELS）。不含投影与计算；呈现层对模型层只依赖它（U10）。
+  # 第二十七轮（ADR-0090，裁决 23）：根是层，四个单成员层；视图状态层与接入层并列（order 相同，彼此不依赖，唯一往来是跨进程的 HTTP 交互）。
+  # 模型层撤分层（裁决 24），改写成 intent/strata.yaml 里的次序规则。
   strata:
     root:
       - id: present
@@ -289,7 +298,6 @@ sketch:
         asks: 用户看到什么、手势交给谁？
         admits: 它渲染画面或上交手势，自身不算规则吗？
         mayDependOn: [ state, model ]
-        singular: 边界模块：有目录、entry 与访问面（rules.yaml），层与模块重合
         members: [ present ]
       - id: state
         name: 视图状态层
@@ -297,59 +305,21 @@ sketch:
         asks: 这次浏览现在在哪、选了什么、怎么摆？
         admits: 它关于一次浏览会话，换个项目就没有意义吗？
         mayDependOn: [ model ]
-        singular: 边界模块：有目录、entry 与访问面（rules.yaml），层与模块重合
         members: [ state ]
       - id: access
         name: 接入层
-        order: 3
+        order: 2
         asks: 磁盘、git、命令行与页面之间怎么搬运？
         admits: 它只搬运文本或事实，不解释描述吗？
         mayDependOn: [ model ]
-        singular: 边界模块：有目录、entry 与访问面（rules.yaml），层与模块重合
         members: [ access ]
       - id: model
         name: 模型层
-        order: 4
+        order: 3
         asks: 被描述的系统是什么样？
         admits: 脱离工作台、在 Node 里纯输入输出仍成立吗？
         mayDependOn: []
-        singular: 边界模块：有目录、entry 与访问面（rules.yaml），层与模块重合
         members: [ model ]
-    model:
-      - id: deliver
-        name: 交付
-        order: 1
-        asks: 怎么把结果组装给人？
-        admits: 它只组合其它层的结果、不新增事实吗？
-        abstraction: 只汇总与组装：把解释层与描述层的结果按根因组装成给人的产品，不新增事实；模型层的导出面是 model 自己的入口，不占这一层。
-        mayDependOn: [ explain, description, contract ]
-        singular: 组合层：今后的健康度汇总与报告都放这里
-        members: [ model.rework ]
-      - id: explain
-        name: 解释
-        order: 2
-        asks: 这个系统是什么样？
-        admits: 它关于被描述的系统、以可信模型为输入吗？
-        abstraction: 关于被描述系统的知识：投影、归属、治理与演化事实都从可信模型出发回答问题，只读不写。与描述层的上下次序表达数据流（描述产出可信模型、解释消费它），两层主要是各自依赖契约；「描述不得依赖解释」是有效约束（ADR-0051 拆掉的 indexer ↔ scenario 环正是违反它产生的）。
-        mayDependOn: [ description, contract ]
-        members: [ model.projector, model.scenario, model.source, model.governance, model.evolution ]
-      - id: description
-        name: 描述
-        order: 3
-        asks: 这份描述成立吗、两版差在哪？
-        admits: 它关于描述文本本身、不解释系统吗？
-        abstraction: 关于描述文本本身的知识：把文本读成可信、可比的描述，校验它、比对两版、记账确认，不解释系统。上下次序表达数据流：它产出可信模型，解释层消费；两层主要是各自依赖契约。
-        mayDependOn: [ contract ]
-        members: [ model.pipeline, model.scenario-semantics, model.intent, model.diff, model.review ]
-      - id: contract
-        name: 契约
-        order: 4
-        asks: 描述长什么样？
-        admits: 它只有形状与只查表的谓词、不含计算吗？
-        abstraction: 只有形状与只查表的谓词，是其余三层的共同词汇，不含任何计算。
-        mayDependOn: []
-        singular: 共同词汇只能有一份
-        members: [ model.types ]
   relations:
     - id: rel.ad.shell-list
       from: present.shell
@@ -399,16 +369,16 @@ sketch:
       type: queries
     - id: rel.ad.source-reader
       from: access.model-source
-      to: access.reader
+      to: access.store.reader
       type: queries
       interface: if.reader.projects
     - id: rel.ad.lint-reader
       from: access.lint
-      to: access.reader
+      to: access.store.reader
       type: queries
       interface: if.reader.projects
     - id: rel.ad.reader-types
-      from: access.reader
+      from: access.store.reader
       to: model.types
       type: queries
     - id: rel.ad.diff-index
@@ -433,32 +403,32 @@ sketch:
       type: queries
     - id: rel.gv.source-deps
       from: access.model-source
-      to: access.deps
+      to: access.store.deps
       type: queries
     - id: rel.gv.source-store
       from: access.model-source
-      to: access.governance-store
+      to: access.store.governance-store
       type: queries
     - id: rel.gv.deps-exports
-      from: access.deps
-      to: access.source
+      from: access.store.deps
+      to: access.store.source
       type: queries
     - id: rel.gv.agent-deps
       from: access.agent
-      to: access.deps
+      to: access.store.deps
       type: queries
     - id: rel.gv.agent-store
       from: access.agent
-      to: access.governance-store
+      to: access.store.governance-store
       type: commands
     - id: rel.gv.agent-reader
       from: access.agent
-      to: access.reader
+      to: access.store.reader
       type: queries
       interface: if.reader.projects
     - id: rel.gv.agent-source
       from: access.agent
-      to: access.source
+      to: access.store.source
       type: queries
     - id: rel.gv.agent-model
       from: access.agent
@@ -466,11 +436,11 @@ sketch:
       type: queries
     - id: rel.gv.lint-deps
       from: access.lint
-      to: access.deps
+      to: access.store.deps
       type: queries
     - id: rel.gv.lint-store
       from: access.lint
-      to: access.governance-store
+      to: access.store.governance-store
       type: queries
     - id: rel.gv.lint-model
       from: access.lint
@@ -521,8 +491,8 @@ sketch:
       to: model.types
       type: queries
     - id: rel.gv.store-reader
-      from: access.governance-store
-      to: access.reader
+      from: access.store.governance-store
+      to: access.store.reader
       type: queries
       interface: if.reader.projects
     - id: rel.gv.evolution-types
@@ -543,7 +513,7 @@ sketch:
       type: queries
     - id: rel.gv.agent-history
       from: access.agent
-      to: access.history
+      to: access.store.history
       type: queries
     - id: rel.gv.agent-evolution
       from: access.agent
@@ -554,28 +524,28 @@ sketch:
       to: model.review
       type: queries
     - id: rel.gv.store-types
-      from: access.governance-store
+      from: access.store.governance-store
       to: model.types
       type: queries
     - id: rel.gv.history-reader
-      from: access.history
-      to: access.reader
+      from: access.store.history
+      to: access.store.reader
       type: queries
       interface: if.reader.projects
     - id: rel.gv.history-evolution
-      from: access.history
+      from: access.store.history
       to: model.evolution
       type: queries
     - id: rel.gv.source-history
       from: access.model-source
-      to: access.history
+      to: access.store.history
       type: queries
     - id: rel.gv.source-review
       from: access.model-source
       to: model.review
       type: queries
     - id: rel.gv.reader-diff
-      from: access.reader
+      from: access.store.reader
       to: model.diff
       type: queries
     - id: rel.p6.desk-nav-tree
@@ -595,7 +565,7 @@ sketch:
       to: present.canvas
       type: commands
     - id: rel.p3.perspective-opens
-      from: present.perspective
+      from: present.nav-tree
       to: present.scenarios
       type: commands
     - id: rel.p2.scenario-types
@@ -613,19 +583,19 @@ sketch:
       type: queries
     - id: rel.p7.plugin-source
       from: access.model-source
-      to: access.source
+      to: access.store.source
       type: queries
     - id: rel.p7.lint-source
       from: access.lint
-      to: access.source
+      to: access.store.source
       type: queries
     - id: rel.p7.source-types
-      from: access.source
+      from: access.store.source
       to: model.types
       type: queries
     - id: rel.p7.source-reader
-      from: access.source
-      to: access.reader
+      from: access.store.source
+      to: access.store.reader
       type: queries
       interface: if.reader.projects
     - id: rel.version-sketch
@@ -642,7 +612,7 @@ sketch:
       to: model
       type: queries
     - id: rel.ad.reader-entry
-      from: access.reader
+      from: access.store.reader
       to: model
       type: queries
     - id: rel.dl.source-service
@@ -666,6 +636,6 @@ sketch:
       to: model.types
       type: queries
     - id: rel.p7.source-entry
-      from: access.source
+      from: access.store.source
       to: model
       type: queries

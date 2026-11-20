@@ -6,13 +6,13 @@ modules:
     summary: 把描述变成校验过的模型，并回答被描述系统的架构查询
     invariants:
       - 外部依赖只有 yaml 与 ajv，不依赖 Vue、DOM、布局库与 Node 文件系统
-      - 不引用视图状态层、布局与呈现层的任何文件
+      - { text: 不引用视图状态层、布局与呈现层的任何文件, rule: 'layer:model' }
       - loadModel 依次串起 Loader、Validator、Indexer 并合并各步的问题
   - id: access
     name: 接入层
     summary: 把磁盘上的描述、源码与治理数据交给页面和命令行
     invariants:
-      - 只引用模型层，不引用视图状态层、布局与呈现层
+      - { text: 只引用模型层，不引用视图状态层、布局与呈现层, rule: 'layer:access' }
       - 调用外部命令只经 execFileSync 调 git，不经 shell
   - id: state
     name: 视图状态层
@@ -69,9 +69,9 @@ modules:
     excludes: [读写文件与网络 → access.model-source, 布局与几何 → state.layout, 改状态的规则 → state.transition]
     invariants:
       - 每个会话值只在本组的写入口赋值：视图状态在 dispatch，编辑会话在编辑操作（X45），新值都由状态规则算出
-      - { text: 派生与写入口不引用同步适配器，只经 desk/ports 的端口与外界往来, adr: 52 }
+      - { text: 派生与写入口不引用同步适配器，只经 desk/ports 的端口与外界往来, adr: 52, rule: 'order:state.desk/sessions-not-sync' }
       - 只在路由同步里调用路由，协调者只引用它的类型
-    # sync/workspaceMemory.ts（工作区的本机记忆，ADR-0064；第二十三轮只记各情境的分隔比例、宽度、收起与侧栏）暂归协调者本身：成为「同步适配器」层的成员要改人拥有的 intent/strata.yaml（arch own，留给人）
+    # sync/workspaceMemory.ts（工作区的本机记忆，ADR-0064；第二十三轮只记各情境的分隔比例、宽度、收起与侧栏）归协调者本身（第二十七轮 state.desk.sync 按文件认领，不认领它）
     # desk/designTree.ts（设计树的纯派生 designTree / sheetOf，LY-4e，ADR-0067）同理暂归协调者
     codeRefs: [src/state/useDeskState.ts, src/state/inject.ts, src/state/desk/intent.ts, src/state/desk/ports.ts, src/state/sync/workspaceMemory.ts, src/state/desk/designTree.ts]
   - id: access.model-source
@@ -83,7 +83,7 @@ modules:
       - 自身不读写磁盘，读取、写入、源码与治理都委托给各存取件
       - 变更推送按项目区分，载荷只带项目名
     codeRefs: [vite/archModelPlugin.ts, vite/readHealth.ts, vite.config.ts]
-  - id: access.reader
+  - id: access.store.reader
     name: 描述读取
     summary: 发现项目与版本，读出描述原文与项目摘要
     abstraction: 按目录约定发现项目与版本、只搬运文本，描述的含义一律交给模型层的 loadModel 解释。
@@ -309,16 +309,23 @@ modules:
     codeRefs: [src/components/display/StructureLegend.vue, src/components/display/StructureSwatch.vue, src/components/display/RuleLegend.vue, src/components/display/MetricLegend.vue]
 
   # ── 视图状态层 ──────────────────────────────────────────
-  - id: state.desk.loading
+  - id: state.desk.sync
+    name: 同步适配器
+    summary: 让外界（描述、路由、布局、源码、写入）始终是状态的投影
+    parent: state.desk
+    responsibility: DeskState 与外界往来的五个适配器（模型源、描述写入、路由、布局、源码）：把外界的变化作为动作交给会话组的写入口，把状态投影回外界，自身不定义状态。按文件认领：src/state/sync 下的 agent.ts 归对话、workspaceMemory.ts 归协调者，不在这里。
+    abstraction: 一类外界一个适配器，彼此不调用，由协调者接线；会话组不依赖它们（次序规则 sessions-not-sync）。
+    designNote: 第二十七轮（ADR-0090，裁决 29）：DeskState 撤分层，5 个同步适配器收成一个模块，只改描述、不搬文件；ID 改为 state.desk.sync.<名>。它没有自己的文件。
+  - id: state.desk.sync.loading
     name: 模型源同步
     summary: 取回描述并加载成模型，描述变化时重新加载
-    parent: state.desk
+    parent: state.desk.sync
     responsibility: 同步适配器之一：取回项目描述并调用 loadModel，把加载结果作为动作交给 dispatch（首次加载 / 重新加载）；监听本项目的变更通知触发重新加载。「保留层次与选中、失效时退到上级」不在这里，是转移规则。
     codeRefs: [src/state/sync/modelSource.ts, src/state/sync/connection.ts]
-  - id: state.desk.writer
+  - id: state.desk.sync.writer
     name: 描述写入同步
     summary: 把人拥有文件的写入与草图写回交给注入的实现
-    parent: state.desk
+    parent: state.desk.sync
     responsibility: 同步适配器之一（B1–B6，ADR-0019、ADR-0023）：定义写入来源 ModelWriter 并把「记录评审意见」「加例外」「加入忽略」「确认」「认可偏差」「归档」交给注入的实现（开发服务器的 HTTP 端点），只追加人拥有的文件；ModelWriter 另有 saveSketch / saveDesignSketches / createDesign，由编辑分组的草图写回同步调用（B6、B7、X20：持久草图单张、设计按设计整份写回，新建设计只发挂载点）。写后不改视图状态，结果由文件变化推送回来，按 N5 重新加载。
     codeRefs: [src/state/sync/writer.ts]
   # 浏览组（sketch-editor2）：写入口（dispatch 与操作）→ 派生，代码在 src/state/desk/browse/
@@ -373,18 +380,18 @@ modules:
     adrs: [87]
     responsibility: 对照态的逐处导航（V24，裁决 25、32、46③）：不另存状态，「第 k 处」= 当前选中在对照结果 places 里的位置——选中一处（b:）就是那一处，选中一个成员（交互 r:、依赖 d:）就是它所在的那一处、第 m 个成员，别的选中不在任何一处；places 已按新的在前、已登记的在后排好，上一处 / 下一处照数组次序走。纯函数，对照页头读它。
     codeRefs: [src/state/desk/browse/places.ts]
-  - id: state.desk.url-sync
+  - id: state.desk.sync.url-sync
     name: 路由同步
     summary: 让地址始终反映视图状态，并把地址变化交回状态
-    parent: state.desk
+    parent: state.desk.sync
     responsibility: 同步适配器之一：让地址始终等于 encode(视图状态)；外部的后退 / 前进 / 改地址 / 打开分享链接时，decode 成动作交给 dispatch。进不进浏览器历史由转移结果标注（规则 N10、R10）。
     principle: |
       路由导航是异步的：自己发起的导航完成前，路由变化一律视为回声、不回写状态，避免双击（两次选中 + 一次下钻）时旧地址覆盖新层次；
       离开本项目或本版本的路由时也不回写。
     codeRefs: [src/state/sync/router.ts]
-  - id: state.desk.layout-sync
+  - id: state.desk.sync.layout-sync
     name: 布局同步
-    parent: state.desk
+    parent: state.desk.sync
     summary: 异步布局最新的层次视图，失败与等久时不留旧层
     responsibility: 同步适配器之一：层次视图变化后调用异步布局，按序号丢弃过期结果，把定位好的视图回填给派生数据；交出有没有进行中的布局（desk.layoutPending，画布首次适应等它，WS-3）。布局失败不留旧层（L52，ADR-0067）：抛错或超时（20 秒）清掉旧层、交出原因（layoutFailure）与重试（retryLayout），超过约 1 秒还没排出同样清掉旧层、交出 layoutSlow；失败之后迟到的结果不再采用。
     codeRefs: [src/state/sync/layout.ts]
@@ -500,26 +507,26 @@ modules:
 
 relations:
   - { id: rel.version-sketch, from: present.version, to: present.sketch, type: commands, purpose: 让草图画布返回、升级、撤销与保存 }
-  - { id: rel.p7.source-types, from: access.source, to: model.types, type: queries, purpose: 按契约类型返回源码清单 }
+  - { id: rel.p7.source-types, from: access.store.source, to: model.types, type: queries, purpose: 按契约类型返回源码清单 }
   - { id: rel.p7.source-content, from: present.source, to: present.shared, type: queries, purpose: 用共用的 Shiki 高亮源码 }
   - { id: rel.p2.scenario-types, from: model.scenario, to: model.types, type: queries, purpose: 按契约类型产出投影结果 }
   - { id: rel.p8.desk-stage, from: present.desk-view, to: present.canvas, type: commands, purpose: 放结构图并注入舞台显示设置 }
   - { id: rel.p3.desk-perspective, from: present.desk-view, to: present.perspective, type: commands, purpose: 在画布页头显示视角段与场景胶囊 }
   - { id: rel.p2.desk-player, from: present.desk-view, to: present.player, type: commands, purpose: 回放中在画布底部浮回放胶囊 }
   - { id: rel.p6.desk-nav-tree, from: present.desk-view, to: present.nav-tree, type: commands, purpose: 在画布左边停靠侧栏 }
-  - { id: rel.gv.reader-diff, from: access.reader, to: model.diff, type: queries, purpose: 摘要草图相对上次提交的改动 }
+  - { id: rel.gv.reader-diff, from: access.store.reader, to: model.diff, type: queries, purpose: 摘要草图相对上次提交的改动 }
   - { id: rel.gv.source-review, from: access.model-source, to: model.review, type: queries, purpose: 算健康度里的确认计数 }
-  - { id: rel.gv.history-evolution, from: access.history, to: model.evolution, type: queries, purpose: 判断提交是否为缺陷修复 }
-  - { id: rel.gv.history-reader, from: access.history, to: access.reader, type: queries, purpose: 复用提交号校验再调 git }
-  - { id: rel.gv.store-types, from: access.governance-store, to: model.types, type: queries, purpose: 判断哪些是人拥有的文件 }
+  - { id: rel.gv.history-evolution, from: access.store.history, to: model.evolution, type: queries, purpose: 判断提交是否为缺陷修复 }
+  - { id: rel.gv.history-reader, from: access.store.history, to: access.store.reader, type: queries, purpose: 复用提交号校验再调 git }
+  - { id: rel.gv.store-types, from: access.store.governance-store, to: model.types, type: queries, purpose: 判断哪些是人拥有的文件 }
   - { id: rel.gv.lint-review, from: access.lint, to: model.review, type: queries, purpose: 校验确认记录与指纹 }
   - { id: rel.gv.agent-evolution, from: access.agent, to: model.evolution, type: queries, purpose: 算热度与耦合回答演化查询 }
-  - { id: rel.gv.agent-history, from: access.agent, to: access.history, type: queries, purpose: 取 git 历史回答演化查询 }
+  - { id: rel.gv.agent-history, from: access.agent, to: access.store.history, type: queries, purpose: 取 git 历史回答演化查询 }
   - { id: rel.gv.rework-evolution, from: model.rework, to: model.evolution, type: queries, purpose: 汇入演化事实相关的返工项 }
   - { id: rel.gv.rework-review, from: model.rework, to: model.review, type: queries, purpose: 汇入确认状态相关的返工项 }
   - { id: rel.gv.review-types, from: model.review, to: model.types, type: queries, purpose: 按契约类型算确认摘要 }
   - { id: rel.gv.evolution-types, from: model.evolution, to: model.types, type: queries, purpose: 按契约类型产出演化事实 }
-  - { id: rel.gv.store-reader, from: access.governance-store, to: access.reader, type: queries, purpose: 按目录约定找治理与设计目录 }
+  - { id: rel.gv.store-reader, from: access.store.governance-store, to: access.store.reader, type: queries, purpose: 按目录约定找治理与设计目录 }
   - { id: rel.gv.rework-types, from: model.rework, to: model.types, type: queries, purpose: 按契约类型输出返工项 }
   - { id: rel.gv.agent-types, from: access.agent, to: model.types, type: queries, purpose: 按契约类型组织查询结果 }
   - { id: rel.gv.pipeline-rules, from: model.pipeline, to: model.types, type: queries, purpose: 按 Schema 与类型解析校验描述 }
@@ -531,7 +538,7 @@ relations:
   - { id: rel.ad.version-labels, from: present.version, to: present.shared, type: queries, purpose: 取设计状态的中文显示名 }
   - { id: rel.ad.present-names, from: present, to: model.types, type: queries, purpose: 取显示名与领域枚举 }
   - { id: rel.ad.diff-index, from: model.diff, to: model.types, type: queries, purpose: 按索引类型逐字段比对两版 }
-  - { id: rel.ad.reader-types, from: access.reader, to: model.types, type: queries, purpose: 按契约类型组装项目载荷 }
+  - { id: rel.ad.reader-types, from: access.store.reader, to: model.types, type: queries, purpose: 按契约类型组装项目载荷 }
   - { id: rel.ad.list-types, from: present.project-list, to: model.types, type: queries, purpose: 判断设计是否已归档 }
   - { id: rel.ad.desk-version, from: present.desk-view, to: present.version, type: commands, purpose: 在工作台放版本信息条 }
   - { id: rel.ad.desk-issues, from: present.nav-tree, to: present.issues, type: commands, purpose: 在「问题」资料标签列出返工清单 }
@@ -575,7 +582,7 @@ relations:
   - {id: rel.ad.list-changed, from: access.model-source, to: present.project-list, type: notifies, via: 'channel:hmr', interface: if.source.endpoints, description: 任一项目描述变化后刷新摘要, purpose: 让列表在描述变化后刷新摘要 }
   - id: rel.ad.list-coldstart
     from: present.project-list
-    to: state.desk.url-sync
+    to: state.desk.sync.url-sync
     type: queries
     interface: if.state.desk.url-sync
     description: '项目列表主页向路由同步取：coldStartTarget 判断冷启动打开的是不是项目链接（如 #/p/<项目>），数据到达后据此进入项目、不停在列表（R3）'
@@ -593,7 +600,7 @@ relations:
   - {id: rel.ad.desk-changed, from: access.model-source, to: present.desk-view, type: notifies, via: 'channel:hmr', interface: if.source.endpoints, description: 只响应本项目的 arch-model:changed，触发重新加载, purpose: 让工作台在本项目描述变化后重载 }
 
   # 呈现 → 视图状态
-  - {id: rel.ad.desk-create, from: present.desk-view, to: state.desk.loading, type: commands, interface: if.desk.createDeskState, description: 项目视图交给模型源同步：进入项目时创建并注入 DeskState，调用 init；变更通知时调用 reload, purpose: 进入项目时加载描述、变化时重载 }
+  - {id: rel.ad.desk-create, from: present.desk-view, to: state.desk.sync.loading, type: commands, interface: if.desk.createDeskState, description: 项目视图交给模型源同步：进入项目时创建并注入 DeskState，调用 init；变更通知时调用 reload, purpose: 进入项目时加载描述、变化时重载 }
   - {id: rel.ad.desk-keys, from: present.desk-view, to: state.desk.browse.actions, type: commands, interface: if.desk.actions, description: 项目视图交给 dispatch 与操作：Esc 只取消选中，Backspace 返回上级（N7、N9）, purpose: 把 Esc 与退格键交给会话规则 }
   - {id: rel.ad.flow-act, from: present.canvas.flow, to: state.desk.browse.actions, type: commands, interface: if.desk.actions, description: 视图转换与交互交给 dispatch 与操作：单击 → select，双击 → drillInto / revealModule，悬停 → setHover, purpose: 把单击、双击、悬停变成选中与下钻 }
   - {id: rel.ad.flow-bounds, from: present.canvas.flow, to: state.layout.runner, type: queries, interface: if.layout.contentBounds, description: 视图转换与交互向布局入口与缓存取：适应画布时取内容外框, purpose: 适应画布时取内容外框 }
@@ -607,10 +614,10 @@ relations:
   - {id: rel.x1.title-source, from: present.nav.canvas-title, to: present.source, type: commands, description: 画布标题行交给源代码预览：渲染源码胶囊（SourceDeltaChip），交给它描述与源码树的提交差或读取失败的原因（G22、TB-8）, purpose: 在标题行标出描述落后多少 }
   - {id: rel.x1.title-labels, from: present.nav.canvas-title, to: present.shared, type: queries, description: 画布标题行向呈现共用件取：持久草图的显示名（intentName）, purpose: 给版本胶囊取草图的显示名 }
   - {id: rel.x1.title-versions, from: present.nav.canvas-title, to: state.desk.browse.versions, type: queries, interface: if.state.desk.browse.versions, payload: [ds.DesignInfo], description: 画布标题行向版本与对比基线（desk.versions）取：设计名与提交，写版本胶囊（TB-9）, purpose: 写出非当前版本的名称 }
-  - {id: rel.x1.title-rework, from: present.nav.canvas-title, to: state.desk.loading, type: queries, interface: if.state.desk.loading, payload: [ds.Issue], description: 画布标题行向模型源同步取：返工清单的错误与提醒计数（W-6）, purpose: 写出 ⚠ 问题数 }
+  - {id: rel.x1.title-rework, from: present.nav.canvas-title, to: state.desk.sync.loading, type: queries, interface: if.state.desk.loading, payload: [ds.Issue], description: 画布标题行向模型源同步取：返工清单的错误与提醒计数（W-6）, purpose: 写出 ⚠ 问题数 }
   - {id: rel.x1.title-files, from: present.nav.canvas-title, to: state.desk.browse.files, type: queries, interface: if.state.desk.browse.files, description: 画布标题行向源码派生（desk.files）取：源码清单里的提交差 commitDelta 或读取失败的原因, purpose: 判断源码胶囊写什么 }
   - {id: rel.x1.title-shell, from: present.nav.canvas-title, to: present.shell, type: commands, via: 'channel:router', description: 画布标题行交给应用外壳与路由：版本胶囊的 × 导航到当前版本的路由，带上当前 level / sel, purpose: 一键回到当前版本 }
-  - {id: rel.ad.issues-read, from: present.issues, to: state.desk.loading, type: commands, interface: if.state.desk.loading, payload: [ds.Issue], description: 「问题」资料标签让模型源同步接手处理, purpose: 取加载后汇总的返工清单 }
+  - {id: rel.ad.issues-read, from: present.issues, to: state.desk.sync.loading, type: commands, interface: if.state.desk.loading, payload: [ds.Issue], description: 「问题」资料标签让模型源同步接手处理, purpose: 取加载后汇总的返工清单 }
   - {id: rel.ad.version-read, from: present.version, to: state.desk.browse.versions, type: commands, interface: if.state.desk.browse.versions, payload: [ds.DesignInfo, ds.ModelDiff], description: 版本切换与设计信息条交给版本与对比基线（desk.versions）：设计、轮次、对比基线、变更计数；对比基线与标出变更写入 toggles, purpose: 切换对比基线与标出变更 }
   - {id: rel.ad.flow-diff, from: present.canvas.flow, to: state.desk.browse.versions, type: queries, interface: if.state.desk.browse.versions, payload: [ds.ModelDiff], description: 视图转换与交互向版本与对比基线（desk.versions）取：节点与边的变更标记, purpose: 给节点与边标出新增与修改 }
   - {id: rel.ad.design-read, from: present.panel.design, to: state.desk.browse.versions, type: queries, interface: if.state.desk.browse.versions, payload: [ds.DesignInfo, ds.ModelDiff], description: 设计面板向版本与对比基线（desk.versions）取结果, purpose: 取设计信息与变更清单 }
@@ -621,17 +628,17 @@ relations:
   - {id: rel.ad.crumb-name, from: present.nav.breadcrumb, to: model.types, type: queries, description: 面包屑向类型与 Schema 取：moduleName 取显示名, purpose: 取模块显示名 }
 
   # 视图状态内部与 → 模型
-  - {id: rel.ad.loading-entry, from: state.desk.loading, to: model, type: queries, interface: if.model.loadModel, payload: [ds.ModelIndex, ds.Issue], description: 模型源同步向 loadModel 入口取：loadModel, purpose: 把描述原文加载成模型索引 }
-  - {id: rel.ad.loading-baselines, from: state.desk.loading, to: state.desk.browse.versions, type: streams, interface: if.state.desk.browse.versions, pull: true, payload: [ds.ModelPayload], description: 设计版本的载荷附带设计信息与对比基线原文, purpose: 把设计信息与基线原文交给版本派生 }
+  - {id: rel.ad.loading-entry, from: state.desk.sync.loading, to: model, type: queries, interface: if.model.loadModel, payload: [ds.ModelIndex, ds.Issue], description: 模型源同步向 loadModel 入口取：loadModel, purpose: 把描述原文加载成模型索引 }
+  - {id: rel.ad.loading-baselines, from: state.desk.sync.loading, to: state.desk.browse.versions, type: streams, interface: if.state.desk.browse.versions, pull: true, payload: [ds.ModelPayload], description: 设计版本的载荷附带设计信息与对比基线原文, purpose: 把设计信息与基线原文交给版本派生 }
   # ── 会话组之间的接缝（sketch-editor2）：由协调者接线 ──
   - {id: rel.edit-browse, from: state.desk.edit, to: state.desk.browse, type: notifies, description: 编辑中的草图经回调（协调者注入的 dispatch）通知浏览组进入、退出草图和已改动（enterEdit / exitEdit / edited），视图状态跟着变, purpose: 宣告进出草图与编辑后的跟随 }
   - {id: rel.browse-edit, from: state.desk.browse, to: state.desk.edit, type: commands, description: 重新加载后，浏览组的写入口调用编辑中的草图的 onReloaded，认出刚保存的版本，或标为已过时, purpose: 重新加载后让草图认出保存或过时 }
   - {id: rel.browse-edit-queries, from: state.desk.browse, to: state.desk.edit, type: queries, description: 编辑状态下，浏览组向编辑中的草图要设计的索引（onReloaded 的返回值），作为当前的 index, purpose: 编辑态下取设计的索引作 index }
   - {id: rel.projection-selection, from: state.desk.browse.projection, to: state.transition.selection, type: queries, interface: if.state.transition.selection, description: 视图派生向视角与选中规则取选中的对象与选中突出（selectedOf、emphasisOf）, purpose: 取选中对象与回放中的突出 }
   - {id: rel.ad.versions-diff, from: state.desk.browse.versions, to: model.diff, type: queries, interface: if.model.diffModels, payload: [ds.ModelDiff], description: 版本与对比基线（desk.versions）向版本对比取：切换对比基线或重新加载时重算, purpose: 算设计版本相对基线的差异 }
-  - {id: rel.ad.loading-keep, from: state.desk.loading, to: state.desk.browse.actions, type: commands, interface: if.desk.actions, description: 模型源同步交给 dispatch 与操作：加载完成 → dispatch(loaded / reloaded)，层次回退由转移规则决定, purpose: 把加载结果作为动作写入状态 }
-  - {id: rel.ad.url-actions, from: state.desk.url-sync, to: state.desk.browse.actions, type: commands, via: 'channel:callback@state.desk.url-sync', interface: if.desk.actions, description: 路由同步交给 dispatch 与操作：外部路由变化 → decode → dispatch, purpose: 把外部地址变化交给 dispatch }
-  - {id: rel.ad.actions-url, from: state.desk.browse.actions, to: state.desk.url-sync, type: streams, interface: if.state.desk.url-sync, payload: [ds.ViewState], description: 状态改变后写地址（router.write），地址 = encode(状态), purpose: 让地址跟上新的视图状态 }
+  - {id: rel.ad.loading-keep, from: state.desk.sync.loading, to: state.desk.browse.actions, type: commands, interface: if.desk.actions, description: 模型源同步交给 dispatch 与操作：加载完成 → dispatch(loaded / reloaded)，层次回退由转移规则决定, purpose: 把加载结果作为动作写入状态 }
+  - {id: rel.ad.url-actions, from: state.desk.sync.url-sync, to: state.desk.browse.actions, type: commands, via: 'channel:callback@state.desk.sync.url-sync', interface: if.desk.actions, description: 路由同步交给 dispatch 与操作：外部路由变化 → decode → dispatch, purpose: 把外部地址变化交给 dispatch }
+  - {id: rel.ad.actions-url, from: state.desk.browse.actions, to: state.desk.sync.url-sync, type: streams, interface: if.state.desk.url-sync, payload: [ds.ViewState], description: 状态改变后写地址（router.write），地址 = encode(状态), purpose: 让地址跟上新的视图状态 }
   - {id: rel.ad.actions-lca, from: state.transition.navigation, to: model.projector.hierarchy, type: queries, interface: if.model.lowestCommonAncestor, description: 导航规则向层次顺序与公共祖先取：定位关系用最近公共祖先, purpose: 定位关系时取两端最近公共祖先 }
   - id: rel.ad.projection-project
     from: state.desk.browse.projection
@@ -657,10 +664,10 @@ relations:
   - {id: rel.ad.layered-boundaries, from: state.layout.runner.layered, to: state.layout.runner.boundaries, type: queries, description: 分层总览排布向框外元素与手工走线取：placeOutside、portFor、slotOf、parallelOffsets：分层总览中框外元素的位置、正交走线的端口与错开、核心跨层边的平行曲线, purpose: 摆放总览的框外元素并走线 }
 
   # 接入层
-  - {id: rel.ad.source-reader, from: access.model-source, to: access.reader, type: queries, interface: if.reader.projects, payload: [ds.ProjectSummary, ds.ModelPayload], description: ModelSource 插件向描述读取取：resolveModelRoot、isModelFile、listProjects、readProject, purpose: 列出项目并读出描述供端点返回 }
-  - {id: rel.ad.lint-reader, from: access.lint, to: access.reader, type: queries, interface: if.reader.projects, description: 命令行校验向描述读取取：resolveModelRoot、listProjectIds、listDesigns、designSketches, purpose: 遍历全部项目与设计轮次做校验 }
+  - {id: rel.ad.source-reader, from: access.model-source, to: access.store.reader, type: queries, interface: if.reader.projects, payload: [ds.ProjectSummary, ds.ModelPayload], description: ModelSource 插件向描述读取取：resolveModelRoot、isModelFile、listProjects、readProject, purpose: 列出项目并读出描述供端点返回 }
+  - {id: rel.ad.lint-reader, from: access.lint, to: access.store.reader, type: queries, interface: if.reader.projects, description: 命令行校验向描述读取取：resolveModelRoot、listProjectIds、listDesigns、designSketches, purpose: 遍历全部项目与设计轮次做校验 }
   - {id: rel.ad.lint-entry, from: access.lint, to: model, type: queries, interface: if.model.loadModel, payload: [ds.Issue], description: 命令行校验向 loadModel 入口取：loadModel, purpose: 加载描述以校验 }
-  - {id: rel.ad.reader-entry, from: access.reader, to: model, type: queries, interface: if.model.loadModel, description: 描述读取向 loadModel 入口取：生成项目摘要时跑一遍模型层, purpose: 跑一遍模型层生成项目摘要 }
+  - {id: rel.ad.reader-entry, from: access.store.reader, to: model, type: queries, interface: if.model.loadModel, description: 描述读取向 loadModel 入口取：生成项目摘要时跑一遍模型层, purpose: 跑一遍模型层生成项目摘要 }
 
   # 模型层内部
   - {id: rel.ad.flow-validate-index, from: model.pipeline.validator, to: model.pipeline.indexer, type: streams, payload: [ds.ArchModel], description: 剔除坏实体后的模型交给建索引, purpose: 把剔除坏实体的模型交去建索引 }
@@ -717,7 +724,7 @@ interfaces:
     semantics: 第二十六轮 S-1 补的表面：对照的逐处位置对外的入口（名字取自代码里的导出），输入输出按它把调用归到这个子模块。
   - id: if.state.desk.loading
     name: "fetchAndLoad"
-    owner: state.desk.loading
+    owner: state.desk.sync.loading
     signature: |
       fetchAndLoad
       watchModelChanges
@@ -727,13 +734,13 @@ interfaces:
     semantics: 第二十六轮 S-1 补的表面：模型源同步对外的入口（名字取自代码里的导出），输入输出按它把调用归到这个子模块。
   - id: if.state.desk.writer
     name: "desk.write"
-    owner: state.desk.writer
+    owner: state.desk.sync.writer
     signature: |
       NO_WRITER
     semantics: 第二十六轮 S-1 补的表面：描述写入同步对外的入口（名字取自代码里的导出），输入输出按它把调用归到这个子模块。
   - id: if.state.desk.url-sync
     name: "createRouterSync"
-    owner: state.desk.url-sync
+    owner: state.desk.sync.url-sync
     signature: |
       toQuery
       createRouterSync
@@ -741,7 +748,7 @@ interfaces:
     semantics: 第二十六轮 S-1 补的表面：路由同步对外的入口（名字取自代码里的导出），输入输出按它把调用归到这个子模块。
   - id: if.state.desk.layout-sync
     name: "createLayoutSync"
-    owner: state.desk.layout-sync
+    owner: state.desk.sync.layout-sync
     signature: |
       LAYOUT_SLOW_MS
       LAYOUT_TIMEOUT_MS
@@ -1023,7 +1030,7 @@ interfaces:
     semantics: 开发服务器实时读取（本地开发工具，没有构建态输出，ADR-0020）。写端点只收同源 JSON（B5）。
   - id: if.reader.projects
     name: 项目读取
-    owner: access.reader
+    owner: access.store.reader
     signature: |
       listProjectIds(modelRoot: string): string[]
       readProject(modelRoot: string, id: string, projectRoot: string): ModelPayload | null

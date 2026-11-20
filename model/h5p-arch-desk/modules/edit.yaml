@@ -2,7 +2,7 @@
 # 规则编号（X7、X7a–X7k、X9–X21、B6、B7、E8）见 docs/02-domain.md §2.21；机制见 docs/architecture/governance.md §4.4、view-state.md §7、workbench.md §12。
 
 modules:
-  - id: access.writer
+  - id: access.store.writer
     name: 描述写入
     summary: 只追加写入人拥有的文件，并整份写回草图
     abstraction: 按写法切分：追加只增不删，草图整份写回先比指纹再校验；两者共用同一份 YAML 文档的打开与保存。
@@ -201,19 +201,19 @@ modules:
     responsibility: |
       同步适配器：被编辑操作调用，把改过的草图整份经注入的 ModelWriter 写回（写前比对读取时的指纹），处理冲突与校验失败，把写入结果交还调用方；自身不持有、不给会话赋值。不负责：决定写什么（由编辑操作给出）、写后会话怎么变（编辑会话规则 saved）。
     codeRefs: [src/state/desk/edit/save.ts]
-  - id: access.writer.append
+  - id: access.store.writer.append
     name: 追加写入
     summary: 追加写入意见、例外、确认记录并执行归档
-    parent: access.writer
+    parent: access.store.writer
     kind: component
     responsibility: |
       人拥有文件的追加写入——评审意见（B2）、例外（B3）、忽略项（B4）、确认记录（Z1、Z6，同一模块更新那一条）、认可偏差（X4）——与归档 / 晋升（X3：逐张核验当前版本一致才执行，晋升连 layout 整份替换持久草图，归档把草图覆盖的模块写入确认记录、来源 sketch:<设计>）；
       YAML 文档模型的打开（openDoc：解析失败拒绝写）与保存（save：写回并更新指纹，X6）这两个件供草图写回共用。只追加、不删改。
     codeRefs: [vite/writeModel.ts]
-  - id: access.writer.sketch
+  - id: access.store.writer.sketch
     name: 草图写回
     summary: 按指纹整份写回设计的草图，冲突整次拒绝
-    parent: access.writer
+    parent: access.store.writer
     kind: component
     responsibility: |
       人拥有的草图的整份写回（B6、B7、X20）与新建设计：
@@ -349,7 +349,7 @@ relations:
   - {id: rel.v4.canvas-index-lineage, from: model.intent.canvas-index, to: model.intent.check, type: queries, description: 画布投影索引向草图核验与生命周期取：sketchLineage、lineageSources、prefixMap、mapId 按血缘把底里的 ID 换成设计里的，mountScope 求草图画到的那一层, purpose: 按血缘把当前版本的模块接到设计上 }
   - {id: rel.v4.canvas-index-locate, from: model.intent.canvas-index, to: model.intent.edit.locate, type: queries, description: 画布投影索引向草图寻址与 ID 生成取：locateAll 找出草图画到的模块, purpose: 知道草图覆盖了哪些模块 }
   - {id: rel.v4.derive-canvas-index, from: state.desk.edit.derive, to: model.intent.canvas-index, type: queries, description: 编辑会话的派生向画布投影索引取：canvasIndex 给草图画布投影、布局与画布场景用（校验与对比仍用设计索引）, purpose: 让草图与浏览画出同样的图 }
-  - {id: rel.v4.lint-early, from: access.lint, to: access.writer.append, type: queries, description: 命令行校验向追加写入取：activeEarly 读提前生效中的设计，偏差降为提醒（X50、DL-45）, purpose: 提前生效的意图不按偏差报错 }
+  - {id: rel.v4.lint-early, from: access.lint, to: access.store.writer.append, type: queries, description: 命令行校验向追加写入取：activeEarly 读提前生效中的设计，偏差降为提醒（X50、DL-45）, purpose: 提前生效的意图不按偏差报错 }
   - {id: rel.v4.desk-view-contracts, from: present.desk-view, to: present.sketch.contracts, type: commands, description: 项目视图交给画布的约定：草图页头的「＋ 模块」「＋ 层」「引用外部模块」调用 requestSketch 放一个请求，由编辑工具接走, purpose: 从画布页头发起新建与引用 }
   - {id: rel.v4.dialogs-commands, from: present.sketch.dialogs, to: state.desk.edit.commands, type: commands, interface: if.desk.edit, description: 菜单与对话框交给编辑操作：connect（连线被拒绝时就地说明）、addReference；读 suggestShort、referenceCandidates, purpose: 提交连线与引用，取短名与候选 }
   - { id: rel.v4.dialogs-kind-fields, from: present.sketch.dialogs, to: present.panel.sketch, type: commands, interface: if.present.panel.sketch, description: 菜单与对话框交给草图面板：连线弹层渲染草图面板的类型与修饰表单 RelationKindFields（X23）, purpose: 复用面板的类型与修饰表单 }
@@ -415,24 +415,24 @@ relations:
   - {id: rel.ed.derive-load, from: state.desk.edit.derive, to: model, type: queries, interface: if.model.loadModel, description: 编辑会话的派生向 loadModel 入口取：各张草图序列化为 sketches/<mount>.yaml，与 system.yaml、持久草图、引用的外部模块一起加载成设计的索引, purpose: 把编辑中的草图加载成设计索引 }
   - {id: rel.ed.derive-edit, from: state.desk.edit.derive, to: model.intent.edit, type: queries, description: 编辑会话的派生向草图编辑取：sketchText：草图交给加载流水线, purpose: 把草图转成文本交给加载流水线 }
   # ── 接入层：草图写回 ──
-  - { id: rel.ed.sketch-types, from: access.writer.sketch, to: model.types, type: queries, description: 草图写回向类型与 Schema 取：写回草图时调用 designSketchPath / isSketchFile 定位与识别草图文件, purpose: 定位与识别草图文件 }
+  - { id: rel.ed.sketch-types, from: access.store.writer.sketch, to: model.types, type: queries, description: 草图写回向类型与 Schema 取：写回草图时调用 designSketchPath / isSketchFile 定位与识别草图文件, purpose: 定位与识别草图文件 }
   - { id: rel.ed.commands-check, from: state.desk.edit.commands, to: model.intent.check, type: queries, description: 编辑操作向草图核验与生命周期取：编辑命令调用 checkSketches / archiveVerdict 核验草图、parseDesignSketches 解析设计的草图、sketchLifetime 判生命周期；认可与任务单向它取设计各张草图对当前版本的核验（checkSketches，带基线与认可的偏差）与认可能不能做（designTransition）, purpose: 核验草图、解析设计草图 }
   - id: rel.ed.save-writer
     from: state.desk.edit.save
-    to: access.writer.sketch
+    to: access.store.writer.sketch
     type: commands
     via: 'channel:http'
     mode: async
     interface: if.writer.saveSketch
     purpose: 把设计的草图写进文件
     description: 草图写回同步交给草图写回：按设计保存（各张整份写回，带读取时的指纹、改名与删除）与新建设计，经开发服务器端点
-  - {id: rel.ed.source-sketch, from: access.model-source, to: access.writer.sketch, type: commands, interface: if.writer.saveSketch, description: ModelSource 插件交给草图写回：挂载 POST /write/<项目>/sketch、/write/<项目>/designs/<设计>/sketches、/write/<项目>/designs, purpose: 把草图写回端点挂到开发服务器 }
-  - { id: rel.ed.sketch-append, from: access.writer.sketch, to: access.writer.append, type: commands, description: 草图写回交给追加写入：写回草图调用 openDoc / save 打开与保存 YAML 文档，projectDir 定位项目目录, purpose: 打开与保存 YAML 文档、定位项目 }
-  - {id: rel.ed.sketch-validate, from: access.writer.sketch, to: model.intent.validate, type: queries, interface: if.intent.validateSketch, description: 草图写回向草图校验取：写前在服务端逐张再校验一遍（与页面同一函数）, purpose: 写前在服务端再校验一遍 }
-  - {id: rel.ed.sketch-load, from: access.writer.sketch, to: model.pipeline.loader, type: queries, interface: if.model.load, description: 草图写回向 Loader 取：读持久草图作为校验上下文, purpose: 读持久草图作校验上下文 }
-  - { id: rel.ed.sketch-reader, from: access.writer.sketch, to: access.reader, type: queries, interface: if.reader.projects, description: 草图写回向描述读取取：写回草图前调用 isProjectId 校验项目、readModelDir 读描述、sketchHash 算指纹, purpose: 校验项目、读描述、算指纹 }
-  - {id: rel.ed.sketch-store, from: access.writer.sketch, to: access.governance-store, type: commands, description: 草图写回交给治理存储：更新指纹（touchOwned）、记拦截记录一行, purpose: 写后更新指纹、记拦截记录 }
-  - {id: rel.ed.sketch-intent, from: access.writer.sketch, to: model.intent, type: queries, description: 草图写回向意图取：sketchLifetime、sketchText, purpose: 取草图生命期与序列化文本 }
+  - {id: rel.ed.source-sketch, from: access.model-source, to: access.store.writer.sketch, type: commands, interface: if.writer.saveSketch, description: ModelSource 插件交给草图写回：挂载 POST /write/<项目>/sketch、/write/<项目>/designs/<设计>/sketches、/write/<项目>/designs, purpose: 把草图写回端点挂到开发服务器 }
+  - { id: rel.ed.sketch-append, from: access.store.writer.sketch, to: access.store.writer.append, type: commands, description: 草图写回交给追加写入：写回草图调用 openDoc / save 打开与保存 YAML 文档，projectDir 定位项目目录, purpose: 打开与保存 YAML 文档、定位项目 }
+  - {id: rel.ed.sketch-validate, from: access.store.writer.sketch, to: model.intent.validate, type: queries, interface: if.intent.validateSketch, description: 草图写回向草图校验取：写前在服务端逐张再校验一遍（与页面同一函数）, purpose: 写前在服务端再校验一遍 }
+  - {id: rel.ed.sketch-load, from: access.store.writer.sketch, to: model.pipeline.loader, type: queries, interface: if.model.load, description: 草图写回向 Loader 取：读持久草图作为校验上下文, purpose: 读持久草图作校验上下文 }
+  - { id: rel.ed.sketch-reader, from: access.store.writer.sketch, to: access.store.reader, type: queries, interface: if.reader.projects, description: 草图写回向描述读取取：写回草图前调用 isProjectId 校验项目、readModelDir 读描述、sketchHash 算指纹, purpose: 校验项目、读描述、算指纹 }
+  - {id: rel.ed.sketch-store, from: access.store.writer.sketch, to: access.store.governance-store, type: commands, description: 草图写回交给治理存储：更新指纹（touchOwned）、记拦截记录一行, purpose: 写后更新指纹、记拦截记录 }
+  - {id: rel.ed.sketch-intent, from: access.store.writer.sketch, to: model.intent, type: queries, description: 草图写回向意图取：sketchLifetime、sketchText, purpose: 取草图生命期与序列化文本 }
   # ── 草图格式 v2（ADR-0025）：设计级编辑、两个对比与多草图读写的依赖 ──
   - { id: rel.v2.seed-check, from: model.intent.edit.seed, to: model.intent.check, type: queries, description: 草图底稿与元信息向草图核验与生命周期取：生成底稿时调用 mountScope 取挂载点下基线的一层，按血缘（sketchLineage、prefixMap）推出下一层草图, purpose: 取基线一层并按血缘推出下一层 }
   - { id: rel.v2.design-check, from: model.intent.edit.design, to: model.intent.check, type: queries, description: 设计级编辑向草图核验与生命周期取：分配 ID 时调用 sketchLineage / lineageSources 排除被血缘带走的基线模块, purpose: 分配 ID 时排除被血缘带走的模块 }
@@ -442,10 +442,10 @@ relations:
   - { id: rel.v2.layout-locate, from: model.intent.edit.layout, to: model.intent.edit.locate, type: queries, description: 位置与引用节点向草图寻址与 ID 生成取：草图布局调用 locateAll 取本草图的模块与引用节点, purpose: 取本草图的模块与引用节点 }
   - { id: rel.v2.diff-check, from: model.diff, to: model.intent.check, type: queries, description: 版本对比向草图核验与生命周期取：调用 lineageKind、mapId / unmapId 与 prefixMap 按血缘读改 ID、合并、拆分、移动, purpose: 按血缘读出改 ID、合并、拆分、移动 }
   - {id: rel.v2.lint-validate, from: access.lint, to: model.intent.validate, type: queries, description: 命令行校验向草图校验取：设计的各张草图逐张两级校验（X14）, purpose: 命令行里逐张校验设计的草图 }
-  - {id: rel.v2.reader-loader, from: access.reader, to: model.pipeline.loader, type: queries, interface: if.model.load, description: 描述读取向 Loader 取：读设计草图的挂载点（load；旧草图的 layout 节照常解析、不使用）, purpose: 读草图挂载点 }
+  - {id: rel.v2.reader-loader, from: access.store.reader, to: model.pipeline.loader, type: queries, interface: if.model.load, description: 描述读取向 Loader 取：读设计草图的挂载点（load；旧草图的 layout 节照常解析、不使用）, purpose: 读草图挂载点 }
   - {id: rel.v4.save-layout, from: state.desk.edit.save, to: model.intent.edit.layout, type: queries, description: 草图写回同步向位置与引用节点取：layoutForSave：保存前去掉引用节点的位置、丢掉没有关系的引用（X19、X22）, purpose: 保存前剔除引用节点的位置 }
   - {id: rel.v4.versions-lineage, from: state.desk.browse.versions, to: model.intent.check, type: queries, description: 版本与对比基线（desk.versions）向草图核验与生命周期取：parseDesignSketches、sketchLineage：设计版本的差异按血缘表述（X11）, purpose: 让设计版本的差异按血缘表述 }
-  - {id: rel.v2.writer-entry, from: access.writer.sketch, to: model, type: queries, description: 草图写回向 loadModel 入口取：按设计写回时以当前版本为校验的引用范围（loadModel）, purpose: 以当前版本作校验的引用范围 }
+  - {id: rel.v2.writer-entry, from: access.store.writer.sketch, to: model, type: queries, description: 草图写回向 loadModel 入口取：按设计写回时以当前版本为校验的引用范围（loadModel）, purpose: 以当前版本作校验的引用范围 }
 
 interfaces:
   - id: if.state.desk.edit.derive
@@ -535,7 +535,7 @@ interfaces:
       - 「删除」只算范围内的主动删除；前缀级联与合并带走的来源被吸收（absorbed），不另列
   - id: if.writer.saveSketch
     name: saveDesignSketches / saveSketch / createDesign
-    owner: access.writer.sketch
+    owner: access.store.writer.sketch
     signature: |
       saveDesignSketches(modelRoot, project, design: string, req: SaveDesignRequest, root): SaveDesignResult
       saveSketch(modelRoot, project, req: { target: SketchTarget; sketch: SketchDef; baseHash: string }, root): { file: string; hash: string }
@@ -549,7 +549,7 @@ interfaces:
       - 写后更新 owned.json 的指纹（X6），ledger.jsonl 每个文件记一行（tool: sketch）
   - id: if.reader.sketchPrompt
     name: sketchPrompt
-    owner: access.reader
+    owner: access.store.reader
     signature: |
       sketchPrompt(design: string, sketches: { path; text }[], docsRoot: string, changes?: string, lineage?: string): string
       intentPrompt(id: string, sketch: { path; text }, docsRoot: string, vsCurrent?: string): string
