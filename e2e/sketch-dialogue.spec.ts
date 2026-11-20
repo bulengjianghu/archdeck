@@ -8,7 +8,20 @@ import { modelDir } from './modelRoot'
 import fs from 'node:fs'
 import path from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
-import { activeTab, graphNode, LOAD_BUDGET, openDesk, openSketchPanel, query, sketchOn, views, openChangesTab } from './helpers'
+import {
+  activeTab,
+  dialogueBar,
+  expandDialogue,
+  graphNode,
+  LOAD_BUDGET,
+  openDesk,
+  openSketchPanel,
+  query,
+  rail,
+  sketchOn,
+  views,
+  openChangesTab,
+} from './helpers'
 
 const PROJECT = modelDir('h5p-arch-desk')
 
@@ -29,7 +42,7 @@ async function round(page: Page, text: string) {
   await expect(page.getByTestId('ai-editing')).toHaveCount(0)
   return cards(page).nth(n)
 }
-/** LY-17：「改动」在视图区下组（原侧栏「改动」页） */
+/** LY-38（ADR-0092）：「改动」在侧栏「改动」页 */
 const openChanges = (page: Page) => openChangesTab(page)
 const rows = (page: Page) => page.getByTestId('change-row')
 /** 画布上模块节点的位置（画布内容坐标，读 Vue Flow 节点的 transform；X56：草图就是浏览的画布，位置由引擎排） */
@@ -47,20 +60,24 @@ const shown = (page: Page): Promise<Pos> =>
     return out
   })
 
-test('用例 1、DL-20、LY-11：进入草图画布（挂在同步适配器，第二十七轮）——对话自动打开并固定、锚点「当前张 同步适配器」、缺省「改」；草图面板在下组「描述」，右键「编辑字段…」在那里出表单、画布宽度不变', async ({
+test('用例 1、DL-20、LY-36：进入草图画布（挂在同步适配器，第二十七轮）——对话条在底部、不自动展开（Q7）、锚点「当前张 同步适配器」、缺省「改」；视图区一组，草图面板在「描述」，右键「编辑字段…」在那里出表单、画布宽度不变', async ({
   page,
 }) => {
   const { restore } = await sketchOn(page, 'zz-e2e-w2-layout', { mount: 'state.desk.sync' })
   try {
-    await expect(activeTab(page, 0)).toContainText('对话')
-    // 对话标签的正文按需加载，负载下现编译要几秒（同 openDesk 的负载预算）
+    // Q7：进草图不自动展开对话条；占位写「让 AI 改这张草图…」
+    await expect(dialogueBar(page)).toBeVisible()
+    await expect(dialogueBar(page)).not.toHaveAttribute('data-open', '')
     await expect(dialogue(page).getByTestId('anchor-chip')).toContainText('当前张 同步适配器', { timeout: LOAD_BUDGET })
+    await expect(input(page)).toHaveAttribute('placeholder', /让 AI 改这张草图/)
     // DL-72：草图里「改 / 问」合一，没有切换与徽标
     await expect(dialogue(page).getByTestId('mode-pick')).toHaveCount(0)
-    // LY-26（ADR-0083）：草图下组〔改动 图解 描述 核对 输入输出 矩阵〕缺省激活改动；草图面板在「描述」
-    await expect(activeTab(page, 1)).toContainText('改动')
-    await views(page).locator('[data-group="1"] .tab[data-view-tab="description"] .lbl').click()
-    await expect(views(page).locator('[data-group="1"] .sk-panel')).toBeVisible()
+    // LY-26 修订（ADR-0092）：草图视图区一组〔图解 描述 核对 输入输出 矩阵〕，图解激活；「改动」在竖栏
+    await expect(activeTab(page, 0)).toHaveAttribute('data-view-tab', 'explainer')
+    await expect(views(page).locator('[data-group="1"] .tab')).toHaveCount(0)
+    await expect(rail(page).locator('[data-rail="changes"]')).toBeVisible()
+    await views(page).locator('[data-group="0"] .tab[data-view-tab="description"] .lbl').click()
+    await expect(views(page).locator('[data-group="0"] .sk-panel')).toBeVisible()
     const canvas = (await page.locator('.canvas').boundingBox())!
     // 右键「编辑字段…」：在「描述」标签的草图面板里出表单，画布宽度不变
     await graphNode(page, 'state.desk.sync.writer').locator('.name').click({ button: 'right' })
@@ -259,7 +276,7 @@ test('DL-72 改 / 问合一、DL-21：提问只回答不改图；AI 想挪已有
     await expect(page.locator('.info-bar .dirty')).toHaveCount(0)
     // 存为设计说明
     await answer.getByTestId('save-note').click()
-    // 存好后辅助栏打开预览标签（对话标签退到后面）
+    // 存好后视图区上半打开预览标签（对话条仍在底部）
     await expect(dock(page).getByTestId('note-doc')).toBeVisible({ timeout: LOAD_BUDGET }) // 按需组件（NoteDoc）首次加载按负载预算
     await expect(dock(page).getByTestId('note-target')).toHaveText('目标态 · 未实现')
     const notes = fs.readdirSync(path.join(PROJECT, 'designs/zz-e2e-w2-ask/notes'))
@@ -269,7 +286,7 @@ test('DL-72 改 / 问合一、DL-21：提问只回答不改图；AI 想挪已有
     await openSketchPanel(page)
     await expect(page.getByTestId('design-notes')).toContainText('为什么这样分')
     // 下指令：AI 想挪已有的框——那一条不收（这一块只有这一条，什么都不落），提议卡列出原因
-    await dock(page).locator('.tab', { hasText: '对话' }).click()
+    // LY-36：对话条常驻底部，不用切标签
     await say(page, '#move-boxes 挪一挪')
     await expect(cards(page)).toContainText('moveNode', { timeout: LOAD_BUDGET })
     await expect(dialogue(page).getByTestId('msg-error')).toHaveCount(0)
@@ -315,6 +332,8 @@ test('收尾 S3（DL-51）：草图里 AI 改一轮、保存后真的重新加�
     await expect.poll(() => (fs.existsSync(transcript) ? fs.readFileSync(transcript, 'utf8') : ''), { timeout: LOAD_BUDGET }).toContain('"outcome"')
     await page.reload()
     await openDesk(page, `/p/h5p-arch-desk/d/${design}/sketch`)
+    // LY-36：对话条收着时没有转录，展开看恢复的一轮
+    await expandDialogue(page)
     const back = cards(page)
     await expect(back).toHaveCount(1, { timeout: LOAD_BUDGET })
     await expect(back.getByTestId('proposal-number')).toHaveText(numbers)

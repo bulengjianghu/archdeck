@@ -39,8 +39,8 @@ test('确认 → 改职责一行 → 需复核（差异只有那一行）→ 复
     await openCheckList(page)
     await expect(badge).toHaveText('未确认')
     const before = count()
-    // 描述里可能已有别的需复核模块（如合并后指纹变了的），只断言本次多出一个
-    const stale0 = (await page.evaluate('window.__desk.review.stale.value.size')) as number
+    // 描述里可能已有别的待办（如合并后指纹变了的需复核），只断言本次多出一件（LY-34：待办数 = 待确认 + 待修）
+    const todo0 = (await page.evaluate('window.__desk.todo.project.value.count')) as number
 
     // 确认：文件多一条，标题旁「已确认 <日期>」（PC-8：「确认」表单是核对卡的清单，展开再填）
     await panel.getByRole('button', { name: /^▸ 确认/ }).click()
@@ -61,15 +61,17 @@ test('确认 → 改职责一行 → 需复核（差异只有那一行）→ 复
       .findLast(e => e.tool === 'reviewed')
     expect(last).toMatchObject({ tool: 'reviewed', origin: 'page', modules: 1 })
     expect(fs.readFileSync(REVIEWED, 'utf8')).toContain('note: E2E 确认')
-    await expect(treeRow.locator('.tag.reviewed')).toHaveText('✓')
+    // T9：模块树行尾——没有待办时写 ✓，有别的待办（待修）时写 ⚠N（两者只出一个）
+    await expect(treeRow.locator('.tag.reviewed, [data-todo-count]')).toHaveCount(1)
 
     // 职责改一行 → 需复核，差异只有那一行
     fs.writeFileSync(LAYERS, layers0.replace(OLD_LINE, NEW_LINE))
     await expect(badge).toHaveText('需复核')
-    await expect(treeRow.locator('.tag.stale')).toHaveText('需复核')
-    // LY-4d：「只看需复核」与计数在侧栏「筛选 ▾」弹层里
+    // T9（ADR-0092）：模块树行尾挂 ⚠N（原「需复核」标签删除）
+    await expect(treeRow.locator('[data-todo-count]')).toHaveText(/^⚠\d+$/)
+    // LY-33：「只看有待办」与计数（全项目待办数）在侧栏「筛选 ▾」弹层里
     const pop = await openFilters(page)
-    await expect(pop.locator('.chk')).toContainText(`只看需复核 ${stale0 + 1}`)
+    await expect(pop.locator('.chk')).toContainText(`只看有待办 ${todo0 + 1}`)
     await page.locator('[data-region="sidebar"] [data-side-filter]').click()
     // PC-8：diff 明细是核对卡的清单，展开再断言
     await panel.getByRole('button', { name: /^▸ 自上次确认以来的改动/ }).click()
@@ -80,10 +82,13 @@ test('确认 → 改职责一行 → 需复核（差异只有那一行）→ 复
     await expect(diff.locator('.change.added')).toContainText(NEW_LINE)
     await expect(panel).toContainText('自上次确认以来的改动')
 
-    // 返工清单多一条「需复核」
-    await page.locator('.issue-badge').click()
-    await expect(page.locator('.issue-list')).toContainText('需复核：描述写入')
-    // 第二十三轮 R7（LY-10a）：自由情境下「问题」开在下组，上组的核对卡不重建，「确认」清单仍是展开的——收起时才展开
+    // 侧栏「待办」页多一条需复核（LY-34：画布胶囊切过去）；画布胶囊的数 = 待办页页头
+    await expect(page.locator('[data-todo-pill]')).toContainText(`⚠ ${todo0 + 1} 待办`)
+    await page.locator('[data-todo-pill]').click()
+    await expect(page.locator('[data-region="sidebar"] [data-todo-total]')).toHaveText(String(todo0 + 1))
+    await expect(page.getByTestId('todo-page').locator('[data-todo-group="confirm"]')).toBeVisible()
+    await expect.poll(() => page.evaluate(`window.__desk.todo.project.value.confirm.some(i => i.module === '${MODULE}')`)).toBe(true)
+    // 待办页在侧栏，视图区的核对卡不重建——「确认」清单仍是展开的，收起时才展开
     await openCheckList(page)
     await expect(panel.getByRole('button', { name: /^[▸▾] 确认/ })).toBeVisible()
     if (await panel.getByRole('button', { name: /^▸ 确认/ }).count()) await panel.getByRole('button', { name: /^▸ 确认/ }).click()
@@ -95,7 +100,8 @@ test('确认 → 改职责一行 → 需复核（差异只有那一行）→ 复
       await openCheckList(page)
       await expect(badge).toHaveText(/^已确认/, { timeout: 2_000 })
     }).toPass({ timeout: 20_000 })
-    await expect(treeRow.locator('.tag.stale')).toHaveCount(0)
+    // 待办少回那一件（胶囊、竖栏同一个数）
+    await expect(page.locator('[data-todo-pill]')).toContainText(`⚠ ${todo0} 待办`)
     await expect(panel).not.toContainText('自上次确认以来的改动')
     await expect.poll(count).toBe(before + 1)
     expect(entry()).not.toBe(hash1)

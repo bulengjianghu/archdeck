@@ -6,7 +6,7 @@ import { modelDir, transitionCodeRef, writeTransitionCode } from './modelRoot'
 import fs from 'node:fs'
 import path from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
-import { LOAD_BUDGET, openDesk, restoreOwned, sketchOn, openChangesTab } from './helpers'
+import { expandDialogue, LOAD_BUDGET, openDesk, restoreOwned, sketchOn, openChangesTab } from './helpers'
 
 const PROJECT = modelDir('h5p-arch-desk')
 let cleanCode = () => {}
@@ -91,7 +91,8 @@ test('用例 12：改一半——不点按钮 ✓ 与待做、待做在前、归
     await expect(dialogue(page).getByTestId('answer-card')).toBeVisible({ timeout: LOAD_BUDGET })
     await dialogue(page).getByTestId('answer-card').getByTestId('save-note').click()
     await expect(dock(page).getByTestId('note-doc')).toBeVisible({ timeout: LOAD_BUDGET })
-    await dock(page).locator('.tab', { hasText: '对话' }).click()
+    // LY-36：设计说明开在上半的标签里，对话条仍在底部（不用切回对话标签）
+    await expect(dialogue(page).getByTestId('answer-card')).toBeVisible()
     await round(page, '#archive-two 加认可与归档')
     await save(page)
     await accept(page)
@@ -138,6 +139,8 @@ test('用例 12：改一半——不点按钮 ✓ 与待做、待做在前、归
     await openDesk(page, `/p/h5p-arch-desk/d/${design}/sketch`)
     await expect(dialogue(page)).toBeVisible()
     await expect(dialogue(page).getByTestId('dialogue-lock')).toBeVisible()
+    // LY-36（ADR-0092）：对话条收着时没有转录，展开看恢复的各轮
+    await expandDialogue(page)
     await expect(dialogue(page).getByTestId('msg-user')).toHaveCount(2)
     await expect(dialogue(page).getByTestId('answer-card')).toHaveCount(1)
     // 收尾 S3：「改」的一轮恢复成提议卡（号与牵动随转录落盘），不再只给一句话

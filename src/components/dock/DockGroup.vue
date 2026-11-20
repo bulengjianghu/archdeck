@@ -4,14 +4,16 @@
  * 标签样式取原型（第二十六轮 ADR-0083，原型 1、7、8 号的 .tab）：选中为浅蓝底蓝字加粗，未选中为灰字；「看 / 读 / 做」之间一条竖分隔（LY-26，sectionOf）。
  * 视图标签（输入输出、矩阵、图解、描述、核对）的内容是主语的投影、全部常驻；根层（主语是系统）的输入输出置灰、悬停说明原因（views/registry）；
  * 情境标签（时序图）跟随场景，名字带进度「时序图 · 2/8」；
- * 「核对」名字带结论「核对 ⚠2」（核对卡里要看的项数，LY-9b）。资料标签（源代码、对话、设计说明、问题）不跟随主语，
+ * 「核对」名字带结论「核对 ⚠2」（核对卡里要看的项数，LY-9b）。资料标签（源代码、设计说明）不跟随主语，
  * 预览标签斜体、双击固定（LY-8a），× 只在悬停时出现；常驻标签没有 ×（LY-9）。标签的组与次序由情境的排布表定，不可拖（LY-10e，ADR-0067）。
- * 「+」菜单只开资料标签（对话、问题），只在资料所在的那一组（LY-10a）；strip：这一组没有标签，折成一条只有「+」的栏（LY-10f）。
+ * 「+」菜单只开文档（LY-39，ADR-0092）：标题「打开文档」，三类——源代码（当前主语模块的文件）、设计说明（主语的 docRefs）、ADR（主语的 adrs）；
+ * 都开成资料标签（源代码视图），只在资料所在的那一组（LY-10a）；没有可开的项时灰显并写原因。对话在底部对话条、问题在侧栏待办页。
+ * strip：这一组没有标签，折成一条只有「+」的栏（LY-10f）。
  * 只读工作区状态、只发意图（desk.workspace.dispatch）。
  */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useDesk } from '@/state/inject'
-import { isResident, type DocRef, type Tab, type TabGroup } from '@/state/useDeskState'
+import { isResident, type Tab, type TabGroup } from '@/state/useDeskState'
 import { sectionOf } from '@/state/transition'
 import { viewUnavailable } from '../views/registry'
 import SourceView from '../source/SourceView.vue'
@@ -59,18 +61,58 @@ const off = (t: Tab) => (t.kind === 'view' ? viewUnavailable(t.view, desk.facts.
 /** 新种类的正文组件 */
 const bodyOf = computed(() => (active.value?.kind === 'doc' ? docKindView(active.value.doc)?.component : undefined))
 
-/** LY-10a：「+」——只开资料标签（视图标签常驻，LY-9） */
+/** LY-39：「+」——打开文档（源代码、设计说明、ADR，都按主语模块取） */
 const plusOpen = ref(false)
 const plusEl = ref<HTMLElement>()
-const has = (id: string) => ws.state.value.groups.some(g => g.tabs.some(t => t.id === id))
-const DOCS: { doc: DocRef; id: string; label: string; note: string }[] = [
-  { doc: { kind: 'dialogue' }, id: 'dlg', label: '对话', note: '问 · 改' },
-  { doc: { kind: 'issues' }, id: 'issues', label: '问题', note: '返工清单' },
-]
-const addableDocs = computed(() => DOCS.filter(d => !has(d.id) && (d.doc.kind !== 'dialogue' || !desk.version || desk.edit.active.value)))
-function addDoc(doc: DocRef) {
+interface DocItem {
+  kind: 'source' | 'note' | 'adr'
+  path: string
+  /** 右侧小字（路径或 ADR 编号与标题） */
+  text: string
+}
+const KIND_TEXT = { source: '源代码', note: '设计说明', adr: 'ADR' } as const
+/** 主语模块：选中的模块、层次的父模块；系统、关系等主语没有自己的文档 */
+const subjectModule = computed(() => {
+  const s = desk.subject.value
+  return s?.kind === 'module' && desk.index.value?.modules.has(s.id) ? desk.index.value.modules.get(s.id)! : null
+})
+const docItems = computed<DocItem[]>(() => {
+  const m = subjectModule.value
+  if (!m) return []
+  const entry = desk.files.entryOf(m.id)?.file
+  // 入口文件在前；其次模块自己认领的（子树的文件很多）
+  const depth = (f: string) => f.split('/').length
+  // 模块自己认领的文件在子模块的之前（同文件页 LY-32 的高亮口径）
+  const own = (f: string) => ((desk.files.ownership.value?.owners.get(f) ?? []).includes(m.id) ? 0 : 1)
+  const files = [...desk.files.filesOf(m.id)].sort((a, b) => own(a) - own(b) || depth(b) - depth(a) || a.localeCompare(b))
+  const sources = entry ? [entry, ...files.filter(f => f !== entry)] : files
+  const adrs = (m.adrs ?? []).flatMap(n => {
+    const a = desk.files.adrLink(n)
+    return a.file ? [{ kind: 'adr' as const, path: a.file, text: a.title ? `${a.label} ${a.title}` : a.label }] : []
+  })
+  return [
+    ...sources.map(f => ({ kind: 'source' as const, path: f, text: f })),
+    ...(m.docRefs ?? []).map(f => ({ kind: 'note' as const, path: f, text: f })),
+    ...adrs,
+  ]
+})
+/** 原型 1 号④：每类先列一行（源代码是子树的全部文件，常常几十个），设计说明、ADR 各 3 条，其余「另 N 个」展开 */
+const DOC_LIMIT = { source: 1, note: 3, adr: 3 } as const
+const showAll = ref(false)
+const docGroups = computed(() =>
+  (['source', 'note', 'adr'] as const)
+    .map(kind => {
+      const all = docItems.value.filter(d => d.kind === kind)
+      return { kind, all, items: showAll.value ? all : all.slice(0, DOC_LIMIT[kind]) }
+    })
+    .filter(g => g.all.length),
+)
+const noDocsReason = computed(() =>
+  subjectModule.value ? `「${subjectModule.value.name}」没有登记源代码、设计说明或 ADR` : '当前主语不是模块：先在画布或侧栏选中一个模块',
+)
+function openDoc(d: DocItem) {
   plusOpen.value = false
-  ws.open(doc, true)
+  ws.open({ kind: 'source', path: d.path }, true)
 }
 const onDoc = (e: MouseEvent) => {
   if (plusOpen.value && plusEl.value && !plusEl.value.contains(e.target as Node)) plusOpen.value = false
@@ -123,17 +165,21 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDoc))
           </button>
         </span>
       </template>
-      <!-- 原型 1 号②：标签栏末尾「资料」——单击列出可开的资料（对话、问题）；资料标签开在这一组（LY-10a） -->
+      <!-- LY-39（原型 1 号④）：标签栏末尾「+ ▾」——打开文档（源代码、设计说明、ADR）；资料标签开在这一组（LY-10a） -->
       <span v-if="docs" ref="plusEl" class="plus-wrap">
-        <button class="plus" title="添加资料标签（不跟随主语）" aria-label="添加标签" :aria-expanded="plusOpen" @click="plusOpen = !plusOpen">资料</button>
-        <span v-if="plusOpen" class="plus-menu" role="menu" aria-label="添加标签">
-          <template v-if="addableDocs.length">
-            <span class="mh">资料 · 不跟随主语</span>
-            <button v-for="d in addableDocs" :key="d.id" role="menuitem" :data-add-doc="d.doc.kind" @click="addDoc(d.doc)">
-              {{ d.label }}<span class="note">{{ d.note }}</span>
+        <button class="plus" title="打开文档（源代码、设计说明、ADR）" aria-label="打开文档" :aria-expanded="plusOpen" data-plus @click="plusOpen = !plusOpen">
+          + <span class="caret">▾</span>
+        </button>
+        <span v-if="plusOpen" class="plus-menu" role="menu" aria-label="打开文档" data-plus-menu>
+          <span class="mh">打开文档</span>
+          <template v-for="g in docGroups" :key="g.kind">
+            <button v-for="(d, k) in g.items" :key="d.path" role="menuitem" :data-add-doc="g.kind" :title="d.path" @click="openDoc(d)">
+              <span class="k" :class="{ blank: k > 0 }">{{ KIND_TEXT[g.kind] }}</span
+              ><span class="note">{{ d.text }}</span>
             </button>
+            <button v-if="g.all.length > g.items.length" class="more" @click="showAll = true">… 另 {{ g.all.length - g.items.length }} 个</button>
           </template>
-          <span v-if="!addableDocs.length" class="empty">全部已打开</span>
+          <span v-if="!docGroups.length" class="empty" data-plus-empty>{{ noDocsReason }}</span>
         </span>
       </span>
     </header>
@@ -292,6 +338,7 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDoc))
 .plus-wrap {
   position: relative;
   flex: none;
+  margin-left: auto;
   align-self: center;
 }
 
@@ -315,7 +362,8 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDoc))
 .plus-menu {
   position: absolute;
   top: 30px;
-  left: 0;
+  right: 0;
+  max-width: 380px;
   z-index: 30;
   display: flex;
   flex-direction: column;
@@ -349,9 +397,32 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDoc))
   background: var(--surface-2);
 }
 
+.plus-menu .k {
+  flex: none;
+  min-width: 56px;
+}
+
+.plus-menu .k.blank {
+  visibility: hidden;
+}
+
 .plus-menu .note {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--text-3);
+  font-family: var(--mono, ui-monospace, monospace);
   font-size: 11.5px;
+}
+
+.plus-menu .more {
+  color: var(--text-3);
+}
+
+.plus .caret {
+  font-size: 10px;
+  color: var(--text-3);
 }
 
 .plus-menu .empty {

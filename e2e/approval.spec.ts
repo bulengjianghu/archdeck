@@ -109,8 +109,9 @@ test('用例 9：认可——总览列出全设计改动与影响面，确认后
   const [download] = await Promise.all([page.waitForEvent('download'), tab.getByTestId('export-tasks').click()])
   expect(download.suggestedFilename()).toBe('tasks-zz-e2e-w3-accept.md')
   expect(fs.readFileSync((await download.path())!, 'utf8')).toBe(md)
-  // LY-17：认可后标签名变成「任务单」
-  await expect(page.locator('[data-region="views"] .tab[data-doc="changes"]')).toContainText('任务单')
+  // LY-38（ADR-0092）：认可后侧栏「改动」页改叫「任务单」（竖栏图标的名字与页名）
+  await expect(page.locator('[data-region="rail"] [data-rail="changes"]')).toHaveAttribute('aria-label', '任务单')
+  await expect(page.locator('[data-region="sidebar"] [data-side-page-name]')).toHaveText('任务单')
 
   // 拖框被拒（X57，ADR-0089）：认可锁定后拖起即给出原因（「回到起草」）、不产生改动项、节点不动
   const before = await shown(page)
@@ -175,17 +176,19 @@ test('用例 10：回到起草——回「起草中」、任务单标「认可�
   await expect(tab.getByTestId('task-head')).toContainText('有效', { timeout: LOAD_BUDGET })
   await expect(tab.getByTestId('task-state')).toHaveCount(2)
 
-  // 收尾 S1（DL-45）：当前版本的「问题」资料标签里（LY-4a），这个已认可未归档设计的偏差是提醒、尾标「任务单待做」（与 lint:model 同口径；归档关仍按错误）
+  // 收尾 S1（DL-45）：当前版本的侧栏「待办」页里（LY-34，ADR-0092；原「问题」资料标签），这个已认可未归档设计的偏差在「待修」、
+  // 尾标「任务单待做」（与 lint:model 同口径）。严重度（提醒 / 错误）待办页不分，只看口径：在待修的「草图偏差」种类下
   await openDesk(page, '/p/h5p-arch-desk')
-  await page.locator('.issue-badge').click()
-  const byCat = page.getByRole('combobox', { name: '按类别筛选' })
-  await expect(byCat.locator('option[value="sketch"]')).toBeEnabled({ timeout: LOAD_BUDGET })
-  await byCat.selectOption('sketch')
-  const mine = page.locator('.issue-list .item', { hasText: '设计「zz-e2e-w3-withdraw」' })
+  await page.locator('[data-todo-pill]').click()
+  const todo = page.getByTestId('todo-page')
+  await page.locator('[data-todo-sort="kind"]').click()
+  const fix = todo.locator('[data-todo-group="fix"]')
+  await expect(fix).toBeVisible({ timeout: LOAD_BUDGET })
+  const more = fix.locator('li', { has: page.locator('[data-todo-kind]', { hasText: '草图偏差' }) }).locator('.row.more')
+  if (await more.count()) await more.click()
+  const mine = fix.locator('[data-todo-item]', { hasText: '设计「zz-e2e-w3-withdraw」' })
   await expect(mine.first()).toBeVisible()
-  await expect(mine.first()).toHaveClass(/\bwarning\b/)
-  await expect(mine.first().locator('.title')).toContainText('（任务单待做）')
-  await expect(page.locator('.issue-list .item.error', { hasText: '设计「zz-e2e-w3-withdraw」' })).toHaveCount(0)
+  await expect(mine.first()).toContainText('（任务单待做）')
 })
 
 test('放弃：设计面板「放弃设计」二次确认后为「已放弃」、只看；项目卡片不再列出，草图与对话仍可开', async ({ page }) => {
@@ -210,7 +213,7 @@ test('放弃：设计面板「放弃设计」二次确认后为「已放弃」�
   await openDesk(page, `/p/h5p-arch-desk/d/zz-e2e-w3-abandon/sketch`)
   // X56（ADR-0089）：草图 = 浏览的画布 + 编辑层
   await expect(page.locator('.canvas .edit-layer')).toBeAttached()
-  // 对话标签的正文是按需加载的组件，刚整页重新加载、负载下现编译要好几秒（同 openDesk 的负载预算）
+  // LY-36：对话条常驻底部（收着时也有输入框与锁的说明）
   await expect(dialogue(page)).toBeVisible({ timeout: LOAD_BUDGET })
   await expect(dialogue(page).getByTestId('dialogue-lock')).toBeVisible()
   // 项目卡片不再列出（卡片页读 projects.json，负载下要好几秒）

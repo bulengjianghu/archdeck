@@ -90,14 +90,14 @@ test('LY-7：主语条一行——所在路径（灰）› 名称 + ID + 角色�
   await expect(bar.locator('[data-testid="subject-name"]')).toHaveText('视图状态层')
 })
 
-test('LY-10e、LY-26（ADR-0067、ADR-0083）：标签不可拖、位置由情境的排布表定；自由一组「输入输出 · 矩阵 │ 图解 · 描述 · 核对 · 资料」，资料开在这一组；场景两组、分隔可拖', async ({
+test('LY-10e、LY-26、LY-39（ADR-0067、ADR-0083、ADR-0092）：标签不可拖、位置由情境的排布表定；自由一组「输入输出 · 矩阵 │ 图解 · 描述 · 核对 … + ▾」，资料开在这一组；场景两组、分隔可拖', async ({
   page,
 }) => {
   await openDesk(page, '/p/h5p-arch-desk')
   const groups = views(page).locator('.group')
   await expect(views(page).locator('.tab[data-view-tab] .x')).toHaveCount(0)
   await expect(views(page).locator('.tab[draggable="true"]')).toHaveCount(0)
-  // 自由情境：只有一组，看（输入输出、矩阵）与读（图解、描述、核对）之间一条竖分隔，末尾「资料」；没有下组
+  // 自由情境：只有一组，看（输入输出、矩阵）与读（图解、描述、核对）之间一条竖分隔，末尾「+ ▾」（打开文档）；没有下组
   await expect(views(page).locator('[data-group="0"] .tab')).toHaveCount(5)
   expect(
     await views(page)
@@ -105,17 +105,19 @@ test('LY-10e、LY-26（ADR-0067、ADR-0083）：标签不可拖、位置由情�
       .evaluateAll(ts => ts.map(t => t.getAttribute('data-view-tab'))),
   ).toEqual(['io', 'matrix', 'explainer', 'description', 'check'])
   await expect(views(page).locator('[data-group="0"] .sep')).toHaveCount(1)
-  await expect(views(page).locator('[data-group="0"] .plus')).toHaveText('资料')
+  await expect(views(page).locator('[data-group="0"] [data-plus]')).toHaveText(/^\+\s*▾$/)
+  await expect(views(page).locator('[data-group="0"] [data-plus]')).toHaveAttribute('aria-label', '打开文档')
   await expect(views(page).locator('[data-group="1"]')).toHaveCount(0)
   await expect(views(page).locator('.gsplit')).toHaveCount(0)
   // 根层（主语是系统）：输入输出置灰，悬停写原因（原型 13 号⑦）
   const io = views(page).locator('.tab[data-view-tab="io"]')
   await expect(io).toHaveAttribute('data-unavailable', '')
   await expect(io.locator('.lbl')).toHaveAttribute('title', '根层不提供输入输出')
-  // 「资料」开「问题」：资料开在这一组并激活
-  await views(page).locator('[data-group="0"] .plus').click()
-  await page.locator('[data-add-doc="issues"]').click()
-  await expect(activeTab(page, 0)).toHaveAttribute('data-doc-tab', 'issues')
+  // 「+」开文档：选中一个模块后打开它的源代码，开在这一组并激活（LY-39）
+  await openDesk(page, '/p/h5p-arch-desk?sel=m:state')
+  await views(page).locator('[data-group="0"] [data-plus]').click()
+  await views(page).locator('[data-plus-menu] [data-add-doc="source"]').first().click()
+  await expect(activeTab(page, 0)).toHaveAttribute('data-doc-tab', 'source')
   // 场景：上组〔时序图 输入输出 矩阵〕下组〔图解 描述 核对〕，分隔可拖
   await openDesk(page, '/p/h5p-arch-desk?sc=sc.open-and-play')
   expect(
@@ -137,31 +139,40 @@ test('LY-10e、LY-26（ADR-0067、ADR-0083）：标签不可拖、位置由情�
   await expect.poll(async () => (await groups.nth(0).boundingBox())!.height).toBeGreaterThan(top0 + 40)
 })
 
-test('LY-4、LY-4a：竖栏两页（「改动」在草图情境的视图区，LY-17）；画布 ⚠ 打开「问题」资料标签，「+」菜单只开资料', async ({ page }) => {
+test('LY-31、LY-34、LY-39（ADR-0092）：竖栏四页 模块、场景、文件、待办；画布「⚠ N 待办」切到侧栏待办页（三处同一个数）；「+」菜单只开文档', async ({
+  page,
+}) => {
   await openDesk(page, '/p/h5p-arch-desk')
   const side = page.locator('[data-region="sidebar"]')
-  await expect(rail(page).locator('[data-rail]')).toHaveCount(2)
   expect(
     await rail(page)
       .locator('[data-rail]')
       .evaluateAll(es => es.map(e => e.getAttribute('aria-label'))),
-  ).toEqual(['模块', '场景'])
+  ).toEqual(['模块', '场景', '文件', '待办'])
   await sidePage(page, 'scenes')
   await expect(side.locator('.scenario-list')).toBeVisible()
-  // ⚠ → 问题资料标签（不跟随主语）
-  await page.locator('.issue-badge').click()
-  // 自由情境的资料开在唯一的一组（LY-10a，ADR-0083）
-  await expect(activeTab(page, 0)).toHaveAttribute('data-doc-tab', 'issues')
-  await expect(views(page).locator('.issue-list')).toBeVisible()
+  await sidePage(page, 'files')
+  await expect(side.locator('.file-tree')).toBeVisible()
+  // ⚠ N 待办 → 侧栏待办页（不再是视图区资料标签）；胶囊、竖栏徽标、页头三处同一个数
+  const pill = page.locator('[data-todo-pill]')
+  const n = (/⚠ (\d+) 待办/.exec(await pill.innerText()) ?? [])[1]
+  expect(n).toBeTruthy()
+  await pill.click()
+  await expect(side.getByTestId('todo-page')).toBeVisible()
+  await expect(rail(page).locator('[data-rail="todo"] [data-rail-count]')).toHaveText(n!)
+  await expect(side.locator('[data-todo-total]')).toHaveText(n!)
+  await expect(views(page).locator('.tab[data-doc-tab]')).toHaveCount(0)
+  // 单击一个模块：待办页不动（不清空、不跳动）
   await collapseDisplay(page)
   await page.locator('.vue-flow__node-module, .vue-flow__node-core').first().click()
-  await expect(views(page).locator('.tab[data-doc-tab="issues"]')).toHaveCount(1)
-  // 「+」：只有资料 · 不跟随主语（视图标签常驻，LY-9）
-  await views(page).getByRole('button', { name: '添加标签' }).click()
-  const menu = views(page).getByRole('menu', { name: '添加标签' })
-  await expect(menu.locator('.mh')).toHaveText(['资料 · 不跟随主语'])
+  await expect(side.getByTestId('todo-page')).toBeVisible()
+  // 「+」：菜单标题「打开文档」，只有源代码 / 设计说明 / ADR（没有对话、问题）
+  await views(page).locator('[data-plus]').click()
+  const menu = views(page).getByRole('menu', { name: '打开文档' })
+  await expect(menu.locator('.mh')).toHaveText(['打开文档'])
   await expect(menu.locator('[data-add-view]')).toHaveCount(0)
-  await expect(menu.locator('[data-add-doc]')).toHaveText([/对话/])
+  for (const k of await menu.locator('[data-add-doc]').evaluateAll(es => es.map(e => e.getAttribute('data-add-doc'))))
+    expect(['source', 'note', 'adr']).toContain(k)
 })
 
 test('T3.5 下钻与直达的适应缩放：侧栏与视图区宽度定下后才适应——节点包围盒的中心落在画布中央的容差内；缩放不超过 1、四周留白不少于 24（1440、侧栏展开）', async ({

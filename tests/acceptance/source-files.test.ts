@@ -15,6 +15,7 @@ import { DESK_STATE } from '../../src/state/inject'
 import { SideHost as NavTree, sideTab } from '../components/sideHost'
 import Panel from '../../src/components/panel/Panel.vue'
 import SourceView from '../../src/components/source/SourceView.vue'
+import DockGroup from '../../src/components/dock/DockGroup.vue'
 import { assignFiles, sourceIssues, type RawFile, type SourcePayload } from '../../src/model'
 import { FROZEN_MODEL_ROOT, SELF, frozenEnv, frozenSourceRoot } from '../fixtures/frozen'
 
@@ -66,7 +67,7 @@ async function open(project: string, url = `/p/${project}`, extra: RawFile[] = [
   const nav = mount(NavTree, { global })
   const panel = mount(Panel, { global })
   await settle()
-  /** LY-4b：「文件」是模块页的按文件树 */
+  /** LY-32：「文件」是侧栏独立的一页 */
   const tab = (name: string) => sideTab(nav, name)
   const fileRow = (f: string) => nav.findAll('.row.file').find(r => r.attributes('data-path') === f)
   return { desk, router, nav, panel, tab, fileRow, global }
@@ -78,7 +79,7 @@ describe('§6.4 源代码验收', () => {
     await tab('文件').trigger('click')
     await settle()
     // 文件页签写源码根目录（冻结的本包源码，L54）
-    expect(nav.find('.file-tree').text()).toContain(frozenSourceRoot(SELF))
+    expect(nav.find('.file-tree [data-root]').attributes('title')).toContain(frozenSourceRoot(SELF))
     expect(nav.findAll('.row.dir').some(r => r.attributes('data-dir') === 'src')).toBe(true)
     expect(fileRow('package.json')).toBeTruthy()
     // G18：docs/、model/、tests/ 内部全部忽略，目录本身也标为已忽略；src/ 不是
@@ -98,7 +99,11 @@ describe('§6.4 源代码验收', () => {
     await expand(panel, '源代码文件')
     expect(panel.text()).toContain('src/components/tree/FileTree.vue')
     expect(fileRow('src/components/tree/SideBar.vue')!.classes()).toContain('hit')
-    expect(nav.findAll('.row.file.hit')).toHaveLength(files.length)
+    // LY-32：文件页高亮模块自己认领的文件（子模块的不高亮），页头写「N 个文件（含子模块 M）」
+    const own = files.filter(f => desk.files.ownership.value!.owners.get(f)?.includes('present.nav-tree'))
+    expect(own.length).toBeGreaterThan(0)
+    expect(nav.findAll('.row.file.hit')).toHaveLength(own.length)
+    expect(nav.find('[data-file-hint]').text()).toContain(`含子模块 ${files.length}`)
 
     desk.revealModule('present')
     await settle()
@@ -122,8 +127,6 @@ describe('§6.4 源代码验收', () => {
     const nav = mount(NavTree, { global })
     await settle()
     await nav.find('[data-rail=modules]').trigger('click')
-    await nav.find('[data-side-filter]').trigger('click')
-    await nav.findAll('[aria-label=树] button')[0].trigger('click')
     await settle()
     expect(
       nav
@@ -226,6 +229,54 @@ describe('§6.4 源代码验收', () => {
     desk.closeScenario()
     await settle()
     expect(ids()).toEqual(['io', 'matrix', 'explainer', 'description', 'check'])
+  })
+
+  it('7. LY-32、Q9（ADR-0092）：文件页行右写所属模块；单击文件 = 选中所属模块并保持文件高亮；双击或「打开」= 选中文件', async () => {
+    const file = 'src/components/tree/FileTree.vue'
+    const { desk, nav, tab, fileRow } = await open('h5p-arch-desk')
+    desk.revealModule('present.nav-tree')
+    await tab('文件').trigger('click')
+    await settle()
+    // 选中模块后切到文件页：它的文件已高亮、展开到位
+    expect(fileRow('src/components/tree/SideBar.vue')!.classes()).toContain('hit')
+    expect(fileRow(file)!.find('[data-file-owner]').text()).toBe('文件树')
+    await fileRow(file)!.trigger('click')
+    await settle()
+    expect(desk.selection.value).toEqual({ kind: 'module', id: 'present.nav-tree.files' })
+    expect(fileRow(file)!.classes()).toContain('picked')
+    expect(nav.find('[data-side-page-name]').text()).toBe('文件')
+    await fileRow(file)!.find('[data-file-open]').trigger('click')
+    await settle()
+    expect(desk.selection.value).toEqual({ kind: 'file', id: file })
+    desk.revealModule('present.nav-tree')
+    await settle()
+    await fileRow('src/components/tree/SideBar.vue')!.trigger('dblclick')
+    await settle()
+    expect(desk.selection.value).toEqual({ kind: 'file', id: 'src/components/tree/SideBar.vue' })
+  })
+
+  it('8. LY-39（ADR-0092）：「+」只开文档——菜单标题「打开文档」，源代码（入口在前）、设计说明、ADR；主语不是模块时灰显写原因', async () => {
+    const { desk, global } = await open('h5p-arch-desk')
+    const mountPlus = async () => {
+      const g = mount(DockGroup, { props: { group: desk.workspace.state.value.groups[0], gi: 0, count: 1, docs: true }, global })
+      await settle()
+      await g.find('[data-plus]').trigger('click')
+      return g
+    }
+    const sys = await mountPlus()
+    expect(sys.find('[data-plus-menu] .mh').text()).toBe('打开文档')
+    expect(sys.find('[data-plus-empty]').text()).toContain('当前主语不是模块')
+    desk.revealModule('model.types')
+    await settle()
+    const g = await mountPlus()
+    const kinds = g.findAll('[data-add-doc]').map(b => b.attributes('data-add-doc'))
+    expect(kinds[0]).toBe('source')
+    expect(new Set(kinds)).toEqual(new Set(['source', 'adr', ...(desk.index.value!.modules.get('model.types')!.docRefs?.length ? ['note'] : [])]))
+    expect(g.text()).not.toContain('对话')
+    expect(g.text()).not.toContain('问题')
+    const adr = g.findAll('[data-add-doc=adr]')[0]
+    await adr.trigger('click')
+    expect(desk.workspace.state.value.groups[0].tabs.some(t => t.kind === 'doc' && t.doc.kind === 'source' && t.doc.path.startsWith('docs/adr/'))).toBe(true)
   })
 
   it('h5player：Framework 的入口导出与描述的接口对应，描述的真实归属问题报为警告', async () => {

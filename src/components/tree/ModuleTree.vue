@@ -5,7 +5,7 @@
  *   回放中标出参与本场景的模块与当前步骤的两端；选中文件时标出其归属模块并展开到它（G14）。
  * - 树 → 意图：单击定位（N4），单击系统回根层，双击有子模块的下钻（N1、N2）；悬停本层可见的模块等同悬停画布节点。
  * 右键：「在此设计」（F-10：以该模块为挂载点新建设计，只在当前版本、不能是层）。
- * 「只看需复核」（Z3）只列含需复核模块的分支，并展开到它们。
+ * 每个模块行尾挂 ⚠N（子树里的待办数，与待办页、核对标签同一个数，LY-33，ADR-0092）；「只看有待办」（原「只看需复核」）只列有待办的分支，并展开到它们。
  * 排序「描述顺序 / 按热度」（J8）：按热度时同一父模块下的子模块按热度降序、同值保持描述顺序，热度种类取「显示」面板所选（关闭时按修改热度）。
  * 筛选与排序的开关在侧栏「筛选 ▾」弹层里（LY-4d，sideFilters）；展开状态只属于这块界面。
  */
@@ -16,6 +16,7 @@ import ModuleTreeNode from './ModuleTreeNode.vue'
 import { useSideFilters } from '../shared/sideFilters'
 import SketchMenu from '../shared/SketchMenu.vue'
 import { canDesignAt, openNewDesign } from '../edit/designHere'
+import { useTodo } from './todoSource'
 
 const desk = useDesk()
 const root = ref<HTMLElement>()
@@ -24,9 +25,10 @@ const run = computed(() => desk.playing.value)
 
 /** T2：结构视角下「只看现状」开启时不列目标态模块及其后代；回放不受开关影响（L9） */
 const hideTarget = computed(() => !run.value && desk.toggles.currentOnly)
-/** Z3：「只看需复核」时只列祖先链上有需复核模块的分支 */
-const { onlyStale, sort } = useSideFilters()
-const staleBranches = computed(() => new Set([...desk.review.stale.value].flatMap(id => idx.value.pathOf.get(id) ?? [])))
+/** LY-33：「只看有待办」时只列子树里有待办的分支（⚠N > 0） */
+const { onlyTodo, sort } = useSideFilters()
+const todo = useTodo(desk)
+const todoBranches = computed(() => new Set([...idx.value.modules.keys()].filter(id => todo.countOf(id) > 0)))
 /** J8：排序方式；热度种类取开关所选，关闭时按修改热度 */
 const kind = computed<HeatKind>(() => (desk.toggles.heat === 'fixes' ? 'fixes' : 'changes'))
 const heatOf = (id: string) => {
@@ -40,7 +42,7 @@ const countOf = (id: string) => {
 const byHeat = computed(() => sort.value === 'heat' && desk.evolution.status.value === 'ready')
 const childrenOf = (id: string) => {
   const kids = (idx.value.childrenOf.get(id) ?? []).filter(
-    c => !(hideTarget.value && idx.value.modules.get(c)?.status === 'target') && !(onlyStale.value && !staleBranches.value.has(c)),
+    c => !(hideTarget.value && idx.value.modules.get(c)?.status === 'target') && !(onlyTodo.value && !todoBranches.value.has(c)),
   )
   // 稳定排序：热度相同的保持描述顺序
   return byHeat.value ? [...kids].sort((a, b) => heatOf(b) - heatOf(a)) : kids
@@ -56,7 +58,7 @@ const active = computed(() => {
 const viewNodes = computed(() => new Set(desk.view.value?.nodes.map(n => n.id) ?? []))
 
 const expanded = ref(new Set<string>())
-watch(onlyStale, on => on && (expanded.value = new Set([...expanded.value, ...staleBranches.value])))
+watch(onlyTodo, on => on && (expanded.value = new Set([...expanded.value, ...todoBranches.value])))
 /** T3：展开到当前层次与选中的模块 */
 function reveal(id: string | null) {
   if (!id) return
@@ -96,6 +98,7 @@ const ctx = computed(() => ({
   stale: desk.review.stale.value,
   reviewed: new Set([...desk.review.states.value].filter(([, s]) => s.status === 'reviewed').map(([id]) => id)),
   heatCount: byHeat.value ? countOf : null,
+  todoCount: (id: string) => todo.countOf(id),
 }))
 
 /** ADR-0052：分组标题单击选中层（V2） */

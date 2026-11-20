@@ -1,6 +1,6 @@
 /**
- * 回放主路径（LY-6、LY-11，第二十二轮波 4：运行视角并入交互）：回放 = 交互视角 + 一个场景，入口只有场景胶囊与侧栏「场景」页。
- * 从「场景 ▾」选场景 → ← → 逐步 → 切到事实态不退出场景（LY-6a 第二十六轮修订，ADR-0083）→ ✕ 退出、从侧栏再进 → ✕ 退出；进出场景时视图区按情境的固定排布（ADR-0067、LY-26），退出回到进场景前选中的标签。
+ * 回放主路径（LY-6、LY-11，第二十二轮波 4：运行视角并入交互）：回放 = 交互视角 + 一个场景，入口只有侧栏「场景」页（LY-37，ADR-0092：页头不再有「场景 ▾」）。
+ * 从侧栏场景页选场景 → ← → 逐步 → 切到事实态不退出场景（LY-6a 第二十六轮修订，ADR-0083）→ ✕ 退出、从侧栏再进 → ✕ 退出；进出场景时视图区按情境的固定排布（ADR-0067、LY-26），退出回到进场景前选中的标签。
  */
 import { expect, test } from '@playwright/test'
 import { activeTab, openDesk, openFilters, query, sidebar, sidePage, viewTab, views, waitSettled } from './helpers'
@@ -10,20 +10,23 @@ const seg = (page: import('@playwright/test').Page, mode: 'structure' | 'interac
 const chip = (page: import('@playwright/test').Page) => page.locator('[data-scene-chip]')
 const position = (page: import('@playwright/test').Page) => page.locator('[data-head="views"] .id')
 
-test('回放主路径：场景胶囊选场景 → ← → 逐步 → 切事实态仍在场景 → ✕ 退出 → 侧栏再进 → ✕ 退出；排布按情境固定（ADR-0067、LY-26）', async ({ page }) => {
+test('回放主路径：侧栏场景页选场景 → ← → 逐步 → 切事实态仍在场景 → ✕ 退出 → 侧栏再进 → ✕ 退出；排布按情境固定（ADR-0067、LY-26）', async ({ page }) => {
   await openDesk(page, '/p/h5p-arch-desk')
   await waitSettled(page)
   // 自由排布：一组〔输入输出 矩阵 │ 图解 描述 核对〕，没有时序图、没有下组（LY-26）
   await expect(viewTab(page, 'sequence')).toHaveCount(0)
   await expect(views(page).locator('[data-group="1"]')).toHaveCount(0)
 
-  // 1. 「场景 ▾」下拉选场景：进入回放（交互视角 + 场景），视图区换成场景排布
-  await chip(page).click()
-  const list = page.getByRole('dialog', { name: '选择场景' })
-  await list.getByRole('group', { name: '范围' }).getByRole('button', { name: /全部/ }).click()
-  await list.locator('.item', { hasText: '打开场景并回放' }).click()
+  // 1. 侧栏场景页选场景：进入回放（交互视角 + 场景），视图区换成场景排布；页头出「▶ 场景名 · 开头 ✕」（LY-37）
+  await expect(chip(page)).toHaveCount(0)
+  await sidePage(page, 'scenes')
+  const pop0 = await openFilters(page)
+  await pop0.getByRole('group', { name: '范围' }).getByRole('button', { name: /^全部/ }).click()
+  await sidebar(page).locator('[data-side-filter]').click()
+  await sidebar(page).locator('.scenario-list .item', { hasText: '打开场景并回放' }).click()
   await expect.poll(() => query(page).get('sc')).toBe('sc.open-and-play')
   await expect(chip(page)).toHaveClass(/\bon\b/)
+  await expect(chip(page).locator('[data-scene-name]')).toHaveText(/^▶ 打开场景并回放 · 开头$/)
   await expect(seg(page, 'interaction')).toHaveClass(/\bon\b/)
   await expect(activeTab(page, 0)).toHaveAttribute('data-view-tab', 'sequence')
   // 场景排布（LY-26）：上组时序图 输入输出 矩阵，下组图解 描述 核对
@@ -39,6 +42,7 @@ test('回放主路径：场景胶囊选场景 → ← → 逐步 → 切事实�
   await expect(position(page)).toHaveText(/^第 2 \//)
   await page.keyboard.press('ArrowLeft')
   await expect(position(page)).toHaveText(/^第 1 \//)
+  await expect(chip(page).locator('[data-scene-step]')).toHaveText('· 第 1 步')
   expect(query(page).get('step')).toBeTruthy()
   // 回放中单击「交互」无动作
   await seg(page, 'interaction').click()

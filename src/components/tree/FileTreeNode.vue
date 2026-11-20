@@ -1,5 +1,8 @@
 <script setup lang="ts">
-/** 文件树的一个目录及其内容（递归）；根目录不画自己那一行。只画，意图交给 FileTree。文件带行数、超长标红，目录带行数合计与超长数（G21） */
+/**
+ * 文件树的一个目录及其内容（递归）；根目录不画自己那一行。只画，意图交给 FileTree。文件带行数、超长标红，目录带行数合计与超长数（G21）。
+ * LY-32（ADR-0092）：行右侧写所属模块；单击 pick（选中所属模块）、双击或行尾「打开」pin（选中文件）。
+ */
 import { computed } from 'vue'
 import { isLong, type DirNode } from '@/model'
 import type { FileTreeContext } from './types'
@@ -14,8 +17,6 @@ const childDepth = computed(() => (isRoot.value ? 0 : props.depth + 1))
 const long = (f: string) => isLong(props.ctx.lines[f], props.ctx.maxLines)
 const dirs = computed(() => props.dir.dirs.filter(d => (!props.ctx.onlyUnowned || d.unowned > 0) && (!props.ctx.onlyLong || d.long > 0)))
 const files = computed(() => props.dir.files.filter(f => (!props.ctx.onlyUnowned || props.ctx.unowned.has(f)) && (!props.ctx.onlyLong || long(f))))
-/** 行数显示：千以上用 k */
-const fmt = (n: number) => (n >= 10000 ? `${Math.round(n / 1000)}k` : n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n))
 const base = (f: string) => f.slice(f.lastIndexOf('/') + 1)
 const pad = (d: number) => ({ paddingLeft: `${8 + d * 14}px` })
 </script>
@@ -27,15 +28,15 @@ const pad = (d: number) => ({ paddingLeft: `${8 + d * 14}px` })
       :data-dir="dir.path"
       :style="pad(depth)"
       :class="{ hit: ctx.hitDirs.has(dir.path), ignored: dir.ignored }"
-      :title="dir.ignored ? `${dir.path}：内部文件全部已忽略` : dir.path"
+      :title="dir.ignored ? `${dir.path}：内部文件全部已忽略` : `${dir.path} · ${dir.lines} 行`"
       @click="emit('toggle', dir.path)"
     >
       <span class="caret">{{ open ? '▾' : '▸' }}</span>
       <span class="name">{{ dir.name }}</span>
       <span class="count">{{ dir.count }}</span>
       <span v-if="dir.unowned" class="count warn" :title="`${dir.unowned} 个未归属文件`">!{{ dir.unowned }}</span>
-      <span v-if="dir.lines" class="lines" :title="`${dir.lines} 行`">{{ fmt(dir.lines) }}</span>
       <span v-if="dir.long" class="lines long" :title="`${dir.long} 个文件超过 ${ctx.maxLines} 行`">长{{ dir.long }}</span>
+      <span v-if="ctx.dirLabel(dir.path)" class="owner" data-dir-owner>{{ ctx.dirLabel(dir.path) }}</span>
     </div>
     <ul v-if="open" role="group">
       <FileTreeNode
@@ -55,6 +56,7 @@ const pad = (d: number) => ({ paddingLeft: `${8 + d * 14}px` })
           :style="pad(childDepth)"
           :class="{
             selected: ctx.selected === f,
+            picked: ctx.picked === f,
             hit: ctx.hits.has(f),
             unowned: ctx.unowned.has(f),
             conflict: ctx.conflicts.has(f),
@@ -68,7 +70,10 @@ const pad = (d: number) => ({ paddingLeft: `${8 + d * 14}px` })
           <span class="name">{{ base(f) }}</span>
           <span v-if="ctx.unowned.has(f)" class="tag warn">未归属</span>
           <span v-else-if="ctx.conflicts.has(f)" class="tag warn">冲突</span>
-          <span v-if="ctx.lines[f] !== undefined" class="lines" :class="{ long: long(f) }">{{ ctx.lines[f] }}</span>
+          <span v-if="ctx.lines[f] !== undefined && long(f)" class="lines long">{{ ctx.lines[f] }}</span>
+          <button class="open" data-file-open title="打开：选中这个文件（源码与文件面板）" @click.stop="emit('pin', f)">打开</button>
+          <span v-if="ctx.ownerLabel(f)" class="owner" data-file-owner :title="ctx.ownerLabel(f)">{{ ctx.ownerLabel(f) }}</span>
+          <span v-else-if="!ctx.unowned.has(f)" class="owner none">不属于任何模块</span>
         </div>
       </li>
     </ul>
@@ -91,6 +96,7 @@ const pad = (d: number) => ({ paddingLeft: `${8 + d * 14}px` })
         :style="pad(0)"
         :class="{
           selected: ctx.selected === f,
+          picked: ctx.picked === f,
           hit: ctx.hits.has(f),
           unowned: ctx.unowned.has(f),
           conflict: ctx.conflicts.has(f),
@@ -103,7 +109,10 @@ const pad = (d: number) => ({ paddingLeft: `${8 + d * 14}px` })
         <span class="name">{{ f }}</span>
         <span v-if="ctx.unowned.has(f)" class="tag warn">未归属</span>
         <span v-else-if="ctx.conflicts.has(f)" class="tag warn">冲突</span>
-        <span v-if="ctx.lines[f] !== undefined" class="lines" :class="{ long: long(f) }">{{ ctx.lines[f] }}</span>
+        <span v-if="ctx.lines[f] !== undefined && long(f)" class="lines long">{{ ctx.lines[f] }}</span>
+        <button class="open" data-file-open title="打开：选中这个文件（源码与文件面板）" @click.stop="emit('pin', f)">打开</button>
+        <span v-if="ctx.ownerLabel(f)" class="owner" data-file-owner :title="ctx.ownerLabel(f)">{{ ctx.ownerLabel(f) }}</span>
+        <span v-else-if="!ctx.unowned.has(f)" class="owner none">不属于任何模块</span>
       </div>
     </li>
   </template>
@@ -114,6 +123,11 @@ ul {
   list-style: none;
   margin: 0;
   padding: 0;
+}
+
+.row.file > .name {
+  flex-shrink: 0;
+  max-width: 64%;
 }
 
 .row {
@@ -139,6 +153,8 @@ ul {
 }
 
 .name {
+  flex: 0 1 auto;
+  min-width: 3em;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -191,6 +207,61 @@ ul {
 
 .file.hit {
   background: var(--accent-soft);
+}
+
+/* LY-32：行右侧的所属模块（选中模块的文件写成强调色）；文件名优先，模块名占剩下的宽度、放不下省略 */
+.owner {
+  flex: 1 1 0;
+  min-width: 2em;
+  text-align: right;
+  white-space: nowrap;
+  margin-left: auto;
+  padding-left: 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+.lines + .open + .owner,
+.lines + .owner {
+  margin-left: 0;
+}
+
+.owner.none {
+  color: var(--text-3);
+  opacity: 0.7;
+}
+
+.file.hit > .owner {
+  color: var(--accent);
+}
+
+/* Q9：行尾「打开」只在悬停时出现 */
+.open {
+  display: none;
+  flex: none;
+  margin-left: auto;
+  padding: 0 5px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  font-size: 11px;
+  color: var(--accent);
+}
+
+.row.file:hover > .open {
+  display: inline-block;
+}
+
+.row.file:hover > .open + .owner {
+  margin-left: 0;
+}
+
+/* Q9：单击过的文件——它的模块被选中，文件页保持它高亮 */
+.file.picked {
+  border-left-color: var(--accent);
+  font-weight: 600;
 }
 
 .file.selected {
