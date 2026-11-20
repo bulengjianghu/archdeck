@@ -16,7 +16,7 @@
  * 画布角另给「隐藏必留痕」（L45，第十五轮 G13）：关系类型筛选（隐藏 N 类关系）、「只看现状」（目标态 N 个模块已隐藏）两处计数，
  * 单击撤销对应开关（「代码事实已关」随事实叠加开关撤掉，三态取代，ADR-0083）；结构视角既有的只引类型 / 值使用 / 已解释三钮不变。
  * 悬停（V19，ADR-0083）：画布只读统一悬停 desk.hover（树、时序图、视图区、面板与画布自己都写它），经 targetsOf 换成本层的节点与边。
- * 节点右键：「在此设计」（F-10：以该模块为挂载点新建设计，只在当前版本、不能是层）。
+ * 节点右键：「在此设计」（F-10：以该模块为挂载点新建设计，只在当前版本、不能是层）、「据此起草分层」（1-5，ADR-0090；没分层、至少两个子模块）。画布角：子模块多于七个又没分层时「这一级还没分层 · 据此起草 ›」（L44 修订）。
  * 画什么由 Layout 的 canvasScene 算出（ADR-0013）；这里只把结果写入 Vue Flow、把交互转成操作、适应画布。
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -49,6 +49,7 @@ import Legend from './display/Legend.vue'
 import { depGloss, routeGloss, withGloss } from './display/gloss'
 import SketchMenu from './shared/SketchMenu.vue'
 import { canDesignAt, openNewDesign } from './edit/designHere'
+import { useRouter } from 'vue-router'
 import EditLayer from './edit/EditLayer.vue'
 import EditTools from './edit/EditTools.vue'
 import { previewRestratum } from '@/layout/canvas'
@@ -478,6 +479,30 @@ function onMenu(key: string) {
   const id = menu.value?.id
   menu.value = null
   if (key === 'design' && id) openNewDesign(id)
+  if (key === 'draft-strata' && id) void draft(id)
+}
+/**
+ * 1-5（ADR-0090 ST-13，线 A 的 desk.draftStrata）：画布节点右键「据此起草分层」与画布角「据此起草 ›」——当前版本、不在草图里、
+ * 没分层且至少两个子模块的模块可起草（同模块树）；建好设计后打开它的草图，对话里已预填。失败在画布角写一行原因
+ */
+const router = useRouter()
+const drafting = ref(false)
+const draftError = ref<string | null>(null)
+function canDraftAt(id: string): boolean {
+  const idx = desk.index.value
+  return !!idx && !desk.version && !desk.edit.active.value && !idx.strata.get(id)?.length && (idx.childrenOf.get(id)?.length ?? 0) >= 2
+}
+async function draft(id: string) {
+  if (drafting.value) return
+  drafting.value = true
+  draftError.value = null
+  try {
+    const r = await desk.draftStrata(id)
+    if (!r.ok) return void (draftError.value = r.error)
+    void router.push({ name: 'design', params: { project: desk.project!, design: r.design, revision: 'sketch' } })
+  } finally {
+    drafting.value = false
+  }
 }
 
 function onEdgeClick({ edge }: { edge: Edge<RouteEdgeData> }) {
@@ -820,7 +845,10 @@ const hiddenTargets = computed(() => {
     <!-- L48：画布右上角一列——图例在顶端，留痕与提示排在它下面，图例再长也不盖住它们；视图区收起时让出顶上的「视图 ›」胶囊（LY-12，--views-pill-h） -->
     <div class="top-right">
       <Legend />
-      <div v-if="foldHint || structureCorner || tierHints.length || layerNote || undrawn?.total || hiddenRelationTypes || hiddenTargets" class="corner">
+      <div
+        v-if="foldHint || structureCorner || tierHints.length || layerNote || undeclared || undrawn?.total || hiddenRelationTypes || hiddenTargets"
+        class="corner"
+      >
         <!-- L61（ADR-0086）：「+N 条未画」只计带内直连与两端折进同一个「+N」的线；根层的层内关系写在层带头「层内 N」，不计入 -->
         <div v-if="undrawn?.total" ref="undrawnBox" class="undrawn">
           <button
@@ -848,13 +876,18 @@ const hiddenTargets = computed(() => {
         <div v-if="layerNote" class="fold-hint" data-testid="layer-note">
           依赖深度<LayerStatus :status="layerNote.status" />本层按值依赖算出 {{ layerNote.count }} 个深度（L28）：是证据，不是分层（ADR-0052）
         </div>
-        <div
-          v-if="undeclared"
-          class="fold-hint"
-          data-testid="undeclared-strata"
-          title="子模块多于七个：能归纳出 2–5 个有原则的层就声明分层，归纳不出就记一条拆分信号（ST-1）"
-        >
-          本层未声明分层 · {{ undeclared }} 个模块
+        <!-- L44 修订（ADR-0090 1-5、ADR-0091）：子模块多于七个又没分层时，画布角「这一级还没分层 · 据此起草 ›」——新建草图写入草案、对话预填（desk.draftStrata） -->
+        <div v-if="undeclared" class="fold-hint draft-corner" data-testid="undeclared-strata" :data-count="undeclared">
+          <button
+            class="link"
+            data-testid="draft-corner"
+            :disabled="!!desk.version || drafting"
+            title="子模块多于七个：按依赖方向起草一份分层草案（新建一张草图），对话里预填一句请 AI 给每层写名字与判据（ST-1、1-5）"
+            @click="draft(desk.positioned.value!.view.parentId)"
+          >
+            这一级还没分层 · 据此起草 ›
+          </button>
+          <span v-if="draftError" class="draft-error" role="alert" data-testid="draft-error">{{ draftError }}</span>
         </div>
         <div v-if="foldHint" class="fold-hint" data-testid="fold-hint">{{ foldHint }} 个模块，考虑标出核心</div>
         <div v-for="h in tierHints" :key="h" class="fold-hint" data-testid="tier-hint">{{ h }}</div>
@@ -912,7 +945,10 @@ const hiddenTargets = computed(() => {
       v-if="menu"
       :x="menu.x"
       :y="menu.y"
-      :items="[{ key: 'design', label: '在此设计', disabled: !canDesignAt(desk, menu.id) }]"
+      :items="[
+        { key: 'design', label: '在此设计', disabled: !canDesignAt(desk, menu.id) },
+        { key: 'draft-strata', label: '据此起草分层', disabled: !canDraftAt(menu.id) },
+      ]"
       @choose="onMenu"
       @close="menu = null"
     />
@@ -1005,6 +1041,17 @@ const hiddenTargets = computed(() => {
   align-items: flex-end;
   gap: 6px;
   pointer-events: none;
+}
+
+.draft-corner {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.draft-error {
+  color: var(--danger, #b42318);
+  font-size: 11px;
 }
 
 .corner {
