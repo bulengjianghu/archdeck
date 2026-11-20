@@ -14,11 +14,14 @@ test('验收 6.44（LY-5，取代 6.42 第 1 条；V17 改写）：画布页头�
 }) => {
   await openDesk(page, '/p/media-web-player?level=kit')
   await expect(page.getByRole('banner', { name: '工具栏' })).toHaveCount(0)
+  // 对照结果（facts.contrast）到达的信号：主张态的对照入口写出「对照 · N 处」（裁决 39②）；到达前只写「对照」，所以先等它再取按钮名
+  await expect(head(page).locator('.seg.lens [data-lens="contrast"]')).toHaveText(/^对照 · \d+ 处$/)
   const names = await head(page)
     .getByRole('button')
     .evaluateAll(els => els.filter(e => !e.closest('.crumbs')).map(e => e.getAttribute('aria-label') ?? e.textContent!.trim()))
-  // V17（ADR-0083）：三态「线：主张 ｜ 对照 ｜ 事实」取代视角段（「对照 · N」的数字由 G 接）
-  expect(names).toEqual(['主张', '对照', '事实', '场景', '显示 ▾', '搜索模块', '更多', '视图区'])
+  // V17（ADR-0083）：三态「线：主张 ｜ 对照 · N 处 ｜ 事实」取代视角段
+  expect(names[1]).toMatch(/^对照 · \d+ 处$/)
+  expect([names[0], ...names.slice(2)]).toEqual(['主张', '事实', '场景', '显示 ▾', '搜索模块', '更多', '视图区'])
   await expect(head(page).locator('.crumbs')).toHaveText(/^根层\s*\/\s*播放器 Kit$/)
   for (const name of ['搜索模块', '更多', '视图区']) {
     const svg = head(page).getByRole('button', { name, exact: true }).locator('svg')
