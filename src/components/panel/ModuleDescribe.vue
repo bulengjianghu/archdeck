@@ -9,7 +9,7 @@ import { useDesk } from '@/state/inject'
 import { excludesOf, moduleName, summaryOf } from '@/model'
 import Markdown from './Markdown.vue'
 import AdrLink from './AdrLink.vue'
-import { guardHead, guardRowsOf, ordersOf, splitLayersOf, type SplitLayer } from './guards'
+import { guardHead, guardRowsOf, ordersOf, splitLayersOf, type SplitLayer } from '@/state/desk/browse/guards'
 import { askDialogue, flashBand, useSideJump } from './intents'
 
 const props = defineProps<{ id: string }>()

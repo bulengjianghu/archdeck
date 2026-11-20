@@ -3,8 +3,8 @@
  * 卡头「k 守住 · m 没有检查」（有违反时插入「v 被违反」）。PC-15：怎么分的层行。
  */
 import { describe, expect, it } from 'vitest'
-import { loadModel, type GovernanceReport } from '../../src/model'
-import { guardHead, guardRowsOf, invariantState, orderState, splitLayersOf } from '../../src/components/panel/guards'
+import { loadModel, moduleBrief, type GovernanceReport } from '../../src/model'
+import { guardHead, guardRowsOf, invariantState, orderState, splitLayersOf } from '../../src/state/desk/browse/guards'
 
 const { index } = loadModel([
   { path: 'system.yaml', text: 'system: { id: sys, name: 系统 }' },
@@ -75,5 +75,20 @@ describe('PC-15 怎么分', () => {
       ['上层', 'a', 1, '入口'],
       ['下层', 'b', 0, undefined],
     ])
+  })
+})
+
+describe('U20 进模块面板「生效的规则」（moduleBrief 透传 orders）', () => {
+  it('父模块的次序规则里压在本模块上的那几条随 rules.orders 给出，模块写成「ID（名称）」', () => {
+    const { index: idx } = loadModel([
+      { path: 'system.yaml', text: 'system: { id: sys, name: S }' },
+      {
+        path: 'm.yaml',
+        text: 'modules:\n  - id: app\n    name: App\n    responsibility: x\n    children:\n      - { id: app.ui, name: UI, responsibility: x }\n      - { id: app.cli, name: CLI, responsibility: x }\n',
+      },
+      { path: 'intent/strata.yaml', text: 'orders:\n  app:\n    - { id: ui-cli, text: 界面不依赖命令行, from: [app.ui], to: [app.cli] }\n' },
+    ])
+    const b = moduleBrief(idx, () => null, 'app.ui')!
+    expect(b.rules.orders).toEqual([{ rule: 'app/ui-cli', text: '界面不依赖命令行', module: 'app.ui（UI）', mustNotDependOn: ['app.cli（CLI）'] }])
   })
 })
