@@ -21,6 +21,7 @@ import {
   sketchOn,
   views,
   openChangesTab,
+  DESK_TWO_BANDS,
 } from './helpers'
 
 const PROJECT = modelDir('h5p-arch-desk')
@@ -91,13 +92,14 @@ test('用例 1、DL-20、LY-36：进入草图画布（挂在同步适配器，�
   }
 })
 
-// 第二十七轮 ADR-0090（线 A，Q16）：DeskState 撤分层、同步适配器收成 state.desk.sync，当前版本不再有多成员带；本用例的剧本（拖进「会话」带 / 假 agent 按 DeskState 两带改写）依赖旧结构，改写交线 B（拖动行，草图里的多成员层）与合并会话，先 fixme
-test.fixme('用例 2、5：合并一轮——改动晕与徽标、提议卡「按当前描述估」、撤回本轮复原、重做恢复；改动后页签各行，单击行居中、悬停行即统一悬停、撤回一项 ⌘Z 可反悔', async ({
+// 第二十七轮 Q16（线 B 改写）：当前版本里 DeskState 撤了分层；改在草图里给 DeskState 声明两条多成员带（DESK_TWO_BANDS），合并、新增、改 ID、删除都在这张草图上；
+// 新增与改 ID 的假 agent 剧本换成按新结构写的 desk-add（连同步适配器）、desk-rename（对话会话 → persist）
+test('用例 2、5：合并一轮——改动晕与徽标、提议卡「按当前描述估」、撤回本轮复原、重做恢复；改动后页签各行，单击行居中、悬停行即统一悬停、撤回一项 ⌘Z 可反悔', async ({
   page,
 }) => {
   // 四轮对话加一串页签操作：比单个用例的缺省 60s 长
   test.setTimeout(120_000)
-  const { restore } = await sketchOn(page, 'zz-e2e-w2-merge')
+  const { restore } = await sketchOn(page, 'zz-e2e-w2-merge', { strata: DESK_TWO_BANDS })
   try {
     const card = await round(page, '#merge 把 edit 与 browse 合并为编辑会话')
     await expect(graphNode(page, 'state.desk.session')).toBeVisible()
@@ -117,16 +119,16 @@ test.fixme('用例 2、5：合并一轮——改动晕与徽标、提议卡「�
     await expect(graphNode(page, 'state.desk.session')).toBeVisible()
 
     // 第二、三轮：新增运行派生、改 ID writer → persist；人再删一个（删除项）
-    await round(page, '#add 加一个运行派生')
-    await round(page, '#rename writer 改名')
-    await graphNode(page, 'state.desk.sync.source-sync').locator('.name').click({ button: 'right' })
+    await round(page, '#desk-add 加一个运行派生')
+    await round(page, '#desk-rename dialogue 改名')
+    await graphNode(page, 'state.desk.sync').locator('.name').click({ button: 'right' })
     await page.getByRole('menuitem', { name: '删除' }).click()
     // 有连带删除的关系时二次确认（X7e）
     await page
-      .getByRole('dialog', { name: /删除 state\.desk\.source-sync/ })
+      .getByRole('dialog', { name: /删除 state\.desk\.sync/ })
       .getByRole('button', { name: '删除' })
       .click()
-    await expect(graphNode(page, 'state.desk.sync.source-sync')).toHaveCount(0)
+    await expect(graphNode(page, 'state.desk.sync')).toHaveCount(0)
     const tab = await openChanges(page)
     // 合并、新增、改 ID、删除，加上分层一项（DL-86：改 ID 与删除也改了层的成员，与合并带来的同键并成一项）
     await expect(rows(page)).toHaveCount(5)
@@ -154,7 +156,7 @@ test.fixme('用例 2、5：合并一轮——改动晕与徽标、提议卡「�
     await expect(graphNode(page, 'state.desk.derived')).toHaveCount(1)
     // 页签的「撤回本轮」= 最近一轮（改 ID）——最近一步是人的删除与撤回，最近一轮的那一步不在栈顶，按快照恢复
     await tab.getByTestId('tab-withdraw-round').click()
-    await expect(graphNode(page, 'state.desk.sync.writer')).toBeVisible()
+    await expect(graphNode(page, 'state.desk.dialogue')).toBeVisible()
     await expect(graphNode(page, 'state.desk.persist')).toHaveCount(0)
   } finally {
     await restore()

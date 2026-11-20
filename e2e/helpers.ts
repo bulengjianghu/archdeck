@@ -1,6 +1,7 @@
 /** E2E 公共步骤：打开项目视图并等画布布局完成（布局在 Worker 中异步完成） */
 import { modelDir } from './modelRoot'
 import fs from 'node:fs'
+import { parse as parseYaml, stringify as stringifyYaml } from 'yaml'
 import path from 'node:path'
 import { expect, type Locator, type Page } from '@playwright/test'
 
@@ -288,7 +289,13 @@ const SELF_PROJECT = modelDir('h5p-arch-desk')
  * 清理：还在跑的一轮先停下，删目录（停止前子进程可能已说完、随后追加转录会把目录又建出来——等一下再删一次），
  * 删 `extra` 里的文件，撤销指纹与拦截记录里这个设计的痕迹。
  */
-export async function sketchOn(page: Page, design: string, opts: { mount?: string; extra?: readonly string[]; goal?: string; project?: string } = {}) {
+export { DESK_TWO_BANDS } from './deskBands'
+
+export async function sketchOn(
+  page: Page,
+  design: string,
+  opts: { mount?: string; extra?: readonly string[]; goal?: string; project?: string; strata?: Record<string, unknown[]> } = {},
+) {
   const { mount = 'state.desk', extra = [], goal = 'E2E', project = 'h5p-arch-desk' } = opts
   const root = project === 'h5p-arch-desk' ? SELF_PROJECT : modelDir(project)
   const dir = path.join(root, 'designs', design)
@@ -318,6 +325,13 @@ export async function sketchOn(page: Page, design: string, opts: { mount?: strin
   try {
     const r = await page.request.post(`./write/${project}/designs`, { data: { id: design, name: `E2E ${design}`, goal, mount } })
     expect(r.ok()).toBe(true)
+    // 夹具：在刚建出的草图文件里写进分层声明（服务端建设计时按当前版本播种草图，这里只加 strata 一段）
+    if (opts.strata) {
+      const file = path.join(dir, 'sketches', `${mount}.yaml`)
+      const doc = parseYaml(fs.readFileSync(file, 'utf8')) as { sketch: Record<string, unknown> }
+      doc.sketch.strata = opts.strata
+      fs.writeFileSync(file, stringifyYaml(doc))
+    }
     await openDesk(page, `/p/${project}/d/${design}/sketch`)
     // X56（ADR-0089）：草图 = 浏览的画布 + 编辑层
     await expect(page.locator('.canvas .edit-layer')).toBeAttached({ timeout: LOAD_BUDGET })

@@ -3,7 +3,7 @@
  * 根层按层汇总、呈现层按带汇总加本体行；从画布「+N 条未画」跳来是定位态。数字来自冻结快照（L54）。
  */
 import { expect, test, type Page } from '@playwright/test'
-import { openDesk, query, showView, views } from './helpers'
+import { DESK_TWO_BANDS, openDesk, query, showView, sketchOn, views } from './helpers'
 
 const matrix = (page: Page) => views(page).locator('[data-testid="matrix"]')
 const cell = (page: Page, row: string, col: string) => matrix(page).locator(`td[data-cell="${row}|${col}"]`)
@@ -60,13 +60,18 @@ test('MX-8、2-3d：根层按层汇总，单击层对层的格进地址栏（sel
   await expect(matrix(page).getByRole('button', { name: /展开存取件带/ })).toBeVisible()
 })
 
-// 第二十七轮 ADR-0090（线 A，Q16）：「+N 条未画」只计多成员带的带内直连（L61），当前版本不再有多成员带，DeskState 上不出现；定位态的入口改在草图里的多成员带上测，交线 B
-test.fixme('MX-9、1-7d：从画布「+N 条未画」单击跳来——矩阵标签打开，定位条与整行淡紫底加「▸」', async ({ page }) => {
+// 第二十七轮 Q16（线 B 改写）：「+N 条未画」只计多成员带的带内直连（L61），当前版本里 DeskState 撤了分层；改在草图里给 DeskState 声明两条多成员带（DESK_TWO_BANDS）
+test('MX-9、1-7d：从画布「+N 条未画」单击跳来——矩阵标签打开，定位条与整行淡紫底加「▸」', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
-  await openDesk(page, '/p/h5p-arch-desk?level=state.desk')
-  await page.locator('[data-testid="undrawn-pill"]').click()
-  await expect(matrix(page).locator('[data-testid="matrix-locate"]')).toBeVisible()
-  await expect(matrix(page).locator('tr[data-row="state.desk.browse"] th')).toHaveText(/^▸/)
+  const { restore } = await sketchOn(page, 'zz-e2e-b-mx9', { strata: DESK_TWO_BANDS })
+  try {
+    await page.locator('[data-testid="undrawn-pill"]').click()
+    await expect(matrix(page).locator('[data-testid="matrix-locate"]')).toBeVisible()
+    // 带内直连在「会话」带（浏览 ↔ 编辑中的草图）或「同步适配器」带里：定位到的那一行表头加「▸」
+    await expect(matrix(page).locator('tr[data-row] th').filter({ hasText: /^▸/ }).first()).toBeVisible()
+  } finally {
+    await restore()
+  }
 })
 
 test('审核 86 · I5：缺省宽度、对照态「下一处」——矩阵的格仍在，细节放到矩阵下方，标题写选中的那一束（带名 ⇒ 带名）', async ({ page }) => {

@@ -20,6 +20,7 @@ import {
   openSidebar,
   openSketchPanel,
   restoreOwned,
+  DESK_TWO_BANDS,
   sketchOn,
   switchVersion,
 } from './helpers'
@@ -282,10 +283,10 @@ async function save(page: Page) {
 }
 const NEW = 'state.desk.run-derive'
 
-// 第二十七轮 ADR-0090（线 A，Q16）：DeskState 撤分层、同步适配器收成 state.desk.sync，当前版本不再有多成员带；本用例的剧本（拖进「会话」带 / 假 agent 按 DeskState 两带改写）依赖旧结构，改写交线 B（拖动行，草图里的多成员层）与合并会话，先 fixme
-test.fixme('⑥ AI 用 setStratum 给新框指定层：落在那条带里，保存后草图文件写进层的成员，认可总览打开', async ({ page }) => {
+// 第二十七轮 Q16（线 B 改写）：当前版本里 DeskState 撤了分层；用例改在草图里给 DeskState 声明两条多成员带（DESK_TWO_BANDS：同步适配器 / 会话）
+test('⑥ AI 用 setStratum 给新框指定层：落在那条带里，保存后草图文件写进层的成员，认可总览打开', async ({ page }) => {
   test.setTimeout(90_000)
-  const { restore, dir } = await sketchOn(page, 'zz-e2e-h-stratum-ai', { goal: 'DL-44' })
+  const { restore, dir } = await sketchOn(page, 'zz-e2e-h-stratum-ai', { goal: 'DL-44', strata: DESK_TWO_BANDS })
   try {
     await round(page, '#stratum-add 加一个运行派生，放进会话层')
     await expect(graphNode(page, NEW)).toHaveCount(1)
@@ -299,10 +300,10 @@ test.fixme('⑥ AI 用 setStratum 给新框指定层：落在那条带里，保�
   }
 })
 
-// 第二十七轮 ADR-0090（线 A，Q16）：DeskState 撤分层、同步适配器收成 state.desk.sync，当前版本不再有多成员带；本用例的剧本（拖进「会话」带 / 假 agent 按 DeskState 两带改写）依赖旧结构，改写交线 B（拖动行，草图里的多成员层）与合并会话，先 fixme
-test.fixme('⑦ 没指定层：新框落在「未归层」带（带名「未归层」，不以它自己命名）；认可被拦并提示 → 面板选层后放行', async ({ page }) => {
+// 第二十七轮 Q16（线 B 改写）：当前版本里 DeskState 撤了分层；用例改在草图里给 DeskState 声明两条多成员带（DESK_TWO_BANDS：同步适配器 / 会话）
+test('⑦ 没指定层：新框落在「未归层」带（带名「未归层」，不以它自己命名）；认可被拦并提示 → 面板选层后放行', async ({ page }) => {
   test.setTimeout(90_000)
-  const { restore } = await sketchOn(page, 'zz-e2e-h-stratum-bare', { goal: 'DL-44' })
+  const { restore } = await sketchOn(page, 'zz-e2e-h-stratum-bare', { goal: 'DL-44', strata: DESK_TWO_BANDS })
   try {
     await round(page, '#stratum-bare 加一个运行派生')
     // X60、需求 1-1：合成的「未归层」带永远按多成员的带画、带名「未归层」；新框是带里的模块
@@ -328,10 +329,10 @@ test.fixme('⑦ 没指定层：新框落在「未归层」带（带名「未归�
   }
 })
 
-// 第二十七轮 ADR-0090（线 A，Q16）：DeskState 撤分层、同步适配器收成 state.desk.sync，当前版本不再有多成员带；本用例的剧本（拖进「会话」带 / 假 agent 按 DeskState 两带改写）依赖旧结构，改写交线 B（拖动行，草图里的多成员层）与合并会话，先 fixme
-test.fixme('⑦′ 从「未归层」带拖进某条带：一步归层，「未归层」带随之消失', async ({ page }) => {
+// 第二十七轮 Q16（线 B 改写）：当前版本里 DeskState 撤了分层；用例改在草图里给 DeskState 声明两条多成员带（DESK_TWO_BANDS：同步适配器 / 会话）
+test('⑦′ 从「未归层」带拖进某条带：一步归层，「未归层」带随之消失', async ({ page }) => {
   test.setTimeout(90_000)
-  const { restore } = await sketchOn(page, 'zz-e2e-h-stratum-drag', { goal: 'X60' })
+  const { restore } = await sketchOn(page, 'zz-e2e-h-stratum-drag', { goal: 'X60', strata: DESK_TWO_BANDS })
   try {
     await round(page, '#stratum-bare 加一个运行派生')
     await page.getByRole('button', { name: '适应' }).click()
