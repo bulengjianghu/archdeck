@@ -71,8 +71,8 @@ export ARCH_SOURCE_ROOT_H5P_ARCH_DESK=<这个 worktree 的 packages/h5p-arch-des
 门禁命令（进入包目录后，缺环境变量就是假红）：
 
 ```bash
-npm run test          # 全量单测：实测 ~27s（1287 通过 / 4 跳过）；vitest 自带并行，不分组、不改并发
-E2E_PORT=5671 npx playwright test --workers=4   # 全量 E2E：实测 ~1m50s（99 用例，fullyParallel）；worker 数固定 4，原因见下
+npm run test          # 全量单测：2172 通过 / 4 跳过（188 文件过 / 3 跳，第二十六轮收尾 b17f176b）；耗时以最近一次门禁为准；vitest 自带并行，不分组、不改并发
+E2E_PORT=5671 npx playwright test --workers=4   # 全量 E2E：179 用例（fullyParallel），第二十六轮实测 ~6.4m；用例数与耗时以最近一次门禁为准；worker 数固定 4，原因见下
 npm run type-check    # ~9s
 npm run lint          # ~8s
 npm run lint:model    # ~12s

@@ -24,7 +24,7 @@
 - 层与层之间的边按上面的规则算出，作为带间的聚合边。
 - 再对每个核心模块算一次跨层关系，端点落到对方层内的核心模块；对方不是核心模块时落到对方所在的层；两端都没落到核心模块的与层间边重复，不记录。结果放在 `coreEdges`，默认不画。
 
-**分级**（O8–O11，ADR-0027）：普通层次（`mode` 不是 `layered`）同样按 `role` 分三类——核心（`ViewNode.core`，大块）与普通作为 `module` 节点参与布局；普通模块超过 7 个（`FOLD_LIMIT`）且本层有核心模块时全部并入一个 `more:<父模块>` 占位节点（`role: more`，带 `hiddenCount` / `expanded`；与它们相连的边按 L5 聚合到占位上，两端都折叠的不画；`expandedBands` 以父模块 ID 记临时展开；`LevelView.fold` 记占位与成员，`alias` 记成员 → 占位，端点映射之后经 `viewNodeOf` 落到占位——场景落点、代码事实、演化、文件高亮共用）；没有核心模块时不折叠，给 `foldHint`（普通模块数）。共用件作 `shared` 节点、ID 列入 `LevelView.shelf`（父模块框底部一行，不参与 elk 布局）；一端是共用件的边（任一方向、任一类型，含边界边与参与者的边）列入 `shelfEdges`、不进 `edges`，非共用件节点带 `sharedCount`（「共用 ×N」，连到的共用件个数）。分层总览的 `shelfEdges` 由核心跨层边同一遍算出：端点落到共用件时代表为共用件，核心与共用件之间（跨层或同层）的进 `shelfEdges`，共用件与自己所在的带之间不画。`shelfOf(view)` 给出本层全部共用件节点（普通层次的 `shelf` 与各带的 `shelf`），场景投影（P18）与画布共用。
+**分级**（O8–O11，ADR-0027）：普通层次（`mode` 不是 `layered`）同样按 `role` 分三类——核心（`ViewNode.core`，大块）与普通作为 `module` 节点参与布局；普通模块超过 7 个（`FOLD_LIMIT`）且本层有核心模块时全部并入一个 `more:<父模块>` 占位节点（`role: more`，带 `hiddenCount` / `expanded`；与它们相连的边按 L5 聚合到占位上，两端都折叠的不画；`expandedBands` 以父模块 ID 记临时展开；`LevelView.fold` 记占位与成员，`alias` 记成员 → 占位，端点映射之后经 `viewNodeOf` 落到占位——场景落点、代码事实、演化、文件高亮共用）；没有核心模块时不折叠，给 `foldHint`（普通模块数）。共用件作 `shared` 节点、ID 列入 `LevelView.shelf`（父模块框底部一行，不参与行引擎布局）；一端是共用件的边（任一方向、任一类型，含边界边与参与者的边）列入 `shelfEdges`、不进 `edges`，非共用件节点带 `sharedCount`（连到的共用件个数；画布上的「共用 ×N」角标第二十六轮撤掉，数量在矩阵与面板，O10 修订）。分层总览的 `shelfEdges` 由核心跨层边同一遍算出：端点落到共用件时代表为共用件，核心与共用件之间（跨层或同层）的进 `shelfEdges`，共用件与自己所在的带之间不画。`shelfOf(view)` 给出本层全部共用件节点（普通层次的 `shelf` 与各带的 `shelf`），场景投影（P18）与画布共用。
 
 **参与者**（L6 / A2）：某一层出现与本层子树有关系的参与者（根层为全部有关系的参与者），参与者与本层子模块之间的关系按上面的规则投影成边（不受边界节点开关影响，受关系类型筛选）；分层总览中入口落在核心模块上时另记一条核心跨层边。
 
@@ -39,9 +39,11 @@
 
 复杂度：一次投影遍历一遍关系，`O(关系数 × 层深)`，千级模块为毫秒级。
 
-- **四类交互与边界**（ADR-0029、ADR-0030）：视图边按 (from, to, type) 分（L5），类型为四类交互（迁移期的未分类单成一类）；视图节点带边界角色 `rim`（`port` / `adapter`，L14），它们同核心常显、不折叠进「+N」；插座（L12）由画布场景按视图边的原始关系判定，端口记号（L13）的数据来自 `desk.facts.portMarks`，都不进 `LevelView`；组装叠加（O12）由架构治理的 `levelAssembly` 按 `mapEndpoint` 投影，与代码依赖叠加线同一路径。
+- **四类交互与边界**（ADR-0029、ADR-0030）：视图边按 (from, to, type) 分（L5），类型为四类交互（迁移期的未分类单成一类）；视图节点带边界角色 `rim`（`port` / `adapter`，L14），它们同核心常显、不折叠进「+N」；插座（L12）由画布场景按视图边的原始关系判定，不进 `LevelView`（节点端口记号第二十六轮撤掉，端口在面板与输入输出，L13 修订）；组装叠加（O12）由架构治理的 `levelAssembly` 按 `mapEndpoint` 投影，与代码依赖叠加线同一路径。
 
-**结构视角复用本节的层次投影**（ADR-0031）：模块依赖（K4）按 `mapEndpoint` 投影到本层，一对节点同方向一条束、束内为元素级边（L15、K14、L21；第七轮为按事实种类分边），一端是边界节点的束跨界折叠（L21③），展开被依赖方表面时束散开到元素（L20）；普通模块折叠时依赖边并到「+N」占位块，共用件的依赖折叠进使用者的「共用 ×N」角标，结构视角下按依赖计数（含只引类型），反向依赖、违规、在环中的照常画（O13）。依赖边的投影由架构治理的子模块「结构视图」（`levelDeps`，分层总览核心模块的跨层依赖 `chipDeps`）给出，不进 `LevelView`；结构边与交互边并集布局（§2），两个视角共用同一份布局与走线（V12、L15），UML 端点记号与指标角标由画布场景（`layout/canvas/structure.ts`）按 L16、L17 画。
+**框外芯片与「+N 条未画」**（第二十六轮，ADR-0086）：边界节点带层序方位 `side`（`above / same / below`，按**顶层的层**比：与当前框同在根的一个层为同层，R1）与入出、本体条数（`inbound / outbound / bodyIn / bodyOut`，L60），布局、矩阵与输入输出读同一份；`LevelView.undrawn` 按子模块对给出静息时没有线代表的本层关系（带内直连、两端都折进「+N」，L61）；草图里总是画出的被改动关系在 `editEdges`（X59），不进布局。
+
+**事实态复用本节的层次投影**（ADR-0031；第二十六轮三态，V17）：模块依赖（K4）按 `mapEndpoint` 投影到本层，一对节点同方向一条束、束内为元素级边（L15、K14、L21），一端是边界节点的束跨界折叠（L21③）；普通模块折叠时依赖边并到「+N」占位块，共用件的依赖按 O13 计，反向依赖、违规、在环中的照常画。依赖边的投影由架构治理的子模块「结构视图」（`levelDeps`，分层总览核心模块的跨层依赖 `chipDeps`）给出，不进 `LevelView`；**依赖线不进布局**，在排好的节点上另行走线（§2「依赖线」，L57；并集布局与画布上的表面展开第二十六轮作废），UML 端点记号由画布场景（`layout/canvas/structure.ts`）按 L16 画；对照态的线集合由 `layout/canvas/contrast.ts` 按一层的对照结果（K26）落成（V20–V22）。
 
 ## 2. Layout：画布排布
 
@@ -55,13 +57,13 @@
 | `graph` | 普通层次的行引擎（`rowLayout.ts`，L55、L56）：每行按 `perRow`（= bandColumns）换成若干排、每排居中，列宽取本层最宽的块。走线（Q2：依赖深度的行不是分类，同行、跨行都画模块对模块的线）——向下的边源底边出、目标顶边进；向上的边源顶边出、目标底边进；同一排的两端在同一侧（上方或下方空隙，取横段少的一侧）；跨多排的在源侧空隙横到一条竖巷（避开中间各排的节点与端口短桩），竖到目标侧空隙再横到目标。端口沿节点边按对端的横向位置排开。空隙里的横段按区间着色分轨，轨道次序服从通道布线的竖向约束（接上方的竖段与接下方的竖段同一 x 时前者的轨道在上）；空隙高度按轨道数撑开（最小 72）。最后整体再分一次轨（L32）、按实际文字放标签（L33）。布局后：父模块框包住内部节点（留 28）与内部走线（留 12），共用件架（`placeShelf`，`frame.ts`），边界角色压框线（`placeRims`，L14），框外芯片与参与者按方位摆（`placeOutside`，L58）；有 `tiers` 时在结果上算层带与环组框（L29，`tierGeometry`） |
 | 框外芯片 | L58（第二十六轮）：上层芯片一行在父模块框上方、同层一列在框右侧、下层一行在框下方（间隔 72），各按视图顺序；层序取投影给的 `ViewNode.side`（线 F，`above / same / below`，没有时按下层）；系统框包住父模块框与全部芯片并留 44。到芯片的线不参与布局，要画时由 `edgeRoute` 按需走线；内部节点那一端朝芯片方位（上层顶边、同层右边、下层底边），朝左 / 右时本排在那一侧还有兄弟就改走顶边（进）/ 底边（出），不横穿兄弟 |
 | 外部参与者 | A7（第二十六轮修订）：参与者与系统外一律在系统框左侧一列，按所连节点的纵向位置排序（`placeActors`）；参与者的线常显 |
-| 依赖线 | `routeOverlay(positioned, links)`（`overlay.ts`，C2、L57）：在固定的节点上走正交线——对端在下 / 上走底 / 顶边，同一排走侧边（中间隔着块或挨得太近时两端都走底边绕下方空隙）；通道由 `detour` 挑、整体 `allocateTracks` 分轨（框线与已有的线只占不动）、标签按 `OverlayLink.label`（实际文字尺寸，不给时按 ×N）避让；按节点表与线集合记忆。分层总览里带是容器，带的文字区是障碍。过渡期由布局同步把结果并进 `positioned.edges` / `coreEdges`（`withOverlay`），第二波线 G 改为画布场景按三态的线集合调用 |
+| 依赖线 | `routeOverlay(positioned, links)`（`overlay.ts`，C2、L57）：在固定的节点上走正交线——对端在下 / 上走底 / 顶边，同一排走侧边（中间隔着块或挨得太近时两端都走底边绕下方空隙）；通道由 `detour` 挑、整体 `allocateTracks` 分轨（框线与已有的线只占不动）、标签按 `OverlayLink.label`（实际文字尺寸，不给时按 ×N）避让；按节点表与线集合记忆。分层总览里带是容器，带的文字区是障碍。由画布场景按三态的线集合调用（事实态的依赖束、对照态的依赖差异线、草图总是画出的改动关系），过渡期的 `withOverlay` 已删除 |
 
 - 轨道分配（`outsideRoutes`，画布场景每次按当前画出来的框外边调用）：这一组一起走线，再由 `allocateTracks` 分轨——内部边与框线只占不动，挪动后不穿节点（L32）；`placeLabelBoxes` 按实际尺寸放标签（L33）；按布局与可见集记忆。
 - 框外元素的走线（`detour`）：出端口 → 短桩（14）→ 横到一条竖直通道 → 竖直 → 横到目标短桩（`ARRIVE` 38）→ 进入目标；通道取起终点、节点间空隙中线与外侧中三段都不穿节点、总长加拥挤代价最小的（`BusyLines`）；`clampStub` 不让短桩伸进对面的节点。
 - 缓存：`cacheKey` = 版本（`LAYOUT_VERSION`）+ 列数 + 模式 + 父模块 + 节点 ID + 交互边 ID 与条数 + 普通层次的 `tiers`；依赖线、表面展开、端口记号都不进键（ADR-0081）。上限 64 项。
 - 跳线（L11，`routing.ts` 的 `jumpsOf`）：画布场景对画出来的折线关系边求交叉，水平段跳过竖直段。
-- 文件分工（`src/layout/`）：`layout.ts` 入口与缓存（外部只经它引用）、`rows.ts` 行、`rowLayout.ts` 普通层次行引擎、`layered.ts` 分层总览、`overlay.ts` 依赖线另行走线、`frame.ts` 父模块框留白与共用件架、`routes.ts` 手工走线与方位（参与者、芯片、标签与线宽档）、`routing.ts` 跳线、走线、分轨与标签避让、`tiers.ts` 层带与环组框、`geometry.ts` 几何类型。elk 已退出（第二十六轮删 `graph.ts`）。几何检查器（`tests/layout/clarity/`）在三个项目所有层次上数五类问题，计数作回归（L30：主张、主张无代码事实、事实三组）。
+- 文件分工（`src/layout/`）：`layout.ts` 入口与缓存（外部只经它引用）、`rows.ts` 行、`rowLayout.ts` 普通层次行引擎、`layered.ts` 分层总览、`overlay.ts` 依赖线另行走线、`frame.ts` 父模块框留白与共用件架、`routes.ts` 手工走线与方位（参与者、芯片、标签与线宽档）、`routing.ts` 跳线、走线、分轨与标签避让、`tiers.ts` 层带与环组框、`geometry.ts` 几何类型。elk 已退出（第二十六轮删 `graph.ts`）。几何检查器（`tests/layout/clarity/`）在三个项目所有层次上数五类问题，计数作回归（L30：主张、主张无代码事实、事实、对照四组，L59）。
 - 布局同步（`state/sync/layout.ts`）用序号丢弃过期结果；依赖线变化只重走依赖线、不重排节点（见[视图状态与协调](./view-state.md)）。
 - **边界角色**：普通层次的 `port` / `adapter` 不进行，布局后压在父模块框的上边 / 左边（`placeRims`，L14），边按框外边按需走线；分层总览里 port 压在带的上边、adapter 在带内最左一列。端口记号与表面点阵随 1-7 撤掉，布局不再为它们留位（L11、L13 修订，L20a② 作废）。
 
@@ -86,6 +88,8 @@ interface LevelView {
   fold?: { id: string; members: string[]; expanded: boolean }  // 仅 graph：「+N」占位（O8）
   foldHint?: number          // 仅 graph：没有核心、普通超过 7 个时的提示数
   alias?: Record<string, string>  // 折叠成员 → 占位（viewNodeOf）
+  undrawn?: { from: string; to: string; relationIds: string[] }[]   // 「+N 条未画」（L61）
+  editEdges?: ViewEdge[]     // 草图里总是画出的被改动关系（X59），不进布局
 }
 
 interface ViewEdge {
@@ -119,6 +123,8 @@ hierarchyKey(index: ModelIndex, id: string): number[]   // 每级两项：[是�
 compareKeys(a: number[], b: number[]): number
 lowestCommonAncestor(index: ModelIndex, a: string, b: string): string   // 最近公共祖先：定位关系（N3）与场景所在层次（S9）共用
 edgeId(from: string, to: string, type: string): string
-layoutView(view: LevelView): Promise<PositionedView>
+layoutView(view: LevelView, opts?: LayoutOptions, tiers?: LayoutTiers | null): Promise<PositionedView>
+rowsFor(view: LevelView, tiers: LayoutTiers | null): LayoutRow[]            // 行（L55）
+routeOverlay(positioned: PositionedView, links: OverlayLink[]): Map<string, EdgeRoute>   // 依赖线另行走线（L57）
 contentBounds(pv: PositionedView): Box | null        // 画布适应时取内容外框
 ```
