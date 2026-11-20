@@ -282,7 +282,8 @@ async function save(page: Page) {
 }
 const NEW = 'state.desk.run-derive'
 
-test('⑥ AI 用 setStratum 给新框指定层：落在那条带里，保存后草图文件写进层的成员，认可总览打开', async ({ page }) => {
+// 第二十七轮 ADR-0090（线 A，Q16）：DeskState 撤分层、同步适配器收成 state.desk.sync，当前版本不再有多成员带；本用例的剧本（拖进「会话」带 / 假 agent 按 DeskState 两带改写）依赖旧结构，改写交线 B（拖动行，草图里的多成员层）与合并会话，先 fixme
+test.fixme('⑥ AI 用 setStratum 给新框指定层：落在那条带里，保存后草图文件写进层的成员，认可总览打开', async ({ page }) => {
   test.setTimeout(90_000)
   const { restore, dir } = await sketchOn(page, 'zz-e2e-h-stratum-ai', { goal: 'DL-44' })
   try {
@@ -298,7 +299,8 @@ test('⑥ AI 用 setStratum 给新框指定层：落在那条带里，保存后�
   }
 })
 
-test('⑦ 没指定层：新框落在「未归层」带（带名「未归层」，不以它自己命名）；认可被拦并提示 → 面板选层后放行', async ({ page }) => {
+// 第二十七轮 ADR-0090（线 A，Q16）：DeskState 撤分层、同步适配器收成 state.desk.sync，当前版本不再有多成员带；本用例的剧本（拖进「会话」带 / 假 agent 按 DeskState 两带改写）依赖旧结构，改写交线 B（拖动行，草图里的多成员层）与合并会话，先 fixme
+test.fixme('⑦ 没指定层：新框落在「未归层」带（带名「未归层」，不以它自己命名）；认可被拦并提示 → 面板选层后放行', async ({ page }) => {
   test.setTimeout(90_000)
   const { restore } = await sketchOn(page, 'zz-e2e-h-stratum-bare', { goal: 'DL-44' })
   try {
@@ -326,7 +328,8 @@ test('⑦ 没指定层：新框落在「未归层」带（带名「未归层」�
   }
 })
 
-test('⑦′ 从「未归层」带拖进某条带：一步归层，「未归层」带随之消失', async ({ page }) => {
+// 第二十七轮 ADR-0090（线 A，Q16）：DeskState 撤分层、同步适配器收成 state.desk.sync，当前版本不再有多成员带；本用例的剧本（拖进「会话」带 / 假 agent 按 DeskState 两带改写）依赖旧结构，改写交线 B（拖动行，草图里的多成员层）与合并会话，先 fixme
+test.fixme('⑦′ 从「未归层」带拖进某条带：一步归层，「未归层」带随之消失', async ({ page }) => {
   test.setTimeout(90_000)
   const { restore } = await sketchOn(page, 'zz-e2e-h-stratum-drag', { goal: 'X60' })
   try {
@@ -367,23 +370,23 @@ test('⑧ 主路径（原 SK-14–SK-19）：树上「在此设计」→ 新建�
     await expect(page).toHaveURL(/\/d\/zz-e2e-h-main\/sketch/)
     await canvasReady(page)
     // 合并：右键一个模块 → 选择框勾同层的另一个 → 名称与 ID
-    await graphNode(page, 'state.desk.layout-sync').locator('.name').click({ button: 'right' })
+    await graphNode(page, 'state.desk.sync.layout-sync').locator('.name').click({ button: 'right' })
     await page.getByRole('menuitem', { name: '合并为新模块…' }).click()
-    await page.getByTestId('edit-pick').locator('[data-option="state.desk.url-sync"]').check()
+    await page.getByTestId('edit-pick').locator('[data-option="state.desk.sync.url-sync"]').check()
     await page.getByTestId('edit-pick-ok').click()
     const parts = page.getByRole('dialog', { name: '合并为新模块' })
     await parts.locator('input').first().fill('视图同步')
     await parts.locator('input').nth(1).fill('view-sync')
     await parts.getByRole('button', { name: '合并' }).click()
     await expect(graphNode(page, 'state.desk.view-sync')).toHaveCount(1)
-    await expect(graphNode(page, 'state.desk.url-sync')).toHaveCount(0)
+    await expect(graphNode(page, 'state.desk.sync.url-sync')).toHaveCount(0)
     await saveButton(page).click()
     await expect(bar(page).locator('.dirty')).toHaveCount(0, { timeout: LOAD_BUDGET })
     const saved = sketchFile(box.dir, 'state.desk')
     expect(saved.mount).toBe('state.desk')
     expect(saved.layout).toBeUndefined()
     const merged = (saved.modules as { id: string; from?: string[] }[]).find(m => m.id === 'state.desk.view-sync')!
-    expect([...(merged.from ?? [])].sort()).toEqual(['state.desk.layout-sync', 'state.desk.url-sync'])
+    expect([...(merged.from ?? [])].sort()).toEqual(['state.desk.sync.layout-sync', 'state.desk.sync.url-sync'])
   } finally {
     box.restore()
   }

@@ -130,8 +130,11 @@ function depthLevel(p: Project): string {
   return ids.sort()[0]
 }
 
+// 第二十七轮 ADR-0090（层即模块）：DeskState 不再分层，声明了分层的非根层改用「状态」（成员 state.desk / state.transition / state.layout；
+// 根的子模块，画在根草图里）；DeskState 留作非根挂载点（自己的草图）的一层
 const LEVELS: Level[] = [
-  { name: 'DeskState（声明了分层、非根）', project: 'h5p-arch-desk', parent: () => 'state.desk', mount: () => 'state.desk' },
+  { name: '状态层（声明了分层、非根，画在根草图里）', project: 'h5p-arch-desk', parent: () => 'state', mount: () => ROOT_MOUNT },
+  { name: 'DeskState（非根、自己的草图）', project: 'h5p-arch-desk', parent: () => 'state.desk', mount: () => 'state.desk' },
   { name: '根层', project: 'h5p-arch-desk', parent: idx => idx.rootId, mount: () => ROOT_MOUNT },
   { name: '呈现层（根的子模块，画在根草图里）', project: 'h5p-arch-desk', parent: () => 'present', mount: () => ROOT_MOUNT },
   { name: 'h5player 依赖深度的层', project: 'h5player', parent: () => '', mount: () => '' },
@@ -142,7 +145,9 @@ const LEVELS: Level[] = [
  * 画布索引口径必须为空——1-1 验收。列出的项也要真的不一致（防止清单过期）。
  */
 const KNOWN: Readonly<Record<string, readonly Aspect[]>> = {
-  'design:DeskState（声明了分层、非根）': ['nodes', 'boxes', 'edges', 'chips', 'budget', 'frames'],
+  // 第二十七轮：状态层换进来时实测的差异（设计索引口径，另多 rows：带里的核心模块是孙模块，D2）
+  'design:状态层（声明了分层、非根，画在根草图里）': ['nodes', 'boxes', 'rows', 'edges', 'chips', 'budget', 'frames'],
+  'design:DeskState（非根、自己的草图）': ['nodes', 'boxes', 'edges', 'chips', 'budget', 'frames'],
   'design:根层': ['nodes', 'boxes', 'edges', 'chips', 'budget', 'frames'],
   'design:呈现层（根的子模块，画在根草图里）': ['nodes', 'boxes', 'edges', 'chips', 'budget', 'undrawn', 'frames'],
 }
@@ -178,7 +183,7 @@ beforeAll(async () => {
 }, 120_000)
 
 describe('两边一致：浏览当前版本 = 草图里刚复制出的设计（1-1、A1）', () => {
-  it('h5player 有可用的依赖深度层，DeskState 浏览侧确是声明了分层的非根层', () => {
+  it('h5player 有可用的依赖深度层，状态层（第二十七轮前为 DeskState）浏览侧确是声明了分层的非根层', () => {
     const p = projects.get('h5player')!
     expect(p.report).toBeTruthy()
     expect(depthLevel(p)).toBeTruthy()
@@ -245,7 +250,8 @@ describe('sketchTiers（C1「草图的行」，Q3）', () => {
   it('没有代码事实 → null（一行）；分层总览 → null（行按声明）；父模块在当前版本里没有 → 空分层（全部进「未归层」）', () => {
     const p = projects.get('h5p-arch-desk')!
     const cur = p.index
-    const layered = projectLevel(cur, 'state.desk')
+    // 第二十七轮 ADR-0090：DeskState 不再分层，分层总览改用「状态」
+    const layered = projectLevel(cur, 'state')
     expect(sketchTiers(cur, p.report, layered)).toBeNull()
     const plain = projectLevel(projects.get('h5player')!.index, depthLevel(projects.get('h5player')!))
     expect(sketchTiers(cur, null, plain)).toBeNull()

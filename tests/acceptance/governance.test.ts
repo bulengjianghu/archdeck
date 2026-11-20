@@ -37,15 +37,16 @@ const svc = () => createService({ root: ROOT, client: 'mcp', env: ENV })
 
 describe('§6.10 架构治理验收', () => {
   it('1. locate：归属、各级职责、可依赖的层', () => {
-    const r = svc().locate('src/model/load.ts')
+    // 第二十七轮 ADR-0090：模型层下不再分层，改看接入层的存取件（根与接入层两级都声明了分层）
+    const r = svc().locate('vite/readModelDir.ts')
     expect(r.kind).toBe('file')
     if (r.kind !== 'file') return
-    expect(r.owners).toEqual(['model.pipeline.loader'])
+    expect(r.owners).toEqual(['access.store.reader'])
     // ADR-0052：层不占级——路径只有模块；所在各级的层按全局键（根的层即模块 ID）
-    expect(r.module!.path.map(p => p.id)).toEqual(['model', 'model.pipeline', 'model.pipeline.loader'])
+    expect(r.module!.path.map(p => p.id)).toEqual(['access', 'access.store', 'access.store.reader'])
     expect(r.module!.rules.layers).toEqual([
-      { layer: 'model（模型层）', mayDependOn: [] },
-      { layer: 'model/description（描述）', mayDependOn: ['model/contract（契约）'] },
+      { layer: 'access（接入层）', mayDependOn: ['model（模型层）'] },
+      { layer: 'access/store（存取件）', mayDependOn: [] },
     ])
   })
 
@@ -114,7 +115,11 @@ describe('§6.10 架构治理验收', () => {
     // 本项目的描述已无未描述依赖：去掉「呈现层 → 契约」这条关系（moduleName 等，U10），造出跨层的未描述依赖
     const p = readProject(FROZEN_MODEL_ROOT, SELF, ROOT)!
     const dropped = 'rel.ad.present-names'
-    const files = p.files.map(f => ({ ...f, text: f.text.replace(new RegExp(`^.*id: ${dropped},.*\\n`, 'm'), '') }))
+    // 冻结快照 2026-11-20 起骨架里的关系是多行写法（- id: … 换行 from / to / type），两种写法都去掉
+    const files = p.files.map(f => ({
+      ...f,
+      text: f.text.replace(new RegExp(`^.*id: ${dropped},.*\\n`, 'm'), '').replace(new RegExp(`^( *)- id: ${dropped}\\n(?:\\1  \\S.*\\n)*`, 'm'), ''),
+    }))
     expect(files.some((f, i) => f.text !== p.files[i].text)).toBe(true)
     const desk = createDeskState(async () => ({ ...p, files }), { project: 'h5p-arch-desk', source })
     desk.attachRouter(router)

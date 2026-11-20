@@ -21,8 +21,9 @@ describe('L57、C2（ADR-0081；ADR-0087 起由画布场景另行走线）：依
 describe('审核 Codex（第二十六轮实现审核）：缓存键含带成员、核心跨层线端点与边界角色的朝向，改了必重排', () => {
   const { index } = loadProject('h5p-arch-desk')
 
-  it('分层总览：改一个带的成员、改一条核心跨层线的端点、改边界角色的 side，缓存键都变', () => {
-    const v = projectLevel(index, 'state.desk')
+  // 第二十七轮 ADR-0090：DeskState 不再分层，改用声明了分层的「状态」（state.desk 带里有核心模块「浏览」「编辑」）
+  it('分层总览（状态）：改一个带的成员、改一条核心跨层线的端点、改边界角色的 side，缓存键都变', () => {
+    const v = projectLevel(index, 'state')
     expect(v.mode).toBe('layered')
     const key = cacheKey(v, {}, null)
     const [b0, ...rest] = v.bands!

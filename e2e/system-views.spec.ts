@@ -276,7 +276,7 @@ test('LY-13、LY-14：图解只放讲解；主语没有讲解时给空态——�
   await expect(views(page).locator('.explainer iframe')).toBeVisible()
   await expect(views(page).locator('[data-sec="understand"]')).toHaveCount(0)
   // Layout 没有图解：空态，链到所属的有图解模块，单击「到描述看事实 ›」换到描述
-  await openDesk(page, '/p/h5p-arch-desk?level=state.desk&sel=m:state.desk.writer')
+  await openDesk(page, '/p/h5p-arch-desk?level=state.desk.sync&sel=m:state.desk.sync.writer')
   const empty = views(page).getByTestId('explainer-empty')
   await expect(empty).toContainText('没有图解')
   await expect(empty.getByTestId('explainer-link').first()).toBeVisible()

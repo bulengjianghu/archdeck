@@ -106,14 +106,20 @@ describe('K25 端口次序', () => {
     expect(portOrder(index, 'nope', null)).toEqual([])
   })
 
-  it('冻结的架构台：DeskState 的端口组按会话带（浏览、编辑）再本体，带序来自分层声明；有代码事实时含入口导出', () => {
+  // 第二十七轮 ADR-0090：DeskState 不再分层，带序改看视图状态层（state，声明分层的非根层次）；DeskState 退为没分带的层次，验声明顺序与本体
+  it('冻结的架构台：视图状态层的端口组按层序（DeskState、状态规则、Layout），带序来自分层声明；DeskState 没分带，按声明顺序再本体；有代码事实时含入口导出', () => {
     const f = frozenSelf()
     const src = { entryOf: f.entryOf, own: f.own }
+    const layered = portOrder(f.index, 'state', surfaceOf(f.index, src, 'state', f.report), f.own)
+    expect(layered.map(g => g.child)).toEqual(['state.desk', 'state.transition', 'state.layout'])
+    expect(layered[0].ports.map(p => p.name)).toContain('DeskState 操作')
     const s = surfaceOf(f.index, src, 'state.desk', f.report)
     const gs = portOrder(f.index, 'state.desk', s, f.own)
     expect(names(gs)).toEqual([
-      ['state.desk.browse', ['DeskState 操作']],
-      ['state.desk.edit', ['编辑操作（desk.edit）']],
+      ['state.desk.sync', ['createLayoutSync', 'createRouterSync', 'createSourceSync', 'desk.write', 'fetchAndLoad']],
+      ['state.desk.browse', ['DeskState 操作', 'desk.evolution', 'desk.facts', 'desk.files', 'desk.legend', 'desk.review', 'desk.run', 'desk.versions', 'placeCursor']],
+      ['state.desk.dialogue', ['anchorOf', 'desk.dialogue', 'httpAgentTransport', 'isUnreachable', 'turnsOf']],
+      ['state.desk.edit', ['编辑操作（desk.edit）', 'createDerive', 'createSaveSync']],
       [null, ['createDeskState']],
     ])
     // 不给文件归属时，没有匹配接口的导出元素归本体（L20b 只剩接口 owner 一条依据）

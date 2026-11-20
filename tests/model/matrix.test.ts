@@ -96,12 +96,12 @@ describe('MX-2 矩阵条数与画布聚合数一致（冻结快照）', () => {
     expect([...m.in.values()].reduce((s, n) => s + n, 0)).toBe(m.total)
   })
 
-  it('DeskState：呈现层 → 浏览 是 63 条（画布上那一束）；「浏览」行出 33（原型 6 号）', () => {
+  it('DeskState：呈现层 → 浏览 是 64 条（画布上那一束）；「浏览」行出 38（原型 6 号）', () => {
     const view = projectLevel(index, 'state.desk')
     const m = matrixProjection(index, view, 'claim', 'auto', null, report)
-    expect(cell(m, 'boundary:present', 'state.desk.browse')?.count).toBe(63)
-    expect(m.out.get('boundary:present')).toBe(81)
-    expect(m.out.get('state.desk.browse')).toBe(33)
+    expect(cell(m, 'boundary:present', 'state.desk.browse')?.count).toBe(64)
+    expect(m.out.get('boundary:present')).toBe(85)
+    expect(m.out.get('state.desk.browse')).toBe(38)
   })
 
   it('1-7b 本体：下钻后子模块加本体合计 = 根层那一格（每一层次、每一个框外列都成立）', () => {
@@ -137,16 +137,17 @@ describe('MX-1、MX-8 行列与汇总粒度（冻结快照）', () => {
     expect(m.rows.find(r => r.id === 'present')?.select).toEqual({ kind: 'stratum', id: 'present' })
   })
 
-  it('呈现层有折叠的带 → 按带汇总，可展开某条带、可切到模块粒度；框外按上 / 同 / 下排在本层之后', () => {
-    const view = projectLevel(index, 'present')
+  // 第二十七轮 ADR-0090：呈现层不再分层，改用接入层（声明分层的非根层，「存取件」带折了 6 个模块）
+  it('接入层有折叠的带 → 按带汇总，可展开某条带、可切到模块粒度；框外按上 / 同 / 下排在本层之后', () => {
+    const view = projectLevel(index, 'access')
     expect(view.bands!.some(b => b.hiddenCount > 0)).toBe(true)
     const m = matrixProjection(index, view, 'claim', 'auto', null, report)
     expect(m.summary).toBe('band')
     expect(m.canModule).toBe(true)
     const frame = m.rows.filter(r => r.side === 'frame')
     expect(frame.every(r => r.kind === 'band')).toBe(true)
-    expect(frame.map(r => r.label)).toEqual(view.bands!.map(b => index.strata.get('present')!.find(s => s.id === b.stratum.split('/')[1])!.name))
-    const block = m.expandable.find(e => e.label === '区块')!
+    expect(frame.map(r => r.label)).toEqual(view.bands!.map(b => index.strata.get('access')!.find(s => s.id === b.stratum.split('/')[1])!.name))
+    const block = m.expandable.find(e => e.label === '存取件')!
     expect(block.count).toBeGreaterThan(1)
     const opened = matrixProjection(index, view, 'claim', 'auto', null, report, null, { expand: [block.id] })
     expect(opened.rows.filter(r => r.block === `band:${block.id}`).length).toBe(block.count)
@@ -159,16 +160,18 @@ describe('MX-1、MX-8 行列与汇总粒度（冻结快照）', () => {
     expect(ids.indexOf('frame')).toBeLessThan(ids.indexOf('down'))
   })
 
-  it('DeskState 没有折叠的带 → 模块粒度（原型 6 号）；行按带序与声明顺序，上层在最前，分块按带', () => {
+  // 第二十七轮 ADR-0090：DeskState 不再分层（没有带），行按子模块的声明顺序，本层只有一块
+  it('DeskState 没有折叠的带 → 模块粒度（原型 6 号）；行按声明顺序，上层在最前，不分层时只有一块', () => {
     const view = projectLevel(index, 'state.desk')
     const m = matrixProjection(index, view, 'claim', 'auto', null, report)
     expect(m.summary).toBe('module')
     expect(m.rows[0]).toMatchObject({ id: 'boundary:present', side: 'up', note: '上' })
     const frame = m.rows.filter(r => r.side === 'frame').map(r => r.id)
-    const declared = index.strata.get('state.desk')!.flatMap(s => s.members)
+    const declared = index.childrenOf.get('state.desk')!
+    expect(index.strata.get('state.desk')).toBeUndefined()
     expect(frame).toEqual(declared)
     const blocks = [...new Set(m.rows.filter(r => r.side === 'frame').map(r => r.block))]
-    expect(blocks).toHaveLength(index.strata.get('state.desk')!.length)
+    expect(blocks).toHaveLength(1)
   })
 
   it('MX-7 短名：去掉兄弟共有的后缀后取两字，撞名取首尾；拉丁取三个字母', () => {
@@ -419,6 +422,7 @@ describe('复核：与 F 的边界节点字段对账（side、bodyIn / bodyOut�
   const { index, report } = frozenDesk()
   const levels = [index.rootId, ...[...index.childrenOf.keys()].filter(id => id !== index.rootId && (index.childrenOf.get(id)?.length ?? 0) > 0)]
 
+  // 第二十七轮 ADR-0090：根层 state ∥ access 同序并列——chipSide 改按 order 比（线 A），与 boundarySide 同口径
   it('每一层的每个框外节点：节点上的 side 与矩阵的兜底口径（R1，顶层的层）逐个相同', () => {
     let n = 0
     for (const level of levels) {
@@ -451,7 +455,7 @@ describe('审核 86 · S1：矩阵发出的悬停 / 选中对象画布接得上�
   const { index, report } = frozenDesk()
   it.each([
     ['根层（层对层）', index.rootId, 'auto'],
-    ['呈现层（带对带）', 'present', 'auto'],
+    ['接入层（带对带；第二十七轮 ADR-0090 呈现层不再分层）', 'access', 'auto'],
     ['呈现层（模块粒度，含折进「+N」的模块）', 'present', 'module'],
     ['DeskState（模块对模块）', 'state.desk', 'auto'],
   ] as const)('%s：每一格的 b: 两端是本层视图节点、alias 的键或本体 body:<父>；e: 是画布上存在的边', (_n, level, grain) => {

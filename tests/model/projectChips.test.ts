@@ -27,7 +27,7 @@ const restInput = (positioned: PositionedView): CanvasInput => ({
 const chips = (parent: string) => new Map(projectLevel(index, parent).nodes.filter(n => n.role === 'boundary').map(n => [n.moduleId, n] as [string, ViewNode]))
 
 describe('L58 / R1：边界芯片按顶层的层比', () => {
-  it('DeskState：呈现层在上，状态规则、Layout 同层，接入层、模型层在下（原型 1 号）', () => {
+  it('DeskState：呈现层在上，状态规则、Layout 与并列的接入层同层，模型层在下（原型 1 号）', () => {
     const c = chips('state.desk')
     const side = (id: string) => c.get(id)?.side
     expect(side('present')).toBe('above')
@@ -36,7 +36,8 @@ describe('L58 / R1：边界芯片按顶层的层比', () => {
     for (const id of same) expect(index.pathOf.get(id)![1]).not.toBe('present')
     expect(side('state.transition')).toBe('same')
     expect(side('state.layout')).toBe('same')
-    expect(side('access')).toBe('below')
+    // 第二十七轮 ST-9：接入层与视图状态层并列（order 相同），框外芯片算同层（chipSide 按 order 比，与矩阵同口径）
+    expect(side('access')).toBe('same')
     expect(side('model')).toBe('below')
   })
   it('同一顶层的层里不同带的邻居仍算同层；参与者不带 side', () => {
@@ -47,24 +48,24 @@ describe('L58 / R1：边界芯片按顶层的层比', () => {
 })
 
 describe('L60 / 1-7b：芯片量感与本体', () => {
-  it('呈现层 → 模型层：根层合计 = 子模块 + 本体（A9；冻结描述里是 6 = 5 + 1，原型示意数据是 8 = 6 + 2）', () => {
+  it('呈现层 → 模型层：根层合计 = 子模块 + 本体（A9；冻结描述里是 7 = 6 + 1，原型示意数据是 8 = 6 + 2）', () => {
     const root = projectLevel(index, index.rootId)
     const rootEdges = root.edges.filter(e => e.from === 'present' && e.to === 'model')
     const rootCount = rootEdges.reduce((s, e) => s + e.relationIds.length, 0)
     const m = chips('present').get('model')!
     expect((m.outbound ?? 0) + (m.bodyOut ?? 0)).toBe(rootCount)
-    expect(rootCount).toBe(6)
-    expect(m.outbound).toBe(5)
+    expect(rootCount).toBe(7)
+    expect(m.outbound).toBe(6)
     expect(m.bodyOut).toBe(1)
     expect(m.side).toBe('below')
   })
-  it('DeskState 芯片量感与原型 1 号一致：呈现层入 81，状态规则、Layout 出 9，接入层出 1，模型层出 35（另本体出 2）', () => {
+  it('DeskState 芯片量感（原型 1 号的读法，2026-11-20 快照的数）：呈现层入 84，状态规则出 12、Layout 出 8，接入层出 1，模型层出 37（另本体出 2）', () => {
     const c = chips('state.desk')
-    expect(c.get('present')!.inbound).toBe(81)
-    expect(c.get('state.transition')!.outbound).toBe(9)
-    expect(c.get('state.layout')!.outbound).toBe(9)
+    expect(c.get('present')!.inbound).toBe(84)
+    expect(c.get('state.transition')!.outbound).toBe(12)
+    expect(c.get('state.layout')!.outbound).toBe(8)
     expect(c.get('access')!.outbound).toBe(1)
-    expect(c.get('model')!.outbound).toBe(35)
+    expect(c.get('model')!.outbound).toBe(37)
     expect(c.get('model')!.bodyOut).toBe(2)
   })
   it('入 · 出以当前框为准：与画出的边界边条数一致（不含本体）', () => {
@@ -79,17 +80,12 @@ describe('L60 / 1-7b：芯片量感与本体', () => {
 })
 
 describe('L61「+N 条未画」与 L62「层内 N」', () => {
-  it('DeskState：只计多成员带的带内直连——4 条（原型 1 号：浏览 → 编辑中的草图 2、编辑中的草图 → 浏览 1、模型源同步 → 源码同步 1）', () => {
-    const v = projectLevel(index, 'state.desk')
-    const u = (v.undrawn ?? []).map(p => [p.from, p.to, p.relationIds.length])
-    expect(u).toEqual(
-      expect.arrayContaining([
-        ['state.desk.browse', 'state.desk.edit', 2],
-        ['state.desk.edit', 'state.desk.browse', 1],
-        ['state.desk.loading', 'state.desk.source-sync', 1],
-      ]),
-    )
-    expect(u.reduce((n, p) => n + (p[2] as number), 0)).toBe(4)
+  // 第二十七轮 ADR-0090：快照里已没有多成员带（DeskState 不再分层），改看接入层——同序并列的单成员层不是多成员带，层间直连照画、不计入「+N」
+  it('接入层：只有多成员带的带内直连才计入「+N」——同序并列的单成员层之间照画（ModelSource 插件 → agent 接口 2 条），不计', () => {
+    const v = projectLevel(index, 'access')
+    expect(v.undrawn).toBeUndefined()
+    const drawn = v.edges.filter(e => e.from === 'access.model-source' && e.to === 'access.agent').reduce((n, e) => n + e.relationIds.length, 0)
+    expect(drawn).toBe(2)
   })
   it('根层：层内关系不计入「+N」，没有真正省掉的线；带头「层内 N」等于矩阵按层汇总的对角（同一个 matrixProjection，Codex 第 8 条）', async () => {
     const v = projectLevel(index, index.rootId)

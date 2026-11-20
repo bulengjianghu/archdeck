@@ -16,8 +16,8 @@ const OWNED = path.join(MODEL, 'governance/owned.json')
 const REVIEWED = path.join(MODEL, 'reviewed.yaml')
 /** 每次确认写入追加一行拦截记录（Z6），一并恢复 */
 const LEDGER = path.join(MODEL, 'governance/ledger.jsonl')
-/** 第二级、非核心的模块：不在自举样本（核心模块）里，确认后文件应多一条 */
-const MODULE = 'access.writer'
+/** 非核心的模块：不在自举样本（核心模块）里，确认后文件应多一条（第二十七轮改名为 access.store.writer） */
+const MODULE = 'access.store.writer'
 const OLD_LINE = '只收同源的 JSON POST。'
 const NEW_LINE = '只收同源的 JSON POST（E2E 临时改的一行）。'
 
@@ -28,7 +28,7 @@ test('确认 → 改职责一行 → 需复核（差异只有那一行）→ 复
   const ledger0 = fs.existsSync(LEDGER) ? fs.readFileSync(LEDGER, 'utf8') : null
   expect(layers0).toContain(OLD_LINE)
   const count = () => (fs.readFileSync(REVIEWED, 'utf8').match(/^ {2}- module: /gm) ?? []).length
-  const entry = () => /module: access\.writer\n\s+at: [^\n]+\n\s+hash: (\S+)/.exec(fs.readFileSync(REVIEWED, 'utf8'))?.[1]
+  const entry = () => /module: access\.store\.writer\n\s+at: [^\n]+\n\s+hash: (\S+)/.exec(fs.readFileSync(REVIEWED, 'utf8'))?.[1]
   try {
     await openDesk(page, `/p/h5p-arch-desk?sel=m:${MODULE}`)
     await openSidebar(page)

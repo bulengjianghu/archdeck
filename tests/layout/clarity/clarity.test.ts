@@ -173,7 +173,7 @@ describe('L30 几何检查器', () => {
  * 上升就是布局代码的回退，拦下；下降时把上限改成新的数（`CLARITY_REPORT=1 npx vitest run tests/layout/clarity/report.test.ts` 打印，
  * `CLARITY_REPORT=levels` 逐层、`CLARITY_LEVEL=<项目>:<层次>` 逐条）。
  * 当前描述（model/）的计数不在这里管：它记在各项目的治理基线里，lint:model 比基线变差报提醒，人 `arch baseline` 推进（L53）。
- * 上限录于快照 2026-11-17（h5p-arch-desk 为 a40e35d2 的描述、b9d6a040 的代码；h5player、media-web-player 为描述各自 source.commit 的代码）。
+ * 上限录于快照 2026-11-17（h5p-arch-desk 第二十七轮线 A 换快照 2026-11-20 后重录一次：410b803d 的描述与代码；h5player、media-web-player 为描述各自 source.commit 的代码）。
  * 第二十六轮（ADR-0081）按新引擎全部重定：浏览与草图共用一个引擎（行 = 声明的层或依赖深度，带内次序 = 声明顺序），依赖线不进布局、另行走线（routeOverlay）。
  * 新旧数与口径变化见 plans/arch-desk-round26/51-A-layout-report.md；第一轮至第二十五轮的上调与裁决记录见这个文件的 git 历史与 ADR-0039、0040、0046、0077。
  * CLAIM：主张态的常显线（分层总览含逐个聚焦核心模块；普通层次为内部交互与参与者的线，另加逐个框外芯片聚焦时它的线，L58）；
@@ -185,17 +185,17 @@ describe('L30 几何检查器', () => {
 // 第二十六轮实现审核（线 A，86 / 85）：名字定宽、端口 16、根层聚合线在带右端、线不压框标题（框标题新算作障碍）、一跳线进芯片朝框的一侧后再重定；
 // 本轮基点 → 现在见 51-A-layout-report.md「实现审核」
 const CLAIM: Record<(typeof PROJECTS)[number], Counts> = {
-  'h5p-arch-desk': { overlap: 48, arrows: 0, crossNode: 36, labels: 11, hug: 22, onFrame: 0 },
+  'h5p-arch-desk': { overlap: 70, arrows: 0, crossNode: 58, labels: 21, hug: 7, onFrame: 0 },
   h5player: { overlap: 102, arrows: 1, crossNode: 16, labels: 42, hug: 21, onFrame: 0 },
   'media-web-player': { overlap: 73, arrows: 1, crossNode: 39, labels: 19, hug: 12, onFrame: 0 },
 }
 const CLAIM_BARE: Record<(typeof PROJECTS)[number], Counts> = {
-  'h5p-arch-desk': { overlap: 47, arrows: 0, crossNode: 36, labels: 13, hug: 25, onFrame: 0 },
+  'h5p-arch-desk': { overlap: 63, arrows: 0, crossNode: 45, labels: 23, hug: 9, onFrame: 0 },
   h5player: { overlap: 90, arrows: 0, crossNode: 13, labels: 29, hug: 15, onFrame: 0 },
   'media-web-player': { overlap: 68, arrows: 1, crossNode: 28, labels: 16, hug: 5, onFrame: 0 },
 }
 const FACT: Record<(typeof PROJECTS)[number], Counts> = {
-  'h5p-arch-desk': { overlap: 1, arrows: 0, crossNode: 2, labels: 1, hug: 3, onFrame: 0 },
+  'h5p-arch-desk': { overlap: 8, arrows: 0, crossNode: 6, labels: 5, hug: 3, onFrame: 0 },
   h5player: { overlap: 13, arrows: 0, crossNode: 7, labels: 10, hug: 4, onFrame: 0 },
   'media-web-player': { overlap: 1, arrows: 0, crossNode: 0, labels: 4, hug: 2, onFrame: 0 },
 }
@@ -207,7 +207,7 @@ const FACT: Record<(typeof PROJECTS)[number], Counts> = {
  * 审核 I3（线 G，2026-11-20，在 A 的新布局 c7d90052 上）：标签再避开框标题（frameTitleBox）、横段可贴在线上下——h5p-arch-desk 标签互压 1 → 0、h5player 11 → 4，media 仍 1；剩下 h5player 的 4 处：app.plugins 两条到框外的线标签与框标题、相邻两标签，app.plugins.device 一处与框标题，infra.mus 一处压节点 buffer。
  */
 const CONTRAST: Record<(typeof PROJECTS)[number], Counts> = {
-  'h5p-arch-desk': { overlap: 21, arrows: 0, crossNode: 0, labels: 0, hug: 17, onFrame: 0 },
+  'h5p-arch-desk': { overlap: 2, arrows: 0, crossNode: 6, labels: 1, hug: 2, onFrame: 0 },
   h5player: { overlap: 2, arrows: 0, crossNode: 2, labels: 4, hug: 0, onFrame: 0 },
   'media-web-player': { overlap: 4, arrows: 0, crossNode: 2, labels: 1, hug: 0, onFrame: 0 },
 }

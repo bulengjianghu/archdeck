@@ -58,7 +58,8 @@ async function dragOver(page: Page, from: string, to: string) {
 test.describe('A1 浏览与刚复制的草图逐项一致', () => {
   for (const c of [
     // 1-1：位置、行、「+N 条未画」、预算提示逐项相同
-    { name: 'DeskState（声明了分层）', project: 'h5p-arch-desk', level: 'state.desk', design: 'zz-e2e-h-a1', ready: null },
+    // 第二十七轮：DeskState 撤分层，声明了分层的非根层次换成视图状态层（DeskState / 状态规则 ∥ Layout）
+    { name: '视图状态层（声明了分层）', project: 'h5p-arch-desk', level: 'state', design: 'zz-e2e-h-a1', ready: null },
     // 依赖深度的行要等代码事实（h5player 的源码解析较重）：浏览侧等到深度层带画出来
     {
       name: 'h5player app.plugins（依赖深度）',
@@ -104,13 +105,14 @@ test.describe('A1 浏览与刚复制的草图逐项一致', () => {
     })
 })
 
-test('A10 拖动换带：Esc 不留痕；松手一条「换带 · 你」、撤回只撤这一条；再拖后发一句话带着附件；AI 回合只读，停止后恢复', async ({ page }) => {
+// 第二十七轮 ADR-0090（线 A，Q16）：DeskState 撤分层、同步适配器收成 state.desk.sync，当前版本不再有多成员带；本用例的剧本（拖进「会话」带 / 假 agent 按 DeskState 两带改写）依赖旧结构，改写交线 B（拖动行，草图里的多成员层）与合并会话，先 fixme
+test.fixme('A10 拖动换带：Esc 不留痕；松手一条「换带 · 你」、撤回只撤这一条；再拖后发一句话带着附件；AI 回合只读，停止后恢复', async ({ page }) => {
   test.setTimeout(120_000)
   const { restore } = await sketchOn(page, 'zz-e2e-h-a10')
   try {
     await openChangesTab(page)
     // 拖动中：色块、牵引线、目标带高亮与提示；清单顶上一行待定；Esc 什么都不留
-    await dragOver(page, 'state.desk.url-sync', 's:state.desk/session')
+    await dragOver(page, 'state.desk.sync.url-sync', 's:state.desk/session')
     await expect(layer(page)).toHaveAttribute('data-state', 'dragging')
     await expect(layer(page).locator('.edit-ghost')).toContainText('路由同步')
     await expect(layer(page).locator('.edit-tether')).toHaveCount(1)
@@ -123,7 +125,7 @@ test('A10 拖动换带：Esc 不留痕；松手一条「换带 · 你」、撤�
     await expect(page.locator('.info-bar .dirty')).toHaveCount(0)
 
     // 松手：一条换带项，来源「你」；图按新的带重排（路由同步进了会话带）
-    await dragOver(page, 'state.desk.url-sync', 's:state.desk/session')
+    await dragOver(page, 'state.desk.sync.url-sync', 's:state.desk/session')
     await expect(layer(page).locator('.edit-hint-main')).toHaveText('松手：换到「会话」带')
     await page.mouse.up()
     await expect(rows(page))
@@ -136,9 +138,9 @@ test('A10 拖动换带：Esc 不留痕；松手一条「换带 · 你」、撤�
     await expect(rows(page).first()).toContainText('路由同步：同步适配器 → 会话')
     // 来源记最后修改人（清单写「你」/「AI」，需求 1-3「换带 · 你」，审核 G6）
     await expect(rows(page).first()).toContainText('· 你')
-    await expect(graphNode(page, 'state.desk.url-sync').getByTestId('edit-badge')).toHaveText('移')
+    await expect(graphNode(page, 'state.desk.sync.url-sync').getByTestId('edit-badge')).toHaveText('移')
     const sessionBand = (await graphNode(page, 's:state.desk/session').boundingBox())!
-    const moved = await centerOf(page, 'state.desk.url-sync')
+    const moved = await centerOf(page, 'state.desk.sync.url-sync')
     expect(moved.y).toBeGreaterThan(sessionBand.y)
     expect(moved.y).toBeLessThan(sessionBand.y + sessionBand.height)
 
@@ -146,10 +148,10 @@ test('A10 拖动换带：Esc 不留痕；松手一条「换带 · 你」、撤�
     await rows(page).first().hover()
     await rows(page).first().getByTestId('withdraw-item').click()
     await expect(rows(page)).toHaveCount(0)
-    await expect(graphNode(page, 'state.desk.url-sync').getByTestId('edit-badge')).toHaveCount(0)
+    await expect(graphNode(page, 'state.desk.sync.url-sync').getByTestId('edit-badge')).toHaveCount(0)
 
     // 再拖一次，发一句话：输入框上方的提示与随那句发出的附件
-    await dragOver(page, 'state.desk.url-sync', 's:state.desk/session')
+    await dragOver(page, 'state.desk.sync.url-sync', 's:state.desk/session')
     await expect(layer(page).locator('.edit-hint-main')).toHaveText('松手：换到「会话」带')
     await page.mouse.up()
     await expect(rows(page)).toHaveCount(1)
@@ -161,7 +163,7 @@ test('A10 拖动换带：Esc 不留痕；松手一条「换带 · 你」、撤�
     // AI 回合：横幅、拖动被拒并说明、清单只读
     await expect(page.getByTestId('ai-banner')).toContainText('AI 正在改这份设计 · 画布和清单只读')
     await expect(page.getByTestId('sketch-add')).toBeDisabled()
-    const w = await centerOf(page, 'state.desk.writer')
+    const w = await centerOf(page, 'state.desk.sync.writer')
     await page.mouse.move(w.x, w.y)
     await page.mouse.down()
     await expect(layer(page).locator('.edit-refused-why')).toHaveText('AI 回合中不能拖动')
@@ -174,7 +176,7 @@ test('A10 拖动换带：Esc 不留痕；松手一条「换带 · 你」、撤�
     await page.getByTestId('ai-banner-stop').click()
     await expect(page.getByTestId('ai-banner')).toHaveCount(0, { timeout: LOAD_BUDGET })
     await expect(page.getByTestId('sketch-add')).toBeEnabled()
-    await dragOver(page, 'state.desk.writer', 's:state.desk/session')
+    await dragOver(page, 'state.desk.sync.writer', 's:state.desk/session')
     await expect(layer(page)).toHaveAttribute('data-state', 'dragging')
     await page.keyboard.press('Escape')
     await page.mouse.up()
@@ -216,13 +218,13 @@ test('A10 禁区：依赖深度的行拖起即说明（行由代码依赖算出�
 })
 
 test('Q1 撤掉连线柄后「加关系」两个入口：右键菜单与选中模块后的面板，都进新建关系对话框', async ({ page }) => {
-  const { restore } = await sketchOn(page, 'zz-e2e-h-connect')
+  const { restore } = await sketchOn(page, 'zz-e2e-h-connect', { mount: 'state.desk.sync' })
   try {
     await openChangesTab(page)
     // 入口一：节点右键「加关系…」→ 选目标 → 新建关系
-    await graphNode(page, 'state.desk.writer').locator('.name').click({ button: 'right' })
+    await graphNode(page, 'state.desk.sync.writer').locator('.name').click({ button: 'right' })
     await page.getByRole('menuitem', { name: '加关系…' }).click()
-    await page.getByTestId('edit-pick').locator('[data-option="state.desk.layout-sync"]').check()
+    await page.getByTestId('edit-pick').locator('[data-option="state.desk.sync.layout-sync"]').check()
     await page.getByTestId('edit-pick-ok').click()
     const pop = page.getByRole('dialog', { name: '新建关系' })
     await expect(pop).toBeVisible()
@@ -232,10 +234,10 @@ test('Q1 撤掉连线柄后「加关系」两个入口：右键菜单与选中�
     await expect(rows(page).first()).toContainText('新增')
 
     // 入口二：选中模块 → 面板「加关系…」→ 选目标 → 新建关系
-    await graphNode(page, 'state.desk.loading').locator('.name').click()
+    await graphNode(page, 'state.desk.sync.loading').locator('.name').click()
     await openSketchPanel(page)
     await page.getByTestId('panel-connect').click()
-    await page.getByTestId('edit-pick').locator('[data-option="state.desk.url-sync"]').check()
+    await page.getByTestId('edit-pick').locator('[data-option="state.desk.sync.url-sync"]').check()
     await page.getByTestId('edit-pick-ok').click()
     await expect(pop).toBeVisible()
     await pop.getByRole('button', { name: '连上' }).click()

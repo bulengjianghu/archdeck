@@ -240,14 +240,15 @@ describe('DeskState（冻结快照，原型 3、4、5 号）', () => {
     })
   const desk = loadModel(read(dir)).index
 
-  it('一层 DeskState：入 81（与原型 4 号同数）；描述写入同步没有边界交互；层内 9 条', () => {
+  // 第二十七轮快照（2026-11-20）：描述写入同步、布局同步等并进「同步适配器」（state.desk.sync），它有入口，于是 DeskState 下不再有闲置与只出的子模块
+  it('一层 DeskState：入 85；同步件并进同步适配器后没有闲置、只出的子模块；层内 8 条', () => {
     const p = layer(desk, 'state.desk', null)
-    expect(p.in).toBe(81)
-    expect(p.inner).toBe(9)
-    expect(p.idle.map(r => r.name)).toEqual(['描述写入同步'])
-    expect(p.entry.map(r => r.name)).toContain('浏览')
-    expect(p.exitOnly.map(r => r.name)).toContain('布局同步')
-    expect(p.callers.map(c => `${c.name} ${c.sideLabel} ${c.relations.length}`)).toEqual(['呈现层 上层 81'])
+    expect(p.in).toBe(85)
+    expect(p.inner).toBe(8)
+    expect(p.idle.map(r => r.name)).toEqual([])
+    expect(p.entry.map(r => r.name)).toEqual(['浏览', '编辑中的草图', '同步适配器', '对话会话', '本体'])
+    expect(p.exitOnly.map(r => r.name)).toEqual([])
+    expect(p.callers.map(c => `${c.name} ${c.sideLabel} ${c.relations.length}`)).toEqual(['呈现层 上层 85'])
   })
   it('选中「浏览」：端口次序 = portOrder，伪端口在后；入出与下钻一致', () => {
     const { ports } = bind(desk)
@@ -257,8 +258,8 @@ describe('DeskState（冻结快照，原型 3、4、5 号）', () => {
     expect(p.ports.slice(order.length).every(k => pseudoPortModule(k) === 'state.desk.browse')).toBe(true)
     const d = mod(desk, 'state.desk.browse', null)
     expect([d.in, d.out, d.ports]).toEqual([p.in, p.out, p.ports])
-    // 「操作」端口：呈现层 30 条，模型源同步、路由同步各 1 条（原型 3 号⑤）
-    const op = p.groups[0].ports[0]
-    expect(op.callers.map(c => `${c.name} ${c.relations.length}`)).toEqual(['模型源同步 1', '路由同步 1', '呈现层 30'])
+    // 「操作」端口：呈现层 29 条，同步适配器 2 条（原型 3 号⑤；第二十七轮模型源同步、路由同步并进同步适配器，「操作」不再排第一组）
+    const op = p.groups.flatMap(g => g.ports).find(x => x.key === 'if.desk.actions')!
+    expect(op.callers.map(c => `${c.name} ${c.relations.length}`)).toEqual(['同步适配器 2', '呈现层 29'])
   })
 })

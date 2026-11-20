@@ -14,25 +14,27 @@ const ROLES = path.join(MODEL, 'intent/roles.yaml')
 const OWNED = path.join(MODEL, 'governance/owned.json')
 const LEDGER = path.join(MODEL, 'governance/ledger.jsonl')
 
-test('下钻呈现层：「区块」层超七，核心常显、普通成员折叠为「+N」；不超七的多成员层全显；单击展开、再单击收起（O2a、O6，ADR-0052）', async ({ page }) => {
+test('下钻呈现层：撤分层后 16 个子模块平铺（裁决 25），超七、有核心，普通模块折叠为「+N」；单击展开、再单击收起（O8、O6，ADR-0090）', async ({ page }) => {
   await openDesk(page, '/p/h5p-arch-desk?level=present')
-  // 先收起右上角的图例，免得它盖住带底的「+N」
+  // 先收起右上角的图例，免得它盖住框底的「+N」
   await collapseDisplay(page)
-  const chip = graphNode(page, 'more:s:present/block')
+  // 第二十七轮：没有「区块」带了，「+N」是本层的占位 more:<父模块>（O8）
+  const chip = graphNode(page, 'more:present')
   await expect(chip).toBeVisible()
-  const cores = page.locator('.vue-flow__node-core')
-  const n = await cores.count()
-  // 「页面」层两个成员都露出（不超七全显）
+  await expect(page.locator('.vue-flow__node[data-id^="s:present/"]')).toHaveCount(0)
+  const nodes = page.locator('.vue-flow__node')
+  const n = await nodes.count()
+  // 核心常显（项目视图、项目列表）
   for (const id of ['present.project-list', 'present.desk-view']) await expect(graphNode(page, id)).toBeVisible()
   // 第二十六轮「密度」：占位块写成两行「+N 个 / 其他模块」
   const folded = Number(/\+(\d+) 个\s*其他模块/.exec(await chip.innerText())![1])
   expect(folded).toBeGreaterThan(0)
   await chip.click()
   await expect(chip).toContainText(`收起 ${folded} 个`)
-  await expect.poll(() => cores.count()).toBe(n + folded)
+  await expect.poll(() => nodes.count()).toBe(n + folded)
   await chip.click()
   await expect(chip).toContainText(`+${folded} 个其他模块`)
-  await expect.poll(() => cores.count()).toBe(n)
+  await expect.poll(() => nodes.count()).toBe(n)
 })
 
 test('疑似共用件一键认可写进 intent/roles.yaml；认可后收进共用件架，悬停才画线（U11、O9–O11；「共用 ×N」角标撤掉，ADR-0086）', async ({ page }) => {

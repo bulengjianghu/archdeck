@@ -169,7 +169,7 @@ describe('§6.2 运行视角验收', () => {
   steps:
     - call: {from: model.diff, to: access.lint, relation: rel.ad.list-fetch}
     - call: {from: model.pipeline.loader, to: model.pipeline.validator}
-    - call: {from: access.lint, to: access.deps, relation: rel.bad.impl}
+    - call: {from: access.lint, to: access.store.deps, relation: rel.bad.impl}
 `,
     }
     const issues = loadModel([...payload('h5p-arch-desk').files, bad])

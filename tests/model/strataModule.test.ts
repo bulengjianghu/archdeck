@@ -60,12 +60,37 @@ describe('ST-9 并列的层', () => {
     const both = one.replace('members: [app.cli], mayDependOn: [core]', 'members: [app.cli], mayDependOn: [core, ui]')
     const { index, issues } = loadModel(files(APP, { 'intent/strata.yaml': both }))
     expect(codes(issues)).toEqual(['error:stratum.parallel-depends'])
-    expect(index.strata.get('app')!.map(s => s.mayDependOn)).toEqual([['core'], ['core'], []])
+    expect(index.strata.get('app')!.map(s => s.mayDependOn)).toEqual([['core'], ['core'], undefined])
   })
 
   it('缺 order 的按声明次序补成 1, 2, …', () => {
     const plain = STRATA.replace(/order: \d, /g, '')
     const { index } = loadModel(files(APP, { 'intent/strata.yaml': plain }))
     expect(index.strata.get('app')!.map(s => s.order)).toEqual([1, 2, 3])
+  })
+})
+
+describe('ST-8 层要是一个模块', () => {
+  const MULTI = STRATA.replace('members: [app.ui], mayDependOn: [core]', 'members: [app.ui, app.cli], mayDependOn: [core]').replace(/ {4}- \{ id: cli,.*\n/, '')
+  it('当前版本里多成员层报错，消息写明怎么改；声明照旧生效（议，Q16：旧草图与换带照常可用）', () => {
+    const { index, issues } = loadModel(files(APP, { 'intent/strata.yaml': MULTI }))
+    const e = issues.filter(i => i.code === 'stratum.multi-member')
+    expect(e.map(i => i.severity)).toEqual(['error'])
+    expect(e[0].message).toContain('层要是一个模块，多个成员请收成一个模块或改写成次序规则')
+    expect(index.strata.get('app')![0].module).toBeUndefined()
+    expect(index.strata.get('app')![1].module).toBe('app.core')
+  })
+
+  it('草图版本（设计的草图 + 当前版本的 intent/**）里只提醒', () => {
+    const sk = `sketch:\n  id: d1\n  mount: app\n  strata:\n    app:\n      - { id: ui, name: 界面, order: 1, asks: a, admits: b, members: [app.ui, app.cli], mayDependOn: [core] }\n      - { id: core, name: 内核, order: 2, asks: a, admits: b, members: [app.core] }\n`
+    const { issues } = loadModel([
+      { path: 'system.yaml', text: SYSTEM },
+      {
+        path: 'intent/skeleton.yaml',
+        text: 'sketch:\n  id: skeleton\n  mount: root\n  modules:\n    - id: app\n      name: App\n      responsibility: 应用\n      children:\n        - { id: app.ui, name: UI, responsibility: 界面 }\n        - { id: app.cli, name: CLI, responsibility: 命令行 }\n        - { id: app.core, name: Core, responsibility: 内核 }\n',
+      },
+      { path: 'sketches/app.yaml', text: sk },
+    ])
+    expect(issues.filter(i => i.code === 'stratum.multi-member').map(i => i.severity), JSON.stringify(issues.map(i => i.code))).toEqual(['warning'])
   })
 })

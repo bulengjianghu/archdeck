@@ -1,0 +1,126 @@
+# 设计记录（AI 拥有，不登记指纹；人可在设计面板查看、编辑、删除）
+notes:
+  decisions:
+    - id: d1
+      question: 对话会话的下一层画不画，它的纯转移放在哪
+      choice: B：画下一层，并把值与转移降到 state.transition.dialogue；锚点（纯函数）一起降下来，避免规则层向上依赖
+      why: 与编辑组同一种分法，一个值一组规则
+      at: 2026-11-16T07:50:49.434Z
+      by: ai
+    - id: d2
+      question: 布局同步把 positioned 交回视图派生（回放）的那条流要不要画
+      choice: A 与 B 都加：layout-sync → browse.projection（streams），present.canvas → layout-sync（queries）
+      at: 2026-11-16T07:50:49.434Z
+      by: ai
+    - id: d3
+      question: 只服务一个会话组的同步（草图写回、agent 通道）放在组内，还是提到 state.desk 的同步层
+      choice: A：留在组内，在 DeskState 原则里写明
+      why: 同步层只放几个组共用的适配器
+      at: 2026-11-16T07:50:49.434Z
+      by: ai
+    - id: d4
+      question: ST-4 单成员层与 ST-1 超过七个的提醒，接受还是调整结构
+      choice: 接受
+      why: 单成员层（写入口、写回）是按角色分层的结果；子模块超过七个是领域本身就有这么多
+      at: 2026-11-16T07:50:49.434Z
+      by: ai
+    - id: d5
+      question: rel.p13.flow-canvas 由 commands 改成 queries，放进本设计还是留给当前版本
+      choice: 留给当前版本，下次重新生成时按代码改
+      why: 这是描述跟上代码的事，不是设计变更
+      at: 2026-11-16T07:50:49.434Z
+      by: ai
+  lineage:
+    - id: l1
+      from:
+        - state.desk.edit.session
+      to:
+        - state.transition.session
+      kind: move
+      note: 编辑会话规则就是原来的编辑会话：EditSession 的类型与纯转移函数（begin / apply / undo / redo / saved / replay）降到规则层，原来 rounds.ts 里的 AI 回合与撤回一并搬入。变更清单上显示成删除和新增，实现时搬代码、不要另写。（迁移自 design.yaml 目标的「血缘说明」第 1 条）
+      at: 2026-11-13T00:00:00Z
+      by: ai
+    - id: l2
+      from:
+        - state.desk.edit.changes
+      to:
+        - state.desk.edit.commands
+      kind: merge
+      note: 「AI 回合与撤回」并进编辑操作：它的值与纯函数部分随 l1 降到规则层（state.transition.session），剩下的写入口职责（认可、定位、网格空位的调用）由编辑操作承担，编辑组只剩一个写入口。变更清单上显示成删除和新增，实现时搬代码、不要另写。（迁移自 design.yaml 目标的「血缘说明」第 2 条）
+      at: 2026-11-13T00:00:00Z
+      by: ai
+    - id: l3
+      from:
+        - state.desk.edit.dialogue.state
+      to:
+        - state.transition.dialogue
+      kind: move
+      note: 对话会话的值与纯转移降到规则层，与编辑会话规则（l1）同一种分法；实现时搬代码、不要另写
+      at: 2026-11-16T07:50:49.434Z
+      by: ai
+    - id: l4
+      from:
+        - state.desk.edit.dialogue.anchor
+      to:
+        - state.transition.dialogue-anchor
+      kind: move
+      note: dialogueTransition 调 sameAnchor；锚点不一起降下来，规则层就会向上依赖会话层，所以一起搬
+      at: 2026-11-16T07:50:49.434Z
+      by: ai
+  open:
+    - id: q1
+      question: 对话会话的下一层画不画，它的纯转移（dialogueTransition）放在哪
+      options:
+        - A 只搬家：挂一张草图，用 move 搬五块，原则里写明例外
+        - B 照编辑组的做法拆：在 A 的基础上把 state 降到 state.transition.dialogue
+        - C 只改图解，不画下一层
+      recommend: B；如果要控制本轮范围，就先 A，并把 B 记为下一轮
+      at: 2026-11-16T07:42:04.670Z
+      by: ai
+      closed:
+        at: 2026-11-16T07:50:49.434Z
+        decision: d1
+    - id: q2
+      question: 布局同步把 positioned 交回视图派生（回放）的那条流要不要画
+      options:
+        - A 加 layout-sync → browse.projection 的 streams
+        - B 再加 present.canvas → layout-sync 的 queries
+      recommend: A 一定要加，B 一并加上
+      at: 2026-11-16T07:42:04.670Z
+      by: ai
+      closed:
+        at: 2026-11-16T07:50:49.434Z
+        decision: d2
+    - id: q3
+      question: 只服务一个会话组的同步（草图写回、agent 通道）放在组内，还是提到 state.desk 的同步层
+      options:
+        - A 留在组内，在 DeskState 原则里写明
+        - B 写回并进 state.desk.writer
+      recommend: A
+      at: 2026-11-16T07:42:04.670Z
+      by: ai
+      closed:
+        at: 2026-11-16T07:50:49.434Z
+        decision: d3
+    - id: q4
+      question: ST-4 单成员层与 ST-1 超过七个的提醒，接受还是调整结构
+      options:
+        - 接受，在设计里说明理由
+        - 调整结构，把子模块压到 7 个以内
+      recommend: 接受
+      at: 2026-11-16T07:42:04.670Z
+      by: ai
+      closed:
+        at: 2026-11-16T07:50:49.434Z
+        decision: d4
+    - id: q5
+      question: rel.p13.flow-canvas 由 commands 改成 queries，放进本设计还是留给当前版本
+      options:
+        - 放进本设计
+        - 下次重新生成当前版本时按代码改
+      recommend: 留给当前版本
+      at: 2026-11-16T07:42:04.670Z
+      by: ai
+      closed:
+        at: 2026-11-16T07:50:49.434Z
+        decision: d5

@@ -13,7 +13,7 @@ import { execFileSync } from 'node:child_process'
 import { parse } from 'yaml'
 import type { SystemDef } from '../../src/model'
 
-export const FROZEN_DATE = '2026-11-17'
+export const FROZEN_DATE = '2026-11-20'
 /** 冻结的模型根目录（其下每个子目录是一个项目） */
 export const FROZEN_MODEL_ROOT = path.resolve(import.meta.dirname, 'frozen', FROZEN_DATE)
 export const SELF = 'h5p-arch-desk'

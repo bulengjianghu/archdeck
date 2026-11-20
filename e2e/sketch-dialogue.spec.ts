@@ -47,14 +47,14 @@ const shown = (page: Page): Promise<Pos> =>
     return out
   })
 
-test('用例 1、DL-20、LY-11：进入草图画布——对话自动打开并固定、锚点「当前张 DeskState」、缺省「改」；草图面板在下组「描述」，右键「编辑字段…」在那里出表单、画布宽度不变', async ({
+test('用例 1、DL-20、LY-11：进入草图画布（挂在同步适配器，第二十七轮）——对话自动打开并固定、锚点「当前张 同步适配器」、缺省「改」；草图面板在下组「描述」，右键「编辑字段…」在那里出表单、画布宽度不变', async ({
   page,
 }) => {
-  const { restore } = await sketchOn(page, 'zz-e2e-w2-layout')
+  const { restore } = await sketchOn(page, 'zz-e2e-w2-layout', { mount: 'state.desk.sync' })
   try {
     await expect(activeTab(page, 0)).toContainText('对话')
     // 对话标签的正文按需加载，负载下现编译要几秒（同 openDesk 的负载预算）
-    await expect(dialogue(page).getByTestId('anchor-chip')).toContainText('当前张 DeskState', { timeout: LOAD_BUDGET })
+    await expect(dialogue(page).getByTestId('anchor-chip')).toContainText('当前张 同步适配器', { timeout: LOAD_BUDGET })
     // DL-72：草图里「改 / 问」合一，没有切换与徽标
     await expect(dialogue(page).getByTestId('mode-pick')).toHaveCount(0)
     // LY-26（ADR-0083）：草图下组〔改动 图解 描述 核对 输入输出 矩阵〕缺省激活改动；草图面板在「描述」
@@ -63,18 +63,19 @@ test('用例 1、DL-20、LY-11：进入草图画布——对话自动打开并�
     await expect(views(page).locator('[data-group="1"] .sk-panel')).toBeVisible()
     const canvas = (await page.locator('.canvas').boundingBox())!
     // 右键「编辑字段…」：在「描述」标签的草图面板里出表单，画布宽度不变
-    await graphNode(page, 'state.desk.writer').locator('.name').click({ button: 'right' })
+    await graphNode(page, 'state.desk.sync.writer').locator('.name').click({ button: 'right' })
     await page.getByRole('menuitem', { name: '编辑字段…' }).click()
     expect((await page.locator('.canvas').boundingBox())!.width).toBe(canvas.width)
     await expect(page.locator('[data-testid="sketch-module-form"]')).toBeVisible()
     // 选中框后锚点条带上框
-    await expect(dialogue(page).getByTestId('anchor-chip')).toContainText('当前张 DeskState · ')
+    await expect(dialogue(page).getByTestId('anchor-chip')).toContainText('当前张 同步适配器 · ')
   } finally {
     await restore()
   }
 })
 
-test('用例 2、5：合并一轮——改动晕与徽标、提议卡「按当前描述估」、撤回本轮复原、重做恢复；改动后页签各行，单击行居中、悬停行即统一悬停、撤回一项 ⌘Z 可反悔', async ({
+// 第二十七轮 ADR-0090（线 A，Q16）：DeskState 撤分层、同步适配器收成 state.desk.sync，当前版本不再有多成员带；本用例的剧本（拖进「会话」带 / 假 agent 按 DeskState 两带改写）依赖旧结构，改写交线 B（拖动行，草图里的多成员层）与合并会话，先 fixme
+test.fixme('用例 2、5：合并一轮——改动晕与徽标、提议卡「按当前描述估」、撤回本轮复原、重做恢复；改动后页签各行，单击行居中、悬停行即统一悬停、撤回一项 ⌘Z 可反悔', async ({
   page,
 }) => {
   // 四轮对话加一串页签操作：比单个用例的缺省 60s 长
@@ -101,14 +102,14 @@ test('用例 2、5：合并一轮——改动晕与徽标、提议卡「按当�
     // 第二、三轮：新增运行派生、改 ID writer → persist；人再删一个（删除项）
     await round(page, '#add 加一个运行派生')
     await round(page, '#rename writer 改名')
-    await graphNode(page, 'state.desk.source-sync').locator('.name').click({ button: 'right' })
+    await graphNode(page, 'state.desk.sync.source-sync').locator('.name').click({ button: 'right' })
     await page.getByRole('menuitem', { name: '删除' }).click()
     // 有连带删除的关系时二次确认（X7e）
     await page
       .getByRole('dialog', { name: /删除 state\.desk\.source-sync/ })
       .getByRole('button', { name: '删除' })
       .click()
-    await expect(graphNode(page, 'state.desk.source-sync')).toHaveCount(0)
+    await expect(graphNode(page, 'state.desk.sync.source-sync')).toHaveCount(0)
     const tab = await openChanges(page)
     // 合并、新增、改 ID、删除，加上分层一项（DL-86：改 ID 与删除也改了层的成员，与合并带来的同键并成一项）
     await expect(rows(page)).toHaveCount(5)
@@ -136,7 +137,7 @@ test('用例 2、5：合并一轮——改动晕与徽标、提议卡「按当�
     await expect(graphNode(page, 'state.desk.derived')).toHaveCount(1)
     // 页签的「撤回本轮」= 最近一轮（改 ID）——最近一步是人的删除与撤回，最近一轮的那一步不在栈顶，按快照恢复
     await tab.getByTestId('tab-withdraw-round').click()
-    await expect(graphNode(page, 'state.desk.writer')).toBeVisible()
+    await expect(graphNode(page, 'state.desk.sync.writer')).toBeVisible()
     await expect(graphNode(page, 'state.desk.persist')).toHaveCount(0)
   } finally {
     await restore()
@@ -144,19 +145,19 @@ test('用例 2、5：合并一轮——改动晕与徽标、提议卡「按当�
 })
 
 test('用例 3、DL-28：AI 回合中画布只读——信息条「AI 正在修改…」，拖框无效；说完后恢复', async ({ page }) => {
-  const { restore } = await sketchOn(page, 'zz-e2e-w2-busy')
+  const { restore } = await sketchOn(page, 'zz-e2e-w2-busy', { mount: 'state.desk.sync' })
   try {
-    await expect(graphNode(page, 'state.desk.writer')).toBeVisible()
-    const before = (await shown(page))['state.desk.writer']
+    await expect(graphNode(page, 'state.desk.sync.writer')).toBeVisible()
+    const before = (await shown(page))['state.desk.sync.writer']
     await say(page, '#slow-merge 慢慢合并')
     await expect(page.getByTestId('ai-editing')).toContainText('AI 正在修改')
     await expect(dialogue(page).getByTestId('msg-live')).toContainText('AI 正在处理')
-    const b = (await graphNode(page, 'state.desk.writer').locator('.name').boundingBox())!
+    const b = (await graphNode(page, 'state.desk.sync.writer').locator('.name').boundingBox())!
     await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2)
     await page.mouse.down()
     await page.mouse.move(b.x + b.width / 2 + 60, b.y + b.height / 2 + 30, { steps: 8 })
     await page.mouse.up()
-    expect((await shown(page))['state.desk.writer']).toEqual(before)
+    expect((await shown(page))['state.desk.sync.writer']).toEqual(before)
     await expect(page.locator('.info-bar .dirty')).toHaveCount(0)
     // 说完：落成一轮，只读解除
     await expect(cards(page)).toHaveCount(1, { timeout: 20_000 })

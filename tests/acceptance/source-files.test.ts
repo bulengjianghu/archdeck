@@ -131,14 +131,14 @@ describe('§6.4 源代码验收', () => {
         .find(r => r.attributes('data-id') === 'present.nav-tree.files')!
         .classes(),
     ).toContain('owner')
-    // 下钻到呈现层：呈现层声明了分层（ADR-0052），导航树在「区块」层，区块层超七、普通成员折叠——高亮所在的带；临时展开后高亮导航树
+    // 下钻到呈现层：第二十七轮 ADR-0090 呈现层不再分层（没有「区块」带），成员超七、导航树不是核心成员，折进「+N」——高亮「+N」；临时展开后高亮导航树
     desk.goTo('present', { kind: 'file', id: file })
     await settle()
-    expect([...desk.files.hits.value!.nodes]).toEqual(['s:present/block'])
-    desk.toggleBand('s:present/block')
+    expect([...desk.files.hits.value!.nodes]).toEqual(['more:present'])
+    desk.toggleBand('present')
     await settle()
-    // G14：分层总览高亮所在的带与路径上露出的模块
-    expect([...desk.files.hits.value!.nodes]).toEqual(['s:present/block', 'present.nav-tree'])
+    // G14：展开后「+N」不再画，只高亮露出的模块
+    expect([...desk.files.hits.value!.nodes]).toEqual(['present.nav-tree'])
     // G15、LY-8a、LY-10a：选中文件即在视图区的资料组（自由情境只有一组，ADR-0083）打开它的源代码预览标签（资料标签不跟随主语）
     expect(desk.workspace.state.value.groups[0].tabs.filter(t => t.kind === 'doc')).toEqual([
       { id: `src:${file}`, kind: 'doc', doc: { kind: 'source', path: file }, preview: true },
@@ -188,7 +188,7 @@ describe('§6.4 源代码验收', () => {
     if (tree?.status !== 'local') throw new Error('本包源码应在本地')
     const lintIssues = sourceIssues(index, assignFiles(index, tree.files, index.model.sourceIgnore), tree)
     expect(lintIssues.some(i => i.code === 'source.unowned' && i.message.includes('docs/README.md'))).toBe(true)
-    // 有忽略清单的真实描述：没有未归属
+    // 有忽略清单的真实描述：文档等不再未归属
     expect(bare.desk.allIssues.value.filter(i => i.code === 'source.unowned')).toEqual([])
     expect(bare.desk.files.ownership.value!.ignored.has('docs/README.md')).toBe(true)
   })

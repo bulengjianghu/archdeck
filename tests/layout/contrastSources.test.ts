@@ -157,8 +157,11 @@ describe('A4、A5：承载链与面板同一份判定；未解释的依赖反查
     for (const [key, d] of c.deps)
       for (const r of d.carries) expect(s.carriers.get(r)!.segments.some(seg => seg.edge && `${seg.edge.fromModule}->${seg.edge.toModule}` === key)).toBe(true)
   })
-  it('未解释的依赖：承载链命中 0 条（没有交互亮起），也没有覆盖关系', () => {
-    const { c } = setup('state.desk')
+  // 第二十七轮快照 2026-11-20：架构台自己（与另两个冻结项目）已没有未解释的依赖，改用 K29 夹具（未解释 3 条）验同一条判定
+  it('未解释的依赖：承载链命中 0 条（没有交互亮起），也没有覆盖关系（K29 夹具）', () => {
+    const f = k29()
+    const view = projectLevel(f.index, 'sys', DEFAULT_PROJECT_OPTIONS)
+    const c = levelContrast(f.index, view, f.report, carriersOf(f.index, f.report, { entryOf: f.entryOf, own: f.own }), f.report.baseline)
     const undescribed = [...c.deps.values()].filter(d => d.undescribed)
     expect(undescribed.length).toBeGreaterThan(0)
     for (const d of undescribed) {
@@ -169,17 +172,18 @@ describe('A4、A5：承载链与面板同一份判定；未解释的依赖反查
 })
 
 describe('带到带每个方向一束（原型 1 号，ADR-0087）', () => {
-  it('DeskState：同步适配器 → 会话按种类的几条视图边在画布上合成一条（×N、混合灰、选中键 b:），选中合进去的一条视图边时这一束也选中', async () => {
+  // 第二十七轮 ADR-0090：快照里已没有多成员带（s:<父>/<层>），改用分层的「接入」层次里模型源 → 存储（层即模块）按种类的两条视图边
+  it('接入：模型源 → 存储按种类的几条视图边在画布上合成一条（×N、混合灰、选中键 b:），选中合进去的一条视图边时这一束也选中', async () => {
     const { mergeBandEdges } = await import('../../src/layout/canvas/bands')
     const { layoutView } = await import('../../src/layout/layout')
     const { canvasScene } = await import('../../src/layout/canvas')
-    const { s, view } = setup('state.desk')
+    const { s, view } = setup('access')
     const pv = await layoutView(view, {}, null)
     const m = mergeBandEdges(pv)
-    const id = 'pair:s:state.desk/sync=>s:state.desk/session'
+    const id = 'pair:access.model-source=>access.store'
     expect(m.merged.get(id)?.length).toBeGreaterThan(1)
     expect(m.mixedKinds.has(id)).toBe(true)
-    const total = view.edges.filter(e => e.from === 's:state.desk/sync' && e.to === 's:state.desk/session').reduce((n, e) => n + e.relationIds.length, 0)
+    const total = view.edges.filter(e => e.from === 'access.model-source' && e.to === 'access.store').reduce((n, e) => n + e.relationIds.length, 0)
     const base = {
       index: s.index,
       hover: null,
@@ -231,10 +235,11 @@ describe('27 U、V21⑬（ADR-0087）：主张态的影响面按交互；分层�
     expect(imp.incoming.every(e => !e.module.startsWith('state.desk.browse.'))).toBe(true)
     expect(imp.outgoing[0].distance).toBe(1)
   })
-  it('选中「浏览」：它到呈现层、状态规则、Layout、模型层的一跳各一条（ID pair:），走正交线；核心跨层边也改走正交线', async () => {
+  // 第二十七轮 ADR-0090：DeskState 不再分层，改在分层的「状态」层次（成员 state.desk / state.transition / state.layout）选中核心模块「浏览」
+  it('选中「浏览」：它到框外芯片（呈现层、模型层）的一跳各一条（ID pair:），走正交线；核心跨层边也改走正交线', async () => {
     const { layoutView } = await import('../../src/layout/layout')
     const { canvasScene } = await import('../../src/layout/canvas')
-    const { s, view } = setup('state.desk')
+    const { s, view } = setup('state')
     const pv = await layoutView(view, {}, null)
     const base = {
       index: s.index,
@@ -285,36 +290,44 @@ describe('V21⑱（审核 S1、I2）：二级图的悬停与选中在画布上�
   const idx = s.index
   // 应用里取输入输出同一份投影的那一行（desk.facts.portRelations）；单测没有表面数据，按交互声明的接口取
   const portRelations = (key: string) => [...idx.relations.values()].filter(r => r.interface === key).map(r => r.id)
-  const scene = (sel: { kind: string; id: string } | null, hover: { kind: string; id: string } | null) =>
+  const sceneOf = (v: typeof view, p: typeof pv) => (sel: { kind: string; id: string } | null, hover: { kind: string; id: string } | null) =>
     canvasScene({
       ...base,
       index: idx,
-      positioned: pv,
+      positioned: p,
       selection: sel,
       link: {
-        hover: hover ? linkTargets(hover as never, view, idx, portRelations) : null,
-        select: sel ? linkTargets(sel as never, view, idx, portRelations) : null,
+        hover: hover ? linkTargets(hover as never, v, idx, portRelations) : null,
+        select: sel ? linkTargets(sel as never, v, idx, portRelations) : null,
       },
     })
+  const scene = sceneOf(view, pv)
+  // 第二十七轮 ADR-0090：DeskState 不再分层，静息不画的一束改在分层的「状态」层次（「浏览」是其中的核心模块）
+  const layered = setup('state')
+  const layeredPv = await layoutView(layered.view, {}, null)
+  const layeredScene = sceneOf(layered.view, layeredPv)
   // 静息不画的一束：框外芯片 → 核心模块「浏览」（矩阵的格按模块写，画布上落到芯片）
   const chipPair = () => {
-    const sel = canvasScene({ ...base, index: idx, positioned: pv, selection: { kind: 'module', id: 'state.desk.browse' } })
+    const sel = canvasScene({ ...base, index: idx, positioned: layeredPv, selection: { kind: 'module', id: 'state.desk.browse' } })
     const hop = sel.edges.find(e => e.id.startsWith('pair:') && e.target === 'state.desk.browse' && e.source.startsWith('boundary:'))!
     return hop.id.slice('pair:'.length)
   }
 
-  it('悬停矩阵格（模块对模块，静息不画）：画布临时画出这一束并加悬停光晕；离开收回', () => {
+  it('悬停矩阵格（模块对模块，静息不画；「状态」层次）：画布临时画出这一束并加悬停光晕；离开收回', () => {
     const pair = chipPair()
-    const rest = scene(null, null)
+    const rest = layeredScene(null, null)
     expect(rest.edges.some(e => e.id === `pair:${pair}`)).toBe(false)
-    const h = scene(null, { kind: 'pair', id: pair })
+    const h = layeredScene(null, { kind: 'pair', id: pair })
     expect(h.edges.some(e => e.id === `pair:${pair}`)).toBe(true)
     expect(h.hoverEdges).toContain(`pair:${pair}`)
   })
 
-  it('悬停画着的一束（带到带合成的）：落到那一束', () => {
-    const merged = scene(null, null).edges.find(e => e.id.startsWith('pair:') && !e.data.dim)!
-    const h = scene(null, { kind: 'pair', id: merged.id.slice('pair:'.length) })
+  // 第二十七轮 ADR-0090：没有多成员带了，带到带合成的一束改在分层的「接入」层次（模型源 → 存储等按种类合成）
+  it('悬停画着的一束（带到带合成的，「接入」层次）：落到那一束', async () => {
+    const a = setup('access')
+    const aScene = sceneOf(a.view, await layoutView(a.view, {}, null))
+    const merged = aScene(null, null).edges.find(e => e.id.startsWith('pair:') && !e.data.dim)!
+    const h = aScene(null, { kind: 'pair', id: merged.id.slice('pair:'.length) })
     expect(h.hoverEdges).toContain(merged.id)
   })
 

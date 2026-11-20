@@ -210,13 +210,15 @@ describe('K26–K29 架构台自己的真实判定（冻结快照，裁决 39③
   const f = frozenSelf()
   const at = (level: string) => levelContrast(f.index, projectLevel(f.index, level, DEFAULT_PROJECT_OPTIONS), f.report, f.carriers, f.baseline)
 
-  it('DeskState：未证实 5（无承载 4 · 缺段 1）· 未解释 2 · 违规 0，3 处；新在前，按视图节点次序', () => {
+  // 第二十七轮快照（2026-11-20）：DeskState 不再分层，处的两端是子模块（同步件并进同步适配器 state.desk.sync）而不是带；
+  // 快照的源码提交里 state.layout → model 的两条依赖已有描述，这一层（也是全项目）不再有未解释，原「未解释承载链命中 0 条」的反查无对象可验
+  it('DeskState：未证实 5（无承载 4 · 缺段 1）· 未解释 0 · 违规 0，2 处；新在前，按视图节点次序', () => {
     const c = at('state.desk')
     selfConsistent(c)
-    expect(c.counts).toEqual({ unproven: 5, none: 4, partial: 1, undescribed: 2, violations: 0, knownViolations: 0, unjudged: 0, places: 3 })
+    expect(c.counts).toEqual({ unproven: 5, none: 4, partial: 1, undescribed: 0, violations: 0, knownViolations: 0, unjudged: 0, places: 2 })
     expect(c.places).toEqual([
       {
-        key: 's:state.desk/sync=>s:state.desk/session',
+        key: 'state.desk.sync=>state.desk.browse',
         members: [
           rel('rel.ad.loading-baselines', 'none'),
           rel('rel.ad.loading-keep', 'none'),
@@ -226,7 +228,7 @@ describe('K26–K29 架构台自己的真实判定（冻结快照，裁决 39③
         counts: counts(2, 1, 0, 0, 0),
       },
       {
-        key: 's:state.desk/session=>s:state.desk/sync',
+        key: 'state.desk.browse=>state.desk.sync',
         members: [
           rel('rel.ad.actions-url', 'none'),
           rel('rel.p2.layoutsync-read', 'none'),
@@ -234,26 +236,16 @@ describe('K26–K29 架构台自己的真实判定（冻结快照，裁决 39③
         known: false,
         counts: counts(2, 0, 0, 0, 0),
       },
-      {
-        key: 'boundary:state.layout=>boundary:model',
-        members: [
-          dep('state.layout.runner.boundaries->model.governance.structure', 0, 0, true),
-          dep('state.layout.runner.boundaries->model.types', 0, 0, true),
-        ],
-        known: false,
-        counts: counts(0, 0, 2, 0, 0),
-      },
     ])
-    // 未解释的依赖：承载链命中 0 条（裁决 30 的反查）
-    for (const m of c.places[2].members) expect(c.deps.get(m.id)!.carries).toEqual([])
   })
 
   it('根层：参与者一端的交互不判定、不计数；「内 N」挂在有内部差异的子模块上', () => {
     const c = at(f.index.rootId)
     selfConsistent(c)
-    expect(c.counts).toEqual({ unproven: 0, none: 0, partial: 0, undescribed: 2, violations: 0, knownViolations: 0, unjudged: 13, places: 1 })
+    expect(c.counts).toEqual({ unproven: 0, none: 0, partial: 0, undescribed: 0, violations: 0, knownViolations: 0, unjudged: 13, places: 0 })
     expect(new Set([...c.claims.values()].filter(x => x.verdict === 'unjudged').map(x => x.reason))).toEqual(new Set(['actor-or-target']))
     expect([...c.inner]).toEqual([
+      ['present', 2],
       ['state', 6],
       ['model', 1],
       ['state.desk', 6],

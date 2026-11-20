@@ -104,8 +104,8 @@ describe('MX-3 跟随画布三态，只有「共变」一个开关', () => {
     const w = mountMatrix('state.desk')
     expect(w.find('.follow').text()).toContain('跟随画布：主张（交互条数）')
     expect(w.findAll('input[type=checkbox]')).toHaveLength(1)
-    expect(td(w, 'boundary:present', 'state.desk.browse').text()).toBe('63')
-    expect(w.find('tr[data-row="state.desk.browse"] td.total').text()).toBe('33')
+    expect(td(w, 'boundary:present', 'state.desk.browse').text()).toBe('64')
+    expect(w.find('tr[data-row="state.desk.browse"] td.total').text()).toBe('38')
   })
 
   it('换成事实态：依赖条数，图例写只引类型未计入；矩阵跟着变', async () => {
@@ -120,14 +120,14 @@ describe('MX-3 跟随画布三态，只有「共变」一个开关', () => {
   it('对照态：对得上的格淡显，差异标在格里；单击差异格后右侧细节写差异与按钮', async () => {
     const browse = 'state.desk.browse'
     const claim = matrixProjection(index, projectLevel(index, 'state.desk'), 'claim', 'auto', null, report)
-    const rel = claim.cells.get(`${browse}|state.desk.url-sync`)!.relations[0]
-    const contrast = fakeContrast({ [rel]: 'partial' }, {}, [`${browse}=>state.desk.url-sync`])
+    const rel = claim.cells.get(`${browse}|state.desk.sync`)!.relations[0]
+    const contrast = fakeContrast({ [rel]: 'partial' }, {}, [`${browse}=>state.desk.sync`])
     const w = mountMatrix('state.desk', { lens: 'contrast', contrast, width: 1100 })
-    expect(td(w, browse, 'state.desk.url-sync').find('.mark.partial').text()).toBe('缺')
-    expect(styleOf(w, browse, 'state.desk.url-sync').outline).toContain('dashed')
+    expect(td(w, browse, 'state.desk.sync').find('.mark.partial').text()).toBe('缺1') // 这一格 2 条，1 条缺段
+    expect(styleOf(w, browse, 'state.desk.sync').outline).toContain('dashed')
     expect(styleOf(w, 'boundary:present', browse).color).toBe('rgb(138, 147, 160)') // 淡显
     expect(w.find('[data-testid=matrix-detail]').exists()).toBe(false)
-    await w.setProps({ selection: { kind: 'pair', id: `${browse}=>state.desk.url-sync` } })
+    await w.setProps({ selection: { kind: 'pair', id: `${browse}=>state.desk.sync` } })
     const d = w.find('[data-testid=matrix-detail]')
     expect(d.text()).toContain('第 1 处（共 1 处）')
     expect(d.text()).toContain('缺段')
@@ -173,9 +173,9 @@ describe('MX-4 联动：单击 = 选中，悬停 = 统一悬停；三种指示�
     const s = styleOf(w, 'boundary:present', 'state.desk.browse')
     expect(s.outline).toBe('2.5px dashed #b58a00')
     expect(s.outlineOffset).toBe('1px')
-    expect(cell.text()).toBe('63')
+    expect(cell.text()).toBe('64')
     const tip = w.find('[data-testid=matrix-tip]')
-    expect(tip.text()).toContain('呈现层 → 浏览 · 63 条')
+    expect(tip.text()).toContain('呈现层 → 浏览 · 64 条')
     expect(tip.text()).toContain('单击 = 选中这一束')
     await w.find('table').trigger('mouseleave')
     expect(w.emitted('hover')!.at(-1)).toEqual([null])
@@ -204,15 +204,16 @@ describe('MX-4 联动：单击 = 选中，悬停 = 统一悬停；三种指示�
     expect(head.text().startsWith('▸')).toBe(true)
     expect((head.element as HTMLElement).style.background).toBe('rgb(241, 238, 251)')
     expect(w.find('[data-testid=matrix-locate]').text()).toContain('已定位到「浏览」行')
-    const plain = styleOf(w, 'state.desk.browse', 'state.desk.loading')
+    const plain = styleOf(w, 'state.desk.browse', 'state.desk.dialogue')
     expect(plain.background).toBe('rgb(247, 245, 253)')
     expect(plain.outline).toBe('')
   })
 })
 
+// 第二十七轮：模型源同步等改名为 state.desk.sync.*，与「模型层」撞名的列在「同步适配器」这一层次（state.desk.sync）
 describe('MX-7 窄时短名、悬停全名', () => {
   it('窄：列头两字短名，title 是全名；宽：列头全名', async () => {
-    const w = mountMatrix('state.desk', { width: 560 })
+    const w = mountMatrix('state.desk.sync', { width: 560 })
     const heads = w.findAll('th.col')
     const loading = heads.find(h => h.attributes('title') === '模型源同步')!
     expect(loading.text()).toBe('模源') // 与「模型层」撞名，取首尾（原型 6 号同）
@@ -237,10 +238,10 @@ describe('MX-7 窄时短名、悬停全名', () => {
   })
 
   it('再窄：行头也用短名', () => {
-    const w = mountMatrix('state.desk', { width: 300 })
+    const w = mountMatrix('state.desk.sync', { width: 300 })
     expect(w.classes()).toContain('tight')
-    expect(w.find('tr[data-row="state.desk.loading"] th').text()).toBe('模源')
-    expect(w.find('tr[data-row="state.desk.loading"] th').attributes('title')).toBe('模型源同步')
+    expect(w.find('tr[data-row="state.desk.sync.loading"] th').text()).toBe('模源')
+    expect(w.find('tr[data-row="state.desk.sync.loading"] th').attributes('title')).toBe('模型源同步')
   })
 
   it('宽窄判定与深浅档', () => {
@@ -264,14 +265,16 @@ describe('MX-8 汇总粒度与本体行', () => {
     expect(w.find('[data-testid=matrix-grain]').text()).toBe('切到模块粒度')
   })
 
-  it('呈现层按带汇总，本体一行；「展开区块带」「切到模块粒度」', async () => {
-    const w = mountMatrix('present')
+  // 第二十七轮 ADR-0090：呈现层不再分层（模块粒度、仍有本体一行）；按带汇总改看接入层的「存取件」带
+  it('接入层按带汇总、呈现层本体一行；「展开存取件带」「切到模块粒度」', async () => {
+    const p = mountMatrix('present', { width: 1400 }) // 不分层后呈现层是 16 个模块的模块粒度，窄时行头是短名
+    expect(p.find('tr[data-row="@body"] th').text()).toContain('本体（呈现层自己）')
+    const w = mountMatrix('access')
     expect(w.find('.follow').text()).toContain('按带汇总')
-    expect(w.find('tr[data-row="@body"] th').text()).toContain('本体（呈现层自己）')
-    const expand = w.findAll('.grain .btn').find(b => b.text().startsWith('展开区块带'))!
-    expect(expand.text()).toMatch(/展开区块带（\d+ 个模块）/)
+    const expand = w.findAll('.grain .btn').find(b => b.text().startsWith('展开存取件带'))!
+    expect(expand.text()).toMatch(/展开存取件带（\d+ 个模块）/)
     await expand.trigger('click')
-    expect(w.findAll('.grain .btn').some(b => b.text() === '收起区块带')).toBe(true)
+    expect(w.findAll('.grain .btn').some(b => b.text() === '收起存取件带')).toBe(true)
     await w.find('[data-testid=matrix-grain]').trigger('click')
     expect(w.find('.follow').text()).toContain('模块粒度')
     expect(w.find('[data-testid=matrix-grain]').text()).toBe('回到按带汇总')
@@ -345,13 +348,13 @@ describe('复核：逐处导航停在一处时（G 的 facts.place）', () => {
   it('细节区写「第 k 处（共 N 处）· 成员 m / n」，列出这一处的成员、当前成员加粗；单击成员 = 选中它（r: / d:）', async () => {
     const browse = 'state.desk.browse'
     const claim = matrixProjection(index, projectLevel(index, 'state.desk'), 'claim', 'auto', null, report)
-    const rels = claim.cells.get(`${browse}|state.desk.url-sync`)!.relations
+    const rels = claim.cells.get(`${browse}|state.desk.sync`)!.relations
     const contrast = {
       ...fakeContrast({ [rels[0]]: 'none' }),
       places: [
         { key: 'x=>y', members: [], known: false },
         {
-          key: `${browse}=>state.desk.url-sync`,
+          key: `${browse}=>state.desk.sync`,
           members: [
             { kind: 'relation' as const, id: rels[0], diff: 'none' as const, known: false },
             { kind: 'dep' as const, id: 'a->b', diff: 'undescribed' as const, known: false },
@@ -375,16 +378,17 @@ describe('复核：逐处导航停在一处时（G 的 facts.place）', () => {
     expect(ms[1].text()).toContain('未解释')
     await ms[1].trigger('click')
     expect(w.emitted('select')!.at(-1)).toEqual([{ kind: 'dep', id: 'a->b' }])
-    expect(styleOf(w, browse, 'state.desk.url-sync').outline).toBe('2.5px solid #1c2330')
+    expect(styleOf(w, browse, 'state.desk.sync').outline).toBe('2.5px solid #1c2330')
   })
 })
 
+// 第二十七轮 ADR-0090：DeskState 不再分层，没有带对带的一束；改选「浏览 ⇒ 同步适配器」这一对模块
 describe('审核 86 · I5：窄视图区里选中一处，矩阵本体始终可见；细节标题写选中的那一束', () => {
   const browse = 'state.desk.browse'
   const claim = () => matrixProjection(index, projectLevel(index, 'state.desk'), 'claim', 'auto', null, report)
   const contrastFor = () => {
-    const rel = claim().cells.get(`${browse}|state.desk.url-sync`)!.relations[0]
-    const key = 's:state.desk/session=>s:state.desk/sync'
+    const rel = claim().cells.get(`${browse}|state.desk.sync`)!.relations[0]
+    const key = `${browse}=>state.desk.sync`
     return {
       key,
       rel,
@@ -395,7 +399,7 @@ describe('审核 86 · I5：窄视图区里选中一处，矩阵本体始终可�
     }
   }
 
-  it('缺省宽度（约 405 px）：细节放到矩阵下方，格子都还在；标题是「会话 ⇒ 同步适配器」与这一束的条数；可收起', async () => {
+  it('缺省宽度（约 405 px）：细节放到矩阵下方，格子都还在；标题是「浏览 ⇒ 同步适配器」与这一束的条数；可收起', async () => {
     const { key, contrast } = contrastFor()
     const w = mountMatrix('state.desk', {
       lens: 'contrast',
@@ -408,12 +412,9 @@ describe('审核 86 · I5：窄视图区里选中一处，矩阵本体始终可�
     expect(w.findAll('td.cell').length).toBe(claim().rows.length * claim().cols.length)
     const d = w.find('[data-testid=matrix-detail]')
     const m = claim()
-    const n = [...m.cells.values()]
-      .filter(
-        c => m.rows.find(r => r.id === c.row)?.block === 'band:s:state.desk/session' && m.cols.find(x => x.id === c.col)?.block === 'band:s:state.desk/sync',
-      )
-      .reduce((s, c) => s + c.relations.length, 0)
-    expect(d.find('.d-title').text()).toBe(`会话 ⇒ 同步适配器 ${n}`)
+    const n = [...m.cells.values()].filter(c => c.row === browse && c.col === 'state.desk.sync').reduce((s, c) => s + c.relations.length, 0)
+    expect(n).toBe(2)
+    expect(d.find('.d-title').text()).toBe(`浏览 ⇒ 同步适配器 ${n}`)
     expect(d.find('.d-head').text()).toContain('第 1 处（共 1 处）· 成员 – / 1')
     await d.find('[data-testid=matrix-detail-fold]').trigger('click')
     expect(w.find('[data-testid=matrix-detail] .d-title').exists()).toBe(false)
