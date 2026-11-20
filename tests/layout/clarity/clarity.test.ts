@@ -204,10 +204,11 @@ const FACT: Record<(typeof PROJECTS)[number], Counts> = {
  * 线 G（ADR-0087）只新增的一组：对照态静息的常显线（canvas/contrast.ts 的同一份线集合；交互线换成对照的标签文字，框外只画有新违规的，
  * 同方向没有交互的依赖差异线另行走线，标签压到别的标签或节点时沿线滑开）。录于 2026-11-19（round26/g，A 的密度合入后 0c0e314d 上重定），不改上面 A 定的数；h5player Infrastructure（最密一层）标签 0 处互压。对照态差异线照写机制字样（L35，2026-11-20）后 h5player、media 标签互压各 +1（13 → 14、2 → 3），Infrastructure 仍为 0。
  * 第二十六轮实现审核（线 A）后再重定，全部只降（24/0/1/1/29 → 21/0/0/1/17 等；见 51「实现审核」）。
+ * 审核 I3（线 G，2026-11-20，在 A 的新布局 c7d90052 上）：标签再避开框标题（frameTitleBox）、横段可贴在线上下——h5p-arch-desk 标签互压 1 → 0、h5player 11 → 4，media 仍 1；剩下 h5player 的 4 处：app.plugins 两条到框外的线标签与框标题、相邻两标签，app.plugins.device 一处与框标题，infra.mus 一处压节点 buffer。
  */
 const CONTRAST: Record<(typeof PROJECTS)[number], Counts> = {
-  'h5p-arch-desk': { overlap: 21, arrows: 0, crossNode: 0, labels: 1, hug: 17, onFrame: 0 },
-  h5player: { overlap: 2, arrows: 0, crossNode: 2, labels: 11, hug: 0, onFrame: 0 },
+  'h5p-arch-desk': { overlap: 21, arrows: 0, crossNode: 0, labels: 0, hug: 17, onFrame: 0 },
+  h5player: { overlap: 2, arrows: 0, crossNode: 2, labels: 4, hug: 0, onFrame: 0 },
   'media-web-player': { overlap: 4, arrows: 0, crossNode: 2, labels: 1, hug: 0, onFrame: 0 },
 }
 

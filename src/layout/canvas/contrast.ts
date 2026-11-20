@@ -79,11 +79,10 @@ export const contrastDepId = (pair: string): string => `cdep:${pair}`
 const isBoundary = (id: string) => id.startsWith('boundary:')
 
 /** 违规在对照里的状态（同 levelContrast：已豁免不计；基线外为新，已登记为 known，K28） */
-const violationState = (status: string | undefined): 'new' | 'known' | null => (status === 'allowed' ? null : status === 'known' ? 'known' : 'new')
 
 /**
  * V20–V22：本层对照态要画的线。edges 只覆盖本层的视图边、共用件边与核心跨层边（与 levelContrast 的 claims 同口径）；
- * 计数全部取自 contrast（claims、deps、places）与同一份 report 的违规（与 contrast.counts.violations 同口径：已豁免不计、投影到本层两个不同节点）。
+ * 计数全部取自 contrast（claims、deps 的违规条数与已登记条数、places，B-02 K29），report 只用来把模块依赖投影到本层两个不同节点。
  */
 export function contrastLines(
   index: ModelIndex,
@@ -102,22 +101,17 @@ export function contrastLines(
   // 依赖差异按视图节点对合计
   const byPair = new Map<string, { violations: number; known: number; undescribed: number; deps: Set<string> }>()
   const pairOf = (k: string) => byPair.get(k) ?? byPair.set(k, { violations: 0, known: 0, undescribed: 0, deps: new Set() }).get(k)!
-  for (const v of report.violations) {
-    const st = violationState(v.status)
-    const k = st ? project(v) : null
-    if (!k) continue
-    const p = pairOf(k)
-    p.violations++
-    if (st === 'known') p.known++
-    p.deps.add(`${v.from}->${v.to}`)
-  }
+  // B-02（K29）：违规按条、已登记按条、未解释按依赖——都读 contrast.deps（levelContrast 已按同一份基线判好），四处同一份
   for (const [key, d] of contrast.deps) {
-    if (!d.undescribed) continue
+    if (!d.undescribed && !d.violations) continue
     const md = report.moduleDeps.get(key)
-    const k = md ? project(md) : null
+    const [from, to] = key.split('->')
+    const k = project(md ?? { from, to })
     if (!k) continue
     const p = pairOf(k)
-    p.undescribed++
+    p.violations += d.violations
+    p.known += d.knownViolations
+    if (d.undescribed) p.undescribed++
     p.deps.add(key)
   }
 
@@ -341,7 +335,7 @@ function along(pts: readonly { x: number; y: number }[], t: number): { x: number
 /**
  * 按（rank、ID）次序逐条放。原位置不压已放的标签（留 LABEL_GAP 的空）与障碍、不压别的线就不动；挪去的位置「好」= 这些之外还不压还没放的标签的原位置；
  * 「可用」= 不压已放的标签（至少 2 px）与障碍。沿自己的线试 0.5、0.4、0.6、0.3、0.7、0.2、0.8、0.12、0.88 处，
- * 取第一个好的；竖段上再试贴在线右、左两边的；没有好的、原位置又不可用时取第一个可用的；都不行留原位。同样的输入同样的输出；只返回挪了位置的。
+ * 取第一个好的；再试贴在线旁（竖段右、左，横段上、下）的；没有好的、原位置又不可用时取第一个可用的；都不行留原位。同样的输入同样的输出；只返回挪了位置的。
  */
 export function spreadLabels(slots: readonly LabelSlot[], obstacles: readonly Rect[], lines: readonly LabelLine[] = []): Map<string, { x: number; y: number }> {
   const moved = new Map<string, { x: number; y: number }>()
@@ -374,7 +368,11 @@ export function spreadLabels(slots: readonly LabelSlot[], obstacles: readonly Re
               { x: p.x + s.w / 2 + 4, y: p.y },
               { x: p.x - s.w / 2 - 4, y: p.y },
             ]
-          : [],
+          : // 横段同理可以贴在线的上边或下边（边缘离线 3 px）
+            [
+              { x: p.x, y: p.y - LABEL_H / 2 - 3 },
+              { x: p.x, y: p.y + LABEL_H / 2 + 3 },
+            ],
       )
       const c = cands.find(good) ?? beside.find(good) ?? (usable(at) ? undefined : cands.find(p => usable(p)))
       if (c) {

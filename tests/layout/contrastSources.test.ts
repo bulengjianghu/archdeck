@@ -4,12 +4,13 @@
  * 各处的计数与判定逐项相等。另含逐处导航（places.ts）与承载链和面板一致（A4）、未解释依赖反查零命中（A5）。
  */
 import { describe, expect, it } from 'vitest'
-import { matrixProjection, projectLevel, type LevelContrast } from '@/model'
+import { DEFAULT_PROJECT_OPTIONS, carriersOf, matrixProjection, projectLevel, type Baseline, type LevelContrast, type LevelView } from '@/model'
 import { levelContrast } from '@/model'
 import { contrastLines } from '../../src/layout/canvas/contrast'
 import { contrastRows } from '../../src/components/panel/contrastRows'
 import { placeCursor, stepMember, stepPlace } from '../../src/state/desk/browse/places'
-import { frozenSelf } from '../model/governance/contrastFrozen'
+import { frozenH5player, frozenSelf } from '../model/governance/contrastFrozen'
+import { RULES, setup as k29 } from '../model/governance/helpers'
 
 const LEVELS = ['state.desk', 'state', 'present', 'model']
 
@@ -22,39 +23,110 @@ function setup(level: string) {
 
 const sum = <T>(xs: Iterable<T>, f: (x: T) => number) => [...xs].reduce((n, x) => n + f(x), 0)
 
-describe('四处同源（C5、1-5、A3）：画布、页头、核对、矩阵读同一个 LevelContrast', () => {
+/**
+ * 四处逐项相等（B-02 K29：违规按条、已登记按条、未解释按依赖）：① 画布线集合 ② 页头 ③ 核对行（每处 = place.counts）④ 矩阵格；
+ * 交互的无承载 / 缺段 / 不判定，依赖的未解释 / 违规 / 已登记都比
+ */
+function fourWays(index: Parameters<typeof contrastLines>[0], view: LevelView, c: LevelContrast, report: Parameters<typeof contrastLines>[3]) {
+  const counts = {
+    none: c.counts.none,
+    partial: c.counts.partial,
+    undescribed: c.counts.undescribed,
+    violations: c.counts.violations,
+    knownViolations: c.counts.knownViolations,
+  }
+  // ① 画布：同一条关系在视图边与核心跨层边上都出现时只算一次（own，同 levelContrast 的口径）
+  const lines = contrastLines(index, view, c, report)
+  const es = [...lines.edges.values()]
+  expect({
+    none: sum(es, e => e.own.none),
+    partial: sum(es, e => e.own.partial),
+    undescribed: sum(es, e => e.undescribed) + sum(lines.deps, d => d.undescribed),
+    violations: sum(es, e => e.violations) + sum(lines.deps, d => d.violations),
+    knownViolations: sum(es, e => e.knownViolations) + sum(lines.deps, d => d.knownViolations),
+  }).toEqual(counts)
+  expect(sum(es, e => e.own.unjudged)).toBe(c.counts.unjudged)
+  // 每条差异依赖都能在画布上找到它的线（依赖差异线，或它挂着的同方向交互线）——选中它（d:）时那条线画出
+  const onLines = new Set([...lines.deps.flatMap(d => d.deps), ...es.flatMap(e => e.deps)])
+  for (const p of c.places) for (const m of p.members) if (m.kind === 'dep') expect(onLines.has(m.id)).toBe(true)
+  // 画布上标了「处」的线 = 页头的处
+  const drawnPlaces = new Set([...es.flatMap(e => (e.place ? [e.place] : [])), ...lines.deps.map(d => d.place)])
+  expect([...drawnPlaces].sort()).toEqual(c.places.map(p => p.key).sort())
+  // ② 页头：未证实 = 无承载 + 缺段；处数 = places
+  expect(c.counts.unproven).toBe(c.counts.none + c.counts.partial)
+  expect(c.counts.places).toBe(c.places.length)
+  // ③ 核对：处清单与页头同数、同序；每处的五个数 = place.counts，相加 = 页头
+  const rows = contrastRows(c)
+  expect(rows.map(r => r.key)).toEqual(c.places.map(p => p.key))
+  rows.forEach((r, i) =>
+    expect({ none: r.none, partial: r.partial, undescribed: r.undescribed, violations: r.violations, knownViolations: r.knownViolations }).toEqual(
+      c.places[i].counts,
+    ),
+  )
+  expect({
+    none: sum(rows, r => r.none),
+    partial: sum(rows, r => r.partial),
+    undescribed: sum(rows, r => r.undescribed),
+    violations: sum(rows, r => r.violations),
+    knownViolations: sum(rows, r => r.knownViolations),
+  }).toEqual(counts)
+  // ④ 矩阵（D）：对照态格的差异合计 = 页头（违规 = 新 + 已登记）
+  const cells = [...matrixProjection(index, view, 'contrast', 'module', c, report as never).cells.values()]
+  const d = (k: string) => sum(cells, x => (x.diff as Record<string, number> | undefined)?.[k] ?? 0)
+  expect({
+    none: d('none'),
+    partial: d('partial'),
+    undescribed: d('undescribed'),
+    violations: d('violation') + d('known'),
+    knownViolations: d('known'),
+  }).toEqual(counts)
+}
+
+describe('四处同源（C5、1-5、A3；B-02 K29）：画布、页头、核对、矩阵读同一个 LevelContrast', () => {
   for (const level of LEVELS)
-    it(`${level}：各处的条数与处逐项相等`, () => {
+    it(`架构台 ${level}：各处的条数与处逐项相等`, () => {
       const { s, view, c } = setup(level)
-      // ① 画布：交互线（视图边）上的无承载 / 缺段、交互线与依赖差异线上的违规 / 未解释
-      const lines = contrastLines(s.index, view, c, s.report)
-      // 同一条关系在视图边与核心跨层边上都出现时只算一次（own，同 levelContrast 的口径）
-      expect(sum(lines.edges.values(), e => e.own.none)).toBe(c.counts.none)
-      expect(sum(lines.edges.values(), e => e.own.partial)).toBe(c.counts.partial)
-      expect(sum(lines.edges.values(), e => e.own.unjudged)).toBe(c.counts.unjudged)
-      expect(sum(lines.edges.values(), e => e.violations) + sum(lines.deps, d => d.violations)).toBe(c.counts.violations)
-      expect(sum(lines.edges.values(), e => e.knownViolations) + sum(lines.deps, d => d.knownViolations)).toBe(c.counts.knownViolations)
-      expect(sum(lines.edges.values(), e => e.undescribed) + sum(lines.deps, d => d.undescribed)).toBe(c.counts.undescribed)
-      // 每条差异依赖都能在画布上找到它的线（依赖差异线，或它挂着的同方向交互线）——选中它（d:）时那条线画出
-      const onLines = new Set([...lines.deps.flatMap(d => d.deps), ...[...lines.edges.values()].flatMap(e => e.deps)])
-      for (const p of c.places) for (const m of p.members) if (m.kind === 'dep') expect(onLines.has(m.id)).toBe(true)
-      // 画布上标了「处」的线 = 页头的处
-      const drawnPlaces = new Set([...[...lines.edges.values()].flatMap(e => (e.place ? [e.place] : [])), ...lines.deps.map(d => d.place)])
-      expect([...drawnPlaces].sort()).toEqual(c.places.map(p => p.key).sort())
-      // ② 页头：未证实 = 无承载 + 缺段；处数 = places
-      expect(c.counts.unproven).toBe(c.counts.none + c.counts.partial)
-      expect(c.counts.places).toBe(c.places.length)
-      // ③ 核对：处清单与页头同数、同序；交互成员的无承载 / 缺段合计 = 页头
-      const rows = contrastRows(c)
-      expect(rows.map(r => r.key)).toEqual(c.places.map(p => p.key))
-      expect(sum(rows, r => r.none)).toBe(c.counts.none)
-      expect(sum(rows, r => r.partial)).toBe(c.counts.partial)
-      // ④ 矩阵（D）：对照态格里的交互差异合计 = 页头
-      const m = matrixProjection(s.index, view, 'contrast', 'module', c, s.report)
-      const cells = [...m.cells.values()]
-      expect(sum(cells, x => x.diff?.none ?? 0)).toBe(c.counts.none)
-      expect(sum(cells, x => x.diff?.partial ?? 0)).toBe(c.counts.partial)
+      fourWays(s.index, view, c, s.report)
     })
+
+  // h5player 两层（冻结快照 + 当时的治理基线，B 给的期望数）
+  const h5 = frozenH5player()
+  const h5Expect: Record<string, Partial<LevelContrast['counts']>> = {
+    infra: { unproven: 9, undescribed: 0, violations: 164, knownViolations: 141, places: 9 },
+    app: { unproven: 23, none: 22, partial: 1, undescribed: 0, violations: 164, knownViolations: 141, places: 12 },
+  }
+  for (const level of ['infra', 'app'])
+    it(`h5player ${level}：页头为 B 对过的数，四处逐项相等；已登记的处必有、排在新的之后`, () => {
+      const view = projectLevel(h5.index, level, DEFAULT_PROJECT_OPTIONS)
+      const c = levelContrast(h5.index, view, h5.report, h5.carriers, h5.report.baseline)
+      expect(c.counts).toMatchObject(h5Expect[level])
+      fourWays(h5.index, view, c, h5.report)
+      const firstKnown = c.places.findIndex(p => p.known)
+      expect(firstKnown).toBeGreaterThanOrEqual(0)
+      expect(c.places.slice(firstKnown).every(p => p.known)).toBe(true)
+    })
+
+  // B 的 K29 夹具：一条依赖两条违规（新旧各一）、已登记违规兼有未解释、新违规——Codex 说的没覆盖的情形
+  it('K29 夹具（多条违规、新旧混合、兼有未解释）：四处逐项相等；兼有未解释的违规成员带「未解释」副标签', () => {
+    const rules = RULES.replace(
+      '    - { module: ui.view, mayDependOn: [ui.store], reason: 视图只认状态 }',
+      '    - { module: ui.view, mayDependOn: [ui.store], reason: 视图只认状态 }\n    - { module: core.impl, mayDependOn: [], reason: 实现不外依赖 }',
+    )
+    const baseline: Baseline = {
+      createdAt: '2026-11-19',
+      violations: ['deps:ui.view:ui.view->core.util', 'layer:core:core.impl->ui.view'],
+      cyclicity: k29(rules).report.cyclicity,
+    }
+    const f = k29(rules, baseline)
+    const view = projectLevel(f.index, 'sys', DEFAULT_PROJECT_OPTIONS)
+    const c = levelContrast(f.index, view, f.report, carriersOf(f.index, f.report, { entryOf: f.entryOf, own: f.own }), baseline)
+    expect(c.counts).toMatchObject({ undescribed: 3, violations: 4, knownViolations: 2 })
+    fourWays(f.index, view, c, f.report)
+    const row = contrastRows(c)
+      .flatMap(r => r.members)
+      .find(m => m.id === 'core.impl->ui.view')!
+    expect(row.alsoUndescribed).toBe(true)
+  })
 })
 
 describe('V24 逐处导航（places.ts）：停在一处选中 b:，当前成员选中 r: / d:；先过新的', () => {

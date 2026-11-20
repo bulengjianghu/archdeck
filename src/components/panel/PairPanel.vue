@@ -61,7 +61,8 @@ const isSel = (kind: string, id: string) => sel.value?.kind === kind && sel.valu
             <template v-if="m.kind === 'relation'">{{ relations.find(r => r.id === m.id)?.rel?.description?.slice(0, 40) ?? m.id }}</template>
             <template v-else>{{ depName(m.id) }}</template>
           </button>
-          <span class="tag" :class="m.tone">{{ m.tag }}</span>
+          <span class="tag" :class="m.tone">{{ m.tag }}</span
+          ><span v-if="m.alsoUndescribed" class="tag undescribed">未解释</span>
         </li>
       </ul>
     </Section>

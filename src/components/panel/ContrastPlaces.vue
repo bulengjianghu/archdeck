@@ -60,7 +60,8 @@ const isSel = (kind: string, id: string) => desk.selection.value?.kind === kind 
             >
               {{ memberName(m) }}
             </button>
-            <span class="tag" :class="m.tone">{{ m.tag }}</span>
+            <span class="tag" :class="m.tone">{{ m.tag }}</span
+            ><span v-if="m.alsoUndescribed" class="tag undescribed">未解释</span>
           </li>
         </ul>
       </li>

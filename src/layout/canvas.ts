@@ -35,6 +35,7 @@ import {
   shownEdges,
 } from './canvas/edges'
 import { composeLabel } from './labels'
+import { frameTitleBox } from './frame'
 import { bandTextBoxes, isRootBands, labelWidth, outsideRoutes, routeOverlay, tierTextBoxes, type Box, type PositionedView } from './layout'
 import { depLineSegments, segmentsText, spreadLabels, tonesWidth } from './canvas/contrast'
 import { mergeBandEdges } from './canvas/bands'
@@ -198,7 +199,7 @@ function emptyLayerNote(ctx: SceneContext, edges: readonly CanvasEdge[]): string
 }
 
 /**
- * 标签避让的障碍（V21；审核 I3）：节点（带除外——线从带里穿过）、带的文字区（标签列、「可依赖」列、根层上沿一行）与环带的字样；
+ * 标签避让的障碍（V21；审核 I3）：节点（带除外——线从带里穿过）、带的文字区（标签列、「可依赖」列、根层上沿一行）、环带的字样与框标题；
  * 画布与 L30 量具同一份
  */
 export function labelObstacles(pv: PositionedView): Box[] {
@@ -210,6 +211,8 @@ export function labelObstacles(pv: PositionedView): Box[] {
       return band ? bandTextBoxes(box, !!(band.shelf?.length || band.hiddenCount), root) : [box]
     }),
     ...tierTextBoxes(pv.tiers),
+    // 审核 G11：框标题（与走线、L30 量具同一个 frameTitleBox）
+    ...(frameTitleBox(pv) ? [frameTitleBox(pv)!] : []),
   ]
 }
 
