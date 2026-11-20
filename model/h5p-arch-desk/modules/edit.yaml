@@ -381,7 +381,6 @@ relations:
   - { id: rel.v4.flow-sketch-menu, from: present.canvas.flow, to: present.shared, type: commands, description: 视图转换与交互交给呈现共用件：模型画布右键「在此设计」时渲染右键菜单（SketchMenu）, purpose: 右键时弹出菜单 }
   - {id: rel.v4.tree-design-here, from: present.nav-tree.modules, to: present.version.new-design, type: commands, description: 模块树交给新建设计与「在此设计」：右键「在此设计」（designHere，F-10）, purpose: 从模块树发起「在此设计」 }
   - { id: rel.v4.tree-sketch-menu, from: present.nav-tree.modules, to: present.shared, type: commands, description: 模块树交给呈现共用件：右键时渲染右键菜单（SketchMenu）, purpose: 右键时弹出菜单 }
-  - {id: rel.v4.module-panel-design-here, from: present.panel.module, to: present.version.new-design, type: commands, description: 模块面板交给新建设计与「在此设计」：「在此设计」（designHere，F-10）, purpose: 从模块面板发起「在此设计」 }
   # ── 模型层：意图内部 ──
   - {id: rel.ed.layers-locate, from: model.intent.edit.layers, to: model.intent.edit.locate, type: queries, description: 层操作向草图寻址与 ID 生成取：寻址与 ID 生成, purpose: 找到层并给新层生成 ID }
   - {id: rel.ed.modules-locate, from: model.intent.edit.modules, to: model.intent.edit.locate, type: queries, description: 模块操作向草图寻址与 ID 生成取：寻址、ID 生成、子树范围, purpose: 找到模块、生成 ID、圈定子树 }

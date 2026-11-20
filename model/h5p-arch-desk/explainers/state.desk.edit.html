@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN">
   <head>
-    <meta name="arch-basis" content="v1 5211bd01bb45ffb4 rel:rel.ed.commands-derive=03902767 rel:rel.ed.commands-save=a736a68c state.desk.edit#abstraction=867e7847 state.desk.edit#children=7d1e52e4 state.desk.edit#invariants=22028dc8 state.desk.edit#responsibility=f9750cf8 state.desk.edit#strata=801081c0 state.desk.edit#summary=f5f06854 state.desk.edit.commands#summary=a68e51b0 state.desk.edit.derive#summary=371a7807 state.desk.edit.save#summary=af90852e">
+    <meta name="arch-basis" content="v1 7dbcc77a77e48053 rel:rel.ed.commands-derive=03902767 rel:rel.ed.commands-save=a736a68c state.desk.edit#abstraction=867e7847 state.desk.edit#children=7d1e52e4 state.desk.edit#invariants=22028dc8 state.desk.edit#responsibility=f9750cf8 state.desk.edit#summary=f5f06854 state.desk.edit.commands#summary=a68e51b0 state.desk.edit.derive#summary=371a7807 state.desk.edit.save#summary=af90852e">
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>编辑中的草图 · 会话是一个值</title>
@@ -37,7 +37,7 @@ svg [data-arch]:hover rect,svg [data-arch]:focus-visible rect{stroke-width:2.6}
         <path d="M304,29 L328,29" stroke="var(--text-2)" stroke-width="1.4" fill="none" marker-end="url(#a18g)"/>
         <g data-arch="state.desk.edit.commands"><rect x="330" y="6" width="144" height="46" rx="8" fill="var(--warn-soft)" stroke="var(--warn)"/><text x="402.0" y="26.1" font-size="12.5" text-anchor="middle">编辑操作</text><text x="402.0" y="40.6" font-size="10.5" text-anchor="middle" class="muted">一个手势一个</text></g>
         <g data-arch="model.intent"><rect x="342" y="92" width="132" height="50" rx="8" fill="var(--hot-soft)" stroke="var(--hot)"/><text x="408.0" y="114.1" font-size="12.5" text-anchor="middle">应用编辑</text><text x="408.0" y="128.6" font-size="10.5" text-anchor="middle" class="muted">模型层 · 纯函数</text></g>
-        <g data-arch="state.transition.session"><rect x="150" y="80" width="170" height="74" rx="8" fill="var(--warn-soft)" stroke="var(--warn)"/><text x="235.0" y="107.4" font-size="14" text-anchor="middle" font-weight="600">编辑会话</text><text x="235.0" y="121.9" font-size="10.5" text-anchor="middle" class="muted">值与规则在规则层</text><text x="235.0" y="136.4" font-size="10.5" text-anchor="middle" class="muted">撤销栈 ▮▮▮▯</text></g>
+        <g data-arch="state.transition.session"><rect x="150" y="80" width="170" height="74" rx="8" fill="var(--warn-soft)" stroke="var(--warn)"/><text x="235.0" y="107.4" font-size="14" text-anchor="middle" font-weight="600">编辑会话</text><text x="235.0" y="121.9" font-size="10.5" text-anchor="middle" class="muted">值与规则在状态规则</text><text x="235.0" y="136.4" font-size="10.5" text-anchor="middle" class="muted">撤销栈 ▮▮▮▯</text></g>
         <g data-arch="state.desk.edit.derive"><rect x="6" y="92" width="124" height="50" rx="8" fill="var(--warn-soft)" stroke="var(--warn)"/><text x="68.0" y="113.8" font-size="11.5" text-anchor="middle">编辑会话的派生</text><text x="68.0" y="128.3" font-size="10.5" text-anchor="middle" class="muted">画布 · 校验 · 脏</text></g>
         <g data-arch="state.desk.edit.save"><rect x="150" y="196" width="170" height="50" rx="8" fill="var(--warn-soft)" stroke="var(--warn)"/><text x="235.0" y="218.1" font-size="12.5" text-anchor="middle">草图写回同步</text><text x="235.0" y="232.6" font-size="10.5" text-anchor="middle" class="muted">整个设计一次落盘</text></g>
         <g data-arch="access.store.writer"><rect x="342" y="196" width="132" height="50" rx="8" fill="var(--ok-soft)" stroke="var(--ok)"/><text x="408.0" y="218.1" font-size="12.5" text-anchor="middle">描述写入</text><text x="408.0" y="232.6" font-size="10.5" text-anchor="middle" class="muted">写前比对指纹</text></g>
@@ -47,7 +47,7 @@ svg [data-arch]:hover rect,svg [data-arch]:focus-visible rect{stroke-width:2.6}
         <path d="M235,154 L235,194" stroke="var(--warn)" stroke-width="1.8" fill="none" marker-end="url(#a18S)"/>
         <path d="M320,221 L340,221" stroke="var(--ok)" stroke-width="1.6" fill="none" marker-end="url(#a18A)"/>
       </svg>
-      <figcaption>打开草图版本就建一个编辑会话，每个手势经规则层的纯函数算出会话的新值，只由编辑操作换上。撤销、重做就是回到栈上的前一个值；保存时整个设计一次写回，写回只把结果交还编辑操作。</figcaption>
+      <figcaption>打开草图版本就建一个编辑会话，每个手势经状态规则的纯函数算出会话的新值，只由编辑操作换上；派生与写回由编辑操作来用、自己不依赖它，这条方向是次序规则，不是分层。撤销、重做就是回到栈上的前一个值；保存时整个设计一次写回，写回只把结果交还编辑操作。</figcaption>
     </figure>
 
     <h2>AI 的一轮 = 一步</h2>

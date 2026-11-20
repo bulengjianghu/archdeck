@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN">
   <head>
-    <meta name="arch-basis" content="v1 e5b678138c708d05 rel:rel.r26.facts-places=2e14949b state.desk.browse#abstraction=3ca91291 state.desk.browse#children=6a959452 state.desk.browse#invariants=28eabb7a state.desk.browse#responsibility=657652ba state.desk.browse#strata=ccf9f37d state.desk.browse#summary=0f4a7906 state.desk.browse.actions#invariants=a571a4eb state.desk.browse.actions#summary=c8b5ff29 state.desk.browse.evolution#summary=d99e1148 state.desk.browse.facts#summary=fc394171 state.desk.browse.files#summary=17670005 state.desk.browse.legend#summary=b1717032 state.desk.browse.places#summary=6c6a1461 state.desk.browse.projection#invariants=0e1b4fe3 state.desk.browse.projection#summary=c0e149bc state.desk.browse.review#summary=b32a7878 state.desk.browse.versions#summary=8319938f">
+    <meta name="arch-basis" content="v1 7d097720b6002215 rel:rel.r26.facts-places=2e14949b state.desk.browse#abstraction=bfdb6230 state.desk.browse#children=4fdd7e89 state.desk.browse#invariants=28eabb7a state.desk.browse#responsibility=57d81ded state.desk.browse#summary=0f4a7906 state.desk.browse.actions#invariants=a571a4eb state.desk.browse.actions#summary=c8b5ff29 state.desk.browse.evolution#summary=d99e1148 state.desk.browse.facts#summary=fc394171 state.desk.browse.files#summary=17670005 state.desk.browse.guards#summary=1ecdc212 state.desk.browse.legend#summary=b1717032 state.desk.browse.places#summary=6c6a1461 state.desk.browse.projection#invariants=0e1b4fe3 state.desk.browse.projection#summary=c0e149bc state.desk.browse.review#summary=b32a7878 state.desk.browse.todo#summary=543a7192 state.desk.browse.versions#summary=8319938f">
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>浏览 · 一处赋值，多处只读</title>
@@ -62,7 +62,7 @@ svg [data-arch]:hover rect,svg [data-arch]:focus-visible rect{stroke-width:2.6}
         <path d="M410,238 L410,212" stroke="var(--text-2)" stroke-width="1.6" stroke-dasharray="4 3" fill="none" marker-end="url(#m1)"/>
         <text x="416" y="230" font-size="10.5" class="muted">答</text>
       </svg>
-      <figcaption>写入口自己不写规则：先把动作交给纯函数算出下一个值，再赋值。派生和模型层只有「查询」一种关系：派生带着 ViewState 里的层次、选中去问，模型层回答投影、对比、违规这类结果。模型层不改状态，也不知道有谁在问。图例（虚线框）只看当前画面里出现了什么，不问模型。</figcaption>
+      <figcaption>写入口自己不写规则：先把动作交给纯函数算出下一个值，再赋值；派生反过来不碰写入口，这条方向写成次序规则，不画成两层。派生和模型层只有「查询」一种关系：派生带着 ViewState 里的层次、选中去问，模型层回答投影、对比、违规这类结果。模型层不改状态，也不知道有谁在问。图例（虚线框）只看当前画面里出现了什么，不问模型。</figcaption>
     </figure>
     <h2>② 派生按领域切：各问各的模型</h2>
     <figure>

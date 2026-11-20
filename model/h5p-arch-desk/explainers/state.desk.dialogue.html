@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN">
   <head>
-    <meta name="arch-basis" content="v1 c346a2c033a57942 rel:rel.dl.state-anchor=3fd14592 state.desk.dialogue#abstraction=7d39dcbf state.desk.dialogue#children=81c6434b state.desk.dialogue#responsibility=7c38c640 state.desk.dialogue#summary=e44b9826 state.desk.dialogue.anchor#summary=5804499a state.desk.dialogue.ports#summary=f3847074 state.desk.dialogue.state#summary=70f1722f state.desk.dialogue.transport#summary=03902158 state.desk.dialogue.views#summary=006d6ce9">
+    <meta name="arch-basis" content="v1 956336574cc92800 rel:rel.dl.state-anchor=3fd14592 state.desk.dialogue#abstraction=0a64a635 state.desk.dialogue#children=81c6434b state.desk.dialogue#responsibility=7c38c640 state.desk.dialogue#summary=a6ae8f5a state.desk.dialogue.anchor#summary=5804499a state.desk.dialogue.ports#summary=f3847074 state.desk.dialogue.state#summary=70f1722f state.desk.dialogue.transport#summary=03902158 state.desk.dialogue.views#summary=006d6ce9">
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>对话会话 · 一个值、纯转移、协调只翻译</title>
@@ -22,13 +22,13 @@ svg [data-arch]:hover rect,svg [data-arch]:focus-visible rect{stroke-width:2.6}
   </head>
   <body>
     <h1>对话会话：对话是一个值，只在一处改</h1>
-    <p class="lede"><span data-arch="state.desk.dialogue">对话会话</span>和浏览、编辑并排，是会话层的第三组：它持有转录、锚点和运行状态这个值，用的分法和编辑会话一样——会话是值、规则是纯函数、协调只做翻译。</p>
+    <p class="lede"><span data-arch="state.desk.dialogue">对话会话</span>和浏览、编辑并排，是第三个会话组：它持有转录、锚点和运行状态这个值，用的分法和编辑会话一样——会话是值、规则是纯函数、协调只做翻译。</p>
     <h2>① 协调者只翻译，规则全在纯转移里</h2>
     <figure>
       <svg viewBox="0 0 480 290" role="img" aria-label="呈现层的意图和 agent 推送的事件都由协调者翻译成动作，交给纯转移算出下一个会话值；卡片派生只读这个值">
         <defs><marker id="m1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--text-2)"/></marker></defs>
         <rect x="4" y="6" width="472" height="32" rx="8" fill="var(--soft)" stroke="var(--line)"/>
-        <text x="240" y="27" font-size="11.5" text-anchor="middle">对话标签：发送 · 停止 · 切问 / 改 · 选中换锚点</text>
+        <text x="240" y="27" font-size="11.5" text-anchor="middle">对话条：发送 · 停止 · 切问 / 改 · 选中换锚点</text>
         <path d="M90,38 L90,74" stroke="var(--text-2)" stroke-width="1.6" fill="none" marker-end="url(#m1)"/>
         <text x="96" y="60" font-size="10.5" class="muted">意图</text>
         <path d="M396,76 L396,40" stroke="var(--text-2)" stroke-width="1.6" fill="none" marker-end="url(#m1)"/>
@@ -77,9 +77,9 @@ svg [data-arch]:hover rect,svg [data-arch]:focus-visible rect{stroke-width:2.6}
     </figure>
     <h2>③ 为什么单独成组：它有自己的值</h2>
     <figure>
-      <svg viewBox="0 0 480 200" role="img" aria-label="会话层三组各持有一个值；对话会话经草图端口把改动块交给编辑组，自己不碰 EditSession">
+      <svg viewBox="0 0 480 200" role="img" aria-label="三个会话组各持有一个值；对话会话经草图端口把改动块交给编辑组，自己不碰 EditSession">
         <defs><marker id="m3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--text-2)"/></marker></defs>
-        <text x="240" y="16" font-size="10.5" text-anchor="middle" class="muted">会话层：一个值一个组，各自是唯一的赋值处</text>
+        <text x="240" y="16" font-size="10.5" text-anchor="middle" class="muted">会话组：一个值一个组，各自是唯一的赋值处</text>
         <g data-arch="state.desk.browse"><rect x="8" y="28" width="140" height="64" rx="10" fill="var(--soft)" stroke="var(--line)"/><text x="78" y="56" font-size="11.5" text-anchor="middle" font-weight="600">浏览</text><text x="78" y="74" font-size="10.5" text-anchor="middle" class="muted">持有 ViewState</text></g>
         <g data-arch="state.desk.dialogue"><rect x="170" y="28" width="140" height="64" rx="10" fill="var(--accent-soft)" stroke="var(--accent)"/><text x="240" y="56" font-size="11.5" text-anchor="middle" font-weight="600">对话会话</text><text x="240" y="74" font-size="10.5" text-anchor="middle" class="muted">持有转录 · 锚点 · 运行</text></g>
         <g data-arch="state.desk.edit"><rect x="332" y="28" width="140" height="64" rx="10" fill="var(--hot-soft)" stroke="var(--hot)"/><text x="402" y="56" font-size="11.5" text-anchor="middle" font-weight="600">编辑中的草图</text><text x="402" y="74" font-size="10.5" text-anchor="middle" class="muted">持有 EditSession</text></g>

@@ -58,14 +58,14 @@ modules:
   - id: present.nav
     name: 导航
     summary: 在画布左上角标出所在层次与状态，并按名称搜索跳转模块
-    abstraction: 画布标题行管「我在哪」（面包屑与问题、源码、版本胶囊），搜索面板管「跳到哪」，都只发导航意图，不持有状态。
+    abstraction: 画布标题行管「我在哪」（面包屑与待办、源码、版本胶囊），搜索面板管「跳到哪」，都只发导航意图，不持有状态。
     principle: 「我在哪」贴着画布放（C6，ADR-0057）：标题行在模型画布左上角，面包屑以「根层」开头；搜索由工具栏的 ⌕ 或 ⌘K 打开，在工具栏中央下拉（TB-4、TB-7）。
     codeRefs: [src/components/Breadcrumb.vue, src/components/SearchPalette.vue, src/components/CanvasTitle.vue]
   - id: state.desk
     name: DeskState
-    summary: 协调一个项目版本的同步适配器与浏览、编辑、对话三个会话组
+    summary: '协调一个项目版本的同步适配器与浏览、编辑、对话三个会话组'
     principle: 工作区的本机记忆只读写各情境的分隔比例、视图区宽度与收起、侧栏（LY-11，ADR-0067）——排布由情境的固定排布表定，不记；旧版记忆里的排布只读回分隔比例。设计树（designTree）由设计的索引、各张草图与当前张纯派生，给侧栏的设计树用。
-    abstraction: 领域优先、领域内按角色分层：state.desk 分两层，上面是 5 个各组共用的同步适配器，下面是会话层（浏览持有 ViewState，编辑持有 EditSession，对话持有对话会话，各自是唯一的赋值处）；createDeskState 仍是唯一协调者。会话组只向下依赖状态规则（state.transition）与几何（state.layout）的纯函数；会话到同步适配器只经 streams 投影（地址、布局），不是向上的值依赖。组内再按角色分层：浏览是写入口 → 派生，编辑是写入口 → 派生 / 写回。
+    abstraction: '领域优先、按角色收成四个子模块（ADR-0090 撤去原来的两层分层）：同步适配器（state.desk.sync，地址、模型源、源码、布局与草图写回的同步）与浏览、编辑、对话三个会话组（浏览持有 ViewState，编辑持有 EditSession，对话持有对话会话，各自是唯一的赋值处）；次序规则「会话组不依赖同步适配器」守住方向——会话到同步适配器只经 streams 投影（地址、布局），不是值依赖。createDeskState 仍是唯一协调者：接好各组，并给出跨组的动作——据此起草分层 draftStrata（新建草图写入草案，再把预填句交给对话条，ST-13）与待办这一份数据 todo（ADR-0093）。会话组只向下依赖状态规则（state.transition）与几何（state.layout）的纯函数。'
     excludes: [读写文件与网络 → access.model-source, 布局与几何 → state.layout, 改状态的规则 → state.transition]
     invariants:
       - 每个会话值只在本组的写入口赋值：视图状态在 dispatch，编辑会话在编辑操作（X45），新值都由状态规则算出
@@ -216,11 +216,11 @@ modules:
     codeRefs: [src/components/panel/Panel.vue]
   - id: present.panel.module
     name: 模块面板
-    summary: 用五问讲清一个模块，并核对它的描述与健康
+    summary: '用四块描述讲清一个模块，并用一张卡核对它的待办'
     parent: present.panel
-    abstraction: 面板头、理解、核对各一个组件：理解卡只读契约字段与协作查询，核对卡只组合现有派生，证据节原样做核对卡的清单。
-    responsibility: 模块面板（ADR-0053；第十八轮走查修订 ADR-0060；第二十二轮分投描述 / 核对两个标签，LY-13）：面板头（一行操作与徽标：讨论 ›、图解 ›、进入、在此设计，状态、标签、变更；名称与 ID 在主语条，LY-13b）、设计说明；理解卡（ModuleUnderstand）按六问、意图在先——是什么（summaryOf，回退标「待提炼」，职责全文行内展开）、不是什么（excludesOf 一行，去向是链接，M33）、怎么分（原则全文；声明了分层时每层「层名 · 层的问题」加归属判定一句与成员名；未声明时写明并按 desk.facts.childTiers 的依赖深度分组列成员名，只列名字、一句话在悬停；层模块另有「层的问题与包含」折叠与可依赖链接）、守住什么（invariantsOf，ADR 链接以资料标签预览）、对外表面（接口名全文一行，用途在悬停，单击展开 InterfaceItem，超 5 收「+N」）、协作（缺省折叠为一行「← N · → M」；ModuleCollab：desk.facts.collaborations 按方向与对端合并，目的全文、类型在悬停，单击目的逐条展开，悬停写 hoverRelations 让画布高亮承载的边，PC-4、PC-5）；标题的视觉权重不低于正文、界面不截字（PC-13）；核对卡（ModuleCheck，在「核对」标签）六行——证实、治理、表面、拆分（含子模块超七个未声明分层的 ST-1 提示）、演化、确认（moduleCheckRows，条目文字按名称写好、单击跳到清单或选中关系；条目全卡缺省至多 8 条，其余一键全部），清单整块收进「证据与清单 · N」缺省折叠（CheckCard），里面为交互证据、源代码文件、提交历史、结构指标与表面元素（结构视角）、端口、架构治理、拆分信号、代码事实 · 知识、相关决策、实现原理、核心数据结构、代码与文档引用、确认改动与确认表单（PC-6–PC-8）；画布单击本模块的表面元素时展开核对卡与「表面元素」清单（C9，跳转自动打开祖先折叠）。图解在「图解」标签、参与的场景在侧栏「场景」页，模块面板不再列相关资料（PC-9 作废）。卡片与折叠块的展开态不跨选中保持。
-    codeRefs: [src/components/panel/ModulePanel.vue, src/components/panel/ModuleUnderstand.vue, src/components/panel/ModuleCollab.vue, src/components/panel/ModuleCheck.vue]
+    abstraction: '面板头、描述、核对各一个组件：描述只读契约字段与守住什么派生，核对只读待办这一份数据，证据节原样做清单。'
+    responsibility: '模块面板（ADR-0053、ADR-0060；第二十七轮 ADR-0093 改写）：主语是模块、层模块或系统时，「描述」只留四块（ModuleDescribe，PC-14）——做什么（summaryOf 与「全文 ▸」）、怎么分（声明了分层时每层「层名 · 成员数 · 归属判据」、并列的标「并列」、「在图上 ›」下钻并闪那条带；没分层时写「没有分层 · n 个子模块 · 次序规则 k 条」，PC-15）、守住什么（次序规则在先、再列不变式，✓ / ⚠ 只来自机器能查的规则，其余「—」与「加检查」，PC-16、PC-17）、在别处看（边界 → 矩阵、协作 → 输入输出、场景 → 侧栏场景页并带上本模块筛选、文件 → 侧栏文件页，PC-18），底部「让 AI 改描述」把预填句交给对话条；描述不再有操作行（LY-13b），「在此设计」在画布与模块树的右键菜单。「核对」是一张卡（ScopeCheckCard，PC-19）：卡顶写范围与「全项目待办在侧栏 ›」，卡头「⚠ k 件要你处理 · m 条提示」（k = desk.todo.of(主语).count，与标签 ⚠k 同一个数，PC-20），其下待确认 / 待修 / 提示三组平铺成行（单击即跳转目标），证据与清单照旧收在折叠里（ModuleCheck）。卡片与折叠块的展开态不跨选中保持。'
+    codeRefs: [src/components/panel/ModulePanel.vue, src/components/panel/ModuleDescribe.vue, src/components/panel/ScopeCheckCard.vue, src/components/panel/intents.ts, src/components/panel/ModuleCheck.vue]
   - id: present.panel.relation
     name: 关系面板
     summary: 按维度说明一条关系的两端、语义与机制
@@ -283,9 +283,9 @@ modules:
     codeRefs: [src/components/SearchPalette.vue]
   - id: present.nav.canvas-title
     name: 画布标题行
-    summary: 在画布左上角列出问题数、源码与版本状态
+    summary: '在画布左上角列出待办数、源码与版本状态'
     parent: present.nav
-    responsibility: 模型画布左上角的一排胶囊（TB-7–TB-9；第二十二轮 LY-5 起面包屑移进画布页头）：⚠ 问题胶囊（单击在视图区打开「问题」资料标签，LY-4a）、源码胶囊（描述落后 N 个提交，单击展开原文，G22、TB-8）、非当前版本时的版本胶囊（× 回到当前版本，N11）。
+    responsibility: '模型画布左上角的一排胶囊（TB-7–TB-9；第二十二轮 LY-5 起面包屑移进画布页头）：「⚠ N 待办」胶囊（N = desk.todo 的全项目件数，与竖栏徽标、待办页同一个数，单击切到侧栏待办页，LY-34、TD-9）、源码胶囊（描述落后 N 个提交，单击展开原文，G22、TB-8）、非当前版本时的版本胶囊（× 回到当前版本，N11）。'
     codeRefs: [src/components/CanvasTitle.vue]
   - id: present.canvas.legend
     name: 图例与「显示 ▾」
@@ -334,8 +334,8 @@ modules:
     summary: 持有视图状态，经唯一写入口改变，派生按领域分组只读
     parent: state.desk
     kind: component
-    responsibility: 浏览会话（ViewState 的持有者）：由 dispatch 与操作作为唯一写入口，经 state.transition 的纯转移函数改变视图状态；下属各派生分组（视图、版本与基线、图例、治理、演化、人确认、源码）只读这个值。组内按「写入口 → 派生」分层。不负责草图编辑会话，也不负责与外界的往来（交给共用的同步适配器）。
-    abstraction: 写入口与派生分开：dispatch 与操作是视图状态唯一的赋值处，七组派生只读视图状态与模型、彼此没有值依赖，经协调者接线。
+    responsibility: '浏览会话（ViewState 的持有者）：由 dispatch 与操作作为唯一写入口，经 state.transition 的纯转移函数改变视图状态；下属各派生分组（视图、版本与基线、图例、治理、演化、人确认、源码、待办、守住什么）只读这个值。组内是「写入口 → 派生」两类。不负责草图编辑会话，也不负责与外界的往来（交给共用的同步适配器）。'
+    abstraction: '写入口与派生分开：dispatch 与操作是视图状态唯一的赋值处，各组派生只读视图状态与模型、彼此没有值依赖（待办只读治理与演化派生的结果），经协调者接线。'
     invariants:
       - 视图状态只在 dispatch 一处赋值，新值由视图状态转移算出
       - 派生只有 computed：不建可写状态、不调 dispatch
@@ -406,17 +406,17 @@ modules:
     codeRefs: [src/layout/layout.ts, src/layout/geometry.ts, src/layout/frame.ts]
   - id: state.layout.runner.layered
     name: 分层总览排布
-    summary: 把分层总览按层分带排布并走好层间连线
+    summary: '把分层总览按层分带排布（并列的层同一行）并走好层间连线'
     parent: state.layout.runner
     codeRefs: [src/layout/layered.ts]
-    responsibility: '按层序自上而下分带，带内核心模块横向排开（含 +N 占位）；相邻层间的边走带间空隙里块与块之间的竖巷，跨多层的边走右侧通道；核心模块之间相邻层的跨层边画成曲线、跨多层的经空隙里自己的轨道到右侧核心车道（O3b）。带间空隙按穿过它的横段撑开（gapTracks：每条横段一条轨道，向上离开的、框外边的、向下离开的依次排，同车道号共用一条，O14、O15）；父模块框（根层即系统框）包住全部带与右侧通道；框外元素（用户在上、外部系统与时间在左、边界节点在下）按方位摆放，右侧只留层间关系线（O16），它们的边由 outsideRouter 正交走线：带按对端方位取顶边 / 左边 / 底边，核心模块上进下出、短桩到空隙里自己的轨道，再一起分轨（allocateTracks，L32）。标签按实际尺寸沿线挑不压块、文字区与同时画出的标签的位置（placeLabelBoxes，L33）。带内的共用件排在带底一行的共用件架（带随之加高，O9）。边界角色（L14）：role: port 的块一半压在带的上边（核心模块行随之下让），role: adapter 在带内最左一列、紧贴左侧标题栏（外部系统一侧）；关系边一律在该侧的前半错开，后半留给端口记号（L11、L13）。'
+    responsibility: '按层序自上而下分带，层序（order）相同的并列层画在同一行、左右并排（行内按声明次序，带同高、带宽按内容、多出的平分，L65），带内核心模块横向排开（含 +N 占位）；相邻层间的边走带间空隙里块与块之间的竖巷，跨多层的边走右侧通道；带间空隙按穿过它的横段撑开（gapTracks，O14、O15）；父模块框（根层即系统框）包住全部带与右侧通道；框外元素（用户在上、外部系统与时间在左、边界节点在下）按方位摆放（O16），它们的边由 outsideRouter 正交走线并分轨（allocateTracks，L32）。带名与带内文字区的位置（bandLines、bandTextBoxes）给收束的走线让开（L72）。标签按实际尺寸沿线挑不压块的位置（placeLabelBoxes，L33）。带内的共用件排在带底一行的共用件架（O9）。边界角色（L14）：role: port 的块压在带的上边，role: adapter 在带内最左一列。'
   - id: state.layout.runner.rows
     name: 行引擎
     summary: 定出画布的行，并按行排布没声明分层的层次
     parent: state.layout.runner
     adrs: [81]
     codeRefs: [src/layout/rows.ts, src/layout/rowLayout.ts]
-    responsibility: 画布的「行」（C1、L55，裁决 43、44）：rowsFor 给出行从哪来——声明了分层的层一层一行（带）；没声明的层按依赖深度（L28，tiers）分行，孤立的一行「无依赖」，tiers 里没有的（草图新加的模块）进「未归层」行；tiers 为 null 时一行；行内次序 = 声明顺序、不排序（L56），只有声明的层且不在根层可拖（draggable，给拖动换带）。行引擎（rowLayout）按行排布普通层次：行自上而下，每行最多 perRow 个、放不下换行、每排居中，横向位置只由行、次序与列数决定，所以加一个模块其他模块的行内次序不变、换宽度只改换行；两排之间的空隙按要穿过它的横段撑开（同 O14）；依赖深度的行不是分类，同行、跨行都画模块对模块的线（Q2）——向下的边从源底边出进目标顶边、向上的反过来，跨多排的走竖巷，端口沿边按对端位置错开，最后整体分轨（L32）、按实际尺寸放标签（L33）；共用件架（O9）、边界角色压框线（L14）、框外芯片按层序方位（L58）、参与者在左（A7）；L29 层带与环组框在结果上算。
+    responsibility: '画布的「行」（C1、L55）：rowsFor 给出行从哪来——声明了分层的层一层一行（带，并列的层同一行，L65）；没分层的层次按位置函数（levelPositions，ADR-0090 I4）从上往下排，行只作来源标记、不画带、不写「深度 N」（L66），位置里没有的（草图新加的模块）进「未归层」行；行内次序 = 声明顺序、不排序（L56）；只有多成员的带（草图里的旧写法 s:<层键>）可拖（draggable，L67）。行引擎（rowLayout）按行排布普通层次：行自上而下，每行最多 perRow 个、放不下换行、每排居中，横向位置只由行、次序与列数决定；两排之间的空隙按要穿过它的横段撑开（同 O14）；同行、跨行都画模块对模块的线——向下的边从源底边出进目标顶边、向上的反过来，跨多排的走竖巷，端口沿边按对端位置错开，最后整体分轨（L32）、按实际尺寸放标签（L33）；共用件架（O9，未分层时底座也上架）、边界角色压框线（L14）、框外芯片按层序方位（L58）、参与者在左（A7）；环组框在结果上算。'
   - id: state.layout.runner.overlay
     name: 依赖线走线
     summary: 在排好的节点上给依赖线另行走正交线
@@ -534,14 +534,14 @@ relations:
   - { id: rel.gv.model-source, from: model.governance, to: model.source, type: queries, purpose: 按文件归属把依赖提升到模块 }
   - { id: rel.ad.desk-labels, from: state.desk, to: model.types, type: queries, purpose: 取模型类型与名称查询 }
   - { id: rel.ad.navtree-tab, from: present.nav-tree, to: present.shared, type: queries, description: 侧栏与竖栏向呈现共用件取项目视图注入的当前页（SIDE_NAV）与筛选（SIDE_FILTERS，LY-4d）, purpose: 与项目视图共用当前页与筛选 }
-  - { id: rel.ly.scenarios-filters, from: present.scenarios, to: present.shared, type: queries, description: 场景列表向呈现共用件取侧栏与「场景 ▾」下拉共用的一份筛选（useSideFilters，LY-4d）, purpose: 与「场景 ▾」下拉共用筛选 }
+  - { id: rel.ly.scenarios-filters, from: present.scenarios, to: present.shared, type: queries, description: 场景列表向呈现共用件取侧栏场景页的筛选（useSideFilters，LY-4d、LY-33）, purpose: 与「场景 ▾」下拉共用筛选 }
   - { id: rel.ad.version-labels, from: present.version, to: present.shared, type: queries, purpose: 取设计状态的中文显示名 }
   - { id: rel.ad.present-names, from: present, to: model.types, type: queries, purpose: 取显示名与领域枚举 }
   - { id: rel.ad.diff-index, from: model.diff, to: model.types, type: queries, purpose: 按索引类型逐字段比对两版 }
   - { id: rel.ad.reader-types, from: access.store.reader, to: model.types, type: queries, purpose: 按契约类型组装项目载荷 }
   - { id: rel.ad.list-types, from: present.project-list, to: model.types, type: queries, purpose: 判断设计是否已归档 }
   - { id: rel.ad.desk-version, from: present.desk-view, to: present.version, type: commands, purpose: 在工作台放版本信息条 }
-  - { id: rel.ad.desk-issues, from: present.nav-tree, to: present.issues, type: commands, purpose: 在「问题」资料标签列出返工清单 }
+  - { id: rel.ad.desk-issues, from: present.nav-tree, to: present.issues, type: commands, description: 侧栏在「待办」页挂载待办页（LY-34）, purpose: 在侧栏列出全项目的待办 }
   - { id: rel.ad.desk-nav, from: present.desk-view, to: present.nav, type: commands, purpose: 在画布左上角放标题行、在工具栏放搜索 }
   - { id: rel.ad.shell-desk, from: present.shell, to: present.desk-view, type: commands, purpose: 按路由打开项目的某个版本 }
   - { id: rel.ad.shell-list, from: present.shell, to: present.project-list, type: commands, purpose: 在根路由显示项目列表 }
@@ -617,7 +617,6 @@ relations:
   - {id: rel.x1.title-rework, from: present.nav.canvas-title, to: state.desk.sync.loading, type: queries, interface: if.state.desk.loading, payload: [ds.Issue], description: 画布标题行向模型源同步取：返工清单的错误与提醒计数（W-6）, purpose: 写出 ⚠ 问题数 }
   - {id: rel.x1.title-files, from: present.nav.canvas-title, to: state.desk.browse.files, type: queries, interface: if.state.desk.browse.files, description: 画布标题行向源码派生（desk.files）取：源码清单里的提交差 commitDelta 或读取失败的原因, purpose: 判断源码胶囊写什么 }
   - {id: rel.x1.title-shell, from: present.nav.canvas-title, to: present.shell, type: commands, via: 'channel:router', description: 画布标题行交给应用外壳与路由：版本胶囊的 × 导航到当前版本的路由，带上当前 level / sel, purpose: 一键回到当前版本 }
-  - {id: rel.ad.issues-read, from: present.issues, to: state.desk.sync.loading, type: commands, interface: if.state.desk.loading, payload: [ds.Issue], description: 「问题」资料标签让模型源同步接手处理, purpose: 取加载后汇总的返工清单 }
   - {id: rel.ad.version-read, from: present.version, to: state.desk.browse.versions, type: commands, interface: if.state.desk.browse.versions, payload: [ds.DesignInfo, ds.ModelDiff], description: 版本切换与设计信息条交给版本与对比基线（desk.versions）：设计、轮次、对比基线、变更计数；对比基线与标出变更写入 toggles, purpose: 切换对比基线与标出变更 }
   - {id: rel.ad.flow-diff, from: present.canvas.flow, to: state.desk.browse.versions, type: queries, interface: if.state.desk.browse.versions, payload: [ds.ModelDiff], description: 视图转换与交互向版本与对比基线（desk.versions）取：节点与边的变更标记, purpose: 给节点与边标出新增与修改 }
   - {id: rel.ad.design-read, from: present.panel.design, to: state.desk.browse.versions, type: queries, interface: if.state.desk.browse.versions, payload: [ds.DesignInfo, ds.ModelDiff], description: 设计面板向版本与对比基线（desk.versions）取结果, purpose: 取设计信息与变更清单 }

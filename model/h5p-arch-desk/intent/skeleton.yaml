@@ -15,7 +15,7 @@ sketch:
       name: 呈现层
       kind: subsystem
       abstraction: 把状态画出来、把用户操作上交：只读 DeskState、只调它的操作，不做投影与布局计算
-      responsibility: 应用外壳与路由、项目列表、项目视图（含分屏与副栏）、导航树（模块 / 文件 / 步骤 / 问题）、画布（含回放与文件高亮）、时序图、源代码预览、场景列表与回放控制、属性面板（含写入人拥有的文件）、导航与入门页。
+      responsibility: 应用外壳与路由、项目列表、项目视图（含分屏与副栏）、侧栏（模块 / 场景 / 文件 / 待办，草图多改动）、画布（含回放与文件高亮）、时序图、源代码预览、场景列表与回放控制、属性面板（含写入人拥有的文件）、导航与入门页。
       includes: [ Vue 组件, 路由, 交互事件, 样式 ]
       excludes: [ 层次投影规则, 布局算法, 文件读取 ]
       docRefs: [ docs/03-architecture.md ]
@@ -50,7 +50,7 @@ sketch:
         - id: present.perspective
           name: 线的三态与场景入口
           kind: subsystem
-          responsibility: 画布页头的三态控件「线：主张 ｜ 对照 · N 处 ｜ 事实」（V17，取代「结构 ｜ 交互」视角与事实叠加开关）、场景胶囊（「场景 ▾」下拉场景列表，回放中「场景名 ✕」退出场景）与对照态的页头计数和逐处导航；三态与场景由视图状态推出，这里只显示并发出切换意图（ADR-0080、ADR-0083、ADR-0087）。
+          responsibility: 画布页头的三态控件「线：主张 ｜ 对照 · N 处 ｜ 事实」（V17，取代「结构 ｜ 交互」视角与事实叠加开关）、回放中的场景胶囊（「▶ 场景名 · 第 k 步 ✕」，场景只在侧栏选，ADR-0092）与对照态的页头计数和逐处导航；三态与场景由视图状态推出，这里只显示并发出切换意图（ADR-0080、ADR-0083、ADR-0087）。
         - id: present.sequence
           name: 时序图
           kind: subsystem
@@ -90,9 +90,9 @@ sketch:
           kind: subsystem
           responsibility: 面包屑（含返回项目列表）、搜索跳转、显示开关。
         - id: present.issues
-          name: 问题页签
+          name: 待办页
           kind: subsystem
-          responsibility: 导航树「问题」页签（W-6）：返工清单按严重度排序、可按严重度筛选；展开一条看根因所在、受影响位置（源码文件可选中）与建议动作（含 YAML 片段），可定位到关系 / 文件 / 模块，「复制给 agent」把这一条或整份清单的 Markdown 指令放进剪贴板（Q7–Q9）。画布左上角只留错误与提醒的计数角标，单击切到这个页签。
+          responsibility: 侧栏「待办」页（LY-34，ADR-0092；取代原「问题」资料标签）：全项目的待办，读待办的唯一数据源 desk.todo（ADR-0093）——分组同核对（待确认 / 待修 / 提示，提示不计入件数）；按模块（层 → 模块 → 条目）或按种类排；单击一条即选中那个模块或那一处，页面不清空、不跳动；页头「…」菜单「复制为 Markdown」（与命令行 issues 同一份）。画布左上角的「⚠ N 待办」胶囊单击打开这一页。
         - id: present.shared
           name: 呈现共用件
           kind: subsystem
@@ -563,10 +563,6 @@ sketch:
     - id: rel.p8.desk-stage
       from: present.desk-view
       to: present.canvas
-      type: commands
-    - id: rel.p3.perspective-opens
-      from: present.nav-tree
-      to: present.scenarios
       type: commands
     - id: rel.p2.scenario-types
       from: model.scenario
