@@ -425,8 +425,9 @@ export function layoutLayered(view: LevelView, opts: LayoutOptions = {}): Positi
         })
       } else {
         const below = a.y + a.h + 12 + slot * B.track
-        const xa = a.x + a.w / 2
-        const xb = b.x + b.w / 2
+        // 同一对带的几条（按种类各一条）落点左右错开，箭头不叠（L30②）
+        const xa = a.x + a.w / 2 + slot * B.track
+        const xb = b.x + b.w / 2 + slot * B.track
         edges.set(e.id, {
           points: [
             { x: xa, y: a.y + a.h },

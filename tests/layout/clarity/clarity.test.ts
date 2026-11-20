@@ -7,10 +7,10 @@ import path from 'node:path'
 import { PROJECTS, checkFrozen as checkProject, frozenProject } from './frozen'
 import { focusScene, measureClarity } from './scenes'
 import { SELF } from '../../fixtures/frozen'
-import { bandColumnsFor } from '../../../src/layout/layout'
+import { ROOT_BAND, bandColumnsFor, bandTextBoxes } from '../../../src/layout/layout'
 import { FROZEN_MODEL_ROOT, frozenEnv } from '../../fixtures/frozen'
 import { measureClarityProcess } from '../../../vite/governanceStore'
-import { clarityDeltas, clarityIssues } from '../../../src/model'
+import { clarityDeltas, clarityIssues, projectLevel } from '../../../src/model'
 
 const line = (id: string, pts: [number, number][], extra: Partial<CheckLine> = {}): CheckLine => ({
   id,
@@ -188,16 +188,16 @@ describe('L30 几何检查器', () => {
 // 本轮基点 → 现在见 51-A-layout-report.md「实现审核」
 // 第二十七轮线 B（ADR-0091）在 A 的新快照 2026-11-20 上重定（main d9a55f8a + B）：聚焦一组改量按层收束的线（selectionBundles + bundleRoutes /
 // sameBandRoutes / actorRoutes，与画布同一份）；单独选中一条核心跨层边的一组改用画布同一个走线器（hopRoutes，此前量的是布局的曲线，与画布不符）；
-// 依赖深度不画带、行按位置函数（没有代码事实时按交互推出）。新旧数与来源见 plans/arch-desk-round27/52-B-canvas-report.md
+// 依赖深度不画带、行按位置函数（没有代码事实时按交互推出）。验收 80 号 06b 修复（线不进并列窄带的带头一行、落点让开已有线头、并列带间的几条线落点错开）后再降一次。新旧数与来源见 plans/arch-desk-round27/52-B-canvas-report.md
 const CLAIM: Record<(typeof PROJECTS)[number], Counts> = {
-  'h5p-arch-desk': { overlap: 101, arrows: 1, crossNode: 36, labels: 34, hug: 24, onFrame: 0 },
-  h5player: { overlap: 102, arrows: 1, crossNode: 3, labels: 42, hug: 65, onFrame: 0 },
-  'media-web-player': { overlap: 106, arrows: 1, crossNode: 17, labels: 46, hug: 60, onFrame: 0 },
+  'h5p-arch-desk': { overlap: 101, arrows: 0, crossNode: 36, labels: 34, hug: 23, onFrame: 0 },
+  h5player: { overlap: 101, arrows: 1, crossNode: 3, labels: 42, hug: 65, onFrame: 0 },
+  'media-web-player': { overlap: 104, arrows: 1, crossNode: 17, labels: 46, hug: 60, onFrame: 0 },
 }
 const CLAIM_BARE: Record<(typeof PROJECTS)[number], Counts> = {
-  'h5p-arch-desk': { overlap: 101, arrows: 1, crossNode: 37, labels: 32, hug: 25, onFrame: 0 },
-  h5player: { overlap: 84, arrows: 1, crossNode: 8, labels: 30, hug: 75, onFrame: 0 },
-  'media-web-player': { overlap: 103, arrows: 1, crossNode: 12, labels: 49, hug: 72, onFrame: 0 },
+  'h5p-arch-desk': { overlap: 101, arrows: 0, crossNode: 37, labels: 32, hug: 24, onFrame: 0 },
+  h5player: { overlap: 83, arrows: 1, crossNode: 8, labels: 30, hug: 75, onFrame: 0 },
+  'media-web-player': { overlap: 101, arrows: 1, crossNode: 12, labels: 49, hug: 72, onFrame: 0 },
 }
 const FACT: Record<(typeof PROJECTS)[number], Counts> = {
   'h5p-arch-desk': { overlap: 7, arrows: 0, crossNode: 4, labels: 5, hug: 1, onFrame: 0 },
@@ -253,6 +253,35 @@ describe('ADR-0091 验收（2-2、2-4）：根层选中 DeskState', () => {
       expect(f.filter(x => x.kind === 'labels')).toEqual([])
     }
   }, 60000)
+
+  /**
+   * 验收 80 号 06b（主会话 2026-11-20）：往上那一束竖直穿过视图状态层带头、压在「3 个模块」上。根层带头一行（带名、状态、待确认、模块数、层内 N）宽度随内容，
+   * bandTextBoxes 的估宽在并列的窄带上不准——这里按整行量：聚焦根层任何一个带内模块时，收束线、同层线都不进任何一条带的带头一行（落在带的上边线上不算进入）
+   */
+  it('线不压带头文字：根层逐个聚焦带内模块，任何收束线、同层线都不穿进带头一行', async () => {
+    const p = frozenProject(SELF)
+    const root = p.index.rootId
+    const view = projectLevel(p.index, root)
+    const focusable = view.nodes.filter(n => n.role === 'core' || n.role === 'shared').map(n => n.id)
+    expect(focusable).toContain('state.desk')
+    const bad: string[] = []
+    for (const cols of [undefined, bandColumnsFor(758)])
+      for (const f of focusable) {
+        const scene = await focusScene(p, root, f, cols)
+        // 并列的窄带（与别的带同一行）按整行；单独一行的宽带按带名与「层内 N」两块文字区（带名一行估宽 190，宽带上够）
+        const bands = scene.anchors ?? []
+        const rows = bands.flatMap(b =>
+          bands.some(o => o !== b && Math.abs(o.y - b.y) < 0.5) ? [{ x: b.x, y: b.y + 2, w: b.w, h: ROOT_BAND.head - 4 }] : bandTextBoxes(b, true, true),
+        )
+        for (const l of scene.lines.filter(x => x.id.startsWith('pair:') && (x.ends.includes(f) || x.id.includes(`=>${f}`) || x.id.includes(`${f}=>`))))
+          for (let i = 1; i < l.points.length; i++) {
+            const [a, b] = [l.points[i - 1], l.points[i]]
+            const hit = rows.find(r => Math.max(a.x, b.x) > r.x && Math.min(a.x, b.x) < r.x + r.w && Math.max(a.y, b.y) > r.y && Math.min(a.y, b.y) < r.y + r.h)
+            if (hit) bad.push(`${cols ?? '缺省'}列 聚焦 ${f}：${l.id} 第 ${i} 段`)
+          }
+      }
+    expect(bad).toEqual([])
+  }, 180000)
 })
 
 describe('L53 清晰度进治理基线：比基线变了只提醒，由人推进', () => {

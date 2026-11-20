@@ -299,16 +299,47 @@ export function bundleRoutes(
     const box = pv.nodes.get(band)
     return b && box ? bandTextBoxes(box, !!(b.shelf?.length || b.hiddenCount), root) : []
   }
-  /** x 落在带的文字区里（这一侧的竖段会穿过它）时挪到最近的空处 */
-  const freeX = (band: string | null, x: number, side: 'top' | 'bottom'): number => {
+  /**
+   * x 落在带的文字区里（这一侧的竖段会穿过它）时挪到最近的空处。
+   * 根层并列的窄带：带头一行（带名、状态、待确认、模块数、层内 N）几乎被字占满、估宽不准，不在这一行里找空隙——挪到与邻带之间的间距里，
+   * 竖段沿带的侧边走，不进带头一行（验收 80 号 06b，D3）；单独一行的宽带照文字区估宽找空处
+   */
+  const freeX = (band: string | null, x: number, side: 'top' | 'bottom', k = 0): number => {
     if (!band) return x
     const box = pv.nodes.get(band)!
+    // 同一条带侧边外的几根线各占一条轨（0、-5、+5、-10、+10），竖段不叠
+    if (root && side === 'top' && parallel(band)) return sideX(band, x) + (k % 2 === 1 ? -1 : 1) * Math.min(2, Math.ceil(k / 2)) * 5
+    return columnFree(band, box, x, side)
+  }
+  /** 落在带边上的点让开已有的线头（带到带的线等，箭头不叠，L30②）：每次挪 10，不出带 */
+  const avoidEnds = (band: string, x: number, side: 'top' | 'bottom'): number => {
+    const box = pv.nodes.get(band)!
+    const y = side === 'top' ? box.y : box.y + box.h
+    const ends = [...pv.edges.values()].flatMap(r => [r.points[0], r.points[r.points.length - 1]]).filter(p => p && Math.abs(p.y - y) < 1)
+    let out = x
+    for (let n = 0; n < 8 && ends.some(p => Math.abs(p.x - out) < 8); n++) out = Math.min(box.x + box.w - 12, out + 10)
+    return out
+  }
+  /** 并列的带（一行不止一条）：带头一行几乎被字占满 */
+  const parallel = (band: string) => (lines.find(l => l.includes(band))?.length ?? 1) > 1
+  /** 并列带的侧边外：与左右邻带之间的间距正中（框留白里有参与者的线，不用），取近的一边 */
+  const sideX = (band: string, x: number): number => {
+    const box = pv.nodes.get(band)!
+    const line = lines.find(l => l.includes(band)) ?? [band]
+    const k = line.indexOf(band)
+    const gaps = [
+      ...(k > 0 ? [(pv.nodes.get(line[k - 1])!.x + pv.nodes.get(line[k - 1])!.w + box.x) / 2] : []),
+      ...(k < line.length - 1 ? [(box.x + box.w + pv.nodes.get(line[k + 1])!.x) / 2] : []),
+    ]
+    return gaps.sort((a, b) => Math.abs(a - x) - Math.abs(b - x))[0]
+  }
+  const columnFree = (band: string, box: Box, x: number, side: 'top' | 'bottom'): number => {
     const hit = texts(band).filter(t => x >= t.x - 4 && x <= t.x + t.w + 4 && (side === 'top' ? t.y <= box.y + 4 : t.y + t.h >= box.y + box.h - 4))
     if (!hit.length) return x
     const t = hit[0]
     const right = t.x + t.w + 10
     const left = t.x - 10
-    return right <= box.x + box.w - 10 && (Math.abs(right - x) <= Math.abs(left - x) || left < box.x + 10) ? freeX(band, right, side) : left
+    return right <= box.x + box.w - 10 && (Math.abs(right - x) <= Math.abs(left - x) || left < box.x + 10) ? columnFree(band, box, right, side) : left
   }
   const lineOf = (node: string) => {
     const band = bandOfNode(view, node)
@@ -375,7 +406,7 @@ export function bundleRoutes(
           (up ? b.y + b.h <= fb.y && b.y + b.h > bandEdgeY : b.y >= fb.y + fb.h && b.y < bandEdgeY),
       )
       // 从本带的文字区下面出：在块与文字区之间横移到文字区外
-      const free = ownBand && ownBand !== it.f ? freeX(ownBand, port, it.side) : port
+      const free = ownBand && ownBand !== it.f ? freeX(ownBand, port, it.side, trunk ? 0 : i) : port
       const ym = fb.y + fb.h / 2 + (i - (sorted.length - 1) / 2) * 4
       const x0 = blocked ? fb.x + fb.w + 3 : free
       const lead = blocked
@@ -400,11 +431,12 @@ export function bundleRoutes(
       const inside = x0 >= pb.x + 12 && x0 <= pb.x + pb.w - 12
       const nudge = twoWay.has(it.id) ? (it.reverse ? -6 : 6) : 0
       const xT0 = band && inside ? x0 : band ? Math.min(Math.max(x0, pb.x + 24), pb.x + pb.w - 24) : pb.x + pb.w / 2 + nudge
-      const xT = band ? freeX(it.p, xT0, peerSide) : xT0
+      // 落在带边上（根层带头一行之上的边）不进带头，不用挪；非根层的标签列、「可依赖」列让开
+      const xT = band && !root ? freeX(it.p, xT0, peerSide) : band ? avoidEnds(it.p, xT0, peerSide) : xT0
       const yT = up || sameLine ? pb.y + pb.h : pb.y
       // 对端是带里的模块、落点在那条带的文字区底下：在空隙里先到文字区外，进带后在带头与块之间横移到它（与出发一侧对称，D3）
       const peerBand = band ? null : bandOfNode(view, it.p)
-      const freeT = peerBand && peerBand !== it.p ? freeX(peerBand, xT, peerSide) : xT
+      const freeT = peerBand && peerBand !== it.p ? freeX(peerBand, xT, peerSide, i + 1) : xT
       const tail =
         freeT === xT
           ? [{ x: xT, y: yT }]
@@ -577,8 +609,10 @@ export function actorRoutes(
     const b = (view.bands ?? []).find(x => x.layerId === band)!
     const texts = bandTextBoxes(bb, !!(b.shelf?.length || b.hiddenCount), root).filter(t => t.y <= bb.y + 4)
     const xT = f.x + f.w / 2
-    const blocked = texts.find(t => xT >= t.x - 4 && xT <= t.x + t.w + 4)
-    const xIn = blocked ? blocked.x + blocked.w + 10 : xT
+    // 根层：带头一行整行是字，从左边并列带之间的间距进带（不在带头里找空隙，同 bundleRoutes 的 sideX）；非根层让开标签列
+    const prev = line[line.indexOf(band) - 1]
+    const blocked = root ? { x: 0, w: 0 } : texts.find(t => xT >= t.x - 4 && xT <= t.x + t.w + 4)
+    const xIn = root ? (pv.nodes.get(prev)!.x + pv.nodes.get(prev)!.w + bb.x) / 2 : blocked ? blocked.x + blocked.w + 10 : xT
     const ya = a.y + a.h / 2
     const pts = [
       { x: a.x + a.w, y: ya },
