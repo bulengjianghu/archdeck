@@ -349,10 +349,22 @@ export function bundleRoutes(pv: PositionedView, edges: readonly { id: string; f
       const y0 = up ? fb.y : fb.y + fb.h
       const own = span(it.lf)
       const yExit = up ? own.top - 12 - i * 8 : own.bottom + 12 + i * 8
+      // 带内换了行、这一侧挡着别的块：从侧边出到块间的竖巷（间距一半处）再竖直出去
+      const bandEdgeY = ownBand && pv.nodes.get(ownBand) ? (up ? pv.nodes.get(ownBand)!.y : pv.nodes.get(ownBand)!.y + pv.nodes.get(ownBand)!.h) : y0
+      const blocked = [...pv.nodes].some(
+        ([id, b]) =>
+          id !== it.f && !bandBox.has(id) && port > b.x && port < b.x + b.w && (up ? b.y + b.h <= fb.y && b.y + b.h > bandEdgeY : b.y >= fb.y + fb.h && b.y < bandEdgeY),
+      )
       // 从本带的文字区下面出：在块与文字区之间横移到文字区外
-      const x0 = ownBand && ownBand !== it.f ? freeX(ownBand, port, it.side) : port
-      const lead =
-        x0 === port
+      const free = ownBand && ownBand !== it.f ? freeX(ownBand, port, it.side) : port
+      const ym = fb.y + fb.h / 2 + (i - (sorted.length - 1) / 2) * 4
+      const x0 = blocked ? fb.x + fb.w + 3 : free
+      const lead = blocked
+        ? [
+            { x: fb.x + fb.w, y: ym },
+            { x: x0, y: ym },
+          ]
+        : x0 === port
           ? [{ x: port, y: y0 }]
           : (() => {
               const yJog = up ? fb.y - 7 - i * 3 : fb.y + fb.h + 7 + i * 3

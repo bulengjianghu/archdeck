@@ -268,10 +268,12 @@ async function levelScenes({ index, report, carriers }: Project, level: string, 
     // 第十四轮合入（B-09 2(b)）：同时性口径——聚焦核心模块时层间边变淡、不写标签（RouteEdge），只算核心跨层边之间的标签互压；
     // 只有选中一条核心跨层边、没有聚焦模块时，它才与带标签的层间边同时出现
     const quiet = base.map(({ label: _label, ...l }) => l)
-    // ADR-0091（L68–L72）：聚焦一个带内模块 / 共用件时按层收束（与画布同一份 selectionBundles、hopRoutes + bundleRoutes 走线）
+    // ADR-0091（L68–L72）：聚焦一个带内模块 / 共用件时按层收束（与画布同一份 selectionBundles、hopRoutes + bundleRoutes 走线）；
+    // 同时画着的是带到带的线（变淡、不写标签）——带到框外芯片的边界边只在聚焦带时画（L4），这一幅里没有
+    const focusQuiet = quiet.filter(l => !l.ends.some(id => id.startsWith('boundary:')))
     for (const n of view.nodes.filter(x => x.role === 'core' || x.role === 'shared')) {
       const extra = bundleLines(index, pv, n.id)
-      if (extra.length) scenes.push({ lines: [...quiet, ...extra], obstacles, frames, anchors })
+      if (extra.length) scenes.push({ lines: [...focusQuiet, ...extra], obstacles, frames, anchors })
     }
     for (const e of view.coreEdges ?? []) {
       const r = pv.coreEdges.get(e.id)

@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { loadModel, projectLevel, type RawFile } from '../../src/model'
-import { layoutView, rowsFor, bandLines, ROOT_BAND } from '../../src/layout/layout'
+import { layoutView, rowsFor, bandLines, bandTextBoxes, ROOT_BAND } from '../../src/layout/layout'
 import { bundleFocusOfPair, bundleHead, bundleRoutes, selectionBundles, worstLook } from '../../src/layout/canvas/bundles'
 import { canvasScene, withEdgeHover, type CanvasInput } from '../../src/layout/canvas'
 
@@ -182,10 +182,18 @@ describe('L72 束的走线：直达相邻层、隔行沿框内侧左沿绕开中
     const routes = bundleRoutes(pv, [up])
     const pts = routes.get(up.id)!.points
     const ui = pv.nodes.get('ui')!
-    // 方向：从呈现层（带的底边）到 Desk（顶边），竖直一段
-    expect(pts).toHaveLength(2)
+    // 方向：从呈现层（带的底边）到 Desk（顶边）；Desk 在带头文字区底下，先在块与带头之间横移到文字区外再竖直上去（D3，线不压带的文字）
+    const desk = pv.nodes.get('st.desk')!
     expect(pts[0].y).toBeCloseTo(ui.y + ui.h, 5)
-    expect(pts[0].x).toBe(pts[1].x)
+    expect(pts.at(-1)!.y).toBeCloseTo(desk.y, 5)
+    for (let i = 1; i < pts.length; i++) expect(pts[i].x === pts[i - 1].x || pts[i].y === pts[i - 1].y).toBe(true)
+    const st = pv.nodes.get('st')!
+    const title = bandTextBoxes(st, true, true)[0]
+    for (let i = 1; i < pts.length; i++) {
+      const [p, q] = [pts[i - 1], pts[i]]
+      const hit = Math.max(p.x, q.x) >= title.x && Math.min(p.x, q.x) <= title.x + title.w && Math.max(p.y, q.y) >= title.y && Math.min(p.y, q.y) <= title.y + title.h
+      expect(hit, `段 ${i} 压到带头文字`).toBe(false)
+    }
     // 从呈现层的 A 选中：到模型层的一束隔着并列的那一行，走左沿
     const s2 = selectionBundles(ix, pv, 'ui.a', 'claim')
     const down = s2.bundles.find(b => b.peer === 'co.p')!
