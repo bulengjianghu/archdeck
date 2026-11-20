@@ -186,21 +186,21 @@ describe('L30 几何检查器', () => {
 // 第二十六轮「密度」（线 A）：节点、带、芯片照原型收紧（76×32 等）后全部重定；新旧数与原因见 51-A-layout-report.md「密度」
 // 第二十六轮实现审核（线 A，86 / 85）：名字定宽、端口 16、根层聚合线在带右端、线不压框标题（框标题新算作障碍）、一跳线进芯片朝框的一侧后再重定；
 // 本轮基点 → 现在见 51-A-layout-report.md「实现审核」
-// 第二十七轮线 B（ADR-0091）：聚焦一组改量按层收束的线（selectionBundles + bundleRoutes / sameBandRoutes，与画布同一份），
-// 依赖深度不画带、行按位置函数（没有代码事实时按交互推出，所以「无代码事实」的普通层次也分行了）；同时 A 的 ST-8 让冻结快照 2026-11-17 的
-// 多成员层失效。这里的数是**临时重定**（量在 A 的 410b803d + B 上，旧快照），A 的新快照（Q2）到了以后再按新快照重定一次。新旧数见 52-B-canvas-report.md
+// 第二十七轮线 B（ADR-0091）在 A 的新快照 2026-11-20 上重定（main d9a55f8a + B）：聚焦一组改量按层收束的线（selectionBundles + bundleRoutes /
+// sameBandRoutes / actorRoutes，与画布同一份）；单独选中一条核心跨层边的一组改用画布同一个走线器（hopRoutes，此前量的是布局的曲线，与画布不符）；
+// 依赖深度不画带、行按位置函数（没有代码事实时按交互推出）。新旧数与来源见 plans/arch-desk-round27/52-B-canvas-report.md
 const CLAIM: Record<(typeof PROJECTS)[number], Counts> = {
-  'h5p-arch-desk': { overlap: 116, arrows: 8, crossNode: 71, labels: 16, hug: 28, onFrame: 0 },
-  h5player: { overlap: 100, arrows: 1, crossNode: 8, labels: 43, hug: 32, onFrame: 0 },
-  'media-web-player': { overlap: 100, arrows: 1, crossNode: 39, labels: 35, hug: 26, onFrame: 0 },
+  'h5p-arch-desk': { overlap: 101, arrows: 1, crossNode: 36, labels: 34, hug: 24, onFrame: 0 },
+  h5player: { overlap: 102, arrows: 1, crossNode: 3, labels: 42, hug: 65, onFrame: 0 },
+  'media-web-player': { overlap: 106, arrows: 1, crossNode: 17, labels: 46, hug: 60, onFrame: 0 },
 }
 const CLAIM_BARE: Record<(typeof PROJECTS)[number], Counts> = {
-  'h5p-arch-desk': { overlap: 112, arrows: 8, crossNode: 70, labels: 10, hug: 33, onFrame: 0 },
-  h5player: { overlap: 82, arrows: 1, crossNode: 13, labels: 31, hug: 42, onFrame: 0 },
-  'media-web-player': { overlap: 97, arrows: 1, crossNode: 34, labels: 38, hug: 38, onFrame: 0 },
+  'h5p-arch-desk': { overlap: 101, arrows: 1, crossNode: 37, labels: 32, hug: 25, onFrame: 0 },
+  h5player: { overlap: 84, arrows: 1, crossNode: 8, labels: 30, hug: 75, onFrame: 0 },
+  'media-web-player': { overlap: 103, arrows: 1, crossNode: 12, labels: 49, hug: 72, onFrame: 0 },
 }
 const FACT: Record<(typeof PROJECTS)[number], Counts> = {
-  'h5p-arch-desk': { overlap: 10, arrows: 0, crossNode: 2, labels: 1, hug: 1, onFrame: 0 },
+  'h5p-arch-desk': { overlap: 7, arrows: 0, crossNode: 4, labels: 5, hug: 1, onFrame: 0 },
   h5player: { overlap: 13, arrows: 0, crossNode: 4, labels: 11, hug: 5, onFrame: 0 },
   'media-web-player': { overlap: 1, arrows: 0, crossNode: 0, labels: 4, hug: 2, onFrame: 0 },
 }
@@ -212,8 +212,7 @@ const FACT: Record<(typeof PROJECTS)[number], Counts> = {
  * 审核 I3（线 G，2026-11-20，在 A 的新布局 c7d90052 上）：标签再避开框标题（frameTitleBox）、横段可贴在线上下——h5p-arch-desk 标签互压 1 → 0、h5player 11 → 4，media 仍 1；剩下 h5player 的 4 处：app.plugins 两条到框外的线标签与框标题、相邻两标签，app.plugins.device 一处与框标题，infra.mus 一处压节点 buffer。
  */
 const CONTRAST: Record<(typeof PROJECTS)[number], Counts> = {
-  // 第二十七轮线 B 临时重定（A 的 ST-8 + 旧快照；A 新快照后再定）：21/0/0/0/17 → 1/1/4/1/5
-  'h5p-arch-desk': { overlap: 1, arrows: 1, crossNode: 4, labels: 1, hug: 5, onFrame: 0 },
+  'h5p-arch-desk': { overlap: 0, arrows: 0, crossNode: 3, labels: 0, hug: 5, onFrame: 0 },
   h5player: { overlap: 2, arrows: 0, crossNode: 0, labels: 3, hug: 0, onFrame: 0 },
   'media-web-player': { overlap: 4, arrows: 0, crossNode: 2, labels: 1, hug: 0, onFrame: 0 },
 }
@@ -244,14 +243,8 @@ describe('ADR-0091 验收（2-2、2-4）：根层选中 DeskState', () => {
   it('收束后的一幅（带到带的线 + DeskState 的束与单根）：线压节点 0、标签互压 0；1440×900 三栏全开的画布宽度与缺省列数两种都量', async () => {
     const p = frozenProject(SELF)
     const root = p.index.rootId
-    // A 的新快照（Q2）之前：在旧快照上把接入层的层序改成与视图状态层相同（第五节「视图状态层、接入层并列」），其余照旧
-    const st = p.index.strata.get(root)!
-    const order = st.find(s => s.members.includes('state'))!.order
-    if (!st.some(s => s.members.includes('access') && s.order === order))
-      p.index.strata.set(
-        root,
-        st.map(s => (s.members.includes('access') ? { ...s, order } : s)),
-      )
+    // 新快照 2026-11-20（A 第五节）：视图状态层与接入层并列
+    expect(p.index.strataRows.get(root)?.some(r => r.length === 2)).toBe(true)
     for (const cols of [undefined, bandColumnsFor(758)]) {
       const scene = await focusScene(p, root, 'state.desk', cols)
       expect(scene.lines.filter(l => l.id.startsWith('pair:state.desk') || l.id.endsWith('=>state.desk')).length).toBeGreaterThanOrEqual(5)

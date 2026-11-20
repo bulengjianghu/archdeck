@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest'
 import { loadModel, projectLevel, type RawFile } from '../../src/model'
 import { layoutView, rowsFor, bandLines, bandTextBoxes, ROOT_BAND } from '../../src/layout/layout'
-import { bundleFocusOfPair, bundleHead, bundleRoutes, selectionBundles, worstLook } from '../../src/layout/canvas/bundles'
+import { actorRoutes, bundleFocusOfPair, bundleHead, bundleRoutes, sameBandRoutes, selectionBundles, worstLook } from '../../src/layout/canvas/bundles'
 import { canvasScene, withEdgeHover, type CanvasInput } from '../../src/layout/canvas'
 
 const MODULES = `
@@ -270,5 +270,45 @@ describe('画布场景：收束、×n、回放不收束、悬停描黄', () => {
     const spread = sc.edges.filter(e => ['pair:ui.a=>st.desk', 'pair:ui.b=>st.desk', 'pair:more:ui=>st.desk'].includes(e.id))
     expect(spread.filter(e => e.data.label?.includes('已散开'))).toHaveLength(1)
     expect(sc.nodes.find(n => n.id === 'st.desk')!.data.dim).toBe(false)
+  })
+})
+
+describe('L72 补充：带内换排与并列右带的参与者', () => {
+  const extra = (mods: string, rels = '') =>
+    loadModel(files().map(f => (f.path === 'modules/all.yaml' ? { ...f, text: f.text.replace('relations:\n', `${mods}relations:\n`) + rels } : f))).index
+  const crosses = (pts: readonly { x: number; y: number }[], boxes: readonly { x: number; y: number; w: number; h: number }[]) =>
+    pts.slice(1).some((q, i) => {
+      const p = pts[i]
+      return boxes.some(
+        b => Math.max(p.x, q.x) > b.x + 0.5 && Math.min(p.x, q.x) < b.x + b.w - 0.5 && Math.max(p.y, q.y) > b.y + 0.5 && Math.min(p.y, q.y) < b.y + b.h - 0.5,
+      )
+    })
+
+  it('同一条带里换了排（「+N」排到第二排）：在两排之间的缝里走，不穿过别的块', async () => {
+    const ix = extra(
+      '  - { id: st.h1, parent: st, name: H1 }\n  - { id: st.h2, parent: st, name: H2 }\n',
+      '  - { id: r20, from: st.rules, to: st.h1, type: queries }\n',
+    )
+    const pv = await layoutView(projectLevel(ix, 'sys'), { bandColumns: 3 })
+    const s = selectionBundles(ix, pv, 'st.rules', 'claim')
+    const b = s.bundles.find(x => x.peer === 'more:st')!
+    expect(b).toBeDefined()
+    expect(pv.nodes.get('more:st')!.y).toBeGreaterThan(pv.nodes.get('st.rules')!.y)
+    const r = sameBandRoutes(pv, [b]).get(b.id)!
+    const others = ['st.desk', 'st.lay'].map(id => pv.nodes.get(id)!)
+    expect(crosses(r.points, others)).toBe(false)
+  })
+
+  it('左侧参与者到并列的右边那条带：不横穿左边的带，从上方的空隙进', async () => {
+    const ix = extra('')
+    const v = projectLevel(ix, 'sys')
+    const pv = await layoutView(v, { bandColumns: 5 })
+    const lines = [{ id: 'pair:user=>ac.x', from: 'user', to: 'ac.x', focus: 'ac.x', peer: 'user' }]
+    const r = actorRoutes(pv, lines).get('pair:user=>ac.x')
+    // 夹具里 user 只连 Desk；直接给一根假想的线验证走线
+    expect(r).toBeDefined()
+    const st = ['st', 'st.desk', 'st.rules', 'st.lay'].map(id => pv.nodes.get(id)!)
+    expect(crosses(r!.points, st)).toBe(false)
+    expect(r!.points[r!.points.length - 1].y).toBeCloseTo(pv.nodes.get('ac.x')!.y, 5)
   })
 })

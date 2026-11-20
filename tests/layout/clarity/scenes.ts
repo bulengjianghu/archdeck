@@ -55,7 +55,7 @@ import { labelObstacles, routeMidpoint } from '../../../src/layout/canvas'
 import { bundleItem, depLabel, routeToPoint } from '../../../src/layout/canvas/structure'
 import { contrastLines, contrastSegments, depLineSegments, segmentsText, spreadLabels, tonesWidth } from '../../../src/layout/canvas/contrast'
 import { mergeBandEdges } from '../../../src/layout/canvas/bands'
-import { bundleHead, bundleRoutes, bundleViewEdge, sameBandRoutes, selectionBundles } from '../../../src/layout/canvas/bundles'
+import { actorRoutes, bundleHead, bundleRoutes, bundleViewEdge, sameBandRoutes, selectionBundles } from '../../../src/layout/canvas/bundles'
 import { hopRoutes } from '../../../src/layout/canvas/hops'
 import { composePill, pillWidth, tagText } from '../../../src/layout/labels'
 import { mechTags } from '../../../src/layout/routes'
@@ -275,8 +275,9 @@ async function levelScenes({ index, report, carriers }: Project, level: string, 
       const extra = bundleLines(index, pv, n.id)
       if (extra.length) scenes.push({ lines: [...focusQuiet, ...extra], obstacles, frames, anchors })
     }
+    // 单独选中一条核心跨层边（矩阵格 e:）：画布用 hopRoutes 另行走正交线，走不出来才退回布局给的曲线（canvas.ts，同一个走线器）
     for (const e of view.coreEdges ?? []) {
-      const r = pv.coreEdges.get(e.id)
+      const r = hopRoutes(pv, [e]).get(e.id) ?? pv.coreEdges.get(e.id)
       if (r) scenes.push({ lines: [...base, lineOf(index, view, e, r, up, `core:${e.id}`)], obstacles, frames, anchors })
     }
   } else {
@@ -310,7 +311,7 @@ export function bundleLines(index: ModelIndex, pv: PositionedView, focus: string
   if (!sc.bundles.length) return []
   const edges = sc.bundles.map(b => bundleViewEdge(index, b))
   const routes = hopRoutes(pv, edges)
-  for (const [id, r] of [...bundleRoutes(pv, sc.bundles), ...sameBandRoutes(pv, sc.bundles)]) routes.set(id, r)
+  for (const [id, r] of [...bundleRoutes(pv, sc.bundles), ...sameBandRoutes(pv, sc.bundles), ...actorRoutes(pv, sc.bundles)]) routes.set(id, r)
   return sc.bundles.flatMap((b, i) => {
     const r = routes.get(b.id)
     if (!r) return []

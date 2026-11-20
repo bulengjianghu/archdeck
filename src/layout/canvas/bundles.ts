@@ -465,8 +465,46 @@ export function sameBandRoutes(
     const a = pv.nodes.get(e.focus)
     const b = pv.nodes.get(e.peer)
     const band = bandOfNode(view, e.focus)
-    return a && b && band && band !== e.focus && band === bandOfNode(view, e.peer) && Math.abs(a.y - b.y) < 0.5
+    return a && b && band && band !== e.focus && band === bandOfNode(view, e.peer)
   })
+  // 带内换了排（缺省列数下「+N」排到第二排）：在两排之间的缝里走——横向重叠就竖直直连，否则在缝里拐到对端的 x
+  const rim = (id: string) => !!view.nodes.find(n => n.id === id)?.rim
+  const nextRow = (x: { focus: string; peer: string }) => {
+    const a = pv.nodes.get(x.focus)!
+    const b = pv.nodes.get(x.peer)!
+    const gap = b.y > a.y ? b.y - (a.y + a.h) : a.y - (b.y + b.h)
+    return Math.abs(a.y - b.y) >= 0.5 && gap >= 0 && gap <= 10 && !rim(x.focus) && !rim(x.peer)
+  }
+  for (const e of items.filter(nextRow)) {
+    const a = pv.nodes.get(e.focus)!
+    const b = pv.nodes.get(e.peer)!
+    const reverse = e.from !== e.focus
+    const down = b.y > a.y
+    const [y0, y1] = down ? [a.y + a.h, b.y] : [a.y, b.y + b.h]
+    const lo = Math.max(a.x, b.x) + 6
+    const hi = Math.min(a.x + a.w, b.x + b.w) - 6
+    const shift = reverse ? -4 : 4
+    let pts: { x: number; y: number }[]
+    if (hi >= lo) {
+      const x = (lo + hi) / 2 + shift
+      pts = [
+        { x, y: y0 },
+        { x, y: y1 },
+      ]
+    } else {
+      const gy = (y0 + y1) / 2
+      const x0 = a.x + a.w / 2 + shift
+      const x1 = b.x + b.w / 2 + shift
+      pts = [
+        { x: x0, y: y0 },
+        { x: x0, y: gy },
+        { x: x1, y: gy },
+        { x: x1, y: y1 },
+      ]
+    }
+    out.set(e.id, { points: reverse ? [...pts].reverse() : pts, label: { x: (pts[0].x + pts[pts.length - 1].x) / 2, y: (y0 + y1) / 2 } })
+  }
+  items.splice(0, items.length, ...items.filter(x => Math.abs(pv.nodes.get(x.focus)!.y - pv.nodes.get(x.peer)!.y) < 0.5 && !rim(x.focus) && !rim(x.peer)))
   const twoWay = new Set(items.filter(a => items.some(b => b !== a && b.focus === a.focus && b.peer === a.peer)).map(a => a.id))
   const byFocus = new Map<string, typeof items>()
   for (const e of items) byFocus.set(e.focus, [...(byFocus.get(e.focus) ?? []), e])
@@ -505,6 +543,59 @@ export function sameBandRoutes(
       const label = pts.length === 2 ? { x: (pts[0].x + pts[1].x) / 2, y: pts[0].y } : { x: (pts[1].x + pts[2].x) / 2, y: pts[1].y }
       out.set(e.id, { points: reverse ? [...pts].reverse() : pts, label })
     }
+  }
+  return out
+}
+
+/**
+ * L72（ADR-0091，L65 的并列带）：左侧参与者到并列的右边那条带里的模块——不横穿左边的带：从参与者右边出，沿父模块框内侧左沿走到
+ * 那一行上方的空隙，横着到模块的 x，再从上方进（落点在带头文字区底下时同 bundleRoutes 横移）。最左的带里的模块仍由 routeOverlay 走。
+ */
+export function actorRoutes(
+  pv: PositionedView,
+  edges: readonly { id: string; from: string; to: string; focus: string; peer: string }[],
+): Map<string, EdgeRoute> {
+  const out = new Map<string, EdgeRoute>()
+  const view = pv.view
+  const lines = bandLines(view.bands ?? [])
+  const isActor = (id: string) => view.nodes.some(n => n.id === id && n.role === 'actor')
+  const frame = pv.parentFrame
+  const minX = Math.min(...(view.bands ?? []).flatMap(b => (pv.nodes.get(b.layerId) ? [pv.nodes.get(b.layerId)!.x] : [])))
+  const root = isRootBands(view)
+  let k = 0
+  for (const e of edges) {
+    if (!isActor(e.peer)) continue
+    const band = bandOfNode(view, e.focus)
+    const line = band ? lines.find(l => l.includes(band)) : undefined
+    if (!band || !line || line[0] === band) continue
+    const a = pv.nodes.get(e.peer)
+    const f = pv.nodes.get(e.focus)
+    const bb = pv.nodes.get(band)
+    if (!a || !f || !bb) continue
+    const top = Math.min(...line.map(id => pv.nodes.get(id)!.y))
+    const yGap = top - 12 - k * 8
+    const cx = ((frame ? frame.x : minX - 20) + minX) / 2 - k * 6
+    const b = (view.bands ?? []).find(x => x.layerId === band)!
+    const texts = bandTextBoxes(bb, !!(b.shelf?.length || b.hiddenCount), root).filter(t => t.y <= bb.y + 4)
+    const xT = f.x + f.w / 2
+    const blocked = texts.find(t => xT >= t.x - 4 && xT <= t.x + t.w + 4)
+    const xIn = blocked ? blocked.x + blocked.w + 10 : xT
+    const ya = a.y + a.h / 2
+    const pts = [
+      { x: a.x + a.w, y: ya },
+      { x: cx, y: ya },
+      { x: cx, y: yGap },
+      { x: xIn, y: yGap },
+      ...(blocked
+        ? [
+            { x: xIn, y: f.y - 7 },
+            { x: xT, y: f.y - 7 },
+          ]
+        : []),
+      { x: xT, y: f.y },
+    ]
+    k++
+    out.set(e.id, { points: e.from === e.peer ? pts : [...pts].reverse(), label: { x: (cx + xIn) / 2, y: yGap } })
   }
   return out
 }
