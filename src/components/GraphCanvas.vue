@@ -19,7 +19,7 @@
  * 节点右键：「在此设计」（F-10：以该模块为挂载点新建设计，只在当前版本、不能是层）、「据此起草分层」（1-5，ADR-0090；没分层、至少两个子模块）。画布角：子模块多于七个又没分层时「这一级还没分层 · 据此起草 ›」（L44 修订）。
  * 画什么由 Layout 的 canvasScene 算出（ADR-0013）；这里只把结果写入 Vue Flow、把交互转成操作、适应画布。
  */
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { VueFlow, useVueFlow, type Edge, type Node } from '@vue-flow/core'
 import '@vue-flow/core/dist/style.css'
 import { useDesk } from '@/state/inject'
@@ -396,7 +396,11 @@ function onNodeClick({ node }: { node: Node<NodeData> }) {
   if (node.type === 'frame' || node.type === 'tier') desk.select(null)
   else if (node.type === 'actor') desk.select({ kind: 'actor', id: node.data!.moduleId })
   // O6、O8：单击 +N 临时展开（再单击「收起」），不改层次、不改选中；普通层次的占位 ID 是 more:<父模块>
-  else if (node.type === 'more') desk.toggleBand(node.id.slice('more:'.length))
+  else if (node.type === 'more') {
+    const band = node.id.slice('more:'.length)
+    revealBand.value = { id: band, from: positioned.value }
+    desk.toggleBand(band)
+  }
   // ADR-0052：多成员层的带是层，不是模块——选中层（V2）
   else if (node.data!.moduleId.startsWith('s:')) desk.select({ kind: 'stratum', id: node.data!.moduleId.slice(2) })
   else desk.select({ kind: 'module', id: node.data!.moduleId })
@@ -614,6 +618,40 @@ watch(
     tryPendingFit()
   },
 )
+/**
+ * O6 修订（第二十七轮，验收 75 第四节第 2 条）：展开或收起「+N」后，那条带（连同它的块与「收起」）要在视口里——新布局到了以后，
+ * 不在可见范围（扣掉安全区）里就平移到刚好放下，不改缩放；放不下时对齐左上
+ */
+const revealBand = shallowRef<{ id: string; from: PositionedView | null } | null>(null)
+watch(positioned, pv => {
+  const req = revealBand.value
+  // 等新布局（展开后重排的那一份）到了再看，不按点下去时的旧布局
+  if (!req || !pv || pv === req.from) return
+  const id = req.id
+  const band = pv.nodes.get(id)
+  if (!band) return
+  revealBand.value = null
+  const boxes = [band, ...[...pv.nodes].filter(([k]) => k === `more:${id}`).map(([, b]) => b)]
+  const b = {
+    x: Math.min(...boxes.map(x => x.x)),
+    y: Math.min(...boxes.map(x => x.y)),
+    r: Math.max(...boxes.map(x => x.x + x.w)),
+    d: Math.max(...boxes.map(x => x.y + x.h)),
+  }
+  void nextTick(() => {
+    const { width, height } = dimensions.value
+    if (width <= 0 || height <= 0) return
+    const { top, bottom } = safeInsets(height)
+    const { x: vx, y: vy, zoom } = viewport.value
+    const pad = 24
+    // 屏幕坐标：sx = x * zoom + vx
+    const shift = (lo: number, hi: number, min: number, max: number) => (hi - lo > max - min ? min - lo : lo < min ? min - lo : hi > max ? max - hi : 0)
+    const dx = shift(b.x * zoom + vx, b.r * zoom + vx, pad, width - pad)
+    const dy = shift(b.y * zoom + vy, b.d * zoom + vy, top, height - bottom)
+    if (dx || dy) void setViewport({ x: vx + dx, y: vy + dy, zoom })
+  })
+})
+
 function fitNow(only?: ReadonlySet<string>): boolean {
   const pv = positioned.value
   const { height } = dimensions.value

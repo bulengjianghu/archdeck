@@ -145,13 +145,42 @@ export function layoutLayered(view: LevelView, opts: LayoutOptions = {}): Positi
   // 审核 I1：块宽随名字（下限为这一形态的块宽 76 / 70，上限 132）；每排按实际块宽累加，带宽取最宽的一排
   const byIdW = new Map(view.nodes.map(n => [n.id, n]))
   const chipW = (id: string) => blockWidth(byIdW.get(id)?.name, B.chip.w)
-  const rowsOf = (list: readonly string[]) => Array.from({ length: Math.ceil(list.length / perRow) }, (_, k) => list.slice(k * perRow, (k + 1) * perRow))
+  /**
+   * O7 修订（第二十七轮，验收 75 第四节第 2 条）：每排最多 perRow 块，**并且按实际块宽累加不超过 maxW**（块宽随名字，76–132；列数按 76 估，
+   * 名字长的一排会比画布宽——展开「+N」后「收起」落到画布右沿外）；maxW 缺省不限
+   */
+  const rowsOf = (list: readonly string[], maxW = Infinity) => {
+    const out: string[][] = []
+    let row: string[] = []
+    let w = B.chipGap
+    for (const id of list) {
+      const cw = chipW(id) + B.chipGap
+      if (row.length && (row.length >= perRow || w + cw > maxW)) {
+        out.push(row)
+        row = []
+        w = B.chipGap
+      }
+      row.push(id)
+      w += cw
+    }
+    if (row.length) out.push(row)
+    return out
+  }
+  /** 带的块区最多多宽：画布安全区宽（opts.area.w）扣掉框留白、两侧栏与 adapter 列；并列的带平分（扣掉带间距与各自的栏） */
+  const maxMiddleOf = (b: (typeof bands)[number]) => {
+    const area = opts.area?.w
+    if (!area) return Infinity
+    const n = lines.find(l => l.includes(b.layerId))?.length ?? 1
+    const chrome = B.left + adapterCol + B.right
+    return Math.max(B.chip.w * 2, (area - 2 * B.framePad - 40 - (n - 1) * B.colGap) / n - chrome)
+  }
+  const rowsOfBand = (b: (typeof bands)[number]) => rowsOf(slotsOf(b), maxMiddleOf(b))
   const slotsOf = (b: (typeof bands)[number]) => [...regular(b), ...(hasChip(b) ? [moreChipId(b.layerId)] : [])]
   const rowWidth = (row: readonly string[]) => row.reduce((n, id) => n + chipW(id) + B.chipGap, 0)
   // L65（ADR-0091）：层序相同的带是并列的层，同一行左右并排；每条带的自然宽度随自己的内容，一行的宽度是这一行的带加间距
   const lines = bandLines(bands)
   const lineOfBand = new Map(lines.flatMap((l, k) => l.map(id => [id, k] as const)))
-  const naturalMiddle = (b: (typeof bands)[number]) => Math.max(0, ...rowsOf(slotsOf(b)).map(rowWidth)) + B.chipGap
+  const naturalMiddle = (b: (typeof bands)[number]) => Math.max(0, ...rowsOfBand(b).map(rowWidth)) + B.chipGap
   // L14：有 adapter 时带内最左多一列，紧贴左侧标题栏（外部系统一侧，A7）
   // （全图一列：没有 adapter 的带也让出这一列，块在各带里对齐，同第二十六轮）
   const adapterW = Math.max(0, ...view.nodes.filter(n => n.rim === 'adapter' && n.role === 'core').map(n => chipW(n.id)))
@@ -264,17 +293,14 @@ export function layoutLayered(view: LevelView, opts: LayoutOptions = {}): Positi
   )
 
   // L56（ADR-0081，O2a 修订）：带内次序 = 声明顺序（strata.members / childrenOf），不按与上方带相连的边数重排；新模块在声明末尾，自然排在带尾
-  const ordered = (band: (typeof bands)[number]) => regular(band)
 
   // ── 带与块的位置 ──
   // L65：一行里的带同高（取最高的），块在各自的带里纵向居中
   const metrics = new Map(
     bands.map(band => {
-      const cores = ordered(band)
       const ports = band.coreModuleIds.filter(id => rimOf.get(id) === 'port')
       const adapters = band.coreModuleIds.filter(id => rimOf.get(id) === 'adapter')
-      const slots = cores.length + (hasChip(band) ? 1 : 0)
-      const rows = Math.max(1, Math.ceil(slots / perRow))
+      const rows = Math.max(1, rowsOfBand(band).length)
       // port 一半压在带内：核心模块行往下让出半块；根层带名一行已经留出这块高度（port 排在带名文字区右边，见下），不再让
       const rimTop = ports.length ? Math.max(0, B.chip.h / 2 - B.head) : 0
       // O9：带底的共用件架，紧凑一行（放不下换行），左侧留出「共用件」字样；adapter 列在架之上
@@ -324,7 +350,7 @@ export function layoutLayered(view: LevelView, opts: LayoutOptions = {}): Positi
           h: SHELF.h,
         }),
       )
-      rowsOf(slotsOf(band)).forEach((row, r) => {
+      rowsOfBand(band).forEach((row, r) => {
         let x = mid.left + B.chipGap
         for (const cid of row) {
           nodes.set(cid, { x, y: rowTop + r * (B.chip.h + B.chipGap), w: chipW(cid), h: B.chip.h })

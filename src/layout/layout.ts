@@ -84,7 +84,7 @@ const cache = new Map<string, PositionedView>()
 const CACHE_LIMIT = 64
 
 /** 布局算法的版本：行、端口、走线等规则改了就升，旧结果不再命中 */
-export const LAYOUT_VERSION = 'L55-rows-2'
+export const LAYOUT_VERSION = 'L65-wrap-1'
 
 /**
  * L55、L57：缓存键只含决定节点位置与交互线走线的输入——视图（节点与交互边）、行（tiers）、每行个数（bandColumns）；
@@ -94,7 +94,8 @@ export function cacheKey(view: LevelView, opts: LayoutOptions = {}, tiers?: Layo
   return JSON.stringify([
     LAYOUT_VERSION,
     opts.bandColumns ?? DEFAULT_BAND_COLUMNS,
-    view.mode === 'layered' ? null : (opts.area ?? null),
+    // O7 修订（第二十七轮）：分层总览按画布安全区宽度换排，宽度进键
+    view.mode === 'layered' ? (opts.area?.w ?? null) : (opts.area ?? null),
     view.mode,
     view.parentId,
     // 审核（Codex）：布局读到的节点属性都进键——角色、所在带、边界角色、参与者种类、芯片方位、名字（节点宽随名字）
