@@ -27,8 +27,7 @@ import {
   type ReworkItem,
   type ReworkList,
 } from '@/model'
-import type { Selection } from '../../transition'
-import { pairKey } from '../../transition/targets'
+import { pairKey, type Selection } from '../../transition'
 
 export type TodoGroup = 'confirm' | 'fix' | 'hint'
 export type TodoKind =
