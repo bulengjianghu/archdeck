@@ -243,7 +243,20 @@ test('用例 8、X56、A11：刚复制的草图与浏览同一层位置逐个相
   // 浏览：DeskState 那一层各节点的位置（画布内容坐标）
   await openDesk(page, '/p/h5p-arch-desk?level=state.desk')
   await expect(graphNode(page, 'state.desk.browse')).toBeVisible()
-  const model = await shown(page)
+  // 浏览侧也要等代码事实到齐（data-facts="ready"）再取位置：到齐前按声明的交互排，之后按代码依赖重排（ADR-0090 §5）；再等两次读数一致
+  await expect(page.locator('.canvas[data-facts="ready"]').first()).toBeAttached({ timeout: 60_000 })
+  let model = await shown(page)
+  await expect
+    .poll(
+      async () => {
+        const now = await shown(page)
+        const same = JSON.stringify(now) === JSON.stringify(model)
+        model = now
+        return same
+      },
+      { timeout: 30_000, intervals: [800] },
+    )
+    .toBe(true)
   const { restore } = await sketchOn(page, 'zz-e2e-w2-start')
   try {
     await expect.poll(async () => Object.keys(await shown(page)).length).toBe(Object.keys(model).length)
