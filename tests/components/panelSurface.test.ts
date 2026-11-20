@@ -167,7 +167,7 @@ describe('C7：模块「表面」一节', () => {
   it('结构视角在「结构」之后：W / B、元素清单（种类 · 声明状态 · 扇入 · 使用它的模块）按扇入排序', async () => {
     const { wrapper, desk } = await open('/?v=s&sel=m:lib')
     // PC-8：结构指标与表面元素是核对卡相邻的两个清单
-    const sections = wrapper.findAll('[data-card="check"] .lists > section, [data-card="check"] .lists > div > section').map(x => x.classes())
+    const sections = wrapper.findAll('.lists > section, .lists > div > section').map(x => x.classes())
     const iStructure = sections.findIndex(c => c.includes('module-structure'))
     const iSurface = sections.findIndex(c => c.includes('module-surface'))
     expect(iStructure).toBeGreaterThanOrEqual(0)

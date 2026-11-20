@@ -1,0 +1,366 @@
+<script setup lang="ts">
+/**
+ * 核对一张卡（CD-6–CD-9，ADR-0093，第二十七轮 4-2）：主语是模块、层模块或系统时，核对标签只有这一张卡，范围是主语和它的子树。
+ * 卡顶「范围：<主语> 及其子模块 · 全项目待办在侧栏 ›」；卡头「⚠ k 件要你处理 · m 条提示」/「都正常」，k = desk.todo.of(主语).count = 标签 ⚠k。
+ * 待确认（看改动、确认，不设全部确认）· 待修（在图上 ›）· 提示（不计入，按种类合成一行）· 全部通过的检查折成一行 · 卡底「证据与清单 · N」折叠。
+ * 数据只读 desk.todo（TD-1），通过的检查读原核对行里 state 为 ok 的（不新算）。
+ */
+import { computed, onMounted, onUpdated, ref, watch } from 'vue'
+import { useDesk } from '@/state/inject'
+import { moduleName, reviewDiffText } from '@/model'
+import { hintLines, todoModuleName, type TodoItem, type TodoTarget } from '@/state/desk/browse/todo'
+import type { CheckRow } from './panelCheck'
+import { useSideJump } from './intents'
+
+const props = defineProps<{
+  scope: string
+  /** 原核对行（通过的折成一行） */ rows: CheckRow[]
+  /** 变化即展开证据与清单（画布单击表面元素，C9） */ force?: number
+}>()
+const desk = useDesk()
+const idx = computed(() => desk.index.value!)
+const isSystem = computed(() => props.scope === idx.value.rootId)
+const scopeName = computed(() => (isSystem.value ? idx.value.model.system.name : moduleName(idx.value, props.scope)))
+const todo = computed(() => desk.todo.of(props.scope))
+const count = computed(() => todo.value?.count ?? 0)
+const lines = computed(() => hintLines(todo.value?.hint ?? []))
+/** 全部通过的检查（演化不是检查，热度在提示里给排名，CD-8） */
+const okRows = computed(() => props.rows.filter(r => r.state === 'ok' && r.key !== 'evolution'))
+const side = useSideJump()
+
+// ── 待确认：看改动（行内展开差异）、确认（写入，结果由文件推送回来） ──
+const diffOpen = ref<string | null>(null)
+const diffText = (it: TodoItem) => {
+  const d = it.module ? desk.review.of(it.module).diff : undefined
+  return d ? reviewDiffText(d) : '记录里没有确认时的摘要，列不出差异'
+}
+const busy = ref<string | null>(null)
+const error = ref<string | null>(null)
+async function confirm(it: TodoItem) {
+  if (!it.module) return
+  busy.value = it.key
+  error.value = null
+  const r = await desk.review.confirm([it.module])
+  busy.value = null
+  if (!r.ok) error.value = r.error
+}
+
+// ── 待修、提示：在图上 ›（待修切对照态并停在那一处） ──
+function go(t: TodoTarget | null, contrast: boolean) {
+  if (!t) return
+  if (t.kind === 'module') return desk.revealModule(t.id)
+  if (contrast && !desk.lensAvailable.value.contrast) desk.setLens('contrast')
+  if (t.kind === 'place') desk.goTo(t.level, { kind: 'pair', id: t.place })
+  else desk.goTo(t.level, t.selection)
+}
+const hintOpen = ref<Set<string>>(new Set())
+const toggleHint = (key: string) => {
+  const s = new Set(hintOpen.value)
+  if (s.has(key)) s.delete(key)
+  else s.add(key)
+  hintOpen.value = s
+}
+const okOpen = ref(false)
+
+/** 证据与清单的条数（同 CheckCard：slot 里直接子节点数） */
+const listsEl = ref<HTMLElement | null>(null)
+const listCount = ref(0)
+const countLists = () => (listCount.value = listsEl.value ? listsEl.value.children.length : 0)
+onMounted(countLists)
+onUpdated(countLists)
+const listsOpen = ref(false)
+watch(
+  () => props.force,
+  v => v && (listsOpen.value = true),
+  { immediate: true },
+)
+</script>
+
+<template>
+  <div class="scope-check">
+    <p class="scope-line" data-testid="check-scope">
+      范围：{{ scopeName }}{{ isSystem ? ' 全项目' : ' 及其子模块' }} ·
+      <button class="link" data-testid="check-to-todo" @click="side.todo()">全项目待办在侧栏 ›</button>
+    </p>
+    <section class="card check-card" data-card="check" :data-count="count">
+      <h3 class="head">
+        <span v-if="count" class="warn" data-testid="check-head">⚠ {{ count }} 件要你处理</span>
+        <span v-else class="okay" data-testid="check-head">✓ 都正常</span>
+        <span class="hints muted">{{ lines.length }} 条提示</span>
+      </h3>
+      <p v-if="!todo" class="muted">核对数据读取中</p>
+      <template v-else>
+        <div v-if="todo.confirm.length" class="group" data-group="confirm">
+          <h4>待确认 · {{ todo.confirm.length }}</h4>
+          <div v-for="it in todo.confirm" :key="it.key" class="item" :data-todo="it.kind">
+            <span class="st">⚠</span>
+            <div class="body">
+              <div class="title">{{ todoModuleName(idx, it.module) }}</div>
+              <div class="sub">
+                {{ it.text }}<template v-if="it.changes"> · {{ it.changes }} 处</template>
+              </div>
+              <div v-if="diffOpen === it.key" class="diff" data-testid="check-diff">{{ diffText(it) }}</div>
+            </div>
+            <div class="acts">
+              <button class="link" data-testid="check-see-diff" :aria-expanded="diffOpen === it.key" @click="diffOpen = diffOpen === it.key ? null : it.key">
+                看改动
+              </button>
+              <button v-if="desk.review.canReview" class="btn" data-testid="check-confirm" :disabled="busy === it.key" @click="confirm(it)">确认</button>
+            </div>
+          </div>
+          <p v-if="error" class="error">{{ error }}</p>
+        </div>
+
+        <div v-if="todo.fix.length" class="group" data-group="fix">
+          <h4>待修 · {{ todo.fix.length }}</h4>
+          <div v-for="it in todo.fix" :key="it.key" class="item" :data-todo="it.kind">
+            <span class="st bad">⚠</span>
+            <div class="body">
+              <div class="title">{{ it.text }}</div>
+              <div v-if="it.detail" class="sub">{{ it.detail }}</div>
+            </div>
+            <div class="acts">
+              <button v-if="it.target" class="link" data-testid="check-on-map" @click="go(it.target, true)">在图上 ›</button>
+            </div>
+          </div>
+        </div>
+
+        <div v-if="lines.length" class="group" data-group="hint">
+          <h4>提示 · 不计入</h4>
+          <div v-for="l in lines" :key="l.key" class="item hint" :data-todo="l.kind">
+            <span class="st">·</span>
+            <div class="body">
+              <div class="title">
+                <template v-if="l.items.length > 1">{{ l.label }} {{ l.items.length }} 条</template><template v-else>{{ l.items[0].text }}</template>
+              </div>
+              <ul v-if="hintOpen.has(l.key)" class="more">
+                <li v-for="x in l.items" :key="x.key">
+                  <button v-if="x.target" class="link plain" @click="go(x.target, false)">{{ x.text }}</button><span v-else>{{ x.text }}</span>
+                </li>
+              </ul>
+            </div>
+            <div class="acts">
+              <button v-if="l.items.length > 1" class="link" :aria-expanded="hintOpen.has(l.key)" @click="toggleHint(l.key)">
+                {{ hintOpen.has(l.key) ? '收起' : '全部' }}
+              </button>
+              <button v-else-if="l.items[0].target && l.kind !== 'heat'" class="link" @click="go(l.items[0].target, false)">在图上 ›</button>
+            </div>
+          </div>
+        </div>
+
+        <div v-if="okRows.length" class="ok-fold" data-testid="check-ok">
+          <button class="link plain" :aria-expanded="okOpen" @click="okOpen = !okOpen">
+            {{ okOpen ? '▾' : '▸' }} 其余 {{ okRows.length }} 项正常：{{ okRows.map(r => `${r.label} ${r.text}`).join(' · ') }}
+          </button>
+          <ul v-if="okOpen" class="ok-list">
+            <li v-for="r in okRows" :key="r.key" :data-check="r.key">
+              <span class="st okm">✓</span><span class="dim">{{ r.label }}</span> {{ r.text }}<span v-if="r.title" class="muted"> · {{ r.title }}</span>
+            </li>
+          </ul>
+        </div>
+      </template>
+    </section>
+    <details v-if="$slots.default" class="lists-fold" :open="listsOpen" @toggle="listsOpen = ($event.target as HTMLDetailsElement).open">
+      <summary data-testid="check-lists-fold">
+        证据与清单<span v-if="listCount" class="count"> · {{ listCount }}</span>
+      </summary>
+      <div ref="listsEl" class="lists">
+        <slot />
+      </div>
+    </details>
+  </div>
+</template>
+
+<style scoped>
+.scope-line {
+  margin: 0 0 6px;
+  padding: 0 4px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.check-card {
+  padding: 9px 13px 10px;
+}
+
+.head {
+  display: flex;
+  align-items: baseline;
+  margin: 0 0 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.warn {
+  color: var(--warning);
+}
+
+.okay {
+  color: var(--rel-streams, #2e8b57);
+}
+
+.hints {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.group {
+  margin-top: 6px;
+}
+
+.group h4 {
+  margin: 0 0 2px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.item {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  padding: 5px 0;
+  font-size: 12.5px;
+  border-top: 1px solid var(--border);
+}
+
+.group h4 + .item {
+  border-top: 0;
+}
+
+.st {
+  flex: none;
+  width: 14px;
+  color: var(--warning);
+}
+
+.hint .st {
+  color: var(--text-3);
+}
+
+.body {
+  flex: 1;
+  min-width: 0;
+}
+
+.title {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.hint .title {
+  font-weight: 400;
+}
+
+.sub,
+.diff {
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+.diff {
+  margin-top: 3px;
+  padding: 4px 6px;
+  font-size: 12px;
+  background: var(--warning-soft);
+  border-radius: 6px;
+}
+
+.acts {
+  display: flex;
+  flex: none;
+  gap: 8px;
+  align-items: baseline;
+  white-space: nowrap;
+}
+
+.btn {
+  padding: 1px 8px;
+  font: inherit;
+  font-size: 12px;
+  background: var(--surface, #fff);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.more {
+  margin: 3px 0 0;
+  padding-left: 0;
+  list-style: none;
+}
+
+.more li {
+  padding: 1px 0;
+}
+
+.plain {
+  text-align: left;
+  color: inherit;
+}
+
+.ok-fold {
+  margin-top: 6px;
+  padding-top: 5px;
+  font-size: 12.5px;
+  color: var(--text-2);
+  border-top: 1px solid var(--border);
+}
+
+.ok-list {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ok-list li {
+  padding: 1px 0;
+}
+
+.okm {
+  color: var(--rel-streams, #2e8b57);
+}
+
+.dim {
+  margin-right: 4px;
+  color: var(--text-2);
+}
+
+.error {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--danger);
+}
+
+.lists-fold {
+  margin-top: 8px;
+  padding: 0 4px;
+}
+
+.lists-fold summary {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+  cursor: pointer;
+  list-style: none;
+}
+
+.lists-fold summary::before {
+  content: '▸ ';
+  color: var(--text-3);
+}
+
+.lists-fold[open] summary::before {
+  content: '▾ ';
+}
+
+.lists-fold .count {
+  font-weight: 500;
+  color: var(--text-3);
+}
+
+.lists {
+  margin-top: 6px;
+}
+</style>

@@ -49,19 +49,22 @@ async function mountWith(Comp: typeof Panel | typeof SideBar, url: string, revie
 }
 
 describe('模块面板的确认（RV-3）', () => {
-  it('已确认：标题旁「已确认 <日期>」，没有改动块，底部「确认」说明再次确认会更新记录', async () => {
+  it('已确认（ADR-0093）：不是待办，确认行折进「其余 n 项正常」写「<日期> 已确认」；没有改动块，底部「确认」说明再次确认会更新记录', async () => {
     const { wrapper } = await mountWith(Panel, '/?sel=m:infra.framework')
-    const badge = wrapper.find('.badge.review')
-    expect(badge.text()).toBe('已确认 2026-10-22')
-    expect(badge.attributes('title')).toContain('看过')
+    expect(wrapper.find('[data-group="confirm"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="check-ok"]').text()).toContain('2026-10-22 已确认')
     expect(wrapper.text()).not.toContain('自上次确认以来的改动')
     await expandAll(wrapper)
     expect(wrapper.text()).toContain('再次确认会更新那一条记录')
     expect(wrapper.find('button[type=submit]').text()).toBe('确认')
   })
-  it('需复核：标记「需复核」，职责下列出差异（职责按行、接口按 ID），按钮为「复核并确认」', async () => {
-    const { wrapper } = await mountWith(Panel, '/?sel=m:infra.mus')
-    expect(wrapper.find('.badge.review').text()).toBe('需复核')
+  it('需复核（ADR-0093）：是「待确认」一条（确认后改了什么 · n 处、看改动、确认）；清单里列出差异（职责按行、接口按 ID），按钮为「复核并确认」', async () => {
+    const { wrapper, batches } = await mountWith(Panel, '/?sel=m:infra.mus')
+    const item = wrapper.find('[data-group="confirm"] [data-todo]')
+    expect(item.find('.sub').text()).toMatch(/^确认后.*变了 · \d+ 处$/)
+    await item.find('[data-testid="check-confirm"]').trigger('click')
+    await flushPromises()
+    expect(batches[0].map(e => e.module)).toEqual(['infra.mus'])
     const text = wrapper.text()
     expect(text).toContain('自上次确认以来的改动')
     await expandAll(wrapper)
@@ -90,27 +93,27 @@ describe('模块面板的确认（RV-3）', () => {
   })
   it('范围外的叶子模块：没有记录时不显示标记与确认；设计版本只显示状态、没有确认（Z1、Z4）', async () => {
     const leaf = await mountWith(Panel, '/?level=infra.framework&sel=m:infra.framework.sm')
-    expect(leaf.wrapper.find('.badge.review').exists()).toBe(false)
+    expect(leaf.wrapper.find('[data-group="confirm"]').exists()).toBe(false)
     expect(leaf.wrapper.find('form.confirm').exists()).toBe(false)
     const design = await mountWith(Panel, '/?sel=m:infra.mus', REVIEWED, { design: 'next', revision: 'r2' })
-    expect(design.wrapper.find('.badge.review').text()).toBe('需复核')
+    expect(design.wrapper.find('[data-group="confirm"] [data-todo]').exists()).toBe(true)
+    expect(design.wrapper.find('[data-testid="check-confirm"]').exists()).toBe(false)
     expect(design.wrapper.find('form.confirm').exists()).toBe(false)
   })
-  it('根层健康度一行：核心模块已确认 a / b · 需复核 c（Z5）', async () => {
+  it('根层（Z5 → ADR-0093）：需复核的模块逐条在系统核对卡的「待确认」里，条数 = 需复核数', async () => {
     const { wrapper, desk } = await mountWith(Panel, '/')
     const c = desk.review.counts.value
-    expect(wrapper.text()).toContain(`核心模块已确认 ${c.reviewed} / ${c.scope} · 需复核 ${c.stale}`)
     expect(c).toMatchObject({ reviewed: 1, stale: 1 })
+    expect(wrapper.find('[data-group="confirm"] h4').text()).toBe(`待确认 · ${desk.review.stale.value.size}`)
   })
 })
 
 describe('系统与层的确认（RV-7、Z7，ADR-0042）', () => {
-  it('根层系统面板：「简介」是第一节，标题旁有系统的确认状态，简介下「确认」发出以系统 ID 记的一条', async () => {
+  it('根层系统面板：描述第一块是「做什么」，清单里「确认」发出以系统 ID 记的一条', async () => {
     const { wrapper, batches, desk } = await mountWith(Panel, '/')
     const sid = desk.index.value!.rootId
-    expect(wrapper.find('.system-panel .section').text()).toContain('简介')
-    // V15a：确认徽标在核对卡的「确认」行
-    expect(wrapper.find('.system-panel [data-card="check"] .badge.review').text()).toBe('未确认')
+    // PC-14：系统的描述第一块是「做什么」（system.description）
+    expect(wrapper.find('.system-panel .describe > .card').attributes('data-card')).toBe('what')
     await expandAll(wrapper)
     expect(wrapper.text()).toContain('认可上面的定位与核心原则')
     await wrapper.find('form.confirm').trigger('submit')

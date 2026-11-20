@@ -8,6 +8,8 @@ import { describe, expect, it } from 'vitest'
 import { frozenH5player } from '../model/governance/contrastFrozen'
 import { frozenDesk } from './todoDesk'
 import { SELF } from '../fixtures/frozen'
+import { flushPromises } from '@vue/test-utils'
+import { checkWarnCount } from '../../src/components/panel/checkRows'
 
 const PROJECTS = [SELF, 'h5player'] as const
 
@@ -42,5 +44,17 @@ describe('TD-9 待办同源（本项目、h5player）', () => {
       const vs = desk.todo.project.value!.fix.filter(i => i.kind === 'violation' || i.kind === 'order').map(i => byId.get(i.reworkId!)!)
       expect(vs.reduce((n, i) => n + violationsIn(i.target.modules), 0)).toBe(c.counts.violations)
       expect(vs.filter(i => i.status === 'known').reduce((n, i) => n + violationsIn(i.target.modules), 0)).toBe(c.counts.knownViolations)
+    }, 120_000)
+
+  for (const project of PROJECTS)
+    it(`${project}：核对标签 ⚠k（checkWarnCount）= desk.todo.of(主语).count——系统与每个顶层模块`, async () => {
+      const { desk } = await open(project)
+      const idx = desk.index.value!
+      expect(checkWarnCount(desk)).toBe(desk.todo.project.value!.count)
+      for (const id of idx.childrenOf.get(idx.rootId) ?? []) {
+        desk.select({ kind: 'module', id })
+        await flushPromises()
+        expect(checkWarnCount(desk), id).toBe(desk.todo.of(id)!.count)
+      }
     }, 120_000)
 })

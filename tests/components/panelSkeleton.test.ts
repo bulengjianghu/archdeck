@@ -50,13 +50,13 @@ async function mountPanel(url: string, files = sampleFiles(), provide: Record<st
 
 /** 卡片次序（data-card） */
 const cardsOf = (wrapper: VueWrapper) => wrapper.findAll('.card').map(c => c.attributes('data-card'))
-/** 展开核对卡（已展开时不动） */
+/** 展开核对卡（已展开时不动；ADR-0093 的一张卡没有收起态，只有旧卡要点开） */
 async function openCheck(wrapper: VueWrapper) {
   const t = wrapper.find('[data-card="check"] .card-toggle')
-  if (t.attributes('aria-expanded') === 'false') await t.trigger('click')
+  if (t.exists() && t.attributes('aria-expanded') === 'false') await t.trigger('click')
 }
-/** 核对卡清单的标题（折叠节含 ▸ 与计数） */
-const listsOf = (wrapper: VueWrapper) => wrapper.findAll('[data-card="check"] .lists .section h3').map(h => h.text())
+/** 核对卡清单的标题（折叠节含 ▸ 与计数）：一张卡（ScopeCheckCard）的清单在卡下的「证据与清单」里，旧卡在卡内 */
+const listsOf = (wrapper: VueWrapper) => wrapper.findAll('.lists .section h3').map(h => h.text())
 
 /** 带代码事实源的面板挂载（G11 波 2 铺开的 ③/⑤ 断言需要 facts） */
 async function mountWithSource(
@@ -80,13 +80,13 @@ afterEach(() => {
 })
 
 describe('V15、PC-1：头部 + 三卡', () => {
-  it('模块：头部在最前，其后核对卡（理解卡已搬去辅助栏的理解页，相关资料卡删除）；出处 footer 最底', async () => {
+  it('模块（单独挂面板）：头部在最前，其后描述四块（PC-14–PC-18）、核对一张卡（CD-6）；没有汇总卡（ADR-0093）', async () => {
     const { wrapper } = await mountPanel('/?sel=m:infra')
     const kids = [...wrapper.find('.module-panel').element.children]
     expect(kids[0].tagName).toBe('HEADER')
-    // infra 是根下的层（单成员的层）：核对卡之前有这棵子树的汇总（LY-13，第二十二轮波 3）
-    expect(cardsOf(wrapper)).toEqual(['summary', 'check'])
-    expect(kids[kids.length - 1].classList.contains('src')).toBe(true)
+    expect(cardsOf(wrapper)).toEqual(['what', 'split', 'elsewhere', 'check'])
+    // 出处在描述底部，与「让 AI 改描述」一行
+    expect(wrapper.find('.dfoot').text()).toMatch(/出处 .+让 AI 改描述/)
   })
 
   it('PC-9 已删（第二十轮读先方案）：抽屉没有相关资料卡——场景归运行视角，图解入口在理解页与画布 ▣', async () => {
@@ -96,19 +96,16 @@ describe('V15、PC-1：头部 + 三卡', () => {
   })
 })
 
-describe('PC-2：卡片的展开', () => {
-  it('核对卡没有 ⚠ 时收起、可展开、卡头给结论；换选中即回缺省', async () => {
+describe('CD-6、CD-7：核对一张卡', () => {
+  it('卡顶写范围与「全项目待办在侧栏 ›」；卡头件数 = desk.todo.of(主语).count，为 0 时写「都正常」', async () => {
     const { wrapper, desk } = await mountPanel('/?sel=m:infra')
-    const c = wrapper.find('[data-card="check"] .card-toggle')
-    expect(c.attributes('aria-expanded')).toBe('false')
-    expect(wrapper.find('[data-card="check"] .card-sum').text()).toBe('暂无核对结果')
-    await c.trigger('click')
-    expect(wrapper.find('[data-card="check"] .card-body').exists()).toBe(true)
-    desk.select({ kind: 'module', id: 'app' })
-    await flushPromises()
-    desk.select({ kind: 'module', id: 'infra' })
-    await flushPromises()
-    expect(wrapper.find('[data-card="check"] .card-toggle').attributes('aria-expanded')).toBe('false')
+    expect(wrapper.find('[data-testid="check-scope"]').text()).toMatch(/^范围：Infrastructure 及其子模块 · 全项目待办在侧栏 ›$/)
+    const k = desk.todo.of('infra')!.count
+    expect(wrapper.find('[data-card="check"]').attributes('data-count')).toBe(String(k))
+    expect(wrapper.find('[data-testid="check-head"]').text()).toBe(k ? `⚠ ${k} 件要你处理` : '✓ 都正常')
+    // 系统：范围是全项目
+    const sys = await mountPanel('/')
+    expect(sys.wrapper.find('[data-testid="check-scope"]').text()).toContain('全项目')
   })
 })
 
@@ -124,8 +121,8 @@ describe('V15a：头部徽标槽位表', () => {
     expect(badges[6].attributes('title')).toBe('易变')
     await badges[6].trigger('click')
     expect(wrapper.findAll('.module-panel .head .badges > *').map(b => b.text())).toEqual(expect.arrayContaining(['易变', '收起']))
-    await wrapper.find('[data-card="check"] .card-toggle').trigger('click')
-    expect(wrapper.find('[data-check="review"]').text()).toContain('未确认')
+    // ADR-0093：确认状态不在头部；没有确认过的模块不是待办（待确认只收需复核）
+    expect(wrapper.find('[data-group="confirm"]').exists()).toBe(false)
   })
 
   it('变更槽在标签槽之后（评审轮 1 B3）：设计版本相对基线改了职责时「修改」徽标在 +N 之后', async () => {
@@ -182,31 +179,22 @@ describe('PC-3：模块的理解卡按五问', () => {
     expect(one.text()).toMatch(/^编排方案的执行\s*全文 ▸$/)
     expect(one.text()).not.toContain('待提炼')
     expect(wrapper.find('.full-text').exists()).toBe(false)
-    await wrapper.find('.understand .full').trigger('click')
+    await wrapper.find('.describe .full').trigger('click')
     expect(wrapper.find('.full-text').text()).toContain('编排一切')
     const other = await mountDoc('app.solution', '/?sel=m:app.solution')
     expect(other.wrapper.find('[data-testid="summary"]').text()).toContain('待提炼')
   })
 
-  it('② 怎么分（ADR-0060）：原则全文不截；未声明分层的写明并只列子模块名（一句话在悬停、不在卡上）；⑤ 对外表面名字全文一行、用途在悬停，超过 5 个收「+N」，单击展开详情', async () => {
+  it('PC-15 怎么分：没分层写「没有分层 · n 个子模块」（列本级次序规则），原文折叠成「为什么这样分（原文）」；描述只有四块（没有对外表面、协作、不负责的独立节）', async () => {
     const { wrapper } = await mountDoc('app.big', '/?sel=m:app.big', files())
     const split = wrapper.find('[data-sec="split"]')
-    expect(split.find('.principle').text()).toContain('按阶段切分')
-    expect(split.find('.principle').attributes('style') ?? '').not.toContain('line-clamp')
-    expect(split.find('[data-testid="module-nostrata"]').text()).toContain('未声明分层 · 8 个子模块')
-    const names = split.findAll('[data-testid="module-children"] .link').filter(l => !l.classes().includes('more'))
-    expect(names).toHaveLength(8)
-    expect(split.text()).not.toContain('第一件事')
-    expect(names[0].attributes('title')).toContain('第一件事')
-    const surface = wrapper.find('[data-sec="surface"]')
-    const ifaces = surface.findAll('.ifaces .k')
-    expect(ifaces).toHaveLength(5)
-    expect(ifaces[0].attributes('title')).toContain('第 1 个能力')
-    expect(surface.text()).not.toContain('第 1 个能力')
-    expect(surface.find('.more').text()).toBe('+1')
-    expect(surface.text()).not.toContain('f1()')
-    await ifaces[0].trigger('click')
-    expect(wrapper.find('[data-sec="surface"]').text()).toContain('f1()')
+    expect(split.find('[data-testid="split-nostrata"]').text()).toContain('没有分层 · 8 个子模块')
+    const orig = split.find('[data-testid="split-original"]')
+    expect(orig.find('summary').text()).toBe('为什么这样分（原文）')
+    expect(orig.text()).toContain('按阶段切分')
+    expect(orig.attributes('open')).toBeUndefined()
+    expect(wrapper.findAll('.describe > .card').map(c => c.attributes('data-card'))).toEqual(['what', 'split', 'guard', 'elsewhere'])
+    for (const sec of ['surface', 'collab', 'excludes']) expect(wrapper.find(`[data-sec="${sec}"]`).exists()).toBe(false)
   })
 
   it('⑤ 守住什么：不变式逐条，带 adr 的附 ADR 编号（文件不在源码清单里时不可点）', async () => {
@@ -219,63 +207,38 @@ describe('PC-3：模块的理解卡按五问', () => {
     expect(plain.wrapper.find('[data-sec="invariants"]').exists()).toBe(false)
   })
 
-  it('② 声明了分层的模块按层列（层名 · 层的问题 · 归属），成员作链接；单成员层的模块：excludes 作「不负责」一行（M32），另有「层的问题与包含」折叠块与「可依赖」链接', async () => {
-    const { wrapper, desk } = await mountDoc('app', '/?sel=m:app', sampleFiles({ 'intent/strata.yaml': STRATA }))
-    const rows = wrapper.findAll('[data-testid="module-strata"] .stratum')
+  it('PC-15 怎么分：声明了分层的父模块每层一行（层名 · 成员数 · 归属判据），「在图上 ›」下钻到父模块；PC-18 层模块的「不负责 n 项 · 可依赖 …」只在「在别处看」一行', async () => {
+    const S = STRATA.replace('asks: 从哪进来？,', 'asks: 从哪进来？, admits: 用户从这里进来,')
+    const { wrapper, desk } = await mountDoc('app', '/?sel=m:app', sampleFiles({ 'intent/strata.yaml': S }))
+    const rows = wrapper.findAll('[data-testid="split-layers"] .layer')
     expect(rows).toHaveLength(2)
-    expect(rows[0].text()).toContain('入口层')
-    expect(rows[0].text()).toContain('从哪进来？')
-    await rows[0].find('.members .link').trigger('click')
-    expect(desk.selection.value).toEqual({ kind: 'module', id: 'app.solution' })
+    expect(rows[0].find('.l-name').text()).toMatch(/^入口层\s*· \d+ 个$/)
+    expect(rows[0].find('.l-admits').text()).toBe('用户从这里进来')
+    await rows[0].find('[data-testid="split-on-map"]').trigger('click')
+    expect(desk.levelId.value).toBe('app')
     const EXT = 'modules:\n  - { id: ext, name: Ext, kind: layer, order: 4, responsibility: x, includes: [适配器], excludes: [规则, 状态 → app] }\n'
     const layer = await mountDoc('ext', '/?sel=m:ext', sampleFiles({ 'modules/zz-ext.yaml': EXT }))
-    // ADR-0060：否定边界一行，带去向的是链接
-    const neg = layer.wrapper.find('[data-testid="excludes"]')
-    expect(neg.text()).toMatch(/^规则 · 状态\s*→ Application$/)
-    expect(layer.wrapper.find('.inc summary').text()).toBe('层的问题与包含 1')
-    expect(layer.wrapper.find('[data-testid="layer-deps"]').text()).toContain('可依赖')
-    // 去向是链接：单击选中去向模块（面板随之换成它的）
-    await neg.find('.to').trigger('click')
-    expect(layer.desk.selection.value).toEqual({ kind: 'module', id: 'app' })
+    expect(layer.wrapper.find('[data-else="boundary"]').text()).toMatch(/^边界：不负责 2 项.*矩阵 ›$/)
+    expect(layer.wrapper.find('[data-testid="excludes"]').exists()).toBe(false)
+    expect(layer.wrapper.find('[data-testid="layer-deps"]').exists()).toBe(false)
   })
 })
 
-describe('PC-4、PC-5：协作', () => {
+describe('PC-18：在别处看', () => {
   const files = () =>
     sampleFiles({
       'zz-rel.yaml':
         'relations:\n  - { id: rq, from: infra.framework.sm, to: infra.mus, type: queries, purpose: 取媒体单元 }\n  - { id: rq2, from: infra.framework.pipeline, to: infra.mus, type: streams }',
     })
 
-  it('缺省折叠为一行「← N · → M」（ADR-0060）；展开后按（方向，对端）合成一行：对端为画布上相邻的节点，多条标「×N」、类型在悬停，单击目的展开逐条；单击对端名选中对端', async () => {
+  it('协作一行「入 a · 出 b」（数取 desk.facts.collaborations），单击「输入输出 ›」激活输入输出标签；场景一行单击切侧栏场景页', async () => {
     const { wrapper, desk } = await mountDoc('infra.framework', '/?level=infra&sel=m:infra.framework', files())
-    const fold = wrapper.find('[data-testid="collab-fold"]')
-    expect(fold.text()).toMatch(/协作\s*2\s*← 0 · → 2/)
-    expect(wrapper.find('[data-testid="collab"]').exists()).toBe(false)
-    await fold.trigger('click')
-    const rows = wrapper.findAll('[data-testid="collab"] .co')
-    expect(rows.map(r => r.attributes('data-peer'))).toEqual(['app', 'infra.mus'])
-    const mus = rows[1]
-    expect(mus.find('.dir').text()).toBe('→')
-    expect(mus.find('.n').text()).toBe('×3')
-    expect(mus.attributes('data-types')).toBe('streams queries')
-    expect(mus.find('.line').attributes('title')).toContain('流、查询 ×3')
-    expect(mus.find('.each').exists()).toBe(false)
-    await mus.find('.why').trigger('click')
-    expect(wrapper.findAll('[data-peer="infra.mus"] .rel-row')).toHaveLength(3)
-    // 展开后逐条带目的（写了 purpose 的）
-    expect(wrapper.find('[data-peer="infra.mus"] .each').text()).toContain('取媒体单元')
-    await wrapper.find('[data-peer="app"] .peer').trigger('click')
-    expect(desk.selection.value).toEqual({ kind: 'module', id: 'app' })
-  })
-
-  it('悬停一行：写统一悬停（V19：这一行的第一条关系，画布据此高亮承载它的边，L25）；移开清空', async () => {
-    const { wrapper, desk } = await mountDoc('infra.framework', '/?level=infra&sel=m:infra.framework', files())
-    await wrapper.find('[data-testid="collab-fold"]').trigger('click')
-    await wrapper.find('[data-peer="infra.mus"]').trigger('mouseenter')
-    expect(desk.hover.value).toEqual({ kind: 'relation', id: 'r4' })
-    await wrapper.find('[data-peer="infra.mus"]').trigger('mouseleave')
-    expect(desk.hover.value).toBeNull()
+    const rows = desk.facts.collaborations('infra.framework')
+    const co = wrapper.find('[data-else="collab"]')
+    expect(co.text()).toContain(`协作：入 ${rows.filter(r => r.dir === 'in').length} · 出 ${rows.filter(r => r.dir === 'out').length}`)
+    await co.find('button').trigger('click')
+    expect(desk.workspace.state.value.groups.some(g => g.active === 'view:io')).toBe(true)
+    expect(wrapper.find('[data-else="scenes"]').exists()).toBe(true)
   })
 })
 
@@ -316,43 +279,53 @@ modules:
     return { wrapper, desk }
   }
 
-  it('固定六行、次序不变；有 ⚠ 行时核对卡自动展开，卡头「⚠ N 项要看 · ✓ M 项正常」', async () => {
+  it('CD-7：待确认（需复核）每条一个模块写「确认后 … 变了」，右侧「看改动」「确认」，没有「全部确认」；待修里有违规；件数 = 待确认 + 待修', async () => {
     const REVIEWED = `reviewed:\n  - { module: infra, at: '2026-10-20', hash: stale, source: manual }\n`
-    const { wrapper } = await openWithFacts('/?v=s&sel=m:infra', { 'reviewed.yaml': REVIEWED })
-    expect(wrapper.findAll('[data-check]').map(r => r.attributes('data-check'))).toEqual(['verify', 'governance', 'surface', 'split', 'evolution', 'review'])
-    expect(wrapper.find('[data-card="check"] .card-toggle').attributes('aria-expanded')).toBe('true')
-    const sum = wrapper.find('[data-card="check"] .card-sum')
-    expect(sum.classes()).toContain('warn')
-    expect(sum.text()).toMatch(/^⚠ \d 项要看 · ✓ \d 项正常$/)
-    expect(wrapper.find('[data-check="governance"]').classes()).toContain('bad')
-    expect(wrapper.find('[data-check="review"]').classes()).toContain('bad')
+    const { wrapper, desk } = await openWithFacts('/?v=s&sel=m:infra', { 'reviewed.yaml': REVIEWED })
+    const t = desk.todo.of('infra')!
+    expect(t.confirm.map(i => i.module)).toEqual(['infra'])
+    expect(t.fix.some(i => i.kind === 'violation')).toBe(true)
+    expect(wrapper.find('[data-testid="check-head"]').text()).toBe(`⚠ ${t.confirm.length + t.fix.length} 件要你处理`)
+    const c = wrapper.find('[data-group="confirm"]')
+    expect(c.find('h4').text()).toBe('待确认 · 1')
+    expect(c.find('[data-todo] .title').text()).toBe('Infrastructure')
+    expect(c.find('[data-todo] .sub').text()).toMatch(/^确认后/)
+    expect(c.find('[data-testid="check-confirm"]').exists()).toBe(true)
+    expect(wrapper.text()).not.toContain('全部确认')
+    await c.find('[data-testid="check-see-diff"]').trigger('click')
+    expect(c.find('[data-testid="check-diff"]').exists()).toBe(true)
+    expect(wrapper.find('[data-group="fix"] h4').text()).toBe(`待修 · ${t.fix.length}`)
   })
 
-  it('异常行下平铺条目：模块环与本层环各一条（评审轮 1 A2）；单击条目跳到对应清单——折叠的清单自动展开（架构治理、确认改动）', async () => {
+  it('CD-7：待修每条「在图上 ›」——停到目标（模块：定位并选中；一处：切对照态并选中那一处）；提示按种类合成一行', async () => {
     const REVIEWED = `reviewed:\n  - { module: infra, at: '2026-10-20', hash: stale, source: manual }\n`
-    const { wrapper } = await openWithFacts('/?v=s&sel=m:infra', { 'reviewed.yaml': REVIEWED })
-    const gov = wrapper.findAll('[data-check-item="governance"]').map(x => x.text())
-    expect(gov.some(t => t.startsWith('模块环'))).toBe(true)
-    expect(gov.some(t => t.startsWith('本层环'))).toBe(true)
-    expect(wrapper.find('[data-sec="evidence.governance"] .fold').attributes('aria-expanded')).toBe('false')
-    await wrapper.find('[data-check-item="governance"]').trigger('click')
+    const { wrapper, desk } = await openWithFacts('/?v=s&sel=m:infra', { 'reviewed.yaml': REVIEWED })
+    const fix = desk.todo.of('infra')!.fix
+    // 提示按种类合成一行：行数 ≤ 提示条数（不计入件数）
+    expect(wrapper.findAll('[data-group="hint"] [data-todo]').length).toBeLessThanOrEqual(desk.todo.of('infra')!.hint.length)
+    const i = fix.findIndex(x => x.target)
+    expect(i).toBeGreaterThanOrEqual(0)
+    const items = wrapper.findAll('[data-group="fix"] [data-todo]')
+    await items[i].find('[data-testid="check-on-map"]').trigger('click')
     await flushPromises()
-    await flushPromises()
-    expect(wrapper.find('[data-sec="evidence.governance"] .fold').attributes('aria-expanded')).toBe('true')
-    // PC-7（ADR-0060）：全卡缺省至多 8 条，后面行的条目收在「+N 全部条目」里，单击展开
-    const all = wrapper.find('[data-testid="check-expand-all"]')
-    if (all.exists()) await all.trigger('click')
-    await wrapper.find('[data-check-item="review"]').trigger('click')
-    await flushPromises()
-    await flushPromises()
-    expect(wrapper.find('[data-sec="review.diff"] .fold').attributes('aria-expanded')).toBe('true')
+    const t = fix[i].target!
+    if (t.kind === 'module') expect(desk.selection.value).toEqual({ kind: 'module', id: t.id })
+    else if (t.kind === 'place') {
+      expect(desk.lens.value).toBe('contrast')
+      expect(desk.selection.value).toEqual({ kind: 'pair', id: t.place })
+    }
   })
 
-  it('没有代码事实时前四行为 — 并写原因；演化没有数据为 —', async () => {
+  it('CD-8：全部通过的检查折成一行「其余 n 项正常：…」，点开看每项；没有代码事实时没有通过的项，这一行不出现', async () => {
     const { wrapper } = await mountPanel('/?sel=m:infra')
-    await wrapper.find('[data-card="check"] .card-toggle').trigger('click')
-    for (const k of ['verify', 'governance', 'surface', 'split', 'evolution']) expect(wrapper.find(`[data-check="${k}"]`).classes()).toContain('none')
-    expect(wrapper.find('[data-check="verify"]').text()).toContain('没有代码事实')
+    expect(wrapper.find('[data-testid="check-ok"]').exists()).toBe(false)
+    const f = await openWithFacts('/?v=s&sel=m:app.solution.core')
+    const ok = f.wrapper.find('[data-testid="check-ok"]')
+    if (ok.exists()) {
+      expect(ok.text()).toMatch(/^▸ 其余 \d+ 项正常：/)
+      await ok.find('button').trigger('click')
+      expect(ok.findAll('.ok-list li').length).toBeGreaterThan(0)
+    }
   })
 
   it('G12（V16）：清单「架构治理」内「生效的规则」仍折叠带计数', async () => {
@@ -367,13 +340,13 @@ modules:
 describe('V15c、PC-8：核对卡的清单', () => {
   it('清单折叠带计数、计数为 0 的不出现；次序为交互证据 → 源代码 → … → 确认', async () => {
     const { wrapper } = await mountPanel('/?sel=m:infra')
-    await wrapper.find('[data-card="check"] .card-toggle').trigger('click')
+    expect(wrapper.find('[data-testid="check-lists-fold"]').text()).toMatch(/^证据与清单 · \d+$/)
     const lists = listsOf(wrapper)
     expect(lists[0]).toMatch(/交互证据\s*\d+/)
     expect(lists[lists.length - 1]).toContain('确认')
     expect(lists.join('|')).not.toContain('核心数据结构')
     expect(wrapper.find('[data-testid="split-signals"]').exists()).toBe(false)
-    expect(wrapper.find('[data-card="check"] .lists button.fold[aria-expanded="true"]').exists()).toBe(false)
+    expect(wrapper.find('.lists button.fold[aria-expanded="true"]').exists()).toBe(false)
   })
 
   it('「结构指标」清单三态都有（27 U，ADR-0087）；「表面元素」只在事实态（④ 视角敏感，ADR-0031）', async () => {
@@ -476,8 +449,8 @@ modules:
 
   it('层：理解卡按五问（问题 → 说明 → 成员 · 一句话 → 可依赖的层）；核对卡为「结构」一行', async () => {
     const { wrapper } = await mountPanel('/?sel=s:app/top', sampleFiles({ 'intent/strata.yaml': STRATA }))
-    // LY-13：层的核对先给汇总
-    expect(cardsOf(wrapper)).toEqual(['understand', 'summary', 'check'])
+    // ADR-0093：汇总卡并入核对卡（多成员层本轮起只在草图里出现）
+    expect(cardsOf(wrapper)).toEqual(['understand', 'check'])
     expect(wrapper.find('[data-testid="stratum-members"]').text()).toContain('Solution')
     await wrapper.find('[data-card="check"] .card-toggle').trigger('click')
     expect(wrapper.find('[data-check="structure"]').exists()).toBe(true)

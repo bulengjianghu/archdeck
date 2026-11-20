@@ -2,14 +2,13 @@
  * 核对卡的分项（PC-6–PC-10）：各面板的核对行由这里的纯派生给出（只读 desk 的现有派生，不新算），
  * 面板渲染核对卡、视图区的「核对」标签名取同一份行的「要看」项数（LY-9b，负责人 2026-11-08 走查）——标签没激活时也要有数。
  */
-import { CARRIER_ROLE_TEXT, HOT_SURFACE_MODULES, SCOPE_CATEGORIES, isLong, moduleName, stratumByKey, type Carrier, type CarrierSegment } from '@/model'
+import { CARRIER_ROLE_TEXT, HOT_SURFACE_MODULES, isLong, moduleName, stratumByKey, type Carrier, type CarrierSegment } from '@/model'
 import type { DeskState } from '@/state/useDeskState'
 import { staleText } from '../shared/explainerText'
 import { EVIDENCE_LEVEL_LABELS } from '../shared/labels'
 import { alignedEvidence, stepChain } from './chain'
-import { checkSummary, moduleCheckRows, relationTypeLabel, rowsFromNotices, type CheckItem, type CheckRow } from './panelCheck'
+import { moduleCheckRows, relationTypeLabel, rowsFromNotices, type CheckItem, type CheckRow } from './panelCheck'
 import type { PanelNotice } from './panelNotices'
-import { systemCheckRowsOf } from './systemCheckRows'
 
 /** 确认行的徽标只在范围内或已有记录时出现（ReviewSection 同口径） */
 export const moduleReviewInScope = (desk: DeskState, id: string) => desk.index.value!.stratumOf.get(id)?.members.length === 1 || desk.review.scope.value.has(id)
@@ -269,12 +268,6 @@ export function depNoticesOf(desk: DeskState): PanelNotice[] {
 export const depCheckRowsOf = (desk: DeskState): CheckRow[] =>
   rowsFromNotices(depNoticesOf(desk), [{ key: 'governance', label: '治理', notices: ['violations'], ok: '没有违规' }])
 
-/** LY-13d：子树汇总卡的「要看」项数（违规、环、未证实、未归属、需复核之和）；读取中为 null */
-export function scopeTotalOf(desk: DeskState, roots: readonly string[]): number | null {
-  const scope = desk.reworkScope(roots)
-  return scope ? SCOPE_CATEGORIES.reduce((n, c) => n + scope.counts[c], 0) : null
-}
-
 /** 本层视图里的一条边（普通、核心跨层、共用件） */
 const viewEdgeOf = (desk: DeskState, id: string) => {
   const v = desk.view.value
@@ -393,37 +386,40 @@ export function panelTargetOf(desk: DeskState): PanelTarget {
 }
 
 /**
- * LY-9b（负责人 2026-11-08 走查）：「核对」标签名带的数——核对标签里各卡卡头「要看」的项数之和：
- * 核对卡为 ⚠ 的分项数（checkSummary.warn），子树汇总卡为五类计数之和（LY-13d）。草图编辑、没有核对卡的主语为 0。
+ * LY-13（第二十七轮 ADR-0093 修订）：「核对 ⚠k」标签名带的数——一件事一个数：
+ * 主语是模块、层模块或系统时 k = 核对卡卡头件数 = desk.todo.of(主语).count（待确认 + 待修，提示不计入）；
+ * 其他主语（关系、依赖、端口、视图边、场景、步骤、文件）沿用现有核对行，k = 这些行里 state 为 bad 的行数（hint 行不计入，与「提示不计入」同口径）。
+ * 草图编辑、没有核对卡的主语为 0；k 为 0 时标签不写数（DockGroup）。
  */
 export function checkWarnCount(desk: DeskState): number {
   if (desk.edit.active.value || (desk.droppedSelection.value && desk.lens.value !== 'claim')) return 0
   const t = panelTargetOf(desk)
   const idx = desk.index.value
   if (!t || !idx) return 0
-  const warn = (rows: CheckRow[]) => checkSummary(rows).warn
-  const scope = (roots: readonly string[]) => scopeTotalOf(desk, roots) ?? 0
+  const bad = (rows: CheckRow[]) => rows.filter(r => r.state === 'bad').length
   switch (t.kind) {
     case 'system':
-      return scope([t.id]) + warn(systemCheckRowsOf(desk))
     case 'module':
-      return (idx.stratumOf.get(t.id)?.members.length === 1 ? scope([t.id]) : 0) + warn(moduleCheckRowsOf(desk, t.id))
-    case 'stratum':
-      return scope(stratumByKey(idx, t.id)?.members ?? []) + warn(stratumCheckRowsOf(desk, t.id))
+      return desk.todo.of(t.id)?.count ?? 0
+    case 'stratum': {
+      // 旧的多成员层（第二十七轮起当前版本里没有，草图里仍可能出现）：成员子树的件数之和
+      const s = stratumByKey(idx, t.id)
+      return (s?.members ?? []).reduce((n, id) => n + (desk.todo.of(id)?.count ?? 0), 0)
+    }
     case 'relation':
-      return warn(relationCheckRowsOf(desk, t.id))
+      return bad(relationCheckRowsOf(desk, t.id))
     case 'dep':
-      return warn(depCheckRowsOf(desk))
+      return bad(depCheckRowsOf(desk))
     case 'scenario':
-      return warn(scenarioCheckRowsOf(desk))
+      return bad(scenarioCheckRowsOf(desk))
     case 'step':
-      return warn(stepCheckRowsOf(desk))
+      return bad(stepCheckRowsOf(desk))
     case 'edge':
-      return warn(edgeCheckRowsOf(desk, t.id))
+      return bad(edgeCheckRowsOf(desk, t.id))
     case 'file':
-      return warn(fileCheckRowsOf(desk, t.id))
+      return bad(fileCheckRowsOf(desk, t.id))
     case 'port':
-      return warn(portCheckRowsOf(desk, t.id))
+      return bad(portCheckRowsOf(desk, t.id))
     default:
       return 0
   }

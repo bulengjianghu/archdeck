@@ -124,13 +124,11 @@ describe('关系面板：机制与同步性（ADR-0029）', () => {
 })
 
 describe('治理面板与返工清单（U13、U14、M17、Q7）', () => {
-  it('根层核对卡：端口孤立作治理行的条目（无使用者为提示级）、核心之间未分类作证实行的提示；端口数、子类、组装是库存数在「规模与来源」；清单列端口孤立，单击选中端口（ADR-0059）', async () => {
+  it('根层核对卡：端口孤立是待办数据里的条目（ADR-0093）；端口数、子类、组装是库存数在「规模与来源」；清单列端口孤立，单击选中端口（ADR-0059）', async () => {
     const { wrapper, desk } = await mountWith('/')
-    expect(wrapper.findAll('[data-check-item="governance"]').map(x => x.text())).toContain('端口无使用者 1')
-    const core = desk.facts.unclassified.value.core
-    const verify = wrapper.findAll('[data-check-item="verify"]').map(x => x.text())
-    if (core) expect(verify).toContain(`核心之间未分类 ${core}`)
-    else expect(verify.some(t => t.includes('未分类'))).toBe(false)
+    // ADR-0093：端口孤立、未分类是返工清单里的条目——按严重度进「待修」或「提示」，与待办同一份（desk.todo）
+    const all = [...desk.todo.project.value!.fix, ...desk.todo.project.value!.hint]
+    expect(all.some(i => i.reworkId?.startsWith('port:'))).toBe(true)
     expect(wrapper.text()).not.toContain('查询副作用 0')
     const scale = wrapper.find('[data-testid="facts-scale"]')
     const kv = Object.fromEntries(scale.findAll('dt').map((dt, i) => [dt.text(), scale.findAll('dd')[i]!.text()]))
