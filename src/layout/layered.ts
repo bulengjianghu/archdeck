@@ -629,7 +629,8 @@ export function bandTextBoxes(band: Box, _counts: boolean, root = false): Box[] 
   // 根层：左端带名与「N 个模块 · 只露核心」（约 190）、右端「层内 N」（约 70）；中间空着，线可以从上沿进块
   if (root)
     return [
-      { x: band.x + 6, y: band.y + 2, w: Math.min(ROOT_TITLE_W, band.w / 2), h: ROOT_BAND.head - 4 },
+      // 并列的窄带（L65）：带名一行照实际宽度，只给右端「层内 N」留位
+      { x: band.x + 6, y: band.y + 2, w: Math.min(ROOT_TITLE_W, band.w - 100), h: ROOT_BAND.head - 4 },
       { x: band.x + band.w - 76, y: band.y + 2, w: 70, h: ROOT_BAND.head - 4 },
     ]
   return [

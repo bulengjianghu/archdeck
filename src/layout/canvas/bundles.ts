@@ -288,7 +288,7 @@ export const bundleHead = (b: Pick<SelectionBundle, 'collapsed' | 'count' | 'mod
  */
 export function bundleRoutes(
   pv: PositionedView,
-  edges: readonly { id: string; from: string; to: string; focus: string; peer: string }[],
+  edges: readonly { id: string; from: string; to: string; focus: string; peer: string; spread?: boolean }[],
 ): Map<string, EdgeRoute> {
   const out = new Map<string, EdgeRoute>()
   const view = pv.view
@@ -320,7 +320,7 @@ export function bundleRoutes(
     return { top: Math.min(...boxes.map(b => b.y)), bottom: Math.max(...boxes.map(b => b.y + b.h)) }
   }
   const frame = pv.parentFrame
-  type Item = { id: string; f: string; p: string; reverse: boolean; side: 'top' | 'bottom'; lf: number; lp: number; xT: number }
+  type Item = { id: string; f: string; p: string; reverse: boolean; side: 'top' | 'bottom'; lf: number; lp: number; xT: number; spread: boolean }
   const items: Item[] = []
   for (const e of edges) {
     const fb = pv.nodes.get(e.focus)
@@ -330,7 +330,17 @@ export function bundleRoutes(
     if (!fb || !pb || lf < 0 || lp < 0) continue
     // 同一行：只有并列的另一条带归这里（同一条带里的逐条线归 routeOverlay），从下方的空隙过去
     if (lf === lp && bandOfNode(view, e.focus) === bandOfNode(view, e.peer)) continue
-    items.push({ id: e.id, f: e.focus, p: e.peer, reverse: e.from !== e.focus, side: lp < lf ? 'top' : 'bottom', lf, lp, xT: pb.x + pb.w / 2 })
+    items.push({
+      id: e.id,
+      f: e.focus,
+      p: e.peer,
+      reverse: e.from !== e.focus,
+      side: lp < lf ? 'top' : 'bottom',
+      lf,
+      lp,
+      xT: pb.x + pb.w / 2,
+      spread: !!e.spread,
+    })
   }
   const twoWay = new Set(items.filter(a => items.some(b => b !== a && b.f === a.f && b.p === a.p)).map(a => a.id))
   // 端口：同一节点同一侧按对端的横向位置排（隔行的走左沿，排最左），间距 12
@@ -347,7 +357,10 @@ export function bundleRoutes(
       const pb = pv.nodes.get(it.p)!
       // 底边的端口排在左边约三成处：同一条带里的逐条线（routeOverlay）从底边中间出，两者不叠
       const at = it.side === 'bottom' ? fb.x + fb.w * 0.3 : fb.x + fb.w / 2
-      const port = Math.max(fb.x + 6, at + (i - (sorted.length - 1) / 2) * step)
+      const spreadPort = Math.max(fb.x + 6, at + (i - (sorted.length - 1) / 2) * step)
+      // 散开的逐条线、端口落在本带文字区底下时（要在带头与块之间横移）：共用一根主干出带，到空隙里再分开（7、8 根不在带头底下挤）
+      const trunk = it.spread && ownBand && ownBand !== it.f && freeX(ownBand, at, it.side) !== at
+      const port = trunk ? at : spreadPort
       const up = it.side === 'top'
       const y0 = up ? fb.y : fb.y + fb.h
       const own = span(it.lf)
@@ -374,7 +387,8 @@ export function bundleRoutes(
         : x0 === port
           ? [{ x: port, y: y0 }]
           : (() => {
-              const yJog = up ? fb.y - 7 - i * 3 : fb.y + fb.h + 7 + i * 3
+              const k = trunk ? 0 : i
+              const yJog = up ? fb.y - 7 - k * 3 : fb.y + fb.h + 7 + k * 3
               return [
                 { x: port, y: y0 },
                 { x: port, y: yJog },
