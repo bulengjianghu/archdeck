@@ -8,72 +8,9 @@ import { coveringRelations, depKey, judgeable, portOwner, within } from './facts
 import { nodeOf } from './level'
 import type { Baseline, Carrier, GovernanceReport, Violation } from './types'
 
-/** 交互的承载判定（K5d 的五档）加「不判定」（判定不适用，不是一档结果，裁决 39①） */
-export type ClaimVerdict = 'complete' | 'module-level' | 'external' | 'partial' | 'none' | 'unjudged'
-/** 不判定的原因（K26） */
-export type UnjudgedReason = 'actor-or-target' | 'same-host' | 'via-incomplete' | 'via-unparsed' | 'port-owner-missing' | 'ownership-conflict'
-/** 差异种类：无承载 / 缺段 / 未解释 / 违规 */
-export type DiffKind = 'none' | 'partial' | 'undescribed' | 'violation'
-
-export interface ContrastMember {
-  kind: 'relation' | 'dep'
-  /** 关系 ID，或模块依赖的键（`<依赖方模块>-><被依赖方模块>`，depKey） */
-  id: string
-  /** 成员的主差异：交互为无承载 / 缺段；依赖有违规时为违规（不论兼有未解释），否则为未解释 */
-  diff: DiffKind
-  /** 违规已登记：这条依赖的违规全部在基线里（K28）；交互与没有违规的依赖为 false */
-  known: boolean
-  /** 这条依赖的违规条数（U6 合并后的条，同一对模块不同规则各一条）与其中已登记的条数；交互为 0 */
-  violations: number
-  knownViolations: number
-  /** 这条依赖未解释（K7；与违规可兼有）；交互为 false */
-  undescribed: boolean
-}
-
-/** 一处的各类差异条数——与页头 counts 同口径：各处相加 = 页头（none、partial、undescribed、violations、knownViolations） */
-export interface ContrastPlaceCounts {
-  none: number
-  partial: number
-  undescribed: number
-  violations: number
-  knownViolations: number
-}
-
-export interface ContrastPlace {
-  /** = pair 选中键的 id：`<from>=><to>`（视图节点） */
-  key: string
-  /** 束内的差异成员，次序：交互在前、依赖在后，各按 ID */
-  members: ContrastMember[]
-  /** 全部成员都是已登记的违规、且都没有未解释（这一处没有任何新的差异） */
-  known: boolean
-  /** 这一处的各类差异条数（K29：违规按条、未解释按依赖，兼有的两样各记） */
-  counts: ContrastPlaceCounts
-}
-
-export interface LevelContrast {
-  /** 本层视图边上的交互 → 判定；weak = module-level | external（弱承载，算对得上） */
-  claims: Map<string, { verdict: ClaimVerdict; reason?: UnjudgedReason; weak: boolean }>
-  /** 投影到本层两个不同节点的模块依赖（键同 report.moduleDeps）→ 未解释、违规、承载链命中（K20）、覆盖关系（K17） */
-  deps: Map<
-    string,
-    {
-      undescribed: boolean
-      /** 有任一新违规为 new，违规全部已登记为 known，没有违规为 null */
-      violation: 'new' | 'known' | null
-      /** 违规条数（U6 的条）与其中已登记的条数——页头、矩阵、核对按它们相加 */
-      violations: number
-      knownViolations: number
-      carries: string[]
-      covers: string[]
-    }
-  >
-  /** 条数；places 为处数 */
-  counts: { unproven: number; none: number; partial: number; undescribed: number; violations: number; knownViolations: number; unjudged: number; places: number }
-  /** 已排序：新的在前（含任一未登记成员）、已登记的在后；各组内按视图节点次序（from 在 view.nodes 的序，再 to） */
-  places: ContrastPlace[]
-  /** 「内 N」：子模块节点 ID → 它子树内部的差异条数（只数 none、partial、未解释、新违规）；没有差异的不在其中 */
-  inner: Map<string, number>
-}
+// 第二十六轮 · 线 D（W-01）：对照结果的类型是契约，声明在「类型与 Schema」（governance/types.ts），呈现层只依赖契约（U10）；这里再导出，原有引用不变
+export type { ClaimVerdict, UnjudgedReason, DiffKind, ContrastMember, ContrastPlaceCounts, ContrastPlace, LevelContrast } from './types'
+import type { UnjudgedReason, ContrastMember, ContrastPlaceCounts, LevelContrast } from './types'
 
 /**
  * K26：不判定的原因（判定不适用，K5d 的 carrierOf 返回 null 的各情形）；carriers 里有它（得出了一档判定）时为 null。

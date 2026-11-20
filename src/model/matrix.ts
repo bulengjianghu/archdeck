@@ -11,135 +11,31 @@
  */
 import { isInversion, layerUpward, levelTiers } from './governance/tiers'
 import { tierOf } from './governance/surface'
-import { isSingular, stratumByKey, stratumKey } from './names'
+import { BODY_ID, bodyNodeId, cellKey, isSingular, pairId, stratumByKey, stratumKey } from './names'
 import { bandNodeId, compareKeys, edgeId, hierarchyKey, mapEndpoint } from './project'
 import type { Coupling } from './evolution/types'
 import type { ContrastPlace, LevelContrast } from './governance/contrast'
 import type { GovernanceReport } from './governance/types'
-import type { LevelView, ModelIndex, RelationEntity, RelationType, StratumEntity } from './types'
-
-/** 画布三态（C3 的 Lens，同值；视图状态层的类型合入后由它取代） */
-export type MatrixLens = 'claim' | 'contrast' | 'fact'
-/** 粒度：auto = 根层按层、下钻按带（画布有折叠的带时）；module = 模块粒度 */
-export type MatrixGrain = 'auto' | 'module'
-/** 实际用的汇总：按层 / 按带 / 模块 */
-export type MatrixSummary = 'layer' | 'band' | 'module'
-
-/** 选中 / 悬停对象（C3 的 Selection 的子集，结构相同） */
-export type MatrixSelection =
-  | { kind: 'pair'; id: string }
-  | { kind: 'edge'; id: string }
-  | { kind: 'relation'; id: string }
-  | { kind: 'couple'; id: string }
-  | { kind: 'module'; id: string }
-  | { kind: 'actor'; id: string }
-  | { kind: 'stratum'; id: string }
-  | { kind: 'dep'; id: string }
+import type { LevelView, MatrixAxis, MatrixCell, MatrixDiff, MatrixGrain, MatrixLens, MatrixOptions, MatrixProjection, MatrixSelection, MatrixSide, MatrixSummary, ModelIndex, RelationEntity, RelationType, StratumEntity } from './types'
 
 /** C5 对照结果里矩阵读的部分（`levelContrast` 的结果直接可传；四处同源） */
 export type MatrixContrastInput = Pick<LevelContrast, 'claims' | 'deps'> & { places?: readonly (Pick<ContrastPlace, 'key'> & Partial<Pick<ContrastPlace, 'members'>>)[] }
 
-export type MatrixSide = 'actor' | 'up' | 'frame' | 'body' | 'same' | 'down'
-export type MatrixAxisKind = 'layer' | 'band' | 'module' | 'boundary' | 'actor' | 'body'
-
-/** 一个行列实体 */
-export interface MatrixAxis {
-  /** 实体 ID：层、带、模块用视图节点 ID 或模块 ID；边界节点 `boundary:<模块>`；参与者为参与者 ID；本体 BODY_ID */
-  id: string
-  kind: MatrixAxisKind
-  side: MatrixSide
-  /** 全名（悬停给全名，MX-7） */
-  label: string
-  /** 两字短名（窄时用，MX-7） */
-  short: string
-  /** 方位注（上 / 同 / 下）或「本体」说明；本层实体为空 */
-  note?: string
-  /** 分块：块不同的相邻实体之间画粗线（MX-1） */
-  block: string
-  /** 选中这个实体（表头单击）：层 / 带 → s:，模块与边界 → m:，参与者 → a: */
-  select: MatrixSelection | null
-  /** 它在当前视图里的节点 ID（选中 b: 用）；本体为 `body:<父模块>` */
-  node: string
-  /** 汇总实体代表的模块（模块粒度时为它自己） */
-  members: string[]
-}
-
-export type MatrixDiff = 'none' | 'partial' | 'undescribed' | 'violation' | 'known' | 'unjudged'
-
-/** 一格 */
-export interface MatrixCell {
-  row: string
-  col: string
-  /** 格里的数：主张、对照 = 交互条数；事实 = 依赖条数（不含只引类型）；共变 = 同提交次数 */
-  count: number
-  /** 落在这格的交互（关系 ID） */
-  relations: string[]
-  /** 落在这格的模块依赖（ModuleDep.key） */
-  deps: string[]
-  /** 只引类型的依赖条数（事实态不计入 count，提示里写） */
-  typeOnly: number
-  /** 按类型的交互条数（悬停提示） */
-  types: Partial<Record<RelationType, number>>
-  /** 不同的发起模块数（悬停提示「来自 N 个模块」） */
-  sources: number
-  /** 同一实体内部（层内 / 带内）的格 */
-  inner: boolean
-  /** MX-5：含不是控制反转的向上交互（K22）；只在主张、对照态标 */
-  upward: boolean
-  /** 对照态：各种差异的条数（交互的 none / partial / unjudged，依赖的未解释 / 新违规 / 已登记违规） */
-  diff?: Partial<Record<MatrixDiff, number>>
-  /** 对照态：对得上（没有差异，淡显） */
-  quiet?: boolean
-  /** 共变：同提交次数与选中的那一对（J7） */
-  couple?: { shared: number; primary: string; pairs: string[] }
-  /** 单击 = 选中这一束（MX-4）；空格为 null */
-  select: MatrixSelection | null
-}
-
-export interface MatrixProjection {
-  lens: MatrixLens
-  couple: boolean
-  summary: MatrixSummary
-  /** 根层（参与者与本体的说明不同；输入输出不可用） */
-  root: boolean
-  rows: MatrixAxis[]
-  cols: MatrixAxis[]
-  /** `<行>|<列>` → 格；没有内容的格不在表里 */
-  cells: Map<string, MatrixCell>
-  /** 行合计（出）、列合计（入）、总数 */
-  out: Map<string, number>
-  in: Map<string, number>
-  total: number
-  /** 事实态：没计入的只引类型依赖总数 */
-  typeOnly: number
-  /** 按带汇总时可展开的带（「展开区块带」，MX-8） */
-  expandable: { id: string; label: string; count: number; open: boolean }[]
-  /** 可切到模块粒度 / 已切到 */
-  canModule: boolean
-  /** 当前态没有数据的原因（事实、对照没有代码事实，共变没有演化数据）；有数据时为 null */
-  missing: string | null
-  /** 任意节点 ID / 模块 ID → 它所在的行列实体 ID（定位、悬停、选中映射用） */
-  axisOf: (id: string) => string | null
-  /** 视图节点 → 它在矩阵里对应的全部实体（带节点在模块粒度下展开成带里的模块） */
-  axesOf: (id: string) => string[]
-}
-
-export interface MatrixOptions {
-  /** 「展开」的带（按带汇总时这些带改按模块列出；视图区本地状态） */
-  expand?: readonly string[]
-  /** 同画布的「关系类型」过滤与「只看现状」（P5、L7）：不给即不过滤 */
-  relationTypes?: readonly RelationType[]
-  currentOnly?: boolean
-  /** 共变开关（MX-6） */
-  couple?: boolean
-}
-
-/** 本体实体的 ID（1-7b） */
-export const BODY_ID = '@body'
-/** 本体在 b: 选中键里的节点 ID（C3 需接受，见共享笔记 D-01） */
-export const bodyNodeId = (parentId: string) => `body:${parentId}`
-export const cellKey = (row: string, col: string) => `${row}|${col}`
-export const pairId = (from: string, to: string) => `${from}=>${to}`
+// 第二十六轮 · 线 D（W-01）：矩阵投影的类型与键的写法是契约，声明在「类型与 Schema」（types.ts、names.ts），呈现层只依赖契约（U10）；这里再导出，原有引用不变
+export type {
+  MatrixLens,
+  MatrixGrain,
+  MatrixSummary,
+  MatrixSelection,
+  MatrixSide,
+  MatrixAxisKind,
+  MatrixAxis,
+  MatrixDiff,
+  MatrixCell,
+  MatrixProjection,
+  MatrixOptions,
+} from './types'
+export { BODY_ID, bodyNodeId, cellKey, pairId } from './names'
 
 const KIND_RANK: Record<MatrixSide, number> = { actor: 0, up: 1, frame: 2, body: 3, same: 4, down: 5 }
 

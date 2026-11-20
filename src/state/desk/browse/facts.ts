@@ -98,6 +98,12 @@ import {
   levelContrast,
   nodeOf,
   type LevelContrast,
+  matrixLocate,
+  matrixProjection,
+  matrixTargets,
+  type Coupling,
+  type MatrixGrain,
+  type MatrixProjection,
 } from '@/model'
 import { type LayoutTiers } from '@/layout/layout'
 import { toLayoutTiers } from './layoutLinks'
@@ -850,7 +856,23 @@ export function createFacts({ state, index, view, files, sync, design, sketches,
     return rep
   }
 
+  // ── 第二十六轮 · 线 D（MX，ADR-0084；W-01）：矩阵的投影经视图状态层取用——呈现层只依赖契约（U10）；视图区本地的读法（粒度、展开的带、共变）作为参数传进来，不进视图状态 ──
+  /** 当前层次、当前三态的矩阵投影；对照读 contrast（四处同源），过滤同画布（P5、L7）；还没有索引或视图时为 null */
+  const matrix = (reading: MatrixReading): MatrixProjection | null => {
+    const idx = index.value
+    const v = view.value
+    if (!idx || !v) return null
+    const s = state.value
+    return matrixProjection(idx, v, lensOf(s), reading.grain, contrast.value, report.value, reading.couples ?? null, {
+      expand: reading.expand,
+      relationTypes: s.toggles.relationTypes,
+      currentOnly: s.toggles.currentOnly,
+      couple: reading.couple,
+    })
+  }
+
   return {
+    matrix,
     reportFor,
     settled,
     contrast,
@@ -954,3 +976,21 @@ export function interactionImpact(index: ModelIndex, id: string): Impact | null 
   }
   return { module: id, valuesOnly: false, incoming: walk(back), outgoing: walk(fwd), inCycle: false }
 }
+
+// ── 第二十六轮 · 线 D（W-01）：矩阵呈现要用的查询（选中 / 悬停 / 定位映射到格），经视图状态层给呈现层 ──
+
+/** 矩阵的本地读法：粒度、按带汇总时展开的带、共变开关与演化的耦合对（evolution.stats.couplings） */
+export interface MatrixReading {
+  grain: MatrixGrain
+  expand?: readonly string[]
+  couple?: boolean
+  couples?: readonly Coupling[] | null
+}
+/** MX-4：选中 / 悬停对象在矩阵里对应的格与行列 */
+export const matrixHits = (
+  m: MatrixProjection,
+  sel: { kind: string; id: string } | null | undefined,
+  view: Pick<LevelView, 'edges' | 'coreEdges' | 'shelfEdges'>,
+) => matrixTargets(m, sel, view)
+/** MX-9：定位的行与格 */
+export const matrixLocated = (m: MatrixProjection, rows: readonly string[], pairs: readonly string[] = []) => matrixLocate(m, rows, pairs)

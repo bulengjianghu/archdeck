@@ -94,3 +94,12 @@ export function callbackText(idx: ModelIndex, relationId: string): string {
   const names = [...new Set(via)].map(i => idx.interfaces.get(i)?.name ?? i)
   return `经回调：${moduleName(idx, r.to)} 把执行器交给 ${moduleName(idx, r.from)}，${contract ? `契约在 ${moduleName(idx, contract)}` : '契约未指明'}${names.length ? `，随 ${names.join('、')} 交来` : ''}（代码依赖方向与箭头相反，L24）`
 }
+
+// ── 第二十六轮 · 线 D：矩阵的键的写法（MX-4、1-7b；W-01 从 matrix.ts 挪来，名称查询类的小函数） ──
+
+/** 本体实体的 ID（1-7b） */
+export const BODY_ID = '@body'
+/** 本体在 b: 选中键里的节点 ID（C3 需接受，见共享笔记 D-01） */
+export const bodyNodeId = (parentId: string) => `body:${parentId}`
+export const cellKey = (row: string, col: string) => `${row}|${col}`
+export const pairId = (from: string, to: string) => `${from}=>${to}`

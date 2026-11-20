@@ -6,9 +6,10 @@
  */
 import { afterEach, describe, expect, it } from 'vitest'
 import { mount, type VueWrapper } from '@vue/test-utils'
+import { defineComponent, h, ref } from 'vue'
 import MatrixDoc from '../../src/components/views/MatrixDoc.vue'
 import { fitNarrow, shadeOf, tipText, widthMode } from '../../src/components/views/matrixCell'
-import { matrixProjection, projectLevel } from '../../src/model'
+import { matrixProjection, projectLevel, type LevelView, type MatrixGrain, type MatrixLens, type ModelIndex } from '../../src/model'
 import { fakeContrast, frozenDesk } from '../model/__fakes__/matrix'
 
 const { index, report } = frozenDesk()
@@ -17,9 +18,81 @@ afterEach(() => {
   while (mounted.length) mounted.pop()!.unmount()
 })
 
+/**
+ * 测试用的外壳：替代 MatrixView——持有本地读法（粒度、展开的带、共变），用 matrixProjection 算投影交给 MatrixDoc（产品里由 desk.facts.matrix 给），
+ * 事件原样转出；props 同旧的 MatrixDoc（lens、report、couples、relationTypes、currentOnly 等）
+ */
+const Harness = defineComponent({
+  inheritAttrs: false,
+  props: {
+    index: { type: Object, required: true },
+    view: { type: Object, required: true },
+    lens: { type: String, default: 'claim' },
+    report: { type: Object, default: null },
+    contrast: { type: Object, default: null },
+    couples: { type: Array, default: null },
+    relationTypes: { type: Array, default: () => [] },
+    currentOnly: { type: Boolean, default: false },
+    // 原样交给 MatrixDoc 的
+    selection: { type: Object, default: null },
+    hover: { type: Object, default: null },
+    locate: { type: Object, default: null },
+    cursor: { type: Object, default: null },
+    carrierOf: { type: Function, default: null },
+    canvasCollapsed: { type: Boolean, default: false },
+    width: { type: Number, default: undefined },
+  },
+  emits: ['select', 'hover', 'showIo', 'expandCanvas'],
+  setup(p, { attrs, emit }) {
+    const grain = ref<MatrixGrain>('auto')
+    const expand = ref<string[]>([])
+    const couple = ref(false)
+    return () => {
+      const projection = matrixProjection(
+        p.index as ModelIndex,
+        p.view as LevelView,
+        p.lens as MatrixLens,
+        grain.value,
+        p.contrast as never,
+        p.report as never,
+        p.couples as never,
+        {
+          expand: expand.value,
+          relationTypes: p.relationTypes as never,
+          currentOnly: p.currentOnly,
+          couple: couple.value,
+        },
+      )
+      return h(MatrixDoc, {
+        ...attrs,
+        selection: p.selection as never,
+        hover: p.hover as never,
+        locate: p.locate as never,
+        cursor: p.cursor as never,
+        carrierOf: p.carrierOf as never,
+        canvasCollapsed: p.canvasCollapsed,
+        width: p.width,
+        index: p.index as ModelIndex,
+        view: p.view as LevelView,
+        projection,
+        contrast: p.contrast as never,
+        grain: grain.value,
+        expand: expand.value,
+        onSelect: (x: unknown) => emit('select', x),
+        onHover: (x: unknown) => emit('hover', x),
+        onShowIo: () => emit('showIo'),
+        onExpandCanvas: () => emit('expandCanvas'),
+        'onUpdate:grain': (g: MatrixGrain) => (grain.value = g),
+        'onUpdate:expand': (e: string[]) => (expand.value = e),
+        'onUpdate:couple': (c: boolean) => (couple.value = c),
+      })
+    }
+  },
+})
+
 function mountMatrix(level: string, props: Record<string, unknown> = {}) {
   const view = projectLevel(index, level)
-  const w = mount(MatrixDoc, { props: { index, view, lens: 'claim', report, width: 560, ...props } })
+  const w = mount(Harness, { props: { index, view, lens: 'claim', report, width: 560, ...props } })
   mounted.push(w)
   return w
 }

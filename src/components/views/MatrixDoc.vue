@@ -3,29 +3,25 @@
  * 矩阵标签（MX，ADR-0084；需求 2-3）：当前主语换一个维度的投影，答「哪对最多、缺口分布、没画出来的线在哪」。
  * 不持有状态、不决定位置（ADR-0080 决策 2）：三态、选中、悬停、定位都从外面来；单击一格 = 选中那一束（emit select），
  * 悬停 = 统一悬停（emit hover）；自己只有「共变」开关与汇总粒度（视图区本地的读法，不进地址栏）。
- * 数据全由 props 给（matrixProjection 的输入），接线在 MatrixView.vue（接缝提交）。
+ * 投影由视图状态层给（desk.facts.matrix，W-01：呈现层只依赖契约），本地读法（粒度、展开的带、共变）由 MatrixView 持有、经 props / 事件往返；接线在 MatrixView.vue。
  */
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import {
   cellKey,
   stratumByKey,
-  matrixLocate,
-  matrixProjection,
-  matrixTargets,
   type Carrier,
   type CarrierRole,
-  type Coupling,
-  type GovernanceReport,
+  type ContrastPlace,
+  type LevelContrast,
   type LevelView,
   type MatrixAxis,
   type MatrixCell,
-  type MatrixContrastInput,
   type MatrixGrain,
-  type MatrixLens,
+  type MatrixProjection,
   type MatrixSelection,
   type ModelIndex,
-  type RelationType,
 } from '@/model'
+import { matrixHits, matrixLocated } from '@/state/desk/browse/facts'
 import {
   cellText,
   diffOutline,
@@ -52,12 +48,13 @@ const props = withDefaults(
   defineProps<{
     index: ModelIndex
     view: LevelView
-    lens: MatrixLens
-    contrast?: MatrixContrastInput | null
-    report?: Pick<GovernanceReport, 'moduleDeps'> | null
-    couples?: readonly Coupling[] | null
-    relationTypes?: readonly RelationType[]
-    currentOnly?: boolean
+    /** 矩阵投影（视图状态层 desk.facts.matrix 给，三态、对照、过滤都已在里面） */
+    projection: MatrixProjection
+    /** 对照结果（细节区读处的成员、交互判定、依赖差异；四处同源的同一份） */
+    contrast?: (Pick<LevelContrast, 'claims' | 'deps'> & { places?: readonly (Pick<ContrastPlace, 'key'> & Partial<Pick<ContrastPlace, 'members'>>)[] }) | null
+    /** 视图区本地的读法（MatrixView 持有）：粒度、展开的带 */
+    grain?: MatrixGrain
+    expand?: readonly string[]
     selection?: Sel
     hover?: Sel
     /** C7 定位：从「+N 条未画」或输入输出「层内 N 条」来 */
@@ -73,10 +70,8 @@ const props = withDefaults(
   }>(),
   {
     contrast: null,
-    report: null,
-    couples: null,
-    relationTypes: () => [],
-    currentOnly: false,
+    grain: 'auto',
+    expand: () => [],
     selection: null,
     hover: null,
     locate: null,
@@ -91,38 +86,24 @@ const emit = defineEmits<{
   hover: [selection: MatrixSelection | null]
   showIo: []
   expandCanvas: []
+  /** 本地读法的改动：粒度、展开 / 收起一条带、共变开关 */
+  'update:grain': [grain: MatrixGrain]
+  'update:expand': [expand: string[]]
+  'update:couple': [couple: boolean]
 }>()
 
-// ── 视图区本地的读法：粒度、展开的带、共变 ──
-const grain = ref<MatrixGrain>('auto')
-const expand = ref<string[]>([])
-const couple = ref(false)
-watch(
-  () => props.view.parentId,
-  () => {
-    grain.value = 'auto'
-    expand.value = []
-  },
-)
-
-const m = computed(() =>
-  matrixProjection(props.index, props.view, props.lens, grain.value, props.contrast, props.report, props.couples, {
-    expand: expand.value,
-    relationTypes: props.relationTypes,
-    currentOnly: props.currentOnly,
-    couple: couple.value,
-  }),
-)
+const m = computed(() => props.projection)
+const lens = computed(() => props.projection.lens)
 const max = computed(() => Math.max(0, ...[...m.value.cells.values()].filter(c => !c.inner).map(c => c.count)))
-const follow = computed(() => followText(props.lens, m.value.couple))
+const follow = computed(() => followText(lens.value, m.value.couple))
 const cell = (r: MatrixAxis, c: MatrixAxis): MatrixCell | undefined => m.value.cells.get(cellKey(r.id, c.id))
 
 // ── 指示状态：选中、悬停、定位 ──
-const selected = computed(() => matrixTargets(m.value, props.selection, props.view))
-const hovered = computed(() => matrixTargets(m.value, props.hover, props.view))
+const selected = computed(() => matrixHits(m.value, props.selection, props.view))
+const hovered = computed(() => matrixHits(m.value, props.hover, props.view))
 /** 本地悬停的格（提示文字用；画布那边经 emit hover 同步） */
 const hoverKey = ref<string | null>(null)
-const located = computed(() => (props.locate ? matrixLocate(m.value, props.locate.rows, props.locate.pairs ?? []) : { rows: [], cells: [] }))
+const located = computed(() => (props.locate ? matrixLocated(m.value, props.locate.rows, props.locate.pairs ?? []) : { rows: [], cells: [] }))
 
 // ── 宽窄（MX-7） ──
 const root = ref<HTMLElement>()
@@ -143,7 +124,7 @@ const place = computed(() => {
 /** 选中落到的格：对照态里一处是带对带时只取带里标出差异的格（逐处导航停在那一处，原型 7 号） */
 const selectedCells = computed(() => {
   const cells = selected.value.cells
-  if (props.lens !== 'contrast' || cells.length < 2) return cells
+  if (lens.value !== 'contrast' || cells.length < 2) return cells
   const flagged = cells.filter(k => {
     const c = m.value.cells.get(k)
     return !!c?.diff && !c.quiet
@@ -151,7 +132,7 @@ const selectedCells = computed(() => {
   return flagged.length ? flagged : cells
 })
 const detailCell = computed(() => {
-  if (props.lens !== 'contrast' || m.value.couple) return null
+  if (lens.value !== 'contrast' || m.value.couple) return null
   const k = selectedCells.value[0]
   return k ? (m.value.cells.get(k) ?? null) : null
 })
@@ -200,7 +181,7 @@ function cellStyle(r: MatrixAxis, c: MatrixAxis): Record<string, string> {
   let bg = ''
   if (inner) bg = INNER_BG
   else if (x && x.count > 0) {
-    if (props.lens === 'contrast' && !m.value.couple && x.quiet) {
+    if (lens.value === 'contrast' && !m.value.couple && x.quiet) {
       bg = INNER_BG
       s.color = '#8a93a0'
     } else if (x.upward) bg = UPWARD_BG
@@ -217,7 +198,7 @@ function cellStyle(r: MatrixAxis, c: MatrixAxis): Record<string, string> {
   if (colBreaks.value.has(c.id)) s.borderLeft = '2.5px solid #4d5767'
   const isSel = selectedCells.value.includes(k)
   const isHover = hoverKey.value === k || hovered.value.cells.includes(k)
-  const dash = x && props.lens === 'contrast' && !m.value.couple ? diffOutline(x) : null
+  const dash = x && lens.value === 'contrast' && !m.value.couple ? diffOutline(x) : null
   if (isSel) {
     s.outline = '2.5px solid #1c2330'
     s.outlineOffset = '-2px'
@@ -296,7 +277,7 @@ const bundle = computed(() => {
   if (!key) return null
   const [a, b] = key.split('=>')
   if (!a || !b) return null
-  const cells = matrixTargets(m.value, { kind: 'pair', id: key }, props.view)
+  const cells = matrixHits(m.value, { kind: 'pair', id: key }, props.view)
     .cells.map(k => m.value.cells.get(k))
     .filter((c): c is MatrixCell => !!c)
   const diff: NonNullable<MatrixCell['diff']> = {}
@@ -387,11 +368,11 @@ const detail = computed(() => {
 })
 
 function toggleGrain() {
-  grain.value = grain.value === 'module' ? 'auto' : 'module'
-  expand.value = []
+  emit('update:grain', props.grain === 'module' ? 'auto' : 'module')
+  emit('update:expand', [])
 }
 function toggleBand(id: string) {
-  expand.value = expand.value.includes(id) ? expand.value.filter(x => x !== id) : [...expand.value, id]
+  emit('update:expand', props.expand.includes(id) ? props.expand.filter(x => x !== id) : [...props.expand, id])
 }
 </script>
 
@@ -402,7 +383,10 @@ function toggleBand(id: string) {
         跟随画布：<b>{{ follow.lens }}</b
         >（{{ follow.hint }}）<template v-if="m.summary !== 'module' || grain === 'module'"> · {{ SUMMARY_TEXT[m.summary] }}</template>
       </span>
-      <label class="couple"><input v-model="couple" type="checkbox" data-testid="matrix-couple" /> 共变</label>
+      <label class="couple"
+        ><input :checked="m.couple" type="checkbox" data-testid="matrix-couple" @change="emit('update:couple', ($event.target as HTMLInputElement).checked)" />
+        共变</label
+      >
     </div>
     <div v-if="locate" class="locate" role="status" data-testid="matrix-locate">{{ locate.note }}</div>
     <div v-if="m.missing" class="missing">{{ m.missing }}</div>
