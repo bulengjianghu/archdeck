@@ -8,7 +8,7 @@
  * 同一 (from, to, type) 的关系合并成一条边（L5：同一对节点之间不同类型的关系各成一条）。
  */
 import { isBoundaryRole, isSharedRole, mechanismOf, relationMode } from './types'
-import { isSingular, moduleName, stratumKey } from './names'
+import { isBase, isSingular, moduleName, stratumKey } from './names'
 import type {
   Band,
   ChipSide,
@@ -141,10 +141,11 @@ function projectLevelRaw(index: ModelIndex, parentId: string, opts: ProjectOptio
   const layered = strata.length > 0
 
   // ADR-0027：普通层次按 role 分三类——核心、普通、共用件（分层总览在带内分，layeredOverview）
-  const shelf = layered ? [] : children.filter(id => isSharedRole(roleOf(index, id)))
-  const cores = layered ? [] : children.filter(id => roleOf(index, id) === 'core')
+  // O9（ADR-0090 修订）：底座（次序规则「X 不依赖任何兄弟」，ST-12）与共用件同上共用件架（Q12：分层总览里不上架）
+  const shelf = layered ? [] : children.filter(id => isSharedRole(roleOf(index, id)) || isBase(index, id))
+  const cores = layered ? [] : children.filter(id => roleOf(index, id) === 'core' && !shelf.includes(id))
   // L14：port / adapter 常显、不折叠进「+N」（O8 的例外），也不算普通模块
-  const rims = layered ? [] : children.filter(id => isBoundaryRole(roleOf(index, id)))
+  const rims = layered ? [] : children.filter(id => isBoundaryRole(roleOf(index, id)) && !shelf.includes(id))
   const normal = layered ? [] : children.filter(id => !shelf.includes(id) && !cores.includes(id) && !rims.includes(id))
   const over = normal.length > FOLD_LIMIT
   // O8：有核心模块时折叠（单击临时展开，同 O6 的 expandedBands）；没有核心时不折叠，只提示

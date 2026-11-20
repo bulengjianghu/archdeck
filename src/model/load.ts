@@ -25,6 +25,9 @@ import type {
   LegacyRelationType,
   ModuleEntity,
   ModuleRole,
+  OrderRuleDef,
+  OrderRuleEntity,
+  OrdersDef,
   RawFile,
   RelationDef,
   RelationEntity,
@@ -76,6 +79,8 @@ export function load(files: readonly RawFile[]): LoadResult {
   const roles: { id: string; role: ModuleRole; src: SourceLoc }[] = []
   /** ST（ADR-0052）：各文件的分层声明（父模块 → 层），加载完按「草图为准」合并（mergeStrata） */
   const strata: StrataDecl[] = []
+  /** ST-11（ADR-0090）：各文件的次序规则（父模块 → 规则），加载完按「草图为准」合并（mergeOrders） */
+  const orders: OrdersDecl[] = []
   let seq = 0
 
   // EX-1：图解文件不是 YAML，原样带上
@@ -93,6 +98,14 @@ export function load(files: readonly RawFile[]): LoadResult {
         const from = migrated.get(`${base.join('.')}|${parent}`)
         const src = locate([...base, parent])
         strata.push({ parent, defs: defs.map((x, i) => ({ def: x, src: from?.get(x.id) ?? { ...src, path: `${src.path}.${i}` } })), src, fromSketch, migrated: !!from })
+      }
+    }
+    const pushOrders = (def: OrdersDef | undefined, base: (string | number)[], fromSketch: boolean) => {
+      if (!def || typeof def !== 'object') return
+      for (const [parent, defs] of Object.entries(def)) {
+        if (!Array.isArray(defs)) continue
+        const src = locate([...base, parent])
+        orders.push({ parent, defs: defs.map((x, i) => ({ def: x, src: locate([...base, parent, i]) })), src, fromSketch })
       }
     }
     if (sketch && !isSketchFile(file.path))
@@ -197,6 +210,7 @@ export function load(files: readonly RawFile[]): LoadResult {
       const mount = sketch.mount === ROOT_MOUNT ? undefined : sketch.mount
       sketch.modules?.forEach((m, i) => pushModule(m, mount, ['sketch', 'modules', i], mount !== undefined))
       pushStrata(sketch.strata, ['sketch', 'strata'], true)
+      pushOrders(sketch.orders, ['sketch', 'orders'], true)
       if (mount && sketch.abstraction !== undefined) mountAbstractions.push({ mount, value: sketch.abstraction, src: locate(['sketch', 'abstraction']) })
       sketch.relations?.forEach((r, i) => pushRelation(r, ['sketch', 'relations', i]))
       sketch.interfaces?.forEach((x, i) => pushInterface(x, ['sketch', 'interfaces', i]))
@@ -220,6 +234,7 @@ export function load(files: readonly RawFile[]): LoadResult {
     if (data.sourceIgnore) sourceIgnore.push(...data.sourceIgnore)
     for (const [id, role] of Object.entries(data.roles ?? {})) roles.push({ id, role, src: locate(['roles', id]) })
     pushStrata(data.strata, ['strata'], false)
+    pushOrders(data.orders, ['orders'], false)
     // Z1：各文件的确认记录合并（约定只在 reviewed.yaml）
     data.reviewed?.forEach((x, i) => reviewed.push({ ...x, src: locate(['reviewed', i]) }))
     // G20：sourceLimits 只能声明一次，重复时用第一处
@@ -264,7 +279,12 @@ export function load(files: readonly RawFile[]): LoadResult {
   applyRoles(roles, modules, sketched, issues, sketchOnly)
   // DV-10：草图作为版本（设计的草图 + 当前版本的 intent/**，没有 modules/）里的 intent/strata.yaml 是从当前版本带来的
   const sketchVersion = sketchOnly && files.some(f => /(^|\/)sketches\/[^/]+\.ya?ml$/.test(f.path))
-  const mergedStrata = mergeStrata(strata, system.id, issues).map(s => (sketchVersion && !s.fromSketch ? { ...s, inherited: true as const } : s))
+  const mergedStrata = mergeStrata(strata, system.id, issues).map(s => {
+    if (!sketchVersion) return s
+    // ST-8（Q16）：草图版本里的多成员层只提醒
+    return { ...s, ...(s.fromSketch ? {} : { inherited: true as const }), draft: true as const }
+  })
+  const mergedOrders = mergeOrders(orders, system.id, issues)
 
   return {
     model: {
@@ -273,6 +293,7 @@ export function load(files: readonly RawFile[]): LoadResult {
       ...(rules ? { rules: rules.def, rulesSrc: rules.src } : {}),
       sketches,
       ...(mergedStrata.length ? { strata: mergedStrata } : {}),
+      ...(mergedOrders.length ? { orders: mergedOrders } : {}),
       ...(Object.keys(explainers).length ? { explainers } : {}),
     },
     issues,
@@ -349,11 +370,52 @@ function mergeStrata(
       issues.push({ severity: 'warning', code: 'stratum.redeclared', message: `「${parent}」的分层已在 ${prev.src.file} 声明，这里的覆盖它`, ...d.src })
     byParent.set(parent, d)
   }
+  return [...byParent].flatMap(([parent, d]) => {
+    // ST-9（ADR-0090）：缺 order 的按声明次序补成 1, 2, …（相同即并列）；同一份声明里另有写了 order 的，补的排在它们之后（同旧的「没写排最后」）
+    const top = Math.max(0, ...d.defs.map(x => (typeof x.def.order === 'number' ? x.def.order : 0)))
+    return d.defs.map(({ def, src }, i) => {
+      const { members, order, ...rest } = def
+      return { ...rest, parent, order: typeof order === 'number' ? order : top + i + 1, members: [...(members ?? [])], ...(d.migrated ? { migrated: true as const } : {}), ...(d.fromSketch ? { fromSketch: true as const } : {}), src }
+    })
+  })
+}
+
+/** ST-11（ADR-0090）：一份文件里某父模块的次序规则声明 */
+interface OrdersDecl {
+  parent: string
+  defs: { def: OrderRuleDef; src: SourceLoc }[]
+  src: SourceLoc
+  fromSketch: boolean
+}
+
+/**
+ * ST-11：各文件的次序规则按父模块合并，同 mergeStrata——同一父模块草图写了的以草图为准（info order.shadowed），
+ * 草图之间后者覆盖前者，非草图文件重复声明提醒（order.redeclared）。归一（forbid、底座）与校验在 Validator（checkOrders）。
+ */
+function mergeOrders(decls: readonly OrdersDecl[], rootId: string, issues: Issue[]): OrderRuleEntity[] {
+  const byParent = new Map<string, OrdersDecl>()
+  for (const d of decls) {
+    const parent = d.parent === ROOT_MOUNT ? rootId : d.parent
+    const prev = byParent.get(parent)
+    if (prev && prev.fromSketch && !d.fromSketch) {
+      issues.push({ severity: 'info', code: 'order.shadowed', message: `「${parent}」的次序规则已由草图（${prev.src.file}）声明，这里的不生效（草图为准）`, ...d.src })
+      continue
+    }
+    if (prev && !prev.fromSketch && !d.fromSketch)
+      issues.push({ severity: 'warning', code: 'order.redeclared', message: `「${parent}」的次序规则已在 ${prev.src.file} 声明，这里的覆盖它`, ...d.src })
+    byParent.set(parent, d)
+  }
   return [...byParent].flatMap(([parent, d]) =>
-    d.defs.map(({ def, src }) => {
-      const { members, ...rest } = def
-      return { ...rest, parent, members: [...(members ?? [])], ...(d.migrated ? { migrated: true as const } : {}), ...(d.fromSketch ? { fromSketch: true as const } : {}), src }
-    }),
+    d.defs.map(({ def, src }) => ({
+      ...def,
+      parent,
+      id: String(def.id ?? ''),
+      text: typeof def.text === 'string' ? def.text : '',
+      forbid: [],
+      form: (def.chain ? 'chain' : 'forbid') as OrderRuleEntity['form'],
+      ...(d.fromSketch ? { fromSketch: true as const } : {}),
+      src,
+    })),
   )
 }
 

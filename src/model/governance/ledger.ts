@@ -26,7 +26,7 @@ export function summarizeLedger(entries: readonly LedgerEntry[]): LedgerSummary 
   const s: LedgerSummary = {
     checks: 0,
     byVerdict: { allowed: 0, denied: 0, unconstrained: 0 },
-    deniedByRule: { layer: 0, deps: 0, exposes: 0 },
+    deniedByRule: { layer: 0, deps: 0, exposes: 0, order: 0 },
     cycleFlags: 0,
     rescans: 0,
     reviewedWrites: 0,

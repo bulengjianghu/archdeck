@@ -2,7 +2,7 @@
  * 名称查询与小谓词：只按 ID 或枚举查表，不做投影与计算。属于模型层的契约（与类型、枚举一起），
  * 呈现层、命令行与模型层内部共用同一套显示名。
  */
-import { parseVia, type ModelIndex, type RuleKind, type StratumEntity } from './types'
+import { parseVia, type ModelIndex, type OrderRuleEntity, type RuleKind, type StratumEntity } from './types'
 
 /** 模块、参与者或系统根的显示名；层的全局键（`<父模块>/<层>`）与多成员层的带节点（`s:<键>`）取层名（ADR-0052） */
 export function moduleName(index: ModelIndex, id: string): string {
@@ -32,11 +32,30 @@ export function stratumByKey(index: ModelIndex, key: string): StratumEntity | un
   return index.strata.get(parent)?.find(s => s.id === id)
 }
 
+/** ST-11（ADR-0090）：按「<父模块>/<规则 ID>」找次序规则（违规的规则所在 Violation.at） */
+export function orderByKey(index: Pick<ModelIndex, 'orders'>, key: string): OrderRuleEntity | undefined {
+  const slash = key.lastIndexOf('/')
+  if (slash < 0) return undefined
+  const parent = key.slice(0, slash)
+  const id = key.slice(slash + 1)
+  return index.orders.get(parent)?.find(r => r.id === id)
+}
+
 /** X60（ADR-0089）：画布索引里合成的「未归层」带的层 ID——不是声明的层，永远按多成员的带画、带名「未归层」 */
 export const UNSTRATIFIED_STRATUM = '__unstratified'
 
 /** ST：单成员层（它的带就是成员，O2）；合成的「未归层」带不算（X60） */
 export const isSingular = (s: Pick<StratumEntity, 'members'> & { id?: string }): boolean => s.members.length === 1 && s.id !== UNSTRATIFIED_STRATUM
+
+/** ST-12（ADR-0090 §4）：底座——某条次序规则写了 from: [X]、to: '*' */
+export const isBase = (index: Pick<ModelIndex, 'baseOf'>, moduleId: string): boolean => index.baseOf.has(moduleId)
+
+/** ST-9：并列——同一父模块下两个不同的层模块、order 相同 */
+export function isParallel(index: Pick<ModelIndex, 'stratumOf'>, a: string, b: string): boolean {
+  const sa = index.stratumOf.get(a)
+  const sb = index.stratumOf.get(b)
+  return !!sa && !!sb && sa !== sb && sa.parent === sb.parent && sa.order === sb.order
+}
 
 /** ST：层生效的可依赖的层（局部 ID）；迁移来的旧层没写时不约束（undefined，M26），新写法没写等于 [] */
 export function mayDependOnOf(s: Pick<StratumEntity, 'mayDependOn' | 'migrated'>): readonly string[] | undefined {
@@ -73,7 +92,7 @@ export function viaLabel(via: string, index?: ModelIndex): string {
 }
 
 /** 规则种类的名称：门禁消息、命令行与页面共用 */
-export const RULE_LABELS: Record<RuleKind, string> = { layer: '层规则', deps: '依赖白名单', exposes: '访问面' }
+export const RULE_LABELS: Record<RuleKind, string> = { layer: '层规则', deps: '依赖白名单', exposes: '访问面', order: '次序规则' }
 
 /**
  * L24：经回调关系的配对正向关系——方向相反、端点相同、写了接口的关系（接收方调用发起方的那个操作时把执行器交过来）。

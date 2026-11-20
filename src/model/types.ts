@@ -221,6 +221,8 @@ export interface RelationDef {
 export interface InvariantDef {
   text: string
   adr?: number
+  /** ST-14（ADR-0090）：引用一条机器能查的规则——`order:<父模块>/<规则 ID>` 或 `layer:<层的全局键>`（stratumKey）；引用不到报 error invariant.rule-unknown */
+  rule?: string
 }
 
 export interface InterfaceDef {
@@ -326,6 +328,8 @@ export interface ArchFileDef {
   roles?: Record<string, ModuleRole>
   /** ST（ADR-0052）：父模块对子模块的分层声明（约定文件 intent/strata.yaml，人拥有）：父模块 ID（根写 root）→ 层；草图里写了的以草图为准 */
   strata?: StrataDef
+  /** ST-11（ADR-0090）：父模块对子模块的次序规则（约定文件 intent/strata.yaml，与 strata 并列）；草图里写了的以草图为准 */
+  orders?: OrdersDef
 }
 
 /** ST（ADR-0052）：一个层——父模块对子模块的分类，不是节点、不占级 */
@@ -333,7 +337,7 @@ export interface StratumDef {
   /** 局部 ID：在父模块内唯一 */
   id: string
   name: string
-  /** 自上而下 */
+  /** 自上而下；相同即并列（ST-9，ADR-0090）。不写按声明次序补 */
   order?: number
   /** 回答的问题（检验 1） */
   asks?: string
@@ -343,9 +347,9 @@ export interface StratumDef {
   abstraction?: string
   /** 本父模块内可依赖的层 ID；不写等于 []（迁移来的旧层不写时不约束，M26） */
   mayDependOn?: string[]
-  /** M5b：单成员层的理由 */
+  /** 已废弃（ST-4 作废，ADR-0090：层就是一个模块）：读入不报错、不再使用 */
   singular?: string
-  /** 成员：父模块的直接子模块 ID（也可在子模块上写 stratum） */
+  /** 成员：父模块的直接子模块 ID（也可在子模块上写 stratum）；ADR-0090 起恰好一个（ST-8） */
   members?: string[]
   /** 设计版本专用 */
   designNote?: string
@@ -353,6 +357,27 @@ export interface StratumDef {
 
 /** 父模块 ID（根写 root 或系统 ID）→ 层 */
 export type StrataDef = Record<string, StratumDef[]>
+
+/**
+ * ST-11（ADR-0090）：一条次序规则——父模块声明的「兄弟 X 不依赖兄弟 Y」，违反即违规（U20），不画形状。
+ * 两种写法恰好一种：禁止（from / to）或链（chain）。
+ */
+export interface OrderRuleDef {
+  /** 父模块内唯一 */
+  id: string
+  /** 一句人话（必填） */
+  text: string
+  /** 禁止写法：from 中任一模块不得依赖 to 中任一模块；to 写 '*' 表示其余全部兄弟 */
+  from?: string[]
+  to?: string[] | '*'
+  /** 链写法：自上而下的组，后面的组不得依赖前面的组 */
+  chain?: string[][]
+  adr?: number
+  designNote?: string
+}
+
+/** 父模块 ID（根写 root 或系统 ID）→ 次序规则 */
+export type OrdersDef = Record<string, OrderRuleDef[]>
 
 /** X3：草图的生命周期 */
 export type SketchLifetime = 'persistent' | 'until-implemented'
@@ -403,6 +428,8 @@ export interface SketchDef {
   modules?: ModuleDef[]
   /** ST（ADR-0052）：本草图里的分层声明——挂载点或草图里的模块（根挂载写 root）→ 层 */
   strata?: StrataDef
+  /** ST-11（ADR-0090）：本草图里的次序规则，同 strata 的写法与合并 */
+  orders?: OrdersDef
   relations?: RelationDef[]
   interfaces?: InterfaceDef[]
   dataStructures?: DataStructureDef[]
@@ -417,9 +444,9 @@ export interface SourceLimits {
   sharedRatio?: number
 }
 
-/** 架构规则的种类：层规则（U2）、依赖白名单（U3）、访问面（U4） */
-export type RuleKind = 'layer' | 'deps' | 'exposes'
-export const RULE_KINDS: readonly RuleKind[] = ['layer', 'deps', 'exposes']
+/** 架构规则的种类：层规则（U2）、依赖白名单（U3）、访问面（U4）、次序规则（U20，ADR-0090） */
+export type RuleKind = 'layer' | 'deps' | 'exposes' | 'order'
+export const RULE_KINDS: readonly RuleKind[] = ['layer', 'deps', 'exposes', 'order']
 
 /** 一个模块上的规则（U3、U4） */
 export interface ModuleRuleDef {
@@ -581,22 +608,55 @@ export interface ArchModel {
   sketches: SketchEntity[]
   /** ST（ADR-0052）：分层声明（Validator 归一后成员齐全、引用有效）；按父模块、order 排序 */
   strata?: StratumEntity[]
+  /** ST-11（ADR-0090）：次序规则（Validator 校验后，坏规则整条丢弃）；按父模块、声明次序 */
+  orders?: OrderRuleEntity[]
   /** EX-1（ADR-0055）：图解文件（相对项目描述目录的路径 → HTML 原文），不按 YAML 解析、不参与版本对比 */
   explainers?: Record<string, string>
 }
 
-/** ST：已加载的层 */
-export interface StratumEntity extends Omit<StratumDef, 'members'> {
+/** ST：已加载的层（ADR-0090：一层 = 一个模块） */
+export interface StratumEntity extends Omit<StratumDef, 'members' | 'order'> {
   /** 父模块 ID（根为系统 ID） */
   parent: string
-  /** 成员（父模块的直接子模块，按父模块的子模块顺序） */
+  /**
+   * 层就是这个模块（父模块的直接子模块）。只在单成员层上有值；多成员层只可能出现在草图与设计版本里
+   * （ST-8 在那里只提醒，Q16），没有单一的层模块，为 undefined。
+   */
+  module?: string
+  /** 成员（父模块的直接子模块，按父模块的子模块顺序）；当前版本里恰好一个（= [module]），新代码读 module */
   members: string[]
+  /** 归一后的层序（必有值，缺省按声明次序补 1, 2, …）；相同即并列（ST-9） */
+  order: number
   /** M26：由旧写法 kind: layer 迁移而来 */
   migrated?: true
   /** 声明出自草图（X1：同一父模块草图与 intent/strata.yaml 都写了时以草图为准） */
   fromSketch?: true
   /** 只有草图的版本（DV-10）从当前版本带来的 intent/strata.yaml 声明：只在本版本里成员齐全时生效（ST-6） */
   inherited?: true
+  /** 声明在草图版本里（DV-10，设计的草图）：多成员层只提醒、不报错（ST-8，Q16） */
+  draft?: true
+  src: SourceLoc
+}
+
+/** ST-11（ADR-0090）：已加载的次序规则 */
+export interface OrderRuleEntity {
+  /** 父模块 ID（根为系统 ID） */
+  parent: string
+  id: string
+  text: string
+  /** 归一：两种写法都化成「禁止对」——lower 不得依赖 upper（链：后组为 lower、前组为 upper；禁止：from 为 lower、to 为 upper，'*' 展开为其余兄弟） */
+  forbid: { lower: string[]; upper: string[] }[]
+  /** 原写法（描述页回显用） */
+  form: 'forbid' | 'chain'
+  /** 原写法（照抄定义，描述页回显用；'*' 不展开） */
+  from?: string[]
+  to?: string[] | '*'
+  chain?: string[][]
+  /** 底座（ST-12）：from 只有一个模块且 to: '*' 时为那个模块 */
+  base?: string
+  adr?: number
+  designNote?: string
+  fromSketch?: true
   src: SourceLoc
 }
 
@@ -645,10 +705,16 @@ export interface ModelIndex {
   scenariosOf: Map<string, string[]>
   /** 参与者 ID → 由它触发（第一条消息由它发出）的场景（A6） */
   triggeredBy: Map<string, string[]>
-  /** ST（ADR-0052）：父模块 ID → 层（按 order）；没有声明分层的父模块不在表里 */
+  /** ST（ADR-0052、0090）：父模块 ID → 层（按 order、再按声明次序）；没有声明分层的父模块不在表里 */
   strata: Map<string, StratumEntity[]>
-  /** ST：子模块 ID → 它在父模块下所属的层 */
+  /** ST-9：父模块 ID → 行（同 order 的层一行，自上而下；行内按声明次序） */
+  strataRows: Map<string, StratumEntity[][]>
+  /** ST：子模块 ID → 它在父模块下所属的层（单成员层即层模块本身） */
   stratumOf: Map<string, StratumEntity>
+  /** ST-11：父模块 ID → 次序规则（声明次序） */
+  orders: Map<string, OrderRuleEntity[]>
+  /** ST-12：底座模块 ID → 定义它的次序规则（「X 不依赖任何兄弟」） */
+  baseOf: Map<string, OrderRuleEntity>
 }
 
 // ── 层次投影 ─────────────────────────────────────────────────

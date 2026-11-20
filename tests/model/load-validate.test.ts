@@ -184,7 +184,7 @@ describe('validate', () => {
     expect(bad.model.modules.find(m => m.id === 'l1')).toMatchObject({ kind: 'subsystem' })
     expect(bad.model.strata!.map(s => [s.id, s.order, s.mayDependOn, s.members, s.migrated])).toEqual([
       ['l2', 2, undefined, ['l2'], true],
-      ['l1', undefined, ['l2'], ['l1'], true],
+      ['l1', 3, ['l2'], ['l1'], true],
     ])
 
     const mixed = run({ 'z.yaml': 'modules: [{ id: misc, name: Misc, responsibility: x }]' })

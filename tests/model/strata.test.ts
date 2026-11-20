@@ -46,7 +46,7 @@ strata:
 describe('ST-6 声明的读入与校验', () => {
   it('members 与子模块的 stratum 两种写法归一；子模块按层序排列；层不占级', () => {
     const { index, issues } = loadModel(files(APP))
-    expect(codes(issues)).toEqual([])
+    expect(codes(issues)).toEqual(['warning:stratum.multi-member', 'warning:stratum.multi-member'])
     expect(index.strata.get('app')!.map(s => [s.id, s.members])).toEqual([
       ['top', ['app.ui', 'app.cli']],
       ['base', ['app.core', 'app.util']],
@@ -62,7 +62,7 @@ describe('ST-6 声明的读入与校验', () => {
       .replace('mayDependOn: [base]', 'mayDependOn: [base, nope]')
       .replace('asks: 从哪进来？, ', '')
     const { issues } = loadModel(files(bad))
-    expect(codes(issues).sort()).toEqual(['error:stratum.missing', 'error:stratum.multiple', 'error:stratum.unknown', 'warning:stratum.member-missing'])
+    expect(codes(issues).sort()).toEqual(['error:stratum.missing', 'error:stratum.multiple', 'error:stratum.unknown', 'warning:stratum.member-missing', 'warning:stratum.multi-member'])
     expect(issues.find(i => i.code === 'stratum.principle-missing')!.severity).toBe('info')
   })
 

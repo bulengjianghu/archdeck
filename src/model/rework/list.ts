@@ -2,7 +2,7 @@
  * 返工清单（Q7–Q9）：把描述问题、源码归属、代码事实、架构规则与场景中能交给人或 AI 修正的问题汇总，按根因聚合，
  * 每条带文件行号、规则编号与建议动作。关于被描述系统的知识，页面、命令行与 MCP 共用同一份结果。
  */
-import { RULE_LABELS, moduleName, stratumByKey } from '../names'
+import { RULE_LABELS, moduleName, orderByKey, stratumByKey } from '../names'
 import { bindRelation, forEachStep, planScenario, querySideEffects, RUNTIME_RELATION_TYPES } from '../scenario/semantics'
 import { matchRef, missingEvidence, moduleEntry, type LocalSource, type SourceOwnership } from '../source'
 import {
@@ -162,7 +162,7 @@ const STRATA_RECOMPUTED = new Set(['stratum.singular', 'stratum.instability-orde
 const recomputed = (code: string) =>
   code === 'step-unmodeled' || code === 'relation.unclassified' || STRATA_RECOMPUTED.has(code) || /^(source|scenario|rule|cycle|fact|port|query|surface|carrier|split|tier)\./.test(code)
 
-const RULE_OF_KIND: Record<Violation['kind'], string> = { layer: 'U2', deps: 'U3', exposes: 'U4' }
+const RULE_OF_KIND: Record<Violation['kind'], string> = { layer: 'U2', deps: 'U3', exposes: 'U4', order: 'U20' }
 
 const descLoc = (src: Partial<SourceLoc> | undefined, note?: string): ReworkLoc | undefined =>
   src?.file ? { in: 'description', file: src.file, ...(src.line ? { line: src.line } : {}), ...(note ? { note } : {}) } : undefined
@@ -384,7 +384,7 @@ function factItems(index: ModelIndex, report: GovernanceReport, name: (id: strin
     const v = vs[0]
     const sevOf: Record<Violation['status'], ReworkSeverity> = { new: 'error', known: 'warning', open: 'warning', allowed: 'info' }
     const code = v.status === 'new' ? 'rule.new' : v.status === 'known' ? 'rule.known' : v.status === 'allowed' ? 'rule.allowed' : 'rule.violation'
-    const src = v.kind === 'layer' ? stratumByKey(index, v.at)?.src : index.model.rulesSrc
+    const src = v.kind === 'layer' ? stratumByKey(index, v.at)?.src : v.kind === 'order' ? orderByKey(index, v.at)?.src : index.model.rulesSrc
     const label = { new: '新增违规', known: '已知违规', open: '违规', allowed: '已豁免' }[v.status]
     const froms = vs.map(x => x.from)
     // 一条时例外只放这一对；多条时放在规则所在（层或写规则的模块）上，一条覆盖全部

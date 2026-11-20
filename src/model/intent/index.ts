@@ -1,5 +1,6 @@
 /** 意图：草图核验、两个对比、归档判定与指纹比对（X1–X6、X17）；草图编辑与校验（X7、X9–X20，ADR-0024、ADR-0025）。docs/architecture/governance.md §4.4 */
 export * from './types'
+export { draftStrata, draftPrompt, needsDraft, type StrataDraft } from './draftStrata'
 export { compareOwned } from './owned'
 export {
   flattenSketch,

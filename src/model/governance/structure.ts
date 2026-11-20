@@ -9,7 +9,7 @@ import { RELATION_TYPES, type LevelView, type ModelIndex } from '../types'
 import { valueDeps } from './cycles'
 import { contractNames, coveringRelations, depKey, implementsInto, within } from './facts'
 import { nodeOf } from './level'
-import { layerJudgement, rulesOf } from './rules'
+import { layerJudgement, rulesOf, siblingsUnderLca } from './rules'
 import { mayDependOnOf, stratumKey, stratumNames } from '../names'
 import { sharedHostOf } from './roles'
 import { elementSlots, slotKey, strongerForm, strongerTier, surfaceContext, surfaceWidths, tierOf } from './surface'
@@ -55,6 +55,11 @@ export function ruleBasis(index: ModelIndex, from: string, to: string): RuleBasi
     const x = layer.from
     out.push({ kind: 'layer', at: stratumKey(index, x), text: `层规则：「${x.name}」可依赖 ${stratumNames(index, x.parent, mayDependOnOf(x) ?? []).map(n => `「${n}」`).join('、') || '无'}` })
   }
+  // U20：最近公共祖先的次序规则里依赖方所在子模块在 lower 一侧的，都约束这条依赖
+  const at = rules.layers === false ? null : siblingsUnderLca(index, from, to)
+  if (at)
+    for (const r of index.orders.get(at.parent) ?? [])
+      if (r.forbid.some(f => f.lower.includes(at.x))) out.push({ kind: 'order', at: `${r.parent}/${r.id}`, text: `次序规则：${r.text}` })
   for (const m of rules.modules ?? []) {
     const inside = within(index, from, m.module)
     if (m.mayDependOn && inside && !within(index, to, m.module))
