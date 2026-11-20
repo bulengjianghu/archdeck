@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
 import IoRows from '../../src/components/views/IoRows.vue'
-import { interactionBundle, ioProjection, loadModel, portOrder, projectLevel, surfaceOf, type IoProjection, type RawFile } from '../../src/model'
+import { interactionBundle, ioPortFocus, ioProjection, loadModel, portOrder, projectLevel, surfaceOf, type IoProjection, type RawFile } from '../../src/model'
 
 const FILES: RawFile[] = Object.entries({
   'system.yaml': 'system: { id: sys, name: S }',
@@ -49,8 +49,11 @@ const spreads = (m: string, ids: readonly string[]) => interactionBundle(idx, su
 const proj = (level: string, subject: { kind: string; id: string } | null) =>
   ioProjection(idx, projectLevel(idx, level), subject, ports, spreads) as IoProjection
 
+/** 选中端口的来去方在 DeskState 里由 desk.facts.ioFocus 给（ioPortFocus）；这里照它算好作 prop 传进去 */
 const render = (projection: IoProjection, selection: { kind: string; id: string } | null = null, hover: { kind: string; id: string } | null = null) =>
-  mount(IoRows, { props: { projection, selection, hover } })
+  mount(IoRows, {
+    props: { projection, selection, hover, focus: selection?.kind === 'port' && projection.kind === 'module' ? ioPortFocus(projection, selection.id) : null },
+  })
 
 describe('IO-7 端口行的呈现', () => {
   it('端口按投影次序（= portOrder）一行一个，伪端口在最后、标「表面未描述」', () => {
