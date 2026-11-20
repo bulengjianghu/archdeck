@@ -109,3 +109,5 @@ export * from './matrix'
 
 // 第二十六轮 线 E：输入输出（IO，ADR-0085）
 export * from './io'
+// ── 线 D（第二十七轮，ADR-0093）：热度排名 ──
+export { heatRank, type HeatRank } from './evolution/rank'
