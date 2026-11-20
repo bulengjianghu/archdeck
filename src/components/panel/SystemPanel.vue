@@ -136,7 +136,8 @@ const ledger = computed(() => f.ledger.value)
           </dd>
           <dt>按规则拒绝</dt>
           <dd>
-            层 {{ ledger.deniedByRule.layer }} · 白名单 {{ ledger.deniedByRule.deps }} · 访问面 {{ ledger.deniedByRule.exposes }}；会成环
+            层 {{ ledger.deniedByRule.layer }}<template v-if="ledger.deniedByRule.order"> · 次序 {{ ledger.deniedByRule.order }}</template> · 白名单
+            {{ ledger.deniedByRule.deps }} · 访问面 {{ ledger.deniedByRule.exposes }}；会成环
             {{ ledger.cycleFlags }}
           </dd>
           <template v-if="ledger.first && ledger.last">
