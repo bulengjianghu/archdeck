@@ -11,8 +11,7 @@
  */
 import { mapEndpoint, type LevelView, type ModelIndex, type ViewEdge } from '@/model'
 import type { Box, EdgeRoute, PositionedView } from '../layout'
-import { bandTextBoxes, isRootBands } from '../layered'
-import { bandLines } from '../rows'
+import { bandLines, bandTextBoxes, isRootBands } from '../layered'
 import { pairEdgeId } from './bands'
 import type { ContrastLines, EdgeContrast } from './contrast'
 

@@ -7,7 +7,6 @@ import { SHELF, blockWidth, type Box, type EdgeRoute, type LayoutOptions, type P
 import { compassOf, isOutsideEdge, PARALLEL_GAP, labelSize, placeOutside, portFor, slotOf, withSourceLane, type Compass } from './routes'
 import { titleBoxOf } from './frame'
 import { allocateTracks, curvePoints, detour, frameLines, placeLabelBoxes, type LabelLine, type PortAt } from './routing'
-import { bandLines } from './rows'
 
 /**
  * 分层总览的尺寸（第二十六轮「密度」，ADR-0081：照原型 1、13、14 号的实际数值）。
@@ -821,4 +820,18 @@ function outsideRouter(
     const to = toPort && (toPort.stub !== undefined && toPort.lane === 0 ? toPort : withSourceLane(toPort, slotOf(group, e.from, e.id)))
     return from && to ? { points: detour(from, to, obstacles) } : undefined
   }
+}
+
+/**
+ * L65（ADR-0091）：分层总览的带按行分组——层序（Band.order，A 归一后的值）相同的带同一行，行内按声明次序，行自上而下按 order。
+ * order 缺省（Infinity，未归层带等）的各自一行排在最后。
+ */
+export function bandLines(bands: readonly { layerId: string; order: number }[]): string[][] {
+  const out: { order: number; ids: string[] }[] = []
+  for (const b of bands) {
+    const hit = Number.isFinite(b.order) ? out.find(l => l.order === b.order) : undefined
+    if (hit) hit.ids.push(b.layerId)
+    else out.push({ order: b.order, ids: [b.layerId] })
+  }
+  return out.sort((a, b) => (a.order === b.order ? 0 : a.order < b.order ? -1 : 1)).map(l => l.ids)
 }

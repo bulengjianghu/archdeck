@@ -12,6 +12,9 @@
 import type { LevelView, ViewNode } from '@/model'
 import { compassOf } from './routes'
 import type { LayoutTiers } from './tiers'
+import { bandLines } from './layered'
+
+export { bandLines }
 
 export interface LayoutRow {
   /** 声明的层：带节点 ID（bandNodeId）；依赖深度：`tier:<n>`（孤立为 `tier:isolated`）；未归层：UNSTRATIFIED_ROW */
@@ -81,18 +84,4 @@ export function rowsFor(view: LevelView, tiers: LayoutTiers | null): LayoutRow[]
   const rest = inner.filter(id => tiers.tier[id] === undefined && !isolated.has(id))
   if (rest.length) rows.push({ id: UNSTRATIFIED_ROW, kind: 'unstratified', members: rest, label: '未归层', draggable: false, line: rows.length, bands: [] })
   return rows
-}
-
-/**
- * L65（ADR-0091）：分层总览的带按行分组——层序（Band.order，A 归一后的值）相同的带同一行，行内按声明次序，行自上而下按 order。
- * order 缺省（Infinity，未归层带等）的各自一行排在最后。
- */
-export function bandLines(bands: readonly { layerId: string; order: number }[]): string[][] {
-  const out: { order: number; ids: string[] }[] = []
-  for (const b of bands) {
-    const hit = Number.isFinite(b.order) ? out.find(l => l.order === b.order) : undefined
-    if (hit) hit.ids.push(b.layerId)
-    else out.push({ order: b.order, ids: [b.layerId] })
-  }
-  return out.sort((a, b) => (a.order === b.order ? 0 : a.order < b.order ? -1 : 1)).map(l => l.ids)
 }
