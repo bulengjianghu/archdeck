@@ -20,6 +20,9 @@ type Later = Partial<{
 export function askDialogue(desk: Desk, text: string, subject?: string) {
   const later = desk as unknown as Later
   if (later.askDialogue) return later.askDialogue(text, subject)
+  // 线 C（ADR-0092）：desk.dialogue.ask(text, module?)
+  const dlg = desk.dialogue as unknown as { ask?: (text: string, module?: string) => void }
+  if (dlg.ask) return dlg.ask(text, subject)
   desk.dialogue.open(subject)
   desk.dialogue.dispatch({ type: 'setDraft', text })
 }

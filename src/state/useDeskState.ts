@@ -11,6 +11,7 @@ import { computed, ref, shallowRef, watch } from 'vue'
 import type { Router } from 'vue-router'
 import {
   RELATION_TYPES,
+  uncheckedInvariants,
   planScenario,
   type DesignInfo,
   type ModelCommit,
@@ -621,6 +622,7 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     evolution,
     report: () => (options.version ? null : facts.report.value),
     ownersOf: file => files.ownership.value?.owners.get(file) ?? [],
+    uncheckedInvariants,
   })
 
   function readExplainer(id: string) {

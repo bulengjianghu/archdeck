@@ -50,10 +50,10 @@ describe('PC-17 守住什么', () => {
   })
   it('不变式写了 rule：order: 按次序规则判，layer: 按层规则判；引用写错为 —', () => {
     const r = report([{ kind: 'layer', at: 'top', status: 'known' }])
-    expect(invariantState(r, { text: 'x', rule: 'order:core/a-not-b' } as never).state).toBe('ok')
-    expect(invariantState(r, { text: 'x', rule: 'layer:top' } as never)).toEqual({ state: 'violated', violations: 1 })
-    expect(invariantState(r, { text: 'x', rule: 'bogus' } as never).state).toBe('unchecked')
-    expect(invariantState(r, { text: 'x' }).state).toBe('unchecked')
+    expect(invariantState(index, r, { text: 'x', rule: 'order:core/a-not-b' } as never).state).toBe('ok')
+    expect(invariantState(index, r, { text: 'x', rule: 'layer:top' } as never)).toEqual({ state: 'violated', violations: 1 })
+    expect(invariantState(index, r, { text: 'x', rule: 'bogus' } as never).state).toBe('unchecked')
+    expect(invariantState(index, r, { text: 'x' }).state).toBe('unchecked')
   })
 })
 
