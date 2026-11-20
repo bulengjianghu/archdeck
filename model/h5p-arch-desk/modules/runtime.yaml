@@ -84,21 +84,21 @@ modules:
     summary: 把「看」类标签的类型对上正文组件，并给出不可用的原因
     parent: present.desk-view.split
     adrs: [83]
-    responsibility: 视图区二级图的组件表（C7，ADR-0083）：视图标签类型 → 正文组件——输入输出（IoDoc）、矩阵（MatrixView），没登记的标签由视图正文显示占位；viewUnavailable 给出标签暂不可用的原因（根层不提供输入输出，读模型层的 ioAvailability），标签置灰、悬停写原因。二级图只读主语（desk.subject / selection / lens）、只发意图（选中、统一悬停、定位），不持有状态（ADR-0080 决策 2）。
+    responsibility: 视图区二级图的组件表（C7，ADR-0083）：视图标签类型 → 正文组件——输入输出（IoDoc）、矩阵（MatrixView），没登记的标签由视图正文显示占位；viewUnavailable 给出标签暂不可用的原因（根层不提供输入输出；原因由调用方从 desk.facts 取来传入，组件不碰模型层），标签置灰、悬停写原因。二级图只读主语（desk.subject / selection / lens）、只发意图（选中、统一悬停、定位），不持有状态（ADR-0080 决策 2）。
     codeRefs: [src/components/views/registry.ts]
   - id: present.desk-view.split.io
     name: 输入输出标签
     summary: 在视图区画当前主语的端口行，单击选中、悬停两边同亮
     parent: present.desk-view.split
     adrs: [85]
-    responsibility: 视图区「输入输出」标签（2-2，原型 3、4、5 号的端口行）：读 DeskState 的输入输出投影（desk.facts.io，画布的端口联动读同一份），交给端口行（IoRows）呈现——模块主语一行一个端口：左调用方、中端口名（本体、表面未描述标出）、右进到哪个子模块 / 调出到哪；层主语按「有外部入口 / 只有外部出口」分组、「层内 N 条 · 在矩阵里看」；行宽上限约 720 px、左对齐（Q6）；端口一端不画箭头。只发意图：单击 = 选中（端口 p:、成员 m:），悬停 = 统一悬停（端口、芯片 b:、成员），「层内 N 条」= 定位到矩阵（locate）。根层置灰。
+    responsibility: 视图区「输入输出」标签（2-2，原型 3、4、5 号的端口行）：读 DeskState 的输入输出投影、可用性与端口聚焦（desk.facts.io，画布的端口联动读同一份；呈现层只引类型，W-01），交给端口行（IoRows）呈现——模块主语一行一个端口：左调用方、中端口名（本体、表面未描述标出）、右进到哪个子模块 / 调出到哪；层主语按「有外部入口 / 只有外部出口」分组、「层内 N 条 · 在矩阵里看」；行宽上限约 720 px、左对齐（Q6）；端口一端不画箭头。只发意图：单击 = 选中（端口 p:、成员 m:），悬停 = 统一悬停（端口、芯片 b:、成员），「层内 N 条」= 定位到矩阵（locate）。根层置灰。
     codeRefs: [src/components/views/IoDoc.vue, src/components/views/IoRows.vue]
   - id: present.desk-view.split.matrix
     name: 矩阵标签
     summary: 在视图区画当前层次的行列矩阵，跟随画布三态
     parent: present.desk-view.split
     adrs: [84]
-    responsibility: 视图区「矩阵」标签（2-3，原型 6、7、13、14 号）：接线（MatrixView）从 DeskState 取主语、三态、定位、共变数据与对照结果（facts.contrast），正文（MatrixDoc）只吃 props——行列（本层加框外，按带分块、分界粗线）、行合计 = 出、列合计 = 入、右下总数；跟随画布三态，自己只有「共变」开关；向上的格标出；对照态格内标无 / 缺 / ┄ 未解释 / 违规，右侧细节写选中格的承载链；定位态整行淡底加「▸」与一行说明，悬停黄色虚框画在格外沿，选中深色描边加光晕；窄时行列用两字简称、悬停给全名；按带汇总时「展开带」「切到模块粒度」。单击一格 = 选中那一束（同一个选中对象），没有「回到画布」按钮；格的显示与颜色在 matrixCell。
+    responsibility: 视图区「矩阵」标签（2-3，原型 6、7、13、14 号）：接线（MatrixView）从 DeskState 取主语、三态、定位、共变数据与矩阵投影（desk.facts.matrix，对照态的差异出自同一份对照结果；呈现层只引类型，W-01），正文（MatrixDoc）只吃 props——行列（本层加框外，按带分块、分界粗线）、行合计 = 出、列合计 = 入、右下总数；跟随画布三态，自己只有「共变」开关；向上的格标出；对照态格内标无 / 缺 / ┄ 未解释 / 违规，右侧细节写选中格的承载链；定位态整行淡底加「▸」与一行说明，悬停黄色虚框画在格外沿，选中深色描边加光晕；窄时行列用两字简称、悬停给全名；按带汇总时「展开带」「切到模块粒度」。单击一格 = 选中那一束（同一个选中对象），没有「回到画布」按钮；格的显示与颜色在 matrixCell。
     codeRefs: [src/components/views/MatrixView.vue, src/components/views/MatrixDoc.vue, src/components/views/matrixCell.ts]
 
   - id: present.sequence.lanes
@@ -374,11 +374,8 @@ relations:
   - {id: rel.r26.dialogue-ports, from: present.desk-view.split.dialogue, to: state.desk.dialogue.ports, type: queries, interface: if.state.desk.dialogue.ports, description: 对话标签向对外端口取：isUnreachable、unreachableDetail 判 agent 连不上并写原因, purpose: agent 不可达时说明 }
   - {id: rel.r26.views-io, from: present.desk-view.split.views, to: present.desk-view.split.io, type: commands, description: 二级图注册交给输入输出标签：io 标签的正文是 IoDoc, purpose: 视图区挂输入输出 }
   - {id: rel.r26.views-matrix, from: present.desk-view.split.views, to: present.desk-view.split.matrix, type: commands, description: 二级图注册交给矩阵标签：matrix 标签的正文是 MatrixView, purpose: 视图区挂矩阵 }
-  - {id: rel.r26.views-io-avail, from: present.desk-view.split.views, to: model.projector.io, type: queries, interface: if.model.projector.io, description: 二级图注册向输入输出投影取：ioAvailability 判根层不提供, purpose: 输入输出标签置灰并写原因 }
-  - {id: rel.r26.io-projection, from: present.desk-view.split.io, to: model.projector.io, type: queries, interface: if.model.projector.io, description: 输入输出标签向输入输出投影取：ioAvailability、ioPortFocus 与端口行的类型, purpose: 画端口行、选中端口时只亮来去方 }
-  - {id: rel.r26.matrix-projection, from: present.desk-view.split.matrix, to: model.projector.matrix, type: queries, interface: if.model.projector.matrix, description: 矩阵标签向矩阵投影取：matrixProjection、cellKey、matrixLocate、matrixTarget, purpose: 算矩阵、定位与单击的选中对象 }
-  - {id: rel.r26.matrix-contrast-type, from: present.desk-view.split.matrix, to: model.governance.contrast, type: queries, interface: if.model.governance.contrast, description: 矩阵标签向对照结果取：对照结果的类型（数据取 facts.contrast）, purpose: 对照态格的差异 }
-  - {id: rel.r26.panel-contrast, from: present.panel, to: model.governance.contrast, type: queries, interface: if.model.governance.contrast, description: 属性面板向对照结果取：核对的对照行（contrastRows）按对照结果列处与成员, purpose: 核对与画布同一份差异 }
+  - {id: rel.r26.io-projection, from: present.desk-view.split.io, to: state.desk.browse.facts, type: queries, interface: if.state.desk.browse.facts, description: 输入输出标签向架构治理派生（desk.facts）取：io 投影、ioAvailability 可用性与端口聚焦（来去方），组件只引类型, purpose: 画端口行、选中端口时只亮来去方 }
+  - {id: rel.r26.matrix-facts, from: present.desk-view.split.matrix, to: state.desk.browse.facts, type: queries, interface: if.state.desk.browse.facts, description: 矩阵标签向架构治理派生（desk.facts）取：matrix 投影、matrixHits 单击格的选中对象、matrixLocated 定位行, purpose: 算矩阵、定位与单击的选中对象 }
   - {id: rel.r26.semantics-types, from: model.scenario-semantics, to: model.types, type: queries, description: 场景语义向类型与 Schema 取：RUNTIME_RELATION_TYPES、relationMode 绑定消息到关系, purpose: 按关系类型与形态绑定消息 }
   - {id: rel.p2.layoutsync-read, from: state.desk.browse.projection, to: state.desk.layout-sync, type: streams, interface: if.state.desk.layout-sync, payload: [ds.LevelView], description: 层次视图（Ref）交给布局同步，变化触发布局，结果回填, purpose: 让层次视图变化触发重新布局 }
   - id: rel.p2.projection-plan
