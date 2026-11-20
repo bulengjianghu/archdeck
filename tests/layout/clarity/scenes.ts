@@ -13,6 +13,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import {
   assignFiles,
+  mechanismCounts,
   gradeBundles,
   forcedExceptions,
   governanceReport,
@@ -54,6 +55,8 @@ import { labelObstacles, routeMidpoint } from '../../../src/layout/canvas'
 import { bundleItem, depLabel, routeToPoint } from '../../../src/layout/canvas/structure'
 import { contrastLines, contrastSegments, depLineSegments, segmentsText, spreadLabels, tonesWidth } from '../../../src/layout/canvas/contrast'
 import { mergeBandEdges } from '../../../src/layout/canvas/bands'
+import { bundleHead, bundleRoutes, bundleViewEdge, sameBandRoutes, selectionBundles } from '../../../src/layout/canvas/bundles'
+import { hopRoutes } from '../../../src/layout/canvas/hops'
 import { composePill, pillWidth, tagText } from '../../../src/layout/labels'
 import { mechTags } from '../../../src/layout/routes'
 import { frameTitleBox } from '../../../src/layout/frame'
@@ -265,12 +268,9 @@ async function levelScenes({ index, report, carriers }: Project, level: string, 
     // 第十四轮合入（B-09 2(b)）：同时性口径——聚焦核心模块时层间边变淡、不写标签（RouteEdge），只算核心跨层边之间的标签互压；
     // 只有选中一条核心跨层边、没有聚焦模块时，它才与带标签的层间边同时出现
     const quiet = base.map(({ label: _label, ...l }) => l)
-    const cores = new Set((view.coreEdges ?? []).flatMap(e => [e.from, e.to]))
-    for (const n of cores) {
-      const extra = (view.coreEdges ?? []).flatMap(e => {
-        const r = pv.coreEdges.get(e.id)
-        return r && (e.from === n || e.to === n) ? [lineOf(index, view, e, r, up, `core:${e.id}`)] : []
-      })
+    // ADR-0091（L68–L72）：聚焦一个带内模块 / 共用件时按层收束（与画布同一份 selectionBundles、hopRoutes + bundleRoutes 走线）
+    for (const n of view.nodes.filter(x => x.role === 'core' || x.role === 'shared')) {
+      const extra = bundleLines(index, pv, n.id)
       if (extra.length) scenes.push({ lines: [...quiet, ...extra], obstacles, frames, anchors })
     }
     for (const e of view.coreEdges ?? []) {
@@ -300,6 +300,24 @@ async function levelScenes({ index, report, carriers }: Project, level: string, 
     }
   }
   return scenes
+}
+
+/** ADR-0091：聚焦 focus 时画布画出的收束线（标签与 makeEdge 同口径：束头「×N · k 个模块」、机制；单根不写数、混合只在悬停说明） */
+export function bundleLines(index: ModelIndex, pv: PositionedView, focus: string): CheckLine[] {
+  const sc = selectionBundles(index, pv, focus, 'claim')
+  if (!sc.bundles.length) return []
+  const edges = sc.bundles.map(b => bundleViewEdge(index, b))
+  const routes = hopRoutes(pv, edges)
+  for (const [id, r] of [...bundleRoutes(pv, sc.bundles), ...sameBandRoutes(pv, sc.bundles)]) routes.set(id, r)
+  return sc.bundles.flatMap((b, i) => {
+    const r = routes.get(b.id)
+    if (!r) return []
+    const e = edges[i]
+    const rels = b.relationIds.flatMap(id => (index.relations.has(id) ? [index.relations.get(id)!] : []))
+    const pill = composePill(bundleHead(b), [...mechTags(mechanismCounts(rels), rels.length)])
+    const at = r.label ?? routeMidpoint(r)
+    return [{ id: b.id, points: r.points, ...(pill.text ? { label: { at, text: pill.text, w: pillWidth(pill.segments) } } : {}), ends: [e.from, e.to] as const }]
+  })
 }
 
 /**
@@ -449,3 +467,21 @@ export async function measureClarity(project: Project): Promise<ClarityCounts> {
 }
 
 export { BAND }
+
+/**
+ * ADR-0091（2-2 验收）：某一层次聚焦一个带内模块时画布上的一幅（带到带的线变淡、不写标签，加上它的收束线）——与画布同一份布局、走线、标签口径。
+ * bandColumns 按产品画布宽度给（1440×900 三栏全开时画布约 758，bandColumnsFor(758) = 7）
+ */
+export async function focusScene(project: Project, level: string, focus: string, bandColumns?: number): Promise<Scene> {
+  const { index, report } = project
+  const view = projectLevel(index, level)
+  const tiers = report && view.mode !== 'layered' ? toLayoutTiers(levelTiers(index, view, report)) : null
+  const pv = { ...(await layoutView(view, bandColumns ? { bandColumns } : {}, tiers)), view }
+  const { obstacles, frames, anchors } = obstaclesOf(pv, level === index.rootId)
+  const merged = mergeBandEdges(pv)
+  const quiet = merged.pv.view.edges.flatMap(e => {
+    const r = merged.pv.edges.get(e.id)
+    return r ? [{ id: e.id, points: r.points, ...(r.curve ? { curve: r.curve } : {}), ends: [e.from, e.to] as const }] : []
+  })
+  return { lines: [...quiet, ...bundleLines(index, pv, focus)], obstacles, frames, anchors }
+}

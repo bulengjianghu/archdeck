@@ -236,7 +236,7 @@ describe('27 U、V21⑬（ADR-0087）：主张态的影响面按交互；分层�
     expect(imp.outgoing[0].distance).toBe(1)
   })
   // 第二十七轮 ADR-0090：DeskState 不再分层，改在分层的「状态」层次（成员 state.desk / state.transition / state.layout）选中核心模块「浏览」
-  it('选中「浏览」：它到框外芯片（呈现层、模型层）的一跳各一条（ID pair:），走正交线；核心跨层边也改走正交线', async () => {
+  it('选中「浏览」：按层收束（ADR-0091，取代 V21⑬ 的逐条一跳）——到框外芯片每个方向一根、到别的带一束或一根（ID pair:），都走正交线；核心跨层边不再逐条画', async () => {
     const { layoutView } = await import('../../src/layout/layout')
     const { canvasScene } = await import('../../src/layout/canvas')
     const { s, view } = setup('state')
@@ -259,7 +259,8 @@ describe('27 U、V21⑬（ADR-0087）：主张态的影响面按交互；分层�
     const chips = new Set(hops.map(e => (e.source === 'state.desk.browse' ? e.target : e.source)))
     expect(chips.has('boundary:model')).toBe(true)
     expect(hops.every(e => !e.data.dim && !e.data.route.curve)).toBe(true)
-    const core = scene.edges.filter(e => e.id.startsWith('core:'))
+    expect(scene.edges.filter(e => e.id.startsWith('core:') && (e.source === 'state.desk.browse' || e.target === 'state.desk.browse'))).toHaveLength(0)
+    const core = scene.edges.filter(e => e.data.bundleMembers && !e.source.startsWith('boundary:') && !e.target.startsWith('boundary:'))
     expect(core.length).toBeGreaterThan(0)
     expect(core.every(e => !e.data.route.curve)).toBe(true)
     // 一跳线与核心跨层边是激活的线（浮在带之上）；节点（芯片、核心模块）连同 ▣ 等记号仍在它们之上，命中区盖不住（explainer.spec:14）
@@ -343,8 +344,12 @@ describe('V21⑱（审核 S1、I2）：二级图的悬停与选中在画布上�
     const hops = (x: typeof sc) =>
       x.edges.filter(e => e.id.startsWith('pair:') && (e.source === 'state.desk.browse' || e.target === 'state.desk.browse')).map(e => e.id)
     expect(hops(sc).sort()).toEqual(hops(modSel).sort())
-    const glowing = sc.edges.filter(e => e.data.selected).map(e => `${e.source}=>${e.target}`)
-    for (const p of t.pairs) expect(glowing).toContain(p)
+    // ADR-0091：端口所在的模块对收进了一束时，加光晕的是那一束（成员里有这个对端）
+    const glowing = sc.edges.filter(e => e.data.selected)
+    for (const p of t.pairs) {
+      const [a, b] = p.split('=>')
+      expect(glowing.some(e => `${e.source}=>${e.target}` === p || (e.data.bundleMembers?.includes(a === 'state.desk.browse' ? b : a) ?? false))).toBe(true)
+    }
     const h = scene(null, { kind: 'port', id: key })
     expect(h.hoverEdges?.length).toBeGreaterThan(0)
   })

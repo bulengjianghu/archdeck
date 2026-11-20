@@ -31,11 +31,11 @@ describe('C1 rowsFor：行的来源', () => {
   it('tiers 为 null（没有代码事实、也没有基点）：全部内部节点一行，按声明顺序', () => {
     const v = viewOf(['a', 'b', 'c', 'd'])
     expect(rowsFor(v, null)).toEqual([
-      { id: UNSTRATIFIED_ROW, kind: 'unstratified', members: ['app.a', 'app.b', 'app.c', 'app.d'], label: '未归层', draggable: false },
+      { id: UNSTRATIFIED_ROW, kind: 'unstratified', members: ['app.a', 'app.b', 'app.c', 'app.d'], label: '未归层', draggable: false, line: 0, bands: [] },
     ])
   })
 
-  it('依赖深度：一层号一行（kind depth、不可拖）；孤立的一行「无依赖」；tiers 里没有的（草图新加的模块）进「未归层」排最下', () => {
+  it('按依赖排：一层号一行（kind depth、不可拖、L66 不写「深度 N」）；孤立的一行；tiers 里没有的（草图新加的模块）进「未归层」排最下', () => {
     const v = viewOf(['a', 'b', 'c', 'd', 'e', 'n'])
     const tiers: LayoutTiers = { tier: { 'app.a': 0, 'app.b': 1, 'app.d': 1, 'app.c': 2 }, count: 3, groups: [], isolated: ['app.e'], banded: false }
     const rows = rowsFor(v, tiers)
@@ -46,10 +46,12 @@ describe('C1 rowsFor：行的来源', () => {
       [ISOLATED_ROW, 'depth', ['app.e'], false],
       [UNSTRATIFIED_ROW, 'unstratified', ['app.n'], false],
     ])
-    expect(rows[0].label).toBe('依赖深度 1')
+    // L66（ADR-0091）：依赖深度不是分类，行不带文字；line 即自上而下的行号
+    expect(rows.map(r => r.label)).toEqual(['', '', '', '', '未归层'])
+    expect(rows.map(r => r.line)).toEqual([0, 1, 2, 3, 4])
   })
 
-  it('声明了分层（非根）：一层一行，成员按声明顺序（索引把 strata.members 归一到 childrenOf 的次序），可拖（裁决 36）；根层声明的层不可拖', () => {
+  it('声明了分层（非根）：一层一行，成员按声明顺序（索引把 strata.members 归一到 childrenOf 的次序）；L67：多成员带可拖、单成员带（层模块）与根层的带不可拖', () => {
     const strata = `
 strata:
   app:

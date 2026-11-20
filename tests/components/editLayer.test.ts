@@ -32,6 +32,8 @@ modules:
   - { id: fe.ui.list, name: List, parent: fe.ui, kind: component }
   - { id: fe.ui.form, name: Form, parent: fe.ui, kind: component }
   - { id: fe.ui.extra, name: Extra, parent: fe.ui, kind: component }
+  - { id: fe.ui.view2, name: View2, parent: fe.ui, kind: component }
+  - { id: fe.ui.extra2, name: Extra2, parent: fe.ui, kind: component }
 relations:
   - { id: rel.view-list, from: fe.ui.view, to: fe.ui.list, type: queries }
   - { id: rel.list-form, from: fe.ui.list, to: fe.ui.form, type: queries }
@@ -39,9 +41,9 @@ relations:
 const STRATA = `
 strata:
   fe.ui:
-    - { id: top, name: 顶, order: 1, asks: 问, admits: 判, mayDependOn: [mid, low], members: [fe.ui.view] }
+    - { id: top, name: 顶, order: 1, asks: 问, admits: 判, mayDependOn: [mid, low], members: [fe.ui.view, fe.ui.view2] }
     - { id: mid, name: 中, order: 2, asks: 问, admits: 判, mayDependOn: [low], members: [fe.ui.list, fe.ui.form] }
-    - { id: low, name: 底, order: 3, asks: 问, admits: 判, members: [fe.ui.extra] }
+    - { id: low, name: 底, order: 3, asks: 问, admits: 判, members: [fe.ui.extra, fe.ui.extra2] }
 `
 const files: RawFile[] = Object.entries({
   'system.yaml': 'system: { id: sys, name: S }',
@@ -102,6 +104,7 @@ const key = async (k: string) => {
 }
 
 describe('editDrag：几何', () => {
+  // 第二十七轮 Q16（ADR-0091 L67）：只有多成员的带（草图与设计版本里的旧写法）能拖、能落；夹具三条带都是多成员
   it('可落的带只有声明的非根带；层取局部 ID', () => {
     expect(dropBands(positioned, rows).map(b => b.stratum)).toEqual(['top', 'mid', 'low'])
     expect(localStratum('fe.ui/mid')).toBe('mid')
@@ -109,7 +112,8 @@ describe('editDrag：几何', () => {
   })
   it('模块所在的行：带成员，或单成员层的带节点本身', () => {
     expect(rowOfModule(rows, 'fe.ui.list')?.id).toBe('s:fe.ui/mid')
-    expect(rowOfModule(rows, 'fe.ui.view')?.id).toBe('fe.ui.view')
+    expect(rowOfModule(rows, 'fe.ui.view')?.id).toBe('s:fe.ui/top')
+    expect(rowOfModule([{ id: 'fe.ui.solo', kind: 'declared', members: [], label: '', draggable: false, line: 0, bands: ['fe.ui.solo'] }], 'fe.ui.solo')?.id).toBe('fe.ui.solo')
     expect(rowOfModule(rows, 'more:x')).toBeUndefined()
   })
   it('指针下的模块与带（屏幕 → 内容坐标）', () => {

@@ -215,10 +215,12 @@ export function layoutLayered(view: LevelView, opts: LayoutOptions = {}): Positi
   const coreOutside = core.filter(e => isOutsideEdge(view, e))
 
   /** 框外边在带 / 核心模块那一端走哪条边：带朝对端方位（左侧参与者走左边，O16）；核心模块上进下出（A7） */
+  const leftmost = (band: string) => lines[lineOfBand.get(band) ?? 0]?.[0] === band
   const innerSide = (id: string, other: string, end: 'in' | 'out'): 'top' | 'bottom' | 'left' => {
     if (!bandIds.has(id)) return end === 'in' ? 'top' : 'bottom'
     const oc = compassAt(other)
-    return oc === 'left' ? 'left' : oc === 'top' ? 'top' : 'bottom'
+    // L65：并列的带里只有一行最左的那条带朝左侧参与者开口；别的从上方的空隙出入（不横穿左边的带）
+    return oc === 'left' && leftmost(id) ? 'left' : oc === 'top' || oc === 'left' ? 'top' : 'bottom'
   }
   const items: GapItem[][] = Array.from({ length: nLines + 1 }, () => [])
   for (const e of core.filter(spansLayers)) {
@@ -450,7 +452,7 @@ export function layoutLayered(view: LevelView, opts: LayoutOptions = {}): Positi
           [e.from, e.to, 'out'],
           [e.to, e.from, 'in'],
         ] as const
-      ).flatMap(([id, other, end]) => (bandIds.has(id) && compassAt(other) === 'left' ? [{ id: e.id, band: id, end, other: nodes.get(other), lane: 0 }] : [])),
+      ).flatMap(([id, other, end]) => (bandIds.has(id) && compassAt(other) === 'left' && leftmost(id) ? [{ id: e.id, band: id, end, other: nodes.get(other), lane: 0 }] : [])),
     )
   const rightY = bandSidePorts(
     nodes,
@@ -476,7 +478,7 @@ export function layoutLayered(view: LevelView, opts: LayoutOptions = {}): Positi
   // 框外元素的边：正交走线，进出带与核心模块时先到空隙里自己的轨道，不贴着带的边框走（O14）
   // 审核 G11：框标题是框外边的障碍（画出来的是父模块框，根层为系统框，与 frameTitleBox 同一个）
   const title = titleBoxOf(parentFrame, view.parentName)
-  const route = outsideRouter(view, nodes, bands, bandOf, bandIds, trackY, title)
+  const route = outsideRouter(view, nodes, bands, bandOf, bandIds, trackY, title, leftmost)
   // 常显的框外边与核心跨层边中的框外边在参与者上一起排端口位置：聚焦时画出的不与常显的同位（L31）
   const allOutside = [...outside, ...coreOutside]
   const outsideBase = outside.flatMap(e => {
@@ -749,6 +751,7 @@ function outsideRouter(
   bandIds: ReadonlySet<string>,
   trackY: (key: string) => number | undefined,
   title?: Box,
+  leftmost: (band: string) => boolean = () => true,
 ) {
   const bandBoxes = bands.map(b => nodes.get(b.layerId)!)
   const byId = new Map(view.nodes.map(n => [n.id, n]))
@@ -771,11 +774,11 @@ function outsideRouter(
       const isBand = bandIds.has(id)
       const oc = byId.get(other) ? compassOf(byId.get(other)!) : 'inner'
       // 带：朝向对端所在的方位，左边上半进、下半出（O16）；核心模块：上进下出
-      if (isBand && oc === 'left') {
+      if (isBand && oc === 'left' && leftmost(id)) {
         const p = portFor(box, 'inner', 'in', 'RIGHT', slot, undefined, true)
         return { ...p, y: leftY.get(`${e.id}:${end}`) ?? p.y }
       }
-      const goesUp = isBand ? oc === 'top' : end === 'in'
+      const goesUp = isBand ? oc === 'top' || oc === 'left' : end === 'in'
       const p = portFor(box, 'inner', goesUp ? 'in' : 'out', 'DOWN', slot, undefined, true)
       const t = trackY(`${e.id}:${end}`)
       const edgeY = goesUp ? box.y : box.y + box.h

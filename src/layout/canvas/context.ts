@@ -113,6 +113,19 @@ export function sceneContext(input: CanvasInput, pv: PositionedView, bands: Band
   // ADR-0091：分层总览聚焦带内模块（选中、悬停，或选中它的一束 b:）时按层收束，取代核心跨层边的逐条线与芯片一跳
   const bundles = !st && !structure && layered && input.index ? bundlesOf(input, pv, focusIds, contrast) : null
   const bundled = new Set(bundles ? [...bundles.of.values()].map(b => b.focus) : [])
+  // V21⑱ × ADR-0091：二级图指到的模块对（选中节点 ↔ 收进一束的成员）落到那一束
+  if (bundles)
+    for (const [pairs, into] of [
+      [link?.select?.pairs ?? [], selectedEdgeIds],
+      [link?.hover?.pairs ?? [], hoverEdgeIds],
+    ] as const)
+      for (const p of pairs) {
+        const [a, b] = p.split('=>')
+        for (const x of bundles.of.values())
+          if (x.from === a && x.to === b) into.add(x.id)
+          else if ((x.focus === a && x.dir === 'out') || (x.focus === b && x.dir === 'in'))
+            if (x.members.some(m => m.node === (x.dir === 'out' ? b : a))) into.add(x.id)
+      }
   // 结构视角不画交互图的核心跨层边与共用件的边（换成结构边，O13）；收束的聚焦节点的核心跨层边由束代替（只留单独选中的）
   const visibleCoreEdges = structure
     ? []

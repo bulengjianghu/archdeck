@@ -405,10 +405,10 @@ function bundleEdges(ctx: SceneContext): (CanvasEdge | null)[] {
     const head = parent ? (firstSpread.has(e.id) ? `${bundleHead(parent)} · 已散开` : '') : bundleHead(bundle)
     const look = bundle.worst ? worstLook(bundle.worst) : null
     const members = parent ? [bundle.peer] : bundle.collapsed ? bundle.members.map(m => m.node) : [bundle.peer]
-    // 收成一束的标签只写「×N · k 个模块」（D6）；同步 / 异步混合写在悬停说明里
     const mixed = mixedOf(ctx, e)
     const made = makeEdge(ctx, e, ctx.hopRoutes.get(e.id), false, {
-      ...(bundle.collapsed || parent ? (mixed.title ? { title: mixed.title } : {}) : mixed),
+      // 收束的线只写「×N · k 个模块」或机制，同步 / 异步混合写在悬停说明里（D6，高保真不写「混合」）
+      ...(mixed.title ? { title: mixed.title } : {}),
       dim: false,
       head,
       bundleMembers: members,

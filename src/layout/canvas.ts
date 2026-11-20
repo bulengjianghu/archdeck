@@ -40,7 +40,7 @@ import { bandTextBoxes, isRootBands, labelWidth, outsideRoutes, routeOverlay, ti
 import { depLineSegments, segmentsText, spreadLabels, tonesWidth } from './canvas/contrast'
 import { mergeBandEdges } from './canvas/bands'
 import { hopRoutes } from './canvas/hops'
-import { bundleRoutes } from './canvas/bundles'
+import { bundleRoutes, sameBandRoutes } from './canvas/bundles'
 import { moduleNodes, replayNodes } from './canvas/nodes'
 import { tierNodes } from './canvas/tiers'
 import { jumpsOf } from './routing'
@@ -147,7 +147,10 @@ export function canvasScene(input: CanvasInput): CanvasScene {
   // ADR-0091：收束的束与散开的逐条线同一个走线器（routeOverlay：两端所在的带以外的带是障碍，束绕开中间的层，D4）
   ctx.hopRoutes = hopRoutes(pv, [...ctx.visibleCoreEdges, ...ctx.hopEdges, ...(ctx.bundles?.edges ?? [])])
   // L72：跨层的束与单根走专用走线（直达相邻层、隔行沿框内侧左沿绕行）
-  if (ctx.bundles) for (const [id, r] of bundleRoutes(pv, ctx.bundles.edges.map(e => ({ ...e, ...ctx.bundles!.of.get(e.id)! })))) ctx.hopRoutes.set(id, r)
+  if (ctx.bundles) {
+    const list = ctx.bundles.edges.map(e => ({ ...e, ...ctx.bundles!.of.get(e.id)! }))
+    for (const [id, r] of [...bundleRoutes(pv, list), ...sameBandRoutes(pv, list)]) ctx.hopRoutes.set(id, r)
+  }
   ctx.routes = ctx.structure ? ctx.structure.routes : outsideRoutes(pv, [...shownEdges(ctx), ...overlays, ...outer], sizes, inner.size ? inner : undefined)
   for (const [id, r] of inner) if (!ctx.routes.has(id)) ctx.routes.set(id, r)
   const nodes = input.index ? [...tierNodes(ctx), ...moduleNodes(ctx, input.index), ...replayNodes(ctx)] : []

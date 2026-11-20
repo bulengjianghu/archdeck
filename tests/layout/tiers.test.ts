@@ -34,7 +34,7 @@ const TIERS: LayoutTiers = {
 }
 
 describe('L28、L55 依赖深度分行', () => {
-  it('行 = 依赖深度，同一行按声明顺序（同层有边相连也不错开，Q2）；孤立的一行「无依赖」', () => {
+  it('行 = 依赖深度，同一行按声明顺序（同层有边相连也不错开，Q2）；孤立的单独一行；行不带文字（L66）', () => {
     const rows = rowsFor(view, TIERS)
     expect(rows.map(r => [r.id, r.kind, r.members])).toEqual([
       ['tier:0', 'depth', ['p.a', 'p.d', 'p.e']],
@@ -42,7 +42,8 @@ describe('L28、L55 依赖深度分行', () => {
       ['tier:2', 'depth', ['p.c']],
       ['tier:isolated', 'depth', ['p.g', 'p.h']],
     ])
-    expect(rows.map(r => r.label)).toEqual(['依赖深度 1', '依赖深度 2', '依赖深度 3', '无依赖'])
+    // L66（ADR-0091）：依赖深度只定位置，行不写「深度 N」
+    expect(rows.map(r => r.label)).toEqual(['', '', '', ''])
   })
 
   it('布局结果层序不交叠：上一层的底在下一层的顶之上；分层进缓存键', async () => {

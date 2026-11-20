@@ -56,16 +56,22 @@ describe('canvasScene', () => {
     expect(s.visibleIds).toBeNull()
   })
 
-  it('分层总览：带不参与变淡；核心跨层边只在聚焦核心模块时出现', async () => {
+  it('分层总览：带不参与变淡；聚焦核心模块时它的线按层收束（ADR-0091，取代逐条的核心跨层边）', async () => {
     const input = await structure('sys')
     expect(input.positioned!.view.mode).toBe('layered')
     const core = input.positioned!.view.nodes.find(n => n.role === 'core')!
     const quiet = canvasScene(input)
-    expect(quiet.edges.some(e => e.data.core)).toBe(false)
+    expect(quiet.edges.some(e => e.data.core || e.data.bundleMembers)).toBe(false)
     const focused = canvasScene({ ...input, hover: core.id })
     expect(focused.nodes.filter(n => n.type === 'band').every(n => !n.data.dim)).toBe(true)
     const coreEdges = input.positioned!.view.coreEdges!.filter(e => e.from === core.id || e.to === core.id)
-    expect(focused.edges.filter(e => e.data.core)).toHaveLength(coreEdges.length)
+    expect(coreEdges.length).toBeGreaterThan(0)
+    expect(focused.edges.filter(e => e.data.core)).toHaveLength(0)
+    const bundles = focused.edges.filter(e => e.data.bundleMembers)
+    expect(bundles.length).toBeGreaterThan(0)
+    // 收束的线覆盖核心跨层边的全部关系
+    const rels = new Set(bundles.flatMap(e => e.data.edge.relationIds))
+    for (const e of coreEdges) for (const id of e.relationIds) expect(rels.has(id)).toBe(true)
   })
 
   it('V5、V8：运行视角「隐藏」时不参与的节点不画，适应画布只取可见节点；「全显」时都画', async () => {

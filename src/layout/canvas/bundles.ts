@@ -10,7 +10,8 @@
  * 单击一束（b:<from>=><to>，V18 pairKey）：这一束散成逐条线（focus ↔ 每个成员节点）。纯函数，不改投影与布局。
  */
 import { mapEndpoint, type LevelView, type ModelIndex, type ViewEdge } from '@/model'
-import type { EdgeRoute, PositionedView } from '../layout'
+import type { Box, EdgeRoute, PositionedView } from '../layout'
+import { bandTextBoxes, isRootBands } from '../layered'
 import { bandLines } from '../rows'
 import { pairEdgeId } from './bands'
 import type { ContrastLines, EdgeContrast } from './contrast'
@@ -281,12 +282,32 @@ export const bundleHead = (b: Pick<SelectionBundle, 'collapsed' | 'count' | 'mod
  *   从选中节点朝对端的一侧（对端在上走顶边、在下走底边）出，端口沿这一侧错开；
  *   对端那一行紧挨着：竖直直达（对端是带时落在带边上与端口同一个 x；是模块时在两行之间的空隙里拐到它的 x）；
  *   中间隔着别的行：先到本行外侧的空隙，沿父模块框内侧左沿绕过中间的行（不从别的节点下面穿过），再到对端那一行近侧的空隙、拐到对端。
+ *   线不压带的文字区（根层带头一行、非根层的标签列与「可依赖」列）：落点 x 让开文字区；从本带带头一行底下出时，先在带头与块之间横移到文字区外再竖直出去。
+ *   同一对端两个方向各一根时，落点左右错开 6。标签放在两行之间的那一段上（隔行的放在近对端的那一段）。
  * 同层、框外芯片、参与者的线不归这里（routeOverlay）。纯函数；走不出来（缺坐标）的不在结果里。
  */
 export function bundleRoutes(pv: PositionedView, edges: readonly { id: string; from: string; to: string; focus: string; peer: string }[]): Map<string, EdgeRoute> {
   const out = new Map<string, EdgeRoute>()
   const view = pv.view
   const lines = bandLines(view.bands ?? [])
+  const root = isRootBands(view)
+  const bandBox = new Map((view.bands ?? []).map(b => [b.layerId, b] as const))
+  const texts = (band: string): Box[] => {
+    const b = bandBox.get(band)
+    const box = pv.nodes.get(band)
+    return b && box ? bandTextBoxes(box, !!(b.shelf?.length || b.hiddenCount), root) : []
+  }
+  /** x 落在带的文字区里（这一侧的竖段会穿过它）时挪到最近的空处 */
+  const freeX = (band: string | null, x: number, side: 'top' | 'bottom'): number => {
+    if (!band) return x
+    const box = pv.nodes.get(band)!
+    const hit = texts(band).filter(t => x >= t.x - 4 && x <= t.x + t.w + 4 && (side === 'top' ? t.y <= box.y + 4 : t.y + t.h >= box.y + box.h - 4))
+    if (!hit.length) return x
+    const t = hit[0]
+    const right = t.x + t.w + 10
+    const left = t.x - 10
+    return right <= box.x + box.w - 10 && (Math.abs(right - x) <= Math.abs(left - x) || left < box.x + 10) ? freeX(band, right, side) : left
+  }
   const lineOf = (node: string) => {
     const band = bandOfNode(view, node)
     return band ? lines.findIndex(l => l.includes(band)) : -1
@@ -303,59 +324,131 @@ export function bundleRoutes(pv: PositionedView, edges: readonly { id: string; f
     const pb = pv.nodes.get(e.peer)
     const lf = lineOf(e.focus)
     const lp = lineOf(e.peer)
-    if (!fb || !pb || lf < 0 || lp < 0 || lf === lp) continue
+    if (!fb || !pb || lf < 0 || lp < 0) continue
+    // 同一行：只有并列的另一条带归这里（同一条带里的逐条线归 routeOverlay），从下方的空隙过去
+    if (lf === lp && bandOfNode(view, e.focus) === bandOfNode(view, e.peer)) continue
     items.push({ id: e.id, f: e.focus, p: e.peer, reverse: e.from !== e.focus, side: lp < lf ? 'top' : 'bottom', lf, lp, xT: pb.x + pb.w / 2 })
   }
+  const twoWay = new Set(items.filter(a => items.some(b => b !== a && b.f === a.f && b.p === a.p)).map(a => a.id))
   // 端口：同一节点同一侧按对端的横向位置排（隔行的走左沿，排最左），间距 12
   const groups = new Map<string, Item[]>()
   for (const it of items) groups.set(`${it.f}\n${it.side}`, [...(groups.get(`${it.f}\n${it.side}`) ?? []), it])
   let corridor = 0
   for (const group of groups.values()) {
     const fb = pv.nodes.get(group[0].f)!
+    const ownBand = bandOfNode(view, group[0].f)
     const key = (it: Item) => (Math.abs(it.lp - it.lf) > 1 ? -1e6 : it.xT)
     const sorted = [...group].sort((a, b) => key(a) - key(b) || (a.id < b.id ? -1 : 1))
     const step = Math.min(12, (fb.w - 16) / Math.max(1, sorted.length))
     sorted.forEach((it, i) => {
       const pb = pv.nodes.get(it.p)!
-      const x0 = fb.x + fb.w / 2 + (i - (sorted.length - 1) / 2) * step
+      // 底边的端口排在左边约三成处：同一条带里的逐条线（routeOverlay）从底边中间出，两者不叠
+      const at = it.side === 'bottom' ? fb.x + fb.w * 0.3 : fb.x + fb.w / 2
+      const port = Math.max(fb.x + 6, at + (i - (sorted.length - 1) / 2) * step)
       const up = it.side === 'top'
       const y0 = up ? fb.y : fb.y + fb.h
       const own = span(it.lf)
-      const yExit = up ? own.top - 10 - i * 8 : own.bottom + 10 + i * 8
-      const band = (view.bands ?? []).some(b => b.layerId === it.p)
+      const yExit = up ? own.top - 12 - i * 8 : own.bottom + 12 + i * 8
+      // 从本带的文字区下面出：在块与文字区之间横移到文字区外
+      const x0 = ownBand && ownBand !== it.f ? freeX(ownBand, port, it.side) : port
+      const lead =
+        x0 === port
+          ? [{ x: port, y: y0 }]
+          : (() => {
+              const yJog = up ? fb.y - 7 - i * 3 : fb.y + fb.h + 7 + i * 3
+              return [
+                { x: port, y: y0 },
+                { x: port, y: yJog },
+                { x: x0, y: yJog },
+              ]
+            })()
+      const band = bandBox.has(it.p)
+      const sameLine = it.lf === it.lp
+      const peerSide = up || sameLine ? 'bottom' : 'top'
       const inside = x0 >= pb.x + 12 && x0 <= pb.x + pb.w - 12
-      const xT = band && inside ? x0 : band ? Math.min(Math.max(x0, pb.x + 24), pb.x + pb.w - 24) : pb.x + pb.w / 2
-      const yT = up ? pb.y + pb.h : pb.y
+      const nudge = twoWay.has(it.id) ? (it.reverse ? -6 : 6) : 0
+      const xT0 = band && inside ? x0 : band ? Math.min(Math.max(x0, pb.x + 24), pb.x + pb.w - 24) : pb.x + pb.w / 2 + nudge
+      const xT = band ? freeX(it.p, xT0, peerSide) : xT0
+      const yT = up || sameLine ? pb.y + pb.h : pb.y
       let pts: { x: number; y: number }[]
-      if (Math.abs(it.lp - it.lf) === 1)
-        pts =
-          Math.abs(xT - x0) < 0.5
-            ? [
-                { x: x0, y: y0 },
-                { x: x0, y: yT },
-              ]
-            : [
-                { x: x0, y: y0 },
-                { x: x0, y: yExit },
-                { x: xT, y: yExit },
-                { x: xT, y: yT },
-              ]
-      else {
+      let label: { x: number; y: number }
+      if (sameLine) {
+        pts = [...lead, { x: x0, y: yExit }, { x: xT, y: yExit }, { x: xT, y: yT }]
+        label = { x: (x0 + xT) / 2, y: yExit }
+      } else if (Math.abs(it.lp - it.lf) === 1) {
         const near = span(it.lp)
-        const yEnter = up ? near.bottom + 10 + i * 8 : near.top - 10 - i * 8
-        const cx = (frame ? frame.x : Math.min(...[...pv.nodes.values()].map(b => b.x)) - 20) + 8 + corridor * 8
+        const gapMid = up ? (near.bottom + own.top) / 2 : (own.bottom + near.top) / 2
+        if (Math.abs(xT - x0) < 0.5) {
+          pts = [...lead, { x: x0, y: yT }]
+          label = { x: x0, y: gapMid }
+        } else {
+          pts = [...lead, { x: x0, y: yExit }, { x: xT, y: yExit }, { x: xT, y: yT }]
+          label = { x: (x0 + xT) / 2, y: yExit }
+        }
+      } else {
+        const near = span(it.lp)
+        const yEnter = up ? near.bottom + 12 + i * 8 : near.top - 12 - i * 8
+        const cx = (frame ? frame.x : Math.min(...[...pv.nodes.values()].map(b => b.x)) - 20) + 10 + corridor * 8
         corridor++
+        pts = [...lead, { x: x0, y: yExit }, { x: cx, y: yExit }, { x: cx, y: yEnter }, { x: xT, y: yEnter }, { x: xT, y: yT }]
+        label = { x: (cx + xT) / 2, y: yEnter }
+      }
+      out.set(it.id, { points: it.reverse ? [...pts].reverse() : pts, label })
+    })
+  }
+  return out
+}
+
+/**
+ * L72（ADR-0091，高保真 D5）：同一条带里的逐条线走带内留白——紧挨着的邻居（同一排、中间没有别的块）横着直连；
+ * 隔着别的块的从底边右半出、在这一排块的下沿与带底之间的留白里走、从对端底边进（一个对端一条轨，间距 6）。
+ * 不在同一排的（带内换了行）不归这里（routeOverlay）。
+ */
+export function sameBandRoutes(pv: PositionedView, edges: readonly { id: string; from: string; to: string; focus: string; peer: string }[]): Map<string, EdgeRoute> {
+  const out = new Map<string, EdgeRoute>()
+  const view = pv.view
+  const items = edges.filter(e => {
+    const a = pv.nodes.get(e.focus)
+    const b = pv.nodes.get(e.peer)
+    const band = bandOfNode(view, e.focus)
+    return a && b && band && band !== e.focus && band === bandOfNode(view, e.peer) && Math.abs(a.y - b.y) < 0.5
+  })
+  const twoWay = new Set(items.filter(a => items.some(b => b !== a && b.focus === a.focus && b.peer === a.peer)).map(a => a.id))
+  const byFocus = new Map<string, typeof items>()
+  for (const e of items) byFocus.set(e.focus, [...(byFocus.get(e.focus) ?? []), e])
+  for (const group of byFocus.values()) {
+    const fb = pv.nodes.get(group[0].focus)!
+    const row = [...pv.nodes].filter(([id, b]) => id !== group[0].focus && Math.abs(b.y - fb.y) < 0.5 && !(view.bands ?? []).some(x => x.layerId === id))
+    const between = (b: Box) => row.some(([, o]) => o !== b && o.x > Math.min(fb.x, b.x) && o.x < Math.max(fb.x, b.x))
+    const under = group.filter(e => between(pv.nodes.get(e.peer)!)).sort((p, q) => Math.abs(pv.nodes.get(p.peer)!.x - fb.x) - Math.abs(pv.nodes.get(q.peer)!.x - fb.x))
+    const bottom = Math.max(fb.y + fb.h, ...row.map(([, b]) => b.y + b.h))
+    for (const e of group) {
+      const pb = pv.nodes.get(e.peer)!
+      const reverse = e.from !== e.focus
+      const nudge = twoWay.has(e.id) ? (reverse ? 5 : -5) : 0
+      let pts: { x: number; y: number }[]
+      const k = under.indexOf(e)
+      if (k < 0) {
+        const right = pb.x > fb.x
+        const y = fb.y + fb.h / 2 + nudge
         pts = [
-          { x: x0, y: y0 },
-          { x: x0, y: yExit },
-          { x: cx, y: yExit },
-          { x: cx, y: yEnter },
-          { x: xT, y: yEnter },
-          { x: xT, y: yT },
+          { x: right ? fb.x + fb.w : fb.x, y },
+          { x: right ? pb.x : pb.x + pb.w, y },
+        ]
+      } else {
+        const x0 = fb.x + fb.w * 0.65 + k * 8
+        const y = bottom + 6 + k * 6
+        const xT = pb.x + pb.w / 2 + nudge
+        pts = [
+          { x: x0, y: fb.y + fb.h },
+          { x: x0, y },
+          { x: xT, y },
+          { x: xT, y: pb.y + pb.h },
         ]
       }
-      out.set(it.id, { points: it.reverse ? [...pts].reverse() : pts })
-    })
+      const label = pts.length === 2 ? { x: (pts[0].x + pts[1].x) / 2, y: pts[0].y } : { x: (pts[1].x + pts[2].x) / 2, y: pts[1].y }
+      out.set(e.id, { points: reverse ? [...pts].reverse() : pts, label })
+    }
   }
   return out
 }
