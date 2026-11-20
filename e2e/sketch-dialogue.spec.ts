@@ -104,8 +104,8 @@ test('用例 2、5：合并一轮——改动晕与徽标、提议卡「按当�
     const card = await round(page, '#merge 把 edit 与 browse 合并为编辑会话')
     await expect(graphNode(page, 'state.desk.session')).toBeVisible()
     await expect(graphNode(page, 'state.desk.edit')).toHaveCount(0)
-    // DL-86：DeskState 声明了分层，合并改了层的成员——「修改 DeskState 的分层」自成一项（#2）
-    await expect(card.getByTestId('proposal-number')).toHaveText(['#1', '#2'])
+    // DL-86：合并改了层的成员——当前版本里 DeskState 没有分层，夹具写进草图的两条带本身已是 #1「修改 DeskState：strata」，合并对分层的改动并进那一项；本轮提议卡只有合并（#2）
+    await expect(card.getByTestId('proposal-number')).toHaveText([/^\s*#2\s*$/])
     await expect(card.getByTestId('proposal-impact')).toContainText('按当前描述估')
     await expect(card.getByTestId('proposal-impact')).toContainText(/直接改 \d+ 个模块/)
     // X56（ADR-0089）：画布上改动用晕与徽标（合并归「改」，原型 9 号）；号只在清单与提议卡里
@@ -164,19 +164,20 @@ test('用例 2、5：合并一轮——改动晕与徽标、提议卡「按当�
 })
 
 test('用例 3、DL-28：AI 回合中画布只读——信息条「AI 正在修改…」，拖框无效；说完后恢复', async ({ page }) => {
-  const { restore } = await sketchOn(page, 'zz-e2e-w2-busy', { mount: 'state.desk.sync' })
+  // 第二十七轮：#slow-merge 合并的是挂载点下的 edit 与 browse——挂在 DeskState（缺省挂载点）；拖的是同步适配器那一个节点
+  const { restore } = await sketchOn(page, 'zz-e2e-w2-busy')
   try {
-    await expect(graphNode(page, 'state.desk.sync.writer')).toBeVisible()
-    const before = (await shown(page))['state.desk.sync.writer']
+    await expect(graphNode(page, 'state.desk.sync')).toBeVisible()
+    const before = (await shown(page))['state.desk.sync']
     await say(page, '#slow-merge 慢慢合并')
     await expect(page.getByTestId('ai-editing')).toContainText('AI 正在修改')
     await expect(dialogue(page).getByTestId('msg-live')).toContainText('AI 正在处理')
-    const b = (await graphNode(page, 'state.desk.sync.writer').locator('.name').boundingBox())!
+    const b = (await graphNode(page, 'state.desk.sync').locator('.name').boundingBox())!
     await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2)
     await page.mouse.down()
     await page.mouse.move(b.x + b.width / 2 + 60, b.y + b.height / 2 + 30, { steps: 8 })
     await page.mouse.up()
-    expect((await shown(page))['state.desk.sync.writer']).toEqual(before)
+    expect((await shown(page))['state.desk.sync']).toEqual(before)
     await expect(page.locator('.info-bar .dirty')).toHaveCount(0)
     // 说完：落成一轮，只读解除
     await expect(cards(page)).toHaveCount(1, { timeout: 20_000 })
@@ -191,7 +192,8 @@ test('用例 6、DL-26：第 3 轮之后撤回第 1 轮——第 1 轮碰过的�
   const { restore } = await sketchOn(page, 'zz-e2e-w2-earlier')
   try {
     const first = await round(page, '#merge 合并')
-    await round(page, '#add 加运行派生')
+    // 第二十七轮：add 剧本连的是旧 ID（state.desk.loading），改用按新结构写的 desk-add（连同步适配器）
+    await round(page, '#desk-add 加运行派生')
     await round(page, '#touch 写编辑会话的职责')
     await first.getByTestId('withdraw-round').click()
     const ask = page.getByRole('dialog', { name: /撤回第 1 轮/ })
@@ -236,6 +238,8 @@ test('用例 7：草图里贴白板照片——梳理卡旁「按这张图起草
 })
 
 test('用例 8、X56、A11：刚复制的草图与浏览同一层位置逐个相同；AI 加一个没指定层的框——原有的框一个不动，新框在最下面的「未归层」', async ({ page }) => {
+  // 两边都要等代码事实（草图的行借当前版本的依赖），再加一轮对话：比缺省 60s 长
+  test.setTimeout(120_000)
   // 浏览：DeskState 那一层各节点的位置（画布内容坐标）
   await openDesk(page, '/p/h5p-arch-desk?level=state.desk')
   await expect(graphNode(page, 'state.desk.browse')).toBeVisible()
@@ -243,8 +247,10 @@ test('用例 8、X56、A11：刚复制的草图与浏览同一层位置逐个相
   const { restore } = await sketchOn(page, 'zz-e2e-w2-start')
   try {
     await expect.poll(async () => Object.keys(await shown(page)).length).toBe(Object.keys(model).length)
-    expect(await shown(page)).toEqual(model)
-    await round(page, '#add 加运行派生（读描述）')
+    // 草图的行借当前版本的代码依赖（Q3）：代码事实到齐前是一行，等到齐（同 sketch-canvas A1 的做法）
+    await expect.poll(() => shown(page), { timeout: 60_000 }).toEqual(model)
+    await round(page, '#desk-add 加运行派生（读描述）')
+    await expect.poll(async () => (await shown(page))['state.desk.derived'] !== undefined, { timeout: 30_000 }).toBe(true)
     const after = await shown(page)
     // A11：未改动的模块带内次序不变——同一行的还在同一行、左右次序不变、行的上下次序不变（带间距可随新边变，ADR-0081 L28③）
     const rowsOf = (pos: Pos) => {
@@ -256,7 +262,7 @@ test('用例 8、X56、A11：刚复制的草图与浏览同一层位置逐个相
       )
     }
     expect(rowsOf(after)).toEqual(rowsOf(model))
-    // X60：DeskState 声明了分层——没指定层的新框在画布索引补的「未归层」带，排在最下
+    // X60：没有代码的新框进「未归层」行，排在最下（第二十七轮 DeskState 撤了分层，行由依赖给出，新框没有代码依赖）
     expect(after['state.desk.derived']).toBeDefined()
     expect(after['state.desk.derived'].y).toBeGreaterThan(Math.max(...Object.values(model).map(p => p.y)))
   } finally {

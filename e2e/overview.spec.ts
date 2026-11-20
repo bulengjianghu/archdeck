@@ -35,7 +35,8 @@ test('O6：单击带内 +N 临时展开非核心模块，层次与地址不变�
   await expect.poll(() => cores.count()).toBeGreaterThan(before)
   expect(query(page).get('level')).toBeNull()
   await expect(page.locator('.vue-flow__node-more .more.expanded')).toHaveCount(1)
-  await page.locator('.vue-flow__node-more:has(.more.expanded)').click()
+  // 展开后带变宽、视口不重新适应（免得地图跳），「收起」可能落在视图区底下：直接在它上面派发单击
+  await page.locator('.vue-flow__node-more:has(.more.expanded)').dispatchEvent('click')
   await expect.poll(() => cores.count()).toBe(before)
 })
 

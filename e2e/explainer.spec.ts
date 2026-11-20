@@ -86,11 +86,11 @@ test('LY-16：选中不自动开标签——视图区排布不变，图解随选
   const before = await tabIds(page)
   // LY-26：自由情境一组五个视图标签；选中不自动开标签（LY-16），集合不变
   expect(before).toEqual(['view:io', 'view:matrix', 'view:explainer', 'view:description', 'view:check'])
-  // sketch-editor2：视图状态层分「外壳 / 纯核心」两层，DeskState 是单成员层（画成层带），改点纯核心层里的两个模块
-  await graphNode(page, 'state.layout').click()
+  // 第二十七轮（ADR-0090）：视图状态层 = DeskState 在上、state.transition 与 state.layout 两个并列的层（各是一条带）；点带头的名字选中层模块
+  await graphNode(page, 'state.layout').locator('.name').first().click()
   await expect(story(page).locator('h1').first()).toBeVisible()
   await expect(views(page).locator('.explainer')).toHaveAttribute('data-explainer', 'state.layout')
-  await graphNode(page, 'state.transition').click()
+  await graphNode(page, 'state.transition').locator('.name').first().click()
   await expect(views(page).locator('.explainer')).toHaveAttribute('data-explainer', 'state.transition')
   expect(await tabIds(page)).toEqual(before)
 

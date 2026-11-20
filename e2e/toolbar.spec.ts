@@ -38,7 +38,7 @@ test('验收 6.44（LY-5，取代 6.42 第 1 条；V17、LY-37 改写）：画�
   await openDesk(page, '/p/media-web-player?level=kit&sc=sc.command')
   const chip = page.locator('[data-scene-chip]')
   await expect(chip).toHaveClass(/\bon\b/)
-  await expect(chip.locator('[data-scene-name]')).toHaveText(/^▶ .+ · (开头|第 \d+ 步)$/)
+  await expect(chip.locator('[data-scene-name]')).toHaveText(/^\s*▶ .+ · (开头|第 \d+ 步)\s*$/)
   // 紧跟面包屑（在三态左边）
   expect((await chip.boundingBox())!.x).toBeLessThan((await head(page).locator('.seg.lens').boundingBox())!.x)
   expect(await chip.getAttribute('title')).toContain('命令（play / pause / stop / seek')
@@ -55,6 +55,9 @@ test('LY-37（ADR-0092）：场景只在侧栏场景页选，选定即进入回�
   await sidePage(page, 'scenes')
   const pop = await openFilters(page)
   await pop.getByRole('group', { name: '范围' }).getByRole('button', { name: /全部/ }).click()
+  // 收起筛选弹层再点场景（弹层盖在列表上）
+  await sidebar(page).locator('[data-side-filter]').click()
+  await expect(pop).toBeHidden()
   await sidebar(page).locator('.scenario-list .item', { hasText: '打开场景并回放' }).click()
   await expect.poll(() => query(page).get('sc')).toBe('sc.open-and-play')
   // 胶囊点名字：侧栏切到场景页（回放中先列步骤）
@@ -112,7 +115,7 @@ test('验收 6.42 第 3 条（LY-5、LY-34 改写）：面包屑在画布页头�
   const crumbs = head(page).locator('.crumbs')
   await expect(crumbs).toHaveText(/^根层\s*\/\s*播放器 Kit$/)
   await expect(crumbs.locator('.crumb').first()).toHaveAttribute('title', /media-platform Web 播放器/)
-  await expect(title(page).locator('[data-todo-pill]')).toHaveText(/^⚠ \d+ 待办$/)
+  await expect(title(page).locator('[data-todo-pill]')).toHaveText(/^\s*⚠ \d+ 待办\s*$/)
   // 胶囊贴着画布左上角
   const canvas = (await page.locator('.canvas-area').boundingBox())!
   const row = (await title(page).locator('[data-todo-pill]').boundingBox())!

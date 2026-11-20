@@ -324,7 +324,7 @@ export async function sketchOn(
   // 建好设计之后的任何一步失败都先清理再抛（收尾 S0：负载下打开画布超时曾留下临时设计）
   try {
     const r = await page.request.post(`./write/${project}/designs`, { data: { id: design, name: `E2E ${design}`, goal, mount } })
-    expect(r.ok()).toBe(true)
+    expect(r.ok(), r.ok() ? '' : `建设计失败：${await r.text()}`).toBe(true)
     // 夹具：在刚建出的草图文件里写进分层声明（服务端建设计时按当前版本播种草图，这里只加 strata 一段）
     if (opts.strata) {
       const file = path.join(dir, 'sketches', `${mount}.yaml`)

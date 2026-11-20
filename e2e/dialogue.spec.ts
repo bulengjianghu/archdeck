@@ -125,7 +125,7 @@ test.describe('验收 14：重讲', () => {
     const yamlBefore = snapshot()
     await openDesk(page, '/p/h5player?level=domain&sel=m:domain.ports')
     await showView(page, 'description')
-    const facts = dock(page).locator('.panel[data-part="description"] [data-sec="understand"]')
+    const facts = dock(page).locator('.panel[data-part="description"] [data-sec="describe"]')
     await expect(facts).toBeVisible()
     const factsBefore = await facts.innerText()
     await discuss(page).click()

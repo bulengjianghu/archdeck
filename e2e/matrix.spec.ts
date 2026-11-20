@@ -52,7 +52,7 @@ test('MX-8、2-3d：根层按层汇总，单击层对层的格进地址栏（sel
   await page.setViewportSize({ width: 1600, height: 900 })
   await openDesk(page, '/p/h5p-arch-desk?level=present')
   await showView(page, 'matrix')
-  await expect(matrix(page).locator('tr[data-row="@body"] th')).toContainText('本体（呈现层自己）')
+  await expect(matrix(page).locator('tr[data-row="@body"] th')).toHaveAttribute('title', '本体（呈现层自己）')
   // 第二十七轮：呈现层撤分层（裁决 25），按带汇总改在接入层看——存取件（access.store）一条带有 6 个子模块
   await openDesk(page, '/p/h5p-arch-desk?level=access')
   await showView(page, 'matrix')

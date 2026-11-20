@@ -64,11 +64,12 @@ const canvasReady = (page: Page) => expect(page.locator('.canvas .edit-layer')).
 const select = (page: Page, sel: { kind: string; id: string }) =>
   page.evaluate(s => (globalThis as unknown as { __desk: { select(x: unknown): void } }).__desk.select(s), sel)
 
-async function designHere(page: Page, layer: string, id: string) {
+async function designHere(page: Page, layer: string | string[], id: string) {
   await openSidebar(page)
   const tree = page.locator('.module-tree')
   const row = (x: string) => tree.locator(`.row[data-id="${x}"]`)
-  if (!(await row(id).isVisible())) await row(layer).locator('.caret').click()
+  // 第二十七轮：可以传一串祖先，逐级展开（同步适配器在 state › state.desk 之下）
+  for (const l of Array.isArray(layer) ? layer : [layer]) if (!(await row(id).isVisible()) && (await row(l).isVisible())) await row(l).locator('.caret').click()
   await row(id).click({ button: 'right' })
   await page.getByRole('menuitem', { name: '在此设计' }).click()
 }
@@ -185,13 +186,14 @@ test('④ ADR 资料导航：模块面板「相关决策」单击在资料区预
   await expect(adrs.locator('[data-adr="25"]')).toContainText('ADR-0025')
   await adrs.locator('[data-adr="25"] button').click()
   await expect(page.locator('.source-view')).toContainText('ADR-0025', { timeout: LOAD_BUDGET })
-  await openDesk(page, '/p/h5p-arch-desk?level=present.sketch&sel=m:present.sketch.canvas')
+  // 第二十七轮描述重生成：草图编辑下的 canvas 子模块改成了 edit-layer（自带 ADR-0089）；换一个自己没写决策的子模块，上级（草图编辑）的决策是 25、80、89
+  await openDesk(page, '/p/h5p-arch-desk?level=present.sketch&sel=m:present.sketch.contracts')
   const panel = page.locator('.module-panel')
   await openCheckList(page, 'evidence.decisions')
   await expect(panel.locator('[data-testid="module-adrs"]')).toHaveCount(0)
   await panel.getByRole('button', { name: /上级模块的决策 \d+ 条/ }).click()
-  await panel.locator('[data-adr="24"] button').click()
-  await expect(page.locator('.source-view')).toContainText('ADR-0024', { timeout: LOAD_BUDGET })
+  await panel.locator('[data-adr="80"] button').click()
+  await expect(page.locator('.source-view')).toContainText('ADR-0080', { timeout: LOAD_BUDGET })
 
   const box = sandbox('zz-e2e-h-adrs')
   try {
@@ -361,9 +363,10 @@ test('⑧ 主路径（原 SK-14–SK-19）：树上「在此设计」→ 新建�
   const box = sandbox('zz-e2e-h-main')
   try {
     await openDesk(page, '/p/h5p-arch-desk')
-    await designHere(page, 'state', 'state.desk')
+    // 第二十七轮（裁决 29）：五个同步适配器收在 state.desk.sync 之下——在它上面设计，合并其中两个
+    await designHere(page, ['state', 'state.desk'], 'state.desk.sync')
     const dialog = page.getByRole('dialog', { name: '新建设计' })
-    await expect(dialog.locator('select[name="design-mount"]')).toHaveValue('state.desk')
+    await expect(dialog.locator('select[name="design-mount"]')).toHaveValue('state.desk.sync')
     await dialog.locator('input[name="design-name"]').fill('E2E 主路径')
     await dialog.locator('input[name="design-goal"]').fill('合并两个同步')
     await dialog.locator('input[name="design-id"]').fill('zz-e2e-h-main')
@@ -379,14 +382,14 @@ test('⑧ 主路径（原 SK-14–SK-19）：树上「在此设计」→ 新建�
     await parts.locator('input').first().fill('视图同步')
     await parts.locator('input').nth(1).fill('view-sync')
     await parts.getByRole('button', { name: '合并' }).click()
-    await expect(graphNode(page, 'state.desk.view-sync')).toHaveCount(1)
+    await expect(graphNode(page, 'state.desk.sync.view-sync')).toHaveCount(1)
     await expect(graphNode(page, 'state.desk.sync.url-sync')).toHaveCount(0)
     await saveButton(page).click()
     await expect(bar(page).locator('.dirty')).toHaveCount(0, { timeout: LOAD_BUDGET })
-    const saved = sketchFile(box.dir, 'state.desk')
-    expect(saved.mount).toBe('state.desk')
+    const saved = sketchFile(box.dir, 'state.desk.sync')
+    expect(saved.mount).toBe('state.desk.sync')
     expect(saved.layout).toBeUndefined()
-    const merged = (saved.modules as { id: string; from?: string[] }[]).find(m => m.id === 'state.desk.view-sync')!
+    const merged = (saved.modules as { id: string; from?: string[] }[]).find(m => m.id === 'state.desk.sync.view-sync')!
     expect([...(merged.from ?? [])].sort()).toEqual(['state.desk.sync.layout-sync', 'state.desk.sync.url-sync'])
   } finally {
     box.restore()

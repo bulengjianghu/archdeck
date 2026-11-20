@@ -21,9 +21,9 @@ interface Measure {
 
 const MEASURE = `(() => {
   // 第二十二轮 LY-13：模块的理解（五问）与系统的理解卡都在描述标签——两处都认，量各自可视区的底边
-  const dockCard = document.querySelector('[data-region="views"] .panel [data-sec="understand"]')
+  const dockCard = document.querySelector('[data-region="views"] .panel [data-sec="describe"]')
   const dockArea = document.querySelector('.views-area')
-  const panelCard = document.querySelector('[data-region="views"] .panel [data-card="understand"]')
+  const panelCard = document.querySelector('[data-region="views"] .panel [data-sec="describe"]')
   const panelArea = document.querySelector('[data-region="views"] .panel-wrap')
   const canvas = document.querySelector('main.canvas-area')
   const area = dockCard ? panelArea ?? dockArea : panelArea
@@ -60,7 +60,7 @@ async function open(page: Page, path: string, _quietDock = false) {
   await showView(page, 'description')
   await waitSettled(page)
   // 理解页的事实卡 / 描述标签的理解卡随描述即时渲染，等它出现即可
-  const waitSel = inDock ? '[data-region="views"] .panel [data-sec="understand"]' : '[data-region="views"] .panel [data-card="understand"]'
+  const waitSel = inDock ? '[data-region="views"] .panel [data-sec="describe"]' : '[data-region="views"] .panel [data-sec="describe"]'
   await expect(page.locator(waitSel)).toBeVisible({ timeout: 20_000 })
   return measureStable(page)
 }

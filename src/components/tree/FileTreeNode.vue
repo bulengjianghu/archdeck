@@ -240,6 +240,8 @@ ul {
 /* Q9：行尾「打开」只在悬停时出现 */
 .open {
   display: none;
+  /* 排到行尾（模块名之后）：悬停才出现的按钮不能出现在行中央、截走「单击行 = 选中所属模块」（Q9） */
+  order: 1;
   flex: none;
   margin-left: auto;
   padding: 0 5px;

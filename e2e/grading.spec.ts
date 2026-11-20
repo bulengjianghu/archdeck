@@ -22,7 +22,8 @@ test('下钻呈现层：撤分层后 16 个子模块平铺（裁决 25），超�
   const chip = graphNode(page, 'more:present')
   await expect(chip).toBeVisible()
   await expect(page.locator('.vue-flow__node[data-id^="s:present/"]')).toHaveCount(0)
-  const nodes = page.locator('.vue-flow__node')
+  // 只数模块与占位节点：环组框（tier-group:，Y4）在「+N」聚着时可能画、展开后成员不相邻就不画，不算节点
+  const nodes = page.locator('.vue-flow__node:not([data-id^="tier-group:"])')
   const n = await nodes.count()
   // 核心常显（项目视图、项目列表）
   for (const id of ['present.project-list', 'present.desk-view']) await expect(graphNode(page, id)).toBeVisible()

@@ -58,8 +58,9 @@ async function dragOver(page: Page, from: string, to: string) {
 test.describe('A1 浏览与刚复制的草图逐项一致', () => {
   for (const c of [
     // 1-1：位置、行、「+N 条未画」、预算提示逐项相同
-    // 第二十七轮：DeskState 撤分层，声明了分层的非根层次换成视图状态层（DeskState / 状态规则 ∥ Layout）
-    { name: '视图状态层（声明了分层）', project: 'h5p-arch-desk', level: 'state', design: 'zz-e2e-h-a1', ready: null },
+    // 第二十七轮：DeskState 撤分层；本项目声明了分层的层次只剩根、视图状态层、接入层，后两者是根的子模块、画在根草图里（X9，不能单独挂载）——
+    // 换成根层（视图状态层 ∥ 接入层并列，1-4 验收「把根层复制成草图，位置与浏览逐个相同」）
+    { name: '根层（声明了分层，视图状态层 ∥ 接入层）', project: 'h5p-arch-desk', level: 'root', design: 'zz-e2e-h-a1', ready: null },
     // 依赖深度的行要等代码事实（h5player 的源码解析较重）：第二十七轮 L66 不再画深度层带，浏览侧等画布的代码事实到齐（data-facts）
     {
       name: 'h5player app.plugins（依赖深度）',
@@ -71,7 +72,7 @@ test.describe('A1 浏览与刚复制的草图逐项一致', () => {
   ])
     test(c.name, async ({ page }) => {
       test.setTimeout(120_000)
-      await openDesk(page, `/p/${c.project}?level=${c.level}`)
+      await openDesk(page, c.level === 'root' ? `/p/${c.project}` : `/p/${c.project}?level=${c.level}`)
       await expect(page.locator('.vue-flow__node').first()).toBeVisible()
       // 代码事实到了（「对照」可用）才是最终的行（依赖深度，L28）
       await expect(page.locator('.canvas-head button[data-lens="contrast"]')).toBeEnabled({ timeout: LOAD_BUDGET })
@@ -105,13 +106,18 @@ test.describe('A1 浏览与刚复制的草图逐项一致', () => {
     })
 })
 
-// 第二十七轮 Q16（线 B 改写）：当前版本里 DeskState 撤了分层；改在草图里给 DeskState 声明两条多成员带（DESK_TWO_BANDS），把「对话会话」从「同步适配器」带拖进「会话」带
-test('A10 拖动换带：Esc 不留痕；松手一条「换带 · 你」、撤回只撤这一条；再拖后发一句话带着附件；AI 回合只读，停止后恢复', async ({ page }) => {
+// 第二十七轮 Q16 与主会话裁定（2026-11-20，75-full-gate 第四节 1 选 (a)）：当前版本里已没有多成员层，草图里给 DeskState 声明的两条带（DESK_TWO_BANDS）
+// 本身就是一条「修改 DeskState：strata」改动；带间拖动并进这一条，不再单独出「换带 · 你」项与「移」徽标（「拖进另一个层模块 = 移入」已记延后）。
+// 本用例只验手势：拖动中的反馈、Esc 不留痕、松手后改动并进分层那一条、AI 回合拒拖与只读、停止后恢复；换带项的语义留给单测（restratify* 草图夹具）
+test('A10 拖动换带（手势）：Esc 不留痕；松手后改动并进分层那一条；发一句话带着附件；AI 回合拒拖、清单只读，停止后恢复', async ({ page }) => {
   test.setTimeout(120_000)
   const { restore } = await sketchOn(page, 'zz-e2e-h-a10', { strata: DESK_TWO_BANDS })
   try {
     await openChangesTab(page)
-    // 拖动中：色块、牵引线、目标带高亮与提示；清单顶上一行待定；Esc 什么都不留
+    const strataRow = () => rows(page).filter({ hasText: '修改DeskState' })
+    await expect(rows(page)).toHaveCount(1)
+    await expect(strataRow()).toHaveCount(1)
+    // 拖动中：色块、牵引线、目标带高亮与提示；Esc 什么都不留
     await dragOver(page, 'state.desk.dialogue', 's:state.desk/session')
     await expect(layer(page)).toHaveAttribute('data-state', 'dragging')
     await expect(layer(page).locator('.edit-ghost')).toContainText('对话会话')
@@ -121,40 +127,23 @@ test('A10 拖动换带：Esc 不留痕；松手一条「换带 · 你」、撤�
     await page.keyboard.press('Escape')
     await page.mouse.up()
     await expect(layer(page)).toHaveAttribute('data-state', 'idle')
-    await expect(rows(page)).toHaveCount(0)
+    await expect(rows(page)).toHaveCount(1)
     await expect(page.locator('.info-bar .dirty')).toHaveCount(0)
 
-    // 松手：一条换带项，来源「你」；图按新的带重排（对话会话进了会话带）
+    // 松手：对话会话进了会话带；改动并进分层那一条（清单仍是一条）
     await dragOver(page, 'state.desk.dialogue', 's:state.desk/session')
     await expect(layer(page).locator('.edit-hint-main')).toHaveText('松手：换到「会话」带')
     await page.mouse.up()
-    await expect(rows(page))
-      .toHaveCount(1)
-      .catch(async e => {
-        const notice = await page.getByTestId('edit-notice').allTextContents()
-        const st = await layer(page).getAttribute('data-state')
-        throw new Error(`${(e as Error).message.slice(0, 60)} DIAG notice=${JSON.stringify(notice)} state=${st} rows=${await rows(page).count()}`)
+    await expect(layer(page)).toHaveAttribute('data-state', 'idle')
+    await expect
+      .poll(async () => {
+        const band = (await graphNode(page, 's:state.desk/session').boundingBox())!
+        const c = await centerOf(page, 'state.desk.dialogue')
+        return c.y > band.y && c.y < band.y + band.height
       })
-    await expect(rows(page).first()).toContainText('对话会话：同步适配器 → 会话')
-    // 来源记最后修改人（清单写「你」/「AI」，需求 1-3「换带 · 你」，审核 G6）
-    await expect(rows(page).first()).toContainText('· 你')
-    await expect(graphNode(page, 'state.desk.dialogue').getByTestId('edit-badge')).toHaveText('移')
-    const sessionBand = (await graphNode(page, 's:state.desk/session').boundingBox())!
-    const moved = await centerOf(page, 'state.desk.dialogue')
-    expect(moved.y).toBeGreaterThan(sessionBand.y)
-    expect(moved.y).toBeLessThan(sessionBand.y + sessionBand.height)
-
-    // 撤回只撤这一条：回到原带、清单空
-    await rows(page).first().hover()
-    await rows(page).first().getByTestId('withdraw-item').click()
-    await expect(rows(page)).toHaveCount(0)
-    await expect(graphNode(page, 'state.desk.dialogue').getByTestId('edit-badge')).toHaveCount(0)
-
-    // 再拖一次，发一句话：输入框上方的提示与随那句发出的附件
-    await dragOver(page, 'state.desk.dialogue', 's:state.desk/session')
-    await expect(layer(page).locator('.edit-hint-main')).toHaveText('松手：换到「会话」带')
-    await page.mouse.up()
+      .toBe(true)
     await expect(rows(page)).toHaveCount(1)
+    await expect(strataRow()).toHaveCount(1)
     await expect(dialogue(page).getByTestId('handoff-hint')).toContainText('你改了 1 处')
     // LY-38（ADR-0092，Q8）：「查看」切到侧栏「改动」页（对话条收着时提示也在）
     await page.locator('[data-region="rail"] [data-rail="modules"]').click()
@@ -162,7 +151,7 @@ test('A10 拖动换带：Esc 不留痕；松手一条「换带 · 你」、撤�
     await expect(page.locator('[data-region="sidebar"] [data-side-page-name]')).toHaveText('改动')
     await input(page).fill('#timeout 帮我看看对话会话挪过来以后还有没有向上的流')
     await input(page).press('Enter')
-    await expect(dialogue(page).getByTestId('msg-attachments').last()).toContainText('对话会话')
+    await expect(dialogue(page).getByTestId('msg-attachments').last()).toContainText('DeskState')
 
     // AI 回合：横幅、拖动被拒并说明、清单只读
     await expect(page.getByTestId('ai-banner')).toContainText('AI 正在改这份设计 · 画布和清单只读')
@@ -180,7 +169,8 @@ test('A10 拖动换带：Esc 不留痕；松手一条「换带 · 你」、撤�
     await page.getByTestId('ai-banner-stop').click()
     await expect(page.getByTestId('ai-banner')).toHaveCount(0, { timeout: LOAD_BUDGET })
     await expect(page.getByTestId('sketch-add')).toBeEnabled()
-    await dragOver(page, 'state.desk.sync', 's:state.desk/session')
+    // 同步适配器带此时只剩一个成员（拖走就空了，会被拒；单成员带的节点 ID 也换成了成员本身）：拿起会话带里的对话会话验恢复
+    await dragOver(page, 'state.desk.dialogue', 'state.desk.edit')
     await expect(layer(page)).toHaveAttribute('data-state', 'dragging')
     await page.keyboard.press('Escape')
     await page.mouse.up()

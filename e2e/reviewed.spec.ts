@@ -17,9 +17,10 @@ const REVIEWED = path.join(MODEL, 'reviewed.yaml')
 /** 每次确认写入追加一行拦截记录（Z6），一并恢复 */
 const LEDGER = path.join(MODEL, 'governance/ledger.jsonl')
 /** 非核心的模块：不在自举样本（核心模块）里，确认后文件应多一条（第二十七轮改名为 access.store.writer） */
-const MODULE = 'access.store.writer'
-const OLD_LINE = '只收同源的 JSON POST。'
-const NEW_LINE = '只收同源的 JSON POST（E2E 临时改的一行）。'
+// 第二十七轮：access.store.writer 成了第三级（access › access.store › writer），不在确认范围（核心与第二级）；改用第二级的 access.store
+const MODULE = 'access.store'
+const OLD_LINE = '一类磁盘或 git 对象一件，只搬运文本或事实'
+const NEW_LINE = '一类磁盘或 git 对象一件，只搬运文本或事实（E2E 临时改的一行）'
 
 test('确认 → 改职责一行 → 需复核（差异只有那一行）→ 复核并确认（Z1、Z3）', async ({ page }) => {
   const layers0 = fs.readFileSync(LAYERS, 'utf8')
@@ -28,16 +29,16 @@ test('确认 → 改职责一行 → 需复核（差异只有那一行）→ 复
   const ledger0 = fs.existsSync(LEDGER) ? fs.readFileSync(LEDGER, 'utf8') : null
   expect(layers0).toContain(OLD_LINE)
   const count = () => (fs.readFileSync(REVIEWED, 'utf8').match(/^ {2}- module: /gm) ?? []).length
-  const entry = () => /module: access\.store\.writer\n\s+at: [^\n]+\n\s+hash: (\S+)/.exec(fs.readFileSync(REVIEWED, 'utf8'))?.[1]
+  const entry = () => /module: access\.store\n\s+at: [^\n]+\n\s+hash: (\S+)/.exec(fs.readFileSync(REVIEWED, 'utf8'))?.[1]
   try {
     await openDesk(page, `/p/h5p-arch-desk?sel=m:${MODULE}`)
     await openSidebar(page)
     const panel = page.locator('.panel')
-    const badge = panel.locator('.badge.review')
+    // ADR-0093：核对是一张卡，确认徽标撤掉了——确认状态从状态层读（同一份 review.of）
+    const status = () => page.evaluate(`window.__desk.review.of('${MODULE}').status`) as Promise<string>
     const treeRow = page.locator(`[data-region="sidebar"] [data-id="${MODULE}"]`)
-    // V15a：确认徽标在核对卡的「确认」行
     await openCheckList(page)
-    await expect(badge).toHaveText('未确认')
+    await expect.poll(status).toBe('unreviewed')
     const before = count()
     // 描述里可能已有别的待办（如合并后指纹变了的需复核），只断言本次多出一件（LY-34：待办数 = 待确认 + 待修）
     const todo0 = (await page.evaluate('window.__desk.todo.project.value.count')) as number
@@ -48,8 +49,7 @@ test('确认 → 改职责一行 → 需复核（差异只有那一行）→ 复
     // 面板里可能还有名为「确认」的模块链接（模型层「确认」子模块），按钮在确认表单里
     await panel.locator('form').getByRole('button', { name: '确认', exact: true }).click()
     await expect.poll(count).toBe(before + 1)
-    await expect(badge).toHaveText(/^已确认 \d{4}-\d{2}-\d{2}$/)
-    await expect(badge).toHaveAttribute('title', /已确认的内容与代码是否一致由代码事实判断/)
+    await expect.poll(status).toBe('reviewed')
     const hash1 = entry()
     expect(hash1).toBeTruthy()
     // 确认写入记一行拦截记录，来源 page（Z6）；并行的草图用例也往同一份拦截记录里追加，取最后一条 reviewed
@@ -66,7 +66,7 @@ test('确认 → 改职责一行 → 需复核（差异只有那一行）→ 复
 
     // 职责改一行 → 需复核，差异只有那一行
     fs.writeFileSync(LAYERS, layers0.replace(OLD_LINE, NEW_LINE))
-    await expect(badge).toHaveText('需复核')
+    await expect.poll(status).toBe('stale')
     // T9（ADR-0092）：模块树行尾挂 ⚠N（原「需复核」标签删除）
     await expect(treeRow.locator('[data-todo-count]')).toHaveText(/^⚠\d+$/)
     // LY-33：「只看有待办」与计数（全项目待办数）在侧栏「筛选 ▾」弹层里
@@ -96,10 +96,8 @@ test('确认 → 改职责一行 → 需复核（差异只有那一行）→ 复
     // 复核并确认：标记消失，记录仍是一条、hash 更新
     await panel.getByRole('button', { name: '复核并确认' }).click()
     // 切过标签后核对卡是重建的（没有人展开过），写入后全部正常时缺省收起：展开再看徽标
-    await expect(async () => {
-      await openCheckList(page)
-      await expect(badge).toHaveText(/^已确认/, { timeout: 2_000 })
-    }).toPass({ timeout: 20_000 })
+    await expect.poll(status, { timeout: 20_000 }).toBe('reviewed')
+    await openCheckList(page)
     // 待办少回那一件（胶囊、竖栏同一个数）
     await expect(page.locator('[data-todo-pill]')).toContainText(`⚠ ${todo0} 待办`)
     await expect(panel).not.toContainText('自上次确认以来的改动')

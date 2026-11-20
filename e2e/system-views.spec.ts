@@ -105,7 +105,7 @@ test('LY-10e、LY-26、LY-39（ADR-0067、ADR-0083、ADR-0092）：标签不可�
       .evaluateAll(ts => ts.map(t => t.getAttribute('data-view-tab'))),
   ).toEqual(['io', 'matrix', 'explainer', 'description', 'check'])
   await expect(views(page).locator('[data-group="0"] .sep')).toHaveCount(1)
-  await expect(views(page).locator('[data-group="0"] [data-plus]')).toHaveText(/^\+\s*▾$/)
+  await expect(views(page).locator('[data-group="0"] [data-plus]')).toHaveText(/^\s*\+\s*▾\s*$/)
   await expect(views(page).locator('[data-group="0"] [data-plus]')).toHaveAttribute('aria-label', '打开文档')
   await expect(views(page).locator('[data-group="1"]')).toHaveCount(0)
   await expect(views(page).locator('.gsplit')).toHaveCount(0)
@@ -231,19 +231,20 @@ test('T3.5 下钻与直达的适应缩放：侧栏与视图区宽度定下后才
 })
 
 test('LY-15、I1：视图里悬停模块引用，画布提示它的位置（悬停，不移动视口），离开即消失；单击引用 = 画布选中，视图跟随主语', async ({ page }) => {
-  await openDesk(page, '/p/h5p-arch-desk?level=state')
+  // 第二十七轮（ADR-0093）：模块的描述只留四块、不再列模块链接；改用关系的描述里两端的模块引用
+  await openDesk(page, '/p/h5p-arch-desk?level=state.desk.edit&sel=r:rel.ed.save-writer')
   await collapseDisplay(page)
   await waitSettled(page)
   // V19：统一悬停（Selection | null）
   const hover = () => page.evaluate('window.__desk.hover.value?.id ?? null') as Promise<string | null>
   const viewport = () => page.evaluate(`getComputedStyle(document.querySelector('.vue-flow__transformationpane')).transform`)
   await page.locator('[data-region="views"] [data-view-tab="description"] .lbl').click()
-  const ref = views(page).locator('[data-ref-module="state.desk"]').first()
+  const ref = views(page).locator('[data-ref-module="state.desk.edit.save"]').first()
   await expect(ref).toBeVisible()
   const vp0 = await viewport()
   await ref.hover()
-  await expect.poll(hover).toBe('state.desk')
-  await expect(page.locator('.vue-flow__node[data-id="state.desk"]')).toHaveClass(/\bpeek\b/)
+  await expect.poll(hover).toBe('state.desk.edit.save')
+  await expect(page.locator('.vue-flow__node[data-id="state.desk.edit.save"]')).toHaveClass(/\bpeek\b/)
   expect(await viewport()).toBe(vp0)
   // 离开引用：提示消失
   await page.locator('[data-head="views"]').hover()
@@ -251,8 +252,8 @@ test('LY-15、I1：视图里悬停模块引用，画布提示它的位置（悬�
   await expect(page.locator('.vue-flow__node.peek')).toHaveCount(0)
   // 单击 = 选中，主语条跟随
   await ref.click()
-  await expect.poll(() => query(page).get('sel')).toBe('m:state.desk')
-  await expect(page.locator('[data-testid="subject-name"]')).toHaveText('DeskState')
+  await expect.poll(() => query(page).get('sel')).toBe('m:state.desk.edit.save')
+  await expect(page.locator('[data-testid="subject-name"]')).toHaveText('草图写回同步')
 })
 
 test('LY-13、ADR-0093：描述只留四块、没有核对卡（名称只在主语条）；核对是一张卡（范围行 + 卡头件数），系统与层不再另有汇总卡', async ({ page }) => {
@@ -267,7 +268,7 @@ test('LY-13、ADR-0093：描述只留四块、没有核对卡（名称只在主�
   const check = views(page).locator('.panel[data-part="check"]')
   await expect(check.locator('[data-card="check"]')).toHaveCount(1)
   await expect(check.locator('[data-card="what"]')).toHaveCount(0)
-  await expect(check.getByTestId('check-scope')).toHaveText(/^范围：状态规则 及其子模块 · 全项目待办在侧栏 ›$/)
+  await expect(check.getByTestId('check-scope')).toHaveText(/^\s*范围：状态规则 及其子模块 · 全项目待办在侧栏 ›\s*$/)
   // 系统：范围是全项目；没有汇总卡
   await openDesk(page, '/p/h5p-arch-desk')
   await page.locator('[data-region="views"] [data-view-tab="check"] .lbl').click()

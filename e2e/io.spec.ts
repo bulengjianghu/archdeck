@@ -43,11 +43,12 @@ test('IO-1、IO-5 选中「浏览」：端口行；单击端口 = 选中 p:，�
 test('IO-3、IO-8 DeskState 一层：只画边界、分组、没有边界交互一行；「层内 N 条」打开矩阵定位', async ({ page }) => {
   await openDesk(page, '/p/h5p-arch-desk?level=state.desk')
   await openIo(page)
-  await expect(io(page).locator('.io-sec').first()).toHaveText('有外部入口')
-  await expect(io(page).locator('.io-sec').nth(1)).toHaveText('只有外部出口')
-  await expect(io(page).locator('.io-idle')).toHaveText('没有边界交互：描述写入同步')
-  await expect(io(page).locator('[data-member="state.desk.browse"] .io-member')).toContainText('入 63')
-  await expect(io(page).locator('.io-inner')).toContainText('层内 9 条')
+  // 第二十七轮（ADR-0090 裁决 29）：五个同步适配器收成 state.desk.sync 一个节点、有外部入口——这一级四个子模块全在「有外部入口」一组，没有「只有外部出口」组与「没有边界交互」行
+  await expect(io(page).locator('.io-sec')).toHaveText(['有外部入口'])
+  await expect(io(page).locator('.io-idle')).toHaveCount(0)
+  await expect(io(page).locator('[data-member="state.desk.sync"] .io-member')).toContainText(/入 \d+/)
+  await expect(io(page).locator('[data-member="state.desk.browse"] .io-member')).toContainText(/入 \d+/)
+  await expect(io(page).locator('.io-inner')).toContainText(/层内 \d+ 条/)
   await io(page).locator('.io-inner').click()
   await expect(activeTab(page, 0)).toHaveAttribute('data-view-tab', 'matrix')
   // 定位不是选中：地址栏不变

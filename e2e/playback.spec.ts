@@ -26,7 +26,7 @@ test('回放主路径：侧栏场景页选场景 → ← → 逐步 → 切事�
   await sidebar(page).locator('.scenario-list .item', { hasText: '打开场景并回放' }).click()
   await expect.poll(() => query(page).get('sc')).toBe('sc.open-and-play')
   await expect(chip(page)).toHaveClass(/\bon\b/)
-  await expect(chip(page).locator('[data-scene-name]')).toHaveText(/^▶ 打开场景并回放 · 开头$/)
+  await expect(chip(page).locator('[data-scene-name]')).toHaveText(/^\s*▶ 打开场景并回放 · 开头\s*$/)
   await expect(seg(page, 'interaction')).toHaveClass(/\bon\b/)
   await expect(activeTab(page, 0)).toHaveAttribute('data-view-tab', 'sequence')
   // 场景排布（LY-26）：上组时序图 输入输出 矩阵，下组图解 描述 核对
