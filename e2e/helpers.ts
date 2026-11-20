@@ -113,6 +113,14 @@ export async function openChangesTab(page: Page) {
 
 /** 结构图上的视图节点 */
 export const graphNode = (page: Page, id: string) => page.locator(`.vue-flow__node[data-id="${id}"]`)
+/**
+ * 点节点的名字（名字开头一点，避开名字后面的 ▣）：带 / 层节点的几何中心常落在带内的块或 ▣ 上，布局一动就点到别处。
+ * 选中、下钻带与层一律用它，不点 graphNode(...) 的中心。
+ */
+export const clickName = (page: Page, id: string, opts: { dbl?: boolean } = {}) => {
+  const name = graphNode(page, id).locator('.name').first()
+  return opts.dbl ? name.dblclick({ position: { x: 6, y: 6 } }) : name.click({ position: { x: 6, y: 6 } })
+}
 
 /**
  * 指纹门禁 governance/owned.json 的局部恢复：只把给出的路径（相对项目描述目录）恢复成快照里的指纹（快照里没有的删掉；

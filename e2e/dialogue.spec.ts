@@ -6,7 +6,7 @@ import { modelDir } from './modelRoot'
 import fs from 'node:fs'
 import path from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
-import { activeTab, graphNode, LOAD_BUDGET, openDesk, query, showView, views } from './helpers'
+import { activeTab, clickName, LOAD_BUDGET, openDesk, query, showView, views } from './helpers'
 
 const dock = views
 const dialogue = (page: Page) => dock(page).getByTestId('dialogue')
@@ -41,7 +41,7 @@ test('验收 13：点「讨论 ›」打开对话；假 agent 回带引用的问
 
   // DA-2：换选中，锚点条跟着变，转录不变
   const transcript = await dialogue(page).getByTestId('dialogue-log').innerText()
-  await graphNode(page, 'model').click()
+  await clickName(page, 'model')
   await expect.poll(() => query(page).get('sel')).toBe('m:model')
   // LY-16：选中不再自动打开理解页，对话标签留在前面（资料标签不跟随主语）
   await expect(activeTab(page, 0)).toHaveAttribute('data-doc', 'dlg')

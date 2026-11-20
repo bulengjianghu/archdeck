@@ -4,12 +4,12 @@
  */
 import { expect, test, type Page } from '@playwright/test'
 import {
+  clickName,
   activeTab,
   closeNav,
   collapseDisplay,
   docTab,
   docTabs,
-  graphNode,
   openDesk,
   openFilters,
   query,
@@ -175,7 +175,7 @@ test('LY-8：选中与单步不改排布，视图标签内容随主语变；退�
   await page.getByRole('button', { name: /下一步/ }).click()
   // 图例展开时叠在画布右上，会盖住那里的节点（L48）
   await collapseDisplay(page)
-  await graphNode(page, 'state.desk').click()
+  await clickName(page, 'state.desk')
   // 标签集合不跟随选中
   expect(await tabIds(page)).toEqual(before)
   // 退出场景：自由排布（输入输出 矩阵 │ 图解 描述 核对），时序图移出，源代码留着（LY-9a、LY-11b、LY-26）

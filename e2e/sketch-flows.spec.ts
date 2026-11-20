@@ -11,6 +11,7 @@ import path from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 import { parse } from 'yaml'
 import {
+  clickName,
   graphNode,
   LOAD_BUDGET,
   openCheckList,
@@ -392,7 +393,7 @@ test('⑨ 根草图（原 X21 移入）：双击一层按层看（不换张）�
   test.setTimeout(90_000)
   const { restore } = await sketchOn(page, 'zz-e2e-h-movein', { mount: 'root' })
   try {
-    await graphNode(page, 'state').dblclick()
+    await clickName(page, 'state', { dbl: true })
     await expect(graphNode(page, 'state.layout')).toHaveCount(1)
     await expect(page.locator('[data-testid="sketch-crumbs"] .here')).toHaveAttribute('data-crumb', 'root')
     await graphNode(page, 'state.layout').locator('.name').click({ button: 'right' })
