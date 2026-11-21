@@ -126,20 +126,35 @@ function draw(e: Extract<DialogueEntry, { role: 'agent' }>, k: number, n: number
 }
 
 const anchorLabel = (a: Anchor) => dlg.anchorText(a)
-const anchorKind = (a: Anchor) => (a.kind === 'module' ? '模块' : a.kind === 'step' ? '步骤' : '系统')
+const ANCHOR_KIND: Record<Anchor['kind'], string> = {
+  module: '模块',
+  step: '步骤',
+  system: '系统',
+  relation: '关系',
+  pair: '束',
+  scenario: '场景',
+  object: '对象',
+  none: '系统',
+}
+const anchorKind = (a: Anchor) => ANCHOR_KIND[a.kind]
 
-/** DA-2：单击锚点定位——模块在画布上选中；步骤打开场景并走到那一步 */
+/** DA-2、F4：单击锚点定位——模块、关系、束在画布上选中；步骤打开场景并走到那一步；场景打开它；系统回根层 */
 function locate(a: Anchor) {
+  const idx = desk.index.value
   if (a.kind === 'module') desk.revealModule(a.module)
   else if (a.kind === 'step') {
     if (desk.playback.value?.scenarioId !== a.scenario) desk.openScenario(a.scenario)
     desk.seek(a.frame)
-  }
+  } else if (a.kind === 'relation') desk.revealRelation(a.relation)
+  else if (a.kind === 'pair' && a.level) desk.goTo(a.level, { kind: 'pair', id: `${a.from}=>${a.to}` })
+  else if (a.kind === 'scenario') desk.openScenario(a.scenario)
+  else if (a.kind === 'system' && idx) desk.goTo(idx.rootId, null)
 }
 
 /** DA-3：引用单击定位——题解打开题解，其余在画布上选中模块 */
 function openCite(c: Citation) {
   if (c.field === 'explainer') desk.readExplainer(c.module)
+  else if (c.field === 'relation' && c.relation) desk.revealRelation(c.relation)
   else desk.revealModule(c.module)
 }
 /** DL-56：展开了原文的引用（条目 : 块 : 段 : 第几条） */
@@ -194,6 +209,13 @@ function onInput() {
 /** DL-102：主语芯片——草图里锚点由当前张兜底，不能去掉 */
 const unanchored = computed(() => !!s.value.unanchored && !inSketch.value)
 const chipRemovable = computed(() => !inSketch.value && s.value.anchor.kind !== 'none')
+/** 审核 S18、F4：芯片写锚点——锚点跟着视图区的主语（系统、层次、束、关系、场景…），发出时真的交给 AI；只有真的没有主语时写「没有选中」 */
+const chipText = computed(() => anchorLabel(s.value.anchor))
+const chipTitle = computed(() =>
+  s.value.anchor.kind === 'none'
+    ? '没有主语：这一句按整个系统问'
+    : `下一句话挂在${anchorKind(s.value.anchor)}「${chipText.value}」上，连同它的上下文交给 AI；在画布上换选中即换。单击定位`,
+)
 const placeholder = computed(() =>
   s.value.run.status === 'running'
     ? 'AI 回合中…'
@@ -312,7 +334,8 @@ const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '�
                           class="cite"
                           data-testid="cite"
                           :data-module="cv.module"
-                          :data-ref-module="cv.module"
+                          :data-ref-module="cv.relation ? undefined : cv.module"
+                          :data-ref-relation="cv.relation"
                           :title="`${cv.name} · 悬停在画布上描出，单击选中`"
                           @click="openCite(cv.cite)"
                         >
@@ -495,13 +518,8 @@ const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '�
         <div class="foot">
           <!-- DA-2、DL-102：主语芯片「关于：<主语> ✕」——下一句话挂在谁身上；单击定位，✕ 这一句不带主语 -->
           <span v-if="!unanchored" class="anchor-chip" data-testid="anchor-chip" :data-anchor-kind="s.anchor.kind">
-            <button
-              class="t"
-              :title="`下一句话挂在${anchorKind(s.anchor)}「${anchorLabel(s.anchor)}」上；在画布上换选中即换。单击定位`"
-              :disabled="s.anchor.kind === 'none'"
-              @click="locate(s.anchor)"
-            >
-              <span class="k">关于：</span>{{ anchorLabel(s.anchor) }}
+            <button class="t" :title="chipTitle" :disabled="s.anchor.kind === 'none'" @click="locate(s.anchor)">
+              <span class="k">关于：</span>{{ chipText }}
             </button>
             <button
               v-if="chipRemovable"
@@ -522,7 +540,7 @@ const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '�
             title="这一句不带主语；单击恢复"
             @click="dlg.dispatch({ type: 'setUnanchored', on: false })"
           >
-            不带主语 · 恢复「{{ anchorLabel(s.anchor) }}」
+            不带主语 · 恢复「{{ chipText }}」
           </button>
           <!-- DL-72：草图里「改 / 问」合一，没有模式；当前版本上「问 ▾」 -->
           <span v-if="!inSketch" class="modewrap">

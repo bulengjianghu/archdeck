@@ -3,6 +3,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
+  ANCHOR_KINDS,
   buildContextPack,
   digestView,
   formatNotes,
@@ -13,6 +14,7 @@ import {
   parseBlock,
   parseEventLine,
   parseNotes,
+  readCitation,
   resolveCitation,
   THREE_QUESTIONS,
   type RawFile,
@@ -209,5 +211,56 @@ describe('DL-55 回答简短（第二十三轮 R2）', () => {
       expect(text).toContain(q.text.split('\n')[0].slice(0, 15))
       expect(text).toContain('约 500 字以内')
     }
+  })
+})
+
+describe('第二十七轮审核 F4：锚点跟着主语，把主语与上下文交给 AI', () => {
+  it('系统：名字与系统根的概览', () => {
+    const pack = buildContextPack(index, { project: 't', anchor: { kind: 'system' }, mode: 'ask', text: '?' })
+    expect(pack.anchor).toMatchObject({ kind: 'system', name: '系统' })
+    expect(pack.skeleton[0]?.id).toBe(index.rootId)
+  })
+  it('关系：两端名字与这条关系的类型、说明；两端模块的骨架', () => {
+    const pack = buildContextPack(index, { project: 't', anchor: { kind: 'relation', relation: 'r1' }, mode: 'ask', text: '?' })
+    expect(pack.anchor).toMatchObject({ name: '甲 → 乙', fromName: '甲', toName: '乙', relationCount: 1 })
+    expect(pack.anchor.relations).toEqual([{ id: 'r1', from: 'p.a', to: 'p.b', type: 'commands', description: '交给决定' }])
+    expect(pack.skeleton.map(m => m.id)).toEqual(['p.a', 'p.b'])
+  })
+  it('束：两端（视图节点，带前缀也认）、成员关系与条数（同一方向，子树里的都算）', () => {
+    const pack = buildContextPack(index, { project: 't', anchor: { kind: 'pair', from: 'p', to: 'more:q', level: 's' }, mode: 'ask', text: '?' })
+    expect(pack.anchor).toMatchObject({ name: '父模块 ⇒ 别处', relationCount: 1 })
+    expect(pack.anchor.relations?.map(r => r.id)).toEqual(['r2'])
+  })
+  it('场景、其他对象：带名字；锚点种类在 ANCHOR_KINDS 里（接入层按它校验）', () => {
+    expect(buildContextPack(index, { project: 't', anchor: { kind: 'object', ref: 'file:src/a.ts' }, mode: 'ask', text: '?' }).anchor).toMatchObject({ name: 'file:src/a.ts' })
+    expect(ANCHOR_KINDS).toEqual(['module', 'step', 'system', 'relation', 'pair', 'scenario', 'object', 'none'])
+  })
+})
+
+describe('第二十七轮审核 F5：引用一条关系', () => {
+  it('协议：{relation} 收下（可不写 module 与 field）；关系 ID 不是字符串的丢掉', () => {
+    expect(readCitation({ relation: 'r1' })).toEqual({ module: '', field: 'relation', relation: 'r1' })
+    expect(readCitation({ relation: 'r1', field: 'relation', module: 'p.a' })).toEqual({ module: 'p.a', field: 'relation', relation: 'r1' })
+    expect(readCitation({ relation: 3 })).toBeNull()
+    expect(readCitation({ module: 'p', field: 'relation' })).toBeNull()
+    expect(parseBlock({ kind: 'answer', parts: [{ text: 'a', cites: [{ relation: 'r1' }, { module: 'p', field: 'summary' }] }] })).toEqual({
+      ok: true,
+      value: { kind: 'answer', parts: [{ text: 'a', cites: [{ module: '', field: 'relation', relation: 'r1' }, { module: 'p', field: 'summary' }] }] },
+    })
+  })
+  it('解析：原文是「起点 → 终点（类型）：说明」，模块取起点；关系不存在时不显示', () => {
+    expect(resolveCitation(index, { module: '', field: 'relation', relation: 'r1' })).toEqual({
+      ok: true,
+      module: 'p.a',
+      name: '甲 → 乙',
+      field: 'relation',
+      relation: 'r1',
+      text: '甲 → 乙（commands）：交给决定',
+    })
+    expect(resolveCitation(index, { module: '', field: 'relation', relation: 'nope' })).toMatchObject({ ok: false })
+  })
+  it('提示里写了关系引用的写法', () => {
+    const out = buildContextPack(index, { project: 't', anchor: { kind: 'none' }, mode: 'ask', text: '?' }).output.join('\n')
+    expect(out).toContain('{"relation":"<关系 ID>"}')
   })
 })

@@ -22,12 +22,24 @@ import type { DialogueEntry } from './state'
  * DL-13：问答卡的引用——原文由架构台从描述填；解析不了的（模块不在、字段为空）不显示（DA-12：不画划掉的「引用无效」）。
  * label 是字段的中文名：卡上折叠成一行「模块 · 字段」，点开看原文（DL-56）
  */
-export type CiteView = { ok: true; cite: Citation; module: string; name: string; label: string; text: string }
+export type CiteView = { ok: true; cite: Citation; module: string; name: string; label: string; text: string; relation?: string }
 export function citeViews(index: ModelIndex | null, list: readonly Citation[] | undefined): CiteView[] {
   if (!index) return []
   return (list ?? []).flatMap(c => {
     const r = resolveCitation(index, c)
-    return r.ok ? [{ ok: true as const, cite: c, module: r.module, name: r.name, label: CITE_FIELD_LABELS[c.field], text: r.text }] : []
+    return r.ok
+      ? [
+          {
+            ok: true as const,
+            cite: c,
+            module: r.module,
+            name: r.name,
+            label: CITE_FIELD_LABELS[c.field],
+            text: r.text,
+            ...(r.relation ? { relation: r.relation } : {}),
+          },
+        ]
+      : []
   })
 }
 

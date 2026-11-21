@@ -27,12 +27,26 @@ export const CITE_FIELDS = [
   'interfaces',
   'relations',
   'explainer',
+  /** F5（第二十七轮审核）：引用一条关系——写 {relation: 关系 ID}，原文（两端、类型、说明）由架构台填 */
+  'relation',
 ] as const
 export type CiteField = (typeof CITE_FIELDS)[number]
 
 export interface Citation {
+  /** 模块 ID；引用关系时为关系的起点（解析时由架构台补，AI 可以不写） */
   module: string
   field: CiteField
+  /** F5：引用关系时的关系 ID（field 为 relation） */
+  relation?: string
+}
+
+/** F5：一条引用的读法——`{module, field}` 引模块的字段；`{relation}`（可带 field: relation）引一条关系；其余不收 */
+export function readCitation(c: unknown): Citation | null {
+  if (!c || typeof c !== 'object') return null
+  const o = c as Record<string, unknown>
+  if (typeof o.relation === 'string' && o.relation.trim()) return { module: typeof o.module === 'string' ? o.module : '', field: 'relation', relation: o.relation.trim() }
+  if (typeof o.module === 'string' && o.field !== 'relation' && (CITE_FIELDS as readonly unknown[]).includes(o.field)) return { module: o.module, field: o.field as CiteField }
+  return null
 }
 
 /** 问答卡的一段：推断的段标「推断」（DA-3） */
@@ -204,9 +218,7 @@ export function parseBlock(raw: unknown): Parsed<AgentBlock> {
     for (const p0 of source) {
       const p: Record<string, unknown> | null = isStr(p0) ? { text: p0 } : isObj(p0) ? { ...p0, text: partText(p0) } : null
       if (!p || !isStr(p.text) || !p.text.trim()) continue
-      const cites: Citation[] = Array.isArray(p.cites)
-        ? p.cites.filter((c): c is Citation => isObj(c) && isStr(c.module) && (CITE_FIELDS as readonly unknown[]).includes(c.field)).map(c => ({ module: c.module, field: c.field }))
-        : []
+      const cites: Citation[] = Array.isArray(p.cites) ? p.cites.flatMap(c => readCitation(c) ?? []) : []
       parts.push({ text: p.text, ...(p.inferred === true ? { inferred: true } : {}), ...(cites.length ? { cites } : {}) })
     }
     if (!parts.length) return { ok: false, error: '问答卡的段都缺 text' }

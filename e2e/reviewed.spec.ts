@@ -62,8 +62,8 @@ test('确认 → 改职责一行 → 需复核（差异只有那一行）→ 复
       .findLast(e => e.tool === 'reviewed')
     expect(last).toMatchObject({ tool: 'reviewed', origin: 'page', modules: 1 })
     expect(fs.readFileSync(REVIEWED, 'utf8')).toContain('note: E2E 确认')
-    // T9：模块树行尾——确认后这个模块没有待办，写 ✓、不挂 ⚠N（审核 S8 收紧）
-    await expect(treeRow.locator('.tag.reviewed')).toHaveCount(1)
+    // T9（审核 S8 收紧）：确认后模块树行尾写 ✓；这个模块的子树没有别的待办，不挂 ⚠N（有待办时 ⚠N 另挂在 ✓ 后面）
+    await expect(treeRow.locator('.tag.reviewed')).toHaveText('✓')
     await expect(treeRow.locator('[data-todo-count]')).toHaveCount(0)
 
     // 职责改一行 → 需复核，差异只有那一行

@@ -150,6 +150,7 @@ describe('模块树的需复核标记（RV-4）', () => {
     await wrapper.find('.chk input').setValue(false)
     await flushPromises()
     expect(row('app').exists()).toBe(true)
-    if (!todo.countOf('infra.framework')) expect(row('infra.framework').find('.tag.reviewed').text()).toBe('✓')
+    // 审核 S8：已确认的始终带 ✓，有待办时另挂 ⚠N
+    expect(row('infra.framework').find('.tag.reviewed').text()).toBe('✓')
   })
 })

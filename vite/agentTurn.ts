@@ -8,6 +8,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import {
+  ANCHOR_KINDS,
   buildContextPack,
   editLock,
   isTranscriptProposal,
@@ -67,7 +68,7 @@ function validBody(b: Partial<TurnBody>): TurnBody {
   if (b.mode !== 'ask' && b.mode !== 'renarrate' && b.mode !== 'edit') throw new TurnInvalid('mode 只能是 ask / renarrate / edit')
   if (typeof b.text !== 'string') throw new TurnInvalid('缺 text')
   const a = b.anchor as Anchor | undefined
-  if (!a || !['module', 'step', 'none'].includes(a.kind)) throw new TurnInvalid('缺锚点')
+  if (!a || !(ANCHOR_KINDS as readonly string[]).includes(a.kind)) throw new TurnInvalid('缺锚点')
   if (b.mode === 'renarrate' && a.kind !== 'module') throw new TurnInvalid('重讲要锚在一个模块上')
   if ((b.images?.length ?? 0) > IMAGE_LIMIT.count) throw new TurnInvalid(`一轮至多 ${IMAGE_LIMIT.count} 张图`)
   if (b.design !== undefined && !/^[\w.-]+$/.test(b.design)) throw new TurnInvalid('设计名不合法')

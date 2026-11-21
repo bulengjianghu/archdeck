@@ -109,6 +109,13 @@ describe('DL-69 每轮带记忆', () => {
     expect((pack.output as string[]).join('\n')).toContain('不要去读 designs/<设计>/dialogue/transcript.jsonl 整份转录')
   })
 
+  it('第二十七轮审核 F4：接入层收下扩出来的锚点（系统、对象），上下文包的锚点带名字；不认识的种类拒绝', async () => {
+    const sys = await turn({ mode: 'ask', anchor: { kind: 'system' }, text: '整体？' })
+    expect(sys.pack.anchor).toMatchObject({ kind: 'system', name: 'P' })
+    const obj = await turn({ mode: 'ask', anchor: { kind: 'object', ref: 'file:src/a.ts' }, text: '这个文件？' })
+    expect(obj.pack.anchor).toMatchObject({ kind: 'object', name: 'file:src/a.ts' })
+    await expect(turn({ mode: 'ask', anchor: { kind: 'weird' }, text: '?' })).rejects.toThrow()
+  })
   it('当前版本上的对话不带记忆；形状不对的摘要丢掉', async () => {
     const { pack } = await turn({ mode: 'ask', anchor: { kind: 'none' }, text: '这个系统分几块？' })
     expect(pack.memory).toBeNull()

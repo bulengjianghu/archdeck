@@ -27,7 +27,7 @@ import {
   type AgentSettings,
   type DialogueMode,
 } from '@/model'
-import type { Selected } from '../../transition'
+import type { Subject } from '../../transition'
 import { anchorOf, anchorText } from './anchor'
 import type { AgentTransport, DialogueSketchPort } from './ports'
 import {
@@ -52,7 +52,10 @@ export * from './views'
 export interface DialogueInputs {
   project: string | undefined
   index: Readonly<Ref<ModelIndex | null>>
-  selection: Readonly<Ref<Selected | null>>
+  /** F4（第二十七轮审核）：视图区的主语（选中；没有时为当前父模块，根层为系统）——锚点跟着它 */
+  selection: Readonly<Ref<Subject | null>>
+  /** 当前层次（束的锚点带上它） */
+  level?: Readonly<Ref<string | null>>
   /** 回放中选中的步骤所在的场景与帧（锚点要两端） */
   step: Readonly<Ref<{ scenario: string; frame: { id: string; from: string; to: string; label?: string } } | null>>
   perspective: Readonly<Ref<CanvasPerspective>>
@@ -66,7 +69,7 @@ export interface DialogueInputs {
   history?: () => readonly TranscriptRecord[] | undefined
 }
 
-export function createDialogue({ project, index, selection, step, perspective, transport, design, openTab, sketch, history }: DialogueInputs) {
+export function createDialogue({ project, index, selection, level, step, perspective, transport, design, openTab, sketch, history }: DialogueInputs) {
   const session = Math.random().toString(36).slice(2, 10)
   /**
    * DL-42：图里引用的模块要填入的原文——描述里有的按图解同一口径（EX-2）；草图里才有的框只给名称；
@@ -87,7 +90,7 @@ export function createDialogue({ project, index, selection, step, perspective, t
     return out
   }
   const sheet = () => (sketch?.active() ? (sketch.mount() ?? null) : null)
-  const anchorNow = () => anchorOf(selection.value, step.value, sheet())
+  const anchorNow = () => anchorOf(selection.value, step.value, sheet(), level?.value ?? null)
   const state: ShallowRef<DialogueState> = shallowRef({
     ...EMPTY_DIALOGUE,
     session,

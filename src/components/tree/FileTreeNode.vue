@@ -62,14 +62,22 @@ const pad = (d: number) => ({ paddingLeft: `${8 + d * 14}px` })
             conflict: ctx.conflicts.has(f),
             ignored: ctx.ignored.has(f),
           }"
-          :title="ctx.unowned.has(f) ? `${f}：未归属任何模块` : ctx.conflicts.has(f) ? `${f}：归属冲突` : ctx.ignored.has(f) ? `${f}：已忽略` : f"
+          :title="
+            ctx.unowned.has(f)
+              ? `${f}：未归属任何模块`
+              : ctx.conflicts.has(f)
+                ? `${f}：归属冲突（单击选中第一个归属模块）`
+                : ctx.ignored.has(f)
+                  ? `${f}：已忽略`
+                  : f
+          "
           @click="emit('pick', f)"
           @dblclick="emit('pin', f)"
         >
           <span class="caret" />
           <span class="name">{{ base(f) }}</span>
           <span v-if="ctx.unowned.has(f)" class="tag warn">未归属</span>
-          <span v-else-if="ctx.conflicts.has(f)" class="tag warn">冲突</span>
+          <span v-else-if="ctx.conflicts.has(f)" class="tag warn">归属冲突</span>
           <span v-if="ctx.lines[f] !== undefined && long(f)" class="lines long">{{ ctx.lines[f] }}</span>
           <button class="open" data-file-open title="打开：选中这个文件（源码与文件面板）" @click.stop="emit('pin', f)">打开</button>
           <span v-if="ctx.ownerLabel(f)" class="owner" data-file-owner :title="ctx.ownerLabel(f)">{{ ctx.ownerLabel(f) }}</span>
@@ -108,7 +116,7 @@ const pad = (d: number) => ({ paddingLeft: `${8 + d * 14}px` })
         <span class="caret" />
         <span class="name">{{ f }}</span>
         <span v-if="ctx.unowned.has(f)" class="tag warn">未归属</span>
-        <span v-else-if="ctx.conflicts.has(f)" class="tag warn">冲突</span>
+        <span v-else-if="ctx.conflicts.has(f)" class="tag warn">归属冲突</span>
         <span v-if="ctx.lines[f] !== undefined && long(f)" class="lines long">{{ ctx.lines[f] }}</span>
         <button class="open" data-file-open title="打开：选中这个文件（源码与文件面板）" @click.stop="emit('pin', f)">打开</button>
         <span v-if="ctx.ownerLabel(f)" class="owner" data-file-owner :title="ctx.ownerLabel(f)">{{ ctx.ownerLabel(f) }}</span>

@@ -77,7 +77,7 @@ describe('DL-12 对话会话', () => {
     expect(r.run).toMatchObject({ mode: 'ask' })
   })
 
-  it('选中 → 锚点：模块、步骤（带两端）、其余为无', () => {
+  it('主语 → 锚点（第二十七轮审核 F4）：模块、步骤（带两端）、系统、关系、束（两端与层次）、场景、其他对象；没有主语为无', () => {
     expect(anchorOf({ kind: 'module', id: 'm' }, null)).toEqual({ kind: 'module', module: 'm' })
     expect(anchorOf({ kind: 'step', id: 'f1' }, { scenario: 'sc', frame: { id: 'f1', from: 'a', to: 'b', label: 'x' } })).toEqual({
       kind: 'step',
@@ -87,7 +87,15 @@ describe('DL-12 对话会话', () => {
       to: 'b',
       label: 'x',
     })
-    expect(anchorOf({ kind: 'relation', id: 'r' }, null)).toEqual({ kind: 'none' })
+    expect(anchorOf({ kind: 'relation', id: 'r' }, null)).toEqual({ kind: 'relation', relation: 'r' })
+    expect(anchorOf({ kind: 'system' }, null)).toEqual({ kind: 'system' })
+    expect(anchorOf({ kind: 'pair', id: 'a=>b' }, null, null, 'lv')).toEqual({ kind: 'pair', from: 'a', to: 'b', level: 'lv' })
+    expect(anchorOf({ kind: 'scenario', id: 'sc' }, null)).toEqual({ kind: 'scenario', scenario: 'sc' })
+    expect(anchorOf({ kind: 'file', id: 'src/a.ts' }, null)).toEqual({ kind: 'object', ref: 'file:src/a.ts' })
+    // 下钻后无选中：主语是当前父模块，锚点就是那个模块（S4）
+    expect(anchorOf({ kind: 'module', id: 'state.desk.browse' }, null)).toEqual({ kind: 'module', module: 'state.desk.browse' })
+    // 草图里仍由当前张兜底
+    expect(anchorOf({ kind: 'system' }, null, 'root')).toEqual({ kind: 'module', module: 'root', sheet: 'root' })
     expect(anchorOf(null, null)).toEqual({ kind: 'none' })
   })
 })

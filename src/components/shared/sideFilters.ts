@@ -70,9 +70,10 @@ export function createSideFilters(): SideFilters {
 /** 没有项目视图提供时（单测直接挂组件）用自己的 */
 export const useSideFilters = (): SideFilters => inject(SIDE_FILTERS, createSideFilters, true)
 
-/** 生效的筛选数（「筛选 · N」）：模块页不是缺省的项；场景页没选「全部」的项（本层相关、主流程也在筛）；待办页只数范围（排法不是筛选） */
+/** 生效的筛选数（「筛选 · N」）：模块页只数「只看有待办」（排序不算）；场景页没选「全部」的项（本层相关、主流程也在筛）；待办页只数范围（排法不是筛选） */
 export function activeFilterCount(page: SidePage, f: SideFilters): number {
-  if (page === 'modules') return Number(f.sort.value !== 'order') + Number(f.onlyTodo.value)
+  // 审核 S11：排序不是筛选，不计入
+  if (page === 'modules') return Number(f.onlyTodo.value)
   if (page === 'scenes') return Number(f.scope.value !== 'all') + Number(f.kinds.value !== 'all') + Number(!!f.trigger.value) + Number(!!f.module.value)
   if (page === 'todo') return Number(f.todoScope.value !== 'all')
   if (page === 'files') return Number(f.fileOnlyUnowned.value) + Number(f.fileOnlyLong.value)

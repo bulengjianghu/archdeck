@@ -460,7 +460,9 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
   const dialogue = createDialogue({
     project: options.project,
     index,
-    selection: selected,
+    // F4（第二十七轮审核）：锚点跟着视图区的主语（选中；没有时为当前父模块，根层为系统），不只跟选中
+    selection: subject,
+    level: levelId,
     step: computed(() => {
       const f = run.frame.value
       const sc = playback.value?.scenarioId

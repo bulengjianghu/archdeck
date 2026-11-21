@@ -9,5 +9,6 @@ export function useRefPeek() {
     pathOf: id => desk.index.value?.pathOf.get(id),
     visible: () => new Set(desk.view.value?.nodes.map(n => n.id) ?? []),
     setHover: id => desk.setHover(id ? { kind: 'module', id } : null),
+    setRelationHover: id => desk.setHover(id ? { kind: 'relation', id } : null),
   })
 }

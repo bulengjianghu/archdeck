@@ -67,8 +67,9 @@ const name = computed(() => (isRoot.value ? props.ctx.index.model.system.name : 
       <span v-if="ctx.levelId === id" class="tag here">当前层次</span>
       <span v-if="ctx.heatCount && !isRoot" class="heat muted">{{ ctx.heatCount(id) }}</span>
       <!-- LY-33（ADR-0092）：子树里的待办数；原「需复核」行尾标签删除（需复核是待办的一种） -->
+      <!-- 审核 S8：已确认的始终带 ✓（确认是人对描述的认可）；另有待办时在它后面挂 ⚠N -->
+      <span v-if="ctx.reviewed.has(id)" class="tag reviewed" title="架构师已确认">✓</span>
       <span v-if="!isRoot && todoN" class="todo-n" data-todo-count :title="`${todoN} 件待办（待确认 + 待修，含子模块）`">⚠{{ todoN }}</span>
-      <span v-else-if="ctx.reviewed.has(id)" class="tag reviewed" title="架构师已确认">✓</span>
     </div>
     <ul v-if="kids.length && open" role="group">
       <template v-for="k in kids" :key="k">
