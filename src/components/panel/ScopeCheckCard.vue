@@ -36,6 +36,8 @@ const todo = computed<TodoScope | null>(() => {
   return { scope: props.scope, confirm, fix, hint, count: confirm.length + fix.length }
 })
 const count = computed(() => todo.value?.count ?? 0)
+/** 待办还没算出来，或代码事实还在读：卡头与正文都写读取中（Codex S2） */
+const loading = computed(() => !todo.value || desk.facts.status.value === 'loading')
 const lines = computed(() => hintLines(todo.value?.hint ?? []))
 /** 全部通过的检查（演化不是检查，热度在提示里给排名，CD-8） */
 const okRows = computed(() => props.rows.filter(r => r.state === 'ok' && r.key !== 'evolution'))
@@ -93,15 +95,17 @@ watch(
       范围：{{ scopeName }}{{ members ? ' 的成员及其子模块' : isSystem ? ' 全项目' : ' 及其子模块' }} ·
       <button class="link" data-testid="check-to-todo" @click="side.todo()">全项目待办在侧栏 ›</button>
     </p>
-    <section class="card check-card" data-card="check" :data-count="count">
+    <section class="card check-card" data-card="check" :data-count="loading ? undefined : count">
       <h3 class="head">
-        <span v-if="count" class="warn" data-testid="check-head">⚠ {{ count }} 件要你处理</span>
+        <!-- Codex S2：数据没到（待办还没算、代码事实读取中）时卡头写「读取中」，不借用「都正常」 -->
+        <span v-if="loading" class="muted" data-testid="check-head">读取中…</span>
+        <span v-else-if="count" class="warn" data-testid="check-head">⚠ {{ count }} 件要你处理</span>
         <span v-else class="okay" data-testid="check-head">✓ 都正常</span>
         <!-- 审核 M5：提示写条数（与待办页同一个数），合成成行只用于排版 -->
         <span class="hints muted" data-testid="check-hints">{{ todo?.hint.length ?? 0 }} 条提示</span>
       </h3>
-      <p v-if="!todo" class="muted">核对数据读取中</p>
-      <template v-else>
+      <p v-if="loading" class="muted">核对数据读取中</p>
+      <template v-else-if="todo">
         <div v-if="todo.confirm.length" class="group" data-group="confirm">
           <h4>待确认 · {{ todo.confirm.length }}</h4>
           <div v-for="it in todo.confirm" :key="it.key" class="todo-row" :data-todo="it.kind">

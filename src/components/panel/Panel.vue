@@ -26,7 +26,7 @@ import PairPanel from './PairPanel.vue'
 import ContrastPlaces from './ContrastPlaces.vue'
 import ScenarioPanel from './ScenarioPanel.vue'
 import { PANEL_PART, type PanelPart } from '../shared/panelPart'
-import { panelTargetOf } from './checkRows'
+import { panelTargetOf, portCheckRowsOf } from './checkRows'
 
 /** 第二十二轮波 2 过渡：住在「描述」标签（原面板全部内容）或「核对」标签（只核对卡）；抽屉已删（LY-16） */
 const props = withDefaults(defineProps<{ part?: PanelPart }>(), { part: 'all' })
@@ -44,6 +44,21 @@ const dropped = computed(() => {
   return '选中的对象'
 })
 const target = computed(() => panelTargetOf(desk))
+/**
+ * Codex S1（ADR-0093）：「核对」只讲当前主语——没有核对卡的主语（束、参与者、没有实现者的端口）不留空白页，
+ * 写一句「这类主语没有核对」并给去处（描述标签里有它的成员或关系）
+ */
+const NO_CHECK: Partial<Record<NonNullable<ReturnType<typeof panelTargetOf>>['kind'], { what: string; go: string }>> = {
+  pair: { what: '选中的是一束（两个节点之间的全部线）', go: '看这束的成员' },
+  actor: { what: '选中的是参与者', go: '看它的入口关系' },
+  port: { what: '这个端口还没有实现者', go: '看端口的定义与使用者' },
+}
+const noCheck = computed(() => {
+  const t = target.value
+  if (props.part !== 'check' || !t || desk.edit.active.value || desk.droppedSelection.value) return null
+  if (t.kind === 'port' && portCheckRowsOf(desk, t.id).length) return null
+  return NO_CHECK[t.kind] ?? null
+})
 </script>
 
 <template>
@@ -53,6 +68,11 @@ const target = computed(() => panelTargetOf(desk))
     <p v-if="dropped && !desk.edit.active.value" class="dropped" role="note">切到主张态后原选中（{{ dropped }}）没有对应的交互边，已取消选中</p>
     <!-- V24（ADR-0087）：对照态的「核对」先列本层的处（原型 2 号⑦、12 号⑧），与页头、画布、矩阵同一份结果 -->
     <ContrastPlaces v-if="part === 'check' && desk.lens.value === 'contrast' && !desk.playing.value && !desk.edit.active.value" />
+    <p v-if="noCheck" class="run-note no-check" role="note" data-testid="no-check">
+      {{ noCheck.what }}，这类主语没有核对。<button class="link" data-testid="no-check-go" @click="desk.workspace.showView('description')">
+        {{ noCheck.go }} › 描述
+      </button>
+    </p>
     <template v-if="dropped && !desk.edit.active.value" />
     <template v-else-if="target">
       <!-- 回放中的步骤 / 场景面板（V6；第二十二轮波 4 起不再是运行视角特化：同一个分派） -->
