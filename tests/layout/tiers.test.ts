@@ -30,7 +30,6 @@ const TIERS: LayoutTiers = {
   count: 3,
   groups: [{ id: 1, nodes: ['p.d', 'p.e'] }],
   isolated: ['p.g', 'p.h'],
-  banded: true,
 }
 
 describe('L28、L55 依赖深度分行', () => {
@@ -61,14 +60,11 @@ describe('L28、L55 依赖深度分行', () => {
   })
 })
 
-describe('L29 层带与环组框', () => {
-  it('banded 时每层一条横跨父模块框的带、相邻不重叠；环组框包住成员', async () => {
+describe('Y4 环组框（第二十七轮 L66：依赖深度不画带，审核 S5 删去层带与层号）', () => {
+  it('不画层带：只有环组框，包住成员、不压别的节点', async () => {
     const pv = await layoutView(view, {}, TIERS)
     const t = pv.tiers!
-    expect(t.bands.map(x => x.tier)).toEqual([0, 1, 2])
-    for (let i = 1; i < t.bands.length; i++) expect(t.bands[i - 1].box.y + t.bands[i - 1].box.h).toBeLessThanOrEqual(t.bands[i].box.y + 0.001)
-    expect(new Set(t.bands.map(x => x.box.w)).size).toBe(1)
-    // 画出的环组框不压住别的节点
+    expect(Object.keys(t)).toEqual(['groups'])
     for (const g of t.groups)
       for (const [id, n] of pv.nodes)
         if (!['p.d', 'p.e'].includes(id))
@@ -80,22 +76,21 @@ describe('L29 层带与环组框', () => {
       ['d', { x: 0, y: 0, w: 10, h: 10 }],
       ['e', { x: 30, y: 40, w: 10, h: 10 }],
     ])
-    const g = tierGeometry(nodes, { tier: { d: 0, e: 0 }, count: 1, groups: [{ id: 3, nodes: ['d', 'e'] }], isolated: [], banded: false }, undefined, 28)
+    const g = tierGeometry(nodes, { tier: { d: 0, e: 0 }, count: 1, groups: [{ id: 3, nodes: ['d', 'e'] }], isolated: [] })
     expect(g.groups).toEqual([{ id: 3, box: { x: -10, y: -10, w: 60, h: 70 } }])
   })
 
-  it('不 banded 时不画层带；组框压住别的节点时不画', () => {
+  it('组框压住别的节点时不画', () => {
     const nodes = new Map([
       ['a', { x: 0, y: 0, w: 10, h: 10 }],
       ['b', { x: 40, y: 0, w: 10, h: 10 }],
       ['c', { x: 20, y: 0, w: 10, h: 10 }],
     ])
-    const g = tierGeometry(nodes, { tier: { a: 0, b: 0, c: 0 }, count: 1, groups: [{ id: 2, nodes: ['a', 'b'] }], isolated: [], banded: false }, undefined, 28)
-    expect(g.bands).toEqual([])
+    const g = tierGeometry(nodes, { tier: { a: 0, b: 0, c: 0 }, count: 1, groups: [{ id: 2, nodes: ['a', 'b'] }], isolated: [] })
     expect(g.groups).toEqual([])
   })
 
-  it('画布：结构 / 交互视角出层带节点（第 1 层写入口、最下写被依赖），运行视角不出', async () => {
+  it('画布：没有层带节点（不写「深度 N」「入口」「被依赖」）；环组框节点不接指针，运行视角不出', async () => {
     const positioned = await layoutView(view, {}, TIERS)
     const input: CanvasInput = {
       positioned,
@@ -113,30 +108,14 @@ describe('L29 层带与环组框', () => {
       branchPointId: null,
     }
     const tiers = canvasScene(input).nodes.filter(n => n.type === 'tier')
-    expect(tiers.filter(n => n.data.tierBand?.kind === 'band').map(n => n.data.tierBand?.label)).toEqual(['深度 1 · 入口', '深度 2', '深度 3 · 被依赖'])
+    expect(tiers.every(n => n.data.tierBand?.kind === 'group')).toBe(true)
+    expect(tiers.some(n => /深度|入口|被依赖/.test(n.data.name))).toBe(false)
     expect(tiers.every(n => n.zIndex < 0 && !n.selectable && n.style.pointerEvents === 'none')).toBe(true)
-    // 运行视角（有舞台）不画
     expect(
       canvasScene({
         ...input,
         stage: { active: new Set(), walked: new Map(), current: null, temps: [], previews: [], hiddenCurrent: false } as never,
       }).nodes.some(n => n.type === 'tier'),
     ).toBe(false)
-  })
-})
-
-describe('L30：层号文字避开节点与线', () => {
-  const geom = { bands: [{ tier: 0, box: { x: 0, y: 0, w: 400, h: 100 } }], groups: [] }
-  it('左端被线穿过时沿上沿往右挪到第一处空位；没有障碍时留在左端', async () => {
-    const { placeTierLabels, tierTextBoxes } = await import('../../src/layout/layout')
-    expect(placeTierLabels(geom, new Map(), []).bands[0].labelX ?? 10).toBe(10)
-    const line = [
-      { x: 30, y: -50 },
-      { x: 30, y: 80 },
-    ]
-    const moved = placeTierLabels(geom, new Map(), [line])
-    expect(moved.bands[0].labelX).toBeGreaterThan(30)
-    const [box] = tierTextBoxes(moved)
-    expect(box.x).toBeGreaterThan(30)
   })
 })

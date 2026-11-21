@@ -59,10 +59,13 @@ export const bundleFocusable = (view: LevelView, id: string): boolean =>
   view.mode === 'layered' && view.nodes.some(n => n.id === id && (n.role === 'core' || n.role === 'shared'))
 
 /**
- * 选中一束（b:<a>=><b>）时，它的聚焦端：两端里是带内模块 / 共用件的那一端（两端都是时取 from）；都不是为 null
+ * 选中一束（b:<a>=><b>）时，它的聚焦端：prefer（选中这一束之前聚焦的模块）是一端就用它；否则两端里是带内模块 / 共用件的那一端
+ * （两端都是时取 from——只在刷新还原、没有上一次聚焦时出现）；都不是为 null
  */
-export function bundleFocusOfPair(view: LevelView, pair: string): string | null {
+export function bundleFocusOfPair(view: LevelView, pair: string, prefer?: string | null): string | null {
   const [a, b] = pair.split('=>')
+  // 审核 M3：两端都能聚焦时（进来的单根线、同层线），沿用选中这一束之前聚焦的那一端，不跳到对端
+  if (prefer && (prefer === a || prefer === b) && bundleFocusable(view, prefer)) return prefer
   if (bundleFocusable(view, a)) return a
   if (bundleFocusable(view, b)) return b
   return null
@@ -189,7 +192,8 @@ export function selectionBundles(
   // 对照态：关系 → 它所在的线的对照（视图边优先，同 levelContrast 的口径）
   const contrastOfRel = new Map<string, EdgeContrast>()
   if (lens === 'contrast' && opts.contrast)
-    for (const e of [...view.edges, ...(view.coreEdges ?? []), ...(view.shelfEdges ?? [])]) {
+    // 审核 M2：先取模块对模块的线（核心跨层边、共用件的边），带对带的视图边最后——带对带边合了整条带的关系，别的模块的违规不能挂到本束上
+    for (const e of [...(view.coreEdges ?? []), ...(view.shelfEdges ?? []), ...view.edges]) {
       const c = opts.contrast.edges.get(e.id)
       if (c) for (const id of e.relationIds) if (!contrastOfRel.has(id)) contrastOfRel.set(id, c)
     }

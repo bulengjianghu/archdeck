@@ -3,7 +3,6 @@
  * 结构视角按聚焦变淡，回放按舞台显示（V5、V8、V9）；回放态与文件高亮（G14）写进类名。
  */
 import {
-  foldSpanText,
   mayDependOnOf,
   moduleName,
   stratumByKey,
@@ -258,7 +257,6 @@ function moduleNode(ctx: SceneContext, idx: ModelIndex, n: ViewNode, box: Box): 
           hiddenCount: n.hiddenCount ?? 0,
           expanded: n.expanded ?? 0,
           graphFold: true,
-          ...(ctx.pv.tiers?.fold?.node === n.id && !n.expanded ? { foldTiers: foldSpanText(ctx.pv.tiers.fold) } : {}),
         },
         OVER_EDGES.more,
       ),

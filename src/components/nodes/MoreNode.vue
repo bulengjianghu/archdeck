@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** O8「+N」占位；L39②、L40②：按依赖分层时写成员的层号跨度，跨 ≥ 3 层提示「该标核心或该拆」 */
+/** O8「+N」占位（第二十七轮 L66：依赖深度不再写在占位块上，审核 S5） */
 import BundleCount from './BundleCount.vue'
 import type { NodeData } from './types'
 
@@ -18,14 +18,6 @@ defineProps<{ data: NodeData }>()
     >
     <template v-else
       ><span class="n">+{{ data.hiddenCount }} 个</span><span class="sub">其他模块</span></template
-    >
-    <span v-if="data.foldTiers" class="fold-tiers" data-testid="fold-tiers">折叠 {{ data.hiddenCount }} · {{ data.foldTiers.tiers }}</span>
-    <span
-      v-if="data.foldTiers?.warn"
-      class="fold-warn"
-      data-testid="fold-warn"
-      title="折叠的普通模块分布在多层：多半有该标核心的（role: core），或这一层该拆（L40②）"
-      >{{ data.foldTiers.warn }}</span
     >
   </div>
 </template>
@@ -56,16 +48,6 @@ defineProps<{ data: NodeData }>()
 .sub {
   font-size: 9px;
   color: var(--text-3);
-}
-
-.fold-tiers {
-  font-size: 9px;
-  color: var(--text-3);
-}
-
-.fold-warn {
-  font-size: 9px;
-  color: var(--warning);
 }
 
 .more.expanded {

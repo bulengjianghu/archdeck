@@ -102,8 +102,6 @@ export interface NodeData {
   shelfAt?: number
   /** O8：普通层次的「+N」占位（双击无动作；分层总览的占位双击下钻到层） */
   graphFold?: boolean
-  /** L39②、L40②：按依赖分层时「+N」成员的层号跨度（「第 X–Y 层」）与跨 ≥ 3 层的提示 */
-  foldTiers?: { tiers: string; warn: string | null }
   /** 裁决 31、V21（ADR-0087）：对照态「内 N」——这个子模块子树内部的差异条数（无承载、缺段、未解释、新违规），点它下钻 */
   innerDiff?: number
   /** J5：热度角标（右下角三档色块）：档位、种类、热度值与次数 */
@@ -336,6 +334,8 @@ export interface CanvasInput {
   carrier?: Carrier | null
   /** V17（ADR-0083）：三态；缺省主张。回放中仍按交互画（舞台），对照 / 事实态只多当前步的承载链（裁决 26） */
   lens?: 'claim' | 'contrast' | 'fact'
+  /** 审核 M3（ADR-0091）：选中一束（b:）之前聚焦的模块（画布记着上一次选中的模块）；两端都能聚焦时以它为聚焦端。没有为 null */
+  bundleFocus?: string | null
   /** V20–V22（ADR-0087）：对照态的对照结果（facts.contrast，四处同源）、它用的治理报告与弱承载细分开关；画布场景在（带到带合束后的）视图上算线集合；其余态为 null */
   contrast?: { result: LevelContrast; report: Pick<GovernanceReport, 'violations' | 'moduleDeps'>; weak: WeakDetail } | null
   /**

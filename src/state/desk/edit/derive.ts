@@ -107,7 +107,7 @@ export function editContext(s: EditSession, loaded: ModelIndex, baseline: ModelI
  */
 export function sketchTiers(current: ModelIndex | null, report: Pick<GovernanceReport, 'moduleDeps'> | null, view: LevelView): LayoutTiers | null {
   if (view.mode === 'layered' || !current || !report) return null
-  const EMPTY: LayoutTiers = { tier: {}, count: 0, groups: [], isolated: [], banded: false }
+  const EMPTY: LayoutTiers = { tier: {}, count: 0, groups: [], isolated: [] }
   if (!current.modules.has(view.parentId) && view.parentId !== current.rootId) return EMPTY
   // 当前版本里有的视图节点：模块本身在当前版本里，或是「+N」占位（层号取成员里最上的一层，levelTiers 自己算）
   const known = (id: string) => current.modules.has(view.nodes.find(n => n.id === id)?.moduleId ?? id) || id === view.fold?.id
@@ -116,8 +116,7 @@ export function sketchTiers(current: ModelIndex | null, report: Pick<GovernanceR
   if (!t) return EMPTY
   const tier = Object.fromEntries(Object.entries(t.tier).filter(([id]) => known(id)))
   const groups = t.groups.map(g => ({ ...g, nodes: g.nodes.filter(known) })).filter(g => g.nodes.length)
-  // L66（ADR-0091）：依赖深度不画带，草图与浏览同样 banded: false（L29 层带作废）
-  return { ...t, tier, groups, isolated: t.isolated.filter(known), banded: false }
+  return { ...t, tier, groups, isolated: t.isolated.filter(known) }
 }
 
 /** 一种对比的结果：全设计计数与本张 */

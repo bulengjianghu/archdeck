@@ -375,7 +375,12 @@ export function interactionEdges(ctx: SceneContext): (CanvasEdge | null)[] {
   const { pv } = ctx
   if (ctx.structure) return []
   // 第二十六轮（ADR-0086）：把手角标「M 把手」与悬停分组、按接收方表面散开到元素撤掉，线上只留 ×N（裁决 8①、7）
-  const list: (CanvasEdge | null)[] = shownEdges(ctx).map(e => makeEdge(ctx, e, ctx.routes.get(e.id) ?? edgeRoute(pv, e), false, mixedOf(ctx, e)))
+  // 审核 S1（ADR-0091）：收束时聚焦节点所在带的带对带淡线不画（原型 6b 只剩收束的线；这几根与束同向，淡着也和束叠在一起）
+  const focusBands = new Set(ctx.bundles ? [...ctx.bundles.of.values()].flatMap(b => pv.view.nodes.find(n => n.id === b.focus)?.layerId ?? []) : [])
+  const bandEdge = (e: ViewEdge) => focusBands.has(e.from) || focusBands.has(e.to)
+  const list: (CanvasEdge | null)[] = shownEdges(ctx)
+    .filter(e => !(ctx.layered && focusBands.size && bandEdge(e)))
+    .map(e => makeEdge(ctx, e, ctx.routes.get(e.id) ?? edgeRoute(pv, e), false, mixedOf(ctx, e)))
   // V21⑬：聚焦核心模块时的一跳——核心跨层边与到框外芯片的线走正交线（hopRoutes），走不出来的退回布局给的曲线
   if (ctx.layered) list.push(...ctx.visibleCoreEdges.map(e => makeEdge(ctx, e, ctx.hopRoutes.get(e.id) ?? pv.coreEdges.get(e.id), true, mixedOf(ctx, e))))
   list.push(

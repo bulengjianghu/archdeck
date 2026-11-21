@@ -1,6 +1,6 @@
 /**
  * 「两边一致」（1-1 验收、主线完成标志 1；第五节「新增 · H」，ADR-0089）：同一份冻结描述，
- *   浏览：projectLevel(当前版本) + layoutView(…, 浏览的行 toLayoutTiers(levelTiers(当前版本)))
+ *   浏览：projectLevel(当前版本) + layoutView(…, 浏览的行 layoutTiersOf(当前版本)，同 facts.layoutTiers）
  *   草图：刚复制出的设计 projectLevel(设计索引) + layoutView(…, sketchTiers(当前版本, 代码事实, 设计视图))
  * 节点坐标、行、聚合边、芯片、预算计数、未画条数逐项相等。
  * 「刚复制出的设计」照服务端建设计（createDesign）与草图作为版本（DV-10）的口径：载荷 = 当前版本的 system.yaml + intent/**，
@@ -27,7 +27,7 @@ import {
   type ModelIndex,
   type RawFile,
 } from '../../src/model'
-import { toLayoutTiers } from '../../src/state/desk/browse/layoutLinks'
+import { layoutTiersOf } from '../../src/state/desk/browse/layoutLinks'
 import { designIndex, sketchTiers } from '../../src/state/desk/edit/derive'
 import { canvasIndex } from '../../src/model'
 import { begin } from '../../src/state/transition/session'
@@ -103,9 +103,9 @@ const ASPECTS = {
   budget: (s: Side) => claimBudget(s.idx, s.view),
   /** 未画（L61） */
   undrawn: (s: Side) => (s.view.undrawn ?? []).map(u => [u.from, u.to, [...u.relationIds].sort().join(',')]),
-  /** 父模块框与层带的几何 */
+  /** 父模块框与环组框的几何 */
   frames: (s: Side) =>
-    [s.positioned.parentFrame, s.positioned.frame, s.positioned.shelf, s.positioned.tiers?.bands.map(b => [b.tier, b.box])].map(x => JSON.stringify(x ?? null)),
+    [s.positioned.parentFrame, s.positioned.frame, s.positioned.shelf, s.positioned.tiers?.groups.map(g => [g.id, g.box])].map(x => JSON.stringify(x ?? null)),
 } as const
 type Aspect = keyof typeof ASPECTS
 
@@ -168,7 +168,8 @@ beforeAll(async () => {
     const cur = p.index
     const parent = l.project === 'h5player' ? depthLevel(p) : l.parent(cur)
     const mount = l.project === 'h5player' ? parent : l.mount(cur)
-    const browse = await side(cur, parent, v => toLayoutTiers(p.report ? levelTiers(cur, v, p.report) : null))
+    // 审核 S6：浏览侧走产品的路径（facts.layoutTiers = layoutTiersOf → levelPositions）
+    const browse = await side(cur, parent, v => layoutTiersOf(cur, v, p.report ?? null))
     for (const mode of MODES) {
       try {
         const design = freshDesign(l.project, cur, mount, mode)
@@ -241,9 +242,7 @@ describe('sketchTiers（C1「草图的行」，Q3）', () => {
     const rows = rowsFor(view, t)
     expect(rows.at(-1)).toMatchObject({ kind: 'unstratified', label: '未归层', draggable: false })
     expect(rows.at(-1)!.members).toContain(`${mount}.brand-new`)
-    const browse = rowsFor(projectLevel(cur, mount), toLayoutTiers(levelTiers(cur, projectLevel(cur, mount), p.report!)))
-    // 议 9：层带底色沿用当前版本同一层的判定
-    expect(t.banded).toBe(toLayoutTiers(levelTiers(cur, projectLevel(cur, mount), p.report!))!.banded)
+    const browse = rowsFor(projectLevel(cur, mount), layoutTiersOf(cur, projectLevel(cur, mount), p.report!))
     expect(rows.slice(0, browse.length).map(x => [x.id, x.members.filter(m => m !== `${mount}.brand-new`)])).toEqual(browse.map(x => [x.id, x.members]))
   })
 
@@ -257,7 +256,7 @@ describe('sketchTiers（C1「草图的行」，Q3）', () => {
     expect(sketchTiers(cur, null, plain)).toBeNull()
     const orphan = { ...plain, parentId: 'no.such.parent' }
     const t = sketchTiers(cur, p.report, orphan)!
-    expect(t).toEqual({ tier: {}, count: 0, groups: [], isolated: [], banded: false })
+    expect(t).toEqual({ tier: {}, count: 0, groups: [], isolated: [] })
     expect(rowsFor(orphan, t).map(r => r.kind)).toEqual(['unstratified'])
   })
 })

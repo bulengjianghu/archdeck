@@ -90,7 +90,7 @@ describe('布局同步', () => {
       tiers,
       {},
     )
-    tiers.value = { tier: { x: 0 }, count: 1, groups: [], isolated: [], banded: false }
+    tiers.value = { tier: { x: 0 }, count: 1, groups: [], isolated: [] }
     await nextTick()
     await tick()
     expect(calls).toEqual([tiers.value])
