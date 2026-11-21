@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN">
   <head>
-    <meta name="arch-basis" content="v1 55ca3e786c4cd54a access#abstraction=b6367c8d access#children=c8c44897 access#excludes=12f77b73 access#includes=e2596ace access#invariants=33b1191a access#responsibility=086afb52 access#strata=70673944 access#summary=b4c2ffbf access.agent#invariants=0190633f access.agent#summary=67c62664 access.lint#summary=cd7a209c access.model-source#invariants=16797a02 access.model-source#summary=9c7ec10e rel:rel.ad.lint-reader=0bfba49d rel:rel.ad.source-reader=6fa75d17 rel:rel.dl.process-design=26f34387 rel:rel.dl.process-writer=33d24e33 rel:rel.dl.source-process=34bd3665 rel:rel.dl.source-service=5b5ead89 rel:rel.ed.source-sketch=e8d56d67 rel:rel.gv.agent-append=828f3831 rel:rel.gv.agent-deps=e481ce2d rel:rel.gv.agent-history=1e5d7dd9 rel:rel.gv.agent-reader=20e183b6 rel:rel.gv.agent-source=45baab53 rel:rel.gv.agent-store=708c2adc rel:rel.gv.classify-cmd-facts=1499f23d rel:rel.gv.lint-deps=ca11e4a5 rel:rel.gv.lint-store=9c85ffd6 rel:rel.gv.source-deps=9a4d0e8c rel:rel.gv.source-history=796a219e rel:rel.gv.source-store=f3f13fc2 rel:rel.gv.source-writer=23d68098 rel:rel.p7.lint-source=74a1bc59 rel:rel.p7.plugin-source=74c46fd5 rel:rel.v4.lint-early=7903c4a3">
+    <meta name="arch-basis" content="v1 fa64f9bc7e93a651 access#abstraction=b6367c8d access#children=c8c44897 access#excludes=12f77b73 access#includes=e2596ace access#invariants=33b1191a access#responsibility=086afb52 access#strata=0349df17 access#summary=b4c2ffbf access.agent#invariants=0190633f access.agent#summary=67c62664 access.lint#summary=cd7a209c access.model-source#invariants=16797a02 access.model-source#summary=9c7ec10e rel:rel.ad.lint-reader=0bfba49d rel:rel.ad.source-reader=6fa75d17 rel:rel.dl.process-design=26f34387 rel:rel.dl.process-writer=33d24e33 rel:rel.dl.source-process=34bd3665 rel:rel.dl.source-service=5b5ead89 rel:rel.ed.source-sketch=e8d56d67 rel:rel.gv.agent-append=828f3831 rel:rel.gv.agent-deps=e481ce2d rel:rel.gv.agent-history=1e5d7dd9 rel:rel.gv.agent-reader=20e183b6 rel:rel.gv.agent-source=45baab53 rel:rel.gv.agent-store=708c2adc rel:rel.gv.classify-cmd-facts=1499f23d rel:rel.gv.lint-deps=ca11e4a5 rel:rel.gv.lint-store=9c85ffd6 rel:rel.gv.source-deps=9a4d0e8c rel:rel.gv.source-history=796a219e rel:rel.gv.source-store=f3f13fc2 rel:rel.gv.source-writer=23d68098 rel:rel.p7.lint-source=74a1bc59 rel:rel.p7.plugin-source=74c46fd5 rel:rel.v4.lint-early=7903c4a3">
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>接入层 · 搬运工</title>
@@ -28,14 +28,14 @@ svg [data-arch]:hover rect,svg [data-arch]:focus-visible rect{stroke-width:2.6}
 
     <h2>入口在上，存取件在下</h2>
     <figure>
-      <svg viewBox="0 0 480 262" role="img" aria-label="接入层两层：ModelSource 插件、命令行校验、agent 接口三个入口并列在上；存取件在下，负责描述、源码、依赖、治理文件与历史的读写；agent 接口不依赖 ModelSource 插件">
+      <svg viewBox="0 0 480 262" role="img" aria-label="接入层两层：ModelSource 插件、命令行校验、agent 接口三个入口并列在上；存取件在下，负责描述、源码、依赖、治理文件与历史的读写；三个入口并列、彼此不许依赖，开发服务器挂 MCP 那一条登记为例外">
         <defs><marker id="a1P" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--accent)"/></marker><marker id="a1S" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--warn)"/></marker><marker id="a1A" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--ok)"/></marker><marker id="a1M" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--hot)"/></marker><marker id="a1g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--text-2)"/></marker><marker id="a1l" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--line)"/></marker></defs>
         <text x="240" y="14" font-size="11" text-anchor="middle" class="muted">谁在问：页面 · 门禁 · AI</text>
         <g data-arch="access.model-source"><rect x="6" y="24" width="148" height="50" rx="8" fill="var(--ok-soft)" stroke="var(--ok)"/><text x="80" y="45" font-size="12.5" text-anchor="middle">ModelSource 插件</text><text x="80" y="62" font-size="10.5" text-anchor="middle" class="muted">HTTP 端点</text></g>
         <g data-arch="access.lint"><rect x="166" y="24" width="148" height="50" rx="8" fill="var(--ok-soft)" stroke="var(--ok)"/><text x="240" y="45" font-size="12.5" text-anchor="middle">命令行校验</text><text x="240" y="62" font-size="10.5" text-anchor="middle" class="muted">门禁</text></g>
         <g data-arch="access.agent"><rect x="326" y="24" width="148" height="50" rx="8" fill="var(--ok-soft)" stroke="var(--ok)"/><text x="400" y="45" font-size="12.5" text-anchor="middle">agent 接口</text><text x="400" y="62" font-size="10.5" text-anchor="middle" class="muted">命令行 · MCP</text></g>
         <path d="M120,74 C150,104 350,104 380,76" stroke="var(--text-2)" stroke-width="1.3" fill="none" stroke-dasharray="5 4" marker-end="url(#a1g)"/>
-        <text x="270" y="112" font-size="9.5" text-anchor="middle" class="muted">把 MCP 挂在开发服务器上，只此一个方向</text>
+        <text x="270" y="112" font-size="9.5" text-anchor="middle" class="muted">把 MCP 挂在开发服务器上：登记的例外</text>
         <path d="M80,74 L80,136" stroke="var(--ok)" stroke-width="1.6" fill="none" marker-end="url(#a1A)"/>
         <path d="M240,74 L240,96" stroke="var(--ok)" stroke-width="1.6" fill="none"/><path d="M240,118 L240,136" stroke="var(--ok)" stroke-width="1.6" fill="none" marker-end="url(#a1A)"/>
         <path d="M400,74 L400,136" stroke="var(--ok)" stroke-width="1.6" fill="none" marker-end="url(#a1A)"/>
@@ -43,7 +43,7 @@ svg [data-arch]:hover rect,svg [data-arch]:focus-visible rect{stroke-width:2.6}
         <path d="M240,196 L240,214" stroke="var(--ok)" stroke-width="1.6" fill="none" marker-start="url(#a1A)" marker-end="url(#a1A)"/>
         <rect x="6" y="216" width="468" height="36" rx="8" fill="var(--soft)" stroke="var(--line)"/><text x="240" y="238" font-size="11.5" text-anchor="middle">磁盘与 git：描述 YAML · 被描述项目的源码 · 治理基线 · 历史</text>
       </svg>
-      <figcaption>同一份能力，三种入口：入口只管协议、自己不碰磁盘，碰磁盘的都收在更稳定、被三者共用的存取件里，所以它在下面一层。三个入口并列、谁也不靠谁，唯一的例外是开发服务器顺手挂上 MCP，反方向由次序规则守住，免得 agent 接口离了开发服务器就跑不起来。每类磁盘对象怎么读写，留给存取件自己讲。</figcaption>
+      <figcaption>同一份能力，三种入口：入口只管协议、自己不碰磁盘，碰磁盘的都收在更稳定、被三者共用的存取件里，所以它在下面一层。三个入口并列、谁也不靠谁——并列的层彼此不许依赖。唯一的例外是开发服务器顺手挂上 MCP（ModelSource 插件引 agent 接口的服务），这一条登记在架构规则的例外里、写明理由，门禁照常拦住其余任何入口之间的依赖。每类磁盘对象怎么读写，留给存取件自己讲。</figcaption>
     </figure>
 
     <h2>只搬运，不解释</h2>
