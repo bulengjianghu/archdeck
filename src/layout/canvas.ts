@@ -84,6 +84,9 @@ export {
   type WeakDetail,
 } from './canvas/contrast'
 export { EDGE_HOVER_Z, landsOn, withEdgeHover } from './canvas/hover'
+// 审核 F2：束面板与画布同一份成员（DeskState 经入口取）
+export { bundleRelations } from './canvas/bundles'
+export { bundleDepKeys } from './canvas/structure'
 export {
   EDGE_TAGS,
   MAX_TAGS,

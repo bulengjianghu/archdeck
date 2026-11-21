@@ -37,6 +37,8 @@ test('O6：单击带内 +N 临时展开非核心模块，层次与地址不变�
   await expect(page.locator('.vue-flow__node-more .more.expanded')).toHaveCount(1)
   // 审核 S4③（O6、O7 修订）：展开后带内按可见画布宽度换排、那条带平移进视口——「收起」在画布可见区里，照常单击（不再派发事件绕开）
   const collapse = page.locator('.vue-flow__node-more:has(.more.expanded)')
+  // 审核 F7（Codex 85）：先断言在视口里，再在画布可见区内（不在视图区底下），正常单击
+  await expect(collapse).toBeInViewport()
   const canvas = (await page.locator('.canvas').boundingBox())!
   await expect
     .poll(async () => {
@@ -56,6 +58,7 @@ test('O6、O7 修订（验收 75 第四节第 2 条）：1440×900、三栏全�
   await page.locator('.vue-flow__node[data-id="more:infra"]').click()
   const collapse = page.locator('.vue-flow__node[data-id="more:infra"]:has(.more.expanded)')
   await expect(collapse).toBeVisible()
+  await expect(collapse).toBeInViewport()
   const canvas = (await page.locator('.canvas').boundingBox())!
   await expect
     .poll(async () => {

@@ -72,10 +72,11 @@ export function bundleFocusOfPair(view: LevelView, pair: string, prefer?: string
 }
 
 /** 关系端点（模块或参与者 ID）→ 本层的视图节点，以及它在带内落到的「模块」（k 的计数单位） */
-function resolver(index: ModelIndex, view: LevelView, placed: ReadonlyMap<string, unknown>) {
+function resolver(index: ModelIndex, view: LevelView) {
   const present = new Map(view.nodes.map(n => [n.id, n]))
-  // 「+N」占位不是视图节点，只在布局里（moreChipId）
-  const more = (band: string) => (placed.has(`more:${band}`) ? `more:${band}` : band)
+  // 「+N」占位不是视图节点：带有折叠（或临时展开出「收起」）时布局才放它（layered.ts hasChip、moreChipId）——按视图判断，不依赖坐标（审核 F2：面板与画布同一个函数）
+  const chips = new Set((view.bands ?? []).filter(b => b.hiddenCount > 0 || !!b.expanded).map(b => `more:${b.layerId}`))
+  const more = (band: string) => (chips.has(`more:${band}`) ? `more:${band}` : band)
   const parentPath = index.pathOf.get(view.parentId)
   const depth = (parentPath?.length ?? 1) - 1
   const bandIds = new Set((view.bands ?? []).map(b => b.layerId))
@@ -154,7 +155,7 @@ export function worstLook(w: BundleWorst): { look: 'quiet' | 'hollow' | 'gap' | 
  */
 export function selectionBundles(
   index: ModelIndex,
-  pv: PositionedView,
+  pv: Pick<PositionedView, 'view'>,
   focus: string,
   lens: 'claim' | 'contrast' | 'fact',
   opts: { selected?: string | null; contrast?: ContrastLines | null } = {},
@@ -164,7 +165,7 @@ export function selectionBundles(
   const focusNode = view.nodes.find(n => n.id === focus)!
   const fm = focusNode.moduleId
   const inside = (m: string) => m === fm || !!index.pathOf.get(m)?.includes(fm)
-  const resolve = resolver(index, view, pv.nodes)
+  const resolve = resolver(index, view)
   const focusBand = bandOfNode(view, focus)
   // 关系范围：本层投影画得到的关系（视图边、核心跨层边、共用件的边），另加同一条带里的（投影不画带内关系，O4）
   const drawn = new Set([...view.edges, ...(view.coreEdges ?? []), ...(view.shelfEdges ?? [])].flatMap(e => e.relationIds))
@@ -260,6 +261,27 @@ export function selectionBundles(
     }
   }
   return { bundles, nodeCounts, expanded }
+}
+
+/**
+ * 审核 F2（Codex 85）：一对视图节点（选中键 b:<a>=><b>）在画布上那一束（或散开后的一根）的全部关系——与画布同一个函数、同一份 relationIds，
+ * 束面板读它，面板列出的成员与画布那一束是同一个集合。不是收束里的一束（没分层的层次、带到带的线等）为 null，调用方按投影边取。
+ * prefer 为选中这一束之前聚焦的模块（同画布 M3）；没有时按 bundleFocusOfPair 取
+ */
+export function bundleRelations(index: ModelIndex, view: LevelView, pair: string, prefer?: string | null): string[] | null {
+  const focus = bundleFocusOfPair(view, pair, prefer ?? null)
+  if (!focus) return null
+  const id = `pair:${pair}`
+  const scene = selectionBundles(index, { view }, focus, 'claim', { selected: pair })
+  const hit = scene.bundles.find(b => b.id === id)
+  if (hit) return hit.relationIds
+  // 散开后的一根（成员 ↔ 聚焦）：在散开它的那一束里找
+  for (const b of scene.bundles.filter(x => x.collapsed)) {
+    const sub = selectionBundles(index, { view }, focus, 'claim', { selected: `${b.from}=>${b.to}` }).expanded
+    const e = sub?.edges.find(x => x.id === id)
+    if (e) return e.relationIds
+  }
+  return null
 }
 
 /** 一束 → 画布上的视图边（合成边，kind aggregate；ID 同束） */

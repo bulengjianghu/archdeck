@@ -108,14 +108,18 @@ export function moduleNodes(ctx: SceneContext, idx: ModelIndex): CanvasNode[] {
     if (n.role === 'actor') nodes.push(actorNode(ctx, idx, n, box))
     else nodes.push(...moduleNode(ctx, idx, n, box))
   }
-  return ctx.bundles ? withBundleMarks(ctx, nodes) : nodes
+  return ctx.bundles || ctx.structure?.bundleCounts.size ? withBundleMarks(ctx, nodes) : nodes
 }
 
 /** ADR-0091（L68、L69）：收束时节点右上角的 ×n、收成一束的带里相关模块亮起（不变淡） */
 function withBundleMarks(ctx: SceneContext, nodes: CanvasNode[]): CanvasNode[] {
-  const b = ctx.bundles!
-  const counts = b.scene.nodeCounts
-  const lit = new Set([...b.of.values()].filter(x => x.collapsed || b.spread.has(x.id)).flatMap(x => x.members.map(m => m.node)))
+  const b = ctx.bundles
+  const sc = ctx.structure
+  // 事实态（审核 F3）：×n 是模块依赖条数，亮起的是收成一束的带里的成员
+  const counts = b ? b.scene.nodeCounts : (sc?.bundleCounts ?? new Map<string, number>())
+  const lit = b
+    ? new Set([...b.of.values()].filter(x => x.collapsed || b.spread.has(x.id)).flatMap(x => x.members.map(m => m.node)))
+    : (sc?.bundleLit ?? new Set<string>())
   return nodes.map(n => {
     const c = counts.get(n.id)
     if (!c && !lit.has(n.id)) return n

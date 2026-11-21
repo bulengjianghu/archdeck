@@ -164,6 +164,10 @@ export interface DepEdgeLook {
   /** L43（F11）：逐条的例外（L0）——画得最醒目（深色、线宽加半档）；其余为骨架（安静） */
   exception?: true
   /** 悬停说明：种类与档、条数、覆盖、规则判定 */
+  /**
+   * ADR-0091 L71（审核 F3）：事实态的收束——这条线是选中模块到另一个层模块的一束（≥ 2 个模块）：模块依赖条数、模块数、成员节点、选中键 b:
+   */
+  bundle?: { count: number; modules: number; members: string[]; pair: string }
   title: string
 }
 

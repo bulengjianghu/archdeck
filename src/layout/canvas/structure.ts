@@ -30,6 +30,8 @@ import {
   type DepTier,
   type ElementEdge,
   type ElementKind,
+  type GovernanceReport,
+  type LevelView,
   type ModelIndex,
   type ViewEdge,
   type ViolationStatus,
@@ -48,6 +50,7 @@ import {
 } from '../layout'
 import { composeLabel, type TagPart } from '../labels'
 import type { CanvasInput, DepEdgeKind, DepEdgeLook, DepViolation } from './types'
+import { bundleFocusOfPair, bundleRoutes } from './bundles'
 
 /** L16：结构边形态的名称（悬停说明与图例） */
 export const DEP_KIND_LABELS: Readonly<Record<DepEdgeKind, string>> = {
@@ -98,6 +101,9 @@ export interface DepItem {
 }
 
 export interface StructureScene {
+  /** ADR-0091 L69、L71（审核 F3）：事实态收束时节点右上角的 ×n（和选中节点之间的模块依赖条数）与收成一束的带里亮起的模块 */
+  bundleCounts: Map<string, number>
+  bundleLit: Set<string>
   /** 有代码事实（结构边）还是只有允许依赖图（U16） */
   facts: boolean
   /** 本层的全部候选结构边（含收起的） */
@@ -306,11 +312,18 @@ export function chipItems(idx: ModelIndex, list: readonly ChipDep[]): DepItem[] 
  * L26、L42：结构边的标签——角标之后先写词表里的异常（违规 = 基线外新增，U15；向上，F10 的结构视角判定；未解释，K17），再写结构视角自己的记号
  * （越过入口 C3、逆稳定 U17）。画布与几何检查器同读这一份。
  */
-export function depLabel(look: Pick<DepEdgeLook, 'rest' | 'elements' | 'violation' | 'unexplained' | 'bypass' | 'against' | 'upward'>): {
+export function depLabel(look: Pick<DepEdgeLook, 'rest' | 'elements' | 'violation' | 'unexplained' | 'bypass' | 'against' | 'upward' | 'bundle'>): {
   label: string
   tags: TagPart[]
 } {
-  const head = look.rest ? `×${look.elements} 其余` : look.elements ? `×${look.elements} 元素` : ''
+  // ADR-0091（审核 F3）：事实态收成一束写「×N · k 个模块」（N 为模块依赖条数），同主张态
+  const head = look.bundle
+    ? `×${look.bundle.count} · ${look.bundle.modules} 个模块`
+    : look.rest
+      ? `×${look.elements} 其余`
+      : look.elements
+        ? `×${look.elements} 元素`
+        : ''
   const tags: TagPart[] = [
     ...(look.violation === 'new' ? [{ tag: '违规' as const }] : []),
     ...(look.upward ? [{ tag: '向上' as const }] : []),
@@ -371,6 +384,9 @@ export function structureScene(input: CanvasInput, pv: PositionedView, focusIds:
   let focus: ReadonlySet<string> | null = null
   let carried: string[] = []
   const cross: StructureScene['cross'] = new Map()
+  const bundleCounts = new Map<string, number>()
+  const bundleLit = new Set<string>()
+  const factBundles: { id: string; from: string; to: string; focus: string; peer: string; spread?: boolean }[] = []
 
   if (sv && !sv.facts) {
     // U16：允许边——边界节点的只在聚焦其一端时画（同 L4），两端都是边界节点的只在聚焦时画
@@ -431,10 +447,33 @@ export function structureScene(input: CanvasInput, pv: PositionedView, focusIds:
     const wanted = new Set<string>()
     for (const id of focusIds) if (chipIds.has(id)) wanted.add(id)
     if (sel?.kind === 'dep') for (const id of sel.id.split('->')) if (chipIds.has(id)) wanted.add(id)
-    const chips = chipItems(idx, chipDeps(idx, view, s.report, wanted))
+    // ADR-0091 L71（审核 F3）：选中一束（b:）时它的聚焦端也聚焦（同主张态：上一次选中的模块优先），这一束散开（不收）
+    const pair = sel?.kind === 'pair' ? sel.id : null
+    if (pair) {
+      const f = bundleFocusOfPair(view, pair, input.bundleFocus ?? null)
+      if (f && chipIds.has(f)) wanted.add(f)
+    }
+    const raw = chipDeps(idx, view, s.report, wanted)
+    const grouped = groupFactBundles(idx, view, s.report, raw, wanted, pair)
+    const chips = [...chipItems(idx, grouped.keep), ...grouped.merged.map(g => g.item)]
     items.push(...chips)
     shown.push(...chips)
     if (sel?.kind === 'dep') for (const c of chips) if (`${c.look.fromModule}->${c.look.toModule}` === sel.id) selected.add(c.id)
+    if (pair) for (const g of grouped.merged) if (g.item.look.bundle?.pair === pair) selected.add(g.item.id)
+    for (const [n, c] of grouped.counts) bundleCounts.set(n, c)
+    for (const g of grouped.merged) {
+      for (const m of g.item.look.bundle!.members) bundleLit.add(m)
+      factBundles.push({ id: g.item.id, from: g.item.from, to: g.item.to, focus: g.focus, peer: g.peer })
+    }
+    for (const o of grouped.opened) {
+      bundleLit.add(o.peer)
+      factBundles.push({ ...o, spread: true })
+    }
+    // 审核 S1（同主张态）：收束时聚焦节点所在带的带对带依赖线不画
+    const bandIds = new Set((view.bands ?? []).map(b => b.layerId))
+    const focusBands = new Set([...wanted].flatMap(f => view.nodes.find(n => n.id === f)?.layerId ?? []))
+    if (factBundles.length)
+      shown = shown.filter(e => e.chip || !(bandIds.has(e.from) && bandIds.has(e.to) && (focusBands.has(e.from) || focusBands.has(e.to))) || selected.has(e.id))
   }
 
   // Codex 审核第 4 条：选中的依赖在本层没有画着的线（带内直连、本层没有它的束）时，按它的成员（与面板反查同一份）临时画出当前线
@@ -474,6 +513,9 @@ export function structureScene(input: CanvasInput, pv: PositionedView, focusIds:
       (shelf.has(e.from) || shelf.has(e.to) ? routeToPoint(pv.nodes.get(e.from), undefined, pv.nodes.get(e.to)) : undefined)
     if (r) routes.set(e.id, r)
   }
+
+  // ADR-0091 L72：收成一束的跨层依赖与主张态同一个走线器（落到带边、绕开中间的层、不进带头一行）
+  if (factBundles.length) for (const [id, r] of bundleRoutes(pv, factBundles)) routes.set(id, r)
 
   // K15b：查询的影响面按方向投影到本层
   let impact: StructureScene['impact'] = null
@@ -524,6 +566,8 @@ export function structureScene(input: CanvasInput, pv: PositionedView, focusIds:
     focus,
     carried,
     cross,
+    bundleCounts,
+    bundleLit,
   }
 }
 
@@ -540,4 +584,126 @@ export function inImpact(scene: StructureScene, n: { id: string; layerId?: strin
   if (!imp) return true
   const hit = (id: string) => id === scene.impactSelf || imp.has(id) || !!scene.hoverNear?.has(id)
   return hit(n.id) || (!!n.layerId && hit(n.layerId))
+}
+
+/**
+ * ADR-0091 L71（审核 F3，01 2-2「对照、事实态同一套收束」）：事实态里选中模块（或共用件）的跨层依赖按对端所在的层收束——
+ * 对端在另一个层模块（带）里、涉及 ≥ 2 个模块：每个方向收成一根到带边，写「×N · k 个模块」（N 模块依赖条数，k 模块数），
+ * 形态与档取最强，违规取最重（新增 > 已登记 > 已豁免）；只到一个模块的、同带的、到框外芯片的照旧逐对。选中这一束（b:）时它散开（不收）。
+ */
+export function groupFactBundles(
+  index: ModelIndex,
+  view: LevelView,
+  report: Pick<GovernanceReport, 'moduleDeps'>,
+  chips: readonly ChipDep[],
+  focus: ReadonlySet<string>,
+  selectedPair: string | null,
+): {
+  keep: ChipDep[]
+  merged: { item: DepItem; focus: string; peer: string; depKeys: string[] }[]
+  counts: Map<string, number>
+  /** 选中而散开的那一束里的逐对（画布按散开的逐条线走线，同主张态 X1） */
+  opened: { id: string; from: string; to: string; focus: string; peer: string }[]
+} {
+  const bandIds = new Set((view.bands ?? []).map(b => b.layerId))
+  const bandOf = (id: string) => (bandIds.has(id) ? id : (view.nodes.find(n => n.id === id)?.layerId ?? null))
+  const depth = (index.pathOf.get(view.parentId)?.length ?? 1) - 1
+  /** 依赖另一端落到带里的哪个模块（带内的直接子模块；k 的计数单位，同主张态） */
+  const moduleIn = (m: string) => {
+    const p = index.pathOf.get(m) ?? []
+    return p[depth + 2] ?? p[depth + 1] ?? m
+  }
+  const counts = new Map<string, number>()
+  type G = { focus: string; peer: string; dir: 'out' | 'in'; chips: ChipDep[]; mods: Set<string> }
+  const groups = new Map<string, G>()
+  const keep: ChipDep[] = []
+  for (const c of chips) {
+    const f = focus.has(c.from) ? c.from : focus.has(c.to) ? c.to : null
+    const other = f === c.from ? c.to : c.from
+    if (f) counts.set(other, (counts.get(other) ?? 0) + c.deps.length)
+    const ob = f ? bandOf(other) : null
+    if (!f || !ob || other.startsWith('boundary:') || ob === bandOf(f)) {
+      keep.push(c)
+      continue
+    }
+    const dir = c.from === f ? 'out' : 'in'
+    const key = `${f}|${dir}|${ob}`
+    const g = groups.get(key) ?? groups.set(key, { focus: f, peer: ob, dir, chips: [], mods: new Set() }).get(key)!
+    g.chips.push(c)
+    for (const k of c.deps) {
+      const d = report.moduleDeps.get(k)
+      if (d) g.mods.add(moduleIn(dir === 'out' ? d.to : d.from))
+    }
+  }
+  const merged: { item: DepItem; focus: string; peer: string; depKeys: string[] }[] = []
+  const opened: { id: string; from: string; to: string; focus: string; peer: string }[] = []
+  const ORDER: readonly (DepViolation | undefined)[] = ['new', 'known', 'allowed']
+  for (const g of groups.values()) {
+    const [from, to] = g.dir === 'out' ? [g.focus, g.peer] : [g.peer, g.focus]
+    const pair = `${from}=>${to}`
+    if (g.mods.size < 2 || pair === selectedPair) {
+      keep.push(...g.chips)
+      if (g.mods.size >= 2) for (const c of g.chips) opened.push({ id: c.id, from: c.from, to: c.to, focus: g.focus, peer: g.dir === 'out' ? c.to : c.from })
+      continue
+    }
+    const depKeys = [...new Set(g.chips.flatMap(c => c.deps))]
+    const forms = DEP_FORMS.filter(f => g.chips.some(c => c.forms.includes(f)))
+    const tier = g.chips.map(c => c.tier).reduce((a, b) => (DEP_TIER_RANK[a] <= DEP_TIER_RANK[b] ? a : b))
+    const violation = ORDER.find(v => v && g.chips.some(c => violationLook(c.violation) === v))
+    const members = [...new Set(g.chips.map(c => (g.dir === 'out' ? c.to : c.from)))]
+    const fromModule = view.nodes.find(n => n.id === from)?.moduleId ?? from
+    const toModule = view.nodes.find(n => n.id === to)?.moduleId ?? to
+    merged.push({
+      focus: g.focus,
+      peer: g.peer,
+      depKeys,
+      item: {
+        id: `chip:bundle:${from}->${to}`,
+        from,
+        to,
+        chip: true,
+        look: {
+          kind: forms[0] ?? 'use',
+          tier,
+          fromModule,
+          toModule,
+          deps: g.chips.reduce((n, c) => n + Math.max(1, c.edges), 0),
+          files: g.chips.reduce((n, c) => n + c.files, 0),
+          forms,
+          ...(violation ? { violation } : {}),
+          bundle: { count: depKeys.length, modules: g.mods.size, members, pair },
+          title: [
+            `收束（ADR-0091）：${moduleName(index, fromModule)} → ${moduleName(index, toModule)}，${g.mods.size} 个模块、模块依赖 ${depKeys.length} 条；单击散开`,
+            ...g.chips.map(c => `  ${moduleName(index, c.fromModule)} → ${moduleName(index, c.toModule)}（${c.deps.length} 条）`),
+          ].join('\n'),
+        },
+      },
+    })
+  }
+  return { keep, merged, counts, opened }
+}
+
+const DEP_TIER_RANK: Readonly<Record<DepTier, number>> = { invokes: 0, value: 1, type: 2 }
+
+/**
+ * 审核 F2、F3：一对视图节点（b:<a>=><b>）在事实态画布上那一束（或一根）的模块依赖键——与画布同一个函数（chipDeps + groupFactBundles）；
+ * 束面板的「依赖」读它。不是分层总览、两端都不是带内模块时为 null
+ */
+export function bundleDepKeys(
+  index: ModelIndex,
+  view: LevelView,
+  report: Pick<GovernanceReport, 'moduleDeps' | 'violations'>,
+  pair: string,
+  prefer?: string | null,
+): string[] | null {
+  if (view.mode !== 'layered') return null
+  const f = bundleFocusOfPair(view, pair, prefer ?? null)
+  if (!f) return null
+  const raw = chipDeps(index, view, report, new Set([f]))
+  const g = groupFactBundles(index, view, report, raw, new Set([f]), null)
+  const hit = g.merged.find(m => m.item.look.bundle?.pair === pair)
+  if (hit) return hit.depKeys
+  const [a, b] = pair.split('=>')
+  const one = raw.find(c => c.from === a && c.to === b)
+  return one ? one.deps : null
 }

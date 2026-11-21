@@ -25,7 +25,10 @@ const row = computed(() => (c.value ? (contrastRows(c.value).find(r => r.key ===
 const relations = computed(() => {
   const v = desk.view.value
   const [a, b] = ends.value
-  const ids = [...(v?.edges ?? []), ...(v?.coreEdges ?? []), ...(v?.shelfEdges ?? [])].filter(e => e.from === a && e.to === b).flatMap(e => e.relationIds)
+  // 审核 F2（ADR-0091）：画布上收成一束（或散开的一根）时，成员就是画布那一束的 relationIds（同一个函数）；不是收束时取这一对的投影边
+  const bundled = desk.facts.pairRelations(props.id)
+  const ids =
+    bundled ?? [...(v?.edges ?? []), ...(v?.coreEdges ?? []), ...(v?.shelfEdges ?? [])].filter(e => e.from === a && e.to === b).flatMap(e => e.relationIds)
   return [...new Set(ids)].map(id => ({ id, rel: desk.index.value?.relations.get(id), claim: c.value?.claims.get(id) }))
 })
 /** 投影到这一对的模块依赖（键同 report.moduleDeps；视图状态层算） */

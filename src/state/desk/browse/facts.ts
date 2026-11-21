@@ -108,6 +108,7 @@ import {
   type MatrixProjection,
 } from '@/model'
 import { type LayoutTiers } from '@/layout/layout'
+import { bundleDepKeys, bundleRelations } from '@/layout/canvas'
 import { layoutTiersOf } from './layoutLinks'
 import { placeCursor, stepMember, stepPlace, type PlaceCursor } from './places'
 import { lensOf, type ViewState } from '../../transition'
@@ -440,6 +441,17 @@ export function createFacts({ state, index, view, files, sync, design, sketches 
     if (!v || !idx || state.value.playback || !needsDraft(idx, v.parentId)) return 0
     return (idx.childrenOf.get(v.parentId) ?? []).length
   })
+
+  /**
+   * 审核 F2（Codex 85，ADR-0091）：选中一束（b:<a>=><b>）时它的全部关系——与画布那一束同一个函数（layout 的 bundleRelations）、同一份 relationIds；
+   * 不是收束里的一束（没分层、带到带的线）为 null，束面板退回投影边。prefer：选中这一束之前聚焦的模块（同画布 M3）
+   */
+  const pairRelations = (pair: string, prefer?: string | null): string[] | null => {
+    const v = view.value
+    const idx = index.value
+    if (!v || !idx || v.mode !== 'layered') return null
+    return bundleRelations(idx, v, pair, prefer)
+  }
 
   /** K21①②：本层（当前父模块）的子模块的拆分信号；没有代码事实时为 null */
   const split = computed<SplitSignals | null>(() => {
@@ -801,6 +813,12 @@ export function createFacts({ state, index, view, files, sync, design, sketches 
     const r = report.value
     const c = contrast.value
     if (!idx || !v || !r || !c) return []
+    // 审核 F2、F3（ADR-0091）：画布上收成一束（或选中模块到带内一个模块的一根）时，依赖就是画布那一束的成员（同一个函数）
+    const bundled = bundleDepKeys(idx, v, r, pair)
+    if (bundled) {
+      const keys = new Set(bundled)
+      return [...c.deps].filter(([key]) => keys.has(key)).map(([key, d]) => ({ key, ...d }))
+    }
     const present = new Set(v.nodes.map(n => n.id))
     const [a, b] = pair.split('=>')
     return [...c.deps]
@@ -889,6 +907,7 @@ export function createFacts({ state, index, view, files, sync, design, sketches 
     structure,
     layoutTiers,
     draftNeeded,
+    pairRelations,
     tiers,
     upward,
     tierHints,

@@ -548,8 +548,8 @@ export function depEdges(ctx: SceneContext): (CanvasEdge | null)[] {
       source: e.from,
       target: e.to,
       type: 'dep' as const,
-      // 同交互边（L11）：与聚焦对象相邻或选中的浮在节点之上，其余在节点之下
-      zIndex: selected || touchesFocus(ctx, e) ? EDGE_Z.active : EDGE_Z.idle,
+      // 同交互边（L11）：与聚焦对象相邻或选中的浮在节点之上，其余在节点之下；事实态收成一束的放在别的激活线之上（标签能点，审核 S17）
+      zIndex: e.look.bundle ? EDGE_Z.current : selected || touchesFocus(ctx, e) ? EDGE_Z.active : EDGE_Z.idle,
       data: {
         route,
         edge: depViewEdge(e),
@@ -561,6 +561,8 @@ export function depEdges(ctx: SceneContext): (CanvasEdge | null)[] {
         selected,
         dim,
         ...(e.chip ? { core: true } : {}),
+        // ADR-0091 L70（审核 F3）：事实态的一束悬停只描黄成员，同主张态
+        ...(e.look.bundle ? { bundleMembers: e.look.bundle.members, bundleCollapsed: true as const, dim: false } : {}),
         dep: e.look,
       },
     }

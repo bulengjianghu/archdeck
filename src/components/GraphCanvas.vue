@@ -171,6 +171,7 @@ function hoverTargetOfEdge(edge: Edge<RouteEdgeData>): Selection | null {
   const d = edge.data
   if (!d || d.temp === 'unmodeled' || d.temp === 'chain' || d.mark || d.dep?.carrier) return null
   if (d.contrastDep) return { kind: 'dep', id: d.contrastDep.deps[0] }
+  if (d.dep?.bundle) return { kind: 'pair', id: d.dep.bundle.pair }
   const ends = d.dep ?? d.overlay ?? d.assembly
   if (ends) return { kind: 'dep', id: `${ends.fromModule}->${ends.toModule}` }
   const e = d.edge
@@ -547,6 +548,8 @@ function onEdgeClick({ edge }: { edge: Edge<RouteEdgeData> }) {
   if (edge.data!.dep?.carrier) return
   // L15：结构边落到这对节点的代码依赖（K10 的 sel=d:），同一对节点的各种类同一个键
   const d = edge.data!.dep
+  // ADR-0091（审核 F3）：事实态收成的一束——选中这一束（b:），它散开
+  if (d?.bundle) return desk.select({ kind: 'pair', id: d.bundle.pair })
   if (d) return desk.select({ kind: 'dep', id: `${d.fromModule}->${d.toModule}` })
   const o = edge.data!.overlay
   if (o) return desk.select({ kind: 'dep', id: `${o.fromModule}->${o.toModule}` })
