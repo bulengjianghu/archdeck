@@ -73,8 +73,9 @@ test('2-2、2-3：根层选中 DeskState——收束、悬停描黄成员、单�
   await expect.poll(() => query(page).get('sel')).toBe('b:present=>state.desk')
   await expect.poll(() => spread(page).count()).toBe(n)
 
-  // 点画布空白：清选中，收回
-  await page.locator('.vue-flow__pane').click({ position: { x: 20, y: 300 } })
+  // 点画布空白：清选中，收回（刷新后视口可能平移——固定坐标会落到带上；点画布右下角，那里没有节点也没有浮层）
+  const pane = (await page.locator('.vue-flow__pane').boundingBox())!
+  await page.locator('.vue-flow__pane').click({ position: { x: pane.width - 12, y: pane.height - 12 } })
   await expect.poll(() => query(page).get('sel')).toBeNull()
   await expect(spread(page)).toHaveCount(0)
 })

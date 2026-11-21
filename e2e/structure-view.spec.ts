@@ -31,7 +31,8 @@ test('V17、V12：页头三态「线：主张 ｜ 对照 ｜ 事实」单击切�
   await expect(seg(page, 'interaction')).toHaveAttribute('title', '主张：只画描述里的交互（实线）')
   await expect(routeEdges(page).first()).toBeAttached()
   await waitSettled(page)
-  // 代码事实到达后按依赖深度分行会重排一次（L55）：读到连续两次相同的位置再比
+  // 代码事实到达后按依赖重排一次（L55；ADR-0090 §5 到齐前按声明的交互排）：h5player 的源码解析较重，先等 data-facts="ready"，再读到连续两次相同的位置再比
+  await expect(page.locator('.canvas[data-facts="ready"]').first()).toBeAttached({ timeout: 60_000 })
   let before = await boxes(page)
   await expect
     .poll(
