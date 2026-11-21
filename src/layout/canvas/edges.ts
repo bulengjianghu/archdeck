@@ -421,7 +421,8 @@ function bundleEdges(ctx: SceneContext): (CanvasEdge | null)[] {
       ...(bundle.mixedKinds ? { mixedKinds: true as const } : {}),
       ...(look ? { lens: look, ...(look.violation ? { tags: [{ tag: '违规' as const }] } : {}) } : {}),
     })
-    return made ? { ...made, zIndex: EDGE_Z.active } : made
+    // 审核 S17：收成一束的线（标签可单击）放在别的激活线之上——别的线的点击区不盖住它的标签
+    return made ? { ...made, zIndex: bundle.collapsed || head ? EDGE_Z.current : EDGE_Z.active } : made
   })
 }
 

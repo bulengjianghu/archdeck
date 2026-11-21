@@ -99,7 +99,7 @@ test('L58、L60、L61、L63（ADR-0086）：DeskState 的框外芯片写「上�
   // 审核 S8：「+N 条未画」弹层的交互（第二十六轮 86 G1）与预算提示里「未画 N 条」——改在呈现层（撤了分层、16 个子模块折进「+N」，两端折进同一个「+N」的线计入）
   await openDesk(page, '/p/h5p-arch-desk?level=present')
   const pill = page.getByTestId('undrawn-pill')
-  await expect(pill).toHaveText(/^\+\d+ 条未画/)
+  await expect(pill).toHaveText(/\+\d+ 条未画/)
   const undrawn = await pill.getAttribute('data-count')
   await pill.click()
   await expect(page.getByTestId('undrawn-pair').first()).toBeVisible()

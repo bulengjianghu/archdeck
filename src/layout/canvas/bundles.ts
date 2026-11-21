@@ -11,7 +11,7 @@
  */
 import { mapEndpoint, type LevelView, type ModelIndex, type ViewEdge } from '@/model'
 import type { Box, EdgeRoute, PositionedView } from '../layout'
-import { bandLines, bandTextBoxes, isRootBands } from '../layered'
+import { BAND, bandLines, bandTextBoxes, isRootBands } from '../layered'
 import { pairEdgeId } from './bands'
 import type { ContrastLines, EdgeContrast } from './contrast'
 
@@ -308,11 +308,20 @@ export function bundleRoutes(
    * 根层并列的窄带：带头一行（带名、状态、待确认、模块数、层内 N）几乎被字占满、估宽不准，不在这一行里找空隙——挪到与邻带之间的间距里，
    * 竖段沿带的侧边走，不进带头一行（验收 80 号 06b，D3）；单独一行的宽带照文字区估宽找空处
    */
-  const freeX = (band: string | null, x: number, side: 'top' | 'bottom', k = 0): number => {
+  const freeX = (band: string | null, x: number, side: 'top' | 'bottom', k = 0, lane?: { i: number; n: number }): number => {
     if (!band) return x
     const box = pv.nodes.get(band)!
     // 同一条带侧边外的几根线各占一条轨（0、-5、+5、-10、+10），竖段不叠
-    if (root && side === 'top' && parallel(band)) return sideX(band, x) + (k % 2 === 1 ? -1 : 1) * Math.min(2, Math.ceil(k / 2)) * 5
+    if (root && side === 'top' && parallel(band)) {
+      // 一组线按次序排轨（审核 X1：散开的逐条线各走一条，单调排开不交叉；轨距 4，最多占间距的 2/3）
+      if (lane && lane.n > 1) {
+        const g = sideX(band, x)
+        const step = Math.min(4, (BAND.colGap * 0.66) / (lane.n - 1))
+        const dir = g >= x ? 1 : -1
+        return g + dir * (lane.i - (lane.n - 1) / 2) * step
+      }
+      return sideX(band, x) + (k % 2 === 1 ? -1 : 1) * Math.min(2, Math.ceil(k / 2)) * 5
+    }
     return columnFree(band, box, x, side)
   }
   /** 落在带边上的点让开已有的线头（带到带的线等，箭头不叠，L30②）：每次挪 10，不出带 */
@@ -393,8 +402,9 @@ export function bundleRoutes(
       const at = it.side === 'bottom' ? fb.x + fb.w * 0.3 : fb.x + fb.w / 2
       const spreadPort = Math.max(fb.x + 6, at + (i - (sorted.length - 1) / 2) * step)
       // 散开的逐条线、端口落在本带文字区底下时（要在带头与块之间横移）：共用一根主干出带，到空隙里再分开（7、8 根不在带头底下挤）
-      const trunk = it.spread && ownBand && ownBand !== it.f && freeX(ownBand, at, it.side) !== at
-      const port = trunk ? at : spreadPort
+      // 审核 X1：散开的逐条线不再共用主干——各自的端口、各自的横移高度、各自的轨，按次序嵌套（端口靠外的走得高、轨靠外），读起来是几根线
+      const jogs = !!ownBand && ownBand !== it.f && freeX(ownBand, at, it.side) !== at
+      const port = spreadPort
       const up = it.side === 'top'
       const y0 = up ? fb.y : fb.y + fb.h
       const own = span(it.lf)
@@ -410,7 +420,7 @@ export function bundleRoutes(
           (up ? b.y + b.h <= fb.y && b.y + b.h > bandEdgeY : b.y >= fb.y + fb.h && b.y < bandEdgeY),
       )
       // 从本带的文字区下面出：在块与文字区之间横移到文字区外
-      const free = ownBand && ownBand !== it.f ? freeX(ownBand, port, it.side, trunk ? 0 : i) : port
+      const free = ownBand && ownBand !== it.f ? freeX(ownBand, port, it.side, i, jogs && sorted.length > 1 ? { i, n: sorted.length } : undefined) : port
       const ym = fb.y + fb.h / 2 + (i - (sorted.length - 1) / 2) * 4
       const x0 = blocked ? fb.x + fb.w + 3 : free
       const lead = blocked
@@ -421,8 +431,12 @@ export function bundleRoutes(
         : x0 === port
           ? [{ x: port, y: y0 }]
           : (() => {
-              const k = trunk ? 0 : i
-              const yJog = up ? fb.y - 7 - k * 3 : fb.y + fb.h + 7 + k * 3
+              // 轨在端口右边时，端口靠左的线横移得高（不压过右边端口的竖段）；轨在左边时反过来。高度在带头与块之间（约 16 px）里分
+              const n = sorted.length
+              const right = x0 >= port
+              const rank = right ? n - 1 - i : i
+              const gap = Math.min(3, 14 / Math.max(1, n - 1))
+              const yJog = up ? fb.y - 5 - rank * gap : fb.y + fb.h + 5 + rank * gap
               return [
                 { x: port, y: y0 },
                 { x: port, y: yJog },
