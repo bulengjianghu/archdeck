@@ -14,6 +14,7 @@ import { createDeskState } from '../../src/state/useDeskState'
 import { DESK_STATE } from '../../src/state/inject'
 import { orderNotices, splitSignalCount, type PanelNotice } from '../../src/components/panel/panelNotices'
 import { checkSummary, moduleCheckRows, rowsFromNotices, type CheckRow } from '../../src/components/panel/panelCheck'
+import { checkWarnCount, cycleEdgeCount, stratumTodoCount } from '../../src/components/panel/checkRows'
 import { sampleFiles, scenarioFiles } from '../fixtures/sample'
 import type { FileDep } from '../../src/model'
 
@@ -328,6 +329,24 @@ modules:
     }
   })
 
+  it('审核 M5：卡头「m 条提示」写条数（与待办页同一个数），合成成行只用于排版', async () => {
+    const { wrapper, desk } = await openWithFacts('/?v=s&sel=m:infra')
+    const t = desk.todo.of('infra')!
+    expect(wrapper.find('[data-testid="check-hints"]').text()).toBe(`${t.hint.length} 条提示`)
+    expect(wrapper.findAll('[data-group="hint"] [data-todo]').length).toBeLessThanOrEqual(t.hint.length)
+  })
+
+  it('审核 M7：环主语的标签 ⚠k = 环面板卡头「⚠ 环内 N 条依赖」的 N', async () => {
+    const { wrapper, desk } = await openWithFacts('/?v=s')
+    const c = desk.facts.level.value!.levelCycles[0]
+    expect(c).toBeDefined()
+    desk.select({ kind: 'cycle', id: String(c.id) })
+    await flushPromises()
+    expect(cycleEdgeCount(desk, String(c.id))).toBe(c.edges.length)
+    expect(checkWarnCount(desk)).toBe(c.edges.length)
+    expect(wrapper.find('[data-card="check"] .card-sum').text()).toBe(`⚠ 环内 ${c.edges.length} 条依赖`)
+  })
+
   it('G12（V16）：清单「架构治理」内「生效的规则」仍折叠带计数', async () => {
     const { wrapper } = await openWithFacts('/?v=s&sel=m:infra')
     await wrapper.find('[data-sec="evidence.governance"] .fold').trigger('click')
@@ -447,7 +466,7 @@ modules:
     expect(kids[kids.length - 1].classList.contains('src')).toBe(true)
   })
 
-  it('层：理解卡按五问（问题 → 说明 → 成员 · 一句话 → 可依赖的层）；核对卡为「结构」一行', async () => {
+  it('层：理解卡按五问（问题 → 说明 → 成员 · 一句话 → 可依赖的层）；核对一张卡、卡头 = 标签（M7）', async () => {
     // 第二十七轮线 A（ADR-0090 ST-8、03 第六节）：单成员层的旧键 s:<父>/<层> 迁移成 m:<层模块>，不再开层面板
     const single = await mountPanel('/?sel=s:app/top', sampleFiles({ 'intent/strata.yaml': STRATA }))
     expect(single.desk.state.value.selection).toEqual({ kind: 'module', id: 'app.solution' })
@@ -457,8 +476,11 @@ modules:
     // ADR-0093：汇总卡并入核对卡（多成员层本轮起只在草图里出现）
     expect(cardsOf(wrapper)).toEqual(['understand', 'check'])
     expect(wrapper.find('[data-testid="stratum-members"]').text()).toContain('Solution')
-    await wrapper.find('[data-card="check"] .card-toggle').trigger('click')
-    expect(wrapper.find('[data-check="structure"]').exists()).toBe(true)
+    // 审核 M7：多成员层的核对也是一张卡——范围是成员子树，卡头 = 标签 ⚠k（成员子树的待办按 key 去重）
+    const { desk } = await mountPanel('/?sel=s:app/top', sampleFiles({ 'intent/strata.yaml': MULTI }))
+    expect(wrapper.find('[data-testid="check-scope"]').text()).toContain('入口层 的成员及其子模块')
+    expect(wrapper.find('[data-card="check"]').attributes('data-count')).toBe(String(stratumTodoCount(desk, 'app/top')))
+    expect(checkWarnCount(desk)).toBe(stratumTodoCount(desk, 'app/top'))
   })
 
   it('参与者：理解卡为说明与入口关系，相关资料卡列由它触发的场景；场景：核对卡「证据」一行与「引用」清单，相关资料卡为时序图', async () => {

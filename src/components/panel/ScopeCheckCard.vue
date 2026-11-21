@@ -1,14 +1,14 @@
 <script setup lang="ts">
 /**
  * 核对一张卡（CD-6–CD-9，ADR-0093，第二十七轮 4-2）：主语是模块、层模块或系统时，核对标签只有这一张卡，范围是主语和它的子树。
- * 卡顶「范围：<主语> 及其子模块 · 全项目待办在侧栏 ›」；卡头「⚠ k 件要你处理 · m 条提示」/「都正常」，k = desk.todo.of(主语).count = 标签 ⚠k。
+ * 卡顶「范围：<主语> 及其子模块 · 全项目待办在侧栏 ›」；卡头「⚠ k 件要你处理 · m 条提示」/「都正常」，k = desk.todo.of(主语).count = 标签 ⚠k，m = 提示条数（不是合成后的行数，审核 M5）。
  * 待确认（看改动、确认，不设全部确认）· 待修（在图上 ›）· 提示（不计入，按种类合成一行）· 全部通过的检查折成一行 · 卡底「证据与清单 · N」折叠。
  * 数据只读 desk.todo（TD-1），通过的检查读原核对行里 state 为 ok 的（不新算）。
  */
 import { computed, onMounted, onUpdated, ref, watch } from 'vue'
 import { useDesk } from '@/state/inject'
 import { moduleName } from '@/model'
-import { hintLines, todoModuleName, type TodoItem, type TodoTarget } from '@/state/desk/browse/todo'
+import { hintLines, todoModuleName, type TodoItem, type TodoScope, type TodoTarget } from '@/state/desk/browse/todo'
 import type { CheckRow } from './panelCheck'
 import { useSideJump } from './intents'
 
@@ -16,13 +16,28 @@ const props = defineProps<{
   scope: string
   /** 原核对行（通过的折成一行） */ rows: CheckRow[]
   /** 变化即展开证据与清单（画布单击表面元素，C9） */ force?: number
+  /** 审核 M7：多成员层（设计版本、草图里）——范围是这几个成员的子树，待办按 key 取并集；scope 传层键，label 是层名 */
+  members?: readonly string[]
+  label?: string
 }>()
 const desk = useDesk()
 const idx = computed(() => desk.index.value!)
 const isSystem = computed(() => props.scope === idx.value.rootId)
-const scopeName = computed(() => (isSystem.value ? idx.value.model.system.name : moduleName(idx.value, props.scope)))
-const todo = computed(() => desk.todo.of(props.scope))
+const scopeName = computed(() => props.label ?? (isSystem.value ? idx.value.model.system.name : moduleName(idx.value, props.scope)))
+/** 多成员层：各成员子树的待办按 key 去重（跨成员的环、违规只算一次），与标签 ⚠k（stratumTodoCount）同一个数 */
+const todo = computed<TodoScope | null>(() => {
+  if (!props.members) return desk.todo.of(props.scope)
+  const seen = new Set<string>()
+  const pick = (xs: readonly TodoItem[]) => xs.filter(i => !seen.has(i.key) && (seen.add(i.key), true))
+  const parts = props.members.map(id => desk.todo.of(id)).filter((x): x is TodoScope => !!x)
+  const confirm = pick(parts.flatMap(p => p.confirm))
+  const fix = pick(parts.flatMap(p => p.fix))
+  const hint = pick(parts.flatMap(p => p.hint))
+  return { scope: props.scope, confirm, fix, hint, count: confirm.length + fix.length }
+})
 const count = computed(() => todo.value?.count ?? 0)
+/** 待办还没算出来，或代码事实还在读：卡头与正文都写读取中（Codex S2） */
+const loading = computed(() => !todo.value || desk.facts.status.value === 'loading')
 const lines = computed(() => hintLines(todo.value?.hint ?? []))
 /** 全部通过的检查（演化不是检查，热度在提示里给排名，CD-8） */
 const okRows = computed(() => props.rows.filter(r => r.state === 'ok' && r.key !== 'evolution'))
@@ -45,8 +60,9 @@ async function confirm(it: TodoItem) {
 // ── 待修、提示：在图上 ›（待修切对照态并停在那一处） ──
 function go(t: TodoTarget | null, contrast: boolean) {
   if (!t) return
-  if (t.kind === 'module') return desk.revealModule(t.id)
+  // 待修的「在图上 ›」一律切到对照态（PC-19：差异在对照态里画），目标是模块时定位并选中它
   if (contrast && !desk.lensAvailable.value.contrast) desk.setLens('contrast')
+  if (t.kind === 'module') return desk.revealModule(t.id)
   if (t.kind === 'place') desk.goTo(t.level, { kind: 'pair', id: t.place })
   else desk.goTo(t.level, t.selection)
 }
@@ -76,17 +92,20 @@ watch(
 <template>
   <div class="scope-check">
     <p class="scope-line" data-testid="check-scope">
-      范围：{{ scopeName }}{{ isSystem ? ' 全项目' : ' 及其子模块' }} ·
+      范围：{{ scopeName }}{{ members ? ' 的成员及其子模块' : isSystem ? ' 全项目' : ' 及其子模块' }} ·
       <button class="link" data-testid="check-to-todo" @click="side.todo()">全项目待办在侧栏 ›</button>
     </p>
-    <section class="card check-card" data-card="check" :data-count="count">
+    <section class="card check-card" data-card="check" :data-count="loading ? undefined : count">
       <h3 class="head">
-        <span v-if="count" class="warn" data-testid="check-head">⚠ {{ count }} 件要你处理</span>
+        <!-- Codex S2：数据没到（待办还没算、代码事实读取中）时卡头写「读取中」，不借用「都正常」 -->
+        <span v-if="loading" class="muted" data-testid="check-head">读取中…</span>
+        <span v-else-if="count" class="warn" data-testid="check-head">⚠ {{ count }} 件要你处理</span>
         <span v-else class="okay" data-testid="check-head">✓ 都正常</span>
-        <span class="hints muted">{{ lines.length }} 条提示</span>
+        <!-- 审核 M5：提示写条数（与待办页同一个数），合成成行只用于排版 -->
+        <span class="hints muted" data-testid="check-hints">{{ todo?.hint.length ?? 0 }} 条提示</span>
       </h3>
-      <p v-if="!todo" class="muted">核对数据读取中</p>
-      <template v-else>
+      <p v-if="loading" class="muted">核对数据读取中</p>
+      <template v-else-if="todo">
         <div v-if="todo.confirm.length" class="group" data-group="confirm">
           <h4>待确认 · {{ todo.confirm.length }}</h4>
           <div v-for="it in todo.confirm" :key="it.key" class="todo-row" :data-todo="it.kind">

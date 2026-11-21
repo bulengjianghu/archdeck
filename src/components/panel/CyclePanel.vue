@@ -11,6 +11,7 @@ import { moduleName } from '@/model'
 import Section from './Section.vue'
 import PanelCard from './PanelCard.vue'
 import CheckCard from './CheckCard.vue'
+import { cycleEdgeCount } from './checkRows'
 
 const props = defineProps<{ id: string }>()
 const desk = useDesk()
@@ -48,7 +49,7 @@ const hidden = computed(() => desk.facts.cycleHidden.value.get(Number(props.id))
           </ul>
         </Section>
       </PanelCard>
-      <CheckCard :rows="[]" :empty="`⚠ 环内 ${cycle.edges.length} 条依赖`">
+      <CheckCard :rows="[]" :empty="`⚠ 环内 ${cycleEdgeCount(desk, id)} 条依赖`">
         <Section title="环内的依赖" :count="cycle.edges.length" fold>
           <ul class="list" data-testid="cycle-edges">
             <li v-for="e in cycle.edges" :key="`${e.from}->${e.to}`">

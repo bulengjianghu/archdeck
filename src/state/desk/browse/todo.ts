@@ -5,7 +5,7 @@
  * 分组口径（TD-2，Q5 裁定）：返工清单（desk.rework）里严重度为 error / warning 的项全部是待办——
  *   类别 review 进「待确认」（有差异摘要的写 kind review「需复核」，记录里没有摘要、列不出差异的写 kind stale「确认过期」）；
  *   其余 error / warning 进「待修」（violation 里规则种类为 order 的写 kind order；01 列举之外的类别写 other-fix）；
- *   info 的项进「提示」，另合成两种提示：改动热度排名（TD-6，只在模块范围）、「N 条不变式没有检查」（TD-7，裁决 34）。
+ *   info 的项进「提示」，另合成提示：改动热度排名（TD-6）、「N 条不变式没有检查」（TD-7，裁决 34）、逆稳定（TD-11）、超长文件（TD-12）。
  * 所以 project.count = 返工清单的 error + warning，与第二十六轮胶囊同一口径。
  */
 import { computed, type ComputedRef } from 'vue'
@@ -160,17 +160,43 @@ export function todoKindOf(item: ReworkItem, review?: ReviewState): { group: Tod
   return { group: 'fix', kind: FIX_KINDS[item.category] ?? 'other-fix' }
 }
 
-/** TD-4：所属模块——target.modules[0] → 关系的依赖方 → 依赖的依赖方 → 文件的唯一归属模块；都没有为 null */
+/**
+ * TD-4：所属模块——要动手的那个模块：
+ * 违规挂依赖方（审核 X6：modules 是 [被依赖方, ...依赖方]）→ 其余 target.modules[0] → 关系的依赖方 → 依赖的依赖方 → 文件的唯一归属模块；
+ * 都没有时按出处补（审核 X7）：图解文件 `explainers/<模块>.html` 归那个模块，描述文件按「同一文件里出处在它之前最近的模块」，
+ * 源码出处或受影响文件的归属唯一时归它；补不出来的为 null（待办页归「系统」）。
+ */
 export function todoModuleOf(index: ModelIndex, item: ReworkItem, ownersOf?: (file: string) => readonly string[]): string | null {
   const t = item.target
-  const first = t.modules?.find(m => index.modules.has(m) || m === index.rootId)
+  const known = (m: string | undefined) => !!m && (index.modules.has(m) || m === index.rootId)
+  const ms = t.modules ?? []
+  if (item.category === 'violation' && known(ms[1])) return ms[1]
+  const first = ms.find(known)
   if (first) return first
   const r = t.relation ? index.relations.get(t.relation) : undefined
   if (r && index.modules.has(r.from)) return r.from
   const from = t.dep?.split('->')[0]
   if (from && index.modules.has(from)) return from
   const owners = t.file && ownersOf ? ownersOf(t.file) : []
-  return owners.length === 1 ? owners[0] : null
+  if (owners.length === 1) return owners[0]
+  return moduleFromLocation(index, item, ownersOf)
+}
+
+/** X7：只有出处的返工项（描述错误、图解提醒、未归属文件等）按出处补所属模块 */
+function moduleFromLocation(index: ModelIndex, item: ReworkItem, ownersOf?: (file: string) => readonly string[]): string | null {
+  const locs = [...(item.at ? [item.at] : []), ...item.affected]
+  for (const loc of locs) {
+    if (loc.in !== 'description') continue
+    const ex = /^explainers\/(.+)\.html$/.exec(loc.file)
+    if (ex) return index.modules.has(ex[1]) ? ex[1] : null
+    const inFile = [...index.modules.values()].filter(m => m.src.file === loc.file)
+    const before = loc.line === undefined ? [] : inFile.filter(m => (m.src.line ?? 0) <= loc.line!)
+    const pick = before.length ? before.reduce((a, b) => ((b.src.line ?? 0) > (a.src.line ?? 0) ? b : a)) : inFile.length === 1 ? inFile[0] : null
+    if (pick) return pick.id
+  }
+  if (!ownersOf) return null
+  const owners = new Set(locs.filter(l => l.in === 'source').flatMap(l => ownersOf(l.file)))
+  return owners.size === 1 ? [...owners][0] : null
 }
 
 /** 所在顶层（根的子模块）；根自己或不在树里为 null */
@@ -261,6 +287,8 @@ const groupOf = (scope: string, items: readonly TodoItem[]): TodoScope => {
   return { scope, confirm, fix, hint, count: confirm.length + fix.length }
 }
 
+const inScope = (index: ModelIndex, scope: string, id: string | null) => !!id && (scope === index.rootId || (index.pathOf.get(id) ?? []).includes(scope))
+
 /** TD-1：分组状态（协调者挂成 desk.todo） */
 export function createTodo(i: TodoInputs): TodoGroupState {
   /** 整份清单一次转成待办，按返工项保留原次序（严重度 → 类别） */
@@ -316,7 +344,8 @@ export function createTodo(i: TodoInputs): TodoGroupState {
         module: scope,
         top: topOf(index, scope),
         target: { kind: 'module', id: scope },
-        text: `改动热度：近 ${(stats as EvolutionStats).days} 天 ${h.changes} 次 · 缺陷 ${h.fixes} · 全项目第 ${rank.rank} / ${rank.of}`,
+        // 审核 S16（裁决 7、36）：只给排名，不给裸数——次数与缺陷数在「证据与清单」的提交历史里
+        text: `改动热度：全项目第 ${rank.rank} / ${rank.of}`,
       })
     }
     const n = unchecked(index, scope)
@@ -338,7 +367,8 @@ export function createTodo(i: TodoInputs): TodoGroupState {
     const rows = all.value
     if (!index || !rows) return null
     if (scope !== index.rootId && !index.modules.has(scope)) return null
-    const items = rows.filter(r => itemUnder(index, scope, r.item)).map(r => r.todo)
+    // 范围：返工项落在子树里（itemUnder），或它的所属模块在子树里（X7 补出来的归属也算，模块树、核对卡、待办页同一个数）
+    const items = rows.filter(r => itemUnder(index, scope, r.item) || inScope(index, scope, r.todo.module)).map(r => r.todo)
     return groupOf(scope, [...items, ...synthesized(index, scope)])
   }
 
@@ -367,6 +397,7 @@ export function createTodo(i: TodoInputs): TodoGroupState {
         add(r.to)
       }
       if (t.dep) t.dep.split('->').forEach(add)
+      add(todo.module ?? undefined)
       roots.add(index.rootId)
       for (const id of roots) out.set(id, (out.get(id) ?? 0) + 1)
     }
@@ -375,6 +406,9 @@ export function createTodo(i: TodoInputs): TodoGroupState {
 
   return { project, of, countOf: (id: string) => counts.value.get(id) ?? 0 }
 }
+
+/** 提示组名的改写：提示不计入，组名不带「错误」（审核措辞项）；其余沿用返工清单的类别名 */
+const HINT_CATEGORY_LABELS: Partial<Record<ReworkCategory, string>> = { description: '描述提醒' }
 
 export interface HintLine {
   /** 种类；other-hint 再按返工类别细分（`other-hint:<类别>`） */
@@ -399,7 +433,10 @@ export function hintLines(items: readonly TodoItem[]): HintLine[] {
       by.set(key, {
         key,
         kind: it.kind,
-        label: it.kind === 'other-hint' ? (REWORK_CATEGORY_LABELS[cat(it)] ?? TODO_KIND_LABELS[it.kind]) : TODO_KIND_LABELS[it.kind],
+        label:
+          it.kind === 'other-hint'
+            ? (HINT_CATEGORY_LABELS[cat(it)] ?? REWORK_CATEGORY_LABELS[cat(it)] ?? TODO_KIND_LABELS[it.kind])
+            : TODO_KIND_LABELS[it.kind],
         items: [it],
       })
   }

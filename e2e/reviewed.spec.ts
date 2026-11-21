@@ -17,10 +17,11 @@ const REVIEWED = path.join(MODEL, 'reviewed.yaml')
 /** 每次确认写入追加一行拦截记录（Z6），一并恢复 */
 const LEDGER = path.join(MODEL, 'governance/ledger.jsonl')
 /** 非核心的模块：不在自举样本（核心模块）里，确认后文件应多一条（第二十七轮改名为 access.store.writer） */
-// 第二十七轮：access.store.writer 成了第三级（access › access.store › writer），不在确认范围（核心与第二级）；改用第二级的 access.store
-const MODULE = 'access.store'
-const OLD_LINE = '一类磁盘或 git 对象一件，只搬运文本或事实'
-const NEW_LINE = '一类磁盘或 git 对象一件，只搬运文本或事实（E2E 临时改的一行）'
+// 第二十七轮：access.store.writer 成了第三级，不在确认范围（核心与第二级）。审核 S8 要求确认后行尾回到 ✓，access.store 的子树里还有别的待办（子模块需复核），
+// 改用第二级、子树里没有别的待办的 access.lint（冻结快照 2026-11-20 上 countOf = 0、从未确认）
+const MODULE = 'access.lint'
+const OLD_LINE = '有错误时非零退出，可接入 CI'
+const NEW_LINE = '有错误时非零退出，可接入 CI（E2E 临时改的一行）'
 
 test('确认 → 改职责一行 → 需复核（差异只有那一行）→ 复核并确认（Z1、Z3）', async ({ page }) => {
   const layers0 = fs.readFileSync(LAYERS, 'utf8')
@@ -29,7 +30,7 @@ test('确认 → 改职责一行 → 需复核（差异只有那一行）→ 复
   const ledger0 = fs.existsSync(LEDGER) ? fs.readFileSync(LEDGER, 'utf8') : null
   expect(layers0).toContain(OLD_LINE)
   const count = () => (fs.readFileSync(REVIEWED, 'utf8').match(/^ {2}- module: /gm) ?? []).length
-  const entry = () => /module: access\.store\n\s+at: [^\n]+\n\s+hash: (\S+)/.exec(fs.readFileSync(REVIEWED, 'utf8'))?.[1]
+  const entry = () => /module: access\.lint\n\s+at: [^\n]+\n\s+hash: (\S+)/.exec(fs.readFileSync(REVIEWED, 'utf8'))?.[1]
   try {
     await openDesk(page, `/p/h5p-arch-desk?sel=m:${MODULE}`)
     await openSidebar(page)
@@ -61,8 +62,9 @@ test('确认 → 改职责一行 → 需复核（差异只有那一行）→ 复
       .findLast(e => e.tool === 'reviewed')
     expect(last).toMatchObject({ tool: 'reviewed', origin: 'page', modules: 1 })
     expect(fs.readFileSync(REVIEWED, 'utf8')).toContain('note: E2E 确认')
-    // T9：模块树行尾——没有待办时写 ✓，有别的待办（待修）时写 ⚠N（两者只出一个）
-    await expect(treeRow.locator('.tag.reviewed, [data-todo-count]')).toHaveCount(1)
+    // T9：模块树行尾——确认后这个模块没有待办，写 ✓、不挂 ⚠N（审核 S8 收紧）
+    await expect(treeRow.locator('.tag.reviewed')).toHaveCount(1)
+    await expect(treeRow.locator('[data-todo-count]')).toHaveCount(0)
 
     // 职责改一行 → 需复核，差异只有那一行
     fs.writeFileSync(LAYERS, layers0.replace(OLD_LINE, NEW_LINE))

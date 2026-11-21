@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { heatRank, type ModuleHistory } from '../../../src/model'
 
-const h = (id: string, changes: number, lines = 10): ModuleHistory => ({ id, direct: true, changes, fixes: 0, lines, heat: changes, fixHeat: 0, commits: [] })
+const h = (id: string, changes: number, lines = 10, direct = true): ModuleHistory => ({ id, direct, changes, fixes: 0, lines, heat: changes, fixHeat: 0, commits: [] })
 const stats = (xs: ModuleHistory[]) => ({ modules: new Map(xs.map(x => [x.id, x])) })
 const index = { rootId: 'sys' }
 
@@ -17,6 +17,11 @@ describe('TD-6 热度排名', () => {
   it('根不排名、不占名次；没有代码（行数 0）的模块不排名、不占名次', () => {
     expect(heatRank(s, index, 'sys')).toBeNull()
     expect(heatRank(s, index, 'e')).toBeNull()
+  })
+  it('审核 X5：纯容器（没有直接归属文件）不排名、不占名次', () => {
+    const c = stats([h('a', 9), h('box', 50, 100, false), h('b', 5)])
+    expect(heatRank(c, index, 'box')).toBeNull()
+    expect(heatRank(c, index, 'a')).toEqual({ rank: 1, of: 2 })
   })
   it('没有演化数据或模块不在统计里为 null', () => {
     expect(heatRank(null, index, 'a')).toBeNull()

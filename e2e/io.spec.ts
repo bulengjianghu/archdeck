@@ -46,9 +46,10 @@ test('IO-3、IO-8 DeskState 一层：只画边界、分组、没有边界交互�
   // 第二十七轮（ADR-0090 裁决 29）：五个同步适配器收成 state.desk.sync 一个节点、有外部入口——这一级四个子模块全在「有外部入口」一组，没有「只有外部出口」组与「没有边界交互」行
   await expect(io(page).locator('.io-sec')).toHaveText(['有外部入口'])
   await expect(io(page).locator('.io-idle')).toHaveCount(0)
-  await expect(io(page).locator('[data-member="state.desk.sync"] .io-member')).toContainText(/入 \d+/)
-  await expect(io(page).locator('[data-member="state.desk.browse"] .io-member')).toContainText(/入 \d+/)
-  await expect(io(page).locator('.io-inner')).toContainText(/层内 \d+ 条/)
+  // Codex F8：冻结快照 2026-11-20 上断言确定数（不是「任何数字都行」）
+  await expect(io(page).locator('[data-member="state.desk.sync"] .io-member .num')).toHaveText('入 7 · 出 3')
+  await expect(io(page).locator('[data-member="state.desk.browse"] .io-member .num')).toHaveText('入 64 · 出 34')
+  await expect(io(page).locator('.io-inner')).toHaveText(/^层内 8 条\s*在矩阵里看 ›$/)
   await io(page).locator('.io-inner').click()
   await expect(activeTab(page, 0)).toHaveAttribute('data-view-tab', 'matrix')
   // 定位不是选中：地址栏不变
