@@ -21,6 +21,8 @@ modules:
       - { id: core.b, name: B, responsibility: x }
 `,
   },
+  // Codex F1（线 A）：layer: 引用要指到索引里真在约束的层，才会判（否则为 —）
+  { path: 'intent/strata.yaml', text: 'strata:\n  sys:\n    - { id: top, name: 顶层, order: 1, members: [core], mayDependOn: [] }\n' },
 ])
 // 线 A 合入前 index 没有 orders：按 I1 的形状挂一份
 ;(index as unknown as { orders: Map<string, unknown[]> }).orders = new Map([['core', [{ parent: 'core', id: 'a-not-b', text: 'A 不依赖 B' }]]])

@@ -213,6 +213,54 @@ modules:
   })
 })
 
+describe('Codex F1：规则这次没真判时「守住什么」写「—」，不写 ✓', () => {
+  const CODE_APP = `
+modules:
+  - id: app
+    name: App
+    responsibility: 应用
+    invariants:
+      - { text: 界面不依赖命令行, rule: 'order:app/ui-cli' }
+    children:
+      - { id: app.ui, name: UI, responsibility: 界面, codeRefs: [src/ui/**] }
+      - { id: app.cli, name: CLI, responsibility: 命令行, codeRefs: [src/cli/**] }
+      - { id: app.core, name: Core, responsibility: 内核, codeRefs: [src/core/**] }
+      - { id: app.base, name: Base, responsibility: 底座, codeRefs: [src/base/**] }
+`
+  const SRC = ['src/ui/a.ts', 'src/cli/b.ts', 'src/core/c.ts', 'src/base/d.ts']
+  const reportOf = (extra: Record<string, string>) => {
+    const { index } = loadModel(files(CODE_APP, { 'intent/strata.yaml': ORDERS, ...extra }))
+    const own = assignFiles(index, SRC, [])
+    return { index, report: governanceReport(index, own, { files: SRC, packages: {} }, { deps: [], external: {}, parsed: 0 }, null) }
+  }
+
+  it('rules.layers: false：次序规则与引用它的不变式都是「—」；开着时是 ✓', () => {
+    const on = reportOf({})
+    const rule = on.index.orders.get('app')![0]
+    const inv = on.index.modules.get('app')!.invariants![0] as { text: string; rule: string }
+    expect(orderStatus(on.report, rule).state).toBe('ok')
+    expect(invariantStatus(on.index, on.report, inv).state).toBe('ok')
+    const off = reportOf({ 'rules.yaml': 'rules: { layers: false }\n' })
+    expect(off.report.layersJudged).toBe(false)
+    expect(orderStatus(off.report, rule)).toEqual({ state: 'unchecked', violations: 0 })
+    expect(invariantStatus(off.index, off.report, inv)).toEqual({ state: 'unchecked', violations: 0 })
+    expect(uncheckedInvariants(off.index, 'app', off.report)).toBe(1)
+    expect(uncheckedInvariants(on.index, 'app', on.report)).toBe(0)
+  })
+
+  it('没有代码事实：「—」；引用的层不约束（迁移来的旧层没写 mayDependOn）或规则不在索引里：「—」', () => {
+    const on = reportOf({})
+    const inv = { text: 'x', rule: 'order:app/ui-cli' }
+    expect(invariantStatus(on.index, null, inv).state).toBe('unchecked')
+    expect(invariantStatus(on.index, on.report, { text: 'x', rule: 'order:app/gone' }).state).toBe('unchecked')
+    const legacy = loadModel([
+      { path: 'system.yaml', text: SYSTEM },
+      { path: 'l.yaml', text: 'modules:\n  - { id: l1, name: L1, kind: layer, order: 1, responsibility: x }\n  - { id: l2, name: L2, kind: layer, order: 2, responsibility: x }' },
+    ]).index
+    expect(invariantStatus(legacy, { violations: [] }, { text: 'x', rule: 'layer:l1' }).state).toBe('unchecked')
+  })
+})
+
 describe('守住什么的状态（裁决 34、35）', () => {
   it('orderStatus：没有代码事实 —；无违规 ✓；有未豁免违规 ⚠', () => {
     const { index } = load()

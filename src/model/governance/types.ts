@@ -270,6 +270,11 @@ export interface GateSummary {
 export interface GovernanceReport {
   moduleDeps: Map<string, ModuleDep>
   /**
+   * Codex 审核 F1（ADR-0090 ST-14）：层规则与次序规则（U2、U20，同一开关 rules.layers）这次没有判——关掉时为 false；
+   * 「守住什么」据此给「—」而不是 ✓。旧的报告没有这一项（按判了处理）
+   */
+  layersJudged?: boolean
+  /**
    * 两端是祖先与后代的模块依赖（键 `<从>-><到>`，K4：不提升为模块依赖、不判规则）；审核 I4 的「到上级 · N 条」读它
    * （本层子模块指向上级本体的依赖）。旧的报告没有这一项
    */

@@ -35,7 +35,7 @@ export { gradeBundles, exceptionsOf, forcedExceptions, type BundleGrading, type 
 export { stronglyConnected, valueDeps, moduleCycles, fileCycles, cyclicityOf } from './cycles'
 export { governanceReport, gateIssues, makeBaseline, entryResolver } from './report'
 export { orderJudgement, siblingsUnderLca } from './rules'
-export { orderStatus, invariantStatus, uncheckedInvariants, parseInvariantRule, type GuardState } from './orders'
+export { orderStatus, invariantStatus, uncheckedInvariants, parseInvariantRule, type GuardState, type GuardReport } from './orders'
 export { claimDeps, levelPositions, type LevelPositions } from './position'
 export { draftStrata, draftPrompt, needsDraft, type StrataDraft } from './draftStrata'
 export { levelFacts, levelAssembly, depsBetween, nodeOf, levelValueDeps } from './level'

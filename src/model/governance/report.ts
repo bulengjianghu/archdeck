@@ -151,6 +151,7 @@ export function governanceReport(
 
   return {
     moduleDeps,
+    ...(index.model.rules?.layers === false ? { layersJudged: false } : {}),
     nested,
     skipped,
     conflicted,
