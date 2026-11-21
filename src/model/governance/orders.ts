@@ -35,12 +35,15 @@ export function invariantStatus(index: ModelIndex, report: Pick<GovernanceReport
   return ref ? stateOf(report, ref.kind, ref.at) : { state: 'unchecked', violations: 0 }
 }
 
-/** 一个模块子树（含自身；根 = 全部模块）里没有检查的不变式条数（核对「N 条不变式没有检查」，裁决 34） */
-export function uncheckedInvariants(index: ModelIndex, root: string): number {
+/**
+ * 一个模块子树（含自身；根 = 全部模块）里没有检查的不变式条数（核对「N 条不变式没有检查」，裁决 34）。
+ * 审核 S10：与描述页同一口径——按 invariantStatus 判为「—」（unchecked）的都算：没写 rule、rule 写法不对，或没有代码事实（report 为 null）
+ */
+export function uncheckedInvariants(index: ModelIndex, root: string, report: Pick<GovernanceReport, 'violations'> | null = null): number {
   let n = 0
   for (const m of index.modules.values()) {
     if (root !== index.rootId && !(index.pathOf.get(m.id) ?? []).includes(root)) continue
-    n += invariantsOf(m).filter(x => !x.rule).length
+    n += invariantsOf(m).filter(x => invariantStatus(index, report, x).state === 'unchecked').length
   }
   return n
 }

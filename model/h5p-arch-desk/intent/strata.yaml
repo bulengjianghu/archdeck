@@ -11,8 +11,8 @@ strata:
       asks: 能力怎么经开发服务器交给页面？
       admits: 它把存取件与模型层的能力挂到 HTTP 端点，自身不读写磁盘吗？
       abstraction: 入口只做协议：HTTP 中间件、命令行、MCP；同一套能力，不同入口。
-      # 开发服务器把 MCP 挂在自己身上（vite/archModelPlugin.ts 动态引 agent 的服务），只此一个方向；反向由次序规则 agent-not-model-source 守住
-      mayDependOn: [ store, agent ]
+      # 审核 M1：并列的层彼此不许依赖；开发服务器把 MCP 挂在自己身上（vite/archModelPlugin.ts 动态引 agent 的服务）那一条登记为例外（rules.yaml allow）
+      mayDependOn: [ store ]
       members: [ access.model-source ]
     - id: lint
       name: 命令行校验
@@ -146,13 +146,6 @@ orders:
       text: 内容块不依赖任何兄弟
       from: [ present.panel.content ]
       to: '*'
-
-  # 接入层（裁决 27）
-  access:
-    - id: agent-not-model-source
-      text: agent 不依赖 model-source
-      from: [ access.agent ]
-      to: [ access.model-source ]
 
   # DeskState（裁决 29）：撤分层；同步适配器收成 state.desk.sync
   state.desk:

@@ -39,7 +39,7 @@ export { orderStatus, invariantStatus, uncheckedInvariants, parseInvariantRule, 
 export { claimDeps, levelPositions, type LevelPositions } from './position'
 export { draftStrata, draftPrompt, needsDraft, type StrataDraft } from './draftStrata'
 export { levelFacts, levelAssembly, depsBetween, nodeOf, levelValueDeps } from './level'
-export { strataMetrics, strataFindings, strataIssues, placeSuggestion, STRATA_ORDER_TOLERANCE, type StratumMetrics, type StrataFinding, type PlaceSuggestion } from './strata'
+export { strataMetrics, strataFindings, strataIssues, withStrataEvolution, placeSuggestion, STRATA_ORDER_TOLERANCE, type StratumMetrics, type StrataFinding, type PlaceSuggestion } from './strata'
 export { tierNodes, tierBandLabel, tierNoteText, foldSpanText, FOLD_SPAN_WARN, type FoldSpan, levelTiers, layerUpward, layerDrift, type LayerDrift, splitSignals, tierIssues, tierFindings, tierView, tierable, isInversion, BAND_MIN_NODES, BAND_MIN_TIERS } from './tiers'
 export type { TierFinding, Tiering, LevelTiers, UpwardEdge, TierNote, SplitSignals } from './tiers'
 export type { AssemblyOverlay, DepOverlay, EdgeFact, LevelAssembly, LevelFacts } from './level'

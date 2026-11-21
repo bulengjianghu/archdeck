@@ -337,14 +337,16 @@ function checkStrata(input: ArchModel, { modules, rootId, err, info, warn }: Che
       if (l.members.length > 1)
         (list.some(x => x.draft) ? warn : err)('stratum.multi-member', `层「${l.name}」有 ${l.members.length} 个成员（${l.members.join('、')}）：层要是一个模块，多个成员请收成一个模块或改写成次序规则（ST-8，ADR-0090）`, l.src)
     for (const l of list) if (l.members.length === 1) l.module = l.members[0]
-    // ST-9：order 相同的层是并列的层，缺省彼此不许依赖（互不在对方 mayDependOn 里，U2 判违规）；
-    // 并列的两层互相写进 mayDependOn 报错并都去掉（议：只写一个方向的放行，如接入层 model-source → agent，裁决 27）
-    const mutual = list.filter(l => (l.mayDependOn ?? []).some(id => { const o = list.find(x => x.id === id); return !!o && o !== l && o.order === l.order && (o.mayDependOn ?? []).includes(l.id) }))
-    for (const l of mutual) {
-      const peers = (l.mayDependOn ?? []).filter(id => mutual.some(o => o.id === id && o.order === l.order && (o.mayDependOn ?? []).includes(l.id)))
-      for (const id of peers) if (l.id < id) err('stratum.parallel-depends', `层「${l.name}」与「${list.find(x => x.id === id)!.name}」并列（order 相同）却互相可依赖：并列的层不能互相依赖（ST-9，ADR-0090）`, l.src)
-    }
-    for (const l of mutual) l.mayDependOn = (l.mayDependOn ?? []).filter(id => !mutual.some(o => o.id === id && o.order === l.order))
+    // ST-9（审核 M1、X2 修订）：order 相同的层是并列的层，彼此不许依赖——任一方把对方写进 mayDependOn 都报错并去掉（不再单向放行）；
+    // 现存的并列层之间的依赖照 U2 判违规，确需保留的登记例外（U5）
+    for (const l of list)
+      if (l.mayDependOn)
+        l.mayDependOn = l.mayDependOn.filter(id => {
+          const o = list.find(x => x.id === id)
+          if (!o || o === l || o.order !== l.order) return true
+          err('stratum.parallel-depends', `层「${l.name}」与「${o.name}」并列（order 相同），并列的层彼此不许依赖（ST-9，ADR-0090）；确需的依赖登记例外（rules.allow，U5）`, l.src)
+          return false
+        })
     out.push(...list.map((l, i) => [l, i] as const).sort(([a, i], [b, j]) => a.order - b.order || i - j).map(([l]) => l))
   }
   return out
@@ -416,7 +418,7 @@ function checkOrders(input: ArchModel, { modules, rootId, err: errReport, warn, 
     let forbid: OrderRuleEntity['forbid']
     let base: string | undefined
     if (hasChain) {
-      const chain = r.chain ?? []
+      const chain = Array.isArray(r.chain) ? r.chain : []
       if (chain.length < 2 || chain.some(g => !Array.isArray(g) || g.length === 0)) {
         bad('的 chain 至少要两组、每组至少一个模块')
         continue
@@ -434,6 +436,11 @@ function checkOrders(input: ArchModel, { modules, rootId, err: errReport, warn, 
       forbid = chain.slice(1).map((lower, i) => ({ lower: [...lower], upper: chain.slice(0, i + 1).flat() }))
     } else {
       const from = r.from ?? []
+      // 审核 S14：from 不是列表、to 既不是列表也不是 '*'（如写成一个字符串）都是写法错，不逐字符展开
+      if (!Array.isArray(from) || (r.to !== undefined && r.to !== '*' && !Array.isArray(r.to))) {
+        bad('的 from 要写成列表，to 写成列表或 \'*\'')
+        continue
+      }
       if (from.length === 0 || r.to === undefined || (r.to !== '*' && r.to.length === 0)) {
         bad('的禁止写法要同时写 from 与 to')
         continue

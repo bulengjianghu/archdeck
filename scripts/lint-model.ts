@@ -21,6 +21,8 @@ import {
   contractNote,
   gateSeverity,
   governanceReport,
+  evolutionStats,
+  withStrataEvolution,
   loadModel,
   portIssues,
   reviewCounts,
@@ -50,6 +52,7 @@ import {
   resolveModelRoot,
   type ModelPayload,
 } from '../vite/readModelDir'
+import { historyOptions, readSourceHistory } from '../vite/readHistory'
 import { readSourceTree } from '../vite/readSource'
 import { readModelAt } from '../vite/readGit'
 import { readCodeDeps } from '../vite/readDeps'
@@ -198,7 +201,15 @@ for (const entry of dirs) {
     // G22：描述的 source.commit 与源码树 HEAD 不一致——只提醒不判错，测的可能不是描述那一份代码
     if (tree.commitDelta) deltaNote = `；源码版本：${sourceDeltaNote(tree.commitDelta)}`
     const report = governanceReport(index, own, tree, readCodeDeps(tree.root, tree.files, tree.packages), readBaseline(governanceDir(modelRoot, project!)))
-    issues.push(...report.issues)
+    // 审核 S14（ADR-0090 ST-10）：有升维提示时才读源码历史，把提示换成带近期改动次数参考的（只进文字，不作判定）
+    let govIssues = report.issues
+    if (govIssues.some(i => i.code === 'stratum.not-uplift')) {
+      const hist = historyOptions(index.model.system)
+      const history = readSourceHistory(tree.root, tree.files, hist)
+      if (history.status === 'ok')
+        govIssues = withStrataEvolution(govIssues, index, report, evolutionStats(index, own, history, tree.lines ?? {}, report, hist.coupling))
+    }
+    issues.push(...govIssues)
     governanceNote = governanceSummary(report)
     // L53：基线记了线的清晰度时，量当前描述的计数与它比——变差提醒、变好给信息，人 arch baseline 推进（布局代码的回退由单测在冻结夹具上拦，L54）
     if (report.baseline?.clarity)

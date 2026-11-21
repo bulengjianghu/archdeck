@@ -4,7 +4,12 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
+  load as loadRaw,
+  validate,
+  assignFiles,
   evaluateRules,
+  governanceReport,
+  makeBaseline,
   invariantStatus,
   isBase,
   loadModel,
@@ -144,6 +149,70 @@ describe('U20 次序判定', () => {
   })
 })
 
+describe('审核 S14：写法与链', () => {
+  it('to 写成一个字符串（不是列表也不是 *）、from 写成字符串：order.form，不逐字符展开', () => {
+    const bad = "orders:\n  app:\n    - { id: s1, text: 字符串, from: [app.ui], to: app.cli }\n    - { id: s2, text: 字符串, from: app.ui, to: [app.cli] }\n"
+    // 文件经 JSON Schema 先拦（schema 错误）；不经 Schema 的模型（内存里的草图等）由 Validator 报 order.form
+    const { index, issues } = load(bad)
+    expect(codes(issues).filter(c => c.startsWith('error:schema')).length).toBeGreaterThan(0)
+    expect((index.orders.get('app') ?? []).map(r => r.forbid)).toEqual([])
+    const raw = loadRaw(files(APP, { 'intent/strata.yaml': ORDERS }))
+    raw.model.orders = raw.model.orders!.map(r => (r.id === 'ui-cli' ? { ...r, to: 'app.cli' as unknown as string[] } : r.id === 'base' ? { ...r, from: 'app.base' as unknown as string[] } : r))
+    const v = validate(raw.model)
+    expect(codes(v.issues).filter(c => c.startsWith('error:order'))).toEqual(['error:order.form', 'error:order.form'])
+    expect(v.model.orders!.map(r => r.id)).toEqual(['pipe'])
+  })
+
+  it('三组的链：每一组不得依赖它前面的全部组', () => {
+    const three = "orders:\n  app:\n    - { id: c3, text: 三组, chain: [[app.ui], [app.cli], [app.core, app.base]] }\n"
+    const { index } = load(three)
+    expect(index.orders.get('app')![0].forbid).toEqual([
+      { lower: ['app.cli'], upper: ['app.ui'] },
+      { lower: ['app.core', 'app.base'], upper: ['app.ui', 'app.cli'] },
+    ])
+    expect(orderJudgement(index, 'app.base', 'app.ui').map(h => h.rule.id)).toEqual(['c3'])
+    expect(orderJudgement(index, 'app.base', 'app.cli').map(h => h.rule.id)).toEqual(['c3'])
+    expect(orderJudgement(index, 'app.base', 'app.core')).toEqual([])
+    expect(orderJudgement(index, 'app.ui', 'app.base')).toEqual([])
+  })
+})
+
+describe('U7 基线：次序规则的违规照层规则一样进基线与棘轮', () => {
+  const CODE_APP = `
+modules:
+  - id: app
+    name: App
+    responsibility: 应用
+    children:
+      - { id: app.ui, name: UI, responsibility: 界面, codeRefs: [src/ui/**] }
+      - { id: app.cli, name: CLI, responsibility: 命令行, codeRefs: [src/cli/**] }
+      - { id: app.core, name: Core, responsibility: 内核, codeRefs: [src/core/**] }
+      - { id: app.base, name: Base, responsibility: 底座, codeRefs: [src/base/**] }
+`
+  const SRC = ['src/ui/a.ts', 'src/cli/b.ts', 'src/core/c.ts', 'src/base/d.ts']
+  const fd = (from: string, to: string) => ({ from, to, via: to, kind: 'value' as const, line: 1, uses: true as const, invokes: true as const })
+  const run = (deps: ReturnType<typeof fd>[], baseline: Parameters<typeof governanceReport>[4]) => {
+    const { index } = loadModel(files(CODE_APP, { 'intent/strata.yaml': ORDERS }))
+    const own = assignFiles(index, SRC, [])
+    return governanceReport(index, own, { files: SRC, packages: {} }, { deps, external: {}, parsed: deps.length }, baseline)
+  }
+  it('登记后为已知、不拦；再越界一次为新增', () => {
+    const first = run([fd('src/ui/a.ts', 'src/cli/b.ts')], null)
+    expect(first.violations.map(v => v.key)).toEqual(['order:app/ui-cli:app.ui->app.cli'])
+    const baseline = makeBaseline(first, '2026-11-21')
+    expect(baseline.violations).toEqual(['order:app/ui-cli:app.ui->app.cli'])
+    const again = run([fd('src/ui/a.ts', 'src/cli/b.ts')], baseline)
+    expect(again.violations.map(v => v.status)).toEqual(['known'])
+    expect(again.gate.newViolations).toBe(0)
+    const more = run([fd('src/ui/a.ts', 'src/cli/b.ts'), fd('src/base/d.ts', 'src/core/c.ts')], baseline)
+    expect(more.violations.map(v => [v.key, v.status])).toEqual([
+      ['order:app/base:app.base->app.core', 'new'],
+      ['order:app/ui-cli:app.ui->app.cli', 'known'],
+    ])
+    expect(more.gate.newViolations).toBe(1)
+  })
+})
+
 describe('守住什么的状态（裁决 34、35）', () => {
   it('orderStatus：没有代码事实 —；无违规 ✓；有未豁免违规 ⚠', () => {
     const { index } = load()
@@ -159,8 +228,12 @@ describe('守住什么的状态（裁决 34、35）', () => {
     const [withRule, plain] = index.modules.get('app')!.invariants as [{ text: string; rule: string }, string]
     expect(invariantStatus(index, { violations: [] }, withRule).state).toBe('ok')
     expect(invariantStatus(index, { violations: [] }, { text: plain })).toEqual({ state: 'unchecked', violations: 0 })
-    expect(uncheckedInvariants(index, 'app')).toBe(1)
-    expect(uncheckedInvariants(index, index.rootId)).toBe(1)
+    // 审核 S10：与描述页同口径——没有代码事实时写了 rule 的也是「—」，算没检查
+    expect(uncheckedInvariants(index, 'app')).toBe(2)
+    expect(uncheckedInvariants(index, 'app', { violations: [] })).toBe(1)
+    expect(uncheckedInvariants(index, index.rootId, { violations: [] })).toBe(1)
+    // rule 写法不对（不是 order: / layer:）：校验报错并去掉 rule，状态为「—」
+    expect(invariantStatus(index, { violations: [] }, { text: 'x', rule: 'bogus' }).state).toBe('unchecked')
   })
 
   it('ST-14：rule 引用不到报错 invariant.rule-unknown', () => {

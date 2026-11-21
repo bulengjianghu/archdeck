@@ -637,7 +637,8 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     evolution,
     report: () => (options.version ? null : facts.report.value),
     ownersOf: file => files.ownership.value?.owners.get(file) ?? [],
-    uncheckedInvariants,
+    // 线 A（审核 S10）：与描述页同口径，没有代码事实时写了 rule 的也算没检查
+    uncheckedInvariants: (idx, root) => uncheckedInvariants(idx, root, options.version ? null : facts.report.value),
     againstOf: id => (facts.status.value === 'ready' ? facts.againstOf(id) : []),
     longFilesOf: id => {
       const max = files.maxLines.value

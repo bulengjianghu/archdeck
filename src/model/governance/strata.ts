@@ -145,7 +145,14 @@ export function strataFindings(index: ModelIndex, report?: Pick<GovernanceReport
   return out
 }
 
-export const strataIssues = (index: ModelIndex, report?: Pick<GovernanceReport, 'moduleDeps'>): Issue[] => strataFindings(index, report).map(f => f.issue)
+export const strataIssues = (index: ModelIndex, report?: Pick<GovernanceReport, 'moduleDeps'>, evo?: Pick<EvolutionStats, 'modules'>): Issue[] =>
+  strataFindings(index, report, evo).map(f => f.issue)
+
+/** 审核 S14：报告里的 ST-10 提示不带改动次数（演化数据在报告之后才算）；拿到演化数据后把这几条换成带参考次数的 */
+export function withStrataEvolution(issues: readonly Issue[], index: ModelIndex, report: Pick<GovernanceReport, 'moduleDeps'>, evo: Pick<EvolutionStats, 'modules'>): Issue[] {
+  const fresh = strataIssues(index, report, evo).filter(i => i.code === 'stratum.not-uplift')
+  return [...issues.filter(i => i.code !== 'stratum.not-uplift'), ...fresh]
+}
 
 const stratumSrc = (list: readonly StratumEntity[], id: string) => list.find(s => s.id === id)?.src ?? {}
 

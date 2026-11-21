@@ -146,7 +146,7 @@ export function governanceReport(
   issues.push(...surfaceIssues(index, { moduleDeps, violations }, surface))
   // K21、K22：拆分信号与向上却不是控制反转的交互边；info，不进门禁
   issues.push(...tierIssues(index, { moduleDeps }, own))
-  // ST-3–ST-5（ADR-0052）：声明的分层与稳定性、单成员层、底层只引类型的向上 import；info，不进门禁
+  // ST-10、ST-5（ADR-0090）：升维提示与底层只引类型的向上 import；info，不进门禁。改动次数的参考要演化数据，报告之后才有：lint 与返工清单拿到演化数据后用 strataIssues 重算（withStrataEvolution）
   issues.push(...strataIssues(index, { moduleDeps }))
 
   return {

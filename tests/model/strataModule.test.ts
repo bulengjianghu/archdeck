@@ -51,16 +51,16 @@ describe('ST-9 并列的层', () => {
     expect(layerJudgement(index, 'app.ui', 'app.core')!.allowed).toBe(true)
   })
 
-  it('并列的层互相写进 mayDependOn 报错 stratum.parallel-depends 并都去掉；只写一个方向的放行（议，裁决 27 的 model-source → agent）', () => {
+  it('审核 M1、X2：并列的层彼此不许依赖——任一方把对方写进 mayDependOn 都报错 stratum.parallel-depends 并去掉；去掉后两个方向都判违规', () => {
     const one = STRATA.replace('members: [app.ui], mayDependOn: [core]', 'members: [app.ui], mayDependOn: [core, cli]')
     const a = loadModel(files(APP, { 'intent/strata.yaml': one }))
-    expect(codes(a.issues)).toEqual([])
-    expect(layerJudgement(a.index, 'app.ui', 'app.cli')!.allowed).toBe(true)
+    expect(codes(a.issues)).toEqual(['error:stratum.parallel-depends'])
+    expect(a.index.strata.get('app')!.map(s => s.mayDependOn)).toEqual([['core'], ['core'], undefined])
+    expect(layerJudgement(a.index, 'app.ui', 'app.cli')!.allowed).toBe(false)
     expect(layerJudgement(a.index, 'app.cli', 'app.ui')!.allowed).toBe(false)
     const both = one.replace('members: [app.cli], mayDependOn: [core]', 'members: [app.cli], mayDependOn: [core, ui]')
-    const { index, issues } = loadModel(files(APP, { 'intent/strata.yaml': both }))
-    expect(codes(issues)).toEqual(['error:stratum.parallel-depends'])
-    expect(index.strata.get('app')!.map(s => s.mayDependOn)).toEqual([['core'], ['core'], undefined])
+    const { issues } = loadModel(files(APP, { 'intent/strata.yaml': both }))
+    expect(codes(issues)).toEqual(['error:stratum.parallel-depends', 'error:stratum.parallel-depends'])
   })
 
   it('缺 order 的按声明次序补成 1, 2, …', () => {

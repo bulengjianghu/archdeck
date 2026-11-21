@@ -83,9 +83,13 @@ describe('§6.10 架构治理验收', () => {
   }, 20_000)
 
   it('4. 规则、基线与棘轮：白名单违规；生成基线后无新增；再越界一次为 rule.new', async () => {
-    fs.writeFileSync(path.join(tmp, 'h5p-arch-desk', 'rules.yaml'), 'rules:\n  modules:\n    - { module: state.layout, mayDependOn: [model.types] }\n')
+    fs.writeFileSync(
+      path.join(tmp, 'h5p-arch-desk', 'rules.yaml'),
+      'rules:\n  modules:\n    - { module: state.layout, mayDependOn: [model.types] }\n  allow:\n    - { from: access.model-source, to: access.agent, rule: layer, reason: 审核 M1 的例外（MCP 挂在开发服务器上） }\n',
+    )
     const s = svc()
-    const before = s.violations()
+    // 审核 M1：接入层并列的 model-source → agent 登记为例外（已豁免，不计门禁），这里只看计入的
+    const before = s.violations().filter(v => v.status !== 'allowed')
     expect(before.length).toBeGreaterThan(0)
     expect(before.every(v => v.status === 'open' && v.key.startsWith('deps:state.layout:'))).toBe(true)
     await s.baseline()

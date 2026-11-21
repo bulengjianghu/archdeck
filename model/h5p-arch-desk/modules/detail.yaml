@@ -63,6 +63,7 @@ modules:
     codeRefs: [src/components/Breadcrumb.vue, src/components/SearchPalette.vue, src/components/CanvasTitle.vue]
   - id: state.desk
     name: DeskState
+    adrs: [52]
     summary: '协调一个项目版本的同步适配器与浏览、编辑、对话三个会话组'
     principle: 工作区的本机记忆只读写各情境的分隔比例、视图区宽度与收起、侧栏（LY-11，ADR-0067）——排布由情境的固定排布表定，不记；旧版记忆里的排布只读回分隔比例。设计树（designTree）由设计的索引、各张草图与当前张纯派生，给侧栏的设计树用。
     abstraction: '领域优先、按角色收成四个子模块（ADR-0090 撤去原来的两层分层）：同步适配器（state.desk.sync，地址、模型源、源码、布局与草图写回的同步）与浏览、编辑、对话三个会话组（浏览持有 ViewState，编辑持有 EditSession，对话持有对话会话，各自是唯一的赋值处）；次序规则「会话组不依赖同步适配器」守住方向——会话到同步适配器只经 streams 投影（地址、布局），不是值依赖。createDeskState 仍是唯一协调者：接好各组，并给出跨组的动作——据此起草分层 draftStrata（新建草图写入草案，再把预填句交给对话条，ST-13）与待办这一份数据 todo（ADR-0093）。会话组只向下依赖状态规则（state.transition）与几何（state.layout）的纯函数。'

@@ -179,6 +179,17 @@ describe('ST-3–ST-5、ST-2', () => {
     expect(strataFindings(index, r, evo).find(f => f.issue.code === 'stratum.not-uplift')!.issue.message).toContain('上 2 次、下 7 次')
   })
 
+  it('审核 S14：ST-10 只比相邻两行——并列同行不比、隔一行不比', () => {
+    const text = `modules:\n  - id: p\n    name: P\n    responsibility: p\n    children:\n      - { id: p.a, name: A, responsibility: a }\n      - { id: p.b, name: B, responsibility: b }\n      - { id: p.c, name: C, responsibility: c }\n      - { id: p.d, name: D, responsibility: d }\nstrata:\n  p:\n    - { id: a, name: 甲, order: 1, asks: 问, admits: 判, members: [p.a], mayDependOn: [c, d] }\n    - { id: b, name: 乙, order: 1, asks: 问, admits: 判, members: [p.b], mayDependOn: [c, d] }\n    - { id: c, name: 丙, order: 2, asks: 问, admits: 判, members: [p.c], mayDependOn: [d] }\n    - { id: d, name: 丁, order: 3, asks: 问, admits: 判, members: [p.d] }\n`
+    const { index } = loadModel(files(text))
+    // 乙 → 甲（并列同行，U2 违规但不进升维比较）；丁 → 甲（隔一行）；丙 → 甲 让丙更易变（与甲相邻，出提示）
+    const r = report([dep('p.b', 'p.a'), dep('p.d', 'p.a'), dep('p.c', 'p.a'), dep('p.c', 'p.b')])
+    const msgs = strataFindings(index, r).filter(f => f.issue.code === 'stratum.not-uplift').map(f => f.issue.message)
+    expect(msgs.every(m => !m.includes('「甲」与「乙」') && !m.includes('「乙」与「甲」'))).toBe(true)
+    expect(msgs.every(m => !m.includes('与「丁」'))).toBe(true)
+    expect(msgs.some(m => m.includes('与「丙」'))).toBe(true)
+  })
+
   it('ST-2 归属建议：各层按职责文字与原则、成员的字面重合度排序（mode strata）；没有子模块时为 null', () => {
     const { index } = loadModel(files(APP))
     const r = placeSuggestion(index, 'app', '从哪进来的入口')!
