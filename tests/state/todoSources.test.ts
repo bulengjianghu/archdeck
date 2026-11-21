@@ -10,6 +10,10 @@ import { frozenDesk } from './todoDesk'
 import { SELF } from '../fixtures/frozen'
 import { flushPromises } from '@vue/test-utils'
 import { checkWarnCount } from '../../src/components/panel/checkRows'
+import { mount } from '@vue/test-utils'
+import CanvasTitle from '../../src/components/CanvasTitle.vue'
+import { DESK_STATE } from '../../src/state/inject'
+import { SideHost } from '../components/sideHost'
 
 const PROJECTS = [SELF, 'h5player'] as const
 
@@ -56,5 +60,22 @@ describe('TD-9 待办同源（本项目、h5player）', () => {
         await flushPromises()
         expect(checkWarnCount(desk), id).toBe(desk.todo.of(id)!.count)
       }
+    }, 120_000)
+
+  for (const project of PROJECTS)
+    it(`${project}（审核 S9，挂载）：画布胶囊 [data-todo-pill] = 竖栏徽标 [data-rail-count] = 待办页页头 [data-todo-total] = todo.project.count`, async () => {
+      const { desk, router } = await open(project)
+      const global = { provide: { [DESK_STATE as symbol]: desk }, plugins: [router] }
+      const title = mount(CanvasTitle, { global })
+      const side = mount(SideHost, { global })
+      await flushPromises()
+      const n = desk.todo.project.value!.count
+      expect(n).toBeGreaterThan(0)
+      expect(title.find('[data-todo-pill]').text()).toBe(`⚠ ${n} 待办`)
+      expect(side.find('[data-rail=todo] [data-rail-count]').text()).toBe(String(n))
+      await side.find('[data-rail=todo]').trigger('click')
+      expect(side.find('[data-todo-total]').text()).toBe(String(n))
+      title.unmount()
+      side.unmount()
     }, 120_000)
 })

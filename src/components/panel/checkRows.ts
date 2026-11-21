@@ -401,11 +401,10 @@ export function checkWarnCount(desk: DeskState): number {
     case 'system':
     case 'module':
       return desk.todo.of(t.id)?.count ?? 0
-    case 'stratum': {
-      // 旧的多成员层（第二十七轮起当前版本里没有，草图里仍可能出现）：成员子树的件数之和
-      const s = stratumByKey(idx, t.id)
-      return (s?.members ?? []).reduce((n, id) => n + (desk.todo.of(id)?.count ?? 0), 0)
-    }
+    case 'stratum':
+      return stratumTodoCount(desk, t.id)
+    case 'cycle':
+      return cycleEdgeCount(desk, t.id)
     case 'relation':
       return bad(relationCheckRowsOf(desk, t.id))
     case 'dep':
@@ -423,4 +422,24 @@ export function checkWarnCount(desk: DeskState): number {
     default:
       return 0
   }
+}
+
+/**
+ * 审核 M7：多成员层（设计版本、草图里仍会出现，Q16）的标签数——各成员子树的待办按 key 取并集（跨成员的环、违规只算一次），
+ * 与层面板卡头同一个数
+ */
+export function stratumTodoCount(desk: DeskState, key: string): number {
+  const idx = desk.index.value
+  const s = idx ? stratumByKey(idx, key) : undefined
+  const keys = new Set<string>()
+  for (const id of s?.members ?? []) {
+    const t = desk.todo.of(id)
+    for (const i of [...(t?.confirm ?? []), ...(t?.fix ?? [])]) keys.add(i.key)
+  }
+  return keys.size
+}
+
+/** 审核 M7：环的标签数 = 环面板卡头「⚠ 环内 N 条依赖」的 N（本层已没有这个环为 0） */
+export function cycleEdgeCount(desk: DeskState, id: string): number {
+  return desk.facts.level.value?.levelCycles.find(c => String(c.id) === id)?.edges.length ?? 0
 }

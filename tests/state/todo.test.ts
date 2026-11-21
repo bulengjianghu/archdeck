@@ -172,8 +172,8 @@ describe('TD-4、TD-5 所属模块、顶层与跳转目标', () => {
       ITEMS.find(i => i.id === id)!,
       { review: review.of, ownersOf: f => (f === 'src/x.ts' ? ['core.impl'] : []) },
     )
-  it('所属模块：target.modules[0] → 关系依赖方 → 文件唯一归属；都没有为 null；顶层 = 根的子模块', () => {
-    expect(t('violation:new:layer:ui:*->ui.view')).toMatchObject({ module: 'ui.view', top: 'ui' })
+  it('所属模块：违规挂依赖方（X6）→ target.modules[0] → 关系依赖方 → 文件唯一归属；都没有为 null；顶层 = 根的子模块', () => {
+    expect(t('violation:new:layer:ui:*->ui.view')).toMatchObject({ module: 'core.impl', top: 'core' })
     expect(t('unconfirmed:rel.q')).toMatchObject({ module: 'ui.store', top: 'ui' })
     expect(t('ownership:src/x')).toMatchObject({ module: 'core.impl', top: 'core' })
     expect(t('description:bad')).toMatchObject({ module: null, top: null, target: null })
@@ -211,9 +211,9 @@ describe('TD-1 范围与 countOf', () => {
 })
 
 describe('TD-6、TD-7 合成提示', () => {
-  it('模块范围：热度写「全项目第 k / n」（并列同名次）；不变式没有检查合成一行', () => {
+  it('模块范围：热度只写「全项目第 k / n」（并列同名次，S16 不给裸数）；不变式没有检查合成一行', () => {
     const h = todo().of('ui.store')!.hint
-    expect(h.find(i => i.kind === 'heat')).toMatchObject({ key: 'heat:ui.store', text: '改动热度：近 180 天 5 次 · 缺陷 1 · 全项目第 3 / 5' })
+    expect(h.find(i => i.kind === 'heat')).toMatchObject({ key: 'heat:ui.store', text: '改动热度：全项目第 3 / 5' })
     expect(
       todo()
         .of('ui')!
@@ -288,5 +288,47 @@ describe('TD-8 提示按种类合成一行', () => {
       ['other-hint:coupling', 1],
     ])
     expect(lines.find(l => l.key === 'other-hint:coupling')!.label).toBe('时间耦合')
+  })
+})
+
+describe('审核 X7：只有出处的返工项按出处补所属模块', () => {
+  const at = (file: string, line?: number) => ({ in: 'description' as const, file, ...(line ? { line } : {}) })
+  it('图解文件 explainers/<模块>.html 归那个模块；系统的图解归「系统」（null）', () => {
+    const x = (file: string) =>
+      todoItemOf(index, item({ id: `description:${file}`, category: 'description', severity: 'warning', at: at(file), affected: [] })).module
+    expect(x('explainers/ui.view.html')).toBe('ui.view')
+    expect(x('explainers/sys.html')).toBeNull()
+  })
+  it('描述文件：同一文件里出处在它之前最近的模块；源码出处：归属唯一时归它；补不出来的为 null', () => {
+    const line = index.modules.get('core.api')!.src.line!
+    const d = todoItemOf(index, item({ id: 'description:x', category: 'description', severity: 'warning', at: at('modules.yaml', line), affected: [] }))
+    expect(d.module).toBe('core.api')
+    const src = todoItemOf(index, item({ id: 'ownership:y', category: 'ownership', severity: 'warning', affected: [{ in: 'source', file: 'src/x.ts' }] }), {
+      ownersOf: f => (f === 'src/x.ts' ? ['core.impl'] : []),
+    })
+    expect(src.module).toBe('core.impl')
+    expect(
+      todoItemOf(index, item({ id: 'description:z', category: 'description', severity: 'warning', at: at('nowhere.yaml'), affected: [] })).module,
+    ).toBeNull()
+  })
+  it('补出来的归属也算进范围：of(模块) 与 countOf 都含它', () => {
+    const extra = item({
+      id: 'description:explainers/ui.view.html',
+      category: 'description',
+      severity: 'warning',
+      at: at('explainers/ui.view.html'),
+      affected: [],
+    })
+    const s = todo({ rework: () => ({ ...LIST, items: [...LIST.items, extra] }) })
+    expect(s.of('ui.view')!.fix.some(i => i.key === extra.id)).toBe(true)
+    expect(s.countOf('ui.view')).toBe(s.of('ui.view')!.count)
+    expect(s.countOf('ui')).toBe(s.of('ui')!.count)
+  })
+})
+
+describe('审核措辞：提示组名', () => {
+  it('描述类的提示组名是「描述提醒」（不带「错误」）', () => {
+    const d = todoItemOf(index, item({ id: 'description:info', category: 'description', severity: 'info', affected: [] }))
+    expect(hintLines([d])[0].label).toBe('描述提醒')
   })
 })
