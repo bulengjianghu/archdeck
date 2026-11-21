@@ -8,12 +8,23 @@ import { openDesk, query } from './helpers'
 const UP = 'pair:present=>state.desk'
 const edge = (page: Page, id: string) => page.locator(`.vue-flow__edge[data-id="${id}"]`)
 const label = (page: Page, id: string) => edge(page, id).locator('.edge-pill')
+// e2e 的 tsconfig 不带 DOM 类型：在浏览器里跑的回调用结构类型
+type Rect = { x: number; y: number; width: number; height: number }
+type El = { getBoundingClientRect(): Rect; closest(sel: string): { getAttribute(n: string): string | null } | null }
+type Doc = { elementFromPoint(x: number, y: number): El | null }
+type PathEl = {
+  getTotalLength(): number
+  getPointAtLength(l: number): { x: number; y: number }
+  getScreenCTM(): { a: number; b: number; c: number; d: number; e: number; f: number } | null
+}
+
 /** 标签正中最上层的元素属于哪条画布边（审核 S17：别的线的点击区不能盖住束的标签） */
 const topEdgeAtLabel = (page: Page, id: string) =>
   label(page, id).evaluate(el => {
-    const r = el.getBoundingClientRect()
+    const r = (el as unknown as El).getBoundingClientRect()
+    const doc = (globalThis as unknown as { document: Doc }).document
     return (
-      document
+      doc
         .elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)
         ?.closest('.vue-flow__edge')
         ?.getAttribute('data-id') ?? null
@@ -24,7 +35,7 @@ const pointOn = (page: Page, id: string) =>
   edge(page, id)
     .locator('path.vue-flow__edge-path')
     .evaluate(el => {
-      const p = el as SVGPathElement
+      const p = el as unknown as PathEl
       const q = p.getPointAtLength(p.getTotalLength() / 2)
       const m = p.getScreenCTM()!
       return { x: q.x * m.a + q.y * m.c + m.e, y: q.x * m.b + q.y * m.d + m.f }
