@@ -397,5 +397,5 @@ describe('审核 S3（4-4 的画布侧）：冻结快照 2026-11-20 上根层选
     const under = (m: string, p: string) => m === p || !!ix.pathOf.get(m)?.includes(p)
     expect(ix.model.relations.filter(r => under(r.from, 'present') && under(r.to, 'state.desk')).length).toBe(85)
     expect(ix.model.relations.filter(r => under(r.from, 'state.desk') && under(r.to, 'model')).length).toBe(39)
-  })
+  }, 60_000) // 冻结快照整项目载入与布局，全量并发下会超 20s
 })
