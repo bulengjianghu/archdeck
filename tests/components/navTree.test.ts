@@ -286,6 +286,20 @@ describe('LY-34 待办页（ADR-0092）', () => {
     expect(ids.filter(id => id !== desk.index.value!.rootId).every(id => todo.countOf(id) > 0)).toBe(true)
     expect(wrapper.find('[data-filter-count]').text()).toBe('1')
   })
+  it('审核 F6：按模块排时每条写自己是哪个模块（组名是层下一级，条目可能属于它的子模块）', async () => {
+    const { wrapper, desk } = await mountTree('/', bad())
+    await wrapper.find('[data-rail=todo]').trigger('click')
+    for (const t of wrapper.findAll('[data-todo-top]')) await t.trigger('click')
+    for (const c of wrapper.findAll('[data-todo-module] .caret')) await c.trigger('click')
+    const items = wrapper.findAll('[data-todo-group=confirm] [data-todo-item], [data-todo-group=fix] [data-todo-item]')
+    expect(items.length).toBe(desk.todo.project.value!.count)
+    const byKey = new Map([...desk.todo.project.value!.confirm, ...desk.todo.project.value!.fix].map(it => [it.key, it]))
+    for (const el of items) {
+      const it = byKey.get(el.attributes('data-key')!)!
+      const want = it.module ? desk.index.value!.modules.get(it.module)!.name : desk.index.value!.model.system.name
+      expect(el.find('[data-todo-item-module]').text()).toBe(want)
+    }
+  })
   it('审核 M4：范围切到「当前层次」时页头读正在显示的范围（与列表同一个数），并写「本层」', async () => {
     const { wrapper, desk } = await mountTree('/', bad())
     const top = desk.index.value!.childrenOf.get(desk.index.value!.rootId)!.find(id => desk.todo.countOf(id) > 0)!

@@ -110,8 +110,14 @@ const isSel = (it: TodoItem) => {
   return s.kind === 'pair' && s.id === t.place
 }
 const pickModule = (id: string | null) => id && idx.value?.modules.has(id) && desk.revealModule(id)
-/** 一条的显示：待确认写模块名 + 改了什么；其余写一句话（模块名在前，按模块排时已在组名里就不重复） */
-const itemText = (it: TodoItem) => it.text
+/**
+ * 一条的显示（审核 F6）：模块名（加粗，模板里写）+ 一句话——按模块排时组名是层下一级的模块，组里的条目可能属于它的子模块，所以每条都写自己是哪个模块；
+ * 一句话里开头重复的模块名去掉（D 的待确认条目以「<模块名>：…」开头时）
+ */
+const itemText = (it: TodoItem) => {
+  const nm = nameOf(it.module)
+  return it.text.startsWith(`${nm}：`) ? it.text.slice(nm.length + 1) : it.text
+}
 
 defineExpose({ data })
 </script>
@@ -153,7 +159,7 @@ defineExpose({ data })
                     <ul v-if="isOpen(`${g}:${s.id}`)" class="list">
                       <li v-for="it in s.items" :key="it.key">
                         <button class="row item deep" :class="{ sel: isSel(it) }" data-todo-item :data-key="it.key" :title="it.text" @click="go(it)">
-                          <span class="tx">{{ itemText(it) }}</span>
+                          <b class="mn" data-todo-item-module>{{ nameOf(it.module) }}</b> <span class="tx muted">{{ itemText(it) }}</span>
                         </button>
                       </li>
                     </ul>
@@ -161,7 +167,8 @@ defineExpose({ data })
                   <ul v-else class="list">
                     <li v-for="it in s.items" :key="it.key">
                       <button class="row item" :class="{ sel: isSel(it) }" data-todo-item :data-key="it.key" :title="it.text" @click="go(it)">
-                        <span class="warn">⚠</span> <span class="tx">{{ itemText(it) }}</span>
+                        <span class="warn">⚠</span> <b class="mn" data-todo-item-module>{{ nameOf(it.module) }}</b>
+                        <span class="tx muted">{{ itemText(it) }}</span>
                       </button>
                     </li>
                   </ul>

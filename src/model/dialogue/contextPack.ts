@@ -1,6 +1,7 @@
 /**
  * 上下文包（DL-14，ADR-0063 §7.1「上下文包」）：每一轮交给 agent 的一份 JSON——锚点、题解、骨架字段、代码事实摘要、可用查询说明、
- * 贴的图片；重讲另带题解模板要点与已有的讲法要求（DL-8）。锚点三种：模块 / 步骤 / 无选中。
+ * 贴的图片；重讲另带题解模板要点与已有的讲法要求（DL-8）。锚点跟着视图区的主语（第二十七轮审核 F4，ADR-0092 DL-102）：模块（含下钻后的父模块）/ 步骤 /
+ * 系统 / 关系 / 束 / 场景 / 其他对象，只有真的没有主语时为无；每种都把名字与要紧的上下文（两端、成员关系、条数）带进包里。
  * 骨架字段只摘描述原文（AI 拿去理解，答案里要引用时写 {模块, 字段}，DL-13）；代码事实由接入层算好传进来（换一个前端照样要，所以在模型层）。
  */
 import { invariantsOf, summaryOf } from '../contract'
@@ -11,12 +12,25 @@ import { DIAGRAM_LIMITS } from './diagram'
 import { CITE_FIELDS, MAX_ANSWER_OPTIONS } from './protocol'
 import { explainSection, type ExplainContext, type ExplainSection } from './explainer'
 
-/** 锚点（DA-2）：下一句话带着哪个模块 / 哪一步；没有选中时为 none */
+/** 锚点（DA-2；第二十七轮 F4 扩到视图区的每种主语）：下一句话带着哪个主语；没有主语时为 none */
 export type Anchor =
   /** sheet：草图里的锚点所在的那张草图（挂载点）；没有选中框时锚在这张草图的挂载点上（DA-2：草图里总有锚点） */
   | { kind: 'module'; module: string; sheet?: string }
   | { kind: 'step'; scenario: string; frame: string; from: string; to: string; label?: string }
+  /** F4：根层无选中——整个系统 */
+  | { kind: 'system' }
+  /** F4：一条关系 */
+  | { kind: 'relation'; relation: string }
+  /** F4：一束（画布上两个视图节点之间同一方向的全部线，选中键 b:），level 是所在层次 */
+  | { kind: 'pair'; from: string; to: string; level: string }
+  /** F4：回放中的场景（没有选中步骤时） */
+  | { kind: 'scenario'; scenario: string }
+  /** F4：其他对象（文件、代码依赖、端口、参与者、耦合、环、视图边…）：ref = `<种类>:<ID>` */
+  | { kind: 'object'; ref: string }
   | { kind: 'none' }
+
+/** F4：锚点的种类（接入层校验请求用） */
+export const ANCHOR_KINDS = ['module', 'step', 'system', 'relation', 'pair', 'scenario', 'object', 'none'] as const
 
 /** 当前版本上的两种请求（DA-3、DA-4）与草图里的「改」（DA-6） */
 export type DialogueMode = 'ask' | 'renarrate' | 'edit'
@@ -182,7 +196,17 @@ interface ModuleSketch {
 export interface ContextPack {
   protocol: 'arch-agent/1'
   project: { id: string; name: string }
-  anchor: Anchor & { name?: string; fromName?: string; toName?: string; scenarioName?: string }
+  anchor: Anchor & {
+    name?: string
+    fromName?: string
+    toName?: string
+    scenarioName?: string
+    /** F4：关系、束的成员关系（束至多 ANCHOR_RELATION_LIMIT 条，另给总数） */
+    relations?: { id: string; from: string; to: string; type: string; description?: string }[]
+    relationCount?: number
+    /** F4：场景的一句说明 */
+    description?: string
+  }
   request: { mode: DialogueMode; text: string }
   skeleton: ModuleSketch[]
   explainer: { module: string; path: string; html: string } | null
@@ -241,7 +265,7 @@ const DIAGRAM_OUTPUT = [
  */
 export const ANSWER_STYLE = [
   '回答的写法（问答卡）：第一段只写一句结论；然后最多 3 个要点，或 2–3 个选项（正文里每个选项只一句话说清取舍）；每个要点或选项只写一句；所有段落合计约 500 字以内（大约 10–12 句话），宁短勿长——即使用户要求「逐个写清」也先给短答。',
-  '术语第一次出现时跟一句白话解释（如「扇入：有多少模块依赖它」）；不逐条列依赖清单、不整段转述描述——要证据就写引用 {模块, 字段}，页面折叠成一行「模块 · 字段」。',
+  '术语第一次出现时跟一句白话解释（如「扇入：有多少模块依赖它」）；不逐条列依赖清单、不整段转述描述——要证据就写引用 {模块, 字段}，讲到一条关系就引 {"relation":"<关系 ID>"}，页面折叠成一行「模块 · 字段」，悬停在画布上描出、单击选中。',
   '细节留给追问：最后一段可以给 1–2 个建议的追问（「可以接着问：…」），不要一次讲完。',
   '段落的 text 可以用 Markdown：小标题（###）、列表（- 或 1.）、加粗、行内代码；不要表格、图片与 HTML。说不准的段整段写 inferred: true（页面在段首标「推断」）。',
 ]
@@ -282,7 +306,7 @@ const MEMORY_RULES = [
 const OUTPUT = {
   ask: [
     '一行一个 JSON：{"type":"text","text":…} 文本片段、{"type":"block","block":…} 结构化块、{"type":"done"} 结束。',
-    `问答卡：{"kind":"answer","parts":[{"text":…,"cites":[{"module":…,"field":…}],"inferred":true?}],"options":[{"label":…,"plan":…}]?}；field 取 ${CITE_FIELDS.join(' / ')}，原文由架构台填，不要抄写；推断出来的段写 inferred: true。`,
+    `问答卡：{"kind":"answer","parts":[{"text":…,"cites":[{"module":…,"field":…}],"inferred":true?}],"options":[{"label":…,"plan":…}]?}；field 取 ${CITE_FIELDS.filter(f => f !== 'relation').join(' / ')}；引一条关系写 {"relation":"<关系 ID>"}（ID 取描述与上下文包里的）；原文由架构台填，不要抄写；推断出来的段写 inferred: true。`,
     `可画的方案（options）：回答里给了方案或建议、而且能画到草图上（拆分、合并、改名、搬移、加减关系）时，每个方案写一条 {"label":"方案 A：一句短名","plan":"按这个方案要在草图上做什么，1–3 句，写清模块与关系"}，至多 ${MAX_ANSWER_OPTIONS} 条；页面给每条一个「画成设计稿」按钮，人点了就切到「改」照 plan 画（草图的每一轮都能撤回，所以宁可早画，不要长篇论证）。纯解释、没有可画改动的回答不写 options。`,
     '方案的细节（拆成哪几个模块、各管什么、关系怎么连）写进 options 的 plan，不写进段落；段落里每个方案只一句取舍。',
     '收到图片时回梳理卡：{"kind":"digest","groups":{"matched":[],"mismatched":[],"extra":[],"missing":[]}}，条目 {"label":…,"modules":[…]?,"note":…?,"uncertain":true?}——对上的 / 一个框对应代码里多个模块的 / 画了但代码里没有依赖的 / 系统有而没画的。',
@@ -304,7 +328,7 @@ const OUTPUT = {
     '不许出位置类操作（moveNode、relabel、autoArrange）：位置由架构台的布局引擎排，草图不存坐标。撤回某一项写在 withdraw 里（号见 sketch.changes），不要自己拼逆向操作。',
     'sketch.handoff（有时）是人自上次发给你之后亲手做的改动（换带 restratified、新增、修改、撤回 withdrawn 等），随这句话一起交给你：先读它们，这一轮接着它们做；不要撤回或改回人的这些改动，除非这句话要你这么做。换带是把模块换到同一父模块下的另一条带（setStratum），改的是人拥有的分层，不要求改代码。',
     '只回答不改图时照常回问答卡（answer）；收到图片时先回梳理卡（digest）。',
-    `问答卡：{"kind":"answer","parts":[{"text":…,"cites":[{"module":…,"field":…}],"inferred":true?}],"options":[{"label":…,"plan":…}]?}；段落写在 parts 里（不要写成 paragraphs 或 content）；field 取 ${CITE_FIELDS.join(' / ')}，原文由架构台填，不要抄写。`,
+    `问答卡：{"kind":"answer","parts":[{"text":…,"cites":[{"module":…,"field":…}],"inferred":true?}],"options":[{"label":…,"plan":…}]?}；段落写在 parts 里（不要写成 paragraphs 或 content）；field 取 ${CITE_FIELDS.filter(f => f !== 'relation').join(' / ')}；引一条关系写 {"relation":"<关系 ID>"}；原文由架构台填，不要抄写。`,
     `可画的方案（options）：只回答、没改图时，回答里能画到草图上的方案每个写一条 {"label":"方案 A：一句短名","plan":"按这个方案要在草图上做什么，1–3 句，写清模块与关系"}，至多 ${MAX_ANSWER_OPTIONS} 条；人点「画成设计稿」就照 plan 发出一轮改动。`,
     ...EDIT_INTENT,
     ...EDIT_RECORD,
@@ -323,7 +347,7 @@ const SKETCH_WRITING = [
 
 const BOUNDARIES = [
   '只读：不写任何文件，不改规则、确认记录、当前版本、草图文件（ADR-0063 §7.1）；草图里的改动只能以改动块交给架构台。',
-  '答案引用描述原文时只写 {模块, 字段}；说不准的标推断。',
+  '答案引用描述原文时只写 {模块, 字段} 或 {relation: 关系 ID}；说不准的标推断。',
 ]
 
 function sketchOf(index: ModelIndex, id: string, deep: boolean): ModuleSketch | null {
@@ -367,6 +391,32 @@ function kids(index: ModelIndex, id: string) {
   })
 }
 
+/** F4：束的成员关系最多带几条（另给总数） */
+export const ANCHOR_RELATION_LIMIT = 40
+
+/** F4：束的一端（视图节点 ID）→ 它代表的模块（模块本身，或 `s:`、`more:`、`chip:` 等前缀后面的模块 ID）；认不出为 null */
+export function pairEndModule(index: ModelIndex, end: string): string | null {
+  if (end === index.rootId || index.modules.has(end) || index.actors.has(end)) return end
+  const tail = end.replace(/^[a-z]+:/, '')
+  const last = tail.split('/').pop() ?? tail
+  for (const c of [tail, last]) if (index.modules.has(c) || index.actors.has(c)) return c
+  return null
+}
+
+const relView = (index: ModelIndex, id: string) => {
+  const r = index.relations.get(id)
+  return r ? { id, from: r.from, to: r.to, type: r.type, ...(r.description ? { description: r.description } : {}) } : null
+}
+
+/** F4：束的成员关系——起点在 from 端子树里、终点在 to 端子树里的关系（与画布一束同一方向） */
+export function pairRelations(index: ModelIndex, from: string, to: string): string[] {
+  const a = pairEndModule(index, from)
+  const b = pairEndModule(index, to)
+  if (!a || !b) return []
+  const inTree = (root: string, id: string) => id === root || (index.pathOf.get(id) ?? []).includes(root)
+  return [...index.relations.values()].filter(r => inTree(a, r.from) && inTree(b, r.to)).map(r => r.id)
+}
+
 /** DL-14：构造一轮的上下文包（纯函数；同一输入同一包，可快照） */
 export function buildContextPack(index: ModelIndex, input: ContextPackInput): ContextPack {
   const name = (id: string) => index.modules.get(id)?.name ?? index.actors.get(id)?.name ?? (id === index.rootId ? index.model.system.name : id)
@@ -374,7 +424,38 @@ export function buildContextPack(index: ModelIndex, input: ContextPackInput): Co
   let anchor: ContextPack['anchor'] = a
   let skeleton: ModuleSketch[] = []
   let explainerModule: string | null = null
-  if (a.kind === 'module') {
+  const sketches = (ids: (string | null | undefined)[]) => [...new Set(ids.filter((x): x is string => !!x))].map(id => sketchOf(index, id, false)).filter(x => !!x)
+  if (a.kind === 'system') {
+    anchor = { ...a, name: index.model.system.name }
+    skeleton = [sketchOf(index, index.rootId, false)].filter(x => !!x)
+    explainerModule = index.rootId
+  } else if (a.kind === 'relation') {
+    const r = relView(index, a.relation)
+    anchor = { ...a, name: r ? `${name(r.from)} → ${name(r.to)}` : a.relation, ...(r ? { fromName: name(r.from), toName: name(r.to), relations: [r], relationCount: 1 } : {}) }
+    skeleton = r ? sketches([r.from, r.to]) : []
+  } else if (a.kind === 'pair') {
+    const ids = pairRelations(index, a.from, a.to)
+    const fm = pairEndModule(index, a.from)
+    const tm = pairEndModule(index, a.to)
+    const fromName = fm ? name(fm) : a.from
+    const toName = tm ? name(tm) : a.to
+    anchor = {
+      ...a,
+      name: `${fromName} ⇒ ${toName}`,
+      fromName,
+      toName,
+      relations: ids.slice(0, ANCHOR_RELATION_LIMIT).flatMap(id => relView(index, id) ?? []),
+      relationCount: ids.length,
+    }
+    skeleton = sketches([fm, tm])
+  } else if (a.kind === 'scenario') {
+    const sc = index.scenarios.get(a.scenario)
+    anchor = { ...a, name: sc?.name ?? a.scenario, scenarioName: sc?.name ?? a.scenario, ...(sc?.description ? { description: sc.description } : {}) }
+    skeleton = [sketchOf(index, index.rootId, false)].filter(x => !!x)
+  } else if (a.kind === 'object') {
+    anchor = { ...a, name: a.ref }
+    skeleton = [sketchOf(index, index.rootId, false)].filter(x => !!x)
+  } else if (a.kind === 'module') {
     anchor = { ...a, name: name(a.module) }
     skeleton = [sketchOf(index, a.module, true)].filter(x => !!x)
     explainerModule = a.module

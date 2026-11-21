@@ -22,6 +22,8 @@ const MODEL = `
 modules:
   - { id: core, name: 核心, summary: 给宿主一次可靠的会话 }
   - { id: edge, name: 边缘, summary: 外面 }
+relations:
+  - { id: rel.ce, from: core, to: edge, type: calls, description: 核心叫边缘 }
 `
 
 async function setup() {
@@ -54,13 +56,13 @@ async function setup() {
   })
   const wrapper = mount(Host, { global: { provide: { [DESK_STATE as symbol]: desk }, plugins: [router] } })
   await flushPromises()
-  const answer = async (text: string) => {
+  const answer = async (text: string, cites: Record<string, string>[] = [{ module: 'edge', field: 'summary' }]) => {
     desk.dialogue.send({ text, mode: 'ask', images: [] })
     const r = desk.dialogue.state.value.run
     push({
       turn: r.status === 'running' ? r.turn : '',
       type: 'done',
-      blocks: [{ kind: 'answer', parts: [{ text: '答', cites: [{ module: 'edge', field: 'summary' }] }] }],
+      blocks: [{ kind: 'answer', parts: [{ text: '答', cites: cites as never }] }],
     })
     await flushPromises()
   }
@@ -115,14 +117,33 @@ describe('LY-36 对话条', () => {
     await cite.trigger('click')
     expect(desk.selection.value).toEqual({ kind: 'module', id: 'edge' })
   })
-  it('审核 S18：芯片跟着视图区主语写名字——没选中时写系统名（这一句按整个系统问），不写「没有选中」', async () => {
+  it('审核 S18、F4：芯片写主语——没选中时是系统名，且锚点真的是系统（发出去带上）；单击引用的关系即选中、悬停描出', async () => {
     const { wrapper, desk } = await setup()
     desk.select(null)
     await flushPromises()
     const chip = wrapper.get('[data-testid=anchor-chip]')
-    expect(chip.text()).toBe('关于：S')
-    expect(chip.find('.t').attributes('title')).toContain('按整个系统问')
-    expect(chip.find('[data-testid=anchor-off]').exists()).toBe(false)
+    expect(chip.text()).toBe('关于：S ✕')
+    expect(chip.attributes('data-anchor-kind')).toBe('system')
+    desk.dialogue.send({ text: '整体呢？', mode: 'ask', images: [] })
+    expect(desk.dialogue.state.value.transcript.at(-1)!.anchor).toEqual({ kind: 'system' })
+    desk.dialogue.stop()
+    await flushPromises()
+  })
+  it('审核 F5：回答里引用的关系——行内写两端，悬停写统一悬停（关系），单击选中这条关系', async () => {
+    const { wrapper, desk, answer } = await setup()
+    desk.workspace.setDialogueBar({ open: true })
+    // 接入层按 readCitation 读过的形状（{relation} → field: relation）
+    await answer('核心和边缘？', [{ module: '', field: 'relation', relation: 'rel.ce' }])
+    const cite = wrapper.get('[data-testid=cite]')
+    expect(cite.text()).toBe('核心 → 边缘')
+    expect(cite.attributes('data-ref-relation')).toBe('rel.ce')
+    expect(cite.attributes('data-ref-module')).toBeUndefined()
+    await cite.trigger('mouseover')
+    expect(desk.hover.value).toEqual({ kind: 'relation', id: 'rel.ce' })
+    await wrapper.get('[data-region=views]').trigger('mouseleave')
+    expect(desk.hover.value).toBeNull()
+    await cite.trigger('click')
+    expect(desk.selection.value).toEqual({ kind: 'relation', id: 'rel.ce' })
   })
   it('I8 askDialogue：展开并预填（不发送）', async () => {
     const { wrapper, desk } = await setup()

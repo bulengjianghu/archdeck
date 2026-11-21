@@ -11,21 +11,42 @@ export interface PeekDeps {
   pathOf: (id: string) => readonly string[] | undefined
   visible: () => ReadonlySet<string>
   setHover: (id: string | null) => void
+  /** F5（第二十七轮审核）：悬停关系引用（data-ref-relation）——写统一悬停通道的关系目标，画布描出承载它的线 */
+  setRelationHover?: (id: string | null) => void
 }
 
 /** 视图区的委托处理：鼠标进到带 data-ref-module 的元素即提示，离开即清除；只在变化时发意图 */
 export function createRefPeek(deps: PeekDeps) {
   let current: string | null = null
+  let relation: string | null = null
   const peek = (module: string | null) => {
     const node = module ? peekNodeOf(deps.pathOf(module) ?? [module], deps.visible()) : null
     if (node === current) return
     current = node
     deps.setHover(node)
   }
-  const onOver = (e: Event) => {
-    const el = e.target instanceof Element ? e.target.closest('[data-ref-module]') : null
-    peek(el?.getAttribute('data-ref-module') ?? null)
+  const peekRelation = (id: string | null) => {
+    if (id === relation || !deps.setRelationHover) return
+    relation = id
+    deps.setRelationHover(id)
   }
-  const onLeave = () => peek(null)
+  const onOver = (e: Event) => {
+    const t = e.target instanceof Element ? e.target : null
+    const rel = t?.closest('[data-ref-relation]')?.getAttribute('data-ref-relation') ?? null
+    if (rel) {
+      current = null
+      peekRelation(rel)
+      return
+    }
+    if (relation) {
+      relation = null
+      deps.setHover(null)
+    }
+    peek(t?.closest('[data-ref-module]')?.getAttribute('data-ref-module') ?? null)
+  }
+  const onLeave = () => {
+    if (relation) peekRelation(null)
+    else peek(null)
+  }
   return { peek, onOver, onLeave }
 }
