@@ -68,17 +68,7 @@ export {
 export { FRAME_EDGE_PAD, FRAME_PAD, placeShelf } from './frame'
 export { ROW, layoutRows } from './rowLayout'
 export { LINE_BUDGET, budgetLine, restLines, type BudgetLine } from './budget'
-export {
-  placeTierLabels,
-  tierBandLabel,
-  tierGeometry,
-  tierTextBoxes,
-  LAYER_STATUS,
-  layerStatusOf,
-  type LayerStatus,
-  type LayoutTiers,
-  type TierGeometry,
-} from './tiers'
+export { tierGeometry, tierTextBoxes, LAYER_STATUS, layerStatusOf, type LayerStatus, type LayoutTiers, type TierGeometry } from './tiers'
 
 const cache = new Map<string, PositionedView>()
 const CACHE_LIMIT = 64

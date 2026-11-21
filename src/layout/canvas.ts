@@ -84,6 +84,9 @@ export {
   type WeakDetail,
 } from './canvas/contrast'
 export { EDGE_HOVER_Z, landsOn, withEdgeHover } from './canvas/hover'
+// 审核 F2：束面板与画布同一份成员（DeskState 经入口取）
+export { bundleRelations } from './canvas/bundles'
+export { bundleDepKeys } from './canvas/structure'
 export {
   EDGE_TAGS,
   MAX_TAGS,
@@ -174,7 +177,11 @@ export function canvasScene(input: CanvasInput): CanvasScene {
   return {
     nodes,
     // 回放：步号跟着线不动，只让承载链的段标签避开步号与别的标签（审核 A13：场景切事实 / 对照态时「① 调用 … 」被步号盖住）
-    edges: withJumps(ctx.st ? withSpreadLabels(edges, pv, false, { chainOnly: true, extra: stepBoxes(nodes) }) : withSpreadLabels(edges, pv, !!ctx.structure)),
+    edges: withJumps(
+      ctx.st
+        ? withSpreadLabels(edges, pv, false, { chainOnly: true, extra: stepBoxes(nodes) })
+        : withSpreadLabels(edges, pv, !!ctx.structure, { extra: badgeBoxes(nodes) }),
+    ),
     visibleIds: visibleIdsOf(ctx.display),
     ...hoverEdgesOf(ctx, edges),
     ...(sc
@@ -241,6 +248,17 @@ function hoverEdgesOf(ctx: SceneContext, edges: readonly CanvasEdge[]): Pick<Can
  * 主张态聚焦时的一跳线与事实态的依赖束（标签由另行走线给出）同样适用（验收 b03、b12b，2026-11-20）。回放不动（步号跟着线）
  */
 /** 回放的步号徽标（画在线上的节点）占的位置——承载链标签避开它们 */
+/** 审核 S17（ADR-0091 L69）：收束时节点右上角的 ×n 徽标（BundleCount：右上外凸约 9 px、宽随数字）——束与散开的标签避开它们 */
+function badgeBoxes(nodes: readonly { data: { bundleCount?: number }; position: { x: number; y: number }; width?: unknown }[]): Box[] {
+  return nodes.flatMap(n => {
+    const c = n.data.bundleCount
+    const w = typeof n.width === 'number' ? n.width : 0
+    if (!c || !w) return []
+    const bw = 14 + String(c).length * 7
+    return [{ x: n.position.x + w + 6 - bw, y: n.position.y - 9, w: bw, h: 16 }]
+  })
+}
+
 function stepBoxes(nodes: readonly { type?: string; position: { x: number; y: number } }[]): Box[] {
   return nodes.filter(n => n.type === 'step').map(n => ({ x: n.position.x - 12, y: n.position.y - 12, w: 24, h: 24 }))
 }

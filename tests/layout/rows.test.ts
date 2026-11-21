@@ -60,7 +60,7 @@ describe('C1 rowsFor：行的来源', () => {
 
   it('按依赖排：一层号一行（kind depth、不可拖、L66 不写「深度 N」）；孤立的一行；tiers 里没有的（草图新加的模块）进「未归层」排最下', () => {
     const v = viewOf(['a', 'b', 'c', 'd', 'e', 'n'])
-    const tiers: LayoutTiers = { tier: { 'app.a': 0, 'app.b': 1, 'app.d': 1, 'app.c': 2 }, count: 3, groups: [], isolated: ['app.e'], banded: false }
+    const tiers: LayoutTiers = { tier: { 'app.a': 0, 'app.b': 1, 'app.d': 1, 'app.c': 2 }, count: 3, groups: [], isolated: ['app.e'] }
     const rows = rowsFor(v, tiers)
     expect(rows.map(r => [r.id, r.kind, r.members, r.draggable])).toEqual([
       ['tier:0', 'depth', ['app.a'], false],
@@ -99,7 +99,6 @@ describe('L56 带内次序 = 声明顺序：稳定性', () => {
     count: 2,
     groups: [],
     isolated: [],
-    banded: false,
   })
 
   for (const where of ['末尾', '中间'] as const)

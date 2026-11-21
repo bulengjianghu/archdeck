@@ -8,14 +8,12 @@ import type { LayoutTiers } from '@/layout/layout'
 
 /** L28：交给布局的分层（纯数据，进缓存键）；没有层号但有孤立节点时只给孤立列 */
 export function toLayoutTiers(t: LevelTiers | null): LayoutTiers | null {
-  if (!t || !t.count) return t && t.isolated.length ? { tier: {}, count: 0, groups: [], isolated: t.isolated, banded: false } : null
+  if (!t || !t.count) return t && t.isolated.length ? { tier: {}, count: 0, groups: [], isolated: t.isolated } : null
   return {
     tier: Object.fromEntries(t.tier),
     count: t.count,
     groups: t.groups.map((g, i) => ({ id: t.groupIds[i], nodes: g })),
     isolated: t.isolated,
-    // L66（ADR-0091）：依赖深度不画带——行只定位置
-    banded: false,
     ...(t.foldSpan ? { fold: t.foldSpan } : {}),
   }
 }
@@ -29,13 +27,12 @@ export function positionsToLayoutTiers(
   cycleIds?: readonly number[],
 ): LayoutTiers | null {
   if (!p) return null
-  if (!p.rows) return p.isolated.length ? { tier: {}, count: 0, groups: [], isolated: [...p.isolated], banded: false } : null
+  if (!p.rows) return p.isolated.length ? { tier: {}, count: 0, groups: [], isolated: [...p.isolated] } : null
   return {
     tier: Object.fromEntries(p.row),
     count: p.rows,
     groups: p.cycles.map((g, i) => ({ id: cycleIds?.[i] ?? i + 1, nodes: [...g] })),
     isolated: [...p.isolated],
-    banded: false,
   }
 }
 

@@ -22,5 +22,5 @@ describe('O7 修订：带内按可见画布宽度换排', () => {
     // 缓存键带上宽度：换个宽度得到另一份布局
     const wide = await layoutView(v, { bandColumns: bandColumnsFor(758), area: { w: 2000, h: 600 } })
     expect(wide.nodes.get('infra')!.w).toBeGreaterThan(band.w)
-  })
+  }, 60_000) // h5player 冻结快照载入 + 两次布局，全量并发下会超 20s
 })

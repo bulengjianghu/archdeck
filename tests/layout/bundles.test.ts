@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest'
 import { loadModel, projectLevel, type RawFile } from '../../src/model'
 import { layoutView, rowsFor, bandLines, bandTextBoxes, ROOT_BAND } from '../../src/layout/layout'
 import { actorRoutes, bundleFocusOfPair, bundleHead, bundleRoutes, sameBandRoutes, selectionBundles, worstLook } from '../../src/layout/canvas/bundles'
-import { canvasScene, withEdgeHover, type CanvasInput } from '../../src/layout/canvas'
+import { canvasScene, withEdgeHover, type CanvasInput, type ContrastLines, type EdgeContrast } from '../../src/layout/canvas'
 
 const MODULES = `
 modules:
@@ -163,6 +163,74 @@ describe('I5 selectionBundles：2-2 表的五种情形', () => {
     expect(selectionBundles(index, pv2, 'ui', 'claim').bundles).toEqual([])
   })
 
+  it('审核 M2：对照态一束的结论取自模块对模块的线——同一条带里别的模块的违规（只在带对带边上）不挂到本束', async () => {
+    const pv = await layoutView(view, { bandColumns: 5 })
+    const c = (o: Partial<EdgeContrast>): EdgeContrast => ({
+      look: 'quiet',
+      total: 1,
+      none: 0,
+      partial: 0,
+      unjudged: 0,
+      moduleLevel: 0,
+      external: 0,
+      violations: 0,
+      knownViolations: 0,
+      undescribed: 0,
+      place: null,
+      own: { none: 0, partial: 0, unjudged: 0 },
+      deps: [],
+      ...o,
+    })
+    const band = view.edges.find(e => e.from === 'st' && e.to === 'co')!
+    const core = view.coreEdges!.find(e => e.from === 'st.desk' && e.to === 'co.p')!
+    expect(band.relationIds).toEqual(expect.arrayContaining(['r5', 'r11']))
+    const contrast = {
+      edges: new Map([
+        [band.id, c({ look: 'diff', violations: 1, total: 2 })],
+        [core.id, c({})],
+      ]),
+      deps: [],
+      chips: new Map(),
+      inner: new Map(),
+    } as ContrastLines
+    const s = selectionBundles(index, pv, 'st.desk', 'contrast', { contrast })
+    expect(s.bundles.find(b => b.id === 'pair:st.desk=>co.p')!.worst).toBe('ok')
+    // 反过来：模块对模块的那条线有违规，本束挂违规
+    const bad = { ...contrast, edges: new Map([[core.id, c({ look: 'diff', violations: 1 })]]) } as ContrastLines
+    expect(selectionBundles(index, pv, 'st.desk', 'contrast', { contrast: bad }).bundles.find(b => b.id === 'pair:st.desk=>co.p')!.worst).toBe('violation')
+  })
+
+  it('审核 M3：单击进来的线（b:<对端>=><选中>，dir in）沿用选中的模块作聚焦，不跳到对端；没有上一次聚焦（刷新还原）时取 from', async () => {
+    const { index: ix } = loadModel(
+      files().map(f => (f.path === 'modules/all.yaml' ? { ...f, text: f.text + '  - { id: r30, from: st.rules, to: st.desk, type: notifies }\n' } : f)),
+    )
+    const v = projectLevel(ix, 'sys')
+    expect(bundleFocusOfPair(v, 'st.rules=>st.desk', 'st.desk')).toBe('st.desk')
+    expect(bundleFocusOfPair(v, 'st.rules=>st.desk', null)).toBe('st.rules')
+    const pv = await layoutView(v, { bandColumns: 5 })
+    const inn = selectionBundles(ix, pv, 'st.desk', 'claim').bundles.find(b => b.id === 'pair:st.rules=>st.desk')!
+    expect(inn).toMatchObject({ dir: 'in', focus: 'st.desk', peer: 'st.rules' })
+    const base = {
+      positioned: pv,
+      index: ix,
+      stage: null,
+      scenarioView: null,
+      emphasis: null,
+      participants: new Map(),
+      mode: 'show' as const,
+      reveal: [],
+      diff: null,
+      fileHits: null,
+      branchPointId: null,
+      hover: null,
+    }
+    const sc = canvasScene({ ...base, selection: { kind: 'pair', id: 'st.rules=>st.desk' }, bundleFocus: 'st.desk' })
+    const ids = sc.edges.map(e => e.id)
+    // 聚焦仍是 Desk：它的其余束照画（呈现层那一束、到 co.p 的单根）
+    expect(ids).toEqual(expect.arrayContaining(['pair:ui=>st.desk', 'pair:st.desk=>co.p', 'pair:st.rules=>st.desk']))
+    expect(sc.edges.find(e => e.id === 'pair:st.rules=>st.desk')!.data.selected).toBe(true)
+  })
+
   it('L71：对照态一束的样子取成员里最重的结论；违规挂违规徽标', () => {
     expect(worstLook('violation')).toEqual({ look: 'diff', violation: 'new' })
     expect(worstLook('none').look).toBe('hollow')
@@ -311,4 +379,23 @@ describe('L72 补充：带内换排与并列右带的参与者', () => {
     expect(crosses(r!.points, st)).toBe(false)
     expect(r!.points[r!.points.length - 1].y).toBeCloseTo(pv.nodes.get('ac.x')!.y, 5)
   })
+})
+
+describe('审核 S3（4-4 的画布侧）：冻结快照 2026-11-20 上根层选中 DeskState 的收束数', () => {
+  it('上一束 ×85 · 15 个模块、下一束 ×39 · 13 个模块、接入层一根到「+N」、同层两根 ×12 / ×8；束的条数等于描述里直接数的关系', async () => {
+    const { frozenProject } = await import('./clarity/frozen')
+    const { index: ix } = frozenProject('h5p-arch-desk')
+    const pv = await layoutView(projectLevel(ix, ix.rootId), { bandColumns: 7, area: { w: 700, h: 660 } })
+    const s = selectionBundles(ix, pv, 'state.desk', 'claim')
+    expect(s.bundles.map(b => [b.id, b.count, b.modules, b.collapsed])).toEqual([
+      ['pair:present=>state.desk', 85, 15, true],
+      ['pair:state.desk=>more:access', 1, 1, false],
+      ['pair:state.desk=>model', 39, 13, true],
+      ['pair:state.desk=>state.layout', 8, 1, false],
+      ['pair:state.desk=>state.transition', 12, 1, false],
+    ])
+    const under = (m: string, p: string) => m === p || !!ix.pathOf.get(m)?.includes(p)
+    expect(ix.model.relations.filter(r => under(r.from, 'present') && under(r.to, 'state.desk')).length).toBe(85)
+    expect(ix.model.relations.filter(r => under(r.from, 'state.desk') && under(r.to, 'model')).length).toBe(39)
+  }, 60_000) // 冻结快照整项目载入与布局，全量并发下会超 20s
 })

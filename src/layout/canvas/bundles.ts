@@ -11,7 +11,7 @@
  */
 import { mapEndpoint, type LevelView, type ModelIndex, type ViewEdge } from '@/model'
 import type { Box, EdgeRoute, PositionedView } from '../layout'
-import { bandLines, bandTextBoxes, isRootBands } from '../layered'
+import { BAND, bandLines, bandTextBoxes, isRootBands } from '../layered'
 import { pairEdgeId } from './bands'
 import type { ContrastLines, EdgeContrast } from './contrast'
 
@@ -59,20 +59,24 @@ export const bundleFocusable = (view: LevelView, id: string): boolean =>
   view.mode === 'layered' && view.nodes.some(n => n.id === id && (n.role === 'core' || n.role === 'shared'))
 
 /**
- * 选中一束（b:<a>=><b>）时，它的聚焦端：两端里是带内模块 / 共用件的那一端（两端都是时取 from）；都不是为 null
+ * 选中一束（b:<a>=><b>）时，它的聚焦端：prefer（选中这一束之前聚焦的模块）是一端就用它；否则两端里是带内模块 / 共用件的那一端
+ * （两端都是时取 from——只在刷新还原、没有上一次聚焦时出现）；都不是为 null
  */
-export function bundleFocusOfPair(view: LevelView, pair: string): string | null {
+export function bundleFocusOfPair(view: LevelView, pair: string, prefer?: string | null): string | null {
   const [a, b] = pair.split('=>')
+  // 审核 M3：两端都能聚焦时（进来的单根线、同层线），沿用选中这一束之前聚焦的那一端，不跳到对端
+  if (prefer && (prefer === a || prefer === b) && bundleFocusable(view, prefer)) return prefer
   if (bundleFocusable(view, a)) return a
   if (bundleFocusable(view, b)) return b
   return null
 }
 
 /** 关系端点（模块或参与者 ID）→ 本层的视图节点，以及它在带内落到的「模块」（k 的计数单位） */
-function resolver(index: ModelIndex, view: LevelView, placed: ReadonlyMap<string, unknown>) {
+function resolver(index: ModelIndex, view: LevelView) {
   const present = new Map(view.nodes.map(n => [n.id, n]))
-  // 「+N」占位不是视图节点，只在布局里（moreChipId）
-  const more = (band: string) => (placed.has(`more:${band}`) ? `more:${band}` : band)
+  // 「+N」占位不是视图节点：带有折叠（或临时展开出「收起」）时布局才放它（layered.ts hasChip、moreChipId）——按视图判断，不依赖坐标（审核 F2：面板与画布同一个函数）
+  const chips = new Set((view.bands ?? []).filter(b => b.hiddenCount > 0 || !!b.expanded).map(b => `more:${b.layerId}`))
+  const more = (band: string) => (chips.has(`more:${band}`) ? `more:${band}` : band)
   const parentPath = index.pathOf.get(view.parentId)
   const depth = (parentPath?.length ?? 1) - 1
   const bandIds = new Set((view.bands ?? []).map(b => b.layerId))
@@ -151,7 +155,7 @@ export function worstLook(w: BundleWorst): { look: 'quiet' | 'hollow' | 'gap' | 
  */
 export function selectionBundles(
   index: ModelIndex,
-  pv: PositionedView,
+  pv: Pick<PositionedView, 'view'>,
   focus: string,
   lens: 'claim' | 'contrast' | 'fact',
   opts: { selected?: string | null; contrast?: ContrastLines | null } = {},
@@ -161,7 +165,7 @@ export function selectionBundles(
   const focusNode = view.nodes.find(n => n.id === focus)!
   const fm = focusNode.moduleId
   const inside = (m: string) => m === fm || !!index.pathOf.get(m)?.includes(fm)
-  const resolve = resolver(index, view, pv.nodes)
+  const resolve = resolver(index, view)
   const focusBand = bandOfNode(view, focus)
   // 关系范围：本层投影画得到的关系（视图边、核心跨层边、共用件的边），另加同一条带里的（投影不画带内关系，O4）
   const drawn = new Set([...view.edges, ...(view.coreEdges ?? []), ...(view.shelfEdges ?? [])].flatMap(e => e.relationIds))
@@ -189,7 +193,8 @@ export function selectionBundles(
   // 对照态：关系 → 它所在的线的对照（视图边优先，同 levelContrast 的口径）
   const contrastOfRel = new Map<string, EdgeContrast>()
   if (lens === 'contrast' && opts.contrast)
-    for (const e of [...view.edges, ...(view.coreEdges ?? []), ...(view.shelfEdges ?? [])]) {
+    // 审核 M2：先取模块对模块的线（核心跨层边、共用件的边），带对带的视图边最后——带对带边合了整条带的关系，别的模块的违规不能挂到本束上
+    for (const e of [...(view.coreEdges ?? []), ...(view.shelfEdges ?? []), ...view.edges]) {
       const c = opts.contrast.edges.get(e.id)
       if (c) for (const id of e.relationIds) if (!contrastOfRel.has(id)) contrastOfRel.set(id, c)
     }
@@ -258,6 +263,27 @@ export function selectionBundles(
   return { bundles, nodeCounts, expanded }
 }
 
+/**
+ * 审核 F2（Codex 85）：一对视图节点（选中键 b:<a>=><b>）在画布上那一束（或散开后的一根）的全部关系——与画布同一个函数、同一份 relationIds，
+ * 束面板读它，面板列出的成员与画布那一束是同一个集合。不是收束里的一束（没分层的层次、带到带的线等）为 null，调用方按投影边取。
+ * prefer 为选中这一束之前聚焦的模块（同画布 M3）；没有时按 bundleFocusOfPair 取
+ */
+export function bundleRelations(index: ModelIndex, view: LevelView, pair: string, prefer?: string | null): string[] | null {
+  const focus = bundleFocusOfPair(view, pair, prefer ?? null)
+  if (!focus) return null
+  const id = `pair:${pair}`
+  const scene = selectionBundles(index, { view }, focus, 'claim', { selected: pair })
+  const hit = scene.bundles.find(b => b.id === id)
+  if (hit) return hit.relationIds
+  // 散开后的一根（成员 ↔ 聚焦）：在散开它的那一束里找
+  for (const b of scene.bundles.filter(x => x.collapsed)) {
+    const sub = selectionBundles(index, { view }, focus, 'claim', { selected: `${b.from}=>${b.to}` }).expanded
+    const e = sub?.edges.find(x => x.id === id)
+    if (e) return e.relationIds
+  }
+  return null
+}
+
 /** 一束 → 画布上的视图边（合成边，kind aggregate；ID 同束） */
 export function bundleViewEdge(index: ModelIndex, b: SelectionBundle): ViewEdge {
   const types = new Set(b.relationIds.map(id => index.relations.get(id)?.type).filter(Boolean))
@@ -304,11 +330,20 @@ export function bundleRoutes(
    * 根层并列的窄带：带头一行（带名、状态、待确认、模块数、层内 N）几乎被字占满、估宽不准，不在这一行里找空隙——挪到与邻带之间的间距里，
    * 竖段沿带的侧边走，不进带头一行（验收 80 号 06b，D3）；单独一行的宽带照文字区估宽找空处
    */
-  const freeX = (band: string | null, x: number, side: 'top' | 'bottom', k = 0): number => {
+  const freeX = (band: string | null, x: number, side: 'top' | 'bottom', k = 0, lane?: { i: number; n: number }): number => {
     if (!band) return x
     const box = pv.nodes.get(band)!
     // 同一条带侧边外的几根线各占一条轨（0、-5、+5、-10、+10），竖段不叠
-    if (root && side === 'top' && parallel(band)) return sideX(band, x) + (k % 2 === 1 ? -1 : 1) * Math.min(2, Math.ceil(k / 2)) * 5
+    if (root && side === 'top' && parallel(band)) {
+      // 一组线按次序排轨（审核 X1：散开的逐条线各走一条，单调排开不交叉；轨距 4，最多占间距的 2/3）
+      if (lane && lane.n > 1) {
+        const g = sideX(band, x)
+        const step = Math.min(4, (BAND.colGap * 0.66) / (lane.n - 1))
+        const dir = g >= x ? 1 : -1
+        return g + dir * (lane.i - (lane.n - 1) / 2) * step
+      }
+      return sideX(band, x) + (k % 2 === 1 ? -1 : 1) * Math.min(2, Math.ceil(k / 2)) * 5
+    }
     return columnFree(band, box, x, side)
   }
   /** 落在带边上的点让开已有的线头（带到带的线等，箭头不叠，L30②）：每次挪 10，不出带 */
@@ -389,8 +424,9 @@ export function bundleRoutes(
       const at = it.side === 'bottom' ? fb.x + fb.w * 0.3 : fb.x + fb.w / 2
       const spreadPort = Math.max(fb.x + 6, at + (i - (sorted.length - 1) / 2) * step)
       // 散开的逐条线、端口落在本带文字区底下时（要在带头与块之间横移）：共用一根主干出带，到空隙里再分开（7、8 根不在带头底下挤）
-      const trunk = it.spread && ownBand && ownBand !== it.f && freeX(ownBand, at, it.side) !== at
-      const port = trunk ? at : spreadPort
+      // 审核 X1：散开的逐条线不再共用主干——各自的端口、各自的横移高度、各自的轨，按次序嵌套（端口靠外的走得高、轨靠外），读起来是几根线
+      const jogs = !!ownBand && ownBand !== it.f && freeX(ownBand, at, it.side) !== at
+      const port = spreadPort
       const up = it.side === 'top'
       const y0 = up ? fb.y : fb.y + fb.h
       const own = span(it.lf)
@@ -406,7 +442,7 @@ export function bundleRoutes(
           (up ? b.y + b.h <= fb.y && b.y + b.h > bandEdgeY : b.y >= fb.y + fb.h && b.y < bandEdgeY),
       )
       // 从本带的文字区下面出：在块与文字区之间横移到文字区外
-      const free = ownBand && ownBand !== it.f ? freeX(ownBand, port, it.side, trunk ? 0 : i) : port
+      const free = ownBand && ownBand !== it.f ? freeX(ownBand, port, it.side, i, jogs && sorted.length > 1 ? { i, n: sorted.length } : undefined) : port
       const ym = fb.y + fb.h / 2 + (i - (sorted.length - 1) / 2) * 4
       const x0 = blocked ? fb.x + fb.w + 3 : free
       const lead = blocked
@@ -417,8 +453,12 @@ export function bundleRoutes(
         : x0 === port
           ? [{ x: port, y: y0 }]
           : (() => {
-              const k = trunk ? 0 : i
-              const yJog = up ? fb.y - 7 - k * 3 : fb.y + fb.h + 7 + k * 3
+              // 轨在端口右边时，端口靠左的线横移得高（不压过右边端口的竖段）；轨在左边时反过来。高度在带头与块之间（约 16 px）里分
+              const n = sorted.length
+              const right = x0 >= port
+              const rank = right ? n - 1 - i : i
+              const gap = Math.min(3, 14 / Math.max(1, n - 1))
+              const yJog = up ? fb.y - 5 - rank * gap : fb.y + fb.h + 5 + rank * gap
               return [
                 { x: port, y: y0 },
                 { x: port, y: yJog },

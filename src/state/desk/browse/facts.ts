@@ -44,7 +44,7 @@ import {
   impactOf,
   levelImpact,
   levelTiers,
-  tierBandLabel,
+  needsDraft,
   layerUpward,
   gradeBundles,
   forcedExceptions,
@@ -108,6 +108,7 @@ import {
   type MatrixProjection,
 } from '@/model'
 import { type LayoutTiers } from '@/layout/layout'
+import { bundleDepKeys, bundleRelations } from '@/layout/canvas'
 import { layoutTiersOf } from './layoutLinks'
 import { placeCursor, stepMember, stepPlace, type PlaceCursor } from './places'
 import { lensOf, type ViewState } from '../../transition'
@@ -430,10 +431,27 @@ export function createFacts({ state, index, view, files, sync, design, sketches 
   /** L29、K21③：画布角的分层提示（大环照样分层、本层没有依赖）；回放不给 */
   const tierHints = computed<string[]>(() => (state.value.playback ? [] : (tiers.value?.notes ?? []).map(tierNoteText)))
 
-  /** L36：算出的层整组同一状态——画布角写一次「层 · 算出」与层数（只在画层带时；回放不给） */
-  const layerNote = computed<{ status: 'computed'; count: number } | null>(() =>
-    !state.value.playback && tiers.value?.banded ? { status: 'computed', count: tiers.value.count } : null,
-  )
+  /**
+   * 1-5（ADR-0090 ST-13、审核 S12）：本层（当前父模块）该不该出「这一级还没分层 · 据此起草 ›」——模型层的 needsDraft（没分层、子模块多于 FOLD_LIMIT），
+   * 画布只读这个结果（呈现层不直接用模型层的函数，rules.yaml）；回放中不给
+   */
+  const draftNeeded = computed<number>(() => {
+    const v = view.value
+    const idx = index.value
+    if (!v || !idx || state.value.playback || !needsDraft(idx, v.parentId)) return 0
+    return (idx.childrenOf.get(v.parentId) ?? []).length
+  })
+
+  /**
+   * 审核 F2（Codex 85，ADR-0091）：选中一束（b:<a>=><b>）时它的全部关系——与画布那一束同一个函数（layout 的 bundleRelations）、同一份 relationIds；
+   * 不是收束里的一束（没分层、带到带的线）为 null，束面板退回投影边。prefer：选中这一束之前聚焦的模块（同画布 M3）
+   */
+  const pairRelations = (pair: string, prefer?: string | null): string[] | null => {
+    const v = view.value
+    const idx = index.value
+    if (!v || !idx || v.mode !== 'layered') return null
+    return bundleRelations(idx, v, pair, prefer)
+  }
 
   /** K21①②：本层（当前父模块）的子模块的拆分信号；没有代码事实时为 null */
   const split = computed<SplitSignals | null>(() => {
@@ -462,25 +480,6 @@ export function createFacts({ state, index, view, files, sync, design, sketches 
       noDeps: !!lv?.notes.some(n => n.kind === 'no-deps'),
       undepended: lv?.undepended.map(p => ({ from: p.from, to: p.to })) ?? [],
     }
-  }
-
-  /** PC-3（ADR-0060）：理解卡按深度分组的成员（与画布层带同一函数与同一文字）；只在 ≥7 个子模块且 ≥3 档（层带门槛）时给 */
-  type ChildTiers = { count: number; bands: { label: string; ids: string[] }[] }
-  /**
-   * L28、PC-3（ADR-0060）：任一模块的子模块按值依赖算出的深度（与画布层带同一函数 levelTiers）——理解卡「怎么分」在未声明分层时按它分组成员；
-   * 没有代码事实或子模块不足两个为 null。
-   */
-  const childTiers = (id: string): ChildTiers | null => {
-    const idx = index.value
-    const r = report.value
-    if (!idx || !r || (idx.childrenOf.get(id) ?? []).length < 2) return null
-    const t = levelTiers(idx, tierView(idx, id), r)
-    if (!t?.banded) return null
-    const last = t.count - 1
-    const bands = Array.from({ length: t.count }, (_, i) => ({ label: tierBandLabel(i, i, last), ids: [] as string[] }))
-    for (const n of t.nodes) bands[t.tier.get(n) ?? 0]?.ids.push(n)
-    if (t.isolated.length) bands.push({ label: '无依赖', ids: [...t.isolated] })
-    return { count: t.count, bands: bands.filter(b => b.ids.length) }
   }
 
   /** L28：交给布局的分层（纯数据，进缓存键） */
@@ -814,6 +813,12 @@ export function createFacts({ state, index, view, files, sync, design, sketches 
     const r = report.value
     const c = contrast.value
     if (!idx || !v || !r || !c) return []
+    // 审核 F2、F3（ADR-0091）：画布上收成一束（或选中模块到带内一个模块的一根）时，依赖就是画布那一束的成员（同一个函数）
+    const bundled = bundleDepKeys(idx, v, r, pair)
+    if (bundled) {
+      const keys = new Set(bundled)
+      return [...c.deps].filter(([key]) => keys.has(key)).map(([key, d]) => ({ key, ...d }))
+    }
     const present = new Set(v.nodes.map(n => n.id))
     const [a, b] = pair.split('=>')
     return [...c.deps]
@@ -901,13 +906,13 @@ export function createFacts({ state, index, view, files, sync, design, sketches 
     report,
     structure,
     layoutTiers,
+    draftNeeded,
+    pairRelations,
     tiers,
     upward,
     tierHints,
-    layerNote,
     split,
     splitOf,
-    childTiers,
     metrics,
     valueMetrics,
     metricsOf,

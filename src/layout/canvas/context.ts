@@ -215,7 +215,11 @@ function bundlesOf(input: CanvasInput, pv: PositionedView, focusIds: readonly st
   const view = pv.view
   const sel = input.selection
   const pair = sel?.kind === 'pair' ? sel.id : null
-  const focus = [...new Set([...(pair ? [bundleFocusOfPair(view, pair)] : []), ...focusIds].filter((f): f is string => !!f && bundleFocusable(view, f)))]
+  const focus = [
+    ...new Set(
+      [...(pair ? [bundleFocusOfPair(view, pair, input.bundleFocus ?? null)] : []), ...focusIds].filter((f): f is string => !!f && bundleFocusable(view, f)),
+    ),
+  ]
   if (!focus.length || !input.index) return null
   const lens = input.lens ?? 'claim'
   const of = new Map<string, SelectionBundle>()

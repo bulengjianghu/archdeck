@@ -29,7 +29,6 @@ import { budgetLine, contentBounds, layerStatusOf, restLines, type PositionedVie
 import { canvasScene, withEdgeHover, type NodeData, type RouteEdgeData, type StructureInput } from '@/layout/canvas'
 import { edgeOfRelations } from './panel/surfaceFocus'
 import { useStage } from './stage/useStageDisplay'
-import LayerStatus from './nodes/LayerStatus.vue'
 import ModuleNode from './nodes/ModuleNode.vue'
 import BoundaryNode from './nodes/BoundaryNode.vue'
 import BandNode from './nodes/BandNode.vue'
@@ -172,6 +171,7 @@ function hoverTargetOfEdge(edge: Edge<RouteEdgeData>): Selection | null {
   const d = edge.data
   if (!d || d.temp === 'unmodeled' || d.temp === 'chain' || d.mark || d.dep?.carrier) return null
   if (d.contrastDep) return { kind: 'dep', id: d.contrastDep.deps[0] }
+  if (d.dep?.bundle) return { kind: 'pair', id: d.dep.bundle.pair }
   const ends = d.dep ?? d.overlay ?? d.assembly
   if (ends) return { kind: 'dep', id: `${ends.fromModule}->${ends.toModule}` }
   const e = d.edge
@@ -256,6 +256,22 @@ const link = computed(() => {
   return { hover: ownHover ? null : of(h), select: of(desk.selection.value) }
 })
 
+/**
+ * 审核 M3（ADR-0091）：上一次选中的模块（本层的视图节点 ID）——单击它的一束（b:）时以它为聚焦端，进来的线不把聚焦跳到对端；
+ * 选中别的（不是模块、也不是这一对束）或换层次时清掉
+ */
+const lastModule = ref<string | null>(null)
+watch(
+  () => [desk.selection.value, desk.levelVersion.value] as const,
+  ([sel], prev) => {
+    if (prev && prev[1] !== desk.levelVersion.value) lastModule.value = null
+    if (sel?.kind === 'module') lastModule.value = sel.id
+    else if (sel?.kind === 'pair' && lastModule.value && sel.id.split('=>').includes(lastModule.value)) return
+    else lastModule.value = null
+  },
+  { immediate: true },
+)
+
 /** 画布场景（Layout 的纯函数 canvasScene，ADR-0013）：节点与边的数据、显隐、变淡、回放态与选中突出 */
 /** 画布场景的输入里与选中、悬停无关的部分（静息场景与当前场景共用） */
 const sceneBase = computed(() => ({
@@ -294,6 +310,7 @@ const scene = computed(() =>
     hover: hoverNode.value,
     carrier: carrier.value,
     pair: desk.selection.value?.kind === 'pair' ? desk.selection.value.id : null,
+    bundleFocus: lastModule.value,
     link: link.value,
   }),
 )
@@ -398,8 +415,11 @@ function onNodeClick({ node }: { node: Node<NodeData> }) {
   // O6、O8：单击 +N 临时展开（再单击「收起」），不改层次、不改选中；普通层次的占位 ID 是 more:<父模块>
   else if (node.type === 'more') {
     const band = node.id.slice('more:'.length)
-    revealBand.value = { id: band, from: positioned.value }
+    const req = { id: band, from: positioned.value }
+    revealBand.value = req
     desk.toggleBand(band)
+    // 审核 S4②：布局没变（缓存命中同一份、或展开被拦）时请求不留到以后某次重排才意外平移——一会儿还没等到新布局就作废
+    setTimeout(() => revealBand.value === req && (revealBand.value = null), 3000)
   }
   // ADR-0052：多成员层的带是层，不是模块——选中层（V2）
   else if (node.data!.moduleId.startsWith('s:')) desk.select({ kind: 'stratum', id: node.data!.moduleId.slice(2) })
@@ -528,6 +548,8 @@ function onEdgeClick({ edge }: { edge: Edge<RouteEdgeData> }) {
   if (edge.data!.dep?.carrier) return
   // L15：结构边落到这对节点的代码依赖（K10 的 sel=d:），同一对节点的各种类同一个键
   const d = edge.data!.dep
+  // ADR-0091（审核 F3）：事实态收成的一束——选中这一束（b:），它散开
+  if (d?.bundle) return desk.select({ kind: 'pair', id: d.bundle.pair })
   if (d) return desk.select({ kind: 'dep', id: `${d.fromModule}->${d.toModule}` })
   const o = edge.data!.overlay
   if (o) return desk.select({ kind: 'dep', id: `${o.fromModule}->${o.toModule}` })
@@ -788,14 +810,11 @@ function onUndrawn() {
   if (undrawnOpen.value) locateUndrawn(u.pairs, `未画 ${u.total} 条`)
 }
 /** L36：算出的依赖深度的状态记号（一组同一状态，写一次） */
-const layerNote = computed(() => desk.facts.layerNote.value)
 /** L28、ST-1（ADR-0052）：子模块多于七个又没声明分层时画布角一行；回放与草图编辑态不给 */
 const undeclared = computed(() => {
-  const v = desk.positioned.value?.view
-  const idx = desk.index.value
-  if (!v || !idx || v.mode !== 'graph' || desk.playing.value || desk.edit.active.value) return 0
-  const n = (idx.childrenOf.get(v.parentId) ?? []).length
-  return n > 7 && !idx.strata.has(v.parentId) ? n : 0
+  // 审核 S12：判定在模型层 needsDraft（经 facts 取，不在这里写死 7）；草图里不出
+  if (desk.positioned.value?.view.mode !== 'graph' || desk.edit.active.value) return 0
+  return desk.facts.draftNeeded.value
 })
 /** L15、U16：结构视角的画布角——收起的只引类型依赖边条数、没有代码事实时的说明 */
 const structureCorner = computed(() => scene.value.structure ?? null)
@@ -883,10 +902,7 @@ const hiddenTargets = computed(() => {
     <!-- L48：画布右上角一列——图例在顶端，留痕与提示排在它下面，图例再长也不盖住它们；视图区收起时让出顶上的「视图 ›」胶囊（LY-12，--views-pill-h） -->
     <div class="top-right">
       <Legend />
-      <div
-        v-if="foldHint || structureCorner || tierHints.length || layerNote || undeclared || undrawn?.total || hiddenRelationTypes || hiddenTargets"
-        class="corner"
-      >
+      <div v-if="foldHint || structureCorner || tierHints.length || undeclared || undrawn?.total || hiddenRelationTypes || hiddenTargets" class="corner">
         <!-- L61（ADR-0086）：「+N 条未画」只计带内直连与两端折进同一个「+N」的线；根层的层内关系写在层带头「层内 N」，不计入 -->
         <div v-if="undrawn?.total" ref="undrawnBox" class="undrawn">
           <button
@@ -910,9 +926,6 @@ const hiddenTargets = computed(() => {
               </button>
             </li>
           </ul>
-        </div>
-        <div v-if="layerNote" class="fold-hint" data-testid="layer-note">
-          依赖深度<LayerStatus :status="layerNote.status" />本层按值依赖算出 {{ layerNote.count }} 个深度（L28）：是证据，不是分层（ADR-0052）
         </div>
         <!-- L44 修订（ADR-0090 1-5、ADR-0091）：子模块多于七个又没分层时，画布角「这一级还没分层 · 据此起草 ›」——新建草图写入草案、对话预填（desk.draftStrata） -->
         <div v-if="undeclared" class="fold-hint draft-corner" data-testid="undeclared-strata" :data-count="undeclared">

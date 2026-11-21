@@ -99,6 +99,12 @@ export function loadProject(id: string, from: ProjectSource = {}): Project {
   return { index, report, carriers: carriersOf(index, report, { entryOf: entryResolver(index, own, tree), own }) }
 }
 
+/**
+ * 审核 S4①：量具按产品的布局输入量——1440×900、三栏全开时画布约 758 宽：列数 bandColumnsFor(758) = 7，安全区按 20 px 取整为 700 × 660
+ * （useDeskState.setCanvasWidth 的同一算法）；分层总览按安全区宽度换排（O7 修订），不给宽度量不到产品实际的换排
+ */
+export const PRODUCT_LAYOUT = { bandColumns: 7, area: { w: 700, h: 660 } } as const
+
 /** 有子模块的全部层次（含根），按路径排序 */
 export function levelIds(index: ModelIndex): string[] {
   const ids = [index.rootId, ...[...index.childrenOf.keys()].filter(id => id !== index.rootId && (index.childrenOf.get(id)?.length ?? 0) > 0)]
@@ -247,7 +253,7 @@ async function levelScenes({ index, report, carriers }: Project, level: string, 
   // 与 DeskState 同一份布局输入（facts.ts 的 layoutTiers，C1）：行由声明的分层或依赖深度给出，依赖线不进布局（ADR-0081）
   const sv = structureView(index, view, report)
   const tiers = layoutTiersOf(index, view, report)
-  const pv = { ...(await layoutView(view, {}, tiers)), view }
+  const pv = { ...(await layoutView(view, PRODUCT_LAYOUT, tiers)), view }
   const { obstacles, frames, anchors } = obstaclesOf(pv, level === index.rootId)
   // K22（ADR-0041）：向上又不是控制反转的边——普通层次按算出的层号（有代码事实时），分层总览按声明的层序
   const ups = view.mode === 'layered' ? layerUpward(index, view) : report ? (levelTiers(index, view, report)?.upward ?? []) : []
@@ -273,7 +279,8 @@ async function levelScenes({ index, report, carriers }: Project, level: string, 
     const focusQuiet = quiet.filter(l => !l.ends.some(id => id.startsWith('boundary:')))
     for (const n of view.nodes.filter(x => x.role === 'core' || x.role === 'shared')) {
       const extra = bundleLines(index, pv, n.id)
-      if (extra.length) scenes.push({ lines: [...focusQuiet, ...extra], obstacles, frames, anchors })
+      // 审核 S1：与画布同——聚焦节点所在带的带对带淡线不画
+      if (extra.length) scenes.push({ lines: [...focusQuiet.filter(l => !n.layerId || !l.ends.includes(n.layerId)), ...extra], obstacles, frames, anchors })
     }
     // 单独选中一条核心跨层边（矩阵格 e:）：画布用 hopRoutes 另行走正交线，走不出来才退回布局给的曲线（canvas.ts，同一个走线器）
     for (const e of view.coreEdges ?? []) {
@@ -481,12 +488,15 @@ export async function focusScene(project: Project, level: string, focus: string,
   const { index, report } = project
   const view = projectLevel(index, level)
   const tiers = layoutTiersOf(index, view, report)
-  const pv = { ...(await layoutView(view, bandColumns ? { bandColumns } : {}, tiers)), view }
+  const pv = { ...(await layoutView(view, bandColumns ? { ...PRODUCT_LAYOUT, bandColumns } : PRODUCT_LAYOUT, tiers)), view }
   const { obstacles, frames, anchors } = obstaclesOf(pv, level === index.rootId)
   const merged = mergeBandEdges(pv)
   const quiet = merged.pv.view.edges.flatMap(e => {
     const r = merged.pv.edges.get(e.id)
     return r ? [{ id: e.id, points: r.points, ...(r.curve ? { curve: r.curve } : {}), ends: [e.from, e.to] as const }] : []
   })
-  return { lines: [...quiet, ...bundleLines(index, pv, focus)], obstacles, frames, anchors }
+  const band = view.nodes.find(n => n.id === focus)?.layerId
+  // 与画布同：带到框外芯片的边界边只在聚焦带时画（L4），聚焦节点所在带的带对带淡线不画（审核 S1）
+  const shown = quiet.filter(l => !l.ends.some(id => id.startsWith('boundary:')) && (!band || !l.ends.includes(band)))
+  return { lines: [...shown, ...bundleLines(index, pv, focus)], obstacles, frames, anchors }
 }

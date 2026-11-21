@@ -35,9 +35,40 @@ test('O6：单击带内 +N 临时展开非核心模块，层次与地址不变�
   await expect.poll(() => cores.count()).toBeGreaterThan(before)
   expect(query(page).get('level')).toBeNull()
   await expect(page.locator('.vue-flow__node-more .more.expanded')).toHaveCount(1)
-  // 展开后带变宽、视口不重新适应（免得地图跳），「收起」可能落在视图区底下：直接在它上面派发单击
-  await page.locator('.vue-flow__node-more:has(.more.expanded)').dispatchEvent('click')
+  // 审核 S4③（O6、O7 修订）：展开后带内按可见画布宽度换排、那条带平移进视口——「收起」在画布可见区里，照常单击（不再派发事件绕开）
+  const collapse = page.locator('.vue-flow__node-more:has(.more.expanded)')
+  // 审核 F7（Codex 85）：先断言在视口里，再在画布可见区内（不在视图区底下），正常单击
+  await expect(collapse).toBeInViewport()
+  const canvas = (await page.locator('.canvas').boundingBox())!
+  await expect
+    .poll(async () => {
+      const b = await collapse.boundingBox()
+      return !!b && b.x >= canvas.x && b.x + b.width <= canvas.x + canvas.width && b.y >= canvas.y && b.y + b.height <= canvas.y + canvas.height
+    })
+    .toBe(true)
+  await collapse.click()
   await expect.poll(() => cores.count()).toBe(before)
+})
+
+test('O6、O7 修订（验收 75 第四节第 2 条）：1440×900、三栏全开，h5player 根层展开 Infrastructure——「收起」换到下一排、在画布可见区里，不被视图区盖住', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await openDesk(page, '/p/h5player')
+  await page.locator('.vue-flow__node[data-id="more:infra"]').click()
+  const collapse = page.locator('.vue-flow__node[data-id="more:infra"]:has(.more.expanded)')
+  await expect(collapse).toBeVisible()
+  await expect(collapse).toBeInViewport()
+  const canvas = (await page.locator('.canvas').boundingBox())!
+  await expect
+    .poll(async () => {
+      const b = await collapse.boundingBox()
+      return !!b && b.x + b.width <= canvas.x + canvas.width && b.x >= canvas.x
+    })
+    .toBe(true)
+  // 正常单击（会被别的元素拦住就说明落到视图区底下了）
+  await collapse.click()
+  await expect(page.locator('.vue-flow__node[data-id="more:infra"] .more.expanded')).toHaveCount(0)
 })
 
 test('DV-6、DV-9：已归档的设计在版本切换里单独一组；设计面板的 ADR 链接在资料区预览', async ({ page }) => {
@@ -68,6 +99,27 @@ test('L58、L60、L61、L63（ADR-0086）：DeskState 的框外芯片写「上�
   // 预算提示（L63）：束数随线 B 的收束（ADR-0091）重定，这里只认格式
   const budget = page.getByTestId('line-budget')
   await expect(budget).toContainText(/常显关系束 \d+ \/ 15（含参与者）/)
+  // 审核 S8：「+N 条未画」弹层的交互（第二十六轮 86 G1）与预算提示里「未画 N 条」——改在呈现层（撤了分层、16 个子模块折进「+N」，两端折进同一个「+N」的线计入）
+  await openDesk(page, '/p/h5p-arch-desk?level=present')
+  const pill = page.getByTestId('undrawn-pill')
+  await expect(pill).toHaveText(/\+\d+ 条未画/)
+  const undrawn = await pill.getAttribute('data-count')
+  await pill.click()
+  await expect(page.getByTestId('undrawn-pair').first()).toBeVisible()
+  await expect(page.locator('[data-view-tab="matrix"] [role="tab"]').first()).toHaveAttribute('aria-selected', 'true')
+  // 弹层按 Esc、点画布空白、换选中都关
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('undrawn-list')).toHaveCount(0)
+  await pill.click()
+  await expect(page.getByTestId('undrawn-list')).toBeVisible()
+  await page.locator('.vue-flow__pane').click({ position: { x: 20, y: 300 } })
+  await expect(page.getByTestId('undrawn-list')).toHaveCount(0)
+  await pill.click()
+  await expect(page.getByTestId('undrawn-list')).toBeVisible()
+  await page.locator('.vue-flow__node-core, .vue-flow__node-module').first().locator('.name').click()
+  await expect(page.getByTestId('undrawn-list')).toHaveCount(0)
+  await page.locator('.vue-flow__pane').click({ position: { x: 20, y: 300 } })
+  await expect(page.getByTestId('line-budget')).toContainText(new RegExp(`可在矩阵查到的未画 ${undrawn} 条`))
   // 根层：层内关系写在层带头「层内 N」= 矩阵按层汇总的对角（Codex 第 8 条），没有真正省掉的线，不显示「+N」
   await openDesk(page, '/p/h5p-arch-desk')
   await expect(page.getByTestId('undrawn-pill')).toHaveCount(0)

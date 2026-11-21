@@ -15,10 +15,10 @@ import type { LevelView, ViewEdge } from '@/model'
 import { contentBounds, NODE_SIZE, sizeOf, type Box, type EdgeRoute, type LayoutOptions, type Point, type PositionedView } from './geometry'
 import { FRAME_EDGE_PAD, FRAME_PAD, FRAME_TITLE, placeShelf } from './frame'
 import { DEFAULT_BAND_COLUMNS } from './layered'
-import { compassOf, isOutsideEdge, labelSize, outsideRoutes, PARALLEL_GAP, placeOutside, placeRims, sideToward } from './routes'
+import { compassOf, isOutsideEdge, labelSize, PARALLEL_GAP, placeOutside, placeRims, sideToward } from './routes'
 import { allocateTracks, placeLabelBoxes } from './routing'
 import { rowsFor } from './rows'
-import { placeTierLabels, tierGeometry, type LayoutTiers } from './tiers'
+import { tierGeometry, type LayoutTiers } from './tiers'
 
 /** 行引擎的间距（px） */
 export const ROW = {
@@ -369,10 +369,8 @@ export function layoutRows(view: LevelView, tiers: LayoutTiers | null, opts: Lay
     ...(frame ? { frame } : {}),
   }
   if (!tiers) return pv
-  // L29、L30：层带与环组框；层号文字避开内部边与全部框外边（回放「全显」时画出的最多一组）
-  const geom = tierGeometry(nodes, tiers, rimmed, FRAME_PAD)
-  const outer = [...outsideRoutes(pv, view.edges).values()].map(r => r.points)
-  return { ...pv, tiers: placeTierLabels(geom, nodes, [...[...edges.values()].map(r => r.points), ...outer]) }
+  // Y4：环组框（第二十七轮 L66：依赖深度不画带）
+  return { ...pv, tiers: tierGeometry(nodes, tiers) }
 }
 
 /** 内容外框（测试与适应画布用） */

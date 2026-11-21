@@ -108,12 +108,9 @@ describe('L58、L60 框外芯片（ADR-0086）', () => {
   })
 })
 
-describe('L39②、L40② 「+N」写成员的层号跨度', () => {
-  it('折叠 N · 第 X–Y 层；跨 ≥ 3 层时第二行提示；不分层时只写 +N', async () => {
+describe('O8「+N」占位（第二十七轮 L66：不再写依赖深度跨度，审核 S5）', () => {
+  it('只写 +N 个其他模块', async () => {
     const MoreNode = (await import('../../src/components/nodes/MoreNode.vue')).default
-    const w = mount(MoreNode, { props: { data: { ...base, hiddenCount: 8, foldTiers: { tiers: '深度 2–9', warn: '跨 8 个深度：该标核心或该拆' } } } })
-    expect(w.find('[data-testid="fold-tiers"]').text()).toBe('折叠 8 · 深度 2–9')
-    expect(w.find('[data-testid="fold-warn"]').text()).toBe('跨 8 个深度：该标核心或该拆')
     const plain = mount(MoreNode, { props: { data: { ...base, hiddenCount: 8 } } })
     expect(plain.find('[data-testid="fold-tiers"]').exists()).toBe(false)
     expect(plain.text()).toBe('+8 个其他模块')

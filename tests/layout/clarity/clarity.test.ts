@@ -188,21 +188,23 @@ describe('L30 几何检查器', () => {
 // 本轮基点 → 现在见 51-A-layout-report.md「实现审核」
 // 第二十七轮线 B（ADR-0091）在 A 的新快照 2026-11-20 上重定（main d9a55f8a + B）：聚焦一组改量按层收束的线（selectionBundles + bundleRoutes /
 // sameBandRoutes / actorRoutes，与画布同一份）；单独选中一条核心跨层边的一组改用画布同一个走线器（hopRoutes，此前量的是布局的曲线，与画布不符）；
-// 依赖深度不画带、行按位置函数（没有代码事实时按交互推出）。验收 80 号 06b 修复（线不进并列窄带的带头一行、落点让开已有线头、并列带间的几条线落点错开）后再降一次。新旧数与来源见 plans/arch-desk-round27/52-B-canvas-report.md
+// 依赖深度不画带、行按位置函数（没有代码事实时按交互推出）。验收 80 号 06b 修复（线不进并列窄带的带头一行、落点让开已有线头、并列带间的几条线落点错开）后再降一次。
+// 审核返修（86 S1、S4）：量具按产品布局输入量（7 列、安全区 700×660，分层总览按宽度换排）、聚焦时不画聚焦带的带对带淡线，全部重定；
+// 与第二十六轮旧画法在同一把新量具下的对比见 52 报告第十一节（「量具口径变化」与「画法回退」分开）。新旧数与来源见 plans/arch-desk-round27/52-B-canvas-report.md
 const CLAIM: Record<(typeof PROJECTS)[number], Counts> = {
-  'h5p-arch-desk': { overlap: 101, arrows: 0, crossNode: 36, labels: 34, hug: 23, onFrame: 0 },
-  h5player: { overlap: 101, arrows: 1, crossNode: 3, labels: 42, hug: 65, onFrame: 0 },
-  'media-web-player': { overlap: 104, arrows: 1, crossNode: 17, labels: 46, hug: 60, onFrame: 0 },
+  'h5p-arch-desk': { overlap: 85, arrows: 0, crossNode: 23, labels: 36, hug: 30, onFrame: 0 },
+  h5player: { overlap: 86, arrows: 1, crossNode: 3, labels: 38, hug: 63, onFrame: 0 },
+  'media-web-player': { overlap: 92, arrows: 1, crossNode: 13, labels: 42, hug: 64, onFrame: 0 },
 }
 const CLAIM_BARE: Record<(typeof PROJECTS)[number], Counts> = {
-  'h5p-arch-desk': { overlap: 101, arrows: 0, crossNode: 37, labels: 32, hug: 24, onFrame: 0 },
-  h5player: { overlap: 83, arrows: 1, crossNode: 8, labels: 30, hug: 75, onFrame: 0 },
-  'media-web-player': { overlap: 101, arrows: 1, crossNode: 12, labels: 49, hug: 72, onFrame: 0 },
+  'h5p-arch-desk': { overlap: 85, arrows: 0, crossNode: 24, labels: 33, hug: 30, onFrame: 0 },
+  h5player: { overlap: 76, arrows: 1, crossNode: 8, labels: 28, hug: 72, onFrame: 0 },
+  'media-web-player': { overlap: 86, arrows: 1, crossNode: 16, labels: 47, hug: 70, onFrame: 0 },
 }
 const FACT: Record<(typeof PROJECTS)[number], Counts> = {
-  'h5p-arch-desk': { overlap: 7, arrows: 0, crossNode: 4, labels: 5, hug: 1, onFrame: 0 },
-  h5player: { overlap: 13, arrows: 0, crossNode: 4, labels: 11, hug: 5, onFrame: 0 },
-  'media-web-player': { overlap: 1, arrows: 0, crossNode: 0, labels: 4, hug: 2, onFrame: 0 },
+  'h5p-arch-desk': { overlap: 7, arrows: 0, crossNode: 4, labels: 4, hug: 1, onFrame: 0 },
+  h5player: { overlap: 11, arrows: 0, crossNode: 4, labels: 11, hug: 8, onFrame: 0 },
+  'media-web-player': { overlap: 0, arrows: 0, crossNode: 0, labels: 3, hug: 3, onFrame: 0 },
 }
 
 /**
@@ -212,9 +214,9 @@ const FACT: Record<(typeof PROJECTS)[number], Counts> = {
  * 审核 I3（线 G，2026-11-20，在 A 的新布局 c7d90052 上）：标签再避开框标题（frameTitleBox）、横段可贴在线上下——h5p-arch-desk 标签互压 1 → 0、h5player 11 → 4，media 仍 1；剩下 h5player 的 4 处：app.plugins 两条到框外的线标签与框标题、相邻两标签，app.plugins.device 一处与框标题，infra.mus 一处压节点 buffer。
  */
 const CONTRAST: Record<(typeof PROJECTS)[number], Counts> = {
-  'h5p-arch-desk': { overlap: 0, arrows: 0, crossNode: 3, labels: 0, hug: 5, onFrame: 0 },
-  h5player: { overlap: 2, arrows: 0, crossNode: 0, labels: 3, hug: 0, onFrame: 0 },
-  'media-web-player': { overlap: 4, arrows: 0, crossNode: 2, labels: 1, hug: 0, onFrame: 0 },
+  'h5p-arch-desk': { overlap: 1, arrows: 0, crossNode: 3, labels: 0, hug: 5, onFrame: 0 },
+  h5player: { overlap: 1, arrows: 0, crossNode: 0, labels: 2, hug: 1, onFrame: 0 },
+  'media-web-player': { overlap: 5, arrows: 0, crossNode: 2, labels: 0, hug: 0, onFrame: 0 },
 }
 
 describe('L30、L54 计数回归（冻结的夹具，只降不升）', () => {
