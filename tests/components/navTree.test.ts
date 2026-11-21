@@ -286,6 +286,31 @@ describe('LY-34 待办页（ADR-0092）', () => {
     expect(ids.filter(id => id !== desk.index.value!.rootId).every(id => todo.countOf(id) > 0)).toBe(true)
     expect(wrapper.find('[data-filter-count]').text()).toBe('1')
   })
+  it('审核 M4：范围切到「当前层次」时页头读正在显示的范围（与列表同一个数），并写「本层」', async () => {
+    const { wrapper, desk } = await mountTree('/', bad())
+    const top = desk.index.value!.childrenOf.get(desk.index.value!.rootId)!.find(id => desk.todo.countOf(id) > 0)!
+    desk.drillInto(top)
+    await flushPromises()
+    await wrapper.find('[data-rail=todo]').trigger('click')
+    expect(wrapper.find('[data-todo-total]').text()).toBe(String(desk.todo.project.value!.count))
+    expect(wrapper.find('[data-todo-level]').exists()).toBe(false)
+    await wrapper.find('[data-side-filter]').trigger('click')
+    const level = wrapper.findAll('[data-filter-pop] button').find(b => b.text() === '当前层次')!
+    await level.trigger('click')
+    await flushPromises()
+    const shown = desk.todo.of(top)!
+    expect(wrapper.find('[data-todo-total]').text()).toBe(String(shown.count))
+    expect(wrapper.find('[data-todo-level]').text()).toContain('本层')
+    const listed = wrapper.findAll('[data-todo-group=confirm] [data-todo-top], [data-todo-group=fix] [data-todo-top]')
+    expect(listed.reduce((n, b) => n + Number(b.find('.cnt').text()), 0)).toBe(shown.count)
+  })
+  it('审核 S11：「筛选 · N」不计排序', async () => {
+    const { wrapper, desk } = await mountTree('/', bad())
+    await wrapper.find('[data-side-filter]').trigger('click')
+    const heat = wrapper.findAll('[data-filter-pop] button').find(b => b.text() === '按热度')
+    if (heat && desk.evolution.status.value === 'ready') await heat.trigger('click')
+    expect(wrapper.find('[data-filter-count]').exists()).toBe(false)
+  })
   it('Q10：「…」菜单「复制为 Markdown」复制整份返工清单', async () => {
     const { wrapper } = await mountTree('/', bad())
     await wrapper.find('[data-rail=todo]').trigger('click')

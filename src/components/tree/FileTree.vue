@@ -52,11 +52,21 @@ async function scrollTo(file: string | undefined) {
   const row = [...(root.value?.querySelectorAll<HTMLElement>('[data-path]') ?? [])].find(el => el.dataset.path === file)
   row?.scrollIntoView?.({ block: 'nearest' })
 }
-/** 选中模块（含层）时：展开的目录恰为含高亮文件的目录，其余收起；选中其他对象时树不动 */
+/**
+ * 选中模块（含层）时：展开的目录恰为含高亮文件的目录，其余收起；选中其他对象时树不动。
+ * 审核 S7：选中是在文件页单击文件引起的（Q9）时，保留人当前的展开（只补上这个模块的目录），滚到刚点的那个文件
+ */
+let fromPick: string | null = null
 watch(
   () => [selectedModule.value, tree.value] as const,
   ([m]) => {
     if (!m) return
+    if (fromPick) {
+      expanded.value = new Set([...expanded.value, ...dirsOf(fromPick)])
+      void scrollTo(fromPick)
+      fromPick = null
+      return
+    }
     expanded.value = new Set(hitDirs.value)
     void scrollTo([...hits.value].sort()[0])
   },
@@ -112,6 +122,9 @@ function pick(f: string) {
     return
   }
   picked.value = f
+  // 审核 S7：已经选中这个模块（如双击的第二下单击）就不再发一次选中
+  if (selectedModule.value === owners[0]) return
+  fromPick = f
   desk.revealModule(owners[0])
 }
 /** Q9：双击或行尾「打开」= 选中文件 */

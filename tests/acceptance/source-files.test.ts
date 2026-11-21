@@ -240,10 +240,16 @@ describe('§6.4 源代码验收', () => {
     // 选中模块后切到文件页：它的文件已高亮、展开到位
     expect(fileRow('src/components/tree/SideBar.vue')!.classes()).toContain('hit')
     expect(fileRow(file)!.find('[data-file-owner]').text()).toBe('文件树')
+    // 审核 S7：人展开过的目录在单击文件（选中所属模块）后保留，不被重置成那个模块的目录
+    const dirRow = (d: string) => nav.findAll('.row.dir').find(r => r.attributes('data-dir') === d)!
+    await dirRow('scripts').trigger('click')
+    await settle()
+    expect(dirRow('scripts').element.parentElement!.getAttribute('aria-expanded')).toBe('true')
     await fileRow(file)!.trigger('click')
     await settle()
     expect(desk.selection.value).toEqual({ kind: 'module', id: 'present.nav-tree.files' })
     expect(fileRow(file)!.classes()).toContain('picked')
+    expect(dirRow('scripts').element.parentElement!.getAttribute('aria-expanded')).toBe('true')
     expect(nav.find('[data-side-page-name]').text()).toBe('文件')
     await fileRow(file)!.find('[data-file-open]').trigger('click')
     await settle()

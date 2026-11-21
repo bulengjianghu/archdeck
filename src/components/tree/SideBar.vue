@@ -22,7 +22,7 @@ import SketchTree from '../sketch/SketchTree.vue'
 import ScenarioFilters from './ScenarioFilters.vue'
 import { SIDE_FILTERS, activeFilterCount, useSideFilters } from '../shared/sideFilters'
 import type { SidePage } from '../shared/navTab'
-import { useTodo } from './todoSource'
+import { todoShown, useTodo } from './todoSource'
 
 const desk = useDesk()
 const { page } = useSideNav()
@@ -74,6 +74,8 @@ const filterCount = computed(() => (filterPage.value ? activeFilterCount(filterP
 /** LY-34：待办页页头的数（= 画布胶囊 = 竖栏徽标） */
 const todo = useTodo(desk)
 const todoCount = computed(() => todo.project.value?.count ?? 0)
+/** LY-35（审核 M4）：页头的数读待办页正在显示的范围（与列表同一个值）；范围是当前层次时数后写「本层」 */
+const todoHead = todoShown(desk, filters)
 /** Q10：待办页「…」菜单——复制为 Markdown（整份返工清单） */
 const moreOpen = ref(false)
 const copied = ref(false)
@@ -123,7 +125,11 @@ function onResizeDown(e: PointerEvent) {
   <nav ref="root" class="side-bar" aria-label="侧栏" data-region="sidebar">
     <div ref="popEl" class="page-head">
       <b class="page-name" data-side-page-name
-        >{{ PAGE_NAME[page] }}<span v-if="page === 'todo' && todoCount" class="todo-n" data-todo-total> {{ todoCount }}</span></b
+        >{{ PAGE_NAME[page]
+        }}<template v-if="page === 'todo' && todoHead.scope"
+          ><span class="todo-n" data-todo-total> {{ todoHead.scope.count }}</span
+          ><span v-if="todoHead.level" class="lvl" data-todo-level> · 本层</span></template
+        ></b
       >
       <!-- LY-34：待办页的排法（按模块 · 按种类，本机记住） -->
       <span v-if="page === 'todo'" class="sorts" role="group" aria-label="待办的排法">
@@ -279,6 +285,12 @@ function onResizeDown(e: PointerEvent) {
 .page-head > * {
   flex-shrink: 0;
   white-space: nowrap;
+}
+
+.lvl {
+  font-weight: 400;
+  font-size: 11.5px;
+  color: var(--text-3);
 }
 
 .todo-n {

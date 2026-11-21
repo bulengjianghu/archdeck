@@ -115,6 +115,15 @@ describe('LY-36 对话条', () => {
     await cite.trigger('click')
     expect(desk.selection.value).toEqual({ kind: 'module', id: 'edge' })
   })
+  it('审核 S18：芯片跟着视图区主语写名字——没选中时写系统名（这一句按整个系统问），不写「没有选中」', async () => {
+    const { wrapper, desk } = await setup()
+    desk.select(null)
+    await flushPromises()
+    const chip = wrapper.get('[data-testid=anchor-chip]')
+    expect(chip.text()).toBe('关于：S')
+    expect(chip.find('.t').attributes('title')).toContain('按整个系统问')
+    expect(chip.find('[data-testid=anchor-off]').exists()).toBe(false)
+  })
   it('I8 askDialogue：展开并预填（不发送）', async () => {
     const { wrapper, desk } = await setup()
     desk.dialogue.ask('给这条不变式加检查', 'edge')

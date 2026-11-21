@@ -32,6 +32,7 @@ import CompactCard from './CompactCard.vue'
 import HandoffCard from './HandoffCard.vue'
 import RecordLines from './RecordLines.vue'
 import { openSidePage, useSideNav } from '../shared/navTab'
+import { subjectLabel } from './subjectLabel'
 
 const props = defineProps<{ /** LY-36：对话条收着——只画输入框 */ collapsed?: boolean }>()
 const emit = defineEmits<{ expand: [] }>()
@@ -194,6 +195,22 @@ function onInput() {
 /** DL-102：主语芯片——草图里锚点由当前张兜底，不能去掉 */
 const unanchored = computed(() => !!s.value.unanchored && !inSketch.value)
 const chipRemovable = computed(() => !inSketch.value && s.value.anchor.kind !== 'none')
+/**
+ * 审核 S18：芯片跟着视图区的主语写名字——锚点是模块、步骤时写锚点；锚点为「无」但视图区有主语（系统、场景、束、关系…）时写主语名
+ * （这一句按整个系统问，悬停说明）；只有真的没有主语时才写「没有选中」
+ */
+const chipText = computed(() => {
+  const a = s.value.anchor
+  if (a.kind !== 'none' || inSketch.value) return anchorLabel(a)
+  const idx = desk.index.value
+  const sub = desk.subject.value
+  return idx && sub ? subjectLabel(idx, sub).name : anchorLabel(a)
+})
+const chipTitle = computed(() =>
+  s.value.anchor.kind === 'none' && !inSketch.value
+    ? `视图区的主语是「${chipText.value}」；这类主语不单独作锚点，这一句按整个系统问`
+    : `下一句话挂在${anchorKind(s.value.anchor)}「${chipText.value}」上；在画布上换选中即换。单击定位`,
+)
 const placeholder = computed(() =>
   s.value.run.status === 'running'
     ? 'AI 回合中…'
@@ -495,13 +512,8 @@ const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '�
         <div class="foot">
           <!-- DA-2、DL-102：主语芯片「关于：<主语> ✕」——下一句话挂在谁身上；单击定位，✕ 这一句不带主语 -->
           <span v-if="!unanchored" class="anchor-chip" data-testid="anchor-chip" :data-anchor-kind="s.anchor.kind">
-            <button
-              class="t"
-              :title="`下一句话挂在${anchorKind(s.anchor)}「${anchorLabel(s.anchor)}」上；在画布上换选中即换。单击定位`"
-              :disabled="s.anchor.kind === 'none'"
-              @click="locate(s.anchor)"
-            >
-              <span class="k">关于：</span>{{ anchorLabel(s.anchor) }}
+            <button class="t" :title="chipTitle" :disabled="s.anchor.kind === 'none'" @click="locate(s.anchor)">
+              <span class="k">关于：</span>{{ chipText }}
             </button>
             <button
               v-if="chipRemovable"
@@ -522,7 +534,7 @@ const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '�
             title="这一句不带主语；单击恢复"
             @click="dlg.dispatch({ type: 'setUnanchored', on: false })"
           >
-            不带主语 · 恢复「{{ anchorLabel(s.anchor) }}」
+            不带主语 · 恢复「{{ chipText }}」
           </button>
           <!-- DL-72：草图里「改 / 问」合一，没有模式；当前版本上「问 ▾」 -->
           <span v-if="!inSketch" class="modewrap">

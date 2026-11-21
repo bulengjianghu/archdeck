@@ -11,17 +11,15 @@
 import { computed, ref } from 'vue'
 import { useDesk } from '@/state/inject'
 import { useSideFilters } from '../shared/sideFilters'
-import { hintLines, kindLabel, todoModuleName, useTodo, TODO_GROUP_LABELS, type TodoGroup, type TodoItem, type TodoScope } from './todoSource'
+import { hintLines, kindLabel, todoModuleName, todoShown, TODO_GROUP_LABELS, type TodoGroup, type TodoItem, type TodoScope } from './todoSource'
 
 const desk = useDesk()
-const todo = useTodo(desk)
 const filters = useSideFilters()
 const idx = computed(() => desk.index.value)
 
-/** 范围：全项目（缺省）或当前层次的子树（筛选里切，议 LY-35） */
-const data = computed<TodoScope | null>(() =>
-  filters.todoScope.value === 'level' && desk.levelId.value && desk.levelId.value !== idx.value?.rootId ? todo.of(desk.levelId.value) : todo.project.value,
-)
+/** 范围：全项目（缺省）或当前层次的子树（筛选里切，议 LY-35）；与页头同一个值（todoShown，审核 M4） */
+const shown = todoShown(desk, filters)
+const data = computed<TodoScope | null>(() => shown.value.scope)
 const nameOf = (id: string | null) => (idx.value ? todoModuleName(idx.value, id === idx.value.rootId ? null : id) : (id ?? ''))
 
 /** 根的子模块的描述次序（按模块排时层的先后） */
@@ -65,7 +63,8 @@ function byKind(items: readonly TodoItem[]): KindBlock[] {
 }
 
 /** 提示按种类合成（同核对卡，hintLines） */
-const hints = computed<KindBlock[]>(() => hintLines(data.value?.hint ?? []).map(l => ({ label: l.label, items: l.items })))
+/** 提示按种类合成（同核对卡，hintLines）；键用 HintLine.key（同名的两行——返工的拆分信号与合成的——不串，审核 M5），数写条数 */
+const hints = computed(() => hintLines(data.value?.hint ?? []).map(l => ({ key: l.key, label: l.label, items: l.items })))
 
 const GROUPS: readonly Exclude<TodoGroup, 'hint'>[] = ['confirm', 'fix']
 
@@ -203,20 +202,20 @@ defineExpose({ data })
           {{ hints.map(k => `${k.label} ${k.items.length}`).join(' · ') }}
         </p>
         <ul v-else class="list">
-          <li v-for="k in hints" :key="k.label">
-            <button class="row top" :aria-expanded="isOpen(`hint#${k.label}`)" @click="toggle(`hint#${k.label}`)">
-              <span class="caret">{{ isOpen(`hint#${k.label}`) ? '▾' : '▸' }}</span>
+          <li v-for="k in hints" :key="k.key">
+            <button class="row top" :aria-expanded="isOpen(`hint#${k.key}`)" :data-hint-key="k.key" @click="toggle(`hint#${k.key}`)">
+              <span class="caret">{{ isOpen(`hint#${k.key}`) ? '▾' : '▸' }}</span>
               <span class="nm">{{ k.label }}</span>
               <span class="cnt">{{ k.items.length }}</span>
             </button>
-            <ul v-if="isOpen(`hint#${k.label}`)" class="list">
-              <li v-for="it in isOpen(`hint+${k.label}`) ? k.items : k.items.slice(0, KIND_LIMIT)" :key="it.key">
+            <ul v-if="isOpen(`hint#${k.key}`)" class="list">
+              <li v-for="it in isOpen(`hint+${k.key}`) ? k.items : k.items.slice(0, KIND_LIMIT)" :key="it.key">
                 <button class="row item" :class="{ sel: isSel(it) }" data-todo-item :data-key="it.key" :title="it.text" @click="go(it)">
                   <b class="mn">{{ nameOf(it.module) }}</b> <span class="tx muted">{{ itemText(it) }}</span>
                 </button>
               </li>
-              <li v-if="k.items.length > KIND_LIMIT && !isOpen(`hint+${k.label}`)">
-                <button class="row more" @click="toggle(`hint+${k.label}`)">… 另 {{ k.items.length - KIND_LIMIT }} 个</button>
+              <li v-if="k.items.length > KIND_LIMIT && !isOpen(`hint+${k.key}`)">
+                <button class="row more" @click="toggle(`hint+${k.key}`)">… 另 {{ k.items.length - KIND_LIMIT }} 个</button>
               </li>
             </ul>
           </li>
