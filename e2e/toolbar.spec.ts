@@ -4,7 +4,7 @@
  * 三区页头同高、底线对齐与选中不改宽度（LY-2、I3、I6）见 system-views.spec。
  */
 import { expect, test, type Page } from '@playwright/test'
-import { openDesk, openProjectMenu, query, switchVersion } from './helpers'
+import { openDesk, openProjectMenu, PILOT_FIXTURE, PILOT_MEDIA, query, switchVersion } from './helpers'
 
 const head = (page: Page) => page.locator('[data-head="canvas"]')
 const title = (page: Page) => page.locator('.canvas-title')
@@ -12,7 +12,8 @@ const title = (page: Page) => page.locator('.canvas-title')
 test('验收 6.44（LY-5，取代 6.42 第 1 条）：画布页头——侧栏开关、面包屑、视角段「结构 ｜ 交互」、场景胶囊、显示 ▾、⌕、⋯、视图区开关；没有全宽顶栏（LY-1）', async ({
   page,
 }) => {
-  await openDesk(page, '/p/media-web-player?level=kit')
+  test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
+  await openDesk(page, `/p/${PILOT_MEDIA}?level=kit`)
   await expect(page.getByRole('banner', { name: '工具栏' })).toHaveCount(0)
   const names = await head(page)
     .getByRole('button')
@@ -29,7 +30,7 @@ test('验收 6.44（LY-5，取代 6.42 第 1 条）：画布页头——侧栏�
   await expect(page.locator('[data-head="rail"]').getByRole('button', { name: '侧栏', exact: true })).toHaveClass(/\bon\b/)
 
   // 回放中：场景胶囊写场景名（≤ 12 字、悬停看全名）带 ✕；「交互」为按下态（回放 = 交互 + 场景，LY-6）
-  await openDesk(page, '/p/media-web-player?level=kit&sc=sc.command')
+  await openDesk(page, `/p/${PILOT_MEDIA}?level=kit&sc=sc.command`)
   const chip = page.locator('[data-scene-chip]')
   await expect(chip).toHaveClass(/\bon\b/)
   expect(await chip.getAttribute('title')).toContain('命令（play / pause / stop / seek')
@@ -95,7 +96,8 @@ test('验收 6.42 第 2 条：项目菜单切版本（版本胶囊 × 回当前�
 })
 
 test('验收 6.42 第 3 条（LY-5 改写）：面包屑在画布页头，画布左上角是 ⚠、源码胶囊，不再有整行的源码提示条（TB-7、TB-8）', async ({ page }) => {
-  await openDesk(page, '/p/media-web-player?level=kit')
+  test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
+  await openDesk(page, `/p/${PILOT_MEDIA}?level=kit`)
   const crumbs = head(page).locator('.crumbs')
   await expect(crumbs).toHaveText(/^根层\s*\/\s*播放器 Kit$/)
   await expect(crumbs.locator('.crumb').first()).toHaveAttribute('title', /media-platform Web 播放器/)
@@ -120,7 +122,8 @@ test('验收 6.42 第 3 条（LY-5 改写）：面包屑在画布页头，画布
 })
 
 test('验收 6.42 第 4 条：⌘K 打开搜索，选中结果后画布定位；Esc 关闭；「⋯」里有帮助与快捷键（TB-4、TB-5）', async ({ page }) => {
-  await openDesk(page, '/p/media-web-player')
+  test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
+  await openDesk(page, `/p/${PILOT_MEDIA}`)
   await page.keyboard.press('ControlOrMeta+k')
   const palette = page.getByRole('dialog', { name: '搜索模块' })
   await expect(palette).toBeVisible()

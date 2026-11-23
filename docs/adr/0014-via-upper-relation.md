@@ -7,7 +7,7 @@
 
 ## 背景
 
-运行视角下钻到模块内部（h5player 的 Infrastructure / Framework 机制内核、domain.services 等）时，大量消息被标「结构中未建模」（P11）。逐条核查 h5player 两个场景的全部层次与分支，共 30 处：
+运行视角下钻到模块内部（试点项目的 Infrastructure / Framework 机制内核、domain.services 等）时，大量消息被标「结构中未建模」（P11）。逐条核查试点项目两个场景的全部层次与分支，共 30 处：
 
 | 类别 | 数量 | 例子 | 原因 |
 |---|---|---|---|
@@ -54,7 +54,7 @@
 
 - 下钻到 Framework 内部时，「方案切换事务」的 `beginXxxModelSwitch()` 等步骤显示为「经由上层关系」，不再误报；真正的缺口（如 Framework 回调 lifecycle 钩子）仍是红色虚线，图上一眼可分。
 - 落点 `Landing` 多一种 `upper`；舞台叠加、画布场景、时序模型 / 时序图、步骤面板、图例随之调整。
-- h5player 描述补上「Framework 回调 lifecycle 钩子」方向的关系，修复 4 处真实缺口。
+- 试点项目描述补上「Framework 回调 lifecycle 钩子」方向的关系，修复 4 处真实缺口。
 
 ## 实现结果
 

@@ -175,7 +175,7 @@ flowchart TB
 
 | 关注点 | 选择 | 理由 | 未选 |
 |---|---|---|---|
-| 框架 / 构建 / 测试 | Vue 3 + Vite + TypeScript + Vitest | 与 h5player-demo 其他包一致 | — |
+| 框架 / 构建 / 测试 | Vue 3 + Vite + TypeScript + Vitest | 与既有前端技术栈一致 | — |
 | 画布 | Vue Flow | 每层只有几十个节点，DOM 渲染足够；节点承载多行文字、标记、计数，写 Vue 组件最直接；平移缩放选中现成。画布封装在 GraphCanvas 后，将来上千节点的视图可局部换实现 | AntV X6（Vue 桥接繁琐）、AntV G6 / Cytoscape（命令式、无 Vue 绑定） |
 | 自动布局 | elkjs（layered），Worker 中运行，按需加载，结果按视图内容缓存 | 正交走线、减少交叉，效果优于 dagre | dagre |
 | 时序图 | 自研 Vue + SVG | 需要逐步指向、与画布联动、按层次投影参与者；规则简单（泳道排序、消息累加、组合框包住子消息） | Mermaid（整张 SVG 难以交互，仅可作导出） |

@@ -3,9 +3,10 @@
  * 接收方表面展开时交互束按接口散开（L23，只画被交互接到的元素），束内同步与异步不一致标「混合」（L23，ADR-0041）；结构视角选中束时反向高亮它承载的交互（L22）。
  */
 import { expect, test } from '@playwright/test'
-import { graphNode, openDesk, query } from './helpers'
+import { graphNode, openDesk, PILOT_FIXTURE, PILOT_MEDIA, query } from './helpers'
 
 test('L22：选中一条经端口的交互，承载段临时画出并高亮，其余边与节点变淡；取消选中恢复', async ({ page }) => {
+  test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
   await openDesk(page, '/p/h5player?level=app&sel=r:rel.solution.stage-swap-factory-base')
   const seg = page.locator('.vue-flow__edge-dep[data-id^="carrier:rel.solution.stage-swap-factory-base:"]')
   await expect(seg.first()).toBeAttached()
@@ -33,7 +34,8 @@ test('L22：选中一条经端口的交互，承载段临时画出并高亮，�
 })
 
 test('L23（ADR-0041）：束内同步与异步不一致标「混合」，悬停列出各条', async ({ page }) => {
-  await openDesk(page, '/p/media-web-player?level=kit')
+  test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
+  await openDesk(page, `/p/${PILOT_MEDIA}?level=kit`)
   const mixed = page.locator('.vue-flow__edge-route g[data-mixed]').first()
   await expect(mixed).toBeAttached()
   await expect(mixed.locator('title')).toHaveText(/同步 \/ 异步不一致（L23）/)
@@ -41,6 +43,7 @@ test('L23（ADR-0041）：束内同步与异步不一致标「混合」，悬停
 })
 
 test('L23：选中模块时交互束按接口散开到它的元素（#to:<元素>），节点只画被接到的元素', async ({ page }) => {
+  test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
   await openDesk(page, '/p/h5player?level=app&sel=m:app.factories')
   const parts = page.locator('.vue-flow__edge-route[data-id^="app.solution->app.factories:commands#to:"]')
   await expect(parts.first()).toBeAttached()
@@ -57,6 +60,7 @@ test('L23：选中模块时交互束按接口散开到它的元素（#to:<元素
 })
 
 test('L22 反向：结构视角选中束时它承载的交互临时画出；单击切到交互视角并选中它', async ({ page }) => {
+  test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
   await openDesk(page, '/p/h5player?level=infra&v=s')
   // 找一条有交互覆盖的束：悬停说明写「交互覆盖 N 条」且 N > 0
   const edge = page

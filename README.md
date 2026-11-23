@@ -1,6 +1,6 @@
 # archdeck
 
-AI 开发复杂系统的顶层视角驾驶舱：本地架构工作台 **h5p-arch-desk** 的开源仓库。2026-11 从 h5player-demo 的 `packages/h5p-arch-desk` 迁出并独立开源（保留全部提交历史，见文末「与上游同步」）。
+AI 开发复杂系统的顶层视角驾驶舱：本地架构工作台 **h5p-arch-desk**。它把项目代码压缩成模块级的架构描述，画成可下钻、可点选、可回放的结构图，让架构师看见、对照、守住自己的系统。
 
 **在线 demo**：<https://bulengjianghu.github.io/archdeck/>（GitHub Pages，每次 push 到 release/0.0.1 自动部署）。demo 是纯静态只读版：只展示本项目自身的架构描述（自举），源码预览、代码事实、设计版本均可交互；写入与 agent 对话仅在本地形态提供。
 
@@ -14,7 +14,7 @@ AI 开发复杂系统的顶层视角驾驶舱：本地架构工作台 **h5p-arch
 
 它是本地开发工具：被描述项目的源码必须在本地，开发服务器读源码、跑 TypeScript 语法解析、读 git，不做构建部署。
 
-首页是项目列表（目前有 h5player、media-web-player、gix-next 与本项目自身），每张卡片先给健康度（描述问题、违规相对基线的变化、环、未证实、未归属），再给规模。进入项目后根层是分层总览（几层、各层抽象原则、层间依赖、核心模块），双击下钻到任意模块，单击查看职责、接口、数据结构与关系；顶部「运行」选一个场景即进入运行视角，逐步回放执行链路。
+首页是项目列表（当前只有本项目自身的描述，自举），每张卡片先给健康度（描述问题、违规相对基线的变化、环、未证实、未归属），再给规模。进入项目后根层是分层总览（几层、各层抽象原则、层间依赖、核心模块），双击下钻到任意模块，单击查看职责、接口、数据结构与关系；顶部「运行」选一个场景即进入运行视角，逐步回放执行链路。
 
 ## 快速开始
 
@@ -23,11 +23,7 @@ npm install
 npm run dev          # 本地查看：首页是项目列表，读取 model/ 下各项目，描述文件变化后自动刷新
 ```
 
-打开终端里提示的地址，点一个项目卡片即可。本项目自身（`model/h5p-arch-desk`）的源码就是本仓库，开箱即用；克隆后首页会列出 `model/` 下全部描述项目，h5player 等外部项目的源码不在你机器上时，对应卡片会显示「源码根目录不存在」——属预期，本地开发工具的前提是被描述项目在本地（G1）。外部项目的描述要读它们的本地源码，`repo` 相对作者的工作区 `work4/` 书写，需先指定工作区根目录（否则单测、E2E 里涉及外部项目的用例也会失败）：
-
-```bash
-export ARCH_WORKSPACE_ROOT=/path/to/work4   # 含 h5player/、media-platform/ 的目录；单测、E2E 与 lint:model 同样需要
-```
+打开终端里提示的地址，点一个项目卡片即可——本仓库自带项目自身（`model/h5p-arch-desk`，自举）的完整描述与源码，开箱即用。要把别的项目纳入描述，在 `model/` 下为它新建一个子目录（写法见[描述格式](docs/04-description-format.md)），前提是被描述项目的源码在本地（G1）。
 
 ## 命令
 
@@ -35,7 +31,7 @@ export ARCH_WORKSPACE_ROOT=/path/to/work4   # 含 h5player/、media-platform/ �
 |---|---|
 | `npm run dev` | 启动本地架构工作台（读 `model/` 与被描述项目的本地源码） |
 | `npm run build` | 类型检查与打包验证；产物不部署（本工具只在本地开发服务器上运行） |
-| `npm run lint:model` | 校验全部架构描述（含设计版本每一轮），有错误时退出码为 1；`npm run lint:model -- model/h5player` 只校验一个项目 |
+| `npm run lint:model` | 校验全部架构描述（含设计版本每一轮），有错误时退出码为 1；`npm run lint:model -- model/h5p-arch-desk` 只校验一个项目 |
 | `npm test` | 单元测试与验收（jsdom，读取真实的 `model/`） |
 | `npm run test:e2e` | 浏览器端 E2E（Playwright，使用本机 Chrome，自动启动开发服务器） |
 | `npm run arch -- <命令>` | 架构治理的命令行：`locate`、`check <from> <to>`（写前判定）、`violations`、`cycles`、`rescan`、`issues`（返工清单）、`report`、`baseline`（生成基线），`--project <项目>`、`--json` |
@@ -87,10 +83,9 @@ export ARCH_WORKSPACE_ROOT=/path/to/work4   # 含 h5player/、media-platform/ �
 
 `model/` 下每个含 `system.yaml` 的子目录是一个项目（[ADR-0001](docs/adr/0001-model-location.md)）：
 
-- `model/h5player/`：由 AI 读取 h5player 代码生成，含场景「命令执行」「方案切换事务」；
-- `model/h5p-arch-desk/`：本项目自身的架构描述，含场景「打开场景并回放」。
+- `model/h5p-arch-desk/`：本项目自身的架构描述（自举：描述本仓库的代码），含场景「打开场景并回放」。
 
-写法见 [docs/04-description-format.md](docs/04-description-format.md)。代码变化后让 AI 按规范重新生成受影响的文件，并更新 `system.yaml` 中的 `source.commit`；用 `npm run lint:model` 自检（附带文件归属警告与治理门禁）。新增项目只需新建一个子目录。
+写法见 [docs/04-description-format.md](docs/04-description-format.md)。代码变化后让 AI 按规范重新生成受影响的文件，并更新 `system.yaml` 中的 `source.commit`；用 `npm run lint:model` 自检（附带文件归属警告与治理门禁）。新增项目只需新建一个子目录（被描述项目的源码需在本地，G1）。
 
 ## 架构治理
 
@@ -104,7 +99,7 @@ export ARCH_WORKSPACE_ROOT=/path/to/work4   # 含 h5player/、media-platform/ �
 在被开发的仓库里把 MCP 服务器接给 coding agent（以 Claude Code 的 `.mcp.json` 为例；本仓库根目录的 `.mcp.json` 是本项目自举用的）：
 
 ```json
-{ "mcpServers": { "arch": { "command": "npm", "args": ["--prefix", "<本仓库路径>", "run", "-s", "arch:mcp"], "env": { "ARCH_PROJECT": "h5player" } } } }
+{ "mcpServers": { "arch": { "command": "npm", "args": ["--prefix", "<本仓库路径>", "run", "-s", "arch:mcp"], "env": { "ARCH_PROJECT": "<项目 ID>" } } } }
 ```
 
 ## 设计版本
@@ -115,12 +110,3 @@ export ARCH_WORKSPACE_ROOT=/path/to/work4   # 含 h5player/、media-platform/ �
 
 [文档地图](docs/README.md)：[需求](docs/01-requirements.md) · [领域模型与规则](docs/02-domain.md) · [架构总览](docs/03-architecture.md)（[专题](docs/architecture/)）· [描述格式](docs/04-description-format.md) · [ADR](docs/adr/README.md)
 
-## 与上游同步
-
-本仓库源自 [h5player-demo](https://gitlab.iptco.me/lsst/lss/frontend/h5player-demo) 的 `packages/h5p-arch-desk`，上游在该包里的新提交通过 `git subtree split` 持续迁入（保留提交记录）：
-
-```bash
-docs/archdeck/sync-from-h5player-demo.sh [上游分支]   # 缺省 gix-next/model；split + fetch + merge + 描述对齐，一条龙
-```
-
-上游与本地各改了同一批文件时的约定：路径适配类修改（`model/h5p-arch-desk/system.yaml` 的 `source.repo`、CLAUDE.md/README 的路径说明）以本地为准，其余以上游为准；同步后脚本会把 `source.commit` / `generatedAt` 对齐到迁入的代码顶点。

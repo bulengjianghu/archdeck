@@ -111,4 +111,4 @@ isolatedCouplings(stats: EvolutionStats): Coupling[]
 
 ## 6. 性能
 
-h5player 近一年 1859 次提交：`git log --numstat` 一次约 1 秒，按 HEAD 缓存后 0；模块统计为 O(提交数 × 每次提交的模块数²)，几十毫秒。
+试点项目近一年 1859 次提交：`git log --numstat` 一次约 1 秒，按 HEAD 缓存后 0；模块统计为 O(提交数 × 每次提交的模块数²)，几十毫秒。

@@ -1,12 +1,13 @@
 /** 回放的统一选中（§6.8、ADR-0012）：选中样式唯一、配对标记、泳道突出、进度小标记、Esc 回到进度所在的步骤、再按无动作 */
 import { expect, test } from '@playwright/test'
-import { collapseDisplay, graphNode, openDesk, query, showView } from './helpers'
+import { collapseDisplay, graphNode, openDesk, PILOT_FIXTURE, query, showView } from './helpers'
 
 /** 第二十轮 §4：回放抽屉自动收起，步骤详情住辅助栏的步骤节（V6 新家） */
 
 const HOOK = '/p/h5player?level=infra.framework&sc=sc.command&alt=1&step=sc.command%23hook'
 
 test('选中步骤：只有它用选中样式，配对的返回只加「配对」标记，不突出泳道；面板是步骤面板', async ({ page }) => {
+  test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
   await openDesk(page, HOOK)
   await expect(page.locator('.msg.selected')).toHaveCount(1)
   await expect(page.locator('.msg.selected')).toContainText('pre / post hook')
@@ -24,6 +25,7 @@ test('选中步骤：只有它用选中样式，配对的返回只加「配对�
 test('选中模块（R15a、R16a）：突出它所在的泳道与它参与的消息、其余变淡；进度所在的消息保留当前步骤样式与小标记，结构图不变灰；sel 与 step 并存', async ({
   page,
 }) => {
+  test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
   await openDesk(page, HOOK)
   // 展开的图例叠在画布右上，合入 X1 后画布变高、适应放大，这个节点落在图例下面（L48）：先收起图例再点
   await collapseDisplay(page)
@@ -46,6 +48,7 @@ test('选中模块（R15a、R16a）：突出它所在的泳道与它参与的消
 })
 
 test('Esc 回到选中进度所在的步骤，再按无动作（N9）；「下一步」从进度处继续并选中下一步', async ({ page }) => {
+  test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
   await openDesk(page, HOOK)
   // 展开的图例叠在画布右上，合入 X1 后画布变高、适应放大，这个节点落在图例下面（L48）：先收起图例再点
   await collapseDisplay(page)
@@ -69,6 +72,7 @@ test('Esc 回到选中进度所在的步骤，再按无动作（N9）；「下�
 })
 
 test('打开场景选中场景：面板是场景概览，地址没有 sel 与 step；按 → 选中第 1 步', async ({ page }) => {
+  test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
   await openDesk(page, '/p/h5player')
   await page.goto('./#/p/h5player?sc=sc.command')
   // 场景概览住描述的步骤节（第二十轮 §6；场景排布下组缺省是图解）

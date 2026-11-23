@@ -2,7 +2,7 @@
 
 > 本文回答**做什么、为什么、做到什么程度**。概念与规则的定义在 [02-domain.md](./02-domain.md)，本文只按编号引用；实现方式见 [03-architecture.md](./03-architecture.md)。
 > 状态：**已实现** / **待实现**（已定稿未开发）/ **后续**（不在当前范围）。
-> 位置：独立开源仓库 `archdeck`（2026-11 从 `h5player-demo/packages/h5p-arch-desk` 迁出）；服务对象：h5player 等项目的架构师与核心工程师。
+> 位置：独立开源仓库 `archdeck`；服务对象：各前端项目的架构师与核心工程师。
 
 ## 0. 一句话
 
@@ -10,14 +10,14 @@
 
 ## 1. 背景
 
-产品定位（架构师的外脑，不是替身）、目标与取舍原则见 [system/README.md](./system/README.md)（ADR-0028），本文不复述；本节只记起点——h5player 的架构信息分散在几处：
+产品定位（架构师的外脑，不是替身）、目标与取舍原则见 [system/README.md](./system/README.md)（ADR-0028），本文不复述；本节只记起点——试点项目（内部实测用的大型前端项目；实测用了两个，下文按实测顺序称试点项目一、试点项目二）的架构信息分散在几处：
 
 | 来源 | 内容 | 问题 |
 |---|---|---|
-| `h5player/docs/arch/blueprint.md` | 四层分层、依赖矩阵、数据面 / 控制面运行流（mermaid） | 静态图，不能下钻，不能点开看某个模块的接口 |
-| `h5player/docs/system/module-map.md` / `.yaml` | 13 个业务板块、模块 ID（`M-ARC-1` 等）与源码 glob | 面向覆盖率统计，只有归属，没有模块间关系 |
-| `h5player/docs/design/0-kernel … 9-foundation` | 各模块设计文档 | 按文档组织，看不到全局 |
-| `h5player/.dependency-cruiser.cjs` | 包级依赖门禁 | 只管 4 个包，粒度太粗 |
+| `<项目>/docs/arch/blueprint.md` | 四层分层、依赖矩阵、数据面 / 控制面运行流（mermaid） | 静态图，不能下钻，不能点开看某个模块的接口 |
+| `<项目>/docs/system/module-map.md` / `.yaml` | 13 个业务板块、模块 ID（`M-ARC-1` 等）与源码 glob | 面向覆盖率统计，只有归属，没有模块间关系 |
+| `<项目>/docs/design/0-kernel … 9-foundation` | 各模块设计文档 | 按文档组织，看不到全局 |
+| `<项目>/.dependency-cruiser.cjs` | 包级依赖门禁 | 只管 4 个包，粒度太粗 |
 
 架构师要回答「这个模块负责什么、对外暴露什么、和谁通过什么接口交换什么数据、一次播放请求依次经过哪些模块」时，需要在多份文档和代码之间来回翻。h5p-arch-desk 把这些信息收拢成**一张可以下钻、可以点选查看属性、可以回放执行链路的模块关系图**，并让架构迭代先在图上设计、评审，再投入开发。
 
@@ -375,12 +375,12 @@ SK-6–SK-11 是叠在分层总览上的编辑态（ADR-0024），由 SK-12–SK
 
 ### 4.7 初始内容
 
-- h5player：四层（Share / Domain / Application / Infrastructure）及层间依赖、各层抽象原则与核心模块；第二层全部子模块与关系；至少一条下钻到第三层的完整示例。（已实现）
+- 试点项目：四层（Share / Domain / Application / Infrastructure）及层间依赖、各层抽象原则与核心模块；第二层全部子模块与关系；至少一条下钻到第三层的完整示例。（已实现）
 - h5p-arch-desk 自身的架构描述。（已实现）
-- 骨架：h5p-arch-desk 与 h5player 各一份 `intent/skeleton.yaml`（SK-2）；h5p-arch-desk 的 `designs/phase2-dynamic/sketch.yaml` 为回溯草图，作为自举样本——对它跑核验得到第一份真实偏差清单：r4 一致，当前版本在封闭的「场景投影」下多出「步骤大纲」。（已实现）
-- 场景：h5p-arch-desk 自身「打开场景并回放」（含 `loop`、`alt` 与外部参与者）；h5player 迁移两个场景「命令执行」「方案切换事务」（D-8，含 `alt`、`loop`、`ref` 与外部参与者）。（已实现）
-- 忽略清单：h5p-arch-desk 与 h5player 各一份 `source-ignore.yaml`，忽略文档、测试、配置等不属于任何模块的文件，使未归属警告只指向真正漏写的源码。（已实现）
-- 基线：h5player 的存量违规（178 条层规则违规）与环度（模块 38 · 文件 121，只按值依赖，Y1）封存进 `model/h5player/governance/baseline.json`（U7），`lint:model` 对它们只报 `rule.known`、0 个错误；此后只许不增加（U8）。（已实现）
+- 骨架：h5p-arch-desk 与试点项目各一份 `intent/skeleton.yaml`（SK-2）；h5p-arch-desk 的 `designs/phase2-dynamic/sketch.yaml` 为回溯草图，作为自举样本——对它跑核验得到第一份真实偏差清单：r4 一致，当前版本在封闭的「场景投影」下多出「步骤大纲」。（已实现）
+- 场景：h5p-arch-desk 自身「打开场景并回放」（含 `loop`、`alt` 与外部参与者）；试点项目的两个场景「命令执行」「方案切换事务」（D-8，含 `alt`、`loop`、`ref` 与外部参与者）。（已实现）
+- 忽略清单：h5p-arch-desk 与试点项目各一份 `source-ignore.yaml`，忽略文档、测试、配置等不属于任何模块的文件，使未归属警告只指向真正漏写的源码。（已实现）
+- 基线：试点项目的存量违规（178 条层规则违规）与环度（模块 38 · 文件 121，只按值依赖，Y1）封存进 `model/<项目>/governance/baseline.json`（U7），`lint:model` 对它们只报 `rule.known`、0 个错误；此后只许不增加（U8）。（已实现）
 
 ## 5. 非功能需求
 
@@ -396,7 +396,7 @@ SK-6–SK-11 是叠在分层总览上的编辑态（ADR-0024），由 SK-12–SK
 
 ### 6.1 结构 / 交互视角与版本（已通过）
 
-1. 打开 h5player 看到分层总览：4 条带自上而下，每条带显示抽象原则、核心模块和可依赖的层，带间有层间依赖及条数；能平移、缩放、适应画布。
+1. 打开试点项目看到分层总览：4 条带自上而下，每条带显示抽象原则、核心模块和可依赖的层，带间有层间依赖及条数；能平移、缩放、适应画布。
 2. 点击任意模块或边，面板显示 §4.3 规定的内容。
 3. 双击 Infrastructure 看到其子模块，再双击 Framework 看到第三层；面包屑可逐级返回。
 4. 第二层能看到由更深层关系提升出的聚合边，选中后列出原始关系并能跳转。
@@ -404,14 +404,14 @@ SK-6–SK-11 是叠在分层总览上的编辑态（ADR-0024），由 SK-12–SK
 6. 修改某模块的职责文字，页面自动更新，层次与选中保持不变。
 7. 首页列出全部项目；进入任一项目后，项目菜单「所有项目」回首页，浏览器后退回到原项目的原层次。
 8. 打开一个设计版本：图上标出新增 / 修改与涉及变更数，根层面板有变更清单；切换到当前版本时层次与选中保持。
-9. h5player 的 Infrastructure 层与 Framework 层：同一对模块之间既有依赖又有调用时画成两条错开的边——调用为饱和的蓝色实线、实心箭头，依赖为更细的浅灰线；通知（`notifies`）的箭头从发布者指向订阅者，与场景「命令执行」中对应的消息同向；异步关系为空心箭头，实现为空心三角；边上不写类型名，含多条关系的边标带边框的「×N」，条数越多线越粗；选中一条边时边下出现强调色窄晕、线宽不变（C-7、C-8、L5、L10）。
+9. 试点项目的 Infrastructure 层与 Framework 层：同一对模块之间既有依赖又有调用时画成两条错开的边——调用为饱和的蓝色实线、实心箭头，依赖为更细的浅灰线；通知（`notifies`）的箭头从发布者指向订阅者，与场景「命令执行」中对应的消息同向；异步关系为空心箭头，实现为空心三角；边上不写类型名，含多条关系的边标带边框的「×N」，条数越多线越粗；选中一条边时边下出现强调色窄晕、线宽不变（C-7、C-8、L5、L10）。
 10. 打开 h5p-arch-desk，在项目菜单版本切换的「提交」组中选一个改动过描述的提交：信息条显示「提交版本」、短哈希与提交说明，对比基线缺省为更早的一个提交，图上标出新增 / 修改与涉及变更数，根层面板列出变更清单；把对比改为「当前版本」后差异随之变化（DV-8；自动化验收：`tests/access/readGit.test.ts`、`tests/state/deskState.test.ts`）。
-11. 打开 h5player：顶栏「帮助」打开「怎么读这张图」，有结构、运行、对照与治理三组，Esc 只关掉它；单击 Application 带内的「+N」，该层其余模块露出、地址不变，占位块变为「收起」，再单击收起；画布变宽时带随之铺开（W-10、C-8d、C-8e；浏览器端 `e2e/overview.spec.ts`）。
+11. 打开试点项目：顶栏「帮助」打开「怎么读这张图」，有结构、运行、对照与治理三组，Esc 只关掉它；单击 Application 带内的「+N」，该层其余模块露出、地址不变，占位块变为「收起」，再单击收起；画布变宽时带随之铺开（W-10、C-8d、C-8e；浏览器端 `e2e/overview.spec.ts`）。
 12. h5p-arch-desk 的版本切换里「二期 · 动态视角」在「已归档的设计」一组；打开它，设计面板显示「ADR-0003」，单击在资料区预览（DV-6、DV-9）。
 
 ### 6.2 运行视角（已通过）
 
-以 h5p-arch-desk 自身的场景与 h5player 迁移的两个场景验收（自动化验收：`tests/acceptance/run-perspective.test.ts`，以真实的 `model/` 描述逐条验证）：
+以 h5p-arch-desk 自身的场景与试点项目的两个场景验收（自动化验收：`tests/acceptance/run-perspective.test.ts`，以真实的 `model/` 描述逐条验证）：
 
 1. 在根层通过「运行」选一个场景：进入运行视角、层次不变、停在开头，选中场景，面板显示场景概览；按「下一步」逐条前进，交互图只突出参与者与走过的边，旁边出现时序图；参与者泳道在最左。
 2. 回放中双击下钻：选中被下钻的模块，进度仍是同一帧；时序图泳道变细、可见消息不少于上一层，单步粒度变细。
@@ -426,7 +426,7 @@ SK-6–SK-11 是叠在分层总览上的编辑态（ADR-0024），由 SK-12–SK
 
 自动化验收：`tests/acceptance/navigation-tree.test.ts`，以真实的 `model/` 描述验证。
 
-1. 打开 h5player：左侧模块树展开到当前层次并标出它；在画布上下钻或选中，树同步展开并高亮；单击树中的深层模块，画布跳到它所在的层次并选中它；双击有子模块的模块即下钻；在当前层次内单击模块不新增浏览器历史。
+1. 打开试点项目：左侧模块树展开到当前层次并标出它；在画布上下钻或选中，树同步展开并高亮；单击树中的深层模块，画布跳到它所在的层次并选中它；双击有子模块的模块即下钻；在当前层次内单击模块不新增浏览器历史。
 2. 结构 / 交互视角下开启「只看现状」，模块树不再列出目标态模块。
 3. 打开场景：导航树切到「步骤」页签，按组合框嵌套列出全部步骤，`alt` 列出全部分支与条件；单步时当前步骤在步骤树、时序图、交互图上同步高亮，序号一致；单击树中未选分支上的一步，切到该分支并定位到它。
 4. 运行视角下模块树标出参与模块；单击其中一个即选中它，面板显示它在本场景中的运行信息。
@@ -450,7 +450,7 @@ SK-6–SK-11 是叠在分层总览上的编辑态（ADR-0024），由 SK-12–SK
 
 自动化验收：`tests/acceptance/run-focus.test.ts`，以真实的 `model/` 描述验证。
 
-1. 打开 h5player 的「命令执行」，下钻到 Infrastructure / Framework：泳道按层次顺序排列——同属 Infrastructure（第 1 层）的 PlayerIndex 在前，Framework 的子模块相邻并有分组框标出「Framework 机制内核」，Application（第 2 层）的边界节点在其后；交互图边界节点行的顺序与泳道一致。
+1. 打开试点项目的「命令执行」，下钻到 Infrastructure / Framework：泳道按层次顺序排列——同属 Infrastructure（第 1 层）的 PlayerIndex 在前，Framework 的子模块相邻并有分组框标出「Framework 机制内核」，Application（第 2 层）的边界节点在其后；交互图边界节点行的顺序与泳道一致。
 2. 单步到一条有显式返回的调用：时序图上它与配对的返回一起突出，其余消息变灰；面板依次显示作用、输入、输出（返回的数据）；选中一个模块后，突出的是它所在的泳道，消息不再突出（§6.8）。
 3. 在时序图上单击未选分支的条件：路线改走该支，回放控制条的路线总览同步；进度原在旧分支内时退到分支点之前，「下一步」进入新分支；在路线总览中改选靠前的分支点，提示丢弃了其后的选择。
 4. 运行视角下交互图只显示参与本场景的节点与走过的边；切到「淡显」后其余内容淡化出现，刷新后保持；在步骤面板展开「交互关系」并「在画布上显示」，所选步骤两端的交互边出现，单步后收回。
@@ -472,7 +472,7 @@ SK-6–SK-11 是叠在分层总览上的编辑态（ADR-0024），由 SK-12–SK
 
 ### 6.8 统一选中（已通过）
 
-以 h5player「命令执行」与 h5p-arch-desk「打开场景并回放」验收（自动化验收：`tests/acceptance/unified-selection.test.ts`，第 7 条在 `tests/acceptance/navigation-tree.test.ts`，以真实的 `model/` 描述验证）：
+以试点项目「命令执行」与 h5p-arch-desk「打开场景并回放」验收（自动化验收：`tests/acceptance/unified-selection.test.ts`，第 7 条在 `tests/acceptance/navigation-tree.test.ts`，以真实的 `model/` 描述验证）：
 
 1. 打开场景：选中场景，面板显示场景概览，地址没有 `sel` 与 `step`；按「下一步」选中第 1 步，地址只有 `step`。
 2. 单步到一条有显式返回的调用：时序图上只有它用选中样式，配对的返回只有浅色「配对」标记；交互图上其余走过的边变灰。
@@ -484,7 +484,7 @@ SK-6–SK-11 是叠在分层总览上的编辑态（ADR-0024），由 SK-12–SK
 
 ### 6.9 经由上层关系（已通过）
 
-以 h5player「方案切换事务」与「命令执行」验收（自动化验收：`tests/acceptance/via-upper.test.ts`，浏览器端 `e2e/via-upper.spec.ts`，以真实的 `model/` 描述验证）：
+以试点项目「方案切换事务」与「命令执行」验收（自动化验收：`tests/acceptance/via-upper.test.ts`，浏览器端 `e2e/via-upper.spec.ts`，以真实的 `model/` 描述验证）：
 
 1. 「方案切换事务」在 infra.framework 层单步到 `beginXxxModelSwitch()`：交互图上 Solution（外部）与 Model Registry 之间是按关系类型着色的虚线临时线，标「经由上层」，不是红色虚线〔第十一轮起为实线、标「经上层」，§6.22〕；时序图上该消息标「经由上层关系」。
 2. 同一步的步骤面板注明对应关系建在上层，「定位」后跳到该关系所在层次并选中它。
@@ -493,19 +493,19 @@ SK-6–SK-11 是叠在分层总览上的编辑态（ADR-0024），由 SK-12–SK
 
 ### 6.10 架构治理（已通过）
 
-以 h5p-arch-desk 自身与 h5player 验收（自动化验收：`tests/acceptance/governance.test.ts`，浏览器端 `e2e/governance.spec.ts`，以真实的 `model/` 描述与本机源码验证）：
+以 h5p-arch-desk 自身与试点项目验收（自动化验收：`tests/acceptance/governance.test.ts`，浏览器端 `e2e/governance.spec.ts`，以真实的 `model/` 描述与本机源码验证）：
 
 1. `npm run arch -- locate src/model/load.ts`：给出归属「模型层 / 加载流水线」、各级职责、可依赖的层（模型层不可依赖其他层）。
 2. `npm run arch -- check src/model/load.ts vue`（外部包，`unconstrained`）与 `check src/model/load.ts ../state/inject`：后者 `denied`，理由为模型层不可依赖视图状态层；`check src/state/useDeskState.ts @/model --names loadModel` 为 `allowed`，附目标模块的职责与接口。
-3. h5player 中 `@h5player/framework` 的命名导入，目标落在声明该名称的 framework 内部文件，经由为 `packages/framework/src/index.ts`。
+3. 试点项目中 `@<项目>/framework` 的命名导入，目标落在声明该名称的 framework 内部文件，经由为 `packages/framework/src/index.ts`。
 4. 在 `rules.yaml` 给某模块写 `mayDependOn` 漏掉它真实依赖的模块：`lint:model` 报违规（无基线时为提醒）；`npm run arch -- baseline` 后再跑为 0 个错误；再出现一条基线之外的越界依赖（新写的代码，或收紧了规则），`lint:model` 报 `rule.new` 并以 1 退出。
-5. 打开 h5p-arch-desk 与 h5player（「代码事实」缺省开启；h5player 的 178 条存量违规在基线内，画布上不画违规线，只在面板「已知」组中列出）：根层分层总览上已证实的层间边为实线、不加标记，未证实的边为虚线并标 ?〔第十一轮起为实线、标「未证实」，§6.22〕（h5p-arch-desk 根层已无未证实的边，用 h5player 验证）；关系面板的未证实分三档（另有 `implements` 的「证据像使用」，建议改为 calls 或删除关系，K5、ADR-0026）——`implements`、两端之间没有任何依赖的运行时关系（二者报 `fact.unconfirmed`、进返工清单）、只有反向依赖或经祖先组装可解释的运行时关系（只标注，K6）；描述漏掉关系时（验收中去掉 h5p-arch-desk 的一条关系），有未解释的交互的层之间出现点线叠加线；两个项目的未解释的交互都为 0 时，浏览器端用 h5player 去掉基线让违规画成叠加线验证（ADR-0026），单击后面板列出模块依赖与文件证据，地址带 `sel=d:`；Projector 文件内概念子模块之间的关系（如分层总览 → 端点映射），面板标「不判定：概念拆分，同文件」（K5a）。
-6. 根层核对卡的证实行给「N 条关系中 M 条未证实」或「全部被代码证实」，治理行给「违规 新增 N · 存量 M · 模块环 K」（无基线时「违规 M（无基线）」），口径、基线与环度趋势在悬停；文件依赖数、模块依赖数在「规模与来源」（第十八轮走查改写，ADR-0059，原 GV-7 的「±N」「↑ / ↓」口径由悬停承接）；环与环度只按值依赖（Y1），归属冲突文件的依赖不计入（K4）：h5player 的环度为模块 38 · 文件 121。
+5. 打开 h5p-arch-desk 与试点项目（「代码事实」缺省开启；试点项目的 178 条存量违规在基线内，画布上不画违规线，只在面板「已知」组中列出）：根层分层总览上已证实的层间边为实线、不加标记，未证实的边为虚线并标 ?〔第十一轮起为实线、标「未证实」，§6.22〕（h5p-arch-desk 根层已无未证实的边，用试点项目验证）；关系面板的未证实分三档（另有 `implements` 的「证据像使用」，建议改为 calls 或删除关系，K5、ADR-0026）——`implements`、两端之间没有任何依赖的运行时关系（二者报 `fact.unconfirmed`、进返工清单）、只有反向依赖或经祖先组装可解释的运行时关系（只标注，K6）；描述漏掉关系时（验收中去掉 h5p-arch-desk 的一条关系），有未解释的交互的层之间出现点线叠加线；两个项目的未解释的交互都为 0 时，浏览器端用试点项目去掉基线让违规画成叠加线验证（ADR-0026），单击后面板列出模块依赖与文件证据，地址带 `sel=d:`；Projector 文件内概念子模块之间的关系（如分层总览 → 端点映射），面板标「不判定：概念拆分，同文件」（K5a）。
+6. 根层核对卡的证实行给「N 条关系中 M 条未证实」或「全部被代码证实」，治理行给「违规 新增 N · 存量 M · 模块环 K」（无基线时「违规 M（无基线）」），口径、基线与环度趋势在悬停；文件依赖数、模块依赖数在「规模与来源」（第十八轮走查改写，ADR-0059，原 GV-7 的「±N」「↑ / ↓」口径由悬停承接）；环与环度只按值依赖（Y1），归属冲突文件的依赖不计入（K4）：试点项目的环度为模块 38 · 文件 121。
 7. 调用 `check_dependency` 与 `rescan` 后，`governance/ledger.jsonl` 各多一行，`prevention_report` 的次数随之增加（MCP 外壳只做参数与格式，验收直接驱动查询核心）。
-8. 「代码事实」开启时，在有本层环的层次（h5player 的应用层；h5p-arch-desk 的呈现层没有本层环）选中带环编号的节点：面板「架构治理」列出「所在的本层环 ↻N」——环内节点与每条本层依赖 A → B，展开一条可见模块依赖与文件证据；单击它，有视图边时选中视图边（地址带 `sel=e:`），否则选中代码依赖（地址带 `sel=d:`）。
-9. `npm run arch -- issues`（与 MCP 工具 `issues` 同一份结果，`--json` 为 JSON）：去掉一个模块的 codeRefs 后，它目录下的文件合并为一条「未归属」返工项，列出全部文件，建议补 codeRefs（给出建议归属与片段）或加忽略（`<目录>/*`）；h5player 越过同一条层边界依赖同一模块的违规合并为一条，带全部文件证据，建议改代码或加例外；每条带描述文件:行号与规则编号（GV-10、AG-4）。
-10. 打开 h5player：画布左上角只有「⚠ N」角标（错误与提醒数），没有问题浮层；单击角标，导航树切到「问题」页签，第一条是「已知违规（层规则）45 个模块 → 框架公共类型契约」，展开见文件证据与建议；归属冲突项注明「N 条依赖因冲突未计入」（K4）；「复制给 agent」得到与 `npm run arch -- issues` 同一格式的 Markdown（W-6；自动化验收：`tests/components/navTree.test.ts`）。
-11. 关系的 `via`（K5b）与端口面板（K11，原端口三角）：选中 h5player 的「Solution 端口契约」，面板「端口」一节列出它的接口（SolutionDeps、SolutionStageFactory）、实现者（片段挂载器、段工厂基类）与使用者（命令编排与初始化），各带证实标记；h5p-arch-desk 的 8 条经 HTTP / HMR / 路由 / 注入 / 回调的关系写了 `via`，关系面板标「不判定：经 HTTP」等、头部标「经 …」，`lint:model` 为 0 个错误、0 个提醒；`via` 写成枚举外的值时该文件报格式错误（M1）。
+8. 「代码事实」开启时，在有本层环的层次（试点项目的应用层；h5p-arch-desk 的呈现层没有本层环）选中带环编号的节点：面板「架构治理」列出「所在的本层环 ↻N」——环内节点与每条本层依赖 A → B，展开一条可见模块依赖与文件证据；单击它，有视图边时选中视图边（地址带 `sel=e:`），否则选中代码依赖（地址带 `sel=d:`）。
+9. `npm run arch -- issues`（与 MCP 工具 `issues` 同一份结果，`--json` 为 JSON）：去掉一个模块的 codeRefs 后，它目录下的文件合并为一条「未归属」返工项，列出全部文件，建议补 codeRefs（给出建议归属与片段）或加忽略（`<目录>/*`）；试点项目越过同一条层边界依赖同一模块的违规合并为一条，带全部文件证据，建议改代码或加例外；每条带描述文件:行号与规则编号（GV-10、AG-4）。
+10. 打开试点项目：画布左上角只有「⚠ N」角标（错误与提醒数），没有问题浮层；单击角标，导航树切到「问题」页签，第一条是「已知违规（层规则）45 个模块 → 框架公共类型契约」，展开见文件证据与建议；归属冲突项注明「N 条依赖因冲突未计入」（K4）；「复制给 agent」得到与 `npm run arch -- issues` 同一格式的 Markdown（W-6；自动化验收：`tests/components/navTree.test.ts`）。
+11. 关系的 `via`（K5b）与端口面板（K11，原端口三角）：选中试点项目的「Solution 端口契约」，面板「端口」一节列出它的接口（SolutionDeps、SolutionStageFactory）、实现者（片段挂载器、段工厂基类）与使用者（命令编排与初始化），各带证实标记；h5p-arch-desk 的 8 条经 HTTP / HMR / 路由 / 注入 / 回调的关系写了 `via`，关系面板标「不判定：经 HTTP」等、头部标「经 …」，`lint:model` 为 0 个错误、0 个提醒；`via` 写成枚举外的值时该文件报格式错误（M1）。
 
 ### 6.11 人确认层（已通过）
 
@@ -520,7 +520,7 @@ SK-6–SK-11 是叠在分层总览上的编辑态（ADR-0024），由 SK-12–SK
 
 ### 6.12 演化事实（已通过）
 
-以 h5p-arch-desk 自身验收，h5player 只做观察（浏览器端 `e2e/evolution.spec.ts`；自动化验收：`tests/access/readHistory.test.ts`、`tests/model/evolution/*.test.ts`、`tests/state/evolution.test.ts`）：
+以 h5p-arch-desk 自身验收，试点项目只做观察（浏览器端 `e2e/evolution.spec.ts`；自动化验收：`tests/access/readHistory.test.ts`、`tests/model/evolution/*.test.ts`、`tests/state/evolution.test.ts`）：
 
 1. 打开 h5p-arch-desk，图例「演化」组的两行开关缺省关闭、画布上没有角标与耦合线；「显示 ▾」选口径「缺陷」、单击图例「演化热度」后本层节点右下角出现三档色块角标，刷新页面后仍开启；切到运行视角不叠加。
 2. 系统面板「演化」一节列出热度前 10 的模块（只列有直接归属文件的模块）与无依赖的时间耦合对；模块树切到「按热度」后同一父模块下按热度降序。
@@ -532,7 +532,7 @@ SK-6–SK-11 是叠在分层总览上的编辑态（ADR-0024），由 SK-12–SK
 
 以 h5p-arch-desk 自身验收（自动化验收：`tests/model/intent.test.ts`、`tests/access/owned.test.ts`、`tests/access/writeModel.test.ts`、`tests/acceptance/governance.test.ts`，浏览器端 `e2e/sketch.spec.ts`）：
 
-1. 骨架迁移后 `npm run lint:model` 两个项目 0 个错误；h5p-arch-desk 与 h5player 的分层总览与迁移前完全一致，现有单测与 E2E 全绿（SK-2）。
+1. 骨架迁移后 `npm run lint:model` 两个项目 0 个错误；h5p-arch-desk 与试点项目的分层总览与迁移前完全一致，现有单测与 E2E 全绿（SK-2）。
 2. 在区域文件里重新定义骨架中的一个第二级模块（改它的 `kind`）：`lint:model` 报 `sketch-redefined`；只用 `parent` 往它下面挂子模块照常（X1）。
 3. 改 `rules.yaml` 后不运行 `npm run arch -- own`：`lint:model` 报错 `owned.changed`；运行后 0 个错误；在页面加一条例外后指纹自动更新（SK-3）。
 4. 版本切换里 `phase2-dynamic` 的草图排在 r1 之前；打开草图看到分层总览，对比当前版本标出增删改；「交给 AI」得到草图全文加「按草图扩展」一节（DV-10）。
@@ -541,7 +541,7 @@ SK-6–SK-11 是叠在分层总览上的编辑态（ADR-0024），由 SK-12–SK
 
 ### 6.14 步骤的代码证据（已通过）
 
-以 h5p-arch-desk 自身验收，h5player 只做观察（自动化：`tests/model/governance/evidence.test.ts`、`tests/layout/sequence.test.ts`、`tests/model/rework.test.ts`、`tests/state/facts.test.ts`、`tests/components/markLine.test.ts`；浏览器端 `e2e/step-evidence.spec.ts`）：
+以 h5p-arch-desk 自身验收，试点项目只做观察（自动化：`tests/model/governance/evidence.test.ts`、`tests/layout/sequence.test.ts`、`tests/model/rework.test.ts`、`tests/state/facts.test.ts`、`tests/components/markLine.test.ts`；浏览器端 `e2e/step-evidence.spec.ts`）：
 
 1. 打开「打开场景并回放」，单步到一条按名字匹配的步骤（如 `transition(openScenario)`：DeskState 的文件导入视图状态转移的 `transition`）：步骤面板「代码证据」为「按名字匹配」，列出 `src/state/useDeskState.ts:<行>`；单击一条，副栏「源代码」打开该文件并滚到该行。
 2. `openScenario(id)` 一步：绑定关系的接口「DeskState 操作」不是标识符，取 ID 末段 `actions`，导入名里没有，为「按模块依赖」，列出 `src/components/ScenarioList.vue` 导入 `useDesk` 的一行。
@@ -573,10 +573,10 @@ SK-6–SK-11 是叠在分层总览上的编辑态（ADR-0024），由 SK-12–SK
 
 以两个项目验收（ADR-0029、ADR-0030）：
 
-1. 迁移后两个项目（含设计各轮）没有 `calls` / `implements` / 平铺 `via`；未解释的交互仍为 0（K7）；h5player 违规基线不变（违规键不含关系类型）；`lint:model` 除人拥有文件的指纹与基线外 0 错（GV-14）。
-2. 交互图按四类着色、查询淡、异步开放箭头；图例按三问四修饰；h5player 的领域端口画在定义模块边上并标实现者数，单击列出实现者与证据档（C-18、C-19）。
+1. 迁移后两个项目（含设计各轮）没有 `calls` / `implements` / 平铺 `via`；未解释的交互仍为 0（K7）；试点项目违规基线不变（违规键不含关系类型）；`lint:model` 除人拥有文件的指纹与基线外 0 错（GV-14）。
+2. 交互图按四类着色、查询淡、异步开放箭头；图例按三问四修饰；试点项目的领域端口画在定义模块边上并标实现者数，单击列出实现者与证据档（C-18、C-19）。
 3. 草图画布上连一条经端口的委托并保存，草图文件里为 `type: commands`、`via: port:<接口>`；核验与面板一致（SK-23、SK-24）。
-4. h5player PlayerIndex 下的对外 API 与转出面（`infra.player-index.player-api` / `public-surface`）标 `port`、贴用户一侧（PlayerIndex 本身在骨架里仍为核心，T4 裁决 2），三方库适配器标 `adapter`、贴外部系统一侧；打开「组装」开关后组装根（`infra.bootstrap`）带角标、组装线不参与布局（C-20、C-21）。
+4. 试点项目 PlayerIndex 下的对外 API 与转出面（`infra.player-index.player-api` / `public-surface`）标 `port`、贴用户一侧（PlayerIndex 本身在骨架里仍为核心，T4 裁决 2），三方库适配器标 `adapter`、贴外部系统一侧；打开「组装」开关后组装根（`infra.bootstrap`）带角标、组装线不参与布局（C-20、C-21）。
 5. 运行视角的场景列表默认只列主流程，切到全部后列出异常与维护场景（D-23）。
 
 ### 6.18 三视角与结构视角（已实现；第二十二轮运行并入交互，见 6.44）
@@ -585,14 +585,14 @@ SK-6–SK-11 是叠在分层总览上的编辑态（ADR-0024），由 SK-12–SK
 
 1. 顶部为「结构 ｜ 交互 ｜ 运行」；本项目根层在结构与交互之间来回切换，节点位置、层次与选中不变；选中一条视图边后切到结构视角，选中变为同一对节点的依赖边（C-22）。
 
-4. h5player 在临时改坏的 `rules.yaml` 上，结构视角把对应依赖边标为违规，与 `npm run arch -- violations` 一致；`npm run arch -- impact <模块>` 与页面面板的计数一致（GV-17、GV-19）。
+4. 试点项目在临时改坏的 `rules.yaml` 上，结构视角把对应依赖边标为违规，与 `npm run arch -- violations` 一致；`npm run arch -- impact <模块>` 与页面面板的计数一致（GV-17、GV-19）。
 5. 打开一个设计版本，结构视角只画允许依赖图并注明「没有代码事实」（C-26）。
 6. 运行视角选中一个绑定了直接交互的步骤，步骤面板列出「步骤 → 交互 → 依赖（文件:行）」三级（D-25）。
 ### 6.19 元素级结构边、束与模块表面（已实现，第八轮）
 
 以两个项目验收（ADR-0031 修订、ADR-0032）：
 
-1. h5player 下钻 Infrastructure：一对模块之间只有一条束，形态不止一种的束标「×N 元素」；缺省画出的线数比第七轮（约 60 余条）少，只引类型、跨界的束收起且有计数；打开「只看交互使用」「只看未解释」后线数随之变化、节点不动（C-27）。
+1. 试点项目下钻 Infrastructure：一对模块之间只有一条束，形态不止一种的束标「×N 元素」；缺省画出的线数比第七轮（约 60 余条）少，只引类型、跨界的束收起且有计数；打开「只看交互使用」「只看未解释」后线数随之变化、节点不动（C-27）。
 2. 选中一条束：与其两端不相连的边变淡，被依赖方不展开（元素在面板看）；面板「文件依赖」按元素分组、越过入口单列；选中模块时它展开、束散开为元素级边，视口适应到它及邻居（C-27、C-28）。
 3. 选中 `model.types`（本项目）：节点展开为表面元素，面板「表面」一节的 W、B 与 `npm run arch -- surface model.types` 一致；单击一个元素，面板滚到该元素（C-28）。
 4. 问题页签出现越过入口与热表面未声明两类提示（info），门禁结果不变（C-28）。
@@ -601,7 +601,7 @@ SK-6–SK-11 是叠在分层总览上的编辑态（ADR-0024），由 SK-12–SK
 
 ### 6.20 把手（已实现，第九轮）
 
-以 media-web-player 验收（ADR-0033）：
+以试点项目验收（ADR-0033）：
 
 1. 分层总览悬停「自建时钟族」：到「延迟决策律」的核心跨层边角标为 `×5 · 5 把手`，悬停列出三组（计时器与看不见即保持 3 条、决策律运行骨架 1 条、抖动锚点与冻结计量 1 条），各条为「接口名 · 子模块 · 委托」；总览节点不展开（C-30）。
 2. 下钻「管线契约与共用律」：收起的交互束带同一口径的角标（如管线族 Provider → 延迟决策律 `×11 · 7 把手`）；全部没写接口的束只标 `×N`。
@@ -610,7 +610,7 @@ SK-6–SK-11 是叠在分层总览上的编辑态（ADR-0024），由 SK-12–SK
 
 ### 6.21 读线（已实现，第十轮）
 
-以 media-web-player 与本项目验收（ADR-0034）：
+以试点项目与本项目验收（ADR-0034）：
 
 1. 分层总览聚焦「延迟决策律」：到自建时钟族会话、元素族 mse 的两条下行线标签为「回调」，上行线不带；悬停写「经回调……契约在决策律运行骨架，随 runLatencyLaw 交来」，同时上行的正向线减一档高亮（C-31）。
 2. 一条未证实的回调边同时是虚线并带「回调 ?」标签〔第十一轮起为实线、标「未证实 · 回调」，§6.22〕；经端口又经回调的边带插座与「回调」标签。
@@ -620,18 +620,18 @@ SK-6–SK-11 是叠在分层总览上的编辑态（ADR-0024），由 SK-12–SK
 
 ### 6.22 线的语法（已实现，第十一轮）
 
-以 media-web-player 与 h5player 各一层验收（ADR-0035），改前 / 改后截图对比：
+以两个试点项目各一层验收（ADR-0035），改前 / 改后截图对比：
 
-1. h5player 打开「代码事实」时标签不淹没图：聚合边只有一个 pill（如「×2 · 1 把手 · 未证实」），分层总览只有计数（C-32、L26）。
+1. 试点项目打开「代码事实」时标签不淹没图：聚合边只有一个 pill（如「×2 · 1 把手 · 未证实」），分层总览只有计数（C-32、L26）。
 2. 交互视角选中一条交互：叠出的承载段全是虚线，交互是实线；缺段为警示色虚线并标「缺段」（L22）。
 3. 结构视角：子类三角、端口实现 ◇、组装菱形、使用开口箭头，全部虚线（L16）。
 4. 运行视角：经上层与未建模的临时线为实线带字（P11、P15）。
 5. 图例：交互视角「代码事实」组列出标签词表，图例的线型只剩实线 = 交互、虚线 = 依赖、波浪 = 一起改；结构图例四种形态均为虚线（C-32）。
 ### 6.23 选中不跳（已实现，第十一轮 S1）
 
-以 media-web-player 与本项目验收（ADR-0036）：
+以试点项目与本项目验收（ADR-0036）：
 
-1. media-web-player「管线族 Provider」、本项目「视图状态层」（交互视角与结构视角各一次）：选中一个模块、再换选中另一个、再取消选中，三张截图里全部节点的位置与尺寸相同；视口不动（C-33）。
+1. 试点项目「管线族 Provider」、本项目「视图状态层」（交互视角与结构视角各一次）：选中一个模块、再换选中另一个、再取消选中，三张截图里全部节点的位置与尺寸相同；视口不动（C-33）。
 2. 选中有表面的模块：入边一侧一排点、不写名字，形状按种类；到点的线有箭头，尖端在点的边缘；同一束散开到几个点时，分叉后的几条线两两没有重合的线段；超过 16 个元素的节点行尾有「+N」，悬停说明清单在面板。
 3. 有子模块的模块（如「延迟决策律」）：点按子模块分组，组间留空、不写组名，悬停点写「属于 <子模块>」，本体组在最后。
 4. 悬停一个点：一定出现提示框（名字 · 种类 · 所属子模块 · 扇入与使用者），落在它上的边与其发起方高亮；悬停面板「表面」一节的同一行，画布上这个点同样高亮；单击点：选中其模块、面板滚到该行。
@@ -639,7 +639,7 @@ SK-6–SK-11 是叠在分层总览上的编辑态（ADR-0024），由 SK-12–SK
 
 ### 6.24 选中只聚焦一跳、影响面改为显式查询（已实现，第十一轮）
 
-以 media-web-player 验收（ADR-0037；自动化：`tests/model/governance/impact-cut.test.ts`、`tests/state/impactQuery.test.ts`、`tests/layout/focus.test.ts`，浏览器端 `e2e/select-focus.spec.ts`）：
+以试点项目验收（ADR-0037；自动化：`tests/model/governance/impact-cut.test.ts`、`tests/state/impactQuery.test.ts`、`tests/layout/focus.test.ts`，浏览器端 `e2e/select-focus.spec.ts`）：
 
 1. 结构视角分层总览选中「元素族」：它往外的依赖边和到「宿主与演示」的边都是亮的，无关的边变淡，没有「牵动 / 依赖」标记（C-34）。
 2. 选中状态下悬停另一个核心模块，画面有响应：它的一跳边与邻居不变淡（C-34）。
@@ -652,7 +652,7 @@ SK-6–SK-11 是叠在分层总览上的编辑态（ADR-0024），由 SK-12–SK
 
 1. 本项目「模型层」：7 层，「类型与 Schema」在最下（第 7 层 · 被依赖），加载流水线、版本对比、意图为环 1、在第 1 层，层带与层号可见；`npm run arch -- tiers model --project h5p-arch-desk` 的层号与图一致（C-35）。
 2. 本项目「DeskState」：子模块不分层（网格），画布角提示本层没有依赖；选中 DeskState，面板「拆分信号」列出不占文件的「dispatch 与操作」与有交互无依赖的兄弟（K21）。
-3. h5player「MUs 媒体单元」：三层，向上的线（缓冲 → 校正器等）都是控制反转，聚合边面板写「向上是应有之义」（K22）。
+3. 试点项目「MUs 媒体单元」：三层，向上的线（缓冲 → 校正器等）都是控制反转，聚合边面板写「向上是应有之义」（K22）。
 4. 问题页签出现「模块拆分与分层」类别的提示（info）；`lint:model` 错误数与提醒数不变，摘要多「拆分信号 N、向上非控制反转 M」。
 5. 结构 / 交互视角来回切换节点不动（V12）；设计版本不分层、不画层带。
 
@@ -675,9 +675,9 @@ SK-6–SK-11 是叠在分层总览上的编辑态（ADR-0024），由 SK-12–SK
 
 以三个项目验收（ADR-0041；自动化：`tests/model/mechanism.test.ts`（归类表穷举、声明的层的向上）、`tests/layout/labels.test.ts`（两段与上限、画布上的机制与向上）、`tests/layout/clarity/`（几何计数；`MECH_REPORT=1 npx vitest run tests/layout/clarity/mech.test.ts` 打印每层标签数），浏览器端 `e2e/mechanism-labels.spec.ts`）：
 
-1. media-web-player `kit`：经端口、通道、总线、注入的线都有中性色标签；经端口的线入口处同时有插座（C-37、L35、L12）。
-2. media-web-player 根层分层总览：向上的线带机制标签；没有机制的向上交互写「向上」（L26、K22）。
-3. h5player `app` 打开「代码事实」：「未证实」等异常在警示色段，机制在其后的中性段；超过两个标签时末尾为「+k」，悬停逐条列出（L26②⑤）。
+1. 试点项目 `kit`：经端口、通道、总线、注入的线都有中性色标签；经端口的线入口处同时有插座（C-37、L35、L12）。
+2. 试点项目根层分层总览：向上的线带机制标签；没有机制的向上交互写「向上」（L26、K22）。
+3. 试点项目 `app` 打开「代码事实」：「未证实」等异常在警示色段，机制在其后的中性段；超过两个标签时末尾为「+k」，悬停逐条列出（L26②⑤）。
 4. 「混合」只出现在同步 / 异步不一致的束上（L23）。
 5. 几何检查器两个视角：标签互压不升，其余计数不变（L30、L33）。
 
@@ -700,15 +700,15 @@ SK-6–SK-11 是叠在分层总览上的编辑态（ADR-0024），由 SK-12–SK
 
 以三个项目验收（ADR-0045；自动化：`tests/model/governance/tiers.test.ts`「K22 扩到声明的层」，浏览器端 `e2e/tiers.spec.ts`）：
 
-1. `lint:model` 摘要的「向上非控制反转」：h5player 5（普通层次 3、分层总览 2：Application → Infrastructure），media-web-player 0（「管线族 Provider → 管线契约」是声明允许的调用，不算向上）（C-40、K22）。
+1. `lint:model` 摘要的「向上非控制反转」：试点项目一 5（普通层次 3、分层总览 2：Application → Infrastructure），试点项目二 0（「管线族 Provider → 管线契约」是声明允许的调用，不算向上）（C-40、K22）。
 2. 问题页签「模块拆分与分层」里有分层总览的向上提示，文案写「交互逆着可依赖方向」。
 
 ### 6.32 先看例外与主干（已实现，第十四轮 F9、F10）
 
 以三个项目验收（ADR-0046；自动化：`tests/model/governance/grades.test.ts`（K23 穷举）、`tests/layout/structure.test.ts`「L42」、`tests/state/structureDisplay.test.ts`、`tests/state/deskState.test.ts`（`sel=y:` 编码），浏览器端 `e2e/structure-view.spec.ts`）：
 
-1. 结构视角静息态常显线：h5p 123、h5player 162、media 51；`CLARITY_MEASURE=1 npx vitest run tests/layout/clarity/measure.test.ts` 打印的数与此一致（C-41）。
-2. h5player `app.plugins` 结构视角：画布角「环内 N 条已收起」；单击节点上的「↻ 1」，环内的依赖画出、其余变淡，面板列成员与环内依赖，地址带 `sel=y:1`（L42）。
+1. 结构视角静息态常显线：h5p-arch-desk 123、试点项目一 162、试点项目二 51；`CLARITY_MEASURE=1 npx vitest run tests/layout/clarity/measure.test.ts` 打印的数与此一致（C-41）。
+2. 试点项目 `app.plugins` 结构视角：画布角「环内 N 条已收起」；单击节点上的「↻ 1」，环内的依赖画出、其余变淡，面板列成员与环内依赖，地址带 `sel=y:1`（L42）。
 3. 本项目「模型层」结构视角：有可推出依赖的节点下边右标「另直连 N」，悬停该节点时画出。
 4. 违规、向上、逆稳定、两端都在本层的未解释束照画。
 
@@ -717,13 +717,13 @@ SK-6–SK-11 是叠在分层总览上的编辑态（ADR-0024），由 SK-12–SK
 以三个项目验收（ADR-0047；自动化：`tests/components/canvasDepEdge.test.ts`、`tests/layout/structure.test.ts`「L43」、`tests/layout/marks.test.ts`「L43」、`tests/components/display.test.ts`（图例），浏览器端 `e2e/structure-view.spec.ts`（只引类型点线））：
 
 1. 结构视角：例外的线深而粗，其余安静中灰；打开「只引类型」后它们画成点线（C-42、L43）。
-2. h5player `infra.framework` 交互视角：画布角写「交互线 19 条，超过预算 15：描述是否写得过细」。
+2. 试点项目 `infra.framework` 交互视角：画布角写「交互线 19 条，超过预算 15：描述是否写得过细」。
 
 ### 6.34 一套线的语法（已实现，第十四轮 F12、F7）
 
 以三个项目验收（ADR-0048；自动化：`tests/layout/canvas.test.ts`（框外叠加线按需与计数）、`tests/state/evolution.test.ts`（耦合按需），浏览器端 `e2e/governance.spec.ts`、`e2e/evolution.spec.ts`）：
 
-1. h5player `infra.framework` 交互视角：画布角「框外代码依赖 2 条（违规 2）」；选中外部模块后叠加线画出、与框外边一起分轨（C-43、L44）。
+1. 试点项目 `infra.framework` 交互视角：画布角「框外代码依赖 2 条（违规 2）」；选中外部模块后叠加线画出、与框外边一起分轨（C-43、L44）。
 2. 本项目「呈现层」打开时间耦合：画布角「时间耦合 N 对」，不画波浪线；选中「属性面板」后它的耦合线出现，单击标签地址带 `sel=c:`（F7）。
 3. `npx vitest run tests/layout/clarity` 通过（两端在本层的叠加线已纳入测量）。
 
@@ -747,14 +747,14 @@ SK-6–SK-11 是叠在分层总览上的编辑态（ADR-0024），由 SK-12–SK
 ### 6.37 描述契约（已实现，第十七轮 W1）
 
 1. `npm run lint:model` 三个项目 0 个错误；每个当前版本的摘要行「契约」一段为「summary a / 有职责的 a（核心缺 0）· purpose n / n · … · 超长 0」。
-2. 给 media-web-player 的 `kit` 写一个 31 字的 `summary`：返工清单（`npm run arch -- issues`）出现 `module.summary-long`（info，M27），`lint:model` 仍为 0 个错误、提醒数不变，摘要「超长 1」；删掉 `kit` 的 `summary`：出现 `module.missing-summary`，摘要「核心缺 1」。
+2. 给试点项目的 `kit` 写一个 31 字的 `summary`：返工清单（`npm run arch -- issues`）出现 `module.summary-long`（info，M27），`lint:model` 仍为 0 个错误、提醒数不变，摘要「超长 1」；删掉 `kit` 的 `summary`：出现 `module.missing-summary`，摘要「核心缺 1」。
 3. 模型层 `summaryOf` / `purposeOf` 对写了字段的返回原文；没写时返回职责 / 说明首句截断（≤ 30 / 20 字，超出加「…」）并标待提炼（M30，单测）。
 
 ### 6.38 工作区布局：属性与资料分离（已实现，第十七轮 W2，ADR-0054）
 
 自动化验收：`tests/state/workspace.test.ts`（WS-2–WS-9 纯函数）、`tests/acceptance/source-files.test.ts` 第 6 条（WS-8 协调）、`e2e/layout.spec.ts`。
 
-1. 打开 media-web-player 的「播放器 Kit」：工具栏只在工作列顶部，属性栏并排（「▤ 属性」悬停提示写「当前并排」，第十八轮起工具栏不再标字样）；把窗口拖窄到 1100px，属性栏变成悬浮卡片，拖回后并排。
+1. 打开试点项目的「播放器 Kit」：工具栏只在工作列顶部，属性栏并排（「▤ 属性」悬停提示写「当前并排」，第十八轮起工具栏不再标字样）；把窗口拖窄到 1100px，属性栏变成悬浮卡片，拖回后并排。
 2. 运行视角打开「命令」场景：资料区从顶到底出现「时序图 · 命令…」标签，标签栏与工具栏同高，内容区顶部有「定位」「图例」；导航树收起；属性栏变成悬浮，画布宽度 ≥ 620px。
 3. 文件页签里依次单击两个文件：资料区只有一个斜体的预览标签被替换；双击标签后固定，再单击文件时追加新的预览标签。
 4. 「⊟ 分屏」后再打开一个文件：它进入下组，与上组的时序图上下对照；单击上组后新资料进上组；「取消分屏」并回。
@@ -765,7 +765,7 @@ SK-6–SK-11 是叠在分层总览上的编辑态（ADR-0024），由 SK-12–SK
 
 自动化验收：`tests/components/panelSkeleton.test.ts`（V15、PC-1–PC-10）、`tests/model/collaboration.test.ts`（PC-4）、`e2e/panel-metrics.spec.ts`（L46 首屏守）、`e2e/notices.spec.ts`（异常条目跳转）。
 
-1. 1440×900 视口选中 media-web-player 的 kit 与 kit.kernel：属性栏并排，理解卡一屏读完（不滚动）；五问里每条协作都写了目的。
+1. 1440×900 视口选中试点项目的 kit 与 kit.kernel：属性栏并排，理解卡一屏读完（不滚动）；五问里每条协作都写了目的。
 2. kit.kernel 的核对卡自动展开（有 ⚠ 行），卡头「⚠ N 项要看 · ✓ M 项正常」，⚠ 行下平铺出问题的条目；单击条目跳到对应清单并展开。
 3. 悬停协作的一行：画布上承载这些关系的线高亮、两端加描边环；移开即收回。
 4. 原面板的证据（代码事实、架构治理、拆分信号、演化、源代码、引用、确认、实现原理、数据结构、结构指标、表面、端口）都在核对卡的折叠清单里，计数为 0 的不出现。
@@ -773,7 +773,7 @@ SK-6–SK-11 是叠在分层总览上的编辑态（ADR-0024），由 SK-12–SK
 
 ### 6.40 显示面板拆分：可交互图例与「显示 ▾」（已实现，第十七轮 W4，ADR-0056）
 
-以 h5p-arch-desk 与 media-web-player 验收（L45、L47–L51；自动化：`tests/components/display.test.ts`，浏览器端 `e2e/display.spec.ts`、`e2e/legend.spec.ts`、`e2e/evolution.spec.ts`）：
+以 h5p-arch-desk 与试点项目验收（L45、L47–L51；自动化：`tests/components/display.test.ts`，浏览器端 `e2e/display.spec.ts`、`e2e/legend.spec.ts`、`e2e/evolution.spec.ts`）：
 
 1. 「显示 ▾」和图例里没有重复的行：有记号的开关只在图例（单击整行切换、关着淡色仍列着），没有记号的设置只在「显示 ▾」（L45、L49）。
 2. 单击图例的一类关系：画面隐藏这一类，行变淡，画布角出现「隐藏 1 类关系」，单击留痕恢复；关闭图例「代码事实」一行：画布角「代码事实已关 · 隐藏 N 处标记」（L45）。
@@ -785,17 +785,17 @@ SK-6–SK-11 是叠在分层总览上的编辑态（ADR-0024），由 SK-12–SK
 
 ### 6.41 图解（已实现，第十七轮 W5，ADR-0055）
 
-以 media-web-player 的两份样例 `kit`、`kit.kernel` 验收（M32、EX-1–EX-10；自动化：`tests/model/explainer.test.ts`、`tests/components/explainer.test.ts`，浏览器端 `e2e/explainer.spec.ts`）：
+以试点项目的两份样例 `kit`、`kit.kernel` 验收（M32、EX-1–EX-10；自动化：`tests/model/explainer.test.ts`、`tests/components/explainer.test.ts`，浏览器端 `e2e/explainer.spec.ts`）：
 
 1. 选中 kit：相关资料卡列出「播放器 Kit 的图解」；画布上 kit 与 kit.kernel 的名称行各有一枚 ▣。依次单击两份图解（相关资料卡、画布 ▣）：资料区只有一个预览标签被替换；双击标签后固定；「⊟ 分屏」后再打开另一份，进入下组，上下对照（WS-5、WS-6、EX-5）。
 2. 图解里的模块链接与引用：summary、不变式由架构台填入描述原文（EX-2）；点一个模块链接，画布选中该模块、属性栏随之变化，资料区不动（EX-3、WS-8）；指向的模块有图解时链接旁有「图解 ›」，单击以预览打开它。图解顶部有 ↑ ↓ 导航（EX-4）。
 3. 修改 kit.kernel 的 summary：kit 的图解标签、内容区顶部、相关资料卡都标「基于旧描述 · 1 处改动」，展开写「改 会话内核的一句话职责」；kit 的核对卡「确认」行出现提示级条目，清单「图解依据的改动」列出改动（EX-6、EX-7）。
-4. `npm run arch -- explainer --project media-web-player` 列出全部图解的依据状态；`--write` 只改写图解里的 `arch-basis`（EX-9）。`lint:model` 对图解报：指向不存在的模块（错误）、未知字段、抄写原文、越级、过期、未记录依据（EX-8）；三项目图解 0 条。
+4. `npm run arch -- explainer --project <项目>` 列出全部图解的依据状态；`--write` 只改写图解里的 `arch-basis`（EX-9）。`lint:model` 对图解报：指向不存在的模块（错误）、未知字段、抄写原文、越级、过期、未记录依据（EX-8）；三项目图解 0 条。
 5. 图解在系统浅色与深色下都可读；图解里的脚本发不出网络请求（CSP），父页只接受来自那个 iframe 的消息（EX-3）。
 
 ### 6.42 工具栏治理与项目标题（已实现，第十八轮 X1，ADR-0057）
 
-1440×900，以 media-web-player 验收（TB-1–TB-11；自动化：`tests/components/sourceDelta.test.ts`、`tests/components/display.test.ts`（TB-3），浏览器端 `e2e/toolbar.spec.ts`、`e2e/layout.spec.ts`）：
+1440×900，以试点项目验收（TB-1–TB-11；自动化：`tests/components/sourceDelta.test.ts`、`tests/components/display.test.ts`（TB-3），浏览器端 `e2e/toolbar.spec.ts`、`e2e/layout.spec.ts`）：
 
 1. 工具栏只有 8 组元素：☰、视角段、「显示 ▾」、⌕、⤢、▤、▣、⋯；右侧图标是同一套 16px 线框图标，开着的浅色底，悬停给文字与快捷键（▤ 写当前并排还是悬浮）；运行视角加资料区时，视角段（「运行 · 场景名」最多 12 字与 ×）不被挤压。
 2. 导航顶部的项目标题区与工具栏、资料区标签栏的底线成一条横线；资料区从窗口顶到底，与工作列之间一条通高的分割线，标签栏右端是 ⊟ 与 ×。项目菜单能切版本（切到非当前版本时画布左上角出现版本胶囊，× 回当前版本）、编辑骨架、新建设计、回到所有项目。
@@ -804,7 +804,7 @@ SK-6–SK-11 是叠在分层总览上的编辑态（ADR-0024），由 SK-12–SK
 
 ### 6.43 卡片与回放胶囊（已实现，第十八轮 X2，ADR-0057）
 
-以 media-web-player 在 1440×900 验收（Y2.1–Y2.7、Y3.1–Y3.4；CD-1–CD-10；自动化：`tests/components/cards.test.ts`，浏览器端 `e2e/cards.spec.ts`、`e2e/panel-metrics.spec.ts`）：
+以试点项目在 1440×900 验收（Y2.1–Y2.7、Y3.1–Y3.4；CD-1–CD-10；自动化：`tests/components/cards.test.ts`，浏览器端 `e2e/cards.spec.ts`、`e2e/panel-metrics.spec.ts`）：
 
 1. 选中 kit：属性卡片直接立在画布上——并排时属性列与画布同底色，没有竖分隔线、没有底板，卡片白底、浅边、圆角 12、轻投影，卡间距 12（CD-1、CD-2）。
 2. 第一张是身份卡：名称、ID 与类别胶囊、「进入 ⌄」「在此设计」小号描边按钮；× 悬停时显出；抽屉是实底面板（第二十轮读先版式，ADR-0062）。选中 kit：辅助栏自动打开理解页——事实卡（架构台渲染的六问 + 场景 + 健康）在上、故事在下，事实卡一屏内（L46）。
@@ -816,7 +816,7 @@ SK-6–SK-11 是叠在分层总览上的编辑态（ADR-0024），由 SK-12–SK
 
 ### 6.44 系统 | 视图（已实现，第二十二轮，ADR-0064；第 3 版修订 负责人 2026-11-08 走查）
 
-以 h5p-arch-desk 与 media-web-player 在 1280×800 与 1440×900 验收（LY-1–LY-16；自动化：`tests/state/workspace.test.ts`、`tests/state/subject.test.ts`、`tests/state/mode.test.ts`、`tests/state/playback.test.ts`，浏览器端 `e2e/system-views.spec.ts`、`e2e/walkthrough.spec.ts`）：
+以 h5p-arch-desk 与试点项目在 1280×800 与 1440×900 验收（LY-1–LY-16；自动化：`tests/state/workspace.test.ts`、`tests/state/subject.test.ts`、`tests/state/mode.test.ts`、`tests/state/playback.test.ts`，浏览器端 `e2e/system-views.spec.ts`、`e2e/walkthrough.spec.ts`）：
 
 1. 打开项目：左边竖栏 + 侧栏 + 画布，右边视图区主语条写系统名，上组「图解」激活、显示根图解；竖栏顶格与三区页头的底线成一条线、没有缝；侧栏与视图区是面板底，画布更深一档。
 2. 选中任何模块、关系、步骤：画布、侧栏、视图区的宽度都不变；主语条与各视图标签随之换内容，资料标签不动。
@@ -855,7 +855,7 @@ SK-6–SK-11 是叠在分层总览上的编辑态（ADR-0024），由 SK-12–SK
 | Q15 | 选中、焦点、播放头三个指针怎么统一？ | 选中是唯一且排他的主语（含步骤与场景）；删除焦点（跟随 / 钉住）；播放头退为内部的进度，选中步骤即移动进度；只有被选中的对象用选中样式，选中模块等突出泳道而不突出消息（R15、R16）；细化规则（V4、R13、R16、T7，来源「议」）负责人已确认，见 [ADR-0012](./adr/0012-unified-selection.md) |
 | Q16 | 下钻到模块内部为何大量「交互中未建模」？ | 是否建模由步骤自身的关系绑定（显式或推断）决定，与层次无关；绑定了关系而本层没有视图边时画「经由上层关系」，与未建模区分（P11、P15）；不改描述格式，不要求关系端点写到更深层；细化规则 P16（来源「议」）负责人 2026-10-22 已确认，见 [ADR-0014](./adr/0014-via-upper-relation.md) |
 | Q17 | AI 时代架构师怎么控制迭代与演化？ | 对标 Sonargraph：从代码提取依赖事实（穿透 barrel）、与描述比对；规则写在独立的 `rules.yaml`（人定，AI 重新生成不改）；层 `mayDependOn` 与模块白名单默认拒绝、访问面；环度；棘轮门禁（基线外新增违规、环度上升为错误）；命令行 + MCP 的 agent 接口做写前判定并附语义，拦截记录可量化；页面画布叠加与面板。细化规则（K、U、Y、Q 中来源「议」的）负责人 2026-10-22 批量确认，其中环只按值依赖（Y1）、归属冲突的依赖不提升（K4）、无任何依赖的运行时关系报警（K6）为改写，见 [ADR-0015](./adr/0015-architecture-governance.md)、[ADR-0020](./adr/0020-local-workbench.md) |
-| Q18 | 工具的定位与前提是什么？存量违规怎么处理？ | 本地开发工具「本地架构工作台：看见 · 对照 · 守住」，源码必在本地、不考虑构建部署；h5player 存量违规封存进基线，代码事实缺省开启、画布只叠加基线外新增；media-web 移出，见 [ADR-0020](./adr/0020-local-workbench.md) |
+| Q18 | 工具的定位与前提是什么？存量违规怎么处理？ | 本地开发工具「本地架构工作台：看见 · 对照 · 守住」，源码必在本地、不考虑构建部署；试点项目存量违规封存进基线，代码事实缺省开启、画布只叠加基线外新增；源码不在本地的试点项目移出范围，见 [ADR-0020](./adr/0020-local-workbench.md) |
 | Q19 | 页面能不能写文件？ | 按拥有者放宽：AI 生成的部分只读，人拥有的评审意见、例外、忽略项可追加（B1–B5），见 [ADR-0019](./adr/0019-human-owned-writes.md) |
 | Q20 | 架构师的意图怎么承载、怎么不被 AI 的重新生成侵蚀？ | 草图：人拥有的局部描述，骨架是持久草图，设计 = 草图 + 轮次（ADR-0063 修订为「草图 + 可选的展开轮」，对话起草为主路径）；核验对设计各轮与当前版本，偏差进返工清单；人拥有文件的指纹门禁；一次性草图实现一致后归档并转为确认记录（X1–X8、B6，来源「议」，待负责人裁决），见 [ADR-0023](./adr/0023-sketch-reviewed-and-evolution.md) |
 | Q21 | 架构师怎么在画布上画草图？ | 编辑规则在模型层（`applyEdit`、`validateSketch`），编辑中的草图是 DeskState 里的一个值，画布与面板只发意图，写回只经草图写回模块（指纹比对、服务端校验、文档合并）；设计的轮次从目录发现、每轮说明在 AI 拥有的 `revision.yaml`；缺省空草图偏离原裁决待负责人复核，见 [ADR-0024](./adr/0024-sketch-editor.md) |

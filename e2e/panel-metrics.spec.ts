@@ -5,7 +5,7 @@
  * 超出的是描述写长了（summary / 原则 / 不变式），按 M27 与 04 改描述，不在界面截字。
  */
 import { expect, test, type Page } from '@playwright/test'
-import { openDesk, showView, waitSettled } from './helpers'
+import { openDesk, showView, waitSettled, PILOT_FIXTURE, PILOT_MEDIA } from './helpers'
 
 interface Measure {
   /** 理解卡的上沿、底边（px） */
@@ -66,8 +66,8 @@ async function open(page: Page, path: string, _quietDock = false) {
 }
 
 const GUARDED = [
-  { project: 'media-web-player', module: 'kit', level: '' },
-  { project: 'media-web-player', module: 'kit.kernel', level: 'kit' },
+  // 独立仓库只带自项目描述；试点项目夹具不在时跳过（用例保留，夹具恢复即可运行）——只对在场的项目生成用例
+  ...(PILOT_MEDIA ? [{ project: PILOT_MEDIA, module: 'kit', level: '' }, { project: PILOT_MEDIA, module: 'kit.kernel', level: 'kit' }] : []),
 ]
 
 for (const c of GUARDED) {
@@ -84,10 +84,12 @@ const RECORDED = [
   { project: 'h5player', path: '/p/h5player?level=app&sel=m:app.solution&v=s', label: 'app.solution' },
   { project: 'h5p-arch-desk', path: '/p/h5p-arch-desk', label: '系统' },
   { project: 'h5player', path: '/p/h5player', label: '系统' },
-  { project: 'media-web-player', path: '/p/media-web-player', label: '系统' },
+  // 独立仓库只带自项目描述；试点项目夹具不在时跳过（用例保留，夹具恢复即可运行）——本条只量在场的项目
+  ...(PILOT_MEDIA ? [{ project: PILOT_MEDIA, path: `/p/${PILOT_MEDIA}`, label: '系统' }] : []),
 ]
 
 test('L46 基线记录（不断言）：其余项目的模块与系统面板的理解卡底边', async ({ page }) => {
+  test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
   test.setTimeout(120_000)
   for (const r of RECORDED) {
     const m = await open(page, r.path)
@@ -101,10 +103,10 @@ test('L46 基线记录（不断言）：其余项目的模块与系统面板的�
  *
  * | 项目 | 对象 | 第十七轮 W3（2026-10-30）上沿 → 底边 | 第十八轮 X2（2026-10-31，卡片版式）上沿 → 底边 | 可视区底边 | 一屏读完 |
  * |---|---|---|---|---|---|
- * | media-web-player | kit | 140 → 691 | 180 → 706 | 900 | 是（守） |
- * | media-web-player | kit.kernel | 140 → 873 | 180 → 886 | 900 | 是（守） |
+ * | 试点项目（媒体播放器夹具） | kit | 140 → 691 | 180 → 706 | 900 | 是（守） |
+ * | 试点项目（媒体播放器夹具） | kit.kernel | 140 → 873 | 180 → 886 | 900 | 是（守） |
  * | h5p-arch-desk | present.canvas | 166 → 704 | 206 → 724 | 900 | 是（记录） |
- * | h5player | app.solution | 112 → 865 | 152 → 876 | 900 | 是（记录） |
+ * | 试点项目（播放器夹具） | app.solution | 112 → 865 | 152 → 876 | 900 | 是（记录） |
  * 卡片版式的上沿多了身份卡的动作行与卡间距（+40），由卡头收紧、理解卡内协作与子模块的行高 20 → 19 收回大半。
  * 系统面板的读数见运行日志（PANEL_BASELINE … 系统）。
  */

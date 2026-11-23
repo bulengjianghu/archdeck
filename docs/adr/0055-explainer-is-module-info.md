@@ -54,7 +54,7 @@
 - 模型层新增 `src/model/explainer/`（查找、依据与指纹、引用原文、lint）；载入时带上 `explainers/*.html`（`readModelDir`、`readModelAt` 与开发服务器的文件监听都认这类文件）。本项目描述里它是 `model.review` 之下的 `model.review.explainer`（第二级模块在人拥有的骨架里，见待裁 Q9）。
 - 视图状态层 `desk.explainers`（呈现层要的形状也由它推出，呈现层不引用模型层的类型，U10）；呈现层新增资料区的图解标签（`dock/ExplainerDoc.vue`、`dock/explainerFrame.ts`）、画布节点的 ▣（`nodes/ExplainerMark.vue`）、相关资料卡与核对卡「确认」行的过期提示（共用文字在 `shared/explainerText.ts`）。
 - 命令行 `arch explainer`。
-- 04 新增图解的生成规则（§3.11）；media-web-player 有两份样例：`kit`、`kit.kernel`。
+- 04 新增图解的生成规则（§3.11）；试点项目有两份样例：`kit`、`kit.kernel`。
 
 ## 待裁（「议」规则）
 

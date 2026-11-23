@@ -6,7 +6,7 @@ name: demo（GitHub Pages）
 
 on:
   push:
-    branches: [release/0.0.1]
+    branches: [main, release/0.0.1]
   workflow_dispatch:
 
 permissions:
@@ -31,8 +31,8 @@ jobs:
         with:
           node-version: 20
           cache: npm
-      # lockfile 的 resolved 地址来自作者工作区的 npmmirror，它对 runner 的数据中心 IP 限流（实测重试 40+ 分钟后失败）；
-      # 只在构建机上手写改写为 npmjs，仓库里的 lockfile 与上游保持字节一致（同步零冲突）
+      # lockfile 的 resolved 地址来自作者本机的 npmmirror 镜像，它对 runner 的数据中心 IP 限流（实测重试 40+ 分钟后失败）；
+      # 只在构建机上手写改写为 npmjs，仓库里的 lockfile 不动（与作者本地安装保持一致）
       - name: lockfile 镜像地址改写为 npmjs
         run: sed -i 's#https://registry.npmmirror.com#https://registry.npmjs.org#g' package-lock.json
       - run: npm ci

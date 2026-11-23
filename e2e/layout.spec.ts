@@ -18,6 +18,8 @@ import {
   viewTab,
   views,
   openSidebar,
+  PILOT_FIXTURE,
+  PILOT_MEDIA,
 } from './helpers'
 
 const dock = views
@@ -46,7 +48,8 @@ async function pickFile(page: Page, path: string, dbl = false) {
 }
 
 test('LY-9、LY-12：视图区常在（图解常驻）、可整体收起——收起时画布右上角「视图 · 主语名 ›」单击展开；收起按本机记住；回放中按场景排布', async ({ page }) => {
-  await openDesk(page, '/p/media-web-player?level=kit')
+  test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
+  await openDesk(page, `/p/${PILOT_MEDIA}?level=kit`)
   await expect(dock(page)).toBeVisible()
   await expect(activeTab(page)).toHaveAttribute('data-view-tab', 'explainer')
   await expect(page.locator('[data-views-pill]')).toHaveCount(0)
@@ -63,7 +66,7 @@ test('LY-9、LY-12：视图区常在（图解常驻）、可整体收起——�
   expect(pb.y - canvas.y).toBeLessThan(20)
 
   // 视图区收起按本机记住（LY-12a）：同一页面换地址仍收起；胶囊单击展开
-  await openDesk(page, '/p/media-web-player?level=kit&sc=sc.command')
+  await openDesk(page, `/p/${PILOT_MEDIA}?level=kit&sc=sc.command`)
   await expect(dock(page)).toHaveCount(0)
   await page.locator('[data-views-pill]').click()
   await expect(dock(page)).toBeVisible()
@@ -81,7 +84,8 @@ test('LY-9、LY-12：视图区常在（图解常驻）、可整体收起——�
 })
 
 test('LY-3：侧栏停靠——开关在竖栏顶格、挤压画布；宽度可拖（200–400）；开合与宽度按本机记住', async ({ page }) => {
-  await openDesk(page, '/p/media-web-player?level=kit')
+  test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
+  await openDesk(page, `/p/${PILOT_MEDIA}?level=kit`)
   // ≥ 1440 缺省展开
   await expect(sidebar(page)).toBeVisible()
   const side0 = (await page.locator('.side-area').boundingBox())!
@@ -106,7 +110,7 @@ test('LY-3：侧栏停靠——开关在竖栏顶格、挤压画布；宽度可�
   // 收起：画布紧贴竖栏（竖栏还在）；重新打开页面仍收起（本机记住）
   await closeNav(page)
   expect(Math.round((await page.locator('.canvas-area').boundingBox())!.x)).toBe(44)
-  await openDesk(page, '/p/media-web-player?level=kit')
+  await openDesk(page, `/p/${PILOT_MEDIA}?level=kit`)
   await expect(sidebar(page)).toHaveCount(0)
   await openSidebar(page)
   expect(Math.round((await page.locator('.side-area').boundingBox())!.width)).toBe(400)

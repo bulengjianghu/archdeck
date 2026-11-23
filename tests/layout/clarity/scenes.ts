@@ -1,5 +1,5 @@
 /**
- * W（ADR-0039）：把三个项目所有层次的布局结果换成几何检查器的场景（checker.ts）。
+ * W（ADR-0039）：把在场的项目（自项目与试点项目夹具）所有层次的布局结果换成几何检查器的场景（checker.ts）。
  *   分层总览：常显的一组（层间边、侧边通道边、框外边）为一个场景；每个核心模块被聚焦时再加它的核心跨层边（O4）为一个场景。
  *   普通层次：内部边 + 全部框外边一起走线（运行视角「全显」，框外边最多的情形）为一个场景。
  * 布局与产品一致：结构边（L15 并集布局）、分层总览的核心跨层束与按值依赖的分层（L28）由 state/desk/layoutLinks.ts 构造，代码事实按 vite/readHealth.ts 同样读出。
@@ -11,6 +11,7 @@
  */
 import fs from 'node:fs'
 import path from 'node:path'
+import { PILOT_FIXTURE } from '../../pilot-fixture'
 import {
   assignFiles,
   gradeBundles,
@@ -55,9 +56,17 @@ import { governanceDir, readBaseline } from '../../../vite/governanceStore'
 import { baseLayoutLinks, toLayoutTiers } from '../../../src/state/desk/layoutLinks'
 import { check, countFindings, type CheckLine, type Counts, type Finding, type Obstacle, type Scene } from './checker'
 
-export const PROJECTS = ['h5p-arch-desk', 'h5player', 'media-web-player'] as const
+/** 参与清晰度测量的项目 ID：自项目与试点项目夹具（试点项目的内部目录名不写入本仓库文本，夹具在时从 model/ 目录发现） */
+export type ProjectId = 'h5p-arch-desk' | 'h5player' | 'pilot-media'
 
 const MODEL_ROOT = path.resolve(__dirname, '../../../model')
+
+/** 试点项目的媒体播放器夹具目录：独立仓库只带自项目描述；夹具恢复后按目录前缀从 model/ 里发现，不在时为 undefined */
+const PILOT_MEDIA_DIR = PILOT_FIXTURE ? fs.readdirSync(MODEL_ROOT).find(d => d.startsWith('media')) : undefined
+/** 项目 ID → model/ 下的目录名（试点项目用稳定别名映射回真实目录） */
+const DIRS: Record<ProjectId, string | undefined> = { 'h5p-arch-desk': 'h5p-arch-desk', h5player: 'h5player', 'pilot-media': PILOT_MEDIA_DIR }
+// 独立仓库只带自项目描述；试点项目夹具不在时跳过（用例保留，夹具恢复即可运行）——场景只对在场的项目构建
+export const PROJECTS: readonly ProjectId[] = (Object.keys(DIRS) as ProjectId[]).filter(id => DIRS[id] !== undefined)
 
 export interface Project {
   index: ModelIndex
@@ -68,13 +77,14 @@ export interface Project {
 const PACKAGE_ROOT = path.resolve(__dirname, '../../..')
 
 export function loadProject(id: string): Project {
-  if (!fs.existsSync(path.join(MODEL_ROOT, id))) throw new Error(`没有项目 ${id}`)
-  const { files } = readModelDir(path.join(MODEL_ROOT, id), MODEL_ROOT)
+  const dir = DIRS[id as ProjectId] ?? id
+  if (!fs.existsSync(path.join(MODEL_ROOT, dir))) throw new Error(`没有项目 ${id}`)
+  const { files } = readModelDir(path.join(MODEL_ROOT, dir), MODEL_ROOT)
   const { index } = loadModel(files)
-  const tree = readSourceTree(MODEL_ROOT, id, PACKAGE_ROOT)
+  const tree = readSourceTree(MODEL_ROOT, dir, PACKAGE_ROOT)
   if (!tree || tree.status !== 'local') return { index, report: null }
   const own = assignFiles(index, tree.files, index.model.sourceIgnore)
-  const report = governanceReport(index, own, tree, readCodeDeps(tree.root, tree.files, tree.packages), readBaseline(governanceDir(MODEL_ROOT, id)))
+  const report = governanceReport(index, own, tree, readCodeDeps(tree.root, tree.files, tree.packages), readBaseline(governanceDir(MODEL_ROOT, dir)))
   return { index, report }
 }
 

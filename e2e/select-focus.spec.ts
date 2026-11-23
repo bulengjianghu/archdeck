@@ -1,9 +1,9 @@
 /**
  * 第十一轮 S2（ADR-0037）：选中只聚焦一跳、悬停叠加（L27），影响面是面板里的一次性查询（K15b、K15c），传入闭包标可能波及（K15d）。
- * 以 media-web-player 的分层总览验收（01 §6.24）。
+ * 以试点项目的分层总览验收（01 §6.24）。
  */
 import { expect, test, type Page } from '@playwright/test'
-import { graphNode, openDesk, openCheckList, query, collapseDisplay, waitSettled, closeNav } from './helpers'
+import { graphNode, openDesk, openCheckList, PILOT_FIXTURE, PILOT_MEDIA, query, collapseDisplay, waitSettled, closeNav } from './helpers'
 
 /** 结构边是否变淡：DepEdge 变淡时线的不透明度降到 0.12（同 structure-view.spec） */
 const faded = async (page: Page, id: string) => (await page.locator(`.vue-flow__edge-dep[data-id="${id}"] path[style*="opacity: 0.12"]`).count()) > 0
@@ -12,7 +12,8 @@ const marks = (page: Page) => page.getByTestId('impact-mark')
 const choice = (page: Page, c: 'none' | 'in' | 'out' | 'both') => page.locator(`.module-structure .segmented button[data-choice="${c}"]`)
 
 test('L27：分层总览选中「元素族」——它往外的依赖边与到「宿主与演示」的边都亮，无关的边变淡，没有牵动 / 依赖标记', async ({ page }) => {
-  await openDesk(page, '/p/media-web-player?v=s&sel=m:providers.element')
+  test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
+  await openDesk(page, `/p/${PILOT_MEDIA}?v=s&sel=m:providers.element`)
   const own = ['providers.element->pipeline.latency', 'providers.element->pipeline.contract', 'providers.element->share.core', 'host.demo->providers.element']
   for (const id of own) await expect(page.locator(`.vue-flow__edge-dep[data-id="chip:bundle:${id}"]`)).toBeAttached()
   for (const id of own) expect(await faded(page, `chip:bundle:${id}`)).toBe(false)
@@ -24,7 +25,8 @@ test('L27：分层总览选中「元素族」——它往外的依赖边与到�
 })
 
 test('L27：选中状态下悬停另一个模块，画面有响应——它的一跳边画出、邻居不变淡；移开收回', async ({ page }) => {
-  await openDesk(page, '/p/media-web-player?v=s&sel=m:providers.element')
+  test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
+  await openDesk(page, `/p/${PILOT_MEDIA}?v=s&sel=m:providers.element`)
   await collapseDisplay(page)
   const chip = page.locator('.vue-flow__edge-dep[data-id="chip:bundle:kit.session->pipeline.latency"]')
   await expect(chip).toHaveCount(0)
@@ -45,7 +47,8 @@ test('L27：选中状态下悬停另一个模块，画面有响应——它的�
 })
 
 test('K15b：面板点「影响面」出现距离标记；换选中后标记消失、按钮回到「不看」；刷新后不保留', async ({ page }) => {
-  await openDesk(page, '/p/media-web-player?v=s&sel=m:pipeline.latency')
+  test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
+  await openDesk(page, `/p/${PILOT_MEDIA}?v=s&sel=m:pipeline.latency`)
   // 侧栏挤压画布：收起它，图例收起，画布上要单击的节点不被盖住；选中不改变任何区域的宽度（I3）
   await closeNav(page)
   await collapseDisplay(page)
@@ -75,7 +78,8 @@ test('K15b：面板点「影响面」出现距离标记；换选中后标记消�
 })
 
 test('K15d：「延迟决策律」的影响面查询——经具名接口（validateLatencyConfig）或只经再导出使用它的标为可能波及', async ({ page }) => {
-  await openDesk(page, '/p/media-web-player?v=s&sel=m:pipeline.latency')
+  test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
+  await openDesk(page, `/p/${PILOT_MEDIA}?v=s&sel=m:pipeline.latency`)
   await openCheckList(page, 'boundary.structure')
   await choice(page, 'in').click()
   // 分层总览按带投影（K15b③）：宿主与演示只经可截断处到达，整带可能波及；播放器 Kit 有会话内核必然波及

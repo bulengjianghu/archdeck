@@ -1,8 +1,9 @@
 /**
  * WS-3 首次适应（负责人 2026-10-31 报告刷新跳动）：刷新后，从画布节点第一次可见到稳定，视口的缩放只取一个值——
- * 不先以别的缩放露面再跳到适应后的尺寸。三个视角 × 带选中与不带选中，两个项目。
+ * 不先以别的缩放露面再跳到适应后的尺寸。三个视角 × 带选中与不带选中，仓库里在场的项目（自项目；试点项目夹具不在时只跑自项目）。
  */
 import { expect, test, type Page } from '@playwright/test'
+import { PILOT_MEDIA } from './helpers'
 
 /** 每一帧记下「节点可见时」变换面板的缩放（节点还不可见的帧不记）；页面里的代码写成字符串（e2e 的 tsconfig 不带 DOM 类型） */
 const RECORD_ZOOM = `(() => {
@@ -28,7 +29,8 @@ const PERSPECTIVES = [
   ['结构', 'v=s'],
 ] as const
 const CASES = [
-  { project: 'media-web-player', sel: 'sel=m:kit', scene: 'sc=sc.command' },
+  // 独立仓库只带自项目描述；试点项目夹具不在时跳过（用例保留，夹具恢复即可运行）——只对在场的项目生成用例
+  ...(PILOT_MEDIA ? [{ project: PILOT_MEDIA, sel: 'sel=m:kit', scene: 'sc=sc.command' }] : []),
   { project: 'h5p-arch-desk', sel: 'sel=m:model', scene: 'sc=sc.open-and-play' },
 ]
 

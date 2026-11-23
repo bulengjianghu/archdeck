@@ -162,7 +162,7 @@ export function moduleMetrics(
 
 // ── U17：稳定依赖方向 ──
 
-/** U17：依赖方的 I 比被依赖方小这么多以上时提示（暂定，h5player 实测后定，ADR-0031 裁决 8） */
+/** U17：依赖方的 I 比被依赖方小这么多以上时提示（暂定，试点项目实测后定，ADR-0031 裁决 8） */
 export const STABLE_DIRECTION_THRESHOLD = 0.3
 
 /** U17：A → B 违背稳定依赖方向时为两端的 I；被依赖方是共用件、任一端 I 无定义时不提示 */

@@ -1,10 +1,10 @@
 /**
- * 图解（ADR-0055，EX-1–EX-7；ADR-0064，LY-8、LY-9、LY-15）：media-web-player 的 kit 与 kit.kernel 两份样例——
+ * 图解（ADR-0055，EX-1–EX-7；ADR-0064，LY-8、LY-9、LY-15）：试点项目的 kit 与 kit.kernel 两份样例——
  * 图解是常驻的视图标签、跟随主语：画布 ▣、图解里的模块链接与「图解 ›」都是选中，视图随之换内容、标签不增不减；
  * 子模块的 summary 改了，父模块的图解标出「基于旧描述」（EX-6、EX-7，用路由夹具改描述，不改文件）。
  */
 import { expect, test, type Page } from '@playwright/test'
-import { activeTab, collapseDisplay, graphNode, openDesk, query, showView, viewTab, views, waitSettled } from './helpers'
+import { activeTab, collapseDisplay, graphNode, openDesk, PILOT_FIXTURE, PILOT_MEDIA, query, showView, viewTab, views, waitSettled } from './helpers'
 
 /** 标签的键（标签名里带核对结论与时序图进度，会随主语与进度变，比较排布只看键） */
 const tabIds = (page: Page) => tabs(page).evaluateAll(ts => ts.map(t => t.getAttribute('data-doc')))
@@ -12,7 +12,8 @@ const tabs = (page: Page) => views(page).locator('.tabs > .tab')
 const story = (page: Page) => views(page).frameLocator('iframe')
 
 test('验收 6.41 第 1 条（LY-15 改写）：图解标签常驻、跟随主语——单击画布 ▣ 即选中该模块，图解换成它的，标签不增不减', async ({ page }) => {
-  await openDesk(page, '/p/media-web-player?level=kit&sel=m:kit')
+  test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
+  await openDesk(page, `/p/${PILOT_MEDIA}?level=kit&sel=m:kit`)
   // 图例展开时叠在画布右上，会盖住节点上的 ▣（L48）
   await collapseDisplay(page)
   await expect(tabs(page)).toHaveCount(3)
@@ -33,7 +34,8 @@ test('验收 6.41 第 1 条（LY-15 改写）：图解标签常驻、跟随主�
 })
 
 test('验收 6.41 第 2 条（LY-15 改写）：图解里点模块链接即选中该模块，图解随主语跟随；「图解 ›」同样是选中', async ({ page }) => {
-  await openDesk(page, '/p/media-web-player?level=kit&sel=m:kit')
+  test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
+  await openDesk(page, `/p/${PILOT_MEDIA}?level=kit&sel=m:kit`)
   const frame = story(page)
   // EX-2：引用由架构台填入描述原文
   await expect(frame.locator('[data-arch="kit.session"][data-field="summary"]')).toHaveText('判定命令能否受理、选出路线、核对事件顺序')
@@ -46,7 +48,7 @@ test('验收 6.41 第 2 条（LY-15 改写）：图解里点模块链接即选�
   expect(await tabIds(page)).toEqual(before)
 
   // 回到 kit 再点「图解 ›」：选中 kit.kernel、图解换成它的
-  await page.goto('./#/p/media-web-player?level=kit&sel=m:kit')
+  await page.goto(`./#/p/${PILOT_MEDIA}?level=kit&sel=m:kit`)
   await page.reload()
   await expect(story(page).locator('h1')).toContainText('播放器 Kit')
   await expect(story(page).locator('a.arch-exp[data-explainer="kit.kernel"]')).toHaveCount(1)
@@ -57,7 +59,8 @@ test('验收 6.41 第 2 条（LY-15 改写）：图解里点模块链接即选�
 })
 
 test('验收 6.41 第 3 条：临时改 kit.kernel 的 summary，kit 的图解标出「基于旧描述」', async ({ page }) => {
-  await page.route('**/models/media-web-player.json', async route => {
+  test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
+  await page.route(`**/models/${PILOT_MEDIA}.json`, async route => {
     const res = await route.fetch()
     const body = (await res.json()) as { files: { path: string; text: string }[] }
     const files = body.files.map(f =>
@@ -67,7 +70,7 @@ test('验收 6.41 第 3 条：临时改 kit.kernel 的 summary，kit 的图解�
     )
     await route.fulfill({ response: res, json: { ...body, files } })
   })
-  await openDesk(page, '/p/media-web-player?level=kit&sel=m:kit')
+  await openDesk(page, `/p/${PILOT_MEDIA}?level=kit&sel=m:kit`)
   const stale = views(page).locator('[data-testid="explainer-stale"]')
   await expect(stale).toContainText('基于旧描述 · 1 处改动')
   await stale.click()

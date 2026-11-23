@@ -61,17 +61,13 @@ npm run arch:mcp     # 架构治理 MCP 服务器（stdio）
 
 ## 4. 标准跑法与门禁（G9）
 
-源码根目录按「工作区根目录 + `system.source.repo`」解析，工作区根目录缺省为本仓库往上三级（G1）；自项目（G22，`repo: archdeck` 与仓库目录同名）缺省为本仓库根，在 `git worktree` 里就是那个 worktree 自己，不用配置。外部项目（h5player、media-web-player、gix-next）的 `repo` 都相对 `work4/` 书写，而本仓库往上三级落在用户主目录，找不到它们的源码（`source.missing`，代码事实与演化相关的单测失败）。所以跑任何 npm 命令都要带工作区根目录：
+源码根目录按「工作区根目录 + `system.source.repo`」解析，工作区根目录缺省为本仓库往上三级（G1）；自项目（G22，`repo: archdeck` 与仓库目录同名）缺省为本仓库根，在 `git worktree` 里就是那个 worktree 自己，不用配置。仓库自带的自项目描述开箱即用，跑任何 npm 命令都不需要环境变量；要描述别的项目，在 `model/` 下新建子目录，其源码在本地时通过 `ARCH_WORKSPACE_ROOT` / `ARCH_SOURCE_ROOT_<项目>` 指向（G1）。
+
+门禁命令（进入仓库根目录后）：
 
 ```bash
-export ARCH_WORKSPACE_ROOT=<work4 的绝对路径>   # h5player、media-platform 在 work4/ 下，gix-next 为 ../work2/gix-wt/next-main/gix-next
-```
-
-门禁命令（进入包目录后，缺环境变量就是假红）：
-
-```bash
-npm run test          # 全量单测：实测 ~27s（1287 通过 / 4 跳过）；vitest 自带并行，不分组、不改并发
-E2E_PORT=5671 npx playwright test --workers=4   # 全量 E2E：实测 ~1m50s（99 用例，fullyParallel）；worker 数固定 4，原因见下
+npm run test          # 全量单测；vitest 自带并行，不分组、不改并发
+E2E_PORT=5671 npx playwright test --workers=4   # 全量 E2E（fullyParallel）；worker 数固定 4，原因见下
 npm run type-check    # ~9s
 npm run lint          # ~8s
 npm run lint:model    # ~12s
@@ -83,8 +79,8 @@ npm run build:demo    # 静态 demo 构建：--mode demo（base=/archdeck/、只
 
 - **E2E 端口**：每个 worktree 各用各的高位端口（如 5671，缺省 5393）——Playwright 会复用已在该端口运行的开发服务器，端口相同就会测到别的副本。手动看页面同理：`npx vite --port <端口> --strictPort`。
 - **不并发混跑**：E2E 会临时改写真实的 `model/h5p-arch-desk/`（如确认记录、指纹、拦截记录）并在结束时恢复，同一个 worktree 里不要同时跑单测 / E2E / lint:model；跑完 `git status` 应当干净。
-- **超时预算（实测定，2026-10-28，本机）**：单测单个用例 20s（`vite.config.ts` testTimeout；最重的是 acceptance 里 h5player 全树 TS 解析 ~4.5s，全量并发下会拉伸，默认 5s 曾被挤爆误报超时）；E2E 单个用例 60s、断言 10s、整轮 globalTimeout 15 分钟（超过即环境问题，先查开发服务器与端口占用，再谈红绿）。改了影响面（源码读取、布局）之后用实测重新校准这些数字。
+- **超时预算（实测定，本机）**：单测单个用例 20s（`vite.config.ts` testTimeout；最重的是 acceptance 里的全树 TS 解析 ~4.5s，全量并发下会拉伸，默认 5s 曾被挤爆误报超时）；E2E 单个用例 60s、断言 10s、整轮 globalTimeout 15 分钟（超过即环境问题，先查开发服务器与端口占用，再谈红绿）。改了影响面（源码读取、布局）之后用实测重新校准这些数字。
 - **红了就是红**：按上面的标准跑法红了就是红，修到绿为止；不得以「单独重跑通过」「换个端口 / 换台机器就好了」放行。单独重跑只用于定位，不用于放行。
 - **只由人执行的两条命令**：`arch own`（登记人拥有文件的指纹，04 §3）与 `arch baseline`（生成治理基线，U7）。AI 与子智能体遇到 `owned.changed` 或需要（重新）生成基线时，在报告里列出涉及的文件与原因，交给人执行，不自行运行——第十五轮 6c7d84d 由子智能体运行 `arch own`，负责人 2026-10-29 追认结果、重申此条。
 - 本项目已登记治理基线（`model/h5p-arch-desk/governance/baseline.json`）：基线外的新增违规（`rule.new`）、环度上升（`cycle.grew`）是 `lint:model` 错误，门禁直接拦下；面板 ③ 出现违规或环是必修项，不以「口径说明」放行。
-- `lint:model` 的门禁口径：本包 `model/h5p-arch-desk` 0 个错误（`npm run lint:model -- model/h5p-arch-desk`）；全量输出里被描述项目（h5player 等）的错误来自它们自己的代码与基线，是那些项目的治理待办，不在本包门禁内，但要在报告里如实带出。
+- `lint:model` 的门禁口径：本包 `model/h5p-arch-desk` 0 个错误（`npm run lint:model -- model/h5p-arch-desk`）；仓库只带自项目描述，全量输出即自项目输出。

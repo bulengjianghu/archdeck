@@ -4,7 +4,7 @@
  * CD-7 回放胶囊居中、避让缩放胶囊；CD-9 走到 alt 分支时「选路线」。
  */
 import { expect, test, type Page } from '@playwright/test'
-import { openDesk, showView, waitSettled } from './helpers'
+import { openDesk, PILOT_FIXTURE, PILOT_MEDIA, showView, waitSettled } from './helpers'
 
 async function rect(page: Page, sel: string) {
   const b = await page.locator(sel).first().boundingBox()
@@ -15,7 +15,8 @@ async function rect(page: Page, sel: string) {
 test('CD-1、CD-2（第二十二轮 LY-13 改写）：抽屉删了（LY-16），原面板的卡住在视图区——描述标签里理解等各卡、核对标签里只有核对卡；面板头只是一行操作（不成卡）', async ({
   page,
 }) => {
-  await openDesk(page, '/p/media-web-player?sel=m:kit')
+  test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
+  await openDesk(page, `/p/${PILOT_MEDIA}?sel=m:kit`)
   await waitSettled(page)
   await expect(page.locator('aside.props')).toHaveCount(0)
   const looks = async () =>
@@ -59,7 +60,8 @@ async function capsules(page: Page) {
 }
 
 test('CD-7 回放胶囊：浮在画布底部、与缩放胶囊同一行不相碰（悬浮卡片避让 CD-8 随抽屉删除，LY-16）', async ({ page }) => {
-  await openDesk(page, '/p/media-web-player?sc=sc.command')
+  test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
+  await openDesk(page, `/p/${PILOT_MEDIA}?sc=sc.command`)
   await waitSettled(page)
   await expect(page.locator('.player-bar')).toBeVisible()
   const { player, zoom, canvas } = await capsules(page)
@@ -71,7 +73,8 @@ test('CD-7 回放胶囊：浮在画布底部、与缩放胶囊同一行不相碰
 })
 
 test('CD-7 回放胶囊：视图区收起后居中于更宽的画布', async ({ page }) => {
-  await openDesk(page, '/p/media-web-player?sc=sc.command')
+  test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
+  await openDesk(page, `/p/${PILOT_MEDIA}?sc=sc.command`)
   await waitSettled(page)
   await page.locator('[data-head="canvas"] .views-toggle').click()
   await expect(page.locator('.views-area')).toHaveCount(0)
@@ -84,7 +87,8 @@ test('CD-7 回放胶囊：视图区收起后居中于更宽的画布', async ({ 
 })
 
 test('CD-9 走到 alt 未选的分支：胶囊上是警示色的「选路线 ▾」，浮层自动展开分支选择；选一支后回到编号', async ({ page }) => {
-  await openDesk(page, '/p/media-web-player?sc=sc.command')
+  test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
+  await openDesk(page, `/p/${PILOT_MEDIA}?sc=sc.command`)
   await waitSettled(page)
   const btn = page.getByTestId('route-btn')
   const next = page.locator('.player button.next')

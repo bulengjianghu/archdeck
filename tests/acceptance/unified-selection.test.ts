@@ -1,9 +1,10 @@
 /**
- * 验收：docs/01-requirements.md §6.8 统一选中（ADR-0012），以 h5player 的「命令执行」验收。
+ * 验收：docs/01-requirements.md §6.8 统一选中（ADR-0012），以试点项目的「命令执行」验收。
  * 用真实的 model/ 描述驱动协调者（DeskState）；第 7 条（步骤树的「同一步」）在 navigation-tree.test.ts；样式在浏览器中验证。
  */
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { PILOT_FIXTURE } from '../pilot-fixture'
 import { nextTick } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { readProject } from '../../vite/readModelDir'
@@ -26,7 +27,8 @@ async function open(url: string) {
   return { desk, query }
 }
 
-describe('§6.8 统一选中验收', () => {
+// 独立仓库只带自项目描述；试点项目夹具不在时跳过（用例保留，夹具恢复即可运行）
+describe.skipIf(!PILOT_FIXTURE)('§6.8 统一选中验收', () => {
   it('1. 打开场景选中场景，地址没有 sel 与 step；「下一步」选中第 1 步，地址只有 step', async () => {
     const { desk, query } = await open('/p/h5player')
     desk.openScenario('sc.command')

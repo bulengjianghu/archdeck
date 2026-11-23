@@ -3,9 +3,10 @@
  * 单击端口即选中（V2，sel=p:<接口 ID>），副栏是端口面板（K11）——定义 · 实现者（描述 / 仅代码事实）· 使用者，单击实现者选中该模块。
  */
 import { expect, test } from '@playwright/test'
-import { openDesk, query, openPanel } from './helpers'
+import { openDesk, query, openPanel, PILOT_FIXTURE } from './helpers'
 
 test('L13、V2、K11：单击端口记号出端口面板，URL 带 sel=p:，单击实现者选中该模块', async ({ page }) => {
+  test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
   await openDesk(page, '/p/h5player?level=infra.framework')
   await openPanel(page) // 抽屉缺省收起（第二十轮 §4）
   const mark = page.locator('.vue-flow__node[data-id="infra.framework.plugin"] .port-mark')
@@ -32,6 +33,7 @@ test('L13、V2、K11：单击端口记号出端口面板，URL 带 sel=p:，单�
 })
 
 test('L10、L12：图例示意与画布同一套样式——查询半透明、线宽与委托相同（只「淡」不「细」）；端口示意带插座', async ({ page }) => {
+  test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
   // T2 迁移后 app 层有真实的查询 / 委托：在图例上验（示意与画布共用 edgeStyle）；画布上的同一映射见单测 routeEdge
   // L47（G14）：换到 app 层量——infra 层静息态没有经端口机制的边，端口示意（带插座）不列
   await openDesk(page, '/p/h5player?level=app')
@@ -53,6 +55,7 @@ test('L10、L12：图例示意与画布同一套样式——查询半透明、�
 })
 
 test('L12、L10：画布上经端口的边在目标端有插座；查询边半透明、委托实色（T2 迁移后的真实数据）', async ({ page }) => {
+  test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
   // rel.solution.stage-swap-factory-base 经 SolutionStageFactory 端口（via: port:），在 app 层聚合到 Solution → 段工厂的委托边上
   await openDesk(page, '/p/h5player?level=app')
   await openPanel(page) // 抽屉缺省收起（第二十轮 §4）

@@ -1,9 +1,10 @@
 /**
- * 验收：docs/01-requirements.md §6.2 运行视角，以 h5p-arch-desk 自身的场景与 h5player 迁移的两个场景验收。
+ * 验收：docs/01-requirements.md §6.2 运行视角，以 h5p-arch-desk 自身的场景与试点项目迁移的两个场景验收。
  * 用真实的 model/ 描述驱动协调者（DeskState），逐条对照验收标准；界面截图另附。
  */
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { PILOT_FIXTURE } from '../pilot-fixture'
 import { nextTick } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { readProject, type ModelPayload } from '../../vite/readModelDir'
@@ -35,10 +36,13 @@ async function open(project: string, url = `/p/${project}`, extra: RawFile[] = [
 
 describe('§6.2 运行视角验收', () => {
   it('1. 在根层通过「运行」选一个场景：进入运行视角、层次不变、停在开头且面板显示场景；逐步前进；只突出参与者与走过的边；出现时序图；参与者泳道在最左', async () => {
-    for (const [project, sc] of [
-      ['h5player', 'sc.command'],
-      ['h5p-arch-desk', 'sc.open-and-play'],
-    ]) {
+    // 独立仓库只带自项目描述；试点项目夹具不在时跳过（用例保留，夹具恢复即可运行）——只对在场的项目跑
+    for (const [project, sc] of (
+      [
+        ['h5player', 'sc.command'],
+        ['h5p-arch-desk', 'sc.open-and-play'],
+      ] as const
+    ).filter(([p]) => PILOT_FIXTURE || p !== 'h5player')) {
       const { desk, step } = await open(project)
       const root = desk.levelId.value
       desk.openScenario(sc)
@@ -58,7 +62,8 @@ describe('§6.2 运行视角验收', () => {
     }
   })
 
-  it('2. 回放中双击下钻：选中被下钻的模块，播放头仍是同一帧；泳道变细、可见消息不少于上一层、单步粒度变细', async () => {
+  // 独立仓库只带自项目描述；试点项目夹具不在时跳过（用例保留，夹具恢复即可运行）
+  it.skipIf(!PILOT_FIXTURE)('2. 回放中双击下钻：选中被下钻的模块，播放头仍是同一帧；泳道变细、可见消息不少于上一层、单步粒度变细', async () => {
     const { desk, step } = await open('h5player')
     desk.openScenario('sc.command')
     // 先走过两个分支点（需要改图 → 事务成功），再回到第一步、前进到一半
@@ -87,7 +92,8 @@ describe('§6.2 运行视角验收', () => {
     expect(lanes).toEqual(expect.arrayContaining(['infra.player-index', 'infra.framework']))
   })
 
-  it('3. 单步到 alt：展开全部选项，未选时不能再前进；选一支后继续；退回分支点之前再前进沿用已选分支；在分支点改选后其后的选择被丢弃', async () => {
+  // 独立仓库只带自项目描述；试点项目夹具不在时跳过（用例保留，夹具恢复即可运行）
+  it.skipIf(!PILOT_FIXTURE)('3. 单步到 alt：展开全部选项，未选时不能再前进；选一支后继续；退回分支点之前再前进沿用已选分支；在分支点改选后其后的选择被丢弃', async () => {
     const { desk, step } = await open('h5player')
     desk.openScenario('sc.command')
     step(20)
@@ -115,7 +121,8 @@ describe('§6.2 运行视角验收', () => {
     expect(desk.playback.value!.choices.get(point.id)).toBe(1)
   })
 
-  it('4. 在时序图上点一条之前的消息：后退到这一步，已走过的边与「从头单步到这一步」完全一致；推断的关系有「推断」标记', async () => {
+  // 独立仓库只带自项目描述；试点项目夹具不在时跳过（用例保留，夹具恢复即可运行）
+  it.skipIf(!PILOT_FIXTURE)('4. 在时序图上点一条之前的消息：后退到这一步，已走过的边与「从头单步到这一步」完全一致；推断的关系有「推断」标记', async () => {
     const { desk, step } = await open('h5player', '/p/h5player?level=infra')
     desk.openScenario('sc.command')
     step(30)
@@ -188,7 +195,8 @@ describe('§6.2 运行视角验收', () => {
     expect(desk.run.scenarioView.value!.messages.map(m => m.at.kind)).toEqual(['unmodeled'])
   })
 
-  it('7. 复制运行视角下的地址到新标签打开：回到同一场景、同一步骤、同一分支选择', async () => {
+  // 独立仓库只带自项目描述；试点项目夹具不在时跳过（用例保留，夹具恢复即可运行）
+  it.skipIf(!PILOT_FIXTURE)('7. 复制运行视角下的地址到新标签打开：回到同一场景、同一步骤、同一分支选择', async () => {
     const a = await open('h5player', '/p/h5player?level=infra')
     a.desk.openScenario('sc.command')
     a.step(30)
@@ -202,7 +210,8 @@ describe('§6.2 运行视角验收', () => {
     expect(b.desk.levelId.value).toBe('infra')
   })
 
-  it('8. 退出场景：回到结构视角，层次与选中保留，分屏消失', async () => {
+  // 独立仓库只带自项目描述；试点项目夹具不在时跳过（用例保留，夹具恢复即可运行）
+  it.skipIf(!PILOT_FIXTURE)('8. 退出场景：回到结构视角，层次与选中保留，分屏消失', async () => {
     const { desk } = await open('h5player', '/p/h5player?level=infra&sel=m:infra.framework')
     desk.openScenario('sc.command')
     desk.select({ kind: 'module', id: 'infra.framework' })

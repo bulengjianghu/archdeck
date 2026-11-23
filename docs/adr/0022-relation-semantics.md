@@ -84,14 +84,14 @@ A 与 B 可以相反：事件的控制流是发布者 → 订阅者，知识却�
 
 ## 后果
 
-- 描述迁移：h5player 40 条 `event` 中 28 条按「订阅方 → 发布方」写的翻转为 `notifies`，12 条原本就按控制流写的只改类型，10 条既订阅又发布的另拆出发布关系；31 条 `dataflow` 改为 `streams`；h5p-arch-desk 当前版本 2 + 6 条，设计版本 phase2-dynamic 各轮 8 + 16 条。迁移由一次性脚本完成后即删除，不是产品能力。
+- 描述迁移：试点项目 40 条 `event` 中 28 条按「订阅方 → 发布方」写的翻转为 `notifies`，12 条原本就按控制流写的只改类型，10 条既订阅又发布的另拆出发布关系；31 条 `dataflow` 改为 `streams`；h5p-arch-desk 当前版本 2 + 6 条，设计版本 phase2-dynamic 各轮 8 + 16 条。迁移由一次性脚本完成后即删除，不是产品能力。
 - S12 / S5a 的 event 特例删除，`bindRelation` 只为 `return` 反向比对；S13 推断只看三类运行时关系。
 - 原本被一次值导入「证实」的 `implements` 变为「证据像 depends」或「结构性实现」，前者需要逐条按代码改为 `depends` 或补接口声明。
-- 违规键不含关系类型，h5player 的基线不变。
+- 违规键不含关系类型，试点项目的基线不变。
 
 ## 修订：implements 的证据三档（负责人 2026-10-22）
 
-负责人核实了 h5player 三条「证据像 depends」（rel.sd.stat-impl、rel.factories.base-ports、rel.strategies.vod-load-contracts）：都是真正的结构性实现，只是 TS 不要求写 implements 子句、代码只引了对方的数据类型。描述不改，改 K5 的分档：
+负责人核实了试点项目三条「证据像 depends」（rel.sd.stat-impl、rel.factories.base-ports、rel.strategies.vod-load-contracts）：都是真正的结构性实现，只是 TS 不要求写 implements 子句、代码只引了对方的数据类型。描述不改，改 K5 的分档：
 
 | 档 | 代码里看到的 | 结论 | 严重度与建议 |
 |---|---|---|---|
@@ -99,5 +99,5 @@ A 与 B 可以相反：事件的控制流是发布者 → 订阅者，知识却�
 | ② | A 对 B 只引数据类型（类型、枚举），没有引用函数、类或变量 | 结构性实现（代码未显式声明），`fact.structural` | info，不报 lint 问题、不进角标；返工清单建议「在类上加 implements <接口>」，列出 B 声明的接口候选 |
 | ③ | A 引用了 B 的函数、类或变量（或不按名称穿透的值导入） | 证据像 depends，`fact.like-depends` | warning，建议「改为 depends」或补接口声明 |
 
-实现细化（来源「推」）：枚举虽是值，但属于数据类型，归 ②（Statistic 只引了 model.ts 的枚举与类型）；文件依赖为此记 `uses`（落到目标的值导入名声明为函数、类或变量）。h5player 三条落到 ②，lint:model 提醒 316 → 313。
+实现细化（来源「推」）：枚举虽是值，但属于数据类型，归 ②（Statistic 只引了 model.ts 的枚举与类型）；文件依赖为此记 `uses`（落到目标的值导入名声明为函数、类或变量）。试点项目三条落到 ②，lint:model 提醒 316 → 313。
 

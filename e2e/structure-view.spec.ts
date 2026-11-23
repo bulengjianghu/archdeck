@@ -4,7 +4,7 @@
  * 表面展开（C6、L20）、影响面查询（K15、K15b）、分层总览（O13③）、退出场景回到进入前的视角（V11）。
  */
 import { expect, test, type Page } from '@playwright/test'
-import { graphNode, openDesk, openCheckList, query, collapseDisplay, waitSettled, openPanel } from './helpers'
+import { graphNode, openDesk, openCheckList, PILOT_FIXTURE, query, collapseDisplay, waitSettled, openPanel } from './helpers'
 
 /** 本层模块节点的位置（Vue Flow 节点的 transform）与尺寸 */
 async function boxes(page: Page) {
@@ -24,6 +24,7 @@ const routeEdges = (page: Page) => page.locator('.vue-flow__edge-route')
 const seg = (page: Page, mode: 'structure' | 'interaction') => page.locator(`.viewpoint [data-mode="${mode}"]`)
 
 test('V11、V12：顶部「结构 ｜ 交互 ｜ 运行」单击切到结构视角，URL 写 v=s；节点一个不动，交互边换成结构边', async ({ page }) => {
+  test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
   await openDesk(page, '/p/h5player?level=infra')
   await openPanel(page) // 抽屉缺省收起（第二十轮 §4）
   await expect(seg(page, 'interaction')).toHaveClass(/on/)
@@ -48,6 +49,7 @@ test('V11、V12：顶部「结构 ｜ 交互 ｜ 运行」单击切到结构视�
 })
 
 test('L15：只引类型的依赖边缺省收起、画布角计数；单击计数画出（边界节点的照 L4 聚焦才画），边数随之增加', async ({ page }) => {
+  test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
   await openDesk(page, '/p/h5player?level=domain&v=s')
   await openPanel(page) // 抽屉缺省收起（第二十轮 §4）
   // 画布角多了「环内 N 条已收起」（L42），收起图例（与计数按钮同一列，L48）
@@ -70,6 +72,7 @@ test('L15：只引类型的依赖边缺省收起、画布角计数；单击计�
 })
 
 test('L21：一对节点一条束（同方向不重复），形态混合的束标「×N 元素」', async ({ page }) => {
+  test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
   await openDesk(page, '/p/h5player?level=infra&v=s')
   await openPanel(page) // 抽屉缺省收起（第二十轮 §4）
   await expect(depEdges(page).first()).toBeAttached()
@@ -87,6 +90,7 @@ test('L21：一对节点一条束（同方向不重复），形态混合的束�
 })
 
 test('B1、B4：只看交互使用、只看未解释两个开关按项目记本地，画布角计数收起的束，单击计数关掉开关', async ({ page }) => {
+  test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
   await page.goto('./')
   await page.evaluate(() => localStorage.setItem('h5p-arch-desk:structure-prefs:h5player', JSON.stringify({ invokesOnly: true })))
   await openDesk(page, '/p/h5player?level=domain&v=s')
@@ -112,6 +116,7 @@ test('B1、B4：只看交互使用、只看未解释两个开关按项目记本�
 })
 
 test('B2：一端是边界节点的束跨界折叠——节点标「界外 入 N · 出 M」，悬停另一端（边界节点）时画出', async ({ page }) => {
+  test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
   await openDesk(page, '/p/h5player?level=infra&v=s')
   await openPanel(page) // 抽屉缺省收起（第二十轮 §4）
   const mark = page.getByTestId('cross-fold').first()
@@ -124,6 +129,7 @@ test('B2：一端是边界节点的束跨界折叠——节点标「界外 入 N
 })
 
 test('K10、B3：单击束选中这对节点的代码依赖（sel=d:），它高亮、不相连的束变淡；被依赖方不展开（T2-7，元素在面板看）', async ({ page }) => {
+  test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
   await openDesk(page, '/p/h5player?level=infra&v=s')
   await openPanel(page) // 抽屉缺省收起（第二十轮 §4）
   const edge = page.locator('.vue-flow__edge-dep[data-id="bundle:infra.mus->infra.framework"]')
@@ -140,6 +146,7 @@ test('K10、B3：单击束选中这对节点的代码依赖（sel=d:），它高
 })
 
 test('C6、L20（ADR-0036）：节点角标「表面 W」；选中模块展开表面——入边一侧一排端口点、束散开为元素级边，节点与视口不动，取消选中收起', async ({ page }) => {
+  test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
   await openDesk(page, '/p/h5player?level=infra&v=s')
   await openPanel(page) // 抽屉缺省收起（第二十轮 §4）
   // 展开的图例叠在画布右上，分层后 infra.framework 落在它下面
@@ -224,6 +231,7 @@ test('L20②（ADR-0036）：选中 A 再换选中 B，节点 bbox 不变', asyn
 })
 
 test('K15、K15b：结构视角选中模块后在面板查询影响面，按距离标在节点上，闭包外变淡', async ({ page }) => {
+  test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
   await openDesk(page, '/p/h5player?level=infra.framework&v=s&sel=m:infra.framework.contracts')
   await openPanel(page) // 抽屉缺省收起（第二十轮 §4）
   const marks = page.getByTestId('impact-mark')
@@ -239,6 +247,7 @@ test('K15、K15b：结构视角选中模块后在面板查询影响面，按距�
 })
 
 test('O13③：分层总览下的结构视角——带间画层间依赖，聚焦核心模块时画它的跨层依赖', async ({ page }) => {
+  test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
   await openDesk(page, '/p/h5player?v=s')
   await expect(page.locator('.vue-flow__node-band')).toHaveCount(4)
   await expect(depEdges(page).first()).toBeAttached()
@@ -256,6 +265,7 @@ test('O13③：分层总览下的结构视角——带间画层间依赖，聚�
 })
 
 test('LY-6、LY-6a、LY-6b：旧地址 v=s + 场景打开为交互 + 场景（地址规范化）；退出场景留在交互视角；回放中单击「结构」退出场景并切到结构', async ({ page }) => {
+  test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
   await openDesk(page, '/p/h5player?v=s&sc=sc.command')
   await expect(page.locator('[data-scene-chip]')).toHaveClass(/\bon\b/)
   await expect(seg(page, 'interaction')).toHaveClass(/on/)
@@ -279,6 +289,7 @@ test('LY-6、LY-6a、LY-6b：旧地址 v=s + 场景打开为交互 + 场景（�
 })
 
 test('§6.22、L16（ADR-0035）：结构视角的依赖全部虚线，形态只靠端点记号——端口实现在被依赖方一端为空心菱形 ◇，子类为空心三角', async ({ page }) => {
+  test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
   await openDesk(page, '/p/h5player?level=infra.framework&v=s&sel=m:infra.framework.contracts')
   await openPanel(page) // 抽屉缺省收起（第二十轮 §4）
   await expect(depEdges(page).first()).toBeAttached()

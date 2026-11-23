@@ -1,10 +1,11 @@
 /** 入门页与分层总览（W-10、ADR-0029 三问四修饰、O6、O7、DV-6、DV-9）：「帮助」打开「怎么读这张图」；带内 +N 单击临时展开、不改层次；版本切换里已归档的设计单独一组；设计面板链到 ADR */
 import { expect, test } from '@playwright/test'
-import { openDesk, query, collapseDisplay, openPanel } from './helpers'
+import { openDesk, query, collapseDisplay, openPanel, PILOT_FIXTURE } from './helpers'
 
 test('「⋯ 更多 → 怎么读这张图」打开「怎么读这张图」：结构 / 交互 / 读一条线（三问四修饰）/ 运行 / 对照与治理，另有三视角共享一段（W-10、ADR-0031），Esc 关闭', async ({
   page,
 }) => {
+  test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
   await openDesk(page, '/p/h5player')
   await openPanel(page) // 抽屉缺省收起（第二十轮 §4）
   // TB-5：帮助在「⋯ 更多」菜单里
@@ -25,6 +26,7 @@ test('「⋯ 更多 → 怎么读这张图」打开「怎么读这张图」：�
 })
 
 test('O6：单击带内 +N 临时展开非核心模块，层次与地址不变；再单击收起', async ({ page }) => {
+  test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
   await openDesk(page, '/p/h5player')
   await openPanel(page) // 抽屉缺省收起（第二十轮 §4）
   await collapseDisplay(page)

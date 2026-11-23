@@ -1,9 +1,10 @@
 /**
- * 验收：docs/01-requirements.md §6.9 经由上层关系（ADR-0014），以 h5player 的「方案切换事务」「命令执行」验收。
+ * 验收：docs/01-requirements.md §6.9 经由上层关系（ADR-0014），以试点项目的「方案切换事务」「命令执行」验收。
  * 用真实的 model/ 描述驱动协调者（DeskState）与时序模型；样式在浏览器中验证（e2e/via-upper.spec.ts）。
  */
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { PILOT_FIXTURE } from '../pilot-fixture'
 import { nextTick } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { readModelDir, readProject } from '../../vite/readModelDir'
@@ -23,7 +24,8 @@ async function open(url: string) {
 
 const current = (desk: Awaited<ReturnType<typeof open>>) => desk.run.scenarioView.value!.messages[desk.run.currentIndex.value!]
 
-describe('§6.9 经由上层关系验收', () => {
+// 独立仓库只带自项目描述；试点项目夹具不在时跳过（用例保留，夹具恢复即可运行）
+describe.skipIf(!PILOT_FIXTURE)('§6.9 经由上层关系验收', () => {
   it('1、2. 「方案切换事务」在 infra.framework 层的 beginXxxModelSwitch() 为经由上层关系：临时线带对应关系，时序图标出；定位后选中该关系', async () => {
     const desk = await open('/p/h5player?level=infra.framework&sc=sc.switch-transaction&step=sc.switch-transaction%23begin')
     const at = current(desk).at

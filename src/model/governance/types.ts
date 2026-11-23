@@ -691,5 +691,5 @@ export interface InteractionBundle {
 }
 
 
-/** U19：导出未声明的元素被至少这么多个模块使用时提示声明接口（C4，h5player 实测后定） */
+/** U19：导出未声明的元素被至少这么多个模块使用时提示声明接口（C4，试点项目实测后定） */
 export const HOT_SURFACE_MODULES = 3

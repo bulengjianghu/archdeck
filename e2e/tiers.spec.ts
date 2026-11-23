@@ -1,9 +1,9 @@
 /**
  * 第十二轮 A（ADR-0038）：普通层次按本层值依赖分层（L28），层多时画层带与层号（L29），拆分信号（K21）与向上的线（K22）。
- * 以本项目与 h5player 验收（01 §6.25）。
+ * 以本项目与试点项目验收（01 §6.25）。
  */
 import { expect, test } from '@playwright/test'
-import { graphNode, openDesk, openPanel, waitSettled, openCheckList } from './helpers'
+import { graphNode, openDesk, openPanel, PILOT_FIXTURE, waitSettled, openCheckList } from './helpers'
 
 const top = async (page: Parameters<typeof graphNode>[0], id: string) => (await graphNode(page, id).boundingBox())!.y
 
@@ -70,6 +70,7 @@ test('ST-1、K21：DeskState 声明了三层（同步适配器 → 写入口 →
 })
 
 test('K22：h5player「MUs 媒体单元」缓冲 → 校正器向上，面板写明是控制反转', async ({ page }) => {
+  test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
   await openDesk(page, '/p/h5player?level=infra.mus')
   await openPanel(page) // 抽屉缺省收起（第二十轮 §4）
   expect(await top(page, 'infra.mus.buffer')).toBeGreaterThan(await top(page, 'infra.mus.corrector'))

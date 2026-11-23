@@ -1,9 +1,10 @@
 /**
- * 验收：docs/01-requirements.md §6.5 运行视角聚焦，以 h5player 的「命令执行」验收。
+ * 验收：docs/01-requirements.md §6.5 运行视角聚焦，以试点项目的「命令执行」验收。
  * 用真实的 model/ 描述驱动协调者（DeskState）；舞台显示用显示函数验证；面板形态（第 5 条）是纯界面行为，在浏览器中验证。
  */
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { PILOT_FIXTURE } from '../pilot-fixture'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { readProject } from '../../vite/readModelDir'
 import { createDeskState } from '../../src/state/useDeskState'
@@ -21,7 +22,8 @@ async function open(url: string) {
   return desk
 }
 
-describe('§6.5 运行视角聚焦验收', () => {
+// 独立仓库只带自项目描述；试点项目夹具不在时跳过（用例保留，夹具恢复即可运行）
+describe.skipIf(!PILOT_FIXTURE)('§6.5 运行视角聚焦验收', () => {
   it('1. 泳道按层次顺序：同层的在前、Framework 子模块相邻成组、Application 在后；结构图边界节点行顺序一致', async () => {
     const desk = await open('/p/h5player?level=infra.framework&sc=sc.command')
     const model = desk.run.sequence.value!

@@ -3,9 +3,10 @@
  * R17 场景列表默认只列主流程，可切到全部类别。
  */
 import { expect, test } from '@playwright/test'
-import { graphNode, openDesk, query, openPanel } from './helpers'
+import { graphNode, openDesk, PILOT_FIXTURE, query, openPanel } from './helpers'
 
 test('L14：h5player 的对外 API 压在 PlayerIndex 框的上边，SW 通道（adapter）压在 Worker 基础设施框的左边（外部系统一侧）', async ({ page }) => {
+  test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
   await openDesk(page, '/p/h5player?level=infra.player-index')
   await openPanel(page) // 抽屉缺省收起（第二十轮 §4）
   const api = (await graphNode(page, 'infra.player-index.player-api').boundingBox())!
@@ -21,6 +22,7 @@ test('L14：h5player 的对外 API 压在 PlayerIndex 框的上边，SW 通道�
 })
 
 test('O12：「组装」开关缺省关；开启后出现组装叠加线与组装根角标，单击叠加线选中代码依赖；开关按项目记在本地、不进 URL', async ({ page }) => {
+  test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
   await openDesk(page, '/p/h5player')
   await openPanel(page) // 抽屉缺省收起（第二十轮 §4）
   const toggle = page.getByRole('switch', { name: '组装' })
@@ -47,6 +49,7 @@ test('O12：「组装」开关缺省关；开启后出现组装叠加线与组�
 })
 
 test('R17：场景列表默认只列主流程，切到「全部类别」后出现异常类场景并标出类别', async ({ page }) => {
+  test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
   // 真实描述里的场景都是主流程：把一个场景改成 exception 再看筛选（不改文件）
   await page.route('**/models/h5player.json', async route => {
     const res = await route.fetch()

@@ -3,7 +3,7 @@
  * 主语条（LY-7）、标签拖拽换组 / 换序与分隔（LY-10，I7）。几何断言只认语义锚点（data-region、data-head、data-group）。
  */
 import { expect, test, type Page } from '@playwright/test'
-import { activeTab, collapseDisplay, openDesk, query, rail, sidePage, viewTab, views, waitSettled } from './helpers'
+import { activeTab, collapseDisplay, openDesk, PILOT_FIXTURE, PILOT_MEDIA, query, rail, sidePage, viewTab, views, waitSettled } from './helpers'
 
 const box = async (page: Page, sel: string) => {
   const b = await page.locator(sel).first().boundingBox()
@@ -46,7 +46,8 @@ test('I6、LY-1、LY-2：竖栏顶格与三区页头同高 44px（含 1px 底线
 })
 
 test('I3：选中任何对象前后，侧栏、画布、视图区的 bbox 都不变（模块、关系、参与者、步骤、取消选中）', async ({ page }) => {
-  await openDesk(page, '/p/media-web-player?level=kit')
+  test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
+  await openDesk(page, `/p/${PILOT_MEDIA}?level=kit`)
   await collapseDisplay(page)
   await waitSettled(page)
   const before = await regions(page)
@@ -66,7 +67,7 @@ test('I3：选中任何对象前后，侧栏、画布、视图区的 bbox 都不
   await expect(page.locator('[data-testid="subject-name"]')).toHaveText('播放器 Kit')
   expect(await regions(page)).toEqual(before)
   // 回放中单步、选中步骤：同样不变
-  await openDesk(page, '/p/media-web-player?level=kit&sc=sc.command')
+  await openDesk(page, `/p/${PILOT_MEDIA}?level=kit&sc=sc.command`)
   await waitSettled(page)
   const run0 = await regions(page)
   await page.locator('.player button.next').click()

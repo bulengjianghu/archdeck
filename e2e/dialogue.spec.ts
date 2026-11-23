@@ -5,7 +5,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
-import { activeTab, graphNode, LOAD_BUDGET, openDesk, query, showView, views } from './helpers'
+import { activeTab, graphNode, LOAD_BUDGET, openDesk, PILOT_FIXTURE, query, showView, views } from './helpers'
 
 const dock = views
 const dialogue = (page: Page) => dock(page).getByTestId('dialogue')
@@ -98,6 +98,8 @@ test('验收 7（梳理卡部分）：贴图后假 agent 回梳理卡——照�
 })
 
 test.describe('验收 14：重讲', () => {
+  // 独立仓库只带自项目描述；试点项目夹具不在时跳过（用例保留，夹具恢复即可运行）——beforeEach / afterEach 读写夹具文件，须在收集期整组跳过
+  test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
   // 改的是真实描述目录里的题解与讲法要求：用 h5player 的「领域端口」（其他用例不读它的题解），结束原样写回
   const dir = path.resolve(import.meta.dirname, '../model/h5player')
   const html = path.join(dir, 'explainers/domain.ports.html')

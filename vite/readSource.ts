@@ -3,7 +3,7 @@
  * 只列文件、读文件、做 TypeScript 语法摘要，不判断文件属于哪个模块（归属在模型层）。
  *
  * 源码根目录（G1）：ARCH_SOURCE_ROOT_<项目> 优先；否则为工作区根目录 + system.source.repo，
- * 工作区根目录缺省为本包往上三级（work4/），可用 ARCH_WORKSPACE_ROOT 覆盖；
+ * 工作区根目录缺省为本包往上三级，可用 ARCH_WORKSPACE_ROOT 覆盖；
  * 自项目——repo 与本包同名（G22）——缺省为本包目录，不外推到工作区（worktree 里那是主检出的另一份代码）。
  */
 import fs from 'node:fs'

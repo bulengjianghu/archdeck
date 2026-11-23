@@ -38,7 +38,7 @@ governanceReport(index, own, tree, deps, baseline)      模型层：纯函数
 
 - 路径补全与包入口只有一套，在模型层（`completePath`、`packageEntry`，K2）：入口文件（G10）、导出解析（G11）与这里共用，模块入口与依赖的经由文件口径一致。
 - 一个文件的解析结果：`{ line, spec, kind, names, types, heritage }[]`（`types` 为写成只引类型的名字，`heritage` 为本文件类声明的 `implements` / `extends` 引用到的导入名及子句种类，ADR-0022、ADR-0029），与文件内容一起缓存；目标解析每次按当前清单做（清单变了结果跟着变）。
-- 性能（实测）：h5player 1657 个脚本文件首次提取 1.7 秒、缓存命中 0.2 秒；本项目约 170 个文件 0.16 秒。之后只重解析变化的文件。
+- 性能（实测）：试点项目 1657 个脚本文件首次提取 1.7 秒、缓存命中 0.2 秒；本项目约 170 个文件 0.16 秒。之后只重解析变化的文件。
 - 分类用的源码事实在 `vite/readClassifyFacts.ts`（`readClassifyCode`，只给命令行 `arch classify`）：调用点的结果是否被使用、被调函数签名的返回形态、目标文件是否持有状态（ADR-0029 §5）。
 
 ## 3. 治理存储（接入层，`vite/governanceStore.ts`）
@@ -149,7 +149,7 @@ interface ReworkItem {
 interface ReworkList { items: ReworkItem[]; counts: Record<Severity, number>; byCategory: Record<ReworkCategory, number>; facts: boolean }
 ```
 
-- 聚合的判据是「改一处能消掉几条」：同一组重叠的 codeRefs、同一目录的漏写、越过同一条边界依赖同一个模块（常见于契约放错了层）、同一对端点之间缺的关系。h5player 的 178 条违规由此收成 13 条。
+- 聚合的判据是「改一处能消掉几条」：同一组重叠的 codeRefs、同一目录的漏写、越过同一条边界依赖同一个模块（常见于契约放错了层）、同一对端点之间缺的关系。试点项目的 178 条违规由此收成 13 条。
 - 建议动作只给方向与片段，不替人决定：加例外、收紧基线、认可偏差、登记指纹由架构师决定（U5、U7、X4、X6）。
 
 

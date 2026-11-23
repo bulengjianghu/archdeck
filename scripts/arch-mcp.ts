@@ -56,7 +56,7 @@ server.registerTool(
   {
     title: '写前判定一条依赖',
     description:
-      '在写下 import 之前询问是否允许：from 为源码文件或模块 ID，to 为模块 ID、源码文件，或从 from 文件出发的导入说明符（如 "../state/inject"、"@h5player/framework"）；names 为命名导入的名称（用于穿透 barrel 找到真正的声明文件）。返回 allowed / denied / unconstrained、违反的规则与理由、是否会形成或扩大模块环、是否已有关系覆盖，以及目标模块的职责、访问面与接口签名。denied 时不要写这条依赖，按理由改走允许的模块或入口；确需例外请交给架构师。',
+      '在写下 import 之前询问是否允许：from 为源码文件或模块 ID，to 为模块 ID、源码文件，或从 from 文件出发的导入说明符（如 "../state/inject"、"../../vite/readModelDir"）；names 为命名导入的名称（用于穿透 barrel 找到真正的声明文件）。返回 allowed / denied / unconstrained、违反的规则与理由、是否会形成或扩大模块环、是否已有关系覆盖，以及目标模块的职责、访问面与接口签名。denied 时不要写这条依赖，按理由改走允许的模块或入口；确需例外请交给架构师。',
     inputSchema: {
       from: z.string(),
       to: z.string(),

@@ -1,8 +1,9 @@
 /** 交互视角（§6.1、§6.3，ADR-0031 之前称结构视角）：首页进入项目、分层总览、下钻与返回、单击选中 */
 import { expect, test } from '@playwright/test'
-import { graphNode, openDesk, openPropsDrawer, query } from './helpers'
+import { graphNode, openDesk, openPropsDrawer, PILOT_FIXTURE, query } from './helpers'
 
 test('首页列出项目，进入 h5player 看到分层总览；双击层下钻，面包屑返回', async ({ page }) => {
+  test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
   await page.goto('./')
   const card = page.locator('a.card', { hasText: 'H5Player' })
   await expect(card).toBeVisible()
@@ -21,6 +22,7 @@ test('首页列出项目，进入 h5player 看到分层总览；双击层下钻�
 })
 
 test('单击节点选中并在面板显示属性，单击空白取消选中', async ({ page }) => {
+  test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
   await openDesk(page, '/p/h5player?level=infra')
   await openPropsDrawer(page) // 抽屉缺省收起（第二十轮 §4）
   const node = page.locator('.vue-flow__node-module').first()
@@ -36,6 +38,7 @@ test('单击节点选中并在面板显示属性，单击空白取消选中', as
 })
 
 test('L11：关系全是交互，进边的进点都在入口侧的前半（顶边左半 / 左边上半），后半留给端口记号（L13）', async ({ page }) => {
+  test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
   await openDesk(page, '/p/h5player?level=infra&sel=m:infra.framework')
   await expect(page.locator('.vue-flow__edge').first()).toBeAttached()
   const nodes = await page

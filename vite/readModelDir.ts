@@ -2,7 +2,6 @@
  * 读取架构描述（Node 侧，供 Vite 插件与命令行校验共用）。
  *
  * 目录约定：模型根目录（默认 model/）下每个子目录是一个项目，子目录里有 system.yaml 才算项目。
- *   model/h5player/      → 项目 h5player
  *   model/h5p-arch-desk/ → 项目 h5p-arch-desk
  * 项目目录下的 designs/<设计 ID>/ 是设计版本（ADR-0002）：design.yaml 为人拥有的元信息，r1/、r2/… 为每轮完整快照，
  * 轮次从目录发现、每轮说明在 r<N>/revision.yaml（E8，ADR-0024）；读取当前版本时跳过 designs/。

@@ -1,12 +1,12 @@
 /**
  * G14（L47）、ADR-0058：图例按上下文显示的 E2E 守护。
- * - 行数上限：三项目 × 三视角、脚注展开的图例行数不高于基线（G14 只许隐藏行、不许净增；基线 = 第十八轮走查重组后的实测 + 2 行余量）。
+ * - 行数上限：在场项目（自项目与试点项目夹具）× 三视角、脚注展开的图例行数不高于基线（G14 只许隐藏行、不许净增；基线 = 第十八轮走查重组后的实测 + 2 行余量）。
  *   结构视角等代码事实就绪再量（形态行出现），交互视角等代码事实就绪（代码事实开关可用、脚注有缺段行）——缺了它量到的是加载中途的值。
  * - 行为断言（h5p-arch-desk）：回放没有「线型」一行（回放没有 K9 叠加）；脚注「临时可见」三视角都列选中与变淡
  *   （不随出现显隐）；结构视角的「表面 W」行随本层角标出现在脚注（L20①，出现集合与画布同一口径）。
  */
 import { expect, test, type Page } from '@playwright/test'
-import { openDesk, waitSettled } from './helpers'
+import { openDesk, PILOT_MEDIA, waitSettled } from './helpers'
 
 test.use({ viewport: { width: 1700, height: 1100 } })
 
@@ -35,7 +35,10 @@ async function legendRows(page: Page, view: keyof typeof CAPS): Promise<number> 
   return page.evaluate(COUNT)
 }
 
-for (const project of ['h5p-arch-desk', 'h5player', 'media-web-player']) {
+// 独立仓库只带自项目描述；试点项目夹具不在时跳过（用例保留，夹具恢复即可运行）——只对在场的项目生成用例
+const PROJECTS = ['h5p-arch-desk', 'h5player', ...(PILOT_MEDIA ? [PILOT_MEDIA] : [])]
+
+for (const project of PROJECTS) {
   for (const [name, q] of [
     ['交互', ''],
     ['结构', '?v=s'],
