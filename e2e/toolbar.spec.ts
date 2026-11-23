@@ -4,21 +4,26 @@
  * 三区页头同高、底线对齐与选中不改宽度（LY-2、I3、I6）见 system-views.spec。
  */
 import { expect, test, type Page } from '@playwright/test'
-import { openDesk, openProjectMenu, PILOT_FIXTURE, PILOT_MEDIA, query, switchVersion } from './helpers'
-
+import { openDesk, openFilters, openProjectMenu, PILOT_FIXTURE, PILOT_MEDIA, query, sidebar, sidePage, switchVersion } from './helpers'
 const head = (page: Page) => page.locator('[data-head="canvas"]')
 const title = (page: Page) => page.locator('.canvas-title')
 
-test('验收 6.44（LY-5，取代 6.42 第 1 条）：画布页头——侧栏开关、面包屑、视角段「结构 ｜ 交互」、场景胶囊、显示 ▾、⌕、⋯、视图区开关；没有全宽顶栏（LY-1）', async ({
+test('验收 6.44（LY-5，取代 6.42 第 1 条；V17、LY-37 改写）：画布页头——面包屑、三态「线：主张 ｜ 对照 ｜ 事实」、显示 ▾、⌕、⋯、视图区开关；没有「场景 ▾」；回放中面包屑后「▶ 场景 · 第 k 步 ✕」；没有全宽顶栏（LY-1）', async ({
   page,
 }) => {
   test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
   await openDesk(page, `/p/${PILOT_MEDIA}?level=kit`)
   await expect(page.getByRole('banner', { name: '工具栏' })).toHaveCount(0)
+  // 对照结果（facts.contrast）到达的信号：主张态的对照入口写出「对照 · N 处」（裁决 39②）；到达前只写「对照」，所以先等它再取按钮名
+  await expect(head(page).locator('.seg.lens [data-lens="contrast"]')).toHaveText(/^对照 · \d+ 处$/)
   const names = await head(page)
     .getByRole('button')
     .evaluateAll(els => els.filter(e => !e.closest('.crumbs')).map(e => e.getAttribute('aria-label') ?? e.textContent!.trim()))
-  expect(names).toEqual(['结构', '交互', '场景', '显示 ▾', '搜索模块', '更多', '视图区'])
+  // V17（ADR-0083）：三态「线：主张 ｜ 对照 · N 处 ｜ 事实」取代视角段
+  expect(names[1]).toMatch(/^对照 · \d+ 处$/)
+  // LY-37（ADR-0092）：场景只在侧栏选，页头没有「场景 ▾」
+  expect([names[0], ...names.slice(2)]).toEqual(['主张', '事实', '显示 ▾', '搜索模块', '更多', '视图区'])
+  await expect(head(page).locator('[data-scene-chip]')).toHaveCount(0)
   await expect(head(page).locator('.crumbs')).toHaveText(/^根层\s*\/\s*播放器 Kit$/)
   for (const name of ['搜索模块', '更多', '视图区']) {
     const svg = head(page).getByRole('button', { name, exact: true }).locator('svg')
@@ -33,8 +38,11 @@ test('验收 6.44（LY-5，取代 6.42 第 1 条）：画布页头——侧栏�
   await openDesk(page, `/p/${PILOT_MEDIA}?level=kit&sc=sc.command`)
   const chip = page.locator('[data-scene-chip]')
   await expect(chip).toHaveClass(/\bon\b/)
+  await expect(chip.locator('[data-scene-name]')).toHaveText(/^\s*▶ .+ · (开头|第 \d+ 步)\s*$/)
+  // 紧跟面包屑（在三态左边）
+  expect((await chip.boundingBox())!.x).toBeLessThan((await head(page).locator('.seg.lens').boundingBox())!.x)
   expect(await chip.getAttribute('title')).toContain('命令（play / pause / stop / seek')
-  await expect(head(page).locator('[data-mode="interaction"]')).toHaveClass(/\bon\b/)
+  await expect(head(page).locator('[data-lens="claim"]')).toHaveClass(/\bon\b/)
   await expect(chip.getByRole('button', { name: '退出场景' })).toBeVisible()
   // 页头放得下：视图区开关贴着画布列右沿，不被挤出
   const h = (await head(page).boundingBox())!
@@ -42,17 +50,23 @@ test('验收 6.44（LY-5，取代 6.42 第 1 条）：画布页头——侧栏�
   expect(v.x + v.width).toBeLessThanOrEqual(h.x + h.width)
 })
 
-test('LY-5：「场景 ▾」下拉场景列表，选定即进入回放；✕ 退出场景留在交互视角（LY-6a）', async ({ page }) => {
+test('LY-37（ADR-0092）：场景只在侧栏场景页选，选定即进入回放；页头胶囊点名字切回侧栏场景页；✕ 退出场景三态不变（LY-6a）', async ({ page }) => {
   await openDesk(page, '/p/h5p-arch-desk')
-  await page.locator('[data-scene-chip]').click()
-  const list = page.getByRole('dialog', { name: '选择场景' })
-  await list.getByRole('group', { name: '范围' }).getByRole('button', { name: /全部/ }).click()
-  await list.locator('.item', { hasText: '打开场景并回放' }).click()
-  await expect(list).toHaveCount(0)
+  await sidePage(page, 'scenes')
+  const pop = await openFilters(page)
+  await pop.getByRole('group', { name: '范围' }).getByRole('button', { name: /全部/ }).click()
+  // 收起筛选弹层再点场景（弹层盖在列表上）
+  await sidebar(page).locator('[data-side-filter]').click()
+  await expect(pop).toBeHidden()
+  await sidebar(page).locator('.scenario-list .item', { hasText: '打开场景并回放' }).click()
   await expect.poll(() => query(page).get('sc')).toBe('sc.open-and-play')
+  // 胶囊点名字：侧栏切到场景页（回放中先列步骤）
+  await sidePage(page, 'modules')
+  await page.locator('[data-scene-chip] [data-scene-name]').click()
+  await expect(sidebar(page).locator('[data-side-page-name]')).toHaveText('场景')
   await page.locator('[data-scene-chip]').getByRole('button', { name: '退出场景' }).click()
   await expect.poll(() => query(page).get('sc')).toBeNull()
-  await expect(head(page).locator('[data-mode="interaction"]')).toHaveClass(/\bon\b/)
+  await expect(head(page).locator('[data-lens="claim"]')).toHaveClass(/\bon\b/)
 })
 
 test('验收 6.42 第 2 条：项目菜单切版本（版本胶囊 × 回当前版本）、编辑骨架、新建设计、所有项目（TB-6、TB-9）', async ({ page }) => {
@@ -87,7 +101,8 @@ test('验收 6.42 第 2 条：项目菜单切版本（版本胶囊 × 回当前�
   await openProjectMenu(page)
   await menu.getByRole('menuitem', { name: '编辑骨架' }).click()
   await expect(page).toHaveURL(/\/i\/skeleton/)
-  await expect(page.locator('.sketch-canvas')).toBeVisible()
+  // X56（ADR-0089）：草图 = 浏览的画布 + 编辑层
+  await expect(page.locator('.canvas .edit-layer')).toBeAttached()
 
   // 所有项目：回项目列表
   await openProjectMenu(page)
@@ -101,10 +116,10 @@ test('验收 6.42 第 3 条（LY-5 改写）：面包屑在画布页头，画布
   const crumbs = head(page).locator('.crumbs')
   await expect(crumbs).toHaveText(/^根层\s*\/\s*播放器 Kit$/)
   await expect(crumbs.locator('.crumb').first()).toHaveAttribute('title', /media-platform Web 播放器/)
-  await expect(title(page).locator('.issue-badge')).toHaveText(/⚠ \d+/)
+  await expect(title(page).locator('[data-todo-pill]')).toHaveText(/^\s*⚠ \d+ 待办\s*$/)
   // 胶囊贴着画布左上角
   const canvas = (await page.locator('.canvas-area').boundingBox())!
-  const row = (await title(page).locator('.issue-badge').boundingBox())!
+  const row = (await title(page).locator('[data-todo-pill]').boundingBox())!
   expect(row.x - canvas.x).toBeLessThan(20)
   expect(row.y - canvas.y).toBeLessThan(20)
   await expect(page.locator('.source-delta')).toHaveCount(0)

@@ -3,31 +3,23 @@ import { describe, expect, it } from 'vitest'
 import { NODE_MARK_SLOTS, REST_MARKS, markShown, presentMarks, restMarks, type NodeData } from '../../src/layout/canvas'
 
 const base: NodeData = { moduleId: 'm', name: 'M', childCount: 0, selected: false, dim: false }
-const metrics = { ca: 1, ce: 2, instability: 0.6, band: null }
-const cross = { in: 1, out: 0, side: 'right' as const, title: '' }
-
-describe('L37 节点注记的位置表', () => {
-  it('每槽只表一个维度，槽不重复；计入上限的是写字的槽', () => {
+describe('L37 节点注记的位置表（ADR-0086 修订：只剩身份和状态）', () => {
+  it('每槽只表一个维度，槽不重复；计入上限的只剩状态一槽；端口、量、没画出来的线、界外的槽撤掉', () => {
     expect(new Set(NODE_MARK_SLOTS.map(s => s.slot)).size).toBe(NODE_MARK_SLOTS.length)
     expect(new Set(NODE_MARK_SLOTS.map(s => s.dimension)).size).toBe(NODE_MARK_SLOTS.length)
-    expect(NODE_MARK_SLOTS.filter(s => s.counted).map(s => s.slot)).toEqual(['top-left', 'bottom-left', 'bottom-right', 'outside'])
+    expect(NODE_MARK_SLOTS.filter(s => s.counted).map(s => s.slot)).toEqual(['top-left'])
+    expect(NODE_MARK_SLOTS.map(s => s.dimension)).not.toContain('端口')
+    expect(NODE_MARK_SLOTS.map(s => s.dimension)).not.toContain('量')
+    expect(NODE_MARK_SLOTS.map(s => s.dimension)).not.toContain('没画出来的线')
     expect(REST_MARKS).toBe(3)
   })
 
-  it('静息态超过 3 个时按 状态 ＞ 环 ＞ 量 ＞ 没画出来的线 ＞ 界外 收起；悬停或选中时全部出现', () => {
-    const d: NodeData = { ...base, cycle: 1, metrics, sharedCount: 2, crossFold: cross, change: 'added' }
-    expect(presentMarks(d)).toEqual(['state', 'cycle', 'metrics', 'unseen', 'cross'])
-    const rest = restMarks(d, false)
-    expect(rest.restHidden).toEqual(['unseen', 'cross'])
-    expect(markShown(rest, 'metrics')).toBe(true)
-    expect(markShown(rest, 'cross')).toBe(false)
-    expect(restMarks(d, true).restHidden).toBeUndefined()
-  })
-
-  it('不超过上限时不动；另直连与共用同属「没画出来的线」一个注记', () => {
-    const d: NodeData = { ...base, metrics, sharedCount: 1, direct: { count: 2, title: '' } }
-    expect(presentMarks(d)).toEqual(['metrics', 'unseen'])
+  it('受上限约束的只有状态与环，按 状态 ＞ 环；不超过上限时不动', () => {
+    const d: NodeData = { ...base, cycle: 1, change: 'added' }
+    expect(presentMarks(d)).toEqual(['state', 'cycle'])
     expect(restMarks(d, false)).toBe(d)
+    expect(markShown(d, 'cycle')).toBe(true)
+    expect(markShown({ restHidden: ['cycle'] }, 'cycle')).toBe(false)
   })
 })
 
@@ -41,12 +33,19 @@ describe('L36 层的状态记号', () => {
   })
 })
 
-describe('L43 线的预算', () => {
-  it('超过 15 条才提示；结构视角说依赖多，交互视角说描述可能过细', async () => {
-    const { LINE_BUDGET, budgetHint } = await import('../../src/layout/layout')
+describe('L43③、L63 线的预算提示（ADR-0086，裁决 33）', () => {
+  it('统一一行「常显关系束 X / 15（含参与者 k 条）· 可在矩阵查到的未画 N 条」；不超时也写，超出或有带折叠时为提醒样式', async () => {
+    const { LINE_BUDGET, budgetLine } = await import('../../src/layout/layout')
     expect(LINE_BUDGET).toBe(15)
-    expect(budgetHint('structure', 15)).toBeNull()
-    expect(budgetHint('structure', 16)).toContain('考虑标出核心或拆分')
-    expect(budgetHint('interaction', 30)).toContain('描述是否写得过细')
+    const root = budgetLine({ shown: 9, actors: 2, undrawn: 0 })
+    expect(root.text).toBe('常显关系束 9 / 15（含参与者 2 条）· 可在矩阵查到的未画 0 条')
+    expect(root.warn).toBe(false)
+    expect(budgetLine({ shown: 13, actors: 0, undrawn: 0 }).text).toBe('常显关系束 13 / 15（含参与者）· 可在矩阵查到的未画 0 条')
+    const over = budgetLine({ shown: 16, actors: 1, undrawn: 4 })
+    expect(over.warn).toBe(true)
+    expect(over.text).toBe('常显关系束 16 / 15（含参与者 1 条），超出预算 · 可在矩阵查到的未画 4 条')
+    const folded = budgetLine({ shown: 7, actors: 1, undrawn: 35, folded: ['区块'] })
+    expect(folded.text).toBe('区块带已折叠 · 常显关系束 7 / 15（含参与者 1 条）· 可在矩阵查到的未画 35 条')
+    expect(folded.warn).toBe(true)
   })
 })

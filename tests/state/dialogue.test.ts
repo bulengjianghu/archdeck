@@ -77,7 +77,7 @@ describe('DL-12 对话会话', () => {
     expect(r.run).toMatchObject({ mode: 'ask' })
   })
 
-  it('选中 → 锚点：模块、步骤（带两端）、其余为无', () => {
+  it('主语 → 锚点（第二十七轮审核 F4）：模块、步骤（带两端）、系统、关系、束（两端与层次）、场景、其他对象；没有主语为无', () => {
     expect(anchorOf({ kind: 'module', id: 'm' }, null)).toEqual({ kind: 'module', module: 'm' })
     expect(anchorOf({ kind: 'step', id: 'f1' }, { scenario: 'sc', frame: { id: 'f1', from: 'a', to: 'b', label: 'x' } })).toEqual({
       kind: 'step',
@@ -87,7 +87,15 @@ describe('DL-12 对话会话', () => {
       to: 'b',
       label: 'x',
     })
-    expect(anchorOf({ kind: 'relation', id: 'r' }, null)).toEqual({ kind: 'none' })
+    expect(anchorOf({ kind: 'relation', id: 'r' }, null)).toEqual({ kind: 'relation', relation: 'r' })
+    expect(anchorOf({ kind: 'system' }, null)).toEqual({ kind: 'system' })
+    expect(anchorOf({ kind: 'pair', id: 'a=>b' }, null, null, 'lv')).toEqual({ kind: 'pair', from: 'a', to: 'b', level: 'lv' })
+    expect(anchorOf({ kind: 'scenario', id: 'sc' }, null)).toEqual({ kind: 'scenario', scenario: 'sc' })
+    expect(anchorOf({ kind: 'file', id: 'src/a.ts' }, null)).toEqual({ kind: 'object', ref: 'file:src/a.ts' })
+    // 下钻后无选中：主语是当前父模块，锚点就是那个模块（S4）
+    expect(anchorOf({ kind: 'module', id: 'state.desk.browse' }, null)).toEqual({ kind: 'module', module: 'state.desk.browse' })
+    // 草图里仍由当前张兜底
+    expect(anchorOf({ kind: 'system' }, null, 'root')).toEqual({ kind: 'module', module: 'root', sheet: 'root' })
     expect(anchorOf(null, null)).toEqual({ kind: 'none' })
   })
 })
@@ -136,5 +144,54 @@ describe('DL-51 设计里对话的读回', () => {
     expect(go(busy, { type: 'restore', entries }).transcript).toHaveLength(1)
     const next = go(s, { type: 'send', input: ask('接着问') })
     expect(next.transcript.at(-1)).toMatchObject({ role: 'user', input: { text: '接着问' } })
+  })
+})
+
+describe('DL-102、DL-103 主语芯片与多条对话（第二十七轮，ADR-0092）', () => {
+  const done = (s: DialogueState) => {
+    const r = s.run
+    return r.status === 'running' ? dialogueTransition(s, { type: 'event', event: { turn: r.turn, type: 'done', blocks: [] } }) : s
+  }
+  it('芯片 ✕：下一句不带主语（锚点按「无」发，重讲退回问）；发出即复原；主语换了也复原', () => {
+    const off = go(at(), { type: 'setUnanchored', on: true })
+    expect(off.unanchored).toBe(true)
+    const sent = go(off, { type: 'send', input: ask('整体呢？') })
+    expect(sent.transcript[0].anchor).toEqual({ kind: 'none' })
+    expect(sent.unanchored).toBeUndefined()
+    expect(go(off, { type: 'setAnchor', anchor: N }).unanchored).toBeUndefined()
+    expect(go(off, { type: 'setUnanchored', on: false })).toEqual(at())
+    const re = go(at({ mode: 'renarrate' }), { type: 'setUnanchored', on: true }, { type: 'send', input: { text: '重讲', mode: 'renarrate', images: [] } })
+    expect(re.run).toMatchObject({ mode: 'ask' })
+  })
+  it('草图里锚点由当前张兜底，✕ 不起作用', () => {
+    const s = go(
+      at({ perspective: 'sketch', mode: 'edit' }),
+      { type: 'setUnanchored', on: true },
+      { type: 'send', input: { text: '改', mode: 'edit', images: [] } },
+    )
+    expect(s.transcript[0].anchor).toEqual(M)
+  })
+  it('换主语不清空：对话是一条连续的线，转录各条记着当时的锚点', () => {
+    const s = go(done(go(at(), { type: 'send', input: ask('一') })), { type: 'setAnchor', anchor: N })
+    expect(s.transcript).toHaveLength(2)
+    expect(s.anchor).toEqual(N)
+  })
+  it('新对话：当前的收进 threads（标题取第一问），转录清空；空对话、AI 回合中不收', () => {
+    const one = done(go(at(), { type: 'send', input: ask('DeskState 和状态规则是什么关系？\n第二行') }))
+    const fresh = go(one, { type: 'newThread' })
+    expect(fresh.transcript).toEqual([])
+    expect(fresh.threads).toEqual([{ id: expect.any(String), title: 'DeskState 和状态规则是什么关系？', transcript: one.transcript }])
+    expect(go(fresh, { type: 'newThread' })).toBe(fresh)
+    const busy = go(at(), { type: 'send', input: ask('一') })
+    expect(go(busy, { type: 'newThread' })).toBe(busy)
+  })
+  it('找回：与当前对换（当前非空时收进去）；轮次编号不回退（seq 单调）', () => {
+    const one = done(go(at(), { type: 'send', input: ask('一') }))
+    const two = done(go(go(one, { type: 'newThread' }), { type: 'send', input: ask('二') }))
+    const back = go(two, { type: 'switchThread', id: two.threads![0].id })
+    expect(back.transcript).toEqual(one.transcript)
+    expect(back.threads!.map(t => t.title)).toEqual(['二'])
+    expect(back.seq).toBeGreaterThan(two.seq)
+    expect(go(back, { type: 'switchThread', id: 'nope' })).toBe(back)
   })
 })

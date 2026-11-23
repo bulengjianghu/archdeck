@@ -67,7 +67,7 @@ governanceReport(index, own, tree, deps, baseline)      模型层：纯函数
 | `undescribedDeps(index, moduleDeps, implementers)` | 未解释的交互：有调用类的交互使用（文件依赖的 `invokes`，种类含 `call` 或没记种类）、且没有交互关系（四类，迁移期含未分类）覆盖的模块依赖（端点相同或互为祖先后代、方向一致，`notifies`、`streams` 不论方向）；只引类型（含枚举）的、纯值读取（只有 `uses` 没有 `invokes`）的、只有继承或只有组装使用的（子类 / 组装事实承载）、依赖方是被依赖方子树内某端口的实现者的（K5c）不算；info | K7 |
 | `unclassifiedRelations(index)` · `isCoreBetween(index, r)` · `coresOf(index, id)` | 描述查询：未分类关系与其中「核心之间」的——两端各自是核心或在核心子树内、且不在同一核心子树内（T0 裁决 12）；`lint:model` 摘要、治理面板与返工清单共用 | M17 |
 | `portEntry(index, report, portId)` · `portPanel(index, report, moduleId)` · `portIssues(index, report)`（`ports.ts`） | 端口面板：一个接口的定义模块（`portOwner`）· 实现者（给了报告时取 `implementers`，带证据档并含「仅代码事实」的；否则为描述的 `implementedBy`）· 使用者（经端口 `via: port:<P>`，或直接以它为 `interface`、发起方在定义模块子树外的交互关系，带证实状态），`isPort` 为「被经端口引用或有实现者」（T0 裁决 4）；`portPanel` 为模块声明的每个接口（`moduleInterfaces`，G12）各一份；端口孤立：算端口而没有任何实现者 → warning `port.no-implementer`，有实现者没有使用者 → info `port.no-user`，定义模块或全部实现者是目标态的不报，没有代码事实时只按描述 | K11、U14 |
-| `judge(index, rules, entryOf, dep)` | 一条（依赖方模块，被依赖方模块，经由文件及其归属）对全部规则的判定：层规则、白名单、访问面，返回命中的 `{ kind, at, reason }` 与是否有规则约束；`allow` 匹配的标为已豁免 | U2–U5 |
+| `judge(index, rules, entryOf, dep)` | 一条（依赖方模块，被依赖方模块，经由文件及其归属）对全部规则的判定：层规则、次序规则（U20，`orderJudgement`：最近公共祖先下两端所在子模块命中某条规则的禁止对，ADR-0090）、白名单、访问面，返回命中的 `{ kind, at, reason }` 与是否有规则约束；`allow` 匹配的标为已豁免 | U2–U5 |
 | `evaluateRules(index, own, moduleDeps, entryOf)` | 对每条模块依赖的每条文件证据 `judge`，按 `<种类>:<规则所在>:<A>-><B>` 合并为 `Violation` | U6 |
 | `stronglyConnected(edges)` · `valueDeps(moduleDeps)` · `moduleCycles` · `fileCycles` | Tarjan 强连通分量，返回规模 ≥ 2 的分量，成员按名称排序；环只按值依赖：`valueDeps` 只留含 `value` 文件依赖的模块依赖（证据也只留 `value`），文件环只取 `value` 文件依赖——模块环、文件环、本层环（Y4、Y5）与写前判定的环影响（Q2）同一口径 | Y1 |
 | `cyclicity(cycles)` | 未容忍的环的 Σ 规模² | Y2、Y3 |
@@ -75,7 +75,9 @@ governanceReport(index, own, tree, deps, baseline)      模型层：纯函数
 | `levelFacts(index, view, report)` | 当前层次：视图边的证实标记与违规；未解释的交互与违规投影成的叠加线；本层的环编号；每个本层环的构成（环内节点按视图顺序，环内每条本层依赖带同方向视图边与投影来的模块依赖，均只取值依赖 `valueDeps`）——与环编号同一次投影得出，不另取事实 | K9、Y4、Y5 |
 | `depsBetween(index, view, report, from, to)` | 叠加线选中时的内容：投影到这对节点的模块依赖、违规与文件证据 | K10 |
 | `levelAssembly(index, view, report)` | 组装叠加：组装事实按 `mapEndpoint` 投影到本层（同 K9 的叠加线：分层总览落到带、普通层次落到子模块、折叠的落在「+N」、外部的落在边界节点），两端为本层不同节点的成为叠加线、同一对节点合并（单击落到这对节点的代码依赖，`depsBetween` 同一投影）；组装根聚合到本层最深的可见节点（T1 裁决 9） | O12 |
-| `rulesFor(index, moduleId)` | 对一个模块生效的规则：所在各级层的 `mayDependOn`、祖先链上的白名单与访问面 | Q1 |
+| `rulesFor(index, moduleId)` | 对一个模块生效的规则：所在各级层的 `mayDependOn`、路径上各级的次序规则（`orders`，第二十七轮）、祖先链上的白名单与访问面 | Q1、U20 |
+| `orderStatus(report, rule)` · `invariantStatus(index, report, inv)` · `uncheckedInvariants(index, root)`（`orders.ts`） | 「守住什么」的检查状态：次序规则、层规则与写了 `rule` 的不变式给 ok / violated，没有代码事实或没写 `rule` 的为 unchecked；子树里没检查的不变式条数（裁决 34、35） | ST-14 |
+| `claimDeps(index, view)` · `levelPositions(index, view, report)`（`position.ts`） | 未分层的层次里节点的上下位置：有代码事实取本层值依赖，没有时由声明的交互按机制推出（跨进程不推）；环同行、「+N」取成员最上一行；只定位置、不进判定（ADR-0090 §4） | L28 修订 |
 | `describeModule(index, own, report, entryOf, id)` · `locate(…, file)` | agent 用的模块 / 文件说明：路径与各级职责、生效的规则、接口签名、入口、出入关系与违规 | Q1 |
 | `checkDependency(index, own, report, entryOf, from, targets)` | 写前判定：对每个目标 `judge`，取最严；环影响为在值依赖的模块图（`valueDeps`）上加边后重算包含两端的强连通分量；附覆盖关系与目标模块语义 | Q2 |
 | `stepEvidence(frame, index, own, deps, entryOf)` · `scenarioEvidence(plan, …)` | 步骤的候选调用点与证据等级（按名字匹配 / 按模块依赖 / 无证据 / 不判定）、场景各等级计数；算法见[场景投影与回放 §10](./scenario.md#10-步骤的代码证据) | S16 |
@@ -83,7 +85,9 @@ governanceReport(index, own, tree, deps, baseline)      模型层：纯函数
 | `classifyRelation(index, report, relation, code?)` · `classifyRelations(…)`（`classify.ts`） | 查询 / 委托的分类建议（ADR-0029 §5「分类是主张」）：按第一问「被调方拥有后果吗」打分，证据为代码事实（交互种类、调用点的结果是否被使用、被调函数签名的返回形态、目标文件的状态持有，`code` 由接入层 `readClassifyCode` 提取）、描述（目标是共用件、目标会发出通知、接口签名、目标模块名）与名字（被调函数名、成员名、说明里的动词）；输出建议类型、置信度（高 / 中 / 低）、依据，只有继承或只有组装的标 `factOnly`；平分或没有证据时按委托、低置信度。`interactionDescription` 把说明改为交互口吻（查询「A 向 B 取：…」，委托「A 交给 B：…」） | M17 |
 
 
-**结构视图的架构查询**（`governance/structure.ts`，ADR-0031）：只读代码事实与规则，不读关系来定边——`levelDeps`（模块依赖投影到本层：束 `Bundle` 与元素级边 `ElementEdge`——形态与档、交互覆盖数、规则判定，K14、K17、U15）、`impactOf`（影响面闭包，按距离、在环标出、可只看值依赖，K15）、`structureMetrics`（Ca / Ce / I，按系统内不同模块数，K16）、稳定依赖方向提示（U17）、没有代码事实时由 `mayDependOn` 投影的允许依赖图（U16）；另有分层总览核心模块的跨层依赖 `chipDeps`（O13，同样一对节点一条束）、交互图互查 `isolatedInteractions`（K17）、视角切换的边映射 `hasStructureEdge` / `interactionEdgeBetween`（V12）；健康度另列入度最高的共用件（`topSharedFanIn`，Q15）。第八轮（ADR-0031 修订，已实现）：形态逐元素判定（`formOf`，在 `surface.ts`，K14a），元素级边 `ElementEdge`（依赖方模块 → 被依赖方的表面元素：`form`、`tier`、`files`、`element`，越过入口时 `element` 为空并带越过标记）与束 `Bundle`（一对节点同方向一条：最强形态与形态集合、最强档、文件依赖条数、元素数、越过入口数、束内元素级边——线宽按其条数）；第七轮的按种类结构边（`StructureEdge`、`fileKinds`、`structureEdgeFiles`、`typeOnly` 计数）已删除；覆盖数、规则判定、逆稳定按束（K17、U15a、U17a），面板的「文件依赖」按元素分组（L21⑥）；过滤、聚焦、跨界折叠与表面展开作为 `desk.facts` 的派生（`structureDisplay`、`expansion`）交给呈现层（L20a、L21a）。结构视图的数据类型（`Bundle`、`ElementEdge`、`ImpactEntry`、`ModuleMetrics` 等）在 `governance/types.ts`，属「类型与 Schema」：呈现层只依赖类型，计算结果经 DeskState 的 `facts` 取用（U10）。
+**结构视图的架构查询**（`governance/structure.ts`，ADR-0031）：只读代码事实与规则，不读关系来定边——`levelDeps`（模块依赖投影到本层：束 `Bundle` 与元素级边 `ElementEdge`——形态与档、交互覆盖数、规则判定，K14、K17、U15）、`impactOf`（影响面闭包，按距离、在环标出、可只看值依赖，K15）、`structureMetrics`（Ca / Ce / I，按系统内不同模块数，K16）、稳定依赖方向提示（U17）、没有代码事实时由 `mayDependOn` 投影的允许依赖图（U16）；另有分层总览核心模块的跨层依赖 `chipDeps`（O13，同样一对节点一条束）、交互图互查 `isolatedInteractions`（K17）、三态切换的边映射 `hasStructureEdge` / `interactionEdgeBetween`（V12）；健康度另列入度最高的共用件（`topSharedFanIn`，Q15）。第八轮（ADR-0031 修订，已实现）：形态逐元素判定（`formOf`，在 `surface.ts`，K14a），元素级边 `ElementEdge`（依赖方模块 → 被依赖方的表面元素：`form`、`tier`、`files`、`element`，越过入口时 `element` 为空并带越过标记）与束 `Bundle`（一对节点同方向一条：最强形态与形态集合、最强档、文件依赖条数、元素数、越过入口数、束内元素级边——线宽按其条数）；第七轮的按种类结构边（`StructureEdge`、`fileKinds`、`structureEdgeFiles`、`typeOnly` 计数）已删除；覆盖数、规则判定、逆稳定按束（K17、U15a、U17a），面板的「文件依赖」按元素分组（L21⑥）；过滤、聚焦、跨界折叠与表面展开作为 `desk.facts` 的派生（`structureDisplay`、`expansion`）交给呈现层（L20a、L21a）。结构视图的数据类型（`Bundle`、`ElementEdge`、`ImpactEntry`、`ModuleMetrics` 等）在 `governance/types.ts`，属「类型与 Schema」：呈现层只依赖类型，计算结果经 DeskState 的 `facts` 取用（U10）。
+
+**一层的对照结果与端口次序**（第二十六轮，[ADR-0082](../adr/0082-port-order-and-level-contrast.md)）：`levelContrast(index, view, report, carriers, baseline)`（`governance/contrast.ts`）一处给出本层交互的判定（含不判定的原因）、依赖的未解释 / 违规（按条，新旧可混）/ 承载链命中 / 覆盖关系、计数与「处」（视图节点对，新的在前、已登记的在后，各处 `counts` 相加 = 页头）与「内 N」——画布线、页头、矩阵、核对四处只读它（K26、K28、K29）；归属冲突造成的无承载在判定层改为不判定（`carrierOf` / `carriersOf`，命令行、MCP、`lint:model` 同口径，K27）。承载链段内的候选元素按被接方的端口次序取（`carrierOf` 的可选参数 `CarrierPorts`，由 DeskState 用 `portOrder` 传入，治理不反向依赖端口次序）。报告另给 `nested`（祖先与后代之间的依赖键，K4 本不提升），供事实态「到上级 · N 条」入口用。端口次序 `portOrder(index, moduleId, surface, own?)`（`src/model/ports/order.ts`，K25）：组序 = 子层带序再按声明顺序、本体最后，组内按种类再按名字，只由描述决定，输入输出与承载链共用。
 
 **模块表面**（`governance/surface.ts`，ADR-0032，第八轮已实现）：只读代码事实（文件依赖的导入名、入口、导出）与描述的接口——`surfaceOf`（模块的表面元素：入口导出 ∪ 声明的接口，按 `matchExports` 的三态与端口 / 操作 / 类型 / 数据四类，K18）、`elementSlots`（文件依赖按导入名接到元素，不按名称穿透的接到模块本体，K18）、`bypassesOf`（经由文件不是入口的越过入口清单，K18、U18）、`surfaceMetrics`（W / B / 元素扇入，并入 `structureMetrics`，K19）、`surfaceIssues`（U18 越过入口——已命中 U4 访问面违规的文件依赖不再报；U19 热表面未声明——阈值常量 `HOT_SURFACE_MODULES = 3`，共用件豁免）；U18 / U19 进返工清单「表面」类（info），不进门禁。agent 接口加 `surface`（Q16）。设计版本没有代码事实时只给声明的接口（K8）。
 
@@ -129,7 +133,7 @@ interface LevelCycle { id: number; nodes: { id: string; module: string }[]; edge
 
 ### 4.2 返工清单（模型层，`src/model/rework/`）
 
-工具擅长发现问题，返工清单让问题带着「在哪、为什么、怎么改」离开工具：页面问题页签、命令行与 MCP 用同一份结果。
+工具擅长发现问题，返工清单让问题带着「在哪、为什么、怎么改」离开工具：页面侧栏待办页、命令行与 MCP 用同一份结果。
 
 | 函数 | 做什么 | 规则 |
 |---|---|---|
@@ -191,10 +195,10 @@ interface ReworkList { items: ReworkItem[]; counts: Record<Severity, number>; by
 
 | 函数 | 做什么 | 规则 |
 |---|---|---|
-| `applyEdit(sketch, op, ctx)`（`edit/apply.ts`） | 单张草图的纯函数编辑：输入草图定义、一个编辑操作 `EditOp`（层；模块；移动与改 ID；关系与接口；元信息；ADR-0025 起加挂载点原则 `setAbstraction`、位置 `moveNode` / `relabel` / `autoArrange`、引用 `addReference`；DL-44 指定层 `setStratum`）与上下文（持久草图、范围外可引用的模块 `known`），输出新草图与影响 `{ created, renamed, removed }`，或拒绝原因；按操作族分 `locate` · `layers` · `modules` · `move` · `relations` · `layout` · `seed` | X7b–X7e、X15、X19、DL-44 |
-| `applyDesignEdit(sketches, op, ctx)`（`edit/design.ts`） | 设计级编辑：输入输出为一个设计的全部草图（按挂载点）；`DesignEditOp` 为单张操作（`edit`）或跨草图的**合并 / 拆分 / 降级 / 升级 / 移入 / 改 ID / 删除**；ID 变了一律前缀级联（子草图改挂载点与模块 ID，被改写的记 `from`，关系两端、接口 `owner`、`closed`、`layout` 的键随之改写），`from` 沿血缘求闭包；影响另列涉及的草图、改挂载点的草图、删掉与新出现的草图 | X7b、X7d、X7e、X7j、X7k、X11、X12 |
+| `applyEdit(sketch, op, ctx)`（`edit/apply.ts`） | 单张草图的纯函数编辑：输入草图定义、一个编辑操作 `EditOp`（层；模块；移动与改 ID；关系与接口；元信息；ADR-0025 起加挂载点原则 `setAbstraction`、引用 `addReference`；DL-44 指定层 `setStratum`，第二十六轮换带按基线次序插回 X58；位置类 `moveNode` / `relabel` / `autoArrange` / `setStratumGap` 第二十六轮删除，AI 出了按「不许」拒绝）与上下文（持久草图、范围外可引用的模块 `known`），输出新草图与影响 `{ created, renamed, removed }`，或拒绝原因；按操作族分 `locate` · `layers` · `modules` · `move` · `relations` · `layout` · `seed` | X7b–X7e、X15、X19、DL-44 |
+| `applyDesignEdit(sketches, op, ctx)`（`edit/design.ts`） | 设计级编辑：输入输出为一个设计的全部草图（按挂载点）；`DesignEditOp` 为单张操作（`edit`）或跨草图的**合并 / 拆分 / 降级 / 升级 / 移入 / 搬移（`move`，X27）/ 改 ID / 删除**；操作写到会话里没有的那一张时按 X18 推出再应用（X26）；移动不改写关系端点，不再合本层的关系搬到该在的那一张（X7d，ADR-0066）；ID 变了一律前缀级联（子草图改挂载点与模块 ID，被改写的记 `from`，关系两端、接口 `owner`、`closed` 随之改写），`from` 沿血缘求闭包；影响另列涉及的草图、改挂载点的草图、删掉与新出现的草图 | X7b、X7d、X7e、X7j、X7k、X11、X12、X26、X27 |
 | `seedFromBaseline(mount, baseline, { id })` · `deriveChildSketch(mount, baseline, sketches, { id })`（`edit/seed.ts`） | 底稿从基线复制挂载点的一层（结构字段与显式写在本层的关系，不带文字；根挂载 `supersedes` 骨架）；下一层草图不存在时由「基线子树 + 血缘」推出 | X18 |
-| `gridLayout` · `referenceNodes` · `layoutForSave`（`edit/layout.ts`） | 网格布局（重新排列，按中心区可用区域）；引用节点由关系派生；保存前去掉引用节点的位置、丢掉没有关系的引用 | X15、X19、X22 |
+| `referenceNodes` · `addReference` · `layoutForSave`（`edit/layout.ts`） | 引用节点由关系派生（引用在会话里以 `layout.modules` 的键占位）；保存前整节去掉 `layout`、列出没有关系而丢掉的引用（第二十六轮起草图不存坐标，X53；网格布局 `gridLayout` 与合并、拆分时带位置的逻辑随之删除） | X19、X53 |
 | `idImpact(sketch, id, newParent, current?)` | 移动前的影响：草图内改写的 ID 与引用条数、当前版本里仍引用旧 ID 的实体条数 | X7d |
 | `validateSketch(sketch, { persistent, file, index?, design? })`（`validate.ts`） | 两级：`errors`（schema、ID、不在挂载点下、挂载点是层、文件名与 `mount` 不一致、引用不存在、缺名称、关系不在本层，拦保存）与 `warnings`（根草图层依赖成环、同挂载点矛盾、待重连，拦交给 AI 与定稿）；`hints`（超七、没写职责）不进两级；另给 `pending`（待重连的关系） | X7f、X9、X13、X14、X16 |
 | `compareSketch(sketch, target, { mode, lineage? })` · `compareDesign(sketches, target, mode)` · `changeSummary`（`check.ts`） | 两个对比共用：按挂载点取对象版本的同一范围（`mountScope`，`scope.ts`），按血缘（`lineage.ts`：`sketchLineage`、`prefixMap`、`lineageKind`）读作新增 / 修改 / 合并 / 拆分 / 改 ID / 移动 / 删除；`baseline` 比结构与写了的文字，`current` 只比结构；全设计 = 各张并集，血缘按全设计算；摘要措辞「合并 A、B 为 N」 | X11、X12、X17 |
@@ -266,12 +270,12 @@ sequenceDiagram
 
 ## 7. 页面
 
-**结构视角的派生**（ADR-0031）：DeskState 的 `facts` 分组在结构视角下另派生本层的结构视图 `structure`（有代码事实时为 `levelDeps`，否则为允许依赖图）、全系统指标 `metrics` / `valueMetrics` 与模块明细 `metricsOf`、模块的影响面 `impactOf`（传入闭包按 `cuttableDep` 标可能波及，K15d）以及面板用的 `edgeFiles`、`againstOf`、`isolatedOf`，与 `levelFacts` 同源；`levelFacts` 在交互视角「代码事实」开启时与结构视角下给出（结构视角只用其中的本层环，Y4、Y5）。
+**事实与对照的派生**（ADR-0031；第二十六轮三态）：DeskState 的 `facts` 分组在事实、对照态下另派生本层的结构视图 `structure`（有代码事实时为 `levelDeps`，否则为允许依赖图）、全系统指标 `metrics` / `valueMetrics` 与模块明细 `metricsOf`、模块的影响面 `impactOf`（传入闭包按 `cuttableDep` 标可能波及，K15d）以及面板用的 `edgeFiles`、`againstOf`、`isolatedOf`，与 `levelFacts` 同源；`levelFacts` 在对照、事实态下给出（代码事实开关第二十六轮撤掉，K9 修订）；一层的对照结果 `facts.contrast` 由 `levelContrast` 算出、四处同读。
 
 - `source/<项目>/facts.json`：`{ deps, baseline, ledger }`（拦截记录取最近 2000 行）；源码清单读取失败时 404，事实状态为 `error` 并带原因（K8、G1）。
-- DeskState 的 `facts` 分组：源码清单就绪后取事实；`report = governanceReport(…)`；`level = levelFacts(…)`（只在交互视角、「代码事实」开启时用于画布，开关缺省开启；违规只取基线外的，K9）；`selectedCycle`：选中的模块（本层节点或边界节点）所在的本层环（Y5）；返工清单（`desk.rework`，与描述、归属一起汇总）进问题页签（U9、W-6）。「刷新源码」同时重新取事实。
+- DeskState 的 `facts` 分组：源码清单就绪后取事实；`report = governanceReport(…)`；`level = levelFacts(…)`（只在交互视角、「代码事实」开启时用于画布，开关缺省开启；违规只取基线外的，K9）；`selectedCycle`：选中的模块（本层节点或边界节点）所在的本层环（Y5）；返工清单（`desk.rework`，与描述、归属一起汇总）进待办页（U9、W-6）。「刷新源码」同时重新取事实。
 - 画布：`canvasScene` 多两个输入——视图边的证实与违规标记、叠加线（坐标由 `linkRoute` 算，不参与布局）；节点数据多 `cycle` 编号（K9、Y4）。
 - 选中 `{ kind: 'dep', id: '<A>-><B>' }`：URL `sel=d:`，面板 `DepPanel`（K10）；运行视角下按选中关系的方式突出两端泳道。
 - 本层环可解释（Y5）：模块面板「架构治理」一节列出 `selectedCycle`，单击一条本层依赖即 `select`——有 `edgeId` 时选中视图边（`sel=e:`），否则选中代码依赖（`sel=d:`），画布按已有的选中规则高亮视图边或叠加线。
 - 人确认层（Z）：DeskState 的 `review` 分组——`states`（每个模块的状态与差异，`reviewStates`）、`counts`（Z5）、`scope`（Z4）、`canReview`（只对当前版本）；写入意图 `review.confirm(ids, note?)` 经 `ModelWriter.reviewed` 发 `POST write/<项目>/reviewed`，结果由文件变化推送回来（N5）。模块面板（`ReviewSection.vue`）：标题旁状态标记、需复核时「自上次确认以来的改动」、底部「确认 / 复核并确认」与「也确认子模块」；模块树需复核标记与「只看需复核」；根层健康度与项目卡片「核心模块已确认 a / b · 需复核 c」；返工清单「需复核」项。
-- 意图（X3、X4）：DeskState 的 `intent` 组——活动草图、每张的 `sketchCheck`、归档判定；系统面板「意图」一节（`IntentSection.vue`）列每张活动草图的偏差计数与「查看偏差」（切到问题页签）；设计面板的「草图核验」（偏差清单、提醒级偏差的「认可偏差（写理由）」→ `desk.write.accept`、一致时的「归档」/「晋升」→ `desk.write.archive`）；草图版本的设计信息条「交给 AI」。
+- 意图（X3、X4）：DeskState 的 `intent` 组——活动草图、每张的 `sketchCheck`、归档判定；系统面板「意图」一节（`IntentSection.vue`）列每张活动草图的偏差计数与「查看偏差」（切到待办页）；设计面板的「草图核验」（偏差清单、提醒级偏差的「认可偏差（写理由）」→ `desk.write.accept`、一致时的「归档」/「晋升」→ `desk.write.archive`）；草图版本的设计信息条「交给 AI」。

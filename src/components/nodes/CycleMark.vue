@@ -20,7 +20,7 @@ const pick = () => {
     class="cycle-mark nodrag"
     :class="{ 'on-band': band, selected: data.cycleSelected }"
     data-testid="cycle-mark"
-    :title="`本层的环 ${data.cycle}：与同编号的节点互相依赖${data.cycleHidden ? `；环内 ${data.cycleHidden} 条依赖静息态收起` : ''}（单击选中环组，画出环内的依赖）`"
+    :title="`本层的环 ${data.cycle}：与同编号的节点互相依赖（单击选中环组，画出环内的依赖；环内条数在面板「环」与矩阵）`"
     @click.stop="pick"
     @dblclick.stop
   >

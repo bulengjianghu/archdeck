@@ -3,7 +3,7 @@
  */
 import { moduleName } from '../names'
 import { matchRef, normalizeRef, type SourceOwnership } from '../source'
-import type { ModelIndex, ModuleRuleDef, RuleKind, RulesDef, StratumEntity } from '../types'
+import type { ModelIndex, ModuleRuleDef, OrderRuleEntity, RuleKind, RulesDef, StratumEntity } from '../types'
 import { within } from './facts'
 import { mayDependOnOf, stratumKey, stratumNames } from '../names'
 import type { EntryOf, FileDep, ModuleDep, RuleHit, Violation } from './types'
@@ -50,6 +50,35 @@ export function layerJudgement(index: ModelIndex, a: string, b: string): { from:
   return { from: sa, to: sb, allowed: sa === sb || may.includes(sb.id) }
 }
 
+/** 最近公共祖先 P 下两端所在的子模块（一方是另一方的祖先时为 null） */
+export function siblingsUnderLca(index: ModelIndex, a: string, b: string): { parent: string; x: string; y: string } | null {
+  const pa = index.pathOf.get(a) ?? []
+  const pb = index.pathOf.get(b) ?? []
+  let i = 0
+  while (i < pa.length && i < pb.length && pa[i] === pb[i]) i++
+  if (i === 0 || i >= pa.length || i >= pb.length) return null
+  return { parent: pa[i - 1], x: pa[i], y: pb[i] }
+}
+
+/**
+ * U20（ADR-0090）：依赖 a → b 的次序判定——取最近公共祖先 P 下两端所在的子模块 x、y；P 的每条次序规则里，x ∈ lower 且 y ∈ upper 即命中。
+ * 受 rules.layers 同一开关约束（复用 U2），开关在调用方（judge）。
+ */
+export function orderJudgement(index: ModelIndex, a: string, b: string): { rule: OrderRuleEntity; from: string; to: string }[] {
+  const at = siblingsUnderLca(index, a, b)
+  if (!at) return []
+  const out: { rule: OrderRuleEntity; from: string; to: string }[] = []
+  for (const rule of index.orders.get(at.parent) ?? [])
+    if (rule.forbid.some(f => f.lower.includes(at.x) && f.upper.includes(at.y))) out.push({ rule, from: at.x, to: at.y })
+  return out
+}
+
+/** U20：一条依赖 a → b 受不受某父模块的次序规则约束（两端在 P 的两个不同子模块里、P 写了次序规则） */
+const orderConstrains = (index: ModelIndex, a: string, b: string) => {
+  const at = siblingsUnderLca(index, a, b)
+  return !!at && !!index.orders.get(at.parent)?.length
+}
+
 /** U4：经由文件是否在访问面内；`entry` 为模块入口 */
 export function exposesMatch(patterns: readonly string[], file: string, entry: string | null): boolean {
   return patterns.some(p => (p === 'entry' ? entry === file : matchRef(normalizeRef(p), file)))
@@ -76,6 +105,12 @@ export function judge(index: ModelIndex, entryOf: EntryOf, dep: DepProbe): Judge
     constrained = true
     const { from: x, to: y } = layer
     if (!layer.allowed) hit('layer', stratumKey(index, x), dep.to, `「${x.name}」不可依赖「${y.name}」（可依赖：${namesOrNone(stratumNames(index, x.parent, mayDependOnOf(x) ?? []))}）`)
+  }
+  // U20：次序规则（ADR-0090），与 U2 同一开关
+  if (rules.layers !== false) {
+    if (orderConstrains(index, dep.from, dep.to)) constrained = true
+    for (const { rule, from: x, to: y } of orderJudgement(index, dep.from, dep.to))
+      hit('order', `${rule.parent}/${rule.id}`, dep.to, `「${rule.text}」：「${moduleName(index, x)}」不可依赖「${moduleName(index, y)}」`)
   }
 
   for (const m of rules.modules ?? []) {
@@ -144,6 +179,8 @@ export interface ModuleRules {
   deps: { module: string; mayDependOn: string[]; reason?: string }[]
   /** 祖先链（含自身）上的访问面：外部访问它时须经由的文件（U4） */
   exposes: { module: string; exposes: string[]; entry: string | null; reason?: string }[]
+  /** U20：路径上每一级、约束到该级子模块的次序规则（规则所在 `<父模块>/<规则 ID>`；不可依赖 = 这一级它不得依赖的兄弟） */
+  orders: { rule: string; text: string; module: string; mustNotDependOn: string[] }[]
 }
 
 export function rulesFor(index: ModelIndex, moduleId: string, entryOf: EntryOf): ModuleRules {
@@ -159,7 +196,17 @@ export function rulesFor(index: ModelIndex, moduleId: string, entryOf: EntryOf):
           return s && may ? [{ layer: stratumKey(index, s), mayDependOn: may.map(x => stratumKey(index, { parent: s.parent, id: x })) }] : []
         })
   const mine = (rules.modules ?? []).filter(r => path.includes(r.module))
+  const orders =
+    rules.layers === false
+      ? []
+      : path.slice(1).flatMap((id, i) =>
+          (index.orders.get(path[i]) ?? []).flatMap(r => {
+            const upper = [...new Set(r.forbid.filter(f => f.lower.includes(id)).flatMap(f => f.upper))]
+            return upper.length ? [{ rule: `${r.parent}/${r.id}`, text: r.text, module: id, mustNotDependOn: upper }] : []
+          }),
+        )
   return {
+    orders,
     layers,
     deps: mine.filter(r => r.mayDependOn).map(r => ({ module: r.module, mayDependOn: r.mayDependOn!, ...(r.reason ? { reason: r.reason } : {}) })),
     exposes: mine

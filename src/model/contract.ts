@@ -58,7 +58,7 @@ export const purposeOf = (r: Pick<RelationDef, 'purpose' | 'description'>): Cont
 /** M28：不变式归一为 { text, adr? }，去掉空条 */
 export const invariantsOf = (m: Pick<ModuleDef, 'invariants'>): InvariantDef[] =>
   (m.invariants ?? [])
-    .map(x => (typeof x === 'string' ? { text: x.trim() } : { text: x.text.trim(), ...(x.adr !== undefined ? { adr: x.adr } : {}) }))
+    .map(x => (typeof x === 'string' ? { text: x.trim() } : { text: x.text.trim(), ...(x.adr !== undefined ? { adr: x.adr } : {}), ...(x.rule ? { rule: x.rule.trim() } : {}) }))
     .filter(x => x.text)
 
 /** M33（ADR-0060，round19 V3）：否定边界的条数上限 */

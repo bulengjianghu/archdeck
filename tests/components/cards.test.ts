@@ -87,15 +87,10 @@ describe('CD-3：身份卡', () => {
       expect(src('components/panel/Panel.vue')).toMatch(/\.panel \.id-card \{[^}]*position: sticky/)
     })
 
-  it('模块的「进入 ⌄」「在此设计」在徽标之下另起一行（.acts），不在名称一行', async () => {
+  it('PC-14（ADR-0093）：模块的「图解 › 讨论 › 进入 ⌄ 在此设计」四个按钮去掉——没有 .acts 行，描述里也没有（「在此设计」在画布右键菜单）', async () => {
     const { wrapper } = await mountPanel('/?sel=m:infra')
-    const card = wrapper.find('.id-card')
-    const acts = card.find('.acts')
-    expect(acts.exists()).toBe(true)
-    expect(acts.text()).toContain('进入 ⌄')
-    const children = card.element.children
-    expect(children[0].tagName).toBe('H2')
-    expect(children[children.length - 1].classList.contains('acts')).toBe(true)
+    expect(wrapper.find('.id-card .acts').exists()).toBe(false)
+    for (const t of ['进入 ⌄', '在此设计', '图解 ›', '讨论 ›']) expect(wrapper.find('.describe').text()).not.toContain(t)
   })
 
   it('抽屉与它的 × 随 LY-16 删除：项目视图里没有选中抽屉（第二十二轮波 2）', () => {
@@ -116,8 +111,8 @@ describe('CD-4：名称胶囊（已作废，ADR-0061）', () => {
 })
 
 describe('CD-5：卡头', () => {
-  it('卡头为「标题 ▾」——记号跟在标题之后，收起为 ▸（理解卡已搬去辅助栏，用核对卡验机制）', async () => {
-    const { wrapper } = await mountPanel('/?sel=m:infra')
+  it('卡头为「标题 ▾」——记号跟在标题之后，收起为 ▸（用关系面板的核对卡验机制；模块与系统的核对是一张卡，不收起，ADR-0093）', async () => {
+    const { wrapper } = await mountPanel('/?level=infra.framework&sel=r:r6')
     const t = wrapper.find('[data-card="check"] .card-toggle')
     expect(t.find('.card-title').exists()).toBe(true)
     const before = t.find('.caret').text()

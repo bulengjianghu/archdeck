@@ -15,9 +15,13 @@ import PanelCard from './PanelCard.vue'
 import CheckCard from './CheckCard.vue'
 import { usePanelJump } from './panelNotices'
 import { depCheckRowsOf } from './checkRows'
+import DepReverse from './DepReverse.vue'
 
 const desk = useDesk()
-const structureView = computed(() => desk.viewpoint.value === 'structure')
+/** 事实态：依赖边（束）；对照态与主张态：代码依赖（V12 映射到主张态时选中已换成交互） */
+const structureView = computed(() => desk.lens.value === 'fact')
+/** L22 修订（ADR-0087）：反查（承载链命中、覆盖关系、未解释结论）——对照、事实态 */
+const depKey = computed(() => (desk.lens.value !== 'claim' && desk.selection.value?.kind === 'dep' ? desk.selection.value.id : null))
 const sel = computed(() => desk.facts.selectedDep.value)
 const name = (id: string) => (desk.index.value ? moduleName(desk.index.value, id) : id)
 const STATUS: Record<string, string> = { new: '新增', known: '已知', open: '违规', allowed: '已豁免' }
@@ -51,6 +55,7 @@ const rows = computed(() => depCheckRowsOf(desk))
       <p class="muted">本层没有这对节点之间的代码依赖（层次已变化，或代码事实已刷新）。</p>
     </Section>
     <template v-else>
+      <DepReverse v-if="depKey" :dep-key="depKey" />
       <PanelCard kind="understand" title="理解" closed-summary :summary="`${sel.detail.deps.length} 组模块依赖`">
         <DepStructure v-if="structureView" data-sec="boundary.deps" :from="sel.from" :to="sel.to" />
         <Section v-if="!structureView" title="模块依赖" :count="sel.detail.deps.length" data-sec="boundary.deps">

@@ -3,11 +3,13 @@
  * 「图解」标签（LY-13、LY-14，ADR-0064）：只放讲解，不放事实（事实在「描述」）。
  * 系统 / 模块有讲解就显示它（ExplainerDoc：↑ ↓ 导航、「基于旧描述」胶囊、沙箱 iframe）；
  * 没有讲解的主语给空态：说清缺什么、怎么补，列出所属模块或两端模块里有图解的链接，以及「到描述看事实 ›」（LY-13c）。
+ * 设计的草图里换成设计的图解（R1，DesignExplainerDoc：设计优先、回落当前版本、生成）。
  */
 import { computed } from 'vue'
 import { useDesk } from '@/state/inject'
 import { moduleName } from '@/model'
 import ExplainerDoc from './ExplainerDoc.vue'
+import DesignExplainerDoc from './DesignExplainerDoc.vue'
 import { explainerLinks } from './explainerLinks'
 
 const desk = useDesk()
@@ -35,7 +37,8 @@ const name = (id: string) => (idx.value ? moduleName(idx.value, id) : id)
 </script>
 
 <template>
-  <ExplainerDoc v-if="own" :key="own" :module="own" />
+  <DesignExplainerDoc v-if="desk.designExplainers.active.value" />
+  <ExplainerDoc v-else-if="own" :key="own" :module="own" />
   <div v-else class="explainer-empty" data-testid="explainer-empty">
     <p class="lead">这个主语没有图解</p>
     <p class="why">{{ links.why }}</p>

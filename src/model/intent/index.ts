@@ -13,30 +13,27 @@ export {
   changeSummary,
   byDesign,
   typesCorrespond,
+  reclassified,
 } from './check'
-export type { FlatSketchModule, SketchCheckOptions, CompareMode, CompareOptions, SketchChange, SketchComparison } from './check'
+export type { FlatSketchModule, SketchCheckOptions, CompareMode, CompareOptions, SketchChange, SketchComparison, RestratumFacet } from './check'
 export { archiveVerdict, gateSeverity, PENDING_TASK_NOTE, sketchModules } from './lifecycle'
 export * from './approval'
 export * from './archive'
 export {
   applyEdit,
   applyDesignEdit,
+  sheetAddress,
+  sheetOf,
+  normalizeSheet,
+  isolateBySheet,
   sketchesUnder,
   sketchText,
   idImpact,
   seedFromBaseline,
   deriveChildSketch,
-  gridLayout,
   referenceNodes,
   referenceRelations,
   foldReference,
-  ROOT_BAND_X0,
-  ROOT_BAND_GAP,
-  ROOT_BAND_COLS,
-  ROOT_BAND_PAD,
-  ROOT_BAND_ROW,
-  GRID_GAP_X,
-  GRID_GAP_Y,
   layoutForSave,
   locate,
   locateAll,
@@ -50,11 +47,15 @@ export {
   isRootSketch,
   ID_PATTERN,
 } from './edit'
-export { strataKey, isRootLayer, strataIn, stratumOfMember, rootOrderOf } from './edit'
-export type { LocatedModule, SeedOptions, GridArea } from './edit'
+export { strataKey, isRootLayer, strataIn, stratumOfMember, rootOrderOf, sketchStrata, stratumBandOf, UNSTRATIFIED } from './edit'
+export type { LocatedModule, SeedOptions, SheetFailure, SheetIsolation } from './edit'
 export { validateSketch, SKETCH_SOFT_LIMIT } from './validate'
 export type { ValidateContext } from './validate'
 export { mountScope, underMount, looksLocal } from './scope'
 export type { MountScope } from './scope'
 export { sketchLineage, lineageSources, isMergeResult, prefixMap, mapId, unmapId, lineageKind, lineagePhrase } from './lineage'
 export type { Lineage, LineageKind } from './lineage'
+export * from './promotion'
+export * from './intentPromotion'
+// X60（线 H，ADR-0089）：画布索引（只给草图画布投影）
+export { canvasIndex, type CanvasIndex } from './canvasIndex'

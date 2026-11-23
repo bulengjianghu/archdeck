@@ -2,10 +2,12 @@
  * DeskState 的编辑分组（desk.edit，X7、X20，ADR-0024、ADR-0025）：按设计的编辑会话（一个值）、派生、操作与草图写回同步。
  * 只在草图版本（设计的草图、持久草图）上有会话：打开草图即进入草图画布；此时 DeskState 的 index 为设计的索引（各张草图连同 system.yaml 与持久草图）。
  */
-import { computed, shallowRef, watch, type ShallowRef } from 'vue'
-import { layoutView } from '@/layout/layout'
+import { computed, shallowRef, type ShallowRef } from 'vue'
 import {
+  baselineDrift,
   editLock,
+  keptIds,
+  recordMismatches,
   isRootLayer,
   isIntentVersion,
   isSketchRevision,
@@ -13,7 +15,6 @@ import {
   kebab,
   locate,
   locateAll,
-  projectLevel,
   referenceNodes,
   referenceRelations,
   ROOT_MOUNT,
@@ -24,24 +25,27 @@ import {
   type ChangeKind,
   type CompareMode,
   type DesignInfo,
+  type LandingFacts,
+  type TaskBrief,
+  type DesignNotes,
   type ModelIndex,
   type RawFile,
-  type SketchPoint,
   type SketchTarget,
   type VersionRef,
 } from '@/model'
 import type { Selection, ViewAction } from '../transition'
 import type { ModelWriter } from './ports'
-import type { EditSession } from './edit/session'
 import { createDerive } from './edit/derive'
 import { createSaveSync } from './edit/save'
-import { AI_BUSY, createCommands, type PayloadSketch } from './edit/commands'
-import { createApproval } from './edit/approval'
-import { createChanges } from './edit/changes'
+import { AI_BUSY, createCommands, holdSession, type PayloadSketch } from './edit/commands/commands'
+import { createApproval } from './edit/commands/approval'
+import { createEarly } from './edit/commands/early'
+import { createChanges } from './edit/commands/changes'
+import { acceptGate, checklist, unassignedOf, type Checklist, type HandoffEntry } from './edit/checklist'
 
-export type { EditSession } from './edit/session'
+export type { EditSession } from '../transition'
 export type { SaveOutcome } from './edit/save'
-export type { EditOutcome } from './edit/commands'
+export type { EditOutcome } from './edit/commands/commands'
 
 export interface EditInputs {
   version?: VersionRef
@@ -56,6 +60,10 @@ export interface EditInputs {
   handoffCurrent?: () => ModelIndex | null
   /** 设计的基线（载荷没有给出时为当前版本） */
   baseline: () => ModelIndex | null
+  /** DL-85：当前版本的关系证实状态（任务单 code 组的代码证据，与命令行同口径）；代码事实不可得时为 null */
+  codeFacts?: () => LandingFacts | null
+  /** DL-89：任务单实施约定的素材（设计记录与设计里的图解目标） */
+  brief?: () => TaskBrief | undefined
   /** 05 裁决 3：载荷给出了基线（base.commit 那一版）；没有时相对基线退化为相对当前版本 */
   hasBase?: () => boolean
   prompt: () => string
@@ -72,7 +80,19 @@ export interface EditInputs {
   aiBusy?: () => boolean
   /** DL-34、DL-33：设计的元信息（状态、认可记录、认可的偏差）；持久草图没有 */
   designInfo?: () => DesignInfo | undefined
+  /** LY-18：对话里「需要你做的事」的全部条目（认可前检查单用） */
+  handoffs?: () => readonly HandoffEntry[]
+  /** LY-18（03 §2.3）：有图解的模块 ID——由图解一线（B）提供；缺省为空集 */
+  explained?: () => ReadonlySet<string>
+  /** DL-90–DL-93：设计记录（交接结项、保留草图写法、记录与草图一致）；缺省为空 */
+  notes?: () => DesignNotes | null
 }
+
+/** R3（SK-25）：空推出张——会话里推出（没有文件）、未改动、一个模块都没有的非根草图 */
+export const blankSheet = (x: { mount: string; file: boolean; dirty: boolean; modules: number }): boolean =>
+  x.mount !== ROOT_MOUNT && !x.file && !x.dirty && x.modules === 0
+
+const EMPTY_NOTES: DesignNotes = { decisions: [], lineage: [], open: [], handoffs: [], seq: { d: 1, l: 1, q: 1, h: 1 } }
 
 export function createEdit(i: EditInputs) {
   const editable = isSketchVersion(i.version)
@@ -81,27 +101,18 @@ export function createEdit(i: EditInputs) {
     : isIntentVersion(i.version)
       ? { kind: 'persistent', id: i.version.intent }
       : undefined
-  const session = shallowRef<EditSession | null>(null)
+  /** X45：编辑会话由编辑操作持有并唯一赋值；这里与派生、认可、呈现层只拿只读的 view */
+  const held = holdSession()
+  const session = held.view
   /** 面板内的一条提示（如「加到设计」后没能切到那张草图），草图面板顶部显示，可关闭 */
   const notice = shallowRef('')
   /** 画布上的多选（框选 / ⇧ 点选）：合并的输入；单选仍是视图状态的 selection */
   const picked = shallowRef<string[]>([])
-  /** X22：草图画布「隐藏外部引用」——只在会话里，不进 URL、不写文件 */
-  const hideReferences = shallowRef(false)
-  /** X22：草图画布的可用区域（画布容器的实际尺寸，草图画布用 ResizeObserver 量；只在会话里） */
-  const area = shallowRef<{ w: number; h: number } | null>(null)
   /** 持久草图只有「相对当前版本」一个对比（偏差，同 sketchCheck）：它没有基线（不属于设计）；交给 AI 的改动摘要另算（handoff） */
   const twoBases = target?.kind !== 'persistent'
   /** 对比口径（对比弹层设定，设计的草图缺省相对基线，持久草图固定相对当前版本） */
   const compareMode = shallowRef<CompareMode>(twoBases ? 'baseline' : 'current')
-  /**
-   * T2.5：新建草图的起点——模型画布在那一层算好的节点位置（同一套布局 layoutView，按基线投影本层）；按挂载点算一次、只在会话里。
-   * 根草图按层带排（X21），不借。
-   */
-  const seeds = shallowRef<Record<string, Record<string, SketchPoint>>>({})
-  const seedFor = (mount: string) => seeds.value[mount] ?? null
   const derive = createDerive({
-    seed: seedFor,
     session,
     loaded: i.loaded,
     files: i.files,
@@ -112,36 +123,16 @@ export function createEdit(i: EditInputs) {
     compareMode: () => compareMode.value,
     showDiff: i.showDiff,
     selection: i.selection,
-    multi: () => picked.value,
-    hideReferences: () => hideReferences.value,
-    area: () => area.value,
   })
   /** DL-3：保存时一并写编号表（下面 createChanges 之后接上） */
   let tableForSave: () => unknown = () => null
-  watch(
-    () => session.value?.mount,
-    async mount => {
-      const s = session.value
-      const idx = i.baseline()
-      if (!s || !mount || mount === ROOT_MOUNT || seeds.value[mount] || s.doc.sketches[mount]?.layout?.modules || !idx?.modules.has(mount)) return
-      try {
-        const pv = await layoutView(projectLevel(idx, mount))
-        const out: Record<string, SketchPoint> = {}
-        for (const [id, b] of pv.nodes) if (idx.modules.get(id)?.parentId === mount) out[id] = { x: Math.round(b.x), y: Math.round(b.y) }
-        if (Object.keys(out).length) seeds.value = { ...seeds.value, [mount]: out }
-      } catch {
-        // 模型画布排不出（层次被隐藏等）：退回网格
-      }
-    },
-    { immediate: true },
-  )
   /** DL-34：编辑锁的原因——设计状态锁先于 AI 回合只读（DL-28） */
   const statusLock = computed(() => (target?.kind === 'design' ? editLock(i.designInfo?.()?.status) : null))
   const lockReason = (): string | null => statusLock.value ?? (i.aiBusy?.() ? AI_BUSY : null)
-  const sync = createSaveSync(i.writer, session, i.baseline, () => tableForSave())
+  const sync = createSaveSync(i.writer, i.baseline, () => tableForSave())
   const sketchFiles = () => (target?.kind === 'design' ? (i.sketchFiles.value ?? []) : i.sketch.value ? [i.sketch.value] : [])
   const commands = createCommands({
-    session,
+    held,
     picked,
     loaded: i.loaded,
     files: i.files,
@@ -169,7 +160,10 @@ export function createEdit(i: EditInputs) {
     locked: lockReason,
   })
   tableForSave = changes.tableForSave
+  /** DL-94：认可只看检查单（检查单在下面算，这里求值时读） */
+  let checksRef: () => Checklist | null = () => null
   const approval = createApproval({
+    gate: () => acceptGate(checksRef()),
     session,
     derive,
     changes,
@@ -185,7 +179,12 @@ export function createEdit(i: EditInputs) {
     sketchFiles,
     writer: i.writer,
     reload: i.reload,
+    codeFacts: () => i.codeFacts?.() ?? null,
+    brief: () => i.brief?.(),
+    aiBusy: () => !!i.aiBusy?.(),
   })
+  /** X50：提前生效（任务单「人来做」一组的动作，人点了才写） */
+  const early = createEarly({ design: target?.kind === 'design' ? target.design : null, writer: i.writer, reload: i.reload })
   /** 当前张里的条目（面板显示草图写了的字段；不在本张里的为 undefined——引用节点或属于别的草图） */
   const lookup = {
     module: (id: string) => (derive.sketch.value ? locate(derive.sketch.value, id)?.node : undefined),
@@ -283,21 +282,75 @@ export function createEdit(i: EditInputs) {
     const s = session.value
     if (!s) return []
     const dirty = new Set(derive.dirtySketches.value)
-    return Object.entries(s.doc.sketches)
-      .map(([mount, def]) => ({
-        mount,
-        name: mount === ROOT_MOUNT ? '根（层与第二级）' : (derive.nameOf(mount) ?? mount),
-        modules: mount === ROOT_MOUNT ? locateAll(def).filter(m => m.parentId !== undefined).length : (def.modules ?? []).length,
-        dirty: dirty.has(mount),
-        current: mount === s.mount,
-        // 有文件（读自文件的，含级联改名后的）；没有的是会话里推出的
-        file: s.doc.origin[mount] !== undefined,
-      }))
-      .sort((a, b) => (a.mount === ROOT_MOUNT ? -1 : b.mount === ROOT_MOUNT ? 1 : a.mount.localeCompare(b.mount)))
+    return (
+      Object.entries(s.doc.sketches)
+        .map(([mount, def]) => ({
+          mount,
+          name: mount === ROOT_MOUNT ? '根（层与第二级）' : (derive.nameOf(mount) ?? mount),
+          modules: mount === ROOT_MOUNT ? locateAll(def).filter(m => m.parentId !== undefined).length : (def.modules ?? []).length,
+          dirty: dirty.has(mount),
+          current: mount === s.mount,
+          // 有文件（读自文件的，含级联改名后的）；没有的是会话里推出的
+          file: s.doc.origin[mount] !== undefined,
+        }))
+        // R3：空推出张（推出、没有模块、未改动）不算进设计——不进树的记号、不列在设计的草图里、不保存（X20 本来就不写）
+        .map(x => ({ ...x, blank: blankSheet(x) }))
+        .sort((a, b) => (a.mount === ROOT_MOUNT ? -1 : b.mount === ROOT_MOUNT ? 1 : a.mount.localeCompare(b.mount)))
+    )
   })
+  const noExplainers: ReadonlySet<string> = new Set()
+  const notes = computed(() => i.notes?.() ?? null)
+  /** DL-92：基线之后已变（设计的草图；没有基线提交时基线即当前版本，为空）；保留草图写法的不列 */
+  const drift = computed(() => {
+    const s = session.value
+    const b = i.baseline()
+    const c = i.current()
+    if (!s || !b || !c || target?.kind !== 'design' || !(i.hasBase?.() ?? true)) return []
+    const n = notes.value
+    return baselineDrift({ sketches: s.doc.sketches, baseline: b, current: c, ...(n ? { kept: keptIds(n) } : {}) })
+  })
+  /** DL-93：记录与草图不一致——设计里找得到的 ID 取设计的索引（各张草图连同没动过的部分） */
+  const records = computed(() => {
+    const n = notes.value
+    const idx = i.loaded.value
+    if (!n || !idx || target?.kind !== 'design') return []
+    return recordMismatches(n, [...idx.modules.keys(), ...idx.relations.keys(), ...idx.interfaces.keys()])
+  })
+  /** LY-18：认可前检查单（全部由页面算出） */
+  const checks = computed(() => {
+    const s = session.value
+    if (!s) return null
+    const items = changes.items.value
+    return checklist({
+      unsaved: derive.dirtySketches.value,
+      issues: [...derive.designErrors.value, ...derive.designWarnings.value],
+      unassigned: unassignedOf(s.doc.sketches),
+      handoffs: i.handoffs?.() ?? [],
+      notes: notes.value ?? EMPTY_NOTES,
+      drift: drift.value,
+      records: records.value,
+      added: items.filter(x => x.kind === 'added' && x.entity === 'module').flatMap(x => x.modules.map(id => ({ id, mount: x.mount }))),
+      explained: i.explained?.() ?? noExplainers,
+      nameOf: id => derive.nameOf(id) ?? id,
+    })
+  })
+  checksRef = () => checks.value
+  /** LY-21：「认可」被拦时点它——请「改动」标签展开并滚到检查单（序号递增即一次请求） */
+  const checklistReveal = shallowRef(0)
   return {
+    checklistReveal,
+    revealChecklist: () => (checklistReveal.value += 1),
     lookup,
     parent,
+    /** LY-18：认可前检查单（交接结项落在设计记录，DL-90） */
+    checklist: checks,
+    /** DL-92：按当前版本更新草图（一步，进撤销） */
+    refreshDrift: (key: string) => {
+      const d = drift.value.find(x => x.key === key)
+      if (!d) return { ok: false as const, reason: '这一处已经不是基线之后已变的了' }
+      if (!d.refresh) return { ok: false as const, reason: '这一处一步改不回当前版本的样子：在画布上改，或保留草图写法' }
+      return commands.run(d.refresh)
+    },
     principleOf,
     layersOf,
     lineageOf,
@@ -318,15 +371,6 @@ export function createEdit(i: EditInputs) {
     compareMode,
     setCompareMode: (m: CompareMode) => (compareMode.value = twoBases ? m : 'current'),
     pick: (ids: readonly string[]) => (picked.value = [...new Set(ids)]),
-    hideReferences,
-    toggleReferences: () => (hideReferences.value = !hideReferences.value),
-    area,
-    /** X22：量到的可用区域（只在变了时更新，避免重复派生） */
-    setArea: (a: { w: number; h: number } | null) => {
-      const cur = area.value
-      if (a && cur && Math.round(a.w) === Math.round(cur.w) && Math.round(a.h) === Math.round(cur.h)) return
-      area.value = a ? { w: Math.round(a.w), h: Math.round(a.h) } : null
-    },
     active: computed(() => !!session.value),
     stale: computed(() => !!session.value?.stale),
     ...derive,
@@ -334,16 +378,16 @@ export function createEdit(i: EditInputs) {
     lastSave: sync.last,
     serverIssues: sync.serverIssues,
     ...commands,
-    /** 放弃本次改动：编号表也回到文件里的样子 */
+    /** 放弃本次改动：编号表也回到文件里的样子（DL-101：被锁时不做，编号表也不动） */
     async discard() {
-      await commands.discard()
-      changes.reset()
+      const r = await commands.discard()
+      if (r.ok) changes.reset()
+      return r
     },
     changes,
     /** TK-1–TK-4：认可、回到起草、放弃与任务单 */
     approval,
-    /** T2.5：各层借来的起点（画布据此在起点算好时再适应一次） */
-    seeds,
+    early,
     /** 画布只读：设计已锁定（DL-34）或 AI 回合中（DA-6） */
     locked: computed(() => !!lockReason()),
     /** 只读的原因（信息条、画布提示同一句） */

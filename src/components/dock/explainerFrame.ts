@@ -29,10 +29,12 @@ const STYLE = `<style>
 [data-arch]{cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
 [data-arch]:hover,[data-arch]:focus-visible{text-decoration-style:solid;outline:none}
 .arch-missing{text-decoration:line-through;opacity:.6;cursor:default}
+.arch-quiet,.arch-quiet:hover{text-decoration:none;opacity:1;cursor:default}
 .arch-pending{font-size:.8em;opacity:.65;margin-left:.3em}
 .arch-adr{font-size:.8em;opacity:.65;margin-left:.3em}
 a.arch-exp{font-size:.82em;margin-left:.35em;white-space:nowrap;text-decoration:none;opacity:.8}
 a.arch-exp:hover{opacity:1;text-decoration:underline}
+[data-note]{text-decoration:underline dotted;text-underline-offset:3px;cursor:help}
 </style>`
 
 /** 桥接脚本：D = { refs, origin }。只用 DOM 与 postMessage，不发网络请求 */
@@ -44,7 +46,7 @@ const BRIDGE = `(function () {
   document.querySelectorAll('[data-arch]').forEach(function (el) {
     var id = el.getAttribute('data-arch');
     var r = D.refs[id];
-    if (!r) { el.classList.add('arch-missing'); el.title = '模块不存在：' + id; return; }
+    if (!r) { if (D.quiet) { el.classList.add('arch-missing', 'arch-quiet'); return; } el.classList.add('arch-missing'); el.title = '模块不存在：' + id; return; }
     el.setAttribute('role', 'link');
     el.tabIndex = 0;
     if (!el.title) el.title = r.name + '（' + id + '）· 单击在画布上选中';
@@ -73,6 +75,14 @@ const BRIDGE = `(function () {
       a.setAttribute('data-explainer', id);
       el.after(a);
     }
+  });
+  // EX-19：设计图解引用设计记录——悬停显示记录原文，空元素填入原文；记录里没有的划删除线
+  document.querySelectorAll('[data-note]').forEach(function (el) {
+    var id = el.getAttribute('data-note');
+    var t = D.notes && D.notes[id];
+    if (!t) { el.classList.add('arch-missing', 'arch-quiet'); el.title = '设计记录里没有 ' + id; return; }
+    el.title = t;
+    if (!el.textContent.trim()) el.textContent = t;
   });
   var send = function (type, module) { parent.postMessage({ type: type, module: module }, D.origin); };
   var act = function (e) {
@@ -105,12 +115,20 @@ const BRIDGE = `(function () {
 /** 脚本里的 JSON：防止 </script> 提前结束脚本 */
 const scriptJson = (v: unknown) => JSON.stringify(v).replace(/</g, '\\u003c')
 
-/** EX-2、EX-3：组装 iframe 的 srcdoc */
-export function explainerSrcdoc(html: string, refs: Record<string, ExplainerRefView>, origin: string): string {
+/**
+ * EX-2、EX-3：组装 iframe 的 srcdoc；quiet（对话里的机制图，DA-12）：对不上的 data-arch 当普通图形，不划掉、不可点；
+ * notes（EX-19，设计图解）：设计记录条目 id → 原文，data-note 元素按它悬停 / 填入
+ */
+export function explainerSrcdoc(
+  html: string,
+  refs: Record<string, ExplainerRefView>,
+  origin: string,
+  opts: { quiet?: boolean; notes?: Record<string, string> } = {},
+): string {
   const head = /<head\b[^>]*>/i.exec(html)
   const top = `${CSP}${STYLE}`
   let out = head ? `${html.slice(0, head.index + head[0].length)}${top}${html.slice(head.index + head[0].length)}` : `${top}${html}`
-  const script = `<script>${BRIDGE.replace('__DATA__', scriptJson({ refs, origin }))}</script>`
+  const script = `<script>${BRIDGE.replace('__DATA__', scriptJson({ refs, origin, quiet: !!opts.quiet, notes: opts.notes ?? {} }))}</script>`
   const end = out.search(/<\/body>/i)
   out = end >= 0 ? `${out.slice(0, end)}${script}${out.slice(end)}` : `${out}${script}`
   return out

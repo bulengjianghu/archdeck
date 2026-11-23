@@ -15,7 +15,7 @@ import { heatControls, resetHeatKind } from '../../src/components/display/useEvo
 import { effectScope, nextTick, shallowRef } from 'vue'
 import {
   ASSEMBLY_LINE_TEXT,
-  COUPLE_TEXT,
+  CHAIN_TEXT,
   DEP_FORM_HINT,
   DEP_TIER_HINT,
   FACT_TAG_HINT,
@@ -89,6 +89,8 @@ async function openFoot(w: Awaited<ReturnType<typeof open>>['wrapper']) {
 
 beforeEach(() => {
   localStorage.clear()
+  // 图例缺省收起（L48 第二十六轮修订）；这里测的是展开后的正文，先记成展开（L48 那条单独测缺省）
+  localStorage.setItem(legendOpenKey(''), 'true')
   resetStructurePrefs()
   resetHeatKind()
 })
@@ -140,9 +142,9 @@ describe('L19：图例按视角整体替换；ADR-0058：按视觉通道分节�
     const foot = await openFoot(wrapper)
     expect(foot.text()).not.toContain('越过入口')
     expect(foot.find('[data-testid="cross-count"]').exists()).toBe(false)
-    // ADR-0058：表面元素四类与「+N」是展开表面才出现的记号，归脚注
-    expect(foot.find('[aria-label="表面元素四类"]').text()).toMatch(/端口.*操作.*类型.*数据/)
-    expect(foot.find('[data-testid="surface-cap"]').text()).toContain('+N')
+    // ADR-0086：表面点阵撤掉，脚注不再列表面元素四类与「+N」
+    expect(foot.find('[aria-label="表面元素四类"]').exists()).toBe(false)
+    expect(foot.find('[data-testid="surface-cap"]').exists()).toBe(false)
     expect(foot.text()).toContain(SHARED_TEXT.solid)
   })
 
@@ -208,27 +210,16 @@ describe('L45：图例行即开关；L47：关着的开关行常列', () => {
     expect(listed()).toContain(absent)
   })
 
-  it('代码事实、组装、时间耦合的开关行在「叠加」一节；单击切换视图状态，关着淡色；开关行后面不写说明（说明在悬停）', async () => {
+  it('组装的开关行在「叠加」一节（代码事实开关随三态撤掉，V17；时间耦合开关随耦合线撤到矩阵，ADR-0086）；单击切换视图状态，关着淡色；开关行后面不写说明（说明在悬停）', async () => {
     const { wrapper, desk } = await open('/')
-    const facts = () => wrapper.find('[data-testid="toggle-facts"]')
-    expect(facts().attributes('aria-checked')).toBe('true')
-    expect(facts().find('.text').text()).toBe('代码事实')
-    expect(facts().attributes('title')).toContain('叠加代码事实')
-    await facts().trigger('click')
-    expect(desk.toggles.showFacts).toBe(false)
-    expect(facts().classes()).toContain('off')
-    // 关着时「叠加」一节里只剩开关行：没有解码行
-    expect(wrapper.find('[aria-label="叠加"] .item.sub').exists()).toBe(false)
-    await facts().trigger('click')
-    expect(desk.toggles.showFacts).toBe(true)
+    expect(wrapper.find('[data-testid="toggle-facts"]').exists()).toBe(false)
 
     const asm = wrapper.find('[data-testid="toggle-assembly"]')
     expect(asm.attributes('aria-checked')).toBe('false')
     expect(asm.find('.text').text()).toBe('组装')
     await asm.trigger('click')
     expect(desk.toggles.assembly).toBe(true)
-    const couple = wrapper.find('[data-testid="toggle-coupling"]')
-    expect(couple.find('.text').text()).toBe('时间耦合')
+    expect(wrapper.find('[data-testid="toggle-coupling"]').exists()).toBe(false)
   })
 
   it('演化热度行打开为记住的口径（缺省修改），再单击关；没有演化事实时置灰', async () => {
@@ -271,15 +262,16 @@ describe('L45：图例行即开关；L47：关着的开关行常列', () => {
 })
 
 describe('L48：图例的位置与收放', () => {
-  it('第一次进入项目时展开，之后按本机记住的收放（按项目，不分视角）', async () => {
+  it('第一次进入项目时收起（第二十六轮修订：原型没有常开的图例），人展开后按本机记住（按项目，不分视角）', async () => {
+    localStorage.removeItem(legendOpenKey(''))
     const a = await open('/')
-    expect(a.wrapper.find('.body').exists()).toBe(true)
-    await a.wrapper.find('.head-btn').trigger('click')
     expect(a.wrapper.find('.body').exists()).toBe(false)
-    expect(localStorage.getItem(legendOpenKey(''))).toBe('false')
-    // 再次进入（换视角也一样）：按记住的收起
+    await a.wrapper.find('.head-btn').trigger('click')
+    expect(a.wrapper.find('.body').exists()).toBe(true)
+    expect(localStorage.getItem(legendOpenKey(''))).toBe('true')
+    // 再次进入（换视角也一样）：按记住的展开
     const b = await open('/?v=s')
-    expect(b.wrapper.find('.body').exists()).toBe(false)
+    expect(b.wrapper.find('.body').exists()).toBe(true)
     expect(b.wrapper.find('.head-btn').text()).toContain('图例')
   })
 })
@@ -307,11 +299,11 @@ describe('L49：「显示 ▾」菜单', () => {
     expect(menu.find('[data-testid="display-summary"]').exists()).toBe(false)
     await m.find('input[aria-label="只看交互使用"]').setValue(true)
     await m.find('input[aria-label="只看未解释"]').setValue(true)
-    await m.find('input[aria-label="总是展开表面"]').setValue(true)
+    await m.find('input[aria-label="不稳定度色条"]').setValue(true)
     expect(m.find('[data-testid="value-count"]').text()).toMatch(/值使用的束 \d+ 条已收起/)
-    expect(useStructurePrefs('').prefs.value).toMatchObject({ invokesOnly: true, uncoveredOnly: true, surfaceAlways: true })
+    expect(useStructurePrefs('').prefs.value).toMatchObject({ invokesOnly: true, uncoveredOnly: true, stability: true })
     const summary = menu.find('[data-testid="display-summary"]').attributes('data-summary')!
-    for (const s of ['只看交互使用', '只看未解释', '总是展开表面']) expect(summary).toContain(s)
+    for (const s of ['只看交互使用', '只看未解释', '不稳定度色条']) expect(summary).toContain(s)
   })
 
   it('运行视角：只有交互关系的显示方式与一行说明；显示方式是缺省的「隐藏」时没有点（TB-3）', async () => {
@@ -323,13 +315,12 @@ describe('L49：「显示 ▾」菜单', () => {
     expect(m.text()).toContain('场景中显示全部节点与关系类型')
   })
 
-  it('交互视角的非默认设置（TB-3）：隐藏的关系类别、代码事实已关（来自图例行的开关）', async () => {
+  it('交互视角的非默认设置（TB-3）：隐藏的关系类别（「代码事实已关」随开关撤掉，V17）', async () => {
     const { wrapper, menu } = await open('/')
     await toggleOf(wrapper, '[data-type="calls"]').trigger('click')
-    await wrapper.find('[data-testid="toggle-facts"]').trigger('click')
     const summary = menu.find('[data-testid="display-summary"]').attributes('data-summary')!
     expect(summary).toContain('隐藏 1 类关系')
-    expect(summary).toContain('代码事实已关')
+    expect(summary).not.toContain('代码事实已关')
   })
 
   it('热度口径：热度关着时只记下、不打开；开着时立即换口径', async () => {
@@ -380,8 +371,8 @@ describe('L49：「显示 ▾」菜单', () => {
 })
 
 describe('L47：环与代码事实的出现集合（ADR-0058：按通道归位）', () => {
-  it('环编号在交互与结构视角都常显（T0 裁决 3）——本层有环时列「↻N」行（交互在代码事实下、结构在「规则」一节），没有环时不列', async () => {
-    for (const url of ['/', '/?v=s']) {
+  it('环编号在对照、事实态常显（T0 裁决 3；V17 过渡：主张态不叠事实）——本层有环时在「规则」一节列「↻N」行，没有环时不列', async () => {
+    for (const url of ['/', '/?v=c', '/?v=s']) {
       const { wrapper } = await open(url)
       expect(wrapper.find('[data-tag="环"]').exists()).toBe(false)
     }
@@ -391,8 +382,8 @@ describe('L47：环与代码事实的出现集合（ADR-0058：按通道归位�
       { from: 'src/domain/m.ts', to: 'src/app/s.ts', via: 'src/app/s.ts', kind: 'value', line: 2, uses: true, invokes: true },
     ]
     for (const [url, sec] of [
-      ['/', '叠加'],
-      ['/?v=s', '规则'],
+      ['/?v=c', '对照'],
+      ['/?v=f', '规则'],
     ] as const) {
       const { wrapper } = await open(url, CYCLE)
       const row = wrapper.find(`[aria-label="${sec}"] [data-tag="环"]`)
@@ -407,7 +398,7 @@ describe('L47：环与代码事实的出现集合（ADR-0058：按通道归位�
     expect(wrapper.text()).not.toContain('未解释')
     expect(wrapper.find('[data-testid="carrier-legend"]').exists()).toBe(false)
     const foot = await openFoot(wrapper)
-    expect(foot.find('[data-testid="carrier-legend"]').text()).toContain('缺的一段画成警示色虚线')
+    expect(foot.find('[data-testid="carrier-legend"]').text()).toContain('带文字的断口')
     expect(foot.find('[data-tag="缺段"]').exists()).toBe(true)
   })
 })
@@ -449,8 +440,8 @@ describe('L50：悬停释义取自图例同一份词表', () => {
     expect(routeGloss({ edge: edge('commands'), label: '', temp: 'code' })).toEqual([fact('未解释')])
     expect(routeGloss({ edge: edge('commands'), label: '违规', temp: 'code', violated: true })).toEqual([fact('违规')])
     expect(routeGloss({ edge: edge('commands'), label: '', temp: 'assembly' })).toEqual([ASSEMBLY_LINE_TEXT])
-    expect(routeGloss({ edge: edge('commands'), label: '×3', temp: 'couple' })[0]).toBe(COUPLE_TEXT)
-    expect(routeGloss({ edge: edge('commands'), label: '缺段', temp: 'carrier-gap' })).toEqual([fact('缺段')])
+    expect(routeGloss({ edge: edge('commands'), label: '① 发布 · 齐全', temp: 'chain' })[0]).toBe(CHAIN_TEXT)
+    expect(routeGloss({ edge: edge('commands'), label: '② 订阅 · 缺段', temp: 'chain' })).toEqual([CHAIN_TEXT, fact('缺段')])
     expect(routeGloss({ edge: edge('commands'), label: '', temp: 'upper' })).toEqual([UPPER_TEXT])
   })
 
@@ -466,7 +457,7 @@ describe('W-10：帮助按结构 / 交互 / 回放 / 对照与治理分组，另
     const w = mount(GuideDialog)
     expect(w.findAll('.group h3').map(h => h.text())).toEqual(['结构', '交互', '读一条线：三问四修饰', '回放', '对照与治理', '层'])
     // L36、L37（第十四轮 F4、F16）：层的状态记号与节点注记的位置表
-    expect(w.find('[data-testid="guide-layer-status"]').text()).toMatch(/已确认.*待确认.*算出/)
+    expect(w.find('[data-testid="guide-layer-status"]').text()).toMatch(/层是一个模块.*并列的层.*不画带、不写深度.*次序规则/)
     expect(w.find('[data-testid="guide-node-marks"]').text()).toContain('最多三个')
     expect(w.text()).toContain('交互图变成舞台')
     expect(w.text()).not.toContain('结构图变成舞台')

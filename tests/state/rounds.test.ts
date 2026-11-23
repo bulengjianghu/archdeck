@@ -14,8 +14,8 @@ import {
   type ModelIndex,
   type RawFile,
 } from '../../src/model'
-import { begin, redo, apply } from '../../src/state/desk/edit/session'
-import { applyRound, latestLive, planWithdrawRound, roundState, withdrawItem, withdrawRound } from '../../src/state/desk/edit/rounds'
+import { begin, redo, apply } from '../../src/state/transition/session'
+import { applyRound, latestLive, planWithdrawRound, roundState, withdrawItem, withdrawRound } from '../../src/state/transition/rounds'
 import { anchorOf, anchorText, createDialogue, dialogueTransition, EMPTY_DIALOGUE, type AgentPush, type AgentTransport } from '../../src/state/desk/dialogue'
 
 const MODULES = `
@@ -121,8 +121,8 @@ describe('CI-5 三种撤回', () => {
   })
 })
 
-describe('X7j 修订：合并只对重指向到结果的关系去重', () => {
-  it('与合并无关、草图里本就并存的同对同类型关系不被删掉；重指向到结果后重复的照旧去重', () => {
+describe('X7j 修订：合并不改写关系端点（ADR-0066）', () => {
+  it('与合并无关、草图里本就并存的同对同类型关系不被删掉；来源与外界的关系记精确成员、搬进结果的下一层，不去重', () => {
     const def = seedFromBaseline('fe.ui', baseline, { id: 'd1' })
     def.modules = [...(def.modules ?? []), { id: 'fe.ui.x', name: 'X' }, { id: 'fe.ui.y', name: 'Y' }]
     def.relations = [
@@ -137,17 +137,28 @@ describe('X7j 修订：合并只对重指向到结果的关系去重', () => {
     if (!r.ok) return
     const rels = r.design['fe.ui'].relations ?? []
     expect(rels.filter(x => x.id === 'a1' || x.id === 'a2')).toHaveLength(2)
-    expect(rels.filter(x => x.from === 'fe.ui.xy' && x.to === 'fe.ui.form')).toHaveLength(1)
+    expect(rels.filter(x => x.from === 'fe.ui.xy')).toHaveLength(0)
+    expect(r.design['fe.ui.xy'].relations!.map(x => [x.id, x.from, x.to])).toEqual([
+      ['b1', 'fe.ui.xy.x', 'fe.ui.form'],
+      ['b2', 'fe.ui.xy.y', 'fe.ui.form'],
+    ])
   })
 })
 
-describe('DL-19 对话在草图里', () => {
-  it('进入草图画布缺省「改」，离开时「改」回到「问」；草图里不能切「重讲」，当前版本上不能切「改」', () => {
+describe('DL-19、DL-72 对话在草图里', () => {
+  it('DL-72：草图里「改 / 问」合一——模式只由锁定决定，切不了；发出的一轮一律按「改」（锁定时按「问」）；离开时回到「问」，当前版本上不能切「改」', () => {
     const inSketch = dialogueTransition(EMPTY_DIALOGUE, { type: 'setPerspective', perspective: 'sketch', anchor: { kind: 'none' } })
     expect(inSketch.mode).toBe('edit')
     expect(dialogueTransition(inSketch, { type: 'setMode', mode: 'renarrate' }).mode).toBe('edit')
-    const asking = dialogueTransition(inSketch, { type: 'setMode', mode: 'ask' })
-    expect(asking.mode).toBe('ask')
+    expect(dialogueTransition(inSketch, { type: 'setMode', mode: 'ask' }).mode).toBe('edit')
+    // 输入里写的模式不算数：草图里一律按「改」发
+    const sent = dialogueTransition(inSketch, { type: 'send', input: { text: '为什么这样分？', mode: 'ask', images: [] } })
+    expect(sent.run).toMatchObject({ status: 'running', mode: 'edit' })
+    // 锁定时按「问」发，解锁回到「改」
+    const locked = dialogueTransition(inSketch, { type: 'setLock', lock: '设计已认可' })
+    expect(locked.mode).toBe('ask')
+    expect(dialogueTransition(locked, { type: 'send', input: { text: '把 A 拆开', mode: 'edit', images: [] } }).run).toMatchObject({ mode: 'ask' })
+    expect(dialogueTransition(locked, { type: 'setLock', lock: null }).mode).toBe('edit')
     const out = dialogueTransition(inSketch, { type: 'setPerspective', perspective: 'structure', anchor: { kind: 'none' } })
     expect(out.mode).toBe('ask')
     expect(dialogueTransition(out, { type: 'setMode', mode: 'edit' }).mode).toBe('ask')

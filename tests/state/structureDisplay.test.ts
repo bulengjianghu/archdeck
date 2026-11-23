@@ -8,7 +8,7 @@ import { nextTick } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { createDeskState, type SourceFetcher } from '../../src/state/useDeskState'
 import { DEFAULT_STRUCTURE_PREFS, resetStructurePrefs, useStructurePrefs } from '../../src/components/display/useDisplayPrefs'
-import type { StructureFilter } from '../../src/state/desk/facts'
+import type { StructureFilter } from '../../src/state/desk/browse/facts'
 import type { ExportedSymbol, FactsPayload, FileDep, SourcePayload } from '../../src/model'
 
 const flush = () => new Promise(r => setTimeout(r, 0))
@@ -97,13 +97,13 @@ describe('L21、B1–B4 结构视角画布的束', () => {
     expect(ids(unc.shown)).toEqual([])
     expect(unc.hidden.covered).toBe(3)
     expect(unc.hidden.cross).toBe(1)
-    desk.setHover('edge')
+    desk.setHover({ kind: 'module', id: 'edge' })
     expect(ids(desk.facts.structureDisplay({ ...OFF, uncoveredOnly: true })!.shown)).toEqual(['bundle:edge->lib'])
   })
 
   it('B2：悬停或选中边界节点的一端时画出跨界的束', async () => {
     const desk = await open()
-    desk.setHover('edge')
+    desk.setHover({ kind: 'module', id: 'edge' })
     expect(ids(desk.facts.structureDisplay(OFF)!.shown)).toContain('bundle:edge->lib')
     desk.setHover(null)
     desk.select({ kind: 'module', id: 'lib' })
@@ -119,23 +119,6 @@ describe('L21、B1–B4 结构视角画布的束', () => {
     expect([...d.focus!.bundles].sort()).toEqual(['bundle:a->b', 'bundle:a->lib', 'bundle:b->lib', 'bundle:edge->lib'])
     expect(d.expanded.size).toBe(0)
     expect(d.elementEdges).toEqual([])
-    expect(desk.facts.expansion.value).toBeNull()
-  })
-
-  it('C6：选中模块展开它的全部元素；总是展开表面时本层有元素的模块全部展开（展开集合在 DeskState，两个视角同一份，T2-1 / T2-2）', async () => {
-    const desk = await open()
-    desk.select({ kind: 'module', id: 'lib' })
-    const d = desk.facts.structureDisplay({ ...OFF, typeOnly: true })!
-    expect(d.expanded.get('lib')).toBeNull()
-    expect(ids(d.elementEdges).sort()).toEqual(['el:a->lib:use:run', 'el:b->lib:use:Item', 'el:edge->lib:use:run'])
-    expect(desk.facts.layoutLinks.value!.expand!.map(x => x.node)).toEqual(['lib'])
-    desk.select(null)
-    expect(desk.facts.expansion.value).toBeNull()
-    desk.setSurfaceAlways(true)
-    expect([...desk.facts.structureDisplay(OFF)!.expanded.keys()].sort()).toEqual(['lib'])
-    // 交互视角同一份展开（V12）；运行视角不展开
-    desk.setMode('interaction')
-    expect(desk.facts.expansion.value!.expand.map(x => x.node)).toEqual(['lib'])
   })
 
   it('不在结构视角时为 null', async () => {
@@ -180,14 +163,14 @@ describe('B1、B4、C6 显示偏好（按项目记本地，不进 URL）', () =>
     resetStructurePrefs()
   })
 
-  it('三个新开关缺省关；改动按项目记在本地，重开仍在', () => {
+  it('三个开关缺省关（「总是展开表面」换成「不稳定度色条」，ADR-0086）；改动按项目记在本地，重开仍在', () => {
     const p = useStructurePrefs('p')
-    expect(p.prefs.value).toMatchObject({ invokesOnly: false, uncoveredOnly: false, surfaceAlways: false })
+    expect(p.prefs.value).toMatchObject({ invokesOnly: false, uncoveredOnly: false, stability: false })
     p.setInvokesOnly(true)
     p.setUncoveredOnly(true)
-    p.setSurfaceAlways(true)
+    p.setStability(true)
     resetStructurePrefs()
-    expect(useStructurePrefs('p').prefs.value).toEqual({ ...DEFAULT_STRUCTURE_PREFS, invokesOnly: true, uncoveredOnly: true, surfaceAlways: true })
+    expect(useStructurePrefs('p').prefs.value).toEqual({ ...DEFAULT_STRUCTURE_PREFS, invokesOnly: true, uncoveredOnly: true, stability: true })
     expect(useStructurePrefs('q').prefs.value).toEqual(DEFAULT_STRUCTURE_PREFS)
     // 坏值回落到缺省
     localStorage.setItem('h5p-arch-desk:structure-prefs:r', JSON.stringify({ invokesOnly: 'yes' }))

@@ -1,14 +1,13 @@
 // @vitest-environment jsdom
 /**
  * 端口与四类交互的面板呈现（ADR-0029）：端口面板（K11，选中端口 L13）、模块面板的端口一节与「知识」行旁的子类 / 组装（K12、K13）、
- * 关系面板的机制（viaLabel）与经端口、画布端口记号的单击（V2）、治理面板的端口孤立与交互分类（U14、U13、M17）、返工清单的新类别（Q7）。
+ * 关系面板的机制（viaLabel）与经端口（画布端口记号第二十六轮撤掉，ADR-0086）、治理面板的端口孤立与交互分类（U14、U13、M17）、返工清单的新类别（Q7）。
  */
+import { REWORK_CATEGORY_LABELS } from '../../src/model'
 import { describe, expect, it } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import Panel from '../../src/components/panel/Panel.vue'
-import PortMarks from '../../src/components/nodes/PortMarks.vue'
-import IssueList from '../../src/components/tree/IssueList.vue'
 import { createDeskState, type SourceFetcher } from '../../src/state/useDeskState'
 import { DESK_STATE } from '../../src/state/inject'
 import type { FactsPayload, FileDep, SourcePayload } from '../../src/model'
@@ -124,34 +123,12 @@ describe('关系面板：机制与同步性（ADR-0029）', () => {
   })
 })
 
-describe('V2 画布端口记号的单击', () => {
-  it('单击端口记号选中端口；合成的「端口 ×N」选中定义模块', async () => {
-    const { desk } = await mountWith('/?level=app', Panel, false)
-    const marks = mount(PortMarks, {
-      props: { moduleId: 'app.solution', ports: { side: 'top', items: [{ id: 'if.plan', name: 'Plan', implementers: 1 }] } },
-      global: { provide: { [DESK_STATE as symbol]: desk, panelUnfold: { value: true } } },
-    })
-    expect(marks.find('.port-mark').attributes('aria-label')).toBe('端口 Plan，实现者 1')
-    await marks.find('.port-mark').trigger('click')
-    expect(desk.selection.value).toEqual({ kind: 'port', id: 'if.plan' })
-    const merged = mount(PortMarks, {
-      props: { moduleId: 'app.solution', ports: { side: 'left', items: [], merged: 5 } },
-      global: { provide: { [DESK_STATE as symbol]: desk, panelUnfold: { value: true } } },
-    })
-    expect(merged.text()).toContain('端口 ×5')
-    await merged.find('.port-mark').trigger('click')
-    expect(desk.selection.value).toEqual({ kind: 'module', id: 'app.solution' })
-  })
-})
-
 describe('治理面板与返工清单（U13、U14、M17、Q7）', () => {
-  it('根层核对卡：端口孤立作治理行的条目（无使用者为提示级）、核心之间未分类作证实行的提示；端口数、子类、组装是库存数在「规模与来源」；清单列端口孤立，单击选中端口（ADR-0059）', async () => {
+  it('根层核对卡：端口孤立是待办数据里的条目（ADR-0093）；端口数、子类、组装是库存数在「规模与来源」；清单列端口孤立，单击选中端口（ADR-0059）', async () => {
     const { wrapper, desk } = await mountWith('/')
-    expect(wrapper.findAll('[data-check-item="governance"]').map(x => x.text())).toContain('端口无使用者 1')
-    const core = desk.facts.unclassified.value.core
-    const verify = wrapper.findAll('[data-check-item="verify"]').map(x => x.text())
-    if (core) expect(verify).toContain(`核心之间未分类 ${core}`)
-    else expect(verify.some(t => t.includes('未分类'))).toBe(false)
+    // ADR-0093：端口孤立、未分类是返工清单里的条目——按严重度进「待修」或「提示」，与待办同一份（desk.todo）
+    const all = [...desk.todo.project.value!.fix, ...desk.todo.project.value!.hint]
+    expect(all.some(i => i.reworkId?.startsWith('port:'))).toBe(true)
     expect(wrapper.text()).not.toContain('查询副作用 0')
     const scale = wrapper.find('[data-testid="facts-scale"]')
     const kv = Object.fromEntries(scale.findAll('dt').map((dt, i) => [dt.text(), scale.findAll('dd')[i]!.text()]))
@@ -165,10 +142,10 @@ describe('治理面板与返工清单（U13、U14、M17、Q7）', () => {
     expect(desk.selection.value).toEqual({ kind: 'port', id: 'if.model' })
   })
 
-  it('返工清单的类别下拉含新三类（端口孤立、查询副作用、未分类），有条目的可选', async () => {
-    const { wrapper } = await mountWith('/', IssueList)
-    const options = wrapper.findAll('select.category option').map(o => [o.text(), o.attributes('disabled') === undefined])
-    for (const label of ['端口孤立', '查询副作用', '未分类']) expect(options.some(([t]) => String(t).startsWith(label))).toBe(true)
-    expect(options.find(([t]) => String(t).startsWith('端口孤立'))![1]).toBe(true)
+  it('返工清单含新三类（端口孤立、查询副作用、未分类）的类别名（侧栏待办页「按种类」用同一组名）', async () => {
+    const { desk } = await mountWith('/', { render: () => null })
+    const cats = new Set(desk.rework.value!.items.map(i => i.category))
+    expect(cats.has('port')).toBe(true)
+    for (const c of ['port', 'query-side-effect', 'unclassified'] as const) expect(REWORK_CATEGORY_LABELS[c]).toBeTruthy()
   })
 })

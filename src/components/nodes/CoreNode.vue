@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import Handles from './Handles.vue'
+import BundleCount from './BundleCount.vue'
 import DiffMark from './DiffMark.vue'
+import EditMark from '../edit/EditMark.vue'
 import StructMarks from './StructMarks.vue'
-import PortMarks from './PortMarks.vue'
-import SurfaceMarks from './SurfaceMarks.vue'
 import RimTag from './RimTag.vue'
 import CycleMark from './CycleMark.vue'
 import ExplainerMark from './ExplainerMark.vue'
@@ -18,21 +18,23 @@ defineProps<{ data: NodeData }>()
     :class="{
       selected: data.selected,
       dim: data.dim,
+      lit: !!data.bundleLit,
       target: data.module?.status === 'target',
       [`diff-${data.change}`]: !!data.change,
-      [`surface-${data.surface?.side}`]: !!data.surface,
     }"
   >
     <Handles />
+    <BundleCount :data="data" />
     <DiffMark :data="data" />
+    <EditMark :data="data" />
     <StructMarks :data="data" />
-    <PortMarks v-if="data.ports" :ports="data.ports" :module-id="data.moduleId" />
-    <SurfaceMarks v-if="data.surface" :surface="data.surface" :module-id="data.moduleId" />
-    <span class="name">{{ data.name }}</span>
-    <RimTag v-if="data.rim" :rim="data.rim" />
-    <CycleMark :data="data" />
-    <ExplainerMark :module-id="data.moduleId" />
-    <span v-if="data.childCount > 0" class="drill">⌄ {{ data.childCount }}</span>
+    <span class="name" :title="data.name">{{ data.name }}</span>
+    <span class="tags">
+      <RimTag v-if="data.rim" :rim="data.rim" />
+      <CycleMark :data="data" />
+      <ExplainerMark :module-id="data.moduleId" />
+    </span>
+    <span v-if="data.childCount > 0" class="drill" :title="`可下钻：${data.childCount} 个子模块`">⌄ {{ data.childCount }}</span>
   </div>
 </template>
 
@@ -44,10 +46,11 @@ defineProps<{ data: NodeData }>()
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 0 12px;
+  justify-content: center;
+  padding: 0 8px;
   background: var(--surface);
-  border: 1.5px solid var(--border-strong);
-  border-radius: var(--radius);
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
   transition: opacity 0.15s;
 }
 
@@ -60,6 +63,11 @@ defineProps<{ data: NodeData }>()
   outline: 2px solid var(--accent-soft);
 }
 
+.core.lit {
+  border-color: var(--accent);
+  border-width: 1.5px;
+}
+
 .core.dim {
   opacity: 0.3;
 }
@@ -69,17 +77,43 @@ defineProps<{ data: NodeData }>()
 }
 
 .name {
-  flex: 1;
-  font-weight: 600;
-  font-size: 13px;
+  min-width: 0;
+  text-align: center;
+  font-size: 11.5px;
+  color: var(--text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
+.tags {
+  position: absolute;
+  top: -8px;
+  right: 4px;
+  display: flex;
+  gap: 2px;
+}
+
+.tags :deep(.rim-tag),
+.tags :deep(.cycle-mark) {
+  font-size: 9px;
+  line-height: 13px;
+  padding: 0 3px;
+}
+
+.tags :deep(.explainer-mark) {
+  font-size: 10px;
+  line-height: 13px;
+  background: var(--surface);
+}
+
+/* 原型 1 号：可下钻的提示在右下角（9 px） */
 .drill {
-  flex: none;
-  font-size: 11px;
+  position: absolute;
+  right: 3px;
+  bottom: 1px;
+  font-size: 8.5px;
+  line-height: 10px;
   color: var(--accent);
 }
 </style>

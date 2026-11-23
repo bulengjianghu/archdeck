@@ -3,3 +3,17 @@
 {"at":"2026-11-06T00:57:20.675Z","tool":"sketch","origin":"page","file":"designs/dialogue-layers/sketches/state.desk.edit.dialogue.yaml","design":"dialogue-layers","created":true}
 {"at":"2026-11-06T01:09:12.849Z","tool":"sketch","origin":"page","file":"designs/dialogue-layers/sketches/state.desk.edit.dialogue.yaml","design":"dialogue-layers"}
 {"at":"2026-11-06T02:08:54.351Z","tool":"reviewed","origin":"archive","modules":5,"design":"dialogue-layers"}
+{"at":"2026-11-13T06:13:05.049Z","tool":"sketch","origin":"page","file":"designs/desk-state/sketches/state.desk.edit.yaml","design":"desk-state","created":true}
+{"at":"2026-11-13T06:17:37.269Z","tool":"sketch","origin":"page","file":"designs/sketch-editor2/sketches/state.desk.yaml","design":"sketch-editor2","created":true}
+{"at":"2026-11-13T07:25:57.367Z","tool":"sketch","origin":"page","file":"designs/sketch-editor2/sketches/state.desk.yaml","design":"sketch-editor2"}
+{"at":"2026-11-13T07:25:57.367Z","tool":"sketch","origin":"page","file":"designs/sketch-editor2/sketches/state.desk.browse.yaml","design":"sketch-editor2","created":true}
+{"at":"2026-11-13T07:25:57.367Z","tool":"sketch","origin":"page","file":"designs/sketch-editor2/sketches/state.transition.yaml","design":"sketch-editor2","created":true}
+{"at":"2026-11-13T07:25:57.367Z","tool":"sketch","origin":"page","file":"designs/sketch-editor2/sketches/state.desk.edit.yaml","design":"sketch-editor2","created":true}
+{"at":"2026-11-13T10:27:23.892Z","tool":"sketch","origin":"page","file":"designs/sketch-editor2/sketches/state.desk.browse.yaml","design":"sketch-editor2"}
+{"at":"2026-11-13T10:27:23.892Z","tool":"sketch","origin":"page","file":"designs/sketch-editor2/sketches/state.desk.edit.yaml","design":"sketch-editor2"}
+{"at":"2026-11-13T10:27:23.892Z","tool":"sketch","origin":"page","file":"designs/sketch-editor2/sketches/state.desk.yaml","design":"sketch-editor2"}
+{"at":"2026-11-13T10:27:23.892Z","tool":"sketch","origin":"page","file":"designs/sketch-editor2/sketches/state.transition.yaml","design":"sketch-editor2"}
+{"at":"2026-11-13T10:27:23.892Z","tool":"sketch","origin":"page","file":"designs/sketch-editor2/sketches/root.yaml","design":"sketch-editor2","created":true}
+{"at":"2026-11-17T08:44:04.689Z","tool":"archive-intent","origin":"archive","design":"sketch-editor2","files":["intent/skeleton.yaml"]}
+{"at":"2026-11-17T08:44:04.757Z","tool":"reviewed","origin":"archive","modules":26,"design":"sketch-editor2"}
+{"at":"2026-11-17T08:45:55.131Z","tool":"reviewed","origin":"cli","modules":5}

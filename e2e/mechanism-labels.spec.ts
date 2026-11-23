@@ -34,17 +34,26 @@ test('§6.28-3：h5player「Application」代码事实开（缺省）——异�
   test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
   await openDesk(page, '/p/h5player?level=app')
   await collapseDisplay(page)
-  // 两段：同一个 pill 里先 warn 段、后 plain 段（如「×5 · 2 把手 · 未证实 4」「端口 1」）
-  const two = pills(page)
-    .filter({ has: page.locator('rect.warn') })
-    .filter({ has: page.locator('rect.plain') })
-  await expect(two.first()).toBeAttached()
-  const kinds = await two
+  // 主张态（缺省）：没有「未证实」等事实标签（裁决 34）；机制字样（端口、回调、注入……）写在中性段
+  await expect(page.locator('.edge-pill .pill-text', { hasText: '未证实' })).toHaveCount(0)
+  const mech = /端口|回调|注入|总线|事件|通道/
+  await expect(page.locator('.edge-pill .pill-text.plain', { hasText: mech }).first()).toBeAttached()
+  await expect(page.locator('.edge-pill .pill-text.warn', { hasText: mech })).toHaveCount(0)
+  // 对照态：线标签按色调分段——差异段（无承载 / 缺段 / 违规 / 未解释，带色调）在前，最后一段中性写 ×N 与机制
+  await page.locator('[data-head="canvas"] [data-lens="contrast"]').click()
+  await expect(page.getByTestId('contrast-bar')).toBeVisible()
+  const both = pills(page)
+    .filter({ has: page.locator('.pill-text[data-tone="none"], .pill-text[data-tone="gap"]') })
+    .filter({ has: page.locator('.pill-text[data-tone="plain"]', { hasText: mech }) })
+  await expect(both.first()).toBeAttached()
+  const tones = await both
     .first()
-    .locator('rect')
-    .evaluateAll(rs => rs.map(r => r.getAttribute('class')))
-  expect(kinds.map(k => (k?.includes('warn') ? 'warn' : 'plain'))).toEqual(['warn', 'plain'])
-  await expect(two.first().locator('.pill-text.warn')).toHaveText(/未证实/)
+    .locator('.pill-text')
+    .evaluateAll(ts => ts.map(t => t.getAttribute('data-tone')))
+  expect(tones[tones.length - 1]).toBe('plain')
+  expect(tones.slice(0, -1).every(t => t !== 'plain')).toBe(true)
+  await expect(both.first().locator('.pill-text[data-tone="none"], .pill-text[data-tone="gap"]').first()).toHaveText(/^(无承载|缺段)/)
+  await expect(both.first().locator('.pill-text[data-tone="plain"]')).toHaveText(mech)
 })
 
 test('§6.28-3：标签超过两个写「+k」接在最后一段末尾，悬停逐条列出（h5player 根层：向上、注入、混合）', async ({ page }) => {

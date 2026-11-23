@@ -1,16 +1,17 @@
 /**
  * 治理报告（K4–K7、U2–U9、Y1–Y3）：把代码事实、架构规则与基线组合成一份报告，页面、lint:model 与 agent 接口共用。
  */
-import { stratumByKey } from '../names'
+import { orderByKey, stratumByKey } from '../names'
 import { RULE_LABELS, moduleName } from '../names'
 import { moduleEntry, type LocalSource, type SourceOwnership } from '../source'
 import type { Issue, ModelIndex } from '../types'
+import type { ClarityCounts } from './types'
 import { assemblyFacts, confirmImplementers, confirmRelations, heritageFacts, implementerReason, implementerWarns, liftDeps, undescribedDeps, unconfirmedCode, unconfirmedReason, unconfirmedWarns } from './facts'
 import { portIssues } from './ports'
 import { cyclicityOf, fileCycles, moduleCycles } from './cycles'
 import { evaluateRules, type EntryOf } from './rules'
 import { sharedHostOf, sharedReverse, sharedSuggestions } from './roles'
-import { carrierGap, carrierNote, carrierOf, moduleElementEdges } from './carrier'
+import { carrierGap, carrierNote, carrierOf, conflictedModules, moduleElementEdges } from './carrier'
 import { surfaceIssues } from './surface'
 import { tierIssues } from './tiers'
 import { strataIssues } from './strata'
@@ -70,7 +71,7 @@ export function governanceReport(
   for (const v of counted) {
     const code = v.status === 'new' ? 'rule.new' : v.status === 'known' ? 'rule.known' : 'rule.violation'
     const first = v.files[0]
-    const src = v.kind === 'layer' ? stratumByKey(index, v.at)?.src : rulesSrc
+    const src = v.kind === 'layer' ? stratumByKey(index, v.at)?.src : v.kind === 'order' ? orderByKey(index, v.at)?.src : rulesSrc
     issues.push({
       severity: v.status === 'new' ? 'error' : 'warning',
       code,
@@ -98,12 +99,14 @@ export function governanceReport(
     }
   // K6：交互关系未证实且两端之间没有任何依赖；D6：附承载缺段的原因（K5d）
   const surface = { entryOf, own }
+  // K27（ADR-0082）：归属冲突造成的无承载不判定，命令行、lint 与页面同口径
+  const conflictedMods = conflictedModules(own, conflicted)
   let elementEdges: ElementEdge[] | null = null
   for (const [id, c] of relations) {
     const r = index.relations.get(id)!
     if (!unconfirmedWarns(r, c)) continue
     elementEdges ??= moduleElementEdges(index, { moduleDeps, implementers }, surface)
-    const gap = carrierGap(index, carrierOf(index, { moduleDeps, implementers, relations }, elementEdges, r))
+    const gap = carrierGap(index, carrierOf(index, { moduleDeps, implementers, relations }, elementEdges, r, conflictedMods))
     issues.push({
       severity: 'warning',
       code: unconfirmedCode(c),
@@ -127,7 +130,7 @@ export function governanceReport(
   for (const r of [...index.relations.values()].sort((a, b) => a.seq - b.seq)) {
     if (!r.via) continue
     elementEdges ??= moduleElementEdges(index, { moduleDeps, implementers }, surface)
-    const c = carrierOf(index, { moduleDeps, implementers, relations }, elementEdges, r)
+    const c = carrierOf(index, { moduleDeps, implementers, relations }, elementEdges, r, conflictedMods)
     if (!c || (c.verdict !== 'partial' && c.verdict !== 'none' && c.verdict !== 'external')) continue
     issues.push({
       severity: 'info',
@@ -143,11 +146,13 @@ export function governanceReport(
   issues.push(...surfaceIssues(index, { moduleDeps, violations }, surface))
   // K21、K22：拆分信号与向上却不是控制反转的交互边；info，不进门禁
   issues.push(...tierIssues(index, { moduleDeps }, own))
-  // ST-3–ST-5（ADR-0052）：声明的分层与稳定性、单成员层、底层只引类型的向上 import；info，不进门禁
+  // ST-10、ST-5（ADR-0090）：升维提示与底层只引类型的向上 import；info，不进门禁。改动次数的参考要演化数据，报告之后才有：lint 与返工清单拿到演化数据后用 strataIssues 重算（withStrataEvolution）
   issues.push(...strataIssues(index, { moduleDeps }))
 
   return {
     moduleDeps,
+    ...(index.model.rules?.layers === false ? { layersJudged: false } : {}),
+    nested,
     skipped,
     conflicted,
     fileDeps: code.deps.length,
@@ -174,7 +179,7 @@ export function governanceReport(
 export const gateIssues = (report: GovernanceReport): Issue[] => report.issues.filter(i => i.code === 'rule.new' || i.code === 'cycle.grew')
 
 /** U7：由当前报告生成基线 */
-export function makeBaseline(report: GovernanceReport, createdAt: string, commit?: string): Baseline {
+export function makeBaseline(report: GovernanceReport, createdAt: string, commit?: string, clarity?: ClarityCounts): Baseline {
   return {
     createdAt,
     ...(commit ? { commit } : {}),
@@ -183,5 +188,6 @@ export function makeBaseline(report: GovernanceReport, createdAt: string, commit
       .map(v => v.key)
       .sort(),
     cyclicity: report.cyclicity,
+    ...(clarity ? { clarity } : {}),
   }
 }

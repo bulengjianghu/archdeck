@@ -15,14 +15,18 @@ import { useStage } from '../stage/useStageDisplay'
 import { useStructurePrefs } from './useDisplayPrefs'
 import { heatControls } from './useEvolutionPrefs'
 import { EVOLUTION_HINT, HEAT_HINT, HEAT_LABEL, MODES, MODE_HINT, MODE_LABEL } from './labels'
-import type { StructureFilter } from '@/state/desk/facts'
+import type { StructureFilter } from '@/state/desk/browse/facts'
 
 const desk = useDesk()
 const stage = useStage()
 const sp = useStructurePrefs(desk.project)
 const heat = heatControls(desk.project ?? '', desk)
 const run = computed(() => desk.playing.value)
-const structure = computed(() => desk.viewpoint.value === 'structure')
+const structure = computed(() => desk.lens.value === 'fact' && !desk.playing.value)
+/** V21（ADR-0087，裁决 29、Q5）：对照态的「弱承载」细分——模块级、外部各一行 */
+const contrast = computed(() => desk.lens.value === 'contrast' && !desk.playing.value)
+const weakModule = computed({ get: () => sp.prefs.value.weakModule, set: sp.setWeakModule })
+const weakExternal = computed({ get: () => sp.prefs.value.weakExternal, set: sp.setWeakExternal })
 
 const open = ref(false)
 const root = ref<HTMLElement>()
@@ -48,7 +52,7 @@ onBeforeUnmount(() => {
 const facts = computed(() => desk.facts.status.value === 'ready' && !!desk.facts.structure.value?.facts)
 const invokesOnly = computed({ get: () => sp.prefs.value.invokesOnly, set: sp.setInvokesOnly })
 const uncoveredOnly = computed({ get: () => sp.prefs.value.uncoveredOnly, set: sp.setUncoveredOnly })
-const surfaceAlways = computed({ get: () => sp.prefs.value.surfaceAlways, set: sp.setSurfaceAlways })
+const stability = computed({ get: () => sp.prefs.value.stability, set: sp.setStability })
 const filter = computed<StructureFilter>(() => ({ typeOnly: sp.prefs.value.typeOnly, invokesOnly: invokesOnly.value, uncoveredOnly: uncoveredOnly.value }))
 /** 按某个开关的取值算收起的条数（其余开关按当前取值） */
 const hiddenWith = (patch: Partial<StructureFilter>) => desk.facts.structureDisplay({ ...filter.value, ...patch })?.hidden ?? null
@@ -69,18 +73,18 @@ const summary = computed(() => {
       sp.prefs.value.typeOnly ? '只引类型已显示' : '',
       invokesOnly.value ? '只看交互使用' : '',
       uncoveredOnly.value ? '只看未解释' : '',
-      surfaceAlways.value ? '总是展开表面' : '',
+      stability.value ? '不稳定度色条' : '',
       t.heat === 'off' ? '' : `热度：${HEAT_LABEL[t.heat]}`,
-      t.coupling ? '时间耦合' : '',
     ].filter(Boolean)
   const hidden = RELATION_TYPES.length - t.relationTypes.length
   return [
+    contrast.value && weakModule.value ? '弱承载：模块级' : '',
+    contrast.value && stability.value ? '不稳定度色条' : '',
+    contrast.value && weakExternal.value ? '弱承载：外部' : '',
     hidden ? `隐藏 ${hidden} 类关系` : '',
     t.showBoundaries ? '' : '无边界节点',
     t.currentOnly ? '只看现状' : '',
-    t.showFacts || desk.facts.status.value !== 'ready' ? '' : '代码事实已关',
     t.heat === 'off' ? '' : `热度：${HEAT_LABEL[t.heat]}`,
-    t.coupling ? '时间耦合' : '',
     t.assembly ? '组装' : '',
   ].filter(Boolean)
 })
@@ -127,7 +131,7 @@ const summary = computed(() => {
         >
 
         <template v-if="structure && facts">
-          <div class="group-label">结构筛选与表面</div>
+          <div class="group-label">结构筛选与叠加</div>
           <label class="check" title="只画交互使用档的束，值使用也收起（聚焦时用）；收起时画布角留痕计数">
             <input v-model="invokesOnly" type="checkbox" role="switch" aria-label="只看交互使用" />
             <span data-testid="value-count"
@@ -142,9 +146,26 @@ const summary = computed(() => {
               ><span v-else class="hint">打开后收起已解释的束 {{ coveredCount }} 条</span></span
             >
           </label>
-          <label class="check" title="本层全部模块展开表面元素（缺省只在选中模块时展开）">
-            <input v-model="surfaceAlways" type="checkbox" role="switch" aria-label="总是展开表面" />
-            <span>总是展开表面</span>
+          <label class="check" title="节点左缘画不稳定度三档色条（L17，ADR-0086：对照 / 事实态的可选叠加，缺省关；入出的明细在矩阵与面板「结构」）">
+            <input v-model="stability" type="checkbox" role="switch" aria-label="不稳定度色条" data-testid="toggle-stability" />
+            <span>不稳定度色条</span>
+          </label>
+        </template>
+
+        <template v-if="contrast && desk.facts.contrast.value">
+          <div class="group-label">叠加</div>
+          <label class="check" title="节点左缘画不稳定度三档色条（裁决 8③：对照 / 事实态的可选叠加，缺省关）">
+            <input v-model="stability" type="checkbox" role="switch" aria-label="不稳定度色条" data-testid="toggle-stability" />
+            <span>不稳定度色条</span>
+          </label>
+          <div class="group-label">弱承载（对得上，安静画）</div>
+          <label class="check" title="模块级：各段都有依赖，但有的只对得上模块、对不到元素；算对得上（裁决 29），打开后在线上另写「模块级 N」">
+            <input v-model="weakModule" type="checkbox" role="switch" aria-label="细分模块级" data-testid="toggle-weak-module" />
+            <span>细分「模块级」</span>
+          </label>
+          <label class="check" title="外部：经通道、没写契约模块，静态引用核不了；算对得上（裁决 29、Q5 单列），打开后在线上另写「外部 N」">
+            <input v-model="weakExternal" type="checkbox" role="switch" aria-label="细分外部" data-testid="toggle-weak-external" />
+            <span>细分「外部」</span>
           </label>
         </template>
 

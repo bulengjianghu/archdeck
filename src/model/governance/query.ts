@@ -23,6 +23,8 @@ export interface ModuleBrief {
   /** 对它生效的规则（U2–U4），模块以「ID（名称）」给出 */
   rules: {
     layers: { layer: string; mayDependOn: string[] }[]
+    /** U20（ADR-0090）：父模块的次序规则里压在本模块（所在的兄弟）上的那几条 */
+    orders: { rule: string; text: string; module: string; mustNotDependOn: string[] }[]
     deps: { module: string; mayDependOn: string[]; reason?: string }[]
     exposes: { module: string; exposes: string[]; entry: string | null; reason?: string }[]
   }
@@ -74,6 +76,7 @@ export function moduleBrief(index: ModelIndex, entryOf: EntryOf, id: string): Mo
     }),
     rules: {
       layers: r.layers.map(l => ({ layer: label(index, l.layer), mayDependOn: l.mayDependOn.map(x => label(index, x)) })),
+      orders: r.orders.map(o => ({ ...o, module: label(index, o.module), mustNotDependOn: o.mustNotDependOn.map(x => label(index, x)) })),
       deps: r.deps.map(d => ({ ...d, module: label(index, d.module), mayDependOn: d.mayDependOn.map(x => label(index, x)) })),
       exposes: r.exposes.map(e => ({ ...e, module: label(index, e.module) })),
     },

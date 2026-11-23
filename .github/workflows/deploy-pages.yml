@@ -6,7 +6,7 @@ name: demo（GitHub Pages）
 
 on:
   push:
-    branches: [main, release/0.0.1]
+    branches: [release/0.0.1, release/0.0.2]
   workflow_dispatch:
 
 permissions:

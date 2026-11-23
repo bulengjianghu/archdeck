@@ -8,7 +8,7 @@ import { computed, ref, watch } from 'vue'
 import { useDesk } from '@/state/inject'
 import Markdown from './Markdown.vue'
 import Section from './Section.vue'
-import CheckCard from './CheckCard.vue'
+import ScopeCheckCard from './ScopeCheckCard.vue'
 import RelationRow from './RelationRow.vue'
 import DataStructureItem from './DataStructureItem.vue'
 import ModuleSource from './ModuleSource.vue'
@@ -21,7 +21,7 @@ import ModuleStructure from './ModuleStructure.vue'
 import ModuleSurface from './ModuleSurface.vue'
 import ModuleDecisions from './ModuleDecisions.vue'
 import ReviewSection from './ReviewSection.vue'
-import { moduleCheckRowsOf, moduleReviewInScope } from './checkRows'
+import { moduleCheckRowsOf } from './checkRows'
 import { useSurfaceFocus } from './surfaceFocus'
 import { BASIS_CHANGE_TEXT } from '../shared/explainerText'
 
@@ -34,7 +34,6 @@ const crossing = computed(() => desk.facts.collaborations(props.id).flatMap(c =>
 /** EX-7：本模块图解的依据状态（没有图解为 null） */
 const explainer = computed(() => desk.explainers.status(props.id))
 /** 确认行：徽标（已确认 / 需复核 / 未确认）只在范围内或已有记录时出现（ReviewSection 同口径） */
-const reviewInScope = computed(() => moduleReviewInScope(desk, props.id))
 
 // C9：画布单击本模块的表面元素时展开核对卡（「表面元素」清单收到后自己展开并定位）
 const focus = useSurfaceFocus()
@@ -51,11 +50,7 @@ const refsCount = computed(() => (m.value.codeRefs?.length ?? 0) + (m.value.docR
 </script>
 
 <template>
-  <CheckCard :rows="rows" :force="force">
-    <template #row-review="{ row }">
-      <ReviewSection :id="id" part="badge" />
-      <span v-if="row.state === 'bad' || (row.state === 'none' && !reviewInScope)"> {{ row.text }}</span>
-    </template>
+  <ScopeCheckCard :scope="id" :rows="rows" :force="force">
     <Section v-if="crossing.length" title="交互证据" fold :count="crossing.length" data-sec="evidence.relations">
       <ul class="plain">
         <RelationRow v-for="r in crossing" :key="r" :id="r" />
@@ -63,10 +58,9 @@ const refsCount = computed(() => (m.value.codeRefs?.length ?? 0) + (m.value.docR
     </Section>
     <div data-sec="evidence.source"><ModuleSource :id="id" /></div>
     <ModuleEvolution :id="id" data-sec="evidence.evolution" />
-    <template v-if="desk.viewpoint.value === 'structure'">
-      <ModuleStructure :id="id" fold data-sec="boundary.structure" />
-      <ModuleSurface :id="id" fold data-sec="boundary.surface" />
-    </template>
+    <!-- 27 U（ADR-0087）：影响面查询三态都可设（主张态按交互、对照 / 事实态按依赖），「结构」一节三态都给；表面仍只在事实态 -->
+    <ModuleStructure v-if="!desk.playing.value" :id="id" fold data-sec="boundary.structure" />
+    <ModuleSurface v-if="desk.lens.value === 'fact' && !desk.playing.value" :id="id" fold data-sec="boundary.surface" />
     <ModulePorts :id="id" fold data-sec="boundary.ports" />
     <ModuleGovernance :id="id" fold data-sec="evidence.governance" />
     <ModuleSplit :id="id" fold data-sec="evidence.split" />
@@ -99,7 +93,7 @@ const refsCount = computed(() => (m.value.codeRefs?.length ?? 0) + (m.value.docR
       </ul>
     </Section>
     <ReviewSection :id="id" part="confirm" fold />
-  </CheckCard>
+  </ScopeCheckCard>
 </template>
 
 <style scoped>

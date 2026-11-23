@@ -12,10 +12,11 @@ import { createDeskState } from '../../src/state/useDeskState'
 import { DESK_STATE } from '../../src/state/inject'
 import { SideHost as NavTree, sideTab } from '../components/sideHost'
 import type { RawFile } from '../../src/model'
+import { modelRootFor } from '../fixtures/frozen'
 
 const ROOT = path.resolve(import.meta.dirname, '../..')
 const payload = (project: string, extra: RawFile[] = []): ModelPayload => {
-  const p = readProject(path.join(ROOT, 'model'), project, ROOT)!
+  const p = readProject(modelRootFor(project), project, ROOT)!
   return { ...p, files: [...p.files, ...extra] }
 }
 

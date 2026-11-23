@@ -23,9 +23,23 @@ import type { Plugin } from 'vite'
 import { isModelFile, listProjects, readDesignRevision, readIntentVersion, readProject, type ModelPayload } from './readModelDir'
 import { readExports, readSourceFile, readSourceTree } from './readSource'
 import { readCodeDeps } from './readDeps'
-import { readGateErrors, readHealth } from './readHealth'
-import { WriteError, appendAccepted, appendAllow, appendFeedback, appendIgnore, appendReviewed, appendRole, archiveDesign, archivePreview } from './writeModel'
-import { saveNote } from './designNotes'
+import { readGateErrors, readHealth, readLintDelta } from './readHealth'
+import {
+  WriteError,
+  activeEarly,
+  applyEarly,
+  earlyPlan,
+  revertEarly,
+  appendAccepted,
+  appendAllow,
+  appendFeedback,
+  appendIgnore,
+  appendReviewed,
+  appendRole,
+  archiveDesign,
+  archivePreview,
+} from './writeModel'
+import { editRecord, saveDesignExplainer, saveNote, setDesignGoal } from './designNotes'
 import { setDesignStatus, type DesignStatusRequest } from './designStatus'
 import {
   DesignLocked,
@@ -41,8 +55,8 @@ import { headModel, listModelCommits, readCommitVersion, readFileAtHead, readMod
 import { historyOptions, readCommitMessage, readSourceHistory } from './readHistory'
 import { loadModel } from '../src/model'
 import { LEDGER_PAGE_LIMIT, governanceDir, readBaseline, readLedger } from './governanceStore'
-import type { CodeFactsSummary, FactsPayload, ModelIndex, ModuleRole, RuleKind, SourcePayload } from '../src/model'
-import { agentConfigFromEnv, createAgentRunner } from './agentProcess'
+import type { CodeFactsSummary, FactsPayload, ModelIndex, ModuleRole, RawFile, RuleKind, SourcePayload } from '../src/model'
+import { agentConfigFromEnv, agentSettings, createAgentRunner } from './agentProcess'
 import { AGENT_EVENT, recordOutcome, startTurn } from './agentTurn'
 
 export const MODEL_CHANGED_EVENT = 'arch-model:changed'
@@ -104,9 +118,8 @@ export function archModelPlugin(options: { modelRoot: string; root: string }): P
         return tree
       }
       // DA-11：对话的子进程（命令、超时由环境变量配，缺省 claude 命令行）；输出经推送通道流到页面
-      const runner = createAgentRunner(agentConfigFromEnv(process.env, root), (project, e) =>
-        server.ws.send({ type: 'custom', event: AGENT_EVENT, data: { project, ...e } }),
-      )
+      const agentConfig = agentConfigFromEnv(process.env, root)
+      const runner = createAgentRunner(agentConfig, (project, e) => server.ws.send({ type: 'custom', event: AGENT_EVENT, data: { project, ...e } }))
       server.httpServer?.on('close', () => runner.stopAll())
       // 代码事实摘要（上下文包，DL-14）：架构治理的查询核心按需加载、按项目缓存
       let service: Promise<import('../scripts/agent/service').ArchService> | null = null
@@ -119,6 +132,8 @@ export function archModelPlugin(options: { modelRoot: string; root: string }): P
       }
       server.middlewares.use((req, res, next) => {
         const [url] = (req.url ?? '').split('?')
+        // DL-59：对话的模型与推理强度（各模式的配置与本机缺省），对话标签显示
+        if (url === '/agent/config' && req.method === 'GET') return json(res, agentSettings(agentConfig))
         const a = /^\/agent\/([^/]+)\/(turn|stop|outcome)$/.exec(url)
         if (!a) return next()
         if (req.method !== 'POST') return json(res, { error: '只接受 POST' }, 405)
@@ -153,7 +168,7 @@ export function archModelPlugin(options: { modelRoot: string; root: string }): P
       // B1–B6：人拥有的文件的追加写入与草图整份写回，只收同源的 JSON POST
       server.middlewares.use((req, res, next) => {
         const [url] = (req.url ?? '').split('?')
-        const many = /^\/write\/([^/]+)\/designs\/([^/]+)\/(sketches|notes|status)$/.exec(url)
+        const many = /^\/write\/([^/]+)\/designs\/([^/]+)\/(sketches|notes|status|record|goal|explainers|early)$/.exec(url)
         const w =
           /^\/write\/([^/]+)\/(feedback|allow|ignore|reviewed|accept|archive|sketch|designs|role)$/.exec(url) ??
           (/^\/write\/([^/]+)\/designs\/[^/]+\/sketch$/.test(url) ? [url, /^\/write\/([^/]+)\//.exec(url)![1], 'sketch'] : null) ??
@@ -167,7 +182,8 @@ export function archModelPlugin(options: { modelRoot: string; root: string }): P
         req.on('data', (c: Buffer) => {
           raw += c.toString('utf8')
           // B5：正文上限 64 KB；草图整份写回放宽到 256 KB（骨架级草图约 20 KB）
-          if (raw.length > (w[2] === 'sketch' || w[2] === 'sketches' || w[2] === 'designs' || w[2] === 'notes' ? 256 : 64) * 1024) req.destroy()
+          if (raw.length > (w[2] === 'sketch' || w[2] === 'sketches' || w[2] === 'designs' || w[2] === 'notes' ? 256 : w[2] === 'explainers' ? 600 : 64) * 1024)
+            req.destroy()
         })
         req.on('end', () => {
           try {
@@ -176,6 +192,7 @@ export function archModelPlugin(options: { modelRoot: string; root: string }): P
             const project = decodeURIComponent(w[1])
             // DL-47 第二关：当前版本的门禁错误（U8），按源码现算
             const ratchet = (index: ModelIndex) => readGateErrors(modelRoot, project, index, root)
+            const lint = (before: readonly RawFile[], after: readonly RawFile[]) => readLintDelta(modelRoot, project, before, after, root)
             const out =
               w[2] === 'feedback'
                 ? appendFeedback(modelRoot, project, body.design, body.revision, body.text, root)
@@ -198,15 +215,23 @@ export function archModelPlugin(options: { modelRoot: string; root: string }): P
                             ? saveSketch(modelRoot, project, parsed as SaveSketchRequest, root)
                             : w[2] === 'status'
                               ? setDesignStatus(modelRoot, project, decodeURIComponent(many![2]), parsed as DesignStatusRequest, root)
-                              : w[2] === 'notes'
-                                ? saveNote(modelRoot, project, decodeURIComponent(many![2]), parsed as Record<string, unknown>)
-                                : w[2] === 'sketches'
-                                  ? saveDesignSketches(modelRoot, project, decodeURIComponent(many![2]), parsed as SaveDesignRequest, root)
-                                  : w[2] === 'designs'
-                                    ? createDesign(modelRoot, project, parsed as Parameters<typeof createDesign>[2], root, { base: headModel })
-                                    : (parsed as { preview?: unknown }).preview === true
-                                      ? { preview: archivePreview(modelRoot, project, body.design, root, { ratchet }) }
-                                      : archiveDesign(modelRoot, project, body.design, root, { ratchet })
+                              : w[2] === 'explainers'
+                                ? saveDesignExplainer(modelRoot, project, decodeURIComponent(many![2]), parsed as Record<string, unknown>)
+                                : w[2] === 'early'
+                                  ? { state: earlyState(modelRoot, project, decodeURIComponent(many![2]), root, (parsed as { action?: string }).action) }
+                                  : w[2] === 'notes'
+                                    ? saveNote(modelRoot, project, decodeURIComponent(many![2]), parsed as Record<string, unknown>)
+                                    : w[2] === 'record'
+                                      ? editRecord(modelRoot, project, decodeURIComponent(many![2]), parsed)
+                                      : w[2] === 'goal'
+                                        ? setDesignGoal(modelRoot, project, decodeURIComponent(many![2]), parsed, root)
+                                        : w[2] === 'sketches'
+                                          ? saveDesignSketches(modelRoot, project, decodeURIComponent(many![2]), parsed as SaveDesignRequest, root)
+                                          : w[2] === 'designs'
+                                            ? createDesign(modelRoot, project, parsed as Parameters<typeof createDesign>[2], root, { base: headModel })
+                                            : (parsed as { preview?: unknown }).preview === true
+                                              ? { preview: archivePreview(modelRoot, project, body.design, root, { ratchet, lint }) }
+                                              : archiveDesign(modelRoot, project, body.design, root, { ratchet, lint })
             json(res, out)
           } catch (e) {
             const status =
@@ -294,4 +319,23 @@ export function archModelPlugin(options: { modelRoot: string; root: string }): P
       })
     },
   }
+}
+
+/** X50：提前生效的写端点——preview / apply / revert，回将写的每一处与生效中的记录（人点了才 apply） */
+function earlyState(modelRoot: string, project: string, design: string, root: string, action: string | undefined) {
+  if (action !== 'preview' && action !== 'apply' && action !== 'revert') throw new WriteError('action 只能是 preview / apply / revert')
+  const done =
+    action === 'apply'
+      ? applyEarly(modelRoot, project, design, root, 'page')
+      : action === 'revert'
+        ? revertEarly(modelRoot, project, design, 'page')
+        : undefined
+  let plan: { file: string; what: string }[] = []
+  try {
+    plan = earlyPlan(modelRoot, project, design, root).edits.map(e => ({ file: e.file, what: e.what }))
+  } catch (e) {
+    if (!(e instanceof WriteError)) throw e
+  }
+  const a = activeEarly(modelRoot, project, design)
+  return { plan, active: a ? { at: a.at, what: a.what } : null, ...(done ? { done: { files: done.files, noop: done.noop } } : {}) }
 }

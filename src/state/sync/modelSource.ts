@@ -30,13 +30,17 @@ export interface ModelPayload {
   /** X7i：草图版本的草图文件、它在载荷里的路径与读取时的指纹（设计有多张时为主草图） */
   sketch?: { file: string; hash: string; path?: string }
   /** X9、X20：设计的全部草图（第三波的设计级会话用） */
-  sketchFiles?: { mount?: string; file: string; path?: string; hash: string; needsLayout?: boolean }[]
+  sketchFiles?: { mount?: string; file: string; path?: string; hash: string }[]
   /** DL-3：草图版本里设计的改动项编号表（changes.json 原文） */
   changes?: unknown
   /** DL-10：设计说明 */
   notes?: DesignNote[]
+  /** DL-66、DL-68：设计记录 notes.yaml 的全文 */
+  record?: string
   /** DL-51：设计里落盘的对话（各轮，贴图为 data URL） */
   transcript?: TranscriptRecord[]
+  /** EX-11（R1）：设计里的图解——目标（模块 ID 或 _design）→ HTML */
+  designExplainers?: Record<string, string>
 }
 
 /** DL-10：一份设计说明（designs/<设计>/notes/<名>.md，AI 拥有） */

@@ -1,12 +1,12 @@
 /**
- * 对话标签（第二十一轮波 1，DA-1–DA-5、DA-7；验收草案 13、14）：开发服务器的 agent 换成假 agent 替身（playwright.config 的 ARCH_AGENT_COMMAND），
+ * 对话（第二十一轮波 1；第二十七轮 ADR-0092 起是视图区底部常驻的对话条，LY-36），DA-1–DA-5、DA-7；验收草案 13、14）：开发服务器的 agent 换成假 agent 替身（playwright.config 的 ARCH_AGENT_COMMAND），
  * 剧本按输入里的「#名字」挑（scripts/agent/scripts/）。
  */
+import { modelDir } from './modelRoot'
 import fs from 'node:fs'
 import path from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
-import { activeTab, graphNode, LOAD_BUDGET, openDesk, PILOT_FIXTURE, query, showView, views } from './helpers'
-
+import { activeTab, clickName, dialogueBar, expandDialogue, graphNode, LOAD_BUDGET, openDesk, PILOT_FIXTURE, query, showView, views } from './helpers'
 const dock = views
 const dialogue = (page: Page) => dock(page).getByTestId('dialogue')
 const input = (page: Page) => dialogue(page).getByRole('textbox', { name: '对话输入' })
@@ -14,21 +14,21 @@ async function say(page: Page, text: string) {
   await input(page).fill(text)
   await input(page).press('Enter')
 }
-/** LY-13b：「讨论 ›」在描述标签顶上的操作行 */
-const discuss = (page: Page) => ({
-  click: async () => {
-    await showView(page, 'description')
-    await dock(page).locator('.panel[data-part="description"] [data-action="discuss"]').click()
-  },
-})
+/** LY-36（ADR-0092）：对话常驻视图区底部——「讨论 ›」已删（ADR-0093），展开对话条即可（锚点 = 当前选中） */
+const discuss = (page: Page) => ({ click: () => expandDialogue(page) })
 
-test('验收 13：点「讨论 ›」打开对话；假 agent 回带引用的问答卡，单击引用画布定位；换选中锚点条变、转录不变', async ({ page }) => {
+test('验收 13：对话条常驻底部，展开后提问；假 agent 回带引用的问答卡，单击引用画布定位；换选中只换主语芯片、转录不变', async ({ page }) => {
   test.setTimeout(120_000)
   await openDesk(page, '/p/h5p-arch-desk?sel=m:state')
+  // LY-36：缺省收着——只有输入框，没有转录；视图区上半仍是图解
+  await expect(dialogueBar(page)).toBeVisible()
+  await expect(dialogue(page).getByTestId('dialogue-log')).toHaveCount(0)
+  await expect(activeTab(page, 0)).toHaveAttribute('data-view-tab', 'explainer')
   await discuss(page).click()
-  await expect(activeTab(page)).toContainText('对话')
-  await expect(dialogue(page).getByTestId('anchor-bar')).toContainText('视图状态层')
-  await expect(dialogue(page).getByTestId('mode-badge')).toHaveText('只问')
+  await expect(dialogue(page).getByTestId('dialogue-log')).toBeVisible()
+  // DL-102：主语芯片「关于：<主语> ✕」
+  await expect(dialogue(page).getByTestId('anchor-chip')).toContainText('关于：视图状态层')
+  await expect(dialogue(page).getByTestId('mode-pick')).toHaveText('问 ▾')
 
   await say(page, '为什么这样分？')
   const card = dialogue(page).getByTestId('answer-card')
@@ -39,11 +39,19 @@ test('验收 13：点「讨论 ›」打开对话；假 agent 回带引用的问
 
   // DA-2：换选中，锚点条跟着变，转录不变
   const transcript = await dialogue(page).getByTestId('dialogue-log').innerText()
-  await graphNode(page, 'model').click()
+  await clickName(page, 'model')
   await expect.poll(() => query(page).get('sel')).toBe('m:model')
-  // LY-16：选中不再自动打开理解页，对话标签留在前面（资料标签不跟随主语）
-  await expect(activeTab(page)).toHaveAttribute('data-doc', 'dlg')
-  await expect(dialogue(page).getByTestId('anchor-bar')).toContainText('模型层')
+  // LY-36：对话条不跟随主语收起，展开着；上半标签不变
+  await expect(dialogueBar(page)).toHaveAttribute('data-open', '')
+  await expect(activeTab(page, 0)).toHaveAttribute('data-view-tab', 'explainer')
+  await expect(dialogue(page).getByTestId('anchor-chip')).toContainText('关于：模型层')
+  expect(await dialogue(page).getByTestId('dialogue-log').innerText()).toBe(transcript)
+
+  // DL-103：「新对话」开一条新的，旧的从对话头的下拉里找回
+  await dialogueBar(page).getByTestId('dialogue-new').click()
+  await expect(dialogue(page).getByTestId('msg-user')).toHaveCount(0)
+  await dialogueBar(page).getByTestId('dialogue-threads').click()
+  await dialogueBar(page).getByTestId('dialogue-thread').first().click()
   expect(await dialogue(page).getByTestId('dialogue-log').innerText()).toBe(transcript)
 
   // 单击引用：画布回到被引用的模块
@@ -101,7 +109,7 @@ test.describe('验收 14：重讲', () => {
   // 独立仓库只带自项目描述；试点项目夹具不在时跳过（用例保留，夹具恢复即可运行）——beforeEach / afterEach 读写夹具文件，须在收集期整组跳过
   test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
   // 改的是真实描述目录里的题解与讲法要求：用 h5player 的「领域端口」（其他用例不读它的题解），结束原样写回
-  const dir = path.resolve(import.meta.dirname, '../model/h5player')
+  const dir = modelDir('h5player')
   const html = path.join(dir, 'explainers/domain.ports.html')
   const notes = path.join(dir, 'explainers/domain.ports.notes.md')
   const snapshot = () => Object.fromEntries(fs.readdirSync(path.join(dir, 'modules')).map(f => [f, fs.readFileSync(path.join(dir, 'modules', f), 'utf8')]))
@@ -118,12 +126,14 @@ test.describe('验收 14：重讲', () => {
     const yamlBefore = snapshot()
     await openDesk(page, '/p/h5player?level=domain&sel=m:domain.ports')
     await showView(page, 'description')
-    const facts = dock(page).locator('.panel[data-part="description"] [data-sec="understand"]')
+    const facts = dock(page).locator('.panel[data-part="description"] [data-sec="describe"]')
     await expect(facts).toBeVisible()
     const factsBefore = await facts.innerText()
     await discuss(page).click()
-    await dialogue(page).getByRole('button', { name: '重讲', exact: true }).click()
-    await expect(dialogue(page).getByTestId('mode-badge')).toHaveText('只动讲法')
+    // DA-23：当前版本上的模式在输入框页脚「问 ▾」里切
+    await dialogue(page).getByTestId('mode-pick').click()
+    await dialogue(page).getByRole('menuitemradio', { name: '重讲' }).click()
+    await expect(dialogue(page).getByTestId('mode-pick')).toHaveText('重讲 ▾')
 
     // 含事实改动：整轮拒绝，文件不动
     await say(page, '#renarrate-facts 顺手把职责改短')

@@ -131,12 +131,12 @@ export const MECHANISM_HINTS: readonly { tag: Mechanism; text: string }[] = [
   { tag: '拉取', text: '拉取型流：接收方按需取下一项，箭头仍指数据去向' },
 ]
 
-/** L26：代码事实一组的标签说明（交互视角，「代码事实」开时出现） */
+/** L26、V21（ADR-0087）：对照态的标签说明（对照态出现；违规用光晕与徽标、不改线色，缺段是带文字的断口） */
 export const FACT_TAG_HINT: readonly { tag: '未证实' | '违规' | '未解释' | '缺段'; text: string }[] = [
   { tag: '未证实', text: '交互关系没有代码证据；聚合边带条数（×5 · 未证实 2），总览只写计数' },
-  { tag: '违规', text: '基线外的违规依赖；关系边另加红晕，叠加虚线为红色' },
-  { tag: '未解释', text: '代码有依赖、描述没写交互：画成代码依赖叠加虚线' },
-  { tag: '缺段', text: '选中一条交互时承载叠加在图上，缺的一段画成警示色虚线' },
+  { tag: '违规', text: '依赖违反可依赖规则：线外红色光晕加徽标，线芯仍是交互种类色；已登记的（基线里记下的）不加光晕、徽标浅一档' },
+  { tag: '未解释', text: '代码有调用、描述没写交互（按产品规则）：对照态画成粗虚线' },
+  { tag: '缺段', text: '承载缺了某几段：线在标签处断开、写「缺段」（带文字的断口），不画点线' },
 ]
 /** 按键取共享通道的那一句（图例各节与脚注用） */
 export const SHARED_TEXT = Object.fromEntries(SHARED_CHANNELS.map(c => [c.key, c.text])) as Record<SharedChannelKey, string>
@@ -147,8 +147,9 @@ export const SHARED_TEXT = Object.fromEntries(SHARED_CHANNELS.map(c => [c.key, c
 export const ASSEMBLY_LINE_TEXT = '虚线 + 实心菱形 = 组装（new / 工厂 / 注册，菱形在组装者一端，不参与布局）'
 export const ASSEMBLY_ROOT_TEXT = '组装了别的模块、自身不被组装'
 /** J5、F7：时间耦合的两行 */
-export const COUPLE_TEXT = '波浪线 ×N = 同一提交里一起改了 N 次；不进布局，悬停或选中一端时画出（F7），清单在面板'
-export const COUPLE_ISOLATED_TEXT = '深色 = 两端没有任何依赖与关系（代码事实看不见）'
+/** V23（ADR-0087，裁决 35）：承载链——选中交互时临时画出，中性深灰的依赖虚线，不借用种类色；缺段是带文字的断口 */
+export const CHAIN_TEXT =
+  '承载链：中性深灰虚线 = 撑着选中交互的依赖，逐段标「① 角色 · 元素 · 齐全」；缺的段画成带「缺段」字样的断口；第三个节点（总线、端口定义、组装者）临时画在框边或框外'
 /** P15、P11：回放的两种临时线 */
 export const UPPER_TEXT = '经由上层关系（类型色实线，标「经上层」；本层没有它的边）'
 export const UNMODELED_TEXT = '交互中未建模（红色实线，标「未建模」）'

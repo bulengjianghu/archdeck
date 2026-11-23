@@ -59,7 +59,7 @@ describe('DeskState', () => {
     expect(desk.versions.revision.value).toBeNull()
     expect(desk.versions.sketchPrompt.value).toBe('# 按草图扩展：设计「d」')
     expect(desk.versions.baseline.value?.label).toBe('当前版本')
-    expect(desk.versions.diff.value?.counts).toEqual({ added: 0, changed: 0, removed: 0, merged: 0, split: 0, renamed: 0, moved: 0 })
+    expect(desk.versions.diff.value?.counts).toEqual({ added: 0, changed: 0, removed: 0, merged: 0, split: 0, renamed: 0, moved: 0, restratified: 0 })
     expect(desk.write.canFeedback).toBe(false)
   })
 
@@ -393,7 +393,7 @@ describe('DeskState · 运行视角', () => {
     desk.openScenario('sc.play')
     await settle()
     expect(desk.playing.value).toBe(true)
-    expect(desk.viewpoint.value).toBe('interaction')
+    expect(desk.lens.value).toBe('claim')
     expect(desk.levelId.value).toBe('infra')
     expect(router.currentRoute.value.query).toMatchObject({ level: 'infra', sc: 'sc.play' })
     expect(desk.view.value!.nodes.some(n => n.id === 'boundary:app')).toBe(true)
@@ -421,7 +421,7 @@ describe('DeskState · 运行视角', () => {
     expect(desk.run.participation.value!.frames.length).toBeGreaterThan(0)
     desk.closeScenario()
     await settle()
-    expect(desk.viewpoint.value).toBe('interaction')
+    expect(desk.lens.value).toBe('claim')
     expect(desk.selection.value).toEqual({ kind: 'module', id: 'infra.framework' })
     expect(router.currentRoute.value.query.sc).toBeUndefined()
   })
@@ -444,7 +444,7 @@ describe('ADR-0009：悬停与选中不引起重新投影', () => {
     desk.next()
     const view = desk.view.value
     const seq = desk.run.sequence.value
-    desk.setHover('infra')
+    desk.setHover({ kind: 'module', id: 'infra' })
     desk.select({ kind: 'module', id: 'infra' })
     expect(desk.view.value).toBe(view)
     expect(desk.run.sequence.value).toBe(seq)

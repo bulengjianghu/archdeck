@@ -1,10 +1,21 @@
 /**
- * agent 子进程管理（T1.1，DA-11，DL-18）：一律用假 agent 替身——正常一轮、超时视同停止、停止后无残留进程、崩溃出错误事件、非法产出整轮拒绝；
+ * agent 子进程管理（T1.1，DA-11，DL-18）：一律用假 agent 替身——正常一轮、超时视同停止、停止后无残留进程、崩溃出错误事件、坏块只丢自己（DA-12）；
  * 外加 claude stream-json 的适配与「不传密钥」。
  */
+import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { agentConfigFromEnv, claudeLines, createAgentRunner, safeEnv, type AgentConfig, type DialogueEvent } from '../../vite/agentProcess'
+import {
+  agentConfigFromEnv,
+  agentSettings,
+  claudeLines,
+  createAgentRunner,
+  profileArgs,
+  safeEnv,
+  type AgentConfig,
+  type DialogueEvent,
+} from '../../vite/agentProcess'
 
 const ROOT = path.resolve(import.meta.dirname, '../..')
 const FAKE = path.join(ROOT, 'scripts/agent/fake-agent.mjs')
@@ -80,10 +91,27 @@ describe('子进程一轮（假 agent）', () => {
     expect(e.type === 'error' && e.message).toMatch(/退出码 3.*崩溃/)
   })
 
-  it('非法产出整轮拒绝：结构化块不合法 → 错误事件，前面说过的块也不交出', async () => {
+  it('DA-12：坏块只丢自己——不合法的块换成 invalid（原因 + 原文），说完照常交出', async () => {
     const { events } = await runTurn(config('invalid'))
-    expect(events.some(e => e.type === 'done')).toBe(false)
-    expect(events.at(-1)).toMatchObject({ type: 'error', message: expect.stringContaining('整轮拒绝') })
+    const done = events.at(-1)!
+    expect(done.type).toBe('done')
+    expect(done.type === 'done' && done.blocks).toEqual([
+      { kind: 'invalid', of: 'answer', error: expect.stringContaining('text'), raw: expect.stringContaining('"answer"') },
+    ])
+  })
+
+  it('DA-12、DL-53：一轮里合法的问答卡、转义写错的图（兜底修好）、原样 SVG 段的图照常；坏的梳理卡与不是协议的行各记一块 invalid', async () => {
+    const { events } = await runTurn(config('partial'))
+    const done = events.at(-1)!
+    expect(done.type).toBe('done')
+    const blocks = done.type === 'done' ? done.blocks : []
+    expect(blocks.map(b => (b.kind === 'invalid' ? `invalid:${b.of ?? '-'}` : b.kind))).toEqual(['answer', 'diagram', 'diagram', 'invalid:digest', 'invalid:-'])
+    // 不在表里的引用字段不收，abstraction 收
+    expect(blocks[0].kind === 'answer' && blocks[0].parts[0].cites?.map(c => c.field)).toEqual(['abstraction'])
+    expect(blocks[1].kind === 'diagram' && blocks[1].svg).toContain('y1="80"')
+    expect(blocks[2].kind === 'diagram' && blocks[2].svg).toMatch(/^<svg[\s\S]*<rect[\s\S]*<\/svg>$/)
+    // 原样 SVG 段不当文本片段推给页面
+    expect(events.filter(e => e.type === 'text').map(e => e.type === 'text' && e.text)).toEqual(['一块坏不丢整轮……'])
   })
 
   it('一个对话会话同时只有一轮，不同会话（页面）互不阻塞；停止只停给定的那一轮', async () => {
@@ -146,5 +174,90 @@ describe('配置与边界', () => {
     expect(lines).toEqual([JSON.stringify({ type: 'text', text: '先看看\n' }), '{"type":"block","block":{"kind":"answer","parts":[{"text":"x"}]}}'])
     expect(claudeLines(JSON.stringify({ type: 'result', subtype: 'success', result: 'ok' })).result).toEqual({ error: false, text: 'ok' })
     expect(claudeLines(JSON.stringify({ type: 'result', subtype: 'error_max_turns', is_error: true })).result?.error).toBe(true)
+  })
+
+  it('claude 出错的 result：原因取 result 文本，没有就取 errors 数组，再没有退到子类型 / 终止原因（不再只说「未知原因」）', () => {
+    const r = (o: object) => claudeLines(JSON.stringify({ type: 'result', ...o })).result
+    expect(r({ subtype: 'success', is_error: true, result: 'Failed to authenticate. API Error: 403 Request not allowed' })).toEqual({
+      error: true,
+      text: 'Failed to authenticate. API Error: 403 Request not allowed',
+    })
+    expect(r({ subtype: 'error_max_turns', is_error: true, errors: ['Reached maximum number of turns (1)'], terminal_reason: 'max_turns' })).toEqual({
+      error: true,
+      text: 'Reached maximum number of turns (1)',
+    })
+    expect(r({ subtype: 'error_during_execution', is_error: true, errors: [] })).toEqual({ error: true, text: 'error_during_execution' })
+  })
+
+  it('MCP 用 npm --prefix 钉在架构台目录：claude 不认 MCP 配置的 cwd，子进程落在被描述项目的源码根', () => {
+    const c = agentConfigFromEnv({}, ROOT)
+    const mcp = JSON.parse(c.args[c.args.indexOf('--mcp-config') + 1]) as { mcpServers: { arch: { command: string; args: string[] } } }
+    expect(mcp.mcpServers.arch).toMatchObject({ command: 'npm', args: ['--prefix', ROOT, 'run', '--silent', 'arch:mcp'] })
+  })
+})
+
+describe('DL-59 按模式配置模型与推理强度', () => {
+  it('环境变量：全部模式的缺省 + 单个模式覆盖；强度不在表里的忽略；假 agent 也带上配置', () => {
+    const cfg = agentConfigFromEnv(
+      {
+        ARCH_AGENT_MODEL: 'opus',
+        ARCH_AGENT_EFFORT: 'medium',
+        ARCH_AGENT_MODEL_EDIT: 'claude-fable-5-2',
+        ARCH_AGENT_EFFORT_ASK: 'turbo',
+        ARCH_AGENT_EFFORT_RENARRATE: 'high',
+      },
+      ROOT,
+    )
+    expect(cfg.profiles).toEqual({
+      ask: { model: 'opus', effort: 'medium' },
+      edit: { model: 'claude-fable-5-2', effort: 'medium' },
+      renarrate: { model: 'opus', effort: 'high' },
+    })
+    expect(agentConfigFromEnv({}, ROOT).profiles).toEqual({ ask: {}, edit: {}, renarrate: {} })
+    expect(agentConfigFromEnv({ ARCH_AGENT_COMMAND: '["node","x"]', ARCH_AGENT_EFFORT: 'low' }, ROOT).profiles?.ask).toEqual({ effort: 'low' })
+    expect(profileArgs({ model: 'opus', effort: 'high' })).toEqual(['--model', 'opus', '--effort', 'high'])
+    expect(profileArgs({})).toEqual([])
+  })
+
+  it('claude 子进程按这一轮的模式加 --model / --effort；「说完」报实际用的模型（init 报的）与配置的强度', async () => {
+    // 冒充 claude：先报 init，再把收到的命令行参数写进一张问答卡
+    const fake = [
+      "const argv = process.argv.slice(1).join(' ');",
+      "console.log(JSON.stringify({ type: 'system', subtype: 'init', model: 'claude-opus-5-5' }));",
+      "const card = JSON.stringify({ type: 'block', block: { kind: 'answer', parts: [{ text: argv }] } });",
+      "console.log(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: card }] } }));",
+      "console.log(JSON.stringify({ type: 'result', subtype: 'success', result: 'ok' }));",
+    ].join('\n')
+    const cfg: AgentConfig = {
+      command: process.execPath,
+      args: ['-e', fake, '--'],
+      protocol: 'claude',
+      input: 'prompt',
+      timeoutMs: 10_000,
+      profiles: { ask: {}, edit: { model: 'fable', effort: 'high' }, renarrate: {} },
+    }
+    const done = (mode: 'ask' | 'edit') =>
+      new Promise<DialogueEvent>(resolve => {
+        const runner = createAgentRunner(cfg, (_p, e) => e.type !== 'text' && resolve(e))
+        runner.start({ project: 'p', session: mode, turn: `t-${mode}`, mode, pack: {}, promptText: '?', cwd: ROOT })
+      })
+    const edit = await done('edit')
+    expect(edit.type === 'done' && edit.blocks[0].kind === 'answer' && edit.blocks[0].parts[0].text).toContain('--model fable --effort high')
+    expect(edit.type === 'done' && edit.agent).toEqual({ model: 'claude-opus-5-5', effort: 'high' })
+    const ask = await done('ask')
+    expect(ask.type === 'done' && ask.blocks[0].kind === 'answer' && ask.blocks[0].parts[0].text).not.toContain('--model')
+    expect(ask.type === 'done' && ask.agent).toEqual({ model: 'claude-opus-5-5' })
+  })
+
+  it('页面显示用的设置：各模式的配置 + 本机设置里的 model 与 effortLevel（只取这两项；读不到为空）', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'arch-claude-'))
+    fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({ effortLevel: 'medium', model: 'opus', permissions: { allow: ['x'] } }))
+    const cfg = agentConfigFromEnv({ ARCH_AGENT_EFFORT_EDIT: 'max' }, ROOT)
+    expect(agentSettings(cfg, { CLAUDE_CONFIG_DIR: dir })).toEqual({
+      modes: { ask: {}, edit: { effort: 'max' }, renarrate: {} },
+      local: { model: 'opus', effort: 'medium' },
+    })
+    expect(agentSettings(cfg, { CLAUDE_CONFIG_DIR: path.join(dir, 'none') }).local).toEqual({})
+    fs.rmSync(dir, { recursive: true, force: true })
   })
 })

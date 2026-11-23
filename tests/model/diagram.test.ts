@@ -14,6 +14,7 @@ import {
   loadModel,
   parseBlock,
   parseEventLine,
+  createProtocolReader,
   splitNoteDiagrams,
   DIAGRAM_LIMITS,
 } from '../../src/model'
@@ -92,13 +93,13 @@ describe('DL-41 图块的检查', () => {
     expect(reasons.some(x => x.includes('#ok'))).toBe(false)
   })
 
-  it('不合格三：data-arch 指向的模块不存在（复用图解的 unknownArchRefs）；草图里按当前张查', () => {
+  it('DA-12：data-arch 指向的模块对不上不再拒整张图——对得上的进 modules，对不上的列在 unknown（显示时当普通图形）；草图里按当前张查', () => {
     const r = checkDiagram({ svg: svg('<g data-arch="p.a"/><g data-arch="ghost"/><g data-arch="ghost"/>') }, known)
-    expect(r).toEqual({ ok: false, reasons: ['data-arch 指向的模块不存在：ghost'] })
+    expect(r).toEqual({ ok: true, modules: ['p.a'], unknown: ['ghost'] })
     // 草图里：known 换成当前张（挂载点与它画着的框）
     const sheet = new Set(['p', 'p.session'])
-    expect(checkDiagram({ svg: svg('<g data-arch="p.session"/>') }, id => sheet.has(id))).toMatchObject({ ok: true })
-    expect(checkDiagram({ svg: svg('<g data-arch="p.a"/>') }, id => sheet.has(id))).toMatchObject({ ok: false })
+    expect(checkDiagram({ svg: svg('<g data-arch="p.session"/>') }, id => sheet.has(id))).toEqual({ ok: true, modules: ['p.session'] })
+    expect(checkDiagram({ svg: svg('<g data-arch="p.a"/>') }, id => sheet.has(id))).toEqual({ ok: true, modules: [], unknown: ['p.a'] })
   })
 
   it('形状与尺寸：前后有别的内容、没有 viewBox、太宽、太扁、太大', () => {
@@ -143,16 +144,17 @@ describe('DL-43 存为设计说明的围栏块', () => {
 })
 
 describe('DL-40 上下文包的输出约定', () => {
-  it('「问」与「改」写明机制图块、什么时候画与一行完整示例（示例本身是一行合法事件，图过检查）；「重讲」不带', () => {
+  it('「问」与「改」写明机制图块、什么时候画与两行示例（DL-53：块后跟原样 SVG 段；示例按逐行读法读出一块图，过检查）；「重讲」不带', () => {
     for (const mode of ['ask', 'edit'] as const) {
       const pack = buildContextPack(index, { project: 's', anchor: { kind: 'module', module: 'p' }, mode, text: '画一张图' })
       const out = pack.output.join('\n')
       expect(out).toContain('"kind":"diagram"')
       expect(out).toContain('拆分 / 合并之后怎么运作')
-      const line = pack.output.find(x => x.startsWith('示例（一行）：{"type":"block","block":{"kind":"diagram"'))!
-      const ev = parseEventLine(line.replace('示例（一行）：', '').replace('<模块 ID>', 'p.a'))
-      expect(ev).toMatchObject({ ok: true, value: { type: 'block', block: { kind: 'diagram' } } })
-      const b = (ev as { value: { block: { svg: string } } }).value.block
+      const at = pack.output.findIndex(x => x.startsWith('示例（两行）：{"type":"block","block":{"kind":"diagram"'))
+      const reader = createProtocolReader()
+      const evs = [pack.output[at].replace('示例（两行）：', ''), pack.output[at + 1].replace('<模块 ID>', 'p.a')].flatMap(l => reader.feed(l))
+      expect(evs).toMatchObject([{ type: 'block', block: { kind: 'diagram' } }])
+      const b = (evs[0] as { block: { svg: string } }).block
       expect(checkDiagram(b, known)).toEqual({ ok: true, modules: ['p.a'] })
     }
     const re = buildContextPack(index, { project: 's', anchor: { kind: 'module', module: 'p' }, mode: 'renarrate', text: 'x' })

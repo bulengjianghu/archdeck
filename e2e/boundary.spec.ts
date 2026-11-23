@@ -3,8 +3,7 @@
  * R17 场景列表默认只列主流程，可切到全部类别。
  */
 import { expect, test } from '@playwright/test'
-import { graphNode, openDesk, PILOT_FIXTURE, query, openPanel } from './helpers'
-
+import { expandLegend, graphNode, openDesk, openFilters, query, openPanel, sidebar, sidePage, PILOT_FIXTURE } from './helpers'
 test('L14：h5player 的对外 API 压在 PlayerIndex 框的上边，SW 通道（adapter）压在 Worker 基础设施框的左边（外部系统一侧）', async ({ page }) => {
   test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
   await openDesk(page, '/p/h5player?level=infra.player-index')
@@ -25,6 +24,8 @@ test('O12：「组装」开关缺省关；开启后出现组装叠加线与组�
   test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
   await openDesk(page, '/p/h5player')
   await openPanel(page) // 抽屉缺省收起（第二十轮 §4）
+  // L48（第二十六轮修订）：图例第一次进入收起，开关行在图例里
+  await expandLegend(page)
   const toggle = page.getByRole('switch', { name: '组装' })
   await expect(toggle).toBeEnabled()
   await expect(toggle).not.toBeChecked()
@@ -59,10 +60,12 @@ test('R17：场景列表默认只列主流程，切到「全部类别」后出�
   })
   await openDesk(page, '/p/h5player')
   await openPanel(page) // 抽屉缺省收起（第二十轮 §4）
-  await page.locator('[data-scene-chip]').click()
-  const list = page.getByRole('dialog', { name: '选择场景' })
-  await list.getByRole('group', { name: '范围' }).getByRole('button', { name: /全部/ }).click()
-  const kinds = list.getByRole('group', { name: '类别' })
+  // LY-37（ADR-0092）：场景只在侧栏场景页选，筛选在页名一行的「筛选 ▾」弹层里
+  await sidePage(page, 'scenes')
+  const list = sidebar(page)
+  const pop = await openFilters(page)
+  await pop.getByRole('group', { name: '范围' }).getByRole('button', { name: /全部/ }).click()
+  const kinds = pop.getByRole('group', { name: '类别' })
   await expect(kinds.getByRole('button', { name: /主流程/ })).toHaveClass(/on/)
   await expect(list.locator('.item', { hasText: '暂停后切时移' })).toHaveCount(0)
   await expect(list.locator('.item', { hasText: '命令执行' })).toHaveCount(1)

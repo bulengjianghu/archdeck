@@ -3,11 +3,12 @@
  * 开「时间耦合」后本层出现波浪线，单击选中它看面板。以 h5p-arch-desk 自身验收（源码在本地、是 git 仓库）。
  */
 import { expect, test } from '@playwright/test'
-import { openCheckList, openDesk, openPanel, query, openFilters, openSidebar } from './helpers'
+import { expandLegend, openCheckList, openDesk, openPanel, openFilters, openSidebar } from './helpers'
 
 test('缺省关闭：没有角标与耦合线；开启「缺陷」热度后出现角标，刷新后仍开启；回放不叠加', async ({ page }) => {
   await openDesk(page, '/p/h5p-arch-desk?level=present')
   await openPanel(page) // 抽屉缺省收起（第二十轮 §4）
+  await expandLegend(page)
   const panel = page.getByRole('region', { name: '图例' })
   const heat = panel.getByRole('switch', { name: '演化热度' })
   await expect(heat).toHaveAttribute('aria-checked', 'false')
@@ -57,27 +58,13 @@ test('系统面板「演化」列出热度前 10；模块树可按热度排序',
   await expect(page.locator('.tree .heat').first()).toBeVisible()
 })
 
-test('开启时间耦合：本层出现波浪线，单击选中它，地址带 sel=c:，面板列出共同的提交；关系面板标「同提交 ×N」', async ({ page }) => {
-  // ADR-0052：呈现层声明了分层，带内同层成员之间的耦合不画；在普通层次「画布」里看
-  await openDesk(page, '/p/h5p-arch-desk?level=present.canvas')
-  await openPanel(page) // 抽屉缺省收起（第二十轮 §4）
-  const panel = page.getByRole('region', { name: '图例' })
-  await panel.getByRole('switch', { name: '时间耦合' }).click()
-  // F7（L44）：时间耦合按需显示——静息态只在画布角计数，选中一端时画出
-  await expect(page.getByTestId('couple-corner')).toContainText(/时间耦合 \d+ 对/)
-  await expect(page.locator('.edge-couple')).toHaveCount(0)
+test('时间耦合波浪线撤到矩阵「共变」（ADR-0086）：图例没有「时间耦合」开关，选中一端也不画；模块的提交历史仍在核对卡', async ({ page }) => {
   await openDesk(page, '/p/h5p-arch-desk?level=present.canvas&sel=m:present.canvas.flow')
   await openPanel(page) // 抽屉缺省收起（第二十轮 §4）
-  const line = page.locator('.edge-couple').first()
-  await expect(line).toBeVisible()
-  await expect(page.locator('.edge-couple .vue-flow__edge-text').first()).toContainText('×')
-  // 波浪线的标签浮在边上，直接在标签上派发单击
-  await page.locator('.edge-couple .vue-flow__edge-text').first().dispatchEvent('click')
-  await expect.poll(() => query(page).get('sel')).toMatch(/^c:.+~.+$/)
-  await expect(page.locator('.couple-panel')).toContainText('同提交')
-  // LY-13：共同的提交是核对卡的清单（核对标签）
-  await openCheckList(page)
-  await expect(page.locator('.couple-panel')).toContainText('共同的提交')
+  const panel = page.getByRole('region', { name: '图例' })
+  await expect(panel.getByRole('switch', { name: '时间耦合' })).toHaveCount(0)
+  await expect(page.getByTestId('couple-corner')).toHaveCount(0)
+  await expect(page.locator('.edge-couple')).toHaveCount(0)
   // 模块的提交历史是核对卡的清单（PC-8），展开后列出提交（先收起右上角的图例，免得它盖住节点）
   const head = panel.locator('.head-btn')
   if ((await head.getAttribute('aria-expanded')) === 'true') await head.click()

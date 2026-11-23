@@ -9,9 +9,10 @@
  * G22 的源码落后提醒是页面级胶囊，不进面板。
  */
 import { computed, ref } from 'vue'
-import ScopeSummary from './ScopeSummary.vue'
+import ModuleDescribe from './ModuleDescribe.vue'
+import ScopeCheckCard from './ScopeCheckCard.vue'
+import { usePanelPart } from '../shared/panelPart'
 import { useDesk } from '@/state/inject'
-import Markdown from './Markdown.vue'
 import Section from './Section.vue'
 import DesignSection from './DesignSection.vue'
 import CommitSection from './CommitSection.vue'
@@ -19,13 +20,11 @@ import GovernanceSection from './GovernanceSection.vue'
 import EvolutionSection from './EvolutionSection.vue'
 import IntentSection from './IntentSection.vue'
 import ReviewSection from './ReviewSection.vue'
-import PanelCard from './PanelCard.vue'
-import CheckCard from './CheckCard.vue'
-import { summaryOf } from '@/model'
 import { usePanelJump } from './panelNotices'
 import { systemCheckRowsOf } from './systemCheckRows'
 
 const desk = useDesk()
+const pp = usePanelPart()
 const idx = computed(() => desk.index.value!)
 const sys = computed(() => idx.value.model.system)
 const top = computed(() => (idx.value.childrenOf.get(idx.value.rootId) ?? []).map(id => idx.value.modules.get(id)!))
@@ -37,7 +36,6 @@ usePanelJump(root)
 const f = desk.facts
 const r = computed(() => f.report.value)
 const rows = computed(() => systemCheckRowsOf(desk))
-const brief = (m: { summary?: string; responsibility?: string; abstraction?: string }) => summaryOf(m)?.text ?? m.abstraction ?? ''
 
 // ── 规模与来源：描述的规模 + 代码事实的库存数（不是健康度，PC-13） ──
 const portCount = computed(() => [...(desk.index.value?.interfaces.keys() ?? [])].filter(id => f.portOf(id)?.isPort).length)
@@ -60,34 +58,18 @@ const ledger = computed(() => f.ledger.value)
   <div ref="root" class="system-panel">
     <DesignSection v-if="desk.versions.design.value && (desk.versions.revision.value || desk.versions.sketch)" />
     <CommitSection v-else-if="desk.versions.commit.value" />
-    <!-- ① 头部 -->
-    <header class="head id-card" :class="{ 'after-design': !!desk.versions.design.value || !!desk.versions.commit.value }" data-sec="head">
+    <!-- ① 头部：单独挂面板时（单测、旧入口）；描述、核对里名称在主语条（LY-13b） -->
+    <header v-if="pp.name" class="head id-card" :class="{ 'after-design': !!desk.versions.design.value || !!desk.versions.commit.value }" data-sec="head">
       <h2 class="subject-name">{{ sys.name }}</h2>
       <div class="badges">
         <code class="subject-id">{{ sys.id }}</code>
         <span class="badge">系统</span>
       </div>
     </header>
-    <PanelCard kind="understand" title="理解" closed-summary>
-      <Section title="简介" data-sec="purpose">
-        <Markdown v-if="sys.description" :text="sys.description" />
-        <p v-else class="muted">未填写（system.description：定位一句、核心原则一句）</p>
-      </Section>
-      <Section :title="layered ? '分层' : '顶层模块'" :count="top.length" data-sec="boundary.top">
-        <ul class="plain">
-          <li v-for="m in top" :key="m.id" class="top">
-            <button class="link" :data-ref-module="m.id" @click="desk.select({ kind: 'module', id: m.id })">{{ m.name }}</button>
-            <span class="muted">{{ brief(m) }}</span>
-          </li>
-        </ul>
-      </Section>
-    </PanelCard>
-    <!-- LY-13：主语是系统 / 层时，核对标签先给这棵子树的汇总 -->
-    <ScopeSummary :roots="[sys.id]" />
-    <CheckCard :rows="rows">
-      <template #row-review="{ row }">
-        <ReviewSection :id="sys.id" part="badge" /><span> · {{ row.text }}</span>
-      </template>
+    <!-- PC-14–PC-18（ADR-0093）：系统的描述同模块的四块 -->
+    <ModuleDescribe v-if="pp.part !== 'check'" :id="sys.id" />
+    <!-- CD-6（ADR-0093）：核对一张卡，范围是全项目 -->
+    <ScopeCheckCard v-if="pp.part !== 'description'" :scope="sys.id" :rows="rows">
       <GovernanceSection />
       <IntentSection />
       <EvolutionSection fold />
@@ -154,7 +136,8 @@ const ledger = computed(() => f.ledger.value)
           </dd>
           <dt>按规则拒绝</dt>
           <dd>
-            层 {{ ledger.deniedByRule.layer }} · 白名单 {{ ledger.deniedByRule.deps }} · 访问面 {{ ledger.deniedByRule.exposes }}；会成环
+            层 {{ ledger.deniedByRule.layer }}<template v-if="ledger.deniedByRule.order"> · 次序 {{ ledger.deniedByRule.order }}</template> · 白名单
+            {{ ledger.deniedByRule.deps }} · 访问面 {{ ledger.deniedByRule.exposes }}；会成环
             {{ ledger.cycleFlags }}
           </dd>
           <template v-if="ledger.first && ledger.last">
@@ -170,7 +153,7 @@ const ledger = computed(() => f.ledger.value)
         <ReviewSection :id="sys.id" part="diff" fold />
       </div>
       <ReviewSection :id="sys.id" part="confirm" fold />
-    </CheckCard>
+    </ScopeCheckCard>
     <footer class="src muted">描述目录：{{ desk.modelDir.value }}</footer>
   </div>
 </template>

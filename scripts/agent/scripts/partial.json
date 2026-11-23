@@ -1,0 +1,29 @@
+{
+  "steps": [
+    { "text": "一块坏不丢整轮……" },
+    {
+      "block": {
+        "kind": "answer",
+        "parts": [
+          {
+            "text": "合法的问答卡照常显示。",
+            "cites": [
+              { "module": "{{anchor.module}}", "field": "abstraction" },
+              { "module": "{{anchor.module}}", "field": "code" }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "raw": "{\"type\":\"block\",\"block\":{\"kind\":\"diagram\",\"caption\":\"转义写错的图\",\"svg\":\"<svg xmlns=\\\"http://www.w3.org/2000/svg\\\" viewBox=\\\"0 0 400 120\\\"><line x1=\\\"90\\\" y1=\"80\" x2=\"350\" y2=\"80\" stroke=\"currentColor\"/></svg>\"}}"
+    },
+    { "block": { "kind": "diagram", "caption": "原样 SVG 段的图" } },
+    { "raw": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 400 120\">" },
+    { "raw": "  <rect x=\"10\" y=\"30\" width=\"140\" height=\"60\" fill=\"none\" stroke=\"currentColor\"/>" },
+    { "raw": "</svg>" },
+    { "block": { "kind": "digest", "groups": { "weird": [] } } },
+    { "raw": "这一行不是协议" },
+    { "done": true }
+  ]
+}

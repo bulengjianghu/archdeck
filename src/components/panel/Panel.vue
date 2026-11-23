@@ -2,7 +2,7 @@
 /**
  * 属性栏的内容：按选中分派（V2，ADR-0012），每种对象的面板都是「头部 + 理解 · 核对 · 相关资料三卡」（V15、PC-1，ADR-0053）。
  * 结构视角：选中的对象，无选中时为当前父模块（根层显示系统）；回放：选中步骤 → 步骤面板，选中场景 → 场景面板，
- * 其他对象的理解卡首节为运行信息（V6）。结构视角下模式切换映射不过去而被清空的选中（V12，droppedSelection）：顶部说明原选中没有对应的依赖边。
+ * 其他对象的理解卡首节为运行信息（V6）。切三态映射不过去而被清空的选中（V12，droppedSelection；只有依赖切到主张态会发生）：顶部说明原选中没有对应的交互边。
  * 代码依赖叠加线（K10）→ 代码依赖面板；耦合线（J7）→ 耦合面板；端口（L13）→ 端口面板（K11）。草图画布下（X7，ADR-0025）：换成草图面板。
  * 卡片直接立在画布上（CD-2）：第一张是身份卡（各面板的 `.id-card`，CD-3），粘在属性列滚动区上沿、不随内容滚走（第十八轮走查 4 改回粘顶，ADR-0061；原名称胶囊 CD-4 作废）。
  */
@@ -22,35 +22,58 @@ import CyclePanel from './CyclePanel.vue'
 import StratumPanel from './StratumPanel.vue'
 import SketchPanel from '../sketch/SketchPanel.vue'
 import StepPanel from './StepPanel.vue'
+import PairPanel from './PairPanel.vue'
+import ContrastPlaces from './ContrastPlaces.vue'
 import ScenarioPanel from './ScenarioPanel.vue'
 import { PANEL_PART, type PanelPart } from '../shared/panelPart'
-import { panelTargetOf } from './checkRows'
+import { panelTargetOf, portCheckRowsOf } from './checkRows'
 
 /** 第二十二轮波 2 过渡：住在「描述」标签（原面板全部内容）或「核对」标签（只核对卡）；抽屉已删（LY-16） */
 const props = withDefaults(defineProps<{ part?: PanelPart }>(), { part: 'all' })
 provide(PANEL_PART, props.part)
 const desk = useDesk()
-/** V12：切到结构视角时原选中（关系、视图边、端口）没有对应的依赖边，被清空 */
+/** V12（第二十六轮修订，ADR-0083）：切到主张态时原选中的代码依赖没有对应的交互边，被清空（其余选中三态都有效） */
 const dropped = computed(() => {
   const d = desk.droppedSelection.value
   const idx = desk.index.value
-  if (!d || !idx || desk.viewpoint.value !== 'structure') return null
-  if (d.kind === 'relation') {
-    const r = idx.relations.get(d.id)
-    return r ? `关系 ${moduleName(idx, r.from)} → ${moduleName(idx, r.to)}` : '关系'
+  if (!d || !idx) return null
+  if (d.kind === 'dep') {
+    const [a, b] = d.id.split('->')
+    return `代码依赖 ${moduleName(idx, a)} → ${moduleName(idx, b)}`
   }
-  if (d.kind === 'edge') return '交互边'
-  if (d.kind === 'port') return `端口 ${idx.interfaces.get(d.id)?.name ?? d.id}`
   return '选中的对象'
 })
 const target = computed(() => panelTargetOf(desk))
+/**
+ * Codex S1（ADR-0093）：「核对」只讲当前主语——没有核对卡的主语（束、参与者、没有实现者的端口）不留空白页，
+ * 写一句「这类主语没有核对」并给去处（描述标签里有它的成员或关系）
+ */
+const NO_CHECK: Partial<Record<NonNullable<ReturnType<typeof panelTargetOf>>['kind'], { what: string; go: string }>> = {
+  pair: { what: '选中的是一束（两个节点之间的全部线）', go: '看这束的成员' },
+  actor: { what: '选中的是参与者', go: '看它的入口关系' },
+  port: { what: '这个端口还没有实现者', go: '看端口的定义与使用者' },
+}
+const noCheck = computed(() => {
+  const t = target.value
+  if (props.part !== 'check' || !t || desk.edit.active.value || desk.droppedSelection.value) return null
+  if (t.kind === 'port' && portCheckRowsOf(desk, t.id).length) return null
+  return NO_CHECK[t.kind] ?? null
+})
 </script>
 
 <template>
   <div class="panel" :class="{ 'part-check': part === 'check' }" :data-part="part">
     <SketchPanel v-if="desk.edit.active.value && part !== 'check'" />
     <p v-if="desk.edit.active.value && part === 'check'" class="run-note" role="note">草图的核验在「描述」标签的草图面板里</p>
-    <p v-if="dropped && !desk.edit.active.value" class="dropped" role="note">切换视角后原选中（{{ dropped }}）没有对应的依赖边，已取消选中</p>
+    <p v-if="dropped && !desk.edit.active.value" class="dropped" role="note">切到主张态后原选中（{{ dropped }}）没有对应的交互边，已取消选中</p>
+    <!-- V24（ADR-0087）：对照态的「核对」先列本层的处（原型 2 号⑦、12 号⑧），与页头、画布、矩阵同一份结果 -->
+    <ContrastPlaces v-if="part === 'check' && desk.lens.value === 'contrast' && !desk.playing.value && !desk.edit.active.value" />
+    <p v-if="noCheck" class="run-note no-check" role="note" data-testid="no-check">
+      {{ noCheck.what }}，这类主语没有核对。<button class="link" data-testid="no-check-go" @click="desk.workspace.showView('description')">
+        {{ noCheck.go }} › 描述
+      </button>
+    </p>
+    <template v-if="dropped && !desk.edit.active.value" />
     <template v-else-if="target">
       <!-- 回放中的步骤 / 场景面板（V6；第二十二轮波 4 起不再是运行视角特化：同一个分派） -->
       <StepPanel v-if="target.kind === 'step'" :key="`st:${target.id}`" />
@@ -66,6 +89,7 @@ const target = computed(() => panelTargetOf(desk))
         <EdgePanel v-else-if="target.kind === 'edge'" :id="target.id" :key="`e:${target.id}`" />
         <ActorPanel v-else-if="target.kind === 'actor'" :id="target.id" :key="`a:${target.id}`" />
         <PortPanel v-else-if="target.kind === 'port'" :id="target.id" :key="`p:${target.id}`" />
+        <PairPanel v-else-if="target.kind === 'pair'" :id="target.id" :key="`b:${target.id}`" />
         <SystemPanel v-else />
       </template>
     </template>
@@ -133,7 +157,7 @@ const target = computed(() => panelTargetOf(desk))
 .panel .run-note,
 .panel .design-section,
 .panel .commit-section,
-.panel .sk-panel {
+.panel .sk-panel > :is(.skp-checks, .skp-body, .skp-meta) {
   background: var(--card-bg);
   border: 1px solid var(--card-border);
   border-radius: var(--card-radius);

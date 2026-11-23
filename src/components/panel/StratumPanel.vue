@@ -6,12 +6,11 @@
  */
 import { computed } from 'vue'
 import { usePanelPart } from '../shared/panelPart'
-import ScopeSummary from './ScopeSummary.vue'
 import { useDesk } from '@/state/inject'
 import { mayDependOnOf, moduleName, stratumByKey, stratumKey, summaryOf } from '@/model'
 import Section from './Section.vue'
 import PanelCard from './PanelCard.vue'
-import CheckCard from './CheckCard.vue'
+import ScopeCheckCard from './ScopeCheckCard.vue'
 import { stratumCheckRowsOf, stratumMetricsOf } from './checkRows'
 
 const props = defineProps<{ id: string }>()
@@ -73,9 +72,8 @@ const rows = computed(() => stratumCheckRowsOf(desk, props.id))
           </span>
         </Section>
       </PanelCard>
-      <!-- LY-13：主语是系统 / 层时，核对标签先给这棵子树的汇总 -->
-      <ScopeSummary :roots="s?.members ?? []" />
-      <CheckCard :rows="rows">
+      <!-- 审核 M7（ADR-0093）：多成员层的核对也是一张卡——成员子树的待办按 key 去重，卡头与标签 ⚠k 同一个数 -->
+      <ScopeCheckCard :scope="id" :members="s.members" :label="s.name" :rows="rows">
         <Section v-if="metrics && metrics.instability !== null" title="结构" fold data-sec="structure">
           <p>Ca {{ metrics.ca }} · Ce {{ metrics.ce }} · I {{ metrics.instability.toFixed(2) }}</p>
           <ul v-if="metrics.upward.length" class="list">
@@ -85,7 +83,7 @@ const rows = computed(() => stratumCheckRowsOf(desk, props.id))
             </li>
           </ul>
         </Section>
-      </CheckCard>
+      </ScopeCheckCard>
     </template>
   </div>
 </template>

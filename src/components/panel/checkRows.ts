@@ -2,14 +2,13 @@
  * 核对卡的分项（PC-6–PC-10）：各面板的核对行由这里的纯派生给出（只读 desk 的现有派生，不新算），
  * 面板渲染核对卡、视图区的「核对」标签名取同一份行的「要看」项数（LY-9b，负责人 2026-11-08 走查）——标签没激活时也要有数。
  */
-import { CARRIER_ROLE_TEXT, HOT_SURFACE_MODULES, SCOPE_CATEGORIES, isLong, moduleName, stratumByKey, type CarrierSegment } from '@/model'
+import { CARRIER_ROLE_TEXT, HOT_SURFACE_MODULES, isLong, moduleName, stratumByKey, type Carrier, type CarrierSegment } from '@/model'
 import type { DeskState } from '@/state/useDeskState'
 import { staleText } from '../shared/explainerText'
 import { EVIDENCE_LEVEL_LABELS } from '../shared/labels'
 import { alignedEvidence, stepChain } from './chain'
-import { checkSummary, moduleCheckRows, relationTypeLabel, rowsFromNotices, type CheckItem, type CheckRow } from './panelCheck'
+import { moduleCheckRows, relationTypeLabel, rowsFromNotices, type CheckItem, type CheckRow } from './panelCheck'
 import type { PanelNotice } from './panelNotices'
-import { systemCheckRowsOf } from './systemCheckRows'
 
 /** 确认行的徽标只在范围内或已有记录时出现（ReviewSection 同口径） */
 export const moduleReviewInScope = (desk: DeskState, id: string) => desk.index.value!.stratumOf.get(id)?.members.length === 1 || desk.review.scope.value.has(id)
@@ -109,13 +108,29 @@ export function moduleCheckRowsOf(desk: DeskState, id: string): CheckRow[] {
   })
 }
 
-/** PC-10：关系——证实（K6，经机制、同文件或端点是参与者的不判定）、承载缺段（K20） */
+/**
+ * 审核 G5：一条关系一个结论——有承载判定（K20，模板不是「外部」）时以它为准：「N 段中缺 M 段」/「N 段齐全」/「模块级」。
+ * 核对卡、关系面板的「知识」行与「代码事实」一节都读这一句
+ */
+export function carrierConclusion(c: Carrier | null): string | null {
+  if (!c || c.verdict === 'external' || !c.segments.length) return null
+  const missing = c.segments.filter(x => x.missing).length
+  const n = c.segments.length
+  return missing ? `${n} 段中缺 ${missing} 段` : c.verdict === 'module-level' ? `${n} 段齐全（有段只在模块级成立）` : `${n} 段齐全`
+}
+
+/** PC-10：关系——证实（K6，经机制、同文件或端点是参与者的不判定）、承载缺段（K20）；有承载判定时只给承载一行（审核 G5） */
 export function relationCheckRowsOf(desk: DeskState, id: string): CheckRow[] {
   const idx = desk.index.value!
   const name = (x: string) => moduleName(idx, x)
   const f = desk.facts.relationFact(id)
   const out: CheckRow[] = []
-  if (!f) out.push({ key: 'verify', label: '证实', state: 'none', text: '没有代码事实', items: [] })
+  const c = desk.facts.carrierOf(id)
+  const concl = carrierConclusion(c)
+  // 审核 G5：证实「不判定」（经机制、同文件、没有代码事实）而承载有判定时，不再另给「不判定」一行，结论只看承载
+  if (concl && (!f || f.via || f.host || f.status === 'skipped')) {
+    // 只给下面的承载一行
+  } else if (!f) out.push({ key: 'verify', label: '证实', state: 'none', text: '没有代码事实', items: [] })
   else if (f.via || f.host || f.status === 'skipped')
     out.push({ key: 'verify', label: '证实', state: 'none', text: '不判定（经机制、同文件或端点是参与者）', items: [] })
   else if (f.status === 'unconfirmed')
@@ -132,14 +147,13 @@ export function relationCheckRowsOf(desk: DeskState, id: string): CheckRow[] {
       ],
     })
   else out.push({ key: 'verify', label: '证实', state: 'ok', text: '已被代码证实', items: [] })
-  const c = desk.facts.carrierOf(id)
   if (c) {
     const missing = c.segments.filter(x => x.missing)
     out.push({
       key: 'carrier',
       label: '承载',
       state: missing.length ? 'bad' : 'ok',
-      text: missing.length ? `${c.segments.length} 段中缺 ${missing.length} 段` : `${c.segments.length} 段齐全`,
+      text: concl ?? (missing.length ? `${c.segments.length} 段中缺 ${missing.length} 段` : `${c.segments.length} 段齐全`),
       items: missing.map(x => ({ text: `缺段：${name(x.from)} → ${name(x.to)}`, target: 'boundary.carrier' })),
     })
   }
@@ -254,12 +268,6 @@ export function depNoticesOf(desk: DeskState): PanelNotice[] {
 export const depCheckRowsOf = (desk: DeskState): CheckRow[] =>
   rowsFromNotices(depNoticesOf(desk), [{ key: 'governance', label: '治理', notices: ['violations'], ok: '没有违规' }])
 
-/** LY-13d：子树汇总卡的「要看」项数（违规、环、未证实、未归属、需复核之和）；读取中为 null */
-export function scopeTotalOf(desk: DeskState, roots: readonly string[]): number | null {
-  const scope = desk.reworkScope(roots)
-  return scope ? SCOPE_CATEGORIES.reduce((n, c) => n + scope.counts[c], 0) : null
-}
-
 /** 本层视图里的一条边（普通、核心跨层、共用件） */
 const viewEdgeOf = (desk: DeskState, id: string) => {
   const v = desk.view.value
@@ -351,7 +359,7 @@ export function portCheckRowsOf(desk: DeskState, id: string): CheckRow[] {
 
 /** 面板按选中分派的对象（V2，ADR-0012）：回放中步骤 / 场景；无选中时为当前父模块，根层为系统（N13）。Panel 与核对计数共用 */
 export type PanelTarget = {
-  kind: 'step' | 'scenario' | 'module' | 'relation' | 'edge' | 'actor' | 'file' | 'dep' | 'couple' | 'port' | 'cycle' | 'stratum' | 'system'
+  kind: 'step' | 'scenario' | 'module' | 'relation' | 'edge' | 'actor' | 'file' | 'dep' | 'couple' | 'port' | 'cycle' | 'stratum' | 'pair' | 'system'
   id: string
 } | null
 
@@ -371,43 +379,67 @@ export function panelTargetOf(desk: DeskState): PanelTarget {
   if (s?.kind === 'port') return { kind: 'port', id: s.id }
   if (s?.kind === 'cycle') return { kind: 'cycle', id: s.id }
   if (s?.kind === 'stratum') return { kind: 'stratum', id: s.id }
+  // C3、V24（ADR-0087）：一处——「束」面板
+  if (s?.kind === 'pair') return { kind: 'pair', id: s.id }
   const level = desk.levelId.value
   return level && level !== idx.rootId ? { kind: 'module', id: level } : { kind: 'system', id: idx.rootId }
 }
 
 /**
- * LY-9b（负责人 2026-11-08 走查）：「核对」标签名带的数——核对标签里各卡卡头「要看」的项数之和：
- * 核对卡为 ⚠ 的分项数（checkSummary.warn），子树汇总卡为五类计数之和（LY-13d）。草图编辑、没有核对卡的主语为 0。
+ * LY-13（第二十七轮 ADR-0093 修订）：「核对 ⚠k」标签名带的数——一件事一个数：
+ * 主语是模块、层模块或系统时 k = 核对卡卡头件数 = desk.todo.of(主语).count（待确认 + 待修，提示不计入）；
+ * 其他主语（关系、依赖、端口、视图边、场景、步骤、文件）沿用现有核对行，k = 这些行里 state 为 bad 的行数（hint 行不计入，与「提示不计入」同口径）。
+ * 草图编辑、没有核对卡的主语为 0；k 为 0 时标签不写数（DockGroup）。
  */
 export function checkWarnCount(desk: DeskState): number {
-  if (desk.edit.active.value || (desk.droppedSelection.value && desk.viewpoint.value === 'structure')) return 0
+  if (desk.edit.active.value || (desk.droppedSelection.value && desk.lens.value !== 'claim')) return 0
   const t = panelTargetOf(desk)
   const idx = desk.index.value
   if (!t || !idx) return 0
-  const warn = (rows: CheckRow[]) => checkSummary(rows).warn
-  const scope = (roots: readonly string[]) => scopeTotalOf(desk, roots) ?? 0
+  const bad = (rows: CheckRow[]) => rows.filter(r => r.state === 'bad').length
   switch (t.kind) {
     case 'system':
-      return scope([t.id]) + warn(systemCheckRowsOf(desk))
     case 'module':
-      return (idx.stratumOf.get(t.id)?.members.length === 1 ? scope([t.id]) : 0) + warn(moduleCheckRowsOf(desk, t.id))
+      return desk.todo.of(t.id)?.count ?? 0
     case 'stratum':
-      return scope(stratumByKey(idx, t.id)?.members ?? []) + warn(stratumCheckRowsOf(desk, t.id))
+      return stratumTodoCount(desk, t.id)
+    case 'cycle':
+      return cycleEdgeCount(desk, t.id)
     case 'relation':
-      return warn(relationCheckRowsOf(desk, t.id))
+      return bad(relationCheckRowsOf(desk, t.id))
     case 'dep':
-      return warn(depCheckRowsOf(desk))
+      return bad(depCheckRowsOf(desk))
     case 'scenario':
-      return warn(scenarioCheckRowsOf(desk))
+      return bad(scenarioCheckRowsOf(desk))
     case 'step':
-      return warn(stepCheckRowsOf(desk))
+      return bad(stepCheckRowsOf(desk))
     case 'edge':
-      return warn(edgeCheckRowsOf(desk, t.id))
+      return bad(edgeCheckRowsOf(desk, t.id))
     case 'file':
-      return warn(fileCheckRowsOf(desk, t.id))
+      return bad(fileCheckRowsOf(desk, t.id))
     case 'port':
-      return warn(portCheckRowsOf(desk, t.id))
+      return bad(portCheckRowsOf(desk, t.id))
     default:
       return 0
   }
+}
+
+/**
+ * 审核 M7：多成员层（设计版本、草图里仍会出现，Q16）的标签数——各成员子树的待办按 key 取并集（跨成员的环、违规只算一次），
+ * 与层面板卡头同一个数
+ */
+export function stratumTodoCount(desk: DeskState, key: string): number {
+  const idx = desk.index.value
+  const s = idx ? stratumByKey(idx, key) : undefined
+  const keys = new Set<string>()
+  for (const id of s?.members ?? []) {
+    const t = desk.todo.of(id)
+    for (const i of [...(t?.confirm ?? []), ...(t?.fix ?? [])]) keys.add(i.key)
+  }
+  return keys.size
+}
+
+/** 审核 M7：环的标签数 = 环面板卡头「⚠ 环内 N 条依赖」的 N（本层已没有这个环为 0） */
+export function cycleEdgeCount(desk: DeskState, id: string): number {
+  return desk.facts.level.value?.levelCycles.find(c => String(c.id) === id)?.edges.length ?? 0
 }

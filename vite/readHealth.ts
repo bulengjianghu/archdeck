@@ -6,8 +6,13 @@ import {
   assignFiles,
   gateIssues,
   governanceReport,
+  lintCount,
+  lintDelta,
   loadModel,
   projectHealth,
+  sourceIssues,
+  type ConfirmStatus,
+  type LintDelta,
   reviewCounts,
   type ModelIndex,
   type ProjectHealth,
@@ -46,14 +51,44 @@ export function readGateErrors(
   index: ModelIndex,
   root: string,
   env: NodeJS.ProcessEnv = process.env,
-): { errors: { message: string }[] | null; note?: string } {
+): { errors: { message: string }[] | null; note?: string; relations?: Map<string, ConfirmStatus> } {
   try {
     const tree = readSourceTree(modelRoot, project, root, env)
     if (!tree || tree.status !== 'local') return { errors: null, note: `代码事实不可得：${tree?.reason ?? '项目不存在'}` }
     const own = assignFiles(index, tree.files, index.model.sourceIgnore)
     const report = governanceReport(index, own, tree, readCodeDeps(tree.root, tree.files, tree.packages), readBaseline(governanceDir(modelRoot, project)))
-    return { errors: gateIssues(report).map(i => ({ message: i.message })) }
+    // DL-88：关系的证实状态一并交回（第二关查本设计的关系）
+    return { errors: gateIssues(report).map(i => ({ message: i.message })), relations: new Map([...report.relations].map(([id, c]) => [id, c.status])) }
   } catch (e) {
     return { errors: null, note: `代码事实读取失败：${e instanceof Error ? e.message : String(e)}` }
+  }
+}
+
+/**
+ * X49：晋升前后当前版本的 lint:model 问题数（描述加载、源码归属、架构治理；与 lint:model 同一组函数）。
+ * 源码与代码事实读一次，两份描述各算一遍。读不到源码时 delta 为 null 并给原因。
+ */
+export function readLintDelta(
+  modelRoot: string,
+  project: string,
+  before: readonly RawFile[],
+  after: readonly RawFile[],
+  root: string,
+  env: NodeJS.ProcessEnv = process.env,
+): { delta: LintDelta | null; note?: string } {
+  try {
+    const tree = readSourceTree(modelRoot, project, root, env)
+    if (!tree || tree.status !== 'local') return { delta: null, note: `代码事实不可得：${tree?.reason ?? '项目不存在'}` }
+    const deps = readCodeDeps(tree.root, tree.files, tree.packages)
+    const baseline = readBaseline(governanceDir(modelRoot, project))
+    const count = (files: readonly RawFile[]) => {
+      const loaded = loadModel(files)
+      const own = assignFiles(loaded.index, tree.files, loaded.index.model.sourceIgnore)
+      const report = governanceReport(loaded.index, own, tree, deps, baseline)
+      return lintCount([...loaded.issues, ...sourceIssues(loaded.index, own, tree), ...report.issues])
+    }
+    return { delta: lintDelta(count(before), count(after)) }
+  } catch (e) {
+    return { delta: null, note: `代码事实读取失败：${e instanceof Error ? e.message : String(e)}` }
   }
 }

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { RouterView } from 'vue-router'
+import ServerBanner from './components/ServerBanner.vue'
 </script>
 
 <template>
@@ -10,4 +11,6 @@ import { RouterView } from 'vue-router'
       :key="[route.params.project ?? 'home', route.params.design, route.params.revision, route.params.commit, route.params.base, route.params.intent].join('|')"
     />
   </RouterView>
+  <!-- DL-95：连不上服务时的全局横条（首页与项目视图都有） -->
+  <ServerBanner />
 </template>

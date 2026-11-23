@@ -35,8 +35,11 @@ export {
   moreNodeId,
   viewNodeOf,
   shelfOf,
+  chipSide,
+  undrawnDeps,
+  undrawnSummary,
 } from './project'
-export type { Endpoint } from './project'
+export type { Endpoint, UndrawnPair, UndrawnSummary } from './project'
 export { diffModels } from './diff'
 
 export interface LoadedModel {
@@ -52,3 +55,59 @@ export function loadModel(files: readonly RawFile[]): LoadedModel {
 }
 export * from './dialogue'
 export * from './changes'
+// 设计记录（DL-66–DL-68）：与对话的讲法要求 parseNotes、草图血缘 LineageKind 同名，入口处改名导出
+export {
+  DESIGN_NOTES_FILE,
+  HANDOFF_OUTCOMES,
+  HANDOFF_OUTCOME_LABEL,
+  PAGE_NOTE_OPS,
+  applyPageNoteOp,
+  keptIds,
+  recordMismatches,
+  referencedIds,
+  LINEAGE_KINDS as NOTE_LINEAGE_KINDS,
+  LINEAGE_KIND_LABEL as NOTE_LINEAGE_LABEL,
+  NOTE_OPS,
+  applyNoteOp,
+  applyNoteOps,
+  emptyNotes,
+  isEmptyNotes,
+  isNoteOp,
+  isRecordOutcome,
+  notesDigest,
+  parseNotes as parseDesignNotes,
+  removeNote,
+  sectionOf as noteSectionOf,
+  serializeNotes,
+  updateNote,
+} from './design/notes'
+export type {
+  DesignNotes,
+  HandoffOutcome,
+  NoteDecision,
+  NoteHandoff,
+  NoteLineage,
+  NoteOpen,
+  NoteAuthor,
+  NoteSection,
+  NoteVoid,
+  PageNoteOp,
+  RecordMismatch,
+  RecordOutcome,
+  LineageKind as NoteLineageKind,
+} from './design/notes'
+// ── 第二十六轮 线 B（ADR-0082）：端口次序（K25）与一层的对照结果（K26–K29） ──
+export { portOrder } from './ports/order'
+export type { PortEntry, PortGroup } from './ports/order'
+export { levelContrast } from './governance/contrast'
+export type { ClaimVerdict, ContrastMember, ContrastPlace, ContrastPlaceCounts, DiffKind, LevelContrast, UnjudgedReason } from './governance/contrast'
+export { placeCounts, unjudgedReason } from './governance/contrast'
+export { conflictedModules } from './governance/carrier'
+export { childRank } from './ports/order'
+// ── 第二十六轮 · 线 D：矩阵（MX，ADR-0084） ──
+export * from './matrix'
+
+// 第二十六轮 线 E：输入输出（IO，ADR-0085）
+export * from './io'
+// ── 线 D（第二十七轮，ADR-0093）：热度排名 ──
+export { heatRank, type HeatRank } from './evolution/rank'

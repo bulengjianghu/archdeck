@@ -1,0 +1,165 @@
+# 草图（人拥有）：挂在「state.transition」下的一层（ADR-0025）
+sketch:
+  id: sketch-editor2
+  mount: state.transition
+  lifetime: until-implemented
+  modules:
+    - id: state.transition.edit
+      name: 编辑规则
+      kind: component
+      responsibility: ViewState 里和草图编辑有关的会话规则：进入 / 退出草图画布（enterEdit / exitEdit / openSketch）；编辑中哪些动作要拦下（blocked）；离开前要不要确认（leaveGuard，脏由编辑会话规则推出后传进来）；编辑之后层次和选中怎么跟（edited，问模型层最近仍存在的祖先）。只改 ViewState，不持有也不改编辑会话（交给编辑会话规则）。
+    - id: state.transition.selection
+      name: 视角与选中规则
+    - id: state.transition.navigation
+      name: 导航规则
+    - id: state.transition.playback
+      name: 回放规则
+    - id: state.transition.url
+      name: URL 编解码
+    - id: state.transition.mode
+      name: 视角模式与选中映射
+    - id: state.transition.session
+      name: 编辑会话规则
+      responsibility: 编辑会话这个值（EditSession：设计的全部草图、当前张、设计级撤销 / 重做栈、各张读取时的指纹）的类型和纯转移函数（方案 C，从 state.desk.edit.session 降下来）：begin、apply（原子的一步，压撤销栈，当前张被改名或删除时跟着走）、undo / redo、open（会话里没有的草图按 X18 推出）、splitImpact / renameImpact（只预览，不改会话）、sketchDirty / isDirty / removedMounts、saved / reloaded / replay / discard；还有作用在这个值上的 AI 回合与三种撤回（applyRound、withdrawRound、withdrawItem，原 rounds.ts）。真正改草图的部分交给 model.intent.edit，恢复操作的序列交给 model.intent.changes。不负责：持有会话的引用和给它赋值（交给 state.desk.edit 的写入口）、写文件、ViewState 的进出与跟随（交给编辑规则）。
+  relations:
+    - id: rel.ad.actions-lca
+      from: state.transition.navigation
+      to: model.projector.hierarchy
+      type: queries
+    - id: rel.ed.follow-existing
+      from: state.transition.edit
+      to: model.pipeline.indexer
+      type: queries
+    - id: rel.ed.edit-navigation
+      from: state.transition.edit
+      to: state.transition.navigation
+      type: queries
+    - id: rel.ed.commands-mode
+      from: state.desk.edit.commands
+      to: state.transition.edit
+      type: queries
+    - id: rel.gv.navigation-evolution
+      from: state.transition.navigation
+      to: model.evolution
+      type: queries
+    - id: rel.gv.selection-evolution
+      from: state.transition.selection
+      to: model.evolution
+      type: queries
+    - id: rel.gv.transition-structure-level
+      from: state.transition.mode
+      to: model.governance.level
+      type: queries
+    - id: rel.gv.transition-structure-edge
+      from: state.transition.mode
+      to: model.governance.structure
+      type: queries
+    - id: rel.r8.facts-selection
+      from: state.desk.facts
+      to: state.transition.selection
+      type: queries
+    - id: rel.gv.url-mode
+      from: state.transition.url
+      to: state.transition.mode
+      type: queries
+    - id: rel.st.navigation-strata
+      from: state.transition.navigation
+      to: model.types
+      type: queries
+    - id: rel.p2.router-codec
+      from: state.desk.url-sync
+      to: state.transition.url
+      type: queries
+    - id: rel.p8.projection-emphasis
+      from: state.desk.projection
+      to: state.transition.selection
+      type: queries
+    - id: rel.p12.selection-lanes
+      from: state.transition.selection
+      to: model.scenario.sequence
+      type: queries
+    - id: rel.p2.playback-path
+      from: state.transition.playback
+      to: model.scenario.path
+      type: queries
+    - id: rel.p2.playback-level
+      from: state.transition.playback
+      to: model.scenario.level
+      type: queries
+    - id: rel.p2.nav-projector
+      from: state.transition.navigation
+      to: model.projector
+      type: queries
+    - id: rel.p3.nav-existing
+      from: state.transition.navigation
+      to: model.pipeline.indexer
+      type: queries
+    - id: rel.p2.url-plan
+      from: state.transition.url
+      to: model.scenario-semantics
+      type: queries
+    - id: rel.p2.url-path
+      from: state.transition.url
+      to: model.scenario.path
+      type: queries
+    - id: rel.p2.url-navigation
+      from: state.transition.url
+      to: state.transition.navigation
+      type: queries
+    - id: rel.session-edit
+      from: state.transition.session
+      to: model.intent.edit
+      type: queries
+      description: 编辑会话规则调用 applyDesignEdit 应用设计级操作；会话里没有的草图，调用 seedFromBaseline / deriveChildSketch 推出来
+    - id: rel.session-changes
+      from: state.transition.session
+      to: model.intent.changes
+      type: queries
+      description: 撤回更早的一轮或某一项时，编辑会话规则向改动项要恢复操作（restoreRoundOps、revertPlan）和之后又被改过的东西（touchedBetween、laterTouched）
+    - id: rel.commands-session
+      from: state.desk.edit.commands
+      to: state.transition.session
+      type: queries
+      description: 编辑操作（写入口）把手势、撤销 / 重做、AI 回合与撤回、保存的结果交给编辑会话规则，算出下一个会话后由自己赋值（只在这一处赋值）
+    - id: rel.derive-session
+      from: state.desk.edit.derive
+      to: state.transition.session
+      type: queries
+      description: 草图派生向编辑会话规则读当前张、脏、拆分 / 改名的影响和各轮的状态，只读不改
+  layout:
+    modules:
+      state.transition.edit:
+        x: 0
+        y: 486
+      state.transition.selection:
+        x: 280
+        y: 336
+      state.transition.navigation:
+        x: 0
+        y: 636
+      state.transition.playback:
+        x: 0
+        y: 335
+      state.transition.url:
+        x: 304
+        y: 486
+      state.transition.mode:
+        x: 252
+        y: 636
+      state.transition.session:
+        x: 0
+        y: 0
+  interfaces:
+    - id: if.transition.session.api
+      name: 编辑会话函数
+      owner: state.transition.session
+      signature: |-
+        begin(target: SketchTarget, id: string, read: Record<mount, ReadSketch>, mount?): EditSession
+        apply(s, ops: DesignEditOp | DesignEditOp[], ctx: DesignEditContext, meta?: { round? }): { ok: true; session; effects } | { ok: false; code; reason }
+        undo(s) / redo(s): { session; effects } | null
+        open(s, mount, ctx): { ok: true; session } | { ok: false; reason }
+        isDirty(s, baseline?): boolean; sketchDirty(s, mount, baseline?): boolean; removedMounts(s): string[]
+        saved(s, written, removed): EditSession; reloaded(s, read): EditSession; discard(s, read?): EditSession
+        replay(s, read, ctx): { session: EditSession; failed: DesignEditOp[] }
+        applyRound(s, …): ApplyOutcome; withdrawRound(s, n, ctx, confirmed?): WithdrawOutcome; withdrawItem(s, item, ctx, items, …): WithdrawOutcome
+  abstraction: 状态规则按话题拆成纯函数：输入值和动作，输出新值，不碰外界。被描述系统的问题一律问模型层。一个值一组规则：ViewState 由导航、视角模式、选中、回放、编辑、URL 六组规则改变；工作区状态只经 workspaceTransition 改变；编辑会话（EditSession）只经编辑会话规则改变。三个值互不约束，彼此的配合（例如进入草图、编辑后跟随）只在 DeskState 这个唯一的协调者里接线，规则之间不互相调用。主语（subjectOf）由视图状态推出，视图区的每个视图标签都是（主语, 标签类型）的纯函数。

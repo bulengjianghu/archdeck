@@ -1,8 +1,7 @@
 /** 步骤的代码证据（S16–S18、D-21）：步骤面板列出候选调用点、单击在资料区滚到该行；无证据的步骤在时序图带「?」并进问题页签 */
 import { expect, test } from '@playwright/test'
-import { activeTab, openCheckList, openDesk, PILOT_FIXTURE } from './helpers'
-
-test('单步到 transition(openScenario)：面板按名字匹配到 useDeskState.ts 的一行，单击在资料区预览并滚到该行', async ({ page }) => {
+import { activeTab, openCheckList, openDesk, sidebar, sidePage, PILOT_FIXTURE } from './helpers'
+test('单步到 transition(openScenario)：面板按名字匹配到 desk/browse/actions.ts 的一行，单击在资料区预览并滚到该行', async ({ page }) => {
   await openDesk(page, '/p/h5p-arch-desk?sc=sc.open-and-play')
   // 从开头单步，直到选中 transition(openScenario) 那一步
   // LY-7、LY-13b：步骤的名称在主语条
@@ -20,16 +19,16 @@ test('单步到 transition(openScenario)：面板按名字匹配到 useDeskState
   await expect(chain.locator('.link-interaction')).toContainText('交互')
   await expect(chain.locator('.link-interaction .verdict')).toHaveText('齐全')
   await expect(chain.locator('.link-carrier')).toContainText('直接：各段都接到元素')
-  await expect(chain.locator('.link-segment').first()).toContainText(/useDeskState\.ts:\d+/)
+  await expect(chain.locator('.link-segment').first()).toContainText(/actions\.ts:\d+/)
   await expect(chain.locator('.link-dependency')).toHaveCount(0)
   await expect(section.locator('.evidence-level .badge')).toHaveText('按名字匹配')
   await expect(section).toContainText('导入名含接口名「transition」')
-  const candidate = section.locator('.candidates').getByRole('button', { name: /^src\/state\/useDeskState\.ts:\d+$/ })
+  const candidate = section.locator('.candidates').getByRole('button', { name: /^src\/state\/desk\/browse\/actions\.ts:\d+$/ })
   await expect(candidate).toHaveCount(1)
   const line = Number((await candidate.textContent())!.split(':')[1])
 
   await candidate.click()
-  await expect(activeTab(page, 0)).toContainText('useDeskState.ts')
+  await expect(activeTab(page, 0)).toContainText('actions.ts')
   // 全量并行跑时首次读源码与加载语法可能超过 10s，留足余量
   const target = page.locator('.source-view .line.target')
   await expect(target).toHaveCount(1, { timeout: 20_000 })
@@ -50,11 +49,14 @@ test('无证据（无承载）的步骤：时序图消息带「?」，场景面�
     .locator('.scenario-panel .section')
     .filter({ has: page.locator('h3', { hasText: '证据' }) })
   await expect(section).toContainText(/无证据 [1-9]/)
-  await page.locator('[data-scene-chip] .t').click()
-  await expect(page.locator('.scenario-list .item .unevidenced').first()).toHaveText(/\? \d+/)
-  await page.keyboard.press('Escape')
-  // LY-4a：画布左上 ⚠ 打开「问题」资料标签
-  await page.locator('.issue-badge').click()
-  await page.getByRole('combobox', { name: '按类别筛选' }).selectOption('unevidenced')
-  await expect(page.locator('.issue-list .item .title').first()).toContainText('步骤无证据')
+  // LY-37（ADR-0092）：场景列表在侧栏场景页（回放中先列步骤，「‹ 全部场景」换回列表）
+  await sidePage(page, 'scenes')
+  await sidebar(page).getByTestId('all-scenes').click()
+  await expect(sidebar(page).locator('.scenario-list .item .unevidenced').first()).toHaveText(/\? \d+/)
+  // LY-34：画布左上「⚠ N 待办」切到侧栏待办页；按种类排，「步骤无证据」在待修
+  await page.locator('[data-todo-pill]').click()
+  await page.locator('[data-todo-sort="kind"]').click()
+  const fix = page.getByTestId('todo-page').locator('[data-todo-group="fix"]')
+  await expect(fix.locator('[data-todo-kind]', { hasText: '步骤无证据' })).toHaveCount(1)
+  await expect(fix.locator('[data-todo-item]').first()).toBeVisible()
 })

@@ -4,19 +4,50 @@
  * | 参数    | 含义                                              |
  * |---------|---------------------------------------------------|
  * | `level` | 当前层次（根层省略）                              |
- * | `sel`   | 选中，`m:` / `r:` / `e:` / `a:` / `f:` / `d:` / `c:` / `p:` / `y:` / `s:`（层，ADR-0052）前缀 |
+ * | `sel`   | 选中，`m:` / `r:` / `e:` / `a:` / `f:` / `d:` / `c:` / `p:`（含伪端口）/ `y:` / `s:`（层，ADR-0052）/ `b:`（束，V18）前缀 |
  * | `sc`    | 打开的场景（有即回放）                        |
  * | `step`  | 播放头帧 ID                                       |
  * | `alt`   | 已选分支：路径上依次经过的分支点的选项，以 `.` 连接 |
- * | `v`     | 视角：`s` 为结构视角，交互视角缺省不写（LY-6）；回放总是交互视角，旧地址带 `sc` 与 `v=s` 时按交互恢复（LY-6b） |
+ * | `v`     | 三态（V17）：`c` 对照、`f` 事实，主张缺省不写；旧地址的 `v=s`（结构视角）解码为事实、不再编码；与场景可并存 |
  */
-import { choiceList, choicesFromList, planScenario, resolvePath, type ModelIndex, type ScenarioPlan } from '@/model'
-import { withMode } from './mode'
+import { choiceList, choicesFromList, planScenario, resolvePath, stratumByKey, type ModelIndex, type ScenarioPlan } from '@/model'
+import { lensAvailability, withLens } from './lens'
+import { pairInView } from './targets'
 import { selectionExists, withLevel } from './navigation'
-import type { PlaybackState, Query, Selection, TransitionContext, TransitionResult, ViewState } from './types'
+import type { Lens, PlaybackState, Query, Selection, TransitionContext, TransitionResult, ViewState } from './types'
 
-const SELECTION_PREFIX = { module: 'm', relation: 'r', edge: 'e', actor: 'a', file: 'f', dep: 'd', couple: 'c', port: 'p', cycle: 'y', stratum: 's' } as const
-const SELECTION_KIND = { m: 'module', r: 'relation', e: 'edge', a: 'actor', f: 'file', d: 'dep', c: 'couple', p: 'port', y: 'cycle', s: 'stratum' } as const
+const SELECTION_PREFIX = {
+  module: 'm',
+  relation: 'r',
+  edge: 'e',
+  actor: 'a',
+  file: 'f',
+  dep: 'd',
+  couple: 'c',
+  port: 'p',
+  cycle: 'y',
+  stratum: 's',
+  pair: 'b',
+} as const
+const SELECTION_KIND = {
+  m: 'module',
+  r: 'relation',
+  e: 'edge',
+  a: 'actor',
+  f: 'file',
+  d: 'dep',
+  c: 'couple',
+  p: 'port',
+  y: 'cycle',
+  s: 'stratum',
+  b: 'pair',
+} as const
+
+/** V17：三态在 URL 里的写法（主张不写）；`s` 是旧地址的结构视角，只解码 */
+const LENS_CODE: Record<Exclude<Lens, 'claim'>, string> = { contrast: 'c', fact: 'f' }
+export function decodeLens(raw: unknown): Lens {
+  return raw === 'c' ? 'contrast' : raw === 'f' || raw === 's' ? 'fact' : 'claim'
+}
 
 export function encodeSelection(s: Selection | null): string | undefined {
   if (!s) return undefined
@@ -25,9 +56,19 @@ export function encodeSelection(s: Selection | null): string | undefined {
 
 export function decodeSelection(raw: unknown): Selection | null {
   if (typeof raw !== 'string') return null
-  const m = /^([mreafdcpys]):(.+)$/.exec(raw)
+  const m = /^([mreafdcpysb]):(.+)$/.exec(raw)
   if (!m) return null
   return { kind: SELECTION_KIND[m[1] as keyof typeof SELECTION_KIND], id: m[2] }
+}
+
+/**
+ * 旧地址迁移（第二十七轮线 A，ADR-0090 ST-8；03 第六节）：多成员层的选中键 `s:<父>/<层>`——这一层在索引里是单成员层（层就是那个模块）时
+ * 换成 `m:<层模块>`；仍是多成员层（只在草图与设计版本里）照旧；找不到的原样交给「不存在的选中被丢弃」
+ */
+export function migrateStratum(index: ModelIndex, sel: Selection | null): Selection | null {
+  if (sel?.kind !== 'stratum') return sel
+  const s = stratumByKey(index, sel.id)
+  return s?.module ? { kind: 'module', id: s.module } : sel
 }
 
 export function encodeView(state: ViewState, index: ModelIndex, plan?: ScenarioPlan | null): Record<string, string> {
@@ -35,7 +76,7 @@ export function encodeView(state: ViewState, index: ModelIndex, plan?: ScenarioP
   if (state.levelId && state.levelId !== index.rootId) query.level = state.levelId
   const sel = encodeSelection(state.selection)
   if (sel) query.sel = sel
-  if (state.mode === 'structure') query.v = 's'
+  if (state.lens && state.lens !== 'claim' && !state.editing) query.v = LENS_CODE[state.lens]
   const pb = state.playback
   if (pb) {
     query.sc = pb.scenarioId
@@ -47,20 +88,26 @@ export function encodeView(state: ViewState, index: ModelIndex, plan?: ScenarioP
 }
 
 /**
- * 按查询参数恢复：不存在的层次回到根，不存在的选中被丢弃；
+ * 按查询参数恢复：不存在的层次回到根，不存在的选中被丢弃（束 `b:` 还要两端都是目标层次视图里的节点，V18）；
+ * 三态（V17）：`v=c` 对照、`v=f` 事实、旧的 `v=s` 解码为事实；当前不可用的态（草图、没有代码事实）按主张恢复；
  * 场景（R12）：带有效步骤时停在该步；同一场景已打开且没带步骤时保留原播放头；否则停在开头。
  */
 export function restore(state: ViewState, ctx: TransitionContext, query: Query): TransitionResult {
   const { index } = ctx
   const level = query.level ?? index.rootId
-  const sel = decodeSelection(query.sel)
+  const sel = migrateStratum(index, decodeSelection(query.sel))
   const playback = restorePlayback(state, ctx, query)
-  // LY-6b：旧地址同时带场景与 v=s（回放中照写进入前的模式）→ 交互 + 场景；之后写回的地址即规范形
-  const next = withMode(
-    withLevel(state, index, level, { select: selectionExists(index, sel) ? sel : null }),
-    query.v === 's' && !playback ? 'structure' : 'interaction',
-  )
-  return { state: { ...next, playback }, history: 'replace' }
+  const placed = withLevel(state, index, level, { select: selectionExists(index, sel) && pairOk(ctx, sel, level) ? sel : null })
+  const want = decodeLens(query.v)
+  const lens = lensAvailability(placed, ctx.hasFacts ?? true)[want] ? 'claim' : want
+  return { state: { ...withLens(placed, lens), playback }, history: 'replace' }
+}
+
+/** V18：束只在给了目标层次的视图时校验两端；没给（首次加载、换层次）时按模型判过即可，视图到了以后由画布与面板忽略不在的端 */
+function pairOk(ctx: TransitionContext, sel: Selection | null, level: string): boolean {
+  if (sel?.kind !== 'pair') return true
+  const v = ctx.levelView
+  return !v || v.parentId !== level || pairInView(v, sel.id, ctx.index)
 }
 
 function restorePlayback(state: ViewState, ctx: TransitionContext, query: Query): PlaybackState | null {

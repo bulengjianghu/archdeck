@@ -1,0 +1,15 @@
+{
+  "steps": [
+    {
+      "block": {
+        "kind": "answer",
+        "parts": [{ "text": "**结论**：两种分法混在了一层。" }, { "text": "- 按读写拆：会话与施用分开\n- 按领域拆：编辑相关的下放一组", "inferred": true }],
+        "options": [
+          { "label": "方案 A：按读写拆", "plan": "把 {{anchor.module}} 拆成会话与施用两块" },
+          { "label": "方案 C：按领域拆", "plan": "编辑相关的全部下放到 {{anchor.module}} 一组" }
+        ]
+      }
+    },
+    { "done": true }
+  ]
+}

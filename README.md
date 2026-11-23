@@ -2,7 +2,7 @@
 
 AI 开发复杂系统的顶层视角驾驶舱：本地架构工作台 **h5p-arch-desk**。它把项目代码压缩成模块级的架构描述，画成可下钻、可点选、可回放的结构图，让架构师看见、对照、守住自己的系统。
 
-**在线 demo**：<https://bulengjianghu.github.io/archdeck/>（GitHub Pages，每次 push 到 release/0.0.1 自动部署）。demo 是纯静态只读版：只展示本项目自身的架构描述（自举），源码预览、代码事实、设计版本均可交互；写入与 agent 对话仅在本地形态提供。
+**在线 demo**：<https://bulengjianghu.github.io/archdeck/>（GitHub Pages，每次 push 到 release/0.0.1、release/0.0.2 自动部署）。demo 是纯静态只读版：只展示本项目自身的架构描述（自举），源码预览、代码事实、设计版本均可交互；写入与 agent 对话仅在本地形态提供。
 
 ---
 

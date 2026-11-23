@@ -1,12 +1,12 @@
 /** 交互视角（§6.1、§6.3，ADR-0031 之前称结构视角）：首页进入项目、分层总览、下钻与返回、单击选中 */
 import { expect, test } from '@playwright/test'
-import { graphNode, openDesk, openPropsDrawer, PILOT_FIXTURE, query } from './helpers'
-
+import { LOAD_BUDGET, graphNode, openDesk, openPropsDrawer, PILOT_FIXTURE, query } from './helpers'
 test('首页列出项目，进入 h5player 看到分层总览；双击层下钻，面包屑返回', async ({ page }) => {
   test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
   await page.goto('./')
   const card = page.locator('a.card', { hasText: 'H5Player' })
-  await expect(card).toBeVisible()
+  // 全新开发服务第一次读项目列表实测 3–14 s（冷启动），与 openDesk 的首次加载同一预算
+  await expect(card).toBeVisible({ timeout: LOAD_BUDGET })
   await card.click()
   await expect(page.locator('.vue-flow__node-band')).toHaveCount(4)
 
@@ -30,8 +30,7 @@ test('单击节点选中并在面板显示属性，单击空白取消选中', as
   // 节点可能落在右上角的图例底下（取决于布局）：直接在节点上派发单击
   await node.dispatchEvent('click')
   expect(query(page).get('sel')).toBe(`m:${id}`)
-  // LY-13b：名称只在主语条；描述顶上是一行操作
-  await expect(page.locator('.panel .id-card').first()).toBeVisible()
+  // LY-13b、ADR-0093：名称只在主语条（描述里没有身份卡）
   await expect(page.locator('[data-testid="subject-name"]')).not.toHaveText('')
   await page.locator('.vue-flow__pane').click({ position: { x: 5, y: 5 } })
   expect(query(page).get('sel')).toBeNull()
@@ -43,12 +42,8 @@ test('L11：关系全是交互，进边的进点都在入口侧的前半（顶�
   await expect(page.locator('.vue-flow__edge').first()).toBeAttached()
   const nodes = await page
     .locator('.vue-flow__node-module, .vue-flow__node-core')
-    // C6、L23：展开表面的节点（这里选中的模块）入边一侧整条排端口点，接到点的边不按前半 / 后半，不在本条检查之内
-    .evaluateAll(els =>
-      els
-        .filter(n => !n.querySelector('[data-testid="surface-marks"]'))
-        .map(n => ({ id: n.getAttribute('data-id') ?? '', style: n.getAttribute('style') ?? '' })),
-    )
+    // 压在框线上的边界角色（port / adapter，L14）的线按框外方位走，不在本条检查之内
+    .evaluateAll(els => els.filter(n => !n.querySelector('.rim-tag')).map(n => ({ id: n.getAttribute('data-id') ?? '', style: n.getAttribute('style') ?? '' })))
   const boxMap = new Map<string, { x: number; y: number; w: number; h: number }>()
   for (const n of nodes) {
     const m = /translate\((-?[\d.]+)px, (-?[\d.]+)px\)/.exec(n.style)
@@ -59,21 +54,43 @@ test('L11：关系全是交互，进边的进点都在入口侧的前半（顶�
   const edgeAttrs = await page
     .locator('.vue-flow__edge')
     .evaluateAll(els => els.map(e => ({ id: e.getAttribute('data-id') ?? '', d: e.querySelector('path.vue-flow__edge-path')?.getAttribute('d') ?? '' })))
-  const ends: { to: string; x: number; y: number }[] = []
+  type End = { from: string; to: string; x: number; y: number }
+  const ends: End[] = []
   for (const e of edgeAttrs) {
     const m = /^(?:core:)?(.+)->(.+):(\w+)$/.exec(e.id)
     const last = /L(-?[\d.]+),(-?[\d.]+)\s*$/.exec(e.d)
-    if (m && last && boxMap.has(m[2])) ends.push({ to: m[2], x: Number(last[1]), y: Number(last[2]) })
+    // 只看两端都是本层内部块的交互边（框外芯片、参与者的线另按方位走，L58）
+    if (m && last && boxMap.has(m[1]) && boxMap.has(m[2])) ends.push({ from: m[1], to: m[2], x: Number(last[1]), y: Number(last[2]) })
   }
-  const result = { boxes: [...boxMap], ends }
-  const boxes = new Map(result.boxes)
-  expect(result.ends.length).toBeGreaterThan(0)
-  // 线在箭头处回缩、平行边错开半个间距：留 20px 余量
-  // 进点在盒子正上方为顶边进、看左右（左半）；在盒子两侧为侧边进（框线左侧的 adapter 从右边进，L14）、看上下（上半）
-  const bad = result.ends.filter(e => {
-    const b = boxes.get(e.to)!
-    const top = e.x >= b.x && e.x <= b.x + b.w
-    return top ? e.x > b.x + b.w / 2 + 20 : e.y > b.y + b.h / 2 + 20
+  expect(ends.length).toBeGreaterThan(0)
+  // 线在箭头处回缩：终点离目标边不超过 20 px
+  const sideOf = (e: End): 'top' | 'bottom' | 'other' => {
+    const b = boxMap.get(e.to)!
+    if (e.x < b.x - 1 || e.x > b.x + b.w + 1) return 'other'
+    if (Math.abs(e.y - b.y) <= 20 && e.y <= b.y + 1) return 'top'
+    if (Math.abs(e.y - (b.y + b.h)) <= 20 && e.y >= b.y + b.h - 1) return 'bottom'
+    return 'other'
+  }
+  const cy = (id: string) => boxMap.get(id)!.y + boxMap.get(id)!.h / 2
+  const cx = (id: string) => boxMap.get(id)!.x + boxMap.get(id)!.w / 2
+  // 入口一侧：源在上 → 顶边；源在下 → 底边；同一排 → 顶边或底边都可（与出边同侧，取横段少的一侧）
+  const wrongSide = ends.filter(e => {
+    const s = sideOf(e)
+    if (s === 'other') return true
+    const dy = cy(e.from) - cy(e.to)
+    return (dy < -1 && s !== 'top') || (dy > 1 && s !== 'bottom')
   })
-  expect(bad.map(e => ({ ...e, box: boxes.get(e.to) }))).toEqual([])
+  expect(wrongSide.map(e => ({ ...e, side: sideOf(e), box: boxMap.get(e.to) }))).toEqual([])
+  // 同一侧的进点：按对端横向位置次序排开（对端更靠左的进点也更靠左），互不重叠（相距不小于 4 px）
+  const groups = new Map<string, End[]>()
+  for (const e of ends) groups.set(`${e.to}|${sideOf(e)}`, [...(groups.get(`${e.to}|${sideOf(e)}`) ?? []), e])
+  const bad: string[] = []
+  for (const [key, list] of groups) {
+    const sorted = [...list].sort((p, q) => p.x - q.x)
+    for (let i = 1; i < sorted.length; i++) {
+      if (sorted[i].x - sorted[i - 1].x < 4) bad.push(`${key} 进点重叠：${sorted[i - 1].from} / ${sorted[i].from}`)
+      if (cx(sorted[i].from) + 1 < cx(sorted[i - 1].from)) bad.push(`${key} 次序与对端不符：${sorted[i - 1].from} 在 ${sorted[i].from} 之后`)
+    }
+  }
+  expect(bad).toEqual([])
 })

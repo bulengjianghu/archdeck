@@ -68,27 +68,25 @@ test('LY-2、LY-2a：竖栏顶格、侧栏、画布、视图区四段页头底�
   await expect.poll(async () => (await box(page, '[data-region="views"]')).width).toBeGreaterThan(w0 + 40)
 })
 
-test('LY-8、LY-9：视图标签是文字 + 下划线、全部常驻没有 ×；资料标签的 × 只在悬停时出现；「+」只开资料标签', async ({ page }) => {
-  await openDesk(page, '/p/h5p-arch-desk')
+test('LY-8、LY-9、LY-26、LY-39：视图标签是文字、选中为浅蓝底蓝字（原型 .tab.on，ADR-0083）、全部常驻没有 ×；资料标签的 × 只在悬停时出现；「+」只开文档', async ({
+  page,
+}) => {
+  await openDesk(page, '/p/h5p-arch-desk?sel=m:state')
   const bar = views(page).locator('[data-group="0"] .tabs')
-  expect((await bar.boundingBox())!.height).toBeLessThanOrEqual(34)
-  expect(await rgb(page, '[data-region="views"] [data-group="0"] .tabs', 'border-bottom-width')).toBe('0px')
-  for (const v of ['explainer', 'description', 'check'] as const) await expect(viewTab(page, v).locator('.x')).toHaveCount(0)
-  // 选中态：2px 下划线压在标签栏底边，没有底色胶囊
+  expect((await bar.boundingBox())!.height).toBeLessThanOrEqual(37)
+  for (const v of ['io', 'matrix', 'explainer', 'description', 'check'] as const) await expect(viewTab(page, v).locator('.x')).toHaveCount(0)
+  // 选中态：浅蓝底（--accent-soft）、蓝字（--accent）
   const on = viewTab(page, 'explainer')
   await expect(on).toHaveClass(/\bon\b/)
-  const under = (await page.evaluate(
-    `(() => { const s = getComputedStyle(document.querySelector('[data-view-tab="explainer"]'), '::after'); return [s.height, s.bottom] })()`,
-  )) as string[]
-  expect(under).toEqual(['2px', '0px'])
-  expect(await rgb(page, '[data-view-tab="explainer"]', 'background-color')).toBe('rgba(0, 0, 0, 0)')
-  // 「+」只有资料一节
-  await views(page).getByRole('button', { name: '添加标签' }).click()
-  const menu = views(page).getByRole('menu', { name: '添加标签' })
-  await expect(menu.locator('.mh')).toHaveText(['资料 · 不跟随主语'])
+  expect(await rgb(page, '[data-view-tab="explainer"]', 'background-color')).toBe('rgb(230, 238, 252)')
+  expect(await rgb(page, '[data-view-tab="explainer"]', 'color')).toBe('rgb(47, 111, 228)')
+  // 「+」只有「打开文档」一节（LY-39，ADR-0092）：开主语模块的源代码
+  await views(page).locator('[data-plus]').click()
+  const menu = views(page).getByRole('menu', { name: '打开文档' })
+  await expect(menu.locator('.mh')).toHaveText(['打开文档'])
   await expect(menu.locator('[data-add-view]')).toHaveCount(0)
-  await menu.locator('[data-add-doc="issues"]').click()
-  const issues = views(page).locator('.tab[data-doc-tab="issues"]')
+  await menu.locator('[data-add-doc="source"]').first().click()
+  const issues = views(page).locator('.tab[data-doc-tab="source"]')
   await expect(issues).toHaveClass(/\bon\b/)
   // × 只在悬停时出现（激活着也不出现）
   await page.locator('[data-head="views"]').hover()
@@ -99,31 +97,34 @@ test('LY-8、LY-9：视图标签是文字 + 下划线、全部常驻没有 ×；
   await expect(issues).toHaveCount(0)
 })
 
-test('LY-9b：「核对」标签名带结论——数字等于核对标签里各卡卡头「要看」的项数之和（系统、模块），没有要看的不带数', async ({ page }) => {
-  const sumOfHeads = async () => {
-    const text = await views(page).locator('.panel[data-part="check"]').innerText()
-    return [...text.matchAll(/⚠ (\d+) 项要看/g)].reduce((n, m) => n + Number(m[1]), 0)
-  }
+test('LY-13（ADR-0093）：「核对 ⚠k」的 k = 核对卡卡头件数（待确认 + 待修，提示不计入）——不再是两张卡相加；0 件不写数', async ({ page }) => {
   for (const url of ['/p/h5p-arch-desk', '/p/h5p-arch-desk?level=state&sel=m:state.desk']) {
     await openDesk(page, url)
     await waitSettled(page)
     // 标签没激活时就有数
     const tab = viewTab(page, 'check').locator('[data-tab-count]')
-    await expect(tab).toHaveText(/^⚠\d+$/)
     await viewTab(page, 'check').locator('.lbl').click()
-    await expect(views(page).locator('.panel[data-part="check"] [data-card]').first()).toBeVisible()
-    await expect.poll(sumOfHeads).toBeGreaterThan(0)
-    expect(await tab.innerText()).toBe(`⚠${await sumOfHeads()}`)
+    const card = views(page).locator('.panel[data-part="check"] [data-card="check"]')
+    await expect(card).toHaveCount(1)
+    const k = Number(await card.getAttribute('data-count'))
+    if (k) {
+      await expect(tab).toHaveText(`⚠${k}`)
+      await expect(card.getByTestId('check-head')).toHaveText(`⚠ ${k} 件要你处理`)
+    } else await expect(tab).toHaveCount(0)
   }
 })
 
-test('LY-11、LY-8：场景缺省排布——上组只有时序图（情境标签，名带进度），下组图解 描述 核对，约 46/54', async ({ page }) => {
+test('LY-11、LY-8、LY-26：场景缺省排布——上组时序图（情境标签，名带进度）· 输入输出 · 矩阵，下组图解 描述 核对，约 46/54', async ({ page }) => {
   await openDesk(page, '/p/h5p-arch-desk?sc=sc.open-and-play')
   await waitSettled(page)
   const groups = views(page).locator('.group')
   await expect(groups).toHaveCount(2)
-  await expect(groups.nth(0).locator('.tabs > .tab')).toHaveCount(1)
-  await expect(groups.nth(0).locator('.tabs > .tab').first()).toHaveAttribute('data-view-tab', 'sequence')
+  expect(
+    await groups
+      .nth(0)
+      .locator('.tabs > .tab')
+      .evaluateAll(ts => ts.map(t => t.getAttribute('data-view-tab'))),
+  ).toEqual(['sequence', 'io', 'matrix'])
   await expect(groups.nth(1).locator('.tabs > .tab')).toHaveCount(3)
   expect(
     await groups
@@ -185,14 +186,18 @@ test('R15a、R16a：场景中选中模块——主语换成它、下组跟着换
   await expect(seq.locator('.msg.selected')).toHaveCount(1)
 })
 
-test('LY-3：竖栏——点当前页的图标收起侧栏，点另一个展开并切页；收起时竖栏还在；改动只在草图编辑时可用；悬停显示名称', async ({ page }) => {
+test('LY-3、LY-31：竖栏——模块、场景、文件、待办四页；点当前页的图标收起侧栏，点另一个展开并切页；收起时竖栏还在；「改动」只在草图里；悬停显示名称', async ({
+  page,
+}) => {
   await openDesk(page, '/p/h5p-arch-desk')
   await expect(sidebar(page)).toBeVisible()
   const icon = (k: string) => rail(page).locator(`[data-rail="${k}"]`)
   await expect(icon('modules')).toHaveAttribute('aria-pressed', 'true')
-  await expect(icon('changes')).toBeDisabled()
-  await expect(icon('changes')).toHaveAttribute('title', /编辑设计的草图时可用/)
+  // LY-31（ADR-0092）：四页；「改动」只在草图编辑时出现在末尾
+  await expect(icon('changes')).toHaveCount(0)
   await expect(icon('scenes')).toHaveAttribute('title', '场景')
+  await expect(icon('files')).toHaveAttribute('title', '文件')
+  await expect(icon('todo')).toHaveAttribute('title', '待办')
   // 画布页头没有侧栏开关了
   await expect(page.locator('[data-head="canvas"]').getByRole('button', { name: '侧栏', exact: true })).toHaveCount(0)
   await icon('modules').click()
@@ -209,17 +214,21 @@ test('LY-3：竖栏——点当前页的图标收起侧栏，点另一个展开�
   await expect(sidebar(page)).toBeVisible()
 })
 
-test('LY-4d：侧栏页内只有页名与「筛选 ▾」——模块页的树 / 排序 / 只看需复核、场景页的范围 / 类别 / 发起者都在弹层里，生效的筛选带数量', async ({ page }) => {
+test('LY-4d、LY-33：侧栏页内只有页名与「筛选 ▾」——模块页的排序 / 只看有待办、场景页的范围 / 类别 / 发起者都在弹层里，生效的筛选带数量；树模式去掉（文件是独立一页）', async ({
+  page,
+}) => {
   await openDesk(page, '/p/h5p-arch-desk')
   await expect(sidebar(page).locator('[data-side-page-name]')).toHaveText('模块')
   await expect(sidebar(page).locator('[data-side-filter]')).toHaveText(/^\s*筛选\s*▾\s*$/)
   await expect(sidebar(page).locator('[data-side-mode]')).toHaveCount(0)
   let pop = await openFilters(page)
-  await expect(pop.getByRole('group', { name: '树' })).toBeVisible()
+  await expect(pop.getByRole('group', { name: '树' })).toHaveCount(0)
   await expect(pop.getByRole('group', { name: '模块排序' })).toBeVisible()
-  await pop.locator('[data-side-mode="files"]').click()
+  await pop.locator('[data-only-todo]').check()
   await expect(sidebar(page).locator('[data-filter-count]')).toHaveText('1')
-  await expect(sidebar(page).locator('.file-tree')).toBeVisible()
+  // 只列有待办的分支：可见的模块行都挂 ⚠N
+  // 第一行是系统根（不挂数）
+  for (const r of (await sidebar(page).locator('.module-tree .row[data-id]').all()).slice(1)) await expect(r.locator('[data-todo-count]')).toHaveCount(1)
   // 弹层外单击即收起
   await page.locator('[data-head="views"]').click()
   await expect(pop).toHaveCount(0)

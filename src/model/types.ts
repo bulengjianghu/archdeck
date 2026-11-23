@@ -221,6 +221,8 @@ export interface RelationDef {
 export interface InvariantDef {
   text: string
   adr?: number
+  /** ST-14（ADR-0090）：引用一条机器能查的规则——`order:<父模块>/<规则 ID>` 或 `layer:<层的全局键>`（stratumKey）；引用不到报 error invariant.rule-unknown */
+  rule?: string
 }
 
 export interface InterfaceDef {
@@ -326,6 +328,8 @@ export interface ArchFileDef {
   roles?: Record<string, ModuleRole>
   /** ST（ADR-0052）：父模块对子模块的分层声明（约定文件 intent/strata.yaml，人拥有）：父模块 ID（根写 root）→ 层；草图里写了的以草图为准 */
   strata?: StrataDef
+  /** ST-11（ADR-0090）：父模块对子模块的次序规则（约定文件 intent/strata.yaml，与 strata 并列）；草图里写了的以草图为准 */
+  orders?: OrdersDef
 }
 
 /** ST（ADR-0052）：一个层——父模块对子模块的分类，不是节点、不占级 */
@@ -333,7 +337,7 @@ export interface StratumDef {
   /** 局部 ID：在父模块内唯一 */
   id: string
   name: string
-  /** 自上而下 */
+  /** 自上而下；相同即并列（ST-9，ADR-0090）。不写按声明次序补 */
   order?: number
   /** 回答的问题（检验 1） */
   asks?: string
@@ -343,9 +347,9 @@ export interface StratumDef {
   abstraction?: string
   /** 本父模块内可依赖的层 ID；不写等于 []（迁移来的旧层不写时不约束，M26） */
   mayDependOn?: string[]
-  /** M5b：单成员层的理由 */
+  /** 已废弃（ST-4 作废，ADR-0090：层就是一个模块）：读入不报错、不再使用 */
   singular?: string
-  /** 成员：父模块的直接子模块 ID（也可在子模块上写 stratum） */
+  /** 成员：父模块的直接子模块 ID（也可在子模块上写 stratum）；ADR-0090 起恰好一个（ST-8） */
   members?: string[]
   /** 设计版本专用 */
   designNote?: string
@@ -353,6 +357,27 @@ export interface StratumDef {
 
 /** 父模块 ID（根写 root 或系统 ID）→ 层 */
 export type StrataDef = Record<string, StratumDef[]>
+
+/**
+ * ST-11（ADR-0090）：一条次序规则——父模块声明的「兄弟 X 不依赖兄弟 Y」，违反即违规（U20），不画形状。
+ * 两种写法恰好一种：禁止（from / to）或链（chain）。
+ */
+export interface OrderRuleDef {
+  /** 父模块内唯一 */
+  id: string
+  /** 一句人话（必填） */
+  text: string
+  /** 禁止写法：from 中任一模块不得依赖 to 中任一模块；to 写 '*' 表示其余全部兄弟 */
+  from?: string[]
+  to?: string[] | '*'
+  /** 链写法：自上而下的组，后面的组不得依赖前面的组 */
+  chain?: string[][]
+  adr?: number
+  designNote?: string
+}
+
+/** 父模块 ID（根写 root 或系统 ID）→ 次序规则 */
+export type OrdersDef = Record<string, OrderRuleDef[]>
 
 /** X3：草图的生命周期 */
 export type SketchLifetime = 'persistent' | 'until-implemented'
@@ -373,10 +398,14 @@ export interface SketchSpot {
   y?: number
 }
 
-/** X15：草图的布局——模块坐标（引用节点按它显示的模块 ID 记，X19）与关系标签位置；人拥有，随草图归档，不进模型索引 */
+/**
+ * @deprecated 第二十六轮起忽略（ADR-0088，位置不归人）：读盘照常解析不报错、不使用；写盘不再写；脏判定不看。
+ * X15：草图的布局——模块坐标（引用节点按它显示的模块 ID 记，X19）与关系标签位置；人拥有，随草图归档，不进模型索引 */
 export interface SketchLayout {
   modules?: Record<string, SketchSpot>
   relations?: Record<string, { label?: SketchPoint }>
+  /** X33（第二十四轮 R6）：非根草图层带的额外间距——层 ID → 带上方比缺省多出的距离（px，≥ 0）；拖带头没越过相邻的带时记在这里 */
+  strata?: Record<string, { gap: number }>
 }
 
 /**
@@ -399,10 +428,12 @@ export interface SketchDef {
   modules?: ModuleDef[]
   /** ST（ADR-0052）：本草图里的分层声明——挂载点或草图里的模块（根挂载写 root）→ 层 */
   strata?: StrataDef
+  /** ST-11（ADR-0090）：本草图里的次序规则，同 strata 的写法与合并 */
+  orders?: OrdersDef
   relations?: RelationDef[]
   interfaces?: InterfaceDef[]
   dataStructures?: DataStructureDef[]
-  /** X15：人摆放的位置 */
+  /** @deprecated 第二十六轮起忽略（ADR-0088）：读忽略、写不出、脏判定不看；已有的 layout 节下一次保存时自然消失 */
   layout?: SketchLayout
 }
 
@@ -413,9 +444,9 @@ export interface SourceLimits {
   sharedRatio?: number
 }
 
-/** 架构规则的种类：层规则（U2）、依赖白名单（U3）、访问面（U4） */
-export type RuleKind = 'layer' | 'deps' | 'exposes'
-export const RULE_KINDS: readonly RuleKind[] = ['layer', 'deps', 'exposes']
+/** 架构规则的种类：层规则（U2）、依赖白名单（U3）、访问面（U4）、次序规则（U20，ADR-0090） */
+export type RuleKind = 'layer' | 'deps' | 'exposes' | 'order'
+export const RULE_KINDS: readonly RuleKind[] = ['layer', 'deps', 'exposes', 'order']
 
 /** 一个模块上的规则（U3、U4） */
 export interface ModuleRuleDef {
@@ -577,21 +608,56 @@ export interface ArchModel {
   sketches: SketchEntity[]
   /** ST（ADR-0052）：分层声明（Validator 归一后成员齐全、引用有效）；按父模块、order 排序 */
   strata?: StratumEntity[]
+  /** ST-11（ADR-0090）：次序规则（Validator 校验后，坏规则整条丢弃）；按父模块、声明次序 */
+  orders?: OrderRuleEntity[]
   /** EX-1（ADR-0055）：图解文件（相对项目描述目录的路径 → HTML 原文），不按 YAML 解析、不参与版本对比 */
   explainers?: Record<string, string>
 }
 
-/** ST：已加载的层 */
-export interface StratumEntity extends Omit<StratumDef, 'members'> {
+/** ST：已加载的层（ADR-0090：一层 = 一个模块） */
+export interface StratumEntity extends Omit<StratumDef, 'members' | 'order'> {
   /** 父模块 ID（根为系统 ID） */
   parent: string
-  /** 成员（父模块的直接子模块，按父模块的子模块顺序） */
+  /**
+   * 层就是这个模块（父模块的直接子模块）。只在单成员层上有值；多成员层只可能出现在草图与设计版本里
+   * （ST-8 在那里只提醒，Q16），没有单一的层模块，为 undefined。
+   */
+  module?: string
+  /** 成员（父模块的直接子模块，按父模块的子模块顺序）；当前版本里恰好一个（= [module]），新代码读 module */
   members: string[]
+  /** 归一后的层序（必有值，缺省按声明次序补 1, 2, …）；相同即并列（ST-9） */
+  order: number
   /** M26：由旧写法 kind: layer 迁移而来 */
   migrated?: true
   /** 声明出自草图（X1：同一父模块草图与 intent/strata.yaml 都写了时以草图为准） */
   fromSketch?: true
   /** 只有草图的版本（DV-10）从当前版本带来的 intent/strata.yaml 声明：只在本版本里成员齐全时生效（ST-6） */
+  inherited?: true
+  /** 声明在草图版本里（DV-10，设计的草图）：多成员层只提醒、不报错（ST-8，Q16） */
+  draft?: true
+  src: SourceLoc
+}
+
+/** ST-11（ADR-0090）：已加载的次序规则 */
+export interface OrderRuleEntity {
+  /** 父模块 ID（根为系统 ID） */
+  parent: string
+  id: string
+  text: string
+  /** 归一：两种写法都化成「禁止对」——lower 不得依赖 upper（链：后组为 lower、前组为 upper；禁止：from 为 lower、to 为 upper，'*' 展开为其余兄弟） */
+  forbid: { lower: string[]; upper: string[] }[]
+  /** 原写法（描述页回显用） */
+  form: 'forbid' | 'chain'
+  /** 原写法（照抄定义，描述页回显用；'*' 不展开） */
+  from?: string[]
+  to?: string[] | '*'
+  chain?: string[][]
+  /** 底座（ST-12）：from 只有一个模块且 to: '*' 时为那个模块 */
+  base?: string
+  adr?: number
+  designNote?: string
+  fromSketch?: true
+  /** 只有草图的版本（DV-10）从当前版本带来的 intent/strata.yaml 规则：本版本里对不上（引用的模块不是直接子模块）时不用、只给 info（同 ST-6） */
   inherited?: true
   src: SourceLoc
 }
@@ -603,8 +669,6 @@ export interface SketchEntity {
   src: SourceLoc
   /** X9：挂载点（即 def.mount） */
   mount?: string
-  /** X15：没有 layout——打开时自动布局一次，不因此写回 */
-  needsLayout?: boolean
   /** 设计的草图：所属设计 ID（由接入层按路径或载荷给出，模型层只透传） */
   design?: string
 }
@@ -643,10 +707,16 @@ export interface ModelIndex {
   scenariosOf: Map<string, string[]>
   /** 参与者 ID → 由它触发（第一条消息由它发出）的场景（A6） */
   triggeredBy: Map<string, string[]>
-  /** ST（ADR-0052）：父模块 ID → 层（按 order）；没有声明分层的父模块不在表里 */
+  /** ST（ADR-0052、0090）：父模块 ID → 层（按 order、再按声明次序）；没有声明分层的父模块不在表里 */
   strata: Map<string, StratumEntity[]>
-  /** ST：子模块 ID → 它在父模块下所属的层 */
+  /** ST-9：父模块 ID → 行（同 order 的层一行，自上而下；行内按声明次序） */
+  strataRows: Map<string, StratumEntity[][]>
+  /** ST：子模块 ID → 它在父模块下所属的层（单成员层即层模块本身） */
   stratumOf: Map<string, StratumEntity>
+  /** ST-11：父模块 ID → 次序规则（声明次序） */
+  orders: Map<string, OrderRuleEntity[]>
+  /** ST-12：底座模块 ID → 定义它的次序规则（「X 不依赖任何兄弟」） */
+  baseOf: Map<string, OrderRuleEntity>
 }
 
 // ── 层次投影 ─────────────────────────────────────────────────
@@ -661,6 +731,8 @@ export interface ViewNode {
   id: string
   /** 对应的模块 ID；actor 节点为参与者 ID */
   moduleId: string
+  /** 显示名（模块名 / 参与者名；布局按它定节点宽，ADR-0081 密度修订）；占位块与多成员层的带不给 */
+  name?: string
   role: ViewNodeRole
   hasChildren: boolean
   /** core 节点（与分层总览中 shared 节点）所在的带（带节点的视图 ID） */
@@ -679,7 +751,18 @@ export interface ViewNode {
   hiddenCount?: number
   /** O8：more 节点临时展开出来的模块数（占位变为「收起 N 个」） */
   expanded?: number
+  /** L58（ADR-0081 / 0086，R1）：边界节点相对当前框的层序（按顶层的层比）；参与者与系统外不带 */
+  side?: ChipSide
+  /** L60（ADR-0086）：边界节点 / 参与者与当前框之间的关系条数——入（进当前框）、出（出当前框），不含本体 */
+  inbound?: number
+  outbound?: number
+  /** L60、1-7b（C7）：写在父模块本身、没落到子模块的交互条数（边界芯片与参与者上，D、E 读） */
+  bodyIn?: number
+  bodyOut?: number
 }
+
+/** L58：框外芯片的层序方位 */
+export type ChipSide = 'above' | 'same' | 'below'
 
 export type ViewEdgeKind = 'direct' | 'aggregate'
 
@@ -715,6 +798,8 @@ export interface Band {
 export interface LevelView {
   mode: ViewMode
   parentId: string
+  /** 父模块（根层为系统）的显示名：框标题按它估宽，线不压框标题（审核 G11）。投影时由 projectLevel 补上 */
+  parentName?: string
   nodes: ViewNode[]
   edges: ViewEdge[]
   /** 仅 layered：每层一条带，按 order 升序 */
@@ -731,6 +816,17 @@ export interface LevelView {
   foldHint?: number
   /** O8：折叠进占位的模块 → 占位节点 ID（端点映射到本层后再经它换成视图节点，viewNodeOf） */
   alias?: Record<string, string>
+  /**
+   * L61（ADR-0086）：「+N 条未画」——静息时没有任何一条线代表的本层关系：两端是不同的子模块、却落到同一个视图节点
+   * （多成员带的带内直连、普通层次两端都折进「+N」）。按子模块对（模块 ID）给出，次序 = 关系的声明顺序。
+   * 不含：框外与参与者的线（芯片量感）、共用件的边、聚合进带间线或核心跨层线的关系、单成员带的层内（根层带头「层内 N」读矩阵对角，L62）。
+   */
+  undrawn?: { from: string; to: string; relationIds: string[] }[]
+  /**
+   * X59、Q9（线 H，ADR-0089）：草图里总是画出的被改动关系（带内直连等，从 undrawn 挪来）——不进布局（节点位置只由视图节点与行定），
+   * 在排好的节点上另行走线（routeOverlay）；计入常显关系束。浏览时没有。
+   */
+  editEdges?: ViewEdge[]
 }
 
 export interface ProjectOptions {
@@ -748,8 +844,9 @@ export interface ProjectOptions {
 // ── 版本对比（E1、E2）：计算在 diff.ts ──
 
 /** 变更种类：按 ID 的新增 / 修改 / 删除，与按血缘的合并 / 拆分 / 改 ID / 移动（X11、X17） */
-export type ChangeKind = 'added' | 'changed' | 'removed' | 'merged' | 'split' | 'renamed' | 'moved'
-export const CHANGE_KINDS: readonly ChangeKind[] = ['added', 'changed', 'merged', 'split', 'renamed', 'moved', 'removed']
+/** restratified（X51，ADR-0088）：换带——模块粒度的分层成员变化（同一父下从一条带换到另一条），键 `stratum:<模块 ID>` */
+export type ChangeKind = 'added' | 'changed' | 'removed' | 'merged' | 'split' | 'renamed' | 'moved' | 'restratified'
+export const CHANGE_KINDS: readonly ChangeKind[] = ['added', 'changed', 'merged', 'split', 'renamed', 'moved', 'restratified', 'removed']
 export const CHANGE_KIND_LABELS: Readonly<Record<ChangeKind, string>> = {
   added: '新增',
   changed: '修改',
@@ -757,6 +854,7 @@ export const CHANGE_KIND_LABELS: Readonly<Record<ChangeKind, string>> = {
   split: '拆分',
   renamed: '改 ID',
   moved: '移动',
+  restratified: '换带',
   removed: '删除',
 }
 export type EntityKind = 'module' | 'relation' | 'interface' | 'dataStructure'
@@ -787,3 +885,252 @@ export interface ModelDiff {
   touched: Map<string, number>
   counts: Record<ChangeKind, number>
 }
+
+// ── 第二十六轮 · 线 D：矩阵投影的类型（MX，ADR-0084；W-01 从 matrix.ts 挪来——呈现层只依赖契约，U10） ──
+
+/** 画布三态（C3 的 Lens，同值；视图状态层的类型合入后由它取代） */
+export type MatrixLens = 'claim' | 'contrast' | 'fact'
+/** 粒度：auto = 根层按层、下钻按带（画布有折叠的带时）；module = 模块粒度 */
+export type MatrixGrain = 'auto' | 'module'
+/** 实际用的汇总：按层 / 按带 / 模块 */
+export type MatrixSummary = 'layer' | 'band' | 'module'
+
+/** 选中 / 悬停对象（C3 的 Selection 的子集，结构相同） */
+export type MatrixSelection =
+  | { kind: 'pair'; id: string }
+  | { kind: 'edge'; id: string }
+  | { kind: 'relation'; id: string }
+  | { kind: 'couple'; id: string }
+  | { kind: 'module'; id: string }
+  | { kind: 'actor'; id: string }
+  | { kind: 'stratum'; id: string }
+  | { kind: 'dep'; id: string }
+
+export type MatrixSide = 'actor' | 'up' | 'frame' | 'body' | 'same' | 'down'
+export type MatrixAxisKind = 'layer' | 'band' | 'module' | 'boundary' | 'actor' | 'body'
+
+/** 一个行列实体 */
+export interface MatrixAxis {
+  /** 实体 ID：层、带、模块用视图节点 ID 或模块 ID；边界节点 `boundary:<模块>`；参与者为参与者 ID；本体 BODY_ID */
+  id: string
+  kind: MatrixAxisKind
+  side: MatrixSide
+  /** 全名（悬停给全名，MX-7） */
+  label: string
+  /** 两字短名（窄时用，MX-7） */
+  short: string
+  /** 方位注（上 / 同 / 下）或「本体」说明；本层实体为空 */
+  note?: string
+  /** 分块：块不同的相邻实体之间画粗线（MX-1） */
+  block: string
+  /** 选中这个实体（表头单击）：层 / 带 → s:，模块与边界 → m:，参与者 → a: */
+  select: MatrixSelection | null
+  /** 它在当前视图里的节点 ID（选中 b: 用）；本体为 `body:<父模块>` */
+  node: string
+  /** 汇总实体代表的模块（模块粒度时为它自己） */
+  members: string[]
+}
+
+export type MatrixDiff = 'none' | 'partial' | 'undescribed' | 'violation' | 'known' | 'unjudged'
+
+/** 一格 */
+export interface MatrixCell {
+  row: string
+  col: string
+  /** 格里的数：主张、对照 = 交互条数；事实 = 依赖条数（不含只引类型）；共变 = 同提交次数 */
+  count: number
+  /** 落在这格的交互（关系 ID） */
+  relations: string[]
+  /** 落在这格的模块依赖（ModuleDep.key） */
+  deps: string[]
+  /** 只引类型的依赖条数（事实态不计入 count，提示里写） */
+  typeOnly: number
+  /** 按类型的交互条数（悬停提示） */
+  types: Partial<Record<RelationType, number>>
+  /** 不同的发起模块数（悬停提示「来自 N 个模块」） */
+  sources: number
+  /** 同一实体内部（层内 / 带内）的格 */
+  inner: boolean
+  /** MX-5：含不是控制反转的向上交互（K22）；只在主张、对照态标 */
+  upward: boolean
+  /** 对照态：各种差异的条数（交互的 none / partial / unjudged，依赖的未解释 / 新违规 / 已登记违规） */
+  diff?: Partial<Record<MatrixDiff, number>>
+  /** 对照态：对得上（没有差异，淡显） */
+  quiet?: boolean
+  /** 共变：同提交次数与选中的那一对（J7） */
+  couple?: { shared: number; primary: string; pairs: string[] }
+  /** 单击 = 选中这一束（MX-4）；空格为 null */
+  select: MatrixSelection | null
+}
+
+export interface MatrixProjection {
+  lens: MatrixLens
+  couple: boolean
+  summary: MatrixSummary
+  /** 根层（参与者与本体的说明不同；输入输出不可用） */
+  root: boolean
+  rows: MatrixAxis[]
+  cols: MatrixAxis[]
+  /** `<行>|<列>` → 格；没有内容的格不在表里 */
+  cells: Map<string, MatrixCell>
+  /** 行合计（出）、列合计（入）、总数 */
+  out: Map<string, number>
+  in: Map<string, number>
+  total: number
+  /** 事实态：没计入的只引类型依赖总数 */
+  typeOnly: number
+  /** 按带汇总时可展开的带（「展开区块带」，MX-8） */
+  expandable: { id: string; label: string; count: number; open: boolean }[]
+  /** 可切到模块粒度 / 已切到 */
+  canModule: boolean
+  /** 当前态没有数据的原因（事实、对照没有代码事实，共变没有演化数据）；有数据时为 null */
+  missing: string | null
+  /** 任意节点 ID / 模块 ID → 它所在的行列实体 ID（定位、悬停、选中映射用） */
+  axisOf: (id: string) => string | null
+  /** 视图节点 → 它在矩阵里对应的全部实体（带节点在模块粒度下展开成带里的模块） */
+  axesOf: (id: string) => string[]
+}
+
+export interface MatrixOptions {
+  /** 「展开」的带（按带汇总时这些带改按模块列出；视图区本地状态） */
+  expand?: readonly string[]
+  /** 同画布的「关系类型」过滤与「只看现状」（P5、L7）：不给即不过滤 */
+  relationTypes?: readonly RelationType[]
+  currentOnly?: boolean
+  /** 共变开关（MX-6） */
+  couple?: boolean
+}
+
+// ── 第二十六轮收尾：输入输出投影的类型（IO，ADR-0085；W-01 从 io.ts 挪来——呈现层只依赖契约，U10） ──
+
+/** K18、C2：表面元素的四类——端口（算端口的声明接口）、操作（函数、可调用常量、类）、类型（interface / type）、数据（枚举、纯数据常量） */
+export type ElementKind = 'port' | 'operation' | 'type' | 'data'
+
+/** 主语（视图状态层 Selection 的形状；模型层不引视图状态层） */
+export interface IoSubject {
+  kind: string
+  id: string
+}
+
+/** 一方相对当前层次的方位：层内（当前层次的兄弟）、上层 / 同层 / 下层（按祖先的分层）、框外（没有分层可比）、参与者 */
+export type IoSide = 'inside' | 'upper' | 'same' | 'lower' | 'outside' | 'actor'
+
+/** 一个实际端点（展开折叠的一方时列出） */
+export interface IoEnd {
+  id: string
+  name: string
+  relations: string[]
+}
+
+/** 一方：调用方或被调方，按当前视图的节点归并（IO-4：框外的按层折叠成芯片，点开展开成实际端点） */
+export interface IoParty {
+  /** 视图节点 ID（框外为 `boundary:<模块>`，参与者为它自己；多成员带里的模块为带节点，所以几方可同一节点） */
+  node: string
+  /** 视图节点对应的模块或参与者 ID */
+  module: string
+  name: string
+  side: IoSide
+  /** 方位的字样：「<父> 内」「上层」「同层」「下层」「框外」「参与者」 */
+  sideLabel: string
+  /** 经这一方的交互（条数即长度），按描述顺序 */
+  relations: string[]
+  /** 出现的交互类型，按图例顺序 */
+  types: RelationType[]
+  /** 实际端点（视图节点是端点的祖先时不止一个），按描述顺序首次出现 */
+  ends: IoEnd[]
+  /** 视图节点是端点的祖先（芯片可展开） */
+  folded: boolean
+  /** 这一方与对面在画布上的那一束（选中 / 悬停键 b: 的 id，`<从>=><到>`）；对面不是当前视图的节点时不给 */
+  pair?: string
+}
+
+/** 一个端口行（IO-1） */
+export interface IoPortRow {
+  /** 选中键 p: 的 id：接口 ID，或伪端口 `<模块>#body`、`<模块>#from:<来源视图节点>` */
+  key: string
+  name: string
+  kind: ElementKind | null
+  interfaceId?: string
+  /** 表面描述到了（false = 表面未描述） */
+  described: boolean
+  pseudo?: 'body' | 'from'
+  /** 经这个端口进来的调用方 */
+  callers: IoParty[]
+  /** 进来的交互条数 */
+  in: number
+  relations: string[]
+  /** 伪端口：交互实际落到的子模块（落在模块本身不列） */
+  into: string[]
+}
+
+/** 一组：一个子模块（或本体）的端口与从它调出的 */
+export interface IoGroup {
+  child: string | null
+  /** 子模块名；本体为「本体」 */
+  name: string
+  /** 子模块在当前视图里的节点（下钻时是画布上的节点）；没有为 null */
+  node: string | null
+  ports: IoPortRow[]
+  /** 从这一组调出到哪（被调方，按视图节点归并） */
+  calls: IoParty[]
+  out: number
+  outRelations: string[]
+}
+
+export interface IoModuleProjection {
+  kind: 'module'
+  module: string
+  name: string
+  /** 下钻：模块就是当前层次的父模块 */
+  drill: boolean
+  groups: IoGroup[]
+  /** 全部端口行的键，按显示次序（= portOrder 次序，伪端口在其后） */
+  ports: string[]
+  in: number
+  out: number
+  /** 子模块之间的交互条数（不画） */
+  inner: number
+}
+
+/** 一层的一个成员行（IO-3） */
+export interface IoLayerRow {
+  /** 成员模块 ID；落在层模块本身的为层模块 ID（本体行） */
+  module: string
+  /** 成员在当前视图里的节点；没有为 null */
+  node: string | null
+  name: string
+  body?: true
+  /** 所在的带（层 ID）；没有为 null */
+  band: string | null
+  /** 只算跨边界的 */
+  in: number
+  out: number
+  callers: IoParty[]
+  targets: IoParty[]
+}
+
+export interface IoLayerProjection {
+  kind: 'layer'
+  /** 层模块 ID；层（多成员带）主语为层的全局键 */
+  module: string
+  name: string
+  /** 有外部入口：组内按带序，同带按框外调入条数降序 */
+  entry: IoLayerRow[]
+  /** 只有外部出口：同上 */
+  exitOnly: IoLayerRow[]
+  /** 没有边界交互的成员，按声明顺序 */
+  idle: { module: string; name: string }[]
+  /** 层内（成员之间）的交互条数 */
+  inner: number
+  /** 层内交互所在的成员对（`<从>=><到>`，视图节点），定位矩阵用 */
+  innerPairs: string[]
+  /** 成员的视图节点（定位矩阵的行） */
+  members: string[]
+  in: number
+  out: number
+  /** 全部进来的调用方 / 出去的被调方，按视图节点归并 */
+  callers: IoParty[]
+  targets: IoParty[]
+}
+
+export type IoProjection = IoModuleProjection | IoLayerProjection

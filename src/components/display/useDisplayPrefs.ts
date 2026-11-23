@@ -1,7 +1,7 @@
 /**
- * 图例的本机记忆（L48，ADR-0056；ADR-0058 起各节不再折叠，只记整卡的收放）：图例的收放按项目记在 localStorage，没记过（第一次进入这个项目）为展开。
+ * 图例的本机记忆（L48，ADR-0056；ADR-0058 起各节不再折叠，只记整卡的收放）：图例的收放按项目记在 localStorage，没记过（第一次进入这个项目）为收起（第二十六轮「密度」：原型里没有常开的图例，展开的卡会盖住画布右上角与「+N 条未画」）。
  * 结构视角的显示偏好（ADR-0031、ADR-0032）：只引类型的束是否画出（typeOnly，L15、B1，缺省收起）、只看交互使用（invokesOnly，B1）、
- * 只看交互未覆盖（uncoveredOnly，B4）、总是展开表面（surfaceAlways，C6）、
+ * 只看交互未覆盖（uncoveredOnly，B4）、不稳定度色条（stability，L17 修订，ADR-0086：取代撤掉的「总是展开表面」）、
  * 只看值依赖（valuesOnly，K16、U17，缺省否）——开关缺省都关；影响面方向第十一轮起是视图状态的一次性查询 impactQuery（K15b，ADR-0037），不在这里，本地记着的旧 impactMode 忽略；按项目记在本地、各组件共享同一份（画布读、面板写），不进视图状态与 URL。
  * 只属于这块界面，不进视图状态与 URL。
  */
@@ -33,8 +33,12 @@ export interface StructurePrefsValue {
   invokesOnly: boolean
   /** B4：只画交互覆盖数为 0 的束（K17，查缺口） */
   uncoveredOnly: boolean
-  /** C6：本层全部模块总是展开表面 */
-  surfaceAlways: boolean
+  /** L17 修订（ADR-0086，27 1.15）：对照 / 事实态节点左缘画不稳定度三档色条（缺省关） */
+  stability: boolean
+  /** V21（ADR-0087，裁决 29）：对照态「弱承载」细分——对得上的线上另写「模块级 N」（缺省关） */
+  weakModule: boolean
+  /** V21、Q5：「弱承载」细分里「外部」单列一行——对得上的线上另写「外部 N」（缺省关） */
+  weakExternal: boolean
 }
 
 export const DEFAULT_STRUCTURE_PREFS: StructurePrefsValue = {
@@ -42,7 +46,9 @@ export const DEFAULT_STRUCTURE_PREFS: StructurePrefsValue = {
   valuesOnly: false,
   invokesOnly: false,
   uncoveredOnly: false,
-  surfaceAlways: false,
+  stability: false,
+  weakModule: false,
+  weakExternal: false,
 }
 
 export interface StructurePrefs {
@@ -51,10 +57,12 @@ export interface StructurePrefs {
   setValuesOnly(v: boolean): void
   setInvokesOnly(v: boolean): void
   setUncoveredOnly(v: boolean): void
-  setSurfaceAlways(v: boolean): void
+  setStability(v: boolean): void
+  setWeakModule(v: boolean): void
+  setWeakExternal(v: boolean): void
 }
 
-const FLAGS = ['typeOnly', 'valuesOnly', 'invokesOnly', 'uncoveredOnly', 'surfaceAlways'] as const
+const FLAGS = ['typeOnly', 'valuesOnly', 'invokesOnly', 'uncoveredOnly', 'stability', 'weakModule', 'weakExternal'] as const
 
 const structureStores = new Map<string, StructurePrefs>()
 
@@ -78,7 +86,9 @@ export function useStructurePrefs(project = ''): StructurePrefs {
     setValuesOnly: v => set({ valuesOnly: v }),
     setInvokesOnly: v => set({ invokesOnly: v }),
     setUncoveredOnly: v => set({ uncoveredOnly: v }),
-    setSurfaceAlways: v => set({ surfaceAlways: v }),
+    setStability: v => set({ stability: v }),
+    setWeakModule: v => set({ weakModule: v }),
+    setWeakExternal: v => set({ weakExternal: v }),
   }
   structureStores.set(project, store)
   return store
@@ -93,8 +103,8 @@ export function resetStructurePrefs() {
 export const legendOpenKey = (project = '') => `h5p-arch-desk:legend-open:${project}`
 
 export function useDisplayPrefs(project?: string) {
-  // L48：第一次进入项目（没有记过）展开，之后按记住的
-  const open = ref(read(legendOpenKey(project), true))
+  // L48（第二十六轮修订）：第一次进入项目（没有记过）收起，人展开后记住
+  const open = ref(read(legendOpenKey(project), false))
 
   function toggleOpen() {
     open.value = !open.value

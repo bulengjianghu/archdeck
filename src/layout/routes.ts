@@ -1,9 +1,10 @@
 /**
  * 手工走线与边界：参与者排布与曲线（A7）、边的标签与线宽档、平行边错开（L10），边界边的判定（L4）。
  */
-import { MECHANISMS, bundleHandles, moduleName, type BundleHandles, type LevelView, type ModelIndex, type RelationType, type ViewEdge } from '@/model'
-import { NODE_SIZE, type Box, type EdgeRoute, type Point, type PositionedView } from './geometry'
+import { MECHANISMS, type LevelView, type ViewEdge } from '@/model'
+import { NODE_SIZE, sizeOf, type Box, type EdgeRoute, type Point, type PositionedView } from './geometry'
 import { tierTextBoxes } from './tiers'
+import { frameTitleBox } from './frame'
 import { composePill, pillWidth, type TagPart } from './labels'
 import { ARRIVE, BusyLines, allocateTracks, clampStub, detour, frameLines, placeLabelBoxes, type PortAt } from './routing'
 
@@ -11,35 +12,28 @@ import { ARRIVE, BusyLines, allocateTracks, clampStub, detour, frameLines, place
 
 export const isActorNode = (view: LevelView, id: string) => view.nodes.some(n => n.id === id && n.role === 'actor')
 export const hasActors = (view: LevelView) => view.nodes.some(n => n.role === 'actor')
-export const ACTOR_GAP = 72
+export const ACTOR_GAP = 28
 
 /**
- * 参与者排布（A7）：用户类在边界框上方一行，外部系统与时间类在左侧一列（离边界框 sideGap）；
- * 按所连内部节点的位置排序以减少交叉。
+ * 参与者排布（A7，第二十六轮修订 ADR-0081）：参与者与外部系统、时间一律在系统框左侧一列（离系统框 sideGap），「用户在上方」作废；
+ * 按所连内部节点的纵向位置排序以减少交叉。
  */
 export function placeActors(view: LevelView, nodes: Map<string, Box>, frame: Box, sideGap = ACTOR_GAP) {
   const actors = view.nodes.filter(n => n.role === 'actor')
   if (actors.length === 0) return
-  const kindOf = (id: string) => view.nodes.find(n => n.id === id)?.actorKind ?? 'system'
-  const anchor = (id: string, axis: 'x' | 'y') => {
+  const anchor = (id: string) => {
     const vs = view.edges
       .filter(e => e.from === id || e.to === id)
       .map(e => nodes.get(e.from === id ? e.to : e.from))
       .filter((b): b is Box => !!b)
-      .map(b => (axis === 'x' ? b.x + b.w / 2 : b.y + b.h / 2))
-    return vs.length ? vs.reduce((a, b) => a + b, 0) / vs.length : axis === 'x' ? frame.x + frame.w / 2 : frame.y + frame.h / 2
+      .map(b => b.y + b.h / 2)
+    return vs.length ? vs.reduce((a, b) => a + b, 0) / vs.length : frame.y + frame.h / 2
   }
   const { w, h } = NODE_SIZE.actor
-  const gap = 20
-  const users = actors.filter(a => kindOf(a.id) === 'user').sort((a, b) => anchor(a.id, 'x') - anchor(b.id, 'x'))
-  const others = actors.filter(a => kindOf(a.id) !== 'user').sort((a, b) => anchor(a.id, 'y') - anchor(b.id, 'y'))
-  let x = frame.x + frame.w / 2 - (users.length * w + (users.length - 1) * gap) / 2
-  for (const a of users) {
-    nodes.set(a.id, { x, y: frame.y - ACTOR_GAP - h, w, h })
-    x += w + gap
-  }
-  let y = frame.y + frame.h / 2 - (others.length * h + (others.length - 1) * gap) / 2
-  for (const a of others) {
+  const gap = 10
+  const list = [...actors].sort((a, b) => anchor(a.id) - anchor(b.id))
+  let y = frame.y + frame.h / 2 - (list.length * h + (list.length - 1) * gap) / 2
+  for (const a of list) {
     nodes.set(a.id, { x: frame.x - sideGap - w, y, w, h })
     y += h + gap
   }
@@ -70,69 +64,20 @@ export function edgeLabel(e: ViewEdge): string {
   return n > 1 ? `×${n}` : ''
 }
 
-/** L23b：悬停列表里的关系种类（与图例、面板的关系类型名同一套） */
-const TYPE_NAMES: Record<RelationType, string> = { queries: '查询', commands: '委托', notifies: '通知', streams: '流', calls: '未分类' }
-
-/** L23b：交互束的把手角标与悬停分组（ADR-0033） */
-export interface HandleBadge {
-  /** 角标：`×N · M 把手`；M 为 0 时只写 `×N`；N 为 1 时为空 */
-  label: string
-  /** 悬停：束的两端与 N / M，各组「子模块（条数）」与各条「接口名 · 所属子模块 · 种类」 */
-  title: string
-  handles: BundleHandles
-}
-
-/** L23b：角标文本——N 为 1 不写（同 L10 的 ×N），M 为 0 不写把手段 */
-export function handleLabel(n: number, m: number): string {
-  if (n <= 1) return ''
-  return m > 0 ? `×${n} · ${m} 把手` : `×${n}`
-}
-
-/**
- * L23b：一条交互视图边的把手角标与悬停分组——接收方为边的 to 节点对应的模块（分层总览提升到层时为层模块）；
- * 接收方不是模块（参与者）时为 null。只读描述，与代码事实无关。
- */
-export function handleBadge(index: ModelIndex, view: LevelView, e: ViewEdge): HandleBadge | null {
-  const to = view.nodes.find(n => n.id === e.to)
-  if (!to || !index.modules.has(to.moduleId)) return null
-  const h = bundleHandles(index, to.moduleId, e.relationIds)
-  const from = view.nodes.find(n => n.id === e.from)
-  const name = (id: string) => (index.modules.has(id) ? moduleName(index, id) : id)
-  const subName = (sub: string | null) => (sub ? name(sub) : '本体')
-  const head = `${from ? name(from.moduleId) : e.from} → ${name(to.moduleId)} · ${TYPE_NAMES[e.type]} ×${h.relations}${h.handles ? ` · ${h.handles} 把手` : ''}（L23b）`
-  const lines = h.groups.flatMap(g => [
-    `${subName(g.sub)}（${g.items.length} 条）`,
-    ...g.items.map(
-      it => `  ${it.name ?? '（没写接口）'} · ${subName(g.sub)} · ${TYPE_NAMES[it.type]}${it.name && !it.handle ? '（接口不在接收方表面上，接到本体）' : ''}`,
-    ),
-  ])
-  return { label: handleLabel(h.relations, h.handles), title: [head, ...lines].join('\n'), handles: h }
-}
-
 export { labelWidth } from './labels'
-import { labelWidth } from './labels'
 
 /** L35②：视图边的机制标签（按词表次序，聚合边带条数；全部都带时省略） */
 export const mechTags = (mechs: ViewEdge['mechs'], total: number): TagPart[] =>
   MECHANISMS.filter(m => mechs?.[m]).map(tag => ({ tag, count: mechs![tag], total }))
 
 /**
- * L33：交给 elk 的标签槽——只按把手角标「×N · M 把手」（M = N）估：槽决定 elk 的直段长度与走线，机制标签不改走线（ADR-0041：节点与线不动，只挪标签）；
- * 只有一条关系的边不占槽
- */
-export function slotSize(e: ViewEdge): { w: number; h: number } | null {
-  const n = e.relationIds.length
-  return n > 1 ? { w: labelWidth(handleLabel(n, n)), h: 18 } : null
-}
-
-/**
- * L33（ADR-0041）：布局时给标签留的尺寸——按画布实际写的文字：把手角标「×N · M 把手」（L23b；布局时不知道 M，按 M = N 估）或 ×N，
+ * L33（ADR-0041；第二十六轮 ADR-0081 修订）：布局时给标签留的尺寸——按画布实际写的文字：×N（把手角标「· M 把手」随 1-7 撤到输入输出，不再估），
  * 加机制与「混合」（L35、L23），照 L26② 的上限与分段估宽；只随代码事实或分层出现的异常不进估宽。什么都不写的边不占位。
  */
 export function labelSize(e: ViewEdge): { w: number; h: number } | null {
   const n = e.relationIds.length
-  const pill = composePill(n > 1 ? handleLabel(n, n) : '', [...mechTags(e.mechs, n), e.mode === 'mixed' && { tag: '混合' }])
-  return pill.segments.length ? { w: pillWidth(pill.segments), h: 18 } : null
+  const pill = composePill(edgeLabel(e), [...mechTags(e.mechs, n), e.mode === 'mixed' && { tag: '混合' }])
+  return pill.segments.length ? { w: pillWidth(pill.segments), h: 16 } : null
 }
 
 /** L10：线宽档位——聚合条数 1 / 2–4 / ≥5 */
@@ -150,7 +95,7 @@ export function nearPoints(p: Point, pts: readonly Point[], pad: number): boolea
   return p.x >= Math.min(...xs) - pad && p.x <= Math.max(...xs) + pad && p.y >= Math.min(...ys) - pad && p.y <= Math.max(...ys) + pad
 }
 /** elk 标签槽的最小尺寸：放得下「?」或「×N」 */
-export const LABEL_SLOT = { w: 24, h: 18 }
+export const LABEL_SLOT = { w: 24, h: 16 }
 
 /**
  * L10：同一对节点之间（不论方向）的多条边按序号对称错开，序号按边在视图中的顺序；只有一条的为 0。
@@ -214,28 +159,37 @@ export function isBoundaryEdge(e: ViewEdge): boolean {
 // ── 框外的元素：方位表示角色（A7、L4）──────────────────────────
 
 /** 父模块框到边界节点行（放得下进边界节点的 ARRIVE 短桩与错开量）；边界节点行到系统框（px） */
-export const BOUNDARY_GAP = 72
-export const SYSTEM_PAD = 44
+export const BOUNDARY_GAP = 40
+export const SYSTEM_PAD = 0
+/** L58：同层芯片一列离父模块框（原型 1 号 16；留出一条走线通道） */
+export const SIDE_GAP = 24
 
 /**
- * 方位（A7）：用户在系统框上方，外部系统与时间在系统框左侧，边界节点在父模块框下方、系统框之内，其余在父模块框内。
- * 方位固定在屏幕上，不随普通层次的布局方向（自上而下 / 自左向右）改变。右侧只留分层总览的层间关系线（侧边通道、核心车道）。
+ * 方位（A7、L4，第二十六轮 L58 修订，ADR-0081）：框外芯片按层序——上层在父模块框上方（top）、同层在右（right）、下层在下（bottom）；
+ * 参与者与系统外在左（left）。方位固定在屏幕上。边界节点的上 / 同 / 下取投影给的 side（线 F），没有时按下层。
  */
-export type Compass = 'top' | 'left' | 'bottom' | 'inner' | 'rim-top' | 'rim-left'
+export type Compass = 'top' | 'left' | 'right' | 'bottom' | 'inner' | 'rim-top' | 'rim-left'
+
+/** L58：边界芯片相对当前框的层序（投影给出；没有时按下层） */
+export type ChipSide = 'above' | 'same' | 'below'
+export const chipSideOf = (n: object): ChipSide => (n as { side?: ChipSide }).side ?? 'below'
 
 /**
- * L14：普通层次的边界角色——port 在父模块框上边（rim-top）、adapter 在左边（rim-left，随外部系统）：不交给 elk，布局后压在框线上（placeRims），
+ * L14：普通层次的边界角色——port 在父模块框上边（rim-top）、adapter 在左边（rim-left，随外部系统）：不进行，布局后压在框线上（placeRims），
  * 边与框外元素的边一样按需正交走线、常显。分层总览里它们是带内的块（role 为 core），不走这里。
  */
 export function compassOf(n: { role?: string; actorKind?: string; rim?: string }): Compass {
-  if (n.role === 'boundary') return 'bottom'
-  if (n.role === 'actor') return n.actorKind === 'user' ? 'top' : 'left'
+  if (n.role === 'boundary') {
+    const side = chipSideOf(n)
+    return side === 'above' ? 'top' : side === 'same' ? 'right' : 'bottom'
+  }
+  if (n.role === 'actor') return 'left'
   if (n.role === 'module' && n.rim) return n.rim === 'port' ? 'rim-top' : 'rim-left'
   return 'inner'
 }
 
 /** L14：边界角色节点之间、框线上的间距（px） */
-export const RIM_GAP = 32
+export const RIM_GAP = 12
 
 /**
  * L14：普通层次的边界角色压在父模块框线上——port 一行横跨上边（中心在框线上），adapter 一列横跨左边；按所连节点的位置排序以减少交叉。
@@ -281,22 +235,47 @@ const union = (a: Box, b: Box): Box => {
 const expand = (b: Box, d: number): Box => ({ x: b.x - d, y: b.y - d, w: b.w + 2 * d, h: b.h + 2 * d })
 
 /**
- * 给定父模块框（已包住内部节点与走线），摆放框外的元素：边界节点在它下方一行（按视图顺序，即层次顺序），
- * 系统框包住父模块框与边界节点行（有边界节点时留 SYSTEM_PAD，没有时与父模块框重合）；参与者按方位放在系统框外（placeActors）。
- * 没有边界节点也没有参与者时不给系统框。sideGap 为外部系统离系统框的距离。
+ * L58（ADR-0081）：给定父模块框（已包住内部节点与走线），按层序方位摆框外芯片——上层一行在框上方、下层一行在框下方（各自居中，按视图顺序），
+ * 同层一列在框右侧（纵向居中）；系统框包住父模块框与全部芯片（有芯片时留 SYSTEM_PAD，没有时与父模块框重合）；参与者在系统框左侧（placeActors）。
+ * 没有芯片也没有参与者时不给系统框。sideGap 为参与者离系统框的距离。
  */
 export function placeOutside(view: LevelView, nodes: Map<string, Box>, parentFrame: Box, sideGap = ACTOR_GAP): Box | undefined {
   const bs = view.nodes.filter(n => n.role === 'boundary')
   if (!bs.length && !hasActors(view)) return undefined
   let frame = parentFrame
   if (bs.length) {
-    const { w, h } = NODE_SIZE.boundary
-    const gap = 20
-    const rowW = bs.length * w + (bs.length - 1) * gap
-    const x0 = parentFrame.x + parentFrame.w / 2 - rowW / 2
-    const y = parentFrame.y + parentFrame.h + BOUNDARY_GAP
-    bs.forEach((n, i) => nodes.set(n.id, { x: x0 + i * (w + gap), y, w, h }))
-    frame = expand(union(parentFrame, { x: x0, y, w: rowW, h }), SYSTEM_PAD)
+    const { h } = NODE_SIZE.boundary
+    // 审核 I1：芯片宽随名字（最少 NODE_SIZE.boundary.w，封顶 180）
+    const wOf = (n: (typeof bs)[number]) => sizeOf(n).w
+    const gap = 10
+    let hull = parentFrame
+    const row = (list: typeof bs, y: number) => {
+      const rowW = list.reduce((n, b) => n + wOf(b), 0) + Math.max(0, list.length - 1) * gap
+      const x0 = parentFrame.x + parentFrame.w / 2 - rowW / 2
+      let x = x0
+      for (const n of list) {
+        nodes.set(n.id, { x, y, w: wOf(n), h })
+        x += wOf(n) + gap
+      }
+      if (list.length) hull = union(hull, { x: x0, y, w: rowW, h })
+    }
+    row(
+      bs.filter(n => compassOf(n) === 'top'),
+      parentFrame.y - BOUNDARY_GAP - h,
+    )
+    row(
+      bs.filter(n => compassOf(n) === 'bottom'),
+      parentFrame.y + parentFrame.h + BOUNDARY_GAP,
+    )
+    const right = bs.filter(n => compassOf(n) === 'right')
+    if (right.length) {
+      const colH = right.length * h + (right.length - 1) * gap
+      const x = parentFrame.x + parentFrame.w + SIDE_GAP
+      const y0 = parentFrame.y + parentFrame.h / 2 - colH / 2
+      right.forEach((n, i) => nodes.set(n.id, { x, y: y0 + i * (h + gap), w: wOf(n), h }))
+      hull = union(hull, { x, y: y0, w: Math.max(...right.map(wOf)), h: colH })
+    }
+    frame = expand(hull, SYSTEM_PAD)
   }
   placeActors(view, nodes, frame, sideGap)
   return frame
@@ -350,6 +329,34 @@ export function portFor(
   stub?: number,
   front?: boolean,
 ): PortAt {
+  const side: Side =
+    compass === 'top' || compass === 'rim-top'
+      ? 'bottom'
+      : compass === 'left' || compass === 'rim-left'
+        ? 'right'
+        : compass === 'bottom'
+          ? 'top'
+          : compass === 'right'
+            ? 'left'
+            : direction === 'DOWN'
+              ? end === 'in'
+                ? 'top'
+                : 'bottom'
+              : end === 'in'
+                ? 'left'
+                : 'right'
+  return portOnSide(box, side, slot, stub, front)
+}
+
+type Side = 'top' | 'bottom' | 'left' | 'right'
+
+/** L58：内部节点上连框外元素的那一端朝对端的方位——上层芯片与 port 走顶边、下层芯片走底边、同层芯片走右边、参与者与 adapter 走左边 */
+export function sideToward(other: Compass): Side {
+  return other === 'top' || other === 'rim-top' ? 'top' : other === 'right' ? 'right' : other === 'left' || other === 'rim-left' ? 'left' : 'bottom'
+}
+
+/** 节点某一侧上的端口：沿该侧按序号错开（front 时在前半），短桩逐条加长 */
+export function portOnSide(box: Box, side: Side, slot: { i: number; n: number }, stub?: number, front?: boolean): PortAt {
   // L11：front 时端口落在该侧的前半（顶边 / 底边的左半、左边 / 右边的上半），在半边内错开；否则在整条边上错开。
   // L31：放不下 PARALLEL_GAP 时等分压缩，不在边缘堆成一点
   const along = (len: number) => {
@@ -359,20 +366,6 @@ export function portFor(
     return center + (slot.i - (slot.n - 1) / 2) * step
   }
   const lane = Math.min(slot.i * LANE_GAP, MAX_LANE)
-  const side =
-    compass === 'top' || compass === 'rim-top'
-      ? 'bottom'
-      : compass === 'left' || compass === 'rim-left'
-        ? 'right'
-        : compass === 'bottom'
-          ? 'top'
-          : direction === 'DOWN'
-            ? end === 'in'
-              ? 'top'
-              : 'bottom'
-            : end === 'in'
-              ? 'left'
-              : 'right'
   const cx = box.x + box.w / 2
   const cy = box.y + box.h / 2
   const base = { lane, ...(stub !== undefined ? { stub } : {}) }
@@ -438,7 +431,9 @@ export function outsideRoutes(
   })
   // L32：elk 排好的内部边只占不动，分轨时避开它们、框线与节点
   // L30：层带的层号、环组框的环编号也是障碍
-  const texts = tierTextBoxes(pv.tiers)
+  // 审核 G11：框标题也是障碍（线不压框标题）
+  const title = frameTitleBox(pv)
+  const texts = [...tierTextBoxes(pv.tiers), ...(title ? [title] : [])]
   const tracks = allocateTracks(base, PARALLEL_GAP, {
     fixed: [...fixed, ...frameLines([pv.parentFrame, pv.frame])],
     obstacles: [...pv.nodes.values(), ...texts],
@@ -452,10 +447,10 @@ export function outsideRoutes(
       return r?.label && size && !isOutsideEdge(pv.view, e) ? [{ x: r.label.x - size.w / 2, y: r.label.y - size.h / 2, ...size }] : []
     }),
     // L44：先走好的那组线的标签（按 ×N 估宽）
-    ...[...(after ?? [])].flatMap(([, r]) => (r.label ? [{ x: r.label.x - 12, y: r.label.y - 9, w: 24, h: 18 }] : [])),
+    ...[...(after ?? [])].flatMap(([, r]) => (r.label ? [{ x: r.label.x - 12, y: r.label.y - 8, w: 24, h: 16 }] : [])),
   ]
   const labels = placeLabelBoxes(
-    [...tracks].map(([id, points]) => ({ id, points, size: sizes?.get(id) ?? labelSize(byId.get(id)!) ?? { w: 24, h: 18 } })),
+    [...tracks].map(([id, points]) => ({ id, points, size: sizes?.get(id) ?? labelSize(byId.get(id)!) ?? { w: 24, h: 16 } })),
     { obstacles: [...pv.nodes.values(), ...innerLabels, ...texts] },
   )
   const result = new Map([...tracks].map(([id, points]) => [id, { points, label: labels.get(id)! }]))
@@ -464,23 +459,79 @@ export function outsideRoutes(
 }
 
 /**
- * L14：框线上的边界角色朝对端出入——port 对端在它上方（用户）时走顶边、否则走底边；adapter 对端在它左侧（外部系统）时走左边、否则走右边。
- * 其余节点按方位（portFor）。
+ * L14：框线上的边界角色朝对端出入——port 对端在它上方时走顶边、否则走底边；adapter 对端在它左侧（参与者）时走左边、否则走右边。
+ * L58：内部节点连框外元素的一端朝对端的方位（sideToward）；芯片与参与者按方位（outerPort）。
  */
-function rimPort(
-  box: Box,
-  other: Box,
-  compass: Compass,
-  end: 'in' | 'out',
-  dir: 'DOWN' | 'RIGHT',
-  slot: { i: number; n: number },
-  stub?: number,
-  front?: boolean,
-): PortAt {
-  if (compass === 'rim-top' && other.y + other.h <= box.y) return portFor(box, 'bottom', end, dir, slot, stub, front)
-  if (compass === 'rim-left' && other.x + other.w <= box.x) return portFor(box, 'inner', 'in', 'RIGHT', slot, stub, front)
-  return portFor(box, compass, end, dir, slot, stub, front)
+function rimPort(box: Box, other: Box, compass: Compass, otherCompass: Compass, end: 'in' | 'out', slot: { i: number; n: number }, stub?: number): PortAt {
+  if (compass === 'rim-top' && other.y + other.h <= box.y) return portFor(box, 'bottom', end, 'DOWN', slot, stub)
+  if (compass === 'rim-left' && other.x + other.w <= box.x) return portOnSide(box, 'left', slot, stub)
+  if (compass === 'inner') return portOnSide(box, sideToward(otherCompass), slot, stub)
+  return portFor(box, compass, end, 'DOWN', slot, stub)
 }
+
+/** L58：芯片 / 参与者朝框的那一侧（上层芯片底边、下层顶边、同层左边、参与者右边） */
+const FACING: Partial<Record<Compass, Side>> = { top: 'bottom', bottom: 'top', right: 'left', left: 'right' }
+
+/**
+ * L58、L31（ADR-0081）：芯片与参与者上的端口——朝框的一侧按对端位置排开；放不下（端口间距小于 PARALLEL_GAP）时，
+ * 两头多出来的溢到相邻两侧（朝框一侧是左 / 右边时溢到顶边与底边，是顶 / 底边时溢到左边与右边），不在短边上挤成一团。
+ */
+function outerPort(pv: PositionedView, node: string, box: Box, compass: Compass, id: string, group: readonly ViewEdge[], stub?: number): PortAt | null {
+  const side = FACING[compass]
+  if (!side) return null
+  const vertical = side === 'left' || side === 'right'
+  const center = (n: string) => {
+    const b = pv.nodes.get(n)
+    return b ? (vertical ? b.y + b.h / 2 : b.x + b.w / 2) : 0
+  }
+  const mine = group
+    .filter(x => x.from === node || x.to === node)
+    .map(x => ({ id: x.id, at: center(x.from === node ? x.to : x.from) }))
+    .sort((p, q) => p.at - q.at || (p.id < q.id ? -1 : p.id > q.id ? 1 : 0))
+  const i = mine.findIndex(x => x.id === id)
+  const n = mine.length
+  const cap = Math.floor(((vertical ? box.h : box.w) - 16) / PARALLEL_GAP) + 1
+  if (n <= cap || i < 0) return portOnSide(box, side, { i: Math.max(0, i), n }, stub)
+  const over = n - cap
+  const head = Math.ceil(over / 2)
+  const [before, after]: [Side, Side] = vertical ? ['top', 'bottom'] : ['left', 'right']
+  if (i < head) return portOnSide(box, before, { i, n: head }, stub)
+  if (i >= head + cap) return portOnSide(box, after, { i: i - head - cap, n: over - head }, stub)
+  return portOnSide(box, side, { i: i - head, n: cap }, stub)
+}
+
+/**
+ * L58（ADR-0081，F 合入后复核）：压在框左边的 adapter 连右侧同层芯片时要横穿整个框——右边的端口挪到 adapter 高度范围内
+ * 一条向右直到芯片都不碰节点的水平线上（通常是两排之间的空隙），离中心最近的；找不到时不动。
+ */
+function across(p: PortAt, box: Box, other: Box, compass: Compass, otherCompass: Compass, boxes: readonly Box[]): PortAt {
+  if (compass !== 'rim-left' || otherCompass !== 'right' || p.axis !== 'h' || p.dir !== 1) return p
+  const x1 = box.x + box.w
+  const x2 = other.x
+  const blockers = boxes.filter(o => o !== box && o !== other && o.x < x2 && o.x + o.w > x1)
+  const clear = (y: number) => blockers.every(o => y <= o.y - 6 || y >= o.y + o.h + 6)
+  // 保留这条线在这一侧的错开量（同一个 adapter 的几条线平移到同一条空隙里，彼此仍隔 PARALLEL_GAP）
+  const off = p.y - (box.y + box.h / 2)
+  const cy = box.y + box.h / 2
+  // 同一个 adapter 的线共用同一条中线（只看中线是否通畅），各自保留错开量，不会落到同一高度
+  for (let d = 0; d <= box.h / 2 - 6; d += 2)
+    for (const c of [cy - d, cy + d]) {
+      const y = Math.max(box.y + 4, Math.min(box.y + box.h - 4, c + off))
+      if (c >= box.y + 6 && c <= box.y + box.h - 6 && clear(c) && clear(y)) return { ...p, y }
+    }
+  // 高度范围内没有空隙：顶边 / 底边外那条水平线通畅、且不撞同一列的另一个块时，从顶边 / 底边出（短桩到那条线再横过去）
+  const column = boxes.filter(o => o !== box && o.x < box.x + box.w && box.x < o.x + o.w)
+  for (const side of ['top', 'bottom'] as const) {
+    const y = side === 'top' ? box.y - STUB_OUT : box.y + box.h + STUB_OUT
+    const near = column.some(o => (side === 'top' ? o.y + o.h > y - 6 && o.y < box.y : o.y < y + 6 && o.y + o.h > box.y + box.h))
+    const free = boxes.filter(o => o !== box && o !== other && o.x < x2 && o.x + o.w > box.x).every(o => y <= o.y - 6 || y >= o.y + o.h + 6)
+    if (!near && free) return { ...portOnSide(box, side, { i: 0, n: 1 }, p.stub), x: box.x + box.w / 2 + off, lane: p.lane }
+  }
+  return p
+}
+
+/** 从顶 / 底边绕出的短桩长度（到那条水平线） */
+const STUB_OUT = 14
 
 function outsideRoute(pv: PositionedView, e: ViewEdge, group?: readonly ViewEdge[], busy?: BusyLines): EdgeRoute | undefined {
   const a = pv.nodes.get(e.from)
@@ -488,20 +539,42 @@ function outsideRoute(pv: PositionedView, e: ViewEdge, group?: readonly ViewEdge
   const na = pv.view.nodes.find(n => n.id === e.from)
   const nb = pv.view.nodes.find(n => n.id === e.to)
   if (!a || !b || !na || !nb) return undefined
-  const dir = pv.direction ?? 'DOWN'
-  // L11：有端口记号的节点（L13）关系边在前半错开、后半留给记号；L31：没有端口记号的（参与者、边界节点、边界角色、没有端口的模块）用整条边
-  const front = (n: { id: string }) => !!pv.marked?.has(n.id)
   const outside = group ?? pv.view.edges.filter(x => isOutsideEdge(pv.view, x))
   const fs = slotOf(outside, e.from, e.id)
-  // 内部节点那一端用 elk 排出的占位端口（与内部边的端口一起排在前半）；没有时按半边错开
+  // 内部节点那一端用布局排出的端口（与内部边的端口一起沿边排开，L58 朝对端方位）；没有时按整条边错开
   const at = (p: PortAt, id: string): PortAt => {
     const q = pv.ports?.get(id)
-    return q ? { ...p, x: q.x, y: q.y } : p
+    if (!q) return p
+    // 布局排出的端口在节点的哪一侧（行引擎可能因同排兄弟改走顶 / 底边），短桩方向随之
+    const box = id.endsWith('#out') ? a : b
+    const side = Math.abs(q.y - box.y) < 0.5 ? 'top' : Math.abs(q.y - box.y - box.h) < 0.5 ? 'bottom' : Math.abs(q.x - box.x) < 0.5 ? 'left' : 'right'
+    return { ...portOnSide(box, side, { i: 0, n: 1 }, p.stub), lane: p.lane, x: q.x, y: q.y }
   }
-  const from = at(rimPort(a, b, compassOf(na), 'out', dir, fs, undefined, front(na)), `${e.id}#out`)
+  const title = frameTitleBox(pv)
+  const boxes = [...pv.nodes.values(), ...(title ? [title] : [])]
+  const from = across(
+    at(outerPort(pv, e.from, a, compassOf(na), e.id, outside) ?? rimPort(a, b, compassOf(na), compassOf(nb), 'out', fs), `${e.id}#out`),
+    a,
+    b,
+    compassOf(na),
+    compassOf(nb),
+    boxes,
+  )
   // 终点短桩加长到 ARRIVE：箭头前留出直段，拐弯不贴着箭头
-  const to = at(withSourceLane(rimPort(b, a, compassOf(nb), 'in', dir, slotOf(outside, e.to, e.id), ARRIVE, front(nb)), fs), `${e.id}#in`)
+  const to = across(
+    at(
+      withSourceLane(
+        outerPort(pv, e.to, b, compassOf(nb), e.id, outside, ARRIVE) ?? rimPort(b, a, compassOf(nb), compassOf(na), 'in', slotOf(outside, e.to, e.id), ARRIVE),
+        fs,
+      ),
+      `${e.id}#in`,
+    ),
+    b,
+    a,
+    compassOf(nb),
+    compassOf(na),
+    boxes,
+  )
   // 两端自身也是障碍：中间三段（横、竖通道、横）都在两端的短桩之外，不能穿过它们；L32：短桩不伸进对面的节点
-  const boxes = [...pv.nodes.values()]
   return { points: detour(clampStub(from, boxes), clampStub(to, boxes), boxes, busy) }
 }

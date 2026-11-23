@@ -42,13 +42,13 @@ describe('机制图剧本', () => {
     expect(checkDiagram(diagram(bs), id => id === 'p' || id === 'p.a')).toEqual({ ok: true, modules: ['p', 'p.a'] })
   })
 
-  it('#diagram-bad：协议收下，检查拒绝——脚本、外链、不存在的模块三条原因', () => {
+  it('#diagram-bad：协议收下，检查拒绝——脚本、外链两条原因（不存在的模块不再是拒绝的原因，DA-12）', () => {
     const bs = blocks('#diagram-bad 画一张图', sketchPack)
     const r = checkDiagram(diagram(bs), () => false)
     expect(r.ok).toBe(false)
     const reasons = (r as { reasons: string[] }).reasons.join('\n')
     expect(reasons).toContain('<script>')
     expect(reasons).toContain('https://example.com/x.png')
-    expect(reasons).toContain('no.such.module')
+    expect(reasons).not.toContain('no.such.module')
   })
 })

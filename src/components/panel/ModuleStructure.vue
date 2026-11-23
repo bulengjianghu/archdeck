@@ -107,9 +107,8 @@ const against = computed(() => desk.facts.againstOf(props.id, valuesOnly.value))
 /** K17：涉及本模块（含子树）、两端之间没有任何依赖的交互关系（K6；desk.facts 派生） */
 const isolated = computed(() => (ready.value ? desk.facts.isolatedOf(props.id) : []))
 
-/** K17：单击切到交互视角并选中这条关系（V11） */
+/** K17：单击选中这条关系——关系在三态都有效（V12），不切态（ADR-0087） */
 function showInteraction(id: string) {
-  desk.setMode('interaction')
   desk.select({ kind: 'relation', id })
 }
 const relText = (id: string) => {

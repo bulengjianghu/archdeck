@@ -1,9 +1,10 @@
 /**
  * 改动项与恢复操作（第二十一轮波 2，T2.1 / T2.2；CI-1、CI-2、CI-5、CI-6、CI-7，DL-1、DL-2、DL-3、DL-6、DL-7）：
- * 编辑操作的 JSON 往返与校验、改动项的血缘聚合（六类）、恢复到基线（六类 + 级联）、编号表、影响面估算、按轮快照、AI 新框安放。
+ * 编辑操作的 JSON 往返与校验、改动项的血缘聚合（六类）、恢复到基线（六类 + 级联）、编号表、影响面估算、按轮快照。
  */
 import { describe, expect, it } from 'vitest'
 import {
+  aggregateChanges,
   applyDesignEdit,
   baselineOrigins,
   changeItems,
@@ -29,8 +30,6 @@ import {
   type RawFile,
   type SketchSet,
 } from '../../src/model'
-import { placeNewBoxes } from '../../src/layout/placement'
-import { SKETCH_NODE } from '../../src/layout/sketch'
 
 const SKELETON = `
 sketch:
@@ -116,9 +115,6 @@ describe('T2.1 编辑操作的外部表示（DA-9）', () => {
     { op: 'edit', sketch: 'root', edit: { op: 'addLayer', name: 'X', at: 1 } },
     { op: 'edit', sketch: 'root', edit: { op: 'reorderLayer', id: 'fe', to: 1 } },
     { op: 'edit', sketch: 'root', edit: { op: 'setMayDependOn', id: 'fe', layers: ['core'] } },
-    { op: 'edit', sketch: 'fe.ui', edit: { op: 'moveNode', positions: { 'fe.ui.view': { x: 1, y: 2 } } } },
-    { op: 'edit', sketch: 'fe.ui', edit: { op: 'relabel', id: 'rel.view-api', label: null } },
-    { op: 'edit', sketch: 'fe.ui', edit: { op: 'autoArrange' } },
     { op: 'edit', sketch: 'fe.ui', edit: { op: 'addReference', id: 'core.store' } },
     { op: 'edit', sketch: 'fe.ui', edit: { op: 'removeReference', id: 'core.store' } },
     { op: 'restore', remove: [{ sketch: 'fe.ui', id: 'fe.ui.pane' }], restore: ['fe.ui.view'] },
@@ -146,17 +142,22 @@ describe('T2.1 编辑操作的外部表示（DA-9）', () => {
     }
   })
   it('AI 不许出位置类与恢复类操作（DL-6：已有的框 AI 不动）', () => {
-    for (const op of ['moveNode', 'relabel', 'autoArrange']) {
-      const sample = samples.find(x => x.op === 'edit' && x.edit.op === op)!
-      expect(parseDesignOps([sample], { agent: true }).ok).toBe(false)
-      expect(parseDesignOps([sample]).ok).toBe(true)
+    // 位置类操作已删（ADR-0089），名字仍在禁用表里：AI 出了按「不许」拒绝
+    for (const raw of [
+      { op: 'edit', sketch: 'fe.ui', edit: { op: 'moveNode', positions: { 'fe.ui.view': { x: 1, y: 2 } } } },
+      { op: 'edit', sketch: 'fe.ui', edit: { op: 'relabel', id: 'rel.view-api', label: null } },
+      { op: 'edit', sketch: 'fe.ui', edit: { op: 'autoArrange' } },
+    ]) {
+      const r = parseDesignOps([raw], { agent: true })
+      expect(r.ok).toBe(false)
+      expect(JSON.stringify(r)).toContain(`AI 不能用 ${raw.edit.op}`)
     }
     expect(parseDesignOps([samples.find(x => x.op === 'restore')!], { agent: true }).ok).toBe(false)
     // DL-44：指定层是结构类操作，AI 可出；缺 stratum 拒绝
     expect(parseDesignOps([samples.find(x => x.op === 'edit' && x.edit.op === 'setStratum')!], { agent: true }).ok).toBe(true)
     expect(parseDesignOps([{ op: 'edit', sketch: 'fe.ui', edit: { op: 'setStratum', id: 'fe.ui.list' } }], { agent: true }).ok).toBe(false)
   })
-  it('薄协议的改动块：合法的交出操作与要撤回的号；非法操作、空块、多出的键整块拒绝', () => {
+  it('薄协议的改动块：合法的交出操作与要撤回的号；空块、ops 不是数组、多出的键整块不收（单条操作的形状由 splitEditBlock 逐条判，DA-12）', () => {
     const ok = parseBlock({ kind: 'edit', summary: '合并', ops: SIX.merged, withdraw: [2] })
     expect(ok).toEqual({ ok: true, value: { kind: 'edit', summary: '合并', ops: SIX.merged, withdraw: [2] } })
     expect(parseBlock({ kind: 'edit', ops: [] }).ok).toBe(false)
@@ -164,9 +165,18 @@ describe('T2.1 编辑操作的外部表示（DA-9）', () => {
     const moving = parseBlock({ kind: 'edit', ops: [{ op: 'edit', sketch: 'fe.ui', edit: { op: 'moveNode', positions: {} } }] })
     expect(moving.ok).toBe(true)
     if (moving.ok && moving.value.kind === 'edit') expect(validateEditBlock(moving.value).ok).toBe(false)
-    expect(parseBlock({ kind: 'edit', ops: [{ nope: 1 }] }).ok).toBe(false)
+    expect(parseBlock({ kind: 'edit', ops: [{ nope: 1 }] }).ok).toBe(true)
+    expect(parseBlock({ kind: 'edit', ops: { nope: 1 } }).ok).toBe(false)
     expect(parseBlock({ kind: 'edit', ops: SIX.added, files: [] }).ok).toBe(false)
     expect(parseBlock({ kind: 'edit', ops: SIX.added, withdraw: [0] }).ok).toBe(false)
+  })
+  it('DL-21a：AI 的 updateModule 带了草图不收的字段时丢掉这些字段、其余照常；人的操作仍整条拒绝', () => {
+    const op = { op: 'edit', sketch: 'fe.ui', edit: { op: 'updateModule', id: 'fe.ui.list', patch: { name: '列表', summary: 's', principle: 'p', designNote: 'n' } } }
+    const agent = parseDesignOps([op], { agent: true })
+    expect(agent).toEqual({ ok: true, value: [{ ...op, edit: { ...op.edit, patch: { name: '列表' } } }] })
+    expect(parseDesignOps([op]).ok).toBe(false)
+    // 丢完为空的 patch 也收（应用时等于不改）
+    expect(parseDesignOps([{ ...op, edit: { ...op.edit, patch: { summary: 's' } } }], { agent: true }).ok).toBe(true)
   })
 })
 
@@ -296,17 +306,19 @@ describe('DL-3 编号表', () => {
   })
 })
 
-describe('DL-7 影响面按当前描述估', () => {
+describe('DL-7 影响面按当前描述估（第二十五轮修订：直接改动 + 一跳）', () => {
   const incoming = incomingByRelations(baseline)
-  it('映射回基线后取传入闭包：改 list 牵动 view（view 依赖它）', () => {
+  it('只改文字：直接改动是 list（文字改动），没有直接依赖者', () => {
     const set = run(seed(), ...SIX.changed)
-    expect(estimateImpact(items(set), set, baseline, baseline, incoming)).toMatchObject({ origins: ['fe.ui.list'], modules: ['fe.ui.list', 'fe.ui.view'], fresh: false })
+    expect(estimateImpact(items(set), set, baseline, baseline, incoming)).toMatchObject({ origins: ['fe.ui.list'], directModules: ['fe.ui.list'], dependents: [], modules: ['fe.ui.list'], fresh: false })
   })
-  it('合并算两者；全新的框标「新」不给数', () => {
+  it('合并算两者，依赖它们的模块是一跳；全新的框标「新」', () => {
     const set = run(seed(), ...SIX.merged)
-    expect(estimateImpact(items(set), set, baseline, baseline, incoming).origins).toEqual(['fe.ui.list', 'fe.ui.view'])
+    const est = estimateImpact(items(set), set, baseline, baseline, incoming)
+    expect(est.origins).toEqual(['fe.ui.list', 'fe.ui.view'])
+    expect(est.direct.filter(d => !d.alias).map(d => d.module)).toContain('fe.ui.pane')
     const fresh = run(seed(), ...SIX.added)
-    expect(estimateImpact(items(fresh), fresh, baseline, baseline, incoming)).toMatchObject({ fresh: true, modules: [] })
+    expect(estimateImpact(items(fresh), fresh, baseline, baseline, incoming)).toMatchObject({ fresh: true, dependents: [] })
   })
 })
 
@@ -337,29 +349,13 @@ describe('DL-1 按轮快照', () => {
   })
 })
 
-describe('DL-6 AI 新框的安放', () => {
-  const def = (rels: { from: string; to: string }[] = []) => ({
-    ...seedFromBaseline('fe.ui', baseline, { id: 'd1' }),
-    modules: [{ id: 'fe.ui.a', name: 'A' }, { id: 'fe.ui.b', name: 'B' }, { id: 'fe.ui.n', name: 'N' }],
-    relations: rels.map((r, i) => ({ id: `r${i}`, type: 'queries' as const, ...r })),
-  })
-  const existing = { 'fe.ui.a': { x: 0, y: 0 }, 'fe.ui.b': { x: 440, y: 0 } }
-  it('① 有关系的框旁最近的空位', () => {
-    const p = placeNewBoxes(def([{ from: 'fe.ui.n', to: 'fe.ui.b' }]), existing, ['fe.ui.n'], { w: 1200, h: 600 })
-    expect(p['fe.ui.n']).toMatchObject({ tier: 'near', y: 0 })
-    expect(p['fe.ui.n'].x).toBeGreaterThan(440)
-  })
-  it('② 没有关系：中心区里的空位', () => {
-    const p = placeNewBoxes(def(), existing, ['fe.ui.n'], { w: 1200, h: 600 })
-    expect(p['fe.ui.n']).toMatchObject({ tier: 'free', x: 220, y: 0 })
-  })
-  it('③ 中心区放满：放到右侧', () => {
-    const full = { 'fe.ui.a': { x: 0, y: 0 }, 'fe.ui.b': { x: 0, y: 120 } }
-    const p = placeNewBoxes(def(), full, ['fe.ui.n'], { w: SKETCH_NODE.w, h: SKETCH_NODE.h + 120 })
-    expect(p['fe.ui.n']).toMatchObject({ tier: 'right', x: 220, y: 0 })
-  })
-  it('已有的框一个不动（只给新框位置）', () => {
-    const p = placeNewBoxes(def([{ from: 'fe.ui.n', to: 'fe.ui.a' }]), existing, ['fe.ui.n'])
-    expect(Object.keys(p)).toEqual(['fe.ui.n'])
+describe('LY-24 一项一行：同一个键只成一项', () => {
+  it('同一个模块在父模块那张改了职责、在自己那张改了原则：并成一项，字段合并，两步都在', () => {
+    const cmp = (mount: string, fields: string[], message: string) =>
+      ({ sketch: 'd1', mount, mode: 'baseline', changes: [{ kind: 'changed', entity: 'module', id: 'fe.ui', name: 'UI', fields, message }], counts: {}, absorbed: [], pending: [] }) as never
+    const list = aggregateChanges([cmp('root', ['responsibility'], '修改 UI：responsibility'), cmp('fe.ui', ['abstraction'], '修改 UI 的原则')], () => [])
+    expect(list).toHaveLength(1)
+    expect(list[0]).toMatchObject({ key: 'changed:module:fe.ui', fields: ['responsibility', 'abstraction'] })
+    expect(list[0].parts.map(p => p.message)).toEqual(['修改 UI：responsibility', '修改 UI 的原则'])
   })
 })

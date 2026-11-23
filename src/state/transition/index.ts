@@ -4,20 +4,38 @@
  */
 import * as nav from './navigation'
 import * as pb from './playback'
-import { asPointing, viewpointOf } from './selected'
+import { asPointing } from './selected'
 import { restore } from './url'
 import * as edit from './edit'
-import { setMode } from './mode'
+import { setLens } from './lens'
 import type { TransitionContext, TransitionResult, ViewAction, ViewState } from './types'
 
 export * from './types'
 export { selectionExists, keyIntent } from './navigation'
-export { encodeSelection, decodeSelection, encodeView, sameQuery } from './url'
-export { viewpointOf, subjectOf, selectedOf, emphasisOf } from './selected'
+export { encodeSelection, decodeSelection, encodeView, sameQuery, decodeLens } from './url'
+export { subjectOf, selectedOf, emphasisOf } from './selected'
 export { leaveGuard, isEditing } from './edit'
-export { mapSelection, withMode } from './mode'
+export { mapSelection, withLens, lensOf, lensAvailability, LENS_REASON_SKETCH, LENS_REASON_NO_FACTS } from './lens'
+export {
+  targetsOf,
+  linkTargets,
+  type LinkTargets,
+  pairKey,
+  pairEnds,
+  pairInView,
+  bodyNodeKey,
+  bodyPortKey,
+  sourcePortKey,
+  parsePort,
+  portOwner,
+  stepHover,
+  type PortRef,
+} from './targets'
 export * from './workspace'
-export type { Viewpoint, Subject, Selected, Emphasis, EmphasisContext } from './selected'
+// 编辑会话规则（sketch-editor2 血缘 l1：EditSession 的类型与纯转移、AI 回合与三种撤回）
+export * from './session'
+export * from './rounds'
+export type { Subject, Selected, Emphasis, EmphasisContext } from './selected'
 
 export function transition(state: ViewState, action: ViewAction, ctx: TransitionContext): TransitionResult {
   const r = step(state, action, ctx)
@@ -26,17 +44,20 @@ export function transition(state: ViewState, action: ViewAction, ctx: Transition
 
 const sameSelection = (a: ViewState['selection'], b: ViewState['selection']) => a?.kind === b?.kind && a?.id === b?.id
 
-/** K15b、S2-1（ADR-0037）：影响面查询是一次性的——选中（种类或 ID）或视角变了即回到「不看」；任何动作之后统一判定，不靠各处记得清 */
+/**
+ * K15b、S2-1（ADR-0037；第二十六轮修订，ADR-0083）：影响面查询是一次性的——选中（种类或 ID）变了、进出场景即回到「不看」；
+ * 切三态不清（影响面看交互还是依赖跟随当前态）。任何动作之后统一判定，不靠各处记得清
+ */
 function dropStaleQuery(prev: ViewState, next: ViewState): ViewState {
   if (!next.impactQuery) return next
-  if (sameSelection(prev.selection, next.selection) && viewpointOf(prev) === viewpointOf(next) && !prev.playback === !next.playback) return next
+  if (sameSelection(prev.selection, next.selection) && !prev.playback === !next.playback) return next
   return { ...next, impactQuery: null }
 }
 
-/** K15b：只在结构视角、选中模块时可设；与当前相同时不变 */
+/** K15b（第二十六轮修订）：三态都可设，选中模块时生效；草图里不可设；与当前相同时不变 */
 function queryImpact(state: ViewState, query: ViewState['impactQuery']): TransitionResult {
   const cur = state.impactQuery ?? null
-  if (query && (viewpointOf(state) !== 'structure' || state.selection?.kind !== 'module')) return { state, history: 'replace' }
+  if (query && (state.editing || state.selection?.kind !== 'module')) return { state, history: 'replace' }
   if (cur?.mode === query?.mode && !!cur?.types === !!query?.types) return { state, history: 'replace' }
   return { state: { ...state, impactQuery: query }, history: 'replace' }
 }
@@ -73,8 +94,8 @@ function step(state: ViewState, action: ViewAction, ctx: TransitionContext): Tra
       return nav.revealRelation(state, index, action.id)
     case 'revealModule':
       return nav.revealModule(state, index, action.id)
-    case 'setMode':
-      return setMode(state, ctx, action.mode)
+    case 'setLens':
+      return setLens(state, ctx, action.lens)
     case 'openScenario':
       return pb.openScenario(state, ctx, action.id)
     case 'closeScenario':
@@ -87,8 +108,9 @@ function step(state: ViewState, action: ViewAction, ctx: TransitionContext): Tra
       return pb.seek(state, ctx, action.frameId)
     case 'chooseBranch':
       return pb.chooseBranch(state, ctx, action.pointId, action.option)
+    // V19：统一悬停——同一对象不变；只是预览，不进历史
     case 'hover':
-      return { state: state.hover === action.id ? state : { ...state, hover: action.id }, history: 'replace' }
+      return { state: sameSelection(state.hover, action.target) ? state : { ...state, hover: action.target }, history: 'replace' }
     case 'queryImpact':
       return queryImpact(state, action.query)
     case 'toggle':

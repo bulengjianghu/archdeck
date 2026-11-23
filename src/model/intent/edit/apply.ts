@@ -7,12 +7,12 @@ import { migrateSketch } from '../../load'
 import { pruneStrata, setStratum } from './strata'
 import { knownModules } from './locate'
 import type { EditContext, EditOp, EditResult } from '../types'
-import { addLayer, reorderLayer, setMayDependOn } from './layers'
+import { addLayer, addStratum, removeStratum, reorderLayer, reorderStratum, setMayDependOn, setStratumDeps, updateStratum } from './layers'
 import { addModule, removeModule, setClosed, updateModule } from './modules'
 import { moveModule, renameModule } from './move'
 import { addInterface, connect, implement, removeInterface, removeRelation, updateInterface, updateRelation } from './relations'
 import { setMeta } from './seed'
-import { addReference, autoArrange, moveNode, relabel, removeReference, setAbstraction } from './layout'
+import { addReference, removeReference, setAbstraction } from './layout'
 import { done, reject, type OpOutcome } from './shared'
 
 function run(def: SketchDef, ctx: EditContext, op: EditOp): OpOutcome {
@@ -28,9 +28,19 @@ function run(def: SketchDef, ctx: EditContext, op: EditOp): OpOutcome {
     case 'updateModule':
       return updateModule(def, ctx, op.id, op.patch)
     case 'setStratum': {
-      const r = setStratum(def, op.id, op.stratum)
+      const r = setStratum(def, op.id, op.stratum, ctx.strataBase?.(op.id, op.stratum))
       return r.ok ? done() : reject(r.reason.startsWith('草图里没有') ? 'not-found' : 'invalid', r.reason)
     }
+    case 'addStratum':
+      return addStratum(def, ctx, op)
+    case 'updateStratum':
+      return updateStratum(def, ctx, op.parent, op.id, op.patch)
+    case 'removeStratum':
+      return removeStratum(def, ctx, op.parent, op.id, op.moveTo)
+    case 'reorderStratum':
+      return reorderStratum(def, ctx, op.parent, op.id, op.to)
+    case 'setStratumDeps':
+      return setStratumDeps(def, ctx, op.parent, op.id, op.mayDependOn)
     case 'setClosed':
       return setClosed(def, ctx, op.id, op.closed)
     case 'moveModule':
@@ -57,12 +67,6 @@ function run(def: SketchDef, ctx: EditContext, op: EditOp): OpOutcome {
       return setMeta(def, ctx, op.patch)
     case 'setAbstraction':
       return setAbstraction(def, op.text)
-    case 'moveNode':
-      return moveNode(def, ctx, op.positions)
-    case 'relabel':
-      return relabel(def, ctx, op.id, op.label)
-    case 'autoArrange':
-      return autoArrange(def, op.area)
     case 'addReference':
       return addReference(def, ctx, op.id)
     case 'removeReference':

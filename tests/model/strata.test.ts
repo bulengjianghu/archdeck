@@ -46,7 +46,7 @@ strata:
 describe('ST-6 声明的读入与校验', () => {
   it('members 与子模块的 stratum 两种写法归一；子模块按层序排列；层不占级', () => {
     const { index, issues } = loadModel(files(APP))
-    expect(codes(issues)).toEqual([])
+    expect(codes(issues)).toEqual(['error:stratum.multi-member', 'error:stratum.multi-member'])
     expect(index.strata.get('app')!.map(s => [s.id, s.members])).toEqual([
       ['top', ['app.ui', 'app.cli']],
       ['base', ['app.core', 'app.util']],
@@ -62,7 +62,7 @@ describe('ST-6 声明的读入与校验', () => {
       .replace('mayDependOn: [base]', 'mayDependOn: [base, nope]')
       .replace('asks: 从哪进来？, ', '')
     const { issues } = loadModel(files(bad))
-    expect(codes(issues).sort()).toEqual(['error:stratum.missing', 'error:stratum.multiple', 'error:stratum.unknown', 'warning:stratum.member-missing'])
+    expect(codes(issues).sort()).toEqual(['error:stratum.missing', 'error:stratum.multi-member', 'error:stratum.multiple', 'error:stratum.unknown', 'warning:stratum.member-missing'])
     expect(issues.find(i => i.code === 'stratum.principle-missing')!.severity).toBe('info')
   })
 
@@ -164,16 +164,30 @@ describe('ST-3–ST-5、ST-2', () => {
   })
   const report = (deps: ModuleDep[]) => ({ moduleDeps: new Map(deps.map(d => [d.key, d])) }) as Pick<GovernanceReport, 'moduleDeps'>
 
-  it('ST-4 单成员层没写 singular 提示；ST-3 可依赖方向上下层更易变提示；ST-5 底层只引类型的向上 import 提示', () => {
+  it('ST-4 作废（ADR-0090）；ST-10 相邻两行下层更易变给升维提示；ST-5 底层只引类型的向上 import 提示', () => {
     const text = APP.replace(', singular: 只是示例', '').replace('members: [app.core, app.util]', 'members: [app.core, app.util]').replace(
       '{ id: app.cli, name: CLI, stratum: top, responsibility: 命令行 }',
       '{ id: app.cli, name: CLI, stratum: top, responsibility: 命令行 }\n      - { id: app.solo, name: Solo, stratum: solo, responsibility: 独 }',
     ) + '    - { id: solo, name: 独层, order: 3, asks: 问, admits: 判 }\n'
     const { index } = loadModel(files(text))
-    expect(strataFindings(index).map(f => f.issue.code)).toEqual(['stratum.singular'])
+    expect(strataFindings(index).map(f => f.issue.code)).toEqual([])
     // 下层（base）依赖上层两个模块、上层不依赖下层：base 的 I = 1、top 的 I = 0 → 逆序；底层 base 只引类型地依赖上层 → ST-5
     const r = report([dep('app.core', 'app.ui', 'type'), dep('app.util', 'app.cli', 'type')])
-    expect(strataFindings(index, r).map(f => f.issue.code).sort()).toEqual(['stratum.instability-order', 'stratum.singular', 'stratum.type-upward', 'stratum.type-upward'])
+    expect(strataFindings(index, r).map(f => f.issue.code).sort()).toEqual(['stratum.not-uplift', 'stratum.type-upward', 'stratum.type-upward'])
+    // 改动次数只进文字作参考（裁决 15）
+    const evo = { modules: new Map([['app.core', { changes: 7 }], ['app.ui', { changes: 2 }]]) } as never
+    expect(strataFindings(index, r, evo).find(f => f.issue.code === 'stratum.not-uplift')!.issue.message).toContain('上 2 次、下 7 次')
+  })
+
+  it('审核 S14：ST-10 只比相邻两行——并列同行不比、隔一行不比', () => {
+    const text = `modules:\n  - id: p\n    name: P\n    responsibility: p\n    children:\n      - { id: p.a, name: A, responsibility: a }\n      - { id: p.b, name: B, responsibility: b }\n      - { id: p.c, name: C, responsibility: c }\n      - { id: p.d, name: D, responsibility: d }\nstrata:\n  p:\n    - { id: a, name: 甲, order: 1, asks: 问, admits: 判, members: [p.a], mayDependOn: [c, d] }\n    - { id: b, name: 乙, order: 1, asks: 问, admits: 判, members: [p.b], mayDependOn: [c, d] }\n    - { id: c, name: 丙, order: 2, asks: 问, admits: 判, members: [p.c], mayDependOn: [d] }\n    - { id: d, name: 丁, order: 3, asks: 问, admits: 判, members: [p.d] }\n`
+    const { index } = loadModel(files(text))
+    // 乙 → 甲（并列同行，U2 违规但不进升维比较）；丁 → 甲（隔一行）；丙 → 甲 让丙更易变（与甲相邻，出提示）
+    const r = report([dep('p.b', 'p.a'), dep('p.d', 'p.a'), dep('p.c', 'p.a'), dep('p.c', 'p.b')])
+    const msgs = strataFindings(index, r).filter(f => f.issue.code === 'stratum.not-uplift').map(f => f.issue.message)
+    expect(msgs.every(m => !m.includes('「甲」与「乙」') && !m.includes('「乙」与「甲」'))).toBe(true)
+    expect(msgs.every(m => !m.includes('与「丁」'))).toBe(true)
+    expect(msgs.some(m => m.includes('与「丙」'))).toBe(true)
   })
 
   it('ST-2 归属建议：各层按职责文字与原则、成员的字面重合度排序（mode strata）；没有子模块时为 null', () => {

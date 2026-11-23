@@ -161,7 +161,7 @@ export function elementSlots(
 export const slotKey = (x: Pick<EdgeSlot, 'element' | 'bypass'>) => x.element?.name ?? (x.bypass ? '!' : '*')
 
 /** 表面元素的顺序：端口、操作、类型、数据，同类按名字；声明未导出的排在最后 */
-const elementOrder = (a: SurfaceElement, b: SurfaceElement) =>
+export const elementOrder = (a: SurfaceElement, b: SurfaceElement) =>
   Number(a.state === 'declared-only' || a.state === 'declared') - Number(b.state === 'declared-only' || b.state === 'declared') ||
   ELEMENT_KINDS.indexOf(a.kind) - ELEMENT_KINDS.indexOf(b.kind) ||
   a.name.localeCompare(b.name)

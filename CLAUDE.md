@@ -61,7 +61,7 @@ npm run arch:mcp     # 架构治理 MCP 服务器（stdio）
 
 ## 4. 标准跑法与门禁（G9）
 
-源码根目录按「工作区根目录 + `system.source.repo`」解析，工作区根目录缺省为本仓库往上三级（G1）；自项目（G22，`repo: archdeck` 与仓库目录同名）缺省为本仓库根，在 `git worktree` 里就是那个 worktree 自己，不用配置。仓库自带的自项目描述开箱即用，跑任何 npm 命令都不需要环境变量；要描述别的项目，在 `model/` 下新建子目录，其源码在本地时通过 `ARCH_WORKSPACE_ROOT` / `ARCH_SOURCE_ROOT_<项目>` 指向（G1）。
+源码根目录按「工作区根目录 + `system.source.repo`」解析，工作区根目录缺省为本仓库往上三级（G1）；自项目（G22，`repo: archdeck` 与仓库目录同名）缺省为本仓库根，在 `git worktree` 里就是那个 worktree 自己，不用配置。仓库自带的自项目描述（含冻结快照，L54）开箱即用：`dev` / `build` / `build:demo` / `lint` / `lint:model` 都不需要环境变量。冻结快照还带试点项目的描述，它们的源码不在本仓库：`ARCH_WORKSPACE_ROOT` 指到其源码所在的工作区（或 `ARCH_SOURCE_ROOT_<项目>` 逐个指定）时全量跑；没设时这些用例逐条跳过（`tests/pilot-fixture.ts` 探测，用例保留、环境配好即全量）。
 
 门禁命令（进入仓库根目录后）：
 
@@ -77,10 +77,13 @@ npm run build:demo    # 静态 demo 构建：--mode demo（base=/archdeck/、只
 
 - **E2E worker 数固定 `--workers=4`**（波 2 实测立项、波 3 复实测确认，不修用例）：多会话并行负载下缺省并发（本机 12 核 ≈ 6 workers）出现过 60s 用例超时；波 3 复现实验——同一 worktree 双会话同时全量跑，缺省并发 2 次超时之一再现（1× 60s，整轮 4.2–4.4m），`--workers=4` 全天单会话 5+ 轮稳定（~1m50s）。注意同 worktree 双会话的主要失败源其实是「不并发混跑」禁止的 model/ 写入互相踩（两种并发下都有断言红），那不是 worker 数能解决的；固定 4 是取「降低浏览器进程的资源争用 + 与波 2 校准的稳定配置一致」，标准门禁（单会话）两种并发都绿，按更保守的 4 执行。
 
-- **E2E 端口**：每个 worktree 各用各的高位端口（如 5671，缺省 5393）——Playwright 会复用已在该端口运行的开发服务器，端口相同就会测到别的副本。手动看页面同理：`npx vite --port <端口> --strictPort`。
-- **不并发混跑**：E2E 会临时改写真实的 `model/h5p-arch-desk/`（如确认记录、指纹、拦截记录）并在结束时恢复，同一个 worktree 里不要同时跑单测 / E2E / lint:model；跑完 `git status` 应当干净。
-- **超时预算（实测定，本机）**：单测单个用例 20s（`vite.config.ts` testTimeout；最重的是 acceptance 里的全树 TS 解析 ~4.5s，全量并发下会拉伸，默认 5s 曾被挤爆误报超时）；E2E 单个用例 60s、断言 10s、整轮 globalTimeout 15 分钟（超过即环境问题，先查开发服务器与端口占用，再谈红绿）。改了影响面（源码读取、布局）之后用实测重新校准这些数字。
+- **E2E 端口**：每个 worktree 各用各的高位端口（如 5671，缺省 5393）；E2E 不复用端口上已有的服务（它读的不是本轮的副本），端口被占即报错，换 `E2E_PORT`。手动看页面同理：`npx vite --port <端口> --strictPort`。
+- **E2E 不写工作树**（ADR-0077）：每次运行复制出一个临时模型根目录（系统临时目录下 `h5p-arch-desk-e2e-*`，本项目用冻结快照 `tests/fixtures/frozen/`，其余项目复制 `model/`），开发服务器读写它，整轮结束删掉；跑 E2E 期间 `model/` 与走查页面看到的内容不变。单测里要写的用例同样复制到临时目录。
+- **测试读冻结的夹具**（L54）：依赖自描述结构的单测与 E2E 读 `tests/fixtures/frozen/<日期>/`，源码按副本的 `source.commit` 检出一份借对象库的克隆（带历史，缓存在系统临时目录；E2E 每轮另有私有副本可写）。改自描述不需要改测试；L30 上限量的是夹具，上升就是布局代码的回退。当前描述的清晰度记在治理基线（L53），`lint:model` 报 `clarity.grew` 提醒时由人看图、`arch baseline` 推进。
+- **走查服务在终端常驻**：给负责人走查的服务开在终端标签里（`npx vite --port <走查端口> --strictPort`），不挂在会话的预览上——会话或应用退出会把它一起停掉。`.claude/launch.json` 只放开发端口。服务停了页面顶上会出「架构台服务没有响应」（DL-95）。
+- **不并发混跑**：单测与 lint:model 读 `model/`，同一个 worktree 里改描述时不要同时跑；跑完 `git status` 应当干净。
+- **超时预算（实测定，2026-10-28，本机）**：单测单个用例 20s（`vite.config.ts` testTimeout；最重的是 acceptance 里的全树 TS 解析 ~4.5s，全量并发下会拉伸，默认 5s 曾被挤爆误报超时）；E2E 单个用例 60s、断言 10s、整轮 globalTimeout 15 分钟（超过即环境问题，先查开发服务器与端口占用，再谈红绿）。改了影响面（源码读取、布局）之后用实测重新校准这些数字。
 - **红了就是红**：按上面的标准跑法红了就是红，修到绿为止；不得以「单独重跑通过」「换个端口 / 换台机器就好了」放行。单独重跑只用于定位，不用于放行。
 - **只由人执行的两条命令**：`arch own`（登记人拥有文件的指纹，04 §3）与 `arch baseline`（生成治理基线，U7）。AI 与子智能体遇到 `owned.changed` 或需要（重新）生成基线时，在报告里列出涉及的文件与原因，交给人执行，不自行运行——第十五轮 6c7d84d 由子智能体运行 `arch own`，负责人 2026-10-29 追认结果、重申此条。
-- 本项目已登记治理基线（`model/h5p-arch-desk/governance/baseline.json`）：基线外的新增违规（`rule.new`）、环度上升（`cycle.grew`）是 `lint:model` 错误，门禁直接拦下；面板 ③ 出现违规或环是必修项，不以「口径说明」放行。
+- 本项目已登记治理基线（`model/h5p-arch-desk/governance/baseline.json`）：基线外的新增违规（`rule.new`）、环度上升（`cycle.grew`）是 `lint:model` 错误，门禁直接拦下；线的清晰度比基线变差（`clarity.grew`，L53）只是提醒，交人决定；面板 ③ 出现违规或环是必修项，不以「口径说明」放行。
 - `lint:model` 的门禁口径：本包 `model/h5p-arch-desk` 0 个错误（`npm run lint:model -- model/h5p-arch-desk`）；仓库只带自项目描述，全量输出即自项目输出。

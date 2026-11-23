@@ -9,6 +9,7 @@
  */
 import { computed, nextTick, ref, watch } from 'vue'
 import { useDesk } from '@/state/inject'
+import { stepHover } from '@/state/transition'
 import type { Frame } from '@/model'
 import StepTreeNode from './StepTreeNode.vue'
 import type { FrameMark, StepTreeContext } from './types'
@@ -41,8 +42,9 @@ function toggle(id: string) {
   if (!next.delete(id)) next.add(id)
   collapsed.value = next
 }
+/** V19：悬停一步写统一悬停（这一步的关系） */
 function hover(id: string | null) {
-  desk.setHover(id ? `step:${id}` : null)
+  desk.setHover(id ? stepHover(desk.plan.value, id) : null)
 }
 
 // T7：进度所在的帧滚到可见

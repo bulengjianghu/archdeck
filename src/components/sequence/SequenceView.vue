@@ -8,6 +8,7 @@
  */
 import { computed, nextTick, ref, watch } from 'vue'
 import { useDesk } from '@/state/inject'
+import { stepHover } from '@/state/transition'
 import { headsHeight } from '@/layout/sequence'
 import { moduleName, type SequenceMessage, type SequenceParticipant } from '@/model'
 import SequenceHeads from './SequenceHeads.vue'
@@ -41,9 +42,21 @@ function pickLane(p: SequenceParticipant) {
   if (p.kind === 'actor') desk.select({ kind: 'actor', id: p.id })
   else desk.select({ kind: 'module', id: p.id })
 }
+/** V19：悬停一条消息写统一悬停（这一步的关系）；消息本身的悬停样式按本地值，别处悬停同一关系时取它的第一条消息 */
+const localHover = ref<string | null>(null)
 function hover(m: SequenceMessage | null) {
-  desk.setHover(m ? `step:${m.frameIds[0]}` : null)
+  localHover.value = m ? `step:${m.frameIds[0]}` : null
+  desk.setHover(m ? stepHover(desk.plan.value, m.frameIds[0]) : null)
 }
+const hoverStep = computed(() => {
+  if (localHover.value) return localHover.value
+  const h = desk.hover.value
+  const p = ps.value
+  const plan = desk.plan.value
+  if (h?.kind !== 'relation' || !p || !plan) return null
+  const m = p.model.messages.find(x => x.frameIds.some(f => plan.frames.get(f)?.relation === h.id))
+  return m ? `step:${m.frameIds[0]}` : null
+})
 function branch(pointId: string, option: number) {
   desk.chooseBranch(pointId, option)
 }
@@ -128,7 +141,7 @@ watch(
             :no-evidence="noEvidence"
             :current="desk.run.currentIndex.value"
             :walked="desk.run.walked.value"
-            :hover="desk.hoverId.value"
+            :hover="hoverStep"
             :emphasis="desk.run.emphasis.value"
             @pick="pick"
             @hover="hover"

@@ -24,6 +24,8 @@ import {
   flattenSketch,
   isArchived,
   isExplainerFile,
+  EXPLAINERS_DIR,
+  designExplainerTargetOf,
   isTranscriptProposal,
   isSketchFile,
   load,
@@ -95,6 +97,10 @@ export interface ModelPayload {
   notes?: { file: string; title: string; module?: string; at?: string; text: string }[]
   /** DL-51：设计里落盘的对话（各轮，贴图为 data URL） */
   transcript?: TranscriptRecord[]
+  /** DL-66、DL-68：设计记录 notes.yaml 的全文（设计面板读） */
+  record?: string
+  /** EX-11（R1）：设计里的图解 designs/<设计>/explainers/<目标>.html——目标 → HTML */
+  designExplainers?: Record<string, string>
 }
 
 /** 一张草图文件：挂载点、相对项目描述目录的路径、在载荷里的路径、读取时的指纹 */
@@ -103,8 +109,6 @@ export interface SketchFileRef {
   file: string
   path?: string
   hash: string
-  /** X15：没有 layout，打开时自动布局一次、不写回 */
-  needsLayout?: boolean
 }
 
 /** X7i：草图文件的指纹——与 owned.json 同一算法（SHA-1）；不引治理存储，避免读取 ↔ 治理存储成环 */
@@ -178,7 +182,7 @@ export function designSketches(projectDir: string, design: string): { design: st
     .map(f => ({ design, file: { path: `${DESIGNS_DIR}/${design}/${SKETCHES_DIR}/${f}`, text: fs.readFileSync(path.join(dir, f), 'utf8') } }))
 }
 
-/** X9、X15：设计的草图清单（设计面板列出、按设计写回用）：挂载点、路径、指纹、是否需要初始布局 */
+/** X9：设计的草图清单（设计面板列出、按设计写回用）：挂载点、路径、指纹 */
 export function designSketchFiles(projectDir: string, design: string): SketchFileRef[] {
   return designSketches(projectDir, design).map(({ file }) => {
     const parsed = load([file]).model.sketches[0]
@@ -187,7 +191,6 @@ export function designSketchFiles(projectDir: string, design: string): SketchFil
       file: file.path,
       path: `${SKETCHES_DIR}/${path.basename(file.path)}`,
       hash: sketchHash(file.text),
-      ...(parsed?.needsLayout ? { needsLayout: true } : {}),
     }
   })
 }
@@ -291,9 +294,7 @@ export function readDesignInfo(designDir: string, id: string): DesignInfo {
     base,
     ...(adr.length ? { adr } : {}),
     revisions,
-    ...(sketch
-      ? { sketch, sketches: files.map(f => ({ mount: f.mount ?? '', file: f.file, hash: f.hash, ...(f.needsLayout ? { needsLayout: true } : {}) })) }
-      : {}),
+    ...(sketch ? { sketch, sketches: files.map(f => ({ mount: f.mount ?? '', file: f.file, hash: f.hash })) } : {}),
     ...(accepted.length ? { accepted } : {}),
     ...(approval ? { approval } : {}),
     ...(estimate ? { estimate } : {}),
@@ -404,6 +405,16 @@ function baselineSource(
   return files ? { label: `基线 ${commit!.slice(0, 8)}`, dir: `${dir}@${commit!.slice(0, 8)}`, files } : null
 }
 
+/** X46：设计基线的索引，按「目录@提交」缓存一次（同一提交的描述不会变） */
+const baselineIndexCache = new Map<string, ModelIndex>()
+export function baselineIndex(src: { dir: string; files: RawFile[] }): ModelIndex {
+  const hit = baselineIndexCache.get(src.dir)
+  if (hit) return hit
+  const { index } = loadModel(src.files)
+  baselineIndexCache.set(src.dir, index)
+  return index
+}
+
 export function readSketchVersion(
   modelRoot: string,
   project: string,
@@ -430,7 +441,7 @@ export function readSketchVersion(
         .join('\n')
     : ''
   const primary = refs.find(r => r.mount === ROOT_MOUNT) ?? refs[0]
-  const stubs = referenceStubs(loadModel(current.files).index, [...base, ...files])
+  const stubs = referenceStubs(loadModel(current.files).index, [...base, ...files], baseSrc ? baselineIndex(baseSrc) : null)
   return {
     project,
     dir: path.relative(projectRoot, designDir) || '.',
@@ -456,7 +467,11 @@ export function readSketchVersion(
 }
 
 /** DL-3、DL-10：设计目录下页面与 AI 拥有的两样——编号表与设计说明（不登记指纹） */
-function designExtras(modelRoot: string, project: string, design: string): Pick<ModelPayload, 'changes' | 'notes' | 'transcript'> {
+function designExtras(
+  modelRoot: string,
+  project: string,
+  design: string,
+): Pick<ModelPayload, 'changes' | 'notes' | 'transcript' | 'record' | 'designExplainers'> {
   const dir = path.join(modelRoot, project, DESIGNS_DIR, design)
   let changes: unknown
   try {
@@ -478,7 +493,28 @@ function designExtras(modelRoot: string, project: string, design: string): Pick<
         })
     : []
   const transcript = readTranscript(dir)
-  return { ...(changes !== undefined ? { changes } : {}), ...(notes.length ? { notes } : {}), ...(transcript.length ? { transcript } : {}) }
+  const recordPath = path.join(dir, 'notes.yaml')
+  const record = fs.existsSync(recordPath) ? fs.readFileSync(recordPath, 'utf8') : undefined
+  const explainers = readDesignExplainers(dir)
+  return {
+    ...(changes !== undefined ? { changes } : {}),
+    ...(notes.length ? { notes } : {}),
+    ...(transcript.length ? { transcript } : {}),
+    ...(record !== undefined ? { record } : {}),
+    ...(Object.keys(explainers).length ? { designExplainers: explainers } : {}),
+  }
+}
+
+/** EX-11（R1）：设计目录下 explainers/ 里的图解（只认一层的 .html，目标 = 文件名）；目标 → HTML，按目标排序 */
+export function readDesignExplainers(designDir: string): Record<string, string> {
+  const dir = path.join(designDir, EXPLAINERS_DIR)
+  const out: Record<string, string> = {}
+  if (!fs.existsSync(dir)) return out
+  for (const f of fs.readdirSync(dir).sort()) {
+    const target = designExplainerTargetOf(f)
+    if (target && fs.statSync(path.join(dir, f)).isFile()) out[target] = fs.readFileSync(path.join(dir, f), 'utf8')
+  }
+  return out
 }
 
 /** DL-51：设计里落盘的对话（dialogue/transcript.jsonl，一轮一行；补记的提议卡结果按轮次并进来）；贴图（设计目录里的路径）读成 data URL，超过 5 MB 或读不到的只留名字；坏行跳过 */
@@ -528,7 +564,7 @@ function readTranscript(designDir: string): TranscriptRecord[] {
 /** X19：草图版本里的引用文件——草图引用、但草图与持久草图都没有定义的模块（与它们缺的祖先）与参与者，取当前版本的名称与位置，让草图版本自成一份可加载的描述 */
 export const REFERENCES_FILE = 'references.yaml'
 
-export function referenceStubs(current: ModelIndex, files: readonly RawFile[]): RawFile | null {
+export function referenceStubs(current: ModelIndex, files: readonly RawFile[], fallback?: ModelIndex | null): RawFile | null {
   const { index } = loadModel(files)
   const need = new Set<string>()
   for (const s of index.model.sketches) {
@@ -542,19 +578,21 @@ export function referenceStubs(current: ModelIndex, files: readonly RawFile[]): 
   const actors: { id: string; name: string; kind: string }[] = []
   const add = (id: string) => {
     if (index.modules.has(id) || own.has(id) || modules.some(m => m.id === id)) return
-    const m = current.modules.get(id)
-    if (!m) return
-    if (m.parentId !== current.rootId) add(m.parentId)
+    // X46：当前版本里没有的再按设计的基线补
+    const from = current.modules.has(id) ? current : fallback?.modules.has(id) ? fallback : null
+    const m = from?.modules.get(id)
+    if (!from || !m) return
+    if (m.parentId !== from.rootId) add(m.parentId)
     modules.push({
       id,
       name: m.name,
-      ...(m.parentId !== current.rootId ? { parent: m.parentId } : {}),
+      ...(m.parentId !== from.rootId ? { parent: m.parentId } : {}),
       ...(m.kind ? { kind: m.kind } : {}),
       ...(m.responsibility ? { responsibility: m.responsibility } : {}),
     })
   }
   for (const id of need) {
-    const a = current.actors.get(id)
+    const a = current.actors.get(id) ?? fallback?.actors.get(id)
     if (a && !index.actors.has(id)) actors.push({ id, name: a.name, kind: a.kind })
     else add(id)
   }

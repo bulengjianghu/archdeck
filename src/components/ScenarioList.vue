@@ -18,10 +18,10 @@ const desk = useDesk()
 const filters = useSideFilters()
 // 下拉里平铺的筛选（ScenarioFilters）读同一份——没有项目视图提供时也一样
 provide(SIDE_FILTERS, filters)
-const { scope, kinds, trigger } = filters
+const { scope, kinds, trigger, module } = filters
 const KIND_LABEL: Record<ScenarioKind, string> = { main: '主流程', exception: '异常', maintenance: '维护' }
 
-const listing = computed(() => scenarioListing(desk, { scope: scope.value, kinds: kinds.value, trigger: trigger.value }))
+const listing = computed(() => scenarioListing(desk, { scope: scope.value, kinds: kinds.value, trigger: trigger.value, module: module.value }))
 const all = computed(() => listing.value.all)
 const inScope = computed(() => listing.value.inScope)
 const shown = computed(() => listing.value.shown)

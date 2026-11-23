@@ -4,6 +4,7 @@
  */
 import type { ShallowRef } from 'vue'
 import type {
+  PageNoteOp,
   ArchivePreview,
   ChangeTable,
   ExportedSymbol,
@@ -53,6 +54,11 @@ export interface ModelWriter {
   role(input: { module: string; role: ModuleRole }): Promise<WriteOutcome>
   /** X3：归档 / 晋升 */
   archive(input: { design: string }): Promise<WriteOutcome>
+  /**
+   * X50（R2.4）：提前生效——preview 列将写的（与生效中的记录），apply 写人拥有的意图文件并登记、ledger 记 early，revert 按记录还原；
+   * 人点了才调；重复 apply / revert 是空操作。可选：没有写入来源时没有这个按钮
+   */
+  early?(input: { design: string; action: EarlyAction }): Promise<{ ok: true; state: EarlyState } | { ok: false; error: string }>
   /** DL-50：归档预览（三关、估与实际；不写文件） */
   archivePreview(input: { design: string }): Promise<{ ok: true; preview: ArchivePreview } | { ok: false; error: string }>
   /** DL-33：设计状态——认可（带页面读到的各张草图指纹）、回到起草、放弃 */
@@ -74,6 +80,18 @@ export interface ModelWriter {
   }): Promise<DesignSaveOutcome>
   /** DL-10：存为设计说明（designs/<设计>/notes/，AI 拥有、不登记指纹） */
   saveNote(input: { design: string; title: string; text: string; module?: string }): Promise<{ ok: true; file: string } | { ok: false; error: string }>
+  /** DL-68：人在设计面板上改 / 删设计记录的一条（notes.yaml，AI 拥有、不登记指纹）；返回改后的全文 */
+  editRecord(input: {
+    design: string
+    update?: { id: string; patch: Record<string, unknown> }
+    remove?: string
+    /** DL-90：检查单上的交接结项、作废、保留草图写法 */
+    op?: PageNoteOp
+  }): Promise<{ ok: true; text: string } | { ok: false; error: string }>
+  /** DL-70：采纳 AI 给的目标草稿——写 design.yaml 的 goal 并登记指纹 */
+  setGoal(input: { design: string; goal: string }): Promise<WriteOutcome>
+  /** DL-81（R1）：写一份设计里的图解（页面已判别、盖好依据）；没有实现时不能写 */
+  saveExplainer?(input: { design: string; target: string; html: string }): Promise<{ ok: true; file: string } | { ok: false; error: string }>
   /** B6、05 裁决 3：新建设计（design.yaml 与草图）——给挂载点时底稿由服务端从基线（仓库 HEAD）复制；也可直接给草图 */
   createDesign(input: { id: string; name: string; goal?: string; mount?: string; sketch?: SketchDef }): Promise<WriteOutcome>
 }
@@ -102,5 +120,17 @@ export interface SourceSyncPort {
   refresh(): Promise<void>
   file(path: string): ShallowRef<Resource<SourceFile>>
   exports(path: string): ShallowRef<Resource<ExportedSymbol[]>>
+  /** 还在路上的导出清单请求数（按需取，表面与束随之重算；0 = 已取到的都到了，E2E 等它再读计数） */
+  exportsPending: ShallowRef<number>
   commit(hash: string): ShallowRef<Resource<{ hash: string; message: string }>>
+}
+
+/** X50：提前生效的动作 */
+export type EarlyAction = 'preview' | 'apply' | 'revert'
+
+/** X50：提前生效的状态——将写的每一处、生效中的记录、这次写了 / 还原了的文件 */
+export interface EarlyState {
+  plan: { file: string; what: string }[]
+  active: { at: string; what: string[] } | null
+  done?: { files: string[]; noop: boolean }
 }

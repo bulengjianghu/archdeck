@@ -1,0 +1,32 @@
+# 设计「视图状态层按领域与角色重新组织」（人拥有）：目标、状态、基线与各轮的评审意见；每轮说明在 r<N>/revision.yaml（E8）
+design:
+  id: sketch-editor2
+  name: 视图状态层按领域与角色重新组织
+  status: implemented
+  goal: |
+    **目标**：拆开「编辑中的草图」这个跨了四种角色的领域整包（纯函数、持有、派生、写回都在里面），让视图状态层按「领域优先、领域内按角色分层」组织，每一层只回答一个问题。
+    - **state.desk（DeskState）**：分两层。上层是同步适配器，5 个，浏览和编辑两组共用；下层是会话，成员是浏览、编辑、对话，各自持有一个状态值，并且是这个值唯一的赋值处。createDeskState 仍是唯一的协调者。
+    - **浏览组（state.desk.browse，新增）**：收纳 dispatch 与操作和 7 个派生，组内分「写入口 → 派生」。
+    - **编辑组（state.desk.edit）**：只持有编辑会话，组内分「写入口 → 派生 / 写回」。写回只被编辑操作调用，结果交还编辑操作，自己不给会话赋值。
+    - **state 一级**：分「外壳 → 纯核心」。state.transition 改名为「状态规则」，与 state.layout（几何）同属纯核心。
+
+    **范围**：只调整视图状态层的模块归属、分层与关系，不改模型层与呈现层的职责。呈现层指向浏览组成员的关系，按精确成员保留。
+
+    **血缘说明**：下面两处在变更清单上显示成删除和新增，实际是搬移或合并，实现时应当搬代码，不要另写：
+    1. **state.transition.session（编辑会话规则）就是原来的 state.desk.edit.session（编辑会话）**：EditSession 的类型与纯转移函数（begin / apply / undo / redo / saved / replay）降到规则层，原来 rounds.ts 里的 AI 回合与撤回一并搬入。
+    2. **「AI 回合与撤回」并进编辑操作（state.desk.edit.commands）**：它的值与纯函数部分随第 1 条降到规则层，剩下的写入口职责（认可、定位、网格空位的调用）由编辑操作承担，编辑组只剩一个写入口。
+  accepted:
+    - deviation: 'missing-relation:rel.v4.version-crumbs'
+      reason: 第 23 轮已按代码把起点改到面包屑（present.nav.breadcrumb → 编辑操作）；身份区 InfoBar 只读编辑状态，没有委托
+      at: '2026-11-17'
+  base:
+    commit: 02b02174e0f40d697b0e0fbcc2797c24c072a466
+    generatedAt: 2026-11-08
+  approval:
+    at: 2026-11-16
+    sketches:
+      sketches/root.yaml: d0028efc9a6cf7b6cbbd2335633d17425988eec7
+      sketches/state.desk.browse.yaml: f02a18db34573290c95f2f3ed4fe8a970804dd99
+      sketches/state.desk.edit.yaml: a300abaad741b46c1d9ff1d658a9b4349da307b3
+      sketches/state.desk.yaml: 4943472ce116eac15b12f7168d6f27439ab25376
+      sketches/state.transition.yaml: c299e3510870b2ba0fb1af1fb11e517180e741c9

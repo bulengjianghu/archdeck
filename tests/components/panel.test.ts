@@ -40,44 +40,33 @@ async function mountPanel(url = '/', files = sampleFiles()) {
 }
 
 describe('属性面板', () => {
-  it('根层无选中：显示系统、生成来源、规模与分层', async () => {
+  it('根层无选中：显示系统、生成来源、规模（PC-14：系统的描述同模块四块，做什么是 system.description）', async () => {
     const { wrapper } = await mountPanel()
     const text = wrapper.text()
     expect(text).toContain('Demo')
     expect(text).toContain('abc123')
-    expect(text).toContain('Infrastructure')
-    // PC-10：系统的理解卡列分层（每层一句话职责）
-    expect(wrapper.find('[data-card="understand"]').text()).toContain('Infrastructure')
+    expect(wrapper.find('[data-card="what"]').exists()).toBe(true)
+    expect(wrapper.find('[data-card="split"]').exists()).toBe(true)
+    expect(wrapper.find('[data-card="check"]').exists()).toBe(true)
   })
 
-  it('理解页 · 选中层：① 一句话职责、② 原则一句（ADR-0042）+ 子模块 + 「可依赖」链接行（PC-3）', async () => {
+  it('描述 · 选中层模块：做什么一句话、怎么分（原文折叠）、在别处看的边界一行；没有「可依赖」「层的问题与包含」独立节（PC-14–PC-18）', async () => {
     const { wrapper } = await mountDoc('infra', '/?sel=m:infra')
-    const u = wrapper.find('[data-sec="understand"]')
-    expect(u.find('[data-testid="summary"]').exists()).toBe(true)
-    const split = u.find('[data-sec="split"]')
-    // ADR-0060：原则全文直接写在「怎么分」下，不带「原则」标签、不收行
-    expect(split.find('.principle').text()).toContain('机制与副作用')
-    expect(split.text()).not.toContain('原则机制')
+    expect(wrapper.find('[data-testid="summary"]').exists()).toBe(true)
+    const split = wrapper.find('[data-sec="split"]')
+    expect(split.find('[data-testid="split-original"]').text()).toContain('机制与副作用')
     expect(wrapper.text()).not.toContain('抽象原则')
-    expect(u.find('[data-testid="layer-deps"]').text()).toContain('Application')
-    expect(u.find('[data-testid="module-children"]').text()).toContain('Framework')
+    expect(wrapper.find('[data-testid="layer-deps"]').exists()).toBe(false)
+    expect(wrapper.find('[data-else="boundary"]').text()).toContain('可依赖 Application')
   })
 
-  it('描述 · 选中模块：职责、对外接口签名、出入边；名称不在描述里（只在主语条，LY-7、LY-13b）', async () => {
+  it('描述 · 选中模块：职责；名称不在描述里（只在主语条，LY-7、LY-13b）；对外表面与协作不在描述里（输入输出里看，PC-18）', async () => {
     const { wrapper } = await mountDoc('infra.framework.sm', '/?level=infra.framework&sel=m:infra.framework.sm')
-    const text = wrapper.text()
     expect(wrapper.find('.id-card h2').exists()).toBe(false)
-    expect(text).toContain('状态机')
-    expect(text).toContain('sendCommand')
-    // PC-3：对外表面一行一个，单击展开签名与说明
-    await wrapper.find('[data-sec="surface"] .k').trigger('click')
-    expect(wrapper.text()).toContain('sendCommand(cmd: Command): Result')
-    // PC-4：协作按对端合并；ADR-0060：缺省折叠为一行「← N · → M」，展开才列
-    expect(wrapper.find('[data-testid="collab"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="collab-fold"]').text()).toMatch(/协作.*← \d+ · → \d+/)
-    await wrapper.find('[data-testid="collab-fold"]').trigger('click')
-    expect(wrapper.find('[data-testid="collab"] [data-peer="app"]').text()).toContain('→')
-    // 出处行在抽屉的 footer（ModulePanel），不在理解页
+    expect(wrapper.text()).toContain('状态机')
+    expect(wrapper.find('[data-sec="surface"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="collab-fold"]').exists()).toBe(false)
+    expect(wrapper.find('[data-else="collab"]').text()).toMatch(/协作：入 \d+ · 出 \d+/)
   })
 
   it('选中关系：端点、类型、五个维度、经由接口、交换的数据结构', async () => {
@@ -129,14 +118,6 @@ describe('属性面板', () => {
     expect(summary('rd')!.text()).toBe('管线把媒体单元推给 MUs。')
     expect(summary('rd')!.attributes('title')).toBe(long)
     expect(summary('rl')!.text()).toBe(`${'短'.repeat(60)}…`)
-  })
-
-  it('理解页 · 子模块列表点击：在当前层次时只选中', async () => {
-    const { wrapper, desk } = await mountDoc('infra', '/?level=infra')
-    const link = wrapper.findAll('[data-testid="module-children"] .link').find(l => l.text() === 'Framework')!
-    await link.trigger('click')
-    expect(desk.levelId.value).toBe('infra')
-    expect(desk.selection.value).toEqual({ kind: 'module', id: 'infra.framework' })
   })
 })
 
@@ -306,7 +287,7 @@ modules:
     desk.attachRouter(router)
     await desk.init()
     await flushPromises()
-    desk.setToggles({ showFacts: true })
+    desk.setLens('contrast')
     const wrapper = mount(Panel, { global: { provide: { [DESK_STATE as symbol]: desk, panelUnfold: { value: true } }, plugins: [router] } })
     await flushPromises()
     // PC-8：「架构治理」是核对卡的清单（panelUnfold 展开全部）
@@ -324,7 +305,7 @@ modules:
     expect(desk.selection.value).toEqual(e.edgeId ? { kind: 'edge', id: e.edgeId } : { kind: 'dep', id: 'infra->app' })
   })
 
-  it('ADR-0059：根层核对卡的治理行——有基线时「违规 新增 N · 存量 M · 模块环 K」，口径、基线与环度在悬停；没有基线时「违规 N（无基线）」；条目只写信号与数字', async () => {
+  it('ADR-0059 → ADR-0093：系统的核对一张卡——违规与环是「待修」条目（返工清单同一句，基线状态写在句首）；清单折叠带计数仍在「证据与清单」里', async () => {
     const open = async (baseline: { createdAt: string; violations: string[]; cyclicity: { modules: number; files: number } } | null) => {
       const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: { render: () => null } }] })
       await router.push('/')
@@ -336,28 +317,21 @@ modules:
       await flushPromises()
       const wrapper = mount(Panel, { global: { provide: { [DESK_STATE as symbol]: desk, panelUnfold: { value: true } }, plugins: [router] } })
       await flushPromises()
-      const row = wrapper.find('[data-check="governance"] .txt')
-      const items = wrapper.findAll('[data-check-item="governance"]').map(x => x.text())
-      return { wrapper, row, items }
+      const fix = wrapper.findAll('[data-group="fix"] [data-todo]')
+      return { wrapper, desk, fix }
     }
     const none = await open(null)
-    expect(none.row.text()).toMatch(/^违规 1（无基线） · 模块环 1$/)
-    expect(none.row.attributes('title')).toContain('无基线')
-    expect(none.items.slice(0, 2)).toEqual(['违规 1', '模块环 1'])
+    const v = none.fix.filter(x => x.attributes('data-todo') === 'violation')
+    expect(v).toHaveLength(1)
+    expect(v[0].find('.title').text()).toMatch(/^违规（/)
+    expect(none.wrapper.find('[data-testid="check-head"]').text()).toBe(`⚠ ${none.desk.todo.project.value!.count} 件要你处理`)
     const based = await open({ createdAt: 't', violations: [], cyclicity: { modules: 9, files: 0 } })
-    expect(based.row.text()).toBe('违规 新增 1 · 存量 1 · 模块环 1')
-    expect(based.items.slice(0, 2)).toEqual(['新增违规 1', '模块环 1'])
-    // 严重度排序：端口孤立（提示级）排在违规与环之后
-    expect(based.items[2]).toMatch(/^端口无使用者 \d+$/)
-    // Q10：绝对值与趋势进悬停；审核轮 2 B1：口径写明——声明的规则对代码事实；返工清单的 info 级（K24）不在此计数
-    const title = based.row.attributes('title')!
-    expect(title).toContain('计入门禁 1 条')
-    expect(title).toContain('声明的架构规则对代码事实的违规')
-    expect(title).toContain('返工清单的 info 级提示（K24 层符合性）不在此计数')
-    expect(title).toMatch(/环度：模块 4 · 文件 \d+（基线 9 · 0）/)
-    // PC-7：条目的口径在悬停、不占行
-    const item = based.wrapper.find('[data-check-item="governance"]')
-    expect(item.attributes('title')).toContain('声明的架构规则对代码事实的违规')
+    expect(
+      based.fix
+        .find(x => x.attributes('data-todo') === 'violation')!
+        .find('.title')
+        .text(),
+    ).toMatch(/^新增违规（/)
     // 清单折叠带计数：违规、模块环各一节（panelUnfold 下全展开，标题仍带计数）
     expect(based.wrapper.find('[data-sec="governance.violations"] h3').text()).toMatch(/^违规\s*1$/)
     expect(based.wrapper.find('[data-sec="governance.cycles"] h3').text()).toMatch(/^模块环\s*1$/)
@@ -400,9 +374,8 @@ modules:
     expect(Object.keys(kv)).toEqual(['文件依赖', '模块依赖', '端口', '子类', '组装', '外部依赖'])
     // 拦截记录折叠带计数（写前判定次数）
     expect(wrapper.find('[data-sec="ledger"] h3').text()).toMatch(/拦截记录（agent 接口）\s*1/)
-    // 确认只有一行：核对卡的确认行并掉了原「架构治理」里的两处
-    expect(text.match(/核心模块已确认/g)).toHaveLength(1)
-    expect(wrapper.find('[data-check="review"]').text()).toContain('核心模块已确认')
+    // 确认至多一行（ADR-0093：确认行通过时折进「其余 n 项正常」，需复核的是待确认条目）
+    expect((text.match(/核心模块已确认/g) ?? []).length).toBeLessThanOrEqual(1)
   })
 })
 

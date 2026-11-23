@@ -1,0 +1,204 @@
+# 分层声明与次序规则（ADR-0052、ADR-0090，ST-1、ST-11）。人拥有（同 roles.yaml 的地位）；同一父模块草图写了的以草图为准。
+# ADR-0090：层就是一个模块，它和兄弟模块之间有升维的上下关系；同一层次的单向约束写成次序规则（不画形状，违反即违规 U20）。
+# 根的分层写在骨架（intent/skeleton.yaml）上。第二十七轮按分层证据（plans/arch-desk-round27/21）只留三处分层：根、接入层、视图状态层。
+
+strata:
+  # 接入层（裁决 27）：三个入口并列在上，存取件（access.store）在下——「一份能力、多种入口」
+  access:
+    - id: model-source
+      name: ModelSource 插件
+      order: 1
+      asks: 能力怎么经开发服务器交给页面？
+      admits: 它把存取件与模型层的能力挂到 HTTP 端点，自身不读写磁盘吗？
+      abstraction: 入口只做协议：HTTP 中间件、命令行、MCP；同一套能力，不同入口。
+      # 审核 M1：并列的层彼此不许依赖；开发服务器把 MCP 挂在自己身上（vite/archModelPlugin.ts 动态引 agent 的服务）那一条登记为例外（rules.yaml allow）
+      mayDependOn: [ store ]
+      members: [ access.model-source ]
+    - id: lint
+      name: 命令行校验
+      order: 1
+      asks: 能力怎么经命令行校验交出去？
+      admits: 它只按目录跑一遍校验并输出问题，自身不读写磁盘吗？
+      mayDependOn: [ store ]
+      members: [ access.lint ]
+    - id: agent
+      name: agent 接口
+      order: 1
+      asks: 能力怎么经命令行与 MCP 交给 agent？
+      admits: 它把架构查询挂到命令行与 MCP，自身不读写磁盘吗？
+      mayDependOn: [ store ]
+      members: [ access.agent ]
+    - id: store
+      name: 存取件
+      order: 2
+      asks: 一类磁盘或 git 对象怎么读写？
+      admits: 它只负责一类磁盘对象（描述、源码、依赖、治理文件、历史）的读或写吗？
+      abstraction: 一类磁盘对象一件，只搬运文本或事实；彼此可借用（如写入后按读取校验）。
+      mayDependOn: []
+      members: [ access.store ]
+
+  # 视图状态层（裁决 28）：DeskState 在上；状态规则与 Layout 两个并列的单成员层在下，不合并
+  state:
+    - id: shell
+      name: DeskState
+      order: 1
+      asks: 状态由谁持有、和外界怎么往来、谁来协调？
+      admits: 它持有状态值、接外界或做协调（不是纯函数）吗？
+      mayDependOn: [ transition, layout ]
+      members: [ state.desk ]
+    - id: transition
+      name: 状态规则
+      order: 2
+      asks: 状态值怎样合法地变？
+      admits: 它只是视图状态的类型与转移纯函数，不持有、不读外界吗？
+      mayDependOn: []
+      members: [ state.transition ]
+    - id: layout
+      name: Layout
+      order: 2
+      asks: 派生结果怎么排成坐标与走线？
+      admits: 它只是几何计算（纯函数与缓存），不持有视图状态、不读外界吗？
+      mayDependOn: []
+      members: [ state.layout ]
+
+# 次序规则（ST-11）：父模块 → 规则。禁止写法 from 不得依赖 to（to: '*' = 其余全部兄弟，from 只有一个即底座 ST-12，画在共用件架）；链写法后面的组不得依赖前面的组。
+orders:
+  # 模型层（裁决 24）：撤分层；交付 / 解释 / 描述 / 契约改为三条次序规则
+  model:
+    - id: desc-not-explain
+      text: 描述不依赖解释
+      from: [ model.pipeline, model.scenario-semantics, model.intent, model.diff, model.review ]
+      to: [ model.projector, model.scenario, model.source, model.governance, model.evolution ]
+      adr: 51
+    - id: siblings-not-deliver
+      text: 兄弟不依赖交付
+      from:
+        [
+          model.projector,
+          model.scenario,
+          model.source,
+          model.governance,
+          model.evolution,
+          model.pipeline,
+          model.scenario-semantics,
+          model.intent,
+          model.diff,
+          model.review,
+          model.types,
+        ]
+      to: [ model.rework ]
+    - id: base-types
+      text: 契约不依赖任何兄弟
+      from: [ model.types ]
+      to: '*'
+
+  # 呈现层（裁决 25）：撤分层，16 个子模块平铺（记拆分信号；区块收进项目视图另排）
+  present:
+    - id: page-not-shell
+      text: 页面不依赖外壳
+      from: [ present.project-list, present.desk-view ]
+      to: [ present.shell ]
+    - id: block-not-page
+      text: 区块不依赖页面与外壳
+      from:
+        [
+          present.version,
+          present.sketch,
+          present.scenarios,
+          present.perspective,
+          present.sequence,
+          present.player,
+          present.nav-tree,
+          present.source,
+          present.canvas,
+          present.panel,
+          present.nav,
+          present.issues,
+        ]
+      to: [ present.shell, present.project-list, present.desk-view ]
+    - id: base-shared
+      text: 共用件不依赖任何兄弟
+      from: [ present.shared ]
+      to: '*'
+
+  # 属性面板（裁决 26）：撤分层；分派 → 对象面板 → 节，反向不许；内容块为底座
+  present.panel:
+    - id: dispatch-object-section
+      text: 节不依赖对象面板与分派；对象面板不依赖分派
+      chain:
+        - [ present.panel.dispatch ]
+        - [
+            present.panel.module,
+            present.panel.relation,
+            present.panel.edge,
+            present.panel.system,
+            present.panel.design,
+            present.panel.sketch,
+            present.panel.dep,
+            present.panel.port,
+            present.panel.scenario,
+            present.panel.step,
+            present.panel.actor,
+            present.panel.file,
+          ]
+        - [ present.panel.structure, present.panel.governance, present.panel.run, present.panel.module-source ]
+    - id: base-content
+      text: 内容块不依赖任何兄弟
+      from: [ present.panel.content ]
+      to: '*'
+
+  # DeskState（裁决 29）：撤分层；同步适配器收成 state.desk.sync
+  state.desk:
+    - id: sessions-not-sync
+      text: 会话组不依赖同步适配器
+      from: [ state.desk.browse, state.desk.edit, state.desk.dialogue ]
+      to: [ state.desk.sync ]
+
+  # 浏览（裁决 30）：撤分层（9 个子模块，记拆分信号）
+  state.desk.browse:
+    - id: derive-not-write
+      text: 派生不依赖写入口
+      from:
+        [
+          state.desk.browse.versions,
+          state.desk.browse.projection,
+          state.desk.browse.legend,
+          state.desk.browse.facts,
+          state.desk.browse.evolution,
+          state.desk.browse.review,
+          state.desk.browse.files,
+          state.desk.browse.places,
+        ]
+      to: [ state.desk.browse.actions ]
+
+  # 编辑中的草图（裁决 31）：撤分层
+  state.desk.edit:
+    - id: derive-save-not-write
+      text: 派生、写回不依赖写入口
+      from: [ state.desk.edit.derive, state.desk.edit.save ]
+      to: [ state.desk.edit.commands ]
+
+  # 架构治理（裁决 32）：撤分层；组合 → 读法 → 判定 → 事实，反向不许；事实为底座
+  model.governance:
+    - id: pipeline
+      text: 组合 → 读法 → 判定 → 事实，反向不许
+      chain:
+        - [ model.governance.report, model.governance.query, model.governance.classify, model.governance.contrast ]
+        - [ model.governance.level, model.governance.structure, model.governance.tiers, model.governance.ports ]
+        - [ model.governance.rules, model.governance.cycles ]
+        - [ model.governance.facts ]
+    - id: base-facts
+      text: 事实不依赖任何兄弟
+      from: [ model.governance.facts ]
+      to: '*'
+
+  # 草图编辑（裁决 33）：撤分层；寻址为底座
+  model.intent.edit:
+    - id: sketch-not-design
+      text: 单张草图的操作族不依赖设计级
+      from: [ model.intent.edit.layers, model.intent.edit.modules, model.intent.edit.move, model.intent.edit.relations, model.intent.edit.seed, model.intent.edit.layout ]
+      to: [ model.intent.edit.design ]
+    - id: base-address
+      text: 寻址不依赖任何兄弟
+      from: [ model.intent.edit.locate ]
+      to: '*'

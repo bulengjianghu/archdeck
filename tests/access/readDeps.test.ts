@@ -1,6 +1,7 @@
 /**
  * 依赖提取、治理存储与 agent 接口（docs/02-domain.md K1–K3、K8、U7、Q3–Q6）：在临时目录里搭工作区与被描述项目验证。
  */
+import { measureClarity } from '../layout/clarity/scenes'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -513,13 +514,15 @@ describe('Q2–Q6 agent 接口的查询核心', () => {
     expect(s.rescan().sinceLastScan.removed).toEqual(scan.sinceLastScan.added)
   })
 
-  it('Q3：重新扫描与上一次、与基线比较；U7：生成基线后门禁不再失败', () => {
+  it('Q3：重新扫描与上一次、与基线比较；U7：生成基线后门禁不再失败', async () => {
     const s = svc()
     const first = s.rescan()
     expect(first.violations).toBeGreaterThan(0)
     expect(first.sinceBaseline).toBeNull()
-    const b = s.baseline()
+    const b = await s.baseline(undefined, measureClarity)
     expect(b.file).toBe('model/app/governance/baseline.json')
+    // L53：基线同时记线的清晰度（三组计数）
+    expect(b.clarity!.bare).toMatchObject({ overlap: expect.any(Number), hug: expect.any(Number) })
     const again = s.rescan()
     expect(again.sinceBaseline).toEqual({ added: [], removed: [] })
     expect(again.sinceLastScan).toEqual({ added: [], removed: [] })

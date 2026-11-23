@@ -104,7 +104,8 @@ modules:
   - { id: fe.ui.pane.list, name: List, parent: fe.ui.pane, kind: component }
   - { id: fe.ui.form, name: Form, parent: fe.ui, kind: component }
 relations:
-  - { id: rel.view-api, from: fe.ui.pane, to: core.api, type: queries }
+  - { id: rel.view-api, from: fe.ui.pane.view, to: core.api, type: queries }
+  - { id: rel.list-api, from: fe.ui.pane.list, to: core.api, type: queries }
   - { id: rel.view-list, from: fe.ui.pane.view, to: fe.ui.pane.list, type: queries }
   - { id: rel.form-store, from: fe.ui.form, to: core.store, type: commands }
 `,
@@ -167,14 +168,14 @@ describe('DL-36 不核验与对不上号', () => {
     const set = run({ op: 'edit', sketch: 'fe.ui', edit: { op: 'setClosed', id: 'fe.ui', closed: true } })
     const drifted = version(MODULES.replace('relations:', '  - { id: fe.ui.extra, name: Extra, parent: fe.ui }\nrelations:'))
     const t = taskList(input(set, drifted))
-    expect(t.unmatched).toEqual([expect.objectContaining({ code: 'sketch.extra-child', key: 'extra-child:fe.ui.extra', reason: expect.stringContaining('归不到任何改动项') })])
+    expect(t.unmatched).toEqual([expect.objectContaining({ code: 'sketch.extra-child', key: 'extra-child:fe.ui.extra', reason: expect.stringContaining('多了子模块') })])
     expect(t.counts.unmatched).toBe(1)
   })
-  it('编号表里没有的改动项标「未编号」、排在后面', () => {
+  it('DL-89：编号表里没有的改动项按编号表的下一个号暂编、标「暂编」', () => {
     const set = run(...CASES[0].ops)
     const t = taskList(input(set, baseline, { table: EMPTY_CHANGE_TABLE }))
-    expect(t.rows[0]).toMatchObject({ n: null, state: 'todo' })
-    expect(taskMarkdown(t)).toContain('（未编号）')
+    expect(t.rows[0]).toMatchObject({ n: 1, provisional: true, state: 'todo' })
+    expect(taskMarkdown(t)).toContain('#1（暂编）')
   })
 })
 

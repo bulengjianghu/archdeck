@@ -21,31 +21,34 @@ import { createDeskState, type SourceFetcher } from '../../src/state/useDeskStat
 import { DESK_STATE } from '../../src/state/inject'
 import Panel from '../../src/components/panel/Panel.vue'
 import type { SourcePayload } from '../../src/model'
+import { FROZEN_MODEL_ROOT, SELF, copyFrozenProject, frozenEnv } from '../fixtures/frozen'
 
 const ROOT = path.resolve(import.meta.dirname, '../..')
 const MODEL = path.join(ROOT, 'model')
 
-/** 临时模型根目录：复制本项目的描述，拦截记录与基线写在这里，不碰仓库 */
+/**
+ * 临时模型根目录：复制冻结的本项目描述（L54，描述与源码都冻结：被描述的自己改了架构，这里的断言不跟着变），
+ * 拦截记录与基线写在这里，不碰仓库
+ */
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'arch-gov-'))
-// 验收从「没有基线」起步（第 4 条自己生成基线）：本项目登记的真实基线不带进副本
-fs.cpSync(path.join(MODEL, 'h5p-arch-desk'), path.join(tmp, 'h5p-arch-desk'), {
-  recursive: true,
-  filter: src => !src.includes(`${path.sep}designs`) && !src.endsWith(`${path.sep}governance${path.sep}baseline.json`),
-})
+// 验收从「没有基线」起步（第 4 条自己生成基线）：冻结副本里登记的基线不带进来
+copyFrozenProject(SELF, tmp, src => !src.includes(`${path.sep}designs`) && !src.endsWith(`${path.sep}governance${path.sep}baseline.json`))
 afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }))
-const svc = () => createService({ root: ROOT, client: 'mcp', env: { ...process.env, ARCH_MODEL_ROOT: tmp, ARCH_PROJECT: 'h5p-arch-desk' } })
+const ENV = { ...frozenEnv([SELF]), ARCH_MODEL_ROOT: tmp, ARCH_PROJECT: SELF }
+const svc = () => createService({ root: ROOT, client: 'mcp', env: ENV })
 
 describe('§6.10 架构治理验收', () => {
   it('1. locate：归属、各级职责、可依赖的层', () => {
-    const r = svc().locate('src/model/load.ts')
+    // 第二十七轮 ADR-0090：模型层下不再分层，改看接入层的存取件（根与接入层两级都声明了分层）
+    const r = svc().locate('vite/readModelDir.ts')
     expect(r.kind).toBe('file')
     if (r.kind !== 'file') return
-    expect(r.owners).toEqual(['model.pipeline.loader'])
+    expect(r.owners).toEqual(['access.store.reader'])
     // ADR-0052：层不占级——路径只有模块；所在各级的层按全局键（根的层即模块 ID）
-    expect(r.module!.path.map(p => p.id)).toEqual(['model', 'model.pipeline', 'model.pipeline.loader'])
+    expect(r.module!.path.map(p => p.id)).toEqual(['access', 'access.store', 'access.store.reader'])
     expect(r.module!.rules.layers).toEqual([
-      { layer: 'model（模型层）', mayDependOn: [] },
-      { layer: 'model/description（描述）', mayDependOn: ['model/contract（契约）'] },
+      { layer: 'access（接入层）', mayDependOn: ['model（模型层）'] },
+      { layer: 'access/store（存取件）', mayDependOn: [] },
     ])
   })
 
@@ -82,13 +85,17 @@ describe('§6.10 架构治理验收', () => {
     expect(muKey.every(d => d.to === 'packages/domain/src/types/model.ts' && !d.uses)).toBe(true)
   }, 20_000)
 
-  it('4. 规则、基线与棘轮：白名单违规；生成基线后无新增；再越界一次为 rule.new', () => {
-    fs.writeFileSync(path.join(tmp, 'h5p-arch-desk', 'rules.yaml'), 'rules:\n  modules:\n    - { module: state.layout, mayDependOn: [model.types] }\n')
+  it('4. 规则、基线与棘轮：白名单违规；生成基线后无新增；再越界一次为 rule.new', async () => {
+    fs.writeFileSync(
+      path.join(tmp, 'h5p-arch-desk', 'rules.yaml'),
+      'rules:\n  modules:\n    - { module: state.layout, mayDependOn: [model.types] }\n  allow:\n    - { from: access.model-source, to: access.agent, rule: layer, reason: 审核 M1 的例外（MCP 挂在开发服务器上） }\n',
+    )
     const s = svc()
-    const before = s.violations()
+    // 审核 M1：接入层并列的 model-source → agent 登记为例外（已豁免，不计门禁），这里只看计入的
+    const before = s.violations().filter(v => v.status !== 'allowed')
     expect(before.length).toBeGreaterThan(0)
     expect(before.every(v => v.status === 'open' && v.key.startsWith('deps:state.layout:'))).toBe(true)
-    s.baseline()
+    await s.baseline()
     expect(s.rescan().gateFailed).toBe(false)
     // 收紧白名单：原来允许的依赖变成新增违规
     fs.writeFileSync(path.join(tmp, 'h5p-arch-desk', 'rules.yaml'), 'rules:\n  modules:\n    - { module: state.layout, mayDependOn: [] }\n')
@@ -100,7 +107,7 @@ describe('§6.10 架构治理验收', () => {
   })
 
   it('5–6. 页面：开启「代码事实」，根层关系边有证实；描述漏掉关系时出现叠加线、可选中；根层面板显示架构治理', async () => {
-    const tree = () => readSourceTree(MODEL, 'h5p-arch-desk', ROOT) as SourcePayload
+    const tree = () => readSourceTree(FROZEN_MODEL_ROOT, SELF, ROOT, ENV) as SourcePayload
     const source: SourceFetcher = {
       tree: async () => tree(),
       file: async () => null,
@@ -113,9 +120,13 @@ describe('§6.10 架构治理验收', () => {
     const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/p/:project', component: { render: () => null } }] })
     await router.push('/p/h5p-arch-desk')
     // 本项目的描述已无未描述依赖：去掉「呈现层 → 契约」这条关系（moduleName 等，U10），造出跨层的未描述依赖
-    const p = readProject(MODEL, 'h5p-arch-desk', ROOT)!
+    const p = readProject(FROZEN_MODEL_ROOT, SELF, ROOT)!
     const dropped = 'rel.ad.present-names'
-    const files = p.files.map(f => ({ ...f, text: f.text.replace(new RegExp(`^.*id: ${dropped},.*\\n`, 'm'), '') }))
+    // 冻结快照 2026-11-20 起骨架里的关系是多行写法（- id: … 换行 from / to / type），两种写法都去掉
+    const files = p.files.map(f => ({
+      ...f,
+      text: f.text.replace(new RegExp(`^.*id: ${dropped},.*\\n`, 'm'), '').replace(new RegExp(`^( *)- id: ${dropped}\\n(?:\\1  \\S.*\\n)*`, 'm'), ''),
+    }))
     expect(files.some((f, i) => f.text !== p.files[i].text)).toBe(true)
     const desk = createDeskState(async () => ({ ...p, files }), { project: 'h5p-arch-desk', source })
     desk.attachRouter(router)
@@ -123,11 +134,10 @@ describe('§6.10 架构治理验收', () => {
     for (let i = 0; i < 3; i++) await flushPromises()
     const panel = mount(Panel, { global: { provide: { [DESK_STATE as symbol]: desk, panelUnfold: { value: true } }, plugins: [router] } })
     await nextTick()
-    // ADR-0059：根层核对卡的证实行给结论（全部被代码证实 / N 条未证实）、治理行给违规与环，违规清单折叠带计数
-    expect(panel.find('[data-check="verify"]').text()).toMatch(/条关系全部被代码证实|条关系中 \d+ 条未证实/)
-    expect(panel.find('[data-check="governance"]').text()).toMatch(/违规 .*模块环 \d+/)
+    // ADR-0093：根层核对是一张卡，卡头件数 = 全项目待办数（desk.todo.project.count）
+    expect(panel.find('[data-card="check"]').attributes('data-count')).toBe(String(desk.todo.project.value!.count))
 
-    desk.setToggles({ showFacts: true })
+    desk.setLens('contrast')
     const level = desk.facts.level.value!
     expect([...level.edgeFacts.values()]).toContain('confirmed')
     const o = level.overlays[0]

@@ -4,24 +4,22 @@
  */
 import { it } from 'vitest'
 import { MECHANISMS, projectLevel, type ModelIndex, type LevelView, type ViewEdge } from '../../../src/model'
-import { edgeLabel, handleBadge } from '../../../src/layout/layout'
+import { edgeLabel } from '../../../src/layout/layout'
 import { composeLabel, composePill } from '../../../src/layout/labels'
 import { mechTags } from '../../../src/layout/routes'
-import { PROJECTS, levelIds, loadProject } from './scenes'
+import { levelIds } from './scenes'
+import { PROJECTS, frozenProject as loadProject } from './frozen'
 
 /** 第十四轮前的标签位：×N 与把手、回调（L24）、混合（同步 / 异步或 via 不一致，D8） */
 function before(index: ModelIndex, view: LevelView, e: ViewEdge): string {
   const rels = e.relationIds.map(id => index.relations.get(id)!).filter(Boolean)
   const cb = e.mechs?.['回调']
   const vias = new Set(rels.map(r => r.via ?? ''))
-  return composeLabel(handleBadge(index, view, e)?.label || edgeLabel(e), [
-    !!cb && { tag: '回调', count: cb, total: e.relationIds.length },
-    (e.mode === 'mixed' || vias.size > 1) && { tag: '混合' },
-  ])
+  return composeLabel(edgeLabel(e), [!!cb && { tag: '回调', count: cb, total: e.relationIds.length }, (e.mode === 'mixed' || vias.size > 1) && { tag: '混合' }])
 }
 
 const after = (index: ModelIndex, view: LevelView, e: ViewEdge): string =>
-  composePill(handleBadge(index, view, e)?.label || edgeLabel(e), [...mechTags(e.mechs, e.relationIds.length), e.mode === 'mixed' && { tag: '混合' }]).text
+  composePill(edgeLabel(e), [...mechTags(e.mechs, e.relationIds.length), e.mode === 'mixed' && { tag: '混合' }]).text
 
 it.skipIf(!process.env.MECH_REPORT)(
   '机制标签实测',

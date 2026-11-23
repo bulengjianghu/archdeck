@@ -12,17 +12,9 @@ import {
   deriveChildSketch,
   diffModels,
   layoutForSave,
-  GRID_GAP_X,
-  GRID_GAP_Y,
   foldReference,
-  gridLayout,
   referenceNodes,
   referenceRelations,
-  ROOT_BAND_COLS,
-  ROOT_BAND_GAP,
-  ROOT_BAND_PAD,
-  ROOT_BAND_ROW,
-  ROOT_BAND_X0,
   load,
   loadModel,
   prefixMap,
@@ -98,7 +90,7 @@ const codes = (issues: { code: string }[]) => issues.map(i => i.code)
 const seedUi = () => seedFromBaseline('fe.ui', baseline, { id: 'd1' })
 
 describe('X9 挂载点：读取', () => {
-  it('非根草图的模块挂在 mount 下；abstraction 落到挂载点模块；from、layout 不进索引；无 layout 标 needsLayout', () => {
+  it('非根草图的模块挂在 mount 下；abstraction 落到挂载点模块；from、layout 不进索引；layout 只读忽略（ADR-0088：照常解析不报错、不标 needsLayout）', () => {
     const sk = `sketch:\n  id: d1\n  mount: fe.ui.view\n  abstraction: 只读派生\n  modules:\n    - { id: fe.ui.view.body, name: Body, from: [fe.ui.view.header] }\n  layout:\n    modules: { fe.ui.view.body: { x: 1, y: 2 } }\n`
     const { index, issues } = loadModel(files({ 'sketches/fe.ui.view.yaml': sk }))
     expect(issues.filter(i => i.severity === 'error')).toEqual([])
@@ -106,8 +98,9 @@ describe('X9 挂载点：读取', () => {
     expect(index.modules.get('fe.ui.view.body')).not.toHaveProperty('from')
     expect(index.modules.get('fe.ui.view')?.abstraction).toBe('只读派生')
     const s = index.model.sketches.find(x => x.def.id === 'd1')!
-    expect(s).toMatchObject({ mount: 'fe.ui.view', needsLayout: false })
-    expect(index.model.sketches.find(x => x.def.id === 'skeleton')).toMatchObject({ mount: 'root', needsLayout: true })
+    expect(s).toMatchObject({ mount: 'fe.ui.view' })
+    expect(s).not.toHaveProperty('needsLayout')
+    expect(index.model.sketches.find(x => x.def.id === 'skeleton')).toMatchObject({ mount: 'root' })
   })
 
   it('非草图文件写了不同的原则即重定义（以草图为准）；挂载点不存在只提醒', () => {
@@ -279,27 +272,31 @@ describe('X18 底稿从基线复制', () => {
 })
 
 describe('X7j 合并', () => {
-  it('from 为基线 ID 闭包；来源降为新模块的子模块并写入下一层草图；关系重指向、同对同类型去重；位置取重心', () => {
+  it('from 为基线 ID 闭包；来源降为新模块的子模块并写入下一层草图；关系记精确端点、搬进下一层（ADR-0066）；不再写坐标（ADR-0088）', () => {
     const ui = seedUi()
     ui.layout = { modules: { 'fe.ui.view': { x: 0, y: 0 }, 'fe.ui.list': { x: 100, y: 50 }, 'fe.ui.form': { x: 0, y: 200 } } }
     const r = run({ 'fe.ui': ui }, { op: 'merge', sketch: 'fe.ui', ids: ['fe.ui.view', 'fe.ui.list'], name: '展示', id: 'show' })
     const s = r.design['fe.ui']
     expect(s.modules!.map(m => m.id)).toEqual(['fe.ui.show', 'fe.ui.form'])
     expect(s.modules![0]).toMatchObject({ id: 'fe.ui.show', name: '展示', kind: 'component', from: ['fe.ui.view', 'fe.ui.list'] })
-    // view→api 与 list→api 重指向为 show→api 后去重；view→list 成了内部关系，进下一层
-    expect(s.relations!.map(r => [r.id, r.from, r.to])).toEqual([
-      ['rel.view-api', 'fe.ui.show', 'core.api'],
-      ['rel.form-store', 'fe.ui.form', 'core.store'],
-    ])
-    expect(s.layout!.modules!['fe.ui.show']).toEqual({ x: 50, y: 25 })
+    // X7d（ADR-0066）：view→api 与 list→api 不改指到 show，记到 show.view / show.list 并搬进下一层（core.api 在那里是引用）；view→list 成了内部关系
+    expect(s.relations!.map(r => [r.id, r.from, r.to])).toEqual([['rel.form-store', 'fe.ui.form', 'core.store']])
+    // 第二十六轮（ADR-0088）：草图不存坐标——合并不再按重心写位置，来源的旧坐标随之去掉
+    expect(s.layout?.modules?.['fe.ui.show']).toBeUndefined()
+    expect(s.layout?.modules?.['fe.ui.view']).toBeUndefined()
     const child = r.design['fe.ui.show']
     expect(child.modules!.map(m => [m.id, m.from])).toEqual([
       ['fe.ui.show.view', ['fe.ui.view']],
       ['fe.ui.show.list', ['fe.ui.list']],
     ])
-    expect(child.relations).toEqual([{ id: 'rel.view-list', from: 'fe.ui.show.view', to: 'fe.ui.show.list', type: 'calls' }])
+    expect(child.relations!.map(r => [r.id, r.from, r.to])).toEqual([
+      ['rel.view-list', 'fe.ui.show.view', 'fe.ui.show.list'],
+      ['rel.view-api', 'fe.ui.show.view', 'core.api'],
+      ['rel.list-api', 'fe.ui.show.list', 'core.api'],
+    ])
     expect(r.effects.sketches.sort()).toEqual(['fe.ui', 'fe.ui.show'])
-    expect(r.effects.removed).toEqual(['rel.list-api'])
+    expect(r.effects.removed).toEqual([])
+    expect(validateSketch(child, { persistent, file: 'designs/d1/sketches/fe.ui.show.yaml', index: baseline, design: r.design }).errors).toEqual([])
   })
 
   it('闭包展开：合并已合并过的结果，from 仍指向基线；闭包不足两个基线 ID 时不记 from（读作新增 + 移动）', () => {
@@ -357,7 +354,7 @@ describe('X7k 拆分与 X16 待重连', () => {
 })
 
 describe('X7d 降级 / 升级 / 移入', () => {
-  it('降级：本层消失、写入目标的下一层草图（不存在则从基线推出），关系重指向目标并去重，记 from；一步改两张', () => {
+  it('降级：本层消失、写入目标的下一层草图（不存在则从基线推出），关系不改写端点、搬进下一层，与目标之间的去掉，记 from；一步改两张', () => {
     const r = run({ 'fe.ui': seedUi() }, { op: 'demote', sketch: 'fe.ui', id: 'fe.ui.list', target: 'fe.ui.view' })
     expect(r.design['fe.ui'].modules!.map(m => m.id)).toEqual(['fe.ui.view', 'fe.ui.form'])
     expect(r.design['fe.ui'].relations!.map(x => [x.id, x.from, x.to])).toEqual([
@@ -368,11 +365,21 @@ describe('X7d 降级 / 升级 / 移入', () => {
       ['fe.ui.view.header', undefined],
       ['fe.ui.view.list', ['fe.ui.list']],
     ])
+    // ADR-0066：list→api 记到 view.list，在 view 那一张里（core.api 是引用）；view→list 连了祖先，去掉
+    expect(r.design['fe.ui.view'].relations!.map(x => [x.id, x.from, x.to])).toEqual([
+      ['rel.header-store', 'fe.ui.view.header', 'core.store'],
+      ['rel.list-api', 'fe.ui.view.list', 'core.api'],
+    ])
+    expect(r.effects.removed).toEqual(['rel.view-list'])
     expect(r.effects.createdSketches).toEqual(['fe.ui.view'])
     expect(r.effects.sketches.sort()).toEqual(['fe.ui', 'fe.ui.view'])
+    // 再升级回来：关系跟着回到父层，端点仍是精确成员
+    const back = run(r.design, { op: 'promote', sketch: 'fe.ui.view', id: 'fe.ui.view.list' })
+    expect(back.design['fe.ui'].relations!.find(x => x.id === 'rel.list-api')).toMatchObject({ from: 'fe.ui.list', to: 'core.api' })
+    expect(back.design['fe.ui.view'].relations!.map(x => x.id)).toEqual(['rel.header-store'])
   })
 
-  it('升级：成为父层的模块，下一层的关系不带上来、留作待重连；根草图里移入换层，前缀级联', () => {
+  it('升级：成为父层的模块，关系记精确端点（与原层留下的模块之间的留在原张、成为引用），不再待重连；根草图里移入换层，前缀级联', () => {
     const child = seedFromBaseline('core.api', baseline, { id: 'd1' })
     const r = run({ 'core.api': child }, { op: 'promote', sketch: 'core.api', id: 'core.api.cache' })
     expect(r.design.root.modules![1].children!.map(m => [m.id, m.from])).toEqual([
@@ -380,8 +387,8 @@ describe('X7d 降级 / 升级 / 移入', () => {
       ['core.store', undefined],
       ['core.cache', ['core.api.cache']],
     ])
-    expect(r.design['core.api'].relations).toEqual([{ id: 'rel.impl-cache', from: 'core.api.impl', to: 'core.api.cache', type: 'calls' }])
-    expect(validateSketch(r.design['core.api'], { persistent, file: 'designs/d1/sketches/core.api.yaml', index: baseline }).pending).toEqual(['rel.impl-cache'])
+    expect(r.design['core.api'].relations).toEqual([{ id: 'rel.impl-cache', from: 'core.api.impl', to: 'core.cache', type: 'calls' }])
+    expect(validateSketch(r.design['core.api'], { persistent, file: 'designs/d1/sketches/core.api.yaml', index: baseline, design: r.design }).pending).toEqual([])
     const m = run({ root: seedFromBaseline('root', baseline, { id: 'd1' }), 'fe.ui': seedUi() }, { op: 'moveIn', id: 'fe.ui', layer: 'core' })
     expect(m.design.root.modules![1].children!.at(-1)).toMatchObject({ id: 'core.ui', from: ['fe.ui'] })
     expect(m.design.root.relations!.find(x => x.id === 'rel.ui-api')).toMatchObject({ from: 'core.ui' })
@@ -404,45 +411,6 @@ describe('X7d 降级 / 升级 / 移入', () => {
 })
 
 describe('X15 位置、X19 引用节点', () => {
-  it('拖动节点、拖动标签、重新排列（网格）；改 ID 时位置跟着走', () => {
-    let s = seedUi()
-    const step = (op: Parameters<typeof applyEdit>[1]) => {
-      const r = applyEdit(s, op, { persistent, designSketch: true, known: id => baseline.modules.has(id) })
-      if (!r.ok) throw new Error(r.reason)
-      s = r.sketch
-    }
-    step({ op: 'autoArrange' })
-    // X22：引用节点的位置由规则算，重新排列只排本层模块
-    expect(Object.keys(s.layout!.modules!)).toEqual(['fe.ui.view', 'fe.ui.list', 'fe.ui.form'])
-    step({ op: 'moveNode', positions: { 'fe.ui.view': { x: 5, y: 6 } } })
-    step({ op: 'relabel', id: 'rel.view-api', label: { x: 1, y: 1 } })
-    expect(s.layout).toMatchObject({ modules: { 'fe.ui.view': { x: 5, y: 6 } }, relations: { 'rel.view-api': { label: { x: 1, y: 1 } } } })
-    const r = run({ 'fe.ui': s }, { op: 'rename', sketch: 'fe.ui', id: 'fe.ui.view', newId: 'screen' })
-    expect(r.design['fe.ui'].layout!.modules!['fe.ui.screen']).toEqual({ x: 5, y: 6 })
-  })
-
-  it('X21（T2b 裁决 3）根草图：layout 对层不记位置，带内的第二级模块记 x 与相对带顶的 y（不小于 0）；初始布局按列数折行；移入带走位置', () => {
-    const root = seedFromBaseline('root', baseline, { id: 'd1' })
-    const grid = gridLayout(root).modules!
-    expect(grid.core).toBeUndefined()
-    expect(grid['core.store']).toEqual({ x: ROOT_BAND_X0 + ROOT_BAND_GAP, y: ROOT_BAND_PAD })
-    const r = applyEdit(root, { op: 'moveNode', positions: { 'core.api': { x: 300, y: 120 }, core: { x: 1, y: 2 } } }, { persistent, designSketch: true })
-    if (!r.ok) throw new Error(r.reason)
-    expect(r.sketch.layout!.modules).toEqual({ 'core.api': { x: 300, y: 120 } })
-    const neg = applyEdit(root, { op: 'moveNode', positions: { 'core.api': { x: 300, y: -5 } } }, { persistent, designSketch: true })
-    if (!neg.ok) throw new Error(neg.reason)
-    expect(neg.sketch.layout!.modules!['core.api']).toEqual({ x: 300, y: 0 })
-    const moved = run({ root: r.sketch }, { op: 'moveIn', id: 'core.api', layer: 'fe' })
-    expect(moved.design.root.layout!.modules).toEqual({ 'fe.api': { x: 300, y: 120 } })
-    // 折行：一条带里超过 ROOT_BAND_COLS 个时，第 COLS+1 个到第二行行首
-    const wide: SketchDef = {
-      id: 'w',
-      mount: 'root',
-      modules: [{ id: 'l', name: 'L', kind: 'layer', children: Array.from({ length: ROOT_BAND_COLS + 1 }, (_, i) => ({ id: `l.m${i}`, name: `M${i}` })) }],
-    }
-    expect(gridLayout(wide).modules![`l.m${ROOT_BAND_COLS}`]).toEqual({ x: ROOT_BAND_X0, y: ROOT_BAND_PAD + ROOT_BAND_ROW })
-  })
-
   it('05 裁决 4：外部端点按与挂载点同深度的祖先折叠——引用节点显示折叠后的 ID，数据仍记精确端点；根草图不折叠', () => {
     expect(foldReference('fe.ui', 'core.api.impl')).toBe('core.api')
     expect(foldReference('fe.ui', 'core.api')).toBe('core.api')
@@ -473,43 +441,6 @@ describe('X15 位置、X19 引用节点', () => {
       ok: false,
       code: 'root-only',
     })
-  })
-
-  it('X22 初始布局：本层模块按中心区的可用宽度排网格、整块水平居中（坐标相对中心区的内容原点），引用节点不进 layout', () => {
-    const def: SketchDef = {
-      ...seedUi(),
-      relations: [
-        { id: 'r1', from: 'fe.ui.view', to: 'core.api', type: 'calls' },
-        { id: 'r2', from: 'core.store', to: 'fe.ui.form', type: 'notifies' },
-      ],
-    }
-    const g = gridLayout(def).modules!
-    expect(Object.keys(g)).toEqual(['fe.ui.view', 'fe.ui.list', 'fe.ui.form'])
-    // 没给宽度：近似方阵（3 个 → 2 列）
-    expect([g['fe.ui.view'], g['fe.ui.list'], g['fe.ui.form']]).toEqual([
-      { x: 0, y: 0 },
-      { x: GRID_GAP_X, y: 0 },
-      { x: 0, y: GRID_GAP_Y },
-    ])
-    // 宽度只够两列：两列，居中
-    const two = gridLayout(def, { w: 168 + GRID_GAP_X + 40 }).modules!
-    expect([two['fe.ui.view'], two['fe.ui.list'], two['fe.ui.form']]).toEqual([
-      { x: 20, y: 0 },
-      { x: 20 + GRID_GAP_X, y: 0 },
-      { x: 20, y: GRID_GAP_Y },
-    ])
-    const wide = gridLayout(def, { w: 2000, h: 456 }).modules!
-    // 宽度够：一行排开；给了高度时整块垂直居中
-    expect(new Set(Object.values(wide).map(p => p.y))).toEqual(new Set([200]))
-  })
-
-  it('X22：拖动只记本层模块的位置——引用节点不记，只拖引用时拒绝', () => {
-    const c = { persistent, designSketch: true, known: (id: string) => baseline.modules.has(id) }
-    const def: SketchDef = { ...seedUi(), relations: [{ id: 'r1', from: 'fe.ui.view', to: 'core.api', type: 'calls' }] }
-    const r = applyEdit(def, { op: 'moveNode', positions: { 'fe.ui.view': { x: 5, y: 6 }, 'core.api': { x: 900, y: 9 } } }, c)
-    if (!r.ok) throw new Error(r.reason)
-    expect(r.sketch.layout!.modules).toEqual({ 'fe.ui.view': { x: 5, y: 6 } })
-    expect(applyEdit(def, { op: 'moveNode', positions: { 'core.api': { x: 900, y: 9 } } }, c)).toMatchObject({ ok: false, code: 'invalid' })
   })
 
   it('引用外部模块：只是布局里的位置；保存时没有关系的引用丢弃并给出清单；两端都是引用的关系不能建', () => {
@@ -590,7 +521,9 @@ describe('X17 两个对比按血缘', () => {
     const set = run({ 'fe.ui': seedUi() }, { op: 'merge', sketch: 'fe.ui', ids: ['fe.ui.view', 'fe.ui.list'], name: 'S', id: 'show' }).design
     const all = design(set)
     const c = sketchCheck(all.find(x => x.mount === 'fe.ui')!, baseline, { design: all })
-    expect(c.deviations.map(d => d.key).sort()).toEqual(['missing-module:fe.ui.show', 'missing-relation:rel.view-api', 'not-applied:fe.ui.list', 'not-applied:fe.ui.view'])
+    expect(c.deviations.map(d => d.key).sort()).toEqual(['missing-module:fe.ui.show', 'not-applied:fe.ui.list', 'not-applied:fe.ui.view'])
+    // ADR-0066：view→api 记在 show 那一张（精确端点 show.view），由那一张报缺
+    expect(sketchCheck(all.find(x => x.mount === 'fe.ui.show')!, baseline, { design: all }).deviations.map(d => d.key)).toContain('missing-relation:rel.view-api')
     expect(c.deviations.find(d => d.key === 'missing-module:fe.ui.show')!.message).toContain('合并 View、List 为 S')
     const root = seedFromBaseline('root', baseline, { id: 'd1' })
     expect(compareSketch(entity(root), baseline, { mode: 'current' }).changes).toEqual([])

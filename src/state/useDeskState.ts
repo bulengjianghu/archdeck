@@ -1,25 +1,24 @@
 /**
- * DeskState：协调者（docs/architecture/view-state.md §2）。
- * - 持有视图状态（一个值）、加载后的模型与对比基线；
- * - 唯一写入口 dispatch(action) → transition() → 写入新状态；对外的操作都是构造动作并 dispatch 的包装；
- * - 派生要画的数据：核心（层次、选中、视角、层次视图）平铺，领域派生分组——run 回放、files 源码、versions 版本、facts 架构治理、evidence 步骤证据、explainers 图解、evolution 演化事实（ADR-0013、ADR-0015、ADR-0023，见 ./desk/）；
- * - 与外界的交互交给同步适配器：路由（sync/router）、模型源（sync/modelSource）、布局（sync/layout）、源码（sync/source）。
+ * DeskState：协调者（docs/architecture/view-state.md §2；sketch-editor2「领域优先、领域内按角色分层」）。
+ * - 上层是 5 个各组共用的同步适配器：路由（sync/router）、模型源（sync/modelSource）、描述写入（sync/writer）、布局（sync/layout）、源码（sync/source）；
+ * - 下层是会话，各持有一个值、各是它唯一的赋值处：浏览（desk/browse，ViewState——写入口 dispatch 与操作 → 派生）、
+ *   编辑（desk/edit，EditSession——写入口编辑操作 → 派生 / 写回）、对话（desk/dialogue）；
+ * - 这里只接线：组之间的接缝（进出草图、重新加载、设计索引）与工作区、设计说明与设计记录。
  * 呈现层只读这里的状态、只调这里的操作，不直接调用模型层的计算。
  */
+import { createTodo } from './desk/browse/todo'
 import { computed, ref, shallowRef, watch } from 'vue'
 import type { Router } from 'vue-router'
 import {
   RELATION_TYPES,
+  isLong,
+  uncheckedInvariants,
   planScenario,
-  projectLevel,
-  stageEnds,
   type DesignInfo,
   type ModelCommit,
   type Issue,
-  type LevelView,
   type ModelIndex,
   type RawFile,
-  type ScenarioPlan,
   reworkList,
   reworkScope as reworkScopeOf,
   reworkItemMarkdown,
@@ -32,25 +31,35 @@ import {
   type ModuleRole,
   type RuleKind,
   type TranscriptRecord,
+  type PageNoteOp,
+  isArchived,
+  parseDesignNotes,
+  NOTE_LINEAGE_LABEL,
+  taskBrief,
+  type LevelView,
+  reclassified,
+  // 线 A（第二十七轮 ST-13）：据此起草
+  isLayered,
+  moduleName,
+  levelPositions,
+  tierView,
+  draftStrata as draftStrataOf,
+  draftPrompt,
+  seedFromBaseline,
 } from '@/model'
 import {
   DEFAULT_TOGGLES,
   encodeView,
-  keyIntent,
-  viewpointOf,
-  selectedOf,
-  transition,
-  type CanvasMode,
-  type Selection,
   type Toggles,
-  type ImpactQuery,
-  type ViewAction,
-  type ViewState,
   EMPTY_WORKSPACE,
   docKey,
   hasTab,
   layoutContextOf,
+  lensAvailability,
   subjectOf,
+  viewsShownOf,
+  type Fill,
+  type Locate,
   viewKey,
   workspaceTransition,
   type DocRef,
@@ -64,28 +73,37 @@ import { attachWorkspaceMemory, type WorkspaceMemory } from './sync/workspaceMem
 import { fetchAndLoad, watchModelChanges, type Baselines, type ChangeEvents, type DesignNote, type FetchModel } from './sync/modelSource'
 import { createLayoutSync } from './sync/layout'
 import { bandColumnsFor, layoutView, type LayoutOptions } from '@/layout/layout'
+import type { LayoutTiers } from '@/layout/layout'
+import { editMarks, withAlwaysDrawn, type EditMarks } from '@/layout/canvas'
+import { sketchTiers } from './desk/edit/derive'
 import { NO_SOURCE, createSourceSync, type SourceFetcher } from './sync/source'
 import { NO_WRITER, type ModelWriter, type WriteOutcome } from './sync/writer'
-import { createRun } from './desk/run'
-import { createFiles } from './desk/files'
-import { createVersions } from './desk/versions'
-import { createFacts } from './desk/facts'
-import { createReview } from './desk/review'
-import { createEvolution } from './desk/evolution'
+import { createActions } from './desk/browse/actions'
+import { createProjection } from './desk/browse/projection'
+import { createRun } from './desk/browse/run'
+import { createFiles } from './desk/browse/files'
+import { createVersions } from './desk/browse/versions'
+import { createFacts } from './desk/browse/facts'
+import { createReview } from './desk/browse/review'
+import { createEvolution } from './desk/browse/evolution'
 import { createIntent } from './desk/intent'
-import { createEvidence } from './desk/evidence'
+import { createEvidence } from './desk/browse/evidence'
 import { createEdit } from './desk/edit'
-import { createExplainers } from './desk/explainers'
+import { createExplainers } from './desk/browse/explainers'
+import { handoffEntries } from './desk/edit/checklist'
+import { createDesignExplainers } from './desk/browse/explainers'
 import { createDialogue, NO_AGENT, type AgentTransport } from './desk/dialogue'
+import { createExplainerQueue } from './desk/edit/explainerQueue'
 
-export type { CanvasMode, ImpactQuery, Selection, Toggles, DocRef, Tab, TabGroup, ViewKind, Subject, LayoutContext, WorkspaceState } from './transition'
-export type { ExplainerRefView, BasisChangeKind } from './desk/explainers'
+export type { ImpactQuery, Selection, Toggles, DocRef, Tab, TabGroup, ViewKind, Subject, LayoutContext, WorkspaceState, Lens, Fill, Locate } from './transition'
+export type { ExplainerRefView, BasisChangeKind } from './desk/browse/explainers'
+export type { DesignExplainerViewData, ExplainerWriteOutcome } from './desk/browse/explainers'
 export { encodeSelection, decodeSelection } from './transition'
-export { isResident } from './transition'
+export { isResident, docGroupOf } from './transition'
 export { browserMemory } from './sync/workspaceMemory'
 export type { CompareSource, ModelPayload, FetchModel } from './sync/modelSource'
 export type { SourceFetcher, Resource } from './sync/source'
-export type { ModelWriter, WriteOutcome, SketchSaveOutcome, DesignSaveOutcome, DesignSketchWrite, ArchivePreview } from './sync/writer'
+export type { ModelWriter, WriteOutcome, SketchSaveOutcome, DesignSaveOutcome, DesignSketchWrite, ArchivePreview, EarlyState, EarlyAction } from './sync/writer'
 
 export type DeskOptions = RouterSyncOptions & {
   /** 被描述项目的源码（G1、G2）；缺省为没有源码来源（只看描述的测试） */
@@ -120,106 +138,76 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
   /** DL-3、DL-10：草图版本里设计的编号表与设计说明 */
   const payloadChanges = shallowRef<unknown>(undefined)
   const notes = shallowRef<DesignNote[]>([])
+  /** DL-66、DL-68：设计记录 notes.yaml 的全文（草图版本的载荷带来；面板改删后换成写端点返回的全文） */
+  const recordText = shallowRef<string | undefined>(undefined)
   /** DL-51：设计里落盘的对话（草图版本的载荷带来） */
   const transcript = shallowRef<TranscriptRecord[] | undefined>(undefined)
+  /** EX-11（R1）：草图版本里设计的图解（目标 → HTML） */
+  const designExplainerFiles = shallowRef<Record<string, string>>({})
   /** DA-6：AI 正在修改草图（对话「改」的一轮在跑）——编辑分组据此只读；对话在编辑分组之后创建，这里先占位 */
   const aiEditing = shallowRef(false)
-  const state = shallowRef<ViewState>({ levelId: '', selection: null, hover: null, toggles: DEFAULT_TOGGLES(RELATION_TYPES), playback: null })
-  /** V12：最近一次模式切换映射不过去而清空的选中（面板说明原因）；下一次改变状态的动作即收回 */
-  const droppedSelection = shallowRef<Selection | null>(null)
-  /** 每次层次切换递增，界面据此决定是否适应画布 */
-  const levelVersion = ref(0)
   let router: RouterSync | null = null
   const sourceSync = createSourceSync(options.source ?? NO_SOURCE)
 
-  // ── 唯一写入口 ──
-  /** 返回状态是否改变 */
-  function dispatch(action: ViewAction): boolean {
-    const idx = index.value
-    if (!idx) return false
-    const prev = state.value
-    const {
-      state: next,
-      history,
-      dropped,
-    } = transition(prev, action, {
-      index: idx,
+  // ── 浏览组的写入口（dispatch 与操作）：持有视图状态，dispatch 是它唯一的赋值处 ──
+  const actions = createActions({
+    initial: { levelId: '', selection: null, hover: null, toggles: DEFAULT_TOGGLES(RELATION_TYPES), playback: null },
+    index,
+    context: () => ({
       plan: plan.value,
       levelView: view.value,
       scenarioView: run.scenarioView.value,
       editable: edit.editable,
       structurePair: facts.structurePair,
-    })
-    if (next === prev) return false
-    droppedSelection.value = dropped ?? null
-    state.value = next
-    if (next.levelId !== prev.levelId) levelVersion.value++
-    router?.write(encodeView(next, idx, plan.value), history)
-    return true
+      hasFacts: hasFacts(),
+    }),
+    project: (next, idx, history) => router?.write(encodeView(next, idx, plan.value), history),
+    choices: () => run.choices.value,
+    edit: () => edit,
+    show: idx => (index.value = idx),
+  })
+  const { state, droppedSelection, levelVersion, dispatch } = actions
+  /** V17：有没有代码事实——设计版本、历史提交没有（对照、事实不可用）；读取中、出错仍算有（画布自己说明） */
+  function hasFacts(): boolean {
+    return facts.status.value !== 'design'
   }
 
-  // ── 派生 ──
-  const levelId = computed(() => state.value.levelId)
-  const selection = computed(() => state.value.selection)
-  const hoverId = computed(() => state.value.hover)
-  /** K15b：影响面查询；null =「不看」 */
-  const impactQuery = computed(() => state.value.impactQuery ?? null)
-  const playback = computed(() => state.value.playback)
-  const levelPath = computed(() => (index.value && levelId.value ? (index.value.pathOf.get(levelId.value) ?? []) : []))
-  /** LY-6：视角只有结构 / 交互；回放 = 交互 + playback（选中一个场景） */
-  const viewpoint = computed(() => viewpointOf(state.value))
-  /** 回放中（交互视角 + 一个场景） */
-  const playing = computed(() => !!state.value.playback)
-  /** V11：画布模式（回放中为进入前的模式，退出场景即回到它） */
-  const mode = computed<CanvasMode>(() => state.value.mode ?? 'interaction')
-  const selected = computed(() => selectedOf(state.value))
-
-  /** 打开的场景的回放计划：只随场景与模型变化 */
-  const scenarioId = computed(() => state.value.playback?.scenarioId ?? null)
-  const plan = computed<ScenarioPlan | null>(() => (index.value && scenarioId.value ? planScenario(index.value, scenarioId.value) : null))
-
-  /** 层次视图只依赖层次、显示开关与打开的场景：悬停、选中、播放头变化时 togglesNow 的值不变，不引起重新投影与布局（ADR-0009） */
-  const togglesNow = computed(() => state.value.toggles)
   /** O6：分层总览中临时展开的层（只属于这次浏览，不进视图状态与 URL）；层次变化即收起 */
   const expandedBands = shallowRef<string[]>([])
-  watch(levelId, () => (expandedBands.value = []))
   const toggleBand = (layerId: string) =>
     (expandedBands.value = expandedBands.value.includes(layerId) ? expandedBands.value.filter(x => x !== layerId) : [...expandedBands.value, layerId])
   /** O7：带内列数随画布宽度变化（只在列数变化时重新布局） */
   const layoutOpts = shallowRef<LayoutOptions>({})
-  const setCanvasWidth = (px: number) => {
+  const setCanvasWidth = (px: number, hpx?: number) => {
+    // LY-27：视图区占满时画布收起（宽 0），不当作画布变窄重新布局
+    if (px <= 0) return
     const bandColumns = bandColumnsFor(px)
-    if (layoutOpts.value.bandColumns !== bandColumns) layoutOpts.value = { bandColumns }
+    // 审核 S2：画布安全区的大致宽高（扣掉四周留白与上下浮层），按 20 px 取整，窗口小幅变化不重排
+    const q = (v: number) => Math.max(0, Math.floor(v / 20) * 20)
+    const area = hpx && hpx > 0 ? { w: q(px - 48), h: q(hpx - 170) } : layoutOpts.value.area
+    const same = layoutOpts.value.bandColumns === bandColumns && layoutOpts.value.area?.w === area?.w && layoutOpts.value.area?.h === area?.h
+    if (!same) layoutOpts.value = { bandColumns, ...(area ? { area } : {}) }
   }
-  const editing = computed(() => !!state.value.editing)
-  const view = computed<LevelView | null>(() => {
-    const t = togglesNow.value
-    // 草图画布（ADR-0025）自己布局，不走层次投影与 elk
-    if (!index.value || !levelId.value || editing.value) return null
-    try {
-      // L9：回放中舞台不受显示开关影响，并补齐场景帧端点的边界节点与参与者（P12）
-      const expanded = expandedBands.value.length ? { expandedBands: expandedBands.value } : {}
-      if (plan.value) return projectLevel(index.value, levelId.value, { showBoundaries: true, scenarioEnds: stageEnds(plan.value), ...expanded })
-      return projectLevel(index.value, levelId.value, {
-        ...expanded,
-        showBoundaries: t.showBoundaries,
-        currentOnly: t.currentOnly,
-        relationTypes: t.relationTypes.length === RELATION_TYPES.length ? undefined : t.relationTypes,
-      })
-    } catch {
-      return null
-    }
-  })
+  // ── 浏览组的派生：核心（层次、选中、视角、回放计划、层次视图） ──
+  /** X56、X59、L28⑤（线 H，ADR-0089）：草图的视图加工与草图的行——编辑会话建好后接上（会话依赖下面的派生，先留位置） */
+  const editViewHook = shallowRef<((v: LevelView) => LevelView) | null>(null)
+  const sketchTiersHook = shallowRef<(() => LayoutTiers | null) | null>(null)
+  const projection = createProjection({ state, index, expandedBands, editView: editViewHook })
+  const { levelId, selection, hover, impactQuery, playback, levelPath, lens, playing, selected, plan, view } = projection
+  watch(levelId, () => (expandedBands.value = []))
   // ── 领域派生（ADR-0013）──
   const files = createFiles({ state, index, view, sync: sourceSync, design: !!options.version })
   // 架构治理先于布局：结构边与交互边并集布局（L15），两个视角共用同一份布局（V12）
-  /** C6：显示偏好「总是展开表面」——呈现层的本地偏好交来（意图），表面展开并进布局同步 */
-  const surfaceAlways = shallowRef(false)
-  const setSurfaceAlways = (on: boolean) => {
-    if (surfaceAlways.value !== on) surfaceAlways.value = on
-  }
-  const facts = createFacts({ state, index, view, files, sync: sourceSync, design: !!options.version, sketches, surfaceAlways })
-  const { positioned, pending: layoutPending } = createLayoutSync(view, layoutView, layoutOpts, facts.layoutLinks)
+  const facts = createFacts({ state, index, view, files, sync: sourceSync, design: !!options.version, sketches })
+  /** 交给布局的行：草图里用草图的行（打开时当前版本的依赖深度，sketchTiers），浏览用当前层的（L28） */
+  const layoutTiersNow = computed<LayoutTiers | null>(() => (state.value.editing && sketchTiersHook.value ? sketchTiersHook.value() : facts.layoutTiers.value))
+  const {
+    positioned,
+    pending: layoutPending,
+    slow: layoutSlow,
+    failure: layoutFailure,
+    retry: retryLayout,
+  } = createLayoutSync(view, layoutView, layoutOpts, layoutTiersNow, {})
   // 步骤的代码证据（S16、S17）：时序图的「?」由 run 交给 Layout，所以先于 run 创建
   const evidence = createEvidence({ state, index, plan, planOf: planScenario, files, sync: sourceSync, design: !!options.version, carrierOf: facts.carrierOf })
   const run = createRun({ state, index, levelId, plan, view, positioned, fileOwners: files.owners, evidence: evidence.levels })
@@ -239,6 +227,19 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     hasBase: () => !!baselines.value.base,
     // X17：设计的基线——载荷给出 base.commit 那一版时用它，否则为当前版本（新建设计时底稿即从当前版本复制）
     baseline: () => baselines.value.base?.index ?? baselines.value.current?.index ?? null,
+    // DL-85：任务单的代码证据——当前版本的关系在代码事实里的证实状态
+    codeFacts: () => {
+      const cur = baselines.value.current?.index
+      const rel = cur ? facts.confirmationsFor(cur) : null
+      return rel ? { relations: rel } : null
+    },
+    // DL-89：任务单的实施约定——设计记录（下面创建，求值时读）与设计里的图解目标
+    brief: () => {
+      const v = options.version
+      return isSketchRevision(v)
+        ? taskBrief(v.design, recordGroup.notes.value, Object.keys(designExplainerFiles.value ?? {}), edit.session.value?.doc.sketches)
+        : undefined
+    },
     prompt: () => sketchPrompt.value,
     selection: () => state.value.selection,
     showDiff: () => state.value.toggles.showDiff,
@@ -253,6 +254,12 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
       const v = options.version
       return isSketchRevision(v) ? designs.value.find(d => d.id === v.design) : undefined
     },
+    // LY-18：认可前检查单读对话里「需要你做的事」的条目（对话在下面创建，这里只在求值时读）
+    handoffs: () => handoffEntries(dialogue.state.value.transcript),
+    // 03 §2.3（合并接缝）：认可前检查单「没有图解的新模块」——设计里有图解的模块（图解分组在下面创建，求值时读）
+    explained: () => designExplainers.modules.value,
+    // DL-90–DL-93：设计记录（交接结项、保留草图写法、记录与草图一致）；记录分组在下面创建，求值时读
+    notes: () => (noteDesign ? recordGroup.notes.value : null),
   })
   const allIssues = computed(() => [...issues.value, ...files.warnings.value, ...facts.gateIssues.value])
   /** W-6、Q7：返工清单——问题页签与画布角标；源码归属与代码事实只对当前版本（G9、K8），草图偏差对设计各轮也有（X4） */
@@ -304,6 +311,20 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
   // ── 人确认层（Z1–Z6，ADR-0023）：确认状态的派生与确认的写入意图；只对当前版本 ──
   const review = createReview({ index, version: options.version, writer })
   const explainers = createExplainers({ index })
+  // R1（ADR-0069）：设计里的图解——草图里「图解」标签的来源、回落与写入
+  const designExplainers = createDesignExplainers({
+    design: isSketchRevision(options.version) ? options.version.design : null,
+    files: designExplainerFiles,
+    index,
+    current: () => baselines.value.current?.index ?? null,
+    active: () => edit.active.value && edit.target?.kind === 'design',
+    selection: () => state.value.selection,
+    sheet: () => edit.session.value?.mount ?? null,
+    writer: options.writer ?? NO_WRITER,
+    reload: () => reload(),
+    // EX-19（合并接缝）：设计图解引用的设计记录取 A 线的设计记录分组（在下面创建，求值时读）
+    record: () => recordGroup.notes.value,
+  })
 
   /** W-6、Q9：给 agent 的指令（Markdown）；不给返工项时为整份清单 */
   /** LY-13：核对标签的系统 / 层汇总——这几棵子树里的返工项按五类计数（口径同返工清单） */
@@ -360,16 +381,15 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
       payloadSketchFiles.value = loaded.payload.sketchFiles
       payloadChanges.value = loaded.payload.changes
       notes.value = loaded.payload.notes ?? []
+      recordText.value = loaded.payload.record
       transcript.value = loaded.payload.transcript
+      designExplainerFiles.value = loaded.payload.designExplainers ?? {}
       loadedIndex.value = loaded.model.index
-      index.value = edit.onReloaded()
       status.value = 'ready'
       loadError.value = undefined
-      // 首次加载由 init() 按 URL 决定层次；重新加载时保留层次与选中（N5）
-      if (prevIndex) {
-        dispatch({ type: 'reloaded', previousPath })
-        void sourceSync.refresh()
-      }
+      // 编辑中的草图先比对并给出要显示的索引；首次加载由 init() 按 URL 决定层次，重新加载时保留层次与选中（N5）
+      actions.reloaded(prevIndex ? previousPath : null)
+      if (prevIndex) void sourceSync.refresh()
     } catch (e) {
       if (n < reloadApplied) return
       status.value = index.value ? 'ready' : 'error'
@@ -398,31 +418,27 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     levelVersion.value++
   }
 
-  // ── 操作：构造动作并 dispatch ──
-  const drillInto = (id: string) => dispatch({ type: 'drill', id })
-  const goTo = (id: string, select?: Selection | null) => void dispatch({ type: 'goTo', id, select })
-  const goUp = () => void dispatch({ type: 'goUp' })
-  const select = (s: Selection | null) => void dispatch({ type: 'select', selection: s })
-  const revealRelation = (id: string) => void dispatch({ type: 'revealRelation', id })
-  const revealModule = (id: string) => void dispatch({ type: 'revealModule', id })
-  const setHover = (id: string | null) => void dispatch({ type: 'hover', id })
-  /** K15b：影响面查询（null =「不看」），一次性 */
-  const queryImpact = (query: ImpactQuery | null) => void dispatch({ type: 'queryImpact', query })
-  const setToggles = (patch: Partial<Toggles>) => void dispatch({ type: 'toggle', patch })
-  const openScenario = (id: string) => void dispatch({ type: 'openScenario', id })
-  const closeScenario = () => void dispatch({ type: 'closeScenario' })
-  /** V11：切到结构 / 交互视角（回放中即退出场景） */
-  const setMode = (m: CanvasMode) => void dispatch({ type: 'setMode', mode: m })
-  const next = () => void dispatch({ type: 'next' })
-  const prev = () => void dispatch({ type: 'prev' })
-  const seek = (frameId: string | null) => void dispatch({ type: 'seek', frameId })
-  /** F6e、F6f：选分支；返回被丢弃的其他分支选择个数（界面据此提示） */
-  const chooseBranch = (pointId: string, option: number): number => {
-    const before = run.choices.value
-    dispatch({ type: 'chooseBranch', pointId, option })
-    return [...before.keys()].filter(k => k !== pointId && !run.choices.value.has(k)).length
-  }
-  const selectFile = (path: string) => select({ kind: 'file', id: path })
+  // ── 操作：构造动作并 dispatch（浏览组的写入口） ──
+  const {
+    drillInto,
+    goTo,
+    goUp,
+    select,
+    revealRelation,
+    revealModule,
+    setHover,
+    queryImpact,
+    setToggles,
+    openScenario,
+    closeScenario,
+    setLens,
+    next,
+    prev,
+    seek,
+    chooseBranch,
+    selectFile,
+    pressKey,
+  } = actions
 
   // ── 工作区（LY，ADR-0064）：视图区的排布与开合是另一个值，只经 workspaceTransition 改变；不进 URL ──
   // 视图标签跟随主语（内容是（主语, 标签类型）的纯函数），这里没有「打开资料」的协调，只有：情境 → setContext（LY-11）、选中另一个文件 → 源代码预览（G15）
@@ -439,11 +455,14 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
   /** LY-7、LY-7a：主语——选中；没有时为当前层次的父模块，根层即系统 */
   const subject = computed<Subject | null>(() => (index.value ? subjectOf(state.value, index.value.rootId) : null))
   // ── 对话（DA-1、DL-12）：选中 / 视角 → 锚点；进入草图画布的对话标签由草图情境的排布给出（LY-11） ──
-  const canvas = computed(() => (edit.active.value ? 'sketch' : viewpoint.value))
+  // 对话锚点的画布情境：草图；主张态与回放按交互；对照 / 事实态按结构（DA-1 的 perspective 仍是这三个词）
+  const canvas = computed(() => (edit.active.value ? 'sketch' : lens.value === 'claim' || playing.value ? 'interaction' : 'structure'))
   const dialogue = createDialogue({
     project: options.project,
     index,
-    selection: selected,
+    // F4（第二十七轮审核）：锚点跟着视图区的主语（选中；没有时为当前父模块，根层为系统），不只跟选中
+    selection: subject,
+    level: levelId,
     step: computed(() => {
       const f = run.frame.value
       const sc = playback.value?.scenarioId
@@ -451,7 +470,8 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     }),
     perspective: canvas,
     transport: options.agent ?? NO_AGENT,
-    openTab: () => workspaceDispatch({ type: 'open', doc: { kind: 'dialogue' }, pin: true }),
+    // 线 C（ADR-0092，DL-104）：对话常驻视图区底部——「打开对话」= 展开对话条（原「对话」资料标签删除）
+    openTab: () => workspaceDispatch({ type: 'setDialogueBar', open: true }),
     history: () => transcript.value,
     // DA-6：草图里的「改」——锚点带当前张，请求带草图上下文，一轮说完应用到编辑会话（提议卡）
     sketch: {
@@ -459,11 +479,48 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
       design: () => (edit.target?.kind === 'design' ? edit.target.design : undefined),
       mount: () => edit.session.value?.mount ?? null,
       context: () => edit.changes.context(),
+      // DL-98（线 I）：发送时把本回合人的改动作为附件交给 AI
+      handOff: () => edit.changes.handOff(),
       apply: (blocks, turn) => edit.changes.applyAgentRound(blocks, turn),
+      explainers: (blocks, turn) => void designExplainers.accept(blocks, turn),
       nameOf: id => (id === ROOT_MOUNT ? (baselines.value.current?.index.model.system.name ?? id) : edit.nameOf(id)),
       lock: () => edit.statusLock.value,
       sheetHas: id => edit.sheetHas(id),
     },
+  })
+  // ── 线 H（ADR-0089）：编辑层——草图的行、总是画出的被改动关系、改动晕与徽标（只在编辑态；校验与改动清单读设计索引，不受影响） ──
+  /**
+   * 裁决 22：因换带变了归类的关系——改动项里的（设计索引口径），加上画布索引里同一层的（更深一层聚合上来的关系只在画布索引里，X60）
+   */
+  const reclassifiedNow = (): string[] => {
+    const items = edit.changes.items.value
+    const out = new Set(items.flatMap(it => it.reclassified ?? []))
+    const base = baselines.value.base?.index ?? baselines.value.current?.index
+    const idx = index.value
+    const parent = state.value.levelId
+    if (base && idx && parent && items.some(it => it.kind === 'restratified')) for (const r of reclassified(base, idx, parent)) out.add(r)
+    return [...out]
+  }
+  editViewHook.value = v => {
+    const idx = index.value
+    return idx ? withAlwaysDrawn(v, editMarks(v, edit.changes.items.value, reclassifiedNow()).alwaysDrawn, idx) : v
+  }
+  sketchTiersHook.value = () => {
+    const cur = baselines.value.current?.index ?? null
+    return view.value ? sketchTiers(cur, facts.reportFor(cur), view.value) : null
+  }
+  /** C8：画布场景的编辑输入（浏览时为 null） */
+  const editMarksNow = computed<EditMarks | null>(() =>
+    state.value.editing && view.value ? editMarks(view.value, edit.changes.items.value, reclassifiedNow()) : null,
+  )
+  // EX-21（R6）：检查单「没有图解的新模块」的批量生成——逐个排队成对话的一轮，每轮锚到那个模块，可停
+  const explainerQueue = createExplainerQueue({
+    running: () => (dialogue.state.value.run.status === 'running' ? dialogue.state.value.run.turn : null),
+    generate: target => {
+      dialogue.open(target)
+      dialogue.send({ text: designExplainers.request(target), mode: dialogue.state.value.lock ? 'ask' : 'edit', images: [] })
+    },
+    stop: () => dialogue.dispatch({ type: 'stop' }),
   })
   // DA-6、ADR-0063 决策 10：AI 修改草图的一轮在跑时，编辑分组只读
   watch(
@@ -488,19 +545,85 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     },
   }
 
+  /**
+   * DL-66、DL-68、DL-70：设计记录——读（宽进，坏条目的原因一并给出）、人在面板上改 / 删一条（经写端点，返回全文后就地换上）、
+   * 采纳 AI 给的目标草稿（写 design.yaml 并登记指纹，重新加载）
+   */
+  const parsedRecord = computed(() => parseDesignNotes(recordText.value ?? ''))
+  const recordGroup = {
+    design: noteDesign,
+    notes: computed(() => parsedRecord.value.notes),
+    issues: computed(() => parsedRecord.value.issues),
+    /** 血缘关系的中文名（搬移 / 合并 / 拆分） */
+    lineageLabel: NOTE_LINEAGE_LABEL,
+    /** 设计已实现 / 已放弃时只看 */
+    readonly: computed(() => {
+      const st = edit.approval.status.value
+      return !noteDesign || (!!st && isArchived(st))
+    }),
+    async update(id: string, patch: Record<string, unknown>): Promise<{ ok: true } | { ok: false; error: string }> {
+      if (!noteDesign) return { ok: false, error: '设计记录只在设计的草图里' }
+      const r = await writer.editRecord({ design: noteDesign, update: { id, patch } })
+      if (!r.ok) return r
+      recordText.value = r.text
+      return { ok: true }
+    },
+    async remove(id: string): Promise<{ ok: true } | { ok: false; error: string }> {
+      if (!noteDesign) return { ok: false, error: '设计记录只在设计的草图里' }
+      const r = await writer.editRecord({ design: noteDesign, remove: id })
+      if (!r.ok) return r
+      recordText.value = r.text
+      return { ok: true }
+    },
+    /** DL-90：检查单上的交接结项、作废、保留草图写法（经写端点，返回全文后就地换上） */
+    async act(op: PageNoteOp): Promise<{ ok: true } | { ok: false; error: string }> {
+      if (!noteDesign) return { ok: false, error: '设计记录只在设计的草图里' }
+      const r = await writer.editRecord({ design: noteDesign, op })
+      if (!r.ok) return r
+      recordText.value = r.text
+      return { ok: true }
+    },
+    /** DL-70：采纳为目标 */
+    async adoptGoal(goal: string): Promise<{ ok: true } | { ok: false; error: string }> {
+      if (!noteDesign) return { ok: false, error: '目标只在设计的草图里采纳' }
+      const r = await writer.setGoal({ design: noteDesign, goal })
+      if (!r.ok) return r
+      await reload()
+      return { ok: true }
+    },
+  }
+
+  /** V17：三态各自是否可用（null = 可用，否则为原因）——草图、没有代码事实的版本只有主张 */
+  const lensAvailable = computed(() => lensAvailability(state.value, hasFacts()))
+  // C7：视图区的定位是一次性的——主语（层次、选中）或三态一变即清（「用户再操作即清」的视图状态一半；工作区一半在 workspaceTransition）
+  watch([levelId, selection, lens], () => {
+    if (workspaceState.value.locate) workspaceDispatch({ type: 'locate', target: null })
+  })
+
   const workspace = {
     state: workspaceState,
     context: layoutContext,
     dispatch: workspaceDispatch,
-    /** 打开一份资料：不固定为预览标签（LY-8a） */
-    open: (doc: DocRef, pin = false, group?: number) => workspaceDispatch({ type: 'open', doc, pin, ...(group === undefined ? {} : { group }) }),
+    /** 打开一份资料：不固定为预览标签（LY-8a）；开在这个情境排布指定的组（LY-10a） */
+    open: (doc: DocRef, pin = false) => workspaceDispatch({ type: 'open', doc, pin }),
     /** 这份资料是否已在视图区开着（任一组） */
     isOpen: (doc: DocRef) => hasTab(workspaceState.value, docKey(doc)),
     /** 视图里的引用请求看某个视图标签——激活它（视图标签常驻，LY-9；时序图只在场景里），视图区收起时展开 */
     showView: (view: ViewKind) => {
-      if (workspaceState.value.collapsed) workspaceDispatch({ type: 'setCollapsed', collapsed: false })
+      if (!viewsShownOf(workspaceState.value)) workspaceDispatch({ type: 'setCollapsed', collapsed: false })
       workspaceDispatch({ type: 'activate', id: viewKey(view) })
     },
+    /** LY-27：占满切换（再点同一个还原；主语不丢） */
+    setFill: (fill: Fill) => workspaceDispatch({ type: 'setFill', fill }),
+    /** C7：打开矩阵并定位（「+N 条未画」、输入输出「层内 N 条」发）；null = 清掉 */
+    locate: (target: Locate | null) => workspaceDispatch({ type: 'locate', target }),
+    /** LY-27：视图区是否露出 */
+    shown: computed(() => viewsShownOf(workspaceState.value)),
+    // ── 线 C（ADR-0092）：对话条与闪带 ──
+    /** LY-36：对话条展开 / 收起、拖高度 */
+    setDialogueBar: (bar: { open?: boolean; height?: number }) => workspaceDispatch({ type: 'setDialogueBar', ...bar }),
+    /** I8 flashBand：让画布上这条带（层模块）闪一下；画布读 state.flash（线 B） */
+    flashBand: (band: string) => workspaceDispatch({ type: 'flashBand', band }),
   }
 
   if (options.memory) attachWorkspaceMemory(options.memory, workspaceState, workspaceDispatch)
@@ -508,6 +631,28 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
   /**
    * LY-15、EX-5：看某个模块的图解 = 选中它（系统 = 回到根层、取消选中），并激活图解标签——视图标签跟随主语，没有「按模块开图解」
    */
+  // 线 D（ADR-0093 TD-1）：待办分组；对照计数（levelContrast）不另算，违规条目与它同源（TD-9）
+  const todo = createTodo({
+    index: () => index.value,
+    rework: () => rework.value,
+    review,
+    evolution,
+    report: () => (options.version ? null : facts.report.value),
+    ownersOf: file => files.ownership.value?.owners.get(file) ?? [],
+    // 线 A（审核 S10）：与描述页同口径，没有代码事实时写了 rule 的也算没检查
+    uncheckedInvariants: (idx, root) => uncheckedInvariants(idx, root, options.version ? null : facts.report.value),
+    againstOf: id => (facts.status.value === 'ready' ? facts.againstOf(id) : []),
+    longFilesOf: id => {
+      const max = files.maxLines.value
+      const list = files
+        .filesOf(id)
+        .map(file => ({ file, lines: files.lines.value[file] ?? 0 }))
+        .filter(f => isLong(f.lines, max))
+        .sort((a, b) => b.lines - a.lines)
+      return { files: list, max }
+    },
+  })
+
   function readExplainer(id: string) {
     const idx = index.value
     if (!idx) return
@@ -519,13 +664,38 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     workspace.showView('explainer')
   }
 
-  /** 键盘（N7、N9）：返回 'leave' 表示应回到项目列表，由呈现层导航 */
-  function pressKey(key: string): 'leave' | boolean {
-    const idx = index.value
-    if (!idx) return false
-    const intent = keyIntent(state.value, idx, key)
-    if (intent === 'leave') return 'leave'
-    return intent ? dispatch(intent) : false
+  // ── 线 A（第二十七轮，ADR-0090 ST-13，I8 draftStrata）：据此起草分层——新建一个设计、草图里写入按依赖深度排的草案，展开对话并预填请 AI 起名与自查 ──
+  /**
+   * 草案取当前版本（loadedIndex）：位置按 levelPositions（有代码事实取值依赖，没有时由交互推出，Q14）。
+   * 挂载点：根与根的子模块画在根草图里（X9），其余挂在父模块自己；草案写在草图的 strata[父模块]（多成员层在草图里只提醒，ST-8）。
+   * 新建成功后不在这里换路由——调用方（模块树右键、画布角）按返回的 design 打开 /d/<设计>/sketch；对话的预填在这里先放好。
+   * 非根草图里编辑分层（ADR-0052 Q6）本轮不做：草案只是写进文件交给对话。
+   */
+  async function draftStrata(parentId: string): Promise<{ ok: true; design: string } | { ok: false; error: string }> {
+    const idx = loadedIndex.value ?? index.value
+    if (!idx) return { ok: false, error: '描述还没加载' }
+    if (options.version) return { ok: false, error: '只在当前版本上起草' }
+    if (parentId !== idx.rootId && !idx.modules.has(parentId)) return { ok: false, error: `没有模块「${parentId}」` }
+    if (isLayered(idx, parentId)) return { ok: false, error: `「${moduleName(idx, parentId)}」已经声明了分层` }
+    const positions = levelPositions(idx, tierView(idx, parentId), facts.reportFor(idx))
+    if (!positions) return { ok: false, error: '这一级不能按依赖深度起草' }
+    const draft = draftStrataOf(idx, parentId, positions)
+    const parentOfMount = parentId === idx.rootId || idx.modules.get(parentId)?.parentId === idx.rootId
+    const mount = parentOfMount ? ROOT_MOUNT : parentId
+    const key = parentId === idx.rootId ? ROOT_MOUNT : parentId
+    const id = `draft-strata-${parentId.replace(/[^A-Za-z0-9]+/g, '-')}-${Date.now().toString(36)}`
+    const seed = seedFromBaseline(mount, idx, { id })
+    const sketch = { ...seed, strata: { ...(seed.strata ?? {}), [key]: draft.strata } }
+    const r = await writer.createDesign({
+      id,
+      name: `据此起草：${moduleName(idx, parentId)} 的分层`,
+      goal: '按依赖深度给出分层草案，请 AI 起名与按升维判据自查（ADR-0090）',
+      mount,
+      sketch,
+    })
+    if (!r.ok) return { ok: false, error: r.error }
+    dialogue.ask(draftPrompt(idx, parentId, draft), parentId === idx.rootId ? undefined : parentId)
+    return { ok: true, design: id }
   }
 
   return {
@@ -544,24 +714,33 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     expandedBands,
     toggleBand,
     setCanvasWidth,
-    setSurfaceAlways,
     write,
     modelDir,
     levelId,
     levelPath,
     selection,
     selected,
-    hoverId,
+    hover,
     impactQuery,
     playing,
-    viewpoint,
-    mode,
+    /** V17：三态与各自可用性 */
+    lens,
+    lensAvailable,
+    plan,
     subject,
     droppedSelection,
     toggles,
     view,
     positioned,
+    /** C8（线 H）：草图画布的编辑记号；浏览时为 null */
+    editMarks: editMarksNow,
+    /** C1：交给布局的行的来源（草图里为 sketchTiers）；编辑层按它求行（rowsFor） */
+    layoutTiers: layoutTiersNow,
     layoutPending,
+    /** L52：布局等得久（画布写「正在排布…」）、失败的原因（画布给错误与「重试」）、重试 */
+    layoutSlow,
+    layoutFailure,
+    retryLayout,
     levelVersion,
     playback,
     // 领域派生
@@ -571,6 +750,8 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     facts,
     review,
     explainers,
+    designExplainers,
+    explainerQueue,
     evolution,
     intent,
     evidence,
@@ -578,6 +759,7 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     workspace,
     dialogue,
     notes: notesGroup,
+    record: recordGroup,
     // 操作
     dispatch,
     init,
@@ -596,13 +778,17 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     pressKey,
     openScenario,
     closeScenario,
-    setMode,
+    setLens,
     next,
     prev,
     seek,
     chooseBranch,
     selectFile,
     readExplainer,
+    // 线 A（第二十七轮，ST-13）：据此起草分层（模块树右键、画布角都调它）
+    draftStrata,
+    // ── 线 D（第二十七轮，ADR-0093 TD-1）：待办的唯一数据源——核对卡、待办页、胶囊、竖栏徽标、模块树 ⚠N 都读它 ──
+    todo,
   }
 }
 

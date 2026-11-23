@@ -12,7 +12,7 @@
  */
 import fs from 'node:fs'
 import path from 'node:path'
-import { isMap, isSeq, parseDocument, type Document } from 'yaml'
+import { isMap, isScalar, isSeq, parseDocument, visit, type Document } from 'yaml'
 import {
   MODULE_ROLES,
   ROLES_FILE,
@@ -24,9 +24,22 @@ import {
   designTransition,
   designCover,
   estimateGap,
+  explainerCopyPlan,
   gateContext,
   needsRatchet,
   isReviewSource,
+  designUnproven,
+  type ConfirmStatus,
+  promotionPatch,
+  intentPromotion,
+  SKELETON_INTENT_FILE,
+  type IntentPlan,
+  type StratumDef,
+  type LintDelta,
+  type PromotionSummary,
+  type RawFile,
+  type SketchDef,
+  type SketchEntity,
   loadModel,
   parseDesignSketches,
   reviewEntries,
@@ -43,8 +56,9 @@ import {
   type ReviewedOrigin,
   type RuleKind,
 } from '../src/model'
-import { DESIGNS_DIR, designSketches, isProjectId, listRevisionDirs, readDesignInfo, readModelDir, sketchHash } from './readModelDir'
+import { DESIGNS_DIR, designSketches, isProjectId, listRevisionDirs, readDesignExplainers, readDesignInfo, readModelDir, sketchHash } from './readModelDir'
 import { appendLedger, governanceDir, touchOwned } from './governanceStore'
+import { readModelAt } from './readGit'
 
 export class WriteError extends Error {}
 
@@ -178,6 +192,35 @@ export interface ArchiveResult extends WriteResult {
   promotedAll?: string[]
   /** DL-49：认可时的估算与实际改了的模块 */
   gap: EstimateGap
+  /** X50：归档写了的人拥有的意图文件（不含晋升的持久草图） */
+  intent?: string[]
+  /** EX-16（R1）：设计里的模块图解——复制到当前版本的、当前版本已有同名而没覆盖的、模块不在当前版本的；设计里没有图解时省略 */
+  explainers?: { copied: string[]; kept: string[]; skipped: string[] }
+}
+
+/** EX-16：归档时把设计里的模块图解复制到当前版本 explainers/（作初稿，去掉设计的依据）；同名不覆盖、模块不在当前版本不复制 */
+export function copyDesignExplainers(
+  modelRoot: string,
+  project: string,
+  design: string,
+  current: ModelIndex,
+): { copied: string[]; kept: string[]; skipped: string[] } {
+  const dir = projectDir(modelRoot, project)
+  const plan = explainerCopyPlan(readDesignExplainers(path.join(dir, DESIGNS_DIR, design)), current)
+  const copied: string[] = []
+  const kept = [...plan.kept]
+  for (const c of plan.copy) {
+    const dest = path.join(dir, c.file)
+    // 计划与写之间文件出现了（别处刚写）：同样不覆盖
+    if (fs.existsSync(dest)) {
+      kept.push(c.module)
+      continue
+    }
+    fs.mkdirSync(path.dirname(dest), { recursive: true })
+    fs.writeFileSync(dest, c.html)
+    copied.push(c.module)
+  }
+  return { copied, kept, skipped: plan.skipped }
 }
 
 /**
@@ -189,10 +232,142 @@ export interface ArchiveResult extends WriteResult {
  */
 export interface ArchiveOptions {
   /** 第二关：当前版本的门禁错误（U8 的 rule.new、cycle.grew），errors 为 null 表示代码事实不可得、note 给原因 */
-  ratchet?: (index: ModelIndex) => { errors: readonly { message: string }[] | null; note?: string }
+  ratchet?: (index: ModelIndex) => { errors: readonly { message: string }[] | null; note?: string; relations?: ReadonlyMap<string, ConfirmStatus> }
+  /** X49：晋升前后当前版本的 lint 问题数（同棘轮的时机才算）；没给时预览写「没算」 */
+  lint?: (before: readonly RawFile[], after: readonly RawFile[]) => { delta: LintDelta | null; note?: string }
 }
 
-/** DL-47–DL-50：归档的计划——三关、估与实际、将写确认记录的模块、将晋升的持久草图；归档与预览同一份 */
+/** 写 YAML 节点：标量数组用行内写法（与人拥有文件的写法一致） */
+function yamlNode(doc: Document, value: unknown) {
+  const node = doc.createNode(value)
+  visit(node as Parameters<typeof visit>[0], {
+    Seq(_, n) {
+      if (n.items.every(i => isScalar(i))) n.flow = true
+    },
+  })
+  return node
+}
+
+/** X48：一张 supersedes 草图晋升后的持久草图文本——草图文档按合并补丁补上持久草图里没写的字段 */
+function promotedSketch(
+  dir: string,
+  entity: SketchEntity,
+  versions: readonly ModelIndex[],
+): { target: string; file: string; text: string; summary: PromotionSummary; strataWritten: string[] } {
+  const target = entity.def.supersedes!
+  if (!isProjectId(target)) throw new WriteError(`supersedes 不合法：${target}`)
+  const file = `intent/${target}.yaml`
+  const dest = path.join(dir, file)
+  const sdoc = openDoc(path.join(dir, entity.file), '')
+  const pdoc = fs.existsSync(dest) ? openDoc(dest, '') : null
+  const prev = (pdoc?.toJS() as { sketch?: SketchDef } | null)?.sketch ?? null
+  const patch = promotionPatch((sdoc.toJS() as { sketch: SketchDef }).sketch, prev, target, { versions })
+  for (const f of patch.fill) sdoc.setIn(f.path, yamlNode(sdoc, f.value))
+  for (const x of patch.set) sdoc.setIn(x.path, typeof x.value === 'object' ? yamlNode(sdoc, x.value) : x.value)
+  for (const d of patch.drop) if (sdoc.hasIn(d)) sdoc.deleteIn(d)
+  // 补上的字段排在 children 之前（与人写的骨架一致）
+  visit(sdoc, {
+    Map(_, m) {
+      const at = m.items.findIndex(p => isScalar(p.key) && p.key.value === 'children')
+      if (at >= 0 && at < m.items.length - 1) m.items.push(...m.items.splice(at, 1))
+    },
+  })
+  // 文件头沿用持久草图的注释（持久草图没有注释时留草图的）
+  const head = (d: Document) => {
+    const c = d.contents as { commentBefore?: string | null } | null
+    const k = isMap(d.contents) ? (d.contents.items[0]?.key as { commentBefore?: string | null } | undefined) : undefined
+    return { doc: d.commentBefore, contents: c?.commentBefore, key: k?.commentBefore, c, k }
+  }
+  const ph = pdoc ? head(pdoc) : null
+  if (ph && (ph.doc || ph.contents || ph.key)) {
+    const sh = head(sdoc)
+    sdoc.commentBefore = ph.doc ?? null
+    if (sh.c) sh.c.commentBefore = ph.contents ?? null
+    if (sh.k) sh.k.commentBefore = ph.key ?? null
+  }
+  return {
+    target,
+    file,
+    strataWritten: patch.strataWritten,
+    text: sdoc.toString({ lineWidth: 0 }),
+    summary: {
+      target,
+      file,
+      modules: patch.kept.length,
+      fields: patch.kept.reduce((n, k) => n + k.fields.length, 0),
+      notes: [
+        ...(patch.strataWritten.length ? [`分层写进 ${file}：${patch.strataWritten.join('、')}`] : []),
+        ...(patch.strataUnchanged.length ? [`分层与基线或当前版本相同、不写：${patch.strataUnchanged.join('、')}`] : []),
+      ],
+    },
+  }
+}
+
+/** X50：intent/ 下人拥有的意图文件现在的样子（roles 条目、strata.yaml 的父模块） */
+function intentInputs(dir: string): { roles: Record<string, string>; strataParents: string[]; strataRaw: Record<string, StratumDef[]> } {
+  const read = (rel: string) => {
+    const f = path.join(dir, rel)
+    if (!fs.existsSync(f)) return null
+    const d = parseDocument(fs.readFileSync(f, 'utf8'))
+    return d.errors.length ? null : (d.toJS() as Record<string, unknown> | null)
+  }
+  const roles = (read(ROLES_FILE)?.roles ?? {}) as Record<string, string>
+  const strata = (read('intent/strata.yaml')?.strata ?? {}) as Record<string, unknown>
+  const skeleton = ((read(SKELETON_INTENT_FILE)?.sketch as { strata?: Record<string, StratumDef[]> } | undefined)?.strata ?? {}) as Record<string, StratumDef[]>
+  return { roles: { ...roles }, strataParents: Object.keys(strata ?? {}), strataRaw: { ...skeleton, ...(strata as Record<string, StratumDef[]>) } }
+}
+
+/** 骨架文档里一个模块的路径（sketch.modules 下任意深度）；没有时为 null */
+function modulePath(doc: Document, id: string): (string | number)[] | null {
+  const walk = (list: unknown, at: (string | number)[]): (string | number)[] | null => {
+    if (!Array.isArray(list)) return null
+    for (let i = 0; i < list.length; i++) {
+      const m = list[i] as { id?: string; children?: unknown }
+      if (m?.id === id) return [...at, i]
+      const hit = walk(m?.children, [...at, i, 'children'])
+      if (hit) return hit
+    }
+    return null
+  }
+  return walk((doc.toJS() as { sketch?: { modules?: unknown } } | null)?.sketch?.modules, ['sketch', 'modules'])
+}
+
+const INTENT_EMPTY: Record<string, string> = { [ROLES_FILE]: 'roles: {}\n', 'intent/strata.yaml': 'strata: {}\n' }
+
+/**
+ * X50：把意图晋升的计划用到文件文本上（base 为已算好的新文本，如 X48 晋升后的骨架；没有的读磁盘）；返回改了的文件 → 新文本。
+ * 不写盘：归档与提前生效先拿它算「写完以后」的描述，再决定写不写
+ */
+export function intentTexts(dir: string, plan: IntentPlan, base: ReadonlyMap<string, string> = new Map()): Map<string, string> {
+  const out = new Map<string, string>()
+  for (const file of plan.files) {
+    const full = path.join(dir, file)
+    const text = base.get(file) ?? (fs.existsSync(full) ? fs.readFileSync(full, 'utf8') : (INTENT_EMPTY[file] ?? ''))
+    const doc = parseDocument(text)
+    if (doc.errors.length) throw new WriteError(`${file} 解析失败：${doc.errors[0].message.split('\n')[0]}，请先修好再写`)
+    const skeleton = file === SKELETON_INTENT_FILE
+    for (const e of plan.edits.filter(x => x.file === file)) {
+      if (e.kind === 'strata.set') doc.setIn(skeleton ? ['sketch', 'strata', e.key] : ['strata', e.key], yamlNode(doc, e.value))
+      else if (e.kind === 'strata.remove') doc.deleteIn(skeleton ? ['sketch', 'strata', e.key] : ['strata', e.key])
+      else if (skeleton) {
+        const at = modulePath(doc, e.key)
+        if (!at) throw new WriteError(`骨架里没有模块「${e.key}」`)
+        doc.setIn([...at, e.kind === 'name.set' ? 'name' : 'role'], e.value)
+      } else if (e.kind === 'role.set') {
+        if (!isMap(doc.get('roles'))) doc.set('roles', doc.createNode({}))
+        doc.setIn(['roles', e.key], e.value)
+      } else if (e.kind === 'role.remove') doc.deleteIn(['roles', e.key])
+    }
+    out.set(file, doc.toString({ lineWidth: 0 }))
+  }
+  return out
+}
+
+/** 描述文件换上新文本（归档、提前生效「写完以后」的描述） */
+const withTexts = (files: readonly RawFile[], texts: ReadonlyMap<string, string>): RawFile[] =>
+  [...files.filter(f => !texts.has(f.path)), ...[...texts].map(([p, text]) => ({ path: p, text }))].sort((a, b) => a.path.localeCompare(b.path))
+
+/** DL-47–DL-50、X48、X50：归档的计划——三关、估与实际、将写确认记录的模块、将晋升的持久草图、将写的意图；归档与预览同一份 */
 function archivePlan(modelRoot: string, project: string, design: string, root: string, opts: ArchiveOptions) {
   const dir = projectDir(modelRoot, project)
   if (!isProjectId(design)) throw new WriteError('设计 ID 不合法')
@@ -203,11 +378,29 @@ function archivePlan(modelRoot: string, project: string, design: string, root: s
   const files = designSketches(dir, design)
   if (!files.length) throw new WriteError(`设计「${design}」没有草图（${DESIGNS_DIR}/${design}/sketches/*.yaml），没有可归档的意图`)
   if (info.status === 'implemented' || info.status === 'abandoned') throw new WriteError(`设计「${design}」已归档（${info.status}）`)
-  const { index } = loadModel(readModelDir(dir, root).files)
+  const beforeFiles = readModelDir(dir, root).files
+  const { index } = loadModel(beforeFiles)
   const entities = parseDesignSketches(files)
   if (entities.length !== files.length) throw new WriteError('草图解析失败，先运行 npm run lint:model')
+  // X48：对照的版本——当前版本与设计的基线（读不到基线时只有当前版本）
+  let vs: ModelIndex[] | null = null
+  const versions = () => {
+    if (vs) return vs
+    const commit = info.base?.commit
+    const baseFiles = commit ? readModelAt(dir, commit) : null
+    vs = baseFiles ? [index, loadModel(baseFiles).index] : [index]
+    return vs
+  }
+  // X48：supersedes 的草图与持久草图合并；X50：人的意图按差别写进意图文件（晋升进骨架的分层从 strata.yaml 删去）
+  const promoted = entities.filter(e => e.def.supersedes).map(e => promotedSketch(dir, e, versions()))
+  const intent = intentPromotion({ entities, current: index, ...intentInputs(dir), mode: 'archive', skeletonStrata: promoted.flatMap(p => p.strataWritten) })
+  const writes = intentTexts(dir, intent, new Map(promoted.map(p => [p.file, p.text])))
+  for (const p of promoted) if (!writes.has(p.file)) writes.set(p.file, p.text)
+  // 三关按「写完以后」的当前版本判：人的意图由归档写，归档前它们本来就对不上（X50）
+  const afterFiles = withTexts(beforeFiles, writes)
+  const after = writes.size ? loadModel(afterFiles).index : index
   // X3：逐张核验（血缘与封闭按全设计），全部一致才归档；有 supersedes 的那些晋升
-  const checks = checkSketches(index, entities, new Map([[design, info.accepted ?? []]])).filter(c => c.design === design)
+  const checks = checkSketches(after, entities, new Map([[design, info.accepted ?? []]])).filter(c => c.design === design)
   const verdicts = checks.map(archiveVerdict)
   // DL-47、DL-48：三关——核验一致、棘轮无新增、草图指纹与认可记录一致；去向与拒绝原因取迁移表（DL-32）
   const prefix = `${DESIGNS_DIR}/${design}/`
@@ -217,20 +410,43 @@ function archivePlan(modelRoot: string, project: string, design: string, root: s
   const ratchet = !needsRatchet(checks, drift)
     ? { errors: undefined }
     : opts.ratchet
-      ? opts.ratchet(index)
+      ? opts.ratchet(after)
       : { errors: null, note: '没有给出棘轮判定（代码事实不可得）' }
-  const gates = archiveGates({ checks, gateErrors: ratchet.errors, ...('note' in ratchet && ratchet.note ? { ratchetUnknown: ratchet.note } : {}), drift })
+  // DL-88：第二关另查本设计新增或改指的关系在代码事实里已证实（只拦「未证实 / 没有」，判定不了的不拦）
+  const facts = 'relations' in ratchet && ratchet.relations ? { relations: ratchet.relations } : null
+  const unproven = facts ? designUnproven(entities, after, versions()[1] ?? index, design, facts) : undefined
+  const gates = archiveGates({
+    checks,
+    gateErrors: ratchet.errors,
+    ...('note' in ratchet && ratchet.note ? { ratchetUnknown: ratchet.note } : {}),
+    ...(unproven ? { unproven } : {}),
+    drift,
+  })
   const move = designTransition(info.status, 'archive', gateContext(gates, drift))
   const reason = move.ok ? undefined : info.status === 'accepted' && gates.first ? gates.first.detail : move.reason
   const gap = estimateGap(info.estimate, reviewHashes(index), designCover(entities, index))
   const covered: string[] = []
-  const promotes: string[] = []
-  entities.forEach((entity, i) => {
-    if (verdicts[i].outcome === 'promote') promotes.push(entity.def.supersedes!)
-    else covered.push(...sketchModules(entity, index).filter(id => !covered.includes(id)))
+  entities.forEach(entity => {
+    if (!entity.def.supersedes) covered.push(...sketchModules(entity, after).filter(id => !covered.includes(id)))
   })
-  const preview: ArchivePreview = { status: info.status, gates, gap, covered, promotes, ...(reason ? { reason } : {}) }
-  return { dir, file, index, entities, verdicts, preview }
+  // X49：归档前后的 lint 对比（与棘轮同一时机：另两关过了才算）
+  let lint: { delta: LintDelta | null; note?: string } | undefined
+  if (writes.size && ratchet.errors !== undefined)
+    lint = opts.lint ? opts.lint(beforeFiles, afterFiles) : { delta: null, note: '没有给出 lint 对比（代码事实不可得）' }
+  const preview: ArchivePreview = {
+    status: info.status,
+    gates,
+    gap,
+    covered,
+    promotes: promoted.map(p => p.target),
+    ...(reason ? { reason } : {}),
+    ...(promoted.length ? { promotion: promoted.map(p => p.summary) } : {}),
+    ...(intent.edits.length ? { intent: intent.edits.map(e => ({ file: e.file, what: e.what })) } : {}),
+    ...(lint?.delta ? { lint: lint.delta } : {}),
+    ...(lint && !lint.delta ? { lintNote: lint.note ?? 'lint 对比算不了' } : {}),
+    ...(writes.size && !lint ? { lintNote: '核验一致与草图指纹两关过了再算' } : {}),
+  }
+  return { dir, file, after, entities, verdicts, preview, promoted, writes }
 }
 
 /** DL-50：归档预览——不写任何文件 */
@@ -239,38 +455,150 @@ export function archivePreview(modelRoot: string, project: string, design: strin
 }
 
 export function archiveDesign(modelRoot: string, project: string, design: string, root: string, opts: ArchiveOptions = {}): ArchiveResult {
-  const { dir, file, index, entities, verdicts, preview } = archivePlan(modelRoot, project, design, root, opts)
+  const { dir, file, after, preview, promoted, writes } = archivePlan(modelRoot, project, design, root, opts)
   if (preview.reason) throw new WriteError(`不能归档：${preview.reason}`)
   const gap = preview.gap
   const at = today()
   const doc = openDoc(file, '')
   if (!isMap(doc.get('design'))) throw new WriteError('design.yaml 缺少顶层键 design')
-  const promotedAll: string[] = []
-  const covered: string[] = []
-  entities.forEach((entity, i) => {
-    if (verdicts[i].outcome === 'promote') {
-      // 晋升：草图整份（含 layout，X15）替换同挂载点的持久草图（B6）
-      const target = entity.def.supersedes!
-      if (!isProjectId(target)) throw new WriteError(`supersedes 不合法：${target}`)
-      const sdoc = openDoc(path.join(dir, entity.file), '')
-      sdoc.setIn(['sketch', 'id'], target)
-      sdoc.setIn(['sketch', 'lifetime'], 'persistent')
-      sdoc.deleteIn(['sketch', 'supersedes'])
-      const dest = path.join(dir, 'intent', `${target}.yaml`)
-      fs.mkdirSync(path.dirname(dest), { recursive: true })
-      promotedAll.push(save(dest, sdoc, root, modelRoot, project).file)
-    } else covered.push(...sketchModules(entity, index).filter(id => !covered.includes(id)))
-  })
+  // X48、X50：先写晋升的持久草图与人的意图（登记指纹，D2：归档是人点的，等同人的保存），确认记录按写完以后的描述算指纹
+  for (const [rel, text] of writes) {
+    const dest = path.join(dir, rel)
+    fs.mkdirSync(path.dirname(dest), { recursive: true })
+    fs.writeFileSync(dest, text)
+    touchOwned(modelRoot, project, rel)
+  }
+  // 归档结束提前生效（ledger 记 archive-intent）：提前写过的意图此后就是现状
+  if (writes.size || activeEarly(modelRoot, project, design))
+    appendLedger(governanceDir(modelRoot, project), {
+      at: new Date().toISOString(),
+      tool: 'archive-intent',
+      origin: 'archive',
+      design,
+      files: [...writes.keys()],
+    })
+  const promotedAll = promoted.map(p => path.relative(root, path.join(dir, p.file)).split(path.sep).join('/'))
+  const covered = preview.covered
   let reviewed: ArchiveResult['reviewed']
   if (covered.length) {
-    const r = appendReviewed(modelRoot, project, reviewEntries(index, covered, { source: `sketch:${design}`, at }), root, { origin: 'archive', design })
+    const r = appendReviewed(modelRoot, project, reviewEntries(after, covered, { source: `sketch:${design}`, at }), root, { origin: 'archive', design })
     reviewed = { count: r.added.length + r.updated.length, file: r.file }
   } else if (!promotedAll.length) reviewed = { count: 0, file: path.relative(root, path.join(dir, 'reviewed.yaml')).split(path.sep).join('/') }
   const outcome: ArchiveResult['outcome'] = promotedAll.length ? 'promote' : 'archive'
-  const promoted = promotedAll[0]
+  const promotedFirst = promotedAll[0]
   doc.setIn(['design', 'status'], 'implemented')
   const out = save(file, doc, root, modelRoot, project)
-  return { ...out, outcome, gap, ...(reviewed ? { reviewed } : {}), ...(promoted ? { promoted, promotedAll } : {}) }
+  // EX-16：状态改好之后复制图解（初稿；不影响归档本身）
+  const ex = copyDesignExplainers(modelRoot, project, design, after)
+  const explainers = ex.copied.length + ex.kept.length + ex.skipped.length ? ex : undefined
+  const intent = preview.intent?.length ? { intent: [...new Set(preview.intent.map(x => x.file))].filter(f => !promoted.some(p => p.file === f)) } : {}
+  return {
+    ...out,
+    outcome,
+    gap,
+    ...(reviewed ? { reviewed } : {}),
+    ...(promotedFirst ? { promoted: promotedFirst, promotedAll } : {}),
+    ...(explainers ? { explainers } : {}),
+    ...intent,
+  }
+}
+
+// ── X50（R2.4）：提前生效——同一份意图晋升计划，人点了才写；ledger 记 early，可撤回、幂等 ──
+
+export interface EarlyRecord {
+  at: string
+  design: string
+  /** 写之前各文件的全文（null = 写之前没有这个文件） */
+  before: Record<string, string | null>
+  what: string[]
+  /** 写了的分层父模块与模块 ID（DL-45：这些意图相对代码的偏差降为提醒） */
+  keys?: string[]
+}
+
+/** X50：写之前的全文存在 governance/early/<设计>.json（ledger 只记事件，不带全文） */
+const earlyFile = (modelRoot: string, project: string, design: string) => path.join(governanceDir(modelRoot, project), 'early', `${design}.json`)
+
+/** X50：设计当前生效的提前生效记录（ledger 里最后一次 early 之后没有 early-revert / archive-intent）；没有时为 null */
+export function activeEarly(modelRoot: string, project: string, design: string): EarlyRecord | null {
+  const f = path.join(governanceDir(modelRoot, project), 'ledger.jsonl')
+  if (!fs.existsSync(f)) return null
+  let active = false
+  for (const line of fs.readFileSync(f, 'utf8').split('\n')) {
+    if (!line.trim()) continue
+    try {
+      const e = JSON.parse(line) as { tool?: string; design?: string }
+      if (e.design !== design) continue
+      if (e.tool === 'early') active = true
+      else if (e.tool === 'early-revert' || e.tool === 'archive-intent') active = false
+    } catch {
+      continue
+    }
+  }
+  if (!active) return null
+  try {
+    const r = JSON.parse(fs.readFileSync(earlyFile(modelRoot, project, design), 'utf8')) as EarlyRecord
+    return r && typeof r.before === 'object' ? r : null
+  } catch {
+    return null
+  }
+}
+
+export interface EarlyResult {
+  /** 写了（apply）/ 还原了（revert）的文件；空操作时为空 */
+  files: string[]
+  what: string[]
+  noop: boolean
+}
+
+/** X50：提前生效的预览——将写哪些文件的哪几处（同归档的意图晋升，early 口径）；已生效的部分不再列（幂等） */
+export function earlyPlan(modelRoot: string, project: string, design: string, root: string): IntentPlan {
+  const dir = projectDir(modelRoot, project)
+  if (!isProjectId(design)) throw new WriteError('设计 ID 不合法')
+  const info = readDesignInfo(path.join(dir, DESIGNS_DIR, design), design)
+  if (info.status !== 'accepted') throw new WriteError(`设计「${design}」还没认可（${info.status ?? '起草中'}），不能提前生效`)
+  const entities = parseDesignSketches(designSketches(dir, design))
+  const { index } = loadModel(readModelDir(dir, root).files)
+  return intentPromotion({ entities, current: index, ...intentInputs(dir), mode: 'early' })
+}
+
+/** X50：提前生效——写意图文件并登记指纹，ledger 记 early（含写之前的全文，供撤回）；没有要写的即空操作 */
+export function applyEarly(modelRoot: string, project: string, design: string, root: string, origin: 'page' | 'cli' = 'page'): EarlyResult {
+  const dir = projectDir(modelRoot, project)
+  const plan = earlyPlan(modelRoot, project, design, root)
+  if (!plan.edits.length) return { files: [], what: [], noop: true }
+  const texts = intentTexts(dir, plan)
+  const prev = activeEarly(modelRoot, project, design)
+  const before: Record<string, string | null> = { ...(prev?.before ?? {}) }
+  for (const rel of texts.keys()) if (!(rel in before)) before[rel] = fs.existsSync(path.join(dir, rel)) ? fs.readFileSync(path.join(dir, rel), 'utf8') : null
+  for (const [rel, text] of texts) {
+    fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true })
+    fs.writeFileSync(path.join(dir, rel), text)
+    touchOwned(modelRoot, project, rel)
+  }
+  const what = [...(prev?.what ?? []), ...plan.edits.map(e => e.what)]
+  const keys = [...new Set([...(prev?.keys ?? []), ...plan.edits.map(e => e.key)])]
+  const at = new Date().toISOString()
+  const store = earlyFile(modelRoot, project, design)
+  fs.mkdirSync(path.dirname(store), { recursive: true })
+  fs.writeFileSync(store, `${JSON.stringify({ at, design, before, what, keys } satisfies EarlyRecord, null, 2)}\n`)
+  appendLedger(governanceDir(modelRoot, project), { at, tool: 'early', origin, design, files: [...texts.keys()] })
+  return { files: [...texts.keys()], what: plan.edits.map(e => e.what), noop: false }
+}
+
+/** X50：撤回提前生效——按 ledger 记下的写之前的全文还原并重新登记指纹；没有生效中的提前生效即空操作 */
+export function revertEarly(modelRoot: string, project: string, design: string, origin: 'page' | 'cli' = 'page'): EarlyResult {
+  const dir = projectDir(modelRoot, project)
+  const rec = activeEarly(modelRoot, project, design)
+  if (!rec) return { files: [], what: [], noop: true }
+  for (const [rel, text] of Object.entries(rec.before)) {
+    const full = path.join(dir, rel)
+    if (text === null) fs.rmSync(full, { force: true })
+    else fs.writeFileSync(full, text)
+    touchOwned(modelRoot, project, rel)
+  }
+  appendLedger(governanceDir(modelRoot, project), { at: new Date().toISOString(), tool: 'early-revert', origin, design, files: Object.keys(rec.before) })
+  fs.rmSync(earlyFile(modelRoot, project, design), { force: true })
+  return { files: Object.keys(rec.before), what: rec.what, noop: false }
 }
 
 export interface ReviewedWriteResult extends WriteResult {

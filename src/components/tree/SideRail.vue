@@ -1,31 +1,35 @@
 <script setup lang="ts">
 /**
- * 侧栏竖栏（LY-3、LY-4，负责人 2026-11-08 走查）：最左边一条 44px 竖栏，侧栏收起时它还在。
- * 顶部 44px 一格放侧栏开关（底线与三区页头的线连成一条，LY-2），下面是「模块」「场景」「改动」三页的图标，悬停显示名称；
- * 「场景」在草图编辑时不可用，「改动」只在设计的草图编辑时可用（CI-4）。
+ * 侧栏竖栏（LY-3、LY-4，负责人 2026-11-08 走查；第二十七轮 ADR-0092 LY-31）：最左边一条 44px 竖栏，侧栏收起时它还在。
+ * 顶部 44px 一格放侧栏开关（底线与三区页头的线连成一条，LY-2），下面自上而下是「模块」「场景」「文件」「待办」四页的图标，悬停显示名称；
+ * 草图编辑时末尾多「改动」（含认可后的任务单，Q8；原视图区下组常驻的「改动」资料标签搬到这里），「场景」不可用。
+ * 「待办」图标挂全项目待办数（= 画布胶囊 = 待办页页头，I7 project.count），「改动」挂改动项数。
  * 点当前页的图标收起侧栏；点另一页的图标展开侧栏并切到那一页（只由人开合，LY-3）。只发意图：开合是工作区状态，页属于界面（SIDE_NAV）。
  */
 import { computed } from 'vue'
 import { useDesk } from '@/state/inject'
 import { useSideNav, type SidePage } from '../shared/navTab'
 import ToolIcon from '../shared/ToolIcon.vue'
+import { useTodo } from './todoSource'
 
 const desk = useDesk()
 const ws = desk.workspace
 const { page } = useSideNav()
 const open = computed(() => ws.state.value.sidebar.open)
 const ready = computed(() => desk.status.value === 'ready')
-/** CI-4：改动页只在设计的草图画布下 */
-const hasChanges = computed(() => desk.edit.active.value && desk.edit.target?.kind === 'design')
-const changeCount = computed(() => (hasChanges.value ? desk.edit.changes.items.value.length : 0))
-const PAGES: { key: SidePage; label: string }[] = [
+const todo = useTodo(desk)
+const sketching = computed(() => desk.edit.active.value)
+const PAGES = computed<{ key: SidePage; label: string }[]>(() => [
   { key: 'modules', label: '模块' },
   { key: 'scenes', label: '场景' },
-  { key: 'changes', label: '改动' },
-]
-const disabled = (k: SidePage) => !ready.value || (k === 'scenes' && desk.edit.active.value) || (k === 'changes' && !hasChanges.value)
-const title = (k: SidePage, label: string) =>
-  k === 'changes' && !hasChanges.value ? '改动（编辑设计的草图时可用）' : k === 'scenes' && desk.edit.active.value ? '场景（草图编辑时不可用）' : label
+  { key: 'files', label: '文件' },
+  { key: 'todo', label: '待办' },
+  ...(sketching.value ? [{ key: 'changes' as const, label: desk.edit.approval.taskMode.value ? '任务单' : '改动' }] : []),
+])
+/** 竖栏徽标：待办 = 全项目待办数；改动 = 改动项数；0 不画 */
+const badge = (k: SidePage): number => (k === 'todo' ? (todo.project.value?.count ?? 0) : k === 'changes' ? desk.edit.changes.items.value.length : 0)
+const disabled = (k: SidePage) => !ready.value || (k === 'scenes' && desk.edit.active.value)
+const title = (k: SidePage, label: string) => (k === 'scenes' && desk.edit.active.value ? '场景（草图编辑时不可用）' : label)
 const toggle = () => ws.dispatch({ type: 'setSidebar', open: !open.value })
 function pick(k: SidePage) {
   if (open.value && page.value === k) {
@@ -57,7 +61,7 @@ function pick(k: SidePage) {
       @click="pick(p.key)"
     >
       <ToolIcon :name="p.key" />
-      <span v-if="p.key === 'changes' && changeCount" class="count">{{ changeCount }}</span>
+      <span v-if="ready && badge(p.key)" class="count" :class="p.key" data-rail-count>{{ badge(p.key) }}</span>
     </button>
   </nav>
 </template>
@@ -123,8 +127,8 @@ function pick(k: SidePage) {
 
 .count {
   position: absolute;
-  top: 1px;
-  right: 0;
+  top: -3px;
+  right: -6px;
   min-width: 14px;
   padding: 0 3px;
   border-radius: 7px;
@@ -132,5 +136,14 @@ function pick(k: SidePage) {
   line-height: 14px;
   background: var(--accent);
   color: var(--surface);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 原型 1 号：待办数是警示色的小圆角块 */
+.count.todo {
+  background: var(--warning-soft);
+  color: var(--warning);
+  border: 1px solid var(--warning);
+  line-height: 12px;
 }
 </style>

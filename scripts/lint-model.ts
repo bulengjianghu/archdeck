@@ -5,6 +5,7 @@
  * 项目下的设计版本（designs/<设计>/<轮次>/，ADR-0002）逐轮一并校验，design.yaml 的问题按 error 计；设计的草图（sketches/*.yaml）按草图版本校验，并逐张两级校验（DV-10、X14）。
  * 当前版本附带源码归属警告（G9：未归属、归属冲突、entry 不存在）与架构治理（K、U、Y）：
  * 基线外的新增违规、环度上升为 error（U8，棘轮），其余为 warning；读不到源码为 error（G1，源码在本地是前提）；设计版本不对应代码，不报。
+ * 基线记了线的清晰度（L30）时量当前版本的计数，比基线变差为 warning clarity.grew、变好为 info clarity.fell（L53，人 arch baseline 推进）。
  * 当前版本另比对人拥有文件的指纹（X6）：登记后被改动为 error owned.changed，未登记为 warning。
  * 活动草图的核验（X4）：持久草图对每个版本、已定稿设计的草图对当前版本、设计的草图对本设计各轮；偏差按严重度报出（已认可的不报）。
  * 有 error 时退出码为 1；只有 warning 时为 0。
@@ -14,11 +15,14 @@ import { fileURLToPath } from 'node:url'
 import {
   assignFiles,
   checkSketches,
+  clarityIssues,
   compareOwned,
   contractCoverage,
   contractNote,
   gateSeverity,
   governanceReport,
+  evolutionStats,
+  withStrataEvolution,
   loadModel,
   portIssues,
   reviewCounts,
@@ -28,11 +32,13 @@ import {
   sourceDeltaNote,
   validateSketch,
   sourceIssues,
+  intentAhead,
   type AcceptedDeviation,
   type GovernanceReport,
   type Issue,
   type RawFile,
   type SketchCheck,
+  type ModelIndex,
 } from '../src/model'
 import {
   DESIGNS_DIR,
@@ -41,13 +47,17 @@ import {
   listDesigns,
   listProjectIds,
   readModelDir,
+  baselineIndex,
   readSketchVersion,
   resolveModelRoot,
   type ModelPayload,
 } from '../vite/readModelDir'
+import { historyOptions, readSourceHistory } from '../vite/readHistory'
 import { readSourceTree } from '../vite/readSource'
+import { readModelAt } from '../vite/readGit'
 import { readCodeDeps } from '../vite/readDeps'
-import { governanceDir, ownedHashes, readBaseline, readOwned } from '../vite/governanceStore'
+import { governanceDir, measureClarityProcess, ownedHashes, readBaseline, readOwned } from '../vite/governanceStore'
+import { activeEarly } from '../vite/writeModel'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const arg = process.argv.slice(2).find(a => a !== '--')
@@ -64,11 +74,13 @@ interface Entry {
   /** 草图版本自己是尺子，不核验 */
   skipSketches?: boolean
   /** X14：草图版本逐张校验（格式错误为 error，语义提示为 warning） */
-  validate?: { design: string; project: string }
+  validate?: { design: string; project: string; fallback?: { index: ModelIndex; label: string; report: boolean } }
   /** 项目描述目录（草图偏差的位置相对它） */
   project?: string
   /** DL-45：对当前版本核验已认可设计的草图——偏差按门禁口径降为提醒、标「任务单待做」 */
   gate?: boolean
+  /** X50、DL-45：提前生效中的设计（已认可）写了的意图——相对代码的偏差降为提醒、标「意图已先行」 */
+  early?: { design: string; keys: string[] }[]
 }
 const dirs: Entry[] = []
 let totalErrors = 0
@@ -84,15 +96,37 @@ for (const dir of projectDirs) {
     accepted,
     project: dir,
     gate: true,
+    early: projectId
+      ? designs
+          .filter(d => d.status === 'accepted')
+          .flatMap(d => {
+            const e = activeEarly(modelRoot, projectId, d.id)
+            return e ? [{ design: d.id, keys: e.keys ?? [] }] : []
+          })
+      : [],
   })
   for (const d of designs) {
     for (const p of d.problems) {
       console.log(`  error   ${path.relative(root, path.join(dir, DESIGNS_DIR, d.id, 'design.yaml'))}  ${p}  [design]`)
       totalErrors++
     }
-    const sketch = d.sketch && projectId ? readSketchVersion(modelRoot, projectId, d.id, root) : null
+    // X46：草图版本的外部引用当前版本里没有的，按设计的基线（base.commit）补；X47：已实现 / 已放弃的不报，起草中 / 已认可的报提醒
+    const sketch = d.sketch && projectId ? readSketchVersion(modelRoot, projectId, d.id, root, root, { baseline: readModelAt }) : null
+    const baseFiles = sketch && d.base?.commit ? readModelAt(dir, d.base.commit) : null
+    const fallback = baseFiles
+      ? {
+          index: baselineIndex({ dir: `${dir}@${d.base!.commit}`, files: baseFiles }),
+          label: d.base!.commit!.slice(0, 8),
+          report: d.status !== 'implemented' && d.status !== 'abandoned',
+        }
+      : undefined
     if (sketch)
-      dirs.push({ dir: path.join(dir, DESIGNS_DIR, d.id, SKETCHES_DIR), payload: sketch, skipSketches: true, validate: { design: d.id, project: dir } })
+      dirs.push({
+        dir: path.join(dir, DESIGNS_DIR, d.id, SKETCHES_DIR),
+        payload: sketch,
+        skipSketches: true,
+        validate: { design: d.id, project: dir, ...(fallback ? { fallback } : {}) },
+      })
     // X4：设计的草图只对最新一轮把关（早先各轮是演进的历史，页面上照常看它们的偏差）
     const own = d.sketch ? designSketches(dir, d.id) : []
     const latest = d.revisions[d.revisions.length - 1]?.id
@@ -137,7 +171,13 @@ for (const entry of dirs) {
     const mine = parseDesignSketches(designSketches(entry.validate.project, entry.validate.design))
     const set = Object.fromEntries(mine.map(s => [s.def.mount, s.def]))
     for (const s of mine)
-      for (const v of validateSketch(s.def, { persistent, file: s.file, index: cur, design: set }).issues)
+      for (const v of validateSketch(s.def, {
+        persistent,
+        file: s.file,
+        index: cur,
+        design: set,
+        ...(entry.validate.fallback ? { fallback: entry.validate.fallback } : {}),
+      }).issues)
         if (v.severity !== 'hint')
           issues.push({
             severity: v.severity,
@@ -161,8 +201,23 @@ for (const entry of dirs) {
     // G22：描述的 source.commit 与源码树 HEAD 不一致——只提醒不判错，测的可能不是描述那一份代码
     if (tree.commitDelta) deltaNote = `；源码版本：${sourceDeltaNote(tree.commitDelta)}`
     const report = governanceReport(index, own, tree, readCodeDeps(tree.root, tree.files, tree.packages), readBaseline(governanceDir(modelRoot, project!)))
-    issues.push(...report.issues)
+    // 审核 S14（ADR-0090 ST-10）：有升维提示时才读源码历史，把提示换成带近期改动次数参考的（只进文字，不作判定）
+    let govIssues = report.issues
+    if (govIssues.some(i => i.code === 'stratum.not-uplift')) {
+      const hist = historyOptions(index.model.system)
+      const history = readSourceHistory(tree.root, tree.files, hist)
+      if (history.status === 'ok')
+        govIssues = withStrataEvolution(govIssues, index, report, evolutionStats(index, own, history, tree.lines ?? {}, report, hist.coupling))
+    }
+    issues.push(...govIssues)
     governanceNote = governanceSummary(report)
+    // L53：基线记了线的清晰度时，量当前描述的计数与它比——变差提醒、变好给信息，人 arch baseline 推进（布局代码的回退由单测在冻结夹具上拦，L54）
+    if (report.baseline?.clarity)
+      try {
+        issues.push(...clarityIssues(measureClarityProcess(root, modelRoot, project!), report.baseline.clarity))
+      } catch (e) {
+        issues.push({ severity: 'warning', code: 'clarity.unmeasured', message: `线的清晰度没有量（L53）：${(e as Error).message.split('\n')[0]}` })
+      }
   } else if (tree) issues.push({ severity: 'error', code: 'source.missing', message: `读不到源码（源码在本地是前提，G1）：${tree.reason}` })
   // U14：设计版本没有代码事实（K8），端口孤立只按描述判定
   else issues.push(...portIssues(index, null))
@@ -174,11 +229,14 @@ for (const entry of dirs) {
   const reviewNote = rc ? `；确认：已确认 ${rc.reviewed} / ${rc.scope} · 需复核 ${rc.stale}` : ''
   const fmt = (i: Issue) => {
     const where = i.file ? `${payload.dir}/${i.file}${i.line ? `:${i.line}` : ''}` : '(全局)'
-    return `  ${i.severity === 'error' ? 'error  ' : 'warning'} ${where}  ${i.message}  [${i.code}]`
+    return `  ${i.severity === 'error' ? 'error  ' : i.severity === 'info' ? 'info   ' : 'warning'} ${where}  ${i.message}  [${i.code}]`
   }
-  const errors = issues.filter(i => i.severity === 'error')
-  const warnings = issues.filter(i => i.severity === 'warning')
-  for (const i of [...errors, ...warnings]) console.log(fmt(i))
+  // X50：提前生效的意图相对代码的偏差是「待实现」，降为提醒
+  const judged = entry.early?.length ? intentAhead(issues, entry.early) : issues
+  const errors = judged.filter(i => i.severity === 'error')
+  const warnings = judged.filter(i => i.severity === 'warning')
+  // L53：清晰度变好（clarity.fell）是给人的信息，随提醒一起列出；其余 info 只在摘要里计数
+  for (const i of [...errors, ...warnings, ...judged.filter(i => i.code === 'clarity.fell')]) console.log(fmt(i))
   const top = (index.childrenOf.get(index.rootId) ?? []).length
   console.log(
     `${payload.dir}：${payload.files.length} 个文件，${index.modules.size} 个模块（根下 ${top} 个），` +

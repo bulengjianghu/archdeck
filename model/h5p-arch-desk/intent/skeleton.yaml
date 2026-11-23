@@ -5,13 +5,17 @@ sketch:
   id: skeleton
   mount: root
   lifetime: persistent
-  closed: [ present, state, access, model ]
+  closed:
+    - present
+    - state
+    - access
+    - model
   modules:
     - id: present
       name: 呈现层
       kind: subsystem
       abstraction: 把状态画出来、把用户操作上交：只读 DeskState、只调它的操作，不做投影与布局计算
-      responsibility: 应用外壳与路由、项目列表、项目视图（含分屏与副栏）、导航树（模块 / 文件 / 步骤 / 问题）、画布（含回放与文件高亮）、时序图、源代码预览、场景列表与回放控制、属性面板（含写入人拥有的文件）、导航与入门页。
+      responsibility: 应用外壳与路由、项目列表、项目视图（含分屏与副栏）、侧栏（模块 / 场景 / 文件 / 待办，草图多改动）、画布（含回放与文件高亮）、时序图、源代码预览、场景列表与回放控制、属性面板（含写入人拥有的文件）、导航与入门页。
       includes: [ Vue 组件, 路由, 交互事件, 样式 ]
       excludes: [ 层次投影规则, 布局算法, 文件读取 ]
       docRefs: [ docs/03-architecture.md ]
@@ -36,17 +40,17 @@ sketch:
           responsibility: 信息条三区（身份 / 动作 / 对比）；草图下一条挂载点面包屑，也是升级的落点；保存并交给 AI（SK-20）。
           docRefs: [ docs/adr/0002-design-versions.md ]
         - id: present.sketch
-          name: 草图画布
+          name: 草图编辑
           kind: subsystem
-          responsibility: 独立于模型画布的草图编辑画布：一张草图一个挂载点一个层次，自由布局、直线边、引用节点，合并 / 拆分 / 降级 / 升级手势与下钻；只发编辑操作（SK-15、SK-16）。
+          responsibility: 草图不另有画布：打开草图就是浏览的画布（同一套行与带、线、折叠、框外芯片），这里只多一层编辑——拖动换带（只在声明了分层的非根层）、改动的晕与徽标、右键菜单与新建 / 加关系 / 合并 / 拆分的对话框；位置由引擎算、不归人，只发编辑操作（X56、X57，ADR-0089）。
         - id: present.scenarios
           name: 场景列表
           kind: subsystem
           responsibility: 列出项目的场景（D-1）：默认只列与当前层次相关的（有帧端点落在当前父模块子树内，规则 R4a），可切到全部，可按发起者（外部参与者）筛选；显示名称、触发者、消息数；选定即进入运行视角（不改层次，规则 R5）。
         - id: present.perspective
-          name: 视角切换
+          name: 线的三态与场景入口
           kind: subsystem
-          responsibility: 顶部显式展示当前视角「结构 ｜ 运行：<场景名>」（V1）：结构视角下点「运行」弹出场景列表；运行视角下可换场景或「退出场景」回到结构视角（保留层次与选中）。
+          responsibility: 画布页头的三态控件「线：主张 ｜ 对照 · N 处 ｜ 事实」（V17，取代「结构 ｜ 交互」视角与事实叠加开关）、回放中的场景胶囊（「▶ 场景名 · 第 k 步 ✕」，场景只在侧栏选，ADR-0092）与对照态的页头计数和逐处导航；三态与场景由视图状态推出，这里只显示并发出切换意图（ADR-0080、ADR-0083、ADR-0087）。
         - id: present.sequence
           name: 时序图
           kind: subsystem
@@ -74,21 +78,21 @@ sketch:
           name: 画布
           kind: subsystem
           role: core
-          responsibility: 把带坐标的视图画成节点和边；处理平移、缩放、单击、双击、悬停；聚焦时只显示相关的边、其余变淡；运行视角下结构图作为舞台：默认只显示参与本场景的节点与走过的边，不参与的节点与静态边按显示方式隐藏 / 淡显 / 全显，布局不变（V5、V8），「在画布上显示」的对象的静态边照常（V9）；叠加回放；选中步骤时其余走过的边变灰（D-3、R15）；右下角浮动的「显示」面板（显示设置与图例）。 分层总览中单击带内「+N」临时展开该层全部模块（O6）；容器宽度交给协调者换算成带内列数（O7）。
+          responsibility: 把带坐标的视图画成节点和边；处理平移、缩放、单击、双击、悬停；页头三态（主张 / 对照 / 事实）只换线、节点不动；聚焦时只显示相关的边、其余变淡；回放时画布作为舞台：默认只显示参与本场景的节点与走过的边，不参与的节点与静态边按显示方式隐藏 / 淡显 / 全显，布局不变（V5、V8），「在画布上显示」的对象的静态边照常（V9）；叠加回放；选中步骤时其余走过的边变灰（D-3、R15）；图例在画布右上角，「显示 ▾」在画布页头。 分层总览中单击带内「+N」临时展开该层全部模块（O6）；容器宽度交给协调者换算成带内列数（O7）。
         - id: present.panel
           name: 属性面板
           kind: subsystem
           role: core
-          responsibility: 显示**选中**（唯一的主语，ADR-0012）的对象：结构视角下为选中的对象，无选中时为当前父模块；运行视角下选中步骤时为步骤（作用、输入、输出在前），选中场景时为场景概览，选中模块 / 关系 / 边 / 参与者时先回答「在这次流程中做了什么」，结构信息折叠在下方，可在画布上显示（V9）。对象种类：系统（设计版本另含设计说明与变更清单）、模块、关系、聚合边、外部参与者、场景、步骤；设计版本中标出新增 / 修改与设计说明。 信息顺序（§4.3）：模块为职责 → 对外接口 → 子模块 → 出入边 → 架构治理 → 源代码，实现原理、核心数据结构、代码与文档引用默认折叠；根层为健康度 → 分层 → 简介 → 生成来源与规模 → 治理明细。人拥有的文件的追加写入在这里发起（WriteForm：加例外、加入忽略、记录评审意见，B1–B4）。
+          responsibility: 显示**选中**（唯一的主语，ADR-0012）的对象：浏览时为选中的对象（含束、端口），无选中时为当前父模块；回放中选中步骤时为步骤（作用、输入、输出在前），选中场景时为场景概览，选中模块 / 关系 / 边 / 参与者时先回答「在这次流程中做了什么」，结构信息折叠在下方，可在画布上显示（V9）。对象种类：系统（设计版本另含设计说明与变更清单）、模块、关系、聚合边、外部参与者、场景、步骤；设计版本中标出新增 / 修改与设计说明。 信息顺序（§4.3）：模块为职责 → 对外接口 → 子模块 → 出入边 → 架构治理 → 源代码，实现原理、核心数据结构、代码与文档引用默认折叠；根层为健康度 → 分层 → 简介 → 生成来源与规模 → 治理明细。人拥有的文件的追加写入在这里发起（WriteForm：加例外、加入忽略、记录评审意见，B1–B4）。
           codeRefs: [ src/components/panel/** ]
         - id: present.nav
           name: 导航
           kind: subsystem
           responsibility: 面包屑（含返回项目列表）、搜索跳转、显示开关。
         - id: present.issues
-          name: 问题页签
+          name: 待办页
           kind: subsystem
-          responsibility: 导航树「问题」页签（W-6）：返工清单按严重度排序、可按严重度筛选；展开一条看根因所在、受影响位置（源码文件可选中）与建议动作（含 YAML 片段），可定位到关系 / 文件 / 模块，「复制给 agent」把这一条或整份清单的 Markdown 指令放进剪贴板（Q7–Q9）。画布左上角只留错误与提醒的计数角标，单击切到这个页签。
+          responsibility: 侧栏「待办」页（LY-34，ADR-0092；取代原「问题」资料标签）：全项目的待办，读待办的唯一数据源 desk.todo（ADR-0093）——分组同核对（待确认 / 待修 / 提示，提示不计入件数）；按模块（层 → 模块 → 条目）或按种类排；单击一条即选中那个模块或那一处，页面不清空、不跳动；页头「…」菜单「复制为 Markdown」（与命令行 issues 同一份）。画布左上角的「⚠ N 待办」胶囊单击打开这一页。
         - id: present.shared
           name: 呈现共用件
           kind: subsystem
@@ -98,12 +102,11 @@ sketch:
             - **注入键放共用件**：键由提供方（项目视图）与取用方（面板）共同引用；放在项目视图会让面板依赖项目视图，而项目视图本就渲染面板，成环。
             - **文案不进模型层**：命令行与门禁消息也要用的名称（规则名）属于模型层的契约（U10）。
           codeRefs: [ src/components/shared/** ]
-
     - id: state
       name: 视图状态层
       kind: subsystem
       abstraction: 关于**一次浏览会话**的规则与协调：「现在看哪里、选中了什么、走到哪一步、怎么摆」。视图状态是一个值，会话规则是纯函数，一个协调者负责持有、派生与和外界同步；关于被描述系统的问题一律问模型层
-      responsibility: 会话规则（视图状态转移，纯函数）决定视角、选中与进度的关系、浏览器历史与 URL；DeskState 持有视图状态、派生要画的数据、经同步适配器与路由 / 描述文件 / 布局保持一致；Layout 把层次视图与时序模型排成坐标与走线。
+      responsibility: 会话规则（视图状态转移，纯函数）决定三态、选中与进度的关系、浏览器历史与 URL；DeskState 持有视图状态、派生要画的数据、经同步适配器与路由 / 描述文件 / 布局保持一致；Layout 把层次视图与时序模型排成坐标与走线。
       includes: [ 视图状态与会话规则, URL 编解码, 协调与同步适配器, 布局与缓存 ]
       excludes: [ DOM 渲染, 关于被描述系统的知识（投影、最近祖先、本层下一步等，属于模型层）, 文件读取 ]
       children:
@@ -113,10 +116,10 @@ sketch:
           role: core
           responsibility: 当前项目当前版本的唯一状态持有者：层次、选中（含文件）、悬停、显示开关、加载状态，当前场景与回放进度，设计版本与提交版本的对比基线与差异，被描述项目的源码清单与文件归属，返工清单（W-6）与写入人拥有的文件（B1–B4），分层总览的临时展开与带内列数（O6、O7）；对外提供唯一一组操作，并经同步适配器与路由、描述文件、布局、源码保持一致。对外核心平铺，运行视角、源码、版本、架构治理的派生分为 run / files / versions / facts 四组（ADR-0013、ADR-0015）。
         - id: state.transition
-          name: 视图状态转移
+          name: 状态规则
           kind: subsystem
           role: core
-          responsibility: 会话规则的纯函数：给定视图状态、动作与上下文，算出下一个视图状态及是否进浏览器历史。管视角与选中（V）、选中与进度（播放头）、悬停的关系、开关、浏览器历史与 URL 编解码；凡是关于被描述系统的问题（最近存在 / 可见的祖先、本层的下一步、到达某帧需要的分支选择、谁参与了哪一步）都调用模型层的架构查询，自己不实现。不依赖 Vue、路由、计时器。
+          responsibility: 会话规则的纯函数：给定视图状态、动作与上下文，算出下一个视图状态及是否进浏览器历史。管三态与选中（V）、选中与进度（播放头）、统一悬停与联动映射、开关、浏览器历史与 URL 编解码；凡是关于被描述系统的问题（最近存在 / 可见的祖先、本层的下一步、到达某帧需要的分支选择、谁参与了哪一步）都调用模型层的架构查询，自己不实现。不依赖 Vue、路由、计时器。
           principle: |
             - **一个事实一个值**：层次、选中、开关、场景、进度、已选分支互相约束，是同一个视图状态（ds.ViewState），不拆成多个有状态模块。
             - **一个主语**：选中是唯一且排他的主语，含步骤与场景；进度只是内部的「走到哪一步」，选中的步骤就是进度所在的一步（ADR-0012）；回放只由用户驱动，状态里没有「播放中」（ADR-0006）。
@@ -126,10 +129,9 @@ sketch:
           name: Layout
           kind: subsystem
           role: core
-          responsibility: 给层次视图算坐标与边的走线：分层总览按层序分带规则排布（带内列数按画布宽度换算，O7），普通层次用 elkjs；框外的角色按方位摆放（A7、L4），交叉处画跳线（L11）；给时序模型算泳道与步骤坐标；舞台叠加与舞台显示；画布场景（节点与边的数据、显隐、变淡、回放态，ADR-0013）；结果按视图内容缓存。
+          responsibility: 给层次视图算坐标与边的走线：分层总览按层序分带规则排布（带内列数按画布宽度换算，O7），普通层次用行引擎（行 = 依赖深度，带内次序 = 声明顺序，ADR-0081）；依赖线在排好的节点上另行走线；框外芯片按层序方位摆放（A7、L58），交叉处画跳线（L11）；给时序模型算泳道与步骤坐标；舞台叠加与舞台显示；画布场景（节点与边的数据、显隐、变淡、回放态，ADR-0013）；结果按视图内容缓存。
           codeRefs: [ src/layout/** ]
           docRefs: [ docs/02-tech-selection.md ]
-
     - id: access
       name: 接入层
       kind: subsystem
@@ -143,38 +145,10 @@ sketch:
           kind: subsystem
           role: core
           responsibility: 提供 /projects.json（附健康度，Q10）、/models/<项目>.json、/models/<项目>/designs/<设计>/<轮次>.json、/models/<项目>/commits/<提交>.json（E5、E6），各版本附改动过描述的最近提交，并按项目推送 arch-model:changed（含设计版本的变化）；另提供 /source/<项目>.json、/source/<项目>/file.json、/source/<项目>/exports.json、/source/<项目>/facts.json（代码事实、基线与拦截记录，K8；源码清单短暂缓存）；挂载 POST /write/<项目>/feedback | allow | ignore（只收同源 JSON，B1–B5）。
-        - id: access.reader
-          name: 描述读取
-          kind: subsystem
-          role: core
-          responsibility: 约定「模型根目录下含 system.yaml 的子目录即项目、其下 designs/<设计>/ 是设计版本」，读取项目当前版本（跳过 designs/ 与 governance/）或设计某一轮的描述文件（YAML / JSON）及对比基线，读 design.yaml，并跑一遍模型层生成项目摘要。
-        - id: access.writer
-          name: 描述写入
-          kind: subsystem
-          responsibility: 人拥有文件的写入（B1–B6，ADR-0019、ADR-0023、ADR-0024）：只追加——设计某一轮的评审意见（design.yaml feedback，该轮没有条目时新建）、架构规则的例外（rules.yaml 的 rules.allow，两端须为存在的模块、理由必填）、源码忽略项（source-ignore.yaml）、确认记录（reviewed.yaml，同一模块更新那一条）、认可偏差（design.yaml accepted）；归档 / 晋升（改设计状态、晋升时整份替换持久草图）；草图整份写回与新建设计（比对读取时的指纹、写前校验、未改动的节点保留注释）。写后更新指纹（X6）；AI 生成的 modules/、scenarios/、system.yaml 不写；用 YAML 文档模型修改。端点由 ModelSource 插件挂载，只收同源的 JSON POST。
-        - id: access.source
-          name: 源码读取
-          kind: subsystem
-          responsibility: 按 system.source.repo 解析被描述项目的源码根目录（工作区根目录 + repo，环境变量可覆盖；源码在本地是前提，读不到是配置错误，返回原因与尝试的路径，G1）；列出文件清单（git 仓库内按 git 的忽略规则，否则排除依赖与产物目录，G2）与各 package.json 的入口字段；读取单个文件（必须在清单中，过大或二进制只给提示，G17）；用 TypeScript 语法树解析导出的名称、类别与签名，顺着相对路径的再导出往下找（路径补全用模型层那一套，G11）。不判断文件属于哪个模块；统计 TS / JS / Vue 文件的物理行数，按修改时间与大小缓存（G19）。
-          docRefs: [ docs/architecture/source.md ]
         - id: access.lint
           name: 命令行校验
           kind: subsystem
           responsibility: npm run lint:model：校验全部项目或指定目录（含各设计版本的每一轮与 design.yaml），源码在本地时附带当前版本的源码归属警告（G9）与架构治理（代码事实、规则违规、环度，按基线棘轮：新增违规与环度上升为错误，U8），按文件:行号输出问题，有错误时非零退出，可接入 CI。
-        - id: access.deps
-          name: 依赖提取
-          kind: subsystem
-          responsibility: 用 TypeScript 语法树提取被描述项目的文件依赖（import / import type / export … from / import() / require，Vue 取 <script> 块，K1）；把说明符解析到清单中的文件——读出 tsconfig paths，交给模型层的说明符解析（相对路径补全、工作区包名与包入口，K2）；命名导入沿再导出链追到声明文件，记目标与经由（K3），类型与值按每个名字区分（K1a）；每个目标另记落到它的导入名与是否被类的 implements / extends 引用（K5 的 implements 证据）；按修改时间与大小缓存。不判断归属与规则。
-          docRefs: [ docs/architecture/governance.md ]
-        - id: access.governance-store
-          name: 治理存储
-          kind: subsystem
-          responsibility: 读写项目下 governance/（不属于描述）：基线 baseline.json（只由命令行生成，U7）、拦截记录 ledger.jsonl（追加，Q4）；读源码根目录的 git 提交。
-        - id: access.history
-          name: 源码历史读取
-          kind: subsystem
-          responsibility: 读被描述项目源码仓库的 git 历史（git log --no-merges --numstat，参数经 execFile 不经 shell）：每条提交的哈希、日期、标题、是否缺陷修复、涉及的源码清单内文件及增删行数，按 HEAD 与窗口缓存；按需读一个提交的说明；不在 git 仓库内或 git 不可用时给出原因、不报错（J1）。端点 /source/<项目>/history.json、commit.json 由 ModelSource 插件挂载。不判断归属（在模型层）。
-          docRefs: [ docs/architecture/evolution.md ]
         - id: access.agent
           name: agent 接口
           kind: subsystem
@@ -184,7 +158,41 @@ sketch:
             - **写前判定**：agent 在写下 import 之前询问；判定之外附上目标模块的职责、访问面与接口签名，让它知道该走哪里，而不只是「不行」。
             - **架构师的意图只读**：不提供改规则、生成基线的工具，规则由人或设计版本定；拦截记录让效果可量化。
           docRefs: [ docs/architecture/governance.md, docs/adr/0015-architecture-governance.md ]
-
+        - id: access.store
+          name: 存取件
+          kind: subsystem
+          responsibility: 把磁盘上的描述、源码、依赖、治理数据、演化历史读写成模型层要的形状，供三个入口（ModelSource 插件、命令行校验、agent 接口）共用；一类磁盘或 git 对象一件，只搬运文本或事实，彼此可借用（如写入后按读取校验）。
+          abstraction: 一类磁盘对象一件，只搬运文本或事实；三个入口共用同一份存取能力（「一份能力、多种入口」）。
+          designNote: 第二十七轮（ADR-0090，裁决 27）：6 个存取件收成一个模块，只改描述、不搬文件；ID 改为 access.store.<名>。它没有自己的文件，子模块认领 vite/ 下的全部文件不变。
+          children:
+            - id: access.store.reader
+              name: 描述读取
+              kind: subsystem
+              role: core
+              responsibility: 约定「模型根目录下含 system.yaml 的子目录即项目、其下 designs/<设计>/ 是设计版本」，读取项目当前版本（跳过 designs/ 与 governance/）或设计某一轮的描述文件（YAML / JSON）及对比基线，读 design.yaml，并跑一遍模型层生成项目摘要。
+            - id: access.store.writer
+              name: 描述写入
+              kind: subsystem
+              responsibility: 人拥有文件的写入（B1–B6，ADR-0019、ADR-0023、ADR-0024）：只追加——设计某一轮的评审意见（design.yaml feedback，该轮没有条目时新建）、架构规则的例外（rules.yaml 的 rules.allow，两端须为存在的模块、理由必填）、源码忽略项（source-ignore.yaml）、确认记录（reviewed.yaml，同一模块更新那一条）、认可偏差（design.yaml accepted）；归档 / 晋升（改设计状态、晋升时整份替换持久草图）；草图整份写回与新建设计（比对读取时的指纹、写前校验、未改动的节点保留注释）。写后更新指纹（X6）；AI 生成的 modules/、scenarios/、system.yaml 不写；用 YAML 文档模型修改。端点由 ModelSource 插件挂载，只收同源的 JSON POST。
+            - id: access.store.source
+              name: 源码读取
+              kind: subsystem
+              responsibility: 按 system.source.repo 解析被描述项目的源码根目录（工作区根目录 + repo，环境变量可覆盖；源码在本地是前提，读不到是配置错误，返回原因与尝试的路径，G1）；列出文件清单（git 仓库内按 git 的忽略规则，否则排除依赖与产物目录，G2）与各 package.json 的入口字段；读取单个文件（必须在清单中，过大或二进制只给提示，G17）；用 TypeScript 语法树解析导出的名称、类别与签名，顺着相对路径的再导出往下找（路径补全用模型层那一套，G11）。不判断文件属于哪个模块；统计 TS / JS / Vue 文件的物理行数，按修改时间与大小缓存（G19）。
+              docRefs: [ docs/architecture/source.md ]
+            - id: access.store.deps
+              name: 依赖提取
+              kind: subsystem
+              responsibility: 用 TypeScript 语法树提取被描述项目的文件依赖（import / import type / export … from / import() / require，Vue 取 <script> 块，K1）；把说明符解析到清单中的文件——读出 tsconfig paths，交给模型层的说明符解析（相对路径补全、工作区包名与包入口，K2）；命名导入沿再导出链追到声明文件，记目标与经由（K3），类型与值按每个名字区分（K1a）；每个目标另记落到它的导入名与是否被类的 implements / extends 引用（K5 的 implements 证据）；按修改时间与大小缓存。不判断归属与规则。
+              docRefs: [ docs/architecture/governance.md ]
+            - id: access.store.governance-store
+              name: 治理存储
+              kind: subsystem
+              responsibility: 读写项目下 governance/（不属于描述）：基线 baseline.json（只由命令行生成，U7）、拦截记录 ledger.jsonl（追加，Q4）；读源码根目录的 git 提交。
+            - id: access.store.history
+              name: 源码历史读取
+              kind: subsystem
+              responsibility: 读被描述项目源码仓库的 git 历史（git log --no-merges --numstat，参数经 execFile 不经 shell）：每条提交的哈希、日期、标题、是否缺陷修复、涉及的源码清单内文件及增删行数，按 HEAD 与窗口缓存；按需读一个提交的说明；不在 git 仓库内或 git 不可用时给出原因、不报错（J1）。端点 /source/<项目>/history.json、commit.json 由 ModelSource 插件挂载。不判断归属（在模型层）。
+              docRefs: [ docs/architecture/evolution.md ]
     - id: model
       name: 模型层
       kind: subsystem
@@ -280,8 +288,8 @@ sketch:
           kind: subsystem
           role: core
           responsibility: 模型层的契约：描述文件的形状（JSON Schema 与对应的 TS 类型；顶层键含 actors、scenario / scenarios 与步骤树），加载、索引、投影、场景投影、源码归属、架构治理各阶段的数据类型（声明收在 types.ts、scenario/types.ts、source/types.ts、governance/types.ts），领域枚举，以及只查表的名称查询与小谓词（moduleName、isLong、isArchived、RULE_LABELS）。不含投影与计算；呈现层对模型层只依赖它（U10）。
-
-  # ADR-0052：层是父模块对子模块的分类（strata），不是节点、不占级。根的四层各是一个边界模块，即单成员层；模型层分四层
+  # 第二十七轮（ADR-0090，裁决 23）：根是层，四个单成员层；视图状态层与接入层并列（order 相同，彼此不依赖，唯一往来是跨进程的 HTTP 交互）。
+  # 模型层撤分层（裁决 24），改写成 intent/strata.yaml 里的次序规则。
   strata:
     root:
       - id: present
@@ -290,7 +298,6 @@ sketch:
         asks: 用户看到什么、手势交给谁？
         admits: 它渲染画面或上交手势，自身不算规则吗？
         mayDependOn: [ state, model ]
-        singular: 边界模块：有目录、entry 与访问面（rules.yaml），层与模块重合
         members: [ present ]
       - id: state
         name: 视图状态层
@@ -298,129 +305,333 @@ sketch:
         asks: 这次浏览现在在哪、选了什么、怎么摆？
         admits: 它关于一次浏览会话，换个项目就没有意义吗？
         mayDependOn: [ model ]
-        singular: 边界模块：有目录、entry 与访问面（rules.yaml），层与模块重合
         members: [ state ]
       - id: access
         name: 接入层
-        order: 3
+        order: 2
         asks: 磁盘、git、命令行与页面之间怎么搬运？
         admits: 它只搬运文本或事实，不解释描述吗？
         mayDependOn: [ model ]
-        singular: 边界模块：有目录、entry 与访问面（rules.yaml），层与模块重合
         members: [ access ]
       - id: model
         name: 模型层
-        order: 4
+        order: 3
         asks: 被描述的系统是什么样？
         admits: 脱离工作台、在 Node 里纯输入输出仍成立吗？
         mayDependOn: []
-        singular: 边界模块：有目录、entry 与访问面（rules.yaml），层与模块重合
         members: [ model ]
-    model:
-      - id: deliver
-        name: 交付
-        order: 1
-        asks: 怎么把结果组装给人？
-        admits: 它只组合其它层的结果、不新增事实吗？
-        abstraction: 只汇总与组装：把解释层与描述层的结果按根因组装成给人的产品，不新增事实；模型层的导出面是 model 自己的入口，不占这一层。
-        mayDependOn: [ explain, description, contract ]
-        singular: 组合层：今后的健康度汇总与报告都放这里
-        members: [ model.rework ]
-      - id: explain
-        name: 解释
-        order: 2
-        asks: 这个系统是什么样？
-        admits: 它关于被描述的系统、以可信模型为输入吗？
-        abstraction: 关于被描述系统的知识：投影、归属、治理与演化事实都从可信模型出发回答问题，只读不写。与描述层的上下次序表达数据流（描述产出可信模型、解释消费它），两层主要是各自依赖契约；「描述不得依赖解释」是有效约束（ADR-0051 拆掉的 indexer ↔ scenario 环正是违反它产生的）。
-        mayDependOn: [ description, contract ]
-        members: [ model.projector, model.scenario, model.source, model.governance, model.evolution ]
-      - id: description
-        name: 描述
-        order: 3
-        asks: 这份描述成立吗、两版差在哪？
-        admits: 它关于描述文本本身、不解释系统吗？
-        abstraction: 关于描述文本本身的知识：把文本读成可信、可比的描述，校验它、比对两版、记账确认，不解释系统。上下次序表达数据流：它产出可信模型，解释层消费；两层主要是各自依赖契约。
-        mayDependOn: [ contract ]
-        members: [ model.pipeline, model.scenario-semantics, model.intent, model.diff, model.review ]
-      - id: contract
-        name: 契约
-        order: 4
-        asks: 描述长什么样？
-        admits: 它只有形状与只查表的谓词、不含计算吗？
-        abstraction: 只有形状与只查表的谓词，是其余三层的共同词汇，不含任何计算。
-        mayDependOn: []
-        singular: 共同词汇只能有一份
-        members: [ model.types ]
   relations:
-    - { id: rel.ad.shell-list, from: present.shell, to: present.project-list, type: commands }
-    - { id: rel.ad.shell-desk, from: present.shell, to: present.desk-view, type: commands }
-    - { id: rel.ad.desk-nav, from: present.desk-view, to: present.nav, type: commands }
-    - { id: rel.ad.desk-issues, from: present.nav-tree, to: present.issues, type: commands }
-    - { id: rel.ad.desk-version, from: present.desk-view, to: present.version, type: commands }
-    - { id: rel.ad.version-shell, from: present.version, to: present.shell, type: commands }
-    - { id: rel.ad.list-fetch, from: present.project-list, to: access.model-source, type: queries }
-    - { id: rel.ad.list-changed, from: access.model-source, to: present.project-list, type: notifies }
-    - { id: rel.ad.desk-fetch, from: present.desk-view, to: access.model-source, type: queries }
-    - { id: rel.ad.desk-changed, from: access.model-source, to: present.desk-view, type: notifies }
-    - { id: rel.ad.list-types, from: present.project-list, to: model.types, type: queries }
-    - { id: rel.ad.source-reader, from: access.model-source, to: access.reader, type: queries }
-    - { id: rel.ad.lint-reader, from: access.lint, to: access.reader, type: queries }
-    - { id: rel.ad.reader-types, from: access.reader, to: model.types, type: queries }
-    - { id: rel.ad.diff-index, from: model.diff, to: model.types, type: queries }
-    - { id: rel.ad.present-names, from: present, to: model.types, type: queries }
-    - { id: rel.ad.version-labels, from: present.version, to: present.shared, type: queries }
-    - { id: rel.ad.navtree-tab, from: present.nav-tree, to: present.shared, type: queries }
-    - { id: rel.ad.desk-labels, from: state.desk, to: model.types, type: queries }
-    - { id: rel.gv.source-deps, from: access.model-source, to: access.deps, type: queries }
-    - { id: rel.gv.source-store, from: access.model-source, to: access.governance-store, type: queries }
-    - { id: rel.gv.deps-exports, from: access.deps, to: access.source, type: queries }
-    - { id: rel.gv.agent-deps, from: access.agent, to: access.deps, type: queries }
-    - { id: rel.gv.agent-store, from: access.agent, to: access.governance-store, type: commands }
-    - { id: rel.gv.agent-reader, from: access.agent, to: access.reader, type: queries }
-    - { id: rel.gv.agent-source, from: access.agent, to: access.source, type: queries }
-    - { id: rel.gv.agent-model, from: access.agent, to: model.governance, type: queries }
-    - { id: rel.gv.lint-deps, from: access.lint, to: access.deps, type: queries }
-    - { id: rel.gv.lint-store, from: access.lint, to: access.governance-store, type: queries }
-    - { id: rel.gv.lint-model, from: access.lint, to: model.governance, type: queries }
-    - { id: rel.gv.model-source, from: model.governance, to: model.source, type: queries }
-    - { id: rel.gv.model-types, from: model.governance, to: model.types, type: queries }
-    - { id: rel.gv.pipeline-rules, from: model.pipeline, to: model.types, type: queries }
-    - { id: rel.gv.agent-pipeline, from: access.agent, to: model, type: queries }
-    - { id: rel.gv.agent-types, from: access.agent, to: model.types, type: queries }
-    - { id: rel.gv.source-health, from: access.model-source, to: model.rework, type: queries }
-    - { id: rel.gv.desk-rework, from: state.desk, to: model.rework, type: queries }
-    - { id: rel.gv.agent-rework, from: access.agent, to: model.rework, type: queries }
-    - { id: rel.gv.rework-source, from: model.rework, to: model.source, type: queries }
-    - { id: rel.gv.rework-scenario, from: model.rework, to: model.scenario-semantics, type: queries }
-    - { id: rel.gv.rework-types, from: model.rework, to: model.types, type: queries }
-    - { id: rel.gv.store-reader, from: access.governance-store, to: access.reader, type: queries }
-    - { id: rel.gv.evolution-types, from: model.evolution, to: model.types, type: queries }
-    - { id: rel.gv.review-types, from: model.review, to: model.types, type: queries }
-    - { id: rel.gv.rework-review, from: model.rework, to: model.review, type: queries }
-    - { id: rel.gv.rework-evolution, from: model.rework, to: model.evolution, type: queries }
-    - { id: rel.gv.agent-history, from: access.agent, to: access.history, type: queries }
-    - { id: rel.gv.agent-evolution, from: access.agent, to: model.evolution, type: queries }
-    - { id: rel.gv.lint-review, from: access.lint, to: model.review, type: queries }
-    - { id: rel.gv.store-types, from: access.governance-store, to: model.types, type: queries }
-    - { id: rel.gv.history-reader, from: access.history, to: access.reader, type: queries }
-    - { id: rel.gv.history-evolution, from: access.history, to: model.evolution, type: queries }
-    - { id: rel.gv.source-history, from: access.model-source, to: access.history, type: queries }
-    - { id: rel.gv.source-review, from: access.model-source, to: model.review, type: queries }
-    - { id: rel.gv.reader-diff, from: access.reader, to: model.diff, type: queries }
-    - { id: rel.p6.desk-nav-tree, from: present.desk-view, to: present.nav-tree, type: commands }
-    - { id: rel.p2.desk-player, from: present.desk-view, to: present.player, type: commands }
-    - { id: rel.p3.desk-perspective, from: present.desk-view, to: present.perspective, type: commands }
-    - { id: rel.p8.desk-stage, from: present.desk-view, to: present.canvas, type: commands }
-    - { id: rel.p3.perspective-opens, from: present.perspective, to: present.scenarios, type: commands }
-    - { id: rel.p2.scenario-types, from: model.scenario, to: model.types, type: queries }
-    - { id: rel.p7.source-content, from: present.source, to: present.shared, type: queries, mode: async }
-    - { id: rel.p7.desk-source-fetch, from: present.desk-view, to: access.model-source, type: queries }
-    - { id: rel.p7.plugin-source, from: access.model-source, to: access.source, type: queries }
-    - { id: rel.p7.lint-source, from: access.lint, to: access.source, type: queries }
-    - { id: rel.p7.source-types, from: access.source, to: model.types, type: queries }
-    - { id: rel.p7.source-reader, from: access.source, to: access.reader, type: queries }
+    - id: rel.ad.shell-list
+      from: present.shell
+      to: present.project-list
+      type: commands
+    - id: rel.ad.shell-desk
+      from: present.shell
+      to: present.desk-view
+      type: commands
+    - id: rel.ad.desk-nav
+      from: present.desk-view
+      to: present.nav
+      type: commands
+    - id: rel.ad.desk-issues
+      from: present.nav-tree
+      to: present.issues
+      type: commands
+    - id: rel.ad.desk-version
+      from: present.desk-view
+      to: present.version
+      type: commands
+    - id: rel.ad.version-shell
+      from: present.version
+      to: present.shell
+      type: commands
+    - id: rel.ad.list-fetch
+      from: present.project-list
+      to: access.model-source
+      type: queries
+      interface: if.source.endpoints
+    - id: rel.ad.list-changed
+      from: access.model-source
+      to: present.project-list
+      type: notifies
+    - id: rel.ad.desk-fetch
+      from: present.desk-view
+      to: access.model-source
+      type: queries
+      interface: if.source.endpoints
+    - id: rel.ad.desk-changed
+      from: access.model-source
+      to: present.desk-view
+      type: notifies
+    - id: rel.ad.list-types
+      from: present.project-list
+      to: model.types
+      type: queries
+    - id: rel.ad.source-reader
+      from: access.model-source
+      to: access.store.reader
+      type: queries
+      interface: if.reader.projects
+    - id: rel.ad.lint-reader
+      from: access.lint
+      to: access.store.reader
+      type: queries
+      interface: if.reader.projects
+    - id: rel.ad.reader-types
+      from: access.store.reader
+      to: model.types
+      type: queries
+    - id: rel.ad.diff-index
+      from: model.diff
+      to: model.types
+      type: queries
+    - id: rel.ad.present-names
+      from: present
+      to: model.types
+      type: queries
+    - id: rel.ad.version-labels
+      from: present.version
+      to: present.shared
+      type: queries
+    - id: rel.ad.navtree-tab
+      from: present.nav-tree
+      to: present.shared
+      type: queries
+    - id: rel.ad.desk-labels
+      from: state.desk
+      to: model.types
+      type: queries
+    - id: rel.gv.source-deps
+      from: access.model-source
+      to: access.store.deps
+      type: queries
+    - id: rel.gv.source-store
+      from: access.model-source
+      to: access.store.governance-store
+      type: queries
+    - id: rel.gv.deps-exports
+      from: access.store.deps
+      to: access.store.source
+      type: queries
+    - id: rel.gv.agent-deps
+      from: access.agent
+      to: access.store.deps
+      type: queries
+    - id: rel.gv.agent-store
+      from: access.agent
+      to: access.store.governance-store
+      type: commands
+    - id: rel.gv.agent-reader
+      from: access.agent
+      to: access.store.reader
+      type: queries
+      interface: if.reader.projects
+    - id: rel.gv.agent-source
+      from: access.agent
+      to: access.store.source
+      type: queries
+    - id: rel.gv.agent-model
+      from: access.agent
+      to: model.governance
+      type: queries
+    - id: rel.gv.lint-deps
+      from: access.lint
+      to: access.store.deps
+      type: queries
+    - id: rel.gv.lint-store
+      from: access.lint
+      to: access.store.governance-store
+      type: queries
+    - id: rel.gv.lint-model
+      from: access.lint
+      to: model.governance
+      type: queries
+    - id: rel.gv.model-source
+      from: model.governance
+      to: model.source
+      type: queries
+    - id: rel.gv.model-types
+      from: model.governance
+      to: model.types
+      type: queries
+    - id: rel.gv.pipeline-rules
+      from: model.pipeline
+      to: model.types
+      type: queries
+    - id: rel.gv.agent-pipeline
+      from: access.agent
+      to: model
+      type: queries
+    - id: rel.gv.agent-types
+      from: access.agent
+      to: model.types
+      type: queries
+    - id: rel.gv.source-health
+      from: access.model-source
+      to: model.rework
+      type: queries
+    - id: rel.gv.desk-rework
+      from: state.desk
+      to: model.rework
+      type: queries
+    - id: rel.gv.agent-rework
+      from: access.agent
+      to: model.rework
+      type: queries
+    - id: rel.gv.rework-source
+      from: model.rework
+      to: model.source
+      type: queries
+    - id: rel.gv.rework-scenario
+      from: model.rework
+      to: model.scenario-semantics
+      type: queries
+    - id: rel.gv.rework-types
+      from: model.rework
+      to: model.types
+      type: queries
+    - id: rel.gv.store-reader
+      from: access.store.governance-store
+      to: access.store.reader
+      type: queries
+      interface: if.reader.projects
+    - id: rel.gv.evolution-types
+      from: model.evolution
+      to: model.types
+      type: queries
+    - id: rel.gv.review-types
+      from: model.review
+      to: model.types
+      type: queries
+    - id: rel.gv.rework-review
+      from: model.rework
+      to: model.review
+      type: queries
+    - id: rel.gv.rework-evolution
+      from: model.rework
+      to: model.evolution
+      type: queries
+    - id: rel.gv.agent-history
+      from: access.agent
+      to: access.store.history
+      type: queries
+    - id: rel.gv.agent-evolution
+      from: access.agent
+      to: model.evolution
+      type: queries
+    - id: rel.gv.lint-review
+      from: access.lint
+      to: model.review
+      type: queries
+    - id: rel.gv.store-types
+      from: access.store.governance-store
+      to: model.types
+      type: queries
+    - id: rel.gv.history-reader
+      from: access.store.history
+      to: access.store.reader
+      type: queries
+      interface: if.reader.projects
+    - id: rel.gv.history-evolution
+      from: access.store.history
+      to: model.evolution
+      type: queries
+    - id: rel.gv.source-history
+      from: access.model-source
+      to: access.store.history
+      type: queries
+    - id: rel.gv.source-review
+      from: access.model-source
+      to: model.review
+      type: queries
+    - id: rel.gv.reader-diff
+      from: access.store.reader
+      to: model.diff
+      type: queries
+    - id: rel.p6.desk-nav-tree
+      from: present.desk-view
+      to: present.nav-tree
+      type: commands
+    - id: rel.p2.desk-player
+      from: present.desk-view
+      to: present.player
+      type: commands
+    - id: rel.p3.desk-perspective
+      from: present.desk-view
+      to: present.perspective
+      type: commands
+    - id: rel.p8.desk-stage
+      from: present.desk-view
+      to: present.canvas
+      type: commands
+    - id: rel.p2.scenario-types
+      from: model.scenario
+      to: model.types
+      type: queries
+    - id: rel.p7.source-content
+      from: present.source
+      to: present.shared
+      type: queries
+      mode: async
+    - id: rel.p7.desk-source-fetch
+      from: present.desk-view
+      to: access.model-source
+      type: queries
+    - id: rel.p7.plugin-source
+      from: access.model-source
+      to: access.store.source
+      type: queries
+    - id: rel.p7.lint-source
+      from: access.lint
+      to: access.store.source
+      type: queries
+    - id: rel.p7.source-types
+      from: access.store.source
+      to: model.types
+      type: queries
+    - id: rel.p7.source-reader
+      from: access.store.source
+      to: access.store.reader
+      type: queries
+      interface: if.reader.projects
     - id: rel.version-sketch
       from: present.version
       to: present.sketch
       type: commands
       description: 面包屑返回、升级落点、撤销重做与保存
+    - id: rel.ly.scenarios-filters
+      from: present.scenarios
+      to: present.shared
+      type: queries
+    - id: rel.ad.lint-entry
+      from: access.lint
+      to: model
+      type: queries
+    - id: rel.ad.reader-entry
+      from: access.store.reader
+      to: model
+      type: queries
+    - id: rel.dl.source-service
+      from: access.model-source
+      to: access.agent
+      type: queries
+    - id: rel.gv.source-health-model
+      from: access.model-source
+      to: model
+      type: queries
+    - id: rel.gv.source-history-options
+      from: access.model-source
+      to: model.evolution
+      type: queries
+    - id: rel.ly.side-scenes
+      from: present.nav-tree
+      to: present.scenarios
+      type: commands
+    - id: rel.p2.projector-roles
+      from: model.projector
+      to: model.types
+      type: queries
+    - id: rel.p7.source-entry
+      from: access.store.source
+      to: model
+      type: queries

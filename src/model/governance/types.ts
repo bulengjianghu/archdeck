@@ -2,7 +2,7 @@
  * 架构治理的数据类型（docs/architecture/governance.md §4.1）：接入层产出的文件依赖、基线与拦截记录，模型层产出的比对、违规与环。
  * 路径一律相对源码根目录、以 `/` 分隔。
  */
-import type { Issue, ModuleRole, RelationType, RelationVia, RuleKind } from '../types'
+import type { ElementKind, Issue, ModuleRole, RelationType, RelationVia, RuleKind } from '../types'
 import type { ExportKind, SourceOwnership, ExportedSymbol } from '../source/types'
 
 export type DepKind = 'value' | 'type'
@@ -54,6 +54,16 @@ export interface CodeDeps {
   parsed: number
 }
 
+/** L53：几何检查器的六类（L30 ①–⑤，箭头叠是 ②） */
+export type ClarityKind = 'overlap' | 'arrows' | 'crossNode' | 'labels' | 'hug' | 'onFrame'
+export type ClarityTally = Record<ClarityKind, number>
+/** L53：一个项目的三组计数：有代码事实的交互视角、没有代码事实的布局、结构视角；源码读不到时 facts 与 structure 为 null */
+export interface ClarityCounts {
+  facts: ClarityTally | null
+  bare: ClarityTally
+  structure: ClarityTally | null
+}
+
 /** 基线（U7） */
 export interface Baseline {
   createdAt: string
@@ -62,6 +72,8 @@ export interface Baseline {
   /** 违规键（U6），排序 */
   violations: string[]
   cyclicity: Cyclicity
+  /** L53：线的清晰度计数（L30）；人还没记过时没有 */
+  clarity?: ClarityCounts
 }
 
 export interface Cyclicity {
@@ -85,6 +97,8 @@ export type LedgerEntry =
   | { at: string; tool: 'sketch'; origin: 'page' | 'cli'; file: string; design?: string; created?: boolean; removed?: boolean; renamedFrom?: string }
   /** U11、M16：在 intent/roles.yaml 认可一个模块的角色（ADR-0027） */
   | { at: string; tool: 'roles'; origin: 'page' | 'cli'; file: string; module: string; role: ModuleRole }
+  /** X50：提前生效 / 撤回 / 归档时写人的意图（写之前的全文存在 governance/early/<设计>.json，供撤回） */
+  | { at: string; tool: 'early' | 'early-revert' | 'archive-intent'; origin: 'page' | 'cli' | 'archive'; design: string; files: string[] }
 
 /** 开发态端点 source/<项目>/facts.json 的内容（K8） */
 export interface FactsPayload {
@@ -255,6 +269,16 @@ export interface GateSummary {
 /** 治理报告（K4–K7、U2–U9、Y1–Y3） */
 export interface GovernanceReport {
   moduleDeps: Map<string, ModuleDep>
+  /**
+   * Codex 审核 F1（ADR-0090 ST-14）：层规则与次序规则（U2、U20，同一开关 rules.layers）这次没有判——关掉时为 false；
+   * 「守住什么」据此给「—」而不是 ✓。旧的报告没有这一项（按判了处理）
+   */
+  layersJudged?: boolean
+  /**
+   * 两端是祖先与后代的模块依赖（键 `<从>-><到>`，K4：不提升为模块依赖、不判规则）；审核 I4 的「到上级 · N 条」读它
+   * （本层子模块指向上级本体的依赖）。旧的报告没有这一项
+   */
+  nested?: ReadonlySet<string>
   /** 有一端未归属或已忽略、未提升的文件依赖条数（K4） */
   skipped: number
   /** 有一端是归属冲突文件（G6）、未提升的文件依赖（K4）；返工清单按冲突项计数 */
@@ -406,8 +430,8 @@ export interface LevelDepsOptions {
 export type DepForm = 'assembly' | 'subclass' | 'implements' | 'use'
 export const DEP_FORMS: readonly DepForm[] = ['subclass', 'assembly', 'implements', 'use']
 
-/** K18、C2：表面元素的四类——端口（算端口的声明接口）、操作（函数、可调用常量、类）、类型（interface / type）、数据（枚举、纯数据常量） */
-export type ElementKind = 'port' | 'operation' | 'type' | 'data'
+/** K18、C2：表面元素的四类（类型定义在 ../types，W-01） */
+export type { ElementKind } from '../types'
 export const ELEMENT_KINDS: readonly ElementKind[] = ['port', 'operation', 'type', 'data']
 
 /**
@@ -561,7 +585,15 @@ export interface CarrierSegment {
   missing?: true
   /** 只在模块级成立（边接到模块本体或别的元素，K5 回退） */
   moduleLevel?: true
+  /**
+   * 1-8、A6（Codex 审核第 5 条）：找到的元素在被接方端口次序（K25 portOrder）里的那一项——键与名与输入输出的端口行同源；
+   * 段内有几个候选元素时按端口次序取第一个。没有给端口次序或元素不在其中时不给
+   */
+  port?: { key: string; name: string }
 }
+
+/** K25：承载链按端口次序取元素时读的端口清单（portOrder 摊平；结构同 PortEntry，避免 governance 反向依赖 ports） */
+export type CarrierPorts = (moduleId: string) => readonly { key: string; name: string; interfaceId?: string }[]
 
 /** K5d、K20：一条交互的承载 */
 export interface Carrier {
@@ -693,3 +725,73 @@ export interface InteractionBundle {
 
 /** U19：导出未声明的元素被至少这么多个模块使用时提示声明接口（C4，试点项目实测后定） */
 export const HOT_SURFACE_MODULES = 3
+
+// ── 第二十六轮 · 对照结果的类型（C5，ADR-0082；线 D 为 W-01 从 contrast.ts 挪来——类型是契约，呈现层只依赖契约，U10） ──
+
+/** 交互的承载判定（K5d 的五档）加「不判定」（判定不适用，不是一档结果，裁决 39①） */
+export type ClaimVerdict = 'complete' | 'module-level' | 'external' | 'partial' | 'none' | 'unjudged'
+/** 不判定的原因（K26） */
+export type UnjudgedReason = 'actor-or-target' | 'same-host' | 'via-incomplete' | 'via-unparsed' | 'port-owner-missing' | 'ownership-conflict'
+/** 差异种类：无承载 / 缺段 / 未解释 / 违规 */
+export type DiffKind = 'none' | 'partial' | 'undescribed' | 'violation'
+
+export interface ContrastMember {
+  kind: 'relation' | 'dep'
+  /** 关系 ID，或模块依赖的键（`<依赖方模块>-><被依赖方模块>`，depKey） */
+  id: string
+  /** 成员的主差异：交互为无承载 / 缺段；依赖有违规时为违规（不论兼有未解释），否则为未解释 */
+  diff: DiffKind
+  /** 违规已登记：这条依赖的违规全部在基线里（K28）；交互与没有违规的依赖为 false */
+  known: boolean
+  /** 这条依赖的违规条数（U6 合并后的条，同一对模块不同规则各一条）与其中已登记的条数；交互为 0 */
+  violations: number
+  knownViolations: number
+  /** 这条依赖未解释（K7；与违规可兼有）；交互为 false */
+  undescribed: boolean
+}
+
+/** 一处的各类差异条数——与页头 counts 同口径：各处相加 = 页头（none、partial、undescribed、violations、knownViolations） */
+export interface ContrastPlaceCounts {
+  none: number
+  partial: number
+  undescribed: number
+  violations: number
+  knownViolations: number
+}
+
+export interface ContrastPlace {
+  /** = pair 选中键的 id：`<from>=><to>`（视图节点） */
+  key: string
+  /** 束内的差异成员，次序：交互在前、依赖在后，各按 ID */
+  members: ContrastMember[]
+  /** 全部成员都是已登记的违规、且都没有未解释（这一处没有任何新的差异） */
+  known: boolean
+  /** 这一处的各类差异条数（K29：违规按条、未解释按依赖，兼有的两样各记） */
+  counts: ContrastPlaceCounts
+}
+
+export interface LevelContrast {
+  /** 本层视图边上的交互 → 判定；weak = module-level | external（弱承载，算对得上） */
+  claims: Map<string, { verdict: ClaimVerdict; reason?: UnjudgedReason; weak: boolean }>
+  /** 投影到本层两个不同节点的模块依赖（键同 report.moduleDeps）→ 未解释、违规、承载链命中（K20）、覆盖关系（K17） */
+  deps: Map<
+    string,
+    {
+      undescribed: boolean
+      /** 有任一新违规为 new，违规全部已登记为 known，没有违规为 null */
+      violation: 'new' | 'known' | null
+      /** 违规条数（U6 的条）与其中已登记的条数——页头、矩阵、核对按它们相加 */
+      violations: number
+      knownViolations: number
+      carries: string[]
+      covers: string[]
+    }
+  >
+  /** 条数；places 为处数 */
+  counts: { unproven: number; none: number; partial: number; undescribed: number; violations: number; knownViolations: number; unjudged: number; places: number }
+  /** 已排序：新的在前（含任一未登记成员）、已登记的在后；各组内按视图节点次序（from 在 view.nodes 的序，再 to） */
+  places: ContrastPlace[]
+  /** 「内 N」：子模块节点 ID → 它子树内部的差异条数（只数 none、partial、未解释、新违规）；没有差异的不在其中 */
+  inner: Map<string, number>
+}
+

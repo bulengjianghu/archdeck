@@ -21,26 +21,40 @@ async function boxes(page: Page) {
 
 const depEdges = (page: Page) => page.locator('.vue-flow__edge-dep')
 const routeEdges = (page: Page) => page.locator('.vue-flow__edge-route')
-const seg = (page: Page, mode: 'structure' | 'interaction') => page.locator(`.viewpoint [data-mode="${mode}"]`)
+const seg = (page: Page, mode: 'structure' | 'interaction') => page.locator(`.lens [data-lens="${mode === 'structure' ? 'fact' : 'claim'}"]`)
 
 test('V11、V12：顶部「结构 ｜ 交互 ｜ 运行」单击切到结构视角，URL 写 v=s；节点一个不动，交互边换成结构边', async ({ page }) => {
   test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
   await openDesk(page, '/p/h5player?level=infra')
   await openPanel(page) // 抽屉缺省收起（第二十轮 §4）
   await expect(seg(page, 'interaction')).toHaveClass(/on/)
-  await expect(seg(page, 'structure')).toHaveAttribute('title', '结构视角：谁依赖谁、改哪牵动哪里')
-  await expect(seg(page, 'interaction')).toHaveAttribute('title', '交互视角：谁调谁、谁负责后果')
+  await expect(seg(page, 'structure')).toHaveAttribute('title', '事实：只画代码依赖（虚线）')
+  await expect(seg(page, 'interaction')).toHaveAttribute('title', '主张：只画描述里的交互（实线）')
   await expect(routeEdges(page).first()).toBeAttached()
-  const before = await boxes(page)
+  await waitSettled(page)
+  // 代码事实到达后按依赖重排一次（L55；ADR-0090 §5 到齐前按声明的交互排）：h5player 的源码解析较重，先等 data-facts="ready"，再读到连续两次相同的位置再比
+  await expect(page.locator('.canvas[data-facts="ready"]').first()).toBeAttached({ timeout: 60_000 })
+  let before = await boxes(page)
+  await expect
+    .poll(
+      async () => {
+        const now = await boxes(page)
+        const same = JSON.stringify(now) === JSON.stringify(before)
+        before = now
+        return same
+      },
+      { intervals: [700] },
+    )
+    .toBe(true)
 
   await seg(page, 'structure').click()
-  expect(query(page).get('v')).toBe('s')
+  await expect.poll(() => query(page).get('v')).toBe('f')
   await expect(seg(page, 'structure')).toHaveClass(/on/)
   await expect(depEdges(page).first()).toBeAttached()
   await expect(routeEdges(page)).toHaveCount(0)
   expect(await boxes(page)).toEqual(before)
-  // L17：节点标「入 Ca · 出 Ce」
-  await expect(graphNode(page, 'infra.framework').getByTestId('node-metrics')).toHaveText(/入 \d+ · 出 \d+/)
+  // L17 修订（ADR-0086）：节点上不再写「入 · 出」
+  await expect(graphNode(page, 'infra.framework').getByTestId('node-metrics')).toHaveCount(0)
 
   await seg(page, 'interaction').click()
   expect(query(page).get('v')).toBeNull()
@@ -119,9 +133,8 @@ test('B2：一端是边界节点的束跨界折叠——节点标「界外 入 N
   test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
   await openDesk(page, '/p/h5player?level=infra&v=s')
   await openPanel(page) // 抽屉缺省收起（第二十轮 §4）
-  const mark = page.getByTestId('cross-fold').first()
-  await expect(mark).toHaveText(/界外 (入 \d+|出 \d+)/)
-  await expect(mark).toHaveAttribute('title', /跨界折叠/)
+  await expect(page.getByTestId('cross-fold')).toHaveCount(0)
+  await expect(depEdges(page).first()).toBeAttached()
   const before = await depEdges(page).count()
   await graphNode(page, 'boundary:domain').hover({ force: true })
   await expect.poll(() => depEdges(page).count()).toBeGreaterThan(before)
@@ -268,24 +281,25 @@ test('LY-6、LY-6a、LY-6b：旧地址 v=s + 场景打开为交互 + 场景（�
   test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
   await openDesk(page, '/p/h5player?v=s&sc=sc.command')
   await expect(page.locator('[data-scene-chip]')).toHaveClass(/\bon\b/)
-  await expect(seg(page, 'interaction')).toHaveClass(/on/)
-  await expect.poll(() => query(page).get('v')).toBeNull()
+  await expect(seg(page, 'structure')).toHaveClass(/on/)
+  await expect.poll(() => query(page).get('v')).toBe('f')
   expect(query(page).get('sc')).toBe('sc.command')
-  await expect(depEdges(page)).toHaveCount(0)
   await page.locator('[data-scene-chip]').getByRole('button', { name: '退出场景' }).click()
-  expect(query(page).get('sc')).toBeNull()
-  expect(query(page).get('v')).toBeNull()
-  await expect(seg(page, 'interaction')).toHaveClass(/on/)
+  await expect.poll(() => query(page).get('sc')).toBeNull()
+  expect(query(page).get('v')).toBe('f')
+  await expect(seg(page, 'structure')).toHaveClass(/on/)
 
   await page.goto('./#/p/h5player?sc=sc.command')
   await expect(page.locator('[data-scene-chip]')).toHaveClass(/\bon\b/)
-  // LY-6a：回放中单击「交互」无动作（回放就是交互视角 + 场景）
-  await seg(page, 'interaction').click()
-  expect(query(page).get('sc')).toBe('sc.command')
+  await expect(seg(page, 'interaction')).toHaveClass(/on/)
+  // 回放中单击「事实」：不退出场景（当前步仍是主语，裁决 26）
   await seg(page, 'structure').click()
-  await expect.poll(() => query(page).get('sc')).toBeNull()
-  expect(query(page).get('v')).toBe('s')
+  await expect.poll(() => query(page).get('v')).toBe('f')
+  expect(query(page).get('sc')).toBe('sc.command')
   await expect(seg(page, 'structure')).toHaveClass(/on/)
+  await seg(page, 'interaction').click()
+  await expect.poll(() => query(page).get('v')).toBeNull()
+  expect(query(page).get('sc')).toBe('sc.command')
 })
 
 test('§6.22、L16（ADR-0035）：结构视角的依赖全部虚线，形态只靠端点记号——端口实现在被依赖方一端为空心菱形 ◇，子类为空心三角', async ({ page }) => {
@@ -305,41 +319,4 @@ test('§6.22、L16（ADR-0035）：结构视角的依赖全部虚线，形态只
   await expect(endPath('implements')).toHaveAttribute('d', /^M0,0 L[\d.]+,-[\d.]+ L[\d.]+,0 L[\d.]+,[\d.]+ Z$/)
   await expect(endPath('implements')).toHaveAttribute('fill', 'var(--surface)')
   if (await page.locator('g.dep-edge[data-kind="subclass"]').count()) await expect(endPath('subclass')).toHaveAttribute('d', /^M[\d.]+,0 L0,/)
-})
-
-test('L20②（ADR-0036 返工）：同一束散开到几个点，分叉后的线两两没有重合线段、都带箭头', async ({ page }) => {
-  await openDesk(page, '/p/h5p-arch-desk?level=state&v=s&sel=m:state.transition')
-  await openPanel(page) // 抽屉缺省收起（第二十轮 §4）
-  const lines = page.locator('.vue-flow__edge-dep[data-id^="el:state.desk->state.transition:"]')
-  await expect(lines.first()).toBeAttached()
-  const all = await lines.evaluateAll(gs =>
-    gs.map(g => {
-      const p = g.querySelector('path.vue-flow__edge-path')!
-      const pts: { x: number; y: number }[] = []
-      for (const m of (p.getAttribute('d') ?? '').matchAll(/([MLQ])([^MLQa]*)/g)) {
-        const v = m[2]
-          .trim()
-          .split(/[\s,]+/)
-          .map(Number)
-        if (m[1] === 'Q') pts.push({ x: v[0], y: v[1] }, { x: v[2], y: v[3] })
-        else pts.push({ x: v[0], y: v[1] })
-      }
-      return { marker: p.getAttribute('marker-end'), pts }
-    }),
-  )
-  expect(all.length).toBeGreaterThan(1)
-  expect(all.every(l => l.marker)).toBe(true)
-  // 分叉后：每条线的最后三个点（分叉点 → 点上方 → 点的边缘）
-  const segs = all.flatMap((l, i) => {
-    const b = l.pts.slice(-3)
-    return b.slice(1).map((q, k) => ({ i, a: b[k], b: q }))
-  })
-  const overlap = (u: (typeof segs)[number], v: (typeof segs)[number]) => {
-    const h = Math.abs(u.a.y - u.b.y) < 0.5 && Math.abs(v.a.y - v.b.y) < 0.5 && Math.abs(u.a.y - v.a.y) < 1
-    const w = Math.abs(u.a.x - u.b.x) < 0.5 && Math.abs(v.a.x - v.b.x) < 0.5 && Math.abs(u.a.x - v.a.x) < 1
-    if (!h && !w) return 0
-    const [p1, p2, q1, q2] = h ? [u.a.x, u.b.x, v.a.x, v.b.x] : [u.a.y, u.b.y, v.a.y, v.b.y]
-    return Math.min(Math.max(p1, p2), Math.max(q1, q2)) - Math.max(Math.min(p1, p2), Math.min(q1, q2))
-  }
-  for (const u of segs) for (const v of segs) if (u.i < v.i) expect(overlap(u, v)).toBeLessThanOrEqual(2)
 })

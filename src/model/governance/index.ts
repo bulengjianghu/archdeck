@@ -1,4 +1,5 @@
 export * from './types'
+export * from './clarity'
 export {
   depKey,
   within,
@@ -33,8 +34,12 @@ export type { EntryOf, DepProbe, Judgement, ModuleRules } from './rules'
 export { gradeBundles, exceptionsOf, forcedExceptions, type BundleGrading, type ExceptionKind, type GradeInput, type LineGrade } from './grades'
 export { stronglyConnected, valueDeps, moduleCycles, fileCycles, cyclicityOf } from './cycles'
 export { governanceReport, gateIssues, makeBaseline, entryResolver } from './report'
+export { orderJudgement, siblingsUnderLca } from './rules'
+export { orderStatus, invariantStatus, uncheckedInvariants, parseInvariantRule, type GuardState, type GuardReport } from './orders'
+export { claimDeps, levelPositions, type LevelPositions } from './position'
+export { draftStrata, draftPrompt, needsDraft, type StrataDraft } from './draftStrata'
 export { levelFacts, levelAssembly, depsBetween, nodeOf, levelValueDeps } from './level'
-export { strataMetrics, strataFindings, strataIssues, placeSuggestion, STRATA_ORDER_TOLERANCE, type StratumMetrics, type StrataFinding, type PlaceSuggestion } from './strata'
+export { strataMetrics, strataFindings, strataIssues, withStrataEvolution, placeSuggestion, STRATA_ORDER_TOLERANCE, type StratumMetrics, type StrataFinding, type PlaceSuggestion } from './strata'
 export { tierNodes, tierBandLabel, tierNoteText, foldSpanText, FOLD_SPAN_WARN, type FoldSpan, levelTiers, layerUpward, layerDrift, type LayerDrift, splitSignals, tierIssues, tierFindings, tierView, tierable, isInversion, BAND_MIN_NODES, BAND_MIN_TIERS } from './tiers'
 export type { TierFinding, Tiering, LevelTiers, UpwardEdge, TierNote, SplitSignals } from './tiers'
 export type { AssemblyOverlay, DepOverlay, EdgeFact, LevelAssembly, LevelFacts } from './level'
@@ -102,3 +107,7 @@ export { classifyRelation, classifyRelations, interactionDescription, nameLean, 
 export type { CallSiteFact, Classification, ClassifiedType, ClassifyCode, ClassifyConfidence, DeclFact, FileStateFact, ReturnShape } from './classify'
 export { bundleHandles, elementOwner, elementSub, interfaceOwner, subUnder } from './carrier'
 export type { BundleHandles, HandleGroup, HandleItem } from './carrier'
+// 第二十六轮（ADR-0082，K26–K29）：对照结果；端口次序（model/ports/order.ts）经这里取表面元素的次序
+export { levelContrast, placeCounts, unjudgedReason } from './contrast'
+export type { ClaimVerdict, ContrastMember, ContrastPlace, ContrastPlaceCounts, DiffKind, LevelContrast, UnjudgedReason } from './contrast'
+export { elementOrder } from './surface'

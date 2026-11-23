@@ -1,11 +1,16 @@
 /**
- * L30（ADR-0039）：线的清晰度——几何检查器自身的单测，与在场项目（自项目与试点项目夹具）所有层次的计数回归（只降不升）。
- * 计数随描述与布局变化：改动让某一类下降时把 CEILING 改成新的数（`CLARITY_REPORT=1 npx vitest run tests/layout/clarity/report.test.ts` 打印，
- * `CLARITY_REPORT=levels` 逐层、`CLARITY_LEVEL=<项目>:<层次>` 逐条）；上升说明有回退，先看明细再决定。
+ * L30（ADR-0039）：线的清晰度——几何检查器自身的单测，与冻结的三个项目所有层次的计数回归（L54，只降不升，见下方 CEILING 的说明）。
  */
 import { describe, expect, it } from 'vitest'
 import { check, countFindings, KINDS, type CheckLine, type Counts } from './checker'
-import { PROJECTS, checkProject } from './scenes'
+import path from 'node:path'
+import { PROJECTS, checkFrozen as checkProject, frozenProject } from './frozen'
+import { focusScene, measureClarity } from './scenes'
+import { SELF } from '../../fixtures/frozen'
+import { ROOT_BAND, bandColumnsFor, bandTextBoxes } from '../../../src/layout/layout'
+import { FROZEN_MODEL_ROOT, frozenEnv } from '../../fixtures/frozen'
+import { measureClarityProcess } from '../../../vite/governanceStore'
+import { clarityDeltas, clarityIssues, projectLevel } from '../../../src/model'
 
 const line = (id: string, pts: [number, number][], extra: Partial<CheckLine> = {}): CheckLine => ({
   id,
@@ -166,73 +171,153 @@ describe('L30 几何检查器', () => {
 })
 
 /**
- * 三个项目所有层次（交互视角的线，分层总览含逐个聚焦核心模块，普通层次含全部框外边）的计数上限：只降不升；结构视角另见 STRUCTURE。
- * 布局与产品一致（state/desk/layoutLinks.ts：结构边、核心跨层束、按值依赖的分层）；BARE 为没有代码事实时的布局（设计版本、提交版本）。
+ * L54（ADR-0077）：计数量的是冻结的三个项目（tests/fixtures/frozen，描述与源码都冻结），所以这里的数只随布局代码变——
+ * 上升就是布局代码的回退，拦下；下降时把上限改成新的数（`CLARITY_REPORT=1 npx vitest run tests/layout/clarity/report.test.ts` 打印，
+ * `CLARITY_REPORT=levels` 逐层、`CLARITY_LEVEL=<项目>:<层次>` 逐条）。
+ * 当前描述（model/）的计数不在这里管：它记在各项目的治理基线里，lint:model 比基线变差报提醒，人 `arch baseline` 推进（L53）。
+ * 上限录于快照 2026-11-17（h5p-arch-desk 第二十七轮线 A 换快照 2026-11-20 后重录一次：410b803d 的描述与代码；h5player、media-web-player 为描述各自 source.commit 的代码）。
+ * 第二十六轮（ADR-0081）按新引擎全部重定：浏览与草图共用一个引擎（行 = 声明的层或依赖深度，带内次序 = 声明顺序），依赖线不进布局、另行走线（routeOverlay）。
+ * 新旧数与口径变化见 plans/arch-desk-round26/51-A-layout-report.md；第一轮至第二十五轮的上调与裁决记录见这个文件的 git 历史与 ADR-0039、0040、0046、0077。
+ * CLAIM：主张态的常显线（分层总览含逐个聚焦核心模块；普通层次为内部交互与参与者的线，另加逐个框外芯片聚焦时它的线，L58）；
+ * CLAIM_BARE：同上，没有代码事实时（设计版本、提交版本：没有依赖深度，普通层次一行）；
+ * FACT：事实态的常显线（有代码事实，缺省显示偏好下画出来的依赖束，经 routeOverlay 走线，ADR-0040 裁决 3）。
+ * 对照态的场景与上限由线 G 新增（第二波），不改这里的数。
  */
-// 第十四轮 F14（ADR-0041）：标签按两段的实际文字测量（机制、混合、向上，scenes.ts 的 labelOf）后重定，走线与其余各类计数不变：
-// 标签互压 试点项目 1 → 0、h5p 无代码事实 1 → 0；上升两处待裁决（B-09）——另一试点项目 0 → 2（kit.facade：adapter 一半压在框外、贴着左侧外部系统，
-// 两条一跳的「事件」线没有放标签的地方），试点项目无代码事实 2 → 3（根层分层总览的核心跨层边标签）。
-// 第十四轮合入裁决（负责人 2026-10-28）：另一试点项目的 +2 接受、登记为后续布局项；检查器改同时性口径（scenes.ts）——聚焦核心模块时层间边变淡、不写标签，
-// 只算核心跨层边之间的互压（试点项目无代码事实这一组 3 → 1）；选中一条核心跨层边、没有聚焦模块时它与带标签的层间边同时出现，另成场景（新纳入测量，
-// 多出 2 处：app → infra.framework 的委托 / 查询标签与层间边标签互压），合计 3：与 labels 分支的终点持平，比 2fbf33e 多 1（议，见 A-08「合并」）
-// 第十六轮 H4（ADR-0052，层是分类、不占级）：模型层的四层改为 model 的 strata、撤掉 model.api，ST-1 为呈现层、属性面板、接入层、DeskState、
-// 架构治理、草图编辑声明分层（这六个层次由普通层次变为分层总览，多成员层的带内成员不超七全显、不换行）后重定：
-// 有代码事实 重合 53 → 27、压节点 3 → 3（根层原有的 3 处）、箭头叠 0 → 3、贴框 10 → 17；无代码事实 重合 45 → 17、压节点 3 → 3、贴框 7 → 20。
-// 箭头叠 3 处都是「核心边与带间边落在同一个没有内容的单成员层带上」（access → model、规则判定 → 事实比对、改 ID → 寻址），上升待裁（29 待裁 Q9）
-// 第二十一轮波 1：自描述新增对话的六个模块与十条关系（modules/dialogue.yaml），布局代码未动——h5p-arch-desk 重合 26 → 30、无代码事实 17 → 18
-// （不加这份描述时为 26 / 17）：描述写入层多了「重讲落盘」，它到描述读取、模型层的两条出界线与追加写入、草图写回的同向线平行相贴（+2）；
-// DeskState 层 +1；编辑中的草图层多了对话会话 +1。上升待裁（波 1 报告）
-// 第二十一轮波 2：自描述新增 modules/changes.yaml（改动项与恢复操作、AI 回合与撤回、改动页签三个模块与十三条关系），模型画布的布局代码未动——
-// h5p-arch-desk 重合 30 → 34、贴框 17 → 14；无代码事实 重合 18 → 21、贴框 20 → 18（拿掉这份描述时重合回到 30 / 18 以内）。上升待裁（波 2 报告）
-// 第二十一轮波 3：新代码（认可与任务单）带来的代码事实使有代码事实的贴框 14 → 15（换回波 2 的描述仍是 15，是代码事实不是描述）；
-// 自描述新增两条关系（AI 回合与撤回 → 草图核验与生命周期、设计面板 → 动作区）使无代码事实的重合 21 → 22（换回波 2 的描述回到 21）。布局代码未动，上升待裁（波 3 报告）
-// 第二十一轮收尾：自描述新增关系 rel.gv.rework-gate（返工清单 → 草图核验与生命周期，DL-45）使无代码事实的重合 22 → 23。布局代码未动，协调者 2026-11-06 准予上调
-// 第二十二轮波 5：自描述按代码补五条交互（视图区 → 运行信息 / 视图状态转移 / 内容组件、侧栏 → 场景列表、画布 → 属性面板）、删一条（面板分派 → 运行信息，代码里已无），
-// 布局代码未动——h5p-arch-desk 重合 34 → 36、无代码事实 23 → 26；其中「视图区 → 视图状态转移」（isResident，呈现层到视图状态层的跨层线）占 +2 / +2，
-// 拿掉它回到 34 / 24。上升待裁（波 5 报告）
-// 第二十二轮补丁（负责人 2026-11-08 走查）：自描述在侧栏下新增子模块「竖栏」（present.nav-tree.rail），布局代码未动——有代码事实的重合 36 → 37；
-// 把竖栏并回侧栏（不设子模块）即回到 36。上升待裁（21-patch-report）
-const CEILING: Record<(typeof PROJECTS)[number], Counts> = {
-  'h5p-arch-desk': { overlap: 37, arrows: 3, crossNode: 3, labels: 0, hug: 15, onFrame: 0 },
-  h5player: { overlap: 93, arrows: 1, crossNode: 2, labels: 0, hug: 18, onFrame: 0 },
-  'pilot-media': { overlap: 23, arrows: 0, crossNode: 7, labels: 2, hug: 5, onFrame: 0 },
+// 第二十六轮「密度」（线 A）：节点、带、芯片照原型收紧（76×32 等）后全部重定；新旧数与原因见 51-A-layout-report.md「密度」
+// 第二十六轮实现审核（线 A，86 / 85）：名字定宽、端口 16、根层聚合线在带右端、线不压框标题（框标题新算作障碍）、一跳线进芯片朝框的一侧后再重定；
+// 本轮基点 → 现在见 51-A-layout-report.md「实现审核」
+// 第二十七轮线 B（ADR-0091）在 A 的新快照 2026-11-20 上重定（main d9a55f8a + B）：聚焦一组改量按层收束的线（selectionBundles + bundleRoutes /
+// sameBandRoutes / actorRoutes，与画布同一份）；单独选中一条核心跨层边的一组改用画布同一个走线器（hopRoutes，此前量的是布局的曲线，与画布不符）；
+// 依赖深度不画带、行按位置函数（没有代码事实时按交互推出）。验收 80 号 06b 修复（线不进并列窄带的带头一行、落点让开已有线头、并列带间的几条线落点错开）后再降一次。
+// 审核返修（86 S1、S4）：量具按产品布局输入量（7 列、安全区 700×660，分层总览按宽度换排）、聚焦时不画聚焦带的带对带淡线，全部重定；
+// 与第二十六轮旧画法在同一把新量具下的对比见 52 报告第十一节（「量具口径变化」与「画法回退」分开）。新旧数与来源见 plans/arch-desk-round27/52-B-canvas-report.md
+const CLAIM: Record<(typeof PROJECTS)[number], Counts> = {
+  'h5p-arch-desk': { overlap: 85, arrows: 0, crossNode: 23, labels: 36, hug: 30, onFrame: 0 },
+  h5player: { overlap: 86, arrows: 1, crossNode: 3, labels: 38, hug: 63, onFrame: 0 },
+  'media-web-player': { overlap: 92, arrows: 1, crossNode: 13, labels: 42, hug: 64, onFrame: 0 },
 }
-// 第十五轮：模型层新增两个第二级模块（模型层入口、场景语义）后，把四层声明为层（ADR-0051 修订）——模型层由普通层次改为分层总览：
-// 有代码事实重合 62 → 53、压节点 12 → 3、贴框 6 → 10；无代码事实重合 48 → 45、压节点 12 → 3、贴框 6 → 7
-const BARE: Record<(typeof PROJECTS)[number], Counts> = {
-  'h5p-arch-desk': { overlap: 26, arrows: 0, crossNode: 3, labels: 0, hug: 18, onFrame: 0 },
-  h5player: { overlap: 96, arrows: 0, crossNode: 0, labels: 3, hug: 13, onFrame: 0 },
-  'pilot-media': { overlap: 35, arrows: 0, crossNode: 1, labels: 0, hug: 6, onFrame: 0 },
+const CLAIM_BARE: Record<(typeof PROJECTS)[number], Counts> = {
+  'h5p-arch-desk': { overlap: 85, arrows: 0, crossNode: 24, labels: 33, hug: 30, onFrame: 0 },
+  h5player: { overlap: 76, arrows: 1, crossNode: 8, labels: 28, hug: 72, onFrame: 0 },
+  'media-web-player': { overlap: 86, arrows: 1, crossNode: 16, labels: 47, hug: 70, onFrame: 0 },
 }
-/**
- * 结构视角（有代码事实，缺省显示偏好）画出来的束：基线录于 75ec65f 的布局（第十三轮修复，ADR-0040 否决节）；
- * 第十四轮 F9、F10（可推出与环内的静息态不画、例外照画，L42）与框外结构边按实际标签文字避让（L33）后重定：
- * h5p 3 / 1 / 1 → 1 / 0 / 0（重合 / 压节点 / 标签），试点项目重合 32 → 6、标签 18 → 3、贴框 4 → 3，另一试点项目重合 1 → 0、标签 1 → 0。
- * 任何常显的线都由所在视角的检查器测量（第十三轮评审 M7）；改变结构视角画线规则的改动，在这一组上量前后。
- * 第二十一轮波 2：新增的改动项与 AI 回合两个模块带来的依赖（代码事实）使 h5p 重合 1 → 0、贴框 0 → 1，画线规则未动。上升待裁（波 2 报告）
- */
-const STRUCTURE: Record<(typeof PROJECTS)[number], Counts> = {
-  'h5p-arch-desk': { overlap: 0, arrows: 0, crossNode: 0, labels: 0, hug: 1, onFrame: 0 },
-  h5player: { overlap: 6, arrows: 0, crossNode: 0, labels: 3, hug: 3, onFrame: 0 },
-  'pilot-media': { overlap: 0, arrows: 0, crossNode: 0, labels: 0, hug: 0, onFrame: 0 },
+const FACT: Record<(typeof PROJECTS)[number], Counts> = {
+  'h5p-arch-desk': { overlap: 7, arrows: 0, crossNode: 4, labels: 4, hug: 1, onFrame: 0 },
+  h5player: { overlap: 11, arrows: 0, crossNode: 4, labels: 11, hug: 8, onFrame: 0 },
+  'media-web-player': { overlap: 0, arrows: 0, crossNode: 0, labels: 3, hug: 3, onFrame: 0 },
 }
-// ADR-0039 修订 1（没有端口记号的节点进边用整条边）后重定：h5p 箭头叠 25 → 1、重合 98 → 64；elk 端口约束变了、节点随之重排，
-// 少数几类小幅上升（h5p 贴框 4 → 9，试点项目贴框 13 → 18、无代码事实的重合 66 → 96，另一试点项目压节点 5 → 7），明细与取舍见第十二轮 C-08 报告
-// 第十四轮 F1（层号对全集算）后 h5p 重合 64 → 59、压节点 4 → 3、贴框 9 → 7
 
-describe('L30 计数回归（只降不升）', () => {
+/**
+ * 线 G（ADR-0087）只新增的一组：对照态静息的常显线（canvas/contrast.ts 的同一份线集合；交互线换成对照的标签文字，框外只画有新违规的，
+ * 同方向没有交互的依赖差异线另行走线，标签压到别的标签或节点时沿线滑开）。录于 2026-11-19（round26/g，A 的密度合入后 0c0e314d 上重定），不改上面 A 定的数；h5player Infrastructure（最密一层）标签 0 处互压。对照态差异线照写机制字样（L35，2026-11-20）后 h5player、media 标签互压各 +1（13 → 14、2 → 3），Infrastructure 仍为 0。
+ * 第二十六轮实现审核（线 A）后再重定，全部只降（24/0/1/1/29 → 21/0/0/1/17 等；见 51「实现审核」）。
+ * 审核 I3（线 G，2026-11-20，在 A 的新布局 c7d90052 上）：标签再避开框标题（frameTitleBox）、横段可贴在线上下——h5p-arch-desk 标签互压 1 → 0、h5player 11 → 4，media 仍 1；剩下 h5player 的 4 处：app.plugins 两条到框外的线标签与框标题、相邻两标签，app.plugins.device 一处与框标题，infra.mus 一处压节点 buffer。
+ */
+const CONTRAST: Record<(typeof PROJECTS)[number], Counts> = {
+  'h5p-arch-desk': { overlap: 1, arrows: 0, crossNode: 3, labels: 0, hug: 5, onFrame: 0 },
+  h5player: { overlap: 1, arrows: 0, crossNode: 0, labels: 2, hug: 1, onFrame: 0 },
+  'media-web-player': { overlap: 5, arrows: 0, crossNode: 2, labels: 0, hug: 0, onFrame: 0 },
+}
+
+describe('L30、L54 计数回归（冻结的夹具，只降不升）', () => {
   for (const [facts, limits] of [
-    [true, CEILING],
-    [false, BARE],
+    [true, CLAIM],
+    [false, CLAIM_BARE],
   ] as const)
     for (const p of PROJECTS)
-      it(`${p}${facts ? '' : '（无代码事实）'}`, async () => {
+      it(`${p}：主张${facts ? '' : '（无代码事实）'}`, async () => {
         const { total } = await checkProject(p, { facts })
         for (const k of KINDS) expect({ kind: k, count: total[k] }).toEqual({ kind: k, count: Math.min(total[k], limits[p][k]) })
       }, 180000)
   for (const p of PROJECTS)
-    it(`${p}（结构视角）`, async () => {
+    it(`${p}：事实`, async () => {
       const { total } = await checkProject(p, { perspective: 'structure' })
-      for (const k of KINDS) expect({ kind: k, count: total[k] }).toEqual({ kind: k, count: Math.min(total[k], STRUCTURE[p][k]) })
+      for (const k of KINDS) expect({ kind: k, count: total[k] }).toEqual({ kind: k, count: Math.min(total[k], FACT[p][k]) })
     }, 180000)
+  for (const p of PROJECTS)
+    it(`${p}：对照（线 G）`, async () => {
+      const { total } = await checkProject(p, { perspective: 'contrast' })
+      for (const k of KINDS) expect({ kind: k, count: total[k] }).toEqual({ kind: k, count: Math.min(total[k], CONTRAST[p][k]) })
+    }, 180000)
+})
+
+describe('ADR-0091 验收（2-2、2-4）：根层选中 DeskState', () => {
+  it('收束后的一幅（带到带的线 + DeskState 的束与单根）：线压节点 0、标签互压 0；1440×900 三栏全开的画布宽度与缺省列数两种都量', async () => {
+    const p = frozenProject(SELF)
+    const root = p.index.rootId
+    // 新快照 2026-11-20（A 第五节）：视图状态层与接入层并列
+    expect(p.index.strataRows.get(root)?.some(r => r.length === 2)).toBe(true)
+    for (const cols of [undefined, bandColumnsFor(758)]) {
+      const scene = await focusScene(p, root, 'state.desk', cols)
+      expect(scene.lines.filter(l => l.id.startsWith('pair:state.desk') || l.id.endsWith('=>state.desk')).length).toBeGreaterThanOrEqual(5)
+      const f = check(scene)
+      expect(f.filter(x => x.kind === 'crossNode')).toEqual([])
+      expect(f.filter(x => x.kind === 'labels')).toEqual([])
+    }
+  }, 60000)
+
+  /**
+   * 验收 80 号 06b（主会话 2026-11-20）：往上那一束竖直穿过视图状态层带头、压在「3 个模块」上。根层带头一行（带名、状态、待确认、模块数、层内 N）宽度随内容，
+   * bandTextBoxes 的估宽在并列的窄带上不准——这里按整行量：聚焦根层任何一个带内模块时，收束线、同层线都不进任何一条带的带头一行（落在带的上边线上不算进入）
+   */
+  it('线不压带头文字：根层逐个聚焦带内模块，任何收束线、同层线都不穿进带头一行', async () => {
+    const p = frozenProject(SELF)
+    const root = p.index.rootId
+    const view = projectLevel(p.index, root)
+    const focusable = view.nodes.filter(n => n.role === 'core' || n.role === 'shared').map(n => n.id)
+    expect(focusable).toContain('state.desk')
+    const bad: string[] = []
+    for (const cols of [undefined, bandColumnsFor(758)])
+      for (const f of focusable) {
+        const scene = await focusScene(p, root, f, cols)
+        // 并列的窄带（与别的带同一行）按整行；单独一行的宽带按带名与「层内 N」两块文字区（带名一行估宽 190，宽带上够）
+        const bands = scene.anchors ?? []
+        const rows = bands.flatMap(b =>
+          bands.some(o => o !== b && Math.abs(o.y - b.y) < 0.5) ? [{ x: b.x, y: b.y + 2, w: b.w, h: ROOT_BAND.head - 4 }] : bandTextBoxes(b, true, true),
+        )
+        for (const l of scene.lines.filter(x => x.id.startsWith('pair:') && (x.ends.includes(f) || x.id.includes(`=>${f}`) || x.id.includes(`${f}=>`))))
+          for (let i = 1; i < l.points.length; i++) {
+            const [a, b] = [l.points[i - 1], l.points[i]]
+            const hit = rows.find(r => Math.max(a.x, b.x) > r.x && Math.min(a.x, b.x) < r.x + r.w && Math.max(a.y, b.y) > r.y && Math.min(a.y, b.y) < r.y + r.h)
+            if (hit) bad.push(`${cols ?? '缺省'}列 聚焦 ${f}：${l.id} 第 ${i} 段`)
+          }
+      }
+    expect(bad).toEqual([])
+  }, 180000)
+})
+
+describe('L53 清晰度进治理基线：比基线变了只提醒，由人推进', () => {
+  const t = (o: Partial<Counts> = {}): Counts => ({ overlap: 10, arrows: 0, crossNode: 1, labels: 0, hug: 5, onFrame: 0, ...o })
+  const base = { facts: t(), bare: t(), structure: t() }
+
+  it('与基线相同：没有问题；基线没记清晰度（还没由人记过）：不比', () => {
+    expect(clarityIssues(base, base)).toEqual([])
+    expect(clarityIssues({ ...base, facts: t({ overlap: 99 }) }, undefined)).toEqual([])
+  })
+
+  it('变差为 clarity.grew 提醒（warning，不是错误），写明哪一组哪一类从几到几与 arch baseline', () => {
+    const issues = clarityIssues({ ...base, facts: t({ hug: 7 }), bare: t({ overlap: 11 }) }, base)
+    expect(issues.map(i => [i.severity, i.code])).toEqual([['warning', 'clarity.grew']])
+    expect(issues[0].message).toContain('有代码事实的贴框 5 → 7')
+    expect(issues[0].message).toContain('无代码事实的重合 10 → 11')
+    expect(issues[0].message).toContain('arch baseline')
+  })
+
+  it('变好为 clarity.fell 信息；有升有降时两条都给', () => {
+    expect(clarityIssues({ ...base, structure: t({ hug: 0 }) }, base).map(i => [i.severity, i.code])).toEqual([['info', 'clarity.fell']])
+    expect(clarityIssues({ ...base, facts: t({ hug: 0, overlap: 12 }) }, base).map(i => i.code)).toEqual(['clarity.grew', 'clarity.fell'])
+  })
+
+  it('源码读不到时当前没有 facts / structure 两组：那两组不比，只比无代码事实', () => {
+    expect(clarityIssues({ facts: null, bare: t(), structure: null }, { ...base, facts: t({ overlap: 0 }) })).toEqual([])
+    expect(clarityDeltas({ facts: null, bare: t({ arrows: 1 }), structure: null }, base)).toEqual([{ group: 'bare', kind: 'arrows', from: 0, to: 1 }])
+  })
+})
+
+describe('L53 lint 与命令行经进程量（接入层不引布局代码）', () => {
+  it('measureClarityProcess 起量具进程，结果与量具同一份', async () => {
+    const env = frozenEnv(['media-web-player'])
+    const viaProcess = measureClarityProcess(path.resolve(import.meta.dirname, '../../..'), FROZEN_MODEL_ROOT, 'media-web-player', env)
+    expect(viaProcess).toEqual(await measureClarity(frozenProject('media-web-player')))
+  }, 180000)
 })

@@ -31,7 +31,7 @@ export interface ArchiveGates {
   first: ArchiveGate | null
 }
 
-export const ARCHIVE_GATE_LABELS: Record<ArchiveGateKey, string> = { consistent: '核验一致', ratchet: '棘轮无新增', drift: '草图指纹一致' }
+export const ARCHIVE_GATE_LABELS: Record<ArchiveGateKey, string> = { consistent: '核验一致', ratchet: '棘轮无新增、关系已证实', drift: '草图指纹一致' }
 
 export interface ArchiveGateInput {
   /** 本设计各张草图对当前版本的核验（按原严重度，DL-45 的门禁降级不作用于这里） */
@@ -40,6 +40,8 @@ export interface ArchiveGateInput {
   gateErrors?: readonly { message: string }[] | null
   /** gateErrors 为 null 时的原因 */
   ratchetUnknown?: string
+  /** DL-88：本设计新增或改指的关系里，代码事实里未证实或当前版本没有的（「A → B」）；没算时不给 */
+  unproven?: readonly string[]
   /** 认可指纹比对（DL-35） */
   drift: ApprovalDrift
 }
@@ -67,7 +69,14 @@ export function archiveGates(input: ArchiveGateInput): ArchiveGates {
       ? { key: 'ratchet', label: ARCHIVE_GATE_LABELS.ratchet, ok: false, detail: input.ratchetUnknown ?? '代码事实不可得，判断不了棘轮' }
       : errs.length
         ? { key: 'ratchet', label: ARCHIVE_GATE_LABELS.ratchet, ok: false, detail: `规则有 ${errs.length} 条新违反：${errs[0].message}` }
-        : { key: 'ratchet', label: ARCHIVE_GATE_LABELS.ratchet, ok: true, detail: '规则没有新违反' }
+        : input.unproven?.length
+          ? {
+              key: 'ratchet',
+              label: ARCHIVE_GATE_LABELS.ratchet,
+              ok: false,
+              detail: `本设计的关系有 ${input.unproven.length} 条在代码事实里未证实（只改了描述、代码没跟上？）：${input.unproven.slice(0, 3).join('、')}`,
+            }
+          : { key: 'ratchet', label: ARCHIVE_GATE_LABELS.ratchet, ok: true, detail: `规则没有新违反${input.unproven ? '，本设计的关系在代码事实里都已证实（必要条件）' : ''}` }
   const drift: ArchiveGate = { key: 'drift', label: ARCHIVE_GATE_LABELS.drift, ok: input.drift.intact, detail: driftText(input.drift) }
   const gates = [consistent, ratchet, drift]
   // 第一道没过的关：判过的优先（暂不判的棘轮不挡在没过的指纹关前面）
@@ -128,7 +137,7 @@ export interface EstimateGap {
   missed: string[]
   /** 第一组：本设计覆盖的（草图模块及后代、新加），改了与新加的 */
   covered: string[]
-  /** 第二组：估算闭包内的（不在覆盖里、在估的牵动里） */
+  /** 第二组：估算内的（不在覆盖里、在估的直接改动与一跳里；第二十五轮前的估算为传入闭包） */
   closure: string[]
   /** 第三组：同期其他改动（两者之外），单列、不计入实际与差 */
   others: string[]
@@ -163,7 +172,7 @@ export function estimateGap(estimate: DesignEstimate | undefined, now: Readonly<
 /** 归档预览的一行：「认可时估牵动 N · 实际改了 N′」，同期其他改动单列一句 */
 export function gapLine(g: EstimateGap): string {
   if (!g.recorded) return '认可时没有记下估算，无从比对'
-  return `认可时估牵动 ${g.estimated === null ? '新' : g.estimated} · 实际改了 ${g.actual}${g.added.length ? `（其中新加 ${g.added.length}）` : ''}${g.others.length ? ` · 另有同期其他改动 ${g.others.length}` : ''}`
+  return `认可时估直接改动与一跳 ${g.estimated === null ? '新' : g.estimated} · 实际改了 ${g.actual}${g.added.length ? `（其中新加 ${g.added.length}）` : ''}${g.others.length ? ` · 另有同期其他改动 ${g.others.length}` : ''}`
 }
 
 /** DL-50：归档预览（写端点算、页面与命令行同一份）——三关、估与实际、将写确认记录的模块、将晋升替换的持久草图；不能归档时带原因 */
@@ -174,4 +183,85 @@ export interface ArchivePreview {
   covered: string[]
   promotes: string[]
   reason?: string
+  /** X48：晋升合并——每个被替换的持久草图，按 ID 保留了哪些模块的哪些字段 */
+  promotion?: PromotionSummary[]
+  /** X50：将写进人拥有的意图文件的每一处（分层、角色、骨架名称；去重的分层） */
+  intent?: { file: string; what: string }[]
+  /** X49：晋升前后当前版本 lint:model 的问题数（三关的另两关过了才算，同棘轮） */
+  lint?: LintDelta
+  /** lint 没算或算不了的原因 */
+  lintNote?: string
+}
+
+/** X48：一份晋升合并的摘要（归档预览「写入」节） */
+export interface PromotionSummary {
+  /** 被替换的持久草图 ID */
+  target: string
+  /** 写到哪个文件（相对项目描述目录） */
+  file: string
+  /** 按 ID 对上、保留了字段的模块数与字段总数 */
+  modules: number
+  fields: number
+  /** 被合并的人拥有文件（2-3：分层去重等）——由意图晋升补上 */
+  notes?: string[]
+}
+
+/** X49：一份描述的问题数（错误、提醒）与各代码的条数 */
+export interface LintCount {
+  errors: number
+  warnings: number
+  byCode: Record<string, number>
+}
+
+/** X49：晋升前后的对比；grew 为提醒数增加（预览标红，人看过再确认，不拦归档） */
+export interface LintDelta {
+  before: LintCount
+  after: LintCount
+  grew: boolean
+  /** 增加了的代码：前 → 后 */
+  increased: { code: string; before: number; after: number }[]
+}
+
+/** X49：问题清单 → 计数（info 不计） */
+export function lintCount(issues: readonly { severity: string; code: string }[]): LintCount {
+  const byCode: Record<string, number> = {}
+  let errors = 0
+  let warnings = 0
+  for (const i of issues) {
+    if (i.severity === 'error') errors++
+    else if (i.severity === 'warning') warnings++
+    else continue
+    byCode[i.code] = (byCode[i.code] ?? 0) + 1
+  }
+  return { errors, warnings, byCode }
+}
+
+/** X49：前后对比——错误或提醒数增加即 grew，列出增加了的代码 */
+export function lintDelta(before: LintCount, after: LintCount): LintDelta {
+  const codes = new Set([...Object.keys(before.byCode), ...Object.keys(after.byCode)])
+  const increased = [...codes]
+    .map(code => ({ code, before: before.byCode[code] ?? 0, after: after.byCode[code] ?? 0 }))
+    .filter(x => x.after > x.before)
+    .sort((a, b) => b.after - b.before - (a.after - a.before) || a.code.localeCompare(b.code))
+  return { before, after, grew: after.errors > before.errors || after.warnings > before.warnings, increased }
+}
+
+/** X49：预览里的一行「归档前 N 个提醒 → 归档后 N′」 */
+export function lintLine(d: LintDelta): string {
+  const part = (c: LintCount) => `${c.errors} 个错误、${c.warnings} 个提醒`
+  return `lint:model 归档前 ${part(d.before)} → 归档后 ${part(d.after)}${d.grew ? `（增加：${d.increased.map(x => `${x.code} ${x.before}→${x.after}`).join('、')}）` : ''}`
+}
+
+/** DL-50：归档预览的文字版（命令行 `arch sketch preview`）：三关、估与实际、写入（确认记录、晋升合并保留了什么）、lint 前后 */
+export function archivePreviewText(p: ArchivePreview): string {
+  const out = [
+    ...p.gates.gates.map(g => `${g.skipped ? '–' : g.ok ? '✓' : '✗'} ${g.label} · ${g.detail}`),
+    gapLine(p.gap),
+    `确认记录 ${p.covered.length} 个模块`,
+    ...(p.promotion ?? []).map(x => `晋升合并 ${x.target} → ${x.file}：按 ID 保留了 ${x.modules} 个模块的 ${x.fields} 处字段${x.notes?.length ? `；${x.notes.join('；')}` : ''}`),
+    ...(p.intent ?? []).map(x => `写意图 ${x.file}：${x.what}`),
+    ...(p.lint ? [`${p.lint.grew ? '⚠ ' : ''}${lintLine(p.lint)}`] : p.lintNote ? [`lint 对比：${p.lintNote}`] : []),
+  ]
+  if (p.reason) out.push(`不能归档：${p.reason}`)
+  return out.join('\n')
 }

@@ -4,10 +4,12 @@
  * 没有全宽顶栏，竖栏顶格、侧栏、画布、视图区的页头同高 44px、底线连成一条（LY-2）；选中不改变任何区域的宽度（I3）。侧栏、视图区的开合与宽度是工作区状态，只由人开合。
  * 底色按区域性质分（LY-2a，负责人 2026-11-08 走查）：竖栏、侧栏、视图区与三区页头是面板底（--surface），画布正文是唯一下沉的台面（--bg）；
  * 区与区之间只画 1px 线，拖拽的命中区在线两侧透明扩展，不占可见宽度。
- * 「我在哪」（⚠、源码、版本胶囊）在画布左上角（TB-7）；回放胶囊浮在画布底部居中（CD-7）。每次进入项目创建一份独立的 DeskState，
+ * 「我在哪」（⚠、源码、版本胶囊）在画布左上角（TB-7）；回放胶囊浮在画布底部居中（CD-7）。
+ * 占满（LY-27，ADR-0083）：视图区占满时画布整块（页头 + 画布）收成左边一条窄栏「画布 · 层名 · 已收起」，点它或 Esc 还原，三态挪到视图区页头（LY-28）；
+ * 画布占满即视图区收起（同 LY-12 的胶囊）。占满不改视图区宽度的值，主语在视图状态里、不受影响。每次进入项目创建一份独立的 DeskState，
  * 其 watch 都在本组件作用域内，离开项目时随组件销毁。
  */
-import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRouter } from 'vue-router'
 import { NO_WRITER } from '@/state/sync/writer'
 import { browserMemory, createDeskState, type ModelPayload } from '@/state/useDeskState'
@@ -29,10 +31,10 @@ import SideBar from './tree/SideBar.vue'
 import SideRail from './tree/SideRail.vue'
 import { OPEN_PREVIEW } from './shared/preview'
 import { HAS_EXPLAINER } from './panel/related'
-import { SIDE_NAV, type ModulesMode, type SidePage } from './shared/navTab'
+import { SIDE_NAV, openSidePage, type SidePage } from './shared/navTab'
+import DialogueBar from './dock/DialogueBar.vue'
 import { OPEN_PROPS } from './shared/openProps'
 import { SIDE_FILTERS, createSideFilters } from './shared/sideFilters'
-import { REF_PEEK } from './shared/refPeek'
 import { playerPlacement } from './shared/playerPlacement'
 import { STAGE_DISPLAY, useStageDisplay } from './stage/useStageDisplay'
 import { useEvolutionPrefs } from './display/useEvolutionPrefs'
@@ -40,9 +42,8 @@ import { useAssemblyPrefs } from './display/useAssemblyPrefs'
 import EditDialog from './edit/EditDialog.vue'
 import { ask } from './edit/useEditDialog'
 import { confirmLeave } from './edit/leave'
-import SketchCanvas from './sketch/SketchCanvas.vue'
 import NewDesignDialog from './edit/NewDesignDialog.vue'
-import { closeNewDesign, newDesignRequest, takeSheet } from './edit/designHere'
+import { closeNewDesign, newDesignRequest, takeDraw, takeSheet } from './edit/designHere'
 
 const props = defineProps<{ project: string; design?: string; revision?: string; commit?: string; base?: string; intent?: string }>()
 const router = useRouter()
@@ -113,9 +114,13 @@ if (props.design)
     () => desk.edit.active.value,
     on => {
       const m = on ? takeSheet(props.design!) : null
-      if (!m) return
-      const r = desk.edit.openMount(m)
-      if (!r.ok) desk.edit.notice.value = `没能切到挂在「${m}」上的草图：${r.reason}`
+      if (m) {
+        const r = desk.edit.openMount(m)
+        if (!r.ok) desk.edit.notice.value = `没能切到挂在「${m}」上的草图：${r.reason}`
+      }
+      // DL-58：从问答卡「画成设计稿」过来的——进入草图（切到那一张）后以「改」发出那一轮
+      const draw = on ? takeDraw(props.design!) : null
+      if (draw) void nextTick(() => desk.dialogue.drawPlan(draw))
     },
     { immediate: true },
   )
@@ -132,15 +137,25 @@ onMounted(() => window.addEventListener('beforeunload', onUnload))
 onBeforeUnmount(() => window.removeEventListener('beforeunload', onUnload))
 
 const ws = desk.workspace
-// LY-4：侧栏的页（模块 / 场景 / 改动）只属于界面，由项目视图持有（场景胶囊、改动徽标要能切页）
-const sideNav = { page: ref<SidePage>('modules'), mode: ref<ModulesMode>('modules') }
+// LY-4、LY-31：侧栏的页（模块 / 场景 / 文件 / 待办 / 改动）只属于界面，由项目视图持有（待办胶囊、改动徽标、场景胶囊、核对卡要能切页）
+const sideNav = { page: ref<SidePage>('modules') }
 provide(SIDE_NAV, sideNav)
 // LY-4d：侧栏页的筛选（侧栏「筛选 ▾」与画布「场景 ▾」共用一份）
 provide(SIDE_FILTERS, createSideFilters())
 /** LY-3：侧栏开合与宽度是工作区状态（本机记忆经同步适配器），只由人开合 */
 const sidebar = computed(() => ws.state.value.sidebar)
-/** LY-12：视图区可整体收起；宽度是占竖栏右边这块（侧栏 + 画布 + 视图区）的比例（LY-10b），竖栏的 44px 不参与 */
-const viewsShown = computed(() => !ws.state.value.collapsed)
+/** LY-12、LY-27：视图区可整体收起（或画布占满）；宽度是占竖栏右边这块（侧栏 + 画布 + 视图区）的比例（LY-10b），竖栏的 44px 不参与 */
+const viewsShown = computed(() => ws.shown.value)
+/** LY-27：视图区占满——画布收成窄栏 */
+const viewFill = computed(() => ws.state.value.fill === 'view')
+const restoreCanvas = () => ws.setFill('none')
+/** 窄栏上写的层名（当前层次；根层为系统名） */
+const levelName = computed(() => {
+  const idx = desk.index.value
+  const id = desk.levelId.value
+  if (!idx || !id) return ''
+  return id === idx.rootId ? idx.model.system.name : (idx.modules.get(id)?.name ?? id)
+})
 const viewsWidth = computed(() => ws.state.value.width)
 const desktop = ref<HTMLElement>()
 /** LY-3：竖栏宽（与 SideRail 同） */
@@ -166,10 +181,6 @@ const subjectName = computed(() => {
   return idx && s ? subjectLabel(idx, s).name : ''
 })
 const openViews = () => ws.dispatch({ type: 'setCollapsed', collapsed: false })
-
-/** LY-15：视图里悬停的模块引用在画布上的节点（视图区写、画布读） */
-const refPeek = ref<string | null>(null)
-provide(REF_PEEK, refPeek)
 
 /** DL-20：手势编辑需要表单时（右键「编辑字段…」、改动页定位到的项）——激活「描述」标签（原抽屉内容在那里，波 2 过渡） */
 provide(OPEN_PROPS, () => ws.showView('description'))
@@ -227,18 +238,20 @@ function openGuide(section?: GuideSection) {
   guideOpen.value = true
 }
 provide(OPEN_GUIDE, openGuide)
-/** LY-4a：画布的 ⚠ 胶囊打开「问题」资料标签 */
-function showIssues() {
-  ws.open({ kind: 'issues' }, true)
-  if (ws.state.value.collapsed) openViews()
-}
-// CI-4：单击画布上的改动徽标——侧栏切到「改动」页（人的单击：收起着就展开）
+/** LY-34：画布的「⚠ N 待办」胶囊切到侧栏待办页（侧栏关着就打开） */
+const showTodo = () => openSidePage(sideNav, desk, 'todo')
+// CI-4、LY-31（Q8）：单击画布上的改动徽标——切到侧栏「改动」页（人的单击：侧栏关着就打开）
 watch(
   () => desk.edit.changes.reveal.value,
   r => {
-    if (!r) return
-    sideNav.page.value = 'changes'
-    if (!sidebar.value.open) ws.dispatch({ type: 'setSidebar', open: true })
+    if (r) openSidePage(sideNav, desk, 'changes')
+  },
+)
+// LY-21：「认可」被拦时点它——切到侧栏「改动」页，检查单自己滚到顶
+watch(
+  () => desk.edit.checklistReveal.value,
+  n => {
+    if (n) openSidePage(sideNav, desk, 'changes')
   },
 )
 // CI-5、DL-2：撤回有级联 / 之后又被改过时先列出确认（与编辑的二次确认同一对话框）
@@ -270,6 +283,11 @@ provide(STAGE_DISPLAY, useStageDisplay(props.project, desk))
 function onKey(e: KeyboardEvent) {
   const t = e.target as HTMLElement
   if (t.closest('input, textarea, select, [contenteditable="true"]')) return
+  // LY-27：视图区占满时 Esc 先还原画布（不取消选中）
+  if (e.key === 'Escape' && viewFill.value) {
+    restoreCanvas()
+    return
+  }
   // X7a：草图画布自己处理键盘（Delete、⌘Z / ⇧⌘Z、⌘S、Esc）
   if (desk.edit.active.value) return
   if (desk.playing.value) {
@@ -301,7 +319,23 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
       <SideBar v-if="desk.status.value === 'ready'" />
     </aside>
 
-    <section class="sys" aria-label="系统">
+    <!-- LY-27：视图区占满——画布收成左边窄栏，点它或 Esc 还原（原型 7 号①） -->
+    <div v-if="viewFill" class="canvas-rail" data-region="canvas-rail" aria-label="画布（已收起）">
+      <div class="rail-head" data-head="canvas">
+        <button class="rail-ib" title="还原画布（Esc）" aria-label="还原画布" @click="restoreCanvas">
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <rect x="2" y="3" width="12" height="10" rx="1.5" />
+            <path d="M10 3v10" />
+            <path d="M5 6.5L7 8 5 9.5" />
+          </svg>
+        </button>
+      </div>
+      <button class="rail-body" :title="`还原画布（Esc）：${levelName}`" @click="restoreCanvas">
+        <span class="v">画布 · {{ levelName }}</span>
+        <span class="v sub">已收起</span>
+      </button>
+    </div>
+    <section v-show="!viewFill" class="sys" aria-label="系统">
       <CanvasHead v-model:search="searchOpen" />
       <InfoBar v-if="version && desk.status.value === 'ready'" />
       <main ref="canvasArea" class="canvas-area" data-region="canvas" :style="viewsShown ? undefined : { '--views-pill-h': '34px' }">
@@ -314,12 +348,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
             <button @click="router.push('/')">返回项目列表</button>
           </div>
         </div>
-        <!-- X7a：进入草图即草图画布（ADR-0025） -->
-        <SketchCanvas v-else-if="desk.edit.active.value" />
+        <!-- X56（ADR-0089）：草图 = 浏览的画布 + 编辑层——同一个 GraphCanvas，编辑态多挂编辑层（GraphCanvas 里） -->
         <template v-else>
-          <GraphCanvas :peek="refPeek" />
+          <GraphCanvas />
           <!-- TB-7：画布左上角——⚠、源码胶囊、版本胶囊（LY-5） -->
-          <CanvasTitle @issues="showIssues" />
+          <CanvasTitle @todo="showTodo" />
         </template>
         <!-- LY-12：视图区收起时，画布右上角的「视图 · 主语名 ›」 -->
         <button
@@ -337,16 +370,19 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
     </section>
 
     <template v-if="viewsShown">
-      <div class="divider" role="separator" aria-orientation="vertical" aria-label="拖动调整视图区宽度" @pointerdown="onDividerDown" />
-      <div class="views-area" :style="{ width: `calc((100% - ${RAIL_W}px) * ${viewsWidth})` }">
-        <DockPane />
+      <div v-if="!viewFill" class="divider" role="separator" aria-orientation="vertical" aria-label="拖动调整视图区宽度" @pointerdown="onDividerDown" />
+      <div class="views-area" :class="{ fill: viewFill }" :style="viewFill ? undefined : { width: `calc((100% - ${RAIL_W}px) * ${viewsWidth})` }">
+        <DockPane>
+          <!-- LY-36（ADR-0092）：对话常驻视图区底部 -->
+          <DialogueBar v-if="desk.status.value === 'ready'" />
+        </DockPane>
       </div>
     </template>
 
     <GuideDialog v-if="guideOpen" :section="guideSection" @close="guideOpen = false" />
     <EditDialog />
     <!-- F-10：「在此设计」（侧栏模块树、模型画布节点右键、描述标签）打开的新建设计对话框 -->
-    <NewDesignDialog v-if="newDesignRequest" :mount="newDesignRequest.mount" @close="closeNewDesign" />
+    <NewDesignDialog v-if="newDesignRequest" :mount="newDesignRequest.mount" :draw="newDesignRequest.draw" @close="closeNewDesign" />
   </div>
 </template>
 
@@ -434,6 +470,85 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   flex: none;
   min-width: 280px;
   min-height: 0;
+}
+
+/* LY-27：视图区占满时占掉画布让出的全部宽度 */
+.views-area.fill {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* LY-27：画布收成的窄栏（原型 7 号①：页头一枚「还原画布」，其下竖写「画布 · 层名」「已收起」） */
+.canvas-rail {
+  flex: none;
+  width: 44px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+}
+
+.rail-head {
+  flex: none;
+  box-sizing: border-box;
+  height: var(--head-h, 44px);
+  display: grid;
+  place-items: center;
+  border-bottom: 1px solid var(--border);
+}
+
+.rail-ib {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: none;
+  border-radius: 7px;
+  background: none;
+  color: var(--text-2);
+}
+
+.rail-ib:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.rail-ib svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+
+.rail-body {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 0 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+}
+
+.rail-body:hover {
+  background: var(--surface-2);
+}
+
+.rail-body .v {
+  writing-mode: vertical-rl;
+  letter-spacing: 0.1em;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.rail-body .v.sub {
+  font-size: 11px;
+  color: var(--text-3);
 }
 
 .state {

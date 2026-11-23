@@ -65,13 +65,13 @@ export interface PortAt {
 }
 
 /** 离开端口先走的短桩，落在层间空隙里 */
-export const STUB = 14
+export const STUB = 10
 /**
  * 进入终点端口前的直段：箭头（最深约 14）+ 拐角圆角 8 + 余量，拐弯不紧贴箭头。
  * 加上同侧错开的加长量（≤ 22）后，进内部节点的横线落在父模块框（留 28）与系统框（再留 44）之间、离两条框线各约 10，
  * 只在靠近目标处竖直穿过父模块框一次。
  */
-export const ARRIVE = 38
+export const ARRIVE = 20
 /** L32：已占用的竖段（detour 选通道时避开）；add 把一条线的竖段记进去 */
 export class BusyLines {
   verticals: { x: number; lo: number; hi: number }[] = []
@@ -84,11 +84,11 @@ export class BusyLines {
   }
 }
 /** L32：竖直通道里离已占的竖段不到这么近就算挤（一个轨距加余量） */
-const BUSY_NEAR = 14
+const BUSY_NEAR = 10
 /** L32：一条竖直通道上每多一条线加的代价（px，按走线长度计）：通道里放得下三四条线之后，绕到旁边的通道更划算 */
 const LOAD_COST = 60
 /** 绕到所有节点外侧时离节点外沿的距离：落在父模块框（留 28）与系统框（再留 44）之间，不压框线 */
-const OUTSIDE = 50
+const OUTSIDE = 24
 
 const crossesBox = (a: Point, b: Point, box: { x: number; y: number; w: number; h: number }) => {
   const x1 = Math.min(a.x, b.x)
@@ -224,10 +224,13 @@ export function allocateTracks(
   const order = [...out.keys()].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
   // 挪动一段会拉长它两侧的段：这三段都不能穿过障碍——中间段不贴近节点（外扩 2），首末段本就接在节点边上，只查是否穿进节点内部（内收 2）
   const inner = (o: Rect): Rect => ({ x: o.x + 2, y: o.y + 2, w: o.w - 4, h: o.h - 4 })
+  // 只有首末段接着的那个节点内收；首末段经过的别的障碍（带两端的文字区等）照常外扩（审核 G12：进右侧芯片的末段擦过带的文字区）
+  const touches = (p: Point, o: Rect) => p.x >= o.x - 0.5 && p.x <= o.x + o.w + 0.5 && p.y >= o.y - 0.5 && p.y <= o.y + o.h + 0.5
+  const endAt = (k: number, pts: readonly Point[], o: Rect) => (k === 0 && touches(pts[0], o)) || (k === pts.length - 2 && touches(pts[pts.length - 1], o))
   const blocked = (pts: readonly Point[], i: number) =>
     [i - 1, i, i + 1]
       .filter(k => k >= 0 && k <= pts.length - 2)
-      .some(k => obstacles.some(o => (k === 0 || k === pts.length - 2 ? crossesBox(pts[k], pts[k + 1], inner(inner(o))) : crossesBox(pts[k], pts[k + 1], o))))
+      .some(k => obstacles.some(o => (endAt(k, pts, o) ? crossesBox(pts[k], pts[k + 1], inner(inner(o))) : crossesBox(pts[k], pts[k + 1], o))))
   for (const axis of ['h', 'v'] as const) {
     const taken: Seg[] = [
       ...(opts.fixed ?? []).flatMap(l => segsOn(l.id, l.points, axis, false)),

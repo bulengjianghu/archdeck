@@ -16,9 +16,13 @@ const STATUS: Record<string, string> = { new: '新增', known: '已知', open: '
 const cycle = computed(() => (desk.selection.value?.kind === 'module' && desk.selection.value.id === props.id ? desk.facts.selectedCycle.value : null))
 /** 单击一条本层依赖：有同方向视图边时选中它，否则选中这对节点的代码依赖（K10） */
 const pick = (e: LevelCycleEdge) => desk.select(e.edgeId ? { kind: 'edge', id: e.edgeId } : { kind: 'dep', id: `${e.fromModule}->${e.toModule}` })
-const hasRules = computed(() => !!d.value && (d.value.rules.layers.length > 0 || d.value.rules.deps.length > 0 || d.value.rules.exposes.length > 0))
-/** G12：生效的规则折叠的计数——层的可依赖、模块例外、访问面各一条 */
-const rulesCount = computed(() => (d.value ? d.value.rules.layers.length + d.value.rules.deps.length + d.value.rules.exposes.length : 0))
+const hasRules = computed(
+  () => !!d.value && (d.value.rules.layers.length > 0 || d.value.rules.orders.length > 0 || d.value.rules.deps.length > 0 || d.value.rules.exposes.length > 0),
+)
+/** G12：生效的规则折叠的计数——层的可依赖、次序规则（U20）、模块例外、访问面各一条 */
+const rulesCount = computed(() =>
+  d.value ? d.value.rules.layers.length + d.value.rules.orders.length + d.value.rules.deps.length + d.value.rules.exposes.length : 0,
+)
 const empty = computed(
   () =>
     !!d.value &&
@@ -55,6 +59,9 @@ const anomalyCount = computed(() =>
         </summary>
         <ul class="plain">
           <li v-for="l in d.rules.layers" :key="l.layer">所在层 {{ l.layer }} 只可依赖：{{ l.mayDependOn.join('、') || '无' }}</li>
+          <li v-for="o in d.rules.orders" :key="`${o.module}/${o.rule}`">
+            次序：{{ o.text }}<span class="muted">（{{ o.module }} 不可依赖 {{ o.mustNotDependOn.join('、') }}）</span>
+          </li>
           <li v-for="r in d.rules.deps" :key="r.module">
             {{ r.module }} 之外只许依赖：{{ r.mayDependOn.join('、') }}<span v-if="r.reason" class="muted">（{{ r.reason }}）</span>
           </li>

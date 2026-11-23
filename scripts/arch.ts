@@ -19,20 +19,26 @@
  *                                 有入口的模块另带表面宽度 W 与越过入口数 B（K19）
  *   tiers <父模块>                依赖深度（L28、K21、K22；ADR-0052：证据，不是分层）：每一深度的子模块（深度 1 为入口）、环组、孤立的、向上的交互边与拆分信号；
  *                                 声明了分层的父模块改用 strata
- *   strata <父模块|root>          声明的分层（ADR-0052）：各层的问题、判定问、可依赖的层、成员、Ca / Ce / I、向上依赖与 ST-3–ST-5 提示
+ *   strata <父模块|root>          声明的分层与次序规则（ADR-0052、ADR-0090）：各层的问题、判定问、可依赖的层、成员、Ca / Ce / I、向上依赖、次序规则与检查状态、ST-10 / ST-5 提示
  *   place <父模块|root> "<职责>"  新模块归属的建议（ST-2、M33）：已分层的列各层的判定问，未分层的列子模块，按职责文字的重合度排序；否定边界命中给出去向
  *   surface <模块>                模块表面（Q16、K18、K19）：元素清单（种类 · 声明状态 · 扇入）、W / B、越过入口清单与建议
  *   report                        拦截报告（Q4）
- *   explainer [<模块>] [--write]  图解的依据状态（EX-9）：一致 / 基于旧描述 · N 处改动 / 未记录，附改动明细；
+ *   explainer [<模块>] [--write]  图解的依据状态（EX-9）：一致 / 基于旧描述 · N 处改动 / 未记录，附改动明细（多项目时按模块推出项目）；
  *                                 --write 把现在的依据写进图解的 arch-basis（生成图解或按改动核对完之后执行）
  *   baseline                      生成基线 governance/baseline.json（U7，由人执行并提交）
  *   own                           登记人拥有文件的指纹 governance/owned.json（X6，人改完草图 / 规则 / 忽略清单后执行）
  *   sketch-check [--design <设计>] [--revision <轮次>]   草图核验（X4、X17）：缺省为活动草图对当前版本；给了设计时逐张报告，
  *                                 并附两个对比（相对基线、相对当前版本 / 该轮），按血缘表述
- *   tasks --design <设计>         任务单（TK-2–TK-4、DL-36、DL-37）：认可后的改动项原号不变，每项「怎样算做到」与状态（✓ / 待做 / 不核验，由核验推出），
- *                                 对不上号的偏差单列；缺省 Markdown（复制给写代码的 agent），--json 导出给外部系统；与 MCP 工具 tasks 同一份结果
+ *   tasks <设计>                  任务单（TK-2–TK-4、DL-36、DL-37、DL-85–DL-89）：按落点三组（改代码 / 改说明 / 人来做），每项「怎样算做到」、代码证据与状态
+ *                                 （✓ / 待做 / 不核验，由核验与代码事实推出），对不上号的偏差单列并给原因，末尾「实施约定」；缺省 Markdown（复制给写代码的 agent），
+ *                                 --json 导出给外部系统；与 MCP 工具 tasks、页面「任务单」同一份结果
+ *
+ *   凡是取设计的命令（tasks、sketch-check、sketch list|preview|archive、classify）都可写位置参数或 --design <设计>，没给 --project 时按设计推出项目。
  *   sketch list <设计>            设计的各张草图（挂载点、文件、是否需要初始布局）
- *   sketch archive <设计>         归档 / 晋升（X3）：对当前版本逐张核验一致才执行；晋升连 layout 一并替换持久草图
+ *   sketch preview <设计>         归档预览（DL-50）：三关、估与实际、晋升合并保留了什么（X48）、lint:model 前后（X49），不写
+ *   sketch early <设计> [--apply|--revert]  提前生效（X50，只由人执行）：把认可草图里的分层、角色、骨架名称先写进人拥有的意图文件并登记；
+ *                                 缺省只预览，--revert 按记录还原；重复执行是空操作
+ *   sketch archive <设计>         归档 / 晋升（X3、X48）：三关都过才执行；晋升与持久草图合并（草图写了的覆盖、没写的按 ID 保留）
  *   classify [--design <设计> [--revision <轮次|sketch>] | --all-designs] [--core-only] [--override <文件>] [--write]
  *                                 未分类（calls）关系的查询 / 委托建议（ADR-0029 §5）：关系、两端、建议类型、置信度与依据；
  *                                 --override 为人工核对后的覆盖（关系 ID → 类型）；--write 把类型写回描述文件、说明改为交互口吻（只改 type 与 description 两个值；草图只改 type）
@@ -44,9 +50,14 @@ import path from 'node:path'
 import { parse as parseYaml } from 'yaml'
 import { fileURLToPath } from 'node:url'
 import {
+  archivePreviewText,
   CHANGE_KINDS,
   CHANGE_KIND_LABELS,
+  CLARITY_KINDS,
+  CLARITY_KIND_LABELS,
+  type ClarityTally,
   BASIS_CHANGE_LABELS,
+  explainerCopyLine,
   REWORK_CATEGORIES,
   RULE_LABELS,
   tierNoteText,
@@ -57,6 +68,8 @@ import {
 import type { DesignComparison } from './agent/service'
 import { ServiceError, createService, tasksOutput } from './agent/service'
 import { printClassify, runClassify } from './agent/classify'
+import { measureClarityProcess } from '../vite/governanceStore'
+import { resolveModelRoot } from '../vite/readModelDir'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const argv = process.argv.slice(2).filter(a => a !== '--')
@@ -203,10 +216,14 @@ function printStrata(r: ReturnType<typeof svc.strata>) {
     console.log(`     成员：${s.members.map(m => m.name).join('、')}`)
     for (const u of s.upward) console.log(`     向上：${u.from.name} → ${u.to.name}（层 ${u.layer}${u.typeOnly ? '，只引类型' : ''}，${u.files} 处）`)
   }
+  for (const o of r.orders) {
+    const mark = o.state === 'ok' ? '✓' : o.state === 'violated' ? `⚠ ${o.violations} 处违规` : '—'
+    console.log(`  次序规则 ${o.id}：${o.text}  ${mark}${o.base ? `（底座：${o.base.name}）` : ''}`)
+  }
   for (const x of r.notes) console.log(`  提示：${x.message}`)
 }
 
-function run(): number {
+async function run(): Promise<number> {
   switch (cmd) {
     case 'projects':
       return out(svc.projects())
@@ -286,39 +303,71 @@ function run(): number {
     case 'report':
       return out(svc.report(project))
     case 'sketch-check': {
-      const r = svc.sketchCheck(project, str('design'), str('revision'))
+      const r = svc.sketchCheck(project, str('design') ?? rest[0], str('revision'))
       if (asJson) console.log(JSON.stringify(r, null, 2))
       else printChecks(r)
       return r.checks.some(c => c.counts.error) ? 1 : 0
     }
     case 'tasks': {
       const design = str('design') ?? rest[0]
-      if (!design) throw new ServiceError('用法：npm run arch -- tasks --design <设计> [--json]')
+      if (!design) throw new ServiceError('用法：npm run arch -- tasks <设计> [--json]（或 --design <设计>；项目按设计推出）')
       console.log(tasksOutput(svc.tasks(project, design), asJson ? 'json' : 'markdown'))
       return 0
     }
     case 'sketch': {
-      if (rest[0] === 'list' && rest[1]) return out(svc.designSketches(project, rest[1]))
-      if (rest[0] !== 'archive' || !rest[1]) throw new ServiceError('用法：npm run arch -- sketch archive <设计> | sketch list <设计>')
-      const r = svc.sketchArchive(project, rest[1])
+      // DL-89：设计一律可写成位置参数或 --design，项目按设计推出
+      const design = str('design') ?? rest[1]
+      if (rest[0] === 'list' && design) return out(svc.designSketches(project, design))
+      if (rest[0] === 'preview' && design) {
+        // DL-50、X49：只读的归档预览（三关、晋升合并保留了什么、lint 前后对比）
+        const { preview: pv } = svc.sketchArchivePreview(project, design)
+        if (asJson) console.log(JSON.stringify(pv, null, 2))
+        else console.log(archivePreviewText(pv))
+        return 0
+      }
+      if (rest[0] === 'early' && design) {
+        // X50：提前生效（只由人执行）：缺省预览，--apply 写，--revert 撤回
+        const action = flags.has('apply') ? 'apply' : flags.has('revert') ? 'revert' : 'preview'
+        const r = svc.sketchEarly(project, design, action)
+        if (asJson) console.log(JSON.stringify(r, null, 2))
+        else if ('plan' in r && r.plan) {
+          console.log(r.active ? `提前生效中（${r.active.at}）：${r.active.what.join('；')}` : '没有生效中的提前生效')
+          console.log(r.plan.edits.length ? r.plan.edits.map(e => `将写 ${e.file}：${e.what}`).join('\n') : '没有要写的（意图文件已与草图一致）')
+        } else if ('result' in r && r.result)
+          console.log(
+            r.result.noop
+              ? '空操作：没有要写或要撤回的'
+              : `${action === 'apply' ? '已提前生效' : '已撤回提前生效'}：${r.result.files.join('、')}（指纹已登记）`,
+          )
+        return 0
+      }
+      if (rest[0] !== 'archive' || !design)
+        throw new ServiceError('用法：npm run arch -- sketch archive|preview|list|early <设计> [--apply|--revert]（或 --design <设计>；项目按设计推出）')
+      const r = svc.sketchArchive(project, design)
       if (asJson) console.log(JSON.stringify(r, null, 2))
       else {
         console.log(
           r.outcome === 'promote'
-            ? `已晋升：草图（连 layout）替换了 ${(r.promotedAll ?? [r.promoted]).join('、')}；设计「${rest[1]}」状态改为 implemented（${r.file}）`
-            : `已归档：设计「${rest[1]}」状态改为 implemented（${r.file}）`,
+            ? `已晋升：草图与持久草图合并（草图写了的覆盖、没写的保留，X48）写入 ${(r.promotedAll ?? [r.promoted]).join('、')}；设计「${design}」状态改为 implemented（${r.file}）`
+            : `已归档：设计「${design}」状态改为 implemented（${r.file}）`,
         )
-        if (r.reviewed) console.log(`确认记录 ${r.reviewed.count} 条已写入 ${r.reviewed.file}（来源 sketch:${rest[1]}）`)
+        if (r.reviewed) console.log(`确认记录 ${r.reviewed.count} 条已写入 ${r.reviewed.file}（来源 sketch:${design}）`)
+        // EX-16：设计里的模块图解复制到当前版本（同名不覆盖）
+        if (r.explainers) console.log(explainerCopyLine(r.explainers))
       }
       return 0
     }
     case 'classify': {
-      if (!project)
-        throw new ServiceError('用法：npm run arch -- classify --project <项目> [--design <设计> [--revision <轮次>] | --all-designs] [--core-only] [--write]')
+      const design = str('design') ?? rest[0]
+      const proj = project ?? (design ? svc.projectFor(undefined, design) : undefined)
+      if (!proj)
+        throw new ServiceError(
+          '用法：npm run arch -- classify [<设计> | --design <设计> [--revision <轮次>] | --all-designs] [--project <项目>] [--core-only] [--write]',
+        )
       const r = runClassify({
         root,
-        project,
-        design: str('design'),
+        project: proj,
+        design,
         revision: str('revision'),
         allDesigns: flags.has('all-designs'),
         write: flags.has('write'),
@@ -349,11 +398,14 @@ function run(): number {
       return 0
     }
     case 'baseline': {
-      const b = svc.baseline(project)
+      const b = await svc.baseline(project, async ({ id }) => measureClarityProcess(root, resolveModelRoot(root), id))
+      const tally = (c: ClarityTally | null) => (c ? CLARITY_KINDS.map(k => `${CLARITY_KIND_LABELS[k]} ${c[k]}`).join('、') : '—')
       console.log(
         `已写入 ${b.file}：${b.violations} 条违规，环度 模块 ${b.cyclicity.modules} / 文件 ${b.cyclicity.files}${b.commit ? `，源码提交 ${b.commit.slice(0, 8)}` : ''}`,
       )
-      console.log('请评审后提交这个文件；此后 lint:model 只允许违规与环度不增加。')
+      if (b.clarity)
+        console.log(`线的清晰度（L53）：有代码事实 ${tally(b.clarity.facts)}；无代码事实 ${tally(b.clarity.bare)}；结构视角 ${tally(b.clarity.structure)}`)
+      console.log('请评审后提交这个文件；此后 lint:model 只允许违规与环度不增加，清晰度比它变差时提醒。')
       return 0
     }
     default:
@@ -388,7 +440,7 @@ function out(value: unknown): number {
 
 // 用 exitCode 而不是 exit()：输出接管道时 exit() 会截断还没写完的 stdout
 try {
-  process.exitCode = run()
+  process.exitCode = await run()
 } catch (e) {
   console.error(e instanceof ServiceError ? e.message : e)
   process.exitCode = 2

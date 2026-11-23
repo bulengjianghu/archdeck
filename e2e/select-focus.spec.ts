@@ -14,8 +14,8 @@ const choice = (page: Page, c: 'none' | 'in' | 'out' | 'both') => page.locator(`
 test('L27：分层总览选中「元素族」——它往外的依赖边与到「宿主与演示」的边都亮，无关的边变淡，没有牵动 / 依赖标记', async ({ page }) => {
   test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
   await openDesk(page, `/p/${PILOT_MEDIA}?v=s&sel=m:providers.element`)
-  const own = ['providers.element->pipeline.latency', 'providers.element->pipeline.contract', 'providers.element->share.core', 'host.demo->providers.element']
-  for (const id of own) await expect(page.locator(`.vue-flow__edge-dep[data-id="chip:bundle:${id}"]`)).toBeAttached()
+  // 第二十七轮审核返修 F3（ADR-0091，01 2-2）：事实态也按层收束——到「数据管线」有 2 个相关模块，收成一束落到带上；只有一个相关模块的仍画到模块
+  const own = ['providers.element->pipeline', 'providers.element->share.core', 'host.demo->providers.element']  for (const id of own) await expect(page.locator(`.vue-flow__edge-dep[data-id="chip:bundle:${id}"]`)).toBeAttached()
   for (const id of own) expect(await faded(page, `chip:bundle:${id}`)).toBe(false)
   expect(await faded(page, 'bundle:host->kit')).toBe(true)
   expect(await faded(page, 'bundle:kit->pipeline')).toBe(true)
@@ -28,7 +28,8 @@ test('L27：选中状态下悬停另一个模块，画面有响应——它的�
   test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
   await openDesk(page, `/p/${PILOT_MEDIA}?v=s&sel=m:providers.element`)
   await collapseDisplay(page)
-  const chip = page.locator('.vue-flow__edge-dep[data-id="chip:bundle:kit.session->pipeline.latency"]')
+  // 事实态按层收束（F3）：悬停 kit.session 的一跳到「数据管线」也是一束
+  const chip = page.locator('.vue-flow__edge-dep[data-id="chip:bundle:kit.session->pipeline"]')
   await expect(chip).toHaveCount(0)
   expect(await nodeFaded(page, 'kit.session')).toBeGreaterThan(0)
   // 画布首帧后还会再适应一次（节点平移，代码事实到达后的并集重排）：先等画布静止；悬停落空或节点在悬停后又挪开时整段重来
@@ -39,9 +40,9 @@ test('L27：选中状态下悬停另一个模块，画面有响应——它的�
     await expect(chip).toBeAttached({ timeout: 1000 })
     await expect(graphNode(page, 'kit.session').locator('.dim')).toHaveCount(0, { timeout: 1000 })
   }).toPass()
-  expect(await faded(page, 'chip:bundle:kit.session->pipeline.latency')).toBe(false)
+  expect(await faded(page, 'chip:bundle:kit.session->pipeline')).toBe(false)
   // 选中的一跳仍在
-  expect(await faded(page, 'chip:bundle:providers.element->pipeline.latency')).toBe(false)
+  expect(await faded(page, 'chip:bundle:providers.element->pipeline')).toBe(false)
   await page.mouse.move(5, 500)
   await expect(chip).toHaveCount(0)
 })

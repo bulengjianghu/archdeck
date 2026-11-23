@@ -14,19 +14,26 @@ import {
   diagramFence,
   diagramModules,
   diagramSvgReasons,
+  drawRequest,
+  answerFallbackText,
+  isNoteOp,
   splitNoteDiagrams,
   type ExplainerRef,
   type AgentBlock,
   type Anchor,
   type Citation,
   type ModelIndex,
+  profileLabel,
+  type AgentSettings,
+  type DialogueMode,
 } from '@/model'
-import type { Selected } from '../../transition'
+import type { Subject } from '../../transition'
 import { anchorOf, anchorText } from './anchor'
 import type { AgentTransport, DialogueSketchPort } from './ports'
 import {
   dialogueTransition,
   EMPTY_DIALOGUE,
+  mergeRecord,
   type CanvasPerspective,
   type DialogueAction,
   type DialogueEntry,
@@ -35,7 +42,7 @@ import {
   transcriptEntries,
   type TranscriptRecord,
 } from './state'
-import { checkDiagrams, citeViews, digestOf, type DiagramView, type NoteSegmentView } from './views'
+import { checkDiagrams, citeViews, digestOf, recentRounds, type DiagramView, type NoteSegmentView } from './views'
 
 export * from './anchor'
 export * from './ports'
@@ -45,13 +52,16 @@ export * from './views'
 export interface DialogueInputs {
   project: string | undefined
   index: Readonly<Ref<ModelIndex | null>>
-  selection: Readonly<Ref<Selected | null>>
+  /** F4（第二十七轮审核）：视图区的主语（选中；没有时为当前父模块，根层为系统）——锚点跟着它 */
+  selection: Readonly<Ref<Subject | null>>
+  /** 当前层次（束的锚点带上它） */
+  level?: Readonly<Ref<string | null>>
   /** 回放中选中的步骤所在的场景与帧（锚点要两端） */
   step: Readonly<Ref<{ scenario: string; frame: { id: string; from: string; to: string; label?: string } } | null>>
   perspective: Readonly<Ref<CanvasPerspective>>
   transport: AgentTransport
   design?: string
-  /** 打开（固定）对话标签（DL-4、DL-5） */
+  /** 展开视图区底部的对话条（DL-4；第二十七轮 ADR-0092 起对话不再是资料标签） */
   openTab: () => void
   /** 草图里的一面（没有时只在当前版本上对话） */
   sketch?: DialogueSketchPort
@@ -59,7 +69,7 @@ export interface DialogueInputs {
   history?: () => readonly TranscriptRecord[] | undefined
 }
 
-export function createDialogue({ project, index, selection, step, perspective, transport, design, openTab, sketch, history }: DialogueInputs) {
+export function createDialogue({ project, index, selection, level, step, perspective, transport, design, openTab, sketch, history }: DialogueInputs) {
   const session = Math.random().toString(36).slice(2, 10)
   /**
    * DL-42：图里引用的模块要填入的原文——描述里有的按图解同一口径（EX-2）；草图里才有的框只给名称；
@@ -80,7 +90,7 @@ export function createDialogue({ project, index, selection, step, perspective, t
     return out
   }
   const sheet = () => (sketch?.active() ? (sketch.mount() ?? null) : null)
-  const anchorNow = () => anchorOf(selection.value, step.value, sheet())
+  const anchorNow = () => anchorOf(selection.value, step.value, sheet(), level?.value ?? null)
   const state: ShallowRef<DialogueState> = shallowRef({
     ...EMPTY_DIALOGUE,
     session,
@@ -94,12 +104,10 @@ export function createDialogue({ project, index, selection, step, perspective, t
     const before = state.value
     // DA-6、DL-1：草图里「改」的一轮说完时，先把改动块应用到编辑会话（一轮一步），结果写进提议卡
     let a = a0
-    // DL-41：回答到达那一刻检查机制图块（当前版本上查描述，草图里查当前张），结果随条目留下
-    if (a.type === 'event' && a.event.type === 'done' && before.run.status === 'running' && before.run.turn === a.event.turn) {
-      const idx = index.value
-      const known = sketch?.active() ? (sketch.sheetHas ?? (() => false)) : idx ? describedModule(idx) : () => false
-      const diagrams = checkDiagrams(a.event.blocks, known)
-      if (Object.keys(diagrams).length) a = { ...a, event: { ...a.event, diagrams } }
+    // DL-98：草图里发出一句（「改」）时，本回合人的改动作为附件随它一起交给 AI（含撤回）；发出后不再算本回合
+    if (a.type === 'send' && a.input.mode === 'edit' && sketch?.active() && sketch.handOff && !before.lock) {
+      const refs = sketch.handOff()
+      if (refs.length) a = { ...a, input: { ...a.input, attachments: refs } }
     }
     if (
       a.type === 'event' &&
@@ -109,13 +117,28 @@ export function createDialogue({ project, index, selection, step, perspective, t
       before.run.mode === 'edit' &&
       sketch
     ) {
-      const outcome = sketch.apply(a.event.blocks, a.event.turn)
-      if (outcome) {
-        a = { ...a, event: { ...a.event, outcome } }
+      // DL-67：记录操作已由接入层写进设计记录，应用草图操作前拿掉（不进编号表、不算没收下）；只剩记录的改动块整块不交给编辑分组
+      const sketchBlocks = a.event.blocks
+        .map(b => (b.kind === 'edit' ? { ...b, ops: b.ops.filter(o => !isNoteOp(o)) } : b))
+        .filter(b => b.kind !== 'edit' || b.ops.length || b.withdraw?.length)
+      const proposal = sketch.apply(sketchBlocks, a.event.turn)
+      const outcome = mergeRecord(proposal, a.event.outcome)
+      a = { ...a, event: { ...a.event, outcome } }
+      if (outcome?.kind === 'proposal') {
         // DL-51（收尾 S3）：提议卡的结果随设计的转录落盘，恢复后原样显示
         const d = sketch.design()
         if (d && project) void transport.outcome?.(project, { design: d, turn: a.event.turn, outcome })
       }
+    }
+    // DL-81（R1）：草图里一轮说完时，图解块交给设计图解分组写盘（结果在图解块的卡上）
+    if (a.type === 'event' && a.event.type === 'done' && before.run.status === 'running' && before.run.turn === a.event.turn && sketch?.active())
+      sketch.explainers?.(a.event.blocks, a.event.turn)
+    // DL-41：回答到达那一刻检查机制图块（当前版本上查描述，草图里查当前张——改动块先落，这一轮新加的框也算），结果随条目留下
+    if (a.type === 'event' && a.event.type === 'done' && before.run.status === 'running' && before.run.turn === a.event.turn) {
+      const idx = index.value
+      const known = sketch?.active() ? (sketch.sheetHas ?? (() => false)) : idx ? describedModule(idx) : () => false
+      const diagrams = checkDiagrams(a.event.blocks, known)
+      if (Object.keys(diagrams).length) a = { ...a, event: { ...a.event, diagrams } }
     }
     const after = dialogueTransition(before, a)
     state.value = after
@@ -125,6 +148,7 @@ export function createDialogue({ project, index, selection, step, perspective, t
       const user = [...after.transcript].reverse().find(e => e.role === 'user')
       if (user?.role === 'user' && project) {
         // 请求体在发起那一刻定下（等停止落地期间草图上下文变了也不影响这一轮）
+        const inDesign = !!(sketch?.active() ? sketch.design() : design)
         const body = {
           session,
           turn,
@@ -133,7 +157,11 @@ export function createDialogue({ project, index, selection, step, perspective, t
           text: user.input.text,
           images: user.input.images,
           ...((sketch?.active() ? sketch.design() : design) ? { design: sketch?.active() ? sketch.design() : design } : {}),
-          ...(sketch?.active() && sketch.context() ? { sketch: sketch.context()! } : {}),
+          ...(sketch?.active() && sketch.context()
+            ? { sketch: { ...sketch.context()!, ...(user.input.attachments?.length ? { handoff: user.input.attachments } : {}) } }
+            : {}),
+          // DL-69：设计里每轮带最近几轮的摘要（从转录取，不含这一问）
+          ...(inDesign ? { recent: recentRounds(after.transcript) } : {}),
         }
         void stopping
           .then(() => transport.turn(project, body))
@@ -147,7 +175,8 @@ export function createDialogue({ project, index, selection, step, perspective, t
   watch([selection, step, () => sheet()], () => dispatch({ type: 'setAnchor', anchor: anchorNow() }))
   watch(perspective, p => dispatch({ type: 'setPerspective', perspective: p, anchor: anchorNow() }))
   watch(
-    () => (sketch?.active() ? (sketch.lock?.() ?? null) : null),
+    // DL-72：持久草图（不在设计里）同样只问——「改」只在设计的草图里（DL-19）
+    () => (sketch?.active() ? (sketch.lock?.() ?? (sketch.design() ? null : '持久草图里只能问：要改先在模块上「在此设计」')) : null),
     lock => dispatch({ type: 'setLock', lock }),
     { immediate: true },
   )
@@ -162,16 +191,41 @@ export function createDialogue({ project, index, selection, step, perspective, t
     },
     { immediate: true },
   )
+  /** DL-58、DL-73：在草图里直接把画设计稿作为一轮改动发出（先对齐视角与锚点、打开对话标签；草图里没有模式切换） */
+  function drawPlan(text: string) {
+    if (!sketch?.active()) return
+    dispatch({ type: 'setPerspective', perspective: perspective.value, anchor: anchorNow() })
+    openTab()
+    dispatch({ type: 'send', input: { text, mode: 'edit', images: [] } })
+  }
+  /** DL-59：各模式的模型与推理强度（开发服务器的配置与本机缺省，打开时取一次） */
+  const settings = shallowRef<AgentSettings | null>(null)
+  void transport
+    .settings?.()
+    .then(x => (settings.value = x))
+    .catch(() => {})
   const unsubscribe = project ? transport.subscribe(project, event => dispatch({ type: 'event', event })) : () => {}
   return {
     state,
     dispatch,
-    /** 「讨论 ›」：打开并固定对话标签；给了模块且与选中不同时锚点改到它 */
+    /** 「讨论 ›」：展开对话条；给了模块且与选中不同时锚点改到它 */
     open(module?: string) {
       if (module) dispatch({ type: 'setAnchor', anchor: { kind: 'module', module } })
       openTab()
     },
     send: (input: DialogueInput) => dispatch({ type: 'send', input }),
+    /**
+     * I8 askDialogue（DL-104，ADR-0092）：展开对话条并把一句预填的话放进输入框（不发送，人看过再发）；给了模块时锚点改到它。
+     * 「加检查」「让 AI 改描述」「据此起草」都走这里
+     */
+    ask(text: string, module?: string) {
+      if (module) dispatch({ type: 'setAnchor', anchor: { kind: 'module', module } })
+      dispatch({ type: 'setDraft', text })
+      openTab()
+    },
+    /** DL-103：开一条新对话 / 找回旧的（AI 回合中不行） */
+    newThread: () => dispatch({ type: 'newThread' }),
+    switchThread: (id: string) => dispatch({ type: 'switchThread', id }),
     /** 派生给呈现层：引用原文、梳理卡、锚点文字（呈现层不直接调模型层的计算） */
     citeViews: (list: readonly Citation[] | undefined) => citeViews(index.value, list),
     digest: (block: AgentBlock) => digestOf(index.value, block),
@@ -183,7 +237,7 @@ export function createDialogue({ project, index, selection, step, perspective, t
       const c = entry.diagrams?.[k] ?? { ok: false, reasons: ['没有检查结果'] }
       return c.ok
         ? { ok: true, svg: b.svg, caption: b.caption, refs: diagramRefs(b.svg), aspect: diagramAspect(b.svg) ?? 0.5 }
-        : { ok: false, caption: b.caption, reasons: c.reasons }
+        : { ok: false, caption: b.caption, reasons: c.reasons, source: b.svg }
     },
     /** DL-43：存为设计说明时接在正文后的图——这条回答里通过检查的图块，按次序写成围栏块 */
     diagramFences: (entry: DialogueEntry): string[] =>
@@ -220,6 +274,34 @@ export function createDialogue({ project, index, selection, step, perspective, t
         },
       })
     },
+    /**
+     * DA-14、DL-58：「画成设计稿」——第 entryId 条回答第 k 块问答卡的第 n 个方案。输入是「按方案画」加原问答（drawRequest）。
+     * 草图里能改：切到「改」、发出这一轮（AI 回合中照常排队）；设计锁定时不画（原因）；不在草图里：给出这一轮的输入与建议的挂载点
+     * （回答的锚点模块），由呈现层先「新建设计 / 选进行中的设计」，进入草图后经 drawPlan 发出。
+     */
+    draw(entryId: string, k: number, n: number): { kind: 'sent' } | { kind: 'design'; text: string; mount?: string } | { kind: 'refused'; reason: string } {
+      const s = state.value
+      const at = s.transcript.findIndex(e => e.id === entryId)
+      const entry = s.transcript[at]
+      const b = entry?.role === 'agent' ? entry.blocks[k] : undefined
+      const option = b?.kind === 'answer' ? b.options?.[n] : undefined
+      if (!entry || !b || b.kind !== 'answer' || !option) return { kind: 'refused', reason: '没有这个方案' }
+      const ask = [...s.transcript.slice(0, at)].reverse().find(e => e.role === 'user')
+      const text = drawRequest(option, ask?.role === 'user' ? ask.input.text : '', b.parts)
+      if (sketch?.active()) {
+        if (s.lock) return { kind: 'refused', reason: s.lock }
+        drawPlan(text)
+        return { kind: 'sent' }
+      }
+      const a = entry.anchor
+      const idx = index.value
+      return { kind: 'design', text, ...(a.kind === 'module' && a.module !== idx?.rootId ? { mount: a.module } : {}) }
+    },
+    drawPlan,
+    /** DL-75：读不了的问答卡按原文显示的文字 */
+    answerFallback: (raw: string) => answerFallbackText(raw),
+    /** DL-59：对话标签上的一行「模型 · 强度」（某个模式的；取不到设置时为 null） */
+    profile: (mode: DialogueMode) => (settings.value ? profileLabel(mode, settings.value) : null),
     stop: () => dispatch({ type: 'stop' }),
     dispose: unsubscribe,
   }

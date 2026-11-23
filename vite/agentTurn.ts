@@ -8,6 +8,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import {
+  ANCHOR_KINDS,
   buildContextPack,
   editLock,
   isTranscriptProposal,
@@ -17,12 +18,16 @@ import {
   type Anchor,
   type CodeFactsSummary,
   type DialogueMode,
+  MEMORY_LIMITS,
+  type RecentRound,
   type SketchContext,
 } from '../src/model'
+import { applyRecordOps, readDesignRecord } from './designNotes'
 import type { AgentRunner, DialogueEvent } from './agentProcess'
 import { readProject } from './readModelDir'
 import { readSourceTree } from './readSource'
 import { applyRenarrate, readNotes } from './writeExplainer'
+import { readExplainContext } from './designNotes'
 
 export const AGENT_EVENT = 'arch-agent:event'
 
@@ -37,6 +42,18 @@ export interface TurnBody {
   design?: string
   /** 改（DA-6）：草图里的上下文，页面从编辑会话构造（DL-14） */
   sketch?: SketchContext
+  /** DL-69：最近几轮的摘要（页面从转录取；只在设计里） */
+  recent?: RecentRound[]
+}
+
+/** DL-69：只收形状合格的至多 3 条，每句截到上限 */
+export function recentOf(raw: unknown): RecentRound[] {
+  if (!Array.isArray(raw)) return []
+  const cut = (x: string) => (x.length > MEMORY_LIMITS.chars ? `${x.slice(0, MEMORY_LIMITS.chars)}…` : x)
+  return raw
+    .filter((r): r is RecentRound => !!r && typeof r === 'object' && typeof r.question === 'string' && typeof r.conclusion === 'string')
+    .slice(-MEMORY_LIMITS.rounds)
+    .map(r => ({ question: cut(r.question.trim()), conclusion: cut(r.conclusion.trim()) }))
 }
 
 export class TurnInvalid extends Error {}
@@ -51,7 +68,7 @@ function validBody(b: Partial<TurnBody>): TurnBody {
   if (b.mode !== 'ask' && b.mode !== 'renarrate' && b.mode !== 'edit') throw new TurnInvalid('mode 只能是 ask / renarrate / edit')
   if (typeof b.text !== 'string') throw new TurnInvalid('缺 text')
   const a = b.anchor as Anchor | undefined
-  if (!a || !['module', 'step', 'none'].includes(a.kind)) throw new TurnInvalid('缺锚点')
+  if (!a || !(ANCHOR_KINDS as readonly string[]).includes(a.kind)) throw new TurnInvalid('缺锚点')
   if (b.mode === 'renarrate' && a.kind !== 'module') throw new TurnInvalid('重讲要锚在一个模块上')
   if ((b.images?.length ?? 0) > IMAGE_LIMIT.count) throw new TurnInvalid(`一轮至多 ${IMAGE_LIMIT.count} 张图`)
   if (b.design !== undefined && !/^[\w.-]+$/.test(b.design)) throw new TurnInvalid('设计名不合法')
@@ -129,6 +146,12 @@ export async function startTurn(
     facts,
     ...(body.mode === 'renarrate' && a.kind === 'module' ? { notes: readNotes(ctx.modelRoot, project, a.module) } : {}),
     ...(body.mode === 'edit' && body.sketch ? { sketch: body.sketch } : {}),
+    // DL-69：设计里每轮带设计记录全文（读盘）与页面给的最近几轮摘要
+    ...(body.design && body.mode !== 'renarrate'
+      ? { memory: { record: readDesignRecord(ctx.modelRoot, project, body.design), recent: recentOf(body.recent) } }
+      : {}),
+    // DL-82（R1）：设计里每轮带图解段（要图解时出图解块）
+    ...(designDir && body.design ? { explain: readExplainContext(designDir, body.design, a, index.rootId) } : {}),
   })
   const tree = readSourceTree(ctx.modelRoot, project, ctx.root)
   const cwd = tree?.status === 'local' ? tree.root : ctx.root
@@ -137,6 +160,7 @@ export async function startTurn(
     project,
     session: body.session,
     turn: body.turn,
+    mode: body.mode,
     pack,
     promptText: packPrompt(pack),
     cwd,
@@ -145,10 +169,20 @@ export async function startTurn(
       body.mode === 'renarrate' && a.kind === 'module'
         ? async (blocks: AgentBlock[]) => {
             const b = blocks.find(x => x.kind === 'renarrate')
-            if (!b || b.kind !== 'renarrate') return { applied: false, reasons: ['没有产出重讲块'] }
+            if (!b || b.kind !== 'renarrate') {
+              // DA-12：重讲块形状不合法时只是一块 invalid，原因带进结果
+              const bad = blocks.find(x => x.kind === 'invalid' && x.of === 'renarrate')
+              return { applied: false, reasons: [bad?.kind === 'invalid' ? `重讲块不合法：${bad.error}` : '没有产出重讲块'] }
+            }
             return applyRenarrate(ctx.modelRoot, project, ctx.root, a.module, b)
           }
-        : undefined,
+        : body.mode === 'edit' && body.design
+          ? // DL-67：记录操作在推送「说完」之前写进 notes.yaml，结果随「说完」报出（页面并进提议卡）
+            async (blocks: AgentBlock[]) => {
+              const record = applyRecordOps(ctx.modelRoot, project, body.design!, blocks)
+              return record ? { record } : undefined
+            }
+          : undefined,
     // 设计里的对话随设计落盘（一轮一行）；当前版本上的不落
     settled: transcript
       ? (e: DialogueEvent) => {

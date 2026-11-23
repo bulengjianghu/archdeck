@@ -5,9 +5,10 @@
 import { nextTick } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { createDeskState, type SourceFetcher } from '../../src/state/useDeskState'
-import { layoutView, surfaceExpansion, type PositionedView } from '../../src/layout/layout'
+import type { PositionedView } from '../../src/layout/layout'
 import { canvasScene, type CanvasInput } from '../../src/layout/canvas'
-import type { ExportedSymbol, FactsPayload, FileDep, InteractionBundle, SourcePayload } from '../../src/model'
+import { targetsOf } from '../../src/state/transition'
+import type { ExportedSymbol, FactsPayload, FileDep, SourcePayload } from '../../src/model'
 
 export const MODEL = `
 modules:
@@ -96,20 +97,23 @@ export const EXPORTS: Record<string, ExportedSymbol[]> = {
   ],
 }
 
-const LOCAL: SourcePayload = { status: 'local', root: '/repo', files: SRC, packages: {} }
+const LOCAL: Extract<SourcePayload, { status: 'local' }> = { status: 'local', root: '/repo', files: SRC, packages: {} }
 const flush = () => new Promise(r => setTimeout(r, 2))
 
 export interface Prefs {
   typeOnly: boolean
   invokesOnly: boolean
   uncoveredOnly: boolean
-  surfaceAlways: boolean
+  stability: boolean
 }
-export const OFF: Prefs = { typeOnly: false, invokesOnly: false, uncoveredOnly: false, surfaceAlways: false }
+export const OFF: Prefs = { typeOnly: false, invokesOnly: false, uncoveredOnly: false, stability: false }
 
 export async function openDesk(url = '/?level=core&v=s', deps: FileDep[] = DEPS, model = MODEL) {
   const facts: FactsPayload = { deps: { deps, external: {}, parsed: SRC.length }, baseline: null, ledger: [] }
-  const fetcher: SourceFetcher = { tree: async () => LOCAL, file: async () => null, exports: async p => EXPORTS[p] ?? [], facts: async () => facts }
+  // 依赖里提到的文件也在源码树里（用例另加的文件，如父模块本身的代码）
+  const files = [...new Set([...SRC, ...deps.flatMap(d => [d.from, d.to])])]
+  const tree: SourcePayload = { ...LOCAL, files }
+  const fetcher: SourceFetcher = { tree: async () => tree, file: async () => null, exports: async p => EXPORTS[p] ?? [], facts: async () => facts }
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: { render: () => null } }] })
   await router.push(url)
   const desk = createDeskState(
@@ -136,48 +140,32 @@ export async function settle(desk: Desk) {
     await flush()
     await nextTick()
     desk.facts.surfaceOf('core.api')
-    const links = desk.facts.layoutLinks.value
     const pv = desk.positioned.value
-    if (
-      desk.facts.status.value === 'ready' &&
-      links &&
-      pv &&
-      links.edges.every(e => pv.edges.has(e.id) || !pv.nodes.has(e.from) || !pv.nodes.has(e.to) || e.from.startsWith('boundary:'))
-    ) {
+    if (desk.facts.status.value === 'ready' && pv && pv.view === desk.view.value && !desk.layoutPending.value) {
       if (i > 3) return
     }
   }
 }
 
-/** 与 GraphCanvas 同样地组装画布输入：结构视角的束与显示派生、表面展开的布局、交互束散开与承载 */
+/** 与 GraphCanvas 同样地组装画布输入：三态（V17）、事实态的束与显示派生、对照态的线集合、承载链与依赖反查（ADR-0087） */
 export async function sceneOf(desk: Desk, prefs: Partial<Prefs> = {}, extra: Partial<CanvasInput> = {}) {
   const p = { ...OFF, ...prefs }
   const f = desk.facts
-  const v = desk.view.value!
-  const spreads = new Map<string, InteractionBundle>()
-  for (const e of v.edges) {
-    const b = f.interactionSpread(e.id)
-    if (b) spreads.set(e.id, b)
-  }
-  const links = f.layoutLinks.value
-  const x = links ? surfaceExpansion({ view: v, selection: desk.selection.value, always: p.surfaceAlways, links, spreads }) : null
-  const positioned: PositionedView | null =
-    x && links ? await layoutView(v, {}, { ...links, expand: x.expand, interactions: x.interactions }) : desk.positioned.value
-  const structureMode = desk.viewpoint.value === 'structure'
-  const interaction = desk.viewpoint.value === 'interaction' && !desk.playing.value
+  const positioned: PositionedView | null = desk.positioned.value
+  const lens = desk.lens.value
+  const structureMode = lens === 'fact' && !desk.playing.value
+  const interaction = lens !== 'fact' && !desk.playing.value
   const sel = desk.selection.value
-  const surfaceInfo = new Map(
-    (x?.expand ?? []).map(e => {
-      const m = v.nodes.find(n => n.id === e.node)!.moduleId
-      const fan = new Map((f.surfaceMetricsOf(m)?.uses ?? []).map(u => [u.element.name, u.modules.length]))
-      return [m, new Map((f.surfaceOf(m)?.elements ?? []).map(el => [el.name, { kind: el.kind, fanIn: fan.get(el.name) ?? 0 }]))]
-    }),
-  )
+  const c = f.contrast.value
   const input: CanvasInput = {
     positioned,
     index: desk.index.value,
     selection: sel,
-    hover: desk.hoverId.value,
+    // V19：统一悬停换成本层的视图节点（同 GraphCanvas 的 hoverNode）
+    hover: (() => {
+      const h = desk.hover.value
+      return h && positioned && (h.kind === 'module' || h.kind === 'actor') ? (targetsOf(h, positioned.view).nodes[0] ?? null) : null
+    })(),
     stage: null,
     scenarioView: null,
     emphasis: null,
@@ -187,9 +175,7 @@ export async function sceneOf(desk: Desk, prefs: Partial<Prefs> = {}, extra: Par
     diff: null,
     fileHits: null,
     branchPointId: null,
-    facts: null,
     evolution: null,
-    ports: f.portMarks.value,
     structure: structureMode
       ? {
           view: f.structure.value,
@@ -198,16 +184,23 @@ export async function sceneOf(desk: Desk, prefs: Partial<Prefs> = {}, extra: Par
           invokesOnly: p.invokesOnly,
           uncoveredOnly: p.uncoveredOnly,
           metrics: f.metrics.value,
+          stability: p.stability,
           impact: f.queried.value?.impact ?? null,
           impactMode: f.queried.value?.mode ?? 'in',
           cycles: f.level.value?.cycles ?? null,
           report: f.report.value,
         }
       : null,
-    spreads: interaction ? spreads : null,
     carrier: interaction && sel?.kind === 'relation' ? f.carrierOf(sel.id) : null,
-    surfaceInfo,
+    lens,
+    contrast:
+      lens === 'contrast' && c && f.report.value && positioned && desk.index.value
+        ? { result: c, report: f.report.value, weak: { module: false, external: false } }
+        : null,
+    depCarries: lens === 'claim' ? null : (c?.deps ?? null),
+    pair: sel?.kind === 'pair' ? sel.id : null,
+    facts: interaction && lens === 'contrast' ? f.level.value : null,
     ...extra,
   }
-  return { scene: canvasScene(input), positioned, expansion: x }
+  return { scene: canvasScene(input), positioned }
 }

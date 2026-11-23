@@ -56,16 +56,22 @@ describe('canvasScene', () => {
     expect(s.visibleIds).toBeNull()
   })
 
-  it('分层总览：带不参与变淡；核心跨层边只在聚焦核心模块时出现', async () => {
+  it('分层总览：带不参与变淡；聚焦核心模块时它的线按层收束（ADR-0091，取代逐条的核心跨层边）', async () => {
     const input = await structure('sys')
     expect(input.positioned!.view.mode).toBe('layered')
     const core = input.positioned!.view.nodes.find(n => n.role === 'core')!
     const quiet = canvasScene(input)
-    expect(quiet.edges.some(e => e.data.core)).toBe(false)
+    expect(quiet.edges.some(e => e.data.core || e.data.bundleMembers)).toBe(false)
     const focused = canvasScene({ ...input, hover: core.id })
     expect(focused.nodes.filter(n => n.type === 'band').every(n => !n.data.dim)).toBe(true)
     const coreEdges = input.positioned!.view.coreEdges!.filter(e => e.from === core.id || e.to === core.id)
-    expect(focused.edges.filter(e => e.data.core)).toHaveLength(coreEdges.length)
+    expect(coreEdges.length).toBeGreaterThan(0)
+    expect(focused.edges.filter(e => e.data.core)).toHaveLength(0)
+    const bundles = focused.edges.filter(e => e.data.bundleMembers)
+    expect(bundles.length).toBeGreaterThan(0)
+    // 收束的线覆盖核心跨层边的全部关系
+    const rels = new Set(bundles.flatMap(e => e.data.edge.relationIds))
+    for (const e of coreEdges) for (const id of e.relationIds) expect(rels.has(id)).toBe(true)
   })
 
   it('V5、V8：运行视角「隐藏」时不参与的节点不画，适应画布只取可见节点；「全显」时都画', async () => {
@@ -181,11 +187,11 @@ describe('canvasScene', () => {
     expect(edge(both, 'dep:infra.mus->infra.player')!.data).toMatchObject({ label: '违规 1 · 未解释 2', violated: true })
     // 开关关闭（没有代码事实）时不写这些标签
     expect(edge(plain, 'infra.framework->infra.player:notifies')!.data.label).toBe('')
-    // L44（第十四轮 F12）：一端在框外的叠加线不进静息态的布局，同框外的交互边——不画、画布角计数；聚焦一端时画出
+    // L44（第十四轮 F12）：一端在框外的叠加线不进静息态的布局，同框外的交互边——不画；聚焦一端时画出（画布角计数第二十六轮撤掉，ADR-0086）
     const outer = { ...facts.overlays[0], id: 'dep:boundary:x->infra.player', from: 'boundary:x', fromModule: 'x', violations: 1 }
     const rest = canvasScene({ ...input, facts: { ...facts, overlays: [outer] } })
     expect(edge(rest, outer.id)).toBeUndefined()
-    expect(rest.pending).toEqual({ overlays: 1, overlayViolations: 1, couples: 0 })
+    expect('pending' in rest).toBe(false)
     expect(overlayShown({ focusIds: ['infra.player'], input: { ...input, facts: null } }, outer)).toBe(true)
   })
 
@@ -225,7 +231,7 @@ describe('canvasScene', () => {
     expect(e.data.route.label).not.toEqual({ x: 0, y: 0 })
   })
 
-  it('激活的边浮在节点之上（高于 Vue Flow 选中节点的 1000）：与悬停节点相邻的边；其余边在模块节点之下', async () => {
+  it('激活的边高于 Vue Flow 选中节点的 1000（不被选中的带盖住）：与悬停节点相邻的边；叶子节点（连同 ▣ 等可点记号）在全部线之上', async () => {
     const input = await structure('infra')
     const e0 = [...input.positioned!.view.edges].find(e => !e.from.startsWith('boundary:') && !e.to.startsWith('boundary:'))!
     const s = canvasScene({ ...input, hover: e0.from })
@@ -236,6 +242,13 @@ describe('canvasScene', () => {
     }
     expect(EDGE_Z.active).toBeGreaterThan(1000)
     expect(EDGE_Z.idle).toBeLessThan(mod.zIndex)
+    // 验收 explainer.spec:14：悬停节点时相邻的线提上来，命中区不得盖住节点上的 ▣——叶子节点高于任何线（含悬停边）
+    const lines = Math.max(EDGE_HOVER_Z, ...s.edges.map(e => e.zIndex))
+    const leaves = s.nodes.filter(n => ['module', 'core', 'shared', 'boundary', 'actor'].includes(n.type))
+    expect(leaves.length).toBeGreaterThan(0)
+    expect(leaves.every(n => n.zIndex > lines)).toBe(true)
+    // 容器（框、带）仍在线之下，线从上面穿过
+    expect(s.nodes.filter(n => n.type === 'frame' || n.type === 'band').every(n => n.zIndex < EDGE_Z.active)).toBe(true)
     // 回放当前步骤的边再高一档，步骤徽标仍在它之上
     const r = canvasScene(await run())
     const cur = r.edges.find(e => e.data.play === 'current')!
@@ -252,14 +265,11 @@ describe('canvasScene', () => {
     expect(hiddenBoundary.length).toBeGreaterThan(0)
   })
 
-  it('A7、L4：框表示边界——下钻后外框为系统、内框为当前父模块，边界节点在两框之间；根层只有系统框', async () => {
+  it('A7、L4（第二十六轮「密度」修订）：下钻后只画当前父模块的框，芯片在框外、不再套系统框；根层只有系统框', async () => {
     const input = await structure('infra')
     const s = canvasScene(input)
     const frames = s.nodes.filter(n => n.type === 'frame')
-    expect(frames.map(f => [f.id, f.data.name])).toEqual([
-      ['frame', index.model.system.name],
-      ['frame:parent', index.modules.get('infra')!.name],
-    ])
+    expect(frames.map(f => [f.id, f.data.name])).toEqual([['frame:parent', index.modules.get('infra')!.name]])
     const root = canvasScene({ ...input, positioned: await layoutView(projectLevel(index, index.rootId)) })
     expect(root.nodes.filter(n => n.type === 'frame').map(f => f.data.name)).toEqual([index.model.system.name])
   })

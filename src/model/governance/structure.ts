@@ -9,7 +9,7 @@ import { RELATION_TYPES, type LevelView, type ModelIndex } from '../types'
 import { valueDeps } from './cycles'
 import { contractNames, coveringRelations, depKey, implementsInto, within } from './facts'
 import { nodeOf } from './level'
-import { layerJudgement, rulesOf } from './rules'
+import { layerJudgement, rulesOf, siblingsUnderLca } from './rules'
 import { mayDependOnOf, stratumKey, stratumNames } from '../names'
 import { sharedHostOf } from './roles'
 import { elementSlots, slotKey, strongerForm, strongerTier, surfaceContext, surfaceWidths, tierOf } from './surface'
@@ -55,6 +55,11 @@ export function ruleBasis(index: ModelIndex, from: string, to: string): RuleBasi
     const x = layer.from
     out.push({ kind: 'layer', at: stratumKey(index, x), text: `层规则：「${x.name}」可依赖 ${stratumNames(index, x.parent, mayDependOnOf(x) ?? []).map(n => `「${n}」`).join('、') || '无'}` })
   }
+  // U20：最近公共祖先的次序规则里依赖方所在子模块在 lower 一侧的，都约束这条依赖
+  const at = rules.layers === false ? null : siblingsUnderLca(index, from, to)
+  if (at)
+    for (const r of index.orders.get(at.parent) ?? [])
+      if (r.forbid.some(f => f.lower.includes(at.x))) out.push({ kind: 'order', at: `${r.parent}/${r.id}`, text: `次序规则：${r.text}` })
   for (const m of rules.modules ?? []) {
     const inside = within(index, from, m.module)
     if (m.mayDependOn && inside && !within(index, to, m.module))
@@ -301,8 +306,13 @@ export function chipDeps(
   view: LevelView,
   report: Pick<GovernanceReport, 'moduleDeps' | 'violations'>,
   chips: ReadonlySet<string>,
+  /**
+   * Codex 审核第 4 条：选中的依赖（d:）没有本层的束时临时画它——only 只取这些模块依赖键，sameLayer 时同一条带里的两个节点之间也画
+   * （带内直连静息不画）；chips 为空时不要求一端是芯片
+   */
+  opts: { only?: ReadonlySet<string>; sameLayer?: boolean } = {},
 ): ChipDep[] {
-  if (!chips.size) return []
+  if (!chips.size && !opts.only) return []
   const present = new Set(view.nodes.map(n => n.id))
   const chipIds = new Set(view.nodes.filter(n => n.role === 'core' || n.role === 'shared').map(n => n.id))
   const layerOf = new Map(view.nodes.map(n => [n.id, n.layerId ?? n.id]))
@@ -314,10 +324,10 @@ export function chipDeps(
   const project = (d: { from: string; to: string }): [string, string] | null => {
     const ca = chipOf(d.from)
     const cb = chipOf(d.to)
-    if (!(ca && chips.has(ca)) && !(cb && chips.has(cb))) return null
+    if (!opts.only && !(ca && chips.has(ca)) && !(cb && chips.has(cb))) return null
     const a = ca ?? nodeOf(index, view, present, d.from)
     const b = cb ?? nodeOf(index, view, present, d.to)
-    if (!a || !b || a === b || layerOf.get(a) === layerOf.get(b)) return null
+    if (!a || !b || a === b || (!opts.sameLayer && layerOf.get(a) === layerOf.get(b))) return null
     return [a, b]
   }
   interface Pair {
@@ -328,6 +338,7 @@ export function chipDeps(
   }
   const pairs = new Map<string, Pair>()
   for (const d of report.moduleDeps.values()) {
+    if (opts.only && !opts.only.has(d.key)) continue
     const p = project(d)
     if (!p) continue
     const k = depKey(p[0], p[1])

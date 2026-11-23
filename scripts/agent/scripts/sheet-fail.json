@@ -1,0 +1,16 @@
+{
+  "steps": [
+    {
+      "block": {
+        "kind": "edit",
+        "summary": "当前张加一个框；根草图（写成层「state」，换算到根）删一条不存在的关系——那一张不落",
+        "ops": [
+          { "op": "edit", "sketch": "{{sketch.mount}}", "edit": { "op": "addModule", "parent": "{{sketch.mount}}", "name": "按张隔离", "id": "isolated" } },
+          { "op": "edit", "sketch": "state", "edit": { "op": "removeRelation", "id": "rel.zz-not-there" } }
+        ]
+      }
+    },
+    { "block": { "kind": "answer", "parts": [{ "text": "改好了。" }] } },
+    { "done": true }
+  ]
+}

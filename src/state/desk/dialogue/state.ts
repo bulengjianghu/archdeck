@@ -3,8 +3,19 @@
  * 锚点、视角、运行状态、排队的输入、草稿、模式与状态锁；只经纯转移函数 dialogueTransition 改变（换锚点时问「锚点」是否真的变了）。
  * 不发请求、不订阅推送、不派生显示数据。
  */
-import { type DiagramCheck, type AgentBlock, type Anchor, type DialogueMode, type TranscriptRecord } from '@/model'
-import type { ProposalOutcome } from '../edit/changes'
+import {
+  isTurnRecord,
+  reviveBlock,
+  type DiagramCheck,
+  type AgentBlock,
+  type AgentProfile,
+  type Anchor,
+  type ChangeRef,
+  type DialogueMode,
+  type TranscriptRecord,
+  type TurnRecord,
+} from '@/model'
+import type { ProposalOutcome } from '../edit/commands/changes'
 import { sameAnchor } from './anchor'
 
 export interface ImageAttachment {
@@ -18,17 +29,42 @@ export interface DialogueInput {
   text: string
   mode: DialogueMode
   images: ImageAttachment[]
+  /** DL-98：随这句发给 AI 的人的改动（草图里发送那一刻的本回合；撤回的标 withdrawn）；消息气泡显示「附：你改了 N 处 · …」 */
+  attachments?: ChangeRef[]
 }
 
 /** 重讲的结果（DL-8）：落了（题解与讲法要求已写、依据已盖）或被拒（原因） */
 export type RenarrateOutcome = { applied: true; path: string; notes: string[] } | { applied: false; reasons: string[] }
 
-/** 一轮的结果：重讲（DL-8）或草图里的提议（DA-8） */
-export type TurnOutcome = RenarrateOutcome | ProposalOutcome
+/** DL-67：只写了设计记录、没有草图改动的一轮 */
+export interface RecordOnlyOutcome {
+  kind: 'record'
+  record: TurnRecord
+}
+
+/** 一轮的结果：重讲（DL-8）、草图里的提议（DA-8，可带写设计记录的结果）或只写了设计记录（DL-67） */
+export type TurnOutcome = RenarrateOutcome | ProposalOutcome | RecordOnlyOutcome
+
+/**
+ * DL-67：草图里一轮的结果 = 页面应用草图操作的提议卡结果 + 接入层写设计记录的结果（随「说完」来的 `{ record }`）；
+ * 只有记录时为只含记录的结果，都没有时为空
+ */
+export function mergeRecord(proposal: ProposalOutcome | undefined, server: unknown): ProposalOutcome | RecordOnlyOutcome | undefined {
+  const raw = server && typeof server === 'object' ? (server as { record?: unknown }).record : undefined
+  const record = isTurnRecord(raw) ? raw : undefined
+  if (proposal) return record ? { ...proposal, record } : proposal
+  return record ? { kind: 'record', record } : undefined
+}
 export type { ProposalOutcome, TranscriptRecord }
 
 export type DialogueEntry =
-  | { id: string; role: 'user'; anchor: Anchor; input: DialogueInput }
+  | {
+      id: string
+      role: 'user'
+      anchor: Anchor
+      input: DialogueInput
+      /** DL-51、DA-22：从设计目录恢复的一轮的提问（折叠时不算本次打开后说的） */ restored?: true
+    }
   | {
       id: string
       role: 'agent'
@@ -41,6 +77,10 @@ export type DialogueEntry =
       diagrams?: Record<number, DiagramCheck>
       /** DL-51：从设计目录恢复的一轮（提议卡只看不撤回，撤回看「改动」页签） */
       restored?: true
+      /** DL-59：这一轮实际用的模型与推理强度（接入层报的；继承本机的强度为空） */
+      agent?: AgentProfile
+      /** DL-91：从设计目录恢复的一轮落盘的时间（检查单判断交接是否已写进记录） */
+      at?: string
     }
   | { id: string; role: 'error'; anchor: Anchor; turn: string; message: string }
   | { id: string; role: 'stopped'; anchor: Anchor; turn: string; reason: 'stopped' | 'timeout' }
@@ -64,12 +104,23 @@ export interface DialogueState {
   session: string
   /** DL-34：设计已认可 / 已实现 / 已放弃时草图里不能「改」，只能问（原因一句，对话标签显示） */
   lock?: string
+  /** DL-102（ADR-0092）：主语芯片的 ✕——下一句不带主语（锚点按「无」发）；发出或主语换了即复原 */
+  unanchored?: boolean
+  /** DL-103（ADR-0092）：「新对话」收起的旧对话（新的在前）；从对话头的下拉里找回 */
+  threads?: DialogueThread[]
+}
+
+/** DL-103：一条收起的对话——转录原样留着，标题取第一问的首句 */
+export interface DialogueThread {
+  id: string
+  title: string
+  transcript: DialogueEntry[]
 }
 
 /** 推送来的 agent 事件（接入层 agentProcess 的 DialogueEvent） */
 export type AgentPush =
   | { turn: string; type: 'text'; text: string }
-  | { turn: string; type: 'done'; blocks: AgentBlock[]; outcome?: TurnOutcome; diagrams?: Record<number, DiagramCheck> }
+  | { turn: string; type: 'done'; blocks: AgentBlock[]; outcome?: TurnOutcome; diagrams?: Record<number, DiagramCheck>; agent?: AgentProfile }
   | { turn: string; type: 'error'; message: string }
   | { turn: string; type: 'stopped'; reason: 'stopped' | 'timeout' }
 
@@ -81,19 +132,25 @@ export function transcriptEntries(
   const out: DialogueEntry[] = []
   records.forEach((r, k) => {
     const anchor = r.request.anchor
-    out.push({ id: `r${k}u`, role: 'user', anchor, input: { text: r.request.text, mode: r.request.mode, images: r.request.images ?? [] } })
+    out.push({ id: `r${k}u`, role: 'user', anchor, input: { text: r.request.text, mode: r.request.mode, images: r.request.images ?? [] }, restored: true })
     const res = r.result
     if (res.type === 'done') {
-      const checked = diagrams(res.blocks)
+      // DL-74：旧读法记成 invalid 的问答卡按今天的读法再读一次
+      const blocks = res.blocks.map(reviveBlock)
+      const checked = diagrams(blocks)
+      // DL-67：提议卡结果（页面补记的）与写设计记录的结果（接入层随「说完」落的）并起来
+      const outcome = r.outcome ? mergeRecord(r.outcome, r.outcome.record ?? res.outcome) : mergeRecord(undefined, res.outcome)
       out.push({
         id: `r${k}a`,
         role: 'agent',
         anchor,
         turn: r.turn,
         text: '',
-        blocks: res.blocks,
+        blocks,
         restored: true,
-        ...(r.outcome ? { outcome: r.outcome } : {}),
+        ...(r.at ? { at: r.at } : {}),
+        ...(outcome ? { outcome } : {}),
+        ...(res.agent ? { agent: res.agent } : {}),
         ...(Object.keys(checked).length ? { diagrams: checked } : {}),
       })
     } else if (res.type === 'error') out.push({ id: `r${k}e`, role: 'error', anchor, turn: r.turn, message: res.message })
@@ -113,6 +170,19 @@ export type DialogueAction =
   | { type: 'setMode'; mode: DialogueMode }
   | { type: 'setLock'; lock: string | null }
   | { type: 'event'; event: AgentPush }
+  /** DL-102：这一句带不带主语（芯片 ✕ / 复原） */
+  | { type: 'setUnanchored'; on: boolean }
+  /** DL-103：开一条新对话（AI 回合中不行）——当前的收进 threads；空对话不收 */
+  | { type: 'newThread' }
+  /** DL-103：找回一条旧对话——与当前的对换（AI 回合中不行） */
+  | { type: 'switchThread'; id: string }
+
+/** DL-103：对话的标题——第一问的首句（最多 24 字） */
+export function threadTitle(transcript: readonly DialogueEntry[]): string {
+  const u = transcript.find(e => e.role === 'user')
+  const t = (u?.role === 'user' ? u.input.text : '').trim().split('\n')[0]
+  return t ? (t.length > 24 ? `${t.slice(0, 24)}…` : t) : '（没有提问）'
+}
 
 export const EMPTY_DIALOGUE: DialogueState = {
   transcript: [],
@@ -129,19 +199,28 @@ export const EMPTY_DIALOGUE: DialogueState = {
 /** DL-12：重讲只对模块（它改的是这个模块的题解）；锚点不是模块时请求按「问」发 */
 export const modeFor = (anchor: Anchor, mode: DialogueMode): DialogueMode => (mode === 'renarrate' && anchor.kind !== 'module' ? 'ask' : mode)
 
+/** DL-72：草图里的模式只由锁定决定 */
+export const sketchMode = (lock: string | undefined): DialogueMode => (lock ? 'ask' : 'edit')
+
 const empty = (i: DialogueInput) => !i.text.trim() && !i.images.length
 
 /** 开一轮：记下用户条目（带此刻的锚点），进入运行 */
 function begin(s: DialogueState, input: DialogueInput): DialogueState {
-  // DL-34：锁定时「改」按「问」发
-  const mode = modeFor(s.anchor, s.lock && input.mode === 'edit' ? 'ask' : input.mode)
+  // DL-72：草图里「改 / 问」合一——一律按「改」发，锁定（DL-34）时按「问」发；别处照输入的模式（锁定时「改」按「问」，重讲只对模块）
+  const mode = s.perspective === 'sketch' ? sketchMode(s.lock) : modeFor(s.anchor, s.lock && input.mode === 'edit' ? 'ask' : input.mode)
   const seq = s.seq + 1
   const turn = `${s.session}-t${seq}`
+  // DL-102：芯片 ✕ 过的一句不带主语（草图里锚点由当前张兜底，不受影响）；发出即复原
+  const anchor: Anchor = s.unanchored && s.perspective !== 'sketch' ? { kind: 'none' } : s.anchor
+  const { unanchored: _u, ...rest } = s
   return {
-    ...s,
+    ...rest,
     seq,
-    transcript: [...s.transcript, { id: `u${seq}`, role: 'user', anchor: s.anchor, input: { ...input, mode } }],
-    run: { status: 'running', turn, live: '', mode },
+    transcript: [
+      ...s.transcript,
+      { id: `u${seq}`, role: 'user', anchor, input: { ...input, mode: anchor.kind === 'none' && mode === 'renarrate' ? 'ask' : mode } },
+    ],
+    run: { status: 'running', turn, live: '', mode: anchor.kind === 'none' && mode === 'renarrate' ? 'ask' : mode },
   }
 }
 
@@ -178,28 +257,49 @@ export function dialogueTransition(s: DialogueState, a: DialogueAction): Dialogu
       return s.run.status === 'running' ? halt(s, s.run.turn, 'stopped') : s
     case 'restore':
       return s.transcript.length || s.run.status !== 'idle' || !a.entries.length ? s : { ...s, transcript: a.entries }
-    case 'setAnchor':
-      // DA-2：换锚点不动转录（历史消息各自记着当时的锚点）
-      return sameAnchor(s.anchor, a.anchor) ? s : { ...s, anchor: a.anchor }
+    case 'setAnchor': {
+      // DA-2：换锚点不动转录（历史消息各自记着当时的锚点）；DL-102：主语换了芯片复原
+      if (sameAnchor(s.anchor, a.anchor)) return s
+      const { unanchored: _u, ...rest } = s
+      return { ...rest, anchor: a.anchor }
+    }
+    case 'setUnanchored': {
+      if (!!s.unanchored === a.on) return s
+      const { unanchored: _u, ...rest } = s
+      return a.on ? { ...rest, unanchored: true } : rest
+    }
+    case 'newThread': {
+      if (s.run.status === 'running' || !s.transcript.length) return s
+      const thread: DialogueThread = { id: `th${s.seq + 1}`, title: threadTitle(s.transcript), transcript: s.transcript }
+      return { ...s, seq: s.seq + 1, transcript: [], queue: [], threads: [thread, ...(s.threads ?? [])] }
+    }
+    case 'switchThread': {
+      const list = s.threads ?? []
+      const at = list.findIndex(t => t.id === a.id)
+      if (s.run.status === 'running' || at < 0) return s
+      const rest = list.filter((_, k) => k !== at)
+      const back: DialogueThread[] = s.transcript.length ? [{ id: `th${s.seq + 1}`, title: threadTitle(s.transcript), transcript: s.transcript }] : []
+      return { ...s, seq: s.seq + 1, transcript: list[at].transcript, threads: [...back, ...rest] }
+    }
     case 'setPerspective': {
       // DL-12：换视角只换锚点（回放中锚点随选中的步骤），转录、运行中的一轮与队列都不动
       if (s.perspective === a.perspective && sameAnchor(s.anchor, a.anchor)) return s
-      // DL-19：进入草图画布缺省「改」，离开时「改」回到「问」（改只在草图里，重讲只在当前版本上）
-      const mode = a.perspective === 'sketch' ? (s.perspective !== 'sketch' ? (s.lock ? 'ask' : 'edit') : s.mode) : s.mode === 'edit' ? 'ask' : s.mode
+      // DL-72：草图里的模式只由锁定决定；离开草图时「改」回到「问」（改只在草图里，重讲只在当前版本上）
+      const mode = a.perspective === 'sketch' ? sketchMode(s.lock) : s.mode === 'edit' ? 'ask' : s.mode
       return { ...s, perspective: a.perspective, anchor: a.anchor, mode }
     }
     case 'setDraft':
       return s.draft === a.text ? s : { ...s, draft: a.text }
     case 'setMode': {
-      // DL-19：草图里只有「改 / 问」，当前版本上只有「问 / 重讲」
-      const allowed = s.perspective === 'sketch' ? a.mode !== 'renarrate' && !(s.lock && a.mode === 'edit') : a.mode !== 'edit'
+      // DL-72：草图里没有模式切换（只由锁定决定）；当前版本上只有「问 / 重讲」
+      const allowed = s.perspective !== 'sketch' && a.mode !== 'edit'
       return s.mode === a.mode || !allowed ? s : { ...s, mode: a.mode }
     }
     case 'setLock': {
-      // DL-34：锁上时「改」退回「问」；解锁（回到起草）后在草图里回到缺省的「改」（DL-19）
+      // DL-34、DL-72：锁上时草图里按「问」，解锁（回到起草）后回到「改」
       const lock = a.lock ?? undefined
       if (lock === s.lock) return s
-      const mode = lock ? (s.mode === 'edit' ? 'ask' : s.mode) : s.perspective === 'sketch' ? 'edit' : s.mode
+      const mode = s.perspective === 'sketch' ? sketchMode(lock) : lock && s.mode === 'edit' ? 'ask' : s.mode
       const { lock: _old, ...rest } = s
       return lock ? { ...rest, lock, mode } : { ...rest, mode }
     }
@@ -222,6 +322,7 @@ export function dialogueTransition(s: DialogueState, a: DialogueAction): Dialogu
               blocks: e.blocks,
               ...(e.outcome ? { outcome: e.outcome } : {}),
               ...(e.diagrams && Object.keys(e.diagrams).length ? { diagrams: e.diagrams } : {}),
+              ...(e.agent ? { agent: e.agent } : {}),
             }
           : { id: `e${seq}`, role: 'error', anchor: lastAnchor(s), turn: e.turn, message: e.message }
       return next({ ...s, seq, transcript: [...s.transcript, entry] })

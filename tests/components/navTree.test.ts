@@ -1,17 +1,16 @@
 // @vitest-environment jsdom
-/** 侧栏（LY-3、LY-4；原导航树 W-7、T1–T8）：竖栏切模块 / 场景 / 改动三页，页名一行右端「筛选 ▾」（LY-4d）；问题清单是资料标签（LY-4a） */
+/** 侧栏（LY-3、LY-4；原导航树 W-7、T1–T8；第二十七轮 ADR-0092 LY-31–LY-35）：竖栏切模块 / 场景 / 文件 / 待办四页（草图多「改动」），页名一行右端「筛选 ▾」（LY-4d） */
 import { describe, expect, it } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, h, provide, ref } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import SideBar from '../../src/components/tree/SideBar.vue'
 import SideRail from '../../src/components/tree/SideRail.vue'
-import { SIDE_NAV, type ModulesMode, type SidePage } from '../../src/components/shared/navTab'
+import { SIDE_NAV, type SidePage } from '../../src/components/shared/navTab'
 import { SIDE_FILTERS, createSideFilters } from '../../src/components/shared/sideFilters'
-import IssueList from '../../src/components/tree/IssueList.vue'
 import { createDeskState } from '../../src/state/useDeskState'
 import { DESK_STATE } from '../../src/state/inject'
-import { REWORK_CATEGORIES, REWORK_CATEGORY_LABELS } from '../../src/model'
+import { useTodo } from '../../src/components/tree/todoSource'
 import { sampleFiles, scenarioFiles } from '../fixtures/sample'
 
 async function mountTree(url = '/', files = sampleFiles()) {
@@ -23,7 +22,7 @@ async function mountTree(url = '/', files = sampleFiles()) {
   // 竖栏与侧栏共用项目视图持有的页（SIDE_NAV）
   const Host = defineComponent({
     setup() {
-      provide(SIDE_NAV, { page: ref<SidePage>('modules'), mode: ref<ModulesMode>('modules') })
+      provide(SIDE_NAV, { page: ref<SidePage>('modules') })
       provide(SIDE_FILTERS, createSideFilters())
       return () => [h(SideRail), h(SideBar)]
     },
@@ -34,30 +33,18 @@ async function mountTree(url = '/', files = sampleFiles()) {
   return { wrapper, desk, router, row }
 }
 
-async function mountIssues(url = '/', files = sampleFiles()) {
-  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: { render: () => null } }] })
-  await router.push(url)
-  const desk = createDeskState(async () => ({ dir: 'model/test', files }))
-  desk.attachRouter(router)
-  await desk.init()
-  const wrapper = mount(IssueList, { global: { provide: { [DESK_STATE as symbol]: desk }, plugins: [router] } })
-  await flushPromises()
-  return { wrapper, desk }
-}
-
 /** 竖栏的三页（悬停名 = aria-label） */
 const railNames = (wrapper: Awaited<ReturnType<typeof mountTree>>['wrapper']) => wrapper.findAll('[data-rail]').map(t => t.attributes('aria-label'))
 const pageName = (wrapper: Awaited<ReturnType<typeof mountTree>>['wrapper']) => wrapper.find('[data-side-page-name]').text()
 
 describe('模块树', () => {
-  it('LY-4、T3：竖栏三页（改动只在草图编辑时可用），模块页「筛选 ▾」里有按模块 / 按文件；展开到当前层次并标出它，选中的模块高亮', async () => {
+  it('LY-31、T3：竖栏四页（模块、场景、文件、待办）；模块页「筛选 ▾」里没有树模式；展开到当前层次并标出它，选中的模块高亮', async () => {
     const { wrapper, row } = await mountTree('/?level=infra.framework&sel=m:infra.framework.sm')
-    expect(railNames(wrapper)).toEqual(['模块', '场景', '改动'])
-    expect(wrapper.find('[data-rail=changes]').attributes('disabled')).toBeDefined()
+    expect(railNames(wrapper)).toEqual(['模块', '场景', '文件', '待办'])
     expect(pageName(wrapper)).toBe('模块')
-    expect(wrapper.find('[data-side-mode=files]').exists()).toBe(false)
     await wrapper.find('[data-side-filter]').trigger('click')
-    expect(wrapper.find('[data-side-mode=files]').exists()).toBe(true)
+    expect(wrapper.find('[data-filter-pop]').text()).not.toContain('按文件')
+    expect(wrapper.find('[data-filter-pop]').text()).toContain('排序')
     expect(row('infra.framework')!.classes()).toContain('level')
     expect(row('infra.framework.sm')!.classes()).toContain('selected')
     // 祖先链展开，旁支不展开
@@ -97,9 +84,9 @@ describe('模块树', () => {
   it('T3：悬停本层可见的模块等同悬停画布节点；不在本层的不算', async () => {
     const { desk, row } = await mountTree('/?level=infra')
     await row('infra.player')!.trigger('mouseenter')
-    expect(desk.hoverId.value).toBe('infra.player')
+    expect(desk.hover.value).toEqual({ kind: 'module', id: 'infra.player' })
     await row('sys')!.trigger('mouseenter')
-    expect(desk.hoverId.value).toBeNull()
+    expect(desk.hover.value).toBeNull()
   })
 
   it('T2：结构视角下「只看现状」开启时不列目标态模块；运行视角下不受开关影响', async () => {
@@ -168,17 +155,15 @@ describe('运行视角', () => {
     expect(wrapper.find('.scenario-list').exists()).toBe(true)
   })
 
-  it('LY-4b：选中文件切到模块页的按文件树（ADR-0007）', async () => {
+  it('LY-32：选中文件切到文件页（ADR-0007）；文件页是独立的一页，不算筛选', async () => {
     const { wrapper, desk } = await mountTree('/', scenarioFiles())
     desk.openScenario('sc.play')
     await flushPromises()
     desk.selectFile('src/a.ts')
     await flushPromises()
-    expect(pageName(wrapper)).toBe('模块')
-    await wrapper.find('[data-side-filter]').trigger('click')
-    expect(wrapper.find('[data-side-mode=files]').attributes('aria-pressed')).toBe('true')
-    // LY-4d：按文件是生效的筛选，「筛选 · 1」
-    expect(wrapper.find('[data-filter-count]').text()).toBe('1')
+    expect(pageName(wrapper)).toBe('文件')
+    expect(wrapper.find('[data-rail=files]').attributes('aria-pressed')).toBe('false')
+    expect(wrapper.find('[data-filter-count]').exists()).toBe(false)
     expect(wrapper.find('.file-tree').exists()).toBe(true)
     // 未注入源码来源时清单为 error，文件页签给出原因
     expect(wrapper.find('.source-note.err').text()).toContain('没有注入源码来源')
@@ -239,49 +224,115 @@ describe('运行视角', () => {
   })
 })
 
-describe('问题清单（W-6；LY-4a 起是「问题」资料标签的正文）', () => {
-  it('列出返工清单：计数为错误与提醒，按严重度排序；展开见位置与建议，可定位、可复制给 agent', async () => {
-    const bad = sampleFiles({ 'extra.yaml': 'relations:\n  - { id: rel.bad, from: infra, to: nowhere, type: calls }\n' })
-    const { wrapper, desk } = await mountIssues('/', bad)
-    const list = desk.rework.value!
-    const items = wrapper.findAll('.issue-list .item')
-    expect(items.length).toBe(list.items.length)
-    expect(items[0].classes()).toContain('error')
-    await items[0].find('.row').trigger('click')
-    expect(items[0].find('.at code').text()).toContain('model/test/extra.yaml')
-    expect(items[0].text()).toContain('改正描述')
-    let copied = ''
-    Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t: string) => void (copied = t) }, configurable: true })
-    await items[0].findAll('.buttons button').at(-1)!.trigger('click')
-    await flushPromises()
-    expect(copied).toContain('### [错误]')
-    expect(copied).toContain('model/test/extra.yaml')
-  })
-
-  it('按类别筛选：类别与命令行 issues --category 同一枚举；选一类只剩该类，与严重度筛选叠加；计数角标不变', async () => {
-    // 一条坏关系（描述错误）+ 一个两端之间没有运行时关系的步骤（结构中未建模）
-    const bad = scenarioFiles({
+describe('LY-34 待办页（ADR-0092）', () => {
+  const bad = () =>
+    scenarioFiles({
       'extra.yaml': 'relations:\n  - { id: rel.bad, from: infra, to: nowhere, type: calls }\n',
       'scenarios/extra.yaml': 'scenario: { id: sc.x, name: X, steps: [{ call: { from: domain.services, to: infra.mus, label: go } }] }\n',
     })
-    const { wrapper, desk } = await mountIssues('/', bad)
-    const list = desk.rework.value!
-    expect(list.byCategory.description).toBeGreaterThan(0)
-    expect(list.byCategory.unmodeled).toBeGreaterThan(0)
-    const select = wrapper.find('.issue-list select.category')
-    expect(select.findAll('option').map(o => o.attributes('value'))).toEqual(['all', ...REWORK_CATEGORIES])
-    // 没有代码事实：违规等类别没有条目，不可选
-    expect(select.find('option[value=violation]').attributes('disabled')).toBeDefined()
-    expect(select.find('option[value=unmodeled]').text()).toBe(`${REWORK_CATEGORY_LABELS.unmodeled} ${list.byCategory.unmodeled}`)
-    await select.setValue('unmodeled')
-    const items = () => wrapper.findAll('.issue-list .item')
-    expect(items()).toHaveLength(list.byCategory.unmodeled)
-    expect(items().every(i => i.find('.meta').text().startsWith(REWORK_CATEGORY_LABELS.unmodeled))).toBe(true)
-    // 与严重度叠加：未建模的步骤都是提醒，选「错误」后一条不剩并给出提示
-    await wrapper.find('.issue-list .filters button.error').trigger('click')
-    expect(items()).toHaveLength(0)
-    expect(wrapper.find('.issue-list').text()).toContain('没有符合筛选条件的问题')
-    await select.setValue('description')
-    expect(items()).toHaveLength(list.items.filter(i => i.category === 'description' && i.severity === 'error').length)
+  it('三处同一个数：竖栏徽标 = 页头「待办 N」= 待确认 + 待修（提示不计入）', async () => {
+    const { wrapper, desk } = await mountTree('/', bad())
+    // 读的是唯一数据源 desk.todo（I7，线 D）
+    const t = desk.todo.project.value!
+    expect(useTodo(desk)).toBe(desk.todo)
+    expect(t.count).toBe(t.confirm.length + t.fix.length)
+    expect(t.count).toBe((desk.rework.value!.counts.error ?? 0) + (desk.rework.value!.counts.warning ?? 0))
+    expect(t.count).toBeGreaterThan(0)
+    expect(wrapper.find('[data-rail=todo] [data-rail-count]').text()).toBe(String(t.count))
+    await wrapper.find('[data-rail=todo]').trigger('click')
+    expect(pageName(wrapper).replace(/\s+/g, '')).toBe(`待办${t.count}`)
+    expect(wrapper.find('[data-todo-group=fix]').exists()).toBe(t.fix.length > 0)
+  })
+  it('按模块 / 按种类两种排法（本机记住）；单击一条选中它的目标，页面不清空、展开不变', async () => {
+    const { wrapper, desk } = await mountTree('/', bad())
+    await wrapper.find('[data-rail=todo]').trigger('click')
+    expect(wrapper.find('[data-todo-sort=module]').attributes('aria-pressed')).toBe('true')
+    // 按模块：层行可展开
+    const top = wrapper.find('[data-todo-top]')
+    await top.trigger('click')
+    expect(top.attributes('aria-expanded')).toBe('true')
+    // 按种类：种类行缺省展开，条目可单击
+    await wrapper.find('[data-todo-sort=kind]').trigger('click')
+    expect(localStorage.getItem('h5p-arch-desk:todo-sort')).toBe('kind')
+    expect(wrapper.find('[data-testid=todo-page]').attributes('data-sort')).toBe('kind')
+    const items = wrapper.findAll('[data-todo-item]')
+    expect(items.length).toBeGreaterThan(0)
+    const before = wrapper.findAll('[data-todo-item]').length
+    // 有跳转目标的一条（模块或关系）：单击即选中
+    for (const it of items) {
+      await it.trigger('click')
+      await flushPromises()
+      if (desk.selection.value) break
+    }
+    expect(desk.selection.value).not.toBeNull()
+    expect(wrapper.findAll('[data-todo-item]').length).toBe(before)
+    expect(pageName(wrapper)).toMatch(/^待办/)
+    localStorage.removeItem('h5p-arch-desk:todo-sort')
+  })
+  it('模块树每个模块挂 ⚠N（= 子树待办数）；「只看有待办」只列有待办的分支', async () => {
+    const { wrapper, desk, row } = await mountTree('/', bad())
+    const todo = useTodo(desk)
+    const tops = desk.index.value!.childrenOf.get(desk.index.value!.rootId)!
+    const top = tops.find(id => todo.countOf(id) > 0)!
+    expect(top).toBeTruthy()
+    expect(row(top)!.find('[data-todo-count]').text()).toBe(`⚠${todo.countOf(top)}`)
+    await wrapper.find('[data-side-filter]').trigger('click')
+    await wrapper.find('[data-only-todo]').setValue(true)
+    await flushPromises()
+    const ids = wrapper
+      .findAll('.row')
+      .map(r => r.attributes('data-id'))
+      .filter(Boolean) as string[]
+    expect(ids.filter(id => id !== desk.index.value!.rootId).every(id => todo.countOf(id) > 0)).toBe(true)
+    expect(wrapper.find('[data-filter-count]').text()).toBe('1')
+  })
+  it('审核 F6：按模块排时每条写自己是哪个模块（组名是层下一级，条目可能属于它的子模块）', async () => {
+    const { wrapper, desk } = await mountTree('/', bad())
+    await wrapper.find('[data-rail=todo]').trigger('click')
+    for (const t of wrapper.findAll('[data-todo-top]')) await t.trigger('click')
+    for (const c of wrapper.findAll('[data-todo-module] .caret')) await c.trigger('click')
+    const items = wrapper.findAll('[data-todo-group=confirm] [data-todo-item], [data-todo-group=fix] [data-todo-item]')
+    expect(items.length).toBe(desk.todo.project.value!.count)
+    const byKey = new Map([...desk.todo.project.value!.confirm, ...desk.todo.project.value!.fix].map(it => [it.key, it]))
+    for (const el of items) {
+      const it = byKey.get(el.attributes('data-key')!)!
+      const want = it.module ? desk.index.value!.modules.get(it.module)!.name : desk.index.value!.model.system.name
+      expect(el.find('[data-todo-item-module]').text()).toBe(want)
+    }
+  })
+  it('审核 M4：范围切到「当前层次」时页头读正在显示的范围（与列表同一个数），并写「本层」', async () => {
+    const { wrapper, desk } = await mountTree('/', bad())
+    const top = desk.index.value!.childrenOf.get(desk.index.value!.rootId)!.find(id => desk.todo.countOf(id) > 0)!
+    desk.drillInto(top)
+    await flushPromises()
+    await wrapper.find('[data-rail=todo]').trigger('click')
+    expect(wrapper.find('[data-todo-total]').text()).toBe(String(desk.todo.project.value!.count))
+    expect(wrapper.find('[data-todo-level]').exists()).toBe(false)
+    await wrapper.find('[data-side-filter]').trigger('click')
+    const level = wrapper.findAll('[data-filter-pop] button').find(b => b.text() === '当前层次')!
+    await level.trigger('click')
+    await flushPromises()
+    const shown = desk.todo.of(top)!
+    expect(wrapper.find('[data-todo-total]').text()).toBe(String(shown.count))
+    expect(wrapper.find('[data-todo-level]').text()).toContain('本层')
+    const listed = wrapper.findAll('[data-todo-group=confirm] [data-todo-top], [data-todo-group=fix] [data-todo-top]')
+    expect(listed.reduce((n, b) => n + Number(b.find('.cnt').text()), 0)).toBe(shown.count)
+  })
+  it('审核 S11：「筛选 · N」不计排序', async () => {
+    const { wrapper, desk } = await mountTree('/', bad())
+    await wrapper.find('[data-side-filter]').trigger('click')
+    const heat = wrapper.findAll('[data-filter-pop] button').find(b => b.text() === '按热度')
+    if (heat && desk.evolution.status.value === 'ready') await heat.trigger('click')
+    expect(wrapper.find('[data-filter-count]').exists()).toBe(false)
+  })
+  it('Q10：「…」菜单「复制为 Markdown」复制整份返工清单', async () => {
+    const { wrapper } = await mountTree('/', bad())
+    await wrapper.find('[data-rail=todo]').trigger('click')
+    let copied = ''
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t: string) => void (copied = t) }, configurable: true })
+    await wrapper.find('[data-todo-more]').trigger('click')
+    await wrapper.find('[data-todo-copy]').trigger('click')
+    await flushPromises()
+    expect(copied).toContain('model/test/extra.yaml')
   })
 })

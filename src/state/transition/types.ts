@@ -22,6 +22,11 @@ export type Selection =
   | { kind: 'cycle'; id: string }
   /** 层（ADR-0052，V2）：id 为层的全局键 `<父模块>/<层 ID>`（根的层为层 ID）；单击多成员层的带选中，面板为层面板 */
   | { kind: 'stratum'; id: string }
+  /**
+   * V18（ADR-0083）：当前层次两个视图节点之间全部种类的关系（一束），id 为 `<视图节点 ID>=><视图节点 ID>`（pairKey）；
+   * 主张态 = 交互，事实态 = 依赖，对照态 = 两者。矩阵的汇总格、对照态的「一处」
+   */
+  | { kind: 'pair'; id: string }
 
 export interface Toggles {
   showBoundaries: boolean
@@ -31,8 +36,6 @@ export interface Toggles {
   showDiff: boolean
   /** 设计版本的对比基线：当前版本或上一轮 */
   compareTo: 'current' | 'previous'
-  /** K9：结构视角下在画布上叠加代码事实 */
-  showFacts: boolean
   /** J5：热度角标——关 / 修改热度 / 缺陷热度（单选，缺省关，按项目记在本地） */
   heat: 'off' | HeatKind
   /** J5：时间耦合的波浪线（缺省关，按项目记在本地） */
@@ -50,24 +53,29 @@ export interface PlaybackState {
 }
 
 /**
- * LY-6（ADR-0064）：视角——交互视角画交互图（四类交互），结构视角画结构图（依赖事实）。
- * 回放 = 交互视角 + 一个场景（playback 非空时 mode 总是交互）；退出场景留在交互视角。
+ * V17（ADR-0083）：画布的三态——主张（描述里的交互，实线）、对照（看差异）、事实（代码依赖，虚线）。
+ * 取代 LY-6 的「结构 | 交互」视角与 K9 的事实叠加开关；缺省主张，只存非缺省值（URL `v=c` / `v=f`）。
  */
-export type CanvasMode = 'interaction' | 'structure'
+export type Lens = 'claim' | 'contrast' | 'fact'
+export const LENSES: readonly Lens[] = ['claim', 'contrast', 'fact']
 
 export interface ViewState {
   /** 当前层次（父模块 ID）；未加载时为空串 */
   levelId: string
   selection: Selection | null
-  hover: string | null
+  /**
+   * V19（ADR-0083）：统一的悬停通道——画布、树、时序图、矩阵、输入输出、面板都写这一个值；只是预览，不改主语、不进 URL。
+   * 读的一方用 targetsOf 换成当前视图里的节点与边
+   */
+  hover: Selection | null
   toggles: Toggles
   /** 回放中的场景（LY-6）；null = 没有场景 */
   playback: PlaybackState | null
-  /** LY-6：视角；只在结构视角时写 'structure'，缺省（undefined）为交互视角。URL `v=s` */
-  mode?: CanvasMode
+  /** V17：三态；缺省（undefined）= 主张，只存对照 / 事实。草图与没有代码事实的版本强制主张（lensAvailability） */
+  lens?: Lens
   /** 草图画布（X7a，ADR-0025）：打开的草图版本的编辑目标——进入草图即编辑；与回放互斥，不进 URL。缺省（undefined）同 null */
   editing?: SketchTarget | null
-  /** K15b（ADR-0037）：影响面查询——一次性，选中或视角一变即去掉（transition 统一判定）；不进 URL。缺省（undefined）同 null =「不看」 */
+  /** K15b（ADR-0037；第二十六轮修订，ADR-0083）：影响面查询——一次性，选中一变即去掉，切三态不清（transition 统一判定）；不进 URL。缺省（undefined）同 null =「不看」 */
   impactQuery?: ImpactQuery | null
 }
 
@@ -90,12 +98,13 @@ export type ViewAction =
   | { type: 'select'; selection: Selection | null }
   | { type: 'revealRelation'; id: string }
   | { type: 'revealModule'; id: string }
-  | { type: 'hover'; id: string | null }
-  /** K15b：设定或撤掉影响面查询（null =「不看」）；只在结构视角、选中模块时生效 */
+  /** V19：统一悬停（null = 不悬停） */
+  | { type: 'hover'; target: Selection | null }
+  /** K15b：设定或撤掉影响面查询（null =「不看」）；三态都可设（看交互还是依赖跟随当前态），选中模块时生效 */
   | { type: 'queryImpact'; query: ImpactQuery | null }
   | { type: 'toggle'; patch: Partial<Toggles> }
-  /** LY-6a、V12：切到结构 / 交互视角（回放中切到结构即退出场景）；进历史 */
-  | { type: 'setMode'; mode: CanvasMode }
+  /** V17、V12：切三态（不退出场景、不清影响面查询；选中按 V12 映射）；进历史 */
+  | { type: 'setLens'; lens: Lens }
   | { type: 'openScenario'; id: string }
   | { type: 'closeScenario' }
   | { type: 'next' }
@@ -121,6 +130,8 @@ export interface TransitionContext {
   editable?: boolean
   /** V12：本层这对节点（以两端的模块 ID 指明）之间有没有结构边（K14）；没有代码事实时不给，关系与视图边切到结构视角即清空 */
   structurePair?: (fromModule: string, toModule: string) => boolean
+  /** V17：当前版本有没有代码事实（没有时对照、事实不可用）；不给时按「有」处理 */
+  hasFacts?: boolean
 }
 
 export interface TransitionResult {
@@ -137,7 +148,6 @@ export const DEFAULT_TOGGLES = (relationTypes: readonly RelationType[]): Toggles
   relationTypes: [...relationTypes],
   showDiff: true,
   compareTo: 'current',
-  showFacts: true,
   heat: 'off',
   coupling: false,
   assembly: false,

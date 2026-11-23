@@ -1,6 +1,7 @@
 /**
- * 交互视角的第八轮呈现（ADR-0032）：选中一条交互时承载叠加（L22：承载段按结构视图的形态记号临时画出（虚线）并高亮，缺段为警示色虚线并标「缺段」，其余变淡），
- * 接收方表面展开时交互束按接口散开（L23，只画被交互接到的元素），束内同步与异步不一致标「混合」（L23，ADR-0041）；结构视角选中束时反向高亮它承载的交互（L22）。
+ * 承载链与反查（ADR-0087 V23；修订 L22）：选中一条交互，承载链临时画出——中性深灰依赖虚线、段的标签写「① 角色 · 元素 · 齐全」、
+ * 缺段是带文字的断口、第三个节点临时画在框边或框外，其余变淡；事实态选中一条束，按承载链命中（K20）亮出它撑着的交互，单击选中它（不切态）；
+ * 束内同步与异步不一致标「混合」（L23，ADR-0041）。
  */
 import { expect, test } from '@playwright/test'
 import { graphNode, openDesk, PILOT_FIXTURE, PILOT_MEDIA, query } from './helpers'
@@ -8,26 +9,18 @@ import { graphNode, openDesk, PILOT_FIXTURE, PILOT_MEDIA, query } from './helper
 test('L22：选中一条经端口的交互，承载段临时画出并高亮，其余边与节点变淡；取消选中恢复', async ({ page }) => {
   test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
   await openDesk(page, '/p/h5player?level=app&sel=r:rel.solution.stage-swap-factory-base')
-  const seg = page.locator('.vue-flow__edge-dep[data-id^="carrier:rel.solution.stage-swap-factory-base:"]')
+  const seg = page.locator('.vue-flow__edge-route[data-id^="carrier:rel.solution.stage-swap-factory-base:"]')
   await expect(seg.first()).toBeAttached()
-  await expect(seg.first().locator('.dep-edge.dep-carrier')).toBeAttached()
-  await expect(seg.first().locator('title')).toHaveText(/承载（经端口/)
-  // §6.22：叠出的承载段全是虚线（依赖），选中的交互是实线
-  // 只引类型档为点线（L43）
+  await expect(seg.first().locator('g[data-chain]')).toBeAttached()
+  await expect(seg.first().locator('title')).toHaveText(/承载链第 \d 段（经端口/)
   for (const e of await seg.all()) {
-    const dash = (await e.locator('.dep-edge').first().getAttribute('data-tier')) === 'type' ? '1.5px, 3.5px' : '6px, 4px'
-    for (const p of await e.locator('path.vue-flow__edge-path').all()) await expect(p).toHaveCSS('stroke-dasharray', dash)
+    const p = e.locator('path.vue-flow__edge-path')
+    await expect(p).toHaveCSS('stroke-dasharray', '6px, 4px')
+    // 中性深灰，不借用种类色（裁决 35）
+    await expect(p).toHaveCSS('stroke', 'rgb(77, 87, 103)')
   }
-  await expect(
-    page
-      .locator('.vue-flow__edge-route')
-      .filter({ has: page.locator('.edge-selected') })
-      .first()
-      .locator('path.vue-flow__edge-path'),
-  ).toHaveCSS('stroke-dasharray', 'none')
+  await expect(seg.first().locator('.vue-flow__edge-text')).toHaveText(/^[①-⑩] \S+/)
   await expect(page.locator('.vue-flow__node .dim').first()).toBeAttached()
-  // 接收方展开：只画被交互 / 承载段接到的元素
-  await expect(graphNode(page, 'app.factories').getByTestId('surface-marks')).toBeAttached()
   await page.locator('.vue-flow__pane').click({ position: { x: 5, y: 5 } })
   expect(query(page).get('sel')).toBeNull()
   await expect(seg).toHaveCount(0)
@@ -69,10 +62,10 @@ test('L22 反向：结构视角选中束时它承载的交互临时画出；单�
     .first()
   await edge.locator('path.vue-flow__edge-interaction').dispatchEvent('click')
   const carried = page.locator('.vue-flow__edge-route g[data-temp="carried"]')
-  await expect(carried.first()).toBeAttached()
-  // L22、L18：反向画出的承载交互是交互——实线
+  await expect(carried.first().locator('title')).toHaveText(/承载链命中/)
+  // 撑着的交互是交互——实线
   await expect(carried.first().locator('path.vue-flow__edge-path')).toHaveCSS('stroke-dasharray', 'none')
   await carried.first().locator('path.vue-flow__edge-interaction').dispatchEvent('click')
-  await expect(page.locator('.viewpoint [data-mode="interaction"]')).toHaveClass(/on/)
-  expect(query(page).get('sel')).toMatch(/^r:/)
+  await expect.poll(() => query(page).get('sel')).toMatch(/^r:/)
+  expect(query(page).get('v')).toBe('f')
 })

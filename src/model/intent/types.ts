@@ -2,7 +2,7 @@
  * 意图的数据类型与小谓词（X1–X6，docs/architecture/governance.md §4.4）：属于模型层的契约，呈现层、命令行与 MCP 直接引用。
  * 草图定义本身（SketchDef、SketchEntity）在 ../types.ts，与描述文件的形状放在一起。
  */
-import type { IssueSeverity, ModelIndex, ModuleDef, RelationType, SketchDef, SketchEntity, SketchLifetime, SketchPoint, SourceLoc } from '../types'
+import type { IssueSeverity, ModelIndex, ModuleDef, RelationType, SketchDef, SketchEntity, SketchLifetime, SourceLoc } from '../types'
 
 /** X9：设计的草图目录 designs/<设计>/sketches/ */
 export const SKETCHES_DIR = 'sketches'
@@ -120,6 +120,17 @@ export const SKETCH_DEVIATION_LABELS: Record<SketchDeviationCode, string> = {
 /** 编辑目标：设计的草图或持久草图（X7a） */
 export type SketchTarget = { kind: 'design'; design: string } | { kind: 'persistent'; id: string }
 
+/** X25：层的可改字段；值为空串表示去掉（名称不能去掉） */
+export interface StratumPatch {
+  name?: string
+  asks?: string
+  admits?: string
+  abstraction?: string
+  singular?: string
+  /** 改层 ID（非根；成员的 stratum、同一父模块下其他层的 mayDependOn 跟着改） */
+  newId?: string
+}
+
 /** 模块可改的字段（X7、P-1、P-2）；值为 undefined 表示删掉该字段 */
 export type ModulePatch = Partial<Pick<ModuleDef, 'name' | 'responsibility' | 'kind' | 'codeRefs' | 'abstraction' | 'includes' | 'excludes' | 'role' | 'adrs'>>
 
@@ -143,6 +154,12 @@ export type EditOp =
   | { op: 'setClosed'; id: string; closed: boolean }
   /** DL-44：给框指定所在层（父模块在本草图声明了 strata；写进层的 members） */
   | { op: 'setStratum'; id: string; stratum: string }
+  /** X25（ADR-0066）：分层操作族——按（父模块键, 层 ID）寻址，根写 root；根的层即模块（加层连成员模块一起建、删层用 remove） */
+  | { op: 'addStratum'; parent: string; name: string; id?: string; at?: number; asks?: string; admits?: string; abstraction?: string; members?: string[] }
+  | { op: 'updateStratum'; parent: string; id: string; patch: StratumPatch }
+  | { op: 'removeStratum'; parent: string; id: string; moveTo?: string }
+  | { op: 'reorderStratum'; parent: string; id: string; to: number }
+  | { op: 'setStratumDeps'; parent: string; id: string; mayDependOn: string[] }
   | { op: 'moveModule'; id: string; parent: string; newId?: string }
   /** 父不变的移动：只改短名（X7d） */
   | { op: 'renameModule'; id: string; newId: string }
@@ -159,12 +176,6 @@ export type EditOp =
   | { op: 'setMeta'; patch: { lifetime?: SketchLifetime; supersedes?: string | null } }
   /** X10：挂载点模块对内的原则（根挂载不用） */
   | { op: 'setAbstraction'; text: string }
-  /** X15：拖动节点（多选一起拖是一步） */
-  | { op: 'moveNode'; positions: Record<string, SketchPoint> }
-  /** X15：拖动关系标签；null 清掉 */
-  | { op: 'relabel'; id: string; label: SketchPoint | null }
-  /** X15、X22：重新排列——网格布局覆盖本张 layout；area 为中心区的可用区域（缺省取近似方阵） */
-  | { op: 'autoArrange'; area?: { w: number; h?: number } }
   /** X19、X22：把外部模块放上画布作为待连端点（会话里的占位，位置按所属层排布；保存时去掉，没有关系的提示丢弃） */
   | { op: 'addReference'; id: string }
   /** X19：删引用节点 = 删以它为端点的关系与它的位置 */
@@ -182,6 +193,8 @@ export type DesignEditOp =
   | { op: 'demote'; sketch: string; id: string; target: string }
   | { op: 'promote'; sketch: string; id: string }
   | { op: 'moveIn'; id: string; layer: string }
+  /** X27（ADR-0066）：搬到任意父模块下（换父、换张）；newId 为新短名（缺省沿用原短名） */
+  | { op: 'move'; sketch: string; id: string; parent: string; newId?: string }
   | { op: 'rename'; sketch: string; id: string; newId: string }
   | { op: 'remove'; sketch: string; id: string }
   /**
@@ -239,6 +252,8 @@ export interface EditContext {
   designSketch: boolean
   /** X19：范围外可引用的模块（基线、当前版本或设计的其他草图里有的）；不给时只认本草图与持久草图 */
   known?: (id: string) => boolean
+  /** X58（ADR-0089）：基线里模块所在父模块下这条带的成员次序（撤回换带、拖回原带按它插回）；不给或基线没有时排带尾 */
+  strataBase?: (id: string, stratum: string) => readonly string[] | undefined
 }
 
 /** 移动前的影响预览（X7d） */
@@ -263,6 +278,7 @@ export type SketchValidationCode =
   | 'sketch.scope'
   | 'sketch.name'
   | 'sketch.ref'
+  | 'sketch.ref-moved'
   | 'sketch.ancestor'
   | 'sketch.layer-cycle'
   | 'sketch.stratum'
@@ -305,3 +321,9 @@ export interface SketchValidation {
   /** X16：待重连的关系 */
   pending: string[]
 }
+
+/**
+ * DL-21a：草图里 updateModule 的 patch 收的字段（编辑操作族的契约）。放在类型契约里，
+ * 让对话的提示词（model.review.dialogue，只许依赖契约）与操作的形状校验（changes/ops.ts）共用一张表
+ */
+export const SKETCH_PATCH_KEYS: readonly string[] = ['name', 'responsibility', 'kind', 'codeRefs', 'abstraction', 'includes', 'excludes', 'role', 'adrs']

@@ -2,12 +2,16 @@
 /**
  * X23：连线的类型与修饰——类型选查 / 托 / 通知 / 流（三问定类型；迁移期的 calls 显示「待分类」，可改不可新选），
  * 机制选直接 / 端口（再选端口）/ 总线（再选 role: bus 的模块）/ 通道（填通道名），修饰：异步（查询 / 委托）、拉取（流）。
- * 新建连线（ConnectPopover）与草图面板的关系（RelationForm）共用；每次改动 emit 一份补丁，由调用方提交。
+ * 新建连线（ConnectPopover）与草图检视器的关系（RelationForm）共用；每次改动 emit 一份补丁，由调用方提交。
+ * 第二十四轮 R7（X42，ADR-0071）：类型是四色分段按钮、机制是分段按钮、端口与总线是单选芯片组、修饰是开关芯片——不用原生下拉与复选框。
  */
 import { computed, ref, watch } from 'vue'
 import { INTERACTION_TYPES, isCallLike, parseVia, type RelationModifiers, type RelationType } from '@/model'
 import { useDesk } from '@/state/inject'
 import { RELATION_TYPE_HINTS, RELATION_TYPE_LABELS, RELATION_TYPE_SHORT, VIA_KIND_HINTS, VIA_KIND_LABELS } from '../../shared/labels'
+import SegPick from './ins/SegPick.vue'
+import RdText from './ins/RdText.vue'
+import './ins/inspector.css'
 
 const props = defineProps<{
   type: RelationType
@@ -37,9 +41,28 @@ const ports = computed(() => [...e.lookup.ports.value].sort((a, b) => Number(inT
 const buses = computed(() => e.lookup.buses.value)
 const name = (id: string) => e.nameOf(id) ?? id
 
+const TYPE_OPTIONS = computed(() =>
+  INTERACTION_TYPES.map(t => ({
+    value: t as RelationType,
+    label: RELATION_TYPE_SHORT[t],
+    title: `${RELATION_TYPE_LABELS[t]}（${t}）：${RELATION_TYPE_HINTS[t]}`,
+    cls: `rel-${t}`,
+  })),
+)
+const KIND_OPTIONS = computed(() => [
+  ...(['direct', 'port', 'bus', 'channel'] as const).map(k => ({ value: k as Kind, label: VIA_KIND_LABELS[k], title: VIA_KIND_HINTS[k] })),
+  ...(kind.value === 'legacy' ? [{ value: 'legacy' as Kind, label: `旧写法：${props.via}` }] : []),
+])
+const portOptions = computed(() => ports.value.map(p => ({ value: p.id, label: p.name, title: `${p.id}${p.owner ? ` · ${name(p.owner)}` : ''}` })))
+const busOptions = computed(() => buses.value.map(b => ({ value: b, label: name(b), title: b })))
+
 function setKind(k: Kind) {
   kind.value = k
   target.value = k === 'port' ? (ports.value[0]?.id ?? '') : k === 'bus' ? (buses.value[0] ?? '') : ''
+  commitVia()
+}
+function setTarget(v: string) {
+  target.value = v
   commitVia()
 }
 function commitVia() {
@@ -52,128 +75,83 @@ const asyncable = computed(() => isCallLike(props.type))
 </script>
 
 <template>
-  <div class="kind-fields">
-    <div class="f" role="radiogroup" aria-label="类型（三问）">
-      <span class="lab">类型</span>
-      <div class="types">
-        <button
-          v-for="t in INTERACTION_TYPES"
-          :key="t"
-          type="button"
-          role="radio"
-          class="type"
-          :class="[`rel-${t}`, { on: type === t }]"
-          :aria-checked="type === t"
-          :data-type="t"
-          :title="`${RELATION_TYPE_LABELS[t]}（${t}）：${RELATION_TYPE_HINTS[t]}`"
-          @click="setType(t)"
-        >
-          {{ RELATION_TYPE_SHORT[t] }}
-        </button>
-        <span v-if="type === 'calls'" class="pending-type" title="迁移期的 calls：按三问定为查询或委托，写进草图即确认（X23）">待分类</span>
+  <div class="ins kind-fields">
+    <div class="field">
+      <span class="lab" title="三问定类型：要结果吗？交出去就不管了吗？是连续的数据吗？">类型</span>
+      <div class="val">
+        <div class="type-row">
+          <SegPick :options="TYPE_OPTIONS" :value="type" name="rel-type" label="类型（三问）" rel @pick="setType" />
+          <span v-if="type === 'calls'" class="chip warn" title="迁移期的 calls：按三问定为查询或委托，写进草图即确认（X23）">待分类</span>
+        </div>
+        <span class="hint">{{ RELATION_TYPE_LABELS[type] }}：{{ RELATION_TYPE_HINTS[type] }}</span>
       </div>
-      <p class="hint">{{ RELATION_TYPE_LABELS[type] }}：{{ RELATION_TYPE_HINTS[type] }}</p>
     </div>
-    <label class="f">
-      机制
-      <select :value="kind" name="rel-via-kind" @change="setKind(($event.target as HTMLSelectElement).value as Kind)">
-        <option v-for="k in ['direct', 'port', 'bus', 'channel'] as const" :key="k" :value="k" :title="VIA_KIND_HINTS[k]">{{ VIA_KIND_LABELS[k] }}</option>
-        <option v-if="kind === 'legacy'" value="legacy">旧写法：{{ via }}</option>
-      </select>
-    </label>
-    <label v-if="kind === 'port'" class="f">
-      端口
-      <select v-model="target" name="rel-via-port" @change="commitVia">
-        <option v-for="p in ports" :key="p.id" :value="p.id">{{ p.name }}（{{ p.id }}{{ p.owner ? ` · ${name(p.owner)}` : '' }}）</option>
-      </select>
-    </label>
-    <label v-else-if="kind === 'bus'" class="f">
-      总线
-      <select v-model="target" name="rel-via-bus" @change="commitVia">
-        <option v-if="!buses.length" value="" disabled>没有 role: bus 的模块</option>
-        <option v-for="b in buses" :key="b" :value="b">{{ name(b) }}（{{ b }}）</option>
-      </select>
-    </label>
-    <label v-else-if="kind === 'channel'" class="f">
-      通道名 <input v-model="target" name="rel-via-channel" placeholder="如 http、hmr、inject" @blur="commitVia" @keydown.enter.prevent="commitVia" />
-    </label>
-    <div class="mods">
-      <label v-if="asyncable" class="check"
-        ><input
-          type="checkbox"
-          name="rel-async"
-          :checked="mode === 'async'"
-          @change="emit('change', { mode: ($event.target as HTMLInputElement).checked ? 'async' : '' })"
+    <div class="field">
+      <span class="lab" title="直接调用、经端口、经事件总线、经通道">机制</span>
+      <div class="val">
+        <SegPick :options="KIND_OPTIONS" :value="kind" name="rel-via-kind" label="机制" @pick="setKind" />
+        <template v-if="kind === 'port'">
+          <SegPick :options="portOptions" :value="target || null" name="rel-via-port" label="端口" chips @pick="setTarget" />
+          <span class="hint">{{ ports.length ? '本层可用的端口（终点子树里的在前）' : '没有端口：先在模块的「对外接口」里加一个' }}</span>
+        </template>
+        <template v-else-if="kind === 'bus'">
+          <SegPick :options="busOptions" :value="target || null" name="rel-via-bus" label="总线" chips @pick="setTarget" />
+          <span v-if="!buses.length" class="hint">没有 role: bus 的模块</span>
+        </template>
+        <RdText
+          v-else-if="kind === 'channel'"
+          :value="target"
+          :commit="setTarget"
+          name="rel-via-channel"
+          placeholder="通道名，如 http、hmr、inject"
+          label="通道名"
         />
-        异步</label
-      >
-      <span v-else-if="type === 'notifies'" class="muted">通知一律异步</span>
-      <label v-if="type === 'streams'" class="check"
-        ><input type="checkbox" name="rel-pull" :checked="!!pull" @change="emit('change', { pull: ($event.target as HTMLInputElement).checked })" /> 拉取</label
-      >
+      </div>
+    </div>
+    <div v-if="asyncable || type === 'streams' || type === 'notifies'" class="field">
+      <span class="lab">修饰</span>
+      <div class="val">
+        <div class="chips">
+          <button
+            v-if="asyncable"
+            type="button"
+            class="chip toggle"
+            :class="{ on: mode === 'async' }"
+            role="switch"
+            :aria-checked="mode === 'async'"
+            data-name="rel-async"
+            @click="emit('change', { mode: mode === 'async' ? '' : 'async' })"
+          >
+            异步
+          </button>
+          <span v-else-if="type === 'notifies'" class="hint">通知一律异步</span>
+          <button
+            v-if="type === 'streams'"
+            type="button"
+            class="chip toggle"
+            :class="{ on: !!pull }"
+            role="switch"
+            :aria-checked="!!pull"
+            data-name="rel-pull"
+            @click="emit('change', { pull: !pull })"
+          >
+            拉取
+          </button>
+        </div>
+      </div>
     </div>
   </div>
 </template>
 
 <style scoped>
 .kind-fields {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 
-.f {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.types {
+.type-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
   align-items: center;
-}
-
-.type {
-  padding: 2px 10px;
-  font: inherit;
-  font-size: 12px;
-  border: 1px solid var(--border-strong, var(--border));
-  border-radius: 12px;
-  background: var(--surface);
-  color: var(--rel);
-}
-
-.type.on {
-  border-color: var(--rel);
-  background: color-mix(in srgb, var(--rel) 14%, var(--surface));
-  font-weight: 600;
-}
-
-.pending-type {
-  font-size: 11px;
-  padding: 1px 6px;
-  border-radius: 4px;
-  color: var(--warning);
-  background: var(--warning-soft);
-}
-
-.hint {
-  margin: 0;
-  font-size: 11.5px;
-  color: var(--text-3);
-}
-
-.mods {
-  display: flex;
-  gap: 12px;
-  font-size: 12px;
-}
-
-.check {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
+  gap: 6px;
 }
 </style>

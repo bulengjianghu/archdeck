@@ -10,10 +10,11 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { readProject, type ModelPayload } from '../../vite/readModelDir'
 import { createDeskState } from '../../src/state/useDeskState'
 import { loadModel, type RawFile } from '../../src/model'
+import { modelRootFor } from '../fixtures/frozen'
 
 const ROOT = path.resolve(import.meta.dirname, '../..')
 const payload = (project: string, extra: RawFile[] = []): ModelPayload => {
-  const p = readProject(path.join(ROOT, 'model'), project, ROOT)!
+  const p = readProject(modelRootFor(project), project, ROOT)!
   return { ...p, files: [...p.files, ...extra] }
 }
 
@@ -47,7 +48,7 @@ describe('§6.2 运行视角验收', () => {
       const root = desk.levelId.value
       desk.openScenario(sc)
       expect(desk.playing.value).toBe(true)
-      expect(desk.viewpoint.value).toBe('interaction')
+      expect(desk.lens.value).toBe('claim')
       expect(desk.levelId.value).toBe(root)
       expect(desk.playback.value).toMatchObject({ scenarioId: sc, frameId: null })
       expect(desk.selected.value).toEqual({ kind: 'scenario', id: sc })
@@ -175,7 +176,7 @@ describe('§6.2 运行视角验收', () => {
   steps:
     - call: {from: model.diff, to: access.lint, relation: rel.ad.list-fetch}
     - call: {from: model.pipeline.loader, to: model.pipeline.validator}
-    - call: {from: access.lint, to: access.deps, relation: rel.bad.impl}
+    - call: {from: access.lint, to: access.store.deps, relation: rel.bad.impl}
 `,
     }
     const issues = loadModel([...payload('h5p-arch-desk').files, bad])
@@ -216,7 +217,7 @@ describe('§6.2 运行视角验收', () => {
     desk.openScenario('sc.command')
     desk.select({ kind: 'module', id: 'infra.framework' })
     desk.closeScenario()
-    expect(desk.viewpoint.value).toBe('interaction')
+    expect(desk.lens.value).toBe('claim')
     expect(desk.levelId.value).toBe('infra')
     expect(desk.selection.value).toEqual({ kind: 'module', id: 'infra.framework' })
     expect(desk.run.sequence.value).toBeNull()

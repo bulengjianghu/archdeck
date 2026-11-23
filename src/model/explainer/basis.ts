@@ -9,7 +9,7 @@ import { REVIEW_FIELD_LABELS, REVIEW_FIELDS } from '../review/types'
 import type { ModelIndex } from '../types'
 import { BASIS_VERSION, type BasisChange, type ExplainerBasis } from './types'
 
-const FIELD_LABELS: Record<string, string> = { ...REVIEW_FIELD_LABELS, summary: '一句话职责', invariants: '不变式' }
+const FIELD_LABELS: Record<string, string> = { ...REVIEW_FIELD_LABELS, summary: '一句话职责', invariants: '不变式', place: '名称、位置与职责' }
 
 const norm = (s: string | undefined) => (s ?? '').replace(/\s+/g, ' ').trim()
 const invText = (index: ModelIndex, id: string) => {
@@ -64,7 +64,7 @@ export function explainerBasis(index: ModelIndex, moduleId: string): ExplainerBa
   return { hash: basisHash(items), items }
 }
 
-const basisHash = (items: Record<string, string>) =>
+export const basisHash = (items: Record<string, string>) =>
   hash64(
     Object.keys(items)
       .sort()
@@ -72,21 +72,21 @@ const basisHash = (items: Record<string, string>) =>
       .join(' '),
   )
 
-/** EX-6：写进 arch-basis 的文本 */
-export const formatBasis = (b: ExplainerBasis): string =>
+/** EX-6：写进 arch-basis 的文本；version 缺省为当前版本图解的 v1（设计里的图解用 d1，EX-15） */
+export const formatBasis = (b: ExplainerBasis, version: string = BASIS_VERSION): string =>
   [
-    BASIS_VERSION,
+    version,
     b.hash,
     ...Object.keys(b.items)
       .sort()
       .map(k => `${k}=${b.items[k]}`),
   ].join(' ')
 
-/** EX-6：读 arch-basis；版本不认识或写坏了为 null */
-export function parseBasis(content: string | null): ExplainerBasis | null {
+/** EX-6：读 arch-basis；版本不认识（不是 version）或写坏了为 null */
+export function parseBasis(content: string | null, version: string = BASIS_VERSION): ExplainerBasis | null {
   if (!content) return null
   const [ver, hash, ...rest] = content.trim().split(/\s+/)
-  if (ver !== BASIS_VERSION || !hash) return null
+  if (ver !== version || !hash) return null
   const items: Record<string, string> = {}
   for (const kv of rest) {
     const at = kv.lastIndexOf('=')

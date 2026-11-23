@@ -27,9 +27,9 @@ export interface PositionedView {
   edges: Map<string, EdgeRoute>
   /** layered：核心跨层边的走线 */
   coreEdges: Map<string, EdgeRoute>
-  /** 普通层次：elk 的布局方向，内部节点的入口 / 出口侧随之而定 */
+  /** 普通层次：恒为自上而下（行引擎，ADR-0081） */
   direction?: 'DOWN' | 'RIGHT'
-  /** 普通层次：elk 排出的端口位置（`<边 ID>#in` / `#out`，含框外边在内部节点上的占位端口，L11） */
+  /** 普通层次：行引擎排出的端口位置（`<边 ID>#in` / `#out`，含框外边在内部节点上的占位端口，L11） */
   ports?: Map<string, Point>
   /** 父模块框：包住当前层的内部结构（分层总览为全部带与右侧通道）；根层就是系统框 */
   parentFrame?: Box
@@ -37,30 +37,27 @@ export interface PositionedView {
   shelf?: Box
   /** 系统框：有边界节点或参与者时给出，包住父模块框与边界节点行；参与者在它之外（A7、L4） */
   frame?: Box
-  /** C6、L20a②：展开表面的节点 → 端口点（名字与位置，按入边一侧的顺序；dots.ts 在收起态的节点上排出）；没有展开时不给 */
-  elements?: Map<string, { name: string; x: number; y: number }[]>
-  /** C6：展开节点端口封顶后没画成端口的元素数（「+N 个元素」） */
-  elementsMore?: Map<string, number>
-  /** C6：本布局里被散开为元素级边的束（ID）；没有展开时不给 */
-  spread?: ReadonlySet<string>
   /** L28、L29：普通层次按依赖分层时的层带与环组框；没有分层时不给 */
   tiers?: TierGeometry
-  /** L11、L13：普通层次中有端口记号的内部节点（进边一侧后半留给记号）；没有时不给 */
-  marked?: ReadonlySet<string>
 }
 
+/**
+ * 节点尺寸（第二十六轮「密度」，ADR-0081）：照原型 1、12a、13、14 号的实际尺寸——模块块 76×32（名称 11.5 px、一行、放不下省略号、悬停给全名），
+ * 核心模块同尺寸（用描边区分，ADR-0027 的「大块常显」改为「常显」）；框外芯片 132×40（名称 + 「上层 · 入 81」两行），参与者 96×40。
+ */
 export const NODE_SIZE = {
-  module: { w: 208, h: 76 },
-  /** ADR-0027：普通层次的核心模块大块常显 */
-  core: { w: 248, h: 96 },
+  module: { w: 76, h: 32 },
+  /** ADR-0027：普通层次的核心模块常显（与普通模块同尺寸，描边区分） */
+  core: { w: 76, h: 32 },
   /** O8：普通层次的「+N 个其他模块」占位 */
-  more: { w: 208, h: 48 },
-  boundary: { w: 176, h: 48 },
-  actor: { w: 160, h: 52 },
+  more: { w: 62, h: 32 },
+  /** L58：框外芯片（原型：上层 180、下层 124、同层 110，取中） */
+  boundary: { w: 132, h: 40 },
+  actor: { w: 96, h: 40 },
 }
 
 /** O9：共用件架——架上的紧凑块、块间距、架左侧「共用件」字样的宽度、与上方内容的间距 */
-export const SHELF = { w: 140, h: 30, gap: 8, label: 60, top: 18 }
+export const SHELF = { w: 76, h: 24, gap: 6, label: 44, top: 12 }
 
 /** O13③：核心模块的跨层依赖按对合成一条（束）的 ID */
 export const chipBundleId = (from: string, to: string) => `chip:bundle:${from}->${to}`
@@ -86,14 +83,30 @@ export interface LayoutExpansion {
 export interface LayoutOptions {
   /** O7：分层总览的带内列数（bandColumnsFor 由画布宽度得出） */
   bandColumns?: number
+  /**
+   * 审核 S2（协调者裁定）：画布安全区的大致宽高（按 20 px 取整）。普通层次的内容明显小于它时，只放大行间、列间空隙到约八成（节点与字不变）；
+   * 不给时按自然间距。只影响空隙，不影响次序（L56）。
+   */
+  area?: { w: number; h: number }
 }
 
+/** 名字的估宽：中文按字号、其余按 0.58 倍字号（与画布 11.5 px 的节点名同一口径） */
+export const nameWidth = (text: string, size = 11.5) => [...text].reduce((n, c) => n + (/[\u3000-\u9fff\uff00-\uffef]/.test(c) ? size : size * 0.58), 0)
+
+/** 审核 I1（ADR-0081 密度修订）：块宽随名字，下限 76（原型），上限 132，超过上限才省略 */
+export const NAME_WIDTH = { min: 76, max: 132, pad: 20 }
+export const blockWidth = (name: string | undefined, min: number = NAME_WIDTH.min) =>
+  Math.round(Math.min(NAME_WIDTH.max, Math.max(min, name ? nameWidth(name) + NAME_WIDTH.pad : 0)))
+
 export function sizeOf(n: ViewNode): { w: number; h: number } {
-  if (n.role === 'boundary') return NODE_SIZE.boundary
-  if (n.role === 'actor') return NODE_SIZE.actor
+  // 框外芯片：名字一行 + 「上层 · 入 55 · 出 35」一行，宽在 120–180 之间随名字
+  if (n.role === 'boundary')
+    return { w: Math.round(Math.min(180, Math.max(NODE_SIZE.boundary.w, n.name ? nameWidth(n.name) + 22 : 0))), h: NODE_SIZE.boundary.h }
+  // 参与者：图标 + 名字 / 「参与者 · 入 11」
+  if (n.role === 'actor') return { w: Math.round(Math.min(160, Math.max(NODE_SIZE.actor.w, n.name ? nameWidth(n.name) + 40 : 0))), h: NODE_SIZE.actor.h }
   if (n.role === 'shared') return { w: SHELF.w, h: SHELF.h }
   if (n.role === 'more') return NODE_SIZE.more
-  return n.core ? NODE_SIZE.core : NODE_SIZE.module
+  return { w: blockWidth(n.name), h: NODE_SIZE.module.h }
 }
 
 export function contentBounds(pv: PositionedView, only?: ReadonlySet<string>): Box | null {

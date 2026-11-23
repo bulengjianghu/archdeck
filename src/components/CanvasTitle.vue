@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /**
- * 画布左上角的状态胶囊（TB-7–TB-9；第二十二轮 LY-5：面包屑移进画布页头）——⚠ 问题胶囊（单击打开「问题」资料标签，LY-4a）、源码胶囊（G22）、
+ * 画布左上角的状态胶囊（TB-7–TB-9；第二十二轮 LY-5：面包屑移进画布页头）——「⚠ N 待办」胶囊（N = 全项目待办数，与竖栏徽标、待办页页头同一个数；
+ * 单击切到侧栏待办页，侧栏关着就打开，LY-34，ADR-0092；原「问题」资料标签删除）、源码胶囊（G22）、
  * 非当前版本时的版本胶囊（× 回到当前版本，N11；有未保存改动时由项目视图的离开确认三选，X7a）。「我在哪」贴着画布放（C6）。
  */
 import { computed } from 'vue'
@@ -8,18 +9,20 @@ import { useRoute, useRouter } from 'vue-router'
 import { isCommitVersion, isIntentVersion, isSketchVersion } from '@/model'
 import { useDesk } from '@/state/inject'
 import SourceDeltaChip from './source/SourceDeltaChip.vue'
+import ContrastBar from './ContrastBar.vue'
 import { intentName } from './shared/labels'
+import { useTodo } from './tree/todoSource'
 
-const emit = defineEmits<{ issues: [] }>()
+const emit = defineEmits<{ todo: [] }>()
 const desk = useDesk()
 const route = useRoute()
 const router = useRouter()
 const v = desk.version
 
-const issueCount = computed(() => {
-  const c = desk.rework.value?.counts
-  return { errors: c?.error ?? 0, warnings: c?.warning ?? 0, total: (c?.error ?? 0) + (c?.warning ?? 0) }
-})
+const todo = useTodo(desk)
+/** LY-34：待办数（待确认 + 待修；提示不计入）；有待修的错误时胶囊标红 */
+const todoCount = computed(() => todo.project.value?.count ?? 0)
+const hasErrors = computed(() => (desk.rework.value?.counts.error ?? 0) > 0)
 /** G22、TB-8：只在当前版本下（提交 / 设计版本没有代码事实） */
 const source = computed(() => {
   const p = desk.files.payload.value
@@ -44,19 +47,22 @@ const toCurrent = () => void router.push({ name: 'project', params: { project: d
 <template>
   <div class="canvas-title">
     <button
-      v-if="issueCount.total"
-      class="canvas-chip issue-badge"
-      :class="{ bad: issueCount.errors }"
-      :title="`返工清单：${issueCount.errors} 个错误、${issueCount.warnings} 个提醒，单击在视图区打开「问题」`"
-      @click="emit('issues')"
+      v-if="todoCount"
+      class="canvas-chip issue-badge todo-pill"
+      :class="{ bad: hasErrors }"
+      data-todo-pill
+      :title="`${todoCount} 件要你处理（待确认 + 待修），单击在侧栏「待办」里看`"
+      @click="emit('todo')"
     >
-      ⚠ {{ issueCount.total }}
+      ⚠ {{ todoCount }} 待办
     </button>
     <SourceDeltaChip :delta="source.delta" :unavailable="source.unavailable" />
     <span v-if="versionChip" class="canvas-chip version-chip" :title="versionChip.title" data-testid="version-chip">
       {{ versionChip.label }}
       <button class="x" title="回到当前版本" aria-label="回到当前版本" @click="toCurrent">×</button>
     </span>
+    <!-- V24（ADR-0087）：对照态的页头计数与逐处导航；回放中当前步是主语，不给 -->
+    <ContrastBar v-if="desk.lens.value === 'contrast' && !desk.playing.value && !desk.edit.active.value && desk.workspace.state.value.fill !== 'view'" />
   </div>
 </template>
 

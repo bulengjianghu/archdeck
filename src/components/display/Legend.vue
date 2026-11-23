@@ -12,7 +12,7 @@
  */
 import { computed } from 'vue'
 import { useDesk } from '@/state/inject'
-import { createLegendPresence } from '@/state/desk/legend'
+import { createLegendPresence } from '@/state/desk/browse/legend'
 import { useDisplayPrefs } from './useDisplayPrefs'
 import RelationLegend from './RelationLegend.vue'
 import StructureLegend from './StructureLegend.vue'
@@ -20,14 +20,19 @@ import RuleLegend from './RuleLegend.vue'
 import MetricLegend from './MetricLegend.vue'
 import OverlayLegend from './OverlayLegend.vue'
 import TempLegend from './TempLegend.vue'
+import ContrastLegend from './ContrastLegend.vue'
 import './legend.css'
 
 const desk = useDesk()
 const run = computed(() => desk.playing.value)
 /** 结构视角（ADR-0031）：「线」一节换成结构视图的 */
-const structure = computed(() => desk.viewpoint.value === 'structure')
+const structure = computed(() => desk.lens.value === 'fact' && !desk.playing.value)
+/** V21（ADR-0087）：对照态另有「对照」一节 */
+const contrast = computed(() => desk.lens.value === 'contrast' && !desk.playing.value)
 const { open, toggleOpen, prefs } = useDisplayPrefs(desk.project)
 /** L47：图例的出现集合——按当前视角 + 层次的静息态画面算一次，各节只显隐行 */
+/** ADR-0086：框外芯片自己写字（「上层 · 入 81」），不占图例行；虚线框只剩目标态的模块 */
+const hasTarget = computed(() => (desk.view.value?.nodes ?? []).some(n => desk.index.value?.modules.get(n.moduleId)?.status === 'target'))
 const presence = createLegendPresence({
   state: desk.state,
   index: desk.index,
@@ -51,8 +56,9 @@ const presence = createLegendPresence({
         <span class="dim">节点</span>
         <span class="pair"><span class="box" />模块</span>
         <span v-if="presence.has('node:drill')" class="pair"><span class="box stack" />可下钻</span>
-        <span v-if="presence.has('node:outer')" class="pair"><span class="box dashed" />目标态 / 外部</span>
+        <span v-if="presence.has('node:outer') && hasTarget" class="pair"><span class="box dashed" />目标态</span>
       </div>
+      <ContrastLegend v-if="contrast" :presence="presence" />
       <template v-if="structure">
         <RuleLegend :presence="presence" />
         <MetricLegend :presence="presence" />

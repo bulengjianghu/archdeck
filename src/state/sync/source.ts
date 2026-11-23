@@ -84,16 +84,29 @@ export function createSourceSync(fetcher: SourceFetcher): SourceSyncPort {
     await Promise.all([fetchFacts(), fetchHistory()])
   }
 
-  function cached<T>(cache: Map<string, ShallowRef<Resource<T>>>, path: string, get: (p: string) => Promise<T | null>): ShallowRef<Resource<T>> {
+  /** 还在路上的导出清单请求数（SourceSyncPort.exportsPending） */
+  const exportsPending = shallowRef(0)
+
+  function cached<T>(
+    cache: Map<string, ShallowRef<Resource<T>>>,
+    path: string,
+    get: (p: string) => Promise<T | null>,
+    pending?: ShallowRef<number>,
+  ): ShallowRef<Resource<T>> {
     let r = cache.get(path)
     if (r) return r
     const res = shallowRef<Resource<T>>({ status: 'loading' })
     r = res
     cache.set(path, res)
-    get(path).then(
-      v => (res.value = v === null ? { status: 'missing' } : { status: 'ok', value: v }),
-      e => (res.value = { status: 'error', message: e instanceof Error ? e.message : String(e) }),
-    )
+    if (pending) pending.value++
+    get(path)
+      .then(
+        v => (res.value = v === null ? { status: 'missing' } : { status: 'ok', value: v }),
+        e => (res.value = { status: 'error', message: e instanceof Error ? e.message : String(e) }),
+      )
+      .finally(() => {
+        if (pending) pending.value--
+      })
     return res
   }
 
@@ -103,7 +116,8 @@ export function createSourceSync(fetcher: SourceFetcher): SourceSyncPort {
     history,
     refresh,
     file: (path: string) => cached(files, path, fetcher.file),
-    exports: (path: string) => cached(exports, path, fetcher.exports),
+    exports: (path: string) => cached(exports, path, fetcher.exports, exportsPending),
+    exportsPending,
     commit: (hash: string) => cached(commits, hash, fetcher.commit ?? (async () => null)),
   }
 }

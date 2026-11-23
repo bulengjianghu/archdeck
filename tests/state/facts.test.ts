@@ -6,7 +6,7 @@ import { nextTick } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { createDeskState, decodeSelection, encodeSelection, type SourceFetcher } from '../../src/state/useDeskState'
 import { createSourceSync } from '../../src/state/sync/source'
-import { layoutView } from '../../src/layout/layout'
+import { budgetLine, layoutView, restLines } from '../../src/layout/layout'
 import { canvasScene } from '../../src/layout/canvas'
 import type { Baseline, FactsPayload, FileDep, SourcePayload } from '../../src/model'
 import { scenarioFiles } from '../fixtures/sample'
@@ -72,21 +72,23 @@ describe('U9 门禁错误进问题提示', () => {
   })
 })
 
-describe('K9、Y4 本层投影只在结构视角、开关开启时', () => {
-  it('GV-6：开关缺省开启，有本层的环；关闭为 null；运行视角下为 null', async () => {
+describe('K9、Y4 本层投影只在对照、事实态（V17：三态取代事实叠加开关，ADR-0083）', () => {
+  it('GV-6：主张态（缺省）为 null；对照态有本层的环；回到主张为 null；回放中为 null', async () => {
     const { desk } = await setup()
-    expect(desk.toggles.showFacts).toBe(true)
-    expect([...desk.facts.level.value!.cycles.keys()].sort()).toEqual(['app', 'infra'])
-    desk.setToggles({ showFacts: false })
+    expect(desk.lens.value).toBe('claim')
     expect(desk.facts.level.value).toBeNull()
-    desk.setToggles({ showFacts: true })
+    desk.setLens('contrast')
+    expect([...desk.facts.level.value!.cycles.keys()].sort()).toEqual(['app', 'infra'])
+    desk.setLens('claim')
+    expect(desk.facts.level.value).toBeNull()
+    desk.setLens('contrast')
     desk.openScenario('sc.play')
     expect(desk.facts.level.value).toBeNull()
   })
 
   it('画布场景：本层环的节点带编号，违规的叠加线标红并可按模块对选中', async () => {
     const { desk } = await setup()
-    desk.setToggles({ showFacts: true })
+    desk.setLens('contrast')
     const level = desk.facts.level.value!
     const positioned = await layoutView(desk.view.value!)
     const base = {
@@ -113,31 +115,13 @@ describe('K9、Y4 本层投影只在结构视角、开关开启时', () => {
     // 开关关闭（facts 为 null）时没有叠加
     expect(canvasScene({ ...base, facts: null }).edges.some(e => e.data.temp === 'code')).toBe(false)
   })
-
-  it('L45：代码事实关闭时 hiddenFacts 给出本层被隐藏的异常标记数（画布角留痕）；开启、结构视角、运行视角为 null', async () => {
-    const { desk } = await setup()
-    const on = desk.facts.level.value!
-    const marks = on.overlays.length + on.violatedEdges.size + (on.unconfirmed?.size ?? 0)
-    expect(marks).toBeGreaterThan(0)
-    expect(desk.facts.hiddenFacts.value).toBeNull()
-    desk.setToggles({ showFacts: false })
-    expect(desk.facts.hiddenFacts.value).toBe(marks)
-    // 结构视角不受这个开关影响（K9：只适用于交互视角）
-    desk.setMode('structure')
-    expect(desk.facts.hiddenFacts.value).toBeNull()
-    desk.setMode('interaction')
-    // 运行视角下舞台不受显示开关影响（L9）
-    desk.openScenario('sc.play')
-    expect(desk.facts.hiddenFacts.value).toBeNull()
-  })
 })
 
 describe('Y5 选中节点所在的本层环', () => {
   it('选中带环编号的模块给出环的节点与本层依赖；不在环中、开关关闭、运行视角为 null', async () => {
     const { desk } = await setup('/?sel=m:app')
-    desk.setToggles({ showFacts: false })
     expect(desk.facts.selectedCycle.value).toBeNull()
-    desk.setToggles({ showFacts: true })
+    desk.setLens('contrast')
     const c = desk.facts.selectedCycle.value!
     expect(c.id).toBe(desk.facts.level.value!.cycles.get('app'))
     expect(c.nodes.map(n => n.id).sort()).toEqual(['app', 'infra'])
@@ -188,5 +172,51 @@ describe('S16、S17 步骤的代码证据（desk.evidence）', () => {
     const design = await setup('/?sc=sc.play', fetcher(), { design: 'd', revision: 'r1' })
     expect(design.desk.evidence.scenario.value).toBeNull()
     expect(design.desk.evidence.unevidenced.value.size).toBe(0)
+  })
+})
+
+describe('L43③、L63 线的预算提示与 L61 未画（ADR-0086，裁决 33；审核 86 G3）', () => {
+  const sceneOf = async (desk: Awaited<ReturnType<typeof setup>>['desk']) =>
+    canvasScene({
+      positioned: await layoutView(desk.view.value!),
+      index: desk.index.value,
+      selection: null,
+      hover: null,
+      stage: null,
+      scenarioView: null,
+      emphasis: null,
+      participants: new Map(),
+      mode: 'hide',
+      reveal: [],
+      diff: null,
+      fileHits: null,
+      branchPointId: null,
+    })
+
+  it('常显关系束 = 静息场景实际画出的线（带到带合成一束按一束算、参与者的线计入、框外芯片的线不画不计）', async () => {
+    const { desk } = await setup('/')
+    const v = desk.view.value!
+    const scene = await sceneOf(desk)
+    const actors = new Set(v.nodes.filter(n => n.role === 'actor').map(n => n.id))
+    const r = restLines(scene.edges, actors)
+    const lines = scene.edges.filter(e => e.type !== 'mark' && !e.data.mark)
+    expect(r.shown).toBe(lines.length)
+    expect(r.actors).toBe(lines.filter(e => actors.has(e.source) || actors.has(e.target)).length)
+    // 分层总览：带到带每个方向一束——同一对带之间的种类数不再分开计
+    const bandPairs = new Set(lines.filter(e => e.id.startsWith('pair:')).map(e => `${e.source}=>${e.target}`))
+    for (const p of bandPairs) expect(lines.filter(e => `${e.source}=>${e.target}` === p)).toHaveLength(1)
+    expect(lines.every(e => !e.source.startsWith('boundary:') && !e.target.startsWith('boundary:'))).toBe(true)
+    const b = budgetLine({ ...r, undrawn: desk.facts.undrawn.value?.total ?? 0, folded: desk.facts.budgetFolded.value ?? [] })
+    expect(b.text).toContain(`常显关系束 ${r.shown} / 15`)
+    desk.openScenario('sc.play')
+    expect(desk.facts.undrawn.value).toBeNull()
+    expect(desk.facts.budgetFolded.value).toBeNull()
+  })
+
+  it('主张态的未画 = 投影的 LevelView.undrawn（按子模块对合计）', async () => {
+    const { desk } = await setup('/')
+    const v = desk.view.value!
+    const u = desk.facts.undrawn.value!
+    expect(u.total).toBe((v.undrawn ?? []).reduce((n, p) => n + p.relationIds.length, 0))
   })
 })

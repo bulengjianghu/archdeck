@@ -17,6 +17,7 @@ describe('Q1 定位与模块说明', () => {
       layers: [{ layer: 'ui', mayDependOn: ['core'] }],
       deps: [{ module: 'ui.view', mayDependOn: ['ui.store'], reason: '视图只认状态' }],
       exposes: [],
+      orders: [],
     })
     expect(rulesFor(index, 'core.api', entryOf).exposes).toEqual([{ module: 'core.api', exposes: ['entry'], entry: 'src/core/api/index.ts' }])
   })
@@ -95,7 +96,7 @@ describe('Q4 拦截记录的统计', () => {
     const s = summarizeLedger(entries)
     expect(s.checks).toBe(2)
     expect(s.byVerdict).toEqual({ allowed: 1, denied: 1, unconstrained: 0 })
-    expect(s.deniedByRule).toEqual({ layer: 1, deps: 1, exposes: 0 })
+    expect(s.deniedByRule).toEqual({ layer: 1, deps: 1, exposes: 0, order: 0 })
     expect(s.cycleFlags).toBe(1)
     expect(s.rescans).toBe(2)
     expect(s.first!.violations).toBe(5)

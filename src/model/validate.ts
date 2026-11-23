@@ -20,6 +20,7 @@ import type {
   SourceLoc,
   Step,
   StratumEntity,
+  OrderRuleEntity,
 } from './types'
 import { LEGACY_VIAS, isCallLike, isCallbackVia, isUnclassified, parseVia, relationMode, type RelationVia } from './types'
 
@@ -63,6 +64,8 @@ export function validate(input: ArchModel): ValidateResult {
   const c: Checked = { rootId, err, warn, info, modules, actors, interfaces, dataStructures }
   checkModuleRefs(c)
   const strata = checkStrata(input, c)
+  const orders = checkOrders(input, c)
+  checkInvariantRules(c, strata, orders)
   checkPrinciples(input, c)
   checkImplementers(c)
   const relations = checkRelations(input, c)
@@ -82,6 +85,7 @@ export function validate(input: ArchModel): ValidateResult {
     reviewed: cleanReviewed(input.reviewed ?? [], id => modules.has(id) || id === rootId, warn),
     sketches: input.sketches ?? [],
     ...(strata.length ? { strata } : {}),
+    ...(orders.length ? { orders } : {}),
     ...(input.explainers ? { explainers: input.explainers } : {}),
     ...(input.sourceLimits ? { sourceLimits: input.sourceLimits } : {}),
     ...(input.rules ? { rules: cleanRules(input.rules, id => modules.has(id), input.rulesSrc, err, warn), rulesSrc: input.rulesSrc } : {}),
@@ -317,7 +321,9 @@ function checkStrata(input: ArchModel, { modules, rootId, err, info, warn }: Che
     }
     for (const k of kids) {
       const got = [...(claims.get(k.id) ?? [])]
-      if (got.length === 0) err('stratum.missing', `「${parent}」声明了分层，「${k.id}」不属于任何一层（全有或全无，ADR-0052）`, k.src)
+      // 议（第二十七轮）：草图版本里，当前版本后来才有的子模块（不是设计的草图画的）没归层只提醒——设计是在它出现之前画的（同历史设计版本里旧 ID 只提醒）
+      const late = list.some(l => l.draft) && !k.src.file?.startsWith('sketches/')
+      if (got.length === 0) (late ? warn : err)('stratum.missing', `「${parent}」声明了分层，「${k.id}」不属于任何一层（全有或全无，ADR-0052）`, k.src)
       else if (got.length > 1) err('stratum.multiple', `「${k.id}」同时属于 ${got.map(g => `「${g}」`).join('、')} 几层，只能属于一层`, k.src)
       const own = got[0]
       if (own !== undefined) {
@@ -325,7 +331,140 @@ function checkStrata(input: ArchModel, { modules, rootId, err, info, warn }: Che
         k.stratum = own
       }
     }
-    out.push(...list.sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity) || 0))
+    // ST-8（ADR-0090）：层要是一个模块。当前版本里多成员层是错误（门禁拦下），草图与设计版本里只提醒（Q4、Q16）。
+    // 议：声明照旧生效、不撤分层——Q16 要旧草图、换带命令与它的测试照常可用，而它们的基线（当前版本）就是多成员层；错误已足以拦住门禁
+    for (const l of list)
+      if (l.members.length > 1)
+        (list.some(x => x.draft) ? warn : err)('stratum.multi-member', `层「${l.name}」有 ${l.members.length} 个成员（${l.members.join('、')}）：层要是一个模块，多个成员请收成一个模块或改写成次序规则（ST-8，ADR-0090）`, l.src)
+    for (const l of list) if (l.members.length === 1) l.module = l.members[0]
+    // ST-9（审核 M1、X2 修订）：order 相同的层是并列的层，彼此不许依赖——任一方把对方写进 mayDependOn 都报错并去掉（不再单向放行）；
+    // 现存的并列层之间的依赖照 U2 判违规，确需保留的登记例外（U5）
+    for (const l of list)
+      if (l.mayDependOn)
+        l.mayDependOn = l.mayDependOn.filter(id => {
+          const o = list.find(x => x.id === id)
+          if (!o || o === l || o.order !== l.order) return true
+          err('stratum.parallel-depends', `层「${l.name}」与「${o.name}」并列（order 相同），并列的层彼此不许依赖（ST-9，ADR-0090）；确需的依赖登记例外（rules.allow，U5）`, l.src)
+          return false
+        })
+    out.push(...list.map((l, i) => [l, i] as const).sort(([a, i], [b, j]) => a.order - b.order || i - j).map(([l]) => l))
+  }
+  return out
+}
+
+/** ST-14（ADR-0090）：不变式的 rule 要引用得到——`order:<父模块>/<规则 ID>` 或 `layer:<层的全局键>`；引用不到报错并去掉 rule */
+function checkInvariantRules({ modules, rootId, err }: Checked, strata: readonly StratumEntity[], orders: readonly OrderRuleEntity[]) {
+  const orderKeys = new Set(orders.map(r => `${r.parent}/${r.id}`))
+  const layerKeys = new Set(strata.map(s => (s.parent === rootId ? s.id : `${s.parent}/${s.id}`)))
+  for (const m of modules.values())
+    for (const x of m.invariants ?? []) {
+      if (typeof x === 'string' || x.rule === undefined) continue
+      const ref = /^(order|layer):(.+)$/.exec(x.rule.trim())
+      const ok = !!ref && (ref[1] === 'order' ? orderKeys : layerKeys).has(ref[2])
+      if (ok) continue
+      err('invariant.rule-unknown', `「${m.id}」的不变式「${x.text}」引用的规则「${x.rule}」不存在（写 order:<父模块>/<规则 ID> 或 layer:<层的全局键>，ST-14）`, m.src)
+      delete x.rule
+    }
+}
+
+/**
+ * ST-11（ADR-0090）：次序规则的校验与归一——父模块存在（否则提醒 order.parent-missing）；id 在父模块内唯一（order.duplicate）；
+ * text 非空（order.text-missing）；恰好一种写法、链至少两组且组间不重、from 与 to 不相交（order.form）；引用的都是父模块的直接子模块（order.unknown）；
+ * 同一模块不能是两条底座规则的 from（提醒 order.base-duplicate）。坏规则整条丢弃。归一成禁止对 forbid（lower 不得依赖 upper），to: '*' 展开为其余兄弟。
+ */
+function checkOrders(input: ArchModel, { modules, rootId, err: errReport, warn, info }: Checked): OrderRuleEntity[] {
+  const kidsOf = new Map<string, string[]>()
+  for (const m of [...modules.values()].sort((a, b) => a.seq - b.seq)) kidsOf.set(m.parentId, [...(kidsOf.get(m.parentId) ?? []), m.id])
+  const out: OrderRuleEntity[] = []
+  const seen = new Map<string, Set<string>>()
+  const bases = new Map<string, OrderRuleEntity>()
+  for (const r of input.orders ?? []) {
+    const parent = r.parent
+    if (parent !== rootId && !modules.has(parent)) {
+      // 只有草图的版本本来就只画了一部分模块：带来的规则没有落处不提醒（同 ST-6）
+      if (r.inherited) continue
+      warn('order.parent-missing', `次序规则「${r.id}」的父模块「${parent}」不在描述里，这条规则没有落处`, r.src)
+      continue
+    }
+    const ids = seen.get(parent) ?? new Set<string>()
+    seen.set(parent, ids)
+    if (!r.id) {
+      errReport('order.form', `「${parent}」下有一条次序规则没有 id`, r.src)
+      continue
+    }
+    if (ids.has(r.id)) {
+      errReport('order.duplicate', `「${parent}」下的次序规则 ID「${r.id}」重复`, r.src)
+      continue
+    }
+    ids.add(r.id)
+    if (!r.text.trim()) {
+      errReport('order.text-missing', `次序规则「${r.id}」没有写一句人话 text`, r.src)
+      continue
+    }
+    const kids = kidsOf.get(parent) ?? []
+    const kidSet = new Set(kids)
+    // ST-6 同理：从当前版本带来的规则在本版本里对不上（设计改了这一层）就不用，只给 info
+    const err: Report = r.inherited
+      ? (_code, _message, src) => info('order.not-inherited', `「${parent}」在这个版本里的子模块与当前版本的次序规则「${r.id}」对不上（设计改了这一层），本版本不用这条规则`, src)
+      : errReport
+    const hasForbid = r.from !== undefined || r.to !== undefined
+    const hasChain = r.chain !== undefined
+    const bad = (msg: string) => err('order.form', `次序规则「${r.id}」${msg}（ST-11）`, r.src)
+    if (hasForbid === hasChain) {
+      bad(hasChain ? '同时写了 from / to 与 chain，只能写一种' : '既没写 from / to 也没写 chain')
+      continue
+    }
+    const unknown = (list: readonly string[]) => list.filter(id => !kidSet.has(id))
+    let forbid: OrderRuleEntity['forbid']
+    let base: string | undefined
+    if (hasChain) {
+      const chain = Array.isArray(r.chain) ? r.chain : []
+      if (chain.length < 2 || chain.some(g => !Array.isArray(g) || g.length === 0)) {
+        bad('的 chain 至少要两组、每组至少一个模块')
+        continue
+      }
+      const flat = chain.flat()
+      if (new Set(flat).size !== flat.length) {
+        bad('的 chain 里同一模块出现在多组')
+        continue
+      }
+      const miss = unknown(flat)
+      if (miss.length) {
+        err('order.unknown', `次序规则「${r.id}」引用的「${miss.join('、')}」不是「${parent}」的直接子模块`, r.src)
+        continue
+      }
+      forbid = chain.slice(1).map((lower, i) => ({ lower: [...lower], upper: chain.slice(0, i + 1).flat() }))
+    } else {
+      const from = r.from ?? []
+      // 审核 S14：from 不是列表、to 既不是列表也不是 '*'（如写成一个字符串）都是写法错，不逐字符展开
+      if (!Array.isArray(from) || (r.to !== undefined && r.to !== '*' && !Array.isArray(r.to))) {
+        bad('的 from 要写成列表，to 写成列表或 \'*\'')
+        continue
+      }
+      if (from.length === 0 || r.to === undefined || (r.to !== '*' && r.to.length === 0)) {
+        bad('的禁止写法要同时写 from 与 to')
+        continue
+      }
+      const to = r.to === '*' ? kids.filter(k => !from.includes(k)) : r.to
+      const miss = unknown(r.to === '*' ? from : [...from, ...to])
+      if (miss.length) {
+        err('order.unknown', `次序规则「${r.id}」引用的「${miss.join('、')}」不是「${parent}」的直接子模块`, r.src)
+        continue
+      }
+      if (from.some(id => to.includes(id))) {
+        bad('的 from 与 to 相交')
+        continue
+      }
+      forbid = [{ lower: [...from], upper: to }]
+      if (r.to === '*' && from.length === 1) base = from[0]
+    }
+    const entity: OrderRuleEntity = { ...r, forbid, ...(base ? { base } : {}) }
+    if (base) {
+      const prev = bases.get(base)
+      if (prev) warn('order.base-duplicate', `「${base}」已由「${prev.parent}/${prev.id}」声明为底座，这条重复（ST-12）`, r.src)
+      else bases.set(base, entity)
+    }
+    out.push(entity)
   }
   return out
 }

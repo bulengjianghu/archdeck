@@ -1,0 +1,118 @@
+# 草图里「改」（第二十一轮波 2，ADR-0063 决策 1、6、10）：编辑操作的外部表示、改动项与编号、恢复到基线与按轮快照、影响面估算（模型层）；
+# AI 回合与三种撤回的纯转移（编辑会话规则）、AI 回合的写入口与编号表的维护（编辑操作）（视图状态层）；侧栏「改动」页（呈现层）。
+# 规则编号（DA-6、DA-8–DA-10、CI-1–CI-7、DL-1–DL-3、DL-6、DL-7、DL-19–DL-31）见 docs/01-requirements.md §4.13–§4.14、docs/02-domain.md §2.28。
+
+modules:
+  # ── 模型层：放在意图下——它读的是草图集合、血缘与基线的挂载点范围，产出的是编辑操作 ──
+  - id: model.intent.changes
+    name: 改动项与恢复操作
+    summary: 把相对基线的变更聚成带号的改动项，算出撤回它的操作
+    parent: model.intent
+    kind: component
+    responsibility: |
+      对话起草的模型层（CI-1–CI-7，DL-1–DL-3、DL-6、DL-7）：
+      编辑操作的外部表示（ops.ts，DL-21）——设计级编辑操作的 JSON 形状校验（含分层操作族与 move，X25、X27），一条不合法整串拒绝；agent 的改动块不许出位置类与恢复类操作，页面应用时逐条隔离（splitEditBlock：不合法的单条记原因、其余收下，DL-54），AI 的 updateModule 带了草图不收的字段时丢掉这些字段（可改字段表取类型契约的 SKETCH_PATCH_KEYS，DL-21a）；
+      改动项（items.ts，DL-23）——相对基线的对比（compareDesign）按血缘聚成一处一项，带稳定键、图上要标的模块与关系、删除了的基线实体，映射回基线模块（baselineOrigins）；
+      编号表（numbering.ts，DL-3、DL-24）——按产生顺序给号、撤回留空不复用、记第几轮与谁；
+      影响面估算（impact.ts，DL-7、DL-27）——映射回基线后取传入闭包（有代码事实用 K15 的 impactOf，否则用描述的关系图）与涉及的场景，全是新框标「新」；
+      恢复到基线（revert.ts，DL-2、DL-25）——六类改动、修改、关系、接口各自的逆向操作序列，试算后列出因此消失或变了的别的项（级联）；
+      按轮快照（rounds.ts，DL-1、DL-26）——一轮碰过的模块与关系、之后又被改过的、按快照恢复的操作；
+      草图上下文（context.ts，DL-14、DL-60）——给 agent 的当前张、其他草图（带会话里的全文与没保存标记 unsaved）、基线同一层、带号的改动清单与父模块原则。
+      任务单（tasks.ts，DL-36、DL-37）：改动项（相对基线）的号取编号表，状态由草图对当前版本的核验推出——未认可的偏差按实体 ID、关系两端或后代归到改动项，归到即「待做」、否则 ✓，核验比不到的为「不核验」；归不到的偏差单列「对不上号」；任务单头按设计状态（有效 / 认可已撤回 / 预览 / 作废 / 已归档）；Markdown 出口写明「把代码改到草图那样、不手工勾」。
+    abstraction: 按问题分文件：外部表示、聚合、编号、估算、恢复、快照、上下文各成一件；全部纯函数，输入草图集合与基线、输出数据或编辑操作，换一个前端（命令行、任务单）照样成立。
+    invariants:
+      - 撤回一律表示成编辑操作族里的操作，与手势进同一条撤销记录
+      - 号只认改动项的稳定键，撤回过的号不再分配
+    codeRefs: [src/model/changes/**]
+
+  # ── 呈现层：侧栏的「改动」页 ──
+  - id: present.nav-tree.changes
+    name: 改动页
+    summary: 列出带号的改动项，可定位、可撤回
+    parent: present.nav-tree
+    kind: component
+    responsibility: 侧栏的「改动」页（CI-4，DL-5，LY-4）：只在设计的草图画布下出现，与「问题」资料标签同形——顶部六类计数、筛选（全部 / 本轮 / 某张草图）、撤回本轮；每行 #n · 类别 · 一句话 · 第几轮 · 谁 · 撤回；单击行画布居中、单击画布徽标清单滚到并闪一下、悬停两边一起高亮（删除项在原位置显示虚框）。只读编辑分组的改动项、只发意图。设计已认可时切任务模式（DL-38）：每行多一列状态（✓ / 待做 / 不核验，悬停给怎样算做到），撤回变灰，顶部任务单头与「复制给 agent」（Markdown）「导出 JSON」，对不上号的偏差列在最后；认可已撤回时顶部标出。
+    codeRefs: [src/components/tree/ChangesTab.vue]
+
+relations:
+  - id: rel.commands-review
+    from: state.desk.edit.commands
+    to: model.review
+    type: queries
+    description: '认可 AI 的一轮前，编辑操作向确认要认可记录与审批口径（原 AI 回合与撤回的认可部分）；认可与任务单向人确认层取 reviewHashes 算当前版本各模块的描述指纹，与认可时记下的估算比出「实际改了」（DL-49）'
+    purpose: '算归档预览的估与实际'
+  # ── 模型层：改动项读核验与血缘、用编辑操作族表示撤回 ──
+  - id: rel.ch.items-check
+    from: model.intent.changes
+    to: model.intent.check
+    type: queries
+    description: '改动项向草图核验取相对基线的对比（compareDesign），并用血缘的前缀映射把改动映射回基线模块（baselineOrigins）'
+    purpose: '按血缘聚合改动项、映射回基线'
+  - id: rel.ch.locate
+    from: model.intent.changes
+    to: model.intent.edit.locate
+    type: queries
+    description: '改动项按模块寻址（locateAll、shortName）：一轮碰过的模块、恢复改 ID 时取原短名'
+    purpose: '找草图里的模块与短名'
+  - id: rel.ch.design-edit
+    from: model.intent.changes
+    to: model.intent.edit.design
+    type: queries
+    description: '恢复到基线试算逆向操作（applyDesignEdit），得出恢复后的草图集合再重算改动项，列出级联'
+    purpose: '试算撤回一项的结果'
+  - id: rel.ch.restore-place
+    from: model.intent.edit.design
+    to: model.intent.edit.modules
+    type: commands
+    description: '设计级编辑的 restore / restoreEntities 用模块操作的 placeModule 把基线模块或快照里的模块按作者的写法放回它的父下'
+    purpose: '把恢复回来的模块放回原处'
+  # ── 视图状态层：AI 回合与撤回 ──
+  - id: rel.ch.session-model
+    from: state.desk.edit.commands
+    to: model.intent.changes
+    type: queries
+    description: 'AI 回合与撤回向改动项的模型取：聚合与编号（aggregateChanges、reconcileChanges、numbered）、校验改动块（validateEditBlock）、逆向操作与级联（revertOps、revertPlan）、一轮碰过的与按快照恢复的操作、影响面估算、给 agent 的草图上下文'
+    purpose: '取改动项、编号、撤回操作与影响面'
+  - id: rel.commands-locate
+    from: state.desk.edit.commands
+    to: model.intent.edit.locate
+    type: queries
+    description: 'AI 的一轮应用后，编辑操作向编辑意图的定位要改动落在哪张草图、哪个模块，用来切张与选中；安放新框前按模块寻址（locateAll）这一轮新出现、还没有位置的框与它们所在草图里原有的框'
+    purpose: '找要安放的新框与原有的框'
+  - id: rel.commands-layout
+    from: state.desk.edit.commands
+    to: model.intent.edit.layout
+    type: queries
+    description: 'AI 新加的框没有位置时，编辑操作向编辑意图的布局要网格空位：根草图的原有框没有 layout 时取网格的初始位置（gridLayout），作安放新框时的已占位置'
+    purpose: '取根草图的初始位置'
+  - id: rel.session-changes
+    from: state.transition.session
+    to: model.intent.changes
+    type: queries
+    description: '撤回更早的一轮或某一项时，编辑会话规则向改动项要恢复操作（restoreRoundOps、revertPlan）和之后又被改过的东西（touchedBetween、laterTouched）'
+    purpose: '取撤回一轮或一项的恢复操作'
+  - id: rel.ch.edit-seed
+    from: state.desk.edit
+    to: state.layout.runner
+    type: queries
+    description: '编辑中的草图按挂载点向布局入口要模型画布那一层的布局（layoutView），作新建草图的起点（DL-30）'
+    purpose: '借模型画布的位置作草图起点'
+  # ── 呈现层 ──
+  - id: rel.ch.tab-labels
+    from: present.nav-tree.changes
+    to: present.sketch.contracts
+    type: queries
+    description: '改动页用草图画布的变更标签与六类计数（CHANGE_BADGES、sixCounts）标类别、算顶部计数，与画布角标同一套字'
+    purpose: '与画布同一套类别标签'
+  - id: rel.ch.canvas-props
+    from: present.sketch.canvas
+    to: present.shared
+    type: queries
+    description: '草图画布的右键「编辑字段…」经共用件 openProps 请项目视图按需展开选中面板（DL-20）'
+    purpose: '按需展开选中面板'
+  - id: rel.ch.edge-path
+    from: present.sketch.elements
+    to: present.canvas.edges
+    type: queries
+    description: '草图的边用边组件的 roundedPolyline 把正交折线画成带圆角的路径，与模型画布同一种线（DL-29）'
+    purpose: '与模型画布同一种折线'

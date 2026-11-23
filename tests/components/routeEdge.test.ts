@@ -46,16 +46,19 @@ describe('RouteEdge', () => {
     expect(render({ factState: 'unconfirmed', label: '未证实', warn: true }).style).not.toContain('dasharray')
     const code = render({ temp: 'code', factState: 'undescribed' }).style
     expect(code).toContain('stroke-dasharray: 6 4')
-    expect(code).toContain('var(--edge-code)')
+    // V22（ADR-0087）：依赖线一律中性深灰——线色只表交互种类，违规不改线色
+    expect(code).toContain('var(--edge-neutral, #4d5767)')
+    expect(render({ temp: 'code', violated: true }).style).toContain('var(--edge-neutral, #4d5767)')
   })
 
   it('L18：依赖类的线用依赖的端点记号——叠加线与缺段开口箭头，组装叠加依赖方一端实心菱形', () => {
     const code = render({ temp: 'code' }).w
     expect(code.findAll('marker.uml-marker')).toHaveLength(1)
     expect(code.find('marker.uml-marker path').attributes('fill')).toBe('none')
-    const gap = render({ temp: 'carrier-gap' })
-    expect(gap.style).toContain('stroke-dasharray: 6 4')
-    expect(gap.style).toContain('var(--warning)')
+    // V23：承载链中性深灰虚线（不借用种类色，裁决 35）
+    const chain = render({ temp: 'chain' })
+    expect(chain.style).toContain('stroke-dasharray: 6 4')
+    expect(chain.style).toContain('var(--edge-neutral, #4d5767)')
     const asm = render({ temp: 'assembly' })
     expect(asm.style).toContain('stroke-dasharray: 6 4')
     expect(asm.style).toContain('var(--assembly)')
@@ -77,10 +80,49 @@ describe('RouteEdge', () => {
     expect(p).toContain('opacity: 0.6')
   })
 
-  it('J5：时间耦合是线型的唯一例外——波浪线，不是虚线', () => {
-    const c = render({ temp: 'couple', label: '×3', pill: true })
-    expect(c.style).not.toContain('dasharray')
-    expect(c.w.find('path.vue-flow__edge-path').attributes('d')!.split(' L').length).toBeGreaterThan(4)
+  it('V21（ADR-0087）：对照态——对得上的安静画（不透明度 0.45）；全部无承载的空心线（外缘加宽、芯为背景色）；全部不判定的灰显；线色仍是种类色', () => {
+    const quiet = render({ lens: { look: 'quiet' } }).style
+    expect(quiet).toContain('opacity: 0.45')
+    expect(quiet).toContain('var(--rel-calls)')
+    const hollow = render({ lens: { look: 'hollow' }, label: '无承载', pill: true, tones: [{ text: '无承载', tone: 'none' }] })
+    expect(hollow.style).toContain('stroke-width: 5')
+    expect(hollow.w.find('.edge-hollow').exists()).toBe(true)
+    expect(render({ lens: { look: 'unjudged' } }).style).toContain('opacity: 0.22')
+  })
+
+  it('V21、V23：缺段是带文字的断口——线在标签处遮断（mask）、两端短竖线，标签写「缺段」；不画点线、不换线型', () => {
+    const g = render({ lens: { look: 'gap' }, label: '缺段', pill: true, tones: [{ text: '缺段', tone: 'gap' }] })
+    expect(g.style).toContain('mask: url(#arrow-e1-gap)')
+    expect(g.style).not.toContain('dasharray')
+    expect(g.w.find('mask#arrow-e1-gap').exists()).toBe(true)
+    expect(g.w.find('.edge-gap-tick').exists()).toBe(true)
+    expect(g.w.find('.pill-text').text()).toBe('缺段')
+    const c = render({ temp: 'chain', chain: { no: 2, state: 'missing' }, label: '② 订阅 · 缺段', pill: true, tones: [{ text: '② 订阅 · 缺段', tone: 'gap' }] })
+    expect(c.w.find('.edge-gap-tick').exists()).toBe(true)
+    expect(
+      render({ temp: 'chain', chain: { no: 1, state: 'complete' }, label: '① 发布 · 齐全', pill: true })
+        .w.find('.edge-gap-tick')
+        .exists(),
+    ).toBe(false)
+  })
+
+  it('V21、Q8：违规是线外红色光晕加徽标，线芯保留种类色；已登记的不加光晕、徽标浅一档；选中的一处加灰色光晕', () => {
+    const v = render({ lens: { look: 'diff', violation: 'new' }, label: '违规 3', pill: true, tones: [{ text: '违规 3', tone: 'violation' }] })
+    expect(v.w.find('.edge-violation-halo').exists()).toBe(true)
+    expect(v.style).toContain('var(--rel-calls)')
+    const k = render({
+      lens: { look: 'quiet', violation: 'known' },
+      label: '违规 3（已登记）',
+      pill: true,
+      tones: [{ text: '违规 3（已登记）', tone: 'known' }],
+    })
+    expect(k.w.find('.edge-violation-halo').exists()).toBe(false)
+    expect(k.w.find('.vue-flow__edge-textbg.tone-known').exists()).toBe(true)
+    expect(
+      render({ lens: { look: 'quiet' }, selected: true })
+        .w.find('.edge-place-halo')
+        .exists(),
+    ).toBe(true)
   })
 
   it('L26：标签位画成 pill，含异常时为警示色', () => {
@@ -127,7 +169,7 @@ describe('RouteEdge', () => {
     expect(h.style).toBe(render({}).style)
   })
 
-  it('L25（第十一轮）：悬停的边下垫背景色衬边（沿回缩后的走线、比线宽 4px）、线加粗一档且不透明；配对边只垫衬边、不加粗', () => {
+  it('L25（第十一轮；第二十六轮审核 G13 改黄色）：悬停的边下垫悬停黄光晕（沿回缩后的走线、比线宽 9px，原型 6 号②）、线加粗一档且不透明；配对边只垫背景色衬边（比线宽 4px）、不加粗', () => {
     expect(render({}).w.find('.edge-hover-casing').exists()).toBe(false)
     const width = (d: Partial<RouteEdgeData>) => Number(render(d).style.match(/stroke-width: ([\d.]+)/)![1])
     const h = render({ hovered: true, selected: true, type: 'queries' } as Partial<RouteEdgeData>)
@@ -136,7 +178,7 @@ describe('RouteEdge', () => {
     expect(casing.classes()).not.toContain('pair')
     expect(h.w.find('.edge-selected-glow').exists()).toBe(true)
     expect(width({ hovered: true })).toBe(width({}) + 1)
-    expect(Number(casing.attributes('stroke-width'))).toBe(width({ hovered: true }) + 4)
+    expect(Number(casing.attributes('stroke-width'))).toBe(width({ hovered: true }) + 9)
     // 衬边走回缩后的线，不伸进节点（与主线同一条 path）
     expect(casing.attributes('d')).toBe(h.w.find('path.vue-flow__edge-path').attributes('d'))
     expect(h.style).toContain('opacity: 1')
@@ -153,10 +195,9 @@ describe('RouteEdge', () => {
     expect(render({ selected: true }).w.find('.edge-selected-glow').exists()).toBe(true)
   })
 
-  it('违规红晕优先于设计变更底色；×N 标签画成 pill', () => {
+  it('设计变更底色；×N 标签画成 pill（违规不再改线色或加红描边，ADR-0087）', () => {
     const v = render({ violated: true, change: 'added' }).w
-    expect(v.find('.edge-violated').exists()).toBe(true)
-    expect(v.find('.edge-diff').exists()).toBe(false)
+    expect(v.find('.edge-diff').exists()).toBe(true)
     expect(render({ label: '×3', pill: true }).w.find('.edge-label-pill').exists()).toBe(true)
   })
 })

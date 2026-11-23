@@ -5,8 +5,9 @@
  * 交叉 = 两条不同的线的线段在端点以外相交（正交走线：一横一竖相交）。
  */
 import { it } from 'vitest'
-import { PROJECTS, levelIds, loadProject, restLines } from './scenes'
+import { levelIds, restLines } from './scenes'
 import type { CheckLine } from './checker'
+import { PROJECTS, frozenProject as loadProject } from './frozen'
 
 type Pt = { x: number; y: number }
 

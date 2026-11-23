@@ -68,9 +68,8 @@ const STATUS: Record<string, string> = { new: '新增', known: '已知', open: '
 const fmtI = (i: number | null | undefined) => (i == null ? '—' : i.toFixed(2))
 const metric = (m: string) => desk.facts.metrics.value?.get(m)
 
-/** K17：单击覆盖它的关系 → 切到交互视角并选中 */
+/** K17：单击选中这条关系——关系在三态都有效（V12），不切态（ADR-0087） */
 function showInteraction(id: string) {
-  desk.setMode('interaction')
   desk.select({ kind: 'relation', id })
 }
 const relText = (id: string) => {

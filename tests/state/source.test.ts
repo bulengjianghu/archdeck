@@ -145,3 +145,27 @@ describe('协调者的源码派生', () => {
     expect(n).toBe(2)
   })
 })
+
+describe('exportsPending：还在路上的导出清单请求数（代码事实到齐的信号，画布 data-facts）', () => {
+  it('每个新路径取一次加一、到了减一；同一路径不重复计；取失败同样减回', async () => {
+    const resolvers: ((v: null) => void)[] = []
+    const rejecters: ((e: Error) => void)[] = []
+    const sync = createSourceSync({
+      tree: async () => ({ status: 'local', root: '/r', files: [], packages: {} }),
+      file: async () => null,
+      exports: p => new Promise((res, rej) => (p === 'bad' ? rejecters.push(rej) : resolvers.push(res))),
+    })
+    expect(sync.exportsPending.value).toBe(0)
+    sync.exports('a')
+    sync.exports('a')
+    sync.exports('b')
+    sync.exports('bad')
+    expect(sync.exportsPending.value).toBe(3)
+    resolvers.forEach(r => r(null))
+    await new Promise(r => setTimeout(r, 0))
+    expect(sync.exportsPending.value).toBe(1)
+    rejecters.forEach(r => r(new Error('x')))
+    await new Promise(r => setTimeout(r, 0))
+    expect(sync.exportsPending.value).toBe(0)
+  })
+})

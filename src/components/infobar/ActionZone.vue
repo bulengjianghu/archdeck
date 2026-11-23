@@ -3,12 +3,13 @@
  * 信息条的动作区（F-61，E-1–E-3、SK-6、SK-9、DV-10，ADR-0024、ADR-0025）：
  * - 提交版本 / 设计轮次：说明（根层的设计说明与变更清单）；
  * - 设计的草图（DL-38，TK-1）：保存（⌘S）· 放弃（本次未保存的改动）· 撤销 / 重做 · 校验（全设计的格式错误与语义提示）· 认可 ▾（先开认可前总览；
- *   下拉保留「交给 AI 展开一轮」＝原「保存并交给 AI」，可选预览）；已认可时只剩「回到起草」（二次确认，指纹作废、任务单标「认可已撤回」）；已实现 / 已放弃只看；
+ *   下拉保留「复制展开指令」＝原「交给 AI 展开一轮」「保存并交给 AI」，只复制指令、不跑 AI，复制后在按钮下弹出可见提示，LY-25）；已认可时只剩「回到起草」（二次确认，指纹作废、任务单标「认可已撤回」）；已实现 / 已放弃只看；
  * - 持久草图：保存（⌘S）、撤销 / 重做、保存并交给 AI（没有未保存改动时为「交给 AI」；全设计有格式错误或语义提示时禁用，F-52）、
  *   说明（全设计变更清单按血缘分组的弹层，F-53；持久草图另有一节「交给 AI 时的改动摘要」——与去掉这张草图贡献后的当前版本比，不进计数，X17）、退出（脏时三选保存 / 放弃 / 取消，退出回到进入草图之前的版本，#20b、leave.ts）；
  * - 文件已在外部改动：整个区换成横幅「重新加载并重放 / 放弃本次改动」，重放有失败时列出失败的操作。
  * ⌘S 与撤销 / 重做的快捷键由草图画布处理；输入框里的 ⌘S 在这里接：先失焦提交，再保存。
  * 窄屏（< 1100px）按钮只剩图标，名称在 aria-label 与 title 里。
+ * DL-101（第二十六轮，ADR-0088）：AI 回合中保存、撤销 / 重做、放弃、认可、复制展开指令、退出、「重新加载并重放 / 放弃本次改动」都置灰，悬停写原因；停止在对话里。
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
@@ -34,6 +35,8 @@ const editing = computed(() => props.mode === 'sketch' && e.active.value)
 const isDesign = computed(() => e.target?.kind === 'design')
 const status = computed(() => e.approval.status.value)
 const locked = computed(() => !!e.statusLock.value)
+/** DL-101：AI 回合中的只读原因（编辑按钮置灰、悬停写它） */
+const aiLock = computed(() => (e.aiBusy.value ? e.lockReason.value : null))
 const accepting = ref(false)
 const archiving = ref(false)
 const menuOpen = ref(false)
@@ -45,9 +48,16 @@ const checkLines = computed(() => [
   ...e.designErrors.value.map(x => `错误 · 「${x.mount}」${x.message}`),
   ...e.designWarnings.value.map(x => `提示 · 「${x.mount}」${x.message}`),
 ])
+/** LY-21：被拦时不 flash 在行尾——原因贴着按钮弹出，并展开「改动」标签里的检查单（与检查单同一个说法，DL-94） */
+const acceptWhy = ref('')
 function openAccept() {
   const why = e.approval.acceptBlocked.value
-  if (why) return flash(why)
+  if (why) {
+    acceptWhy.value = why
+    e.revealChecklist()
+    return
+  }
+  acceptWhy.value = ''
   accepting.value = true
 }
 async function withdraw() {
@@ -116,7 +126,7 @@ async function handToAi() {
     if (!r.ok) return flash(r.reason)
     await navigator.clipboard.writeText(r.prompt)
     copied.value = true
-    setTimeout(() => (copied.value = false), 1500)
+    setTimeout(() => (copied.value = false), 2500)
   } catch {
     copied.value = false
     flash('复制到剪贴板失败')
@@ -127,6 +137,8 @@ async function handToAi() {
 
 /** X7a、#20b：脏时三选（保存 / 放弃 / 取消，与切换版本同一个对话框）；退出回到进入草图之前的版本 */
 async function exit() {
+  const why = e.leaveRefusal()
+  if (why) return flash(why)
   if (!(await confirmLeave(e, 'exit', flash))) return
   e.exit(true)
   leaveSketch(router, desk.project!)
@@ -134,14 +146,18 @@ async function exit() {
 
 async function replay() {
   const r = await e.replayOnReload()
+  if (r.reason) return flash(r.reason)
   failed.value = r.failed.map(op => JSON.stringify(op))
   flash(r.failed.length ? `${r.failed.length} 个操作重放失败` : '已重放到新文件上')
 }
 
 async function discard() {
+  const why = e.dropRefusal()
+  if (why) return flash(why)
   if (e.dirty.value && !(await ask({ title: '放弃本次未保存的改动？', lines: ['草图回到上次保存（或读取）时的内容'], ok: '放弃改动', danger: true }))) return
   failed.value = []
-  await e.discard()
+  const r = await e.discard()
+  if (!r.ok) flash(r.reason)
 }
 
 /** 输入框里的 ⌘S（画布不接输入框里的按键）：先让正在输入的字段失焦提交，再保存 */
@@ -158,11 +174,13 @@ function onDocDown(ev: MouseEvent) {
   if (notesOpen.value && notesRoot.value && !notesRoot.value.contains(ev.target as Node)) notesOpen.value = false
   if (menuOpen.value && menuRoot.value && !menuRoot.value.contains(ev.target as Node)) menuOpen.value = false
   if (checkOpen.value && checkRoot.value && !checkRoot.value.contains(ev.target as Node)) checkOpen.value = false
+  if (acceptWhy.value && menuRoot.value && !menuRoot.value.contains(ev.target as Node)) acceptWhy.value = ''
 }
 function onEsc(ev: KeyboardEvent) {
-  if (!(notesOpen.value || menuOpen.value || checkOpen.value) || ev.key !== 'Escape') return
+  if (!(notesOpen.value || menuOpen.value || checkOpen.value || acceptWhy.value) || ev.key !== 'Escape') return
   ev.stopImmediatePropagation()
   notesOpen.value = menuOpen.value = checkOpen.value = false
+  acceptWhy.value = ''
 }
 onMounted(() => {
   window.addEventListener('keydown', onKey)
@@ -180,8 +198,10 @@ onBeforeUnmount(() => {
   <div class="actions" aria-label="动作">
     <div v-if="editing && e.stale.value" class="stale" role="alert">
       <span>文件已变：</span>
-      <button @click="replay">重新加载并重放</button>
-      <button @click="discard">放弃本次改动</button>
+      <button :disabled="!!e.dropRefusal()" :title="e.dropRefusal() ?? '重新读入文件，把本次的每一步按序重放上去'" @click="replay">重新加载并重放</button>
+      <button :disabled="!!e.dropRefusal()" :title="e.dropRefusal() ?? '放弃本次改动，以新文件重新开始'" data-testid="stale-discard" @click="discard">
+        放弃本次改动
+      </button>
     </div>
     <template v-else>
       <template v-if="editing && isDesign && locked">
@@ -202,20 +222,26 @@ onBeforeUnmount(() => {
           class="save"
           :class="{ primary: e.dirty.value }"
           aria-label="保存"
-          title="保存整个设计（⌘S）"
-          :disabled="e.saving.value || !e.dirty.value"
+          :title="aiLock ?? '保存整个设计（⌘S）'"
+          :disabled="!!aiLock || e.saving.value || !e.dirty.value"
           @click="save"
         >
           <span class="ico">⤓</span><span class="txt">保存 <kbd>⌘S</kbd></span>
         </button>
-        <button class="icon" aria-label="撤销" title="撤销（⌘Z）" :disabled="!e.canUndo.value" @click="e.undo()">
+        <button class="icon" aria-label="撤销" :title="aiLock ?? '撤销（⌘Z）'" :disabled="!!aiLock || !e.canUndo.value" @click="e.undo()">
           <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 3 2.5 6.5 6 10M3 6.5h6.5a3.5 3.5 0 0 1 0 7H7" /></svg>
         </button>
-        <button class="icon" aria-label="重做" title="重做（⇧⌘Z）" :disabled="!e.canRedo.value" @click="e.redo()">
+        <button class="icon" aria-label="重做" :title="aiLock ?? '重做（⇧⌘Z）'" :disabled="!!aiLock || !e.canRedo.value" @click="e.redo()">
           <svg class="mirror" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 3 2.5 6.5 6 10M3 6.5h6.5a3.5 3.5 0 0 1 0 7H7" /></svg>
         </button>
         <template v-if="isDesign">
-          <button aria-label="放弃改动" title="放弃本次未保存的改动，回到上次保存时的草图" :disabled="!e.dirty.value || e.saving.value" @click="discard">
+          <button
+            aria-label="放弃改动"
+            data-testid="discard-button"
+            :title="aiLock ?? '放弃本次未保存的改动，回到上次保存时的草图'"
+            :disabled="!!aiLock || !e.dirty.value || e.saving.value"
+            @click="discard"
+          >
             <span class="ico">⟲</span><span class="txt">放弃</span>
           </button>
           <span ref="checkRoot" class="notes-wrap">
@@ -232,25 +258,39 @@ onBeforeUnmount(() => {
           <span ref="menuRoot" class="split">
             <button
               class="accept"
+              :class="{ ready: !e.approval.acceptBlocked.value, blocked: !!e.approval.acceptBlocked.value }"
+              data-testid="accept-button"
+              :aria-disabled="!!e.approval.acceptBlocked.value"
               aria-label="认可"
               :title="e.approval.acceptBlocked.value ?? '认可这张设计：先看全设计的改动清单与影响面，确认后草图锁定、出任务单'"
               @click="openAccept"
             >
               <span class="ico">✔</span><span class="txt">认可</span>
             </button>
+            <div v-if="acceptWhy" class="pop why" role="status" data-testid="accept-why">
+              <p>{{ acceptWhy }}</p>
+              <p class="muted">检查单在右侧「改动」标签顶部，逐条处理完「认可」才可用。</p>
+            </div>
             <button class="caret" aria-label="更多认可动作" :aria-expanded="menuOpen" @click="menuOpen = !menuOpen">▾</button>
             <div v-if="menuOpen" class="menu" role="menu">
-              <button role="menuitem" :disabled="!!handBlocked || handing || e.saving.value" :title="handTitle" @click="((menuOpen = false), handToAi())">
-                {{ copied ? '已复制指令' : '交给 AI 展开一轮' }}<span class="muted">可选预览</span>
+              <button
+                role="menuitem"
+                :disabled="!!aiLock || !!handBlocked || handing || e.saving.value"
+                :title="aiLock ?? handTitle"
+                @click="((menuOpen = false), handToAi())"
+              >
+                复制展开指令<span class="muted">可选预览</span>
               </button>
             </div>
+            <!-- LY-25（W13）：菜单先关，提示贴在按钮下方弹出，看得见 -->
+            <span v-if="copied" class="copied-tip" role="status" data-testid="handoff-copied">已复制展开指令：贴给 AI，它按指令展开一轮</span>
           </span>
         </template>
         <span v-else class="hand-wrap" :title="handTitle">
           <button
             class="hand"
             :aria-label="e.dirty.value ? '保存并交给 AI' : '交给 AI'"
-            :disabled="!!handBlocked || handing || e.saving.value"
+            :disabled="!!aiLock || !!handBlocked || handing || e.saving.value"
             @click="handToAi"
           >
             <span class="ico">✦</span><span class="txt">{{ copied ? '已复制指令' : e.dirty.value ? '保存并交给 AI' : '交给 AI' }}</span>
@@ -274,7 +314,15 @@ onBeforeUnmount(() => {
           </section>
         </div>
       </span>
-      <button v-if="editing" class="ghost" aria-label="退出" title="退出草图，回到进入草图之前的版本" @click="exit">
+      <button
+        v-if="editing"
+        class="ghost"
+        aria-label="退出"
+        data-testid="exit-sketch"
+        :title="e.leaveRefusal() ?? '退出草图，回到进入草图之前的版本'"
+        :disabled="!!e.leaveRefusal()"
+        @click="exit"
+      >
         <span class="ico">✕</span><span class="txt">退出</span>
       </button>
     </template>
@@ -344,12 +392,35 @@ kbd {
   display: inline-flex;
 }
 
+/* LY-18：认可前检查单全绿时「认可」高亮（实底），还差时描边 */
 .split .accept {
   border-color: var(--accent);
-  background: var(--accent);
-  color: #fff;
+  background: var(--surface);
+  color: var(--accent);
   border-top-right-radius: 0;
   border-bottom-right-radius: 0;
+}
+
+.split .accept.ready {
+  background: var(--accent);
+  color: #fff;
+}
+
+/* LY-21：被检查单拦着——不可用的样子，但仍可点（点了展开检查单、原因贴按钮） */
+.split .accept.blocked {
+  border-color: var(--border);
+  color: var(--text-3);
+  cursor: help;
+}
+
+.pop.why {
+  right: auto;
+  left: 0;
+  width: 300px;
+}
+
+.pop.why p {
+  margin: 0 0 4px;
 }
 
 .split .caret {
@@ -359,6 +430,20 @@ kbd {
   border-left: none;
   border-top-left-radius: 0;
   border-bottom-left-radius: 0;
+}
+
+.copied-tip {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 30;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--text);
+  color: var(--surface);
+  font-size: 12px;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 18%);
 }
 
 .menu {

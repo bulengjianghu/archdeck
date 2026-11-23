@@ -1,7 +1,7 @@
 /**
  * Indexer：把校验后的模型整理成按 ID 查询的结构。输入必须来自 validate()。
  */
-import type { ArchModel, ModelIndex, ModuleEntity, StratumEntity } from './types'
+import type { ArchModel, ModelIndex, ModuleEntity, OrderRuleEntity, StratumEntity } from './types'
 import { messagesOf } from './scenario/semantics'
 
 export function buildIndex(model: ArchModel): ModelIndex {
@@ -21,7 +21,25 @@ export function buildIndex(model: ArchModel): ModelIndex {
     push(strata, s.parent, s)
     for (const id of s.members) stratumOf.set(id, s)
   }
-  for (const list of strata.values()) list.sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity) || 0)
+  // validate 已按 order、再按声明次序排好；这里只保序分行（ST-9：同 order 的层一行）
+  for (const list of strata.values()) list.sort((a, b) => a.order - b.order)
+  const strataRows = new Map<string, StratumEntity[][]>()
+  for (const [parent, list] of strata) {
+    const rows: StratumEntity[][] = []
+    for (const s of list) {
+      const last = rows[rows.length - 1]
+      if (last && last[0].order === s.order) last.push(s)
+      else rows.push([s])
+    }
+    strataRows.set(parent, rows)
+  }
+  // ST-11、ST-12（ADR-0090）：次序规则与底座
+  const orders = new Map<string, OrderRuleEntity[]>()
+  const baseOf = new Map<string, OrderRuleEntity>()
+  for (const r of model.orders ?? []) {
+    push(orders, r.parent, r)
+    if (r.base && !baseOf.has(r.base)) baseOf.set(r.base, r)
+  }
   for (const [id, kids] of childrenOf) childrenOf.set(id, sortChildren(kids.map(k => modules.get(k)!), strata.get(id)))
 
   const pathOf = new Map<string, string[]>([[rootId, [rootId]]])
@@ -72,7 +90,10 @@ export function buildIndex(model: ArchModel): ModelIndex {
     scenariosOf,
     triggeredBy,
     strata,
+    strataRows,
     stratumOf,
+    orders,
+    baseOf,
   }
 }
 
@@ -100,7 +121,7 @@ export function nearestExisting(index: ModelIndex, path: readonly string[]): str
 }
 
 /** ST（ADR-0052）：父模块声明了分层 */
-export function isLayered(index: ModelIndex, parentId: string): boolean {
+export function isLayered(index: Pick<ModelIndex, 'strata'>, parentId: string): boolean {
   return !!index.strata.get(parentId)?.length
 }
 

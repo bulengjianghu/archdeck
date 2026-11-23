@@ -1,5 +1,7 @@
 /** E2E 公共步骤：打开项目视图并等画布布局完成（布局在 Worker 中异步完成） */
+import { modelDir } from './modelRoot'
 import fs from 'node:fs'
+import { parse as parseYaml, stringify as stringifyYaml } from 'yaml'
 import path from 'node:path'
 import { expect, type Locator, type Page } from '@playwright/test'
 
@@ -64,10 +66,26 @@ export async function waitSettled(page: Page) {
     .toBe(true)
 }
 
+/**
+ * 代码事实到齐：画布根上的 data-facts="ready"（事实已读到、按需取的导出清单都已到，GraphCanvas factsSettled）。
+ * 图例、显示菜单的计数（如「只引类型 · N 条」）在这之前还会随导出清单变——读计数前等它，不加固定等待
+ */
+export async function waitFacts(page: Page) {
+  await expect(page.locator('.canvas[data-facts="ready"]')).toHaveCount(1, { timeout: LOAD_BUDGET })
+}
+
 /** L45：把图例的开关行设成开或关（开关行是 role=switch 的按钮，aria-checked 表状态） */
 export async function setSwitch(toggle: Locator, on: boolean) {
   if ((await toggle.getAttribute('aria-checked')) !== String(on)) await toggle.click()
   await expect(toggle).toHaveAttribute('aria-checked', String(on))
+}
+
+/** 展开图例（L48 第二十六轮修订：第一次进入项目缺省收起，要读图例正文的用例先展开；人展开后按项目记在本机） */
+export async function expandLegend(page: Page) {
+  const btn = page.locator('.display .head-btn')
+  await expect(btn).toBeVisible()
+  if ((await btn.getAttribute('aria-expanded')) !== 'true') await btn.click()
+  await expect(btn).toHaveAttribute('aria-expanded', 'true')
 }
 
 /** 收起图例（展开时叠在画布右上，会挡住那里的节点，L48），随后等布局稳定，悬停 / 点击才落在节点上 */
@@ -88,22 +106,38 @@ export function query(page: Page): URLSearchParams {
  * 组 `data-group`。E2E 只认这些锚点，不认版式（波 2 换版式时选择器不动）。
  */
 export const views = (page: Page) => page.locator('[data-region="views"]')
-export const viewTab = (page: Page, kind: 'explainer' | 'description' | 'check' | 'sequence') => views(page).locator(`.tab[data-view-tab="${kind}"]`)
+export const viewTab = (page: Page, kind: 'io' | 'matrix' | 'explainer' | 'description' | 'check' | 'sequence') =>
+  views(page).locator(`.tab[data-view-tab="${kind}"]`)
 export const docTab = (page: Page, id: string) => views(page).locator(`.tab[data-doc="${id}"]`)
 /** 资料标签（不跟随主语的那一类） */
 export const docTabs = (page: Page) => views(page).locator('.tab[data-doc-tab]')
 /** 第 group 组激活的标签 */
 export const activeTab = (page: Page, group = 0) => views(page).locator(`[data-group="${group}"] .tab.on`)
 /** 激活某个视图标签 */
-export async function showView(page: Page, kind: 'explainer' | 'description' | 'check' | 'sequence') {
+export async function showView(page: Page, kind: 'io' | 'matrix' | 'explainer' | 'description' | 'check' | 'sequence') {
   // 视图区收起时先展开（LY-12）
   if (!(await views(page).count())) await page.locator('[data-head="canvas"]').getByRole('button', { name: '视图区', exact: true }).click()
   await viewTab(page, kind).locator('.lbl').click()
   await expect(viewTab(page, kind)).toHaveClass(/\bon\b/)
 }
 
+/** LY-38（ADR-0092）：侧栏「改动」页（原草图情境视图区的「改动」标签）——切过去，返回正文 */
+export async function openChangesTab(page: Page) {
+  // LY-38（ADR-0092，Q8）：「改动」（含认可后的任务单）整体在侧栏「改动」页，不再是视图区标签
+  await sidePage(page, 'changes')
+  return sidebar(page).getByTestId('changes-tab')
+}
+
 /** 结构图上的视图节点 */
 export const graphNode = (page: Page, id: string) => page.locator(`.vue-flow__node[data-id="${id}"]`)
+/**
+ * 点节点的名字（名字开头一点，避开名字后面的 ▣）：带 / 层节点的几何中心常落在带内的块或 ▣ 上，布局一动就点到别处。
+ * 选中、下钻带与层一律用它，不点 graphNode(...) 的中心。
+ */
+export const clickName = (page: Page, id: string, opts: { dbl?: boolean } = {}) => {
+  const name = graphNode(page, id).locator('.name').first()
+  return opts.dbl ? name.dblclick({ position: { x: 6, y: 6 } }) : name.click({ position: { x: 6, y: 6 } })
+}
 
 /**
  * 指纹门禁 governance/owned.json 的局部恢复：只把给出的路径（相对项目描述目录）恢复成快照里的指纹（快照里没有的删掉；
@@ -135,11 +169,21 @@ export async function closeNav(page: Page) {
   await expect(page.locator('[data-head="sidebar"]')).toHaveCount(0)
 }
 /** 切到侧栏的某一页：竖栏图标——侧栏收起时展开并切页；已在这一页时不动（再点会收起） */
-export async function sidePage(page: Page, name: 'modules' | 'scenes' | 'changes') {
+export async function sidePage(page: Page, name: 'modules' | 'scenes' | 'files' | 'todo' | 'changes') {
   const icon = rail(page).locator(`[data-rail="${name}"]`)
   if ((await icon.getAttribute('aria-pressed')) !== 'true') await icon.click()
   await expect(icon).toHaveAttribute('aria-pressed', 'true')
 }
+/** LY-36（ADR-0092）：视图区底部的对话条；展开它（已展开不动） */
+export const dialogueBar = (page: Page) => views(page).locator('[data-dialogue-bar]')
+export async function expandDialogue(page: Page) {
+  const bar = dialogueBar(page)
+  if ((await bar.getAttribute('data-open')) === null) await bar.getByTestId('dialogue-expand').click()
+  await expect(bar).toHaveAttribute('data-open', '')
+}
+/** LY-34：画布左上「⚠ N 待办」胶囊 */
+export const todoPill = (page: Page) => page.locator('[data-todo-pill]')
+
 /** 侧栏这一页的「筛选 ▾」弹层（LY-4d）：打开并返回它 */
 export async function openFilters(page: Page) {
   const pop = sidebar(page).locator('[data-filter-pop]')
@@ -158,7 +202,7 @@ export async function openPropsDrawer(page: Page) {
   await expect(views(page).locator('.panel[data-part="description"], [data-testid="dock-step-side"]').first()).toBeVisible()
 }
 
-/** 核对卡（PC-2）收起时展开它；给了 data-sec 时再展开那个折叠的清单（PC-8）。核对卡住「核对」标签（LY-13） */
+/** 核对卡（PC-2）收起时展开它（ADR-0093 的一张卡不收起）；给了 data-sec 时再展开那个折叠的清单（PC-8）。核对卡住「核对」标签（LY-13） */
 export async function openCheckList(page: Page, sec?: string) {
   await expect(page.locator('.canvas-area .state')).toHaveCount(0, { timeout: 30_000 })
   await showView(page, 'check')
@@ -179,6 +223,18 @@ export async function openCheckList(page: Page, sec?: string) {
     if (!sec) return
     const fold = side.locator(`[data-sec="${sec}"] .fold`).first()
     if ((await fold.count()) && (await fold.getAttribute('aria-expanded')) === 'false') await fold.click()
+    return
+  }
+  // ADR-0093：模块、层模块、系统的核对是一张卡（ScopeCheckCard），没有收起态——等卡出现，打开「证据与清单」即可
+  const scopeCard = page.locator('.panel .scope-check [data-card="check"]').first()
+  await expect(page.locator('.panel [data-card="check"]').first()).toBeVisible()
+  if (await scopeCard.count()) {
+    await expect(scopeCard).not.toContainText('核对数据读取中', { timeout: 20_000 })
+    await openPanelLists(page)
+    if (!sec) return
+    const f = page.locator(`.panel [data-sec="${sec}"] .fold`).first()
+    await expect(f).toBeVisible()
+    if ((await f.getAttribute('aria-expanded')) === 'false') await f.click()
     return
   }
   const toggle = page.locator('.panel [data-card="check"] .card-toggle').first()
@@ -216,13 +272,14 @@ export async function openRelated(page: Page) {
 }
 
 /**
- * LY-11（第二十二轮）：进入草图画布时视图区按草图情境的排布——上组对话（固定、激活），下组描述（草图面板）
+ * LY-26 修订（ADR-0092）：进入草图画布时视图区只有一组（图解激活），对话条在底部（不自动展开，Q7），竖栏多「改动」
  */
 export async function expectSketchLayout(page: Page) {
-  // LY-11：草图情境的缺省排布——上组激活的是固定的对话
-  await expect(activeTab(page, 0)).toHaveAttribute('data-doc', 'dlg')
-  await expect(activeTab(page, 0)).not.toHaveClass(/preview/)
-  await expect(activeTab(page, 1)).toHaveAttribute('data-view-tab', 'description')
+  await expect(activeTab(page, 0)).toHaveAttribute('data-view-tab', 'explainer')
+  await expect(views(page).locator('[data-group="1"] .tab')).toHaveCount(0)
+  await expect(dialogueBar(page)).toBeVisible()
+  await expect(dialogueBar(page)).not.toHaveAttribute('data-open', '')
+  await expect(rail(page).locator('[data-rail="changes"]')).toBeVisible()
 }
 
 /** DL-20（第二十二轮波 2）：草图面板（表单）在下组的「描述」标签 */
@@ -234,19 +291,26 @@ export async function openSketchPanel(page: Page) {
 /** 草图面板在视图区，不挡画布；保留这个步骤以便旧用例照常调用 */
 export async function closeSketchPanel(_page: Page) {}
 
-const SELF_PROJECT = path.resolve(import.meta.dirname, '../model/h5p-arch-desk')
+const SELF_PROJECT = modelDir('h5p-arch-desk')
 
 /**
  * 在架构台自身（h5p-arch-desk）上新建一个临时设计并打开它的草图；返回清理函数与读 design.yaml。
  * 清理：还在跑的一轮先停下，删目录（停止前子进程可能已说完、随后追加转录会把目录又建出来——等一下再删一次），
  * 删 `extra` 里的文件，撤销指纹与拦截记录里这个设计的痕迹。
  */
-export async function sketchOn(page: Page, design: string, opts: { mount?: string; extra?: readonly string[]; goal?: string } = {}) {
-  const { mount = 'state.desk', extra = [], goal = 'E2E' } = opts
-  const dir = path.join(SELF_PROJECT, 'designs', design)
-  const OWNED = path.join(SELF_PROJECT, 'governance/owned.json')
-  const LEDGER = path.join(SELF_PROJECT, 'governance/ledger.jsonl')
-  const owned0 = fs.readFileSync(OWNED, 'utf8')
+export { DESK_TWO_BANDS } from './deskBands'
+
+export async function sketchOn(
+  page: Page,
+  design: string,
+  opts: { mount?: string; extra?: readonly string[]; goal?: string; project?: string; strata?: Record<string, unknown[]> } = {},
+) {
+  const { mount = 'state.desk', extra = [], goal = 'E2E', project = 'h5p-arch-desk' } = opts
+  const root = project === 'h5p-arch-desk' ? SELF_PROJECT : modelDir(project)
+  const dir = path.join(root, 'designs', design)
+  const OWNED = path.join(root, 'governance/owned.json')
+  const LEDGER = path.join(root, 'governance/ledger.jsonl')
+  const owned0 = fs.existsSync(OWNED) ? fs.readFileSync(OWNED, 'utf8') : null
   const restore = async () => {
     const stop = page.getByTestId('dialogue-stop')
     if (await stop.isVisible().catch(() => false)) await stop.click().catch(() => {})
@@ -255,7 +319,8 @@ export async function sketchOn(page: Page, design: string, opts: { mount?: strin
     await new Promise(r => setTimeout(r, 1500))
     fs.rmSync(dir, { recursive: true, force: true })
     for (const f of extra) fs.rmSync(f, { force: true })
-    restoreOwned(OWNED, owned0, [`designs/${design}/`])
+    if (owned0 !== null) restoreOwned(OWNED, owned0, [`designs/${design}/`])
+    else fs.rmSync(OWNED, { force: true })
     if (fs.existsSync(LEDGER)) {
       const lines = fs.readFileSync(LEDGER, 'utf8').split('\n')
       const rest = lines.filter(l => !l.includes(`"design":"${design}"`) && !l.includes(`"file":"designs/${design}/`))
@@ -267,10 +332,19 @@ export async function sketchOn(page: Page, design: string, opts: { mount?: strin
   for (const f of extra) fs.rmSync(f, { force: true })
   // 建好设计之后的任何一步失败都先清理再抛（收尾 S0：负载下打开画布超时曾留下临时设计）
   try {
-    const r = await page.request.post(`./write/h5p-arch-desk/designs`, { data: { id: design, name: `E2E ${design}`, goal, mount } })
-    expect(r.ok()).toBe(true)
-    await openDesk(page, `/p/h5p-arch-desk/d/${design}/sketch`)
-    await expect(page.locator('.sketch-canvas')).toBeVisible()
+    const r = await page.request.post(`./write/${project}/designs`, { data: { id: design, name: `E2E ${design}`, goal, mount } })
+    expect(r.ok(), r.ok() ? '' : `建设计失败：${await r.text()}`).toBe(true)
+    // 夹具：在刚建出的草图文件里写进分层声明（服务端建设计时按当前版本播种草图，这里只加 strata 一段）
+    if (opts.strata) {
+      const file = path.join(dir, 'sketches', `${mount}.yaml`)
+      const doc = parseYaml(fs.readFileSync(file, 'utf8')) as { sketch: Record<string, unknown> }
+      doc.sketch.strata = opts.strata
+      fs.writeFileSync(file, stringifyYaml(doc))
+    }
+    await openDesk(page, `/p/${project}/d/${design}/sketch`)
+    // X56（ADR-0089）：草图 = 浏览的画布 + 编辑层
+    await expect(page.locator('.canvas .edit-layer')).toBeAttached({ timeout: LOAD_BUDGET })
+    await expect(page.locator('.vue-flow__node').first()).toBeVisible({ timeout: LOAD_BUDGET })
   } catch (e) {
     await restore()
     throw e

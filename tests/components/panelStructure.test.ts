@@ -85,10 +85,10 @@ describe('模块面板「结构」一节（K15、K16、K17）', () => {
     expect(text).toContain('入 1 · 出 2')
     expect(text).toContain('依赖它最多')
     expect(text).toContain('Extra')
-    // 交互视角没有这一节
-    desk.setMode('interaction')
+    // 27 U（ADR-0087）：影响面查询三态都可设，「结构」一节在主张态也在（面板影响面按交互算）
+    desk.setLens('claim')
     await flushPromises()
-    expect(wrapper.find('.module-structure').exists()).toBe(false)
+    expect(wrapper.find('.module-structure').exists()).toBe(true)
   })
 
   it('K15b、K15c：缺省「不看」不列闭包；点「影响面」查一次（缺省只看值依赖，「含只引类型」按全部种类），按距离分组、列模块与文件数，缺省只展开距离 1；切到依赖面、两者；换选中回到不看', async () => {
@@ -151,7 +151,8 @@ describe('模块面板「结构」一节（K15、K16、K17）', () => {
     expect(cross.text()).not.toContain('StateMachine → Solution')
     await item.trigger('click')
     await flushPromises()
-    expect(desk.viewpoint.value).toBe('interaction')
+    // 关系在三态都有效（V12），单击覆盖关系只选中、不切态（ADR-0087）
+    expect(desk.lens.value).toBe('fact')
     expect(desk.selection.value).toEqual({ kind: 'relation', id: 'r6' })
     // 单击不跳层次：关系不在本层时面板说明「不在本层，已选中」（T3 裁决 5）
     expect(desk.view.value!.edges.some(e => e.relationIds.includes('r6'))).toBe(false)
@@ -209,7 +210,8 @@ describe('依赖边面板（结构视角 sel=d:）', () => {
     expect(wrapper.find('.dep-ruling').text()).toContain('层规则：「Infrastructure」可依赖')
     await cover.find('.cover-rel').trigger('click')
     await flushPromises()
-    expect(desk.viewpoint.value).toBe('interaction')
+    // 关系在三态都有效（V12），单击覆盖关系只选中、不切态（ADR-0087）
+    expect(desk.lens.value).toBe('fact')
     expect(desk.selection.value).toEqual({ kind: 'relation', id: 'r1' })
   })
 
@@ -232,12 +234,12 @@ describe('依赖边面板（结构视角 sel=d:）', () => {
 })
 
 describe('V12：被清空的选中', () => {
-  it('关系切到结构视角没有对应的依赖边：面板顶部说明，下一次动作即收回', async () => {
-    const { wrapper, desk } = await open('/?sel=r:r6&level=infra.framework')
-    desk.setMode('structure')
+  it('代码依赖切到主张态没有对应的交互边：面板顶部说明，下一次动作即收回（V12 第二十六轮修订）', async () => {
+    const { wrapper, desk } = await open('/?sel=d:infra.framework.pipeline->infra.framework.sm&level=infra.framework&v=f')
+    desk.setLens('claim')
     await flushPromises()
     expect(desk.selection.value).toBeNull()
-    expect(wrapper.find('.dropped').text()).toContain('切换视角后原选中（关系 StateMachine → Pipeline）没有对应的依赖边')
+    expect(wrapper.find('.dropped').text()).toContain('切到主张态后原选中（代码依赖 Pipeline → StateMachine）没有对应的交互边')
     desk.select({ kind: 'module', id: 'infra.framework.sm' })
     await flushPromises()
     expect(wrapper.find('.dropped').exists()).toBe(false)

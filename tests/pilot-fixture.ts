@@ -1,3 +1,31 @@
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
+import path from 'node:path'
+import { parse } from 'yaml'
+import { FROZEN_DATE } from './fixtures/frozen'
+
+const PACKAGE_ROOT = path.resolve(import.meta.dirname, '..')
+
 /** 独立开源仓库只带自项目描述（model/h5p-arch-desk）；试点项目夹具（h5player 等）不在本仓库时，涉及它的用例整体跳过（用例保留，夹具恢复即可运行） */
 export const PILOT_FIXTURE = existsSync('model/h5player')
+
+/**
+ * 冻结快照里一个试点项目的源码在本机能否解析（L54：快照带描述，源码按 system.source.commit 从活仓库克隆）。
+ * 只查目录存在，不克隆；ARCH_WORKSPACE_ROOT 指向上游检出（或 ARCH_SOURCE_ROOT_<项目> 直接指定）时为真，
+ * 没设时涉及冻结试点项目的用例逐条跳过（用例保留，环境配好即全量）。
+ */
+export function pilotFrozenSourceAvailable(project: string): boolean {
+  try {
+    const doc = parse(
+      readFileSync(path.join(PACKAGE_ROOT, 'tests', 'fixtures', 'frozen', FROZEN_DATE, project, 'system.yaml'), 'utf8'),
+    ) as { system?: { source?: { repo?: string } } }
+    const repo = doc.system?.source?.repo
+    if (!repo) return false
+    const workspace = path.resolve(PACKAGE_ROOT, process.env.ARCH_WORKSPACE_ROOT ?? '../..')
+    return existsSync(path.resolve(workspace, repo))
+  } catch {
+    return false
+  }
+}
+
+/** 冻结快照的试点项目源码是否全体可用（清晰度量具等「自项目 + 试点项目」一起量的一组用例用） */
+export const PILOT_FROZEN = ['h5player', 'media-web-player'].every(p => pilotFrozenSourceAvailable(p))
