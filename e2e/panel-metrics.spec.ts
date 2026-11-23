@@ -67,7 +67,12 @@ async function open(page: Page, path: string, _quietDock = false) {
 
 const GUARDED = [
   // 独立仓库只带自项目描述；试点项目夹具不在时跳过（用例保留，夹具恢复即可运行）——只对在场的项目生成用例
-  ...(PILOT_MEDIA ? [{ project: PILOT_MEDIA, module: 'kit', level: '' }, { project: PILOT_MEDIA, module: 'kit.kernel', level: 'kit' }] : []),
+  ...(PILOT_MEDIA
+    ? [
+        { project: PILOT_MEDIA, module: 'kit', level: '' },
+        { project: PILOT_MEDIA, module: 'kit.kernel', level: 'kit' },
+      ]
+    : []),
 ]
 
 for (const c of GUARDED) {

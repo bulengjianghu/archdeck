@@ -4,7 +4,8 @@
  * 三区页头同高、底线对齐与选中不改宽度（LY-2、I3、I6）见 system-views.spec。
  */
 import { expect, test, type Page } from '@playwright/test'
-import { openDesk, openFilters, openProjectMenu, PILOT_FIXTURE, PILOT_MEDIA, query, sidebar, sidePage, switchVersion } from './helpers'
+import { PILOT_FIXTURE, openDesk, openFilters, openProjectMenu, query, sidePage, sidebar, switchVersion } from './helpers'
+
 const head = (page: Page) => page.locator('[data-head="canvas"]')
 const title = (page: Page) => page.locator('.canvas-title')
 
@@ -12,7 +13,7 @@ test('验收 6.44（LY-5，取代 6.42 第 1 条；V17、LY-37 改写）：画�
   page,
 }) => {
   test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
-  await openDesk(page, `/p/${PILOT_MEDIA}?level=kit`)
+  await openDesk(page, '/p/media-web-player?level=kit')
   await expect(page.getByRole('banner', { name: '工具栏' })).toHaveCount(0)
   // 对照结果（facts.contrast）到达的信号：主张态的对照入口写出「对照 · N 处」（裁决 39②）；到达前只写「对照」，所以先等它再取按钮名
   await expect(head(page).locator('.seg.lens [data-lens="contrast"]')).toHaveText(/^对照 · \d+ 处$/)
@@ -34,8 +35,8 @@ test('验收 6.44（LY-5，取代 6.42 第 1 条；V17、LY-37 改写）：画�
   await expect(head(page).getByRole('button', { name: '视图区', exact: true })).toHaveClass(/\bon\b/)
   await expect(page.locator('[data-head="rail"]').getByRole('button', { name: '侧栏', exact: true })).toHaveClass(/\bon\b/)
 
-  // 回放中：场景胶囊写场景名（≤ 12 字、悬停看全名）带 ✕；「交互」为按下态（回放 = 交互 + 场景，LY-6）
-  await openDesk(page, `/p/${PILOT_MEDIA}?level=kit&sc=sc.command`)
+  // 回放中：面包屑后的场景胶囊「▶ 场景名 · 开头 / 第 k 步」（≤ 12 字、悬停看全名）带 ✕；三态不变（缺省主张为按下态）
+  await openDesk(page, '/p/media-web-player?level=kit&sc=sc.command')
   const chip = page.locator('[data-scene-chip]')
   await expect(chip).toHaveClass(/\bon\b/)
   await expect(chip.locator('[data-scene-name]')).toHaveText(/^\s*▶ .+ · (开头|第 \d+ 步)\s*$/)
@@ -110,9 +111,9 @@ test('验收 6.42 第 2 条：项目菜单切版本（版本胶囊 × 回当前�
   await expect(page).toHaveURL(/#\/$/)
 })
 
-test('验收 6.42 第 3 条（LY-5 改写）：面包屑在画布页头，画布左上角是 ⚠、源码胶囊，不再有整行的源码提示条（TB-7、TB-8）', async ({ page }) => {
+test('验收 6.42 第 3 条（LY-5、LY-34 改写）：面包屑在画布页头，画布左上角是「⚠ N 待办」、源码胶囊，不再有整行的源码提示条（TB-7、TB-8）', async ({ page }) => {
   test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
-  await openDesk(page, `/p/${PILOT_MEDIA}?level=kit`)
+  await openDesk(page, '/p/media-web-player?level=kit')
   const crumbs = head(page).locator('.crumbs')
   await expect(crumbs).toHaveText(/^根层\s*\/\s*播放器 Kit$/)
   await expect(crumbs.locator('.crumb').first()).toHaveAttribute('title', /media-platform Web 播放器/)
@@ -138,7 +139,7 @@ test('验收 6.42 第 3 条（LY-5 改写）：面包屑在画布页头，画布
 
 test('验收 6.42 第 4 条：⌘K 打开搜索，选中结果后画布定位；Esc 关闭；「⋯」里有帮助与快捷键（TB-4、TB-5）', async ({ page }) => {
   test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
-  await openDesk(page, `/p/${PILOT_MEDIA}`)
+  await openDesk(page, '/p/media-web-player')
   await page.keyboard.press('ControlOrMeta+k')
   const palette = page.getByRole('dialog', { name: '搜索模块' })
   await expect(palette).toBeVisible()

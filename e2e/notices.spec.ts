@@ -1,8 +1,8 @@
 /** 核对一张卡（ADR-0093 CD-7、PC-19、PC-20）：待修每条「在图上 ›」切到对照态并停在那一处；件数 = 待确认 + 待修 = 标签 ⚠k，提示不计入 */
 import { expect, test } from '@playwright/test'
-import { openDesk, waitSettled, openCheckList, PILOT_FIXTURE } from './helpers'
+import { PILOT_FIXTURE, openCheckList, openDesk, waitSettled } from './helpers'
 
-test('核对卡：有异常自动展开，异常条目逐条单击跳到对应清单，目标展开并进入视口', async ({ page }) => {
+test('核对一张卡：件数 = 待确认 + 待修 = 标签 ⚠k；待修「在图上 ›」切到对照态并离开当前选中（审核 M6 收紧）', async ({ page }) => {
   test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
   await page.setViewportSize({ width: 1700, height: 1100 })
   await openDesk(page, '/p/h5player?level=app&sel=m:app.solution&v=s')

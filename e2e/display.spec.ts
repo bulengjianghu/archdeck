@@ -4,7 +4,8 @@
  * 第一次进入收起（第二十六轮修订）、人展开后按本机记住；三问四修饰在帮助，图例关系组「?」过去；悬停线时提示末尾附图例释义；时序图图例在时序图标签
  */
 import { expect, test } from '@playwright/test'
-import { expandLegend, openDesk, waitFacts, PILOT_FIXTURE } from './helpers'
+import { PILOT_FIXTURE, expandLegend, openDesk, waitFacts } from './helpers'
+
 const legendOf = (page: import('@playwright/test').Page) => page.getByRole('region', { name: '图例' })
 const menuBtn = (page: import('@playwright/test').Page) => page.getByRole('button', { name: /^显示 ▾/ })
 
@@ -71,7 +72,7 @@ test('回放：交互关系显示方式在「显示 ▾」里，结构类开关�
   await expect(legend).toContainText('当前步骤（沿消息方向流动）')
 })
 
-test('结构视角（L19、L21、L45、L49）：「只引类型」档行即开关、带收起条数；只看交互使用 / 只看未解释 / 总是展开表面在「显示 ▾」', async ({ page }) => {
+test('事实态（L19、L21、L45、L49）：「只引类型」档行即开关、带收起条数；只看交互使用 / 只看未解释在「显示 ▾」', async ({ page }) => {
   test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
   await openDesk(page, '/p/h5p-arch-desk?v=s')
   // 计数随按需取的导出清单变：等代码事实到齐再读（data-facts="ready"）

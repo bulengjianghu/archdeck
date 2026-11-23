@@ -14,7 +14,7 @@ design:
     视图状态层在 DeskState 内加「回放」、在 Layout 内加「时序图排布」；呈现层加时序图、场景列表、回放控制条和两个面板。
     接入层零改动（场景文件与模块描述在同一目录、走同一条加载流水线）。
   base:
-    commit: 72d288e76394a5620ab24ad4d17c3a03f1714065
+    commit: cc415d9ebd42d26d84e550c640ea23e618fbfcd6
     generatedAt: '2026-10-20'
   revisions:
     - id: r1

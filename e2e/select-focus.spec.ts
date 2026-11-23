@@ -15,7 +15,8 @@ test('L27：分层总览选中「元素族」——它往外的依赖边与到�
   test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
   await openDesk(page, `/p/${PILOT_MEDIA}?v=s&sel=m:providers.element`)
   // 第二十七轮审核返修 F3（ADR-0091，01 2-2）：事实态也按层收束——到「数据管线」有 2 个相关模块，收成一束落到带上；只有一个相关模块的仍画到模块
-  const own = ['providers.element->pipeline', 'providers.element->share.core', 'host.demo->providers.element']  for (const id of own) await expect(page.locator(`.vue-flow__edge-dep[data-id="chip:bundle:${id}"]`)).toBeAttached()
+  const own = ['providers.element->pipeline', 'providers.element->share.core', 'host.demo->providers.element']
+  for (const id of own) await expect(page.locator(`.vue-flow__edge-dep[data-id="chip:bundle:${id}"]`)).toBeAttached()
   for (const id of own) expect(await faded(page, `chip:bundle:${id}`)).toBe(false)
   expect(await faded(page, 'bundle:host->kit')).toBe(true)
   expect(await faded(page, 'bundle:kit->pipeline')).toBe(true)

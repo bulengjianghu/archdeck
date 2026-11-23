@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { check, countFindings, KINDS, type CheckLine, type Counts } from './checker'
 import path from 'node:path'
 import { PROJECTS, checkFrozen as checkProject, frozenProject } from './frozen'
+import { pilotFrozenSourceAvailable } from '../../pilot-fixture'
 import { focusScene, measureClarity } from './scenes'
 import { SELF } from '../../fixtures/frozen'
 import { ROOT_BAND, bandColumnsFor, bandTextBoxes } from '../../../src/layout/layout'
@@ -315,9 +316,14 @@ describe('L53 清晰度进治理基线：比基线变了只提醒，由人推进
 })
 
 describe('L53 lint 与命令行经进程量（接入层不引布局代码）', () => {
-  it('measureClarityProcess 起量具进程，结果与量具同一份', async () => {
-    const env = frozenEnv(['media-web-player'])
-    const viaProcess = measureClarityProcess(path.resolve(import.meta.dirname, '../../..'), FROZEN_MODEL_ROOT, 'media-web-player', env)
-    expect(viaProcess).toEqual(await measureClarity(frozenProject('media-web-player')))
-  }, 180000)
+  // 冻结的试点项目源码不在本机时跳过（用例保留，环境配好即全量）
+  it.skipIf(!pilotFrozenSourceAvailable('media-web-player'))(
+    'measureClarityProcess 起量具进程，结果与量具同一份',
+    async () => {
+      const env = frozenEnv(['media-web-player'])
+      const viaProcess = measureClarityProcess(path.resolve(import.meta.dirname, '../../..'), FROZEN_MODEL_ROOT, 'media-web-player', env)
+      expect(viaProcess).toEqual(await measureClarity(frozenProject('media-web-player')))
+    },
+    180000,
+  )
 })

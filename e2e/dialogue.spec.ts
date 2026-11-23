@@ -6,7 +6,7 @@ import { modelDir } from './modelRoot'
 import fs from 'node:fs'
 import path from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
-import { activeTab, clickName, dialogueBar, expandDialogue, graphNode, LOAD_BUDGET, openDesk, PILOT_FIXTURE, query, showView, views } from './helpers'
+import { activeTab, clickName, dialogueBar, expandDialogue, LOAD_BUDGET, openDesk, PILOT_FIXTURE, query, showView, views } from './helpers'
 const dock = views
 const dialogue = (page: Page) => dock(page).getByTestId('dialogue')
 const input = (page: Page) => dialogue(page).getByRole('textbox', { name: '对话输入' })

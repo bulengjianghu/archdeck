@@ -3,14 +3,14 @@
  * 标签至多两个、其余「+k」并在悬停列出（L26②）；经端口的线插座与「端口」并存（L12）；分层总览照写（L26③）；「混合」只表同步 / 异步（L23）。
  */
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { collapseDisplay, openDesk, PILOT_FIXTURE, PILOT_MEDIA } from './helpers'
+import { PILOT_FIXTURE, collapseDisplay, openDesk } from './helpers'
 
 const pills = (page: Page) => page.locator('.vue-flow__edge-route .edge-pill')
 const textOf = async (l: Locator) => ((await l.locator('.vue-flow__edge-text').textContent()) ?? '').replace(/\s+/g, ' ').trim()
 
-test('§6.28-1：试点项目「播放器 Kit」——经端口、总线、平台事件、回调的线带中性标签，经端口的线入口有插座', async ({ page }) => {
+test('§6.28-1：media-web-player「播放器 Kit」——经端口、总线、平台事件、回调的线带中性标签，经端口的线入口有插座', async ({ page }) => {
   test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
-  await openDesk(page, `/p/${PILOT_MEDIA}?level=kit`)
+  await openDesk(page, '/p/media-web-player?level=kit')
   await collapseDisplay(page)
   const texts = await Promise.all((await pills(page).all()).map(textOf))
   const all = texts.join(' | ')
@@ -22,15 +22,17 @@ test('§6.28-1：试点项目「播放器 Kit」——经端口、总线、平�
   await expect(port.first().locator('.edge-socket')).toBeAttached()
 })
 
-test('§6.28-2：试点项目根层分层总览——层间边照写机制标签', async ({ page }) => {
+test('§6.28-2：media-web-player 根层分层总览——层间边照写机制标签', async ({ page }) => {
   test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
-  await openDesk(page, `/p/${PILOT_MEDIA}`)
+  await openDesk(page, '/p/media-web-player')
   await collapseDisplay(page)
   const all = (await Promise.all((await pills(page).all()).map(textOf))).join(' | ')
   expect(all).toMatch(/端口|总线|注入|回调/)
 })
 
-test('§6.28-3：h5player「Application」代码事实开（缺省）——异常（未证实）在警示段、机制在其后的中性段', async ({ page }) => {
+test('§6.28-3（ADR-0087 V20、V21 迁移）：h5player「Application」——主张态不写「未证实」，机制只在中性段；对照态同一条线差异段在前、机制在最后的中性段', async ({
+  page,
+}) => {
   test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
   await openDesk(page, '/p/h5player?level=app')
   await collapseDisplay(page)
@@ -76,7 +78,7 @@ test('§6.28-4：「混合」只出现在同步 / 异步不一致的束上', asy
 
 test('L26（ADR-0041）、ADR-0058：机制词写在线上、不进图例；悬停线上的标签附机制释义（L50）', async ({ page }) => {
   test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
-  await openDesk(page, `/p/${PILOT_MEDIA}?level=kit`)
+  await openDesk(page, '/p/media-web-player?level=kit')
   // ADR-0058 准入第一问：机制词与两段标签位是画布 pill 自己会说的字，图例不再列「标签」「两段」两行
   const legend = page.getByRole('region', { name: '图例' })
   await expect(legend.getByTestId('legend-mechanisms')).toHaveCount(0)

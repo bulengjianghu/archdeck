@@ -94,33 +94,36 @@ describe('§6.2 运行视角验收', () => {
   })
 
   // 独立仓库只带自项目描述；试点项目夹具不在时跳过（用例保留，夹具恢复即可运行）
-  it.skipIf(!PILOT_FIXTURE)('3. 单步到 alt：展开全部选项，未选时不能再前进；选一支后继续；退回分支点之前再前进沿用已选分支；在分支点改选后其后的选择被丢弃', async () => {
-    const { desk, step } = await open('h5player')
-    desk.openScenario('sc.command')
-    step(20)
-    const point = desk.run.branchPoint.value!
-    const stuck = desk.playback.value!.frameId
-    desk.next()
-    expect(desk.playback.value!.frameId).toBe(stuck)
-    expect(point.options.map(o => o.when)).toEqual(['需要改图（方案或三元组变化）', '无需改图'])
-    desk.chooseBranch(point.id, 0)
-    step(20)
-    // ref 内联的「方案切换事务」里还有一个分支点
-    const inner = desk.run.branchPoint.value!
-    expect(inner.id).not.toBe(point.id)
-    desk.chooseBranch(inner.id, 1)
-    const at = desk.playback.value!.frameId
-    desk.prev()
-    desk.prev()
-    desk.next()
-    desk.next()
-    expect(desk.playback.value!.frameId).toBe(at)
-    expect(desk.playback.value!.choices.get(inner.id)).toBe(1)
-    // 回到外层分支点之前，在外层分支点改选
-    desk.chooseBranch(point.id, 1)
-    expect(desk.playback.value!.choices.get(inner.id)).toBeUndefined()
-    expect(desk.playback.value!.choices.get(point.id)).toBe(1)
-  })
+  it.skipIf(!PILOT_FIXTURE)(
+    '3. 单步到 alt：展开全部选项，未选时不能再前进；选一支后继续；退回分支点之前再前进沿用已选分支；在分支点改选后其后的选择被丢弃',
+    async () => {
+      const { desk, step } = await open('h5player')
+      desk.openScenario('sc.command')
+      step(20)
+      const point = desk.run.branchPoint.value!
+      const stuck = desk.playback.value!.frameId
+      desk.next()
+      expect(desk.playback.value!.frameId).toBe(stuck)
+      expect(point.options.map(o => o.when)).toEqual(['需要改图（方案或三元组变化）', '无需改图'])
+      desk.chooseBranch(point.id, 0)
+      step(20)
+      // ref 内联的「方案切换事务」里还有一个分支点
+      const inner = desk.run.branchPoint.value!
+      expect(inner.id).not.toBe(point.id)
+      desk.chooseBranch(inner.id, 1)
+      const at = desk.playback.value!.frameId
+      desk.prev()
+      desk.prev()
+      desk.next()
+      desk.next()
+      expect(desk.playback.value!.frameId).toBe(at)
+      expect(desk.playback.value!.choices.get(inner.id)).toBe(1)
+      // 回到外层分支点之前，在外层分支点改选
+      desk.chooseBranch(point.id, 1)
+      expect(desk.playback.value!.choices.get(inner.id)).toBeUndefined()
+      expect(desk.playback.value!.choices.get(point.id)).toBe(1)
+    },
+  )
 
   // 独立仓库只带自项目描述；试点项目夹具不在时跳过（用例保留，夹具恢复即可运行）
   it.skipIf(!PILOT_FIXTURE)('4. 在时序图上点一条之前的消息：后退到这一步，已走过的边与「从头单步到这一步」完全一致；推断的关系有「推断」标记', async () => {

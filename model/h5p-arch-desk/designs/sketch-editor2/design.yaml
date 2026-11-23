@@ -20,7 +20,7 @@ design:
       reason: 第 23 轮已按代码把起点改到面包屑（present.nav.breadcrumb → 编辑操作）；身份区 InfoBar 只读编辑状态，没有委托
       at: '2026-11-17'
   base:
-    commit: 02b02174e0f40d697b0e0fbcc2797c24c072a466
+    commit: c166faa2cb130e158dc5a4820e946ff557f38472
     generatedAt: 2026-11-08
   approval:
     at: 2026-11-16

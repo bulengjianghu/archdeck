@@ -35,29 +35,32 @@ async function open(project: string, url = `/p/${project}`, extra: RawFile[] = [
 
 describe('§6.3 导航树与分屏验收', () => {
   // 独立仓库只带自项目描述；试点项目夹具不在时跳过（用例保留，夹具恢复即可运行）
-  it.skipIf(!PILOT_FIXTURE)('1. 模块树展开到当前层次并标出它；画布上下钻或选中，树同步；单击深层模块跳到其所在层次并选中，双击下钻；当前层次内单击不新增历史', async () => {
-    const { desk, router, row } = await open('h5player', '/p/h5player?level=infra')
-    expect(row('infra')!.classes()).toContain('level')
-    desk.drillInto('infra.framework')
-    desk.select({ kind: 'module', id: 'infra.framework.state-machine' })
-    await flushPromises()
-    expect(row('infra.framework')!.classes()).toContain('level')
-    expect(row('infra.framework.state-machine')!.classes()).toContain('selected')
-    // 回根层后，单击树中仍展开着的深层模块
-    desk.goTo('h5player')
-    await flushPromises()
-    await row('infra.framework.state-machine')!.trigger('click')
-    expect(desk.levelId.value).toBe('infra.framework')
-    expect(desk.selection.value).toEqual({ kind: 'module', id: 'infra.framework.state-machine' })
-    await row('infra')!.trigger('dblclick')
-    expect(desk.levelId.value).toBe('infra')
-    await flushPromises()
-    const before = router.options.history.state.position
-    await row('infra.framework')!.trigger('click')
-    await flushPromises()
-    expect(desk.selection.value).toEqual({ kind: 'module', id: 'infra.framework' })
-    expect(router.options.history.state.position).toBe(before)
-  })
+  it.skipIf(!PILOT_FIXTURE)(
+    '1. 模块树展开到当前层次并标出它；画布上下钻或选中，树同步；单击深层模块跳到其所在层次并选中，双击下钻；当前层次内单击不新增历史',
+    async () => {
+      const { desk, router, row } = await open('h5player', '/p/h5player?level=infra')
+      expect(row('infra')!.classes()).toContain('level')
+      desk.drillInto('infra.framework')
+      desk.select({ kind: 'module', id: 'infra.framework.state-machine' })
+      await flushPromises()
+      expect(row('infra.framework')!.classes()).toContain('level')
+      expect(row('infra.framework.state-machine')!.classes()).toContain('selected')
+      // 回根层后，单击树中仍展开着的深层模块
+      desk.goTo('h5player')
+      await flushPromises()
+      await row('infra.framework.state-machine')!.trigger('click')
+      expect(desk.levelId.value).toBe('infra.framework')
+      expect(desk.selection.value).toEqual({ kind: 'module', id: 'infra.framework.state-machine' })
+      await row('infra')!.trigger('dblclick')
+      expect(desk.levelId.value).toBe('infra')
+      await flushPromises()
+      const before = router.options.history.state.position
+      await row('infra.framework')!.trigger('click')
+      await flushPromises()
+      expect(desk.selection.value).toEqual({ kind: 'module', id: 'infra.framework' })
+      expect(router.options.history.state.position).toBe(before)
+    },
+  )
 
   // 独立仓库只带自项目描述；试点项目夹具不在时跳过（用例保留，夹具恢复即可运行）
   it.skipIf(!PILOT_FIXTURE)('2. 结构视角下开启「只看现状」，模块树不再列出目标态模块', async () => {
@@ -73,31 +76,34 @@ describe('§6.3 导航树与分屏验收', () => {
   })
 
   // 独立仓库只带自项目描述；试点项目夹具不在时跳过（用例保留，夹具恢复即可运行）
-  it.skipIf(!PILOT_FIXTURE)('3. 打开场景：切到步骤页签，按组合框嵌套列出全部步骤，alt 列出全部分支；单步时三处同步、序号一致；单击未选分支上的一步即切到该分支并定位', async () => {
-    const { desk, wrapper } = await open('h5player')
-    desk.openScenario('sc.command')
-    await flushPromises()
-    expect(wrapper.find('.step-tree').exists()).toBe(true)
-    const options = wrapper.findAll('.option').map(o => o.text())
-    expect(options.some(t => t.includes('需要改图'))).toBe(true)
-    expect(options.some(t => t.includes('无需改图'))).toBe(true)
-    expect(wrapper.text()).toContain('引用：')
-    for (let i = 0; i < 3; i++) desk.next()
-    await flushPromises()
-    const cur = wrapper.findAll('.frame.selected')
-    expect(cur.length).toBeGreaterThan(0)
-    expect(Number(cur[0].find('.seq').text())).toBe(desk.run.currentIndex.value! + 1)
-    expect(desk.run.walked.value).toBe(3)
-    // 单击「无需改图」分支下的第一步
-    const point = desk.run.plan.value!.points.values().next().value!
-    const target = point.options[1].first!
-    const row = wrapper.findAll('.frame').filter(f => f.classes().includes('unreached') || f.classes().includes('unchosen'))
-    expect(row.length).toBeGreaterThan(0)
-    desk.seek(target.id)
-    await flushPromises()
-    expect(desk.playback.value!.choices.get(point.id)).toBe(1)
-    expect(wrapper.find('.frame.selected').exists()).toBe(true)
-  })
+  it.skipIf(!PILOT_FIXTURE)(
+    '3. 打开场景：切到步骤页签，按组合框嵌套列出全部步骤，alt 列出全部分支；单步时三处同步、序号一致；单击未选分支上的一步即切到该分支并定位',
+    async () => {
+      const { desk, wrapper } = await open('h5player')
+      desk.openScenario('sc.command')
+      await flushPromises()
+      expect(wrapper.find('.step-tree').exists()).toBe(true)
+      const options = wrapper.findAll('.option').map(o => o.text())
+      expect(options.some(t => t.includes('需要改图'))).toBe(true)
+      expect(options.some(t => t.includes('无需改图'))).toBe(true)
+      expect(wrapper.text()).toContain('引用：')
+      for (let i = 0; i < 3; i++) desk.next()
+      await flushPromises()
+      const cur = wrapper.findAll('.frame.selected')
+      expect(cur.length).toBeGreaterThan(0)
+      expect(Number(cur[0].find('.seq').text())).toBe(desk.run.currentIndex.value! + 1)
+      expect(desk.run.walked.value).toBe(3)
+      // 单击「无需改图」分支下的第一步
+      const point = desk.run.plan.value!.points.values().next().value!
+      const target = point.options[1].first!
+      const row = wrapper.findAll('.frame').filter(f => f.classes().includes('unreached') || f.classes().includes('unchosen'))
+      expect(row.length).toBeGreaterThan(0)
+      desk.seek(target.id)
+      await flushPromises()
+      expect(desk.playback.value!.choices.get(point.id)).toBe(1)
+      expect(wrapper.find('.frame.selected').exists()).toBe(true)
+    },
+  )
 
   it('§6.8-7 T7：选中步骤时它的帧为选中样式，同一可见消息的其他帧为「同一步」；选中其他对象时进度所在的帧只加小标记', async () => {
     const { desk, wrapper } = await open('h5p-arch-desk')

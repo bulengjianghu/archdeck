@@ -3,11 +3,11 @@
  * 端口选中（V2，sel=p:<接口 ID>）的副栏是端口面板（K11）——定义 · 实现者（描述 / 仅代码事实）· 使用者，单击实现者选中该模块。
  */
 import { expect, test } from '@playwright/test'
-import { openDesk, query, openPanel, PILOT_FIXTURE } from './helpers'
+import { PILOT_FIXTURE, expandLegend, openDesk, openPanel, query } from './helpers'
 
-test('L13、V2、K11：单击端口记号出端口面板，URL 带 sel=p:，单击实现者选中该模块', async ({ page }) => {
+test('L13 作废（ADR-0086）：画布不画节点端口记号；端口选中从 URL / 面板进，副栏是端口面板，单击实现者选中该模块', async ({ page }) => {
   test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
-  await openDesk(page, '/p/h5player?level=infra.framework')
+  await openDesk(page, '/p/h5player?level=infra.framework&sel=p:if.framework.plugin.PluginBase')
   await openPanel(page) // 抽屉缺省收起（第二十轮 §4）
   await expect(page.locator('.vue-flow__node .port-mark')).toHaveCount(0)
   const panel = page.locator('.panel')

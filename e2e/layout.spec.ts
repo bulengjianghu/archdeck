@@ -4,22 +4,21 @@
  */
 import { expect, test, type Page } from '@playwright/test'
 import {
+  PILOT_FIXTURE,
+  PILOT_MEDIA,
   activeTab,
+  clickName,
   closeNav,
   collapseDisplay,
   docTab,
   docTabs,
-  graphNode,
   openDesk,
-  openFilters,
+  openSidebar,
   query,
-  sidebar,
   sidePage,
+  sidebar,
   viewTab,
   views,
-  openSidebar,
-  PILOT_FIXTURE,
-  PILOT_MEDIA,
 } from './helpers'
 
 const dock = views

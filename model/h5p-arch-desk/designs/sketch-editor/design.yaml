@@ -12,7 +12,7 @@ design:
     **本设计同时是草图生命周期的第一个真实样本**（负责人 2026-10-22）：草图由协调者代架构师起草，AI 展开 r1，协调者评审留 feedback，
     至少 2 轮、最多 5 轮定稿；实现后核验一致即归档。本次架构师不参与，只走通流程、留下执行通路。
   base:
-    commit: 9bc567f4bf79418f7bfa17136aa2ba74257b51eb
+    commit: cf5564cfe2c6588c3ab6c85a8f1aea3911474ca5
     generatedAt: '2026-10-22'
   revisions:
     - id: r1

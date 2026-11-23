@@ -6,7 +6,7 @@
  *   （不随出现显隐）；结构视角的「表面 W」行随本层角标出现在脚注（L20①，出现集合与画布同一口径）。
  */
 import { expect, test, type Page } from '@playwright/test'
-import { openDesk, PILOT_MEDIA, waitSettled } from './helpers'
+import { openDesk, PILOT_FIXTURE, PILOT_MEDIA, waitSettled } from './helpers'
 
 test.use({ viewport: { width: 1700, height: 1100 } })
 
@@ -36,7 +36,7 @@ async function legendRows(page: Page, view: keyof typeof CAPS): Promise<number> 
 }
 
 // 独立仓库只带自项目描述；试点项目夹具不在时跳过（用例保留，夹具恢复即可运行）——只对在场的项目生成用例
-const PROJECTS = ['h5p-arch-desk', 'h5player', ...(PILOT_MEDIA ? [PILOT_MEDIA] : [])]
+const PROJECTS = ['h5p-arch-desk', ...(PILOT_FIXTURE ? (['h5player'] as const) : []), ...(PILOT_MEDIA ? [PILOT_MEDIA] : [])]
 
 for (const project of PROJECTS) {
   for (const [name, q] of [

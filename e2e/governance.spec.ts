@@ -2,11 +2,10 @@
  * 架构治理在画布上的三态（ADR-0087，V20–V25；取代 K9 的「代码事实」开关）：主张态不写「未证实」等事实标签、页头给「对照 · N 处」；
  * 对照态画差异（无承载空心、缺段断口、违规徽标与光晕、未解释粗虚线），页头计数与「‹ 第 k 处 · 成员 m / n ›」逐处定位（停在一处 = b:）；
  * 三态切换节点不动、视口不动（A2）；依赖差异线单击选中依赖、面板写反查（承载链命中、覆盖关系、未解释结论）。
- * 用试点项目（源码在本地是前提，G1）；试点项目夹具不在时跳过对应用例（用例保留，夹具恢复即可运行）；
- * 违规全在基线内时拦截事实端点去掉基线，让违规成为新的画出来。
+ * 用 h5player（源码在本地是前提，G1）；违规全在基线内时拦截事实端点去掉基线，让违规成为新的画出来。
  */
 import { expect, test, type Page } from '@playwright/test'
-import { openDesk, openPanel, PILOT_FIXTURE, query } from './helpers'
+import { PILOT_FIXTURE, openDesk, openPanel, query } from './helpers'
 
 const lens = (page: Page, l: 'claim' | 'contrast' | 'fact') => page.locator(`[data-head="canvas"] [data-lens="${l}"]`)
 /** 节点位置与视口：Vue Flow 的变换与各节点的 transform */
@@ -76,7 +75,7 @@ test('K5a：Projector 文件内概念子模块之间的关系，面板标「概�
   await expect(page.locator('.panel')).toContainText('不判定：概念拆分，同文件')
 })
 
-test('h5player：没有基线时违规画成叠加线；单击叠加线选中它并显示代码依赖面板', async ({ page }) => {
+test('h5player 没有基线：违规是线外红色光晕加徽标、线色不变（V21）；依赖差异线单击选中依赖，面板写反查（V22、V23）', async ({ page }) => {
   test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
   await page.route('**/source/h5player/facts.json', async route => {
     const res = await route.fetch()

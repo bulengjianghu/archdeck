@@ -1,6 +1,7 @@
 /** 交互视角（§6.1、§6.3，ADR-0031 之前称结构视角）：首页进入项目、分层总览、下钻与返回、单击选中 */
 import { expect, test } from '@playwright/test'
-import { LOAD_BUDGET, graphNode, openDesk, openPropsDrawer, PILOT_FIXTURE, query } from './helpers'
+import { LOAD_BUDGET, PILOT_FIXTURE, graphNode, openDesk, openPropsDrawer, query } from './helpers'
+
 test('首页列出项目，进入 h5player 看到分层总览；双击层下钻，面包屑返回', async ({ page }) => {
   test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
   await page.goto('./')
@@ -36,7 +37,9 @@ test('单击节点选中并在面板显示属性，单击空白取消选中', as
   expect(query(page).get('sel')).toBeNull()
 })
 
-test('L11：关系全是交互，进边的进点都在入口侧的前半（顶边左半 / 左边上半），后半留给端口记号（L13）', async ({ page }) => {
+test('L11（ADR-0081 修订）：进边在入口一侧——自上而下的进目标顶边、自下而上的进底边、同一排的与出边同侧；同一侧的进点按对端横向位置次序排开、互不重叠', async ({
+  page,
+}) => {
   test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
   await openDesk(page, '/p/h5player?level=infra&sel=m:infra.framework')
   await expect(page.locator('.vue-flow__edge').first()).toBeAttached()

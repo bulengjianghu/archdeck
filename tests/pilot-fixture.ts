@@ -15,9 +15,9 @@ export const PILOT_FIXTURE = existsSync('model/h5player')
  */
 export function pilotFrozenSourceAvailable(project: string): boolean {
   try {
-    const doc = parse(
-      readFileSync(path.join(PACKAGE_ROOT, 'tests', 'fixtures', 'frozen', FROZEN_DATE, project, 'system.yaml'), 'utf8'),
-    ) as { system?: { source?: { repo?: string } } }
+    const doc = parse(readFileSync(path.join(PACKAGE_ROOT, 'tests', 'fixtures', 'frozen', FROZEN_DATE, project, 'system.yaml'), 'utf8')) as {
+      system?: { source?: { repo?: string } }
+    }
     const repo = doc.system?.source?.repo
     if (!repo) return false
     const workspace = path.resolve(PACKAGE_ROOT, process.env.ARCH_WORKSPACE_ROOT ?? '../..')

@@ -102,7 +102,7 @@ describe('四处同源（C5、1-5、A3；B-02 K29）：画布、页头、核对�
       const view = projectLevel(h5!.index, level, DEFAULT_PROJECT_OPTIONS)
       const c = levelContrast(h5!.index, view, h5!.report, h5!.carriers, h5!.report.baseline)
       expect(c.counts).toMatchObject(h5Expect[level])
-      fourWays(h5.index, view, c, h5.report)
+      fourWays(h5!.index, view, c, h5!.report)
       const firstKnown = c.places.findIndex(p => p.known)
       expect(firstKnown).toBeGreaterThanOrEqual(0)
       expect(c.places.slice(firstKnown).every(p => p.known)).toBe(true)

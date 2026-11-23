@@ -249,7 +249,7 @@ describe('sketchTiers（C1「草图的行」，Q3）', () => {
     expect(rows.slice(0, browse.length).map(x => [x.id, x.members.filter(m => m !== `${mount}.brand-new`)])).toEqual(browse.map(x => [x.id, x.members]))
   })
 
-  it('没有代码事实 → null（一行）；分层总览 → null（行按声明）；父模块在当前版本里没有 → 空分层（全部进「未归层」）', () => {
+  it.skipIf(!H5PLAYER_FROZEN)('没有代码事实 → null（一行）；分层总览 → null（行按声明）；父模块在当前版本里没有 → 空分层（全部进「未归层」）', () => {
     const p = projects.get('h5p-arch-desk')!
     const cur = p.index
     // 第二十七轮 ADR-0090：DeskState 不再分层，分层总览改用「状态」

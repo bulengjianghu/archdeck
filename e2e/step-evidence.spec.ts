@@ -1,6 +1,7 @@
 /** 步骤的代码证据（S16–S18、D-21）：步骤面板列出候选调用点、单击在资料区滚到该行；无证据的步骤在时序图带「?」并进问题页签 */
 import { expect, test } from '@playwright/test'
-import { activeTab, openCheckList, openDesk, sidebar, sidePage, PILOT_FIXTURE } from './helpers'
+import { PILOT_FIXTURE, activeTab, openCheckList, openDesk, sidePage, sidebar } from './helpers'
+
 test('单步到 transition(openScenario)：面板按名字匹配到 desk/browse/actions.ts 的一行，单击在资料区预览并滚到该行', async ({ page }) => {
   await openDesk(page, '/p/h5p-arch-desk?sc=sc.open-and-play')
   // 从开头单步，直到选中 transition(openScenario) 那一步
@@ -38,7 +39,7 @@ test('单步到 transition(openScenario)：面板按名字匹配到 desk/browse/
   await expect(title).toHaveText(/^transition\(openScenario\)/)
 })
 
-test('无证据（无承载）的步骤：时序图消息带「?」，场景面板计数、场景列表「? N」，「问题」资料标签有「步骤无证据」', async ({ page }) => {
+test('无证据（无承载）的步骤：时序图消息带「?」，场景面板计数、场景列表「? N」，侧栏「待办」页有「步骤无证据」', async ({ page }) => {
   test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
   await openDesk(page, '/p/h5player?sc=sc.timeshift-leg-switch')
   // 场景面板住辅助栏步骤节（第二十轮 §6）

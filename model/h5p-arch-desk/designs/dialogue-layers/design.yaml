@@ -5,7 +5,7 @@ design:
   status: implemented
   goal: 把「对话会话」（state.desk.edit.dialogue，现在是一个 500 行的文件 src/state/desk/dialogue.ts）的下一层画成它实际的子结构：会话的值与转移、锚点、端口、卡片派生、协调，加上已有的 agent 通道同步；认可后按任务单把文件拆开、重新生成描述，验证第二十一轮的「起草 → 认可 → 任务单 → 归档」闭环（波 4 T4.2）。
   base:
-    commit: 8d708126e9fd39f89eb25a65a2fa98a2958d35b7
+    commit: e936caf281baf629f3c618b1494b3d98836275d7
     generatedAt: 2026-11-06
   approval:
     at: 2026-11-06

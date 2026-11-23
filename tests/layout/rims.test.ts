@@ -21,6 +21,7 @@ import {
 import { sampleFiles } from '../fixtures/sample'
 import { PROJECTS, frozenProject } from './clarity/frozen'
 import { levelIds } from './clarity/scenes'
+import { PILOT_FROZEN } from '../pilot-fixture'
 
 const ZONE = `
 modules:
@@ -110,25 +111,30 @@ describe('L14 分层总览', () => {
 })
 
 describe('L14、ADR-0081「密度」：边界角色不盖住带名', () => {
-  it('三个冻结项目的全部分层总览里，port / adapter 的块（连同骑在上沿的标签）不与任何带名文字区相交', async () => {
-    const hit = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
-    let checked = 0
-    for (const p of PROJECTS) {
-      const { index } = frozenProject(p)
-      for (const level of levelIds(index)) {
-        const view = projectLevel(index, level)
-        if (view.mode !== 'layered') continue
-        const pv = layoutLayered(view)
-        const texts = (view.bands ?? []).flatMap(b => bandTextBoxes(pv.nodes.get(b.layerId)!, false, isRootBands(view)))
-        for (const n of view.nodes.filter(x => x.rim && x.role === 'core')) {
-          const box = pv.nodes.get(n.id)!
-          // RimTag 骑在块上沿之上约 8 px
-          const withTag = { ...box, y: box.y - 8, h: box.h + 8 }
-          for (const t of texts) expect(hit(withTag, t), `${p} ${level} ${n.id}`).toBe(false)
-          checked++
+  // 量的是「三个冻结项目」的全部层次：冻结的试点项目源码不在本机（缺 ARCH_WORKSPACE_ROOT 指向上游检出）时跳过（用例保留，环境配好即全量）
+  it.skipIf(!PILOT_FROZEN)(
+    '三个冻结项目的全部分层总览里，port / adapter 的块（连同骑在上沿的标签）不与任何带名文字区相交',
+    async () => {
+      const hit = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+      let checked = 0
+      for (const p of PROJECTS) {
+        const { index } = frozenProject(p)
+        for (const level of levelIds(index)) {
+          const view = projectLevel(index, level)
+          if (view.mode !== 'layered') continue
+          const pv = layoutLayered(view)
+          const texts = (view.bands ?? []).flatMap(b => bandTextBoxes(pv.nodes.get(b.layerId)!, false, isRootBands(view)))
+          for (const n of view.nodes.filter(x => x.rim && x.role === 'core')) {
+            const box = pv.nodes.get(n.id)!
+            // RimTag 骑在块上沿之上约 8 px
+            const withTag = { ...box, y: box.y - 8, h: box.h + 8 }
+            for (const t of texts) expect(hit(withTag, t), `${p} ${level} ${n.id}`).toBe(false)
+            checked++
+          }
         }
       }
-    }
-    expect(checked).toBeGreaterThan(0)
-  }, 60000)
+      expect(checked).toBeGreaterThan(0)
+    },
+    60000,
+  )
 })

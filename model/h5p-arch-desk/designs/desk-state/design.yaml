@@ -5,5 +5,5 @@ design:
   status: draft
   goal: 尝试梳理并调整当前的草图设计
   base:
-    commit: 02b02174e0f40d697b0e0fbcc2797c24c072a466
+    commit: c166faa2cb130e158dc5a4820e946ff557f38472
     generatedAt: 2026-11-08
