@@ -324,7 +324,7 @@ modules:
     const v = none.fix.filter(x => x.attributes('data-todo') === 'violation')
     expect(v).toHaveLength(1)
     expect(v[0].find('.title').text()).toMatch(/^违规（/)
-    expect(none.wrapper.find('[data-testid="check-head"]').text()).toBe(`⚠ ${none.desk.todo.project.value!.count} 件要你处理`)
+    expect(none.wrapper.find('[data-testid="check-head"]').text()).toBe(`⚠ ${none.desk.todo.project.value!.count} 件要处理`)
     const based = await open({ createdAt: 't', violations: [], cyclicity: { modules: 9, files: 0 } })
     expect(
       based.fix
