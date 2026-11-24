@@ -112,3 +112,12 @@ export { levelContrast, placeCounts, unjudgedReason } from './contrast'
 export type { ClaimVerdict, ContrastMember, ContrastPlace, ContrastPlaceCounts, DiffKind, LevelContrast, UnjudgedReason } from './contrast'
 export { elementOrder } from './surface'
 export { compareGate, type GateResult, type GateInput, type GateSide, type GateModule, type GatePrinciple, type GateViolation, type GateCycle, type GateUndescribed, type GateEvidence, type PrincipleSource } from './branchGate'
+export { compareDiff, type DiffResult, type DiffInput, type DiffDep, type DiffTouched, type ChangedFile, type HardKind } from './branchDiff'
+export {
+  sliceOfModules,
+  sliceOfSketch,
+  sliceOfDiff,
+  sliceAnchors,
+  SliceError,
+  SLICE_LEGEND,
+} from './slice'

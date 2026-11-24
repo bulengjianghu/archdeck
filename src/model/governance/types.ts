@@ -795,3 +795,39 @@ export interface LevelContrast {
   inner: Map<string, number>
 }
 
+
+// ── 定位图的内容（SL-1–SL-5，契约 X2）：模型层 sliceOf* 算出，导出脚本（present.canvas.export）只排布、画成 SVG ──
+
+export type SliceNodeRole = 'touched' | 'neighbor' | 'target'
+export type SliceLineState = 'existing' | 'target' | 'added' | 'removed'
+
+export interface SliceNode {
+  /** 模块 ID（X1：data-anchor = m:<ID>） */
+  id: string
+  name: string
+  role: SliceNodeRole
+  deviation?: true
+  violation?: true
+}
+
+export interface SliceLine {
+  /** X1：r:<关系 ID> 或 d:<从>-><到> */
+  anchor: string
+  from: string
+  to: string
+  kind: 'relation' | 'dep'
+  state: SliceLineState
+  deviation?: true
+  violation?: true
+  /** 线上的人话短标签（如「越层」「成环」「没描述」「×3」）；没有为空 */
+  label?: string
+  /** 悬停说明（人话） */
+  title: string
+}
+
+export interface SliceSpec {
+  title: string
+  nodes: SliceNode[]
+  lines: SliceLine[]
+}
+

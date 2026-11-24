@@ -1,0 +1,173 @@
+/**
+ * 结构差异（GD-1–GD-5，契约 X4 §4.1，ADR-0094 I1）：同一份描述下 base 与 head 两份治理报告，加上两个提交之间改了哪些文件，
+ * 给出动了哪些模块、新增 / 消失 / 变方向的模块依赖（每条标跨层、未描述、违规、在新环上）、环度变化、未描述依赖的增减、
+ * 涉及的场景与接口、结构上难撤回的改动。不判红绿（红绿是 compareGate 的事）。
+ * 纯函数：文件清单与两份报告怎么来（git、按提交取代码事实）在接入层。
+ */
+import { moduleName } from '../names'
+import type { ModelIndex } from '../types'
+import { layerJudgement } from './rules'
+import type { GateModule, GateResult } from './branchGate'
+import type { GovernanceReport, ModuleDep } from './types'
+
+/** 一个改动的文件（路径相对源码根） */
+export interface ChangedFile {
+  file: string
+  added: number
+  removed: number
+}
+
+export interface DiffTouched {
+  module: GateModule
+  files: string[]
+  added: number
+  removed: number
+}
+
+/** 一条变化的模块依赖；crossesLayer 等标记按 head（消失的按 base）判 */
+export interface DiffDep {
+  key: string
+  from: GateModule
+  to: GateModule
+  /** 文件依赖条数 */
+  files: number
+  /** 两端落在最近公共祖先下不同的层（U2 的判定口径，不论是否允许） */
+  crossesLayer: boolean
+  /** 没有任何关系覆盖（K7） */
+  undescribed: boolean
+  /** 这对模块上有没豁免的违规（U2、U3、U4、U20） */
+  violation: boolean
+  /** 两端都在 head 新出现的环里 */
+  cycle: boolean
+  /** X1：d:<从>-><到> */
+  anchor: string
+}
+
+export type HardKind = 'cross-layer' | 'interface' | 'restratify' | 'new-module'
+
+export interface DiffResult {
+  summary: string
+  modules: { touched: DiffTouched[]; unowned: string[] }
+  deps: { added: DiffDep[]; removed: DiffDep[]; reversed: DiffDep[] }
+  cycles: GateResult['cycles']
+  undescribed: { added: number; removed: number }
+  violations: { added: number; known: number }
+  scenarios: { id: string; name: string; steps: number }[]
+  interfaces: { id: string; name: string; owner: GateModule; change: 'touched' }[]
+  structuralHard: { kind: HardKind; text: string; anchor: string }[]
+}
+
+export interface DiffInput {
+  /** 同一份描述（I1） */
+  index: ModelIndex
+  base: Pick<GovernanceReport, 'moduleDeps' | 'undescribed' | 'violations'>
+  head: Pick<GovernanceReport, 'moduleDeps' | 'undescribed' | 'violations'>
+  /** compareGate 的结果（环、新增违规沿用它的口径） */
+  gate: GateResult
+  changes: readonly ChangedFile[]
+  /** 文件 → 归属模块：head 的（删掉的文件按 base 的） */
+  ownersHead: ReadonlyMap<string, readonly string[]>
+  ownersBase: ReadonlyMap<string, readonly string[]>
+  /** head 上各模块的入口文件（G10）；没有为 null */
+  entryOf: (module: string) => string | null
+}
+
+export function compareDiff(input: DiffInput): DiffResult {
+  const { index, base, head, gate } = input
+  const mod = (id: string): GateModule => ({ id, name: moduleName(index, id) })
+
+  // GD-1：按文件归属的动到的模块（文件数降序，同数按 ID）
+  const touched = new Map<string, DiffTouched>()
+  const unowned: string[] = []
+  for (const c of input.changes) {
+    const owners = input.ownersHead.get(c.file) ?? input.ownersBase.get(c.file) ?? []
+    if (!owners.length) unowned.push(c.file)
+    for (const o of owners) {
+      const t = touched.get(o) ?? { module: mod(o), files: [], added: 0, removed: 0 }
+      t.files.push(c.file)
+      t.added += c.added
+      t.removed += c.removed
+      touched.set(o, t)
+    }
+  }
+  const touchedList = [...touched.values()]
+    .map(t => ({ ...t, files: [...t.files].sort() }))
+    .sort((a, b) => b.files.length - a.files.length || (a.module.id < b.module.id ? -1 : 1))
+
+  // GD-2：模块依赖的增减与变方向
+  const cyclePairs = new Set(gate.cycles.grew ? gate.cycles.added.flatMap(c => c.members.flatMap(a => c.members.map(b => `${a.id}->${b.id}`))) : [])
+  const dep = (d: ModuleDep, side: DiffInput['head']): DiffDep => {
+    const j = layerJudgement(index, d.from, d.to)
+    return {
+      key: d.key,
+      from: mod(d.from),
+      to: mod(d.to),
+      files: d.files.length,
+      crossesLayer: !!j && j.from !== j.to,
+      undescribed: side.undescribed.some(u => u.key === d.key),
+      violation: side.violations.some(v => v.status !== 'allowed' && v.from === d.from && v.to === d.to),
+      cycle: side === head && cyclePairs.has(d.key),
+      anchor: `d:${d.key}`,
+    }
+  }
+  const rev = (d: ModuleDep) => `${d.to}->${d.from}`
+  const addedRaw = [...head.moduleDeps.values()].filter(d => !base.moduleDeps.has(d.key))
+  const removedRaw = [...base.moduleDeps.values()].filter(d => !head.moduleDeps.has(d.key))
+  // 变方向：base 有 A→B 无 B→A，head 反之；只列在 reversed，不再算进增减
+  const reversedKeys = new Set(addedRaw.filter(d => removedRaw.some(r => r.key === rev(d))).map(d => d.key))
+  const byKey = (a: DiffDep, b: DiffDep) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)
+  const added = addedRaw.filter(d => !reversedKeys.has(d.key)).map(d => dep(d, head)).sort(byKey)
+  const removed = removedRaw.filter(d => !reversedKeys.has(rev(d))).map(d => dep(d, base)).sort(byKey)
+  const reversed = addedRaw.filter(d => reversedKeys.has(d.key)).map(d => dep(d, head)).sort(byKey)
+
+  // GD-3：未描述依赖的增减（按模块对的键）
+  const ub = new Set(base.undescribed.map(u => u.key))
+  const uh = new Set(head.undescribed.map(u => u.key))
+  const undescribed = { added: [...uh].filter(k => !ub.has(k)).length, removed: [...ub].filter(k => !uh.has(k)).length }
+
+  // GD-4：涉及的场景与接口
+  const ids = touchedList.map(t => t.module.id)
+  const scen = [...new Set(ids.flatMap(id => index.scenariosOf.get(id) ?? []))].sort()
+  const scenarios = scen.flatMap(id => {
+    const s = index.scenarios.get(id)
+    return s ? [{ id, name: s.name, steps: s.steps.length }] : []
+  })
+  const interfaces: DiffResult['interfaces'] = []
+  const entryTouched = new Set<string>()
+  for (const t of touchedList) {
+    const entry = input.entryOf(t.module.id)
+    if (!entry || !t.files.includes(entry)) continue
+    entryTouched.add(t.module.id)
+    for (const x of index.interfaces.values()) if (x.owner === t.module.id) interfaces.push({ id: x.id, name: x.name, owner: t.module, change: 'touched' })
+  }
+  interfaces.sort((a, b) => (a.id < b.id ? -1 : 1))
+
+  // GD-5：结构上难撤回的（跨层的新依赖、动对外入口、头一回有代码的模块）；同一份描述下不会出现改分层（restratify）
+  const structuralHard: DiffResult['structuralHard'] = []
+  for (const d of [...added, ...reversed].filter(d => d.crossesLayer))
+    structuralHard.push({ kind: 'cross-layer', text: `新增跨层依赖：「${d.from.name}」→「${d.to.name}」`, anchor: d.anchor })
+  for (const id of [...entryTouched].sort()) structuralHard.push({ kind: 'interface', text: `改了「${moduleName(index, id)}」的对外入口`, anchor: `m:${id}` })
+  const hadFiles = new Set([...input.ownersBase.values()].flat())
+  for (const t of touchedList)
+    if (!hadFiles.has(t.module.id) && t.files.some(f => input.ownersHead.has(f)))
+      structuralHard.push({ kind: 'new-module', text: `「${t.module.name}」头一回有了代码`, anchor: `m:${t.module.id}` })
+
+  const parts = [
+    touchedList.length ? `动了 ${touchedList.length} 个模块` : '没有动到有归属的模块',
+    added.length || removed.length || reversed.length
+      ? `模块依赖新增 ${added.length}、消失 ${removed.length}${reversed.length ? `、变方向 ${reversed.length}` : ''}`
+      : '模块依赖没有变化',
+    gate.cycles.grew ? '环度上升' : '环没有增加',
+  ]
+  return {
+    summary: parts.join('；'),
+    modules: { touched: touchedList, unowned: unowned.sort() },
+    deps: { added, removed, reversed },
+    cycles: gate.cycles,
+    undescribed,
+    violations: { added: gate.counts.violations, known: gate.violationsKnown },
+    scenarios,
+    interfaces,
+    structuralHard,
+  }
+}
