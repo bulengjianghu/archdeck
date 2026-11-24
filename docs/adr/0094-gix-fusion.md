@@ -1,6 +1,6 @@
 # ADR-0094：与 GIX 融合——架构台退为架构能力，人只在 GIX 拍板
 
-- 状态：已采纳·待实现（融合 W0；负责人 2026-11-23 裁 D1–D8「按建议」，2026-11-24 答 Q1–Q5）
+- 状态：已采纳·部分实现（融合 W0；负责人 2026-11-23 裁 D1–D8「按建议」，2026-11-24 答 Q1–Q5）。W1 T1.1 已实现：I1 按提交取事实、`arch gate`（C3，02 GT-1–GT-7）；其余接口待 W2–W4
 - 日期：2026-11-24
 - 决策人：项目负责人
 - 裁决：契约待定 P1–P3、P5–P10 由主会话 2026-11-24 裁定并写入本文与契约；P4 待负责人定
@@ -88,3 +88,11 @@ GIX → 架构台（执行机在有源码的机器上调，只读或只算不存
 - 架构台只支持 TS 事实：架构检查只在有描述、语言受支持的项目上启用，其余项目这一组为空、不报缺。
 - 新增的风险是误拦（描述不准导致假违规）：试点两周记误拦与漏拦，再定是否由负责人在 GIX 规则页加「有描述的项目必须有架构检查」。
 - 本 ADR 只定边界与约定；各接口的实现与验收按 `10-implementation-plan.md` 的 W1–W4 分波进行，实现后把状态改为「已实现」并补修订节。
+
+## 实现状态
+
+| 接口 | 状态 | 位置 |
+|---|---|---|
+| I1 按提交取事实 | 已实现（W1 T1.1）：`scripts/checkout.ts`（`cachedCheckout`、`resolveCommit`，冻结夹具共用）；两次加载各建一个查询核心，源码根经 `ARCH_SOURCE_ROOT_<项目>` 指到检出 | `scripts/checkout.ts`、`scripts/agent/gate.ts` |
+| C3 `arch gate`（X3） | 已实现（W1 T1.1）：02 GT-1–GT-7；模型层 `compareGate`，接入层 `runGate` / `gatePreflight` / `gateTap` | `src/model/governance/branchGate.ts`、`scripts/agent/gate.ts`、`scripts/arch.ts` |
+| C1、C2、C4–C7，R1–R4 | 待实现（W2–W4） | — |
