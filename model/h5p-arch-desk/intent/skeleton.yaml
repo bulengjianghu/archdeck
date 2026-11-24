@@ -37,7 +37,7 @@ sketch:
         - id: present.version
           name: 版本切换与设计信息条
           kind: subsystem
-          responsibility: 信息条三区（身份 / 动作 / 对比）；草图下一条挂载点面包屑，也是升级的落点；保存并交给 AI（SK-20）。
+          responsibility: 信息条三区（身份 / 动作 / 对比）；草图下一条挂载点面包屑，也是升级的落点；保存并拆成任务（SK-20；W4 A9 起「交给 AI」改为经 GIX 拆任务）。
           docRefs: [ docs/adr/0002-design-versions.md ]
         - id: present.sketch
           name: 草图编辑
@@ -89,10 +89,6 @@ sketch:
           name: 导航
           kind: subsystem
           responsibility: 面包屑（含返回项目列表）、搜索跳转、显示开关。
-        - id: present.issues
-          name: 待办页
-          kind: subsystem
-          responsibility: 侧栏「待办」页（LY-34，ADR-0092；取代原「问题」资料标签）：全项目的待办，读待办的唯一数据源 desk.todo（ADR-0093）——分组同核对（待确认 / 待修 / 提示，提示不计入件数）；按模块（层 → 模块 → 条目）或按种类排；单击一条即选中那个模块或那一处，页面不清空、不跳动；页头「…」菜单「复制为 Markdown」（与命令行 issues 同一份）。画布左上角的「⚠ N 待办」胶囊单击打开这一页。
         - id: present.shared
           name: 呈现共用件
           kind: subsystem
@@ -332,10 +328,6 @@ sketch:
     - id: rel.ad.desk-nav
       from: present.desk-view
       to: present.nav
-      type: commands
-    - id: rel.ad.desk-issues
-      from: present.nav-tree
-      to: present.issues
       type: commands
     - id: rel.ad.desk-version
       from: present.desk-view

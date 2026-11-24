@@ -92,7 +92,7 @@ orders:
       from: [ model.types ]
       to: '*'
 
-  # 呈现层（裁决 25）：撤分层，16 个子模块平铺（记拆分信号；区块收进项目视图另排）
+  # 呈现层（裁决 25）：撤分层，15 个子模块平铺（W4 A1 删除待办页 present.issues）（记拆分信号；区块收进项目视图另排）
   present:
     - id: page-not-shell
       text: 页面不依赖外壳
@@ -113,7 +113,6 @@ orders:
           present.canvas,
           present.panel,
           present.nav,
-          present.issues,
         ]
       to: [ present.shell, present.project-list, present.desk-view ]
     - id: base-shared

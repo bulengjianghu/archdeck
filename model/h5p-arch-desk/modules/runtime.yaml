@@ -72,7 +72,7 @@ modules:
     summary: 按情境的固定排布放三类标签，视图随主语
     parent: present.desk-view
     adrs: [64, 55]
-    responsibility: '项目视图右边的视图区（ADR-0064；第二十七轮 ADR-0092 修订）：页头是主语条（SubjectBar：路径 › 名称、ID、角色徽标，右端收起视图区，LY-7、LY-12），其下是按情境固定排布的标签组（排布表定组与次序，不可拖、不可跨组，LY-10e，ADR-0067；草图情境是一组〔图解 描述 核对 输入输出 矩阵〕，LY-26），分隔是 1px 线、可拖；标签栏 34px、标签是文字，选中为深色字加 2px 下划线（LY-8）。视图标签（图解、描述、核对，以及输入输出、矩阵）按类型各一个、内容是主语的投影（ViewDoc，LY-13），全部常驻、没有 ×，「核对 ⚠k」的 k 与核对卡卡头同口径（PC-20）；情境标签（时序图）跟随场景，名带进度「时序图 · 2/8」。资料标签只剩文档——源代码、设计说明、ADR：标签栏末尾「+ ▾」（菜单标题「打开文档」）按当前主语模块列这三类，开成资料标签（LY-39）；资料标签不跟随主语，× 只在悬停时出现，预览标签斜体、被下一次不固定的打开替换，双击固定（LY-8a）；原「问题」「对话」「改动」资料标签已删（问题 → 侧栏待办页、改动 → 侧栏改动页，LY-31、LY-34、LY-38）。对话常驻视图区底部（DialogueBar，LY-36）：收着时一行「对话 · ⌃ 展开」与输入框，点展开或开始输入即展开、占视图区下半（工作区 dialogue.height，可拖，本机记住），输入框左下是主语芯片「关于：<主语> ✕」（DL-102），对话头可开新对话、找回旧的一条（DL-103）；展开只由人的动作或预填（dialogue.ask，DL-104）引起。内容里的模块引用悬停即在画布描边提示（LY-15，refHover），单击即选中。图解（EX-3、EX-4、EX-7）是只给 allow-scripts 的沙箱 iframe：srcdoc 注入禁止网络请求的 CSP 与桥接脚本，arch:select 即选中模块、arch:open 看另一份图解、arch:size 撑高（LY-13e）。'
+    responsibility: '项目视图右边的视图区（ADR-0064；第二十七轮 ADR-0092 修订）：页头是主语条（SubjectBar：路径 › 名称、ID、角色徽标，右端收起视图区，LY-7、LY-12），其下是按情境固定排布的标签组（排布表定组与次序，不可拖、不可跨组，LY-10e，ADR-0067；草图情境是一组〔图解 描述 核对 输入输出 矩阵〕，LY-26），分隔是 1px 线、可拖；标签栏 34px、标签是文字，选中为深色字加 2px 下划线（LY-8）。视图标签（图解、描述、核对，以及输入输出、矩阵）按类型各一个、内容是主语的投影（ViewDoc，LY-13），全部常驻、没有 ×，「核对 ⚠k」的 k 与核对卡卡头同口径（PC-20）；情境标签（时序图）跟随场景，名带进度「时序图 · 2/8」。资料标签只剩文档——源代码、设计说明、ADR：标签栏末尾「+ ▾」（菜单标题「打开文档」）按当前主语模块列这三类，开成资料标签（LY-39）；资料标签不跟随主语，× 只在悬停时出现，预览标签斜体、被下一次不固定的打开替换，双击固定（LY-8a）；原「问题」「对话」「改动」资料标签已删（问题 → 侧栏待办页、改动 → 侧栏改动页，LY-31、LY-34、LY-38；待办页 W4 A1 删除，由 GIX「等你」取代）。对话常驻视图区底部（DialogueBar，LY-36）：收着时一行「对话 · ⌃ 展开」与输入框，点展开或开始输入即展开、占视图区下半（工作区 dialogue.height，可拖，本机记住），输入框左下是主语芯片「关于：<主语> ✕」（DL-102），对话头可开新对话、找回旧的一条（DL-103）；展开只由人的动作或预填（dialogue.ask，DL-104）引起。内容里的模块引用悬停即在画布描边提示（LY-15，refHover），单击即选中。图解（EX-3、EX-4、EX-7）是只给 allow-scripts 的沙箱 iframe：srcdoc 注入禁止网络请求的 CSP 与桥接脚本，arch:select 即选中模块、arch:open 看另一份图解、arch:size 撑高（LY-13e）。'
     abstraction: 一列（DockPane）是主语条加按组排的标签；一组（DockGroup）是标签栏加活动标签的内容；视图标签的内容交给 ViewDoc（按主语分派到图解 / 图解空态、面板的描述部分与核对部分、步骤节、时序图），资料标签交给源代码预览或种类表登记的正文组件（对话、问题等）。
     invariants:
       - { text: 只读 desk.workspace 的状态与主语、只经它的 dispatch 发意图，自身不存标签与分组, adr: 64 }
@@ -163,7 +163,7 @@ modules:
     summary: 以树显示完整模块层级，同步层次与选中
     parent: present.nav-tree
     responsibility: '系统为根的完整模块层级（T2：层按 order；结构 / 交互视角下「只看现状」开启时不列目标态模块，回放中不受开关影响）。每个模块行尾挂 ⚠N（子树的待办数 desk.todo.countOf，0 不显示；已确认的仍带 ✓，T9），「只看有待办」只列有待办的分支并展开到它们（T10）。状态 → 树：当前层次的祖先链展开并标出当前层次，选中的模块高亮、展开到它并滚到可见；回放中标出参与本场景的模块与进度所在步骤的两端（T3、T5）。树 → 意图：单击 = revealModule（N4），单击系统 = 回根层，双击有子模块的 = drillInto，悬停本层可见的模块 = setHover（T4）；右键「在此设计」与「据此起草分层」（父模块没分层且至少两个子模块时可用，调 desk.draftStrata，失败在树下写一行原因，ST-13）。'
-    codeRefs: [src/components/tree/ModuleTree.vue, src/components/tree/ModuleTreeNode.vue]
+    codeRefs: [src/components/tree/ModuleTree.vue, src/components/tree/ModuleTreeNode.vue, src/components/tree/todoSource.ts]
   - id: present.nav-tree.steps
     name: 步骤树
     summary: 以树显示步骤大纲，标出进度与本层可见性
