@@ -11,6 +11,7 @@ import { computed, shallowRef, type ComputedRef, type ShallowRef } from 'vue'
 import {
   assignFiles,
   diffSides,
+  plannedCover,
   governanceReport,
   type EntryOf,
   parseDesignSketches,
@@ -130,6 +131,8 @@ export function createTask({ link, fetcher, index, view, headOwn, headReport, he
       head: { report: head, own: hOwn, files: headFiles.value },
       changes: s.value.changed,
       entryOf: headEntryOf.value,
+      // 联调 64 A-1：约定草图覆盖的新连线不算「没描述」，与执行机的 `arch gate --sketch` 同口径（GIX 放行门判绿时这里也不画 ✗）
+      ...(sketch.value?.sketch ? { planned: plannedCover(idx, sketch.value.sketch.def) } : {}),
     })
   })
 

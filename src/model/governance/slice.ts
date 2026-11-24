@@ -176,7 +176,7 @@ export function sliceOfDiff(
       state,
       ...(red ? { violation: true as const } : {}),
       ...(label ? { label } : {}),
-      title: `${how}依赖：「${d.from.name}」→「${d.to.name}」（${d.files} 处）${d.crossesLayer ? '，跨层' : ''}${d.violation ? '，违反架构规矩' : ''}${d.cycle ? '，在新出现的环上' : ''}${d.undescribed ? '，描述里没有这条交互' : ''}`,
+      title: `${how}依赖：「${d.from.name}」→「${d.to.name}」（${d.files} 处）${d.crossesLayer ? '，跨层' : ''}${d.violation ? '，违反架构规矩' : ''}${d.cycle ? '，在新出现的环上' : ''}${d.undescribed ? '，描述里没有这条交互' : ''}${d.planned ? '，约定内的新连线、描述待跟上' : ''}`,
     }
   }
   for (const d of diff.deps.added) lines.push(depLine(d, 'added', '新增'))

@@ -17,6 +17,7 @@ import { parse as parseYaml } from 'yaml'
 import {
   checkSketchAgainstHead,
   diffSides,
+  plannedCover,
   type AddedDep,
   load as loadFiles,
   moduleName,
@@ -316,6 +317,8 @@ export function computeDiff(opts: DiffOptions): { doc: DiffDoc; index: ModelInde
     entryOf: s.head.entryOf,
     headIssues: s.head.issues,
     modelDir: s.modelDir,
+    // 联调 64 A-1：带 --sketch 时约定覆盖的新连线不算「没描述」（同 arch gate --sketch），slice --diff 不再把它画成违规
+    ...(ext?.entities[0] ? { planned: plannedCover(s.head.index, ext.entities[0].def) } : {}),
   })
   const sketch = ext ? checkExternalSketch({ loaded: s.head, ref: s.headRef, commit: s.headCommit }, ext, accepted, addedDepsOf(result)) : null
   const doc: DiffDoc = {

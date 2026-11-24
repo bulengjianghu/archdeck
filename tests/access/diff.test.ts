@@ -11,7 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { GateError, descriptionText, loadOne } from '../../scripts/agent/gate'
 import { changedFiles, readExternalSketch, runDiff, runSketchCheck, runSlice } from '../../scripts/agent/diff'
 import { CHECKOUT_CACHE_ENV, checkoutCacheDir, pruneCheckouts } from '../../scripts/checkout'
-import { assignFiles, diffSides, governanceReport, parseDesignSketches, sliceOfModules, taskOverlay } from '../../src/model'
+import { assignFiles, diffSides, governanceReport, parseDesignSketches, plannedCover, sliceOfModules, taskOverlay } from '../../src/model'
 import { readTaskSource } from '../../vite/readTask'
 import { readCodeDeps } from '../../vite/readDeps'
 import { DEFAULT_GLOSSARY, lintExplain } from './explainLint'
@@ -290,7 +290,7 @@ function expectFragment(svg: string) {
 
 describe('D8 任务视角与 arch diff 同一口径（44 号裁决）', () => {
   /** 按任务视角（desk.task）的取法拼出叠加：base 载荷来自开发服务器的 readTaskSource，head 的事实是 head 检出的加载结果，base 的报告按同一份描述现算 */
-  function taskViewOf(base: string, head: string, sketchText?: string) {
+  function taskViewOf(base: string, head: string, sketchText?: string, withPlanned = false) {
     const payload = readTaskSource(modelRoot, 'app', pkg, { base, head }, readCodeDeps, env())!
     const h = loadOne({ root: pkg, env: env(), project: 'app', base: '' }, head).side.loaded
     const baseOwn = assignFiles(h.index, payload.base.files, h.index.model.sourceIgnore)
@@ -301,6 +301,9 @@ describe('D8 任务视角与 arch diff 同一口径（44 号裁决）', () => {
       head: { report: h.report, own: h.own, files: h.files },
       changes: payload.changed,
       entryOf: h.entryOf,
+      ...(withPlanned && sketchText
+        ? { planned: plannedCover(h.index, parseDesignSketches([{ design: 'task', file: { path: 'designs/task/sketches/t.yaml', text: sketchText } }])[0].def) }
+        : {}),
     })
     const sketch = sketchText ? parseDesignSketches([{ design: 'task', file: { path: 'designs/task/sketches/t.yaml', text: sketchText } }])[0] : null
     return taskOverlay({ index: h.index, branch, sketch, headReport: h.report })
@@ -331,6 +334,22 @@ describe('D8 任务视角与 arch diff 同一口径（44 号裁决）', () => {
         .sort(),
     )
     expect(ext.deviations.find(x => x.key === 'missing-relation:r.ui-base')).toMatchObject({ severity: 'info', satisfiedBy: { code: 1 } })
+  })
+  it('联调 64 A-1：任务视角带约定：没有「没描述的依赖」违规，架构检查不判红', () => {
+    const o = taskViewOf(commits.c0, commits.c2, SKETCH, true)
+    expect(o.violations.filter(v => v.kind === 'undescribed')).toEqual([])
+    expect(o.verdict).toBe('green')
+    expect(taskViewOf(commits.c0, commits.c2, SKETCH).violations.filter(v => v.kind === 'undescribed')).toHaveLength(1)
+  })
+})
+
+describe('联调 64 A-1：约定内的新连线在差异与任务视角里不算没描述（同 gate --sketch）', () => {
+  it('arch diff --sketch：约定覆盖的 ui → base 标 planned、不标 undescribed，未描述增量不计它；不给草图同以前', () => {
+    const d = runDiff({ root: pkg, env: env(), project: 'app', base: commits.c0, head: commits.c2, sketch: path.join(ws, 'sketch.yaml'), now })
+    expect(d.deps.added.map(x => [x.key, x.undescribed, x.planned])).toEqual([['ui->base', false, true]])
+    expect(d.undescribed.added).toBe(0)
+    const plain = diff(commits.c0, commits.c2)
+    expect(plain.deps.added.map(x => [x.key, x.undescribed, x.planned])).toEqual([['ui->base', true, undefined]])
   })
 })
 

@@ -36,6 +36,8 @@ export interface DiffDep {
   crossesLayer: boolean
   /** 没有任何关系覆盖（K7） */
   undescribed: boolean
+  /** C-1(a)：没描述、但约定草图覆盖了（同 gate 的 plannedUndescribed）——不算没描述、不标红，描述待跟上（联调 64 A-1）；只在给了约定时出现 */
+  planned?: boolean
   /** 这对模块上有没豁免的违规（U2、U3、U4、U20） */
   violation: boolean
   /** 两端都在 head 新出现的环里 */
@@ -97,15 +99,19 @@ export function compareDiff(input: DiffInput): DiffResult {
 
   // GD-2：模块依赖的增减与变方向
   const cyclePairs = new Set(gate.cycles.grew ? gate.cycles.added.flatMap(c => c.members.flatMap(a => c.members.map(b => `${a.id}->${b.id}`))) : [])
+  const plannedKeys = new Set(gate.plannedUndescribed.map(u => u.key))
   const dep = (d: ModuleDep, side: DiffInput['head']): DiffDep => {
     const j = layerJudgement(index, d.from, d.to)
+    const undescribed = side.undescribed.some(u => u.key === d.key)
+    const planned = undescribed && side === head && plannedKeys.has(d.key)
     return {
       key: d.key,
       from: mod(d.from),
       to: mod(d.to),
       files: d.files.length,
       crossesLayer: !!j && j.from !== j.to,
-      undescribed: side.undescribed.some(u => u.key === d.key),
+      undescribed: undescribed && !planned,
+      ...(planned ? { planned: true } : {}),
       violation: side.violations.some(v => v.status !== 'allowed' && v.from === d.from && v.to === d.to),
       cycle: side === head && cyclePairs.has(d.key),
       anchor: `d:${d.key}`,
@@ -124,7 +130,7 @@ export function compareDiff(input: DiffInput): DiffResult {
   // GD-3：未描述依赖的增减（按模块对的键）
   const ub = new Set(base.undescribed.map(u => u.key))
   const uh = new Set(head.undescribed.map(u => u.key))
-  const undescribed = { added: [...uh].filter(k => !ub.has(k)).length, removed: [...ub].filter(k => !uh.has(k)).length }
+  const undescribed = { added: [...uh].filter(k => !ub.has(k) && !plannedKeys.has(k)).length, removed: [...ub].filter(k => !uh.has(k)).length }
 
   // GD-4：涉及的场景与接口
   const ids = touchedList.map(t => t.module.id)
@@ -192,6 +198,8 @@ export interface DiffSidesInput {
   /** head 的描述问题（GT-5）；任务视角不取（TV-6），缺省为空 */
   headIssues?: GateInput['headIssues']
   modelDir?: string
+  /** C-1(a)：约定草图关系覆盖的新连线（plannedCover），同 `arch gate --sketch`——给了就不算「没描述」、另列 plannedUndescribed（联调 64 A-1） */
+  planned?: GateInput['planned']
 }
 
 /**
@@ -200,7 +208,7 @@ export interface DiffSidesInput {
  */
 export function diffSides(input: DiffSidesInput): { gate: GateResult; diff: DiffResult } {
   const { index, base, head } = input
-  const gate = compareGate({ index, base: base.report, head: head.report, headIssues: input.headIssues ?? [], modelDir: input.modelDir ?? '' })
+  const gate = compareGate({ index, base: base.report, head: head.report, headIssues: input.headIssues ?? [], modelDir: input.modelDir ?? '', planned: input.planned })
   const files = new Set([...base.files, ...head.files])
   const ignored = (f: string) => head.own.ignored.has(f) || base.own.ignored.has(f)
   const diff = compareDiff({
