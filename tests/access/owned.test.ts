@@ -6,7 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import { compareOwned } from '../../src/model'
-import { governanceDir, ownedFingerprint, ownedHashes, readOwned, registerOwned, touchOwned } from '../../vite/governanceStore'
+import { OwnedFilesError, governanceDir, ownedFingerprint, ownedHashes, readOwned, registerOwned, touchOwned } from '../../vite/governanceStore'
 import { appendAllow, appendFeedback } from '../../vite/writeModel'
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'arch-owned-'))
@@ -73,5 +73,36 @@ describe('X6 指纹门禁', () => {
     // 不是人拥有的文件不登记
     touchOwned(modelRoot, 'p', 'modules/m.yaml')
     expect(Object.keys(readOwned(governanceDir(modelRoot, 'p'))!.files)).toEqual(['rules.yaml'])
+  })
+})
+
+describe('OW-1 arch own --files（契约 X6 §6.5，56 §6-1）', () => {
+  it('只登记给的文件，其余条目原样保留；没给的改动照旧报 owned.changed', () => {
+    registerOwned(modelRoot, 'p', '2026-11-25T00:00:00Z')
+    write('rules.yaml', 'rules:\n  allow: [{ from: a, to: b, reason: 卡上同意 }]\n')
+    write('intent/skeleton.yaml', 'sketch: { id: skeleton, mount: root }\n')
+    const before = readOwned(governanceDir(modelRoot, 'p'))!.files
+    const r = registerOwned(modelRoot, 'p', '2026-11-25T01:00:00Z', ['rules.yaml', './rules.yaml'])
+    expect(r.files).toEqual(['rules.yaml'])
+    const after = readOwned(governanceDir(modelRoot, 'p'))!
+    expect(after.updatedAt).toBe('2026-11-25T01:00:00Z')
+    expect(after.files['rules.yaml']).not.toBe(before['rules.yaml'])
+    expect(after.files['intent/skeleton.yaml']).toBe(before['intent/skeleton.yaml'])
+    expect(lint().map(i => [i.code, i.file])).toEqual([['owned.changed', 'intent/skeleton.yaml']])
+  })
+  it('已删的文件去掉条目；没登记过的新文件登记上', () => {
+    registerOwned(modelRoot, 'p')
+    fs.rmSync(path.join(P, 'designs/d/sketches/root.yaml'))
+    write('source-ignore.yaml', 'sourceIgnore: []')
+    const r = registerOwned(modelRoot, 'p', undefined, ['designs/d/sketches/root.yaml', 'source-ignore.yaml'])
+    expect(r).toMatchObject({ files: ['source-ignore.yaml'], removed: ['designs/d/sketches/root.yaml'] })
+    expect(lint()).toEqual([])
+  })
+  it('不是人拥有的文件、越出描述目录、绝对路径、空、不存在也没登记过：拒绝，什么都不写', () => {
+    registerOwned(modelRoot, 'p', '2026-11-25T00:00:00Z')
+    const snap = fs.readFileSync(path.join(governanceDir(modelRoot, 'p'), 'owned.json'), 'utf8')
+    for (const bad of [['modules/m.yaml'], ['../q/rules.yaml'], [path.join(P, 'rules.yaml')], [''], ['intent/none.yaml'], ['rules.yaml', 'system.yaml']])
+      expect(() => registerOwned(modelRoot, 'p', undefined, bad)).toThrow(OwnedFilesError)
+    expect(fs.readFileSync(path.join(governanceDir(modelRoot, 'p'), 'owned.json'), 'utf8')).toBe(snap)
   })
 })

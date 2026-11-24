@@ -51,7 +51,8 @@
  *                                 --write 把现在的依据写进图解的 arch-basis（生成图解或按改动核对完之后执行）；
  *                                 --origin 把来历「沉淀自任务」写进 arch-origin（EX-22，须给模块，不进依据）
  *   baseline                      生成基线 governance/baseline.json（U7，由人执行并提交）
- *   own                           登记人拥有文件的指纹 governance/owned.json（X6，人改完草图 / 规则 / 忽略清单后执行）
+ *   own [--files <逗号分隔>] [--json] 登记人拥有文件的指纹 governance/owned.json（X6，人改完草图 / 规则 / 忽略清单后执行）；
+ *                                 --files 只登记这些文件（路径相对描述目录，OW-1），其余条目不变；不是人拥有的文件、越出描述目录退出 2
  *   sketch-check [--design <设计>] [--revision <轮次>]   草图核验（X4、X17）：缺省为活动草图对当前版本；给了设计时逐张报告，
  *                                 并附两个对比（相对基线、相对当前版本 / 该轮），按血缘表述
  *   sketch-check --sketch <文件> [--base <ref>] [--accepted <文件>] [--against head|<ref>] [--schema 1] [--json]
@@ -713,8 +714,18 @@ async function run(): Promise<number> {
       return 0
     }
     case 'own': {
-      const r = svc.own(project)
-      console.log(`已写入 ${r.file}：${r.files.length} 个人拥有的文件（${r.files.join('、')}）`)
+      // OW-1（X6 §6.5，56 §6-1）：--files <逗号分隔>，路径相对描述目录，只登记这些
+      const only = flags.has('files') ? (str('files') ?? '').split(',') : undefined
+      const r = svc.own(project, only)
+      if (asJson) {
+        console.log(JSON.stringify({ schemaVersion: 1, kind: 'arch.own', ...r }, null, 2))
+        return 0
+      }
+      console.log(
+        r.partial
+          ? `已写入 ${r.file}：只登记了 ${r.files.length} 个文件（${r.files.join('、') || '无'}）${r.removed.length ? `，去掉已删的 ${r.removed.join('、')}` : ''}；其余条目不变`
+          : `已写入 ${r.file}：${r.files.length} 个人拥有的文件（${r.files.join('、')}）`,
+      )
       console.log('此后 lint:model 对这些文件的改动报错 owned.changed；人改完再运行一次本命令。')
       return 0
     }

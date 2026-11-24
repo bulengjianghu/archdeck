@@ -149,11 +149,46 @@ export function ownedHashes(projectDir: string): Record<string, string> {
   return out
 }
 
-/** 命令行 arch own：把全部人拥有文件的指纹写进 owned.json（只由人执行） */
-export function registerOwned(modelRoot: string, project: string, at = new Date().toISOString()): { file: string; files: string[] } {
-  const files = ownedHashes(path.join(modelRoot, project))
+/** `arch own --files` 的一条路径不能登记（不是人拥有的文件、越出描述目录） */
+export class OwnedFilesError extends Error {}
+
+/**
+ * 命令行 arch own：把全部人拥有文件的指纹写进 owned.json（执行条件见 ADR-0094：人，或 GIX 卡上有人的决定后的执行机）。
+ * OW-1（契约 X6 §6.5，56 §6-1）：给了 only（`--files`，路径相对描述目录）时只登记这些文件——其余条目原样保留；
+ * 文件已删的去掉它的条目；不是人拥有的文件（isOwnedFile）、绝对路径、带 `..` 的整条拒绝，什么都不写
+ */
+export function registerOwned(
+  modelRoot: string,
+  project: string,
+  at = new Date().toISOString(),
+  only?: readonly string[],
+): { file: string; files: string[]; removed: string[] } {
+  const dir = path.join(modelRoot, project)
+  if (!only) {
+    const files = ownedHashes(dir)
+    const file = writeOwned(governanceDir(modelRoot, project), { updatedAt: at, files })
+    return { file, files: Object.keys(files).sort(), removed: [] }
+  }
+  const wanted = [...new Set(only.map(f => f.trim().replace(/^\.\//, '')).filter(Boolean))]
+  if (!wanted.length) throw new OwnedFilesError('--files 没给文件：写成逗号分隔、相对描述目录的路径，如 intent/strata.yaml,rules.yaml')
+  for (const rel of wanted) {
+    if (path.isAbsolute(rel) || rel.split(/[\\/]/).includes('..'))
+      throw new OwnedFilesError(`「${rel}」要写相对描述目录（model/${project}/）的路径，不能越出它`)
+    if (!isOwnedFile(rel)) throw new OwnedFilesError(`「${rel}」不是人拥有的文件（04 §3）：arch own 只登记草图、规则、忽略清单等人拥有的文件`)
+  }
+  const prev = readOwned(governanceDir(modelRoot, project))
+  const files = { ...(prev?.files ?? {}) }
+  const removed: string[] = []
+  for (const rel of wanted) {
+    const full = path.join(dir, rel)
+    if (fs.existsSync(full)) files[rel] = ownedFingerprint(fs.readFileSync(full, 'utf8'))
+    else if (rel in files) {
+      delete files[rel]
+      removed.push(rel)
+    } else throw new OwnedFilesError(`「${rel}」不存在，也没登记过`)
+  }
   const file = writeOwned(governanceDir(modelRoot, project), { updatedAt: at, files })
-  return { file, files: Object.keys(files).sort() }
+  return { file, files: wanted.filter(f => !removed.includes(f)).sort(), removed }
 }
 
 /** 写入端点写完一个人拥有的文件后更新它的指纹；没有 owned.json 时新建、只含这一项（其余待人登记） */

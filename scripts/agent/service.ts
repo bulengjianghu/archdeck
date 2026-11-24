@@ -105,6 +105,7 @@ import {
   readLedger,
   readOwned,
   registerOwned,
+  OwnedFilesError,
   sourceCommit,
   writeBaseline,
 } from '../../vite/governanceStore'
@@ -897,12 +898,18 @@ export function createService(opts: ServiceOptions) {
       }
     },
 
-    /** X6：登记人拥有文件的指纹，只给命令行、由人执行 */
-    own(p?: string) {
+    /** X6：登记人拥有文件的指纹，只给命令行（MCP 不暴露）；only 为 `--files`（OW-1），只登记这些 */
+    own(p?: string, only?: readonly string[]) {
       const project = projectId(p)
-      const r = registerOwned(modelRoot, project)
+      let r: ReturnType<typeof registerOwned>
+      try {
+        r = registerOwned(modelRoot, project, undefined, only)
+      } catch (e) {
+        if (e instanceof OwnedFilesError) throw new ServiceError(e.message)
+        throw e
+      }
       cache.delete(project)
-      return { file: path.relative(opts.root, r.file), files: r.files }
+      return { file: path.relative(opts.root, r.file), files: r.files, removed: r.removed, partial: !!only }
     },
 
     /**
