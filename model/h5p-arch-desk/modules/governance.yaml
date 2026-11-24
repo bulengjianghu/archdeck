@@ -145,7 +145,7 @@ modules:
     name: 治理报告与门禁
     summary: 汇成治理报告，按基线给出门禁错误
     parent: model.governance
-    responsibility: 组合事实、比对、违规、环与基线成治理报告（含端口实现者 implementers（K5c）、子类 subclasses（K12）、组装 assembly 与组装根 assemblyRoots（K13）；疑似共用件与共用件反向依赖，反向依赖报 warning 不进门禁，U11、U12；端口孤立并入问题，U14）；按基线标出新增 / 已知并给出门禁问题（U8）；页面只取门禁错误（U9）；由报告生成基线（U7）。架构检查的比较 compareGate（GT-1–GT-5，ADR-0094）：同一份描述下 base 与 head 两份报告只对新增开火——新增违规、环度上升、新增未描述依赖、人拥有文件未登记，每条附原则原文，环与未描述依赖附父模块的原则（fallback）。结构差异 compareDiff（GD-1–GD-5，契约 X4）：同一份描述下两份报告加上改动的文件，给出动到的模块、新增 / 消失 / 变方向的模块依赖（跨层、违规、成环、没描述）、环度与未描述依赖的增减、涉及的场景与接口、难撤回的改动，不判红绿。定位图的内容 sliceOfModules / sliceOfSketch / sliceOfDiff（SL-1–SL-5，契约 X2）：画哪些模块（涉及、一跳邻居、约定要加的）与哪些线（现有交互、约定、新增 / 消失的依赖）、偏离与违规的标记，排布与 SVG 交给定位图导出。
+    responsibility: 组合事实、比对、违规、环与基线成治理报告（含端口实现者 implementers（K5c）、子类 subclasses（K12）、组装 assembly 与组装根 assemblyRoots（K13）；疑似共用件与共用件反向依赖，反向依赖报 warning 不进门禁，U11、U12；端口孤立并入问题，U14）；按基线标出新增 / 已知并给出门禁问题（U8）；页面只取门禁错误（U9）；由报告生成基线（U7）。架构检查的比较 compareGate（GT-1–GT-5，ADR-0094）：同一份描述下 base 与 head 两份报告只对新增开火——新增违规、环度上升、新增未描述依赖、人拥有文件未登记，每条附原则原文，环与未描述依赖附父模块的原则（fallback）；另计消掉的违规（GT-10）。结构差异 compareDiff（GD-1–GD-5，契约 X4）：同一份描述下两份报告加上改动的文件，给出动到的模块、新增 / 消失 / 变方向的模块依赖（跨层、违规、成环、没描述）、环度与未描述依赖的增减、涉及的场景与接口、难撤回的改动，不判红绿。定位图的内容 sliceOfModules / sliceOfSketch / sliceOfDiff（SL-1–SL-5，契约 X2）：画哪些模块（涉及、一跳邻居、约定要加的）与哪些线（现有交互、约定、新增 / 消失的依赖）、偏离与违规的标记，排布与 SVG 交给定位图导出。
     codeRefs: [src/model/governance/report.ts, src/model/governance/clarity.ts, src/model/governance/branchGate.ts, src/model/governance/branchDiff.ts, src/model/governance/slice.ts]
   - id: model.governance.level
     name: 本层投影
@@ -171,8 +171,8 @@ modules:
     name: agent 查询
     summary: 为 agent 定位文件、说明模块、写前判定依赖
     parent: model.governance
-    responsibility: 定位文件、说明模块（路径与各级职责、生效规则、接口签名、出入关系与违规，Q1）；写前判定（允许 / 拒绝 / 无约束、环影响、覆盖关系、目标语义，Q2）；拦截记录统计（Q4）。输出可直接序列化。
-    codeRefs: [src/model/governance/query.ts, src/model/governance/ledger.ts]
+    responsibility: 定位文件、说明模块（路径与各级职责、生效规则、接口签名、出入关系与违规，Q1）；批量定位 locatePaths（LB-1–LB-4，ADR-0094 C1）：一组路径落到哪些模块（还不存在的按归属规则预测）、是否跨层、是否动对外接口、改分层恒否、难撤回；写前判定（允许 / 拒绝 / 无约束、环影响、覆盖关系、目标语义，Q2）；拦截记录统计（Q4）。输出可直接序列化。
+    codeRefs: [src/model/governance/query.ts, src/model/governance/ledger.ts, src/model/governance/batchLocate.ts]
   - id: model.governance.ports
     name: 端口面板
     summary: 给出端口的定义、实现者、使用者与孤立问题
@@ -574,6 +574,7 @@ relations:
   - { id: rel.gv.writer-types, from: access.store.writer.append, to: model.types, type: queries, description: 追加写入向类型与 Schema 取：写确认记录前调用 isReviewSource 校验来源（Z6）, purpose: 写确认记录前校验来源 }
   - {id: rel.gv.agent-rework, from: access.agent, to: model.rework, type: queries, interface: if.rework.list, payload: [ds.ReworkItem], description: agent 接口向返工清单取：命令行与 MCP 的 issues（Q9）, purpose: 回答 issues 查询 }
   - {id: rel.gv.rework-source, from: model.rework, to: model.source, type: queries, description: 返工清单向源码归属取：matchRef、moduleEntry：冲突的 codeRefs 组合与 entry 是否存在, purpose: 找出冲突的 codeRefs 与缺失入口 }
+  - {id: rel.gv.rework-locate, from: model.rework, to: model.intent.edit.locate, type: queries, description: 约定外（unplannedDeviations，SK-6）向草图寻址取 locateAll：草图里写了的模块，把新增依赖的两端提升到草图那一层, purpose: 判断新增依赖是否落在同一个草图模块里 }
   - {id: rel.gv.rework-scenario, from: model.rework, to: model.scenario-semantics, type: queries, description: 返工清单向场景语义取：bindRelation、forEachStep：未建模的步骤（S13、P11）, purpose: 找出结构中未建模的步骤 }
   - {id: rel.gv.rework-facts, from: model.rework, to: model.governance.facts, type: queries, interface: if.model.governance.facts, description: 返工清单向事实比对取：unconfirmedWarns、unconfirmedCode、unconfirmedReason：报警的未证实关系与端口实现者、问题代码与说明（K5c、K6；证据像使用建议从 implementedBy 去掉并按交互改写），isCoreBetween 只列核心之间的未分类（M17），返工清单与健康度共用, purpose: 列出报警的未证实关系与实现者 }
   - {id: rel.gv.ports-source, from: model.governance.ports, to: model.source.ownership, type: queries, description: 端口面板向归属与入口取：调用 moduleInterfaces 取模块声明的接口（G12）, purpose: 取模块声明的接口 }

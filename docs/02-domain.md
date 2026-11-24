@@ -182,9 +182,9 @@
 | **拦截记录** | agent 接口每次判定与重新扫描追加的一行记录，`governance/ledger.jsonl`（Q4） |
 | **架构检查** | 相对目标分支（base）判一次改动（head）有没有让结构变坏：同一份描述下 base 与 head 两个提交各取一次代码事实、各自实算，只对新增开火——新增违规、环度上升、新增未描述依赖、人拥有文件未登记；每条附原则原文。GIX 放行门的检查项「架构」调它，只读（GT-1–GT-7，ADR-0094，契约 X3） |
 | **结构差异** | 两个提交之间结构上做了什么：同一份描述下两边的代码事实相比，加上改了哪些文件——动到的模块、新增 / 消失 / 变方向的模块依赖（标跨层、违规、成环、没描述）、环度与未描述依赖的增减、涉及的场景与接口、结构上难撤回的改动。不判红绿（红绿是架构检查的事）；GIX 放行门的「和约定对照」与差异图读它（GD-1–GD-5，ADR-0094，契约 X4） |
-| **外部草图** | 不在描述里、由外部（GIX 的任务约定）传入的一张草图（架构台草图格式）：按设计草图核验，核验对象是 head 的加载结果；偏差带稳定键，只提示不判红绿（SK-1–SK-4，契约 X4 §4.2） |
+| **外部草图** | 不在描述里、由外部（GIX 的任务约定）传入的一张草图（架构台草图格式）：按设计草图核验，核验对象是 head 的加载结果；偏差带稳定键，只提示不判红绿；给了 base 时另提示约定外的新连线（SK-1–SK-6，契约 X4 §4.2） |
 | **定位图** | 给人看「动在哪里」的一张静态小图（内联 SVG 片段）：涉及的模块、一跳邻居（淡显）与变化的线；三种输入——模块（任务图解的底图）、草图（落点图）、差异（差异图，可叠落点）；约定要加的画目标态，偏离黄、违规红；每个模块与线带锚点 `m:` / `r:` / `d:`（SL-1–SL-8，契约 X1、X2） |
-| **任务视角** | 一个 GIX 任务在架构台上的样子：当前描述叠在任务 head 提交的代码事实上，叠出**约定**（约定草图要加 / 改的模块）、**实际**（结构差异动到的模块，与 `arch diff` 同一份）、**偏离**（草图核对对不上的，X4 稳定键）、**违规**（架构检查新增的违规、环、未描述依赖）；从 GIX 的深链进来（TV-1–TV-10，ADR-0094，契约 X5） |
+| **任务视角** | 一个 GIX 任务在架构台上的样子：当前描述叠在任务 head 提交的代码事实上，叠出**约定**（约定草图要加 / 改的模块）、**实际**（结构差异动到的模块，与 `arch diff` 同一份）、**偏离**（草图核对对不上的，X4 稳定键）、**违规**（架构检查新增的违规、环、未描述依赖）；从 GIX 的深链进来（TV-1–TV-12，ADR-0094，契约 X5） |
 | **返工清单** | 当前版本里交给人或 AI 修正的全部问题，**按根因聚合**为**返工项**：每项带严重度、规则编号、根因所在的描述位置、受影响的文件或步骤（文件:行）与建议动作（补 codeRefs / 补关系 / 加例外 / 加忽略 / 补步骤 relation 等，附可粘贴的 YAML 片段）（Q7–Q9）；设计版本的返工清单只含描述问题与草图偏差 |
 | **候选调用点** | 一步消息在代码事实里可能对应的位置：依赖方在发送方模块的文件、目标在接收方模块的文件的文件依赖（文件:行），按接口名与导入名匹配；是从「AI 说这一步存在」跳到代码的线索，不是调用图（S16） |
 | **证据等级** | 一步消息有没有代码证据：**按名字匹配**（有导入名与接口名一致的候选）/ **按模块依赖**（两端之间有依赖，但没按名字对上）/ **无证据**（两端之间没有任何依赖）/ **不判定**（一端是参与者、关系写了 `via` 等，静态导入证实不了）；与关系的已证实 / 未证实同一口径（S16、S17） |
@@ -1274,6 +1274,7 @@
 | GT-7 | 结果与退出码：任一类有新增 → 红、退出码 1，否则绿、0；没跑成（参数错、`--schema` 不支持、项目不存在、读不到源码或不是 git 工作树、取不到 base / head、检出失败、描述加载失败、没有 TS / JS 源码）→ 2，有 `--json` 时 stdout 仍给 `{schemaVersion, kind, error: {code, message}}`。`--preflight` 只做这些环境检查（不检出、不算），通过 0、否则 2，放进 GIX 检查项的 `setup`（P3）。`--json` 时 stdout 只有一份 JSON，进度走 stderr；`--tap <文件>` 另写 TAP 13（每类一条套件、每个条目一个用例，没有条目的类一条通过的用例，`message` 为第一条原则原文）；相对路径按 `INIT_CWD` 解析 | 定（契约 §0.3、§3.5–§3.8） | 接入层（gate）· 命令行 | 已实现 |
 | GT-8 | 检出缓存的位置与清理（联调 33 A-1）：`ARCH_CHECKOUT_CACHE` 指定 gate / diff / slice / sketch-check 的检出缓存目录（执行机放到自己管的目录），缺省系统临时目录下 `h5p-arch-desk-checkout/`；每次检出后按最近使用时间（复用时更新目录时间）清理：超过 7 天没用的删、超过 24 份删最旧的、1 小时内用过的不删，落盘残留的 `.part-*` 超过 1 小时也删。冻结夹具（L54）的缓存不在其内 | 定（A-1）（7 天 / 24 份 / 1 小时的取值：议） | 接入层（checkout、gate） | 已实现 |
 | GT-9 | 描述提交（联调 33 A-2）：预检通过与没跑成时 stderr 都带「描述 arch-desk@<提交前 12 位>」，环境异常的证据里也查得到用的是哪份描述；预检结果带 `description`（架构台检出的提交）。以 JSON 的 `description.commit` 为准（契约 §0.1 C-3） | 定（A-2、C-3） | 接入层（gate）· 命令行 | 已实现 |
+| GT-10 | 消掉的违规（联调 48 A-3）：base 的未豁免违规键不在 head 的未豁免违规里的条数记 `violationsRemoved`（X3）/ `violations.removed`（X4），不影响红绿；`summary` 末尾加「消掉 N 处违反架构规矩」，TAP 的「违反架构规矩」套件另加一条通过的用例「消掉 N 处（目标分支上有、这次没有了）」，放行门据此说「这次消掉了 N 处」 | 定（49 号裁决 A-3） | 架构治理（compareGate）· 接入层（gate） | 已实现 |
 
 ### 2.34 GD 结构差异（ADR-0094，契约 X4 §4.1）
 
@@ -1289,7 +1290,7 @@
 
 ### 2.35 SK 外部草图核验（ADR-0094 I5，契约 X4 §4.2）
 
-> 命令 `npm run arch -- sketch-check --project <项目> --sketch <文件> [--accepted <文件>] [--against head|<ref>] [--schema 1] [--json]`；核验与 SK-3 降级在模型层 `checkSketchAgainstHead`（`src/model/rework/sketchAgainst.ts`，任务视角同一份，D8），接入层 `scripts/agent/diff.ts`（`readExternalSketch`、`checkExternalSketch` 只读文件、配标题与锚点）。不带 `--sketch` 的 `sketch-check` 行为不变（X4、X17）
+> 命令 `npm run arch -- sketch-check --project <项目> --sketch <文件> [--base <ref>] [--accepted <文件>] [--against head|<ref>] [--schema 1] [--json]`；核验与 SK-3 降级、SK-5、SK-6在模型层 `checkSketchAgainstHead`（`src/model/rework/sketchAgainst.ts`，任务视角同一份，D8），接入层 `scripts/agent/diff.ts`（`readExternalSketch`、`checkExternalSketch` 只读文件、配标题与锚点）。不带 `--sketch` 的 `sketch-check` 行为不变（X4、X17）
 
 | 编号 | 规则 | 来源 | 所在 | 状态 |
 |---|---|---|---|---|
@@ -1297,6 +1298,8 @@
 | SK-2 | 核验对象：I1 在 head 上的加载结果（`--against` 缺省 head = 源码根的工作树，给了 ref 按 I1 检出），描述是架构台那份（I1），端口实现者取 head 的代码事实（X24；D8 统一口径时补上，任务视角原来就这样），持久草图参与矛盾检查。偏差带稳定键 `<种类>:<实体 ID>`（X4，重新核验不变）；`title` 按种类给人话模板、只用模块与接口的名字，未知种类把原文里的模块 ID 换成名字；`anchor`：指到关系的 `r:<关系>`，缺模块的 `m:<缺的模块>`（落点图里画成目标态），其余 `m:<第一个模块>` | 定（契约 §4.2）（标题模板、缺模块的锚点：议） | 接入层（diff） | 已实现 |
 | SK-3 | 描述没跟上不算偏离（I5）：缺关系（`sketch.missing-relation`）而 head 的代码事实里有从一端子树到另一端子树的模块依赖时，降为 info，标题注明「代码里已有依赖，描述还没跟上」，附 `satisfiedBy: {code: 文件依赖条数}`，不计入 `consistent`；任务视角同样不算偏离（TV-5） | 定（E5，主会话 2026-11-24 裁决 44：结构已按约定连上、只是描述没跟上，不算结构偏离） | 交付（checkSketchAgainstHead）· 接入层（diff） | 已实现 |
 | SK-4 | 不判红绿：偏离只提示（GIX R2），退出码 0 = 核完、2 = 没核成；`diff --sketch` 时同一份结果放进 `sketch` 字段 | 定（契约 §4.2） | 接入层（diff）· 命令行 | 已实现 |
+| SK-5 | 外部草图不套用「待重连」（联调 48 A-1）：X16 的待重连是起草中的设计草图才有的状态；外部草图（GIX 的约定）的关系端点在描述里或草图里写了就照常核（挂在 `base.tools` 上、只写关系不写模块的草图不再被静默跳过）；端点两边都没有的关系没法核，列进 `parseIssues`（「关系「…」没核：端点 … 在描述和草图里都没有」），不静默跳过。外部草图可以挂在层（根的子模块）上（草图校验不报 X9 的「由根草图画」），挂载点怎么选见 04 §3.10 | 定（49 号裁决 A-1）；可挂在层上：议 | 意图（sketchCheck、compareSketch、validateSketch 的 `external`）· 交付（checkSketchAgainstHead）· 接入层（diff） | 已实现 |
+| SK-6 | 约定外（联调 48 C-3）：给了 base（`sketch-check --sketch --base <ref>`、`arch diff --sketch`、任务视角、`turn-check --sketch`）时，base→head 之间代码里新增（含变方向，GD-2）的模块依赖，至少一端在草图范围里（挂载点的子树；根挂载为全部），两端提升到草图那一层（挂载点的直接子模块或草图写了的模块）后不是同一个，又没有任何草图关系覆盖（依赖两端各落在关系两端的子树里，或关系两端各落在依赖两端的子树里）→ 一条 `sketch.unplanned`，warning，稳定键 `unplanned:<从>><到>`（依赖的模块对；与依赖键 `<从>-><到>` 区分，契约 X4），目标为依赖两端，锚点 `d:<从>-><到>`（差异图里那条依赖）；`--accepted` 认可的降为 info；描述里有没有这条交互都算（「约定外」量的是这一次的约定，不是描述）。没有 base 不出这一类。只提示，退出码规则不变 | 定（负责人 2026-11-24「要提示」，49 号裁决 C-3）；范围、提升与覆盖的判法、锚点用 `d:`：议 | 交付（unplannedDeviations、checkSketchAgainstHead）· 接入层（diff） | 已实现 |
 
 ### 2.36 SL 定位图（ADR-0094 C2、C5，契约 X1、X2）
 
@@ -1312,6 +1315,7 @@
 | SL-6 | 排布：内容换成一个普通层次的视图交给布局入口（`layoutView`，行引擎）——指向涉及模块的邻居一行在上、涉及与目标态一行居中、其余邻居在下，每行至多 6 个；交互线进布局，依赖线在排好的节点上另行走线（`routeOverlay`）。由 vite-node 子进程跑导出入口（内容经 stdin、SVG 写临时文件），接入层不引布局 | 定（P5，ADR-0094）（行的分法、每行 6 个：议） | 定位图导出 · 接入层（diff） | 已实现 |
 | SL-7 | SVG 片段（必须过 GIX `explain_lint`）：一个 `<svg class="ax-slice" viewBox width="100%" role="img" aria-label>`，带 `<title>`；无脚本、无 `on*`、无外部资源（marker 只引页内 `#id`，id 按内容哈希加前缀，同页多张不冲突）、不出 `data-ref`；样式自带、限定在 `svg.ax-slice` 下，系统字体，`prefers-color-scheme` 深色一套；文字只用人话名称，放不下截断加省略号、全名在 `<title>`；模块 `<g data-anchor="m:<ID>">`、线 `<g data-anchor="r:…\|d:…">` | 定（契约 §2.2） | 定位图导出 | 已实现 |
 | SL-8 | 画法与图例：涉及实线加粗、邻居淡显、目标态淡底加「约定」角标（不用虚线，Q3；与任务视角同一用词，D6）、新增依赖实线、消失淡色打叉、偏离黄、违规红；图例画在图下，只列用到的；`--json` 输出 `{schemaVersion, kind: "arch.slice", project, input, title, svg, anchors, legend}`，`anchors` 列图里全部锚点；不给 `--svg` / `--json` 时 SVG 写 stdout；退出码 0 出图、2 没出成 | 定（契约 §2.1、§2.3） | 定位图导出 · 命令行 | 已实现 |
+| SL-9 | 最大宽度（联调 48 A-4）：`<svg>` 带 `style="max-width:<自然宽度 × 1.25>px"`，结点少时不再放大到满宽（字最多约 13px）；`width="100%"` 不变，窄容器里照旧缩小 | 定（49 号裁决 A-4）；1.25 倍：议 | 定位图导出 | 已实现 |
 
 ### 2.37 TV 任务视角（ADR-0094，契约 X2 §2.3、X4、X5；原型改动点 A3）
 
@@ -1327,8 +1331,50 @@
 | TV-6 | 违规：同一份描述下 base 与 head 两份治理报告交给 `diffSides`（其中的 `compareGate`，GT-1、GT-2、GT-4；与 `arch diff` 的 `violations.added`、`undescribed.added`、`cycles.added` 同一份），新增违规的两端、新出现的环的成员、新增未描述依赖的两端标违规；人拥有文件的 GT-5 不进任务视角 | 定（X3）；GT-5 不进：议 | 模型层（taskOverlay）· desk.task | 已实现 |
 | TV-7 | 架构检查结论：`compareGate` 的 verdict（✓ 绿 / ✗ 红）；base 或 head 的事实还没到时为「…」 | 定（X3） | desk.task · TaskBar | 已实现 |
 | TV-8 | 画布叠加：直接标记投影到本层视图节点（节点的模块是标记模块本身或其祖先），参与者与「+N」不标；节点带约定（淡底色 + 「约定」角标——与 `arch slice` 的角标、图例同一用词，D6，沿用目标态样式、**不用虚线**——虚线是代码依赖）、实际（加粗实线 + 「实际 N」，N 为子树里改到的文件数）、偏离（黄框 + 「偏离 n」）、违规（红框 + 「违规 n」），色调违规压过偏离；三态都画，回放与草图里不画 | 定（X2 §2.3、Q3）；投影到祖先：推 | 模型层（taskNodeMarks）· Layout（nodes）· 呈现层 | 已实现 |
-| TV-9 | 约定草图的来源：`sketch=<任务号>/plan/<版本>` 经 X7 的只读接口取（GIX 侧未接通，开发服务器回 501、信息条写原因）；过渡期支持 `sketchFile`（工作区根目录下的 `.yaml` / `.yml`，开发服务器拒读目录外的文件）与 `sketchYaml`（内联原文）；三者按此序取第一个；只解析第一张草图 | 定（P6）；过渡来源与路径限制：议 | 视图状态层（taskLink、desk.task）· 接入层（readTask） | 已实现（X7 待 W4） |
+| TV-9 | 约定草图的来源：`sketch=<任务号>/plan/<版本>` 经 X7 的只读接口取（GIX 侧未接通，开发服务器回 501、信息条写原因）；过渡期支持 `sketchFile`（工作区根目录下的 `.yaml` / `.yml`，开发服务器拒读目录外的文件）与 `sketchYaml`（内联原文）；三者按 `sketch` → `sketchFile` → `sketchYaml` 取第一个；X7 接通前 GIX 在 `sketch` 之外另拼 `sketchYaml`，`sketch` 取不到时退回用它（49 号裁决 C-1、主会话 F-1 裁 (a)，契约 X5）；只解析第一张草图 | 定（P6）；过渡来源与路径限制：议 | 视图状态层（taskLink、desk.task）· 接入层（readTask） | 已实现（X7 待 W4） |
 | TV-10 | 提交上的事实（I1）：源码端点带 `at=<提交>` 时读那个提交的检出（`scripts/checkout.ts` 的 `cachedCheckout`，借对象库的克隆、按提交缓存，只读活仓库）；任务视角的源码来源指向 head 的检出，所以本视图有代码事实（hasFacts 为真）；base 的清单与代码事实、改到的文件由 `GET /source/<项目>/task.json?base=&head=` 一次给出 | 定（I1，ADR-0094） | 接入层（readTask、archModelPlugin）· 呈现层（httpSource） | 已实现 |
+| TV-11 | 只改 hash 参数也重新进入（联调 48 A-2）：同一任务路由上任务参数（`head`、`base`、`m`、`sketch`、`sketchFile`、`sketchYaml`、`from`、`back`）任一变了，视图按新参数重建（App 的 key 含全部任务参数），路由同步不回写旧参数 | 定（49 号裁决 A-2） | 呈现层（App）· 视图状态层（sync/router） | 已实现 |
+| TV-12 | `sel` 认约定草图里的实体（联调 48 C-2）：约定草图加载后，`sel` 指的是草图里的实体、描述里没有（恢复时被丢弃）时，换成描述里能选中的——草图关系 `r:` 两端都在描述里 → 两端之间的依赖，只有一端在 → 那一端的模块；草图模块 `m:` → 最近的在描述里的祖先（草图写的父，没有时挂载点）；描述里本来有的照常 | 定（49 号裁决 C-2）；换成的对象：议 | 模型层（sketchAnchorTarget）· DeskState.init | 已实现 |
+
+### 2.38 LB 批量定位（ADR-0094 C1，契约 X9 §9.1）
+
+> 命令 `npm run arch -- locate --batch <路径…> [--from <文件>|-] --project <项目> [--schema 1] [--json]`（多于一个位置参数时自动按批量），MCP 工具 `locate_paths`；模型层 `locatePaths`（`src/model/governance/batchLocate.ts`），接入层 `svc.locateBatch`
+
+| 编号 | 规则 | 来源 | 所在 | 状态 |
+|---|---|---|---|---|
+| LB-1 | 落点：路径按源码根相对（`./` 去掉；源码根下的绝对路径换成相对，源码根外的报错）；在源码清单里的按现有归属（`owned` / `conflict` / `ignored` / `unowned`），不在的（打算新建的）按描述的归属规则（codeRefs、忽略清单）预测，状态 `new`；没有归属的列 `unowned` | 定（实施 T3.2 C1）；预测新文件的归属：议 | 架构治理（locatePaths） | 已实现 |
+| LB-2 | 跨层：涉及的模块（及祖先）各自所在的层，按声明了分层的父模块分组，同一父模块下落在不止一层即跨层（`crossesLayer`、`layers` 列出每层的涉及模块） | 定（C1「是否跨层」）；按父模块分组的判法：议 | 架构治理（locatePaths） | 已实现 |
+| LB-3 | 动对外接口：路径里有模块的入口文件（G10）即动了它的对外入口，列出它拥有（`owner`）的接口（同 GD-4） | 定（C1「是否动对外接口」） | 架构治理（locatePaths） | 已实现 |
+| LB-4 | 改分层：同一份描述下改文件改不了分层，`restratify` 恒为 false（改分层经草图，SV-3）；难撤回 `structuralHard` 同 X4 的种类：跨层（`cross-layer`）、动对外入口（`interface`）、头一回有代码的模块（`new-module`：它和子树里现在没有任何文件） | 定（C1「是否改分层」；GD-5 同口径） | 架构治理（locatePaths） | 已实现 |
+| LB-5 | 每个涉及的模块附影响面摘要（K15：传入闭包的模块数 `dependents`、传出闭包的模块数 `dependencies`）；只读、不记 ledger；`--json` 输出 `{schemaVersion, kind: "arch.locate", …}`；退出码 0 算完、2 没算成 | 定（契约 X9 §9.1） | 接入层（service、命令行、MCP） | 已实现 |
+
+### 2.39 SV 草图校验（ADR-0094 C2，契约 X9 §9.2）
+
+> 命令 `npm run arch -- sketch validate --sketch <文件> --project <项目> [--svg [<文件>]] [--accepted <文件>] [--title <标题>] [--schema 1] [--json]`；接入层 `scripts/agent/sketchValidate.ts`，校验与对比复用意图的 `validateSketch`、`compareSketch`，落点图复用 `arch slice --sketch`（SL-3）
+
+| 编号 | 规则 | 来源 | 所在 | 状态 |
+|---|---|---|---|---|
+| SV-1 | 草图本身：YAML / schema 错误（SK-1）与页面草图编辑器同一个 `validateSketch`（X7f、X14：error / warning / hint），按外部草图口径（SK-5：不报待重连、可挂在层上）；`ok` = 没有 error，`ready` = 也没有 warning；对象是源码根工作树的加载结果 | 定（实施 T3.2 C2） | 接入层（sketchValidate） | 已实现 |
+| SV-2 | 约定要改什么：相对现在的描述（`compareSketch` 相对基线的口径），列加 / 改 / 改名 / 移动 / 拆 / 并 / 换带；外部草图没画的不算删（只画要动的那一块）；涉及的模块同任务视角的约定（TV-3） | 定；不列删除：议 | 接入层（sketchValidate） | 已实现 |
+| SV-3 | 难撤回：约定的新交互两端落在不同层（`cross-layer`，带 `allowed`，分层不允许时注明）、改分层（`restratify`：换带或改了某父模块的分层）、新建模块（`new-module`）、新增或改动接口（`interface`） | 定（给 G2「架构台判」） | 接入层（sketchValidate） | 已实现 |
+| SV-4 | `--svg` 附落点图（同 `arch slice --sketch`，约定画目标态，SL-3、SL-9），`--svg <文件>` 写文件、不带文件写 stdout；退出码 0 草图能用、1 有格式错误、2 没跑成 | 定（契约 X9 §9.2） | 接入层（sketchValidate）· 命令行 | 已实现 |
+
+### 2.40 TC 回合后判定（ADR-0094 T3.2，契约 X8）
+
+> 命令 `npm run arch -- turn-check --project <项目> [--base <ref>] [--sketch <文件>] [--text | --json] [--schema 1]`；接入层 `scripts/agent/turn.ts`，判定复用 `diffSides`（compareGate + compareDiff）与 SK-6。GIX 的 Stop 钩子调它（GIX 负责挂载）
+
+| 编号 | 规则 | 来源 | 所在 | 状态 |
+|---|---|---|---|---|
+| TC-1 | 看什么：`--base` 缺省 `HEAD`、head 为源码根的工作树——本回合还没提交的改动；给了 `--base` 按它比（同 `arch diff`，I1 检出） | 定（主会话 W3 任务书） | 接入层（turn） | 已实现 |
+| TC-2 | 判什么：新增违规、环度上升、新增没描述的依赖（与 `arch gate` 同一份 compareGate，GT-1、GT-2、GT-4）；给了 `--sketch` 时另加约定外的连线（SK-6，未认可的）；人拥有文件未登记（GT-5）不提示 | 定；GT-5 不提示：议 | 接入层（turn） | 已实现 |
+| TC-3 | 输出：`--text`（缺省）给智能体看的几行中文——第一行结论（「没有新增…」或「新增了 …。只是提示、不拦…」），其后每条一行，带人话模块名、原则原文、一处文件证据和该怎么办；`--json` 输出 `{schemaVersion, kind: "arch.turn-check", …, counts, lines}` | 定（契约 X8） | 接入层（turn）· 命令行 | 已实现 |
+| TC-4 | 任何时候都不拦：退出码 0 = 判完了（有没有提示都是 0），2 = 环境问题（钩子忽略）；只读：不写 ledger、基线、指纹，不改工作树 | 定（主会话 W3 任务书） | 接入层（turn）· 命令行 | 已实现 |
+
+### 2.41 LG 写前判定的记录（ADR-0094「ledger」）
+
+| 编号 | 规则 | 来源 | 所在 | 状态 |
+|---|---|---|---|---|
+| LG-1 | 智能体的写前判定与重新扫描（`check_dependency`、`rescan`，Q2、Q3）照旧记 ledger：本机开发写到 git 不跟踪的 `governance/ledger.local.jsonl`（包的 `.gitignore` 忽略），执行机的环境给 `ARCH_LEDGER=tracked` 时照旧写入库的 `governance/ledger.jsonl`；页面写入（确认 Z6、草图、提前生效、归档）的记录不变，仍写 `ledger.jsonl`；读的时候（`arch report`、页面）两份按时间合起来 | 定（实施 T3.2「ledger」）；用环境变量区分执行机：议 | 治理存储（appendLedger、readLedger、ledgerFileFor）· 查询核心 | 已实现 |
 
 ## 3. 维护约定
 

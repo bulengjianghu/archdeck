@@ -1,12 +1,12 @@
 # ADR-0094：与 GIX 融合——架构台退为架构能力，人只在 GIX 拍板
 
-- 状态：已采纳·部分实现（融合 W0；负责人 2026-11-23 裁 D1–D8「按建议」，2026-11-24 答 Q1–Q5）。W1 T1.1 已实现：I1 按提交取事实、`arch gate`（C3，02 GT-1–GT-9）；W2 T2.1 已实现：`arch diff`（C4，GD-1–GD-5）、`sketch-check --sketch`（I5，SK-1–SK-4）、`arch slice`（C2、C5，SL-1–SL-8）；W2 T2.3 已实现：任务视角（X5 深链的接收端，02 TV-1–TV-10）；W2 补丁（44 号裁决）已实现：D8 任务视角消费 `diffSides` / `checkSketchAgainstHead`（与 `arch diff`、`sketch-check --sketch` 同一口径）、D6 用词统一为「约定」、X5 缺 `base` 用 head 的父提交；其余接口待 W2–W4
+- 状态：已采纳·部分实现（融合 W0；负责人 2026-11-23 裁 D1–D8「按建议」，2026-11-24 答 Q1–Q5）。W1 T1.1 已实现：I1 按提交取事实、`arch gate`（C3，02 GT-1–GT-9）；W2 T2.1 已实现：`arch diff`（C4，GD-1–GD-5）、`sketch-check --sketch`（I5，SK-1–SK-4）、`arch slice`（C2、C5，SL-1–SL-8）；W2 T2.3 已实现：任务视角（X5 深链的接收端，02 TV-1–TV-10）；W2 补丁（44 号裁决）已实现：D8 任务视角消费 `diffSides` / `checkSketchAgainstHead`（与 `arch diff`、`sketch-check --sketch` 同一口径）、D6 用词统一为「约定」、X5 缺 `base` 用 head 的父提交；W3 T3.2 已实现：C1 批量定位（02 LB-1–LB-5）、C2 草图校验（SV-1–SV-4）、回合后判定 `arch turn-check`（TC-1–TC-4，契约 X8）、写前判定的 ledger 本机不进提交（LG-1）、约定外（SK-6）与 W2 收尾（SK-5、GT-10、SL-9、TV-11、TV-12）；其余接口待 W4
 - 日期：2026-11-24
 - 决策人：项目负责人
 - 裁决：契约待定 P1–P3、P5–P10 由主会话 2026-11-24 裁定并写入本文与契约；P4 待负责人定
 - 修订：CLAUDE.md §4「只由人执行的两条命令」；02 U7、X6、L53；`docs/architecture/governance.md` 命令表；04 §4
 - 关联：ADR-0015（架构治理）、ADR-0019（人拥有的写入）、ADR-0020（本地工作台）、ADR-0023（草图与指纹）、ADR-0090（次序规则、不变式的 `rule`）、ADR-0093（待办只有一份数据）
-- 方案与契约（工作区 `plans/arch-desk-gix-fusion/`）：底稿 `00-fusion-draft.md`（§13、§14 为定论）、实施拆分 `10-implementation-plan.md`、契约 `20-contracts.md`（X1–X7）
+- 方案与契约（工作区 `plans/arch-desk-gix-fusion/`）：底稿 `00-fusion-draft.md`（§13、§14 为定论）、实施拆分 `10-implementation-plan.md`、契约 `20-contracts.md`（X1–X9）
 
 ## 背景
 
@@ -29,8 +29,8 @@ GIX → 架构台（执行机在有源码的机器上调，只读或只算不存
 
 | 编号 | 调用 | 用在 | 契约 |
 |---|---|---|---|
-| C1 | 路径 → 模块（定位、影响面、是否跨层 / 动对外接口 / 改分层） | 开始门架构落点、难撤回 | X1、X4 `structuralHard` |
-| C2 | 校验草图 + 渲染落点图 | 开始门 | X2 `--sketch`、X4 |
+| C1 | 路径 → 模块（定位、影响面、是否跨层 / 动对外接口 / 改分层） | 开始门架构落点、难撤回 | X1、X9 §9.1（X4 `structuralHard` 同种类） |
+| C2 | 校验草图 + 渲染落点图 | 开始门 | X9 §9.2（落点图同 X2 `--sketch`） |
 | C3 | 架构检查 `arch gate`（守卫型：相对目标分支不新增违规、环、未描述依赖；附原则原文） | 放行门检查项，拦 | X3 |
 | C4 | 结构差异 + 草图核对 → 偏离（稳定键 `sketch:<键>`） | 放行门「和约定对照」，只提示 | X4 |
 | C5 | 渲染差异图 | 放行门 | X2 `--diff` |
@@ -61,7 +61,7 @@ GIX → 架构台（执行机在有源码的机器上调，只读或只算不存
 | I1 | **模块归属用 head 的描述**：比较两个提交时，两边的代码事实都按同一份描述（head 的那份）归属与判定。D6 试点期描述在架构台 `model/<项目>/`，「head 的描述」即架构台当时检出的那份；描述将来进被描述项目的仓库后，取该项目 head 提交上的那份 | 两边描述不同时，「新增违规」会因归属变化凭空出现；同一份描述下只有代码变化会产生新增 |
 | I5 | **外部草图的核验对象是 I1 在 head 上的加载结果**（head 的代码事实 + head 的描述），不是磁盘上那版描述，也不要求合入前先按 head 的代码更新描述 | 描述落后是常态，按磁盘描述核会把「描述没跟上」当成偏离 |
 | 导出走子进程 | 定位图（`arch slice`）由 vite-node 子进程跑 `scripts/` 下一个独立的导出脚本，脚本调布局并把结果序列化成 SVG；仿 `arch baseline` 调布局量具（`measureClarityProcess` → `tests/layout/clarity/measure-cli.ts`）的做法。接入层（命令行、MCP）不直接 import 布局 | 布局在视图状态层，和接入层同一行、彼此不许依赖。子进程不动分层、不改骨架，也就不需要 `arch own`（主会话 2026-11-24 裁 P5，取代「新开导出层放在模型层之上、接入层之下」的写法） |
-| ledger | 写前判定（`check_dependency`）照旧记 ledger；执行机在临时 worktree 里跑，不弄脏人的工作树；**本机开发时 ledger 写到 git 不跟踪的位置** | 衡量写前判定是否真的发生（ledger 条数 / 执行会话数），又不让本机开发把 ledger 写进提交 |
+| ledger | 写前判定（`check_dependency`）与重新扫描照旧记 ledger。**本机开发时写到 git 不跟踪的 `governance/ledger.local.jsonl`**（包的 `.gitignore` 忽略）；**执行机的环境给 `ARCH_LEDGER=tracked`**（GIX `config.yaml` 的 `runner.env`，与 `ARCH_DESK` 同处）时照旧写入库的 `governance/ledger.jsonl`，执行机的临时 worktree 本来就不是人的工作树。页面写入（确认、草图、提前生效、归档）的记录不变。读的时候两份按时间合起来（02 LG-1） | 衡量写前判定是否真的发生（ledger 条数 / 执行会话数），又不让本机开发把 ledger 写进提交；用环境变量而不是猜「是不是执行机」，执行机那边一行配置就能保持现状 |
 | 只读 | `arch gate`、`arch diff`、`arch sketch-check --sketch`、`arch slice` 只读：不写 ledger、基线、指纹 | 门上的判定是证据，不是改动 |
 | 新增怎么算 | 架构检查的「新增」= 同一份描述下 base 与 head 各自实算再比；不注入 base 提交上的 `baseline.json`。基线文件继续只管 `lint:model` 的棘轮 | 试点期基线在架构台仓库，base 提交上没有；同一份描述下只有代码变化会产生新增（裁 P2） |
 | 预检 | 环境预检 `arch gate --preflight` 放在 GIX 检查项的 `setup`，失败算环境异常；`commands` 里退出 2 照旧算未通过，GIX 不按类别分叉 | GIX runner 只认 126/127 为环境异常（裁 P3） |
@@ -100,4 +100,8 @@ GIX → 架构台（执行机在有源码的机器上调，只读或只算不存
 | I5 外部草图 `sketch-check --sketch`（X4 §4.2） | 已实现（W2 T2.1）：02 SK-1–SK-4；核 head 的加载结果；草图核验只看描述，代码里已有依赖的缺关系降为 info（SK-3，议） | `scripts/agent/diff.ts` |
 | C2、C5 定位图 `arch slice`（X2） | 已实现（W2 T2.1）：02 SL-1–SL-8；内容在模型层 `sliceOf*`，排布与 SVG 在子进程跑的定位图导出（`present.canvas.export`，呈现层，按 P5 不改骨架）；过 GIX `explain_lint`（测试副本） | `src/model/governance/slice.ts`、`scripts/export/`、`scripts/agent/diff.ts` |
 | 任务视角（X5 深链的接收端，原型 A3） | 已实现（W2 T2.3；W2 补丁 D8：实际与违规消费 `diffSides`、偏离消费 `checkSketchAgainstHead`，与 `arch diff` / `sketch-check --sketch` 同一份；缺 `base` 用 head 的父提交）：02 TV-1–TV-10。路由 `/p/<项目>/t/<任务号>`；当前描述叠在 head 提交的代码事实上（源码端点带 `at=<提交>` 走 I1 的检出，所以本视图有事实）；base 的事实与 base..head 改到的文件由 `/source/<项目>/task.json` 给，base 的治理报告在页面按同一份描述现算、与 head 一起交给 `compareGate`；约定草图先支持深链带文件路径（工作区根目录下）或内联原文，X7 的 `sketch=` 引用留桩（端点回 501） | `src/model/rework/taskView.ts`、`src/state/desk/browse/task.ts`、`src/state/transition/taskLink.ts`、`vite/readTask.ts`、`src/components/infobar/TaskBar.vue` |
-| C1、C6、C7，R1–R4 | 待实现（W2–W4） | — |
+| C1 批量定位、C2 草图校验（X9） | 已实现（W3 T3.2）：02 LB-1–LB-5、SV-1–SV-4；`arch locate --batch` / MCP `locate_paths`，`arch sketch validate [--svg]` | `src/model/governance/batchLocate.ts`、`scripts/agent/sketchValidate.ts`、`scripts/agent/service.ts` |
+| 回合后判定 `arch turn-check`（X8，T3.2 hook 的架构台一侧） | 已实现（W3 T3.2）：02 TC-1–TC-4；只读、只提示，0 判完了 / 2 环境问题；GIX 的 Stop 钩子挂载归 GIX | `scripts/agent/turn.ts` |
+| ledger 本机不进提交 | 已实现（W3 T3.2）：02 LG-1 | `vite/governanceStore.ts`、`scripts/agent/service.ts`、`.gitignore` |
+| W2 收尾（49 号裁决） | 已实现（W3）：外部草图不套用待重连（SK-5，A-1）、约定外（SK-6，C-3）、消掉的违规（GT-10，A-3）、定位图最大宽度（SL-9，A-4）、只改 hash 参数也重新进入（TV-11，A-2）、`sel` 认草图实体（TV-12，C-2）；`model/gix3` 推到 580d491（A-5、A-6） | `src/model/intent/check.ts`、`src/model/rework/sketchAgainst.ts`、`src/model/governance/branchGate.ts`、`scripts/export/svg.ts`、`src/App.vue`、`src/state/sync/router.ts` |
+| C6、C7，R1–R4 | 待实现（W4；C7 `arch link` 见契约 X5） | — |

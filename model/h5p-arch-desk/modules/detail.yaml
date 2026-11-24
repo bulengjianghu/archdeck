@@ -555,6 +555,7 @@ relations:
   - { id: rel.ad.desk-issues, from: present.nav-tree, to: present.issues, type: commands, description: 侧栏在「待办」页挂载待办页（LY-34）, purpose: 在侧栏列出全项目的待办 }
   - { id: rel.ad.desk-nav, from: present.desk-view, to: present.nav, type: commands, purpose: 在画布左上角放标题行、在工具栏放搜索 }
   - { id: rel.ad.shell-desk, from: present.shell, to: present.desk-view, type: commands, purpose: 按路由打开项目的某个版本 }
+  - { id: rel.ad.shell-taskkey, from: present.shell, to: state.transition, type: queries, description: 应用外壳与路由向状态规则取 taskQuery：任务视角的全部参数进视图的 key，只改 hash 参数也重建（TV-11）, purpose: 任务参数变了就重新解析深链 }
   - { id: rel.ad.shell-list, from: present.shell, to: present.project-list, type: commands, purpose: 在根路由显示项目列表 }
   # 呈现层内部
   - {id: rel.ad.desk-canvas, from: present.desk-view, to: present.canvas.flow, type: commands, interface: if.present.canvas.flow, description: 项目视图交给视图转换与交互：渲染 GraphCanvas, purpose: 在画布区渲染结构图 }
