@@ -244,7 +244,9 @@ interface SketchCheck { sketch: string; design?: string; deviations: SketchDevia
 | `sketch-check --sketch <文件> [--base <ref>] [--accepted <文件>] [--against head\|<ref>] [--schema 1] [--json]` | — | 外部草图核验（SK-1–SK-6，契约 X4 §4.2，I5）：核 head 的加载结果，偏差带稳定键；给了 `--base` 另出约定外（`sketch.unplanned`）；0 核完 / 2 没核成，不判红绿 | —（只读） |
 | `locate --batch <路径…> [--from <文件>\|-] [--schema 1] [--json]` | `locate_paths` | 批量定位（LB-1–LB-5，契约 X9 §9.1，C1）：涉及的模块、跨层、动接口、改分层、难撤回、影响面；0 算完 / 2 没算成 | —（只读） |
 | `sketch validate --sketch <文件> [--svg [<文件>]] [--schema 1] [--json]` | — | 草图校验（SV-1–SV-4，契约 X9 §9.2，C2）：草图本身、约定要改什么、难撤回，可附落点图；0 能用 / 1 有格式错误 / 2 没跑成 | —（只读） |
+| `explainer [<模块>] [--write] [--origin <任务号> [--origin-url <地址>]]` | — | 图解依据状态（EX-9）；`--origin` 写来历 `arch-origin`（EX-22，不进依据） | 只写图解的 meta |
 | `turn-check [--base <ref>] [--sketch <文件>] [--text \| --json]` | — | 回合后判定（TC-1–TC-4，契约 X8）：缺省看工作树里还没提交的改动，几行中文提示；0 判完了 / 2 环境问题，不拦 | —（只读） |
+| `stale --base <ref> --head <ref> [--schema 1] [--json]` | — | 合入后过期检查（MS-1–MS-4，契约 X10，C6）：这次合入让哪些模块的描述或图解过期；0 判完 / 2 没判成 | —（只读） |
 | `slice (--modules a,b \| --sketch <文件> \| --diff <base>..<head> [--sketch <文件>]) [--svg [<文件>] \| --json] [--title <标题>]` | — | 定位图（SL-1–SL-8，契约 X2）：内联 SVG 片段与锚点；0 出图 / 2 没出成 | —（只读） |
 | `baseline` | —（Q5） | 生成基线，由人执行，或 GIX 卡上有人的决定记录后由执行机执行（ADR-0094） | — |
 | `own` | —（X6） | 登记人拥有文件的指纹 `governance/owned.json`，由人执行，或 GIX 卡上有人的决定记录后由执行机执行（ADR-0094） | — |
@@ -264,6 +266,8 @@ interface SketchCheck { sketch: string; design?: string; deviations: SketchDevia
 **结构差异、外部草图与定位图**（ADR-0094，契约 X2、X4，`scripts/agent/diff.ts`）：`arch diff` 复用 gate 的「预检 + 检出 + 两次加载」（`loadSides`），另取 `git diff --numstat --no-renames` 的改动文件（`scripts/checkout.ts` 的 `changedBetween`，任务视角的开发服务器端点同一条），交模型层 `diffSides`（compareGate + compareDiff）；`sketch-check --sketch` 只加载一边（`loadOne`，`--against` 缺省工作树），外部草图包成 `{design, file}`，交模型层 `checkSketchAgainstHead` 核验，缺关系而代码里已有依赖的降为 info（SK-3）。任务视角（`vite/readTask.ts` + `desk.task`）消费同两个模型函数，不另算（D8）。`arch slice` 由模型层 `sliceOf*` 算出内容（纯数据），再起 vite-node 子进程跑定位图导出 `scripts/export/slice-cli.ts`（`present.canvas.export`）：内容经 stdin，`layoutSlice` 换成普通层次视图交 `layoutView`、依赖线交 `routeOverlay`，`sliceSvg` 序列化后写进临时文件交回（经管道的大输出会被 vite-node 退出时截断）。接入层不引布局（P5）。四条命令都只读。外部草图按 SK-5 不套用「待重连」（意图的 `sketchCheck` / `compareSketch` / `validateSketch` 的 `external`），给了 base 时另由交付的 `unplannedDeviations` 出约定外（SK-6，`diff --sketch`、任务视角同一份）。
 
 **开始门与回合后判定**（ADR-0094 C1、C2、T3.2，契约 X8、X9）：`arch locate --batch` 与 MCP `locate_paths` 走查询核心的 `locateBatch`（模型层 `locatePaths` + 影响面 `impactOf`）；`arch sketch validate`（`scripts/agent/sketchValidate.ts`）只加载工作树一边，`validateSketch` + `compareSketch` 相对基线的口径 + 难撤回，`--svg` 复用 `sliceOfSketch` 与导出子进程；`arch turn-check`（`scripts/agent/turn.ts`）走 `computeDiff`（base 缺省 `HEAD`，head 是工作树），取 compareGate 的新增与 SK-6 的约定外，拼成几行中文。三条都只读。
+
+**合入后过期与 GIX 接入**（ADR-0094 C6、R1–R4，契约 X6、X7、X10、X11 与 §0.4）：`arch stale`（`scripts/agent/stale.ts`）只用 `git diff --name-only` 与 `git merge-base` 取改到的路径与描述生成之后也改过的路径，判定在模型层 `staleModules`（MS-1–MS-4）。架构台调 GIX 全部经 `src/integration/gix/client.ts`：页面走开发服务器的同源转发 `/api/gix/*`（`vite/gixPlugin.ts`，补 `GIX_URL`），开发服务器自己（任务视角的约定草图）直连；没设 `GIX_URL` 时一律「GIX 没接上」、不发请求（GX-1–GX-7）。
 
 **结构查询**（ADR-0031）：命令行 `impact <模块> [--direction in|out] [--values-only]` 与 MCP 工具 `impact` 返回影响面（K15；传入闭包的模块带 `possible` 即可能波及，K15d）与该模块的 Ca / Ce / I（K16），`metrics` 返回本层或全系统的指标（Q14）；只读，不写拦截记录。
 

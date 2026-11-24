@@ -264,6 +264,7 @@
 | GV-21 | 入度最高的共用件（ADR-0031）：项目健康度另列扇入最大的共用件及其扇入占系统模块数的比例；只计数，不卡门禁 | Q15 | P2 | 已实现 |
 | GV-22 | 任务视角（ADR-0094，契约 X5，原型 A3）：从 GIX 门上的「在架构台里看 ↗」深链进来（`<架构台根>/#/p/<项目>/t/<任务号>?head=&base=&m=&sel=&v=&sketch=&from=gix&back=`，`base` 没给时用 head 的父提交），画布定位到这次涉及的模块的公共父层；当前描述叠在 head 提交的代码事实上（三态都可用，缺省停在主张），叠出约定（草图要加 / 改的模块，目标态的淡底色与「约定」角标，不用虚线）、实际（结构差异动到的模块，与 `arch diff` 同一口径，加粗实线与「实际 N」）、偏离（外部草图核验对不上的，与 `arch sketch-check --sketch` 同一口径，黄）、违规（架构检查新增的违规、环、未描述依赖，红）；信息条「◆ 任务视角 · 任务 · 约定 / 实际 · 偏离 n · 架构检查 ✓/✗ · 回到放行门 ↗」。约定草图经 X7 取（GIX 侧未接通前先支持深链带文件路径或内联原文） | TV-1–TV-12 | P1 | 已实现（W2 T2.3；W3 收尾 TV-11、TV-12；X7 取草图待 W4） |
 | GV-23 | 开始门与写代码时的架构判定（ADR-0094 C1、C2，T3.2；契约 X8、X9）：批量定位——一组打算改的路径落到哪些模块、是否跨层、是否动对外接口、是否改分层、难撤回，每个模块带影响面（`arch locate --batch`、MCP `locate_paths`）；草图校验——约定草图本身对不对、约定要改什么、难撤回，可附落点图（`arch sketch validate`）；回合后判定——智能体每个回合结束时对还没提交的改动跑一次只读判定，几行中文提示新增违规、环度上升、没描述的依赖、约定外的连线，任何时候都不拦（`arch turn-check`，GIX 的 Stop 钩子调用）；外部草图核对给了目标分支时另提示约定外的新连线（`sketch.unplanned`）；写前判定的记录本机不进提交 | LB-1–LB-5、SV-1–SV-4、TC-1–TC-4、SK-5、SK-6、LG-1 | P1 | 已实现（W3 T3.2；GIX 侧挂钩子、开始门显示归 T3.1） |
+| GV-24 | 决定与回流（ADR-0094 C6、R2，契约 X7、X10、§0.4；原型 A6–A8）：合入后判定哪些模块的描述或图解过期，供 GIX 自建更新任务（`arch stale`）；视图区「履历」标签列出改过选中模块的 GIX 任务、当时的约定摘要与偏离数，链回 GIX；图解记下沉淀自哪个任务（`arch-origin`）；「守住什么」标出进了架构检查的条目；架构台调 GIX 一律经开发服务器，没设 `GIX_URL` 显示「GIX 没接上」 | MS-1–MS-4、GX-1–GX-7、EX-22、GT-11、LY-41 | P1 | 已实现（W4 T4.2 A6–A8、C6；GIX 侧端点归 T4.1） |
 
 ### 4.9 agent 接口
 
@@ -922,6 +923,16 @@ SK-6–SK-11 是叠在分层总览上的编辑态（ADR-0024），由 SK-12–SK
 4. `sketch-check --sketch --base <ref>`：base→head 新增、草图没覆盖的模块依赖列为 `sketch.unplanned`（warning、键 `unplanned:<从>><到>`），没给 base 不出；挂在 `base.tools` 上、只写关系的草图照常核（联调 48 A-1）。
 5. `arch gate` 修掉一处违规时 JSON 有 `violationsRemoved: 1`，TAP 多一条「消掉 1 处」；定位图有最大宽度；任务视角只改 hash 参数也重新进入，`sel=r:<草图关系>` 选中描述里对应的依赖或模块。
 6. 本机跑写前判定后 `git status` 干净（记录在 `ledger.local.jsonl`）。
+
+### 6.49 决定与回流（已实现，融合 W4 T4.2 A6–A8、C6，ADR-0094；待协调会话验收）
+
+以 gix3 的真实提交验收（自动化：`tests/access/stale.test.ts`、`tests/access/gixClient.test.ts`、`tests/model/explainer.test.ts` 的 EX-22、`tests/components/describeGuards.test.ts` 的 GT-11；浏览器端 `e2e/history.spec.ts`，融合期按负责人约束只写不跑；实测输出见融合报告 58）：
+
+1. `arch stale --project gix3 --base 9ad323f --head <fusion/main 头>`：描述停在 `580d491` 时列出这 7 个提交改到、归属模块描述过期的模块与图解过期的模块；`--json` 一份 JSON、退出码 0；base / head 解析不了退出码 2。
+2. 没设 `GIX_URL` 启动开发服务器：选中模块，「履历」标签写「GIX 没接上」，网络里没有 `/api/gix/history` 请求。
+3. 设了 `GIX_URL` 且 GIX 有改过这个模块的任务：列出任务号、标题、状态、约定摘要、偏离数，任务号新标签打开 GIX 任务页。
+4. `arch explainer <模块> --origin gix3#n` 之后图解标签显示「来历：沉淀自任务 gix3#n」，`arch explainer` 仍报依据一致。
+5. 描述标签「守住什么」里次序规则与写了 `rule:` 的不变式带「进了架构检查」。
 
 ## 7. 后续方向
 

@@ -1,5 +1,5 @@
 /**
- * 融合 W4 · C6：合入后过期检查 `arch stale`（SL-1–SL-4，契约 X10）。
+ * 融合 W4 · C6：合入后过期检查 `arch stale`（MS-1–MS-4，契约 X10）。
  * 一个临时 git 仓库当被描述系统：c0 全部文件；c1 改界面、甲；c2 改地基、乙下面的丁。
  * 图解：系统根、核心、乙记了依据（一致），界面的图解没记依据（EX-7 算已过期）。
  */
@@ -96,7 +96,7 @@ const now = () => new Date('2026-11-24T00:00:00Z')
 const stale = (base: string, head: string) => runStale({ root: pkg, env: env(), project: 'app', base, head, schema: 1, now })
 const rows = (d: ReturnType<typeof stale>) => d.modules.map(m => [m.id, m.reasons.join('+'), m.paths.length])
 
-describe('SL-1 描述过期：改到的路径在 source.commit 之后也改过', () => {
+describe('MS-1 描述过期：改到的路径在 source.commit 之后也改过', () => {
   it('描述停在 c1、合入 c0..c2：只有 c1 之后改的地基、丁算描述过期；没归属的 README 不报', () => {
     describe_(commits.c1)
     const d = stale(commits.c0, commits.c2)
@@ -109,7 +109,7 @@ describe('SL-1 描述过期：改到的路径在 source.commit 之后也改过',
       description: { source: 'arch-desk', sourceCommit: commits.c1, covered: false },
       changed: 5,
     })
-    // SL-2：系统根（地基是直接子模块）、乙（丁是直接子模块）图解过期；核心（丁是孙模块）不连带；界面的图解没记依据，改到界面算过期
+    // MS-2：系统根（地基是直接子模块）、乙（丁是直接子模块）图解过期；核心（丁是孙模块）不连带；界面的图解没记依据，改到界面算过期
     expect(rows(d)).toEqual([
       ['app', 'explainer', 4],
       ['ui', 'explainer', 1],
@@ -123,7 +123,7 @@ describe('SL-1 描述过期：改到的路径在 source.commit 之后也改过',
     expect(d.summary).toBe('这次合入让 5 个模块的描述或图解过期：描述 2、图解 3')
   })
 
-  it('SL-3 描述已包含合入后的头：描述一条都不算，只剩本来就过期的图解', () => {
+  it('MS-3 描述已包含合入后的头：描述一条都不算，只剩本来就过期的图解', () => {
     describe_(commits.c2)
     const d = stale(commits.c0, commits.c2)
     expect(d.description.covered).toBe(true)
@@ -131,7 +131,7 @@ describe('SL-1 描述过期：改到的路径在 source.commit 之后也改过',
     expect(staleText(d)).toContain('已包含合入后的头')
   })
 
-  it('SL-3 描述没写 source.commit：改到的全算；图解按本身或直接子模块连带', () => {
+  it('MS-3 描述没写 source.commit：改到的全算；图解按本身或直接子模块连带', () => {
     describe_(null)
     const d = stale(commits.c0, commits.c2)
     expect(d.description).toMatchObject({ sourceCommit: null, covered: false })
@@ -158,7 +158,7 @@ describe('SL-1 描述过期：改到的路径在 source.commit 之后也改过',
   })
 })
 
-describe('SL-4 没判成：退出码 2', () => {
+describe('MS-4 没判成：退出码 2', () => {
   it('缺 --head 为 usage，head 解析不了为 head，base 解析不了为 base', () => {
     describe_(commits.c1)
     const code = (f: () => unknown) => {

@@ -963,6 +963,7 @@
 | EX-19 | 设计图解引用设计记录（R5 的 `notes.yaml`）：`<span data-note="<条目 id>">…</span>` 悬停显示那一条的原文（写法同上下文包的一行一条），空元素填入原文；记录里没有的 id 划删除线 | 定（R1.2「决定与血缘引用 R5 的设计记录」）；`data-note` 的写法为议 | 模型层 `dialogue/explainer.ts`（noteRefs）· `explainerFrame`（桥接脚本） | 已实现（第二十四轮 B 线；记录的来源由合并会话接到 A 线的 `desk.record`） |
 | EX-20 | 模块图解顶部「设计图解 ›」（R6，ADR-0079）：草图里的图解标签显示模块图解时顶部给「设计图解 ›」，单击临时看整份设计的图解，顶部换成「‹ 回到「X」的图解」；主语一变（选中、换张）就回到主语的图解（不另记状态）。主语本身是设计图解时不起作用 | 定（R6「模块图解顶部「设计图解 ›」」）；临时看、主语变即回为议 | 视图状态 `desk.designExplainers`（`subject`、`overview`、`showDesign`）· `DesignExplainerDoc` | 已实现（第二十五轮 D 线） |
 | EX-21 | 批量生成图解（R6，ADR-0079，走查 W3）：认可前检查单「没有图解的新模块」每条带「生成」，组头「为全部 N 个生成」——逐个排队成对话的一轮：对话空闲才发下一个，每轮先把锚点改到那个模块、发 DL-83 的那句话（锁定时按「问」）；人发的一轮在跑时等它说完；一轮说完即记「已发出」，图解写成后那一条自然从检查单消失；「停」：没发的标「已停」，正在跑的是本队列发的一轮就一并停下。同一个模块已在排或在跑不重复排；单条「生成」走同一条队列。对话自己的排队（DL-12）只排文字、锚点按发出时，不能用 | 定（R6「逐个排队，可停」）；停时连同正在跑的一轮、说完即算做完为议 | 视图状态 `edit/explainerQueue.ts`（`createExplainerQueue`，纯转移 `enqueueJobs`、`finishJob`、`stopJobs`）· 呈现层 `tree/ExplainerBatch.vue`（检查单只挂一处） | 已实现（第二十五轮 D 线） |
+| EX-22 | 图解的来历（融合 W4 A7，原型 A7）：图解 head 里单独一个 `<meta name="arch-origin" content="v1 task=<任务号> [url=<GIX 任务页>] [at=<日期>]">`（值经 encodeURIComponent），记这份图解沉淀自哪个 GIX 任务；**不进 `arch-basis`**、不参与依据比对与过期判定；`npm run arch -- explainer <模块> --origin <任务号> [--origin-url <地址>]` 写入（只换这一个 meta）；图解标签在导航下写「来历：沉淀自任务 …」，有地址时链过去；版本不认识、没有 task、写坏了当没有 | 定（实施 T4.2 A7）；meta 写法与 `--origin` 入口：议 | 模型层 `explainer/html.ts`（readOriginMeta、writeOriginMeta、formatOrigin、parseOrigin）· explainerStatus.origin · 查询核心 explainers · 图解标签 ExplainerDoc | 已实现 |
 
 ### 2.26 TB 工具栏与画布标题（ADR-0057）
 
@@ -1208,6 +1209,7 @@
 | LY-38 | 侧栏「改动」页（ADR-0092，Q8）：原「改动」资料标签（LY-17）连同认可后的任务单整体搬到侧栏，页名随状态写「改动」/「任务单」；单击画布改动徽标、认可被拦、对话里「你改了 N 处 · 查看」都切到这一页 | 定（Q8） | 侧栏 SideBar（ChangesTab）· DeskView | 已实现（第二十七轮线 C） |
 | LY-39 | 「+」只开文档（ADR-0092，裁决 3，需求 3-5）：视图区标签栏末尾「+ ▾」，菜单标题「打开文档」，按当前主语模块列三类——源代码（子树的文件，入口文件在前，其次模块自己认领的）、设计说明（`docRefs`）、ADR（`adrs`，按编号找到文件）；源代码先列 1 条、其余各 3 条，「… 另 N 个」展开；都开成资料标签（源代码视图，.md 标签写「文档」）；主语不是模块或没有可开的项时写原因 | 定（裁决 3）；每类条数、排序、ADR 开成源代码为议 | 视图区 DockGroup · docKinds | 已实现（第二十七轮线 C） |
 | LY-40 | 迁移（ADR-0092，03 第六节）：本机记忆 `h5p-arch-desk:workspace` 加 `v: 2` 与 `dialogue.height`；读到旧形状（没有 v 或 v < 2）丢掉草图情境的分隔比例，其余保留；规整时丢掉旧的对话、问题、改动标签；「树：按文件」只在内存，不迁；打开的标签本就不进 URL（问题、对话标签没有可迁的地址参数） | 定（03 第六节） | 同步适配器 workspaceMemory · 工作区 normalize | 已实现（第二十七轮线 C） |
+| LY-41 | 履历标签（融合 W4 A6）：视图标签加「履历」（`history`），跟随主语、常驻，属「读」；排在核对之后——自由与草图在同一组、场景在下组。正文见 GX-6 | 定（实施 T4.2 A6） | 工作区（ViewKind、SUBJECT_VIEWS、DEFAULT_ARRANGEMENTS）· 呈现层 views/registry、HistoryDoc | 已实现 |
 
 ### 2.30 IO 输入输出（ADR-0085）
 
@@ -1275,6 +1277,7 @@
 | GT-8 | 检出缓存的位置与清理（联调 33 A-1）：`ARCH_CHECKOUT_CACHE` 指定 gate / diff / slice / sketch-check 的检出缓存目录（执行机放到自己管的目录），缺省系统临时目录下 `h5p-arch-desk-checkout/`；每次检出后按最近使用时间（复用时更新目录时间）清理：超过 7 天没用的删、超过 24 份删最旧的、1 小时内用过的不删，落盘残留的 `.part-*` 超过 1 小时也删。冻结夹具（L54）的缓存不在其内 | 定（A-1）（7 天 / 24 份 / 1 小时的取值：议） | 接入层（checkout、gate） | 已实现 |
 | GT-9 | 描述提交（联调 33 A-2）：预检通过与没跑成时 stderr 都带「描述 arch-desk@<提交前 12 位>」，环境异常的证据里也查得到用的是哪份描述；预检结果带 `description`（架构台检出的提交）。以 JSON 的 `description.commit` 为准（契约 §0.1 C-3） | 定（A-2、C-3） | 接入层（gate）· 命令行 | 已实现 |
 | GT-10 | 消掉的违规（联调 48 A-3）：base 的未豁免违规键不在 head 的未豁免违规里的条数记 `violationsRemoved`（X3）/ `violations.removed`（X4），不影响红绿；`summary` 末尾加「消掉 N 处违反架构规矩」，TAP 的「违反架构规矩」套件另加一条通过的用例「消掉 N 处（目标分支上有、这次没有了）」，放行门据此说「这次消掉了 N 处」 | 定（49 号裁决 A-3） | 架构治理（compareGate）· 接入层（gate） | 已实现 |
+| GT-11 | 「进了架构检查」（融合 W4 A8，原型 A8）：描述「守住什么」里，次序规则、写了能解析的 `rule:`（引用的次序规则在索引里、或引用的层在约束）的不变式标「进了架构检查」——`arch gate` 对这些规则的新增违规开火，门上引用的原则就是这一条（GT-3）；只看规则本身、不看这次的代码事实（设计版本里也标）；项目写了 `rules.layers: false` 时都不标；没写 rule 的不变式不标 | 定（实施 T4.2 A8） | 架构治理 `inArchGate`（orders.ts）· 视图状态 guards（GuardRow.gated）· 描述标签 ModuleDescribe | 已实现 |
 
 ### 2.34 GD 结构差异（ADR-0094，契约 X4 §4.1）
 
@@ -1375,6 +1378,31 @@
 | 编号 | 规则 | 来源 | 所在 | 状态 |
 |---|---|---|---|---|
 | LG-1 | 智能体的写前判定与重新扫描（`check_dependency`、`rescan`，Q2、Q3）照旧记 ledger：本机开发写到 git 不跟踪的 `governance/ledger.local.jsonl`（包的 `.gitignore` 忽略），执行机的环境给 `ARCH_LEDGER=tracked` 时照旧写入库的 `governance/ledger.jsonl`；页面写入（确认 Z6、草图、提前生效、归档）的记录不变，仍写 `ledger.jsonl`；读的时候（`arch report`、页面）两份按时间合起来 | 定（实施 T3.2「ledger」）；用环境变量区分执行机：议 | 治理存储（appendLedger、readLedger、ledgerFileFor）· 查询核心 | 已实现 |
+
+### 2.42 MS 合入后过期检查（ADR-0094 C6，契约 X10）
+
+> 命令 `npm run arch -- stale --project <项目> --base <ref> --head <ref> [--schema 1] [--json]`；接入层 `scripts/agent/stale.ts`（git 的事实），模型层 `staleModules`（`src/model/governance/stale.ts`）。GIX 合入事件后由执行机在目标分支的新头上跑，`count > 0` 时记线索、走立项（G11）
+
+| 编号 | 规则 | 来源 | 所在 | 状态 |
+|---|---|---|---|---|
+| MS-1 | 描述过期：`base..head` 改到的源码（含删除），按归属规则（同 LB-1）落到模块；其中在描述的 `source.commit..head` 之间也改过的路径，其归属模块的描述过期；落不到模块的（未归属、被忽略）不报 | 定（55 号接口约定 §3）；「也改过」的交集口径：议（E-1） | 模型层 staleModules · 接入层 stale | 已实现 |
+| MS-2 | 图解过期：有图解的模块 E，① 图解现在就已过期或没记录依据（EX-7，同 `lint:model`）且改到的路径在 E 的子树里；或 ② 描述过期的模块是 E 本身或 E 的直接子模块（依据含本模块与直接子模块，EX-6）。孙模块及更深的改动不连带祖先 | 定（55 §3「复用 explainer.stale」）；只连带本身与父模块：议（E-2） | 模型层 staleModules | 已实现 |
+| MS-3 | 描述已包含 head（`head` 是 `source.commit` 的祖先或相等，`covered: true`）时描述原因一条都没有；描述没写 `source.commit` 或它不在仓库历史里时改到的全算 | 定 | 接入层 stale | 已实现 |
+| MS-4 | 输出与退出码：同一模块两种原因合并一条，按模块树先序；JSON `{schemaVersion, kind: "arch.stale", base, head, description, changed, count, modules[{id, name, reasons, explainers, paths}], summary}`；0 判完（`count` 可以为 0）、2 没判成（usage / schema / project / source / base / head）；只读，不检出、不写 ledger | 定（契约 X10） | 接入层 stale · 命令行 | 已实现 |
+
+### 2.43 GX GIX 接入（契约 §0.4、X6 §6.7、X7 §7.4–§7.5、X11）
+
+> 客户端 `src/integration/gix/client.ts`（`gixClient`，一个端点一个函数），履历取数 `history.ts`、路径换算 `paths.ts`；开发服务器转发 `vite/gixPlugin.ts`
+
+| 编号 | 规则 | 来源 | 所在 | 状态 |
+|---|---|---|---|---|
+| GX-1 | 端点：decision（POST）、decision/<request_id>、history、sketch、lead（POST）、lead/<request_id>、pending，路径与 55 号接口约定一致；页面经同源 `/api/gix/<端点>`、开发服务器直连 `<GIX_URL>/api/arch/<端点>`，两边一一对应 | 定（55 §0–§5） | 接入层 client · gixPlugin | 已实现 |
+| GX-2 | 没设 `GIX_URL`：所有去 GIX 的入口显示「GIX 没接上」，不发请求（转发回 503 `unconnected`，`/api/gix/status` 回 `connected: false`）；架构台项目 → GIX 项目 key 缺省同名，不同名由 `GIX_PROJECTS=<架构台项目>:<GIX 项目 key>,…` 给 | 定（55 §0）；`GIX_PROJECTS`：议 | 接入层 client · gixPlugin | 已实现 |
+| GX-3 | 取不到的原因分四种：`unconnected`、`not-found`（404）、`http`（其余非 2xx，带 GIX 的 message）、`network`（不可达，转发回 502）；不重试 | 定 | 接入层 client | 已实现 |
+| GX-4 | 浏览器不直接跨域调 GIX：开发服务器只转发登记的端点（其余 404），GIX 的状态码与 body 原样带回 | 定（主会话 W4 任务书） | 接入层 gixPlugin | 已实现 |
+| GX-5 | 履历的路径（X7 §7.4）：主语模块子树里的全部归属文件（G4）；多于 500 条或拼进查询串超过 6000 字符时，整目录归这个模块的收成最高一级的 `<目录>/**`，收完仍超出只发前面的（`truncated`，页面注明） | 定（X7 §7.4）；6000 字符的上限：议（E-4） | 接入层 paths | 已实现 |
+| GX-6 | 履历标签（A6）：主语是模块时按 GX-5 查 GIX，列任务号、标题、状态、日期、当时的约定摘要（要做到什么、怎样算做完）、偏离数（「偏离 N 处（结构 k）」/「无偏离」）、命中文件数，任务号与「在 GIX 看」新标签链到 GIX；主语不是模块、模块没有文件、没接上、取不到各一句；接通状态整页只问一次 | 定（实施 T4.2 A6） | 接入层 history · 呈现层 HistoryDoc | 已实现 |
+| GX-7 | 任务视角的约定草图（X5 `sketch`，TV-9）：开发服务器经 GIX 的 `/api/arch/sketch` 取；没设 `GIX_URL` 回 501、取不到 404、不可达 502，页面都退回深链里的 `sketchYaml`（F-1） | 定（55 §2） | 接入层 archModelPlugin | 已实现 |
 
 ## 3. 维护约定
 

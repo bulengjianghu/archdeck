@@ -211,11 +211,12 @@ packages/h5p-arch-desk/
   model/<项目>/               各项目的架构描述（ADR-0001）；intent/ 下为持久草图（骨架 skeleton.yaml，ADR-0023）与模块角色 roles.yaml（M16，ADR-0027）；designs/ 下为设计版本（ADR-0002），每个设计可有 sketches/<挂载点>.yaml（每个挂载点一张），每轮 r<N>/ 可有 revision.yaml（AI 拥有的本轮说明，ADR-0024）
   vite/                       接入层：archModelPlugin.ts（端点与推送）、readModelDir.ts（读取与摘要，含草图版本）、readGit.ts（描述的 git 历史）、readHealth.ts（健康度）、writeModel.ts（人拥有的文件的追加写入与归档）、writeSketch.ts（草图按设计写回与新建设计）、agentProcess.ts / agentTurn.ts（agent 子进程与一轮的接入，第二十一轮）、writeExplainer.ts（重讲落盘）、
                               readSource.ts（源码根目录、文件清单、文件、导出）、readDeps.ts（依赖提取）、
-                              governanceStore.ts（基线、拦截记录与指纹）、readHistory.ts（源码历史读取）
+                              governanceStore.ts（基线、拦截记录与指纹）、readHistory.ts（源码历史读取）、gixPlugin.ts（GIX 转发 /api/gix/*，融合 W4）
   scripts/lint-model.ts       命令行校验
-  scripts/agent/service.ts    agent 接口的查询核心；scripts/arch.ts（命令行）、scripts/arch-mcp.ts（MCP 服务器）
+  scripts/agent/service.ts    agent 接口的查询核心；scripts/arch.ts（命令行）、scripts/arch-mcp.ts（MCP 服务器）；契约命令 gate / diff / turn / sketchValidate / stale（ADR-0094）
   model/<项目>/governance/    基线 baseline.json、拦截记录 ledger.jsonl 与人拥有文件的指纹 owned.json（不属于描述，ADR-0015、ADR-0023）
   src/
+    integration/gix/          GIX 接入（融合 W4，契约 §0.4）：client（gixClient，一个端点一个函数）· history（履历标签取数）· paths（模块换算成路径）
     model/                    模型层：types · names · load · validate · indexer · project · diff · design · matrix（矩阵投影）· io（输入输出投影）
       ports/                  端口次序：order（K25）
       scenario/               场景投影：types（契约）· bind · steps · plan · path · level · participation · outline · sequence

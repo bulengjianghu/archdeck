@@ -1,8 +1,8 @@
 /**
  * 合入后过期检查（C6，契约 X10，ADR-0094 G11）：一次合入（base..head 改到的源码）让哪些模块的描述或图解过期。
  * 纯函数：git 的事实（改到的路径、其中描述生成之后也改过的路径）由接入层给，这里只按归属与图解依据推。
- * - 描述过期（SL-D）：改到的、在描述的 source.commit 之后也改过的路径，其归属模块的描述过期。
- * - 图解过期（SL-E）：有图解的模块 E，① 图解现在就已过期（EX-7 同一判法）且改到的路径在 E 的子树里；
+ * - 描述过期（MS-1）：改到的、在描述的 source.commit 之后也改过的路径，其归属模块的描述过期。
+ * - 图解过期（MS-2）：有图解的模块 E，① 图解现在就已过期（EX-7 同一判法）且改到的路径在 E 的子树里；
  *   或 ② 描述过期的模块是 E 本身或 E 的直接子模块（依据含本模块与直接子模块的描述，EX-6）。更深的不连带祖先。
  */
 import { explainerModules, explainerStatus } from '../explainer'
@@ -50,7 +50,7 @@ export function staleModules(input: StaleInput): StaleResult {
     return e
   }
 
-  // SL-D：描述过期
+  // MS-1：描述过期
   const descStale = new Set<string>()
   for (const x of owned)
     if (describedStale.has(x.path))
@@ -61,7 +61,7 @@ export function staleModules(input: StaleInput): StaleResult {
         e.paths.add(x.path)
       }
 
-  // SL-E：图解过期
+  // MS-2：图解过期
   for (const [id, file] of explainerModules(index)) {
     const under = owned.filter(x => x.owners.some(o => inSubtree(id, o))).map(x => x.path)
     if (!under.length) continue
