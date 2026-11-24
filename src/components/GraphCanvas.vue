@@ -286,6 +286,8 @@ const sceneBase = computed(() => ({
   // X56（线 H）：草图里改动只用编辑层的晕与徽标（同一份改动清单），不再叠版本对比的标记
   diff: desk.toggles.showDiff && !desk.edit.active.value ? desk.versions.diff.value : null,
   fileHits: desk.files.hits.value?.nodes ?? null,
+  // TV-8：任务视角的叠加（三态都画，回放与草图不画）
+  task: desk.task && !desk.edit.active.value && !desk.playback.value ? desk.task.nodeMarks.value : null,
   branchPointId: desk.run.branchPoint.value?.id ?? null,
   // 本层的环（Y4）在对照态给；主张态没有事实叠加（裁决 34），事实态另给 structure；组装叠加归主张、对照态的「显示」（O12，27 V）
   facts: interaction.value && lens.value === 'contrast' ? desk.facts.level.value : null,

@@ -301,7 +301,7 @@ modules:
     parent: present.version
     kind: component
     responsibility: 信息条的身份区与三区的组合（F-60、F-63）：kind 标签 + 名称（只出现一次）+ 状态 chip / 轮次 / 提交日期；草图下「编辑中 ●」（按设计算）、设计锁定与 AI 回合中的提示。草图的面包屑不在这里，在画布页头（LY-5b，ADR-0067）。按版本把动作区与对比区放在右侧。
-    codeRefs: [src/components/infobar/InfoBar.vue]
+    codeRefs: [src/components/infobar/InfoBar.vue, src/components/infobar/TaskBar.vue]
   - id: present.version.actions
     name: 动作区
     summary: 提供保存、撤销、交给 AI 与退出等动作

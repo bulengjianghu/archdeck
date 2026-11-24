@@ -13,6 +13,7 @@ import type {
   Impact,
   ModuleMetrics,
   StabilityBand,
+  TaskNodeMark,
   StructureView,
   AssemblyOverlay,
   ActorKind,
@@ -122,6 +123,8 @@ export interface NodeData {
   bundleCount?: number
   /** ADR-0091（L68）：收成一束的带里相关的模块亮起 */
   bundleLit?: boolean
+  /** TV-8（任务视角，契约 X2 §2.3）：本节点子树里的约定、实际改到的文件数、偏离与违规条数 */
+  task?: TaskNodeMark
 }
 
 /** L16、K14：结构边的形态——使用、组装、子类、端口实现（第八轮按形态，A2）；没有代码事实时的允许边（U16） */
@@ -359,6 +362,8 @@ export interface CanvasInput {
    * 画着的加光晕（悬停黄、选中强调色），没画的临时画出来。回放不用
    */
   link?: { hover: CanvasLink | null; select: CanvasLink | null } | null
+  /** TV-8：任务视角的节点标记（desk.task.nodeMarks）；不是任务视角为 null */
+  task?: ReadonlyMap<string, TaskNodeMark> | null
 }
 
 export interface CanvasLink {

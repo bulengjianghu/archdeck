@@ -11,9 +11,10 @@
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRouter } from 'vue-router'
-import { browserMemory, createDeskState, type ModelPayload } from '@/state/useDeskState'
+import { browserMemory, createDeskState, parseTaskLink, taskQuery, type ModelPayload } from '@/state/useDeskState'
 import { isCommitVersion, isIntentVersion, type VersionRef } from '@/model'
-import { httpModelWriter, httpSourceFetcher } from './source/httpSource'
+import { httpModelWriter, httpSourceFetcher, httpTaskFetcher } from './source/httpSource'
+import TaskBar from './infobar/TaskBar.vue'
 import { DESK_STATE } from '@/state/inject'
 import { httpAgentTransport, type AgentEvents } from '@/state/sync/agent'
 import GraphCanvas from './GraphCanvas.vue'
@@ -44,8 +45,11 @@ import { confirmLeave } from './edit/leave'
 import NewDesignDialog from './edit/NewDesignDialog.vue'
 import { closeNewDesign, newDesignRequest, takeDraw, takeSheet } from './edit/designHere'
 
-const props = defineProps<{ project: string; design?: string; revision?: string; commit?: string; base?: string; intent?: string }>()
+const props = defineProps<{ project: string; design?: string; revision?: string; commit?: string; base?: string; intent?: string; task?: string }>()
 const router = useRouter()
+// TV-1（契约 X5）：任务视角——深链参数先在这里读出、存进独立状态（路由同步写地址时原样带上，不被视图状态的整体替换冲掉）
+const taskParams = props.task ? router.currentRoute.value.query : {}
+const taskLink = props.task ? parseTaskLink(props.task, taskParams) : null
 // 设计版本（ADR-0002）、提交版本（E5、E6）或持久草图版本（ADR-0024）；都没有时为当前版本
 const version: VersionRef | undefined = props.commit
   ? { commit: props.commit, ...(props.base ? { base: props.base } : {}) }
@@ -80,7 +84,10 @@ async function fetchModel(): Promise<ModelPayload> {
 const desk = createDeskState(fetchModel, {
   project: props.project,
   version,
-  source: httpSourceFetcher(props.project, import.meta.env.BASE_URL),
+  ...(props.task ? { task: props.task, preserve: taskQuery(taskParams) } : {}),
+  ...(taskLink ? { taskView: { link: taskLink, fetcher: httpTaskFetcher(props.project, import.meta.env.BASE_URL) } } : {}),
+  // 任务视角读 head 提交上的检出（I1），所以本视图有代码事实
+  source: httpSourceFetcher(props.project, import.meta.env.BASE_URL, taskLink?.head),
   writer: httpModelWriter(props.project, import.meta.env.BASE_URL),
   agent: httpAgentTransport(import.meta.env.BASE_URL, import.meta.hot as unknown as AgentEvents | undefined),
   memory: browserMemory(),
@@ -335,6 +342,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
     <section v-show="!viewFill" class="sys" aria-label="系统">
       <CanvasHead v-model:search="searchOpen" />
       <InfoBar v-if="version && desk.status.value === 'ready'" />
+      <TaskBar v-if="desk.task && desk.status.value === 'ready'" />
       <main ref="canvasArea" class="canvas-area" data-region="canvas" :style="viewsShown ? undefined : { '--views-pill-h': '34px' }">
         <div v-if="desk.status.value === 'loading'" class="state">正在加载架构描述…</div>
         <div v-else-if="desk.status.value === 'error'" class="state error">

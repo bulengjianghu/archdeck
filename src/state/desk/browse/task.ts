@@ -1,0 +1,157 @@
+/**
+ * DeskState 的任务视角派生（desk.task，TV-1–TV-9，契约 X5，ADR-0094）：从 GIX 深链进来，在 head 提交的代码事实上叠出约定与实际。
+ * - 取数：base..head 的源码载荷（base 的清单与代码事实、改到的文件）与约定草图，经注入的 TaskFetcher（开发服务器端点）；
+ *   head 的清单与事实走源码同步（项目视图把源码来源指向 head 的检出），所以本视图的 hasFacts 为 true；
+ * - 分类：base 的治理报告在这里按同一份描述现算（I1），与 head 的报告交给模型层 compareGate（X3）与 taskOverlay（TV-3–TV-7）；
+ * - 投影：本层视图节点上的任务标记（TV-8），画布据此着色；信息条读 summary。
+ * 只读：不写任何文件。
+ */
+import { computed, shallowRef, type ComputedRef, type ShallowRef } from 'vue'
+import {
+  assignFiles,
+  compareGate,
+  governanceReport,
+  parseDesignSketches,
+  taskNodeMarks,
+  taskOverlay,
+  type GovernanceReport,
+  type LevelView,
+  type ModelIndex,
+  type SketchEntity,
+  type SourceOwnership,
+  type TaskNodeMark,
+  type TaskOverlay,
+  type TaskSourcePayload,
+} from '@/model'
+import type { TaskLink, TaskSketchRef } from '../../transition'
+import type { Resource } from '../ports'
+
+/** 任务视角的取数（呈现层注入 HTTP 实现）；出错抛 Error（信息带原因） */
+export interface TaskFetcher {
+  source(refs: { base: string; head: string }): Promise<TaskSourcePayload>
+  /** 约定草图的原文：文件路径或 GIX 引用（X7） */
+  sketch(ref: Exclude<TaskSketchRef, { kind: 'inline' }>): Promise<string>
+}
+
+export interface TaskInputs {
+  link: TaskLink
+  fetcher: TaskFetcher
+  index: ShallowRef<ModelIndex | null>
+  view: ComputedRef<LevelView | null>
+  /** head 的文件归属与治理报告（源码同步取的是 head 的检出） */
+  headOwn: ComputedRef<SourceOwnership | null>
+  headReport: ComputedRef<GovernanceReport | null>
+  /** head 的代码事实还在取 / 出错（信息条说明） */
+  headStatus: ComputedRef<'ready' | 'loading' | 'design' | 'error'>
+}
+
+/** 信息条的一行 */
+export interface TaskSummary {
+  task: string
+  fromGix: boolean
+  back: string | null
+  base: string
+  head: string
+  status: 'loading' | 'ready' | 'error'
+  /** 取不到源码、草图时的原因（可以有多条） */
+  errors: string[]
+  /** 有没有约定（草图）；没有时落点 / 偏离不显示数字 */
+  hasSketch: boolean
+  counts: TaskOverlay['counts']
+  /** TV-7：架构检查 ✓ / ✗；还没算出来为 null */
+  verdict: 'green' | 'red' | null
+}
+
+/** TV-9：草图原文解析成草图实体（只取第一张）；格式错误为 null 并给原因 */
+export function parseTaskSketch(text: string, task: string): { sketch: SketchEntity | null; error: string | null } {
+  const s = parseDesignSketches([{ design: 'task', file: { path: `designs/task/sketches/${task.replace(/[^A-Za-z0-9._-]/g, '_')}.yaml`, text } }])[0]
+  return s ? { sketch: s, error: null } : { sketch: null, error: '约定草图读不出：格式不对，或文件里没有 sketch' }
+}
+
+export function createTask({ link, fetcher, index, view, headOwn, headReport, headStatus }: TaskInputs) {
+  const source = shallowRef<Resource<TaskSourcePayload>>({ status: 'loading' })
+  const sketchText = shallowRef<Resource<string> | null>(link.sketch ? { status: 'loading' } : null)
+
+  async function refresh() {
+    source.value = { status: 'loading' }
+    try {
+      source.value = { status: 'ok', value: await fetcher.source({ base: link.base, head: link.head }) }
+    } catch (e) {
+      source.value = { status: 'error', message: e instanceof Error ? e.message : String(e) }
+    }
+  }
+  async function refreshSketch() {
+    const ref = link.sketch
+    if (!ref) return
+    if (ref.kind === 'inline') return void (sketchText.value = { status: 'ok', value: ref.yaml })
+    sketchText.value = { status: 'loading' }
+    try {
+      sketchText.value = { status: 'ok', value: await fetcher.sketch(ref) }
+    } catch (e) {
+      sketchText.value = { status: 'error', message: e instanceof Error ? e.message : String(e) }
+    }
+  }
+  const init = () => Promise.all([refresh(), refreshSketch()])
+
+  const sketch = computed(() => (sketchText.value?.status === 'ok' ? parseTaskSketch(sketchText.value.value, link.task) : null))
+
+  /** base 的文件归属与治理报告：同一份描述（I1） */
+  const baseOwn = computed(() => {
+    const s = source.value
+    return s.status === 'ok' && index.value ? assignFiles(index.value, s.value.base.files, index.value.model.sourceIgnore) : null
+  })
+  const baseReport = computed(() => {
+    const s = source.value
+    const own = baseOwn.value
+    return s.status === 'ok' && index.value && own ? governanceReport(index.value, own, s.value.base, s.value.base.deps, null) : null
+  })
+
+  const overlay = computed<TaskOverlay | null>(() => {
+    const idx = index.value
+    const s = source.value
+    if (!idx || s.status !== 'ok') return null
+    const head = headReport.value
+    const gate = head && baseReport.value ? compareGate({ index: idx, base: baseReport.value, head, headIssues: [], modelDir: '' }) : null
+    return taskOverlay({
+      index: idx,
+      changed: s.value.changed,
+      headOwn: headOwn.value,
+      baseOwn: baseOwn.value,
+      gate,
+      sketch: sketch.value?.sketch ?? null,
+      headReport: head,
+    })
+  })
+
+  /** TV-8：本层视图节点上的任务标记 */
+  const nodeMarks = computed<ReadonlyMap<string, TaskNodeMark>>(() =>
+    overlay.value && index.value && view.value ? taskNodeMarks(overlay.value, index.value, view.value) : new Map(),
+  )
+
+  const summary = computed<TaskSummary>(() => {
+    const errors: string[] = []
+    const s = source.value
+    if (s.status === 'error') errors.push(`取不到 ${link.base}..${link.head} 的源码：${s.message}`)
+    if (headStatus.value === 'error') errors.push(`取不到 head（${link.head}）的代码事实`)
+    if (sketchText.value?.status === 'error') errors.push(sketchText.value.message)
+    if (sketch.value?.error) errors.push(sketch.value.error)
+    const o = overlay.value
+    const loading = s.status === 'loading' || sketchText.value?.status === 'loading' || headStatus.value === 'loading'
+    return {
+      task: link.task,
+      fromGix: link.fromGix,
+      back: link.back,
+      base: s.status === 'ok' ? s.value.base.commit : link.base,
+      head: s.status === 'ok' ? s.value.head.commit : link.head,
+      status: errors.length && !o ? 'error' : loading || !o ? 'loading' : 'ready',
+      errors,
+      hasSketch: !!sketch.value?.sketch,
+      counts: o?.counts ?? { agreed: 0, actual: 0, deviations: 0, violations: 0 },
+      verdict: o && headReport.value ? o.verdict : null,
+    }
+  })
+
+  return { link, init, refresh, source, sketch, overlay, nodeMarks, summary }
+}
+
+export type TaskDerivations = ReturnType<typeof createTask>

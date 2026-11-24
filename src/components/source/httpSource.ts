@@ -3,12 +3,15 @@
  * 与 fetchModel 一样由项目视图创建：外界的地址只在呈现层出现。取不到清单时为 error（附原因）。
  */
 import type { ExportedSymbol, FactsPayload, SourceFile, SourceHistory, SourcePayload } from '@/model'
+import type { TaskFetcher } from '@/state/useDeskState'
 import type { ArchivePreview, DesignSaveOutcome, EarlyState, ModelWriter, SketchSaveOutcome, SourceFetcher, WriteOutcome } from '@/state/useDeskState'
 
-export function httpSourceFetcher(project: string, base = ''): SourceFetcher {
+export function httpSourceFetcher(project: string, base = '', at?: string): SourceFetcher {
   const enc = encodeURIComponent
+  // TV-1：任务视角读 head 提交上的检出——每个源码端点都带 at=<提交>
+  const withAt = (url: string) => (at ? `${url}${url.includes('?') ? '&' : '?'}at=${enc(at)}` : url)
   const get = async <T>(url: string): Promise<T | null> => {
-    const res = await fetch(`${base}${url}`, { cache: 'no-store' })
+    const res = await fetch(`${base}${withAt(url)}`, { cache: 'no-store' })
     if (res.status === 404) return null
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
     return res.json() as Promise<T>
@@ -174,5 +177,22 @@ export function httpModelWriter(project: string, base = ''): ModelWriter {
         return { ok: false, error: e instanceof Error ? e.message : String(e) }
       }
     },
+  }
+}
+
+/** TV-1、TV-4、TV-9：任务视角的取数——base..head 的源码载荷、约定草图（文件路径或 GIX 引用）；出错时带服务端的原因 */
+export function httpTaskFetcher(project: string, base = ''): TaskFetcher {
+  const enc = encodeURIComponent
+  const get = async <T>(url: string): Promise<T> => {
+    const res = await fetch(`${base}${url}`, { cache: 'no-store' })
+    const body = (await res.json().catch(() => ({}))) as T & { error?: string }
+    if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`)
+    return body
+  }
+  return {
+    // 载荷类型取自视图状态层的端口（呈现层对模型层只依赖契约，U10）
+    source: ({ base: b, head }) => get<Awaited<ReturnType<TaskFetcher['source']>>>(`source/${enc(project)}/task.json?base=${enc(b)}&head=${enc(head)}`),
+    sketch: async ref =>
+      (await get<{ yaml: string }>(`task/${enc(project)}/sketch.json?${ref.kind === 'file' ? `path=${enc(ref.path)}` : `ref=${enc(ref.ref)}`}`)).yaml,
   }
 }

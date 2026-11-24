@@ -13,7 +13,30 @@ const showState = computed(() => !props.data.restHidden?.includes('state'))
 </script>
 
 <template>
-  <div v-if="showState && (data.change || data.touched || data.assemblyRoot)" class="diff-mark">
+  <div v-if="showState && (data.change || data.touched || data.assemblyRoot || data.task)" class="diff-mark">
+    <!-- TV-8（任务视角，契约 X2 §2.3）：约定、实际、偏离（黄）、违规（红）；节点底色与边框在全局样式 .task-* -->
+    <template v-if="data.task">
+      <span
+        v-if="data.task.violations"
+        class="diff-tag task-tag violation"
+        data-testid="task-tag"
+        data-kind="violation"
+        :title="`违反架构规矩 ${data.task.violations} 处（这次新增的）`"
+        >违规 {{ data.task.violations }}</span
+      >
+      <span
+        v-if="data.task.deviations"
+        class="diff-tag task-tag deviation"
+        data-testid="task-tag"
+        data-kind="deviation"
+        :title="`和约定对不上 ${data.task.deviations} 处`"
+        >偏离 {{ data.task.deviations }}</span
+      >
+      <span v-if="data.task.agreed" class="diff-tag task-tag agreed" data-testid="task-tag" data-kind="agreed" title="约定要加 / 改（落点）">约定</span>
+      <span v-if="data.task.files" class="diff-tag task-tag actual" data-testid="task-tag" data-kind="actual" :title="`这次实际改到 ${data.task.files} 个文件`"
+        >实际 {{ data.task.files }}</span
+      >
+    </template>
     <span v-if="data.change === 'added'" class="diff-tag added">新增</span>
     <span v-else-if="data.change === 'changed'" class="diff-tag changed">修改</span>
     <span v-if="data.touched" class="diff-tag touched">△ {{ data.touched }}</span>
@@ -75,5 +98,37 @@ const showState = computed(() => !props.data.restHidden?.includes('state'))
   gap: 4px;
   z-index: 1;
   pointer-events: none;
+}
+
+.task-tag {
+  padding: 0 5px;
+  font-size: 10px;
+  line-height: 15px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+
+.task-tag.agreed {
+  color: var(--task-agreed);
+  background: var(--task-agreed-bg);
+  border-color: var(--task-agreed);
+}
+
+.task-tag.actual {
+  color: var(--text);
+  background: var(--surface);
+  border-color: var(--text-2);
+}
+
+.task-tag.deviation {
+  color: var(--task-deviation-text);
+  background: var(--task-deviation-bg);
+  border-color: var(--task-deviation);
+}
+
+.task-tag.violation {
+  color: #fff;
+  background: var(--task-violation);
 }
 </style>
