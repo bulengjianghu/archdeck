@@ -239,17 +239,18 @@ interface SketchCheck { sketch: string; design?: string; deviations: SketchDevia
 | `rescan` | `rescan` | Q3 | ✅（同上，LG-1） |
 | `issues [--category <类别>]` | `issues`（`format`、`category`） | 返工清单（Q7–Q9），命令行缺省 Markdown、`--json` 为 JSON | — |
 | `report` | `prevention_report` | Q4 | — |
-| `gate --base <ref> [--head <ref>] [--schema 1] [--json] [--tap <文件>] [--preflight]` | — | 架构检查（GT-1–GT-7，契约 X3）：见下文；0 绿 / 1 红 / 2 没跑成 | —（只读） |
+| `gate --base <ref> [--head <ref>] [--sketch <文件>] [--schema 1] [--json] [--tap <文件>] [--preflight]` | — | 架构检查（GT-1–GT-7、GT-12，契约 X3）：见下文；`--sketch` 时约定内的新连线另列 `plannedUndescribed`、不判红；0 绿 / 1 红 / 2 没跑成 | —（只读） |
 | `diff --base <ref> [--head <ref>] [--sketch <文件> [--accepted <文件>]] [--schema 1] [--json]` | — | 结构差异（GD-1–GD-5，契约 X4 §4.1）：见下文；0 算完 / 2 没算成，不判红绿 | —（只读） |
 | `sketch-check --sketch <文件> [--base <ref>] [--accepted <文件>] [--against head\|<ref>] [--schema 1] [--json]` | — | 外部草图核验（SK-1–SK-6，契约 X4 §4.2，I5）：核 head 的加载结果，偏差带稳定键；给了 `--base` 另出约定外（`sketch.unplanned`）；0 核完 / 2 没核成，不判红绿 | —（只读） |
 | `locate --batch <路径…> [--from <文件>\|-] [--schema 1] [--json]` | `locate_paths` | 批量定位（LB-1–LB-5，契约 X9 §9.1，C1）：涉及的模块、跨层、动接口、改分层、难撤回、影响面；0 算完 / 2 没算成 | —（只读） |
 | `sketch validate --sketch <文件> [--svg [<文件>]] [--schema 1] [--json]` | — | 草图校验（SV-1–SV-4，契约 X9 §9.2，C2）：草图本身、约定要改什么、难撤回，可附落点图；0 能用 / 1 有格式错误 / 2 没跑成 | —（只读） |
-| `explainer [<模块>] [--write] [--origin <任务号> [--origin-url <地址>]]` | — | 图解依据状态（EX-9）；`--origin` 写来历 `arch-origin`（EX-22，不进依据） | 只写图解的 meta |
-| `turn-check [--base <ref>] [--sketch <文件>] [--text \| --json]` | — | 回合后判定（TC-1–TC-4，契约 X8）：缺省看工作树里还没提交的改动，几行中文提示；0 判完了 / 2 环境问题，不拦 | —（只读） |
+| `explainer [<模块>] [--write] [--origin <任务号> [--origin-url <地址>] [--origin-via post_merge]]` | — | 图解依据状态（EX-9）；`--origin` 写来历 `arch-origin`（EX-22，不进依据） | 只写图解的 meta |
+| `turn-check [--base <ref>] [--sketch <文件>] [--text \| --json]` | — | 回合后判定（TC-1–TC-5，契约 X8）：干净时 `--text` 的 stdout 为空；缺省看工作树里还没提交的改动，几行中文提示；0 判完了 / 2 环境问题，不拦 | —（只读） |
 | `stale --base <ref> --head <ref> [--schema 1] [--json]` | — | 合入后过期检查（MS-1–MS-4，契约 X10，C6）：这次合入让哪些模块的描述或图解过期；0 判完 / 2 没判成 | —（只读） |
 | `slice (--modules a,b \| --sketch <文件> \| --diff <base>..<head> [--sketch <文件>]) [--svg [<文件>] \| --json] [--title <标题>]` | — | 定位图（SL-1–SL-8，契约 X2）：内联 SVG 片段与锚点；0 出图 / 2 没出成 | —（只读） |
 | `baseline` | —（Q5） | 生成基线，由人执行，或 GIX 卡上有人的决定记录后由执行机执行（ADR-0094） | — |
-| `own` | —（X6） | 登记人拥有文件的指纹 `governance/owned.json`，由人执行，或 GIX 卡上有人的决定记录后由执行机执行（ADR-0094） | — |
+| `own [--files <逗号分隔>] [--json]` | —（X6） | 登记人拥有文件的指纹 `governance/owned.json`（`--files` 只登记这些，OW-1），由人执行，或 GIX 卡上有人的决定记录后由执行机执行（ADR-0094） | — |
+| `review --modules <逗号分隔> [--note <说明>] [--json]` | —（X6 `after: review`） | 描述复核落盘（RV-1）：按当前描述算 hash 写 `reviewed.yaml`，口径同页面「确认」；执行条件同 `own`（ADR-0094），MCP 不暴露 | ✅（`reviewed`，来源 `cli`） |
 | `sketch-check [--design <设计>] [--revision <轮次>]` | `sketch_check` | X4：活动草图对当前版本（缺省）或设计某一轮的核验，命令行缺省给人看的文本、`--json` 为结构化结果 | — |
 | `tasks --design <设计> [--json]` | `tasks`（`design`、`format`） | TK-2–TK-4、DL-36、DL-37：任务单——改动项原号、怎样算做到、状态由核验推出（✓ / 待做 / 不核验）、对不上号单列；命令行缺省 Markdown、`--json` 为 JSON，两端走同一个出口函数 `tasksOutput` | — |
 | `sketch archive <设计>` | `sketch_archive` | X3、X8：归档 / 晋升，与页面同一函数 `archiveDesign`；不一致即拒绝 | — |

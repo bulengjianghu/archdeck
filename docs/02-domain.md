@@ -810,7 +810,7 @@
 | X3 | 生命周期：`persistent` 不归档，一直约束当前版本，只能被声明 `supersedes` 它的草图替换；`until-implemented`（设计的草图缺省）约束设计各轮，设计 `accepted` 后约束当前版本，对当前版本核验一致后由人显式「归档」——`design.yaml` 的 `status` 改为 `implemented`，草图文件留在设计目录，并为草图覆盖的模块写入确认记录（经确认层的 `reviewEntries` + `appendReviewed`，记录来源 `sketch:<设计 ID>`，指纹与摘要按确认层的口径）；声明 `supersedes` 的草图核验一致后「晋升」——草图整份替换 `intent/<ID>.yaml`（ID 改为被替换者、`lifetime: persistent`、去掉 `supersedes`），设计同样归档。核验不一致时拒绝归档与晋升；认可偏差后不自动归档。**ADR-0063 修订（2026-11-06）**：已认可、未归档的设计对当前版本的偏差（实现前必然存在，就是任务单）在 `lint:model` 里降为提醒、条目照出并标「任务单待做」（DL-45）；`persistent` 草图的偏差与归档、晋升时的「核验一致」仍按错误 | 议（ADR-0023；修订：定，协调者 2026-11-06，ADR-0063 修订节） | 意图（archiveVerdict）· 描述写入 · agent 接口 | 已实现 |
 | X4 | 核验 `sketchCheck(草图, 版本)`，模型层纯函数，对象为设计某一轮、当前版本或设计的基线（X17），只比草图写了的：草图有、版本没有的模块（按 ID）→ error `sketch.missing-module`；封闭子树下版本多出的直接子模块 → error `sketch.extra-child`；父模块、`kind`、`role`（原 `core`，ADR-0027）、`mayDependOn`（集合）不一致 → error `sketch.field`；草图的关系在版本里没有对应（按两端 + 类型；版本里两端落在草图两端子树内的同类型关系也算对应；类型的对应口径见 X23）→ warning `sketch.missing-relation`；草图声明的端口实现者在版本里没有（X24）→ warning `sketch.missing-implementer`（代码事实由调用方给出，设计各轮只看描述）；草图的接口在版本里不存在或 `owner` 不同 → warning `sketch.missing-interface` / `sketch.interface-owner`；职责等文字字段不判（相对基线时按 X17 计入「修改」）。v2 草图按挂载点取范围（X9）：父模块由 `mount` 推出，封闭与「多出」只看挂载点的直接子模块。核验前先查草图与持久草图的矛盾：**同挂载点**的设计草图没有声明 `supersedes` 该持久草图 → error `sketch.contradiction`；不同挂载点互不比对（字段按内外归属不重叠，X10）；血缘的来源仍在原处 → error `sketch.not-applied`，给了设计基线时基线本层有、草图删掉了、版本里还在 → error `sketch.not-removed`；草图的 `role` 按值比（没写即普通；旧写法 `core: true` 先按 M16 映射为 `role: core`；草图没写而版本的 `role` 取自 `intent/roles.yaml` 的不算偏差）。每条偏差有稳定键 `<种类>:<实体 ID>`；`design.yaml` 的 `accepted`（`deviation` 键、`reason`、`at`）里的 warning / info 视为已认可（error 不能认可），不计入偏差数。结果进返工清单类别「草图偏差」（已认可的不进清单，在设计面板列出）；系统面板「意图」一节列每张活动草图的偏差计数；项目卡片上有草图的设计标「偏差 N」。`lint:model` 只对设计的最新一轮把关（早先各轮是演进的历史，页面照常显示它们的偏差） | 议（ADR-0023；同挂载点矛盾与按挂载点取范围：ADR-0025） | 意图（sketchCheck）· 返工清单 · DeskState · 系统面板 · 项目列表 · 命令行校验 | 已实现（类型口径与 `sketch.missing-implementer`：第六轮） |
 | X5 | ID 纪律：草图里的实体 ID 由架构师起，AI 必须沿用；AI 新增的实体只能挂在草图实体之下、ID 以其为前缀；重命名、移动只能通过改草图完成——**移动 = 降级 / 升级 / 移入**（X7d），一律前缀级联（X12）、记血缘（X11）；拖动只摆位置，不改归属；AI 不得改草图里出现过的 ID 与父子关系。核验把「草图有、版本没有」当 error 即对这条纪律的强制；写进 04 §5「按草图扩展」 | 议（ADR-0023；移动的三种形态与级联：ADR-0025） | 描述格式 · 意图（sketchCheck、草图编辑） | 已实现 |
-| X6 | 指纹门禁：人拥有的文件（`intent/**/*.yaml`、`designs/*/sketches/*.yaml`、`designs/*/sketch.yaml`、`rules.yaml`、`source-ignore.yaml`、`designs/*/design.yaml`、`reviewed.yaml`）的内容指纹（SHA-1）记在 `governance/owned.json`（`files: { 路径: 指纹 }`、`updatedAt`），由命令行 `npm run arch -- own` 在人改完后登记（只给命令行，agent 接口不提供；由人执行，或在 GIX 卡上有人的决定记录后由执行机执行、提交说明写卡号，ADR-0094）；页面与归档写入人拥有的文件后自动更新该文件的指纹。`lint:model` 与 agent 接口比对：已登记的文件内容不符或已不存在 → error `owned.changed`；人拥有的文件未登记 → warning `owned.unregistered`；没有 `owned.json` → warning `owned.none`。只对当前版本（设计各轮快照不比） | 议（ADR-0023） | 治理存储 · 意图（compareOwned）· 命令行校验 · 描述写入 · agent 接口 | 已实现 |
+| X6 | 指纹门禁：人拥有的文件（`intent/**/*.yaml`、`designs/*/sketches/*.yaml`、`designs/*/sketch.yaml`、`rules.yaml`、`source-ignore.yaml`、`designs/*/design.yaml`、`reviewed.yaml`）的内容指纹（SHA-1）记在 `governance/owned.json`（`files: { 路径: 指纹 }`、`updatedAt`），由命令行 `npm run arch -- own` 在人改完后登记（`--files` 只登记给的文件，OW-1）（只给命令行，agent 接口不提供；由人执行，或在 GIX 卡上有人的决定记录后由执行机执行、提交说明写卡号，ADR-0094）；页面与归档写入人拥有的文件后自动更新该文件的指纹。`lint:model` 与 agent 接口比对：已登记的文件内容不符或已不存在 → error `owned.changed`；人拥有的文件未登记 → warning `owned.unregistered`；没有 `owned.json` → warning `owned.none`。只对当前版本（设计各轮快照不比） | 议（ADR-0023） | 治理存储 · 意图（compareOwned）· 命令行校验 · 描述写入 · agent 接口 | 已实现 |
 | X7 | 编辑只在**草图画布**上（独立于模型画布，模型画布上没有编辑态），只改草图自身的内容（模块、关系、接口、`closed`、`role`、`mayDependOn`、原则、文字字段、`layout`）；层的增删改排序只在根挂载草图里做（ADR-0052：根草图的层即根的单成员层，层操作编辑草图的 `strata.root`——加层新建根的子模块与它的层、删层同删除模块且层随之删掉、可依赖的层写在层上；非根草图的分层只能在文件里写，画布按层画带与层操作为后续，议）；不编辑数据结构、场景、参与者；细则 X7a–X7k | 议（ADR-0023、ADR-0024、ADR-0025） | 草图编辑 · 草图画布 · 草图面板 · 描述写入 | 已实现（草图画布 present.sketch、草图面板 present.panel.sketch、信息条三区；二期叠在分层总览上的编辑态已移除） |
 | X7a | 进入与退出：版本切换选中 v2 草图（设计的草图、持久草图）即进入草图画布，不再有「查看态」与「编辑」之分；新建设计、「在此设计」创建后直接进入；进入时关闭场景、清掉文件选中，草图画布下打开场景、选中文件为无效动作；Esc 只取消选中；Backspace 同 Delete；「退出」回到进入草图之前的版本；有未保存改动时离开：**退出、切换版本、回项目列表**提示三选（保存并离开 / 放弃改动并离开 / 取消），保存失败（格式错误、冲突 X7i）时留在草图画布并说明原因；**关闭页面**受浏览器限制（`beforeunload` 只能弹浏览器自己的确认）只有两选（离开 / 留下），离开即放弃；编辑态不进 URL | 议（ADR-0024、ADR-0025；切换版本三选一与关闭页面两选：负责人 2026-10-24 定，第五轮；回项目列表同切换版本：议） | 视图状态转移（编辑规则）· 版本切换 · 信息条 | 已实现（打开草图即进入、互斥、Esc、退出回到进入前的版本；信息条「退出」、切换版本、回项目列表、浏览器前进后退共用一个三选对话框 `confirmLeave`（项目视图的路由守卫，取消时版本下拉复原）；关闭页面两选） |
 | X7b | 编辑操作是纯函数 `applyEdit(草图集合, 操作, 上下文)`：输入输出为一个设计的全部草图（文件里的与会话里推出的），一个操作可以改多张，得到新的草图集合与影响（新建、改名、删除的 ID，涉及哪几张草图）或拒绝原因，不修改输入；只拒绝不成立的操作——目标不存在、新 ID 已占用、ID 不以挂载点为前缀、同一对模块同类型关系已有、连自己、两端都是引用节点、合并少于两个模块、降级到自己或自己的后代、非根草图上的层操作、设计草图改动同挂载点持久草图的模块而未声明 `supersedes`；其余结构问题照常应用，交给校验（X14）；条目的顺序与形状不动 | 议（ADR-0024、ADR-0025） | 意图（草图编辑） | 已实现（模型层 applyDesignEdit / applyEdit；视图状态层单张操作包装成设计级操作） |
@@ -963,7 +963,7 @@
 | EX-19 | 设计图解引用设计记录（R5 的 `notes.yaml`）：`<span data-note="<条目 id>">…</span>` 悬停显示那一条的原文（写法同上下文包的一行一条），空元素填入原文；记录里没有的 id 划删除线 | 定（R1.2「决定与血缘引用 R5 的设计记录」）；`data-note` 的写法为议 | 模型层 `dialogue/explainer.ts`（noteRefs）· `explainerFrame`（桥接脚本） | 已实现（第二十四轮 B 线；记录的来源由合并会话接到 A 线的 `desk.record`） |
 | EX-20 | 模块图解顶部「设计图解 ›」（R6，ADR-0079）：草图里的图解标签显示模块图解时顶部给「设计图解 ›」，单击临时看整份设计的图解，顶部换成「‹ 回到「X」的图解」；主语一变（选中、换张）就回到主语的图解（不另记状态）。主语本身是设计图解时不起作用 | 定（R6「模块图解顶部「设计图解 ›」」）；临时看、主语变即回为议 | 视图状态 `desk.designExplainers`（`subject`、`overview`、`showDesign`）· `DesignExplainerDoc` | 已实现（第二十五轮 D 线） |
 | EX-21 | 批量生成图解（R6，ADR-0079，走查 W3）：认可前检查单「没有图解的新模块」每条带「生成」，组头「为全部 N 个生成」——逐个排队成对话的一轮：对话空闲才发下一个，每轮先把锚点改到那个模块、发 DL-83 的那句话（锁定时按「问」）；人发的一轮在跑时等它说完；一轮说完即记「已发出」，图解写成后那一条自然从检查单消失；「停」：没发的标「已停」，正在跑的是本队列发的一轮就一并停下。同一个模块已在排或在跑不重复排；单条「生成」走同一条队列。对话自己的排队（DL-12）只排文字、锚点按发出时，不能用 | 定（R6「逐个排队，可停」）；停时连同正在跑的一轮、说完即算做完为议 | 视图状态 `edit/explainerQueue.ts`（`createExplainerQueue`，纯转移 `enqueueJobs`、`finishJob`、`stopJobs`）· 呈现层 `tree/ExplainerBatch.vue`（检查单只挂一处） | 已实现（第二十五轮 D 线） |
-| EX-22 | 图解的来历（融合 W4 A7，原型 A7）：图解 head 里单独一个 `<meta name="arch-origin" content="v1 task=<任务号> [url=<GIX 任务页>] [at=<日期>]">`（值经 encodeURIComponent），记这份图解沉淀自哪个 GIX 任务；**不进 `arch-basis`**、不参与依据比对与过期判定；`npm run arch -- explainer <模块> --origin <任务号> [--origin-url <地址>]` 写入（只换这一个 meta）；图解标签在导航下写「来历：沉淀自任务 …」，有地址时链过去；版本不认识、没有 task、写坏了当没有 | 定（实施 T4.2 A7）；meta 写法与 `--origin` 入口：议 | 模型层 `explainer/html.ts`（readOriginMeta、writeOriginMeta、formatOrigin、parseOrigin）· explainerStatus.origin · 查询核心 explainers · 图解标签 ExplainerDoc | 已实现 |
+| EX-22 | 图解的来历（融合 W4 A7，原型 A7）：图解 head 里单独一个 `<meta name="arch-origin" content="v1 task=<任务号> [url=<GIX 任务页>] [at=<日期>] [via=<来路>]">`（值经 encodeURIComponent），记这份图解沉淀自哪个 GIX 任务；**不进 `arch-basis`**、不参与依据比对与过期判定；`npm run arch -- explainer <模块> --origin <任务号> [--origin-url <地址>] [--origin-via post_merge]` 写入（`via` 见 GX-8）（只换这一个 meta）；图解标签在导航下写「来历：沉淀自任务 …」，有地址时链过去；版本不认识、没有 task、写坏了当没有 | 定（实施 T4.2 A7）；meta 写法与 `--origin` 入口：议 | 模型层 `explainer/html.ts`（readOriginMeta、writeOriginMeta、formatOrigin、parseOrigin）· explainerStatus.origin · 查询核心 explainers · 图解标签 ExplainerDoc | 已实现 |
 
 ### 2.26 TB 工具栏与画布标题（ADR-0057）
 
@@ -1278,6 +1278,7 @@
 | GT-9 | 描述提交（联调 33 A-2）：预检通过与没跑成时 stderr 都带「描述 arch-desk@<提交前 12 位>」，环境异常的证据里也查得到用的是哪份描述；预检结果带 `description`（架构台检出的提交）。以 JSON 的 `description.commit` 为准（契约 §0.1 C-3） | 定（A-2、C-3） | 接入层（gate）· 命令行 | 已实现 |
 | GT-10 | 消掉的违规（联调 48 A-3）：base 的未豁免违规键不在 head 的未豁免违规里的条数记 `violationsRemoved`（X3）/ `violations.removed`（X4），不影响红绿；`summary` 末尾加「消掉 N 处违反架构规矩」，TAP 的「违反架构规矩」套件另加一条通过的用例「消掉 N 处（目标分支上有、这次没有了）」，放行门据此说「这次消掉了 N 处」 | 定（49 号裁决 A-3） | 架构治理（compareGate）· 接入层（gate） | 已实现 |
 | GT-11 | 「进了架构检查」（融合 W4 A8，原型 A8）：描述「守住什么」里，次序规则、写了能解析的 `rule:`（引用的次序规则在索引里、或引用的层在约束）的不变式标「进了架构检查」——`arch gate` 对这些规则的新增违规开火，门上引用的原则就是这一条（GT-3）；只看规则本身、不看这次的代码事实（设计版本里也标）；项目写了 `rules.layers: false` 时都不标；没写 rule 的不变式不标 | 定（实施 T4.2 A8） | 架构治理 `inArchGate`（orders.ts）· 视图状态 guards（GuardRow.gated）· 描述标签 ModuleDescribe | 已实现 |
+| GT-12 | 约定内的新连线（联调 54 C-1(a)，59 §1）：`arch gate --sketch <文件>` 给了开始门的约定草图时，新增未描述依赖里被草图关系覆盖的（两端各落在某条草图关系两端的子树里，或草图关系更深；草图里新加的模块按草图的父链接到描述里的祖先——同 SK-6 的覆盖口径）不算 `undescribed`，另列 `plannedUndescribed`，**不判红**；`summary` 多一句「约定内的新连线，描述待跟上 N 条」，TAP「没描述的依赖」套件末尾多一条通过的用例；JSON 多 `sketch`、`counts.plannedUndescribed`；草图读不到退出码 2（`sketch`）。描述由合入后 MS-1 判过期、G11 自建任务跟上；`turn-check --sketch` 同口径不提示（TC-2） | 定（59 §1 C-1 选 (a)）；覆盖口径沿用 SK-6：议 | 交付（plannedCover）· 架构治理（compareGate 的 planned）· 接入层（gate）· 命令行 | 已实现（W4 合并，fx-a8） |
 
 ### 2.34 GD 结构差异（ADR-0094，契约 X4 §4.1）
 
@@ -1319,6 +1320,7 @@
 | SL-7 | SVG 片段（必须过 GIX `explain_lint`）：一个 `<svg class="ax-slice" viewBox width="100%" role="img" aria-label>`，带 `<title>`；无脚本、无 `on*`、无外部资源（marker 只引页内 `#id`，id 按内容哈希加前缀，同页多张不冲突）、不出 `data-ref`；样式自带、限定在 `svg.ax-slice` 下，系统字体，`prefers-color-scheme` 深色一套；文字只用人话名称，放不下截断加省略号、全名在 `<title>`；模块 `<g data-anchor="m:<ID>">`、线 `<g data-anchor="r:…\|d:…">` | 定（契约 §2.2） | 定位图导出 | 已实现 |
 | SL-8 | 画法与图例：涉及实线加粗、邻居淡显、目标态淡底加「约定」角标（不用虚线，Q3；与任务视角同一用词，D6）、新增依赖实线、消失淡色打叉、偏离黄、违规红；图例画在图下，只列用到的；`--json` 输出 `{schemaVersion, kind: "arch.slice", project, input, title, svg, anchors, legend}`，`anchors` 列图里全部锚点；不给 `--svg` / `--json` 时 SVG 写 stdout；退出码 0 出图、2 没出成 | 定（契约 §2.1、§2.3） | 定位图导出 · 命令行 | 已实现 |
 | SL-9 | 最大宽度（联调 48 A-4）：`<svg>` 带 `style="max-width:<自然宽度 × 1.25>px"`，结点少时不再放大到满宽（字最多约 13px）；`width="100%"` 不变，窄容器里照旧缩小 | 定（49 号裁决 A-4）；1.25 倍：议 | 定位图导出 | 已实现 |
+| SL-10 | 约定关系的 from 端画「涉及」（联调 54 A-4）：落点图（SL-3）里要加 / 改的关系，`from` 端是这次动到的，画涉及（不在草图节点里时也是）；`to` 端只是被连上的，没写进草图时仍是邻居。落点图只画约定的目标态，**不拿代码核验的偏差标黄**（联调 54 A-1：开始门上代码还没改，`sketch validate --svg` 不传偏差）；差异图（SL-4）里约定外的新增依赖（SK-6）那条线本身标 `deviation`（联调 54 A-2；同一条线也违规时按 SL-5 取红） | 定（59 §1 A-1、A-2、A-4） | 架构治理（landing、deviationMarks、sliceOfDiff）· 接入层（sketchValidate） | 已实现（W4 合并，fx-a8） |
 
 ### 2.37 TV 任务视角（ADR-0094，契约 X2 §2.3、X4、X5；原型改动点 A3）
 
@@ -1361,6 +1363,7 @@
 | SV-2 | 约定要改什么：相对现在的描述（`compareSketch` 相对基线的口径），列加 / 改 / 改名 / 移动 / 拆 / 并 / 换带；外部草图没画的不算删（只画要动的那一块）；涉及的模块同任务视角的约定（TV-3） | 定；不列删除：议 | 接入层（sketchValidate） | 已实现 |
 | SV-3 | 难撤回：约定的新交互两端落在不同层（`cross-layer`，带 `allowed`，分层不允许时注明）、改分层（`restratify`：换带或改了某父模块的分层）、新建模块（`new-module`）、新增或改动接口（`interface`） | 定（给 G2「架构台判」） | 接入层（sketchValidate） | 已实现 |
 | SV-4 | `--svg` 附落点图（同 `arch slice --sketch`，约定画目标态，SL-3、SL-9），`--svg <文件>` 写文件、不带文件写 stdout；退出码 0 草图能用、1 有格式错误、2 没跑成 | 定（契约 X9 §9.2） | 接入层（sketchValidate）· 命令行 | 已实现 |
+| SV-5 | 更粗的关系覆盖（联调 54 A-5）：约定新增的关系被描述里一条更粗的关系覆盖（两端各是它两端的祖先或自己、至少一端更粗；有几条取最细的）时，「新增关系」的说明多一句「描述里已有更粗的「A → B」（<关系 ID>）覆盖，这条是细化」，并带 `coveredBy`；外部草图核验（SK-2、SK-3）里缺这条关系的 info 同样改说「描述里已有更粗的…覆盖」，不再说「描述还没跟上」，偏差多 `coveredBy` | 定（59 §1 A-5）；取最细的那条：议 | 交付（coarserRelation、sketchParents）· 接入层（sketchValidate、diff） | 已实现（W4 合并，fx-a8） |
 
 ### 2.40 TC 回合后判定（ADR-0094 T3.2，契约 X8）
 
@@ -1372,6 +1375,7 @@
 | TC-2 | 判什么：新增违规、环度上升、新增没描述的依赖（与 `arch gate` 同一份 compareGate，GT-1、GT-2、GT-4）；给了 `--sketch` 时另加约定外的连线（SK-6，未认可的）；人拥有文件未登记（GT-5）不提示 | 定；GT-5 不提示：议 | 接入层（turn） | 已实现 |
 | TC-3 | 输出：`--text`（缺省）给智能体看的几行中文——第一行结论（「没有新增…」或「新增了 …。只是提示、不拦…」），其后每条一行，带人话模块名、原则原文、一处文件证据和该怎么办；`--json` 输出 `{schemaVersion, kind: "arch.turn-check", …, counts, lines}` | 定（契约 X8） | 接入层（turn）· 命令行 | 已实现 |
 | TC-4 | 任何时候都不拦：退出码 0 = 判完了（有没有提示都是 0），2 = 环境问题（钩子忽略）；只读：不写 ledger、基线、指纹，不改工作树 | 定（主会话 W3 任务书） | 接入层（turn）· 命令行 | 已实现 |
+| TC-5 | 干净时不说话（联调 54 G-2，59 §1）：没有任何提示时 `--text` 的 stdout 为空（钩子把空输出当「不说话」）；`--json` 照旧给整份文档，多 `clean: true`。给了 `--sketch` 时被约定覆盖的新依赖不当「没描述的依赖」提示（GT-12 同口径） | 定（59 §1 选 X8 侧） | 接入层（turn）· 命令行 | 已实现（W4 合并，fx-a8） |
 
 ### 2.41 LG 写前判定的记录（ADR-0094「ledger」）
 
@@ -1402,7 +1406,8 @@
 | GX-4 | 浏览器不直接跨域调 GIX：开发服务器只转发登记的端点（其余 404），GIX 的状态码与 body 原样带回 | 定（主会话 W4 任务书） | 接入层 gixPlugin | 已实现 |
 | GX-5 | 履历的路径（X7 §7.4）：主语模块子树里的全部归属文件（G4）；多于 500 条或拼进查询串超过 6000 字符时，整目录归这个模块的收成最高一级的 `<目录>/**`，收完仍超出只发前面的（`truncated`，页面注明） | 定（X7 §7.4）；6000 字符的上限：议（E-4） | 接入层 paths | 已实现 |
 | GX-6 | 履历标签（A6）：主语是模块时按 GX-5 查 GIX，列任务号、标题、状态、日期、当时的约定摘要（要做到什么、怎样算做完）、偏离数（「偏离 N 处（结构 k）」/「无偏离」）、命中文件数，任务号与「在 GIX 看」新标签链到 GIX；主语不是模块、模块没有文件、没接上、取不到各一句；接通状态整页只问一次 | 定（实施 T4.2 A6） | 接入层 history · 呈现层 HistoryDoc | 已实现 |
-| GX-7 | 任务视角的约定草图（X5 `sketch`，TV-9）：开发服务器经 GIX 的 `/api/arch/sketch` 取；没设 `GIX_URL` 回 501、取不到 404、不可达 502，页面都退回深链里的 `sketchYaml`（F-1） | 定（55 §2） | 接入层 archModelPlugin | 已实现 |
+| GX-7 | 任务视角的约定草图（X5 `sketch`，TV-9）：开发服务器经 GIX 的 `/api/arch/sketch` 取；没设 `GIX_URL` 回 501、取不到 404（GIX 回 404，或回 200 而 `yaml: null`——任务在、那一版没有草图，D-3，59 §2）、不可达 502，页面都退回深链里的 `sketchYaml`（F-1） | 定（55 §2） | 接入层 archModelPlugin | 已实现 |
+| GX-8 | 任务的来路（E-8，59 §4）：GIX 履历的任务带 `created_via`；`post_merge`（合入后检查自建，G11）的任务在履历标签上多一枚「合入后自建」；图解来历（EX-22）写了 `via=post_merge` 的在「来历：沉淀自任务 …」后标「合入后自建」（`arch explainer --origin <任务> --origin-via post_merge`） | 定（59 §4 E-8） | 接入层（history viaText）· 呈现层 HistoryDoc、ExplainerDoc · 模型层 explainer（formatOrigin、parseOrigin） | 已实现（W4 合并，fx-a8） |
 
 ### 2.44 WB 决定与回流（ADR-0094，底稿 §14；W4 接口约定 55，契约 X6、X11）
 
@@ -1413,12 +1418,22 @@
 | WB-1 | 待办页删除（A1）：竖栏只有 模块、场景、文件（草图时加「改动」），没有待办页、待办徽标与画布「⚠ N 待办」胶囊；原四个跳转入口（画布胶囊、核对卡卡顶、意图清单「查看偏差」、侧栏跳页意图）改为去 GIX「等你」（`GixWaitingLink`，新标签打开 55 §5 的 `url`）；`desk.todo` 与模块树 ⚠N、「只看有待办」保留 | 定（底稿 §14.4、10 §3 T4.2） | 呈现层（tree、shared、panel）| 已实现（W4） |
 | WB-2 | 画布角标（A2）：「n 件在 GIX 处理 ↗」，n 与链接取自 GIX `/api/arch/pending?archProject=<项目>`（55 §5）；n = 0 不画 | 定（55 §5） | 画布标题行 · GIX 同步 | 已实现（W4） |
 | WB-3 | 没接上（55 §0）：开发服务器没设 `GIX_URL` 时，`/api/gix/status` 回 `connected: false`，其余 `/api/gix/` 端点回 503（同 GX-2）；页面上所有去 GIX 的入口写「GIX 没接上」、不发请求；连接未知（还没问到）时不画角标、按钮不可点 | 定（55 §0）；未知态不画：议 | GIX 同步 · 开发服务器 | 已实现（W4） |
-| WB-4 | 核对卡只读（A5）：没有「确认」「复核并确认」等处理按钮与确认表单；待确认（需复核 / 确认过期）与人拥有文件的改动（`owned.*`）→ R1 决定请求（X6 `confirm_owned`；人拥有文件 `after: [own]`，描述复核 `after: []`），其余待修 → R4 线索（X11 `type: fix`），提示留在架构台、没有去向 | 定（底稿 §14.4）；`owned.*` 走 R1、复核 `after` 为空：议 | 待办（todoRoutes）· 核对卡 | 已实现（W4） |
+| WB-4 | 核对卡只读（A5）：没有「确认」「复核并确认」等处理按钮与确认表单；待确认（需复核 / 确认过期）与人拥有文件的改动（`owned.*`）→ R1 决定请求（X6 `confirm_owned`；人拥有文件 `after: [own]` + `files`，描述复核 `after: [review]` + `modules`——同意后执行机跑 `arch review`，RV-1；W4 合并改，59 §3 C-1），其余待修 → R4 线索（X11 `type: fix`），提示留在架构台、没有去向 | 定（底稿 §14.4）；`owned.*` 走 R1：议 | 待办（todoRoutes）· 核对卡 | 已实现（W4） |
 | WB-5 | 去向（A5）：每条写「在 GIX：K-n · 等你 / 已决定 ↗」或「在 GIX：L-n / 任务号 ↗」；还没发过的给「交给 GIX」（发请求不是处理）。去向按 request_id 向 GIX 批量查（开发服务器 `POST /api/gix/where?archProject=<项目>` 逐个调 55 §1、§4 的查状态端点，404 = 没发过） | 定（10 §3 A5）；「交给 GIX」按钮而不是自动发：议 | 核对卡 · GIX 同步 | 已实现（W4） |
 | WB-6 | 幂等键：`<项目>:<type>:<内容哈希前 12 位>`（X6 §6.2，X11 沿用）；核对条目的内容 = 条目键 + 一句话 + 补充说明，所以同一条目同一个键、内容变了是新请求；哈希为两轮 FNV-1a，页面与开发服务器同一个函数 | 定（X6 §6.2）；哈希算法与内容口径：议 | 契约（client.ts）· 待办 | 已实现（W4） |
 | WB-7 | 拆成任务（A9）：持久草图的「交给 AI / 保存并交给 AI」改为「拆成任务 / 保存并拆成任务」——先保存，展开指令全文作为原话经 R3 记成 GIX 线索（X11 `type: design`，`source.design = intent:<草图>`）；已认可的设计加「拆成任务」——任务单 Markdown 作为原话（`source.design = <设计>@sketch`），幂等键 = 设计 + 认可时刻（任务单进度变了不重记）；记过后写「已拆：L-n / 任务号 ↗」。设计草图下拉的「复制展开指令」（预览）保留 | 定（10 §3 A9）；已认可设计的入口与键：议 | 动作区 · 待办 · GIX 同步 | 已实现（W4） |
 | WB-8 | 归档由合入事件触发（A9）：信息条没有「归档」按钮与归档预览对话框；三关（TK-5、`archive.ts`）不变；架构台给的触发入口是 `arch sketch archive <设计>`（命令行，三关不过退出非 0、不写）与同口径的写端点 `POST /write/<项目>/archive`；动作区只写「全部合入且核对一致后自动归档」，悬停给第一道没过的关 | 定（10 §3 A9）；入口用现有命令：议 | 动作区 · 命令行 | 已实现（架构台侧；GIX 侧触发归 G11） |
 | WB-9 | GIX 项目 key：`GIX_PROJECTS` 里写了的（GX-2）→ 环境变量 `GIX_PROJECT_<项目>`（写法同 `ARCH_SOURCE_ROOT_<项目>`）→ 描述的 `system.source.repo` → 架构台项目 ID；R1 填 `repo`，R3 / R4 填 `project`，`/api/gix/status` 的 `projects` 按它逐个换算（W4 合并，59 §4） | 议 | 开发服务器（gixPlugin）· 描述读取 | 已实现（W4） |
+| WB-10 | X11 `source.ref`（C-7，59 §3）：R3 / R4 的 `source.ref` 写描述的 `system.source.commit`（描述是基于被描述项目哪个提交写的）；描述没写时为 `current`。`source.design` 设计写 `<设计>@sketch`、持久草图写 `intent:<草图 ID>`（C-6） | 定（59 §3 C-6、C-7） | 待办（todoRoutes describedAt、designLead）· 动作区 | 已实现（W4 合并，fx-a8） |
+
+### 2.45 OW / RV 人的决定落盘（ADR-0094，契约 X6 §6.5；59 §2、§3）
+
+> 执行条件同 `arch own` / `arch baseline`（CLAUDE.md §4、ADR-0094）：GIX 卡上有人的决定后由执行机执行、提交写卡号，其余由人执行；MCP 不暴露
+
+| 编号 | 规则 | 来源 | 所在 | 状态 |
+|---|---|---|---|---|
+| OW-1 | `arch own --files <逗号分隔>`（P8，56 §6-1）：路径相对描述目录（可带 `./`），只更新这些文件的指纹，`owned.json` 里其余条目原样保留；文件已删的去掉它的条目；不是人拥有的文件（X6 的清单）、绝对路径、带 `..`、空、不存在也没登记过——整条拒绝，什么都不写，退出码 2；`--json` 给 `{kind: "arch.own", file, files, removed, partial}`。不给 `--files` 同以前（登记全部） | 定（P8、56 §6-1）；整条拒绝与已删去条目：议 | 治理存储（registerOwned、OwnedFilesError）· 查询核心 own · 命令行 | 已实现（W4 合并，fx-a8） |
+| RV-1 | `arch review --modules <逗号分隔> [--note <说明>]`（57 C-1，59 §3）：描述复核落盘——按当前描述算这些模块的 `reviewHash`，写进 `reviewed.yaml`，与页面「确认」（Z4、Z6）同一口径：`reviewEntries`、来源 `manual`、当天日期，经 `appendReviewed` 校验（hash 必须是当前的）、记拦截记录（来源 `cli`）、写后更新指纹（X6）；模块不存在或没给退出码 2、什么都不写；`--json` 给 `{kind: "arch.review", file, modules, updated, added}`。X6 决定请求 `after: ["review"]` + `modules` 由执行机跑它 | 定（59 §3 C-1 选第一种） | 查询核心 review · 描述写入（appendReviewed）· 命令行 | 已实现（W4 合并，fx-a8） |
 
 ## 3. 维护约定
 

@@ -266,6 +266,7 @@
 | GV-23 | 开始门与写代码时的架构判定（ADR-0094 C1、C2，T3.2；契约 X8、X9）：批量定位——一组打算改的路径落到哪些模块、是否跨层、是否动对外接口、是否改分层、难撤回，每个模块带影响面（`arch locate --batch`、MCP `locate_paths`）；草图校验——约定草图本身对不对、约定要改什么、难撤回，可附落点图（`arch sketch validate`）；回合后判定——智能体每个回合结束时对还没提交的改动跑一次只读判定，几行中文提示新增违规、环度上升、没描述的依赖、约定外的连线，任何时候都不拦（`arch turn-check`，GIX 的 Stop 钩子调用）；外部草图核对给了目标分支时另提示约定外的新连线（`sketch.unplanned`）；写前判定的记录本机不进提交 | LB-1–LB-5、SV-1–SV-4、TC-1–TC-4、SK-5、SK-6、LG-1 | P1 | 已实现（W3 T3.2；GIX 侧挂钩子、开始门显示归 T3.1） |
 | GV-24 | 决定与回流（ADR-0094 C6、R2，契约 X7、X10、§0.4；原型 A6–A8）：合入后判定哪些模块的描述或图解过期，供 GIX 自建更新任务（`arch stale`）；视图区「履历」标签列出改过选中模块的 GIX 任务、当时的约定摘要与偏离数，链回 GIX；图解记下沉淀自哪个任务（`arch-origin`）；「守住什么」标出进了架构检查的条目；架构台调 GIX 一律经开发服务器，没设 `GIX_URL` 显示「GIX 没接上」 | MS-1–MS-4、GX-1–GX-7、EX-22、GT-11、LY-41 | P1 | 已实现（W4 T4.2 A6–A8、C6；GIX 侧端点归 T4.1） |
 | GV-25 | 决定与回流 · 架构台不处理（ADR-0094 底稿 §14，W4 A1/A2/A5/A9；契约 X6、X11，接口约定 55）：架构台不做确认、裁决、派活——侧栏待办页删除，入口去 GIX「等你」；画布角标「n 件在 GIX 处理 ↗」；核对卡只读，待确认发 R1 决定卡、待修发 R4 线索，每条写去向；设计信息条「交给 AI」改「拆成任务」（R3），「归档」由合入事件触发；GIX 没接上时写「GIX 没接上」、不发请求。规则见 02 WB | 底稿 §14 | P1 | 已实现（W4） |
+| GV-26 | 人的决定落盘与约定内的新连线（ADR-0094，59 号裁决；契约 X3、X6、X8）：放行门的架构检查给了约定草图时，约定内、描述还没跟上的新连线不判红，只提示「描述待跟上 N 条」，由合入后的过期检查接上；回合检查干净时不说话；GIX 执行机按卡上的决定只登记卡上写的人拥有文件（`arch own --files`）、写描述复核记录（`arch review --modules`）；履历与图解来历标出「合入后自建」的任务 | GT-12、TC-5、OW-1、RV-1、GX-8、SL-10、SV-5、WB-10 | P1 | 已实现（W4 合并，fx-a8） |
 
 ### 4.9 agent 接口
 
@@ -943,6 +944,16 @@ SK-6–SK-11 是叠在分层总览上的编辑态（ADR-0024），由 SK-12–SK
 2. 设了 `GIX_URL`、GIX 回 `/api/arch/pending` 的 `count > 0` 时，画布角标「n 件在 GIX 处理 ↗」，单击新标签打开 GIX「等你」。
 3. 核对卡没有「确认」按钮与确认表单；待确认一条「交给 GIX」后出现「在 GIX：K-n · 等你 ↗」，GIX 的「等你」说明书组里多一张卡；待修一条「交给 GIX」后出现「在 GIX：L-n ↗」；刷新页面后去向仍在（按 request_id 查回）。
 4. 持久草图「拆成任务」后 GIX 多一条线索（原话为展开指令）；已认可的设计「拆成任务」只记一条，动作区写「已拆：L-n ↗」；没有「归档」按钮，三关全绿时悬停说明「下一次合入后由 GIX 触发归档」。
+
+### 6.51 人的决定落盘与约定内的新连线（已实现，融合 W4 合并 fx-a8，ADR-0094；待协调会话验收）
+
+自动化：`tests/access/gate.test.ts` 的 GT-12、`tests/access/w3.test.ts`（A-1–A-5、TC-5）、`tests/access/owned.test.ts` 的 OW-1、`tests/access/review.test.ts`、`tests/state/taskView.test.ts` 的 A-3、`tests/integration/gixClient.test.ts`（D-3）、`tests/access/gixClient.test.ts`（E-8）；实测输出见融合报告 60。
+
+1. 在 gix3 上加一条约定草图里有、描述里没有的新依赖：`arch gate --base <目标分支> --sketch <草图>` 退出码 0，JSON 的 `plannedUndescribed` 列出它，`summary` 与 TAP 写「约定内的新连线，描述待跟上 1 条」；不带 `--sketch` 同一提交退出码 1。合入后 `arch stale` 把它两端的模块判为描述过期。
+2. 工作树干净时 `arch turn-check --text` 的 stdout 为空、退出码 0。
+3. 临时克隆里改 `intent/strata.yaml` 与 `rules.yaml`，`arch own --files intent/strata.yaml` 后 `lint:model` 只剩 `rules.yaml` 的 `owned.changed`；`--files modules/x.yaml` 退出码 2、`owned.json` 不变。
+4. 临时克隆里改一个模块的职责，核对卡出「需复核」；`arch review --modules <它>` 后变为已确认，`reviewed.yaml` 那一条与页面「确认」写的同口径。
+5. 履历里 `created_via: post_merge` 的任务带「合入后自建」；GIX 草图端点回 `yaml: null` 时任务视角退回 `sketchYaml`。
 
 ## 7. 后续方向
 
