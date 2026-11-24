@@ -1409,7 +1409,7 @@
 | GX-5 | 履历的路径（X7 §7.4）：主语模块子树里的全部归属文件（G4）；多于 500 条或拼进查询串超过 6000 字符时，整目录归这个模块的收成最高一级的 `<目录>/**`，收完仍超出只发前面的（`truncated`，页面注明） | 定（X7 §7.4）；6000 字符的上限：议（E-4） | 接入层 paths | 已实现 |
 | GX-6 | 履历标签（A6）：主语是模块时按 GX-5 查 GIX，列任务号、标题、状态、日期、当时的约定摘要（要做到什么、怎样算做完）、偏离数（「偏离 N 处（结构 k）」/「无偏离」）、命中文件数，任务号与「在 GIX 看」新标签链到 GIX；主语不是模块、模块没有文件、没接上、取不到各一句；接通状态整页只问一次 | 定（实施 T4.2 A6） | 接入层 history · 呈现层 HistoryDoc | 已实现 |
 | GX-7 | 任务视角的约定草图（X5 `sketch`，TV-9）：开发服务器经 GIX 的 `/api/arch/sketch` 取；没设 `GIX_URL` 回 501、取不到 404（GIX 回 404，或回 200 而 `yaml: null`——任务在、那一版没有草图，D-3，59 §2）、不可达 502，页面都退回深链里的 `sketchYaml`（F-1） | 定（55 §2） | 接入层 archModelPlugin | 已实现 |
-| GX-8 | 任务的来路（E-8，59 §4）：GIX 履历的任务带 `created_via`；`post_merge`（合入后检查自建，G11）的任务在履历标签上多一枚「合入后自建」；图解来历（EX-22）写了 `via=post_merge` 的在「来历：沉淀自任务 …」后标「合入后自建」（`arch explainer --origin <任务> --origin-via post_merge`） | 定（59 §4 E-8） | 接入层（history viaText）· 呈现层 HistoryDoc、ExplainerDoc · 模型层 explainer（formatOrigin、parseOrigin） | 已实现（W4 合并，fx-a8） |
+| GX-8 | 任务的来路（E-8，59 §4）：GIX 履历的任务带 `created_via`；`post_merge`（合入后检查自建，G11）的任务在履历标签上多一枚「合入后自建」；图解来历（EX-22）写了 `via=post_merge` 的在「来历：沉淀自任务 …」后标「合入后自建」（`arch explainer --origin <任务> --origin-via post_merge`）。状态字：`merged` 而没有合入请求（`mr` 为空）的是凭描述提交收尾的说明书任务（65 号 C-1），写「完成」不写「已合入」（联调 64 收尾复走 G-11） | 定（59 §4 E-8） | 接入层（history viaText）· 呈现层 HistoryDoc、ExplainerDoc · 模型层 explainer（formatOrigin、parseOrigin） | 已实现（W4 合并，fx-a8） |
 
 ### 2.44 WB 决定与回流（ADR-0094，底稿 §14；W4 接口约定 55，契约 X6、X11）
 

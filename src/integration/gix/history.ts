@@ -60,6 +60,8 @@ export async function loadHistory(input: HistoryInput, c: GixClient = gixClient,
 
 /** 一条任务的状态字 */
 export const TASK_STATE_TEXT: Record<string, string> = { merged: '已合入', open: '进行中', closed: '已关闭' }
+/** 状态字（联调 64 收尾复走 G-11）：merged 而没有合入请求的，是凭描述提交收尾的说明书任务（65 号 C-1），写「完成」不写「已合入」 */
+export const taskStateText = (t: Pick<HistoryTask, 'state' | 'mr'>): string => (t.state === 'merged' && !t.mr ? '完成' : (TASK_STATE_TEXT[t.state] ?? t.state))
 
 /** 任务来路的标签（E-8，59 §4）：合入后检查自建的任务标「合入后自建」；其余没有标签 */
 export const CREATED_VIA_TEXT: Record<string, string> = { post_merge: '合入后自建' }

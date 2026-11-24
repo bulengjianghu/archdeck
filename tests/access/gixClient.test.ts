@@ -14,7 +14,7 @@ import {
   type LeadRequest,
 } from '../../src/integration/gix/client'
 import { HISTORY_MAX_PATHS, historyPaths } from '../../src/integration/gix/paths'
-import { deviationText, loadHistory, viaText } from '../../src/integration/gix/history'
+import { deviationText, loadHistory, taskStateText, viaText } from '../../src/integration/gix/history'
 import { forwardGix } from '../../vite/gixPlugin'
 
 interface Call {
@@ -197,6 +197,10 @@ describe('GX-6 履历标签的取数（A6）', () => {
   it('E-8（59 §4）：created_via 为 post_merge 的任务标「合入后自建」，其余没有标签', () => {
     expect(viaText({ created_via: 'post_merge' })).toBe('合入后自建')
     expect(viaText({ created_via: 'intake' })).toBeNull()
+    // 联调 64 收尾复走 G-11：凭描述提交收尾（merged、没有合入请求）写「完成」
+    expect(taskStateText({ state: 'merged', mr: null })).toBe('完成')
+    expect(taskStateText({ state: 'merged', mr: { iid: 1, url: 'u', head: 'h' } })).toBe('已合入')
+    expect(taskStateText({ state: 'open', mr: null })).toBe('进行中')
     expect(viaText({ created_via: null })).toBeNull()
     expect(viaText({})).toBeNull()
   })

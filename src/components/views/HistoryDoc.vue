@@ -6,7 +6,7 @@
  */
 import { computed, ref, watch } from 'vue'
 import { useDesk } from '@/state/inject'
-import { TASK_STATE_TEXT, deviationText, loadHistory, viaText, type HistoryView } from '@/integration/gix/history'
+import { deviationText, loadHistory, taskStateText, viaText, type HistoryView } from '@/integration/gix/history'
 
 const desk = useDesk()
 const module = computed(() => {
@@ -50,7 +50,7 @@ const day = (iso?: string | null) => (iso ? iso.slice(0, 10) : '')
           <div class="row">
             <a class="id" :href="t.url" target="_blank" rel="noopener">{{ t.task }}</a>
             <span class="title">{{ t.title }}</span>
-            <span class="pill" :data-state="t.state">{{ TASK_STATE_TEXT[t.state] ?? t.state }}</span>
+            <span class="pill" :data-state="t.state">{{ taskStateText(t) }}</span>
             <span v-if="viaText(t)" class="pill via" data-testid="history-via" title="GIX 在一次合入后判出描述或图解过期，自己建的更新任务（G11）">{{
               viaText(t)
             }}</span>
