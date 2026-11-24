@@ -949,7 +949,7 @@ SK-6–SK-11 是叠在分层总览上的编辑态（ADR-0024），由 SK-12–SK
 
 自动化：`tests/access/gate.test.ts` 的 GT-12、`tests/access/w3.test.ts`（A-1–A-5、TC-5）、`tests/access/owned.test.ts` 的 OW-1、`tests/access/review.test.ts`、`tests/state/taskView.test.ts` 的 A-3、`tests/integration/gixClient.test.ts`（D-3）、`tests/access/gixClient.test.ts`（E-8）；实测输出见融合报告 60。
 
-1. 在 gix3 上加一条约定草图里有、描述里没有的新依赖：`arch gate --base <目标分支> --sketch <草图>` 退出码 0，JSON 的 `plannedUndescribed` 列出它，`summary` 与 TAP 写「约定内的新连线，描述待跟上 1 条」；不带 `--sketch` 同一提交退出码 1。合入后 `arch stale` 把它两端的模块判为描述过期。
+1. 在 gix3 上加一条约定草图里有、描述里没有的新依赖：`arch gate --base <目标分支> --sketch <草图>` 退出码 0，JSON 的 `plannedUndescribed` 列出它，`summary` 与 TAP 写「约定内的新连线，描述待跟上 1 条」；不带 `--sketch` 同一提交退出码 1。合入后 `arch stale` 把它的发起端模块（改了源码的那一端）判为描述过期。
 2. 工作树干净时 `arch turn-check --text` 的 stdout 为空、退出码 0。
 3. 临时克隆里改 `intent/strata.yaml` 与 `rules.yaml`，`arch own --files intent/strata.yaml` 后 `lint:model` 只剩 `rules.yaml` 的 `owned.changed`；`--files modules/x.yaml` 退出码 2、`owned.json` 不变。
 4. 临时克隆里改一个模块的职责，核对卡出「需复核」；`arch review --modules <它>` 后变为已确认，`reviewed.yaml` 那一条与页面「确认」写的同口径。
