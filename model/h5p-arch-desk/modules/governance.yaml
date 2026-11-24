@@ -27,7 +27,7 @@ modules:
   - id: access.agent
     name: agent 接口
     summary: 为 AI agent 与人提供命令行和 MCP 的架构查询
-    abstraction: 查询核心只有一份，命令行与 MCP 两层外壳同输入同结果；只读描述、规则与基线，只写拦截记录——显式 --write 的命令例外（classify 写回关系类型，explainer 写入图解的依据 arch-basis，EX-9）。对话的走查工具也在这里：假 agent（fake-agent.mjs）按剧本（scripts/*.json，含部分收下的 partial、可画方案的 options）给单测与 E2E 出产出；真实回放（replay.ts，DL-55、DL-57）把回归样例（regression/*.json，走查里的真实问题）经与开发服务器同一条接入交给真实 claude、逐问打印篇幅与形状，花真实 token、只由人跑。
+    abstraction: 查询核心只有一份，命令行与 MCP 两层外壳同输入同结果；只读描述、规则与基线，只写拦截记录——显式 --write 的命令例外（classify 写回关系类型，explainer 写入图解的依据 arch-basis，EX-9）。对话的走查工具也在这里：假 agent（fake-agent.mjs）按剧本（scripts/*.json，含部分收下的 partial、可画方案的 options）给单测与 E2E 出产出；真实回放（replay.ts，DL-55、DL-57）把回归样例（regression/*.json，走查里的真实问题）经与开发服务器同一条接入交给真实 claude、逐问打印篇幅与形状，花真实 token、只由人跑。；explainer --origin 写图解的来历 arch-origin（EX-22）
     invariants:
       - 命令行与 MCP 两层外壳都只经 createService 这一份查询核心
       - 复用缓存前比对输入指纹：描述文本、源码文件的修改时间与大小、基线与登记文件
@@ -113,7 +113,7 @@ modules:
     summary: 给描述页的「怎么分」「守住什么」算出层、次序规则与判定状态
     parent: state.desk.browse
     adrs: [90, 93]
-    responsibility: 描述「怎么分」「守住什么」的数据（PC-15、PC-16）：本层的分层或「没有分层 · N 个子模块 · 次序规则 k 条」、生效的次序规则与不变式；✓ / ⚠ 只来自机器能查的规则——次序规则（U20）、层方向（U2）与显式写了 rule 的不变式，其余写「—」；没有检查的不变式单独计数。放在视图状态层，呈现层不直接调治理判定（U3 白名单）。
+    responsibility: 描述「怎么分」「守住什么」的数据（PC-15、PC-16）：本层的分层或「没有分层 · N 个子模块 · 次序规则 k 条」、生效的次序规则与不变式；✓ / ⚠ 只来自机器能查的规则——次序规则（U20）、层方向（U2）与显式写了 rule 的不变式，其余写「—」；没有检查的不变式单独计数。放在视图状态层，呈现层不直接调治理判定（U3 白名单）。；每条另标是否进了架构检查（GT-11，融合 W4 A8，判法 inArchGate）
     codeRefs: [src/state/desk/browse/guards.ts]
   - id: state.desk.browse.review
     name: 人确认层派生（desk.review）
@@ -133,7 +133,7 @@ modules:
     name: 规则判定
     summary: '判定依赖是否违反层规则、次序规则、白名单与访问面'
     parent: model.governance
-    responsibility: '一条依赖对层规则、次序规则、依赖白名单、访问面的判定与例外（U2–U5；层规则按最近公共祖先声明的分层判，任意层级，ADR-0052；次序规则 U20：最近公共祖先下两端所在子模块落在一条规则的 lower → upper 即违规，种类 order，规则所在 `<父>/<ID>`，ADR-0090）；按种类、规则所在与两端合并为违规（U6）；一个模块上生效的规则（Q1，含 orders）。次序规则与不变式的状态（orders.ts：orderStatus、invariantStatus、uncheckedInvariants——有代码事实且没有未豁免违规为 ✓，有则 ⚠，没有检查为 —，ST-14）。声明的分层的校验（strata.ts）：各层的 Ca / Ce / I 与向上依赖（strataMetrics），相邻行的升维提示（ST-10）、单成员层没写理由、底层只引类型的向上 import 等 info，新模块的归属建议（placeSuggestion，ST-2）。'
+    responsibility: '一条依赖对层规则、次序规则、依赖白名单、访问面的判定与例外（U2–U5；层规则按最近公共祖先声明的分层判，任意层级，ADR-0052；次序规则 U20：最近公共祖先下两端所在子模块落在一条规则的 lower → upper 即违规，种类 order，规则所在 `<父>/<ID>`，ADR-0090）；按种类、规则所在与两端合并为违规（U6）；一个模块上生效的规则（Q1，含 orders）。次序规则与不变式的状态（orders.ts：orderStatus、invariantStatus、uncheckedInvariants——有代码事实且没有未豁免违规为 ✓，有则 ⚠，没有检查为 —，ST-14）。声明的分层的校验（strata.ts）：各层的 Ca / Ce / I 与向上依赖（strataMetrics），相邻行的升维提示（ST-10）、单成员层没写理由、底层只引类型的向上 import 等 info，新模块的归属建议（placeSuggestion，ST-2）。；「守住什么」一条进没进架构检查 inArchGate（GT-11）：次序规则、写了能解析的 rule 的不变式进了，关掉层与次序检查时都不算'
     codeRefs: [src/model/governance/rules.ts, src/model/governance/strata.ts, src/model/governance/orders.ts]
   - id: model.governance.cycles
     name: 环与环度
@@ -145,8 +145,8 @@ modules:
     name: 治理报告与门禁
     summary: 汇成治理报告，按基线给出门禁错误
     parent: model.governance
-    responsibility: 组合事实、比对、违规、环与基线成治理报告（含端口实现者 implementers（K5c）、子类 subclasses（K12）、组装 assembly 与组装根 assemblyRoots（K13）；疑似共用件与共用件反向依赖，反向依赖报 warning 不进门禁，U11、U12；端口孤立并入问题，U14）；按基线标出新增 / 已知并给出门禁问题（U8）；页面只取门禁错误（U9）；由报告生成基线（U7）。架构检查的比较 compareGate（GT-1–GT-5，ADR-0094）：同一份描述下 base 与 head 两份报告只对新增开火——新增违规、环度上升、新增未描述依赖、人拥有文件未登记，每条附原则原文，环与未描述依赖附父模块的原则（fallback）；另计消掉的违规（GT-10）。结构差异 compareDiff（GD-1–GD-5，契约 X4）：同一份描述下两份报告加上改动的文件，给出动到的模块、新增 / 消失 / 变方向的模块依赖（跨层、违规、成环、没描述）、环度与未描述依赖的增减、涉及的场景与接口、难撤回的改动，不判红绿。定位图的内容 sliceOfModules / sliceOfSketch / sliceOfDiff（SL-1–SL-5，契约 X2）：画哪些模块（涉及、一跳邻居、约定要加的）与哪些线（现有交互、约定、新增 / 消失的依赖）、偏离与违规的标记，排布与 SVG 交给定位图导出。
-    codeRefs: [src/model/governance/report.ts, src/model/governance/clarity.ts, src/model/governance/branchGate.ts, src/model/governance/branchDiff.ts, src/model/governance/slice.ts]
+    responsibility: 组合事实、比对、违规、环与基线成治理报告（含端口实现者 implementers（K5c）、子类 subclasses（K12）、组装 assembly 与组装根 assemblyRoots（K13）；疑似共用件与共用件反向依赖，反向依赖报 warning 不进门禁，U11、U12；端口孤立并入问题，U14）；按基线标出新增 / 已知并给出门禁问题（U8）；页面只取门禁错误（U9）；由报告生成基线（U7）。架构检查的比较 compareGate（GT-1–GT-5，ADR-0094）：同一份描述下 base 与 head 两份报告只对新增开火——新增违规、环度上升、新增未描述依赖、人拥有文件未登记，每条附原则原文，环与未描述依赖附父模块的原则（fallback）；另计消掉的违规（GT-10）。结构差异 compareDiff（GD-1–GD-5，契约 X4）：同一份描述下两份报告加上改动的文件，给出动到的模块、新增 / 消失 / 变方向的模块依赖（跨层、违规、成环、没描述）、环度与未描述依赖的增减、涉及的场景与接口、难撤回的改动，不判红绿。定位图的内容 sliceOfModules / sliceOfSketch / sliceOfDiff（SL-1–SL-5，契约 X2）：画哪些模块（涉及、一跳邻居、约定要加的）与哪些线（现有交互、约定、新增 / 消失的依赖）、偏离与违规的标记，排布与 SVG 交给定位图导出。合入后过期检查 staleModules（MS-1–MS-4，契约 X10，C6）：改到的路径里在描述生成之后也改过的，其归属模块描述过期；有图解的模块已过期或本身 / 直接子模块描述过期则图解过期，git 的事实由 agent 接口给。
+    codeRefs: [src/model/governance/report.ts, src/model/governance/clarity.ts, src/model/governance/branchGate.ts, src/model/governance/branchDiff.ts, src/model/governance/slice.ts, src/model/governance/stale.ts]
   - id: model.governance.level
     name: 本层投影
     summary: 把代码事实投影到当前层次的节点与边
@@ -221,11 +221,11 @@ modules:
     summary: 查找模块的图解，判定它的依据是否过期
     parent: model.review
     kind: component
-    responsibility: 图解的架构查询（ADR-0055）：按 explainer 字段或约定路径 explainers/<模块 ID>.html 查找（M32、EX-1），↑ 最近有图解的祖先、↓ 子树里最近有图解的后代（EX-4）；依据 = 本模块的确认摘要与 summary / invariants + 直接子模块的 summary / invariants + 子模块之间的关系，按项记 8 位指纹（复用确认的指纹算法），读写 arch-basis、比出增删改（EX-6、EX-7）；图解里 data-arch 引用到的模块要填入的原文（EX-2）；lint：未知模块、未知字段、抄写原文、越级、过期、未记录依据、孤儿文件（EX-8）。只做有限的 HTML 文本解析，不依赖 DOM；页面与命令行 arch explainer（EX-9）共用。
+    responsibility: 图解的架构查询（ADR-0055）：按 explainer 字段或约定路径 explainers/<模块 ID>.html 查找（M32、EX-1），↑ 最近有图解的祖先、↓ 子树里最近有图解的后代（EX-4）；依据 = 本模块的确认摘要与 summary / invariants + 直接子模块的 summary / invariants + 子模块之间的关系，按项记 8 位指纹（复用确认的指纹算法），读写 arch-basis、比出增删改（EX-6、EX-7）；图解里 data-arch 引用到的模块要填入的原文（EX-2）；lint：未知模块、未知字段、抄写原文、越级、过期、未记录依据、孤儿文件（EX-8）。只做有限的 HTML 文本解析，不依赖 DOM；页面与命令行 arch explainer（EX-9）共用。；图解的来历 arch-origin（EX-22）：单独一个 meta 记沉淀自哪个 GIX 任务，不进依据、不参与过期判定
     abstraction: 查找、依据与检查分文件：依据只读索引算指纹，HTML 只按标签做文本解析，检查组合两者产出问题。
     invariants:
       - { text: 依据只含本模块描述、子模块的对外承诺与子模块之间的关系，子模块内部改动不使父模块的图解过期, adr: 55 }
-      - 不依赖 DOM：HTML 只按标签做有限的文本解析，只改写 arch-basis 一个 meta
+      - 不依赖 DOM：HTML 只按标签做有限的文本解析，只改写 arch-basis（依据）与 arch-origin（来历）各自那一个 meta
     codeRefs: [src/model/explainer/**]
 
 interfaces:

@@ -78,12 +78,12 @@ modules:
   - id: access.model-source
     name: ModelSource 插件
     summary: 以同源端点提供描述与源码，并按项目推送变更
-    abstraction: 只把读取、写入、源码与治理各模块挂成同源端点并按项目推送变更，自身不解析描述。
+    abstraction: 只把读取、写入、源码与治理各模块挂成同源端点并按项目推送变更，自身不解析描述。GIX 转发（vite/gixPlugin.ts，契约 §0.4）同理：只补 GIX_URL 把同源 /api/gix/<端点> 转给 GIX，不解释载荷，没设 GIX_URL 不发请求。
     invariants:
       - { text: 写端点只收同源的 JSON POST：异源 403、非 JSON 415, adr: 19 }
       - 自身不读写磁盘，读取、写入、源码与治理都委托给各存取件
       - 变更推送按项目区分，载荷只带项目名
-    codeRefs: [vite/archModelPlugin.ts, vite/readHealth.ts, vite.config.ts]
+    codeRefs: [vite/archModelPlugin.ts, vite/gixPlugin.ts, vite/readHealth.ts, vite.config.ts]
   - id: access.store.reader
     name: 描述读取
     summary: 发现项目与版本，读出描述原文与项目摘要
@@ -103,12 +103,12 @@ modules:
   - id: model.types
     name: 类型与 Schema
     summary: 定义描述的形状、数据类型与契约字段的取值
-    abstraction: 按「形状 / 查表谓词 / 单实体取值」切分：只看一个实体或一张表，不含跨实体的计算，是呈现层唯一可依赖的模型层契约。编辑操作族的形状与字段表也在契约里（intent/types.ts：分层操作族 X25、move X27，updateModule 可改字段表 SKETCH_PATCH_KEYS，DL-21a），让对话的模型与改动项共用一张表而不互相依赖。
+    abstraction: 按「形状 / 查表谓词 / 单实体取值」切分：只看一个实体或一张表，不含跨实体的计算，是呈现层唯一可依赖的模型层契约。编辑操作族的形状与字段表也在契约里（intent/types.ts：分层操作族 X25、move X27，updateModule 可改字段表 SKETCH_PATCH_KEYS，DL-21a），让对话的模型与改动项共用一张表而不互相依赖。融合 W4 起也放架构台调 GIX 的契约（src/integration/gix/client.ts：载荷类型与一个端点一个函数的客户端，根地址与 fetch 由调用方给；paths.ts：履历查询的路径换算，契约 X7 §7.4）——只拼请求、不持有状态，页面与开发服务器共用。
     invariants:
       - types.ts 不引用任何模块，契约文件之间只互相引用
       - 不引用加载、投影、治理等计算模块
     adrs: [22, 26]
-    codeRefs: [src/model/types.ts, src/model/names.ts, src/model/project-summary.ts, src/model/design.ts, src/model/scenario/types.ts, src/model/source/types.ts, src/model/governance/types.ts, src/model/intent/types.ts, src/model/rework/types.ts, src/model/review/types.ts, src/model/evolution/types.ts, src/model/contract.ts, schema/arch-file.schema.json]
+    codeRefs: [src/model/types.ts, src/model/names.ts, src/model/project-summary.ts, src/model/design.ts, src/model/scenario/types.ts, src/model/source/types.ts, src/model/governance/types.ts, src/model/intent/types.ts, src/model/rework/types.ts, src/model/review/types.ts, src/model/evolution/types.ts, src/model/contract.ts, schema/arch-file.schema.json, src/integration/gix/client.ts, src/integration/gix/paths.ts]
   - id: model.pipeline
     name: 加载流水线
     summary: 把描述文本解析、校验并建成可查询的索引

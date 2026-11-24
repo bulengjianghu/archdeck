@@ -84,7 +84,7 @@ modules:
     summary: 把「看」类标签的类型对上正文组件，并给出不可用的原因
     parent: present.desk-view.split
     adrs: [83]
-    responsibility: 视图区二级图的组件表（C7，ADR-0083）：视图标签类型 → 正文组件——输入输出（IoDoc）、矩阵（MatrixView），没登记的标签由视图正文显示占位；viewUnavailable 给出标签暂不可用的原因（根层不提供输入输出；原因由调用方从 desk.facts 取来传入，组件不碰模型层），标签置灰、悬停写原因。二级图只读主语（desk.subject / selection / lens）、只发意图（选中、统一悬停、定位），不持有状态（ADR-0080 决策 2）。
+    responsibility: 视图区二级图的组件表（C7，ADR-0083）：视图标签类型 → 正文组件——输入输出（IoDoc）、矩阵（MatrixView），没登记的标签由视图正文显示占位；viewUnavailable 给出标签暂不可用的原因（根层不提供输入输出；原因由调用方从 desk.facts 取来传入，组件不碰模型层），标签置灰、悬停写原因。二级图只读主语（desk.subject / selection / lens）、只发意图（选中、统一悬停、定位），不持有状态（ADR-0080 决策 2）。履历（HistoryDoc，融合 W4 A6）同样在这张表里登记。
     codeRefs: [src/components/views/registry.ts]
   - id: present.desk-view.split.io
     name: 输入输出标签
@@ -100,6 +100,14 @@ modules:
     adrs: [84]
     responsibility: 视图区「矩阵」标签（2-3，原型 6、7、13、14 号）：接线（MatrixView）从 DeskState 取主语、三态、定位、共变数据与矩阵投影（desk.facts.matrix，对照态的差异出自同一份对照结果；呈现层只引类型，W-01），正文（MatrixDoc）只吃 props——行列（本层加框外，按带分块、分界粗线）、行合计 = 出、列合计 = 入、右下总数；跟随画布三态，自己只有「共变」开关；向上的格标出；对照态格内标无 / 缺 / ┄ 未解释 / 违规，右侧细节写选中格的承载链；定位态整行淡底加「▸」与一行说明，悬停黄色虚框画在格外沿，选中深色描边加光晕；窄时行列用两字简称、悬停给全名；按带汇总时「展开带」「切到模块粒度」。单击一格 = 选中那一束（同一个选中对象），没有「回到画布」按钮；格的显示与颜色在 matrixCell。
     codeRefs: [src/components/views/MatrixView.vue, src/components/views/MatrixDoc.vue, src/components/views/matrixCell.ts]
+  - id: present.desk-view.split.history
+    name: 履历标签
+    summary: 在视图区列出改过当前模块的 GIX 任务，链回 GIX
+    parent: present.desk-view.split
+    adrs: [94]
+    responsibility: 视图区「履历」标签（融合 W4 A6，GX-6、LY-41，契约 X7 §7.4）：主语是模块时，取它子树的全部归属文件（desk.files），按 GX-5 换算成路径，经 GIX 客户端（开发服务器同源转发 /api/gix/history）查改过这些路径的任务；每条列任务号、标题、状态、日期、当时的约定摘要（要做到什么、怎样算做完）、偏离数与命中文件数，任务号与「在 GIX 看」新标签链到 GIX。没设 GIX_URL 写「GIX 没接上」不发请求；主语不是模块、模块没有文件、取不到各一句。接通状态整页只问一次。只读主语与文件归属，不持有视图状态。
+    codeRefs: [src/components/views/HistoryDoc.vue, src/integration/gix/history.ts]
+    designNote: 融合 W4（fx-a7）新增。取数在呈现层（同源代码预览的 httpSource）：GIX 是外部系统，不进视图状态；换算与客户端在契约里，呈现层只拼起来。
 
   - id: present.sequence.lanes
     name: 泳道与消息
@@ -372,6 +380,9 @@ relations:
   - {id: rel.r26.shell-connection, from: present.shell, to: state.desk.sync.loading, type: queries, interface: if.state.desk.loading, description: 应用外壳向模型源同步取：httpProbe、watchConnection 探测服务是否还在，断了出横条（DL-95）, purpose: 服务断连时提示 }
   - {id: rel.r26.dialogue-ports, from: present.desk-view.split.dialogue, to: state.desk.dialogue.ports, type: queries, interface: if.state.desk.dialogue.ports, description: 对话标签向对外端口取：isUnreachable、unreachableDetail 判 agent 连不上并写原因, purpose: agent 不可达时说明 }
   - {id: rel.r26.views-io, from: present.desk-view.split.views, to: present.desk-view.split.io, type: commands, description: 二级图注册交给输入输出标签：io 标签的正文是 IoDoc, purpose: 视图区挂输入输出 }
+  - {id: rel.w4.views-history, from: present.desk-view.split.views, to: present.desk-view.split.history, type: commands, description: 二级图注册交给履历标签：history 标签的正文是 HistoryDoc, purpose: 视图区挂履历 }
+  - {id: rel.w4.history-files, from: present.desk-view.split.history, to: state.desk.browse.files, type: queries, description: 履历标签向源码派生（desk.files）取主语模块子树的文件与源码全部文件, purpose: 把模块换算成查 GIX 的路径 }
+  - {id: rel.w4.history-client, from: present.desk-view.split.history, to: model.types, type: queries, description: 履历标签经 GIX 客户端（gixClient.status / history）查改过这些路径的任务，按契约 X7 把模块文件收成路径（historyPaths）, purpose: 取改过这个模块的 GIX 任务 }
   - {id: rel.r26.views-matrix, from: present.desk-view.split.views, to: present.desk-view.split.matrix, type: commands, description: 二级图注册交给矩阵标签：matrix 标签的正文是 MatrixView, purpose: 视图区挂矩阵 }
   - {id: rel.r26.io-projection, from: present.desk-view.split.io, to: state.desk.browse.facts, type: queries, interface: if.state.desk.browse.facts, description: 输入输出标签向架构治理派生（desk.facts）取：io 投影、ioAvailability 可用性与端口聚焦（来去方），组件只引类型, purpose: 画端口行、选中端口时只亮来去方 }
   - {id: rel.r26.matrix-facts, from: present.desk-view.split.matrix, to: state.desk.browse.facts, type: queries, interface: if.state.desk.browse.facts, description: 矩阵标签向架构治理派生（desk.facts）取：matrix 投影、matrixHits 单击格的选中对象、matrixLocated 定位行, purpose: 算矩阵、定位与单击的选中对象 }
