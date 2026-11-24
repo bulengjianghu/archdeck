@@ -65,6 +65,8 @@ export interface GateResult {
   summary: string
   violations: GateViolation[]
   violationsKnown: number
+  /** A-3（联调 48）：base 有、head 没有了的未豁免违规条数（消掉的；不影响红绿） */
+  violationsRemoved: number
   cycles: { base: Cyclicity; head: Cyclicity; grew: boolean; added: GateCycle[] }
   undescribed: GateUndescribed[]
   owned: { file: string; state: 'changed' }[]
@@ -187,6 +189,9 @@ export function compareGate(input: GateInput): GateResult {
       }),
     )
   const violationsKnown = headLive.length - violations.length
+  // A-3：消掉的违规（base 的未豁免违规键不在 head 的未豁免违规里）
+  const headKeys = new Set(headLive.map(v => v.key))
+  const violationsRemoved = [...baseKeys].filter(k => !headKeys.has(k)).length
 
   // GT-2：环度上升与新出现的环
   const grew = head.cyclicity.modules > base.cyclicity.modules || head.cyclicity.files > base.cyclicity.files
@@ -218,9 +223,10 @@ export function compareGate(input: GateInput): GateResult {
   const red = violations.length > 0 || grew || undescribed.length > 0 || owned.length > 0
   return {
     verdict: red ? 'red' : 'green',
-    summary: summaryOf(counts, grew),
+    summary: summaryOf(counts, grew, violationsRemoved),
     violations,
     violationsKnown,
+    violationsRemoved,
     cycles: { base: base.cyclicity, head: head.cyclicity, grew, added },
     undescribed,
     owned,
@@ -229,11 +235,12 @@ export function compareGate(input: GateInput): GateResult {
 }
 
 /** 一句人话（契约 §3.6 summary） */
-function summaryOf(c: GateResult['counts'], grew: boolean): string {
+function summaryOf(c: GateResult['counts'], grew: boolean, removed = 0): string {
   return [
     c.violations ? `新增 ${c.violations} 处违反架构规矩` : '没有新增违反架构规矩',
     grew ? `环度上升${c.cyclesAdded ? `（新出现 ${c.cyclesAdded} 个环）` : ''}` : '环没有增加',
     c.undescribed ? `新增 ${c.undescribed} 条没描述的依赖` : '没有新增没描述的依赖',
     ...(c.owned ? [`${c.owned} 个人拥有的文件改了没登记`] : []),
+    ...(removed ? [`消掉 ${removed} 处违反架构规矩`] : []),
   ].join('；')
 }

@@ -47,6 +47,7 @@ import {
   draftPrompt,
   seedFromBaseline,
   taskViewLevel,
+  sketchAnchorTarget,
 } from '@/model'
 import {
   DEFAULT_TOGGLES,
@@ -436,7 +437,13 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     dispatch({ type: 'restore', query })
     // TV-2（X5 `m`）：地址没指定层次时，定位到涉及模块的公共父层
     if (task) {
-      void task.init()
+      // TV-12（联调 48 C-2）：约定草图到了以后，`sel` 指草图实体（描述里没有，恢复时被丢弃）的换成描述里能选中的
+      void task.init().then(() => {
+        const s = task.sketch.value?.sketch
+        if (!query.sel || state.value.selection || !s || !index.value) return
+        const t = sketchAnchorTarget(index.value, s, query.sel)
+        if (t) dispatch({ type: 'select', selection: t })
+      })
       const landing = query.level ? null : taskViewLevel(index.value, task.link.modules)
       if (landing && landing !== state.value.levelId) dispatch({ type: 'goTo', id: landing, select: state.value.selection })
     }

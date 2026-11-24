@@ -17,6 +17,7 @@ import { parse as parseYaml } from 'yaml'
 import {
   checkSketchAgainstHead,
   diffSides,
+  type AddedDep,
   load as loadFiles,
   moduleName,
   parseDesignSketches,
@@ -29,6 +30,7 @@ import {
   type AcceptedDeviation,
   type ChangedFile,
   type DiffResult,
+  type GateResult,
   type ModelIndex,
   type SketchDef,
   type SketchDeviation,
@@ -153,6 +155,8 @@ function deviationTitle(index: ModelIndex, def: SketchDef, d: SketchDeviation): 
       return `约定的改动${ms.length ? `（${ms.join('、')}）` : ''}还没做`
     case 'sketch.not-removed':
       return `约定要去掉的「${nameIn(index, def, entityOf(d))}」还在`
+    case 'sketch.unplanned':
+      return `约定外的新连线：${ms[0] ?? '一个模块'}→${ms[1] ?? '一个模块'}，约定里没有`
     default:
       return replaceIds(index, def, d.message)
   }
@@ -173,11 +177,20 @@ function replaceIds(index: ModelIndex, def: SketchDef, text: string): string {
   return out
 }
 
-/** SK-1–SK-4：外部草图对 head 加载结果的核验 */
-export function checkExternalSketch(head: Side, ext: ExternalSketch, accepted: readonly AcceptedDeviation[]): SketchCheckResult {
+/** SK-6：结构差异里新增与变方向的模块依赖，交给「约定外」 */
+export const addedDepsOf = (d: Pick<DiffResult, 'deps'>): AddedDep[] =>
+  [...d.deps.added, ...d.deps.reversed].map(x => ({ key: x.key, from: x.from.id, to: x.to.id, files: x.files }))
+
+/** SK-1–SK-6：外部草图对 head 加载结果的核验；added（base→head 新增的模块依赖）给了才出「约定外」 */
+export function checkExternalSketch(
+  head: Side,
+  ext: ExternalSketch,
+  accepted: readonly AcceptedDeviation[],
+  added?: readonly AddedDep[] | null,
+): SketchCheckResult {
   const l = head.loaded
-  // 核验与 SK-3 降级在模型层（checkSketchAgainstHead），任务视角同一份（D8）
-  const r = checkSketchAgainstHead(l.index, ext.entities[0], { accepted, head: l.report })
+  // 核验与 SK-3 降级、SK-5、SK-6 在模型层（checkSketchAgainstHead），任务视角同一份（D8）
+  const r = checkSketchAgainstHead(l.index, ext.entities[0], { accepted, head: l.report, added: added ?? null })
   const deviations: SketchDeviationDoc[] = r.deviations.map(({ deviation: d, code, satisfiedBy }) => {
     const target: SketchDeviationDoc['target'] = {
       ...(d.target.modules ? { modules: d.target.modules.map(id => ({ id, name: nameIn(l.index, ext.def, id) })) } : {}),
@@ -185,13 +198,17 @@ export function checkExternalSketch(head: Side, ext: ExternalSketch, accepted: r
       ...(d.target.interface ? { interface: d.target.interface } : {}),
     }
     // 缺的模块在落点图里画成目标态（m:<它>），锚点指它；其余按关系、第一个模块
-    const anchor = d.target.relation
-      ? `r:${d.target.relation}`
-      : d.code === 'sketch.missing-module'
-        ? `m:${entityOf(d)}`
-        : d.target.modules?.[0]
-          ? `m:${d.target.modules[0]}`
-          : undefined
+    // SK-6：约定外的新连线指差异图里那条依赖（d:<从>-><到>，两端即依赖两端的模块）
+    const anchor =
+      d.code === 'sketch.unplanned'
+        ? `d:${d.target.modules![0]}->${d.target.modules![1]}`
+        : d.target.relation
+          ? `r:${d.target.relation}`
+          : d.code === 'sketch.missing-module'
+            ? `m:${entityOf(d)}`
+            : d.target.modules?.[0]
+              ? `m:${d.target.modules[0]}`
+              : undefined
     return {
       key: d.key,
       code: d.code,
@@ -206,10 +223,15 @@ export function checkExternalSketch(head: Side, ext: ExternalSketch, accepted: r
     }
   })
   const counts = r.counts
+  // SK-5（联调 48 A-1）：没核的关系（端点在描述和草图里都没有）列进 parseIssues，不静默跳过
+  const skipped = (r.check.skipped ?? []).map(x => ({
+    message: `关系「${x.relation}」没核：端点 ${x.ends.join('、')} 在描述和草图里都没有（检查挂载点与模块 ID，04 §3.10）`,
+    at: `${ext.file}#${x.at?.path ?? 'sketch.relations'}`,
+  }))
   return {
     sketch: { id: ext.def.id, ...(ext.def.mount ? { mount: ext.def.mount } : {}), file: ext.file, sha1: ext.sha1 },
     against: { ref: head.ref, commit: head.commit },
-    parseIssues: ext.parseIssues,
+    parseIssues: [...ext.parseIssues, ...skipped],
     deviations,
     counts,
     consistent: counts.error === 0 && counts.warning === 0,
@@ -226,12 +248,26 @@ export interface SketchOptions extends GateOptions {
   against?: string
 }
 
-/** `arch sketch-check --sketch`（契约 §4.2）；不判红绿 */
+/** `arch sketch-check --sketch`（契约 §4.2）；不判红绿。给了 base（`--base`）时另取 base..head 的结构差异，出「约定外」（SK-6） */
 export function runSketchCheck(opts: SketchOptions) {
   const ext = readExternalSketch(opts.sketch, opts.sketchShown)
   const accepted = readAccepted(opts.accepted)
-  const { ready, side } = loadOne(opts, opts.against && opts.against !== 'head' ? opts.against : undefined)
-  return { ...docHead('arch.sketch-check', opts, ready.project), ...checkExternalSketch(side, ext, accepted) }
+  const headRef = opts.against && opts.against !== 'head' ? opts.against : undefined
+  if (!opts.base) {
+    const { ready, side } = loadOne(opts, headRef)
+    return { ...docHead('arch.sketch-check', opts, ready.project), ...checkExternalSketch(side, ext, accepted) }
+  }
+  const s = loadSides({ ...opts, head: headRef })
+  const { diff: d } = diffSides({
+    index: s.head.index,
+    base: { report: s.base.report, own: s.base.own, files: s.base.files },
+    head: { report: s.head.report, own: s.head.own, files: s.head.files },
+    changes: changedFiles(s.ready.liveRoot, s.ready.baseCommit, s.worktree ? null : s.headCommit),
+    entryOf: s.head.entryOf,
+    modelDir: s.modelDir,
+  })
+  const r = checkExternalSketch({ loaded: s.head, ref: s.headRef, commit: s.headCommit }, ext, accepted, addedDepsOf(d))
+  return { ...docHead('arch.sketch-check', opts, s.ready.project), base: { ref: opts.base, commit: s.ready.baseCommit }, ...r }
 }
 
 // ── arch diff（契约 §4.1） ──
@@ -251,12 +287,12 @@ export type DiffDoc = ReturnType<typeof docHead<'arch.diff'>> &
   }
 
 /** 差异与（可选）草图核验，另返回 head 的索引与外部草图（slice --diff 叠落点用） */
-export function computeDiff(opts: DiffOptions): { doc: DiffDoc; index: ModelIndex; ext?: ExternalSketch } {
+export function computeDiff(opts: DiffOptions): { doc: DiffDoc; index: ModelIndex; ext?: ExternalSketch; gate: GateResult } {
   const ext = opts.sketch ? readExternalSketch(opts.sketch, opts.sketchShown) : undefined
   const accepted = readAccepted(opts.accepted)
   const s = loadSides(opts)
   // GD-1–GD-5：与任务视角同一个入口（diffSides，D8）
-  const { diff: result } = diffSides({
+  const { diff: result, gate } = diffSides({
     index: s.head.index,
     base: { report: s.base.report, own: s.base.own, files: s.base.files },
     head: { report: s.head.report, own: s.head.own, files: s.head.files },
@@ -265,7 +301,7 @@ export function computeDiff(opts: DiffOptions): { doc: DiffDoc; index: ModelInde
     headIssues: s.head.issues,
     modelDir: s.modelDir,
   })
-  const sketch = ext ? checkExternalSketch({ loaded: s.head, ref: s.headRef, commit: s.headCommit }, ext, accepted) : null
+  const sketch = ext ? checkExternalSketch({ loaded: s.head, ref: s.headRef, commit: s.headCommit }, ext, accepted, addedDepsOf(result)) : null
   const doc: DiffDoc = {
     ...docHead('arch.diff', opts, s.ready.project),
     base: { ref: opts.base, commit: s.ready.baseCommit },
@@ -274,7 +310,7 @@ export function computeDiff(opts: DiffOptions): { doc: DiffDoc; index: ModelInde
     ...result,
     sketch,
   }
-  return { doc, index: s.head.index, ...(ext ? { ext } : {}) }
+  return { doc, index: s.head.index, ...(ext ? { ext } : {}), gate }
 }
 
 export const runDiff = (opts: DiffOptions): DiffDoc => computeDiff(opts).doc
@@ -362,7 +398,7 @@ export function runSlice(opts: SliceOptions) {
 }
 
 /** 核验结果里的偏差换回模型层的形状（只用到 severity 与 target） */
-const toDeviations = (r: SketchCheckResult): SketchDeviation[] =>
+export const toDeviations = (r: SketchCheckResult): SketchDeviation[] =>
   r.deviations.map(d => ({
     key: d.key,
     code: d.code as SketchDeviation['code'],

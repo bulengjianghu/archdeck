@@ -52,7 +52,7 @@ export interface DiffResult {
   deps: { added: DiffDep[]; removed: DiffDep[]; reversed: DiffDep[] }
   cycles: GateResult['cycles']
   undescribed: { added: number; removed: number }
-  violations: { added: number; known: number }
+  violations: { added: number; known: number; removed: number }
   scenarios: { id: string; name: string; steps: number }[]
   interfaces: { id: string; name: string; owner: GateModule; change: 'touched' }[]
   structuralHard: { kind: HardKind; text: string; anchor: string }[]
@@ -166,7 +166,7 @@ export function compareDiff(input: DiffInput): DiffResult {
     deps: { added, removed, reversed },
     cycles: gate.cycles,
     undescribed,
-    violations: { added: gate.counts.violations, known: gate.violationsKnown },
+    violations: { added: gate.counts.violations, known: gate.violationsKnown, removed: gate.violationsRemoved },
     scenarios,
     interfaces,
     structuralHard,

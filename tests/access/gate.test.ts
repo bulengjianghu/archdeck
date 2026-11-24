@@ -150,6 +150,22 @@ describe('GT-1 新增违规', () => {
   })
 })
 
+describe('GT-10 消掉的违规（联调 48 A-3）', () => {
+  it('base 有、head 没有了的未豁免违规计 violationsRemoved，不影响红绿；summary 与 TAP 各多一句「消掉 N 处」', () => {
+    const d = gate(commits.c1, commits.c0)
+    expect(d.violations).toEqual([])
+    expect(d.violationsRemoved).toBe(1)
+    expect(d.verdict).toBe('green')
+    expect(d.summary).toMatch(/消掉 1 处违反架构规矩$/)
+    const cases = parseTap(gateTap(d)).filter(c => c.classname === '违反架构规矩')
+    expect(cases.map(c => [c.status, c.name])).toEqual([
+      ['passed', '违反架构规矩 > 没有新增'],
+      ['passed', '违反架构规矩 > 消掉 1 处（目标分支上有、这次没有了）'],
+    ])
+    expect(gate(commits.c1, commits.c2).violationsRemoved).toBe(0)
+  })
+})
+
 describe('GT-2 环度上升', () => {
   it('新增环 → 红：环度两边对比、新出现的环、背景为成员公共父模块的 abstraction（fallback）；没有违规与未描述依赖', () => {
     const d = gate(commits.c0, commits.c3)

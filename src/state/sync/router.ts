@@ -9,7 +9,7 @@
 import { watch, type WatchStopHandle } from 'vue'
 import type { LocationQuery, Router } from 'vue-router'
 import { isCommitVersion, isIntentVersion, type VersionRef } from '@/model'
-import { sameQuery, type Query } from '../transition'
+import { TASK_QUERY_KEYS, sameQuery, type Query } from '../transition'
 
 export interface RouterSyncOptions {
   /** 所属项目；给出时只响应该项目路由（/p/<project>）上的变化 */
@@ -45,6 +45,11 @@ export function createRouterSync(router: Router, options: RouterSyncOptions, onR
     const v = options.version
     const same = (key: string, want?: string) => (params[key] ?? undefined) === want
     if (!same('task', options.task)) return false
+    // TV-11（联调 48 A-2）：同一任务路由上任务参数变了（如改了 sketchFile）是另一个任务视角——由 App 按参数重建视图，这里不回写旧参数
+    if (options.task !== undefined) {
+      const q = toQuery(router.currentRoute.value.query)
+      if (TASK_QUERY_KEYS.some(k => (q[k] ?? undefined) !== (options.preserve?.[k] ?? undefined))) return false
+    }
     if (isCommitVersion(v)) return same('commit', v.commit) && same('base', v.base)
     if (isIntentVersion(v)) return same('intent', v.intent)
     return same('design', v?.design) && same('revision', v?.revision) && same('commit', undefined) && same('intent', undefined)

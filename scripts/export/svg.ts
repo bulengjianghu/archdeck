@@ -43,6 +43,9 @@ export const SLICE_COLORS = {
   },
 } as const
 
+/** SL-9（联调 48 A-4）：结点少时不放大到满宽——最多按自然尺寸的 1.25 倍显示（字约 13px） */
+export const MAX_SCALE = 1.25
+
 const FONT = 'system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif'
 const PAD = 16
 const LEGEND_ROW = 22
@@ -166,7 +169,7 @@ export function sliceSvg(spec: SliceSpec, geo: SliceGeometry): string {
 
   const out: string[] = []
   out.push(
-    `<svg xmlns="http://www.w3.org/2000/svg" class="ax-slice" viewBox="0 0 ${width} ${height}" width="100%" role="img" aria-label="${esc(spec.title)}">`,
+    `<svg xmlns="http://www.w3.org/2000/svg" class="ax-slice" viewBox="0 0 ${width} ${height}" width="100%" style="max-width:${Math.ceil(width * MAX_SCALE)}px" role="img" aria-label="${esc(spec.title)}">`,
     `<title>${esc(spec.title)}</title>`,
     `<style>${style(p)}</style>`,
     '<defs>',

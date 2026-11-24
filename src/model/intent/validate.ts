@@ -28,6 +28,8 @@ export interface ValidateContext {
    * report 为真（起草中 / 已认可的设计）时回退到的每个 ID 报一条提醒 sketch.ref-moved，否则（已实现 / 已放弃）算一致、不报
    */
   fallback?: { index: ModelIndex; label: string; report: boolean }
+  /** SK-5：外部草图——允许挂在层（根的子模块）上；待重连（X16）由调用方不报 */
+  external?: boolean
 }
 
 /** X13：一张草图的模块数软限 */
@@ -90,7 +92,8 @@ export function validateSketch(input: SketchDef, ctx: ValidateContext): SketchVa
   const fileMount = mountOfSketchFile(ctx.file)
   if (fileMount !== undefined && fileMount !== sketch.mount) err('sketch.file', `文件名「${fileMount}」与 mount「${sketch.mount}」不一致：设计的草图文件名必须是挂载点 ID（X9）`, {}, 'sketch.mount')
   if (!root) {
-    if (isRootChild(sketch.mount)) err('sketch.mount', `挂载点「${sketch.mount}」是根的子模块：它的直接子模块由根草图画（X9）`, {}, 'sketch.mount')
+    // SK-5：外部草图（GIX 的约定）可以挂在层上——它只画这一张，没有根草图去画层的子模块
+    if (isRootChild(sketch.mount) && !ctx.external) err('sketch.mount', `挂载点「${sketch.mount}」是根的子模块：它的直接子模块由根草图画（X9）`, {}, 'sketch.mount')
     else if ((ctx.index || persistent.length || others.length) && !known(sketch.mount)) err('sketch.ref', `挂载点「${sketch.mount}」不存在`, {}, 'sketch.mount')
   } else if (sketch.abstraction !== undefined) err('sketch.mount', '根挂载没有父模块原则：各层的原则写在 strata 的层上（X10、ADR-0052）', {}, 'sketch.abstraction')
 

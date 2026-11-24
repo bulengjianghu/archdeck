@@ -16,7 +16,8 @@
  */
 import type { Query } from './types'
 
-export type TaskSketchRef = { kind: 'gix'; ref: string } | { kind: 'file'; path: string } | { kind: 'inline'; yaml: string }
+/** `gix` 的 `fallback`：同时带了 `sketchYaml` 时，`sketch` 取不到（X7 没接通）就退回用它（TV-9，F-1 裁 (a)） */
+export type TaskSketchRef = { kind: 'gix'; ref: string; fallback?: string } | { kind: 'file'; path: string } | { kind: 'inline'; yaml: string }
 
 export interface TaskLink {
   /** GIX 任务号 `项目#iid` */
@@ -54,7 +55,7 @@ function httpUrl(raw: string | undefined): string | null {
 /**
  * TV-1：解析深链。任务号来自路径（已解码）；head 缺或不是提交引用、base 给了却不是提交引用时为 null（项目视图照常打开当前版本）；
  * base 没给时用 head 的父提交 `<head>^`（X5「尽量给」，44 号裁决），由开发服务器解析成提交号。
- * 草图三种来源按 sketch → sketchFile → sketchYaml 取第一个
+ * 草图三种来源按 sketch → sketchFile → sketchYaml 取第一个；sketch 带着 sketchYaml 作退路（X7 接通前 GIX 两个都拼，F-1）
  */
 export function parseTaskLink(task: string | undefined, raw: Readonly<Record<string, unknown>>): TaskLink | null {
   const query = strings(raw)
@@ -62,8 +63,9 @@ export function parseTaskLink(task: string | undefined, raw: Readonly<Record<str
   const baseFromHead = query.base === undefined || query.base === ''
   const base = baseFromHead ? `${query.head}^` : query.base!
   if (!isRef(base)) return null
+  // TV-9：sketch → sketchFile → sketchYaml 取第一个；X7 接通前 GIX 在 `sketch` 之外另拼 `sketchYaml`，`sketch` 取不到时退回用它（F-1 裁 (a)，契约 X5）
   const sketch: TaskSketchRef | null = query.sketch
-    ? { kind: 'gix', ref: query.sketch }
+    ? { kind: 'gix', ref: query.sketch, ...(query.sketchYaml ? { fallback: query.sketchYaml } : {}) }
     : query.sketchFile
       ? { kind: 'file', path: query.sketchFile }
       : query.sketchYaml

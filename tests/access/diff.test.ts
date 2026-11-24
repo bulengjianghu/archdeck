@@ -192,7 +192,7 @@ describe('GD-3、GD-4、GD-5 环度、未描述、场景与接口、难撤回', 
     expect(d.cycles.base.modules).toBe(0)
     expect(d.cycles.head.modules).toBeGreaterThan(0)
     expect(d.undescribed).toEqual({ added: 1, removed: 0 })
-    expect(d.violations).toEqual({ added: 1, known: 0 })
+    expect(d.violations).toEqual({ added: 1, known: 0, removed: 0 })
     expect(d.summary).toBe('动了 3 个模块；模块依赖新增 1、消失 0；环度上升')
   })
 
@@ -279,7 +279,10 @@ function expectFragment(svg: string) {
   expect(svg.endsWith('</svg>')).toBe(true)
   expect(svg.match(/<svg[\s>]/g)).toHaveLength(1)
   expect(svg).not.toMatch(/<script|\son\w+=|javascript:|data-ref|@import|url\((?!#)/i)
-  expect(svg).toMatch(/class="ax-slice" viewBox="0 0 \d+ \d+" width="100%" role="img" aria-label="[^"]+"/)
+  expect(svg).toMatch(/class="ax-slice" viewBox="0 0 \d+ \d+" width="100%" style="max-width:\d+px" role="img" aria-label="[^"]+"/)
+  // SL-9（联调 48 A-4）：最大宽度 = 自然宽度 × 1.25，结点少时不放大到满宽
+  const [, w, mw] = /viewBox="0 0 (\d+) \d+" width="100%" style="max-width:(\d+)px"/.exec(svg)!
+  expect(Number(mw)).toBe(Math.ceil(Number(w) * 1.25))
   const r = lint(svg)
   expect(r.problems).toEqual([])
   expect(r.ok).toBe(true)

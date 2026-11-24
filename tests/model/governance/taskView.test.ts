@@ -134,7 +134,9 @@ describe('TV-8 投影到本层视图节点', () => {
     const { index, branch, report } = fixture()
     const o = taskOverlay({ index, branch, sketch: sketchOf(), headReport: report })
     const root = taskNodeMarks(o, index, projectLevel(index, index.rootId))
-    expect(root.get('core')).toMatchObject({ agreed: true, files: 2, deviations: 1, tone: 'violation' })
+    // SK-6：越层的新依赖（core.impl → ui.view）在草图范围里、草图没覆盖，也是约定外的连线（偏离多一处）
+    expect(o.deviations.map(d => d.key)).toEqual(['missing-relation:rel.task.api-util', 'unplanned:core.impl>ui.view'])
+    expect(root.get('core')).toMatchObject({ agreed: true, files: 2, deviations: 2, tone: 'violation' })
     expect(root.get('ui')).toMatchObject({ agreed: false, files: 1, tone: 'violation' })
     const core = taskNodeMarks(o, index, projectLevel(index, 'core'))
     expect(core.get('core.api')).toMatchObject({ agreed: true, files: 0, deviations: 1, tone: 'deviation' })

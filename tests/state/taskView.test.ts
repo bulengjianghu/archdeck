@@ -39,8 +39,14 @@ describe('TV-1 深链解析（X5）', () => {
     expect(parseTaskLink('t', { ...q, base: 'a..b' })).toBeNull()
     expect(parseTaskLink('t', { ...q, head: 'HEAD~1' })!.head).toBe('HEAD~1')
   })
-  it('TV-9：草图来源按 sketch（GIX 引用）→ sketchFile → sketchYaml 取第一个', () => {
+  it('TV-9：草图来源按 sketch（GIX 引用）→ sketchFile → sketchYaml 取第一个；sketch 同时带 sketchYaml 时把它作退路（F-1）', () => {
+    expect(parseTaskLink('t', { ...q, sketch: 'gix#1/plan/3', sketchYaml: 'sketch: {}' })!.sketch).toEqual({
+      kind: 'gix',
+      ref: 'gix#1/plan/3',
+      fallback: 'sketch: {}',
+    })
     expect(parseTaskLink('t', { ...q, sketch: 'gix#1/plan/3', sketchFile: 'a.yaml' })!.sketch).toEqual({ kind: 'gix', ref: 'gix#1/plan/3' })
+    expect(parseTaskLink('t', { ...q, sketch: 'gix#1/plan/3' })!.sketch).toEqual({ kind: 'gix', ref: 'gix#1/plan/3' })
     expect(parseTaskLink('t', { ...q, sketchFile: 'a.yaml', sketchYaml: 'x' })!.sketch).toEqual({ kind: 'file', path: 'a.yaml' })
     expect(parseTaskLink('t', { ...q, sketchYaml: 'sketch: {}' })!.sketch).toEqual({ kind: 'inline', yaml: 'sketch: {}' })
   })
@@ -83,6 +89,22 @@ describe('TV-1 路由同步保留任务参数', () => {
     await router.push('/p/demo?level=core')
     await router.push('/p/demo/t/gix%232?head=h1&base=b1&level=core')
     expect(restored).toHaveLength(1)
+  })
+})
+
+describe('TV-11 只改 hash 参数（联调 48 A-2）', () => {
+  it('同一任务路由上任务参数变了（加 sketchFile）不回写旧参数，由视图按新参数重建', async () => {
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/p/:project/t/:task', component: { render: () => null } }] })
+    await router.push('/p/demo/t/gix%231?head=h1&base=b1')
+    const restored: unknown[] = []
+    const sync = createRouterSync(router, { project: 'demo', task: 'gix#1', preserve: { head: 'h1', base: 'b1' } }, q => restored.push(q))
+    await router.push('/p/demo/t/gix%231?head=h1&base=b1&sketchFile=a.yaml&level=ui')
+    expect(restored).toHaveLength(0)
+    expect(router.currentRoute.value.query).toMatchObject({ sketchFile: 'a.yaml' })
+    sync.stop()
+    // 新参数解析出新的任务视角
+    expect(parseTaskLink('gix#1', router.currentRoute.value.query)?.sketch).toEqual({ kind: 'file', path: 'a.yaml' })
+    expect(taskQuery(router.currentRoute.value.query)).toEqual({ head: 'h1', base: 'b1', sketchFile: 'a.yaml' })
   })
 })
 
@@ -156,7 +178,8 @@ sketch:
     const s = desk.task!.summary.value
     expect(s).toMatchObject({ task: 'gix#1', status: 'ready', hasSketch: true, verdict: 'red', back: 'http://gix/x', base: 'b'.repeat(40) })
     // 越层的那条同时是新增违规与新增的未描述依赖（X3 两类）
-    expect(s.counts).toEqual({ agreed: 3, actual: 1, deviations: 1, violations: 2 })
+    // SK-6：越层的那条新依赖同时是约定外的连线
+    expect(s.counts).toEqual({ agreed: 3, actual: 1, deviations: 2, violations: 2 })
     expect(desk.task!.nodeMarks.value.get('core.impl')).toMatchObject({ agreed: true, files: 1, tone: 'violation' })
     expect(desk.task!.nodeMarks.value.get('core.api')).toMatchObject({ tone: 'deviation' })
   })
@@ -173,6 +196,16 @@ sketch:
     const broken = await setup('/p/t/t/gix%231?head=h1&base=b1', fetcher({ source: async () => Promise.reject(new Error('解析不到提交「b1」')) }))
     expect(broken.desk.task!.summary.value.status).toBe('error')
     expect(broken.desk.task!.summary.value.errors[0]).toContain('解析不到提交「b1」')
+  })
+
+  it('TV-9（F-1）：sketch 引用取不到（X7 没接通）时退回深链一并带来的 sketchYaml', async () => {
+    const { desk } = await setup(
+      `/p/t/t/gix%231?head=h1&base=b1&sketch=gix%231%2Fplan%2F2&sketchYaml=${encodeURIComponent(SKETCH)}`,
+      fetcher({ sketch: async () => Promise.reject(new Error('GIX 草图接口（契约 X7）还没接通')) }),
+    )
+    const s = desk.task!.summary.value
+    expect(s.hasSketch).toBe(true)
+    expect(s.errors).toEqual([])
   })
 
   it('不是从深链进来时没有任务视角', async () => {

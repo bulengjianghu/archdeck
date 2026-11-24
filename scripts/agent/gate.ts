@@ -232,13 +232,16 @@ interface TapCase {
   message?: string
 }
 
-export function gateTap(doc: Pick<GateDoc, 'violations' | 'cycles' | 'undescribed' | 'owned'>): string {
+export function gateTap(doc: Pick<GateDoc, 'violations' | 'cycles' | 'undescribed' | 'owned'> & Partial<Pick<GateDoc, 'violationsRemoved'>>): string {
   const firstPrinciple = (ps: readonly { text: string; source: string }[], label: string) => (ps[0] ? `${label}：${ps[0].text}` : undefined)
-  const suites: { name: string; cases: TapCase[]; pass: string }[] = [
+  const removed = doc.violationsRemoved ?? 0
+  const suites: { name: string; cases: TapCase[]; pass: string; extra?: TapCase[] }[] = [
     {
       name: '违反架构规矩',
       pass: '没有新增',
       cases: doc.violations.map(v => ({ ok: false, name: `${v.from.name} → ${v.to.name}：${v.rule}`, message: firstPrinciple(v.principles, '原则') })),
+      // A-3：消掉的违规另起一条通过的用例，放行门据此说「这次消掉了 N 处」
+      extra: removed ? [{ ok: true, name: `消掉 ${removed} 处（目标分支上有、这次没有了）` }] : [],
     },
     {
       name: '环',
@@ -269,7 +272,7 @@ export function gateTap(doc: Pick<GateDoc, 'violations' | 'cycles' | 'undescribe
   ]
   const lines = ['TAP version 13', `1..${suites.length}`]
   suites.forEach((s, i) => {
-    const cases = s.cases.length ? s.cases : [{ ok: true, name: s.pass }]
+    const cases = [...(s.cases.length ? s.cases : [{ ok: true, name: s.pass }]), ...(s.extra ?? [])]
     lines.push(`# Subtest: ${s.name}`)
     cases.forEach((c, j) => {
       lines.push(`    ${c.ok ? 'ok' : 'not ok'} ${j + 1} - ${caseName(c.name)}`)
@@ -286,7 +289,7 @@ export function gateText(doc: GateDoc): string {
   const out = [
     `架构检查（${doc.project}）：${doc.verdict === 'green' ? '绿' : '红'}——${doc.summary}`,
     `  base ${doc.base.ref} ${doc.base.commit.slice(0, 8)} · head ${doc.head.ref} ${doc.head.commit?.slice(0, 8) ?? '—'}`,
-    `  已有违规 ${doc.violationsKnown} 条（不拦）；环度 模块 ${doc.cycles.base.modules} → ${doc.cycles.head.modules}，文件 ${doc.cycles.base.files} → ${doc.cycles.head.files}`,
+    `  已有违规 ${doc.violationsKnown} 条（不拦）${doc.violationsRemoved ? `，消掉 ${doc.violationsRemoved} 处` : ''}；环度 模块 ${doc.cycles.base.modules} → ${doc.cycles.head.modules}，文件 ${doc.cycles.base.files} → ${doc.cycles.head.files}`,
   ]
   for (const v of doc.violations) {
     out.push(`\n  违反 ${v.from.name}（${v.from.id}）→ ${v.to.name}（${v.to.id}）：${v.rule}`)

@@ -135,7 +135,9 @@ export function taskOverlay(input: TaskOverlayInput): TaskOverlay {
   const deviations: SketchDeviation[] = []
   if (sketch) {
     for (const id of agreedModules(index, sketch)) mark(id).agreed = true
-    const r = checkSketchAgainstHead(index, sketch, { head: input.headReport ?? null })
+    // SK-6：有 base..head 的结构差异时出「约定外」（与 `arch diff --sketch`、`sketch-check --sketch --base` 同一份）
+    const added = branch ? [...branch.diff.deps.added, ...branch.diff.deps.reversed].map(d => ({ key: d.key, from: d.from.id, to: d.to.id, files: d.files })) : null
+    const r = checkSketchAgainstHead(index, sketch, { head: input.headReport ?? null, added })
     check = r.check
     for (const { deviation: d } of r.deviations) {
       if (d.severity === 'info') continue
@@ -233,4 +235,38 @@ export function taskViewLevel(index: ModelIndex, ids: readonly string[]): string
 export function taskModuleNames(index: ModelIndex, ids: readonly string[], n = 3): string {
   const names = ids.slice(0, n).map(id => moduleName(index, id))
   return ids.length > n ? `${names.join('、')} 等 ${ids.length} 个` : names.join('、')
+}
+
+/**
+ * TV-12（联调 48 C-2，X5 `sel`）：约定草图已加载时，深链的 `sel` 指的是草图里的实体（描述里还没有，X4 偏离的锚点 `r:<草图关系>` / `m:<草图模块>`）——
+ * 换成描述里能选中的：草图关系两端都在描述里 → 两端之间的依赖（`d:<从>-><到>`），只有一端在 → 那一端的模块；
+ * 草图模块 → 最近的在描述里的祖先（草图里写的父，没有时挂载点）。描述里本来就有的、草图里也没有的给 null（照常「不存在的选中被丢弃」）
+ */
+export function sketchAnchorTarget(index: ModelIndex, sketch: SketchEntity, anchor: string): { kind: 'module' | 'dep'; id: string } | null {
+  const m = /^([mr]):(.+)$/.exec(anchor)
+  if (!m) return null
+  const [, kind, id] = m
+  const known = (x: string) => index.modules.has(x) && x !== index.rootId
+  const flat = (list: SketchEntity['def']['modules'] = [], parent?: string): { id: string; parent?: string }[] =>
+    list.flatMap(x => [{ id: x.id, parent: x.parent ?? parent }, ...flat(x.children, x.id)])
+  const mods = flat(sketch.def.modules)
+  const ancestor = (x: string): string | null => {
+    for (let cur: string | undefined = x, n = 0; cur && n < 32; n++) {
+      if (known(cur)) return cur
+      const def = mods.find(d => d.id === cur)
+      cur = def ? (def.parent ?? (cur === sketch.def.mount ? undefined : sketch.def.mount)) : cur.includes('.') ? cur.slice(0, cur.lastIndexOf('.')) : undefined
+    }
+    return null
+  }
+  if (kind === 'r') {
+    if (index.relations.has(id)) return null
+    const r = sketch.def.relations?.find(x => x.id === id)
+    if (!r) return null
+    if (known(r.from) && known(r.to)) return { kind: 'dep', id: `${r.from}->${r.to}` }
+    const end = ancestor(r.from) ?? ancestor(r.to)
+    return end ? { kind: 'module', id: end } : null
+  }
+  if (known(id) || !mods.some(d => d.id === id)) return null
+  const up = ancestor(id)
+  return up ? { kind: 'module', id: up } : null
 }

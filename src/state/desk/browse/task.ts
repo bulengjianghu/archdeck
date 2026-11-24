@@ -95,7 +95,9 @@ export function createTask({ link, fetcher, index, view, headOwn, headReport, he
     try {
       sketchText.value = { status: 'ok', value: await fetcher.sketch(ref) }
     } catch (e) {
-      sketchText.value = { status: 'error', message: e instanceof Error ? e.message : String(e) }
+      // TV-9（F-1 裁 (a)）：GIX 引用取不到（X7 没接通）时退回深链里一并带来的 sketchYaml
+      if (ref.kind === 'gix' && ref.fallback) sketchText.value = { status: 'ok', value: ref.fallback }
+      else sketchText.value = { status: 'error', message: e instanceof Error ? e.message : String(e) }
     }
   }
   const init = () => Promise.all([refresh(), refreshSketch()])
