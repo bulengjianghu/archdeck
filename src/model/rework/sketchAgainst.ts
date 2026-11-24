@@ -204,3 +204,21 @@ export function unplannedDeviations(index: ModelIndex, sketch: SketchEntity, add
   }
   return out.sort((x, y) => (x.key < y.key ? -1 : x.key > y.key ? 1 : 0))
 }
+
+/**
+ * TC-6（联调 64 C-2，65 号裁决）：约定外（SK-6）只在挂载点以下判；挂载点之外新加的模块依赖（两端都不在草图范围里）不进偏离，
+ * 回合后判定只补一句「不在约定范围：N 条」提醒约定可能挂窄了。根挂载时没有「之外」。按依赖键去重、按键排序
+ */
+export function outOfScopeDeps(index: ModelIndex, sketch: SketchEntity, added: readonly AddedDep[]): AddedDep[] {
+  const mount = sketch.def.mount
+  if (mount === ROOT_MOUNT) return []
+  const scope = mountScope(index, mount)
+  const seen = new Set<string>()
+  return added
+    .filter(d => {
+      if (seen.has(d.key)) return false
+      seen.add(d.key)
+      return index.modules.has(d.from) && index.modules.has(d.to) && !scope.within(d.from) && !scope.within(d.to)
+    })
+    .sort((x, y) => (x.key < y.key ? -1 : x.key > y.key ? 1 : 0))
+}

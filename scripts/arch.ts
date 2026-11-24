@@ -70,7 +70,7 @@
  *   sketch preview <设计>         归档预览（DL-50）：三关、估与实际、晋升合并保留了什么（X48）、lint:model 前后（X49），不写
  *   sketch early <设计> [--apply|--revert]  提前生效（X50，只由人执行）：把认可草图里的分层、角色、骨架名称先写进人拥有的意图文件并登记；
  *                                 缺省只预览，--revert 按记录还原；重复执行是空操作
- *   sketch archive <设计>         归档 / 晋升（X3、X48）：三关都过才执行；晋升与持久草图合并（草图写了的覆盖、没写的按 ID 保留）
+ *   sketch archive --design <设计>  归档 / 晋升（X3、X48；位置参数 <设计> 照旧可用，联调 64 A-6）：三关都过才执行；晋升与持久草图合并（草图写了的覆盖、没写的按 ID 保留）
  *   classify [--design <设计> [--revision <轮次|sketch>] | --all-designs] [--core-only] [--override <文件>] [--write]
  *                                 未分类（calls）关系的查询 / 委托建议（ADR-0029 §5）：关系、两端、建议类型、置信度与依据；
  *                                 --override 为人工核对后的覆盖（关系 ID → 类型）；--write 把类型写回描述文件、说明改为交互口吻（只改 type 与 description 两个值；草图只改 type）

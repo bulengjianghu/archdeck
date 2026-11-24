@@ -56,6 +56,10 @@ describe('X6 指纹门禁', () => {
       ['error', 'owned.changed', 'rules.yaml'],
       ['warning', 'owned.unregistered', 'source-ignore.yaml'],
     ])
+    // 联调 64 A-4：说法中性，不猜是谁改的
+    expect(lint().find(i => i.file === 'rules.yaml')!.message).toBe(
+      '人拥有的文件「rules.yaml」和登记时不一样了：由人核对后恢复，或确认改动后运行 npm run arch -- own（X6）',
+    )
     registerOwned(modelRoot, 'p')
     expect(lint()).toEqual([])
   })

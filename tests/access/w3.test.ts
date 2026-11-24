@@ -14,7 +14,7 @@ import { runSketchValidate } from '../../scripts/agent/sketchValidate'
 import { createService } from '../../scripts/agent/service'
 import { CHECKOUT_CACHE_ENV } from '../../scripts/checkout'
 import { readLedger } from '../../vite/governanceStore'
-import { coarserRelation, loadModel, parseDesignSketches, sketchAnchorTarget, sliceOfDiff, unplannedDeviations } from '../../src/model'
+import { coarserRelation, loadModel, outOfScopeDeps, parseDesignSketches, sketchAnchorTarget, sliceOfDiff, unplannedDeviations } from '../../src/model'
 import { DEFAULT_GLOSSARY, lintExplain } from './explainLint'
 
 const pkg = path.resolve(import.meta.dirname, '../..')
@@ -204,6 +204,10 @@ describe('SK-6 约定外（联调 48 C-3）', () => {
       { key: 'core.z.p->core.y', from: 'core.z.p', to: 'core.y' },
     ]
     expect(unplannedDeviations(index, sketch, added).map(d => d.key)).toEqual(['unplanned:core.z.p>core.y'])
+    // TC-6（联调 64 C-2）：两端都在挂载点外的才是「不在约定范围」；一端在范围里的归约定外那一类；根挂载没有「之外」
+    expect(outOfScopeDeps(index, sketch, [...added, { key: 'ui->base', from: 'ui', to: 'base' }]).map(d => d.key)).toEqual(['ui->base'])
+    const rootSketch = parseDesignSketches([{ design: 't', file: { path: 'designs/t/sketches/root.yaml', text: 'sketch:\n  id: r\n  mount: root\n' } }])[0]
+    expect(outOfScopeDeps(index, rootSketch, added)).toEqual([])
   })
 })
 
@@ -245,7 +249,7 @@ describe('TC-1–TC-4 回合后判定 arch turn-check（契约 X8）', () => {
     try {
       const t = runTurnCheck({ root: pkg, env: env(), project: 'app', sketch: sketchFile(), sketchShown: 'sketch.yaml', now })
       expect(t).toMatchObject({ kind: 'arch.turn-check', base: { ref: 'HEAD', commit: commits.c0 }, head: { ref: 'worktree' } })
-      expect(t.counts).toEqual({ violations: 1, undescribed: 2, cyclesAdded: 1, unplanned: 1 })
+      expect(t.counts).toEqual({ violations: 1, undescribed: 2, cyclesAdded: 1, unplanned: 1, outOfScope: 1 })
       expect(t.clean).toBe(false)
       expect(t.lines[0]).toBe(
         '架构台回合检查（app，本回合还没提交的改动）：新增了 1 处违反架构规矩、环度上升、2 条没描述的依赖、1 条约定外的连线。只是提示、不拦；放行门的架构检查会相对目标分支再判一次。',
@@ -255,6 +259,11 @@ describe('TC-1–TC-4 回合后判定 arch turn-check（契约 X8）', () => {
         '- 违反架构规矩：「地基」→「界面」——「地基层」不可依赖「界面层」（可依赖：无）。原则：它不认识任何业务吗？（例：src/base/c.ts:1）。请撤掉这条依赖或改走允许的方向',
       )
       expect(t.lines.filter(l => l.startsWith('- 没描述的依赖'))).toHaveLength(2)
+      // TC-6（联调 64 C-2）：地基 → 界面两端都在挂载点（核心）之外——不算约定外，只补最后一句；它违规的那一行照常
+      expect(t.outOfScope).toEqual([{ key: 'base->ui', from: { id: 'base', name: '地基' }, to: { id: 'ui', name: '界面' }, anchor: 'd:base->ui' }])
+      expect(t.lines.at(-1)).toBe(
+        '- 不在约定范围：1 条（「地基」→「界面」）。约定草图挂在「核心」，挂载点之外的新连线不判约定外；如果是这次任务要做的，回开始门把约定挂到它们的公共父模块上',
+      )
       expect(git('status', '--porcelain')).toBe(before)
     } finally {
       git('checkout', '--', '.')
@@ -265,7 +274,26 @@ describe('TC-1–TC-4 回合后判定 arch turn-check（契约 X8）', () => {
     const t = runTurnCheck({ root: pkg, env: env(), project: 'app', now })
     expect(t.lines).toEqual(['架构台回合检查（app，本回合还没提交的改动）：没有新增违反架构规矩、没描述的依赖。'])
     expect(t.unplanned).toBeNull()
+    expect(t.outOfScope).toBeNull()
     expect(t.clean).toBe(true)
+  })
+
+  it('TC-6：只有挂载点之外的新依赖时——结论照常是「没有新增」，另补一句「不在约定范围」；不干净（--text 有输出），约定外仍为 0', () => {
+    // 界面 → 地基：两端都在核心之外，描述里也没有这条交互（没描述的依赖另有一行）；换成描述里有的依赖时只剩这一句
+    write(repo, 'src/ui/a.ts', "import { x } from '../core/x'\nimport { c } from '../base/c'\nexport function a() { return x() + c() }\n")
+    try {
+      const t = runTurnCheck({ root: pkg, env: env(), project: 'app', sketch: sketchFile(), sketchShown: 'sketch.yaml', now })
+      expect(t.counts).toMatchObject({ unplanned: 0, outOfScope: 1 })
+      expect(t.unplanned).toEqual([])
+      expect(t.clean).toBe(false)
+      expect(t.lines.at(-1)).toMatch(/^- 不在约定范围：1 条（「界面」→「地基」）。/)
+      expect(t.lines.some(l => l.startsWith('- 约定外的连线'))).toBe(false)
+      const bare = runTurnCheck({ root: pkg, env: env(), project: 'app', now })
+      expect(bare.outOfScope).toBeNull()
+      expect(bare.lines.some(l => l.includes('不在约定范围'))).toBe(false)
+    } finally {
+      git('checkout', '--', '.')
+    }
   })
 
   it('命令行：任何时候都不拦——有提示也是 0；环境问题 2（钩子忽略）；--text 是缺省', () => {
@@ -465,4 +493,22 @@ describe('TV-12 深链 sel 认约定草图里的实体（联调 48 C-2）', () =
     expect(sketchAnchorTarget(index, s, 'r:r.x-y')).toBeNull()
     expect(sketchAnchorTarget(index, s, 'r:nope')).toBeNull()
   })
+})
+
+describe('A-6（联调 64）sketch archive 的设计也认 --design（契约 X10 §10.5）', () => {
+  it('--design <ID> 与位置参数同一条路；两样都没给是用法错误；都不写', () => {
+    const run = (args: string[]) =>
+      spawnSync(path.join(pkg, 'node_modules', '.bin', 'vite-node'), ['scripts/arch.ts', '--', ...args], {
+        cwd: pkg,
+        env: { ...process.env, ...env() },
+        encoding: 'utf8',
+      })
+    const byFlag = run(['sketch', 'archive', '--design', 'nope', '--project', 'app'])
+    const byPos = run(['sketch', 'archive', 'nope', '--project', 'app'])
+    expect([byFlag.status, byFlag.stderr.trim()]).toEqual([2, '设计不存在：nope'])
+    expect([byPos.status, byPos.stderr.trim()]).toEqual([byFlag.status, byFlag.stderr.trim()])
+    const none = run(['sketch', 'archive', '--project', 'app'])
+    expect(none.status).toBe(2)
+    expect(none.stderr).toMatch(/^用法：npm run arch -- sketch archive/)
+  }, 60_000)
 })

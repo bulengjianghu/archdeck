@@ -6,7 +6,7 @@ import type { Issue } from '../types'
 import { isOwnedFile, type OwnedRecord } from './types'
 
 /**
- * 比对：已登记的文件内容不符或已不存在 → error owned.changed；人拥有的文件未登记 → warning owned.unregistered；
+ * 比对：已登记的文件内容不符或已不存在 → error owned.changed（说法中性，不猜是谁改的：联调 64 A-4）；人拥有的文件未登记 → warning owned.unregistered；
  * 没有记录 → warning owned.none。hashes 为项目下人拥有文件的当前指纹（路径 → 指纹）。
  */
 export function compareOwned(record: OwnedRecord | null, hashes: Readonly<Record<string, string>>): Issue[] {
@@ -25,7 +25,7 @@ export function compareOwned(record: OwnedRecord | null, hashes: Readonly<Record
       issues.push({
         severity: 'error',
         code: 'owned.changed',
-        message: `人拥有的文件「${file}」在登记指纹后被改动（多半是 AI 重新生成时碰了它）：由人核对后恢复，或确认改动后运行 npm run arch -- own（X6）`,
+        message: `人拥有的文件「${file}」和登记时不一样了：由人核对后恢复，或确认改动后运行 npm run arch -- own（X6）`,
         file,
       })
   }

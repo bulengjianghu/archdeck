@@ -3,12 +3,13 @@
  * 对本回合还没提交的改动（缺省 base = HEAD，head = 源码根的工作树）跑一次只读判定，把几行中文提示回灌给智能体。
  * - 判什么：与 `arch gate` 同一份 compareGate（新增违规、环度上升、新增没描述的依赖），给了约定草图时另加 SK-6 的约定外新连线
  *   （与 `arch diff --sketch`、`sketch-check --sketch --base` 同一份）；人拥有文件未登记不提示（那是描述仓库的事，不是写代码的回合）。
+ * - 约定外只在挂载点以下判（SK-6）：挂载点之外的新依赖只补一句「不在约定范围：N 条」（TC-6，联调 64 C-2），不进偏离、不算约定外。
  * - 任何时候都不拦：退出码 0 = 判完了（有没有提示都是 0），2 = 环境问题（钩子忽略）。
  * - 只读：不写 ledger、基线、指纹，不改工作树（检出走 I1 的缓存）。
  */
-import { computeDiff, type DiffOptions } from './diff'
+import { addedDepsOf, computeDiff, type DiffOptions } from './diff'
 import { docHead, type GateOptions } from './gate'
-import { plannedCover, type GateCycle, type GateUndescribed, type GateViolation } from '../../src/model'
+import { outOfScopeDeps, plannedCover, type GateCycle, type GateUndescribed, type GateViolation } from '../../src/model'
 
 export interface TurnOptions extends Omit<GateOptions, 'base' | 'head'> {
   /** 缺省 HEAD：看工作树里还没提交的改动 */
@@ -34,7 +35,9 @@ export interface TurnDoc extends ReturnType<typeof docHead<'arch.turn-check'>> {
   cycles: { grew: boolean; base: { modules: number; files: number }; head: { modules: number; files: number }; added: GateCycle[] }
   /** 约定外的新连线（只在给了 --sketch 时有；没给为 null） */
   unplanned: TurnUnplanned[] | null
-  counts: { violations: number; undescribed: number; cyclesAdded: number; unplanned: number }
+  /** TC-6：挂载点之外新加的模块依赖（不在约定范围，只提示；没给 --sketch 为 null，根挂载为空数组） */
+  outOfScope: TurnUnplanned[] | null
+  counts: { violations: number; undescribed: number; cyclesAdded: number; unplanned: number; outOfScope: number }
   /** 给智能体看的几行（TC-3）；第一行是结论 */
   lines: string[]
   /** TC-5（联调 54 G-2）：没有任何提示；`--text` 时 stdout 为空，钩子不说话 */
@@ -55,12 +58,17 @@ export function runTurnCheck(opts: TurnOptions): TurnDoc {
         .filter(d => d.code === 'sketch.unplanned' && d.severity !== 'info')
         .map(d => ({ key: d.key, from: d.target.modules![0], to: d.target.modules![1], anchor: d.anchor ?? '' }))
     : null
+  const name = (id: string) => ({ id, name: index.modules.get(id)?.name ?? id })
+  const outOfScope = ext?.entities[0]
+    ? outOfScopeDeps(index, ext.entities[0], addedDepsOf(doc)).map(d => ({ key: d.key, from: name(d.from), to: name(d.to), anchor: `d:${d.from}->${d.to}` }))
+    : null
   const grew = gate.cycles.grew
   const counts = {
     violations: gate.violations.length,
     undescribed: gate.undescribed.length,
     cyclesAdded: grew ? Math.max(1, gate.cycles.added.length) : 0,
     unplanned: unplanned?.length ?? 0,
+    outOfScope: outOfScope?.length ?? 0,
   }
   const scope = base === 'HEAD' ? '本回合还没提交的改动' : `相对 ${base} 的改动`
   const lines: string[] = []
@@ -86,6 +94,13 @@ export function runTurnCheck(opts: TurnOptions): TurnDoc {
       lines.push(`- 没描述的依赖：「${u.from.name}」→「${u.to.name}」${EXAMPLE(u.evidence)}。要么撤掉，要么请人在架构描述里补一条交互（放行门会因它变红）`)
     for (const x of unplanned ?? []) lines.push(`- 约定外的连线：「${x.from.name}」→「${x.to.name}」，开始门的约定草图里没有。要么撤掉，要么回开始门改约定`)
   }
+  // TC-6：只提示一句，不进偏离卡、不算约定外；它们若违规或没描述，上面照常各有一行
+  if (outOfScope?.length) {
+    const shown = outOfScope.slice(0, 5).map(x => `「${x.from.name}」→「${x.to.name}」`)
+    lines.push(
+      `- 不在约定范围：${outOfScope.length} 条（${shown.join('、')}${outOfScope.length > shown.length ? ' 等' : ''}）。约定草图挂在「${name(ext!.def.mount).name}」，挂载点之外的新连线不判约定外；如果是这次任务要做的，回开始门把约定挂到它们的公共父模块上`,
+    )
+  }
   return {
     ...docHead('arch.turn-check', { ...opts, base }, doc.project),
     base: doc.base,
@@ -95,8 +110,9 @@ export function runTurnCheck(opts: TurnOptions): TurnDoc {
     undescribed: gate.undescribed,
     cycles: gate.cycles,
     unplanned,
+    outOfScope,
     counts,
     lines,
-    clean: !found.length,
+    clean: !found.length && !outOfScope?.length,
   }
 }

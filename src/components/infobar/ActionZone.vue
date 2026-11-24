@@ -4,7 +4,7 @@
  * - 提交版本 / 设计轮次：说明（根层的设计说明与变更清单）；
  * - 设计的草图（DL-38，TK-1）：保存（⌘S）· 放弃（本次未保存的改动）· 撤销 / 重做 · 校验（全设计的格式错误与语义提示）· 认可 ▾（先开认可前总览；
  *   下拉保留「复制展开指令」＝原「交给 AI 展开一轮」「保存并交给 AI」，只复制指令、不跑 AI，复制后在按钮下弹出可见提示，LY-25）；
- *   已认可时「回到起草」（二次确认，指纹作废、任务单标「认可已撤回」）与「拆成任务」（W4 A9：任务单作为原话经 R3 记成 GIX 线索，立项走 GIX；
+ *   已认可时「拆成任务」（主色）与「回到起草」（次要按钮，放在最后、隔一道竖线，联调 64 A-5；二次确认，指纹作废、任务单标「认可已撤回」）（「拆成任务」W4 A9：任务单作为原话经 R3 记成 GIX 线索，立项走 GIX；
  *   记过后写「已拆：L-n / 任务号 ↗」）；「归档」按钮删除——归档条件（archive.ts 三关）不变，改由合入事件触发（GIX 侧执行机跑 `arch sketch archive <设计>`，
  *   三关不过不执行），这里只写「全部合入且核对一致后自动归档」与第一道没过的关；已实现 / 已放弃只看；
  * - 持久草图：保存（⌘S）、撤销 / 重做、保存并拆成任务（没有未保存改动时为「拆成任务」，W4 A9 取代「交给 AI」：展开指令作为原话经 R3 记成 GIX 线索；
@@ -274,9 +274,6 @@ onBeforeUnmount(() => {
     <template v-else>
       <template v-if="editing && isDesign && locked">
         <template v-if="status === 'accepted'">
-          <button class="withdraw" aria-label="回到起草" title="回到「起草中」：草图解锁，认可的指纹作废" @click="withdraw">
-            <span class="ico">↺</span><span class="txt">回到起草</span>
-          </button>
           <!-- W4 A9：拆成任务（R3）；拆过写去向 -->
           <a v-if="splitWhere && splitUrl" class="split-where" :href="splitUrl" target="_blank" rel="noopener" data-testid="split-where"
             >已拆：{{ whereLabel(splitWhere) }} ↗</a
@@ -301,6 +298,11 @@ onBeforeUnmount(() => {
             :title="e.approval.archiveBlocked.value ? `还差：${e.approval.archiveBlocked.value}` : '三关全绿：下一次合入后由 GIX 触发归档'"
             >全部合入且核对一致后自动归档</span
           >
+          <!-- 联调 64 A-5：「回到起草」降为次要按钮、放到最后并隔开，免得和主色的「拆成任务」挨着点错（仍有二次确认） -->
+          <span class="gap-sep" aria-hidden="true"></span>
+          <button class="withdraw" aria-label="回到起草" title="回到「起草中」：草图解锁，认可的指纹作废" @click="withdraw">
+            <span class="ico">↺</span><span class="txt">回到起草</span>
+          </button>
         </template>
       </template>
       <template v-else-if="editing">
@@ -564,9 +566,14 @@ kbd {
 }
 
 .withdraw {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: #fff;
+  color: var(--text-2);
+}
+
+.gap-sep {
+  align-self: stretch;
+  width: 1px;
+  margin: 3px 10px;
+  background: var(--border);
 }
 
 .split-where {

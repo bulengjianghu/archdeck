@@ -183,7 +183,7 @@ describe('联调 64 A-2：人拥有文件的改动进核对卡', () => {
     const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: { render: () => null } }] })
     await router.push('/')
     const ownedIssues = [
-      { severity: 'error' as const, code: 'owned.changed', message: '人拥有的文件「intent/roles.yaml」在登记指纹后被改动', file: 'intent/roles.yaml' },
+      { severity: 'error' as const, code: 'owned.changed', message: '人拥有的文件「intent/roles.yaml」和登记时不一样了', file: 'intent/roles.yaml' },
     ]
     const desk = createDeskState(async () => ({ dir: 'model/test', files: sampleFiles(), ownedIssues }), { source, project: 'test' })
     desk.attachRouter(router)
