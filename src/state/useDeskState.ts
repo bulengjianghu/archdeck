@@ -46,6 +46,7 @@ import {
   draftStrata as draftStrataOf,
   draftPrompt,
   seedFromBaseline,
+  taskViewLevel,
 } from '@/model'
 import {
   DEFAULT_TOGGLES,
@@ -67,6 +68,7 @@ import {
   type ViewKind,
   type WorkspaceAction,
   type WorkspaceState,
+  type TaskLink,
 } from './transition'
 import { createRouterSync, type RouterSync, type RouterSyncOptions } from './sync/router'
 import { attachWorkspaceMemory, type WorkspaceMemory } from './sync/workspaceMemory'
@@ -88,6 +90,7 @@ import { createReview } from './desk/browse/review'
 import { createEvolution } from './desk/browse/evolution'
 import { createIntent } from './desk/intent'
 import { createEvidence } from './desk/browse/evidence'
+import { createTask, type TaskFetcher } from './desk/browse/task'
 import { createEdit } from './desk/edit'
 import { createExplainers } from './desk/browse/explainers'
 import { handoffEntries } from './desk/edit/checklist'
@@ -103,6 +106,8 @@ export { isResident, docGroupOf } from './transition'
 export { browserMemory } from './sync/workspaceMemory'
 export type { CompareSource, ModelPayload, FetchModel } from './sync/modelSource'
 export type { SourceFetcher, Resource } from './sync/source'
+export type { TaskFetcher, TaskSummary } from './desk/browse/task'
+export { parseTaskLink, taskQuery, type TaskLink } from './transition'
 export type { ModelWriter, WriteOutcome, SketchSaveOutcome, DesignSaveOutcome, DesignSketchWrite, ArchivePreview, EarlyState, EarlyAction } from './sync/writer'
 
 export type DeskOptions = RouterSyncOptions & {
@@ -114,6 +119,8 @@ export type DeskOptions = RouterSyncOptions & {
   agent?: AgentTransport
   /** LY-3、LY-11：工作区的本机记忆（人改过的排布、视图区与侧栏的开合宽度）；缺省不记 */
   memory?: WorkspaceMemory
+  /** TV-1（契约 X5）：任务视角——深链参数与取数；源码来源应指向 head 的检出。缺省不是任务视角 */
+  taskView?: { link: TaskLink; fetcher: TaskFetcher }
 }
 
 export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {}) {
@@ -208,6 +215,17 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     failure: layoutFailure,
     retry: retryLayout,
   } = createLayoutSync(view, layoutView, layoutOpts, layoutTiersNow, {})
+  // TV-1–TV-9：任务视角（只在从深链进来时）——head 的事实就是本视图的事实，base 的在这里另算
+  const task = options.taskView
+    ? createTask({
+        ...options.taskView,
+        index,
+        view,
+        headOwn: files.ownership,
+        headReport: facts.report,
+        headStatus: facts.status,
+      })
+    : null
   // 步骤的代码证据（S16、S17）：时序图的「?」由 run 交给 Layout，所以先于 run 创建
   const evidence = createEvidence({ state, index, plan, planOf: planScenario, files, sync: sourceSync, design: !!options.version, carrierOf: facts.carrierOf })
   const run = createRun({ state, index, levelId, plan, view, positioned, fileOwners: files.owners, evidence: evidence.levels })
@@ -412,7 +430,14 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     void sourceSync.refresh()
     await reload()
     if (!index.value) return
-    dispatch({ type: 'restore', query: router?.query() ?? {} })
+    const query = router?.query() ?? {}
+    dispatch({ type: 'restore', query })
+    // TV-2（X5 `m`）：地址没指定层次时，定位到涉及模块的公共父层
+    if (task) {
+      void task.init()
+      const landing = query.level ? null : taskViewLevel(index.value, task.link.modules)
+      if (landing && landing !== state.value.levelId) dispatch({ type: 'goTo', id: landing, select: state.value.selection })
+    }
     // X7a：草图版本打开即进入草图画布
     if (edit.editable) edit.enter()
     levelVersion.value++
@@ -744,6 +769,8 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     levelVersion,
     playback,
     // 领域派生
+    /** TV-1–TV-9：任务视角；不是从深链进来时为 null */
+    task,
     run,
     files,
     versions,

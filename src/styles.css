@@ -41,6 +41,13 @@
   --heat-3: #c8432a;
   --actor: #8a5cc7;
   --actor-soft: #f3edfb;
+  /* TV-8 任务视角（契约 X2 §2.3）：约定 = 目标态的淡底色（不用虚线，虚线是代码依赖），偏离黄，违规红 */
+  --task-agreed: #2f6fdb;
+  --task-agreed-bg: #e8f0fd;
+  --task-deviation: #d4a106;
+  --task-deviation-bg: #fff4cc;
+  --task-deviation-text: #7a5a00;
+  --task-violation: #c62828;
 
   --layer-bg: #f3f5f9;
   --layer-border: #d5dbe4;
@@ -119,6 +126,12 @@
     --heat-3: #ef6a4c;
     --actor: #b08ae6;
     --actor-soft: #2c2440;
+    --task-agreed: #7aa7f5;
+    --task-agreed-bg: #1c2a44;
+    --task-deviation: #e0b020;
+    --task-deviation-bg: #3d3210;
+    --task-deviation-text: #f2d36b;
+    --task-violation: #ef5350;
 
     --layer-bg: #1d222b;
     --layer-border: #343b49;
@@ -428,4 +441,25 @@ a {
 /* 草图画布拖节点期间（SketchCanvas）：禁用的按钮不接指针，松手的 mouseup 照常落到页面、拖动收尾（Chrome 的禁用按钮吞掉鼠标事件） */
 .sk-node-dragging button:disabled {
   pointer-events: none;
+}
+
+/* TV-8 任务视角的节点叠加（类名由画布场景按 desk.task.nodeMarks 给）：约定淡底色、实际加粗实线；偏离黄框、违规红框，违规压过偏离 */
+.vue-flow__node.task-agreed > * {
+  background: var(--task-agreed-bg) !important;
+}
+
+.vue-flow__node.task-actual > * {
+  border-width: 2px !important;
+  border-style: solid !important;
+  border-color: var(--text-2) !important;
+}
+
+.vue-flow__node.task-deviation > * {
+  border-color: var(--task-deviation) !important;
+  box-shadow: 0 0 0 3px var(--task-deviation-bg) !important;
+}
+
+.vue-flow__node.task-violation > * {
+  border-color: var(--task-violation) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--task-violation) 25%, transparent) !important;
 }

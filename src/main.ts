@@ -17,6 +17,8 @@ const router = createRouter({
     { path: '/p/:project/i/:intent', name: 'intent', component: DeskView, props: true },
     // 提交版本（E5、E6）：描述在某个 git 提交时的快照，可选对比基线（另一个提交或 worktree）
     { path: '/p/:project/c/:commit/:base?', name: 'commit', component: DeskView, props: true },
+    // 任务视角（TV-1，契约 X5）：从 GIX 深链进来——当前描述叠在被描述项目 head 提交的代码事实上；head、base 等在查询参数里
+    { path: '/p/:project/t/:task', name: 'task', component: DeskView, props: true },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],
 })

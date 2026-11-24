@@ -16,6 +16,10 @@ export interface RouterSyncOptions {
   project?: string
   /** 所属版本；缺省为当前版本。只响应同一版本路由上的变化 */
   version?: VersionRef
+  /** TV-1：任务视角的任务号（/p/<项目>/t/<任务号>）；只响应同一任务路由上的变化 */
+  task?: string
+  /** TV-1：写地址时原样带上的查询参数（任务视角的 head、base…）——encodeView 只管视图状态，整体替换会冲掉它们 */
+  preserve?: Readonly<Record<string, string>>
 }
 
 export interface RouterSync {
@@ -40,6 +44,7 @@ export function createRouterSync(router: Router, options: RouterSyncOptions, onR
     if (options.project !== undefined && params.project !== options.project) return false
     const v = options.version
     const same = (key: string, want?: string) => (params[key] ?? undefined) === want
+    if (!same('task', options.task)) return false
     if (isCommitVersion(v)) return same('commit', v.commit) && same('base', v.base)
     if (isIntentVersion(v)) return same('intent', v.intent)
     return same('design', v?.design) && same('revision', v?.revision) && same('commit', undefined) && same('intent', undefined)
@@ -55,7 +60,8 @@ export function createRouterSync(router: Router, options: RouterSyncOptions, onR
 
   return {
     query: () => toQuery(router.currentRoute.value.query),
-    write(next, history) {
+    write(state, history) {
+      const next: Query = { ...options.preserve, ...state }
       if (sameQuery(toQuery(router.currentRoute.value.query), next)) return
       internalNav++
       const query = Object.fromEntries(Object.entries(next).filter(([, v]) => v !== undefined)) as Record<string, string>

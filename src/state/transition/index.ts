@@ -32,6 +32,7 @@ export {
   type PortRef,
 } from './targets'
 export * from './workspace'
+export { parseTaskLink, taskQuery, isRef, TASK_QUERY_KEYS, type TaskLink, type TaskSketchRef } from './taskLink'
 // 编辑会话规则（sketch-editor2 血缘 l1：EditSession 的类型与纯转移、AI 回合与三种撤回）
 export * from './session'
 export * from './rounds'
