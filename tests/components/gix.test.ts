@@ -118,7 +118,8 @@ describe('A5 核对卡只读、每条写去向', () => {
     await first.wrapper.find('[data-group="fix"] [data-testid="check-to-gix"]').trigger('click')
     await flushPromises()
     const sent = g.calls.find(c => c.url.startsWith('/api/gix/lead'))!
-    expect(sent.body).toMatchObject({ type: 'fix', source: { ref: 'current', check: expect.any(String) } })
+    // C-7：source.ref 是描述的 source.commit（夹具没写时为 current）
+    expect(sent.body).toMatchObject({ type: 'fix', source: { ref: expect.any(String), check: expect.any(String) } })
     expect(first.wrapper.find('[data-group="fix"] [data-testid="check-where"]').text()).toMatch(/^在 GIX：L-\d+ ↗$/)
     // 另开一份（新的页面会话）：只按 request_id 批量查，查回同一条线索
     const again = await open('/?v=s&sel=m:infra')
@@ -171,5 +172,10 @@ describe('A9 designLead（纯函数）', () => {
     const p2 = designLead('test', { target: { kind: 'persistent', id: 'roles' }, name: 'roles', text: 'y' })
     expect(p1.request_id).not.toBe(p2.request_id)
     expect(p1.body.source.design).toBe('intent:roles')
+    // C-7：给了描述的 source.commit 就写它
+    expect(designLead('test', { target: { kind: 'persistent', id: 'roles' }, name: 'roles', text: 'x', ref: 'abc123' }).body.source.ref).toBe('abc123')
+    const { describedAt } = await import('../../src/state/desk/browse/todoRoutes')
+    expect(describedAt({ model: { system: { id: 's', name: 'S', source: { repo: 'r', commit: 'c0ffee' } } } } as never)).toBe('c0ffee')
+    expect(describedAt(null)).toBe('current')
   })
 })

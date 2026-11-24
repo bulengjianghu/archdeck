@@ -23,6 +23,9 @@ const ownedFile = (item: TodoItem): string | null => {
   return id.split(':')[2] || null
 }
 
+/** X11 source.ref（C-7）：描述的 system.source.commit；没写为 current */
+export const describedAt = (index: Pick<ModelIndex, 'model'> | null | undefined): string => index?.model.system.source?.commit || 'current'
+
 /** 去向；提示没有去向 */
 export function todoRoute(project: string, index: ModelIndex, item: TodoItem): TodoRoute | null {
   if (item.group === 'hint') return null
@@ -56,7 +59,8 @@ export function todoRoute(project: string, index: ModelIndex, item: TodoItem): T
       type: 'fix',
       title: `说明书待修：${item.text}`,
       text: [`「${where}」${item.text}`, item.detail].filter(Boolean).join('\n\n'),
-      source: { ref: 'current', anchors, check: item.key },
+      // X11 source.ref（C-7，59 §3）：描述的 source.commit；描述没写时写 current
+      source: { ref: describedAt(index), anchors, check: item.key },
     },
   }
 }
@@ -69,6 +73,8 @@ export function designLead(
     name: string
     text: string
     anchors?: readonly string[]
+    /** X11 source.ref（C-7）：描述的 source.commit（describedAt）；缺省 current */
+    ref?: string
   },
 ): { request_id: string; body: LeadBody } {
   const t = input.target
@@ -82,7 +88,7 @@ export function designLead(
       type: 'design',
       title: t.kind === 'design' ? `按设计「${input.name}」拆任务` : `按持久草图「${input.name}」拆任务`,
       text: input.text,
-      source: { ref: 'current', anchors: [...(input.anchors ?? [])], design: ref },
+      source: { ref: input.ref ?? 'current', anchors: [...(input.anchors ?? [])], design: ref },
     },
   }
 }

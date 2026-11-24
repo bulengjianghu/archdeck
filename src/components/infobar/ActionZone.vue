@@ -22,7 +22,7 @@ import { ask } from '../edit/useEditDialog'
 import { confirmLeave, leaveSketch } from '../edit/leave'
 import ChangeGroups from './ChangeGroups.vue'
 import AcceptDialog from './AcceptDialog.vue'
-import { designLead } from '@/state/desk/browse/todoRoutes'
+import { describedAt, designLead } from '@/state/desk/browse/todoRoutes'
 import { useGixLink, whereLabel } from '@/state/sync/gix'
 import { GIX_NOT_CONNECTED } from '@/model'
 
@@ -116,6 +116,7 @@ const acceptedLead = computed(() => {
     target: { kind: 'design', design: t.design, approvedAt: e.approval.approvedAt() },
     name: designName.value,
     text: e.approval.markdown(),
+    ref: describedAt(desk.index.value),
   })
 })
 watch(
@@ -149,7 +150,7 @@ async function splitSketch() {
   try {
     const r = await e.saveAndHandToAi()
     if (!r.ok) return flash(r.reason)
-    const l = designLead(desk.project, { target: { kind: 'persistent', id: t.id }, name: designName.value, text: r.prompt })
+    const l = designLead(desk.project, { target: { kind: 'persistent', id: t.id }, name: designName.value, text: r.prompt, ref: describedAt(desk.index.value) })
     const out = await gix.lead(l.body)
     if (!out.ok) return flash(`没拆成：${out.error}`)
     splitId.value = l.request_id
