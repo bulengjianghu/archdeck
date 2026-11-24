@@ -110,15 +110,18 @@ test('验收 6.42 第 2 条：项目菜单切版本（版本胶囊 × 回当前�
   await expect(page).toHaveURL(/#\/$/)
 })
 
-test('验收 6.42 第 3 条（LY-5、LY-34 改写）：面包屑在画布页头，画布左上角是「⚠ N 待办」、源码胶囊，不再有整行的源码提示条（TB-7、TB-8）', async ({ page }) => {
+test('验收 6.42 第 3 条（LY-5、W4 A2 改写）：面包屑在画布页头，画布左上角是 GIX 角标（E2E 不设 GIX_URL：「GIX 没接上」）、源码胶囊，不再有整行的源码提示条（TB-7、TB-8）', async ({
+  page,
+}) => {
   await openDesk(page, '/p/media-web-player?level=kit')
   const crumbs = head(page).locator('.crumbs')
   await expect(crumbs).toHaveText(/^根层\s*\/\s*播放器 Kit$/)
   await expect(crumbs.locator('.crumb').first()).toHaveAttribute('title', /media-platform Web 播放器/)
-  await expect(title(page).locator('[data-todo-pill]')).toHaveText(/^\s*⚠ \d+ 待办\s*$/)
-  // 胶囊贴着画布左上角
+  await expect(title(page).locator('[data-todo-pill]')).toHaveCount(0)
+  await expect(title(page).locator('[data-gix-pill]')).toHaveText('GIX 没接上')
+  // 角标贴着画布左上角
   const canvas = (await page.locator('.canvas-area').boundingBox())!
-  const row = (await title(page).locator('[data-todo-pill]').boundingBox())!
+  const row = (await title(page).locator('[data-gix-pill]').boundingBox())!
   expect(row.x - canvas.x).toBeLessThan(20)
   expect(row.y - canvas.y).toBeLessThan(20)
   await expect(page.locator('.source-delta')).toHaveCount(0)

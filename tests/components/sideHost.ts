@@ -14,7 +14,7 @@ export const SideHost = defineComponent({
   },
 })
 
-const RAIL: Record<string, string> = { 模块: 'modules', 场景: 'scenes', 文件: 'files', 待办: 'todo', 改动: 'changes' }
+const RAIL: Record<string, string> = { 模块: 'modules', 场景: 'scenes', 文件: 'files', 改动: 'changes' }
 
 /** 切到侧栏某一页（竖栏图标；LY-31，ADR-0092：文件是独立的一页） */
 export function sideTab(wrapper: { find: (s: string) => { trigger: (e: string) => Promise<void>; exists: () => boolean } }, name: string) {

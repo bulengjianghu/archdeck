@@ -8,7 +8,7 @@ import { modelDir, transitionCodeRef, writeTransitionCode } from './modelRoot'
 import fs from 'node:fs'
 import path from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
-import { graphNode, LOAD_BUDGET, openDesk, openSketchPanel, sketchOn, openChangesTab } from './helpers'
+import { graphNode, LOAD_BUDGET, openDesk, openSketchPanel, sketchOn, openChangesTab, projectFix } from './helpers'
 
 const PROJECT = modelDir('h5p-arch-desk')
 
@@ -176,17 +176,12 @@ test('用例 10：回到起草——回「起草中」、任务单标「认可�
   await expect(tab.getByTestId('task-head')).toContainText('有效', { timeout: LOAD_BUDGET })
   await expect(tab.getByTestId('task-state')).toHaveCount(2)
 
-  // 收尾 S1（DL-45）：当前版本的侧栏「待办」页里（LY-34，ADR-0092；原「问题」资料标签），这个已认可未归档设计的偏差在「待修」、
-  // 尾标「任务单待做」（与 lint:model 同口径）。严重度（提醒 / 错误）待办页不分，只看口径：在待修的「草图偏差」种类下
+  // 收尾 S1（DL-45）：当前版本的系统核对卡里（W4 A1：原侧栏待办页删除），这个已认可未归档设计的偏差在「待修」、
+  // 尾标「任务单待做」（与 lint:model 同口径）。严重度（提醒 / 错误）不分，只看口径
   await openDesk(page, '/p/h5p-arch-desk')
-  await page.locator('[data-todo-pill]').click()
-  const todo = page.getByTestId('todo-page')
-  await page.locator('[data-todo-sort="kind"]').click()
-  const fix = todo.locator('[data-todo-group="fix"]')
+  const fix = await projectFix(page)
   await expect(fix).toBeVisible({ timeout: LOAD_BUDGET })
-  const more = fix.locator('li', { has: page.locator('[data-todo-kind]', { hasText: '草图偏差' }) }).locator('.row.more')
-  if (await more.count()) await more.click()
-  const mine = fix.locator('[data-todo-item]', { hasText: '设计「zz-e2e-w3-withdraw」' })
+  const mine = fix.locator('[data-todo]', { hasText: '设计「zz-e2e-w3-withdraw」' })
   await expect(mine.first()).toBeVisible()
   await expect(mine.first()).toContainText('（任务单待做）')
 })

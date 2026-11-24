@@ -1,6 +1,6 @@
-/** 步骤的代码证据（S16–S18、D-21）：步骤面板列出候选调用点、单击在资料区滚到该行；无证据的步骤在时序图带「?」并进问题页签 */
+/** 步骤的代码证据（S16–S18、D-21）：步骤面板列出候选调用点、单击在资料区滚到该行；无证据的步骤在时序图带「?」并进系统核对卡的「待修」（W4 A1：原待办页删除） */
 import { expect, test } from '@playwright/test'
-import { activeTab, openCheckList, openDesk, sidebar, sidePage } from './helpers'
+import { activeTab, openCheckList, openDesk, projectFix, sidebar, sidePage } from './helpers'
 
 test('单步到 transition(openScenario)：面板按名字匹配到 desk/browse/actions.ts 的一行，单击在资料区预览并滚到该行', async ({ page }) => {
   await openDesk(page, '/p/h5p-arch-desk?sc=sc.open-and-play')
@@ -53,10 +53,8 @@ test('无证据（无承载）的步骤：时序图消息带「?」，场景面�
   await sidePage(page, 'scenes')
   await sidebar(page).getByTestId('all-scenes').click()
   await expect(sidebar(page).locator('.scenario-list .item .unevidenced').first()).toHaveText(/\? \d+/)
-  // LY-34：画布左上「⚠ N 待办」切到侧栏待办页；按种类排，「步骤无证据」在待修
-  await page.locator('[data-todo-pill]').click()
-  await page.locator('[data-todo-sort="kind"]').click()
-  const fix = page.getByTestId('todo-page').locator('[data-todo-group="fix"]')
-  await expect(fix.locator('[data-todo-kind]', { hasText: '步骤无证据' })).toHaveCount(1)
-  await expect(fix.locator('[data-todo-item]').first()).toBeVisible()
+  // W4 A1：原侧栏待办页删除——回到系统（无场景、无选中），「步骤无证据」在系统核对卡的「待修」
+  await openDesk(page, '/p/h5p-arch-desk')
+  const fix = await projectFix(page)
+  await expect(fix.locator('[data-todo="unevidenced"]').first()).toBeVisible()
 })
