@@ -111,3 +111,5 @@ export * from './matrix'
 export * from './io'
 // ── 线 D（第二十七轮，ADR-0093）：热度排名 ──
 export { heatRank, type HeatRank } from './evolution/rank'
+// ── W4（接口约定 55）：GIX 的载荷、幂等键与客户端——契约，经入口取（访问面 U18） ──
+export * from '../integration/gix/client'

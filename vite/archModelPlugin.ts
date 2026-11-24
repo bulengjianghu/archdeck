@@ -18,11 +18,13 @@
  * 对话（DA-11，ADR-0063）：POST /agent/<项目>/turn 起一轮（子进程见 agentProcess.ts、一轮的接入见 agentTurn.ts）、POST /agent/<项目>/stop 停止、
  *   POST /agent/<项目>/outcome 补记提议卡结果（DL-51）；
  *   输出推送 `arch-agent:event`，载荷 { project, turn, type, … }。
+ * GIX（W4，接口约定 55）：/gix/status.json、/gix/<项目>/pending.json、POST /gix/<项目>/decision | lead | where，由 gixPlugin.ts 带上 GIX_URL 转给 GIX；
+ *   archive 写端点也是「合入事件触发归档」的同口径入口（与 arch sketch archive 同一份三关判定，WB-8）。
  * 项目内容只搬运原始文本，解析与校验都在页面侧的模型层完成，与命令行同一套报错。
  */
 import path from 'node:path'
 import type { Plugin } from 'vite'
-import { isModelFile, listProjects, readDesignRevision, readIntentVersion, readProject, type ModelPayload } from './readModelDir'
+import { isModelFile, listProjects, readDesignRevision, readIntentVersion, readProject, readSourceRepo, type ModelPayload } from './readModelDir'
 import { readExports, readSourceFile, readSourceTree } from './readSource'
 import { readCodeDeps } from './readDeps'
 import { CheckoutError, readSketchFile, readSourceTreeAt, readTaskSource } from './readTask'
@@ -57,6 +59,7 @@ import {
 import { headModel, listModelCommits, readCommitVersion, readFileAtHead, readModelAt } from './readGit'
 import { historyOptions, readCommitMessage, readSourceHistory } from './readHistory'
 import { loadModel } from '../src/model'
+import { gixMiddleware } from './gixPlugin'
 import { LEDGER_PAGE_LIMIT, governanceDir, readBaseline, readLedger } from './governanceStore'
 import type { CodeFactsSummary, FactsPayload, ModelIndex, ModuleRole, RawFile, RuleKind, SourcePayload } from '../src/model'
 import { agentConfigFromEnv, agentSettings, createAgentRunner } from './agentProcess'
@@ -122,6 +125,8 @@ export function archModelPlugin(options: { modelRoot: string; root: string }): P
         trees.set(key, { at: Date.now(), tree })
         return tree
       }
+      // W4（55）：去 GIX 的请求经开发服务器转发，GIX_URL 只在这里
+      server.middlewares.use(gixMiddleware({ repoOf: p => readSourceRepo(modelRoot, p) }))
       // DA-11：对话的子进程（命令、超时由环境变量配，缺省 claude 命令行）；输出经推送通道流到页面
       const agentConfig = agentConfigFromEnv(process.env, root)
       const runner = createAgentRunner(agentConfig, (project, e) => server.ws.send({ type: 'custom', event: AGENT_EVENT, data: { project, ...e } }))

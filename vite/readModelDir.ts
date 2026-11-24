@@ -163,6 +163,18 @@ export function listProjectIds(modelRoot: string): string[] {
     .sort()
 }
 
+/** W4（55 §0）：被描述项目的仓库名 system.source.repo（GIX 项目 key 的缺省）；读不到为 null */
+export function readSourceRepo(modelRoot: string, id: string): string | null {
+  if (!isProjectId(id)) return null
+  try {
+    const sys = parseYaml(fs.readFileSync(path.join(modelRoot, id, 'system.yaml'), 'utf8')) as { system?: { source?: { repo?: unknown } } } | null
+    const repo = sys?.system?.source?.repo
+    return typeof repo === 'string' && repo.trim() ? repo.trim() : null
+  } catch {
+    return null
+  }
+}
+
 export function readProject(modelRoot: string, id: string, projectRoot: string): ModelPayload | null {
   if (!isProjectId(id) || !listProjectIds(modelRoot).includes(id)) return null
   const dir = path.join(modelRoot, id)
