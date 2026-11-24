@@ -1272,13 +1272,13 @@
 
 ### 2.34 TV 任务视角（ADR-0094，契约 X2 §2.3、X4、X5；原型改动点 A3）
 
-> 路由 `/p/<项目>/t/<任务号>`；模型层 `taskOverlay` / `taskNodeMarks` / `taskViewLevel`（`src/model/governance/taskView.ts`），视图状态层 `desk.task`（`src/state/desk/browse/task.ts`）与深链解析（`src/state/transition/taskLink.ts`），接入层 `vite/readTask.ts`，呈现层 `infobar/TaskBar.vue`、`nodes/DiffMark.vue` 与 `styles.css` 的 `.task-*`
+> 路由 `/p/<项目>/t/<任务号>`；模型层 `taskOverlay` / `taskNodeMarks` / `taskViewLevel`（`src/model/rework/taskView.ts`），视图状态层 `desk.task`（`src/state/desk/browse/task.ts`）与深链解析（`src/state/transition/taskLink.ts`），接入层 `vite/readTask.ts`，呈现层 `infobar/TaskBar.vue`、`nodes/DiffMark.vue` 与 `styles.css` 的 `.task-*`
 
 | 编号 | 规则 | 来源 | 所在 | 状态 |
 |---|---|---|---|---|
 | TV-1 | 深链（X5）：任务号来自路径；`head`、`base` 必填，须是提交引用（不以 `-` 开头、不含 `..`），缺一或不合法时不是任务视角、照常打开当前版本；`m` 逗号分隔；`back` 只收 http(s)；`sel`、`v` 归视图状态。任务视角自己的参数（`head`、`base`、`m`、`sketch`、`sketchFile`、`sketchYaml`、`from`、`back`）进项目视图时读出、存进独立状态，路由同步写地址时原样带上（视图状态的 `encodeView` 整体替换不冲掉）；路由同步只响应同一任务路由上的变化 | 定（X5）；参数校验与 `back` 限 http(s)：议 | 视图状态层（taskLink、sync/router） | 已实现 |
 | TV-2 | 打开即定位：地址没写 `level` 时，层次定位到 `m` 里模块的最近公共祖先；它本身就是涉及的模块（或只有一个模块）时取它的父模块，让它作为节点出现；不存在的模块丢弃，一个不剩时不改层次 | 定（X5 `m`）；取父模块：议 | 模型层（taskViewLevel）· DeskState.init | 已实现 |
-| TV-3 | 约定（落点）：约定草图相对描述要加 / 改的模块（compareSketch 当前口径的改动）、写了 `designNote` 的模块、要加 / 改的关系与写了 `designNote` 的关系的两端；草图核对报「描述里还没有」的关系（`missing-relation`）与模块（`missing-module`）的落点模块也是约定（同时是偏离）；只标描述里有的模块 | 议 | 模型层（agreedModules、taskOverlay） | 已实现 |
+| TV-3 | 约定（落点）：约定草图相对描述要加 / 改的模块（compareSketch 当前口径的改动）、写了 `designNote` 的模块、要加 / 改的关系与写了 `designNote` 的关系的两端；草图核对报「描述里还没有」的关系（`missing-relation`）与模块（`missing-module`）的落点模块也是约定（同时是偏离）；只标描述里有的模块 | 议 | 模型层 · 交付（agreedModules、taskOverlay） | 已实现 |
 | TV-4 | 实际：base..head 改到的文件（git diff，改名记新路径，路径相对源码根）按归属记到模块——新增、修改按 head 的归属，删除按 base 的归属；没有归属（也不在忽略里）的列 `unowned` | 定（I1：归属用 head 的描述）；删除按 base 归属：议 | 模型层（taskOverlay）· 接入层（readTask） | 已实现 |
 | TV-5 | 偏离：约定草图对 head 的加载结果做草图核对（X4，端口实现者取 head 的代码事实），`error` 与 `warning` 级的偏差算偏离（`info` 即已认可或只提示的不算），按稳定键落在偏差的目标模块，没有目标模块时落在关系两端；只提示，不拦 | 定（X4 §4.2、§4.3） | 模型层（taskOverlay） | 已实现 |
 | TV-6 | 违规：同一份描述下 base 与 head 两份治理报告交给 `compareGate`（GT-1、GT-2、GT-4），新增违规的两端、新出现的环的成员、新增未描述依赖的两端标违规；人拥有文件的 GT-5 不进任务视角 | 定（X3）；GT-5 不进：议 | 模型层（taskOverlay）· desk.task | 已实现 |
