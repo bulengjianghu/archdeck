@@ -9,7 +9,7 @@
  *   /source/<项目>/file.json?path=（单个文件）、/source/<项目>/exports.json?path=（导出）、/source/<项目>/facts.json（代码事实、基线与拦截记录，K8）、
  *   /source/<项目>/history.json（git 历史，J1）、/source/<项目>/commit.json?hash=（一个提交的说明）；以上都可带 at=<提交>，读那个提交上的检出（任务视角 TV-1，I1）。
  * - 任务视角（TV-1、TV-4、TV-9，契约 X5）：GET /source/<项目>/task.json?base=&head=（base 的清单与代码事实、改到的文件），
- *   GET /task/<项目>/sketch.json?path=（工作区根目录下的草图文件）| ?ref=（GIX 草图引用，X7 未接通，回 501）。
+ *   GET /task/<项目>/sketch.json?path=（工作区根目录下的草图文件）| ?ref=（GIX 草图引用，经 GIX 的 /api/arch/sketch 取，X7 §7.5；没设 GIX_URL 回 501）。
  * 写入（B1–B6，ADR-0019、ADR-0023；Z1、Z6）：POST /write/<项目>/feedback | allow | ignore | reviewed | accept | archive | role，只追加人拥有的文件（评审意见、例外、忽略项、
  *   确认记录——一条或多条 { module, at, hash, summary, source, note? }，同一模块更新那一条——、认可偏差）；archive 为归档 / 晋升（X3）；
  *   草图整份写回 POST /write/<项目>/sketch（持久草图）、/write/<项目>/designs/<设计>/sketch（设计的一张草图），
@@ -22,6 +22,7 @@
  */
 import path from 'node:path'
 import type { Plugin } from 'vite'
+import { GIX_UNCONNECTED_TEXT, GixError, gixClientFromEnv } from '../src/integration/gix/client'
 import { isModelFile, listProjects, readDesignRevision, readIntentVersion, readProject, type ModelPayload } from './readModelDir'
 import { readExports, readSourceFile, readSourceTree } from './readSource'
 import { readCodeDeps } from './readDeps'
@@ -252,12 +253,22 @@ export function archModelPlugin(options: { modelRoot: string; root: string }): P
             res,
             listProjects(modelRoot, root, p => readHealth(modelRoot, p.project, p.files, root)),
           )
-        // TV-9：任务视角的约定草图——深链带的文件路径（工作区根目录下）或 GIX 草图引用（X7，GIX 侧未接通，先回 501）
+        // TV-9：任务视角的约定草图——深链带的文件路径（工作区根目录下）或 GIX 草图引用（X7 §7.5，经 GIX 取）
         const ts = /^\/task\/([^/]+)\/sketch\.json$/.exec(url)
         if (ts) {
           const q = new URLSearchParams(search)
           const ref = q.get('ref')
-          if (ref) return json(res, { error: `GIX 草图接口（契约 X7 arch.sketch-query）还没接通，取不到「${ref}」` }, 501)
+          // X7 §7.5（W4）：经 GIX 的 /api/arch/sketch 取；没设 GIX_URL 回 501、取不到 404、不可达 502——页面都退回深链里的 sketchYaml（F-1）
+          if (ref) {
+            const gix = gixClientFromEnv(process.env)
+            if (!gix) return json(res, { error: `${GIX_UNCONNECTED_TEXT}（没设 GIX_URL），取不到约定草图「${ref}」` }, 501)
+            gix.sketch(ref).then(
+              d => json(res, { ref, yaml: d.yaml }),
+              (e: unknown) =>
+                json(res, { error: `GIX 取不到约定草图「${ref}」：${e instanceof Error ? e.message : String(e)}` }, e instanceof GixError && e.code === 'not-found' ? 404 : 502),
+            )
+            return
+          }
           try {
             return json(res, readSketchFile(root, q.get('path') ?? ''))
           } catch (e) {
