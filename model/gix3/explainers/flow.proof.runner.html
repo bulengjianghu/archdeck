@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN">
   <head>
-    <meta name="arch-basis" content="v1 8f62d917c12cc227 flow.proof.runner#abstraction=7d63681d flow.proof.runner#children=4132543c flow.proof.runner#excludes=135c40ce flow.proof.runner#invariants=86c528db flow.proof.runner#responsibility=1f096f16 flow.proof.runner#summary=4a5f3d98 flow.proof.runner.grant#summary=e8d4b2e2 flow.proof.runner.judge#summary=3156b88f flow.proof.runner.service#summary=eb081a48 flow.proof.runner.tools#summary=c602a646 rel:rel.proof.runner-grant=be28e9da rel:rel.proof.runner-judge=cb0fe250 rel:rel.proof.runner-tools=1c230344">
+    <meta name="arch-basis" content="v1 206881dc99e8e9fe flow.proof.runner#abstraction=7d63681d flow.proof.runner#children=4132543c flow.proof.runner#excludes=135c40ce flow.proof.runner#invariants=86c528db flow.proof.runner#responsibility=bbc754d9 flow.proof.runner#summary=4a5f3d98 flow.proof.runner.grant#summary=e8d4b2e2 flow.proof.runner.judge#summary=3156b88f flow.proof.runner.service#summary=eb081a48 flow.proof.runner.tools#summary=c602a646 rel:rel.proof.runner-grant=be28e9da rel:rel.proof.runner-judge=cb0fe250 rel:rel.proof.runner-tools=1c230344">
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>本机执行机 · 智能体只按按钮，GIX 自己跑</title>
@@ -121,6 +121,37 @@
         <text x="402" y="74" text-anchor="middle" class="m">撤销按库里顺序生效</text>
       </svg>
       <figcaption>执行机替人按下的是真按钮，碰到共享环境的后果要人担。常驻授权让反复跑的安全项不必每次问，但只要多出一条没见过的副作用，就退回到当面同意。</figcaption>
+    </figure>
+
+    <h2>比较的两头由 GIX 定好再交给命令</h2>
+    <figure>
+      <svg viewBox="0 0 480 150" role="img" aria-label="合入请求的目标分支与约定里的草图由 GIX 取出，作为两个环境变量注入临时副本里的命令；跑完记录里多了目标分支当时的提交与草图核对原文，交给取证解析">
+        <defs>
+          <marker id="c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--text-2)"/></marker>
+        </defs>
+        <rect x="8" y="14" width="136" height="30" rx="6" fill="none" stroke="var(--base)" stroke-dasharray="4 3"/>
+        <text x="76" y="34" text-anchor="middle" class="m">合入请求的目标分支</text>
+        <rect x="8" y="60" width="136" height="30" rx="6" fill="none" stroke="var(--base)" stroke-dasharray="4 3"/>
+        <text x="76" y="80" text-anchor="middle" class="m">约定里的草图</text>
+        <g data-arch="flow.proof.runner.service"><rect x="166" y="14" width="146" height="76" rx="7" fill="var(--biz-soft)" stroke="var(--biz)"/>
+          <text x="239" y="34" text-anchor="middle" class="t">开跑前注入</text>
+          <text x="239" y="56" text-anchor="middle">$GIX_TARGET_REF</text>
+          <text x="239" y="76" text-anchor="middle">$GIX_SKETCH</text></g>
+        <line x1="144" y1="29" x2="164" y2="44" stroke="var(--text-2)" marker-end="url(#c)"/>
+        <line x1="144" y1="75" x2="164" y2="66" stroke="var(--text-2)" marker-end="url(#c)"/>
+        <text x="154" y="104" class="m" font-size="10.5">草图只给架构检查</text>
+        <rect x="334" y="14" width="138" height="76" rx="7" fill="var(--srv-soft)" stroke="var(--srv)" stroke-dasharray="4 3"/>
+        <text x="403" y="40" text-anchor="middle">临时副本里跑</text>
+        <text x="403" y="60" text-anchor="middle" class="m">架构台在这里核对</text>
+        <line x1="312" y1="52" x2="332" y2="52" stroke="var(--text-2)" marker-end="url(#c)"/>
+        <line x1="403" y1="90" x2="403" y2="112" stroke="var(--text-2)" marker-end="url(#c)"/>
+        <rect x="270" y="114" width="202" height="30" rx="6" fill="var(--soft)" stroke="var(--line)"/>
+        <text x="371" y="134" text-anchor="middle" class="m">记下目标分支当时的提交 · 核对原文</text>
+        <line x1="270" y1="129" x2="226" y2="129" stroke="var(--text-2)" marker-end="url(#c)"/>
+        <rect x="120" y="114" width="104" height="30" rx="6" fill="none" stroke="var(--base)" stroke-dasharray="4 3"/>
+        <text x="172" y="134" text-anchor="middle" class="m">取证解析成证据</text>
+      </svg>
+      <figcaption>架构检查要回答「比目标分支多改了什么、和约定的结构差多少」；比较的两头要是由智能体自己给，就能挑一个对自己有利的基准。所以两头都由 GIX 从自己的记录里取，跑完连同当时目标分支的提交一起记下，事后能原样对上。结果仍只看退出码，核对原文交给取证。</figcaption>
     </figure>
   </body>
 </html>

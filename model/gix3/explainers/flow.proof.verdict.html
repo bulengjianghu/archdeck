@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN">
   <head>
-    <meta name="arch-basis" content="v1 0179f518caa4dfcc flow.proof.verdict#abstraction=315ba377 flow.proof.verdict#children=443c83a7 flow.proof.verdict#excludes=842bf5d5 flow.proof.verdict#invariants=69944111 flow.proof.verdict#responsibility=7d006ca2 flow.proof.verdict#summary=87a1a422 flow.proof.verdict.judge#summary=865d234f flow.proof.verdict.subject#summary=73a13340 flow.proof.verdict.tool#summary=4db347b1">
+    <meta name="arch-basis" content="v1 11cbc3ad8a15659b flow.proof.verdict#abstraction=315ba377 flow.proof.verdict#children=443c83a7 flow.proof.verdict#excludes=842bf5d5 flow.proof.verdict#invariants=69944111 flow.proof.verdict#responsibility=2782b146 flow.proof.verdict#summary=87a1a422 flow.proof.verdict.judge#summary=865d234f flow.proof.verdict.subject#summary=73a13340 flow.proof.verdict.tool#summary=4db347b1">
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>判定 · 六态从证据里推出来</title>
@@ -99,7 +99,7 @@
       <figcaption>只有「通过 / 不通过」会让人误把环境问题算到代码头上。把「说明不了」拆细，每一态都对应一个明确的下一步，缺项也就知道该交给谁。</figcaption>
     </figure>
 
-    <h2>为什么绑头提交、绑包，执行机排最后</h2>
+    <h2>为什么绑提交、绑包，执行机排最后</h2>
     <figure>
       <svg viewBox="0 0 480 140" role="img" aria-label="单测证据绑在提交 A 上，推送 B 后 A 上的证据对 B 不算；真机证据绑在包指纹上，包还要声明从哪个提交构建；执行机证据只在其他来源没结论时才用">
         <defs>
@@ -110,6 +110,7 @@
         <line x1="37" y1="26" x2="101" y2="26" stroke="var(--text-2)" marker-end="url(#b)"/>
         <text x="146" y="22">单测在 A 上绿过</text>
         <text x="146" y="38" class="m">对 B 不算：源码不同就是另一版</text>
+        <text x="146" y="54" class="m">架构检查、人工看同理：看的都是源码，绑提交</text>
         <rect x="20" y="62" width="70" height="24" rx="5" fill="var(--soft)" stroke="var(--line)"/><text x="55" y="78" text-anchor="middle">包 #9f3</text>
         <line x1="90" y1="74" x2="104" y2="74" stroke="var(--text-2)" marker-end="url(#b)"/>
         <text x="110" y="78">构建自 B？</text>
@@ -118,7 +119,7 @@
         <text x="30" y="113">执行机证据：同样绑头提交，但只在 CI 等强来源最新一条没结论时才采用</text>
         <text x="30" y="127" class="m">本机环境与 CI 不同；能用它补位，不能用它压过 CI 的红</text>
       </svg>
-      <figcaption>真机、冒烟这类测的是安装包而不是源码，所以按包指纹找证据，再用构建提交把包和这一版接上。证据绑死对象，「上次绿过」就不会被带到新提交上。</figcaption>
+      <figcaption>单测、架构检查看的是源码，绑提交；真机、冒烟这类测的是安装包而不是源码，所以按包指纹找证据，再用构建提交把包和这一版接上。证据绑死对象，「上次绿过」就不会被带到新提交上。</figcaption>
     </figure>
   </body>
 </html>
