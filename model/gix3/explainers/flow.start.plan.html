@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN">
   <head>
-    <meta name="arch-basis" content="v1 0ba1e75d6f8f9b05 flow.start.plan#abstraction=8bdc3d82 flow.start.plan#children=982d6bfa flow.start.plan#excludes=781b489e flow.start.plan#invariants=cc605c13 flow.start.plan#responsibility=4a38968f flow.start.plan#summary=ab5f856a flow.start.plan.arch-link#summary=26501367 flow.start.plan.back#summary=bae20aee flow.start.plan.brief#summary=f27c52e6 flow.start.plan.checks#summary=f5811c2c flow.start.plan.contract#summary=1e510a34 flow.start.plan.explain#summary=13d3ba02 flow.start.plan.start#summary=3389f95e flow.start.plan.submit#summary=c0a5a84d rel:rel.start.back-contract=1ae43635 rel:rel.start.submit-brief=d3b8e9b3 rel:rel.start.submit-card=411d2dd2 rel:rel.start.submit-checks=377f90fd rel:rel.start.submit-explain=6a27cea6 rel:rel.start.submit-intent=ebf00a60 rel:rel.start.submit-probe=51b8fcb4 rel:rel.start.submit-start=0ba25c20">
+    <meta name="arch-basis" content="v1 cdfbbe83544ba2e7 flow.start.plan#abstraction=8bdc3d82 flow.start.plan#children=6b1e3b72 flow.start.plan#excludes=781b489e flow.start.plan#invariants=cc605c13 flow.start.plan#responsibility=4a38968f flow.start.plan#summary=ab5f856a flow.start.plan.arch-link#summary=26501367 flow.start.plan.back#summary=bae20aee flow.start.plan.brief#summary=f27c52e6 flow.start.plan.checks#summary=f5811c2c flow.start.plan.contract#summary=1e510a34 flow.start.plan.explain#summary=13d3ba02 flow.start.plan.start#summary=3389f95e flow.start.plan.structure#summary=f41840de flow.start.plan.submit#summary=c0a5a84d rel:rel.start.back-contract=1ae43635 rel:rel.start.back-structure=39c1b30e rel:rel.start.contract-structure=953fa54d rel:rel.start.submit-brief=d3b8e9b3 rel:rel.start.submit-card=411d2dd2 rel:rel.start.submit-checks=377f90fd rel:rel.start.submit-explain=6a27cea6 rel:rel.start.submit-intent=ebf00a60 rel:rel.start.submit-probe=51b8fcb4 rel:rel.start.submit-start=0ba25c20">
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>方案档案与开工约定 · 一个入口、一本账、两张快照</title>
@@ -54,7 +54,7 @@
   <body>
     <h1>方案档案与开工约定：一个入口、一本账、两张快照</h1>
     <p class="lede">
-      每一版都从<span data-arch="flow.start.plan.submit">方案提交</span>进来，分给<span data-arch="flow.start.plan.start">开始档案</span>、<span data-arch="flow.start.plan.brief">方案与偏离</span>、<span data-arch="flow.start.plan.explain">图解存档</span>与<span data-arch="flow.start.plan.checks">检查项落库</span>；约定的变化归<span data-arch="flow.start.plan.contract">开工约定</span>与<span data-arch="flow.start.plan.back">回开始门</span>，去架构台的地址由<span data-arch="flow.start.plan.arch-link">架构台深链</span>拼。灰色虚线框都在本模块之外。
+      每一版都从<span data-arch="flow.start.plan.submit">方案提交</span>进来，分给<span data-arch="flow.start.plan.start">开始档案</span>、<span data-arch="flow.start.plan.brief">方案与偏离</span>、<span data-arch="flow.start.plan.explain">图解存档</span>与<span data-arch="flow.start.plan.checks">检查项落库</span>；约定的变化归<span data-arch="flow.start.plan.contract">开工约定</span>与<span data-arch="flow.start.plan.back">回开始门</span>，结构上的约定由<span data-arch="flow.start.plan.structure">结构约定</span>换成可逐条确认的条文，去架构台的地址由<span data-arch="flow.start.plan.arch-link">架构台深链</span>拼。灰色虚线框都在本模块之外。
     </p>
 
     <h2>开始档案：智能体先写下自己的理解</h2>
@@ -159,7 +159,7 @@
       <figcaption>偏离由智能体自己申报，写全「约定是什么、实际怎样、为什么」，人才能当场判断能不能接受。写得不全只提示不拒收：拦住提交只会逼人绕开，提示留在放行门上更管用。</figcaption>
     </figure>
 
-    <h2>结构约定：草图跟着档案走，链接拼不全就不给</h2>
+    <h2>结构约定：草图跟着档案走，人改的是条文不是草图</h2>
     <figure>
       <svg viewBox="0 0 480 150" role="img" aria-label="开始档案每一版都可带一份草图原文；执行机做架构检查时取最新一版的草图，审阅页取草图的版本号交给架构台深链；深链缺根地址、项目对应或头提交时不出">
         <defs>
@@ -191,7 +191,7 @@
         <line x1="320" y1="90" x2="350" y2="90" stroke="var(--text-2)" marker-end="url(#c)" />
         <text x="240" y="138" text-anchor="middle" class="muted">没配架构台 / 项目没对上 / 还没有头提交 → 不给链接，页面上就不出入口</text>
       </svg>
-      <figcaption>草图和任务模型存在同一版档案里，改结构约定就是追加一版，哪一版被确认过一查就清楚。链接由服务端按配置拼，智能体不手写；缺一样就不给，免得人点进一个打不开或指错版本的页面。</figcaption>
+      <figcaption>草图和任务模型存在同一版档案里，落点与连线派生成结构条文，和任务条文一样逐条 ✓ ✕、改写，哪一版被确认过一查就清楚。人改写的只回写到结构里，GIX 不动草图原文，只标出草图没跟上，由智能体照改写更新草图再走回开始门。链接由服务端按配置拼，缺一样就不给，免得人点进一个打不开或指错版本的页面。</figcaption>
     </figure>
   </body>
 </html>

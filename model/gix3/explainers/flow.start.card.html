@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN">
   <head>
-    <meta name="arch-basis" content="v1 950e5d9c1f99f5e6 flow.start.card#abstraction=d000d8f5 flow.start.card#children=3c89d959 flow.start.card#excludes=5bb91c6f flow.start.card#invariants=95f218fd flow.start.card#responsibility=c688b329 flow.start.card#summary=eb4c4b8f flow.start.card.ask#summary=f1fae8e8 flow.start.card.create#summary=36727552 flow.start.card.decide#summary=a4eeddc6 flow.start.card.tools#summary=793a8bf4 rel:rel.start.cardtools-ask=2f783acb rel:rel.start.cardtools-decide=190e32d7">
+    <meta name="arch-basis" content="v1 395c15bab4dd2312 flow.start.card#abstraction=d000d8f5 flow.start.card#children=3c89d959 flow.start.card#excludes=5bb91c6f flow.start.card#invariants=95f218fd flow.start.card#responsibility=c688b329 flow.start.card#summary=eb4c4b8f flow.start.card.ask#summary=f1fae8e8 flow.start.card.create#summary=36727552 flow.start.card.decide#summary=a4eeddc6 flow.start.card.tools#summary=793a8bf4 rel:rel.start.cardtools-after=5743ae00 rel:rel.start.cardtools-ask=2f783acb rel:rel.start.cardtools-decide=190e32d7">
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>卡 · 只管题与答，落实交回主人</title>
@@ -147,7 +147,7 @@
 
     <h2>为什么要登记回调</h2>
     <figure>
-      <svg viewBox="0 0 480 120" role="img" aria-label="发版与溯源在加载时把落实函数登记到卡上；拍板时卡按对象调用它们，代码依赖因此指向卡而不是反过来">
+      <svg viewBox="0 0 480 120" role="img" aria-label="发版、溯源与架构台对接在加载时把落实函数登记到卡上；拍板时卡按对象调用它们，代码依赖因此指向卡而不是反过来">
         <defs>
           <marker id="c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
             <path d="M0,0 L10,5 L0,10 z" fill="var(--text-2)" />
@@ -156,18 +156,21 @@
         <rect x="170" y="36" width="140" height="48" rx="8" fill="var(--flow-soft)" stroke="var(--flow)" stroke-width="1.5" />
         <text x="240" y="56" text-anchor="middle" class="t">拍板</text>
         <text x="240" y="73" text-anchor="middle" class="muted">按对象查登记表</text>
-        <rect x="370" y="14" width="100" height="34" rx="6" fill="none" stroke="var(--gray)" stroke-dasharray="4 3" />
-        <text x="420" y="36" text-anchor="middle" class="muted">发版</text>
-        <rect x="370" y="72" width="100" height="34" rx="6" fill="none" stroke="var(--gray)" stroke-dasharray="4 3" />
-        <text x="420" y="94" text-anchor="middle" class="muted">溯源</text>
-        <line x1="368" y1="30" x2="312" y2="48" stroke="var(--text-2)" marker-end="url(#c)" />
-        <line x1="368" y1="90" x2="312" y2="72" stroke="var(--text-2)" marker-end="url(#c)" />
-        <text x="340" y="24" text-anchor="middle" class="muted">加载时登记</text>
+        <rect x="370" y="4" width="100" height="30" rx="6" fill="none" stroke="var(--gray)" stroke-dasharray="4 3" />
+        <text x="420" y="24" text-anchor="middle" class="muted">发版</text>
+        <rect x="370" y="45" width="100" height="30" rx="6" fill="none" stroke="var(--gray)" stroke-dasharray="4 3" />
+        <text x="420" y="65" text-anchor="middle" class="muted">溯源</text>
+        <rect x="370" y="86" width="100" height="30" rx="6" fill="none" stroke="var(--gray)" stroke-dasharray="4 3" />
+        <text x="420" y="106" text-anchor="middle" class="muted">架构台对接</text>
+        <line x1="368" y1="19" x2="312" y2="46" stroke="var(--text-2)" marker-end="url(#c)" />
+        <line x1="368" y1="60" x2="312" y2="60" stroke="var(--text-2)" marker-end="url(#c)" />
+        <line x1="368" y1="101" x2="312" y2="74" stroke="var(--text-2)" marker-end="url(#c)" />
+        <text x="340" y="12" text-anchor="middle" class="muted">加载时登记</text>
         <text x="20" y="56" class="muted">若卡直接调它们：</text>
-        <text x="20" y="72" class="muted">卡要认识发版与溯源，</text>
+        <text x="20" y="72" class="muted">卡要认识这些主人，</text>
         <text x="20" y="88" class="muted">而它们本来就要出卡 → 成环</text>
       </svg>
-      <figcaption>立项、约定、规则这几种主人离卡近，卡直接分派；发版与溯源在合入之后，让它们自己来登记，卡就不必认识它们。新加一种审批卡，只在主人那边登记一次。</figcaption>
+      <figcaption>立项、约定、规则这几种主人离卡近，卡直接分派；发版、溯源与架构台的说明书卡离得远，让它们自己来登记，卡就不必认识它们。要跑外部命令的（说明书卡让执行机去架构台仓库落盘）另登记一个「事务提交之后」的动作：只发起不等，失败不影响拍板，写事务不会被慢命令占住。</figcaption>
     </figure>
   </body>
 </html>
