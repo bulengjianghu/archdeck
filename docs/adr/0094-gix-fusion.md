@@ -1,6 +1,6 @@
 # ADR-0094：与 GIX 融合——架构台退为架构能力，人只在 GIX 拍板
 
-- 状态：已采纳·部分实现（融合 W0；负责人 2026-11-23 裁 D1–D8「按建议」，2026-11-24 答 Q1–Q5）。W1 T1.1 已实现：I1 按提交取事实、`arch gate`（C3，02 GT-1–GT-7）；其余接口待 W2–W4
+- 状态：已采纳·部分实现（融合 W0；负责人 2026-11-23 裁 D1–D8「按建议」，2026-11-24 答 Q1–Q5）。W1 T1.1 已实现：I1 按提交取事实、`arch gate`（C3，02 GT-1–GT-7）；W2 T2.3 已实现：任务视角（X5 深链的接收端，02 TV-1–TV-10）；其余接口待 W2–W4
 - 日期：2026-11-24
 - 决策人：项目负责人
 - 裁决：契约待定 P1–P3、P5–P10 由主会话 2026-11-24 裁定并写入本文与契约；P4 待负责人定
@@ -95,4 +95,5 @@ GIX → 架构台（执行机在有源码的机器上调，只读或只算不存
 |---|---|---|
 | I1 按提交取事实 | 已实现（W1 T1.1）：`scripts/checkout.ts`（`cachedCheckout`、`resolveCommit`，冻结夹具共用）；两次加载各建一个查询核心，源码根经 `ARCH_SOURCE_ROOT_<项目>` 指到检出 | `scripts/checkout.ts`、`scripts/agent/gate.ts` |
 | C3 `arch gate`（X3） | 已实现（W1 T1.1）：02 GT-1–GT-7；模型层 `compareGate`，接入层 `runGate` / `gatePreflight` / `gateTap` | `src/model/governance/branchGate.ts`、`scripts/agent/gate.ts`、`scripts/arch.ts` |
+| 任务视角（X5 深链的接收端，原型 A3） | 已实现（W2 T2.3）：02 TV-1–TV-10。路由 `/p/<项目>/t/<任务号>`；当前描述叠在 head 提交的代码事实上（源码端点带 `at=<提交>` 走 I1 的检出，所以本视图有事实）；base 的事实与 base..head 改到的文件由 `/source/<项目>/task.json` 给，base 的治理报告在页面按同一份描述现算、与 head 一起交给 `compareGate`；约定草图先支持深链带文件路径（工作区根目录下）或内联原文，X7 的 `sketch=` 引用留桩（端点回 501） | `src/model/governance/taskView.ts`、`src/state/desk/browse/task.ts`、`src/state/transition/taskLink.ts`、`vite/readTask.ts`、`src/components/infobar/TaskBar.vue` |
 | C1、C2、C4–C7，R1–R4 | 待实现（W2–W4） | — |

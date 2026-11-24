@@ -31,7 +31,7 @@ modules:
     invariants:
       - 命令行与 MCP 两层外壳都只经 createService 这一份查询核心
       - 复用缓存前比对输入指纹：描述文本、源码文件的修改时间与大小、基线与登记文件
-    codeRefs: [scripts/agent/**, scripts/arch.ts, scripts/arch-mcp.ts, scripts/checkout.ts, .mcp.json]
+    codeRefs: [scripts/agent/**, scripts/arch.ts, scripts/arch-mcp.ts, .mcp.json]
   - id: model.governance
     name: 架构治理
     summary: 比对代码事实与描述，判定违规、环与门禁问题
@@ -46,7 +46,7 @@ modules:
     name: 返工清单
     summary: 把各类问题按根因汇总成带建议动作的返工清单
     abstraction: 只汇总其他模型子模块已有的结果并按根因聚合，不新增事实、不重做判定。
-    codeRefs: [src/model/rework/index.ts, src/model/rework/list.ts, src/model/rework/markdown.ts, src/model/rework/health.ts, src/model/rework/coverage.ts, src/model/rework/scope.ts]
+    codeRefs: [src/model/rework/index.ts, src/model/rework/list.ts, src/model/rework/markdown.ts, src/model/rework/health.ts, src/model/rework/coverage.ts, src/model/rework/scope.ts, src/model/rework/taskView.ts]
   - id: model.evolution
     name: 演化事实
     summary: 把 git 历史提升为模块的修改热度与时间耦合
@@ -93,7 +93,7 @@ modules:
     summary: 从代码事实派生治理报告与本层投影供界面读
     parent: state.desk.browse
     responsibility: 由源码同步取得的代码事实派生（computed，调用模型层架构治理）：事实状态（设计版本或历史提交、取数中、失败，K8、G1；读完为 settled，画布首次适应等它）、治理报告、本层向上的交互边 upward（K22，画布在主张与对照态写「向上」，ADR-0041）、门禁错误（U9）、拦截记录摘要（Q4）、模块治理信息与关系证实（K5b）；端口面板与端口孤立（K11、U14）、子类与组装事实（K12、K13，「组装」开关时的本层投影 O12）。第二十六轮（ADR-0081–0087）：交给布局的行 layoutTiers（L28 依赖深度，草图换成打开时当前版本的 sketchTiers）；本层的对照结果 contrast（levelContrast，线、页头、矩阵、核对四处同源）与逐处位置（placeCursor）；事实态与对照态的依赖线与显示偏好（structureDisplay：只引类型、只看交互使用、只看未解释）；承载 carriers / carrierOf / stepCarrierOf（K5d，段内元素按端口次序取名）与承载链命中的反查（K20）；输入输出投影 io（portOrder，K25）与矩阵投影；线的预算提示（常显关系束 X / 15，含参与者，L63）；全系统指标与模块明细（K16）、影响面与按视图状态的影响面查询（K15、K15b，三态都可设）、逆稳定（U17）、交互图互查（K17）；表面 surfaceOf（K18、K19）；留痕计数 hiddenByCurrentOnly（L7）。只读视图状态与模型，三态由 lensOf 取。
-    codeRefs: [src/state/desk/browse/facts.ts, src/state/desk/browse/evidence.ts, src/state/desk/browse/layoutLinks.ts]
+    codeRefs: [src/state/desk/browse/facts.ts, src/state/desk/browse/evidence.ts, src/state/desk/browse/layoutLinks.ts, src/state/desk/browse/task.ts]
   - id: state.desk.browse.evolution
     name: 演化事实派生（desk.evolution）
     summary: 从 git 历史派生热度与耦合供界面读取

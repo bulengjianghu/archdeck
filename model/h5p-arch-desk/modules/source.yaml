@@ -19,7 +19,8 @@ modules:
     name: 源码读取
     summary: 读出被描述项目的源码清单、文件内容与导出
     abstraction: 只读文件清单与内容、解析导出，不判断归属；读不到即配置错误，带原因与尝试的路径返回。
-    codeRefs: [vite/readSource.ts]
+    principle: 按提交取源码（I1，ADR-0094）也在这里：scripts/checkout.ts 在系统临时目录检出一份借对象库的克隆、按提交缓存，只读活仓库（arch gate、冻结夹具与任务视角共用）；任务视角的读取（vite/readTask.ts，TV-1、TV-4、TV-9）把检出目录经 ARCH_SOURCE_ROOT_<项目> 交给同一条清单读取，另给 base..head 改到的文件、base 的代码事实与工作区根目录下的草图文件。
+    codeRefs: [vite/readSource.ts, vite/readTask.ts, scripts/checkout.ts]
   - id: model.source
     name: 源码归属
     summary: 把源码文件对上模块，给出归属、入口与未归属清单
