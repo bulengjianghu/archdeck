@@ -60,7 +60,8 @@ import {
 import { headModel, listModelCommits, readCommitVersion, readFileAtHead, readModelAt } from './readGit'
 import { historyOptions, readCommitMessage, readSourceHistory } from './readHistory'
 import { loadModel } from '../src/model'
-import { LEDGER_PAGE_LIMIT, governanceDir, readBaseline, readLedger } from './governanceStore'
+import { LEDGER_PAGE_LIMIT, governanceDir, ownedHashes, readBaseline, readLedger, readOwned } from './governanceStore'
+import { compareOwned } from '../src/model'
 import type { CodeFactsSummary, FactsPayload, ModelIndex, ModuleRole, RawFile, RuleKind, SourcePayload } from '../src/model'
 import { agentConfigFromEnv, agentSettings, createAgentRunner } from './agentProcess'
 import { AGENT_EVENT, recordOutcome, startTurn } from './agentTurn'
@@ -364,7 +365,10 @@ export function archModelPlugin(options: { modelRoot: string; root: string }): P
         if (!m) return next()
         const project = decodeURIComponent(m[1])
         const payload = readProject(modelRoot, project, root)
-        return payload ? json(res, withCommits(project, payload)) : json(res, { error: `项目不存在：${m[1]}` }, 404)
+        if (!payload) return json(res, { error: `项目不存在：${m[1]}` }, 404)
+        // X6（联调 64 A-2）：当前版本附上人拥有文件的指纹比对，页面与 lint:model 同口径
+        const ownedIssues = compareOwned(readOwned(governanceDir(modelRoot, project)), ownedHashes(path.join(modelRoot, project)))
+        return json(res, withCommits(project, ownedIssues.length ? { ...payload, ownedIssues } : payload))
       })
     },
   }

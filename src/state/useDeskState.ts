@@ -391,7 +391,8 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
       const prevIndex = index.value
       const previousPath = prevIndex && levelId.value ? (prevIndex.pathOf.get(levelId.value) ?? []) : []
       modelDir.value = loaded.payload.dir
-      issues.value = loaded.model.issues
+      // X6（联调 64 A-2）：开发服务器给的人拥有文件指纹比对并进描述问题，核对卡出「人拥有的文件改了」（→ R1 after: own）
+      issues.value = [...loaded.model.issues, ...(loaded.payload.ownedIssues ?? [])]
       designs.value = loaded.payload.designs ?? []
       commits.value = loaded.payload.commits ?? []
       sketchPrompt.value = loaded.payload.sketchPrompt ?? ''

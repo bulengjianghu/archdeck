@@ -42,6 +42,7 @@ import type {
   DesignApproval,
   DesignEstimate,
   DesignStatus,
+  Issue,
   ModelCommit,
   ModelIndex,
   ProjectHealth,
@@ -85,6 +86,8 @@ export interface ModelPayload {
   sketches?: { design: string; file: RawFile }[]
   /** DV-10：草图版本的「交给 AI」指令 */
   sketchPrompt?: string
+  /** X6：当前版本上人拥有文件的指纹比对（owned.changed / owned.unregistered / owned.none），与 lint:model 同口径；核对卡据此出「人拥有的文件改了」并经 R1 交 GIX（联调 64 A-2） */
+  ownedIssues?: Issue[]
   /**
    * X7i：草图版本（设计的草图、持久草图）里可编辑的那张草图（相对项目描述目录）、它在载荷里的路径与读取时的指纹，编辑保存时带回比对；
    * 设计有多张草图时为主草图（根挂载的那张，没有时为第一张）

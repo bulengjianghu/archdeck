@@ -3,7 +3,7 @@
  * 只负责外界，加载结果由协调者 dispatch。
  */
 import type { Baseline, Baselines } from '../desk/ports'
-import { loadModel, type DesignInfo, type LoadedModel, type ModelCommit, type RawFile, type TranscriptRecord, type VersionRef } from '@/model'
+import { loadModel, type DesignInfo, type Issue, type LoadedModel, type ModelCommit, type RawFile, type TranscriptRecord, type VersionRef } from '@/model'
 
 export interface CompareSource {
   label: string
@@ -27,6 +27,8 @@ export interface ModelPayload {
   sketches?: { design: string; file: RawFile }[]
   /** DV-10：草图版本的「交给 AI」指令 */
   sketchPrompt?: string
+  /** X6：当前版本上人拥有文件的指纹比对（开发服务器算，与 lint:model 同口径；联调 64 A-2） */
+  ownedIssues?: Issue[]
   /** X7i：草图版本的草图文件、它在载荷里的路径与读取时的指纹（设计有多张时为主草图） */
   sketch?: { file: string; hash: string; path?: string }
   /** X9、X20：设计的全部草图（第三波的设计级会话用） */

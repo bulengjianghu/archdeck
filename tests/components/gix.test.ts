@@ -178,6 +178,26 @@ describe('todoRoute（纯函数）', () => {
   })
 })
 
+describe('联调 64 A-2：人拥有文件的改动进核对卡', () => {
+  it('开发服务器给的 ownedIssues（owned.changed）并进描述问题：项目核对卡有这一条，去向是 R1 after: [own] + files', async () => {
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: { render: () => null } }] })
+    await router.push('/')
+    const ownedIssues = [
+      { severity: 'error' as const, code: 'owned.changed', message: '人拥有的文件「intent/roles.yaml」在登记指纹后被改动', file: 'intent/roles.yaml' },
+    ]
+    const desk = createDeskState(async () => ({ dir: 'model/test', files: sampleFiles(), ownedIssues }), { source, project: 'test' })
+    desk.attachRouter(router)
+    await desk.init()
+    await flushPromises()
+    const idx = desk.index.value!
+    const all = desk.todo.project.value!
+    const item = [...all.confirm, ...all.fix].find(i => (i.reworkId ?? i.key).startsWith('owned:owned.changed:intent/roles.yaml'))
+    expect(item).toBeTruthy()
+    const r = todoRoute('test', idx, item!)!
+    expect(r.via === 'decision' && r.body).toMatchObject({ type: 'confirm_owned', after: ['own'], files: [{ path: 'intent/roles.yaml', diff: '' }] })
+  })
+})
+
 describe('A9 designLead（纯函数）', () => {
   it('设计：request_id 只看「设计 + 认可时刻」（任务单进度变了不重记），source.design 写 <设计>@sketch；持久草图按指令全文', async () => {
     const { designLead } = await import('../../src/state/desk/browse/todoRoutes')
