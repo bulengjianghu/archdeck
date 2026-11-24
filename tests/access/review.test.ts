@@ -78,4 +78,21 @@ describe('RV-1 arch review --modules', () => {
     const mcp = fs.readFileSync(path.join(pkg, 'scripts/arch-mcp.ts'), 'utf8')
     for (const name of ['review', 'own', 'baseline']) expect(mcp).not.toMatch(new RegExp(`registerTool\\(\\s*'${name}'`))
   }, 60_000)
+
+  it('OW-1 命令行：own --files 带值（只登记这些），--json 给结果；不是人拥有的文件退出 2、owned.json 不变', () => {
+    const own = (...args: string[]) =>
+      spawnSync(path.join(pkg, 'node_modules/.bin/vite-node'), ['scripts/arch.ts', '--', 'own', '--project', 'p', ...args], {
+        cwd: pkg,
+        env: { ...process.env, ...env },
+        encoding: 'utf8',
+      })
+    write('rules.yaml', 'rules:\n  allow: []\n')
+    const ok = own('--files', 'rules.yaml', '--json')
+    expect(ok.status).toBe(0)
+    expect(JSON.parse(ok.stdout)).toMatchObject({ kind: 'arch.own', files: ['rules.yaml'], partial: true })
+    const owned = path.join(governanceDir(modelRoot, 'p'), 'owned.json')
+    const before = fs.readFileSync(owned, 'utf8')
+    expect(own('--files', 'modules.yaml').status).toBe(2)
+    expect(fs.readFileSync(owned, 'utf8')).toBe(before)
+  }, 60_000)
 })

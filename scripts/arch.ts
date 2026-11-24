@@ -142,6 +142,9 @@ for (let i = 0; i < argv.length; i++) {
       '--origin',
       '--origin-url',
       '--origin-via',
+      // OW-1、RV-1：own --files、review --note 带值
+      '--files',
+      '--note',
     ].includes(a)
   )
     flags.set(a.slice(2), argv[++i] ?? '')
