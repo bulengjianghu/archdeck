@@ -3,22 +3,28 @@
  * 信息条的动作区（F-61，E-1–E-3、SK-6、SK-9、DV-10，ADR-0024、ADR-0025）：
  * - 提交版本 / 设计轮次：说明（根层的设计说明与变更清单）；
  * - 设计的草图（DL-38，TK-1）：保存（⌘S）· 放弃（本次未保存的改动）· 撤销 / 重做 · 校验（全设计的格式错误与语义提示）· 认可 ▾（先开认可前总览；
- *   下拉保留「复制展开指令」＝原「交给 AI 展开一轮」「保存并交给 AI」，只复制指令、不跑 AI，复制后在按钮下弹出可见提示，LY-25）；已认可时只剩「回到起草」（二次确认，指纹作废、任务单标「认可已撤回」）；已实现 / 已放弃只看；
- * - 持久草图：保存（⌘S）、撤销 / 重做、保存并交给 AI（没有未保存改动时为「交给 AI」；全设计有格式错误或语义提示时禁用，F-52）、
+ *   下拉保留「复制展开指令」＝原「交给 AI 展开一轮」「保存并交给 AI」，只复制指令、不跑 AI，复制后在按钮下弹出可见提示，LY-25）；
+ *   已认可时「回到起草」（二次确认，指纹作废、任务单标「认可已撤回」）与「拆成任务」（W4 A9：任务单作为原话经 R3 记成 GIX 线索，立项走 GIX；
+ *   记过后写「已拆：L-n / 任务号 ↗」）；「归档」按钮删除——归档条件（archive.ts 三关）不变，改由合入事件触发（GIX 侧执行机跑 `arch sketch archive <设计>`，
+ *   三关不过不执行），这里只写「全部合入且核对一致后自动归档」与第一道没过的关；已实现 / 已放弃只看；
+ * - 持久草图：保存（⌘S）、撤销 / 重做、保存并拆成任务（没有未保存改动时为「拆成任务」，W4 A9 取代「交给 AI」：展开指令作为原话经 R3 记成 GIX 线索；
+ *   全设计有格式错误或语义提示时禁用，F-52）、
  *   说明（全设计变更清单按血缘分组的弹层，F-53；持久草图另有一节「交给 AI 时的改动摘要」——与去掉这张草图贡献后的当前版本比，不进计数，X17）、退出（脏时三选保存 / 放弃 / 取消，退出回到进入草图之前的版本，#20b、leave.ts）；
  * - 文件已在外部改动：整个区换成横幅「重新加载并重放 / 放弃本次改动」，重放有失败时列出失败的操作。
  * ⌘S 与撤销 / 重做的快捷键由草图画布处理；输入框里的 ⌘S 在这里接：先失焦提交，再保存。
  * 窄屏（< 1100px）按钮只剩图标，名称在 aria-label 与 title 里。
  * DL-101（第二十六轮，ADR-0088）：AI 回合中保存、撤销 / 重做、放弃、认可、复制展开指令、退出、「重新加载并重放 / 放弃本次改动」都置灰，悬停写原因；停止在对话里。
  */
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useDesk } from '@/state/inject'
 import { ask } from '../edit/useEditDialog'
 import { confirmLeave, leaveSketch } from '../edit/leave'
 import ChangeGroups from './ChangeGroups.vue'
 import AcceptDialog from './AcceptDialog.vue'
-import ArchiveDialog from './ArchiveDialog.vue'
+import { designLead } from '@/state/desk/browse/todoRoutes'
+import { useGixLink, whereLabel } from '@/state/sync/gix'
+import { GIX_NOT_CONNECTED } from '@/model'
 
 const props = defineProps<{ mode: 'commit' | 'round' | 'sketch' }>()
 const desk = useDesk()
@@ -38,7 +44,6 @@ const locked = computed(() => !!e.statusLock.value)
 /** DL-101：AI 回合中的只读原因（编辑按钮置灰、悬停写它） */
 const aiLock = computed(() => (e.aiBusy.value ? e.lockReason.value : null))
 const accepting = ref(false)
-const archiving = ref(false)
 const menuOpen = ref(false)
 const checkOpen = ref(false)
 const menuRoot = ref<HTMLElement>()
@@ -80,16 +85,78 @@ const noteTitle = computed(() =>
 /** F-52：有格式错误或语义提示时禁用，悬停说明原因 */
 const handBlocked = computed(() =>
   errors.value
-    ? `有 ${errors.value} 个格式错误（见面板顶部，${e.designErrors.value[0].message}），改正后才能交给 AI`
+    ? `有 ${errors.value} 个格式错误（见面板顶部，${e.designErrors.value[0].message}），改正后才能拆成任务`
     : warnings.value
-      ? `有 ${warnings.value} 个语义提示（见面板顶部，${e.designWarnings.value[0].message}），处理后才能交给 AI`
+      ? `有 ${warnings.value} 个语义提示（见面板顶部，${e.designWarnings.value[0].message}），处理后才能拆成任务`
       : '',
 )
 const handTitle = computed(
   () =>
     handBlocked.value ||
+    (e.dirty.value ? '先保存整个设计，再' : '') + '把各张草图全文、变更摘要与 04 §5「按草图扩展」一节作为原话记成 GIX 线索（R3），在 GIX 立项拆任务',
+)
+/** 「复制展开指令」（设计草图下拉里的预览）的悬停 */
+const copyTitle = computed(
+  () =>
+    handBlocked.value ||
     (e.dirty.value ? '先保存整个设计，再' : '') + '把各张草图全文、变更摘要与 04 §5「按草图扩展」一节作为指令复制到剪贴板，交给 AI 起草下一轮',
 )
+
+// ── A9：拆成任务（R3）——设计（已认可）发任务单，持久草图发展开指令；去向按 request_id 查 ──
+const gix = useGixLink(desk.project ?? '')
+const gixOff = computed(() => gix.connected.value === false)
+const splitting = ref(false)
+const splitId = ref<string | null>(null)
+const designName = computed(() => desk.versions.design.value?.name ?? (e.target?.kind === 'design' ? e.target.design : (e.target?.id ?? '')))
+/** 设计已认可：幂等键只看「设计 + 认可时刻」，所以进来就能查到以前拆过没有 */
+const acceptedLead = computed(() => {
+  const t = e.target
+  if (!desk.project || t?.kind !== 'design' || status.value !== 'accepted') return null
+  return designLead(desk.project, {
+    target: { kind: 'design', design: t.design, approvedAt: e.approval.approvedAt() },
+    name: designName.value,
+    text: e.approval.markdown(),
+  })
+})
+watch(
+  [() => acceptedLead.value?.request_id, () => gix.connected.value],
+  ([rid, on]) => {
+    if (rid && on) void gix.lookup({ decisions: [], leads: [rid] })
+  },
+  { immediate: true },
+)
+const splitWhere = computed(() => {
+  const rid = acceptedLead.value?.request_id ?? splitId.value
+  return rid ? (gix.where.value.get(rid) ?? null) : null
+})
+const splitUrl = computed(() => {
+  const w = splitWhere.value
+  return w ? (w.kind === 'card' ? w.url : (w.url ?? gix.pending.value?.url ?? null)) : null
+})
+async function splitAccepted() {
+  const l = acceptedLead.value
+  if (!l) return
+  splitting.value = true
+  const r = await gix.lead(l.body)
+  splitting.value = false
+  if (!r.ok) flash(`没拆成：${r.error}`)
+}
+/** 持久草图：有未保存改动时先保存并重新读入，展开指令带上刚保存的草图（同原「保存并交给 AI」） */
+async function splitSketch() {
+  const t = e.target
+  if (!desk.project || t?.kind !== 'persistent') return
+  splitting.value = true
+  try {
+    const r = await e.saveAndHandToAi()
+    if (!r.ok) return flash(r.reason)
+    const l = designLead(desk.project, { target: { kind: 'persistent', id: t.id }, name: designName.value, text: r.prompt })
+    const out = await gix.lead(l.body)
+    if (!out.ok) return flash(`没拆成：${out.error}`)
+    splitId.value = l.request_id
+  } finally {
+    splitting.value = false
+  }
+}
 
 function flash(text: string) {
   note.value = text
@@ -209,12 +276,30 @@ onBeforeUnmount(() => {
           <button class="withdraw" aria-label="回到起草" title="回到「起草中」：草图解锁，认可的指纹作废" @click="withdraw">
             <span class="ico">↺</span><span class="txt">回到起草</span>
           </button>
-          <!-- DL-50：三关全绿才亮；灰时悬停给第一道没过的关 -->
-          <span class="archive-wrap" :title="e.approval.archiveBlocked.value ?? '三关全绿：归档（状态改已实现、写确认记录、晋升替换持久草图）'">
-            <button class="primary archive" aria-label="归档" :disabled="!!e.approval.archiveBlocked.value" @click="archiving = true">
-              <span class="ico">⇲</span><span class="txt">归档</span>
-            </button>
-          </span>
+          <!-- W4 A9：拆成任务（R3）；拆过写去向 -->
+          <a v-if="splitWhere && splitUrl" class="split-where" :href="splitUrl" target="_blank" rel="noopener" data-testid="split-where"
+            >已拆：{{ whereLabel(splitWhere) }} ↗</a
+          >
+          <span v-else-if="splitWhere" class="split-where" data-testid="split-where">已拆：{{ whereLabel(splitWhere) }}</span>
+          <span v-else-if="gixOff" class="muted gix-off" data-testid="split-tasks" title="开发服务器没设 GIX_URL">{{ GIX_NOT_CONNECTED }}</span>
+          <button
+            v-else
+            class="primary split-tasks"
+            aria-label="拆成任务"
+            data-testid="split-tasks"
+            :disabled="splitting || gix.connected.value === null || !acceptedLead"
+            title="把任务单作为原话记成 GIX 线索（R3），在 GIX 立项拆成任务"
+            @click="splitAccepted"
+          >
+            <span class="ico">⇶</span><span class="txt">拆成任务</span>
+          </button>
+          <!-- W4 A9：「归档」按钮删除；三关不变，由合入事件触发（GIX 执行机跑 arch sketch archive），这里只说状态 -->
+          <span
+            class="archive-note muted"
+            data-testid="archive-note"
+            :title="e.approval.archiveBlocked.value ? `还差：${e.approval.archiveBlocked.value}` : '三关全绿：下一次合入后由 GIX 触发归档'"
+            >全部合入且核对一致后自动归档</span
+          >
         </template>
       </template>
       <template v-else-if="editing">
@@ -276,7 +361,7 @@ onBeforeUnmount(() => {
               <button
                 role="menuitem"
                 :disabled="!!aiLock || !!handBlocked || handing || e.saving.value"
-                :title="aiLock ?? handTitle"
+                :title="aiLock ?? copyTitle"
                 @click="((menuOpen = false), handToAi())"
               >
                 复制展开指令<span class="muted">可选预览</span>
@@ -286,16 +371,23 @@ onBeforeUnmount(() => {
             <span v-if="copied" class="copied-tip" role="status" data-testid="handoff-copied">已复制展开指令：贴给 AI，它按指令展开一轮</span>
           </span>
         </template>
-        <span v-else class="hand-wrap" :title="handTitle">
-          <button
-            class="hand"
-            :aria-label="e.dirty.value ? '保存并交给 AI' : '交给 AI'"
-            :disabled="!!aiLock || !!handBlocked || handing || e.saving.value"
-            @click="handToAi"
+        <template v-else>
+          <a v-if="splitWhere && splitUrl" class="split-where" :href="splitUrl" target="_blank" rel="noopener" data-testid="split-where"
+            >已拆：{{ whereLabel(splitWhere) }} ↗</a
           >
-            <span class="ico">✦</span><span class="txt">{{ copied ? '已复制指令' : e.dirty.value ? '保存并交给 AI' : '交给 AI' }}</span>
-          </button>
-        </span>
+          <span v-else-if="gixOff" class="muted gix-off" data-testid="split-tasks" title="开发服务器没设 GIX_URL">{{ GIX_NOT_CONNECTED }}</span>
+          <span v-else class="hand-wrap" :title="aiLock ?? handTitle">
+            <button
+              class="hand"
+              data-testid="split-tasks"
+              :aria-label="e.dirty.value ? '保存并拆成任务' : '拆成任务'"
+              :disabled="!!aiLock || !!handBlocked || splitting || e.saving.value || gix.connected.value === null"
+              @click="splitSketch"
+            >
+              <span class="ico">⇶</span><span class="txt">{{ e.dirty.value ? '保存并拆成任务' : '拆成任务' }}</span>
+            </button>
+          </span>
+        </template>
       </template>
       <span ref="notesRoot" class="notes-wrap">
         <button aria-label="说明" :title="noteTitle" :aria-expanded="mode === 'sketch' ? notesOpen : undefined" @click="showNotes">
@@ -327,7 +419,6 @@ onBeforeUnmount(() => {
       </button>
     </template>
     <AcceptDialog v-if="accepting" @close="accepting = false" />
-    <ArchiveDialog v-if="archiving" @close="archiving = false" @done="n => ((archiving = false), flash(n))" />
     <span v-if="failed.length" class="failed" :title="failed.join('\n')">重放失败 {{ failed.length }} 个操作</span>
     <span v-if="note" class="note" role="status">{{ note }}</span>
   </div>
@@ -475,6 +566,23 @@ kbd {
   border-color: var(--accent);
   background: var(--accent);
   color: #fff;
+}
+
+.split-where {
+  font-size: 12px;
+  color: var(--accent);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+a.split-where:hover {
+  text-decoration: underline;
+}
+
+.archive-note,
+.gix-off {
+  white-space: nowrap;
+  cursor: help;
 }
 
 .hand-wrap,

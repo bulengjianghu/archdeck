@@ -1,6 +1,8 @@
 /**
  * 归档闭环（第二十一轮波 4 T4.1，07 §12 用例 11、12，DL-46–DL-50）：挂在 state.transition 上的临时设计（sketch-editor2 之后编辑组声明了分层，改挂未分层的状态规则），假 agent 加框、认可，
  * 用直接写一份描述代替「重新生成当前版本」；结束后删掉设计、临时描述，撤销确认记录、指纹与拦截记录里的痕迹。
+ * W4 A9：信息条没有「归档」按钮与归档预览对话框——归档条件（三关）不变，由合入事件触发（GIX 执行机跑 `arch sketch archive`）；
+ * 这里用同一个写端点（/write/<项目>/archive，与命令行同一份判定）代替合入事件，信息条只写「全部合入且核对一致后自动归档」。
  */
 import { modelDir, transitionCodeRef, writeTransitionCode } from './modelRoot'
 import fs from 'node:fs'
@@ -38,14 +40,17 @@ async function accept(page: Page) {
 }
 /** LY-17：「改动」在视图区下组（原侧栏「改动」页） */
 const openChanges = (page: Page) => openChangesTab(page)
-const archiveBtn = (page: Page) => bar(page).getByRole('button', { name: '归档', exact: true })
+/** W4 A9：归档状态说明（悬停写第一道没过的关，三关全绿时写「三关全绿」） */
+const archiveNote = (page: Page) => bar(page).getByTestId('archive-note')
+/** 合入事件的代替：直接请求归档（与命令行 arch sketch archive 同一份三关判定） */
+const archiveNow = (page: Page, design: string) => page.request.post('./write/h5p-arch-desk/archive', { data: { design } })
 // 模块带 codeRefs，与 writeTransitionCode 写的文件对上（DL-88：代码事实里关系已证实才算做到）
 const MOD = (id: string, name: string) =>
   `  - { id: state.transition.${id}, name: ${name}, parent: state.transition, responsibility: E2E 临时, summary: E2E 临时, codeRefs: [${transitionCodeRef(id)}] }\n`
 const REL = (id: string) =>
   `relations:\n  - { id: rel.e2e-${id}, from: state.transition.${id}, to: state.transition.session, type: queries, description: 读编辑会话, purpose: E2E }\n`
 
-test('用例 11：认可后在文件里手改草图——「归档」灰、三关提示「草图自认可后已改动」，直接请求归档也被拒', async ({ page }) => {
+test('用例 11：认可后在文件里手改草图——三关提示「草图自认可后已改动」，没有「归档」按钮，请求归档（合入事件的入口）被拒', async ({ page }) => {
   test.setTimeout(120_000)
   const design = 'zz-e2e-w4-drift'
   const regenerated = path.join(PROJECT, 'modules/zz-e2e-w4-drift.yaml')
@@ -64,9 +69,9 @@ test('用例 11：认可后在文件里手改草图——「归档」灰、三�
     fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('name: 核对', 'name: 核对（手改）'))
     await expect(tab.getByTestId('task-gate-why')).toContainText('草图自认可后已改动', { timeout: 20_000 })
     await expect(tab.locator('[data-gate="drift"]')).toHaveClass(/bad/)
-    // 「归档」不亮：动作区或是灰的「归档」，或整个换成「文件已变」的横幅（会话察觉文件在外部改了）
-    await expect(bar(page).getByRole('button', { name: '归档', exact: true, disabled: false })).toHaveCount(0)
-    const r = await page.request.post('./write/h5p-arch-desk/archive', { data: { design } })
+    // W4 A9：没有「归档」按钮（动作区或是归档说明，或整个换成「文件已变」的横幅）
+    await expect(bar(page).getByRole('button', { name: '归档', exact: true })).toHaveCount(0)
+    const r = await archiveNow(page, design)
     expect(r.status()).toBe(400)
     expect(((await r.json()) as { error: string }).error).toContain('草图自认可后已改动')
     expect(fs.readFileSync(path.join(dir, 'design.yaml'), 'utf8')).toMatch(/status: accepted/)
@@ -76,7 +81,7 @@ test('用例 11：认可后在文件里手改草图——「归档」灰、三�
   }
 })
 
-test('用例 12：改一半——不点按钮 ✓ 与待做、待做在前、归档不亮；全做完——三关全绿、归档预览「估 N · 实际 N′」、归档后已确认，对话与设计说明仍可开', async ({
+test('用例 12：改一半——不点按钮 ✓ 与待做、待做在前、归档说明写还差哪一关；全做完——三关全绿、请求归档（合入事件的入口）后已确认，对话与设计说明仍可开', async ({
   page,
 }) => {
   test.setTimeout(150_000)
@@ -99,7 +104,9 @@ test('用例 12：改一半——不点按钮 ✓ 与待做、待做在前、归
     expect(fs.existsSync(path.join(dir, 'estimate.json'))).toBe(true)
     const tab = await openChanges(page)
     await expect(tab.getByTestId('task-state')).toHaveText(['待做', '待做'])
-    await expect(archiveBtn(page)).toBeDisabled()
+    await expect(bar(page).getByRole('button', { name: '归档', exact: true })).toHaveCount(0)
+    await expect(archiveNote(page)).toHaveText('全部合入且核对一致后自动归档')
+    await expect(archiveNote(page)).toHaveAttribute('title', /^还差：/)
 
     // 改一半：代码与重新生成的描述只有「认可」与它的关系——不点按钮，做到的打 ✓，待做排在前
     cleanCode = writeTransitionCode('w4-accept')
@@ -107,28 +114,17 @@ test('用例 12：改一半——不点按钮 ✓ 与待做、待做在前、归
     await expect(tab.getByTestId('task-state')).toHaveText(['待做', '✓'], { timeout: 20_000 })
     await expect(tab.getByTestId('change-row').first()).toContainText('归档')
     await expect(tab.locator('[data-gate="consistent"]')).toHaveClass(/bad/, { timeout: 20_000 })
-    await expect(archiveBtn(page)).toBeDisabled()
+    await expect(archiveNote(page)).toHaveAttribute('title', /^还差：/)
+    expect((await archiveNow(page, design)).status()).toBe(400)
 
-    // 全做完：三关全绿，「归档」亮
+    // 全做完：三关全绿，合入事件（这里直接请求归档）后设计进「已实现」
     cleanCode = writeTransitionCode('w4-accept', 'w4-archive')
     fs.writeFileSync(regenerated, `modules:\n${MOD('w4-accept', '认可')}${MOD('w4-archive', '归档')}${REL('w4-accept')}`)
     await expect(tab.getByTestId('task-state')).toHaveText(['✓', '✓'], { timeout: 20_000 })
     await expect(tab.getByTestId('task-gates')).toContainText('三关全绿', { timeout: 30_000 })
-    await expect(archiveBtn(page)).toBeEnabled()
-    await archiveBtn(page).click()
-    const dlg = page.getByTestId('archive-dialog')
-    await expect(dlg.getByTestId('archive-gates').locator('.pass')).toHaveCount(3)
-    // 同期别的用例也在改当前版本的描述：落在本设计覆盖外、估算外的单列一句（DL-49 三组）
-    await expect(dlg.getByTestId('archive-gap-line')).toHaveText(/^认可时估直接改动与一跳 (\d+|新) · 实际改了 \d+（其中新加 2）( · 另有同期其他改动 \d+)?$/)
-    // 收尾 S2：认可以来的改动分三组——本设计覆盖的（挂载点 state.transition 之下新加的两个）、估算内的（直接改动与一跳，DL-49 第二十五轮修订）、同期其他改动
-    const groups = dlg.getByTestId('archive-groups')
-    await expect(groups.locator('li')).toHaveCount(3)
-    await expect(groups.locator('[data-group="covered"]')).toContainText(/本设计覆盖的.*认可.*归档|本设计覆盖的.*归档.*认可/)
-    await expect(groups.locator('[data-group="closure"]')).toContainText('估算内的（直接改动与一跳）')
-    await expect(groups.locator('[data-group="others"]')).toContainText('同期其他改动（不计入）')
-    await expect(dlg.getByTestId('archive-covered')).toContainText('确认记录')
-    await dlg.getByTestId('archive-confirm').click()
-    await expect(dlg).toHaveCount(0, { timeout: LOAD_BUDGET })
+    await expect(archiveNote(page)).toHaveAttribute('title', /三关全绿/, { timeout: 30_000 })
+    const done = await archiveNow(page, design)
+    expect(done.status()).toBe(200)
     await expect(bar(page).locator('.chip.implemented')).toBeVisible({ timeout: 20_000 })
     expect(yaml()).toMatch(/status: implemented/)
     // 确认层：草图覆盖的模块「已确认」，来源 sketch:<设计>
