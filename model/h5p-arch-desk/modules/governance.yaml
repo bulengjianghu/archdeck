@@ -12,7 +12,7 @@ modules:
   - id: access.store.governance-store
     name: 治理存储
     summary: 存取项目的治理基线与拦截记录
-    abstraction: 只存取项目下的 governance/：基线只由命令行生成，拦截记录只追加。
+    abstraction: 只存取项目下的 governance/：基线只由命令行生成，拦截记录只追加；指纹登记可只登记给的文件（arch own --files，OW-1），其余条目原样保留。
     codeRefs: [vite/governanceStore.ts]
   - id: access.store.history
     name: 源码历史读取
@@ -26,6 +26,7 @@ modules:
     invariants:
       - 命令行与 MCP 两层外壳都只经 createService 这一份查询核心
       - 复用缓存前比对输入指纹：描述文本、源码文件的修改时间与大小、基线与登记文件
+      - 人的决定落盘（own、baseline、review）只给命令行，MCP 不暴露（ADR-0094）
     codeRefs: [scripts/agent/**, scripts/arch.ts, scripts/arch-mcp.ts, .mcp.json]
   - id: model.governance
     name: 架构治理
@@ -101,7 +102,7 @@ modules:
     summary: 把返工清单与提示汇成全项目唯一的一份待办
     parent: state.desk.browse
     adrs: [93]
-    responsibility: '待办的唯一数据源（I7，ADR-0093，TD-1–TD-12）：返工清单的 error / warning 全是待办——需复核进「待确认」（有差异摘要的写确认以来的差异），其余进「待修」（违规、次序规则违规、未归属等）；info 与合成的提示（热度排名、逆稳定、超长文件、「N 条不变式没有检查」、拆分信号、时间耦合）进「提示」、不计入件数。给出全项目 project、某模块子树 of(scope)、模块树的 countOf(id)，每条带跳转目标（模块 / 对照的一处 / 选中）。模块树 ⚠N、核对卡头与标签 ⚠k 都读这一份，同一件事一个数（画布胶囊、竖栏徽标、侧栏待办页随 W4 A1 删除）。另给每条的去向（todoRoutes，W4 A5）：待确认与人拥有文件的改动算成 R1 说明书决定请求（X6 confirm_owned，人拥有文件同意后跑 arch own），其余待修算成 R4 线索（X11 type: fix），提示没有去向；设计信息条「拆成任务」的 R3 线索（X11 type: design）也在这里算。request_id 是「项目:种类:内容哈希」，同一条目同一个键，GIX 据此去重、页面据此查去向。只读模型与其他派生，不建可写状态，不发请求。'
+    responsibility: '待办的唯一数据源（I7，ADR-0093，TD-1–TD-12）：返工清单的 error / warning 全是待办——需复核进「待确认」（有差异摘要的写确认以来的差异），其余进「待修」（违规、次序规则违规、未归属等）；info 与合成的提示（热度排名、逆稳定、超长文件、「N 条不变式没有检查」、拆分信号、时间耦合）进「提示」、不计入件数。给出全项目 project、某模块子树 of(scope)、模块树的 countOf(id)，每条带跳转目标（模块 / 对照的一处 / 选中）。模块树 ⚠N、核对卡头与标签 ⚠k 都读这一份，同一件事一个数（画布胶囊、竖栏徽标、侧栏待办页随 W4 A1 删除）。另给每条的去向（todoRoutes，W4 A5）：待确认与人拥有文件的改动算成 R1 说明书决定请求（X6 confirm_owned：人拥有文件 after own + files，同意后执行机跑 arch own --files；描述复核 after review + modules，同意后跑 arch review），其余待修算成 R4 线索（X11 type: fix），提示没有去向；设计信息条「拆成任务」的 R3 线索（X11 type: design）也在这里算。request_id 是「项目:种类:内容哈希」，同一条目同一个键，GIX 据此去重、页面据此查去向；R3 / R4 的 source.ref 写描述的 source.commit（C-7）。只读模型与其他派生，不建可写状态，不发请求。'
     codeRefs: [src/state/desk/browse/todo.ts, src/state/desk/browse/todoRoutes.ts]
   - id: state.desk.browse.guards
     name: 守住什么派生
@@ -676,5 +677,5 @@ relations:
     type: commands
     via: 'channel:http'
     mode: async
-    description: GIX 同步经开发服务器的 /gix/ 端点（vite/gixPlugin.ts）问连接与角标数、批量查去向、发 R1 / R3 / R4；开发服务器带上 GIX_URL 与项目 key 转给 GIX（55）
+    description: GIX 同步经开发服务器的 /api/gix/*（vite/gixPlugin.ts）问连接与角标数、批量查去向（where）、发 R1 / R3 / R4（带 archProject 的 POST）；开发服务器补齐载荷、带上 GIX_URL 与项目 key 转给 GIX（契约 §0.4，59 §4）
     purpose: 页面只跟同源的开发服务器说话，GIX_URL 只在服务端
