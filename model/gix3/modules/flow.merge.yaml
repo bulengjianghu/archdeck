@@ -1,6 +1,7 @@
 # 区域：放行门与合入（flow.merge）——gate、feedback、forge。2026-11-24 由 AI 按 gix3 fusion/main @ 9ad323f 生成（fx-model 区域子代理）。
 # flow.merge 在骨架里（人拥有）：这里只补 summary、abstraction、invariants、excludes，并挂第三级与第四级模块。
 # 2026-11-24 按 gix3 fusion/main @ 580d491 补齐（融合 W1 收尾 / W2：草图核对结果、架构台深链、目标分支引用）。
+# 2026-11-25 按 gix3 fusion/main @ b2d88b6 补齐（融合 W3 / W4，fx-model2）。
 
 modules:
   - id: flow.merge
@@ -28,7 +29,7 @@ modules:
     responsibility: >-
       gate_check：定 MR 头提交（head.ts，按提交绑定）、先写提交状态 gix/gate = pending、核能否干净合入（mergeCheckOf，冲突归智能体）、选 MR 头提交的流水线并判（失败 / 在跑 / 手动 / 不认识）、
       自动取证（汇报里的位置 + 这条流水线的 CI）、改动命中的规则下限补成检查项、逐项 judgeCheck，合成缺项（kind = check / rule / review_finding / review_run / dependency / env / pipeline / merge，
-      每条带 who = agent / human / gix，checkWho 定检查项归谁），图解核对只提示；落 gate_decision 并同步 issue 备注；回写提交状态与 MR 上同一条 GIX 备注（gitlab.ts）。
+      每条带 who = agent / human / gix，checkWho 定检查项归谁），图解核对与草图对不上（没交方案档案时也提醒，sketchNudge）只提示；落 gate_decision 并同步 issue 备注；回写提交状态与 MR 上同一条 GIX 备注（gitlab.ts）。
       证据或图解变了由 rejudgeIfJudged 自动重判。另有绕过核对（gate_bypass_scan，出汇总绕过卡）与门已强制时间（gate_enforce），只给人。
     codeRefs: [packages/core/src/modules/gate/**]
     docRefs: [docs/落地实现-两道门-v17.md]
@@ -53,7 +54,7 @@ modules:
     summary: 为本地托管项目开合入请求，门绿后在本机合入
     responsibility: >-
       mr_open（智能体把 worktree 分支登记成本地合入请求，同时登记 MR ↔ 任务）、mr_list、mr_merge（人或 system；核最近一次门判是新规则下的通过、头提交与目标分支都没变，
-      同一项目串行，经本机 git 把分支合进目标分支，记 local_mr / task_mr 为已合入并推进任务）。只服务 forge = local 的项目；GitLab 项目在 GitLab 合入。
+      同一项目串行，经本机 git 把分支合进目标分支，记 local_mr / task_mr 为已合入并推进任务，再起架构台的合入后检查，不等）。只服务 forge = local 的项目；GitLab 项目在 GitLab 合入。
     codeRefs: [packages/core/src/modules/forge/**]
     provides: [if.flow.merge.forge.mrOpen, if.flow.merge.forge.mrMerge]
 
@@ -169,6 +170,8 @@ relations:
   - { id: rel.merge.forge-advance, from: flow.merge.forge, to: flow.ops.release, type: commands, mode: async, purpose: 合入后推进任务, description: mr_merge 成功后调 advanceMergedTasks。 }
   - { id: rel.merge.forge-legacy, from: flow.merge.forge, to: flow.work.task, type: queries, mode: async, purpose: 拒绝旧规则下的绿灯, description: mergeLocalMr 调 isLegacyGate 判最近一次门判是否旧规则；resolveTask / taskRef 解析任务。 }
   - { id: rel.merge.forge-write, from: flow.merge.forge, to: base.write, type: commands, mode: async, purpose: 记合入与登记, description: 经 runWrite 更新 local_mr、task_mr、写 local_note，发 mr.merged 事件。 }
+
+  - { id: rel.merge.forge-post-merge, from: flow.merge.forge, to: flow.ops.arch.post-merge, type: commands, mode: async, interface: if.flow.ops.arch.schedulePostMerge, purpose: 本地合入后判说明书过期, description: mergeLocalMr 合入成功后调 schedulePostMerge（base = 合入前目标分支头，head = 合入提交），不等结果。 }
 
 interfaces:
   - id: if.flow.merge.gate.gateCheckTool

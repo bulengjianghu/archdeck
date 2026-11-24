@@ -1,6 +1,7 @@
 # 区域：检查与证据（flow.proof）——evidence、verdict、runner、review、rule。2026-11-24 由 AI 按 gix3 fusion/main @ 9ad323f 生成（fx-model 区域子代理）。
 # flow.proof 在骨架里（人拥有）：这里只补 summary、abstraction、invariants、excludes，并挂第三级与第四级模块。
 # 2026-11-24 按 gix3 fusion/main @ 580d491 补齐（融合 W1 收尾 / W2：草图核对结果、架构台深链、目标分支引用）。
+# 2026-11-25 按 gix3 fusion/main @ b2d88b6 补齐（融合 W3 / W4，fx-model2）。
 
 modules:
   - id: flow.proof
@@ -21,9 +22,7 @@ modules:
     summary: 按给的位置读原始记录，落证据并即时判定
     abstraction: 按「工具 / 取证流程 / 纯判读 / 存储」切分：判读器是不碰库的纯函数，取证流程先取齐外部数据再进一个写事务
     responsibility: >-
-      evidence_fetch 与 verify_register：CI（GitLab 流水线 + junit.xml）、Remote（mediactl 封存报告，核对登记的断言一条不少）、本机冒烟（只认 L3 报告 l3-report/v1）、
-      人工勾选、按各轮汇报里的证据位置批量取；写证据并调判定落一条 verdict；单测第一次红在断言上锁定测试指纹，之后指纹变了只记 evidence.test_changed 事件。
-      还提供 W2 注入点（规则缺项）、取证适配器自检与架构台草图核对结果的解析与读取。不负责六态判定规则本身（在 verdict），不负责执行机（在 runner）。
+      evidence_fetch 与 verify_register：CI（GitLab 流水线 + junit.xml）、Remote（mediactl 封存报告，核对登记的断言一条不少）、本机冒烟（只认 L3 报告 l3-report/v1）、 人工勾选、按各轮汇报里的证据位置批量取；写证据并调判定落一条 verdict；单测第一次红在断言上锁定测试指纹，之后指纹变了只记 evidence.test_changed 事件。 还提供 W2 注入点（规则缺项）、取证适配器自检、架构台草图核对结果与架构检查里「约定内、描述待跟上」的新连线的解析与读取。不负责六态判定规则本身（在 verdict），不负责执行机（在 runner）。
     codeRefs: [packages/core/src/modules/evidence/**]
 
   - id: flow.proof.verdict
@@ -164,6 +163,17 @@ modules:
     provides: [if.flow.proof.evidence.parseSketchCheck, if.flow.proof.evidence.sketchCheckOf]
     dataStructures: [ds.SketchFacts, ds.SketchDeviation]
 
+  - id: flow.proof.evidence.arch-gate
+    parent: flow.proof.evidence
+    name: 约定内待描述的连线
+    kind: component
+    summary: 从架构检查输出里取出约定内、描述还没跟上的新连线
+    responsibility: >-
+      archGateFactsOf：从执行机各步的 stdout 里找最后一份 arch gate JSON，取出约定草图覆盖到、描述里还没有的新依赖，存进证据 facts.arch_gate；archGateOf：取任务在某提交上架构检查最近一份带它的证据；
+      plannedUndescribedBrief：给放行门的那一条提示「约定内的新连线，描述待跟上 N 条」。只提示，不判红；描述怎么跟上由合入后检查自建任务。
+    codeRefs: [packages/core/src/modules/evidence/arch-gate.ts]
+    provides: [if.flow.proof.evidence.archGateOf]
+
   # ───────────────────────── flow.proof.verdict ─────────────────────────
   - id: flow.proof.verdict.tool
     parent: flow.proof.verdict
@@ -213,8 +223,7 @@ modules:
     kind: component
     summary: 绑定头提交受理执行，后台跑完写证据并重判门
     responsibility: >-
-      startRun：取头提交、拒在跑的重复执行；副作用先看常驻授权，没有就出同意卡（同意卡作废、过期改 declined）；startTx 落 runner_run 后在后台调执行机端口；
-      execute 判定、归档输出、解析 junit / TAP 对照情形，写证据并调重判；进程重启后的僵死执行记中断；listRuns / awaitRun。
+      startRun：取头提交、拒在跑的重复执行；副作用先看常驻授权，没有就出同意卡（同意卡作废、过期改 declined）；startTx 落 runner_run 后在后台调执行机端口； execute 判定、归档输出、解析 junit / TAP 对照情形，架构检查另取草图核对结果与约定内待描述的新连线（facts.sketch_check、facts.arch_gate），写证据并调重判；进程重启后的僵死执行记中断；listRuns / awaitRun。
     codeRefs: [packages/core/src/modules/runner/service.ts]
 
   - id: flow.proof.runner.grant
@@ -260,8 +269,7 @@ modules:
     kind: component
     summary: 判出执行者模型，换另一种模型在后台审头提交
     responsibility: >-
-      executorFamily / resolvedDefault（执行记录、领取时的客户端名 → 模型种类，项目默认表定审核者）；startReview 绑定 MR 头提交、按审法第 n 轮选审核者、生成提示词（含难撤回动作与取舍），
-      经审核者端口后台拉起，收尾归档、回执；轮数上限只提示；人放行与免审。
+      executorFamily / resolvedDefault（执行记录、领取时的客户端名 → 模型种类，项目默认表定审核者）；startReview 绑定 MR 头提交、按审法第 n 轮选审核者、生成提示词（含难撤回动作——智能体写的与按架构台判定声明的 hard_arch——与取舍）， 经审核者端口后台拉起，收尾归档、回执；轮数上限只提示；人放行与免审。
     codeRefs: ['packages/core/src/modules/review/{run,executor}.ts']
     provides: [if.flow.proof.review.executorFamily, if.flow.proof.review.resolvedDefault]
 
@@ -359,6 +367,10 @@ relations:
   - { id: rel.proof.rule-store-match, from: flow.proof.rule.store, to: flow.proof.rule.match, type: queries, interface: if.flow.proof.rule.compareMustHave, purpose: 算命中与缺项, description: ruleHitsFor 调 hitRules，missingByRule 调 compareMustHave。 }
   - { id: rel.proof.rule-card, from: flow.proof.rule.store, to: flow.start.card, type: commands, mode: async, purpose: 智能体提的规则改动交人审批, description: proposeRuleChange / proposeScenarioChange 调 createCard 出审批卡（subject rule_change），人确认后卡模块回调 applyRuleChange / applyScenarioChange。 }
   - { id: rel.proof.rule-task, from: flow.proof.rule.store, to: flow.work.task, type: queries, mode: async, purpose: 取任务影响范围, description: taskPaths、missingByRule 调 taskById。 }
+
+  # 约定内待描述的连线（融合 W4 补丁 C-1(a)，2026-11-25 补）
+  - { id: rel.proof.runner-arch-gate, from: flow.proof.runner.service, to: flow.proof.evidence.arch-gate, type: queries, purpose: 把约定内待描述的连线压进证据, description: execute 对架构检查调 archGateFactsOf(rec.steps)，有结果就写进证据 facts.arch_gate。 }
+  - { id: rel.proof.arch-gate-parse, from: flow.proof.evidence.arch-gate, to: base.ports.arch, type: queries, interface: if.base.ports.parsePlannedUndescribed, purpose: 按约定字段名读架构检查输出, description: archGateFactsOf 调 parsePlannedUndescribed 解析 stdout；plannedUndescribedBrief 调 plannedUndescribedText 生成提示句。 }
 
 interfaces:
   # ── evidence ──
@@ -744,6 +756,15 @@ interfaces:
     owner: flow.proof.rule.store
     signature: |
       upsertScenario(w: WriteScope, projectId: string, s: ScenarioInput, opts?: { reason?; cardId? }): Promise<RegressionScenario>
+
+  - id: if.flow.proof.evidence.archGateOf
+    name: archGateOf
+    owner: flow.proof.evidence.arch-gate
+    signature: |
+      archGateFactsOf(steps: Array<{ phase: string; stdout: string }>): ArchGateFacts | null
+      archGateOf(q: Queryable, taskId: string, head: string | null | undefined): Promise<(ArchGateFacts & { evidence_id; check }) | null>
+      plannedUndescribedBrief(ag): PlannedUndescribedBrief | null   // { n, text, items, check, evidence_id }
+    semantics: 只读；没有约定内待描述的连线时 brief 为 null。
 
 
 dataStructures:

@@ -1,6 +1,7 @@
 # 区域：任务与执行段（gix3 packages/core/src/modules/task、round、trail、updates）
 # 2026-11-24 由 AI 生成（fx-model 区域子代理，读 gix3 fusion/main @ 9ad323f）。第二级 flow.work 在骨架里，这里只写补充条目与之下的内容。
 # 2026-11-24 按 gix3 fusion/main @ 580d491 补齐（融合 W1 收尾 / W2：草图核对结果、架构台深链、目标分支引用）。
+# 2026-11-25 按 gix3 fusion/main @ b2d88b6 补齐（融合 W3 / W4，fx-model2）。
 
 modules:
   - id: flow.work
@@ -36,7 +37,8 @@ modules:
     name: 任务取数
     kind: component
     summary: 按编号解析并锁住任务、项目、线索与卡
-    responsibility: 任务 / 卡行类型、按项目#号或 issue 链接解析任务、lockTask（select for update）、按编号取线索与卡、依赖与关联 issue；被几乎所有业务模块共用。不含业务规则。
+    responsibility: >-
+      任务 / 卡行类型（任务来路 created_via 含合入后检查自建的 post_merge）、按项目#号或 issue 链接解析任务、lockTask（select for update）、按编号取线索与卡、依赖与关联 issue；被几乎所有业务模块共用。不含业务规则。
     codeRefs: [packages/core/src/modules/task/repo.ts]
 
   - id: flow.work.task.create
@@ -44,7 +46,8 @@ modules:
     name: 建任务
     kind: component
     summary: 按 issue 建任务并在 issue 上维护一条状态评论
-    responsibility: createTaskFromIssue（建任务、关联主 issue、依赖与并入线索）、ensureTaskForIssue（取 issue 再建）、syncIssueNote（GIX 任务页链接 + 一行状态）、任务页地址、智能体自建标记。
+    responsibility: >-
+      createTaskFromIssue（建任务、关联主 issue、依赖与并入线索）、ensureTaskForIssue（取 issue 再建）、syncIssueNote（GIX 任务页链接 + 一行状态）、任务页地址、智能体自建标记与任务来路的人话（含「合入后发现说明书过期自建」）。
     codeRefs: [packages/core/src/modules/task/create.ts]
 
   - id: flow.work.task.state
@@ -52,7 +55,8 @@ modules:
     name: 事实态与下一步
     kind: component
     summary: 从事实推出任务状态与下一步一句话
-    responsibility: 事实态推导（stateOf / taskStateOf）、下一步（一句话 + 等谁 + 可复制指令）、旧规则门判的识别与缺项规整（gate-legacy）。
+    responsibility: >-
+      事实态推导（stateOf / taskStateOf）、下一步（一句话 + 等谁 + 可复制指令；待办种类的人话含「说明书」）、旧规则门判的识别与缺项规整（gate-legacy）。
     codeRefs: [packages/core/src/modules/task/state.ts, packages/core/src/modules/task/next.ts, packages/core/src/modules/task/gate-legacy.ts]
 
   - id: flow.work.task.runs
@@ -68,7 +72,8 @@ modules:
     name: 审阅页视图
     kind: component
     summary: 一次取齐任务的全部事实，组装审阅页视图
-    responsibility: taskView / taskRow / taskSummary：issue、检查项分组、发问、节点、审核轮次、开始门与约定、偏离、头提交上的草图核对结果与去架构台的深链、时间线（timeline）、过程成本、门与放行汇总；放行门读的约定兜底（contract.ts）。
+    responsibility: >-
+      taskView / taskRow / taskSummary：issue、检查项分组、发问、节点、审核轮次、开始门与约定、偏离、头提交上的草图核对结果与约定内待描述的新连线、去架构台的深链（X7 接通前带约定草图原文）、时间线（timeline）、过程成本、门与放行汇总；放行门读的约定兜底（contract.ts）。
     codeRefs: [packages/core/src/modules/task/view.ts, packages/core/src/modules/task/timeline.ts, packages/core/src/modules/task/contract.ts]
 
   - id: flow.work.task.release
@@ -77,8 +82,7 @@ modules:
     kind: component
     summary: 把事实换成放行门的四个答案与放行状态
     responsibility: >-
-      放行门四层（结果、和约定一样吗、能信吗、动了哪里）与放行状态：偏离归类（实质 / 措辞）、偏离卡、动了哪里与规模、可信度、
-      结构偏离（草图核对的每条偏离出成差异，只提示不拦）与结构总述、releaseState 按固定顺序由事实定结论；deviationNudge / attentionFor 给门判用。纯函数，不读库。
+      放行门四层（结果、和约定一样吗、能信吗、动了哪里）与放行状态：偏离归类（实质 / 措辞）、偏离卡、动了哪里与规模、可信度、 结构偏离（草图核对的每条偏离出成差异，只提示不拦；代码里多了约定没写的连线单独叫「约定外的连线」）、结构总述与「约定内的新连线，描述待跟上 N 条」（调用方算好传入），releaseState 按固定顺序由事实定结论；deviationNudge / attentionFor 给门判用。纯函数，不读库，不依赖证据模块。
     codeRefs: [packages/core/src/modules/task/release.ts, packages/core/src/modules/task/release-state.ts]
 
   - id: flow.work.task.hard
@@ -94,7 +98,8 @@ modules:
     name: 看板记录
     kind: component
     summary: 算出任务列表一行、当前待办与并存标记
-    responsibility: boardOf：阶段、门结论（取放行状态）、按两道门分组的待办、列表一行与标记。纯函数。
+    responsibility: >-
+      boardOf：阶段、门结论（取放行状态）、按两道门与说明书分组的待办（放行门 / 开始门 / 说明书 / 智能体自建 / 停在对话里）、列表一行与标记。纯函数。
     codeRefs: [packages/core/src/modules/task/board.ts]
 
   - id: flow.work.task.waiting
@@ -102,7 +107,8 @@ modules:
     name: 等你
     kind: component
     summary: 按两道门把要人做的事分组列出
-    responsibility: waitingOf：取每个任务看板记录的待办，补上不挂任务的卡（立项、绕过、审批），按放行门 / 开始门 / 智能体自建 / 停在对话里分组计数。
+    responsibility: >-
+      waitingOf：取每个任务看板记录的待办，补上不挂任务的卡（立项、绕过、审批、架构台发来的说明书卡，后者带架构台项目供按项目过滤与画布角标），按放行门 / 开始门 / 说明书 / 智能体自建 / 停在对话里分组计数。
     codeRefs: [packages/core/src/modules/task/waiting.ts]
 
   - id: flow.work.task.tools
@@ -193,8 +199,9 @@ modules:
     parent: flow.work.trail
     name: 留痕工具
     kind: component
-    summary: 提供用量上报与对话等人工具
-    responsibility: trail_report、chat_wait 两个工具。
+    summary: 提供用量上报、对话等人与回合结束钩子取数工具
+    responsibility: >-
+      trail_report、chat_wait 两个工具；arch_turn_context（只开 HTTP、不进 MCP，给回合结束钩子用）：按会话 id 找领取时登记的任务，给出对应的架构台项目 ID 与约定里的草图原文，只读。
     codeRefs: [packages/core/src/modules/trail/index.ts]
 
   # ───────────────────────── flow.work.updates ─────────────────────────
@@ -257,6 +264,10 @@ relations:
   - { id: rel.work.trail-write, from: flow.work.trail.tools, to: base.write, type: commands, interface: if.base.write.runWrite, purpose: 在一个事务里记留痕, description: trail_report / chat_wait 经 runWrite。 }
   - { id: rel.work.slices-legacy, from: flow.work.trail.slices, to: flow.work.task, type: queries, interface: if.flow.work.task.isLegacyGate, purpose: 等门时段跳过旧规则门判, description: mergeWaitSpans 前用 isLegacyGate 判断门判版本。 }
   - { id: rel.work.updates-feedback, from: flow.work.updates, to: flow.merge.feedback, type: queries, purpose: 列出还没回应的打回与追问, description: updates 调 unansweredFor 并用 REASON_LABEL 写原因。 }
+
+  # 融合 W3 / W4（2026-11-25 补）
+  - { id: rel.work.view-arch-gate, from: flow.work.task.view, to: flow.proof.evidence.arch-gate, type: queries, mode: async, interface: if.flow.proof.evidence.archGateOf, purpose: 摆出约定内待描述的新连线, description: taskView 调 archGateOf（任务、门判的头提交）再调 plannedUndescribedBrief，结果交给放行汇总。 }
+  - { id: rel.work.trail-sketch, from: flow.work.trail.tools, to: flow.start.plan.start, type: queries, mode: async, interface: if.flow.start.plan.agreedSketchOf, purpose: 给回合钩子约定里的草图, description: arch_turn_context 按会话找到任务后调 agreedSketchOf 取约定草图原文。 }
 
 interfaces:
   # ── 工具 ──

@@ -1,5 +1,6 @@
 # 区域：线索与立项（gix3 packages/core/src/modules/lead、intake）
 # 2026-11-24 由 AI 生成（fx-model 区域子代理，读 gix3 fusion/main @ 9ad323f）。第二级 flow.inflow 在骨架里，这里只写补充条目与之下的内容。
+# 2026-11-25 按 gix3 fusion/main @ b2d88b6 补齐（融合 W3 / W4，fx-model2）。
 
 modules:
   - id: flow.inflow
@@ -78,7 +79,8 @@ modules:
     name: 立项草稿与确认
     kind: component
     summary: 出立项卡或直接建任务，人确认后建 issue 与任务
-    responsibility: intakeDraft（校验线索、拆出新线索、查重提示、出 / 重写立项卡或直接建任务）、confirmIntake（建 issue、建任务、并线索、补规则项、确认开工约定）、closeIntake（线索先放着 / 不做）。
+    responsibility: >-
+      intakeDraft（校验线索、拆出新线索、查重提示、出 / 重写立项卡或直接建任务；直接建时记来路，缺省 intake，合入后检查自建传 post_merge——不是工具入参，智能体传不了）、confirmIntake（建 issue、建任务、并线索、补规则项、确认开工约定）、closeIntake（线索先放着 / 不做）。
     codeRefs: [packages/core/src/modules/intake/service.ts]
 
   - id: flow.inflow.intake.question-lint

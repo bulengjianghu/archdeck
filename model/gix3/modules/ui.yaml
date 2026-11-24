@@ -4,6 +4,7 @@
 # 后面的片段用同名 function 声明或「存原函数再重赋值」覆盖前面的（如 14-board 包 loadAll / render，12-start-gate 包 pageHTML）。
 # 所以片段之间的调用代码事实里看不到导入，关系一律写 via: channel:script@ui.shell（拼接契约在 build.ts），标签显示「通道」。
 # 单文件内的清晰子结构写成概念子模块（不写 codeRefs，04 §3.7）。
+# 2026-11-25 按 gix3 fusion/main @ b2d88b6 补齐（融合 W3 / W4，fx-model2）。
 
 modules:
   # ───────── 根层与第二级的补充条目（骨架已写的字段不重写） ─────────
@@ -114,9 +115,7 @@ modules:
     kind: component
     summary: 调服务端工具读齐数据换成 S，出错时转离线并重连
     responsibility: >-
-      api(tool, body)：POST /api/tools/<名>，带 window.GIX3_BOOT 注入的令牌与身份，统一抛 offline / 服务端错误码；
-      loadAll：project_list → 每项目并发读 task_list、card_list、lead_list、rule_list、stats、glossary_get，再逐任务 task_get(full)、evidence_list、
-      图解块，用 ui.map 换算后整体替换 S；reload 重读并重画；连不上时每 10 秒重连，可见时每 60 秒刷新。
+      api(tool, body)：POST /api/tools/<名>，带 window.GIX3_BOOT 注入的令牌与身份，统一抛 offline / 服务端错误码；loadAll：project_list → 每项目并发读 task_list、card_list、lead_list、rule_list、stats、glossary_get（说明书卡另收进 archCards 交给看板渲染），再逐任务 task_get(full)、evidence_list、图解块，用 ui.map 换算后整体替换 S；reload 重读并重画；连不上时每 10 秒重连，可见时每 60 秒刷新。
 
   - id: ui.live.derive
     parent: ui.live
@@ -162,7 +161,8 @@ modules:
     name: 开始门卡与开工约定
     kind: component
     summary: 渲染开始门卡与有条文的立项卡，提交拍板，展示开工约定
-    responsibility: 12-start-gate.js：开始门卡（start）与有条文的立项卡共用的确认组件、开工约定页 #/contract/<任务>、撤销确认与「要图」；不负责发问卡与审批卡（ui.live.cards）。
+    responsibility: >-
+      12-start-gate.js：开始门卡（start）与有条文的立项卡共用的确认组件（结构条文 a1.. 单列在「架构落点」一块，代价里标出架构台判的难撤回）、开工约定页 #/contract/<任务>（同样带架构落点）、撤销确认与「要图」；不负责发问卡与审批卡（ui.live.cards）。
     abstraction: 按「确认组件 / 约定页 / 挂载与提交」切分：组件只改本地编辑态 SG，提交时一次组装 card_decide 的入参
     codeRefs: [packages/ui/src/12-start-gate.js]
 
@@ -219,7 +219,8 @@ modules:
     name: 放行门审阅页
     kind: component
     summary: 用五块首屏讲清能不能合，证据收进折叠
-    responsibility: 10-x-release.js：releaseGateHTML 与骨架屏、抽屉（动了哪里、原始记录、冲突、回退、运行记录、约定原文）、图解定位、点击分派 rgAct、打回发送 rgSend 与手机底栏；样式在本文件注入。不负责合入按钮背后的合入（ui.live.review）。
+    responsibility: >-
+      10-x-release.js：releaseGateHTML 与骨架屏、抽屉（动了哪里、原始记录、冲突、回退、运行记录、约定原文）、图解定位、点击分派 rgAct、打回发送 rgSend 与手机底栏；「要你判断的」里约定外的连线单独标出，末尾一行「约定内的新连线，描述待跟上 N 条」（只提示）；样式在本文件注入。
     abstraction: 按「首屏五块 / 证据折叠与抽屉 / 图解定位 / 动作」切分：每个事实只说一次，动作只发打回类写操作
     codeRefs: [packages/ui/src/10-x-release.js]
 
@@ -272,7 +273,8 @@ modules:
     name: 等你与任务看板
     kind: component
     summary: 按服务端分组画等你，按看板记录画任务列表
-    responsibility: 14-board.js：包一层 loadAll 多读 waiting_list，等你的分组列表、侧栏角标与手机底栏、任务列表与窄屏卡片化；不在客户端另算。
+    responsibility: >-
+      14-board.js：包一层 loadAll 多读 waiting_list，等你的分组列表（放行门 / 开始门 / 说明书 / 智能体自建 / 对话）、#/waiting?arch=<架构台项目> 只看一个架构台项目、说明书卡页、直达的卡不在缓存时先重读一次、侧栏角标与手机底栏、任务列表与窄屏卡片化；不在客户端另算。
     abstraction: 按「等你 / 任务列表 / 窄屏」切分，三者都只读服务端记录、经包装接到原型的同名函数
     codeRefs: [packages/ui/src/14-board.js]
 
@@ -281,7 +283,15 @@ modules:
     name: 等你分组
     kind: component
     summary: 把服务端的一件件换成队列条目，按两道门分组
-    responsibility: bdItem 把 waiting_list 的条目按 kind 映射到各卡页面的路由（st- / bk- / in- / ap- / sm- / ask- / rv- / cw-）；queue / qcounts / 分组列表 / 侧栏角标都由它出，total 即角标数。
+    responsibility: bdItem 把 waiting_list 的条目按 kind 映射到各卡页面的路由（st- / bk- / in- / ap- / sm- / ask- / rv- / cw- / ar-）；queue / qcounts / 分组列表 / 侧栏角标都由它出，total 即角标数。
+
+  - id: ui.board.board.arch
+    parent: ui.board.board
+    name: 说明书卡
+    kind: component
+    summary: 照方向题格式摆出架构台的决定请求，让人选一个选项
+    responsibility: >-
+      archCard：情境、人拥有的文件与 diff（架构台没附时显示执行机算的那份）、要复核的模块、改了以后、各选项，选「同意」后执行机要跑什么；提交 card_decide（answers.q），决定后显示执行机落盘的分支与提交或失败原因。
 
   - id: ui.board.board.tasks
     parent: ui.board.board
@@ -343,7 +353,8 @@ modules:
     name: 第 5 版审阅部件
     kind: component
     summary: 提供任务模型、偏离与追问的第 5 版部件
-    responsibility: 10-v5.js：任务模型卡与差异、出处与就绪标签、追问（review_question）与打回框、偏离清单、judgeHTML5；放行门与开始门仍借用其中的任务模型卡与追问。
+    responsibility: >-
+      10-v5.js：任务模型卡与差异、出处与就绪标签（含架构设计出处 design）、追问（review_question）与打回框、偏离清单、judgeHTML5；放行门与开始门仍借用其中的任务模型卡与追问。
     codeRefs: [packages/ui/src/10-v5.js]
 
 interfaces:

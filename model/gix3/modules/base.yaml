@@ -3,6 +3,7 @@
 # 地基里三处向上依赖是代码事实，只记录不修：tools/invoke.ts 查 flow.proof.review 的 reviewerToolDenied；
 # context.ts 只引 modules/trail/pricing.ts 的类型（不写关系）；testing/index.ts 调 wiring.ts 的 installHooks、testing/explain.ts 调 plan 的 saveExplain。
 # 2026-11-24 按 gix3 fusion/main @ 580d491 补齐（融合 W1 收尾 / W2：草图核对结果、架构台深链、目标分支引用）。
+# 2026-11-25 按 gix3 fusion/main @ b2d88b6 补齐（融合 W3 / W4，fx-model2）。
 
 modules:
   # ───────── 根层与第二级的补充条目（骨架已写的字段不重写） ─────────
@@ -48,8 +49,8 @@ modules:
 
   - id: base.ports
     name: 外部端口
-    summary: 定义六个外部依赖接口，并给测试内存假实现
-    abstraction: 按外部系统一类一个接口文件：托管端与本机 git 一组、取证与执行一组；假实现另成一组，生产实现在服务端
+    summary: 定义七个外部依赖接口，并给测试内存假实现
+    abstraction: 按外部系统一类一个接口文件：托管端与本机 git 一组、取证与执行一组、架构台执行一组；假实现另成一组，生产实现在服务端
 
   - id: base.forge
     name: 托管端选择
@@ -69,7 +70,8 @@ modules:
     name: 枚举
     kind: component
     summary: 定义全部状态与类别的取值
-    responsibility: 全部 zod 枚举（任务事实、卡类型与状态、检查项类别、证据来源与级别、判定六态、门结果等）及其类型；ENUM_COLUMNS 登记每个枚举对应的表列。不负责取值的业务含义。
+    responsibility: >-
+      全部 zod 枚举（任务事实、任务来路 created_via、卡类型与对象（含说明书卡 arch / arch_decision）、线索来源（含架构台 arch、合入后检查 post_merge）、检查项类别、证据来源与级别、判定六态、门结果等）及其类型；ENUM_COLUMNS 登记每个枚举对应的表列。不负责取值的业务含义。
     codeRefs: [packages/core/src/domain/enums.ts]
     dataStructures: [ds.TaskStatus, ds.TaskState, ds.CardType, ds.CardStatus, ds.CheckCategory, ds.EvidenceSource, ds.EvidenceLevel, ds.VerdictState]
 
@@ -107,7 +109,8 @@ modules:
     name: 迁移
     kind: component
     summary: 按编号顺序把没跑过的迁移各在一个事务里跑完
-    responsibility: 迁移框架（advisory lock 防并发、schema_migrations 记版本、文件名与编号查重）与全部迁移脚本；测试用的删 schema。不负责连接池。
+    responsibility: >-
+      迁移框架（advisory lock 防并发、schema_migrations 记版本、文件名与编号查重）与全部迁移脚本（含融合 W4 的说明书卡、架构台请求 arch_request、合入后检查 post_merge_check、履历缓存 arch_mr_files、设计归档 arch_design_archive）；测试用的删 schema。不负责连接池。
     codeRefs: [packages/core/src/db/migrate.ts, packages/core/migrations/**]
     provides: [if.base.db.migrate]
 
@@ -172,7 +175,8 @@ modules:
     name: 信封与错误
     kind: component
     summary: 定义成功与失败信封、错误码与 HTTP 状态
-    responsibility: Envelope、Next（下一步：一句话、等谁、可复制命令）、错误码到 HTTP 状态与错误分类的映射、GixError 与 notFound。不负责异常转换。
+    responsibility: >-
+      Envelope、Next（下一步：一句话、等谁、可复制命令）、错误码到 HTTP 状态与错误分类的映射（含架构台请求版本不支持 unsupported_version → 400）、GixError 与 notFound。不负责异常转换。
     codeRefs: [packages/core/src/tools/result.ts]
     provides: [if.base.tools.GixError, if.base.tools.notFound, if.base.tools.statusOf]
     dataStructures: [ds.Envelope, ds.Next]
@@ -205,12 +209,25 @@ modules:
     codeRefs: [packages/core/src/ports/remote.ts, packages/core/src/ports/local-smoke.ts, packages/core/src/ports/runner.ts, packages/core/src/ports/reviewer.ts]
     provides: [if.base.ports.RemotePort, if.base.ports.LocalSmokePort, if.base.ports.RunnerPort, if.base.ports.ReviewerPort]
 
+  - id: base.ports.arch
+    parent: base.ports
+    name: 架构台执行端口
+    kind: component
+    summary: 定义让执行机在架构台仓库跑命令的端口与命令约定
+    responsibility: >-
+      ArchPort（apply：说明书卡同意后跑 arch own / baseline / review 并提交到描述分支；diff：算人拥有文件的改动；stale：合入后判说明书过期；archive：归档设计）及其请求与记录形状；
+      与架构台约定的命令与参数（desk-contract.ts：ARCH_AFTER、ARCH_CLI、afterArgs）、arch gate 输出里「约定内、描述待跟上」的字段名与解析、设计名取法。端口只执行和记录，不判定；
+      desk-contract.ts 物理上在 core/src/modules/arch/ 下，只放常量与纯函数、不引用任何业务模块，归在这里是因为它定义的是端口的命令词汇。
+    codeRefs: [packages/core/src/ports/arch.ts, packages/core/src/modules/arch/desk-contract.ts]
+    provides: [if.base.ports.ArchPort, if.base.ports.parsePlannedUndescribed]
+
   - id: base.ports.fakes
     parent: base.ports
     name: 内存假实现
     kind: component
-    summary: 给测试六个可预置结果的内存假端口
-    responsibility: FakeGitLab、FakeGitLocal、FakeRemote、FakeLocalSmoke、FakeRunner、FakeReviewer 与 createFakePorts。不用于生产。
+    summary: 给测试七个可预置结果的内存假端口
+    responsibility: >-
+      FakeGitLab、FakeGitLocal、FakeRemote、FakeLocalSmoke、FakeRunner、FakeReviewer、FakeArch 与 createFakePorts。不用于生产。
     codeRefs: [packages/core/src/ports/fakes/**]
 
   # ───────── base.forge ─────────
@@ -263,7 +280,8 @@ modules:
     name: 图解夹具
     kind: component
     summary: 给测试一份能过核对的最小图解与方案档案
-    responsibility: minimalExplainHtml 生成照模板结构的一屏图解；seedPlanWithExplain 存图解文件并直插一版方案档案。不负责图解核对规则。
+    responsibility: >-
+      minimalExplainHtml 生成照模板结构的一屏图解（按正文 .wrap 的 scrollHeight 回报高度）；seedPlanWithExplain 存图解文件并直插一版方案档案。不负责图解核对规则。
     codeRefs: [packages/core/src/testing/explain.ts]
 
 relations:
@@ -618,6 +636,27 @@ interfaces:
     signature: |
       mergeabilityFromGitlab(f: GlMergeFields, o: { target_sha: string | null; files?: string[] }): MrMergeability
     semantics: 纯函数；GitLab 还在重算（unchecked / checking 等）时给 checking，不拿上一次的 has_conflicts 当结论。
+
+  - id: if.base.ports.ArchPort
+    name: ArchPort
+    owner: base.ports.arch
+    signature: |
+      interface ArchPort {
+        apply(req: ArchApplyRequest): Promise<ArchApplyRecord>      // own / baseline / review，提交到描述分支（带 GIX-Card）
+        diff(req: ArchDiffRequest): Promise<ArchDiffRecord>         // 人拥有文件在描述仓库里的 git diff
+        stale(req: ArchStaleRequest): Promise<ArchStaleRecord>      // arch stale --json，只读
+        archive(req: ArchArchiveRequest): Promise<ArchApplyRecord>  // arch sketch archive <设计>
+      }
+    semantics: 都在跑 GIX 的这台机器上做，架构台检出目录取执行机环境 ARCH_DESK；只执行和记录（命令、退出码、输出、分支、提交），判要不要执行、建不建任务在业务模块。
+    implementedBy: [server.adapters.arch, base.ports.fakes]
+  - id: if.base.ports.parsePlannedUndescribed
+    name: parsePlannedUndescribed
+    owner: base.ports.arch
+    signature: |
+      parsePlannedUndescribed(raw: string | null | undefined): PlannedUndescribed[] | null
+      plannedUndescribedText(n: number): string
+      afterArgs(a: ArchAfter, req): string[]
+    semantics: 纯函数：从 arch gate 的 JSON 输出里取「约定内的新连线，描述待跟上」那一列（不是 gate JSON 返回 null）；按决定种类拼执行机命令参数。
 
 dataStructures:
   - id: ds.Actor
