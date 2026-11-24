@@ -32,6 +32,15 @@
  *   slice (--modules a,b | --sketch <文件> | --diff <base>..<head> [--sketch <文件>]) [--svg [<文件>] | --json] [--title <标题>]
  *                                 定位图（SL-1–SL-8，契约 X2）：涉及的模块、一跳邻居与变化的线画成内联 SVG（锚点 m: / r: / d:）；
  *                                 布局在 vite-node 子进程里（scripts/export/slice-cli.ts）。只读、不判红绿
+ *   locate --batch <路径…> [--from <文件>|-] [--schema 1] [--json]
+ *                                 批量定位（LB-1–LB-5，契约 X9 §9.1，C1）：一组路径（还不存在的按归属规则预测）落到哪些模块、是否跨层、是否动对外接口、
+ *                                 是否改分层（恒否）、难撤回，每个模块附影响面摘要；多于一个位置参数时自动按批量。只读
+ *   sketch validate --sketch <文件> [--svg [<文件>]] [--accepted <文件>] [--schema 1] [--json]
+ *                                 草图校验（SV-1–SV-4，契约 X9 §9.2，C2）：草图本身（同页面的 validateSketch）、约定要改什么、难撤回，可附落点图；
+ *                                 0 能用、1 有格式错误、2 没跑成。只读
+ *   turn-check [--base <ref>] [--sketch <文件>] [--text | --json]
+ *                                 回合后判定（TC-1–TC-4，契约 X8）：缺省 base = HEAD（工作树里还没提交的改动），提示新增违规、环度上升、没描述的依赖、
+ *                                 约定外的连线（给了约定草图时）；只提示不拦——0 判完了、2 环境问题。只读
  *   report                        拦截报告（Q4）
  *   explainer [<模块>] [--write]  图解的依据状态（EX-9）：一致 / 基于旧描述 · N 处改动 / 未记录，附改动明细（多项目时按模块推出项目）；
  *                                 --write 把现在的依据写进图解的 arch-basis（生成图解或按改动核对完之后执行）
@@ -39,8 +48,9 @@
  *   own                           登记人拥有文件的指纹 governance/owned.json（X6，人改完草图 / 规则 / 忽略清单后执行）
  *   sketch-check [--design <设计>] [--revision <轮次>]   草图核验（X4、X17）：缺省为活动草图对当前版本；给了设计时逐张报告，
  *                                 并附两个对比（相对基线、相对当前版本 / 该轮），按血缘表述
- *   sketch-check --sketch <文件> [--accepted <文件>] [--against head|<ref>] [--schema 1] [--json]
- *                                 外部草图核验（SK-1–SK-4，契约 X4 §4.2，I5）：对 head（缺省工作树）的加载结果核，偏差带稳定键；不判红绿（0 核完 / 2 没核成）
+ *   sketch-check --sketch <文件> [--base <ref>] [--accepted <文件>] [--against head|<ref>] [--schema 1] [--json]
+ *                                 外部草图核验（SK-1–SK-6，契约 X4 §4.2，I5）：对 head（缺省工作树）的加载结果核，偏差带稳定键；给了 --base 另出「约定外」
+ *                                 （base→head 新增、草图没覆盖的模块依赖，sketch.unplanned）；不判红绿（0 核完 / 2 没核成）
  *   tasks <设计>                  任务单（TK-2–TK-4、DL-36、DL-37、DL-85–DL-89）：按落点三组（改代码 / 改说明 / 人来做），每项「怎样算做到」、代码证据与状态
  *                                 （✓ / 待做 / 不核验，由核验与代码事实推出），对不上号的偏差单列并给原因，末尾「实施约定」；缺省 Markdown（复制给写代码的 agent），
  *                                 --json 导出给外部系统；与 MCP 工具 tasks、页面「任务单」同一份结果
@@ -82,6 +92,8 @@ import { ServiceError, createService, tasksOutput } from './agent/service'
 import { printClassify, runClassify } from './agent/classify'
 import { GateError, descriptionText, gateErrorDoc, gatePreflight, gateTap, gateText, runGate } from './agent/gate'
 import { runDiff, runSketchCheck, runSlice, type DiffDoc, type SliceInput } from './agent/diff'
+import { runTurnCheck } from './agent/turn'
+import { runSketchValidate } from './agent/sketchValidate'
 import { measureClarityProcess } from '../vite/governanceStore'
 import { resolveModelRoot } from '../vite/readModelDir'
 
@@ -115,6 +127,7 @@ for (let i = 0; i < argv.length; i++) {
       '--diff',
       '--title',
       '--hops',
+      '--from',
     ].includes(a)
   )
     flags.set(a.slice(2), argv[++i] ?? '')
@@ -358,7 +371,8 @@ function sketchCheckExternal(file: string): number {
     const r = runSketchCheck({
       root,
       project,
-      base: '',
+      // SK-6：给了 --base 才出「约定外」；GIX 传 "$GIX_TARGET_REF"
+      base: str('base') ?? '',
       schema: schemaOpt(),
       sketch: callerPath(file),
       sketchShown: file,
@@ -368,11 +382,87 @@ function sketchCheckExternal(file: string): number {
     if (asJson) console.log(JSON.stringify(r, null, 2))
     else {
       console.log(
-        `草图「${r.sketch.id}」（挂在「${r.sketch.mount ?? '?'}」）对 ${r.against.ref} ${r.against.commit?.slice(0, 8) ?? ''}：${r.consistent ? '一致' : `偏差 ${r.counts.error + r.counts.warning}`}（已认可 / 只提示 ${r.counts.info}）`,
+        `草图「${r.sketch.id}」（挂在「${r.sketch.mount ?? '?'}」）对 ${r.against.ref} ${r.against.commit?.slice(0, 8) ?? ''}${'base' in r && r.base ? `（约定外相对 ${r.base.ref}）` : ''}：${r.consistent ? '一致' : `偏差 ${r.counts.error + r.counts.warning}`}（已认可 / 只提示 ${r.counts.info}）`,
       )
       for (const x of r.parseIssues) console.log(`  草图本身：${x.message}（${x.at}）`)
       for (const d of r.deviations) console.log(`  ${SEV[d.severity]}  ${d.key}  ${d.title}`)
     }
+    return 0
+  })
+}
+
+/** X9 §9.1（C1）：批量定位；路径来自位置参数与 --from <文件>（一行一条，`-` 为 stdin）；0 算完、2 没算成 */
+function locateBatch(): number {
+  return contract('arch.locate', () => {
+    const fromFile = str('from')
+    const listed = fromFile ? (fromFile === '-' ? fs.readFileSync(0, 'utf8') : fs.readFileSync(callerPath(fromFile), 'utf8')).split('\n') : []
+    const paths = [...rest, ...listed].map(x => x.trim()).filter(Boolean)
+    if (!paths.length) throw new GateError('usage', '用法：arch locate --batch <路径…> [--from <文件>|-] --project <项目> [--schema 1] [--json]')
+    const schema = schemaOpt()
+    if (schema !== undefined && schema !== 1) throw new GateError('schema', `不支持 --schema ${schema}；支持的版本：1`)
+    let r: ReturnType<typeof svc.locateBatch>
+    try {
+      r = svc.locateBatch(paths, project)
+    } catch (e) {
+      throw new GateError(e instanceof ServiceError && /不在源码根/.test(e.message) ? 'usage' : 'load', e instanceof Error ? e.message : String(e))
+    }
+    const doc = { schemaVersion: 1, kind: 'arch.locate', tool: 'arch 0094/1', generatedAt: new Date().toISOString(), ...r }
+    if (asJson) console.log(JSON.stringify(doc, null, 2))
+    else {
+      console.log(`批量定位（${r.project}）：${r.summary}`)
+      for (const m of r.modules)
+        console.log(
+          `  ${m.module.name}（${m.module.id}）：${m.paths.length} 条路径${m.entry ? '，含入口' : ''}${m.empty ? '，头一回有代码' : ''}；牵动 ${m.impact.dependents} 个模块${m.layers.length ? `；层 ${m.layers.map(l => l.layer.name).join(' / ')}` : ''}`,
+        )
+      for (const p of r.paths.filter(x => x.status !== 'owned'))
+        console.log(`  ${p.path}：${p.status}${p.owners.length ? `（${p.owners.map(o => o.name).join('、')}）` : ''}`)
+      for (const h of r.structuralHard) console.log(`  难撤回：${h.text}`)
+    }
+    return 0
+  })
+}
+
+/** X9 §9.2（C2）：草图校验；0 能用、1 有格式错误、2 没跑成 */
+function sketchValidate(): number {
+  return contract('arch.sketch-validate', () => {
+    const file = str('sketch')
+    if (!file) throw new GateError('usage', '用法：arch sketch validate --sketch <文件> --project <项目> [--svg [<文件>]] [--json] [--schema 1]')
+    const svgFlag = flags.get('svg')
+    const doc = runSketchValidate({
+      root,
+      project,
+      schema: schemaOpt(),
+      sketch: callerPath(file),
+      sketchShown: file,
+      accepted: str('accepted') ? callerPath(str('accepted')!) : undefined,
+      svg: svgFlag !== undefined,
+      title: str('title'),
+    })
+    if (typeof svgFlag === 'string' && doc.slice) fs.writeFileSync(callerPath(svgFlag), `${doc.slice.svg}\n`)
+    if (asJson) console.log(JSON.stringify(doc, null, 2))
+    else if (svgFlag === true && doc.slice) console.log(doc.slice.svg)
+    else {
+      console.log(`草图「${doc.sketch.id}」（挂在「${doc.sketch.mount}」）：${doc.summary}`)
+      for (const i of doc.issues) console.log(`  ${i.severity === 'error' ? '错误' : i.severity === 'warning' ? '提醒' : '提示'}  ${i.message}（${i.at}）`)
+      for (const c of doc.changes) console.log(`  约定：${c.message}`)
+      for (const h of doc.structuralHard) console.log(`  难撤回：${h.text}`)
+    }
+    return doc.ok ? 0 : 1
+  })
+}
+
+/** X8：回合后判定；只提示不拦——0 判完了、2 环境问题（钩子忽略）；--text（缺省）给几行中文、--json 给文档 */
+function turnCheck(): number {
+  return contract('arch.turn-check', () => {
+    const sketch = str('sketch')
+    const doc = runTurnCheck({
+      root,
+      project,
+      base: str('base'),
+      schema: schemaOpt(),
+      ...(sketch ? { sketch: callerPath(sketch), sketchShown: sketch } : {}),
+    })
+    console.log(asJson ? JSON.stringify(doc, null, 2) : doc.lines.join('\n'))
     return 0
   })
 }
@@ -435,8 +525,12 @@ async function run(): Promise<number> {
     case 'overview':
       return out(svc.overview(project))
     case 'locate':
+      // C1（X9 §9.1）：多条路径或 --batch / --from 为批量定位
+      if (flags.has('batch') || flags.has('from') || rest.length > 1) return locateBatch()
       need(1, '<文件或模块>')
       return out(svc.locate(rest[0], project))
+    case 'turn-check':
+      return turnCheck()
     case 'check': {
       need(2, '<from> <to>')
       const names = typeof flags.get('names') === 'string' ? (flags.get('names') as string).split(',').filter(Boolean) : []
@@ -523,6 +617,8 @@ async function run(): Promise<number> {
     }
     case 'sketch': {
       // DL-89：设计一律可写成位置参数或 --design，项目按设计推出
+      // C2（X9 §9.2）：草图校验，不按设计
+      if (rest[0] === 'validate') return sketchValidate()
       const design = str('design') ?? rest[1]
       if (rest[0] === 'list' && design) return out(svc.designSketches(project, design))
       if (rest[0] === 'preview' && design) {
@@ -549,7 +645,9 @@ async function run(): Promise<number> {
         return 0
       }
       if (rest[0] !== 'archive' || !design)
-        throw new ServiceError('用法：npm run arch -- sketch archive|preview|list|early <设计> [--apply|--revert]（或 --design <设计>；项目按设计推出）')
+        throw new ServiceError(
+          '用法：npm run arch -- sketch archive|preview|list|early <设计> [--apply|--revert]（或 --design <设计>；项目按设计推出）｜sketch validate --sketch <文件>',
+        )
       const r = svc.sketchArchive(project, design)
       if (asJson) console.log(JSON.stringify(r, null, 2))
       else {
@@ -617,7 +715,7 @@ async function run(): Promise<number> {
     }
     default:
       console.error(
-        '用法：npm run arch -- <projects|overview|gate|diff|slice|locate|check|violations|cycles|rescan|issues|hotspots|coupling|impact|metrics|tiers|strata|place|surface|report|baseline|own|explainer|sketch-check|sketch|tasks|classify> [参数] [--project <项目>] [--json]',
+        '用法：npm run arch -- <projects|overview|gate|diff|slice|turn-check|locate|check|violations|cycles|rescan|issues|hotspots|coupling|impact|metrics|tiers|strata|place|surface|report|baseline|own|explainer|sketch-check|sketch|tasks|classify> [参数] [--project <项目>] [--json]',
       )
       return 2
   }

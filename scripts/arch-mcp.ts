@@ -52,6 +52,17 @@ server.registerTool(
 )
 
 server.registerTool(
+  'locate_paths',
+  {
+    title: '批量定位一组路径',
+    description:
+      '开工前用（C1，契约 X9 §9.1）：给出打算改的一组文件路径（还不存在的文件按描述的归属规则预测），返回涉及哪些模块（各带所在的层、是否含入口、是否头一回有代码、改它牵动多少模块）、是否跨层、是否动对外接口、是否改分层、难撤回的改动。与命令 arch locate --batch 同一份结果。',
+    inputSchema: { paths: z.array(z.string()).min(1).describe('相对源码根目录的文件路径（或源码根下的绝对路径）'), project },
+  },
+  ({ paths, project }) => reply(() => svc.locateBatch(paths, project)),
+)
+
+server.registerTool(
   'check_dependency',
   {
     title: '写前判定一条依赖',

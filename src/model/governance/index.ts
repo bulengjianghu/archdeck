@@ -34,7 +34,7 @@ export type { EntryOf, DepProbe, Judgement, ModuleRules } from './rules'
 export { gradeBundles, exceptionsOf, forcedExceptions, type BundleGrading, type ExceptionKind, type GradeInput, type LineGrade } from './grades'
 export { stronglyConnected, valueDeps, moduleCycles, fileCycles, cyclicityOf } from './cycles'
 export { governanceReport, gateIssues, makeBaseline, entryResolver } from './report'
-export { orderJudgement, siblingsUnderLca } from './rules'
+export { orderJudgement, siblingsUnderLca, layerJudgement } from './rules'
 export { orderStatus, invariantStatus, uncheckedInvariants, parseInvariantRule, type GuardState, type GuardReport } from './orders'
 export { claimDeps, levelPositions, type LevelPositions } from './position'
 export { draftStrata, draftPrompt, needsDraft, type StrataDraft } from './draftStrata'
@@ -113,6 +113,7 @@ export type { ClaimVerdict, ContrastMember, ContrastPlace, ContrastPlaceCounts, 
 export { elementOrder } from './surface'
 export { compareGate, type GateResult, type GateInput, type GateSide, type GateModule, type GatePrinciple, type GateViolation, type GateCycle, type GateUndescribed, type GateEvidence, type PrincipleSource } from './branchGate'
 export { compareDiff, diffSides, type DiffSide, type DiffSidesInput, type DiffResult, type DiffInput, type DiffDep, type DiffTouched, type ChangedFile, type HardKind } from './branchDiff'
+export { locatePaths, type BatchLocation, type BatchLocateInput, type PathModule, type PathLocation } from './batchLocate'
 export {
   sliceOfModules,
   sliceOfSketch,

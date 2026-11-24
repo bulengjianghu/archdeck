@@ -31,6 +31,7 @@ import {
   evolutionStats,
   hotspots,
   impactOf,
+  locatePaths,
   levelTiers,
   placeSuggestion,
   strataMetrics,
@@ -358,6 +359,31 @@ export function createService(opts: ServiceOptions) {
       const l = load(p)
       if (l.index.modules.has(target)) return { kind: 'module' as const, module: describeModule(l.index, l.own, l.report, l.entryOf, target) }
       return { kind: 'file' as const, ...locateFile(l.index, l.own, l.files, l.report, l.entryOf, target.replace(/^\.\//, '')) }
+    },
+
+    /**
+     * C1（LB-1–LB-5，契约 X9 §9.1）：批量定位——一组路径（源码根相对，或源码根下的绝对路径）落到哪些模块、是否跨层、是否动对外接口、是否改分层；
+     * 每个涉及的模块另带影响面摘要（K15：传入闭包的模块数，即改它牵动多少模块）。只读，不记 ledger
+     */
+    locateBatch(paths: readonly string[], p?: string) {
+      const l = load(p)
+      const norm = (x: string) => {
+        const t = x.trim()
+        const rel = path.isAbsolute(t) ? path.relative(l.tree.root, t) : t
+        return rel.replace(/^\.\//, '').split(path.sep).join('/')
+      }
+      const outside = paths.filter(x => path.isAbsolute(x.trim()) && path.relative(l.tree.root, x.trim()).startsWith('..'))
+      if (outside.length) throw new ServiceError(`路径不在源码根 ${l.tree.root} 下：${outside.join('、')}`)
+      const r = locatePaths({ index: l.index, own: l.own, files: l.files, entryOf: l.entryOf, paths: paths.map(norm).filter(Boolean) })
+      return {
+        project: l.project,
+        sourceRoot: l.tree.root,
+        ...r,
+        modules: r.modules.map(m => {
+          const imp = impactOf(l.index, l.report, m.module.id, { own: l.own, surface: l.surface })
+          return { ...m, impact: { dependents: imp?.incoming.length ?? 0, dependencies: imp?.outgoing.length ?? 0 } }
+        }),
+      }
     },
 
     /** Q2：写前判定；to 为模块 ID、清单中的文件，或从 from 文件出发的导入说明符（names 为命名导入的名称） */
