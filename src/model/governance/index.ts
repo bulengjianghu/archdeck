@@ -122,3 +122,4 @@ export {
   SliceError,
   SLICE_LEGEND,
 } from './slice'
+export { staleModules, staleSummary, type StaleInput, type StaleModule, type StaleReason, type StaleResult } from './stale'

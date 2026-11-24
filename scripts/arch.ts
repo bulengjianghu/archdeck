@@ -41,6 +41,9 @@
  *   turn-check [--base <ref>] [--sketch <文件>] [--text | --json]
  *                                 回合后判定（TC-1–TC-4，契约 X8）：缺省 base = HEAD（工作树里还没提交的改动），提示新增违规、环度上升、没描述的依赖、
  *                                 约定外的连线（给了约定草图时）；只提示不拦——0 判完了、2 环境问题。只读
+ *   stale --base <ref> --head <ref> [--schema 1] [--json]
+ *                                 合入后过期检查（SL-1–SL-4，契约 X10，C6）：base..head 改到的源码让哪些模块的描述（改到的路径在 source.commit 之后也改过）
+ *                                 或图解（已过期，或本身 / 直接子模块的描述过期）过期；GIX 合入后由执行机跑，count > 0 时记线索走立项。只读；0 判完、2 没判成
  *   report                        拦截报告（Q4）
  *   explainer [<模块>] [--write]  图解的依据状态（EX-9）：一致 / 基于旧描述 · N 处改动 / 未记录，附改动明细（多项目时按模块推出项目）；
  *                                 --write 把现在的依据写进图解的 arch-basis（生成图解或按改动核对完之后执行）
@@ -93,6 +96,7 @@ import { printClassify, runClassify } from './agent/classify'
 import { GateError, descriptionText, gateErrorDoc, gatePreflight, gateTap, gateText, runGate } from './agent/gate'
 import { runDiff, runSketchCheck, runSlice, type DiffDoc, type SliceInput } from './agent/diff'
 import { runTurnCheck } from './agent/turn'
+import { runStale, staleText } from './agent/stale'
 import { runSketchValidate } from './agent/sketchValidate'
 import { measureClarityProcess } from '../vite/governanceStore'
 import { resolveModelRoot } from '../vite/readModelDir'
@@ -467,6 +471,18 @@ function turnCheck(): number {
   })
 }
 
+/** X10（C6）：合入后过期检查；0 判完（count 可以为 0）、2 没判成 */
+function stale(): number {
+  return contract('arch.stale', () => {
+    const base = str('base')
+    const head = str('head')
+    if (!base || !head) throw new GateError('usage', '用法：arch stale --project <项目> --base <ref> --head <ref> [--schema 1] [--json]')
+    const doc = runStale({ root, project, base, head, schema: schemaOpt() })
+    console.log(asJson ? JSON.stringify(doc, null, 2) : staleText(doc))
+    return 0
+  })
+}
+
 /** X2：定位图；0 出图、2 没出成 */
 function slice(): number {
   return contract('arch.slice', () => {
@@ -531,6 +547,8 @@ async function run(): Promise<number> {
       return out(svc.locate(rest[0], project))
     case 'turn-check':
       return turnCheck()
+    case 'stale':
+      return stale()
     case 'check': {
       need(2, '<from> <to>')
       const names = typeof flags.get('names') === 'string' ? (flags.get('names') as string).split(',').filter(Boolean) : []
