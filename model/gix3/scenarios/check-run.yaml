@@ -9,7 +9,7 @@ scenario:
     - async: { from: server.routes.mcp, to: base.tools, label: 'invokeTool(checkRun)' }
     - async: { from: base.tools.invoke, to: flow.proof.runner.tools, label: 'handler(ctx, input)' }
     - async: { from: flow.proof.runner.tools, to: flow.proof.runner.service, label: 'startRun(ctx, input)' }
-    - call: { from: flow.proof.runner.service, to: flow.merge.gate, label: 'resolveMrHead(project, mr_iid)' }
+    - async: { from: flow.proof.runner.service, to: flow.merge.gate, relation: rel.proof.runner-head, label: 'resolveMrHead(project, mr_iid)' }
     - async: { from: flow.proof.runner.service, to: flow.proof.runner.grant, label: 'standingConsent(task, check, effects)' }
     - alt:
         - when: 有副作用、没有常驻授权，也没人同意过
@@ -24,5 +24,5 @@ scenario:
             - call: { from: flow.proof.runner.service, to: flow.proof.evidence.judges, label: 'parseJunit(raw)' }
             - call: { from: flow.proof.runner.service, to: flow.proof.evidence.store, label: 'archiveRaw(output)' }
             - async: { from: flow.proof.runner.service, to: flow.proof.evidence.fetch, label: 'writeEvidence(source=runner)' }
-            - async: { from: flow.proof.runner.service, to: flow.merge.gate, label: 'rejudgeIfJudged(task)' }
+            - async: { from: flow.proof.runner.service, to: flow.merge.gate, relation: rel.proof.runner-rejudge, label: 'rejudgeIfJudged(task)' }
     - call: { id: status, from: actor.agent, to: server.routes.mcp, label: 'check_run_status(task, run)' }
