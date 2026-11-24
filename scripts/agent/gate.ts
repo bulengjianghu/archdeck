@@ -8,7 +8,7 @@
  * - 退出码：0 绿、1 红、2 没跑成（GateError）。预检（--preflight）单独可跑，放进 GIX 检查项的 setup（P3）。
  */
 import path from 'node:path'
-import { compareGate, loadModel, type GateResult } from '../../src/model'
+import { compareGate, loadModel, plannedCover, type GateResult, type SketchEntity } from '../../src/model'
 import { listProjectIds, readProject, resolveModelRoot } from '../../vite/readModelDir'
 import { readSourceTree, sourceRootEnvKey } from '../../vite/readSource'
 import { CheckoutError, cachedCheckout, checkoutCacheDir, headCommit, isWorkTree, pruneCheckouts, resolveCommit } from '../checkout'
@@ -42,6 +42,11 @@ export interface GateOptions {
   now?: () => Date
 }
 
+/** GT-12（C-1(a)）：gate 的约定草图（命令行已读好） */
+export interface GateRunOptions extends GateOptions {
+  sketch?: { entity: SketchEntity; file: string; sha1: string }
+}
+
 export interface GateDoc extends GateResult {
   schemaVersion: number
   kind: 'arch.gate'
@@ -51,6 +56,8 @@ export interface GateDoc extends GateResult {
   base: { ref: string; commit: string }
   head: { ref: string; commit: string | null }
   description: { source: 'arch-desk'; commit: string | null }
+  /** 给了 --sketch 时：约定草图（plannedUndescribed 按它判） */
+  sketch?: { id: string; file: string; sha1: string }
 }
 
 /** 支持的源码语言（架构台只提取 TS / JS 的代码事实，ADR-0094 后果） */
@@ -200,14 +207,16 @@ export const docHead = <K extends string>(kind: K, opts: GateOptions, project: s
 })
 
 /** 架构检查：两次只读加载、比较，给出契约 §3.6 的文档 */
-export function runGate(opts: GateOptions): GateDoc {
+export function runGate(opts: GateRunOptions): GateDoc {
   const s = loadSides(opts)
-  const result = compareGate({ index: s.head.index, base: s.base.report, head: s.head.report, headIssues: s.head.issues, modelDir: s.modelDir })
+  const planned = opts.sketch ? plannedCover(s.head.index, opts.sketch.entity.def) : undefined
+  const result = compareGate({ index: s.head.index, base: s.base.report, head: s.head.report, headIssues: s.head.issues, modelDir: s.modelDir, planned })
   return {
     ...docHead('arch.gate', opts, s.ready.project),
     base: { ref: opts.base, commit: s.ready.baseCommit },
     head: { ref: s.headRef, commit: s.headCommit },
     description: { source: 'arch-desk', commit: s.ready.description },
+    ...(opts.sketch ? { sketch: { id: opts.sketch.entity.def.id, file: opts.sketch.file, sha1: opts.sketch.sha1 } } : {}),
     ...result,
   }
 }
@@ -232,7 +241,10 @@ interface TapCase {
   message?: string
 }
 
-export function gateTap(doc: Pick<GateDoc, 'violations' | 'cycles' | 'undescribed' | 'owned'> & Partial<Pick<GateDoc, 'violationsRemoved'>>): string {
+export function gateTap(
+  doc: Pick<GateDoc, 'violations' | 'cycles' | 'undescribed' | 'owned'> & Partial<Pick<GateDoc, 'violationsRemoved' | 'plannedUndescribed'>>,
+): string {
+  const planned = doc.plannedUndescribed?.length ?? 0
   const firstPrinciple = (ps: readonly { text: string; source: string }[], label: string) => (ps[0] ? `${label}：${ps[0].text}` : undefined)
   const removed = doc.violationsRemoved ?? 0
   const suites: { name: string; cases: TapCase[]; pass: string; extra?: TapCase[] }[] = [
@@ -267,6 +279,16 @@ export function gateTap(doc: Pick<GateDoc, 'violations' | 'cycles' | 'undescribe
       name: '没描述的依赖',
       pass: '没有新增',
       cases: doc.undescribed.map(u => ({ ok: false, name: `${u.from.name} → ${u.to.name}`, message: firstPrinciple(u.principles, '背景（父模块的原则）') })),
+      // GT-12（C-1(a)）：约定内的新连线另起一条通过的用例，放行门据此出一条提示
+      extra: planned
+        ? [
+            {
+              ok: true,
+              name: `约定内的新连线，描述待跟上 ${planned} 条`,
+              message: doc.plannedUndescribed!.map(u => `${u.from.name} → ${u.to.name}`).join('；'),
+            },
+          ]
+        : [],
     },
     { name: '人拥有的文件', pass: '都已登记', cases: doc.owned.map(o => ({ ok: false, name: `${o.file} 改了没登记` })) },
   ]
@@ -303,6 +325,10 @@ export function gateText(doc: GateDoc): string {
   for (const u of doc.undescribed) {
     out.push(`\n  没描述的依赖 ${u.from.name}（${u.from.id}）→ ${u.to.name}（${u.to.id}）${u.principles[0] ? `\n    背景：${u.principles[0].text}` : ''}`)
     for (const e of u.evidence) out.push(`    ${e.from}:${e.line} → ${e.to}`)
+  }
+  if (doc.plannedUndescribed.length) {
+    out.push(`\n  约定内的新连线，描述待跟上 ${doc.plannedUndescribed.length} 条（不拦；合入后由 arch stale 判描述过期）：`)
+    for (const u of doc.plannedUndescribed) out.push(`    ${u.from.name}（${u.from.id}）→ ${u.to.name}（${u.to.id}）`)
   }
   for (const o of doc.owned) out.push(`\n  人拥有的文件改了没登记：${o.file}`)
   return out.join('\n')

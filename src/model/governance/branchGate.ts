@@ -69,8 +69,10 @@ export interface GateResult {
   violationsRemoved: number
   cycles: { base: Cyclicity; head: Cyclicity; grew: boolean; added: GateCycle[] }
   undescribed: GateUndescribed[]
+  /** C-1(a)（联调 54，59 §1）：新增的没描述依赖里被约定草图关系覆盖的——约定内的新连线，描述待跟上；不判红 */
+  plannedUndescribed: GateUndescribed[]
   owned: { file: string; state: 'changed' }[]
-  counts: { violations: number; cyclesAdded: number; undescribed: number; owned: number }
+  counts: { violations: number; cyclesAdded: number; undescribed: number; plannedUndescribed: number; owned: number }
 }
 
 /** 一边的材料：治理报告的子集 */
@@ -85,6 +87,8 @@ export interface GateInput {
   headIssues: readonly Issue[]
   /** 出处前缀：项目描述目录相对架构台包的路径，如 model/gix3 */
   modelDir: string
+  /** C-1(a)：给了约定草图时，这条模块依赖是否被草图关系覆盖（`arch gate --sketch`，覆盖口径同 SK-6） */
+  planned?: (from: string, to: string) => boolean
 }
 
 const EVIDENCE_LIMIT = 5
@@ -202,23 +206,30 @@ export function compareGate(input: GateInput): GateResult {
 
   // GT-4：新增未描述依赖
   const baseUndescribed = new Set(base.undescribed.map(d => d.key))
-  const undescribed = head.undescribed
-    .filter(d => !baseUndescribed.has(d.key))
-    .map(
-      (d: ModuleDep): GateUndescribed => ({
-        key: d.key,
-        from: mod(d.from),
-        to: mod(d.to),
-        ...evidenceOf(d.files),
-        principles: abstractionOf(parentOf(d.from)),
-        anchor: `d:${d.from}->${d.to}`,
-      }),
-    )
+  const toUndescribed = (d: ModuleDep): GateUndescribed => ({
+    key: d.key,
+    from: mod(d.from),
+    to: mod(d.to),
+    ...evidenceOf(d.files),
+    principles: abstractionOf(parentOf(d.from)),
+    anchor: `d:${d.from}->${d.to}`,
+  })
+  const newUndescribed = head.undescribed.filter(d => !baseUndescribed.has(d.key))
+  // C-1(a)：约定草图关系覆盖的另列，不判红（描述由合入后 C6 判过期、G11 自建任务跟上）
+  const isPlanned = (d: ModuleDep) => !!input.planned?.(d.from, d.to)
+  const undescribed = newUndescribed.filter(d => !isPlanned(d)).map(toUndescribed)
+  const plannedUndescribed = newUndescribed.filter(isPlanned).map(toUndescribed)
 
   // GT-5：人拥有文件未登记
   const owned = [...new Set(input.headIssues.filter(i => i.code === 'owned.changed' && i.file).map(i => i.file!))].map(file => ({ file, state: 'changed' as const }))
 
-  const counts = { violations: violations.length, cyclesAdded: grew ? added.length : 0, undescribed: undescribed.length, owned: owned.length }
+  const counts = {
+    violations: violations.length,
+    cyclesAdded: grew ? added.length : 0,
+    undescribed: undescribed.length,
+    plannedUndescribed: plannedUndescribed.length,
+    owned: owned.length,
+  }
   // GT-6：任一类有新增即红
   const red = violations.length > 0 || grew || undescribed.length > 0 || owned.length > 0
   return {
@@ -229,6 +240,7 @@ export function compareGate(input: GateInput): GateResult {
     violationsRemoved,
     cycles: { base: base.cyclicity, head: head.cyclicity, grew, added },
     undescribed,
+    plannedUndescribed,
     owned,
     counts,
   }
@@ -240,6 +252,7 @@ function summaryOf(c: GateResult['counts'], grew: boolean, removed = 0): string 
     c.violations ? `新增 ${c.violations} 处违反架构规矩` : '没有新增违反架构规矩',
     grew ? `环度上升${c.cyclesAdded ? `（新出现 ${c.cyclesAdded} 个环）` : ''}` : '环没有增加',
     c.undescribed ? `新增 ${c.undescribed} 条没描述的依赖` : '没有新增没描述的依赖',
+    ...(c.plannedUndescribed ? [`约定内的新连线，描述待跟上 ${c.plannedUndescribed} 条`] : []),
     ...(c.owned ? [`${c.owned} 个人拥有的文件改了没登记`] : []),
     ...(removed ? [`消掉 ${removed} 处违反架构规矩`] : []),
   ].join('；')

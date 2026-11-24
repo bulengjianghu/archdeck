@@ -7,7 +7,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { GateError, gatePreflight, gateTap, runGate } from '../../scripts/agent/gate'
+import { GateError, gatePreflight, gateTap, gateText, runGate } from '../../scripts/agent/gate'
+import { readExternalSketch } from '../../scripts/agent/diff'
 import { cachedCheckout, headCommit, resolveCommit } from '../../scripts/checkout'
 import { parseTap } from './tapParse'
 
@@ -145,7 +146,7 @@ describe('GT-1 新增违规', () => {
     expect(d.violationsKnown).toBe(1)
     expect(d.cycles.grew).toBe(false)
     expect(d.undescribed).toEqual([])
-    expect(d.counts).toEqual({ violations: 0, cyclesAdded: 0, undescribed: 0, owned: 0 })
+    expect(d.counts).toEqual({ violations: 0, cyclesAdded: 0, undescribed: 0, plannedUndescribed: 0, owned: 0 })
     expect(d.summary).toBe('没有新增违反架构规矩；环没有增加；没有新增没描述的依赖')
   })
 })
@@ -226,6 +227,49 @@ describe('GT-4 新增未描述依赖', () => {
     expect(d.undescribed[0].principles).toEqual([
       { source: 'abstraction', text: '核心只放业务规则，子模块之间单向依赖', at: 'model/app/modules.yaml#modules.1.abstraction', fallback: true },
     ])
+  })
+})
+
+describe('GT-12 约定内的新连线（--sketch，联调 54 C-1(a)）', () => {
+  const sketchOf = (name: string, yaml: string) => {
+    write(ws, name, yaml)
+    const ext = readExternalSketch(path.join(ws, name), name)
+    return { entity: ext.entities[0], file: ext.file, sha1: ext.sha1 }
+  }
+  const run = (base: string, head: string, sketch?: ReturnType<typeof sketchOf>) =>
+    runGate({ root: pkg, env: env(), project: 'app', base, head, now: () => new Date('2026-11-24T00:00:00Z'), ...(sketch ? { sketch } : {}) })
+  it('草图关系覆盖的新增未描述依赖另列 plannedUndescribed，不判红；summary 与 TAP 写「约定内的新连线，描述待跟上 N 条」', () => {
+    const sk = sketchOf('gate-sk.yaml', 'sketch:\n  id: t-ui-base\n  mount: root\n  relations:\n    - { id: r.ui-base, from: ui, to: base, type: queries }\n')
+    const d = run(commits.c0, commits.c4, sk)
+    expect(d.verdict).toBe('green')
+    expect(d.undescribed).toEqual([])
+    expect(d.plannedUndescribed.map(u => [u.key, u.anchor])).toEqual([['ui->base', 'd:ui->base']])
+    expect(d.counts).toMatchObject({ undescribed: 0, plannedUndescribed: 1 })
+    expect(d.summary).toContain('约定内的新连线，描述待跟上 1 条')
+    expect(d.sketch).toEqual({ id: 't-ui-base', file: 'gate-sk.yaml', sha1: sk.sha1 })
+    const tap = gateTap(d)
+    expect(tap).toContain('ok 2 - 约定内的新连线，描述待跟上 1 条')
+    expect(parseTap(tap).every(c => c.status === 'passed')).toBe(true)
+    expect(gateText(d)).toContain('约定内的新连线，描述待跟上 1 条')
+  })
+  it('草图关系更深（新模块挂在描述里的模块下）也算覆盖；没覆盖的照旧判红；不给草图同以前', () => {
+    // 草图把界面拆出一个新子模块去连地基：ui.k 的祖先是 ui，覆盖 ui -> base
+    const deep = sketchOf(
+      'gate-deep.yaml',
+      'sketch:\n  id: t-deep\n  mount: ui\n  modules:\n    - { id: ui.k, name: 界面一, responsibility: 拆出 }\n  relations:\n    - { id: r.k-base, from: ui.k, to: base, type: queries }\n',
+    )
+    expect(run(commits.c0, commits.c4, deep).counts).toMatchObject({ undescribed: 0, plannedUndescribed: 1 })
+    const other = sketchOf(
+      'gate-other.yaml',
+      'sketch:\n  id: t-other\n  mount: core\n  relations:\n    - { id: r.y-base, from: core.y, to: base, type: queries }\n',
+    )
+    const red = run(commits.c0, commits.c4, other)
+    expect(red.verdict).toBe('red')
+    expect(red.undescribed.map(u => u.key)).toEqual(['ui->base'])
+    expect(red.plannedUndescribed).toEqual([])
+    const plain = run(commits.c0, commits.c4)
+    expect(plain.verdict).toBe('red')
+    expect(plain.sketch).toBeUndefined()
   })
 })
 
@@ -362,5 +406,15 @@ describe('GT-7 命令行：退出码 0 / 1 / 2、--json、--tap 按调用方目�
     expect(cli('--base', 'main', '--schema', '2', '--json').status).toBe(2)
     expect(cli('--base', 'main', '--preflight').status).toBe(0)
     expect(cli('--base', 'no-such-ref', '--preflight').status).toBe(2)
+  })
+  it('GT-12：--sketch 按调用方目录读；约定覆盖的新依赖 0（绿），读不到草图 2', () => {
+    write(ws, 'cli-sk.yaml', 'sketch:\n  id: t-cli\n  mount: root\n  relations:\n    - { id: r.ui-base, from: ui, to: base, type: queries }\n')
+    const ok = cli('--base', commits.c0, '--head', commits.c4, '--sketch', 'cli-sk.yaml', '--json', '--tap', 'planned.tap')
+    expect(ok.status).toBe(0)
+    expect(JSON.parse(ok.stdout)).toMatchObject({ verdict: 'green', counts: { plannedUndescribed: 1 } })
+    expect(fs.readFileSync(path.join(ws, 'planned.tap'), 'utf8')).toContain('约定内的新连线，描述待跟上 1 条')
+    const missing = cli('--base', commits.c0, '--head', commits.c4, '--sketch', 'nope.yaml', '--json')
+    expect(missing.status).toBe(2)
+    expect(JSON.parse(missing.stdout)).toMatchObject({ error: { code: 'sketch' } })
   })
 })

@@ -22,9 +22,10 @@
  *   strata <父模块|root>          声明的分层与次序规则（ADR-0052、ADR-0090）：各层的问题、判定问、可依赖的层、成员、Ca / Ce / I、向上依赖、次序规则与检查状态、ST-10 / ST-5 提示
  *   place <父模块|root> "<职责>"  新模块归属的建议（ST-2、M33）：已分层的列各层的判定问，未分层的列子模块，按职责文字的重合度排序；否定边界命中给出去向
  *   surface <模块>                模块表面（Q16、K18、K19）：元素清单（种类 · 声明状态 · 扇入）、W / B、越过入口清单与建议
- *   gate --base <ref> [--head <ref>] [--schema 1] [--json] [--tap <文件>] [--preflight]
+ *   gate --base <ref> [--head <ref>] [--sketch <文件>] [--schema 1] [--json] [--tap <文件>] [--preflight]
  *                                 架构检查（GT-1–GT-7，契约 X3）：同一份描述下 base 与 head 各自实算，只对新增开火——新增违规、环度上升、
  *                                 新增未描述依赖、人拥有文件未登记；每条附原则原文。只读（不写 ledger）；0 绿 / 1 红 / 2 没跑成；
+ *                                 --sketch 给约定草图时，草图关系覆盖的新依赖另列为「约定内的新连线，描述待跟上」，不判红（GT-12）；
  *                                 --preflight 只做环境预检（放进 GIX 检查项的 setup）
  *   diff --base <ref> [--head <ref>] [--sketch <文件> [--accepted <文件>]] [--schema 1] [--json]
  *                                 结构差异（GD-1–GD-5，契约 X4）：两个提交的代码事实同一份描述下比——动了哪些模块、新增 / 消失 / 变方向的模块依赖
@@ -96,7 +97,7 @@ import type { DesignComparison } from './agent/service'
 import { ServiceError, createService, tasksOutput } from './agent/service'
 import { printClassify, runClassify } from './agent/classify'
 import { GateError, descriptionText, gateErrorDoc, gatePreflight, gateTap, gateText, runGate } from './agent/gate'
-import { runDiff, runSketchCheck, runSlice, type DiffDoc, type SliceInput } from './agent/diff'
+import { runDiff, runSketchCheck, runSlice, type DiffDoc, type SliceInput, readExternalSketch } from './agent/diff'
 import { runTurnCheck } from './agent/turn'
 import { runStale, staleText } from './agent/stale'
 import { runSketchValidate } from './agent/sketchValidate'
@@ -293,13 +294,16 @@ function gate(): number {
   const schema = schemaFlag === undefined ? undefined : Number(schemaFlag)
   const opts = { root, project, base: str('base') ?? '', head: str('head'), schema: schema === undefined || Number.isInteger(schema) ? schema : NaN }
   try {
+    // GT-12（C-1(a)）：约定草图，读不到或解析不了是没跑成
+    const sketchFile = str('sketch')
+    const sketch = sketchFile ? readExternalSketch(callerPath(sketchFile), sketchFile) : undefined
     if (flags.has('preflight')) {
       const r = gatePreflight(opts)
       console.error(`架构检查预检通过：项目 ${r.project}，源码 ${r.liveRoot}，base ${opts.base} = ${r.baseCommit.slice(0, 8)}，${descriptionText(root)}`)
       return 0
     }
     console.error(`架构检查：在 base（${opts.base}）与 head（${opts.head ?? '工作树'}）上各取一次代码事实…`)
-    const doc = runGate(opts)
+    const doc = runGate({ ...opts, ...(sketch ? { sketch: { entity: sketch.entities[0], file: sketch.file, sha1: sketch.sha1 } } : {}) })
     const tap = str('tap')
     if (tap) fs.writeFileSync(callerPath(tap), gateTap(doc))
     console.log(asJson ? JSON.stringify(doc, null, 2) : gateText(doc))

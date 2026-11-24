@@ -92,6 +92,28 @@ export function sketchParents(def: SketchEntity['def']): (id: string) => string 
   return id => m.get(id)
 }
 
+/**
+ * C-1(a)（联调 54，59 §1）：约定草图的关系覆盖了哪些模块依赖——两端各落在某条草图关系两端的子树里，或反过来草图关系更深（同 SK-6 的覆盖口径）。
+ * 草图里新加的模块按草图的父链接到描述里的祖先。给 `arch gate --sketch` 把约定内、描述还没跟上的新依赖另列（不判红）
+ */
+export function plannedCover(index: ModelIndex, def: SketchEntity['def']): (from: string, to: string) => boolean {
+  const parent = sketchParents(def)
+  const path = (id: string): string[] => {
+    const known = index.pathOf.get(id)
+    if (known) return known
+    const chain = [id]
+    let p = parent(id)
+    while (p && !chain.includes(p) && !index.pathOf.has(p)) {
+      chain.unshift(p)
+      p = parent(p)
+    }
+    return p && index.pathOf.has(p) ? [...index.pathOf.get(p)!, ...chain] : chain
+  }
+  const under = (id: string, anc: string) => id === anc || path(id).includes(anc)
+  const rels = def.relations ?? []
+  return (from, to) => rels.some(r => (under(from, r.from) && under(to, r.to)) || (under(r.from, from) && under(r.to, to)))
+}
+
 export function checkSketchAgainstHead(
   index: ModelIndex,
   sketch: SketchEntity,
