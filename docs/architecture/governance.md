@@ -51,7 +51,7 @@ governanceReport(index, own, tree, deps, baseline)      模型层：纯函数
 | `sourceCommit(root)` | 源码根目录的 `git rev-parse HEAD`，失败为 `undefined` | U7 |
 | `readOwned(dir)` / `writeOwned(dir, record)` | 读写 `owned.json`：`{ updatedAt, files: { 路径: SHA-1 } }`，键排序 | X6 |
 | `ownedHashes(projectDir)` | 列出项目下人拥有的文件（`isOwnedFile`）并算指纹，交给模型层 `compareOwned` | X6 |
-| `registerOwned(modelRoot, project)` | 命令行 `arch own`：把全部人拥有文件的指纹写进 `owned.json`（只由人执行） | X6 |
+| `registerOwned(modelRoot, project)` | 命令行 `arch own`：把全部人拥有文件的指纹写进 `owned.json`（由人执行，或 GIX 卡上有人的决定记录后由执行机执行，ADR-0094） | X6 |
 | `touchOwned(modelRoot, project, file)` | 写入端点写完一个人拥有的文件后更新它的指纹（没有 `owned.json` 时新建，只含这一项） | X6 |
 
 - `readModelDir` 跳过项目下的 `governance/`（与 `designs/` 同），它不属于描述。
@@ -234,8 +234,8 @@ interface SketchCheck { sketch: string; design?: string; deviations: SketchDevia
 | `rescan` | `rescan` | Q3 | ✅ |
 | `issues [--category <类别>]` | `issues`（`format`、`category`） | 返工清单（Q7–Q9），命令行缺省 Markdown、`--json` 为 JSON | — |
 | `report` | `prevention_report` | Q4 | — |
-| `baseline` | —（Q5） | 生成基线，由人执行 | — |
-| `own` | —（X6） | 登记人拥有文件的指纹 `governance/owned.json`，由人执行 | — |
+| `baseline` | —（Q5） | 生成基线，由人执行，或 GIX 卡上有人的决定记录后由执行机执行（ADR-0094） | — |
+| `own` | —（X6） | 登记人拥有文件的指纹 `governance/owned.json`，由人执行，或 GIX 卡上有人的决定记录后由执行机执行（ADR-0094） | — |
 | `sketch-check [--design <设计>] [--revision <轮次>]` | `sketch_check` | X4：活动草图对当前版本（缺省）或设计某一轮的核验，命令行缺省给人看的文本、`--json` 为结构化结果 | — |
 | `tasks --design <设计> [--json]` | `tasks`（`design`、`format`） | TK-2–TK-4、DL-36、DL-37：任务单——改动项原号、怎样算做到、状态由核验推出（✓ / 待做 / 不核验）、对不上号单列；命令行缺省 Markdown、`--json` 为 JSON，两端走同一个出口函数 `tasksOutput` | — |
 | `sketch archive <设计>` | `sketch_archive` | X3、X8：归档 / 晋升，与页面同一函数 `archiveDesign`；不一致即拒绝 | — |
