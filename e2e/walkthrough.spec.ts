@@ -74,7 +74,7 @@ test('LY-8、LY-9、LY-26、LY-39：视图标签是文字、选中为浅蓝底�
   await openDesk(page, '/p/h5p-arch-desk?sel=m:state')
   const bar = views(page).locator('[data-group="0"] .tabs')
   expect((await bar.boundingBox())!.height).toBeLessThanOrEqual(37)
-  for (const v of ['io', 'matrix', 'explainer', 'description', 'check'] as const) await expect(viewTab(page, v).locator('.x')).toHaveCount(0)
+  for (const v of ['io', 'matrix', 'explainer', 'description', 'check', 'history'] as const) await expect(viewTab(page, v).locator('.x')).toHaveCount(0)
   // 选中态：浅蓝底（--accent-soft）、蓝字（--accent）
   const on = viewTab(page, 'explainer')
   await expect(on).toHaveClass(/\bon\b/)
@@ -125,13 +125,13 @@ test('LY-11、LY-8、LY-26：场景缺省排布——上组时序图（情境标
       .locator('.tabs > .tab')
       .evaluateAll(ts => ts.map(t => t.getAttribute('data-view-tab'))),
   ).toEqual(['sequence', 'io', 'matrix'])
-  await expect(groups.nth(1).locator('.tabs > .tab')).toHaveCount(3)
+  await expect(groups.nth(1).locator('.tabs > .tab')).toHaveCount(4)
   expect(
     await groups
       .nth(1)
       .locator('.tabs > .tab')
       .evaluateAll(ts => ts.map(t => t.getAttribute('data-view-tab'))),
-  ).toEqual(['explainer', 'description', 'check'])
+  ).toEqual(['explainer', 'description', 'check', 'history'])
   await expect(activeTab(page, 1)).toHaveAttribute('data-view-tab', 'explainer')
   const top = (await groups.nth(0).boundingBox())!.height
   const bottom = (await groups.nth(1).boundingBox())!.height

@@ -98,12 +98,12 @@ test('LY-10e、LY-26、LY-39（ADR-0067、ADR-0083、ADR-0092）：标签不可�
   await expect(views(page).locator('.tab[data-view-tab] .x')).toHaveCount(0)
   await expect(views(page).locator('.tab[draggable="true"]')).toHaveCount(0)
   // 自由情境：只有一组，看（输入输出、矩阵）与读（图解、描述、核对）之间一条竖分隔，末尾「+ ▾」（打开文档）；没有下组
-  await expect(views(page).locator('[data-group="0"] .tab')).toHaveCount(5)
+  await expect(views(page).locator('[data-group="0"] .tab')).toHaveCount(6)
   expect(
     await views(page)
       .locator('[data-group="0"] .tab')
       .evaluateAll(ts => ts.map(t => t.getAttribute('data-view-tab'))),
-  ).toEqual(['io', 'matrix', 'explainer', 'description', 'check'])
+  ).toEqual(['io', 'matrix', 'explainer', 'description', 'check', 'history'])
   await expect(views(page).locator('[data-group="0"] .sep')).toHaveCount(1)
   await expect(views(page).locator('[data-group="0"] [data-plus]')).toHaveText(/^\s*\+\s*▾\s*$/)
   await expect(views(page).locator('[data-group="0"] [data-plus]')).toHaveAttribute('aria-label', '打开文档')
@@ -129,7 +129,7 @@ test('LY-10e、LY-26、LY-39（ADR-0067、ADR-0083、ADR-0092）：标签不可�
     await views(page)
       .locator('[data-group="1"] .tab[data-view-tab]')
       .evaluateAll(ts => ts.map(t => t.getAttribute('data-view-tab'))),
-  ).toEqual(['explainer', 'description', 'check'])
+  ).toEqual(['explainer', 'description', 'check', 'history'])
   const top0 = (await groups.nth(0).boundingBox())!.height
   const sep = (await views(page).locator('.gsplit').boundingBox())!
   await page.mouse.move(sep.x + sep.width / 2, sep.y + 2)

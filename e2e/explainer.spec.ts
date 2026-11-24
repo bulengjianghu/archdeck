@@ -15,9 +15,16 @@ test('验收 6.41 第 1 条（LY-15 改写）：图解标签常驻、跟随主�
   await openDesk(page, '/p/media-web-player?level=kit&sel=m:kit')
   // 图例展开时叠在画布右上，会盖住节点上的 ▣（L48）
   await collapseDisplay(page)
-  // LY-26（ADR-0083）：自由情境一组五个视图标签「输入输出 · 矩阵 │ 图解 · 描述 · 核对」，缺省激活图解
-  await expect(tabs(page)).toHaveCount(5)
-  expect(await tabs(page).evaluateAll(ts => ts.map(t => t.getAttribute('data-view-tab')))).toEqual(['io', 'matrix', 'explainer', 'description', 'check'])
+  // LY-26（ADR-0083）：自由情境一组六个视图标签「输入输出 · 矩阵 │ 图解 · 描述 · 核对 · 履历」（履历：融合 W4 A6），缺省激活图解
+  await expect(tabs(page)).toHaveCount(6)
+  expect(await tabs(page).evaluateAll(ts => ts.map(t => t.getAttribute('data-view-tab')))).toEqual([
+    'io',
+    'matrix',
+    'explainer',
+    'description',
+    'check',
+    'history',
+  ])
   await expect(activeTab(page)).toHaveAttribute('data-view-tab', 'explainer')
   await expect(viewTab(page, 'explainer').locator('.x')).toHaveCount(0)
   await expect(story(page).locator('h1')).toContainText('播放器 Kit')
@@ -25,7 +32,7 @@ test('验收 6.41 第 1 条（LY-15 改写）：图解标签常驻、跟随主�
   await graphNode(page, 'kit.kernel').locator('[data-testid="explainer-mark"]').click()
   await expect.poll(() => query(page).get('sel')).toBe('m:kit.kernel')
   await expect(story(page).locator('h1')).toContainText('会话内核')
-  await expect(tabs(page)).toHaveCount(5)
+  await expect(tabs(page)).toHaveCount(6)
 
   // 换到描述再点 ▣：图解标签被激活
   await showView(page, 'description')
