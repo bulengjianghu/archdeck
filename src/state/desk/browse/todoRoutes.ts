@@ -41,7 +41,9 @@ export function todoRoute(project: string, index: ModelIndex, item: TodoItem): T
       type: 'confirm_owned',
       title: owned ? `确认人拥有的文件「${owned}」的改动` : `确认「${where}」的描述改动`,
       situation: [item.text, item.detail].filter(Boolean).join('\n\n'),
-      ...(file ? { files: [{ path: file, change: 'modified' as const, diff: owned ? '' : (item.detail ?? '') }] } : {}),
+      // 人拥有文件：带文件、diff 留空由执行机在描述仓库里算（57 C-2）。描述复核只带 modules：复核的对象是模块描述，
+      // 核对条目的 detail 是给人看的「职责：−…+…」，不是补丁，放进 files[].diff 执行机会当补丁去打而落盘失败（联调 64 A-3）
+      ...(owned && file ? { files: [{ path: file, change: 'modified' as const, diff: '' }] } : {}),
       // 人拥有文件 → 同意后执行机跑 arch own --files；描述复核 → arch review --modules（X6 after: review，59 §3 C-1）
       after: owned ? ['own'] : ['review'],
       ...(owned ? {} : { modules: [item.module ?? index.rootId] }),

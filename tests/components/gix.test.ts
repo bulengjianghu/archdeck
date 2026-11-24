@@ -156,6 +156,26 @@ describe('todoRoute（纯函数）', () => {
     expect(todoRoute('test', idx, item)!.request_id).toBe(r.request_id)
     expect(todoRoute('test', idx, { ...item, group: 'hint', kind: 'other-hint' })).toBeNull()
   })
+  it('描述复核（confirm）只带 modules、不带 files：detail 是给人看的文字，不能当补丁交给执行机（联调 64 A-3）', async () => {
+    const { desk } = await open('/')
+    const idx = desk.index.value!
+    const mod = [...idx.modules.keys()].find(id => id !== idx.rootId)!
+    const r = todoRoute('test', idx, {
+      key: `review:${mod}`,
+      group: 'confirm' as const,
+      kind: 'confirm-stale' as never,
+      module: mod,
+      top: null,
+      target: null,
+      text: '确认后职责变了',
+      detail: '职责：−「旧」 +「新」',
+    })!
+    expect(r.via).toBe('decision')
+    const body = r.via === 'decision' ? r.body : null
+    expect(body).toMatchObject({ type: 'confirm_owned', after: ['review'], modules: [mod] })
+    expect(body && 'files' in body).toBe(false)
+    expect(body?.situation).toContain('职责：−「旧」 +「新」')
+  })
 })
 
 describe('A9 designLead（纯函数）', () => {
