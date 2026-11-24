@@ -6,7 +6,7 @@
  * | 参数         | 含义 |
  * |--------------|------|
  * | `head`       | 实际：MR 头提交（被描述项目的仓库），必填 |
- * | `base`       | 对比起点，必填 |
+ * | `base`       | 对比起点；尽量给，没给时用 head 的父提交（`<head>^`，44 号裁决、契约 X5） |
  * | `m`          | 涉及模块，逗号分隔；打开即定位到公共父层 |
  * | `sketch`     | 约定：GIX 草图引用 `<任务号>/plan/<版本>`（经 X7 取，GIX 侧未接通） |
  * | `sketchFile` | 约定：工作区根目录下的草图文件路径（X7 接通前的过渡，TV-9） |
@@ -23,6 +23,8 @@ export interface TaskLink {
   task: string
   head: string
   base: string
+  /** 深链没带 base、按 head 的父提交（`<head>^`）比的（X5「尽量给」） */
+  baseFromHead: boolean
   /** 涉及模块（不存在的由 taskLanding 丢弃） */
   modules: string[]
   sketch: TaskSketchRef | null
@@ -50,12 +52,16 @@ function httpUrl(raw: string | undefined): string | null {
 }
 
 /**
- * TV-1：解析深链。任务号来自路径（已解码）；head、base 缺一或不是提交引用时为 null（项目视图照常打开当前版本，信息条说明缺什么）。
+ * TV-1：解析深链。任务号来自路径（已解码）；head 缺或不是提交引用、base 给了却不是提交引用时为 null（项目视图照常打开当前版本）；
+ * base 没给时用 head 的父提交 `<head>^`（X5「尽量给」，44 号裁决），由开发服务器解析成提交号。
  * 草图三种来源按 sketch → sketchFile → sketchYaml 取第一个
  */
 export function parseTaskLink(task: string | undefined, raw: Readonly<Record<string, unknown>>): TaskLink | null {
   const query = strings(raw)
-  if (!task || !isRef(query.head) || !isRef(query.base)) return null
+  if (!task || !isRef(query.head)) return null
+  const baseFromHead = query.base === undefined || query.base === ''
+  const base = baseFromHead ? `${query.head}^` : query.base!
+  if (!isRef(base)) return null
   const sketch: TaskSketchRef | null = query.sketch
     ? { kind: 'gix', ref: query.sketch }
     : query.sketchFile
@@ -66,7 +72,8 @@ export function parseTaskLink(task: string | undefined, raw: Readonly<Record<str
   return {
     task,
     head: query.head,
-    base: query.base,
+    base,
+    baseFromHead,
     modules: (query.m ?? '')
       .split(',')
       .map(s => s.trim())

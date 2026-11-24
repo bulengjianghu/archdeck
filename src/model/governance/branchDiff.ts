@@ -6,9 +6,10 @@
  */
 import { moduleName } from '../names'
 import type { ModelIndex } from '../types'
+import type { SourceOwnership } from '../source'
 import { layerJudgement } from './rules'
-import type { GateModule, GateResult } from './branchGate'
-import type { GovernanceReport, ModuleDep } from './types'
+import { compareGate, type GateInput, type GateModule, type GateResult } from './branchGate'
+import type { EntryOf, GovernanceReport, ModuleDep } from './types'
 
 /** 一个改动的文件（路径相对源码根） */
 export interface ChangedFile {
@@ -170,4 +171,47 @@ export function compareDiff(input: DiffInput): DiffResult {
     interfaces,
     structuralHard,
   }
+}
+
+/** 一边的材料（I1）：同一份描述下这个提交的治理报告、文件归属与源码清单 */
+export interface DiffSide {
+  report: GovernanceReport
+  own: Pick<SourceOwnership, 'owners' | 'ignored'>
+  files: Iterable<string>
+}
+
+export interface DiffSidesInput {
+  /** 同一份描述（I1） */
+  index: ModelIndex
+  base: DiffSide
+  head: DiffSide
+  /** 两个提交之间改到的文件（git diff --numstat --no-renames，路径相对源码根），未过滤 */
+  changes: readonly ChangedFile[]
+  /** head 上各模块的入口文件（G10） */
+  entryOf: EntryOf
+  /** head 的描述问题（GT-5）；任务视角不取（TV-6），缺省为空 */
+  headIssues?: GateInput['headIssues']
+  modelDir?: string
+}
+
+/**
+ * GD-1–GD-5 的唯一入口（D8，44 号裁决）：两边的材料 → compareGate 与 compareDiff。`arch diff`（接入层）与任务视角（desk.task）都走这里，
+ * 所以「改到的模块 / 新增违规」同一口径：改到的文件只算两边源码清单里、不在忽略清单里的（GD-1），新增违规、环、未描述依赖都取同一份 compareGate
+ */
+export function diffSides(input: DiffSidesInput): { gate: GateResult; diff: DiffResult } {
+  const { index, base, head } = input
+  const gate = compareGate({ index, base: base.report, head: head.report, headIssues: input.headIssues ?? [], modelDir: input.modelDir ?? '' })
+  const files = new Set([...base.files, ...head.files])
+  const ignored = (f: string) => head.own.ignored.has(f) || base.own.ignored.has(f)
+  const diff = compareDiff({
+    index,
+    base: base.report,
+    head: head.report,
+    gate,
+    changes: input.changes.filter(c => files.has(c.file) && !ignored(c.file)),
+    ownersHead: head.own.owners,
+    ownersBase: base.own.owners,
+    entryOf: input.entryOf,
+  })
+  return { gate, diff }
 }

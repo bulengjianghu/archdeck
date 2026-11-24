@@ -1,28 +1,25 @@
 /**
  * 任务视角的叠加分类（TV-3–TV-7，契约 X2 §2.3 / X4 / X5，ADR-0094）：一个 GIX 任务的落点（约定）与实际叠在同一份描述上——
- * 约定 = 草图写了要加 / 改的模块；实际 = base..head 改到的文件归属的模块；偏离 = 草图核对（X4）对不上的；违规 = 架构检查（X3）新增的违规、环与未描述依赖。
- * 纯函数：两次加载的治理报告、改动的文件清单怎么来（按提交取事实，I1）在接入层；这里只分类、投影到层次视图、给定位用的层。
- * 换成命令行或导出脚本同样成立，所以在模型层（CLAUDE.md §2.3）；放在交付（返工清单所在的 model.rework）——它只汇总草图核对（意图）与 compareGate（架构治理）已有的结果，
+ * 约定 = 草图写了要加 / 改的模块；实际 = 结构差异（X4 §4.1）里动到的模块；偏离 = 外部草图核验（X4 §4.2）对不上的；违规 = 架构检查（X3）新增的违规、环与未描述依赖。
+ * D8（44 号裁决）：实际与违规直接消费 `diffSides`（compareGate + compareDiff，`arch diff` 同一份），偏离消费 `checkSketchAgainstHead`（`arch sketch-check --sketch` 同一份），
+ * 这里不另算。纯函数：两次加载的治理报告、改动的文件清单怎么来（按提交取事实，I1）在接入层；这里只分类、投影到层次视图、给定位用的层。
+ * 换成命令行或导出脚本同样成立，所以在模型层（CLAUDE.md §2.3）；放在交付（返工清单所在的 model.rework）——它只汇总草图核对（意图）与架构治理已有的结果，
  * 治理按白名单不依赖意图、意图按「描述不依赖解释」不依赖治理，两边都能依赖的只有交付（strata.yaml 次序规则）。
  */
 import { moduleName } from '../names'
-import { compareSketch, sketchCheck } from '../intent/check'
+import { compareSketch } from '../intent/check'
 import type { SketchCheck, SketchDeviation } from '../intent/types'
-import type { PackageEntry, SourceOwnership } from '../source/types'
+import type { PackageEntry } from '../source/types'
 import type { LevelView, ModelIndex, SketchEntity } from '../types'
-import type { CodeDeps, GateResult, GovernanceReport } from '../governance'
+import type { ChangedFile, CodeDeps, DiffResult, GateResult, GovernanceReport } from '../governance'
+import { checkSketchAgainstHead } from './sketchAgainst'
 
-/** 改动的一个文件（git diff --name-status，路径相对源码根） */
-export interface TaskChangedFile {
-  path: string
-  status: 'added' | 'modified' | 'removed' | 'renamed'
-}
-
-/** TV-1、TV-4：开发服务器给任务视角的源码载荷（GET /source/<项目>/task.json?base=&head=）——head 的清单与事实走 `?at=<head>` 的源码端点 */
+/** TV-1、TV-4：开发服务器给任务视角的源码载荷（GET /source/<项目>/task.json?base=&head=）——head 的清单与事实走 `?at=<head>` 的源码端点；
+ * 改到的文件与 `arch diff` 同一条取法（git diff --numstat --no-renames --relative，GD-1） */
 export interface TaskSourcePayload {
   base: { ref: string; commit: string; files: string[]; packages: Record<string, PackageEntry>; deps: CodeDeps }
   head: { ref: string; commit: string }
-  changed: TaskChangedFile[]
+  changed: ChangedFile[]
 }
 
 /** 一处违规（X3 新增的）：违规键、两端或环的成员 */
@@ -64,16 +61,12 @@ export interface TaskOverlay {
 export interface TaskOverlayInput {
   /** head 的描述（两边共用，I1） */
   index: ModelIndex
-  changed: readonly TaskChangedFile[]
-  /** head 的文件归属；删掉的文件按 baseOwn 归属 */
-  headOwn: SourceOwnership | null
-  baseOwn: SourceOwnership | null
-  /** compareGate 的结果（base 与 head 两份报告都在时） */
-  gate: GateResult | null
+  /** diffSides 的结果（base 与 head 两份报告都在时）：实际取 diff.modules，违规取 gate（compareDiff 用的同一份） */
+  branch: { gate: GateResult; diff: DiffResult } | null
   /** 约定的草图；没有为 null */
   sketch: SketchEntity | null
-  /** head 的治理报告：草图核对用它的端口实现者（X24，契约 X4 §4.2「核验对象是 I1 在 head 上的加载结果」） */
-  headReport?: Pick<GovernanceReport, 'implementers'> | null
+  /** head 的治理报告：草图核验用它的端口实现者与模块依赖（X24、SK-3，契约 X4 §4.2「核验对象是 I1 在 head 上的加载结果」） */
+  headReport?: Pick<GovernanceReport, 'implementers' | 'moduleDeps'> | null
 }
 
 const emptyMark = (): TaskModuleMark => ({ agreed: false, files: 0, deviations: [], violations: [] })
@@ -125,7 +118,7 @@ function deviationModules(index: ModelIndex, sketch: SketchEntity, d: SketchDevi
 }
 
 export function taskOverlay(input: TaskOverlayInput): TaskOverlay {
-  const { index, changed, headOwn, baseOwn, gate, sketch } = input
+  const { index, branch, sketch } = input
   const modules = new Map<string, TaskModuleMark>()
   const mark = (id: string) => {
     let m = modules.get(id)
@@ -133,25 +126,18 @@ export function taskOverlay(input: TaskOverlayInput): TaskOverlay {
     return m
   }
 
-  // TV-4：实际——改到的文件归属的模块（删掉的文件按 base 的归属；冲突文件各记一次）
-  const unowned: string[] = []
-  for (const f of changed) {
-    const own = f.status === 'removed' ? (baseOwn ?? headOwn) : (headOwn ?? baseOwn)
-    const owners = own?.owners.get(f.path) ?? []
-    if (!owners.length) {
-      if (!own?.ignored.has(f.path)) unowned.push(f.path)
-      continue
-    }
-    for (const id of owners) mark(id).files++
-  }
+  // TV-4：实际——结构差异里动到的模块（GD-1：删掉的文件按 base 的归属，一个文件多个归属各记一次）
+  const unowned = branch ? [...branch.diff.modules.unowned] : []
+  for (const t of branch?.diff.modules.touched ?? []) if (index.modules.has(t.module.id)) mark(t.module.id).files += t.files.length
 
-  // TV-3、TV-5：约定与偏离
+  // TV-3、TV-5：约定与偏离（偏离 = 外部草图核验的 error / warning；SK-3 降为 info 的不算）
   let check: SketchCheck | null = null
   const deviations: SketchDeviation[] = []
   if (sketch) {
     for (const id of agreedModules(index, sketch)) mark(id).agreed = true
-    check = sketchCheck(sketch, index, input.headReport ? { implementers: input.headReport.implementers } : {})
-    for (const d of check.deviations) {
+    const r = checkSketchAgainstHead(index, sketch, { head: input.headReport ?? null })
+    check = r.check
+    for (const { deviation: d } of r.deviations) {
       if (d.severity === 'info') continue
       deviations.push(d)
       // 草图要加、描述里还没有的关系与模块：它的两端 / 父模块也是落点（约定要加的，同时标偏离）
@@ -166,6 +152,7 @@ export function taskOverlay(input: TaskOverlayInput): TaskOverlay {
 
   // TV-6：违规——X3 新增的违规、新出现的环、新增的未描述依赖
   const violations: TaskViolation[] = []
+  const gate = branch?.gate ?? null
   if (gate) {
     for (const v of gate.violations)
       violations.push({ kind: 'rule', key: v.key, modules: [v.from.id, v.to.id], text: `${v.from.name} → ${v.to.name}：${v.rule}` })

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * 任务视角的信息条（TV-10，原型改动点 A3，契约 X5）：从 GIX 深链进来时住在画布列顶上，与版本信息条同一位置、同一套样式——
- * 「◆ 任务视角 · <任务> · 落点 / 实际 · 偏离 n · 架构检查 ✓/✗ · 回到放行门 ↗」。
+ * 「◆ 任务视角 · <任务> · 约定 / 实际 · 偏离 n · 架构检查 ✓/✗ · 回到放行门 ↗」。
  * 只读 desk.task.summary，只有「回到放行门」一个出口（深链带来的地址，新标签打开）。
  * 偏离 Claude Code 的地方：Claude Code 没有「从别处进来的工作情境」这一层；这里沿用架构台版本信息条（F-60）的身份区写法，状态用胶囊。
  */
@@ -27,14 +27,19 @@ const verdictTitle = computed(() =>
     <div class="zone who">
       <span class="kind" :title="s.fromGix ? '从 GIX 任务进来' : '任务视角'">◆ 任务视角</span>
       <strong class="name" data-testid="task-name" :title="s.fromGix ? `GIX 任务 ${s.task}（从 GIX 任务进来）` : s.task">{{ s.task }}</strong>
-      <span class="chip mono" data-testid="task-range" :title="`实际：${s.base} .. ${s.head}（被描述项目的提交；描述用架构台这一份，I1）`">{{ range }}</span>
+      <span
+        class="chip mono"
+        data-testid="task-range"
+        :title="`实际：${s.base} .. ${s.head}（被描述项目的提交；描述用架构台这一份，I1）${s.baseFromHead ? '；深链没带 base，用 head 的父提交' : ''}`"
+        >{{ range }}</span
+      >
       <span
         class="chip"
         data-testid="task-landing"
         :title="
           s.hasSketch ? `约定要加 / 改的模块 ${s.counts.agreed} 个；实际改到的模块 ${s.counts.actual} 个` : `没有约定草图；实际改到的模块 ${s.counts.actual} 个`
         "
-        >落点 {{ s.hasSketch ? s.counts.agreed : '—' }} / 实际 {{ s.counts.actual }}</span
+        >约定 {{ s.hasSketch ? s.counts.agreed : '—' }} / 实际 {{ s.counts.actual }}</span
       >
       <span
         class="chip"

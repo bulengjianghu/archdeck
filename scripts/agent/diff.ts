@@ -1,6 +1,6 @@
 /**
  * 融合 W2 · T2.1（契约 X2、X4，ADR-0094 I1、I3、I5）的接入：
- * - `arch diff`（GD-1–GD-5）：两次只读加载（同 arch gate）+ 两个提交之间改了哪些文件，交给模型层 compareDiff；
+ * - `arch diff`（GD-1–GD-5）：两次只读加载（同 arch gate）+ 两个提交之间改了哪些文件，交给模型层 diffSides（compareGate + compareDiff，任务视角同一个入口，D8）；
  * - `arch sketch-check --sketch <文件>`（SK-1–SK-4）：读入外部草图，包成 {design, file} 交给 parseDesignSketches 与 checkSketches，
  *   核验对象是 I1 在 head 上的加载结果；偏差带稳定键；不判红绿；
  * - `arch slice`（SL-1–SL-8）：画什么由模型层 sliceOf* 算出（纯数据），布局与 SVG 由 vite-node 子进程跑 scripts/export/slice-cli.ts
@@ -12,11 +12,11 @@ import os from 'node:os'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
+import { changedBetween } from '../checkout'
 import { parse as parseYaml } from 'yaml'
 import {
-  checkSketches,
-  compareDiff,
-  compareGate,
+  checkSketchAgainstHead,
+  diffSides,
   load as loadFiles,
   moduleName,
   parseDesignSketches,
@@ -35,31 +35,16 @@ import {
   type SliceSpec,
 } from '../../src/model'
 import { GateError, docHead, loadOne, loadSides, type GateOptions, type Side } from './gate'
-import type { Loaded } from './service'
 
 // ── 两个提交之间改了哪些文件 ──
 
-/** 源码根相对路径的改动清单（git diff --numstat --relative，不认改名：改名算一删一加）；head 为 null 时比工作树 */
+/** 源码根相对路径的改动清单（checkout.ts 的 changedBetween，任务视角同一条，D8）；取不到为 GateError('checkout') */
 export function changedFiles(liveRoot: string, base: string, head: string | null): ChangedFile[] {
-  let out: string
   try {
-    out = execFileSync('git', ['diff', '--numstat', '--no-renames', '--relative', '-z', base, ...(head ? [head] : []), '--'], {
-      cwd: liveRoot,
-      maxBuffer: 256 * 1024 * 1024,
-      stdio: ['ignore', 'pipe', 'pipe'],
-    }).toString('utf8')
+    return changedBetween(liveRoot, base, head)
   } catch (e) {
-    throw new GateError('checkout', `取不到 ${base.slice(0, 8)} 与 ${head?.slice(0, 8) ?? '工作树'} 之间的改动（${(e as Error).message.split('\n')[0]}）`)
+    throw new GateError('checkout', (e as Error).message)
   }
-  return out
-    .split('\0')
-    .filter(Boolean)
-    .map(rec => {
-      const [a, r, ...rest] = rec.split('\t')
-      return { file: rest.join('\t'), added: Number(a) || 0, removed: Number(r) || 0 }
-    })
-    .filter(c => c.file)
-    .sort((x, y) => (x.file < y.file ? -1 : 1))
 }
 
 // ── 外部草图（I5） ──
@@ -188,22 +173,12 @@ function replaceIds(index: ModelIndex, def: SketchDef, text: string): string {
   return out
 }
 
-/** head 的代码事实里有没有从 a 的子树到 b 的子树的模块依赖（条数） */
-function codeDeps(l: Loaded, a: string, b: string): number {
-  const under = (id: string, root: string) => (l.index.pathOf.get(id) ?? []).includes(root)
-  let n = 0
-  for (const d of l.report.moduleDeps.values()) if (under(d.from, a) && under(d.to, b)) n += d.files.length
-  return n
-}
-
 /** SK-1–SK-4：外部草图对 head 加载结果的核验 */
 export function checkExternalSketch(head: Side, ext: ExternalSketch, accepted: readonly AcceptedDeviation[]): SketchCheckResult {
   const l = head.loaded
-  const design = ext.entities[0].design!
-  const check = checkSketches(l.index, ext.entities, new Map([[design, accepted]])).find(c => c.design === design)
-  const deviations: SketchDeviationDoc[] = (check?.deviations ?? []).map(d => {
-    const rel = d.target.relation ? (ext.def.relations ?? []).find(r => r.id === d.target.relation) : undefined
-    const code = d.code === 'sketch.missing-relation' && rel ? codeDeps(l, rel.from, rel.to) : 0
+  // 核验与 SK-3 降级在模型层（checkSketchAgainstHead），任务视角同一份（D8）
+  const r = checkSketchAgainstHead(l.index, ext.entities[0], { accepted, head: l.report })
+  const deviations: SketchDeviationDoc[] = r.deviations.map(({ deviation: d, code, satisfiedBy }) => {
     const target: SketchDeviationDoc['target'] = {
       ...(d.target.modules ? { modules: d.target.modules.map(id => ({ id, name: nameIn(l.index, ext.def, id) })) } : {}),
       ...(d.target.relation ? { relation: d.target.relation } : {}),
@@ -220,18 +195,17 @@ export function checkExternalSketch(head: Side, ext: ExternalSketch, accepted: r
     return {
       key: d.key,
       code: d.code,
-      severity: code && d.severity === 'warning' ? 'info' : d.severity,
+      severity: d.severity,
       title: code ? `${deviationTitle(l.index, ext.def, d)}（代码里已有依赖，描述还没跟上）` : deviationTitle(l.index, ext.def, d),
       message: d.message,
       target,
       ...(anchor ? { anchor } : {}),
       rules: d.rules,
       ...(d.accepted ? { accepted: { reason: d.accepted.reason } } : {}),
-      ...(code && d.severity === 'warning' ? { satisfiedBy: { code } } : {}),
+      ...(satisfiedBy ? { satisfiedBy } : {}),
     }
   })
-  const counts = { error: 0, warning: 0, info: 0 }
-  for (const d of deviations) counts[d.severity]++
+  const counts = r.counts
   return {
     sketch: { id: ext.def.id, ...(ext.def.mount ? { mount: ext.def.mount } : {}), file: ext.file, sha1: ext.sha1 },
     against: { ref: head.ref, commit: head.commit },
@@ -281,19 +255,15 @@ export function computeDiff(opts: DiffOptions): { doc: DiffDoc; index: ModelInde
   const ext = opts.sketch ? readExternalSketch(opts.sketch, opts.sketchShown) : undefined
   const accepted = readAccepted(opts.accepted)
   const s = loadSides(opts)
-  const gate = compareGate({ index: s.head.index, base: s.base.report, head: s.head.report, headIssues: s.head.issues, modelDir: s.modelDir })
-  const files = new Set([...s.base.files, ...s.head.files])
-  const ignored = (f: string) => s.head.own.ignored.has(f) || s.base.own.ignored.has(f)
-  const changes = changedFiles(s.ready.liveRoot, s.ready.baseCommit, s.worktree ? null : s.headCommit).filter(c => files.has(c.file) && !ignored(c.file))
-  const result = compareDiff({
+  // GD-1–GD-5：与任务视角同一个入口（diffSides，D8）
+  const { diff: result } = diffSides({
     index: s.head.index,
-    base: s.base.report,
-    head: s.head.report,
-    gate,
-    changes,
-    ownersHead: s.head.own.owners,
-    ownersBase: s.base.own.owners,
+    base: { report: s.base.report, own: s.base.own, files: s.base.files },
+    head: { report: s.head.report, own: s.head.own, files: s.head.files },
+    changes: changedFiles(s.ready.liveRoot, s.ready.baseCommit, s.worktree ? null : s.headCommit),
     entryOf: s.head.entryOf,
+    headIssues: s.head.issues,
+    modelDir: s.modelDir,
   })
   const sketch = ext ? checkExternalSketch({ loaded: s.head, ref: s.headRef, commit: s.headCommit }, ext, accepted) : null
   const doc: DiffDoc = {

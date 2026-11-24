@@ -15,11 +15,12 @@ const tick = () => new Promise(r => setTimeout(r, 0))
 
 describe('TV-1 深链解析（X5）', () => {
   const q = { head: 'abc1234', base: 'origin/main', m: 'core.api, core.impl,', sel: 'm:core.api', v: 'c', from: 'gix', back: 'http://gix.local/t/1' }
-  it('head、base 必填；涉及模块逗号分隔、去空；from=gix；back 只收 http(s)', () => {
+  it('head 必填；涉及模块逗号分隔、去空；from=gix；back 只收 http(s)', () => {
     expect(parseTaskLink('gix#1', q)).toEqual({
       task: 'gix#1',
       head: 'abc1234',
       base: 'origin/main',
+      baseFromHead: false,
       modules: ['core.api', 'core.impl'],
       sketch: null,
       fromGix: true,
@@ -28,6 +29,10 @@ describe('TV-1 深链解析（X5）', () => {
     expect(parseTaskLink('gix#1', { ...q, head: undefined })).toBeNull()
     expect(parseTaskLink(undefined, q)).toBeNull()
     expect(parseTaskLink('gix#1', { ...q, back: 'javascript:alert(1)' })!.back).toBeNull()
+  })
+  it('X5「base 尽量给」（44 号裁决）：没带 base 时用 head 的父提交 <head>^，由开发服务器解析成提交号', () => {
+    expect(parseTaskLink('gix#1', { ...q, base: undefined })).toMatchObject({ head: 'abc1234', base: 'abc1234^', baseFromHead: true })
+    expect(parseTaskLink('gix#1', { ...q, base: '' })).toMatchObject({ base: 'abc1234^', baseFromHead: true })
   })
   it('提交引用不许以 - 开头、不许带 ..（不会被 git 当成选项或区间）', () => {
     expect(parseTaskLink('t', { ...q, head: '--output=/tmp/x' })).toBeNull()
@@ -92,7 +97,7 @@ describe('TV-1、TV-2、TV-7、TV-10 任务视角的 DeskState', () => {
   const payload: TaskSourcePayload = {
     base: { ref: 'b1', commit: 'b'.repeat(40), files: SRC, packages: {}, deps: { ...CODE, deps: baseDeps } },
     head: { ref: 'h1', commit: 'h'.repeat(40) },
-    changed: [{ path: 'src/core/impl/i.ts', status: 'modified' }],
+    changed: [{ file: 'src/core/impl/i.ts', added: 1, removed: 0 }],
   }
   const SKETCH = `
 sketch:
@@ -146,7 +151,7 @@ sketch:
     expect(pinned.desk.levelId.value).toBe('ui')
   })
 
-  it('TV-7、TV-10：信息条摘要——落点 / 实际、偏离、架构检查；画布节点标记', async () => {
+  it('TV-7、TV-10：信息条摘要——约定 / 实际、偏离、架构检查；画布节点标记', async () => {
     const { desk } = await setup('/p/t/t/gix%231?head=h1&base=b1&m=core.impl&sketchFile=s.yaml&back=http://gix/x')
     const s = desk.task!.summary.value
     expect(s).toMatchObject({ task: 'gix#1', status: 'ready', hasSketch: true, verdict: 'red', back: 'http://gix/x', base: 'b'.repeat(40) })

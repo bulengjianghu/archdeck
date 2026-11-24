@@ -1,6 +1,6 @@
 /**
  * 任务视角（TV-1–TV-10，契约 X5，原型改动点 A3）：从 GIX 深链进来——定位到涉及模块的公共父层、地址保留任务参数、
- * 画布叠出约定与实际、信息条「◆ 任务视角 · 任务 · 落点 / 实际 · 偏离 · 架构检查 · 回到放行门 ↗」。
+ * 画布叠出约定与实际、信息条「◆ 任务视角 · 任务 · 约定 / 实际 · 偏离 · 架构检查 · 回到放行门 ↗」。
  * 用 gix3（源码在本地是前提，G1）的两个真实提交：base 9ad323f（W0 描述的基点）、head 61a88e8（W1「检查类别加架构」合入）；
  * 约定用内联草图（sketchYaml，X7 接通前的过渡）：判定、规则写了 designNote，规则 → 审核的查询在代码里没有（偏离）。
  * W2 按负责人约束只写不跑（报告里标「未运行」）。
@@ -40,13 +40,13 @@ test('从深链进来：定位到涉及模块的公共父层，地址保留任�
   expect(query(page).get('sketchYaml')).toBe(SKETCH)
 })
 
-test('信息条：任务名、落点 / 实际、偏离、架构检查、回到放行门（TV-10）', async ({ page }) => {
+test('信息条：任务名、约定 / 实际、偏离、架构检查、回到放行门（TV-10）', async ({ page }) => {
   await openDesk(page, link())
   const bar = page.getByTestId('task-bar')
   await expect(bar).toHaveAttribute('data-status', 'ready', { timeout: 30_000 })
   await expect(page.getByTestId('task-name')).toHaveText('gix#10031')
   await expect(page.getByTestId('task-range')).toHaveText('9ad323f9..61a88e8f')
-  await expect(page.getByTestId('task-landing')).toHaveText(/落点 [1-9]\d* \/ 实际 [1-9]\d*/)
+  await expect(page.getByTestId('task-landing')).toHaveText(/约定 [1-9]\d* \/ 实际 [1-9]\d*/)
   await expect(page.getByTestId('task-deviations')).toHaveText('偏离 1')
   await expect(page.getByTestId('task-verdict')).toHaveText('架构检查 ✓')
   await expect(bar).toHaveAttribute('data-verdict', 'green')

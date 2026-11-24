@@ -2,15 +2,17 @@
  * DeskState 的任务视角派生（desk.task，TV-1–TV-9，契约 X5，ADR-0094）：从 GIX 深链进来，在 head 提交的代码事实上叠出约定与实际。
  * - 取数：base..head 的源码载荷（base 的清单与代码事实、改到的文件）与约定草图，经注入的 TaskFetcher（开发服务器端点）；
  *   head 的清单与事实走源码同步（项目视图把源码来源指向 head 的检出），所以本视图的 hasFacts 为 true；
- * - 分类：base 的治理报告在这里按同一份描述现算（I1），与 head 的报告交给模型层 compareGate（X3）与 taskOverlay（TV-3–TV-7）；
+ * - 分类：base 的治理报告在这里按同一份描述现算（I1），与 head 的报告交给模型层 diffSides（compareGate + compareDiff，与 `arch diff` 同一份，D8），
+ *   结果与约定草图交给 taskOverlay（TV-3–TV-7；偏离走 checkSketchAgainstHead，与 `arch sketch-check --sketch` 同一份）；
  * - 投影：本层视图节点上的任务标记（TV-8），画布据此着色；信息条读 summary。
  * 只读：不写任何文件。
  */
 import { computed, shallowRef, type ComputedRef, type ShallowRef } from 'vue'
 import {
   assignFiles,
-  compareGate,
+  diffSides,
   governanceReport,
+  type EntryOf,
   parseDesignSketches,
   taskNodeMarks,
   taskOverlay,
@@ -41,6 +43,9 @@ export interface TaskInputs {
   /** head 的文件归属与治理报告（源码同步取的是 head 的检出） */
   headOwn: ComputedRef<SourceOwnership | null>
   headReport: ComputedRef<GovernanceReport | null>
+  /** head 的源码清单与模块入口（GD-1 过滤改到的文件、GD-4 判动了入口） */
+  headFiles: ComputedRef<readonly string[] | null>
+  headEntryOf: ComputedRef<EntryOf | null>
   /** head 的代码事实还在取 / 出错（信息条说明） */
   headStatus: ComputedRef<'ready' | 'loading' | 'design' | 'error'>
 }
@@ -52,10 +57,12 @@ export interface TaskSummary {
   back: string | null
   base: string
   head: string
+  /** 深链没带 base，按 head 的父提交比（X5） */
+  baseFromHead: boolean
   status: 'loading' | 'ready' | 'error'
   /** 取不到源码、草图时的原因（可以有多条） */
   errors: string[]
-  /** 有没有约定（草图）；没有时落点 / 偏离不显示数字 */
+  /** 有没有约定（草图）；没有时约定 / 偏离不显示数字 */
   hasSketch: boolean
   counts: TaskOverlay['counts']
   /** TV-7：架构检查 ✓ / ✗；还没算出来为 null */
@@ -68,7 +75,7 @@ export function parseTaskSketch(text: string, task: string): { sketch: SketchEnt
   return s ? { sketch: s, error: null } : { sketch: null, error: '约定草图读不出：格式不对，或文件里没有 sketch' }
 }
 
-export function createTask({ link, fetcher, index, view, headOwn, headReport, headStatus }: TaskInputs) {
+export function createTask({ link, fetcher, index, view, headOwn, headReport, headFiles, headEntryOf, headStatus }: TaskInputs) {
   const source = shallowRef<Resource<TaskSourcePayload>>({ status: 'loading' })
   const sketchText = shallowRef<Resource<string> | null>(link.sketch ? { status: 'loading' } : null)
 
@@ -106,21 +113,28 @@ export function createTask({ link, fetcher, index, view, headOwn, headReport, he
     return s.status === 'ok' && index.value && own ? governanceReport(index.value, own, s.value.base, s.value.base.deps, null) : null
   })
 
-  const overlay = computed<TaskOverlay | null>(() => {
+  /** D8：结构差异与架构检查——同 `arch diff`（diffSides）；base、head 的报告与归属都在时才算 */
+  const branch = computed(() => {
     const idx = index.value
     const s = source.value
-    if (!idx || s.status !== 'ok') return null
     const head = headReport.value
-    const gate = head && baseReport.value ? compareGate({ index: idx, base: baseReport.value, head, headIssues: [], modelDir: '' }) : null
-    return taskOverlay({
+    const hOwn = headOwn.value
+    const bOwn = baseOwn.value
+    const bRep = baseReport.value
+    if (!idx || s.status !== 'ok' || !head || !hOwn || !bOwn || !bRep || !headFiles.value || !headEntryOf.value) return null
+    return diffSides({
       index: idx,
-      changed: s.value.changed,
-      headOwn: headOwn.value,
-      baseOwn: baseOwn.value,
-      gate,
-      sketch: sketch.value?.sketch ?? null,
-      headReport: head,
+      base: { report: bRep, own: bOwn, files: s.value.base.files },
+      head: { report: head, own: hOwn, files: headFiles.value },
+      changes: s.value.changed,
+      entryOf: headEntryOf.value,
     })
+  })
+
+  const overlay = computed<TaskOverlay | null>(() => {
+    const idx = index.value
+    if (!idx || source.value.status !== 'ok') return null
+    return taskOverlay({ index: idx, branch: branch.value, sketch: sketch.value?.sketch ?? null, headReport: headReport.value })
   })
 
   /** TV-8：本层视图节点上的任务标记 */
@@ -143,6 +157,7 @@ export function createTask({ link, fetcher, index, view, headOwn, headReport, he
       back: link.back,
       base: s.status === 'ok' ? s.value.base.commit : link.base,
       head: s.status === 'ok' ? s.value.head.commit : link.head,
+      baseFromHead: link.baseFromHead,
       status: errors.length && !o ? 'error' : loading || !o ? 'loading' : 'ready',
       errors,
       hasSketch: !!sketch.value?.sketch,
@@ -151,7 +166,7 @@ export function createTask({ link, fetcher, index, view, headOwn, headReport, he
     }
   })
 
-  return { link, init, refresh, source, sketch, overlay, nodeMarks, summary }
+  return { link, init, refresh, source, sketch, branch, overlay, nodeMarks, summary }
 }
 
 export type TaskDerivations = ReturnType<typeof createTask>

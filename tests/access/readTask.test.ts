@@ -9,6 +9,7 @@ import { execFileSync } from 'node:child_process'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { CheckoutError, changedFiles, readSketchFile, readSourceTreeAt, readTaskSource } from '../../vite/readTask'
 import { readCodeDeps } from '../../vite/readDeps'
+import { changedFiles as changedFilesForDiff } from '../../scripts/agent/diff'
 
 let ws: string
 let repo: string
@@ -78,12 +79,11 @@ describe('TV-1 提交上的源码清单（提交版本带事实）', () => {
 })
 
 describe('TV-4 base..head 改到的文件与 base 的代码事实', () => {
-  it('新增 / 修改 / 删除，中文路径原样', () => {
-    expect(changedFiles(repo, commits.c0, commits.c1).sort((a, b) => a.path.localeCompare(b.path))).toEqual([
-      { path: 'src/base/c.ts', status: 'modified' },
-      { path: 'src/base/old.ts', status: 'removed' },
-      { path: 'src/ui/新页面.ts', status: 'added' },
-    ])
+  it('新增 / 修改 / 删除，中文路径原样；与 arch diff 同一条取法（--numstat --no-renames，D8）', () => {
+    const got = changedFiles(repo, commits.c0, commits.c1)
+    expect(got.map(c => c.file)).toEqual(['src/base/c.ts', 'src/base/old.ts', 'src/ui/新页面.ts'])
+    expect(got.find(c => c.file === 'src/base/old.ts')!.added).toBe(0)
+    expect(got).toEqual(changedFilesForDiff(repo, commits.c0, commits.c1))
   })
   it('任务载荷：base 的清单与依赖是 base 那一版的（还没有 base → ui 的反向依赖），head 只给提交号', () => {
     const p = readTaskSource(modelRoot, 'app', pkg, { base: commits.c0.slice(0, 7), head: 'main' }, readCodeDeps, env())!
@@ -92,6 +92,11 @@ describe('TV-4 base..head 改到的文件与 base 的代码事实', () => {
     expect(p.base.files).toContain('src/base/old.ts')
     expect(p.base.deps.deps.map(d => `${d.from}->${d.to}`)).toEqual(['src/ui/a.ts->src/base/c.ts'])
     expect(p.changed).toHaveLength(3)
+  })
+  it('X5 没带 base：深链解析成 <head>^，这里解析到 head 的父提交', () => {
+    const p = readTaskSource(modelRoot, 'app', pkg, { base: 'main^', head: 'main' }, readCodeDeps, env())!
+    expect(p.base.commit).toBe(commits.c0)
+    expect(p.head.commit).toBe(commits.c1)
   })
 })
 

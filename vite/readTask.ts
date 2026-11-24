@@ -5,10 +5,9 @@
  */
 import fs from 'node:fs'
 import path from 'node:path'
-import { execFileSync } from 'node:child_process'
-import { CheckoutError, cachedCheckout, resolveCommit } from '../scripts/checkout'
+import { CheckoutError, cachedCheckout, changedBetween, resolveCommit } from '../scripts/checkout'
 import { readSourceTree, sourceRootEnvKey, workspaceRoot } from './readSource'
-import type { CodeDeps, PackageEntry, SourcePayload, TaskChangedFile, TaskSourcePayload } from '../src/model'
+import type { CodeDeps, PackageEntry, SourcePayload, TaskSourcePayload } from '../src/model'
 
 export { CheckoutError }
 
@@ -44,26 +43,8 @@ export function readSourceTreeAt(
   return tree ? { ...tree, commit: at.commit } : null
 }
 
-const STATUS: Record<string, TaskChangedFile['status']> = { A: 'added', M: 'modified', D: 'removed', R: 'renamed', C: 'added', T: 'modified' }
-
-/** TV-4：base..head 改到的文件，路径相对源码根（源码根是仓库子目录时只算子目录里的）；改名记新路径 */
-export function changedFiles(liveRoot: string, base: string, head: string): TaskChangedFile[] {
-  // -z：路径原样（不转义中文），字段以 NUL 分隔；改名 / 复制后面跟两个路径
-  const out = execFileSync('git', ['diff', '--name-status', '-z', '-M', '--relative', base, head, '--', '.'], {
-    cwd: liveRoot,
-    maxBuffer: 64 * 1024 * 1024,
-    stdio: ['ignore', 'pipe', 'pipe'],
-  }).toString('utf8')
-  const parts = out.split('\0').filter(Boolean)
-  const files: TaskChangedFile[] = []
-  for (let i = 0; i < parts.length;) {
-    const code = parts[i++]
-    const two = code[0] === 'R' || code[0] === 'C'
-    const file = two ? parts[(i += 2) - 1] : parts[i++]
-    files.push({ path: file, status: STATUS[code[0]] ?? 'modified' })
-  }
-  return files
-}
+/** TV-4：base..head 改到的文件——与 `arch diff` 同一条取法（checkout.ts 的 changedBetween：--numstat --no-renames --relative，D8） */
+export const changedFiles = (liveRoot: string, base: string, head: string) => changedBetween(liveRoot, base, head)
 
 /** TV-1、TV-4：任务视角的源码载荷——base 的清单与代码事实（head 的走 /source/<项目>…?at=head），改到的文件 */
 export function readTaskSource(

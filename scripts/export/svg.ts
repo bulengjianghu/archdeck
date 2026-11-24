@@ -2,7 +2,7 @@
  * 定位图的 SVG 序列化（SL-6–SL-8，契约 X2 §2.2、§2.3）：把排好的定位图（节点盒子、线的走线）写成一个 `<svg>` 片段，由智能体内联进 GIX 方案图解。
  * - 一个 `<svg>` 元素；无脚本、无 on* 事件、无外部资源（marker 只引页内 #id），样式自带、限定在 svg.ax-slice 下，深色模式用 prefers-color-scheme；
  * - 文字只用人话名称（模块名、线上的短标签）；模块 `<g data-anchor="m:<ID>">`，线 `<g data-anchor="r:…|d:…">`；不出 data-ref；
- * - 约定要加的用目标态（淡底 + 「计划」角标，不用虚线），偏离黄、违规红（一条线既黄又红取红），消失的依赖淡色、中点打叉。
+ * - 约定要加的用目标态（淡底 + 「约定」角标，不用虚线；用词与任务视角统一，D6），偏离黄、违规红（一条线既黄又红取红），消失的依赖淡色、中点打叉。
  * 纯函数：同样的输入同样的输出（页内 id 按内容哈希取前缀，同一页内联多张图也不冲突）。
  */
 import { createHash } from 'node:crypto'
@@ -205,7 +205,7 @@ export function sliceSvg(spec: SliceSpec, geo: SliceGeometry): string {
     out.push(`<text x="${r1(b.x + b.w / 2)}" y="${r1(b.y + b.h / 2 + 4)}" text-anchor="middle">${esc(fit(n.name, b.w - 12, 11.5))}</text>`)
     if (n.role === 'target')
       out.push(
-        `<g class="ax-badge"><rect x="${r1(b.x + b.w - 26)}" y="${r1(b.y - 7)}" width="28" height="14" rx="7"/><text x="${r1(b.x + b.w - 12)}" y="${r1(b.y + 3)}" text-anchor="middle">计划</text></g>`,
+        `<g class="ax-badge"><rect x="${r1(b.x + b.w - 26)}" y="${r1(b.y - 7)}" width="28" height="14" rx="7"/><text x="${r1(b.x + b.w - 12)}" y="${r1(b.y + 3)}" text-anchor="middle">约定</text></g>`,
       )
     out.push('</g>')
   }

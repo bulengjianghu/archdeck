@@ -223,6 +223,8 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
         view,
         headOwn: files.ownership,
         headReport: facts.report,
+        headFiles: computed(() => (files.payload.value?.status === 'local' ? files.payload.value.files : null)),
+        headEntryOf: facts.entryOf,
         headStatus: facts.status,
       })
     : null

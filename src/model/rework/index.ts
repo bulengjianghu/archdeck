@@ -8,6 +8,7 @@ export { projectHealth, sharedHealth, topSharedFanIn, DEFAULT_SHARED_RATIO, SHAR
 export { contractCoverage, contractNote } from './coverage'
 export type { ContractCoverage } from './coverage'
 export { reworkScope, itemUnder } from './scope'
+export { checkSketchAgainstHead, codeDepsBetween, type HeadSketchCheck, type HeadSketchDeviation } from './sketchAgainst'
 export {
   taskOverlay,
   taskNodeMarks,
@@ -16,7 +17,6 @@ export {
   taskModuleNames,
   type TaskOverlay,
   type TaskOverlayInput,
-  type TaskChangedFile,
   type TaskSourcePayload,
   type TaskViolation,
   type TaskModuleMark,

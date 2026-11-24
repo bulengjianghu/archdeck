@@ -32,7 +32,7 @@ const showState = computed(() => !props.data.restHidden?.includes('state'))
         :title="`和约定对不上 ${data.task.deviations} 处`"
         >偏离 {{ data.task.deviations }}</span
       >
-      <span v-if="data.task.agreed" class="diff-tag task-tag agreed" data-testid="task-tag" data-kind="agreed" title="约定要加 / 改（落点）">约定</span>
+      <span v-if="data.task.agreed" class="diff-tag task-tag agreed" data-testid="task-tag" data-kind="agreed" title="约定要加 / 改">约定</span>
       <span v-if="data.task.files" class="diff-tag task-tag actual" data-testid="task-tag" data-kind="actual" :title="`这次实际改到 ${data.task.files} 个文件`"
         >实际 {{ data.task.files }}</span
       >

@@ -176,3 +176,27 @@ export function pruneCheckouts(cacheDir: string, opts: PruneOptions = {}): strin
 }
 
 const firstLine = (e: unknown) => (e instanceof Error ? e.message : String(e)).split('\n')[0]
+
+/** 两个提交之间改到的文件（arch diff 与任务视角共用，GD-1、TV-4、D8）：源码根相对路径，git diff --numstat --no-renames --relative（改名算一删一加）；
+ * head 为 null 时比工作树。取不到抛 CheckoutError */
+export function changedBetween(liveRoot: string, base: string, head: string | null): { file: string; added: number; removed: number }[] {
+  let out: string
+  try {
+    out = execFileSync('git', ['diff', '--numstat', '--no-renames', '--relative', '-z', base, ...(head ? [head] : []), '--'], {
+      cwd: liveRoot,
+      maxBuffer: 256 * 1024 * 1024,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }).toString('utf8')
+  } catch (e) {
+    throw new CheckoutError(`取不到 ${base.slice(0, 8)} 与 ${head?.slice(0, 8) ?? '工作树'} 之间的改动（${(e as Error).message.split('\n')[0]}）`)
+  }
+  return out
+    .split('\0')
+    .filter(Boolean)
+    .map(rec => {
+      const [a, r, ...rest] = rec.split('\t')
+      return { file: rest.join('\t'), added: Number(a) || 0, removed: Number(r) || 0 }
+    })
+    .filter(c => c.file)
+    .sort((x, y) => (x.file < y.file ? -1 : 1))
+}

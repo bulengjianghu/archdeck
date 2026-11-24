@@ -11,7 +11,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { GateError, descriptionText, loadOne } from '../../scripts/agent/gate'
 import { changedFiles, readExternalSketch, runDiff, runSketchCheck, runSlice } from '../../scripts/agent/diff'
 import { CHECKOUT_CACHE_ENV, checkoutCacheDir, pruneCheckouts } from '../../scripts/checkout'
-import { sliceOfModules } from '../../src/model'
+import { assignFiles, diffSides, governanceReport, parseDesignSketches, sliceOfModules, taskOverlay } from '../../src/model'
+import { readTaskSource } from '../../vite/readTask'
+import { readCodeDeps } from '../../vite/readDeps'
 import { DEFAULT_GLOSSARY, lintExplain } from './explainLint'
 
 const pkg = path.resolve(import.meta.dirname, '../..')
@@ -283,6 +285,52 @@ function expectFragment(svg: string) {
   expect(r.ok).toBe(true)
 }
 
+describe('D8 任务视角与 arch diff 同一口径（44 号裁决）', () => {
+  /** 按任务视角（desk.task）的取法拼出叠加：base 载荷来自开发服务器的 readTaskSource，head 的事实是 head 检出的加载结果，base 的报告按同一份描述现算 */
+  function taskViewOf(base: string, head: string, sketchText?: string) {
+    const payload = readTaskSource(modelRoot, 'app', pkg, { base, head }, readCodeDeps, env())!
+    const h = loadOne({ root: pkg, env: env(), project: 'app', base: '' }, head).side.loaded
+    const baseOwn = assignFiles(h.index, payload.base.files, h.index.model.sourceIgnore)
+    const baseReport = governanceReport(h.index, baseOwn, payload.base, payload.base.deps, null)
+    const branch = diffSides({
+      index: h.index,
+      base: { report: baseReport, own: baseOwn, files: payload.base.files },
+      head: { report: h.report, own: h.own, files: h.files },
+      changes: payload.changed,
+      entryOf: h.entryOf,
+    })
+    const sketch = sketchText ? parseDesignSketches([{ design: 'task', file: { path: 'designs/task/sketches/t.yaml', text: sketchText } }])[0] : null
+    return taskOverlay({ index: h.index, branch, sketch, headReport: h.report })
+  }
+  for (const [from, to] of [
+    ['c0', 'c1'],
+    ['c0', 'c2'],
+    ['c0', 'c3'],
+  ])
+    it(`${from}..${to}：改到的模块（含文件数）、没归属的文件、新增违规 / 未描述 / 新环与 arch diff 一致`, () => {
+      const d = diff(commits[from], commits[to])
+      const o = taskViewOf(commits[from], commits[to])
+      expect(Object.fromEntries([...o.modules].filter(([, m]) => m.files).map(([id, m]) => [id, m.files]))).toEqual(
+        Object.fromEntries(d.modules.touched.map(t => [t.module.id, t.files.length])),
+      )
+      expect(o.unowned).toEqual(d.modules.unowned)
+      expect(o.violations.filter(v => v.kind === 'rule')).toHaveLength(d.violations.added)
+      expect(o.violations.filter(v => v.kind === 'undescribed')).toHaveLength(d.undescribed.added)
+      expect(o.violations.filter(v => v.kind === 'cycle')).toHaveLength(d.cycles.added.length)
+    })
+  it('偏离与 sketch-check --sketch 同一份：error / warning 的键一致，SK-3 降为 info 的两边都不算偏离', () => {
+    const ext = runSketchCheck({ root: pkg, env: env(), project: 'app', base: '', sketch: path.join(ws, 'sketch.yaml'), against: commits.c2, now })
+    const o = taskViewOf(commits.c0, commits.c2, SKETCH)
+    expect(o.deviations.map(x => x.key).sort()).toEqual(
+      ext.deviations
+        .filter(x => x.severity !== 'info')
+        .map(x => x.key)
+        .sort(),
+    )
+    expect(ext.deviations.find(x => x.key === 'missing-relation:r.ui-base')).toMatchObject({ severity: 'info', satisfiedBy: { code: 1 } })
+  })
+})
+
 describe('SL-1–SL-8 定位图', () => {
   const slice = (input: Parameters<typeof runSlice>[0]['input'], title?: string) =>
     runSlice({ root: pkg, env: env(), project: 'app', input, ...(title ? { title } : {}), now })
@@ -321,12 +369,12 @@ describe('SL-1–SL-8 定位图', () => {
     expect(d.svg).toMatchSnapshot()
   })
 
-  it('--sketch（落点图）：新加的模块与关系画目标态（计划角标，不用虚线），偏差标黄；快照；过 explain_lint', { timeout: 60_000 }, () => {
+  it('--sketch（落点图）：新加的模块与关系画目标态（约定角标，不用虚线），偏差标黄；快照；过 explain_lint', { timeout: 60_000 }, () => {
     const d = slice({ mode: 'sketch', sketch: path.join(ws, 'sketch.yaml'), sketchShown: 'sketch.yaml' })
     expect(d.anchors).toEqual(expect.arrayContaining(['m:core.w', 'r:r.x-w', 'r:r.ui-base']))
     expect(d.svg).toMatch(/<g class="ax-node ax-target[^"]*" data-anchor="m:core\.w">/)
     expect(d.svg).toMatch(/<g class="ax-line ax-relation ax-target ax-deviation" data-anchor="r:r\.x-w">/)
-    expect(d.svg).toContain('>计划<')
+    expect(d.svg).toContain('>约定<')
     expect(d.svg).not.toContain('stroke-dasharray')
     expectFragment(d.svg)
     expect(d.svg).toMatchSnapshot()
