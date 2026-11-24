@@ -51,6 +51,9 @@
  *                                 --write 把现在的依据写进图解的 arch-basis（生成图解或按改动核对完之后执行）；
  *                                 --origin 把来历「沉淀自任务」写进 arch-origin（EX-22，须给模块，不进依据）
  *   baseline                      生成基线 governance/baseline.json（U7，由人执行并提交）
+ *   review --modules <模块,…> [--note <说明>] [--json]
+ *                                 描述复核落盘（RV-1，契约 X6 after: review）：按当前描述算 hash 写进 reviewed.yaml，口径同页面的确认；
+ *                                 模块不存在退出 2。执行条件同 own（ADR-0094），MCP 不暴露
  *   own [--files <逗号分隔>] [--json] 登记人拥有文件的指纹 governance/owned.json（X6，人改完草图 / 规则 / 忽略清单后执行）；
  *                                 --files 只登记这些文件（路径相对描述目录，OW-1），其余条目不变；不是人拥有的文件、越出描述目录退出 2
  *   sketch-check [--design <设计>] [--revision <轮次>]   草图核验（X4、X17）：缺省为活动草图对当前版本；给了设计时逐张报告，
@@ -729,6 +732,13 @@ async function run(): Promise<number> {
       console.log('此后 lint:model 对这些文件的改动报错 owned.changed；人改完再运行一次本命令。')
       return 0
     }
+    case 'review': {
+      // RV-1（57 C-1）：描述复核落盘，口径同页面的 desk.review.confirm；MCP 不暴露
+      const r = svc.review(project, (str('modules') ?? rest.join(',')).split(','), str('note'))
+      if (asJson) console.log(JSON.stringify({ schemaVersion: 1, kind: 'arch.review', ...r }, null, 2))
+      else console.log(`已写入 ${r.file}：${r.modules.length} 个模块的复核记录（新增 ${r.added.length}、更新 ${r.updated.length}）：${r.modules.join('、')}`)
+      return 0
+    }
     case 'explainer': {
       const task = str('origin')
       const r = svc.explainers(
@@ -763,7 +773,7 @@ async function run(): Promise<number> {
     }
     default:
       console.error(
-        '用法：npm run arch -- <projects|overview|gate|diff|slice|turn-check|locate|check|violations|cycles|rescan|issues|hotspots|coupling|impact|metrics|tiers|strata|place|surface|report|baseline|own|explainer|sketch-check|sketch|tasks|classify> [参数] [--project <项目>] [--json]',
+        '用法：npm run arch -- <projects|overview|gate|diff|slice|turn-check|locate|check|violations|cycles|rescan|issues|hotspots|coupling|impact|metrics|tiers|strata|place|surface|report|baseline|own|review|explainer|sketch-check|sketch|tasks|classify> [参数] [--project <项目>] [--json]',
       )
       return 2
   }

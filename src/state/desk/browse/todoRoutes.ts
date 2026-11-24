@@ -1,6 +1,7 @@
 /**
  * 核对条目的去向（A5，底稿 §14.4；W4 接口约定 55 §1、§4）：核对标签只读，要人决定的和要派的活都经 GIX。
- *   待确认（需复核 / 确认过期）、人拥有文件的改动（owned.*）→ R1 说明书决定请求（X6 `confirm_owned`）；
+ *   待确认（需复核 / 确认过期）→ R1 说明书决定请求（X6 `confirm_owned`，`after: [review]` + `modules`，同意后执行机跑 arch review）；
+ *   人拥有文件的改动（owned.*）→ R1（`after: [own]`，执行机跑 arch own --files）；
  *   其余待修 → R4 线索（X11 `type: fix`）；
  *   提示 → 不出架构台（null）。
  * 纯函数：同一条目算出同一个 request_id（键 + 内容），重复发 GIX 返回原来那份回执，页面据此查「在 GIX：K-n / L-n / 任务号」。
@@ -38,8 +39,9 @@ export function todoRoute(project: string, index: ModelIndex, item: TodoItem): T
       title: owned ? `确认人拥有的文件「${owned}」的改动` : `确认「${where}」的描述改动`,
       situation: [item.text, item.detail].filter(Boolean).join('\n\n'),
       ...(file ? { files: [{ path: file, change: 'modified' as const, diff: owned ? '' : (item.detail ?? '') }] } : {}),
-      // 人拥有文件 → 同意后执行机跑 arch own；描述的复核确认（reviewed.yaml）X6 还没有对应的命令，见报告的契约需求
-      after: owned ? ['own'] : [],
+      // 人拥有文件 → 同意后执行机跑 arch own --files；描述复核 → arch review --modules（X6 after: review，59 §3 C-1）
+      after: owned ? ['own'] : ['review'],
+      ...(owned ? {} : { modules: [item.module ?? index.rootId] }),
       anchors,
       source: { arch_item: item.key, ...(file ? { at: `model/${project}/${file}` } : {}) },
     }

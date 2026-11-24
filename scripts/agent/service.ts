@@ -23,6 +23,9 @@ import {
   gateIssues,
   governanceReport,
   loadModel,
+  REVIEW_SOURCE_MANUAL,
+  isReviewable,
+  reviewEntries,
   locateFile,
   makeBaseline,
   moduleName,
@@ -90,7 +93,7 @@ import {
   type SketchFileRef,
 } from '../../vite/readModelDir'
 import { readModelAt } from '../../vite/readGit'
-import { activeEarly, applyEarly, archiveDesign, archivePreview, earlyPlan, revertEarly, WriteError } from '../../vite/writeModel'
+import { activeEarly, appendReviewed, applyEarly, archiveDesign, archivePreview, earlyPlan, revertEarly, WriteError } from '../../vite/writeModel'
 import { exportsResolver, readSourceTree } from '../../vite/readSource'
 import { createResolver, readCodeDeps, resolveImport } from '../../vite/readDeps'
 import { historyOptions, readSourceHistory } from '../../vite/readHistory'
@@ -910,6 +913,28 @@ export function createService(opts: ServiceOptions) {
       }
       cache.delete(project)
       return { file: path.relative(opts.root, r.file), files: r.files, removed: r.removed, partial: !!only }
+    },
+
+    /**
+     * RV-1（57 C-1，59 §3）：描述复核落盘——按当前描述算这些模块的 hash 写进 reviewed.yaml，口径同 desk.review.confirm
+     * （reviewEntries、来源 manual、当天日期，经 appendReviewed 校验后写、记拦截记录、更新人拥有文件的指纹）。只给命令行（MCP 不暴露），
+     * 执行条件同 arch own（ADR-0094：GIX 卡上 after 含 review 时由执行机执行，或由人执行）
+     */
+    review(p: string | undefined, modules: readonly string[], note?: string) {
+      const project = projectId(p)
+      const ids = [...new Set(modules.map(m => m.trim()).filter(Boolean))]
+      if (!ids.length) throw new ServiceError('用法：arch review --modules <模块,…> [--note <说明>] --project <项目>')
+      const { index } = loadModel(readProject(modelRoot, project, opts.root)!.files)
+      const missing = ids.filter(id => !isReviewable(index, id))
+      if (missing.length) throw new ServiceError(`模块不存在：${missing.join('、')}`)
+      try {
+        const r = appendReviewed(modelRoot, project, reviewEntries(index, ids, { source: REVIEW_SOURCE_MANUAL, note }), opts.root, { origin: 'cli' })
+        cache.delete(project)
+        return { file: r.file, modules: ids, updated: r.updated, added: r.added }
+      } catch (e) {
+        if (e instanceof WriteError) throw new ServiceError(e.message)
+        throw e
+      }
     },
 
     /**

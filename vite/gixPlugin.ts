@@ -98,7 +98,15 @@ async function scoped(
   if (head !== 'where' && !rid.startsWith(`${project}:`)) return err(400, 'usage', `request_id 要以「${project}:」开头`)
   const api = `${url}${GIX_API_PREFIX}`
   if (head === 'decision') {
-    const out = { ...body, schemaVersion: GIX_SCHEMA, kind: 'arch.decision-request', project, repo: key, after: strs(body.after) }
+    const out = {
+      ...body,
+      schemaVersion: GIX_SCHEMA,
+      kind: 'arch.decision-request',
+      project,
+      repo: key,
+      after: strs(body.after),
+      ...(body.modules !== undefined ? { modules: strs(body.modules) } : {}),
+    }
     return call(`${api}/decision`, 'POST', JSON.stringify(out), f)
   }
   if (head === 'lead') {

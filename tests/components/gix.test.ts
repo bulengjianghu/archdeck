@@ -100,7 +100,13 @@ describe('A5 核对卡只读、每条写去向', () => {
     await flushPromises()
     const sent = g.calls.find(c => c.url.startsWith('/api/gix/decision'))!
     expect(sent.url).toBe('/api/gix/decision?archProject=test')
-    expect(sent.body).toMatchObject({ type: 'confirm_owned', anchors: ['m:infra'], after: [], source: { arch_item: expect.stringMatching(/^review:/) } })
+    expect(sent.body).toMatchObject({
+      type: 'confirm_owned',
+      anchors: ['m:infra'],
+      after: ['review'],
+      modules: ['infra'],
+      source: { arch_item: expect.stringMatching(/^review:/) },
+    })
     expect((sent.body as { request_id: string }).request_id).toMatch(/^test:confirm_owned:[0-9a-f]{12}$/)
     const where = wrapper.find('[data-group="confirm"] [data-testid="check-where"] a')
     expect(where.text()).toMatch(/^在 GIX：K-\d+ · 等你 ↗$/)

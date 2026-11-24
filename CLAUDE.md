@@ -10,7 +10,7 @@ npm run lint:model   # 校验全部描述（含设计版本每一轮），0 个�
 npm run lint         # ESLint + Prettier 检查；npm run format 自动格式化
 npm run test:e2e     # 浏览器端 E2E（Playwright，本机 Chrome）
 npm run build
-npm run arch -- <命令> # 架构治理命令行（locate / check / violations / cycles / rescan / gate / diff / slice / stale / issues / report / tiers / strata / place / baseline / sketch-check / sketch archive|list / tasks / own / classify）
+npm run arch -- <命令> # 架构治理命令行（locate / check / violations / cycles / rescan / gate / diff / slice / stale / issues / report / tiers / strata / place / baseline / sketch-check / sketch archive|list / tasks / own / review / classify）
 npm run arch:mcp     # 架构治理 MCP 服务器（stdio）
 ```
 
@@ -88,6 +88,6 @@ npm run build         # ~21s
 - **不并发混跑**：单测与 lint:model 读 `model/`，同一个 worktree 里改描述时不要同时跑；跑完 `git status` 应当干净。
 - **超时预算（实测定，2026-10-28，本机）**：单测单个用例 20s（`vite.config.ts` testTimeout；最重的是 acceptance 里 h5player 全树 TS 解析 ~4.5s，全量并发下会拉伸，默认 5s 曾被挤爆误报超时）；E2E 单个用例 60s、断言 10s、整轮 globalTimeout 15 分钟（超过即环境问题，先查开发服务器与端口占用，再谈红绿）。改了影响面（源码读取、布局）之后用实测重新校准这些数字。
 - **红了就是红**：按上面的标准跑法红了就是红，修到绿为止；不得以「单独重跑通过」「换个端口 / 换台机器就好了」放行。单独重跑只用于定位，不用于放行。
-- **`arch own` 与 `arch baseline` 的执行条件**（ADR-0094，负责人 2026-11-24 Q1）：`arch own`（登记人拥有文件的指纹，04 §3）与 `arch baseline`（生成治理基线，U7）是人的决定落盘。**GIX 卡上有人的决定记录后**，可由执行机（含智能体驱动的执行机）执行，只做卡上写明的那条命令，提交说明写卡号（`GIX-Card: K-n`）；**其余情况仍只由人执行**——AI 与子智能体遇到 `owned.changed` 或需要（重新）生成基线时，经 GIX 发决定请求（R1，契约 X6；未接通前在报告里列出涉及的文件与原因交给人），不自行运行。第十五轮 6c7d84d 由子智能体无卡运行 `arch own`，负责人 2026-10-29 追认结果、重申此条。MCP 不暴露这两条命令。
+- **`arch own`、`arch baseline` 与 `arch review` 的执行条件**（ADR-0094，负责人 2026-11-24 Q1；`review` 为 W4 合并时补，59 §3 C-1）：`arch own`（登记人拥有文件的指纹，04 §3；`--files` 只登记卡上写的文件）、`arch baseline`（生成治理基线，U7）与 `arch review`（描述复核落盘，写 `reviewed.yaml`，RV-1）是人的决定落盘。**GIX 卡上有人的决定记录后**，可由执行机（含智能体驱动的执行机）执行，只做卡上写明的那条命令，提交说明写卡号（`GIX-Card: K-n`）；**其余情况仍只由人执行**——AI 与子智能体遇到 `owned.changed` 或需要（重新）生成基线时，经 GIX 发决定请求（R1，契约 X6；未接通前在报告里列出涉及的文件与原因交给人），不自行运行。第十五轮 6c7d84d 由子智能体无卡运行 `arch own`，负责人 2026-10-29 追认结果、重申此条。MCP 不暴露这三条命令。
 - 本项目已登记治理基线（`model/h5p-arch-desk/governance/baseline.json`）：基线外的新增违规（`rule.new`）、环度上升（`cycle.grew`）是 `lint:model` 错误，门禁直接拦下；线的清晰度比基线变差（`clarity.grew`，L53）只是提醒，交人决定；面板 ③ 出现违规或环是必修项，不以「口径说明」放行。
 - `lint:model` 的门禁口径：本包 `model/h5p-arch-desk` 0 个错误（`npm run lint:model -- model/h5p-arch-desk`）；全量输出里被描述项目（h5player 等）的错误来自它们自己的代码与基线，是那些项目的治理待办，不在本包门禁内，但要在报告里如实带出。
