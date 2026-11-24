@@ -7,7 +7,7 @@
  */
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Plugin } from 'vite'
-import { GIX_API_PREFIX, GIX_PROXY_BASE, GIX_SCHEMA, GIX_UNCONNECTED_TEXT, gixProjectsFromEnv, gixUrlFromEnv } from '../src/integration/gix/client'
+import { GIX_API_PREFIX, GIX_PROXY_BASE, GIX_SCHEMA, GIX_UNCONNECTED_TEXT, gixProjectsFromEnv, gixUrlFromEnv } from '../src/model'
 
 /** 能转发的端点（首段） */
 const ENDPOINTS = new Set(['decision', 'history', 'sketch', 'lead', 'pending'])

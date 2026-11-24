@@ -22,7 +22,7 @@
  */
 import path from 'node:path'
 import type { Plugin } from 'vite'
-import { GIX_UNCONNECTED_TEXT, GixError, gixClientFromEnv } from '../src/integration/gix/client'
+import { GIX_UNCONNECTED_TEXT, GixError, gixClientFromEnv } from '../src/model'
 import { isModelFile, listProjects, readDesignRevision, readIntentVersion, readProject, type ModelPayload } from './readModelDir'
 import { readExports, readSourceFile, readSourceTree } from './readSource'
 import { readCodeDeps } from './readDeps'

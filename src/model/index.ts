@@ -111,3 +111,6 @@ export * from './matrix'
 export * from './io'
 // ── 线 D（第二十七轮，ADR-0093）：热度排名 ──
 export { heatRank, type HeatRank } from './evolution/rank'
+// 融合 W4：架构台调 GIX 的契约与客户端（类型与 Schema 的一部分，src/integration/gix/；契约 §0.4、X6、X7、X11）——外面一律经这里取（访问面）
+export * from '../integration/gix/client'
+export * from '../integration/gix/paths'

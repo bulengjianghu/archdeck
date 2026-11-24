@@ -3,8 +3,17 @@
  * 换算是纯函数（主语是模块时取它子树里的全部归属文件，同「代码」标签的文件清单 G4；系统取全部已归属文件），
  * 取数经 gixClient（开发服务器转发），页面不直接调 GIX。
  */
-import { GixError, GIX_UNCONNECTED_TEXT, gixClient, gixProjectOf, type GixClient, type GixStatus, type HistoryTask } from './client'
-import { historyPaths, type HistoryPaths } from './paths'
+import {
+  GixError,
+  GIX_UNCONNECTED_TEXT,
+  gixClient,
+  gixProjectOf,
+  historyPaths,
+  type GixClient,
+  type GixStatus,
+  type HistoryPaths,
+  type HistoryTask,
+} from '@/model'
 
 /** 履历标签的一次结果 */
 export type HistoryView =

@@ -7,7 +7,7 @@
  * - 退出码：0 判完（count 可以为 0）、2 没判成（GateError）。
  */
 import { execFileSync } from 'node:child_process'
-import { assignFiles, loadModel, staleModules, staleSummary, type StaleModule } from '../../src/model'
+import { assignFiles, explainerModules, explainerStatus, loadModel, staleModules, staleSummary, type StaleModule } from '../../src/model'
 import { readProject, resolveModelRoot } from '../../vite/readModelDir'
 import { CheckoutError, changedBetween, resolveCommit } from '../checkout'
 import { GateError, docHead, gatePreflight, type GateOptions } from './gate'
@@ -73,7 +73,8 @@ export function runStale(opts: StaleOptions): StaleDoc {
   const since = covered ? new Set<string>() : sourceCommit ? new Set(files(sourceCommit, head)) : new Set(changed)
   const describedStale = new Set(changed.filter(p => since.has(p)))
 
-  const r = staleModules({ index, own, changed, describedStale })
+  const explainers = new Map([...explainerModules(index)].map(([id, file]) => [id, { path: file, stale: explainerStatus(index, id)?.stale ?? true }]))
+  const r = staleModules({ index, own, changed, describedStale, explainers })
   return {
     ...docHead('arch.stale', opts as GateOptions, ready.project),
     base: { ref: opts.base, commit: ready.baseCommit },

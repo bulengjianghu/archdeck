@@ -153,6 +153,7 @@ describe('MS-1 描述过期：改到的路径在 source.commit 之后也改过',
       own: { owners: new Map() },
       changed: ['README.md'],
       describedStale: new Set(['README.md']),
+      explainers: new Map(),
     })
     expect(d.modules).toEqual([])
   })
