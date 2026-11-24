@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /** 工具栏与资料区标签栏的图标（TB-2）：16px 线框 SVG，颜色随按钮（currentColor） */
 defineProps<{
-  name: 'nav' | 'search' | 'focus' | 'props' | 'dock' | 'more' | 'split' | 'close' | 'modules' | 'scenes' | 'changes' | 'files' | 'todo'
+  name: 'nav' | 'search' | 'focus' | 'props' | 'dock' | 'more' | 'split' | 'close' | 'modules' | 'scenes' | 'changes' | 'files'
 }>()
 </script>
 
@@ -59,14 +59,10 @@ defineProps<{
       <circle cx="12" cy="12" r="8.5" />
       <path d="M12 8v8M8 12h8" />
     </template>
-    <!-- LY-31（ADR-0092）：文件（一页纸）、待办（三角警示，原型 1 号竖栏） -->
+    <!-- LY-31（ADR-0092）：文件（一页纸）；待办图标随待办页删除（W4 A1） -->
     <template v-else-if="name === 'files'">
       <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
       <path d="M14 3v5h5M9 13h6M9 17h6" />
-    </template>
-    <template v-else-if="name === 'todo'">
-      <path d="M12 4 2.8 19.5h18.4z" />
-      <path d="M12 10v4.5M12 17.3v.2" />
     </template>
     <template v-else><path d="M6 6l12 12M18 6 6 18" /></template>
   </svg>

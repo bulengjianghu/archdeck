@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** 侧栏（LY-3、LY-4；原导航树 W-7、T1–T8；第二十七轮 ADR-0092 LY-31–LY-35）：竖栏切模块 / 场景 / 文件 / 待办四页（草图多「改动」），页名一行右端「筛选 ▾」（LY-4d） */
+/** 侧栏（LY-3、LY-4；原导航树 W-7、T1–T8；第二十七轮 ADR-0092 LY-31–LY-35）：竖栏切模块 / 场景 / 文件三页（草图多「改动」；待办页 W4 A1 删除），页名一行右端「筛选 ▾」（LY-4d） */
 import { describe, expect, it } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, h, provide, ref } from 'vue'
@@ -38,9 +38,9 @@ const railNames = (wrapper: Awaited<ReturnType<typeof mountTree>>['wrapper']) =>
 const pageName = (wrapper: Awaited<ReturnType<typeof mountTree>>['wrapper']) => wrapper.find('[data-side-page-name]').text()
 
 describe('模块树', () => {
-  it('LY-31、T3：竖栏四页（模块、场景、文件、待办）；模块页「筛选 ▾」里没有树模式；展开到当前层次并标出它，选中的模块高亮', async () => {
+  it('LY-31、T3、W4 A1：竖栏三页（模块、场景、文件，待办页删除）；模块页「筛选 ▾」里没有树模式；展开到当前层次并标出它，选中的模块高亮', async () => {
     const { wrapper, row } = await mountTree('/?level=infra.framework&sel=m:infra.framework.sm')
-    expect(railNames(wrapper)).toEqual(['模块', '场景', '文件', '待办'])
+    expect(railNames(wrapper)).toEqual(['模块', '场景', '文件'])
     expect(pageName(wrapper)).toBe('模块')
     await wrapper.find('[data-side-filter]').trigger('click')
     expect(wrapper.find('[data-filter-pop]').text()).not.toContain('按文件')
@@ -224,50 +224,21 @@ describe('运行视角', () => {
   })
 })
 
-describe('LY-34 待办页（ADR-0092）', () => {
+describe('LY-34 待办 → W4 A1：待办页删除，模块树 ⚠N 仍读 desk.todo', () => {
   const bad = () =>
     scenarioFiles({
       'extra.yaml': 'relations:\n  - { id: rel.bad, from: infra, to: nowhere, type: calls }\n',
       'scenarios/extra.yaml': 'scenario: { id: sc.x, name: X, steps: [{ call: { from: domain.services, to: infra.mus, label: go } }] }\n',
     })
-  it('三处同一个数：竖栏徽标 = 页头「待办 N」= 待确认 + 待修（提示不计入）', async () => {
+  it('没有待办页与竖栏徽标；全项目待办数仍 = 待确认 + 待修 = 返工清单 error + warning（模块树 ⚠N 与「只看有待办」读它）', async () => {
     const { wrapper, desk } = await mountTree('/', bad())
-    // 读的是唯一数据源 desk.todo（I7，线 D）
     const t = desk.todo.project.value!
     expect(useTodo(desk)).toBe(desk.todo)
     expect(t.count).toBe(t.confirm.length + t.fix.length)
     expect(t.count).toBe((desk.rework.value!.counts.error ?? 0) + (desk.rework.value!.counts.warning ?? 0))
     expect(t.count).toBeGreaterThan(0)
-    expect(wrapper.find('[data-rail=todo] [data-rail-count]').text()).toBe(String(t.count))
-    await wrapper.find('[data-rail=todo]').trigger('click')
-    expect(pageName(wrapper).replace(/\s+/g, '')).toBe(`待办${t.count}`)
-    expect(wrapper.find('[data-todo-group=fix]').exists()).toBe(t.fix.length > 0)
-  })
-  it('按模块 / 按种类两种排法（本机记住）；单击一条选中它的目标，页面不清空、展开不变', async () => {
-    const { wrapper, desk } = await mountTree('/', bad())
-    await wrapper.find('[data-rail=todo]').trigger('click')
-    expect(wrapper.find('[data-todo-sort=module]').attributes('aria-pressed')).toBe('true')
-    // 按模块：层行可展开
-    const top = wrapper.find('[data-todo-top]')
-    await top.trigger('click')
-    expect(top.attributes('aria-expanded')).toBe('true')
-    // 按种类：种类行缺省展开，条目可单击
-    await wrapper.find('[data-todo-sort=kind]').trigger('click')
-    expect(localStorage.getItem('h5p-arch-desk:todo-sort')).toBe('kind')
-    expect(wrapper.find('[data-testid=todo-page]').attributes('data-sort')).toBe('kind')
-    const items = wrapper.findAll('[data-todo-item]')
-    expect(items.length).toBeGreaterThan(0)
-    const before = wrapper.findAll('[data-todo-item]').length
-    // 有跳转目标的一条（模块或关系）：单击即选中
-    for (const it of items) {
-      await it.trigger('click')
-      await flushPromises()
-      if (desk.selection.value) break
-    }
-    expect(desk.selection.value).not.toBeNull()
-    expect(wrapper.findAll('[data-todo-item]').length).toBe(before)
-    expect(pageName(wrapper)).toMatch(/^待办/)
-    localStorage.removeItem('h5p-arch-desk:todo-sort')
+    expect(wrapper.find('[data-rail=todo]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid=todo-page]').exists()).toBe(false)
   })
   it('模块树每个模块挂 ⚠N（= 子树待办数）；「只看有待办」只列有待办的分支', async () => {
     const { wrapper, desk, row } = await mountTree('/', bad())
@@ -286,53 +257,11 @@ describe('LY-34 待办页（ADR-0092）', () => {
     expect(ids.filter(id => id !== desk.index.value!.rootId).every(id => todo.countOf(id) > 0)).toBe(true)
     expect(wrapper.find('[data-filter-count]').text()).toBe('1')
   })
-  it('审核 F6：按模块排时每条写自己是哪个模块（组名是层下一级，条目可能属于它的子模块）', async () => {
-    const { wrapper, desk } = await mountTree('/', bad())
-    await wrapper.find('[data-rail=todo]').trigger('click')
-    for (const t of wrapper.findAll('[data-todo-top]')) await t.trigger('click')
-    for (const c of wrapper.findAll('[data-todo-module] .caret')) await c.trigger('click')
-    const items = wrapper.findAll('[data-todo-group=confirm] [data-todo-item], [data-todo-group=fix] [data-todo-item]')
-    expect(items.length).toBe(desk.todo.project.value!.count)
-    const byKey = new Map([...desk.todo.project.value!.confirm, ...desk.todo.project.value!.fix].map(it => [it.key, it]))
-    for (const el of items) {
-      const it = byKey.get(el.attributes('data-key')!)!
-      const want = it.module ? desk.index.value!.modules.get(it.module)!.name : desk.index.value!.model.system.name
-      expect(el.find('[data-todo-item-module]').text()).toBe(want)
-    }
-  })
-  it('审核 M4：范围切到「当前层次」时页头读正在显示的范围（与列表同一个数），并写「本层」', async () => {
-    const { wrapper, desk } = await mountTree('/', bad())
-    const top = desk.index.value!.childrenOf.get(desk.index.value!.rootId)!.find(id => desk.todo.countOf(id) > 0)!
-    desk.drillInto(top)
-    await flushPromises()
-    await wrapper.find('[data-rail=todo]').trigger('click')
-    expect(wrapper.find('[data-todo-total]').text()).toBe(String(desk.todo.project.value!.count))
-    expect(wrapper.find('[data-todo-level]').exists()).toBe(false)
-    await wrapper.find('[data-side-filter]').trigger('click')
-    const level = wrapper.findAll('[data-filter-pop] button').find(b => b.text() === '当前层次')!
-    await level.trigger('click')
-    await flushPromises()
-    const shown = desk.todo.of(top)!
-    expect(wrapper.find('[data-todo-total]').text()).toBe(String(shown.count))
-    expect(wrapper.find('[data-todo-level]').text()).toContain('本层')
-    const listed = wrapper.findAll('[data-todo-group=confirm] [data-todo-top], [data-todo-group=fix] [data-todo-top]')
-    expect(listed.reduce((n, b) => n + Number(b.find('.cnt').text()), 0)).toBe(shown.count)
-  })
   it('审核 S11：「筛选 · N」不计排序', async () => {
     const { wrapper, desk } = await mountTree('/', bad())
     await wrapper.find('[data-side-filter]').trigger('click')
     const heat = wrapper.findAll('[data-filter-pop] button').find(b => b.text() === '按热度')
     if (heat && desk.evolution.status.value === 'ready') await heat.trigger('click')
     expect(wrapper.find('[data-filter-count]').exists()).toBe(false)
-  })
-  it('Q10：「…」菜单「复制为 Markdown」复制整份返工清单', async () => {
-    const { wrapper } = await mountTree('/', bad())
-    await wrapper.find('[data-rail=todo]').trigger('click')
-    let copied = ''
-    Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t: string) => void (copied = t) }, configurable: true })
-    await wrapper.find('[data-todo-more]').trigger('click')
-    await wrapper.find('[data-todo-copy]').trigger('click')
-    await flushPromises()
-    expect(copied).toContain('model/test/extra.yaml')
   })
 })

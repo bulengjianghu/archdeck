@@ -104,4 +104,5 @@ GIX → 架构台（执行机在有源码的机器上调，只读或只算不存
 | 回合后判定 `arch turn-check`（X8，T3.2 hook 的架构台一侧） | 已实现（W3 T3.2）：02 TC-1–TC-4；只读、只提示，0 判完了 / 2 环境问题；GIX 的 Stop 钩子挂载归 GIX | `scripts/agent/turn.ts` |
 | ledger 本机不进提交 | 已实现（W3 T3.2）：02 LG-1 | `vite/governanceStore.ts`、`scripts/agent/service.ts`、`.gitignore` |
 | W2 收尾（49 号裁决） | 已实现（W3）：外部草图不套用待重连（SK-5，A-1）、约定外（SK-6，C-3）、消掉的违规（GT-10，A-3）、定位图最大宽度（SL-9，A-4）、只改 hash 参数也重新进入（TV-11，A-2）、`sel` 认草图实体（TV-12，C-2）；`model/gix3` 推到 580d491（A-5、A-6） | `src/model/intent/check.ts`、`src/model/rework/sketchAgainst.ts`、`src/model/governance/branchGate.ts`、`scripts/export/svg.ts`、`src/App.vue`、`src/state/sync/router.ts` |
-| C6、C7，R1–R4 | 待实现（W4；C7 `arch link` 见契约 X5） | — |
+| R1、R3、R4 的架构台一侧与界面收尾 A1、A2、A5、A9 | 已实现（W4 fx-a6）：02 WB-1–WB-9；待办页删除、画布角标读 GIX、核对卡只读并标去向（R1 决定卡 / R4 线索）、设计信息条「拆成任务」（R3）、归档按钮删除（触发入口 `arch sketch archive`）；GIX 一侧端点见接口约定 55，归 T4.1 | `src/integration/gix/client.ts`、`vite/gixPlugin.ts`、`src/state/sync/gix.ts`、`src/state/desk/browse/todoRoutes.ts` |
+| C6、C7，R2，A6–A8 | 待实现（W4 fx-a7；C7 `arch link` 见契约 X5） | — |

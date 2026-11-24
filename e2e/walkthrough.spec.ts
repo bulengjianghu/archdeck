@@ -109,7 +109,7 @@ test('LY-13（ADR-0093）：「核对 ⚠k」的 k = 核对卡卡头件数（待
     const k = Number(await card.getAttribute('data-count'))
     if (k) {
       await expect(tab).toHaveText(`⚠${k}`)
-      await expect(card.getByTestId('check-head')).toHaveText(`⚠ ${k} 件要你处理`)
+      await expect(card.getByTestId('check-head')).toHaveText(`⚠ ${k} 件要处理`)
     } else await expect(tab).toHaveCount(0)
   }
 })
@@ -193,11 +193,11 @@ test('LY-3、LY-31：竖栏——模块、场景、文件、待办四页；点�
   await expect(sidebar(page)).toBeVisible()
   const icon = (k: string) => rail(page).locator(`[data-rail="${k}"]`)
   await expect(icon('modules')).toHaveAttribute('aria-pressed', 'true')
-  // LY-31（ADR-0092）：四页；「改动」只在草图编辑时出现在末尾
+  // LY-31（ADR-0092）、W4 A1：三页（待办页删除）；「改动」只在草图编辑时出现在末尾
   await expect(icon('changes')).toHaveCount(0)
   await expect(icon('scenes')).toHaveAttribute('title', '场景')
   await expect(icon('files')).toHaveAttribute('title', '文件')
-  await expect(icon('todo')).toHaveAttribute('title', '待办')
+  await expect(icon('todo')).toHaveCount(0)
   // 画布页头没有侧栏开关了
   await expect(page.locator('[data-head="canvas"]').getByRole('button', { name: '侧栏', exact: true })).toHaveCount(0)
   await icon('modules').click()

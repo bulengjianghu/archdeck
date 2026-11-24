@@ -1,8 +1,11 @@
 <script setup lang="ts">
 /**
  * 核对一张卡（CD-6–CD-9，ADR-0093，第二十七轮 4-2）：主语是模块、层模块或系统时，核对标签只有这一张卡，范围是主语和它的子树。
- * 卡顶「范围：<主语> 及其子模块 · 全项目待办在侧栏 ›」；卡头「⚠ k 件要你处理 · m 条提示」/「都正常」，k = desk.todo.of(主语).count = 标签 ⚠k，m = 提示条数（不是合成后的行数，审核 M5）。
- * 待确认（看改动、确认，不设全部确认）· 待修（在图上 ›）· 提示（不计入，按种类合成一行）· 全部通过的检查折成一行 · 卡底「证据与清单 · N」折叠。
+ * 卡顶「范围：<主语> 及其子模块 · 全项目在 GIX 等你 ↗」；卡头「⚠ k 件要处理 · m 条提示」/「都正常」，k = desk.todo.of(主语).count = 标签 ⚠k，m = 提示条数（不是合成后的行数，审核 M5）。
+ * 待确认（看改动）· 待修（在图上 ›）· 提示（不计入，按种类合成一行，留在架构台）· 全部通过的检查折成一行 · 卡底「证据与清单 · N」折叠。
+ * W4 A5（底稿 §14.4）：核对卡只读，没有「确认」等处理按钮。待确认与人拥有文件的改动经 R1 发成 GIX 说明书决定卡（X6 confirm_owned），
+ * 其余待修经 R4 记成 GIX 线索（X11 type: fix）；每条写去向「在 GIX：K-n · 等你 / L-n / 任务号 ↗」，还没发的给「交给 GIX」（发请求不是处理：决定与派活在 GIX）。
+ * 去向按条目的 request_id（键 + 内容的哈希，todoRoutes）向 GIX 查；GIX 没接上时每条写「GIX 没接上」，不发请求。
  * 数据只读 desk.todo（TD-1），通过的检查读原核对行里 state 为 ok 的（不新算）。
  */
 import { computed, onMounted, onUpdated, ref, watch } from 'vue'
@@ -10,7 +13,10 @@ import { useDesk } from '@/state/inject'
 import { moduleName } from '@/model'
 import { hintLines, todoModuleName, type TodoItem, type TodoScope, type TodoTarget } from '@/state/desk/browse/todo'
 import type { CheckRow } from './panelCheck'
-import { useSideJump } from './intents'
+import { todoRoute, type TodoRoute } from '@/state/desk/browse/todoRoutes'
+import { useGixLink } from '@/state/sync/gix'
+import GixWaitingLink from '../shared/GixWaitingLink.vue'
+import GixWhere from './GixWhere.vue'
 
 const props = defineProps<{
   scope: string
@@ -41,21 +47,35 @@ const loading = computed(() => !todo.value || desk.facts.status.value === 'loadi
 const lines = computed(() => hintLines(todo.value?.hint ?? []))
 /** 全部通过的检查（演化不是检查，热度在提示里给排名，CD-8） */
 const okRows = computed(() => props.rows.filter(r => r.state === 'ok' && r.key !== 'evolution'))
-const side = useSideJump()
 
-// ── 待确认：看改动（行内展开差异）、确认（写入，结果由文件推送回来） ──
+// ── 待确认：看改动（行内展开差异）；处理在 GIX ──
 const diffOpen = ref<string | null>(null)
 const diffText = (it: TodoItem) => it.detail ?? ''
-const busy = ref<string | null>(null)
-const error = ref<string | null>(null)
-async function confirm(it: TodoItem) {
-  if (!it.module) return
-  busy.value = it.key
-  error.value = null
-  const r = await desk.review.confirm([it.module])
-  busy.value = null
-  if (!r.ok) error.value = r.error
-}
+
+// ── A5：每条的去向（R1 / R4） ──
+const gix = useGixLink(desk.project ?? '')
+const routes = computed(() => {
+  const m = new Map<string, TodoRoute>()
+  const t = todo.value
+  if (!t || !desk.project) return m
+  for (const it of [...t.confirm, ...t.fix]) {
+    const r = todoRoute(desk.project, idx.value, it)
+    if (r) m.set(it.key, r)
+  }
+  return m
+})
+watch(
+  [routes, () => gix.connected.value],
+  ([rs, on]) => {
+    if (!on) return
+    const all = [...rs.values()]
+    void gix.lookup({
+      decisions: all.filter(r => r.via === 'decision').map(r => r.request_id),
+      leads: all.filter(r => r.via === 'lead').map(r => r.request_id),
+    })
+  },
+  { immediate: true },
+)
 
 // ── 待修、提示：在图上 ›（待修切对照态并停在那一处） ──
 function go(t: TodoTarget | null, contrast: boolean) {
@@ -93,13 +113,13 @@ watch(
   <div class="scope-check">
     <p class="scope-line" data-testid="check-scope">
       范围：{{ scopeName }}{{ members ? ' 的成员及其子模块' : isSystem ? ' 全项目' : ' 及其子模块' }} ·
-      <button class="link" data-testid="check-to-todo" @click="side.todo()">全项目待办在侧栏 ›</button>
+      <GixWaitingLink label="全项目在 GIX 等你" />
     </p>
     <section class="card check-card" data-card="check" :data-count="loading ? undefined : count">
       <h3 class="head">
         <!-- Codex S2：数据没到（待办还没算、代码事实读取中）时卡头写「读取中」，不借用「都正常」 -->
         <span v-if="loading" class="muted" data-testid="check-head">读取中…</span>
-        <span v-else-if="count" class="warn" data-testid="check-head">⚠ {{ count }} 件要你处理</span>
+        <span v-else-if="count" class="warn" data-testid="check-head">⚠ {{ count }} 件要处理</span>
         <span v-else class="okay" data-testid="check-head">✓ 都正常</span>
         <!-- 审核 M5：提示写条数（与待办页同一个数），合成成行只用于排版 -->
         <span class="hints muted" data-testid="check-hints">{{ todo?.hint.length ?? 0 }} 条提示</span>
@@ -121,10 +141,9 @@ watch(
               <button class="link" data-testid="check-see-diff" :aria-expanded="diffOpen === it.key" @click="diffOpen = diffOpen === it.key ? null : it.key">
                 看改动
               </button>
-              <button v-if="desk.review.canReview" class="btn" data-testid="check-confirm" :disabled="busy === it.key" @click="confirm(it)">确认</button>
+              <GixWhere v-if="routes.get(it.key)" :route="routes.get(it.key)!" />
             </div>
           </div>
-          <p v-if="error" class="error">{{ error }}</p>
         </div>
 
         <div v-if="todo.fix.length" class="group" data-group="fix">
@@ -137,6 +156,7 @@ watch(
             </div>
             <div class="acts">
               <button v-if="it.target" class="link" data-testid="check-on-map" @click="go(it.target, true)">在图上 ›</button>
+              <GixWhere v-if="routes.get(it.key)" :route="routes.get(it.key)!" />
             </div>
           </div>
         </div>
@@ -297,16 +317,6 @@ watch(
   white-space: nowrap;
 }
 
-.btn {
-  padding: 1px 8px;
-  font: inherit;
-  font-size: 12px;
-  background: var(--surface, #fff);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  cursor: pointer;
-}
-
 .more {
   margin: 3px 0 0;
   padding-left: 0;
@@ -347,12 +357,6 @@ watch(
 .dim {
   margin-right: 4px;
   color: var(--text-2);
-}
-
-.error {
-  margin: 4px 0 0;
-  font-size: 12px;
-  color: var(--danger);
 }
 
 .lists-fold {

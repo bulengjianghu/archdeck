@@ -40,6 +40,7 @@ const DECISION: DecisionRequest = {
   kind: 'arch.decision-request',
   request_id: 'gix3:rule_change:5be0c1a9d2e4',
   type: 'rule_change',
+  after: ['baseline'],
   project: 'gix3',
   repo: 'gix3',
   title: '允许「门的判定」读「证据」',
@@ -63,7 +64,7 @@ describe('GX-1 一个端点一个函数，路径与 55 号接口约定一致', (
     await c.decision(DECISION)
     await c.decisionState('gix3:rule_change:5be0c1a9d2e4')
     await c.history({ project: 'gix3', paths: ['a/b.ts', 'c/**'], limit: 20, states: ['merged'] })
-    await c.sketch('gix3#10031/plan/3')
+    await c.sketch('gix3#10031/plan/3').catch(() => null) // 假 GIX 没回 yaml：D-3 当取不到
     await c.lead(LEAD)
     await c.leadState('gix3:fix:abc')
     await c.pending('gix3')

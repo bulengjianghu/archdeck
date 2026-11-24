@@ -252,6 +252,8 @@ export function createApproval(i: ApprovalInputs) {
     archiveBlocked,
     archive,
     refreshPreview,
+    /** A9：认可时刻（拆成任务的幂等键用它：同一次认可只记一条线索） */
+    approvedAt: () => i.approval()?.at ?? null,
     /** 复制给 agent 的 Markdown（与 arch tasks 同一份） */
     markdown: () => (tasks.value ? taskMarkdown(tasks.value) : ''),
     /** 导出给外部系统的 JSON（与 arch tasks --json 同一份） */

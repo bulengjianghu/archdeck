@@ -139,7 +139,7 @@ test('LY-10e、LY-26、LY-39（ADR-0067、ADR-0083、ADR-0092）：标签不可�
   await expect.poll(async () => (await groups.nth(0).boundingBox())!.height).toBeGreaterThan(top0 + 40)
 })
 
-test('LY-31、LY-34、LY-39（ADR-0092）：竖栏四页 模块、场景、文件、待办；画布「⚠ N 待办」切到侧栏待办页（三处同一个数）；「+」菜单只开文档', async ({
+test('LY-31、LY-39（ADR-0092）、W4 A1/A2：竖栏三页 模块、场景、文件（待办页删除）；画布角标去 GIX（E2E 不设 GIX_URL：「GIX 没接上」）；「+」菜单只开文档', async ({
   page,
 }) => {
   await openDesk(page, '/p/h5p-arch-desk')
@@ -148,47 +148,16 @@ test('LY-31、LY-34、LY-39（ADR-0092）：竖栏四页 模块、场景、文�
     await rail(page)
       .locator('[data-rail]')
       .evaluateAll(es => es.map(e => e.getAttribute('aria-label'))),
-  ).toEqual(['模块', '场景', '文件', '待办'])
+  ).toEqual(['模块', '场景', '文件'])
   await sidePage(page, 'scenes')
   await expect(side.locator('.scenario-list')).toBeVisible()
   await sidePage(page, 'files')
   await expect(side.locator('.file-tree')).toBeVisible()
-  // ⚠ N 待办 → 侧栏待办页（不再是视图区资料标签）；胶囊、竖栏徽标、页头三处同一个数
-  const pill = page.locator('[data-todo-pill]')
-  const n = (/⚠ (\d+) 待办/.exec(await pill.innerText()) ?? [])[1]
-  expect(n).toBeTruthy()
-  await pill.click()
-  await expect(side.getByTestId('todo-page')).toBeVisible()
-  await expect(rail(page).locator('[data-rail="todo"] [data-rail-count]')).toHaveText(n!)
-  await expect(side.locator('[data-todo-total]')).toHaveText(n!)
+  // W4 A1、A2：没有「⚠ N 待办」胶囊与待办页；角标写 GIX 的状态，不发请求
+  await expect(page.locator('[data-todo-pill]')).toHaveCount(0)
+  await expect(side.getByTestId('todo-page')).toHaveCount(0)
+  await expect(page.locator('[data-gix-pill]')).toHaveText('GIX 没接上')
   await expect(views(page).locator('.tab[data-doc-tab]')).toHaveCount(0)
-  // 单击一个模块、单击一条待办：待办页不动——不清空、展开状态与滚动位置都不变（审核 S8 收紧）
-  const todoPage = side.getByTestId('todo-page')
-  // 按种类：条目缺省列出；收起最后一个种类，造一个不是缺省的展开状态
-  await side.locator('[data-todo-sort="kind"]').click()
-  const kinds = todoPage.locator('[data-todo-kind]')
-  await kinds.last().click()
-  await expect(kinds.last()).toHaveAttribute('aria-expanded', 'false')
-  const body = side.locator('.body')
-  await body.evaluate(el => (el.scrollTop = 120))
-  const snapshot = async () => ({
-    expanded: await todoPage.locator('[aria-expanded]').evaluateAll(es => es.map(e => e.getAttribute('aria-expanded'))),
-    items: await todoPage.locator('[data-todo-item]').count(),
-    scroll: await body.evaluate(el => el.scrollTop),
-  })
-  const before = await snapshot()
-  expect(before.items).toBeGreaterThan(0)
-  await collapseDisplay(page)
-  await page.locator('.vue-flow__node-module, .vue-flow__node-core').first().click()
-  await expect(todoPage).toBeVisible()
-  expect(await snapshot()).toEqual(before)
-  // Esc 取消选中，再单击一条待办：选中它的目标（地址带 sel=），页面仍不动
-  await page.keyboard.press('Escape')
-  await expect.poll(() => page.url()).not.toContain('sel=')
-  // dispatchEvent：不让 Playwright 先把条目滚进视野（那是测试自己的滚动，不是页面的）
-  await todoPage.locator('[data-todo-item]').first().dispatchEvent('click')
-  await expect.poll(() => page.url()).toContain('sel=')
-  expect(await snapshot()).toEqual(before)
   // 「+」：菜单标题「打开文档」，只有源代码 / 设计说明 / ADR（没有对话、问题）
   await views(page).locator('[data-plus]').click()
   const menu = views(page).getByRole('menu', { name: '打开文档' })

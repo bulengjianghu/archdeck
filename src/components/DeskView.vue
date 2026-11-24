@@ -242,8 +242,6 @@ function openGuide(section?: GuideSection) {
   guideOpen.value = true
 }
 provide(OPEN_GUIDE, openGuide)
-/** LY-34：画布的「⚠ N 待办」胶囊切到侧栏待办页（侧栏关着就打开） */
-const showTodo = () => openSidePage(sideNav, desk, 'todo')
 // CI-4、LY-31（Q8）：单击画布上的改动徽标——切到侧栏「改动」页（人的单击：侧栏关着就打开）
 watch(
   () => desk.edit.changes.reveal.value,
@@ -356,8 +354,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
         <!-- X56（ADR-0089）：草图 = 浏览的画布 + 编辑层——同一个 GraphCanvas，编辑态多挂编辑层（GraphCanvas 里） -->
         <template v-else>
           <GraphCanvas />
-          <!-- TB-7：画布左上角——⚠、源码胶囊、版本胶囊（LY-5） -->
-          <CanvasTitle @todo="showTodo" />
+          <!-- TB-7：画布左上角——GIX 角标（W4 A2）、源码胶囊、版本胶囊（LY-5） -->
+          <CanvasTitle />
         </template>
         <!-- LY-12：视图区收起时，画布右上角的「视图 · 主语名 ›」 -->
         <button

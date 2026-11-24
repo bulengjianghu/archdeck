@@ -3,11 +3,6 @@
 
 modules:
   # ── 骨架模块的代码落点（04 §3.10：骨架只写目录级，细到文件的由 AI 在这里补充，X1）──
-  - id: present.issues
-    name: 待办页
-    summary: 在侧栏列出全项目的待办，可按模块或种类排、单击定位
-    abstraction: 只呈现 desk.todo 汇总好的待办（ADR-0093），分组、排法与复制都不新增判断；展开状态只在打开时按选中定一次，之后由人开合。
-    codeRefs: [src/components/tree/TodoPage.vue, src/components/tree/todoSource.ts]
   - id: access.store.deps
     name: 依赖提取
     summary: 从源码提取文件级依赖事实，不做判断
@@ -106,8 +101,8 @@ modules:
     summary: 把返工清单与提示汇成全项目唯一的一份待办
     parent: state.desk.browse
     adrs: [93]
-    responsibility: 待办的唯一数据源（I7，ADR-0093，TD-1–TD-12）：返工清单的 error / warning 全是待办——需复核进「待确认」（有差异摘要的写确认以来的差异），其余进「待修」（违规、次序规则违规、未归属等）；info 与合成的提示（热度排名、逆稳定、超长文件、「N 条不变式没有检查」、拆分信号、时间耦合）进「提示」、不计入件数。给出全项目 project、某模块子树 of(scope)、模块树的 countOf(id)，每条带跳转目标（模块 / 对照的一处 / 选中）。画布胶囊、竖栏徽标、侧栏待办页、模块树 ⚠N、核对卡头都读这一份，同一件事一个数。只读模型与其他派生，不建可写状态。
-    codeRefs: [src/state/desk/browse/todo.ts]
+    responsibility: '待办的唯一数据源（I7，ADR-0093，TD-1–TD-12）：返工清单的 error / warning 全是待办——需复核进「待确认」（有差异摘要的写确认以来的差异），其余进「待修」（违规、次序规则违规、未归属等）；info 与合成的提示（热度排名、逆稳定、超长文件、「N 条不变式没有检查」、拆分信号、时间耦合）进「提示」、不计入件数。给出全项目 project、某模块子树 of(scope)、模块树的 countOf(id)，每条带跳转目标（模块 / 对照的一处 / 选中）。模块树 ⚠N、核对卡头与标签 ⚠k 都读这一份，同一件事一个数（画布胶囊、竖栏徽标、侧栏待办页随 W4 A1 删除）。另给每条的去向（todoRoutes，W4 A5）：待确认与人拥有文件的改动算成 R1 说明书决定请求（X6 confirm_owned，人拥有文件同意后跑 arch own），其余待修算成 R4 线索（X11 type: fix），提示没有去向；设计信息条「拆成任务」的 R3 线索（X11 type: design）也在这里算。request_id 是「项目:种类:内容哈希」，同一条目同一个键，GIX 据此去重、页面据此查去向。只读模型与其他派生，不建可写状态，不发请求。'
+    codeRefs: [src/state/desk/browse/todo.ts, src/state/desk/browse/todoRoutes.ts]
   - id: state.desk.browse.guards
     name: 守住什么派生
     summary: 给描述页的「怎么分」「守住什么」算出层、次序规则与判定状态
@@ -512,17 +507,14 @@ relations:
   - {id: rel.gv.module-gov, from: present.panel.module, to: present.panel.governance, type: commands, description: 模块面板交给架构治理面板：渲染 ModuleGovernance 与代码事实里的子类、组装（ModuleKnowledge）, purpose: 在模块面板显示治理与代码知识 }
   - {id: rel.gv.relation-gov, from: present.panel.relation, to: present.panel.governance, type: commands, description: 关系面板交给架构治理面板：渲染代码事实一节 RelationFact，「知识」行旁渲染两端之间的子类与组装（StructureFacts）, purpose: 在关系面板显示代码事实 }
   - { id: rel.gv.dep-gov, from: present.panel.dep, to: present.panel.governance, type: commands, description: 代码依赖面板交给架构治理面板：渲染文件证据列表（FileDepList）与这对节点之间的子类、组装（StructureFacts）, purpose: 显示文件证据与两端的子类组装 }
-  - {id: rel.r27.todo-read, from: present.issues, to: state.desk.browse.todo, type: queries, description: 待办页向待办（desk.todo）取全项目或当前层次的待办与提示行, purpose: 侧栏待办页与其他四处读同一份待办 }
   - {id: rel.r27.todo-rework, from: state.desk.browse.todo, to: model.rework, type: queries, description: 待办向返工清单取 error / warning 条目与类别, purpose: 返工清单的问题都是待办 }
   - {id: rel.r27.todo-heat, from: state.desk.browse.todo, to: model.evolution, type: queries, description: 待办向演化事实取改动热度排名（heatRank）, purpose: 提示写「热度第 k / n」而不是裸数 }
   - {id: rel.r27.module-guards, from: present.panel.module, to: state.desk.browse.guards, type: queries, description: 模块面板的描述向守住什么派生取层、次序规则与判定状态, purpose: 描述只显示机器能查的 ✓ / ⚠ }
   - {id: rel.r27.guards-orders, from: state.desk.browse.guards, to: model.governance, type: queries, description: 守住什么派生向架构治理取次序规则与不变式的判定（orderStatus、invariantStatus）, purpose: 判定留在模型层，呈现层不直接调 }
   - {id: rel.r27.check-todo, from: present.panel.module, to: state.desk.browse.todo, type: queries, description: 核对卡（ScopeCheckCard）向待办取本范围的待确认、待修与提示行, purpose: 卡头件数与标签 ⚠k 同一个数 }
-  - {id: rel.r27.title-todo, from: present.nav.canvas-title, to: present.issues, type: queries, description: 画布标题行经待办页的读法（useTodo）取全项目待办数，写胶囊「⚠ N 待办」, purpose: 胶囊与待办页同一个数 }
   - {id: rel.r27.todo-projector, from: state.desk.browse.todo, to: model.projector, type: queries, description: 待办向 Projector 取模块所在的子树与最近共同父模块（itemUnder、lowestCommonAncestor）, purpose: 把每条待办归到模块与层 }
   - {id: rel.r27.todo-review, from: state.desk.browse.todo, to: model.review, type: queries, description: 待办向确认取确认以来的差异句（reviewDiffText）, purpose: 待确认条目写出改了什么 }
   - {id: rel.r27.todo-targets, from: state.desk.browse.todo, to: state.transition.targets, type: queries, description: 待办向联动映射取一处的键（pairKey）作为跳转目标, purpose: 单击一条待办定位到那一处 }
-  - {id: rel.r27.todo-filters, from: present.issues, to: present.shared, type: queries, description: 待办页向呈现共用件取侧栏筛选的待办范围（SIDE_FILTERS）, purpose: 按全项目或当前层次列待办 }
   - {id: rel.r27.system-panel-part, from: present.panel.system, to: present.shared, type: queries, description: 系统面板向呈现共用件取面板片段的共用读法（panelPart）, purpose: 与其他面板同一套卡片样式 }
   - {id: rel.r27.url-stratum, from: state.transition.url, to: model.types, type: queries, description: URL 编解码向类型与 Schema 按层键取层（stratumByKey），把旧地址的 s:<父>/<层> 迁成 m:<层模块>, purpose: 旧地址在层是模块后仍能打开 }
   - {id: rel.r27.bar-thread, from: present.desk-view.split.dialogue, to: state.desk.dialogue.state, type: queries, description: 视图区底部的对话条向会话的值与转移取当前线程的标题（threadTitle）, purpose: 收起时也写出在聊什么 }
@@ -670,3 +662,19 @@ relations:
   - { id: rel.r14.facts-projector, from: state.desk.browse.facts, to: model.projector, type: queries, description: 架构治理派生（desk.facts）向 Projector 层次投影取：调用 shelfOf 取本层共用件，线的级别（K23）的约简宇宙与照画的例外据此排除共用件, purpose: 取本层共用件以排除在约简外 }
   - { id: rel.r14.canvas-tiers, from: state.layout.canvas, to: model.governance.tiers, type: queries, interface: if.model.governance.tiers, description: 画布场景向分层与拆分信号取：调用 foldSpanText 在「+N」上写成员的层号跨度与跨 ≥ 3 层的提示（L39、L40）, purpose: 在「+N」上写成员的层号跨度 }
   - { id: rel.r14.pill-labels, from: present.canvas.edges, to: state.layout.runner.boundaries, type: queries, description: 边组件向框外元素与手工走线取：标签位的 pill 调用 labelWidth、PILL_GAP 按两段的实际文字估宽并排开（L26、L33）, purpose: 按文字估宽排开标签 }
+  # W4 决定与回流（底稿 §14.3 R1、R3、R4；接口约定 55）：架构台只发请求、标去向，处理在 GIX
+  - {id: rel.w4.title-gix, from: present.nav.canvas-title, to: state.desk.sync.gix, type: queries, description: 画布标题行向 GIX 同步取连接状态与角标数、「等你」地址，写「n 件在 GIX 处理 ↗」或「GIX 没接上」（A2）, purpose: 全项目要人处理的事在 GIX，画布只给件数与去处 }
+  - {id: rel.w4.check-gix, from: present.panel.module, to: state.desk.sync.gix, type: queries, description: 核对卡（ScopeCheckCard）把本范围待确认、待修的 request_id 交给 GIX 同步批量查去向（A5）, purpose: 每条写「在 GIX：K-n / L-n / 任务号」 }
+  - {id: rel.w4.where-gix, from: present.panel, to: state.desk.sync.gix, type: commands, description: 核对条目的去向（GixWhere）让 GIX 同步把待办派生算好的请求发给 GIX：待确认发 R1 决定请求、待修发 R4 线索（A5）, purpose: 交给 GIX 处理，架构台不处理 }
+  - {id: rel.w4.waiting-desk, from: present.shared, to: state.desk, type: queries, description: 去 GIX「等你」的链接（GixWaitingLink）向 DeskState 取当前项目 ID, purpose: 按项目取那一份 GIX 连接 }
+  - {id: rel.w4.waiting-gix, from: present.shared, to: state.desk.sync.gix, type: queries, description: 去 GIX「等你」的链接向 GIX 同步取连接状态与「等你」地址；核对卡卡顶、意图清单「查看偏差」共用（A1）, purpose: 原待办页的入口改去 GIX「等你」 }
+  - {id: rel.w4.actions-route, from: present.version.actions, to: state.desk.browse.todo, type: queries, description: 动作区向待办派生取「拆成任务」的 R3 线索主体与 request_id（designLead：设计按设计 + 认可时刻，持久草图按指令全文，A9）, purpose: 同一次认可只记一条线索 }
+  - {id: rel.w4.actions-gix, from: present.version.actions, to: state.desk.sync.gix, type: commands, description: 动作区「拆成任务」让 GIX 同步把任务单或展开指令作为原话记成 GIX 线索（R3，X11 type design），并查回「已拆：L-n / 任务号」（A9）, purpose: 设计到 GIX 立项拆任务 }
+  - id: rel.w4.gix-http
+    from: state.desk.sync.gix
+    to: access.model-source
+    type: commands
+    via: 'channel:http'
+    mode: async
+    description: GIX 同步经开发服务器的 /gix/ 端点（vite/gixPlugin.ts）问连接与角标数、批量查去向、发 R1 / R3 / R4；开发服务器带上 GIX_URL 与项目 key 转给 GIX（55）
+    purpose: 页面只跟同源的开发服务器说话，GIX_URL 只在服务端

@@ -229,7 +229,7 @@ modules:
     summary: '用四块描述讲清一个模块，并用一张卡核对它的待办'
     parent: present.panel
     abstraction: '面板头、描述、核对各一个组件：描述只读契约字段与守住什么派生，核对只读待办这一份数据，证据节原样做清单。'
-    responsibility: '模块面板（ADR-0053、ADR-0060；第二十七轮 ADR-0093 改写）：主语是模块、层模块或系统时，「描述」只留四块（ModuleDescribe，PC-14）——做什么（summaryOf 与「全文 ▸」）、怎么分（声明了分层时每层「层名 · 成员数 · 归属判据」、并列的标「并列」、「在图上 ›」下钻并闪那条带；没分层时写「没有分层 · n 个子模块 · 次序规则 k 条」，PC-15）、守住什么（次序规则在先、再列不变式，✓ / ⚠ 只来自机器能查的规则，其余「—」与「加检查」，PC-16、PC-17）、在别处看（边界 → 矩阵、协作 → 输入输出、场景 → 侧栏场景页并带上本模块筛选、文件 → 侧栏文件页，PC-18），底部「让 AI 改描述」把预填句交给对话条；描述不再有操作行（LY-13b），「在此设计」在画布与模块树的右键菜单。「核对」是一张卡（ScopeCheckCard，PC-19）：卡顶写范围与「全项目待办在侧栏 ›」，卡头「⚠ k 件要你处理 · m 条提示」（k = desk.todo.of(主语).count，与标签 ⚠k 同一个数，PC-20），其下待确认 / 待修 / 提示三组平铺成行（单击即跳转目标），证据与清单照旧收在折叠里（ModuleCheck）。卡片与折叠块的展开态不跨选中保持。'
+    responsibility: '模块面板（ADR-0053、ADR-0060；第二十七轮 ADR-0093 改写）：主语是模块、层模块或系统时，「描述」只留四块（ModuleDescribe，PC-14）——做什么（summaryOf 与「全文 ▸」）、怎么分（声明了分层时每层「层名 · 成员数 · 归属判据」、并列的标「并列」、「在图上 ›」下钻并闪那条带；没分层时写「没有分层 · n 个子模块 · 次序规则 k 条」，PC-15）、守住什么（次序规则在先、再列不变式，✓ / ⚠ 只来自机器能查的规则，其余「—」与「加检查」，PC-16、PC-17）、在别处看（边界 → 矩阵、协作 → 输入输出、场景 → 侧栏场景页并带上本模块筛选、文件 → 侧栏文件页，PC-18），底部「让 AI 改描述」把预填句交给对话条；描述不再有操作行（LY-13b），「在此设计」在画布与模块树的右键菜单。「核对」是一张卡（ScopeCheckCard，PC-19）：卡顶写范围与「全项目在 GIX 等你 ↗」（W4 A1），卡头「⚠ k 件要处理 · m 条提示」（k = desk.todo.of(主语).count，与标签 ⚠k 同一个数，PC-20），其下待确认 / 待修 / 提示三组平铺成行（单击即跳转目标）；卡只读、没有「确认」等处理按钮，待确认与待修每条写去向「在 GIX：K-n · 等你 / L-n / 任务号 ↗」，还没发过的给「交给 GIX」（R1 / R4，W4 A5），提示留在架构台，证据与清单照旧收在折叠里（ModuleCheck）。卡片与折叠块的展开态不跨选中保持。'
     codeRefs: [src/components/panel/ModulePanel.vue, src/components/panel/ModuleDescribe.vue, src/components/panel/ScopeCheckCard.vue, src/components/panel/intents.ts, src/components/panel/ModuleCheck.vue]
   - id: present.panel.relation
     name: 关系面板
@@ -295,7 +295,7 @@ modules:
     name: 画布标题行
     summary: '在画布左上角列出待办数、源码与版本状态'
     parent: present.nav
-    responsibility: '模型画布左上角的一排胶囊（TB-7–TB-9；第二十二轮 LY-5 起面包屑移进画布页头）：「⚠ N 待办」胶囊（N = desk.todo 的全项目件数，与竖栏徽标、待办页同一个数，单击切到侧栏待办页，LY-34、TD-9）、源码胶囊（描述落后 N 个提交，单击展开原文，G22、TB-8）、非当前版本时的版本胶囊（× 回到当前版本，N11）。'
+    responsibility: '模型画布左上角的一排胶囊（TB-7–TB-9；第二十二轮 LY-5 起面包屑移进画布页头）：GIX 角标「n 件在 GIX 处理 ↗」（W4 A2：n 取自 GIX 的 /api/arch/pending——本项目说明书组的卡与架构台记的、未关闭的线索和任务，单击新标签打开 GIX「等你」；没设 GIX_URL 时写「GIX 没接上」；取代原「⚠ N 待办」胶囊）、源码胶囊（描述落后 N 个提交，单击展开原文，G22、TB-8）、非当前版本时的版本胶囊（× 回到当前版本，N11）。'
     codeRefs: [src/components/CanvasTitle.vue]
   - id: present.canvas.legend
     name: 图例与「显示 ▾」
@@ -336,8 +336,14 @@ modules:
     name: 描述写入同步
     summary: 把人拥有文件的写入与草图写回交给注入的实现
     parent: state.desk.sync
-    responsibility: 同步适配器之一（B1–B6，ADR-0019、ADR-0023）：定义写入来源 ModelWriter 并把「记录评审意见」「加例外」「加入忽略」「确认」「认可偏差」「归档」交给注入的实现（开发服务器的 HTTP 端点），只追加人拥有的文件；ModelWriter 另有 saveSketch / saveDesignSketches / createDesign，由编辑分组的草图写回同步调用（B6、B7、X20：持久草图单张、设计按设计整份写回，新建设计只发挂载点）。写后不改视图状态，结果由文件变化推送回来，按 N5 重新加载。
+    responsibility: 同步适配器之一（B1–B6，ADR-0019、ADR-0023）：定义写入来源 ModelWriter 并把「记录评审意见」「加例外」「加入忽略」「确认」「认可偏差」「归档」交给注入的实现（W4 起页面上不再发「确认」「归档」：确认经 GIX 决定卡、归档由合入事件触发，写端点留给命令行与执行机同口径）（开发服务器的 HTTP 端点），只追加人拥有的文件；ModelWriter 另有 saveSketch / saveDesignSketches / createDesign，由编辑分组的草图写回同步调用（B6、B7、X20：持久草图单张、设计按设计整份写回，新建设计只发挂载点）。写后不改视图状态，结果由文件变化推送回来，按 N5 重新加载。
     codeRefs: [src/state/sync/writer.ts]
+  - id: state.desk.sync.gix
+    name: GIX 同步
+    summary: 经开发服务器读 GIX 的连接、角标数与条目去向，发 R1 / R3 / R4
+    parent: state.desk.sync
+    responsibility: 同步适配器之一（W4，底稿 §14.3 R1、R3、R4；接口约定 55）：经开发服务器的 /gix/ 端点问 GIX 有没有接上（没设 GIX_URL 时所有「去 GIX」的入口写「GIX 没接上」、不发请求）、画布角标的件数与「等你」地址（55 §5），按 request_id 批量查核对条目与设计的去向（卡 K-n · 等你 / 已决定，线索 L-n，任务号），把待办派生算好的请求主体发给 GIX（R1 决定请求、R3 / R4 线索）并把回执记成去向。只搬运请求与回执，不判定、不处理；人的决定都在 GIX 里做（底稿 §14.1）。按项目共用一份，画布角标、核对卡、设计信息条读同一份。
+    codeRefs: [src/state/sync/gix.ts]
   # 浏览组（sketch-editor2）：写入口（dispatch 与操作）→ 派生，代码在 src/state/desk/browse/
   - id: state.desk.browse
     name: 浏览
@@ -552,7 +558,6 @@ relations:
   - { id: rel.ad.reader-types, from: access.store.reader, to: model.types, type: queries, purpose: 按契约类型组装项目载荷 }
   - { id: rel.ad.list-types, from: present.project-list, to: model.types, type: queries, purpose: 判断设计是否已归档 }
   - { id: rel.ad.desk-version, from: present.desk-view, to: present.version, type: commands, purpose: 在工作台放版本信息条 }
-  - { id: rel.ad.desk-issues, from: present.nav-tree, to: present.issues, type: commands, description: 侧栏在「待办」页挂载待办页（LY-34）, purpose: 在侧栏列出全项目的待办 }
   - { id: rel.ad.desk-nav, from: present.desk-view, to: present.nav, type: commands, purpose: 在画布左上角放标题行、在工具栏放搜索 }
   - { id: rel.ad.shell-desk, from: present.shell, to: present.desk-view, type: commands, purpose: 按路由打开项目的某个版本 }
   - { id: rel.ad.shell-taskkey, from: present.shell, to: state.transition, type: queries, description: 应用外壳与路由向状态规则取 taskQuery：任务视角的全部参数进视图的 key，只改 hash 参数也重建（TV-11）, purpose: 任务参数变了就重新解析深链 }

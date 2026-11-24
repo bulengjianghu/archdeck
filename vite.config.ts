@@ -3,12 +3,13 @@ import { defineConfig } from 'vitest/config'
 import vue from '@vitejs/plugin-vue'
 import { archModelPlugin } from './vite/archModelPlugin'
 import { gixPlugin } from './vite/gixPlugin'
-import { resolveModelRoot } from './vite/readModelDir'
+import { listProjectIds, readSourceRepo, resolveModelRoot } from './vite/readModelDir'
 
 const root = fileURLToPath(new URL('.', import.meta.url))
+const modelRoot = resolveModelRoot(root)
 
 export default defineConfig({
-  plugins: [vue(), archModelPlugin({ modelRoot: resolveModelRoot(root), root }), gixPlugin()],
+  plugins: [vue(), archModelPlugin({ modelRoot, root }), gixPlugin({ repoOf: p => readSourceRepo(modelRoot, p), projects: () => listProjectIds(modelRoot) })],
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   worker: { format: 'es' },
   // 辅助栏的资料种类是按需加载的组件（docKinds.ts）：开发服务器启动时先转好，第一次打开设计说明、对话等不再现编译（负载高时实测 6 s）

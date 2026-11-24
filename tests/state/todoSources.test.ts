@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * 4-3 验收「一件事一个数」（ADR-0093 TD-9、TD-10；沿用第二十六轮「四处同源」的做法）：在冻结快照的本项目与 h5player 上，
- * 画布胶囊、竖栏徽标、待办页卡头读 todo.project.count；模块树 ⚠N、核对标签 ⚠k、核对卡卡头读 todo.of(m).count——逐项相等；
+ * 模块树 ⚠N、核对标签 ⚠k、核对卡卡头读 todo.of(m).count——逐项相等（画布胶囊、竖栏徽标、待办页 W4 A1 删除：全项目的数在 GIX，画布角标读 GIX）；
  * 对照态的数单位是「处」，不与待办相等（Q6），只断言违规条数：待办里违规与次序条目所含的违规 = levelContrast 的违规（含已登记）。
  */
 import { describe, expect, it } from 'vitest'
@@ -63,18 +63,16 @@ describe('TD-9 待办同源（本项目、h5player）', () => {
     }, 120_000)
 
   for (const project of PROJECTS)
-    it(`${project}（审核 S9，挂载）：画布胶囊 [data-todo-pill] = 竖栏徽标 [data-rail-count] = 待办页页头 [data-todo-total] = todo.project.count`, async () => {
+    it(`${project}（W4 A1、A2，挂载）：画布没有待办胶囊、竖栏没有待办页；没设 GIX_URL 时画布角标写「GIX 没接上」`, async () => {
       const { desk, router } = await open(project)
       const global = { provide: { [DESK_STATE as symbol]: desk }, plugins: [router] }
       const title = mount(CanvasTitle, { global })
       const side = mount(SideHost, { global })
       await flushPromises()
-      const n = desk.todo.project.value!.count
-      expect(n).toBeGreaterThan(0)
-      expect(title.find('[data-todo-pill]').text()).toBe(`⚠ ${n} 待办`)
-      expect(side.find('[data-rail=todo] [data-rail-count]').text()).toBe(String(n))
-      await side.find('[data-rail=todo]').trigger('click')
-      expect(side.find('[data-todo-total]').text()).toBe(String(n))
+      expect(title.find('[data-todo-pill]').exists()).toBe(false)
+      expect(side.find('[data-rail=todo]').exists()).toBe(false)
+      expect(title.find('[data-gix-pill]').attributes('data-gix-pill')).toBe('off')
+      expect(title.find('[data-gix-pill]').text()).toBe('GIX 没接上')
       title.unmount()
       side.unmount()
     }, 120_000)

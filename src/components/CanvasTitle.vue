@@ -1,28 +1,28 @@
 <script setup lang="ts">
 /**
- * 画布左上角的状态胶囊（TB-7–TB-9；第二十二轮 LY-5：面包屑移进画布页头）——「⚠ N 待办」胶囊（N = 全项目待办数，与竖栏徽标、待办页页头同一个数；
- * 单击切到侧栏待办页，侧栏关着就打开，LY-34，ADR-0092；原「问题」资料标签删除）、源码胶囊（G22）、
+ * 画布左上角的状态胶囊（TB-7–TB-9；第二十二轮 LY-5：面包屑移进画布页头）——GIX 角标「n 件在 GIX 处理 ↗」（W4 A2，取代「⚠ N 待办」：
+ * n 取自 GIX `/api/arch/pending`（55 §5：本项目「说明书」组的卡 + 由架构台记的、还没关闭的线索与任务），单击新标签打开 GIX「等你」过滤到本项目；
+ * 没设 GIX_URL 时写「GIX 没接上」，不发请求；n = 0 不画）、源码胶囊（G22）、
  * 非当前版本时的版本胶囊（× 回到当前版本，N11；有未保存改动时由项目视图的离开确认三选，X7a）。「我在哪」贴着画布放（C6）。
  */
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { isCommitVersion, isIntentVersion, isSketchVersion } from '@/model'
+import { GIX_NOT_CONNECTED, isCommitVersion, isIntentVersion, isSketchVersion } from '@/model'
 import { useDesk } from '@/state/inject'
 import SourceDeltaChip from './source/SourceDeltaChip.vue'
 import ContrastBar from './ContrastBar.vue'
 import { intentName } from './shared/labels'
-import { useTodo } from './tree/todoSource'
+import { useGixLink } from '@/state/sync/gix'
 
-const emit = defineEmits<{ todo: [] }>()
 const desk = useDesk()
 const route = useRoute()
 const router = useRouter()
 const v = desk.version
 
-const todo = useTodo(desk)
-/** LY-34：待办数（待确认 + 待修；提示不计入）；有待修的错误时胶囊标红 */
-const todoCount = computed(() => todo.project.value?.count ?? 0)
-const hasErrors = computed(() => (desk.rework.value?.counts.error ?? 0) > 0)
+/** A2：GIX 角标——连接未知时不画，没接上时写「GIX 没接上」 */
+const gix = useGixLink(desk.project ?? '')
+const gixOff = computed(() => gix.connected.value === false)
+const pending = computed(() => (gix.connected.value ? gix.pending.value : null))
 /** G22、TB-8：只在当前版本下（提交 / 设计版本没有代码事实） */
 const source = computed(() => {
   const p = desk.files.payload.value
@@ -46,16 +46,19 @@ const toCurrent = () => void router.push({ name: 'project', params: { project: d
 
 <template>
   <div class="canvas-title">
-    <button
-      v-if="todoCount"
-      class="canvas-chip issue-badge todo-pill"
-      :class="{ bad: hasErrors }"
-      data-todo-pill
-      :title="`${todoCount} 件要你处理（待确认 + 待修），单击在侧栏「待办」里看`"
-      @click="emit('todo')"
+    <a
+      v-if="pending && pending.count"
+      class="canvas-chip gix-pill"
+      :href="pending.url"
+      target="_blank"
+      rel="noopener"
+      data-gix-pill
+      :title="`${pending.count} 件在 GIX 处理（说明书的决定卡、由架构台记的线索与任务），单击在 GIX「等你」里看`"
+      >{{ pending.count }} 件在 GIX 处理 ↗</a
     >
-      ⚠ {{ todoCount }} 待办
-    </button>
+    <span v-else-if="gixOff" class="canvas-chip gix-pill off" data-gix-pill="off" title="开发服务器没设 GIX_URL，去 GIX 的入口都不可用">{{
+      GIX_NOT_CONNECTED
+    }}</span>
     <SourceDeltaChip :delta="source.delta" :unavailable="source.unavailable" />
     <span v-if="versionChip" class="canvas-chip version-chip" :title="versionChip.title" data-testid="version-chip">
       {{ versionChip.label }}
@@ -84,17 +87,19 @@ const toCurrent = () => void router.push({ name: 'project', params: { project: d
   pointer-events: auto;
 }
 
-.issue-badge {
+.gix-pill {
   font-weight: 600;
-  border-color: var(--warning);
-  background: var(--warning-soft);
-  color: var(--warning);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  text-decoration: none;
 }
 
-.issue-badge.bad {
-  border-color: var(--danger);
-  background: var(--danger-soft);
-  color: var(--danger);
+.gix-pill.off {
+  font-weight: 400;
+  border-color: var(--border);
+  background: var(--surface);
+  color: var(--text-2);
 }
 
 .version-chip {

@@ -18,6 +18,8 @@
  * 对话（DA-11，ADR-0063）：POST /agent/<项目>/turn 起一轮（子进程见 agentProcess.ts、一轮的接入见 agentTurn.ts）、POST /agent/<项目>/stop 停止、
  *   POST /agent/<项目>/outcome 补记提议卡结果（DL-51）；
  *   输出推送 `arch-agent:event`，载荷 { project, turn, type, … }。
+ * GIX（W4，契约 §0.4）：/api/gix/* 由 gixPlugin.ts（vite.config 里另挂）带上 GIX_URL 转给 GIX；
+ *   archive 写端点也是「合入事件触发归档」的同口径入口（与 arch sketch archive 同一份三关判定，WB-8）。
  * 项目内容只搬运原始文本，解析与校验都在页面侧的模型层完成，与命令行同一套报错。
  */
 import path from 'node:path'

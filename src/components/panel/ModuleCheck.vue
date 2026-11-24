@@ -92,7 +92,6 @@ const refsCount = computed(() => (m.value.codeRefs?.length ?? 0) + (m.value.docR
         </li>
       </ul>
     </Section>
-    <ReviewSection :id="id" part="confirm" fold />
   </ScopeCheckCard>
 </template>
 

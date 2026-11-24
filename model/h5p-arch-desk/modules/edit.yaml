@@ -304,15 +304,15 @@ modules:
     codeRefs: [src/components/infobar/InfoBar.vue, src/components/infobar/TaskBar.vue]
   - id: present.version.actions
     name: 动作区
-    summary: 提供保存、撤销、交给 AI 与退出等动作
+    summary: 提供保存、撤销、拆成任务与退出等动作
     parent: present.version
     kind: component
     responsibility: |
-      信息条的动作区（F-61）：提交版本与设计轮次为「说明」；草图（打开即编辑）为保存（⌘S）、撤销 / 重做图标、保存并交给 AI（没有未保存改动时为「交给 AI」；全设计有格式错误或语义提示时禁用并悬停说明原因，F-52）、说明（全设计变更清单按血缘分组的弹层，F-53）、退出（有未保存改动时三选保存 / 放弃 / 取消，回到进入草图之前的版本，#20b）；保存结果与失败原因的提示；
+      信息条的动作区（F-61）：提交版本与设计轮次为「说明」；草图（打开即编辑）为保存（⌘S）、撤销 / 重做图标、保存并拆成任务（没有未保存改动时为「拆成任务」，W4 A9 取代「交给 AI」：展开指令作为原话经 R3 记成 GIX 线索，记过后写「已拆：L-n / 任务号 ↗」；全设计有格式错误或语义提示时禁用并悬停说明原因，F-52）、说明（全设计变更清单按血缘分组的弹层，F-53）、退出（有未保存改动时三选保存 / 放弃 / 取消，回到进入草图之前的版本，#20b）；保存结果与失败原因的提示；
       文件已在外部改动时整个动作区换成横幅「重新加载并重放 / 放弃本次改动」，重放有失败时列出失败的操作；窄屏只剩图标。另含全设计变更清单的分组组件（ChangeGroups，对比弹层共用）与草图下共用的确认 / 三选对话框（useEditDialog）。
-      设计的草图上（波 3，DL-38）：保存 · 放弃（本次未保存的改动）· 撤销 / 重做 · 校验（全设计的格式错误与语义提示）· 认可 ▾——先开认可前总览（AcceptDialog：带号的改动、影响面——直接改动按结构 / 文字 / 张级意图分组、直接受影响只看一跳、更远的牵连只给数，按当前描述估，DL-97——与涉及的场景），确认才写；下拉保留「复制展开指令」作可选预览（只复制、不跑 AI，复制后按钮下弹出可见提示，LY-25）；已认可时只剩「回到起草」（二次确认）；已实现 / 已放弃只看。持久草图仍是「保存并交给 AI」。
-      已认可时（波 4，DL-50）：「回到起草 · 归档」，三关全绿「归档」才亮、灰时悬停给第一道没过的关；ArchiveDialog 归档预览——三关、「认可时估牵动 N · 实际改了 N′」与差、将写确认记录的模块数、晋升的持久草图，确认后写入。
-    codeRefs: [src/components/infobar/ActionZone.vue, src/components/infobar/AcceptDialog.vue, src/components/infobar/ArchiveDialog.vue, src/components/infobar/ChangeGroups.vue, src/components/edit/EditDialog.vue, src/components/edit/useEditDialog.ts, src/components/edit/leave.ts]
+      设计的草图上（波 3，DL-38）：保存 · 放弃（本次未保存的改动）· 撤销 / 重做 · 校验（全设计的格式错误与语义提示）· 认可 ▾——先开认可前总览（AcceptDialog：带号的改动、影响面——直接改动按结构 / 文字 / 张级意图分组、直接受影响只看一跳、更远的牵连只给数，按当前描述估，DL-97——与涉及的场景），确认才写；下拉保留「复制展开指令」作可选预览（只复制、不跑 AI，复制后按钮下弹出可见提示，LY-25）；已认可时「回到起草」（二次确认）与「拆成任务」（W4 A9：任务单作为原话经 R3 记成 GIX 线索，幂等键是设计 + 认可时刻）；已实现 / 已放弃只看。
+      归档（W4 A9 取代 DL-50 的按钮）：没有「归档」按钮与归档预览对话框；三关（archive.ts）不变，由合入事件触发（GIX 执行机跑 arch sketch archive，三关不过不执行），动作区只写「全部合入且核对一致后自动归档」，悬停给第一道没过的关。
+    codeRefs: [src/components/infobar/ActionZone.vue, src/components/infobar/AcceptDialog.vue, src/components/infobar/ChangeGroups.vue, src/components/edit/EditDialog.vue, src/components/edit/useEditDialog.ts, src/components/edit/leave.ts]
   - id: present.version.compare
     name: 对比区
     summary: 选择对比基线并显示六类变更计数

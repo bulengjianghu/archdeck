@@ -160,7 +160,7 @@ export async function closeNav(page: Page) {
   await expect(page.locator('[data-head="sidebar"]')).toHaveCount(0)
 }
 /** 切到侧栏的某一页：竖栏图标——侧栏收起时展开并切页；已在这一页时不动（再点会收起） */
-export async function sidePage(page: Page, name: 'modules' | 'scenes' | 'files' | 'todo' | 'changes') {
+export async function sidePage(page: Page, name: 'modules' | 'scenes' | 'files' | 'changes') {
   const icon = rail(page).locator(`[data-rail="${name}"]`)
   if ((await icon.getAttribute('aria-pressed')) !== 'true') await icon.click()
   await expect(icon).toHaveAttribute('aria-pressed', 'true')
@@ -172,8 +172,8 @@ export async function expandDialogue(page: Page) {
   if ((await bar.getAttribute('data-open')) === null) await bar.getByTestId('dialogue-expand').click()
   await expect(bar).toHaveAttribute('data-open', '')
 }
-/** LY-34：画布左上「⚠ N 待办」胶囊 */
-export const todoPill = (page: Page) => page.locator('[data-todo-pill]')
+/** W4 A2：画布左上的 GIX 角标（「n 件在 GIX 处理 ↗」；E2E 不设 GIX_URL 时为「GIX 没接上」，data-gix-pill="off"） */
+export const gixPill = (page: Page) => page.locator('[data-gix-pill]')
 
 /** 侧栏这一页的「筛选 ▾」弹层（LY-4d）：打开并返回它 */
 export async function openFilters(page: Page) {
@@ -341,4 +341,13 @@ export async function sketchOn(
     throw e
   }
   return { restore, dir, yaml: () => fs.readFileSync(path.join(dir, 'design.yaml'), 'utf8') }
+}
+
+/**
+ * W4 A1：侧栏待办页删除——全项目的待确认 / 待修在系统的核对卡里看（主语为系统时范围是全项目，ADR-0093 CD-6）。
+ * 调用前主语要是系统（地址里没有 sel）；返回卡里的「待修」组，条目是 [data-todo]（data-todo 的值是种类）。
+ */
+export async function projectFix(page: Page) {
+  await openCheckList(page)
+  return page.locator('.panel .scope-check [data-group="fix"]')
 }
