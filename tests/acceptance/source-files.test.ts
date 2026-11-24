@@ -200,14 +200,14 @@ describe('§6.4 源代码验收', () => {
     const { desk } = await open('h5p-arch-desk')
     const ws = desk.workspace
     const ids = () => ws.state.value.groups.flatMap(g => g.tabs.map(t => (t.kind === 'view' ? t.view : `${t.id}${t.preview ? '~' : ''}`)))
-    expect(ids()).toEqual(['io', 'matrix', 'explainer', 'description', 'check'])
+    expect(ids()).toEqual(['io', 'matrix', 'explainer', 'description', 'check', 'history'])
     desk.openScenario('sc.open-and-play')
     await settle()
-    expect(ids()).toEqual(['sequence', 'io', 'matrix', 'explainer', 'description', 'check'])
+    expect(ids()).toEqual(['sequence', 'io', 'matrix', 'explainer', 'description', 'check', 'history'])
     desk.selectFile('src/state/useDeskState.ts')
     await settle()
     expect(desk.selected.value).toEqual({ kind: 'file', id: 'src/state/useDeskState.ts' })
-    expect(ids()).toEqual(['sequence', 'io', 'matrix', 'src:src/state/useDeskState.ts~', 'explainer', 'description', 'check'])
+    expect(ids()).toEqual(['sequence', 'io', 'matrix', 'src:src/state/useDeskState.ts~', 'explainer', 'description', 'check', 'history'])
     expect(ws.state.value.groups[0].active).toBe('src:src/state/useDeskState.ts')
     const before = ws.state.value
     desk.next()
@@ -219,16 +219,16 @@ describe('§6.4 源代码验收', () => {
     // 另一个文件：替换预览标签
     desk.selectFile('src/state/inject.ts')
     await settle()
-    expect(ids()).toEqual(['sequence', 'io', 'matrix', 'src:src/state/inject.ts~', 'explainer', 'description', 'check'])
+    expect(ids()).toEqual(['sequence', 'io', 'matrix', 'src:src/state/inject.ts~', 'explainer', 'description', 'check', 'history'])
     // 关掉标签后再选同一个文件：选中没变，不重新打开（只有选中变为另一个文件才打开）
     ws.dispatch({ type: 'close', id: 'src:src/state/inject.ts' })
     desk.selectFile('src/state/inject.ts')
     await settle()
-    expect(ids()).toEqual(['sequence', 'io', 'matrix', 'explainer', 'description', 'check'])
+    expect(ids()).toEqual(['sequence', 'io', 'matrix', 'explainer', 'description', 'check', 'history'])
     // 退出场景：回到自由情境的排布，时序图移出（LY-9a）
     desk.closeScenario()
     await settle()
-    expect(ids()).toEqual(['io', 'matrix', 'explainer', 'description', 'check'])
+    expect(ids()).toEqual(['io', 'matrix', 'explainer', 'description', 'check', 'history'])
   })
 
   it('7. LY-32、Q9（ADR-0092）：文件页行右写所属模块；单击文件 = 选中所属模块并保持文件高亮；双击或「打开」= 选中文件', async () => {
