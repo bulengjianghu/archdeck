@@ -14,7 +14,7 @@ import { runSketchValidate } from '../../scripts/agent/sketchValidate'
 import { createService } from '../../scripts/agent/service'
 import { CHECKOUT_CACHE_ENV } from '../../scripts/checkout'
 import { readLedger } from '../../vite/governanceStore'
-import { loadModel, parseDesignSketches, sketchAnchorTarget, sliceOfDiff, unplannedDeviations } from '../../src/model'
+import { coarserRelation, loadModel, parseDesignSketches, sketchAnchorTarget, sliceOfDiff, unplannedDeviations } from '../../src/model'
 import { DEFAULT_GLOSSARY, lintExplain } from './explainLint'
 
 const pkg = path.resolve(import.meta.dirname, '../..')
@@ -383,6 +383,41 @@ sketch:
     const v = runSketchValidate({ root: pkg, env: env(), project: 'app', sketch: sketchFile(), sketchShown: 'sketch.yaml', svg: true, now })
     expect(v.slice!.svg).toContain('data-anchor="r:r.s-z"')
     expect(v.slice!.svg.match(/<g class="[^"]*" data-anchor=/g)!.join(' ')).not.toContain('ax-deviation')
+  }, 30_000)
+
+  it('A-4（联调 54）：约定要加 / 改的关系，from 端画「涉及」，to 端没写进草图的仍是相邻', () => {
+    const v = runSketchValidate({ root: pkg, env: env(), project: 'app', sketch: path.join(ws, 'sk-ok.yaml'), sketchShown: 'sk-ok.yaml', svg: true, now })
+    expect(v.slice!.svg).toMatch(/<g class="ax-node ax-touched" data-anchor="m:core\.y">/)
+    expect(v.slice!.svg).toMatch(/<g class="ax-node ax-touched" data-anchor="m:core\.z">/)
+    expect(v.slice!.svg).toMatch(/<g class="ax-node ax-neighbor" data-anchor="m:ui">/)
+  }, 30_000)
+
+  it('A-5（联调 54）：新增的关系被描述里更粗的关系覆盖时，「新增关系」注明是哪条；纯函数取最细的那条', () => {
+    write(
+      ws,
+      'sk-fine.yaml',
+      `
+sketch:
+  id: task-fine
+  mount: core.x
+  modules:
+    - { id: core.x.k, name: 甲一, responsibility: 细分 }
+  relations:
+    - { id: r.k-base, from: core.x.k, to: base, type: commands }
+`,
+    )
+    const v = runSketchValidate({ root: pkg, env: env(), project: 'app', sketch: path.join(ws, 'sk-fine.yaml'), sketchShown: 'sk-fine.yaml', now })
+    const c = v.changes.find(x => x.id === 'r.k-base')!
+    expect(c).toMatchObject({ kind: 'added', entity: 'relation', coveredBy: 'r.x-base' })
+    expect(c.message).toContain('描述里已有更粗的「甲 → 地基」（r.x-base）覆盖')
+    const { index } = loadModel([
+      { path: 'system.yaml', text: 'system: { id: app, name: App }' },
+      { path: 'modules.yaml', text: MODULES },
+      { path: 'more.yaml', text: 'modules:\n  - { id: core.x.k, name: 甲一, parent: core.x, responsibility: x }\n' },
+    ])
+    expect(coarserRelation(index, { id: 's', from: 'core.x.k', to: 'base' })).toEqual({ relation: 'r.x-base', from: 'core.x', to: 'base' })
+    expect(coarserRelation(index, { id: 's', from: 'core.x', to: 'base' })).toBeNull()
+    expect(coarserRelation(index, { id: 's', from: 'core.y', to: 'base' })).toBeNull()
   }, 30_000)
 
   it('有格式错误 → ok 为 false（命令行退出码 1）；读不到草图是没跑成', () => {

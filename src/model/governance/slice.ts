@@ -126,6 +126,8 @@ function landing(index: ModelIndex, def: SketchDef, devs: readonly SketchDeviati
     const changed = !cur || cur.from !== r.from || cur.to !== r.to || (cur.type !== r.type && r.type !== 'calls')
     // 只画要加 / 改的关系；没变的关系不画（底稿 §13.2），偏差标了的照画
     if (!changed && !marks.relations.has(r.id)) continue
+    // 联调 54 A-4：要加 / 改的关系，from 端是这次动到的（画「涉及」）；to 端只是被连上的，没在草图节点里时画相邻
+    if (changed && (index.modules.has(r.from) || sketchMods.has(r.from))) put(r.from, 'touched')
     for (const e of [r.from, r.to]) if (!nodes.has(e) && (index.modules.has(e) || sketchMods.has(e))) put(e, 'neighbor')
     if (!nodes.has(r.from) || !nodes.has(r.to)) continue
     lines.push({

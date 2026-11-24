@@ -16,6 +16,8 @@ import {
   SLICE_LEGEND,
   SliceError,
   validateSketch,
+  coarserRelation,
+  sketchParents,
   type HardKind,
 } from '../../src/model'
 import { readExternalSketch, renderSliceProcess } from './diff'
@@ -55,7 +57,31 @@ export function runSketchValidate(opts: ValidateOptions) {
   ]
   // SV-2：约定要改什么（相对现在的描述；外部草图没画的不算删，只列加 / 改 / 改名 / 移动 / 拆 / 并 / 换带）
   const cmp = compareSketch(sketch, index, { mode: 'baseline', external: true })
-  const changes = cmp.changes.filter(c => c.kind !== 'removed').map(c => ({ kind: c.kind, entity: c.entity, id: c.id, name: c.name, message: c.message }))
+  // A-5（联调 54）：新增的关系被描述里更粗的关系覆盖时注明是哪条
+  const coverNote = (c: (typeof cmp.changes)[number]) => {
+    if (c.entity !== 'relation' || c.kind !== 'added') return null
+    const r = (def.relations ?? []).find(x => x.id === c.id)
+    const cover = r ? coarserRelation(index, r, sketchParents(def)) : null
+    return cover
+      ? {
+          relation: cover.relation,
+          text: `描述里已有更粗的「${moduleName(index, cover.from)} → ${moduleName(index, cover.to)}」（${cover.relation}）覆盖，这条是细化`,
+        }
+      : null
+  }
+  const changes = cmp.changes
+    .filter(c => c.kind !== 'removed')
+    .map(c => {
+      const cover = coverNote(c)
+      return {
+        kind: c.kind,
+        entity: c.entity,
+        id: c.id,
+        name: c.name,
+        message: cover ? `${c.message}；${cover.text}` : c.message,
+        ...(cover ? { coveredBy: cover.relation } : {}),
+      }
+    })
   // SV-3：难撤回
   const hard: { kind: HardKind; text: string; anchor: string; allowed?: boolean }[] = []
   const relIds = new Set(changes.filter(c => c.entity === 'relation').map(c => c.id))

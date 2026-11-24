@@ -115,6 +115,8 @@ export interface SketchDeviationDoc {
   accepted?: { reason: string }
   /** SK-3（I5）：关系在 head 的代码事实里已有依赖、只是描述没跟上——降为 info，附文件依赖条数 */
   satisfiedBy?: { code: number }
+  /** A-5（联调 54）：描述里已有一条更粗的关系覆盖它（关系 ID 与两端） */
+  coveredBy?: { relation: string; from: { id: string; name: string }; to: { id: string; name: string } }
 }
 
 export interface SketchCheckResult {
@@ -191,7 +193,7 @@ export function checkExternalSketch(
   const l = head.loaded
   // 核验与 SK-3 降级、SK-5、SK-6 在模型层（checkSketchAgainstHead），任务视角同一份（D8）
   const r = checkSketchAgainstHead(l.index, ext.entities[0], { accepted, head: l.report, added: added ?? null })
-  const deviations: SketchDeviationDoc[] = r.deviations.map(({ deviation: d, code, satisfiedBy }) => {
+  const deviations: SketchDeviationDoc[] = r.deviations.map(({ deviation: d, code, satisfiedBy, coveredBy }) => {
     const target: SketchDeviationDoc['target'] = {
       ...(d.target.modules ? { modules: d.target.modules.map(id => ({ id, name: nameIn(l.index, ext.def, id) })) } : {}),
       ...(d.target.relation ? { relation: d.target.relation } : {}),
@@ -213,13 +215,27 @@ export function checkExternalSketch(
       key: d.key,
       code: d.code,
       severity: d.severity,
-      title: code ? `${deviationTitle(l.index, ext.def, d)}（代码里已有依赖，描述还没跟上）` : deviationTitle(l.index, ext.def, d),
+      // A-5（联调 54）：描述里已有更粗的关系覆盖时直说是哪条，不说「描述还没跟上」
+      title: coveredBy
+        ? `${deviationTitle(l.index, ext.def, d)}（${code ? '代码里已有依赖，' : ''}描述里已有更粗的「${nameIn(l.index, ext.def, coveredBy.from)} → ${nameIn(l.index, ext.def, coveredBy.to)}」（${coveredBy.relation}）覆盖）`
+        : code
+          ? `${deviationTitle(l.index, ext.def, d)}（代码里已有依赖，描述还没跟上）`
+          : deviationTitle(l.index, ext.def, d),
       message: d.message,
       target,
       ...(anchor ? { anchor } : {}),
       rules: d.rules,
       ...(d.accepted ? { accepted: { reason: d.accepted.reason } } : {}),
       ...(satisfiedBy ? { satisfiedBy } : {}),
+      ...(coveredBy
+        ? {
+            coveredBy: {
+              relation: coveredBy.relation,
+              from: { id: coveredBy.from, name: nameIn(l.index, ext.def, coveredBy.from) },
+              to: { id: coveredBy.to, name: nameIn(l.index, ext.def, coveredBy.to) },
+            },
+          }
+        : {}),
     }
   })
   const counts = r.counts

@@ -547,7 +547,8 @@ async function run(): Promise<number> {
     case 'locate':
       // C1（X9 §9.1）：多条路径或 --batch / --from 为批量定位
       if (flags.has('batch') || flags.has('from') || rest.length > 1) return locateBatch()
-      need(1, '<文件或模块>')
+      // 联调 54 A-6：用法行写上批量的写法
+      need(1, '<文件或模块> | --batch <路径…> [--from <文件>|-] [--schema 1] [--json]')
       return out(svc.locate(rest[0], project))
     case 'turn-check':
       return turnCheck()

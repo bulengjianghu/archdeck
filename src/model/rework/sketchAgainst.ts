@@ -30,6 +30,8 @@ export interface HeadSketchDeviation {
   code: number
   /** SK-3：提醒因代码已有依赖降为 info */
   satisfiedBy?: { code: number }
+  /** A-5（联调 54）：缺的关系被描述里一条更粗的关系覆盖（两端各是草图关系两端的祖先或自己，至少一端更粗） */
+  coveredBy?: { relation: string; from: string; to: string }
 }
 
 export interface HeadSketchCheck {
@@ -44,6 +46,50 @@ export function codeDepsBetween(index: ModelIndex, head: Pick<GovernanceReport, 
   let n = 0
   for (const d of head.moduleDeps.values()) if (under(d.from, a) && under(d.to, b)) n += d.files.length
   return n
+}
+
+/**
+ * A-5（联调 54）：描述里覆盖这条草图关系的更粗的关系——两端各是 from / to 的祖先或自己、至少一端是真祖先、不是同一条；
+ * 有几条时取最细的（两端深度之和最大），同深度按 ID。纯函数，`sketch validate` 的「新增关系」与外部核验的 info 共用
+ */
+export function coarserRelation(
+  index: ModelIndex,
+  rel: { id: string; from: string; to: string },
+  /** 草图里新加的模块（描述里还没有）的父模块：按它往上接到描述里的祖先 */
+  parentOf: (id: string) => string | undefined = () => undefined,
+): { relation: string; from: string; to: string } | null {
+  const path = (id: string): string[] => {
+    const known = index.pathOf.get(id)
+    if (known) return known
+    const seen = new Set<string>([id])
+    let p = parentOf(id)
+    while (p && !seen.has(p) && !index.pathOf.has(p)) {
+      seen.add(p)
+      p = parentOf(p)
+    }
+    return p && index.pathOf.has(p) ? [...index.pathOf.get(p)!, ...[...seen].reverse()] : [id]
+  }
+  const depth = (id: string) => path(id).length
+  const upOrSelf = (id: string, anc: string) => id === anc || path(id).includes(anc)
+  let best: { relation: string; from: string; to: string } | null = null
+  let bestDepth = -1
+  for (const r of index.relations.values()) {
+    if (r.id === rel.id || !r.from || !r.to) continue
+    if (!upOrSelf(rel.from, r.from) || !upOrSelf(rel.to, r.to)) continue
+    if (r.from === rel.from && r.to === rel.to) continue
+    const d = depth(r.from) + depth(r.to)
+    if (d > bestDepth || (d === bestDepth && best && r.id < best.relation)) {
+      best = { relation: r.id, from: r.from, to: r.to }
+      bestDepth = d
+    }
+  }
+  return best
+}
+
+/** 草图里每个模块的父模块（嵌套位置或挂载点），给 coarserRelation 接新模块 */
+export function sketchParents(def: SketchEntity['def']): (id: string) => string | undefined {
+  const m = new Map(locateAll(def).map(x => [x.id, x.parentId]))
+  return id => m.get(id)
 }
 
 export function checkSketchAgainstHead(
@@ -73,9 +119,11 @@ export function checkSketchAgainstHead(
     const rel = d.target.relation ? (sketch.def.relations ?? []).find(r => r.id === d.target.relation) : undefined
     const code = head && d.code === 'sketch.missing-relation' && rel ? codeDepsBetween(index, head, rel.from, rel.to) : 0
     const demote = code > 0 && d.severity === 'warning'
-    const out: HeadSketchDeviation = demote
-      ? { deviation: { ...d, severity: 'info' }, code, satisfiedBy: { code } }
-      : { deviation: d, code }
+    const cover = d.code === 'sketch.missing-relation' && rel ? coarserRelation(index, rel, sketchParents(sketch.def)) : null
+    const out: HeadSketchDeviation = {
+      ...(demote ? { deviation: { ...d, severity: 'info' as const }, code, satisfiedBy: { code } } : { deviation: d, code }),
+      ...(cover ? { coveredBy: cover } : {}),
+    }
     counts[out.deviation.severity]++
     return out
   })

@@ -8,7 +8,7 @@ export { projectHealth, sharedHealth, topSharedFanIn, DEFAULT_SHARED_RATIO, SHAR
 export { contractCoverage, contractNote } from './coverage'
 export type { ContractCoverage } from './coverage'
 export { reworkScope, itemUnder } from './scope'
-export { checkSketchAgainstHead, codeDepsBetween, unplannedDeviations, type AddedDep, type HeadSketchCheck, type HeadSketchDeviation } from './sketchAgainst'
+export { checkSketchAgainstHead, codeDepsBetween, coarserRelation, sketchParents, unplannedDeviations, type AddedDep, type HeadSketchCheck, type HeadSketchDeviation } from './sketchAgainst'
 export {
   taskOverlay,
   taskNodeMarks,
