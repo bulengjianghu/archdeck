@@ -425,7 +425,14 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
 
   function attachRouter(r: Router) {
     router?.stop()
-    router = createRouterSync(r, options, query => dispatch({ type: 'restore', query }))
+    router = createRouterSync(r, options, query => {
+      dispatch({ type: 'restore', query })
+      // 联调 54 A-3：同一任务视角里只改 `sel`（不重建视图）也按 TV-12 认草图实体
+      const s = task?.sketch.value?.sketch
+      if (!query.sel || state.value.selection || !s || !index.value) return
+      const t = sketchAnchorTarget(index.value, s, query.sel)
+      if (t) dispatch({ type: 'select', selection: t })
+    })
   }
 
   /** 首次加载：以 URL 为准 */

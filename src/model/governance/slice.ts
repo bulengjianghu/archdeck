@@ -102,6 +102,8 @@ function deviationMarks(devs: readonly SketchDeviation[]) {
       live.flatMap(d => (d.target.relation ? [] : d.code === 'sketch.missing-module' || d.code === 'sketch.not-removed' ? [entity(d)] : (d.target.modules ?? []))),
     ),
     relations: new Set(live.flatMap(d => (d.target.relation ? [d.target.relation] : []))),
+    // 联调 54 A-2：约定外（SK-6）的偏离指到差异图里那条新增依赖（锚点 d:<从>-><到>，契约 X4 §4.2）
+    deps: new Set(live.filter(d => d.code === 'sketch.unplanned' && d.target.modules?.length === 2).map(d => `d:${d.target.modules![0]}->${d.target.modules![1]}`)),
   }
 }
 
@@ -193,6 +195,8 @@ export function sliceOfDiff(
       else nodes.set(id, { ...prev, ...(n.role === 'target' ? { role: 'target' as const } : {}), ...(n.deviation ? { deviation: true as const } : {}) })
     }
     for (const l of land.lines) if (!lines.some(x => x.anchor === l.anchor)) lines.push(l)
+    const unplanned = deviationMarks(sketch.deviations).deps
+    for (let i = 0; i < lines.length; i++) if (lines[i].kind === 'dep' && unplanned.has(lines[i].anchor)) lines[i] = { ...lines[i], deviation: true }
   }
   if (!nodes.size) throw new SliceError('两个提交之间没有动到有归属的模块，也没有依赖变化')
   return { title: title ?? '这次改动在结构上做了什么', nodes: [...nodes.values()].sort(byId), lines: lines.sort(byAnchor) }

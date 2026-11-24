@@ -18,7 +18,7 @@ import {
   validateSketch,
   type HardKind,
 } from '../../src/model'
-import { checkExternalSketch, readAccepted, readExternalSketch, renderSliceProcess, toDeviations } from './diff'
+import { readExternalSketch, renderSliceProcess } from './diff'
 import { GateError, docHead, loadOne, type GateOptions } from './gate'
 
 export interface ValidateOptions extends Omit<GateOptions, 'base' | 'head'> {
@@ -91,8 +91,8 @@ export function runSketchValidate(opts: ValidateOptions) {
   let slice: { title: string; svg: string; anchors: string[]; legend: typeof SLICE_LEGEND } | undefined
   if (opts.svg) {
     try {
-      const r = checkExternalSketch(side, ext, readAccepted(opts.accepted))
-      const spec = sliceOfSketch(index, def, toDeviations(r), opts.title)
+      // 联调 54 A-1：落点图只画约定的目标态——校验不看代码（契约 X9 §9.2），开始门上代码还没改，拿代码核验的偏差去标会把要加的关系画成「和约定对不上」
+      const spec = sliceOfSketch(index, def, [], opts.title)
       slice = { title: spec.title, svg: renderSliceProcess(opts.root, spec), anchors: sliceAnchors(spec), legend: SLICE_LEGEND }
     } catch (e) {
       if (e instanceof SliceError) throw new GateError('slice', e.message)
