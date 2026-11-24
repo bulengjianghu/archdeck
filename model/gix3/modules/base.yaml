@@ -2,6 +2,7 @@
 # 2026-11-24 由 AI 生成（fx-model 区域子代理）。第二级模块由骨架定义，此处只写补充条目并往下挂子模块。
 # 地基里三处向上依赖是代码事实，只记录不修：tools/invoke.ts 查 flow.proof.review 的 reviewerToolDenied；
 # context.ts 只引 modules/trail/pricing.ts 的类型（不写关系）；testing/index.ts 调 wiring.ts 的 installHooks、testing/explain.ts 调 plan 的 saveExplain。
+# 2026-11-24 按 gix3 fusion/main @ 580d491 补齐（融合 W1 收尾 / W2：草图核对结果、架构台深链、目标分支引用）。
 
 modules:
   # ───────── 根层与第二级的补充条目（骨架已写的字段不重写） ─────────
@@ -218,9 +219,9 @@ modules:
     name: 按项目选托管端
     kind: component
     summary: 按项目配置返回该用的托管端与合入提示
-    responsibility: forgeOf / forgeById 按 project.forge 选 LocalForge 或注入的 GitLab 端口；托管端名字、在哪合入的提示、本地托管项目的分支与 worktree 做法约定。不负责合入本身。
+    responsibility: forgeOf / forgeById 按 project.forge 选 LocalForge 或注入的 GitLab 端口；目标分支的本机引用 targetRefFor（本地托管 = 分支名，GitLab = origin/<分支>）；托管端名字、在哪合入的提示、本地托管项目的分支（<项目 key>/<号>，已建合入请求的沿用登记的分支）与 worktree 做法约定。不负责合入本身。
     codeRefs: [packages/core/src/forge/index.ts]
-    provides: [if.base.forge.forgeOf, if.base.forge.forgeById, if.base.forge.localWorkGuide]
+    provides: [if.base.forge.forgeOf, if.base.forge.forgeById, if.base.forge.targetRefFor, if.base.forge.localWorkGuide]
 
   - id: base.forge.local
     parent: base.forge
@@ -557,8 +558,8 @@ interfaces:
     owner: base.ports.proof
     signature: |
       interface RunnerPort { run(req: RunnerRequest): Promise<RunnerRecord> }
-      // RunnerRequest: runId, repoPath, commit, mrIid, spec: RunSpec, testFiles, workRoot
-      // RunnerRecord: fetch, worktree(clean_before, dirty_after, removed), env, steps[], test_files, junit, tap, env_error
+      // RunnerRequest: runId, repoPath, commit, mrIid, spec: RunSpec, testFiles, workRoot, targetRef?, sketch?
+      // RunnerRecord: fetch, worktree(clean_before, dirty_after, removed), env, steps[], test_files, junit, tap, sketch_check?, target?, env_refs?, env_error
     semantics: 在提交的临时干净 worktree 里按 RunSpec 跑命令并原样记录；只执行和记录，不判通过与否。
     implementedBy: [server.adapters, base.ports.fakes]
   - id: if.base.ports.ReviewerPort
@@ -582,11 +583,17 @@ interfaces:
     owner: base.forge.select
     signature: |
       forgeById(deps: ServiceDeps, projectId: string): Promise<GitLabPort>
+  - id: if.base.forge.targetRefFor
+    name: targetRefFor
+    owner: base.forge.select
+    signature: |
+      targetRefFor(project: Pick<Project, 'forge'>, branch: string | null | undefined): string | null
+    semantics: 纯函数；本地托管给分支名，GitLab 给 origin/<分支>，没有分支给 null。执行机注入的 $GIX_TARGET_REF 与门回退本机算改动都用它，口径一致。
   - id: if.base.forge.localWorkGuide
     name: localWorkGuide
     owner: base.forge.select
     signature: |
-      localWorkGuide(project: Project, task: { issue_iid: number | null; no: number }): { kind: 'local'; repo; target_branch; branch; worktree; setup; rules: string[] } | null
+      localWorkGuide(project: Project, task: { issue_iid: number | null; no: number }, existingBranch?: string | null): { kind: 'local'; repo; target_branch; branch; worktree; setup; rules: string[] } | null
     semantics: 本地托管项目领任务时给的分支与 worktree 约定；gitlab 项目返回 null。
   - id: if.base.forge.LocalForge
     name: LocalForge

@@ -1,6 +1,7 @@
 # 区域：服务端（gix3 packages/server/src）——常驻进程：路由、端口真实现、启动与配置、定时对账。
 # 2026-11-24 由 AI 生成（fx-model 区域子代理）。第二级模块由骨架定义，此处只写补充条目并往下挂子模块。
 # 端口真实现写在地基接口的 implementedBy（base.yaml），这里不写实现关系。
+# 2026-11-24 按 gix3 fusion/main @ 580d491 补齐（融合 W1 收尾 / W2：草图核对结果、架构台深链、目标分支引用）。
 
 modules:
   # ───────── 根层与第二级的补充条目（骨架已写的字段不重写） ─────────
@@ -120,7 +121,7 @@ modules:
     name: 本机执行机
     kind: component
     summary: 在临时干净 worktree 里跑检查命令并原样记录
-    responsibility: LocalRunner：缺提交时 fetch、建 detached worktree、软链缓存、按 RunSpec 跑 setup 与命令（全部带超时）、记环境与测试文件哈希、读 junit / TAP，跑完删 worktree。不判通过与否。
+    responsibility: LocalRunner：缺提交时 fetch、建 detached worktree、软链缓存、按 RunSpec 跑 setup 与命令（全部带超时；注入配置给的执行机环境、目标分支 $GIX_TARGET_REF / $GIX_TARGET_SHA 与约定草图 $GIX_SKETCH）、记环境、指向 git 目录的环境变量的提交与测试文件哈希、读 junit / TAP 与草图核对输出，跑完删 worktree。不判通过与否。
     codeRefs: [packages/server/src/adapters/local-runner.ts]
 
   - id: server.adapters.reviewer
@@ -154,7 +155,7 @@ modules:
     name: 配置
     kind: component
     summary: 读 ~/.gix3/config.yaml 与令牌，给出解析后的配置
-    responsibility: 配置文件 schema、默认值与环境变量覆盖、令牌文件生成、非默认实例的命令环境。不负责装配。
+    responsibility: 配置文件 schema（含执行机环境 runner.env、架构台地址与项目对应 archDesk）、默认值与环境变量覆盖、令牌文件生成、非默认实例的命令环境。不负责装配。
     codeRefs: [packages/server/src/config.ts]
 
   - id: server.boot.ops

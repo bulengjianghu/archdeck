@@ -1,5 +1,6 @@
 # 区域：任务与执行段（gix3 packages/core/src/modules/task、round、trail、updates）
 # 2026-11-24 由 AI 生成（fx-model 区域子代理，读 gix3 fusion/main @ 9ad323f）。第二级 flow.work 在骨架里，这里只写补充条目与之下的内容。
+# 2026-11-24 按 gix3 fusion/main @ 580d491 补齐（融合 W1 收尾 / W2：草图核对结果、架构台深链、目标分支引用）。
 
 modules:
   - id: flow.work
@@ -67,7 +68,7 @@ modules:
     name: 审阅页视图
     kind: component
     summary: 一次取齐任务的全部事实，组装审阅页视图
-    responsibility: taskView / taskRow / taskSummary：issue、检查项分组、发问、节点、审核轮次、开始门与约定、偏离、时间线（timeline）、过程成本、门与放行汇总；放行门读的约定兜底（contract.ts）。
+    responsibility: taskView / taskRow / taskSummary：issue、检查项分组、发问、节点、审核轮次、开始门与约定、偏离、头提交上的草图核对结果与去架构台的深链、时间线（timeline）、过程成本、门与放行汇总；放行门读的约定兜底（contract.ts）。
     codeRefs: [packages/core/src/modules/task/view.ts, packages/core/src/modules/task/timeline.ts, packages/core/src/modules/task/contract.ts]
 
   - id: flow.work.task.release
@@ -77,7 +78,7 @@ modules:
     summary: 把事实换成放行门的四个答案与放行状态
     responsibility: >-
       放行门四层（结果、和约定一样吗、能信吗、动了哪里）与放行状态：偏离归类（实质 / 措辞）、偏离卡、动了哪里与规模、可信度、
-      releaseState 按固定顺序由事实定结论；deviationNudge / attentionFor 给门判用。纯函数，不读库。
+      结构偏离（草图核对的每条偏离出成差异，只提示不拦）与结构总述、releaseState 按固定顺序由事实定结论；deviationNudge / attentionFor 给门判用。纯函数，不读库。
     codeRefs: [packages/core/src/modules/task/release.ts, packages/core/src/modules/task/release-state.ts]
 
   - id: flow.work.task.hard
@@ -220,9 +221,11 @@ relations:
   - { id: rel.work.release-hard, from: flow.work.task.release, to: flow.work.task.hard, type: queries, interface: if.flow.work.task.hardOf, purpose: 标出难撤回的改动, description: areasOf / hardItems 按文件路径调 hardOf。 }
   - { id: rel.work.create-forge, from: flow.work.task.create, to: base.forge, type: commands, mode: async, interface: if.base.forge.forgeOf, purpose: 在 issue 上留任务页链接与状态, description: syncIssueNote 经 forgeOf 增改 issue 评论；ensureTaskForIssue 经它取 issue。 }
   # ── task → 别的模块 ──
-  - { id: rel.work.view-contract, from: flow.work.task.view, to: flow.start.plan, type: queries, interface: if.flow.start.plan.startContractOf, purpose: 摆出当初约定了什么, description: taskView / startOf 读 startContractOf、confirmedDocVersion、startDocs、intentView 与检查项基线差异。 }
+  - { id: rel.work.view-contract, from: flow.work.task.view, to: flow.start.plan, type: queries, interface: if.flow.start.plan.startContractOf, purpose: 摆出当初约定了什么, description: taskView / startOf 读 startContractOf、confirmedDocVersion、startDocs、intentView 与检查项基线差异；taskView 还调 agreedSketchOf 取约定里的草图版本，拼深链的草图引用。 }
   - { id: rel.work.view-plan, from: flow.work.task.view, to: flow.start.plan, type: queries, interface: if.flow.start.plan.latestPlanDoc, purpose: 摆出最新方案与历次版本, description: taskView 调 latestPlanDoc / planHistory / planDocView。 }
   - { id: rel.work.view-backs, from: flow.work.task.view, to: flow.start.plan, type: queries, interface: if.flow.start.plan.backsOf, purpose: 摆出回开始门提案, description: taskView 调 backsOf。 }
+  - { id: rel.work.view-sketch, from: flow.work.task.view, to: flow.proof.evidence.sketch, type: queries, mode: async, interface: if.flow.proof.evidence.sketchCheckOf, purpose: 摆出头提交上的结构偏离, description: taskView 调 sketchCheckOf 取门判头提交上架构检查证据里的草图核对结果，交给 releaseBrief 出结构偏离卡与总述，并据此挑深链的模块与锚点。 }
+  - { id: rel.work.view-archlink, from: flow.work.task.view, to: flow.start.plan.arch-link, type: queries, interface: if.flow.start.plan.archLinkOf, purpose: 给放行门页头去架构台的链接, description: archLinkFor 用配置里的架构台地址、头提交、目标分支提交（合并检查的 target_sha，或执行机证据记的 target_sha）、草图核对涉及的模块与第一处没认可的偏离调 archLinkOf，back 是本任务放行门页面地址。 }
   - { id: rel.work.view-trail, from: flow.work.task.view, to: flow.work.trail, type: queries, purpose: 摆出过程成本与等人, description: taskView 调 trailsOf / trailCost / processHeadline、taskSlices / taskCostSplit / taskWindow、chatWaitOf。 }
   - { id: rel.work.view-rule, from: flow.work.task.view, to: flow.proof.rule, type: queries, purpose: 摆出改动命中的规则, description: taskView 调 ruleHitsFor / taskPaths / pathHits。 }
   - { id: rel.work.view-acceptance, from: flow.work.task.view, to: flow.ops.release, type: queries, purpose: 摆出发版验收关口的结论, description: taskView 调 taskGateVerdicts / summarize。 }

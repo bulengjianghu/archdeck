@@ -1,5 +1,6 @@
 # 区域：放行门与合入（flow.merge）——gate、feedback、forge。2026-11-24 由 AI 按 gix3 fusion/main @ 9ad323f 生成（fx-model 区域子代理）。
 # flow.merge 在骨架里（人拥有）：这里只补 summary、abstraction、invariants、excludes，并挂第三级与第四级模块。
+# 2026-11-24 按 gix3 fusion/main @ 580d491 补齐（融合 W1 收尾 / W2：草图核对结果、架构台深链、目标分支引用）。
 
 modules:
   - id: flow.merge
@@ -135,6 +136,7 @@ relations:
   - { id: rel.merge.decide-testfp, from: flow.merge.gate.decide, to: flow.proof.evidence, type: queries, mode: async, interface: if.flow.proof.evidence.testFingerprintAt, purpose: 在头提交上重算测试指纹作提示, description: 锁过指纹的单测项调 testFilesOf、testFingerprintAt；变了在门判事务里调 noteTestChanged 记事件。 }
   - { id: rel.merge.decide-checks, from: flow.merge.gate.decide, to: flow.proof.evidence, type: queries, mode: async, interface: if.flow.proof.evidence.listChecks, purpose: 取本任务的合入前检查项, description: 补规则检查项后调 listChecks，只留 run_when = pre_merge。 }
   - { id: rel.merge.decide-rulegap, from: flow.merge.gate.decide, to: flow.proof.evidence, type: queries, mode: async, interface: if.flow.proof.evidence.w2Hooks, purpose: 取项目规则缺项, description: 调 w2Hooks().missingByRule（启动时接到 W1 守下限），按 MR 实际改动 ∪ 影响范围算。 }
+  - { id: rel.merge.decide-sketch, from: flow.merge.gate.decide, to: flow.proof.evidence.sketch, type: queries, mode: async, interface: if.flow.proof.evidence.sketchCheckOf, purpose: 结构偏离也提醒智能体说明, description: deviationNudgeFor 调 sketchCheckOf 取头提交上架构检查证据里的草图核对结果，和别的偏离一起交给 attentionFor，缺说明的只进提示、不进缺项。 }
   - { id: rel.merge.decide-judge, from: flow.merge.gate.decide, to: flow.proof.verdict, type: queries, mode: async, interface: if.flow.proof.verdict.judgeCheck, purpose: 逐项判检查项状态, description: 对每个合入前检查项调 judgeCheck，Subject 带头提交、绑头提交的包、选中流水线的受测 SHA 与流水线 id；hasRunSpec / subjectKindOf 定提示与版本号。 }
   - { id: rel.merge.decide-persist, from: flow.merge.gate.decide, to: flow.proof.verdict, type: commands, mode: async, interface: if.flow.proof.verdict.persistVerdict, purpose: 留下门判时的各项判定, description: 落门判的事务里逐项调 persistVerdict。 }
   - { id: rel.merge.decide-review, from: flow.merge.gate.decide, to: flow.proof.review, type: queries, mode: async, interface: if.flow.proof.review.openFindings, purpose: 列出没下结论的审核意见, description: reviewMissingInTx 锁住最新一次 review_run 后在同一事务里调 openFindings；审核状态直接读 review_run 表。 }
@@ -143,8 +145,8 @@ relations:
   - { id: rel.merge.decide-explain, from: flow.merge.gate.decide, to: flow.start.explain, type: queries, mode: async, purpose: 按实际改动再核一次图解, description: 调 readExplainFile、lintForTask，结果只进 attention 与 explain_check。 }
   - { id: rel.merge.decide-task, from: flow.merge.gate.decide, to: flow.work.task, type: commands, mode: async, purpose: 锁任务、记运行范围并同步 issue 备注, description: 落门判事务里调 lockTask、recordRunScope、syncIssueNote；判前用 parseIssueRef 核对任务、attentionFor / deviationNudge / startOf 算偏离提示。 }
   - { id: rel.merge.decide-match, from: flow.merge.gate.decide, to: flow.proof.rule, type: queries, interface: if.flow.proof.rule.pathHits, purpose: 找出方案影响范围外的改动, description: deviationNudgeFor 用 pathHits 把改动对照最新方案的 impact_paths。 }
-  - { id: rel.merge.decide-forge, from: flow.merge.gate.decide, to: base.forge, type: queries, mode: async, purpose: 读 MR 改动与改动规模, description: 经 forgeOf 调 getMrChanges、getMrDiffStat；pipelineOf 与 mergeCheckOf 也经它读 MR、流水线、作业与可合并性。 }
-  - { id: rel.merge.decide-gitlocal, from: flow.merge.gate.decide, to: server.adapters, type: queries, mode: async, via: 'port:if.base.ports.GitLocalPort', purpose: GitLab 不通时按本机 git 算改动, description: 头提交走回退时调 ports.gitLocal.changedFiles(origin/默认分支...头提交)。 }
+  - { id: rel.merge.decide-forge, from: flow.merge.gate.decide, to: base.forge, type: queries, mode: async, purpose: 读 MR 改动与改动规模, description: 经 forgeOf 调 getMrChanges、getMrDiffStat；pipelineOf 与 mergeCheckOf 也经它读 MR、流水线、作业与可合并性；回退本机算改动时调 targetRefFor 写目标分支引用。 }
+  - { id: rel.merge.decide-gitlocal, from: flow.merge.gate.decide, to: server.adapters, type: queries, mode: async, via: 'port:if.base.ports.GitLocalPort', purpose: GitLab 不通时按本机 git 算改动, description: 头提交走回退时调 ports.gitLocal.changedFiles(目标分支引用...头提交)，引用与执行机注入的 $GIX_TARGET_REF 同口径（本地托管用分支名，GitLab 用 origin/<分支>）。 }
   - { id: rel.merge.decide-write, from: flow.merge.gate.decide, to: base.write, type: commands, mode: async, purpose: 在锁住任务的事务里落门判, description: 经 runWrite 插 gate_decision（created_at 严格递增）、发 gate.check 事件。 }
   - { id: rel.merge.head-forge, from: flow.merge.gate.head, to: base.forge, type: queries, mode: async, purpose: 实时读 MR 头提交, description: resolveMrHead 经 forgeOf 调 getMr，PortError 时改读 gate_decision 与 task_mr。 }
   - { id: rel.merge.head-gitlocal, from: flow.merge.gate.head, to: server.adapters, type: queries, mode: async, via: 'port:if.base.ports.GitLocalPort', purpose: 确认回退的提交在本机仓库里, description: 回退时调 ports.gitLocal.revParse。 }

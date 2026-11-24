@@ -1,5 +1,6 @@
 # 区域：开始门与方案（gix3 packages/core/src/modules/plan、card、explain）
 # 2026-11-24 由 AI 生成（fx-model 区域子代理，读 gix3 fusion/main @ 9ad323f）。第二级 flow.start 在骨架里，这里只写补充条目与之下的内容。
+# 2026-11-24 按 gix3 fusion/main @ 580d491 补齐（融合 W1 收尾 / W2：草图核对结果、架构台深链、目标分支引用）。
 
 modules:
   - id: flow.start
@@ -37,7 +38,8 @@ modules:
     summary: 存开始档案与检查项基线，核对任务模型
     responsibility: >-
       开始档案（phase=start 的 plan_doc）：任务模型 intent（条文、出处、齐备判断、三句人话）的结构与写入、检查项基线快照、版本号分配、
-      上层引用核对（lintUpper）、意图视图与差异；任务模型质量核对（intent-lint：出处能定位到行、术语有人话、智能体定的要写理由）。不负责出开始门卡。
+      上层引用核对（lintUpper）、意图视图与差异；结构约定（intent.structure.sketch：随约定存档的架构台草图原文）与约定里的草图读取 agreedSketchOf；
+      任务模型质量核对（intent-lint：出处能定位到行、术语有人话、智能体定的要写理由）。不负责出开始门卡。
     codeRefs: [packages/core/src/modules/plan/start.ts, packages/core/src/modules/plan/intent-lint.ts]
 
   - id: flow.start.plan.brief
@@ -47,6 +49,16 @@ modules:
     summary: 定义方案的结果一句话、偏离与动了哪里，并给提示
     responsibility: 方案档案给放行门看的结构化内容：outcome、偏离 DeviationDecl（约定 / 实际 / 为什么 / 影响 + 核实 + 图解锚点）、动了哪里 AreaDecl；brief_lint 只提示不拦。不负责 GIX 自己算的偏离归类（在任务的放行汇总）。
     codeRefs: [packages/core/src/modules/plan/brief.ts]
+
+  - id: flow.start.plan.arch-link
+    parent: flow.start.plan
+    name: 架构台深链
+    kind: component
+    summary: 拼出去架构台看这次改动的深链
+    responsibility: >-
+      archLinkOf：按配置的架构台根地址与项目对应，拼 <根>/#/p/<项目>/t/<任务号>?head&base&m&sel&sketch&from=gix&back 的深链（hash 路由，m / sel 里的 : , 原样保留）；
+      没配架构台、项目没对应、没有头提交时不出。纯函数，地址由服务端拼、智能体不拼；不负责挑涉及的模块与锚点（在审阅页视图）。
+    codeRefs: [packages/core/src/modules/plan/arch-link.ts]
 
   - id: flow.start.plan.explain
     parent: flow.start.plan
@@ -304,6 +316,18 @@ interfaces:
   - { id: if.flow.start.plan.startDocs, name: startDocs, owner: flow.start.plan.start, signature: 'startDocs(q: Queryable, taskId: string): Promise<PlanDocRow[]>' }
   - { id: if.flow.start.plan.latestStartDoc, name: latestStartDoc, owner: flow.start.plan.start, signature: 'latestStartDoc(q: Queryable, taskId: string): Promise<PlanDocRow | null>' }
   - { id: if.flow.start.plan.intentView, name: intentView, owner: flow.start.plan.start, signature: 'intentView(d: PlanDocRow): IntentView | null' }
+  - id: if.flow.start.plan.agreedSketchOf
+    name: agreedSketchOf
+    owner: flow.start.plan.start
+    signature: |
+      agreedSketchOf(q: Queryable, taskId: string): Promise<{ version: number; sketch: string } | null>
+    semantics: 取最新一版开始档案（= 基线）里的 intent.structure.sketch；没有为 null。version 用于深链的草图引用 <任务号>/plan/<版本>。
+  - id: if.flow.start.plan.archLinkOf
+    name: archLinkOf
+    owner: flow.start.plan.arch-link
+    signature: |
+      archLinkOf(cfg: ArchDeskConfig | null | undefined, o: { projectKey; taskRef; head: string | null; base?; modules?: string[]; sel?; sketchRef?; back? }): string | null
+    semantics: 纯函数；没配架构台、项目不在对应表里或没有头提交返回 null；模块去重后最多 12 个，back 只收 http(s) 地址。
   - { id: if.flow.start.plan.normalizeIntent, name: normalizeIntent, owner: flow.start.plan.start, signature: 'normalizeIntent<T extends { statements: IntentStatement[] }>(i: T): T', semantics: 旧数据 inferred 且出处以「智能体定」开头的按 agent 读。 }
   - { id: if.flow.start.plan.lintBrief, name: lintBrief, owner: flow.start.plan.brief, signature: 'lintBrief(o: { outcome?: string | null; deviations?: DeviationDecl[]; areas?: AreaDecl[]; explainHtml?: string | null }): { ok: boolean; problems: BriefProblem[] }', semantics: 只提示，不拒收不挡门。 }
   - { id: if.flow.start.plan.fallbackOutcome, name: fallbackOutcome, owner: flow.start.plan.brief, signature: 'fallbackOutcome(summary: string | null | undefined): { text: string; source: "summary"; trimmed: boolean } | null' }
