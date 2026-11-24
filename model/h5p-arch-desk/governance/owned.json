@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-11-24T06:56:28.676Z",
+  "updatedAt": "2026-11-24T16:57:13.420Z",
   "files": {
     "designs/desk-state/design.yaml": "646ab47feadda8b8f049b8a396c5590c5a5ca2c4",
     "designs/desk-state/sketches/state.desk.edit.yaml": "d44025108fa1919e099626a711981d87652d6eca",
@@ -29,8 +29,8 @@
     "designs/sketch-v2/sketches/present.panel.yaml": "0cfa557263bd23ff3d6592e373a3044d74c5dbca",
     "designs/sketch-v2/sketches/root.yaml": "e5864c95659d40221645d59ccddb2b6c8c0b4cdb",
     "intent/roles.yaml": "ad2287334107d58ddd6ee6126367c901b0313e96",
-    "intent/skeleton.yaml": "3499d8ecda03dc8a85e5d09befe3804c7ceec43c",
-    "intent/strata.yaml": "fe4b47ad67dca850036208900ba322ecaec9522b",
+    "intent/skeleton.yaml": "0aa5ba8fcc266f4f794a1ad29129d04c3761ee2d",
+    "intent/strata.yaml": "e70bc75cb495553872bbd1f1829f4ad44dcd888b",
     "reviewed.yaml": "df44369f403c347f2007b0901e7e9c974072cf84",
     "rules.yaml": "689d971dc06c1108ca07315074f24802861be25e",
     "source-ignore.yaml": "308aa1e447d02c2521eb9bb6803faa300d2f3860"
