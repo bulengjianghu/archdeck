@@ -8,8 +8,7 @@
  */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useDesk } from '@/state/inject'
-import { ORIGIN_VIA_TEXT } from '@/model'
-import { BASIS_CHANGE_TEXT, staleText } from '../shared/explainerText'
+import { BASIS_CHANGE_TEXT, ORIGIN_VIA_TEXT, staleText } from '../shared/explainerText'
 import { explainerSrcdoc, isExplainerMessage } from './explainerFrame'
 import { useRefPeek } from './useRefPeek'
 

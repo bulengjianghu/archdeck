@@ -35,9 +35,6 @@ export interface ExplainerOrigin {
   via?: string
 }
 
-/** E-8：来路的人话 */
-export const ORIGIN_VIA_TEXT: Record<string, string> = { post_merge: '合入后自建' }
-
 /** EX-6：一份依据——每项的键与 8 位指纹，整体指纹 */
 export interface ExplainerBasis {
   hash: string
