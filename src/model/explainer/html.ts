@@ -1,8 +1,8 @@
 /**
  * 图解 HTML 的读取与改写（EX-2、EX-6、EX-8）：模型层不依赖 DOM，按标签做有限的文本解析——
- * 只读 meta、带 data-arch / data-field 的开始标签与去标签后的正文，只改写 arch-basis 那一个 meta。
+ * 只读 meta、带 data-arch / data-field 的开始标签与去标签后的正文，只改写 arch-basis（依据）与 arch-origin（来历，EX-22）各自那一个 meta。
  */
-import { BASIS_META } from './types'
+import { BASIS_META, ORIGIN_META, ORIGIN_VERSION, type ExplainerOrigin } from './types'
 
 export interface ArchRef {
   module: string
@@ -32,6 +32,49 @@ export function writeBasisMeta(html: string, content: string): string {
   if (!head) return `${tag}\n${html}`
   const at = head.index + head[0].length
   return `${html.slice(0, at)}\n    ${tag}${html.slice(at)}`
+}
+
+const ORIGIN = new RegExp(`<meta\\b[^>]*\\bname\\s*=\\s*["']${ORIGIN_META}["'][^>]*>`, 'i')
+
+/** EX-22：arch-origin 的内容；没有为 null */
+export function readOriginMeta(html: string): string | null {
+  const m = ORIGIN.exec(html)
+  return m ? attr(m[0], 'content') : null
+}
+
+/** EX-22：写入 arch-origin：有则只换这个 meta，没有则插在 <head> 之后（没有 head 就放在最前）；不碰 arch-basis */
+export function writeOriginMeta(html: string, content: string): string {
+  const tag = `<meta name="${ORIGIN_META}" content="${content}">`
+  if (ORIGIN.test(html)) return html.replace(ORIGIN, tag)
+  const head = /<head\b[^>]*>/i.exec(html)
+  if (!head) return `${tag}\n${html}`
+  const at = head.index + head[0].length
+  return `${html.slice(0, at)}\n    ${tag}${html.slice(at)}`
+}
+
+/** EX-22：来历写成 meta 的内容 */
+export function formatOrigin(o: ExplainerOrigin): string {
+  const kv = (k: string, v: string | undefined) => (v ? [`${k}=${encodeURIComponent(v)}`] : [])
+  return [ORIGIN_VERSION, ...kv('task', o.task), ...kv('url', o.url), ...kv('at', o.at)].join(' ')
+}
+
+/** EX-22：读来历；版本不认识、没有 task 或写坏了为 null；不认识的键忽略 */
+export function parseOrigin(content: string | null): ExplainerOrigin | null {
+  if (!content) return null
+  const [ver, ...rest] = content.trim().split(/\s+/)
+  if (ver !== ORIGIN_VERSION) return null
+  const out: Record<string, string> = {}
+  try {
+    for (const kv of rest) {
+      const at = kv.indexOf('=')
+      if (at <= 0) return null
+      out[kv.slice(0, at)] = decodeURIComponent(kv.slice(at + 1))
+    }
+  } catch {
+    return null
+  }
+  if (!out.task) return null
+  return { task: out.task, ...(out.url ? { url: out.url } : {}), ...(out.at ? { at: out.at } : {}) }
 }
 
 /** EX-2、EX-8：所有带 data-arch 的开始标签（不含 script / style 里的） */

@@ -69,6 +69,9 @@ import {
   explainerStatus,
   formatBasis,
   writeBasisMeta,
+  formatOrigin,
+  writeOriginMeta,
+  type ExplainerOrigin,
   lintCount,
   taskBrief,
   parseDesignNotes,
@@ -904,9 +907,10 @@ export function createService(opts: ServiceOptions) {
 
     /**
      * EX-9：各图解的依据状态与改动；write 时把现在的依据写进图解的 arch-basis（只改那一个 meta）。
-     * 给了模块时只看它的图解
+     * 给了模块时只看它的图解；EX-22：给了 origin（须给模块）时另把来历写进图解的 arch-origin（不碰 arch-basis）
      */
-    explainers(p?: string, module?: string, write = false) {
+    explainers(p?: string, module?: string, write = false, origin?: ExplainerOrigin) {
+      if (origin && !module) throw new ServiceError('写来历（--origin）要给模块：arch explainer <模块> --origin <任务号>')
       const l = load(projectOfModule(p, module), true)
       const owners = explainerModules(l.index)
       if (module && !owners.has(module)) throw new ServiceError(`「${module}」没有图解（EX-1）`)
@@ -922,6 +926,7 @@ export function createService(opts: ServiceOptions) {
             recorded: !!st.recorded,
             stale: st.stale,
             changes: st.changes,
+            origin: origin ?? st.origin,
             written: false,
           }
           if (write && st.stale) {
@@ -929,9 +934,13 @@ export function createService(opts: ServiceOptions) {
             fs.writeFileSync(file, writeBasisMeta(fs.readFileSync(file, 'utf8'), formatBasis(st.current)))
             row.written = true
           }
+          if (origin) {
+            const file = path.join(dir, st.path)
+            fs.writeFileSync(file, writeOriginMeta(fs.readFileSync(file, 'utf8'), formatOrigin(origin)))
+          }
           return row
         })
-      if (write) cache.delete(l.project)
+      if (write || origin) cache.delete(l.project)
       return { project: l.project, explainers: rows }
     },
 

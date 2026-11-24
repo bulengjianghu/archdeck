@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /**
  * 图解的内容（EX-3、EX-4、EX-7，ADR-0055；LY-13、LY-15，ADR-0064）：顶部一行 ↑ ↓ 图解导航、「在画布上选中」与过期提示（可展开改动），下面是沙箱 iframe。
+ * 有来历（arch-origin，EX-22）时导航下面一行写「来历：沉淀自任务 …」，有 GIX 地址时链过去。
  * 导航不单独占一条带底线的栏：它是图解内容的第一行，iframe 按内容撑高（arch:size），整块在标签里一起滚动（负责人 2026-11-08 走查）。
  * iframe 只给 allow-scripts；父页只接受来源是这个 iframe 窗口的消息：arch:select 即选中模块（视图随主语跟随，LY-15），
  * arch:open 看另一份图解（选中它并激活图解标签），arch:hover 在画布上提示引用的位置（LY-15）。↑ ↓ 同 arch:open。
@@ -69,6 +70,12 @@ onBeforeUnmount(() => window.removeEventListener('message', onMessage))
         {{ staleText(status) }} {{ status.changes.length ? (showChanges ? '▴' : '▾') : '' }}
       </button>
     </div>
+    <p v-if="status?.origin" class="origin" data-testid="explainer-origin">
+      来历：沉淀自任务
+      <a v-if="status.origin.url" :href="status.origin.url" target="_blank" rel="noopener">{{ status.origin.task }} ↗</a>
+      <span v-else>{{ status.origin.task }}</span>
+      <span v-if="status.origin.at" class="at">（{{ status.origin.at }}）</span>
+    </p>
     <ul v-if="showChanges && status?.changes.length" class="changes">
       <li v-for="c in status.changes" :key="c.key">
         <span class="kind">{{ BASIS_CHANGE_TEXT[c.kind] }}</span> {{ c.label }}
@@ -149,6 +156,17 @@ onBeforeUnmount(() => window.removeEventListener('message', onMessage))
   border-radius: 10px;
   padding: 1px 8px;
   font-size: 12px;
+}
+
+.origin {
+  margin: 4px 16px 0;
+  font-size: 12px;
+  color: var(--text-3);
+  flex: none;
+}
+
+.origin .at {
+  margin-left: 2px;
 }
 
 .changes {

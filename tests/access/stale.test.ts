@@ -192,3 +192,21 @@ describe('SL-4 没判成：退出码 2', () => {
     expect(schema.status).toBe(2)
   })
 })
+
+describe('EX-22 arch explainer --origin（A7）', () => {
+  it('把来历写进图解的 arch-origin，不碰 arch-basis；没给模块报错', async () => {
+    const { createService } = await import('../../scripts/agent/service')
+    const { readBasisMeta, readOriginMeta, parseOrigin } = await import('../../src/model')
+    describe_(commits.c1)
+    const file = path.join(modelRoot, 'app', 'explainers', 'core.html')
+    const before = readBasisMeta(fs.readFileSync(file, 'utf8'))
+    const svc = createService({ root: pkg, client: 'cli', env: env() })
+    const r = svc.explainers('app', 'core', false, { task: 'app#7', at: '2026-11-24' })
+    expect(r.explainers[0]).toMatchObject({ module: 'core', origin: { task: 'app#7' }, stale: false, written: false })
+    const html = fs.readFileSync(file, 'utf8')
+    expect(readBasisMeta(html)).toBe(before)
+    expect(parseOrigin(readOriginMeta(html))).toEqual({ task: 'app#7', at: '2026-11-24' })
+    expect(svc.explainers('app', 'core').explainers[0].origin).toEqual({ task: 'app#7', at: '2026-11-24' })
+    expect(() => svc.explainers('app', undefined, false, { task: 'app#7' })).toThrow(/要给模块/)
+  })
+})
