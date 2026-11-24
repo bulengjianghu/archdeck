@@ -209,6 +209,15 @@ modules:
     responsibility: 依赖线（L16，ADR-0031 裁决 D、ADR-0035；第二十六轮在事实态与对照态画）：一律虚线，只引类型点线，未解释的依赖粗虚线；形态只靠端点记号：使用开口箭头，子类在被依赖方一端空心三角，端口实现空心菱形 ◇，组装在依赖方一端实心菱形（UmlMarker）；色相中性，依赖的档用明度（交互使用深、值使用中、只引类型浅）；线宽 = 聚合的模块依赖条数；违规用徽标与线外光晕，不改线色；颜色、线型与记号的映射在 depStyle，与「显示」面板的 StructureSwatch 共用；按 Layout 另行走好的线画（overlay，L57）。
     codeRefs: [src/components/edges/DepEdge.vue, src/components/edges/UmlMarker.vue, src/components/edges/depStyle.ts]
 
+  - id: present.canvas.export
+    name: 定位图导出
+    summary: 把定位图排好并画成可内联的 SVG 片段
+    parent: present.canvas
+    adrs: [94]
+    responsibility: '定位图导出（SL-6–SL-8，契约 X2，ADR-0094「导出走子进程」）：命令行 arch slice 起 vite-node 子进程跑导出入口 slice-cli，stdin 给定位图的内容（模型层 sliceOf* 算出的 SliceSpec），这里把它换成一个普通层次的视图交给布局入口——指向涉及模块的邻居在上、涉及与约定要加的居中、其余邻居在下，交互线（r:）进布局、依赖线（d:）在排好的节点上另行走线（routeOverlay）——再序列化成一个 <svg> 片段写进输出文件：无脚本、无外部资源、样式限定在 svg.ax-slice 下并自带深色一套，文字只用人话名称，模块与线带 data-anchor（m: / r: / d:），约定要加的画目标态（淡底 + 「计划」角标，不用虚线），偏离黄、违规红、消失的依赖淡色打叉，图例只列用到的。'
+    abstraction: 只把排好的结果画出来，画什么、什么颜色的含义由模型层给；接入层只经子进程调它，不 import。
+    excludes: [挑哪些模块与线、判偏离与违规 → model.governance.report, 读源码与描述 → access.agent]
+    codeRefs: [scripts/export/**]
   - id: present.panel.dispatch
     name: 面板分派
     summary: 按当前选中挑出唯一一张对象面板
@@ -507,6 +516,7 @@ modules:
     codeRefs: [src/model/io.ts]
 
 relations:
+  - {id: rel.fx.export-layout, from: present.canvas.export, to: state.layout.runner, type: queries, interface: if.layout.layoutView, description: 定位图导出向布局入口取：把定位图换成的普通层次视图交给 layoutView 排节点与交互线，依赖线交给 routeOverlay 在排好的节点上走线, purpose: 用画布同一套行引擎与走线器排定位图 }
   - { id: rel.version-sketch, from: present.version, to: present.sketch, type: commands, purpose: 让草图画布返回、升级、撤销与保存 }
   - { id: rel.p7.source-types, from: access.store.source, to: model.types, type: queries, purpose: 按契约类型返回源码清单 }
   - { id: rel.p7.source-content, from: present.source, to: present.shared, type: queries, purpose: 用共用的 Shiki 高亮源码 }

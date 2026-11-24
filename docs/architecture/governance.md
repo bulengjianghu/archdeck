@@ -73,6 +73,8 @@ governanceReport(index, own, tree, deps, baseline)      模型层：纯函数
 | `cyclicity(cycles)` | 未容忍的环的 Σ 规模² | Y2、Y3 |
 | `governanceReport(index, own, tree, deps, baseline)` | 组合以上：事实、比对、端口实现者、子类与组装事实、违规（带基线状态）、模块环与文件环、环度、门禁问题（含端口孤立）与摘要 | K4–K7、K5c、K12、K13、U8、U14、Y |
 | `compareGate({ index, base, head, headIssues, modelDir })`（`branchGate.ts`） | 架构检查的比较：同一份描述下 base 与 head 两份报告相比，只对新增开火——新增违规（未豁免的键）、环度上升与新出现的环、新增未描述依赖、`owned.changed`；每条附原则原文（层的判定问与问题、次序规则原文、规则的 `reason`、引用该规则的不变式），环与未描述依赖附父模块的 `abstraction`（`fallback`）；给出红绿、一句摘要与各类计数 | GT-1–GT-5 |
+| `compareDiff({ index, base, head, gate, changes, ownersHead, ownersBase, entryOf })`（`branchDiff.ts`） | 结构差异：同一份描述下两份报告加改动的文件——动到的模块（按归属）、新增 / 消失 / 变方向的模块依赖（跨层、违规、成环、没描述）、环度与未描述依赖的增减、涉及的场景与接口、难撤回的改动；不判红绿 | GD-1–GD-5 |
+| `sliceOfModules` / `sliceOfSketch` / `sliceOfDiff`、`sliceAnchors`（`slice.ts`） | 定位图的内容（`SliceSpec`，类型在 `types.ts`）：画哪些模块（涉及、一跳邻居、约定要加的）与哪些线（现有交互、约定、新增 / 消失的依赖），偏离黄、违规红的标记；排布与 SVG 交给定位图导出（`scripts/export/`，子进程） | SL-1–SL-5 |
 | `levelFacts(index, view, report)` | 当前层次：视图边的证实标记与违规；未解释的交互与违规投影成的叠加线；本层的环编号；每个本层环的构成（环内节点按视图顺序，环内每条本层依赖带同方向视图边与投影来的模块依赖，均只取值依赖 `valueDeps`）——与环编号同一次投影得出，不另取事实 | K9、Y4、Y5 |
 | `depsBetween(index, view, report, from, to)` | 叠加线选中时的内容：投影到这对节点的模块依赖、违规与文件证据 | K10 |
 | `levelAssembly(index, view, report)` | 组装叠加：组装事实按 `mapEndpoint` 投影到本层（同 K9 的叠加线：分层总览落到带、普通层次落到子模块、折叠的落在「+N」、外部的落在边界节点），两端为本层不同节点的成为叠加线、同一对节点合并（单击落到这对节点的代码依赖，`depsBetween` 同一投影）；组装根聚合到本层最深的可见节点（T1 裁决 9） | O12 |
@@ -236,6 +238,9 @@ interface SketchCheck { sketch: string; design?: string; deviations: SketchDevia
 | `issues [--category <类别>]` | `issues`（`format`、`category`） | 返工清单（Q7–Q9），命令行缺省 Markdown、`--json` 为 JSON | — |
 | `report` | `prevention_report` | Q4 | — |
 | `gate --base <ref> [--head <ref>] [--schema 1] [--json] [--tap <文件>] [--preflight]` | — | 架构检查（GT-1–GT-7，契约 X3）：见下文；0 绿 / 1 红 / 2 没跑成 | —（只读） |
+| `diff --base <ref> [--head <ref>] [--sketch <文件> [--accepted <文件>]] [--schema 1] [--json]` | — | 结构差异（GD-1–GD-5，契约 X4 §4.1）：见下文；0 算完 / 2 没算成，不判红绿 | —（只读） |
+| `sketch-check --sketch <文件> [--accepted <文件>] [--against head\|<ref>] [--schema 1] [--json]` | — | 外部草图核验（SK-1–SK-4，契约 X4 §4.2，I5）：核 head 的加载结果，偏差带稳定键；0 核完 / 2 没核成，不判红绿 | —（只读） |
+| `slice (--modules a,b \| --sketch <文件> \| --diff <base>..<head> [--sketch <文件>]) [--svg [<文件>] \| --json] [--title <标题>]` | — | 定位图（SL-1–SL-8，契约 X2）：内联 SVG 片段与锚点；0 出图 / 2 没出成 | —（只读） |
 | `baseline` | —（Q5） | 生成基线，由人执行，或 GIX 卡上有人的决定记录后由执行机执行（ADR-0094） | — |
 | `own` | —（X6） | 登记人拥有文件的指纹 `governance/owned.json`，由人执行，或 GIX 卡上有人的决定记录后由执行机执行（ADR-0094） | — |
 | `sketch-check [--design <设计>] [--revision <轮次>]` | `sketch_check` | X4：活动草图对当前版本（缺省）或设计某一轮的核验，命令行缺省给人看的文本、`--json` 为结构化结果 | — |
@@ -249,7 +254,9 @@ interface SketchCheck { sketch: string; design?: string; deviations: SketchDevia
 - MCP 服务器经 stdio 通信，stdout 只留给协议；日志写 stderr。
 - 接入：在 agent 的 MCP 配置里加入 `npm --prefix <本包路径> run -s arch:mcp`；本包根目录的 `.mcp.json` 是示例（在本仓库里自举）。
 
-**架构检查**（ADR-0094，契约 X3，`scripts/agent/gate.ts`）：GIX 放行门的检查项「架构」在被描述项目的 MR 头提交 worktree 里调用（`ARCH_SOURCE_ROOT_<项目>="$PWD" npm --prefix "$ARCH_DESK" run -s arch -- gate --project <项目> --base <目标分支> --schema 1 --json --tap <文件>`，预检同一命令加 `--preflight` 放进 `setup`）。流程：预检（`gatePreflight`：项目、描述加载、源码根是 git 工作树、语言、base 可解析）→ base 按提交检出（`scripts/checkout.ts` 的 `cachedCheckout`：`--shared` 克隆、稀疏检出、按提交缓存于系统临时目录 `h5p-arch-desk-checkout/`、原子落盘；冻结夹具 L54 用同一函数）→ 两边各建一个查询核心（环境里 `ARCH_SOURCE_ROOT_<项目>` 分别指到检出与 head 的工作树），各 `load(p, true)` 一次 → 模型层 `compareGate` → JSON / TAP（`gateTap`）/ 文本。只读：不写 ledger、基线、指纹，不改源码仓库（GT-6）。描述两边共用架构台检出里的那份（I1）；`arch diff`（X4，W2）复用同一组「检出 + 两次加载」。
+**架构检查**（ADR-0094，契约 X3，`scripts/agent/gate.ts`）：GIX 放行门的检查项「架构」在被描述项目的 MR 头提交 worktree 里调用（`ARCH_SOURCE_ROOT_<项目>="$PWD" npm --prefix "$ARCH_DESK" run -s arch -- gate --project <项目> --base <目标分支> --schema 1 --json --tap <文件>`，预检同一命令加 `--preflight` 放进 `setup`）。流程：预检（`gatePreflight`：项目、描述加载、源码根是 git 工作树、语言、base 可解析）→ base 按提交检出（`scripts/checkout.ts` 的 `cachedCheckout`：`--shared` 克隆、稀疏检出、按提交缓存于系统临时目录 `h5p-arch-desk-checkout/`、原子落盘；冻结夹具 L54 用同一函数）→ 两边各建一个查询核心（环境里 `ARCH_SOURCE_ROOT_<项目>` 分别指到检出与 head 的工作树），各 `load(p, true)` 一次 → 模型层 `compareGate` → JSON / TAP（`gateTap`）/ 文本。只读：不写 ledger、基线、指纹，不改源码仓库（GT-6）。描述两边共用架构台检出里的那份（I1）。检出缓存的目录可由 `ARCH_CHECKOUT_CACHE` 指定，每次检出后按最近使用清理（7 天 / 24 份，1 小时内用过的不删，GT-8）；预检与没跑成时 stderr 带「描述 arch-desk@<提交>」（GT-9）。
+
+**结构差异、外部草图与定位图**（ADR-0094，契约 X2、X4，`scripts/agent/diff.ts`）：`arch diff` 复用 gate 的「预检 + 检出 + 两次加载」（`loadSides`），另取 `git diff --numstat` 的改动文件，交模型层 `compareDiff`；`sketch-check --sketch` 只加载一边（`loadOne`，`--against` 缺省工作树），外部草图包成 `{design, file}` 交 `parseDesignSketches` / `checkSketches`，缺关系而代码里已有依赖的降为 info（SK-3）。`arch slice` 由模型层 `sliceOf*` 算出内容（纯数据），再起 vite-node 子进程跑定位图导出 `scripts/export/slice-cli.ts`（`present.canvas.export`）：内容经 stdin，`layoutSlice` 换成普通层次视图交 `layoutView`、依赖线交 `routeOverlay`，`sliceSvg` 序列化后写进临时文件交回（经管道的大输出会被 vite-node 退出时截断）。接入层不引布局（P5）。四条命令都只读。
 
 **结构查询**（ADR-0031）：命令行 `impact <模块> [--direction in|out] [--values-only]` 与 MCP 工具 `impact` 返回影响面（K15；传入闭包的模块带 `possible` 即可能波及，K15d）与该模块的 Ca / Ce / I（K16），`metrics` 返回本层或全系统的指标（Q14）；只读，不写拦截记录。
 

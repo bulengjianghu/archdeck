@@ -1,6 +1,6 @@
 # ADR-0094：与 GIX 融合——架构台退为架构能力，人只在 GIX 拍板
 
-- 状态：已采纳·部分实现（融合 W0；负责人 2026-11-23 裁 D1–D8「按建议」，2026-11-24 答 Q1–Q5）。W1 T1.1 已实现：I1 按提交取事实、`arch gate`（C3，02 GT-1–GT-7）；其余接口待 W2–W4
+- 状态：已采纳·部分实现（融合 W0；负责人 2026-11-23 裁 D1–D8「按建议」，2026-11-24 答 Q1–Q5）。W1 T1.1 已实现：I1 按提交取事实、`arch gate`（C3，02 GT-1–GT-9）；W2 T2.1 已实现：`arch diff`（C4，GD-1–GD-5）、`sketch-check --sketch`（I5，SK-1–SK-4）、`arch slice`（C2、C5，SL-1–SL-8）；其余接口待 W2–W4
 - 日期：2026-11-24
 - 决策人：项目负责人
 - 裁决：契约待定 P1–P3、P5–P10 由主会话 2026-11-24 裁定并写入本文与契约；P4 待负责人定
@@ -95,4 +95,8 @@ GIX → 架构台（执行机在有源码的机器上调，只读或只算不存
 |---|---|---|
 | I1 按提交取事实 | 已实现（W1 T1.1）：`scripts/checkout.ts`（`cachedCheckout`、`resolveCommit`，冻结夹具共用）；两次加载各建一个查询核心，源码根经 `ARCH_SOURCE_ROOT_<项目>` 指到检出 | `scripts/checkout.ts`、`scripts/agent/gate.ts` |
 | C3 `arch gate`（X3） | 已实现（W1 T1.1）：02 GT-1–GT-7；模型层 `compareGate`，接入层 `runGate` / `gatePreflight` / `gateTap` | `src/model/governance/branchGate.ts`、`scripts/agent/gate.ts`、`scripts/arch.ts` |
-| C1、C2、C4–C7，R1–R4 | 待实现（W2–W4） | — |
+| C3 收尾（联调 33 A-1、A-2） | 已实现（W2 T2.1）：`ARCH_CHECKOUT_CACHE` 与按最近使用清理（GT-8）；预检与没跑成时打出「描述 arch-desk@<提交>」（GT-9） | `scripts/checkout.ts`、`scripts/agent/gate.ts` |
+| C4 结构差异 `arch diff`（X4 §4.1） | 已实现（W2 T2.1）：02 GD-1–GD-5；模型层 `compareDiff`，接入层复用 gate 的检出与两次加载 | `src/model/governance/branchDiff.ts`、`scripts/agent/diff.ts` |
+| I5 外部草图 `sketch-check --sketch`（X4 §4.2） | 已实现（W2 T2.1）：02 SK-1–SK-4；核 head 的加载结果；草图核验只看描述，代码里已有依赖的缺关系降为 info（SK-3，议） | `scripts/agent/diff.ts` |
+| C2、C5 定位图 `arch slice`（X2） | 已实现（W2 T2.1）：02 SL-1–SL-8；内容在模型层 `sliceOf*`，排布与 SVG 在子进程跑的定位图导出（`present.canvas.export`，呈现层，按 P5 不改骨架）；过 GIX `explain_lint`（测试副本） | `src/model/governance/slice.ts`、`scripts/export/`、`scripts/agent/diff.ts` |
+| C1、C6、C7，R1–R4 | 待实现（W2–W4） | — |
