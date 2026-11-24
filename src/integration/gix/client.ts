@@ -110,6 +110,8 @@ export interface HistoryTask {
   deviations?: { count: number; structural: number } | null
   areas?: { name: string; anchor?: string }[]
   url: string
+  /** 任务的来路（GIX 只增字段，59 §4 E-8）：post_merge = 合入后检查自建（G11） */
+  created_via?: string | null
 }
 
 export interface HistoryDoc {

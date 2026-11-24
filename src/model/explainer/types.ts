@@ -17,7 +17,8 @@ export const BASIS_META = 'arch-basis'
 
 /**
  * EX-22（融合 W4 A7）：图解的来历——沉淀自哪个 GIX 任务。单独一个 meta `arch-origin`，**不进 arch-basis**（依据参与指纹比对，来历不参与）。
- * 写法 `v1 task=<任务号> [url=<GIX 任务页>] [at=<YYYY-MM-DD>]`，值经 encodeURIComponent（任务号里的 # 写成 %23）
+ * 写法 `v1 task=<任务号> [url=<GIX 任务页>] [at=<YYYY-MM-DD>] [via=<来路>]`，值经 encodeURIComponent（任务号里的 # 写成 %23）；
+ * via 是任务的来路（E-8，59 §4）：`post_merge` = GIX 合入后检查自建的任务，页面标「合入后自建」
  */
 export const ORIGIN_VERSION = 'v1'
 export const ORIGIN_META = 'arch-origin'
@@ -30,7 +31,12 @@ export interface ExplainerOrigin {
   url?: string
   /** 写下来历的日期 */
   at?: string
+  /** 任务的来路（GIX 的 created_via）：post_merge = 合入后自建 */
+  via?: string
 }
+
+/** E-8：来路的人话 */
+export const ORIGIN_VIA_TEXT: Record<string, string> = { post_merge: '合入后自建' }
 
 /** EX-6：一份依据——每项的键与 8 位指纹，整体指纹 */
 export interface ExplainerBasis {

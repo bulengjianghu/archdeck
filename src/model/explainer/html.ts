@@ -55,7 +55,7 @@ export function writeOriginMeta(html: string, content: string): string {
 /** EX-22：来历写成 meta 的内容 */
 export function formatOrigin(o: ExplainerOrigin): string {
   const kv = (k: string, v: string | undefined) => (v ? [`${k}=${encodeURIComponent(v)}`] : [])
-  return [ORIGIN_VERSION, ...kv('task', o.task), ...kv('url', o.url), ...kv('at', o.at)].join(' ')
+  return [ORIGIN_VERSION, ...kv('task', o.task), ...kv('url', o.url), ...kv('at', o.at), ...kv('via', o.via)].join(' ')
 }
 
 /** EX-22：读来历；版本不认识、没有 task 或写坏了为 null；不认识的键忽略 */
@@ -74,7 +74,7 @@ export function parseOrigin(content: string | null): ExplainerOrigin | null {
     return null
   }
   if (!out.task) return null
-  return { task: out.task, ...(out.url ? { url: out.url } : {}), ...(out.at ? { at: out.at } : {}) }
+  return { task: out.task, ...(out.url ? { url: out.url } : {}), ...(out.at ? { at: out.at } : {}), ...(out.via ? { via: out.via } : {}) }
 }
 
 /** EX-2、EX-8：所有带 data-arch 的开始标签（不含 script / style 里的） */

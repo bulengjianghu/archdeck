@@ -61,6 +61,10 @@ export async function loadHistory(input: HistoryInput, c: GixClient = gixClient,
 /** 一条任务的状态字 */
 export const TASK_STATE_TEXT: Record<string, string> = { merged: '已合入', open: '进行中', closed: '已关闭' }
 
+/** 任务来路的标签（E-8，59 §4）：合入后检查自建的任务标「合入后自建」；其余没有标签 */
+export const CREATED_VIA_TEXT: Record<string, string> = { post_merge: '合入后自建' }
+export const viaText = (t: Pick<HistoryTask, 'created_via'>): string | null => (t.created_via ? (CREATED_VIA_TEXT[t.created_via] ?? null) : null)
+
 /** 偏离的一句话：「偏离 2 处（结构 1）」；没有为「无偏离」 */
 export function deviationText(t: Pick<HistoryTask, 'deviations'>): string {
   const d = t.deviations

@@ -14,7 +14,7 @@ import {
   type LeadRequest,
 } from '../../src/integration/gix/client'
 import { HISTORY_MAX_PATHS, historyPaths } from '../../src/integration/gix/paths'
-import { deviationText, loadHistory } from '../../src/integration/gix/history'
+import { deviationText, loadHistory, viaText } from '../../src/integration/gix/history'
 import { forwardGix } from '../../vite/gixPlugin'
 
 interface Call {
@@ -193,6 +193,12 @@ describe('GX-6 履历标签的取数（A6）', () => {
     expect(v).toMatchObject({ state: 'ok', project: 'arch', tasks: [TASK], truncated: false })
     expect(deviationText(TASK)).toBe('偏离 2 处（结构 1）')
     expect(deviationText({ deviations: { count: 0, structural: 0 } })).toBe('无偏离')
+  })
+  it('E-8（59 §4）：created_via 为 post_merge 的任务标「合入后自建」，其余没有标签', () => {
+    expect(viaText({ created_via: 'post_merge' })).toBe('合入后自建')
+    expect(viaText({ created_via: 'intake' })).toBeNull()
+    expect(viaText({ created_via: null })).toBeNull()
+    expect(viaText({})).toBeNull()
   })
   it('GIX 回错：取不到履历与原因', async () => {
     const { f } = fakeFetch(() => ({ status: 500, body: { error: { message: '库连不上' } } }))

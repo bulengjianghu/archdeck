@@ -8,6 +8,7 @@
  */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useDesk } from '@/state/inject'
+import { ORIGIN_VIA_TEXT } from '@/model'
 import { BASIS_CHANGE_TEXT, staleText } from '../shared/explainerText'
 import { explainerSrcdoc, isExplainerMessage } from './explainerFrame'
 import { useRefPeek } from './useRefPeek'
@@ -74,6 +75,9 @@ onBeforeUnmount(() => window.removeEventListener('message', onMessage))
       来历：沉淀自任务
       <a v-if="status.origin.url" :href="status.origin.url" target="_blank" rel="noopener">{{ status.origin.task }} ↗</a>
       <span v-else>{{ status.origin.task }}</span>
+      <span v-if="status.origin.via && ORIGIN_VIA_TEXT[status.origin.via]" class="via" data-testid="explainer-origin-via">{{
+        ORIGIN_VIA_TEXT[status.origin.via]
+      }}</span>
       <span v-if="status.origin.at" class="at">（{{ status.origin.at }}）</span>
     </p>
     <ul v-if="showChanges && status?.changes.length" class="changes">
@@ -167,6 +171,14 @@ onBeforeUnmount(() => window.removeEventListener('message', onMessage))
 
 .origin .at {
   margin-left: 2px;
+}
+
+.origin .via {
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  background: var(--chip, rgba(127, 127, 127, 0.15));
 }
 
 .changes {

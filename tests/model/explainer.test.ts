@@ -218,6 +218,11 @@ describe('EX-22 图解的来历 arch-origin（融合 W4 A7）', () => {
     expect(parseOrigin('v1 url=x')).toBeNull()
     expect(parseOrigin('v1 task')).toBeNull()
     expect(parseOrigin('v1 task=%E0%A4%A')).toBeNull()
+    // E-8：来路 via（合入后自建）写得进、读得回；不认识的键仍忽略
+    const { formatOrigin, ORIGIN_VIA_TEXT } = await import('../../src/model')
+    expect(parseOrigin(formatOrigin({ task: 'gix3#1', via: 'post_merge' }))).toEqual({ task: 'gix3#1', via: 'post_merge' })
+    expect(ORIGIN_VIA_TEXT.post_merge).toBe('合入后自建')
+    expect(parseOrigin('v1 task=a x=1')).toEqual({ task: 'a' })
     expect(readOriginMeta(page(''))).toBeNull()
   })
   it('explainerStatus 带上来历；来历不参与依据比对', async () => {

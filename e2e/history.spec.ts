@@ -38,6 +38,7 @@ const TASKS = {
       contract: null,
       deviations: { count: 0, structural: 0 },
       url: 'http://gix.test/t/arch%2399',
+      created_via: 'post_merge',
     },
   ],
 }
@@ -77,6 +78,9 @@ test('A6 接通：选中模块 → 按它的文件查（项目换成 GIX 项目 
   await expect(first.locator('[data-testid="history-contract"]')).toContainText('约定：选中模块能看到改过它的任务')
   await expect(first.locator('[data-testid="history-deviations"]')).toHaveText('偏离 2 处（结构 1）')
   await expect(tasks.nth(1).locator('[data-testid="history-deviations"]')).toHaveText('无偏离')
+  // E-8：合入后自建的任务带标签，其余没有
+  await expect(tasks.nth(1).locator('[data-testid="history-via"]')).toHaveText('合入后自建')
+  await expect(first.locator('[data-testid="history-via"]')).toHaveCount(0)
   await expect(history(page).locator('[data-testid="history-head"]')).toContainText('改过这个模块的任务 2 件')
 })
 

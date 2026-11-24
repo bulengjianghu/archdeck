@@ -46,7 +46,7 @@
  *                                 合入后过期检查（MS-1–MS-4，契约 X10，C6）：base..head 改到的源码让哪些模块的描述（改到的路径在 source.commit 之后也改过）
  *                                 或图解（已过期，或本身 / 直接子模块的描述过期）过期；GIX 合入后由执行机跑，count > 0 时记线索走立项。只读；0 判完、2 没判成
  *   report                        拦截报告（Q4）
- *   explainer [<模块>] [--write] [--origin <任务号> [--origin-url <地址>]]
+ *   explainer [<模块>] [--write] [--origin <任务号> [--origin-url <地址>] [--origin-via post_merge]]
  *                                 图解的依据状态（EX-9）：一致 / 基于旧描述 · N 处改动 / 未记录，附改动明细与来历（多项目时按模块推出项目）；
  *                                 --write 把现在的依据写进图解的 arch-basis（生成图解或按改动核对完之后执行）；
  *                                 --origin 把来历「沉淀自任务」写进 arch-origin（EX-22，须给模块，不进依据）
@@ -141,6 +141,7 @@ for (let i = 0; i < argv.length; i++) {
       '--from',
       '--origin',
       '--origin-url',
+      '--origin-via',
     ].includes(a)
   )
     flags.set(a.slice(2), argv[++i] ?? '')
@@ -745,7 +746,15 @@ async function run(): Promise<number> {
         project,
         rest[0],
         flags.has('write'),
-        task ? { task, ...(str('origin-url') ? { url: str('origin-url') } : {}), at: new Date().toISOString().slice(0, 10) } : undefined,
+        task
+          ? {
+              task,
+              ...(str('origin-url') ? { url: str('origin-url') } : {}),
+              at: new Date().toISOString().slice(0, 10),
+              // E-8：任务是 GIX 合入后自建的（created_via: post_merge）时写上来路
+              ...(str('origin-via') ? { via: str('origin-via') } : {}),
+            }
+          : undefined,
       )
       if (asJson) console.log(JSON.stringify(r, null, 2))
       else {
@@ -753,7 +762,7 @@ async function run(): Promise<number> {
         for (const x of r.explainers) {
           const state = !x.recorded ? '未记录依据' : x.stale ? `基于旧描述 · ${x.changes.length} 处改动` : '依据一致'
           console.log(
-            `${x.name}（${x.module}）  ${x.file}  ${state}${x.written ? ' → 已写入现在的依据' : ''}${x.origin ? `  来历：沉淀自任务 ${x.origin.task}` : ''}`,
+            `${x.name}（${x.module}）  ${x.file}  ${state}${x.written ? ' → 已写入现在的依据' : ''}${x.origin ? `  来历：沉淀自任务 ${x.origin.task}${x.origin.via === 'post_merge' ? '（合入后自建）' : ''}` : ''}`,
           )
           for (const c of x.changes) console.log(`  ${BASIS_CHANGE_LABELS[c.kind]}  ${c.label}`)
         }
