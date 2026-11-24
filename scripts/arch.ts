@@ -22,6 +22,10 @@
  *   strata <父模块|root>          声明的分层与次序规则（ADR-0052、ADR-0090）：各层的问题、判定问、可依赖的层、成员、Ca / Ce / I、向上依赖、次序规则与检查状态、ST-10 / ST-5 提示
  *   place <父模块|root> "<职责>"  新模块归属的建议（ST-2、M33）：已分层的列各层的判定问，未分层的列子模块，按职责文字的重合度排序；否定边界命中给出去向
  *   surface <模块>                模块表面（Q16、K18、K19）：元素清单（种类 · 声明状态 · 扇入）、W / B、越过入口清单与建议
+ *   gate --base <ref> [--head <ref>] [--schema 1] [--json] [--tap <文件>] [--preflight]
+ *                                 架构检查（GT-1–GT-7，契约 X3）：同一份描述下 base 与 head 各自实算，只对新增开火——新增违规、环度上升、
+ *                                 新增未描述依赖、人拥有文件未登记；每条附原则原文。只读（不写 ledger）；0 绿 / 1 红 / 2 没跑成；
+ *                                 --preflight 只做环境预检（放进 GIX 检查项的 setup）
  *   report                        拦截报告（Q4）
  *   explainer [<模块>] [--write]  图解的依据状态（EX-9）：一致 / 基于旧描述 · N 处改动 / 未记录，附改动明细（多项目时按模块推出项目）；
  *                                 --write 把现在的依据写进图解的 arch-basis（生成图解或按改动核对完之后执行）
@@ -43,7 +47,7 @@
  *                                 未分类（calls）关系的查询 / 委托建议（ADR-0029 §5）：关系、两端、建议类型、置信度与依据；
  *                                 --override 为人工核对后的覆盖（关系 ID → 类型）；--write 把类型写回描述文件、说明改为交互口吻（只改 type 与 description 两个值；草图只改 type）
  *
- * check 与 rescan 写拦截记录。出错时退出码为 2；check 为 denied 时退出码为 1。
+ * check 与 rescan 写拦截记录。出错时退出码为 2；check 为 denied、gate 为红时退出码为 1。
  */
 import fs from 'node:fs'
 import path from 'node:path'
@@ -68,6 +72,7 @@ import {
 import type { DesignComparison } from './agent/service'
 import { ServiceError, createService, tasksOutput } from './agent/service'
 import { printClassify, runClassify } from './agent/classify'
+import { GateError, gateErrorDoc, gatePreflight, gateTap, gateText, runGate } from './agent/gate'
 import { measureClarityProcess } from '../vite/governanceStore'
 import { resolveModelRoot } from '../vite/readModelDir'
 
@@ -78,7 +83,24 @@ const args: string[] = []
 for (let i = 0; i < argv.length; i++) {
   const a = argv[i]
   if (!a.startsWith('--')) args.push(a)
-  else if (['--project', '--names', '--category', '--limit', '--design', '--revision', '--override', '--direction', '--level', '--top'].includes(a))
+  else if (
+    [
+      '--project',
+      '--names',
+      '--category',
+      '--limit',
+      '--design',
+      '--revision',
+      '--override',
+      '--direction',
+      '--level',
+      '--top',
+      '--base',
+      '--head',
+      '--tap',
+      '--schema',
+    ].includes(a)
+  )
     flags.set(a.slice(2), argv[++i] ?? '')
   else flags.set(a.slice(2), true)
 }
@@ -223,8 +245,38 @@ function printStrata(r: ReturnType<typeof svc.strata>) {
   for (const x of r.notes) console.log(`  提示：${x.message}`)
 }
 
+/** 契约 §0.3：相对路径按调用方的工作目录（npm 的 INIT_CWD）解析 */
+const callerPath = (p: string) => path.resolve(process.env.INIT_CWD ?? process.cwd(), p)
+
+/** X3：架构检查；没跑成为 2（--json 时仍输出带 error 的 JSON） */
+function gate(): number {
+  const schemaFlag = str('schema')
+  const schema = schemaFlag === undefined ? undefined : Number(schemaFlag)
+  const opts = { root, project, base: str('base') ?? '', head: str('head'), schema: schema === undefined || Number.isInteger(schema) ? schema : NaN }
+  try {
+    if (flags.has('preflight')) {
+      const r = gatePreflight(opts)
+      console.error(`架构检查预检通过：项目 ${r.project}，源码 ${r.liveRoot}，base ${opts.base} = ${r.baseCommit.slice(0, 8)}`)
+      return 0
+    }
+    console.error(`架构检查：在 base（${opts.base}）与 head（${opts.head ?? '工作树'}）上各取一次代码事实…`)
+    const doc = runGate(opts)
+    const tap = str('tap')
+    if (tap) fs.writeFileSync(callerPath(tap), gateTap(doc))
+    console.log(asJson ? JSON.stringify(doc, null, 2) : gateText(doc))
+    return doc.verdict === 'red' ? 1 : 0
+  } catch (e) {
+    if (!(e instanceof GateError)) throw e
+    console.error(`架构检查没跑成（${e.code}）：${e.message}`)
+    if (asJson) console.log(JSON.stringify(gateErrorDoc(e)))
+    return 2
+  }
+}
+
 async function run(): Promise<number> {
   switch (cmd) {
+    case 'gate':
+      return gate()
     case 'projects':
       return out(svc.projects())
     case 'overview':
@@ -410,7 +462,7 @@ async function run(): Promise<number> {
     }
     default:
       console.error(
-        '用法：npm run arch -- <projects|overview|locate|check|violations|cycles|rescan|issues|hotspots|coupling|impact|metrics|tiers|strata|place|surface|report|baseline|own|explainer|sketch-check|sketch|tasks|classify> [参数] [--project <项目>] [--json]',
+        '用法：npm run arch -- <projects|overview|gate|locate|check|violations|cycles|rescan|issues|hotspots|coupling|impact|metrics|tiers|strata|place|surface|report|baseline|own|explainer|sketch-check|sketch|tasks|classify> [参数] [--project <项目>] [--json]',
       )
       return 2
   }
