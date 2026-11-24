@@ -92,6 +92,7 @@ import { createResolver, readCodeDeps, resolveImport } from '../../vite/readDeps
 import { historyOptions, readSourceHistory } from '../../vite/readHistory'
 import {
   appendLedger,
+  ledgerFileFor,
   BASELINE_FILE,
   OWNED_FILE,
   governanceDir,
@@ -285,7 +286,8 @@ export function createService(opts: ServiceOptions) {
     return loaded
   }
 
-  const record = (project: string, entry: Parameters<typeof appendLedger>[1]) => appendLedger(governanceDir(modelRoot, project), entry)
+  // LG-1：写前判定与重新扫描——本机写 git 不跟踪的 ledger.local.jsonl，执行机（ARCH_LEDGER=tracked）写入库的 ledger.jsonl
+  const record = (project: string, entry: Parameters<typeof appendLedger>[1]) => appendLedger(governanceDir(modelRoot, project), entry, ledgerFileFor(env))
   const now = () => new Date().toISOString()
   const name = (l: Loaded, id: string) => moduleName(l.index, id)
   /** K16：一行指标；I 保留两位小数 */

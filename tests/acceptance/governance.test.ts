@@ -160,7 +160,8 @@ describe('§6.10 架构治理验收', () => {
     const r = s.report()
     expect(r.checks).toBe(n0 + 1)
     expect(r.rescans).toBeGreaterThan(0)
-    expect(fs.readFileSync(path.join(tmp, 'h5p-arch-desk', 'governance', 'ledger.jsonl'), 'utf8')).toContain('"client":"mcp"')
+    // LG-1：本机（没设 ARCH_LEDGER=tracked）写 git 不跟踪的 ledger.local.jsonl
+    expect(fs.readFileSync(path.join(tmp, 'h5p-arch-desk', 'governance', 'ledger.local.jsonl'), 'utf8')).toContain('"client":"mcp"')
   })
 
   it('9. 返工清单：按根因聚合，命令行与 MCP 同一份 JSON / Markdown，每条带位置、规则与建议', () => {

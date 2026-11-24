@@ -62,17 +62,23 @@ export function measureClarityProcess(root: string, modelRoot: string, project: 
   return JSON.parse(line.slice(CLARITY_MARK.length + 1)) as ClarityCounts
 }
 
-/** Q4：最近 limit 行；坏行跳过 */
-export function readLedger(dir: string, limit?: number): LedgerEntry[] {
+/**
+ * LG-1（ADR-0094「ledger」）：智能体的写前判定与重新扫描（check_dependency、rescan）记在哪——本机开发写 git 不跟踪的 ledger.local.jsonl
+ * （包的 .gitignore 忽略），不把记录写进提交；执行机（GIX runner 的环境给 ARCH_LEDGER=tracked）照旧写入库的 ledger.jsonl。
+ * 页面写入（确认、草图、提前生效、归档）的记录不受影响，仍写 ledger.jsonl
+ */
+export const LEDGER_LOCAL_FILE = 'ledger.local.jsonl'
+export const ledgerFileFor = (env: NodeJS.ProcessEnv = process.env) => (env.ARCH_LEDGER === 'tracked' ? LEDGER_FILE : LEDGER_LOCAL_FILE)
+
+function readLines(file: string): LedgerEntry[] {
   let text: string
   try {
-    text = fs.readFileSync(path.join(dir, LEDGER_FILE), 'utf8')
+    text = fs.readFileSync(file, 'utf8')
   } catch {
     return []
   }
-  const lines = text.split('\n').filter(Boolean)
   const out: LedgerEntry[] = []
-  for (const l of limit ? lines.slice(-limit) : lines) {
+  for (const l of text.split('\n').filter(Boolean)) {
     try {
       out.push(JSON.parse(l) as LedgerEntry)
     } catch {
@@ -82,9 +88,19 @@ export function readLedger(dir: string, limit?: number): LedgerEntry[] {
   return out
 }
 
-export function appendLedger(dir: string, entry: LedgerEntry): void {
+/** Q4：最近 limit 行（入库的与本机的两份合起来，按时间排）；坏行跳过 */
+export function readLedger(dir: string, limit?: number): LedgerEntry[] {
+  const local = readLines(path.join(dir, LEDGER_LOCAL_FILE))
+  const all = readLines(path.join(dir, LEDGER_FILE))
+  if (local.length) all.push(...local)
+  // 同一时间的保持原序（稳定排序）
+  if (local.length) all.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0))
+  return limit ? all.slice(-limit) : all
+}
+
+export function appendLedger(dir: string, entry: LedgerEntry, file: string = LEDGER_FILE): void {
   fs.mkdirSync(dir, { recursive: true })
-  fs.appendFileSync(path.join(dir, LEDGER_FILE), `${JSON.stringify(entry)}\n`)
+  fs.appendFileSync(path.join(dir, file), `${JSON.stringify(entry)}\n`)
 }
 
 // ── X6：人拥有文件的指纹 ──

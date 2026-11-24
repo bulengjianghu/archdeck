@@ -4,3 +4,6 @@ coverage
 *.tsbuildinfo
 playwright-report
 test-results
+
+# LG-1（ADR-0094）：本机的写前判定记录不进提交
+model/*/governance/ledger.local.jsonl
