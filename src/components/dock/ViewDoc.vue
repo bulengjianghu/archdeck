@@ -6,6 +6,7 @@
  * 描述 = 回放中的步骤节（步骤详情、场景概览、运行信息），其余主语为原选中面板的全部内容（含核对卡，抽屉已删，LY-16；草图里是草图面板）；
  * 核对 = 同一份内容的核对卡（Panel / 步骤 / 场景面板的 part="check"）。
  * 输入输出、矩阵（LY-26，ADR-0083）：二级图，正文组件查 views/registry（D、E 接缝时登记）；没登记时显示占位，根层的输入输出写不可用的原因。
+ * 履历（融合 W4 A6）：改过主语的 GIX 任务，正文组件同样查 views/registry。
  */
 import { computed } from 'vue'
 import { useDesk } from '@/state/inject'
@@ -29,7 +30,9 @@ const runSide = computed(() => {
 /** 回放中主语是步骤或场景 */
 const stepSide = computed(() => playing.value && (subject.value?.kind === 'step' || subject.value?.kind === 'scenario'))
 /** LY-26：二级图的正文组件（registry）与不可用原因 */
-const secondary = computed(() => (props.view === 'io' || props.view === 'matrix' ? (VIEW_COMPONENTS[props.view] ?? null) : undefined))
+const secondary = computed(() =>
+  props.view === 'io' || props.view === 'matrix' || props.view === 'history' ? (VIEW_COMPONENTS[props.view] ?? null) : undefined,
+)
 const unavailable = computed(() => viewUnavailable(props.view, desk.facts.ioUnavailable()))
 const key = computed(() => `${subject.value?.kind}:${'id' in (subject.value ?? {}) ? (subject.value as { id: string }).id : ''}`)
 </script>
@@ -39,7 +42,7 @@ const key = computed(() => `${subject.value?.kind}:${'id' in (subject.value ?? {
     <p v-if="unavailable" class="empty" data-testid="view-unavailable">{{ unavailable }}</p>
     <template v-else-if="secondary !== undefined">
       <component :is="secondary" v-if="secondary" />
-      <p v-else class="empty" data-testid="view-placeholder">{{ view === 'io' ? '输入输出' : '矩阵' }}：本标签的二级图尚未接入</p>
+      <p v-else class="empty" data-testid="view-placeholder">{{ view === 'io' ? '输入输出' : view === 'matrix' ? '矩阵' : '履历' }}：本标签尚未接入</p>
     </template>
     <ExplainerView v-else-if="view === 'explainer'" :key="key" />
     <template v-else-if="view === 'description'">

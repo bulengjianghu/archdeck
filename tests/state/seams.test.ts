@@ -39,7 +39,7 @@ describe('DL-5 资料种类可扩展', () => {
 describe('LY-11 缺省排布是一张表（取代 DL-4 主语表）', () => {
   it('三种情境各一行；草图那一行只有视图标签（对话在底部对话条，ADR-0092）', () => {
     expect(Object.keys(DEFAULT_ARRANGEMENTS).sort()).toEqual(['free', 'scenario', 'sketch'])
-    expect(DEFAULT_ARRANGEMENTS.sketch.groups[0]).toEqual(['explainer', 'description', 'check', 'io', 'matrix'])
+    expect(DEFAULT_ARRANGEMENTS.sketch.groups[0]).toEqual(['explainer', 'description', 'check', 'history', 'io', 'matrix'])
   })
 })
 

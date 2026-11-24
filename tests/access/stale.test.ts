@@ -148,7 +148,12 @@ describe('SL-1 描述过期：改到的路径在 source.commit 之后也改过',
 
   it('没改到有归属的源码：count 为 0', () => {
     describe_(commits.c0)
-    const d = staleModules({ index: loadModel(readProject(modelRoot, 'app', pkg)!.files).index, own: { owners: new Map() }, changed: ['README.md'], describedStale: new Set(['README.md']) })
+    const d = staleModules({
+      index: loadModel(readProject(modelRoot, 'app', pkg)!.files).index,
+      own: { owners: new Map() },
+      changed: ['README.md'],
+      describedStale: new Set(['README.md']),
+    })
     expect(d.modules).toEqual([])
   })
 })
@@ -172,7 +177,11 @@ describe('SL-4 没判成：退出码 2', () => {
   it('命令行：判完是 0（有过期也是 0），stdout 只有一份 JSON；没判成 2 且 --json 给 error', () => {
     describe_(commits.c1)
     const run = (args: string[]) =>
-      spawnSync(path.join(pkg, 'node_modules', '.bin', 'vite-node'), ['scripts/arch.ts', '--', ...args], { cwd: pkg, env: { ...process.env, ...env() }, encoding: 'utf8' })
+      spawnSync(path.join(pkg, 'node_modules', '.bin', 'vite-node'), ['scripts/arch.ts', '--', ...args], {
+        cwd: pkg,
+        env: { ...process.env, ...env() },
+        encoding: 'utf8',
+      })
     const ok = run(['stale', '--project', 'app', '--base', commits.c0, '--head', commits.c2, '--schema', '1', '--json'])
     expect(ok.status).toBe(0)
     expect(JSON.parse(ok.stdout)).toMatchObject({ kind: 'arch.stale', count: 5 })

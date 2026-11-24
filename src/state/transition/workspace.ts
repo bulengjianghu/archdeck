@@ -1,7 +1,7 @@
 /**
  * 工作区规则（LY，ADR-0064；第二十三轮 ADR-0067 改为按情境固定排布）：视图区的排布（两组的标签、各组激活标签、分隔比例）、
  * 视图区与侧栏的开合与宽度是一个值 WorkspaceState，只经纯函数 workspaceTransition 改变；每次转移之后统一 normalize。
- * 标签分三类（LY-8）：视图标签（输入输出、矩阵、图解、描述、核对）按类型各一个、内容随主语变、全部常驻（输入输出、矩阵是「看」类二级图，LY-26）；
+ * 标签分三类（LY-8）：视图标签（输入输出、矩阵、图解、描述、核对、履历——融合 W4 A6，改过这个主语的 GIX 任务）按类型各一个、内容随主语变、全部常驻（输入输出、矩阵是「看」类二级图，LY-26）；
  * 情境标签（时序图）跟随场景、不跟随主语，有场景时常驻；资料标签（源代码、设计说明）不跟随主语。
  * 第二十七轮（ADR-0092）：对话不再是资料标签，是视图区底部常驻的对话条（dialogue：展开与高度，LY-36）；「问题」改为侧栏待办页、「改动」改为侧栏页（LY-31、LY-34）。
  * 排布由情境的固定排布表决定（LY-10e、LY-11）：标签在哪一组、组内次序都由表定，不可拖、不可跨组；资料标签开在表指定的组。
@@ -31,12 +31,12 @@ export const DEFAULT_DIALOGUE_HEIGHT = 0.5
  * LY-8、LY-26（ADR-0083）：视图标签与情境标签（时序图，看当前场景）——工作区里都按类型各一个。
  * 输入输出（io）、矩阵（matrix）是二级图：当前主语换一个维度的投影，不持有状态
  */
-export type ViewKind = 'io' | 'matrix' | 'explainer' | 'description' | 'check' | 'sequence'
-export const VIEW_KINDS: readonly ViewKind[] = ['io', 'matrix', 'explainer', 'description', 'check', 'sequence']
+export type ViewKind = 'io' | 'matrix' | 'explainer' | 'description' | 'check' | 'history' | 'sequence'
+export const VIEW_KINDS: readonly ViewKind[] = ['io', 'matrix', 'explainer', 'description', 'check', 'history', 'sequence']
 /** LY-8：情境标签——跟随场景，不跟随主语 */
 export const isContextView = (view: ViewKind) => view === 'sequence'
 /** LY-9、LY-26：始终常驻的视图标签（跟随主语，主语标签） */
-export const SUBJECT_VIEWS: readonly ViewKind[] = ['io', 'matrix', 'explainer', 'description', 'check']
+export const SUBJECT_VIEWS: readonly ViewKind[] = ['io', 'matrix', 'explainer', 'description', 'check', 'history']
 
 /** LY-26（ADR-0083）：标签按「看 / 读」排——看 = 二级图；读 = 图解、描述、核对、资料（「做」的对话、改动在第二十七轮移出标签，ADR-0092） */
 export type TabSection = 'see' | 'read'
@@ -158,23 +158,23 @@ const clamp = (v: number, [lo, hi]: readonly [number, number]) => Math.min(hi, M
 
 /**
  * LY-11、LY-26（第二十六轮，ADR-0083 换表；草图那张原出 ADR-0070 决策 4 / LY-17）：固定排布表——加一种情境只加一行。
- * 自由：一组 `输入输出 · 矩阵 │ 图解 · 描述 · 核对`，资料随它开在同一组（下组空、折成一条，LY-10f）；
- * 场景：上组 `时序图 · 输入输出 · 矩阵`、资料开在上组，下组 `图解 · 描述 · 核对`，约 46/54；
- * 草图（第二十七轮 ADR-0092 改）：一组 `图解 · 描述 · 核对 · 输入输出 · 矩阵`，资料随它开在同一组；对话在底部对话条、改动在侧栏改动页。
+ * 自由：一组 `输入输出 · 矩阵 │ 图解 · 描述 · 核对 · 履历`，资料随它开在同一组（下组空、折成一条，LY-10f）；
+ * 场景：上组 `时序图 · 输入输出 · 矩阵`、资料开在上组，下组 `图解 · 描述 · 核对 · 履历`，约 46/54；
+ * 草图（第二十七轮 ADR-0092 改）：一组 `图解 · 描述 · 核对 · 履历 · 输入输出 · 矩阵`，资料随它开在同一组；对话在底部对话条、改动在侧栏改动页。
  * 「│」是看 / 读 / 做的分段，由 sectionOf 推出、不占格。同时最多三块内容区：画布、上组、下组
  */
 export const DEFAULT_ARRANGEMENTS: Readonly<Record<LayoutContext, Arrangement>> = {
-  free: { groups: [['io', 'matrix', 'explainer', 'description', 'check'], []], active: ['explainer', null], split: 0.58, docs: 0 },
+  free: { groups: [['io', 'matrix', 'explainer', 'description', 'check', 'history'], []], active: ['explainer', null], split: 0.58, docs: 0 },
   scenario: {
     groups: [
       ['sequence', 'io', 'matrix'],
-      ['explainer', 'description', 'check'],
+      ['explainer', 'description', 'check', 'history'],
     ],
     active: ['sequence', 'explainer'],
     split: 0.46,
     docs: 0,
   },
-  sketch: { groups: [['explainer', 'description', 'check', 'io', 'matrix'], []], active: ['explainer', null], split: 0.58, docs: 0 },
+  sketch: { groups: [['explainer', 'description', 'check', 'history', 'io', 'matrix'], []], active: ['explainer', null], split: 0.58, docs: 0 },
 }
 
 export const defaultArrangement = (context: LayoutContext): Arrangement => DEFAULT_ARRANGEMENTS[context]
@@ -206,7 +206,7 @@ const slotId = (slot: Slot) => viewKey(slot)
 /** LY-31：第二十七轮之前的种类（对话、问题、改动）——不再是资料标签；规整时丢掉（迁移，03 第六节） */
 const RETIRED_DOC_KINDS: ReadonlySet<string> = new Set(['dialogue', 'issues', 'changes'])
 
-/** LY-9：常驻标签——图解、描述、核对、输入输出、矩阵始终；时序图在场景情境 */
+/** LY-9：常驻标签——图解、描述、核对、履历、输入输出、矩阵始终；时序图在场景情境 */
 export function isResident(s: Pick<WorkspaceState, 'context'>, id: string): boolean {
   return SUBJECT_VIEWS.some(v => id === viewKey(v)) || (id === viewKey('sequence') && s.context === 'scenario')
 }

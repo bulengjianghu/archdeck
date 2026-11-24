@@ -35,6 +35,7 @@ export const VIEW_LABELS: Record<ViewKind, string> = {
   explainer: '图解',
   description: '描述',
   check: '核对',
+  history: '履历',
   sequence: '时序图',
 }
 

@@ -88,7 +88,9 @@ export function runStale(opts: StaleOptions): StaleDoc {
 
 /** 给人看的几行 */
 export function staleText(doc: StaleDoc): string {
-  const lines = [`合入后过期检查（${doc.project}，${doc.base.commit.slice(0, 8)}..${doc.head.commit.slice(0, 8)}，改到 ${doc.changed} 个文件）：${doc.summary}。`]
+  const lines = [
+    `合入后过期检查（${doc.project}，${doc.base.commit.slice(0, 8)}..${doc.head.commit.slice(0, 8)}，改到 ${doc.changed} 个文件）：${doc.summary}。`,
+  ]
   if (doc.description.covered) lines.push(`  描述的 source.commit ${doc.description.sourceCommit?.slice(0, 8)} 已包含合入后的头，描述不算过期。`)
   for (const m of doc.modules)
     lines.push(

@@ -1,5 +1,5 @@
 /**
- * 融合 W4 · GIX 客户端与开发服务器转发（契约 §0.4、X6 §6.7、X7 §7.4–§7.5、X11）：GX-1–GX-5。
+ * 融合 W4 · GIX 客户端与开发服务器转发（契约 §0.4、X6 §6.7、X7 §7.4–§7.5、X11）：GX-1–GX-5；履历标签的取数（A6）：GX-6。
  * fetch 换成记录请求的假实现，不起 GIX。
  */
 import { describe, expect, it } from 'vitest'
@@ -14,6 +14,7 @@ import {
   type LeadRequest,
 } from '../../src/integration/gix/client'
 import { HISTORY_MAX_PATHS, historyPaths } from '../../src/integration/gix/paths'
+import { deviationText, loadHistory } from '../../src/integration/gix/history'
 import { forwardGix } from '../../vite/gixPlugin'
 
 interface Call {
@@ -101,9 +102,16 @@ describe('GX-2 GIX_URL 与项目对应', () => {
 describe('GX-3 取不到的原因', () => {
   it('404 为 not-found，unconnected 原样认，其余非 2xx 为 http，抛出为 network', async () => {
     const make = (r: { status: number; body: unknown } | Error) => createGixClient({ base: '/api/gix', fetch: fakeFetch(() => r).f })
-    const code = async (p: Promise<unknown>) => p.then(() => null, (e: GixError) => [e.code, e.message])
+    const code = async (p: Promise<unknown>) =>
+      p.then(
+        () => null,
+        (e: GixError) => [e.code, e.message],
+      )
     expect(await code(make({ status: 404, body: { error: { message: '没有' } } }).sketch('x'))).toEqual(['not-found', '没有'])
-    expect(await code(make({ status: 503, body: { error: { code: 'unconnected', message: 'GIX 没接上' } } }).pending('p'))).toEqual(['unconnected', 'GIX 没接上'])
+    expect(await code(make({ status: 503, body: { error: { code: 'unconnected', message: 'GIX 没接上' } } }).pending('p'))).toEqual([
+      'unconnected',
+      'GIX 没接上',
+    ])
     expect(await code(make({ status: 400, body: { error: 'bad_input' } }).lead(LEAD))).toEqual(['http', 'bad_input'])
     expect(await code(make(new Error('ECONNREFUSED')).pending('p'))).toEqual(['network', 'GIX 不可达：ECONNREFUSED'])
   })
@@ -128,7 +136,10 @@ describe('GX-4 开发服务器转发（浏览器不直接跨域调 GIX）', () =
     expect(calls.map(c => `${c.method} ${c.url}`)).toEqual(['POST http://g:7390/api/arch/decision', 'GET http://g:7390/api/arch/sketch?ref=a%23b'])
     expect(calls[0].body).toEqual(DECISION)
     const down = fakeFetch(() => new Error('ECONNREFUSED'))
-    expect(await forwardGix({ GIX_URL: 'http://g:7390' }, 'GET', '/pending?archProject=x', undefined, down.f)).toMatchObject({ status: 502, body: { error: { code: 'gix' } } })
+    expect(await forwardGix({ GIX_URL: 'http://g:7390' }, 'GET', '/pending?archProject=x', undefined, down.f)).toMatchObject({
+      status: 502,
+      body: { error: { code: 'gix' } },
+    })
   })
 })
 
@@ -148,5 +159,47 @@ describe('GX-5 履历的路径：多了收成目录 glob，仍多只发前面的
     expect(r.collapsed).toBe(true)
     expect(r.paths.length).toBeLessThanOrEqual(HISTORY_MAX_PATHS)
     expect(encodeURIComponent(r.paths.join(',')).length).toBeLessThanOrEqual(6000)
+  })
+})
+
+describe('GX-6 履历标签的取数（A6）', () => {
+  const st =
+    (connected: boolean, projects: Record<string, string> = {}) =>
+    async () => ({ schemaVersion: 1, connected, url: connected ? 'http://g' : null, projects })
+  const TASK = { task: 'arch#7', title: '门按证据', state: 'merged', matched: ['src/a.ts'], url: 'http://g/t/7', deviations: { count: 2, structural: 1 } }
+  it('没设 GIX_URL：「GIX 没接上」，不发请求', async () => {
+    const { f, calls } = fakeFetch(() => ({ status: 200, body: {} }))
+    const v = await loadHistory({ archProject: 'p', module: 'm', files: ['a.ts'], all: ['a.ts'] }, createGixClient({ base: '/api/gix', fetch: f }), st(false))
+    expect(v).toMatchObject({ state: 'unconnected' })
+    expect((v as { text: string }).text).toMatch(/^GIX 没接上/)
+    expect(calls).toEqual([])
+  })
+  it('主语不是模块、模块没有文件：各给一句，不发请求', async () => {
+    const { f, calls } = fakeFetch(() => ({ status: 200, body: {} }))
+    const c = createGixClient({ base: '/api/gix', fetch: f })
+    expect((await loadHistory({ archProject: 'p', module: null, files: [], all: [] }, c, st(true))).state).toBe('no-module')
+    expect((await loadHistory({ archProject: 'p', module: 'm', files: [], all: [] }, c, st(true))).state).toBe('no-files')
+    expect(calls).toEqual([])
+  })
+  it('接通：模块的文件换成路径、项目按 GIX_PROJECTS 换成 GIX 项目 key 去查；偏离写成一句', async () => {
+    const { f, calls } = fakeFetch(() => ({ status: 200, body: { schemaVersion: 1, kind: 'arch.history', tasks: [TASK], truncated: false } }))
+    const v = await loadHistory(
+      { archProject: 'h5p-arch-desk', module: 'm', files: ['src/a.ts', 'src/b.ts'], all: ['src/a.ts', 'src/b.ts'] },
+      createGixClient({ base: '/api/gix', fetch: f }),
+      st(true, { 'h5p-arch-desk': 'arch' }),
+    )
+    expect(calls[0].url).toBe('/api/gix/history?project=arch&paths=src%2Fa.ts%2Csrc%2Fb.ts&limit=50')
+    expect(v).toMatchObject({ state: 'ok', project: 'arch', tasks: [TASK], truncated: false })
+    expect(deviationText(TASK)).toBe('偏离 2 处（结构 1）')
+    expect(deviationText({ deviations: { count: 0, structural: 0 } })).toBe('无偏离')
+  })
+  it('GIX 回错：取不到履历与原因', async () => {
+    const { f } = fakeFetch(() => ({ status: 500, body: { error: { message: '库连不上' } } }))
+    expect(
+      await loadHistory({ archProject: 'p', module: 'm', files: ['a.ts'], all: ['a.ts'] }, createGixClient({ base: '/api/gix', fetch: f }), st(true)),
+    ).toEqual({
+      state: 'error',
+      text: '取不到履历：库连不上',
+    })
   })
 })

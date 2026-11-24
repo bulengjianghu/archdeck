@@ -265,7 +265,11 @@ export function archModelPlugin(options: { modelRoot: string; root: string }): P
             gix.sketch(ref).then(
               d => json(res, { ref, yaml: d.yaml }),
               (e: unknown) =>
-                json(res, { error: `GIX 取不到约定草图「${ref}」：${e instanceof Error ? e.message : String(e)}` }, e instanceof GixError && e.code === 'not-found' ? 404 : 502),
+                json(
+                  res,
+                  { error: `GIX 取不到约定草图「${ref}」：${e instanceof Error ? e.message : String(e)}` },
+                  e instanceof GixError && e.code === 'not-found' ? 404 : 502,
+                ),
             )
             return
           }

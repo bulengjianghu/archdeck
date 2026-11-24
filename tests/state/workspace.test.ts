@@ -28,11 +28,11 @@ const actives = (s: WorkspaceState) => s.groups.map(g => g.active)
 const V = viewKey
 const ctx = (context: WorkspaceState['context']): WorkspaceAction => ({ type: 'setContext', context })
 /** LY-26：自由情境的一组（看 │ 读） */
-const FREE = ['io', 'matrix', 'explainer', 'description', 'check']
+const FREE = ['io', 'matrix', 'explainer', 'description', 'check', 'history']
 const SC_TOP = ['sequence', 'io', 'matrix']
-const READ = ['explainer', 'description', 'check']
+const READ = ['explainer', 'description', 'check', 'history']
 /** LY-31（ADR-0092）：草图一组——对话在底部对话条、改动在侧栏页，不再占格 */
-const SK = ['explainer', 'description', 'check', 'io', 'matrix']
+const SK = ['explainer', 'description', 'check', 'history', 'io', 'matrix']
 
 describe('LY-11 排布由情境推出（固定排布表）', () => {
   it('LY-26 自由 = 一组〔输入输出 矩阵 │ 图解 描述 核对〕、下组空（折成一条，LY-10f），图解激活', () => {
@@ -131,7 +131,7 @@ describe('LY-9 常驻', () => {
   it('输入输出、矩阵、图解、描述、核对（主语标签）始终常驻、不可关；时序图在场景情境常驻', () => {
     for (const c of ['free', 'scenario', 'sketch'] as const) {
       const s = run(EMPTY_WORKSPACE, ctx(c))
-      for (const v of ['io', 'matrix', 'explainer', 'description', 'check'] as const) {
+      for (const v of ['io', 'matrix', 'explainer', 'description', 'check', 'history'] as const) {
         expect(isResident(s, V(v))).toBe(true)
         expect(workspaceTransition(s, { type: 'close', id: V(v) })).toBe(s)
       }
@@ -256,12 +256,12 @@ describe('LY-26 看 / 读分段', () => {
   it('输入输出、矩阵、时序图是「看」；图解、描述、核对与资料是「读」（「做」的对话、改动移出标签，ADR-0092）', () => {
     const sk = run(EMPTY_WORKSPACE, ctx('sketch'), { type: 'open', doc: src('a.ts'), pin: true })
     const sec = (st: WorkspaceState) => st.groups.map(g => g.tabs.map(sectionOf))
-    expect(sec(EMPTY_WORKSPACE)).toEqual([['see', 'see', 'read', 'read', 'read'], []])
+    expect(sec(EMPTY_WORKSPACE)).toEqual([['see', 'see', 'read', 'read', 'read', 'read'], []])
     expect(sec(run(EMPTY_WORKSPACE, ctx('scenario')))).toEqual([
       ['see', 'see', 'see'],
-      ['read', 'read', 'read'],
+      ['read', 'read', 'read', 'read'],
     ])
-    expect(sec(sk)).toEqual([['read', 'read', 'read', 'see', 'see', 'read'], []])
+    expect(sec(sk)).toEqual([['read', 'read', 'read', 'read', 'see', 'see', 'read'], []])
   })
   it('同时最多三块内容区：画布、上组、下组——排布表恒为两组', () => {
     for (const c of ['free', 'scenario', 'sketch'] as const) expect(DEFAULT_ARRANGEMENTS[c].groups).toHaveLength(2)
