@@ -214,7 +214,7 @@ modules:
     summary: 把定位图排好并画成可内联的 SVG 片段
     parent: present.canvas
     adrs: [94]
-    responsibility: '定位图导出（SL-6–SL-8，契约 X2，ADR-0094「导出走子进程」）：命令行 arch slice 起 vite-node 子进程跑导出入口 slice-cli，stdin 给定位图的内容（模型层 sliceOf* 算出的 SliceSpec），这里把它换成一个普通层次的视图交给布局入口——指向涉及模块的邻居在上、涉及与约定要加的居中、其余邻居在下，交互线（r:）进布局、依赖线（d:）在排好的节点上另行走线（routeOverlay）——再序列化成一个 <svg> 片段写进输出文件：无脚本、无外部资源、样式限定在 svg.ax-slice 下并自带深色一套，文字只用人话名称，模块与线带 data-anchor（m: / r: / d:），约定要加的画目标态（淡底 + 「计划」角标，不用虚线），偏离黄、违规红、消失的依赖淡色打叉，图例只列用到的。'
+    responsibility: '定位图导出（SL-6–SL-8，契约 X2，ADR-0094「导出走子进程」）：命令行 arch slice 起 vite-node 子进程跑导出入口 slice-cli，stdin 给定位图的内容（模型层 sliceOf* 算出的 SliceSpec），这里把它换成一个普通层次的视图交给布局入口——指向涉及模块的邻居在上、涉及与约定要加的居中、其余邻居在下，交互线（r:）进布局、依赖线（d:）在排好的节点上另行走线（routeOverlay）——再序列化成一个 <svg> 片段写进输出文件：无脚本、无外部资源、样式限定在 svg.ax-slice 下并自带深色一套，文字只用人话名称，模块与线带 data-anchor（m: / r: / d:），约定要加的画目标态（淡底 + 「约定」角标，不用虚线；用词与任务视角统一，D6），偏离黄、违规红、消失的依赖淡色打叉，图例只列用到的。'
     abstraction: 只把排好的结果画出来，画什么、什么颜色的含义由模型层给；接入层只经子进程调它，不 import。
     excludes: [挑哪些模块与线、判偏离与违规 → model.governance.report, 读源码与描述 → access.agent]
     codeRefs: [scripts/export/**]
