@@ -1,0 +1,231 @@
+# 区域：发版、对账与运营（flow.ops）——release、reconcile、trace、stats、capability、system、view。2026-11-24 由 AI 按 gix3 fusion/main @ 9ad323f 生成（fx-model 区域子代理）。
+# flow.ops 在骨架里（人拥有）：这里只补 summary、abstraction，并挂第三级与第四级模块。
+
+modules:
+  - id: flow.ops
+    name: 发版、对账与运营
+    summary: 合入之后推进任务、定时对账，并给人统计、溯源与目录
+    abstraction: 一个关注点一个模块，彼此不调用；只经检查与证据、合入门与任务的公开函数推进事实，多数工具只给人
+
+  # ───────────────────────── 第三级 ─────────────────────────
+  - id: flow.ops.release
+    parent: flow.ops
+    name: 发版与合入后验收
+    kind: subsystem
+    summary: 合入后按验收项推进任务，并圈定发版与版本级检查
+    abstraction: 合入后验收与发版分开：验收推进只读判定、只改任务事实，发版（已冻结）自成一套版本级检查与轮次
+    responsibility: >-
+      合入后验收（acceptance.ts）：MR 已合入的任务记 merged，合入后验收检查项全过再记 done；给任务视图算放行门与验收的判定汇总。
+      发版（G12，工具只给人、智能体侧已冻结）：圈定候选包与任务集合、就绪判定、豁免申请与审批卡落实、版本级检查（回归场景全集 + 发版冒烟，证据绑候选包指纹）、标记可发；
+      版本级检查的领取轮次（rounds.ts，当前不被调用）。在模块加载时向卡模块登记 waiver 审批卡的落实函数 onWaiverDecided（registerCardHandler，接口与实现者由 flow.start.card 声明）。
+    codeRefs: [packages/core/src/modules/release/**]
+
+  - id: flow.ops.reconcile
+    parent: flow.ops
+    name: 在途对账
+    kind: component
+    summary: 定时同步 MR 状态、推进任务、生成与关闭提醒
+    responsibility: >-
+      reconcileProject / reconcileAll：问托管端同步开着的 task_mr（合入 / 关闭）、推进已合入任务、按租约与汇报时间生成「卡住」提醒、按间隔调绕过核对并挂 gate_bypass 提醒，
+      不再成立的提醒自动关闭（退役的 unpushed、maybe_stale 也在这里关）。只生成提醒，不出卡。工具 reconcile_run / reminder_list 只给人与 system；定时由服务端的定时任务调。
+    codeRefs: [packages/core/src/modules/reconcile/**]
+    provides: [if.flow.ops.reconcile.reconcileAll]
+
+  - id: flow.ops.trace
+    parent: flow.ops
+    name: 溯源与归因
+    kind: component
+    summary: 从一行代码追到当时的 MR、任务与检查项，归因后改规则
+    responsibility: >-
+      trace（file:line → blame → 提交 → MR → 当时的任务 → 当时的检查项，只读）与 attribution_propose（归因四类：原本就有、外部变化直接入档；有检查项仍漏、漏写检查项出审批卡 · 规则变更，
+      默认把复现场景挂成回归场景）。在模块加载时向卡模块登记 rule_change 审批卡的落实函数 onAttributionApproval（只处理 payload.attribution，确认后补回归场景、改规则）；
+      接口与实现者由 flow.start.card 声明。工具只给人。
+    codeRefs: [packages/core/src/modules/trace/**]
+
+  - id: flow.ops.stats
+    parent: flow.ops
+    name: 统计
+    kind: component
+    summary: 按时间窗算过门率、复用省下的花费、漏网与打回
+    responsibility: stats：首轮过门率、有证据的合入比例、验证复用省下的真机花费、漏网缺陷、绕过次数、问人与打回、每任务耗时与花费分布；只从事件、轮次、卡、证据、判定、门判、审核意见、执行记录算，不要人填字段。只给人。
+    codeRefs: [packages/core/src/modules/stats/**]
+
+  - id: flow.ops.capability
+    parent: flow.ops
+    name: 能力目录
+    kind: component
+    summary: 按项目登记可用的验证能力，下发各自的使用指南
+    responsibility: >-
+      capabilities（智能体可读：项目的 CI / Remote / 本机冒烟 / 人工能力与指南全文）、capability_upsert / remove / refresh（人与 system）；指南正文由提供方维护（本机 md 或 URL），
+      GIX 只登记与缓存（URL 6 小时再取，取不到保留旧正文记错误）；任务包里只放摘要。不放编码规范与项目约定。
+    codeRefs: [packages/core/src/modules/capability/**]
+    provides: [if.flow.ops.capability.capabilitiesTool, if.flow.ops.capability.listRows, if.flow.ops.capability.capabilitySummaries]
+
+  - id: flow.ops.system
+    parent: flow.ops
+    name: 项目登记与连通
+    kind: component
+    summary: 登记与列出项目，提供端到端连通的 ping
+    responsibility: ping（经 runWrite 记一条 system.ping 事件并回显调用方）、project_register（人与 system，与装机脚本共用 upsertProject）、project_list。
+    codeRefs: [packages/core/src/modules/system/**]
+    provides: [if.flow.ops.system.ping]
+
+  - id: flow.ops.view
+    parent: flow.ops
+    name: 界面只读查看
+    kind: component
+    summary: 给界面看证据明细与本机仓库里的几行代码
+    responsibility: evidence_list（任务检查项的证据明细，不取新证据）与 code_snippet（从本机仓库主干的 git 对象取几行代码，拒绝越界路径，最多 200 行）；只读、只给人，不挂 MCP。
+    codeRefs: [packages/core/src/modules/view/**]
+    provides: [if.flow.ops.view.codeSnippet]
+
+  # ───────────────────────── flow.ops.release ─────────────────────────
+  - id: flow.ops.release.tools
+    parent: flow.ops.release
+    name: 发版工具
+    kind: component
+    summary: 给人建版本、看就绪、申请豁免、取版本级证据、标可发
+    responsibility: release_create / release_update / release_status / release_waiver_request / release_check_fetch / release_mark_ready（不挂 MCP）；模块加载时登记 waiver 卡的落实函数。
+    codeRefs: [packages/core/src/modules/release/index.ts]
+
+  - id: flow.ops.release.service
+    parent: flow.ops.release
+    name: 发版服务
+    kind: component
+    summary: 维护版本、版本级检查与豁免，判是否可发
+    responsibility: >-
+      版本行与候选包、版本级检查与回归场景全集对齐（V1..，外加发版冒烟）、就绪判定与阻塞项、豁免出审批卡与落实（onWaiverDecided）、标记可发、版本级证据（Remote / 本机冒烟，绑候选包指纹）。
+    codeRefs: [packages/core/src/modules/release/service.ts]
+
+  - id: flow.ops.release.acceptance
+    parent: flow.ops.release
+    name: 合入后验收
+    kind: component
+    summary: MR 合入后把任务推到 merged，验收全过推到 done
+    responsibility: >-
+      advanceAfterMerge / advanceMergedTasks（判定对象 = 合入时的头提交与任务所在发版的候选包）；taskSubject、gateCiMatch（按最近一次门判选中的流水线核 CI 证据）、
+      taskGateVerdicts 与 summarize 给任务视图算合入前与合入后两组判定。
+    codeRefs: [packages/core/src/modules/release/acceptance.ts]
+    provides: [if.flow.ops.release.advanceAfterMerge, if.flow.ops.release.advanceMergedTasks, if.flow.ops.release.taskGateVerdicts, if.flow.ops.release.summarize]
+    dataStructures: [ds.GateSummary]
+
+  - id: flow.ops.release.rounds
+    parent: flow.ops.release
+    name: 版本级检查轮次
+    kind: component
+    summary: 认出版本号形式的任务引用，转到版本级检查的轮次
+    responsibility: releaseRefOf（round_report 等用它认出版本号并按冻结处理）；claimRelease / renewRelease / releaseReleaseRound / reportRelease 是发版解冻后的轮次实现，当前没有调用方。
+    codeRefs: [packages/core/src/modules/release/rounds.ts]
+    provides: [if.flow.ops.release.releaseRefOf]
+
+relations:
+  # 发版与验收
+  - { id: rel.ops.tools-service, from: flow.ops.release.tools, to: flow.ops.release.service, type: commands, mode: async, purpose: 人维护版本与版本级检查, description: 各发版工具调 createRelease / updateRelease / releaseStatus / requestWaiver / fetchReleaseCheck / markReady。 }
+  - { id: rel.ops.release-card, from: flow.ops.release.service, to: flow.start.card, type: commands, mode: async, purpose: 豁免交人审批, description: requestWaiver 调 createCard 出审批卡（waiver）；markReady 调 checkDecideCaller 核拍板方式。 }
+  - { id: rel.ops.release-judge, from: flow.ops.release.service, to: flow.proof.verdict, type: queries, mode: async, interface: if.flow.proof.verdict.judgeCheck, purpose: 判版本级检查状态, description: releaseStatus、fetchReleaseCheck 调 judgeCheck（对象 = 候选包指纹），取证后调 persistVerdict。 }
+  - { id: rel.ops.release-evidence, from: flow.ops.release.service, to: flow.proof.evidence, type: commands, mode: async, interface: if.flow.proof.evidence.insertEvidence, purpose: 记版本级证据, description: fetchReleaseCheck 用 judgeRemote / judgeL3 判读、archiveRaw 归档、insertEvidence 落证据，并调 assertCoversCriteria / assertRunsNotClaimed 核登记。 }
+  - { id: rel.ops.release-remote, from: flow.ops.release.service, to: server.adapters, type: queries, mode: async, via: 'port:if.base.ports.RemotePort', purpose: 读版本级的真机运行记录, description: fetchReleaseCheck 调 ports.remote.getSealedReport。 }
+  - { id: rel.ops.release-smoke, from: flow.ops.release.service, to: server.adapters, type: queries, mode: async, via: 'port:if.base.ports.LocalSmokePort', purpose: 读发版冒烟报告, description: fetchReleaseCheck 调 ports.localSmoke.readReport。 }
+  - { id: rel.ops.release-task, from: flow.ops.release.service, to: flow.work.task, type: queries, mode: async, purpose: 解析纳入版本的任务, description: 调 resolveTask 与任务状态名 STATE_LABEL。 }
+  - { id: rel.ops.release-write, from: flow.ops.release.service, to: base.write, type: commands, mode: async, purpose: 在事务里改版本与检查, description: 发版工具经 runWrite 调服务写 release / release_task / 版本级 check 并发 release.* 事件。 }
+  - { id: rel.ops.accept-judge, from: flow.ops.release.acceptance, to: flow.proof.verdict, type: queries, mode: async, interface: if.flow.proof.verdict.judgeCheck, purpose: 判合入前与合入后两组检查项, description: taskGateVerdicts 对每项调 judgeCheck，包指纹缺省用 latestPackageFp。 }
+  - { id: rel.ops.accept-checks, from: flow.ops.release.acceptance, to: flow.proof.evidence, type: queries, mode: async, interface: if.flow.proof.evidence.listChecks, purpose: 取任务的检查项, description: taskGateVerdicts 调 listChecks。 }
+  - { id: rel.ops.accept-legacy, from: flow.ops.release.acceptance, to: flow.work.task, type: queries, purpose: 旧规则门判不用来核 CI, description: gateCiMatch 调 isLegacyGate 判最近一次门判是否旧规则。 }
+  - { id: rel.ops.accept-status, from: flow.ops.release.acceptance, to: base.write, type: commands, mode: async, purpose: 把任务推到 merged 或 done, description: advanceAfterMerge 在 runWrite 里锁任务行后调 setTaskStatus。 }
+  - { id: rel.ops.rounds-round, from: flow.ops.release.rounds, to: flow.work.round, type: queries, purpose: 按会话认出领取者, description: 版本级轮次调 roundActor（当前没有调用方）。 }
+  # 对账
+  - { id: rel.ops.reconcile-bypass, from: flow.ops.reconcile, to: flow.merge.gate, type: commands, mode: async, interface: if.flow.merge.gate.scanBypass, purpose: 按间隔扫绕过合入门的合入, description: reconcileProject 到间隔时调 scanBypass，出的绕过卡挂成 gate_bypass 提醒。 }
+  - { id: rel.ops.reconcile-advance, from: flow.ops.reconcile, to: flow.ops.release.acceptance, type: commands, mode: async, interface: if.flow.ops.release.advanceMergedTasks, purpose: 合入后推进任务, description: 同步完 MR 状态后调 advanceMergedTasks。 }
+  - { id: rel.ops.reconcile-forge, from: flow.ops.reconcile, to: base.forge, type: queries, mode: async, purpose: 问托管端 MR 合了没有, description: syncMrs 对每个开着的 task_mr 经 forgeOf 调 getMr，合入 / 关闭时直接更新 task_mr。 }
+  - { id: rel.ops.reconcile-write, from: flow.ops.reconcile, to: base.write, type: commands, mode: async, purpose: 记 MR 状态与提醒, description: 经 runWrite 写 task_mr、reminder 并发 mr.* / reminder.* / reconcile.run 事件。 }
+  # 溯源
+  - { id: rel.ops.trace-rule, from: flow.ops.trace, to: flow.proof.rule, type: commands, mode: async, interface: if.flow.proof.rule.applyRuleChange, purpose: 归因确认后补回归场景、改规则, description: archiveAttribution 与 onAttributionApproval 调 upsertScenario、applyRuleChange（sourceKind = attribution）；pathHits 定命中的规则。 }
+  - { id: rel.ops.trace-card, from: flow.ops.trace, to: flow.start.card, type: commands, mode: async, purpose: 归因结论交人审批, description: proposeAttributionApproval 调 createCard 出审批卡 · 规则变更。 }
+  - { id: rel.ops.trace-forge, from: flow.ops.trace, to: base.forge, type: queries, mode: async, purpose: 从行追到提交与 MR, description: walkTrace 经 forgeOf 调 blame、listMrsForCommit。 }
+  - { id: rel.ops.trace-git, from: flow.ops.trace, to: server.adapters, type: queries, mode: async, via: 'port:if.base.ports.GitLocalPort', purpose: 登记了本机仓库时本机 blame, description: walkTrace 先调 ports.gitLocal.blameLine。 }
+  - { id: rel.ops.trace-task, from: flow.ops.trace, to: flow.work.task, type: queries, mode: async, purpose: 取任务并锁任务, description: 调 taskById、resolveTask、projectById，写入前 lockTask。 }
+  # 其余
+  - { id: rel.ops.stats-trail, from: flow.ops.stats, to: flow.work.trail, type: queries, purpose: 按执行记录切出每任务的耗时与花费, description: computeStats 调 taskSlices、taskWindow、splitCost。 }
+  - { id: rel.ops.capability-task, from: flow.ops.capability, to: flow.work.task, type: queries, mode: async, purpose: 解析项目与任务, description: capabilities 等工具调 resolveProject / resolveTask / projectById。 }
+  - { id: rel.ops.capability-write, from: flow.ops.capability, to: base.write, type: commands, mode: async, purpose: 登记能力与缓存指南, description: upsertCapability、removeCapability、refreshRows 经 runWrite 写 capability 并发 capability.* 事件。 }
+  - { id: rel.ops.system-project, from: flow.ops.system, to: base.write, type: commands, mode: async, purpose: 登记项目并记事件, description: project_register 经 runWrite 调 upsertProject；ping 记 system.ping。 }
+  - { id: rel.ops.view-git, from: flow.ops.view, to: server.adapters, type: queries, mode: async, via: 'port:if.base.ports.GitLocalPort', purpose: 从本机仓库主干读几行代码, description: codeSnippet 调 ports.gitLocal 读 git 对象（git show 提交:路径），不读工作区。 }
+  - { id: rel.ops.view-task, from: flow.ops.view, to: flow.work.task, type: queries, mode: async, purpose: 解析项目与任务, description: evidence_list、code_snippet 调 resolveProject / resolveTask。 }
+
+interfaces:
+  - id: if.flow.ops.release.advanceAfterMerge
+    name: advanceAfterMerge
+    owner: flow.ops.release.acceptance
+    signature: |
+      advanceAfterMerge(deps: ServiceDeps, taskId: string): Promise<string[]>   // 这次推进到的状态，如 ["merged","done"]
+    semantics: |
+      - 有已合入的 task_mr 且任务是 open → merged；merged 且合入后验收全过（没有合入后项也算）→ done；其余不动
+      - 取证、汇报、本地合入、对账之后都会调
+  - id: if.flow.ops.release.advanceMergedTasks
+    name: advanceMergedTasks
+    owner: flow.ops.release.acceptance
+    signature: |
+      advanceMergedTasks(deps: ServiceDeps, projectId: string): Promise<Array<{ task: string; moved: string[] }>>
+  - id: if.flow.ops.release.taskGateVerdicts
+    name: taskGateVerdicts
+    owner: flow.ops.release.acceptance
+    signature: |
+      taskGateVerdicts(q, deps, taskId, opts?: { packageFp?; matchGate? }): Promise<{ subject; pre_merge: CheckVerdict[]; post_merge: CheckVerdict[]; pre_merge_summary: GateSummary; accept_summary: GateSummary }>
+  - id: if.flow.ops.release.summarize
+    name: summarize
+    owner: flow.ops.release.acceptance
+    signature: |
+      summarize(vs: CheckVerdict[]): GateSummary
+  - id: if.flow.ops.release.releaseRefOf
+    name: releaseRefOf
+    owner: flow.ops.release.rounds
+    signature: |
+      releaseRefOf(task: string): string | null   // 像版本号（5.2.8 / 5.2.8 版本级检查）返回版本号
+  - id: if.flow.ops.reconcile.reconcileAll
+    name: reconcileAll
+    owner: flow.ops.reconcile
+    signature: |
+      reconcileAll(deps: ServiceDeps, o?: Partial<ReconcileOptions>, opts?: { project?: string; forceBypass?: boolean }): Promise<ReconcileReport[]>
+      reconcileProject(deps, p: Project, o?, opts?): Promise<ReconcileReport>
+    semantics: |
+      - 服务端定时任务按间隔调（经包入口导出）；单个项目内各步出错记进 errors，不中断
+  - id: if.flow.ops.capability.capabilitiesTool
+    name: capabilitiesTool
+    owner: flow.ops.capability
+    signature: |
+      tool capabilities(i: { project?; task?; name?; ... }): { capabilities: CapabilityView[] }
+    semantics: |
+      - 工具名 capabilities，只读；给 name 时带指南全文
+  - id: if.flow.ops.capability.listRows
+    name: listRows
+    owner: flow.ops.capability
+    signature: |
+      listRows(q: Queryable, projectId: string, f?: { kind?: string; name?: string }): Promise<CapabilityRow[]>
+  - id: if.flow.ops.capability.capabilitySummaries
+    name: capabilitySummaries
+    owner: flow.ops.capability
+    signature: |
+      capabilitySummaries(q: Queryable, projectId: string, projectKey: string): Promise<Array<{ name; kind; summary; how_to_get }>>
+    semantics: |
+      - 只用缓存，不现取；任务包里列
+  - id: if.flow.ops.system.ping
+    name: ping
+    owner: flow.ops.system
+    signature: |
+      tool ping(i: { echo?: string }): { pong: true; echo: string | null; actor: string; at: string }
+    semantics: |
+      - 经 runWrite 记 system.ping 事件；不入离线队列；装机后确认 MCP 连通用
+  - id: if.flow.ops.view.codeSnippet
+    name: codeSnippet
+    owner: flow.ops.view
+    signature: |
+      codeSnippet(deps: ServiceDeps, project: Project, i: { project?: string; path: string; line: number; end?: number; context?: number }): Promise<CodeSnippet>
+    semantics: |
+      - 只读 git 对象，拒绝绝对路径、..、反斜杠、空字节、符号链接与子模块；最多 SNIPPET_MAX_LINES 行；经包入口导出
+
+dataStructures:
+  - id: ds.GateSummary
+    name: GateSummary
+    definition: |
+      interface GateSummary { state: VerdictState | "none";   // 最坏的状态：conflict > fail > env_error > incomplete > missing
+        total: number; passed: number; not_passed: Array<{ code: string; state: VerdictState; reason: string }> }
