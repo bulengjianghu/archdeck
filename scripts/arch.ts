@@ -41,7 +41,7 @@
  *                                 0 能用、1 有格式错误、2 没跑成。只读
  *   turn-check [--base <ref>] [--sketch <文件>] [--text | --json]
  *                                 回合后判定（TC-1–TC-4，契约 X8）：缺省 base = HEAD（工作树里还没提交的改动），提示新增违规、环度上升、没描述的依赖、
- *                                 约定外的连线（给了约定草图时）；只提示不拦——0 判完了、2 环境问题。只读
+ *                                 约定外的连线（给了约定草图时）；只提示不拦——0 判完了、2 环境问题。只读；--text 在没有提示时 stdout 为空（TC-5）
  *   stale --base <ref> --head <ref> [--schema 1] [--json]
  *                                 合入后过期检查（MS-1–MS-4，契约 X10，C6）：base..head 改到的源码让哪些模块的描述（改到的路径在 source.commit 之后也改过）
  *                                 或图解（已过期，或本身 / 直接子模块的描述过期）过期；GIX 合入后由执行机跑，count > 0 时记线索走立项。只读；0 判完、2 没判成
@@ -474,7 +474,9 @@ function turnCheck(): number {
       schema: schemaOpt(),
       ...(sketch ? { sketch: callerPath(sketch), sketchShown: sketch } : {}),
     })
-    console.log(asJson ? JSON.stringify(doc, null, 2) : doc.lines.join('\n'))
+    // TC-5（联调 54 G-2）：--text 在干净时 stdout 为空（钩子把空输出当「不说话」）；--json 照旧给整份文档
+    if (asJson) console.log(JSON.stringify(doc, null, 2))
+    else if (!doc.clean) console.log(doc.lines.join('\n'))
     return 0
   })
 }

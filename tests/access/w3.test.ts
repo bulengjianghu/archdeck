@@ -246,6 +246,7 @@ describe('TC-1–TC-4 回合后判定 arch turn-check（契约 X8）', () => {
       const t = runTurnCheck({ root: pkg, env: env(), project: 'app', sketch: sketchFile(), sketchShown: 'sketch.yaml', now })
       expect(t).toMatchObject({ kind: 'arch.turn-check', base: { ref: 'HEAD', commit: commits.c0 }, head: { ref: 'worktree' } })
       expect(t.counts).toEqual({ violations: 1, undescribed: 2, cyclesAdded: 1, unplanned: 1 })
+      expect(t.clean).toBe(false)
       expect(t.lines[0]).toBe(
         '架构台回合检查（app，本回合还没提交的改动）：新增了 1 处违反架构规矩、环度上升、2 条没描述的依赖、1 条约定外的连线。只是提示、不拦；放行门的架构检查会相对目标分支再判一次。',
       )
@@ -264,6 +265,7 @@ describe('TC-1–TC-4 回合后判定 arch turn-check（契约 X8）', () => {
     const t = runTurnCheck({ root: pkg, env: env(), project: 'app', now })
     expect(t.lines).toEqual(['架构台回合检查（app，本回合还没提交的改动）：没有新增违反架构规矩、没描述的依赖。'])
     expect(t.unplanned).toBeNull()
+    expect(t.clean).toBe(true)
   })
 
   it('命令行：任何时候都不拦——有提示也是 0；环境问题 2（钩子忽略）；--text 是缺省', () => {
@@ -275,6 +277,10 @@ describe('TC-1–TC-4 回合后判定 arch turn-check（契约 X8）', () => {
       })
     const ok = run(['turn-check', '--project', 'app', '--base', commits.c0, '--text'], { ...env(), ARCH_SOURCE_ROOT_APP: repo })
     expect(ok.status).toBe(0)
+    // TC-5（联调 54 G-2）：干净时 --text 的 stdout 为空，钩子不说话；--json 照旧给文档
+    expect(ok.stdout).toBe('')
+    const okJson = run(['turn-check', '--project', 'app', '--base', commits.c0, '--json'], { ...env(), ARCH_SOURCE_ROOT_APP: repo })
+    expect(JSON.parse(okJson.stdout)).toMatchObject({ kind: 'arch.turn-check', clean: true })
     git('checkout', '-q', commits.c1)
     try {
       const red = run(['turn-check', '--project', 'app', '--base', commits.c0], env())

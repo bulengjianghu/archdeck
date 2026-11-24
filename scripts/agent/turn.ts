@@ -8,7 +8,7 @@
  */
 import { computeDiff, type DiffOptions } from './diff'
 import { docHead, type GateOptions } from './gate'
-import type { GateCycle, GateUndescribed, GateViolation } from '../../src/model'
+import { plannedCover, type GateCycle, type GateUndescribed, type GateViolation } from '../../src/model'
 
 export interface TurnOptions extends Omit<GateOptions, 'base' | 'head'> {
   /** 缺省 HEAD：看工作树里还没提交的改动 */
@@ -37,6 +37,8 @@ export interface TurnDoc extends ReturnType<typeof docHead<'arch.turn-check'>> {
   counts: { violations: number; undescribed: number; cyclesAdded: number; unplanned: number }
   /** 给智能体看的几行（TC-3）；第一行是结论 */
   lines: string[]
+  /** TC-5（联调 54 G-2）：没有任何提示；`--text` 时 stdout 为空，钩子不说话 */
+  clean: boolean
 }
 
 const EXAMPLE = (e: { from: string; line: number }[]) => (e[0] ? `（例：${e[0].from}:${e[0].line}）` : '')
@@ -44,7 +46,10 @@ const EXAMPLE = (e: { from: string; line: number }[]) => (e[0] ? `（例：${e[0
 export function runTurnCheck(opts: TurnOptions): TurnDoc {
   const base = opts.base || 'HEAD'
   const dopts: DiffOptions = { ...opts, base, ...(opts.sketch ? { sketch: opts.sketch, sketchShown: opts.sketchShown } : {}) }
-  const { doc, gate } = computeDiff(dopts)
+  const { doc, gate: raw, index, ext } = computeDiff(dopts)
+  // GT-12（C-1(a)）同口径：约定草图覆盖的新依赖不当「没描述」提示（放行门 gate --sketch 不会因它变红）
+  const planned = ext ? plannedCover(index, ext.def) : null
+  const gate = planned ? { ...raw, undescribed: raw.undescribed.filter(u => !planned(u.from.id, u.to.id)) } : raw
   const unplanned = doc.sketch
     ? doc.sketch.deviations
         .filter(d => d.code === 'sketch.unplanned' && d.severity !== 'info')
@@ -92,5 +97,6 @@ export function runTurnCheck(opts: TurnOptions): TurnDoc {
     unplanned,
     counts,
     lines,
+    clean: !found.length,
   }
 }
