@@ -7,7 +7,9 @@
  *   文件变化时推送 `arch-model:changed`，载荷 { project } 指明哪个项目变了；
  * - 源码（G1、G2、G17、G11，docs/architecture/source.md §2.1）：GET /source/<项目>.json（文件清单）、
  *   /source/<项目>/file.json?path=（单个文件）、/source/<项目>/exports.json?path=（导出）、/source/<项目>/facts.json（代码事实、基线与拦截记录，K8）、
- *   /source/<项目>/history.json（git 历史，J1）、/source/<项目>/commit.json?hash=（一个提交的说明）。
+ *   /source/<项目>/history.json（git 历史，J1）、/source/<项目>/commit.json?hash=（一个提交的说明）；以上都可带 at=<提交>，读那个提交上的检出（任务视角 TV-1，I1）。
+ * - 任务视角（TV-1、TV-4、TV-9，契约 X5）：GET /source/<项目>/task.json?base=&head=（base 的清单与代码事实、改到的文件），
+ *   GET /task/<项目>/sketch.json?path=（工作区根目录下的草图文件）| ?ref=（GIX 草图引用，X7 未接通，回 501）。
  * 写入（B1–B6，ADR-0019、ADR-0023；Z1、Z6）：POST /write/<项目>/feedback | allow | ignore | reviewed | accept | archive | role，只追加人拥有的文件（评审意见、例外、忽略项、
  *   确认记录——一条或多条 { module, at, hash, summary, source, note? }，同一模块更新那一条——、认可偏差）；archive 为归档 / 晋升（X3）；
  *   草图整份写回 POST /write/<项目>/sketch（持久草图）、/write/<项目>/designs/<设计>/sketch（设计的一张草图），
@@ -23,6 +25,7 @@ import type { Plugin } from 'vite'
 import { isModelFile, listProjects, readDesignRevision, readIntentVersion, readProject, type ModelPayload } from './readModelDir'
 import { readExports, readSourceFile, readSourceTree } from './readSource'
 import { readCodeDeps } from './readDeps'
+import { CheckoutError, readSketchFile, readSourceTreeAt, readTaskSource } from './readTask'
 import { readGateErrors, readHealth, readLintDelta } from './readHealth'
 import {
   WriteError,
@@ -110,11 +113,13 @@ export function archModelPlugin(options: { modelRoot: string; root: string }): P
       })
       // 源码清单短暂缓存：取文件、取导出时都要先确认路径在清单中，不必每次重新列出
       const trees = new Map<string, { at: number; tree: SourcePayload | null }>()
-      const treeOf = (project: string, fresh = false) => {
-        const hit = trees.get(project)
-        if (!fresh && hit && Date.now() - hit.at < 5000) return hit.tree
-        const tree = readSourceTree(modelRoot, project, root)
-        trees.set(project, { at: Date.now(), tree })
+      // TV-1：带 at=<提交> 时读那个提交上的检出（I1，按提交缓存；提交定了内容就定了，清单不过期）
+      const treeOf = (project: string, fresh = false, at?: string) => {
+        const key = at ? `${project}@${at}` : project
+        const hit = trees.get(key)
+        if (hit && (at || (!fresh && Date.now() - hit.at < 5000))) return hit.tree
+        const tree = at ? readSourceTreeAt(modelRoot, project, root, at) : readSourceTree(modelRoot, project, root)
+        trees.set(key, { at: Date.now(), tree })
         return tree
       }
       // DA-11：对话的子进程（命令、超时由环境变量配，缺省 claude 命令行）；输出经推送通道流到页面
@@ -247,10 +252,37 @@ export function archModelPlugin(options: { modelRoot: string; root: string }): P
             res,
             listProjects(modelRoot, root, p => readHealth(modelRoot, p.project, p.files, root)),
           )
-        const src = /^\/source\/([^/]+?)(?:\/(file|exports|facts|history|commit))?\.json$/.exec(url)
+        // TV-9：任务视角的约定草图——深链带的文件路径（工作区根目录下）或 GIX 草图引用（X7，GIX 侧未接通，先回 501）
+        const ts = /^\/task\/([^/]+)\/sketch\.json$/.exec(url)
+        if (ts) {
+          const q = new URLSearchParams(search)
+          const ref = q.get('ref')
+          if (ref) return json(res, { error: `GIX 草图接口（契约 X7 arch.sketch-query）还没接通，取不到「${ref}」` }, 501)
+          try {
+            return json(res, readSketchFile(root, q.get('path') ?? ''))
+          } catch (e) {
+            return json(res, { error: e instanceof Error ? e.message : String(e) }, 404)
+          }
+        }
+        const src = /^\/source\/([^/]+?)(?:\/(file|exports|facts|history|commit|task))?\.json$/.exec(url)
         if (src) {
           const project = decodeURIComponent(src[1])
-          const tree = treeOf(project, !src[2])
+          const params = new URLSearchParams(search)
+          // TV-1、TV-4：base..head 的改动与 base 上的事实
+          if (src[2] === 'task') {
+            try {
+              const out = readTaskSource(modelRoot, project, root, { base: params.get('base') ?? '', head: params.get('head') ?? '' }, readCodeDeps)
+              return out ? json(res, out) : json(res, { error: `项目不存在：${project}` }, 404)
+            } catch (e) {
+              return json(res, { error: e instanceof Error ? e.message : String(e) }, e instanceof CheckoutError ? 422 : 500)
+            }
+          }
+          let tree: SourcePayload | null
+          try {
+            tree = treeOf(project, !src[2], params.get('at') ?? undefined)
+          } catch (e) {
+            return json(res, { error: e instanceof Error ? e.message : String(e) }, e instanceof CheckoutError ? 422 : 500)
+          }
           if (!tree) return json(res, { error: `项目不存在：${project}` }, 404)
           if (!src[2]) return json(res, tree)
           const file = new URLSearchParams(search).get('path') ?? ''
