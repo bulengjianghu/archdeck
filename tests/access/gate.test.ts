@@ -281,11 +281,12 @@ describe('GT-7 没跑成 → 2（GateError）与预检', () => {
     expect(code(() => gatePreflight({ root: pkg, env: { ...env(), ARCH_SOURCE_ROOT_APP: py }, project: 'app', base: 'HEAD' }))).toBe('language')
   })
 
-  it('预检通过：给出项目、源码根与 base 的提交号', () => {
+  it('预检通过：给出项目、源码根、base 的提交号与描述的提交（A-2）', () => {
     expect(gatePreflight({ root: pkg, env: env(), project: 'app', base: 'main', schema: 1 })).toEqual({
       project: 'app',
       liveRoot: repo,
       baseCommit: commits.c2,
+      description: headCommit(pkg),
     })
   })
 })

@@ -26,6 +26,12 @@
  *                                 架构检查（GT-1–GT-7，契约 X3）：同一份描述下 base 与 head 各自实算，只对新增开火——新增违规、环度上升、
  *                                 新增未描述依赖、人拥有文件未登记；每条附原则原文。只读（不写 ledger）；0 绿 / 1 红 / 2 没跑成；
  *                                 --preflight 只做环境预检（放进 GIX 检查项的 setup）
+ *   diff --base <ref> [--head <ref>] [--sketch <文件> [--accepted <文件>]] [--schema 1] [--json]
+ *                                 结构差异（GD-1–GD-5，契约 X4）：两个提交的代码事实同一份描述下比——动了哪些模块、新增 / 消失 / 变方向的模块依赖
+ *                                 （跨层、违规、成环、没描述）、环度与未描述依赖的增减、涉及的场景与接口、难撤回的改动；带 --sketch 时附草图核验。只读、不判红绿
+ *   slice (--modules a,b | --sketch <文件> | --diff <base>..<head> [--sketch <文件>]) [--svg [<文件>] | --json] [--title <标题>]
+ *                                 定位图（SL-1–SL-8，契约 X2）：涉及的模块、一跳邻居与变化的线画成内联 SVG（锚点 m: / r: / d:）；
+ *                                 布局在 vite-node 子进程里（scripts/export/slice-cli.ts）。只读、不判红绿
  *   report                        拦截报告（Q4）
  *   explainer [<模块>] [--write]  图解的依据状态（EX-9）：一致 / 基于旧描述 · N 处改动 / 未记录，附改动明细（多项目时按模块推出项目）；
  *                                 --write 把现在的依据写进图解的 arch-basis（生成图解或按改动核对完之后执行）
@@ -33,6 +39,8 @@
  *   own                           登记人拥有文件的指纹 governance/owned.json（X6，人改完草图 / 规则 / 忽略清单后执行）
  *   sketch-check [--design <设计>] [--revision <轮次>]   草图核验（X4、X17）：缺省为活动草图对当前版本；给了设计时逐张报告，
  *                                 并附两个对比（相对基线、相对当前版本 / 该轮），按血缘表述
+ *   sketch-check --sketch <文件> [--accepted <文件>] [--against head|<ref>] [--schema 1] [--json]
+ *                                 外部草图核验（SK-1–SK-4，契约 X4 §4.2，I5）：对 head（缺省工作树）的加载结果核，偏差带稳定键；不判红绿（0 核完 / 2 没核成）
  *   tasks <设计>                  任务单（TK-2–TK-4、DL-36、DL-37、DL-85–DL-89）：按落点三组（改代码 / 改说明 / 人来做），每项「怎样算做到」、代码证据与状态
  *                                 （✓ / 待做 / 不核验，由核验与代码事实推出），对不上号的偏差单列并给原因，末尾「实施约定」；缺省 Markdown（复制给写代码的 agent），
  *                                 --json 导出给外部系统；与 MCP 工具 tasks、页面「任务单」同一份结果
@@ -72,7 +80,8 @@ import {
 import type { DesignComparison } from './agent/service'
 import { ServiceError, createService, tasksOutput } from './agent/service'
 import { printClassify, runClassify } from './agent/classify'
-import { GateError, gateErrorDoc, gatePreflight, gateTap, gateText, runGate } from './agent/gate'
+import { GateError, descriptionText, gateErrorDoc, gatePreflight, gateTap, gateText, runGate } from './agent/gate'
+import { runDiff, runSketchCheck, runSlice, type DiffDoc, type SliceInput } from './agent/diff'
 import { measureClarityProcess } from '../vite/governanceStore'
 import { resolveModelRoot } from '../vite/readModelDir'
 
@@ -99,9 +108,18 @@ for (let i = 0; i < argv.length; i++) {
       '--head',
       '--tap',
       '--schema',
+      '--sketch',
+      '--accepted',
+      '--against',
+      '--modules',
+      '--diff',
+      '--title',
+      '--hops',
     ].includes(a)
   )
     flags.set(a.slice(2), argv[++i] ?? '')
+  // slice 的 --svg 可带文件、也可不带（不带时写 stdout）
+  else if (a === '--svg' && argv[i + 1] !== undefined && !argv[i + 1].startsWith('--')) flags.set('svg', argv[++i])
   else flags.set(a.slice(2), true)
 }
 const [cmd, ...rest] = args
@@ -256,7 +274,7 @@ function gate(): number {
   try {
     if (flags.has('preflight')) {
       const r = gatePreflight(opts)
-      console.error(`架构检查预检通过：项目 ${r.project}，源码 ${r.liveRoot}，base ${opts.base} = ${r.baseCommit.slice(0, 8)}`)
+      console.error(`架构检查预检通过：项目 ${r.project}，源码 ${r.liveRoot}，base ${opts.base} = ${r.baseCommit.slice(0, 8)}，${descriptionText(root)}`)
       return 0
     }
     console.error(`架构检查：在 base（${opts.base}）与 head（${opts.head ?? '工作树'}）上各取一次代码事实…`)
@@ -267,16 +285,151 @@ function gate(): number {
     return doc.verdict === 'red' ? 1 : 0
   } catch (e) {
     if (!(e instanceof GateError)) throw e
-    console.error(`架构检查没跑成（${e.code}）：${e.message}`)
+    console.error(`架构检查没跑成（${e.code}）：${e.message}（${descriptionText(root)}）`)
     if (asJson) console.log(JSON.stringify(gateErrorDoc(e)))
     return 2
   }
+}
+
+const schemaOpt = () => {
+  const f = str('schema')
+  const n = f === undefined ? undefined : Number(f)
+  return n === undefined || Number.isInteger(n) ? n : NaN
+}
+
+/** X2、X4 的命令：没跑成为 2，--json 时仍输出带 error 的 JSON（契约 §0.3） */
+function contract(kind: string, body: () => number): number {
+  try {
+    return body()
+  } catch (e) {
+    if (!(e instanceof GateError)) throw e
+    console.error(`${kind} 没跑成（${e.code}）：${e.message}（${descriptionText(root)}）`)
+    if (asJson) console.log(JSON.stringify({ schemaVersion: 1, kind, error: { code: e.code, message: e.message } }))
+    return 2
+  }
+}
+
+/** X4 §4.1：结构差异；不判红绿 */
+function diff(): number {
+  return contract('arch.diff', () => {
+    const sketch = str('sketch')
+    console.error(`结构差异：在 base（${str('base') ?? '?'}）与 head（${str('head') ?? '工作树'}）上各取一次代码事实…`)
+    const doc = runDiff({
+      root,
+      project,
+      base: str('base') ?? '',
+      head: str('head'),
+      schema: schemaOpt(),
+      ...(sketch ? { sketch: callerPath(sketch), sketchShown: sketch } : {}),
+      accepted: str('accepted') ? callerPath(str('accepted')!) : undefined,
+    })
+    console.log(asJson ? JSON.stringify(doc, null, 2) : diffText(doc))
+    return 0
+  })
+}
+
+function diffText(d: DiffDoc): string {
+  const out = [
+    `结构差异（${d.project}）：${d.summary}`,
+    `  base ${d.base.ref} ${d.base.commit.slice(0, 8)} · head ${d.head.ref} ${d.head.commit?.slice(0, 8) ?? '—'}`,
+  ]
+  for (const t of d.modules.touched) out.push(`  动了 ${t.module.name}（${t.module.id}）：${t.files.length} 个文件 +${t.added} −${t.removed}`)
+  if (d.modules.unowned.length) out.push(`  没有归属的文件：${d.modules.unowned.join('、')}`)
+  const deps = (title: string, list: DiffDoc['deps']['added']) => {
+    for (const x of list)
+      out.push(
+        `  ${title} ${x.from.name} → ${x.to.name}（${x.files} 处）${[x.crossesLayer && '跨层', x.violation && '违规', x.cycle && '成环', x.undescribed && '没描述'].filter(Boolean).join('、')}`,
+      )
+  }
+  deps('新增', d.deps.added)
+  deps('消失', d.deps.removed)
+  deps('变方向', d.deps.reversed)
+  out.push(
+    `  环度 模块 ${d.cycles.base.modules} → ${d.cycles.head.modules}，文件 ${d.cycles.base.files} → ${d.cycles.head.files}；没描述的依赖 +${d.undescribed.added} −${d.undescribed.removed}`,
+  )
+  for (const h of d.structuralHard) out.push(`  难撤回：${h.text}`)
+  if (d.sketch) out.push(`  草图「${d.sketch.sketch.id}」：偏差 ${d.sketch.counts.error + d.sketch.counts.warning}（已认可 / 只提示 ${d.sketch.counts.info}）`)
+  return out.join('\n')
+}
+
+/** X4 §4.2：外部草图核验（I5）；不判红绿 */
+function sketchCheckExternal(file: string): number {
+  return contract('arch.sketch-check', () => {
+    const r = runSketchCheck({
+      root,
+      project,
+      base: '',
+      schema: schemaOpt(),
+      sketch: callerPath(file),
+      sketchShown: file,
+      accepted: str('accepted') ? callerPath(str('accepted')!) : undefined,
+      against: str('against'),
+    })
+    if (asJson) console.log(JSON.stringify(r, null, 2))
+    else {
+      console.log(
+        `草图「${r.sketch.id}」（挂在「${r.sketch.mount ?? '?'}」）对 ${r.against.ref} ${r.against.commit?.slice(0, 8) ?? ''}：${r.consistent ? '一致' : `偏差 ${r.counts.error + r.counts.warning}`}（已认可 / 只提示 ${r.counts.info}）`,
+      )
+      for (const x of r.parseIssues) console.log(`  草图本身：${x.message}（${x.at}）`)
+      for (const d of r.deviations) console.log(`  ${SEV[d.severity]}  ${d.key}  ${d.title}`)
+    }
+    return 0
+  })
+}
+
+/** X2：定位图；0 出图、2 没出成 */
+function slice(): number {
+  return contract('arch.slice', () => {
+    const modules = str('modules')
+    const sketch = str('sketch')
+    const range = str('diff')
+    const given = [modules, range].filter(Boolean).length + (sketch && !range ? 1 : 0)
+    if (given !== 1)
+      throw new GateError(
+        'usage',
+        '用法：arch slice --project <项目> (--modules a,b | --sketch <文件> | --diff <base>..<head> [--sketch <文件>]) [--svg [<文件>] | --json] [--title <标题>]',
+      )
+    let input: SliceInput
+    if (modules)
+      input = {
+        mode: 'modules',
+        modules: modules
+          .split(',')
+          .map(x => x.trim())
+          .filter(Boolean),
+      }
+    else if (range) {
+      const [b, h] = range.split('..')
+      if (!b) throw new GateError('usage', '--diff 写成 <base>..<head>（head 可省，省了是工作树）')
+      input = { mode: 'diff', base: b, ...(h ? { head: h } : {}), ...(sketch ? { sketch: callerPath(sketch), sketchShown: sketch } : {}) }
+    } else input = { mode: 'sketch', sketch: callerPath(sketch!), sketchShown: sketch }
+    const hops = str('hops')
+    const doc = runSlice({
+      root,
+      project,
+      schema: schemaOpt(),
+      input,
+      title: str('title'),
+      accepted: str('accepted') ? callerPath(str('accepted')!) : undefined,
+      ...(hops ? { hops: Number(hops) } : {}),
+    })
+    const svgFile = str('svg')
+    if (svgFile) fs.writeFileSync(callerPath(svgFile), `${doc.svg}\n`)
+    if (asJson) console.log(JSON.stringify(doc, null, 2))
+    else if (!svgFile) console.log(doc.svg)
+    else console.error(`定位图已写入 ${svgFile}：${doc.anchors.length} 个锚点`)
+    return 0
+  })
 }
 
 async function run(): Promise<number> {
   switch (cmd) {
     case 'gate':
       return gate()
+    case 'diff':
+      return diff()
+    case 'slice':
+      return slice()
     case 'projects':
       return out(svc.projects())
     case 'overview':
@@ -355,6 +508,8 @@ async function run(): Promise<number> {
     case 'report':
       return out(svc.report(project))
     case 'sketch-check': {
+      // I5：外部草图（GIX 的约定），不判红绿；不带 --sketch 的旧行为不变
+      if (str('sketch')) return sketchCheckExternal(str('sketch')!)
       const r = svc.sketchCheck(project, str('design') ?? rest[0], str('revision'))
       if (asJson) console.log(JSON.stringify(r, null, 2))
       else printChecks(r)
@@ -462,7 +617,7 @@ async function run(): Promise<number> {
     }
     default:
       console.error(
-        '用法：npm run arch -- <projects|overview|gate|locate|check|violations|cycles|rescan|issues|hotspots|coupling|impact|metrics|tiers|strata|place|surface|report|baseline|own|explainer|sketch-check|sketch|tasks|classify> [参数] [--project <项目>] [--json]',
+        '用法：npm run arch -- <projects|overview|gate|diff|slice|locate|check|violations|cycles|rescan|issues|hotspots|coupling|impact|metrics|tiers|strata|place|surface|report|baseline|own|explainer|sketch-check|sketch|tasks|classify> [参数] [--project <项目>] [--json]',
       )
       return 2
   }

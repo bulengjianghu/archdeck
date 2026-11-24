@@ -59,6 +59,8 @@ export interface CachedCheckout {
   name: string
   /** 缓存所在的子目录（系统临时目录下），缺省 h5p-arch-desk-checkout */
   cache?: string
+  /** 缓存目录的绝对路径（ARCH_CHECKOUT_CACHE，契约 W1 收尾 A-1）；给了就不用 cache */
+  cacheDir?: string
   /** 出错时报给人的称呼，缺省为 name */
   label?: string
 }
@@ -67,11 +69,15 @@ export interface CachedCheckout {
  * 某个提交上的源码根：缓存在系统临时目录 <cache>/<name>-<提交前 12 位>-git，已有就直接用（提交号定了内容就定了）；
  * 返回检出里与活源码根同一相对位置的目录
  */
-export function cachedCheckout({ liveRoot, commit, name, cache = 'h5p-arch-desk-checkout', label = name }: CachedCheckout): string {
+export function cachedCheckout({ liveRoot, commit, name, cache = 'h5p-arch-desk-checkout', cacheDir, label = name }: CachedCheckout): string {
   const { top, prefix } = repoOf(liveRoot)
-  const dir = path.join(fs.realpathSync(os.tmpdir()), cache, `${name}-${commit.slice(0, 12)}-git`)
+  const dir = path.join(cacheDir ?? path.join(fs.realpathSync(os.tmpdir()), cache), `${name}-${commit.slice(0, 12)}-git`)
   const at = (d: string) => (prefix ? path.join(d, prefix) : d)
-  if (fs.existsSync(dir)) return at(dir)
+  if (fs.existsSync(dir)) {
+    // 最近使用时间（LRU 清理按它，pruneCheckouts）
+    touch(dir)
+    return at(dir)
+  }
   fs.mkdirSync(path.dirname(dir), { recursive: true })
   const tmp = fs.mkdtempSync(`${dir}.part-`)
   checkoutAt(top, prefix, commit, tmp, label)
@@ -100,6 +106,73 @@ export function isWorkTree(root: string): boolean {
   } catch {
     return false
   }
+}
+
+const touch = (dir: string) => {
+  try {
+    const now = new Date()
+    fs.utimesSync(dir, now, now)
+  } catch {
+    /* 并行的清理刚删掉它：下一次重建 */
+  }
+}
+
+// ── 检出缓存的位置与清理（融合 W2 · W1 收尾 A-1）──
+
+/** 执行机可用这个环境变量把 arch gate / diff / slice 的检出缓存放到自己管的目录 */
+export const CHECKOUT_CACHE_ENV = 'ARCH_CHECKOUT_CACHE'
+
+/** arch gate / diff / slice 的检出缓存目录：ARCH_CHECKOUT_CACHE（相对路径按进程工作目录）或系统临时目录下的 h5p-arch-desk-checkout */
+export function checkoutCacheDir(env: NodeJS.ProcessEnv = process.env): string {
+  const own = env[CHECKOUT_CACHE_ENV]
+  return own ? path.resolve(own) : path.join(fs.realpathSync(os.tmpdir()), 'h5p-arch-desk-checkout')
+}
+
+export interface PruneOptions {
+  /** 超过这么久没用过的检出删掉，缺省 7 天 */
+  maxAgeMs?: number
+  /** 最多留这么多份（按最近使用排序，多的删掉），缺省 24 */
+  maxEntries?: number
+  /** 这么久之内用过的一律不删（并行的另一个进程可能正在读），缺省 1 小时 */
+  graceMs?: number
+  now?: number
+}
+
+export const PRUNE_DEFAULTS = { maxAgeMs: 7 * 24 * 3600_000, maxEntries: 24, graceMs: 3600_000 } as const
+
+/**
+ * 清理检出缓存（A-1）：`*-git` 目录按最近使用时间（目录的修改时间，复用时更新）——超过 maxAgeMs 的删，超过 maxEntries 份时删最旧的；
+ * graceMs 之内用过的不删。落盘中途留下的 `.part-*` 超过 graceMs 也删。只删缓存目录里的直接子目录；返回删掉的名字。
+ */
+export function pruneCheckouts(cacheDir: string, opts: PruneOptions = {}): string[] {
+  const { maxAgeMs, maxEntries, graceMs } = { ...PRUNE_DEFAULTS, ...opts }
+  const now = opts.now ?? Date.now()
+  let names: string[]
+  try {
+    names = fs.readdirSync(cacheDir)
+  } catch {
+    return []
+  }
+  const entries = names.flatMap(name => {
+    try {
+      const st = fs.statSync(path.join(cacheDir, name))
+      return st.isDirectory() ? [{ name, used: st.mtimeMs }] : []
+    } catch {
+      return []
+    }
+  })
+  const removed: string[] = []
+  const rm = (name: string) => {
+    fs.rmSync(path.join(cacheDir, name), { recursive: true, force: true })
+    removed.push(name)
+  }
+  for (const e of entries) if (/\.part-/.test(e.name) && now - e.used > graceMs) rm(e.name)
+  const live = entries.filter(e => /-git$/.test(e.name)).sort((a, b) => b.used - a.used || (a.name < b.name ? -1 : 1))
+  live.forEach((e, i) => {
+    if (now - e.used <= graceMs) return
+    if (now - e.used > maxAgeMs || i >= maxEntries) rm(e.name)
+  })
+  return removed.sort()
 }
 
 const firstLine = (e: unknown) => (e instanceof Error ? e.message : String(e)).split('\n')[0]

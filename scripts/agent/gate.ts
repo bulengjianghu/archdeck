@@ -11,8 +11,8 @@ import path from 'node:path'
 import { compareGate, loadModel, type GateResult } from '../../src/model'
 import { listProjectIds, readProject, resolveModelRoot } from '../../vite/readModelDir'
 import { readSourceTree, sourceRootEnvKey } from '../../vite/readSource'
-import { CheckoutError, cachedCheckout, headCommit, isWorkTree, resolveCommit } from '../checkout'
-import { ServiceError, createService } from './service'
+import { CheckoutError, cachedCheckout, checkoutCacheDir, headCommit, isWorkTree, pruneCheckouts, resolveCommit } from '../checkout'
+import { ServiceError, createService, type Loaded } from './service'
 
 /** 本实现支持的契约版本（契约 §0.1） */
 export const GATE_SCHEMAS: readonly number[] = [1]
@@ -21,7 +21,7 @@ export const GATE_TOOL = 'arch 0094/1'
 /** 没跑成（退出码 2）；code 进 JSON 的 error.code */
 export class GateError extends Error {
   constructor(
-    readonly code: 'usage' | 'schema' | 'project' | 'source' | 'base' | 'head' | 'checkout' | 'model' | 'language' | 'load',
+    readonly code: 'usage' | 'schema' | 'project' | 'source' | 'base' | 'head' | 'checkout' | 'model' | 'language' | 'load' | 'sketch' | 'slice' | 'render',
     message: string,
   ) {
     super(message)
@@ -56,18 +56,23 @@ export interface GateDoc extends GateResult {
 /** 支持的源码语言（架构台只提取 TS / JS 的代码事实，ADR-0094 后果） */
 const SUPPORTED = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs|vue)$/
 
-interface Ready {
+export interface Ready {
   project: string
   liveRoot: string
   baseCommit: string
+  /** 用的哪一份描述：架构台检出的提交（A-2：预检也打出来，环境异常时证据里也查得到） */
+  description: string | null
 }
 
+/** 预检与没跑成时给人看的「描述 arch-desk@<提交>」（A-2） */
+export const descriptionText = (root: string) => `描述 arch-desk@${headCommit(root)?.slice(0, 12) ?? '未知'}`
+
 /** 预检（契约 §3.5）：项目在、源码根是 git 工作树、base 能解析、描述能加载、语言受支持；不过抛 GateError */
-export function gatePreflight(opts: GateOptions): Ready {
+export function gatePreflight(opts: GateOptions, needBase = true): Ready {
   const env = opts.env ?? process.env
   if (opts.schema !== undefined && !GATE_SCHEMAS.includes(opts.schema))
     throw new GateError('schema', `不支持 --schema ${opts.schema}；支持的版本：${GATE_SCHEMAS.join('、')}`)
-  if (!opts.base) throw new GateError('usage', '缺 --base <ref>（目标分支，如 origin/main）')
+  if (needBase && !opts.base) throw new GateError('usage', '缺 --base <ref>（目标分支，如 origin/main）')
   const modelRoot = resolveModelRoot(opts.root, env)
   const ids = listProjectIds(modelRoot)
   const project = opts.project ?? env.ARCH_PROJECT ?? (ids.length === 1 ? ids[0] : undefined)
@@ -82,42 +87,50 @@ export function gatePreflight(opts: GateOptions): Ready {
     throw new GateError('source', `项目 ${project} 读不到源码：${tree?.reason ?? '项目不存在'}（检查 ${sourceRootEnvKey(project)}）`)
   if (!isWorkTree(tree.root)) throw new GateError('source', `${sourceRootEnvKey(project)} 指向的 ${tree.root} 不是 git 工作树`)
   if (!tree.files.some(f => SUPPORTED.test(f))) throw new GateError('language', `项目 ${project} 的源码里没有架构台支持的语言（TS / JS）`)
-  let baseCommit: string
-  try {
-    baseCommit = resolveCommit(tree.root, opts.base)
-  } catch (e) {
-    throw new GateError('base', (e as Error).message)
-  }
-  return { project, liveRoot: tree.root, baseCommit }
+  let baseCommit = ''
+  if (needBase)
+    try {
+      baseCommit = resolveCommit(tree.root, opts.base)
+    } catch (e) {
+      throw new GateError('base', (e as Error).message)
+    }
+  return { project, liveRoot: tree.root, baseCommit, description: headCommit(opts.root) }
 }
 
-/** 架构检查：两次只读加载、比较，给出契约 §3.6 的文档 */
-export function runGate(opts: GateOptions): GateDoc {
+/** 两次只读加载的结果（I1）：base 与 head 各一份，同一份描述；arch gate / diff / slice 共用 */
+export interface Sides {
+  ready: Ready
+  base: Loaded
+  head: Loaded
+  headRef: string
+  headCommit: string | null
+  /** 出处前缀：描述目录在架构台包内时为相对路径，否则为模型根目录名/项目 */
+  modelDir: string
+  /** head 是否就是源码根的工作树（没给 --head） */
+  worktree: boolean
+}
+
+/** 一边的加载结果 */
+export interface Side {
+  loaded: Loaded
+  ref: string
+  commit: string | null
+}
+
+/** I1：按提交检出（缓存在 ARCH_CHECKOUT_CACHE 或系统临时目录）并只读加载一边；ref 缺省为源码根的工作树 */
+function sideLoader(opts: GateOptions, ready: Ready) {
   const env = opts.env ?? process.env
-  const ready = gatePreflight(opts)
-  const { project, liveRoot, baseCommit } = ready
+  const { project, liveRoot } = ready
+  const cacheDir = checkoutCacheDir(env)
   const checkout = (commit: string) => {
     try {
-      return cachedCheckout({ liveRoot, commit, name: project })
+      return cachedCheckout({ liveRoot, commit, name: project, cacheDir })
     } catch (e) {
       throw new GateError('checkout', e instanceof CheckoutError ? e.message : String(e))
     }
   }
-  const baseDir = checkout(baseCommit)
-  let headDir = liveRoot
-  let headRef = 'worktree'
-  if (opts.head) {
-    let commit: string
-    try {
-      commit = resolveCommit(liveRoot, opts.head)
-    } catch (e) {
-      throw new GateError('head', (e as Error).message)
-    }
-    headDir = checkout(commit)
-    headRef = opts.head
-  }
   const key = sourceRootEnvKey(project)
-  // service 按项目 ID 缓存：两边各一个，源码根各指一份
+  // service 按项目 ID 缓存：每边各一个，源码根各指一份
   const loadAt = (dir: string) => {
     try {
       return createService({ root: opts.root, client: 'cli', env: { ...env, [key]: dir } }).load(project, true)
@@ -125,22 +138,76 @@ export function runGate(opts: GateOptions): GateDoc {
       throw new GateError('load', e instanceof ServiceError || e instanceof Error ? e.message : String(e))
     }
   }
-  const base = loadAt(baseDir)
-  const head = loadAt(headDir)
-  const modelRoot = resolveModelRoot(opts.root, env)
-  // 出处前缀：描述目录在架构台包内（缺省 model/）时为相对路径，否则（ARCH_MODEL_ROOT 指到别处）为模型根目录名/项目
+  /** 先把要用的检出都备好（清理在加载前做，用过的刚更新了使用时间，不会被清掉） */
+  const dirOf = (ref: string | undefined, code: 'base' | 'head', commit?: string) => {
+    if (!ref) return { dir: liveRoot, ref: 'worktree' }
+    let c = commit
+    if (!c)
+      try {
+        c = resolveCommit(liveRoot, ref)
+      } catch (e) {
+        throw new GateError(code, (e as Error).message)
+      }
+    return { dir: checkout(c), ref }
+  }
+  const load = (at: { dir: string; ref: string }): Side => ({ loaded: loadAt(at.dir), ref: at.ref, commit: headCommit(at.dir) })
+  return { dirOf, load, prune: () => pruneCheckouts(cacheDir) }
+}
+
+/** 出处前缀：描述目录在架构台包内（缺省 model/）时为相对路径，否则（ARCH_MODEL_ROOT 指到别处）为模型根目录名/项目 */
+function modelDirOf(opts: GateOptions, project: string): string {
+  const modelRoot = resolveModelRoot(opts.root, opts.env ?? process.env)
   const rel = path.relative(opts.root, path.join(modelRoot, project))
-  const modelDir = (rel.startsWith('..') || path.isAbsolute(rel) ? path.join(path.basename(modelRoot), project) : rel).split(path.sep).join('/')
-  const result = compareGate({ index: head.index, base: base.report, head: head.report, headIssues: head.issues, modelDir })
+  return (rel.startsWith('..') || path.isAbsolute(rel) ? path.join(path.basename(modelRoot), project) : rel).split(path.sep).join('/')
+}
+
+/** I1：预检、按提交检出（缓存在 ARCH_CHECKOUT_CACHE 或系统临时目录，顺手按 LRU / 7 天清理，A-1）、两次只读加载 */
+export function loadSides(opts: GateOptions): Sides {
+  const ready = gatePreflight(opts)
+  const l = sideLoader(opts, ready)
+  const b = l.dirOf(opts.base, 'base', ready.baseCommit)
+  const h = l.dirOf(opts.head, 'head')
+  l.prune()
+  const base = l.load(b)
+  const head = l.load(h)
   return {
-    schemaVersion: opts.schema ?? GATE_SCHEMAS[GATE_SCHEMAS.length - 1],
-    kind: 'arch.gate',
-    tool: GATE_TOOL,
-    project,
-    generatedAt: (opts.now?.() ?? new Date()).toISOString(),
-    base: { ref: opts.base, commit: baseCommit },
-    head: { ref: headRef, commit: headCommit(headDir) },
-    description: { source: 'arch-desk', commit: headCommit(opts.root) },
+    ready,
+    base: base.loaded,
+    head: head.loaded,
+    headRef: head.ref,
+    headCommit: head.commit,
+    modelDir: modelDirOf(opts, ready.project),
+    worktree: !opts.head,
+  }
+}
+
+/** I5：只加载一边（sketch-check --sketch 的 --against）；ref 缺省为源码根的工作树 */
+export function loadOne(opts: GateOptions, ref?: string): { ready: Ready; side: Side; modelDir: string } {
+  const ready = gatePreflight(opts, false)
+  const l = sideLoader(opts, ready)
+  const at = l.dirOf(ref, 'head')
+  l.prune()
+  return { ready, side: l.load(at), modelDir: modelDirOf(opts, ready.project) }
+}
+
+/** 契约共用的文档头（§0.2） */
+export const docHead = <K extends string>(kind: K, opts: GateOptions, project: string) => ({
+  schemaVersion: opts.schema ?? GATE_SCHEMAS[GATE_SCHEMAS.length - 1],
+  kind,
+  tool: GATE_TOOL,
+  project,
+  generatedAt: (opts.now?.() ?? new Date()).toISOString(),
+})
+
+/** 架构检查：两次只读加载、比较，给出契约 §3.6 的文档 */
+export function runGate(opts: GateOptions): GateDoc {
+  const s = loadSides(opts)
+  const result = compareGate({ index: s.head.index, base: s.base.report, head: s.head.report, headIssues: s.head.issues, modelDir: s.modelDir })
+  return {
+    ...docHead('arch.gate', opts, s.ready.project),
+    base: { ref: opts.base, commit: s.ready.baseCommit },
+    head: { ref: s.headRef, commit: s.headCommit },
+    description: { source: 'arch-desk', commit: s.ready.description },
     ...result,
   }
 }
