@@ -49,6 +49,21 @@ export function invariantStatus(index: ModelIndex, report: GuardReport | null, i
 }
 
 /**
+ * GT-11（融合 W4 A8）：「守住什么」的一条进没进架构检查（`arch gate`，契约 X3）——只看规则本身，不看这次的代码事实：
+ * 门只对次序规则（order）与层规则（layer）的新增违规开火，所以次序规则、写了能解析的 `rule:` 的不变式算进了；
+ * 项目关掉了层与次序检查（`rules.layers: false`）时都不算；没写 rule 的不变式一律不算。违规时门上引用的原则就是这一条（X3 §3.4）
+ */
+export function inArchGate(index: ModelIndex, row: { kind: 'order' } | { kind: 'invariant'; inv: InvariantDef }): boolean {
+  if (index.model.rules?.layers === false) return false
+  if (row.kind === 'order') return true
+  const ref = row.inv.rule ? parseInvariantRule(row.inv.rule) : null
+  if (!ref) return false
+  if (ref.kind === 'order') return !!orderByKey(index, ref.at)
+  const s = stratumByKey(index, ref.at)
+  return !!s && !!mayDependOnOf(s)
+}
+
+/**
  * 一个模块子树（含自身；根 = 全部模块）里没有检查的不变式条数（核对「N 条不变式没有检查」，裁决 34）。
  * 审核 S10：与描述页同一口径——按 invariantStatus 判为「—」（unchecked）的都算：没写 rule、rule 写法不对，或没有代码事实（report 为 null）
  */

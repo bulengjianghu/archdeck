@@ -1,6 +1,6 @@
 /**
  * PC-16、PC-17（ADR-0093，裁决 35）：「守住什么」——先列次序规则（标「次序」）再列不变式；✓ / ⚠ 只来自机器能查的规则，其余「—」并给「加检查」预填句；
- * 卡头「k 守住 · m 没有检查」（有违反时插入「v 被违反」）。PC-15：怎么分的层行。
+ * 卡头「k 守住 · m 没有检查」（有违反时插入「v 被违反」）。PC-15：怎么分的层行。GT-11（融合 W4 A8）：进了架构检查的标记。
  */
 import { describe, expect, it } from 'vitest'
 import { loadModel, moduleBrief, type GovernanceReport } from '../../src/model'
@@ -56,6 +56,28 @@ describe('PC-17 守住什么', () => {
     expect(invariantState(index, r, { text: 'x', rule: 'layer:top' } as never)).toEqual({ state: 'violated', violations: 1 })
     expect(invariantState(index, r, { text: 'x', rule: 'bogus' } as never).state).toBe('unchecked')
     expect(invariantState(index, r, { text: 'x' }).state).toBe('unchecked')
+  })
+})
+
+describe('GT-11 「进了架构检查」（融合 W4 A8）', () => {
+  it('次序规则进了；写了能解析的 rule 的不变式进了；没写 rule、写错、引用的层不约束都没进——与这次有没有代码事实无关', async () => {
+    const { inArchGate } = await import('../../src/model')
+    const rows = guardRowsOf(index, null, 'core')
+    expect(rows.map(r => [r.kind, r.gated])).toEqual([
+      ['order', true],
+      ['invariant', false],
+      ['invariant', false],
+    ])
+    expect(inArchGate(index, { kind: 'invariant', inv: { text: 'x', rule: 'order:core/a-not-b' } as never })).toBe(true)
+    expect(inArchGate(index, { kind: 'invariant', inv: { text: 'x', rule: 'layer:top' } as never })).toBe(true)
+    expect(inArchGate(index, { kind: 'invariant', inv: { text: 'x', rule: 'order:core/nope' } as never })).toBe(false)
+    expect(inArchGate(index, { kind: 'invariant', inv: { text: 'x', rule: 'bogus' } as never })).toBe(false)
+  })
+  it('项目关掉层与次序检查（rules.layers: false）时都不算', async () => {
+    const { inArchGate } = await import('../../src/model')
+    const off = { ...index, model: { ...index.model, rules: { layers: false } } } as typeof index
+    expect(inArchGate(off, { kind: 'order' })).toBe(false)
+    expect(inArchGate(off, { kind: 'invariant', inv: { text: 'x', rule: 'layer:top' } as never })).toBe(false)
   })
 })
 

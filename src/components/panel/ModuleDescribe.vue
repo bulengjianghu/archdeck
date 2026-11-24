@@ -124,11 +124,12 @@ const askRewrite = () => askDialogue(desk, `请改「${name.value}」的描述�
           <span class="st">{{ MARK[g.state] }}</span>
           <span class="g-text"
             ><span v-if="g.kind === 'order'" class="tag">次序</span>{{ g.text }}<AdrLink v-if="g.adr !== undefined" :n="g.adr" /><span
-              v-if="g.state === 'violated'"
-              class="muted"
-            >
-              · 违规 {{ g.violations }}</span
-            ></span
+              v-if="g.gated"
+              class="gated"
+              data-testid="guard-gated"
+              title="放行门的架构检查（arch gate）判这一条：新增违规会拦下，门上引用的原则就是这一条"
+              >进了架构检查</span
+            ><span v-if="g.state === 'violated'" class="muted"> · 违规 {{ g.violations }}</span></span
           >
           <button v-if="g.ask" class="link go" data-testid="guard-ask" @click="askDialogue(desk, g.ask, isSystem ? undefined : id)">加检查</button>
         </li>
@@ -220,6 +221,17 @@ const askRewrite = () => askDialogue(desk, `请改「${name.value}」的描述�
 
 .layers,
 .orders,
+.gated {
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  color: var(--text-2);
+  background: var(--bg);
+  border: 1px solid var(--border, rgba(127, 127, 127, 0.3));
+  white-space: nowrap;
+}
+
 .guards,
 .else {
   margin: 0;
