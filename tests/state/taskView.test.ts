@@ -7,7 +7,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { createDeskState, parseTaskLink, taskQuery, type SourceFetcher, type TaskFetcher } from '../../src/state/useDeskState'
 import { createRouterSync } from '../../src/state/sync/router'
 import { lensAvailability } from '../../src/state/transition'
-import type { TaskSourcePayload } from '../../src/model'
+import { sketchAnchorTarget, type TaskSourcePayload } from '../../src/model'
 import { CODE, DEPS, SRC, files } from '../model/governance/helpers'
 
 const flush = () => new Promise(r => setTimeout(r, 0))
@@ -206,6 +206,18 @@ sketch:
     const s = desk.task!.summary.value
     expect(s.hasSketch).toBe(true)
     expect(s.errors).toEqual([])
+  })
+
+  it('A-3（联调 54）：同一页只改 sel 成草图实体（不重建视图）也按 TV-12 认出来', async () => {
+    const { desk, router } = await setup('/p/t/t/gix%231?head=h1&base=b1&sketchFile=s.yaml')
+    expect(desk.state.value.selection).toBeNull()
+    await router.push('/p/t/t/gix%231?head=h1&base=b1&sketchFile=s.yaml&sel=r:rel.t.api-util')
+    await flush()
+    await nextTick()
+    const sketch = desk.task!.sketch.value!.sketch!
+    const want = sketchAnchorTarget(desk.index.value!, sketch, 'r:rel.t.api-util')
+    expect(want).not.toBeNull()
+    expect(desk.state.value.selection).toEqual(want)
   })
 
   it('不是从深链进来时没有任务视角', async () => {

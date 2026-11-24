@@ -8,13 +8,13 @@ import os from 'node:os'
 import path from 'node:path'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { readExternalSketch, runDiff, runSketchCheck } from '../../scripts/agent/diff'
+import { computeDiff, readExternalSketch, runDiff, runSketchCheck, runSlice, toDeviations } from '../../scripts/agent/diff'
 import { runTurnCheck } from '../../scripts/agent/turn'
 import { runSketchValidate } from '../../scripts/agent/sketchValidate'
 import { createService } from '../../scripts/agent/service'
 import { CHECKOUT_CACHE_ENV } from '../../scripts/checkout'
 import { readLedger } from '../../vite/governanceStore'
-import { loadModel, parseDesignSketches, sketchAnchorTarget, unplannedDeviations } from '../../src/model'
+import { loadModel, parseDesignSketches, sketchAnchorTarget, sliceOfDiff, unplannedDeviations } from '../../src/model'
 import { DEFAULT_GLOSSARY, lintExplain } from './explainLint'
 
 const pkg = path.resolve(import.meta.dirname, '../..')
@@ -207,6 +207,36 @@ describe('SK-6 约定外（联调 48 C-3）', () => {
   })
 })
 
+describe('A-2（联调 54）差异图里约定外的新增依赖本身标偏离', () => {
+  it('d:<从>-><到> 那条线带 deviation（契约 X4 §4.2）；同一条线也违规时取红（SL-5），约定内的不带', () => {
+    const { doc, index, ext } = computeDiff({
+      root: pkg,
+      env: env(),
+      project: 'app',
+      base: commits.c0,
+      head: commits.c1,
+      sketch: sketchFile(),
+      sketchShown: 'sketch.yaml',
+      now,
+    })
+    const devs = toDeviations(doc.sketch!)
+    // 实际仓库里乙 → 地基也没描述（红）；去掉红标，看偏离本身
+    const plain = { ...doc, deps: { ...doc.deps, added: doc.deps.added.map(d => ({ ...d, violation: false, cycle: false, undescribed: false })) } }
+    const spec = sliceOfDiff(index, plain, { def: ext!.def, deviations: devs })
+    const line = (a: string) => spec.lines.find(l => l.anchor === a)
+    expect(line('d:core.y->base')).toMatchObject({ kind: 'dep', deviation: true })
+    expect(line('d:base->ui')?.deviation).toBeUndefined()
+    const svg = runSlice({
+      root: pkg,
+      env: env(),
+      project: 'app',
+      input: { mode: 'diff', base: commits.c0, head: commits.c1, sketch: sketchFile(), sketchShown: 'sketch.yaml' },
+      now,
+    }).svg
+    expect(svg).toMatch(/<g class="ax-line ax-dep ax-added ax-violation" data-anchor="d:core\.y-&gt;base">/)
+  }, 30_000)
+})
+
 describe('TC-1–TC-4 回合后判定 arch turn-check（契约 X8）', () => {
   it('缺省 base = HEAD：工作树里还没提交的改动——新增违规、环度上升、没描述的依赖、约定外的连线各一行；只读', () => {
     write(repo, 'src/core/y.ts', "import { c } from '../base/c'\nexport function y() { return c() }\n")
@@ -346,6 +376,13 @@ sketch:
       },
     )
     expect(lint.problems).toEqual([])
+  }, 30_000)
+
+  it('A-1（联调 54）：落点图只画约定的目标态，代码里还没有的约定关系不标「和约定对不上」', () => {
+    // 草图里甲 → 丙在代码里没有：按代码核验是 missing-relation（SK-5），但落点图不拿它标黄
+    const v = runSketchValidate({ root: pkg, env: env(), project: 'app', sketch: sketchFile(), sketchShown: 'sketch.yaml', svg: true, now })
+    expect(v.slice!.svg).toContain('data-anchor="r:r.s-z"')
+    expect(v.slice!.svg.match(/<g class="[^"]*" data-anchor=/g)!.join(' ')).not.toContain('ax-deviation')
   }, 30_000)
 
   it('有格式错误 → ok 为 false（命令行退出码 1）；读不到草图是没跑成', () => {
