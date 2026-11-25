@@ -329,8 +329,8 @@ modules:
     name: 外壳与路由
     kind: component
     summary: 按地址栏路由画当前页，提供侧栏、命令面板与新建
-    responsibility: 09-global.js：侧栏与底栏、面包屑、pageHTML / render / route、命令面板、新建弹窗、设置、离线与原型演示开关；各屏的页面函数由后面的片段覆盖。
-    codeRefs: [packages/ui/src/09-global.js]
+    responsibility: 09-global.js：侧栏与底栏、面包屑、pageHTML / render / route、命令面板、新建弹窗、设置、离线与原型演示开关；各屏的页面函数由后面的片段覆盖。15-follow.js：页内确认条（取代原生 confirm），以及「等你」和任务页在窗口回焦与每 10 秒查一次事件游标、有变化才整页重读。
+    codeRefs: [packages/ui/src/09-global.js, packages/ui/src/15-follow.js]
 
   - id: ui.global.rules
     parent: ui.global
