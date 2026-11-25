@@ -153,6 +153,7 @@ modules:
       ArchExec：apply（确认卡上的改动在工作区里或能干净打上、卡外描述文件不脏，再按序跑 arch own / baseline / review，卡上文件与命令改到的文件一起以「GIX 执行机」提交到描述分支）、
       diff（在描述仓库里算人拥有文件的 git diff）、stale（arch stale --json，被描述项目的源码根经 ARCH_SOURCE_ROOT_<项目> 指过去）、archive（arch sketch archive <设计>，有改动才提交）。
       进程内排队一次一件，git 与命令都带超时；命令失败不提交、不回滚。不判要不要执行。
+      summary（第三轮 S2）：在 $ARCH_DESK 里跑 arch summary --project --ids [--sketch <临时文件>] --schema 1 --json，超时 20 秒，失败不抛、只写 error。
     codeRefs: [packages/server/src/adapters/arch-exec.ts]
 
   - id: server.adapters.wiring

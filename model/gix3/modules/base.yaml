@@ -80,7 +80,7 @@ modules:
     name: 表行类型
     kind: component
     summary: 定义每张表的行类型，并能从库行解析校验
-    responsibility: 每张业务表的 zod 行类型（项目、线索、任务、合入请求、方案档案、规则、检查项与判据、卡、执行段、证据、判定、审核意见、门判定、发版、提醒、溯源、事件）。不负责读写这些表。
+    responsibility: 每张业务表的 zod 行类型（项目、线索、任务、合入请求、方案档案、规则、检查项与判据、卡、执行段、证据、判定、审核意见、门判定、发版、提醒、溯源、事件）。不负责读写这些表。方案档案行的 arch_legend（第三轮 S2）。
     codeRefs: [packages/core/src/domain/entities.ts]
     dataStructures: [ds.Project, ds.Lead, ds.Task, ds.TaskMr, ds.PlanDoc, ds.Rule, ds.MustHave, ds.RunSpec, ds.CheckCase, ds.Criteria, ds.Check, ds.CardQuestion, ds.Card, ds.Round, ds.RoundReport, ds.Evidence, ds.Verdict, ds.ReviewFinding, ds.GateDecision, ds.Release, ds.Event]
 
@@ -111,6 +111,7 @@ modules:
     summary: 按编号顺序把没跑过的迁移各在一个事务里跑完
     responsibility: >-
       迁移框架（advisory lock 防并发、schema_migrations 记版本、文件名与编号查重）与全部迁移脚本（含融合 W4 的说明书卡、架构台请求 arch_request、合入后检查 post_merge_check、履历缓存 arch_mr_files、设计归档 arch_design_archive）；测试用的删 schema。不负责连接池。
+      1090_r3_arch_legend：plan_doc 加 arch_legend 列（第三轮 S2）。
     codeRefs: [packages/core/src/db/migrate.ts, packages/core/migrations/**]
     provides: [if.base.db.migrate]
 
@@ -220,6 +221,7 @@ modules:
       ArchPort（apply：说明书卡同意后跑 arch own / baseline / review 并提交到描述分支；diff：算人拥有文件的改动；stale：合入后判说明书过期；archive：归档设计）及其请求与记录形状；
       与架构台约定的命令与参数（desk-contract.ts：ARCH_AFTER、ARCH_CLI、afterArgs）、arch gate 输出里「约定内、描述待跟上」的字段名与解析、「约定新建、代码已落」的 plannedNewModules 解析与合并口径（plannedNewBrief：gate 与草图核对两处来源合并，放行门与合入后检查共用）、设计名取法。端口只执行和记录，不判定；
       desk-contract.ts 只放常量与纯函数、不引用任何业务模块，是端口的命令词汇。
+      summary（第三轮 S2：模块的名字、一句话、层、父模块、深链，失败写 error）与 desk-contract 的 ARCH_CLI.summary、parseArchSummary。
     codeRefs: [packages/core/src/ports/arch.ts, packages/core/src/ports/desk-contract.ts]
     provides: [if.base.ports.ArchPort, if.base.ports.parsePlannedUndescribed]
 
@@ -230,6 +232,7 @@ modules:
     summary: 给测试七个可预置结果的内存假端口
     responsibility: >-
       FakeGitLab、FakeGitLocal、FakeRemote、FakeLocalSmoke、FakeRunner、FakeReviewer、FakeArch 与 createFakePorts。不用于生产。
+      假架构台的 summary 默认返回「没接」，测试往 summaryResult 放假数据（第三轮 S2）。
     codeRefs: [packages/core/src/ports/fakes/**]
 
   # ───────── base.forge ─────────

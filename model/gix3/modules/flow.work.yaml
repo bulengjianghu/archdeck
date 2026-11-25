@@ -75,6 +75,7 @@ modules:
     summary: 一次取齐任务的全部事实，组装审阅页视图
     responsibility: >-
       taskView / taskRow / taskSummary：issue、检查项分组（最近一次交叉审核的实时状态交给放行状态推挡门项）、发问、节点、审核轮次、开始门与约定、偏离、头提交上的草图核对结果、约定内待描述的新连线与约定新建待补的模块（plannedNewBrief）、去架构台的深链（X7 接通前带约定草图原文）、时间线（timeline）、过程成本、门与放行汇总；放行门读的约定兜底（contract.ts）。
+      第三轮 S3：放行汇总的小档超出提示 tierOverrun——最近确认的立项卡 / 开始门卡是小档，而实际改动文件数（测试不算）减立项时申报的只改 import / 注释的超过 5 个、或有结构变化时，给一句「按小档立项，实际超出」，只提示。
     codeRefs: [packages/core/src/modules/task/view.ts, packages/core/src/modules/task/timeline.ts, packages/core/src/modules/task/contract.ts]
 
   - id: flow.work.task.release
