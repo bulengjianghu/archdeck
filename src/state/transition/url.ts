@@ -3,7 +3,7 @@
  *
  * | 参数    | 含义                                              |
  * |---------|---------------------------------------------------|
- * | `level` | 当前层次（根层省略；根层选中了更深的模块时写根 ID，N14）；没带时选中的模块定位到其父模块（N14） |
+ * | `level` | 当前层次（根层省略；根层选中了第三层及更深的模块时写根 ID，N14）；没带时这样的模块定位到其父模块（N14） |
  * | `sel`   | 选中，`m:` / `r:` / `e:` / `a:` / `f:` / `d:` / `c:` / `p:`（含伪端口）/ `y:` / `s:`（层，ADR-0052）/ `b:`（束，V18）前缀 |
  * | `sc`    | 打开的场景（有即回放）                        |
  * | `step`  | 播放头帧 ID                                       |
@@ -75,8 +75,7 @@ export function encodeView(state: ViewState, index: ModelIndex, plan?: ScenarioP
   const query: Record<string, string> = {}
   if (state.levelId && state.levelId !== index.rootId) query.level = state.levelId
   // S2（N14）：根层选中了更深的模块（如共用件架上的）时显式写根层，免得恢复时按「没带 level」定位到它的父模块
-  else if (state.levelId && moduleParent(index, state.selection) !== undefined && moduleParent(index, state.selection) !== index.rootId)
-    query.level = index.rootId
+  else if (state.levelId && revealLevel(index, state.selection) !== undefined) query.level = index.rootId
   const sel = encodeSelection(state.selection)
   if (sel) query.sel = sel
   if (state.lens && state.lens !== 'claim' && !state.editing) query.v = LENS_CODE[state.lens]
@@ -98,8 +97,8 @@ export function encodeView(state: ViewState, index: ModelIndex, plan?: ScenarioP
 export function restore(state: ViewState, ctx: TransitionContext, query: Query): TransitionResult {
   const { index } = ctx
   const sel = migrateStratum(index, decodeSelection(query.sel))
-  // S2（N14，契约「第三轮补充」S2.4）：没带 level、没开场景、选中的是模块时，按 N4 定位到它的父模块那一层（手拼的 `?sel=m:<ID>` 深链）
-  const level = query.level ?? (query.sc ? undefined : moduleParent(index, sel)) ?? index.rootId
+  // S2（N14，契约「第三轮补充」S2.4）：没带 level、没开场景、选中的模块在根层画不出来时，按 N4 定位到它的父模块那一层（手拼的 `?sel=m:<ID>` 深链）
+  const level = query.level ?? (query.sc ? undefined : revealLevel(index, sel)) ?? index.rootId
   const playback = restorePlayback(state, ctx, query)
   const placed = withLevel(state, index, level, { select: selectionExists(index, sel) && pairOk(ctx, sel, level) ? sel : null })
   const want = decodeLens(query.v)
@@ -107,9 +106,14 @@ export function restore(state: ViewState, ctx: TransitionContext, query: Query):
   return { state: { ...withLens(placed, lens), playback }, history: 'replace' }
 }
 
-/** 选中是描述里的模块时它的父模块 ID（直接挂在根下为根 ID）；否则 undefined */
-function moduleParent(index: ModelIndex, sel: Selection | null): string | undefined {
-  return sel?.kind === 'module' ? index.modules.get(sel.id)?.parentId : undefined
+/**
+ * N14：选中的模块在根层画不出来时要去的层次（它的父模块）；否则 undefined。根层能画到根的子模块和它们的子模块（分层总览的层、单成员层的带、
+ * 边界里的子模块），所以只有在第三层及更深的模块才换层——根下两层的照旧停在根层（E2E 的 `?sel=m:state.desk`、分层总览的选中）
+ */
+function revealLevel(index: ModelIndex, sel: Selection | null): string | undefined {
+  const parent = sel?.kind === 'module' ? index.modules.get(sel.id)?.parentId : undefined
+  if (!parent || parent === index.rootId || index.modules.get(parent)?.parentId === index.rootId) return undefined
+  return parent
 }
 
 /** V18：束只在给了目标层次的视图时校验两端；没给（首次加载、换层次）时按模型判过即可，视图到了以后由画布与面板忽略不在的端 */
