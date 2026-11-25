@@ -105,7 +105,7 @@ modules:
     summary: 在视图区列出改过当前模块的 GIX 任务，链回 GIX
     parent: present.desk-view.split
     adrs: [94]
-    responsibility: 视图区「履历」标签（融合 W4 A6，GX-6、LY-41，契约 X7 §7.4）：主语是模块时，取它子树的全部归属文件（desk.files），按 GX-5 换算成路径，经 GIX 客户端（开发服务器同源转发 /api/gix/history）查改过这些路径的任务；每条列任务号、标题、状态、日期、当时的约定摘要（要做到什么、怎样算做完）、偏离数与命中文件数，任务号与「在 GIX 看」新标签链到 GIX。没设 GIX_URL 写「GIX 没接上」不发请求；主语不是模块、模块没有文件、取不到各一句。接通状态整页只问一次。只读主语与文件归属，不持有视图状态。
+    responsibility: 视图区「履历」标签（融合 W4 A6，GX-6、LY-41，契约 X7 §7.4）：主语是模块时，取它子树的全部归属文件（desk.files），按 GX-5 换算成路径，经 GIX 客户端（开发服务器同源转发 /api/gix/history）查改过这些路径的任务；每条列任务号、标题、状态、日期、当时的约定摘要（要做到什么、怎样算做完）、偏离数与命中文件数，任务号与「在 GIX 看」新标签链到 GIX；凭描述提交收尾、没有合入请求的说明书任务状态写「完成」，不写「已合入」。没设 GIX_URL 写「GIX 没接上」不发请求；主语不是模块、模块没有文件、取不到各一句。接通状态整页只问一次。只读主语与文件归属，不持有视图状态。
     codeRefs: [src/components/views/HistoryDoc.vue, src/integration/gix/history.ts]
     designNote: 融合 W4（fx-a7）新增。取数在呈现层（同源代码预览的 httpSource）：GIX 是外部系统，不进视图状态；换算与客户端在契约里，呈现层只拼起来。
 

@@ -300,7 +300,7 @@ modules:
     summary: 显示版本身份与编辑状态，组合三区
     parent: present.version
     kind: component
-    responsibility: 信息条的身份区与三区的组合（F-60、F-63）：kind 标签 + 名称（只出现一次）+ 状态 chip / 轮次 / 提交日期；草图下「编辑中 ●」（按设计算）、设计锁定与 AI 回合中的提示。草图的面包屑不在这里，在画布页头（LY-5b，ADR-0067）。按版本把动作区与对比区放在右侧。
+    responsibility: 信息条的身份区与三区的组合（F-60、F-63）：kind 标签 + 名称（只出现一次）+ 状态 chip / 轮次 / 提交日期；草图下「编辑中 ●」（按设计算）、设计锁定与 AI 回合中的提示。草图的面包屑不在这里，在画布页头（LY-5b，ADR-0067）。按版本把动作区与对比区放在右侧。任务视角信息条 TaskBar（TV-10）：任务号、base..head、约定 / 实际、偏离、约定新建 N（GT-13，悬停列名字与父模块；没有时不显示）、架构检查 ✓/✗、回到放行门。
     codeRefs: [src/components/infobar/InfoBar.vue, src/components/infobar/TaskBar.vue]
   - id: present.version.actions
     name: 动作区
