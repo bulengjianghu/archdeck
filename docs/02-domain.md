@@ -1450,7 +1450,7 @@
 |---|---|---|---|---|
 | MSU-1 | 每个模块：名字、一句话职责（`summaryOf`，M30：`summary`，没写取 `responsibility` 首句截断并标 `summaryPending`）、祖先链（含自己）上每个声明了分层的父模块给的层（`strata`，从外到内；`stratum` = 第一条，没有为 null）、父模块 `{id, name}`（挂在根下为系统根）；按给的顺序、去重 | 定（89 S2） | 架构治理（moduleSummaries） | 已实现（第三轮 D 线） |
 | MSU-2 | 深链：项目首页 `home = /#/p/<项目>`；模块 `/#/p/<项目>?level=<父模块>&sel=m:<ID>`，父模块是根时不带 `level`（打开后按 N6 / N14 进到父模块那一层并选中）；不含根地址，GIX 拼 `archDesk.url`（同 X5 C7 的 `path`） | 定（89 S2） | 架构治理（moduleDeepLink、projectHome） | 已实现（第三轮 D 线） |
-| MSU-3 | 约定新建（`--sketch`）：描述里没有、草图里有的模块 `planned: true`，名字与职责取草图，父模块取草图父链（`mount: root` 为系统根）；`anchor` = 草图父链往上描述里最近的祖先，深链选中它（是根时给首页），层按它算 | 定（89 S2「约定新建的模块，用智能体在草图里写的 summary」）；层按最近祖先：议 | 架构治理（moduleSummaries） | 已实现（第三轮 D 线） |
+| MSU-3 | 约定新建（`--sketch`）：描述里没有、草图里有的模块 `planned: true`，名字与职责取草图，父模块取草图父链（`mount: root` 为系统根）；`anchor` = 草图父链往上描述里最近的祖先，深链选中它（是根时给首页），层按它算 | 定（89 S2「约定新建的模块，用智能体在草图里写的 summary」）；层按最近祖先：议 | 架构治理（moduleSummaries，草图由接入层 summary 平铺后传入：架构治理不依赖意图） | 已实现（第三轮 D 线） |
 | MSU-4 | 找不到的 ID（描述和草图都没有）：`found: false`，其余为空（`strata: []`），列进 `unknown`；不算没算成 | 定（契约 S2.2） | 架构治理（moduleSummaries） | 已实现（第三轮 D 线） |
 | MSU-5 | 文档头同 §0.2（`kind: "arch.summary"`）、`description: {source, commit（架构台提交）, sourceCommit（描述的 source.commit）}`、给了草图时 `sketch: {id, file, sha1}`；退出码 0 算完、2 没算成（没给 ID `usage`、项目不对 `project`、`--schema` 不支持 `schema`、草图读不到 `sketch`、描述加载失败 `model`），`--json` 时 2 仍给 `{schemaVersion, kind, error}` | 定（契约 §0.3、S2.5） | 接入层（summary）· 命令行 | 已实现（第三轮 D 线） |
 

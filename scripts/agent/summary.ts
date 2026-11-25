@@ -3,7 +3,7 @@
  * 每个模块的名字、一句话职责、所在的层、父模块与打开架构台选中它的深链。只加载描述（不读源码、不算代码事实），只读。
  * 退出码：0 算完（含找不到的 ID）、2 没算成。
  */
-import { loadModel, moduleSummaries, type ModuleSummaries } from '../../src/model'
+import { loadModel, locateAll, moduleSummaries, ROOT_MOUNT, type ModuleSummaries } from '../../src/model'
 import { listProjectIds, readProject, resolveModelRoot } from '../../vite/readModelDir'
 import { headCommit } from '../checkout'
 import { readExternalSketch } from './diff'
@@ -50,7 +50,9 @@ export function runSummary(opts: SummaryOptions): SummaryDoc {
   const bad = issues.filter(i => i.severity === 'error' && (i.code === 'yaml-syntax' || i.code === 'schema'))
   if (bad.length) throw new GateError('model', `项目 ${project} 的描述加载失败：${bad[0].message}`)
   const ext = opts.sketch ? readExternalSketch(opts.sketch, opts.sketchShown) : undefined
-  const r = moduleSummaries(index, project, ids, ext?.def)
+  // MSU-3：按草图父链平铺（挂在根上的父模块是系统根）
+  const planned = ext ? locateAll(ext.def).map(m => ({ id: m.id, parentId: m.parentId === ROOT_MOUNT ? undefined : m.parentId, node: m.node })) : []
+  const r = moduleSummaries(index, project, ids, planned)
   return {
     ...docHead('arch.summary', { root: opts.root, base: '', schema: opts.schema, now: opts.now }, project),
     description: { source: 'arch-desk', commit: headCommit(opts.root), sourceCommit: index.model.system.source?.commit?.trim() || null },

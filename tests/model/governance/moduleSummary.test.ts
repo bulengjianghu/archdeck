@@ -1,6 +1,9 @@
 /** 模块摘要（MSU-1–MSU-4，契约「第三轮补充」S2）：给 GIX 图例的名字、一句话职责、层、父模块与深链 */
 import { describe, expect, it } from 'vitest'
-import { loadModel, moduleSummaries, type SketchDef } from '@/model'
+import { loadModel, locateAll, moduleSummaries, ROOT_MOUNT, type SketchDef } from '@/model'
+
+/** 同接入层（scripts/agent/summary.ts）的平铺 */
+const flat = (def: SketchDef) => locateAll(def).map(m => ({ id: m.id, parentId: m.parentId === ROOT_MOUNT ? undefined : m.parentId, node: m.node }))
 import { files } from './helpers'
 
 const { index } = loadModel(files())
@@ -54,7 +57,7 @@ describe('moduleSummaries', () => {
         },
       ],
     }
-    const r = moduleSummaries(index, 'demo', ['core.cache', 'core.cache.key', 'core.impl'], sketch)
+    const r = moduleSummaries(index, 'demo', ['core.cache', 'core.cache.key', 'core.impl'], flat(sketch))
     expect(r.modules[0]).toMatchObject({
       found: true,
       planned: true,
@@ -79,7 +82,7 @@ describe('moduleSummaries', () => {
 
   it('MSU-3：挂在根上的草图模块，父模块是系统根，深链给项目首页', () => {
     const sketch: SketchDef = { id: 't', mount: 'root', modules: [{ id: 'infra', name: 'Infra' }] }
-    const [m] = moduleSummaries(index, 'demo', ['infra'], sketch).modules
+    const [m] = moduleSummaries(index, 'demo', ['infra'], flat(sketch)).modules
     expect(m).toMatchObject({ planned: true, parent: { id: 'sys', name: 'Sys' }, anchor: { id: 'sys' }, deepLink: '/#/p/demo', stratum: null })
   })
 

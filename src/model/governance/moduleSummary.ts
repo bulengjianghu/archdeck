@@ -3,9 +3,15 @@
  * 打开架构台选中它的深链。只按描述（与可选的约定草图）查表，不看代码。纯函数
  */
 import { summaryOf } from '../contract'
-import { locateAll } from '../intent/edit/locate'
 import { moduleName } from '../names'
-import { ROOT_MOUNT, type ModelIndex, type SketchDef } from '../types'
+import type { ModelIndex, ModuleDef } from '../types'
+
+/** 约定草图里的一个模块（接入层按草图父链平铺好，MSU-3）；parentId 缺省或为根挂载即系统根 */
+export interface PlannedModuleInput {
+  id: string
+  parentId?: string
+  node: Pick<ModuleDef, 'name' | 'summary' | 'responsibility'>
+}
 
 export interface SummaryStratum {
   id: string
@@ -75,12 +81,12 @@ const missing = (id: string): ModuleSummary => ({
 })
 
 /**
- * MSU-1–MSU-4：按给的顺序（去重）逐个返回摘要；描述里没有的，给了草图时按约定新建（MSU-3），都没有为 found: false（MSU-4）
+ * MSU-1–MSU-4：按给的顺序（去重）逐个返回摘要；描述里没有的，在约定草图的模块里时按约定新建（MSU-3），都没有为 found: false（MSU-4）。
+ * 草图由接入层平铺（架构治理不依赖意图，rules.yaml）
  */
-export function moduleSummaries(index: ModelIndex, project: string, ids: readonly string[], sketch?: SketchDef): ModuleSummaries {
-  const located = sketch ? locateAll(sketch) : []
-  // 挂在根上（mount: root）的草图模块，父模块就是系统根
-  const inSketch = new Map(located.map(m => [m.id, { ...m, parentId: m.parentId === ROOT_MOUNT ? index.rootId : m.parentId }]))
+export function moduleSummaries(index: ModelIndex, project: string, ids: readonly string[], planned: readonly PlannedModuleInput[] = []): ModuleSummaries {
+  const located = planned
+  const inSketch = new Map(located.map(m => [m.id, m]))
   const nameOf = (id: string) => (index.modules.has(id) || id === index.rootId ? moduleName(index, id) : (inSketch.get(id)?.node.name ?? id))
   /** 草图父链往上，描述里最近的祖先 */
   const anchorOf = (id: string): string => {
