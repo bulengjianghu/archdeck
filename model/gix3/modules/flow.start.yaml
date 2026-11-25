@@ -160,7 +160,7 @@ modules:
     kind: component
     summary: 提供看卡、拍板、发问、撤销约定与回开始门的工具
     responsibility: >-
-      card_list / card_get（卡视图，开始门卡带架构落点、说明书卡带架构台的请求与执行机落盘结果）/ card_decide / ask_human / start_revoke / start_back 六个工具：解析任务与卡、开写事务、调服务、组织下一步；card_decide 在写事务提交后调登记的事务后动作；回开始门授权后触发门重判。
+      card_list / card_get（卡视图，开始门卡带架构落点、说明书卡带架构台的请求与执行机落盘结果；MCP 上默认给摘要，detail=full 给全卡）/ card_decide / ask_human / start_revoke / start_back 六个工具：解析任务与卡、开写事务、调服务、组织下一步；card_decide 在写事务提交后调登记的事务后动作；回开始门授权后触发门重判。
     codeRefs: [packages/core/src/modules/card/index.ts]
 
   # ───────────────────────── flow.start.explain ─────────────────────────

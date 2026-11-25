@@ -103,7 +103,7 @@ modules:
     kind: component
     summary: 把架构台的七个端点各做成一个同名工具
     responsibility: >-
-      arch_decision_request / arch_decision_get / task_history_by_paths / arch_sketch_get / arch_lead_record / arch_lead_get / arch_pending 七个工具（HTTP 端点与 MCP 同一份实现）：
+      arch_decision_request / arch_decision_get / task_history_by_paths / arch_sketch_get / arch_lead_record / arch_lead_get / arch_pending 七个工具（只挂 HTTP：/api/arch/* 与 /api/tools/*，不挂智能体的 MCP）：
       先判 schemaVersion，再解析项目与任务、调决定 / 履历 / 线索服务；草图原文按 sketch 引用从最新开始档案取，角标数按架构台项目数待决定的说明书卡与线索。不负责业务判断。
     codeRefs: [packages/core/src/modules/arch/index.ts]
 

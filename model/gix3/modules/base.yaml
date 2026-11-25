@@ -157,8 +157,10 @@ modules:
     name: 工具定义
     kind: component
     summary: 让业务模块用一份定义声明工具与模块
-    responsibility: ToolDef（名字、说明、zod 入参、可选 HTTP 别名、只读、断线不入队、允许的调用方、暴露面、handler）与 defineTool / defineModule。不负责挂路由。
-    codeRefs: [packages/core/src/tools/define.ts]
+    responsibility: >-
+      ToolDef（名字、说明、zod 入参、可选 HTTP 别名、只读、断线不入队、允许的调用方、暴露面、handler，以及只对 MCP 通道生效的 mcpSchema / mcpResult）与 defineTool / defineModule；
+      slimSchema 按 mcpSchema 给 MCP 公布的入参定义做减法（删说明、删字段、放宽子结构、补 MCP 层读的入参；路径对不上即抛错），mcp-view 是各工具 mcpResult 共用的小函数（截短、挑键、约定摘要）。不负责挂路由。
+    codeRefs: [packages/core/src/tools/define.ts, packages/core/src/tools/publish.ts, packages/core/src/tools/mcp-view.ts]
     provides: [if.base.tools.defineTool, if.base.tools.defineModule, if.base.tools.ToolDef]
 
   - id: base.tools.invoke

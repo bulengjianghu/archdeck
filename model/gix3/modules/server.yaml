@@ -68,7 +68,7 @@ modules:
     name: MCP 服务
     kind: component
     summary: 以无状态 streamable HTTP 在 /mcp 提供全部工具
-    responsibility: 每个请求建一个 MCP Server（服务名 gix3）：列工具（入参 JSON Schema 补可选 sessionId）、调工具走 invokeTool 返回信封 JSON；取 User-Agent 作客户端名；GET / DELETE 返回 405。不负责工具本身。
+    responsibility: 每个请求建一个 MCP Server（服务名 gix3）：列工具（不列 expose.mcp=false 的；入参 JSON Schema 按工具的 mcpSchema 瘦身，补一句话的可选 sessionId）、调工具走 invokeTool，成功的信封再按工具的 mcpResult 瘦身（mcpView，出错原样返回）后返回 JSON；取 User-Agent 作客户端名；GET / DELETE 返回 405。不负责工具本身。
     codeRefs: [packages/server/src/routes/mcp.ts]
 
   - id: server.routes.ui

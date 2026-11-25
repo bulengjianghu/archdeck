@@ -213,7 +213,7 @@ modules:
     name: 执行机工具
     kind: component
     summary: 受理开跑、等结果与人的常驻授权登记
-    responsibility: check_run（不入离线队列，可等 ≤900 秒）、check_run_status（只读）、runner_allow / runner_grant_list / runner_revoke（只给人，不挂 MCP）。
+    responsibility: check_run（不入离线队列，可等 ≤900 秒）、check_run_status（只读）、runner_allow / runner_grant_list / runner_revoke（只给人，不挂 MCP）；MCP 上不回显命令，没过时带失败那一步输出的最后 40 行（读证据里归档的 stdout / stderr）。
     codeRefs: [packages/core/src/modules/runner/index.ts]
     provides: [if.flow.proof.runner.checkRun, if.flow.proof.runner.checkRunStatus]
 
