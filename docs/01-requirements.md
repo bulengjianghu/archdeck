@@ -268,6 +268,7 @@
 | GV-25 | 决定与回流 · 架构台不处理（ADR-0094 底稿 §14，W4 A1/A2/A5/A9；契约 X6、X11，接口约定 55）：架构台不做确认、裁决、派活——侧栏待办页删除，入口去 GIX「等你」；画布角标「n 件在 GIX 处理 ↗」；核对卡只读，待确认发 R1 决定卡、待修发 R4 线索，每条写去向；设计信息条「交给 AI」改「拆成任务」（R3，已认可时用主色，「回到起草」降为次要按钮并隔开），「归档」由合入事件触发（`arch sketch archive --design`）；GIX 没接上时写「GIX 没接上」、不发请求。规则见 02 WB | 底稿 §14、WB-11 | P1 | 已实现（W4；收官修补 fx-a9） |
 | GV-26 | 人的决定落盘与约定内的新连线（ADR-0094，59 号裁决；契约 X3、X6、X8）：放行门的架构检查给了约定草图时，约定内、描述还没跟上的新连线不判红，只提示「描述待跟上 N 条」，由合入后的过期检查接上；回合检查干净时不说话；GIX 执行机按卡上的决定只登记卡上写的人拥有文件（`arch own --files`）、写描述复核记录（`arch review --modules`）；履历与图解来历标出「合入后自建」的任务 | GT-12、TC-5、OW-1、RV-1、GX-8、SL-10、SV-5、WB-10 | P1 | 已实现（W4 合并，fx-a8） |
 | GV-27 | 约定新建的模块不报偏离（第二轮 R3，L-89，85 号方案 Q5；契约「第二轮补充」）：约定草图新建、代码已落在它父模块下的模块，放行门的架构检查与草图核对都不报偏离、不判红，只列进 `plannedNewModules`，合入后由说明书任务补进描述；约定了没做的、不是约定里的照旧报；任务视角信息条多一个「约定新建 N」 | GT-13、SK-7 | P1 | 已实现（第二轮 D 线） |
+| GV-28 | 卡上落点图的图例（第三轮 S2，89 号方案；契约「第三轮补充」）：架构台给出每个模块的名字、一句话职责、所在的层、父模块和打开架构台选中它的深链（约定新建的模块取草图里写的，选中最近的祖先），另给项目首页；深链打开后进到父模块那一层并选中这个模块 | MSU-1–MSU-5、N14 | P1 | 已实现（第三轮 D 线） |
 
 ### 4.9 agent 接口
 
@@ -972,6 +973,14 @@ SK-6–SK-11 是叠在分层总览上的编辑态（ADR-0024），由 SK-12–SK
 1. 任务 B（gix#10026）回放：描述用 99e97f20 之前那版、约定草图有「挡门项推导」，`arch sketch-check --sketch <草图> --base 3ef6a70 --against 870650a` 的 `missing-module` 与两条 `missing-relation` 都是 info、`consistent: true`，`plannedNewModules` 列出 `flow.work.task.blockers`（文件 `packages/core/src/modules/task/blockers.ts`）；`arch gate` 同参数绿、`counts.plannedNewModules: 1`。
 2. 约定了却没落代码（父模块下没有新文件）：`missing-module` 仍是 error。
 3. 任务视角里约定新建的模块不算偏离，信息条多一个「约定新建 1」，悬停列出名字与父模块。
+
+### 6.54 卡上图例的模块摘要与深链（已实现，第三轮 D 线；待协调会话验收）
+
+自动化：`tests/model/governance/moduleSummary.test.ts`（MSU-1–MSU-4）、`tests/access/summary.test.ts`（MSU-5、MSU-3 命令行）、`tests/state/navigation.test.ts` 的 N14；E2E 本轮不运行。
+
+1. `arch summary --project gix3 --ids flow.merge.gate,nope --json`：第一条有名字、一句话职责、层「业务模块」、父模块「放行门与合入」、深链 `/#/p/gix3?level=flow.merge&sel=m:flow.merge.gate`；第二条 `found: false`，`unknown: ["nope"]`，退出码 0。
+2. 在浏览器打开 `<架构台>/#/p/gix3?level=flow.merge&sel=m:flow.merge.gate` 与不带 `level` 的 `<架构台>/#/p/gix3?sel=m:flow.merge.gate`：都停在「放行门与合入」那一层，「合入门」处于选中。
+3. 带约定草图：草图里新建的模块 `planned: true`，名字与职责是草图里写的，深链选中它在描述里最近的祖先。
 
 ## 7. 后续方向
 

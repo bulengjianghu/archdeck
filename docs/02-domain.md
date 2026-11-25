@@ -496,6 +496,7 @@
 | N11 | 切换版本保留层次与选中，失效按 N5 回退 | 定 | 导航规则 + Indexer（nearestExisting） | 已实现 |
 | N12 | 「只看现状」隐藏了当前层次时，退到最近的可见层次 | 定 | 导航规则 + Projector（nearestVisibleLevel） | 已实现 |
 | N13 | **第二十二轮修订（ADR-0064）→ LY-7、LY-7a**：无选中时主语见 LY-7a。原文：单击空白取消选中；无选中时面板显示当前父模块（根层为系统）；运行视角按 V4 | 定 | 导航规则 | 已实现；修订待实现（LY-7、LY-7a） |
+| N14 | 深链落到模块（第三轮 S2，契约「第三轮补充」S2.4）：地址没带 `level`、没开场景（`sc`）、`sel` 是描述里的模块时，按 N4 定位到它的父模块那一层再选中（手拼的 `?sel=m:<ID>`）；带了 `level` 照旧。为了往返不变，根层选中了更深的模块（共用件架等）时编码显式写 `level=<根 ID>` | 定（89 S2） | URL 编解码（restore、encodeView） | 已实现（第三轮 D 线） |
 
 ### 2.7 S 场景数据与校验
 
@@ -1439,6 +1440,18 @@
 |---|---|---|---|---|
 | OW-1 | `arch own --files <逗号分隔>`（P8，56 §6-1）：路径相对描述目录（可带 `./`），只更新这些文件的指纹，`owned.json` 里其余条目原样保留；文件已删的去掉它的条目；不是人拥有的文件（X6 的清单）、绝对路径、带 `..`、空、不存在也没登记过——整条拒绝，什么都不写，退出码 2；`--json` 给 `{kind: "arch.own", file, files, removed, partial}`。不给 `--files` 同以前（登记全部） | 定（P8、56 §6-1）；整条拒绝与已删去条目：议 | 治理存储（registerOwned、OwnedFilesError）· 查询核心 own · 命令行 | 已实现（W4 合并，fx-a8） |
 | RV-1 | `arch review --modules <逗号分隔> [--note <说明>]`（57 C-1，59 §3）：描述复核落盘——按当前描述算这些模块的 `reviewHash`，写进 `reviewed.yaml`，与页面「确认」（Z4、Z6）同一口径：`reviewEntries`、来源 `manual`、当天日期，经 `appendReviewed` 校验（hash 必须是当前的）、记拦截记录（来源 `cli`）、写后更新指纹（X6）；模块不存在或没给退出码 2、什么都不写；`--json` 给 `{kind: "arch.review", file, modules, updated, added}`。X6 决定请求 `after: ["review"]` + `modules` 由执行机跑它 | 定（59 §3 C-1 选第一种） | 查询核心 review · 描述写入（appendReviewed）· 命令行 | 已实现（W4 合并，fx-a8） |
+
+### 2.46 MSU 模块摘要（第三轮 S2，契约「第三轮补充」S2）
+
+> 命令 `npm run arch -- summary --project <项目> --ids <a,b,…> [--sketch <文件>] [--schema 1] [--json]`；接入层 `scripts/agent/summary.ts`（只加载描述，不读源码），模型层 `moduleSummaries`（`src/model/governance/moduleSummary.ts`）。给 GIX 卡上落点图的图例用（89 号方案 S2）。
+
+| 编号 | 规则 | 来源 | 所在 | 状态 |
+|---|---|---|---|---|
+| MSU-1 | 每个模块：名字、一句话职责（`summaryOf`，M30：`summary`，没写取 `responsibility` 首句截断并标 `summaryPending`）、祖先链（含自己）上每个声明了分层的父模块给的层（`strata`，从外到内；`stratum` = 第一条，没有为 null）、父模块 `{id, name}`（挂在根下为系统根）；按给的顺序、去重 | 定（89 S2） | 架构治理（moduleSummaries） | 已实现（第三轮 D 线） |
+| MSU-2 | 深链：项目首页 `home = /#/p/<项目>`；模块 `/#/p/<项目>?level=<父模块>&sel=m:<ID>`，父模块是根时不带 `level`（打开后按 N6 / N14 进到父模块那一层并选中）；不含根地址，GIX 拼 `archDesk.url`（同 X5 C7 的 `path`） | 定（89 S2） | 架构治理（moduleDeepLink、projectHome） | 已实现（第三轮 D 线） |
+| MSU-3 | 约定新建（`--sketch`）：描述里没有、草图里有的模块 `planned: true`，名字与职责取草图，父模块取草图父链（`mount: root` 为系统根）；`anchor` = 草图父链往上描述里最近的祖先，深链选中它（是根时给首页），层按它算 | 定（89 S2「约定新建的模块，用智能体在草图里写的 summary」）；层按最近祖先：议 | 架构治理（moduleSummaries） | 已实现（第三轮 D 线） |
+| MSU-4 | 找不到的 ID（描述和草图都没有）：`found: false`，其余为空（`strata: []`），列进 `unknown`；不算没算成 | 定（契约 S2.2） | 架构治理（moduleSummaries） | 已实现（第三轮 D 线） |
+| MSU-5 | 文档头同 §0.2（`kind: "arch.summary"`）、`description: {source, commit（架构台提交）, sourceCommit（描述的 source.commit）}`、给了草图时 `sketch: {id, file, sha1}`；退出码 0 算完、2 没算成（没给 ID `usage`、项目不对 `project`、`--schema` 不支持 `schema`、草图读不到 `sketch`、描述加载失败 `model`），`--json` 时 2 仍给 `{schemaVersion, kind, error}` | 定（契约 §0.3、S2.5） | 接入层（summary）· 命令行 | 已实现（第三轮 D 线） |
 
 ## 3. 维护约定
 

@@ -244,6 +244,7 @@ interface SketchCheck { sketch: string; design?: string; deviations: SketchDevia
 | `sketch-check --sketch <文件> [--base <ref>] [--accepted <文件>] [--against head\|<ref>] [--schema 1] [--json]` | — | 外部草图核验（SK-1–SK-6，契约 X4 §4.2，I5）：核 head 的加载结果，偏差带稳定键；给了 `--base` 另出约定外（`sketch.unplanned`）；0 核完 / 2 没核成，不判红绿 | —（只读） |
 | `locate --batch <路径…> [--from <文件>\|-] [--schema 1] [--json]` | `locate_paths` | 批量定位（LB-1–LB-5，契约 X9 §9.1，C1）：涉及的模块、跨层、动接口、改分层、难撤回、影响面；0 算完 / 2 没算成 | —（只读） |
 | `sketch validate --sketch <文件> [--svg [<文件>]] [--schema 1] [--json]` | — | 草图校验（SV-1–SV-4，契约 X9 §9.2，C2）：草图本身、约定要改什么、难撤回，可附落点图；0 能用 / 1 有格式错误 / 2 没跑成 | —（只读） |
+| `summary --ids <a,b,…> [--sketch <文件>] [--schema 1] [--json]` | — | 模块摘要（MSU-1–MSU-5，契约「第三轮补充」S2）：名字、一句话职责、所在的层、父模块、选中它的深链与项目首页，给 GIX 图例；只加载描述；0 算完 / 2 没算成 | —（只读） |
 | `explainer [<模块>] [--write] [--origin <任务号> [--origin-url <地址>] [--origin-via post_merge]]` | — | 图解依据状态（EX-9）；`--origin` 写来历 `arch-origin`（EX-22，不进依据） | 只写图解的 meta |
 | `turn-check [--base <ref>] [--sketch <文件>] [--text \| --json]` | — | 回合后判定（TC-1–TC-6，契约 X8）：干净时 `--text` 的 stdout 为空；给了草图时挂载点之外的新依赖补一句「不在约定范围」（TC-6）；缺省看工作树里还没提交的改动，几行中文提示；0 判完了 / 2 环境问题，不拦 | —（只读） |
 | `stale --base <ref> --head <ref> [--schema 1] [--json]` | — | 合入后过期检查（MS-1–MS-4，契约 X10，C6）：这次合入让哪些模块的描述或图解过期；0 判完 / 2 没判成 | —（只读） |

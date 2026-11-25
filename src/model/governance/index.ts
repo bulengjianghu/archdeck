@@ -123,3 +123,4 @@ export {
   SLICE_LEGEND,
 } from './slice'
 export { staleModules, staleSummary, type StaleInput, type StaleModule, type StaleReason, type StaleResult } from './stale'
+export { moduleSummaries, moduleDeepLink, projectHome, type ModuleSummaries, type ModuleSummary, type SummaryStratum } from './moduleSummary'

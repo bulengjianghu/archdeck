@@ -39,6 +39,9 @@
  *   sketch validate --sketch <文件> [--svg [<文件>]] [--accepted <文件>] [--schema 1] [--json]
  *                                 草图校验（SV-1–SV-4，契约 X9 §9.2，C2）：草图本身（同页面的 validateSketch）、约定要改什么、难撤回，可附落点图；
  *                                 0 能用、1 有格式错误、2 没跑成。只读
+ *   summary --ids <a,b,…> [--sketch <文件>] [--schema 1] [--json]
+ *                                 模块摘要（MSU-1–MSU-5，契约「第三轮补充」S2）：每个模块的名字、一句话职责、所在的层、父模块与选中它的深链，
+ *                                 另给项目首页；找不到的 ID 标 found: false；给了约定草图时草图里的新模块按约定新建（深链选中描述里最近的祖先）。只读、只加载描述
  *   turn-check [--base <ref>] [--sketch <文件>] [--text | --json]
  *                                 回合后判定（TC-1–TC-4，契约 X8）：缺省 base = HEAD（工作树里还没提交的改动），提示新增违规、环度上升、没描述的依赖、
  *                                 约定外的连线（给了约定草图时）；只提示不拦——0 判完了、2 环境问题。只读；--text 在没有提示时 stdout 为空（TC-5）
@@ -105,6 +108,7 @@ import { runDiff, runSketchCheck, runSlice, type DiffDoc, type SliceInput, readE
 import { runTurnCheck } from './agent/turn'
 import { runStale, staleText } from './agent/stale'
 import { runSketchValidate } from './agent/sketchValidate'
+import { runSummary, summaryText } from './agent/summary'
 import { measureClarityProcess } from '../vite/governanceStore'
 import { resolveModelRoot } from '../vite/readModelDir'
 
@@ -145,6 +149,8 @@ for (let i = 0; i < argv.length; i++) {
       // OW-1、RV-1：own --files、review --note 带值
       '--files',
       '--note',
+      // MSU-1：summary --ids
+      '--ids',
     ].includes(a)
   )
     flags.set(a.slice(2), argv[++i] ?? '')
@@ -471,6 +477,17 @@ function sketchValidate(): number {
   })
 }
 
+/** 第三轮 S2（MSU-1–MSU-5）：模块摘要，给 GIX 图例；0 算完（含找不到的 ID）、2 没算成 */
+function summary(): number {
+  return contract('arch.summary', () => {
+    const sketch = str('sketch')
+    const ids = [...(str('ids') ?? '').split(','), ...rest]
+    const doc = runSummary({ root, project, ids, schema: schemaOpt(), ...(sketch ? { sketch: callerPath(sketch), sketchShown: sketch } : {}) })
+    console.log(asJson ? JSON.stringify(doc, null, 2) : summaryText(doc))
+    return 0
+  })
+}
+
 /** X8：回合后判定；只提示不拦——0 判完了、2 环境问题（钩子忽略）；--text（缺省）给几行中文、--json 给文档 */
 function turnCheck(): number {
   return contract('arch.turn-check', () => {
@@ -564,6 +581,8 @@ async function run(): Promise<number> {
       // 联调 54 A-6：用法行写上批量的写法
       need(1, '<文件或模块> | --batch <路径…> [--from <文件>|-] [--schema 1] [--json]')
       return out(svc.locate(rest[0], project))
+    case 'summary':
+      return summary()
     case 'turn-check':
       return turnCheck()
     case 'stale':
