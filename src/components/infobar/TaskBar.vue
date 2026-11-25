@@ -12,6 +12,12 @@ const desk = useDesk()
 const s = computed(() => desk.task?.summary.value ?? null)
 const short = (h: string) => (/^[0-9a-f]{40}$/.test(h) ? h.slice(0, 8) : h)
 const range = computed(() => (s.value ? `${short(s.value.base)}..${short(s.value.head)}` : ''))
+/** R3（L-89）：约定新建、代码已落在父模块下的模块——不算偏离，合入后说明书补上 */
+const plannedNewTitle = computed(() =>
+  (s.value?.plannedNewModules ?? []).length
+    ? `约定新建的模块，代码已落在父模块下，不算偏离；合入后说明书补上：${s.value!.plannedNewModules.map(m => `${m.name}（在 ${m.parent} 下，${m.files.length} 个文件）`).join('；')}`
+    : '',
+)
 const verdictText = computed(() => (s.value?.verdict === 'green' ? '架构检查 ✓' : s.value?.verdict === 'red' ? '架构检查 ✗' : '架构检查 …'))
 const verdictTitle = computed(() =>
   s.value?.verdict === 'green'
@@ -47,6 +53,9 @@ const verdictTitle = computed(() =>
         data-testid="task-deviations"
         :title="s.hasSketch ? '和约定（草图）对不上的地方，画布上标黄；只提示不拦（契约 X4）' : '没有约定草图，不核偏离'"
         >偏离 {{ s.hasSketch ? s.counts.deviations : '—' }}</span
+      >
+      <span v-if="s.plannedNewModules.length" class="chip" data-testid="task-planned-new" :title="plannedNewTitle"
+        >约定新建 {{ s.plannedNewModules.length }}</span
       >
       <span class="chip" :class="s.verdict ?? 'pending'" data-testid="task-verdict" :title="verdictTitle">{{ verdictText }}</span>
       <span v-if="s.status === 'loading'" class="chip pending">正在取事实…</span>

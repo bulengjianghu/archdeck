@@ -60,6 +60,21 @@ export interface GateUndescribed {
   anchor: string
 }
 
+/**
+ * R3（第二轮，L-89，契约「第二轮补充」）：约定新建的模块——约定草图里写了、描述里还没有，base→head 新加的源码文件里有归属正好是它的父模块的；
+ * 只提示、不判红，合入后由说明书任务补进描述。怎么算在交付（rework/sketchAgainst.ts 的 plannedNewModules），这里只带着走
+ */
+export interface PlannedNewModule {
+  /** 草图里的模块 ID */
+  id: string
+  /** 草图里的模块名 */
+  name: string
+  /** 描述里的父模块 ID（按草图父链接到的最近祖先） */
+  parent: string
+  /** 落在父模块下、分给它的新文件（源码根相对路径，排序） */
+  files: string[]
+}
+
 export interface GateResult {
   verdict: 'green' | 'red'
   summary: string
@@ -71,8 +86,10 @@ export interface GateResult {
   undescribed: GateUndescribed[]
   /** C-1(a)（联调 54，59 §1）：新增的没描述依赖里被约定草图关系覆盖的——约定内的新连线，描述待跟上；不判红 */
   plannedUndescribed: GateUndescribed[]
+  /** R3（L-89）：约定新建、代码已落在父模块下的模块；不判红 */
+  plannedNewModules: PlannedNewModule[]
   owned: { file: string; state: 'changed' }[]
-  counts: { violations: number; cyclesAdded: number; undescribed: number; plannedUndescribed: number; owned: number }
+  counts: { violations: number; cyclesAdded: number; undescribed: number; plannedUndescribed: number; plannedNewModules: number; owned: number }
 }
 
 /** 一边的材料：治理报告的子集 */
@@ -89,6 +106,8 @@ export interface GateInput {
   modelDir: string
   /** C-1(a)：给了约定草图时，这条模块依赖是否被草图关系覆盖（`arch gate --sketch`，覆盖口径同 SK-6） */
   planned?: (from: string, to: string) => boolean
+  /** R3（L-89）：约定新建的模块（调用方按约定草图与新加的文件算好，plannedNewModules） */
+  plannedNew?: readonly PlannedNewModule[]
 }
 
 const EVIDENCE_LIMIT = 5
@@ -220,6 +239,9 @@ export function compareGate(input: GateInput): GateResult {
   const undescribed = newUndescribed.filter(d => !isPlanned(d)).map(toUndescribed)
   const plannedUndescribed = newUndescribed.filter(isPlanned).map(toUndescribed)
 
+  // R3（L-89）：约定新建的模块，只带着走、不判红
+  const plannedNewModules = [...(input.plannedNew ?? [])].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+
   // GT-5：人拥有文件未登记
   const owned = [...new Set(input.headIssues.filter(i => i.code === 'owned.changed' && i.file).map(i => i.file!))].map(file => ({ file, state: 'changed' as const }))
 
@@ -228,6 +250,7 @@ export function compareGate(input: GateInput): GateResult {
     cyclesAdded: grew ? added.length : 0,
     undescribed: undescribed.length,
     plannedUndescribed: plannedUndescribed.length,
+    plannedNewModules: plannedNewModules.length,
     owned: owned.length,
   }
   // GT-6：任一类有新增即红
@@ -241,6 +264,7 @@ export function compareGate(input: GateInput): GateResult {
     cycles: { base: base.cyclicity, head: head.cyclicity, grew, added },
     undescribed,
     plannedUndescribed,
+    plannedNewModules,
     owned,
     counts,
   }
@@ -253,6 +277,7 @@ function summaryOf(c: GateResult['counts'], grew: boolean, removed = 0): string 
     grew ? `环度上升${c.cyclesAdded ? `（新出现 ${c.cyclesAdded} 个环）` : ''}` : '环没有增加',
     c.undescribed ? `新增 ${c.undescribed} 条没描述的依赖` : '没有新增没描述的依赖',
     ...(c.plannedUndescribed ? [`约定内的新连线，描述待跟上 ${c.plannedUndescribed} 条`] : []),
+    ...(c.plannedNewModules ? [`约定新建的模块 ${c.plannedNewModules} 个，合入后说明书补上`] : []),
     ...(c.owned ? [`${c.owned} 个人拥有的文件改了没登记`] : []),
     ...(removed ? [`消掉 ${removed} 处违反架构规矩`] : []),
   ].join('；')

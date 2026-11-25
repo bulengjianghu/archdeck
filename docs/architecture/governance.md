@@ -239,7 +239,7 @@ interface SketchCheck { sketch: string; design?: string; deviations: SketchDevia
 | `rescan` | `rescan` | Q3 | ✅（同上，LG-1） |
 | `issues [--category <类别>]` | `issues`（`format`、`category`） | 返工清单（Q7–Q9），命令行缺省 Markdown、`--json` 为 JSON | — |
 | `report` | `prevention_report` | Q4 | — |
-| `gate --base <ref> [--head <ref>] [--sketch <文件>] [--schema 1] [--json] [--tap <文件>] [--preflight]` | — | 架构检查（GT-1–GT-7、GT-12，契约 X3）：见下文；`--sketch` 时约定内的新连线另列 `plannedUndescribed`、不判红；0 绿 / 1 红 / 2 没跑成 | —（只读） |
+| `gate --base <ref> [--head <ref>] [--sketch <文件>] [--schema 1] [--json] [--tap <文件>] [--preflight]` | — | 架构检查（GT-1–GT-7、GT-12，契约 X3）：见下文；`--sketch` 时约定内的新连线另列 `plannedUndescribed`、约定新建且代码已落在父模块下的模块列 `plannedNewModules`（GT-13），都不判红；0 绿 / 1 红 / 2 没跑成 | —（只读） |
 | `diff --base <ref> [--head <ref>] [--sketch <文件> [--accepted <文件>]] [--schema 1] [--json]` | — | 结构差异（GD-1–GD-5，契约 X4 §4.1）：见下文；0 算完 / 2 没算成，不判红绿 | —（只读） |
 | `sketch-check --sketch <文件> [--base <ref>] [--accepted <文件>] [--against head\|<ref>] [--schema 1] [--json]` | — | 外部草图核验（SK-1–SK-6，契约 X4 §4.2，I5）：核 head 的加载结果，偏差带稳定键；给了 `--base` 另出约定外（`sketch.unplanned`）；0 核完 / 2 没核成，不判红绿 | —（只读） |
 | `locate --batch <路径…> [--from <文件>\|-] [--schema 1] [--json]` | `locate_paths` | 批量定位（LB-1–LB-5，契约 X9 §9.1，C1）：涉及的模块、跨层、动接口、改分层、难撤回、影响面；0 算完 / 2 没算成 | —（只读） |

@@ -249,7 +249,7 @@ describe('TC-1–TC-4 回合后判定 arch turn-check（契约 X8）', () => {
     try {
       const t = runTurnCheck({ root: pkg, env: env(), project: 'app', sketch: sketchFile(), sketchShown: 'sketch.yaml', now })
       expect(t).toMatchObject({ kind: 'arch.turn-check', base: { ref: 'HEAD', commit: commits.c0 }, head: { ref: 'worktree' } })
-      expect(t.counts).toEqual({ violations: 1, undescribed: 2, cyclesAdded: 1, unplanned: 1, outOfScope: 1 })
+      expect(t.counts).toEqual({ violations: 1, undescribed: 2, cyclesAdded: 1, unplanned: 1, outOfScope: 1, plannedNewModules: 0 })
       expect(t.clean).toBe(false)
       expect(t.lines[0]).toBe(
         '架构台回合检查（app，本回合还没提交的改动）：新增了 1 处违反架构规矩、环度上升、2 条没描述的依赖、1 条约定外的连线。只是提示、不拦；放行门的架构检查会相对目标分支再判一次。',

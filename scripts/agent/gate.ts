@@ -8,7 +8,7 @@
  * - 退出码：0 绿、1 红、2 没跑成（GateError）。预检（--preflight）单独可跑，放进 GIX 检查项的 setup（P3）。
  */
 import path from 'node:path'
-import { compareGate, loadModel, plannedCover, type GateResult, type SketchEntity } from '../../src/model'
+import { compareGate, loadModel, plannedCover, plannedNewModules, type GateResult, type PlannedNewModule, type SketchEntity } from '../../src/model'
 import { listProjectIds, readProject, resolveModelRoot } from '../../vite/readModelDir'
 import { readSourceTree, sourceRootEnvKey } from '../../vite/readSource'
 import { CheckoutError, cachedCheckout, checkoutCacheDir, headCommit, isWorkTree, pruneCheckouts, resolveCommit } from '../checkout'
@@ -197,6 +197,15 @@ export function loadOne(opts: GateOptions, ref?: string): { ready: Ready; side: 
   return { ready, side: l.load(at), modelDir: modelDirOf(opts, ready.project) }
 }
 
+/**
+ * R3（L-89）：约定新建的模块——草图里写了、描述里没有，base→head 新加的源码文件（head 的清单有、base 的没有，不在忽略清单里）
+ * 落在它的父模块下的（模型层 plannedNewModules）；gate / diff / sketch-check / turn-check 共用
+ */
+export function plannedNewOf(s: Pick<Sides, 'base' | 'head'>, def: SketchEntity['def']): PlannedNewModule[] {
+  const added = [...s.head.files].filter(f => !s.base.files.has(f) && !s.head.own.ignored.has(f))
+  return plannedNewModules(s.head.index, def, { owners: s.head.own.owners, added })
+}
+
 /** 契约共用的文档头（§0.2） */
 export const docHead = <K extends string>(kind: K, opts: GateOptions, project: string) => ({
   schemaVersion: opts.schema ?? GATE_SCHEMAS[GATE_SCHEMAS.length - 1],
@@ -210,7 +219,16 @@ export const docHead = <K extends string>(kind: K, opts: GateOptions, project: s
 export function runGate(opts: GateRunOptions): GateDoc {
   const s = loadSides(opts)
   const planned = opts.sketch ? plannedCover(s.head.index, opts.sketch.entity.def) : undefined
-  const result = compareGate({ index: s.head.index, base: s.base.report, head: s.head.report, headIssues: s.head.issues, modelDir: s.modelDir, planned })
+  const plannedNew = opts.sketch ? plannedNewOf(s, opts.sketch.entity.def) : undefined
+  const result = compareGate({
+    index: s.head.index,
+    base: s.base.report,
+    head: s.head.report,
+    headIssues: s.head.issues,
+    modelDir: s.modelDir,
+    planned,
+    plannedNew,
+  })
   return {
     ...docHead('arch.gate', opts, s.ready.project),
     base: { ref: opts.base, commit: s.ready.baseCommit },
@@ -242,9 +260,11 @@ interface TapCase {
 }
 
 export function gateTap(
-  doc: Pick<GateDoc, 'violations' | 'cycles' | 'undescribed' | 'owned'> & Partial<Pick<GateDoc, 'violationsRemoved' | 'plannedUndescribed'>>,
+  doc: Pick<GateDoc, 'violations' | 'cycles' | 'undescribed' | 'owned'> &
+    Partial<Pick<GateDoc, 'violationsRemoved' | 'plannedUndescribed' | 'plannedNewModules'>>,
 ): string {
   const planned = doc.plannedUndescribed?.length ?? 0
+  const fresh = doc.plannedNewModules ?? []
   const firstPrinciple = (ps: readonly { text: string; source: string }[], label: string) => (ps[0] ? `${label}：${ps[0].text}` : undefined)
   const removed = doc.violationsRemoved ?? 0
   const suites: { name: string; cases: TapCase[]; pass: string; extra?: TapCase[] }[] = [
@@ -280,15 +300,21 @@ export function gateTap(
       pass: '没有新增',
       cases: doc.undescribed.map(u => ({ ok: false, name: `${u.from.name} → ${u.to.name}`, message: firstPrinciple(u.principles, '背景（父模块的原则）') })),
       // GT-12（C-1(a)）：约定内的新连线另起一条通过的用例，放行门据此出一条提示
-      extra: planned
-        ? [
-            {
-              ok: true,
-              name: `约定内的新连线，描述待跟上 ${planned} 条`,
-              message: doc.plannedUndescribed!.map(u => `${u.from.name} → ${u.to.name}`).join('；'),
-            },
-          ]
-        : [],
+      extra: [
+        ...(planned
+          ? [
+              {
+                ok: true,
+                name: `约定内的新连线，描述待跟上 ${planned} 条`,
+                message: doc.plannedUndescribed!.map(u => `${u.from.name} → ${u.to.name}`).join('；'),
+              },
+            ]
+          : []),
+        // R3（L-89）：约定新建的模块另起一条通过的用例，合入后说明书补上
+        ...(fresh.length
+          ? [{ ok: true, name: `约定新建的模块 ${fresh.length} 个，合入后说明书补上`, message: fresh.map(m => `${m.name}（${m.id}）`).join('；') }]
+          : []),
+      ],
     },
     { name: '人拥有的文件', pass: '都已登记', cases: doc.owned.map(o => ({ ok: false, name: `${o.file} 改了没登记` })) },
   ]
@@ -329,6 +355,10 @@ export function gateText(doc: GateDoc): string {
   if (doc.plannedUndescribed.length) {
     out.push(`\n  约定内的新连线，描述待跟上 ${doc.plannedUndescribed.length} 条（不拦；合入后由 arch stale 判描述过期）：`)
     for (const u of doc.plannedUndescribed) out.push(`    ${u.from.name}（${u.from.id}）→ ${u.to.name}（${u.to.id}）`)
+  }
+  if (doc.plannedNewModules.length) {
+    out.push(`\n  约定新建的模块 ${doc.plannedNewModules.length} 个（不拦；合入后说明书补上）：`)
+    for (const m of doc.plannedNewModules) out.push(`    ${m.name}（${m.id}），在「${m.parent}」下：${m.files.join('、')}`)
   }
   for (const o of doc.owned) out.push(`\n  人拥有的文件改了没登记：${o.file}`)
   return out.join('\n')

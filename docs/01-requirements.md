@@ -267,6 +267,7 @@
 | GV-24 | 决定与回流（ADR-0094 C6、R2，契约 X7、X10、§0.4；原型 A6–A8）：合入后判定哪些模块的描述或图解过期，供 GIX 自建更新任务（`arch stale`），这类任务以描述分支上带 `GIX-Task: <任务号>` 的提交收尾、同时重试归档（契约 X10 §10.6，GIX 侧实现）；视图区「履历」标签列出改过选中模块的 GIX 任务、当时的约定摘要与偏离数，链回 GIX；图解记下沉淀自哪个任务（`arch-origin`）；「守住什么」标出进了架构检查的条目；架构台调 GIX 一律经开发服务器，没设 `GIX_URL` 显示「GIX 没接上」 | MS-1–MS-5、GX-1–GX-7、EX-22、GT-11、LY-41 | P1 | 已实现（W4 T4.2 A6–A8、C6；GIX 侧端点归 T4.1） |
 | GV-25 | 决定与回流 · 架构台不处理（ADR-0094 底稿 §14，W4 A1/A2/A5/A9；契约 X6、X11，接口约定 55）：架构台不做确认、裁决、派活——侧栏待办页删除，入口去 GIX「等你」；画布角标「n 件在 GIX 处理 ↗」；核对卡只读，待确认发 R1 决定卡、待修发 R4 线索，每条写去向；设计信息条「交给 AI」改「拆成任务」（R3，已认可时用主色，「回到起草」降为次要按钮并隔开），「归档」由合入事件触发（`arch sketch archive --design`）；GIX 没接上时写「GIX 没接上」、不发请求。规则见 02 WB | 底稿 §14、WB-11 | P1 | 已实现（W4；收官修补 fx-a9） |
 | GV-26 | 人的决定落盘与约定内的新连线（ADR-0094，59 号裁决；契约 X3、X6、X8）：放行门的架构检查给了约定草图时，约定内、描述还没跟上的新连线不判红，只提示「描述待跟上 N 条」，由合入后的过期检查接上；回合检查干净时不说话；GIX 执行机按卡上的决定只登记卡上写的人拥有文件（`arch own --files`）、写描述复核记录（`arch review --modules`）；履历与图解来历标出「合入后自建」的任务 | GT-12、TC-5、OW-1、RV-1、GX-8、SL-10、SV-5、WB-10 | P1 | 已实现（W4 合并，fx-a8） |
+| GV-27 | 约定新建的模块不报偏离（第二轮 R3，L-89，85 号方案 Q5；契约「第二轮补充」）：约定草图新建、代码已落在它父模块下的模块，放行门的架构检查与草图核对都不报偏离、不判红，只列进 `plannedNewModules`，合入后由说明书任务补进描述；约定了没做的、不是约定里的照旧报；任务视角信息条多一个「约定新建 N」 | GT-13、SK-7 | P1 | 已实现（第二轮 D 线） |
 
 ### 4.9 agent 接口
 
@@ -963,6 +964,14 @@ SK-6–SK-11 是叠在分层总览上的编辑态（ADR-0024），由 SK-12–SK
 2. 改一个人拥有的文件后 `lint:model` 的 `owned.changed` 写「和登记时不一样了」，不说是谁改的。
 3. 已认可设计的信息条：「拆成任务」是主色按钮在前，「回到起草」是不着色的按钮、在最后、隔一道竖线。
 4. `arch sketch archive --design <设计>` 与 `arch sketch archive <设计>` 结果相同；两者都没给是用法错误、退出码 2。
+
+### 6.53 约定新建的模块不报偏离（已实现，第二轮 D 线，L-89；待协调会话验收）
+
+自动化：`tests/access/plannedNew.test.ts`（gate、sketch-check、turn-check、纯函数 `plannedNewModules`）、`tests/model/governance/taskView.test.ts` 的 R3；E2E 本轮不运行。
+
+1. 任务 B（gix#10026）回放：描述用 99e97f20 之前那版、约定草图有「挡门项推导」，`arch sketch-check --sketch <草图> --base 3ef6a70 --against 870650a` 的 `missing-module` 与两条 `missing-relation` 都是 info、`consistent: true`，`plannedNewModules` 列出 `flow.work.task.blockers`（文件 `packages/core/src/modules/task/blockers.ts`）；`arch gate` 同参数绿、`counts.plannedNewModules: 1`。
+2. 约定了却没落代码（父模块下没有新文件）：`missing-module` 仍是 error。
+3. 任务视角里约定新建的模块不算偏离，信息条多一个「约定新建 1」，悬停列出名字与父模块。
 
 ## 7. 后续方向
 

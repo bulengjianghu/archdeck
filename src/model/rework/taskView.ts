@@ -11,8 +11,8 @@ import { compareSketch } from '../intent/check'
 import type { SketchCheck, SketchDeviation } from '../intent/types'
 import type { PackageEntry } from '../source/types'
 import type { LevelView, ModelIndex, SketchEntity } from '../types'
-import type { ChangedFile, CodeDeps, DiffResult, GateResult, GovernanceReport } from '../governance'
-import { checkSketchAgainstHead } from './sketchAgainst'
+import type { ChangedFile, CodeDeps, DiffResult, GateResult, GovernanceReport, PlannedNewModule } from '../governance'
+import { checkSketchAgainstHead, type PlannedNewInput } from './sketchAgainst'
 
 /** TV-1、TV-4：开发服务器给任务视角的源码载荷（GET /source/<项目>/task.json?base=&head=）——head 的清单与事实走 `?at=<head>` 的源码端点；
  * 改到的文件与 `arch diff` 同一条取法（git diff --numstat --no-renames --relative，GD-1） */
@@ -56,6 +56,8 @@ export interface TaskOverlay {
   /** TV-7：架构检查的结论；两边报告不全时为 null */
   verdict: 'green' | 'red' | null
   counts: { agreed: number; actual: number; deviations: number; violations: number }
+  /** R3（L-89）：约定新建、代码已落在父模块下的模块（不算偏离，合入后说明书补上） */
+  plannedNewModules: PlannedNewModule[]
 }
 
 export interface TaskOverlayInput {
@@ -67,6 +69,8 @@ export interface TaskOverlayInput {
   sketch: SketchEntity | null
   /** head 的治理报告：草图核验用它的端口实现者与模块依赖（X24、SK-3，契约 X4 §4.2「核验对象是 I1 在 head 上的加载结果」） */
   headReport?: Pick<GovernanceReport, 'implementers' | 'moduleDeps'> | null
+  /** R3（L-89）：约定新建的模块与核对它的连线要用的 head 代码事实（同 `sketch-check --sketch --base`）；没有为 null */
+  plannedNew?: PlannedNewInput | null
 }
 
 const emptyMark = (): TaskModuleMark => ({ agreed: false, files: 0, deviations: [], violations: [] })
@@ -137,8 +141,10 @@ export function taskOverlay(input: TaskOverlayInput): TaskOverlay {
     for (const id of agreedModules(index, sketch)) mark(id).agreed = true
     // SK-6：有 base..head 的结构差异时出「约定外」（与 `arch diff --sketch`、`sketch-check --sketch --base` 同一份）
     const added = branch ? [...branch.diff.deps.added, ...branch.diff.deps.reversed].map(d => ({ key: d.key, from: d.from.id, to: d.to.id, files: d.files })) : null
-    const r = checkSketchAgainstHead(index, sketch, { head: input.headReport ?? null, added })
+    const r = checkSketchAgainstHead(index, sketch, { head: input.headReport ?? null, added, planned: input.plannedNew ?? null })
     check = r.check
+    // R3：约定新建的模块在画布上还没有位置，它的父模块是落点
+    for (const m of r.plannedNewModules) if (index.modules.has(m.parent) && m.parent !== index.rootId) mark(m.parent).agreed = true
     for (const { deviation: d } of r.deviations) {
       if (d.severity === 'info') continue
       deviations.push(d)
@@ -177,6 +183,7 @@ export function taskOverlay(input: TaskOverlayInput): TaskOverlay {
     sketch: check,
     verdict: gate ? gate.verdict : null,
     counts: { agreed: agreed.length, actual: actual.length, deviations: deviations.length, violations: violations.length },
+    plannedNewModules: sketch ? [...(input.plannedNew?.modules ?? [])] : [],
   }
 }
 

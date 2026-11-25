@@ -227,6 +227,7 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
         headFiles: computed(() => (files.payload.value?.status === 'local' ? files.payload.value.files : null)),
         headEntryOf: facts.entryOf,
         headStatus: facts.status,
+        headDeps: computed(() => (sourceSync.facts.value?.status === 'ok' ? sourceSync.facts.value.value.deps.deps : null)),
       })
     : null
   // 步骤的代码证据（S16、S17）：时序图的「?」由 run 交给 Layout，所以先于 run 创建

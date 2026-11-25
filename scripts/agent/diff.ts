@@ -33,11 +33,12 @@ import {
   type DiffResult,
   type GateResult,
   type ModelIndex,
+  type PlannedNewModule,
   type SketchDef,
   type SketchDeviation,
   type SliceSpec,
 } from '../../src/model'
-import { GateError, docHead, loadOne, loadSides, type GateOptions, type Side } from './gate'
+import { GateError, docHead, loadOne, loadSides, plannedNewOf, type GateOptions, type Side } from './gate'
 
 // ── 两个提交之间改了哪些文件 ──
 
@@ -118,6 +119,8 @@ export interface SketchDeviationDoc {
   satisfiedBy?: { code: number }
   /** A-5（联调 54）：描述里已有一条更粗的关系覆盖它（关系 ID 与两端） */
   coveredBy?: { relation: string; from: { id: string; name: string }; to: { id: string; name: string } }
+  /** R3（L-89）：约定新建、代码已落在父模块下的模块——missing-module 降为 info */
+  plannedNew?: { parent: { id: string; name: string }; files: string[] }
 }
 
 export interface SketchCheckResult {
@@ -127,6 +130,8 @@ export interface SketchCheckResult {
   deviations: SketchDeviationDoc[]
   counts: { error: number; warning: number; info: number }
   consistent: boolean
+  /** R3（L-89）：约定新建的模块；没有 base 时为空数组 */
+  plannedNewModules: PlannedNewModule[]
 }
 
 /** SK-2：人话一句——按种类给模板，只用模块与接口的名字（不出 ID） */
@@ -190,11 +195,13 @@ export function checkExternalSketch(
   ext: ExternalSketch,
   accepted: readonly AcceptedDeviation[],
   added?: readonly AddedDep[] | null,
+  plannedNew?: readonly PlannedNewModule[] | null,
 ): SketchCheckResult {
   const l = head.loaded
-  // 核验与 SK-3 降级、SK-5、SK-6 在模型层（checkSketchAgainstHead），任务视角同一份（D8）
-  const r = checkSketchAgainstHead(l.index, ext.entities[0], { accepted, head: l.report, added: added ?? null })
-  const deviations: SketchDeviationDoc[] = r.deviations.map(({ deviation: d, code, satisfiedBy, coveredBy }) => {
+  // 核验与 SK-3 降级、SK-5、SK-6、R3 在模型层（checkSketchAgainstHead），任务视角同一份（D8）
+  const planned = plannedNew ? { modules: plannedNew, deps: l.deps, owners: l.own.owners } : null
+  const r = checkSketchAgainstHead(l.index, ext.entities[0], { accepted, head: l.report, added: added ?? null, planned })
+  const deviations: SketchDeviationDoc[] = r.deviations.map(({ deviation: d, code, satisfiedBy, coveredBy, plannedNew: pn }) => {
     const target: SketchDeviationDoc['target'] = {
       ...(d.target.modules ? { modules: d.target.modules.map(id => ({ id, name: nameIn(l.index, ext.def, id) })) } : {}),
       ...(d.target.relation ? { relation: d.target.relation } : {}),
@@ -217,17 +224,20 @@ export function checkExternalSketch(
       code: d.code,
       severity: d.severity,
       // A-5（联调 54）：描述里已有更粗的关系覆盖时直说是哪条，不说「描述还没跟上」
-      title: coveredBy
-        ? `${deviationTitle(l.index, ext.def, d)}（${code ? '代码里已有依赖，' : ''}描述里已有更粗的「${nameIn(l.index, ext.def, coveredBy.from)} → ${nameIn(l.index, ext.def, coveredBy.to)}」（${coveredBy.relation}）覆盖）`
-        : code
-          ? `${deviationTitle(l.index, ext.def, d)}（代码里已有依赖，描述还没跟上）`
-          : deviationTitle(l.index, ext.def, d),
+      title: pn
+        ? `约定新建的「${nameIn(l.index, ext.def, entityOf(d))}」已落在「${nameIn(l.index, ext.def, pn.parent)}」下，合入后说明书补上`
+        : coveredBy
+          ? `${deviationTitle(l.index, ext.def, d)}（${code ? '代码里已有依赖，' : ''}描述里已有更粗的「${nameIn(l.index, ext.def, coveredBy.from)} → ${nameIn(l.index, ext.def, coveredBy.to)}」（${coveredBy.relation}）覆盖）`
+          : code
+            ? `${deviationTitle(l.index, ext.def, d)}（代码里已有依赖，描述还没跟上）`
+            : deviationTitle(l.index, ext.def, d),
       message: d.message,
       target,
       ...(anchor ? { anchor } : {}),
       rules: d.rules,
       ...(d.accepted ? { accepted: { reason: d.accepted.reason } } : {}),
       ...(satisfiedBy ? { satisfiedBy } : {}),
+      ...(pn ? { plannedNew: { parent: { id: pn.parent, name: nameIn(l.index, ext.def, pn.parent) }, files: pn.files } } : {}),
       ...(coveredBy
         ? {
             coveredBy: {
@@ -252,6 +262,7 @@ export function checkExternalSketch(
     deviations,
     counts,
     consistent: counts.error === 0 && counts.warning === 0,
+    plannedNewModules: r.plannedNewModules,
   }
 }
 
@@ -283,7 +294,7 @@ export function runSketchCheck(opts: SketchOptions) {
     entryOf: s.head.entryOf,
     modelDir: s.modelDir,
   })
-  const r = checkExternalSketch({ loaded: s.head, ref: s.headRef, commit: s.headCommit }, ext, accepted, addedDepsOf(d))
+  const r = checkExternalSketch({ loaded: s.head, ref: s.headRef, commit: s.headCommit }, ext, accepted, addedDepsOf(d), plannedNewOf(s, ext.def))
   return { ...docHead('arch.sketch-check', opts, s.ready.project), base: { ref: opts.base, commit: s.ready.baseCommit }, ...r }
 }
 
@@ -308,6 +319,7 @@ export function computeDiff(opts: DiffOptions): { doc: DiffDoc; index: ModelInde
   const ext = opts.sketch ? readExternalSketch(opts.sketch, opts.sketchShown) : undefined
   const accepted = readAccepted(opts.accepted)
   const s = loadSides(opts)
+  const plannedNew = ext?.entities[0] ? plannedNewOf(s, ext.def) : null
   // GD-1–GD-5：与任务视角同一个入口（diffSides，D8）
   const { diff: result, gate } = diffSides({
     index: s.head.index,
@@ -318,9 +330,9 @@ export function computeDiff(opts: DiffOptions): { doc: DiffDoc; index: ModelInde
     headIssues: s.head.issues,
     modelDir: s.modelDir,
     // 联调 64 A-1：带 --sketch 时约定覆盖的新连线不算「没描述」（同 arch gate --sketch），slice --diff 不再把它画成违规
-    ...(ext?.entities[0] ? { planned: plannedCover(s.head.index, ext.entities[0].def) } : {}),
+    ...(ext?.entities[0] ? { planned: plannedCover(s.head.index, ext.entities[0].def), plannedNew: plannedNew ?? [] } : {}),
   })
-  const sketch = ext ? checkExternalSketch({ loaded: s.head, ref: s.headRef, commit: s.headCommit }, ext, accepted, addedDepsOf(result)) : null
+  const sketch = ext ? checkExternalSketch({ loaded: s.head, ref: s.headRef, commit: s.headCommit }, ext, accepted, addedDepsOf(result), plannedNew) : null
   const doc: DiffDoc = {
     ...docHead('arch.diff', opts, s.ready.project),
     base: { ref: opts.base, commit: s.ready.baseCommit },

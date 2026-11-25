@@ -146,7 +146,7 @@ describe('GT-1 新增违规', () => {
     expect(d.violationsKnown).toBe(1)
     expect(d.cycles.grew).toBe(false)
     expect(d.undescribed).toEqual([])
-    expect(d.counts).toEqual({ violations: 0, cyclesAdded: 0, undescribed: 0, plannedUndescribed: 0, owned: 0 })
+    expect(d.counts).toEqual({ violations: 0, cyclesAdded: 0, undescribed: 0, plannedUndescribed: 0, plannedNewModules: 0, owned: 0 })
     expect(d.summary).toBe('没有新增违反架构规矩；环没有增加；没有新增没描述的依赖')
   })
 })

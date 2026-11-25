@@ -111,7 +111,7 @@ export type { BundleHandles, HandleGroup, HandleItem } from './carrier'
 export { levelContrast, placeCounts, unjudgedReason } from './contrast'
 export type { ClaimVerdict, ContrastMember, ContrastPlace, ContrastPlaceCounts, DiffKind, LevelContrast, UnjudgedReason } from './contrast'
 export { elementOrder } from './surface'
-export { compareGate, type GateResult, type GateInput, type GateSide, type GateModule, type GatePrinciple, type GateViolation, type GateCycle, type GateUndescribed, type GateEvidence, type PrincipleSource } from './branchGate'
+export { compareGate, type GateResult, type GateInput, type GateSide, type GateModule, type GatePrinciple, type GateViolation, type GateCycle, type GateUndescribed, type GateEvidence, type PrincipleSource, type PlannedNewModule } from './branchGate'
 export { compareDiff, diffSides, type DiffSide, type DiffSidesInput, type DiffResult, type DiffInput, type DiffDep, type DiffTouched, type ChangedFile, type HardKind } from './branchDiff'
 export { locatePaths, type BatchLocation, type BatchLocateInput, type PathModule, type PathLocation } from './batchLocate'
 export {

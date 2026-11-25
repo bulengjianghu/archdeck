@@ -200,6 +200,8 @@ export interface DiffSidesInput {
   modelDir?: string
   /** C-1(a)：约定草图关系覆盖的新连线（plannedCover），同 `arch gate --sketch`——给了就不算「没描述」、另列 plannedUndescribed（联调 64 A-1） */
   planned?: GateInput['planned']
+  /** R3（L-89）：约定新建的模块（plannedNewModules 算好的），原样进 gate 结果 */
+  plannedNew?: GateInput['plannedNew']
 }
 
 /**
@@ -208,7 +210,7 @@ export interface DiffSidesInput {
  */
 export function diffSides(input: DiffSidesInput): { gate: GateResult; diff: DiffResult } {
   const { index, base, head } = input
-  const gate = compareGate({ index, base: base.report, head: head.report, headIssues: input.headIssues ?? [], modelDir: input.modelDir ?? '', planned: input.planned })
+  const gate = compareGate({ index, base: base.report, head: head.report, headIssues: input.headIssues ?? [], modelDir: input.modelDir ?? '', planned: input.planned, plannedNew: input.plannedNew })
   const files = new Set([...base.files, ...head.files])
   const ignored = (f: string) => head.own.ignored.has(f) || base.own.ignored.has(f)
   const diff = compareDiff({

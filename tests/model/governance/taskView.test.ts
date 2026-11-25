@@ -108,6 +108,25 @@ describe('TV-5 偏离：草图核对（X4）对不上的，按稳定键', () => 
     expect(o.modules.get('core.util')!.deviations).toEqual(['missing-relation:rel.task.api-util'])
     expect(o.agreed.sort()).toEqual(['core.api', 'core.impl', 'core.util'])
   })
+  it('R3（L-89）：约定新建、代码已落在父模块下的模块不算偏离，列进 plannedNewModules，父模块是落点；没落代码的照旧是偏离', () => {
+    const { index } = fixture()
+    const s = sketchOf(`
+sketch:
+  id: t-new
+  mount: core
+  modules:
+    - { id: core.fresh, name: 新件, responsibility: 新建 }
+`)
+    const without = taskOverlay({ index, branch: null, sketch: s })
+    expect(without.deviations.map(d => d.key)).toEqual(['missing-module:core.fresh'])
+    expect(without.plannedNewModules).toEqual([])
+    const fresh = [{ id: 'core.fresh', name: '新件', parent: 'core', files: ['src/core/fresh.ts'] }]
+    const o = taskOverlay({ index, branch: null, sketch: s, plannedNew: { modules: fresh, deps: [], owners: new Map() } })
+    expect(o.deviations).toEqual([])
+    expect(o.plannedNewModules).toEqual(fresh)
+    expect(o.agreed).toContain('core')
+    expect(o.sketch!.deviations.find(d => d.key === 'missing-module:core.fresh')).toBeDefined()
+  })
 })
 
 describe('TV-6、TV-7 违规与架构检查', () => {

@@ -12,7 +12,7 @@ import { locateAll } from '../intent/edit/locate'
 import type { AcceptedDeviation, SketchCheck, SketchDeviation } from '../intent/types'
 import { moduleName } from '../names'
 import { ROOT_MOUNT, type ModelIndex, type SketchEntity } from '../types'
-import type { GovernanceReport } from '../governance'
+import type { FileDep, GovernanceReport, PlannedNewModule } from '../governance'
 
 /** base→head 之间新增（含变方向）的一条模块依赖（结构差异 GD-2 的 deps.added / deps.reversed） */
 export interface AddedDep {
@@ -32,12 +32,83 @@ export interface HeadSketchDeviation {
   satisfiedBy?: { code: number }
   /** A-5（联调 54）：缺的关系被描述里一条更粗的关系覆盖（两端各是草图关系两端的祖先或自己，至少一端更粗） */
   coveredBy?: { relation: string; from: string; to: string }
+  /** R3（L-89）：约定新建、代码已落在父模块下的模块——missing-module 降为 info */
+  plannedNew?: { parent: string; files: string[] }
 }
 
 export interface HeadSketchCheck {
   check: SketchCheck
   deviations: HeadSketchDeviation[]
   counts: { error: number; warning: number; info: number }
+  /** R3（L-89）：约定新建的模块（没给 planned 为空数组） */
+  plannedNewModules: PlannedNewModule[]
+}
+
+/** R3：约定新建的模块与核对它的连线要用的代码事实 */
+export interface PlannedNewInput {
+  modules: readonly PlannedNewModule[]
+  /** head 的文件依赖（K1） */
+  deps: readonly Pick<FileDep, 'from' | 'to'>[]
+  /** head 的文件归属 */
+  owners: ReadonlyMap<string, readonly string[]>
+}
+
+/**
+ * R3（第二轮，L-89，契约「第二轮补充」R3.1）：约定新建的模块——约定草图里写了、描述里还没有的模块，按草图父链接到描述里最近的祖先 P；
+ * base→head 新加的源码文件里归属正好是 P 本身的，就是它的文件。同一个 P 下新建了几个模块时，路径里含模块 ID 最后一段的分给它，
+ * 一个也分不到的文件列给这几个模块。没有文件的不算（代码还没落，照旧报 missing-module）。按 ID 排序。纯函数
+ */
+export function plannedNewModules(
+  index: ModelIndex,
+  def: SketchEntity['def'],
+  input: { owners: ReadonlyMap<string, readonly string[]>; added: Iterable<string> },
+): PlannedNewModule[] {
+  const located = locateAll(def)
+  const parent = new Map(located.map(m => [m.id, m.parentId]))
+  const anchor = (id: string): string | undefined => {
+    const seen = new Set([id])
+    let p = parent.get(id)
+    while (p && !index.modules.has(p) && !seen.has(p)) {
+      seen.add(p)
+      p = parent.get(p)
+    }
+    return p && index.modules.has(p) ? p : undefined
+  }
+  const groups = new Map<string, { id: string; name: string }[]>()
+  for (const m of located) {
+    if (index.modules.has(m.id)) continue
+    const p = anchor(m.id)
+    if (p) groups.set(p, [...(groups.get(p) ?? []), { id: m.id, name: m.node.name ?? m.id }])
+  }
+  if (!groups.size) return []
+  const added = [...new Set(input.added)].sort()
+  const out: PlannedNewModule[] = []
+  for (const [p, mods] of groups) {
+    const files = added.filter(f => input.owners.get(f)?.includes(p))
+    if (!files.length) continue
+    const seg = (id: string) => id.slice(id.lastIndexOf('.') + 1).toLowerCase()
+    const hit = (f: string, id: string) => f.toLowerCase().includes(seg(id))
+    const leftover = files.filter(f => !mods.some(m => hit(f, m.id)))
+    for (const m of mods) {
+      const mine = mods.length === 1 ? files : [...files.filter(f => hit(f, m.id)), ...leftover].sort()
+      if (mine.length) out.push({ id: m.id, name: m.name, parent: p, files: mine })
+    }
+  }
+  return out.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+}
+
+/** R3：一端是约定新建模块的草图关系，head 的文件依赖里有几条从一端到另一端（新模块按它的文件，描述里的按归属子树） */
+function plannedRelationDeps(index: ModelIndex, rel: { from: string; to: string }, planned: PlannedNewInput): number {
+  const byId = new Map(planned.modules.map(m => [m.id, new Set(m.files)]))
+  if (!byId.has(rel.from) && !byId.has(rel.to)) return 0
+  const member = (file: string, end: string) => {
+    const own = byId.get(end)
+    if (own) return own.has(file)
+    return (planned.owners.get(file) ?? []).some(o => o === end || (index.pathOf.get(o) ?? []).includes(end))
+  }
+  let n = 0
+  for (const d of planned.deps) if (member(d.from, rel.from) && member(d.to, rel.to)) n++
+  return n
 }
 
 /** head 的代码事实里从 a 的子树到 b 的子树的文件依赖条数 */
@@ -122,6 +193,8 @@ export function checkSketchAgainstHead(
     head?: Pick<GovernanceReport, 'moduleDeps' | 'implementers'> | null
     /** SK-6：base→head 新增的模块依赖；给了才出「约定外」（没有 base 就不出这一类） */
     added?: readonly AddedDep[] | null
+    /** R3（L-89）：约定新建的模块与核对要用的代码事实；给了才降级 */
+    planned?: PlannedNewInput | null
   } = {},
 ): HeadSketchCheck {
   const persistent = index.model.sketches.filter(s => sketchLifetime(s) === 'persistent')
@@ -137,15 +210,23 @@ export function checkSketchAgainstHead(
   const unplanned = opts.added ? unplannedDeviations(index, sketch, opts.added, opts.accepted ?? []) : []
   const check: SketchCheck = unplanned.length ? { ...base, deviations: [...base.deviations, ...unplanned] } : base
   const counts = { error: 0, warning: 0, info: 0 }
+  const planned = opts.planned ?? null
+  const fresh = new Map((planned?.modules ?? []).map(m => [m.id, m]))
   const deviations = check.deviations.map((d): HeadSketchDeviation => {
     const rel = d.target.relation ? (sketch.def.relations ?? []).find(r => r.id === d.target.relation) : undefined
-    const code = head && d.code === 'sketch.missing-relation' && rel ? codeDepsBetween(index, head, rel.from, rel.to) : 0
+    const missingRel = d.code === 'sketch.missing-relation' && rel
+    // R3：端点是约定新建的模块时按它的文件数文件依赖（模块依赖里没有它）
+    const code = missingRel ? (planned && (fresh.has(rel.from) || fresh.has(rel.to)) ? plannedRelationDeps(index, rel, planned) : head ? codeDepsBetween(index, head, rel.from, rel.to) : 0) : 0
     const demote = code > 0 && d.severity === 'warning'
-    const cover = d.code === 'sketch.missing-relation' && rel ? coarserRelation(index, rel, sketchParents(sketch.def)) : null
-    const out: HeadSketchDeviation = {
-      ...(demote ? { deviation: { ...d, severity: 'info' as const }, code, satisfiedBy: { code } } : { deviation: d, code }),
-      ...(cover ? { coveredBy: cover } : {}),
-    }
+    const cover = missingRel ? coarserRelation(index, rel, sketchParents(sketch.def)) : null
+    // R3（L-89）：约定新建、代码已落在父模块下的模块不算没做——降为 info，合入后说明书补
+    const pm = d.code === 'sketch.missing-module' ? fresh.get(d.key.slice(d.key.indexOf(':') + 1)) : undefined
+    const out: HeadSketchDeviation = pm
+      ? { deviation: { ...d, severity: 'info' as const }, code: 0, plannedNew: { parent: pm.parent, files: pm.files } }
+      : {
+          ...(demote ? { deviation: { ...d, severity: 'info' as const }, code, satisfiedBy: { code } } : { deviation: d, code }),
+          ...(cover ? { coveredBy: cover } : {}),
+        }
     counts[out.deviation.severity]++
     return out
   })
@@ -156,7 +237,7 @@ export function checkSketchAgainstHead(
     check.counts = c
     check.consistent = c.error === 0 && c.warning === 0
   }
-  return { check, deviations, counts }
+  return { check, deviations, counts, plannedNewModules: [...(planned?.modules ?? [])] }
 }
 
 /**

@@ -9,7 +9,7 @@
  */
 import { addedDepsOf, computeDiff, type DiffOptions } from './diff'
 import { docHead, type GateOptions } from './gate'
-import { outOfScopeDeps, plannedCover, type GateCycle, type GateUndescribed, type GateViolation } from '../../src/model'
+import { outOfScopeDeps, plannedCover, type GateCycle, type GateUndescribed, type GateViolation, type PlannedNewModule } from '../../src/model'
 
 export interface TurnOptions extends Omit<GateOptions, 'base' | 'head'> {
   /** 缺省 HEAD：看工作树里还没提交的改动 */
@@ -37,7 +37,9 @@ export interface TurnDoc extends ReturnType<typeof docHead<'arch.turn-check'>> {
   unplanned: TurnUnplanned[] | null
   /** TC-6：挂载点之外新加的模块依赖（不在约定范围，只提示；没给 --sketch 为 null，根挂载为空数组） */
   outOfScope: TurnUnplanned[] | null
-  counts: { violations: number; undescribed: number; cyclesAdded: number; unplanned: number; outOfScope: number }
+  /** R3（L-89）：约定新建、代码已落在父模块下的模块（只带着走，不出提示行、不影响 clean）；没给 --sketch 为 null */
+  plannedNewModules: PlannedNewModule[] | null
+  counts: { violations: number; undescribed: number; cyclesAdded: number; unplanned: number; outOfScope: number; plannedNewModules: number }
   /** 给智能体看的几行（TC-3）；第一行是结论 */
   lines: string[]
   /** TC-5（联调 54 G-2）：没有任何提示；`--text` 时 stdout 为空，钩子不说话 */
@@ -69,6 +71,7 @@ export function runTurnCheck(opts: TurnOptions): TurnDoc {
     cyclesAdded: grew ? Math.max(1, gate.cycles.added.length) : 0,
     unplanned: unplanned?.length ?? 0,
     outOfScope: outOfScope?.length ?? 0,
+    plannedNewModules: doc.sketch?.plannedNewModules.length ?? 0,
   }
   const scope = base === 'HEAD' ? '本回合还没提交的改动' : `相对 ${base} 的改动`
   const lines: string[] = []
@@ -111,6 +114,7 @@ export function runTurnCheck(opts: TurnOptions): TurnDoc {
     cycles: gate.cycles,
     unplanned,
     outOfScope,
+    plannedNewModules: doc.sketch ? doc.sketch.plannedNewModules : null,
     counts,
     lines,
     clean: !found.length && !outOfScope?.length,

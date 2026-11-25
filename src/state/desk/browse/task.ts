@@ -12,7 +12,10 @@ import {
   assignFiles,
   diffSides,
   plannedCover,
+  plannedNewModules,
   governanceReport,
+  type FileDep,
+  type PlannedNewModule,
   type EntryOf,
   parseDesignSketches,
   taskNodeMarks,
@@ -49,6 +52,8 @@ export interface TaskInputs {
   headEntryOf: ComputedRef<EntryOf | null>
   /** head 的代码事实还在取 / 出错（信息条说明） */
   headStatus: ComputedRef<'ready' | 'loading' | 'design' | 'error'>
+  /** R3（L-89）：head 的文件依赖（核对约定新建模块的连线）；没取到为 null。缺省为 null */
+  headDeps?: ComputedRef<readonly FileDep[] | null>
 }
 
 /** 信息条的一行 */
@@ -66,6 +71,8 @@ export interface TaskSummary {
   /** 有没有约定（草图）；没有时约定 / 偏离不显示数字 */
   hasSketch: boolean
   counts: TaskOverlay['counts']
+  /** R3（L-89）：约定新建、代码已落在父模块下的模块（不算偏离，合入后说明书补上） */
+  plannedNewModules: PlannedNewModule[]
   /** TV-7：架构检查 ✓ / ✗；还没算出来为 null */
   verdict: 'green' | 'red' | null
 }
@@ -76,7 +83,7 @@ export function parseTaskSketch(text: string, task: string): { sketch: SketchEnt
   return s ? { sketch: s, error: null } : { sketch: null, error: '约定草图读不出：格式不对，或文件里没有 sketch' }
 }
 
-export function createTask({ link, fetcher, index, view, headOwn, headReport, headFiles, headEntryOf, headStatus }: TaskInputs) {
+export function createTask({ link, fetcher, index, view, headOwn, headReport, headFiles, headEntryOf, headStatus, headDeps }: TaskInputs) {
   const source = shallowRef<Resource<TaskSourcePayload>>({ status: 'loading' })
   const sketchText = shallowRef<Resource<string> | null>(link.sketch ? { status: 'loading' } : null)
 
@@ -116,6 +123,18 @@ export function createTask({ link, fetcher, index, view, headOwn, headReport, he
     return s.status === 'ok' && index.value && own ? governanceReport(index.value, own, s.value.base, s.value.base.deps, null) : null
   })
 
+  /** R3（L-89）：约定新建的模块——base→head 新加的源码文件落在草图新模块的父模块下（同 `arch gate --sketch` 的 plannedNewOf） */
+  const plannedNew = computed<PlannedNewModule[] | null>(() => {
+    const idx = index.value
+    const s = source.value
+    const hOwn = headOwn.value
+    const def = sketch.value?.sketch?.def
+    if (!idx || !def || s.status !== 'ok' || !hOwn || !headFiles.value) return null
+    const base = new Set(s.value.base.files)
+    const added = headFiles.value.filter(f => !base.has(f) && !hOwn.ignored.has(f))
+    return plannedNewModules(idx, def, { owners: hOwn.owners, added })
+  })
+
   /** D8：结构差异与架构检查——同 `arch diff`（diffSides）；base、head 的报告与归属都在时才算 */
   const branch = computed(() => {
     const idx = index.value
@@ -132,14 +151,22 @@ export function createTask({ link, fetcher, index, view, headOwn, headReport, he
       changes: s.value.changed,
       entryOf: headEntryOf.value,
       // 联调 64 A-1：约定草图覆盖的新连线不算「没描述」，与执行机的 `arch gate --sketch` 同口径（GIX 放行门判绿时这里也不画 ✗）
-      ...(sketch.value?.sketch ? { planned: plannedCover(idx, sketch.value.sketch.def) } : {}),
+      ...(sketch.value?.sketch ? { planned: plannedCover(idx, sketch.value.sketch.def), plannedNew: plannedNew.value ?? [] } : {}),
     })
   })
 
   const overlay = computed<TaskOverlay | null>(() => {
     const idx = index.value
     if (!idx || source.value.status !== 'ok') return null
-    return taskOverlay({ index: idx, branch: branch.value, sketch: sketch.value?.sketch ?? null, headReport: headReport.value })
+    const pn = plannedNew.value
+    const hOwn = headOwn.value
+    return taskOverlay({
+      index: idx,
+      branch: branch.value,
+      sketch: sketch.value?.sketch ?? null,
+      headReport: headReport.value,
+      plannedNew: pn && hOwn ? { modules: pn, deps: headDeps?.value ?? [], owners: hOwn.owners } : null,
+    })
   })
 
   /** TV-8：本层视图节点上的任务标记 */
@@ -167,6 +194,7 @@ export function createTask({ link, fetcher, index, view, headOwn, headReport, he
       errors,
       hasSketch: !!sketch.value?.sketch,
       counts: o?.counts ?? { agreed: 0, actual: 0, deviations: 0, violations: 0 },
+      plannedNewModules: o?.plannedNewModules ?? [],
       verdict: o && headReport.value ? o.verdict : null,
     }
   })
