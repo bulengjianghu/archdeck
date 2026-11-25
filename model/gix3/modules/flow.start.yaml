@@ -122,7 +122,7 @@ modules:
     responsibility: >-
       第三轮 S2：buildLegend 对结构约定里的模块调架构台 arch summary（经架构台执行端口，约定新建的带草图原文），每个模块给名字、一句话、层、父模块、
       深链（按配置的架构台根地址拼 deepLinkOf）与新建的「放在「X」下面：理由」，另给架构总览地址；架构台没配、没接上或没查到时只给名字、不给链接，
-      约定新建的模块从草图里简单读一句话与父模块兜底（sketchModuleInfo）。在写事务外调，结果由调用方存进卡与方案档案，看卡时不再现算。
+      约定新建的模块从草图里简单读一句话与父模块兜底（sketchModuleInfo）。在写事务外调，结果由调用方存进卡与方案档案，看卡时不再现算。接上架构台时模块名以架构台给的为准（智能体写的名字只在没接上时用）。
     codeRefs: [packages/core/src/modules/plan/legend.ts]
     provides: [if.flow.start.plan.buildLegend]
 
