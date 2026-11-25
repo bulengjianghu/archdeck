@@ -27,6 +27,7 @@ modules:
     invariants:
       - 纯函数：不碰 DOM、不发请求、不读全局状态 S（可在 vm 里单测）
       - 门的结论 k 只从服务端 release_state.k 映射；没有 release_state 即「还没判」
+      - 门缺项归谁照服务端挡门项清单 release_state.blockers；清单里没有的（旧服务端）照抄门判
       - 服务端没给的字段给 null，界面显示「—」，不造数据
     excludes: [调工具读数据 → ui.live, 判门与缺什么 → flow.merge.gate, 放行状态与偏离卡 → flow.work.task]
 

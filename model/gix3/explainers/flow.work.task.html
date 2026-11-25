@@ -1,7 +1,8 @@
 <!doctype html>
 <html lang="zh-CN">
   <head>
-    <meta name="arch-basis" content="v1 3cf48dfc71097114 flow.work.task#abstraction=9e72a108 flow.work.task#children=a8f4e198 flow.work.task#excludes=5b47d1ec flow.work.task#invariants=99338ba7 flow.work.task#responsibility=2c36a884 flow.work.task#summary=c9c1435a flow.work.task.board#summary=4296b277 flow.work.task.create#summary=ee595637 flow.work.task.hard#summary=9a05835c flow.work.task.release#summary=9e03e5c8 flow.work.task.repo#summary=a429b67b flow.work.task.runs#summary=c0682995 flow.work.task.state#summary=7d169f19 flow.work.task.tools#summary=a9d1bf25 flow.work.task.view#summary=635066f4 flow.work.task.waiting#summary=c78dab85 rel:rel.work.release-hard=1dd19383 rel:rel.work.tools-create=e9bb1a42 rel:rel.work.tools-view=d96184ae rel:rel.work.tools-waiting=b23a3e3c rel:rel.work.view-board=d671591a rel:rel.work.view-release=1fb8b716 rel:rel.work.view-runs=4e9e6182 rel:rel.work.view-state=3563e880 rel:rel.work.waiting-view=a5db2d75">
+    <meta name="arch-origin" content="v1 task=gix%2310027 url=http%3A%2F%2F127.0.0.1%3A7331%2Fui%2F%23%2Ftasks%2Fgix-10027 at=2026-11-25">
+    <meta name="arch-basis" content="v1 5a875a7b6192c204 flow.work.task#abstraction=7d653365 flow.work.task#children=3c2cc63f flow.work.task#excludes=5b47d1ec flow.work.task#invariants=5b7ce102 flow.work.task#responsibility=2c36a884 flow.work.task#summary=c9c1435a flow.work.task.blockers#invariants=37cca1eb flow.work.task.blockers#summary=92866fce flow.work.task.board#summary=4296b277 flow.work.task.create#summary=ee595637 flow.work.task.hard#summary=9a05835c flow.work.task.release#summary=9e03e5c8 flow.work.task.repo#summary=a429b67b flow.work.task.runs#summary=c0682995 flow.work.task.state#summary=7d169f19 flow.work.task.tools#summary=a9d1bf25 flow.work.task.view#summary=635066f4 flow.work.task.waiting#summary=c78dab85 rel:rel.task-release-blockers=48efdc93 rel:rel.task-state-blockers=7ae27de1 rel:rel.work.release-hard=1dd19383 rel:rel.work.tools-create=e9bb1a42 rel:rel.work.tools-view=d96184ae rel:rel.work.tools-waiting=b23a3e3c rel:rel.work.view-board=d671591a rel:rel.work.view-release=1fb8b716 rel:rel.work.view-runs=4e9e6182 rel:rel.work.view-state=3563e880 rel:rel.work.waiting-view=a5db2d75">
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>任务 · 取一次数，算出所有结论</title>
@@ -60,7 +61,7 @@
     <h1>任务：取一次数，算出所有结论</h1>
     <p class="lede">
       在 <span data-arch="flow.work">任务与执行段</span> 里，任务这一块只回答「这个任务现在怎么样」：<span data-arch="flow.work.task.view">审阅页视图</span>一次取齐事实，
-      <span data-arch="flow.work.task.state">事实态与下一步</span>、<span data-arch="flow.work.task.release">放行汇总</span>、<span data-arch="flow.work.task.hard">难撤回判定</span>、<span data-arch="flow.work.task.board">看板记录</span>只做计算，<span data-arch="flow.work.task.waiting">等你</span>把各任务的待办汇成一张单子。
+      <span data-arch="flow.work.task.blockers">挡门项推导</span>、<span data-arch="flow.work.task.state">事实态与下一步</span>、<span data-arch="flow.work.task.release">放行汇总</span>、<span data-arch="flow.work.task.hard">难撤回判定</span>、<span data-arch="flow.work.task.board">看板记录</span>只做计算，<span data-arch="flow.work.task.waiting">等你</span>把各任务的待办汇成一张单子。
     </p>
 
     <h2>取数一次，计算是纯的</h2>
@@ -214,6 +215,12 @@
       </svg>
       <figcaption>顺序固定，同一组事实就只有一个结论和一个「为什么」。偏离单独计数、不进门，以免把「没问人」与「做错了」混为一谈；难撤回只看路径，几处都要用，所以独立成一个小文件。</figcaption>
     </figure>
+
+    <h2>挡门项：哪些挡着、归谁，只算一次</h2>
+    <p>
+      「挡在哪、该谁动手」以前在挡门那件、「能信吗」、等你、下一步里各推一遍，改一处另一处就对不上。现在由<span data-arch="flow.work.task.blockers">挡门项推导</span>从门判缺项和实时状态一次算出清单，每项只归一方（你 / 智能体 / GIX）；<span data-arch="flow.work.task.release">放行汇总</span>和<span data-arch="flow.work.task.state">事实态与下一步</span>都照这份清单说。
+      门判比实时状态旧时按实时状态说：已过、作废的不再挡，门判后免了审核的改成「待重判」、归智能体。
+    </p>
 
     <h2>看板与等你：按两道门分组</h2>
     <p>

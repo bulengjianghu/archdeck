@@ -2,6 +2,7 @@
 # 2026-11-24 由 AI 生成（fx-model 区域子代理，读 gix3 fusion/main @ 9ad323f）。第二级 flow.work 在骨架里，这里只写补充条目与之下的内容。
 # 2026-11-24 按 gix3 fusion/main @ 580d491 补齐（融合 W1 收尾 / W2：草图核对结果、架构台深链、目标分支引用）。
 # 2026-11-25 按 gix3 fusion/main @ b2d88b6 补齐（融合 W3 / W4，fx-model2）。
+# 2026-11-25 按 gix3 main @ 143838a 补「挡门项推导」（gix#10026 合入后，说明书任务 gix#10027）。
 
 modules:
   - id: flow.work
@@ -25,10 +26,10 @@ modules:
       放行门的事实汇总（偏离归类、能信吗、动了哪里、难撤回、放行状态）、检查运行记录与运行范围；工具 task_list / task_get / task_open /
       task_set_status / task_self_made_ack / waiting_list。不负责门判本身与检查结果判定。
     codeRefs: [packages/core/src/modules/task/**]
-    abstraction: 按「取数 / 纯计算 / 工具」切分：view 一次取齐事实，release、release-state、board 是不读库的纯函数，界面只渲染它们的结果
+    abstraction: 按「取数 / 纯计算 / 工具」切分：view 一次取齐事实，blockers、release、release-state、board 是不读库的纯函数，界面只渲染它们的结果
     invariants:
       - 一个 issue 至多一个任务：按（项目, issue）插入，冲突时返回已有任务
-      - 放行状态、偏离归类与看板记录（release / release-state / board）是纯函数，不读库
+      - 放行状态、偏离归类与看板记录（release / release-state / board）是纯函数，不读库；哪些项挡门、各归谁只在挡门项推导（blockers）算一次，它们都读这份结果
       - 任务开关状态只经地基 setTaskStatus 改，任务模块不直接写 task.status
     excludes: [放行门判定与缺项 → flow.merge.gate, 开工约定的推导 → flow.start.plan, 执行段租约 → flow.work.round]
 
@@ -56,7 +57,7 @@ modules:
     kind: component
     summary: 从事实推出任务状态与下一步一句话
     responsibility: >-
-      事实态推导（stateOf / taskStateOf）、下一步（一句话 + 等谁 + 可复制指令；待办种类的人话含「说明书」）、旧规则门判的识别与缺项规整（gate-legacy）。
+      事实态推导（stateOf / taskStateOf）、下一步（一句话 + 等谁 + 可复制指令；待办种类的人话含「说明书」；有门判缺项时「等谁」读挡门项清单，检查项按头提交上最近一次判定与在跑的执行机运行、审核按最近一次实时状态）、旧规则门判的识别与缺项规整（gate-legacy）。
     codeRefs: [packages/core/src/modules/task/state.ts, packages/core/src/modules/task/next.ts, packages/core/src/modules/task/gate-legacy.ts]
 
   - id: flow.work.task.runs
@@ -73,7 +74,7 @@ modules:
     kind: component
     summary: 一次取齐任务的全部事实，组装审阅页视图
     responsibility: >-
-      taskView / taskRow / taskSummary：issue、检查项分组、发问、节点、审核轮次、开始门与约定、偏离、头提交上的草图核对结果与约定内待描述的新连线、去架构台的深链（X7 接通前带约定草图原文）、时间线（timeline）、过程成本、门与放行汇总；放行门读的约定兜底（contract.ts）。
+      taskView / taskRow / taskSummary：issue、检查项分组（最近一次交叉审核的实时状态交给放行状态推挡门项）、发问、节点、审核轮次、开始门与约定、偏离、头提交上的草图核对结果与约定内待描述的新连线、去架构台的深链（X7 接通前带约定草图原文）、时间线（timeline）、过程成本、门与放行汇总；放行门读的约定兜底（contract.ts）。
     codeRefs: [packages/core/src/modules/task/view.ts, packages/core/src/modules/task/timeline.ts, packages/core/src/modules/task/contract.ts]
 
   - id: flow.work.task.release
@@ -82,8 +83,21 @@ modules:
     kind: component
     summary: 把事实换成放行门的四个答案与放行状态
     responsibility: >-
-      放行门四层（结果、和约定一样吗、能信吗、动了哪里）与放行状态：偏离归类（实质 / 措辞）、偏离卡、动了哪里与规模、可信度、 结构偏离（草图核对的每条偏离出成差异，只提示不拦；代码里多了约定没写的连线单独叫「约定外的连线」）、结构总述与「约定内的新连线，描述待跟上 N 条」（调用方算好传入），releaseState 按固定顺序由事实定结论；deviationNudge / attentionFor 给门判用。纯函数，不读库，不依赖证据模块。
+      放行门四层（结果、和约定一样吗、能信吗、动了哪里）与放行状态：偏离归类（实质 / 措辞）、偏离卡、动了哪里与规模、可信度、 结构偏离（草图核对的每条偏离出成差异，只提示不拦；代码里多了约定没写的连线单独叫「约定外的连线」）、结构总述与「约定内的新连线，描述待跟上 N 条」（调用方算好传入），releaseState 按固定顺序由事实定结论，挡门那件、要不要你处理、进不进「等你」、首屏一句话、「能信吗」的谁来处理都读挡门项清单（对外多给 blockers 字段）；deviationNudge / attentionFor 给门判用。纯函数，不读库，不依赖证据模块。
     codeRefs: [packages/core/src/modules/task/release.ts, packages/core/src/modules/task/release-state.ts]
+
+  - id: flow.work.task.blockers
+    parent: flow.work.task
+    name: 挡门项推导
+    kind: component
+    summary: 从门判和实时状态一次算出挡门项清单
+    responsibility: >-
+      deriveBlockers：输入门判（缺项与 who）、检查项实时状态、最近一次审核状态，输出挡门项清单（种类、编号、归谁 human / agent / gix、状态、头提交、要做的动作）；
+      门判比实时状态旧时按实时状态说（已过 / 作废的不挡，已判没过的人工项归智能体，这一版在跑的归 GIX），门判后审核已免或已审完的改成「待重判」归智能体；waitingOnOf 给下一步算等谁。纯函数，不读库，不反向引用放行汇总。
+    codeRefs: [packages/core/src/modules/task/blockers.ts]
+    invariants:
+      - 每个挡门项只归一方，同一种类 + 编号只出现一次
+      - 不改门怎么判：缺项本身和缺项上的归属照抄门判
 
   - id: flow.work.task.hard
     parent: flow.work.task
@@ -225,6 +239,8 @@ relations:
   - { id: rel.work.view-board, from: flow.work.task.view, to: flow.work.task.board, type: queries, interface: if.flow.work.task.boardOf, purpose: 算任务列表一行与待办, description: taskView / boardFor 用放行状态调 boardOf。 }
   - { id: rel.work.view-state, from: flow.work.task.view, to: flow.work.task.state, type: queries, interface: if.flow.work.task.computeNext, purpose: 给出状态与下一步, description: taskView 调 taskStateOf、computeNext、normalizeGateMissing。 }
   - { id: rel.work.view-runs, from: flow.work.task.view, to: flow.work.task.runs, type: queries, interface: if.flow.work.task.runsOf, purpose: 把检查结果绑到当前头提交, description: checkGroups 调 runsOf / runningOf / headRunOf / regressionOf / runScopesOf。 }
+  - { id: rel.task-release-blockers, from: flow.work.task.release, to: flow.work.task.blockers, type: queries, interface: if.flow.work.task.deriveBlockers, purpose: 按同一份挡门项清单说挡门那件和要你做什么, description: releaseStateOf 调 deriveBlockers 算一次清单，blockerOf / trustStateOf / 等你与首屏都读它。 }
+  - { id: rel.task-state-blockers, from: flow.work.task.state, to: flow.work.task.blockers, type: queries, interface: if.flow.work.task.deriveBlockers, purpose: 按挡门项清单算下一步等谁, description: computeNext 取门判缺项、头提交上的检查判定与最近一次审核状态，调 deriveBlockers / waitingOnOf。 }
   - { id: rel.work.release-hard, from: flow.work.task.release, to: flow.work.task.hard, type: queries, interface: if.flow.work.task.hardOf, purpose: 标出难撤回的改动, description: areasOf / hardItems 按文件路径调 hardOf。 }
   - { id: rel.work.create-forge, from: flow.work.task.create, to: base.forge, type: commands, mode: async, interface: if.base.forge.forgeOf, purpose: 在 issue 上留任务页链接与状态, description: syncIssueNote 经 forgeOf 增改 issue 评论；ensureTaskForIssue 经它取 issue。 }
   # ── task → 别的模块 ──
@@ -336,6 +352,7 @@ interfaces:
   - { id: if.flow.work.task.attentionFor, name: attentionFor, owner: flow.work.task.release, signature: 'attentionFor(o: { contract: StartContract | null; intent: IntentView | null; checksDiff: ChecksDiff | null; plan: PlanDocRow | null; /* … */ }): AttnCard[]', semantics: 门判用它算偏离卡，放进 attention，不进缺项。 }
   - { id: if.flow.work.task.deviationNudge, name: deviationNudge, owner: flow.work.task.release, signature: 'deviationNudge(plan: { outcome: string | null; deviations: DeviationDecl[] } | null, cards: AttnCard[]): string | null' }
   - { id: if.flow.work.task.hardOf, name: hardOf, owner: flow.work.task.hard, signature: 'hardOf(p: string): string[]', semantics: 按 HARD_RULES 判路径属于数据库表 / 对外接口 / 技能中的哪些；task/release.ts 转出同名导出。 }
+  - { id: if.flow.work.task.deriveBlockers, name: deriveBlockers, owner: flow.work.task.blockers, signature: 'deriveBlockers(f: { gate: BlockerGate; checks: BlockerCheck[] | null; review?: { last: string | null } | null }): Blocker[]', semantics: 纯函数；每项 kind / ref / who / state / headSha / action，按挡在前面的顺序排。 }
   - { id: if.flow.work.task.boardOf, name: boardOf, owner: flow.work.task.board, signature: 'boardOf(o: BoardInput, now: Date): TaskBoard', semantics: 纯函数；门结论直接取放行状态，不另算。 }
   - { id: if.flow.work.task.waitingOf, name: waitingOf, owner: flow.work.task.waiting, signature: 'waitingOf(q: Queryable, deps: ServiceDeps, projectIds: Array<{ id: string; key: string }>): Promise<Waiting>' }
   # ── round / trail ──
