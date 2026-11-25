@@ -981,6 +981,7 @@ SK-6–SK-11 是叠在分层总览上的编辑态（ADR-0024），由 SK-12–SK
 1. `arch summary --project gix3 --ids flow.merge.gate,nope --json`：第一条有名字、一句话职责、层「业务模块」、父模块「放行门与合入」、深链 `/#/p/gix3?level=flow.merge&sel=m:flow.merge.gate`；第二条 `found: false`，`unknown: ["nope"]`，退出码 0。
 2. 在浏览器打开 `<架构台>/#/p/gix3?level=flow.merge&sel=m:flow.merge.gate` 与不带 `level` 的 `<架构台>/#/p/gix3?sel=m:flow.merge.gate`：都停在「放行门与合入」那一层，「合入门」处于选中。
 3. 带约定草图：草图里新建的模块 `planned: true`，名字与职责是草图里写的，深链选中它在描述里最近的祖先。
+4. （S5，SV-6）`arch sketch validate` 的草图在「任务」（子模块都是 component）下新建一个 `kind: subsystem` 的模块：多一条提醒「新模块「…」的 kind 是「subsystem」，「任务」下同级的 11 个模块都是「component」：确认是不是写错了」，退出码仍是 0。
 
 ## 7. 后续方向
 

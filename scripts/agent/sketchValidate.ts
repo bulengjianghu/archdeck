@@ -1,6 +1,6 @@
 /**
  * 草图校验 `arch sketch validate --sketch <文件>`（SV-1–SV-4，契约 X9 §9.2，ADR-0094 C2）：GIX 开始门在约定写下之前用——
- * 草图本身对不对（与页面草图编辑器同一个 validateSketch，X7f、X14）、相对现在的描述约定要改什么（compareSketch，按血缘表述）、
+ * 草图本身对不对（与页面草图编辑器同一个 validateSketch，X7f、X14；另加新模块种类与兄弟不一致的提醒 SV-6）、相对现在的描述约定要改什么（compareSketch，按血缘表述）、
  * 结构上难撤回的（跨层的新交互、改分层、新模块、动接口），可选地附落点图（`arch slice --sketch` 同一份 SVG，约定画目标态）。
  * 对象是源码根工作树的加载结果（同 sketch-check --sketch 缺省），只读。退出码：0 草图能用（没有 error）、1 有格式错误、2 没跑成。
  */
@@ -18,6 +18,7 @@ import {
   validateSketch,
   coarserRelation,
   sketchParents,
+  kindSiblingNotes,
   type HardKind,
 } from '../../src/model'
 import { readExternalSketch, renderSliceProcess } from './diff'
@@ -54,6 +55,8 @@ export function runSketchValidate(opts: ValidateOptions) {
     ...v.issues
       .filter(i => i.code !== 'sketch.pending')
       .map(i => ({ severity: i.severity, code: i.code, message: i.message, at: `${ext.file}#${i.path ?? 'sketch'}` })),
+    // SV-6（第三轮 S5）：新模块的 kind 与同级兄弟不一致，只提醒
+    ...kindSiblingNotes(index, def).map(n => ({ severity: 'warning' as const, code: 'sketch.kind-sibling', message: n.message, at: `${ext.file}#${n.path}` })),
   ]
   // SV-2：约定要改什么（相对现在的描述；外部草图没画的不算删，只列加 / 改 / 改名 / 移动 / 拆 / 并 / 换带）
   const cmp = compareSketch(sketch, index, { mode: 'baseline', external: true })

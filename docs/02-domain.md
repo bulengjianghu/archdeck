@@ -1367,6 +1367,7 @@
 | SV-3 | 难撤回：约定的新交互两端落在不同层（`cross-layer`，带 `allowed`，分层不允许时注明）、改分层（`restratify`：换带或改了某父模块的分层）、新建模块（`new-module`）、新增或改动接口（`interface`） | 定（给 G2「架构台判」） | 接入层（sketchValidate） | 已实现 |
 | SV-4 | `--svg` 附落点图（同 `arch slice --sketch`，约定画目标态，SL-3、SL-9），`--svg <文件>` 写文件、不带文件写 stdout；退出码 0 草图能用、1 有格式错误、2 没跑成 | 定（契约 X9 §9.2） | 接入层（sketchValidate）· 命令行 | 已实现 |
 | SV-5 | 更粗的关系覆盖（联调 54 A-5）：约定新增的关系被描述里一条更粗的关系覆盖（两端各是它两端的祖先或自己、至少一端更粗；有几条取最细的）时，「新增关系」的说明多一句「描述里已有更粗的「A → B」（<关系 ID>）覆盖，这条是细化」，并带 `coveredBy`；外部草图核验（SK-2、SK-3）里缺这条关系的 info 同样改说「描述里已有更粗的…覆盖」，不再说「描述还没跟上」，偏差多 `coveredBy` | 定（59 §1 A-5）；取最细的那条：议 | 交付（coarserRelation、sketchParents）· 接入层（sketchValidate、diff） | 已实现（W4 合并，fx-a8） |
+| SV-6 | 新模块的种类与同级兄弟不一致（第三轮 S5，任务 B 的失误）：草图里新建的模块（描述里没有），同一父模块下其余子模块（描述里的与草图里的，草图写了 kind 的以草图为准）写了 kind 的全部一致、却和它不同或它没写时，给一条 **warning**（提醒，`sketch.kind-sibling`，`at` 指向 `…#<位置>.kind`），说法「新模块「名」的 kind 是「X」，「父」下同级的 N 个模块都是「Y」：确认是不是写错了」；兄弟本身不一致或都没写时不提醒；不影响 `ok` 与退出码（`ready` 为 false）。只在 `arch sketch validate` 里，页面草图编辑器与 `lint:model` 不加 | 定（89 S5）；用 warning 而不是 hint、兄弟全部一致才提醒：议 | 意图（kindSiblingNotes）· 接入层（sketchValidate） | 已实现（第三轮 D 线） |
 
 ### 2.40 TC 回合后判定（ADR-0094 T3.2，契约 X8）
 
