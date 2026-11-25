@@ -14,6 +14,14 @@ modules:
     name: 入口与客户端
     summary: 分派子命令，并带令牌与身份调服务端工具
 
+  - id: cli.shell.exit
+    parent: cli.shell
+    name: 写完再退出
+    kind: component
+    summary: 等 stdout / stderr 写完再以退出码结束进程
+    responsibility: flushed / exitAfterFlush：stdout 接管道时 Node 异步写，直接 process.exit 会丢掉没写出去的尾巴（L-91，`gix3 call … | python` 约 48KB 截断）；写一个空块等回调再退出。入口在命令结束时调它。
+    codeRefs: [packages/cli/src/exit.ts]
+
   - id: cli.commands
     name: 子命令
     summary: 给每个终端操作一个子命令，结果原样打成信封 JSON
@@ -55,7 +63,7 @@ modules:
     name: 看卡、拍板与等待
     kind: component
     summary: 列卡看卡、拍板、打回、追问，并阻塞等到有动静
-    responsibility: cards / card（card_list、card_get）、decide（card_decide，via=cli）、reject（review_reject）、question（review_question）、wait（轮询工具直到条件满足或超时）。不负责卡的生成。
+    responsibility: cards / card（card_list、card_get）、decide（card_decide，via=cli）、reject（review_reject）、question（review_question）、wait（轮询工具直到条件满足或超时；只带 --card K-n 时只盯这张卡，立项卡还没有任务也能等，不续期）；show 立项卡时列结构条文与「怎么验收」。不负责卡的生成。
     codeRefs: [packages/cli/src/commands/cards.ts, packages/cli/src/commands/decide.ts, packages/cli/src/commands/reject.ts, packages/cli/src/commands/question.ts, packages/cli/src/commands/wait.ts]
 
   - id: cli.commands.execute

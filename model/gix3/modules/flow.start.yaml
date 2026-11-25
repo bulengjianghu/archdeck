@@ -38,7 +38,7 @@ modules:
     kind: component
     summary: 存开始档案与检查项基线，核对任务模型
     responsibility: >-
-      开始档案（phase=start 的 plan_doc）：任务模型 intent（条文、出处、齐备判断、三句人话）的结构与写入、检查项基线快照、版本号分配、上层引用核对（lintUpper）、意图视图与差异；代价里智能体按架构台判定声明的难撤回（hard_arch）；结构约定 intent.structure 的入参 schema（定义在结构约定模块）与约定里的草图读取 agreedSketchOf；任务模型质量核对（intent-lint：出处能定位到行、术语有人话、智能体定的要写理由；架构设计出处 design 写 <设计>#<部分>，指约定草图时核草图里有没有这个 ID）。不负责出开始门卡。
+      开始档案（phase=start 的 plan_doc）：任务模型 intent（条文、出处、齐备判断、三句人话）的结构与写入、检查项基线快照、版本号分配、上层引用核对（lintUpper）、意图视图与差异；代价里智能体按架构台判定声明的难撤回（hard_arch）；结构约定 intent.structure 的入参 schema（定义在结构约定模块）与约定里的草图读取 agreedSketchOf；任务模型质量核对（intent-lint：出处能定位到行、术语有人话、智能体定的要写理由；架构设计出处 design 写 <设计>#<部分>，指约定草图时核草图里有没有这个 ID）。autoBaseline：约定还没有检查项基线时第一次 checks_upsert 由 GIX 照抄最新一版开始档案追加一版（记录人 system:baseline），把当前检查项拍进基线，条文与确认状态不动（取代「原样重交」）。不负责出开始门卡。
     codeRefs: [packages/core/src/modules/plan/start.ts, packages/core/src/modules/plan/intent-lint.ts]
 
   - id: flow.start.plan.structure
@@ -83,7 +83,7 @@ modules:
     kind: component
     summary: 出开始门卡，按人的确认、修订或撤销追加约定
     responsibility: >-
-      开工约定（第 17 版 S5–S8）：出开始门卡（任务模型条文 s1.. 之后跟结构条文 a1.. + 架构落点 + 方向题 + 代价（含架构台判的难撤回）+ 审法预填）、按人的修订与方向确认（追加一版开始档案 + start_confirm confirm，结构条文不进 statements、回写到结构，方向验收进检查项）、撤销确认（追加 revoke 并出新卡）、当前约定推导 startContractOf（带约定那版的架构落点；智能体只换草图重交的按最新草图）与条文来历（you / agent / ai）。立项卡确认也复用这里的确认。不负责回开始门提案。
+      开工约定（第 17 版 S5–S8）：出开始门卡（任务模型条文 s1.. 之后跟结构条文 a1.. + 架构落点 + 方向题 + 代价（含架构台判的难撤回）+ 审法预填）、按人的修订与方向确认（追加一版开始档案 + start_confirm confirm，结构条文不进 statements、回写到结构，方向验收进检查项）、撤销确认（追加 revoke 并出新卡）、当前约定推导 startContractOf（带约定那版的架构落点；智能体只换草图重交的按最新草图）与条文来历（you / agent / ai）。立项卡确认也复用这里的确认。判「确认后改过」只比人在卡上看到过的条文：老立项卡没列结构条文的，之后档案里的结构条文不算新加（structShown，L-88）；立项卡确认那版没存结构约定时落点取之后补上的那版。不负责回开始门提案。
     codeRefs: [packages/core/src/modules/plan/contract.ts]
 
   - id: flow.start.plan.back
@@ -100,7 +100,7 @@ modules:
     name: 检查项落库
     kind: component
     summary: 增改检查项，补齐规则要求项并预检能否取证
-    responsibility: checks_upsert 的服务：增改作废智能体加的检查项、按项目规则补「规则要求」项（ensureRuleChecks）、可取证预检（证据从哪来、能不能取到、情形对不对得上用例）。不判检查项结果。
+    responsibility: checks_upsert 的服务：增改作废智能体加的检查项、按项目规则补「规则要求」项（ensureRuleChecks）、可取证预检（证据从哪来、能不能取到、情形对不对得上用例）；立项草稿检查项草案的核对 checkDraftChecks 与卡上「怎么验收」一行 acceptRow；checks_upsert 后约定没有检查项基线时调 autoBaseline 自动拍基线。不判检查项结果。
     codeRefs: [packages/core/src/modules/plan/checks.ts, packages/core/src/modules/plan/probe.ts]
 
   - id: flow.start.plan.submit
@@ -108,7 +108,7 @@ modules:
     name: 方案提交
     kind: component
     summary: 收下每一版档案，组织核对提示与下一步
-    responsibility: plan_submit / checks_upsert 两个工具与 submitPlan：校验入参、追加档案版本、存图解并回填核对、补规则项、needs_alignment 时出开始门卡、门判过的任务触发重判；方案档案的读取（latestPlanDoc / planHistory / planDocView）。
+    responsibility: plan_submit / checks_upsert 两个工具与 submitPlan：校验入参、追加档案版本、存图解并回填核对、补规则项、needs_alignment 时出开始门卡、门判过的任务触发重判；方案档案的读取（latestPlanDoc / planHistory / planDocView）；patch=true 只交改动：以最新一版方案档案为底换入给了的字段、deviations 按 what 逐条替换或追加，合成完整一版存（mergePatch），沿用的图解按上一版文件核锚点。
     codeRefs: [packages/core/src/modules/plan/service.ts, packages/core/src/modules/plan/index.ts]
 
   # ───────────────────────── flow.start.card ─────────────────────────
@@ -160,7 +160,7 @@ modules:
     kind: component
     summary: 提供看卡、拍板、发问、撤销约定与回开始门的工具
     responsibility: >-
-      card_list / card_get（卡视图，开始门卡带架构落点、说明书卡带架构台的请求与执行机落盘结果；MCP 上默认给摘要，detail=full 给全卡）/ card_decide / ask_human / start_revoke / start_back 六个工具：解析任务与卡、开写事务、调服务、组织下一步；card_decide 在写事务提交后调登记的事务后动作；回开始门授权后触发门重判。
+      card_list / card_get（卡视图，开始门卡带架构落点、说明书卡带架构台的请求与执行机落盘结果；MCP 上默认给摘要，detail=full 给全卡）/ card_decide / ask_human / start_revoke / start_back 六个工具：解析任务与卡、开写事务、调服务、组织下一步；card_decide 在写事务提交后调登记的事务后动作；回开始门授权后触发门重判。card_get 摘要只给状态、人的回答、条数与改写过的条文号（全文 detail: full）；立项卡另给「怎么验收」。
     codeRefs: [packages/core/src/modules/card/index.ts]
 
   # ───────────────────────── flow.start.explain ─────────────────────────

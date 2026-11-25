@@ -6,5 +6,5 @@ system:
     一个工具定义同时生成 HTTP 与 MCP，所有写操作只经 runWrite 进事务并留不可改的事件，外部系统一律经端口接入，按服务端 / 命令行、界面、业务模块、地基分层（见 docs/代码结构.md、docs/落地实现-两道门-v17.md）。
   source:
     repo: gix3
-    commit: 143838aa36317ae2013a52d5cd2b422a120b14bd
+    commit: 1bf810bfdd4e4e1235dd6239ac64d07715a1c849
     generatedAt: '2026-11-25'

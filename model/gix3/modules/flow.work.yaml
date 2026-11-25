@@ -74,7 +74,7 @@ modules:
     kind: component
     summary: 一次取齐任务的全部事实，组装审阅页视图
     responsibility: >-
-      taskView / taskRow / taskSummary：issue、检查项分组（最近一次交叉审核的实时状态交给放行状态推挡门项）、发问、节点、审核轮次、开始门与约定、偏离、头提交上的草图核对结果与约定内待描述的新连线、去架构台的深链（X7 接通前带约定草图原文）、时间线（timeline）、过程成本、门与放行汇总；放行门读的约定兜底（contract.ts）。
+      taskView / taskRow / taskSummary：issue、检查项分组（最近一次交叉审核的实时状态交给放行状态推挡门项）、发问、节点、审核轮次、开始门与约定、偏离、头提交上的草图核对结果、约定内待描述的新连线与约定新建待补的模块（plannedNewBrief）、去架构台的深链（X7 接通前带约定草图原文）、时间线（timeline）、过程成本、门与放行汇总；放行门读的约定兜底（contract.ts）。
     codeRefs: [packages/core/src/modules/task/view.ts, packages/core/src/modules/task/timeline.ts, packages/core/src/modules/task/contract.ts]
 
   - id: flow.work.task.release
@@ -83,7 +83,7 @@ modules:
     kind: component
     summary: 把事实换成放行门的四个答案与放行状态
     responsibility: >-
-      放行门四层（结果、和约定一样吗、能信吗、动了哪里）与放行状态：偏离归类（实质 / 措辞）、偏离卡、动了哪里与规模、可信度、 结构偏离（草图核对的每条偏离出成差异，只提示不拦；代码里多了约定没写的连线单独叫「约定外的连线」）、结构总述与「约定内的新连线，描述待跟上 N 条」（调用方算好传入），releaseState 按固定顺序由事实定结论，挡门那件、要不要你处理、进不进「等你」、首屏一句话、「能信吗」的谁来处理都读挡门项清单（对外多给 blockers 字段）；deviationNudge / attentionFor 给门判用。纯函数，不读库，不依赖证据模块。
+      放行门四层（结果、和约定一样吗、能信吗、动了哪里）与放行状态：偏离归类（实质 / 措辞）、偏离卡、动了哪里与规模、可信度、 结构偏离（草图核对的每条偏离出成差异，只提示不拦；代码里多了约定没写的连线单独叫「约定外的连线」）、结构总述与「约定内的新连线，描述待跟上 N 条」（调用方算好传入），releaseState 按固定顺序由事实定结论，挡门那件、要不要你处理、进不进「等你」、首屏一句话、「能信吗」的谁来处理都读挡门项清单（对外多给 blockers 字段）；约定新建、代码已落在父模块下的模块不算偏离、不进任何一桶，另列「约定新建的模块 N 个，合入后说明书补」（只提示）；deviationNudge / attentionFor 给门判用。纯函数，不读库，不依赖证据模块。
     codeRefs: [packages/core/src/modules/task/release.ts, packages/core/src/modules/task/release-state.ts]
 
   - id: flow.work.task.blockers

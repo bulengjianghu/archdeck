@@ -168,7 +168,7 @@ modules:
     name: 工具调用
     kind: component
     summary: 按调用方、入参、执行的顺序跑工具，结果一律包成信封
-    responsibility: invokeTool：查允许的调用方、入参 sessionId 改记账身份、审核会话的权限检查、zod 校验入参、执行 handler、给下一步命令带实例环境；toErrEnvelope 把 GixError、PortError、pg 约束冲突与其他异常转成失败信封。不负责协议（HTTP / MCP）。
+    responsibility: invokeTool：查允许的调用方、入参 sessionId 改记账身份、审核会话的权限检查、zod 校验入参、执行 handler、给下一步命令带实例环境；toErrEnvelope 把 GixError、PortError、pg 约束冲突与其他异常转成失败信封（GixErrorWithDetails 的 details 放进失败信封）。不负责协议（HTTP / MCP）。
     codeRefs: [packages/core/src/tools/invoke.ts]
     provides: [if.base.tools.invokeTool]
 
@@ -178,7 +178,7 @@ modules:
     kind: component
     summary: 定义成功与失败信封、错误码与 HTTP 状态
     responsibility: >-
-      Envelope、Next（下一步：一句话、等谁、可复制命令）、错误码到 HTTP 状态与错误分类的映射（含架构台请求版本不支持 unsupported_version → 400）、GixError 与 notFound。不负责异常转换。
+      Envelope、Next（下一步：一句话、等谁、可复制命令）、错误码到 HTTP 状态与错误分类的映射（含架构台请求版本不支持 unsupported_version → 400）、GixError 与 notFound；GixErrorWithDetails（少数业务错误带结构化现状，如 lead_not_pending 带占着线索的那张卡，放进失败信封的 details）。不负责异常转换。
     codeRefs: [packages/core/src/tools/result.ts]
     provides: [if.base.tools.GixError, if.base.tools.notFound, if.base.tools.statusOf]
     dataStructures: [ds.Envelope, ds.Next]
@@ -218,7 +218,7 @@ modules:
     summary: 定义让执行机在架构台仓库跑命令的端口与命令约定
     responsibility: >-
       ArchPort（apply：说明书卡同意后跑 arch own / baseline / review 并提交到描述分支；diff：算人拥有文件的改动；stale：合入后判说明书过期；archive：归档设计）及其请求与记录形状；
-      与架构台约定的命令与参数（desk-contract.ts：ARCH_AFTER、ARCH_CLI、afterArgs）、arch gate 输出里「约定内、描述待跟上」的字段名与解析、设计名取法。端口只执行和记录，不判定；
+      与架构台约定的命令与参数（desk-contract.ts：ARCH_AFTER、ARCH_CLI、afterArgs）、arch gate 输出里「约定内、描述待跟上」的字段名与解析、「约定新建、代码已落」的 plannedNewModules 解析与合并口径（plannedNewBrief：gate 与草图核对两处来源合并，放行门与合入后检查共用）、设计名取法。端口只执行和记录，不判定；
       desk-contract.ts 只放常量与纯函数、不引用任何业务模块，是端口的命令词汇。
     codeRefs: [packages/core/src/ports/arch.ts, packages/core/src/ports/desk-contract.ts]
     provides: [if.base.ports.ArchPort, if.base.ports.parsePlannedUndescribed]

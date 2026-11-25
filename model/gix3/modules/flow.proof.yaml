@@ -158,7 +158,7 @@ modules:
     summary: 把架构台的草图核对输出压成证据事实，按提交取回
     responsibility: >-
       parseSketchCheck：把 arch sketch-check --json 的原文（只认 schemaVersion 1）压成存进证据 facts.sketch_check 的 SketchFacts，读不懂、版本不对、架构台没核成时返回带 error 的结果不抛；
-      sketchCheckOf：取任务在某提交上架构检查（category = architecture）最近一份带草图核对的证据。GIX 不自己算结构，只读架构台的结论；不负责跑核对（在执行机）、不负责把偏离出成卡（在放行汇总）。
+      sketchCheckOf：取任务在某提交上架构检查（category = architecture）最近一份带草图核对的证据；偏离上架构台给的 plannedNew（约定新建、代码已落，降为 info）与顶层 plannedNewModules 一并读入。GIX 不自己算结构，只读架构台的结论；不负责跑核对（在执行机）、不负责把偏离出成卡（在放行汇总）。
     codeRefs: [packages/core/src/modules/evidence/sketch.ts]
     provides: [if.flow.proof.evidence.parseSketchCheck, if.flow.proof.evidence.sketchCheckOf]
     dataStructures: [ds.SketchFacts, ds.SketchDeviation]
@@ -170,7 +170,7 @@ modules:
     summary: 从架构检查输出里取出约定内、描述还没跟上的新连线
     responsibility: >-
       archGateFactsOf：从执行机各步的 stdout 里找最后一份 arch gate JSON，取出约定草图覆盖到、描述里还没有的新依赖，存进证据 facts.arch_gate；archGateOf：取任务在某提交上架构检查最近一份带它的证据；
-      plannedUndescribedBrief：给放行门的那一条提示「约定内的新连线，描述待跟上 N 条」。只提示，不判红；描述怎么跟上由合入后检查自建任务。
+      plannedUndescribedBrief：给放行门的那一条提示「约定内的新连线，描述待跟上 N 条」；gate JSON 顶层的 plannedNewModules 读入，plannedNewBrief 给「约定新建的模块 N 个，合入后说明书补」（合并口径在架构台执行端口）。只提示，不判红；描述怎么跟上由合入后检查自建任务。
     codeRefs: [packages/core/src/modules/evidence/arch-gate.ts]
     provides: [if.flow.proof.evidence.archGateOf]
 
@@ -248,7 +248,7 @@ modules:
     name: 审核工具
     kind: component
     summary: 受理拉起审核、记意见、下结论与人的审核配置
-    responsibility: review_finding_add / review_finding_conclude / review_run / review_run_status / review_done / review_skip（给智能体），review_batch_*、review_config、review_policy、review_allow、review_waive（只给人）。
+    responsibility: review_finding_add / review_finding_conclude / review_run / review_run_status / review_done / review_skip（给智能体），review_batch_*、review_config、review_policy、review_allow、review_waive（只给人）。review_finding_conclude 的 fix_commit 由这里核（L-90）：是合入请求的头提交就直接认，否则经托管端查提交在不在、属不属于这个任务的合入请求，存完整提交号；MCP 只回编号和结论。
     codeRefs: [packages/core/src/modules/review/index.ts]
     provides: [if.flow.proof.review.reviewRun, if.flow.proof.review.reviewFindingAdd, if.flow.proof.review.reviewFindingConclude]
 
@@ -258,7 +258,7 @@ modules:
     kind: component
     summary: 记下审核意见与结论，给合入门列出没结论的
     responsibility: >-
-      意见批次与意见的写入、收尾补原始输出、下结论（范围外没给线索号时自动录一条线索）、汇报里带的意见；openFindings 给合入门；
+      意见批次与意见的写入、收尾补原始输出、下结论（范围外没给线索号时自动录一条线索）、汇报里带的意见；openFindings 给合入门；结论下错了合入前可改一次（撤回的、合入后、改过一次的不能再改），「已改」存核过的完整提交号（核法由工具层给）；
       审核会话号只能写它那次审核的任务、只在审核在跑时写、只能调只读工具与两个写工具（reviewerToolDenied 由工具框架在每次调用前问）。
     codeRefs: ['packages/core/src/modules/review/{service,session}.ts']
     provides: [if.flow.proof.review.openFindings, if.flow.proof.review.recordReportFindings, if.flow.proof.review.checkConclusion, if.flow.proof.review.reviewerToolDenied]
@@ -340,6 +340,7 @@ relations:
   - { id: rel.proof.runner-evidence, from: flow.proof.runner.service, to: flow.proof.evidence.fetch, type: commands, mode: async, interface: if.flow.proof.evidence.writeEvidence, purpose: 把执行结果记成证据, description: execute 在 runWrite 事务里调 writeEvidence（source = runner，level = runner），测试指纹变了调 noteTestChanged。 }
   - { id: rel.proof.runner-sketch, from: flow.proof.runner.service, to: flow.proof.evidence.sketch, type: queries, interface: if.flow.proof.evidence.parseSketchCheck, purpose: 把草图核对结果压进证据, description: execute 拿到执行记录后，有 sketch_check 输出就调 parseSketchCheck 解析，结果写进证据 facts.sketch_check（原文另经 archiveRaw 归档）。 }
   - { id: rel.proof.runner-agreed, from: flow.proof.runner.service, to: flow.start.plan.start, type: queries, mode: async, interface: if.flow.start.plan.agreedSketchOf, purpose: 取约定里的草图交给架构检查, description: execute 对 category = architecture 的检查项调 agreedSketchOf 取最新一版开始档案里的 intent.structure.sketch，作为 RunnerRequest.sketch 交给执行机。 }
+  - { id: rel.proof.review-fix-forge, from: flow.proof.review.tools, to: base.forge.select, type: queries, mode: async, interface: if.base.forge.forgeOf, purpose: 核 fix_commit 在不在任务的合入请求上, description: review_finding_conclude 下「已改」时经 forgeOf 调 getCommit 与 listMrsForCommit，确认提交存在、属于这个任务的合入请求（L-90）。 }
   - { id: rel.proof.runner-target, from: flow.proof.runner.service, to: base.forge.select, type: queries, mode: async, interface: if.base.forge.targetRefFor, purpose: 定注入的目标分支引用, description: targetRefOf 经 forgeOf 取合入请求的目标分支（取不到用项目默认分支），再调 targetRefFor 写成本地托管的分支名或 origin/<分支>，作为 RunnerRequest.targetRef。 }
   - { id: rel.proof.runner-parse, from: flow.proof.runner.service, to: flow.proof.evidence.judges, type: queries, interface: if.flow.proof.evidence.parseJunit, purpose: 展示逐用例结果, description: execute 用 parseJunit / parseTap 解析输出、mapCaseResults 对照情形，只作展示。 }
   - { id: rel.proof.runner-archive, from: flow.proof.runner.service, to: flow.proof.evidence.store, type: commands, interface: if.flow.proof.evidence.archiveRaw, purpose: 归档完整执行记录, description: execute 把执行记录原文经 archiveRaw 写进数据目录；也用 getCheck / loadTask 取检查项与任务。 }

@@ -144,7 +144,7 @@ modules:
     kind: component
     summary: 合入后判说明书过期，过期就自建更新任务并尝试归档设计
     responsibility: >-
-      schedulePostMerge（G11，契约 X10）：合入事件后不等待地起后台检查，同一合入只判一次；经执行机跑 arch stale，count > 0 时在一个写事务里录线索（来源 post_merge）并调立项直接建任务（created_via = post_merge）；
+      schedulePostMerge（G11，契约 X10）：合入事件后不等待地起后台检查，同一合入只判一次；经执行机跑 arch stale，count > 0 时在一个写事务里录线索（来源 post_merge）并调立项直接建任务（created_via = post_merge；合入的任务在架构检查证据里留下约定新建、代码已落的模块时（plannedNewOfTask），arch stale 没判出过期也建，线索原话把它们列在最前、标「必须补上」）；
       再对由架构台线索拆出、任务都已合入的设计让执行机跑 arch sketch archive，结果记 arch_design_archive（失败等下一次合入再试）。不出卡。
     codeRefs: [packages/core/src/modules/arch/post-merge.ts]
     provides: [if.flow.ops.arch.schedulePostMerge]

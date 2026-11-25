@@ -30,7 +30,7 @@ modules:
       gate_check：定 MR 头提交（head.ts，按提交绑定）、先写提交状态 gix/gate = pending、核能否干净合入（mergeCheckOf，冲突归智能体）、选 MR 头提交的流水线并判（失败 / 在跑 / 手动 / 不认识）、
       自动取证（汇报里的位置 + 这条流水线的 CI）、改动命中的规则下限补成检查项、逐项 judgeCheck，合成缺项（kind = check / rule / review_finding / review_run / dependency / env / pipeline / merge，
       每条带 who = agent / human / gix，checkWho 定检查项归谁），图解核对与草图对不上（没交方案档案时也提醒，sketchNudge）只提示；落 gate_decision 并同步 issue 备注；回写提交状态与 MR 上同一条 GIX 备注（gitlab.ts）。
-      证据或图解变了由 rejudgeIfJudged 自动重判。另有绕过核对（gate_bypass_scan，出汇总绕过卡）与门已强制时间（gate_enforce），只给人。
+      证据或图解变了由 rejudgeIfJudged 自动重判。草图核对里约定新建、代码已落的模块不算对不上（sketchNudge）；MCP 上绿灯只回结论和 attention。另有绕过核对（gate_bypass_scan，出汇总绕过卡）与门已强制时间（gate_enforce），只给人。
     codeRefs: [packages/core/src/modules/gate/**]
     docRefs: [docs/落地实现-两道门-v17.md]
 
@@ -64,7 +64,7 @@ modules:
     name: 门工具
     kind: component
     summary: 受理判门、绕过扫描与门已强制设置
-    responsibility: gate_check（不入离线队列；回执给缺项清单与下一步该谁动）、gate_bypass_scan 与 gate_enforce（只给人与 system，不挂 MCP）。
+    responsibility: gate_check（不入离线队列；回执给缺项清单与下一步该谁动；MCP 上绿灯只回结论和 attention，没绿照旧整份）、gate_bypass_scan 与 gate_enforce（只给人与 system，不挂 MCP）。
     codeRefs: [packages/core/src/modules/gate/index.ts]
     provides: [if.flow.merge.gate.gateCheckTool]
 

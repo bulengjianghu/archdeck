@@ -71,7 +71,7 @@ modules:
     name: 立项工具
     kind: component
     summary: 提供写立项草稿的工具
-    responsibility: intake_draft 工具：核对任务模型与上层引用、读入任务说明图、开写事务调 intakeDraft、组织下一步。
+    responsibility: intake_draft 工具：核对任务模型与上层引用（带检查项草案时 C 编号按草案顺序核）、读入任务说明图、开写事务调 intakeDraft、组织下一步；MCP 上公布检查项草案 checks。
     codeRefs: [packages/core/src/modules/intake/index.ts]
 
   - id: flow.inflow.intake.draft
@@ -80,7 +80,7 @@ modules:
     kind: component
     summary: 出立项卡或直接建任务，人确认后建 issue 与任务
     responsibility: >-
-      intakeDraft（校验线索、拆出新线索、查重提示、出 / 重写立项卡或直接建任务；直接建时记来路，缺省 intake，合入后检查自建传 post_merge——不是工具入参，智能体传不了）、confirmIntake（建 issue、建任务、并线索、补规则项、确认开工约定）、closeIntake（线索先放着 / 不做）。
+      intakeDraft（校验线索、拆出新线索、查重提示、出 / 重写立项卡或直接建任务；直接建时记来路，缺省 intake，合入后检查自建传 post_merge——不是工具入参，智能体传不了）、confirmIntake（建 issue、建任务、并线索、按卡上的检查项草案建检查项（C1..）、补规则项、确认开工约定并拍进检查项基线、结构约定随卡进约定）；立项卡就是开始门：卡上列任务模型条文、结构条文（a1..）与落点、「怎么验收」（检查项草案逐条：编号、名字、类别、取证命令），草案先按 checks_upsert 的规则核；同一线索被另一张待定立项卡占着时 lead_not_pending 带那张卡的摘要（holderOf）、closeIntake（线索先放着 / 不做）。
     codeRefs: [packages/core/src/modules/intake/service.ts]
 
   - id: flow.inflow.intake.question-lint

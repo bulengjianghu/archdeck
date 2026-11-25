@@ -163,7 +163,7 @@ modules:
     kind: component
     summary: 渲染开始门卡与有条文的立项卡，提交拍板，展示开工约定
     responsibility: >-
-      12-start-gate.js：开始门卡（start）与有条文的立项卡共用的确认组件（结构条文 a1.. 单列在「架构落点」一块，代价里标出架构台判的难撤回）、开工约定页 #/contract/<任务>（同样带架构落点）、撤销确认与「要图」；不负责发问卡与审批卡（ui.live.cards）。
+      12-start-gate.js：开始门卡（start）与有条文的立项卡共用的确认组件（结构条文 a1.. 单列在「架构落点」一块，代价里标出架构台判的难撤回）、开工约定页 #/contract/<任务>（同样带架构落点）、撤销确认与「要图」；立项卡上「怎么验收」一块（检查项草案逐条：编号、名字、类别、取证命令，L-85）；不负责发问卡与审批卡（ui.live.cards）。
     abstraction: 按「确认组件 / 约定页 / 挂载与提交」切分：组件只改本地编辑态 SG，提交时一次组装 card_decide 的入参
     codeRefs: [packages/ui/src/12-start-gate.js]
 
@@ -221,7 +221,7 @@ modules:
     kind: component
     summary: 用五块首屏讲清能不能合，证据收进折叠
     responsibility: >-
-      10-x-release.js：releaseGateHTML 与骨架屏、抽屉（动了哪里、原始记录、冲突、回退、运行记录、约定原文）、图解定位、点击分派 rgAct、打回发送 rgSend 与手机底栏；「要你判断的」里约定外的连线单独标出，末尾一行「约定内的新连线，描述待跟上 N 条」（只提示）；样式在本文件注入。
+      10-x-release.js：releaseGateHTML 与骨架屏、抽屉（动了哪里、原始记录、冲突、回退、运行记录、约定原文）、图解定位、点击分派 rgAct、打回发送 rgSend 与手机底栏；「要你判断的」里约定外的连线单独标出，末尾一行「约定内的新连线，描述待跟上 N 条」与「约定新建的模块 N 个，合入后说明书补」（只提示）；样式在本文件注入。
     abstraction: 按「首屏五块 / 证据折叠与抽屉 / 图解定位 / 动作」切分：每个事实只说一次，动作只发打回类写操作
     codeRefs: [packages/ui/src/10-x-release.js]
 
