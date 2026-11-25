@@ -71,7 +71,7 @@ modules:
     name: 登记与体检
     kind: component
     summary: 登记项目、能力与词表，体检本机环境与连通
-    responsibility: project、capability、glossary、calibrate、ping，以及 doctor（配置、令牌、健康检查、项目与能力、适配器自检、MCP 登记）。不负责服务端配置。
+    responsibility: project、capability、glossary、calibrate、ping，以及 doctor（配置、令牌、健康检查、项目与能力、适配器自检、MCP 登记、Claude 与 Codex 两份技能逐文件和仓库比）。不负责服务端配置。
     codeRefs: [packages/cli/src/commands/project.ts, packages/cli/src/commands/capability.ts, packages/cli/src/commands/glossary.ts, packages/cli/src/commands/calibrate.ts, packages/cli/src/commands/ping.ts, packages/cli/src/commands/doctor.ts]
 
 relations:
