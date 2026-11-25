@@ -22,7 +22,7 @@ modules:
   - id: access.agent
     name: agent 接口
     summary: 为 AI agent 与人提供命令行和 MCP 的架构查询
-    abstraction: 查询核心只有一份，命令行与 MCP 两层外壳同输入同结果；只读描述、规则与基线，只写拦截记录——显式 --write 的命令例外（classify 写回关系类型，explainer 写入图解的依据 arch-basis，EX-9）。对话的走查工具也在这里：假 agent（fake-agent.mjs）按剧本（scripts/*.json，含部分收下的 partial、可画方案的 options）给单测与 E2E 出产出；真实回放（replay.ts，DL-55、DL-57）把回归样例（regression/*.json，走查里的真实问题）经与开发服务器同一条接入交给真实 claude、逐问打印篇幅与形状，花真实 token、只由人跑。；explainer --origin 写图解的来历 arch-origin（EX-22）
+    abstraction: 查询核心只有一份，命令行与 MCP 两层外壳同输入同结果；只读描述、规则与基线，只写拦截记录——显式 --write 的命令例外（classify 写回关系类型，explainer 写入图解的依据 arch-basis，EX-9）。summary 只加载描述（不读源码），给 GIX 图例出模块摘要与深链（MSU）；sketch validate 另提醒新模块的 kind 与同级兄弟不一致（SV-6）。对话的走查工具也在这里：假 agent（fake-agent.mjs）按剧本（scripts/*.json，含部分收下的 partial、可画方案的 options）给单测与 E2E 出产出；真实回放（replay.ts，DL-55、DL-57）把回归样例（regression/*.json，走查里的真实问题）经与开发服务器同一条接入交给真实 claude、逐问打印篇幅与形状，花真实 token、只由人跑。；explainer --origin 写图解的来历 arch-origin（EX-22）
     invariants:
       - 命令行与 MCP 两层外壳都只经 createService 这一份查询核心
       - 复用缓存前比对输入指纹：描述文本、源码文件的修改时间与大小、基线与登记文件
@@ -167,8 +167,8 @@ modules:
     name: agent 查询
     summary: 为 agent 定位文件、说明模块、写前判定依赖
     parent: model.governance
-    responsibility: 定位文件、说明模块（路径与各级职责、生效规则、接口签名、出入关系与违规，Q1）；批量定位 locatePaths（LB-1–LB-4，ADR-0094 C1）：一组路径落到哪些模块（还不存在的按归属规则预测）、是否跨层、是否动对外接口、改分层恒否、难撤回；写前判定（允许 / 拒绝 / 无约束、环影响、覆盖关系、目标语义，Q2）；拦截记录统计（Q4）。输出可直接序列化。
-    codeRefs: [src/model/governance/query.ts, src/model/governance/ledger.ts, src/model/governance/batchLocate.ts]
+    responsibility: 定位文件、说明模块（路径与各级职责、生效规则、接口签名、出入关系与违规，Q1）；批量定位 locatePaths（LB-1–LB-4，ADR-0094 C1）：一组路径落到哪些模块（还不存在的按归属规则预测）、是否跨层、是否动对外接口、改分层恒否、难撤回；写前判定（允许 / 拒绝 / 无约束、环影响、覆盖关系、目标语义，Q2）；模块摘要 moduleSummaries（MSU-1–MSU-4，第三轮 S2）：给 GIX 卡上图例的名字、一句话职责、所在的层、父模块与选中它的深链（约定草图里的新模块选中描述里最近的祖先）；拦截记录统计（Q4）。输出可直接序列化。
+    codeRefs: [src/model/governance/query.ts, src/model/governance/ledger.ts, src/model/governance/batchLocate.ts, src/model/governance/moduleSummary.ts]
   - id: model.governance.ports
     name: 端口面板
     summary: 给出端口的定义、实现者、使用者与孤立问题

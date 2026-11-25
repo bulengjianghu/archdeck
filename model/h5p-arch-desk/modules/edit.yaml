@@ -15,6 +15,7 @@ modules:
       意图计算（格式 v2，ADR-0025）：同挂载点矛盾 sketchContradictions（供草图校验共用，X4、X10）；两个对比共用的 compareSketch / compareDesign——按挂载点取对象版本的同一范围（mountScope，X9），
       按血缘（from 指向基线、前缀映射，X11、X12）把差别读作新增 / 修改 / 合并 / 拆分 / 改 ID / 移动 / 删除，相对基线比结构与写了的文字、相对当前版本只比结构（X17），changeSummary 按血缘措辞；
       相对当前版本的偏差 sketchCheck / checkSketches（缺模块、结构字段、封闭子树多出、血缘未落实、给了基线时范围内删掉的仍在、关系与接口的对应，应用认可偏差，X2、X4）；
+      新模块的种类与同级兄弟不一致 kindSiblingNotes（SV-6，第三轮 S5，只给 arch sketch validate 提醒）；
       四类交互与端口（ADR-0029）：关系按两端与类型对应——相同，或迁移期的未分类对查询 / 委托视为对应（X23）；草图声明的端口实现者在版本的 implementedBy 与代码事实的实现者（K5c，给了时）里都没有即偏差 sketch.missing-implementer（X24）；相对基线另比关系的机制（via）、同步性、拉取与接口的实现者（写了才比，X17），相对当前版本不比类型与机制；
       相对基线判关系删除时看设计全部草图的关系（移动后搬到别的张的关系不算删除，X7d、ADR-0066）；
       归档判定 archiveVerdict 与草图覆盖的模块 sketchModules（X3，交给确认层写确认记录）；晋升合并 promotionPatch（X48：草图写了的覆盖、没写的按 ID 与血缘从持久草图保留，分层只晋升改了的一节）与归档预览的 lint 对比 lintCount / lintDelta（X49）；意图晋升 intentPromotion（X50：分层、角色、骨架名称按差别写进人拥有的意图文件，归档与提前生效同一份计划）与提前生效期间的降级 intentAhead（DL-45）；人拥有文件的指纹比对 compareOwned（X6）。输入是草图定义与模型索引，不碰文件系统。
@@ -22,7 +23,7 @@ modules:
     principle: |
       - **一个函数换对象**：相对基线（我改了什么）与相对当前版本（实现还差什么）共用 compareSketch，只差对象版本与要不要比文字；页面、命令行与交给 AI 的摘要同一套结果。
       - **血缘一律指向基线 ID**：读血缘不必沿链求闭包；前缀级联推出的子树改名、合并带走的来源被「合并 / 移动」吸收，不另列。
-    codeRefs: [src/model/intent/check.ts, src/model/intent/lifecycle.ts, src/model/intent/approval.ts, src/model/intent/archive.ts, src/model/intent/promotion.ts, src/model/intent/intentPromotion.ts, src/model/intent/owned.ts, src/model/intent/lineage.ts, src/model/intent/scope.ts]
+    codeRefs: [src/model/intent/check.ts, src/model/intent/lifecycle.ts, src/model/intent/approval.ts, src/model/intent/archive.ts, src/model/intent/promotion.ts, src/model/intent/intentPromotion.ts, src/model/intent/owned.ts, src/model/intent/lineage.ts, src/model/intent/scope.ts, src/model/intent/kindSiblings.ts]
   - id: model.intent.edit
     name: 草图编辑
     summary: 把一个编辑操作应用到草图，产出新草图与影响
