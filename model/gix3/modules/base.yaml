@@ -217,8 +217,8 @@ modules:
     responsibility: >-
       ArchPort（apply：说明书卡同意后跑 arch own / baseline / review 并提交到描述分支；diff：算人拥有文件的改动；stale：合入后判说明书过期；archive：归档设计）及其请求与记录形状；
       与架构台约定的命令与参数（desk-contract.ts：ARCH_AFTER、ARCH_CLI、afterArgs）、arch gate 输出里「约定内、描述待跟上」的字段名与解析、设计名取法。端口只执行和记录，不判定；
-      desk-contract.ts 物理上在 core/src/modules/arch/ 下，只放常量与纯函数、不引用任何业务模块，归在这里是因为它定义的是端口的命令词汇。
-    codeRefs: [packages/core/src/ports/arch.ts, packages/core/src/modules/arch/desk-contract.ts]
+      desk-contract.ts 只放常量与纯函数、不引用任何业务模块，是端口的命令词汇。
+    codeRefs: [packages/core/src/ports/arch.ts, packages/core/src/ports/desk-contract.ts]
     provides: [if.base.ports.ArchPort, if.base.ports.parsePlannedUndescribed]
 
   - id: base.ports.fakes
