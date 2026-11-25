@@ -38,7 +38,7 @@ modules:
     kind: component
     summary: 存开始档案与检查项基线，核对任务模型
     responsibility: >-
-      开始档案（phase=start 的 plan_doc）：任务模型 intent（条文、出处、齐备判断、三句人话）的结构与写入、检查项基线快照、版本号分配、上层引用核对（lintUpper）、意图视图与差异；代价里智能体按架构台判定声明的难撤回（hard_arch）；结构约定 intent.structure 的入参 schema（定义在结构约定模块）与约定里的草图读取 agreedSketchOf；任务模型质量核对（intent-lint：出处能定位到行、术语有人话、智能体定的要写理由；架构设计出处 design 写 <设计>#<部分>，指约定草图时核草图里有没有这个 ID）。autoBaseline：约定还没有检查项基线时第一次 checks_upsert 由 GIX 照抄最新一版开始档案追加一版（记录人 system:baseline），把当前检查项拍进基线，条文与确认状态不动（取代「原样重交」）。不负责出开始门卡。
+      开始档案（phase=start 的 plan_doc）：任务模型 intent（条文、出处、齐备判断、三句人话）的结构与写入、检查项基线快照、版本号分配、上层引用核对（lintUpper）、意图视图与差异；代价里智能体按架构台判定声明的难撤回（hard_arch）；结构约定 intent.structure 的入参 schema（定义在结构约定模块）与约定里的草图读取 agreedSketchOf；任务模型质量核对（intent-lint：出处能定位到行、术语有人话、智能体定的要写理由；架构设计出处 design 写 <设计>#<部分>，指约定草图时核草图里有没有这个 ID）。autoBaseline：约定还没有检查项基线时第一次 checks_upsert 由 GIX 照抄最新一版开始档案追加一版（记录人 system:baseline），把当前检查项拍进基线，条文与确认状态不动（取代「原样重交」）；新拍进的非规则检查项里人没在确认的那张卡上看到过的（立项卡「怎么验收」、开始门方向验收之外）在基线里标「开工前你没看到」（unseen），重拍时照旧带着；检查项差异 checksDiffOf 给出 unseen。不负责出开始门卡。
     codeRefs: [packages/core/src/modules/plan/start.ts, packages/core/src/modules/plan/intent-lint.ts]
 
   - id: flow.start.plan.structure
@@ -108,7 +108,7 @@ modules:
     name: 方案提交
     kind: component
     summary: 收下每一版档案，组织核对提示与下一步
-    responsibility: plan_submit / checks_upsert 两个工具与 submitPlan：校验入参、追加档案版本、存图解并回填核对、补规则项、needs_alignment 时出开始门卡、门判过的任务触发重判；方案档案的读取（latestPlanDoc / planHistory / planDocView）；patch=true 只交改动：以最新一版方案档案为底换入给了的字段、deviations 按 what 逐条替换或追加，合成完整一版存（mergePatch），沿用的图解按上一版文件核锚点。
+    responsibility: plan_submit / checks_upsert 两个工具与 submitPlan：校验入参、追加档案版本、存图解并回填核对、补规则项、needs_alignment 时出开始门卡、门判过的任务触发重判；方案档案的读取（latestPlanDoc / planHistory / planDocView）；checks_upsert 的回执说明自动拍了基线、哪几项开工前你没看到；patch=true 只交改动：以最新一版方案档案为底换入给了的字段、deviations 按 what 逐条替换或追加，合成完整一版存（mergePatch），沿用的图解按上一版文件核锚点。
     codeRefs: [packages/core/src/modules/plan/service.ts, packages/core/src/modules/plan/index.ts]
 
   # ───────────────────────── flow.start.card ─────────────────────────
