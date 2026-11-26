@@ -1,7 +1,8 @@
 <!doctype html>
 <html lang="zh-CN">
   <head>
-    <meta name="arch-basis" content="v1 a96299d4ef74dd11 base.write#abstraction=4010ac1c base.write#children=edd1bdcb base.write#excludes=b71e4594 base.write#invariants=f021849b base.write#responsibility=b2936f68 base.write#summary=603e3822 base.write.project-repo#summary=6204653e base.write.run-write#summary=641bc03b base.write.task-repo#summary=45617fa0">
+    <meta name="arch-origin" content="v1 task=gix%2310029 url=http%3A%2F%2F127.0.0.1%3A7331%2Fui%2F%23%2Ftasks%2Fgix-10029 at=2026-11-26">
+    <meta name="arch-basis" content="v1 904dffd4168dc4ef base.write#abstraction=4010ac1c base.write#children=edd1bdcb base.write#excludes=b71e4594 base.write#invariants=cc90770d base.write#responsibility=b2936f68 base.write#summary=603e3822 base.write.project-repo#summary=6204653e base.write.run-write#summary=641bc03b base.write.task-repo#summary=45617fa0">
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>写入口 · 改了什么，必有一条记账</title>
@@ -87,7 +88,8 @@
         <text x="383" y="91" text-anchor="middle" class="small">逐条写进事件表</text>
         <text x="383" y="118" text-anchor="middle" class="muted small">清单是空的？</text>
         <text x="383" y="133" text-anchor="middle" class="muted small">补一条操作名</text>
-        <text x="383" y="156" text-anchor="middle" class="muted small">都带同一个请求号</text>
+        <text x="383" y="148" text-anchor="middle" class="muted small">（心跳式可声明不补）</text>
+        <text x="383" y="166" text-anchor="middle" class="muted small">都带同一个请求号</text>
         <line x1="286" y1="110" x2="308" y2="110" stroke="var(--text-2)" marker-end="url(#a)" />
         <text x="295" y="210" text-anchor="middle" class="small" fill="var(--warn)">回调任何一处抛错 → 整个事务回滚：业务表没改，账也没记</text>
       </svg>

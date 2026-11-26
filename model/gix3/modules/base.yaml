@@ -32,7 +32,7 @@ modules:
     summary: 让每次写操作在一个事务里落业务表并留不可改的事件
     abstraction: 按「事务机制 / 共享事实」切分：runWrite 只管事务与事件，项目与任务的跨模块读写各一个文件，经 WriteScope 写
     invariants:
-      - runWrite 里业务表与事件同一事务：回调抛错两者都不落，回调没 emit 也补记一条 op.action
+      - runWrite 里业务表与事件同一事务：回调抛错两者都不落，回调没 emit 也补记一条 op.action，只有声明 quiet 的心跳式写操作不补（对账空跑、门判没补检查项，gix#10028）
       - 任务存的事实 status 只经 setTaskStatus 改，相同不记、每次改记 task.status 事件
       - 任务合入或关闭时，没答的回开始门卡在同一事务里作废并留原因
     excludes: [任务事实态推导与看板 → flow.work.task, 项目登记工具 → flow.ops.system, 编号分配 → base.db]
@@ -130,7 +130,7 @@ modules:
     name: 写入口
     kind: component
     summary: 在一个事务里跑写操作，并记下它发出的全部事件
-    responsibility: runWrite(db, actor, op, fn)：开事务、把 WriteScope（tx、actor、emit）交给 fn，fn 完成后把收集的事件逐条写入 event 表（带请求号）。不负责业务表写什么。
+    responsibility: runWrite(db, actor, op, fn)：开事务、把 WriteScope（tx、actor、emit）交给 fn，fn 完成后把收集的事件逐条写入 event 表（带请求号）；一条都没收到时补记 op.action，op.quiet 时不补。不负责业务表写什么。
     codeRefs: [packages/core/src/write/**]
     provides: [if.base.write.runWrite, if.base.write.WriteScope]
 
@@ -377,11 +377,11 @@ interfaces:
     name: runWrite
     owner: base.write.run-write
     signature: |
-      runWrite<T>(db: Db, actor: Actor, op: { action: string; projectId?: string | null; requestId?: string | null },
+      runWrite<T>(db: Db, actor: Actor, op: { action: string; projectId?: string | null; requestId?: string | null; quiet?: boolean },
                   fn: (w: WriteScope) => Promise<T>): Promise<T>
     semantics: |
       - 所有写操作的入口：fn 在同一事务里写业务表，并用 w.emit 追加事件；fn 返回后逐条插入 event 表
-      - fn 抛错整体回滚（业务表与事件都不落）；fn 没 emit 时补记一条 op.action
+      - fn 抛错整体回滚（业务表与事件都不落）；fn 没 emit 时补记一条 op.action，op.quiet 时不补（只给「没事发生就不该留痕」的心跳式写操作用）
   - id: if.base.write.WriteScope
     name: WriteScope
     owner: base.write.run-write

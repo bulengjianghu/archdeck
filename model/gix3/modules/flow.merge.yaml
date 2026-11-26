@@ -141,7 +141,7 @@ relations:
   - { id: rel.merge.decide-judge, from: flow.merge.gate.decide, to: flow.proof.verdict, type: queries, mode: async, interface: if.flow.proof.verdict.judgeCheck, purpose: 逐项判检查项状态, description: 对每个合入前检查项调 judgeCheck，Subject 带头提交、绑头提交的包、选中流水线的受测 SHA 与流水线 id；hasRunSpec / subjectKindOf 定提示与版本号。 }
   - { id: rel.merge.decide-persist, from: flow.merge.gate.decide, to: flow.proof.verdict, type: commands, mode: async, interface: if.flow.proof.verdict.persistVerdict, purpose: 留下门判时的各项判定, description: 落门判的事务里逐项调 persistVerdict。 }
   - { id: rel.merge.decide-review, from: flow.merge.gate.decide, to: flow.proof.review, type: queries, mode: async, interface: if.flow.proof.review.openFindings, purpose: 列出没下结论的审核意见, description: reviewMissingInTx 锁住最新一次 review_run 后在同一事务里调 openFindings；审核状态直接读 review_run 表。 }
-  - { id: rel.merge.decide-rulechecks, from: flow.merge.gate.decide, to: flow.start.plan, type: commands, mode: async, purpose: 把命中的规则下限补成检查项, description: 取到改动后经 runWrite 调 ensureRuleChecks（事件 check.rule_added）。 }
+  - { id: rel.merge.decide-rulechecks, from: flow.merge.gate.decide, to: flow.start.plan, type: commands, mode: async, purpose: 把命中的规则下限补成检查项, description: 取到改动后经 runWrite（quiet）调 ensureRuleChecks：真补了才逐条记 check.rule_added（带检查项编号），没补不记。 }
   - { id: rel.merge.decide-plan, from: flow.merge.gate.decide, to: flow.start.plan, type: queries, mode: async, purpose: 读约定与最新方案, description: 调 startContractOf 判免审是否经人确认，latestPlanDoc 取图解路径与影响范围。 }
   - { id: rel.merge.decide-explain, from: flow.merge.gate.decide, to: flow.start.explain, type: queries, mode: async, purpose: 按实际改动再核一次图解, description: 调 readExplainFile、lintForTask，结果只进 attention 与 explain_check。 }
   - { id: rel.merge.decide-task, from: flow.merge.gate.decide, to: flow.work.task, type: commands, mode: async, purpose: 锁任务、记运行范围并同步 issue 备注, description: 落门判事务里调 lockTask、recordRunScope、syncIssueNote；判前用 parseIssueRef 核对任务、attentionFor / deviationNudge / startOf 算偏离提示。 }
@@ -185,7 +185,7 @@ interfaces:
       - 工具名 gate_check，POST /api/gate/check；noOfflineQueue（判的是调用那一刻的头提交）
       - 前置：MR 已经 round_report（带 mr_iid）或 mr_open 登记到任务，否则 mr_not_reported；任务未关闭（task_closed）；MR 开着
       - task / package_fingerprint 只做核对，不一致即 bad_input
-      - 副作用：提交状态 gix/gate pending → success / failed，MR 备注；补规则检查项（check.rule_added）、门判 gate.check、gate.gitlab_*
+      - 副作用：提交状态 gix/gate pending → success / failed，MR 备注；补规则检查项（真补了才记 check.rule_added）、门判 gate.check、gate.gitlab_*
       - 智能体只让门变绿，不合入
   - id: if.flow.merge.gate.gateCheck
     name: gateCheck

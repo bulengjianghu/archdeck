@@ -27,7 +27,7 @@ modules:
     kind: component
     summary: 定时同步 MR 状态、推进任务、生成与关闭提醒
     responsibility: >-
-      reconcileProject / reconcileAll：问托管端同步开着的 task_mr（合入 / 关闭）、推进已合入任务、GitLab 上合入的按合入提交起架构台的合入后检查（不等）、按租约与汇报时间生成「卡住」提醒、按间隔调绕过核对并挂 gate_bypass 提醒，不再成立的提醒自动关闭（退役的 unpushed、maybe_stale 也在这里关）。只生成提醒，不出卡。工具 reconcile_run / reminder_list 只给人与 system；定时由服务端的定时任务调。
+      reconcileProject / reconcileAll：问托管端同步开着的 task_mr（合入 / 关闭）、推进已合入任务、GitLab 上合入的按合入提交起架构台的合入后检查（不等）、按租约与汇报时间生成「卡住」提醒、按间隔调绕过核对并挂 gate_bypass 提醒，不再成立的提醒自动关闭（退役的 unpushed、maybe_stale 也在这里关）。只生成提醒，不出卡。工具 reconcile_run / reminder_list 只给人与 system；定时由服务端的定时任务调。对账记事件只记状态变化：开 / 关了提醒或出错才记 reconcile.run，空跑不记（gix#10028）。
     codeRefs: [packages/core/src/modules/reconcile/**]
     provides: [if.flow.ops.reconcile.reconcileAll]
 
@@ -217,7 +217,7 @@ relations:
   - { id: rel.ops.reconcile-bypass, from: flow.ops.reconcile, to: flow.merge.gate, type: commands, mode: async, interface: if.flow.merge.gate.scanBypass, purpose: 按间隔扫绕过合入门的合入, description: reconcileProject 到间隔时调 scanBypass，出的绕过卡挂成 gate_bypass 提醒。 }
   - { id: rel.ops.reconcile-advance, from: flow.ops.reconcile, to: flow.ops.release.acceptance, type: commands, mode: async, interface: if.flow.ops.release.advanceMergedTasks, purpose: 合入后推进任务, description: 同步完 MR 状态后调 advanceMergedTasks。 }
   - { id: rel.ops.reconcile-forge, from: flow.ops.reconcile, to: base.forge, type: queries, mode: async, purpose: 问托管端 MR 合了没有, description: syncMrs 对每个开着的 task_mr 经 forgeOf 调 getMr，合入 / 关闭时直接更新 task_mr。 }
-  - { id: rel.ops.reconcile-write, from: flow.ops.reconcile, to: base.write, type: commands, mode: async, purpose: 记 MR 状态与提醒, description: 经 runWrite 写 task_mr、reminder 并发 mr.* / reminder.* / reconcile.run 事件。 }
+  - { id: rel.ops.reconcile-write, from: flow.ops.reconcile, to: base.write, type: commands, mode: async, purpose: 记 MR 状态与提醒, description: 经 runWrite 写 task_mr、reminder 并发 mr.* / reminder.* / reconcile.run 事件；reconcile.run 只在开 / 关了提醒或出错时记（runWrite quiet）。 }
   # 溯源
   - { id: rel.ops.trace-rule, from: flow.ops.trace, to: flow.proof.rule, type: commands, mode: async, interface: if.flow.proof.rule.applyRuleChange, purpose: 归因确认后补回归场景、改规则, description: archiveAttribution 与 onAttributionApproval 调 upsertScenario、applyRuleChange（sourceKind = attribution）；pathHits 定命中的规则。 }
   - { id: rel.ops.trace-card, from: flow.ops.trace, to: flow.start.card, type: commands, mode: async, purpose: 归因结论交人审批, description: proposeAttributionApproval 调 createCard 出审批卡 · 规则变更。 }
