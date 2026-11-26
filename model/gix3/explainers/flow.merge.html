@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="zh-CN">
   <head>
-    <meta name="arch-origin" content="v1 task=gix%2310029 url=http%3A%2F%2F127.0.0.1%3A7331%2Fui%2F%23%2Ftasks%2Fgix-10029 at=2026-11-26">
-    <meta name="arch-basis" content="v1 f678dcabb0e64479 flow.merge#abstraction=9a2cf35d flow.merge#children=346559c0 flow.merge#excludes=d4a047f1 flow.merge#invariants=21642a92 flow.merge#responsibility=9f532b08 flow.merge#summary=ee5c6f26 flow.merge.feedback#summary=3e93aafa flow.merge.forge#summary=50b16d35 flow.merge.gate#invariants=9b5a90bc flow.merge.gate#summary=3cf20a4d rel:rel.merge.feedback-rejudge=439c2ff3 rel:rel.merge.feedback-url=b3cb9aa8">
+    <meta name="arch-origin" content="v1 task=gix%2310030 url=http%3A%2F%2F127.0.0.1%3A7331%2Fui%2F%23%2Ftasks%2Fgix-10030 at=2026-11-26 via=post_merge">
+    <meta name="arch-basis" content="v1 b5e526e0c6b8a7ae flow.merge#abstraction=9a2cf35d flow.merge#children=346559c0 flow.merge#excludes=d4a047f1 flow.merge#invariants=21642a92 flow.merge#responsibility=9f532b08 flow.merge#summary=ee5c6f26 flow.merge.feedback#summary=3e93aafa flow.merge.forge#summary=50b16d35 flow.merge.gate#invariants=ba5c90bf flow.merge.gate#summary=3cf20a4d rel:rel.merge.feedback-rejudge=439c2ff3 rel:rel.merge.feedback-url=b3cb9aa8">
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>放行门与合入 · 三方只在门判记录上碰头</title>
@@ -161,18 +161,18 @@
 
     <h2>挡门与提示分两栏</h2>
     <figure>
-      <svg viewBox="0 0 480 130" role="img" aria-label="左栏挡门：检查项、规则下限、审核、依赖、流水线、冲突；右栏只提示：图解核对、测试改动、审核后又改、偏离方案">
+      <svg viewBox="0 0 480 130" role="img" aria-label="左栏挡门：检查项、规则下限、审核意见、收敛后的修复没复核、依赖、流水线、冲突；右栏只提示：图解核对、测试改动、审核没收敛时又改、偏离方案">
         <rect x="8" y="8" width="224" height="114" rx="8" fill="var(--soft)" stroke="var(--bad)"/>
         <text x="120" y="28" text-anchor="middle" class="t" fill="var(--bad)">缺项：挡门</text>
         <text x="22" y="50">检查项没过 · 规则下限没补</text>
-        <text x="22" y="70">审核意见没结论 · 依赖没合入</text>
-        <text x="22" y="90">流水线没绿 · 合不干净</text>
+        <text x="22" y="70">审核意见没结论 · 收敛后修复没复核</text>
+        <text x="22" y="90">依赖没合入 · 流水线没绿 · 合不干净</text>
         <text x="22" y="112" class="m">每条写明该谁动：智能体 / 人 / 环境</text>
         <rect x="248" y="8" width="224" height="114" rx="8" fill="var(--warn-soft)" stroke="var(--warn)"/>
         <text x="360" y="28" text-anchor="middle" class="t" fill="var(--warn)">提示：不挡</text>
         <text x="262" y="50">改动跑出了方案的影响范围</text>
         <text x="262" y="70">图解对不上 · 测试文件改过</text>
-        <text x="262" y="90">审核之后又推了提交</text>
+        <text x="262" y="90">审核没收敛时又推了提交</text>
         <text x="262" y="112" class="m">摆给人看，由人决定要不要打回</text>
       </svg>
       <figcaption>挡门的只放机器能判清对错的事。偏离方案常常是合理的顺手修，机器分不出好坏；拦下来只会逼智能体去改方案凑数，所以只提示，留给人在审阅页判断。</figcaption>

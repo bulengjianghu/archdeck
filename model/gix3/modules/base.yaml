@@ -80,7 +80,7 @@ modules:
     name: 表行类型
     kind: component
     summary: 定义每张表的行类型，并能从库行解析校验
-    responsibility: 每张业务表的 zod 行类型（项目、线索、任务、合入请求、方案档案、规则、检查项与判据、卡、执行段、证据、判定、审核意见、门判定、发版、提醒、溯源、事件）。不负责读写这些表。方案档案行的 arch_legend（第三轮 S2）。
+    responsibility: 每张业务表的 zod 行类型（项目、线索、任务、合入请求、方案档案、规则、检查项与判据、卡、执行段、证据、判定、审核意见、门判定、发版、提醒、溯源、事件）。不负责读写这些表。方案档案行的 arch_legend（第三轮 S2）。审核意见行的标签 severity / category / in_scope / regression / file（gix#10023，旧行为 null）。
     codeRefs: [packages/core/src/domain/entities.ts]
     dataStructures: [ds.Project, ds.Lead, ds.Task, ds.TaskMr, ds.PlanDoc, ds.Rule, ds.MustHave, ds.RunSpec, ds.CheckCase, ds.Criteria, ds.Check, ds.CardQuestion, ds.Card, ds.Round, ds.RoundReport, ds.Evidence, ds.Verdict, ds.ReviewFinding, ds.GateDecision, ds.Release, ds.Event]
 
@@ -111,7 +111,7 @@ modules:
     summary: 按编号顺序把没跑过的迁移各在一个事务里跑完
     responsibility: >-
       迁移框架（advisory lock 防并发、schema_migrations 记版本、文件名与编号查重）与全部迁移脚本（含融合 W4 的说明书卡、架构台请求 arch_request、合入后检查 post_merge_check、履历缓存 arch_mr_files、设计归档 arch_design_archive）；测试用的删 schema。不负责连接池。
-      1090_r3_arch_legend：plan_doc 加 arch_legend 列（第三轮 S2）。
+      1090_r3_arch_legend：plan_doc 加 arch_legend 列（第三轮 S2）。1101_review_converge：审核意见加 5 列标签、审核记录加 kind / base_sha / converge（gix#10023）。
     codeRefs: [packages/core/src/db/migrate.ts, packages/core/migrations/**]
     provides: [if.base.db.migrate]
 

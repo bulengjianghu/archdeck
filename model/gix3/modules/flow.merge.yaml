@@ -23,14 +23,14 @@ modules:
     abstraction: 按「定头提交 / 判缺项 / 回写」切分：先在事务外取齐外部事实，再在锁住任务的一个写事务里读审核状态并落门判，回写在事务外串行
     invariants:
       - 只判登记到任务（task_mr）的开着的 MR，绑定调用那一刻从 GitLab 取的头提交，调用方不能指定提交；GitLab 不通才退回 GIX 记录且标明
-      - 通过当且仅当缺项为空；图解核对、测试指纹变化、头提交晚于最近一次审核、偏离说明只进 attention，不挡门
+      - 通过当且仅当缺项为空；图解核对、测试指纹变化、偏离说明只进 attention，不挡门；头提交晚于最近一次审核：那次没收敛只进 attention，已收敛则是缺项（要补收尾复核）
       - GitLab 回写失败不改判定；同一 MR + 头提交的发布串行，较早的门判不会在较新的之后写回
     excludes: [取证与六态判定 → flow.proof.verdict, 补规则要求检查项 → flow.start.plan, 合入动作 → flow.merge.forge]
     responsibility: >-
       gate_check：定 MR 头提交（head.ts，按提交绑定）、先写提交状态 gix/gate = pending、核能否干净合入（mergeCheckOf，冲突归智能体）、选 MR 头提交的流水线并判（失败 / 在跑 / 手动 / 不认识）、
       自动取证（汇报里的位置 + 这条流水线的 CI）、改动命中的规则下限补成检查项、逐项 judgeCheck，合成缺项（kind = check / rule / review_finding / review_run / dependency / env / pipeline / merge，
       每条带 who = agent / human / gix，checkWho 定检查项归谁），图解核对与草图对不上（没交方案档案时也提醒，sketchNudge）只提示；落 gate_decision 并同步 issue 备注；回写提交状态与 MR 上同一条 GIX 备注（gitlab.ts）。
-      证据或图解变了由 rejudgeIfJudged 自动重判。草图核对里约定新建、代码已落的模块不算对不上（sketchNudge）；MCP 上绿灯只回结论和 attention。另有绕过核对（gate_bypass_scan，出汇总绕过卡）与门已强制时间（gate_enforce），只给人。
+      证据或图解变了由 rejudgeIfJudged 自动重判。草图核对里约定新建、代码已落的模块不算对不上（sketchNudge）；MCP 上绿灯只回结论和 attention。gix#10023：审核已收敛、之后头提交又变了 → 缺「修复还没复核」（review_run state=recheck，只有人确认 / 授权过的免审才免；没确认的预填免审时归人）；没收敛、同一文件同一类挡门意见连续两次 → 归人的缺项（state=repeat，人放行再审一轮 review_allow 后消失）。另有绕过核对（gate_bypass_scan，出汇总绕过卡）与门已强制时间（gate_enforce），只给人。
     codeRefs: [packages/core/src/modules/gate/**]
     docRefs: [docs/落地实现-两道门-v17.md]
 

@@ -69,7 +69,7 @@ modules:
     responsibility: >-
       交叉审核：开始门配的审法（免审 / 标准 / 加强，每轮审核者、模型、强度与提示）；review_run 判执行者是哪种模型、选另一种审核者，经审核者端口在头提交的只读副本里拉起，
       审核者带 GIX 发的会话号写意见（review_finding_add、review_done），GIX 归档原始输出；review_finding_conclude 下结论（已改 / 不改 / 范围外自动录线索）；
-      人可放行多审、免审（review_allow / review_waive / review_skip）、配项目默认（review_config / review_policy）。未下结论的意见与在审 / 没审成由合入门读取。
+      gix#10023 收敛：意见带严重度（严重 / 高 / 中 / 低）、类别、文件、是否本任务、是否回归；每次审完 GIX 判停（converge.ts：没有高 / 严重和回归就收敛、明说不必再审，没结论的轻意见自动录成线索），第 2 轮起只审上一次审过的提交 → 头提交，收敛后的修复补一次不算轮数的收尾复核，同一处同一类连续两次交人；审核者没跑成时读 codex 失败事件给真实原因并列出能换的审核者。 人可放行多审、免审（review_allow / review_waive / review_skip）、配项目默认（review_config / review_policy）。未下结论的意见与在审 / 没审成由合入门读取。
     codeRefs: [packages/core/src/modules/review/**]
 
   - id: flow.proof.rule
@@ -248,7 +248,7 @@ modules:
     name: 审核工具
     kind: component
     summary: 受理拉起审核、记意见、下结论与人的审核配置
-    responsibility: review_finding_add / review_finding_conclude / review_run / review_run_status / review_done / review_skip（给智能体），review_batch_*、review_config、review_policy、review_allow、review_waive（只给人）。review_finding_conclude 的 fix_commit 由这里核（L-90）：是合入请求的头提交就直接认，否则经托管端查提交在不在、属不属于这个任务的合入请求，存完整提交号；MCP 只回编号和结论。
+    responsibility: review_finding_add / review_finding_conclude / review_run / review_run_status / review_done / review_skip（给智能体），review_batch_*、review_config、review_policy、review_allow、review_waive（只给人）。review_finding_add 收标签入参 severity / category / file / in_scope / regression（gix#10023）；review_run / review_run_status 返回带 kind、base、converged、converge_text，next 按判停结论说下一步。review_finding_conclude 的 fix_commit 由这里核（L-90）：是合入请求的头提交就直接认，否则经托管端查提交在不在、属不属于这个任务的合入请求，存完整提交号；MCP 只回编号和结论。
     codeRefs: [packages/core/src/modules/review/index.ts]
     provides: [if.flow.proof.review.reviewRun, if.flow.proof.review.reviewFindingAdd, if.flow.proof.review.reviewFindingConclude]
 
@@ -258,7 +258,7 @@ modules:
     kind: component
     summary: 记下审核意见与结论，给合入门列出没结论的
     responsibility: >-
-      意见批次与意见的写入、收尾补原始输出、下结论（范围外没给线索号时自动录一条线索）、汇报里带的意见；openFindings 给合入门；结论下错了合入前可改一次（撤回的、合入后、改过一次的不能再改），「已改」存核过的完整提交号（核法由工具层给）；
+      意见批次与意见的写入（带严重度等标签；GIX 拉起的审核者必须带 severity / category / file，人工和手动兜底的可不带、判停按「高」算，gix#10023）、收尾补原始输出、下结论（范围外没给线索号时自动录一条线索）、汇报里带的意见；openFindings 给合入门；结论下错了合入前可改一次（撤回的、合入后、改过一次的不能再改），「已改」存核过的完整提交号（核法由工具层给）；
       审核会话号只能写它那次审核的任务、只在审核在跑时写、只能调只读工具与两个写工具（reviewerToolDenied 由工具框架在每次调用前问）。
     codeRefs: ['packages/core/src/modules/review/{service,session}.ts']
     provides: [if.flow.proof.review.openFindings, if.flow.proof.review.recordReportFindings, if.flow.proof.review.checkConclusion, if.flow.proof.review.reviewerToolDenied]
@@ -269,7 +269,7 @@ modules:
     kind: component
     summary: 判出执行者模型，换另一种模型在后台审头提交
     responsibility: >-
-      executorFamily / resolvedDefault（执行记录、领取时的客户端名 → 模型种类，项目默认表定审核者）；startReview 绑定 MR 头提交、按审法第 n 轮选审核者、生成提示词（含难撤回动作——智能体写的与按架构台判定声明的 hard_arch——与取舍）， 经审核者端口后台拉起，收尾归档、回执；轮数上限只提示；人放行与免审。
+      executorFamily / resolvedDefault（执行记录、领取时的客户端名 → 模型种类，项目默认表定审核者）；startReview 绑定 MR 头提交、按审法第 n 轮选审核者、生成提示词（含难撤回动作——智能体写的与按架构台判定声明的 hard_arch——与取舍）， 经审核者端口后台拉起，收尾归档、回执；轮数上限只提示；人放行与免审。gix#10023：收尾时判停（converge 存进 review_run，收敛时把这一次没结论的轻意见按 out_of_scope 录线索）；第 2 轮起和收尾复核的提示词只给 base_sha..HEAD（上一次审成的提交 → 头提交）；上一次已收敛且头提交变了 → kind=recheck（n 记 null，不算轮数）；上一次判出重复问题、之后没人放行 → 拒绝起新一轮；没跑成时 failureText 先读 codex 的 turn.failed / error 事件，额度 / 身份 / 配置归环境问题并列出能换的审核者。
     codeRefs: ['packages/core/src/modules/review/{run,executor}.ts']
     provides: [if.flow.proof.review.executorFamily, if.flow.proof.review.resolvedDefault]
 
