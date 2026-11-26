@@ -114,7 +114,7 @@ modules:
     kind: component
     summary: 算出任务列表一行、当前待办与并存标记
     responsibility: >-
-      boardOf：阶段、门结论（取放行状态）、按两道门与说明书分组的待办（放行门 / 开始门 / 说明书 / 智能体自建 / 停在对话里）、列表一行与标记。纯函数。
+      boardOf：阶段、门结论（取放行状态）、按两道门与说明书分组的待办（放行门 / 开始门 / 说明书 / 智能体自建 / 停在对话里）、列表一行与标记；回开始门那件的标题以卡号开头（K-n 任务号 标题），和立项卡那几件一样，人对得上智能体说的卡号。纯函数。
     codeRefs: [packages/core/src/modules/task/board.ts]
 
   - id: flow.work.task.waiting
