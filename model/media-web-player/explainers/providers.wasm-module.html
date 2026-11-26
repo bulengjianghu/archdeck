@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN">
   <head>
-    <meta name="arch-basis" content="v1 1f2c3d0565905b7e providers.wasm-module#abstraction=f4ca283c providers.wasm-module#children=ab9e9931 providers.wasm-module#invariants=3b463369 providers.wasm-module#provides=0031a415 providers.wasm-module#responsibility=4d51d139 providers.wasm-module#summary=468f1c32 providers.wasm-module.lifecycle#summary=13218c66 providers.wasm-module.module#summary=de1a43e9 providers.wasm-module.sample#summary=a230955e rel:rel.providers.lifecycle-module=dcfffd3c rel:rel.providers.module-sample=a59614a7 rel:rel.providers.sample-memory=5057f889">
+    <meta name="arch-basis" content="v1 7425271663881e29 providers.wasm-module#abstraction=e966f180 providers.wasm-module#children=ab9e9931 providers.wasm-module#excludes=cedc8f1b providers.wasm-module#invariants=306017f3 providers.wasm-module#provides=7ba937d9 providers.wasm-module#responsibility=66334f12 providers.wasm-module#summary=43c0d846 providers.wasm-module.lifecycle#summary=13218c66 providers.wasm-module.module#summary=de1a43e9 providers.wasm-module.sample#summary=a230955e rel:rel.providers.lifecycle-module=dcfffd3c rel:rel.providers.module-sample=a59614a7 rel:rel.providers.sample-memory=5057f889">
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>wasm 模块与会话 · 进口发动机：C 的芯，JS 的接口面板</title>
@@ -29,7 +29,7 @@ code{font-size:12.5px;background:var(--soft);border:1px solid var(--line);border
   <body>
 
     <h1>进口发动机：C 的芯，JS 的接口面板</h1>
-    <p class="lede">这一层是 <span data-arch="providers.wasm-module">wasm 模块与会话</span>：<span data-arch="providers.wasm-module" data-field="summary"></span>。两种机芯共用同一台解码发动机——C 语言写的芯，配一块规格化的接口面板。</p>
+    <p class="lede">这一层是 <span data-arch="providers.wasm-module">wasm 模块与会话</span>：<span data-arch="providers.wasm-module" data-field="summary"></span>。各条路线共用同一台解码发动机——C 语言写的芯，配一块规格化的接口面板。</p>
 
     <figure>
       <svg viewBox="0 0 640 190" role="img" aria-label="C 发动机经 ABI 接口面板与 JS 会话相连">
@@ -56,7 +56,7 @@ code{font-size:12.5px;background:var(--soft);border:1px solid var(--line);border
 
     <h2>三个岗位</h2>
     <div class="cols c3">
-      <div><b><span data-arch="providers.wasm-module.module">模块与会话</span></b>编译一份基线播放模块；每个播放会话领一个实例，经接口面板推字节、取帧。</div>
+      <div><b><span data-arch="providers.wasm-module.module">模块与会话</span></b>同一地址整页只取、只编一次，各路线共用；每个播放会话领一个实例，经接口面板推字节、取帧。iOS 15.4 那一版有内存增长的毛病，只好每个会话各编一份。</div>
       <div><b><span data-arch="providers.wasm-module.sample">归一化样本</span></b>引擎吐出的帧与声音统一成一种规格，两族机芯拿到手就能用。</div>
       <div><b><span data-arch="providers.wasm-module.lifecycle">会话生命周期</span></b>开与关都讲顺序：资源按借用的反序归还，还到超时直接终止，绝不悬挂。</div>
     </div>

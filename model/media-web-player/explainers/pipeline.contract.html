@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN">
   <head>
-    <meta name="arch-basis" content="v1 02ad8e1b8acf2083 pipeline.contract#abstraction=771b3321 pipeline.contract#children=8d1ad4fb pipeline.contract#invariants=d92c3810 pipeline.contract#provides=70569169 pipeline.contract#responsibility=20dc47ff pipeline.contract#summary=a7115428 pipeline.contract.family-port#summary=27233a9e pipeline.contract.report#summary=4f4888bf pipeline.contract.session-port#summary=2ffda7dd pipeline.contract.source#summary=d107173b">
+    <meta name="arch-basis" content="v1 d86b0d35ac02b32e pipeline.contract#abstraction=771b3321 pipeline.contract#children=8d1ad4fb pipeline.contract#excludes=f4f4f7ab pipeline.contract#invariants=d92c3810 pipeline.contract#provides=7c7477a5 pipeline.contract#responsibility=ac82ba7e pipeline.contract#summary=a7115428 pipeline.contract.family-port#summary=27233a9e pipeline.contract.report#summary=4f4888bf pipeline.contract.session-port#summary=2ffda7dd pipeline.contract.source#summary=11e7e7c4">
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>管线契约 · 插座面板</title>
@@ -29,7 +29,7 @@ code{font-size:12.5px;background:var(--soft);border:1px solid var(--line);border
   <body>
 
     <h1>插座面板</h1>
-    <p class="lede">这一层是 <span data-arch="pipeline.contract">管线契约</span>：<span data-arch="pipeline.contract" data-field="summary"></span>。机身与机芯互相不认识，全靠这块面板上的插孔对齐。</p>
+    <p class="lede">这一层是 <span data-arch="pipeline.contract">管线契约</span>。机身与机芯互相不认识，全靠这块面板上的插孔对齐：两族机芯、五条路线，插的是同一块面板。</p>
 
     <figure>
       <svg viewBox="0 0 640 216" role="img" aria-label="机身侧的源与命令，机芯侧的族端口与环境，回报与统计居中传递">
@@ -37,13 +37,13 @@ code{font-size:12.5px;background:var(--soft);border:1px solid var(--line);border
         <rect x="14" y="36" width="190" height="120" rx="10" fill="var(--accent-soft)" stroke="var(--accent)"/>
         <text x="109" y="60" font-size="11" text-anchor="middle" class="">机身侧（内核）</text>
         <rect x="30" y="72" width="158" height="22" rx="4" fill="var(--bg)" stroke="var(--line)"/><text x="109" y="87" font-size="9" text-anchor="middle" class="">源与打开选项</text>
-        <rect x="30" y="98" width="158" height="22" rx="4" fill="var(--bg)" stroke="var(--line)"/><text x="109" y="113" font-size="9" text-anchor="middle" class="">命令下发</text>
+        <rect x="30" y="98" width="158" height="22" rx="4" fill="var(--bg)" stroke="var(--line)"/><text x="109" y="113" font-size="9" text-anchor="middle" class="">命令下发（含宿主倍速）</text>
         <rect x="30" y="124" width="158" height="22" rx="4" fill="var(--bg)" stroke="var(--line)"/><text x="109" y="139" font-size="9" text-anchor="middle" class="">只拥有状态</text>
         <rect x="436" y="36" width="190" height="120" rx="10" fill="var(--warn-soft)" stroke="var(--warn)"/>
         <text x="531" y="60" font-size="11" text-anchor="middle" class="">机芯侧（管线族）</text>
         <rect x="452" y="72" width="158" height="22" rx="4" fill="var(--bg)" stroke="var(--line)"/><text x="531" y="87" font-size="9" text-anchor="middle" class="">族端口：路线 / 启动 / 音量</text>
         <rect x="452" y="98" width="158" height="22" rx="4" fill="var(--bg)" stroke="var(--line)"/><text x="531" y="113" font-size="9" text-anchor="middle" class="">族环境（页面可见性等）</text>
-        <rect x="452" y="124" width="158" height="22" rx="4" fill="var(--bg)" stroke="var(--line)"/><text x="531" y="139" font-size="9" text-anchor="middle" class="">拥有拉流到呈现全套</text>
+        <rect x="452" y="124" width="158" height="22" rx="4" fill="var(--bg)" stroke="var(--line)"/><text x="531" y="139" font-size="9" text-anchor="middle" class="">拥有拉流到呈现、延迟执行</text>
         <path d="M206,90 L232,90 M408,90 L432,90" stroke="var(--text-2)" stroke-width="2" marker-end="url(#i)"/>
         <rect x="236" y="66" width="168" height="108" rx="10" fill="var(--bg)" stroke="var(--ok)"/>
         <text x="320" y="90" font-size="11.5" text-anchor="middle" class="">插座面板</text>
@@ -57,11 +57,11 @@ code{font-size:12.5px;background:var(--soft);border:1px solid var(--line);border
 
     <h2>四个插孔</h2>
     <div class="cols c2">
-      <div><b><span data-arch="pipeline.contract.source">源</span> 与 <span data-arch="pipeline.contract.session-port">会话端口</span></b>播什么、怎么开；会话的开关与资源归属。</div>
-      <div><b><span data-arch="pipeline.contract.report">回报</span> 与 <span data-arch="pipeline.contract.family-port">族端口</span></b>事件、统计、失败怎么回话（带会话代号）；一族机芯的路线清单、启动、音量与释放。</div>
+      <div><b><span data-arch="pipeline.contract.source">源</span> 与 <span data-arch="pipeline.contract.session-port">会话端口</span></b>播什么、走哪条路线、怎么开；会话的开关、命令与资源归属。路线写在契约里，内核只按名字解析，不认识路线怎么跑。</div>
+      <div><b><span data-arch="pipeline.contract.report">回报</span> 与 <span data-arch="pipeline.contract.family-port">族端口</span></b>事件、统计、失败怎么回话（带会话代号）；某条路线没有来源的计数缺省而不是 0。一族机芯的路线清单、启动、音量与释放。</div>
     </div>
 
-    <p class="note">两族机芯照同一块面板做插头——所以「换机芯不动机身」不是口号，是插座几何决定的。</p>
+    <p class="note">两族机芯照同一块面板做插头——所以「换机芯不动机身」不是口号，是插座几何决定的。倍速这类「何时生效」的事，路线自己判断后以事件报回，内核不再推一遍。</p>
 
   </body>
 </html>

@@ -7,7 +7,7 @@ scenario:
     管线不可继续时（网络耗尽、不支持的流、超分辨率上限、解码器挂住、Worker 崩溃、内部错误）经 sink.failed 报原因：内核只认当前代号，
     把失败入队按序施用——发 error、关闭会话：先标记关闭（之后的回报丢弃），按获取逆序释放，管线 stop 超过 3 s（按宿主时钟）即 terminate；
     释放的异常报在会话上、不挡队列；最后记会话级遥测、发 session-closed {type: failed, cause}。threading 为 auto 且原因是 worker 时，
-    内核接着在主线程开一个接续会话（续播点、liveStart again），先发 threading-switched。之后宿主 play 会在原处重开。
+    内核接着在主线程开一个接续会话（续播点（按墙钟续播时带 resumeByWallClock）），先发 threading-switched。之后宿主 play 会在原处重开。
   cause: 管线经 sink.failed 报不可继续的失败
   evidence:
     - media-sdk-kits/tests/kernel.test.mjs
@@ -34,7 +34,7 @@ scenario:
             - alt:
                 - when: cause 为 worker 且 threading 为 auto
                   steps:
-                    - call: {id: handover, from: kit.kernel.decide, to: kit.kernel.lifecycle, relation: rel.kit.decide-open-session, label: 接续会话：主线程、续播点、liveStart again}
+                    - call: {id: handover, from: kit.kernel.decide, to: kit.kernel.lifecycle, relation: rel.kit.decide-open-session, label: 接续会话：主线程、续播点（按墙钟续播时带 resumeByWallClock）}
                     - call: {from: kit.kernel.lifecycle, to: kit.kernel.envelope, label: session-opened + threading-switched}
                     - call: {from: kit.kernel.lifecycle, to: providers.self-clocked.family, relation: rel.kit.lifecycle-start-self-clocked, label: "startPipeline({threading: 'main'})"}
                 - when: 其他原因

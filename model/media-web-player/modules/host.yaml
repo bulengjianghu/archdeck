@@ -1,15 +1,19 @@
 # 区域：宿主与演示（apps/web-player-demo/ui，原生 JS 模块，无构建）
-# 第二级模块（host.demo / host.demo-config / host.demo-diag）由骨架定义，此处只往下挂子模块。
-# 页面的 Worker 脚本（/bundle/player-worker.js）由演示服务从 media-test/probes/web-player/worker-bundle.mjs 打包，不在本描述范围内。
+# 第二级模块（host.demo / host.demo-config / host.demo-diag / host.demo-sdk）由骨架定义，此处只往下挂子模块。
+# 演示页不再静态导入任何 SDK 包：host.demo-sdk.loader 按页面旁的 player/ 目录动态 import 同一次构建的打包产物
+# （player/player.js = @lsst/media-player + 两个族的主入口 + SDK_VERSION；player/rms.js = @lsst/media-player-rms + @rms/sdk），
+# 所以演示页对 SDK 的调用在代码里没有导入可证，写作 via: channel:dynamic-import。打包产物由 devtools/build/package-web-player.mjs
+# 生成，Worker / Worklet / Service Worker 脚本与 WASM 都在同一目录，不在本描述范围内。
 
 modules:
   - id: host
     name: 宿主与演示
     summary: 演示并验证 SDK 的完整接入：选族、发命令、画状态
   # 第二级模块的原则（补充条目，ADR-0042；名称与骨架一致）
-  - { id: host.demo, name: 演示页与布局, abstraction: 控制器是页面唯一协调者，只把输入转成 SDK 命令、页面状态只取事件与快照；共用件与骨架不碰 SDK。, summary: 把观看者的操作变成播放，并如实显示播放状态, invariants: [只有控制器导入 SDK 并创建播放器，共用件与布局不导入 SDK, 演示页只经 SDK 与两个族的包入口接入，不导入内核或管线内部文件] }
+  - { id: host.demo, name: 演示页与布局, abstraction: 控制器是页面唯一协调者，只把输入转成 SDK 命令、页面状态只取事件与快照；共用件与骨架不碰 SDK。, summary: 把观看者的操作变成播放，并如实显示播放状态, invariants: [只有控制器创建播放器并向它发命令，共用件与布局不碰 SDK, 演示页不静态导入任何 SDK 包，只经装载模块取同一次构建的播放器目录产物] }
   - { id: host.demo-config, name: 配置、测试流与接入代码, abstraction: 把纯值变换与页面分开：配置与接入示例都只吃传入的值、不碰页面元素，示例只从生效配置生成。, summary: 把表单与测试流变成生效配置与可复制的接入代码 }
-  - { id: host.demo-diag, name: 诊断与故障注入, abstraction: 按只读观察与只改地址分开：诊断只读事件与快照，故障注入只经代理改写交给 SDK 的地址，当前会话由控制器注入。, summary: 呈现播放诊断，并按会话注入网络故障 }
+  - { id: host.demo-diag, name: 诊断、上报与故障注入, abstraction: 按只读观察与只改地址分开：诊断与 RMS 上报只读事件与快照，故障注入只经代理改写交给 SDK 的地址，当前会话由控制器注入。, summary: 呈现播放诊断、上报 RMS，并按会话注入网络故障 }
+  - { id: host.demo-sdk, name: SDK 版本与装载, abstraction: 装载与版本分开：装载只按页面所在目录动态取同一次构建的产物、把入口交给别的模块；版本只做纯计算，版本界面不依赖控制器。, summary: 按版本目录装载同一次构建的播放器，并让人切换版本 }
 
   # ───────────────────────── host.demo ─────────────────────────
   - id: host.demo.app
@@ -18,19 +22,21 @@ modules:
     summary: 协调演示页：把输入变成 SDK 命令，按事件更新页面
     kind: component
     responsibility: >-
-      页面的唯一协调者：首次播放时 createPlayer 并注入自建时钟族（含 Worker）与元素族；表单 → 生效配置 → open；控制条、进度条、
-      直播 / 时移 / 墙钟跳转、音量、截图、时移列表都转成 SDK 命令并记进命令日志；订阅 player.events，页面状态只来自事件与快照，
-      时长类读数用事件自带的 timestampMs 相减；声音被拦时在手势内 resumeAudio。
+      页面的唯一协调者：启动时等装载模块取到播放器目录，首次播放前 createPlayer（audioSession: 'playback'）并注入自建时钟族（含 Worker 与 Worklet）
+      与元素族（含 native-sw 用的 Service Worker 脚本），建播放器经 RMS 上报接入的 guardCreate，建成后交给它 attach；表单 → 生效配置 → open；
+      控制条、进度条、直播 / 时移 / 墙钟跳转、音量、截图、时移列表都转成 SDK 命令并记进命令日志，被拒的再交给上报接入；订阅 player.events，
+      页面状态只来自事件与快照，时长类读数用事件自带的 timestampMs 相减；声音被拦时在手势内 resumeAudio；给版本界面注入「带哪份配置、是否在播」。
     principle: |
       - 页面状态是 SDK 的投影：不另记播放状态，渲染时读 player.snapshot；每个会话一份摘要（SESSIONS）供诊断。
       - 故障注入只改交给 SDK 的地址（viaProxy），表单、分享链接与接入示例都用原地址。
+      - 播放器不等上报：先建先播，上报接上后再 attach，正在播的会话从接上起上报。
     codeRefs: [apps/web-player-demo/ui/main.js]
   - id: host.demo.page-kit
     parent: host.demo
     name: 页面共用件
-    summary: 给演示页各块取元素、写 HTML、转义与格式化
+    summary: 给演示页各块取元素、写 HTML、提示与复制
     kind: component
-    responsibility: 演示页各模块共用的 DOM 小件：取元素、按需写入 HTML（相同内容不重写）、正文转义、时刻格式、页面所在的源（测试源与页面同源）。
+    responsibility: 演示页各模块共用的 DOM 小件：取元素、按需写入 HTML 与文字（相同内容不重写、重写后还回焦点）、正文转义、时刻格式、底部提示（toast）、写剪贴板（不允许时选中文字）、页面所在的源（测试源与页面同源）。
     codeRefs: [apps/web-player-demo/ui/page.js]
   - id: host.demo.layout
     parent: host.demo
@@ -46,14 +52,14 @@ modules:
     name: 播放配置
     summary: 把表单校验成生效配置，生成分享链接并脱敏
     kind: component
-    responsibility: 测试流表与表单草稿 → 校验 → 生效配置，分享链接的生成与读取，地址与诊断数据脱敏；密钥只在表单（内存）与 open 参数里出现。只依赖传入的值。
+    responsibility: 测试流表与表单草稿 → 校验（按播放器目录给的 ROUTE_ORDER，路线含 native-sw）→ 生效配置，分享链接的生成与读取，地址与诊断数据脱敏；密钥只在表单（内存）与 open 参数里出现。只依赖传入的值。
     codeRefs: [apps/web-player-demo/ui/config.js]
   - id: host.demo-config.code-gen
     parent: host.demo-config
     name: 接入示例生成
     summary: 按生效配置生成可直接照抄的接入示例
     kind: component
-    responsibility: 按生效配置生成照 SDK.md「快速开始」写法的 main.js 与 index.html（主线程、不需要 Worker 脚本），密钥留空标 TODO、本地测试地址换成 your-host；代码高亮。
+    responsibility: 按生效配置生成照 SDK.md 1.1「目录接入」写法的 main.js 与 index.html：base 指向播放器目录，从它动态 import player.js 与模块胶水，Worker、Worklet、Service Worker 与 WASM 地址都从 base 拼出，版本号取页面正在用的那一版；密钥留空标 TODO、本地测试地址换成 your-host；代码高亮。
     codeRefs: [apps/web-player-demo/ui/code.js]
 
   # ───────────────────────── host.demo-diag ─────────────────────────
@@ -62,57 +68,108 @@ modules:
     name: 播放诊断
     summary: 展示事件、指标与会话，帮人看懂播放过程
     kind: component
-    responsibility: 事件表与事件页、指标（缓冲、延迟、帧、网络）、会话页；只读 SDK 事件与快照，当前会话等页面状态由控制器经 initDiag 注入。
+    responsibility: 事件表与事件页、指标（缓冲、延迟、帧、网络、跳关键帧）、会话页（含上报用的 RMS 播放编号）；只读 SDK 事件与快照，当前会话等页面状态由控制器经 initDiag 注入，路线说明取装载模块给的 ROUTE_ORDER。
     codeRefs: [apps/web-player-demo/ui/diag.js]
   - id: host.demo-diag.faults
     parent: host.demo-diag
     name: 故障注入
     summary: 按会话给本页注入断流、慢速等网络故障
     kind: component
-    responsibility: 右栏「故障」分段：本页一个故障代理会话（会话号只在内存），按会话注入断流、慢速、404 等网络故障，只影响本页；交给 SDK 的地址经 viaProxy 改写。
+    responsibility: 右栏「故障」分段：本页一个故障代理会话（会话号只在内存；代理客户端在测试源在线时动态加载），按会话注入断流、慢速、404 等网络故障，只影响本页；交给 SDK 的地址经 viaProxy 改写。
     codeRefs: [apps/web-player-demo/ui/faults.js]
+  - id: host.demo-diag.rms
+    parent: host.demo-diag
+    name: RMS 上报接入
+    summary: 按站点配置接上 RMS 上报，并按标签页开关
+    kind: component
+    responsibility: >-
+      照 SDK.md 3.10 接入可选的日志上报：页面启动时取站点的 rms-config.json（凭证只从这里来，不进分享链接、诊断导出与日志），配了且本标签页没关掉时
+      经装载模块加载版本目录里的 rms.js（上报包与随版本的 @rms/sdk），connectRms 建上报器并启动 exporter；播放器不等它，建成后 attach，
+      建播放器经 guardCreate、命令被拒时 noteRefused；诊断分段的「上报 RMS」按钮按标签页开关上报（detach 写收尾记录后 shutdown）；
+      记下上报过的 playback.id 给会话页与诊断导出。取配置与加载各最多等 5 秒，到时这一页不上报。
+    codeRefs: [apps/web-player-demo/ui/rms.js]
+
+  # ───────────────────────── host.demo-sdk ─────────────────────────
+  - id: host.demo-sdk.loader
+    parent: host.demo-sdk
+    name: 播放器装载
+    summary: 动态装载页面旁的播放器目录，交出 SDK 入口与地址
+    kind: component
+    responsibility: >-
+      按页面旁的 player/ 目录同时动态 import player.js 与模块胶水 media_player.js，冻结成一个 SDK 对象（版本号、createPlayer、resumeAudio、
+      两族工厂、ROUTE_ORDER、胶水，Worker / Worklet / Service Worker / WASM 地址，按需加载 rms.js 的 loadRms），以 sdkReady 告知完成（成功失败都兑现、不拒绝）；
+      同时取站点的版本列表与本版 manifest.json 交给版本界面，加载失败时让提示条写明原因、页面其余部分不启动。不用顶层 await（iOS 12–14）。
+    codeRefs: [apps/web-player-demo/ui/sdk.js]
+  - id: host.demo-sdk.versions
+    parent: host.demo-sdk
+    name: 版本计算
+    summary: 算出版本地址、默认版本、标签与上报配置地址
+    kind: component
+    responsibility: 演示站版本的纯计算：版本号校验、某版演示页地址、预览 slug、上报配置地址、站点可选版本与默认版本（stable > candidate > 最新）、标签字、入口页交接标记的读取、弹层行与构建信息行。不碰 DOM、不发请求。
+    codeRefs: [apps/web-player-demo/ui/versions.js]
+  - id: host.demo-sdk.switcher
+    parent: host.demo-sdk
+    name: 版本切换界面
+    summary: 显示当前播放器版本，让人切到别的版本
+    kind: component
+    responsibility: >-
+      页头的版本标签（窄屏在「更多」菜单）、版本弹层（站点保留的版本，点一行打开那一版的演示页并按分享链接的规则带上生效配置，播放过时先确认；可重取列表、复制版本信息）
+      与播放器没加载成功时的提示条；页面一加载就取出并删掉入口页的交接标记。不依赖控制器：控制器启动后经 setSwitchContext 注入「带哪份配置、是否在播」。
+    codeRefs: [apps/web-player-demo/ui/version-ui.js]
+  - id: host.demo-sdk.entry
+    parent: host.demo-sdk
+    name: 站点入口页
+    summary: 把 /demo/ 跳到默认版本的演示页
+    kind: component
+    responsibility: 演示站入口：取 channels.json，跳到默认版本（stable > candidate > 最新）的演示页，查询串与 #hold 原样带上；链接里的版本站点上没有时也跳默认版本，并在 sessionStorage 记下交接标记 {from, to}。内联脚本，不依赖任何一版的脚本。
+    codeRefs: [apps/web-player-demo/ui/entry.html]
 
 relations:
-  # 宿主 → SDK
+  # 宿主 → SDK（经装载模块动态 import 的打包产物：两端之间没有导入）
   - id: rel.host.create-player
     from: host.demo.app
     to: kit.facade.player-api
     type: commands
     mode: async
     interface: if.kit.facade.createPlayer
-    purpose: 首次播放时得到播放器
+    via: channel:dynamic-import
+    purpose: 首次播放前得到播放器
     payload: ds.PlayerOptions
-    description: 首次播放时以容器与两个管线族创建播放器（createPlayer）。
+    description: 首次播放前以容器、audioSession 'playback' 与两个管线族创建播放器；createPlayer 取自装载模块从 player/player.js 打包产物动态 import 出的 SDK 对象，调用经 RMS 上报接入的 guardCreate 包一层。
   - id: rel.host.player-commands
     from: host.demo.app
     to: kit.facade.player-api
     type: commands
     mode: async
     interface: if.kit.facade.Player
+    via: channel:dynamic-import
     purpose: 把观看者的操作交给 SDK 执行
-    description: 控制器把按钮与表单转成 SDK 命令：open / play / pause / seek / seekToLive / seekToWallClock / setTimeshift / stop / clearLastFrame / setVolume / setMuted / screenshot，按结果记命令日志。
+    description: 控制器把按钮与表单转成 SDK 命令：open / play / pause / seek / seekToLive / seekToWallClock / setTimeshift / stop / clearLastFrame / setVolume / setMuted / screenshot，按结果记命令日志；Player 是动态装载的 createPlayer 建出的实例。
   - id: rel.host.resume-audio
     from: host.demo.app
     to: kit.facade.player-api
     type: commands
     mode: async
     interface: if.kit.facade.resumeAudio
+    via: channel:dynamic-import
     purpose: 在手势内恢复被拦的声音
-    description: 声音被拦或用户点击时在手势内放声（resumeAudio）。
+    description: 声音被拦或用户点击时在手势内放声；resumeAudio 取自动态装载的 player.js。
   - id: rel.host.self-clocked-family
     from: host.demo.app
     to: providers.self-clocked.family
     type: queries
     interface: if.providers.self-clocked.wasmPipelines
+    via: channel:dynamic-import
     purpose: 取自建时钟族注入播放器
-    description: 控制器以模块胶水、wasm 地址与 Worker 工厂取自建时钟族（wasmPipelines），注入 createPlayer。
+    description: 控制器以模块胶水、播放器目录里的 wasm、Worker（worker.js）与 Worklet 地址、preload 取自建时钟族（wasmPipelines，取自动态装载的 player.js），注入 createPlayer。
   - id: rel.host.element-family
     from: host.demo.app
     to: providers.element.family
     type: queries
     interface: if.providers.element.elementPipelines
+    via: channel:dynamic-import
     purpose: 取元素族注入播放器
-    description: 控制器以模块胶水与 wasm 地址取元素族（elementPipelines），注入 createPlayer。
+    description: 控制器以模块胶水、wasm 地址、native-sw 用的 Service Worker 脚本（player-sw.js）与 preload 取元素族（elementPipelines，取自动态装载的 player.js），注入 createPlayer。
   - id: rel.host.player-events
     from: kit.kernel.envelope
     to: host.demo.app
@@ -130,7 +187,30 @@ relations:
     via: channel:inject
     purpose: 取会话与统计画诊断面
     description: 诊断渲染时读 player.snapshot（会话、统计、最后关闭原因）；player 由控制器经 initDiag 注入。
+  - id: rel.host.rms-connect
+    from: host.demo-diag.rms
+    to: kit.rms.connect
+    type: commands
+    interface: if.kit.rms.connectRms
+    via: channel:dynamic-import
+    purpose: 接上 RMS 并建出上报器
+    description: 上报接入经装载模块的 loadRms 动态 import 版本目录里的 rms.js，以它自带的 @rms/sdk（包一层记下 playback.open）、级别与站点配置的 init 选项调用 connectRms；rms.js 把 player.version 固定填成本版 SDK_VERSION。
+  - id: rel.host.rms-reporter
+    from: host.demo-diag.rms
+    to: kit.rms.reporter
+    type: commands
+    interface: if.kit.rms.Reporter
+    via: channel:dynamic-import
+    purpose: 让上报器跟着播放器上报
+    description: 播放器建成或上报接上时 attach(player)、关掉上报时 detach；建播放器经 guardCreate，命令被拒时 noteRefused。
   # 宿主内部
+  - id: rel.host.app-loader
+    from: host.demo.app
+    to: host.demo-sdk.loader
+    type: queries
+    mode: async
+    purpose: 取本版播放器的入口与地址
+    description: 控制器启动时等 sdkReady，取出 createPlayer、resumeAudio、ROUTE_ORDER、两族工厂、模块胶水与 Worker / Worklet / Service Worker / WASM 地址；诊断与接入示例用 SDK.version、base。
   - id: rel.host.app-layout
     from: host.demo.app
     to: host.demo.layout
@@ -148,13 +228,13 @@ relations:
     to: host.demo-config.code-gen
     type: queries
     purpose: 展示当前配置的接入代码
-    description: 控制器按生效配置生成并高亮接入示例（generate、highlight）。
+    description: 控制器按生效配置与正在用的版本号生成并高亮接入示例（generate、highlight）。
   - id: rel.host.code-config
     from: host.demo-config.code-gen
     to: host.demo-config.config
     type: queries
     purpose: 按生效配置写出示例地址
-    description: 接入示例按生效配置取源地址、脱敏与转义。
+    description: 接入示例按生效配置取源地址、解析与脱敏地址、转义。
   - id: rel.host.app-diag
     from: host.demo.app
     to: host.demo-diag.diag
@@ -166,7 +246,7 @@ relations:
     to: host.demo-diag.faults
     type: commands
     purpose: 让故障分段生效并改写地址
-    description: 控制器初始化故障注入（initFaults）、轮询与渲染故障分段，open 前把地址经 viaProxy 改写。
+    description: 控制器建故障代理会话（attachFaultProxy）、初始化故障注入（initFaults）、轮询与渲染故障分段，open 前把地址经 viaProxy 改写。
   - id: rel.host.faults-app
     from: host.demo-diag.faults
     to: host.demo.app
@@ -174,33 +254,129 @@ relations:
     via: channel:callback
     purpose: 把故障操作记进日志并刷新
     description: 故障分段经控制器注入的回调写命令日志、提示与重渲染（feed、command、toast、changed）。
+  - id: rel.host.app-rms
+    from: host.demo.app
+    to: host.demo-diag.rms
+    type: commands
+    purpose: 让上报跟着播放器走
+    description: 控制器注入页面回调（initRms），建播放器经 rmsGuardCreate、建成后 rmsAttach，播放器命令被拒时 rmsRefused；会话页、诊断导出与测试接口取上报状态与播放编号（rmsState、rmsPlaybackId），启动时把配了却没接上的原因（rmsReady）写进播放记录。
+  - id: rel.host.rms-app
+    from: host.demo-diag.rms
+    to: host.demo.app
+    type: commands
+    via: channel:callback@host.demo-diag.rms
+    purpose: 报告上报开关并刷新页面
+    description: 上报接入经控制器注入的回调（changed、feed、toast）重画依赖上报状态的地方、写播放记录与提示。
+  - id: rel.host.rms-loader
+    from: host.demo-diag.rms
+    to: host.demo-sdk.loader
+    type: queries
+    mode: async
+    purpose: 取播放器目录与上报包
+    description: 上报接入动态导入装载模块、等 sdkReady，取版本号、目录与 loadRms（加载同目录的 rms.js）。
+  - id: rel.host.rms-versions
+    from: host.demo-diag.rms
+    to: host.demo-sdk.versions
+    type: queries
+    purpose: 找到这一页的上报配置
+    description: 上报接入按页面地址取上报配置的地址（rmsConfigUrl：/demo/ 下各版本共用一份，预览用自己目录里的）。
+  - id: rel.host.rms-page-kit
+    from: host.demo-diag.rms
+    to: host.demo.page-kit
+    type: commands
+    purpose: 画出上报开关按钮
+    description: 上报接入取「上报 RMS」按钮（$）设置显示、按下状态与说明。
+  - id: rel.host.diag-loader
+    from: host.demo-diag.diag
+    to: host.demo-sdk.loader
+    type: queries
+    purpose: 说明 auto 路线的选择顺序
+    description: 会话页按装载模块给的 ROUTE_ORDER 写出 auto 的路线顺序。
   - id: rel.host.diag-config
     from: host.demo-diag
     to: host.demo-config.config
     type: queries
     purpose: 显示流名与脱敏后的地址
-    description: 诊断与故障分段取流名、格式、源地址并脱敏（streamName、fmtOf、srcOf、redactDeep）。
+    description: 诊断与故障分段取流名、格式、源地址、路线说明并脱敏（streamName、fmtOf、srcOf、autoOrder、nativeLatencyNote、redactDeep）。
   - id: rel.host.app-page-kit
     from: host.demo.app
     to: host.demo.page-kit
     type: commands
     purpose: 取元素并按需刷新页面
-    description: 控制器取元素并按需写入 HTML（$、setHtml、forgetHtml），转义正文、格式化时刻。
+    description: 控制器取元素并按需写入 HTML 与文字（$、setHtml、setText、forgetHtml），转义正文、格式化时刻、提示与复制。
   - id: rel.host.diag-page-kit
     from: host.demo-diag
     to: host.demo.page-kit
     type: commands
     purpose: 取元素并按需刷新诊断区
-    description: 诊断与故障分段取元素并按需写入 HTML（$、setHtml），转义正文、格式化时刻。
+    description: 诊断与故障分段取元素并按需写入 HTML 与文字（$、setHtml、setText），转义正文、格式化时刻。
   - id: rel.host.layout-page-kit
     from: host.demo.layout
     to: host.demo.page-kit
     type: queries
     purpose: 找到要修补布局的元素
-    description: 布局补丁取元素、判断右栏是否自己滚动（$、sideScrolls）。
+    description: 布局补丁取元素、判断右栏是否自己滚动、认出重写后还回的焦点（$、sideScrolls、restoredFocus）。
   - id: rel.host.page-kit-config
     from: host.demo.page-kit
     to: host.demo-config.config
     type: queries
     purpose: 复用同一套转义
     description: 页面共用件转义正文时借用配置的转义（esc）。
+  # 版本与装载
+  - id: rel.host.loader-switcher
+    from: host.demo-sdk.loader
+    to: host.demo-sdk.switcher
+    type: commands
+    purpose: 让页头显示版本与加载结果
+    description: 播放器加载完（或失败）即 initVersions（当前版本、预览、失败原因写进提示条）；版本列表与 manifest.json 各自取回后 setVersionMeta 补上。
+  - id: rel.host.loader-versions
+    from: host.demo-sdk.loader
+    to: host.demo-sdk.versions
+    type: queries
+    purpose: 认出版本列表与本页版本
+    description: 装载模块取版本列表地址（CHANNELS_URL）、地址里的版本号与预览 slug（pageVersionOf、previewOf）。
+  - id: rel.host.app-switcher
+    from: host.demo.app
+    to: host.demo-sdk.switcher
+    type: commands
+    purpose: 让切换版本带上当前配置
+    description: 控制器启动后注入「带哪份配置、是否在播」（setSwitchContext），打开分享面板时关掉版本弹层，读入口页的交接标记、是否只填表不开播（takeFallback、isHeld）与版本信息（versionMeta）。
+  - id: rel.host.switcher-app
+    from: host.demo-sdk.switcher
+    to: host.demo.app
+    type: queries
+    via: channel:callback@host.demo-sdk.switcher
+    purpose: 取要带过去的配置与播放状态
+    description: 切换版本时经控制器注入的回调取当前生效配置的查询串、待补填项与是否在播（carry、live）。
+  - id: rel.host.app-versions
+    from: host.demo.app
+    to: host.demo-sdk.versions
+    type: queries
+    purpose: 给诊断标出版本的标签
+    description: 控制器按版本列表取本版的标签（labelsOf），写进诊断与测试接口。
+  - id: rel.host.switcher-versions
+    from: host.demo-sdk.switcher
+    to: host.demo-sdk.versions
+    type: queries
+    purpose: 算出弹层的行、标签与跳转地址
+    description: 版本界面取弹层行、标签字、构建信息行、版本地址，读入口页的交接标记（panelRows、tagsOf、buildLine、versionHref、handoffFor 等）。
+  - id: rel.host.switcher-page-kit
+    from: host.demo-sdk.switcher
+    to: host.demo.page-kit
+    type: commands
+    purpose: 画出版本标签与弹层
+    description: 版本界面取元素、按需写入 HTML 与文字、复制版本信息（$、$$、setHtml、setText、copyText）。
+  - id: rel.host.switcher-config
+    from: host.demo-sdk.switcher
+    to: host.demo-config.config
+    type: queries
+    purpose: 复用同一套转义
+    description: 版本界面写弹层时借用配置的转义（esc）。
+  - id: rel.host.entry-switcher
+    from: host.demo-sdk.entry
+    to: host.demo-sdk.switcher
+    type: commands
+    mode: async
+    via: channel:sessionStorage
+    purpose: 告诉新页面原来的版本已不在
+    description: 入口页跳到默认版本前在本标签页的 sessionStorage 记下 {from, to}，新页面的版本界面一加载就取出（只认 to 等于自己的）并删掉，控制器再写进播放记录。

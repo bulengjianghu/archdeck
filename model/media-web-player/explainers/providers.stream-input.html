@@ -1,10 +1,10 @@
 <!doctype html>
 <html lang="zh-CN">
   <head>
-    <meta name="arch-basis" content="v1 72ef87a82abfff7b providers.stream-input#abstraction=05eb6829 providers.stream-input#children=d664c1e3 providers.stream-input#invariants=a9371be4 providers.stream-input#provides=822f1c34 providers.stream-input#responsibility=6db6973d providers.stream-input#summary=f7cd47eb providers.stream-input.input#summary=20e13537 providers.stream-input.timeshift#summary=4e3ba3ab rel:rel.providers.input-timeshift=98a43b99">
+    <meta name="arch-basis" content="v1 4e40fcf558f25670 providers.stream-input#abstraction=f5779630 providers.stream-input#children=e7747fc4 providers.stream-input#excludes=ccb822c4 providers.stream-input#invariants=258b0918 providers.stream-input#provides=e01d22a1 providers.stream-input#responsibility=53796f25 providers.stream-input#summary=29479655 providers.stream-input.input#summary=86f8f3ea providers.stream-input.live-switch#summary=4efc45ef providers.stream-input.pending-live#summary=3343b9de providers.stream-input.policy#summary=e464d15f providers.stream-input.timeshift#summary=4e3ba3ab rel:rel.providers.input-timeshift=f4102b9e rel:rel.providers.policy-input=b71d64a6 rel:rel.providers.policy-switch=7643b6e3 rel:rel.providers.switch-input=48cf397f rel:rel.providers.switch-pending=af1e6791 rel:rel.providers.switch-policy=4cc7bd91">
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>拉流内核 · 进料口与溢流阀</title>
+    <title>拉流内核 · 进料口里的调度员</title>
     <style>
 :root{--bg:#ffffff;--text:#1f2328;--text-2:#57606a;--line:#d0d7de;--soft:#f6f8fa;--accent:#0969da;--accent-soft:#ddf4ff;--ok:#1a7f37;--ok-soft:#dafbe1;--hot:#8250df;--hot-soft:#fbefff;--warn:#9a6700;--warn-soft:#fff8c5;--gray:#8c959f;color-scheme:light dark}
 @media (prefers-color-scheme:dark){:root{--bg:#0d1117;--text:#e6edf3;--text-2:#9da7b3;--line:#30363d;--soft:#161b22;--accent:#4493f8;--accent-soft:#0c2d6b;--ok:#3fb950;--ok-soft:#12351e;--hot:#ab7df8;--hot-soft:#2b1d47;--warn:#d29922;--warn-soft:#3b2e0a;--gray:#6e7681}}
@@ -28,46 +28,46 @@ code{font-size:12.5px;background:var(--soft);border:1px solid var(--line);border
   </head>
   <body>
 
-    <h1>进料口与溢流阀</h1>
-    <p class="lede">这一层是 <span data-arch="providers.stream-input">拉流内核</span>：<span data-arch="providers.stream-input" data-field="summary"></span>。两种机芯共用同一个进料口：把网络字节喂给解码引擎，攒多了就丢旧保新。</p>
+    <h1>进料口里住进了调度员</h1>
+    <p class="lede"><span data-arch="providers.stream-input">拉流内核</span>本该只是进料口：把网络字节按引擎肯收的节奏喂进去。现在同一个类里还坐着一位替三条路线拿主意的调度员，以及一台直播 / 回看的换轨器。</p>
 
     <figure>
-      <svg viewBox="0 0 640 238" role="img" aria-label="网络字节先进水箱，水位过高跳到最新关键帧，再喂给解码引擎会话">
+      <svg viewBox="0 0 480 300" role="img" aria-label="三条路线共用一个 StreamInput：左半是进料口，右半是会话策略，下方是直播与时移的换轨">
         <defs><marker id="e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--text-2)"/></marker></defs>
-        <rect x="14" y="36" width="108" height="56" rx="8" fill="var(--soft)" stroke="var(--line)"/><text x="68" y="60" font-size="11" text-anchor="middle" class="">网络字节流</text><text x="68" y="76" font-size="9" text-anchor="middle" class="muted">FLV / HLS / MP4</text>
-        <path d="M124,64 L152,64" stroke="var(--text-2)" stroke-width="2" marker-end="url(#e)"/>
-        <rect x="156" y="20" width="178" height="132" rx="10" fill="var(--accent-soft)" stroke="var(--accent)"/>
-        <text x="245" y="44" font-size="11" text-anchor="middle" class="">字节先进水箱排队</text>
-        <rect x="172" y="88" width="146" height="48" rx="8" fill="var(--accent)" opacity="0.45"/>
-        <text x="245" y="116" font-size="10" text-anchor="middle" class="">压缩缓冲（水箱）</text>
-        <text x="245" y="66" font-size="9" text-anchor="middle" class="muted">攒着等解码引擎消化</text>
-        <path d="M336,88 L368,88" stroke="var(--hot)" stroke-width="2.5" marker-end="url(#e)"/>
-        <rect x="372" y="56" width="128" height="62" rx="10" fill="var(--warn-soft)" stroke="var(--warn)"/>
-        <text x="436" y="80" font-size="10.5" text-anchor="middle" class="">水位过高 → 溢流阀</text>
-        <text x="436" y="98" font-size="9" text-anchor="middle" class="muted">跳到最新关键帧</text>
-        <path d="M502,88 L522,88" stroke="var(--text-2)" stroke-width="2.5" marker-end="url(#e)"/>
-        <rect x="526" y="44" width="104" height="88" rx="10" fill="var(--bg)" stroke="var(--warn)"/>
-        <text x="578" y="72" font-size="10.5" text-anchor="middle" class="">解码引擎会话</text>
-        <text x="578" y="90" font-size="9" text-anchor="middle" class="muted">按字节收料 · 出帧</text>
-        <text x="578" y="104" font-size="9" text-anchor="middle" class="muted">报水位</text>
-        <rect x="156" y="172" width="220" height="52" rx="8" fill="var(--soft)" stroke="var(--line)"/>
-        <text x="266" y="192" font-size="10.5" text-anchor="middle" class="">同一入口还管：seek · 退回直播</text>
-        <text x="266" y="210" font-size="9" text-anchor="middle" class="muted">切时移三段：截断 → 接入中 → 时移</text>
-        <rect x="400" y="172" width="230" height="52" rx="8" fill="var(--ok-soft)" stroke="var(--ok)"/>
-        <text x="515" y="192" font-size="10.5" text-anchor="middle" class="">到达即计量：喂给延迟律当读数</text>
-        <text x="515" y="210" font-size="9" text-anchor="middle" class="muted">迟到多少，律说了算怎么追</text>
-        <path d="M578,134 L578,168" stroke="var(--text-2)" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#e)"/>
+        <rect x="12" y="8" width="140" height="34" rx="8" fill="var(--soft)" stroke="var(--line)"/><text x="82" y="29" font-size="10.5" text-anchor="middle">自建时钟会话</text>
+        <rect x="170" y="8" width="140" height="34" rx="8" fill="var(--soft)" stroke="var(--line)"/><text x="240" y="29" font-size="10.5" text-anchor="middle">mse 会话</text>
+        <rect x="328" y="8" width="140" height="34" rx="8" fill="var(--soft)" stroke="var(--line)"/><text x="398" y="29" font-size="10.5" text-anchor="middle">native-sw 会话</text>
+        <path d="M82,44 L82,66 M240,44 L240,66 M398,44 L398,66" stroke="var(--text-2)" stroke-width="1.6" marker-end="url(#e)"/>
+        <text x="470" y="60" font-size="9.5" text-anchor="end" class="muted">follow · reposition · rejoinLive · keepPlace …</text>
+        <rect x="12" y="70" width="456" height="150" rx="10" fill="none" stroke="var(--accent)" stroke-dasharray="5 4"/>
+        <text x="22" y="86" font-size="10" class="muted">一个类 StreamInput，一个文件</text>
+        <g data-arch="providers.stream-input.input"><rect x="24" y="94" width="196" height="76" rx="8" fill="var(--accent-soft)" stroke="var(--accent)"/>
+        <text x="122" y="116" font-size="11" text-anchor="middle">进料口（本职）</text>
+        <text x="122" y="134" font-size="9.5" text-anchor="middle" class="muted">拉流 · 重连 · 推字节</text>
+        <text x="122" y="150" font-size="9.5" text-anchor="middle" class="muted">满了跳 IDR · 到达计量</text></g>
+        <g data-arch="providers.stream-input.policy"><rect x="260" y="94" width="196" height="76" rx="8" fill="var(--warn-soft)" stroke="var(--warn)"/>
+        <text x="358" y="116" font-size="11" text-anchor="middle">调度员（越界的策略）</text>
+        <text x="358" y="134" font-size="9.5" text-anchor="middle" class="muted">模式 · 边缘 · 谁的 seek</text>
+        <text x="358" y="150" font-size="9.5" text-anchor="middle" class="muted">暂停 · 回直播 · 留原位</text></g>
+        <path d="M258,132 L224,132" stroke="var(--warn)" stroke-width="1.8" marker-end="url(#e)"/>
+        <g data-arch="providers.stream-input.live-switch"><rect x="120" y="178" width="240" height="34" rx="8" fill="var(--hot-soft)" stroke="var(--hot)"/>
+        <text x="240" y="199" font-size="10.5" text-anchor="middle">换轨器：直播 ⇄ 时移列表</text></g>
+        <path d="M240,222 L240,244" stroke="var(--hot)" stroke-width="1.6" marker-end="url(#e)"/>
+        <g data-arch="providers.stream-input.pending-live"><rect x="60" y="248" width="170" height="40" rx="8" fill="var(--soft)" stroke="var(--line)"/>
+        <text x="145" y="266" font-size="10" text-anchor="middle">回直播暂存</text><text x="145" y="280" font-size="9" text-anchor="middle" class="muted">等到视频 IDR 再切</text></g>
+        <g data-arch="providers.stream-input.timeshift"><rect x="250" y="248" width="170" height="40" rx="8" fill="var(--soft)" stroke="var(--line)"/>
+        <text x="335" y="266" font-size="10" text-anchor="middle">时移计算（纯函数）</text><text x="335" y="280" font-size="9" text-anchor="middle" class="muted">接点 · 偏移 · 时间轴</text></g>
       </svg>
-      <figcaption>进料口：喂字节、控水位、报读数，三件事一件不少。</figcaption>
+      <figcaption>虚线框是一个类：左边管字节，右边管「播到哪、算谁的」，换轨器两边都碰；只有底下两块是独立文件。</figcaption>
     </figure>
 
-    <h2>两个岗位</h2>
+    <h2>为什么调度员会住在进料口里</h2>
     <div class="cols c2">
-      <div><b><span data-arch="providers.stream-input.input">进料</span></b>按引擎肯收的块推字节；水箱攒满说明观众掉队了——溢流阀直接跳到最新关键帧，旧画面整段放弃，观众只觉得「追上了直播」。</div>
-      <div><b><span data-arch="providers.stream-input.timeshift">切时移</span></b>FLV 直播切回看列表的三段计算：从截断点无缝接入录制流；拖动进度与退回直播也走这同一个入口。</div>
+      <div><b>状态挨着读数</b>是不是在边缘、积压到没到、新连接有没有带来 IDR，答案都要看输入刚收到的东西；放在一起最省事，于是三条路线的判断都长在了这里。</div>
+      <div><b>三条路线共用一份</b>族只管落点怎么呈现：调度员经回调把「换了新时间轴、算谁的、模式变了、离开边缘」告诉族，族各自去重载元素、撤销律的动作。</div>
     </div>
 
-    <p class="note">它只进料不做决策：追不追、追多快，交给 <span data-arch="pipeline.latency">延迟律</span>；引擎怎么样，问 <span data-arch="providers.wasm-module">解码发动机</span>。进料口与恒温器手拉手——到达即计量，迟到多少立刻有读数。</p>
+    <p class="note">常见误解：「它只进料、不做决策」。追多快仍归 <span data-arch="pipeline.latency">延迟决策律</span>，但何时算离开边缘、一次跳转是宿主的还是律的、停久了回直播还是留原位，都由这里替各路线定——与架构文档里「media-wasm 不拥有跨路线播放策略」的说法相反。</p>
 
   </body>
 </html>

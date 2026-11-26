@@ -1,7 +1,14 @@
 # 区域：管线族 Provider 之自建时钟族（media-wasm/packages/media-provider-wasm-playback）——第二级 providers.self-clocked 由骨架定义，此处只往下挂子模块。
-# 2026-11-26 从 providers.yaml 拆出，便于按族维护。
+# 2026-11-26 从 providers.yaml 拆出，便于按族维护；同日按源码 94db1ac7 重写（会话判断如实写进 providers.self-clocked.session）。
 
 modules:
+  # 第二级模块的补充条目（名称与骨架一致）
+  - id: providers.self-clocked
+    name: 自建时钟族
+    summary: 用 WebCodecs 或 wasm 软解自己定时播放，可在 Worker 跑
+    abstraction: 会话实现只有一份、主线程与 Worker 共用，Worker 只经消息协议映射；播放器级资源归族，每会话资源归会话逆序释放。
+    invariants: [主线程与 Worker 都用同一个 createWasmPipeline 建会话管线, 不依赖元素族，两族只经 wasm 核心与管线契约共用代码]
+    excludes: [延迟决策与停后恢复的判定规则 → pipeline.latency, 拉流、重连与时移切换 → providers.stream-input, 模块装载与 ABI → providers.wasm-module]
   # ───────────────────────── providers.self-clocked ─────────────────────────
   - id: providers.self-clocked.family
     parent: providers.self-clocked
@@ -9,9 +16,11 @@ modules:
     summary: 给宿主自建时钟族，按环境列出路线并启动会话
     kind: component
     responsibility: >-
-      wasmPipelines(options) 是给宿主的族：建立时按页面可见计时取并编译模块，createWasmPipelines 持有播放器级的容器、主线程画布与渲染器、
-      已编译模块、一个预热的空闲 Worker；按环境（安全上下文、WebGL、WebCodecs）列出 webcodecs / wasm 路线与不可用原因；
-      startPipeline 按内核解析的线程把会话放进主线程管线或 Worker。
+      wasmPipelines(options) 是给宿主的族：建立时提前装载音频处理器模块（preloadWorkletModule），按页面可见计时建页面级的模块装载器（mediaPlayerProgramLoader，
+      地址此时解析；模块由第一个需要它的会话去取，preload 时建立即开始下载）；createWasmPipelines 持有播放器级的容器、主线程画布与渲染器、一个空闲 Worker
+      （preload 时建立即启动，否则在某个 Worker 会话拿到模块后为下一个会话启动）；按环境（安全上下文、WebGL、WebCodecs）列出 webcodecs / wasm 路线与不可用原因；
+      startPipeline 按内核解析的线程把会话放进主线程管线或 Worker（Worker 会话的 prepare 等模块与 Worker 就位，报错过的 Worker 换新）；
+      会话的音频输出关闭后要等渐弱播完才断开，族记下这些等待，destroy 等它们结束；包住每个会话报 sound-held。
     provides: [if.providers.self-clocked.wasmPipelines]
     dataStructures: [ds.WasmPipelineFamilyOptions]
     codeRefs: [media-wasm/packages/media-provider-wasm-playback/src/index.ts, media-wasm/packages/media-provider-wasm-playback/src/live/pipelines.ts]
@@ -21,13 +30,24 @@ modules:
     summary: 在一个会话里拉流、解码、按时钟呈现并控延迟
     kind: component
     responsibility: >-
-      一个会话的自建时钟管线，主线程与 Worker 内同一份：开模块实例与 StreamInput 拉流，按预算分片解码，按媒体时钟呈现，喂音频，
-      每 100 ms 取读数跑延迟决策律并以本族执行器执行（变速、丢非参考帧、跳 IDR），每秒出统计；WebCodecs 解码器失败时换新，反复失败切回软解（route-switched）；
-      看不见即保持、可见性、seek 与时移命令。
+      一个会话的自建时钟管线（runSession，主线程与 Worker 内同一份）：检查地址与本线程的 WebCodecs 后取模块（program()）、开模块实例与 StreamInput 拉流，
+      按 8 ms 预算分片解码（解码步慢于预算时先画到期的帧，MP#153），按媒体时钟呈现，喂音频；每 100 ms 一次读数，过了门控才以本族执行器跑延迟决策律
+      （变速、丢非参考帧、跳 IDR / 跳到直播、重连）；每秒出统计并做三种看门（无进展、画面损坏、加密流的音频损坏 W1）；
+      WebCodecs 解码器失败时从最近 IDR 重放换新，首帧前失败、3 s 内丢 3 个或第二次卡死就切回软解（route-switched，指定 webcodecs 时会话失败）。
+      命令：播放 / 暂停、可见性、看不见即保持、三种 seek、时移列表、宿主倍速。
+      「何时读延迟律、拖动发起与归属、落点、停住后恢复、卡住判定、回看进出」这些会话判断写在这里，与 mse、native-sw 路线各写一份（mse 的门控与停住恢复几乎逐行相同），
+      其中一半的状态与策略放在 StreamInput 上（模式与边缘、用户暂停、看不见即保持、seek 在途与归属、等回直播、时移），会话经它的策略方法驱动并读回。
     principle: |
-      - 资源归会话：模块实例、连接、音频节点、定时器按获取逆序释放（SessionLifecycle）。
-      - 音频为主时钟：有声时 MediaClock 被拉到 AudioTimeline 上，视频跟随；无声时按单调时钟以延迟律的速率走。
-      - 无进展看门：有视频等着解却连续 5 个统计周期没解出可呈现帧，按解码器出错处理。
+      - 资源归会话：模块实例、连接、音频节点、定时器按获取逆序释放（SessionLifecycle）。读数与统计的周期直接用 setInterval，不经注入的计时器；呈现用 requestAnimationFrame / setTimeout。
+      - 音频为主时钟：有声时 MediaClock 被拉到 AudioTimeline 上（相差超过 30 ms 即移），视频跟随；无声时按单调时钟以当前速率走。时钟只在「想播、未被看不见即保持、未在等数据、无 seek 在途、输入未结束」时走。
+      - 倍速：在直播边缘上速率归延迟律，离开边缘（窗口内、时移、点播）才按宿主倍速（playbackRateApplies）；对宿主只报宿主的倍速（rate 事件，边缘上报 1）。两种速率都经线性重采样实现，音高随速度变，不保音高。
+      - 何时读延迟律（onReading，每 100 ms）：依次 followStop → 呈现（页面隐藏时只读数不画）或跟音频 → 更新缓冲 → checkEnded → input.follow(位置)；follow 会在 StreamInput 里切 live / timeshift / on-demand 模式（有副作用，顺序不能动）。回看中倍速大于 1、想播、未保持、无 seek 在途且追到时移列表末尾（atListEnd）即自发回直播（宿主的 seek-live，宿主看得见）。门控要全满足才读律：时钟已起、想播、未被保持、有已收媒体、时间轴是直播、在边缘、StreamInput 无 seek 在途（seekPending）、本地无 seek 在途（seeking）、无待移到新位置（rebasePending）、不在等回直播（rejoinWaiting）；然后取 skipLanding 与 takeSignals 组读数，settling、换路代价、seek 代价写死为本族的 0。
+      - 拖动发起与归属（reposition）：宿主的 seek / seek-live / seek-wall-clock 先让冻结计进入 seeking、告诉停住跟随器「被挪过」（StopFollower.moved），再交 StreamInput.reposition；律的跳到直播（动作带 live，或 skipLanding 落在 live）以 byLaw 走同一入口，冻结计记律的动作，不告诉宿主。归属（SeekBy：host / law / 无）由 StreamInput 经 sought 钩子带回；没落地前又来新时间线的，沿用上一个 seek 的归属。律的跳直播从 sought 起报缓冲，落点结束缓冲。
+      - 落点（present、pumpAudio、finishSeek）：目标之前的帧一律跳过，第一帧不早于目标即落点，时钟移到它；无视频时第一块到达目标的音频即落点；越过文件末尾、或 seek 后什么都没有，也在目标处算落定。宿主的 seek 落定报 seek active:false 带落点与墙钟日期；落定后时钟恢复走。
+      - 停住后恢复或回到边缘（followStop，与 mse 路线逐行相同）：首帧后暂停或看不见即保持算停住（StopFollower，读数、play / pause、hold-unseen 时都调一次）；停住结束时 resumeAction(停住, 延迟上限)：keep → StreamInput.keepPlace（停在过去当时移继续播）；live → StreamInput.rejoinLive（HLS 当作律的跳直播；FLV 等停住期间的积压到齐后跳最新 IDR，计 resumeSkips 与律的动作，等的期间 rejoinWaiting 挡住延迟律）。
+      - 卡住判定（watchProgress，每秒）：想播、未保持、未结束、页面可见、WebGL 未丢、前面没有可呈现的帧，而模块里还有视频样本（或不在等数据 / 输入已尽时解码器里还压着帧）时期待进展；解出帧、因等 IDR 丢样本都算进展。连续 5 个统计周期无进展：WebCodecs 解码器当作挂死、按失败处理（换新；第二次挂死交回软解；指定 webcodecs 即 decoder / timeout 失败）；模块软解没有退路，直接以可重试的 decoder / timeout 让会话失败。与 mse（先推一下再报错）、native-sw（重载元素、按次数计）三套互不相同。
+      - 回看进出：set-timeshift 先让冻结计进入 seeking 再交 StreamInput.setTimeshift；进出时移、离开 / 回到边缘由 StreamInput 经 mode / edge 钩子告诉会话：离开边缘律重置、撤销丢非参考帧、改按宿主倍速；回到边缘速率回 1、律从头开始。
+      - 损坏看门：开播、seek 落地或钥匙生效处起，画面解出 30 帧全是遮蔽或 2 个单元解不了、或加密流音频 48 块解码错误占九成以上，即以 decoder / provider-failed 失败（错钥匙或整段损坏）。
     codeRefs: [media-wasm/packages/media-provider-wasm-playback/src/live/pipeline.ts]
     docRefs: [docs/design/02-web-live-player.md]
   - id: providers.self-clocked.video
@@ -35,21 +55,24 @@ modules:
     name: 视频解码源
     summary: 按路线提供视频解码，换解码器不动拉流
     kind: component
-    responsibility: 管线眼里的视频解码器，只换它、拉流与缓冲不变：模块软解（wasm 路线），或从模块取压缩样本交给浏览器 VideoDecoder（webcodecs 路线：有界输出队列、按请求丢非参考片、配置检查超时）。
+    responsibility: 管线眼里的视频解码器，只换它、拉流与缓冲不变：模块软解（wasm 路线），或从模块取压缩样本交给浏览器 VideoDecoder（webcodecs 路线：有界输出队列、按请求丢非参考片、配置检查超时、可被会话判为挂死而失败）。
     codeRefs: [media-wasm/packages/media-provider-wasm-playback/src/live/video-source.ts, media-wasm/packages/media-provider-wasm-playback/src/live/webcodecs-video.ts]
   - id: providers.self-clocked.presentation
     parent: providers.self-clocked
     name: 呈现与渲染
     summary: 按时把帧画上画布，并能截图
     kind: component
-    responsibility: 何时呈现（下一帧到期前用定时器、到期用动画帧，页面隐藏时只读数不画）与画到哪里（WebGL 渲染器：I420 平面直接从 wasm 内存上传，WebCodecs 的 VideoFrame 一张纹理；上下文丢失与恢复、截图）。主线程模式渲染器属播放器，最后一帧跨会话留在屏上。
+    responsibility: 何时呈现（下一帧到期前用定时器、到期用动画帧，每帧只请求一个动画帧；页面隐藏时只读数不画；告诉会话是否有动画帧在等，慢解码时解码让它先画）与画到哪里（WebGL 渲染器：I420 平面直接从 wasm 内存上传，WebCodecs 的 VideoFrame 一张纹理；上下文丢失与恢复、截图）。主线程模式渲染器属播放器，最后一帧跨会话留在屏上。
     codeRefs: [media-wasm/packages/media-provider-wasm-playback/src/live/presenter.ts, media-wasm/packages/media-provider-wasm-playback/src/live/renderer.ts]
   - id: providers.self-clocked.audio
     parent: providers.self-clocked
     name: 音频与媒体时钟
     summary: 按播放速度出声，并给出会话的媒体时钟
     kind: component
-    responsibility: 会话的声音与时钟：解码块按播放速度重采样到输出采样率、写在把输出帧数映射回媒体时间的时间线上（AudioFeed、线性重采样）；拉模型的音频输出（AudioWorklet，低版本 ScriptProcessor；Worker 模式经 MessagePort 直写音频线程）；媒体时钟与音频时间线。
+    responsibility: >-
+      会话的声音与时钟：解码块按播放速度线性重采样到输出采样率（速度一变音高跟着变，不保音高）、写在把输出帧数映射回媒体时间的时间线上，有声时把时钟拉到已播位置（AudioFeed）；
+      拉模型的音频输出（AudioWorklet，低版本 ScriptProcessor；Worker 模式经 MessagePort 直写音频线程），保持、清空、关闭前先 5 ms 渐弱、续播渐强（W3），
+      关闭后等音频时钟走过渐弱再断开节点；处理器模块按上下文只装一次、可在建立播放器时提前装；媒体时钟与音频时间线。
     codeRefs:
       - media-wasm/packages/media-provider-wasm-playback/src/live/audio-feed.ts
       - media-wasm/packages/media-provider-wasm-playback/src/live/audio-output.ts
@@ -60,14 +83,17 @@ modules:
     name: Worker 模式主线程端
     summary: 让 Worker 里的会话在主线程看来就是一个管线
     kind: component
-    responsibility: 主线程这一侧：一个会话的 Pipeline 映射成发给 Worker 的消息（start 带模块、OffscreenCanvas 与音频端口，command / stop / screenshot / audio），把 Worker 回的 event / stats / failed 交给 sink；会话拥有 Worker、转交的画布与 AudioWorkletNode，stop 等 Worker 释放后终止它，应答超时即失败。
+    responsibility: >-
+      主线程这一侧：一个会话的 Pipeline 映射成发给 Worker 的消息——先经族的 prepare 等到模块与 Worker，建 AudioWorkletNode，等 Worker 的 ready，再发 start
+      （模块、OffscreenCanvas、音频端口、宿主倍速、是否有重连钩子），之后 command / stop / screenshot / audio；把 Worker 回的 event / stats / failed 交给 sink，
+      Worker 问重连钩子（reconnect-ask）时在主线程问宿主的 beforeReconnect 并回答。会话拥有 Worker、转交的画布与 AudioWorkletNode，stop 等 Worker 释放后终止它，应答超时即失败（cause worker）。
     codeRefs: [media-wasm/packages/media-provider-wasm-playback/src/live/worker-pipeline.ts]
   - id: providers.self-clocked.worker-host
     parent: providers.self-clocked
     name: Worker 端宿主
     summary: 在 Worker 里运行会话管线，并把回报发回
     kind: component
-    responsibility: Worker 这一侧（包的 ./worker 子路径入口）：一个 Worker 服务一个会话，start 带来已编译模块、转交的画布与音频端口，跑与主线程相同的会话管线，画进 OffscreenCanvas、PCM 写到端口；把管线的回报发回主线程。
+    responsibility: Worker 这一侧（包的 ./worker 子路径入口）：一个 Worker 服务一个会话，start 带来已编译模块、转交的画布与音频端口，跑与主线程相同的会话管线，画进 OffscreenCanvas、PCM 写到端口；宿主的重连钩子留在主线程，Worker 里的拉流要问时经 reconnect-ask 去问、一次只等一个；把管线的回报发回主线程。
     provides: [if.providers.self-clocked.serveMediaPlayerWorker]
     codeRefs: [media-wasm/packages/media-provider-wasm-playback/src/live/worker-host.ts, media-wasm/packages/media-provider-wasm-playback/src/worker.ts]
   - id: providers.self-clocked.worker-protocol
@@ -75,7 +101,7 @@ modules:
     name: Worker 消息协议
     summary: 约定并校验主线程、Worker 与音频线程的消息
     kind: component
-    responsibility: 主线程、管线 Worker 与音频输出之间的消息契约：四个通道（to-worker / from-worker / to-audio / from-audio）的消息类型、带版本与代号的信封、逐字段的形状校验（parsePlayerWorkerMessage）与可转移对象。
+    responsibility: 主线程、管线 Worker 与音频输出之间的消息契约：四个通道（to-worker / from-worker / to-audio / from-audio）的消息类型、带版本（5）与代号的信封、逐字段的形状校验（parsePlayerWorkerMessage，含倍速范围与重连问答）与可转移对象。
     provides: [if.providers.self-clocked.parsePlayerWorkerMessage]
     dataStructures: [ds.ToWorkerMessage, ds.FromWorkerMessage]
     codeRefs: [media-wasm/packages/media-provider-wasm-playback/src/live/worker-messages.ts]
@@ -89,8 +115,10 @@ relations:
     type: commands
     mode: async
     interface: if.providers.wasm-module.loadMediaPlayer
-    purpose: 备好已编译的模块
-    description: 族建立时取并编译模块（loadMediaPlayer），只在页面可见时计超时。
+    purpose: 备好页面共用的模块装载
+    description: >-
+      族建立时建页面级的模块装载器（mediaPlayerProgramLoader，只在页面可见时计超时），preload 时立即开始下载（loader.preload）；
+      Worker 会话的 prepare 里取 program() 等模块编好，再把模块随 start 交给 Worker。模块按地址全页面只取一次、编一次（iOS 15.4.x 每个会话各自编译）。
   - id: rel.providers.family-sound-held
     from: providers.self-clocked.family
     to: kit.kernel.envelope
@@ -104,47 +132,68 @@ relations:
     to: providers.self-clocked.session
     type: commands
     purpose: 在主线程开会话管线
-    description: 主线程模式下 startPipeline 以播放器级的模块、渲染器与音频建会话管线（createWasmPipeline）并启动。
+    description: 主线程模式下 startPipeline 以模块装载器、播放器级的渲染器与音频建会话管线（createWasmPipeline）并启动；会话的 sink 被包一层，首帧上屏时才换上新画布。
   - id: rel.providers.family-worker
     from: providers.self-clocked.family
     to: providers.self-clocked.worker-client
     type: commands
     purpose: 把会话放进 Worker 运行
-    description: Worker 模式下 startPipeline 取预热的 Worker、新画布与 AudioWorkletNode，交给主线程端起会话（startWorkerPipeline）。
+    description: Worker 模式下 startPipeline 先检查流地址能否解析（不能即不占 Worker、直接失败），再把 prepare、新画布（transferControlToOffscreen）与音频目标交给主线程端起会话（startWorkerPipeline）。
   - id: rel.providers.family-presentation
     from: providers.self-clocked.family
     to: providers.self-clocked.presentation
     type: commands
     purpose: 建跨会话共用的画布渲染
-    description: 族建播放器级的主线程画布渲染器（createVideoRenderer），无会话时清最后一帧。
+    description: 族建播放器级的主线程画布渲染器（createVideoRenderer），无会话时隐藏最后一帧，destroy 时销毁。
   - id: rel.providers.family-audio
     from: providers.self-clocked.family
     to: providers.self-clocked.audio
     type: commands
     mode: async
     purpose: 给会话开音频输出
-    description: 族为每个会话开音频输出（mainThreadAudio：AudioWorklet 或 ScriptProcessor），Worker 模式建 AudioWorkletNode。
+    description: 族建立时提前装载处理器模块（preloadWorkletModule）；为每个主线程会话开音频输出（mainThreadAudio：AudioWorklet 或 ScriptProcessor），并记下关闭后的渐弱等待，destroy 等它们断开。
   - id: rel.providers.family-timers
     from: providers.self-clocked.family
     to: pipeline.timing
     type: commands
     interface: if.pipeline.timing.visibleTimers
     purpose: 可见时才计模块装载超时
-    description: 族在只在页面可见时计时的计时器上等模块装载（visibleTimers），会话的等待用缺省计时器为底。
+    description: 族以只在页面可见时计时的计时器（visibleTimers）建模块装载器，会话的等待用缺省计时器为底。
   - id: rel.providers.session-input
     from: providers.self-clocked.session
     to: providers.stream-input.input
     type: commands
     interface: if.providers.stream-input.StreamInput
-    purpose: 拉流并让输入跟随命令
-    description: 会话开 StreamInput 拉流（start），seek / 回直播 / 按墙钟 seek、时移列表、暂停与看不见即保持交给它，按它取读数信号与时间轴。
+    purpose: 拉流并取读数信号
+    description: >-
+      会话 new StreamInput 并 start(source, resumeByWallClock) 拉流；律的重连动作交给它（reconnect），markEnded、markDiscontinuity（暂停后续播）；
+      读回输入本职的状态：timeline、takeSignals（读数信号）、reading（统计）、audioSkipKeepMs、fileEndMs、dated。
+  - id: rel.providers.session-policy
+    from: providers.self-clocked.session
+    to: providers.stream-input.policy
+    type: commands
+    interface: if.providers.stream-input.StreamInput
+    purpose: 让输入代管模式、拖动与回直播
+    description: >-
+      会话把会话判断里的动作交给 StreamInput 代管的策略：pause（用户暂停）、holdUnseen（看不见即保持）、reposition（宿主的三种 seek 与律的跳直播，byLaw）、
+      follow（每次读数报位置，它在里面切模式与边缘）、keepPlace / rejoinLive（停住后的恢复）；并读回它持有的策略状态：atEdge、seekPending、rejoinWaiting、
+      skipLanding、received——读律的门控要用这些。与 mse、native-sw 两条路线各写一份同样的调用。
+  - id: rel.providers.session-live-switch
+    from: providers.self-clocked.session
+    to: providers.stream-input.live-switch
+    type: commands
+    interface: if.providers.stream-input.StreamInput
+    purpose: 接上或撤下时移列表
+    description: 会话把宿主的 set-timeshift 交给 StreamInput（setTimeshift），读回列表是否到头（listEnd、atListEnd）用于回看中倍速追到列表末尾时回直播。
   - id: rel.providers.session-module
     from: providers.self-clocked.session
     to: providers.wasm-module.module
     type: commands
     interface: if.providers.wasm-module.MediaPlayerSession
     purpose: 解封装、解码并取帧与音频
-    description: 会话开模块实例（MediaPlayerSession.open），按预算分片解码、取视频帧与音频块、跳 IDR、读流信息与水位。
+    description: >-
+      会话开始时经族注入的 program() 取模块（首个会话触发页面的下载与编译），开模块实例（MediaPlayerSession.open，webcodecs 路线只解音频），
+      按预算分片解码、取视频帧与音频块、跳 IDR、读流信息、水位与计数；WebCodecs 解码器失败时让模块重放最近 IDR 以来的视频或改由模块软解。
   - id: rel.providers.session-lifecycle
     from: providers.self-clocked.session
     to: providers.wasm-module.lifecycle
@@ -158,51 +207,70 @@ relations:
     type: commands
     interface: if.pipeline.latency.runLatencyLaw
     purpose: 把延迟控制在目标附近
-    description: 会话每 100 ms 以读数驱动延迟决策律（runLatencyLaw），动作由本族执行器执行：变速、丢非参考帧、跳 IDR。
+    description: >-
+      会话每 100 ms 的读数过了门控才 law.read（读数含 skipLanding 与 StreamInput 的信号）；动作由本族执行器执行：变速、丢非参考帧、跳 IDR（或经 reposition 跳到直播）、重连；
+      离开或回到边缘时 law.reset，停住开始时取 law.behindMs 记下落后多少。
+  - id: rel.providers.session-resume
+    from: providers.self-clocked.session
+    to: pipeline.latency.resume
+    type: queries
+    interface: if.pipeline.latency.resumeAction
+    purpose: 判断停住后怎么恢复
+    description: >-
+      会话持有停住跟随器（StopFollower），每次读数、play / pause、hold-unseen 时 follow 一次，宿主 seek 时 moved；停住结束时以 resumeAction(停住, 延迟上限) 得出
+      keep / live / 照常，结果由会话交给 StreamInput 执行（keepPlace / rejoinLive）。
+  - id: rel.providers.session-rate
+    from: providers.self-clocked.session
+    to: pipeline.contract.source
+    type: queries
+    interface: if.pipeline.contract.playbackRateApplies
+    purpose: 判断宿主倍速此刻是否生效
+    description: 会话以 playbackRateApplies(点播, 在边缘) 判断：点播或离开直播边缘才按宿主倍速，边缘上速率归延迟律。
   - id: rel.providers.session-meters
     from: providers.self-clocked.session
     to: pipeline.metering.freeze
     type: commands
     interface: if.pipeline.metering.FreezeMeter
     purpose: 统计观众看到的冻结
-    description: 会话把每帧上屏时刻交给冻结计（FreezeMeter），seek、律的动作、缓冲与迟到作为冻结原因。
+    description: 会话把每帧上屏时刻交给冻结计（FreezeMeter），seek、时移切换、律的动作、超上限丢帧、缓冲、迟到与速率变化作为原因，暂停、保持与收尾处切断。
   - id: rel.providers.session-timers
     from: providers.self-clocked.session
     to: pipeline.timing
     type: commands
     interface: if.pipeline.timing.HoldUnseen
     purpose: 让等待随看不见即保持停走
-    description: 会话持有看不见即保持（HoldUnseen），它的等待用随之停走的会话计时器（sessionTimers）。
+    description: 会话持有看不见即保持（HoldUnseen），它的等待与 StreamInput 的重试用随之停走的会话计时器（sessionTimers）；宿主重连钩子的应答期限用不停走的底层计时器。
   - id: rel.providers.session-progress
     from: providers.self-clocked.session
     to: pipeline.contract.report
     type: queries
-    purpose: 发现解码器挂住
-    description: 会话用契约的无进展看门（progressWatch）判断解码器挂住。
+    interface: if.pipeline.contract.progressWatch
+    purpose: 发现解码器卡住
+    description: 会话每秒以契约的无进展看门（progressWatch）数「期待进展却没进展」的周期，满 NO_PROGRESS_PERIODS（5）即判卡住。
   - id: rel.providers.session-video
     from: providers.self-clocked.session
     to: providers.self-clocked.video
     type: commands
     purpose: 按路线解出视频帧
-    description: 会话按路线建视频解码源（wasmVideoSource 或 webcodecsVideoSource），解码、取帧、丢非参考片，失败时换新或切回软解。
+    description: 会话按路线建视频解码源（wasmVideoSource 或 webcodecsVideoSource），解码、取帧、丢非参考片、输入尽时冲出；失败或判为挂死时换新或切回软解。
   - id: rel.providers.session-presentation
     from: providers.self-clocked.session
     to: providers.self-clocked.presentation
     type: commands
     purpose: 按媒体时钟把帧画出来
-    description: 会话按媒体时钟排下一帧（Presenter）并让渲染器上传与绘制、截图。
+    description: 会话按媒体时钟排下一帧（Presenter），解码步慢时先看有没有动画帧在等（drawing）；让渲染器上传与绘制、截图，读上下文丢失与恢复失败。
   - id: rel.providers.session-audio
     from: providers.self-clocked.session
     to: providers.self-clocked.audio
     type: commands
     purpose: 出声并推进媒体时钟
-    description: 会话驱动媒体时钟（MediaClock），把解码的音频块交给 AudioFeed 重采样写出，变速、暂停、清空时同步它。
+    description: 会话驱动媒体时钟（MediaClock），把解码的音频块交给 AudioFeed 重采样写出，变速、暂停 / 保持、清空时同步它，呈现与读数时让时钟跟随已播的音频。
   - id: rel.providers.session-pcm
     from: providers.self-clocked.session
     to: providers.self-clocked.audio
     type: streams
     purpose: 把解出的声音送去播放
-    description: 解码出的 PCM 块连续送入音频输出（经 AudioFeed 重采样）。
+    description: 解码出的 PCM 块在领先时钟 200 ms 以内连续送入音频输出（经 AudioFeed 重采样）。
   - id: rel.providers.self-clocked-sink
     from: providers.self-clocked.session
     to: kit.kernel.envelope
@@ -210,7 +278,7 @@ relations:
     interface: if.pipeline.contract.PipelineSink
     via: port:if.pipeline.contract.PipelineSink
     purpose: 让内核知道播放的状况
-    description: 主线程模式的会话经 sink 报模式、边缘、缓冲、seek、声音被拦、流信息、冻结、路线切换、结束与每秒统计。
+    description: 主线程模式的会话经 sink 报 started、模式、边缘、缓冲、seek 落点、宿主倍速（rate）、流信息、冻结、路线切换、日志（换解码器、WebGL 丢失 / 恢复）、结束与每秒统计。
   - id: rel.providers.video-sample
     from: providers.self-clocked.video
     to: providers.wasm-module.sample
@@ -231,7 +299,7 @@ relations:
     type: commands
     interface: if.pipeline.timing.within
     purpose: 给初始化与应答设上限
-    description: 解码器配置检查、音频处理器装载、Worker 应答都以带超时的等待（within）计时。
+    description: 解码器配置检查、音频处理器装载、Worker 的 ready 与应答都以带超时的等待（within）计时。
   - id: rel.providers.self-clocked-fault
     from: providers.self-clocked
     to: share.core
@@ -255,7 +323,7 @@ relations:
     payload: ds.ToWorkerMessage
     via: channel:postMessage@providers.self-clocked.worker-protocol
     purpose: 在 Worker 里开会话并控制它
-    description: 主线程端经 postMessage 给 Worker 发 start（模块、OffscreenCanvas、音频端口转交）、command、stop、screenshot、audio，等应答。
+    description: 主线程端等 Worker 报 ready 后经 postMessage 发 start（模块、OffscreenCanvas、音频端口转交，带倍速与是否有重连钩子），之后 command、stop、screenshot、audio，等应答。
   - id: rel.providers.worker-report
     from: providers.self-clocked.worker-host
     to: providers.self-clocked.worker-client
@@ -264,12 +332,37 @@ relations:
     via: channel:postMessage@providers.self-clocked.worker-protocol
     purpose: 把会话回报送回主线程
     description: Worker 经 postMessage 回 ready、应答、截图，以及会话管线的 event / stats / failed。
+  - id: rel.providers.worker-reconnect-ask
+    from: providers.self-clocked.worker-host
+    to: providers.self-clocked.worker-client
+    type: commands
+    mode: async
+    payload: ds.FromWorkerMessage
+    via: channel:postMessage@providers.self-clocked.worker-protocol
+    purpose: 重连前问宿主要不要换地址
+    description: Worker 里的直播 FLV 重连前经 postMessage 发 reconnect-ask，主线程端回 reconnect-answer；一次只等一个，新问题放掉旧的，超时由 Worker 里的拉流自己计。
+  - id: rel.providers.worker-client-reconnect-hook
+    from: providers.self-clocked.worker-client
+    to: actor.host-app
+    type: commands
+    mode: async
+    via: channel:callback@pipeline.contract.source
+    purpose: 在主线程问宿主的重连钩子
+    description: 主线程端收到 reconnect-ask，以 askBeforeReconnect 调宿主在打开选项里给的 beforeReconnect，把答复（新地址、叫停或照旧）回给 Worker。
+  - id: rel.providers.worker-client-prepare
+    from: providers.self-clocked.worker-client
+    to: providers.self-clocked.family
+    type: commands
+    mode: async
+    via: channel:callback@providers.self-clocked.worker-client
+    purpose: 等模块与 Worker 就位
+    description: 主线程端开始时调族给的 prepare(signal) 等模块编好与一个可用的 Worker（释放即中止，由族终止 Worker）；结束时把 worklet 节点断开的等待交回族（audioEnded）。
   - id: rel.providers.worker-host-session
     from: providers.self-clocked.worker-host
     to: providers.self-clocked.session
     type: commands
     purpose: 在 Worker 里跑同一份会话
-    description: Worker 收到 start 后以收到的模块、OffscreenCanvas 渲染器与端口音频输出建同一份会话管线（createWasmPipeline）并运行，命令转给它。
+    description: Worker 收到 start 后以随 start 来的模块、OffscreenCanvas 渲染器、端口音频输出与转发到主线程的重连钩子建同一份会话管线（createWasmPipeline）并运行，命令转给它。
   - id: rel.providers.worker-host-audio
     from: providers.self-clocked.worker-host
     to: providers.self-clocked.audio
@@ -294,7 +387,7 @@ relations:
     type: commands
     mode: async
     purpose: 让 Worker 的声音直达音频线程
-    description: 主线程端建 AudioWorkletNode 并把它的输出端口转交 Worker（createWorkletNode、connectOutputPort），会话结束时结束处理器。
+    description: 主线程端建 AudioWorkletNode 并把它的输出端口转交 Worker（createWorkletNode、connectOutputPort），会话结束时结束处理器（endWorkletNode，渐弱播完再断开）。
   - id: rel.providers.worker-sink
     from: providers.self-clocked.worker-client
     to: kit.kernel.envelope
@@ -302,7 +395,7 @@ relations:
     interface: if.pipeline.contract.PipelineSink
     via: port:if.pipeline.contract.PipelineSink
     purpose: 让内核收到 Worker 的回报
-    description: Worker 模式下主线程端把 Worker 回的 event / stats / failed 转给内核的 sink。
+    description: Worker 模式下主线程端把 Worker 回的 event / stats / failed 转给内核的 sink；模块装载失败、Worker 起不来或不应答时自己报 failed。
   - id: rel.providers.worker-client-parse
     from: providers.self-clocked.worker-client
     to: providers.self-clocked.worker-protocol
@@ -322,7 +415,7 @@ relations:
     to: pipeline.contract.source
     type: queries
     purpose: 核对 start 带来的源与密钥
-    description: 校验 start 消息时按契约检查源、时移列表与密钥的形状（isDecryptionKey、isTimeshiftSource）。
+    description: 校验 start 消息时按契约检查源、时移列表、密钥与倍速的形状（isDecryptionKey、isTimeshiftSource、isPlaybackRate）。
   - id: rel.providers.protocol-latency
     from: providers.self-clocked.worker-protocol
     to: pipeline.latency.law
@@ -349,14 +442,14 @@ relations:
     type: queries
     interface: if.pipeline.fetch.boundedRetries
     purpose: 写失败说明时不泄露凭据
-    description: 地址解析不了时以去掉凭据与查询串的地址（describeUrl）写失败说明。
+    description: Worker 会话的流地址解析不了时以去掉凭据与查询串的地址（describeUrl）写失败说明。
   - id: rel.providers.family-parse
     from: providers.self-clocked.family
     to: providers.self-clocked.worker-protocol
     type: queries
     interface: if.providers.self-clocked.parsePlayerWorkerMessage
     purpose: 确认预热的 Worker 已就绪
-    description: 族预热 Worker 时校验它发来的 ready 消息。
+    description: 族启动的空闲 Worker 发来消息时校验形状，ready 即记为就绪，其余或不合法即记为出错（交给会话前换新）。
   - id: rel.providers.audio-pcm
     from: providers.self-clocked.worker-host
     to: providers.self-clocked.audio
@@ -373,6 +466,7 @@ interfaces:
       wasmPipelines(options: WasmPipelineFamilyOptions): PipelineFamily
       createWasmPipelines(options: WasmPipelinesOptions): Pipelines
       wasmFamilyRoutes(environment: { secureContext; userAgent; webgl }, webcodecs: WebCodecsApi | null): Pick<Pipelines, 'routes' | 'unavailable'>
+    semantics: 建立族不等模块：模块由第一个需要它的会话去取（preload 时建立即开始下载），模块装载失败只让那个会话失败。
   - id: if.providers.self-clocked.serveMediaPlayerWorker
     name: serveMediaPlayerWorker
     owner: providers.self-clocked.worker-host
@@ -385,7 +479,7 @@ interfaces:
     signature: |
       parsePlayerWorkerMessage<C extends PlayerWorkerChannel>(channel: C, data: unknown): ChannelMessage<C>
       playerWorkerTransfer(message: PlayerWorkerMessage): Transferable[]
-    semantics: 信封版本（PLAYER_WORKER_PROTOCOL_VERSION = 2）或字段不符即抛 internal 错误。
+    semantics: 信封版本（PLAYER_WORKER_PROTOCOL_VERSION = 5）或字段不符即抛 internal 错误。
 
 dataStructures:
   - id: ds.WasmPipelineFamilyOptions
@@ -393,21 +487,23 @@ dataStructures:
     definition: |
       interface WasmPipelineFamilyOptions {
         factory: MediaPlayerFactory;   // Emscripten 胶水 media_player.js 的默认导出
-        wasmUrl: string;
+        wasmUrl: string;               // 建立时按页面解析；全页面按地址只取一次
         createWorker: (() => Worker) | null;
         workletUrl?: string;
         limits?: PipelineLimits;
+        preload?: boolean;             // 建立时就开始下载模块、启动空闲 Worker
       }
   - id: ds.ToWorkerMessage
     name: ToWorkerMessage
     definition: |
       type ToWorkerMessage = Envelope & (
         | { type: 'start'; id: number; source: PlayerSource; route: SelfClockedRoute; requestedRoute: 'auto' | SelfClockedRoute;
-            liveStart: PullStart; latency: LatencyConfig; autoplay: boolean; limits: PipelineLimits;
-            module: WebAssembly.Module; canvas: OffscreenCanvas; audio: WorkerAudio | null }
+            latency: LatencyConfig; autoplay: boolean; beforeReconnect: boolean; resumeByWallClock: boolean; playbackRate: number;
+            limits: PipelineLimits; module: WebAssembly.Module; canvas: OffscreenCanvas; audio: WorkerAudio | null }
         | { type: 'command'; id: number; command: PipelineCommand }
-        | { type: 'stop'; id: number } | { type: 'audio'; running: boolean } | { type: 'screenshot'; id: number });
-      interface Envelope { version: 2; generation: number }
+        | { type: 'stop'; id: number } | { type: 'audio'; running: boolean } | { type: 'screenshot'; id: number }
+        | { type: 'reconnect-answer'; id: number; answer: ReconnectAnswer });
+      interface Envelope { version: 5; generation: number }
   - id: ds.FromWorkerMessage
     name: FromWorkerMessage
     definition: |
@@ -416,4 +512,5 @@ dataStructures:
         | { type: 'response'; id: number; ok: true } | { type: 'response'; id: number; ok: false; error: MediaError }
         | { type: 'screenshot'; id: number; png: Blob }
         | { type: 'event'; event: PipelineSinkEvent } | { type: 'stats'; stats: PipelineStats }
-        | { type: 'failed'; cause: SessionFailureCause; error: MediaError });
+        | { type: 'failed'; cause: SessionFailureCause; error: MediaError }
+        | { type: 'reconnect-ask'; id: number; info: ReconnectInfo });

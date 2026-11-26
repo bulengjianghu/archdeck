@@ -24,7 +24,7 @@ modules:
     name: 错误原语
     summary: 给出带错误码的平台错误与一行错误说明
     kind: component
-    responsibility: 运行时无关的平台错误 MediaFault（带契约的 ErrorCode），与把捕获值写成一行说明的 describeError（类名、cause 链，不带栈）。
+    responsibility: 运行时无关的平台错误 MediaFault（带契约的 ErrorCode），与把捕获值写成一行说明的 describeError（类名、cause 链最多 8 层、成环写「…」，不带栈，截到 2000 字；从不抛错）。
     provides: [if.share.core.MediaFault, if.share.core.describeError]
   - id: share.core.primitives.event-hub
     parent: share.core.primitives
@@ -54,7 +54,7 @@ modules:
     name: 生成的契约类型
     summary: 给 TS 侧由 schema 生成的契约类型与校验入口
     kind: component
-    responsibility: 由 schemas/modules.json 与各领域 schema 生成的 TS 类型（ErrorCode、MediaError、MediaEvent、TelemetryRecord、PlaybackCommand…）与按协议分组的类型再导出；包入口另提供按契约名的运行时校验 validateContract。
+    responsibility: 由 schemas/modules.json 与各领域 schema 生成的 TS 类型（ErrorCode、MediaError、MediaEvent、TelemetryRecord、PlaybackCommand…）与按协议分组的类型再导出；包入口另提供运行时校验：checkContract（跑一个具名校验器并说明失败，打包只留用到的校验器）与按契约名查找的 validateContract。
     dataStructures: [ds.MediaError, ds.MediaEvent, ds.TelemetryRecord]
     codeRefs: [media-specs/contracts/src/index.ts, media-specs/contracts/src/types.ts, media-specs/contracts/src/protocol/**]
   - id: share.contracts.schema
@@ -69,7 +69,7 @@ modules:
     name: 运行时校验器
     summary: 按契约名校验运行时数据
     kind: component
-    responsibility: 按契约名生成的独立校验函数（Ajv 独立代码）。
+    responsibility: 按契约名生成的独立校验函数（Ajv 独立代码），也经子路径 @lsst/media-contracts/validators 按名导出。
     codeRefs: [media-specs/contracts/src/validators.ts]
 
 relations:
@@ -93,7 +93,7 @@ relations:
     type: queries
     interface: if.share.contracts.validateContract
     purpose: 按契约名校验数据
-    description: validateContract 按契约名找到生成的校验函数并执行，收集错误。
+    description: validateContract 按契约名找到生成的校验函数，交给 checkContract 执行并收集错误。
 
 interfaces:
   - id: if.share.core.MediaFault
@@ -108,6 +108,7 @@ interfaces:
     owner: share.core.primitives.fault
     signature: |
       describeError(error: unknown): string
+    semantics: 从不抛错（它在报告失败的途中运行）：没有字符串形式、getter 抛错的值写成 <unprintable>，cause 链过深或成环写「…」，结果截到 2000 字。
   - id: if.share.core.EventHub
     name: EventHub
     owner: share.core.primitives.event-hub
@@ -120,6 +121,7 @@ interfaces:
     owner: share.contracts.types
     signature: |
       validateContract(name: ContractName, value: unknown): { valid: boolean; errors: string[] }
+      checkContract(validate: ContractValidator, value: unknown): { valid: boolean; errors: string[] }   // 推荐：只打包用到的校验器
 
 dataStructures:
   - id: ds.MediaError

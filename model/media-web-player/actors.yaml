@@ -4,7 +4,7 @@ actors:
   - id: actor.viewer
     name: 观看者
     kind: user
-    description: 在演示页上操作的人：选流与配置、点播放 / 暂停 / 停止 / 拖进度 / 回直播 / 时移跳转、调音量、截图，声音被拦时点一下放声。
+    description: 在演示页上操作的人：选流与配置、点播放 / 暂停 / 停止 / 拖进度 / 回直播 / 时移跳转、调音量、截图，声音被拦时点一下放声；切换播放器版本、开关 RMS 上报。
   - id: actor.host-app
     name: 集成方页面
     kind: system
@@ -16,7 +16,7 @@ actors:
   - id: actor.page-lifecycle
     name: 页面生命周期
     kind: system
-    description: 浏览器切到后台 / 回到前台（visibilitychange）、自动播放策略与音频中断：主动改变页面可见性与声音能否播放。
+    description: 浏览器切到后台 / 回到前台（visibilitychange）、页面离开与从往返缓存回来（pagehide / pageshow）、自动播放策略与音频中断：主动改变页面可见性、页面去留与声音能否播放。
 
 relations:
   - id: rel.ctx.viewer-demo
@@ -24,7 +24,13 @@ relations:
     to: host.demo.app
     type: commands
     purpose: 选流、控制播放与注入故障
-    description: 观看者在演示页上操作：表单、控制条、进度条、时移与故障分段。
+    description: 观看者在演示页上操作：表单、控制条、进度条、时移、故障分段与「上报 RMS」开关。
+  - id: rel.ctx.viewer-version
+    from: actor.viewer
+    to: host.demo-sdk.switcher
+    type: commands
+    purpose: 换一个版本的播放器来试
+    description: 观看者在页头版本标签（窄屏在「更多」菜单）打开版本弹层，点一行即打开那一版的演示页，带上当前生效的配置。
   - id: rel.ctx.host-app-api
     from: actor.host-app
     to: kit.facade.player-api
@@ -32,7 +38,7 @@ relations:
     mode: async
     interface: if.kit.facade.Player
     purpose: 在自己页面里播放直播与点播
-    description: 集成方页面调用 Player 对外 API（createPlayer、open / play / pause / seek / stop / destroy …、resumeAudio）。
+    description: 集成方页面调用 Player 对外 API（createPlayer、open / play / pause / seek / setPlaybackRate / stop / destroy …、resumeAudio）；按 SDK.md 1.1 可从播放器目录动态 import player.js。
   - id: rel.ctx.media-keys
     from: actor.system-media-keys
     to: kit.facade.browser-platform
@@ -54,6 +60,13 @@ relations:
     via: channel:statechange
     purpose: 宣告页面声音能否真的出声
     description: AudioContext 被自动播放策略挂起或被中断后恢复时状态变化，页面音频据此判定声音是否在跑。
+  - id: rel.ctx.pagehide
+    from: actor.page-lifecycle
+    to: kit.rms.reporter
+    type: notifies
+    via: channel:event
+    purpose: 宣告页面将离开或从缓存回来
+    description: 页面 pagehide 时上报器为每个正在上报的会话提前写收尾记录（随 exporter 自己的 pagehide 一并发出）；pageshow 从往返缓存回来（persisted）时会话照常继续、结束时再报。监听挂在 window 的捕获阶段，每页一个。
   - id: rel.ctx.player-events
     from: kit.kernel.envelope
     to: actor.host-app

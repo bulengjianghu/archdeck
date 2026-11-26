@@ -10,15 +10,18 @@ sourceIgnore:
   - '.*'
   - '.*/**'
   # apps：演示页之外的应用；演示页的测试、脚本、文档与包配置
-  - 'apps/{media-studio,remote,sts}/**'
-  - 'apps/web-player-demo/{docs,scripts,tests}/**'
+  - 'apps/{flutter-player-lab,media-studio,remote,sts}/**'
+  - 'apps/web-player-demo/{deploy,docs,scripts,tests}/**'
   - 'apps/web-player-demo/*.{json,md}'
-  # media-sdk-kits：只纳入 packages/media-player/src
+  # media-sdk-kits：只纳入 packages/media-player/src 与 packages/media-player-rms/src（RMS 日志上报，播放器的可选配套包）
   - 'media-sdk-kits/*'
   - 'media-sdk-kits/{bindings,catalog,crates,docs,examples,extensions,hosts,scripts,tests}/**'
   - 'media-sdk-kits/packages/*'
-  - 'media-sdk-kits/packages/{media,media-assets,media-capture,media-device,media-live,media-playback,media-processing,media-publishing,media-recording,media-remote,media-telemetry}/**'
+  - 'media-sdk-kits/packages/{media,media-assets,media-call,media-call-server,media-capture,media-device,media-e2ee,media-live,media-playback,media-processing,media-publishing,media-recording,media-remote,media-telemetry}/**'
   - 'media-sdk-kits/packages/media-player/*'
+  - 'media-sdk-kits/packages/media-player/releases/**'
+  - 'media-sdk-kits/packages/media-player-rms/*'
+  - 'media-sdk-kits/packages/media-player-rms/rms-sdk/**'
   # media-web：只纳入 media-playback-pipeline 与 media-core 的 src
   - 'media-web/*'
   - 'media-web/{docs,examples,scripts,tests}/**'
@@ -32,6 +35,7 @@ sourceIgnore:
   - 'media-wasm/packages/{media-provider-ffmpeg-wasm,media-provider-openh264-wasm}/**'
   - 'media-wasm/packages/{media-wasm-core,media-provider-wasm-playback,media-provider-element-playback}/*'
   - 'media-wasm/packages/media-provider-wasm-playback/scripts/**'
+  - 'media-wasm/packages/media-provider-element-playback/scripts/**'
   # media-specs：只纳入 contracts/src
   - 'media-specs/*'
   - 'media-specs/{conformance,docs,scripts}/**'

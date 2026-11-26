@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN">
   <head>
-    <meta name="arch-basis" content="v1 17a8cf2332dce62f kit.kernel#abstraction=bef22ff0 kit.kernel#children=ac13bfe5 kit.kernel#invariants=9004e94e kit.kernel#provides=5d6b2e85 kit.kernel#responsibility=25147cd5 kit.kernel#summary=7571b6fc kit.kernel.decide#summary=f086a8b3 kit.kernel.envelope#summary=33da92cc kit.kernel.follow#summary=9b77ca88 kit.kernel.lifecycle#summary=09c9991d kit.kernel.schedule#summary=4739ac8d rel:rel.kit.decide-close-session=d82d92bd rel:rel.kit.decide-envelope=6b056297 rel:rel.kit.decide-follow=e0c7fede rel:rel.kit.decide-open-session=10845f19 rel:rel.kit.envelope-decide=f6e72563 rel:rel.kit.envelope-follow=1c29976b rel:rel.kit.envelope-schedule=d154e89a rel:rel.kit.follow-envelope=68ad9bdf rel:rel.kit.lifecycle-envelope=550977fb rel:rel.kit.schedule-decide=8aafacc0">
+    <meta name="arch-basis" content="v1 7b583318ea514423 kit.kernel#abstraction=bef22ff0 kit.kernel#children=ac13bfe5 kit.kernel#invariants=9004e94e kit.kernel#provides=4df959ac kit.kernel#responsibility=25147cd5 kit.kernel#summary=7571b6fc kit.kernel.decide#summary=f086a8b3 kit.kernel.envelope#summary=33da92cc kit.kernel.follow#summary=9b77ca88 kit.kernel.lifecycle#summary=09c9991d kit.kernel.schedule#summary=4739ac8d rel:rel.kit.decide-close-session=d82d92bd rel:rel.kit.decide-envelope=6b056297 rel:rel.kit.decide-follow=e0c7fede rel:rel.kit.decide-open-session=10845f19 rel:rel.kit.envelope-decide=f6e72563 rel:rel.kit.envelope-follow=1c29976b rel:rel.kit.envelope-schedule=d154e89a rel:rel.kit.follow-envelope=68ad9bdf rel:rel.kit.lifecycle-envelope=550977fb rel:rel.kit.schedule-decide=8aafacc0">
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>会话内核 · 一条队列、一个写者、一个释放栈</title>
@@ -87,8 +87,8 @@
         <text x="20" y="34" class="muted" font-size="12">宿主命令</text>
         <text x="20" y="70" class="muted" font-size="12">ended / paused / played</text>
         <text x="20" y="86" class="muted" font-size="12">failed / 续播点 / 媒体键</text>
-        <text x="20" y="190" class="muted" font-size="12">模式、边缘、缓冲、seek、</text>
-        <text x="20" y="206" class="muted" font-size="12">声音被拦、时间线、统计</text>
+        <text x="20" y="190" class="muted" font-size="12">模式、边缘、倍速、起播、缓冲、</text>
+        <text x="20" y="206" class="muted" font-size="12">seek、声音被拦、时间线、统计</text>
         <!-- 队列 -->
         <rect x="200" y="30" width="200" height="56" rx="8" fill="var(--accent-soft)" stroke="var(--accent)" />
         <g fill="var(--bg)" stroke="var(--accent)">
@@ -130,7 +130,7 @@
 
     <h2>为什么「决定」与「跟随」分开</h2>
     <p>
-      「变成什么」只能有一个写者，否则两处写同一个状态又会出现谁先谁后。「对外报什么」（播放模式、可见性、声音被拦、看不见即保持、屏幕常亮、累计时长）却要综合状态、意图和一大堆观察，变化很频繁。
+      「变成什么」只能有一个写者，否则两处写同一个状态又会出现谁先谁后。「对外报什么」（播放模式、实际倍速、可见性、声音被拦、看不见即保持、屏幕常亮、累计时长与起播耗时）却要综合状态、意图和一大堆观察，变化很频繁。
       把后者做成只读的派生：同一组输入总报同一个结果，不写状态，也就不需要排队。决定每改一次状态，就让跟随重判一次。
     </p>
 

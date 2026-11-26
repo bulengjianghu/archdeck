@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN">
   <head>
-    <meta name="arch-basis" content="v1 59ff5f9962c387f0 kit.facade#abstraction=4a6c6231 kit.facade#children=5fc3a9ed kit.facade#invariants=ed1cebde kit.facade#provides=4db13c2c kit.facade#responsibility=b2b4bd12 kit.facade#summary=b984f995 kit.facade.assembly#summary=33c65fd4 kit.facade.browser-platform#summary=9aab180a kit.facade.exports#summary=0173f67f kit.facade.player-api#summary=0169bf6c">
+    <meta name="arch-basis" content="v1 c6f10c0a2db02c06 kit.facade#abstraction=4a6c6231 kit.facade#children=5fc3a9ed kit.facade#invariants=ed1cebde kit.facade#provides=1a1c9a48 kit.facade#responsibility=b2b4bd12 kit.facade#summary=b984f995 kit.facade.assembly#summary=33c65fd4 kit.facade.browser-platform#summary=9aab180a kit.facade.exports#summary=0173f67f kit.facade.player-api#summary=0169bf6c">
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>门面 · 总开关面板</title>
@@ -59,8 +59,8 @@ code{font-size:12.5px;background:var(--soft);border:1px solid var(--line);border
     <h2>面板后的四件套</h2>
     <div class="cols c2">
       <div><b><span data-arch="kit.facade.assembly">装配</span></b>接过容器与机芯、装好内核与适配器——开机那一下的全部动作都在这。</div>
-      <div><b><span data-arch="kit.facade.player-api">对外方法</span></b>每个方法转成一条内核命令：门面不藏状态、不留后门。</div>
-      <div><b><span data-arch="kit.facade.browser-platform">浏览器平台</span></b>可见性、系统媒体键、屏幕常亮的适配器在这里接线——机身本体零浏览器细节。</div>
+      <div><b><span data-arch="kit.facade.player-api">对外方法</span></b>每个方法转成一条内核命令：门面不藏状态、不留后门。宿主给的地址在这里一次性变成绝对地址，之后无论哪条路线、哪个线程看到的都是同一个。</div>
+      <div><b><span data-arch="kit.facade.browser-platform">浏览器平台</span></b>可见性、系统媒体键与地址解析的适配器在这里接线——机身本体几乎不碰浏览器细节。</div>
       <div><b><span data-arch="kit.facade.exports">导出面</span></b>SDK 对外的名字清单：宿主 import 到的每一个符号都从这里出去。</div>
     </div>
 

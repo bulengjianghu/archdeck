@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN">
   <head>
-    <meta name="arch-basis" content="v1 7efe342392851084 host.demo#abstraction=7891b40b host.demo#children=207cf216 host.demo#invariants=e36a5109 host.demo#responsibility=ccf185d1 host.demo#summary=c00d579d host.demo.app#summary=16d4b1c6 host.demo.layout#summary=3fc3cfdf host.demo.page-kit#summary=3cc41716 rel:rel.host.app-layout=6150efb2 rel:rel.host.app-page-kit=f8c1dd44 rel:rel.host.layout-page-kit=9201b4a9">
+    <meta name="arch-basis" content="v1 6e481a1cecd61157 host.demo#abstraction=7891b40b host.demo#children=207cf216 host.demo#invariants=32ab7443 host.demo#responsibility=ccf185d1 host.demo#summary=c00d579d host.demo.app#summary=16d4b1c6 host.demo.layout#summary=3fc3cfdf host.demo.page-kit#summary=3bd8edc5 rel:rel.host.app-layout=6150efb2 rel:rel.host.app-page-kit=f8c1dd44 rel:rel.host.layout-page-kit=9201b4a9">
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>演示页 · 客厅里的用户</title>
@@ -44,7 +44,8 @@ code{font-size:12.5px;background:var(--soft);border:1px solid var(--line);border
         <path d="M206,90 L234,90" stroke="var(--text-2)" stroke-width="2" marker-end="url(#f)"/>
         <rect x="238" y="56" width="150" height="68" rx="10" fill="var(--accent-soft)" stroke="var(--accent)"/>
         <text x="313" y="84" font-size="11.5" text-anchor="middle" class="">机身 SDK</text>
-        <text x="313" y="104" font-size="8.5" text-anchor="middle" class="muted">只经门面来往</text>
+        <text x="313" y="100" font-size="8.5" text-anchor="middle" class="muted">只经门面来往</text>
+        <text x="313" y="114" font-size="8.5" text-anchor="middle" class="muted">按版本目录动态装载</text>
         <path d="M390,74 L418,74" stroke="var(--text-2)" stroke-width="2" marker-end="url(#f)"/>
         <path d="M390,100 L418,100" stroke="var(--accent)" stroke-width="2" marker-end="url(#f)"/>
         <rect x="422" y="44" width="204" height="44" rx="8" fill="var(--ok-soft)" stroke="var(--ok)"/><text x="524" y="62" font-size="10.5" text-anchor="middle" class="">画面区</text><text x="524" y="78" font-size="8.5" text-anchor="middle" class="muted">只按事件与快照更新</text>
@@ -59,10 +60,12 @@ code{font-size:12.5px;background:var(--soft);border:1px solid var(--line);border
     <div class="cols c3">
       <div><b><span data-arch="host.demo.app">应用骨架</span></b>按表单创建播放器（注入哪种机芯）、把按钮翻译成命令。</div>
       <div><b><span data-arch="host.demo.layout">布局</span></b>页面骨架与样式补丁——客厅装修，与播放逻辑无关。</div>
-      <div><b><span data-arch="host.demo.page-kit">页面工具</span></b>接入示例代码生成：照「快速开始」的写法，复制即用。</div>
+      <div><b><span data-arch="host.demo.page-kit">页面工具</span></b>取元素、按需重写、提示与复制——各块共用的小件，不碰 SDK。</div>
     </div>
 
-    <p class="note">诊断与故障注入（右栏）只读 SDK 事件与快照，或经代理掐网——它们演示的是「出了问题怎么观察」，本身就是架构主张的一部分。</p>
+    <p class="note">诊断、上报与故障注入（右栏）只读 SDK 事件与快照，或经代理掐网——它们演示的是「出了问题怎么观察」，本身就是架构主张的一部分。</p>
+
+    <p class="note ok">SDK 不是写死在页面里的：页面旁边放着同一次构建的播放器目录，页面运行时才把它装进来，所以「换版本」就是换一个目录，页面和播放器永远出自同一次构建。</p>
 
   </body>
 </html>
