@@ -1,0 +1,225 @@
+# 区域：管线族 Provider 之元素族（media-wasm/packages/media-provider-element-playback）——第二级 providers.element 由骨架定义，此处只往下挂子模块。
+# 2026-11-26 从 providers.yaml 拆出，便于按族维护。
+
+modules:
+  # ───────────────────────── providers.element ─────────────────────────
+  - id: providers.element.family
+    parent: providers.element
+    name: 族装配与路线
+    summary: 给宿主元素族，按能力列出 mse / native 路线
+    kind: component
+    responsibility: elementPipelines(options) 是给宿主的族：播放器级的一个 video 与留最后一帧的画布（iOS 按元素解锁播放），模块按需装载（只给 mse）；列出 mse / native 路线（MSE / ManagedMediaSource 与原生 HLS 能力探测），Worker 不可用；按路线启动会话管线，音量锁定（iPhone）时只管静音。
+    provides: [if.providers.element.elementPipelines]
+    dataStructures: [ds.ElementPipelineFamilyOptions]
+    codeRefs: [media-wasm/packages/media-provider-element-playback/src/index.ts, media-wasm/packages/media-provider-element-playback/src/pipelines.ts]
+    docRefs: [docs/development/07-web-player-element-family.md]
+  - id: providers.element.mse
+    parent: providers.element
+    name: mse 路线管线
+    summary: 把模块解封装的样本经 MSE 交给元素播放
+    kind: component
+    responsibility: >-
+      route mse：同一 wasm 模块只解封装（不解码），StreamInput 拉 HTTP-FLV 或 HLS，每次 drain 把模块里的样本封成每轨一个 fMP4 媒体段经 MediaSource 驱动追加；
+      浏览器解码与定速，延迟律作用在元素上（playbackRate、暂停、currentTime）与模块上（跳最新 IDR）；模块的压缩缓冲是管线唯一的积压。
+      元素变速 / 跳转后的「沉淀期」判定（ElementSettling）给读数用。
+    codeRefs: [media-wasm/packages/media-provider-element-playback/src/mse-pipeline.ts, media-wasm/packages/media-provider-element-playback/src/settling.ts]
+    docRefs: [docs/development/07-web-player-element-family.md]
+  - id: providers.element.mse-driver
+    parent: providers.element
+    name: MSE 驱动与封段
+    summary: 把样本封成 fMP4 段，稳妥地追加进 MediaSource
+    kind: component
+    responsibility: MediaSource 驱动（每轨一个 SourceBuffer、一次一个操作的队列、满了腾空间重试一次、打开超时）与封段器（每轨压住最新样本、遇新配置 / 音频缺口 / 上限 / HLS 片长断段，音频远落后于视频时补静音），fMP4 的 init / media 段写法（90 kHz 时间轴不换算）与静音 AAC 帧。
+    codeRefs:
+      - media-wasm/packages/media-provider-element-playback/src/media-source.ts
+      - media-wasm/packages/media-provider-element-playback/src/mse-segmenter.ts
+      - media-wasm/packages/media-provider-element-playback/src/fmp4.ts
+      - media-wasm/packages/media-provider-element-playback/src/silent-aac.ts
+  - id: providers.element.native
+    parent: providers.element
+    name: native 路线管线
+    summary: 把地址直接交给 video 播放，并转报元素事件
+    kind: component
+    responsibility: route native：源地址直给 video（mp4 点播、浏览器原生 HLS）；元素自己缓冲、定速、解码，会话只映射元素事件、出统计，不跑延迟律（session-opened 报 latencyControl false）。
+    codeRefs: [media-wasm/packages/media-provider-element-playback/src/native-pipeline.ts]
+  - id: providers.element.video
+    parent: providers.element
+    name: 元素会话与声音
+    summary: 管好元素的监听、首帧、最后一帧与自动播放声音
+    kind: component
+    responsibility: 两条元素路线共用的那部分：ElementSession（在 SessionLifecycle 上加元素监听、缓冲、首帧上屏、保最后一帧并复位元素），错误映射、渲染帧计数与冻结、前方缓冲量，元素在自动播放策略下的声音（静音起播、手势内放声、音量锁定探测）。
+    codeRefs: [media-wasm/packages/media-provider-element-playback/src/video-element.ts]
+
+
+relations:
+  # ── 元素族 ──
+  - id: rel.providers.element-load
+    from: providers.element.family
+    to: providers.wasm-module.module
+    type: commands
+    mode: async
+    interface: if.providers.wasm-module.loadMediaPlayer
+    purpose: 为 mse 会话备好模块
+    description: 第一个 mse 会话时取并编译模块（loadMediaPlayer），网络失败可下次重来。
+  - id: rel.providers.element-mse
+    from: providers.element.family
+    to: providers.element.mse
+    type: commands
+    purpose: 在共用 video 上开 mse 会话
+    description: route mse 的会话由 startMsePipeline 在播放器级的 video 上启动。
+  - id: rel.providers.element-native
+    from: providers.element.family
+    to: providers.element.native
+    type: commands
+    purpose: 在共用 video 上开 native 会话
+    description: route native 的会话由 startNativePipeline 在同一个 video 上启动。
+  - id: rel.providers.element-video
+    from: providers.element.family
+    to: providers.element.video
+    type: commands
+    mode: async
+    purpose: 管好元素的声音与复位
+    description: 族探测音量是否被锁（volumeLocked）、建元素声音（elementSound），无会话时复位元素。
+  - id: rel.providers.element-timers
+    from: providers.element.family
+    to: pipeline.timing
+    type: commands
+    interface: if.pipeline.timing.visibleTimers
+    purpose: 可见时才计模块装载超时
+    description: 族在只在页面可见时计时的计时器上等模块装载（visibleTimers）。
+  - id: rel.providers.mse-input
+    from: providers.element.mse
+    to: providers.stream-input.input
+    type: commands
+    interface: if.providers.stream-input.StreamInput
+    purpose: 拉流并让输入跟随命令
+    description: mse 会话开 StreamInput 拉流（start），seek、回直播、时移列表、暂停与看不见即保持交给它。
+  - id: rel.providers.mse-module
+    from: providers.element.mse
+    to: providers.wasm-module.module
+    type: commands
+    interface: if.providers.wasm-module.MediaPlayerSession
+    purpose: 只解封装出样本
+    description: mse 会话开只解封装的模块实例（MediaPlayerSession.open(…, 'none')），跳 IDR、读水位与流信息。
+  - id: rel.providers.mse-driver
+    from: providers.element.mse
+    to: providers.element.mse-driver
+    type: commands
+    purpose: 把样本封段追加给元素
+    description: mse 会话建 MediaSource 驱动（createAppender）与封段器（MseSegmenter），每次 drain 让封段器把模块样本封段追加，按需清理与重建。
+  - id: rel.providers.mse-element
+    from: providers.element.mse
+    to: providers.element.video
+    type: commands
+    purpose: 在元素上播放并施加延迟手段
+    description: mse 会话在 ElementSession 上运行（元素监听、缓冲、首帧、复位），读前方缓冲与渲染帧计数，延迟律的执行器改元素的 playbackRate / currentTime。
+  - id: rel.providers.mse-law
+    from: providers.element.mse
+    to: pipeline.latency.run
+    type: commands
+    interface: if.pipeline.latency.runLatencyLaw
+    purpose: 把延迟控制在目标附近
+    description: mse 会话每 100 ms 以元素读数驱动延迟决策律（runLatencyLaw），动作作用在元素与模块上。
+  - id: rel.providers.mse-timers
+    from: providers.element.mse
+    to: pipeline.timing
+    type: commands
+    interface: if.pipeline.timing.sessionTimers
+    purpose: 让等待随看不见即保持停走
+    description: mse 会话的等待用随看不见即保持停走的会话计时器（sessionTimers）。
+  - id: rel.providers.mse-progress
+    from: providers.element.mse
+    to: pipeline.contract.report
+    type: queries
+    purpose: 发现元素有数据却不走
+    description: mse 会话用契约的无进展看门（progressWatch）判断元素前方有数据却不走。
+  - id: rel.providers.mse-sink
+    from: providers.element.mse
+    to: kit.kernel.envelope
+    type: notifies
+    interface: if.pipeline.contract.PipelineSink
+    via: port:if.pipeline.contract.PipelineSink
+    purpose: 让内核知道播放的状况
+    description: mse 会话经 sink 报模式、边缘、缓冲、seek、流信息、日志、结束与每秒统计。
+  - id: rel.providers.mse-driver-sample
+    from: providers.element.mse-driver
+    to: providers.wasm-module.sample
+    type: queries
+    interface: if.providers.wasm-module.h264
+    purpose: 写 init 段所需的参数集
+    description: 封段器从 IDR 样本取参数集、转 AVCC、取 codec 字符串（parameterSets、annexbToAvcc、avcCodecString）。
+  - id: rel.providers.mse-driver-module
+    from: providers.element.mse-driver
+    to: providers.wasm-module.module
+    type: commands
+    interface: if.providers.wasm-module.MediaPlayerSession
+    purpose: 逐个取出要封段的样本
+    description: 封段器从模块逐个取归一化样本（sampleFront / samplePop），等随机访问时丢弃视频。
+  - id: rel.providers.mse-driver-input
+    from: providers.element.mse-driver
+    to: providers.stream-input.input
+    type: commands
+    purpose: 按输入进度决定断段与结束
+    description: 封段器按输入的列表结束、片长与文件是否压住决定断段与补静音，视频等随机访问时继续等（videoAwaitingRandomAccess），全部放出后标记输入结束（markEnded）。
+  - id: rel.providers.mse-driver-video
+    from: providers.element.mse-driver
+    to: providers.element.video
+    type: commands
+    purpose: 重建 MediaSource 前复位元素
+    description: MediaSource 重建前复位元素（resetVideo）。
+  - id: rel.providers.native-element
+    from: providers.element.native
+    to: providers.element.video
+    type: commands
+    purpose: 在元素上播放并读进度
+    description: native 会话在 ElementSession 上运行，读前方缓冲、渲染帧与播放计数，元素错误经映射成会话失败。
+  - id: rel.providers.native-sink
+    from: providers.element.native
+    to: kit.kernel.envelope
+    type: notifies
+    interface: if.pipeline.contract.PipelineSink
+    via: port:if.pipeline.contract.PipelineSink
+    purpose: 让内核知道元素播放的状况
+    description: native 会话经 sink 报元素事件映射成的缓冲、seek、时间轴、结束、暂停 / 播放（画中画）与每秒统计。
+  - id: rel.providers.video-meters
+    from: providers.element.video
+    to: pipeline.metering.freeze
+    type: commands
+    interface: if.pipeline.metering.FreezeMeter
+    purpose: 统计观众看到的冻结
+    description: 元素会话把每个上屏帧（requestVideoFrameCallback）交给冻结计。
+  - id: rel.providers.video-hold
+    from: providers.element.video
+    to: pipeline.timing
+    type: commands
+    interface: if.pipeline.timing.HoldUnseen
+    purpose: 看不见且无人听时暂停元素
+    description: 元素会话持有看不见即保持（HoldUnseen），保持时暂停元素。
+  - id: rel.providers.element-fault
+    from: providers.element
+    to: providers.wasm-module.module
+    type: queries
+    interface: if.providers.wasm-module.MediaPlayerFault
+    purpose: 把元素错误归成会话失败
+    description: 元素族把元素与 MediaSource 的错误构造成 MediaPlayerFault（带会话失败原因）。
+  - id: rel.providers.element-core-fault
+    from: providers.element
+    to: share.core
+    type: queries
+    interface: if.share.core.MediaFault
+    purpose: 以统一错误报浏览器异常
+    description: 元素族构造 MediaFault、把浏览器异常转成说明（describeError）。
+
+interfaces:
+  - id: if.providers.element.elementPipelines
+    name: elementPipelines
+    owner: providers.element.family
+    signature: |
+      elementPipelines(options: ElementPipelineFamilyOptions): PipelineFamily
+      createElementPipelines(options: ElementPipelinesOptions): Pipelines
+
+dataStructures:
+  - id: ds.ElementPipelineFamilyOptions
+    name: ElementPipelineFamilyOptions
+    definition: |
+      interface ElementPipelineFamilyOptions { factory: MediaPlayerFactory; wasmUrl: string; limits?: PipelineLimits }
