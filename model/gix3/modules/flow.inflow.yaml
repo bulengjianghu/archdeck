@@ -26,7 +26,7 @@ modules:
     name: 线索工具
     kind: component
     summary: 提供录入、改结论、撤回、标重复、列看与并入线索的工具
-    responsibility: '七个线索工具与 insertLead（分配 L-n、记 lead.record）；智能体录入有相似候选时先不记，由它选改结论、并入或确认是新的。第三轮 S5：智能体带 decided: true 必须带 decided_quote（人的原话），否则 bad_input，原话记进事件；lead_withdraw 的 MCP 只回 code / status，lead_get 的 MCP 给线索本身与历史摘要（detail: full 给全量）。'
+    responsibility: '七个线索工具与 insertLead（分配 L-n、记 lead.record）；智能体录入有相似候选时先不记，由它选改结论、并入或确认是新的。第三轮 S5：智能体带 decided: true 必须带 decided_quote（人的原话），否则 bad_input，原话记进事件；lead_withdraw 的 MCP 只回 code / status，lead_get 的 MCP 给线索本身与历史摘要（detail: full 给全量）。gix#10033（L-98）：leadHolders 按 intake_draft / lead_merge 挡人的同一判据查占着线索的待定卡（立项卡等人确认 / 被退回重写、回开始门提案等人授权），lead_get / lead_list 给 in_card 并把状态写成「待立项 · 在立项卡 K-n 里（…）」，MCP 摘要也带，lead_get 的 next 提示先看那张卡。'
     codeRefs: [packages/core/src/modules/lead/index.ts]
 
   - id: flow.inflow.lead.similar
