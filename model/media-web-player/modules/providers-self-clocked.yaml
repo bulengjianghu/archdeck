@@ -43,9 +43,9 @@ modules:
       - 音频为主时钟：有声时 MediaClock 被拉到 AudioTimeline 上（相差超过 30 ms 即移），视频跟随；无声时按单调时钟以当前速率走。时钟只在「想播、未被看不见即保持、未在等数据、无 seek 在途、输入未结束」时走。
       - 倍速：在直播边缘上速率归延迟律，离开边缘（窗口内、时移、点播）才按宿主倍速（playbackRateApplies）；对宿主只报宿主的倍速（rate 事件，边缘上报 1）。两种速率都经线性重采样实现，音高随速度变，不保音高。
       - 何时读延迟律（onReading，每 100 ms）：依次 followStop → 呈现（页面隐藏时只读数不画）或跟音频 → 更新缓冲 → checkEnded → input.follow(位置)；follow 会在 StreamInput 里切 live / timeshift / on-demand 模式（有副作用，顺序不能动）。回看中倍速大于 1、想播、未保持、无 seek 在途且追到时移列表末尾（atListEnd）即自发回直播（宿主的 seek-live，宿主看得见）。门控要全满足才读律：时钟已起、想播、未被保持、有已收媒体、时间轴是直播、在边缘、StreamInput 无 seek 在途（seekPending）、本地无 seek 在途（seeking）、无待移到新位置（rebasePending）、不在等回直播（rejoinWaiting）；然后取 skipLanding 与 takeSignals 组读数，settling、换路代价、seek 代价写死为本族的 0。
-      - 拖动发起与归属（reposition）：宿主的 seek / seek-live / seek-wall-clock 先让冻结计进入 seeking、告诉停住跟随器「被挪过」（StopFollower.moved），再交 StreamInput.reposition；律的跳到直播（动作带 live，或 skipLanding 落在 live）以 byLaw 走同一入口，冻结计记律的动作，不告诉宿主。归属（SeekBy：host / law / 无）由 StreamInput 经 sought 钩子带回；没落地前又来新时间线的，沿用上一个 seek 的归属。律的跳直播从 sought 起报缓冲，落点结束缓冲。
+      - 拖动发起与归属（reposition）：宿主的 seek / seek-live / seek-wall-clock 先让冻结计进入 seeking、向播放决策律报 moved（停住与恢复记「被挪过」），再交 StreamInput.reposition；律的跳到直播（动作带 live，或 skipLanding 落在 live）以 byLaw 走同一入口，冻结计记律的动作，不告诉宿主。归属（SeekBy：host / law / 无）由 StreamInput 经 sought 钩子带回；没落地前又来新时间线的，沿用上一个 seek 的归属。律的跳直播从 sought 起报缓冲，落点结束缓冲。
       - 落点（present、pumpAudio、finishSeek）：目标之前的帧一律跳过，第一帧不早于目标即落点，时钟移到它；无视频时第一块到达目标的音频即落点；越过文件末尾、或 seek 后什么都没有，也在目标处算落定。宿主的 seek 落定报 seek active:false 带落点与墙钟日期；落定后时钟恢复走。
-      - 停住后恢复或回到边缘（followStop，与 mse 路线逐行相同）：首帧后暂停或看不见即保持算停住（StopFollower，读数、play / pause、hold-unseen 时都调一次）；停住结束时 resumeAction(停住, 延迟上限)：keep → StreamInput.keepPlace（停在过去当时移继续播）；live → StreamInput.rejoinLive（HLS 当作律的跳直播；FLV 等停住期间的积压到齐后跳最新 IDR，计 resumeSkips 与律的动作，等的期间 rejoinWaiting 挡住延迟律）。
+      - 停住后恢复或回到边缘（followStop，与 mse 路线逐行相同；#103 T2 起判断归播放决策律的停住与恢复）：首帧后暂停或看不见即保持算停住，读数、play / pause、hold-unseen 时各报一次 stand（停住开始才取落后量与收到量）；执行交回的 stop-ended（过渡，T4 由时间线接手）：keep → StreamInput.keepPlace（停在过去当时移继续播）；live → StreamInput.rejoinLive（HLS 当作律的跳直播；FLV 等停住期间的积压到齐后跳最新 IDR，计 resumeSkips 与律的动作，等的期间 rejoinWaiting 挡住延迟律）。
       - 卡住判定（watchProgress，每秒）：想播、未保持、未结束、页面可见、WebGL 未丢、前面没有可呈现的帧，而模块里还有视频样本（或不在等数据 / 输入已尽时解码器里还压着帧）时期待进展；解出帧、因等 IDR 丢样本都算进展。连续 5 个统计周期无进展：WebCodecs 解码器当作挂死、按失败处理（换新；第二次挂死交回软解；指定 webcodecs 即 decoder / timeout 失败）；模块软解没有退路，直接以可重试的 decoder / timeout 让会话失败。与 mse（先推一下再报错）、native-sw（重载元素、按次数计）三套互不相同。
       - 回看进出：set-timeshift 先让冻结计进入 seeking 再交 StreamInput.setTimeshift；进出时移、离开 / 回到边缘由 StreamInput 经 mode / edge 钩子告诉会话：离开边缘律重置、撤销丢非参考帧、改按宿主倍速；回到边缘速率回 1、律从头开始。
       - 损坏看门：开播、seek 落地或钥匙生效处起，画面解出 30 帧全是遮蔽或 2 个单元解不了、或加密流音频 48 块解码错误占九成以上，即以 decoder / provider-failed 失败（错钥匙或整段损坏）。
@@ -123,7 +123,13 @@ relations:
     type: queries
     interface: if.playback.run.runPlayback
     purpose: 上报事实，取回该做的动作
-    description: 自建时钟会话（主线程与 Worker 共用）建一个 runPlayback（X1、X2 照现状为 true），起播、读数、命令、停止各送一个事件；带上自己的 execute（T1 不出动作）。Worker 里的会话不装录像与影子。
+    description: 自建时钟会话（主线程与 Worker 共用）建一个 runPlayback（X1、X2 照现状为 true），起播、读数、命令、停止、停住跟随与被移动各送一个事件；execute 执行停住与恢复交回的 stop-ended（keepPlace / rejoinLive）。Worker 里的会话不装录像与影子。
+  - id: rel.session-facts
+    from: providers.self-clocked.session
+    to: pipeline.playback.facts
+    type: queries
+    purpose: 用共享的形状拼事件、读数与配置
+    description: 会话用事实与动作的 PlaybackConfig、StandReadings 拼配置与停住读数，execute 收 PlaybackAction；主线程与 Worker 共用这一份。
   # ── 自建时钟族 ──
   - id: rel.providers.family-load
     from: providers.self-clocked.family
@@ -226,15 +232,6 @@ relations:
     description: >-
       会话每 100 ms 的读数过了门控才 law.read（读数含 skipLanding 与 StreamInput 的信号）；动作由本族执行器执行：变速、丢非参考帧、跳 IDR（或经 reposition 跳到直播）、重连；
       离开或回到边缘时 law.reset，停住开始时取 law.behindMs 记下落后多少。
-  - id: rel.providers.session-resume
-    from: providers.self-clocked.session
-    to: pipeline.latency.resume
-    type: queries
-    interface: if.pipeline.latency.resumeAction
-    purpose: 判断停住后怎么恢复
-    description: >-
-      会话持有停住跟随器（StopFollower），每次读数、play / pause、hold-unseen 时 follow 一次，宿主 seek 时 moved；停住结束时以 resumeAction(停住, 延迟上限) 得出
-      keep / live / 照常，结果由会话交给 StreamInput 执行（keepPlace / rejoinLive）。
   - id: rel.providers.session-rate
     from: providers.self-clocked.session
     to: pipeline.contract.source

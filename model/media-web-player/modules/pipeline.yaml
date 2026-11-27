@@ -2,6 +2,7 @@
 # 第二级模块（pipeline.contract / latency / metering / timing / fetch）由骨架定义，此处只往下挂子模块；pipeline.timing 只有 timers.ts 一个文件，不再分。
 # 2026-10-27 按 plans/arch-desk-media-player/10-module-review.md §8 重划：每个第二级的名字对它的多数消费者成立。
 # pipeline.ts 是单文件契约，按「源 / 管线端口 / 回报 / 族端口」写成概念子模块（不写 codeRefs，§3.7）。
+# 2026-11-27 按源码 5e49ace6 刷新（#103 T2）：停后恢复（latency-resume.ts）照原代码搬进播放决策律的停住与恢复（pipeline.playback.hold），原规则撤掉；输入收到量 ReceivedMark 挪进管线契约。
 # 2026-11-26 按源码 94db1ac7 刷新：四条路线（webcodecs / wasm、mse / native / native-sw）都跑决策律；新增停后恢复（latency-resume.ts）与故障成串（fault-run.ts）。
 
 modules:
@@ -57,7 +58,7 @@ modules:
       起播（started）、播放被拒、结束 / 暂停 / 播放 / 模式 / 边缘 / 实际倍速，每秒的累计统计（含停后回直播次数与律的动作计数），与不可继续的失败；
       另含无进展看门（progressWatch）与坏帧失败的阈值。
     provides: [if.pipeline.contract.PipelineSink, if.pipeline.contract.progressWatch]
-    dataStructures: [ds.PipelineSinkEvent, ds.PipelineStats]
+    dataStructures: [ds.PipelineSinkEvent, ds.PipelineStats, ds.ReceivedMark]
   - id: pipeline.contract.family-port
     parent: pipeline.contract
     name: 族端口
@@ -96,19 +97,6 @@ modules:
       读数怎么取、何时读（门控）、何时重置、动作怎么做都归各路线。
     provides: [if.pipeline.latency.runLatencyLaw]
     codeRefs: [media-web/packages/media-playback-pipeline/src/latency-run.ts]
-  - id: pipeline.latency.resume
-    parent: pipeline.latency
-    name: 停后恢复规则
-    summary: 判断停顿结束后该回直播、留在原处还是照常
-    kind: component
-    responsibility: >-
-      律旁边的规则（决策 34，issue #83）：律只在播放时读数，停顿（暂停或看不见即保持）超过延迟上限会把积下的缓冲留给律用看得见的手段消化。
-      StopFollower 按路线报来的播放状态跟出一次停顿（起点是否在直播边缘、其间是否有暂停、开始时的落后量与输入收到的位置，宿主移动过位置即不算从边缘开始），
-      停顿结束时交出；resumeAction 按延迟上限判断回直播（live）、在过去接着播（keep，可回看的时间轴上的暂停）或照常（null）。怎么回直播、怎么留在原处归各路线。
-    provides: [if.pipeline.latency.resumeAction, if.pipeline.latency.StopFollower]
-    dataStructures: [ds.EndedStop, ds.ReceivedMark, ds.StopState]
-    codeRefs: [media-web/packages/media-playback-pipeline/src/latency-resume.ts]
-    docRefs: [docs/design/02-web-live-player.md]
 
   # ───────────────────────── pipeline.playback（播放决策律，设计 mp103-session；#103 T1 建骨架，规则 T2–T5 填） ─────────────────────────
   - id: pipeline.playback
@@ -128,10 +116,12 @@ modules:
     responsibility: >-
       定义路线上报的事件与读数（含是否在边缘、落后量、延迟律上限）、规则返回的动作（含跳帧落点）与不读的原因（why）、停住与恢复交给时间线的恢复决定，以及只给规则看的窄端口 InputReadings；还定义路线差异配置：X1 归时间线与位置、X2 归卡住判定；X3、X5 不设配置，由读数表达；X4 保持 native-sw 直接查延迟律。只放类型，不放逻辑。
       T1 的扩展点：每条规则一组具名类型（状态、专属事件、动作），T1 时状态为空对象、事件与动作为 never，已并进 PlaybackEvent / PlaybackAction / PlaybackState；读数各项可选，没报 = 还没接，null = 路线没有这一项。
+      T2 填了停住与恢复那一组：停住读数 StandReadings（画面停没停、有没有暂停、在不在边缘、能否往回看，以及只在停住开始时取的落后量与收到量）、刚结束的一次停住 EndedStop、与拉流内核 ReceivedMark 同形的 ReceivedReading（只引延迟律，不引管线契约），HoldState / HoldEvent（stand、moved）/ HoldAction（stop-ended）。四条路线的 config、事件、execute 都显式用这里的类型。
     excludes:
       - 不含任何判断
       - 不认识 wasm 类型
     provides: [if.playback.facts.InputReadings]
+    dataStructures: [ds.EndedStop]
     codeRefs: [media-web/packages/media-playback-pipeline/src/playback/facts.ts]
   - id: pipeline.playback.run
     parent: pipeline.playback
@@ -140,7 +130,7 @@ modules:
     kind: component
     responsibility: >-
       播放决策律对外的唯一入口：持有由三份状态（时间线、停住、卡住计数）组成的会话状态，把每个事件分别交给时间线与位置、停住与恢复、卡住判定；停住结束时把恢复决定作为同一步里的后续事件交给时间线；向门控取该不该读及原因，合并动作后交给路线传进来的 execute 执行；同时录下（状态、事件、动作），供回放和影子比对。
-      判断只在纯函数 stepPlayback 里（分发 → 交接 → 门控 → 合并）；runPlayback 持状态、录像、调 execute，compare 把路线的新旧判断转给注入的影子端口。recording.ts 是决策录像（带版本号、JSON 往返）、回放（可换一步的算法做变异用例）与两种影子（单测抛错、冒烟收集）；生产装配不注入录像与影子。
+      判断只在纯函数 stepPlayback 里（分发 → 交接 → 门控 → 合并）；runPlayback 持状态、录像、调 execute，compare 把路线的新旧判断转给注入的影子端口；standing() 转给停住与恢复的纯查询，路线据此只在停住开始时取落后量与收到量（停住状态只由 run 持有，路线不直接读停住与恢复）。recording.ts 是决策录像（带版本号、JSON 往返）、回放（可换一步的算法做变异用例）与两种影子（单测抛错、冒烟收集）；生产装配不注入录像与影子。
     excludes:
       - 不自己做判断，三份状态互不读写，规则之间的先后只经恢复决定这一种显式交接
       - 不直接调用延迟决策律，读与复位以动作的形式交给路线执行
@@ -188,15 +178,17 @@ modules:
   - id: pipeline.playback.hold
     parent: pipeline.playback
     name: 停住与恢复
-    summary: 停住的过程与结束时的恢复决定（T1 为空壳）
+    summary: 停住的过程与结束时的恢复决定（T2 接管原延迟律的停后恢复）
     kind: component
     responsibility: >-
       拥有「画面停住了」这份状态：停住（用户暂停或看不见时保持）从开始到结束的过程，开始时是否在直播边缘、落后多少、期间有没有暂停、有没有被移动。停住结束时按延迟律上限给出恢复决定：回直播、留在过去，或照常播放（即原延迟律里的停后恢复）。
-      T1 为空壳：状态原样返回、不出动作、不给恢复决定，T2 把 pipeline.latency.resume 搬进来。
+      T2 照原代码搬入原延迟律旁的停后恢复规则（停住跟随器与恢复判断，血缘 l6）：状态 stop = 原跟随器的内部状态（开始时刻、是否从边缘停下、有没有暂停、开始时的落后量与收到量），纯数据；事件 stand（停住跟随一次）与 moved（宿主或系统控件移动了位置，进行中的停住不再算从边缘停下）；resumeDecision 即原恢复判断，结束时给 live / keep / as-is。
+      停住结束交出动作 stop-ended（这次停住与决定），并把决定交给 run，由 run 在同一步作为 resume-decided 转给时间线并录像。过渡（T4 收口）：时间线还没接手，回直播与留在原处仍由各路线照 stop-ended 执行。holdStanding 是给 run.standing() 的纯查询。
     excludes:
       - 不修改时间线，恢复决定作为结果交出去，由时间线与位置执行转移
       - 不判断页面看不见与否（看不见这件事由路线作为事实上报）
       - 不做延迟判断本身，上限与落后量作为事实与配置传入
+    provides: [if.playback.hold.stepHold]
     codeRefs: [media-web/packages/media-playback-pipeline/src/playback/hold.ts]
 
   # ───────────────────────── pipeline.metering（四件独立的观测件：时间戳 → 读数 / 报告） ─────────────────────────
@@ -561,6 +553,17 @@ interfaces:
       - 每条路线一个会话建一个；路线送起播、读数、命令、停止等事件，send 算一步（分发 → 交接 → 门控 → 合并）、录像、把动作交给 execute。
       - recorder、shadow 只在测试与冒烟注入（族选项 playback 透传），生产装配不传；没注入影子时 compare 什么也不做。
   # 契约
+  - id: if.playback.hold.stepHold
+    name: stepHold
+    owner: pipeline.playback.hold
+    signature: |
+      stepHold(state: HoldState, event: PlaybackEvent, config: PlaybackConfig): { state: HoldState; actions: HoldAction[]; resume: ResumeDecision | null }
+      resumeDecision(stop: EndedStop, limitMs: number): ResumeDecision
+      holdStanding(state: HoldState): boolean
+    semantics: |
+      - stand：画面停着时开始一次停住（只在开始时用落后量与收到量），已在停住且来了暂停就记下；再动起来时交出结束的那次与决定。
+      - moved：进行中的停住不再算从直播边缘停下。
+      - 决定：不是从边缘停下 → as-is；可回看的时间轴上有暂停：落后量 + 停住时长超过上限 → keep，否则 as-is；其余（含只是看不见即保持）：停住时长超过上限 → live，否则 as-is。
   - id: if.pipeline.contract.Pipeline
     name: Pipeline
     owner: pipeline.contract.session-port
@@ -687,26 +690,7 @@ interfaces:
     semantics: |
       - 四条路线（自建时钟会话、mse、native、native-sw）各建一个；何时 read、何时 reset 由路线决定（门控在路线里），建议每 READING_INTERVAL_MS 一读。
       - 报告送 sink 的 latency 事件；动作交给执行器后计数；reset 时进行中的超限在 atMs 结束，持续的条件报告保留。
-      - behindMs 是上次 reset 以来最后一次读数的 bufferMs，停后恢复在停顿开始时读它。
-  - id: if.pipeline.latency.resumeAction
-    name: resumeAction
-    owner: pipeline.latency.resume
-    signature: |
-      resumeAction(stop: EndedStop, limitMs: number): 'live' | 'keep' | null
-    semantics: |
-      - 停顿不是从直播边缘开始的 → null（照常）。
-      - 可回看的时间轴上有暂停：落后量 + 停顿时长超过上限 → keep（像 seek 到那里一样在过去接着播，模式 timeshift），否则 null。
-      - 其余（含只是看不见即保持）：停顿时长超过上限 → live（先回直播进度再播），否则 null。
-  - id: if.pipeline.latency.StopFollower
-    name: StopFollower
-    owner: pipeline.latency.resume
-    signature: |
-      class StopFollower {
-        follow(now: StopState): EndedStop | null;   // 播放停住时开始一次停顿，再播时交出结束的那次
-        moved(): void;                               // 宿主移动了位置：进行中的停顿不再算从直播边缘开始
-        standing(): boolean;
-      }
-    semantics: 每条路线一个，在暂停、播放、保持、释放处调 follow；只在停顿开始时读 behindMs 与 received。
+      - behindMs 是上次 reset 以来最后一次读数的 bufferMs，路线在停住开始时读它交给停住与恢复。
   - id: if.pipeline.metering.JitterMeter
     name: JitterMeter
     owner: pipeline.metering.jitter
@@ -971,7 +955,7 @@ dataStructures:
         decodedFrames?: number; renderedFrames: number;
         droppedFrames: { nonReference?: number; waitingRandomAccess?: number; overLimit: number; late?: number };
         randomAccessSkips?: { byLaw: number; byBufferFull: number; videoSamples: number; audioAccessUnits: number; decodedFrames?: number; appendedFrames?: number };
-        resumeSkips?: number;   // 停后回直播（resumeAction 'live'）的次数
+        resumeSkips?: number;   // 停后回直播（停住与恢复决定 live）的次数
         videoDecodeErrors?: number; audioDecodeErrors?: number; concealedFrames?: number; demuxResyncs?: number; discontinuities?: number; videoConfigChanges?: number;
         continuityErrors?: number; pesDropped?: number; audioFramesDropped?: number;
         audioUnderruns?: number; avCorrections?: number; avOffsetPeakMs?: number; audioZeroFilledFrames?: number; pcmDiscontinuities?: number; duplicateSamples?: number;
@@ -1037,27 +1021,17 @@ dataStructures:
     name: EndedStop
     definition: |
       interface EndedStop {
-        stoodMs: number;                 // 画面停了多久
-        live: boolean;                   // 从直播边缘开始，其间宿主没有 seek
-        paused: boolean;                 // 其间有暂停（不只是看不见即保持）
-        seekable: boolean;               // 停顿结束时时间轴可回看
-        behindMs: number;                // 停顿开始时落后直播边缘多少（律的最后读数）
-        received: ReceivedMark | null;   // 停顿开始时输入收到了什么（无自有输入的路线为 null）
+        stoodMs: number;                     // 画面停了多久
+        live: boolean;                       // 从直播边缘停下，其间宿主没有移动
+        paused: boolean;                     // 其间有暂停（不只是看不见即保持）
+        seekable: boolean;                   // 停住结束时时间轴可回看
+        behindMs: number;                    // 停住开始时落后直播边缘多少（律的最后读数）
+        received: ReceivedReading | null;    // 停住开始时输入收到了什么（无自有输入的路线为 null；与 ReceivedMark 同形）
       }
   - id: ds.ReceivedMark
     name: ReceivedMark
     definition: |
       interface ReceivedMark { newestMs: number | null; reconnects: number; restartsAtEdge: number }
-  - id: ds.StopState
-    name: StopState
-    definition: |
-      interface StopState {
-        atMs: number; stands: boolean; paused: boolean;
-        atEdge: boolean;          // 停顿开始时读
-        seekable: boolean;        // 停顿结束时读
-        behindMs: () => number;   // 停顿开始时问（LatencyLawRun.behindMs）
-        received?: () => ReceivedMark;
-      }
   - id: ds.Timers
     name: Timers
     definition: |
