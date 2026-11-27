@@ -1,0 +1,10 @@
+{
+  "updatedAt": "2026-11-27T02:28:26.979Z",
+  "files": {
+    "designs/mp103-session/design.yaml": "38f29a6012f41a7628ea93c71f0ef2814663ded3",
+    "designs/mp103-session/sketches/providers.stream-input.yaml": "76565b32dffc64a12939293253ed529736069ee5",
+    "intent/roles.yaml": "481b339a48a44eed1a0c0fcbf62691cd94595a4f",
+    "intent/skeleton.yaml": "328beddaca6828629b4d3434ddb336e56dafce1c",
+    "source-ignore.yaml": "b22a077c8992f472019ce23c636952b1a0d9734d"
+  }
+}

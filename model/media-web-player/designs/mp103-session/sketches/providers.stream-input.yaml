@@ -1,0 +1,202 @@
+# 草图（人拥有）：挂在「providers.stream-input」下的一层，架构师的意图，AI 按它展开各轮（ADR-0023、ADR-0025）
+sketch:
+  id: mp103-session
+  mount: providers.stream-input
+  lifetime: until-implemented
+  modules:
+    - id: providers.stream-input.input
+      name: 输入流本职
+      kind: component
+    - id: providers.stream-input.policy
+      name: 会话策略（跨路线）
+      kind: component
+    - id: providers.stream-input.live-switch
+      name: 直播与时移切换
+      kind: component
+    - id: providers.stream-input.pending-live
+      name: 回直播暂存
+      kind: component
+    - id: providers.stream-input.timeshift
+      name: 直播切时移计算
+      kind: component
+  relations:
+    - id: rel.pipeline.pull-ask-retry
+      from: pipeline.fetch.flv-pull
+      to: providers.stream-input.input
+      type: commands
+    - id: rel.providers.mse-input
+      from: providers.element.mse
+      to: providers.stream-input.input
+      type: commands
+    - id: rel.providers.mse-policy
+      from: providers.element.mse
+      to: providers.stream-input.policy
+      type: commands
+    - id: rel.providers.mse-live-switch
+      from: providers.element.mse
+      to: providers.stream-input.live-switch
+      type: commands
+    - id: rel.providers.mse-driver-input
+      from: providers.element.mse-driver
+      to: providers.stream-input.input
+      type: commands
+    - id: rel.providers.native-sw-input
+      from: providers.element.native-sw
+      to: providers.stream-input.input
+      type: commands
+    - id: rel.providers.native-sw-policy
+      from: providers.element.native-sw
+      to: providers.stream-input.policy
+      type: commands
+    - id: rel.providers.native-sw-live-switch
+      from: providers.element.native-sw
+      to: providers.stream-input.live-switch
+      type: commands
+    - id: rel.providers.session-input
+      from: providers.self-clocked.session
+      to: providers.stream-input.input
+      type: commands
+    - id: rel.providers.session-policy
+      from: providers.self-clocked.session
+      to: providers.stream-input.policy
+      type: commands
+    - id: rel.providers.session-live-switch
+      from: providers.self-clocked.session
+      to: providers.stream-input.live-switch
+      type: commands
+    - id: rel.providers.input-push
+      from: providers.stream-input.input
+      to: providers.wasm-module.module
+      type: streams
+    - id: rel.providers.input-reposition
+      from: providers.stream-input.input
+      to: providers.wasm-module.module
+      type: commands
+    - id: rel.providers.switch-module
+      from: providers.stream-input.live-switch
+      to: providers.wasm-module.module
+      type: commands
+    - id: rel.providers.policy-module
+      from: providers.stream-input.policy
+      to: providers.wasm-module.module
+      type: queries
+    - id: rel.providers.policy-input
+      from: providers.stream-input.policy
+      to: providers.stream-input.input
+      type: commands
+    - id: rel.providers.policy-hold
+      from: providers.stream-input.policy
+      to: pipeline.fetch
+      type: commands
+    - id: rel.providers.policy-switch
+      from: providers.stream-input.policy
+      to: providers.stream-input.live-switch
+      type: commands
+    - id: rel.providers.switch-policy
+      from: providers.stream-input.live-switch
+      to: providers.stream-input.policy
+      type: commands
+    - id: rel.providers.switch-input
+      from: providers.stream-input.live-switch
+      to: providers.stream-input.input
+      type: commands
+    - id: rel.providers.switch-pending
+      from: providers.stream-input.live-switch
+      to: providers.stream-input.pending-live
+      type: commands
+    - id: rel.providers.input-timeshift
+      from: providers.stream-input.live-switch
+      to: providers.stream-input.timeshift
+      type: queries
+    - id: rel.providers.input-flv
+      from: providers.stream-input.input
+      to: pipeline.fetch.flv-pull
+      type: commands
+    - id: rel.providers.flv-bytes
+      from: pipeline.fetch.flv-pull
+      to: providers.stream-input.input
+      type: streams
+    - id: rel.providers.input-hls
+      from: providers.stream-input.input
+      to: pipeline.fetch.hls-loader
+      type: commands
+    - id: rel.providers.hls-bytes
+      from: pipeline.fetch.hls-loader
+      to: providers.stream-input.input
+      type: streams
+    - id: rel.providers.input-mp4
+      from: providers.stream-input.input
+      to: pipeline.fetch.mp4
+      type: commands
+    - id: rel.providers.mp4-bytes
+      from: pipeline.fetch.mp4
+      to: providers.stream-input.input
+      type: streams
+    - id: rel.providers.input-jitter
+      from: providers.stream-input.input
+      to: pipeline.metering.jitter
+      type: commands
+    - id: rel.providers.input-law
+      from: providers.stream-input.input
+      to: pipeline.latency.law
+      type: queries
+    - id: rel.providers.input-ask
+      from: providers.stream-input.input
+      to: pipeline.contract
+      type: queries
+    - id: rel.providers.input-host-reconnect
+      from: providers.stream-input.input
+      to: actor.host-app
+      type: commands
+    - id: rel.providers.input-window
+      from: providers.stream-input.input
+      to: pipeline.fetch.hls-window
+      type: queries
+    - id: rel.providers.timeshift-window
+      from: providers.stream-input.timeshift
+      to: pipeline.fetch.hls-window
+      type: queries
+    - id: rel.providers.input-anchors
+      from: providers.stream-input.live-switch
+      to: pipeline.metering.anchors
+      type: commands
+    - id: rel.providers.timeshift-anchors
+      from: providers.stream-input.timeshift
+      to: pipeline.metering.anchors
+      type: queries
+    - id: rel.providers.input-self-clocked
+      from: providers.stream-input.input
+      to: providers.self-clocked.session
+      type: commands
+    - id: rel.providers.input-mse
+      from: providers.stream-input.input
+      to: providers.element.mse
+      type: commands
+    - id: rel.providers.input-native-sw
+      from: providers.stream-input.input
+      to: providers.element.native-sw
+      type: commands
+    - id: rel.providers.policy-self-clocked
+      from: providers.stream-input.policy
+      to: providers.self-clocked.session
+      type: commands
+    - id: rel.providers.policy-mse
+      from: providers.stream-input.policy
+      to: providers.element.mse
+      type: commands
+    - id: rel.providers.policy-native-sw
+      from: providers.stream-input.policy
+      to: providers.element.native-sw
+      type: commands
+    - id: rel.providers.input-sink
+      from: providers.stream-input.input
+      to: kit.kernel.envelope
+      type: notifies
+    - id: rel.providers.policy-sink
+      from: providers.stream-input.policy
+      to: kit.kernel.envelope
+      type: notifies
+    - id: rel.providers.switch-sink
+      from: providers.stream-input.live-switch
+      to: kit.kernel.envelope
+      type: notifies

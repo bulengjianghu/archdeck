@@ -1,0 +1,65 @@
+# 设计 mp103-session 的设计记录种子（统筹会话写，2026-11-27）
+# 来源：work3/mp103-docs/01-tech-design.md 第 2.5、9 节；原文精简见 notes/00-input.md
+notes:
+  decisions:
+    - id: d1
+      question: 四条路线之间现有的行为差异怎么处理
+      options: [这次顺手统一, 保持原样只登记]
+      choice: 保持原样只登记
+      why: 本次只收口不改行为；差异 X1–X5 在规则里写成显式配置项，统一另开 issue
+      at: '2026-11-26T08:00:00Z'
+      by: human
+    - id: d2
+      question: 会话规则放在哪一层
+      options: [media-wasm-core, 播放器 Kit, 管线契约与共用律（media-playback-pipeline）]
+      choice: 管线契约与共用律（media-playback-pipeline），新目录 src/session/
+      why: 所有路线都依赖它、它不依赖任何路线，不新增依赖边；延迟律已经在那里且是同一写法；06 号架构文档规定 media-wasm 不拥有跨路线策略
+      at: '2026-11-26T08:00:00Z'
+      by: human
+    - id: d3
+      question: 浏览器自播的 native 路线（D）是否纳入
+      choice: 纳入，至少门控与停住恢复两块
+      at: '2026-11-26T08:00:00Z'
+      by: human
+    - id: d4
+      question: 改前改后行为一致的基线从哪来
+      choice: 判断点影子比对 + 决策录像；先用现有单测场景，再用冒烟真流
+      why: 在路线边界录字节流时序不稳定
+      at: '2026-11-26T08:00:00Z'
+      by: human
+    - id: d5
+      question: 合入方式
+      choice: 每步独立分支，直合 release/0.0.1，约 10 个合入
+      at: '2026-11-26T08:00:00Z'
+      by: human
+    - id: d6
+      question: 规则的统一形态（约束）
+      choice: 规则是纯计算——不读钟、不碰设备与网络；状态是纯数据、可 JSON 往返；门控返回不读的原因 why；路线只报事实（读数）和执行动作；规则代码不得 import media-wasm-core
+      at: '2026-11-26T08:00:00Z'
+      by: human
+  open:
+    - id: q1
+      question: 新的会话规则模块叫什么，才不和内核里已有的「会话规则」（kit.session）混淆
+      recommend: 名称写清「跨路线、管线侧」，如「会话决策律」；并在两者职责里各写一句分界
+      at: '2026-11-27T02:30:00Z'
+      by: ai
+    - id: q2
+      question: 会话规则内部拆几块——门控、停住恢复与边缘、拖动与落点、卡住判定、回看进出，加执行壳与决策录像，录像和执行壳是否独立成模块
+      recommend: 五块规则各一个模块；执行壳与录像合成一个「运行与录像」模块
+      at: '2026-11-27T02:30:00Z'
+      by: ai
+    - id: q3
+      question: 输入流（providers.stream-input）下的 policy、live-switch、pending-live、timeshift 四个子模块，哪些消失、哪些搬到会话规则、哪些留下
+      recommend: policy 与 timeshift 的判断部分搬走；live-switch、pending-live 视盘点结果，执行部分留下；留下的只剩输入本职
+      at: '2026-11-27T02:30:00Z'
+      by: ai
+    - id: q4
+      question: wasm 特有的读数（缓冲水位、最新 IDR、接点）经什么给到规则
+      recommend: 在管线契约里定义窄端口 InputReadings，由 wasm-core 实现，规则只认端口不认 wasm 类型
+      at: '2026-11-27T02:30:00Z'
+      by: ai
+    - id: q5
+      question: D6 组件授权——不引入新依赖（不用 XState、sinon fake-timers），自研两处小件（通用决策录像约 100 行；可选的推进式假时钟约 60 行）是否同意
+      recommend: 同意
+      at: '2026-11-27T02:30:00Z'
+      by: ai

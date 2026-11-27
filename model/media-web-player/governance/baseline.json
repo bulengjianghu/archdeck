@@ -1,0 +1,35 @@
+{
+  "createdAt": "2026-11-27T02:22:06.998Z",
+  "commit": "94db1ac73c61a25ee865dddb5e508d722d8c1216",
+  "violations": [],
+  "cyclicity": {
+    "modules": 16,
+    "files": 97
+  },
+  "clarity": {
+    "facts": {
+      "overlap": 117,
+      "arrows": 6,
+      "crossNode": 22,
+      "labels": 57,
+      "hug": 83,
+      "onFrame": 0
+    },
+    "bare": {
+      "overlap": 132,
+      "arrows": 6,
+      "crossNode": 17,
+      "labels": 61,
+      "hug": 93,
+      "onFrame": 0
+    },
+    "structure": {
+      "overlap": 1,
+      "arrows": 0,
+      "crossNode": 0,
+      "labels": 2,
+      "hug": 2,
+      "onFrame": 0
+    }
+  }
+}
