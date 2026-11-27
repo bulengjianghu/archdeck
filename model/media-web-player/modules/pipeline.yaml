@@ -56,8 +56,8 @@ modules:
     responsibility: >-
       管线经 sink 报给内核的事实：漏斗阶段、路线切换、时间轴、seek / 缓冲 / 网络、延迟报告、可恢复错误与日志（封闭的日志代号表）、声音被拦、流信息、冻结、时移列表失败、
       起播（started）、播放被拒、结束 / 暂停 / 播放 / 模式 / 边缘 / 实际倍速，每秒的累计统计（含停后回直播次数与律的动作计数），与不可继续的失败；
-      另含无进展看门（progressWatch）与坏帧失败的阈值。
-    provides: [if.pipeline.contract.PipelineSink, if.pipeline.contract.progressWatch]
+      另含坏帧失败的阈值（无进展看门已随 #103 T3 搬进卡住判定）。
+    provides: [if.pipeline.contract.PipelineSink]
     dataStructures: [ds.PipelineSinkEvent, ds.PipelineStats, ds.ReceivedMark]
   - id: pipeline.contract.family-port
     parent: pipeline.contract
@@ -116,6 +116,7 @@ modules:
     responsibility: >-
       定义路线上报的事件与读数（含是否在边缘、落后量、延迟律上限）、规则返回的动作（含跳帧落点）与不读的原因（why）、停住与恢复交给时间线的恢复决定，以及只给规则看的窄端口 InputReadings；还定义路线差异配置：X1 归时间线与位置、X2 归卡住判定；X3、X5 不设配置，由读数表达；X4 保持 native-sw 直接查延迟律。只放类型，不放逻辑。
       T1 的扩展点：每条规则一组具名类型（状态、专属事件、动作），T1 时状态为空对象、事件与动作为 never，已并进 PlaybackEvent / PlaybackAction / PlaybackState；读数各项可选，没报 = 还没接，null = 路线没有这一项。
+      T3 填了卡住那一组：每拍的进度事件 progress（读数 + ProgressFacts：在播、保持、拖动在途、元素在 seek、到头、手里有货，以及 native-sw 的批量计数、自建时钟的可换解码器）、StuckState（按拍计数与推动位置；native-sw 的毫秒计时与重载一串）、StuckAction（推一下、报失败、换解码器、重新装载、一串结束、卡顿统计进入拖动中）、按路线的 StuckWatch（periods / time，native 为 null）。「手里有货」各路线口径不同（X3），由路线算好报上；X2 写在 StuckConfig.timeshiftCountsAsSeeking。
       T2 填了停住与恢复那一组：停住读数 StandReadings（画面停没停、有没有暂停、在不在边缘、能否往回看，以及只在停住开始时取的落后量与收到量）、刚结束的一次停住 EndedStop、与拉流内核 ReceivedMark 同形的 ReceivedReading（只引延迟律，不引管线契约），HoldState / HoldEvent（stand、moved）/ HoldAction（stop-ended）。四条路线的 config、事件、execute 都显式用这里的类型。
     excludes:
       - 不含任何判断
@@ -130,7 +131,7 @@ modules:
     kind: component
     responsibility: >-
       播放决策律对外的唯一入口：持有由三份状态（时间线、停住、卡住计数）组成的会话状态，把每个事件分别交给时间线与位置、停住与恢复、卡住判定；停住结束时把恢复决定作为同一步里的后续事件交给时间线；向门控取该不该读及原因，合并动作后交给路线传进来的 execute 执行；同时录下（状态、事件、动作），供回放和影子比对。
-      判断只在纯函数 stepPlayback 里（分发 → 交接 → 门控 → 合并）；runPlayback 持状态、录像、调 execute，compare 把路线的新旧判断转给注入的影子端口；standing() 转给停住与恢复的纯查询，路线据此只在停住开始时取落后量与收到量（停住状态只由 run 持有，路线不直接读停住与恢复）。recording.ts 是决策录像（带版本号、JSON 往返）、回放（可换一步的算法做变异用例）与两种影子（单测抛错、冒烟收集）；生产装配不注入录像与影子。
+      判断只在纯函数 stepPlayback 里（分发 → 交接 → 门控 → 合并）；runPlayback 持状态、录像、调 execute，compare 把路线的新旧判断转给注入的影子端口；standing() 转给停住与恢复的纯查询，路线据此只在停住开始时取落后量与收到量（停住状态只由 run 持有，路线不直接读停住与恢复）；isStuckAction 让路线的 execute 从合并后的动作里分拣卡住判定交回的那几种（路线不直接依赖卡住判定）。recording.ts 是决策录像（带版本号、JSON 往返）、回放（可换一步的算法做变异用例）与两种影子（单测抛错、冒烟收集）；生产装配不注入录像与影子。
     excludes:
       - 不自己做判断，三份状态互不读写，规则之间的先后只经恢复决定这一种显式交接
       - 不直接调用延迟决策律，读与复位以动作的形式交给路线执行
@@ -166,14 +167,15 @@ modules:
   - id: pipeline.playback.stuck
     parent: pipeline.playback
     name: 卡住判定
-    summary: 自有进度计数，判断卡住与卡住后的手段（T1 为空壳）
+    summary: 自有进度计数，判断卡住与卡住后的手段（推一下、换解码器、重新装载、报失败按路线配置）
     kind: component
     responsibility: >-
       拥有自己的进度计数，根据进度读数判断播放是否卡住，以及卡住后该做什么。接管原来管线契约里的 progressWatch（连续无进展的统计周期计数，至多 NO_PROGRESS_PERIODS 个周期），以及 mse、自建时钟会话、native-sw 三条路线各自写的 NO_PROGRESS 判断。卡住状态只有这一处：路线只上报进度读数、执行交回的动作，不再自己计数。
-      T1 为空壳：状态原样返回、不出动作，T3 填入；progressWatch 与三条路线的判断仍在原处。
+      T3 照血缘 l7 搬入：管线契约的 progressWatch 与 5 拍上限 NO_PROGRESS_PERIODS（由这里持有并导出，路线配置不写上限）、mse 的推一下（第 2 拍起每拍从停住处推 0 / 100 / 200 ms，推后 50 ms 内仍算站着，第 5 拍报可重试失败）、自建时钟的第 5 拍换 WebCodecs 解码器或报失败、native-sw 的按毫秒计时（帧数 2 s 不变，批量计数再加 2.1 s 即重新装载；30 s 内连着发生算一串，第一次 warn、其余 debug，一串结束交回次数与时长）。「该不该前进」由路线报的事实合成（在播、没保持、没有拖动在途、元素没在 seek 或正是推一下自己的 seek、没到头、手里有货）。X2：在 set-timeshift 命令上按配置交回「卡顿统计进入拖动中」（mse、自建时钟会，native-sw 不会）。路线差异按 d1 照现状写成 StuckWatch 配置，不统一。
     excludes:
       - 不读其他模块的状态，需要的上下文作为事实传入
       - 不采集进度读数，也不执行卡住后的动作（归各路线）
+    provides: [if.playback.stuck.stepStuck]
     codeRefs: [media-web/packages/media-playback-pipeline/src/playback/stuck.ts]
   - id: pipeline.playback.hold
     parent: pipeline.playback
@@ -225,7 +227,7 @@ modules:
     name: 故障成串
     summary: 把反复出现的故障记成一串，定出日志级别与时长
     kind: component
-    responsibility: 一种会反复出现的故障按「一串」讲：串里第一个记 warn、之后记 debug，串结束时给出次数与持续时间（由使用方说何时结束，或静默够久即结束）。拉流的断流、输入的连续 GAP 片、native-sw 的卡住重载各用一个。
+    responsibility: 一种会反复出现的故障按「一串」讲：串里第一个记 warn、之后记 debug，串结束时给出次数与持续时间（由使用方说何时结束，或静默够久即结束）。拉流的断流、输入的连续 GAP 片各用一个（native-sw 的卡住重载一串随 #103 T3 改由卡住判定计）。
     provides: [if.pipeline.metering.FaultRun]
     codeRefs: [media-web/packages/media-playback-pipeline/src/fault-run.ts]
 
@@ -359,28 +361,28 @@ relations:
     type: commands
     via: channel:callback@pipeline.playback.run
     purpose: 让本路线执行决策律交回的动作
-    description: 运行与录像把合并后的动作交给 mse 会话传进来的 execute；T1 规则为空，不出动作。
+    description: 运行与录像把合并后的动作交给 mse 会话传进来的 execute：停住与恢复的 stop-ended，卡住判定的推一下、报失败、卡顿统计进入拖动中。
   - id: rel.run-native
     from: pipeline.playback.run
     to: providers.element.native
     type: commands
     via: channel:callback@pipeline.playback.run
     purpose: 让本路线执行决策律交回的动作
-    description: 运行与录像把合并后的动作交给 native 会话传进来的 execute；T1 规则为空，不出动作。
+    description: 运行与录像把合并后的动作交给 native 会话传进来的 execute：停住与恢复的 stop-ended（native 不判卡住）。
   - id: rel.run-native-sw
     from: pipeline.playback.run
     to: providers.element.native-sw
     type: commands
     via: channel:callback@pipeline.playback.run
     purpose: 让本路线执行决策律交回的动作
-    description: 运行与录像把合并后的动作交给 native-sw 会话传进来的 execute；T1 规则为空，不出动作。
+    description: 运行与录像把合并后的动作交给 native-sw 会话传进来的 execute：停住与恢复的 stop-ended，卡住判定的重新装载与一串结束。
   - id: rel.run-session
     from: pipeline.playback.run
     to: providers.self-clocked.session
     type: commands
     via: channel:callback@pipeline.playback.run
     purpose: 让本路线执行决策律交回的动作
-    description: 运行与录像把合并后的动作交给自建时钟会话传进来的 execute（主线程与 Worker 共用这份会话）；T1 规则为空，不出动作。
+    description: 运行与录像把合并后的动作交给自建时钟会话传进来的 execute（主线程与 Worker 共用这份会话）：停住与恢复的 stop-ended，卡住判定的换解码器、报失败、卡顿统计进入拖动中。
   # 决策律
   - id: rel.pipeline.run-law
     from: pipeline.latency.run
@@ -552,6 +554,17 @@ interfaces:
     semantics: |
       - 每条路线一个会话建一个；路线送起播、读数、命令、停止等事件，send 算一步（分发 → 交接 → 门控 → 合并）、录像、把动作交给 execute。
       - recorder、shadow 只在测试与冒烟注入（族选项 playback 透传），生产装配不传；没注入影子时 compare 什么也不做。
+  - id: if.playback.stuck.stepStuck
+    name: stepStuck
+    owner: pipeline.playback.stuck
+    signature: |
+      stepStuck(state: StuckState, event: PlaybackEvent, config: PlaybackConfig): { state: StuckState; actions: StuckAction[] }
+      expectsProgress(facts: ProgressFacts, state: StuckState): boolean
+      NO_PROGRESS_PERIODS = 5
+    semantics: |
+      - progress（每个统计周期一次）：periods 模式读数变了、不该前进或已到上限即从 0 数起，否则 +1；mse 第 2 拍起推一下、第 5 拍报失败；自建时钟第 5 拍有可换解码器就换、否则报失败。time 模式（native-sw）读数 waitMs 不变即重新装载，相邻重载在 runQuietMs 内算一串。
+      - command set-timeshift：timeshiftCountsAsSeeking 时交回 freeze-seeking（X2）。
+      - 纯计算，时间只从 atMs 进来；状态可 JSON 往返。
   # 契约
   - id: if.playback.hold.stepHold
     name: stepHold
@@ -618,13 +631,6 @@ interfaces:
       }
     semantics: 会话开始关闭后的调用被内核丢弃；failed 之后内核让会话失败并 stop 管线。
     implementedBy: [kit.kernel]
-  - id: if.pipeline.contract.progressWatch
-    name: progressWatch
-    owner: pipeline.contract.report
-    signature: |
-      progressWatch(): ProgressWatch
-      type ProgressWatch = (expecting: boolean, reading: number) => number   // 连续无进展的统计周期数，至多 NO_PROGRESS_PERIODS（5）
-    semantics: 每个统计周期调一次；读数变化、不在期待进展或到达上限时从头计。
   - id: if.pipeline.contract.Pipelines
     name: Pipelines
     owner: pipeline.contract.family-port

@@ -46,10 +46,10 @@ modules:
       - 拖动发起与归属（reposition）：宿主的 seek / seek-live / seek-wall-clock 先让冻结计进入 seeking、向播放决策律报 moved（停住与恢复记「被挪过」），再交 StreamInput.reposition；律的跳到直播（动作带 live，或 skipLanding 落在 live）以 byLaw 走同一入口，冻结计记律的动作，不告诉宿主。归属（SeekBy：host / law / 无）由 StreamInput 经 sought 钩子带回；没落地前又来新时间线的，沿用上一个 seek 的归属。律的跳直播从 sought 起报缓冲，落点结束缓冲。
       - 落点（present、pumpAudio、finishSeek）：目标之前的帧一律跳过，第一帧不早于目标即落点，时钟移到它；无视频时第一块到达目标的音频即落点；越过文件末尾、或 seek 后什么都没有，也在目标处算落定。宿主的 seek 落定报 seek active:false 带落点与墙钟日期；落定后时钟恢复走。
       - 停住后恢复或回到边缘（followStop，与 mse 路线逐行相同；#103 T2 起判断归播放决策律的停住与恢复）：首帧后暂停或看不见即保持算停住，读数、play / pause、hold-unseen 时各报一次 stand（停住开始才取落后量与收到量）；执行交回的 stop-ended（过渡，T4 由时间线接手）：keep → StreamInput.keepPlace（停在过去当时移继续播）；live → StreamInput.rejoinLive（HLS 当作律的跳直播；FLV 等停住期间的积压到齐后跳最新 IDR，计 resumeSkips 与律的动作，等的期间 rejoinWaiting 挡住延迟律）。
-      - 卡住判定（watchProgress，每秒）：想播、未保持、未结束、页面可见、WebGL 未丢、前面没有可呈现的帧，而模块里还有视频样本（或不在等数据 / 输入已尽时解码器里还压着帧）时期待进展；解出帧、因等 IDR 丢样本都算进展。连续 5 个统计周期无进展：WebCodecs 解码器当作挂死、按失败处理（换新；第二次挂死交回软解；指定 webcodecs 即 decoder / timeout 失败）；模块软解没有退路，直接以可重试的 decoder / timeout 让会话失败。与 mse（先推一下再报错）、native-sw（重载元素、按次数计）三套互不相同。
-      - 回看进出：set-timeshift 先让冻结计进入 seeking 再交 StreamInput.setTimeshift；进出时移、离开 / 回到边缘由 StreamInput 经 mode / edge 钩子告诉会话：离开边缘律重置、撤销丢非参考帧、改按宿主倍速；回到边缘速率回 1、律从头开始。
+      - 卡住（#103 T3 起判断归播放决策律的卡住判定）：每秒报一次 progress（解出帧数 + 等 IDR 丢的样本数；事实：想播、保持、列表已结束或看不见或 WebGL 丢失算到头、前面没有可呈现的帧而模块里还有视频样本（或不在等数据 / 输入已尽时解码器里还压着帧）才算手里有货、是否有可换的 WebCodecs 解码器）。执行交回的动作：换解码器（当作挂死、按失败处理：换新；第二次挂死交回软解；指定 webcodecs 即 decoder / timeout 失败）或报失败（模块软解没有退路，可重试的 decoder / timeout），都在连续 5 拍无进展时。
+      - 回看进出：set-timeshift 由卡住判定交回卡顿统计进入拖动中（X2），再交 StreamInput.setTimeshift；进出时移、离开 / 回到边缘由 StreamInput 经 mode / edge 钩子告诉会话：离开边缘律重置、撤销丢非参考帧、改按宿主倍速；回到边缘速率回 1、律从头开始。
       - 损坏看门：开播、seek 落地或钥匙生效处起，画面解出 30 帧全是遮蔽或 2 个单元解不了、或加密流音频 48 块解码错误占九成以上，即以 decoder / provider-failed 失败（错钥匙或整段损坏）。
-      - 播放决策律（#103 T1）：每个会话建一个 runPlayback（X1、X2 照现状为 true），起播、每次读数、每条内核命令、停止各送一个事件，execute 目前为空（规则还是空壳，原判断都在本文件）；读数与统计的定时走可选的 pageClock（缺省页面的 setInterval）；deps.playback 只在主线程测试与冒烟注入。
+      - 播放决策律（#103）：每个会话建一个 runPlayback（X1、X2 照现状为 true；卡住按拍计、到头换解码器或报失败），起播、每次读数、每秒的进度、每条内核命令、停止各送一个事件，execute 执行停住与恢复、卡住判定交回的动作（门控、时间线仍在本文件）；读数与统计的定时走可选的 pageClock（缺省页面的 setInterval）；deps.playback 只在主线程测试与冒烟注入。
     codeRefs: [media-wasm/packages/media-provider-wasm-playback/src/live/pipeline.ts]
     docRefs: [docs/design/02-web-live-player.md]
   - id: providers.self-clocked.video
@@ -129,7 +129,7 @@ relations:
     to: pipeline.playback.facts
     type: queries
     purpose: 用共享的形状拼事件、读数与配置
-    description: 会话用事实与动作的 PlaybackConfig、StandReadings 拼配置与停住读数，execute 收 PlaybackAction；主线程与 Worker 共用这一份。
+    description: 会话用事实与动作的 PlaybackConfig、StandReadings 拼配置与停住读数，按 StuckAction 执行卡住动作，execute 收 PlaybackAction；主线程与 Worker 共用这一份。
   # ── 自建时钟族 ──
   - id: rel.providers.family-load
     from: providers.self-clocked.family
@@ -253,13 +253,6 @@ relations:
     interface: if.pipeline.timing.HoldUnseen
     purpose: 让等待随看不见即保持停走
     description: 会话持有看不见即保持（HoldUnseen），它的等待与 StreamInput 的重试用随之停走的会话计时器（sessionTimers）；宿主重连钩子的应答期限用不停走的底层计时器。
-  - id: rel.providers.session-progress
-    from: providers.self-clocked.session
-    to: pipeline.contract.report
-    type: queries
-    interface: if.pipeline.contract.progressWatch
-    purpose: 发现解码器卡住
-    description: 会话每秒以契约的无进展看门（progressWatch）数「期待进展却没进展」的周期，满 NO_PROGRESS_PERIODS（5）即判卡住。
   - id: rel.providers.session-video
     from: providers.self-clocked.session
     to: providers.self-clocked.video
