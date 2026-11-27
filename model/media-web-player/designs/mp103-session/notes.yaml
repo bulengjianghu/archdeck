@@ -1,79 +1,374 @@
-# 设计 mp103-session 的设计记录种子（统筹会话写，2026-11-27）
-# 来源：work3/mp103-docs/01-tech-design.md 第 2.5、9 节；原文精简见 notes/00-input.md
+# 设计记录（AI 拥有，不登记指纹；人可在设计面板查看、编辑、删除）
 notes:
   decisions:
     - id: d7
       question: 这次设计要解决什么问题（背景、根因、方向；issue media-platform#103，负责人 2026-11-26 已确认）
-      options: [只补测试, 抽公共函数, 基类继承, 引入状态机库, 规则中心直接操作设备, 合并四条路线, 先重写输入流, 判断收成纯规则、路线只报事实与执行]
+      options:
+        - 只补测试
+        - 抽公共函数
+        - 基类继承
+        - 引入状态机库
+        - 规则中心直接操作设备
+        - 合并四条路线
+        - 先重写输入流
+        - 判断收成纯规则、路线只报事实与执行
       choice: 判断收成纯规则、路线只报事实与执行
-      why: >-
-        问题：「这时候该怎么办」的会话判断（何时读延迟律、停住恢复与边缘、拖动发起归属与落点、卡住判定、回看进出）在四条路线
-        A mse / B 自建时钟（wasm、webcodecs）/ C native-sw / D 浏览器自播 native 里各写一遍，近期 5 次修复都要同时改多条路线；
-        输入流 StreamInput 的 34 个私有字段里约 15 个是会话策略（模式、边缘、暂停、挂起、回直播事务、seek 归属、回看等），违反 06 号文档「media-wasm 不拥有跨路线播放策略」。
-        根因三条：判断与执行搅在一起；状态靠二三十个开关拼凑、没有名字；策略放错了包。
-        第一性原理：会话 = 一串事件 + 对每件事的回应；回应只取决于「状态 + 刚发生的事」；路线之间真正不同的只有「怎么看到事实」和「怎么执行动作」。
-        所以判断只要一份、可写成纯计算并可回放，放在所有路线都依赖、又不依赖任何路线的那一层（管线契约与共用律）。
-        其余做法的否决理由见设计说明 notes/00-input.md。行为不变靠影子比对（新旧并跑零不一致才删旧代码）与决策录像。
-      at: '2026-11-26T08:00:00Z'
+      why: 问题：「这时候该怎么办」的会话判断（何时读延迟律、停住恢复与边缘、拖动发起归属与落点、卡住判定、回看进出）在四条路线 A mse / B 自建时钟（wasm、webcodecs）/ C native-sw / D 浏览器自播 native 里各写一遍，近期 5 次修复都要同时改多条路线； 输入流 StreamInput 的 34 个私有字段里约 15 个是会话策略（模式、边缘、暂停、挂起、回直播事务、seek 归属、回看等），违反 06 号文档「media-wasm 不拥有跨路线播放策略」。 根因三条：判断与执行搅在一起；状态靠二三十个开关拼凑、没有名字；策略放错了包。 第一性原理：会话 = 一串事件 + 对每件事的回应；回应只取决于「状态 + 刚发生的事」；路线之间真正不同的只有「怎么看到事实」和「怎么执行动作」。 所以判断只要一份、可写成纯计算并可回放，放在所有路线都依赖、又不依赖任何路线的那一层（管线契约与共用律）。 其余做法的否决理由见设计说明 notes/00-input.md。行为不变靠影子比对（新旧并跑零不一致才删旧代码）与决策录像。
+      at: 2026-11-26T08:00:00Z
       by: human
     - id: d1
       question: 四条路线之间现有的行为差异怎么处理
-      options: [这次顺手统一, 保持原样只登记]
+      options:
+        - 这次顺手统一
+        - 保持原样只登记
       choice: 保持原样只登记
       why: 本次只收口不改行为；差异 X1–X5 在规则里写成显式配置项，统一另开 issue
-      at: '2026-11-26T08:00:00Z'
+      at: 2026-11-26T08:00:00Z
       by: human
     - id: d2
       question: 会话规则放在哪一层
-      options: [media-wasm-core, 播放器 Kit, 管线契约与共用律（media-playback-pipeline）]
+      options:
+        - media-wasm-core
+        - 播放器 Kit
+        - 管线契约与共用律（media-playback-pipeline）
       choice: 管线契约与共用律（media-playback-pipeline），新目录 src/session/
       why: 所有路线都依赖它、它不依赖任何路线，不新增依赖边；延迟律已经在那里且是同一写法；06 号架构文档规定 media-wasm 不拥有跨路线策略
-      at: '2026-11-26T08:00:00Z'
+      at: 2026-11-26T08:00:00Z
       by: human
     - id: d3
       question: 浏览器自播的 native 路线（D）是否纳入
       choice: 纳入，至少门控与停住恢复两块
-      at: '2026-11-26T08:00:00Z'
+      at: 2026-11-26T08:00:00Z
       by: human
     - id: d4
       question: 改前改后行为一致的基线从哪来
       choice: 判断点影子比对 + 决策录像；先用现有单测场景，再用冒烟真流
       why: 在路线边界录字节流时序不稳定
-      at: '2026-11-26T08:00:00Z'
+      at: 2026-11-26T08:00:00Z
       by: human
     - id: d5
       question: 合入方式
       choice: 每步独立分支，直合 release/0.0.1，约 10 个合入
-      at: '2026-11-26T08:00:00Z'
+      at: 2026-11-26T08:00:00Z
       by: human
     - id: d6
       question: 规则的统一形态（约束）
       choice: 规则是纯计算——不读钟、不碰设备与网络；状态是纯数据、可 JSON 往返；门控返回不读的原因 why；路线只报事实（读数）和执行动作；规则代码不得 import media-wasm-core
-      at: '2026-11-26T08:00:00Z'
+      at: 2026-11-26T08:00:00Z
       by: human
+    - id: d8
+      question: 新的会话规则模块叫什么，才不和 kit.session 混淆
+      options:
+        - 会话决策律
+        - 播放决策律
+      choice: 播放决策律，ID 为 pipeline.playback
+      why: 名字和同层的「延迟决策律」写法一致，又避开了「会话」二字，不会和内核的 kit.session 混淆；两者的分界写在 excludes 里
+      at: 2026-11-27T02:49:09.365Z
+      by: ai
+    - id: d9
+      question: 播放决策律内部拆几块
+      options:
+        - 契约 + 五条规则 + 运行与录像（7 块）
+        - 契约 + 规则集 + 运行与录像（3 块）
+      choice: 契约 + 五条规则 + 运行与录像（7 块）
+      why: 五条规则互不 import、只依赖契约，可以各自回放；路线只和 run 打交道，跨规则的先后由 run 的分发顺序表达
+      at: 2026-11-27T03:12:03.566Z
+      by: ai
+    - id: d10
+      question: wasm 特有读数经什么给到规则
+      choice: 在 pipeline.playback.facts 里定义窄端口 InputReadings，由各路线（wasm 那边是 stream-input.input）实现
+      why: 端口只给规则用，放在规则自己的契约里，不扩大管线契约；规则不认识 wasm 类型（d6）
+      at: 2026-11-27T03:12:03.566Z
+      by: ai
+    - id: d11
+      question: 播放决策律内部按什么切：按修复热点切五条规则，还是按状态归属切
+      options:
+        - 保持五条规则（d9）
+        - 按状态归属重切：位置与模式 + 门控 + 卡住判定
+      choice: 按状态归属重切：stall、seek、lookback 合并为 pipeline.playback.position「位置与模式」，独占模式状态（边缘直播、落后直播、停住、拖动中、回看）及其转移；gate 改为查询 position 的纯推导；stuck 保持独立；run 只向 position 与 stuck 下命令
+      why: 停住、拖动、回看都在改同一份「离边缘多远、现在什么模式」的状态，分开放时这层耦合藏在 run 的分发顺序里；合并后变成同一张转移表里看得见的边。门控没有自己的状态，写成查询即可。卡住判定只看进度读数和自己的计数，状态独立。代替 d9 的切法
+      at: 2026-11-27T03:59:07.957Z
+      by: ai
+    - id: d12
+      question: 延迟决策律里现有的停后恢复（StopFollower 与 resumeAction）留在原处还是搬走
+      options:
+        - 搬进播放决策律，延迟律只剩“读数→延迟动作”
+        - 留在延迟律，由播放决策律调用
+      choice: 搬进 pipeline.playback.position，延迟律只剩“读数→延迟动作”
+      why: 停后恢复是停住这个模式的退出转移，属于位置与模式状态机；只用到延迟律的上限和最后一次落后量，这两项作为事实与配置经 facts 传入，依赖保持单向
+      at: 2026-11-27T03:59:07.957Z
+      by: ai
+    - id: d13
+      question: 位置与模式的状态写成五选一的模式枚举，还是几个独立分量
+      options:
+        - 五选一模式枚举（现状）
+        - 几个独立分量，留在一个模块里
+        - 按概念拆成时间线与位置、停住与恢复两块
+      choice: 按概念拆成两块：pipeline.playback.position（时间线与位置：直播或回看、进行中的移动）与 pipeline.playback.hold（停住与恢复）；边缘与落后量不存，作为读数传入
+      why: 五种模式其实是几个互相独立的维度拼在一起（哪条时间线、是否停住、是否正在移动、离边缘多远），枚举表示不了回看中暂停、停住时被拖动这类组合。停住与时间线各自独立地响应同一批事件，现有 StopFollower 也只在被移动时清掉 live 标记，不需要读时间线；两者之间唯一的耦合是停住结束的恢复决定，写成显式交接。边缘本来就是路线在停住开始时读到的读数，存成模式只会和落后量不同步
+      at: 2026-11-27T04:19:23.251Z
+      by: ai
+    - id: d14
+      question: 停后恢复（StopFollower 与 resumeAction）搬到哪里
+      choice: 搬进 pipeline.playback.hold，而不是 position；恢复决定（live / keep）作为事实类型交给时间线与位置执行转移
+      why: 停后恢复判断的是「这次停住结束后怎么办」，状态是停住本身的（开始时刻、是否暂停、开始时的落后量），与时间线是两个概念；keep 会让时间线进入回看，所以经 run 在同一步里交给 position，并录进录像。修正 d12 的落点
+      at: 2026-11-27T04:19:23.251Z
+      by: ai
+    - id: d15
+      question: 拉流内核下的 policy、live-switch、pending-live、timeshift 四块怎么处理
+      options:
+        - 方案 A：把拉流内核那张收口
+      choice: 方案 A：policy 的执行部分并进 input；pending-live 的回直播事务状态并进 pipeline.playback.position；live-switch 只保留执行，timeshift 只保留读数计算；input 经 queries 关系调用 pipeline.playback.run
+      why: 路线只报事实、只执行动作（d7、d6）；会话状态只留一处，拉流内核不再直接命令其他路线
+      at: 2026-11-27T05:59:09.302Z
+      by: ai
+    - id: d16
+      question: 谁调用播放决策律：拉流内核和路线都调，还是只由路线调
+      options:
+        - input 与路线都调 run
+        - 只由路线调 run，输入侧动作由路线转交给 input / live-switch
+      choice: 只由路线（自建时钟会话、mse、native-sw）调 run，并在自己的 execute 里执行动作；输入侧的动作转交给 stream-input.input 与 live-switch，拉流内核不再依赖 pipeline.playback
+      why: 原来路线经 policy 让拉流内核做切换判断，判断搬进决策律以后，拉流内核已经不需要做判断。一个会话只有一个调用方，状态才只有一个入口；两处都调会让同一份会话状态有两个驱动者。拉流内核回到只负责输入，到达、IDR、结束这些事实经族给的钩子交给路线，由路线转给决策律
+      at: 2026-11-27T06:09:36.097Z
+      by: ai
+    - id: d17
+      question: 回直播时的字节暂存（pending-live.ts 的 FLV 标签读取器）归谁
+      options:
+        - 方案 A：并进直播与时移切换
+        - 并进输入流本职
+      choice: 方案 A：并进 providers.stream-input.live-switch，事务状态仍归 pipeline.playback.position
+      why: 暂存是纯输入侧的执行，搬不进只做纯计算的决策律；原来就是 live-switch 命令暂存（switch-pending），切换也由它收尾，并进去后整个切换过程都在一个模块里
+      at: 2026-11-27T06:15:06.481Z
+      by: ai
+    - id: d18
+      question: InputReadings 由谁实现：拉流内核 input 实现，还是各路线读 input 的事实后自己拼
+      options:
+        - input 实现 InputReadings
+        - 路线拼读数，input 只报事实
+      choice: 方案 A：路线拼读数，input 只报事实。input 用自己的类型提供输入事实（到达信号、最新 IDR、接点、清单窗口），三条路线把它们和自己的读数（元素缓冲、分段器等）拼成 InputReadings 带给决策律；修正 d10 里「wasm 那边由 stream-input.input 实现」的说法
+      why: 端口归使用方，读数却不全在 input 手里（缓冲水位、落点一半来自路线，如 mse 算落点时混用 segmenter 与 input 的数据），input 单独实现不了完整的端口；让 input 实现就得依赖 pipeline.playback.facts，和 d16「拉流内核不再依赖决策律」冲突，变更原因又会变回两个；现在三条路线已经在展开 takeSignals / reading 后拼给延迟律，沿用同样的写法即可。以后如果几条路线拼法一样，可以在决策律那边加一个把事实映射成读数的纯函数，依赖方向不变
+      at: 2026-11-27T06:24:27.488Z
+      by: ai
+    - id: d19
+      question: 拉流内核经钩子回到路线的关系用什么类型、哪些模块要画
+      choice: input 到三条路线的关系由 commands 改为 notifies；live-switch 到三条路线补画 notifies，交还切换完成、超时等结果
+      why: d16 之后拉流内核只报事实、不再替路线做决定，经钩子回调属于控制反转，应标成通知而不是命令；live-switch 的职责已写明要把结果交还路线，草图上缺这几条边会和职责不一致。属于设计内部的一致性修正，不需要人取舍
+      at: 2026-11-27T06:26:06.023Z
+      by: ai
+    - id: d20
+      question: 血缘 l3 写的「由 input 执行 run 交回的动作」与 d16 不一致，以哪个为准
+      choice: 以 d16 为准：只由路线调用 pipeline.playback.run，并在自己的 execute 里执行动作；输入侧动作由路线转交给 stream-input.input 与 live-switch，拉流内核不依赖播放决策律。l3 的拆分本身不变，只是执行入口改由路线转交
+      why: l3 记在 d16 之前，记录不能改写，用这条决定纠正说法
+      at: 2026-11-27T06:33:07.267Z
+      by: ai
+    - id: d21
+      question: D6 组件授权：不引入新依赖（XState、sinon fake-timers），自研通用决策录像（约 100 行）与可选的推进式假时钟（约 60 行），是否同意
+      options:
+        - 同意
+        - 不同意
+      choice: 同意，负责人已授权添加组件
+      why: 负责人 2026-11-27 在对话中明确授权
+      at: 2026-11-27T06:33:07.267Z
+      by: ai
+    - id: d22
+      question: 输入流本职 → 延迟决策律（rel.providers.input-law）要不要随本设计删掉
+      options:
+        - 本设计删掉
+        - 搁置，另开 issue
+      choice: 搁置，本设计保留这条关系不动
+      why: 代码里这条关系只是 audioSkipKeepMs：拿延迟律的死区公式套在输入自己的抖动上，给延迟律的跳帧用，和播放决策律收口的会话判断无关；依赖方向 providers → pipeline 合规，搬到路线去只会多出三份同样的调用
+      at: 2026-11-27T06:33:07.267Z
+      by: ai
+    - id: d23
+      question: 元素族三条路线怎样接到播放决策律
+      choice: mse、native、native-sw 各自 queries pipeline.playback.run（送事件、取动作），run 经路线传入的 execute 反向 commands 各路线，各路线 queries pipeline.playback.facts 拼事件与读数；去掉到 stream-input.policy、pipeline.latency.resume 的旧边，拉流内核回到路线的边改为 notifies；容器级 rel.element-run 由三条具体边代替
+      why: policy 已经并进 input 和决策律（d15、l3），停后恢复已经搬进 hold（d14）。旧边指向的模块已不存在，新边又只画在容器上，三条路线各自怎么接看不出来，没法照图实施。native 也纳入（d3）；pipeline.latency.run 到 native-sw 的执行边一并补上
+      at: 2026-11-27T06:37:11.382Z
+      by: ai
+      void:
+        at: 2026-11-27T07:23:21.332Z
+        reason: 认可前检查：与草图不一致，作废
+    - id: d24
+      question: 自建时钟族怎样接到播放决策律
+      choice: 和元素族（d23）一样：providers.self-clocked.session 用 queries 连 pipeline.playback.run 和 pipeline.playback.facts，run 经会话传入的 execute 反向 commands 会话；删去到 stream-input.policy、pipeline.latency.resume 的旧边；容器级 rel.self-clocked-run 由具体边代替，根草图上的 rel.self-clocked-playback 留作汇总
+      why: policy 已拆进 input 和决策律（d15、l3），停后恢复已搬进 hold（d14），这两条旧边指向的模块已经不存在。stream-input 那张的 input、live-switch 到会话的 notifies 已经画好，只缺会话到决策律这一段。webcodecs、wasm 两条路线和 Worker 模式共用同一个 session，所以只画一组边；Worker 两端只做消息映射，不接决策律
+      at: 2026-11-27T06:38:43.358Z
+      by: ai
+      void:
+        at: 2026-11-27T07:23:22.809Z
+        reason: 认可前检查：与草图不一致，作废
+    - id: d25
+      question: 全设计复查出的关系遗漏与不一致怎么处理
+      choice: 删除 policy → 会话（policy 已撤）；删除容器级 rel.pipeline.run-execute-native-sw，由 rel.run-native-sw-commands 代替；撤掉 pipeline.latency.resume；跨张同 ID 的关系以拉流内核那张为准，统一类型（input → 会话改为 notifies）和说明
+      why: d15、d14、d19、d23 的落实不完整：自建时钟那张还留着从已撤 policy 出发的边；input → 会话在两张图上一张是 commands、一张是 notifies；停后恢复已经并进 hold，原模块还在延迟律下，等于同一份停住状态有两处；native-sw 的执行边旧的、新的各画了一条
+      at: 2026-11-27T06:40:57.560Z
+      by: ai
+      void:
+        at: 2026-11-27T07:23:24.342Z
+        reason: 认可前检查：与草图不一致，作废
+    - id: d26
+      question: d15 末句「input 经 queries 关系调用 pipeline.playback.run」还成立吗
+      choice: 不成立，被 d16 取代：只由路线（自建时钟会话、mse、native-sw）调用 run，拉流内核不依赖 pipeline.playback；d15 的其余部分（policy 执行并进 input、回直播事务并进 position、live-switch 只执行、timeshift 只算读数）不变
+      why: 记录不能改写，用这条决定标明 d15 末句已经失效，避免实施时按旧说法给 input 加到 run 的依赖
+      at: 2026-11-27T07:01:33.730Z
+      by: ai
+    - id: d27
+      question: 跳帧（拖动、进入回看等移动）的落点由谁决定、谁执行
+      choice: 落点由 pipeline.playback.position 决定，放在动作里交给路线，由路线转交 providers.stream-input.input 执行（让清单或文件从落点开始拉）
+      why: 落点是「谁在移动位置、移到哪」这份状态的一部分，归时间线与位置；input 只执行、不判断（d16），路线是唯一的转交者，落点不会有第二个来源
+      at: 2026-11-27T07:01:33.730Z
+      by: ai
+    - id: d28
+      question: 播放决策律的代码目录叫什么
+      choice: src/playback/，修正 d2 里的 src/session/
+      why: 模块已定名为播放决策律、ID 为 pipeline.playback（d8），目录与 ID 一致；用 session 会和 kit.session 混淆
+      at: 2026-11-27T07:01:33.730Z
+      by: ai
+    - id: d29
+      question: 四条路线怎样接到播放决策律，以及旧边怎么清理（用中文名称重述 d23、d24、d25 的结论，并取代这三条）
+      choice: mse 路线管线、native 路线管线、native-sw 路线管线，以及自建时钟族的会话管线，各自向「运行与录像」送事件、取回合并后的动作，并向「事实与动作」取事件与读数类型，用来拼 InputReadings。「运行与录像」通过路线传进来的 execute 反向给这四处下命令。从已撤掉的会话策略出发的边，以及指向原延迟律里停后恢复的旧边，都已删除。子图上从容器级画出的汇总边已由上面这些具体边代替，根草图上元素族、自建时钟族到播放决策律的两条汇总边留作总览。停后恢复已并进「停住与恢复」，延迟律只负责从读数算出延迟动作。拉流内核回到路线的边统一用 notifies。「决策律运行骨架 → native-sw 路线管线」的执行边全设计只保留一条，画在元素族那张。d23、d24、d25 由本条取代。
+      why: d23–d25 用的是已删掉的模块和关系 ID，照着读会以为还要把它们画回草图（最近三轮都出现过这种误读）。这里改用现在草图里的中文名称重述同样的结论，结论本身不变。设计记录不能改写，所以用新决定取代旧的三条。
+      at: 2026-11-27T07:22:39.144Z
+      by: ai
+  lineage:
+    - id: l1
+      from:
+        - pipeline.playback.stall
+        - pipeline.playback.seek
+        - pipeline.playback.lookback
+      to:
+        - pipeline.playback.position
+      kind: merge
+      note: 三者共用同一份位置与模式状态，合成一台状态机，让跨规则的先后关系变成显式转移
+      at: 2026-11-27T03:59:07.957Z
+      by: ai
+    - id: l2
+      from:
+        - pipeline.playback.position
+      to:
+        - pipeline.playback.position
+        - pipeline.playback.hold
+      kind: split
+      note: 位置与模式按概念拆开：时间线与移动留在 position，停住与停后恢复独立为 hold；原来按事件划分的 stall / seek / lookback 子模块撤掉，拖动与回看都是时间线上的转移，不再细分
+      at: 2026-11-27T04:19:23.251Z
+      by: ai
+    - id: l3
+      from:
+        - providers.stream-input.policy
+      to:
+        - providers.stream-input.input
+        - pipeline.playback
+      kind: merge
+      note: policy 拆成两半：执行部分（下命令给元素族、自建时钟族和拉流）并进 input；判断部分交给播放决策律。policy 原来直接命令各路线，改后只由 input 执行 run 交回的动作
+      at: 2026-11-27T05:59:09.302Z
+      by: ai
+    - id: l4
+      from:
+        - providers.stream-input.pending-live
+      to:
+        - pipeline.playback.position
+      kind: merge
+      note: 回直播事务是「谁在移动位置」这份状态的一部分，并进时间线与位置，由它按切换完成的事实收尾
+      at: 2026-11-27T05:59:09.302Z
+      by: ai
+    - id: l5
+      from:
+        - providers.stream-input.pending-live
+      to:
+        - providers.stream-input.live-switch
+        - pipeline.playback.position
+      kind: split
+      note: pending-live 拆成两半：FLV 标签读取与字节暂存（攒到视频 IDR 或等待超过上限）是输入侧的执行，并进 live-switch；回直播事务状态并进 position（细化 l4）。原来就由 live-switch 命令暂存，切换也由它收尾
+      at: 2026-11-27T06:15:06.481Z
+      by: ai
+    - id: l6
+      from:
+        - pipeline.latency.resume
+      to:
+        - pipeline.playback.hold
+      kind: merge
+      note: 停后恢复（StopFollower 与 resumeAction）并进停住与恢复（d14）；延迟律只剩「读数 → 延迟动作」，上限与落后量作为事实传给 hold
+      at: 2026-11-27T06:40:57.560Z
+      by: ai
+    - id: l7
+      from:
+        - pipeline.contract
+      to:
+        - pipeline.contract
+        - pipeline.playback.stuck
+      kind: split
+      note: 管线契约里的 progressWatch（连续无进展计数）连同三条路线各写一份的 NO_PROGRESS 判断，一起并进卡住判定，卡住状态只留一处；管线契约的其余部分不动。删去 rel.providers.mse-progress 和 rel.providers.session-progress
+      at: 2026-11-27T06:43:58.490Z
+      by: ai
   open:
     - id: q1
       question: 新的会话规则模块叫什么，才不和内核里已有的「会话规则」（kit.session）混淆
       recommend: 名称写清「跨路线、管线侧」，如「会话决策律」；并在两者职责里各写一句分界
-      at: '2026-11-27T02:30:00Z'
+      at: 2026-11-27T02:30:00Z
       by: ai
+      closed:
+        at: 2026-11-27T02:49:09.365Z
+        decision: d8
     - id: q2
       question: 会话规则内部拆几块——门控、停住恢复与边缘、拖动与落点、卡住判定、回看进出，加执行壳与决策录像，录像和执行壳是否独立成模块
       recommend: 五块规则各一个模块；执行壳与录像合成一个「运行与录像」模块
-      at: '2026-11-27T02:30:00Z'
+      at: 2026-11-27T02:30:00Z
       by: ai
+      closed:
+        at: 2026-11-27T03:12:03.566Z
+        decision: d9
     - id: q3
       question: 输入流（providers.stream-input）下的 policy、live-switch、pending-live、timeshift 四个子模块，哪些消失、哪些搬到会话规则、哪些留下
       recommend: policy 与 timeshift 的判断部分搬走；live-switch、pending-live 视盘点结果，执行部分留下；留下的只剩输入本职
-      at: '2026-11-27T02:30:00Z'
+      at: 2026-11-27T02:30:00Z
       by: ai
+      closed:
+        at: 2026-11-27T05:59:09.302Z
+        decision: d15
     - id: q4
       question: wasm 特有的读数（缓冲水位、最新 IDR、接点）经什么给到规则
       recommend: 在管线契约里定义窄端口 InputReadings，由 wasm-core 实现，规则只认端口不认 wasm 类型
-      at: '2026-11-27T02:30:00Z'
+      at: 2026-11-27T02:30:00Z
       by: ai
+      closed:
+        at: 2026-11-27T03:12:03.566Z
+        decision: d10
     - id: q5
       question: D6 组件授权——不引入新依赖（不用 XState、sinon fake-timers），自研两处小件（通用决策录像约 100 行；可选的推进式假时钟约 60 行）是否同意
       recommend: 同意
-      at: '2026-11-27T02:30:00Z'
+      at: 2026-11-27T02:30:00Z
       by: ai
+      closed:
+        at: 2026-11-27T06:33:07.267Z
+        decision: d21
+    - id: q6
+      question: 延迟决策律里现有的停后恢复（latency-resume.ts 的 StopFollower 与 resumeAction）留在原处，还是搬进 pipeline.playback.stall
+      options:
+        - 搬进 stall，延迟律只剩“读数→延迟动作”
+        - 留在延迟律，stall 调用它
+      recommend: 搬进 stall：它判断的是停住后怎么恢复，属于播放会话；只读延迟律的上限和最后一次读数的落后量，这两项作为事实和配置传进来，依赖仍是单向的
+      at: 2026-11-27T03:12:03.566Z
+      by: ai
+      closed:
+        at: 2026-11-27T03:59:07.957Z
+        decision: d12
+    - id: q7
+      question: 位置与模式的状态是写成五选一的模式枚举，还是写成几个独立分量（时间线 + 暂停意图 + 进行中的移动，边缘由读数推出）
+      options:
+        - 五选一模式枚举（现状）
+        - 几个独立分量，留在一个模块里
+        - 拆成「时间线」与「移动与暂停」两块
+      recommend: 几个独立分量，留在一个模块里：仍然只有一处拥有这些状态，同时能表示回看中暂停、直播里拖动这类组合；边缘不单独存，避免和落后量不同步
+      at: 2026-11-27T04:15:20.872Z
+      by: ai
+      closed:
+        at: 2026-11-27T04:19:23.251Z
+        decision: d13
+  handoffs:
+    - id: h1
+      key: 拉流内核的原则与不变式改动块改不了：要删掉「模式、边缘、seek 归属、回直播事务等会话策略状态只在这一个实例里」和「StreamInput 同时装着三块」的说法，改成「不持有会话状态，只做输入与切换的执行」|providers.stream-input
+      text: 拉流内核的原则与不变式改动块改不了：要删掉「模式、边缘、seek 归属、回直播事务等会话策略状态只在这一个实例里」和「StreamInput 同时装着三块」的说法，改成「不持有会话状态，只做输入与切换的执行」
+      round: 40
+      outcome: done
+      at: 2026-11-27T07:24:13.876Z
+      by: human

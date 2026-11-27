@@ -1,0 +1,115 @@
+# 草图（人拥有）：挂在「pipeline.playback」下的一层（ADR-0025）
+sketch:
+  id: mp103-session
+  mount: pipeline.playback
+  lifetime: until-implemented
+  modules:
+    - id: pipeline.playback.facts
+      name: 事实与动作
+      kind: component
+      role: core
+      responsibility: 定义路线上报的事件与读数（含是否在边缘、落后量、延迟律上限）、规则返回的动作（含跳帧落点）与不读的原因（why）、停住与恢复交给时间线的恢复决定，以及只给规则看的窄端口 InputReadings；还定义路线差异配置：X1 归时间线与位置、X2 归卡住判定；X3、X5 不设配置，由读数表达；X4 保持 native-sw 直接查延迟律。只放类型，不放逻辑。
+      excludes:
+        - 不含任何判断
+        - 不认识 wasm 类型
+    - id: pipeline.playback.gate
+      name: 门控
+      kind: component
+      responsibility: 由时间线与位置、停住与恢复两份当前状态推出此刻该不该让延迟决策律读，不读时给出原因（why）。是纯推导，只查询、不存状态。
+      excludes:
+        - 不做延迟判断本身（归 pipeline.latency）
+        - 不持有、不修改任何状态
+    - id: pipeline.playback.position
+      name: 时间线与位置
+      kind: component
+      responsibility: 拥有「播放位置在哪条时间线上、谁在移动它」这份状态，包括：当前是直播还是回看（时移）；正在进行的移动，即由谁发起、归哪一方、落点在哪；回直播事务，即已经请求回直播、正在等切换完成。负责拖动、进入回看、回到直播这些转移，也负责接收停住与恢复给出的恢复决定（回直播，或留在过去）。跳帧落点由这里决定，放在交回的动作里带给路线，由路线转交拉流内核的 input 执行。
+      excludes:
+        - 不存「是否在直播边缘」、落后多少，这些是读数，由事实传入
+        - 不跟踪停住（归 pipeline.playback.hold）
+        - 不判断卡住（归 pipeline.playback.stuck）
+        - 不决定该不该读（门控从本状态推出）
+        - 不做延迟判断本身（归 pipeline.latency）
+    - id: pipeline.playback.stuck
+      name: 卡住判定
+      kind: component
+      responsibility: 拥有自己的进度计数，根据进度读数判断播放是否卡住，以及卡住后该做什么。接管原来管线契约里的 progressWatch（连续无进展的统计周期计数，至多 NO_PROGRESS_PERIODS 个周期），以及 mse、自建时钟会话、native-sw 三条路线各自写的 NO_PROGRESS 判断。卡住状态只有这一处：路线只上报进度读数、执行交回的动作，不再自己计数。
+      excludes:
+        - 不读其他模块的状态，需要的上下文作为事实传入
+        - 不采集进度读数，也不执行卡住后的动作（归各路线）
+    - id: pipeline.playback.run
+      name: 运行与录像
+      kind: component
+      role: core
+      responsibility: 播放决策律对外的唯一入口：持有由三份状态（时间线、停住、卡住计数）组成的会话状态，把每个事件分别交给时间线与位置、停住与恢复、卡住判定；停住结束时把恢复决定作为同一步里的后续事件交给时间线；向门控取该不该读及原因，合并动作后交给路线传进来的 execute 执行；同时录下（状态、事件、动作），供回放和影子比对。
+      excludes:
+        - 不自己做判断，三份状态互不读写，规则之间的先后只经恢复决定这一种显式交接
+        - 不直接调用延迟决策律，读与复位以动作的形式交给路线执行
+    - id: pipeline.playback.hold
+      name: 停住与恢复
+      kind: component
+      responsibility: 拥有「画面停住了」这份状态：停住（用户暂停或看不见时保持）从开始到结束的过程，开始时是否在直播边缘、落后多少、期间有没有暂停、有没有被移动。停住结束时按延迟律上限给出恢复决定：回直播、留在过去，或照常播放（即原延迟律里的停后恢复）。
+      excludes:
+        - 不修改时间线，恢复决定作为结果交出去，由时间线与位置执行转移
+        - 不判断页面看不见与否（看不见这件事由路线作为事实上报）
+        - 不做延迟判断本身，上限与落后量作为事实与配置传入
+  interfaces:
+    - id: if.playback.facts.InputReadings
+      name: InputReadings
+      owner: pipeline.playback.facts
+      signature: 规则读取输入读数（缓冲水位、最新 IDR、接点）的窄端口，由各路线实现
+  relations:
+    - id: rel.gate-facts
+      from: pipeline.playback.gate
+      to: pipeline.playback.facts
+      type: queries
+    - id: rel.stuck-facts
+      from: pipeline.playback.stuck
+      to: pipeline.playback.facts
+      type: queries
+    - id: rel.run-facts
+      from: pipeline.playback.run
+      to: pipeline.playback.facts
+      type: queries
+    - id: rel.run-stuck
+      from: pipeline.playback.run
+      to: pipeline.playback.stuck
+      type: commands
+    - id: rel.facts-latency
+      from: pipeline.playback.facts
+      to: pipeline.latency
+      type: queries
+      description: 只引用延迟律的配置与读数类型（上限 limitMs、落后量 behindMs），单向，不调用延迟律
+    - id: rel.gate-position
+      from: pipeline.playback.gate
+      to: pipeline.playback.position
+      type: queries
+      description: 从当前模式推出该不该读与原因
+    - id: rel.run-gate
+      from: pipeline.playback.run
+      to: pipeline.playback.gate
+      type: queries
+      description: 只读取该不该读及原因，不下命令
+    - id: rel.position-facts
+      from: pipeline.playback.position
+      to: pipeline.playback.facts
+      type: queries
+    - id: rel.hold-facts
+      from: pipeline.playback.hold
+      to: pipeline.playback.facts
+      type: queries
+      description: 读停住开始时的边缘、落后量与延迟律上限
+    - id: rel.run-position
+      from: pipeline.playback.run
+      to: pipeline.playback.position
+      type: commands
+      description: 送事件；停住结束时送恢复决定
+    - id: rel.run-hold
+      from: pipeline.playback.run
+      to: pipeline.playback.hold
+      type: commands
+      description: 送事件，取回恢复决定
+    - id: rel.gate-hold
+      from: pipeline.playback.gate
+      to: pipeline.playback.hold
+      type: queries
+      description: 停住中不读

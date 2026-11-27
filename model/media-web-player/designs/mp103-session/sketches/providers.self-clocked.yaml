@@ -1,0 +1,237 @@
+# 草图（人拥有）：挂在「providers.self-clocked」下的一层（ADR-0025）
+sketch:
+  id: mp103-session
+  mount: providers.self-clocked
+  lifetime: until-implemented
+  modules:
+    - id: providers.self-clocked.family
+      name: 族装配与路线
+      kind: component
+    - id: providers.self-clocked.session
+      name: 会话管线
+      kind: component
+    - id: providers.self-clocked.video
+      name: 视频解码源
+      kind: component
+      role: adapter
+    - id: providers.self-clocked.presentation
+      name: 呈现与渲染
+      kind: component
+      role: adapter
+    - id: providers.self-clocked.audio
+      name: 音频与媒体时钟
+      kind: component
+    - id: providers.self-clocked.worker-client
+      name: Worker 模式主线程端
+      kind: component
+    - id: providers.self-clocked.worker-host
+      name: Worker 端宿主
+      kind: component
+      role: port
+    - id: providers.self-clocked.worker-protocol
+      name: Worker 消息协议
+      kind: component
+  relations:
+    - id: rel.host.self-clocked-family
+      from: host.demo.app
+      to: providers.self-clocked.family
+      type: queries
+    - id: rel.kit.audio-self-clocked
+      from: kit.page.audio
+      to: providers.self-clocked.family
+      type: notifies
+    - id: rel.pipeline.run-execute-self-clocked
+      from: pipeline.latency.run
+      to: providers.self-clocked.session
+      type: commands
+    - id: rel.providers.family-load
+      from: providers.self-clocked.family
+      to: providers.wasm-module.module
+      type: commands
+    - id: rel.providers.family-sound-held
+      from: providers.self-clocked.family
+      to: kit.kernel.envelope
+      type: notifies
+    - id: rel.providers.family-session
+      from: providers.self-clocked.family
+      to: providers.self-clocked.session
+      type: commands
+    - id: rel.providers.family-worker
+      from: providers.self-clocked.family
+      to: providers.self-clocked.worker-client
+      type: commands
+    - id: rel.providers.family-presentation
+      from: providers.self-clocked.family
+      to: providers.self-clocked.presentation
+      type: commands
+    - id: rel.providers.family-audio
+      from: providers.self-clocked.family
+      to: providers.self-clocked.audio
+      type: commands
+    - id: rel.providers.family-timers
+      from: providers.self-clocked.family
+      to: pipeline.timing
+      type: commands
+    - id: rel.providers.session-input
+      from: providers.self-clocked.session
+      to: providers.stream-input.input
+      type: commands
+      description: 执行播放决策律交回的输入侧动作（暂停、保持、从新位置拉、重连一次）；读输入事实，与路线自己的读数一起拼成 InputReadings 带给决策律
+    - id: rel.providers.session-live-switch
+      from: providers.self-clocked.session
+      to: providers.stream-input.live-switch
+      type: commands
+      description: 执行播放决策律交回的进入回看、回直播动作
+    - id: rel.providers.session-module
+      from: providers.self-clocked.session
+      to: providers.wasm-module.module
+      type: commands
+    - id: rel.providers.session-lifecycle
+      from: providers.self-clocked.session
+      to: providers.wasm-module.lifecycle
+      type: commands
+    - id: rel.providers.session-law
+      from: providers.self-clocked.session
+      to: pipeline.latency.run
+      type: commands
+      description: 决策律的门控说读时才喂延迟律读数，复位动作到来时复位；不再自己判断何时读
+    - id: rel.providers.session-rate
+      from: providers.self-clocked.session
+      to: pipeline.contract.source
+      type: queries
+    - id: rel.providers.session-meters
+      from: providers.self-clocked.session
+      to: pipeline.metering.freeze
+      type: commands
+    - id: rel.providers.session-timers
+      from: providers.self-clocked.session
+      to: pipeline.timing
+      type: commands
+    - id: rel.providers.session-video
+      from: providers.self-clocked.session
+      to: providers.self-clocked.video
+      type: commands
+    - id: rel.providers.session-presentation
+      from: providers.self-clocked.session
+      to: providers.self-clocked.presentation
+      type: commands
+    - id: rel.providers.session-audio
+      from: providers.self-clocked.session
+      to: providers.self-clocked.audio
+      type: commands
+    - id: rel.providers.session-pcm
+      from: providers.self-clocked.session
+      to: providers.self-clocked.audio
+      type: streams
+    - id: rel.providers.self-clocked-sink
+      from: providers.self-clocked.session
+      to: kit.kernel.envelope
+      type: notifies
+    - id: rel.providers.video-sample
+      from: providers.self-clocked.video
+      to: providers.wasm-module.sample
+      type: queries
+    - id: rel.providers.video-module
+      from: providers.self-clocked.video
+      to: providers.wasm-module.module
+      type: commands
+    - id: rel.providers.worker-start
+      from: providers.self-clocked.worker-client
+      to: providers.self-clocked.worker-host
+      type: commands
+    - id: rel.providers.worker-report
+      from: providers.self-clocked.worker-host
+      to: providers.self-clocked.worker-client
+      type: notifies
+    - id: rel.providers.worker-reconnect-ask
+      from: providers.self-clocked.worker-host
+      to: providers.self-clocked.worker-client
+      type: commands
+    - id: rel.providers.worker-client-reconnect-hook
+      from: providers.self-clocked.worker-client
+      to: actor.host-app
+      type: commands
+    - id: rel.providers.worker-client-prepare
+      from: providers.self-clocked.worker-client
+      to: providers.self-clocked.family
+      type: commands
+    - id: rel.providers.worker-host-session
+      from: providers.self-clocked.worker-host
+      to: providers.self-clocked.session
+      type: commands
+    - id: rel.providers.worker-host-audio
+      from: providers.self-clocked.worker-host
+      to: providers.self-clocked.audio
+      type: commands
+    - id: rel.providers.worker-host-presentation
+      from: providers.self-clocked.worker-host
+      to: providers.self-clocked.presentation
+      type: commands
+    - id: rel.providers.worker-host-video
+      from: providers.self-clocked.worker-host
+      to: providers.self-clocked.video
+      type: queries
+    - id: rel.providers.worker-client-audio
+      from: providers.self-clocked.worker-client
+      to: providers.self-clocked.audio
+      type: commands
+    - id: rel.providers.worker-sink
+      from: providers.self-clocked.worker-client
+      to: kit.kernel.envelope
+      type: notifies
+    - id: rel.providers.worker-client-parse
+      from: providers.self-clocked.worker-client
+      to: providers.self-clocked.worker-protocol
+      type: queries
+    - id: rel.providers.worker-host-parse
+      from: providers.self-clocked.worker-host
+      to: providers.self-clocked.worker-protocol
+      type: queries
+    - id: rel.providers.protocol-contract
+      from: providers.self-clocked.worker-protocol
+      to: pipeline.contract.source
+      type: queries
+    - id: rel.providers.protocol-latency
+      from: providers.self-clocked.worker-protocol
+      to: pipeline.latency.law
+      type: queries
+    - id: rel.providers.audio-parse
+      from: providers.self-clocked.audio
+      to: providers.self-clocked.worker-protocol
+      type: queries
+    - id: rel.providers.family-webcodecs
+      from: providers.self-clocked.family
+      to: providers.self-clocked.video
+      type: queries
+    - id: rel.providers.family-url
+      from: providers.self-clocked.family
+      to: pipeline.fetch.flv-pull
+      type: queries
+    - id: rel.providers.family-parse
+      from: providers.self-clocked.family
+      to: providers.self-clocked.worker-protocol
+      type: queries
+    - id: rel.providers.audio-pcm
+      from: providers.self-clocked.worker-host
+      to: providers.self-clocked.audio
+      type: streams
+    - id: rel.providers.input-self-clocked
+      from: providers.stream-input.input
+      to: providers.self-clocked.session
+      type: notifies
+      description: 经族给的钩子上报输入事实（到达、推入、最新 IDR、拖动落点、输入结束），由路线转交播放决策律
+    - id: rel.session-run
+      from: providers.self-clocked.session
+      to: pipeline.playback.run
+      type: queries
+      description: 把呈现与解码事件、输入事实和读数作为事件送进决策律，取回合并后的动作（主线程与 Worker 共用这一份会话实现）
+    - id: rel.run-session
+      from: pipeline.playback.run
+      to: providers.self-clocked.session
+      type: commands
+      description: 把动作交给会话传入的 execute 执行：读或复位延迟律、变速、跳 IDR、暂停、保持，输入侧的动作由会话转交给拉流内核
+    - id: rel.session-facts
+      from: providers.self-clocked.session
+      to: pipeline.playback.facts
+      type: queries
+      description: 用决策律的事件与读数类型，把输入事实、解码队列与媒体时钟拼成 InputReadings

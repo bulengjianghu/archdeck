@@ -1,0 +1,481 @@
+{
+  "nextNumber": 51,
+  "items": [
+    {
+      "n": 1,
+      "key": "added:module:pipeline.playback",
+      "kind": "added",
+      "summary": "新增 播放决策律",
+      "round": 1,
+      "by": "ai",
+      "sent": true
+    },
+    {
+      "n": 2,
+      "key": "added:module:pipeline.playback.facts",
+      "kind": "added",
+      "summary": "新增 事实与动作",
+      "round": 3,
+      "by": "ai",
+      "sent": true
+    },
+    {
+      "n": 3,
+      "key": "added:module:pipeline.playback.gate",
+      "kind": "added",
+      "summary": "新增 门控",
+      "round": 3,
+      "by": "ai",
+      "sent": true
+    },
+    {
+      "n": 4,
+      "key": "added:module:pipeline.playback.lookback",
+      "kind": "added",
+      "summary": "新增 回看进出",
+      "round": 3,
+      "by": "ai",
+      "withdrawnAt": "2026-11-27T03:59:07.997Z",
+      "withdrawnBy": "ai",
+      "sent": true
+    },
+    {
+      "n": 5,
+      "key": "added:module:pipeline.playback.run",
+      "kind": "added",
+      "summary": "新增 运行与录像",
+      "round": 3,
+      "by": "ai",
+      "sent": true
+    },
+    {
+      "n": 6,
+      "key": "added:module:pipeline.playback.seek",
+      "kind": "added",
+      "summary": "新增 拖动与落点",
+      "round": 3,
+      "by": "ai",
+      "withdrawnAt": "2026-11-27T03:59:07.997Z",
+      "withdrawnBy": "ai",
+      "sent": true
+    },
+    {
+      "n": 7,
+      "key": "added:module:pipeline.playback.stall",
+      "kind": "added",
+      "summary": "新增 停住恢复与边缘",
+      "round": 3,
+      "by": "ai",
+      "withdrawnAt": "2026-11-27T03:59:07.997Z",
+      "withdrawnBy": "ai",
+      "sent": true
+    },
+    {
+      "n": 8,
+      "key": "added:module:pipeline.playback.stuck",
+      "kind": "added",
+      "summary": "新增 卡住判定",
+      "round": 3,
+      "by": "ai",
+      "sent": true
+    },
+    {
+      "n": 9,
+      "key": "added:module:pipeline.playback.position",
+      "kind": "added",
+      "summary": "新增 时间线与位置",
+      "round": 4,
+      "by": "ai",
+      "sent": true
+    },
+    {
+      "n": 10,
+      "key": "added:module:pipeline.playback.position.lookback",
+      "kind": "added",
+      "summary": "新增 回看进出",
+      "round": 4,
+      "by": "ai",
+      "withdrawnAt": "2026-11-27T04:19:23.292Z",
+      "withdrawnBy": "ai",
+      "sent": true
+    },
+    {
+      "n": 11,
+      "key": "added:module:pipeline.playback.position.seek",
+      "kind": "added",
+      "summary": "新增 拖动与落点",
+      "round": 4,
+      "by": "ai",
+      "withdrawnAt": "2026-11-27T04:19:23.292Z",
+      "withdrawnBy": "ai",
+      "sent": true
+    },
+    {
+      "n": 12,
+      "key": "added:module:pipeline.playback.position.stall",
+      "kind": "added",
+      "summary": "新增 停住恢复与边缘",
+      "round": 4,
+      "by": "ai",
+      "withdrawnAt": "2026-11-27T04:19:23.292Z",
+      "withdrawnBy": "ai",
+      "sent": true
+    },
+    {
+      "n": 13,
+      "key": "added:module:pipeline.playback.hold",
+      "kind": "added",
+      "summary": "新增 停住与恢复",
+      "round": 5,
+      "by": "ai",
+      "sent": true
+    },
+    {
+      "n": 14,
+      "key": "added:relation:rel.input-live-switch",
+      "kind": "added",
+      "summary": "新增关系 输入流本职 → 直播与时移切换（commands）",
+      "round": 7,
+      "by": "ai",
+      "withdrawnAt": "2026-11-27T06:09:36.125Z",
+      "withdrawnBy": "ai",
+      "sent": true
+    },
+    {
+      "n": 15,
+      "key": "changed:module:providers.stream-input.input",
+      "kind": "changed",
+      "summary": "修改 输入流本职：responsibility、excludes",
+      "round": 7,
+      "by": "ai",
+      "sent": true
+    },
+    {
+      "n": 16,
+      "key": "removed:module:providers.stream-input.pending-live",
+      "kind": "removed",
+      "summary": "删除 回直播暂存",
+      "round": 7,
+      "by": "ai",
+      "sent": true
+    },
+    {
+      "n": 17,
+      "key": "removed:module:providers.stream-input.policy",
+      "kind": "removed",
+      "summary": "删除 会话策略（跨路线）",
+      "round": 7,
+      "by": "ai",
+      "sent": true
+    },
+    {
+      "n": 18,
+      "key": "changed:relation:rel.providers.mse-input",
+      "kind": "changed",
+      "summary": "修改关系 mse 路线管线 → 输入流本职：description；修改关系 mse 路线管线 → 输入流本职：description",
+      "round": 8,
+      "by": "ai",
+      "sent": true
+    },
+    {
+      "n": 19,
+      "key": "changed:relation:rel.providers.mse-live-switch",
+      "kind": "changed",
+      "summary": "修改关系 mse 路线管线 → 直播与时移切换：description；修改关系 mse 路线管线 → 直播与时移切换：description",
+      "round": 8,
+      "by": "ai",
+      "sent": true
+    },
+    {
+      "n": 20,
+      "key": "changed:relation:rel.providers.native-sw-input",
+      "kind": "changed",
+      "summary": "修改关系 native-sw 路线管线 → 输入流本职：description；修改关系 native-sw 路线管线 → 输入流本职：description",
+      "round": 8,
+      "by": "ai",
+      "sent": true
+    },
+    {
+      "n": 21,
+      "key": "changed:relation:rel.providers.native-sw-live-switch",
+      "kind": "changed",
+      "summary": "修改关系 native-sw 路线管线 → 直播与时移切换：description；修改关系 native-sw 路线管线 → 直播与时移切换：description",
+      "round": 8,
+      "by": "ai",
+      "sent": true
+    },
+    {
+      "n": 22,
+      "key": "changed:relation:rel.providers.session-input",
+      "kind": "changed",
+      "summary": "修改关系 会话管线 → 输入流本职：description；修改关系 会话管线 → 输入流本职：description",
+      "round": 8,
+      "by": "ai",
+      "sent": true
+    },
+    {
+      "n": 23,
+      "key": "changed:relation:rel.providers.session-live-switch",
+      "kind": "changed",
+      "summary": "修改关系 会话管线 → 直播与时移切换：description；修改关系 会话管线 → 直播与时移切换：description",
+      "round": 8,
+      "by": "ai",
+      "sent": true
+    },
+    {
+      "n": 24,
+      "key": "changed:module:providers.stream-input.live-switch",
+      "kind": "changed",
+      "summary": "修改 直播与时移切换：responsibility、excludes",
+      "round": 9,
+      "by": "ai",
+      "sent": true
+    },
+    {
+      "n": 25,
+      "key": "added:relation:rel.live-switch-mse",
+      "kind": "added",
+      "summary": "新增关系 直播与时移切换 → mse 路线管线（notifies）",
+      "round": 11,
+      "by": "ai",
+      "sent": true
+    },
+    {
+      "n": 26,
+      "key": "added:relation:rel.live-switch-native-sw",
+      "kind": "added",
+      "summary": "新增关系 直播与时移切换 → native-sw 路线管线（notifies）",
+      "round": 11,
+      "by": "ai",
+      "sent": true
+    },
+    {
+      "n": 27,
+      "key": "added:relation:rel.live-switch-session",
+      "kind": "added",
+      "summary": "新增关系 直播与时移切换 → 会话管线（notifies）",
+      "round": 11,
+      "by": "ai",
+      "sent": true
+    },
+    {
+      "n": 28,
+      "key": "changed:relation:rel.providers.input-mse",
+      "kind": "changed",
+      "summary": "修改关系 输入流本职 → mse 路线管线：type、description；修改关系 输入流本职 → mse 路线管线：type、description",
+      "round": 11,
+      "by": "ai",
+      "sent": true
+    },
+    {
+      "n": 29,
+      "key": "changed:relation:rel.providers.input-native-sw",
+      "kind": "changed",
+      "summary": "修改关系 输入流本职 → native-sw 路线管线：type、description；修改关系 输入流本职 → native-sw 路线管线：type、description",
+      "round": 11,
+      "by": "ai",
+      "sent": true
+    },
+    {
+      "n": 30,
+      "key": "changed:relation:rel.providers.input-self-clocked",
+      "kind": "changed",
+      "summary": "修改关系 输入流本职 → 会话管线：type、description；修改关系 输入流本职 → 会话管线：type、description",
+      "round": 11,
+      "by": "ai",
+      "sent": true
+    },
+    {
+      "n": 31,
+      "key": "added:relation:rel.input-fetch",
+      "kind": "added",
+      "summary": "新增关系 输入流本职 → 拉流与重连（commands）",
+      "round": 12,
+      "by": "ai",
+      "sent": true
+    },
+    {
+      "n": 32,
+      "key": "added:relation:rel.live-switch-fetch",
+      "kind": "added",
+      "summary": "新增关系 直播与时移切换 → 拉流与重连（commands）",
+      "round": 12,
+      "by": "ai",
+      "sent": true
+    },
+    {
+      "n": 33,
+      "key": "changed:module:providers.stream-input",
+      "kind": "changed",
+      "summary": "修改 拉流内核：responsibility、excludes、原则",
+      "round": 12,
+      "by": "ai",
+      "sent": true,
+      "handedAt": "2026-11-27T07:11:18.087Z"
+    },
+    {
+      "n": 34,
+      "key": "added:relation:rel.run-native-sw-commands",
+      "kind": "added",
+      "summary": "新增关系 决策律运行骨架 → native-sw 路线管线（commands）",
+      "round": 13,
+      "by": "ai",
+      "sent": true
+    },
+    {
+      "n": 35,
+      "key": "changed:relation:rel.providers.mse-law",
+      "kind": "changed",
+      "summary": "修改关系 mse 路线管线 → 决策律运行骨架：description",
+      "round": 13,
+      "by": "ai",
+      "sent": true
+    },
+    {
+      "n": 36,
+      "key": "changed:relation:rel.providers.native-law",
+      "kind": "changed",
+      "summary": "修改关系 native 路线管线 → 决策律运行骨架：description",
+      "round": 13,
+      "by": "ai",
+      "sent": true
+    },
+    {
+      "n": 37,
+      "key": "changed:relation:rel.providers.native-sw-law",
+      "kind": "changed",
+      "summary": "修改关系 native-sw 路线管线 → 决策律运行骨架：description",
+      "round": 13,
+      "by": "ai",
+      "sent": true
+    },
+    {
+      "n": 38,
+      "key": "removed:relation:rel.providers.mse-resume",
+      "kind": "removed",
+      "summary": "删除关系 mse 路线管线 → 停后恢复规则（queries）",
+      "round": 13,
+      "by": "ai",
+      "withdrawnAt": "2026-11-27T06:40:57.606Z",
+      "withdrawnBy": "ai",
+      "sent": true
+    },
+    {
+      "n": 39,
+      "key": "removed:relation:rel.providers.native-resume",
+      "kind": "removed",
+      "summary": "删除关系 native 路线管线 → 停后恢复规则（queries）",
+      "round": 13,
+      "by": "ai",
+      "withdrawnAt": "2026-11-27T06:40:57.606Z",
+      "withdrawnBy": "ai",
+      "sent": true
+    },
+    {
+      "n": 40,
+      "key": "removed:relation:rel.providers.native-sw-resume",
+      "kind": "removed",
+      "summary": "删除关系 native-sw 路线管线 → 停后恢复规则（queries）",
+      "round": 13,
+      "by": "ai",
+      "withdrawnAt": "2026-11-27T06:40:57.606Z",
+      "withdrawnBy": "ai",
+      "sent": true
+    },
+    {
+      "n": 41,
+      "key": "changed:relation:rel.providers.session-law",
+      "kind": "changed",
+      "summary": "修改关系 会话管线 → 决策律运行骨架：description",
+      "round": 14,
+      "by": "ai",
+      "sent": true
+    },
+    {
+      "n": 42,
+      "key": "removed:relation:rel.providers.session-resume",
+      "kind": "removed",
+      "summary": "删除关系 会话管线 → 停后恢复规则（queries）",
+      "round": 14,
+      "by": "ai",
+      "withdrawnAt": "2026-11-27T06:40:57.606Z",
+      "withdrawnBy": "ai",
+      "sent": true
+    },
+    {
+      "n": 43,
+      "key": "removed:module:pipeline.latency.resume",
+      "kind": "removed",
+      "summary": "删除 停后恢复规则",
+      "round": 15,
+      "by": "ai",
+      "sent": true
+    },
+    {
+      "n": 44,
+      "key": "removed:relation:rel.pipeline.run-execute-native-sw",
+      "kind": "removed",
+      "summary": "删除关系 决策律运行骨架 → 元素族（commands）",
+      "round": 15,
+      "by": "ai",
+      "sent": true
+    },
+    {
+      "n": 45,
+      "key": "added:relation:rel.run-native-sw",
+      "kind": "added",
+      "summary": "新增关系 运行与录像 → native-sw 路线管线（commands）；新增关系 决策律运行骨架 → native-sw 路线管线（commands）",
+      "round": 16,
+      "by": "ai",
+      "withdrawnAt": "2026-11-27T07:08:07.470Z",
+      "withdrawnBy": "human",
+      "sent": true,
+      "handedAt": "2026-11-27T07:11:18.087Z"
+    },
+    {
+      "n": 46,
+      "key": "changed:module:pipeline",
+      "kind": "changed",
+      "summary": "修改 管线契约与共用律：responsibility",
+      "round": 16,
+      "by": "ai",
+      "sent": true
+    },
+    {
+      "n": 47,
+      "key": "changed:module:pipeline.latency",
+      "kind": "changed",
+      "summary": "修改 延迟决策律：responsibility",
+      "round": 16,
+      "by": "ai",
+      "sent": true
+    },
+    {
+      "n": 48,
+      "key": "removed:relation:rel.providers.mse-progress",
+      "kind": "removed",
+      "summary": "删除关系 mse 路线管线 → 管线回报（queries）",
+      "round": 16,
+      "by": "ai",
+      "sent": true
+    },
+    {
+      "n": 49,
+      "key": "removed:relation:rel.providers.session-progress",
+      "kind": "removed",
+      "summary": "删除关系 会话管线 → 管线回报（queries）",
+      "round": 16,
+      "by": "ai",
+      "sent": true
+    },
+    {
+      "n": 50,
+      "key": "changed:module:providers.stream-input.timeshift",
+      "kind": "changed",
+      "summary": "修改 直播切时移计算：responsibility、excludes",
+      "round": 17,
+      "by": "ai",
+      "sent": true
+    }
+  ]
+}

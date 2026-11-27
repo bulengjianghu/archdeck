@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta name="arch-basis" content="d1 23de9343a74ad827 pipeline.playback.gate#excludes=d05b2a51 pipeline.playback.gate#responsibility=d361d416 rel:rel.gate-facts=5a9d5302 rel:rel.gate-hold=bef7e22e rel:rel.gate-position=eaa48424 rel:rel.run-gate=b8d63de9">
+<meta charset="utf-8">
+<title>门控：此刻该不该读</title>
+<style>
+:root{color-scheme:light dark;--fg:#1f2328;--mute:#6e7781;--line:#8c959f;--box:#f6f8fa;--hi:#dbe9f7;--ok:#d6efdc;--no:#f7e3d6;}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--mute:#9198a1;--line:#6e7681;--box:#161b22;--hi:#1c3550;--ok:#1d3a26;--no:#45291b;}}
+body{font:14px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:var(--fg);max-width:520px;margin:16px auto;padding:0 12px;}
+h1{font-size:19px;margin:0 0 6px}h2{font-size:15px;margin:22px 0 6px}
+p{margin:6px 0;color:var(--fg)}.m{color:var(--mute);font-size:13px}
+svg{width:100%;height:auto;display:block;margin:6px 0}
+svg text{fill:var(--fg);font-size:11px}svg .s{fill:var(--mute);font-size:10.5px}
+.b{fill:var(--box);stroke:var(--line)}.h{fill:var(--hi);stroke:var(--line)}.ok{fill:var(--ok);stroke:var(--line)}.no{fill:var(--no);stroke:var(--line)}
+.a{stroke:var(--line);fill:none;marker-end:url(#ar)}.d{stroke-dasharray:3 3}
+</style>
+</head>
+<body>
+<h1>门控：从两份状态推出「此刻该不该读」</h1>
+<p class="m"><span data-arch="pipeline.playback.gate">门控</span>自己不存状态。每次都从<span data-arch="pipeline.playback.position">时间线与位置</span>和<span data-arch="pipeline.playback.hold">停住与恢复</span>的当前状态里推出答案，不读时给出唯一的原因。</p>
+<h2>1　只读两份状态，自己什么都不存</h2>
+<svg viewBox="0 0 480 214">
+<defs><marker id="ar" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L8,4L0,8z" fill="#8c959f"/></marker></defs>
+<rect class="b" x="6" y="90" width="70" height="40" rx="6"/><text x="41" y="108" text-anchor="middle">路线</text><text class="s" x="41" y="122" text-anchor="middle">报读数事件</text>
+<g data-arch="pipeline.playback.run"><rect class="b" x="96" y="90" width="92" height="40" rx="6"/><text x="142" y="108" text-anchor="middle">运行与录像</text><text class="s" x="142" y="122" text-anchor="middle">先问门控</text></g>
+<g data-arch="pipeline.playback.gate"><rect class="h" x="214" y="90" width="84" height="40" rx="6"/><text x="256" y="108" text-anchor="middle">门控</text><text class="s" x="256" y="122" text-anchor="middle">纯推导</text></g>
+<g data-arch="pipeline.playback.position"><rect class="b" x="150" y="12" width="110" height="38" rx="6"/><text x="205" y="29" text-anchor="middle">时间线与位置</text><text class="s" x="205" y="43" text-anchor="middle">直播/回看、进行中的移动</text></g>
+<g data-arch="pipeline.playback.hold"><rect class="b" x="276" y="12" width="104" height="38" rx="6"/><text x="328" y="29" text-anchor="middle">停住与恢复</text><text class="s" x="328" y="43" text-anchor="middle">是否停着</text></g>
+<g data-arch="pipeline.playback.facts"><rect class="b" x="206" y="156" width="100" height="32" rx="6"/><text x="256" y="176" text-anchor="middle">事实（读数）</text></g>
+<rect class="ok" x="340" y="70" width="134" height="36" rx="6"/><text x="407" y="86" text-anchor="middle">读</text><text class="s" x="407" y="99" text-anchor="middle">动作交路线执行</text>
+<rect class="no" x="340" y="120" width="134" height="36" rx="6"/><text x="407" y="136" text-anchor="middle">不读 + why</text><text class="s" x="407" y="149" text-anchor="middle">写进决策录像</text>
+<path class="a" d="M76,110H94"/><path class="a" d="M188,110H212"/>
+<path class="a d" d="M240,90L218,52"/><path class="a d" d="M272,90L314,52"/><path class="a d" d="M256,130V154"/>
+<path class="a" d="M298,102L338,90"/><path class="a" d="M298,118L338,136"/>
+<text class="s" x="240" y="208" text-anchor="middle">虚线＝只查询；门控不改任何一份状态，也不直接调用延迟律</text>
+</svg>
+<p>两份状态各有主人，门控只看不存。所以「该不该读」不会和状态脱节，也不会有哪个开关忘了清。</p>
+<h2>2　按顺序排除，只留一个原因</h2>
+<svg viewBox="0 0 480 256">
+<defs><marker id="ar2" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L8,4L0,8z" fill="#8c959f"/></marker></defs>
+<g data-arch="pipeline.playback.facts"><rect class="b" x="10" y="8" width="200" height="36" rx="5"/><text x="110" y="24" text-anchor="middle">还没出首帧？</text><text class="s" x="110" y="38" text-anchor="middle">看事实</text></g>
+<g data-arch="pipeline.playback.hold"><rect class="b" x="10" y="58" width="200" height="36" rx="5"/><text x="110" y="74" text-anchor="middle">画面停着（暂停 / 看不见）？</text><text class="s" x="110" y="88" text-anchor="middle">看停住与恢复</text></g>
+<g data-arch="pipeline.playback.position"><rect class="b" x="10" y="108" width="200" height="36" rx="5"/><text x="110" y="124" text-anchor="middle">有移动还没落点？</text><text class="s" x="110" y="138" text-anchor="middle">看时间线与位置</text></g>
+<g data-arch="pipeline.playback.position"><rect class="b" x="10" y="158" width="200" height="36" rx="5"/><text x="110" y="174" text-anchor="middle">不在直播边缘？</text><text class="s" x="110" y="188" text-anchor="middle">时间线在回看，或边缘读数说不在</text></g>
+<g data-arch="pipeline.playback.gate"><rect class="ok" x="10" y="212" width="200" height="34" rx="5"/><text x="110" y="233" text-anchor="middle">都不是 → 读</text></g>
+<g fill="none" stroke="#8c959f" marker-end="url(#ar2)"><path d="M110,44V56"/><path d="M110,94V106"/><path d="M110,144V156"/><path d="M110,194V210"/>
+<path d="M210,26H298"/><path d="M210,76H298"/><path d="M210,126H298"/><path d="M210,176H298"/></g>
+<rect class="no" x="300" y="13" width="170" height="26" rx="5"/><text x="385" y="30" text-anchor="middle">why：首帧前</text>
+<rect class="no" x="300" y="63" width="170" height="26" rx="5"/><text x="385" y="80" text-anchor="middle">why：停住</text>
+<rect class="no" x="300" y="113" width="170" height="26" rx="5"/><text x="385" y="130" text-anchor="middle">why：移动中</text>
+<rect class="no" x="300" y="163" width="170" height="26" rx="5"/><text x="385" y="180" text-anchor="middle">why：不在边缘</text>
+<text class="s" x="250" y="20">是</text><text class="s" x="118" y="53">否</text>
+</svg>
+<p>每一问都建立在上一问已经排除的情况上，所以顺序固定，先问最根本的。命中一条就停，why 只有一个，录像也不会含糊。</p>
+<p class="m">停住中被拖动、回看中暂停这类组合，两份状态都能如实表示。门控按顺序取第一条，不需要为组合另写规则。</p>
+<h2>3　延迟律自己拖的，不算断档</h2>
+<svg viewBox="0 0 480 160">
+<defs><marker id="ar3" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L8,4L0,8z" fill="#8c959f"/></marker></defs>
+<rect class="b" x="8" y="60" width="96" height="40" rx="6"/><text x="56" y="78" text-anchor="middle">新时间线</text><text class="s" x="56" y="92" text-anchor="middle">路线上报</text>
+<g data-arch="pipeline.playback.gate"><rect class="h" x="132" y="60" width="108" height="40" rx="6"/><text x="186" y="78" text-anchor="middle">谁发起的移动？</text><text class="s" x="186" y="92" text-anchor="middle">查时间线里的归属</text></g>
+<rect class="ok" x="272" y="14" width="200" height="40" rx="6"/><text x="372" y="31" text-anchor="middle">延迟律自己拖的 → 不复位</text><text class="s" x="372" y="45" text-anchor="middle">落点后接着读</text>
+<rect class="no" x="272" y="106" width="200" height="40" rx="6"/><text x="372" y="123" text-anchor="middle">其他（用户拖 / 重连 / 断档）</text><text class="s" x="372" y="137" text-anchor="middle">→ 动作：复位延迟律</text>
+<g fill="none" stroke="#8c959f" marker-end="url(#ar3)"><path d="M104,80H130"/><path d="M240,72L270,38"/><path d="M240,88L270,122"/></g>
+</svg>
+<p>延迟律跳到前面后，下一次读数本来就该从落点开始；当成断档就会刚追上又被清零。移动由谁发起、何时落点，由<span data-arch="pipeline.playback.position">时间线与位置</span>记着，门控只据此判断。</p>
+<p class="m">复位和读一样，都以动作交出去，由<span data-arch="pipeline.playback.run">运行与录像</span>合并后交给路线执行。</p>
+</body>
+</html>
