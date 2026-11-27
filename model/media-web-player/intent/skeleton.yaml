@@ -7,6 +7,7 @@
 # 其余第二级只按代码改写职责文本（四条路线、native-sw、StreamInput 代管的会话策略）。清单与理由见 plans/arch-desk-media-player/12-refresh-1126-report.md，待负责人确认后 arch own。
 # 2026-11-27 设计 mp103-session（#103，已认可）提前生效：pipeline 下新增第二级 pipeline.playback（播放决策律），文字照认可的根草图原文；归档时由根草图整体替换骨架。
 # 2026-11-27 同一设计 T2（停住与恢复）合入后：pipeline.latency 职责照认可根草图原文，provides / codeRefs 去掉已搬进 pipeline.playback.hold 的停后恢复（resumeAction、StopFollower、latency-resume.ts）。
+# 2026-11-27 同一设计 T3（卡住判定）合入后：pipeline 层职责照认可根草图原文（加播放决策律，延迟决策律不再含停后恢复）。
 
 sketch:
   id: skeleton
@@ -101,7 +102,7 @@ sketch:
       kind: layer
       order: 3
       abstraction: 领域窄端口：内核与管线族之间的契约，加四条路线共用的纯决策律与拉流；只依赖共享基础，不认识具体族
-      responsibility: 内核与每个管线族共用的契约（源、打开选项、命令、回报、统计、族端口），四条路线共用的延迟决策律（纯函数、运行骨架与停后恢复规则）、计量与锚点（抖动、冻结、墙钟锚点、故障成串）、计时器与看不见即保持，以及 HTTP-FLV、HLS、MP4 的拉流与有界重连。
+      responsibility: 本模块包含以下几部分：内核与每个管线族共用的契约（源、打开选项、命令、回报、统计、族端口）；四条路线共用的延迟决策律（纯函数与运行骨架）；四条路线共用的播放决策律（时间线与位置、停住与恢复、门控、卡住判定，纯计算，可回放）；计量与锚点（抖动、冻结、墙钟锚点、故障成串）；计时器与看不见即保持；HTTP-FLV、HLS、MP4 的拉流与有界重连。
       includes: [管线契约, 延迟决策律, 计量与锚点, 计时器与看不见即保持, 拉流与重连]
       excludes: [会话状态（内核）, 解封装与解码（Provider）, 呈现与音频（Provider）]
       mayDependOn: [share]
