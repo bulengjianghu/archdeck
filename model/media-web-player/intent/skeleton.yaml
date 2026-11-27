@@ -6,6 +6,7 @@
 # 2026-11-26 跟上源码 94db1ac7：新增第二级 kit.rms（RMS 日志上报包）与 host.demo-sdk（SDK 版本与装载），host.demo-diag 改名并收 rms.js；
 # 其余第二级只按代码改写职责文本（四条路线、native-sw、StreamInput 代管的会话策略）。清单与理由见 plans/arch-desk-media-player/12-refresh-1126-report.md，待负责人确认后 arch own。
 # 2026-11-27 设计 mp103-session（#103，已认可）提前生效：pipeline 下新增第二级 pipeline.playback（播放决策律），文字照认可的根草图原文；归档时由根草图整体替换骨架。
+# 2026-11-27 同一设计 T2（停住与恢复）合入后：pipeline.latency 职责照认可根草图原文，provides / codeRefs 去掉已搬进 pipeline.playback.hold 的停后恢复（resumeAction、StopFollower、latency-resume.ts）。
 
 sketch:
   id: skeleton
@@ -119,10 +120,10 @@ sketch:
           name: 延迟决策律
           kind: subsystem
           role: core
-          responsibility: 四条路线共用的延迟决策律：纯函数（状态 × 读数 × 配置 → 动作与报告，可重放）、一次会话驱动它的运行骨架（携带状态、报告送 sink、动作交给路线的执行器并计数、记下落后量），以及停后恢复规则（停顿超过上限时回直播 / 留在原位 / 照常）。读数怎么取、何时读与何时重置（门控）、动作与恢复怎么做都归各路线；计量件与计时器不在这里。
-          provides: [if.pipeline.latency.decideLatency, if.pipeline.latency.runLatencyLaw, if.pipeline.latency.validateLatencyConfig, if.pipeline.latency.resumeAction, if.pipeline.latency.StopFollower]
+          responsibility: 四条路线共用的延迟决策律，包括两部分：纯函数（状态 × 读数 × 配置 → 动作与报告，可重放），以及一次会话里驱动它的运行骨架（携带状态、把报告送 sink、把动作交给路线的执行器并计数、记下落后量）。何时读、何时复位（门控）归播放决策律（pipeline.playback）；停后恢复已搬进停住与恢复（pipeline.playback.hold）。读数怎么取、动作怎么执行归各路线；计量件与计时器不在这里。
+          provides: [if.pipeline.latency.decideLatency, if.pipeline.latency.runLatencyLaw, if.pipeline.latency.validateLatencyConfig]
           dataStructures: [ds.LatencyConfig, ds.LatencyReading, ds.LatencyAction, ds.LatencyReport]
-          codeRefs: ['media-web/packages/media-playback-pipeline/src/{latency-law,latency-run,latency-resume,latency}.ts']
+          codeRefs: ['media-web/packages/media-playback-pipeline/src/{latency-law,latency-run,latency}.ts']
           docRefs: [docs/design/02-web-live-player.md]
         - id: pipeline.metering
           name: 计量与锚点

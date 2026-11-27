@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-11-27T09:19:59.464Z",
+  "updatedAt": "2026-11-27T10:35:09.187Z",
   "files": {
     "designs/mp103-session/design.yaml": "b601083f32ac47ca7b7ffff7c7fd0119c21a06e6",
     "designs/mp103-session/sketches/pipeline.latency.yaml": "79e3ed377d36d33848671407506b997c874769f2",
@@ -10,7 +10,7 @@
     "designs/mp103-session/sketches/providers.stream-input.yaml": "0e0b430a83c98c64b06cd54a33ed078fc5ce0d46",
     "designs/mp103-session/sketches/root.yaml": "a2ea6ad3a590ead95a5d1adea13375e11760829b",
     "intent/roles.yaml": "f5b5e9d9a9343d3ef2b9ed8ba37e1249533997d3",
-    "intent/skeleton.yaml": "d31159e996c5d845e5dcbbce2e629a7873f09063",
+    "intent/skeleton.yaml": "b92a2ae82e346d8f0b8a351fbc548bdd14728eeb",
     "source-ignore.yaml": "b22a077c8992f472019ce23c636952b1a0d9734d"
   }
 }
