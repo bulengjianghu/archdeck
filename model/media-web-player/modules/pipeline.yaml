@@ -9,7 +9,7 @@ modules:
     name: 管线契约与共用律
     summary: 定下内核与管线族的契约，提供四条路线共用的律与拉流
   # 第二级模块的原则（补充条目，ADR-0042；名称与骨架一致）
-  - { id: pipeline.contract, name: 管线契约, abstraction: 按一次会话的流向切契约：源进、命令下行、回报经 sink 上行、族端口管建立与释放；内核拥有状态，管线拥有其余。, summary: 约定内核与管线族之间怎么开会话、下命令、报事实, invariants: [契约包不导入内核与任何管线族，只依赖共享基础与跨语言契约, 管线只经 sink 向内核回报，内核只经端口向管线下命令], excludes: [会话状态与命令接受 → kit, 各路线怎么拉流、解码、执行延迟与倍速 → providers] }
+  - { id: pipeline.contract, name: 管线契约, abstraction: 按一次会话的流向切契约：源进、命令下行、回报经 sink 上行、族端口管建立与释放；内核拥有状态，管线拥有其余。, summary: 约定内核与管线族之间怎么开会话、下命令、报事实, invariants: [契约包不导入内核与任何管线族，只依赖共享基础与跨语言契约, 管线只经 sink 向内核回报，内核只经端口向管线下命令], excludes: [会话状态与命令接受 → kit, 各路线怎么拉流、解码、执行延迟与倍速 → providers, 跨路线的播放会话判断（包根一并导出） → pipeline.playback] }
   - id: pipeline.latency
     name: 延迟决策律
     abstraction: 决策与执行分界：律与停后恢复规则都是不读时钟、可重放的纯判断，运行骨架只携带状态并把动作交给路线给的执行器；读数、门控与动作归各路线。
@@ -22,7 +22,7 @@ modules:
       - 何时读律、何时重置与停后怎么回直播（门控与执行在各路线） → providers
       - 读数里的到达抖动怎么测 → pipeline.metering
   - { id: pipeline.metering, name: 计量与锚点, abstraction: 按观测对象分成互不依赖的观测件：只把时间戳变成读数、报告或日志级别，不碰浏览器 API、不做播放决策。, summary: 把时间戳变成抖动、冻结、墙钟换算与故障成串的读数 }
-  - { id: pipeline.timing, name: 计时器与看不见即保持, abstraction: 时间一律经注入的计时器，按谁在等选停走规则：会话的等待随看不见即保持停走，非会话的等待只在页面可见时计时。, summary: 给拉流与会话可注入、看不见时会停走的计时 }
+  - { id: pipeline.timing, name: 计时器与看不见即保持, abstraction: 时间一律经注入的计时器，按谁在等选停走规则：会话的等待随看不见即保持停走，非会话的等待只在页面可见时计时；路线的定时读数与统计走可选的 Clock（every、now，缺省 defaultClock 即页面的 setInterval 与 performance.now）。, summary: 给拉流与会话可注入、看不见时会停走的计时 }
   - { id: pipeline.fetch, name: 拉流与重连, abstraction: 按协议切拉流，共用一个流式请求与一套有界重试和丢失归因；拉流只交字节，不认识模块与解封装。, summary: 按协议拉回字节，断线时有界重连并归因 }
 
   # ───────────────────────── pipeline.contract（概念子模块，同在 pipeline.ts） ─────────────────────────
@@ -109,6 +109,106 @@ modules:
     dataStructures: [ds.EndedStop, ds.ReceivedMark, ds.StopState]
     codeRefs: [media-web/packages/media-playback-pipeline/src/latency-resume.ts]
     docRefs: [docs/design/02-web-live-player.md]
+
+  # ───────────────────────── pipeline.playback（播放决策律，设计 mp103-session；#103 T1 建骨架，规则 T2–T5 填） ─────────────────────────
+  - id: pipeline.playback
+    parent: pipeline
+    name: 播放决策律
+    kind: subsystem
+    summary: 跨路线的播放会话判断，纯计算、可回放；路线只报事实、执行动作
+    role: core
+    abstraction: 判断与执行分界：一份纯计算的会话判断（状态 + 刚发生的事 → 新状态 + 动作），四条路线只报事实与执行动作；按状态归属切成时间线与位置、停住与恢复、卡住判定三份状态和一个无状态的门控，经运行与录像这一个入口分发。
+    responsibility: >-
+      负责跨路线、管线侧的播放会话判断：时间线与位置（直播与回看、拖动的发起归属与落点）、停住与恢复（含停后恢复）、由两者推出的门控（含不读的原因）、卡住判定。只做纯计算：输入是状态和刚发生的事，输出是新状态和要执行的动作；不读钟，不碰设备与网络。
+      #103 T1（6a8ba5c1）只落了骨架与安全网：事实与动作、运行与录像（含决策录像、回放、影子端口），四条规则是空壳（状态原样返回、不出动作、门控不给结论），四条路线已接上运行与录像；判断仍在各路线里，由 T2–T5 按影子比对搬入。
+    invariants:
+      - 规则是纯计算：不读钟、不碰设备与网络，时间只从事件的 atMs 进来；状态是纯数据、可 JSON 往返，同样的状态与事件得到同样的结果
+      - 门控给出不读的原因 why；路线只报事实（读数）和执行动作
+      - 规则代码不导入 media-wasm-core，只引用延迟决策律的类型
+    excludes:
+      - 不采集读数、不执行动作（归各路线）
+      - 不管内核的会话生命周期与对外状态（归 kit.session）
+      - 不认识 wasm 类型
+  - id: pipeline.playback.facts
+    parent: pipeline.playback
+    name: 事实与动作
+    summary: 路线与规则之间共享的形状：事件、读数、动作、恢复决定、InputReadings 与差异配置
+    kind: component
+    role: core
+    responsibility: >-
+      定义路线上报的事件与读数（含是否在边缘、落后量、延迟律上限）、规则返回的动作（含跳帧落点）与不读的原因（why）、停住与恢复交给时间线的恢复决定，以及只给规则看的窄端口 InputReadings；还定义路线差异配置：X1 归时间线与位置、X2 归卡住判定；X3、X5 不设配置，由读数表达；X4 保持 native-sw 直接查延迟律。只放类型，不放逻辑。
+      T1 的扩展点：每条规则一组具名类型（状态、专属事件、动作），T1 时状态为空对象、事件与动作为 never，已并进 PlaybackEvent / PlaybackAction / PlaybackState；读数各项可选，没报 = 还没接，null = 路线没有这一项。
+    excludes:
+      - 不含任何判断
+      - 不认识 wasm 类型
+    provides: [if.playback.facts.InputReadings]
+    codeRefs: [media-web/packages/media-playback-pipeline/src/playback/facts.ts]
+  - id: pipeline.playback.run
+    parent: pipeline.playback
+    name: 运行与录像
+    summary: 决策律唯一入口：持状态、分发、交接、问门控、合并动作交 execute，并录像
+    kind: component
+    role: core
+    responsibility: >-
+      播放决策律对外的唯一入口：持有由三份状态（时间线、停住、卡住计数）组成的会话状态，把每个事件分别交给时间线与位置、停住与恢复、卡住判定；停住结束时把恢复决定作为同一步里的后续事件交给时间线；向门控取该不该读及原因，合并动作后交给路线传进来的 execute 执行；同时录下（状态、事件、动作），供回放和影子比对。
+      判断只在纯函数 stepPlayback 里（分发 → 交接 → 门控 → 合并）；runPlayback 持状态、录像、调 execute，compare 把路线的新旧判断转给注入的影子端口。recording.ts 是决策录像（带版本号、JSON 往返）、回放（可换一步的算法做变异用例）与两种影子（单测抛错、冒烟收集）；生产装配不注入录像与影子。
+    excludes:
+      - 不自己做判断，三份状态互不读写，规则之间的先后只经恢复决定这一种显式交接
+      - 不直接调用延迟决策律，读与复位以动作的形式交给路线执行
+    provides: [if.playback.run.runPlayback]
+    codeRefs: [media-web/packages/media-playback-pipeline/src/playback/run.ts, media-web/packages/media-playback-pipeline/src/playback/recording.ts, media-web/packages/media-playback-pipeline/src/playback/index.ts]
+  - id: pipeline.playback.gate
+    parent: pipeline.playback
+    name: 门控
+    summary: 由时间线与停住推出该不该读延迟律及原因（T1 为空壳）
+    kind: component
+    responsibility: >-
+      由时间线与位置、停住与恢复两份当前状态推出此刻该不该让延迟决策律读，不读时给出原因（why）。是纯推导，只查询、不存状态。
+      T1 为空壳：不给结论（null = 门控还没接管，各路线照旧自己判断），T5 填入。
+    excludes:
+      - 不做延迟判断本身（归 pipeline.latency）
+      - 不持有、不修改任何状态
+    codeRefs: [media-web/packages/media-playback-pipeline/src/playback/gate.ts]
+  - id: pipeline.playback.position
+    parent: pipeline.playback
+    name: 时间线与位置
+    summary: 直播或回看、谁在移动位置、落点、回直播事务（T1 为空壳）
+    kind: component
+    responsibility: >-
+      拥有「播放位置在哪条时间线上、谁在移动它」这份状态，包括：当前是直播还是回看（时移）；正在进行的移动，即由谁发起、归哪一方、落点在哪；回直播事务，即已经请求回直播、正在等切换完成。负责拖动、进入回看、回到直播这些转移，也负责接收停住与恢复给出的恢复决定（回直播，或留在过去）。跳帧落点由这里决定，放在交回的动作里带给路线，由路线转交拉流内核的 input 执行。
+      T1 为空壳：状态原样返回、不出动作，T4 填入。
+    excludes:
+      - 不存「是否在直播边缘」、落后多少，这些是读数，由事实传入
+      - 不跟踪停住（归 pipeline.playback.hold）
+      - 不判断卡住（归 pipeline.playback.stuck）
+      - 不决定该不该读（门控从本状态推出）
+      - 不做延迟判断本身（归 pipeline.latency）
+    codeRefs: [media-web/packages/media-playback-pipeline/src/playback/position.ts]
+  - id: pipeline.playback.stuck
+    parent: pipeline.playback
+    name: 卡住判定
+    summary: 自有进度计数，判断卡住与卡住后的手段（T1 为空壳）
+    kind: component
+    responsibility: >-
+      拥有自己的进度计数，根据进度读数判断播放是否卡住，以及卡住后该做什么。接管原来管线契约里的 progressWatch（连续无进展的统计周期计数，至多 NO_PROGRESS_PERIODS 个周期），以及 mse、自建时钟会话、native-sw 三条路线各自写的 NO_PROGRESS 判断。卡住状态只有这一处：路线只上报进度读数、执行交回的动作，不再自己计数。
+      T1 为空壳：状态原样返回、不出动作，T3 填入；progressWatch 与三条路线的判断仍在原处。
+    excludes:
+      - 不读其他模块的状态，需要的上下文作为事实传入
+      - 不采集进度读数，也不执行卡住后的动作（归各路线）
+    codeRefs: [media-web/packages/media-playback-pipeline/src/playback/stuck.ts]
+  - id: pipeline.playback.hold
+    parent: pipeline.playback
+    name: 停住与恢复
+    summary: 停住的过程与结束时的恢复决定（T1 为空壳）
+    kind: component
+    responsibility: >-
+      拥有「画面停住了」这份状态：停住（用户暂停或看不见时保持）从开始到结束的过程，开始时是否在直播边缘、落后多少、期间有没有暂停、有没有被移动。停住结束时按延迟律上限给出恢复决定：回直播、留在过去，或照常播放（即原延迟律里的停后恢复）。
+      T1 为空壳：状态原样返回、不出动作、不给恢复决定，T2 把 pipeline.latency.resume 搬进来。
+    excludes:
+      - 不修改时间线，恢复决定作为结果交出去，由时间线与位置执行转移
+      - 不判断页面看不见与否（看不见这件事由路线作为事实上报）
+      - 不做延迟判断本身，上限与落后量作为事实与配置传入
+    codeRefs: [media-web/packages/media-playback-pipeline/src/playback/hold.ts]
 
   # ───────────────────────── pipeline.metering（四件独立的观测件：时间戳 → 读数 / 报告） ─────────────────────────
   - id: pipeline.metering.jitter
@@ -211,6 +311,95 @@ modules:
     codeRefs: [media-web/packages/media-playback-pipeline/src/mp4/**]
 
 relations:
+  # 播放决策律内部（#103 T1；门控到时间线、停住的查询等 T5 接上再画）
+  - id: rel.run-facts
+    from: pipeline.playback.run
+    to: pipeline.playback.facts
+    type: queries
+    purpose: 用事件、动作与状态的形状
+    description: 运行与录像按事实与动作的类型持状态、分发事件、合并动作、录像。
+  - id: rel.run-stuck
+    from: pipeline.playback.run
+    to: pipeline.playback.stuck
+    type: commands
+    purpose: 把事件交给卡住判定
+    description: 每一步把事件交给卡住判定（stepStuck），收回新状态与动作。
+  - id: rel.run-gate
+    from: pipeline.playback.run
+    to: pipeline.playback.gate
+    type: queries
+    purpose: 只读取该不该读及原因，不下命令
+    description: 每一步在交接之后向门控（decideGate）取读不读与原因。
+  - id: rel.run-position
+    from: pipeline.playback.run
+    to: pipeline.playback.position
+    type: commands
+    purpose: 送事件；停住结束时送恢复决定
+    description: 每一步把事件交给时间线与位置（stepPosition）；停住给出恢复决定时，同一步里再送一个 resume-decided 事件。
+  - id: rel.run-hold
+    from: pipeline.playback.run
+    to: pipeline.playback.hold
+    type: commands
+    purpose: 送事件，取回恢复决定
+    description: 每一步把事件交给停住与恢复（stepHold），收回新状态、动作与恢复决定。
+  - id: rel.facts-latency
+    from: pipeline.playback.facts
+    to: pipeline.latency
+    type: queries
+    purpose: 只引用延迟律的配置与读数类型（上限 limitMs、落后量 behindMs），单向，不调用延迟律
+    description: PlaybackConfig 的 limitMs 取延迟律配置的类型。
+  - id: rel.gate-facts
+    from: pipeline.playback.gate
+    to: pipeline.playback.facts
+    type: queries
+    purpose: 用状态与结论的形状
+    description: 门控按事实与动作里的状态、结论与动作类型推导。
+  - id: rel.stuck-facts
+    from: pipeline.playback.stuck
+    to: pipeline.playback.facts
+    type: queries
+    purpose: 用状态、事件与动作的形状
+    description: 卡住判定按事实与动作里的类型读事件、交动作。
+  - id: rel.position-facts
+    from: pipeline.playback.position
+    to: pipeline.playback.facts
+    type: queries
+    purpose: 用状态、事件与动作的形状
+    description: 时间线与位置按事实与动作里的类型读事件、交动作。
+  - id: rel.hold-facts
+    from: pipeline.playback.hold
+    to: pipeline.playback.facts
+    type: queries
+    purpose: 读停住开始时的边缘、落后量与延迟律上限
+    description: 停住与恢复按事实与动作里的类型读事件、交动作与恢复决定。
+  - id: rel.run-mse
+    from: pipeline.playback.run
+    to: providers.element.mse
+    type: commands
+    via: channel:callback@pipeline.playback.run
+    purpose: 让本路线执行决策律交回的动作
+    description: 运行与录像把合并后的动作交给 mse 会话传进来的 execute；T1 规则为空，不出动作。
+  - id: rel.run-native
+    from: pipeline.playback.run
+    to: providers.element.native
+    type: commands
+    via: channel:callback@pipeline.playback.run
+    purpose: 让本路线执行决策律交回的动作
+    description: 运行与录像把合并后的动作交给 native 会话传进来的 execute；T1 规则为空，不出动作。
+  - id: rel.run-native-sw
+    from: pipeline.playback.run
+    to: providers.element.native-sw
+    type: commands
+    via: channel:callback@pipeline.playback.run
+    purpose: 让本路线执行决策律交回的动作
+    description: 运行与录像把合并后的动作交给 native-sw 会话传进来的 execute；T1 规则为空，不出动作。
+  - id: rel.run-session
+    from: pipeline.playback.run
+    to: providers.self-clocked.session
+    type: commands
+    via: channel:callback@pipeline.playback.run
+    purpose: 让本路线执行决策律交回的动作
+    description: 运行与录像把合并后的动作交给自建时钟会话传进来的 execute（主线程与 Worker 共用这份会话）；T1 规则为空，不出动作。
   # 决策律
   - id: rel.pipeline.run-law
     from: pipeline.latency.run
@@ -364,6 +553,24 @@ relations:
     description: 丢失的请求按有界重试规则重来（boundedRetries、fileLossRetryable）。
 
 interfaces:
+  # 播放决策律
+  - id: if.playback.facts.InputReadings
+    name: InputReadings
+    owner: pipeline.playback.facts
+    signature: |
+      interface InputReadings { bufferMs: number | null; newestIdrMs: number | null; joinPointMs: number | null }
+    semantics: |
+      - 规则读取输入读数（缓冲水位、最新 IDR、接点）的窄端口，由各路线把拉流内核报的事实与自己的读数拼起来（d18）；null = 这条路线此刻没有这项读数。
+  - id: if.playback.run.runPlayback
+    name: runPlayback
+    owner: pipeline.playback.run
+    signature: |
+      runPlayback(options: { config: PlaybackConfig; execute(action: PlaybackAction): void; recorder?: PlaybackRecorder; shadow?: PlaybackShadow }): PlaybackRun
+      interface PlaybackRun { send(event: PlaybackEvent): readonly PlaybackAction[]; state(): PlaybackState; gate(): GateVerdict | null; compare(law: string, atMs: number, input: unknown, oldOut: unknown, newOut: unknown): void }
+      stepPlayback(state: PlaybackState, event: PlaybackEvent, config: PlaybackConfig): { state; actions; gate; followUps }
+    semantics: |
+      - 每条路线一个会话建一个；路线送起播、读数、命令、停止等事件，send 算一步（分发 → 交接 → 门控 → 合并）、录像、把动作交给 execute。
+      - recorder、shadow 只在测试与冒烟注入（族选项 playback 透传），生产装配不传；没注入影子时 compare 什么也不做。
   # 契约
   - id: if.pipeline.contract.Pipeline
     name: Pipeline

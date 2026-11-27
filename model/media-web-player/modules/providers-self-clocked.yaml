@@ -21,6 +21,7 @@ modules:
       （preload 时建立即启动，否则在某个 Worker 会话拿到模块后为下一个会话启动）；按环境（安全上下文、WebGL、WebCodecs）列出 webcodecs / wasm 路线与不可用原因；
       startPipeline 按内核解析的线程把会话放进主线程管线或 Worker（Worker 会话的 prepare 等模块与 Worker 就位，报错过的 Worker 换新）；
       会话的音频输出关闭后要等渐弱播完才断开，族记下这些等待，destroy 等它们结束；包住每个会话报 sound-held。
+      族选项 playback（播放决策律的录像器与影子，#103 T1）只透传给主线程会话，测试与冒烟才给；Worker 会话不带（端口是函数，过不了消息边界）。
     provides: [if.providers.self-clocked.wasmPipelines]
     dataStructures: [ds.WasmPipelineFamilyOptions]
     codeRefs: [media-wasm/packages/media-provider-wasm-playback/src/index.ts, media-wasm/packages/media-provider-wasm-playback/src/live/pipelines.ts]
@@ -48,6 +49,7 @@ modules:
       - 卡住判定（watchProgress，每秒）：想播、未保持、未结束、页面可见、WebGL 未丢、前面没有可呈现的帧，而模块里还有视频样本（或不在等数据 / 输入已尽时解码器里还压着帧）时期待进展；解出帧、因等 IDR 丢样本都算进展。连续 5 个统计周期无进展：WebCodecs 解码器当作挂死、按失败处理（换新；第二次挂死交回软解；指定 webcodecs 即 decoder / timeout 失败）；模块软解没有退路，直接以可重试的 decoder / timeout 让会话失败。与 mse（先推一下再报错）、native-sw（重载元素、按次数计）三套互不相同。
       - 回看进出：set-timeshift 先让冻结计进入 seeking 再交 StreamInput.setTimeshift；进出时移、离开 / 回到边缘由 StreamInput 经 mode / edge 钩子告诉会话：离开边缘律重置、撤销丢非参考帧、改按宿主倍速；回到边缘速率回 1、律从头开始。
       - 损坏看门：开播、seek 落地或钥匙生效处起，画面解出 30 帧全是遮蔽或 2 个单元解不了、或加密流音频 48 块解码错误占九成以上，即以 decoder / provider-failed 失败（错钥匙或整段损坏）。
+      - 播放决策律（#103 T1）：每个会话建一个 runPlayback（X1、X2 照现状为 true），起播、每次读数、每条内核命令、停止各送一个事件，execute 目前为空（规则还是空壳，原判断都在本文件）；读数与统计的定时走可选的 pageClock（缺省页面的 setInterval）；deps.playback 只在主线程测试与冒烟注入。
     codeRefs: [media-wasm/packages/media-provider-wasm-playback/src/live/pipeline.ts]
     docRefs: [docs/design/02-web-live-player.md]
   - id: providers.self-clocked.video
@@ -108,6 +110,20 @@ modules:
 
 
 relations:
+  # 播放决策律（#103 T1）
+  - id: rel.self-clocked-playback
+    from: providers.self-clocked
+    to: pipeline.playback
+    type: queries
+    purpose: 上报事实，取回该做的动作
+    description: 汇总：自建时钟族的会话管线向播放决策律的运行与录像送事件、取回动作（具体边见会话管线）。
+  - id: rel.session-run
+    from: providers.self-clocked.session
+    to: pipeline.playback.run
+    type: queries
+    interface: if.playback.run.runPlayback
+    purpose: 上报事实，取回该做的动作
+    description: 自建时钟会话（主线程与 Worker 共用）建一个 runPlayback（X1、X2 照现状为 true），起播、读数、命令、停止各送一个事件；带上自己的 execute（T1 不出动作）。Worker 里的会话不装录像与影子。
   # ── 自建时钟族 ──
   - id: rel.providers.family-load
     from: providers.self-clocked.family

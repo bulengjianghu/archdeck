@@ -29,6 +29,7 @@ modules:
       native-sw 另要 serviceWorkerUrl 不在站点根、安全上下文、有 Service Worker API 与模块），Worker 不可用；给了 serviceWorkerUrl 时为播放器建一个
       Service Worker 桥，首个 native-sw 会话建好的 iframe 里那个 video 由族给出舞台（显示图层、留最后一帧、截图）与另一份元素声音，音量同时转给它；
       按路线启动会话管线；destroy 复位两个元素、拆 iframe，从不注销 Service Worker。
+      族选项 playback（播放决策律的录像器与影子）与 clock（读数与统计的钟），#103 T1 起透传给三条路线；生产装配都不传。
     provides: [if.providers.element.elementPipelines]
     dataStructures: [ds.ElementPipelineFamilyOptions]
     codeRefs: [media-wasm/packages/media-provider-element-playback/src/index.ts, media-wasm/packages/media-provider-element-playback/src/pipelines.ts]
@@ -49,6 +50,7 @@ modules:
       - 停后恢复：StopFollower 跟停顿；resumeAction 为 keep 时 input.keepPlace，为 live 时 input.rejoinLive（等停顿的积压收齐后跳最新 IDR，计 resumeSkips 与律的动作）。
       - 卡住：每个统计周期 progressWatch；前方有 ≥ 1 s 媒体却不动，第 2 个周期起每周期 nudge（原地 seek，之后每次再往前 100 ms），满 NO_PROGRESS_PERIODS（5）以可重试的 decoder timeout 失败；视频单元被模块拒而一个也没追加，满 DAMAGED_UNITS 失败；首帧后元素出错或 MediaSource 被系统收回时重建 MediaSource（看得见或有声播放时），连续 3 次都没出帧才失败。
       - 回看：set-timeshift 先 freezes.seeking 再 input.setTimeshift；离开 / 回到边缘由 StreamInput 的 edge 钩子通知：离开撤销律的速率、改放宿主倍速，回来从 1 倍重来，两种都 law.reset。
+      - 播放决策律（#103 T1）：每个会话建一个 runPlayback（X1、X2 照现状为 true），起播、每次读数、每条内核命令、停止各送一个事件，execute 目前为空（规则还是空壳，上面各条判断仍在本文件）；读数与统计走可选的 Clock（deps.clock，缺省 defaultClock）。
     codeRefs: [media-wasm/packages/media-provider-element-playback/src/mse-pipeline.ts]
     docRefs: [docs/development/07-web-player-element-family.md]
   - id: providers.element.mse-driver
@@ -81,6 +83,7 @@ modules:
       - 拖动与落点：seek 设 currentTime（夹在可 seek 范围内），seek-live 设到可 seek 末尾，seek-wall-clock 抛 invalid-state；元素 seeking 即报 seek 开始并按落点判模式，seeked 报结束；画中画等系统控件的移动、AirPlay 的位置跳变（timeupdate 偏离播放进度 2 s 以上）同样按 seek 跟随。
       - 停后恢复：StopFollower + resumeAction；keep 时把模式报为 timeshift；live 时等可 seek 末尾越过停顿时的末尾（后台 Safari 不刷列表）再拉到末尾、计 resumeSkips，等待上限 limitMs，其间移动、再停或列表结束即取消。
       - 卡住与回看：没有自己的卡住判定；不处理 set-timeshift，直播窗口内的位置就是回看。
+      - 播放决策律（#103 T1）：每个会话建一个 runPlayback（无回看，X1、X2 为 false；无边缘读数，X5），起播、读数、命令、停止各送一个事件，execute 目前为空；读数与统计走可选的钟，钟的类型就地声明、缺省用自己的 setInterval，不为此依赖计时器模块。
     codeRefs: [media-wasm/packages/media-provider-element-playback/src/native-pipeline.ts]
   - id: providers.element.native-sw
     parent: providers.element
@@ -99,6 +102,7 @@ modules:
       - 停后恢复：停住时列表不排空，3 × 目标时长没变即写 ENDLIST；恢复时 resumeAction keep → input.keepPlace，live → 回直播（FLV 断过线：从最新处重载；否则 input.rejoinLive，积压收齐后模块跳 IDR 并重载）；列表已结束则重载（模块为腾空间跳过或律判要跳：从最新处；否则从暂停处续上）。
       - 卡住：直播、在边缘、可见、在播时，元素所在片已释放且 2 s（按元素计数时再加 2.1 s）没有新帧即从最新处重载，按 FaultRun 记成串（首个 warn，30 s 无再犯即结束）；元素要已释放的片也重载。从不因卡住让会话失败。
       - 回看：set-timeshift 只交 input.setTimeshift（不像 mse 先计 freezes.seeking）；新时间轴即重载；直播列表速率固定 1，回看里不会追到列表末尾回直播。
+      - 播放决策律（#103 T1）：每个会话建一个 runPlayback（X1、X2 照现状为 false），起播、读数、命令、停止各送一个事件，execute 目前为空；会话时间、读数与统计走可选的 Clock（缺省 defaultClock，原来直接读 performance.now、setInterval）。
     codeRefs: [media-wasm/packages/media-provider-element-playback/src/native-sw-pipeline.ts]
     docRefs: [docs/development/19-web-player-native-hls-via-service-worker.md, docs/development/21-web-player-native-sw-timeshift.md]
   - id: providers.element.hls-supply
@@ -156,6 +160,34 @@ modules:
 
 
 relations:
+  # 播放决策律（#103 T1）
+  - id: rel.element-playback
+    from: providers.element
+    to: pipeline.playback
+    type: queries
+    purpose: 上报事实，取回该做的动作
+    description: 汇总：mse、native-sw、浏览器自播 native 三条路线各自向播放决策律的运行与录像送事件、取回动作（具体边见各路线）。
+  - id: rel.mse-run
+    from: providers.element.mse
+    to: pipeline.playback.run
+    type: queries
+    interface: if.playback.run.runPlayback
+    purpose: 上报事实，取回该做的动作
+    description: mse 会话建一个 runPlayback（X1、X2 照现状为 true），起播、每 100 ms 读数、每条命令、停止各送一个事件；带上自己的 execute（T1 规则为空，不出动作）。
+  - id: rel.native-run
+    from: providers.element.native
+    to: pipeline.playback.run
+    type: queries
+    interface: if.playback.run.runPlayback
+    purpose: 上报事实，取回该做的动作
+    description: native 会话建一个 runPlayback（无回看，X1、X2 为 false；无边缘读数，X5），起播、读数、命令、停止各送一个事件；带上自己的 execute（T1 不出动作）。
+  - id: rel.native-sw-run
+    from: providers.element.native-sw
+    to: pipeline.playback.run
+    type: queries
+    interface: if.playback.run.runPlayback
+    purpose: 上报事实，取回该做的动作
+    description: native-sw 会话建一个 runPlayback（X1、X2 照现状为 false），起播、读数、命令、停止各送一个事件；带上自己的 execute（T1 不出动作）。
   # ── 族装配 ──
   - id: rel.providers.element-load
     from: providers.element.family
