@@ -5,6 +5,7 @@
 # providers.wasm-core 拆为 wasm-module 与 stream-input；改动清单见 11-redivision-report.md，待负责人重新 arch own。
 # 2026-11-26 跟上源码 94db1ac7：新增第二级 kit.rms（RMS 日志上报包）与 host.demo-sdk（SDK 版本与装载），host.demo-diag 改名并收 rms.js；
 # 其余第二级只按代码改写职责文本（四条路线、native-sw、StreamInput 代管的会话策略）。清单与理由见 plans/arch-desk-media-player/12-refresh-1126-report.md，待负责人确认后 arch own。
+# 2026-11-27 设计 mp103-session（#103，已认可）提前生效：pipeline 下新增第二级 pipeline.playback（播放决策律），文字照认可的根草图原文；归档时由根草图整体替换骨架。
 
 sketch:
   id: skeleton
@@ -147,6 +148,13 @@ sketch:
           dataStructures: [ds.PullHandlers, ds.PullLoss, ds.HlsHandlers, ds.MediaPlaylist]
           codeRefs: ['media-web/packages/media-playback-pipeline/src/{network,http-request}.ts', media-web/packages/media-playback-pipeline/src/hls/**, media-web/packages/media-playback-pipeline/src/mp4/**]
           docRefs: [docs/development/11-web-player-live-timeshift.md]
+        - id: pipeline.playback
+          name: 播放决策律
+          kind: subsystem
+          responsibility: 负责跨路线、管线侧的播放会话判断：时间线与位置（直播与回看、拖动的发起归属与落点）、停住与恢复（含停后恢复）、由两者推出的门控（含不读的原因）、卡住判定。只做纯计算：输入是状态和刚发生的事，输出是新状态和要执行的动作；不读钟，不碰设备与网络。
+          excludes: [不采集读数、不执行动作（归各路线）, 不管内核的会话生命周期与对外状态（归 kit.session）, 不认识 wasm 类型]
+          codeRefs: [media-web/packages/media-playback-pipeline/src/playback/**]
+          docRefs: [docs/development/26-web-player-playback-decisions.md]
     - id: providers
       name: 管线族 Provider
       kind: layer

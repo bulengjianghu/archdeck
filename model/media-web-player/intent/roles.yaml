@@ -16,3 +16,6 @@ roles:
   providers.element.mse-driver: adapter
   share.core.primitives.fault: shared
   share.core.primitives.event-hub: bus
+  pipeline.playback: core
+  pipeline.playback.facts: core
+  pipeline.playback.run: core
