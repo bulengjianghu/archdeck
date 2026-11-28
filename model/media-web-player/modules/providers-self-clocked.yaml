@@ -21,7 +21,7 @@ modules:
       （preload 时建立即启动，否则在某个 Worker 会话拿到模块后为下一个会话启动）；按环境（安全上下文、WebGL、WebCodecs）列出 webcodecs / wasm 路线与不可用原因；
       startPipeline 按内核解析的线程把会话放进主线程管线或 Worker（Worker 会话的 prepare 等模块与 Worker 就位，报错过的 Worker 换新）；
       会话的音频输出关闭后要等渐弱播完才断开，族记下这些等待，destroy 等它们结束；包住每个会话报 sound-held。
-      族选项 playback（播放决策律的录像器与影子，#103 T1）只透传给主线程会话，测试与冒烟才给；Worker 会话不带（端口是函数，过不了消息边界）。
+      族选项 playback（播放决策律的录像器与影子）只透传给主线程会话，测试与冒烟才给；Worker 会话不带（端口是函数，过不了消息边界）。
     provides: [if.providers.self-clocked.wasmPipelines]
     dataStructures: [ds.WasmPipelineFamilyOptions]
     codeRefs: [media-wasm/packages/media-provider-wasm-playback/src/index.ts, media-wasm/packages/media-provider-wasm-playback/src/live/pipelines.ts]
@@ -32,24 +32,24 @@ modules:
     kind: component
     responsibility: >-
       一个会话的自建时钟管线（runSession，主线程与 Worker 内同一份）：检查地址与本线程的 WebCodecs 后取模块（program()）、开模块实例与 StreamInput 拉流，
-      按 8 ms 预算分片解码（解码步慢于预算时先画到期的帧，MP#153），按媒体时钟呈现，喂音频；每 100 ms 一次读数，过了门控才以本族执行器跑延迟决策律
-      （变速、丢非参考帧、跳 IDR / 跳到直播、重连）；每秒出统计并做三种看门（无进展、画面损坏、加密流的音频损坏 W1）；
+      按 8 ms 预算分片解码（解码步慢于预算时先画到期的帧，MP#153），按媒体时钟呈现，喂音频；每 100 ms 一次读数，门控说读才以本族执行器跑延迟决策律
+      （变速、丢非参考帧、跳 IDR / 跳到直播、重连）；每秒出统计并做两种损坏看门（画面损坏、加密流的音频损坏 W1）；
       WebCodecs 解码器失败时从最近 IDR 重放换新，首帧前失败、3 s 内丢 3 个或第二次卡死就切回软解（route-switched，指定 webcodecs 时会话失败）。
       命令：播放 / 暂停、可见性、看不见即保持、三种 seek、时移列表、宿主倍速。
-      「何时读延迟律、拖动发起与归属、落点、停住后恢复、卡住判定、回看进出」这些会话判断写在这里，与 mse、native-sw 路线各写一份（mse 的门控与停住恢复几乎逐行相同），
-      其中一半的状态与策略放在 StreamInput 上（模式与边缘、用户暂停、看不见即保持、seek 在途与归属、等回直播、时移），会话经它的策略方法驱动并读回。
+      会话判断（何时读律、拖动与落点归属、停后恢复、卡住、回看进出）交给播放决策律：本会话只报事实、执行交回的动作，输入侧的动作转交拉流内核。
     principle: |
-      - 资源归会话：模块实例、连接、音频节点、定时器按获取逆序释放（SessionLifecycle）。读数与统计的周期直接用 setInterval，不经注入的计时器；呈现用 requestAnimationFrame / setTimeout。
+      - 资源归会话：模块实例、连接、音频节点、定时器按获取逆序释放（SessionLifecycle）。读数与统计的周期走可选的 pageClock（缺省页面的 setInterval）；呈现用 requestAnimationFrame / setTimeout。
       - 音频为主时钟：有声时 MediaClock 被拉到 AudioTimeline 上（相差超过 30 ms 即移），视频跟随；无声时按单调时钟以当前速率走。时钟只在「想播、未被看不见即保持、未在等数据、无 seek 在途、输入未结束」时走。
       - 倍速：在直播边缘上速率归延迟律，离开边缘（窗口内、时移、点播）才按宿主倍速（playbackRateApplies）；对宿主只报宿主的倍速（rate 事件，边缘上报 1）。两种速率都经线性重采样实现，音高随速度变，不保音高。
-      - 何时读延迟律（onReading，每 100 ms）：依次 followStop → 呈现（页面隐藏时只读数不画）或跟音频 → 更新缓冲 → checkEnded → input.follow(位置)；follow 会在 StreamInput 里切 live / timeshift / on-demand 模式（有副作用，顺序不能动）。回看中倍速大于 1、想播、未保持、无 seek 在途且追到时移列表末尾（atListEnd）即自发回直播（宿主的 seek-live，宿主看得见）。门控要全满足才读律：时钟已起、想播、未被保持、有已收媒体、时间轴是直播、在边缘、StreamInput 无 seek 在途（seekPending）、本地无 seek 在途（seeking）、无待移到新位置（rebasePending）、不在等回直播（rejoinWaiting）；然后取 skipLanding 与 takeSignals 组读数，settling、换路代价、seek 代价写死为本族的 0。
-      - 拖动发起与归属（reposition）：宿主的 seek / seek-live / seek-wall-clock 先让冻结计进入 seeking、向播放决策律报 moved（停住与恢复记「被挪过」），再交 StreamInput.reposition；律的跳到直播（动作带 live，或 skipLanding 落在 live）以 byLaw 走同一入口，冻结计记律的动作，不告诉宿主。归属（SeekBy：host / law / 无）由 StreamInput 经 sought 钩子带回；没落地前又来新时间线的，沿用上一个 seek 的归属。律的跳直播从 sought 起报缓冲，落点结束缓冲。
-      - 落点（present、pumpAudio、finishSeek）：目标之前的帧一律跳过，第一帧不早于目标即落点，时钟移到它；无视频时第一块到达目标的音频即落点；越过文件末尾、或 seek 后什么都没有，也在目标处算落定。宿主的 seek 落定报 seek active:false 带落点与墙钟日期；落定后时钟恢复走。
-      - 停住后恢复或回到边缘（followStop，与 mse 路线逐行相同；#103 T2 起判断归播放决策律的停住与恢复）：首帧后暂停或看不见即保持算停住，读数、play / pause、hold-unseen 时各报一次 stand（停住开始才取落后量与收到量）；执行交回的 stop-ended（过渡，T4 由时间线接手）：keep → StreamInput.keepPlace（停在过去当时移继续播）；live → StreamInput.rejoinLive（HLS 当作律的跳直播；FLV 等停住期间的积压到齐后跳最新 IDR，计 resumeSkips 与律的动作，等的期间 rejoinWaiting 挡住延迟律）。
-      - 卡住（#103 T3 起判断归播放决策律的卡住判定）：每秒报一次 progress（解出帧数 + 等 IDR 丢的样本数；事实：想播、保持、列表已结束或看不见或 WebGL 丢失算到头、前面没有可呈现的帧而模块里还有视频样本（或不在等数据 / 输入已尽时解码器里还压着帧）才算手里有货、是否有可换的 WebCodecs 解码器）。执行交回的动作：换解码器（当作挂死、按失败处理：换新；第二次挂死交回软解；指定 webcodecs 即 decoder / timeout 失败）或报失败（模块软解没有退路，可重试的 decoder / timeout），都在连续 5 拍无进展时。
-      - 回看进出：set-timeshift 由卡住判定交回卡顿统计进入拖动中（X2），再交 StreamInput.setTimeshift；进出时移、离开 / 回到边缘由 StreamInput 经 mode / edge 钩子告诉会话：离开边缘律重置、撤销丢非参考帧、改按宿主倍速；回到边缘速率回 1、律从头开始。
-      - 损坏看门：开播、seek 落地或钥匙生效处起，画面解出 30 帧全是遮蔽或 2 个单元解不了、或加密流音频 48 块解码错误占九成以上，即以 decoder / provider-failed 失败（错钥匙或整段损坏）。
-      - 播放决策律（#103）：每个会话建一个 runPlayback（X1、X2 照现状为 true；卡住按拍计、到头换解码器或报失败），起播、每次读数、每秒的进度、每条内核命令、停止各送一个事件，execute 执行停住与恢复、卡住判定交回的动作（门控、时间线仍在本文件）；读数与统计的定时走可选的 pageClock（缺省页面的 setInterval）；deps.playback 只在主线程测试与冒烟注入。
+      - 判断都在播放决策律（pipeline.playback）：本会话建一个 runPlayback，在原来做判断的位置把事实作为事件送进去（起播、停止、命令、移动请求 move-requested、落点与落地、每 100 ms 的门控事实 latency-reading 与边界 latency-boundary、停住读数 stand / moved、每个统计周期的进度 progress、回看追到列表末尾的 list-end-reading，以及拉流内核经 fact 钩子、切换经 SwitchNotifies 报来的输入事实），再执行交回的动作；时间线、停住的现状只经 run 的纯查询（atEdge、seekStarting、standing…）取，不直接读规则状态。
+      - 执行输入侧动作的那段 inputRoute（转交输入事实；commit-live / stay-on-list / keep-on-list / join-cut 交给切换，land-unstarted / rejoin-seek-live / input-reconnect / input-discontinuity 交给输入，rejoin-skip / rejoined 走本路线自己的跳）与 本文件、mse、native-sw 三个文件里逐字相同，各存一份。
+      - 读律：onReading 依次送 reading、跟随停住、呈现（页面隐藏时只读数不画）或跟音频、更新缓冲、checkEnded、input.follow(位置)；送 list-end-reading（X1：回看中倍速 > 1 追到时移列表末尾，交回 move 即以宿主身份回直播）；再送 latency-reading（时钟已起、有数据、直播列表、在边缘、移动在途含本地 seeking 与 rebasePending），交回 latency-read 才取 skipLanding 与 takeSignals 组读数 law.read，settling、换路代价、seek 代价为本族的 0。
+      - 移动：宿主的三种 seek 与律的跳到直播都送 move-requested，交回 move 时 reposition（宿主的另计 freezes.seeking 与 moved）→ input.reposition(命令, 位置, byLaw, 切换计划)；交回 move-ended 时宣告过的才报 seek 结束（带墙钟日期），律的跳直播从移动起报缓冲、落定结束缓冲。
+      - 落点（present、pumpAudio、finishSeek）：目标之前的帧一律跳过，第一帧不早于目标即落点，时钟移到它；无视频时第一块到达目标的音频即落点；越过文件末尾、或 seek 后什么都没有，也在目标处算落定。
+      - 停后恢复：首帧后暂停或看不见即保持算停住，读数、play / pause、hold-unseen 时各报一次 stand（停住开始才取 law.behindMs 与 input.received）；交回 keep-place / rejoin-live 时按 inputRoute 送 keep-facts / rejoin-facts，由时间线与位置定怎么做（HLS 当作律的跳直播；FLV 等停住期间的积压到齐后跳最新 IDR，计 resumeSkips）。
+      - 卡住：每秒报一次 progress（解出帧数 + 等 IDR 丢的样本数，及可换解码器等事实）；执行交回的换解码器（换新，第二次挂死交回软解；指定 webcodecs 即 decoder / timeout 失败）或报失败（软解无退路，可重试的 decoder / timeout）。
+      - 回看：set-timeshift 由卡住判定交回卡顿统计进入拖动中（X2），再交输入 setTimeshift；进出回看、离开 / 回到边缘由时间线与位置交回 mode-changed / edge-changed：离开边缘律重置、撤销丢非参考帧、改按宿主倍速；回到边缘速率回 1。
+      - 损坏看门：开播、seek 落地或钥匙生效处起，画面解出 30 帧全是遮蔽或 2 个单元解不了、或加密流音频 48 块解码错误占九成以上，即以 decoder / provider-failed 失败。deps.playback 只在主线程测试与冒烟注入。
     codeRefs: [media-wasm/packages/media-provider-wasm-playback/src/live/pipeline.ts]
     docRefs: [docs/design/02-web-live-player.md]
   - id: providers.self-clocked.video
@@ -110,26 +110,26 @@ modules:
 
 
 relations:
-  # 播放决策律（#103 T1）
+  # 播放决策律（#103）
   - id: rel.self-clocked-playback
     from: providers.self-clocked
     to: pipeline.playback
     type: queries
     purpose: 上报事实，取回该做的动作
-    description: 汇总：自建时钟族的会话管线向播放决策律的运行与录像送事件、取回动作（具体边见会话管线）。
+    description: "上报事实，取回该做的动作。汇总：自建时钟族的会话管线向运行与录像送事件、取回动作（具体边见会话管线）"
   - id: rel.session-run
     from: providers.self-clocked.session
     to: pipeline.playback.run
     type: queries
     interface: if.playback.run.runPlayback
     purpose: 上报事实，取回该做的动作
-    description: 自建时钟会话（主线程与 Worker 共用）建一个 runPlayback（X1、X2 照现状为 true），起播、读数、命令、停止、停住跟随与被移动各送一个事件；execute 执行停住与恢复交回的 stop-ended（keepPlace / rejoinLive）。Worker 里的会话不装录像与影子。
+    description: "把呈现与解码事件、输入事实和读数作为事件送进决策律，取回合并后的动作（主线程与 Worker 共用这一份会话实现）。起播、停止、命令、每 100 ms 的读数、移动请求与落地、输入与切换报来的事实各送一个事件，经 run 的纯查询取时间线与停住的现状；Worker 里的会话不装录像与影子"
   - id: rel.session-facts
     from: providers.self-clocked.session
     to: pipeline.playback.facts
     type: queries
     purpose: 用共享的形状拼事件、读数与配置
-    description: 会话用事实与动作的 PlaybackConfig、StandReadings 拼配置与停住读数，按 StuckAction 执行卡住动作，execute 收 PlaybackAction；主线程与 Worker 共用这一份。
+    description: "用决策律的事件与读数类型，把输入事实、解码队列与媒体时钟拼成 InputReadings。会话用 PlaybackConfig（X1、X2 为 true）、StandReadings、ProgressFacts（可换解码器）、LatencyReadFacts 拼配置与读数，execute 按 isStuckAction 分拣卡住动作；主线程与 Worker 共用这一份"
   # ── 自建时钟族 ──
   - id: rel.providers.family-load
     from: providers.self-clocked.family
@@ -187,26 +187,14 @@ relations:
     type: commands
     interface: if.providers.stream-input.StreamInput
     purpose: 拉流并取读数信号
-    description: >-
-      会话 new StreamInput 并 start(source, resumeByWallClock) 拉流；律的重连动作交给它（reconnect），markEnded、markDiscontinuity（暂停后续播）；
-      读回输入本职的状态：timeline、takeSignals（读数信号）、reading（统计）、audioSkipKeepMs、fileEndMs、dated。
-  - id: rel.providers.session-policy
-    from: providers.self-clocked.session
-    to: providers.stream-input.policy
-    type: commands
-    interface: if.providers.stream-input.StreamInput
-    purpose: 让输入代管模式、拖动与回直播
-    description: >-
-      会话把会话判断里的动作交给 StreamInput 代管的策略：pause（用户暂停）、holdUnseen（看不见即保持）、reposition（宿主的三种 seek 与律的跳直播，byLaw）、
-      follow（每次读数报位置，它在里面切模式与边缘）、keepPlace / rejoinLive（停住后的恢复）；并读回它持有的策略状态：atEdge、seekPending、rejoinWaiting、
-      skipLanding、received——读律的门控要用这些。与 mse、native-sw 两条路线各写一份同样的调用。
+    description: "执行播放决策律交回的输入侧动作（暂停、保持、从新位置拉、重连一次）；读输入事实，与路线自己的读数一起拼成 InputReadings 带给决策律。具体：new StreamInput 并 start(source, resumeByWallClock)；执行 move、pause、holdUnseen、input-reconnect、input-discontinuity、land-unstarted、rejoin-seek-live、markEnded；读 timeline、takeSignals、reading、audioSkipKeepMs、fileEndMs、dated、skipLanding、arrivalFacts、received"
   - id: rel.providers.session-live-switch
     from: providers.self-clocked.session
     to: providers.stream-input.live-switch
     type: commands
     interface: if.providers.stream-input.StreamInput
     purpose: 接上或撤下时移列表
-    description: 会话把宿主的 set-timeshift 交给 StreamInput（setTimeshift），读回列表是否到头（listEnd、atListEnd）用于回看中倍速追到列表末尾时回直播。
+    description: "执行播放决策律交回的进入回看、回直播动作。具体：setTimeshift 交给输入、new LiveSwitch 装上切换；执行 commit-live、stay-on-list、keep-on-list、join-cut；读 switchFacts 与列表到头（atListEnd）随 list-end-reading 送决策律"
   - id: rel.providers.session-module
     from: providers.self-clocked.session
     to: providers.wasm-module.module
@@ -229,9 +217,7 @@ relations:
     type: commands
     interface: if.pipeline.latency.runLatencyLaw
     purpose: 把延迟控制在目标附近
-    description: >-
-      会话每 100 ms 的读数过了门控才 law.read（读数含 skipLanding 与 StreamInput 的信号）；动作由本族执行器执行：变速、丢非参考帧、跳 IDR（或经 reposition 跳到直播）、重连；
-      离开或回到边缘时 law.reset，停住开始时取 law.behindMs 记下落后多少。
+    description: "决策律的门控说读时才喂延迟律读数，复位动作到来时复位；不再自己判断何时读。动作由本族执行器执行：变速、丢非参考帧、跳 IDR（或经移动跳到直播）、重连；停住开始时取 law.behindMs 记下落后多少"
   - id: rel.providers.session-rate
     from: providers.self-clocked.session
     to: pipeline.contract.source

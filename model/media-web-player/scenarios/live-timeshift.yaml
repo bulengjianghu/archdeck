@@ -1,4 +1,4 @@
-# 取自 docs/development/11-web-player-live-timeshift.md §6、§9（输入切换）与 stream-input.ts 的 Shift 状态（2026-11-26 起端点按概念子模块：策略 policy、切换 live-switch、输入本职 input）（直播 → 截断 → 接入中 → 时移）。
+# 取自 docs/development/11-web-player-live-timeshift.md §6、§9（输入切换）与 stream-input.ts 的 Shift 状态（2026-11-28 按 #103 收尾：移动与模式由播放决策律定，拉流内核的切换 live-switch 与输入本职 input 只执行）（直播 → 截断 → 接入中 → 时移）。
 scenario:
   id: sc.live-timeshift
   name: 直播时移（set-timeshift → StreamInput 时移 → HLS 定位）
@@ -31,8 +31,10 @@ scenario:
             - async: {from: kit.facade.player-api, to: kit.kernel.schedule, relation: rel.kit.api-submit, label: submit(seek)}
             - call: {from: kit.kernel.schedule, to: kit.kernel.decide, relation: rel.kit.schedule-decide, label: apply(seek)}
             - call: {from: kit.kernel.decide, to: providers.self-clocked.session, relation: rel.kit.decide-self-clocked, label: "pipeline.command({type: 'seek'})"}
-            - call: {from: providers.self-clocked.session, to: providers.stream-input.policy, relation: rel.providers.session-policy, label: 'reposition(seek, positionMs)：seek 归属记在策略里'}
-            - call: {from: providers.stream-input.policy, to: providers.stream-input.live-switch, relation: rel.providers.policy-switch, label: 有时移列表：位置命令交给切换（_repositionShift）}
+            - call: {from: providers.self-clocked.session, to: pipeline.playback.run, relation: rel.session-run, label: "send(move-requested{by: 'host', switch: switchFacts()})"}
+            - call: {from: pipeline.playback.run, to: pipeline.playback.position, relation: rel.run-position, label: stepPosition → switchPlan：在时移列表上移动（list）}
+            - call: {from: pipeline.playback.run, to: providers.self-clocked.session, relation: rel.run-session, label: "execute(move{command, by: 'host', switch: 'list'})"}
+            - call: {from: providers.self-clocked.session, to: providers.stream-input.input, relation: rel.providers.session-input, label: 'reposition(command, positionMs, false, {switch})：有时移列表时经 SwitchPort 交给切换执行'}
             - call: {from: providers.stream-input.live-switch, to: providers.stream-input.timeshift, relation: rel.providers.input-timeshift, label: 'seekOffsetMs / shiftedTimeline：会话时间 → 列表时间'}
             - call: {from: providers.stream-input.live-switch, to: providers.stream-input.input, relation: rel.providers.switch-input, label: 停直播输入，时移列表 seek(listMs) / seekWallClock}
         - when: 暂停到压缩缓冲满（有带墙钟的窗口）
@@ -53,6 +55,9 @@ scenario:
             - call: {id: continue, from: providers.stream-input.live-switch, to: providers.wasm-module.module, relation: rel.providers.switch-module, label: "continue('mpegts', join)：在接点续接，不重复不跳帧"}
         - when: 直接定位
           steps: []
-    - call: {id: mode, from: providers.stream-input.policy, to: providers.self-clocked.session, relation: rel.providers.policy-self-clocked, label: "mode('timeshift') / edge(false)：钩子回调，律的动作撤销"}
+    - async: {id: switched, from: providers.stream-input.live-switch, to: providers.self-clocked.session, relation: rel.live-switch-session, label: "switched({type: 'input-timeline', to: 'list'})"}
+    - call: {from: providers.self-clocked.session, to: pipeline.playback.run, relation: rel.session-run, label: send(input-timeline)}
+    - call: {from: pipeline.playback.run, to: pipeline.playback.position, relation: rel.run-position, label: 时间线改为回看（timeshift），离开边缘}
+    - call: {id: mode, from: pipeline.playback.run, to: providers.self-clocked.session, relation: rel.run-session, label: "execute(edge-changed{false}) / execute(mode-changed{'timeshift'})：律的动作撤销"}
     - async: {from: providers.self-clocked.session, to: kit.kernel.envelope, label: 'mode timeshift / stats.timeshift'}
     - async: {from: kit.kernel.envelope, to: actor.host-app, label: playback-mode timeshift}

@@ -43,7 +43,7 @@ scenario:
                   - async: {from: pipeline.fetch.flv-pull, to: providers.stream-input.input, relation: rel.providers.flv-bytes, label: chunk(bytes)}
                   - async: {from: providers.stream-input.input, to: providers.wasm-module.module, relation: rel.providers.input-push, label: push(bytes)}
                   - call: {id: dedupe, from: providers.wasm-module.module, to: providers.native-module, label: 'push_input → join_timeline：重发的音频丢弃、视频标 REPEATED，duplicate_samples_dropped++'}
-            - call: {from: providers.stream-input.policy, to: providers.self-clocked.session, relation: rel.providers.policy-self-clocked, label: 'received()：律从头开始，不连续计入统计'}
+            - async: {from: providers.stream-input.input, to: providers.self-clocked.session, relation: rel.providers.input-self-clocked, label: 'received() / fact(live-arrival)：律从头开始，不连续计入统计'}
         - when: 预算耗尽，或源站拒绝（401 / 403，问过宿主仍拒）
           steps:
             - async: {id: exhausted, from: pipeline.fetch.flv-pull, to: providers.stream-input.input, relation: rel.providers.flv-bytes, label: 'exhausted(loss, retryable)'}

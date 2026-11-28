@@ -96,7 +96,7 @@ code{font-size:12.5px;background:var(--soft);border:1px solid var(--line);border
       <div><b><span data-arch="providers.element.native-sw">native-sw</span>、<span data-arch="providers.element.hls-supply">切片供片</span>、<span data-arch="providers.element.sw-bridge">桥</span>、<span data-arch="providers.element.service-worker">SW 脚本</span></b>位置一变就换个 sid 让元件重新加载，而不是让它在旧列表里跳。</div>
     </div>
 
-    <p class="note">延迟律在三条路线上手段不同：mse 能变速、能跳 IDR；native 与 native-sw 面对 Safari 的原生播放器，变速会冻住，只能跳。「何时读律、拖动、回看」在三条路线里各写一份，其中很多判断交给了 <span data-arch="providers.stream-input">拉流内核</span>（native 不用它，自己判）——这是现状，不是设计目标；停后恢复与卡住判定已收进 <span data-arch="pipeline.playback">播放决策律</span>，路线只报读数、执行交回的动作。</p>
+    <p class="note">延迟律在三条路线上手段不同：mse 能变速、能跳 IDR；native 与 native-sw 面对 Safari 的原生播放器，变速会冻住，只能跳。「何时读律、拖动与落点、停后恢复、卡住、回看」都在 <span data-arch="pipeline.playback">播放决策律</span> 里：三条路线只报事实、执行交回的动作；mse 与 native-sw 的输入侧动作再转交 <span data-arch="providers.stream-input">拉流内核</span>（native 不用它）。三条路线差异写成配置（X1–X5），各路线里执行输入动作的那段 inputRoute 仍逐字各存一份。</p>
 
   </body>
 </html>

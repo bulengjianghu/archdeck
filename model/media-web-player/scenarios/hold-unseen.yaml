@@ -22,8 +22,10 @@ scenario:
           steps:
             - call: {id: hold, from: kit.kernel.follow, to: providers.self-clocked.session, relation: rel.kit.follow-self-clocked, label: "pipeline.command({type: 'hold-unseen', held: true})"}
             - call: {from: providers.self-clocked.session, to: pipeline.timing, label: 'hold.hold(true)：时钟停，会话计时器停走'}
-            - call: {from: providers.self-clocked.session, to: providers.stream-input.policy, relation: rel.providers.session-policy, label: holdUnseen(true)}
-            - call: {from: providers.stream-input.policy, to: pipeline.fetch.flv-pull, label: holdUnseen(true)：重试随之停走}
+            - call: {from: providers.self-clocked.session, to: providers.stream-input.input, relation: rel.providers.session-input, label: holdUnseen(true)：记成命令的执行态}
+            - call: {from: providers.stream-input.input, to: pipeline.fetch.flv-pull, relation: rel.input-fetch, label: pull.holdUnseen(true)：重试随之停走（切换那几路同样）}
+            - async: {from: providers.stream-input.input, to: providers.self-clocked.session, relation: rel.providers.input-self-clocked, label: "fact({type: 'held-unseen', held: true})"}
+            - call: {from: providers.self-clocked.session, to: pipeline.playback.run, relation: rel.session-run, label: send(held-unseen)：停住与恢复开始跟踪这次停住}
         - when: 有声音在播
           steps: []
     - async: {from: kit.kernel.envelope, to: host.demo.app, label: visibility 事件}

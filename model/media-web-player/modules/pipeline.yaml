@@ -98,11 +98,11 @@ modules:
     provides: [if.pipeline.latency.runLatencyLaw]
     codeRefs: [media-web/packages/media-playback-pipeline/src/latency-run.ts]
 
-  # ───────────────────────── pipeline.playback（播放决策律，设计 mp103-session；#103 T1 建骨架，规则 T2–T5 填） ─────────────────────────
+  # ───────────────────────── pipeline.playback（播放决策律，设计 mp103-session；#103 T1–T7 已落地） ─────────────────────────
   - id: pipeline.playback
     parent: pipeline
     name: 播放决策律
-    summary: 跨路线的播放会话判断，纯计算、可回放；路线只报事实、执行动作（#103 T1 已建骨架，规则 T2–T5 填）
+    summary: 跨路线的播放会话判断，纯计算、可回放；路线只报事实、执行动作
     abstraction: 判断与执行分界：一份纯计算的会话判断（状态 + 刚发生的事 → 新状态 + 动作），四条路线只报事实与执行动作；按状态归属切成时间线与位置、停住与恢复、卡住判定三份状态和一个无状态的门控，经运行与录像这一个入口分发。
     invariants:
       - 规则是纯计算：不读钟、不碰设备与网络，时间只从事件的 atMs 进来；状态是纯数据、可 JSON 往返，同样的状态与事件得到同样的结果
@@ -115,9 +115,11 @@ modules:
     kind: component
     responsibility: >-
       定义路线上报的事件与读数（含是否在边缘、落后量、延迟律上限）、规则返回的动作（含跳帧落点）与不读的原因（why）、停住与恢复交给时间线的恢复决定，以及只给规则看的窄端口 InputReadings；还定义路线差异配置：X1 归时间线与位置、X2 归卡住判定；X3、X5 不设配置，由读数表达；X4 保持 native-sw 直接查延迟律。只放类型，不放逻辑。
-      T1 的扩展点：每条规则一组具名类型（状态、专属事件、动作），T1 时状态为空对象、事件与动作为 never，已并进 PlaybackEvent / PlaybackAction / PlaybackState；读数各项可选，没报 = 还没接，null = 路线没有这一项。
-      T3 填了卡住那一组：每拍的进度事件 progress（读数 + ProgressFacts：在播、保持、拖动在途、元素在 seek、到头、手里有货，以及 native-sw 的批量计数、自建时钟的可换解码器）、StuckState（按拍计数与推动位置；native-sw 的毫秒计时与重载一串）、StuckAction（推一下、报失败、换解码器、重新装载、一串结束、卡顿统计进入拖动中）、按路线的 StuckWatch（periods / time，native 为 null）。「手里有货」各路线口径不同（X3），由路线算好报上；X2 写在 StuckConfig.timeshiftCountsAsSeeking。
-      T2 填了停住与恢复那一组：停住读数 StandReadings（画面停没停、有没有暂停、在不在边缘、能否往回看，以及只在停住开始时取的落后量与收到量）、刚结束的一次停住 EndedStop、与拉流内核 ReceivedMark 同形的 ReceivedReading（只引延迟律，不引管线契约），HoldState / HoldEvent（stand、moved）/ HoldAction（stop-ended）。四条路线的 config、事件、execute 都显式用这里的类型。
+      每条规则一组具名类型（状态、专属事件、动作），并进 PlaybackEvent / PlaybackAction / PlaybackState；读数各项可选，null = 路线没有这一项。
+      时间线与位置那一组：移动请求 move-requested（by host / law，带命令、是否点播与切换现状 SwitchFacts）、落点与落地、模式、列表到头读数、回直播的事实与结果，以及拉流内核报来的输入事实 InputFactEvent（打开、换时间线、清单窗口、移动、seek 开始、输入将尽、首批媒体、新时间线、暂停、保持、直播到达、等直播 / 切换 / 丢掉 / 放弃）；动作 PositionAction（move 带落点与切换计划、move-ended、keep-place / rejoin-live）与 InputAction（edge-changed、mode-changed、commit-live、stay-on-list、keep-on-list、join-cut、land-unstarted、rejoin-seek-live、rejoin-skip、rejoined、input-reconnect、input-discontinuity）。
+      门控那一组：latency-reading（LatencyReadFacts：起播、在播、移动、直播列表、在边缘、有数据、投屏）与 latency-boundary，动作 latency-read / latency-reset，结论 GateVerdict 与原因 GateWhy。
+      卡住那一组：每拍的进度事件 progress（读数 + ProgressFacts：在播、保持、拖动在途、元素在 seek、到头、手里有货，以及 native-sw 的批量计数、自建时钟的可换解码器）、StuckState（按拍计数与推动位置；native-sw 的毫秒计时与重载一串）、StuckAction（推一下、报失败、换解码器、重新装载、一串结束、卡顿统计进入拖动中）、按路线的 StuckWatch（periods / time，native 为 null）。「手里有货」各路线口径不同（X3），由路线算好报上；X2 写在 StuckConfig.timeshiftCountsAsSeeking。
+      停住与恢复那一组：停住读数 StandReadings（画面停没停、有没有暂停、在不在边缘、能否往回看，以及只在停住开始时取的落后量与收到量）、刚结束的一次停住 EndedStop、与拉流内核 ReceivedMark 同形的 ReceivedReading（只引延迟律，不引管线契约），HoldState / HoldEvent（stand、moved）/ HoldAction（stop-ended）。四条路线的 config、事件、execute 都显式用这里的类型。
     excludes:
       - 不含任何判断
       - 不认识 wasm 类型
@@ -131,7 +133,7 @@ modules:
     kind: component
     responsibility: >-
       播放决策律对外的唯一入口：持有由三份状态（时间线、停住、卡住计数）组成的会话状态，把每个事件分别交给时间线与位置、停住与恢复、卡住判定；停住结束时把恢复决定作为同一步里的后续事件交给时间线；向门控取该不该读及原因，合并动作后交给路线传进来的 execute 执行；同时录下（状态、事件、动作），供回放和影子比对。
-      判断只在纯函数 stepPlayback 里（分发 → 交接 → 门控 → 合并）；runPlayback 持状态、录像、调 execute，compare 把路线的新旧判断转给注入的影子端口；standing() 转给停住与恢复的纯查询，路线据此只在停住开始时取落后量与收到量（停住状态只由 run 持有，路线不直接读停住与恢复）；isStuckAction 让路线的 execute 从合并后的动作里分拣卡住判定交回的那几种（路线不直接依赖卡住判定）。recording.ts 是决策录像（带版本号、JSON 往返）、回放（可换一步的算法做变异用例）与两种影子（单测抛错、冒烟收集）；生产装配不注入录像与影子。
+      判断只在纯函数 stepPlayback 里（分发 → 交接 → 门控 → 合并）；runPlayback 持状态、录像、调 execute，compare 把路线的新旧判断转给注入的影子端口；standing() 转给停住与恢复的纯查询，atEdge、seekStarting、liveAwaited、rejoinWaiting、soughtBy、timelineBroke、lawMarks、rejoinWaits 转给时间线与位置的纯查询（路线只和 run、facts 打交道，d29，不直接读规则状态）；isStuckAction 让路线的 execute 从合并后的动作里分拣卡住判定交回的那几种（路线不直接依赖卡住判定）。recording.ts 是决策录像（带版本号、JSON 往返）、回放（可换一步的算法做变异用例）与两种影子（单测抛错、冒烟收集）；生产装配不注入录像与影子。
     excludes:
       - 不自己做判断，三份状态互不读写，规则之间的先后只经恢复决定这一种显式交接
       - 不直接调用延迟决策律，读与复位以动作的形式交给路线执行
@@ -140,11 +142,11 @@ modules:
   - id: pipeline.playback.gate
     parent: pipeline.playback
     name: 门控
-    summary: 由时间线与停住推出该不该读延迟律及原因（T1 为空壳）
+    summary: 由时间线与停住推出该不该读延迟律及原因
     kind: component
     responsibility: >-
       由时间线与位置、停住与恢复两份当前状态推出此刻该不该让延迟决策律读，不读时给出原因（why）。是纯推导，只查询、不存状态。
-      T1 为空壳：不给结论（null = 门控还没接管，各路线照旧自己判断），T5 填入。
+      读：路线在原门控条件的位置报本拍事实（latency-reading），按固定顺序排除——未起播、停住、元素没在播（只 native 报）、有移动在途、等回直播、不是直播列表或在回看、不在边缘、没数据、投屏——命中即停、why 唯一；都不是才交回 latency-read。复位：路线在原来清零延迟律的地方报边界（latency-boundary），交回 latency-reset，各路线时机不同照现状（X9）。只经两份状态给的纯查询读它们，不读字段。
     excludes:
       - 不做延迟判断本身（归 pipeline.latency）
       - 不持有、不修改任何状态
@@ -152,11 +154,13 @@ modules:
   - id: pipeline.playback.position
     parent: pipeline.playback
     name: 时间线与位置
-    summary: 直播或回看、谁在移动位置、落点、回直播事务（T1 为空壳）
+    summary: 定直播或回看、谁在移动位置、落点与回直播事务
     kind: component
     responsibility: >-
       拥有「播放位置在哪条时间线上、谁在移动它」这份状态，包括：当前是直播还是回看（时移）；正在进行的移动，即由谁发起、归哪一方、落点在哪；回直播事务，即已经请求回直播、正在等切换完成。负责拖动、进入回看、回到直播这些转移，也负责接收停住与恢复给出的恢复决定（回直播，或留在过去）。跳帧落点由这里决定，放在交回的动作里带给路线，由路线转交拉流内核的 input 执行。
-      T1 为空壳：状态原样返回、不出动作，T4 填入。
+      移动：业务的移动开始时告诉业务、延迟律的不告诉；新时间线时定归属（替换还没落地的移动时，没人发起的沿用被替换的那次，X6）；落点在 move 命令里交给路线，落地时宣告过的才告诉业务。
+      直播 / 回看与边缘：拉流内核的三条路线由这里按输入事实决定（先边缘后模式），交回 edge-changed、mode-changed；native 自己报 mode。有时移列表时由 switchPlan 定切换计划（等直播 IDR 再切 / 立即回直播 / 在列表上移动），列表到头提交回直播，等直播放弃时留在列表。
+      恢复决定：keep → 留在原处（按输入类别分支，截断后恢复播放即续接）、live → 回直播（按输入类别分支并等积压）、as-is 不动。X1：回看中倍速追到列表末尾、想播、没被保持、没有在途移动时，以业务身份回直播。
     excludes:
       - 不存「是否在直播边缘」、落后多少，这些是读数，由事实传入
       - 不跟踪停住（归 pipeline.playback.hold）
@@ -171,7 +175,7 @@ modules:
     kind: component
     responsibility: >-
       拥有自己的进度计数，根据进度读数判断播放是否卡住，以及卡住后该做什么。接管原来管线契约里的 progressWatch（连续无进展的统计周期计数，至多 NO_PROGRESS_PERIODS 个周期），以及 mse、自建时钟会话、native-sw 三条路线各自写的 NO_PROGRESS 判断。卡住状态只有这一处：路线只上报进度读数、执行交回的动作，不再自己计数。
-      T3 照血缘 l7 搬入：管线契约的 progressWatch 与 5 拍上限 NO_PROGRESS_PERIODS（由这里持有并导出，路线配置不写上限）、mse 的推一下（第 2 拍起每拍从停住处推 0 / 100 / 200 ms，推后 50 ms 内仍算站着，第 5 拍报可重试失败）、自建时钟的第 5 拍换 WebCodecs 解码器或报失败、native-sw 的按毫秒计时（帧数 2 s 不变，批量计数再加 2.1 s 即重新装载；30 s 内连着发生算一串，第一次 warn、其余 debug，一串结束交回次数与时长）。「该不该前进」由路线报的事实合成（在播、没保持、没有拖动在途、元素没在 seek 或正是推一下自己的 seek、没到头、手里有货）。X2：在 set-timeshift 命令上按配置交回「卡顿统计进入拖动中」（mse、自建时钟会，native-sw 不会）。路线差异按 d1 照现状写成 StuckWatch 配置，不统一。
+      照血缘 l7 搬入：管线契约的 progressWatch 与 5 拍上限 NO_PROGRESS_PERIODS（由这里持有并导出，路线配置不写上限）、mse 的推一下（第 2 拍起每拍从停住处推 0 / 100 / 200 ms，推后 50 ms 内仍算站着，第 5 拍报可重试失败）、自建时钟的第 5 拍换 WebCodecs 解码器或报失败、native-sw 的按毫秒计时（帧数 2 s 不变，批量计数再加 2.1 s 即重新装载；30 s 内连着发生算一串，第一次 warn、其余 debug，一串结束交回次数与时长）。「该不该前进」由路线报的事实合成（在播、没保持、没有拖动在途、元素没在 seek 或正是推一下自己的 seek、没到头、手里有货）。X2：在 set-timeshift 命令上按配置交回「卡顿统计进入拖动中」（mse、自建时钟会，native-sw 不会）。路线差异按 d1 照现状写成 StuckWatch 配置，不统一。
     excludes:
       - 不读其他模块的状态，需要的上下文作为事实传入
       - 不采集进度读数，也不执行卡住后的动作（归各路线）
@@ -180,12 +184,12 @@ modules:
   - id: pipeline.playback.hold
     parent: pipeline.playback
     name: 停住与恢复
-    summary: 停住的过程与结束时的恢复决定（T2 接管原延迟律的停后恢复）
+    summary: 跟踪停住的过程，结束时给出恢复决定
     kind: component
     responsibility: >-
       拥有「画面停住了」这份状态：停住（用户暂停或看不见时保持）从开始到结束的过程，开始时是否在直播边缘、落后多少、期间有没有暂停、有没有被移动。停住结束时按延迟律上限给出恢复决定：回直播、留在过去，或照常播放（即原延迟律里的停后恢复）。
-      T2 照原代码搬入原延迟律旁的停后恢复规则（停住跟随器与恢复判断，血缘 l6）：状态 stop = 原跟随器的内部状态（开始时刻、是否从边缘停下、有没有暂停、开始时的落后量与收到量），纯数据；事件 stand（停住跟随一次）与 moved（宿主或系统控件移动了位置，进行中的停住不再算从边缘停下）；resumeDecision 即原恢复判断，结束时给 live / keep / as-is。
-      停住结束交出动作 stop-ended（这次停住与决定），并把决定交给 run，由 run 在同一步作为 resume-decided 转给时间线并录像。过渡（T4 收口）：时间线还没接手，回直播与留在原处仍由各路线照 stop-ended 执行。holdStanding 是给 run.standing() 的纯查询。
+      照原代码搬入原延迟律旁的停后恢复规则（停住跟随器与恢复判断，血缘 l6）：状态 stop = 原跟随器的内部状态（开始时刻、是否从边缘停下、有没有暂停、开始时的落后量与收到量），纯数据；事件 stand（停住跟随一次）与 moved（宿主或系统控件移动了位置，进行中的停住不再算从边缘停下）；resumeDecision 即原恢复判断，结束时给 live / keep / as-is。
+      停住结束交出动作 stop-ended（这次停住与决定，进录像），并把决定交给 run，由 run 在同一步作为 resume-decided 转给时间线与位置，回直播与留在原处由它交回 keep-place / rejoin-live 给路线执行。holdStanding 是给 run.standing() 与门控的纯查询。
     excludes:
       - 不修改时间线，恢复决定作为结果交出去，由时间线与位置执行转移
       - 不判断页面看不见与否（看不见这件事由路线作为事实上报）
@@ -294,7 +298,7 @@ modules:
     codeRefs: [media-web/packages/media-playback-pipeline/src/mp4/**]
 
 relations:
-  # 播放决策律内部（#103 T1；门控到时间线、停住的查询等 T5 接上再画）
+  # 播放决策律内部（运行与录像分发，门控只查询时间线与停住）
   - id: rel.run-facts
     from: pipeline.playback.run
     to: pipeline.playback.facts
@@ -312,25 +316,37 @@ relations:
     to: pipeline.playback.gate
     type: queries
     purpose: 只读取该不该读及原因，不下命令
-    description: 每一步在交接之后向门控（decideGate）取读不读与原因。
+    description: "只读取该不该读及原因，不下命令。每一步在分发与交接之后调 decideGate，取 verdict 与 latency-read / latency-reset 动作"
   - id: rel.run-position
     from: pipeline.playback.run
     to: pipeline.playback.position
     type: commands
     purpose: 送事件；停住结束时送恢复决定
-    description: 每一步把事件交给时间线与位置（stepPosition）；停住给出恢复决定时，同一步里再送一个 resume-decided 事件。
+    description: "送事件；停住结束时送恢复决定。每一步把事件交给 stepPosition；停住给出恢复决定时同一步里再送 resume-decided；atEdge、seekStarting、liveAwaited、rejoinWaiting、soughtBy 等纯查询也转给它"
   - id: rel.run-hold
     from: pipeline.playback.run
     to: pipeline.playback.hold
     type: commands
     purpose: 送事件，取回恢复决定
-    description: 每一步把事件交给停住与恢复（stepHold），收回新状态、动作与恢复决定。
+    description: "送事件，取回恢复决定。每一步把事件交给 stepHold，收回新状态、stop-ended 与恢复决定；standing() 转给 holdStanding"
+  - id: rel.gate-position
+    from: pipeline.playback.gate
+    to: pipeline.playback.position
+    type: queries
+    purpose: 按时间线推出读不读
+    description: 从当前模式推出该不该读与原因。经时间线与位置的纯查询 moveInFlight、rejoinPending、offLiveTimeline 得出 moving、rejoining、not-live，不直接读状态字段。
+  - id: rel.gate-hold
+    from: pipeline.playback.gate
+    to: pipeline.playback.hold
+    type: queries
+    purpose: 停住中不读延迟律
+    description: 停住中不读。经停住与恢复的纯查询 holdStanding 得出 stood。
   - id: rel.facts-latency
     from: pipeline.playback.facts
     to: pipeline.latency
     type: queries
     purpose: 只引用延迟律的配置与读数类型（上限 limitMs、落后量 behindMs），单向，不调用延迟律
-    description: PlaybackConfig 的 limitMs 取延迟律配置的类型。
+    description: "只引用延迟律的配置与读数类型（上限 limitMs、落后量 behindMs），单向，不调用延迟律。PlaybackConfig.limitMs 与停住读数的落后量取延迟律的类型"
   - id: rel.gate-facts
     from: pipeline.playback.gate
     to: pipeline.playback.facts
@@ -354,35 +370,35 @@ relations:
     to: pipeline.playback.facts
     type: queries
     purpose: 读停住开始时的边缘、落后量与延迟律上限
-    description: 停住与恢复按事实与动作里的类型读事件、交动作与恢复决定。
+    description: "读停住开始时的边缘、落后量与延迟律上限。停住与恢复按事实与动作里的类型读事件（stand、moved），交出 stop-ended 与恢复决定"
   - id: rel.run-mse
     from: pipeline.playback.run
     to: providers.element.mse
     type: commands
     via: channel:callback@pipeline.playback.run
     purpose: 让本路线执行决策律交回的动作
-    description: 运行与录像把合并后的动作交给 mse 会话传进来的 execute：停住与恢复的 stop-ended，卡住判定的推一下、报失败、卡顿统计进入拖动中。
+    description: "把动作交给路线传入的 execute 执行：读或复位延迟律、变速、跳、暂停、保持，并把输入侧动作转交给拉流内核。动作全集：latency-read / latency-reset，move / move-ended，edge-changed / mode-changed，keep-place / rejoin-live、rejoin-skip / rejoined，commit-live / stay-on-list / keep-on-list / join-cut / land-unstarted / rejoin-seek-live，input-reconnect / input-discontinuity，stuck-nudge / stuck-fail / freeze-seeking"
   - id: rel.run-native
     from: pipeline.playback.run
     to: providers.element.native
     type: commands
     via: channel:callback@pipeline.playback.run
     purpose: 让本路线执行决策律交回的动作
-    description: 运行与录像把合并后的动作交给 native 会话传进来的 execute：停住与恢复的 stop-ended（native 不判卡住）。
+    description: "把动作交给路线传入的 execute 执行：读或复位延迟律、跳到可 seek 末尾、暂停、保持。native 只收门控与停住恢复那几种：latency-read / latency-reset、keep-place / rejoin-live"
   - id: rel.run-native-sw
     from: pipeline.playback.run
     to: providers.element.native-sw
     type: commands
     via: channel:callback@pipeline.playback.run
     purpose: 让本路线执行决策律交回的动作
-    description: 运行与录像把合并后的动作交给 native-sw 会话传进来的 execute：停住与恢复的 stop-ended，卡住判定的重新装载与一串结束。
+    description: "把动作交给路线传入的 execute 执行：读或复位延迟律、换 sid 重载、暂停、保持，并把输入侧动作转交给拉流内核。动作同 mse，卡住那几种换成 stuck-reload（换 sid 重载）与 stuck-run-over"
   - id: rel.run-session
     from: pipeline.playback.run
     to: providers.self-clocked.session
     type: commands
     via: channel:callback@pipeline.playback.run
     purpose: 让本路线执行决策律交回的动作
-    description: 运行与录像把合并后的动作交给自建时钟会话传进来的 execute（主线程与 Worker 共用这份会话）：停住与恢复的 stop-ended，卡住判定的换解码器、报失败、卡顿统计进入拖动中。
+    description: "把动作交给会话传入的 execute 执行：读或复位延迟律、变速、跳 IDR、暂停、保持，输入侧的动作由会话转交给拉流内核。动作同 mse，卡住那几种换成 stuck-replace-decoder 与 stuck-fail；主线程与 Worker 共用这份会话"
   # 决策律
   - id: rel.pipeline.run-law
     from: pipeline.latency.run
@@ -414,11 +430,11 @@ relations:
     description: 运行骨架把律选出的动作交给 native 会话给它的执行器；该路线读数排除了变速与丢帧，执行器只把元素拉到可 seek 的末尾（跳）。
   - id: rel.pipeline.run-execute-native-sw
     from: pipeline.latency.run
-    to: providers.element
+    to: providers.element.native-sw
     type: commands
     via: channel:callback@pipeline.latency.run
     purpose: 让本路线执行律选出的跳
-    description: （对端待元素族区域建出 native-sw 会话模块后改到它上。）运行骨架把律选出的动作交给 native-sw 会话给它的执行器；只有跳：拉到元素可 seek 的末尾，暂停后落在直播之后时改为重载元素。
+    description: 运行骨架把律选出的动作交给 native-sw 会话给它的执行器；只有跳：拉到元素可 seek 的末尾，暂停后落在直播之后时改为重载元素。
   - id: rel.pipeline.run-sink
     from: pipeline.latency.run
     to: kit.kernel.envelope

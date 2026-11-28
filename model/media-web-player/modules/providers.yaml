@@ -2,9 +2,8 @@
 # 第二级模块（providers.wasm-module / stream-input / self-clocked / element / native-module）由骨架定义，此处只往下挂子模块。
 # 自建时钟族与元素族的子树在 providers-self-clocked.yaml、providers-element.yaml。
 # 2026-10-27 按 plans/arch-desk-media-player/10-module-review.md §5 把原 providers.wasm-core 一分为二：ABI 变与输入协议变是两个变更原因。
-# 2026-11-26 按源码 94db1ac7 重写：stream-input.ts（2513 行）里除输入流本职外还有跨路线的会话策略与直播 / 时移切换，
-# 按同文件的概念子模块（04 §3.7）如实拆开：input（输入流本职）、policy（会话策略）、live-switch（直播与时移切换）；
-# 新文件 pending-live.ts 单列为 pending-live。stream-input.ts 由骨架里的 providers.stream-input 直接拥有（概念子模块的宿主）。
+# 2026-11-28 跟上 media-platform#103 收尾（4dbc6d21，设计 mp103-session）：会话策略交给 pipeline.playback，policy 删除；
+# 直播与时移切换成为自己的文件 stream-input-live-switch.ts（吞掉回直播暂存 pending-live.ts），input 拥有 stream-input.ts。
 
 modules:
   - id: providers
@@ -23,15 +22,15 @@ modules:
   - id: providers.stream-input
     name: 拉流内核
     abstraction: >-
-      以输入协议为变更原因独立于 ABI 一侧，但 StreamInput 一个类里同时装着输入流本职、跨路线的会话策略与直播 / 时移切换三块（同文件概念拆分）；
-      时移切换里的纯计算与回直播暂存各自成文件。只经族给的钩子回调会话。
-      直播到达记录给时移接点用的墙钟走钩子 wallNow（#103 T1，缺省 Date.now），测试可注入。
-    summary: 把各协议的流喂给模块会话，并替各路线定播放位置与模式
+      以输入协议为唯一变更原因，独立于 ABI 一侧：不持有会话状态，只做输入与切换的执行。 输入流本职、直播与时移切换的执行、时移读数计算各自成块；判断归播放决策律，经族给的钩子只把事实交还路线。
+      三块各一个文件：输入流本职 stream-input.ts、直播与时移切换 stream-input-live-switch.ts、时移计算 stream-input-timeshift.ts；依赖只有切换 → 输入，输入不引用切换，由路线经钩子 liveSwitch(input) 装上。
+      直播到达记录给时移接点用的墙钟走钩子 wallNow（缺省 Date.now），测试可注入。
+    summary: 把各协议的流喂给模块会话，并执行直播与时移的切换
     invariants:
       - 只依赖管线契约与模块会话，不导入任何族，经族给的钩子回调会话
-      - 一个会话一个 StreamInput：模式、边缘、seek 归属、回直播事务等会话策略状态只在这一个实例里，三条路线共用
+      - 不持有会话状态，只做输入与切换的执行
       - 时移切换的计算抽成无状态的纯函数，拉流与模块不进计算
-    excludes: [决定追不追、追多快 → pipeline.latency, 落点呈现与卡住判定 → providers.element, 解封装与解码 → providers.native-module]
+    excludes: [会话判断（模式、边缘、移动归属、回直播事务、门控）→ pipeline.playback, 决定追不追、追多快 → pipeline.latency, 解封装与解码 → providers.native-module]
   - id: providers.native-module
     name: wasm 原生模块（C）
     abstraction: 按处理阶段切分：解封装、解密、解码各自只管一步，模块会话是 ABI 背后唯一的调度者，JS 只经 ABI 头进出。
@@ -50,7 +49,7 @@ modules:
       MediaPlayerSession 按 ABI 推字节、定位、设密钥（宿主的 32 字节或模块内置的 xor-v2 钥匙）与 AES、跳 IDR（无视频时保留 keepAudioMs 的音频）/ 截断 / 续接 / 结束续接、
       按轨解码与排空、取视频帧 / 归一化样本 / 音频块、重放与改由模块解视频、MP4 按需取字节范围与定位、读流信息 / 缓冲水位 / 计数 / 失败细节；
       样本离开压缩缓冲后在本任务末通知等空间的一方（onTaken）。另含流信息事件的去重（StreamInfoChanges）、跳 IDR 落点深度（skipDepthMs）、
-      模块错误码到 MediaFault / 会话失败原因的映射、流地址检查、ABI 结构布局与 int64 读写、包入口（含旧的 Emscripten H.264 解码器描述）。
+      模块错误码到 MediaFault / 会话失败原因的映射、流地址检查、ABI 结构布局与 int64 读写。
     principle: |
       - ABI 版本不符即 version-mismatch；scratch 区一次分配，结构按 MEDIA_PLAYER_LAYOUTS 读写。
       - 推送返回 consumed / capacity：压缩缓冲满由调用方决定跳 IDR 再推。
@@ -58,11 +57,20 @@ modules:
     provides: [if.providers.wasm-module.loadMediaPlayer, if.providers.wasm-module.MediaPlayerSession, if.providers.wasm-module.MediaPlayerFault, if.providers.wasm-module.mediaErrorOf, if.providers.wasm-module.StreamInfoChanges, if.providers.wasm-module.skipDepthMs, if.providers.wasm-module.checkStreamUrl]
     dataStructures: [ds.MediaPlayerProgram, ds.MediaPlayerStruct]
     codeRefs:
-      - media-wasm/packages/media-wasm-core/src/index.ts
       - media-wasm/packages/media-wasm-core/src/module.ts
       - media-wasm/packages/media-wasm-core/src/player-abi.ts
       - media-wasm/packages/media-wasm-core/src/wasm-memory.ts
     docRefs: [docs/design/02-web-live-player.md]
+  - id: providers.wasm-module.entry
+    parent: providers.wasm-module
+    name: 包入口
+    summary: 把 media-wasm-core 的各块经一个入口导出给各路线
+    kind: component
+    responsibility: >-
+      @lsst/media-wasm-core 的包入口 index.ts：再导出样本、ABI、H.264、模块装载、拉流内核（输入流本职与直播时移切换）与会话生命周期，各路线都经它引用；
+      另含旧的 Emscripten H.264 解码器描述（WasmVideoDecoder 等类型与 EmscriptenH264VideoDecoder），样本读取借它的编解码名类型。
+      单列一个模块是因为它只是入口：把它算进模块装载会让「装载 → 拉流内核 → 装载」看起来成环，其实拉流内核只依赖 module.ts。
+    codeRefs: [media-wasm/packages/media-wasm-core/src/index.ts]
   - id: providers.wasm-module.sample
     parent: providers.wasm-module
     name: 归一化样本与 H.264
@@ -82,64 +90,59 @@ modules:
     codeRefs: [media-wasm/packages/media-wasm-core/src/session-lifecycle.ts]
 
   # ───────────────────────── providers.stream-input（同一包 media-wasm-core 的输入协议一侧） ─────────────────────────
-  # stream-input.ts 归骨架里的 providers.stream-input；下面三个是同文件的概念子模块（不写 codeRefs，04 §3.7），
-  # 另两个各有自己的文件。概念子模块本身就是「该拆文件」的信号（K21）。
   - id: providers.stream-input.input
     parent: providers.stream-input
     name: 输入流本职
     summary: 按协议拉流，把字节按模块肯收的节奏推入并计量到达
     kind: component
     responsibility: >-
-      StreamInput 里输入流本身的那部分，三条路线相同：FLV 一路直播响应、HLS 一张清单（片推动模块的时间轴、EXT-X-GAP、AES-128 与 xor-v2 解密的键切换）、
-      MP4 按模块要的字节范围（含背压与等空间）；字节按模块肯收的块推入，压缩缓冲满时回调族跳到最新 IDR（文件则等空间不丢）；
-      计量到达给延迟律（抖动、积压、连接、不连续、到达步长），记录进展（新样本才算，决策 22）与连接上的最新 IDR；
-      断线的有界重试、宿主 beforeReconnect 的问询、断线期的日志（OutageLog）；清单窗口与时间轴上报、输入的结束三态 open / input-ended / ended。
+      StreamInput 里输入流本身的那部分，三条路线相同：FLV 一路直播响应；HLS 一张清单（片推动模块的时间轴、EXT-X-GAP、AES-128 与 xor-v2 解密的键切换）；MP4 按模块要的字节范围取（含背压与等空间）。字节按模块肯收的块推入，压缩缓冲满时回调族跳到最新 IDR（文件则等空间、不丢）。给延迟律计量到达（抖动、积压、连接、不连续、到达步长），记录进展（只有新样本才算，决策 22）与本次连接上的最新 IDR。负责断线的有界重试、向宿主 beforeReconnect 问询、断线期日志（OutageLog），上报清单窗口与时间轴，以及输入结束的三态 open / input-ended / ended。另外提供输入侧的动作，由所在路线执行播放决策律交回的动作时调用：暂停、看不见即保持、按动作里带来的跳帧落点（由 pipeline.playback.position 决定）让清单或文件从该位置开始拉、等不到积压时让直播重连一次；用自己的类型提供输入事实（到达信号、最新 IDR、接点、清单窗口）。
+      代码里：在原来自己做会话判断的位置经钩子 fact 报 InputFact（打开、换时间线、清单窗口、移动、seek 开始、输入将尽、首批媒体、新时间线、暂停、保持、直播到达），按路线转交的动作执行 reposition（带 RepositionPlan）、rejoinSeekLive、landUnstarted、pause、holdUnseen；
+      暂停与保持只记成「命令的执行态」（_holds），不是会话状态；宿主的位置命令开始时仍由这里经 sink 发 seek 事件。给直播与时移切换开一组执行口（SwitchPort / ShiftView / PendingView：推块、模块定位、新时间线、开停直播输入），切换的实例由路线经钩子 liveSwitch(input) 装上。
+    excludes:
+      - 不持有会话状态（模式、边缘、暂停、回直播事务、拖动归属、回看），这些归 pipeline.playback
+      - 不调用播放决策律，也不自己判断这时候该做什么：由所在路线调用决策律、转交动作，这里只上报事实、执行路线下达的命令
+      - 不决定跳帧落点（归 pipeline.playback.position），只按动作里带来的落点执行
+      - 不做直播与时移的切换本身（归 live-switch），也不算时移读数（归 timeshift）
+      - 不认识播放决策律的 InputReadings，读数由路线拼装
     principle: |
       - 一个会话一个 StreamInput，`start(source, resumeByWallClock)` 按容器开对应的输入（Feed：FlvFeed / HlsFeed / Mp4Feed）。
       - 只有样本比上次看到的更新才算进展：重连 GOP 缓存重发的、头与配置都不算（决策 22）。
-      - 直播结束：干净结束且重连也干净结束、或 'again' 起拉时 404（决策 29 (a)）；有时移列表时接着播。
-  - id: providers.stream-input.policy
-    parent: providers.stream-input
-    name: 会话策略（跨路线）
-    summary: 替三条路线定模式、边缘、seek 归属与回直播的时机
-    kind: component
-    responsibility: >-
-      StreamInput 里不属于输入流、却由它替三条路线（自建时钟 / mse / native-sw）统一做的会话判断：播放模式与是否在直播边缘（follow 读位置时切换，
-      离开边缘让族撤销律的动作、回到边缘让律重来）；用户暂停、看不见即保持；位置命令（reposition：seek / seek-live / seek-wall-clock）的宣告与归属
-      ——host 发 seek 事件、law 不告诉宿主（lawSeek、seekStart、soughtBy 传给族的 sought）；律跳转的落点（skipLanding：跳到收到的 IDR 还是像 seekToLive 那样回直播）；
-      停过超过延迟上限后的恢复：回直播进度（rejoinLive，等积压到齐或新连接的首个 IDR，issue #83）或保持原位（keepPlace，决策 34）；
-      按墙钟回去时先压住直播输入（liveHeld）。
-      注意：docs/architecture/06-unified-web-media-architecture.md §3 写 media-wasm「不拥有跨路线播放策略」，代码事实相反——这部分策略就在 media-wasm-core 的 StreamInput 里（media-platform#103 拟把它收口到规则中心）。
-    principle: |
-      - 状态都是 StreamInput 的私有字段（_mode、_edge、_userPaused、_heldUnseen、_rejoinWaiting、_lawSeek、_seekStart、_soughtBy、_liveHeld），没有独立的类。
-      - 律的跳转（byLaw）与族自己挪位置一样：不发 seek 事件，新时间轴对律也不算不连续。
+      - 事实与决策律的事件同形但另定类型（InputFact、InputSwitchFacts、InputArrivalFacts）：拉流内核不引用决策律（d16、d18）。
+    provides: [if.providers.stream-input.StreamInput, if.providers.stream-input.StreamInputHooks]
+    codeRefs: [media-wasm/packages/media-wasm-core/src/stream-input.ts]
+    docRefs: [docs/development/09-web-player-p4-hls-ts-input.md, docs/development/16-web-player-mp4-and-encrypted-inputs.md]
   - id: providers.stream-input.live-switch
     parent: providers.stream-input
     name: 直播与时移切换
-    summary: 在 FLV 直播与时移列表两路输入之间切换并衔接
+    summary: 执行进入回看与回直播，在 FLV 直播与时移列表间切换衔接
     kind: component
     responsibility: >-
-      带时移列表的 FLV 直播（Shift）：在直播输入旁盯着时移列表的窗口；暂停时缓冲满或保持原位时在最后一个 IDR 截断（截断 → 接入中 → 时移，按接点续接并结束续接），
-      没有 IDR 可截时按墙钟把时移列表 seek 到暂停处；在时移里 seek 走列表时间；回直播（goLive，新时间轴、不往回退）；从时移列表回直播时直播输入先连上、
-      收到的字节暂存到带视频 IDR 再切（awaitLive / commitLive，MP#152），连不上就留在时移列表并报 live-unreachable；时移列表失败退回直播（fallBack，报 timeshift-failed）；
-      时移列表读到 ENDLIST 而直播不在拉时判直播已结束、此后只有点播；按锚点给出墙钟。
+      执行路线转交来的进入回看、回直播动作，在 FLV 直播与时移列表两路输入之间切换并衔接。进入回看时：截断直播 → 接入中 → 播时移列表，接点、偏移与时间轴向直播切时移计算取。回直播时：时移列表照常播放，同时开一条回直播的 FLV 连接，把新连上的字节先攒在一边（即原来的回直播暂存），直到收到视频 IDR，或等待超过上限，再交给模块完成切换。切换完成、超时等结果作为事实，经族给的钩子交还路线。
+      代码里是三个类：Shift（时移状态：live → cut → joining → list，任何一处回 live）、PendingLive（原 pending-live.ts：只读 FLV tag 头判断有没有视频 IDR，等待有上限、跨重连累计，到上限即切）、LiveSwitch（实现输入给的 SwitchPort，执行 commitLive / stayOnList / keepOnList / joinCut 等动作，报 SwitchFacts）。
+      结果经 SwitchNotifies.switched 报 SwitchFact（上直播输入、喂时移列表、截断、接入、列表到头、等直播 / 切换 / 丢掉 / 放弃、直播放弃）；时移列表失败退回直播并经 sink 报 timeshift-failed；看不见即保持时让自己那几路拉流（等着的直播连接、时移列表）跟着保持。
+    excludes:
+      - 不持有回直播事务状态（是否已请求回直播、是否在等切换完成、由谁发起），这些归 pipeline.playback.position
+      - 不调用播放决策律，也不判断何时进入回看、何时回直播：只执行所在路线转交的动作
+      - 不做输入流本职的拉流、推块与计量（归 input），也不算接点与时间轴（归 timeshift）
     principle: |
-      - 状态机：live → cut → joining → list，任何一处回 live；进出 list 计一次输入切换。
       - 时移列表喂过媒体后断线不退回直播，按它自己的预算失败（决策 22）；拒绝仍退回。
-  - id: providers.stream-input.pending-live
-    parent: providers.stream-input
-    name: 回直播暂存
-    summary: 暂存回直播时新连上的 FLV，直到有视频 IDR 可切
-    kind: component
-    responsibility: 从时移列表 seekToLive 时，新连的直播 FLV 带来的字节先存在这里不给模块：只读 FLV tag 头与视频 tag 首字节（加密也是明文）判断是否已有视频 IDR；等待有上限（非 FLV、字节太多、媒体太长仍无 IDR，跨重连累计），到上限即立刻切；切时按到达顺序整段交出。
-    codeRefs: [media-wasm/packages/media-wasm-core/src/pending-live.ts]
+      - 代码自 stream-input.ts 原样搬来（#103 T6b），行为不变。
+    provides: [if.providers.stream-input.SwitchNotifies]
+    codeRefs: [media-wasm/packages/media-wasm-core/src/stream-input-live-switch.ts]
     docRefs: [docs/development/11-web-player-live-timeshift.md]
   - id: providers.stream-input.timeshift
     parent: providers.stream-input
     name: 直播切时移计算
     summary: 算出直播切时移时的接点、偏移与时间轴
     kind: component
-    responsibility: 带时移列表的 FLV 直播里纯计算的那部分：截断处的接点与锚点、时移列表时间落在会话时间轴的哪里（偏移、平移后的时间轴）、直播 / 时移 / 按墙钟压住时的时间轴、接入是否结束、时移统计。只计算，拉流与模块归 StreamInput。
+    responsibility: >-
+      直播切时移所需的纯计算：由清单窗口与墙钟锚点算出接点、偏移与时间轴，供直播与时移切换取用。无状态，同样的输入总得同样的结果。
+      具体是：截断处的接点与锚点、时移列表时间落在会话时间轴的哪里（偏移、平移后的时间轴）、直播 / 时移 / 按墙钟压住时的时间轴、接入是否结束、时移统计（输入流本职取统计与接入计数）。
+    excludes:
+      - 不持有任何状态
+      - 不执行切换、不拉流（归 live-switch 与 input）
+      - 不判断何时进入回看或回直播（归 pipeline.playback.position）
     codeRefs: [media-wasm/packages/media-wasm-core/src/stream-input-timeshift.ts]
     docRefs: [docs/development/11-web-player-live-timeshift.md]
 
@@ -206,50 +209,14 @@ relations:
     interface: if.providers.wasm-module.MediaPlayerSession
     purpose: 在接点截断并续上时移列表
     description: 直播与时移切换让模块在最新 IDR 处截断（truncateToRandomAccess）、按接点续接时移列表（continue）、无后续片时结束续接（endJoin），回直播时换到新时间轴并换钥匙，并读续接落到的 IDR（joinedIdrFromFirst90k）。
-  - id: rel.providers.policy-module
-    from: providers.stream-input.policy
-    to: providers.wasm-module.module
-    type: queries
-    interface: if.providers.wasm-module.MediaPlayerSession
-    purpose: 判断回直播的积压是否到齐
-    description: 会话策略读缓冲水位与流信息：恢复时记下收到的最新媒体（received）、等回直播时看积压或新连接的首个 IDR 是否已到、是否见过视频。
-  # ── wasm-core 内部：概念子模块之间（同一文件 stream-input.ts，不判定） ──
-  - id: rel.providers.policy-input
-    from: providers.stream-input.policy
-    to: providers.stream-input.input
-    type: commands
-    purpose: 让输入随暂停、保持与定位停走
-    description: 会话策略把暂停、看不见即保持交给当前的输入（Feed.pause、pull.holdUnseen），按位置命令让清单或文件从新位置拉（HlsFeed._reposition、seek / goLive / seekWallClock），等不到积压时让直播输入重连一次。
-  - id: rel.providers.policy-hold
-    from: providers.stream-input.policy
-    to: pipeline.fetch
-    type: commands
-    purpose: 看不见即保持时让各路拉流的重试停走
-    description: 策略的 holdUnseen(held) 记下保持状态（保持时撤销等回直播），并把它转给当前所有在拉的输入——直播 FLV、回直播暂存、HLS、MP4 文件、时移列表——的 pull.holdUnseen(held)；松开时记一次不连续。
-  - id: rel.providers.policy-switch
-    from: providers.stream-input.policy
-    to: providers.stream-input.live-switch
-    type: commands
-    purpose: 有时移列表时由切换执行定位
-    description: 有时移列表的 FLV 会话里，位置命令交给切换（_repositionShift）；保持原位时截断或按墙钟 seek 时移列表；播放时从截断处接入时移列表（_resumeFromCut）。
-  - id: rel.providers.switch-policy
-    from: providers.stream-input.live-switch
-    to: providers.stream-input.policy
-    type: commands
-    purpose: 切换后定下模式、边缘与 seek 归属
-    description: 切换后经策略宣告 seek 并定下落点归属（_announce、_sought）、播放模式与边缘（_setMode、_setEdge：截断后仍是直播但离开边缘）。
+  # ── wasm-core 内部：直播与时移切换 → 输入流本职（切换只经输入开的执行口干活） ──
   - id: rel.providers.switch-input
     from: providers.stream-input.live-switch
     to: providers.stream-input.input
     type: commands
-    purpose: 停开直播输入，让时移列表从接点拉
-    description: 切换停掉或重开直播 FLV 输入（_stopLive、_startLive），让时移列表从只看窗口转为喂模块（watch → join / seek / goLive），并上报切换后的时间轴（_publish）。
-  - id: rel.providers.switch-pending
-    from: providers.stream-input.live-switch
-    to: providers.stream-input.pending-live
-    type: commands
-    purpose: 暂存新连直播字节直到可切
-    description: 从时移列表回直播时，新连直播输入的字节交给 PendingLive 暂存（add），按 ready / waitedOut 判断能否切，切时一次取出（take）推给模块；重连时 restart。
+    interface: if.providers.stream-input.StreamInput
+    purpose: 用输入开的执行口完成切换
+    description: 切换经输入给的执行口干活：停掉或重开直播 FLV 输入、推块、模块定位与新时间线、让时移列表从只看窗口转为喂模块（watch → join / seek / goLive）、上报切换后的时间轴（_publish），并读输入的位置、执行态与到达。
   - id: rel.providers.input-timeshift
     from: providers.stream-input.live-switch
     to: providers.stream-input.timeshift
@@ -305,7 +272,7 @@ relations:
     type: commands
     interface: if.pipeline.fetch.startPull
     purpose: 拉 FLV 直播并执行重连
-    description: FLV 输入开 HTTP-FLV 拉流（startPull，带重试选项、beforeRetry 与 askTimers），延迟律的重连动作、看不见即保持与进展（progressed）交给它；丢失的错误码与说明也取自这里。回直播暂存的那一路也经它连。
+    description: FLV 输入开 HTTP-FLV 拉流（startPull，带重试选项、beforeRetry 与 askTimers），延迟律的重连动作、看不见即保持与进展（progressed）交给它；丢失的错误码与说明也取自这里。回直播暂存的那一路由直播与时移切换自己连（rel.live-switch-fetch）。
   - id: rel.providers.flv-bytes
     from: pipeline.fetch.flv-pull
     to: providers.stream-input.input
@@ -381,6 +348,12 @@ relations:
     type: queries
     purpose: 时移列表收尾时改成点播时间轴
     description: 时移计算在列表带 ENDLIST 时用 endedTimeline 得出点播时间轴。
+  - id: rel.providers.input-timeshift-stats
+    from: providers.stream-input.input
+    to: providers.stream-input.timeshift
+    type: queries
+    purpose: 取时移统计与接入计数
+    description: 输入流本职出统计时向时移计算取时移统计（timeshiftStats），时移列表续接时取接点的续接参数与接入计数（joinOf、joinCounts）。
   - id: rel.providers.input-anchors
     from: providers.stream-input.live-switch
     to: pipeline.metering.anchors
@@ -388,6 +361,13 @@ relations:
     interface: if.pipeline.metering.anchors
     purpose: 在墙钟与位置间换算
     description: 切换按时间轴记录直播输入的到达（ArrivalLog.record），按可信锚点换算墙钟与位置（trustedAnchor、epochAt、positionAt），截断时给接点定墙钟。
+  - id: rel.providers.input-anchors-dated
+    from: providers.stream-input.input
+    to: pipeline.metering.anchors
+    type: queries
+    interface: if.pipeline.metering.anchors
+    purpose: 给位置标墙钟、按墙钟定位
+    description: 输入流本职给 seek 落点与统计标墙钟日期（dated：epochAt），按墙钟定位时把墙钟换回位置（positionAt）。
   - id: rel.providers.timeshift-anchors
     from: providers.stream-input.timeshift
     to: pipeline.metering.anchors
@@ -402,49 +382,65 @@ relations:
     interface: if.share.core.MediaFault
     purpose: 以统一错误报 ABI 与资源问题
     description: 模块与样本读取构造 MediaFault（ABI 不符、越界、资源耗尽），把异常转成说明。
-  # ── StreamInput → 族（经钩子回调：族在 new StreamInput 时以对象字面量给出 StreamInputHooks，代码不引用接口名，故写 channel:callback、interface 留空） ──
+  # ── 拉流内核 → 族：输入流本职经钩子（对象字面量，代码不引用接口名）上报事实，写 channel:callback；切换经 SwitchNotifies 端口交还结果 ──
   - id: rel.providers.input-self-clocked
     from: providers.stream-input.input
     to: providers.self-clocked.session
-    type: commands
-    via: channel:callback@providers.stream-input
-    purpose: 让会话解码、跳 IDR 并收尾
-    description: 输入经钩子回调自建时钟会话：推送 / 接收后解码与呈现、缓冲满时跳 IDR、无视频时丢了音频、换钥匙（keyApplied）、输入结束；并查会话的毫秒钟与当前位置。
+    type: notifies
+    via: channel:callback@providers.stream-input.input
+    purpose: 上报输入事实，由会话转交决策律
+    description: 经族给的钩子上报输入事实（到达、推入、最新 IDR、拖动落点、输入结束），由路线转交播放决策律。具体是钩子 fact（InputFact）、sought（新时间线落点）、received / pushed、skipToRandomAccess、audioDropped、keyApplied、ended；并查会话的毫秒钟与当前位置。
   - id: rel.providers.input-mse
     from: providers.stream-input.input
     to: providers.element.mse
-    type: commands
-    via: channel:callback@providers.stream-input
-    purpose: 让会话封段、跳 IDR 并收尾
-    description: 输入经钩子回调 mse 会话：推送后 drain 封段、片结束、缓冲满时跳 IDR、换钥匙、输入结束；暂停 seek 时向它要多拉的提前量（pausedSeekLeadMs）。
+    type: notifies
+    via: channel:callback@providers.stream-input.input
+    purpose: 上报输入事实，由会话转交决策律
+    description: 经族给的钩子上报输入事实（到达、推入、最新 IDR、拖动落点、输入结束），由路线转交播放决策律。另有推送后 drain 封段、片结束、缓冲满时跳 IDR、换钥匙；暂停 seek 时向它要多拉的提前量（pausedSeekLeadMs）。
   - id: rel.providers.input-native-sw
     from: providers.stream-input.input
     to: providers.element.native-sw
-    type: commands
-    via: channel:callback@providers.stream-input
-    purpose: 让会话按片列表、跳 IDR 并收尾
-    description: 输入经钩子回调 native-sw 会话：推送后 drain、片开始 / 结束（按源片切 Service Worker 的 HLS 列表）、缓冲满时跳 IDR、换钥匙、输入结束；暂停 seek 时向它要提前量。
-  - id: rel.providers.policy-self-clocked
-    from: providers.stream-input.policy
+    type: notifies
+    via: channel:callback@providers.stream-input.input
+    purpose: 上报输入事实，由会话转交决策律
+    description: 经族给的钩子上报输入事实（到达、推入、最新 IDR、拖动落点、输入结束），由路线转交播放决策律。另有推送后 drain、片开始 / 结束（按源片切 Service Worker 的 HLS 列表）、缓冲满时跳 IDR、换钥匙；暂停 seek 时向它要提前量。
+  - id: rel.live-switch-session
+    from: providers.stream-input.live-switch
     to: providers.self-clocked.session
-    type: commands
-    via: channel:callback@providers.stream-input
-    purpose: 告诉会话落点、模式与边缘
-    description: 会话策略经钩子告诉自建时钟会话：模块换到新时间轴（sought，带 seek 归属 host / law / null）、播放模式变化（mode）、离开或回到直播边缘（edge）。
-  - id: rel.providers.policy-mse
-    from: providers.stream-input.policy
+    type: notifies
+    interface: if.providers.stream-input.SwitchNotifies
+    via: port:if.providers.stream-input.SwitchNotifies
+    purpose: 交还切换结果，由会话转交决策律
+    description: 经族给的钩子交还切换结果（进入回看完成、回直播切换完成、等待超时），由路线转交播放决策律。会话 new LiveSwitch(input, switched) 时给出 SwitchNotifies，switched(SwitchFact) 转成决策律的输入事实。
+  - id: rel.live-switch-mse
+    from: providers.stream-input.live-switch
     to: providers.element.mse
-    type: commands
-    via: channel:callback@providers.stream-input
-    purpose: 告诉会话落点、模式与边缘
-    description: 会话策略经钩子告诉 mse 会话：新时间轴与 seek 归属（sought）、播放模式（mode）、离开或回到直播边缘（edge）。
-  - id: rel.providers.policy-native-sw
-    from: providers.stream-input.policy
+    type: notifies
+    interface: if.providers.stream-input.SwitchNotifies
+    via: port:if.providers.stream-input.SwitchNotifies
+    purpose: 交还切换结果，由会话转交决策律
+    description: 经族给的钩子交还切换结果（进入回看完成、回直播切换完成、等待超时），由路线转交播放决策律。mse 会话 new LiveSwitch(input, switched) 时给出 SwitchNotifies。
+  - id: rel.live-switch-native-sw
+    from: providers.stream-input.live-switch
     to: providers.element.native-sw
+    type: notifies
+    interface: if.providers.stream-input.SwitchNotifies
+    via: port:if.providers.stream-input.SwitchNotifies
+    purpose: 交还切换结果，由会话转交决策律
+    description: 经族给的钩子交还切换结果（进入回看完成、回直播切换完成、等待超时），由路线转交播放决策律。native-sw 会话 new LiveSwitch(input, switched) 时给出 SwitchNotifies。
+  # ── 拉流内核 → 拉流：看不见即保持各管自己的那几路 ──
+  - id: rel.input-fetch
+    from: providers.stream-input.input
+    to: pipeline.fetch
     type: commands
-    via: channel:callback@providers.stream-input
-    purpose: 告诉会话落点、模式与边缘
-    description: 会话策略经钩子告诉 native-sw 会话：新时间轴与 seek 归属（sought，直播时据此重载元素）、播放模式（mode）、离开或回到直播边缘（edge）。
+    purpose: 保持时让自己的拉流停走
+    description: 看不见即保持：路线转交保持动作时，逐路让自己的直播、清单、文件拉流暂停重试与拉取。holdUnseen(held) 转给直播 FLV、HLS、MP4 文件那几路的 pull.holdUnseen，再转给切换；新开的一路若在保持中也先保持。
+  - id: rel.live-switch-fetch
+    from: providers.stream-input.live-switch
+    to: pipeline.fetch
+    type: commands
+    purpose: 连回直播的 FLV，保持时一起停走
+    description: 看不见即保持：回直播暂存的那一路 FLV 和时移列表那一路也跟着保持。回直播时切换自己开那条 FLV 连接（startPull），时移列表的那一路经输入的 HLS 拉流。
   # ── StreamInput → 内核（经族交给它的 sink） ──
   - id: rel.providers.input-sink
     from: providers.stream-input.input
@@ -454,14 +450,6 @@ relations:
     via: port:if.pipeline.contract.PipelineSink
     purpose: 让内核知道网络与时间轴变化
     description: 输入经族交给它的 sink 报网络连接 / 断线、时间轴、断线期与缺片日志；漏斗的 first-load / first-response / first-data 经族的钩子报出。
-  - id: rel.providers.policy-sink
-    from: providers.stream-input.policy
-    to: kit.kernel.envelope
-    type: notifies
-    interface: if.pipeline.contract.PipelineSink
-    via: port:if.pipeline.contract.PipelineSink
-    purpose: 告诉宿主一次 seek 已开始
-    description: 宿主的位置命令开始时经 sink 发 seek 事件（active 为 true，带目标位置；律的跳转不发）；按墙钟回去改为先起直播时记 resume-live 日志。
   - id: rel.providers.switch-sink
     from: providers.stream-input.live-switch
     to: kit.kernel.envelope
@@ -566,43 +554,55 @@ interfaces:
     implementedBy: [providers.element.video]
   - id: if.providers.stream-input.StreamInput
     name: StreamInput
-    owner: providers.stream-input
+    owner: providers.stream-input.input
     signature: |
       class StreamInput {
         constructor(hooks: StreamInputHooks);
-        // 输入流本职（input）
-        start(source: PlayerSource, resumeByWallClock?: boolean): () => void;
-        reconnect(): void; timeline(): PipelineTimeline; listEnd(): ListEnd; markEnded(): void;
+        start(source: PlayerSource, resumeByWallClock?: boolean): () => void; setTimeshift(timeshift: TimeshiftSource | null): void;
+        reconnect(): void; timeline(): PipelineTimeline; listEnd(): ListEnd; markEnded(): void; atListEnd(): boolean;
         fileHeld(): boolean | null; listSegments(): readonly WindowSegment[] | null; fileEndMs(): number | null;
         seekableInput(): boolean; segmentMs(): number | null; newestIdrOfThisConnection(quietMs: number): boolean;
         takeSignals(atMs: number): { jitterMs; backlog; connected; discontinuity; arrivalStepMs };
         reading(positionMs: number): Pick<PipelineStats, 'epochMs' | 'bytesReceived' | 'reconnects' | 'jitterMs' | 'jitterEstimateMs' | 'timeshift'>;
         dated(positionMs: number): Pick<PipelineStats, 'epochMs'>; audioSkipKeepMs(): number; markDiscontinuity(): void;
-        // 会话策略（policy）
-        follow(positionMs: number): boolean; atEdge(): boolean; pause(paused: boolean): void; holdUnseen(held: boolean): void;
-        reposition(command: RepositionCommand, positionMs: number, byLaw?: boolean): void; seekPending(): boolean;
-        skipLanding(receivedBufferMs: number | null): SkipLanding;
-        rejoinLive(positionMs, stop: { stoodMs; received: ReceivedMark | null }, limitMs, skip: () => boolean, rejoined: () => void): boolean;
-        rejoinWaiting(): boolean; keepPlace(stop: { received: ReceivedMark | null }): void; received(): ReceivedMark;
-        // 直播与时移切换（live-switch）
-        setTimeshift(timeshift: TimeshiftSource | null): void; atListEnd(): boolean; liveAwaited(): boolean;
+        arrivalFacts(): InputArrivalFacts; received(): ReceivedMark; skipLanding(receivedBufferMs: number | null, onLive: boolean): SkipLanding;
+        // 执行路线转交的动作（判断在播放决策律）
+        reposition(command: RepositionCommand, positionMs: number, byLaw?: boolean, plan?: RepositionPlan): void;
+        follow(positionMs: number): void; pause(paused: boolean): void; holdUnseen(held: boolean): void;
+        rejoinSeekLive(positionMs: number): void; landUnstarted(landingMs: number | null): void;
+        rejoinKind(): 'none' | 'hls' | 'flv'; keepKind(): 'none' | 'hls' | 'flv';
       }
-      type SeekBy = 'host' | 'law' | null; type ListEnd = 'open' | 'input-ended' | 'ended';
-    semantics: 一个会话一个；三条路线（自建时钟会话、mse、native-sw）各自 new 一个。会话策略的方法改变的是 StreamInput 内的模式、边缘与 seek 归属，再经钩子回调族。
+      type ListEnd = 'open' | 'input-ended' | 'ended';
+    semantics: 一个会话一个；三条路线（自建时钟会话、mse、native-sw）各自 new 一个。不持有会话状态：pause / holdUnseen 只记成命令的执行态，模式、边缘、移动归属、回直播事务都在播放决策律里。
   - id: if.providers.stream-input.StreamInputHooks
     name: StreamInputHooks
-    owner: providers.stream-input
+    owner: providers.stream-input.input
     signature: |
       interface StreamInputHooks {
+        liveSwitch(input: StreamInput): SwitchPort;            // 路线装上直播与时移切换：(input) => new LiveSwitch(input, switched)
+        fact(fact: InputFact): void;                           // 输入事实，路线转交播放决策律
         session(): MediaPlayerSession; sessionMs(): number; positionMs(): number;
         guard<A extends unknown[]>(run: (...args: A) => void): (...args: A) => void;
         funnel(stage: FunnelStage): void; sink: Pick<PipelineSink, 'event'>; maxCompressedBytes: number;
-        timers?: Timers; askTimers?: Timers; random?: Random; beforeReconnect?: BeforeReconnect; pausedSeekLeadMs?(): number;
+        timers?: Timers; askTimers?: Timers; random?: Random; wallNow?(): number; beforeReconnect?: BeforeReconnect; pausedSeekLeadMs?(): number;
         skipToRandomAccess(): void; pushed(): void; received(): void; audioDropped(): void; keyApplied(from90k: number): void;
-        sought(start: HlsSeekStart, by: SeekBy): void; mode(mode: PlaybackMode): void; edge(atEdge: boolean): void; ended(): void;
-        segmentStarted?(segment: HlsSegmentStart): void; segmentEnded?(): void;
+        sought(start: HlsSeekStart): void; ended(): void; segmentStarted?(segment: HlsSegmentStart): void; segmentEnded?(): void;
       }
-    semantics: 每条路线在输入周围做的事；族在 new StreamInput 时以对象字面量给出（回调，代码不引用这个接口名；StreamInput → 族的回调关系写 channel:callback@providers.stream-input）。segmentStarted 只有 native-sw 用；pausedSeekLeadMs 只有 mse 与 native-sw 给。
+      interface InputNotifies extends Pick<StreamInputHooks, 'fact' | 'sought' | 'received' | 'pushed' | 'audioDropped' | 'keyApplied' | 'ended' | 'segmentStarted' | 'segmentEnded' | 'skipToRandomAccess'> {}
+    semantics: 每条路线在输入周围做的事；族在 new StreamInput 时以对象字面量给出（回调，代码不引用这个接口名；输入 → 族的通知写 channel:callback@providers.stream-input.input）。其中只报事实的那一组即 InputNotifies。segmentStarted 只有 native-sw 用；pausedSeekLeadMs 只有 mse 与 native-sw 给。
+  - id: if.providers.stream-input.SwitchNotifies
+    name: SwitchNotifies
+    owner: providers.stream-input.live-switch
+    signature: |
+      interface SwitchNotifies { switched(fact: SwitchFact): void }
+      type SwitchFact =
+        | { type: 'input-timeline'; to: 'live-input' | 'list' | 'cut' | 'joining'; over?: boolean } | { type: 'list-end' }
+        | { type: 'awaiting-live' } | { type: 'live-switching' } | { type: 'live-dropped' }
+        | { type: 'await-gave-up'; switch: InputSwitchFacts } | { type: 'live-gave-up'; switch: InputSwitchFacts; cause: string };
+      class LiveSwitch implements SwitchPort { constructor(input: StreamInput, notifies: SwitchNotifies); switchFacts(): InputSwitchFacts;
+        commitLive(): void; stayOnList(plan: SwitchPlan): void; keepOnList(join: boolean, cause?: string): void; joinCut(): void }
+    semantics: 直播与时移切换给所在路线的通知（d19：切换结果作为事实交还，路线转交播放决策律）；三条路线各以对象字面量 switched(fact) 实现，并在 new LiveSwitch 时交入。
+    implementedBy: [providers.self-clocked.session, providers.element.mse, providers.element.native-sw]
   - id: if.providers.native-module.media-player-abi
     name: media_player ABI
     owner: providers.native-module.abi
