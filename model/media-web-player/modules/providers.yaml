@@ -30,7 +30,6 @@ modules:
       - 只依赖管线契约与模块会话，不导入任何族，经族给的钩子回调会话
       - 不持有会话状态，只做输入与切换的执行
       - 时移切换的计算抽成无状态的纯函数，拉流与模块不进计算
-    excludes: [会话判断（模式、边缘、移动归属、回直播事务、门控）→ pipeline.playback, 决定追不追、追多快 → pipeline.latency, 解封装与解码 → providers.native-module]
   - id: providers.native-module
     name: wasm 原生模块（C）
     abstraction: 按处理阶段切分：解封装、解密、解码各自只管一步，模块会话是 ABI 背后唯一的调度者，JS 只经 ABI 头进出。
