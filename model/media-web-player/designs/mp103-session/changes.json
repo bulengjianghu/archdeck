@@ -1,5 +1,5 @@
 {
-  "nextNumber": 51,
+  "nextNumber": 52,
   "items": [
     {
       "n": 1,
@@ -474,6 +474,15 @@
       "kind": "changed",
       "summary": "修改 直播切时移计算：responsibility、excludes",
       "round": 17,
+      "by": "ai",
+      "sent": true
+    },
+    {
+      "n": 51,
+      "key": "removed:relation:rel.providers.native-sw-fault-run",
+      "kind": "removed",
+      "summary": "删除关系 native-sw 路线管线 → 故障成串（commands）",
+      "round": 19,
       "by": "ai",
       "sent": true
     }

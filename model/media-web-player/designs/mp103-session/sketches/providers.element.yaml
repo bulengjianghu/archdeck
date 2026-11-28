@@ -188,10 +188,6 @@ sketch:
       from: providers.element.native-sw
       to: pipeline.latency.law
       type: queries
-    - id: rel.providers.native-sw-fault-run
-      from: providers.element.native-sw
-      to: pipeline.metering.fault-run
-      type: commands
     - id: rel.providers.native-sw-timers
       from: providers.element.native-sw
       to: pipeline.timing

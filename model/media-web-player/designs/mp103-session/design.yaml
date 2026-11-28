@@ -8,12 +8,12 @@ design:
     commit: 863c3702afff552dfc95a84cb13f0c75043c93ca
     generatedAt: 2026-11-26
   approval:
-    at: 2026-11-27
+    at: 2026-11-28
     sketches:
       sketches/root.yaml: a2ea6ad3a590ead95a5d1adea13375e11760829b
       sketches/pipeline.latency.yaml: 79e3ed377d36d33848671407506b997c874769f2
       sketches/pipeline.playback.position.yaml: 71c5a0748a1e2c2240decdd9b27742646bb0314e
       sketches/pipeline.playback.yaml: a22b79372013b5c25dfc851d51a3e165ab0c5b96
-      sketches/providers.element.yaml: 91820836da867ee6a0ad731da1b80e477d43ab02
+      sketches/providers.element.yaml: 2044d3ee8e51004e4a6588c3f9c9f084ab411460
       sketches/providers.self-clocked.yaml: b03970503e506f7a49b1cdd931411bec1c34acf2
       sketches/providers.stream-input.yaml: 0e0b430a83c98c64b06cd54a33ed078fc5ce0d46
