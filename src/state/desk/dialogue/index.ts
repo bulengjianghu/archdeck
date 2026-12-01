@@ -214,10 +214,14 @@ export function createDialogue({ project, index, selection, level, step, perspec
       openTab()
     },
     send: (input: DialogueInput) => dispatch({ type: 'send', input }),
-    /** W5（H27、H28）：单个模块的重讲——锚到这个模块、按「重讲」发出一轮（只写图解读物，经同一判别与依据盖章） */
-    renarrate(module: string, text = '按当前描述重新讲这个模块的图解') {
+    /**
+     * W5（H27、H28）：单个模块的重讲——锚到这个模块、按「重讲」发出一轮（只写图解读物，经同一判别与依据盖章）。
+     * EX-31（议）：对话输入框里写了话时，那句话就是这次的讲法要求（发出即清空）；没写时按当前描述重讲
+     */
+    renarrate(module: string) {
+      const typed = state.value.draft.trim()
       dispatch({ type: 'setAnchor', anchor: { kind: 'module', module } })
-      dispatch({ type: 'send', input: { text, mode: 'renarrate', images: [] } })
+      dispatch({ type: 'send', input: { text: typed || '按当前描述重新讲这个模块的图解', mode: 'renarrate', images: [] } })
     },
     /** W5：这个模块的重讲状态（讲解中 / 已更新 / 没通过检查） */
     renarrateOf: (module: string) => renarrateView(state.value.transcript, state.value.run, module),

@@ -69,19 +69,14 @@ test('LY-37（ADR-0092）：场景只在侧栏场景页选，选定即进入回�
   await expect(head(page).locator('[data-lens="claim"]')).toHaveClass(/\bon\b/)
 })
 
-test('验收 6.42 第 2 条：项目菜单切版本（版本胶囊 × 回当前版本）、编辑骨架、新建设计、所有项目（TB-6、TB-9）', async ({ page }) => {
+test('验收 6.42 第 2 条：项目菜单切版本（版本胶囊 × 回当前版本）、所有项目；没有编辑骨架、新建设计（TB-6、TB-9；IA-16、IA-36）', async ({ page }) => {
   await openDesk(page, '/p/h5p-arch-desk')
   await openProjectMenu(page)
   const menu = page.getByRole('menu', { name: '项目' })
-  await expect(menu.getByRole('menuitem')).toHaveText(['编辑骨架', '新建设计', '所有项目'])
+  await expect(menu.getByRole('menuitem')).toHaveText(['所有项目'])
   await expect(menu.locator('select[aria-label="切换版本"] optgroup[label^="已归档"] option', { hasText: '二期 · 动态视角' })).not.toHaveCount(0)
-  // 新建设计：对话框
-  await menu.getByRole('menuitem', { name: '新建设计' }).click()
-  await expect(menu).toBeHidden()
-  const dialog = page.getByRole('dialog', { name: '新建设计' })
-  await expect(dialog).toBeVisible()
-  await dialog.getByRole('button', { name: '取消' }).click()
-  await expect(dialog).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await openProjectMenu(page)
 
   // 切到一个设计版本：菜单收起，画布左上角出现版本胶囊，× 回到当前版本
   await switchVersion(page, 'phase2-dynamic/r4')
@@ -89,7 +84,6 @@ test('验收 6.42 第 2 条：项目菜单切版本（版本胶囊 × 回当前�
   await expect(menu).toBeHidden()
   const chip = page.getByTestId('version-chip')
   await expect(chip).toContainText('二期 · 动态视角 · r4')
-  // 非当前版本没有编辑骨架、新建设计
   await openProjectMenu(page)
   await expect(menu.getByRole('menuitem')).toHaveText(['所有项目'])
   await page.keyboard.press('Escape')
@@ -97,20 +91,13 @@ test('验收 6.42 第 2 条：项目菜单切版本（版本胶囊 × 回当前�
   await expect(page).toHaveURL(/#\/p\/h5p-arch-desk(\?|$)/)
   await expect(chip).toHaveCount(0)
 
-  // 编辑骨架：进入持久草图
-  await openProjectMenu(page)
-  await menu.getByRole('menuitem', { name: '编辑骨架' }).click()
-  await expect(page).toHaveURL(/\/i\/skeleton/)
-  // X56（ADR-0089）：草图 = 浏览的画布 + 编辑层
-  await expect(page.locator('.canvas .edit-layer')).toBeAttached()
-
   // 所有项目：回项目列表
   await openProjectMenu(page)
   await menu.getByRole('menuitem', { name: '所有项目' }).click()
   await expect(page).toHaveURL(/#\/$/)
 })
 
-test('验收 6.42 第 3 条（LY-5、W4 A2 改写）：面包屑在画布页头，画布左上角是 GIX 角标（E2E 不设 GIX_URL：「GIX 没接上」）、源码胶囊，不再有整行的源码提示条（TB-7、TB-8）', async ({
+test('验收 6.42 第 3 条（LY-5、PO-1 改写）：面包屑在画布页头，画布左上角是源码胶囊（没有 GIX 角标），不再有整行的源码提示条（TB-7、TB-8）', async ({
   page,
 }) => {
   await openDesk(page, '/p/media-web-player?level=kit')
@@ -118,10 +105,10 @@ test('验收 6.42 第 3 条（LY-5、W4 A2 改写）：面包屑在画布页头�
   await expect(crumbs).toHaveText(/^根层\s*\/\s*播放器 Kit$/)
   await expect(crumbs.locator('.crumb').first()).toHaveAttribute('title', /media-platform Web 播放器/)
   await expect(title(page).locator('[data-todo-pill]')).toHaveCount(0)
-  await expect(title(page).locator('[data-gix-pill]')).toHaveText('GIX 没接上')
-  // 角标贴着画布左上角
+  await expect(title(page).locator('[data-gix-pill]')).toHaveCount(0)
+  // 源码胶囊贴着画布左上角
   const canvas = (await page.locator('.canvas-area').boundingBox())!
-  const row = (await title(page).locator('[data-gix-pill]').boundingBox())!
+  const row = (await title(page).locator('.source-chip').boundingBox())!
   expect(row.x - canvas.x).toBeLessThan(20)
   expect(row.y - canvas.y).toBeLessThan(20)
   await expect(page.locator('.source-delta')).toHaveCount(0)

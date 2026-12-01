@@ -481,10 +481,16 @@ export function createCommands(i: CommandInputs) {
   const canLeave = (): 'free' | 'confirm' => leaveGuard(!!session.value && isDirty(session.value, i.baseline()))
 
   /** 会话与新读到的草图比对：认出刚保存的，或标为已过时 */
+  /**
+   * 第二十八轮（IA-32、PO-2）：界面只读，草图只由智能体经写入层改——文件在外部改了（指纹不同）就直接换上新读到的内容，
+   * 不再标「已过时」等人选「重新加载并重放 / 放弃」（会话里不会有人的改动）；所在的张与层次不变（同 discard）
+   */
   function reconcile() {
     const s = session.value
     const read = readSketches()
-    if (s && read) session.value = reloaded(s, read)
+    if (!s || !read) return
+    const r = reloaded(s, read)
+    session.value = r.stale ? discardSession(r, read) : r
   }
 
   /** 描述重新加载后：编辑会话认出刚保存的或标为已过时（保存进行中时推迟到保存完）；返回要显示的索引 */

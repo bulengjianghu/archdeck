@@ -18,7 +18,7 @@ const designYaml = path.join(DESIGN, 'design.yaml')
 
 test.describe.configure({ mode: 'serial' })
 
-test('DV-10：版本切换里草图排在 r1 之前；打开草图即草图画布（ADR-0025）；已实现的设计只看（DL-34：信息条标「只看」，没有保存与认可）', async ({ page }) => {
+test('DV-10：版本切换里草图排在 r1 之前；打开草图即草图画布（ADR-0025）；草图只读（IA-32：信息条标「只读」，没有保存与认可）', async ({ page }) => {
   await openDesk(page, '/p/h5p-arch-desk/d/phase2-dynamic/r4')
   await openPanel(page) // 抽屉缺省收起（第二十轮 §4）
   const options = await page.locator('select[aria-label="切换版本"] option').allTextContents()
@@ -27,13 +27,13 @@ test('DV-10：版本切换里草图排在 r1 之前；打开草图即草图画�
   await switchVersion(page, 'phase2-dynamic/sketch')
   const bar = page.locator('.info-bar')
   await expect(bar.locator('.kind')).toHaveText('草图')
-  // X56（ADR-0089）：草图 = 浏览的画布 + 编辑层
-  await expect(page.locator('.canvas .edit-layer')).toBeAttached()
+  // IA-32：草图 = 浏览的画布（只读）
+  await expect(page.locator('.canvas[data-sketch]')).toBeAttached()
   await expect(page.locator('.vue-flow__node-band')).toHaveCount(3)
   // 面包屑在画布页头（LY-5b，根草图只有一级）；对比区：六类计数，口径缺省相对基线
   await expect(page.locator('[data-head="canvas"] [data-testid="sketch-crumbs"] [data-crumb="root"]')).toHaveCount(1)
   await expect(bar.locator('.cmp-btn')).toContainText('对比 相对基线')
-  await expect(page.getByTestId('design-locked')).toHaveText('只看')
+  await expect(page.getByTestId('sketch-readonly')).toHaveText('只读')
   await expect(bar.getByRole('button', { name: '认可', exact: true })).toHaveCount(0)
   await expect(bar.getByRole('button', { name: '保存', exact: true })).toHaveCount(0)
   // LY-11：草图面板在下组「描述」（抽屉已删，LY-16）

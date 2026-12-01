@@ -29,7 +29,8 @@ test('验收 13：对话条常驻底部，展开后提问；假 agent 回带引�
   await expect(dialogue(page).getByTestId('dialogue-log')).toBeVisible()
   // DL-102：主语芯片「关于：<主语> ✕」
   await expect(dialogue(page).getByTestId('anchor-chip')).toContainText('关于：视图状态层')
-  await expect(dialogue(page).getByTestId('mode-pick')).toHaveText('问 ▾')
+  // PO-10：对话只问，没有模式切换
+  await expect(dialogue(page).getByTestId('mode-pick')).toHaveCount(0)
 
   await say(page, '为什么这样分？')
   const card = dialogue(page).getByTestId('answer-card')
@@ -128,20 +129,25 @@ test.describe('验收 14：重讲', () => {
     const facts = dock(page).locator('.panel[data-part="description"] [data-sec="describe"]')
     await expect(facts).toBeVisible()
     const factsBefore = await facts.innerText()
-    await discuss(page).click()
-    // DA-23：当前版本上的模式在输入框页脚「问 ▾」里切
-    await dialogue(page).getByTestId('mode-pick').click()
-    await dialogue(page).getByRole('menuitemradio', { name: '重讲' }).click()
-    await expect(dialogue(page).getByTestId('mode-pick')).toHaveText('重讲 ▾')
+    // W5（H27、H28）：重讲在图解标签里「重新讲 ›」；对话框里写的话是这次的讲法要求（EX-31）
+    await showView(page, 'explainer')
+    const bar = dock(page).getByTestId('renarrate')
+    await expect(bar.getByTestId('renarrate-go')).toHaveText('重新讲 ›')
 
-    // 含事实改动：整轮拒绝，文件不动
-    await say(page, '#renarrate-facts 顺手把职责改短')
-    await expect(dialogue(page).getByTestId('renarrate-outcome')).toContainText('重讲被拒')
+    // 含事实改动：整轮拒绝，文件不动；图解标签写「没通过检查，旧图解保留」
+    await discuss(page).click()
+    await input(page).fill('#renarrate-facts 顺手把职责改短')
+    await bar.getByTestId('renarrate-go').click()
+    await expect(dialogue(page).getByTestId('renarrate-outcome')).toContainText('重讲被拒', { timeout: LOAD_BUDGET })
+    await expect(bar).toHaveAttribute('data-state', 'rejected')
+    await expect(bar).toContainText('这次讲解没通过检查，旧图解保留')
     expect(fs.readFileSync(html, 'utf8')).toBe(original)
     expect(fs.existsSync(notes)).toBe(false)
 
-    await say(page, '把机制图的箭头方向改过来')
-    await expect(dialogue(page).getByTestId('renarrate-outcome').last()).toContainText('题解已按要求重讲')
+    await input(page).fill('把机制图的箭头方向改过来')
+    await bar.getByTestId('renarrate-go').click()
+    await expect(dialogue(page).getByTestId('renarrate-outcome').last()).toContainText('题解已按要求重讲', { timeout: LOAD_BUDGET })
+    await expect(dock(page).getByTestId('renarrate')).toHaveAttribute('data-state', 'applied')
     const written = fs.readFileSync(html, 'utf8')
     expect(written).toContain('data-testid="renarrated"')
     expect(written).toMatch(/<meta name="arch-basis" content="v1 /)

@@ -3,7 +3,7 @@
  * 写后重新加载（N5）；认可前总览（全设计的改动项、影响面、涉及的场景）；认可后的任务单（模型层 taskList，与命令行同一份）。
  * 去向与拒绝原因只由模型层的迁移表给（designTransition），这里只收集条件。
  */
-import { computed, shallowRef, watch, type ComputedRef, type Ref } from 'vue'
+import { computed, type ComputedRef, type Ref } from 'vue'
 import {
   approvalDrift,
   archiveGates,
@@ -191,46 +191,18 @@ export function createApproval(i: ApprovalInputs) {
       ...(needsRatchet(checks, drift) ? {} : { reason: gates.first?.detail }),
     }
   })
-  /** 写端点算的那一份（只在另两关都过了时要） */
-  const remote = shallowRef<ArchivePreview | null>(null)
-  const previewError = shallowRef<string | null>(null)
-  let asked = 0
-  async function refreshPreview() {
-    const n = ++asked
-    const l = local.value
-    if (!i.design || !l || l.reason) {
-      remote.value = null
-      previewError.value = null
-      return
-    }
-    const r = await i.writer.archivePreview({ design: i.design })
-    if (n !== asked) return
-    remote.value = r.ok ? r.preview : null
-    previewError.value = r.ok ? null : r.error
-  }
-  let timer: ReturnType<typeof setTimeout> | undefined
-  watch(
-    local,
-    l => {
-      clearTimeout(timer)
-      remote.value = null
-      if (!l || l.reason) return void refreshPreview()
-      timer = setTimeout(() => void refreshPreview(), 400)
-    },
-    { immediate: true },
-  )
-  /** 页面看到的预览：另两关没过时用本地的（棘轮「暂不判」），都过了用写端点的 */
-  const preview = computed<ArchivePreview | null>(() => {
-    const l = local.value
-    if (!l) return null
-    return l.reason ? l : remote.value
-  })
+  /**
+   * 第二十八轮（PO-3，ADR-0098 决策 3）：归档归智能体，页面没有归档预览的写端点——页面只显示本地算得出的两关（核验一致、草图指纹），
+   * 棘轮在智能体执行 design archive 时判（暂不判的棘轮标 skipped）。refreshPreview 保留为空操作。
+   */
+  const preview = computed<ArchivePreview | null>(() => local.value)
+  async function refreshPreview(): Promise<void> {}
   /** 「归档」此刻能不能点（不能时为原因） */
   const archiveBlocked = computed<string | null>(() => {
     if (i.aiBusy?.()) return AI_BUSY
     if (status.value !== 'accepted') return '设计还没认可'
     const p = preview.value
-    if (!p) return previewError.value ?? '正在核对棘轮…'
+    if (!p) return '正在核对…'
     return p.gates.first ? `${p.gates.first.label}：${p.gates.first.detail}` : (p.reason ?? null)
   })
   async function archive(): Promise<ApprovalOutcome & { note?: string }> {

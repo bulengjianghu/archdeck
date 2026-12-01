@@ -91,21 +91,17 @@ test('K22：h5player「MUs 媒体单元」缓冲 → 校正器向上，面板写
   await expect(page.getByTestId('upward-note')).toContainText('控制反转')
 })
 
-test('1-5（ADR-0090、ADR-0091 L44 修订）：没分层、子模块多于七个的层次画布角「这一级还没分层 · 据此起草 ›」；节点右键「据此起草分层」只对没分层、至少两个子模块的模块可用', async ({
+test('1-5（ADR-0090、L44 修订；IA-7，第二十八轮）：没分层、子模块多于七个的层次画布角写「这一级还没分层（子模块多于七个）」——只是说明，没有「据此起草」与节点右键菜单', async ({
   page,
 }) => {
   // 呈现层撤了分层（第五节）、16 个子模块
   await openDesk(page, '/p/h5p-arch-desk?level=present')
-  await expect(page.getByTestId('draft-corner')).toHaveText('这一级还没分层 · 据此起草 ›')
-  await expect(page.getByTestId('draft-corner')).toBeEnabled()
-  // 面板（present.panel）有十几个子模块、没分层：右键可起草；项目列表主页没有子模块：灰
+  await expect(page.getByTestId('undeclared-strata')).toHaveText('这一级还没分层（子模块多于七个）')
+  await expect(page.getByTestId('draft-corner')).toHaveCount(0)
   await graphNode(page, 'present.panel').locator('.name').click({ button: 'right' })
-  await expect(page.getByRole('menuitem', { name: '据此起草分层' })).toBeEnabled()
-  await page.keyboard.press('Escape')
-  await graphNode(page, 'present.project-list').locator('.name').click({ button: 'right' })
-  await expect(page.getByRole('menuitem', { name: '据此起草分层' })).toBeDisabled()
+  await expect(page.getByRole('menuitem')).toHaveCount(0)
   await page.keyboard.press('Escape')
   // 已分层的根层没有这条提示
   await openDesk(page, '/p/h5p-arch-desk')
-  await expect(page.getByTestId('draft-corner')).toHaveCount(0)
+  await expect(page.getByTestId('undeclared-strata')).toHaveCount(0)
 })

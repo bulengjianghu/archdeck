@@ -749,7 +749,13 @@ const hiddenTargets = computed(() => {
 </script>
 
 <template>
-  <div ref="host" class="canvas" :class="{ unrevealed: !revealed }" :data-facts="factsSettled ? 'ready' : 'loading'">
+  <div
+    ref="host"
+    class="canvas"
+    :class="{ unrevealed: !revealed }"
+    :data-facts="factsSettled ? 'ready' : 'loading'"
+    :data-sketch="desk.edit.active.value && positioned ? 'readonly' : undefined"
+  >
     <VueFlow
       id="arch-desk"
       :min-zoom="0.1"

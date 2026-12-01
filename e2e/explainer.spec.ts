@@ -92,7 +92,7 @@ test('LY-16：选中不自动开标签——视图区排布不变，图解随选
   await waitSettled(page)
   const before = await tabIds(page)
   // LY-26：自由情境一组五个视图标签；选中不自动开标签（LY-16），集合不变
-  expect(before).toEqual(['view:io', 'view:matrix', 'view:explainer', 'view:description', 'view:check'])
+  expect(before).toEqual(['view:io', 'view:matrix', 'view:explainer', 'view:description', 'view:check', 'view:history'])
   // 第二十七轮（ADR-0090）：视图状态层 = DeskState 在上、state.transition 与 state.layout 两个并列的层（各是一条带）；点带头的名字选中层模块
   await graphNode(page, 'state.layout').locator('.name').first().click()
   await expect(story(page).locator('h1').first()).toBeVisible()

@@ -259,8 +259,11 @@ function onKey(e: KeyboardEvent) {
     restoreCanvas()
     return
   }
-  // X7a：草图画布自己处理键盘（Delete、⌘Z / ⇧⌘Z、⌘S、Esc）
-  if (desk.edit.active.value) return
+  // 第二十八轮（IA-32）：草图只读——只有 Esc 取消选中；Delete、⌘Z、⌘S 随编辑撤掉，Backspace 不按浏览的层次返回（草图按张导航）
+  if (desk.edit.active.value) {
+    if (e.key === 'Escape') desk.select(null)
+    return
+  }
   if (desk.playing.value) {
     const bp = desk.run.branchPoint.value
     if (e.key === 'ArrowRight') desk.next()

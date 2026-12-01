@@ -139,24 +139,24 @@ test('LY-10e、LY-26、LY-39（ADR-0067、ADR-0083、ADR-0092）：标签不可�
   await expect.poll(async () => (await groups.nth(0).boundingBox())!.height).toBeGreaterThan(top0 + 40)
 })
 
-test('LY-31、LY-39（ADR-0092）、W4 A1/A2：竖栏三页 模块、场景、文件（待办页删除）；画布角标去 GIX（E2E 不设 GIX_URL：「GIX 没接上」）；「+」菜单只开文档', async ({
-  page,
-}) => {
+test('LY-31、LY-39（ADR-0092）、IA-36、PO-1：竖栏四页 模块、场景、设计、文件（待办页删除）；画布上不出现 GIX；「+」菜单只开文档', async ({ page }) => {
   await openDesk(page, '/p/h5p-arch-desk')
   const side = page.locator('[data-region="sidebar"]')
   expect(
     await rail(page)
       .locator('[data-rail]')
       .evaluateAll(es => es.map(e => e.getAttribute('aria-label'))),
-  ).toEqual(['模块', '场景', '文件'])
+  ).toEqual(['模块', '场景', '设计', '文件'])
+  await sidePage(page, 'design')
+  await expect(side.getByTestId('design-readonly')).toHaveText('只读 · 新建和修改由智能体执行')
   await sidePage(page, 'scenes')
   await expect(side.locator('.scenario-list')).toBeVisible()
   await sidePage(page, 'files')
   await expect(side.locator('.file-tree')).toBeVisible()
-  // W4 A1、A2：没有「⚠ N 待办」胶囊与待办页；角标写 GIX 的状态，不发请求
+  // W4 A1、PO-1：没有「⚠ N 待办」胶囊与待办页；没有 GIX 角标
   await expect(page.locator('[data-todo-pill]')).toHaveCount(0)
   await expect(side.getByTestId('todo-page')).toHaveCount(0)
-  await expect(page.locator('[data-gix-pill]')).toHaveText('GIX 没接上')
+  await expect(page.locator('[data-gix-pill]')).toHaveCount(0)
   await expect(views(page).locator('.tab[data-doc-tab]')).toHaveCount(0)
   // 「+」：菜单标题「打开文档」，只有源代码 / 设计说明 / ADR（没有对话、问题）
   await views(page).locator('[data-plus]').click()
@@ -260,7 +260,7 @@ test('LY-13、ADR-0093：描述只留四块、没有核对卡（名称只在主�
   const check = views(page).locator('.panel[data-part="check"]')
   await expect(check.locator('[data-card="check"]')).toHaveCount(1)
   await expect(check.locator('[data-card="what"]')).toHaveCount(0)
-  await expect(check.getByTestId('check-scope')).toHaveText(/^\s*范围：状态规则 及其子模块 · 全项目待办在侧栏 ›\s*$/)
+  await expect(check.getByTestId('check-scope')).toHaveText(/^\s*范围：状态规则 及其子模块\s*$/)
   // 系统：范围是全项目；没有汇总卡
   await openDesk(page, '/p/h5p-arch-desk')
   await page.locator('[data-region="views"] [data-view-tab="check"] .lbl').click()

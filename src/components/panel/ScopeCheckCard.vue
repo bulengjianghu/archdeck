@@ -4,7 +4,7 @@
  * 卡顶「范围：<主语> 及其子模块」；卡头「⚠ k 件要处理 · m 条提示」/「都正常」，k = desk.todo.of(主语).count = 标签 ⚠k，m = 提示条数（不是合成后的行数，审核 M5）。
  * 待确认（看改动）· 待修（在图上 ›）· 提示（不计入，按种类合成一行，留在架构台）· 全部通过的检查折成一行 · 卡底「证据与清单 · N」折叠。
  * 第二十八轮（ADR-0098 决策 3，PO-1、PO-8；高保真 H20）：不再出现 GIX。核对卡只有认可类动作——人拥有的文件改了的条目给「认可 own ›」，
- * 基线可推进的条目给「认可新基线 ›」（二次确认、显示等价命令，见 GovernanceConfirm）；待确认的层与核心在描述标签的「确认」里做（W4-1）。
+ * 基线可推进的条目给「认可新基线 ›」（二次确认、显示等价命令，见 GovernanceConfirm）；待确认的层与核心就地「确认」（W4-1，写 reviewed.yaml）。
  * 其余待修给「复制引用」交给自己的智能体。
  * 数据只读 desk.todo（TD-1），通过的检查读原核对行里 state 为 ok 的（不新算）。
  */
@@ -57,6 +57,17 @@ const isBaseline = (it: TodoItem) => /^(cycle:resolved|baseline:|description:cla
 const ownedFiles = computed(() => [...new Set(desk.issues.value.filter(x => x.code.startsWith('owned.') && x.file).map(x => x.file!))])
 /** 待修的「复制引用」：一句话交给自己的智能体（PO-22） */
 const fixRef = (it: TodoItem) => [`架构台核对 · ${todoModuleName(idx.value, it.module)}：${it.text}`, it.detail].filter(Boolean).join('\n')
+
+// ── W4-1：确认（reviewed）——人看过后确认，写 reviewed.yaml 与决定记录 ──
+const confirming = ref<string | null>(null)
+const confirmNote = ref<Record<string, string>>({})
+async function confirmRow(it: TodoItem) {
+  if (!it.module) return
+  confirming.value = it.key
+  const r = await desk.review.confirm([it.module], '')
+  confirming.value = null
+  confirmNote.value = { ...confirmNote.value, [it.key]: r.ok ? '已确认 · 已写决定记录' : `没确认上：${r.error}` }
+}
 
 // ── 待修、提示：在图上 ›（待修切对照态并停在那一处） ──
 function go(t: TodoTarget | null, contrast: boolean) {
@@ -119,6 +130,17 @@ watch(
               <button class="link" data-testid="check-see-diff" :aria-expanded="diffOpen === it.key" @click="diffOpen = diffOpen === it.key ? null : it.key">
                 看改动
               </button>
+              <!-- W4-1（ADR-0098 决策 3）：层与核心的「确认」是认可类，留在界面；按当前描述算 hash 写 reviewed.yaml 与决定记录 -->
+              <button
+                v-if="it.module && desk.review.canReview"
+                class="link strong"
+                data-testid="check-confirm"
+                :disabled="confirming === it.key"
+                @click="confirmRow(it)"
+              >
+                确认
+              </button>
+              <span v-if="confirmNote[it.key]" class="muted small" data-testid="check-confirm-note">{{ confirmNote[it.key] }}</span>
             </div>
           </div>
         </div>

@@ -184,7 +184,8 @@ function hoverItem(it: { n: number; modules: string[]; relations: string[] } | n
         <span v-for="g in gates.gates" :key="g.key" :class="g.skipped ? 'skip' : g.ok ? 'ok' : 'bad'" :data-gate="g.key" :title="g.detail"
           >{{ g.skipped ? '–' : g.ok ? '✓' : '✗' }} {{ g.label }}</span
         >
-        <span v-if="gates.first" class="why" data-testid="task-gate-why" :title="gates.first.detail">{{ gates.first.detail }}</span>
+        <span v-if="gates.first?.skipped" class="why" data-testid="task-gate-why">另两关已过；棘轮在智能体执行归档时判</span>
+        <span v-else-if="gates.first" class="why" data-testid="task-gate-why" :title="gates.first.detail">{{ gates.first.detail }}</span>
         <span v-else class="why ok">三关全绿，可以归档（由智能体执行）</span>
       </p>
       <p v-else-if="withdrawn" class="withdrawn" data-testid="task-withdrawn">{{ tasks?.note }}</p>

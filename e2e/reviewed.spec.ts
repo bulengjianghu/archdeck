@@ -1,7 +1,7 @@
 /**
- * 人确认层（§6.11，RV-1–RV-4）在 W4 A5 之后：核对标签只读，确认经 GIX 说明书决定卡（R1）。
- * 往 reviewed.yaml 加一条指纹对不上的确认记录（模拟「确认后描述又改了」）→ 模块树挂 ⚠N、系统与模块的核对卡「待确认」多一条 →
- * 卡上没有「确认」「复核并确认」，每条写去向（E2E 不设 GIX_URL：「GIX 没接上」，不发请求）。
+ * 人确认层（§6.11，RV-1–RV-4；第二十八轮 W4-1、ADR-0098 决策 3：「确认」是认可类，留在界面）。
+ * 往 reviewed.yaml 加一条指纹对不上的确认记录（模拟「确认后描述又改了」）→ 模块树挂 ⚠N、核对卡「待确认」多一条 →
+ * 卡上就地「确认」：按当前描述写 reviewed.yaml，待确认消失；不出现 GIX。
  * 直接改本轮临时模型根目录的 h5p-arch-desk/（ADR-0077），结束时原样恢复。
  */
 import { modelDir } from './modelRoot'
@@ -15,7 +15,7 @@ const REVIEWED = path.join(MODEL, 'reviewed.yaml')
 /** 第二级、子树里没有别的待办的模块（冻结快照 2026-11-20 上 countOf = 0、从未确认） */
 const MODULE = 'access.lint'
 
-test('需复核 → 核对卡「待确认」一条、没有确认按钮，去向写「GIX 没接上」（W4 A5，Z3）', async ({ page }) => {
+test('需复核 → 核对卡「待确认」一条，就地「确认」后写 reviewed.yaml、待确认消失；不出现 GIX（W4-1，Z3）', async ({ page }) => {
   const reviewed0 = fs.existsSync(REVIEWED) ? fs.readFileSync(REVIEWED, 'utf8') : null
   try {
     await openDesk(page, `/p/h5p-arch-desk?sel=m:${MODULE}`)
@@ -32,18 +32,19 @@ test('需复核 → 核对卡「待确认」一条、没有确认按钮，去向
     await expect.poll(status).toBe('stale')
     await expect(treeRow.locator('[data-todo-count]')).toHaveText(/^⚠\d+$/)
     await expect.poll(() => page.evaluate(`window.__desk.todo.project.value.confirm.some(i => i.module === '${MODULE}')`)).toBe(true)
-    expect(((await page.evaluate('window.__desk.todo.project.value.count')) as number) > todo0).toBe(true)
+    await expect.poll(async () => ((await page.evaluate('window.__desk.todo.project.value.count')) as number) > todo0).toBe(true)
 
     // 模块的核对卡：「待确认」一条，没有处理按钮，去向写「GIX 没接上」
     await openCheckList(page)
     const card = page.locator('.panel .scope-check')
     const row = card.locator('[data-group="confirm"] [data-todo]').first()
     await expect(row).toBeVisible()
-    await expect(card.getByTestId('check-confirm')).toHaveCount(0)
-    await expect(page.locator('.panel').getByRole('button', { name: '复核并确认' })).toHaveCount(0)
-    await expect(page.locator('.panel form.confirm')).toHaveCount(0)
-    await expect(row.getByTestId('check-where')).toHaveText('GIX 没接上')
     await expect(card.getByTestId('check-to-gix')).toHaveCount(0)
+    await expect(card).not.toContainText('GIX')
+    await row.getByTestId('check-confirm').click()
+    await expect.poll(status).toBe('reviewed')
+    expect(fs.readFileSync(REVIEWED, 'utf8')).toMatch(new RegExp(`module: ${MODULE.replace('.', '\\.')}`))
+    await expect(card.locator('[data-group="confirm"] [data-todo]')).toHaveCount(0)
   } finally {
     if (reviewed0 === null) fs.rmSync(REVIEWED, { force: true })
     else fs.writeFileSync(REVIEWED, reviewed0)

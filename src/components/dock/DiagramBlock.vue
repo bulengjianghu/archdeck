@@ -12,22 +12,10 @@ import type { DiagramView, DialogueEntry } from '@/state/desk/dialogue'
 type Anchor = DialogueEntry['anchor']
 import { explainerSrcdoc, isExplainerMessage } from './explainerFrame'
 
-/** anchor：这张图所在回答的锚点——给了且在设计的草图里时，图下给「存为图解」（EX-18，R1） */
+/** anchor：这张图所在回答的锚点（第二十八轮：「存为图解」随界面写入撤掉，W5——图解只经「重新讲 ›」或智能体写） */
 const props = defineProps<{ view: DiagramView; anchor?: Anchor }>()
 const desk = useDesk()
 const frame = ref<HTMLIFrameElement | null>(null)
-
-/** EX-18：存为图解——目标按锚点（框 / 设计图解）；写后给结果 */
-const ex = desk.designExplainers
-const canSave = computed(() => !!props.anchor && props.view.ok && ex.active.value)
-const saveTarget = computed(() => (props.anchor ? ex.diagramTarget(props.anchor) : ''))
-const saveNote = ref('')
-async function saveAsExplainer() {
-  const v = props.view
-  if (!v.ok || !props.anchor) return
-  const r = await ex.saveDiagram(v.svg, v.caption, props.anchor)
-  saveNote.value = r.ok ? '已存为图解' : `没存成：${r.reasons.join('；')}`
-}
 
 /** iframe 文档：只有这张 SVG；颜色随宿主的明暗（SVG 里用 currentColor） */
 const DOC_STYLE = `<style>:root{color-scheme:light dark}html,body{margin:0;background:transparent;color:CanvasText;font:13px/1.4 system-ui,sans-serif}svg{display:block;width:100%;height:auto;max-width:100%}</style>`
@@ -68,18 +56,6 @@ onBeforeUnmount(() => window.removeEventListener('message', onMessage))
     />
     <figcaption data-testid="diagram-caption">
       {{ view.caption }}
-      <template v-if="canSave">
-        <span v-if="saveNote" class="save-note" data-testid="diagram-saved">· {{ saveNote }}</span>
-        <button
-          v-else
-          class="save"
-          data-testid="diagram-save-explainer"
-          :title="`存为${saveTarget === '_design' ? '设计图解' : `「${ex.nameOf(saveTarget)}」的图解`}（设计里已有的会被替换）`"
-          @click="saveAsExplainer"
-        >
-          存为图解 ›
-        </button>
-      </template>
     </figcaption>
   </figure>
   <div v-else class="diagram rejected" data-testid="diagram-rejected">

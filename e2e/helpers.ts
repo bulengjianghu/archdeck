@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml'
 import path from 'node:path'
 import { expect, type Locator, type Page } from '@playwright/test'
+import { execFileSync } from 'node:child_process'
 
 /**
  * 负载预算（第二十一轮收尾 S0）：多会话并行时开发服务器读描述、现编译组件要好几秒；与 agent 一轮的等待同口径（ARCH_AGENT_TIMEOUT_MS = 20s 留余量）
@@ -283,6 +284,7 @@ export async function openSketchPanel(page: Page) {
 export async function closeSketchPanel(_page: Page) {}
 
 const SELF_PROJECT = modelDir('h5p-arch-desk')
+const PACKAGE_ROOT = path.resolve(import.meta.dirname, '..')
 
 /**
  * 在架构台自身（h5p-arch-desk）上新建一个临时设计并打开它的草图；返回清理函数与读 design.yaml。
@@ -323,8 +325,12 @@ export async function sketchOn(
   for (const f of extra) fs.rmSync(f, { force: true })
   // 建好设计之后的任何一步失败都先清理再抛（收尾 S0：负载下打开画布超时曾留下临时设计）
   try {
-    const r = await page.request.post(`./write/${project}/designs`, { data: { id: design, name: `E2E ${design}`, goal, mount } })
-    expect(r.ok(), r.ok() ? '' : `建设计失败：${await r.text()}`).toBe(true)
+    // 第二十八轮（PO-3）：页面不再有新建设计的写端点——夹具直接经写入层在临时模型根目录里建（与智能体 design new 同一份播种）
+    execFileSync(
+      path.join(PACKAGE_ROOT, 'node_modules/.bin/vite-node'),
+      ['e2e/seedDesign.ts', '--', path.dirname(root), project, JSON.stringify({ id: design, name: `E2E ${design}`, goal, mount }), PACKAGE_ROOT],
+      { cwd: PACKAGE_ROOT, stdio: 'pipe' },
+    )
     // 夹具：在刚建出的草图文件里写进分层声明（服务端建设计时按当前版本播种草图，这里只加 strata 一段）
     if (opts.strata) {
       const file = path.join(dir, 'sketches', `${mount}.yaml`)
@@ -333,8 +339,8 @@ export async function sketchOn(
       fs.writeFileSync(file, stringifyYaml(doc))
     }
     await openDesk(page, `/p/${project}/d/${design}/sketch`)
-    // X56（ADR-0089）：草图 = 浏览的画布 + 编辑层
-    await expect(page.locator('.canvas .edit-layer')).toBeAttached({ timeout: LOAD_BUDGET })
+    // 第二十八轮（IA-32）：草图 = 浏览的画布（只读），画布带 data-sketch
+    await expect(page.locator('.canvas[data-sketch]')).toBeAttached({ timeout: LOAD_BUDGET })
     await expect(page.locator('.vue-flow__node').first()).toBeVisible({ timeout: LOAD_BUDGET })
   } catch (e) {
     await restore()
@@ -350,4 +356,45 @@ export async function sketchOn(
 export async function projectFix(page: Page) {
   await openCheckList(page)
   return page.locator('.panel .scope-check [data-group="fix"]')
+}
+
+/**
+ * 第二十八轮（PO-2）：智能体写草图的替身——往设计的某张草图里加模块（与 sketch write 落盘后的文件同形），页面随文件推送刷新。
+ * E2E 不在页面上改草图（界面只读），要有改动时用它。
+ */
+export function agentAddsModules(
+  design: string,
+  mount: string,
+  mods: readonly { id: string; name: string }[],
+  opts: { project?: string; queries?: readonly [string, string][] } = {},
+) {
+  const file = path.join(modelDir(opts.project ?? 'h5p-arch-desk'), 'designs', design, 'sketches', `${mount}.yaml`)
+  const doc = parseYaml(fs.readFileSync(file, 'utf8')) as { sketch: { modules?: unknown[]; relations?: unknown[] } }
+  doc.sketch.modules = [...(doc.sketch.modules ?? []), ...mods.map(m => ({ id: `${mount}.${m.id}`, name: m.name }))]
+  // 关系（短 ID 对：from → to，queries）：与 sketch write 的 connect 落盘同形
+  const rels = (opts.queries ?? []).map(([from, to]) => ({
+    id: `rel.e2e-${from}`,
+    from: `${mount}.${from}`,
+    to: `${mount}.${to}`,
+    type: 'queries',
+    description: '读编辑会话',
+  }))
+  if (rels.length) doc.sketch.relations = [...(doc.sketch.relations ?? []), ...rels]
+  fs.writeFileSync(file, stringifyYaml(doc))
+}
+
+/** IA-34：在「改动」页底部「设计认可」（可带理由），等到「已认可」 */
+export async function acceptDesign(page: Page, reason = '', rows = 1) {
+  const tab = await openChangesTab(page)
+  // 等页面读到智能体刚写的草图（文件推送 → 重新加载），再认可：认可带的是页面读到的那一份指纹
+  await expect(tab.getByTestId('change-row')).toHaveCount(rows, { timeout: LOAD_BUDGET })
+  const btn = tab.getByTestId('accept-bar').getByTestId('accept-button')
+  await expect(btn).toBeEnabled({ timeout: LOAD_BUDGET })
+  await btn.click()
+  const dlg = page.getByTestId('accept-dialog')
+  if (reason) await dlg.getByTestId('accept-reason').fill(reason)
+  await dlg.getByTestId('accept-confirm').click()
+  await expect(dlg).toHaveCount(0, { timeout: LOAD_BUDGET })
+  await expect(page.locator('.info-bar .chip.accepted')).toHaveText('已认可', { timeout: LOAD_BUDGET })
+  return tab
 }
