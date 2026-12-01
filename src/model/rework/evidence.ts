@@ -212,7 +212,8 @@ export function evidenceOf(core: EvidenceCore, a: EvidenceAnchor): EvidenceDoc {
       break
     }
     case 'b': {
-      const [from, to] = a.key.split('=>').map(x => x.trim())
+      // 批 4（CV-7）：处的键是视图节点对，框外一端写成 `boundary:<模块>`——依据按模块认（同 CLI 手写的 b:<模块>=><模块>）
+      const [from, to] = a.key.split('=>').map(x => x.trim().replace(/^boundary:/, ''))
       depsCase(from, to, true)
       break
     }

@@ -963,8 +963,19 @@ const statusLine = computed(() => {
 }
 
 .empty-claim {
+  /* CV-10：放在画布下方三分之一处，不压住这一层的模块（W3：说明在视口层） */
+  place-content: end center;
+  padding-bottom: 22vh;
   color: var(--text-2);
   font-size: 13px;
+}
+
+.empty-claim > span {
+  padding: 6px 14px;
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: var(--pill-radius);
+  box-shadow: var(--card-shadow);
 }
 
 .empty-claim .link {

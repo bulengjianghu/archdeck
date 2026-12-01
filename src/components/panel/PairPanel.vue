@@ -60,7 +60,7 @@ const allDeps = computed(() => {
     const md = r.moduleDeps.get(d.key)
     const f = md?.files[0]
     const names = [...new Set((md?.files ?? []).flatMap(x => x.names ?? []))]
-    return { ...d, group: md ? depGroupOf(md) : ('type' as const), files: md?.files.length ?? 0, at: f ? `${f.from}:${f.line}` : '', names }
+    return { ...d, group: md ? depGroupOf(md) : ('type' as const), files: md?.files.length ?? 0, at: f ? `${f.from.split('/').pop()}:${f.line}` : '', path: f ? `${f.from}:${f.line}` : '', names }
   })
   return DEP_GROUPS.map(g => ({ ...g, items: rows.filter(x => x.group === g.group).sort((x, y) => depName(x.key).localeCompare(depName(y.key))) })).filter(
     g => g.items.length,
@@ -68,12 +68,14 @@ const allDeps = computed(() => {
 })
 const allCount = computed(() => allDeps.value.reduce((n, g) => n + g.items.length, 0))
 const undescribedCount = computed(() => allDeps.value.reduce((n, g) => n + g.items.filter(x => x.undescribed).length, 0))
-const depGroupOpen = ref<Set<string>>(new Set(['interaction']))
+/** 缺省展开第一个非空的组（多数时是交互使用），其余收起；单击组头切换 */
+const depGroupToggled = ref<Set<string>>(new Set())
+const groupOpen = (g: string) => (allDeps.value[0]?.group === g) !== depGroupToggled.value.has(g)
 const toggleGroup = (g: string) => {
-  const s2 = new Set(depGroupOpen.value)
+  const s2 = new Set(depGroupToggled.value)
   if (s2.has(g)) s2.delete(g)
   else s2.add(g)
-  depGroupOpen.value = s2
+  depGroupToggled.value = s2
 }
 const isSel = (kind: string, id: string) => sel.value?.kind === kind && sel.value.id === id
 </script>
@@ -101,10 +103,10 @@ const isSel = (kind: string, id: string) => sel.value?.kind === kind && sel.valu
         <template v-else>都已写进描述或不需要写（只引类型、纯值、组装、继承）</template>
       </p>
       <div v-for="g in allDeps" :key="g.group" class="dep-group" :data-dep-group="g.group">
-        <button type="button" class="group-head" :aria-expanded="depGroupOpen.has(g.group)" @click="toggleGroup(g.group)">
-          <span aria-hidden="true">{{ depGroupOpen.has(g.group) ? '▾' : '▸' }}</span> {{ g.label }} <span class="n">{{ g.items.length }}</span>
+        <button type="button" class="group-head" :aria-expanded="groupOpen(g.group)" @click="toggleGroup(g.group)">
+          <span aria-hidden="true">{{ groupOpen(g.group) ? '▾' : '▸' }}</span> {{ g.label }} <span class="n">{{ g.items.length }}</span>
         </button>
-        <ul v-if="depGroupOpen.has(g.group)" class="plain">
+        <ul v-if="groupOpen(g.group)" class="plain">
           <li v-for="d in g.items" :key="d.key" class="rel" :data-dep="d.key">
             <button class="link" :class="{ cur: isSel('dep', d.key) }" @click="desk.select({ kind: 'dep', id: d.key })">{{ depName(d.key) }}</button>
             <code v-if="d.names.length" class="nm">{{ d.names.slice(0, 2).join(', ') }}{{ d.names.length > 2 ? ' …' : '' }}</code>
@@ -112,7 +114,7 @@ const isSel = (kind: string, id: string) => sel.value?.kind === kind && sel.valu
             <span v-if="d.violation" class="tag" :class="d.violation === 'known' ? 'known' : 'violation'"
               >违反规则{{ d.violation === 'known' ? '（已登记）' : '' }}</span
             >
-            <EvidenceLink :anchor="`d:${d.key}`" :summary="`${d.at}${d.files > 1 ? ` 等 ${d.files} 处` : ''}`" />
+            <EvidenceLink :anchor="`d:${d.key}`" :summary="`${d.at}${d.files > 1 ? ` 等 ${d.files} 处` : ''}`" :title="d.path" />
             <button class="link" data-testid="pair-code-locate" @click="desk.select({ kind: 'dep', id: d.key })">在图上 ›</button>
           </li>
         </ul>
@@ -121,7 +123,7 @@ const isSel = (kind: string, id: string) => sel.value?.kind === kind && sel.valu
     <p v-else-if="hasCode" class="code-go">
       <button class="link" data-testid="pair-open-code" @click="desk.code.open('fact')">这对模块的全部代码联系 ›</button>
     </p>
-    <Section v-if="row" title="差异" :count="row.members.length" data-sec="pair.diff">
+    <Section v-if="row && lens !== 'fact'" title="差异" :count="row.members.length" data-sec="pair.diff">
       <ul class="plain members">
         <li v-for="(m, i) in row.members" :key="`${m.kind}:${m.id}`">
           <button

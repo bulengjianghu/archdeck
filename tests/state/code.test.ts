@@ -93,3 +93,12 @@ describe('CV-7、TD-13 处 ↔ 件互查', () => {
     expect(placeOfTodo(null, items[0])).toBeNull()
   })
 })
+
+describe('W4-11 描述为空引导只算只看依赖静息时画得出来的依赖', () => {
+  it('依赖全是只引类型（缺省收起）时不出引导——点了会看到空图', () => {
+    const base = { lens: 'claim' as const, contrastAvailable: true, playing: false, view: { edges: [] } as unknown as LevelView }
+    const c = { claims: new Map(), deps: new Map([['a->b', {}]]), counts: {}, places: [], inner: new Map() } as unknown as LevelContrast
+    expect(emptyClaimOf({ ...base, contrast: c, drawableDeps: 0 })).toBe(false)
+    expect(emptyClaimOf({ ...base, contrast: c, drawableDeps: 3 })).toBe(true)
+  })
+})

@@ -2,7 +2,8 @@
  * 「代码 ▾」的派生（ADR-0096，CV-1、CV-2、CV-9、CV-10；第二十八轮批 4）：一次浏览会话里「代码画法」要读的几样，都是纯函数——
  * - codeSourceOf：下拉旁标的事实来源（W4-3）：当前版本 = 源码树 HEAD（事实就是从它读的），任务视角 = 任务 head；读不到 git 写「当前源码」；
  * - quietDiffOf：代码 ▾ 关时右上的静息差异提示（W2，CV-9）——N 与对照画布条同源（levelContrast.counts.places，含已登记的处，W4-5）；
- * - emptyClaimOf：描述为空引导（W2，CV-10）——本层没有任何主张关系的线、却有投影到两个不同节点的代码依赖；与静息提示互斥（W4-4）。
+ * - emptyClaimOf：描述为空引导（W2，CV-10）——本层没有任何主张关系的线、却有投影到两个不同节点、只看依赖静息时画得出来的代码依赖
+ *   （只引类型的缺省收起，不算，议 W4-11：否则点了引导看到的是空图）；与静息提示互斥（W4-4）。
  * 视图状态层：换一个前端（CLI）不需要它们（判别法，工程原则 3）。
  */
 import type { LevelContrast, LevelView } from '@/model'
@@ -36,6 +37,8 @@ interface Quiet {
   playing: boolean
   contrast: LevelContrast | null
   view: LevelView | null
+  /** 只看依赖静息时会画出来的依赖条数（只引类型的缺省收起，不算）；不给时按 contrast.deps 的条数 */
+  drawableDeps?: number
 }
 const quiet = (i: Quiet) => i.lens === 'claim' && i.contrastAvailable && !i.playing && !!i.contrast && !!i.view
 
@@ -44,7 +47,7 @@ export function emptyClaimOf(i: Quiet): boolean {
   if (!quiet(i)) return false
   const v = i.view!
   const claims = v.edges.length + (v.shelfEdges?.length ?? 0) + (v.coreEdges?.length ?? 0)
-  return claims === 0 && i.contrast!.deps.size > 0
+  return claims === 0 && (i.drawableDeps ?? i.contrast!.deps.size) > 0
 }
 
 /** CV-9：静息差异提示——N 处与第 1 处的键（`<from>=><to>`，点了停在这里）；没有差异、或描述为空引导出现时为 null（W4-4） */

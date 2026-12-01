@@ -11,6 +11,8 @@ import { computed, ref, shallowRef, watch } from 'vue'
 import type { Router } from 'vue-router'
 import {
   RELATION_TYPES,
+  depGroupOf,
+  nodeOf,
   isLong,
   uncheckedInvariants,
   planScenario,
@@ -680,6 +682,29 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     playing: playing.value,
     contrast: facts.contrast.value,
     view: view.value,
+    drawableDeps: drawableDeps.value,
+  })
+  /**
+   * W4-11：只看依赖静息时画得出来的、本级兄弟之间的依赖——只引类型的缺省收起、一端是框外芯片（边界节点）的不算；描述为空引导据此判断，
+   * 免得点了引导看到的是空图
+   */
+  const drawableDeps = computed(() => {
+    const c = facts.contrast.value
+    const r = facts.report.value
+    const idx = index.value
+    const v = view.value
+    if (!c || !r || !idx || !v) return 0
+    const present = new Set(v.nodes.map(n => n.id))
+    const inFrame = (m: string) => {
+      const id = nodeOf(idx, v, present, m)
+      return !!id && !id.startsWith('boundary:')
+    }
+    let n = 0
+    for (const k of c.deps.keys()) {
+      const md = r.moduleDeps.get(k)
+      if (md && depGroupOf(md) !== 'type' && inFrame(md.from) && inFrame(md.to)) n++
+    }
+    return n
   })
   const code = {
     source: computed(() => {

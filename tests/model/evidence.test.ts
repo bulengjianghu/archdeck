@@ -87,6 +87,9 @@ describe('EV-14 结论按差异分类（第二十八轮波 3，议）', () => {
     expect(evidenceOf(core(), A('d:lib->db')).conclusion).toMatch(/^本处差异 1 条：没写进描述 1 · 依据：代码事实 1 条$/)
     expect(evidenceOf(core(), A('r:r.use')).conclusion).toMatch(/^依据：描述 1 处；代码事实 1 条/)
   })
+  it('CV-7（批 4）：处的键里框外一端写成 boundary:<模块> 时按模块认，结论与手写的模块对相同', () => {
+    expect(evidenceOf(core(), A('b:app=>boundary:db')).conclusion).toBe(evidenceOf(core(), A('b:app=>db')).conclusion)
+  })
   it('t: 认核对里的待办键（返工项 id）：未证实的关系、未解释的依赖', () => {
     const u = evidenceOf(core(), A('t:unconfirmed:r.ghost'))
     expect(u.subject).toEqual({ kind: 'todo', key: 'unconfirmed:r.ghost' })
