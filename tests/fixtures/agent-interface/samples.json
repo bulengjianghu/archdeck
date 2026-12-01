@@ -605,14 +605,12 @@
         "text": "合入后改描述：门控的不变式",
         "module": "pipeline.provider.gate",
         "after": "merge",
-        "landing": "describe",
-        "stage": 2,
-        "stageTitle": "再搬关系"
+        "landing": "describe"
       }
     ]
   },
   "tasksStage2": {
-    "$comment": "同一份任务单 --stage 2 的输出：rows 只含第 2 阶段，counts、landings 按过滤后的行重算，stages 不变，deferred 只列该阶段的",
+    "$comment": "同一份任务单 --stage 2 的输出：rows 只含第 2 阶段，counts、landings 按过滤后的行重算，stages 不变；deferred（延后项）不分阶段、不随过滤变，照样全列",
     "schemaVersion": 1,
     "kind": "arch.tasks",
     "tool": "arch 0098/1",
@@ -699,9 +697,7 @@
         "text": "合入后改描述：门控的不变式",
         "module": "pipeline.provider.gate",
         "after": "merge",
-        "landing": "describe",
-        "stage": 2,
-        "stageTitle": "再搬关系"
+        "landing": "describe"
       }
     ]
   }

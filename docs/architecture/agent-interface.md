@@ -390,7 +390,7 @@ arch tasks --project P --design D [--stage <n>] [--format md|json] [--json]
 - 每项加 `stage`（建议阶段号，从 1 起）与 `stageTitle`；阶段由模型层按血缘与分层次序算出（TS-1）：① 新建与下层先建（新模块、被依赖的下层改动）② 搬关系（改挂、改向、换带）③ 删旧（删除、合并后的源）；同阶段内按分层次序自下而上。
 - 智能体可调：`design note` 的 `setStage { task: <项键>, stage: n, why? }` 写进设计记录 `stages[]`（04 §5）；任务项带 `stageOverride: true`，算法不变（TS-3）。
 - 作废（`void`）、被取代（被有效决定 `supersedes`）的决定不进「实施约定」（O1，DL-107）。
-- CLI、MCP、界面任务单同一个出口函数（延续 DL-37）。现有 `tasksOutput`（`TaskList`：`rows`、`unmatched`、`counts`、`landings`、`brief`…）形状不变，只增：`rows[]` 每行 `stage`、`stageTitle`、`stageOverride`；顶层 `stages[]`（各阶段的 ✓ / 待做 / 不核验数，不随过滤变）、`stageFilter`（`--stage` 的值或 `null`）、`deferred[]`（交接延后项 `after: "merge"`，不是改动项、不计入 `counts`，TS-4）。`--stage n` 时 `rows` 只含该阶段，`counts`、`landings` 按过滤后的行重算。完整样例见 `tasksWithStages`，过滤后的见 `tasksStage2`。
+- CLI、MCP、界面任务单同一个出口函数（延续 DL-37）。现有 `tasksOutput`（`TaskList`：`rows`、`unmatched`、`counts`、`landings`、`brief`…）形状不变，只增：`rows[]` 每行 `stage`、`stageTitle`、`stageOverride`；顶层 `stages[]`（各阶段的 ✓ / 待做 / 不核验数，不随过滤变）、`stageFilter`（`--stage` 的值或 `null`）、`deferred[]`（交接延后项 `after: "merge"`，不是改动项、不计入 `counts`、**不分阶段**，TS-4）。`--stage n` 时 `rows` 只含该阶段，`counts`、`landings` 按过滤后的行重算；`deferred` 不随过滤变，照样全列。完整样例见 `tasksWithStages`，过滤后的见 `tasksStage2`。
 
 ## 10. 只由人执行与页面认可端点
 
