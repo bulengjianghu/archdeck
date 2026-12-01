@@ -5,10 +5,12 @@
  * 偏差怎么判（缺模块、封闭子树多出子模块、字段不一致为错误；关系与接口没有对应为提醒，可在设计面板认可）是讲解，在标题悬停（PC-13）。
  */
 import { computed } from 'vue'
+import { useRouter } from 'vue-router'
 import { useDesk } from '@/state/inject'
 import Section from './Section.vue'
 
 const desk = useDesk()
+const router = useRouter()
 /** 偏差在哪看：设计 → 它的草图（改动 / 任务单页）；持久草图 → 那张草图 */
 const whereOf = (c: { sketch: string; design?: string }) =>
   c.design
@@ -30,7 +32,7 @@ const HINT = '草图是架构师的意图：缺模块、封闭子树多出子模
           偏差 {{ open(c) }}
         </span>
         <span v-else class="ok">一致{{ c.counts.info ? `（已认可 ${c.counts.info}）` : '' }}</span>
-        <RouterLink v-if="open(c)" class="see" :to="whereOf(c)" data-testid="intent-see">查看偏差 ›</RouterLink>
+        <button v-if="open(c)" class="link see" data-testid="intent-see" @click="router.push(whereOf(c))">查看偏差 ›</button>
       </li>
     </ul>
   </Section>

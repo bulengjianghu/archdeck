@@ -22,7 +22,9 @@ const status = computed(() => desk.evolution.status.value)
 <template>
   <div class="history-doc" data-testid="history-doc">
     <p v-if="!module" class="empty" data-testid="history-none">选中一个模块，看改过它的提交</p>
-    <p v-else-if="status !== 'ready'" class="empty" data-testid="history-loading">{{ status === 'loading' ? '正在读提交记录…' : '没有提交记录（源码不在本机或不是 git 仓库）' }}</p>
+    <p v-else-if="status !== 'ready'" class="empty" data-testid="history-loading">
+      {{ status === 'loading' ? '正在读提交记录…' : '没有提交记录（源码不在本机或不是 git 仓库）' }}
+    </p>
     <p v-else-if="!m || !m.changes" class="empty" data-testid="history-none">近 {{ stats?.days ?? '—' }} 天没有提交改过它</p>
     <template v-else>
       <p class="head" data-testid="history-head">

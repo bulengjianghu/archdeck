@@ -77,7 +77,8 @@ const pct = (x: number | null) => (x === null ? '—' : `${Math.round(x * 100)}%
 const suggestions = computed(() => r.value?.sharedSuggestions ?? [])
 const sharedCount = computed(() => (shared.value?.modules ?? 0) + suggestions.value.length)
 /** PO-7（ADR-0098）：角色归智能体——界面只给「复制给智能体的引用」，人在对话里同意后智能体 role set --said */
-const roleRef = (id: string) => `请把模块「${name(id)}」（${id}）定为共用件：先听我确认，再用 npm run arch -- role set --module ${id} --role shared --said "<我的原话>"`
+const roleRef = (id: string) =>
+  `请把模块「${name(id)}」（${id}）定为共用件：先听我确认，再用 npm run arch -- role set --module ${id} --role shared --said "<我的原话>"`
 
 // ── 未证实的关系（K5、K6）：证实行的证据 ──
 const UNCONFIRMED_CAP = 30
@@ -205,7 +206,12 @@ const maxFileCycle = computed(() => Math.max(0, ...(r.value?.fileCycles ?? []).m
         <ul class="plain" data-testid="shared-suggestions">
           <li v-for="s in suggestions" :key="s.module" class="suggestion" :data-module="s.module">
             <button class="link" :data-ref-module="s.module" @click="desk.revealModule(s.module)">{{ name(s.module) }}</button>
-            <CopyRef v-if="desk.write.canEditRules" :text="roleRef(s.module)" label="复制给智能体" title="定角色归智能体：复制一句话给你的智能体，它带你的原话去写" />
+            <CopyRef
+              v-if="desk.write.canEditRules"
+              :text="roleRef(s.module)"
+              label="复制给智能体"
+              title="定角色归智能体：复制一句话给你的智能体，它带你的原话去写"
+            />
             <ul class="reasons muted">
               <li v-for="(t, i) in s.reasons" :key="i">{{ t }}</li>
             </ul>

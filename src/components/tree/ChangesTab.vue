@@ -40,7 +40,7 @@ const blocking = computed(() => checks.value?.blocking ?? 0)
 const acceptBlocked = computed(() => approval.acceptBlocked.value)
 const accepting = ref(false)
 /** H19：认可的决定记录（design.yaml 的 approval；有项目级决定记录时以它为准） */
-const acceptedBy = computed<{ who: string; when: string; reason?: string } | null>(() => null)
+const acceptedBy = computed(() => desk.decisions.accepted.value)
 const tasks = computed(() => approval.tasks.value)
 const rowOf = computed(() => new Map((tasks.value?.rows ?? []).filter(r => r.n !== null && !r.provisional).map(r => [r.n!, r])))
 const withdrawn = computed(() => tasks.value?.state === 'withdrawn')
@@ -143,7 +143,9 @@ function hoverItem(it: { n: number; modules: string[]; relations: string[] } | n
         设计认可：{{ acceptedBy.who }} · {{ acceptedBy.when }}<template v-if="acceptedBy.reason"> · 理由「{{ acceptedBy.reason }}」</template>
         <span class="muted"> · 已写入决定记录</span>
       </template>
-      <template v-else>设计认可：{{ approval.approvedAt()?.slice(0, 16).replace('T', ' ') ?? '' }}<span class="muted"> · 认可时登记了各张草图的指纹</span></template>
+      <template v-else
+        >设计认可：{{ approval.approvedAt()?.slice(0, 16).replace('T', ' ') ?? '' }}<span class="muted"> · 认可时登记了各张草图的指纹</span></template
+      >
     </div>
     <!-- IA-35：两种比较——相对基线（我改了什么）｜ 相对当前版本（实现还差什么） -->
     <div v-if="isDesign && desk.edit.twoBases" class="compare-seg" role="group" aria-label="比较对象" data-testid="compare-seg">
@@ -232,8 +234,8 @@ function hoverItem(it: { n: number; modules: string[]; relations: string[] } | n
             <span class="aim" title="单击：画布居中" aria-hidden="true">⌖</span>
             <span class="meta"
               ><span class="id">{{ titleOf(i).sub }}</span> · {{ i.round ? `第 ${i.round} 轮` : '起始' }} · {{ i.by === 'ai' ? 'AI' : '你'
-              }}<template v-if="sheets.length > 1"> · {{ sheetName(i.mount) }}</template
-            ></span>
+              }}<template v-if="sheets.length > 1"> · {{ sheetName(i.mount) }}</template></span
+            >
           </button>
           <span v-if="taskMode && rowOf.get(i.n)" class="landing" :class="rowOf.get(i.n)!.landing" data-testid="task-landing">{{
             LANDING[rowOf.get(i.n)!.landing]
@@ -273,7 +275,13 @@ function hoverItem(it: { n: number; modules: string[]; relations: string[] } | n
         blocking ? `还有 ${blocking} 项要先处理` : acceptBlocked
       }}</span>
       <span v-else class="why ok">检查单已过，可以认可</span>
-      <button class="accept" data-testid="accept-button" :disabled="!!acceptBlocked" :title="acceptBlocked ?? '认可这份设计：先看全设计的改动与影响面'" @click="accepting = true">
+      <button
+        class="accept"
+        data-testid="accept-button"
+        :disabled="!!acceptBlocked"
+        :title="acceptBlocked ?? '认可这份设计：先看全设计的改动与影响面'"
+        @click="accepting = true"
+      >
         设计认可
       </button>
     </footer>

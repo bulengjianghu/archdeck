@@ -86,19 +86,19 @@ const groups = computed(() => [
               <span v-if="e.by === 'human'" class="muted by" title="最后由人改过">人</span>
             </button>
             <div v-if="opened === e.id" class="detail">
-                <dl>
-                  <template v-for="f in FIELDS[g.k]" :key="f.key">
-                    <template v-if="valueOf(e, f.key)">
-                      <dt>{{ f.label }}</dt>
-                      <dd>{{ valueOf(e, f.key) }}</dd>
-                    </template>
+              <dl>
+                <template v-for="f in FIELDS[g.k]" :key="f.key">
+                  <template v-if="valueOf(e, f.key)">
+                    <dt>{{ f.label }}</dt>
+                    <dd>{{ valueOf(e, f.key) }}</dd>
                   </template>
-                  <template v-if="g.k === 'q' && (e as NoteOpen).closed">
-                    <dt>结项</dt>
-                    <dd>{{ (e as NoteOpen).closed!.decision ?? '已结' }}</dd>
-                  </template>
-                </dl>
-                <p class="muted small">{{ e.by === 'human' ? '人' : 'AI' }} · {{ e.at }}</p>
+                </template>
+                <template v-if="g.k === 'q' && (e as NoteOpen).closed">
+                  <dt>结项</dt>
+                  <dd>{{ (e as NoteOpen).closed!.decision ?? '已结' }}</dd>
+                </template>
+              </dl>
+              <p class="muted small">{{ e.by === 'human' ? '人' : 'AI' }} · {{ e.at }}</p>
             </div>
           </li>
         </ul>
@@ -113,7 +113,9 @@ const groups = computed(() => [
       </h4>
       <template v-if="decOpen">
         <p v-if="dec.error.value" class="warn small">{{ dec.error.value }}</p>
-        <p v-else-if="!dec.rows.value.length" class="muted small">还没有：认可、写理由放行、认可偏差，以及智能体带你的原话执行的回到起草、交接结项、提前生效、归档，都记在这里。</p>
+        <p v-else-if="!dec.rows.value.length" class="muted small">
+          还没有：认可、写理由放行、认可偏差，以及智能体带你的原话执行的回到起草、交接结项、提前生效、归档，都记在这里。
+        </p>
         <template v-for="g in dgroups" :key="g.k">
           <div v-if="g.rows.length" class="dgrp" :data-group="g.k">
             <p class="sub">{{ g.title }} {{ g.rows.length }}</p>

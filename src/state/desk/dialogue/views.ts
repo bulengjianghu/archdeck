@@ -208,7 +208,8 @@ export function renarrateView(
   module: string,
 ): RenarrateView {
   const last = transcript[transcript.length - 1]
-  const onModule = (e: DialogueEntry | undefined) => e?.role === 'user' && e.input.mode === 'renarrate' && e.anchor.kind === 'module' && e.anchor.module === module
+  const onModule = (e: DialogueEntry | undefined) =>
+    e?.role === 'user' && e.input.mode === 'renarrate' && e.anchor.kind === 'module' && e.anchor.module === module
   if (run.status === 'running' && run.mode === 'renarrate' && onModule(last)) return { state: 'running' }
   for (let k = transcript.length - 1; k >= 0; k--) {
     const u = transcript[k]

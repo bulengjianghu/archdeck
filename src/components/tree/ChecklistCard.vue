@@ -46,7 +46,11 @@ const toggleOpen = (key: string) => {
 const waivable = (it: CheckItem) => !!(it as CheckItem & { waivable?: boolean }).waivable && !!it.module
 /** 复制引用：设计 · 类别 · 原文（智能体凭它定位） */
 const refOf = (it: CheckItem) =>
-  [`架构台 · 设计「${desk.versions.design.value?.name ?? ''}」认可前检查 · ${CHECK_KIND_LABELS[it.kind] ?? it.kind}：${it.text}`, it.module ? `模块 ${it.module}` : '', it.mount ? `草图 ${it.mount}` : '']
+  [
+    `架构台 · 设计「${desk.versions.design.value?.name ?? ''}」认可前检查 · ${CHECK_KIND_LABELS[it.kind] ?? it.kind}：${it.text}`,
+    it.module ? `模块 ${it.module}` : '',
+    it.mount ? `草图 ${it.mount}` : '',
+  ]
     .filter(Boolean)
     .join('\n')
 
@@ -121,7 +125,7 @@ watch(
       另有 {{ checks.handoffHidden }} 条旧交接不列（已写进记录 / 流程动作 / 已结项 / 认可之后的实现工作）
     </p>
     <p v-if="ov.impact" class="impact" data-testid="checklist-impact" title="影响面，按当前描述估（DL-97）：与认可总览同一份">
-      影响面：直接改 {{ ov.impact.directCount }} 个模块<template v-if="ov.direct.length"
+      影响面：直接改动 {{ ov.impact.directCount }} 个模块<template v-if="ov.direct.length"
         >（<span v-for="(g, k) in ov.direct" :key="g.group" :data-group="g.group">{{ k ? ' · ' : '' }}{{ GROUP_LABEL[g.group] }} {{ g.modules.length }}</span
         >）</template
       >

@@ -1,20 +1,22 @@
 // @vitest-environment jsdom
 /**
- * W4 架构台界面收尾（底稿 §14.4、§14.5；接口约定 55）：A1 待办入口去 GIX「等你」、A2 画布角标「n 件在 GIX 处理 ↗」、
- * A5 核对卡只读、每条写去向（待确认 → R1 决定卡，待修 → R4 线索）。GIX 一律是假的回应（fakeGix）。
+ * 第二十八轮（PO-1、PO-8，ADR-0098）：界面不再出现 GIX；核对卡上 own / baseline 是认可类，先预览、二次确认。
+ * todoRoute、designLead 这两个纯函数仍在（GIX 拆分线删），这里留着它们的测试直到删除。
  */
 import { afterEach, describe, expect, it } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import Panel from '../../src/components/panel/Panel.vue'
 import CanvasTitle from '../../src/components/CanvasTitle.vue'
+import GovernanceConfirm from '../../src/components/panel/GovernanceConfirm.vue'
+import { NO_WRITER } from '../../src/state/sync/writer'
+import type { ModelWriter } from '../../src/state/useDeskState'
 import { createDeskState } from '../../src/state/useDeskState'
 import { DESK_STATE } from '../../src/state/inject'
 import { resetGixLinks } from '../../src/state/sync/gix'
 import { todoRoute } from '../../src/state/desk/browse/todoRoutes'
 import { sampleFiles } from '../fixtures/sample'
 import type { FileDep } from '../../src/model'
-import { fakeGix } from './fakeGix'
 
 const mounted: VueWrapper[] = []
 afterEach(() => {
@@ -56,83 +58,76 @@ async function open(url: string, Comp: typeof Panel | typeof CanvasTitle = Panel
   return { wrapper, desk }
 }
 
-describe('A2 画布角标', () => {
-  it('「n 件在 GIX 处理 ↗」：n 与链接取自 /api/arch/pending（经开发服务器）；n = 0 不画', async () => {
-    await fakeGix('test', { pending: { count: 3, url: 'http://gix.test/waiting?arch=test' } })
-    const { wrapper } = await open('/', CanvasTitle)
-    const pill = wrapper.find('[data-gix-pill]')
-    expect(pill.text()).toBe('3 件在 GIX 处理 ↗')
-    expect(pill.attributes('href')).toBe('http://gix.test/waiting?arch=test')
-    expect(pill.attributes('target')).toBe('_blank')
-    expect(wrapper.find('[data-todo-pill]').exists()).toBe(false)
-    resetGixLinks()
-    await fakeGix('test', { pending: { count: 0, url: 'http://gix.test/waiting' } })
-    const zero = await open('/', CanvasTitle)
-    expect(zero.wrapper.find('[data-gix-pill]').exists()).toBe(false)
-  })
-  it('没设 GIX_URL：写「GIX 没接上」，不问角标数', async () => {
-    const g = await fakeGix('test', { connected: false })
-    const { wrapper } = await open('/', CanvasTitle)
-    expect(wrapper.find('[data-gix-pill]').text()).toBe('GIX 没接上')
-    expect(g.calls.some(c => c.url.includes('pending'))).toBe(false)
+describe('PO-1（第二十八轮）：画布与核对卡不出现 GIX', () => {
+  it('画布左上角没有 GIX 角标；核对卡卡顶只写范围，条目没有「交给 GIX」与去向', async () => {
+    const t = await open('/', CanvasTitle)
+    expect(t.wrapper.find('[data-gix-pill]').exists()).toBe(false)
+    const { wrapper } = await open('/?sel=m:infra')
+    expect(wrapper.find('[data-testid="check-scope"]').text()).not.toContain('GIX')
+    expect(wrapper.find('[data-testid="check-to-gix"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('GIX')
   })
 })
 
-describe('A5 核对卡只读、每条写去向', () => {
-  it('卡顶「全项目在 GIX 等你 ↗」；待确认与待修每条「交给 GIX」，没有「确认」按钮；提示没有去向', async () => {
-    await fakeGix('test')
-    const { wrapper, desk } = await open('/?v=s&sel=m:infra')
-    const t = desk.todo.of('infra')!
-    expect(t.confirm.length).toBe(1)
-    expect(t.fix.length).toBeGreaterThan(0)
-    expect(wrapper.find('[data-testid="check-scope"] [data-gix-waiting]').text()).toBe('全项目在 GIX 等你 ↗')
-    expect(wrapper.find('[data-testid="check-confirm"]').exists()).toBe(false)
-    expect(wrapper.findAll('[data-group="confirm"] [data-testid="check-where"]')).toHaveLength(t.confirm.length)
-    expect(wrapper.findAll('[data-group="fix"] [data-testid="check-where"]')).toHaveLength(t.fix.length)
-    expect(wrapper.find('[data-group="confirm"] [data-testid="check-where"]').attributes('data-via')).toBe('decision')
-    expect(wrapper.find('[data-group="fix"] [data-testid="check-where"]').attributes('data-via')).toBe('lead')
-    expect(wrapper.findAll('[data-group="hint"] [data-testid="check-where"]')).toHaveLength(0)
-  })
-  it('待确认「交给 GIX」发 R1（confirm_owned，带锚点与出处），回执后写「在 GIX：K-n · 等你 ↗」', async () => {
-    const g = await fakeGix('test')
-    const { wrapper } = await open('/?v=s&sel=m:infra')
-    await wrapper.find('[data-group="confirm"] [data-testid="check-to-gix"]').trigger('click')
-    await flushPromises()
-    const sent = g.calls.find(c => c.url.startsWith('/api/gix/decision'))!
-    expect(sent.url).toBe('/api/gix/decision?archProject=test')
-    expect(sent.body).toMatchObject({
-      type: 'confirm_owned',
-      anchors: ['m:infra'],
-      after: ['review'],
-      modules: ['infra'],
-      source: { arch_item: expect.stringMatching(/^review:/) },
+describe('PO-8（H20）：own / baseline 在核对卡上认可——先预览、确认带 expect、二次确认显示等价命令', () => {
+  const ownedIssues = [
+    { severity: 'error' as const, code: 'owned.changed', message: '人拥有的文件「intent/roles.yaml」和登记时不一样了', file: 'intent/roles.yaml' },
+  ]
+  async function openOwned(writer: Partial<ModelWriter>) {
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: { render: () => null } }] })
+    await router.push('/')
+    const desk = createDeskState(async () => ({ dir: 'model/test', files: sampleFiles(), ownedIssues }), {
+      source,
+      project: 'test',
+      writer: { ...NO_WRITER, ...writer },
     })
-    expect((sent.body as { request_id: string }).request_id).toMatch(/^test:confirm_owned:[0-9a-f]{12}$/)
-    const where = wrapper.find('[data-group="confirm"] [data-testid="check-where"] a')
-    expect(where.text()).toMatch(/^在 GIX：K-\d+ · 等你 ↗$/)
-    expect(where.attributes('href')).toMatch(/^http:\/\/gix\.test\/cards\/K-\d+$/)
-  })
-  it('待修「交给 GIX」发 R4（type: fix）；再打开时按 request_id 查回去向（同一条目同一个键）', async () => {
-    const g = await fakeGix('test')
-    const first = await open('/?v=s&sel=m:infra')
-    await first.wrapper.find('[data-group="fix"] [data-testid="check-to-gix"]').trigger('click')
+    desk.attachRouter(router)
+    await desk.init()
     await flushPromises()
-    const sent = g.calls.find(c => c.url.startsWith('/api/gix/lead'))!
-    // C-7：source.ref 是描述的 source.commit（夹具没写时为 current）
-    expect(sent.body).toMatchObject({ type: 'fix', source: { ref: expect.any(String), check: expect.any(String) } })
-    expect(first.wrapper.find('[data-group="fix"] [data-testid="check-where"]').text()).toMatch(/^在 GIX：L-\d+ ↗$/)
-    // 另开一份（新的页面会话）：只按 request_id 批量查，查回同一条线索
-    const again = await open('/?v=s&sel=m:infra')
-    const lookups = g.calls.filter(c => c.url.startsWith('/api/gix/where'))
-    expect(lookups.length).toBeGreaterThan(0)
-    expect(again.wrapper.find('[data-group="fix"] [data-testid="check-where"]').text()).toMatch(/^在 GIX：L-\d+ ↗$/)
+    const global = { provide: { [DESK_STATE as symbol]: desk }, plugins: [router] }
+    const panel = mount(Panel, { global })
+    const dialog = mount(GovernanceConfirm, { global })
+    mounted.push(panel, dialog)
+    await flushPromises()
+    return { desk, panel, dialog }
+  }
+
+  it('「认可 own ›」打开确认：等价命令、登记的文件与指纹；确认带预览时的 expect 与理由；成功写「已写决定记录」', async () => {
+    const calls: unknown[] = []
+    const { panel, dialog } = await openOwned({
+      ownPreview: async () => ({ ok: true, preview: { files: [{ path: 'intent/roles.yaml', sha1: 'abc12345ff' }] } }),
+      own: async b => (calls.push(b), { ok: true, file: 'governance/owned.json', note: '登记 1 个文件的指纹', decision: 'D-1' }),
+    })
+    await panel.find('[data-testid="check-own"]').trigger('click')
+    await flushPromises()
+    expect(dialog.find('[data-testid="governance-command"]').text()).toBe('npm run arch -- own --files intent/roles.yaml')
+    expect(dialog.find('[data-testid="governance-files"]').text()).toContain('intent/roles.yaml')
+    await dialog.find('[data-testid="governance-reason"]').setValue('已核对，以此为准')
+    await dialog.find('[data-testid="governance-ok"]').trigger('click')
+    await flushPromises()
+    expect(calls).toEqual([{ files: ['intent/roles.yaml'], expect: { 'intent/roles.yaml': 'abc12345ff' }, reason: '已核对，以此为准' }])
+    expect(dialog.find('[data-testid="governance-result"]').text()).toContain('已写决定记录')
   })
-  it('GIX 没接上：每条写「GIX 没接上」，不发请求', async () => {
-    const g = await fakeGix('test', { connected: false })
-    const { wrapper } = await open('/?v=s&sel=m:infra')
-    expect(wrapper.find('[data-testid="check-to-gix"]').exists()).toBe(false)
-    expect(wrapper.find('[data-group="confirm"] [data-testid="check-where"]').text()).toBe('GIX 没接上')
-    expect(g.calls.every(c => c.url.endsWith('api/gix/status'))).toBe(true)
+
+  it('打开确认后文件又改过（fingerprint）：没执行，写原因并给「重新查看 ›」，重新取预览', async () => {
+    let previews = 0
+    const { panel, dialog } = await openOwned({
+      ownPreview: async () => (previews++, { ok: true, preview: { files: [{ path: 'intent/roles.yaml', sha1: `v${previews}` }] } }),
+      own: async () => ({
+        ok: false,
+        error: '文件在你打开确认后又改过，请重新查看再认可',
+        rejected: [{ op: 0, kind: 'own', code: 'fingerprint', message: '文件在你打开确认后又改过，请重新查看再认可' }],
+      }),
+    })
+    await panel.find('[data-testid="check-own"]').trigger('click')
+    await flushPromises()
+    await dialog.find('[data-testid="governance-ok"]').trigger('click')
+    await flushPromises()
+    expect(dialog.find('[data-testid="governance-result"]').text()).toContain('没执行：文件在你打开确认后又改过')
+    await dialog.find('[data-testid="governance-reload"]').trigger('click')
+    await flushPromises()
+    expect(previews).toBe(2)
+    expect(dialog.find('[data-testid="governance-result"]').exists()).toBe(false)
   })
 })
 

@@ -200,7 +200,8 @@ export const EMPTY_DIALOGUE: DialogueState = {
  * DL-12：重讲只对模块（它改的是这个模块的题解）；锚点不是模块时请求按「问」发。
  * PO-10（ADR-0098，第二十八轮 L-UI）：对话只问——「改」不再是页面的模式，任何来源的「改」一律按「问」发（写草图归智能体）
  */
-export const modeFor = (anchor: Anchor, mode: DialogueMode): DialogueMode => (mode === 'edit' ? 'ask' : mode === 'renarrate' && anchor.kind !== 'module' ? 'ask' : mode)
+export const modeFor = (anchor: Anchor, mode: DialogueMode): DialogueMode =>
+  mode === 'edit' ? 'ask' : mode === 'renarrate' && anchor.kind !== 'module' ? 'ask' : mode
 
 /** DL-72 修订（PO-10）：草图里只问，与锁定无关 */
 export const sketchMode = (_lock: string | undefined): DialogueMode => 'ask'

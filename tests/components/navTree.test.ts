@@ -38,9 +38,9 @@ const railNames = (wrapper: Awaited<ReturnType<typeof mountTree>>['wrapper']) =>
 const pageName = (wrapper: Awaited<ReturnType<typeof mountTree>>['wrapper']) => wrapper.find('[data-side-page-name]').text()
 
 describe('模块树', () => {
-  it('LY-31、T3、W4 A1：竖栏三页（模块、场景、文件，待办页删除）；模块页「筛选 ▾」里没有树模式；展开到当前层次并标出它，选中的模块高亮', async () => {
+  it('LY-31、T3、W4 A1、IA-36：竖栏四页（模块、场景、设计、文件，待办页删除）；模块页「筛选 ▾」里没有树模式；展开到当前层次并标出它，选中的模块高亮', async () => {
     const { wrapper, row } = await mountTree('/?level=infra.framework&sel=m:infra.framework.sm')
-    expect(railNames(wrapper)).toEqual(['模块', '场景', '文件'])
+    expect(railNames(wrapper)).toEqual(['模块', '场景', '设计', '文件'])
     expect(pageName(wrapper)).toBe('模块')
     await wrapper.find('[data-side-filter]').trigger('click')
     expect(wrapper.find('[data-filter-pop]').text()).not.toContain('按文件')

@@ -2,7 +2,7 @@
 /**
  * 检视器的文字字段（X41，ADR-0071；第二十八轮 IA-32，ADR-0095）：设计在界面上只读——字段一律是阅读样式的正文，不再点击即输入。
  * 写字段归智能体（sketch write）；commit 等写入参数保留在签名里只为不动调用方（死代码清理另排），这里不调用。
- * 空值写占位说明（灰字，如「还没写」）。
+ * 空值一律写「还没写」（灰字；原来的输入占位说明是写给编辑的，只读时不显示）。
  */
 const props = withDefaults(
   defineProps<{
@@ -24,14 +24,9 @@ const empty = () => !props.value.trim()
 </script>
 
 <template>
-  <span
-    class="rd ro"
-    :class="[size, { mono, multi: multiline, empty: empty() }]"
-    :data-name="name"
-    :aria-label="label"
-    data-readonly
-    >{{ empty() ? placeholder || '还没写' : value }}</span
-  >
+  <span class="rd ro" :class="[size, { mono, multi: multiline, empty: empty() }]" :data-name="name" :aria-label="label" data-readonly>{{
+    empty() ? '还没写' : value
+  }}</span>
 </template>
 
 <style scoped>

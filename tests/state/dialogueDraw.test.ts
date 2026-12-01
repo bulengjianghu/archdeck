@@ -101,18 +101,6 @@ function harness(sketch?: Partial<DialogueSketchPort>, lock?: string) {
 }
 
 describe('DL-58 画成设计稿', () => {
-  it('草图里（DL-73）：直接以「按方案画」加原问答作为一轮改动发出，打开对话标签；没有切模式这一步', async () => {
-    const { d, sent, answered, opened } = harness({})
-    const id = await answered()
-    expect(d.state.value.mode).toBe('edit')
-    expect(d.draw(id, 0, 1)).toEqual({ kind: 'sent' })
-    await Promise.resolve()
-    expect(d.state.value.mode).toBe('edit')
-    expect(sent.at(-1)).toMatchObject({ mode: 'edit', design: 'd1', text: expect.stringMatching(/^按「方案 C：按领域拆」画成设计稿/) })
-    expect(sent.at(-1)!.text).toContain('问：为什么分在一层？')
-    expect(opened()).toBe(1)
-  })
-
   it('设计锁定（已认可等）时不画，给出原因', async () => {
     const { d, sent, answered } = harness({}, '设计已认可，回到起草才能改')
     const id = await answered()

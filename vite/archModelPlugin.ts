@@ -63,7 +63,7 @@ import { loadModel } from '../src/model'
 import { LEDGER_PAGE_LIMIT, governanceDir, ownedIssues as projectOwnedIssues, readBaseline, readLedger } from './governanceStore'
 import type { CodeFactsSummary, FactsPayload, ModelIndex, ModuleRole, RawFile, RuleKind, SourcePayload } from '../src/model'
 import { agentConfigFromEnv, agentSettings, createAgentRunner } from './agentProcess'
-import { AGENT_EVENT, recordOutcome, startTurn } from './agentTurn'
+import { AGENT_EVENT, startTurn } from './agentTurn'
 
 export const MODEL_CHANGED_EVENT = 'arch-model:changed'
 export const PROJECTS_FILE = 'projects.json'
@@ -142,7 +142,7 @@ export function archModelPlugin(options: { modelRoot: string; root: string }): P
         const [url] = (req.url ?? '').split('?')
         // DL-59：对话的模型与推理强度（各模式的配置与本机缺省），对话标签显示
         if (url === '/agent/config' && req.method === 'GET') return json(res, agentSettings(agentConfig))
-        const a = /^\/agent\/([^/]+)\/(turn|stop|outcome)$/.exec(url)
+        const a = /^\/agent\/([^/]+)\/(turn|stop)$/.exec(url)
         if (!a) return next()
         if (req.method !== 'POST') return json(res, { error: '只接受 POST' }, 405)
         const origin = req.headers.origin
@@ -163,10 +163,6 @@ export function archModelPlugin(options: { modelRoot: string; root: string }): P
             return json(res, { error: '正文不是 JSON' }, 400)
           }
           if (a[2] === 'stop') return json(res, { stopped: runner.stop(project, (body as { turn?: string }).turn) })
-          if (a[2] === 'outcome') {
-            const r = recordOutcome(modelRoot, project, body)
-            return r.ok ? json(res, r) : json(res, { error: r.error }, r.status)
-          }
           startTurn({ modelRoot, root, runner, facts }, project, body).then(
             r => (r.ok ? json(res, r) : json(res, { error: r.error }, r.status)),
             e => json(res, { error: e instanceof Error ? e.message : String(e) }, 500),

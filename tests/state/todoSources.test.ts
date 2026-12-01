@@ -63,7 +63,7 @@ describe('TD-9 待办同源（本项目、h5player）', () => {
     }, 120_000)
 
   for (const project of PROJECTS)
-    it(`${project}（W4 A1、A2，挂载）：画布没有待办胶囊、竖栏没有待办页；没设 GIX_URL 时画布角标写「GIX 没接上」`, async () => {
+    it(`${project}（W4 A1、A2，挂载）：画布没有待办胶囊、竖栏没有待办页；画布上不出现 GIX（PO-1，第二十八轮）`, async () => {
       const { desk, router } = await open(project)
       const global = { provide: { [DESK_STATE as symbol]: desk }, plugins: [router] }
       const title = mount(CanvasTitle, { global })
@@ -71,8 +71,8 @@ describe('TD-9 待办同源（本项目、h5player）', () => {
       await flushPromises()
       expect(title.find('[data-todo-pill]').exists()).toBe(false)
       expect(side.find('[data-rail=todo]').exists()).toBe(false)
-      expect(title.find('[data-gix-pill]').attributes('data-gix-pill')).toBe('off')
-      expect(title.find('[data-gix-pill]').text()).toBe('GIX 没接上')
+      expect(title.find('[data-gix-pill]').exists()).toBe(false)
+      expect(title.text()).not.toContain('GIX')
       title.unmount()
       side.unmount()
     }, 120_000)

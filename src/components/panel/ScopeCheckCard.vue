@@ -92,9 +92,7 @@ watch(
 
 <template>
   <div class="scope-check">
-    <p class="scope-line" data-testid="check-scope">
-      范围：{{ scopeName }}{{ members ? ' 的成员及其子模块' : isSystem ? ' 全项目' : ' 及其子模块' }}
-    </p>
+    <p class="scope-line" data-testid="check-scope">范围：{{ scopeName }}{{ members ? ' 的成员及其子模块' : isSystem ? ' 全项目' : ' 及其子模块' }}</p>
     <section class="card check-card" data-card="check" :data-count="loading ? undefined : count">
       <h3 class="head">
         <!-- Codex S2：数据没到（待办还没算、代码事实读取中）时卡头写「读取中」，不借用「都正常」 -->
@@ -136,7 +134,9 @@ watch(
             <div class="acts">
               <button v-if="it.target" class="link" data-testid="check-on-map" @click="go(it.target, true)">在图上 ›</button>
               <button v-if="gov.enabled && isOwned(it)" class="link strong" data-testid="check-own" @click="gov.open('own', ownedFiles)">认可 own ›</button>
-              <button v-else-if="gov.enabled && isBaseline(it)" class="link strong" data-testid="check-baseline" @click="gov.open('baseline')">认可新基线 ›</button>
+              <button v-else-if="gov.enabled && isBaseline(it)" class="link strong" data-testid="check-baseline" @click="gov.open('baseline')">
+                认可新基线 ›
+              </button>
               <CopyRef v-else :text="fixRef(it)" />
             </div>
           </div>

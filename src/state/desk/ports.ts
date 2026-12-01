@@ -30,8 +30,7 @@ export type { ArchivePreview }
  * （code 为 fingerprint 时页面写「文件在你打开确认后又改过，请重新查看再认可」，PO-8）。决定记录号在 decision。
  */
 export type WriteOutcome =
-  | { ok: true; file: string; note?: string; decision?: string }
-  | { ok: false; error: string; rejected?: readonly WriteRejected[]; decision?: string }
+  { ok: true; file: string; note?: string; decision?: string } | { ok: false; error: string; rejected?: readonly WriteRejected[]; decision?: string }
 
 /** own 的预览（规格 §10）：将登记的文件与当前指纹（null = 文件已删、确认时去掉条目） */
 export interface OwnPreview {

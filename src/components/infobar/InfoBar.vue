@@ -24,7 +24,8 @@ const latest = computed(() => !!d.value && d.value.revisions[d.value.revisions.l
 /** 身份：名称、名称的说明（title）、状态 chip */
 const who = computed(() => {
   if (mode === 'commit') return { name: c.value?.short ?? '', title: [c.value?.hash, c.value?.subject].filter(Boolean).join('\n'), chip: c.value?.date }
-  if (isIntentVersion(v)) return { name: intentName(v.intent), title: `持久草图 intent/${v.intent}.yaml：人拥有的长期约束；对比当前版本（改它归智能体）`, chip: '持久 · 人拥有' }
+  if (isIntentVersion(v))
+    return { name: intentName(v.intent), title: `持久草图 intent/${v.intent}.yaml：人拥有的长期约束；对比当前版本（改它归智能体）`, chip: '持久 · 人拥有' }
   const status = d.value ? DESIGN_STATUS_LABELS[d.value.status] : undefined
   if (mode === 'sketch') return { name: d.value?.name ?? '', title: d.value?.goal ?? '架构师画的局部描述（X1–X4）', chip: status }
   return { name: d.value?.name ?? '', title: r.value?.date ? `${r.value.id} · ${r.value.date}` : '', chip: status }

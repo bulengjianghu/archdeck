@@ -98,9 +98,9 @@ describe('V15、PC-1：头部 + 三卡', () => {
 })
 
 describe('CD-6、CD-7：核对一张卡', () => {
-  it('卡顶写范围与去 GIX「等你」的入口（W4 A1：GIX 没接上时写「GIX 没接上」）；卡头件数 = desk.todo.of(主语).count，为 0 时写「都正常」', async () => {
+  it('卡顶只写范围（第二十八轮不出现 GIX，PO-1）；卡头件数 = desk.todo.of(主语).count，为 0 时写「都正常」', async () => {
     const { wrapper, desk } = await mountPanel('/?sel=m:infra')
-    expect(wrapper.find('[data-testid="check-scope"]').text()).toMatch(/^范围：Infrastructure 及其子模块 · GIX 没接上$/)
+    expect(wrapper.find('[data-testid="check-scope"]').text()).toMatch(/^范围：Infrastructure 及其子模块$/)
     const k = desk.todo.of('infra')!.count
     expect(wrapper.find('[data-card="check"]').attributes('data-count')).toBe(String(k))
     expect(wrapper.find('[data-testid="check-head"]').text()).toBe(k ? `⚠ ${k} 件要处理` : '✓ 都正常')

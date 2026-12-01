@@ -80,35 +80,23 @@ async function setup(sketch = SKETCH) {
   return { desk, global, accepted }
 }
 
-describe('LY-22 检查单条目', () => {
-  it('勾只给「需要你做的事」，带第 N 轮；每条可展开、可跳；记录类给补草图 / 作废', async () => {
+describe('LY-22、IA-34 检查单条目（第二十八轮：只显示、由智能体处理）', () => {
+  it('每条：类别 · 结论（可展开）、一句「待…」、复制引用；没有勾、没有「不用做了 / 补草图 / 作废」；卡头写「只显示 · 由智能体处理」', async () => {
     const { global } = await setup()
     const w = mount(ChecklistCard, { global })
     mounted.push(w)
     const rows = w.findAll('[data-testid="check-item"]')
     expect(rows).toHaveLength(2)
+    expect(w.find('[data-testid="checklist-head"]').text()).toContain('只显示 · 由智能体处理')
     const handoff = w.find('[data-check="handoff"]')
-    expect(handoff.find('[data-testid="check-done"]').exists()).toBe(true)
     expect(handoff.text()).toContain('第 1 轮')
-    expect(w.find('[data-check="record"] [data-testid="check-done"]').exists()).toBe(false)
-    expect(w.find('[data-testid="record-fill"]').exists()).toBe(true)
-    expect(w.find('[data-testid="record-void"]').exists()).toBe(true)
-    expect(w.findAll('[data-testid="check-jump"]')).toHaveLength(2)
+    expect(handoff.find('[data-testid="check-waiting"]').text()).toBe('待你在对话里决定，智能体记录')
+    for (const id of ['check-done', 'handoff-dropped', 'record-fill', 'record-void', 'drift-refresh', 'drift-keep', 'explainer-generate-all'])
+      expect(w.find(`[data-testid="${id}"]`).exists(), id).toBe(false)
+    expect(w.findAll('[data-testid="copy-ref"]')).toHaveLength(2)
     const text = handoff.find('button.text')
     await text.trigger('click')
     expect(text.attributes('aria-expanded')).toBe('true')
-  })
-  it('「不用做了」与「这条作废」落盘后条目消失，检查单全绿', async () => {
-    const { desk, global } = await setup()
-    const w = mount(ChecklistCard, { global })
-    mounted.push(w)
-    await w.find('[data-testid="handoff-dropped"]').trigger('click')
-    await flushPromises()
-    expect(desk.record.notes.value.handoffs[0]).toMatchObject({ outcome: 'dropped', round: 1 })
-    await w.find('[data-testid="record-void"]').trigger('click')
-    await flushPromises()
-    expect(desk.edit.checklist.value!.green).toBe(true)
-    expect(w.find('[data-testid="checklist-head"]').text()).toContain('认可前检查全绿')
   })
 })
 

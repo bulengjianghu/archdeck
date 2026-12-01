@@ -2,7 +2,6 @@
  * AI 回合与三种撤回（第二十一轮波 2，T2.3；DA-6、DA-9、CI-5，DL-1、DL-2、DL-19）：编辑会话上的纯转移每条一测，
  * 外加对话会话在草图里的转移（缺省「改」、改 / 问切换、锚点带当前张）与协调者把一轮的改动块交给编辑会话。
  */
-import { shallowRef } from 'vue'
 import { describe, expect, it } from 'vitest'
 import {
   applyDesignEdit,
@@ -16,7 +15,7 @@ import {
 } from '../../src/model'
 import { begin, redo, apply } from '../../src/state/transition/session'
 import { applyRound, latestLive, planWithdrawRound, roundState, withdrawItem, withdrawRound } from '../../src/state/transition/rounds'
-import { anchorOf, anchorText, createDialogue, dialogueTransition, EMPTY_DIALOGUE, type AgentPush, type AgentTransport } from '../../src/state/desk/dialogue'
+import { anchorOf, anchorText, dialogueTransition, EMPTY_DIALOGUE } from '../../src/state/desk/dialogue'
 
 const MODULES = `
 modules:
@@ -146,21 +145,19 @@ describe('X7j 修订：合并不改写关系端点（ADR-0066）', () => {
 })
 
 describe('DL-19、DL-72 对话在草图里', () => {
-  it('DL-72：草图里「改 / 问」合一——模式只由锁定决定，切不了；发出的一轮一律按「改」（锁定时按「问」）；离开时回到「问」，当前版本上不能切「改」', () => {
+  it('DL-72 修订（PO-10，第二十八轮）：对话只问——草图里缺省「问」、切不到「改」，发出的「改」按「问」；重讲只在锚点是模块时', () => {
     const inSketch = dialogueTransition(EMPTY_DIALOGUE, { type: 'setPerspective', perspective: 'sketch', anchor: { kind: 'none' } })
-    expect(inSketch.mode).toBe('edit')
-    expect(dialogueTransition(inSketch, { type: 'setMode', mode: 'renarrate' }).mode).toBe('edit')
-    expect(dialogueTransition(inSketch, { type: 'setMode', mode: 'ask' }).mode).toBe('edit')
-    // 输入里写的模式不算数：草图里一律按「改」发
-    const sent = dialogueTransition(inSketch, { type: 'send', input: { text: '为什么这样分？', mode: 'ask', images: [] } })
-    expect(sent.run).toMatchObject({ status: 'running', mode: 'edit' })
-    // 锁定时按「问」发，解锁回到「改」
+    expect(inSketch.mode).toBe('ask')
+    expect(dialogueTransition(inSketch, { type: 'setMode', mode: 'edit' }).mode).toBe('ask')
+    const sent = dialogueTransition(inSketch, { type: 'send', input: { text: '把 A 拆开', mode: 'edit', images: [] } })
+    expect(sent.run).toMatchObject({ status: 'running', mode: 'ask' })
+    expect(dialogueTransition(inSketch, { type: 'send', input: { text: '重讲', mode: 'renarrate', images: [] } }).run).toMatchObject({ mode: 'ask' })
+    const onModule = dialogueTransition(inSketch, { type: 'setAnchor', anchor: { kind: 'module', module: 'm' } })
+    expect(dialogueTransition(onModule, { type: 'send', input: { text: '重讲', mode: 'renarrate', images: [] } }).run).toMatchObject({ mode: 'renarrate' })
+    // 锁与否都只问
     const locked = dialogueTransition(inSketch, { type: 'setLock', lock: '设计已认可' })
-    expect(locked.mode).toBe('ask')
-    expect(dialogueTransition(locked, { type: 'send', input: { text: '把 A 拆开', mode: 'edit', images: [] } }).run).toMatchObject({ mode: 'ask' })
-    expect(dialogueTransition(locked, { type: 'setLock', lock: null }).mode).toBe('edit')
+    expect([locked.mode, dialogueTransition(locked, { type: 'setLock', lock: null }).mode]).toEqual(['ask', 'ask'])
     const out = dialogueTransition(inSketch, { type: 'setPerspective', perspective: 'structure', anchor: { kind: 'none' } })
-    expect(out.mode).toBe('ask')
     expect(dialogueTransition(out, { type: 'setMode', mode: 'edit' }).mode).toBe('ask')
   })
   it('草图里的锚点总带当前张：选中框为框，没有选中为挂载点；锚点条写「当前张 …」', () => {
@@ -169,59 +166,5 @@ describe('DL-19、DL-72 对话在草图里', () => {
     const name = (id: string) => ({ 'state.desk': 'DeskState', 'state.desk.edit': '编辑' })[id]
     expect(anchorText(null, { kind: 'module', module: 'state.desk', sheet: 'state.desk' }, name)).toBe('当前张 DeskState')
     expect(anchorText(null, { kind: 'module', module: 'state.desk.edit', sheet: 'state.desk' }, name)).toBe('当前张 DeskState · 编辑')
-  })
-  it('协调者：「改」的一轮说完时先把改动块交给编辑会话，结果写进提议卡并补记进设计的转录；请求带设计与草图上下文', async () => {
-    let push: (e: AgentPush) => void = () => {}
-    const sent: unknown[] = []
-    const recorded: unknown[] = []
-    const transport: AgentTransport = {
-      turn: async (_p, req) => (sent.push(req), { ok: true }),
-      stop: async () => {},
-      outcome: async (p, r) => void recorded.push({ p, ...r }),
-      subscribe: (_p, cb) => ((push = cb), () => {}),
-    }
-    const applied: string[] = []
-    const d = createDialogue({
-      project: 'p',
-      index: shallowRef(null),
-      selection: shallowRef(null),
-      step: shallowRef(null),
-      perspective: shallowRef('sketch'),
-      transport,
-      openTab: () => {},
-      sketch: {
-        active: () => true,
-        design: () => 'd1',
-        mount: () => 'fe.ui',
-        context: () => ({
-          design: 'd1',
-          mount: 'fe.ui',
-          current: { id: 'd1', mount: 'fe.ui' },
-          others: [],
-          baseline: { modules: [], relations: [] },
-          changes: [],
-          principle: null,
-        }),
-        apply: (_b, turn) => (
-          applied.push(turn),
-          { kind: 'proposal', applied: true, round: 1, numbers: [1], impact: { modules: 2, scenarios: 0, fresh: false } }
-        ),
-        nameOf: () => undefined,
-      },
-    })
-    expect(d.state.value.mode).toBe('edit')
-    d.send({ text: '合并', mode: 'edit', images: [] })
-    await Promise.resolve()
-    expect(sent[0]).toMatchObject({ mode: 'edit', design: 'd1', sketch: { mount: 'fe.ui' }, anchor: { kind: 'module', module: 'fe.ui', sheet: 'fe.ui' } })
-    expect(d.editing()).toBe(true)
-    const turn = (d.state.value.run as { turn: string }).turn
-    push({ turn, type: 'done', blocks: [{ kind: 'edit', ops: [MERGE] }] })
-    expect(applied).toEqual([turn])
-    expect(d.state.value.transcript.at(-1)).toMatchObject({ role: 'agent', outcome: { kind: 'proposal', round: 1 } })
-    // 收尾 S3（DL-51）：提议卡的结果随设计的转录落盘
-    expect(recorded).toEqual([
-      { p: 'p', design: 'd1', turn, outcome: { kind: 'proposal', applied: true, round: 1, numbers: [1], impact: { modules: 2, scenarios: 0, fresh: false } } },
-    ])
-    expect(d.editing()).toBe(false)
   })
 })

@@ -1,5 +1,5 @@
 /**
- * 对话的同步适配器（DA-11）：页面经开发服务器的 POST /agent/<项目>/turn、/stop 起停一轮（/outcome 补记提议卡结果，DL-51；GET /agent/config 取模型与推理强度，DL-59），agent 的输出经推送通道 `arch-agent:event` 回来。
+ * 对话的同步适配器（DA-11）：页面经开发服务器的 POST /agent/<项目>/turn、/stop 起停一轮（第二十八轮：/outcome 补记提议卡结果随「改」撤掉，PO-10；GET /agent/config 取模型与推理强度，DL-59），agent 的输出经推送通道 `arch-agent:event` 回来。
  * 外界是状态的投影：这里只搬运请求与事件，不改对话会话（会话只经 dialogueTransition 改变）。
  */
 import type { AgentSettings } from '@/model'
@@ -27,7 +27,8 @@ export function httpAgentTransport(base: string, events: AgentEvents | undefined
         error: `${AGENT_UNREACHABLE}${e instanceof Error ? e.message : String(e)}`,
       })),
     stop: async (project: string, turn: string) => void (await post(`agent/${encodeURIComponent(project)}/stop`, { turn }).catch(() => null)),
-    outcome: async (project, record) => void (await post(`agent/${encodeURIComponent(project)}/outcome`, record).catch(() => null)),
+    // PO-10：「改」撤掉，没有提议卡结果要补记
+    outcome: async () => {},
     // DL-59：对话的模型与推理强度
     settings: async () => {
       const res = await fetch(`${base}agent/config`).catch(() => null)

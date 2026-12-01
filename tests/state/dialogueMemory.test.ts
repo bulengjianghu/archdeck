@@ -125,42 +125,14 @@ describe('DL-69、DL-67 协调者：两轮对话', () => {
     return { d, sent, applied, recorded, finish }
   }
 
-  it('后一轮的请求带着前一轮的问题与结论（第一轮不带）；草图里一律按「改」发', async () => {
+  it('后一轮的请求带着前一轮的问题与结论（第一轮不带）；草图里只问（PO-10，「改」也按「问」发）', async () => {
     const { d, sent, finish } = harness()
     d.send({ text: '编辑会话放哪层？', mode: 'ask', images: [] })
     await Promise.resolve()
-    expect(sent[0]).toMatchObject({ mode: 'edit', recent: [] })
+    expect(sent[0]).toMatchObject({ mode: 'ask', recent: [] })
     finish([{ kind: 'answer', parts: [{ text: '降到规则层。理由略。' }] }])
     d.send({ text: '那就这么改', mode: 'edit', images: [] })
     await Promise.resolve()
-    expect(sent[1].recent).toEqual([{ question: '编辑会话放哪层？', conclusion: '降到规则层。' }])
-  })
-
-  it('记录操作不交给编辑分组：只剩记录的改动块整块拿掉；结果并上接入层写记录的结果，提议卡随转录补记', async () => {
-    const { d, applied, recorded, finish } = harness()
-    const record = { written: ['记决定 d1：降到规则层'], skipped: [] }
-    d.send({ text: '定了', mode: 'edit', images: [] })
-    await Promise.resolve()
-    finish([{ kind: 'edit', ops: [{ op: 'noteDecision', question: 'q', choice: 'c' }] }], { record })
-    expect(applied[0]).toEqual([])
-    expect(d.state.value.transcript.at(-1)).toMatchObject({ role: 'agent', outcome: { kind: 'record', record } })
-    expect(recorded).toEqual([])
-    d.send({ text: '再加个框并记下', mode: 'edit', images: [] })
-    await Promise.resolve()
-    finish(
-      [
-        {
-          kind: 'edit',
-          ops: [
-            { op: 'edit', sketch: 'p', edit: { op: 'addModule', parent: 'p', name: 'X' } },
-            { op: 'noteLineage', from: 'a', to: 'b', kind: 'move' },
-          ],
-        },
-      ],
-      { record },
-    )
-    expect(applied[1]).toEqual([{ kind: 'edit', ops: [{ op: 'edit', sketch: 'p', edit: { op: 'addModule', parent: 'p', name: 'X' } }] }])
-    expect(d.state.value.transcript.at(-1)).toMatchObject({ outcome: { kind: 'proposal', record } })
-    expect(recorded[0]).toMatchObject({ kind: 'proposal', record })
+    expect(sent[1]).toMatchObject({ mode: 'ask', recent: [{ question: '编辑会话放哪层？', conclusion: '降到规则层。' }] })
   })
 })

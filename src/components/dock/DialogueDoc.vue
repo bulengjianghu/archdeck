@@ -168,11 +168,7 @@ const chipTitle = computed(() =>
     : `下一句话挂在${anchorKind(s.value.anchor)}「${chipText.value}」上，连同它的上下文交给 AI；在画布上换选中即换。单击定位`,
 )
 const placeholder = computed(() =>
-  s.value.run.status === 'running'
-    ? 'AI 回合中…'
-    : mode.value === 'renarrate'
-      ? '说说这张图 / 这段讲法要怎么改…'
-      : '问一问…',
+  s.value.run.status === 'running' ? 'AI 回合中…' : mode.value === 'renarrate' ? '说说这张图 / 这段讲法要怎么改…' : '问一问…',
 )
 function onKey(e: KeyboardEvent) {
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
@@ -1086,9 +1082,6 @@ const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '�
 .sp {
   flex: 1;
 }
-
-
-
 
 .menu {
   position: absolute;

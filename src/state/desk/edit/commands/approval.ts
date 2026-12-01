@@ -103,7 +103,7 @@ export function createApproval(i: ApprovalInputs) {
     return { groups, total: items.length, impact, direct: impact ? directByGroup(impact) : [] }
   })
 
-  async function act(action: 'accept' | 'withdraw' | 'abandon'): Promise<ApprovalOutcome> {
+  async function act(action: 'accept' | 'withdraw' | 'abandon', reason?: string): Promise<ApprovalOutcome> {
     const s = status.value
     if (!i.design || !s) return { ok: false, reason: '只有设计能改状态' }
     if (i.aiBusy?.()) return { ok: false, reason: AI_BUSY }
@@ -121,7 +121,14 @@ export function createApproval(i: ApprovalInputs) {
     // DL-49：认可时把认可前总览读到的影响面一并交给写端点，记成估算
     const impact = action === 'accept' ? overview.value.impact : null
     const estimate = action === 'accept' ? { modules: impact?.modules ?? [], fresh: impact?.fresh ?? false } : undefined
-    const r = await i.writer.designStatus({ design: i.design, action, ...(sketches ? { sketches } : {}), ...(estimate ? { estimate } : {}) })
+    const why = reason?.trim()
+    const r = await i.writer.designStatus({
+      design: i.design,
+      action,
+      ...(sketches ? { sketches } : {}),
+      ...(estimate ? { estimate } : {}),
+      ...(why ? { reason: why } : {}),
+    })
     if (!r.ok) return { ok: false, reason: r.error }
     await i.reload()
     return { ok: true }
@@ -239,7 +246,8 @@ export function createApproval(i: ApprovalInputs) {
     status,
     acceptBlocked,
     overview,
-    accept: () => act('accept'),
+    /** 设计认可（界面唯一的状态动作，ADR-0098 决策 3）：理由可写，写进决定记录 */
+    accept: (reason?: string) => act('accept', reason),
     withdraw: () => act('withdraw'),
     abandon: () => act('abandon'),
     tasks,

@@ -98,7 +98,9 @@ const explainerRef = computed(
         <strong class="nm">{{ info.name }}</strong>
         <span v-if="status" class="chip" :class="status" data-testid="design-status">{{ DESIGN_STATUS_LABELS[status] }}</span>
       </div>
-      <p class="sub muted"><code>{{ info.id }}</code> · {{ sheets.length }} 张草图</p>
+      <p class="sub muted">
+        <code>{{ info.id }}</code> · {{ sheets.length }} 张草图
+      </p>
       <p v-if="steps.k" class="steps" data-testid="design-steps">
         第 {{ steps.k }} / 5 步 <b>{{ steps.name }}</b
         ><template v-if="steps.next">
@@ -141,9 +143,7 @@ const explainerRef = computed(
 
       <section class="sec" data-testid="design-explainers">
         <h4>图解</h4>
-        <p v-if="missing.length" class="line">
-          {{ missing.length }} 个新模块还没有图解 · <CopyRef :text="explainerRef" label="复制给智能体的指令" />
-        </p>
+        <p v-if="missing.length" class="line">{{ missing.length }} 个新模块还没有图解 · <CopyRef :text="explainerRef" label="复制给智能体的指令" /></p>
         <p class="muted line">单个模块在图解标签里「重新讲 ›」</p>
       </section>
     </template>

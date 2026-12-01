@@ -119,16 +119,7 @@ function hover(id: string | null) {
 <template>
   <div class="module-tree">
     <ul ref="root" class="tree" role="tree" @mouseleave="hover(null)">
-      <ModuleTreeNode
-        :id="idx.rootId"
-        :depth="0"
-        :ctx="ctx"
-        @pick="pick"
-        @drill="drill"
-        @toggle="toggle"
-        @hover="hover"
-        @stratum="pickStratum"
-      />
+      <ModuleTreeNode :id="idx.rootId" :depth="0" :ctx="ctx" @pick="pick" @drill="drill" @toggle="toggle" @hover="hover" @stratum="pickStratum" />
     </ul>
   </div>
 </template>

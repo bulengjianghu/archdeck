@@ -17,9 +17,16 @@ const chosen = () => props.options.find(o => o.value === props.value)
 </script>
 
 <template>
-  <span class="seg-ro" :class="[chosen()?.cls]" :aria-label="label ?? name" :data-name="name" :data-value="value ?? ''" :title="chosen()?.title" data-readonly>{{
-    chosen()?.label ?? '—'
-  }}</span>
+  <span
+    class="seg-ro"
+    :class="[chosen()?.cls]"
+    :aria-label="label ?? name"
+    :data-name="name"
+    :data-value="value ?? ''"
+    :title="chosen()?.title"
+    data-readonly
+    >{{ chosen()?.label ?? '—' }}</span
+  >
 </template>
 
 <style scoped>

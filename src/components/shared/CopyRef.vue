@@ -5,7 +5,10 @@
  */
 import { ref } from 'vue'
 
-const props = withDefaults(defineProps<{ text: string; label?: string; title?: string }>(), { label: '复制引用', title: '复制给你的智能体：界面不改，交给它去办' })
+const props = withDefaults(defineProps<{ text: string; label?: string; title?: string }>(), {
+  label: '复制引用',
+  title: '复制给你的智能体：界面不改，交给它去办',
+})
 const state = ref<'idle' | 'done' | 'fail'>('idle')
 async function copy() {
   try {

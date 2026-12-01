@@ -58,7 +58,11 @@ export function createGovernanceConfirm(i: { writer: ModelWriter; enabled: boole
     const why = reason.trim() || undefined
     const r =
       s.kind === 'own'
-        ? await i.writer.own({ files: (s.preview as OwnPreview).files.map(f => f.path), expect: ownExpect(s.preview as OwnPreview), ...(why ? { reason: why } : {}) })
+        ? await i.writer.own({
+            files: (s.preview as OwnPreview).files.map(f => f.path),
+            expect: ownExpect(s.preview as OwnPreview),
+            ...(why ? { reason: why } : {}),
+          })
         : await i.writer.baseline({ expect: { token: (s.preview as BaselinePreview).token }, ...(why ? { reason: why } : {}) })
     set({
       busy: false,

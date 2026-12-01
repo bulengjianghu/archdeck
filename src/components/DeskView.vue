@@ -39,6 +39,7 @@ import { STAGE_DISPLAY, useStageDisplay } from './stage/useStageDisplay'
 import { useEvolutionPrefs } from './display/useEvolutionPrefs'
 import { useAssemblyPrefs } from './display/useAssemblyPrefs'
 import EditDialog from './edit/EditDialog.vue'
+import GovernanceConfirm from './panel/GovernanceConfirm.vue'
 import { confirmLeave } from './edit/leave'
 
 const props = defineProps<{ project: string; design?: string; revision?: string; commit?: string; base?: string; intent?: string; task?: string }>()
@@ -351,6 +352,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
     <GuideDialog v-if="guideOpen" :section="guideSection" @close="guideOpen = false" />
     <EditDialog />
+    <!-- PO-8（H20）：own / baseline 的二次确认（核对卡打开） -->
+    <GovernanceConfirm />
   </div>
 </template>
 

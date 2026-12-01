@@ -57,7 +57,9 @@ async function onSubmit() {
       </div>
     </form>
     <p v-if="result?.ok" class="ok">
-      已写入<template v-if="result.file"> <code>{{ result.file }}</code></template>{{ result.decision ? ' · 已写决定记录' : '' }}，页面随之刷新。
+      已写入<template v-if="result.file">
+        <code>{{ result.file }}</code></template
+      >{{ result.decision ? ' · 已写决定记录' : '' }}，页面随之刷新。
     </p>
     <p v-else-if="result" class="err">{{ result.error }}</p>
   </div>
