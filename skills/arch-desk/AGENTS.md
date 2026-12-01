@@ -26,6 +26,8 @@
 
 **写，每次都读返回值 J**：`outcome` 为 `applied` / `partial` / `rejected`（退出 0 / 1；退出 2 = 什么都没写，看 `error`）。`rejected[]` 每条有 `code`：`field`（按 `field` / `value` / `message` 改）、`id-conflict`（看 `conflictWith`，不要猜着改名）、`fingerprint`（重新 `design_status` 取 sha1）、`state`、`dependent`、`refused`。只重写没落的那些。`sketch_write` 的 `hints.undescribed` 是代码里有、草图里没有的模块对：逐条判断后告诉人。
 
+**写法要点**：命令行的 `--ops`、`--file` 相对路径按你的工作目录解析；MCP 直接传内容（`ops` 数组、`yaml`、`html`）。草图按操作写：`{ "op": "edit", "sketch": "<挂载点>", "edit": { "op": "addModule", "parent": "<父>", "name": "<名>", "id": "<ID>" } }`、`connect { from, to, type }`、`updateModule { id, patch }`；设计记录：`[{ "op": "noteDecision", "question", "options", "choice", "why" }]`。`design_new` 的挂载点缺省根，根的直接子模块画在根草图里。
+
 **选项式讨论**（定结构的标准做法）：落法不止一种时，给 2–3 个选项，每个一句做法加取舍，有倾向标「推荐」→ 等人选（含糊就追问）→ `design_note` 记 `noteDecision { question, options, choice, why }`（推翻旧决定带 `supersedes`）→ `sketch_write` 落图到全落 → 告诉人界面已刷新（可给 `design_link`）→ 抛下一个问题；没想清楚的记 `noteOpen`。
 
 **流程**
@@ -34,7 +36,7 @@
 2. `design_new`（`id`、`name`、`mount`，目标是人说的就带 `said`）。
 3. 选项式讨论 → `design_note` → `sketch_write`，反复到结构定下来；写前 `sketch_validate`、写后 `sketch_check` 自检。
 4. `explainer_write` 给新模块 / 大改动写图解（设计内带 `design`）。
-5. `design_link` 把深链给人，说清检查单还差什么；要人做的事 `design_handoff` `add`（合入后才做的带 `afterMerge`）。
+5. `design_link` 把深链给人，说清检查单还差什么；要人做的事 `design_handoff` 的 `add`（合入后才做的带 `afterMerge: true`；关项用 `close: "h<N>"`、`outcome`、`said`）。
 6. 等人在界面认可：`design_status` 读到 `design.status = accepted` 才开始写代码；人要改就带原话 `design_withdraw`，回第 3 步。
 7. `tasks`（`stage` 从 1 起）按阶段取任务单改代码；✓ 由核验推出，不手工勾、不为变 ✓ 改草图或规矩。
 8. 每回合后 `turn_check`（`design: auto`）或看回合钩子回灌的「【架构台 · 上一回合结束时的结构判定】」：约定外的连线撤掉或请人说一句后回到起草；违规、环度上升改代码；只提示、不用停下来问人。

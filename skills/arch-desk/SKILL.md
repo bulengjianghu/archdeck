@@ -60,6 +60,28 @@ description: 用架构台（h5p-arch-desk）和人一起做架构设计并按设
 
 按操作写草图（`sketch write --ops`）时坏的一条只丢自己、其余照落；整份写入（`--file`）有字段错时整张不落、列出全部错字段。改正后**只重写没落的那些**。
 
+### 写命令速查（命令行；MCP 同名工具、入参同名，`--after-merge` ↔ `afterMerge`）
+
+```text
+design new      --id <设计> --name <名称> [--mount <模块 ID>] [--goal …] [--lifetime until-implemented|persistent] [--supersedes <持久草图>]
+                （挂载点缺省 root；根的直接子模块画在根草图里，不能当挂载点）
+sketch write    --design D --ops <ops.json>          ops.json = { "ops": DesignEditOp[], "withdraw"?: [改动项号] }
+sketch write    --design D --file <草图.yaml> --sketch <挂载点> [--expect <sha1>]
+design note     --design D --ops <records.json>      records.json = [{ "op": "noteDecision", "question", "options", "choice", "why" }, …]
+explainer write --module <ID> --file <图解.html> [--design D] [--notes <讲法.md>]
+design goal     --design D --text <目标> --said "<原话>"
+design withdraw | abandon --design D --said "<原话>"
+design handoff  --design D --add "<要人做的事>" [--module <ID>] [--file <路径>] [--command <命令>] [--after-merge]
+design handoff  --design D --close h<N> --outcome done|dropped --said "<原话>"
+sketch early    --design D (--preview | --apply | --revert) [--said "<原话>"]        apply / revert 要原话
+sketch archive  --design D [--preview] [--said "<原话>"]                             非预览要原话
+role set        --module <ID> --role core|shared|bus|port|adapter|none --said "<原话>"
+design status | design link --design D [--select m:<模块>]；evidence '<锚点>'；tasks --design D [--stage n]
+```
+
+- 命令行的文件参数（`--ops`、`--file`）相对路径按你的工作目录解析（经 `npm --prefix` 调用时同样）；MCP 直接传内容（`ops` 数组、`yaml` 全文、`html` 全文），不用文件。
+- 按操作写的操作：单张草图上的用 `{ "op": "edit", "sketch": "<挂载点>", "edit": { "op": "addModule", "parent": "core", "name": "乙", "id": "core.y" } }`（另有 `updateModule { id, patch }`、`connect { from, to, type }`、`removeRelation { id }`…）；跨草图的 `move`、`merge`、`split`、`remove` 直接写在顶层。设计记录的操作：`noteDecision`（可带 `closes`、`supersedes`、`keeps`）、`noteLineage`、`noteOpen`、`closeOpen`、`voidNote { id, reason }`、`setStage { task, stage, why? }`、`saveDoc { title, text, module? }`。
+
 ## 4. 选项式讨论（定结构的标准做法）
 
 人提了需求、而落法不止一种时，不要自己挑一种直接画。按这个节奏推进：
@@ -75,8 +97,8 @@ description: 用架构台（h5p-arch-desk）和人一起做架构设计并按设
 ## 5. 一次设计任务的流程
 
 1. **读现状、判断影响面**：`overview` → `locate` / `locate_paths` → `impact` → `strata` / `place`。先用一两句话告诉人「这件事会不会大面积改架构、为什么」。
-2. **建设计**：`design new --id <设计 ID> --name <名称> [--mount <模块 ID | root>] [--goal …]`。底稿从当前版本复制。目标是人说的就带 `--said`；之后改目标用 `design goal --text … --said "<原话>"`。
-3. **选项式讨论，落图**：第 4 节，反复到结构定下来。草图写法见 04 §3.10；按操作写的操作集见规格 §7.2（`edit` 包单张草图上的 `addModule`、`connect`、`updateModule`…，另有跨草图的 `move`、`merge`、`split`、`remove`）。写前可 `sketch validate`、写后 `sketch_check --design` 自检。
+2. **建设计**：`design new --id <设计 ID> --name <名称> [--mount <模块 ID>] [--goal …]`（挂载点缺省根；只动某个子模块内部时挂在那个子模块上）。底稿从当前版本复制。目标是人说的就带 `--said`；之后改目标用 `design goal --text … --said "<原话>"`。
+3. **选项式讨论，落图**：第 4 节，反复到结构定下来。草图写法见 04 §3.10，操作见上面的速查。写前可 `sketch validate`、写后 `sketch_check --design` 自检。
 4. **写图解**：给新模块或改动大的模块 `explainer write --module <ID> --file <图解.html> --design <设计>`（不通过判别时 `refused`，按原因改）。
 5. **请人看**：`design link --design <设计> [--select m:<模块>]`，把链接给人，并说清 `checklist` 里还差什么（`canAccept`、`blockedBy`）。检查单里要人做的事用 `design handoff --add "<要人做的事>"` 记下，合入后才能做的加 `--after-merge`。
 6. **等认可**：人在界面上看、问、点「认可」。你用 `design status` 读：`design.status === "accepted"`、最新一条 `design.accept` 决定记录。没认可之前不要开始改代码。人要改设计：带原话 `design withdraw` 回到起草，回第 3 步。

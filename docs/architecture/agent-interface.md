@@ -352,6 +352,28 @@ arch role set       --project P --module <ID> --role core|shared|bus|port|adapte
 
 - 效果、三关、指纹登记不变（0073、0074、TK-5）；归档三关不过 → `rejected`、`code: "state"`，`rejected[].message` 列哪一关。
 
+### 7.8 MCP 入参（与 L-API 实现对齐）
+
+入参名 = 命令行参数去掉 `--`、连字符转驼峰；命令行读文件的参数在 MCP 里直接传内容。所有写工具另有 `project?`、`said?`、`by?`。
+
+| 工具 | 入参 | 与命令行的差别 |
+|---|---|---|
+| `design_new` | `id`、`name`、`goal?`、`mount?`、`lifetime?`、`supersedes?` | — |
+| `sketch_write` | `design`、`sketch?` + `yaml?`（整份）或 `ops?`、`withdraw?`；`expect?`（sha1 或 `{ 挂载点: sha1 }`） | `--file` → `yaml` 全文；`--ops <文件>` → `ops` 数组与 `withdraw`；`--expect-json` 并入 `expect` |
+| `explainer_write` | `module`、`html`、`design?`、`notes?` | `--file` → `html` 全文；`--notes <文件>` → `notes` 全文 |
+| `design_note` | `design`、`ops` | `--ops <文件>` → `ops` 数组 |
+| `design_goal` | `design`、`text` | — |
+| `design_withdraw`、`design_abandon` | `design` | — |
+| `design_handoff` | `design`、`add?`、`module?`、`file?`、`command?`、`afterMerge?`、`close?`（`h<N>`）、`outcome?` | `--after-merge` → `afterMerge: true` |
+| `sketch_early` | `design`、`action?`（`preview` 缺省 / `apply` / `revert`） | `--apply` / `--revert` / `--preview` → `action` |
+| `sketch_archive` | `design`、`preview?` | 原有工具加 `preview`、`said` |
+| `role_set` | `module`、`role` | — |
+| `design_status` | `design` | — |
+| `design_link` | `design?`、`sketch?`、`select?` | — |
+| `evidence` | `anchor` | 位置参数 → `anchor` |
+
+`design new` 的挂载点：缺省根；根的直接子模块画在根草图里，不能当挂载点（X9，退出 2、`usage`）。
+
 ## 8. C2 状态与链接
 
 ### 8.1 `design status`

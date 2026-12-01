@@ -75,9 +75,22 @@
  *   凡是取设计的命令（tasks、sketch-check、sketch list|preview|archive、classify）都可写位置参数或 --design <设计>，没给 --project 时按设计推出项目。
  *   sketch list <设计>            设计的各张草图（挂载点、文件、是否需要初始布局）
  *   sketch preview <设计>         归档预览（DL-50）：三关、估与实际、晋升合并保留了什么（X48）、lint:model 前后（X49），不写
- *   sketch early <设计> [--apply|--revert]  提前生效（X50，只由人执行）：把认可草图里的分层、角色、骨架名称先写进人拥有的意图文件并登记；
- *                                 缺省只预览，--revert 按记录还原；重复执行是空操作
- *   sketch archive --design <设计>  归档 / 晋升（X3、X48；位置参数 <设计> 照旧可用，联调 64 A-6）：三关都过才执行；晋升与持久草图合并（草图写了的覆盖、没写的按 ID 保留）
+ *   sketch early <设计> [--apply|--revert] [--said "<原话>"]  提前生效（X50）：把认可草图里的分层、角色、骨架名称先写进人拥有的意图文件并登记；
+ *                                 缺省只预览，--revert 按记录还原；重复执行是空操作；apply / revert 由智能体带人的原话执行（DR-5）
+ *   sketch archive --design <设计> [--preview] [--said "<原话>"]  归档 / 晋升（X3、X48；位置参数 <设计> 照旧可用）：三关都过才执行；
+ *                                 晋升与持久草图合并（草图写了的覆盖、没写的按 ID 保留）；非预览要人的原话
+ *
+ *   智能体的写入与查询（第二十八轮 C1、C2、C4、C9；参数、返回值 J 与退出码见 docs/architecture/agent-interface.md §3–§9）：
+ *   design new --id <设计> --name <名称> [--mount <模块>] [--goal …] [--lifetime …] [--supersedes …]   新建设计
+ *   sketch write --design <设计> (--ops <ops.json> | --file <草图.yaml> --sketch <挂载点>) [--expect <sha1> | --expect-json …]   写草图
+ *   design note --design <设计> --ops <records.json>                写设计记录（带 keeps 的决定与 voidNote 要原话）
+ *   explainer write --module <模块> --file <图解.html> [--design <设计>] [--notes <讲法.md>]   写图解
+ *   design goal|withdraw|abandon --design <设计> [--text <目标>] --said "<原话>"
+ *   design handoff --design <设计> (--add "<事>" [--module|--file|--command …] [--after-merge] | --close h<N> --outcome done|dropped --said "<原话>")
+ *   role set --module <模块> --role core|shared|bus|port|adapter|none --said "<原话>"
+ *   design status|link --design <设计> [--sketch <挂载点>] [--select <锚点>]   设计的状态、检查单、决定记录 / 界面深链
+ *   evidence '<锚点>'                与界面「依据 ›」同一份的依据
+ *   所有写命令：--said 只填人在对话里说的原话；退出 0 全落、1 有没落的（看 rejected[]）、2 没跑成（什么都没写）
  *   classify [--design <设计> [--revision <轮次|sketch>] | --all-designs] [--core-only] [--override <文件>] [--write]
  *                                 未分类（calls）关系的查询 / 委托建议（ADR-0029 §5）：关系、两端、建议类型、置信度与依据；
  *                                 --override 为人工核对后的覆盖（关系 ID → 类型）；--write 把类型写回描述文件、说明改为交互口吻（只改 type 与 description 两个值；草图只改 type）
