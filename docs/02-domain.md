@@ -666,7 +666,7 @@
 | G19 | 行数：TS / TSX / JS / JSX / MJS / CJS / Vue 文件按物理行数统计（换行符个数，末行无换行时另计 1，空文件为 0），不区分空行与注释；接入层列文件清单时一并统计，按修改时间与大小缓存；其他文件不统计 | 定 | 源码读取 | 已实现 |
 | G20 | 超过阈值的文件为超长：阈值取描述的 `sourceLimits.maxLines`，缺省 500；`sourceLimits` 只能声明一次，重复时用第一处并提醒；只显示，不进问题列表与 `lint:model` | 定 | 加载流水线 · 类型与 Schema（isLong） | 已实现 |
 | G21 | 行数的呈现：文件树中文件显示行数、超长标红，目录显示子树行数合计与超长文件数，「只看超长」筛选；模块面板的文件显示行数，并给模块合计与超长数；文件面板显示行数与是否超长 | 定 | 源码归属（fileTree、moduleLines）· 文件树 · 属性面板 | 已实现 |
-| G22 | 自项目——描述在本工具包内、`system.source.repo` 与所在包同名（基名相同）——的源码根目录缺省为所在包目录，不按工作区根目录外推（worktree 里不设变量会静默读到主检出的旧代码；`ARCH_SOURCE_ROOT_<项目>` 仍可覆盖）；解析出源码根目录后读取该源码树的 git HEAD，与描述的 `system.source.commit` 比对：不一致时画布左上角一枚胶囊「描述落后 N 个提交」，单击展开原文「描述基于 X，源码树在 Y（差 N 个提交）」（TB-8；第十八轮修订，原为项目视图顶部的整行信息条）（N 为源码树比描述的提交多的提交数；描述目录在源码树内（自项目）时只数改了描述目录之外的提交——更新 `source.commit` 的提交本身不算落后，否则自项目永远不一致；描述的提交不在源码树历史中时注明），当前版本常显（提交 / 设计版本没有代码事实，不显示），`lint:model` 摘要给同一条提醒、不判错；一致不显示；描述未写 `commit`、源码树不在 git 仓库内（发布产物等）或 git 不可用时静默跳过 | 定（第十五轮 G7：外部审核曾因读到旧检出误报门禁红线；负责人 2026-10-29 追认，含只数描述目录之外的提交，第十五轮待裁 R12、R32）；改为胶囊：定（Y1.9，负责人 2026-10-31） | 源码读取 · 项目视图（画布标题行）· 命令行校验 | 已实现（第十八轮修订；自动化：`tests/access/readSource.test.ts`、`tests/components/sourceDelta.test.ts`） |
+| G22 | 自项目——描述在本工具包内、`system.source.repo` 与所在包同名（基名相同）——的源码根目录缺省为所在包目录，不按工作区根目录外推（worktree 里不设变量会静默读到主检出的旧代码；`ARCH_SOURCE_ROOT_<项目>` 仍可覆盖；描述在包外——`ARCH_MODEL_ROOT` 指到包外——又没设这个变量时报错、不缺省，AP-59）；解析出源码根目录后读取该源码树的 git HEAD，与描述的 `system.source.commit` 比对：不一致时画布左上角一枚胶囊「描述落后 N 个提交」，单击展开原文「描述基于 X，源码树在 Y（差 N 个提交）」（TB-8；第十八轮修订，原为项目视图顶部的整行信息条）（N 为源码树比描述的提交多的提交数；描述目录在源码树内（自项目）时只数改了描述目录之外的提交——更新 `source.commit` 的提交本身不算落后，否则自项目永远不一致；描述的提交不在源码树历史中时注明），当前版本常显（提交 / 设计版本没有代码事实，不显示），`lint:model` 摘要给同一条提醒、不判错；一致不显示；描述未写 `commit`、源码树不在 git 仓库内（发布产物等）或 git 不可用时静默跳过 | 定（第十五轮 G7：外部审核曾因读到旧检出误报门禁红线；负责人 2026-10-29 追认，含只数描述目录之外的提交，第十五轮待裁 R12、R32）；改为胶囊：定（Y1.9，负责人 2026-10-31） | 源码读取 · 项目视图（画布标题行）· 命令行校验 | 已实现（第十八轮修订；自动化：`tests/access/readSource.test.ts`、`tests/components/sourceDelta.test.ts`） |
 | G23 | worktree 里推导工作区根目录（O14，G1 旁）：命令行在链接的 git worktree 里、没设 `ARCH_WORKSPACE_ROOT` 时，工作区根目录取主检出所在目录；自项目仍按 G22 读本包（即这个 worktree）。页面与单测仍要两个环境变量（CLAUDE.md §4） | 定（O14，1a） | agent 接口（`scripts/workspace.ts`、`arch.ts`） | 已实现（1a，round28/fix-1a a4c7e72d，待合入） |
 
 ### 2.14 K 代码事实
@@ -985,11 +985,12 @@
 | EX-19 | 设计图解引用设计记录（R5 的 `notes.yaml`）：`<span data-note="<条目 id>">…</span>` 悬停显示那一条的原文（写法同上下文包的一行一条），空元素填入原文；记录里没有的 id 划删除线 | 定（R1.2「决定与血缘引用 R5 的设计记录」）；`data-note` 的写法为议 | 模型层 `dialogue/explainer.ts`（noteRefs）· `explainerFrame`（桥接脚本） | 已实现（第二十四轮 B 线；记录的来源由合并会话接到 A 线的 `desk.record`） |
 | EX-20 | 模块图解顶部「设计图解 ›」（R6，ADR-0079）：草图里的图解标签显示模块图解时顶部给「设计图解 ›」，单击临时看整份设计的图解，顶部换成「‹ 回到「X」的图解」；主语一变（选中、换张）就回到主语的图解（不另记状态）。主语本身是设计图解时不起作用 | 定（R6「模块图解顶部「设计图解 ›」」）；临时看、主语变即回为议 | 视图状态 `desk.designExplainers`（`subject`、`overview`、`showDesign`）· `DesignExplainerDoc` | 已实现（第二十五轮 D 线） |
 | EX-21 | 批量生成图解（R6，ADR-0079，走查 W3）：认可前检查单「没有图解的新模块」每条带「生成」，组头「为全部 N 个生成」——逐个排队成对话的一轮：对话空闲才发下一个，每轮先把锚点改到那个模块、发 DL-83 的那句话（锁定时按「问」）；人发的一轮在跑时等它说完；一轮说完即记「已发出」，图解写成后那一条自然从检查单消失；「停」：没发的标「已停」，正在跑的是本队列发的一轮就一并停下。同一个模块已在排或在跑不重复排；单条「生成」走同一条队列。对话自己的排队（DL-12）只排文字、锚点按发出时，不能用 | 定（R6「逐个排队，可停」）；停时连同正在跑的一轮、说完即算做完为议 | 视图状态 `edit/explainerQueue.ts`（`createExplainerQueue`，纯转移 `enqueueJobs`、`finishJob`、`stopJobs`）· 呈现层 `tree/ExplainerBatch.vue`（检查单只挂一处） | 已实现（第二十五轮 D 线） |
-| EX-22 | 图解的来历（融合 W4 A7，原型 A7）：图解 head 里单独一个 `<meta name="arch-origin" content="v1 task=<任务号> [url=<GIX 任务页>] [at=<日期>] [via=<来路>]">`（值经 encodeURIComponent），记这份图解沉淀自哪个 GIX 任务；**不进 `arch-basis`**、不参与依据比对与过期判定；`npm run arch -- explainer <模块> --origin <任务号> [--origin-url <地址>] [--origin-via post_merge]` 写入（`via` 见 GX-8）（只换这一个 meta）；图解标签在导航下写「来历：沉淀自任务 …」，有地址时链过去；版本不认识、没有 task、写坏了当没有 | 定（实施 T4.2 A7）；meta 写法与 `--origin` 入口：议 | 模型层 `explainer/html.ts`（readOriginMeta、writeOriginMeta、formatOrigin、parseOrigin）· explainerStatus.origin · 查询核心 explainers · 图解标签 ExplainerDoc | 已实现 |
+| EX-22 | 图解的来历（融合 W4 A7，原型 A7；第二十八轮起写图解时去掉，EX-27）：图解 head 里单独一个 `<meta name="arch-origin" content="v1 task=<任务号> [url=<GIX 任务页>] [at=<日期>] [via=<来路>]">`（值经 encodeURIComponent），记这份图解沉淀自哪个 GIX 任务；**不进 `arch-basis`**、不参与依据比对与过期判定；`npm run arch -- explainer <模块> --origin <任务号> [--origin-url <地址>] [--origin-via post_merge]` 写入（`via` 见 GX-8）（只换这一个 meta）；图解标签在导航下写「来历：沉淀自任务 …」，有地址时链过去；版本不认识、没有 task、写坏了当没有 | 定（实施 T4.2 A7）；meta 写法与 `--origin` 入口：议 | 模型层 `explainer/html.ts`（readOriginMeta、writeOriginMeta、formatOrigin、parseOrigin）· explainerStatus.origin · 查询核心 explainers · 图解标签 ExplainerDoc | 已实现 |
 | EX-23 | 孤儿图解（O9）：设计里被删或被合并的模块，它的图解（设计内或当前版本）标「孤儿」，不进任务单「先读」，设计页列出并提示「归档或删除由智能体执行」 | 定（O9） | 图解 · 改动项 | 待实现 |
 | EX-24 | 设计里的图解在写入层按设计的索引（草图视图的载荷 `readSketchVersion`）跑 `judgeRenarrate`，与当前版本同一个函数（三问含事实字段、模块存在、新题解过同一套检查）；设计里新建的模块能判能写，设计里没有的模块拒；通过后盖设计依据（EX-15，`d1`）；`refs.basis = { kind: design, design, version: 写入后的版本号 }`。（初版只做形状校验，合并后补丁 654d4fb7 改为本条） | 议（L-API，71 §3、§6.3） | 写入层（`judgeDesignExplainer`） | 已实现（L-API，波 2 补丁） |
 | EX-25 | 设计图解 `_design` 只过三问、模块存在按设计根判，不过模块图解的检查（EX-8 的「只讲下一层」等）：它讲整份设计，本来就会点到深处的新模块 | 议（L-API，71 §6.3） | 写入层 | 已实现（L-API，波 2 补丁） |
 | EX-26 | 重讲的判别只在写入层做一次：页面路由不预判，把重讲块整块（含事实字段）交给 `writeExplainer`，拒绝原因原样回到提议卡 | 议（L-API，71 §6.3） | 写入层 · 接入层（`vite/agentTurn.ts`） | 已实现（L-API，波 2 补丁） |
+| EX-27 | 写图解（当前版本与设计里，含界面重讲）时去掉 HTML 里的 `arch-origin` meta，不留外部系统链接（EX-22 的来历行不再写入；T6 N14） | 议（L-API，74 §3） | 模型层（`explainer/html.ts` `stripOriginMeta`）· 写入层 | 已实现（T6 修复波 L-API）（`t6FixApi`「N14」） |
 | EX-30 | 重讲一个模块的四态（讲解中 / 已更新 / 没通过检查 / 平时）由转录推出 | 议（L-UI，72 §4） | 视图状态层（`dialogue/views.ts`） | 已实现（L-UI 批 2） |
 | EX-31 | 「重新讲 ›」时对话框里写了话，那句话就是讲法要求（发出即清空） | 议（L-UI，72 §4） | 视图状态层（`dialogue/index.ts`） | 已实现（L-UI 批 2） |
 | EX-32 | 设计图解（整份设计）不在界面生成，给「复制给智能体的指令」 | 议（L-UI，72 §4）；W5 | 呈现层（`DesignExplainerDoc.vue`） | 已实现（L-UI 批 2） |
@@ -1150,6 +1151,8 @@
 | DL-114 | 检查单的 `handoff` 类只来自 `notes.yaml` 里开着且不是延后项的交接条目（页面 AI 转录撤掉后不再读转录），`key` 为 `h<N>` | 议（L-API，71 §3） | 模型层（`changes/checklist.ts`） | 已实现（L-API，波 2） |
 | DL-115 | 写理由放行存 `design.yaml` 的 `waivers: [{ kind: inbound, module, reason, at }]`（人拥有、登记指纹）；放行了的那一项不再列 | 议（L-API，71 §3） | 写入层 · 模型层 | 已实现（L-API，波 2） |
 | DL-116 | `blockedBy` = 第一类拦认可的条目「<类名> N 项」；类的次序 invalid → pending → unassigned → drift → record → handoff → structure → explainer | 议（L-API，71 §3） | 模型层（`changes/checklist.ts`） | 已实现（L-API，波 2） |
+| DL-117 | 设计草图的编辑上下文认基线的参与者（`actor.*`）：草图里能 `connect` 到参与者（参与者不画进草图），删掉的到参与者的线按号撤回能做成（T6 N1） | 议（L-API，74 §3） | 模型层（`intent/edit/design.ts`） | 已实现（T6 修复波 L-API）（`t6FixApi`「N1…」） |
+| DL-118 | 检查单「待定」一类 `open`：开着的 `noteOpen` 逐条列出，只提醒、不拦认可（契约 `blocks: false`）；页头「· 还有 N 条待定」，「待…」写「不拦认可；要定就在对话里定」 | 定（N15，负责人 2026-12-01「按推荐定」）；细节议（L-API，74 §3） | 模型层（`changes/checklist.ts`）· 视图状态层 · 呈现层（`ChecklistCard.vue`） | 已实现（T6 修复波 L-API；`t6FixApi`「N15」） |
 | DL-120 | 页面检查单多「结构漏边」一类，与 `design status` 同一个 `structureLeaks`（带 `design.yaml` 的 `waivers`），拦认可；核心模块的可放行（AP-7 的页面一侧）。invalid / pending 的来源仍与 `checklistOf` 不同（页面用会话派生），合一归编辑代码删除线 | 议（L-UI，72 §4） | 视图状态层（`state/desk/edit.ts`、`edit/checklist.ts`） | 已实现（L-UI 批 2） |
 | DL-121 | 设计信息读 `design.yaml` 的 `waivers`（`kind: inbound`） | 议（L-UI，72 §4） | 描述读取（`vite/readModelDir.ts`）· 模型层（`model/design.ts`） | 已实现（L-UI 批 2） |
 | DL-125 | AI 改动的取值宽进（O3，DA-12 的细化）：`updateModule` 的 patch 取值类型按草图 schema 查——列表字段（`codeRefs`、`includes`、`excludes`）给了一句字符串转成单元素列表、`adrs` 给了一个数转成列表，这一条照落并在提议卡注明「已自动修正」；其余类型不对的只丢这一条；落图前查草图格式，会让某张格式不合格的那一条不落（第二十八轮起同一口径用于 `sketch write --ops`，WR-3） | 定（O3，1a） | 改动项（`ops.ts` `fixPatch`）· 意图（`edit/design.ts` `introduced`） | 已实现（1a，round28/fix-1a a4c7e72d，待合入） |
@@ -1531,16 +1534,16 @@
 | 组 | 已分配（波 0 文档线） | 预留 · 波 2 L-API | 预留 · 波 2 L-UI | 预留 · 波 2 L-AGENT | 预留 · 波 3 / 波 4 |
 |---|---|---|---|---|---|
 | PO 定位与动作边界 | PO-1–PO-11 | — | PO-20–PO-25 已用；余至 PO-29 | — | — |
-| AP 智能体接口 | AP-1–AP-16 | AP-30–AP-35 已用；余至 AP-49 | — | AP-50–AP-58 已用；余至 AP-69 | — |
+| AP 智能体接口 | AP-1–AP-16 | AP-30–AP-42 已用；余至 AP-49 | — | AP-50–AP-59 已用；余至 AP-69 | — |
 | DR 决定记录 | DR-1–DR-8 | DR-10–DR-12 已用；余至 DR-19 | DR-20–DR-24 已用 | — | — |
-| WR 写入结果 | WR-1–WR-7 | WR-10–WR-17 已用；余至 WR-19 | — | — | — |
+| WR 写入结果 | WR-1–WR-7 | WR-10–WR-18 已用；余至 WR-19 | — | — | — |
 | EV 依据 | EV-1–EV-7 | EV-10–EV-14 已用；余至 EV-19 | — | — | EV-20–EV-29（波 3） |
-| TS 任务单分阶段 | TS-1–TS-7 | TS-10–TS-13 已用；余至 TS-19 | TS-20 已用；余至 TS-24 | — | — |
+| TS 任务单分阶段 | TS-1–TS-7 | TS-10–TS-14 已用；余至 TS-19 | TS-20 已用；余至 TS-24 | — | — |
 | IA 界面分档与情境入口 | IA-1–IA-41 | — | IA-42–IA-48 已用（批 2）；余至 IA-69 | — | IA-70–IA-99（批 3） |
 | CV 代码画法 | CV-1–CV-10 | — | — | — | CV-11–CV-29（批 4） |
 | TD 待办（续） | TD-13–TD-20 | — | TD-21–TD-22 已用（E1）；余至 TD-24 | — | TD-25–TD-34（批 3 E2、E4） |
-| DL 对话起草（续） | DL-107–DL-110；DL-125–DL-127（1a 登记） | DL-111–DL-116 已用；余至 DL-119 | DL-120–DL-121 已用；余至 DL-124 | — | — |
-| EX 图解（续） | EX-23 | EX-24–EX-26 已用；余至 EX-29 | EX-30–EX-33 已用；余至 EX-34 | — | — |
+| DL 对话起草（续） | DL-107–DL-110；DL-125–DL-127（1a 登记） | DL-111–DL-118 已用；余至 DL-119 | DL-120–DL-121 已用；余至 DL-124 | — | — |
+| EX 图解（续） | EX-23 | EX-24–EX-27 已用；余至 EX-29 | EX-30–EX-33 已用；余至 EX-34 | — | — |
 | X 意图（续，1a 登记） | X61–X62 | — | — | — | — |
 | G 源代码（续，1a 登记） | G23 | — | — | — | — |
 
@@ -1591,7 +1594,14 @@
 | AP-32 | `design status`：已认可时 `design.accepted = { at, decision }`（最后一条没被回到起草撤掉的 `design.accept` 决定记录；没有时 `decision: null`、`at` 取 `approval.at`）；`tasks` 只在已认可且算得出时有，算不出写进 `warnings`；`writes.last` 没写过时为 `null` | 议（L-API，71 §3） | agent 接口 | 已实现（L-API，波 2） |
 | AP-33 | `design link` 不给设计时 `checklist: null`；`--select` 去掉 `@上下文` 后放进 `sel=`（选中键不带上下文，EV-7） | 议（L-API，71 §3） | agent 接口 | 已实现（L-API，波 2） |
 | AP-34 | `sketch write --ops` 的文件接受 `{ ops, withdraw }` 或纯数组；`design note --ops` 接受 `{ ops }` 或纯数组 | 议（L-API，71 §3） | agent 接口 | 已实现（L-API，波 2） |
-| AP-35 | `hints.undescribed` 算法：本设计每张草图里画了的模块（任意深度）之间，代码事实的模块依赖两端各落到最深的画了的模块，两者不同、不互为祖先、草图里没有覆盖它的关系 → 一对；代码事实不可得时为 `null` 并写 `note`（AP-10 的细化） | 议（L-API，71 §3） | agent 接口 · 架构治理 | 已实现（L-API，波 2） |
+| AP-35 | `hints.undescribed` 算法：本设计每张草图里画了的模块（任意深度）之间，代码事实的模块依赖两端各落到最深的画了的模块，两者不同、不互为祖先、草图里没有覆盖它的关系 → 一对；代码事实不可得时为 `null` 并写 `note`（AP-10 的细化）；只列本设计涉及的层，见 TS-14 | 议（L-API，71 §3） | agent 接口 · 架构治理 | 已实现（L-API，波 2） |
+| AP-36 | 开着的改动项（编号表里没撤回的）`[{ n, key, summary }]`：`sketch write` 的 `hints.changes`、`design status` 的 `changes`，同一个函数 `openChanges`（T6 N2） | 议（L-API，74 §3） | 写入层 · agent 接口 | 已实现（T6 修复波 L-API）（`t6FixApi`「N1…N2」） |
+| AP-37 | `describe write`（CLI 与 MCP `describe_write`）是智能体写当前描述的唯一入口（ADR-0098 修订 B1）：只写 AI 拥有的 `modules/`、`scenarios/` 下的 `.yaml`，按整份文件写或删；`owned.json` 里的不写；读取指纹 `expect` 防并发；可同时推进 `system.yaml` 的 `source.commit`（只校验 7–40 位十六进制）；记 `describe.write` 决定记录，原话选填；给 `--design` 只做关联（不加设计版本号） | 议（L-API，74 §3）；入口与「技能不放宽」定（B1，负责人 2026-12-01） | 写入层（`writeDescription`）· agent 接口 | 已实现（T6 修复波 L-API）（`t6FixApi`「B1…」） |
+| AP-38 | `describe write` 的格式校验：写后比写前多出的描述错误（`loadModel`）让整批不落，出错的那份 `field`、同批其余 `refused`；路径、人拥有、指纹三项按份隔离。只判格式，不判代码事实（违规、未证实、`clarity.grew` 写完由 `lint_model` 自检） | 议（L-API，74 §3） | 写入层 | 已实现（T6 修复波 L-API）（`t6FixApi`「格式错整批不落」） |
+| AP-39 | `design link` 给了 `select` 没给 `sketch` 时，`level` 取画着它的那张草图的挂载点；页面进草图画布后落到 `level` 那一张、再选中 `sel`，地址里两个参数都留着（路由写地址比对还没走完的那次导航的目标）（T6 N3） | 议（L-API，74 §3） | agent 接口 · 视图状态层（`useDeskState`、`sync/router.ts`） | 已实现（T6 修复波 L-API）（`t6FixApi`「N3」；E2E `design-deeplink.spec.ts`） |
+| AP-40 | `locate` 认模块名：不是模块 ID、也不是清单里的文件时按名称查——名称相同（不分大小写、去空白）的唯一一个直接给模块；没有相同的再找包含的，几个时返回 `kind: "candidates"`（至多 20 个）（T6 N10） | 议（L-API，74 §3） | agent 接口（`service.ts`） | 已实现（T6 修复波 L-API）（`t6FixApi`「N10」） |
+| AP-41 | 写入层的本机文件（`.write.lock*`、`ledger.local.jsonl`）在 `governance/.gitignore` 里；取锁与记本机记录时补，缺行补行，写不了不拦写动作（T6 N13） | 议（L-API，74 §3） | 写入层（`vite/write/ignore.ts`） | 已实现（T6 修复波 L-API）（`t6FixApi`「N13」） |
+| AP-42 | `lint_model`（MCP）与 `lint:model --json`（命令行）同一个函数 `runLintModel`、同一份 JSON；不带 `--json` 的逐行输出与原来逐字节一致（T6 N9） | 议（L-API，74 §3） | 存取件（`vite/lintModel.ts`） | 已实现（T6 修复波 L-API）（`agentInterface.contract`「AP-1」） |
 | AP-50 | MCP 进程与命令行同一口径推导工作区根目录（worktree 里没设 `ARCH_WORKSPACE_ROOT` 时取主检出所在目录，G23） | 议（L-AGENT，73 §6） | 接入层 agent 接口 | 已实现（L-AGENT） |
 | AP-51 | C3 七个 MCP 工具与命令行 `--json` 同一出口函数、逐字相同（除 `generatedAt`）；入参与参数一一对应，写文件 / 只给人看的开关（`--tap`、`--preflight`、`--svg <文件>`）只在命令行（AP-1 的细化） | 议（L-AGENT，73 §6） | 接入层 | 已实现（L-AGENT） |
 | AP-52 | MCP 契约工具没跑成时返回与命令行退出 2 相同的错误文档并标 `isError`；判红（gate `red`、validate `ok: false`）不是错误；`usage` 的 message 按外壳写（AP-4 的细化） | 议（L-AGENT，73 §6） | 接入层 | 已实现（L-AGENT） |
@@ -1601,6 +1611,7 @@
 | AP-56 | 钩子判的源码根 = `$CLAUDE_PROJECT_DIR`（或输入 cwd）+ `--source-rel`：在 worktree 里开的会话判那个 worktree；不在 git 工作树里时静默不判 | 议（L-AGENT，73 §6） | 接入层（钩子脚本） | 已实现（L-AGENT） |
 | AP-57 | 钩子在工作树指纹不变时不重判、不重复回灌；任何情况下不拦、退出 0 | 推（沿用 GIX 版钩子，73 §6） | 接入层（钩子脚本） | 已实现（L-AGENT） |
 | AP-58 | 回灌与提示行不提外部系统；改约定的出路写「请人说一句、回到起草（design withdraw）」 | 议（L-AGENT，73 §6） | 接入层 · 模型层（`sketchAgainst` 说明） | 已实现（L-AGENT） |
+| AP-59 | 自项目缺省读运行中的架构台包只在描述就在包内时成立：`ARCH_MODEL_ROOT` 指到包外的描述又没设 `ARCH_SOURCE_ROOT_<项目>` 时，读命令（经 `readSourceTree`）与 `install-hooks` 报错并写明该设哪个变量，页面显示「源码不可用」、原因同一句（G22 修订，T6 N12①） | 议（L-AGENT，75 §3） | 源码读取（`vite/readSource.ts`）· agent 接口（`install-hooks`） | 已实现（T6 修复波 L-AGENT；`readSource.test.ts` G22、`installHooks.test.ts` AP-59） |
 
 ### 2.50 DR 决定记录（ADR-0098 决策 3，agent-interface §4、§5）
 
@@ -1642,6 +1653,7 @@
 | WR-15 | `design new` 的参数错（挂载点不合法、名称空、ID 不合法）是用法错：退出 2、`usage`、不记决定；只有「设计已存在」是 `rejected` / `state` | 议（L-API，71 §3）；按实现登记（71 §2-8） | 写入层 | 已实现（L-API，波 2） |
 | WR-16 | `role set` 是「设」：覆盖已有角色，`none` 去掉；草图里写了 `role` 的拒绝（M16）；写后登记 `intent/roles.yaml` 指纹。旧页面 `appendRole` 只追加（B1），页面入口已撤（PO-7） | 议（L-API，71 §3）；按实现登记（71 §2-9） | 写入层 | 已实现（L-API，波 2） |
 | WR-17 | 写锁等待：持有者活着时每 100 ms 重试，5 s 拿不到退出 2 / `io`；锁文件读不出（正在写）按「活着」等。等待是同步的（`Atomics.wait`），页面端点在开发服务器里调用时等锁期间最多阻塞事件循环 5 s | 议（L-API，71 §3）；按实现登记（71 §2-2） | 写入层（`vite/write/atomic.ts`） | 已实现（L-API，波 2） |
+| WR-18 | 操作的形状错（多出字段、缺字段、类型不对）带 `field`、`value`：取第一个出错的字段及其取值，`message` 照旧列全（T6 N4） | 议（L-API，74 §3） | 模型层（`changes/ops.ts` `shapeFieldOf`）· 写入层 | 已实现（T6 修复波 L-API）（`t6FixApi`「N4」） |
 
 ### 2.52 EV 依据（ADR-0098 决策 4；agent-interface §6）
 
@@ -1675,6 +1687,7 @@
 | TS-11 | 任务单行不按阶段重排，保持现有次序（待做 → 不核验 → ✓），界面按 `stage` 分组；只有给了分层名次（TS-2 的 `rank`）才在阶段内自下而上排 | 议（L-API，71 §3）；按实现登记（71 §2-12） | 改动项 | 已实现（L-API，波 2）；`rank` 尚未由 service 给出（TS-2） |
 | TS-12 | `stages` 汇总总列 ①–③（0 项也列），再加覆盖出来的更大阶段号（标题「第 n 阶段」）；任务单头那句话追加「第 n 阶段（标题）k 项」「合入后另有 N 件延后项」 | 议（L-API，71 §3） | 改动项 | 已实现（L-API，波 2） |
 | TS-13 | `setStage` 写入时不校验项键（读时丢掉指向不存在的项，TS-3） | 议（L-API，71 §3） | 设计记录 | 已实现（L-API，波 2） |
+| TS-14 | `hints.undescribed` 只列本设计涉及的层：有改动项的草图上、至少一端与改动到的模块同支（相同、祖先或后代）的模块对（AP-35 的范围收窄，T6 N5） | 议（L-API，74 §3） | agent 接口（`undescribedPairs`）· 写入层（`changeScope`） | 已实现（T6 修复波 L-API）（`t6FixApi`「N5」） |
 | TS-20 | 任务单认可后按阶段分组显示（组头：阶段名、✓ / 待做 / 不核验），与 `arch tasks` 同一个 `stagedTaskList`（TS-5 的界面一侧） | 议（L-UI，72 §4） | 视图状态层（`approval.ts`）· 呈现层（`ChangesTab.vue`） | 已实现（L-UI 批 2） |
 
 ### 2.54 IA 界面分档与情境入口（ADR-0095）

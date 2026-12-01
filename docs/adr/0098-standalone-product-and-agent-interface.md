@@ -154,6 +154,17 @@ SP1 不变——帮人看懂就是帮人做决策；收紧的是界面上的操�
 
 落点：G0-1 写进决策 3 的「指纹」一条、02 B6 / X6、04 §1 拥有者表、agent-interface §2；G0-2 写进 DR-1；G0-3 写进 DR-5。
 
+## 修订：当前描述的写入口（T6 裁决 B1，负责人 2026-12-01「按推荐定」）
+
+T6（plans 70 §4 B1）走到「照任务单改完代码」时卡住：任务单的核验和 `stale` 都对照当前描述（`modules/`、`scenarios/`），可 CLI 与 MCP 没有写当前描述的命令，技能又不许手改描述，智能体只能停下来问人、在人授权后手改。
+
+- **决策**：加 `describe write`（CLI `arch describe write`，MCP `describe_write`），它是智能体写 AI 拥有的当前描述的**唯一入口**。它走写入层：校验路径与格式、不写人拥有的文件、按读取指纹防并发；写一条 `describe.write` 决定记录，用 J 返回逐份的拒绝原因；可同时推进 `source.commit`（AP-37、AP-38）。`lint:model` 补进 MCP（`lint_model`，AP-42），智能体写完自检。
+- **技能不放宽**：仍不许手改描述文件，改完代码一律经 `describe write`。理由：手改绕过写入层，就没有决定记录，也没有格式与人拥有文件的拦截。T6 通过条件「不手改描述文件」照旧。
+- **范围**：只收 `modules/`、`scenarios/` 下的 YAML 与 `system.yaml` 的 `source.commit`。`intent/`、`rules.yaml` 等人拥有文件仍由人 `arch own`；`actors.yaml` 与图解不在此列，图解走 `explainer write`。
+- **同批裁决 N15**：检查单里开着的待定（`noteOpen`）只提醒「还有 N 条待定」，不拦认可（DL-118）。
+
+落点：agent-interface §1、§2、§4、§7.9；02 AP-37、AP-38、AP-42、DL-118；04 §1 拥有者表、§5 流程第 5 步、§6；技能第 1、5、8 节（r28-agent）。
+
 ## 实现状态
 
 | 项 | 状态 |
