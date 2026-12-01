@@ -9,7 +9,7 @@
  * 画布占满即视图区收起（同 LY-12 的胶囊）。占满不改视图区宽度的值，主语在视图状态里、不受影响。每次进入项目创建一份独立的 DeskState，
  * 其 watch 都在本组件作用域内，离开项目时随组件销毁。
  */
-import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRouter } from 'vue-router'
 import { browserMemory, createDeskState, parseTaskLink, taskQuery, type ModelPayload } from '@/state/useDeskState'
 import { isCommitVersion, isIntentVersion, type VersionRef } from '@/model'
@@ -30,7 +30,7 @@ import SideBar from './tree/SideBar.vue'
 import SideRail from './tree/SideRail.vue'
 import { OPEN_PREVIEW } from './shared/preview'
 import { HAS_EXPLAINER } from './panel/related'
-import { SIDE_NAV, openSidePage, type SidePage } from './shared/navTab'
+import { SIDE_NAV, openSidePage, takeSidePage, type SidePage } from './shared/navTab'
 import DialogueBar from './dock/DialogueBar.vue'
 import { OPEN_PROPS } from './shared/openProps'
 import { SIDE_FILTERS, createSideFilters } from './shared/sideFilters'
@@ -122,7 +122,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onUnload))
 
 const ws = desk.workspace
 // LY-4、LY-31：侧栏的页（模块 / 场景 / 文件 / 待办 / 改动）只属于界面，由项目视图持有（待办胶囊、改动徽标、场景胶囊、核对卡要能切页）
-const sideNav = { page: ref<SidePage>('modules') }
+const sideNav = { page: ref<SidePage>(takeSidePage() ?? 'modules') }
 provide(SIDE_NAV, sideNav)
 // LY-4d：侧栏页的筛选（侧栏「筛选 ▾」与画布「场景 ▾」共用一份）
 provide(SIDE_FILTERS, createSideFilters())

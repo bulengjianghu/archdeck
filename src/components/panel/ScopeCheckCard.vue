@@ -1,11 +1,11 @@
 <script setup lang="ts">
 /**
  * 核对一张卡（CD-6–CD-9，ADR-0093，第二十七轮 4-2）：主语是模块、层模块或系统时，核对标签只有这一张卡，范围是主语和它的子树。
- * 卡顶「范围：<主语> 及其子模块 · 全项目在 GIX 等你 ↗」；卡头「⚠ k 件要处理 · m 条提示」/「都正常」，k = desk.todo.of(主语).count = 标签 ⚠k，m = 提示条数（不是合成后的行数，审核 M5）。
+ * 卡顶「范围：<主语> 及其子模块」；卡头「⚠ k 件要处理 · m 条提示」/「都正常」，k = desk.todo.of(主语).count = 标签 ⚠k，m = 提示条数（不是合成后的行数，审核 M5）。
  * 待确认（看改动）· 待修（在图上 ›）· 提示（不计入，按种类合成一行，留在架构台）· 全部通过的检查折成一行 · 卡底「证据与清单 · N」折叠。
- * W4 A5（底稿 §14.4）：核对卡只读，没有「确认」等处理按钮。待确认与人拥有文件的改动经 R1 发成 GIX 说明书决定卡（X6 confirm_owned），
- * 其余待修经 R4 记成 GIX 线索（X11 type: fix）；每条写去向「在 GIX：K-n · 等你 / L-n / 任务号 ↗」，还没发的给「交给 GIX」（发请求不是处理：决定与派活在 GIX）。
- * 去向按条目的 request_id（键 + 内容的哈希，todoRoutes）向 GIX 查；GIX 没接上时每条写「GIX 没接上」，不发请求。
+ * 第二十八轮（ADR-0098 决策 3，PO-1、PO-8；高保真 H20）：不再出现 GIX。核对卡只有认可类动作——人拥有的文件改了的条目给「认可 own ›」，
+ * 基线可推进的条目给「认可新基线 ›」（二次确认、显示等价命令，见 GovernanceConfirm）；待确认的层与核心在描述标签的「确认」里做（W4-1）。
+ * 其余待修给「复制引用」交给自己的智能体。
  * 数据只读 desk.todo（TD-1），通过的检查读原核对行里 state 为 ok 的（不新算）。
  */
 import { computed, onMounted, onUpdated, ref, watch } from 'vue'
@@ -13,10 +13,7 @@ import { useDesk } from '@/state/inject'
 import { moduleName } from '@/model'
 import { hintLines, todoModuleName, type TodoItem, type TodoScope, type TodoTarget } from '@/state/desk/browse/todo'
 import type { CheckRow } from './panelCheck'
-import { todoRoute, type TodoRoute } from '@/state/desk/browse/todoRoutes'
-import { useGixLink } from '@/state/sync/gix'
-import GixWaitingLink from '../shared/GixWaitingLink.vue'
-import GixWhere from './GixWhere.vue'
+import CopyRef from '../shared/CopyRef.vue'
 
 const props = defineProps<{
   scope: string
@@ -52,30 +49,14 @@ const okRows = computed(() => props.rows.filter(r => r.state === 'ok' && r.key !
 const diffOpen = ref<string | null>(null)
 const diffText = (it: TodoItem) => it.detail ?? ''
 
-// ── A5：每条的去向（R1 / R4） ──
-const gix = useGixLink(desk.project ?? '')
-const routes = computed(() => {
-  const m = new Map<string, TodoRoute>()
-  const t = todo.value
-  if (!t || !desk.project) return m
-  for (const it of [...t.confirm, ...t.fix]) {
-    const r = todoRoute(desk.project, idx.value, it)
-    if (r) m.set(it.key, r)
-  }
-  return m
-})
-watch(
-  [routes, () => gix.connected.value],
-  ([rs, on]) => {
-    if (!on) return
-    const all = [...rs.values()]
-    void gix.lookup({
-      decisions: all.filter(r => r.via === 'decision').map(r => r.request_id),
-      leads: all.filter(r => r.via === 'lead').map(r => r.request_id),
-    })
-  },
-  { immediate: true },
-)
+// ── PO-8（H20）：认可类——人拥有的文件改了 → own；基线可推进 → baseline（只在当前版本，确认框挂在项目视图上） ──
+const gov = desk.governance
+const isOwned = (it: TodoItem) => it.key.startsWith('owned:')
+const isBaseline = (it: TodoItem) => /^(cycle:resolved|baseline:|description:clarity\.)/.test(it.key)
+/** 这一组「人拥有的文件改了」涉及的文件（从核对条目的出处取；取不到时 own 全部人拥有的文件） */
+const ownedFiles = computed(() => [...new Set(desk.issues.value.filter(x => x.code.startsWith('owned.') && x.file).map(x => x.file!))])
+/** 待修的「复制引用」：一句话交给自己的智能体（PO-22） */
+const fixRef = (it: TodoItem) => [`架构台核对 · ${todoModuleName(idx.value, it.module)}：${it.text}`, it.detail].filter(Boolean).join('\n')
 
 // ── 待修、提示：在图上 ›（待修切对照态并停在那一处） ──
 function go(t: TodoTarget | null, contrast: boolean) {
@@ -112,8 +93,7 @@ watch(
 <template>
   <div class="scope-check">
     <p class="scope-line" data-testid="check-scope">
-      范围：{{ scopeName }}{{ members ? ' 的成员及其子模块' : isSystem ? ' 全项目' : ' 及其子模块' }} ·
-      <GixWaitingLink label="全项目在 GIX 等你" />
+      范围：{{ scopeName }}{{ members ? ' 的成员及其子模块' : isSystem ? ' 全项目' : ' 及其子模块' }}
     </p>
     <section class="card check-card" data-card="check" :data-count="loading ? undefined : count">
       <h3 class="head">
@@ -141,7 +121,6 @@ watch(
               <button class="link" data-testid="check-see-diff" :aria-expanded="diffOpen === it.key" @click="diffOpen = diffOpen === it.key ? null : it.key">
                 看改动
               </button>
-              <GixWhere v-if="routes.get(it.key)" :route="routes.get(it.key)!" />
             </div>
           </div>
         </div>
@@ -156,7 +135,9 @@ watch(
             </div>
             <div class="acts">
               <button v-if="it.target" class="link" data-testid="check-on-map" @click="go(it.target, true)">在图上 ›</button>
-              <GixWhere v-if="routes.get(it.key)" :route="routes.get(it.key)!" />
+              <button v-if="gov.enabled && isOwned(it)" class="link strong" data-testid="check-own" @click="gov.open('own', ownedFiles)">认可 own ›</button>
+              <button v-else-if="gov.enabled && isBaseline(it)" class="link strong" data-testid="check-baseline" @click="gov.open('baseline')">认可新基线 ›</button>
+              <CopyRef v-else :text="fixRef(it)" />
             </div>
           </div>
         </div>
@@ -176,6 +157,9 @@ watch(
               </ul>
             </div>
             <div class="acts">
+              <button v-if="gov.enabled && l.items.some(isBaseline)" class="link strong" data-testid="check-baseline" @click="gov.open('baseline')">
+                认可新基线 ›
+              </button>
               <button v-if="l.items.length > 1" class="link" :aria-expanded="hintOpen.has(l.key)" @click="toggleHint(l.key)">
                 {{ hintOpen.has(l.key) ? '收起' : '全部' }}
               </button>
@@ -214,6 +198,10 @@ watch(
 </template>
 
 <style scoped>
+.link.strong {
+  font-weight: 600;
+}
+
 .scope-line {
   margin: 0 0 6px;
   padding: 0 4px;

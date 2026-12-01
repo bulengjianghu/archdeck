@@ -28,7 +28,6 @@ import {
   isDesignVersion,
   isSketchRevision,
   ROOT_MOUNT,
-  type ModuleRole,
   type RuleKind,
   type TranscriptRecord,
   type PageNoteOp,
@@ -98,6 +97,8 @@ import { handoffEntries } from './desk/edit/checklist'
 import { createDesignExplainers } from './desk/browse/explainers'
 import { createDialogue, NO_AGENT, type AgentTransport } from './desk/dialogue'
 import { createExplainerQueue } from './desk/edit/explainerQueue'
+import { createDecisions } from './desk/browse/decisions'
+import { createGovernanceConfirm } from './desk/browse/governanceConfirm'
 
 export type { ImpactQuery, Selection, Toggles, DocRef, Tab, TabGroup, ViewKind, Subject, LayoutContext, WorkspaceState, Lens, Fill, Locate } from './transition'
 export type { ExplainerRefView, BasisChangeKind } from './desk/browse/explainers'
@@ -109,7 +110,19 @@ export type { CompareSource, ModelPayload, FetchModel } from './sync/modelSource
 export type { SourceFetcher, Resource } from './sync/source'
 export type { TaskFetcher, TaskSummary } from './desk/browse/task'
 export { parseTaskLink, taskQuery, type TaskLink } from './transition'
-export type { ModelWriter, WriteOutcome, SketchSaveOutcome, DesignSaveOutcome, DesignSketchWrite, ArchivePreview, EarlyState, EarlyAction } from './sync/writer'
+export type {
+  ModelWriter,
+  WriteOutcome,
+  SketchSaveOutcome,
+  DesignSaveOutcome,
+  DesignSketchWrite,
+  ArchivePreview,
+  EarlyState,
+  EarlyAction,
+  OwnPreview,
+  BaselinePreview,
+  DecisionRecord,
+} from './sync/writer'
 
 export type DeskOptions = RouterSyncOptions & {
   /** 被描述项目的源码（G1、G2）；缺省为没有源码来源（只看描述的测试） */
@@ -309,29 +322,29 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
       ...(facts.carriers.value ? { carriers: facts.carriers.value } : {}),
     })
   })
-  // ── 写入人拥有的文件（B1–B5，ADR-0019）：只发意图，结果由文件变化推送回来（N5）──
+  // ── 写入人拥有的文件（B1–B5，ADR-0019；第二十八轮 ADR-0098 决策 3、规格 §10）：页面只写认可类，结果由文件变化推送回来（N5）──
+  // 评审意见（feedback）、角色（role）、归档移出界面（W7、PO-3）：智能体经 CLI / MCP 执行
   const writer = options.writer ?? NO_WRITER
   const dv = isDesignVersion(options.version) ? options.version : undefined
   const write = {
-    /** 设计的某一轮可记录评审意见（草图不是轮次）；当前版本可加例外与忽略项（B2–B4） */
-    canFeedback: !!dv && !isSketchRevision(options.version),
+    /** 当前版本可加例外与忽略项（B3、B4），都要写理由（W7） */
     canEditRules: !options.version,
-    feedback: (text: string): Promise<WriteOutcome> =>
-      dv ? writer.feedback({ design: dv.design, revision: dv.revision, text }) : Promise.resolve({ ok: false, error: '只有设计版本能记录评审意见' }),
     allow: (input: { from: string; to: string; rule?: RuleKind; reason: string }): Promise<WriteOutcome> =>
       options.version ? Promise.resolve({ ok: false, error: '例外只加在当前版本' }) : writer.allow(input),
-    ignore: (pattern: string): Promise<WriteOutcome> =>
-      options.version ? Promise.resolve({ ok: false, error: '忽略项只加在当前版本' }) : writer.ignore({ pattern }),
-    /** U11、M16：一键认可疑似共用件——写到 intent/roles.yaml，只对当前版本 */
-    role: (module: string, role: ModuleRole): Promise<WriteOutcome> =>
-      options.version ? Promise.resolve({ ok: false, error: '角色只在当前版本认可' }) : writer.role({ module, role }),
+    ignore: (pattern: string, reason: string): Promise<WriteOutcome> =>
+      options.version ? Promise.resolve({ ok: false, error: '忽略项只加在当前版本' }) : writer.ignore({ pattern, reason }),
     /** X4：认可偏差——只对设计版本（轮次或草图）打开的那个设计 */
     canAccept: !!dv,
     accept: (deviation: string, reason: string): Promise<WriteOutcome> =>
       dv ? writer.accept({ design: dv.design, deviation, reason }) : Promise.resolve({ ok: false, error: '只有设计版本能认可偏差' }),
-    /** X3：归档 / 晋升——对设计版本打开的那个设计，以当前版本的核验为准 */
-    archive: (): Promise<WriteOutcome> => (dv ? writer.archive({ design: dv.design }) : Promise.resolve({ ok: false, error: '只有设计版本能归档' })),
+    /** W4-2：核心模块没有入边时写理由放行——只对打开的那个设计 */
+    waive: (module: string, reason: string): Promise<WriteOutcome> =>
+      dv ? writer.waive({ design: dv.design, module, reason }) : Promise.resolve({ ok: false, error: '只有设计能写理由放行' }),
   }
+  // ── 第二十八轮 PO-8（规格 §10）：own / baseline 的认可——先预览、确认时带 expect；只在当前版本 ──
+  const governance = createGovernanceConfirm({ writer, enabled: !options.version })
+  // ── DR 组：项目级决定记录（G0-2），按打开的设计过滤；写入后随文件推送重读 ──
+  const decisions = createDecisions({ writer, design: dv?.design ?? null })
   // ── 人确认层（Z1–Z6，ADR-0023）：确认状态的派生与确认的写入意图；只对当前版本 ──
   const review = createReview({ index, version: options.version, writer })
   const explainers = createExplainers({ index })
@@ -396,6 +409,8 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
       modelDir.value = loaded.payload.dir
       // X6（联调 64 A-2）：开发服务器给的人拥有文件指纹比对并进描述问题，核对卡出「人拥有的文件改了」（→ R1 after: own）
       issues.value = [...loaded.model.issues, ...(loaded.payload.ownedIssues ?? [])]
+      // DR 组：决定记录随描述一起重读（写入后由文件推送触发，N5）
+      void decisions.refresh()
       designs.value = loaded.payload.designs ?? []
       commits.value = loaded.payload.commits ?? []
       sketchPrompt.value = loaded.payload.sketchPrompt ?? ''
@@ -760,6 +775,8 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     toggleBand,
     setCanvasWidth,
     write,
+    governance,
+    decisions,
     modelDir,
     levelId,
     levelPath,

@@ -1,12 +1,11 @@
 <script setup lang="ts">
 /**
  * 设计面板的「草图核验」一节（DV-11、X3、X4）：本设计的草图对打开的这一轮的偏差清单；提醒级偏差可「认可偏差（写理由）」追加到 design.yaml 的 accepted；
- * 「归档 / 晋升」以当前版本的核验为准（由写入端点核验，不一致即拒绝）。草图版本下只说明。
+ * 归档 / 晋升以当前版本的核验为准，第二十八轮起由智能体执行（ADR-0098 决策 3），这里只写能不能归档与原因。草图版本下只说明。
  */
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import { useDesk } from '@/state/inject'
 import { SKETCH_DEVIATION_LABELS, isArchived } from '@/model'
-import type { WriteOutcome } from '@/state/useDeskState'
 import Section from './Section.vue'
 import WriteForm from './WriteForm.vue'
 
@@ -16,15 +15,6 @@ const check = computed(() => desk.intent.current.value)
 const verdict = computed(() => desk.intent.verdict.value)
 const archived = computed(() => isArchived(d.value.status))
 const SEV: Record<string, string> = { error: '错误', warning: '提醒', info: '已认可' }
-const busy = ref(false)
-const result = ref<WriteOutcome | null>(null)
-
-async function archive() {
-  if (busy.value) return
-  busy.value = true
-  result.value = await desk.write.archive()
-  busy.value = false
-}
 const locate = (t: { modules?: string[]; relation?: string }) => {
   const idx = desk.index.value!
   if (t.relation && idx.relations.has(t.relation)) desk.revealRelation(t.relation)
@@ -62,21 +52,9 @@ const locate = (t: { modules?: string[]; relation?: string }) => {
         </span>
       </li>
     </ul>
-    <div v-if="!archived" class="archive">
-      <button
-        :disabled="busy"
-        :title="verdict?.ok ? '对当前版本核验一致后归档：一次性草图归档并写确认记录，声明 supersedes 的晋升替换持久草图（X3）' : (verdict?.reason ?? '')"
-        @click="archive"
-      >
-        {{ busy ? '处理中…' : check.supersedes ? `晋升（替换 ${check.supersedes}）` : '归档' }}
-      </button>
-      <span class="muted small">以当前版本的核验为准；不一致会被拒绝</span>
-      <p v-if="result?.ok" class="ok">
-        已写入 <code>{{ result.file }}</code
-        >{{ result.note ? `，${result.note}` : '' }}。
-      </p>
-      <p v-else-if="result" class="err">{{ result.error }}</p>
-    </div>
+    <p v-if="!archived" class="muted note" data-testid="archive-by-agent">
+      {{ verdict?.ok ? '与当前版本核验一致：可以归档' : `还不能归档：${verdict?.reason ?? '核验未通过'}` }}（归档由智能体执行，带你的原话）
+    </p>
     <p v-else class="muted note">设计已归档（{{ d.status }}），草图留在设计目录作为记录。</p>
   </Section>
 </template>

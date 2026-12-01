@@ -3,7 +3,7 @@
  * 侧栏（LY-3、LY-4，ADR-0064；第二十七轮 ADR-0092 LY-31）：左边是导航——每一页都是「去哪里看」。停靠在画布左边，可收起、可拖宽
  * （开合与宽度是工作区状态、按本机记住，只由人开合）。页头 44px 是项目标题（项目菜单，LY-2，由项目视图摆在侧栏顶上）；其下四页——
  * 模块（树，根行 = 系统，每个模块挂 ⚠N，LY-33）、场景（列表，单击进入回放；回放中先列这个场景的步骤，LY-4c；场景只在这里选，LY-37）、
- * 文件（文件树，行右写所属模块，LY-32）；草图编辑时末尾多「改动」（含认可后的任务单，Q8）。
+ * 文件（文件树，行右写所属模块，LY-32）；设计（第二十八轮 IA-36：浏览时列全部设计，设计里是这份设计的概览）；草图里多「改动」（含认可后的任务单，Q8）。
  * 没有待办页：要人处理的事只在画布角标与核对卡上标去向。
  * 切页在最左的竖栏（SideRail）；页内第一行是页名，右端「筛选 ▾」（有生效的筛选时带数量），弹层里是这一页的全部筛选
  * （LY-4d：模块页——排序、只看有待办；场景页——范围、类别、发起者；文件页——只看未归属、只看超长）。
@@ -18,6 +18,7 @@ import StepTree from './StepTree.vue'
 import FileTree from './FileTree.vue'
 import ChangesTab from './ChangesTab.vue'
 import SketchTree from '../sketch/SketchTree.vue'
+import DesignPage from './DesignPage.vue'
 import ScenarioFilters from './ScenarioFilters.vue'
 import { SIDE_FILTERS, activeFilterCount, useSideFilters } from '../shared/sideFilters'
 import type { SidePage } from '../shared/navTab'
@@ -59,6 +60,7 @@ const PAGE_NAME = computed<Record<SidePage, string>>(() => ({
   modules: '模块',
   scenes: '场景',
   files: '文件',
+  design: '设计',
   changes: desk.edit.approval.taskMode.value ? '任务单' : '改动',
 }))
 const filterPage = computed<SidePage | null>(() => {
@@ -164,6 +166,7 @@ function onResizeDown(e: PointerEvent) {
         </template>
       </template>
       <FileTree v-else-if="page === 'files'" />
+      <DesignPage v-else-if="page === 'design'" />
       <ChangesTab v-else-if="page === 'changes' && desk.edit.active.value" />
       <SketchTree v-else-if="desk.edit.active.value" />
       <ModuleTree v-else />

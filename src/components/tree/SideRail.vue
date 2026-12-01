@@ -17,14 +17,25 @@ const { page } = useSideNav()
 const open = computed(() => ws.state.value.sidebar.open)
 const ready = computed(() => desk.status.value === 'ready')
 const sketching = computed(() => desk.edit.active.value)
-const PAGES = computed<{ key: SidePage; label: string }[]>(() => [
-  { key: 'modules', label: '模块' },
-  { key: 'scenes', label: '场景' },
-  { key: 'files', label: '文件' },
-  ...(sketching.value ? [{ key: 'changes' as const, label: desk.edit.approval.taskMode.value ? '任务单' : '改动' }] : []),
-])
-/** 竖栏徽标：改动 = 改动项数；0 不画 */
-const badge = (k: SidePage): number => (k === 'changes' ? desk.edit.changes.items.value.length : 0)
+/** IA-36（ADR-0095；SPEC 第 2 节）：浏览——模块 / 场景 / 设计 / 文件；设计里——模块 / 设计 / 改动（认可后叫任务单）/ 文件 */
+const PAGES = computed<{ key: SidePage; label: string }[]>(() =>
+  sketching.value
+    ? [
+        { key: 'modules', label: '模块' },
+        { key: 'design', label: '设计' },
+        { key: 'changes', label: desk.edit.approval.taskMode.value ? '任务单' : '改动' },
+        { key: 'files', label: '文件' },
+      ]
+    : [
+        { key: 'modules', label: '模块' },
+        { key: 'scenes', label: '场景' },
+        { key: 'design', label: '设计' },
+        { key: 'files', label: '文件' },
+      ],
+)
+/** 竖栏徽标：改动 = 改动项数；认可后任务单 = 待做数（SPEC 第 2 节）；0 不画 */
+const badge = (k: SidePage): number =>
+  k !== 'changes' ? 0 : desk.edit.approval.taskMode.value ? (desk.edit.approval.tasks.value?.counts.todo ?? 0) : desk.edit.changes.items.value.length
 const disabled = (k: SidePage) => !ready.value || (k === 'scenes' && desk.edit.active.value)
 const title = (k: SidePage, label: string) => (k === 'scenes' && desk.edit.active.value ? '场景（草图编辑时不可用）' : label)
 const toggle = () => ws.dispatch({ type: 'setSidebar', open: !open.value })

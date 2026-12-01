@@ -38,22 +38,11 @@ const position = computed(() => {
 const others = computed(() => (e.sketch.value?.modules ?? []).filter(m => m.id !== l.value.id))
 /** ADR-0052：可依赖的层写在根草图 strata 的层上（层 ID）；这里按带（成员模块 ID）列出与开关 */
 const deps = computed(() => (stratum.value?.mayDependOn ?? []).flatMap(d => rootStrata.value.find(x => x.id === d)?.members ?? []))
-function toggleDep(dep: string) {
-  const cur = new Set(deps.value)
-  if (cur.has(dep)) cur.delete(dep)
-  else cur.add(dep)
-  report('deps', e.edit({ op: 'setMayDependOn', id: l.value.id, layers: [...cur] }))
-}
 type ListKey = 'includes' | 'excludes'
 const listOf = (key: ListKey) => l.value[key] ?? []
 const setList = (key: ListKey, now: string[]) => report(key, e.updateModule(l.value.id, { [key]: now.length ? now : undefined }))
 const replaceAt = (key: ListKey, i: number) => (v: string) =>
   setList(key, v ? listOf(key).map((x, k) => (k === i ? v : x)) : listOf(key).filter((_, k) => k !== i))
-const adding = reactive<Record<ListKey, string>>({ includes: '', excludes: '' })
-function addTo(key: ListKey) {
-  const v = adding[key].trim()
-  if (v && setList(key, [...listOf(key), v])) adding[key] = ''
-}
 
 // ── 成员（只读）：本层的子分层（strata 以层 ID 为键）；没有分层时平铺 ──
 const children = computed(() => l.value.children ?? [])

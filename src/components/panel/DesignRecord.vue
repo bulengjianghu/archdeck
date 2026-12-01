@@ -1,12 +1,12 @@
 <script setup lang="ts">
 /**
  * 设计记录（DL-68，DA-16）：设计面板里列 notes.yaml 的三类条目——决定 / 血缘 / 待定，每条一行结论，点开看全部字段；
- * 可改（点「改」后就地改字段，提交后记成人写的）、可删（确认后删，号不复用）；设计已实现 / 已放弃时只看。
- * 只发意图（desk.record.update / remove），读到的条目由视图状态层解析好。
+ * 第二十八轮（ADR-0098 决策 3；DR 组，L-UI DR-23）：只看——改、删设计记录归智能体（design note，带你的原话）；
+ * 记录之下是这份设计的决定记录（governance/decisions.jsonl 按设计过滤），分两组：你在界面上认可的、智能体带你的原话执行的。
+ * 读到的条目由视图状态层解析好（desk.record、desk.decisions）。
  */
 import { computed, ref } from 'vue'
 import { useDesk } from '@/state/inject'
-import { ask } from '../edit/useEditDialog'
 
 const desk = useDesk()
 const rec = desk.record
@@ -18,9 +18,15 @@ type NoteOpen = Notes['open'][number]
 const notes = computed(() => rec.notes.value)
 const total = computed(() => notes.value.decisions.length + notes.value.lineage.length + notes.value.open.length)
 const opened = ref<string | null>(null)
-const editing = ref<string | null>(null)
-const draft = ref<Record<string, string>>({})
-const error = ref<Record<string, string>>({})
+/** DR-23：决定记录两组 */
+const dec = desk.decisions
+const byHuman = computed(() => dec.rows.value.filter(r => r.byHuman))
+const byAgent = computed(() => dec.rows.value.filter(r => !r.byHuman))
+const decOpen = ref(false)
+const dgroups = computed(() => [
+  { k: 'human', title: '你在界面上认可的', rows: byHuman.value },
+  { k: 'agent', title: '智能体带你的原话执行的', rows: byAgent.value },
+])
 
 type Entry = NoteDecision | NoteLineage | NoteOpen
 const list = (x: string[] | undefined) => (x ?? []).join('、')
@@ -29,7 +35,7 @@ const headOf = (k: 'd' | 'l' | 'q', e: Entry): string => {
   if (k === 'l') return `${list((e as NoteLineage).to)} ← ${list((e as NoteLineage).from)}`
   return (e as NoteOpen).question
 }
-/** 各类可改的字段（列表字段用「、」分隔） */
+/** 各类的字段（列表字段用「、」分隔） */
 const FIELDS: Record<'d' | 'l' | 'q', { key: string; label: string; list?: boolean; multi?: boolean }[]> = {
   d: [
     { key: 'question', label: '问题' },
@@ -49,36 +55,9 @@ const FIELDS: Record<'d' | 'l' | 'q', { key: string; label: string; list?: boole
     { key: 'recommend', label: '推荐' },
   ],
 }
-const kindOf = (id: string) => id[0] as 'd' | 'l' | 'q'
 const valueOf = (e: Entry, key: string): string => {
   const v = (e as unknown as Record<string, unknown>)[key]
   return Array.isArray(v) ? v.join('、') : typeof v === 'string' ? v : ''
-}
-function startEdit(e: Entry) {
-  editing.value = e.id
-  opened.value = e.id
-  draft.value = Object.fromEntries(FIELDS[kindOf(e.id)].map(f => [f.key, valueOf(e, f.key)]))
-  error.value = { ...error.value, [e.id]: '' }
-}
-async function submit(e: Entry) {
-  const patch: Record<string, unknown> = {}
-  for (const f of FIELDS[kindOf(e.id)]) {
-    const v = (draft.value[f.key] ?? '').trim()
-    patch[f.key] = f.list
-      ? v
-          .split(/[、,，\n]/)
-          .map(x => x.trim())
-          .filter(Boolean)
-      : v || undefined
-  }
-  const r = await rec.update(e.id, patch)
-  if (r.ok) editing.value = null
-  else error.value = { ...error.value, [e.id]: r.error }
-}
-async function remove(e: Entry) {
-  if (!(await ask({ title: `删除设计记录 ${e.id}？`, lines: [headOf(kindOf(e.id), e), '删除后这个号不再使用'], ok: '删除', danger: true }))) return
-  const r = await rec.remove(e.id)
-  if (!r.ok) error.value = { ...error.value, [e.id]: r.error }
 }
 const groups = computed(() => [
   { k: 'd' as const, title: '决定', items: notes.value.decisions as Entry[] },
@@ -90,7 +69,7 @@ const groups = computed(() => [
 <template>
   <div class="design-record" data-testid="design-record">
     <p class="cap">设计记录 {{ total }} 条 <span class="muted">· 讨论里定下的事，AI 每轮都读</span></p>
-    <p v-if="!total" class="muted small">还没有。对话里定下的取舍、搬移与待定，AI 会记在这里。</p>
+    <p v-if="!total" class="muted small">还没有。讨论里定下的取舍、搬移与待定，智能体会记在这里。</p>
     <p v-for="(x, n) in rec.issues.value" :key="`i${n}`" class="warn small" data-testid="record-issue">{{ x }}</p>
     <template v-for="g in groups" :key="g.k">
       <section v-if="g.items.length" class="grp" :data-group="g.k">
@@ -107,18 +86,6 @@ const groups = computed(() => [
               <span v-if="e.by === 'human'" class="muted by" title="最后由人改过">人</span>
             </button>
             <div v-if="opened === e.id" class="detail">
-              <template v-if="editing === e.id">
-                <label v-for="f in FIELDS[g.k]" :key="f.key" class="field">
-                  <span>{{ f.label }}</span>
-                  <textarea v-if="f.multi" v-model="draft[f.key]" rows="2" :data-field="f.key" />
-                  <input v-else v-model="draft[f.key]" :data-field="f.key" :placeholder="f.list ? '用「、」分隔' : ''" />
-                </label>
-                <p class="acts">
-                  <button class="small" data-testid="record-save" @click="submit(e)">保存</button>
-                  <button class="small" @click="editing = null">取消</button>
-                </p>
-              </template>
-              <template v-else>
                 <dl>
                   <template v-for="f in FIELDS[g.k]" :key="f.key">
                     <template v-if="valueOf(e, f.key)">
@@ -132,21 +99,68 @@ const groups = computed(() => [
                   </template>
                 </dl>
                 <p class="muted small">{{ e.by === 'human' ? '人' : 'AI' }} · {{ e.at }}</p>
-                <p v-if="!rec.readonly.value" class="acts">
-                  <button class="small" data-testid="record-edit" @click="startEdit(e)">改</button>
-                  <button class="small danger" data-testid="record-remove" @click="remove(e)">删</button>
-                </p>
-              </template>
-              <p v-if="error[e.id]" class="warn small">{{ error[e.id] }}</p>
             </div>
           </li>
         </ul>
       </section>
     </template>
+    <!-- DR-23：决定记录（界面认可与智能体执行同一格式、同一存放位置） -->
+    <section class="grp decisions" data-testid="decision-records">
+      <h4>
+        <button class="link plain" :aria-expanded="decOpen" @click="decOpen = !decOpen">
+          {{ decOpen ? '▾' : '▸' }} 决定记录 <span class="n">{{ dec.rows.value.length }}</span>
+        </button>
+      </h4>
+      <template v-if="decOpen">
+        <p v-if="dec.error.value" class="warn small">{{ dec.error.value }}</p>
+        <p v-else-if="!dec.rows.value.length" class="muted small">还没有：认可、写理由放行、认可偏差，以及智能体带你的原话执行的回到起草、交接结项、提前生效、归档，都记在这里。</p>
+        <template v-for="g in dgroups" :key="g.k">
+          <div v-if="g.rows.length" class="dgrp" :data-group="g.k">
+            <p class="sub">{{ g.title }} {{ g.rows.length }}</p>
+            <ul>
+              <li v-for="r in g.rows" :key="r.id" class="drow" data-testid="decision-row" :data-action="r.action" :data-outcome="r.outcome">
+                <span class="nm">{{ r.label }}</span>
+                <span class="muted"> · {{ r.who }} · {{ r.when }}</span>
+                <span v-if="r.reason" class="q"> · 理由「{{ r.reason }}」</span>
+                <span v-else-if="r.said" class="q"> · 原话「{{ r.said }}」</span>
+                <span v-if="r.outcome !== 'applied'" class="tag">{{ r.outcome === 'partial' ? '部分没落' : '没落' }}</span>
+                <span class="muted sm"> · {{ r.summary }}</span>
+              </li>
+            </ul>
+          </div>
+        </template>
+        <p v-for="(w, n) in dec.warnings.value" :key="`w${n}`" class="warn small">{{ w }}</p>
+      </template>
+    </section>
   </div>
 </template>
 
 <style scoped>
+.decisions .link.plain {
+  border: none;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.dgrp .sub {
+  margin: 4px 0 2px;
+  font-size: 11px;
+  color: var(--text-2);
+}
+.drow {
+  padding: 2px 6px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.drow .q {
+  color: var(--text);
+}
+.drow .sm {
+  font-size: 11px;
+}
+
 .cap {
   margin: 8px 0 4px;
   font-size: 12px;

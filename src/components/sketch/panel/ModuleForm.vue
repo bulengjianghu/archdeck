@@ -116,7 +116,6 @@ const ROLE_OPTIONS: { value: '' | ModuleRole; label: string; title?: string }[] 
 ]
 const roleLabel = computed(() => ROLE_OPTIONS.find(o => o.value === (m.value.role ?? ''))?.label ?? '普通')
 const setRole = (v: string) => report('role', e.updateModule(m.value.id, { role: (v || undefined) as ModuleRole | undefined }))
-const setClosed = (v: boolean) => report('closed', e.edit({ op: 'setClosed', id: m.value.id, closed: v }))
 /** DL-44：所在层（父模块在本张声明了分层时）——写进该层的成员 */
 const layers = computed(() => e.layersOf(m.value.id))
 const stratumHints = computed(() => {
@@ -144,20 +143,6 @@ const principle = computed(() => e.principleOf(m.value.id))
 
 // ── 对外接口（X10）──
 const ifaces = computed(() => e.lookup.interfaces(m.value.id))
-const newIf = ref('')
-function addIf() {
-  const v = newIf.value.trim()
-  if (v && report('ifaces', e.edit({ op: 'addInterface', owner: m.value.id, name: v }))) newIf.value = ''
-}
-const removeIf = (id: string) => report('ifaces', e.edit({ op: 'removeInterface', id }))
-// ── X24：端口的实现者（写进接口的 implementedBy；画布上从模块拖线到端口记号同此）──
-/** 候选：本层模块与引用节点，除了定义模块自己 */
-const implCandidates = computed(() => [...e.sheetModules.value, ...e.references.value].filter(n => n.id !== m.value.id))
-const picking = ref<string | null>(null)
-function implement(iface: string, module: string, remove = false) {
-  if (module) report('ifaces', e.edit({ op: 'implement', interface: iface, module, ...(remove ? { remove } : {}) }))
-  picking.value = null
-}
 </script>
 
 <template>

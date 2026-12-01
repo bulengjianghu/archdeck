@@ -46,10 +46,6 @@ import MarkEdge from './edges/MarkEdge.vue'
 import { useStructurePrefs } from './display/useDisplayPrefs'
 import Legend from './display/Legend.vue'
 import { depGloss, routeGloss, withGloss } from './display/gloss'
-import SketchMenu from './shared/SketchMenu.vue'
-import { useRouter } from 'vue-router'
-import { previewRestratum } from '@/layout/canvas'
-import { rowsFor } from '@/layout/layout'
 
 const desk = useDesk()
 const stageUi = useStage()
