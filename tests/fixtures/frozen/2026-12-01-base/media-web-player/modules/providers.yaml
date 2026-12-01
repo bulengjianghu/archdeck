@@ -1,0 +1,647 @@
+# 区域：管线族 Provider——wasm 模块与会话、拉流内核、wasm 原生模块（media-wasm/）
+# 第二级模块（providers.wasm-module / stream-input / self-clocked / element / native-module）由骨架定义，此处只往下挂子模块。
+# 自建时钟族与元素族的子树在 providers-self-clocked.yaml、providers-element.yaml。
+# 2026-10-27 按 plans/arch-desk-media-player/10-module-review.md §5 把原 providers.wasm-core 一分为二：ABI 变与输入协议变是两个变更原因。
+# 2026-11-26 按源码 94db1ac7 重写：stream-input.ts（2513 行）里除输入流本职外还有跨路线的会话策略与直播 / 时移切换，
+# 按同文件的概念子模块（04 §3.7）如实拆开：input（输入流本职）、policy（会话策略）、live-switch（直播与时移切换）；
+# 新文件 pending-live.ts 单列为 pending-live。stream-input.ts 由骨架里的 providers.stream-input 直接拥有（概念子模块的宿主）。
+
+modules:
+  - id: providers
+    name: 管线族 Provider
+    summary: 把一个会话的流拉下来、解码并呈现出声
+  # 第二级模块的原则（补充条目，ADR-0042；名称与骨架一致）
+  - id: providers.wasm-module
+    name: wasm 模块与会话
+    abstraction: 以模块 ABI 为唯一变更原因收拢各路线共用的一侧，输入协议的变化不进来。
+    summary: 让各路线按 ABI 驱动 wasm 模块并安全收尾会话
+    invariants:
+      - 同一地址的模块整页只取一次、编译一次（iOS 15.4.x 例外，每会话自编），每个会话一个新实例，关闭即释放内存
+      - 管线会话的资源按获取逆序释放，失败只报一次，每个漏斗阶段只报一次
+      - 回调只在会话运行中执行，一次抛错即让会话失败
+    excludes: [拉流、重连与喂字节 → providers.stream-input, 解封装与解码本身 → providers.native-module]
+  - id: providers.stream-input
+    name: 拉流内核
+    abstraction: >-
+      以输入协议为变更原因独立于 ABI 一侧，但 StreamInput 一个类里同时装着输入流本职、跨路线的会话策略与直播 / 时移切换三块（同文件概念拆分）；
+      时移切换里的纯计算与回直播暂存各自成文件。只经族给的钩子回调会话。
+    summary: 把各协议的流喂给模块会话，并替各路线定播放位置与模式
+    invariants:
+      - 只依赖管线契约与模块会话，不导入任何族，经族给的钩子回调会话
+      - 一个会话一个 StreamInput：模式、边缘、seek 归属、回直播事务等会话策略状态只在这一个实例里，三条路线共用
+      - 时移切换的计算抽成无状态的纯函数，拉流与模块不进计算
+    excludes: [决定追不追、追多快 → pipeline.latency, 落点呈现与卡住判定 → providers.element, 解封装与解码 → providers.native-module]
+  - id: providers.native-module
+    name: wasm 原生模块（C）
+    abstraction: 按处理阶段切分：解封装、解密、解码各自只管一步，模块会话是 ABI 背后唯一的调度者，JS 只经 ABI 头进出。
+    summary: 在 wasm 里解封装、解密并解码 FLV、TS、MP4 流
+
+  # ───────────────────────── providers.wasm-module（同一包 media-wasm-core 的 ABI 一侧） ─────────────────────────
+  - id: providers.wasm-module.module
+    parent: providers.wasm-module
+    name: 模块装载与 ABI 会话
+    summary: 装载 wasm 模块，给每个会话一个可驱动的 ABI 句柄
+    kind: component
+    responsibility: >-
+      基线播放模块的装载与每会话句柄：页面按解析后的地址只取一次 .wasm、从 ArrayBuffer 编译一次，各路线、各播放器共用（iOS 14 及以下唯一的装载路径）；
+      iOS 15.4.x 内存增长后优化代码用旧基址（WebKit 238302），那里每个会话自编一份；失败不缓存，下次再取；装载失败统一报 source media-player-wasm。
+      族经 mediaPlayerProgramLoader 在建族时定下地址、按需取 program 或预取。
+      MediaPlayerSession 按 ABI 推字节、定位、设密钥（宿主的 32 字节或模块内置的 xor-v2 钥匙）与 AES、跳 IDR（无视频时保留 keepAudioMs 的音频）/ 截断 / 续接 / 结束续接、
+      按轨解码与排空、取视频帧 / 归一化样本 / 音频块、重放与改由模块解视频、MP4 按需取字节范围与定位、读流信息 / 缓冲水位 / 计数 / 失败细节；
+      样本离开压缩缓冲后在本任务末通知等空间的一方（onTaken）。另含流信息事件的去重（StreamInfoChanges）、跳 IDR 落点深度（skipDepthMs）、
+      模块错误码到 MediaFault / 会话失败原因的映射、流地址检查、ABI 结构布局与 int64 读写、包入口（含旧的 Emscripten H.264 解码器描述）。
+    principle: |
+      - ABI 版本不符即 version-mismatch；scratch 区一次分配，结构按 MEDIA_PLAYER_LAYOUTS 读写。
+      - 推送返回 consumed / capacity：压缩缓冲满由调用方决定跳 IDR 再推。
+      - 页面级装载以「解析后的地址」为键：相对与绝对写法是同一个，查询串不同是另一个。
+    provides: [if.providers.wasm-module.loadMediaPlayer, if.providers.wasm-module.MediaPlayerSession, if.providers.wasm-module.MediaPlayerFault, if.providers.wasm-module.mediaErrorOf, if.providers.wasm-module.StreamInfoChanges, if.providers.wasm-module.skipDepthMs, if.providers.wasm-module.checkStreamUrl]
+    dataStructures: [ds.MediaPlayerProgram, ds.MediaPlayerStruct]
+    codeRefs:
+      - media-wasm/packages/media-wasm-core/src/index.ts
+      - media-wasm/packages/media-wasm-core/src/module.ts
+      - media-wasm/packages/media-wasm-core/src/player-abi.ts
+      - media-wasm/packages/media-wasm-core/src/wasm-memory.ts
+    docRefs: [docs/design/02-web-live-player.md]
+  - id: providers.wasm-module.sample
+    parent: providers.wasm-module
+    name: 归一化样本与 H.264
+    summary: 读出归一化样本，提取 H.264 参数集与 codec
+    kind: component
+    responsibility: 读模块内存里的归一化样本（dts / pts 90 kHz、随机访问、不连续、重发、配置哈希、负载视图、时间 SEI 的墙钟）；从 Annex-B 访问单元取 codec 字符串、参数集、首片是否参考帧并转 AVCC（给 WebCodecs 与 fMP4 用）。
+    provides: [if.providers.wasm-module.h264]
+    dataStructures: [ds.NormalizedSample]
+    codeRefs: [media-wasm/packages/media-wasm-core/src/sample.ts, media-wasm/packages/media-wasm-core/src/h264.ts]
+  - id: providers.wasm-module.lifecycle
+    parent: providers.wasm-module
+    name: 管线会话生命周期
+    summary: 保证管线会话逆序释放、失败与漏斗只报一次
+    kind: component
+    responsibility: 各路线共用的一次管线会话：获取的资源逆序释放（一个抛错也释放其余，启动中停下的会话迟到的资源另行释放）、回调只在运行中执行且一次抛错即让会话失败一次、每个漏斗阶段只报一次；把族的命令函数与截图包成 Pipeline（stop / terminate）。
+    provides: [if.providers.wasm-module.SessionLifecycle]
+    codeRefs: [media-wasm/packages/media-wasm-core/src/session-lifecycle.ts]
+
+  # ───────────────────────── providers.stream-input（同一包 media-wasm-core 的输入协议一侧） ─────────────────────────
+  # stream-input.ts 归骨架里的 providers.stream-input；下面三个是同文件的概念子模块（不写 codeRefs，04 §3.7），
+  # 另两个各有自己的文件。概念子模块本身就是「该拆文件」的信号（K21）。
+  - id: providers.stream-input.input
+    parent: providers.stream-input
+    name: 输入流本职
+    summary: 按协议拉流，把字节按模块肯收的节奏推入并计量到达
+    kind: component
+    responsibility: >-
+      StreamInput 里输入流本身的那部分，三条路线相同：FLV 一路直播响应、HLS 一张清单（片推动模块的时间轴、EXT-X-GAP、AES-128 与 xor-v2 解密的键切换）、
+      MP4 按模块要的字节范围（含背压与等空间）；字节按模块肯收的块推入，压缩缓冲满时回调族跳到最新 IDR（文件则等空间不丢）；
+      计量到达给延迟律（抖动、积压、连接、不连续、到达步长），记录进展（新样本才算，决策 22）与连接上的最新 IDR；
+      断线的有界重试、宿主 beforeReconnect 的问询、断线期的日志（OutageLog）；清单窗口与时间轴上报、输入的结束三态 open / input-ended / ended。
+    principle: |
+      - 一个会话一个 StreamInput，`start(source, resumeByWallClock)` 按容器开对应的输入（Feed：FlvFeed / HlsFeed / Mp4Feed）。
+      - 只有样本比上次看到的更新才算进展：重连 GOP 缓存重发的、头与配置都不算（决策 22）。
+      - 直播结束：干净结束且重连也干净结束、或 'again' 起拉时 404（决策 29 (a)）；有时移列表时接着播。
+  - id: providers.stream-input.policy
+    parent: providers.stream-input
+    name: 会话策略（跨路线）
+    summary: 替三条路线定模式、边缘、seek 归属与回直播的时机
+    kind: component
+    responsibility: >-
+      StreamInput 里不属于输入流、却由它替三条路线（自建时钟 / mse / native-sw）统一做的会话判断：播放模式与是否在直播边缘（follow 读位置时切换，
+      离开边缘让族撤销律的动作、回到边缘让律重来）；用户暂停、看不见即保持；位置命令（reposition：seek / seek-live / seek-wall-clock）的宣告与归属
+      ——host 发 seek 事件、law 不告诉宿主（lawSeek、seekStart、soughtBy 传给族的 sought）；律跳转的落点（skipLanding：跳到收到的 IDR 还是像 seekToLive 那样回直播）；
+      停过超过延迟上限后的恢复：回直播进度（rejoinLive，等积压到齐或新连接的首个 IDR，issue #83）或保持原位（keepPlace，决策 34）；
+      按墙钟回去时先压住直播输入（liveHeld）。
+      注意：docs/architecture/06-unified-web-media-architecture.md §3 写 media-wasm「不拥有跨路线播放策略」，代码事实相反——这部分策略就在 media-wasm-core 的 StreamInput 里（media-platform#103 拟把它收口到规则中心）。
+    principle: |
+      - 状态都是 StreamInput 的私有字段（_mode、_edge、_userPaused、_heldUnseen、_rejoinWaiting、_lawSeek、_seekStart、_soughtBy、_liveHeld），没有独立的类。
+      - 律的跳转（byLaw）与族自己挪位置一样：不发 seek 事件，新时间轴对律也不算不连续。
+  - id: providers.stream-input.live-switch
+    parent: providers.stream-input
+    name: 直播与时移切换
+    summary: 在 FLV 直播与时移列表两路输入之间切换并衔接
+    kind: component
+    responsibility: >-
+      带时移列表的 FLV 直播（Shift）：在直播输入旁盯着时移列表的窗口；暂停时缓冲满或保持原位时在最后一个 IDR 截断（截断 → 接入中 → 时移，按接点续接并结束续接），
+      没有 IDR 可截时按墙钟把时移列表 seek 到暂停处；在时移里 seek 走列表时间；回直播（goLive，新时间轴、不往回退）；从时移列表回直播时直播输入先连上、
+      收到的字节暂存到带视频 IDR 再切（awaitLive / commitLive，MP#152），连不上就留在时移列表并报 live-unreachable；时移列表失败退回直播（fallBack，报 timeshift-failed）；
+      时移列表读到 ENDLIST 而直播不在拉时判直播已结束、此后只有点播；按锚点给出墙钟。
+    principle: |
+      - 状态机：live → cut → joining → list，任何一处回 live；进出 list 计一次输入切换。
+      - 时移列表喂过媒体后断线不退回直播，按它自己的预算失败（决策 22）；拒绝仍退回。
+  - id: providers.stream-input.pending-live
+    parent: providers.stream-input
+    name: 回直播暂存
+    summary: 暂存回直播时新连上的 FLV，直到有视频 IDR 可切
+    kind: component
+    responsibility: 从时移列表 seekToLive 时，新连的直播 FLV 带来的字节先存在这里不给模块：只读 FLV tag 头与视频 tag 首字节（加密也是明文）判断是否已有视频 IDR；等待有上限（非 FLV、字节太多、媒体太长仍无 IDR，跨重连累计），到上限即立刻切；切时按到达顺序整段交出。
+    codeRefs: [media-wasm/packages/media-wasm-core/src/pending-live.ts]
+    docRefs: [docs/development/11-web-player-live-timeshift.md]
+  - id: providers.stream-input.timeshift
+    parent: providers.stream-input
+    name: 直播切时移计算
+    summary: 算出直播切时移时的接点、偏移与时间轴
+    kind: component
+    responsibility: 带时移列表的 FLV 直播里纯计算的那部分：截断处的接点与锚点、时移列表时间落在会话时间轴的哪里（偏移、平移后的时间轴）、直播 / 时移 / 按墙钟压住时的时间轴、接入是否结束、时移统计。只计算，拉流与模块归 StreamInput。
+    codeRefs: [media-wasm/packages/media-wasm-core/src/stream-input-timeshift.ts]
+    docRefs: [docs/development/11-web-player-live-timeshift.md]
+
+  # ───────────────────────── providers.native-module ─────────────────────────
+  - id: providers.native-module.abi
+    parent: providers.native-module
+    name: 对外 ABI 头
+    summary: 定义 JS 与 C 模块之间的函数与结构布局
+    kind: component
+    responsibility: JS 与模块之间的 C ABI：会话配置、推字节、按轨取归一化样本与视频帧 / 音频块、流信息（含已读完的轨）、缓冲水位、计数、接点与续接 / 结束续接、密钥设置（宿主钥匙与内置钥匙）、失败细节等导出函数与结构布局（ABI 版本 21、样本 ABI 3）。
+    provides: [if.providers.native-module.media-player-abi]
+    codeRefs: [media-wasm/native/media-player/include/**]
+  - id: providers.native-module.player
+    parent: providers.native-module
+    name: 模块会话
+    summary: 在 ABI 背后调度缓冲、解封装与解码
+    kind: component
+    responsibility: >-
+      ABI 背后的会话：输入缓冲与压缩缓冲、按容器分派解封装、TS 音频 PES 里的 ADTS 找帧、重连后把新到的媒体接回原时间轴（重发的去重、编码器重启开新时间轴）、
+      跳 IDR（无视频时留一段音频）与截断、接点续接与结束续接、按轨队列与解码调度、计数与失败细节；内部共用的类型与声明。
+    codeRefs: [media-wasm/native/media-player/src/player.c, media-wasm/native/media-player/src/internal.h, media-wasm/native/media-player/src/detail.h]
+  - id: providers.native-module.demux
+    parent: providers.native-module
+    name: 解封装
+    summary: 把 FLV、TS、MP4、ADTS 解封装成归一化样本
+    kind: component
+    responsibility: FLV、MPEG-TS、MP4（含按需取字节范围的协议）与 ADTS 头的解析，产出归一化样本；失败时写明违反的约束。
+    codeRefs: ['media-wasm/native/media-player/src/{flv,ts,mp4}.{c,h}', media-wasm/native/media-player/src/adts.c]
+  - id: providers.native-module.codec
+    parent: providers.native-module
+    name: H.264 解析与解码
+    summary: 解析 H.264 与时间 SEI，并用 FFmpeg 解码音视频
+    kind: component
+    responsibility: H.264 的 NAL / SPS / 参考帧判定（avc.c）、时间 SEI 的识别与墙钟提取（sei.c），以及基于 FFmpeg libavcodec 的视频 / 音频解码（decode.c）。
+    codeRefs: [media-wasm/native/media-player/src/avc.c, media-wasm/native/media-player/src/sei.c, media-wasm/native/media-player/src/decode.c]
+  - id: providers.native-module.decrypt
+    parent: providers.native-module
+    name: 解密
+    summary: 就地解密 AES-128 与 xor-v2 加密的流
+    kind: component
+    responsibility: 就地解密：HLS 片的 AES-128（CBC）与 xor-v2（宿主钥匙，或模块内置、只作混淆的钥匙，持有期间掩码保存、停用即清零）。
+    codeRefs: [media-wasm/native/media-player/src/aes.c, media-wasm/native/media-player/src/xor_v2.c]
+
+relations:
+  # ── wasm-core 内部：输入流本职 → 模块 ──
+  - id: rel.providers.input-push
+    from: providers.stream-input.input
+    to: providers.wasm-module.module
+    type: streams
+    interface: if.providers.wasm-module.MediaPlayerSession
+    purpose: 把字节送进模块解封装
+    description: StreamInput 把网络读到的字节按 MAX_INPUT_CHUNK_BYTES 切块连续推进模块会话（push）；返回 capacity 时先回调族跳 IDR 再推一次，文件则等空间。
+  - id: rel.providers.input-reposition
+    from: providers.stream-input.input
+    to: providers.wasm-module.module
+    type: commands
+    interface: if.providers.wasm-module.MediaPlayerSession
+    purpose: 让模块跟上定位与换输入
+    description: StreamInput 让模块定位与换输入：seek / 不连续 / 片结束与重启输入、设密钥与 AES、MP4 的取字节请求 / 续读 / 文件大小 / 定位 / 时长，并读缓冲水位、流信息与计数。
+  - id: rel.providers.switch-module
+    from: providers.stream-input.live-switch
+    to: providers.wasm-module.module
+    type: commands
+    interface: if.providers.wasm-module.MediaPlayerSession
+    purpose: 在接点截断并续上时移列表
+    description: 直播与时移切换让模块在最新 IDR 处截断（truncateToRandomAccess）、按接点续接时移列表（continue）、无后续片时结束续接（endJoin），回直播时换到新时间轴并换钥匙，并读续接落到的 IDR（joinedIdrFromFirst90k）。
+  - id: rel.providers.policy-module
+    from: providers.stream-input.policy
+    to: providers.wasm-module.module
+    type: queries
+    interface: if.providers.wasm-module.MediaPlayerSession
+    purpose: 判断回直播的积压是否到齐
+    description: 会话策略读缓冲水位与流信息：恢复时记下收到的最新媒体（received）、等回直播时看积压或新连接的首个 IDR 是否已到、是否见过视频。
+  # ── wasm-core 内部：概念子模块之间（同一文件 stream-input.ts，不判定） ──
+  - id: rel.providers.policy-input
+    from: providers.stream-input.policy
+    to: providers.stream-input.input
+    type: commands
+    purpose: 让输入随暂停、保持与定位停走
+    description: 会话策略把暂停、看不见即保持交给当前的输入（Feed.pause、pull.holdUnseen），按位置命令让清单或文件从新位置拉（HlsFeed._reposition、seek / goLive / seekWallClock），等不到积压时让直播输入重连一次。
+  - id: rel.providers.policy-hold
+    from: providers.stream-input.policy
+    to: pipeline.fetch
+    type: commands
+    purpose: 看不见即保持时让各路拉流的重试停走
+    description: 策略的 holdUnseen(held) 记下保持状态（保持时撤销等回直播），并把它转给当前所有在拉的输入——直播 FLV、回直播暂存、HLS、MP4 文件、时移列表——的 pull.holdUnseen(held)；松开时记一次不连续。
+  - id: rel.providers.policy-switch
+    from: providers.stream-input.policy
+    to: providers.stream-input.live-switch
+    type: commands
+    purpose: 有时移列表时由切换执行定位
+    description: 有时移列表的 FLV 会话里，位置命令交给切换（_repositionShift）；保持原位时截断或按墙钟 seek 时移列表；播放时从截断处接入时移列表（_resumeFromCut）。
+  - id: rel.providers.switch-policy
+    from: providers.stream-input.live-switch
+    to: providers.stream-input.policy
+    type: commands
+    purpose: 切换后定下模式、边缘与 seek 归属
+    description: 切换后经策略宣告 seek 并定下落点归属（_announce、_sought）、播放模式与边缘（_setMode、_setEdge：截断后仍是直播但离开边缘）。
+  - id: rel.providers.switch-input
+    from: providers.stream-input.live-switch
+    to: providers.stream-input.input
+    type: commands
+    purpose: 停开直播输入，让时移列表从接点拉
+    description: 切换停掉或重开直播 FLV 输入（_stopLive、_startLive），让时移列表从只看窗口转为喂模块（watch → join / seek / goLive），并上报切换后的时间轴（_publish）。
+  - id: rel.providers.switch-pending
+    from: providers.stream-input.live-switch
+    to: providers.stream-input.pending-live
+    type: commands
+    purpose: 暂存新连直播字节直到可切
+    description: 从时移列表回直播时，新连直播输入的字节交给 PendingLive 暂存（add），按 ready / waitedOut 判断能否切，切时一次取出（take）推给模块；重连时 restart。
+  - id: rel.providers.input-timeshift
+    from: providers.stream-input.live-switch
+    to: providers.stream-input.timeshift
+    type: queries
+    purpose: 算出时移在时间轴上的位置
+    description: 切换按截断、接点与列表锚点计算时移列表在会话时间轴上的偏移、时间轴（直播 / 时移 / 压住）、接入是否结束与统计（junctionOf、joinOf、listOffsetMs、seekOffsetMs、shiftedTimeline、timeshiftStats …）。
+  - id: rel.providers.module-sample
+    from: providers.wasm-module.module
+    to: providers.wasm-module.sample
+    type: queries
+    purpose: 读出解封装后的样本
+    description: 模块会话从 wasm 内存读出归一化样本（readNormalizedSample）。
+  - id: rel.providers.sample-memory
+    from: providers.wasm-module.sample
+    to: providers.wasm-module.module
+    type: queries
+    purpose: 读出 64 位时间戳
+    description: 读样本结构时按模块内存的小端 int64 读时间戳（readInt64）。
+  - id: rel.providers.lifecycle-module
+    from: providers.wasm-module.lifecycle
+    to: providers.wasm-module.module
+    type: queries
+    interface: if.providers.wasm-module.mediaErrorOf
+    purpose: 把失败归成会话失败原因
+    description: 会话失败时把异常归一成会话失败原因与 MediaError（failureOf、mediaErrorOf；故障自带 source 的按它报）。
+  - id: rel.providers.module-native
+    from: providers.wasm-module.module
+    to: providers.native-module
+    type: commands
+    interface: if.providers.native-module.media-player-abi
+    via: channel:wasm-abi@providers.wasm-module.module
+    purpose: 驱动 C 模块解封装与解码
+    description: 模块会话经 Emscripten 导出调用 C 模块（_media_player_input_buffer / push_input / seek / set_builtin_key / skip_to_random_access / end_join / decode / sample_front …），结构按 ABI 布局读写 wasm 内存。
+  # ── wasm-core → pipeline ──
+  - id: rel.providers.module-fetch
+    from: providers.wasm-module.module
+    to: pipeline.fetch.request
+    type: commands
+    mode: async
+    interface: if.pipeline.fetch.requestStream
+    purpose: 取回 .wasm 以便编译
+    description: 页面级装载用流式请求取 .wasm（requestStream），在第一个来取者的计时器上计空闲超时；同一地址只发一次请求。
+  - id: rel.providers.module-loss
+    from: providers.wasm-module.module
+    to: pipeline.fetch.flv-pull
+    type: queries
+    interface: if.pipeline.fetch.boundedRetries
+    purpose: 说明装载失败及能否重试
+    description: 装载失败时取丢失的错误码、文件丢失可否重试与说明（lossCode、fileLossRetryable、describeLoss、describeUrl）。
+  - id: rel.providers.input-flv
+    from: providers.stream-input.input
+    to: pipeline.fetch.flv-pull
+    type: commands
+    interface: if.pipeline.fetch.startPull
+    purpose: 拉 FLV 直播并执行重连
+    description: FLV 输入开 HTTP-FLV 拉流（startPull，带重试选项、beforeRetry 与 askTimers），延迟律的重连动作、看不见即保持与进展（progressed）交给它；丢失的错误码与说明也取自这里。回直播暂存的那一路也经它连。
+  - id: rel.providers.flv-bytes
+    from: pipeline.fetch.flv-pull
+    to: providers.stream-input.input
+    type: streams
+    interface: if.pipeline.fetch.PullHandlers
+    purpose: 把直播字节喂给模块
+    description: HTTP-FLV 拉流把响应字节连续交给 StreamInput（chunk），并报连接、断线、耗尽与结束。
+  - id: rel.providers.input-hls
+    from: providers.stream-input.input
+    to: pipeline.fetch.hls-loader
+    type: commands
+    interface: if.pipeline.fetch.startHlsPull
+    purpose: 拉 HLS 并执行定位与时移
+    description: HLS 输入开 HLS 拉流（startHlsPull，open / watch），seek、按墙钟 seek、回直播、接入时移列表（join）、暂停与背压下的停走都交给它；时移列表的那一路也是它。
+  - id: rel.providers.hls-bytes
+    from: pipeline.fetch.hls-loader
+    to: providers.stream-input.input
+    type: streams
+    interface: if.pipeline.fetch.HlsHandlers
+    purpose: 把片字节与时间轴交给输入
+    description: HLS 拉流把每片字节连续交给 StreamInput，并报时间轴、片起止（含钥匙）、跳过与缺失的片与结束。
+  - id: rel.providers.input-mp4
+    from: providers.stream-input.input
+    to: pipeline.fetch.mp4
+    type: commands
+    interface: if.pipeline.fetch.startMp4Pull
+    purpose: 按模块所需取 MP4 字节
+    description: MP4 输入按模块要的字节范围逐段取（startMp4Pull、fetch、cancel）。
+  - id: rel.providers.mp4-bytes
+    from: pipeline.fetch.mp4
+    to: providers.stream-input.input
+    type: streams
+    interface: if.pipeline.fetch.Mp4PullHandlers
+    purpose: 把文件字节交给输入
+    description: MP4 拉取把每段字节连续交给 StreamInput，并报文件大小、完成与失败。
+  - id: rel.providers.input-jitter
+    from: providers.stream-input.input
+    to: pipeline.metering.jitter
+    type: commands
+    interface: if.pipeline.metering.JitterMeter
+    purpose: 给延迟律提供抖动读数
+    description: StreamInput 把每块的到达时刻与媒体时间记进抖动计（JitterMeter.add），取抖动与是否在消化积压给律的读数。
+  - id: rel.providers.input-law
+    from: providers.stream-input.input
+    to: pipeline.latency.law
+    type: queries
+    purpose: 算无视频时跳转留多少音频
+    description: 无视频时跳 IDR 要留的音频按律的同一口径算（audioSkipKeepMs：抖动，至少一个带宽下限），族跳转时经 StreamInput.audioSkipKeepMs 取用。
+  - id: rel.providers.input-ask
+    from: providers.stream-input.input
+    to: pipeline.contract
+    type: queries
+    mode: async
+    purpose: 重连前问宿主换不换地址
+    description: 直播 FLV 每次重试前，经族转交的宿主 beforeReconnect 由契约里的 askBeforeReconnect 调用并归一答复（抛错、拒绝按 ''），答 false 则以 network 失败结束会话。
+  - id: rel.providers.input-host-reconnect
+    from: providers.stream-input.input
+    to: actor.host-app
+    type: commands
+    mode: async
+    via: channel:callback@pipeline.contract.source
+    purpose: 重连前让宿主换地址或叫停
+    description: 主线程会话里，StreamInput 以 askBeforeReconnect 调宿主在打开选项里给的 beforeReconnect（经族的钩子 beforeReconnect 转交），按答复换地址重连、照旧重连或以 network 失败结束；Worker 模式下改经主线程端转问（rel.providers.worker-client-reconnect-hook）。
+  - id: rel.providers.input-window
+    from: providers.stream-input.input
+    to: pipeline.fetch.hls-window
+    type: queries
+    purpose: 把收尾的直播窗口改成点播
+    description: 清单读到 ENDLIST 时把保留的直播窗口改写成点播时间轴（endedTimeline）。
+  - id: rel.providers.timeshift-window
+    from: providers.stream-input.timeshift
+    to: pipeline.fetch.hls-window
+    type: queries
+    purpose: 时移列表收尾时改成点播时间轴
+    description: 时移计算在列表带 ENDLIST 时用 endedTimeline 得出点播时间轴。
+  - id: rel.providers.input-anchors
+    from: providers.stream-input.live-switch
+    to: pipeline.metering.anchors
+    type: commands
+    interface: if.pipeline.metering.anchors
+    purpose: 在墙钟与位置间换算
+    description: 切换按时间轴记录直播输入的到达（ArrivalLog.record），按可信锚点换算墙钟与位置（trustedAnchor、epochAt、positionAt），截断时给接点定墙钟。
+  - id: rel.providers.timeshift-anchors
+    from: providers.stream-input.timeshift
+    to: pipeline.metering.anchors
+    type: queries
+    interface: if.pipeline.metering.anchors
+    purpose: 按锚点换算时移位置
+    description: 时移计算按锚点换算墙钟与位置、取锚点误差（epochAt、positionAt、anchorErrorMs）。
+  - id: rel.providers.wasm-module-fault
+    from: providers.wasm-module
+    to: share.core
+    type: queries
+    interface: if.share.core.MediaFault
+    purpose: 以统一错误报 ABI 与资源问题
+    description: 模块与样本读取构造 MediaFault（ABI 不符、越界、资源耗尽），把异常转成说明。
+  # ── StreamInput → 族（经钩子回调：族在 new StreamInput 时以对象字面量给出 StreamInputHooks，代码不引用接口名，故写 channel:callback、interface 留空） ──
+  - id: rel.providers.input-self-clocked
+    from: providers.stream-input.input
+    to: providers.self-clocked.session
+    type: commands
+    via: channel:callback@providers.stream-input
+    purpose: 让会话解码、跳 IDR 并收尾
+    description: 输入经钩子回调自建时钟会话：推送 / 接收后解码与呈现、缓冲满时跳 IDR、无视频时丢了音频、换钥匙（keyApplied）、输入结束；并查会话的毫秒钟与当前位置。
+  - id: rel.providers.input-mse
+    from: providers.stream-input.input
+    to: providers.element.mse
+    type: commands
+    via: channel:callback@providers.stream-input
+    purpose: 让会话封段、跳 IDR 并收尾
+    description: 输入经钩子回调 mse 会话：推送后 drain 封段、片结束、缓冲满时跳 IDR、换钥匙、输入结束；暂停 seek 时向它要多拉的提前量（pausedSeekLeadMs）。
+  - id: rel.providers.input-native-sw
+    from: providers.stream-input.input
+    to: providers.element.native-sw
+    type: commands
+    via: channel:callback@providers.stream-input
+    purpose: 让会话按片列表、跳 IDR 并收尾
+    description: 输入经钩子回调 native-sw 会话：推送后 drain、片开始 / 结束（按源片切 Service Worker 的 HLS 列表）、缓冲满时跳 IDR、换钥匙、输入结束；暂停 seek 时向它要提前量。
+  - id: rel.providers.policy-self-clocked
+    from: providers.stream-input.policy
+    to: providers.self-clocked.session
+    type: commands
+    via: channel:callback@providers.stream-input
+    purpose: 告诉会话落点、模式与边缘
+    description: 会话策略经钩子告诉自建时钟会话：模块换到新时间轴（sought，带 seek 归属 host / law / null）、播放模式变化（mode）、离开或回到直播边缘（edge）。
+  - id: rel.providers.policy-mse
+    from: providers.stream-input.policy
+    to: providers.element.mse
+    type: commands
+    via: channel:callback@providers.stream-input
+    purpose: 告诉会话落点、模式与边缘
+    description: 会话策略经钩子告诉 mse 会话：新时间轴与 seek 归属（sought）、播放模式（mode）、离开或回到直播边缘（edge）。
+  - id: rel.providers.policy-native-sw
+    from: providers.stream-input.policy
+    to: providers.element.native-sw
+    type: commands
+    via: channel:callback@providers.stream-input
+    purpose: 告诉会话落点、模式与边缘
+    description: 会话策略经钩子告诉 native-sw 会话：新时间轴与 seek 归属（sought，直播时据此重载元素）、播放模式（mode）、离开或回到直播边缘（edge）。
+  # ── StreamInput → 内核（经族交给它的 sink） ──
+  - id: rel.providers.input-sink
+    from: providers.stream-input.input
+    to: kit.kernel.envelope
+    type: notifies
+    interface: if.pipeline.contract.PipelineSink
+    via: port:if.pipeline.contract.PipelineSink
+    purpose: 让内核知道网络与时间轴变化
+    description: 输入经族交给它的 sink 报网络连接 / 断线、时间轴、断线期与缺片日志；漏斗的 first-load / first-response / first-data 经族的钩子报出。
+  - id: rel.providers.policy-sink
+    from: providers.stream-input.policy
+    to: kit.kernel.envelope
+    type: notifies
+    interface: if.pipeline.contract.PipelineSink
+    via: port:if.pipeline.contract.PipelineSink
+    purpose: 告诉宿主一次 seek 已开始
+    description: 宿主的位置命令开始时经 sink 发 seek 事件（active 为 true，带目标位置；律的跳转不发）；按墙钟回去改为先起直播时记 resume-live 日志。
+  - id: rel.providers.switch-sink
+    from: providers.stream-input.live-switch
+    to: kit.kernel.envelope
+    type: notifies
+    interface: if.pipeline.contract.PipelineSink
+    via: port:if.pipeline.contract.PipelineSink
+    purpose: 报时移失败与切换的去向
+    description: 切换经 sink 报 timeshift-failed（stayed-live / reverted-live 与原因），并记 live-cut、live-over、live-unreachable、timeshift-dropped 等日志。
+  - id: rel.providers.lifecycle-sink
+    from: providers.wasm-module.lifecycle
+    to: kit.kernel.envelope
+    type: notifies
+    interface: if.pipeline.contract.PipelineSink
+    via: port:if.pipeline.contract.PipelineSink
+    purpose: 报告起播进度与不可继续的失败
+    description: 会话生命周期经 sink 报漏斗阶段（每个只报一次）与不可继续的失败（failed）。
+
+interfaces:
+  - id: if.providers.wasm-module.loadMediaPlayer
+    name: mediaPlayerProgramLoader
+    owner: providers.wasm-module.module
+    signature: |
+      mediaPlayerProgramLoader(factory: MediaPlayerFactory, wasmUrl: string, timers: Timers): MediaPlayerProgramLoader
+      interface MediaPlayerProgramLoader { program(): Promise<MediaPlayerProgram>; preload(): void }
+      loadMediaPlayerModule(wasmUrl: string, timers: Timers): Promise<WebAssembly.Module>
+      compileMediaPlayer(factory: MediaPlayerFactory, wasm: ArrayBuffer): Promise<MediaPlayerProgram>   // 测试、探针、bench 页
+      sharedModuleUnsafe(userAgent: string): boolean                                                     // iOS 15.4.x
+      const MEDIA_PLAYER_WASM_SOURCE = 'media-player-wasm'
+    semantics: 族在建族时定下地址（相对页面解析）；同一地址整页一次请求、一次编译，各族各会话共用编译结果，每个会话由 MediaPlayerSession.open 实例化自己的一份；iOS 15.4.x 只共用字节、每会话自编。失败不缓存；装载失败的 MediaError.source 是 media-player-wasm。ID 沿用旧名 loadMediaPlayer（该函数已删）。
+  - id: if.providers.wasm-module.MediaPlayerSession
+    name: MediaPlayerSession
+    owner: providers.wasm-module.module
+    signature: |
+      class MediaPlayerSession {
+        static open(program: MediaPlayerProgram, limits: PipelineLimits, decode: 'all' | 'audio' | 'none', container: MediaPlayerContainer): Promise<MediaPlayerSession>;
+        onTaken(listener: () => void): () => void;       // 样本离开压缩缓冲，本任务末通知
+        push(bytes: Uint8Array): PushResult;             // 'consumed' | 'capacity'
+        endOfInput(): void; restartInput(): void; seek(container, baseMs: number): void; discontinuity(baseMs: number): void;
+        setKey(key: DecryptionKey | null): void;         // Uint8Array 或 'builtin'
+        setAes(aes: { key; iv } | null): void; readonly decrypts: boolean; readonly container: MediaPlayerContainer;
+        mp4Request(); mp4Resume(offset); mp4FileSize(size); mp4Locate(positionMs); mp4DurationMs(): number | null;
+        skipToRandomAccess(keepAudioMs: number): number | null; truncateToRandomAccess(): Junction | null;
+        continue(container, join): void; endJoin(): void; joinedIdrFromFirst90k(): number | null;
+        setSkipNonReference(enabled: boolean): void; decode(track, maxSamples: number): number; drain(track): void;
+        videoFront(); videoPop(); sampleFront(track): NormalizedSample | null; samplePop(track): void;
+        replayVideo(): number; startVideoDecoding(): void; audioFront(); audioPop();
+        streamInfo(); bufferLevel(); counters(); audioConfig(configHash); videoSize(configHash); close(): void;
+      }
+  - id: if.providers.wasm-module.mediaErrorOf
+    name: mediaErrorOf
+    owner: providers.wasm-module.module
+    signature: |
+      mediaErrorOf(error: unknown, source: string): MediaError
+      failureOf(error: unknown): SessionFailureCause
+  - id: if.providers.wasm-module.MediaPlayerFault
+    name: MediaPlayerFault
+    owner: providers.wasm-module.module
+    signature: |
+      class MediaPlayerFault extends MediaFault {
+        constructor(readonly failure: SessionFailureCause, code: ErrorCode, message: string, readonly retryable = false, readonly source: string | null = null)
+      }
+    semantics: 带会话失败原因的 MediaFault：各路线与模块装载抛它，mediaErrorOf / failureOf 据它归一；source 非空时以它代替报告方的 source（装载失败用 media-player-wasm）。
+  - id: if.providers.wasm-module.StreamInfoChanges
+    name: StreamInfoChanges
+    owner: providers.wasm-module.module
+    signature: |
+      class StreamInfoChanges { next(info: MediaPlayerStruct<'stream_info'>): StreamInfo | null }
+    semantics: 族每秒随统计读一次流信息，只在事件携带的内容（声明 / 就绪的轨、尺寸、帧率、采样率、声道）变化时给出 stream-info，配置哈希变而内容不变不报。
+  - id: if.providers.wasm-module.skipDepthMs
+    name: skipDepthMs
+    owner: providers.wasm-module.module
+    signature: |
+      skipDepthMs(level: MediaPlayerStruct<'buffer_level'>, keepAudioMs: number): number | null
+    semantics: 跳 IDR 后留下的缓冲（有视频看最新 IDR 的深度，只有音频时看是否多于 keepAudioMs）；null 表示无处可落，族据此给律报 randomAccessBufferMs。
+  - id: if.providers.wasm-module.checkStreamUrl
+    name: checkStreamUrl
+    owner: providers.wasm-module.module
+    signature: |
+      checkStreamUrl(url: string): void   // 解析不了或带用户名密码时抛 MediaPlayerFault('network')
+  - id: if.providers.wasm-module.h264
+    name: avcCodecString
+    owner: providers.wasm-module.sample
+    signature: |
+      avcCodecString(sps: Uint8Array): string | null
+      parameterSets(annexb: Uint8Array): { sps: Uint8Array[]; pps: Uint8Array[] }
+      annexbToAvcc(annexb: Uint8Array): Uint8Array
+      firstSliceReference(annexb: Uint8Array): number
+  - id: if.providers.wasm-module.SessionLifecycle
+    name: SessionLifecycle
+    owner: providers.wasm-module.lifecycle
+    signature: |
+      class SessionLifecycle {
+        constructor(_sink: PipelineSink, _source: string, phase?: SessionPhase);
+        readonly releases: (() => void)[];
+        readonly fail: (error: unknown) => void; readonly guard; readonly funnel: (stage: FunnelStage) => void;
+        reached(stage: FunnelStage): boolean;
+        start(begin: () => Promise<void>): void; release(): void; releaseLate(): void;
+        stop(): Promise<void>; terminate(): void;
+        pipeline(command: (next: PipelineCommand) => void, screenshot: () => Promise<Blob>): Pipeline;
+      }
+    semantics: 元素族的 ElementSession 继承它（子类事实）；自建时钟会话直接用它。
+    implementedBy: [providers.element.video]
+  - id: if.providers.stream-input.StreamInput
+    name: StreamInput
+    owner: providers.stream-input
+    signature: |
+      class StreamInput {
+        constructor(hooks: StreamInputHooks);
+        // 输入流本职（input）
+        start(source: PlayerSource, resumeByWallClock?: boolean): () => void;
+        reconnect(): void; timeline(): PipelineTimeline; listEnd(): ListEnd; markEnded(): void;
+        fileHeld(): boolean | null; listSegments(): readonly WindowSegment[] | null; fileEndMs(): number | null;
+        seekableInput(): boolean; segmentMs(): number | null; newestIdrOfThisConnection(quietMs: number): boolean;
+        takeSignals(atMs: number): { jitterMs; backlog; connected; discontinuity; arrivalStepMs };
+        reading(positionMs: number): Pick<PipelineStats, 'epochMs' | 'bytesReceived' | 'reconnects' | 'jitterMs' | 'jitterEstimateMs' | 'timeshift'>;
+        dated(positionMs: number): Pick<PipelineStats, 'epochMs'>; audioSkipKeepMs(): number; markDiscontinuity(): void;
+        // 会话策略（policy）
+        follow(positionMs: number): boolean; atEdge(): boolean; pause(paused: boolean): void; holdUnseen(held: boolean): void;
+        reposition(command: RepositionCommand, positionMs: number, byLaw?: boolean): void; seekPending(): boolean;
+        skipLanding(receivedBufferMs: number | null): SkipLanding;
+        rejoinLive(positionMs, stop: { stoodMs; received: ReceivedMark | null }, limitMs, skip: () => boolean, rejoined: () => void): boolean;
+        rejoinWaiting(): boolean; keepPlace(stop: { received: ReceivedMark | null }): void; received(): ReceivedMark;
+        // 直播与时移切换（live-switch）
+        setTimeshift(timeshift: TimeshiftSource | null): void; atListEnd(): boolean; liveAwaited(): boolean;
+      }
+      type SeekBy = 'host' | 'law' | null; type ListEnd = 'open' | 'input-ended' | 'ended';
+    semantics: 一个会话一个；三条路线（自建时钟会话、mse、native-sw）各自 new 一个。会话策略的方法改变的是 StreamInput 内的模式、边缘与 seek 归属，再经钩子回调族。
+  - id: if.providers.stream-input.StreamInputHooks
+    name: StreamInputHooks
+    owner: providers.stream-input
+    signature: |
+      interface StreamInputHooks {
+        session(): MediaPlayerSession; sessionMs(): number; positionMs(): number;
+        guard<A extends unknown[]>(run: (...args: A) => void): (...args: A) => void;
+        funnel(stage: FunnelStage): void; sink: Pick<PipelineSink, 'event'>; maxCompressedBytes: number;
+        timers?: Timers; askTimers?: Timers; random?: Random; beforeReconnect?: BeforeReconnect; pausedSeekLeadMs?(): number;
+        skipToRandomAccess(): void; pushed(): void; received(): void; audioDropped(): void; keyApplied(from90k: number): void;
+        sought(start: HlsSeekStart, by: SeekBy): void; mode(mode: PlaybackMode): void; edge(atEdge: boolean): void; ended(): void;
+        segmentStarted?(segment: HlsSegmentStart): void; segmentEnded?(): void;
+      }
+    semantics: 每条路线在输入周围做的事；族在 new StreamInput 时以对象字面量给出（回调，代码不引用这个接口名；StreamInput → 族的回调关系写 channel:callback@providers.stream-input）。segmentStarted 只有 native-sw 用；pausedSeekLeadMs 只有 mse 与 native-sw 给。
+  - id: if.providers.native-module.media-player-abi
+    name: media_player ABI
+    owner: providers.native-module.abi
+    signature: |
+      uint32_t media_player_abi_version(void);                                 // 21
+      int32_t media_player_open(const media_player_config *config);           // 返回会话句柄
+      int32_t media_player_close(uint32_t handle);
+      uint8_t *media_player_input_buffer(uint32_t handle, uint32_t size);
+      int32_t media_player_push_input(uint32_t handle, uint32_t size);
+      int32_t media_player_seek(uint32_t handle, uint32_t container, int32_t base_ms);
+      int32_t media_player_set_key(uint32_t handle, const uint8_t *key, uint32_t size);
+      int32_t media_player_set_builtin_key(uint32_t handle);
+      int32_t media_player_skip_to_random_access(uint32_t handle, int32_t keep_audio_ms);
+      int32_t media_player_truncate_to_random_access(uint32_t handle, media_player_junction *out);
+      int32_t media_player_continue(uint32_t handle, uint32_t container, const media_player_join *join);
+      int32_t media_player_end_join(uint32_t handle);
+      int32_t media_player_decode(uint32_t handle, uint32_t track, uint32_t max_samples);
+      int32_t media_player_sample_front(uint32_t handle, uint32_t track, media_player_sample *out);
+      int32_t media_player_read_buffer_level(uint32_t handle, media_player_buffer_level *out);
+      int32_t media_player_failure_detail(uint32_t handle, char *out, uint32_t capacity);
+      // … end_of_input / discontinuity / set_aes / mp4_* / read_joined / video_front / audio_front / read_counters …
+    semantics: Emscripten 导出给 JS（MEDIA_PLAYER_EXPORTED_FUNCTIONS）；结构布局与 JS 侧 MEDIA_PLAYER_LAYOUTS 一一对应（tests/abi-layout.test.mjs 对照头文件核对）。
+
+dataStructures:
+  - id: ds.MediaPlayerProgram
+    name: MediaPlayerProgram
+    definition: |
+      interface MediaPlayerProgram { factory: MediaPlayerFactory; module: WebAssembly.Module }
+  - id: ds.MediaPlayerStruct
+    name: MediaPlayerStruct
+    definition: |
+      type MediaPlayerStruct<N extends MediaPlayerStructName> = { [K in keyof (typeof MEDIA_PLAYER_LAYOUTS)[N]['fields']]: number };
+      // N：config / stream_info / buffer_level / counters / video_frame / audio_chunk / junction / join / joined / mp4_request / mp4_location / video_size
+      // stream_info 44 字节（含 exhausted_tracks），counters 72 字节（含 audio_frames_dropped、video_units_arrived_waiting_random_access）
+  - id: ds.NormalizedSample
+    name: NormalizedSample
+    definition: |
+      type NormalizedSample = (Fields & { track: 'video'; codec: 'h264' }) | (Fields & { track: 'audio'; codec: 'aac' });
+      interface Fields {
+        dts90k: number; pts90k: number; randomAccess: boolean; discontinuity: boolean; repeated: boolean;
+        configHash: number; payload: Uint8Array;   // wasm 内存视图，不是拷贝
+        wallClockMs?: number;                      // 时间 SEI
+      }

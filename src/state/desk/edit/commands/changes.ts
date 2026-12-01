@@ -23,7 +23,6 @@ import {
   revertOps,
   ROOT_MOUNT,
   isolateBySheet,
-  sheetOf,
   splitEditBlock,
   type AgentBlock,
   type ChangeAuthor,
@@ -208,19 +207,23 @@ export function createChanges(i: ChangesInputs) {
     }
     // DA-12（DL-21 修订）：逐条隔离——不合法的单条不应用、列进提议卡，其余照常；收下的仍一起应用，做不成整块不落
     const skipped: string[] = []
+    /** O3：自动修正过、照常落了的（「已自动转成列表」），写进提议卡的没落一栏备注 */
+    const fixed: string[] = []
     edits.forEach((e, k) => {
       const v = splitEditBlock(e)
       ops.push(...v.ops)
-      skipped.push(...v.skipped.map(x => `${edits.length > 1 ? `第 ${k + 1} 块` : ''}第 ${x.n} 条：${x.error}`))
+      const at = (n: number) => `${edits.length > 1 ? `第 ${k + 1} 块` : ''}第 ${n} 条`
+      skipped.push(...v.skipped.map(x => `${at(x.n)}：${x.error}`))
+      fixed.push(...(v.fixed ?? []).map(x => `${at(x.n)}：${x.error}`))
     })
     if (!ops.length) return { kind: 'proposal', applied: false, reasons: skipped.length ? skipped : ['改动块里没有操作'] }
-    // X29（第二十三轮补丁 C23）：按张隔离——哪张有一条做不成只这一张不落，其他张照常；撤回（不属于某一张）做不成整轮不落
+    // X29（第二十八轮 1a O4 修订）：按操作隔离——哪一条做不成只这一条不落，其余照常；撤回（不属于某一张）做不成整轮不落
     const iso = isolateBySheet(s.doc.sketches, ops, ctx)
     const notSkipped = skipped.map(x => `（没收下）${x}`)
     if (!iso.ok) return { kind: 'proposal', applied: false, reasons: [iso.reason, ...notSkipped] }
     // 第二十六轮（ADR-0089）：位置不归人，不再先落位置、不安放新框（DL-6 作废）
-    const failed = iso.failed.map(f => ({ ...f, ops: ops.filter(op => sheetOf(op, s.doc.sketches) === f.sheet).length })).filter(f => f.ops > 0)
-    const failText = failed.map(f => `「${sheetName(f.sheet)}」那张没落（${f.ops} 条）：${f.reason}`)
+    const failed = iso.failed
+    const failText = failed.map(f => `「${sheetName(f.sheet)}」那张${f.op ? `第 ${f.op} 条` : ''}没落：${f.reason}`)
     if (!iso.ops.length) return { kind: 'proposal', applied: false, reasons: [...failText, ...notSkipped] }
     const all = iso.ops
     const r = applyRound(s, all, ctx, turn)
@@ -240,7 +243,7 @@ export function createChanges(i: ChangesInputs) {
         scenarios: est?.scenarios.length ?? 0,
         fresh: !!est?.fresh,
       },
-      ...(skipped.length ? { skipped } : {}),
+      ...(skipped.length || fixed.length ? { skipped: [...skipped, ...fixed.map(x => `（已自动修正）${x}`)] } : {}),
       ...(failed.length ? { failed } : {}),
     }
   }

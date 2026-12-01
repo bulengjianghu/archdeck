@@ -183,6 +183,37 @@ export function validateSketch(input: SketchDef, ctx: ValidateContext): SketchVa
     relationFormat(r, path)
   })
 
+  // ── O4（第二十八轮 1a）：关系 ID 在整个设计里唯一（同一条边可以画在两张上，ID 相同、两端与类型也要相同）；同一对端点、同一类型的边不画两条 ──
+  //    语义提示（warning）：不拦保存与画图，拦交给 AI 与认可
+  const edge = (r: { from: string; to: string; type?: string }) => `${r.from}→${r.to}:${r.type ?? ''}`
+  const elsewhere = others.flatMap(d => (d.relations ?? []).map(r => ({ mount: d.mount, r })))
+  sketch.relations?.forEach((r, i) => {
+    const path = `sketch.relations.${i}`
+    const t = { relation: r.id }
+    const clash = elsewhere.find(x => x.r.id === r.id && edge(x.r) !== edge(r))
+    if (clash)
+      push(
+        'warning',
+        'sketch.relation-id-conflict',
+        `关系 ID「${r.id}」在「${clash.mount}」那张指另一条边（${clash.r.from} → ${clash.r.to}，${clash.r.type ?? '—'}）；本张是 ${r.from} → ${r.to}（${r.type ?? '—'}）：同一个 ID 只能指一条边`,
+        t,
+        path,
+      )
+    // 描述里同一对模块可以有几条同类型的交互（各有 ID）；只提醒设计新画出来的重复（至少一条不在当前版本与设计的基线里）
+    const described = (id: string) => !!ctx.index?.relations.has(id) || !!ctx.fallback?.index.relations.has(id)
+    const twin = [...(sketch.relations ?? []).slice(0, i).map(x => ({ mount: sketch.mount, r: x })), ...elsewhere].find(
+      x => x.r.id !== r.id && edge(x.r) === edge(r) && !(described(x.r.id) && described(r.id)),
+    )
+    if (twin)
+      push(
+        'warning',
+        'sketch.duplicate-relation',
+        `关系「${r.id}」与${twin.mount === sketch.mount ? '本张' : `「${twin.mount}」那张`}的「${twin.r.id}」是同一对端点、同一类型（${r.from} → ${r.to}，${r.type ?? '—'}）：只留一条`,
+        t,
+        path,
+      )
+  })
+
   // ── X24：草图声明的端口实现者是已知模块 ──
   sketch.interfaces?.forEach((x, i) =>
     x.implementedBy?.forEach(m => {

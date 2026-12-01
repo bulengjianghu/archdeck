@@ -85,7 +85,11 @@ export interface TaskList {
 export interface TaskBrief {
   /** undrawn：去向不在任何一张草图里（记录里有、图里没画），本设计不做 */
   lineage: { id: string; kind: string; from: string[]; to: string[]; note?: string; undrawn?: true }[]
+  /** 仍然有效的决定（O1：作废的、被取代的不在这里） */
   decisions: { id: string; question: string; choice: string; why?: string }[]
+  /** O1：被取代的决定只留一行（被谁取代）；作废的只留号。可省（旧调用方） */
+  superseded?: { id: string; by: string }[]
+  voided?: string[]
   /** 设计里的图解（相对项目描述目录） */
   explainers: string[]
 }
@@ -409,7 +413,9 @@ export function taskMarkdown(t: TaskList): string {
     out.push(`## ${LANDING_HEADS[l]}（${rows.length}）`, '')
     for (const r of rows) {
       const n = r.n === null ? '（未编号）' : `#${r.n}${r.provisional ? '（暂编）' : ''}`
-      out.push(`### ${n} ${TASK_STATE_LABELS[r.state]} · ${CHANGE_KIND_LABELS[r.kind]} · ${r.summary}`, '')
+      // O13：摘要本来就以种类开头（「新增 X」「修改关系 X」）时不再重复种类
+      const kind = CHANGE_KIND_LABELS[r.kind]
+      out.push(`### ${n} ${TASK_STATE_LABELS[r.state]} · ${r.summary.startsWith(kind) ? '' : `${kind} · `}${r.summary}`, '')
       out.push(`- 挂在：草图「${r.mount}」· ${r.entity === 'relation' ? '关系' : r.entity === 'interface' ? '接口' : '模块'} ${r.id}${r.round !== undefined ? ` · 第 ${r.round} 轮 · ${r.by === 'ai' ? 'AI' : '人'}` : ''}`)
       for (const c of r.criteria) out.push(`- 怎样算做到：${c.text}${c.codes.length ? `（核验 ${c.codes.join(' / ')}）` : ''}`)
       for (const e of r.evidence) out.push(`- 代码证据：${e.name} ${EVIDENCE_LABELS[e.status]}${e.current ? `（当前版本里是 ${e.current}）` : ''}`)
@@ -447,6 +453,9 @@ function briefMarkdown(t: TaskList): string[] {
   out.push('', '### 讨论里定下的决定（照做）', '')
   if (b?.decisions.length) for (const x of b.decisions) out.push(`- ${x.id} ${x.question}：${x.choice}${x.why ? `（${x.why}）` : ''}`)
   else out.push('- 没有')
+  // O1：被取代、作废的不抄原文，只留一行去向
+  if (b?.superseded?.length) out.push(`- 已被取代（不照做，以取代它的为准）：${b.superseded.map(x => `${x.id} → ${x.by}`).join('、')}`)
+  if (b?.voided?.length) out.push(`- 已作废（不照做）：${b.voided.join('、')}`)
   out.push('', '### 图解（先读，讲为什么这样改）', '')
   if (b?.explainers.length) for (const f of b.explainers) out.push(`- ${f}`)
   else out.push('- 没有')

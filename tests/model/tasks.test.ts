@@ -196,7 +196,9 @@ describe('DL-37 任务单头与出口', () => {
     expect(md).toContain('# 任务单：设计「D1」（d1）')
     expect(md).toContain('不是问题清单')
     expect(md).toContain('不要手工勾选')
-    expect(md).toMatch(/## #1 待做 · 新增 · /)
+    // O13：摘要以种类开头时标题不再重复种类
+    expect(md).toMatch(/## #1 待做 · 新增 /)
+    expect(md).not.toMatch(/ · 新增 · 新增 /)
     expect(md).toContain('怎样算做到：当前版本里有模块 fe.ui.toast（Toast）（核验 sketch.missing-module）')
     expect(md).toContain('- 还差：')
   })

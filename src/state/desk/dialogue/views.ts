@@ -105,6 +105,18 @@ export function questionOf(e: Extract<DialogueEntry, { role: 'user' }>): string 
   return cut(e.input.text.trim() || (e.input.images.length ? `（贴了 ${e.input.images.length} 张图）` : ''))
 }
 
+/**
+ * O4（第二十八轮 1a）：这一轮改动没落、没收下的原因（含「已有这个 ID：改用 updateModule…」的改法），原样带进下一轮的记忆——
+ * AI 下一轮据此改正，不靠人转述。不截断（条数本来就少）
+ */
+function notLandedOf(e: DialogueEntry): string[] {
+  if (e.role !== 'agent') return []
+  const o = e.outcome
+  if (!o || !('kind' in o) || o.kind !== 'proposal') return []
+  if (!o.applied) return [...o.reasons]
+  return [...(o.failed ?? []).map(f => `「${f.sheet}」${f.op ? `第 ${f.op} 条` : `${f.ops} 条`}没落：${f.reason}`), ...(o.skipped ?? [])]
+}
+
 /** DL-69：最近 n 轮（一问一答成一轮；还没回答的那一问不算）的问题与结论 */
 export function recentRounds(transcript: readonly DialogueEntry[], n: number = MEMORY_LIMITS.rounds): RecentRound[] {
   const out: RecentRound[] = []
@@ -112,7 +124,8 @@ export function recentRounds(transcript: readonly DialogueEntry[], n: number = M
     if (e.role !== 'user') return
     const reply = transcript[k + 1]
     if (!reply || reply.role === 'user') return
-    out.push({ question: questionOf(e), conclusion: cut(conclusionOf(reply)) })
+    const gaps = notLandedOf(reply)
+    out.push({ question: questionOf(e), conclusion: cut(conclusionOf(reply)), ...(gaps.length ? { notLanded: gaps } : {}) })
   })
   return out.slice(-n)
 }

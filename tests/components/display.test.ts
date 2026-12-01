@@ -452,18 +452,19 @@ describe('L50：悬停释义取自图例同一份词表', () => {
   })
 })
 
-describe('W-10：帮助按结构 / 交互 / 回放 / 对照与治理分组，另有共享一段', () => {
+describe('W-10：帮助按事实 / 主张 / 回放 / 对照与治理分组，另有共享一段（K：不再讲已删的「结构 ｜ 交互」视角、页头「场景 ▾」、「问题」页签）', () => {
   it('四组标题与改名', () => {
     const w = mount(GuideDialog)
-    expect(w.findAll('.group h3').map(h => h.text())).toEqual(['结构', '交互', '读一条线：三问四修饰', '回放', '对照与治理', '层'])
+    expect(w.findAll('.group h3').map(h => h.text())).toEqual(['事实（依赖）', '主张（交互）', '读一条线：三问四修饰', '回放', '对照与治理', '层'])
     // L36、L37（第十四轮 F4、F16）：层的状态记号与节点注记的位置表
     expect(w.find('[data-testid="guide-layer-status"]').text()).toMatch(/层是一个模块.*并列的层.*不画带、不写深度.*次序规则/)
     expect(w.find('[data-testid="guide-node-marks"]').text()).toContain('最多三个')
     expect(w.text()).toContain('交互图变成舞台')
     expect(w.text()).not.toContain('结构图变成舞台')
-    expect(w.find('[aria-label="视角与回放共享"]').text()).toContain(SHARED_CHANNELS[5].text)
+    expect(w.find('[aria-label="三态与回放共享"]').text()).toContain(SHARED_CHANNELS[5].text)
+    for (const stale of ['顶部「结构」', '顶部「交互」', '画布页头「场景', '「问题」页签', '交互视角']) expect(w.text()).not.toContain(stale)
     // W-10：结构组另有「束与表面」「承载」两段（第八轮）
-    const structure = w.find('[aria-label="结构"]')
+    const structure = w.find('[aria-label="事实（依赖）"]')
     expect(structure.find('[data-testid="guide-bundle"]').text()).toContain('一对模块之间的线是一条束')
     expect(structure.find('[data-testid="guide-bundle"]').text()).toContain('入口导出与声明的接口')
     expect(structure.find('[data-testid="guide-carrier"]').text()).toMatch(/齐全、模块级、缺段、无承载或外部/)

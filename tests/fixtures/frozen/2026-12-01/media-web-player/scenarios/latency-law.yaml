@@ -1,0 +1,59 @@
+# 取自 docs/design/02-web-live-player.md §4.4（延迟控制）、latency-law.ts / latency-run.ts 与 live/pipeline.ts 的执行器。
+scenario:
+  id: sc.latency-law
+  name: 延迟决策律一次判定
+  kind: main
+  description: |
+    直播在边缘播放时，路线的会话每 100 ms 取一次读数（缓冲深度、到 IDR 的深度、抖动、到达步长、积压、连接、不连续、沉淀期…）交给
+    四条路线共用的运行骨架；纯函数决策律按缓冲相对目标所在的区给出动作与报告：报告经 sink 成为 latency 事件与 player.latency.* 遥测，
+    动作交给路线的执行器——这里以自建时钟会话为例：变速（媒体时钟与重采样跟着变）、丢非参考帧、跳到最新 IDR。手段无效即锁定，回到边缘时从头开始。
+    「何时读律」由播放决策律的门控定：每条路线在原来门控的位置把本拍事实（latency-reading）送进运行与录像，门控按固定顺序排除（未起播、停住、
+    元素没在播、有移动在途、等回直播、不是直播、不在边缘、没数据、投屏），命中即停、给出唯一的 why；都不是才交回 latency-read，路线再喂延迟律。
+  cause: 自建时钟会话的读数定时器（READING_INTERVAL_MS = 100 ms）
+  evidence:
+    - media-web/tests/latency-law.test.mjs
+    - media-web/tests/latency-contract.test.mjs
+    - media-wasm/tests/live-pipeline.test.mjs
+  steps:
+    - loop:
+        while: 会话在播，每 100 ms（onReading）
+        steps:
+          - call: {id: follow, from: providers.self-clocked.session, to: providers.stream-input.input, relation: rel.providers.session-input, label: 'follow(positionMs)：带时移列表时由切换跟随位置'}
+          - call: {id: gate, from: providers.self-clocked.session, to: pipeline.playback.run, relation: rel.session-run, label: "send({type: 'latency-reading', facts})：首帧、移动、直播列表、在边缘、有数据…"}
+          - call: {from: pipeline.playback.run, to: pipeline.playback.gate, relation: rel.run-gate, label: decideGate → latencyReadWhy}
+          - call: {from: pipeline.playback.gate, to: pipeline.playback.hold, relation: rel.gate-hold, label: holdStanding → stood}
+          - call: {from: pipeline.playback.gate, to: pipeline.playback.position, relation: rel.gate-position, label: moveInFlight / rejoinPending / offLiveTimeline}
+          - alt:
+              - when: 门控说读（why 为 null）
+                steps:
+                  - call: {from: pipeline.playback.run, to: providers.self-clocked.session, relation: rel.run-session, label: "execute({type: 'latency-read'})"}
+                  - call: {id: signals, from: providers.self-clocked.session, to: providers.stream-input.input, label: 'takeSignals(atMs)：抖动、到达步长、积压、连接、不连续'}
+                  - return: {from: providers.stream-input.input, to: providers.self-clocked.session, label: '{jitterMs, arrivalStepMs, backlog, connected, discontinuity}'}
+                  - call: {id: read, from: providers.self-clocked.session, to: pipeline.latency.run, label: 'law.read(reading)'}
+                  - call: {id: decide, from: pipeline.latency.run, to: pipeline.latency.law, label: 'decideLatency(state, reading, config)'}
+                  - return: {from: pipeline.latency.law, to: pipeline.latency.run, label: '{state, action, reports}'}
+                  - alt:
+                      - when: 有报告（over-limit、target-unreachable、means-locked…，边沿触发）
+                        steps:
+                          - async: {id: report, from: pipeline.latency.run, to: kit.kernel.envelope, label: "sink.event({type: 'latency', report})"}
+                          - async: {from: kit.kernel.envelope, to: actor.host-app, label: latency 事件 + player.latency.* 遥测}
+                      - when: 没有报告
+                        steps: []
+                  - alt:
+                      - when: set-rate（追帧或充水）
+                        steps:
+                          - call: {id: rate, from: pipeline.latency.run, to: providers.self-clocked.session, label: execute(set-rate)}
+                          - call: {from: providers.self-clocked.session, to: providers.self-clocked.audio, relation: rel.providers.session-audio, label: 媒体时钟与重采样按新速率}
+                      - when: skip-to-random-access（超限跳 IDR）
+                        steps:
+                          - call: {id: skip, from: pipeline.latency.run, to: providers.self-clocked.session, label: execute(skip-to-random-access)}
+                          - call: {from: providers.self-clocked.session, to: providers.wasm-module.module, label: 'skipToRandomAccess(keepAudioMs)：无处可落时返回 null'}
+                          - call: {from: providers.self-clocked.session, to: pipeline.metering.freeze, label: 'freezes.acted：冻结原因记为 latency'}
+                      - when: set-drop-non-reference
+                        steps:
+                          - call: {id: drop, from: pipeline.latency.run, to: providers.self-clocked.session, label: execute(set-drop-non-reference)}
+                          - call: {from: providers.self-clocked.session, to: providers.self-clocked.video, label: setSkipNonReference(enabled)}
+                      - when: none
+                        steps: []
+              - when: 不读（why：not-started / stood / moving / rejoining / not-live / off-edge / no-data）
+                steps: []

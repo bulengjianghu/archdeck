@@ -88,7 +88,7 @@ describe('DA-12 改动块逐条隔离', () => {
 })
 
 describe('X28、X29（第二十三轮补丁 C23）按张隔离与地址换算', () => {
-  it('一张有一条做不成：只这一张不落，其他张照常成一步；提议卡写哪张、几条、为什么；写到层（core）的换算到根草图', async () => {
+  it('一条做不成：只这一条不落（O4，第二十八轮 1a），其余照常成一步；提议卡写哪张第几条、为什么；写到层（core）的换算到根草图', async () => {
     const desk = await setup()
     const out = desk.edit.changes.applyAgentRound(
       [
@@ -100,18 +100,24 @@ describe('X28、X29（第二十三轮补丁 C23）按张隔离与地址换算', 
       ],
       't1',
     )
-    expect(out).toMatchObject({ kind: 'proposal', applied: true, round: 1, failed: [{ sheet: 'core.a', ops: 2, reason: expect.stringContaining('rel.nope') }] })
+    expect(out).toMatchObject({
+      kind: 'proposal',
+      applied: true,
+      round: 1,
+      failed: [{ sheet: 'core.a', ops: 1, op: 2, reason: expect.stringContaining('rel.nope') }],
+    })
     const doc = desk.edit.session.value!.doc.sketches
-    expect(JSON.stringify(doc['core.a'])).not.toContain('core.a.w')
+    // 同张的加框照常落了（此前整张回滚）
+    expect(JSON.stringify(doc['core.a'])).toContain('core.a.w')
     expect(JSON.stringify(doc.root)).toContain('A2')
     expect(desk.edit.session.value?.past).toHaveLength(1)
   })
 
-  it('所有张都没落：整轮不落，原因按张列出', async () => {
+  it('全部没落：整轮不落，原因按条列出', async () => {
     const desk = await setup()
     const before = desk.edit.session.value
     const out = desk.edit.changes.applyAgentRound([edit([{ op: 'edit', sketch: 'core.a', edit: { op: 'removeRelation', id: 'rel.nope' } }])], 't1')
-    expect(out).toEqual({ kind: 'proposal', applied: false, reasons: [expect.stringMatching(/^「A」那张没落（1 条）：.*rel\.nope/)] })
+    expect(out).toEqual({ kind: 'proposal', applied: false, reasons: [expect.stringMatching(/^「A」那张第 1 条没落：.*rel\.nope/)] })
     expect(desk.edit.session.value).toBe(before)
   })
 })

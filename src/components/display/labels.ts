@@ -146,7 +146,6 @@ export const SHARED_TEXT = Object.fromEntries(SHARED_CHANNELS.map(c => [c.key, c
 /** O12：组装叠加的两行 */
 export const ASSEMBLY_LINE_TEXT = '虚线 + 实心菱形 = 组装（new / 工厂 / 注册，菱形在组装者一端，不参与布局）'
 export const ASSEMBLY_ROOT_TEXT = '组装了别的模块、自身不被组装'
-/** J5、F7：时间耦合的两行 */
 /** V23（ADR-0087，裁决 35）：承载链——选中交互时临时画出，中性深灰的依赖虚线，不借用种类色；缺段是带文字的断口 */
 export const CHAIN_TEXT =
   '承载链：中性深灰虚线 = 撑着选中交互的依赖，逐段标「① 角色 · 元素 · 齐全」；缺的段画成带「缺段」字样的断口；第三个节点（总线、端口定义、组装者）临时画在框边或框外'
@@ -154,13 +153,11 @@ export const CHAIN_TEXT =
 export const UPPER_TEXT = '经由上层关系（类型色实线，标「经上层」；本层没有它的边）'
 export const UNMODELED_TEXT = '交互中未建模（红色实线，标「未建模」）'
 /** L45：开关行的名称（图例行即开关） */
-export const TOGGLE_LABEL = { facts: '代码事实', assembly: '组装', heat: '演化热度', coupling: '时间耦合' } as const
+export const TOGGLE_LABEL = { assembly: '组装', heat: '演化热度' } as const
 /** L45：开关行悬停的说明（开 / 关的效果） */
 export const TOGGLE_HINT = {
-  facts: '在图上叠加代码事实：关系是否被代码证实、未解释的交互、违规与环；关闭时画布角留痕计数',
   assembly: '叠加组装事实：谁 new / 工厂创建 / 注册了谁（K13），并标出组装根',
   heat: '节点右下角的热度角标（本层分三档）；口径在工具栏「显示 ▾」里选',
-  coupling: '本层总是一起改的模块之间画波浪线（不进布局，悬停或选中一端时画出）',
 } as const
 /** U16：没有代码事实时结构视角只画的允许边 */
 export const ALLOWED_TEXT = '浅虚线 = 规则允许的依赖（mayDependOn）'

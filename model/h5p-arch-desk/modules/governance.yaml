@@ -27,7 +27,7 @@ modules:
       - 命令行与 MCP 两层外壳都只经 createService 这一份查询核心
       - 复用缓存前比对输入指纹：描述文本、源码文件的修改时间与大小、基线与登记文件
       - 人的决定落盘（own、baseline、review）只给命令行，MCP 不暴露（ADR-0094）
-    codeRefs: [scripts/agent/**, scripts/arch.ts, scripts/arch-mcp.ts, .mcp.json]
+    codeRefs: [scripts/agent/**, scripts/arch.ts, scripts/arch-mcp.ts, scripts/workspace.ts, .mcp.json]
   - id: model.governance
     name: 架构治理
     summary: 比对代码事实与描述，判定违规、环与门禁问题
