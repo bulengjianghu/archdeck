@@ -90,7 +90,8 @@ describe('EX-30、EX-31（议）：单个模块的重讲', () => {
     anchor: { kind: 'module', module },
     input: { text: 't', mode, images: [] },
   })
-  const agent = (outcome: unknown): DialogueEntry => ({ id: 'a', role: 'agent', anchor: { kind: 'none' }, blocks: [], outcome }) as DialogueEntry
+  const agent = (outcome: unknown): DialogueEntry =>
+    ({ id: 'a', role: 'agent', anchor: { kind: 'none' }, turn: 't', text: '', blocks: [], outcome }) as unknown as DialogueEntry
   it('四态：讲解中、已更新、没通过检查（带原因）、平时', () => {
     expect(renarrateView([user('m', 'renarrate')], { status: 'running', turn: 't', mode: 'renarrate' }, 'm')).toEqual({ state: 'running' })
     expect(renarrateView([user('m', 'renarrate'), agent({ applied: true, path: 'p', notes: [] })], { status: 'idle' }, 'm')).toEqual({ state: 'applied' })
@@ -110,7 +111,7 @@ describe('EX-30、EX-31（议）：单个模块的重讲', () => {
       selection: shallowRef(null),
       step: shallowRef(null),
       perspective: shallowRef('sketch'),
-      transport: { ...NO_AGENT, turn: async (_p, b) => (sent.push(b as never), { ok: true }) },
+      transport: { ...NO_AGENT, turn: async (_p: string, b: unknown) => (sent.push(b as never), { ok: true }) },
       openTab: () => {},
     } as never)
     d.dispatch({ type: 'setDraft', text: '把箭头方向改过来' })

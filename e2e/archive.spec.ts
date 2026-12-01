@@ -15,7 +15,7 @@ let cleanCode = () => {}
 const bar = (page: Page) => page.locator('.info-bar')
 // 模块带 codeRefs，与 writeTransitionCode 写的文件对上（DL-88：代码事实里关系已证实才算做到）
 const MOD = (id: string, name: string) =>
-  `  - { id: state.transition.${id}, name: ${name}, parent: state.transition, responsibility: E2E 临时, summary: E2E 临时, codeRefs: [${transitionCodeRef(id)}] }\n`
+  `  - { id: state.transition.${id}, name: ${name}, role: core, parent: state.transition, responsibility: E2E 临时, summary: E2E 临时, codeRefs: [${transitionCodeRef(id)}] }\n`
 const REL = (id: string) =>
   `relations:\n  - { id: rel.e2e-${id}, from: state.transition.${id}, to: state.transition.session, type: queries, description: 读编辑会话, purpose: E2E }\n`
 

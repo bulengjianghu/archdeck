@@ -12,6 +12,7 @@ import path from 'node:path'
 import {
   ANCHOR_KINDS,
   buildContextPack,
+  judgeRenarrate,
   loadModel,
   packPrompt,
   type AgentBlock,
@@ -181,6 +182,12 @@ export async function startTurn(
             }
             // W5、规格 §10：页面重讲经写入层的 writeExplainer（与智能体 explainer write 同一个函数；人在界面，记 explainer.renarrate 决定记录）
             if (b.module !== a.module) return { applied: false, reasons: [`重讲的是「${a.module}」，产出却指向「${b.module}」`] }
+            // DL-8、W5：含事实改动的产出整轮拒绝——判别要看整块（writeExplainer 只收 module / html / notes，事实字段到不了它那里），这里先判；
+            // 设计里的模块不在当前版本，判别由写入层负责（遗留：写入层设计分支还没判，见 72 报告）
+            if (!body.design) {
+              const pre = judgeRenarrate(index, b)
+              if (!pre.ok) return { applied: false, reasons: pre.reasons }
+            }
             const r = await writeExplainer(
               { modelRoot: ctx.modelRoot, project, root: ctx.root, actor: { kind: 'human', via: 'ui' } },
               { ...(body.design ? { design: body.design } : {}), module: a.module, html: b.html, notes: b.notes.join('\n') },

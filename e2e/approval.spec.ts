@@ -9,7 +9,7 @@ import { modelDir, transitionCodeRef, writeTransitionCode } from './modelRoot'
 import fs from 'node:fs'
 import path from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
-import { agentAddsModules, LOAD_BUDGET, sketchOn, openChangesTab } from './helpers'
+import { agentAddsModules, LOAD_BUDGET, sketchOn, openChangesTab, waiveAll } from './helpers'
 
 const PROJECT = modelDir('h5p-arch-desk')
 
@@ -50,6 +50,10 @@ test('用例 9（IA-34）：智能体写草图后页面出改动；改动页底�
   await expect(tab.getByTestId('withdraw-item')).toHaveCount(0)
   await expect(tab.getByTestId('tab-withdraw-round')).toHaveCount(0)
   await expect(tab.getByTestId('compare-seg')).toContainText('我改了什么')
+  // DL-109、W4-2：新增的核心模块没有调用方——检查单拦着，写理由放行后解除（认可类，写决定记录）
+  await expect(tab.getByTestId('checklist')).toContainText('没有调用方')
+  await expect(tab.getByTestId('accept-bar').getByTestId('accept-button')).toBeDisabled()
+  await waiveAll(page, '认可框先落，调用方下一批接')
   // 唯一认可门在改动页底部
   const acceptBar = tab.getByTestId('accept-bar')
   await expect(acceptBar).toBeVisible({ timeout: LOAD_BUDGET })
@@ -87,7 +91,7 @@ test('用例 9（IA-34）：智能体写草图后页面出改动；改动页底�
   cleanCode = writeTransitionCode('approval')
   fs.writeFileSync(
     regenerated,
-    `modules:\n  - { id: state.transition.approval, name: 认可, parent: state.transition, responsibility: E2E 临时, summary: E2E 临时, codeRefs: [${transitionCodeRef('approval')}] }\nrelations:\n  - { id: rel.e2e-w3-approval, from: state.transition.approval, to: state.transition.session, type: queries, description: 读编辑会话, purpose: E2E }\n`,
+    `modules:\n  - { id: state.transition.approval, name: 认可, role: core, parent: state.transition, responsibility: E2E 临时, summary: E2E 临时, codeRefs: [${transitionCodeRef('approval')}] }\nrelations:\n  - { id: rel.e2e-w3-approval, from: state.transition.approval, to: state.transition.session, type: queries, description: 读编辑会话, purpose: E2E }\n`,
   )
   await expect(tab.getByTestId('task-state')).toHaveText(['✓'], { timeout: 20_000 })
   await expect(tab.getByTestId('task-counts')).toContainText('✓ 1')

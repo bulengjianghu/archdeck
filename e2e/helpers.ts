@@ -370,7 +370,8 @@ export function agentAddsModules(
 ) {
   const file = path.join(modelDir(opts.project ?? 'h5p-arch-desk'), 'designs', design, 'sketches', `${mount}.yaml`)
   const doc = parseYaml(fs.readFileSync(file, 'utf8')) as { sketch: { modules?: unknown[]; relations?: unknown[] } }
-  doc.sketch.modules = [...(doc.sketch.modules ?? []), ...mods.map(m => ({ id: `${mount}.${m.id}`, name: m.name }))]
+  // 新框标核心（DL-109：新增模块没有调用方时只有核心可以写理由放行；E2E 借此走一遍「写理由放行」）
+  doc.sketch.modules = [...(doc.sketch.modules ?? []), ...mods.map(m => ({ id: `${mount}.${m.id}`, name: m.name, role: 'core' }))]
   // 关系（短 ID 对：from → to，queries）：与 sketch write 的 connect 落盘同形
   const rels = (opts.queries ?? []).map(([from, to]) => ({
     id: `rel.e2e-${from}`,
@@ -388,6 +389,7 @@ export async function acceptDesign(page: Page, reason = '', rows = 1) {
   const tab = await openChangesTab(page)
   // 等页面读到智能体刚写的草图（文件推送 → 重新加载），再认可：认可带的是页面读到的那一份指纹
   await expect(tab.getByTestId('change-row')).toHaveCount(rows, { timeout: LOAD_BUDGET })
+  await waiveAll(page)
   const btn = tab.getByTestId('accept-bar').getByTestId('accept-button')
   await expect(btn).toBeEnabled({ timeout: LOAD_BUDGET })
   await btn.click()
@@ -397,4 +399,18 @@ export async function acceptDesign(page: Page, reason = '', rows = 1) {
   await expect(dlg).toHaveCount(0, { timeout: LOAD_BUDGET })
   await expect(page.locator('.info-bar .chip.accepted')).toHaveText('已认可', { timeout: LOAD_BUDGET })
   return tab
+}
+
+/** W4-2：检查单上核心模块没有调用方的每一项「放行」写理由（认可类，写决定记录）；放行后这一项消失 */
+export async function waiveAll(page: Page, reason = 'E2E：调用方下一批接') {
+  const tab = sidebar(page).getByTestId('changes-tab')
+  for (let k = 0; k < 5; k++) {
+    const box = tab.getByTestId('check-waive').first()
+    if (!(await box.isVisible().catch(() => false))) return
+    const n = await tab.getByTestId('check-waive').count()
+    await box.getByRole('button', { name: '放行' }).click()
+    await box.getByRole('textbox').fill(reason)
+    await box.getByRole('button', { name: '写入' }).click()
+    await expect(tab.getByTestId('check-waive')).toHaveCount(n - 1, { timeout: LOAD_BUDGET })
+  }
 }
