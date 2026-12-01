@@ -4,25 +4,24 @@
  * 三区页头同高、底线对齐与选中不改宽度（LY-2、I3、I6）见 system-views.spec。
  */
 import { expect, test, type Page } from '@playwright/test'
-import { openDesignFromPage, openDesk, openFilters, openProjectMenu, query, sidebar, sidePage } from './helpers'
+import { openDesignFromPage, openDesk, openFilters, openProjectMenu, query, sidebar, sidePage, codeMenu, LOAD_BUDGET } from './helpers'
 
 const head = (page: Page) => page.locator('[data-head="canvas"]')
 const title = (page: Page) => page.locator('.canvas-title')
 
-test('验收 6.44（LY-5，取代 6.42 第 1 条；V17、LY-37 改写）：画布页头——面包屑、三态「线：主张 ｜ 对照 ｜ 事实」、显示 ▾、⌕、⋯、视图区开关；没有「场景 ▾」；回放中面包屑后「▶ 场景 · 第 k 步 ✕」；没有全宽顶栏（LY-1）', async ({
+test('验收 6.44（LY-5，取代 6.42 第 1 条；V17、LY-37 改写）：画布页头——面包屑、「代码 ▾」（ADR-0096）、显示 ▾、⌕、⋯、视图区开关；没有「场景 ▾」；回放中面包屑后「▶ 场景 · 第 k 步 ✕」；没有全宽顶栏（LY-1）', async ({
   page,
 }) => {
   await openDesk(page, '/p/media-web-player?level=kit')
   await expect(page.getByRole('banner', { name: '工具栏' })).toHaveCount(0)
-  // 对照结果（facts.contrast）到达的信号：主张态的对照入口写出「对照 · N 处」（裁决 39②）；到达前只写「对照」，所以先等它再取按钮名
-  await expect(head(page).locator('.seg.lens [data-lens="contrast"]')).toHaveText(/^对照 · \d+ 处$/)
+  // ADR-0096：代码事实到达的信号——「代码 ▾」可用（关）
+  await expect(codeMenu(page).getByTestId('code-btn')).toBeEnabled({ timeout: LOAD_BUDGET })
   const names = await head(page)
     .getByRole('button')
     .evaluateAll(els => els.filter(e => !e.closest('.crumbs')).map(e => e.getAttribute('aria-label') ?? e.textContent!.trim()))
-  // V17（ADR-0083）：三态「线：主张 ｜ 对照 · N 处 ｜ 事实」取代视角段
-  expect(names[1]).toMatch(/^对照 · \d+ 处$/)
+  // ADR-0096（CV-1）：「代码 ▾ 关」按需下拉取代三态「线：主张 ｜ 对照 ｜ 事实」
   // LY-37（ADR-0092）：场景只在侧栏选，页头没有「场景 ▾」
-  expect([names[0], ...names.slice(2)]).toEqual(['主张', '事实', '显示 ▾', '搜索模块', '更多', '视图区'])
+  expect(names.map(n => n.replace(/\s+/g, ' '))).toEqual(['代码 ▾ 关', '显示 ▾', '搜索模块', '更多', '视图区'])
   await expect(head(page).locator('[data-scene-chip]')).toHaveCount(0)
   await expect(head(page).locator('.crumbs')).toHaveText(/^根层\s*\/\s*播放器 Kit$/)
   for (const name of ['搜索模块', '更多', '视图区']) {
@@ -40,9 +39,9 @@ test('验收 6.44（LY-5，取代 6.42 第 1 条；V17、LY-37 改写）：画�
   await expect(chip).toHaveClass(/\bon\b/)
   await expect(chip.locator('[data-scene-name]')).toHaveText(/^\s*▶ .+ · (开头|第 \d+ 步)\s*$/)
   // 紧跟面包屑（在三态左边）
-  expect((await chip.boundingBox())!.x).toBeLessThan((await head(page).locator('.seg.lens').boundingBox())!.x)
+  expect((await chip.boundingBox())!.x).toBeLessThan((await codeMenu(page).boundingBox())!.x)
   expect(await chip.getAttribute('title')).toContain('命令（play / pause / stop / seek')
-  await expect(head(page).locator('[data-lens="claim"]')).toHaveClass(/\bon\b/)
+  await expect(codeMenu(page)).toHaveAttribute('data-code', 'claim')
   await expect(chip.getByRole('button', { name: '退出场景' })).toBeVisible()
   // 页头放得下：视图区开关贴着画布列右沿，不被挤出
   const h = (await head(page).boundingBox())!
@@ -66,7 +65,7 @@ test('LY-37（ADR-0092）：场景只在侧栏场景页选，选定即进入回�
   await expect(sidebar(page).locator('[data-side-page-name]')).toHaveText('场景')
   await page.locator('[data-scene-chip]').getByRole('button', { name: '退出场景' }).click()
   await expect.poll(() => query(page).get('sc')).toBeNull()
-  await expect(head(page).locator('[data-lens="claim"]')).toHaveClass(/\bon\b/)
+  await expect(codeMenu(page)).toHaveAttribute('data-code', 'claim')
 })
 
 test('验收 6.42 第 2 条（波 3 G 改写，IA-14）：项目菜单只有「所有项目」、没有版本下拉；提交历史在页头「⋯」；设计从「设计」页打开，版本胶囊 × 回当前版本', async ({

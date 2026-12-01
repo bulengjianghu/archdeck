@@ -3,7 +3,7 @@
  * 根层按层汇总、呈现层按带汇总加本体行；从画布「+N 条未画」跳来是定位态。数字来自冻结快照（L54）。
  */
 import { expect, test, type Page } from '@playwright/test'
-import { DESK_TWO_BANDS, openDesk, query, showView, sketchOn, views } from './helpers'
+import { DESK_TWO_BANDS, openDesk, query, showView, sketchOn, views, pickCode } from './helpers'
 
 const matrix = (page: Page) => views(page).locator('[data-testid="matrix"]')
 const cell = (page: Page, row: string, col: string) => matrix(page).locator(`td[data-cell="${row}|${col}"]`)
@@ -30,11 +30,11 @@ test('MX-3：矩阵跟随画布三态——切到事实态格里换成依赖条�
   await openDesk(page, '/p/h5p-arch-desk?level=state.desk')
   await showView(page, 'matrix')
   await expect(cell(page, 'boundary:present', 'state.desk.browse')).toHaveText('64')
-  await page.getByRole('group', { name: '线' }).getByRole('button', { name: /事实/ }).click()
+  await pickCode(page, 'fact')
   await expect.poll(() => query(page).get('v')).toBe('f')
-  await expect(matrix(page).locator('.follow')).toContainText('事实（依赖条数）')
+  await expect(matrix(page).locator('.follow')).toContainText('只看依赖 · 依赖条数')
   await expect(cell(page, 'boundary:present', 'state.desk.browse')).not.toHaveText('64')
-  await page.getByRole('group', { name: '线' }).getByRole('button', { name: /对照/ }).click()
+  await pickCode(page, 'contrast')
   await expect(matrix(page).locator('.follow')).toContainText('对照')
   await expect(cell(page, 'boundary:present', 'state.desk.browse')).toContainText('64')
   await expect(matrix(page).locator('td.cell .mark.none').first()).toBeVisible()

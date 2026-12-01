@@ -9,7 +9,7 @@
  */
 import { computed, ref } from 'vue'
 import { useDesk } from '@/state/inject'
-import { DEP_GROUPS, depGroupOf, moduleName } from '@/model'
+import { moduleName } from '@/model'
 import Section from './Section.vue'
 import { UNJUDGED_TEXT, contrastRows, verdictText, viewNodeName } from './contrastRows'
 import { RELATION_TYPE_LABELS } from '../shared/labels'
@@ -52,20 +52,9 @@ const hasCode = computed(() => !desk.lensAvailable.value.fact)
  * H5、W4-6、W4-7：这对模块的全部代码联系——两个方向（a→b、b→a）投影到这一对的模块依赖，一条只进一组（depGroupOf）；
  * 组内按依赖方、被依赖方名；「未写进描述」只会落在交互使用组（undescribedDeps 的口径）。
  */
-const allDeps = computed(() => {
-  const r = desk.facts.report.value
-  if (!r) return []
-  const [a, b] = ends.value
-  const rows = [...desk.facts.pairDeps(`${a}=>${b}`), ...desk.facts.pairDeps(`${b}=>${a}`)].map(d => {
-    const md = r.moduleDeps.get(d.key)
-    const f = md?.files[0]
-    const names = [...new Set((md?.files ?? []).flatMap(x => x.names ?? []))]
-    return { ...d, group: md ? depGroupOf(md) : ('type' as const), files: md?.files.length ?? 0, at: f ? `${f.from.split('/').pop()}:${f.line}` : '', path: f ? `${f.from}:${f.line}` : '', names }
-  })
-  return DEP_GROUPS.map(g => ({ ...g, items: rows.filter(x => x.group === g.group).sort((x, y) => depName(x.key).localeCompare(depName(y.key))) })).filter(
-    g => g.items.length,
-  )
-})
+const allDeps = computed(() =>
+  desk.code.pairCode(props.id).map(g => ({ ...g, items: [...g.items].sort((x, y) => depName(x.key).localeCompare(depName(y.key))) })),
+)
 const allCount = computed(() => allDeps.value.reduce((n, g) => n + g.items.length, 0))
 const undescribedCount = computed(() => allDeps.value.reduce((n, g) => n + g.items.filter(x => x.undescribed).length, 0))
 /** 缺省展开第一个非空的组（多数时是交互使用），其余收起；单击组头切换 */

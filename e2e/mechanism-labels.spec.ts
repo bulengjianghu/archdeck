@@ -3,7 +3,7 @@
  * 标签至多两个、其余「+k」并在悬停列出（L26②）；经端口的线插座与「端口」并存（L12）；分层总览照写（L26③）；「混合」只表同步 / 异步（L23）。
  */
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { collapseDisplay, openDesk } from './helpers'
+import { collapseDisplay, openDesk, pickCode } from './helpers'
 
 const pills = (page: Page) => page.locator('.vue-flow__edge-route .edge-pill')
 const textOf = async (l: Locator) => ((await l.locator('.vue-flow__edge-text').textContent()) ?? '').replace(/\s+/g, ' ').trim()
@@ -39,7 +39,7 @@ test('§6.28-3（ADR-0087 V20、V21 迁移）：h5player「Application」——�
   await expect(page.locator('.edge-pill .pill-text.plain', { hasText: mech }).first()).toBeAttached()
   await expect(page.locator('.edge-pill .pill-text.warn', { hasText: mech })).toHaveCount(0)
   // 对照态：线标签按色调分段——差异段（无承载 / 缺段 / 违规 / 未解释，带色调）在前，最后一段中性写 ×N 与机制
-  await page.locator('[data-head="canvas"] [data-lens="contrast"]').click()
+  await pickCode(page, 'contrast')
   await expect(page.getByTestId('contrast-bar')).toBeVisible()
   const both = pills(page)
     .filter({ has: page.locator('.pill-text[data-tone="none"], .pill-text[data-tone="gap"]') })
@@ -51,7 +51,7 @@ test('§6.28-3（ADR-0087 V20、V21 迁移）：h5player「Application」——�
     .evaluateAll(ts => ts.map(t => t.getAttribute('data-tone')))
   expect(tones[tones.length - 1]).toBe('plain')
   expect(tones.slice(0, -1).every(t => t !== 'plain')).toBe(true)
-  await expect(both.first().locator('.pill-text[data-tone="none"], .pill-text[data-tone="gap"]').first()).toHaveText(/^(无承载|缺段)/)
+  await expect(both.first().locator('.pill-text[data-tone="none"], .pill-text[data-tone="gap"]').first()).toHaveText(/^缺依据 \d+/) // CV-6、W4-10：无承载与缺段合成「缺依据」
   await expect(both.first().locator('.pill-text[data-tone="plain"]')).toHaveText(mech)
 })
 

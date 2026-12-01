@@ -421,3 +421,12 @@ export async function waiveAll(page: Page, reason = 'E2E：调用方下一批接
     await expect(tab.getByTestId('check-waive')).toHaveCount(n - 1, { timeout: LOAD_BUDGET })
   }
 }
+
+/** ADR-0096（批 4）：「代码 ▾」——画布页头（canvas）或视图区占满时的页头（views）；data-code 是当前画法（不可用时 off） */
+export const codeMenu = (page: Page, head: 'canvas' | 'views' = 'canvas') => page.locator(`[data-head="${head}"] [data-testid="code-menu"]`)
+/** 打开「代码 ▾」选一个画法：claim = 关、contrast = 对照、fact = 只看依赖 */
+export async function pickCode(page: Page, lens: 'claim' | 'contrast' | 'fact', head: 'canvas' | 'views' = 'canvas') {
+  const m = codeMenu(page, head)
+  await m.getByTestId('code-btn').click()
+  await m.locator(`[data-code-item="${lens}"]`).click()
+}

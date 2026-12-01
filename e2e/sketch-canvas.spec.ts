@@ -51,8 +51,8 @@ test.describe('A1 浏览与刚复制的草图逐项一致', () => {
       test.setTimeout(120_000)
       await openDesk(page, c.level === 'root' ? `/p/${c.project}` : `/p/${c.project}?level=${c.level}`)
       await expect(page.locator('.vue-flow__node').first()).toBeVisible()
-      // 代码事实到了（「对照」可用）才是最终的行（依赖深度，L28）
-      await expect(page.locator('.canvas-head button[data-lens="contrast"]')).toBeEnabled({ timeout: LOAD_BUDGET })
+      // 代码事实到了（「代码 ▾」可用）才是最终的行（依赖深度，L28）
+      await expect(page.locator('.canvas-head [data-testid="code-btn"]')).toBeEnabled({ timeout: LOAD_BUDGET })
       if (c.ready) await expect(page.locator(c.ready).first()).toBeAttached({ timeout: 60_000 })
       const browse = await settled(page)
       // 1-1、IA-7①、IA-8：「+N 条折叠中」与左下的预算提示（含常显束数）两边相同（草图里总画的被改动关系计入常显，Q9；刚复制时没有）

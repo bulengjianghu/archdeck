@@ -375,7 +375,7 @@ describe('复核：逐处导航停在一处时（G 的 facts.place）', () => {
     const ms = d.findAll('.d-mem')
     expect(ms).toHaveLength(2)
     expect(ms[0].classes()).toContain('on')
-    expect(ms[1].text()).toContain('未解释')
+    expect(ms[1].text()).toContain('没写进描述')
     await ms[1].trigger('click')
     expect(w.emitted('select')!.at(-1)).toEqual([{ kind: 'dep', id: 'a->b' }])
     expect(styleOf(w, browse, 'state.desk.sync').outline).toBe('2.5px solid #1c2330')

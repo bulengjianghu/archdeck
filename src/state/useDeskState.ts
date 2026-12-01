@@ -12,6 +12,7 @@ import type { Router } from 'vue-router'
 import {
   RELATION_TYPES,
   depGroupOf,
+  DEP_GROUPS,
   nodeOf,
   isLong,
   uncheckedInvariants,
@@ -721,6 +722,28 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     emptyClaim: computed(() => emptyClaimOf(quietInputs())),
     /** CV-1、CV-9：切画法；给 at（处的键）时打开对照并停在那一处（同一步进历史） */
     open: (l: Lens, at?: string) => setLens(l, at ? { kind: 'pair', id: at } : undefined),
+    /**
+     * H5、W4-6、W4-7：一对视图节点的全部代码联系——两个方向（a→b、b→a）投影到这一对的模块依赖，一条只进一组（depGroupOf），
+     * 组按 DEP_GROUPS 次序、空组不列；行带未解释 / 违规与第一处文件依赖（`文件名:行`，全路径另给）
+     */
+    pairCode: (pair: string) => {
+      const r = facts.report.value
+      if (!r) return []
+      const [a, b] = pair.split('=>')
+      const rows = [...facts.pairDeps(`${a}=>${b}`), ...facts.pairDeps(`${b}=>${a}`)].map(d => {
+        const md = r.moduleDeps.get(d.key)
+        const f = md?.files[0]
+        return {
+          ...d,
+          group: md ? depGroupOf(md) : ('type' as const),
+          files: md?.files.length ?? 0,
+          at: f ? `${f.from.split('/').pop()}:${f.line}` : '',
+          path: f ? `${f.from}:${f.line}` : '',
+          names: [...new Set((md?.files ?? []).flatMap(x => x.names ?? []))],
+        }
+      })
+      return DEP_GROUPS.map(g => ({ ...g, items: rows.filter(x => x.group === g.group) })).filter(g => g.items.length)
+    },
     /** CV-7、TD-13：这一处（键）对应的件（待确认、待修） */
     todosAt: (placeKey: string) => {
       const p = facts.contrast.value?.places.find(x => x.key === placeKey)

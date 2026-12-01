@@ -7,6 +7,7 @@ import { moduleInterfaces, type SourceOwnership } from '../source'
 import {
   ASSEMBLY_KINDS,
   type AssemblyFact,
+  type DepGroup,
   type Confirmation,
   type FileDep,
   type ImplementerFact,
@@ -117,15 +118,6 @@ export const plainInteraction = (f: FileDep): boolean => !!f.invokes && (!f.invo
  * 有要由关系解释的交互使用（K7 plainInteraction）= 交互使用；否则有组装使用（K13）= 组装；有 extends（K12）= 继承；引用了实现（只读值）= 值；其余 = 只引类型。
  * 只有「交互使用」组可能是「没写进描述」（undescribedDeps 的口径）。
  */
-export type DepGroup = 'interaction' | 'value' | 'type' | 'assembly' | 'extends'
-/** W4-7：分组次序与组名（H5） */
-export const DEP_GROUPS: readonly { group: DepGroup; label: string }[] = [
-  { group: 'interaction', label: '交互使用' },
-  { group: 'value', label: '值' },
-  { group: 'type', label: '只引类型' },
-  { group: 'assembly', label: '组装' },
-  { group: 'extends', label: '继承' },
-]
 export function depGroupOf(dep: Pick<ModuleDep, 'files'>): DepGroup {
   const fs = dep.files
   if (fs.some(plainInteraction)) return 'interaction'

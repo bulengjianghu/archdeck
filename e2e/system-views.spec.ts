@@ -3,7 +3,7 @@
  * 主语条（LY-7）、按情境固定排布与分隔（LY-10e、LY-10f，ADR-0067）。几何断言只认语义锚点（data-region、data-head、data-group）。
  */
 import { expect, test, type Page } from '@playwright/test'
-import { activeTab, collapseDisplay, openDesk, query, rail, showView, sidePage, viewTab, views, waitSettled } from './helpers'
+import { activeTab, collapseDisplay, openDesk, query, rail, showView, sidePage, viewTab, views, waitSettled, codeMenu, pickCode } from './helpers'
 
 const box = async (page: Page, sel: string) => {
   const b = await page.locator(sel).first().boundingBox()
@@ -285,38 +285,39 @@ test('LY-13、LY-14：图解只放讲解；主语没有讲解时给空态——�
   await expect(activeTab(page, 0)).toHaveAttribute('data-view-tab', 'description')
 })
 
-test('V17、LY-27、LY-28（ADR-0083）：画布页头三态「线：主张 ｜ 对照 ｜ 事实」写进地址（v=c / v=f，旧 v=s 即事实）；视图区占满时画布收成窄栏、三态挪到视图区页头，Esc 或单击窄栏还原，主语不丢', async ({
+test('V17、CV-1、CV-3、LY-27、LY-28（ADR-0083、0096）：画布页头「代码 ▾」写进地址（对照 v=c / 只看依赖 v=f，旧 v=s 即只看依赖）；视图区占满时画布收成窄栏、「代码 ▾」挪到视图区页头，Esc 或单击窄栏还原，主语不丢', async ({
   page,
 }) => {
   await openDesk(page, '/p/h5p-arch-desk?level=state&sel=m:state.desk')
   await waitSettled(page)
-  const head = page.locator('[data-head="canvas"]')
-  const lens = (l: string) => head.locator(`.seg.lens [data-lens="${l}"]`)
-  await expect(lens('claim')).toHaveAttribute('aria-pressed', 'true')
-  await lens('contrast').click()
+  await expect(codeMenu(page)).toHaveAttribute('data-code', 'claim')
+  await pickCode(page, 'contrast')
   await expect.poll(() => query(page).get('v')).toBe('c')
-  await lens('fact').click()
+  await expect(codeMenu(page).getByTestId('code-btn')).toContainText(/代码 ▾ 对照 · [0-9a-f]{8}/)
+  await pickCode(page, 'fact')
   await expect.poll(() => query(page).get('v')).toBe('f')
-  await lens('claim').click()
+  await pickCode(page, 'claim')
   await expect.poll(() => query(page).get('v')).toBeNull()
-  // 旧链接：v=s 解码成事实态，写回 v=f
+  // CV-3 旧链接：v=c → 对照、v=f → 只看依赖；更旧的 v=s 解码成只看依赖，写回 v=f
+  await openDesk(page, '/p/h5p-arch-desk?level=state&sel=m:state.desk&v=c')
+  await expect(codeMenu(page)).toHaveAttribute('data-code', 'contrast')
   await openDesk(page, '/p/h5p-arch-desk?level=state&sel=m:state.desk&v=s')
-  await expect(lens('fact')).toHaveAttribute('aria-pressed', 'true')
+  await expect(codeMenu(page)).toHaveAttribute('data-code', 'fact')
   await expect.poll(() => query(page).get('v')).toBe('f')
   // 视图区占满：画布收成左边窄栏，三态在视图区页头；侧栏不动
   const side0 = await page.locator('.side-area').boundingBox()
   await views(page).locator('[data-fill="view"]').click()
   await expect(page.locator('[data-region="canvas-rail"]')).toBeVisible()
   await expect(page.locator('[data-region="canvas-rail"]')).toContainText('已收起')
-  await expect(page.locator('[data-head="views"] .seg.lens [data-lens="fact"]')).toHaveAttribute('aria-pressed', 'true')
+  await expect(codeMenu(page, 'views')).toHaveAttribute('data-code', 'fact')
   expect(await page.locator('.side-area').boundingBox()).toEqual(side0)
   // 在视图区页头切三态：画布的状态，写进地址
-  await page.locator('[data-head="views"] .seg.lens [data-lens="contrast"]').click()
+  await pickCode(page, 'contrast', 'views')
   await expect.poll(() => query(page).get('v')).toBe('c')
   // 原型 7 号②：画布收起时对照计数与逐处导航在视图区页头（同 facts.contrast）；画布上那一份不再出现
   const headBar = page.locator('[data-head="views"] [data-testid="contrast-bar"]')
   await expect(headBar).toBeVisible()
-  await expect(headBar).toContainText(/本层\s*未证实/)
+  await expect(headBar).toContainText(/本层差异\s*\d+\s*处（成员 \d+ 条）/)
   await expect(page.locator('[data-testid="contrast-bar"]')).toHaveCount(1)
   // 走查 G2：对照态「核对」标签写本层差异处数「N 处」，与页头同源；占满前后一样
   const places = await headBar.getAttribute('data-places')
@@ -345,13 +346,13 @@ test('V17、LY-27、LY-28（ADR-0083）：画布页头三态「线：主张 ｜ 
   expect(query(page).get('sel')).toBe('m:state.desk')
 })
 
-test('走查 G2、G4、G15（ADR-0083）：主张态「对照 · N 处」写出单位；选中模块时主语条名称完整、路径与 ID 让位；画布很窄时面包屑父级收成「…」、当前一级仍在', async ({
+test('走查 G2、G4、G15（ADR-0083）、CV-9（ADR-0096）：代码 ▾ 关时右上「本层与代码有 N 处差异 · 对照 ›」；选中模块时主语条名称完整、路径与 ID 让位；画布很窄时面包屑父级收成「…」、当前一级仍在', async ({
   page,
 }) => {
   await openDesk(page, '/p/h5p-arch-desk?level=state.desk&sel=m:state.desk.browse')
   await waitSettled(page)
   const head = page.locator('[data-head="canvas"]')
-  await expect(head.locator('.seg.lens [data-lens="contrast"]')).toHaveText(/^对照 · \d+ 处$/)
+  await expect(page.getByTestId('quiet-diff')).toHaveText(/本层与代码有 \d+ 处差异 · 对照 ›/)
   // 主张态的核对标签仍是核对项数
   await expect(views(page).locator('.tab[data-view-tab="check"] [data-tab-count]')).not.toHaveText(/处/)
   // G4：名称「浏览」完整可见（不被路径与 ID 挤掉）

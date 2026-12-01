@@ -45,27 +45,8 @@ export function placeCounts(members: readonly ContrastMember[]): ContrastPlaceCo
   return c
 }
 
-/**
- * CV-6（ADR-0096 决策 6，第二十八轮批 4）：差异的四类首层人话——一个成员只归一类（成员相加 = 这一处的条数）：
- * 交互（无承载、缺段）= 缺代码依据；依赖有违规（新的或已登记）= 违反规则（兼有未解释的仍归违规，副标签照写）；其余依赖 = 没写进描述。
- * 第四类「暂时核不了」不是成员（不判定的交互，ContrastPlace.unjudged），只计数、不算待修。措辞与依据结论（EV-14）、核对分组（E2）同一套词。
- */
-export type DiffClass = 'unproven' | 'undescribed' | 'violation'
-export const DIFF_CLASS_LABELS: Readonly<Record<DiffClass | 'unjudged', string>> = {
-  unproven: '缺代码依据',
-  undescribed: '没写进描述',
-  violation: '违反规则',
-  unjudged: '暂时核不了',
-}
-/** CV-6：成员的首层分类 */
-export const diffClassOf = (m: Pick<ContrastMember, 'kind' | 'diff'>): DiffClass => (m.kind === 'relation' ? 'unproven' : m.diff === 'violation' ? 'violation' : 'undescribed')
-/** CV-6：一组成员按四类计条（次序同 DIFF_CLASS_LABELS；为 0 的不列）；unjudged 另给（这一处不判定的交互） */
-export function diffClasses(members: readonly Pick<ContrastMember, 'kind' | 'diff'>[], unjudged = 0): { cls: DiffClass | 'unjudged'; label: string; count: number }[] {
-  const n: Record<DiffClass, number> = { unproven: 0, undescribed: 0, violation: 0 }
-  for (const m of members) n[diffClassOf(m)]++
-  const out = (['unproven', 'undescribed', 'violation'] as const).filter(c => n[c]).map(c => ({ cls: c, label: DIFF_CLASS_LABELS[c], count: n[c] }))
-  return unjudged ? [...out, { cls: 'unjudged' as const, label: DIFF_CLASS_LABELS.unjudged, count: unjudged }] : out
-}
+// CV-6（批 4）：四类首层人话的词表与分类是契约（呈现层要读），声明在 types.ts；这里再导出
+export { DIFF_CLASS_LABELS, diffClassOf, diffClasses, type DiffClass } from './types'
 
 /** 关系在本层的线：先看常显的视图边，再看共用件边、核心跨层边（同一条关系只算一次，落在第一条上） */
 function claimEdges(view: LevelView): Map<string, ViewEdge> {

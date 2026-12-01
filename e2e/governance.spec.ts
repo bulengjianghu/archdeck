@@ -5,9 +5,8 @@
  * 用 h5player（源码在本地是前提，G1）；违规全在基线内时拦截事实端点去掉基线，让违规成为新的画出来。
  */
 import { expect, test, type Page } from '@playwright/test'
-import { openDesk, openPanel, query } from './helpers'
+import { openDesk, openPanel, query, pickCode, codeMenu } from './helpers'
 
-const lens = (page: Page, l: 'claim' | 'contrast' | 'fact') => page.locator(`[data-head="canvas"] [data-lens="${l}"]`)
 /** 节点位置与视口：Vue Flow 的变换与各节点的 transform */
 const geometry = async (page: Page) => ({
   pane: (await page.locator('.vue-flow__transformationpane').getAttribute('style')) ?? '',
@@ -21,12 +20,17 @@ const geometry = async (page: Page) => ({
 test('主张态不写「未证实」，页头给「对照 · N 处」；对照态页头计数、逐处定位停在一处（b:）、差异线有对照样子（V20、V21、V24）', async ({ page }) => {
   await openDesk(page, '/p/h5player?level=infra')
   await expect(page.locator('.vue-flow__edge-text', { hasText: '未证实' })).toHaveCount(0)
-  await expect(lens(page, 'contrast')).toHaveText(/对照 · \d+/)
-  await lens(page, 'contrast').click()
+  // CV-9（ADR-0096）：代码 ▾ 关时右上的静息差异提示；N 与对照画布条同源
+  const quiet = page.getByTestId('quiet-diff')
+  await expect(quiet).toHaveText(/本层与代码有 \d+ 处差异 · 对照 ›/)
+  const n = await quiet.getAttribute('data-count')
+  await pickCode(page, 'contrast')
   await expect.poll(() => query(page).get('v')).toBe('c')
   const bar = page.getByTestId('contrast-bar')
-  await expect(bar).toContainText(/本层\s*未证实 \d+（无承载 \d+ · 缺段 \d+）/)
-  await expect(bar).toContainText(/违规 \d+ 条/)
+  // CV-7：画布条「本层差异 N 处（成员 M 条）」，N 与静息提示同数；技术细分在悬停
+  await expect(bar).toContainText(new RegExp(`本层差异\\s*${n}\\s*处（成员 \\d+ 条）`))
+  await expect(bar).toHaveAttribute('title', /缺代码依据 \d+（无承载 \d+ · 缺段 \d+）/)
+  await expect(quiet).toHaveCount(0)
   // 对照态的线：每条交互线带样子（安静 / 空心 / 断口 / 差异 / 灰显）
   await expect(page.locator('.vue-flow__edge-route g[data-look]').first()).toBeAttached()
   await expect(page.locator('.vue-flow__edge-route g[data-look="quiet"]').first()).toBeAttached()
@@ -58,12 +62,12 @@ test('A2：主张 → 对照 → 事实，节点位置、缩放与视口焦点�
       { intervals: [500] },
     )
     .toBe(true)
-  await lens(page, 'contrast').click()
+  await pickCode(page, 'contrast')
   await expect(page.getByTestId('contrast-bar')).toBeVisible()
   await page.waitForTimeout(600)
   expect(await geometry(page)).toEqual(before)
-  await lens(page, 'fact').click()
-  await expect(lens(page, 'fact')).toHaveClass(/\bon\b/)
+  await pickCode(page, 'fact')
+  await expect(codeMenu(page)).toHaveAttribute('data-code', 'fact')
   await page.waitForTimeout(600)
   expect(await geometry(page)).toEqual(before)
 })

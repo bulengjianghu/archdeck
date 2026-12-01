@@ -3,10 +3,8 @@
  * 从侧栏场景页选场景 → ← → 逐步 → 切到事实态不退出场景（LY-6a 第二十六轮修订，ADR-0083）→ ✕ 退出、从侧栏再进 → ✕ 退出；进出场景时视图区按情境的固定排布（ADR-0067、LY-26），退出回到进场景前选中的标签。
  */
 import { expect, test } from '@playwright/test'
-import { activeTab, openDesk, openFilters, query, sidebar, sidePage, viewTab, views, waitSettled } from './helpers'
+import { activeTab, openDesk, openFilters, query, sidebar, sidePage, viewTab, views, waitSettled, codeMenu, pickCode } from './helpers'
 
-const seg = (page: import('@playwright/test').Page, mode: 'structure' | 'interaction') =>
-  page.locator(`[data-head="canvas"] [data-lens="${mode === 'structure' ? 'fact' : 'claim'}"]`)
 const chip = (page: import('@playwright/test').Page) => page.locator('[data-scene-chip]')
 const position = (page: import('@playwright/test').Page) => page.locator('[data-head="views"] .id')
 
@@ -27,11 +25,11 @@ test('回放主路径：侧栏场景页选场景 → ← → 逐步 → 切事�
   await expect.poll(() => query(page).get('sc')).toBe('sc.open-and-play')
   await expect(chip(page)).toHaveClass(/\bon\b/)
   await expect(chip(page).locator('[data-scene-name]')).toHaveText(/^\s*▶ 打开场景并回放 · 开头\s*$/)
-  await expect(seg(page, 'interaction')).toHaveClass(/\bon\b/)
+  await expect(codeMenu(page)).toHaveAttribute('data-code', 'claim')
   await expect(activeTab(page, 0)).toHaveAttribute('data-view-tab', 'sequence')
-  // 场景排布（LY-26）：上组时序图 输入输出 矩阵，下组图解 描述 核对
+  // 场景排布（LY-26；波 3 IA-17 起输入输出、关系总览改开在预览位，不常驻）：上组时序图，下组图解 描述 核对
   await expect(activeTab(page, 1)).toHaveAttribute('data-view-tab', 'explainer')
-  await expect(views(page).locator('[data-group="0"] .tabs > .tab')).toHaveCount(3)
+  await expect(views(page).locator('[data-group="0"] .tabs > .tab')).toHaveCount(1)
   await expect(page.locator('.player-bar')).toBeVisible()
 
   // 2. → → ←：逐步，主语条写进度，地址带 step
@@ -45,7 +43,7 @@ test('回放主路径：侧栏场景页选场景 → ← → 逐步 → 切事�
   await expect(chip(page).locator('[data-scene-step]')).toHaveText('· 第 1 步')
   expect(query(page).get('step')).toBeTruthy()
   // 回放中单击「交互」无动作
-  await seg(page, 'interaction').click()
+  await pickCode(page, 'claim')
   expect(query(page).get('sc')).toBe('sc.open-and-play')
 
   // 场景中人切到别的标签不被拉回（LY-9c）：下组切到核对，换步后仍是核对；时序图不可关
@@ -56,13 +54,13 @@ test('回放主路径：侧栏场景页选场景 → ← → 逐步 → 切事�
 
   // 3. 切到事实态：不退出场景，当前步仍是主语（LY-6a 修订、裁决 26）；再回主张；✕ 退出回到自由排布、进场景前选中的图解（LY-11e）
   const stepBefore = query(page).get('step')
-  await seg(page, 'structure').click()
+  await pickCode(page, 'fact')
   await expect.poll(() => query(page).get('v')).toBe('f')
   expect(query(page).get('sc')).toBe('sc.open-and-play')
   expect(query(page).get('step')).toBe(stepBefore)
   await expect(position(page)).toHaveText(/^第 2 \//)
   await expect(page.locator('.player-bar')).toBeVisible()
-  await seg(page, 'interaction').click()
+  await pickCode(page, 'claim')
   await expect.poll(() => query(page).get('v')).toBeNull()
   await chip(page).getByRole('button', { name: '退出场景' }).click()
   await expect.poll(() => query(page).get('sc')).toBeNull()
@@ -85,7 +83,7 @@ test('回放主路径：侧栏场景页选场景 → ← → 逐步 → 切事�
   // 5. ✕ 退出：三态不变（主张），自由排布
   await chip(page).getByRole('button', { name: '退出场景' }).click()
   await expect.poll(() => query(page).get('sc')).toBeNull()
-  await expect(seg(page, 'interaction')).toHaveClass(/\bon\b/)
+  await expect(codeMenu(page)).toHaveAttribute('data-code', 'claim')
   await expect(viewTab(page, 'sequence')).toHaveCount(0)
   await expect(views(page).locator('[data-group="1"]')).toHaveCount(0)
   await expect(page.locator('.player-bar')).toHaveCount(0)

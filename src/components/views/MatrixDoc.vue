@@ -254,7 +254,8 @@ const ROLE: Record<CarrierRole, string> = {
 }
 const NO = ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨']
 const nameOf = (id: string) => props.index.modules.get(id)?.name ?? id
-const DIFF_TAG: Record<string, string> = { none: '无承载', partial: '缺段', undescribed: '未解释', violation: '违规' }
+// CV-6（批 4）：差异详情首层四类人话；技术细分（无承载 / 缺段）在格的悬停与「依据 ›」
+const DIFF_TAG: Record<string, string> = { none: '缺代码依据', partial: '缺代码依据', undescribed: '没写进描述', violation: '违反规则' }
 const relText = (id: string) => {
   const r = props.index.relations.get(id)
   return r ? `${nameOf(r.from)} → ${nameOf(r.to)}` : id
@@ -329,7 +330,7 @@ const detail = computed(() => {
     .filter(x => x.d && (x.d.undescribed || x.d.violation))
     .map(({ k, d }) => {
       const [a, b] = k.split('->')
-      return { k, text: `${nameOf(a)} → ${nameOf(b)}`, tag: d!.undescribed ? '未解释' : d!.violation === 'known' ? '违规（已登记）' : '违规' }
+      return { k, text: `${nameOf(a)} → ${nameOf(b)}`, tag: d!.undescribed ? '没写进描述' : d!.violation === 'known' ? '违反规则（已登记）' : '违反规则' }
     })
   return {
     head:
@@ -349,9 +350,10 @@ const detail = computed(() => {
     title: bundle.value?.title ?? `${r.label} → ${col.label}`,
     count: bundle.value?.count ?? c.relations.length,
     tags: [
-      ...((bundle.value?.diff ?? c.diff)?.none ? [{ t: '无承载', w: 'red' }] : []),
-      ...((bundle.value?.diff ?? c.diff)?.partial ? [{ t: '缺段', w: 'amber' }] : []),
-      ...((bundle.value?.diff ?? c.diff)?.undescribed ? [{ t: '未解释', w: '' }] : []),
+      ...((bundle.value?.diff ?? c.diff)?.none || (bundle.value?.diff ?? c.diff)?.partial
+        ? [{ t: '缺代码依据', w: (bundle.value?.diff ?? c.diff)?.none ? 'red' : 'amber' }]
+        : []),
+      ...((bundle.value?.diff ?? c.diff)?.undescribed ? [{ t: '没写进描述', w: '' }] : []),
       ...((bundle.value?.upward ?? c.upward) ? [{ t: '向上', w: 'red' }] : []),
       ...(!bundle.value && first?.rel ? [{ t: first.rel.type === 'streams' ? '流' : (first.rel.via ?? first.rel.type), w: '' }] : []),
     ],
@@ -479,7 +481,7 @@ function toggleBand(id: string) {
             <div class="d-sub">依赖</div>
             <div v-for="d in detail.deps" :key="d.k" class="d-seg">
               <span>{{ d.text }}</span
-              ><span class="tag" :class="d.tag === '未解释' ? '' : 'red'">{{ d.tag }}</span>
+              ><span class="tag" :class="d.tag === '没写进描述' ? '' : 'red'">{{ d.tag }}</span>
             </div>
           </template>
           <div class="d-btns">

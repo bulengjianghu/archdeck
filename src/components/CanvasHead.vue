@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * 画布页头（LY-5、LY-2，ADR-0064）：44px（含 1px 底线），与侧栏项目标题、视图区主语条底线对齐；取代全宽顶栏（LY-1、LY-16）。
- * 常规画布：左起面包屑，回放中紧跟「▶ 场景名 · 第 k 步 ✕」（LY-37）；右侧三态「线」（V17）、「显示 ▾」、⌕、⋯（提交历史、帮助）、视图区开关。
+ * 常规画布：左起面包屑，回放中紧跟「▶ 场景名 · 第 k 步 ✕」（LY-37）；右侧「代码 ▾」（ADR-0096，取代三态「线」）、「显示 ▾」、⌕、⋯（提交历史、帮助）、视图区开关。
  * 第二十八轮波 3 G（IA-14，高保真 H12）：信息条并进页头，不再另占一行——
  * - 设计的草图 / 持久草图：「<当前张> N 张 ▾」（草图切换，含所在路径）· 只读状态一句 | 「基线 863c ▾」（对比弹层）· ⋯（复制展开指令）· 退出；
  * - 提交版本 / 设计轮次：面包屑照旧，右侧加「对比 … ▾」，「说明与变更清单」进 ⋯。
@@ -12,7 +12,6 @@ import { useRouter } from 'vue-router'
 import { isCommitVersion, isIntentVersion, isSketchVersion } from '@/model'
 import { useDesk } from '@/state/inject'
 import Breadcrumb from './Breadcrumb.vue'
-import LensSwitch from './LensSwitch.vue'
 import CodeMenu from './CodeMenu.vue'
 import ScenarioChip from './ScenarioChip.vue'
 import DisplayMenu from './display/DisplayMenu.vue'
@@ -32,8 +31,6 @@ const e = desk.edit
 const ready = computed(() => desk.status.value === 'ready')
 const viewsOpen = computed(() => ws.shown.value)
 const toggleViews = () => ws.dispatch({ type: 'setCollapsed', collapsed: viewsOpen.value })
-/** 裁决 39②、V20（ADR-0087）：「对照 · N 处」的 N = 本层的处数（facts.contrast.counts.places，四处同源）；没有代码事实时不写 */
-const places = computed(() => (desk.lens.value === 'claim' ? (desk.facts.contrast.value?.counts.places ?? null) : null))
 /** 版本种类：当前版本为 null；草图（设计的草图、持久草图）、提交、设计轮次 */
 const v = desk.version
 const mode = v ? (isCommitVersion(v) ? 'commit' : isSketchVersion(v) ? 'sketch' : 'round') : null
@@ -78,7 +75,6 @@ function exit() {
     <span class="spacer" />
     <!-- ADR-0096（CV-1）：「代码 ▾」按需画法；草图里置灰写原因（W4-9） -->
     <CodeMenu v-if="ready" />
-    <LensSwitch v-if="ready && !sketching" :count="places" />
     <!-- L49、TB-3：「显示 ▾」——没有画布记号的显示设置；有非默认设置时带一个点 -->
     <DisplayMenu v-if="ready && !e.active.value" />
     <CompareZone v-if="ready && mode && versionReady" :mode="mode" />

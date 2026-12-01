@@ -86,17 +86,19 @@ export function tipText(m: MatrixProjection, row: MatrixAxis, col: MatrixAxis, c
   return parts.filter(Boolean).join('　')
 }
 
-/** 差异的文字（细节区与提示共用） */
+/** 差异的文字（细节区与提示共用）；CV-6（批 4）：四类人话，缺代码依据后括号写技术细分（无承载 / 缺段） */
 export function diffText(c: MatrixCell): string {
   const d = c.diff
   if (!d) return ''
   const out: string[] = []
-  if (d.none) out.push(`无承载 ${d.none}`)
-  if (d.partial) out.push(`缺段 ${d.partial}`)
-  if (d.undescribed) out.push(`未解释 ${d.undescribed}`)
-  if (d.violation) out.push(`违规 ${d.violation}`)
-  if (d.known) out.push(`已登记违规 ${d.known}`)
-  if (d.unjudged) out.push(`不判定 ${d.unjudged}`)
+  const none = d.none ?? 0
+  const partial = d.partial ?? 0
+  const tech = [none ? `无承载 ${none}` : '', partial ? `缺段 ${partial}` : ''].filter(Boolean).join('、')
+  if (none + partial) out.push(`缺代码依据 ${none + partial}（${tech}）`)
+  if (d.undescribed) out.push(`没写进描述 ${d.undescribed}`)
+  const v = (d.violation ?? 0) + (d.known ?? 0)
+  if (v) out.push(`违反规则 ${v}${d.known ? `（已登记 ${d.known}）` : ''}`)
+  if (d.unjudged) out.push(`暂时核不了 ${d.unjudged}`)
   return out.join(' · ')
 }
 

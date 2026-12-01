@@ -7,7 +7,7 @@
  * W2 按负责人约束只写不跑（报告里标「未运行」）。
  */
 import { expect, test } from '@playwright/test'
-import { graphNode, openDesk, query } from './helpers'
+import { graphNode, openDesk, query, pickCode } from './helpers'
 
 const SKETCH = `sketch:
   id: task-e2e
@@ -35,7 +35,7 @@ test('从深链进来：定位到涉及模块的公共父层，地址保留任�
   await expect(graphNode(page, 'flow.proof.verdict')).toBeVisible()
   await expect(graphNode(page, 'flow.proof.rule')).toBeVisible()
   // 切到对照：任务参数不被视图状态的整体替换冲掉
-  await page.locator('[data-head="canvas"] [data-lens="contrast"]').click()
+  await pickCode(page, 'contrast')
   await expect.poll(() => query(page).get('v')).toBe('c')
   expect(query(page).get('head')).toBe('61a88e8')
   expect(query(page).get('sketchYaml')).toBe(SKETCH)

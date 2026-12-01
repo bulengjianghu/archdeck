@@ -2,15 +2,14 @@
 /**
  * 主语条（LY-7、LY-2）：视图区的页头，44px（含 1px 底线），与侧栏项目标题、画布页头底线对齐。
  * 一行：所在路径（灰）› 名称 + ID + 角色徽标；全页只这一处。右端两个图标按钮「视图区占满」「画布占满」（LY-27，原型 1 号⑨；悬停给文字）。
- * 视图区占满时（画布收成窄栏）三态控件挪到这里（LY-28，原型 7 号②；草图里不挪、只写「线：主张」，协调者裁定 Q7），
- * 对照态时其后是对照页头（G 的 ContrastBar：计数与「‹ 第 k 处 · 成员 m / n ›」，同画布左上角那一份组件、同一份 facts.contrast，原型 7 号②），
+ * 视图区占满时（画布收成窄栏）「代码 ▾」挪到这里（LY-28，原型 7 号②；ADR-0096 取代三态控件，草图里置灰写原因，W4-9），
+ * 对照态时其后是对照画布条（ContrastBar：「本层差异 N 处（成员 M 条）‹ 第 k 处 › · 成员 m / n」，同画布左上角那一份组件、同一份 facts.contrast，原型 7 号②），
  * 再后「Esc 还原」。只读主语、只发意图。
  */
 import { computed } from 'vue'
 import { useDesk } from '@/state/inject'
 import { moduleName } from '@/model'
 import { subjectLabel } from './subjectLabel'
-import LensSwitch from '../LensSwitch.vue'
 import CodeMenu from '../CodeMenu.vue'
 import ContrastBar from '../ContrastBar.vue'
 
@@ -36,8 +35,6 @@ const label = computed(() => {
 const ws = desk.workspace
 const fill = computed(() => ws.state.value.fill)
 const sketch = computed(() => desk.edit.active.value)
-/** 主张态「对照 · N 处」的 N（同画布页头，裁决 39②） */
-const places = computed(() => (desk.lens.value === 'claim' ? (desk.facts.contrast.value?.counts.places ?? null) : null))
 /** LY-28、原型 7 号②：画布收起时对照计数与逐处导航挂在这里（回放、草图里没有，同画布那一处的条件） */
 const contrastHead = computed(() => desk.lens.value === 'contrast' && !desk.playing.value && !sketch.value)
 </script>
@@ -53,8 +50,6 @@ const contrastHead = computed(() => desk.lens.value === 'contrast' && !desk.play
     <span v-else class="st" />
     <template v-if="fill === 'view'">
       <CodeMenu />
-      <LensSwitch v-if="sketch" static />
-      <LensSwitch v-else :count="places" />
       <span v-if="contrastHead" class="head-contrast" data-testid="views-contrast-head"><ContrastBar /></span>
       <span class="esc" title="按 Esc 或单击左边的窄栏还原画布">Esc 还原</span>
     </template>
