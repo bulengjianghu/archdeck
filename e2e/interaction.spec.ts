@@ -8,8 +8,12 @@ test('首页列出项目，进入 h5player 看到分层总览；双击层下钻�
   const row = page.locator('.project-row[data-project="h5player"]')
   // 全新开发服务第一次读项目列表实测 3–14 s（冷启动），与 openDesk 的首次加载同一预算
   await expect(row).toBeVisible({ timeout: LOAD_BUDGET })
+  // 冷启动时列表第二段（projects.json?local=1）要读全部项目的代码事实，开发服务器同步算、项目描述的请求排在它后面（83 §7）；
+  // 等本地状态补齐（不再「检查中…」）再进，同人看到的顺序
+  await expect(row).not.toContainText('检查中', { timeout: 2 * LOAD_BUDGET })
   await row.getByRole('link', { name: '打开 →' }).click()
-  await expect(page.locator('.vue-flow__node-band')).toHaveCount(4)
+  // 从列表进项目是这个项目的首次加载（h5player 全树解析），同 openDesk 的预算
+  await expect(page.locator('.vue-flow__node-band')).toHaveCount(4, { timeout: LOAD_BUDGET })
 
   await graphNode(page, 'infra').locator('.name').dblclick()
   await expect(page.locator('.crumb.current')).toHaveText('Infrastructure')

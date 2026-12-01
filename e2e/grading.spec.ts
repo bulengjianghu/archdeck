@@ -7,7 +7,7 @@ import { modelDir } from './modelRoot'
 import fs from 'node:fs'
 import path from 'node:path'
 import { expect, test } from '@playwright/test'
-import { collapseDisplay, graphNode, openCheckList, openDesk, restoreOwned } from './helpers'
+import { LOAD_BUDGET, collapseDisplay, graphNode, openCheckList, openDesk, restoreOwned } from './helpers'
 
 const MODEL = modelDir('h5p-arch-desk')
 const ROLES = path.join(MODEL, 'intent/roles.yaml')
@@ -57,8 +57,8 @@ test('疑似共用件只给依据与「复制给智能体」（PO-7、PO-22）�
     await expect(item.getByRole('button', { name: '复制给智能体' })).toBeVisible()
     // 模拟智能体 role set 落盘（WR-16）：写进 intent/roles.yaml
     fs.writeFileSync(ROLES, roles0 === null ? 'roles:\n  present.shared: shared\n' : `${roles0.replace(/\n*$/, '\n')}  present.shared: shared\n`)
-    // 文件变化推送后重新加载：建议消失
-    await expect(list.locator('[data-module="present.shared"]')).toHaveCount(0)
+    // 文件变化推送后重新加载：建议消失（推送 + 整个项目重读代码事实与核对，同首次加载的预算，全量并发时 10 s 不够）
+    await expect(list.locator('[data-module="present.shared"]')).toHaveCount(0, { timeout: LOAD_BUDGET })
 
     // ADR-0052：呈现层声明了分层，呈现共用件自成「共用件」层（单成员层的带即成员）；在根层看它在呈现层带底的共用件架上
     await openDesk(page, '/p/h5p-arch-desk')

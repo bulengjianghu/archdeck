@@ -101,7 +101,7 @@ test('K15d：「延迟决策律」的影响面查询——只经可截断处（�
       impact: { incoming: { module: string; distance: number; possible?: boolean }[] }
       level: Map<string, { direction: string; possible?: boolean }> | null
     }
-    const r = (window as unknown as { __desk: { facts: { queried: { value: Q | null } } } }).__desk.facts.queried.value!
+    const r = (globalThis as unknown as { __desk: { facts: { queried: { value: Q | null } } } }).__desk.facts.queried.value!
     return {
       incoming: r.impact.incoming,
       level: [...(r.level ?? new Map())].filter(([, x]) => x.direction === 'in' || x.direction === 'both').map(([id, x]) => ({ id, possible: !!x.possible })),
