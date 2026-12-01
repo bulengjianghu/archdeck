@@ -95,7 +95,7 @@ export function createDialogue({ project, index, selection, level, step, perspec
     ...EMPTY_DIALOGUE,
     session,
     perspective: perspective.value,
-    mode: perspective.value === 'sketch' ? ('edit' as const) : ('ask' as const),
+    mode: 'ask' as const, // PO-10：只问（草图里也是）
     anchor: anchorNow(),
   })
   /** 停止请求在途时，下一轮等它落地再发——两次 POST 走不同连接、到达开发服务器的先后不保证，先到的新一轮会撞上「已有一轮在进行」（合并复跑） */
