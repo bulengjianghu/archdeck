@@ -100,18 +100,18 @@ const td = (w: VueWrapper, row: string, col: string) => w.find(`td[data-cell="${
 const styleOf = (w: VueWrapper, row: string, col: string) => (td(w, row, col).element as HTMLElement).style
 
 describe('MX-3 跟随画布三态，只有「共变」一个开关', () => {
-  it('主张：交互条数；页头写「跟随画布：主张（交互条数）」', () => {
+  it('主张：交互条数；页头写「代码关 · 交互条数」（CV-8）', () => {
     const w = mountMatrix('state.desk')
-    expect(w.find('.follow').text()).toContain('跟随画布：主张（交互条数）')
+    expect(w.find('.follow').text()).toContain('代码关 · 交互条数')
     expect(w.findAll('input[type=checkbox]')).toHaveLength(1)
     expect(td(w, 'boundary:present', 'state.desk.browse').text()).toBe('64')
     expect(w.find('tr[data-row="state.desk.browse"] td.total').text()).toBe('38')
   })
 
-  it('换成事实态：依赖条数，图例写只引类型未计入；矩阵跟着变', async () => {
+  it('换成只看依赖：依赖条数，图例写只引类型未计入；矩阵跟着变', async () => {
     const w = mountMatrix('state.desk')
     await w.setProps({ lens: 'fact' })
-    expect(w.find('.follow').text()).toContain('事实（依赖条数）')
+    expect(w.find('.follow').text()).toContain('只看依赖 · 依赖条数')
     const m = matrixProjection(index, projectLevel(index, 'state.desk'), 'fact', 'auto', null, report)
     expect(w.find('td.grand').text()).toBe(String(m.total))
     expect(w.find('.lg').text()).not.toContain('向上')

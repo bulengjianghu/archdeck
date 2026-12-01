@@ -11,6 +11,7 @@ import { useDesk } from '@/state/inject'
 import { moduleName } from '@/model'
 import { subjectLabel } from './subjectLabel'
 import LensSwitch from '../LensSwitch.vue'
+import CodeMenu from '../CodeMenu.vue'
 import ContrastBar from '../ContrastBar.vue'
 
 const desk = useDesk()
@@ -51,6 +52,7 @@ const contrastHead = computed(() => desk.lens.value === 'contrast' && !desk.play
     </div>
     <span v-else class="st" />
     <template v-if="fill === 'view'">
+      <CodeMenu />
       <LensSwitch v-if="sketch" static />
       <LensSwitch v-else :count="places" />
       <span v-if="contrastHead" class="head-contrast" data-testid="views-contrast-head"><ContrastBar /></span>

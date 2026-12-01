@@ -104,7 +104,7 @@ export type ViewAction =
   | { type: 'queryImpact'; query: ImpactQuery | null }
   | { type: 'toggle'; patch: Partial<Toggles> }
   /** V17、V12：切三态（不退出场景、不清影响面查询；选中按 V12 映射）；进历史 */
-  | { type: 'setLens'; lens: Lens }
+  | { type: 'setLens'; lens: Lens; select?: Selection }
   | { type: 'openScenario'; id: string }
   | { type: 'closeScenario' }
   | { type: 'next' }
@@ -140,6 +140,8 @@ export interface TransitionResult {
   history: 'push' | 'replace'
   /** V12：模式切换时映射不过去而被清空的选中（面板据此说明原因） */
   dropped?: Selection
+  /** CV-5：被清空的原因（两端折进同一节点 / 一端不在本层） */
+  droppedReason?: 'same-node' | 'off-level'
 }
 
 export const DEFAULT_TOGGLES = (relationTypes: readonly RelationType[]): Toggles => ({

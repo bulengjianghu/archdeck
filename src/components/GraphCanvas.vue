@@ -718,6 +718,13 @@ const undeclared = computed(() => {
 /** L15、U16：结构视角的画布角——收起的只引类型依赖边条数、没有代码事实时的说明 */
 const structureCorner = computed(() => scene.value.structure ?? null)
 const isEmpty = computed(() => desk.positioned.value !== null && desk.positioned.value.view.nodes.length === 0)
+/**
+ * W2（ADR-0096 决策 9，CV-9、CV-10）：代码 ▾ 关时的两处补救——右上一行静息差异提示（点了打开对照并停在第 1 处），
+ * 描述为空时画布中间一句引导（点了切到只看依赖，不自动切换）；两者互斥（W4-4），都在视口层（W3）。
+ */
+const quietDiff = computed(() => desk.code.quietDiff.value)
+const emptyClaim = computed(() => !isEmpty.value && desk.code.emptyClaim.value)
+const openQuietDiff = () => quietDiff.value && desk.code.open('contrast', quietDiff.value.first)
 
 // ── L45：隐藏画布内容的开关在画布角留痕计数、单击撤销（第十五轮 G13）；回放与草图编辑态不受这些开关影响（L9），不留痕 ──
 const traceable = computed(() => !desk.playing.value && !desk.edit.active.value)
@@ -843,6 +850,14 @@ const statusLine = computed(() => {
       <template #edge-mark="p"><MarkEdge :id="p.id" :data="p.data" /></template>
     </VueFlow>
     <div v-if="isEmpty" class="empty">这个模块没有子模块</div>
+    <div v-else-if="emptyClaim" class="empty empty-claim" data-testid="empty-claim">
+      <span
+        >这一层还没有描述关系 ·
+        <button class="link" data-testid="empty-claim-go" title="切到「代码 ▾ 只看依赖」，看代码里这一层的依赖（不自动切换）" @click="desk.code.open('fact')">
+          先看代码依赖 ›
+        </button></span
+      >
+    </div>
     <!-- L52（第二十三轮 R8）：布局失败或等得久时不留旧层——写明状态，失败给「重试」 -->
     <div v-if="desk.layoutFailure.value" class="layout-state failed" role="alert" data-testid="layout-failed">
       <span>这一层没排出来：{{ desk.layoutFailure.value }}</span>
@@ -853,7 +868,7 @@ const statusLine = computed(() => {
     <div class="top-right">
       <Legend />
       <!-- IA-7（ADR-0095）：右上只有三类提示——「+N 条折叠中 ›」、一条筛选痕迹、条件出现的说明 -->
-      <div v-if="folded || filterTrace.length || foldHint || structureCorner?.note || tierHints.length || undeclared" class="corner">
+      <div v-if="folded || quietDiff || filterTrace.length || foldHint || structureCorner?.note || tierHints.length || undeclared" class="corner">
         <button
           v-if="folded"
           class="hint-pill folded-pill"
@@ -863,6 +878,17 @@ const statusLine = computed(() => {
           @click="expandFolded"
         >
           +{{ folded.total }} 条折叠中 ›
+        </button>
+        <!-- CV-9（W2）：本层与代码有差异时的静息提示；N 与对照画布条同源（levelContrast.counts.places） -->
+        <button
+          v-if="quietDiff"
+          class="hint-pill folded-pill quiet-diff"
+          data-testid="quiet-diff"
+          :data-count="quietDiff.places"
+          title="代码 ▾ 是关：画布只画描述。单击打开对照，停在第 1 处"
+          @click="openQuietDiff"
+        >
+          本层与代码有 {{ quietDiff.places }} 处差异 · <span class="go">对照 ›</span>
         </button>
         <span v-if="filterTrace.length" class="hint-pill filter-trace" data-testid="filter-trace" :data-parts="filterTrace.join(' · ')">
           已筛选：{{ filterTrace.join(' · ') }} ·
@@ -934,6 +960,20 @@ const statusLine = computed(() => {
   place-content: center;
   color: var(--text-3);
   pointer-events: none;
+}
+
+.empty-claim {
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+.empty-claim .link {
+  pointer-events: auto;
+  font-size: inherit;
+}
+
+.quiet-diff .go {
+  color: var(--accent);
 }
 
 .layout-state {

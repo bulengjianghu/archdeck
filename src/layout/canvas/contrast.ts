@@ -226,6 +226,12 @@ function edgeContrast(
   }
 }
 
+/**
+ * CV-6（W4，议 W4-10）：线上标签位的四类短说法——与首层人话同义、字数压到不加宽标签槽（L30 夹具的标签互压只降不升）：
+ * 缺代码依据 → 缺依据；没写进描述 → 没写进；违反规则 → 违规。完整说法在差异详情、画布条悬停与「依据 ›」。
+ */
+export const LINE_WORDS = { unproven: '缺依据', undescribed: '没写进', violation: '违规' } as const
+
 /** 一段标签：文字与色调——无承载（红）、缺段（琥珀）、违规（红）、已登记的违规（浅描边）、未解释（中性深）、弱承载与 ×N（中性） */
 export type ContrastTone = 'none' | 'gap' | 'violation' | 'known' | 'undescribed' | 'up' | 'chain' | 'plain'
 export interface ContrastSegment {
@@ -252,11 +258,12 @@ export function contrastSegments(
 ): ContrastSegment[] {
   const out: ContrastSegment[] = []
   const fresh = c.violations - c.knownViolations
-  if (fresh > 0) out.push({ text: `违规 ${fresh}`, tone: 'violation' })
-  if (c.none > 0) out.push({ text: c.none === c.total ? (c.total > 1 ? `无承载 ${c.none}` : '无承载') : `无承载 ${c.none} / ${c.total}`, tone: 'none' })
-  if (c.partial > 0) out.push({ text: c.partial > 1 ? `缺段 ${c.partial}` : '缺段', tone: 'gap' })
-  if (c.undescribed > 0) out.push({ text: `未解释 ${c.undescribed}`, tone: 'undescribed' })
-  if (c.knownViolations > 0) out.push({ text: `违规 ${c.knownViolations}（已登记）`, tone: 'known' })
+  // CV-6（ADR-0096 决策 6，第二十八轮批 4）：首层四类人话——无承载、缺段合成「缺代码依据」（有无承载时红、只有缺段时琥珀；线型仍区分空心与断口），
+  // 未解释写「没写进描述」，违规写「违反规则」；技术细分在「依据 ›」
+  if (fresh > 0) out.push({ text: `${LINE_WORDS.violation} ${fresh}`, tone: 'violation' })
+  if (c.none + c.partial > 0) out.push({ text: `${LINE_WORDS.unproven} ${c.none + c.partial}`, tone: c.none > 0 ? 'none' : 'gap' })
+  if (c.undescribed > 0) out.push({ text: `${LINE_WORDS.undescribed} ${c.undescribed}`, tone: 'undescribed' })
+  if (c.knownViolations > 0) out.push({ text: `${LINE_WORDS.violation} ${c.knownViolations}（已登记）`, tone: 'known' })
   const plain = [
     out.length ? '' : head,
     ...mechs,
@@ -271,9 +278,9 @@ export function contrastSegments(
 export function depLineSegments(d: Pick<ContrastDepLine, 'violations' | 'knownViolations' | 'undescribed'>): ContrastSegment[] {
   const out: ContrastSegment[] = []
   const fresh = d.violations - d.knownViolations
-  if (fresh > 0) out.push({ text: `违规 ${fresh}`, tone: 'violation' })
-  if (d.undescribed > 0) out.push({ text: `未解释 ${d.undescribed}`, tone: 'undescribed' })
-  if (d.knownViolations > 0) out.push({ text: `违规 ${d.knownViolations}（已登记）`, tone: 'known' })
+  if (fresh > 0) out.push({ text: `${LINE_WORDS.violation} ${fresh}`, tone: 'violation' })
+  if (d.undescribed > 0) out.push({ text: `${LINE_WORDS.undescribed} ${d.undescribed}`, tone: 'undescribed' })
+  if (d.knownViolations > 0) out.push({ text: `${LINE_WORDS.violation} ${d.knownViolations}（已登记）`, tone: 'known' })
   out.push({ text: '只有依赖', tone: 'plain' })
   return out
 }
@@ -282,11 +289,10 @@ export function depLineSegments(d: Pick<ContrastDepLine, 'violations' | 'knownVi
 export function chipSegments(c: ChipContrast): ContrastSegment[] {
   const out: ContrastSegment[] = []
   const fresh = c.violations - c.knownViolations
-  if (fresh > 0) out.push({ text: `违规 ${fresh}`, tone: 'violation' })
-  if (c.none > 0) out.push({ text: `无承载 ${c.none} / ${c.total}`, tone: 'none' })
-  if (c.partial > 0) out.push({ text: `缺段 ${c.partial}`, tone: 'gap' })
-  if (c.undescribed > 0) out.push({ text: `未解释 ${c.undescribed}`, tone: 'undescribed' })
-  if (c.knownViolations > 0) out.push({ text: `违规 ${c.knownViolations}（已登记）`, tone: 'known' })
+  if (fresh > 0) out.push({ text: `${LINE_WORDS.violation} ${fresh}`, tone: 'violation' })
+  if (c.none + c.partial > 0) out.push({ text: `${LINE_WORDS.unproven} ${c.none + c.partial} / ${c.total}`, tone: c.none > 0 ? 'none' : 'gap' })
+  if (c.undescribed > 0) out.push({ text: `${LINE_WORDS.undescribed} ${c.undescribed}`, tone: 'undescribed' })
+  if (c.knownViolations > 0) out.push({ text: `${LINE_WORDS.violation} ${c.knownViolations}（已登记）`, tone: 'known' })
   return out
 }
 

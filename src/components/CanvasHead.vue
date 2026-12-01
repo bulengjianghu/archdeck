@@ -13,6 +13,7 @@ import { isCommitVersion, isIntentVersion, isSketchVersion } from '@/model'
 import { useDesk } from '@/state/inject'
 import Breadcrumb from './Breadcrumb.vue'
 import LensSwitch from './LensSwitch.vue'
+import CodeMenu from './CodeMenu.vue'
 import ScenarioChip from './ScenarioChip.vue'
 import DisplayMenu from './display/DisplayMenu.vue'
 import SearchPalette from './SearchPalette.vue'
@@ -75,6 +76,8 @@ function exit() {
       <ScenarioChip v-if="ready && !e.active.value" />
     </template>
     <span class="spacer" />
+    <!-- ADR-0096（CV-1）：「代码 ▾」按需画法；草图里置灰写原因（W4-9） -->
+    <CodeMenu v-if="ready" />
     <LensSwitch v-if="ready && !sketching" :count="places" />
     <!-- L49、TB-3：「显示 ▾」——没有画布记号的显示设置；有非默认设置时带一个点 -->
     <DisplayMenu v-if="ready && !e.active.value" />

@@ -14,7 +14,7 @@ test('MX-2、MX-4：DeskState 的矩阵——呈现层 → 浏览 64 条（第�
   await page.setViewportSize({ width: 1440, height: 900 })
   await openDesk(page, '/p/h5p-arch-desk?level=state.desk')
   await showView(page, 'matrix')
-  await expect(matrix(page).locator('.follow')).toContainText('跟随画布：主张（交互条数）')
+  await expect(matrix(page).locator('.follow')).toContainText('代码关 · 交互条数')
   const c = cell(page, 'boundary:present', 'state.desk.browse')
   await expect(c).toHaveText('64')
   await expect(matrix(page).locator('tr[data-row="boundary:present"] td.total')).toHaveText('85')

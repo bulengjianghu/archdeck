@@ -55,6 +55,7 @@ import {
   decodeSelection,
   encodeView,
   type Toggles,
+  type Lens,
   EMPTY_WORKSPACE,
   docKey,
   hasTab,
@@ -90,6 +91,8 @@ import { createRun } from './desk/browse/run'
 import { createFiles } from './desk/browse/files'
 import { createVersions } from './desk/browse/versions'
 import { createFacts } from './desk/browse/facts'
+import { codeSourceOf, emptyClaimOf, quietDiffOf } from './desk/browse/code'
+import { placeOfTodo, todosOfPlace } from './desk/browse/places'
 import { createReview } from './desk/browse/review'
 import { createEvolution } from './desk/browse/evolution'
 import { createIntent } from './desk/intent'
@@ -191,7 +194,7 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     edit: () => edit,
     show: idx => (index.value = idx),
   })
-  const { state, droppedSelection, levelVersion, dispatch } = actions
+  const { state, droppedSelection, droppedReason, levelVersion, dispatch } = actions
   /** V17：有没有代码事实——设计版本、历史提交没有（对照、事实不可用）；读取中、出错仍算有（画布自己说明） */
   function hasFacts(): boolean {
     return facts.status.value !== 'design'
@@ -667,6 +670,45 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
 
   /** V17：三态各自是否可用（null = 可用，否则为原因）——草图、没有代码事实的版本只有主张 */
   const lensAvailable = computed(() => lensAvailability(state.value, hasFacts()))
+  /**
+   * ADR-0096（第二十八轮批 4）：「代码 ▾」——画法、可用性、事实来源（W4-3）、两处静息补救（W2，CV-9、CV-10）与打开动作。
+   * 呈现层只读这里、只发 open。
+   */
+  const quietInputs = () => ({
+    lens: lens.value,
+    contrastAvailable: !lensAvailable.value.contrast,
+    playing: playing.value,
+    contrast: facts.contrast.value,
+    view: view.value,
+  })
+  const code = {
+    source: computed(() => {
+      const p = files.payload.value
+      const local = p?.status === 'local' ? p : null
+      return codeSourceOf({
+        hasFacts: hasFacts() && !state.value.editing,
+        taskHead: options.taskView?.link.head ?? null,
+        head: local?.commitDelta?.head ?? null,
+        described: index.value?.model.system.source?.commit ?? null,
+      })
+    }),
+    quietDiff: computed(() => quietDiffOf(quietInputs())),
+    emptyClaim: computed(() => emptyClaimOf(quietInputs())),
+    /** CV-1、CV-9：切画法；给 at（处的键）时打开对照并停在那一处（同一步进历史） */
+    open: (l: Lens, at?: string) => setLens(l, at ? { kind: 'pair', id: at } : undefined),
+    /** CV-7、TD-13：这一处（键）对应的件（待确认、待修） */
+    todosAt: (placeKey: string) => {
+      const p = facts.contrast.value?.places.find(x => x.key === placeKey)
+      const t = todo.project.value
+      return p && t ? todosOfPlace(p, [...t.confirm, ...t.fix]) : []
+    },
+    /** CV-7：一件待办落在本层哪一处（键）；不在任何一处为 null */
+    placeOf: (item: Parameters<typeof placeOfTodo>[1]) => {
+      const c = facts.contrast.value
+      const i = placeOfTodo(c, item)
+      return i === null ? null : c!.places[i].key
+    },
+  }
   // C7：视图区的定位是一次性的——主语（层次、选中）或三态一变即清（「用户再操作即清」的视图状态一半；工作区一半在 workspaceTransition）
   watch([levelId, selection, lens], () => {
     if (workspaceState.value.locate) workspaceDispatch({ type: 'locate', target: null })
@@ -831,6 +873,10 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     plan,
     subject,
     droppedSelection,
+    /** CV-5：被清空的原因 */
+    droppedReason,
+    /** ADR-0096：代码 ▾ */
+    code,
     toggles,
     view,
     positioned,

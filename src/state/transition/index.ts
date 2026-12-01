@@ -96,7 +96,7 @@ function step(state: ViewState, action: ViewAction, ctx: TransitionContext): Tra
     case 'revealModule':
       return nav.revealModule(state, index, action.id)
     case 'setLens':
-      return setLens(state, ctx, action.lens)
+      return setLens(state, ctx, action.lens, action.select)
     case 'openScenario':
       return pb.openScenario(state, ctx, action.id)
     case 'closeScenario':

@@ -380,8 +380,7 @@ function toggleBand(id: string) {
   <div ref="root" class="mx-doc" :class="mode" :style="{ '--cell': `${cellPx}px` }" data-testid="matrix">
     <div class="head">
       <span class="follow">
-        跟随画布：<b>{{ follow.lens }}</b
-        >（{{ follow.hint }}）<template v-if="m.summary !== 'module' || grain === 'module'"> · {{ SUMMARY_TEXT[m.summary] }}</template>
+        <b>{{ follow.lens }}</b> · {{ follow.hint }}<template v-if="m.summary !== 'module' || grain === 'module'"> · {{ SUMMARY_TEXT[m.summary] }}</template>
       </span>
       <label class="couple"
         ><input :checked="m.couple" type="checkbox" data-testid="matrix-couple" @change="emit('update:couple', ($event.target as HTMLInputElement).checked)" />
@@ -502,15 +501,15 @@ function toggleBand(id: string) {
       <span><b class="lg-line"></b> 带的分界</span>
       <span v-if="!m.couple && lens !== 'fact'"><i class="lg-sw" :style="{ background: UPWARD_BG }"></i> 向上（不是控制反转的）</span>
       <template v-if="lens === 'contrast' && !m.couple">
-        <span><b class="red">无</b> 无承载</span>
-        <span><b class="amber">缺</b> 缺段（承载链断了一段）</span>
-        <span>┄ 未解释</span>
-        <span><b class="red">违</b> 违规（浅色为已登记）</span>
+        <span><b class="red">无</b> 缺代码依据（无承载）</span>
+        <span><b class="amber">缺</b> 缺代码依据（缺段）</span>
+        <span>┄ 没写进描述</span>
+        <span><b class="red">违</b> 违反规则（浅色为已登记）</span>
         <span>模块级、外部：算对得上</span>
       </template>
       <span v-if="lens === 'fact' && m.typeOnly">只引类型 {{ m.typeOnly }} 条未计入</span>
       <span>行合计 = 出 · 列合计 = 入</span>
-      <span v-if="lens === 'claim' && !m.couple">主张态不标未证实（看对照）</span>
+      <span v-if="lens === 'claim' && !m.couple">代码 ▾ 关时不标差异（打开对照看）</span>
     </div>
     <div v-if="tip" class="tip" role="tooltip" data-testid="matrix-tip">{{ tip }}</div>
   </div>

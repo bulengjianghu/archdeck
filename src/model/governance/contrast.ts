@@ -45,6 +45,28 @@ export function placeCounts(members: readonly ContrastMember[]): ContrastPlaceCo
   return c
 }
 
+/**
+ * CV-6（ADR-0096 决策 6，第二十八轮批 4）：差异的四类首层人话——一个成员只归一类（成员相加 = 这一处的条数）：
+ * 交互（无承载、缺段）= 缺代码依据；依赖有违规（新的或已登记）= 违反规则（兼有未解释的仍归违规，副标签照写）；其余依赖 = 没写进描述。
+ * 第四类「暂时核不了」不是成员（不判定的交互，ContrastPlace.unjudged），只计数、不算待修。措辞与依据结论（EV-14）、核对分组（E2）同一套词。
+ */
+export type DiffClass = 'unproven' | 'undescribed' | 'violation'
+export const DIFF_CLASS_LABELS: Readonly<Record<DiffClass | 'unjudged', string>> = {
+  unproven: '缺代码依据',
+  undescribed: '没写进描述',
+  violation: '违反规则',
+  unjudged: '暂时核不了',
+}
+/** CV-6：成员的首层分类 */
+export const diffClassOf = (m: Pick<ContrastMember, 'kind' | 'diff'>): DiffClass => (m.kind === 'relation' ? 'unproven' : m.diff === 'violation' ? 'violation' : 'undescribed')
+/** CV-6：一组成员按四类计条（次序同 DIFF_CLASS_LABELS；为 0 的不列）；unjudged 另给（这一处不判定的交互） */
+export function diffClasses(members: readonly Pick<ContrastMember, 'kind' | 'diff'>[], unjudged = 0): { cls: DiffClass | 'unjudged'; label: string; count: number }[] {
+  const n: Record<DiffClass, number> = { unproven: 0, undescribed: 0, violation: 0 }
+  for (const m of members) n[diffClassOf(m)]++
+  const out = (['unproven', 'undescribed', 'violation'] as const).filter(c => n[c]).map(c => ({ cls: c, label: DIFF_CLASS_LABELS[c], count: n[c] }))
+  return unjudged ? [...out, { cls: 'unjudged' as const, label: DIFF_CLASS_LABELS.unjudged, count: unjudged }] : out
+}
+
 /** 关系在本层的线：先看常显的视图边，再看共用件边、核心跨层边（同一条关系只算一次，落在第一条上） */
 function claimEdges(view: LevelView): Map<string, ViewEdge> {
   const out = new Map<string, ViewEdge>()
@@ -90,6 +112,8 @@ export function levelContrast(index: ModelIndex, view: LevelView, report: Govern
   let none = 0
   let partial = 0
   let unjudged = 0
+  /** CV-6④（第二十八轮批 4）：每一对视图节点上不判定的交互条数——不进成员、不算处，差异详情写「本处另有 k 条暂时核不了」 */
+  const unjudgedAt = new Map<string, number>()
   const edgeOf = claimEdges(view)
   for (const r of [...index.relations.values()].sort((a, b) => a.seq - b.seq)) {
     const e = edgeOf.get(r.id)
@@ -97,6 +121,7 @@ export function levelContrast(index: ModelIndex, view: LevelView, report: Govern
     const c = carriers.get(r.id)
     if (!c) {
       unjudged++
+      unjudgedAt.set(`${e.from}=>${e.to}`, (unjudgedAt.get(`${e.from}=>${e.to}`) ?? 0) + 1)
       claims.set(r.id, { verdict: 'unjudged', reason: unjudgedReason(index, report, carriers, r)!, weak: false })
       continue
     }
@@ -169,7 +194,7 @@ export function levelContrast(index: ModelIndex, view: LevelView, report: Govern
       counts: placeCounts(p.members),
     }))
     .sort((a, b) => Number(a.known) - Number(b.known) || (order.get(a.from) ?? 0) - (order.get(b.from) ?? 0) || (order.get(a.to) ?? 0) - (order.get(b.to) ?? 0))
-    .map(({ key, members, known, counts }) => ({ key, members, known, counts }))
+    .map(({ key, members, known, counts }) => ({ key, members, known, counts, ...(unjudgedAt.get(key) ? { unjudged: unjudgedAt.get(key)! } : {}) }))
 
   // 内 N
   const inner = new Map<string, number>()
@@ -190,7 +215,7 @@ export function levelContrast(index: ModelIndex, view: LevelView, report: Govern
   return {
     claims,
     deps,
-    counts: { unproven: none + partial, none, partial, undescribed: undescribedCount, violations, knownViolations, unjudged, places: places.length },
+    counts: { unproven: none + partial, none, partial, undescribed: undescribedCount, violations, knownViolations, unjudged, places: places.length, members: places.reduce((n, p) => n + p.members.length, 0) },
     places,
     inner,
   }

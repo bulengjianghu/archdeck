@@ -2,6 +2,8 @@
 /**
  * 「核对」里的对照清单（V24，ADR-0087；原型 2 号⑦、12 号⑧）：本层差异按处列出（新的在前、已登记的在后），每处写两端与差异条数；
  * 当前一处展开成成员、当前成员深色描边。单击一处停在那里（b:），单击成员选中它（r: / d:）。出自 facts.contrast（四处同源）。
+ * 第二十八轮批 4（ADR-0096 决策 6、7，H4）：首层只用四类人话（缺代码依据 / 没写进描述 / 违反规则 / 暂时核不了），技术细分在悬停与「依据 ›」；
+ * 当前一处写「本处另有 k 条暂时核不了」（不计入成员）、对应的核对件（PlaceTodos）与「这对模块的全部代码联系 ›」（切到只看依赖，主语不变）。
  */
 import { computed } from 'vue'
 import { useDesk } from '@/state/inject'
@@ -24,23 +26,18 @@ const memberName = (m: ContrastRow['members'][number]) => {
     .map(x => (idx ? moduleName(idx, x) : x))
     .join(' ┄▸ ')
 }
-const tally = (r: ContrastRow) =>
-  [
-    r.violations - r.knownViolations ? { t: `违规 ${r.violations - r.knownViolations}`, c: 'violation' } : null,
-    r.none ? { t: `无承载 ${r.none}`, c: 'none' } : null,
-    r.partial ? { t: `缺段 ${r.partial}`, c: 'gap' } : null,
-    r.undescribed ? { t: `未解释 ${r.undescribed}`, c: 'undescribed' } : null,
-    r.knownViolations ? { t: `违规 ${r.knownViolations}（已登记）`, c: 'known' } : null,
-  ].filter((x): x is { t: string; c: string } => !!x)
+const tally = (r: ContrastRow) => r.classes.map(x => ({ t: `${x.label} ${x.count}`, c: x.cls }))
 const isSel = (kind: string, id: string) => desk.selection.value?.kind === kind && desk.selection.value.id === id
 import EvidenceLink from './EvidenceLink.vue'
+import PlaceTodos from './PlaceTodos.vue'
+import { UNJUDGED_HINT } from './contrastRows'
 </script>
 
 <template>
   <section v-if="c" class="contrast-places" data-testid="contrast-places" :data-places="rows.length">
     <h3>
-      本层差异 · {{ c.counts.unproven + c.counts.undescribed + c.counts.violations }} 条（{{ rows.length }} 处）<span class="muted"
-        >· 对得上的（含模块级、外部）安静画 · 不判定 {{ c.counts.unjudged }} 条灰显、不计</span
+      本层差异 {{ c.counts.places }} 处（成员 {{ c.counts.members }} 条）<span v-if="c.counts.unjudged" class="muted" :title="UNJUDGED_HINT"
+        >· 另有 {{ c.counts.unjudged }} 条暂时核不了，不计入</span
       >
     </h3>
     <ol class="places">
@@ -62,11 +59,18 @@ import EvidenceLink from './EvidenceLink.vue'
             >
               {{ memberName(m) }}
             </button>
-            <span class="tag" :class="m.tone">{{ m.tag }}</span
-            ><span v-if="m.alsoUndescribed" class="tag undescribed">未解释</span>
+            <span class="tag" :class="m.tone" :title="m.detail">{{ m.tag }}</span
+            ><span v-if="m.alsoUndescribed" class="tag undescribed" title="这条依赖同时没写进描述">也没写进描述</span>
             <EvidenceLink :anchor="m.kind === 'relation' ? `r:${m.id}` : `d:${m.id}`" />
           </li>
         </ul>
+        <div v-if="cur.place === i" class="place-foot">
+          <p v-if="r.unjudged" class="muted" data-testid="place-unjudged" :title="UNJUDGED_HINT">
+            本处另有 {{ r.unjudged }} 条暂时核不了（不计入成员，不算待修）
+          </p>
+          <PlaceTodos :place="r.key" />
+          <button type="button" class="link" data-testid="place-all-deps" @click="desk.code.open('fact')">这对模块的全部代码联系 ›</button>
+        </div>
       </li>
     </ol>
   </section>
@@ -139,6 +143,28 @@ h3 .muted {
   gap: 4px;
 }
 
+.place-foot {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  margin: 2px 0 6px 22px;
+  font-size: 12px;
+}
+
+.place-foot p {
+  margin: 0;
+}
+
+.place-foot .link {
+  border: none;
+  background: none;
+  padding: 0;
+  color: var(--accent);
+  font-size: 12px;
+  cursor: pointer;
+}
+
 .members {
   margin: 0 0 4px 22px;
   padding: 0;
@@ -173,6 +199,7 @@ h3 .muted {
 }
 
 .tag.none,
+.tag.unproven,
 .tag.violation {
   background: #fde8e6;
   border-color: #e5a39b;
@@ -194,5 +221,8 @@ h3 .muted {
   background: #eef1f6;
   border-color: #9aa3b0;
   color: #2c3440;
+}
+.tag.unjudged {
+  color: var(--text-2);
 }
 </style>

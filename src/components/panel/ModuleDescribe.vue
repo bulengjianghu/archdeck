@@ -153,6 +153,11 @@ const askRewrite = () => askDialogue(desk, `请改「${name.value}」的描述�
           <span>这一层的关系</span>
           <button class="link go" data-testid="open-matrix" @click="desk.workspace.showView('matrix')">关系总览 ›</button>
         </li>
+        <!-- CV-8、W4-6（ADR-0096 能力去向）：选中模块时「看代码联系 ›」——切到只看依赖、保留选中；没有代码事实时不出 -->
+        <li v-if="!isSystem && !desk.lensAvailable.value.fact && desk.lens.value !== 'fact'" data-else="code">
+          <span>代码里的依赖</span>
+          <button class="link go" data-testid="open-code-deps" @click="desk.code.open('fact')">看代码联系 ›</button>
+        </li>
         <li v-if="collab" data-else="collab">
           <span>协作：入 {{ collab.in }} · 出 {{ collab.out }}</span>
           <button class="link go" data-testid="open-io" @click="desk.workspace.showView('io')">看接口来去 ›</button>

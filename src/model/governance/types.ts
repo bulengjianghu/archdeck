@@ -768,6 +768,8 @@ export interface ContrastPlace {
   known: boolean
   /** 这一处的各类差异条数（K29：违规按条、未解释按依赖，兼有的两样各记） */
   counts: ContrastPlaceCounts
+  /** CV-6④（第二十八轮批 4）：这一对上不判定的交互条数（不是成员、不算差异、不算待修）；没有时省略 */
+  unjudged?: number
 }
 
 export interface LevelContrast {
@@ -787,8 +789,8 @@ export interface LevelContrast {
       covers: string[]
     }
   >
-  /** 条数；places 为处数 */
-  counts: { unproven: number; none: number; partial: number; undescribed: number; violations: number; knownViolations: number; unjudged: number; places: number }
+  /** 条数；places 为处数，members 为全部处的成员条数之和（对照画布条「本层差异 N 处（成员 M 条）」的 M，CV-7） */
+  counts: { unproven: number; none: number; partial: number; undescribed: number; violations: number; knownViolations: number; unjudged: number; places: number; members: number }
   /** 已排序：新的在前（含任一未登记成员）、已登记的在后；各组内按视图节点次序（from 在 view.nodes 的序，再 to） */
   places: ContrastPlace[]
   /** 「内 N」：子模块节点 ID → 它子树内部的差异条数（只数 none、partial、未解释、新违规）；没有差异的不在其中 */

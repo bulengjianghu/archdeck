@@ -54,9 +54,10 @@ export function cellText(c: MatrixCell | undefined, lens: MatrixLens, couple: bo
 
 /** 跟随画布的一行说明（MX-3） */
 export function followText(lens: MatrixLens, couple: boolean): { lens: string; hint: string } {
-  const name = lens === 'claim' ? '主张' : lens === 'contrast' ? '对照' : '事实'
+  // CV-8（ADR-0096 能力去向，H7、H23）：跟随「代码 ▾」——关 = 交互条数；对照 = 交互条数 + 同源差异记号；只看依赖 = 依赖条数
+  const name = lens === 'claim' ? '代码关' : lens === 'contrast' ? '对照' : '只看依赖'
   if (couple) return { lens: name, hint: '共变：同提交次数' }
-  return { lens: name, hint: lens === 'claim' ? '交互条数' : lens === 'contrast' ? '对得上的格淡显' : '依赖条数' }
+  return { lens: name, hint: lens === 'claim' ? '交互条数' : lens === 'contrast' ? '交互条数 + 差异' : '依赖条数' }
 }
 
 export const SUMMARY_TEXT: Record<MatrixProjection['summary'], string> = { layer: '按层汇总', band: '按带汇总', module: '模块粒度' }

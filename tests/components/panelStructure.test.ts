@@ -235,13 +235,21 @@ describe('依赖边面板（结构视角 sel=d:）', () => {
   })
 })
 
-describe('V12：被清空的选中', () => {
-  it('代码依赖切到主张态没有对应的交互边：面板顶部说明，下一次动作即收回（V12 第二十六轮修订）', async () => {
+describe('V12 / CV-5：切回「关」时的选中回退', () => {
+  it('没有交互边的依赖落在模块对上（ADR-0096 决策 5），不清空、不出说明', async () => {
     const { wrapper, desk } = await open('/?sel=d:infra.framework.pipeline->infra.framework.sm&level=infra.framework&v=f')
     desk.setLens('claim')
     await flushPromises()
+    expect(desk.selection.value).toEqual({ kind: 'pair', id: 'infra.framework.pipeline=>infra.framework.sm' })
+    expect(wrapper.find('.dropped').exists()).toBe(false)
+  })
+  it('两端在本层折进同一个节点：清空，面板顶部说明原因，下一次动作即收回', async () => {
+    const { wrapper, desk } = await open('/?sel=d:infra.framework.pipeline->infra.framework.sm&level=infra&v=f')
+    desk.setLens('claim')
+    await flushPromises()
     expect(desk.selection.value).toBeNull()
-    expect(wrapper.find('.dropped').text()).toContain('切到主张态后原选中（代码依赖 Pipeline → StateMachine）没有对应的交互边')
+    expect(wrapper.find('.dropped').attributes('data-reason')).toBe('same-node')
+    expect(wrapper.find('.dropped').text()).toContain('切回「关」后，原选中（代码依赖 Pipeline → StateMachine）的两端在本层折进了同一个节点')
     desk.select({ kind: 'module', id: 'infra.framework.sm' })
     await flushPromises()
     expect(wrapper.find('.dropped').exists()).toBe(false)

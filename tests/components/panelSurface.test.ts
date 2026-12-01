@@ -224,12 +224,12 @@ describe('C7：模块「表面」一节', () => {
     expect(sec.find('dl.dims .fold').exists()).toBe(false)
   })
 
-  it('没有入口时说明原因；交互视角没有这一节；没有代码事实时只有声明接口', async () => {
+  it('没有入口时说明原因；CV-8（ADR-0096）：有代码事实时代码 ▾ 关也有这一节；没有代码事实时只有声明接口', async () => {
     const { wrapper, desk } = await open('/?v=s&sel=m:bare')
     expect(wrapper.find('.module-surface .no-entry').text()).toContain('没有入口')
     desk.setLens('claim')
     await flush()
-    expect(wrapper.find('.module-surface').exists()).toBe(false)
+    expect(wrapper.find('.module-surface .no-entry').text()).toContain('没有入口')
     const nf = await open('/?v=s&sel=m:lib', { facts: false })
     expect(nf.wrapper.find('.module-surface').text()).toContain('没有代码事实：表面只有声明的接口')
     expect(nf.wrapper.find('.module-surface').text()).toContain('run')

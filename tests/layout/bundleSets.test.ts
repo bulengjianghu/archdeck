@@ -65,8 +65,12 @@ describe('F2：束面板与画布同一个集合（冻结快照，根层 DeskSta
       view: shallowRef(view),
       selection: ref(null),
       select: () => {},
+      lens: ref('claim'),
+      lensAvailable: ref({ claim: null, contrast: null, fact: null }),
+      code: { todosAt: () => [], open: () => {} },
       facts: {
         contrast: computed(() => null),
+        report: computed(() => null),
         pairDeps: () => [],
         pairRelations: (p: string) => bundleRelations(index, view, p),
       },

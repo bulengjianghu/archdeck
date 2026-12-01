@@ -59,9 +59,10 @@ const hasAdrs = computed(() => desk.files.adrsOf(props.id).length > 0)
     </Section>
     <div data-sec="evidence.source"><ModuleSource :id="id" /></div>
     <ModuleEvolution :id="id" data-sec="evidence.evolution" />
-    <!-- 27 U（ADR-0087）：影响面查询三态都可设（主张态按交互、对照 / 事实态按依赖），「结构」一节三态都给；表面仍只在事实态 -->
+    <!-- 27 U（ADR-0087）：影响面查询三态都可设（主张态按交互、对照 / 事实态按依赖），「结构」一节三态都给 -->
+    <!-- CV-8（ADR-0096 能力去向）：表面在核对证据节，有代码事实就能打开，不再只限只看依赖 -->
     <ModuleStructure v-if="!desk.playing.value" :id="id" fold data-sec="boundary.structure" />
-    <ModuleSurface v-if="desk.lens.value === 'fact' && !desk.playing.value" :id="id" fold data-sec="boundary.surface" />
+    <ModuleSurface v-if="!desk.lensAvailable.value.fact && !desk.playing.value" :id="id" fold data-sec="boundary.surface" />
     <ModulePorts :id="id" fold data-sec="boundary.ports" />
     <ModuleGovernance :id="id" fold data-sec="evidence.governance" />
     <ModuleSplit :id="id" fold data-sec="evidence.split" />

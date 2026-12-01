@@ -112,6 +112,29 @@ export function portOwner(index: ModelIndex, portId: string): string | undefined
 /** K7：交互使用中要由关系解释的部分——调用、渲染或交出；只有 extends（子类事实）或组装使用（组装事实）的不算（T0 裁决 5） */
 export const plainInteraction = (f: FileDep): boolean => !!f.invokes && (!f.invokeKinds?.length || f.invokeKinds.includes('call'))
 
+/**
+ * CV-8、W4-7（ADR-0096 能力去向，第二十八轮批 4）：一条模块依赖在「全部代码联系」里归哪一组——一条只进一组，按最强的文件依赖判：
+ * 有要由关系解释的交互使用（K7 plainInteraction）= 交互使用；否则有组装使用（K13）= 组装；有 extends（K12）= 继承；引用了实现（只读值）= 值；其余 = 只引类型。
+ * 只有「交互使用」组可能是「没写进描述」（undescribedDeps 的口径）。
+ */
+export type DepGroup = 'interaction' | 'value' | 'type' | 'assembly' | 'extends'
+/** W4-7：分组次序与组名（H5） */
+export const DEP_GROUPS: readonly { group: DepGroup; label: string }[] = [
+  { group: 'interaction', label: '交互使用' },
+  { group: 'value', label: '值' },
+  { group: 'type', label: '只引类型' },
+  { group: 'assembly', label: '组装' },
+  { group: 'extends', label: '继承' },
+]
+export function depGroupOf(dep: Pick<ModuleDep, 'files'>): DepGroup {
+  const fs = dep.files
+  if (fs.some(plainInteraction)) return 'interaction'
+  if (fs.some(f => f.invokes && f.invokeKinds?.some(k => ASSEMBLY_KINDS.includes(k)))) return 'assembly'
+  if (fs.some(f => f.invokes && f.invokeKinds?.includes('extends'))) return 'extends'
+  if (fs.some(f => f.uses)) return 'value'
+  return 'type'
+}
+
 /** 证实依据的知识方向：全部同向 / 全部反向 / 两个方向都有 */
 function knowledgeOf(dirs: readonly ('forward' | 'reverse')[]): Knowledge {
   const f = dirs.includes('forward')

@@ -43,6 +43,14 @@ const dropped = computed(() => {
   }
   return '选中的对象'
 })
+/** CV-5（ADR-0096 决策 5）：代码 ▾ 切回「关」时清空的原因——两端折进同一节点 / 一端不在本层 */
+const droppedText = computed(() => {
+  const why = desk.droppedReason.value
+  const what = dropped.value
+  if (why === 'same-node') return `切回「关」后，原选中（${what}）的两端在本层折进了同一个节点，没有可选的模块对，已取消选中`
+  if (why === 'off-level') return `切回「关」后，原选中（${what}）有一端不在本层，已取消选中——回到上一级或下钻后再看`
+  return `切回「关」后，原选中（${what}）没有对应的交互边，已取消选中`
+})
 const target = computed(() => panelTargetOf(desk))
 /**
  * Codex S1（ADR-0093）：「核对」只讲当前主语——没有核对卡的主语（束、参与者、没有实现者的端口）不留空白页，
@@ -65,7 +73,9 @@ const noCheck = computed(() => {
   <div class="panel" :class="{ 'part-check': part === 'check' }" :data-part="part">
     <SketchPanel v-if="desk.edit.active.value && part !== 'check'" />
     <p v-if="desk.edit.active.value && part === 'check'" class="run-note" role="note">草图的核验在「描述」标签的草图面板里</p>
-    <p v-if="dropped && !desk.edit.active.value" class="dropped" role="note">切到主张态后原选中（{{ dropped }}）没有对应的交互边，已取消选中</p>
+    <p v-if="dropped && !desk.edit.active.value" class="dropped" role="note" data-testid="dropped-note" :data-reason="desk.droppedReason.value ?? undefined">
+      {{ droppedText }}
+    </p>
     <!-- V24（ADR-0087）：对照态的「核对」先列本层的处（原型 2 号⑦、12 号⑧），与页头、画布、矩阵同一份结果 -->
     <ContrastPlaces v-if="part === 'check' && desk.lens.value === 'contrast' && !desk.playing.value && !desk.edit.active.value" />
     <p v-if="noCheck" class="run-note no-check" role="note" data-testid="no-check">
