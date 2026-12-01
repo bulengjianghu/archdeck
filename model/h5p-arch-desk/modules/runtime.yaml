@@ -27,14 +27,14 @@ modules:
     codeRefs: [src/components/ScenarioList.vue, src/components/tree/ScenarioFilters.vue, src/components/tree/scenarioListing.ts]
   - id: present.perspective
     name: 线的三态与场景入口
-    summary: '显示并切换画布的三态，给出对照计数与回放中的场景胶囊'
-    adrs: [80, 83, 87]
-    abstraction: '三态与场景都由视图状态推出，这里只显示并发出切换意图，自身不存态；场景只在侧栏选（LY-37），页头只在回放中写「▶ 场景名 · 第 k 步 ✕」，点名字切到侧栏场景页、✕ 退出场景。'
+    summary: '显示并切换「代码 ▾」（关 / 对照 / 只看依赖），给出对照画布条与回放中的场景胶囊'
+    adrs: [80, 83, 87, 96]
+    abstraction: '画法与场景都由视图状态推出，这里只显示并发出切换意图，自身不存态；场景只在侧栏选（LY-37），页头只在回放中写「▶ 场景名 · 第 k 步 ✕」，点名字切到侧栏场景页、✕ 退出场景。'
     principle: |
-      - 三态控件（LensSwitch，V17）：「线：主张 ｜ 对照 · N 处 ｜ 事实」，取代第二十二轮的「结构 ｜ 交互」视角与 K9 的事实叠加开关；N 是对照态的处数（裁决 39②）；草图与没有代码事实的版本里对照、事实置灰，悬停写原因（lensAvailability）。同一个组件挂在画布页头，视图区占满时挂到视图区页头（LY-28）；草图里只写「线：主张」。单击发 setLens，切态不退出场景、节点不动。
-      - 场景胶囊（ScenarioChip，LY-37）：页头不再有「场景 ▾」下拉；回放中紧跟面包屑写「▶ 场景名 · 第 k 步 ✕」（k 同时序图的可见消息序号，开头写「开头」），点名字切到侧栏场景页（侧栏关着就打开），✕ 退出场景、三态不变。
-      - 对照页头（ContrastBar，V24）：「本层 未证实 N（无承载 a · 缺段 b）· 未解释 M · 违规 K 条（已登记 X）」与「‹ 第 k 处 · 成员 m / n ›」，数字全出自 desk.facts.contrast（四处同源）；上一处 / 下一处停在一处（选中 b:），先过新的、再过已登记的。放在画布左上角的状态胶囊一行，视图区占满时随三态挪到视图区页头。
-    codeRefs: [src/components/LensSwitch.vue, src/components/ScenarioChip.vue, src/components/ContrastBar.vue]
+      - 「代码 ▾」（CodeMenu，CV-1，ADR-0096）：按钮写当前画法与来源提交（「代码 ▾ 对照 · 94db1ac7」，CV-13），默认关；菜单三行「关 / 对照 / 只看依赖」各一句说明，下面写选中回退规则（CV-5）与「代码事实取自 …」。草图、历史提交里置灰，旁边一句短原因（「草图只画主张」「这个版本没有代码事实」，CV-12、CV-18），完整原因在悬停（lensAvailability）。同一个组件挂在画布页头，视图区占满时挂到主语条（LY-28）。选一项发 setLens，切态不退出场景、节点不动。取代第二十六轮的三段控件 LensSwitch（第二十八轮波 4 删除，IA-40）。
+      - 场景胶囊（ScenarioChip，LY-37）：页头不再有「场景 ▾」下拉；回放中紧跟面包屑写「▶ 场景名 · 第 k 步 ✕」（k 同时序图的可见消息序号，开头写「开头」），点名字切到侧栏场景页（侧栏关着就打开），✕ 退出场景、画法不变。
+      - 对照画布条（ContrastBar，CV-7、CV-19）：「本层差异 N 处（成员 M 条）‹ 第 k 处 › · 成员 m / n」，数字全出自 desk.facts.contrast（与静息差异提示、矩阵、核对同源）；无承载、缺段、已登记、暂时核不了等技术细分在悬停；上一处 / 下一处停在一处（选中 b:），先过新的、再过已登记的。放在画布左上角，视图区占满时随「代码 ▾」挪到主语条。
+    codeRefs: [src/components/CodeMenu.vue, src/components/ScenarioChip.vue, src/components/ContrastBar.vue]
   - id: present.player
     name: 回放控制条
     summary: 让用户逐步前进后退、拖动进度并选择分支
@@ -212,10 +212,10 @@ modules:
     codeRefs: [src/state/transition/url.ts]
   - id: state.transition.mode
     name: 三态与选中映射
-    summary: 切换主张、对照、事实三态，并把选中映射到当前态
+    summary: 切换关、对照、只看依赖三种画法，并把选中映射到当前画法
     parent: state.transition
     adrs: [80, 83]
-    responsibility: 画布三态的规则（V17，ADR-0083；取代第二十二轮的两视角 LY-6 与 K9 的事实叠加开关）：setLens 改视图状态的 lens（缺省主张，只存对照 / 事实），切态只换线——层次、视图节点、分级与折叠都不改（节点不动，V12）；不退出场景（LY-6a 修订）、不清影响面查询（K15b 修订）；选中按 V12 映射：关系、视图边、束（b:）三态都有效，依赖（d:）在主张态换成它承载的那束交互、找不到就清空；草图（editing 非空）与没有代码事实的版本只有主张，lensAvailability 给出另两态不可用的原因。「这对节点之间有没有交互边」是关于被描述系统的知识，调用模型层（interactionEdgeBetween、nodeOf）。
+    responsibility: 画布三态的规则（V17，ADR-0083；第二十八轮 ADR-0096 改为「代码 ▾」关 / 对照 / 只看依赖，值仍是 lens）：setLens(lens, select?) 改视图状态的 lens（缺省主张 = 关，只存对照 / 事实），切态只换线——层次、视图节点、分级与折叠都不改（节点不动，V12）；不退出场景（LY-6a 修订）、不清影响面查询（K15b 修订）；带 select 时切态并选中（静息差异提示「对照 ›」一步停在第 1 处，同一次历史，CV-9）。选中映射 mapSelection（CV-5）：关系、视图边、束（b:）三态都有效；从只看依赖切回时依赖（d:）有同方向的交互边就换成它，没有就换成投影到本层的两端模块对 b:，两端折进同一节点（same-node）或一端不在本层（off-level）时清空，原因经 droppedReason 交面板说明；草图（editing 非空）与没有代码事实的版本（设计版本、历史提交）只有主张，lensAvailability 给出另两态不可用的原因。「这对节点之间有没有交互边」「依赖投影到哪对节点」是关于被描述系统的知识，调用模型层（interactionEdgeBetween、nodeOf）。
     codeRefs: [src/state/transition/lens.ts]
   - id: state.transition.targets
     name: 联动映射
@@ -309,8 +309,8 @@ relations:
   - { id: rel.p2.split-sequence, from: present.desk-view.split, to: present.sequence.interact, type: commands, interface: if.present.sequence.interact, description: 视图区交给时序图交互：回放中在时序图标签的内容区渲染时序图，「定位」调用它暴露的 centerCurrent, purpose: 在时序图标签里画时序图 }
   - { id: rel.ws.dock-workspace, from: present.desk-view.split, to: state.desk.browse.actions, type: commands, interface: if.desk.actions, description: 视图区交给 dispatch 与操作：标签的激活、固定、关闭、「+」开资料、拖分隔都经 desk.workspace.dispatch；图解里的引用经 readExplainer 选中（LY-8–LY-10、LY-15）, purpose: 切换、固定、关闭标签与看图解 }
   - {id: rel.p6.nav-perspective, from: present.nav-tree, to: state.desk.browse.projection, type: queries, interface: if.state.desk.browse.projection, payload: [ds.ViewState], description: 侧栏向视图派生（核心与 desk.run）取：进入回放时切到「场景」页、列这个场景的步骤（LY-4c）, purpose: 回放时在侧栏列步骤 }
-  - {id: rel.p3.perspective-act, from: present.perspective, to: state.desk.browse.actions, type: commands, interface: if.desk.actions, description: 线的三态与场景入口交给 dispatch 与操作：三态控件单击 → setLens，场景胶囊的 ✕ → closeScenario，对照页头的上一处 / 下一处与成员 → select（b:、r:、d:）, purpose: 切换三态、退出场景、逐处定位 }
-  - {id: rel.p3.perspective-read, from: present.perspective, to: state.desk.browse.projection, type: queries, interface: if.state.desk.browse.projection, payload: [ds.ViewState], description: 线的三态与场景入口向视图派生取：当前三态、各态是否可用、场景名, purpose: 显示当前三态与场景名 }
+  - {id: rel.p3.perspective-act, from: present.perspective, to: state.desk.browse.actions, type: commands, interface: if.desk.actions, description: 线的三态与场景入口交给 dispatch 与操作：「代码 ▾」选一项 → setLens，场景胶囊的 ✕ → closeScenario，对照画布条的上一处 / 下一处与成员 → select（b:、r:、d:）, purpose: 切换画法、退出场景、逐处定位 }
+  - {id: rel.p3.perspective-read, from: present.perspective, to: state.desk.browse.projection, type: queries, interface: if.state.desk.browse.projection, payload: [ds.ViewState], description: 线的三态与场景入口向视图派生取：当前画法、各画法是否可用与原因、场景名, purpose: 显示当前画法与场景名 }
   - { id: rel.ly.view-run, from: present.desk-view.split, to: present.panel.run, type: commands, interface: if.present.panel.run, description: 视图区交给运行信息：回放中主语是模块、关系、聚合边、参与者或端口时，在描述标签里面板之后渲染运行信息（RunSection，V6）, purpose: 答对象在这次流程中做了什么 }
   - { id: rel.ly.view-resident, from: present.desk-view.split, to: state.transition, type: queries, description: 视图区向视图状态转移取：标签组调用 isResident 判断标签是否常驻（图解、描述、核对始终，回放中时序图），常驻的不画 ×（LY-9）, purpose: 判断哪些标签不可关闭 }
   - { id: rel.ly.note-markdown, from: present.desk-view.split, to: present.panel.content, type: commands, interface: if.present.panel.content, description: 视图区交给内容组件：设计说明资料标签的正文交给 Markdown 渲染, purpose: 渲染设计说明的正文 }
@@ -362,8 +362,9 @@ relations:
   - {id: rel.p2.seq-calls, from: present.sequence.interact, to: state.desk.browse.projection, type: queries, interface: if.state.desk.browse.projection, payload: [ds.PositionedSequence], description: 时序图交互向视图派生（核心与 desk.run）取：读取定位好的时序图（computed）, purpose: 取定位好的时序图来画 }
   - {id: rel.p6.steps-calls, from: present.nav-tree.steps, to: state.desk.browse.projection, type: queries, interface: if.state.desk.browse.projection, payload: [ds.OutlineNode], description: 步骤树向视图派生（核心与 desk.run）取：读取步骤大纲与本层投影，高亮进度所在的步骤, purpose: 取步骤大纲并高亮进度 }
   - {id: rel.p2.flow-calls, from: present.canvas.flow, to: state.desk.browse.projection, type: queries, interface: if.state.desk.browse.projection, payload: [ds.StageOverlay], description: 视图转换与交互向视图派生（核心与 desk.run）取：读取舞台叠加：当前消息与走过的边, purpose: 取舞台叠加画出回放 }
-  - {id: rel.r26.title-contrast, from: present.nav.canvas-title, to: present.perspective, type: commands, description: 画布标题行交给线的三态与场景入口：对照态在画布左上角的状态胶囊一行渲染对照页头（ContrastBar）, purpose: 在画布左上角写对照计数与逐处导航 }
-  - {id: rel.r26.subject-lens, from: present.desk-view.split, to: present.perspective, type: commands, description: 视图区交给线的三态与场景入口：视图区占满时主语条渲染三态控件与对照页头（LY-28）, purpose: 画布收起时三态挪到视图区页头 }
+  - {id: rel.r26.title-contrast, from: present.nav.canvas-title, to: present.perspective, type: commands, description: 画布标题行交给线的三态与场景入口：对照时在画布左上角渲染对照画布条（ContrastBar）, purpose: 在画布左上角写本层差异处数与逐处导航 }
+  - {id: rel.r26.subject-lens, from: present.desk-view.split, to: present.perspective, type: commands, description: 视图区交给线的三态与场景入口：视图区占满时主语条渲染「代码 ▾」与对照画布条（LY-28）, purpose: 画布收起时代码画法挪到视图区页头 }
+  - {id: rel.r28.codemenu-source, from: present.perspective, to: state.desk.browse.places, type: queries, description: 「代码 ▾」调代码画法派生的 codeSourceText，把来源提交写成按钮上的短哈希或「任务 head …」「当前源码」（CV-13）, purpose: 在按钮上写代码事实取自哪个提交 }
   - {id: rel.r26.flow-targets, from: present.canvas.flow, to: state.transition.targets, type: queries, interface: if.state.transition.targets, description: 视图转换与交互向联动映射取：targetsOf、linkTargets 求选中与悬停要亮的节点与边，pairKey 拼束的选中键, purpose: 画布与二级图同一份高亮 }
   - {id: rel.r26.seq-targets, from: present.sequence.interact, to: state.transition.targets, type: queries, interface: if.state.transition.targets, description: 时序图交互向联动映射取：stepHover 把悬停的消息换成统一悬停, purpose: 悬停消息时画布同亮 }
   - {id: rel.r26.steps-targets, from: present.nav-tree.steps, to: state.transition.targets, type: queries, interface: if.state.transition.targets, description: 步骤树向联动映射取：stepHover 把悬停的步骤换成统一悬停, purpose: 悬停步骤时画布同亮 }

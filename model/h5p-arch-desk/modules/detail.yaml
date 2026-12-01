@@ -167,7 +167,7 @@ modules:
     name: 视图转换与交互
     summary: 把画布场景交给 Vue Flow 渲染，并把手势转成操作
     parent: present.canvas
-    responsibility: 把 Layout 的画布场景（canvasScene：节点与边的数据、显隐、变淡、三态的线、回放态与选中突出）写入 Vue Flow 的 store；把单击 / 双击 / 悬停转成 DeskState 操作——悬停写统一的悬停通道（hover，和二级图同一个值，targetsOf 给出要亮的节点与边）；切换层次后按布局外框适应画布。画什么不在这里算（ADR-0013）。单击「+N」临时展开 / 收起（O6、O8）；画布右上角只剩「+N 条未画」（单击打开矩阵并定位，locate）与「隐藏必留痕」的计数按钮（L45）；预算提示「常显关系束 X / 15（含参与者）· 可在矩阵查到的未画 N 条」写在画布下沿（L63）。草图时在画布上叠编辑层（EditLayer）并把右键交给编辑工具（EditTools），画布本身不变（X56）。
+    responsibility: 把 Layout 的画布场景（canvasScene：节点与边的数据、显隐、变淡、三态的线、回放态与选中突出）写入 Vue Flow 的 store；把单击 / 双击 / 悬停转成 DeskState 操作——悬停写统一的悬停通道（hover，和二级图同一个值，targetsOf 给出要亮的节点与边）；切换层次后按布局外框适应画布。画什么不在这里算（ADR-0013）。单击「+N」临时展开 / 收起（O6、O8）；右上提示位（IA-7，第二十八轮）：「+N 条折叠中 ›」（点开展开相关的层，IA-73）、一条筛选痕迹带「恢复」、条件提示——代码 ▾ 关时的静息差异提示「本层与代码有 N 处差异 · 对照 ›」（点了切到对照并停在第 1 处，CV-9），排在「+N」之后；描述为空引导「这一层还没有描述关系 · 先看代码依赖 ›」画在画布下方三分之一处，点了切到只看依赖，与静息提示互斥（CV-10、CV-14）；预算胶囊只在超出时出、分数在悬停（IA-71）。草图时在画布上叠编辑层（EditLayer）并把右键交给编辑工具（EditTools），画布本身不变（X56）。
     principle: |
       - **写 store 而非传属性**：节点与边通过 setNodes / setEdges 写入；属性同步在「上一层有选中、切回总览」时会被跳过。
       - **适应画布**：内容外框直接取自布局结果，不依赖 Vue Flow 对节点尺寸的测量，只等画布容器有尺寸；回放隐藏静态内容时只取画布场景给出的可见节点；切换层次、画布容器尺寸变化时重新适应，切三态不重新适应（节点不动）。首次适应（WS-3）：布局同步没有进行中的请求、代码事实已就绪（facts.settled）、容器尺寸与悬浮避让连续两帧不变之前画布透明，满足后只适应一次再显示（4 秒兜底）；适应上限 1 倍。
@@ -398,12 +398,12 @@ modules:
     principle: 本身不含领域规则：所有「给定状态与动作，下一个状态是什么」都在视图状态转移里；这里只把派生的上下文（索引、本层帧投影等）交给转移函数。
     codeRefs: [src/state/desk/browse/actions.ts]
   - id: state.desk.browse.places
-    name: 对照的逐处位置
-    summary: 由当前选中推出对照态停在第几处、第几个成员
+    name: 对照的逐处位置与代码画法派生
+    summary: 由当前选中推出对照停在第几处，并派生「代码 ▾」要读的来源、提示与处 ↔ 件
     parent: state.desk.browse
-    adrs: [87]
-    responsibility: 对照态的逐处导航（V24，裁决 25、32、46③）：不另存状态，「第 k 处」= 当前选中在对照结果 places 里的位置——选中一处（b:）就是那一处，选中一个成员（交互 r:、依赖 d:）就是它所在的那一处、第 m 个成员，别的选中不在任何一处；places 已按新的在前、已登记的在后排好，上一处 / 下一处照数组次序走。纯函数，对照页头读它。
-    codeRefs: [src/state/desk/browse/places.ts]
+    adrs: [87, 96, 97]
+    responsibility: 对照的逐处导航（V24，裁决 25、32、46③）：不另存状态，「第 k 处」= 当前选中在对照结果 places 里的位置——选中一处（b:）就是那一处，选中一个成员（交互 r:、依赖 d:）就是它所在的那一处、第 m 个成员，别的选中不在任何一处；places 已按新的在前、已登记的在后排好，上一处 / 下一处照数组次序走。处 ↔ 件（CV-7、TD-13）：todosOfPlace 把一处的成员对到待办——交互成员 ↔ unconfirmed:<关系>，依赖成员 ↔ undescribed:<依赖> 与同一对上的违规件（U6 合并的也算），只认待确认、待修；placeOfTodo 反过来找件所在的处。代码画法的派生（browse/code.ts，ADR-0096）：来源提交 codeSourceOf（当前版本 = 源码树 HEAD，任务视角 = 任务 head，CV-13）；静息差异提示 quietDiffOf（关时本层有差异，N = 处数、含已登记的处，CV-9、CV-15）；描述为空引导 emptyClaimOf（本层没有主张线、只看依赖静息时画得出本级兄弟之间的依赖，只引类型与框外芯片不算，CV-10、CV-21），两者互斥（CV-14）。都是纯函数，desk.code 与对照画布条读它们。
+    codeRefs: [src/state/desk/browse/places.ts, src/state/desk/browse/code.ts]
   - id: state.desk.sync.url-sync
     name: 路由同步
     summary: 让地址始终反映视图状态，并把地址变化交回状态
@@ -1029,7 +1029,7 @@ interfaces:
       revealRelation(relationId: string): void
       revealModule(moduleId: string): void
       setHover(target: Selection | null): void         // 统一悬停（V19）：和选中同一种值，不进 URL
-      setLens(lens: Lens): void                         // 三态（V17）
+      setLens(lens: Lens, select?: Selection): void     // 代码画法（V17、CV-1）；带 select 时切态并选中（CV-9）
       setToggles(patch: Partial<Toggles>): void
       openScenario(id: string): void                          // 进入回放，停在开头（R12）
       closeScenario(): void
