@@ -20,6 +20,7 @@ import {
   setRole,
   setStatus,
   waiveInbound,
+  writeExplainer,
   writeNotes,
   writeSketches,
   type WriteCtx,
@@ -145,6 +146,54 @@ describe('C1 写命令与写入结果（WR-1、WR-2）', () => {
     expect(c).toMatchObject({ outcome: 'partial', rejected: [{ target: 'h9', code: 'refused' }], applied: [{ target: 'h2' }] })
     const rec = readDecisions(modelRoot, project, { design: D }).records.at(-1)!
     expect(rec).toMatchObject({ action: 'design.handoff.close', said: '名字就叫门控' })
+  })
+
+  it('EX-24 设计里的图解：按设计的索引跑同一个 judgeRenarrate——事实字段、设计里没有的模块都拒；通过后盖设计依据（d1）', async () => {
+    const gate = `${M}.gate`
+    const html = (t: string, ref = gate) =>
+      `<!doctype html><html><head><meta charset="utf-8"><title>t</title></head><body><h1>门控</h1><p>${t}</p><p><span data-arch="${ref}" data-field="name"></span></p></body></html>`
+    // 重讲块带了事实字段：三问不过，整块拒（与页面路由不再预判后同一处判）
+    const facts = await writeExplainer({ ...human }, { design: D, module: gate, html: html('a'), fields: { responsibility: '偷偷改职责' } })
+    expect(facts).toMatchObject({ outcome: 'rejected', rejected: [{ code: 'refused' }] })
+    expect(facts.rejected[0].message).toMatch(/事实字段「responsibility」/)
+    // 当前版本里没有、设计里有的模块：设计分支能判、能写
+    const ok = await writeExplainer(agent, { design: D, module: gate, html: html('门控挡在拉流前面') })
+    expect(ok).toMatchObject({ outcome: 'applied' })
+    const file = fs.readFileSync(path.join(P, 'designs', D, 'explainers', `${gate}.html`), 'utf8')
+    expect(file).toMatch(/<meta name="arch-basis" content="d1 /)
+    expect(readDecisions(modelRoot, project, { design: D }).records.at(-1)).toMatchObject({
+      action: 'explainer.write',
+      refs: { basis: { kind: 'design', design: D } },
+    })
+    // 新题解过同一套检查：引用了设计里没有的模块，拒
+    const badRef = await writeExplainer(agent, { design: D, module: gate, html: html('x', 'no.such') })
+    expect(badRef.rejected[0].message).toMatch(/新题解没过检查/)
+    // 设计里没有的模块：拒（模块不存在）
+    const none = await writeExplainer(agent, { design: D, module: `${M}.nope`, html: html('x') })
+    expect(none.rejected[0].message).toMatch(/不存在/)
+    // 设计图解 _design 只过三问（讲整份设计，点到深处的新模块不算「太深」）；事实字段照样拒
+    const whole = await writeExplainer(agent, { design: D, module: '_design', html: html('整份设计') })
+    expect(whole.outcome).toBe('applied')
+    const wholeFacts = await writeExplainer(agent, { design: D, module: '_design', html: html('x'), fields: { relations: [] } })
+    expect(wholeFacts.outcome).toBe('rejected')
+  })
+
+  it('sketch write 的 withdraw（DL-2）：按编号表撤回一项——草图恢复、号留空不复用、按操作计「撤回」', async () => {
+    const added = await writeSketches(agent, D, { ops: [add('tmp', '临时')] })
+    expect(added.outcome).toBe('applied')
+    const table = () =>
+      JSON.parse(fs.readFileSync(path.join(P, 'designs', D, 'changes.json'), 'utf8')) as { items: { n: number; key: string; withdrawnAt?: string }[] }
+    const item = table().items.find(x => x.key === `added:module:${M}.tmp` && !x.withdrawnAt)!
+    expect(item).toBeTruthy()
+    const sheet = path.join(P, 'designs', D, 'sketches', `${M}.yaml`)
+    expect(fs.readFileSync(sheet, 'utf8')).toContain(`${M}.tmp`)
+    const r = await writeSketches(agent, D, { withdraw: [item.n] })
+    expect(r).toMatchObject({ outcome: 'applied', applied: [{ kind: 'withdraw', target: String(item.n) }] })
+    expect(fs.readFileSync(sheet, 'utf8')).not.toContain(`${M}.tmp`)
+    expect(table().items.find(x => x.n === item.n)?.withdrawnAt).toBeTruthy()
+    // 撤回做不成（没有这一号）：整次不落
+    const bad = await writeSketches(agent, D, { withdraw: [9999] })
+    expect(bad).toMatchObject({ outcome: 'rejected', write: { seq: null }, rejected: [{ kind: 'withdraw', code: 'refused' }] })
   })
 
   it('DR-6：原话不合法（太短、与参数原样相同）同 said-required', async () => {

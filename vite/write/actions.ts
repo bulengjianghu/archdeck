@@ -32,6 +32,11 @@ import {
   sketchLifetime,
   validateSketch,
   validSaid,
+  DESIGN_EXPLAINER,
+  judgeRenarrate,
+  stampDesignBasis,
+  stripBasisMeta,
+  type RenarrateBlock,
   type Baseline,
   type DesignEditContext,
   type DesignEditOp,
@@ -45,7 +50,7 @@ import {
   type SketchSet,
 } from '../../src/model'
 import type { Link, UndescribedHint, WriteOpRef, WriteRejected, WriteResult } from '../../src/model/contracts/agentInterface'
-import { DESIGNS_DIR, SKETCHES_DIR, designSketches, isProjectId, readDesignInfo, readModelDir, sketchHash } from '../readModelDir'
+import { DESIGNS_DIR, SKETCHES_DIR, designSketches, isProjectId, readDesignInfo, readModelDir, readSketchVersion, sketchHash } from '../readModelDir'
 import { headModel, readModelAt } from '../readGit'
 import { SaidRequired, WriteFailure } from './atomic'
 import { runWrite, sha1, single, type BodyOut } from './decisions'
@@ -477,17 +482,35 @@ function readTable(dir: string, design: string) {
   }
 }
 
-/** C1 explainer write（DR-8，EX-6）：判别通过才替换旧图解；页面「重新讲」也调它（actor 为人、via ui 时记 explainer.renarrate） */
-export async function writeExplainer(ctx: WriteCtx, a: { design?: string; module: string; html: string; notes?: string }): Promise<WriteResult> {
+/**
+ * C1 explainer write（DR-8，EX-6、EX-24，W5）：判别通过才替换旧图解——当前版本与设计里**同一个** judgeRenarrate（三问、模块存在、新题解过同一套检查），
+ * 只在这里判一次：页面「重讲」把重讲块整块（含 AI 多写的事实字段，`fields`）交过来，不在路由里预判。
+ * 设计里的图解按设计的索引判（与页面草图视图同一份载荷 readSketchVersion），通过后盖设计依据（EX-15）再写； 设计图解（_design）只过三问。
+ * actor 为人、via ui 时记 explainer.renarrate
+ */
+export async function writeExplainer(
+  ctx: WriteCtx,
+  a: { design?: string; module: string; html: string; notes?: string; fields?: Record<string, unknown> },
+): Promise<WriteResult> {
   const realDir = projectPath(ctx)
   if (a.design) designStatus(realDir, a.design)
   const action = ctx.actor.kind === 'human' && ctx.actor.via === 'ui' ? 'explainer.renarrate' : 'explainer.write'
   const commit = headModel(realDir)?.commit
+  const notes =
+    a.notes
+      ?.split('\n')
+      .map(s => s.replace(/^[-*]\s*/, '').trim())
+      .filter(Boolean) ?? []
+  // 重讲块：kind / module / html / notes 之外的键原样带上，三问按事实对待（DL-8）
+  const extra = Object.fromEntries(Object.entries(a.fields ?? {}).filter(([k]) => !['kind', 'module', 'html', 'notes'].includes(k)))
+  const block = { kind: 'renarrate' as const, module: a.module, html: a.html, notes, ...extra }
   return runWrite(ctx, { action, design: a.design }, stage => {
-    const one = single('explainer', a.module, a.design ? undefined : undefined)
+    const one = single('explainer', a.module)
     if (a.design) {
+      const v = judgeDesignExplainer(stage.modelRoot, ctx.project, a.design, ctx.root, block)
+      if (!v.ok) return one.no('refused', v.reasons.join('；'))
       try {
-        const r = saveDesignExplainer(stage.modelRoot, ctx.project, a.design, { target: a.module, html: a.html })
+        const r = saveDesignExplainer(stage.modelRoot, ctx.project, a.design, { target: a.module, html: v.html })
         return {
           ...one.ok('图解已更新'),
           targets: [`m:${a.module}@design:${a.design}`],
@@ -499,17 +522,36 @@ export async function writeExplainer(ctx: WriteCtx, a: { design?: string; module
         throw e
       }
     }
-    const notes =
-      a.notes
-        ?.split('\n')
-        .map(s => s.replace(/^[-*]\s*/, '').trim())
-        .filter(Boolean) ?? []
-    const r = applyRenarrate(stage.modelRoot, ctx.project, ctx.root, a.module, { module: a.module, html: a.html, notes } as Parameters<
-      typeof applyRenarrate
-    >[4])
+    const r = applyRenarrate(stage.modelRoot, ctx.project, ctx.root, a.module, block as Parameters<typeof applyRenarrate>[4])
     if (!r.applied) return one.no('refused', r.reasons.join('；'))
     return { ...one.ok('图解已更新'), targets: [`m:${a.module}`], explainer: r.path, basis: { kind: 'current', ...(commit ? { commit } : {}) } }
   })
+}
+
+/**
+ * EX-24（第二十八轮合并后补丁）：设计里的图解的判别——设计的索引（草图视图的载荷）上跑 judgeRenarrate，新题解放进设计索引的 explainers/ 过同一套检查；
+ * 通过后按设计的索引盖依据（stampDesignBasis，EX-15）。设计图解 _design 只过三问（按设计根判模块存在），不过模块图解的检查
+ */
+export function judgeDesignExplainer(
+  modelRoot: string,
+  project: string,
+  design: string,
+  root: string,
+  block: { kind: 'renarrate'; module: string; html: string; notes: string[] } & Record<string, unknown>,
+): { ok: true; html: string } | { ok: false; reasons: string[] } {
+  const payload = readSketchVersion(modelRoot, project, design, root)
+  if (!payload) return { ok: false, reasons: [`设计「${design}」没有草图，没有可讲的设计索引`] }
+  const index = loadModel(payload.files).index
+  const target = block.module
+  const probe = { ...block, module: target === DESIGN_EXPLAINER ? index.rootId : target } as RenarrateBlock
+  const pre = judgeRenarrate(index, probe)
+  if (!pre.ok) return pre
+  // 设计图解讲整份设计，本来就会点到深处的新模块：只过三问，不套模块图解的那套检查（EX-8 的「只讲下一层」）
+  if (target === DESIGN_EXPLAINER) return { ok: true, html: stampDesignBasis(index, target, stripBasisMeta(block.html)) }
+  const candidate = loadModel([...payload.files.filter(f => f.path !== pre.path), { path: pre.path, text: block.html }]).index
+  const verdict = judgeRenarrate(index, probe, candidate)
+  if (!verdict.ok) return verdict
+  return { ok: true, html: stampDesignBasis(index, target, stripBasisMeta(block.html)) }
 }
 
 /** C1 design note（AP-11、TS-3、DL-92、DL-93）：按条隔离；带 keeps 的决定与 voidNote 要人的原话 */
