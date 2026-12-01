@@ -800,6 +800,7 @@ design:
   name: DeskState 的编辑会话
   status: draft                 # draft（起草中）/ accepted（已认可，草图锁定）/ implemented / abandoned；认可只经页面（PO-2），回到起草、放弃、归档只经 CLI / MCP 带人的原话（DR-5）；reviewing 停用，旧设计照旧读、按起草中迁移
   goal: |                       # 设计目标与范围
+  mount: state.desk             # 可选：设计的挂载点（IA-84）。`design new` 给了挂载点或只有一张草图时写入；设计列表与「设计」页写「挂在 <模块>」。旧设计没有这个字段，页面按 git 找最早同批加入的那张草图推出，推不出只写「N 张草图」
   adr: docs/adr/0003-phase2-dynamic-view.md   # 定稿后记录结论的 ADR（一个或列表，相对源码根目录，E7）
   base: { commit: <新建设计时仓库的 HEAD（草图 v2，05 裁决 3）；旧设计为起草时当前版本的 source.commit>, generatedAt: … }
   accepted:                     # 认可的偏差（X4）：由面板「认可偏差（写理由）」追加；只能认可提醒级偏差
