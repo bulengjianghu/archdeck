@@ -94,6 +94,13 @@ modules:
       - 读当前版本时跳过 designs/ 与 governance/，随描述带上的只有 YAML / JSON 与图解 explainers/*.html（EX-1）
     principle: 设计的草图作为版本读出时，草图引用、当前版本里已没有的模块从设计的基线（base.commit 那一版）补进引用文件，基线索引按「目录@提交」缓存一次（X46）。
     codeRefs: [vite/readModelDir.ts, vite/readGit.ts]
+  - id: access.store.reader.lint
+    name: 描述校验
+    parent: access.store.reader
+    kind: component
+    summary: 把一个模型根下的描述逐项校验成一份问题清单
+    responsibility: 校验描述的出口函数 runLintModel：逐项目、设计逐轮、草图逐张跑模型层校验，当前版本附源码归属、代码事实、治理、指纹与写日志；命令行校验逐行打印，agent 接口 lint_model 原样返回同一份 JSON（AP-42）。
+    codeRefs: [vite/lintModel.ts]
   - id: access.lint
     name: 命令行校验
     summary: 在命令行校验全部描述与治理门禁，出错时非零退出
@@ -522,6 +529,12 @@ modules:
     codeRefs: [src/model/io.ts]
 
 relations:
+  # ── T6 修复波：描述校验（vite/lintModel.ts，AP-42）——命令行校验与 agent 接口 lint_model 共用的出口 ──
+  - { id: rel.r28.cli-lint, from: access.lint, to: access.store.reader.lint, type: queries, description: 命令行校验向描述校验取：runLintModel 跑完全部校验，命令行按 lintText 逐行打印或 --json 原样输出, purpose: 命令行校验只管输出与退出码 }
+  - { id: rel.r28.agent-lint, from: access.agent, to: access.store.reader.lint, type: queries, description: agent 接口向描述校验取：MCP lint_model 调 runLintModel，返回与 lint:model --json 同一份 JSON（AP-42）, purpose: 智能体写完描述自检 }
+  - { id: rel.r28.lint-deps, from: access.store.reader.lint, to: access.store.deps, type: queries, description: 描述校验向依赖提取取：readCodeDeps 读当前版本源码的文件依赖，比对关系的证实、违规与环度（K5、U9）, purpose: 校验代码事实 }
+  - { id: rel.r28.lint-gov, from: access.store.reader.lint, to: access.store.governance-store, type: queries, description: 描述校验向治理存储取：readBaseline 读基线、ownedIssues 比对人拥有文件的指纹、measureClarityProcess 量线的清晰度（U9、X6、L53）, purpose: 判门禁、指纹与清晰度 }
+  - { id: rel.r28.lint-source, from: access.store.reader.lint, to: access.store.source, type: queries, description: 描述校验向源码读取取：readSourceTree 读源码清单，判源码归属与描述落后（G9、G22）, purpose: 校验源码归属 }
   - {id: rel.fx.export-layout, from: present.canvas.export, to: state.layout.runner, type: queries, interface: if.layout.layoutView, description: 定位图导出向布局入口取：把定位图换成的普通层次视图交给 layoutView 排节点与交互线，依赖线交给 routeOverlay 在排好的节点上走线, purpose: 用画布同一套行引擎与走线器排定位图 }
   - { id: rel.version-sketch, from: present.version, to: present.sketch, type: commands, purpose: 让草图画布返回、升级、撤销与保存 }
   - { id: rel.p7.source-types, from: access.store.source, to: model.types, type: queries, purpose: 按契约类型返回源码清单 }

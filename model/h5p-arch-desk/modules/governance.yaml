@@ -13,7 +13,7 @@ modules:
     name: 治理存储
     summary: 存取项目的治理基线与拦截记录
     abstraction: 只存取项目下的 governance/：基线由人生成（命令行或页面二次确认，PO-8），拦截记录只追加；起草中设计的草图不登记、不比对指纹（G0-1 c，DL-111：draftSketchPrefixes、ownedIssues）；指纹登记可只登记给的文件（arch own --files，OW-1），其余条目原样保留。
-    codeRefs: [vite/governanceStore.ts, vite/write/governance.ts]
+    codeRefs: [vite/governanceStore.ts, vite/write/governance.ts, vite/write/ignore.ts]
   - id: access.store.history
     name: 源码历史读取
     summary: 读出被描述项目源码仓库的 git 提交历史
@@ -27,7 +27,7 @@ modules:
       - 命令行与 MCP 两层外壳都只经 createService 这一份查询核心
       - 复用缓存前比对输入指纹：描述文本、源码文件的修改时间与大小、基线与登记文件
       - 人的决定落盘（own、baseline、review）只给命令行，MCP 不暴露（ADR-0094）
-      - 写命令不自己写文件：全部经写入函数，同一事务写决定记录（AP-5、DR-7）
+      - 写命令不自己写文件：全部经写入函数，同一事务写决定记录（AP-5、DR-7）；当前描述只经 describe write（AP-37）
     codeRefs: [scripts/agent/**, scripts/arch.ts, scripts/arch-mcp.ts, scripts/workspace.ts, scripts/hooks/**, skills/arch-desk/**, .mcp.json]
   - id: model.governance
     name: 架构治理
@@ -598,7 +598,7 @@ relations:
   - { id: rel.gv.classify-cmd-facts, from: access.agent.classify, to: access.store.deps.classify-facts, type: queries, description: 分类命令向分类的代码事实取：调用 readClassifyCode 读调用点、签名的返回形态与目标文件的状态持有, purpose: 读调用点、返回形态与状态持有 }
   - { id: rel.gv.deps-classify, from: access.store.deps.classify-facts, to: model.governance.classify, type: queries, interface: if.model.governance.classify, description: 分类的代码事实向分类建议取：读签名时调用 returnShapeOf 把返回类型归为 void / Promise<void> / 有值, purpose: 把签名的返回类型归成三类 }
   - { id: rel.gv.agent-append, from: access.agent, to: access.store.writer.append, type: commands, description: agent 接口交给追加写入：sketch archive 调用与页面同一个 archiveDesign（X8）, purpose: 命令行归档与页面走同一套 }
-  - { id: rel.gv.lint-check, from: access.lint, to: model.intent.check, type: queries, description: '命令行校验向草图核验与生命周期取：lint:model 调用 checkSketches 核验活动草图、compareOwned 比对人拥有文件的指纹（X4、X6）', purpose: 核验活动草图、比对人拥有文件 }
+  - { id: rel.gv.lint-check, from: access.store.reader.lint, to: model.intent.check, type: queries, description: '描述校验向草图核验与生命周期取：runLintModel 调用 checkSketches 核验活动草图、compareOwned 比对人拥有文件的指纹（X4、X6）', purpose: 核验活动草图、比对人拥有文件 }
   - { id: rel.gv.append-check, from: access.store.writer.append, to: model.intent.check, type: queries, description: 追加写入向草图核验与生命周期取：归档前调用 checkSketches / archiveVerdict 核验当前版本，sketchModules 取草图覆盖的模块（X3）, purpose: 归档前核验当前版本并取覆盖模块 }
   - { id: rel.gv.append-review, from: access.store.writer.append, to: model.review, type: queries, description: 追加写入向确认取：写确认记录时调用 reviewEntries / reviewHash 算条目与指纹（Z6）, purpose: 算确认记录的条目与指纹 }
   - { id: rel.gv.append-store, from: access.store.writer.append, to: access.store.governance-store, type: commands, description: 追加写入交给治理存储：写后调用 touchOwned 更新指纹、appendLedger 记拦截记录（X6、Z6）, purpose: 写后更新指纹、记拦截记录 }

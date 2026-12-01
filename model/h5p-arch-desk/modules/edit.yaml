@@ -238,6 +238,7 @@ modules:
     kind: component
     responsibility: |
       规格 agent-interface §2 表的写入函数（AP-5，ADR-0098 决策 5）：newDesign、writeSketches（整份 / 按操作，WR-3、WR-13、WR-14）、writeExplainer（当前版本与设计里同一个 judgeRenarrate，EX-24–EX-26）、writeNotes、setGoal、setStatus（认可时同一事务登记草图指纹、回到起草去掉，G0-1 c）、handoff、early、archive、setRole（WR-16）、acceptDeviation、waiveInbound（DL-115）、appendReviewed、appendAllow、appendIgnore、own / ownPreview、baseline / baselinePreview / baselineToken（PO-8）、deskLink（AP-8）。
+      writeDescription（describe write，ADR-0098 修订 B1）：按整份文件写或删 AI 拥有的 modules/、scenarios/，可同时推进 source.commit；人拥有的不写，写后多出描述错误整批不落（AP-37、AP-38）。
       每个函数在写事务里调用草图写回、追加写入、重讲落盘与治理存储的旧件，返回 J（WR-1）；关口动作缺原话抛 SaidRequired（DR-12）。页面认可端点、命令行与 MCP 只调这里（vite/write/index.ts 汇总导出）。
     invariants:
       - 一个写动作一个事务、一条决定记录（DR-7）
@@ -372,7 +373,7 @@ relations:
   - {id: rel.v4.canvas-index-lineage, from: model.intent.canvas-index, to: model.intent.check, type: queries, description: 画布投影索引向草图核验与生命周期取：sketchLineage、lineageSources、prefixMap、mapId 按血缘把底里的 ID 换成设计里的，mountScope 求草图画到的那一层, purpose: 按血缘把当前版本的模块接到设计上 }
   - {id: rel.v4.canvas-index-locate, from: model.intent.canvas-index, to: model.intent.edit.locate, type: queries, description: 画布投影索引向草图寻址与 ID 生成取：locateAll 找出草图画到的模块, purpose: 知道草图覆盖了哪些模块 }
   - {id: rel.v4.derive-canvas-index, from: state.desk.edit.derive, to: model.intent.canvas-index, type: queries, description: 编辑会话的派生向画布投影索引取：canvasIndex 给草图画布投影、布局与画布场景用（校验与对比仍用设计索引）, purpose: 让草图与浏览画出同样的图 }
-  - {id: rel.v4.lint-early, from: access.lint, to: access.store.writer.append, type: queries, description: 命令行校验向追加写入取：activeEarly 读提前生效中的设计，偏差降为提醒（X50、DL-45）, purpose: 提前生效的意图不按偏差报错 }
+  - {id: rel.v4.lint-early, from: access.store.reader.lint, to: access.store.writer.append, type: queries, description: 描述校验向追加写入取：activeEarly 读提前生效中的设计，偏差降为提醒（X50、DL-45）, purpose: 提前生效的意图不按偏差报错 }
   - {id: rel.v4.dialogs-commands, from: present.sketch.dialogs, to: state.desk.edit.commands, type: commands, interface: if.desk.edit, description: 菜单与对话框交给编辑操作：connect（连线被拒绝时就地说明）、addReference；读 suggestShort、referenceCandidates, purpose: 提交连线与引用，取短名与候选 }
   - { id: rel.v4.dialogs-kind-fields, from: present.sketch.dialogs, to: present.panel.sketch, type: commands, interface: if.present.panel.sketch, description: 菜单与对话框交给草图面板：连线弹层渲染草图面板的类型与修饰表单 RelationKindFields（X23）, purpose: 复用面板的类型与修饰表单 }
   - {id: rel.v4.tree-commands, from: present.sketch.tree, to: state.desk.edit.commands, type: commands, interface: if.desk.edit, description: 设计树交给编辑操作：读设计的索引、各张草图与改动项；单击行 openMount 切到画着它的那一张、⇧ 单击多选（pick）、记号或双击进它那一张, purpose: 取设计树数据，切张、多选与下钻 }
@@ -457,7 +458,7 @@ relations:
   - { id: rel.v2.seed-locate, from: model.intent.edit.seed, to: model.intent.edit.locate, type: queries, description: 草图底稿与元信息向草图寻址与 ID 生成取：合并结果的子模块 ID 调用 shortName 取来源短名, purpose: 给合并结果的子模块取来源短名 }
   - { id: rel.v2.layout-locate, from: model.intent.edit.layout, to: model.intent.edit.locate, type: queries, description: 位置与引用节点向草图寻址与 ID 生成取：草图布局调用 locateAll 取本草图的模块与引用节点, purpose: 取本草图的模块与引用节点 }
   - { id: rel.v2.diff-check, from: model.diff, to: model.intent.check, type: queries, description: 版本对比向草图核验与生命周期取：调用 lineageKind、mapId / unmapId 与 prefixMap 按血缘读改 ID、合并、拆分、移动, purpose: 按血缘读出改 ID、合并、拆分、移动 }
-  - {id: rel.v2.lint-validate, from: access.lint, to: model.intent.validate, type: queries, description: 命令行校验向草图校验取：设计的各张草图逐张两级校验（X14）, purpose: 命令行里逐张校验设计的草图 }
+  - {id: rel.v2.lint-validate, from: access.store.reader.lint, to: model.intent.validate, type: queries, description: 描述校验向草图校验取：设计的各张草图逐张两级校验（X14）, purpose: 命令行里逐张校验设计的草图 }
   - {id: rel.v2.reader-loader, from: access.store.reader, to: model.pipeline.loader, type: queries, interface: if.model.load, description: 描述读取向 Loader 取：读设计草图的挂载点（load；旧草图的 layout 节照常解析、不使用）, purpose: 读草图挂载点 }
   - {id: rel.v4.save-layout, from: state.desk.edit.save, to: model.intent.edit.layout, type: queries, description: 草图写回同步向位置与引用节点取：layoutForSave：保存前去掉引用节点的位置、丢掉没有关系的引用（X19、X22）, purpose: 保存前剔除引用节点的位置 }
   - {id: rel.v4.versions-lineage, from: state.desk.browse.versions, to: model.intent.check, type: queries, description: 版本与对比基线（desk.versions）向草图核验与生命周期取：parseDesignSketches、sketchLineage：设计版本的差异按血缘表述（X11）, purpose: 让设计版本的差异按血缘表述 }
@@ -487,9 +488,10 @@ relations:
   - { id: rel.r28.store-check, from: access.store.governance-store, to: model.intent.check, type: queries, description: 治理存储向草图核验与生命周期取：指纹比对 compareOwned（起草中设计的草图不比，DL-111）, purpose: 指纹比对 }
   - { id: rel.r28.changes-dialogue, from: model.intent.changes, to: model.review.dialogue, type: queries, description: 改动项与恢复操作向对话的模型取：读设计记录（交接条目、阶段、有效决定）给检查单、任务单与分阶段（DL-107、DL-114、TS-3）, purpose: 检查单与任务单读设计记录 }
   - { id: rel.r28.changes-validate, from: model.intent.changes, to: model.intent.validate, type: queries, description: 改动项与恢复操作向草图校验取：检查单 invalid 一类按草图校验算（checklistOf）, purpose: 检查单查格式 }
-  - { id: rel.r28.lint-history, from: access.lint, to: access.store.history, type: queries, description: 命令行校验向源码历史读取取：被描述项目的提交历史（清晰度与演化相关的检查）, purpose: 校验读 git 历史 }
+  - { id: rel.r28.lint-history, from: access.store.reader.lint, to: access.store.history, type: queries, description: 描述校验向源码历史读取取：被描述项目的提交历史（清晰度与演化相关的检查）, purpose: 校验读 git 历史 }
   - { id: rel.r28.changes-tab-accept, from: present.nav-tree.changes, to: present.version.actions, type: commands, description: 改动页交给动作区：「设计认可」打开认可对话框（AcceptDialog），带理由提交, purpose: 从改动页认可设计 }
   - { id: rel.r28.changes-tab-edit, from: present.nav-tree.changes, to: state.desk.edit, type: queries, description: 改动页向编辑中的草图取：检查单（edit/checklist 转交模型层的 checklistOf，多结构漏边一类 DL-120）, purpose: 改动页显示检查单 }
+  - { id: rel.r28.tx-ignore, from: access.store.writer.tx, to: access.store.governance-store, type: commands, description: 写事务交给治理存储：取锁时 ensureGovernanceIgnore 补 governance/.gitignore 的本机文件行（AP-41）, purpose: 写锁与本机记录不进提交 }
   - { id: rel.r28.anchor-targets, from: state.desk.dialogue.anchor, to: state.transition.targets, type: queries, description: 锚点向联动映射取：回答里引用的模块、关系换成画布上的选中目标, purpose: 引用定位到画布 }
 
 interfaces:
