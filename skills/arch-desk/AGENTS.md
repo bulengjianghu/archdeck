@@ -38,17 +38,17 @@
 4. `explainer_write` 给新模块 / 大改动写图解（设计内带 `design`）。
 5. `design_link` 把深链给人，说清检查单还差什么；要人做的事 `design_handoff` 的 `add`（合入后才做的带 `afterMerge: true`；关项用 `close: "h<N>"`、`outcome`、`said`）。
 6. 等人在界面认可：`design_status` 读到 `design.status = accepted` 才开始写代码；人要改就带原话 `design_withdraw`，回第 3 步。
-7. `tasks`（`stage` 从 1 起）按阶段取任务单改代码；改完一块就 `describe_write` 按代码更新当前描述（`files: [{ path, yaml, expect }]`，代码已提交带 `sourceCommit`）→ `lint_model` 0 错误 → `tasks` 看 ✓（核验对照当前描述，不更新永远不 ✓）。✓ 由核验推出，不手工勾、不为变 ✓ 改草图或规矩。
+7. `tasks`（`stage` 从 1 起）按阶段取任务单改代码；改完一块就 `describe_write` 按代码整份更新当前描述（`files: [{ path, yaml | delete, expect }]`，新文件 `expect` 为空串；代码已提交带 `sourceCommit`；格式错整批不落）→ `lint_model` 0 错误 → `tasks` 看 ✓（核验对照当前描述，不更新永远不 ✓）。✓ 由核验推出，不手工勾、不为变 ✓ 改草图或规矩。
 8. 每回合后 `turn_check`（`design: auto`）或看回合钩子回灌的「【架构台 · 上一回合结束时的结构判定】」：约定外的连线撤掉或请人说一句后回到起草；违规、环度上升改代码；只提示、不用停下来问人。
 9. 核对：`tasks` 全 ✓（剩下的偏差由人在界面认可），`gate` 不红。
 10. 收尾（要原话）：`design_handoff` 关项、`sketch_archive`（先 `preview`）；合入后 `stale` 有过期图解就重写。
 
 **这些情况怎么办**（照做，不要去读架构台的源码或规格找原因）
 
-- 落图被拒：读 `rejected[]` 的 `code` / `message` / `field` / `value`，只重写被拒的；`hints.changes` 是开着的改动项。同一条连拒两次就把它和 `message` 原样给人看、问怎么落。
-- 撤回改动（`withdraw: [n]`）：号从 `design_status` 的 `changes[]` 取（`{ n, key, summary }`），不读 `changes.json`。
+- 落图被拒：读 `rejected[]` 的 `code` / `message` / `field` / `value`，只重写被拒的；`hints.changes` 是开着的改动项 `[{ n, key, summary }]`。同一条连拒两次就把它和 `message` 原样给人看、问怎么落。
+- 撤回改动：`sketch_write { design, withdraw: [n] }`，号从 `design_status` 的 `changes[]` 或 `hints.changes` 取，不读 `changes.json`。
 - 连参与者：`connect { from: "<模块>", to: "actor.<参与者>", type }`，参与者不用画进草图；删掉的到参与者的线用 `withdraw` 撤回。
 - `addStratum` 的 `at` 是插到层列表里的位置（从 0 数，缺省最后），不是层号；放进已有的层用 `setStratum { id, stratum }`。先 `strata` 看顺序。
 - `gate` / `stale` 的 `base` 是改动之前的提交，不是 `HEAD`：目标分支 → `origin/<分支>` → `git merge-base HEAD <分支>` → 开工前的提交；都没有就问人合入哪个分支。
-- 按中文名找模块：`locate` 只认路径和 ID；先 `locate_paths` 你知道的文件，或在描述目录里按名字搜（只读），拿到 ID 再 `summary` 确认。
+- 按中文名找模块：`locate` 认模块名；几个沾边时返回 `kind: "candidates"`，挑对的或问人；拿到 ID 再 `summary` 确认。
 - `overview` 的 `sourceRoot` 不是你在改的代码：停手，请人设 `ARCH_SOURCE_ROOT_<项目>`。

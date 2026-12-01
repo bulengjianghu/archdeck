@@ -37,7 +37,7 @@ description: 用架构台（h5p-arch-desk）和人一起做架构设计并按设
 | 想知道 | 用 |
 |---|---|
 | 项目全貌、违规与环 | `overview`、`list_violations`、`list_cycles` |
-| 某个文件 / 模块属于谁、能依赖谁、接口 | `locate`；一组路径一次问 `locate_paths` |
+| 某个文件 / 模块属于谁、能依赖谁、接口 | `locate`（路径、模块 ID 或模块名）；一组路径一次问 `locate_paths` |
 | 写一条 import 之前能不能写 | `check_dependency`（denied 就不写） |
 | 改它牵动谁 | `impact`、`metrics`、`surface` |
 | 父模块的层、新模块放哪层 | `strata`、`place` |
@@ -45,7 +45,7 @@ description: 用架构台（h5p-arch-desk）和人一起做架构设计并按设
 | 模块的名字、职责、深链 | `summary` |
 | 设计的状态、检查单、决定记录、开着的交接项 | `design status` |
 | 改完代码后的结构差异 / 新增问题 | `diff`、`gate`、`turn_check`、`rescan` |
-| 当前描述写得对不对 | `lint_model` |
+| 当前描述写得对不对、有没有违规 | `lint_model` |
 | 合入后哪些描述 / 图解过期 | `stale` |
 
 ## 3. 写：每次写都看返回值
@@ -78,7 +78,7 @@ sketch early    --design D (--preview | --apply | --revert) [--said "<原话>"] 
 sketch archive  --design D [--preview] [--said "<原话>"]                             非预览要原话
 role set        --module <ID> --role core|shared|bus|port|adapter|none --said "<原话>"
 describe write  --path modules/<文件>.yaml (--file <本地文件> | --delete) [--expect <sha1>] [--source-commit <提交>] [--design D]
-describe write  --files <files.json> [--source-commit <提交>] [--design D]      files.json = [{ "path", "yaml"? , "delete"?, "expect"? }]
+describe write  --files <files.json> [--source-commit <提交>] [--design D]      files.json = [{ "path", "file" | "yaml", "delete"?, "expect"? }]
 design status | design link --design D [--select m:<模块>]；evidence '<锚点>'；tasks --design D [--stage n]
 ```
 
@@ -114,47 +114,6 @@ design status | design link --design D [--select m:<模块>]；evidence '<锚点
 
 新回合开头的「【架构台 · 上一回合结束时的结构判定】…」是架构台对你上一回合未提交改动的只读判定（约定取唯一一个已认可设计的草图）。**只提示、不拦，不用为它停下来问人**：照第 5 节第 8 步处理；判定没变化时不会重复出现。
 
-## 8. 这些情况怎么办
-
-遇到下面的情况，照这里做；**不要去读架构台自己的源码或规格找原因**（返回值里已经写了原因，读不懂就把返回值原样给人看）。
-
-**落图被拒（`partial` / `rejected`）**
-- 逐条读 `rejected[]`：`code` 说是哪一类（第 3 节），`message` 说为什么，`field` / `value` 指出哪个字段取了什么值。按它改了**只重写被拒的那几条**。
-- 再看 `hints`：`undescribed` 是代码里有、草图里没有的模块对；`changes` 是这个设计现在开着的改动项（号、键、一句话）。
-- 同一条连拒两次、原因看不懂：停下来，把那一条和 `message` 原样告诉人，问怎么落；不要换着写法乱试。
-
-**要撤回一条改动（`withdraw`）**
-- 改动项号从 `design status` 的 `changes[]`（或上一次 `sketch write` 返回的 `hints.changes`）取：`{ n, key, summary }`，按 `summary` 认出是哪一条，用它的 `n`。
-- 不要去读 `designs/<设计>/changes.json`。
-
-**连参与者（`actor.*`）的线**
-- 参与者（外部系统、宿主应用、用户）可以做线的一端：`connect { from: "<模块>", to: "actor.<参与者>", type }`，参与者不用（也不能）先画进草图。
-- 删掉了到参与者的线想撤回：照上面用 `withdraw` 撤掉那条删除，线就回来了。
-
-**加层：`addStratum` 的 `at` 是插入位置，不是层号**
-- `at` 是插到这个父模块现有层列表里的第几个位置（从 0 数，缺省放最后）；插进去以后，它后面的层整体往后挪、重新编号。
-- 想把模块放进**已有的**层，用 `setStratum { id: <模块>, stratum: <层 ID> }`，不要再加一层。
-- 写之前先 `strata` 看现有的层和顺序；写错了用整份写入（`--file` 带 `--expect`）改回来。
-
-**改完代码以后：更新当前描述，再自检、再核对**
-1. 按代码改当前描述：`describe write --path modules/<文件>.yaml --file <改好的 YAML> --expect <读时的 sha1>`（一次改几个文件用 `--files`；新增文件 `expect` 写空串，删文件用 `--delete`）。描述对应的代码已提交时带 `--source-commit <提交>`；有设计时带 `--design <设计>`。读 J：`rejected[]` 里是格式错或人拥有的文件（人拥有的不写，交给人）。
-2. 自检：`lint_model`（命令行 `npm --prefix <架构台包目录> run -s lint:model -- <描述目录>/<项目>`），0 个错误才算写好。
-3. 核对：`tasks --design <设计>` 看哪些变成 ✓、还差什么；合入后 `stale --base <合入前> --head <合入后>`，过期的描述照第 1 步更新、过期的图解用 `explainer write` 重写。
-
-**目标分支不存在时，`gate` / `stale` 的 base 怎么取**
-- `--base` 是「你这次改动之前」的那个提交，不是 `HEAD`（`HEAD..HEAD` 永远是绿的，什么也没查）。
-- 按顺序找：目标分支（`main`）→ 远端的（`origin/main`）→ `git merge-base HEAD <目标分支>` → 你开始改代码之前的那个提交（`git log` 里找）。
-- 都没有时，问人「合入哪个分支」，不要自己定一个。`gate` 返回 `error.code: "base"` 就是 base 不对。
-
-**按中文名找模块**
-- `locate` 只认路径和模块 ID，不认名字。
-- 知道大概是哪块代码：先 `locate_paths` 几个文件路径，返回里就有模块 ID 和名字。
-- 只知道名字：在项目的描述目录里按名字搜（只读，例如 `grep -rn "拉流内核" <描述目录>/<项目>/modules*`），拿到 ID 再 `summary --ids <ID>` 确认名字和职责。
-
-**`overview` 的 `sourceRoot` 不是你在改的代码**
-- 先停手，告诉人「架构台读的源码在 X，不是这里」，请人设 `ARCH_SOURCE_ROOT_<项目>`（项目 ID 大写，非字母数字换成 `_`）。
-- 描述不在架构台包里、又没设这个变量时，架构台会直接报错并写明该设哪个变量，不会去猜。
-
 ## 7. 常见错误
 
 - 把自己的话、总结或推测填进 `--said` —— 不行，只有人的原话。
@@ -162,3 +121,54 @@ design status | design link --design D [--select m:<模块>]；evidence '<锚点
 - 返回 `id-conflict` 时自己给新模块改个名 —— 不行，先问人或换明确的 ID。
 - 认可前就按草图改代码 —— 草图在认可前会变，先等 `accepted`。
 - 想让界面替人「点一下」—— 界面没有写入口，认可只能人点；你给链接、说清差什么。
+
+## 8. 这些情况怎么办
+
+遇到下面的情况，照这里做；**不要去读架构台自己的源码或规格找原因**（返回值里已经写了原因，读不懂就把返回值原样给人看）。
+
+**落图被拒（`partial` / `rejected`）**
+- 逐条读 `rejected[]`：`code` 说是哪一类（第 3 节），`message` 说为什么；字段错（含多出字段、缺字段、类型不对）带 `field` / `value`，指出哪个字段取了什么值。按它改了**只重写被拒的那几条**。
+- 再看 `hints`：`changes` 是这个设计现在开着的改动项 `[{ n, key, summary }]`；`undescribed` 是本设计涉及的层上、代码里有而草图里没有的模块对。
+- 同一条连拒两次、原因看不懂：停下来，把那一条和 `message` 原样告诉人，问怎么落；不要换着写法乱试。
+
+**要撤回一条改动（`withdraw`）**
+- 改动项号从 `design status` 的 `changes[]` 或上一次 `sketch write` 返回的 `hints.changes` 取（两处同一份），按 `summary` / `key` 认出是哪一条，用它的 `n`：`sketch write --design D --ops <文件>`，文件内容 `{ "withdraw": [n] }`（MCP：`sketch_write { design, withdraw: [n] }`）。
+- 不要去读 `designs/<设计>/changes.json`。
+
+**连参与者（`actor.*`）的线**
+- 参与者（宿主应用、外部系统、用户）可以做线的一端，不用（也不能）先画进草图：`{ "op": "edit", "sketch": "<挂载点>", "edit": { "op": "connect", "from": "<模块 ID>", "to": "actor.<参与者>", "type": "commands" } }`。
+- 删掉了到参与者的线（`removeRelation`）想撤回：照上面按号 `withdraw` 那条删除，线就回来了。
+
+**加层：`addStratum` 的 `at` 是插入位置，不是层号**
+- `at` 是插到这个父模块现有层列表里的第几个位置（从 0 数，缺省放最后）；插进去以后，它后面的层整体往后挪、重新编号。
+- 想把模块放进**已有的**层，用 `setStratum { id: <模块 ID>, stratum: <层 ID> }`，不要再加一层。
+- 写之前先 `strata` 看现有的层和顺序；写错了按号 `withdraw`，或整份写入（`--file` 带 `--expect`）改回来。
+
+**改完代码以后：更新当前描述 → 自检 → 核对**
+
+任务单的 ✓ 和 `stale` 对照的是**当前描述**（`modules/`、`scenarios/`），代码改了描述不跟上，✓ 永远出不来。仍然不手改，用 `describe write`：
+
+1. 按代码改好整份描述文件（按 04 的写法），再写：
+   ```text
+   describe write --path modules/<文件>.yaml --file <改好的 YAML> --expect <读时的 sha1> [--source-commit <提交>] [--design D]
+   describe write --files <files.json> [--source-commit <提交>] [--design D]
+                  files.json = [{ "path": "modules/x.yaml", "file": "<本地文件>" | "yaml": "<全文>", "delete"?: true, "expect"?: "<sha1>" }]
+   ```
+   - 按**整份文件**写或删，只收 `modules/`、`scenarios/` 下的 `.yaml`；新文件的 `expect` 写空串。MCP：`describe_write { files: [{ path, yaml | delete, expect? }], sourceCommit?, design? }`。
+   - 描述对应的代码已提交就带 `--source-commit <提交>`（推进 `system.yaml` 的 `source.commit`，`stale` 看它）；有设计时带 `--design`（只做关联）。
+   - 读 J：格式错时**整批不落**（出错的那份 `field`，其余 `refused`「同一批有格式错」），改好后整批重写；`fingerprint` 就重读再写；人拥有的文件（`owned.json` 里的）`refused`，交给人。
+2. 自检：`lint_model`（命令行 `npm --prefix <架构台包目录> run -s lint:model -- --project <项目> --json`）。写入只判格式，违规、未证实这类代码事实在这里看；0 个错误才算写好。
+3. 核对：`tasks --design <设计>` 看哪些变成 ✓、还差什么；合入后 `stale --base <合入前> --head <合入后>`，过期的描述照第 1 步更新、过期的图解用 `explainer write` 重写。
+
+**目标分支不存在时，`gate` / `stale` 的 base 怎么取**
+- `--base` 是「你这次改动之前」的那个提交，不是 `HEAD`（`HEAD..HEAD` 永远是绿的，什么也没查）。
+- 按顺序找：目标分支（如 `main`）→ 远端的（`origin/main`）→ `git merge-base HEAD <目标分支>` → 你开始改代码之前的那个提交（`git log` 里找）。
+- 都没有时，问人「合入哪个分支」，不要自己定一个。返回 `error.code: "base"` 就是 base 不对。
+
+**按中文名找模块**
+- `locate` 认模块名：`locate "拉流内核"`。名称相同（不分大小写、去空白）的唯一一个直接给模块；几个沾边时返回 `kind: "candidates"` 和 `candidates: [{ id, name }]`，挑对的那个，拿不准就把候选列给人问。
+- 拿到 ID 再 `summary --ids <ID>` 确认名字和职责。
+
+**`overview` 的 `sourceRoot` 不是你在改的代码**
+- 先停手，告诉人「架构台读的源码在 X，不是这里」，请人设 `ARCH_SOURCE_ROOT_<项目>`（项目 ID 大写，非字母数字换成 `_`）。
+- 描述不在架构台包里、又没设这个变量时，架构台会直接报错（`source`）并写明该设哪个变量，不会去猜。
