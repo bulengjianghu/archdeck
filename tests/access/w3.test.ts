@@ -252,9 +252,9 @@ describe('TC-1–TC-4 回合后判定 arch turn-check（契约 X8）', () => {
       expect(t.counts).toEqual({ violations: 1, undescribed: 2, cyclesAdded: 1, unplanned: 1, outOfScope: 1, plannedNewModules: 0 })
       expect(t.clean).toBe(false)
       expect(t.lines[0]).toBe(
-        '架构台回合检查（app，本回合还没提交的改动）：新增了 1 处违反架构规矩、环度上升、2 条没描述的依赖、1 条约定外的连线。只是提示、不拦；放行门的架构检查会相对目标分支再判一次。',
+        '架构台回合检查（app，本回合还没提交的改动）：新增了 1 处违反架构规矩、环度上升、2 条没描述的依赖、1 条约定外的连线。只是提示、不拦；合入前的架构检查（gate）会相对目标分支再判一次。',
       )
-      expect(t.lines).toContain('- 约定外的连线：「乙」→「地基」，开始门的约定草图里没有。要么撤掉，要么回开始门改约定')
+      expect(t.lines).toContain('- 约定外的连线：「乙」→「地基」，设计的草图里没有。要么撤掉，要么请人说一句、回到起草（design withdraw）改草图')
       expect(t.lines.find(l => l.startsWith('- 违反架构规矩'))).toBe(
         '- 违反架构规矩：「地基」→「界面」——「地基层」不可依赖「界面层」（可依赖：无）。原则：它不认识任何业务吗？（例：src/base/c.ts:1）。请撤掉这条依赖或改走允许的方向',
       )
@@ -262,7 +262,7 @@ describe('TC-1–TC-4 回合后判定 arch turn-check（契约 X8）', () => {
       // TC-6（联调 64 C-2）：地基 → 界面两端都在挂载点（核心）之外——不算约定外，只补最后一句；它违规的那一行照常
       expect(t.outOfScope).toEqual([{ key: 'base->ui', from: { id: 'base', name: '地基' }, to: { id: 'ui', name: '界面' }, anchor: 'd:base->ui' }])
       expect(t.lines.at(-1)).toBe(
-        '- 不在约定范围：1 条（「地基」→「界面」）。约定草图挂在「核心」，挂载点之外的新连线不判约定外；如果是这次任务要做的，回开始门把约定挂到它们的公共父模块上',
+        '- 不在约定范围：1 条（「地基」→「界面」）。约定草图挂在「核心」，挂载点之外的新连线不判约定外；如果是这次任务要做的，请人说一句、回到起草，把草图挂到它们的公共父模块上',
       )
       expect(git('status', '--porcelain')).toBe(before)
     } finally {

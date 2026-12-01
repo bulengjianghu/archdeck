@@ -5,7 +5,7 @@
  * - base 按 I1 在系统临时目录检出（scripts/checkout.ts，借对象库、按提交缓存）；head 缺省是源码根的工作树，给了 --head 也按 I1 检出。
  * - 用 ARCH_SOURCE_ROOT_<项目> 把源码根指到检出目录，各建一个 service（service 按项目 ID 缓存，两边不能共用一个）。
  * - 只读：load(p, true) 不写 ledger、基线与指纹；不改任何工作树。
- * - 退出码：0 绿、1 红、2 没跑成（GateError）。预检（--preflight）单独可跑，放进 GIX 检查项的 setup（P3）。
+ * - 退出码：0 绿、1 红、2 没跑成（GateError）。预检（--preflight）单独可跑，放在 CI / 合入检查的准备步骤里（P3）。
  */
 import path from 'node:path'
 import { compareGate, loadModel, plannedCover, plannedNewModules, type GateResult, type PlannedNewModule, type SketchEntity } from '../../src/model'

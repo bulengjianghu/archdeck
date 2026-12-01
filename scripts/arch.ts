@@ -1,5 +1,5 @@
 /**
- * agent 接口的命令行外壳（AG-1，docs/architecture/governance.md §5）：
+ * agent 接口的命令行外壳（AG-1，规格 docs/architecture/agent-interface.md）：每个命令另有同名 MCP 工具（空格与连字符换成下划线），--json 与之同一份结果（AP-1）：
  *   npm run arch -- <命令> [参数] [--project <项目>] [--json]
  *
  *   projects                      项目与源码状态
@@ -26,7 +26,7 @@
  *                                 架构检查（GT-1–GT-7，契约 X3）：同一份描述下 base 与 head 各自实算，只对新增开火——新增违规、环度上升、
  *                                 新增未描述依赖、人拥有文件未登记；每条附原则原文。只读（不写 ledger）；0 绿 / 1 红 / 2 没跑成；
  *                                 --sketch 给约定草图时，草图关系覆盖的新依赖另列为「约定内的新连线，描述待跟上」，不判红（GT-12）；
- *                                 --preflight 只做环境预检（放进 GIX 检查项的 setup）
+ *                                 --preflight 只做环境预检（放在 CI / 合入检查的准备步骤里）
  *   diff --base <ref> [--head <ref>] [--sketch <文件> [--accepted <文件>]] [--schema 1] [--json]
  *                                 结构差异（GD-1–GD-5，契约 X4）：两个提交的代码事实同一份描述下比——动了哪些模块、新增 / 消失 / 变方向的模块依赖
  *                                 （跨层、违规、成环、没描述）、环度与未描述依赖的增减、涉及的场景与接口、难撤回的改动；带 --sketch 时附草图核验。只读、不判红绿
@@ -42,12 +42,16 @@
  *   summary --ids <a,b,…> [--sketch <文件>] [--schema 1] [--json]
  *                                 模块摘要（MSU-1–MSU-5，契约「第三轮补充」S2）：每个模块的名字、一句话职责、所在的层、父模块与选中它的深链，
  *                                 另给项目首页；找不到的 ID 标 found: false；给了约定草图时草图里的新模块按约定新建（深链选中描述里最近的祖先）。只读、只加载描述
- *   turn-check [--base <ref>] [--sketch <文件>] [--text | --json]
+ *   turn-check [--base <ref>] [--sketch <文件> | --design <设计|auto>] [--text | --json]
  *                                 回合后判定（TC-1–TC-4，契约 X8）：缺省 base = HEAD（工作树里还没提交的改动），提示新增违规、环度上升、没描述的依赖、
- *                                 约定外的连线（给了约定草图时）；只提示不拦——0 判完了、2 环境问题。只读；--text 在没有提示时 stdout 为空（TC-5）
+ *                                 约定外的连线（给了约定草图时；--design 取设计的那张草图，auto = 唯一已认可的设计，AP-53）；只提示不拦——0 判完了、2 环境问题。只读；--text 在没有提示时 stdout 为空（TC-5）
  *   stale --base <ref> --head <ref> [--schema 1] [--json]
  *                                 合入后过期检查（MS-1–MS-4，契约 X10，C6）：base..head 改到的源码让哪些模块的描述（改到的路径在 source.commit 之后也改过）
- *                                 或图解（已过期，或本身 / 直接子模块的描述过期）过期；GIX 合入后由执行机跑，count > 0 时记线索走立项。只读；0 判完、2 没判成
+ *                                 或图解（已过期，或本身 / 直接子模块的描述过期）过期；合入后跑，count > 0 时过期的图解按 explainer write 重写、描述按 04 重新生成。只读；0 判完、2 没判成
+ *   install-hooks [--target claude|codex] [--dir <项目目录>] [--shared] [--dry-run] [--json]
+ *                                 安装回合钩子（C6，AP-54–AP-58）：把 scripts/hooks/arch-turn.mjs 装进被描述项目的 Stop / UserPromptSubmit 钩子——
+ *                                 回合结束跑 turn-check --design auto --text，下一回合开头交给智能体；Claude 缺省写 .claude/settings.local.json（--shared 写 settings.json），
+ *                                 Codex 写 .codex/hooks.json；重复安装幂等，同名钩子比对后替换；只写本机配置，不进 MCP
  *   report                        拦截报告（Q4）
  *   explainer [<模块>] [--write] [--origin <任务号> [--origin-url <地址>] [--origin-via post_merge]]
  *                                 图解的依据状态（EX-9）：一致 / 基于旧描述 · N 处改动 / 未记录，附改动明细与来历（多项目时按模块推出项目）；
@@ -108,6 +112,7 @@ import { runTurnCheck } from './agent/turn'
 import { runStale, staleText } from './agent/stale'
 import { runSketchValidate } from './agent/sketchValidate'
 import { runSummary, summaryText } from './agent/summary'
+import { installHooks, installText, type HookTarget } from './agent/installHooks'
 import { measureClarityProcess } from '../vite/governanceStore'
 import { cliInput, docJson, errorOut, runWriteCommand, type CommandOut, type WriteCommand } from './agent/write'
 import { designLinkOut, designStatusOut } from './agent/design'
@@ -183,6 +188,9 @@ for (let i = 0; i < argv.length; i++) {
       '--note',
       // MSU-1：summary --ids
       '--ids',
+      // C6：install-hooks --target、--dir
+      '--target',
+      '--dir',
     ].includes(a)
   )
     flags.set(a.slice(2), argv[++i] ?? '')
@@ -435,7 +443,7 @@ function sketchCheckExternal(file: string): number {
     const r = runSketchCheck({
       root,
       project,
-      // SK-6：给了 --base 才出「约定外」；GIX 传 "$GIX_TARGET_REF"
+      // SK-6：给了 --base 才出「约定外」；调用方传合入目标分支
       base: str('base') ?? '',
       schema: schemaOpt(),
       sketch: callerPath(file),
@@ -515,7 +523,7 @@ function sketchValidate(): number {
   })
 }
 
-/** 第三轮 S2（MSU-1–MSU-5）：模块摘要，给 GIX 图例；0 算完（含找不到的 ID）、2 没算成 */
+/** 第三轮 S2（MSU-1–MSU-5）：模块摘要，给向人说明改动的图例；0 算完（含找不到的 ID）、2 没算成 */
 function summary(): number {
   return contract('arch.summary', () => {
     const sketch = str('sketch')
@@ -536,7 +544,10 @@ function turnCheck(): number {
       base: str('base'),
       schema: schemaOpt(),
       ...(sketch ? { sketch: callerPath(sketch), sketchShown: sketch } : {}),
+      // AP-53：约定取自设计的草图；auto = 唯一一个已认可的设计（回合钩子用）
+      ...(str('design') ? { design: str('design') } : {}),
     })
+    if (doc.design?.note) console.error(doc.design.note)
     // TC-5（联调 54 G-2）：--text 在干净时 stdout 为空（钩子把空输出当「不说话」）；--json 照旧给整份文档
     if (asJson) console.log(JSON.stringify(doc, null, 2))
     else if (!doc.clean) console.log(doc.lines.join('\n'))
@@ -552,6 +563,23 @@ function stale(): number {
     if (!base || !head) throw new GateError('usage', '用法：arch stale --project <项目> --base <ref> --head <ref> [--schema 1] [--json]')
     const doc = runStale({ root, project, base, head, schema: schemaOpt() })
     console.log(asJson ? JSON.stringify(doc, null, 2) : staleText(doc))
+    return 0
+  })
+}
+
+/** C6（AP-54–AP-58）：回合钩子装进被描述项目的本机配置；0 装好或已是最新、2 没装成（什么都没写） */
+function installHooksCmd(): number {
+  return contract('arch.install-hooks', () => {
+    const dir = str('dir')
+    const doc = installHooks({
+      root,
+      project,
+      target: (str('target') ?? 'claude') as HookTarget,
+      ...(dir ? { dir: callerPath(dir) } : {}),
+      shared: flags.has('shared'),
+      dryRun: flags.has('dry-run'),
+    })
+    console.log(asJson ? JSON.stringify(doc, null, 2) : installText(doc))
     return 0
   })
 }
@@ -674,6 +702,8 @@ async function run(): Promise<number> {
       return turnCheck()
     case 'stale':
       return stale()
+    case 'install-hooks':
+      return installHooksCmd()
     case 'check': {
       need(2, '<from> <to>')
       const names = typeof flags.get('names') === 'string' ? (flags.get('names') as string).split(',').filter(Boolean) : []
@@ -745,7 +775,7 @@ async function run(): Promise<number> {
     case 'report':
       return out(svc.report(project))
     case 'sketch-check': {
-      // I5：外部草图（GIX 的约定），不判红绿；不带 --sketch 的旧行为不变
+      // I5：外部草图（任务的约定），不判红绿；不带 --sketch 的旧行为不变
       if (str('sketch')) return sketchCheckExternal(str('sketch')!)
       const r = svc.sketchCheck(project, str('design') ?? rest[0], str('revision'))
       if (asJson) console.log(JSON.stringify(r, null, 2))
@@ -841,7 +871,7 @@ async function run(): Promise<number> {
               task,
               ...(str('origin-url') ? { url: str('origin-url') } : {}),
               at: new Date().toISOString().slice(0, 10),
-              // E-8：任务是 GIX 合入后自建的（created_via: post_merge）时写上来路
+              // E-8：任务是合入后自建的（created_via: post_merge）时写上来路
               ...(str('origin-via') ? { via: str('origin-via') } : {}),
             }
           : undefined,

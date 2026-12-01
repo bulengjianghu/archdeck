@@ -1,5 +1,5 @@
 /**
- * 草图校验 `arch sketch validate --sketch <文件>`（SV-1–SV-4，契约 X9 §9.2，ADR-0094 C2）：GIX 开始门在约定写下之前用——
+ * 草图校验 `arch sketch validate --sketch <文件>`（SV-1–SV-4，契约 X9 §9.2，ADR-0094 C2）：智能体在写进设计（sketch write）之前自检用——
  * 草图本身对不对（与页面草图编辑器同一个 validateSketch，X7f、X14；另加新模块种类与兄弟不一致的提醒 SV-6）、相对现在的描述约定要改什么（compareSketch，按血缘表述）、
  * 结构上难撤回的（跨层的新交互、改分层、新模块、动接口），可选地附落点图（`arch slice --sketch` 同一份 SVG，约定画目标态）。
  * 对象是源码根工作树的加载结果（同 sketch-check --sketch 缺省），只读。退出码：0 草图能用（没有 error）、1 有格式错误、2 没跑成。

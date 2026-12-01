@@ -928,7 +928,7 @@ export function createService(opts: ServiceOptions) {
     /**
      * RV-1（57 C-1，59 §3）：描述复核落盘——按当前描述算这些模块的 hash 写进 reviewed.yaml，口径同 desk.review.confirm
      * （reviewEntries、来源 manual、当天日期，经 appendReviewed 校验后写、记拦截记录、更新人拥有文件的指纹）。只给命令行（MCP 不暴露），
-     * 执行条件同 arch own（ADR-0094：GIX 卡上 after 含 review 时由执行机执行，或由人执行）
+     * 执行条件同 arch own（ADR-0098 决策 3：只由人执行——界面上确认，或人自己在终端运行）
      */
     review(p: string | undefined, modules: readonly string[], note?: string) {
       const project = projectId(p)

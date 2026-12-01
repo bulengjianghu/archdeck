@@ -278,7 +278,7 @@ export function unplannedDeviations(index: ModelIndex, sketch: SketchEntity, add
       severity: a ? 'info' : 'warning',
       rules: ['X4'],
       message: `代码里新增了「${moduleName(index, d.from)}」（${d.from}）→「${moduleName(index, d.to)}」（${d.to}）的依赖${n}，约定草图里没有对应的关系`,
-      detail: '约定外的结构改动（SK-6）：要么撤掉这条依赖，要么回开始门把它写进约定；只提示，不拦合入',
+      detail: '约定外的结构改动（SK-6）：要么撤掉这条依赖，要么请人说一句、回到起草（design withdraw）把它写进草图；只提示，不拦合入',
       target: { modules: [d.from, d.to] },
       ...(a ? { accepted: { reason: a.reason, ...(a.at ? { at: a.at } : {}) } } : {}),
     })

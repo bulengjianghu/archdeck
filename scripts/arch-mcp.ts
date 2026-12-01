@@ -621,6 +621,7 @@ server.registerTool(
     inputSchema: {
       base: z.string().optional(),
       sketch: sketchFile,
+      design: z.string().optional().describe('约定取自这个设计的草图（与 sketch 二选一）；auto = 唯一一个已认可的设计'),
       format: z.enum(['json', 'text']).optional().describe('缺省 json'),
       schema,
       project,
