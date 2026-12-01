@@ -33,6 +33,7 @@ export {
   DEFAULT_PROJECT_OPTIONS,
   FOLD_LIMIT,
   moreNodeId,
+  bandNodeId,
   viewNodeOf,
   shelfOf,
   chipSide,

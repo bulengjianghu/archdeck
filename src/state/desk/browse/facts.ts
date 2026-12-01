@@ -16,9 +16,9 @@ import {
   carriersOf,
   layerInnerCounts,
   tierOf,
-  stratumByKey,
   undrawnDeps,
   undrawnSummary,
+  bandNodeId,
   type UndrawnSummary,
   strataMetrics,
   type StratumMetrics,
@@ -107,7 +107,7 @@ import {
   type MatrixGrain,
   type MatrixProjection,
 } from '@/model'
-import { type LayoutTiers } from '@/layout/layout'
+import { foldedLines, type FoldedLines, type LayoutTiers } from '@/layout/layout'
 import { bundleDepKeys, bundleRelations } from '@/layout/canvas'
 import { layoutTiersOf } from './layoutLinks'
 import { placeCursor, stepMember, stepPlace, type PlaceCursor } from './places'
@@ -578,17 +578,6 @@ export function createFacts({ state, index, view, files, sync, design, sketches 
     () => structureDisplay({ typeOnly: false, invokesOnly: false, uncoveredOnly: false })?.cycleHidden ?? new Map(),
   )
 
-  /**
-   * L63（ADR-0086；审核 86 G3、Codex 第 8 条修订）：预算提示里视图状态这边的两样——多成员带被折叠时的带名（「区块带已折叠 · 」）与未画条数（undrawn）。
-   * 常显关系束的数取画布静息场景实际画出的线（budget.ts restLines，GraphCanvas 组装），与带到带合束、对照态添线同一份；回放中不给。
-   */
-  const budgetFolded = computed<string[] | null>(() => {
-    const v = view.value
-    const idx = index.value
-    if (!v || !idx || state.value.playback) return null
-    return (v.bands ?? []).filter(b => b.hiddenCount > 0 && b.layerId.startsWith('s:')).map(b => stratumByKey(idx, b.stratum)?.name ?? b.stratum)
-  })
-
   /** L15a①、F10、L42：照画的束——逐条的例外（基线外违规、向上、逆稳定；未解释只在两端都是内部节点时）；环上的按组呈现 */
   const anomalies = computed<Set<string>>(() => {
     const g = grading.value
@@ -776,6 +765,20 @@ export function createFacts({ state, index, view, files, sync, design, sketches 
   })
 
   /**
+   * IA-7①（ADR-0095，W1）：「+N 条折叠中 ›」——上面那些子模块对里因折叠没画的（至少一端折进「+N」），与点开要展开的层；回放中不给
+   */
+  const folded = computed<FoldedLines | null>(() => {
+    const u = undrawn.value
+    const v = view.value
+    const idx = index.value
+    if (!u || !v || !idx) return null
+    return foldedLines(v, u.pairs, id => {
+      const s = idx.stratumOf.get(id)
+      return s && s.parent === v.parentId ? bandNodeId(idx, s) : undefined
+    })
+  })
+
+  /**
    * L62（ADR-0086；Codex 第 8 条修订）：根层层带头的「层内 N」直接读矩阵对角——同一个 matrixProjection、同样的过滤（关系类型、只看现状）与三态，
    * 这一层内部的全部交互（事实态为值依赖），含更深一层内部的；只给按层汇总（根层）时的层。层带视图节点 ID → 条数；回放与非分层总览为 null
    */
@@ -922,9 +925,9 @@ export function createFacts({ state, index, view, files, sync, design, sketches 
     structureDisplay,
     grading,
     cycleHidden,
-    budgetFolded,
     bandInner,
     undrawn,
+    folded,
     spreads,
     surfaceSource,
     surfaceOf: surfaceOfModule,

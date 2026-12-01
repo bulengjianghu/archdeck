@@ -157,7 +157,7 @@ export const TOGGLE_LABEL = { assembly: '组装', heat: '演化热度' } as cons
 /** L45：开关行悬停的说明（开 / 关的效果） */
 export const TOGGLE_HINT = {
   assembly: '叠加组装事实：谁 new / 工厂创建 / 注册了谁（K13），并标出组装根',
-  heat: '节点右下角的热度角标（本层分三档）；口径在工具栏「显示 ▾」里选',
+  heat: '节点右下角的热度角标（本层分三档）；口径在下一行选（修改 / 缺陷）',
 } as const
 /** U16：没有代码事实时结构视角只画的允许边 */
 export const ALLOWED_TEXT = '浅虚线 = 规则允许的依赖（mayDependOn）'

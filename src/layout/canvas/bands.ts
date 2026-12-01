@@ -3,6 +3,8 @@
  * 按种类各一条的视图边（L5）在画布上合成一条：条数相加（×N），关系、机制、同步 / 异步照合；种类不止一种时线色为混合灰。
  * 合成的这一束 ID 是 `pair:<from>=><to>`，选中键是 b:（两端是带节点）；面板（束面板）按种类、按条展开。
  * 依赖深度的行不聚合（Q2，那是模块对模块的线）；回放中不合（舞台的落点按原视图边）。纯函数，只在画布场景里用，不改投影与布局。
+ * 按级常显（W1，ADR-0095 IA-3、IA-4）：没分层的普通层次同样按兄弟模块对每个方向一束——两端都是本层的子模块节点（模块、核心、「+N」占位），
+ * 框外芯片与参与者的线不合（议 W3C-1）；走线取布局给这一组的第一条，不改走线算法。
  */
 import type { PositionedView } from '../layout'
 import type { ViewEdge } from '@/model'
@@ -20,6 +22,9 @@ export interface BandMerge {
   mixedKinds: Set<string>
 }
 
+/** W1：普通层次里算「兄弟模块」的视图节点（框外芯片、参与者、共用件架不算） */
+const SIBLING_ROLES: ReadonlySet<string> = new Set(['module', 'core', 'more'])
+
 const memo = new WeakMap<PositionedView, BandMerge>()
 
 export function mergeBandEdges(pv: PositionedView): BandMerge {
@@ -27,14 +32,10 @@ export function mergeBandEdges(pv: PositionedView): BandMerge {
   if (hit) return hit
   const view = pv.view
   const empty: BandMerge = { pv, merged: new Map(), into: new Map(), mixedKinds: new Set() }
-  if (view.mode !== 'layered') {
-    memo.set(pv, empty)
-    return empty
-  }
-  const layers = new Set(view.nodes.filter(n => n.role === 'layer').map(n => n.id))
+  const ends = new Set(view.nodes.filter(n => (view.mode === 'layered' ? n.role === 'layer' : SIBLING_ROLES.has(n.role))).map(n => n.id))
   const groups = new Map<string, ViewEdge[]>()
   for (const e of view.edges) {
-    if (!layers.has(e.from) || !layers.has(e.to)) continue
+    if (!ends.has(e.from) || !ends.has(e.to)) continue
     const k = `${e.from}=>${e.to}`
     groups.set(k, [...(groups.get(k) ?? []), e])
   }

@@ -32,11 +32,12 @@ test('交互视角：类型行即开关——单击隐藏一类、行变淡仍�
   await calls.click()
   await expect(calls).toHaveAttribute('aria-checked', 'false')
   await expect(calls).toBeVisible()
-  const corner = page.getByTestId('filter-corner')
-  await expect(corner).toHaveText('隐藏 1 类关系')
+  // IA-7②（ADR-0095）：右上一条合并的筛选痕迹，「恢复」撤掉
+  const corner = page.getByTestId('filter-trace')
+  await expect(corner).toContainText('已筛选：隐藏 1 类关系 · 恢复')
   // 留痕在图例之下、同一列（L48）
   expect((await corner.boundingBox())!.y).toBeGreaterThan(box.y)
-  await corner.click()
+  await page.getByTestId('filter-restore').click()
   await expect(calls).toHaveAttribute('aria-checked', 'true')
   await expect(corner).toHaveCount(0)
   // L49：「显示 ▾」里没有图例上的开关；边界节点在菜单里；摘要列出非默认设置
@@ -48,7 +49,9 @@ test('交互视角：类型行即开关——单击隐藏一类、行变淡仍�
   await menu.getByLabel('边界节点').uncheck()
   await page.keyboard.press('Escape')
   await expect(menu).toHaveCount(0)
-  await expect(page.getByTestId('display-summary')).toHaveAttribute('data-summary', '隐藏 1 类关系 · 无边界节点')
+  // IA-13：菜单的点只算菜单里的设置（隐藏类别由画布右上的筛选痕迹留痕）
+  await expect(page.getByTestId('display-summary')).toHaveAttribute('data-summary', '无边界节点')
+  await expect(page.getByTestId('filter-trace')).toContainText('隐藏 1 类关系')
 })
 
 test('回放：交互关系显示方式在「显示 ▾」里，结构类开关不出现；关系类型行只读（L9、L49）', async ({ page }) => {
@@ -61,7 +64,8 @@ test('回放：交互关系显示方式在「显示 ▾」里，结构类开关�
   await expect(menu).toContainText('场景中显示全部节点与关系类型')
   await menu.getByRole('button', { name: '淡显' }).click()
   await expect(menu.getByRole('button', { name: '淡显' })).toHaveAttribute('aria-pressed', 'true')
-  await expect(page.getByTestId('display-summary')).toHaveAttribute('data-summary', '交互关系：淡显')
+  await expect(page.getByTestId('display-summary')).toHaveAttribute('data-summary', '回放时交互关系：淡显')
+  await menu.getByRole('button', { name: '隐藏' }).click()
   // 回放的图例：类型行不是开关；回放的记号都是临时记号，在缺省折叠的脚注里（ADR-0058）
   const legend = legendOf(page)
   await expect(legend.locator('[data-type]').first()).toBeVisible()
@@ -89,7 +93,8 @@ test('事实态（L19、L21、L45、L49）：「只引类型」档行即开关�
   await expect(legend.getByLabel('表面元素四类')).toHaveCount(0)
   await expect(legend).not.toContainText('表面 W')
   await expect(legend.getByRole('switch', { name: '代码事实' })).toHaveCount(0)
-  // 只引类型：缺省关、淡色常列（L47），带本层收起条数
+  // 只引类型：开关在「分析叠加」组（IA-11），缺省关、淡色常列（L47），带本层收起条数
+  await legend.getByTestId('legend-analysis-toggle').click()
   await expect(legend.getByRole('switch', { name: '只引类型' })).toHaveAttribute('aria-checked', 'false')
   // 「显示 ▾」：三项带计数
   await menuBtn(page).click()
@@ -113,6 +118,8 @@ test('事实态（L19、L21、L45、L49）：「只引类型」档行即开关�
   await waitFacts(page)
   await expandLegend(page)
   const typeRow = legendOf(page).getByRole('switch', { name: '只引类型' })
+  // 「分析叠加」组的收放按项目记在本机：h5player 第一次进入是收起的
+  if (!(await typeRow.isVisible())) await legendOf(page).getByTestId('legend-analysis-toggle').click()
   await expect(typeRow).toHaveAttribute('aria-checked', 'false')
   await expect(typeRow).toContainText(/· \d+ 条已收起/)
   const n = (await typeRow.textContent())!.match(/(\d+) 条已收起/)![1]
@@ -121,7 +128,7 @@ test('事实态（L19、L21、L45、L49）：「只引类型」档行即开关�
   await expect(page.getByTestId('type-only-corner')).toHaveCount(0)
   await typeRow.click()
   await expect(typeRow).toContainText(`· ${n} 条已显示`)
-  await expect(page.getByTestId('display-summary')).toHaveAttribute('data-summary', '只引类型已显示')
+  await expect(legendOf(page).getByTestId('legend-analysis-on')).toContainText('开着 1 项')
   await typeRow.click()
   await expect(typeRow).toContainText(`· ${n} 条已收起`)
 })
@@ -139,6 +146,8 @@ test('主张态「叠加」一节没有代码事实开关（V17：三态取代�
   await expect(legend.getByTestId('carrier-legend')).toContainText('承载叠加')
   await legend.getByTestId('legend-temp').click()
   await expect(legend.getByRole('switch', { name: '代码事实' })).toHaveCount(0)
+  // IA-11：组装在「分析叠加」组（缺省收起）
+  await legend.getByTestId('legend-analysis-toggle').click()
   await expect(legend.getByRole('switch', { name: '组装' })).toHaveAttribute('aria-checked', 'false')
   await expect(legend.locator('[data-tag]')).toHaveCount(0)
   await expect(page.getByTestId('facts-off-corner')).toHaveCount(0)

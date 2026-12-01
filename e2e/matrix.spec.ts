@@ -60,15 +60,19 @@ test('MX-8、2-3d：根层按层汇总，单击层对层的格进地址栏（sel
   await expect(matrix(page).getByRole('button', { name: /展开存取件带/ })).toBeVisible()
 })
 
-// 第二十七轮 Q16（线 B 改写）：「+N 条未画」只计多成员带的带内直连（L61），当前版本里 DeskState 撤了分层；改在草图里给 DeskState 声明两条多成员带（DESK_TWO_BANDS）
-test('MX-9、1-7d：从画布「+N 条未画」单击跳来——矩阵标签打开，定位条与整行淡紫底加「▸」', async ({ page }) => {
+// IA-7①（ADR-0095，W1）：「+N 条折叠中」不是关系总览的入口——多成员带的带内直连两端都画着时不算折叠，不出这个入口（DESK_TWO_BANDS 草图）
+test('IA-7①：多成员带的带内直连两端都画着，不算「折叠中」，不出「+N 条折叠中」也不跳矩阵', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   const { restore } = await sketchOn(page, 'zz-e2e-b-mx9', { strata: DESK_TWO_BANDS })
   try {
-    await page.locator('[data-testid="undrawn-pill"]').click()
-    await expect(matrix(page).locator('[data-testid="matrix-locate"]')).toBeVisible()
-    // 带内直连在「会话」带（浏览 ↔ 编辑中的草图）或「同步适配器」带里：定位到的那一行表头加「▸」
-    await expect(matrix(page).locator('tr[data-row] th').filter({ hasText: /^▸/ }).first()).toBeVisible()
+    await expect(page.locator('.vue-flow__node-band').first()).toBeVisible()
+    const pill = page.getByTestId('folded-pill')
+    // 有一端折进「+N」时才计；点开是展开相关的层、不是矩阵
+    if (await pill.count()) {
+      await pill.click()
+      await expect(pill).toHaveCount(0)
+    }
+    await expect(page.locator('[data-view-tab="matrix"] [role="tab"][aria-selected="true"]')).toHaveCount(0)
   } finally {
     await restore()
   }

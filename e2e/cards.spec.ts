@@ -66,6 +66,7 @@ test('CD-7 回放胶囊：浮在画布底部、与缩放胶囊同一行不相碰
   const { player, zoom, canvas } = await capsules(page)
   expect(Math.round(canvas.y + canvas.height - (player.y + player.height))).toBe(12)
   expect(Math.round(canvas.y + canvas.height - (zoom.y + zoom.height))).toBe(12)
+  // 回放时缩放胶囊在左下（浏览在右下，IA-5），回放胶囊在它右边
   expect(player.x).toBeGreaterThanOrEqual(zoom.x + zoom.width + 12 - 0.5)
   // 放得下：胶囊右沿不出画布
   expect(player.x + player.width).toBeLessThanOrEqual(canvas.x + canvas.width)

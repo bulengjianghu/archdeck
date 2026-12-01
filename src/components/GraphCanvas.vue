@@ -23,8 +23,8 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch 
 import { VueFlow, useVueFlow, type Edge, type Node } from '@vue-flow/core'
 import '@vue-flow/core/dist/style.css'
 import { useDesk } from '@/state/inject'
-import { linkTargets, pairKey, targetsOf, type Selection } from '@/state/transition'
-import { RELATION_TYPES, ROOT_MOUNT, UNSTRATIFIED_STRATUM } from '@/model'
+import { linkTargets, pairEnds, targetsOf, type Selection } from '@/state/transition'
+import { moduleName, RELATION_TYPES, ROOT_MOUNT, stratumByKey, UNSTRATIFIED_STRATUM } from '@/model'
 import { budgetLine, contentBounds, layerStatusOf, restLines, type PositionedView } from '@/layout/layout'
 import { canvasScene, withEdgeHover, type NodeData, type RouteEdgeData, type StructureInput } from '@/layout/canvas'
 import { edgeOfRelations } from './panel/surfaceFocus'
@@ -605,8 +605,8 @@ function fitNow(only?: ReadonlySet<string>): boolean {
   return true
 }
 
-/** 画布四角浮层（不随画布缩放）：上方状态胶囊一行、对照页头、右上角图例按钮（展开的卡不算，人自己展开的）与「+N 条未画」；下方预算提示行与缩放胶囊 */
-const OVERLAYS = '.canvas-title > *, .top-right .head-btn, .top-right .corner, .line-budget, .zoom, .contrast-bar, .play-hint'
+/** 画布四角浮层（视口层，不随画布缩放，W3）：上方状态胶囊一行、对照页头、右上角图例按钮（展开的卡不算，人自己展开的）与三类提示；左下预算与状态行、右下缩放 */
+const OVERLAYS = '.canvas-title > *, .top-right .head-btn, .top-right .corner, .bottom-left > *, .zoom, .contrast-bar, .play-hint'
 
 /**
  * 适应的安全区（线 A，验收 round1）：量画布上此刻显示的浮层，上半边的浮层下沿以上、下半边的浮层上沿以下都算不可用，
@@ -683,47 +683,30 @@ watch(
 const foldHint = computed(() => (!desk.playing.value ? (desk.positioned.value?.view.foldHint ?? 0) : 0))
 /** L29、K21③：按依赖分层的提示——本层没有依赖（拆分信号）、大环照样分层；回放不给 */
 const tierHints = computed(() => desk.facts.tierHints.value)
-/** L43③、L63（ADR-0086）：线的预算提示（常显关系束 X / 15 · 可在矩阵查到的未画 N 条），画布下沿一行；回放不给 */
-// 1-1（线 H，ADR-0089）：预算提示与「+N 条未画」不是开关留痕——草图里照样有（规则同浏览，Q9 已在数据里）
+/**
+ * IA-8（ADR-0095，W1）：线的预算——超出时画布左下「这一层关系较多 · 关系总览 ›」，有折叠中的线另起一行「另有 N 条折叠中 ›」；没超出不出。
+ * 常显关系束数画布静息场景实际画出的线（L63）；回放不给；草图里照样有（1-1，线 H）
+ */
 const lineBudget = computed(() => {
   const rest = restScene.value
   const v = positioned.value?.view
   if (!rest || !v) return null
   const actors = new Set(v.nodes.filter(n => n.role === 'actor').map(n => n.id))
-  return budgetLine({ ...restLines(rest.edges, actors), undrawn: desk.facts.undrawn.value?.total ?? 0, folded: desk.facts.budgetFolded.value ?? [] })
+  return budgetLine({ ...restLines(rest.edges, actors), folded: folded.value?.total ?? 0 })
 })
+/** IA-18：「关系总览 ›」只负责打开（预览位由视图区实现，W6） */
+const openOverview = () => desk.workspace.showView('matrix')
 
-// ── 线 F（ADR-0086）：「+N 条未画」（L61）——右上角胶囊；单击发 locate 打开矩阵并定位全部，同时列出各对，单击一对只定位它 ──
-const undrawn = computed(() => (desk.playing.value ? null : desk.facts.undrawn.value))
-const undrawnOpen = ref(false)
-// 审核 86 G1：弹层点别处、按 Esc 关闭；换层次、换选中、换三态时关闭
-watch([desk.levelVersion, () => desk.selection.value, () => desk.lens.value], () => (undrawnOpen.value = false))
-const undrawnBox = ref<HTMLElement | null>(null)
-function closeUndrawnOutside(e: PointerEvent) {
-  if (undrawnOpen.value && !undrawnBox.value?.contains(e.target as globalThis.Node)) undrawnOpen.value = false
-}
-function closeUndrawnOnEsc(e: KeyboardEvent) {
-  if (undrawnOpen.value && e.key === 'Escape') {
-    undrawnOpen.value = false
-    e.stopPropagation()
+// ── IA-7①（ADR-0095，W1）：「+N 条折叠中 ›」——两端都在当前视图里、因折叠没画出的线；点开展开相关的层（不是关系总览的入口）；为 0 时不出 ──
+const folded = computed(() => (desk.playing.value || !desk.facts.folded.value?.total ? null : desk.facts.folded.value))
+function expandFolded() {
+  const bands = (folded.value?.bands ?? []).filter(b => !desk.expandedBands.value.includes(b))
+  for (const b of bands) desk.toggleBand(b)
+  // 展开后重排：等新布局定下来再适应一次（同下钻）
+  if (bands.length) {
+    pendingFit.value = true
+    void nextTick(() => tryPendingFit())
   }
-}
-onMounted(() => {
-  document.addEventListener('pointerdown', closeUndrawnOutside, true)
-  window.addEventListener('keydown', closeUndrawnOnEsc, true)
-})
-onBeforeUnmount(() => {
-  document.removeEventListener('pointerdown', closeUndrawnOutside, true)
-  window.removeEventListener('keydown', closeUndrawnOnEsc, true)
-})
-const nameOf = (id: string) => desk.index.value?.modules.get(id)?.name ?? id
-const locateUndrawn = (pairs: readonly { from: string; to: string; count: number }[], note: string) =>
-  desk.workspace.locate({ view: 'matrix', rows: [...new Set(pairs.map(p => p.from))], pairs: pairs.map(p => pairKey(p.from, p.to)), note })
-function onUndrawn() {
-  const u = undrawn.value
-  if (!u?.total) return
-  undrawnOpen.value = !undrawnOpen.value
-  if (undrawnOpen.value) locateUndrawn(u.pairs, `未画 ${u.total} 条`)
 }
 /** L36：算出的依赖深度的状态记号（一组同一状态，写一次） */
 /** L28、ST-1（ADR-0052）：子模块多于七个又没声明分层时画布角一行；回放与草图编辑态不给 */
@@ -740,11 +723,80 @@ const isEmpty = computed(() => desk.positioned.value !== null && desk.positioned
 const traceable = computed(() => !desk.playing.value && !desk.edit.active.value)
 /** 关系类型筛选隐藏的类数（L8：只适用于交互视角） */
 const hiddenRelationTypes = computed(() => (interaction.value && traceable.value ? RELATION_TYPES.length - desk.toggles.relationTypes.length : 0))
-const showAllTypes = () => desk.setToggles({ relationTypes: [...RELATION_TYPES] })
 /** 「只看现状」隐藏的目标态模块及其后代数（L7，交互与结构视角）——计算经视图状态层取（desk.facts，U10；呈现层不直接调模型层的计算） */
 const hiddenTargets = computed(() => {
   if (!desk.index.value || !desk.toggles.currentOnly || !traceable.value) return 0
   return desk.facts.hiddenByCurrentOnly.value ?? 0
+})
+
+/**
+ * IA-7②（ADR-0095）：右上一条合并的筛选痕迹——隐藏的关系类别、收起的值使用、收起的已解释、隐藏的目标态（含显示菜单的三个聚焦筛选），
+ * 「恢复」一次撤掉全部（单类的恢复在图例的淡色行，IA-11）；SP5 事实不可隐藏、折叠必有计数
+ */
+const filterTrace = computed(() => {
+  const sc = structureCorner.value
+  return [
+    hiddenRelationTypes.value ? `隐藏 ${hiddenRelationTypes.value} 类关系` : '',
+    sc?.valueHidden ? `收起值使用 ${sc.valueHidden} 条` : '',
+    sc?.coveredHidden ? `收起已解释 ${sc.coveredHidden} 条` : '',
+    hiddenTargets.value ? `隐藏目标态 ${hiddenTargets.value} 个模块` : '',
+  ].filter(Boolean)
+})
+function restoreFilters() {
+  desk.setToggles({ relationTypes: [...RELATION_TYPES], currentOnly: false })
+  structurePrefs.setInvokesOnly(false)
+  structurePrefs.setUncoveredOnly(false)
+}
+
+// ── IA-5、IA-6（ADR-0095，W3）：左下状态行——选中对象、影响面的色块即图例、Esc 清除；不随缩放 ──
+const endName = (id: string) => {
+  const idx = desk.index.value
+  const m = id.startsWith('boundary:') ? id.slice('boundary:'.length) : id
+  return idx ? (idx.actors.get(m)?.name ?? (idx.modules.has(m) ? moduleName(idx, m) : m.replace(/^s:/, ''))) : m
+}
+const statusLine = computed(() => {
+  const idx = desk.index.value
+  const sel = desk.selection.value
+  if (!idx || !sel || desk.playing.value) return null
+  const pairName = (a: string, b: string) => `${endName(a)} → ${endName(b)}`
+  let name: string
+  switch (sel.kind) {
+    case 'relation': {
+      const r = idx.relations.get(sel.id)
+      name = r ? pairName(r.from, r.to) : sel.id
+      break
+    }
+    case 'edge': {
+      const e = positioned.value?.view.edges.find(x => x.id === sel.id)
+      name = e ? pairName(e.from, e.to) : sel.id
+      break
+    }
+    case 'pair':
+    case 'dep': {
+      const ends = sel.kind === 'pair' ? pairEnds(sel.id) : sel.id.split('->')
+      name = ends && ends.length === 2 ? pairName(ends[0], ends[1]) : sel.id
+      break
+    }
+    case 'stratum':
+      name = stratumByKey(idx, sel.id)?.name ?? sel.id
+      break
+    case 'module':
+    case 'actor':
+      name = endName(sel.id)
+      break
+    default:
+      name = sel.id.split('/').pop() ?? sel.id
+  }
+  // 影响面（K15b 显式查询时才有）：画布上描边的节点按方向计数——牵动（传入）橙、依赖（传出）青
+  let pull = 0
+  let push = 0
+  if (sel.kind === 'module')
+    for (const n of scene.value.nodes) {
+      const d = n.data?.impact?.direction
+      if (d === 'in' || d === 'both') pull++
+      if (d === 'out' || d === 'both') push++
+    }
+  return { name, pull, push }
 })
 </script>
 
@@ -800,98 +852,66 @@ const hiddenTargets = computed(() => {
     <!-- L48：画布右上角一列——图例在顶端，留痕与提示排在它下面，图例再长也不盖住它们；视图区收起时让出顶上的「视图 ›」胶囊（LY-12，--views-pill-h） -->
     <div class="top-right">
       <Legend />
-      <div v-if="foldHint || structureCorner || tierHints.length || undeclared || undrawn?.total || hiddenRelationTypes || hiddenTargets" class="corner">
-        <!-- L61（ADR-0086）：「+N 条未画」只计带内直连与两端折进同一个「+N」的线；根层的层内关系写在层带头「层内 N」，不计入 -->
-        <div v-if="undrawn?.total" ref="undrawnBox" class="undrawn">
-          <button
-            class="undrawn-pill"
-            data-testid="undrawn-pill"
-            :data-count="undrawn.total"
-            :aria-expanded="undrawnOpen"
-            title="静息时没有线代表的本层关系（带内直连、折进「+N」的模块之间）；单击在矩阵里定位，并列出是哪几对（L61）"
-            @click="onUndrawn"
-          >
-            +{{ undrawn.total }} 条未画 ›
-          </button>
-          <ul v-if="undrawnOpen" class="undrawn-list" data-testid="undrawn-list" role="list">
-            <li v-for="p in undrawn.pairs" :key="`${p.from}=>${p.to}`">
-              <button
-                data-testid="undrawn-pair"
-                :data-pair="`${p.from}=>${p.to}`"
-                @click="locateUndrawn([p], `${nameOf(p.from)} → ${nameOf(p.to)} ${p.count} 条`)"
-              >
-                {{ nameOf(p.from) }} → {{ nameOf(p.to) }} <b>{{ p.count }}</b>
-              </button>
-            </li>
-          </ul>
-        </div>
-        <!-- L44 修订（ADR-0090 1-5、ADR-0091）；IA-7（ADR-0095）：写操作建议改为说明文字——起草分层归智能体 -->
+      <!-- IA-7（ADR-0095）：右上只有三类提示——「+N 条折叠中 ›」、一条筛选痕迹、条件出现的说明 -->
+      <div v-if="folded || filterTrace.length || foldHint || structureCorner?.note || tierHints.length || undeclared" class="corner">
+        <button
+          v-if="folded"
+          class="hint-pill folded-pill"
+          data-testid="folded-pill"
+          :data-count="folded.total"
+          title="两端都在这张图里、因折叠没画出的线；单击展开相关的层（IA-7①）"
+          @click="expandFolded"
+        >
+          +{{ folded.total }} 条折叠中 ›
+        </button>
+        <span v-if="filterTrace.length" class="hint-pill filter-trace" data-testid="filter-trace" :data-parts="filterTrace.join(' · ')">
+          已筛选：{{ filterTrace.join(' · ') }} ·
+          <button class="link" data-testid="filter-restore" title="撤掉全部筛选；单独恢复某一类在图例的淡色行" @click="restoreFilters">恢复</button>
+        </span>
+        <!-- IA-7③：条件出现的说明——写操作建议改为说明文字，执行交给智能体 -->
         <div v-if="undeclared" class="fold-hint" data-testid="undeclared-strata" :data-count="undeclared">这一级还没分层（子模块多于七个）</div>
-        <div v-if="foldHint" class="fold-hint" data-testid="fold-hint">{{ foldHint }} 个模块，考虑标出核心</div>
+        <div v-if="foldHint" class="fold-hint" data-testid="fold-hint">{{ foldHint }} 个模块，没有标出核心</div>
         <div v-for="h in tierHints" :key="h" class="fold-hint" data-testid="tier-hint">{{ h }}</div>
         <div v-if="structureCorner?.note" class="structure-note" data-testid="structure-note">{{ structureCorner.note }}</div>
-        <button
-          v-if="structureCorner?.valueHidden"
-          class="type-only"
-          data-testid="value-hidden-corner"
-          title="「只看交互使用」开启时值使用档的束收起（B1）；单击关闭这个开关"
-          @click="structurePrefs.setInvokesOnly(false)"
-        >
-          值使用 {{ structureCorner.valueHidden }} 条已收起
-        </button>
-        <button
-          v-if="structureCorner?.coveredHidden"
-          class="type-only"
-          data-testid="covered-hidden-corner"
-          title="「只看未解释」开启时已解释的束（有交互覆盖，或形态是端口实现 / 子类 / 组装）收起（B4）；单击关闭这个开关"
-          @click="structurePrefs.setUncoveredOnly(false)"
-        >
-          已解释 {{ structureCorner.coveredHidden }} 条已收起
-        </button>
-        <button
-          v-if="hiddenRelationTypes"
-          class="type-only"
-          data-testid="filter-corner"
-          title="关系类型筛选隐藏了部分类别的交互（L8）；单击全部显示，图例的关系类型行可逐类切换"
-          @click="showAllTypes"
-        >
-          隐藏 {{ hiddenRelationTypes }} 类关系
-        </button>
-        <button
-          v-if="hiddenTargets"
-          class="type-only"
-          data-testid="current-only-corner"
-          title="「只看现状」开启：status 为目标态的模块及其后代不显示（L7）；单击显示全部"
-          @click="desk.setToggles({ currentOnly: false })"
-        >
-          目标态 {{ hiddenTargets }} 个模块已隐藏
-        </button>
       </div>
     </div>
-    <!-- L63（ADR-0086）：预算提示在画布下沿，一行；超出或有带被折叠时为提醒样式（原型 13、14 号） -->
-    <div
-      v-if="lineBudget"
-      class="line-budget"
-      :class="{ warn: lineBudget.warn }"
-      data-testid="line-budget"
-      :data-shown="lineBudget.shown"
-      :data-undrawn="lineBudget.undrawn"
-    >
-      <template v-if="lineBudget.warn">⚠ </template>{{ lineBudget.text }}
+    <!-- IA-5、IA-6、IA-8（ADR-0095，W3）：左下——预算提示（超出时）与状态行（选中时），不随缩放 -->
+    <div v-if="lineBudget?.over || statusLine" class="bottom-left">
+      <div
+        v-if="lineBudget?.over"
+        class="line-budget"
+        data-testid="line-budget"
+        :data-shown="lineBudget.shown"
+        :data-folded="lineBudget.folded"
+        :title="`静息常显的关系束 ${lineBudget.shown} 条（含参与者 ${lineBudget.actors} 条），超出预算 ${lineBudget.budget}；只提示，不收线`"
+      >
+        <span>这一层关系较多 · <button class="link" data-testid="budget-overview" @click="openOverview">关系总览 ›</button></span>
+        <button v-if="lineBudget.folded" class="link" data-testid="budget-folded" @click="expandFolded">另有 {{ lineBudget.folded }} 条折叠中 ›</button>
+      </div>
+      <div v-if="statusLine" class="status-line" data-testid="status-line">
+        <b>{{ statusLine.name }}</b>
+        <template v-if="statusLine.pull || statusLine.push">
+          ·
+          <span v-if="statusLine.pull" class="sq pull" />
+          <template v-if="statusLine.pull">牵动 {{ statusLine.pull }}</template>
+          <span v-if="statusLine.push" class="sq push" />
+          <template v-if="statusLine.push">依赖 {{ statusLine.push }}</template>
+        </template>
+        · <kbd>Esc</kbd> 清除
+      </div>
     </div>
     <div v-if="stage?.hiddenCurrent" class="play-hint">
       当前步骤在本层不可见（两端都在本层之外）：
       <button class="link" @click="desk.goTo(desk.run.frameLevel.value!)">到能看到它的层次</button>
     </div>
 
-    <!-- CD-1：缩放胶囊（与回放胶囊同一行、同一样式，CD-7）；手势说明在胶囊旁，回放让位给回放胶囊（悬停胶囊仍可看到） -->
-    <div class="zoom">
+    <!-- CD-1：缩放胶囊（浏览在右下，原型 H1；回放时左下空着，回到左下给回放胶囊让出居中位，CD-7）；手势说明在悬停 -->
+    <div class="zoom" :class="{ 'at-left': desk.playing.value }">
       <div class="zoom-pill desk-pill" title="空格 + 拖动 = 平移，Ctrl + 滚轮 = 缩放">
-        <button title="放大" @click="zoomIn()">＋</button>
-        <button title="缩小" @click="zoomOut()">－</button>
+        <button title="放大" aria-label="放大" @click="zoomIn()">＋</button>
+        <button title="缩小" aria-label="缩小" @click="zoomOut()">－</button>
         <button title="适应画布" @click="fitNow()">适应</button>
       </div>
-      <span v-if="!desk.playing.value" class="gesture">空格 + 拖动 = 平移，Ctrl + 滚轮 = 缩放</span>
     </div>
   </div>
 </template>
@@ -979,8 +999,7 @@ const hiddenTargets = computed(() => {
   pointer-events: none;
 }
 
-.structure-note,
-.type-only {
+.structure-note {
   padding: 3px 10px;
   font-size: 12px;
   color: var(--text-2);
@@ -988,11 +1007,6 @@ const hiddenTargets = computed(() => {
   border: 1px solid var(--card-border);
   border-radius: var(--pill-radius);
   box-shadow: var(--card-shadow);
-}
-
-.type-only {
-  pointer-events: auto;
-  cursor: pointer;
 }
 
 .fold-hint {
@@ -1005,101 +1019,123 @@ const hiddenTargets = computed(() => {
   pointer-events: none;
 }
 
-/* L61：「+N 条未画」胶囊（原型 1 号：虚线描边、圆角 14、12 px）与点开的清单 */
-.undrawn {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 4px;
+/* IA-7（ADR-0095）：右上提示位的胶囊——「+N 条折叠中 ›」（可点）与筛选痕迹（内有「恢复」） */
+.hint-pill {
+  padding: 3px 10px;
+  font-size: 12px;
+  color: var(--text-2);
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: var(--pill-radius);
+  box-shadow: var(--card-shadow);
+  white-space: nowrap;
   pointer-events: auto;
 }
 
-.undrawn-pill {
-  padding: 4px 11px;
-  font-size: 12px;
-  color: var(--text-2);
-  background: var(--surface);
-  border: 1px dashed #9aa3b0;
-  border-radius: 14px;
-  white-space: nowrap;
+.folded-pill {
   cursor: pointer;
 }
 
-.undrawn-pill:hover,
-.undrawn-pill[aria-expanded='true'] {
+.folded-pill:hover {
   border-color: var(--accent);
   color: var(--text);
 }
 
-.undrawn-list {
-  margin: 0;
-  padding: 4px;
-  list-style: none;
-  max-height: 240px;
-  overflow: auto;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.1);
+.hint-pill .link,
+.bottom-left .link {
+  font-size: inherit;
 }
 
-.undrawn-list button {
-  display: block;
-  width: 100%;
-  padding: 3px 8px;
-  font-size: 12px;
-  text-align: left;
-  color: var(--text-2);
-  background: none;
-  border: 0;
-  border-radius: 6px;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.undrawn-list button:hover {
-  background: var(--surface-2);
-  color: var(--text);
-}
-
-.undrawn-list b {
-  font-weight: 600;
-  color: var(--text);
-}
-
-/* L63：预算提示——画布下沿一行浅字（原型 13 号 10.5 px）；超出或有带折叠时琥珀胶囊（原型 14 号） */
-.line-budget {
+/* IA-5、IA-6、IA-8（W3）：左下一列——预算提示在上、状态行在下；视口层，不随缩放 */
+.bottom-left {
   position: absolute;
-  left: 16px;
-  bottom: 60px;
-  z-index: 4;
-  max-width: calc(100% - 32px);
-  font-size: 10.5px;
-  color: var(--text-3);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  left: 12px;
+  bottom: 12px;
+  z-index: 5;
+  max-width: calc(100% - 180px);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
   pointer-events: none;
 }
 
-.line-budget.warn {
-  padding: 5px 14px;
-  font-size: 11px;
-  color: #6b4e00;
-  background: #fff4e0;
-  border: 1px solid #e0b44b;
+.line-budget {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 4px 12px;
+  font-size: 12px;
+  color: var(--warning);
+  background: var(--warning-soft);
+  border: 1px solid #f0d9a8;
   border-radius: 14px;
+  pointer-events: auto;
+}
+
+.status-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  font-size: 12px;
+  color: var(--text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.status-line b {
+  color: var(--text);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.status-line .sq {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  box-sizing: border-box;
+}
+
+.status-line .sq.pull {
+  border: 2px solid var(--impact-in);
+}
+
+.status-line .sq.push {
+  border: 2px solid var(--impact-out);
+}
+
+.status-line kbd {
+  padding: 0 4px;
+  font:
+    11px ui-monospace,
+    'SF Mono',
+    Menlo,
+    monospace;
+  color: var(--text-2);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 4px;
 }
 
 .zoom {
   position: absolute;
-  left: 12px;
+  right: 12px;
   bottom: 12px;
   height: 40px;
   display: flex;
   align-items: center;
   gap: 4px;
   z-index: 5;
+}
+
+.zoom.at-left {
+  right: auto;
+  left: 12px;
 }
 
 .zoom-pill {
@@ -1125,14 +1161,6 @@ const hiddenTargets = computed(() => {
   background: var(--surface-2);
 }
 
-/* 空白处直接拖动即平移（Vue Flow 缺省 panOnDrag），按住空格拖动同样平移（缺省 panActivationKeyCode） */
-.zoom .gesture {
-  align-self: center;
-  margin-left: 6px;
-  font-size: 11.5px;
-  color: var(--text-3);
-  pointer-events: none;
-}
 /* 原型 16 号①：横幅 #1c2330 底、白字 12、圆角 16，顶部居中；薄罩 rgba(246,247,249,.35) 不挡指针（可看、可选、可下钻） */
 .ai-veil {
   position: absolute;

@@ -80,6 +80,11 @@ const toggleOf = (w: Awaited<ReturnType<typeof open>>['wrapper'], sel: string) =
 
 /** ADR-0058：正文的节（线 / 节点 / 规则 / 指标 / 叠加 / 临时可见），按出现次序 */
 const sections = (w: Awaited<ReturnType<typeof open>>['wrapper']) => w.findAll('.body > [aria-label]').map(x => x.attributes('aria-label'))
+/** IA-11：展开图例的「分析叠加」组（缺省收起） */
+async function openAnalysis(w: Awaited<ReturnType<typeof open>>['wrapper']) {
+  const btn = w.find('[data-testid="legend-analysis-toggle"]')
+  if (btn.attributes('aria-expanded') !== 'true') await btn.trigger('click')
+}
 /** 展开脚注「临时可见」（缺省折叠） */
 async function openFoot(w: Awaited<ReturnType<typeof open>>['wrapper']) {
   const btn = w.find('[data-testid="legend-temp"]')
@@ -96,9 +101,9 @@ beforeEach(() => {
 })
 
 describe('L19：图例按视角整体替换；ADR-0058：按视觉通道分节、各节不折叠', () => {
-  it('交互视角：线、节点、叠加、临时可见；没有结构视图的节，也没有可折叠的组', async () => {
+  it('交互视角：线、节点、分析叠加、临时可见；没有结构视图的节', async () => {
     const { wrapper } = await open('/')
-    expect(sections(wrapper)).toEqual(['线', '节点', '叠加', '临时可见'])
+    expect(sections(wrapper)).toEqual(['线', '节点', '分析叠加', '临时可见'])
     expect(wrapper.find('.group-btn').exists()).toBe(false)
     // 类型行只留色 + 名：定义在悬停（L51 修订）
     const row = toggleOf(wrapper, '[data-type="queries"]')
@@ -112,10 +117,11 @@ describe('L19：图例按视角整体替换；ADR-0058：按视觉通道分节�
 
   it('结构视角：线（形态与醒目度）、节点、指标、叠加、临时可见；没有关系类型与代码事实的开关行', async () => {
     const { wrapper } = await open('/?v=s')
+    await openAnalysis(wrapper)
     const secs = sections(wrapper)
     expect(secs[0]).toBe('线')
     expect(secs).toContain('节点')
-    expect(secs).toContain('叠加')
+    expect(secs).toContain('分析叠加')
     expect(secs[secs.length - 1]).toBe('临时可见')
     expect(wrapper.find('[data-type]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="toggle-facts"]').exists()).toBe(false)
@@ -210,8 +216,9 @@ describe('L45：图例行即开关；L47：关着的开关行常列', () => {
     expect(listed()).toContain(absent)
   })
 
-  it('组装的开关行在「叠加」一节（代码事实开关随三态撤掉，V17；时间耦合开关随耦合线撤到矩阵，ADR-0086）；单击切换视图状态，关着淡色；开关行后面不写说明（说明在悬停）', async () => {
+  it('组装的开关行在「分析叠加」组（IA-11；代码事实开关随三态撤掉，V17；时间耦合开关随耦合线撤到矩阵，ADR-0086）；单击切换视图状态，关着淡色；开关行后面不写说明（说明在悬停）', async () => {
     const { wrapper, desk } = await open('/')
+    await openAnalysis(wrapper)
     expect(wrapper.find('[data-testid="toggle-facts"]').exists()).toBe(false)
 
     const asm = wrapper.find('[data-testid="toggle-assembly"]')
@@ -224,6 +231,7 @@ describe('L45：图例行即开关；L47：关着的开关行常列', () => {
 
   it('演化热度行打开为记住的口径（缺省修改），再单击关；没有演化事实时置灰', async () => {
     const { wrapper, desk } = await open('/')
+    await openAnalysis(wrapper)
     const heat = wrapper.find('[data-testid="toggle-heat"]')
     if (desk.evolution.status.value !== 'ready') {
       expect(heat.attributes('disabled')).toBeDefined()
@@ -235,8 +243,9 @@ describe('L45：图例行即开关；L47：关着的开关行常列', () => {
     expect(desk.toggles.heat).toBe('off')
   })
 
-  it('结构视角：「只引类型」的档行即开关——缺省关、淡色常列并给出收起条数；单击写显示偏好（画布同读）', async () => {
+  it('结构视角：「只引类型」的开关在「分析叠加」组——缺省关、淡色常列并给出收起条数；单击写显示偏好（画布同读）', async () => {
     const { wrapper, desk, menu } = await open('/?v=s')
+    await openAnalysis(wrapper)
     const OFF = { typeOnly: false, invokesOnly: false, uncoveredOnly: false }
     expect(desk.facts.structureDisplay(OFF)!.hidden.type).toBe(2)
     const row = () => wrapper.find('[data-testid="type-only-count"]')
@@ -246,18 +255,47 @@ describe('L45：图例行即开关；L47：关着的开关行常列', () => {
     expect(row().text()).toContain('2 条已显示')
     expect(useStructurePrefs('').prefs.value.typeOnly).toBe(true)
     expect(JSON.parse(localStorage.getItem('h5p-arch-desk:structure-prefs:')!)).toMatchObject({ typeOnly: true })
-    expect(menu.find('[data-testid="display-summary"]').attributes('data-summary')!).toContain('只引类型已显示')
+    // IA-13：菜单的点只算菜单里的设置
+    expect(menu.find('[data-testid="display-summary"]').exists()).toBe(false)
   })
 
   it('一个开关只出现在一处：图例里的开关行不在「显示 ▾」里，反之亦然', async () => {
     for (const url of ['/', '/?v=s']) {
       const { wrapper, menu } = await open(url)
+      await openAnalysis(wrapper)
       const m = await openMenu(menu)
       const inMenu = m.findAll('[aria-label]').map(x => x.attributes('aria-label'))
       const inLegend = wrapper.findAll('button[role="switch"]').map(x => x.attributes('aria-label'))
       expect(inLegend.length).toBeGreaterThan(0)
       for (const l of inLegend) expect(inMenu).not.toContain(l)
     }
+  })
+})
+
+describe('IA-11、IA-12、IA-13（ADR-0095）：分析叠加组与撤掉开关的旧偏好', () => {
+  it('「分析叠加」缺省收起，组头写开着几项；展开按项目记在本机；用不上的行置灰并写明原因', async () => {
+    const { wrapper, desk } = await open('/')
+    const head = () => wrapper.find('[data-testid="legend-analysis-toggle"]')
+    expect(head().attributes('aria-expanded')).toBe('false')
+    expect(wrapper.find('[data-testid="toggle-assembly"]').exists()).toBe(false)
+    desk.setToggles({ assembly: true })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="legend-analysis-on"]').text()).toContain('开着 1 项')
+    await head().trigger('click')
+    expect(localStorage.getItem('h5p-arch-desk:legend-analysis-open:')).toBe('true')
+    // 主张态：不稳定度、细分要打开代码 ▾ 后才可用
+    for (const id of ['toggle-stability', 'toggle-weak-module', 'toggle-weak-external']) {
+      const row = wrapper.find(`[data-testid="${id}"]`)
+      expect(row.attributes('disabled')).toBeDefined()
+      expect(row.attributes('title')).toContain('代码 ▾')
+    }
+  })
+
+  it('时间耦合的开关已撤（ADR-0086）：本机旧记录里的 coupling 不再恢复，读到时删掉', async () => {
+    const { readEvolutionPrefs } = await import('../../src/components/display/useEvolutionPrefs')
+    localStorage.setItem('h5p-arch-desk:evolution:p', JSON.stringify({ heat: 'fixes', coupling: true }))
+    expect(readEvolutionPrefs('p')).toEqual({ heat: 'fixes' })
+    expect(JSON.parse(localStorage.getItem('h5p-arch-desk:evolution:p')!)).toEqual({ heat: 'fixes' })
   })
 })
 
@@ -277,13 +315,15 @@ describe('L48：图例的位置与收放', () => {
 })
 
 describe('L49：「显示 ▾」菜单', () => {
-  it('交互视角：边界节点、只看现状、热度口径；没有结构筛选与交互关系方式', async () => {
+  it('IA-13 交互视角：回放时的交互关系、边界节点、只看现状；没有结构筛选，也没有热度口径与不稳定度（有记号的都在图例）', async () => {
     const { menu } = await open('/')
     const m = await openMenu(menu)
+    expect(m.find('[aria-label="交互关系"]').text()).toContain('回放时的交互关系')
     expect(m.find('input[aria-label="边界节点"]').exists()).toBe(true)
     expect(m.find('input[aria-label="只看现状"]').exists()).toBe(true)
     expect(m.find('input[aria-label="只看交互使用"]').exists()).toBe(false)
-    expect(m.find('[aria-label="交互关系"]').exists()).toBe(false)
+    expect(m.find('[aria-label="热度口径"]').exists()).toBe(false)
+    expect(m.find('[aria-label="不稳定度色条"]').exists()).toBe(false)
   })
 
   it('结构视角：只看交互使用、只看未解释带收起计数，写显示偏好；按钮上的点与悬停提示列出非默认设置（TB-3）', async () => {
@@ -299,11 +339,11 @@ describe('L49：「显示 ▾」菜单', () => {
     expect(menu.find('[data-testid="display-summary"]').exists()).toBe(false)
     await m.find('input[aria-label="只看交互使用"]').setValue(true)
     await m.find('input[aria-label="只看未解释"]').setValue(true)
-    await m.find('input[aria-label="不稳定度色条"]').setValue(true)
+    expect(m.find('input[aria-label="不稳定度色条"]').exists()).toBe(false)
     expect(m.find('[data-testid="value-count"]').text()).toMatch(/值使用的束 \d+ 条已收起/)
-    expect(useStructurePrefs('').prefs.value).toMatchObject({ invokesOnly: true, uncoveredOnly: true, stability: true })
+    expect(useStructurePrefs('').prefs.value).toMatchObject({ invokesOnly: true, uncoveredOnly: true })
     const summary = menu.find('[data-testid="display-summary"]').attributes('data-summary')!
-    for (const s of ['只看交互使用', '只看未解释', '不稳定度色条']) expect(summary).toContain(s)
+    for (const s of ['只看交互使用', '只看未解释']) expect(summary).toContain(s)
   })
 
   it('运行视角：只有交互关系的显示方式与一行说明；显示方式是缺省的「隐藏」时没有点（TB-3）', async () => {
@@ -315,19 +355,20 @@ describe('L49：「显示 ▾」菜单', () => {
     expect(m.text()).toContain('场景中显示全部节点与关系类型')
   })
 
-  it('交互视角的非默认设置（TB-3）：隐藏的关系类别（「代码事实已关」随开关撤掉，V17）', async () => {
-    const { wrapper, menu } = await open('/')
+  it('IA-13 交互视角的非默认设置（TB-3）只算菜单里的项：隐藏关系类别是图例的事（画布右上筛选痕迹留痕），菜单不出点；只看现状出点', async () => {
+    const { wrapper, menu, desk } = await open('/')
     await toggleOf(wrapper, '[data-type="calls"]').trigger('click')
-    const summary = menu.find('[data-testid="display-summary"]').attributes('data-summary')!
-    expect(summary).toContain('隐藏 1 类关系')
-    expect(summary).not.toContain('代码事实已关')
+    expect(menu.find('[data-testid="display-summary"]').exists()).toBe(false)
+    desk.setToggles({ currentOnly: true })
+    await flushPromises()
+    expect(menu.find('[data-testid="display-summary"]').attributes('data-summary')).toBe('只看现状')
   })
 
-  it('热度口径：热度关着时只记下、不打开；开着时立即换口径', async () => {
-    const { desk, menu } = await open('/')
+  it('IA-12 热度口径在图例热度行下面：热度关着时只记下、不打开；开着时立即换口径', async () => {
+    const { desk, wrapper } = await open('/')
     if (desk.evolution.status.value !== 'ready') return
-    const m = await openMenu(menu)
-    const fixes = m.findAll('[aria-label="热度口径"] button').find(b => b.text() === '缺陷')!
+    await openAnalysis(wrapper)
+    const fixes = wrapper.find('[data-testid="heat-kind"] button[data-kind="fixes"]')
     await fixes.trigger('click')
     expect(desk.toggles.heat).toBe('off')
     expect(localStorage.getItem('h5p-arch-desk:heat-kind:')).toBe('fixes')

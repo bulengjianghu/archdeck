@@ -33,19 +33,37 @@ describe('L36 层的状态记号', () => {
   })
 })
 
-describe('L43③、L63 线的预算提示（ADR-0086，裁决 33）', () => {
-  it('统一一行「常显关系束 X / 15（含参与者 k 条）· 可在矩阵查到的未画 N 条」；不超时也写，超出或有带折叠时为提醒样式', async () => {
+describe('IA-8 线的预算提示（ADR-0095，W1；延续 L43、L63）', () => {
+  it('只在超出预算时出（左下「这一层关系较多 · 关系总览 ›」）；折叠中的条数另给，组件另起一行', async () => {
     const { LINE_BUDGET, budgetLine } = await import('../../src/layout/layout')
     expect(LINE_BUDGET).toBe(15)
-    const root = budgetLine({ shown: 9, actors: 2, undrawn: 0 })
-    expect(root.text).toBe('常显关系束 9 / 15（含参与者 2 条）· 可在矩阵查到的未画 0 条')
-    expect(root.warn).toBe(false)
-    expect(budgetLine({ shown: 13, actors: 0, undrawn: 0 }).text).toBe('常显关系束 13 / 15（含参与者）· 可在矩阵查到的未画 0 条')
-    const over = budgetLine({ shown: 16, actors: 1, undrawn: 4 })
-    expect(over.warn).toBe(true)
-    expect(over.text).toBe('常显关系束 16 / 15（含参与者 1 条），超出预算 · 可在矩阵查到的未画 4 条')
-    const folded = budgetLine({ shown: 7, actors: 1, undrawn: 35, folded: ['区块'] })
-    expect(folded.text).toBe('区块带已折叠 · 常显关系束 7 / 15（含参与者 1 条）· 可在矩阵查到的未画 35 条')
-    expect(folded.warn).toBe(true)
+    expect(budgetLine({ shown: 15, actors: 2 })).toEqual({ over: false, shown: 15, actors: 2, budget: 15, folded: 0 })
+    expect(budgetLine({ shown: 16, actors: 1, folded: 4 })).toEqual({ over: true, shown: 16, actors: 1, budget: 15, folded: 4 })
+  })
+})
+
+describe('IA-7① 折叠中的线（ADR-0095，W1）', () => {
+  it('只计至少一端折进「+N」的子模块对；两端都画着的带内直连不算；给出点开要展开的层', async () => {
+    const { foldedLines } = await import('../../src/layout/layout')
+    const graph = {
+      mode: 'graph' as const,
+      parentId: 'p',
+      nodes: [{ id: 'p.a' }, { id: 'p.b' }, { id: 'more:p' }] as never,
+      alias: { 'p.c': 'more:p', 'p.d': 'more:p' },
+    }
+    const pairs = [
+      { from: 'p.c', to: 'p.d', count: 3 },
+      { from: 'p.a', to: 'p.b', count: 5 },
+    ]
+    expect(foldedLines(graph, pairs, () => undefined)).toEqual({ total: 3, pairs: [pairs[0]], bands: ['p'] })
+    const layered = { mode: 'layered' as const, parentId: 'r', nodes: [{ id: 's:x' }, { id: 'r.a' }] as never }
+    const lp = [
+      { from: 'r.a', to: 'r.h', count: 2 },
+      { from: 'r.a', to: 'r.a2', count: 1 },
+    ]
+    // r.a2 也画着（核心）时不算折叠
+    const withA2 = { ...layered, nodes: [...layered.nodes, { id: 'r.a2' }] as never }
+    expect(foldedLines(withA2, lp, id => (id === 'r.h' ? 's:x' : undefined))).toEqual({ total: 2, pairs: [lp[0]], bands: ['s:x'] })
+    expect(foldedLines(graph, [], () => undefined).total).toBe(0)
   })
 })

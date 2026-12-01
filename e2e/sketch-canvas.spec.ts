@@ -55,15 +55,19 @@ test.describe('A1 浏览与刚复制的草图逐项一致', () => {
       await expect(page.locator('.canvas-head button[data-lens="contrast"]')).toBeEnabled({ timeout: LOAD_BUDGET })
       if (c.ready) await expect(page.locator(c.ready).first()).toBeAttached({ timeout: 60_000 })
       const browse = await settled(page)
-      // 1-1、L61、L63：「+N 条未画」与画布下沿的预算提示两边逐字相同（草图里总画的被改动关系计入常显，Q9；刚复制时没有）
+      // 1-1、IA-7①、IA-8：「+N 条折叠中」与左下的预算提示（含常显束数）两边相同（草图里总画的被改动关系计入常显，Q9；刚复制时没有）
       const counts = () =>
-        Promise.all(
-          [page.getByTestId('undrawn-pill'), page.getByTestId('line-budget')].map(async l =>
-            (await l.count()) ? (await l.first().textContent())?.trim() : null,
-          ),
-        )
+        Promise.all([
+          page
+            .getByTestId('folded-pill')
+            .count()
+            .then(async n => (n ? page.getByTestId('folded-pill').first().getAttribute('data-count') : null)),
+          page
+            .getByTestId('line-budget')
+            .count()
+            .then(async n => (n ? page.getByTestId('line-budget').first().getAttribute('data-shown') : null)),
+        ])
       const browseCounts = await counts()
-      expect(browseCounts[1]).toBeTruthy()
       const { restore } = await sketchOn(page, c.design, { project: c.project, mount: c.level })
       try {
         await expect

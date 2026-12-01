@@ -3,7 +3,7 @@
  * 图例 · 线（结构视角，L16、L19、L21，ADR-0031 修订，ADR-0058 按视觉通道组织）：只解码画布上有、且不是写字的记号——
  * - 形态 = 端点记号（子类、组装、端口实现、使用；全部虚线，ADR-0035）；
  * - 醒目度 = 明度与线宽（L43：例外深色加宽、骨架安静中灰）；
- * - 档：只有「只引类型」在画布上另有记号（浅色点线，L43），那一行就是开关（L45，ADR-0056：关着淡色常列、带收起条数，画布角留痕计数）；
+ * - 档：只有「只引类型」在画布上另有记号（浅色点线，L43），画出来时解码一行；开关在「分析叠加」组（IA-11，ADR-0095）；
  *   交互使用与值使用在画布上同画、靠悬停与面板区分，没有记号可解码，不列（ADR-0058 准入第一问）；
  * - 粗细（共享通道 L18，WidthRow）。
  * 束的概念（L21）、收起与例外的计数（B2、L42、L38）、表面 W 与越过入口（L20、C3）、表面元素四类与「+N」（ADR-0036）：
@@ -14,7 +14,6 @@
 import { computed } from 'vue'
 import { DEP_FORMS } from '@/model'
 import { useDesk } from '@/state/inject'
-import LegendToggle from './LegendToggle.vue'
 import StructureSwatch from './StructureSwatch.vue'
 import WidthRow from './WidthRow.vue'
 import { useStructurePrefs } from './useDisplayPrefs'
@@ -29,11 +28,7 @@ const hint = computed(() => (desk.facts.status.value === 'ready' ? '' : FACTS_HI
 
 /** L45：只引类型的档行即开关；关着（缺省）时常列淡色，带收起的条数 */
 const typeOnly = computed(() => sp.prefs.value.typeOnly)
-const typeCount = computed(
-  () =>
-    desk.facts.structureDisplay({ typeOnly: false, invokesOnly: sp.prefs.value.invokesOnly, uncoveredOnly: sp.prefs.value.uncoveredOnly })?.hidden.type ?? 0,
-)
-const typeTitle = `${DEP_TIER_LABEL.type} = ${DEP_TIER_HINT.type}；单击画出（浅色点线），再单击收起，收起时画布角留痕计数`
+const typeTitle = `${DEP_TIER_LABEL.type} = ${DEP_TIER_HINT.type}；开关在「分析叠加」组`
 </script>
 
 <template>
@@ -64,18 +59,11 @@ const typeTitle = `${DEP_TIER_LABEL.type} = ${DEP_TIER_HINT.type}；单击画出
         <span class="sw kind"><StructureSwatch /></span>
         <span>中灰 = 骨架</span>
       </div>
-      <LegendToggle
-        v-show="!typeOnly || presence.has('struct:tier:type')"
-        :on="typeOnly"
-        :label="DEP_TIER_LABEL.type"
-        :title="typeTitle"
-        data-tier="type"
-        data-testid="type-only-count"
-        @toggle="sp.setTypeOnly(!typeOnly)"
-      >
-        <template #swatch><StructureSwatch tier="type" /></template>
-        · {{ typeCount }} 条{{ typeOnly ? '已显示' : '已收起' }}
-      </LegendToggle>
+      <!-- IA-11：只引类型的开关在「分析叠加」组；画出来时这里只解码浅色点线 -->
+      <div v-if="typeOnly && presence.has('struct:tier:type')" class="item" data-tier="type" :title="typeTitle">
+        <span class="sw kind"><StructureSwatch tier="type" /></span>
+        <span>{{ DEP_TIER_LABEL.type }}</span>
+      </div>
       <WidthRow v-if="presence.has('shared:width')" />
     </template>
     <template v-else>

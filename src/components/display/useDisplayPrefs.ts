@@ -99,6 +99,11 @@ export function resetStructurePrefs() {
   structureStores.clear()
 }
 
+/** IA-11：图例「分析叠加」组的收放——按项目记在本机，缺省收起 */
+export const analysisOpenKey = (project = '') => `h5p-arch-desk:legend-analysis-open:${project}`
+export const readFlag = (key: string, fallback: boolean): boolean => read(key, fallback) === true
+export const writeFlag = (key: string, v: boolean) => write(key, v)
+
 /** L48：图例收放的键——按项目，不分视角 */
 export const legendOpenKey = (project = '') => `h5p-arch-desk:legend-open:${project}`
 

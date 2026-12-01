@@ -78,26 +78,26 @@ test('L21：一对节点一条束（同方向不重复），形态混合的束�
   ).toBeAttached()
 })
 
-test('B1、B4：只看交互使用、只看未解释两个开关按项目记本地，画布角计数收起的束，单击计数关掉开关', async ({ page }) => {
+test('B1、B4、IA-7②：只看交互使用、只看未解释两个开关按项目记本地，画布右上的筛选痕迹计数收起的束，「恢复」关掉开关', async ({ page }) => {
   await page.goto('./')
   await page.evaluate(() => localStorage.setItem('h5p-arch-desk:structure-prefs:h5player', JSON.stringify({ invokesOnly: true })))
   await openDesk(page, '/p/h5player?level=domain&v=s')
   await openPanel(page) // 抽屉缺省收起（第二十轮 §4）
-  const value = page.getByTestId('value-hidden-corner')
-  await expect(value).toHaveText(/值使用 \d+ 条已收起/)
+  const value = page.getByTestId('filter-trace')
+  await expect(value).toContainText(/收起值使用 \d+ 条/)
   // 违规、环上、逆稳定的值使用照画，其余收起
   const kept = await page.locator('.dep-edge[data-tier="value"]').count()
-  await value.dispatchEvent('click')
+  await page.getByTestId('filter-restore').dispatchEvent('click')
   await expect(value).toHaveCount(0)
   await expect.poll(() => page.locator('.dep-edge[data-tier="value"]').count()).toBeGreaterThan(kept)
 
   await page.evaluate(() => localStorage.setItem('h5p-arch-desk:structure-prefs:h5player', JSON.stringify({ uncoveredOnly: true })))
   await page.reload()
   await expect(page.locator('.vue-flow__node').first()).toBeVisible({ timeout: 20_000 })
-  const covered = page.getByTestId('covered-hidden-corner')
-  await expect(covered).toHaveText(/已解释 \d+ 条已收起/)
+  const covered = page.getByTestId('filter-trace')
+  await expect(covered).toContainText(/收起已解释 \d+ 条/)
   const fewer = await depEdges(page).count()
-  await covered.dispatchEvent('click')
+  await page.getByTestId('filter-restore').dispatchEvent('click')
   await expect(covered).toHaveCount(0)
   await expect.poll(() => depEdges(page).count()).toBeGreaterThan(fewer)
   await page.evaluate(() => localStorage.removeItem('h5p-arch-desk:structure-prefs:h5player'))
