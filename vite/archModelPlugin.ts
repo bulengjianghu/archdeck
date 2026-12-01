@@ -29,6 +29,7 @@ import { readExports, readSourceFile, readSourceTree } from './readSource'
 import { readCodeDeps } from './readDeps'
 import { CheckoutError, readSketchFile, readSourceTreeAt, readTaskSource } from './readTask'
 import { readHealth } from './readHealth'
+import { withLocal } from './readLocal'
 import { listModelCommits, readCommitVersion, readFileAtHead, readModelAt } from './readGit'
 import { historyOptions, readCommitMessage, readSourceHistory } from './readHistory'
 import { loadModel } from '../src/model'
@@ -286,11 +287,21 @@ export function archModelPlugin(options: { modelRoot: string; root: string }): P
       })
       server.middlewares.use((req, res, next) => {
         const [url, search = ''] = (req.url ?? '').split('?')
-        if (url === `/${PROJECTS_FILE}`)
-          return json(
-            res,
-            listProjects(modelRoot, root, p => readHealth(modelRoot, p.project, p.files, root)),
+        // IA-26–IA-28（第二十八轮波 3 F）：?local=1 时每个项目附本地状态与「待你认可 N」（经 agent 服务，与 arch issues / design status 同源）；
+        // 页面先取不带的（快），再取带的——冷启动时本地检查要读全部代码事实与演化，不让列表等它
+        if (url === `/${PROJECTS_FILE}`) {
+          const list = listProjects(modelRoot, root, p => readHealth(modelRoot, p.project, p.files, root))
+          if (new URLSearchParams(search).get('local') !== '1') return json(res, list)
+          void svc().then(
+            s =>
+              json(
+                res,
+                list.map(p => withLocal(s, p)),
+              ),
+            () => json(res, list),
           )
+          return
+        }
         // TV-9：任务视角的约定草图——深链带的文件路径（工作区根目录下）或 GIX 草图引用（X7 §7.5，经 GIX 取）
         const ts = /^\/task\/([^/]+)\/sketch\.json$/.exec(url)
         if (ts) {

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
  * 侧栏「设计」页（第二十八轮 IA-30、IA-31、IA-36、IA-41，ADR-0095；高保真 H11、H12）：只读——新建和修改由智能体执行（CLI / MCP）。
- * - 浏览（当前版本等）：长期约束（人拥有的持久草图，单击打开看）；推进中的设计（名称、状态胶囊、几张草图），单击进入那份设计；已归档、已放弃折成一行。
+ * - 浏览（当前版本等）：长期约束（人拥有的持久草图，单击打开看）；推进中的设计（名称、状态胶囊、「挂在 X · N 张草图」，第二十八轮波 3 G），单击进入那份设计；
+ *   已归档、已放弃折成一行（没有草图的旧设计打开最新一轮——版本下拉取消后它的入口在这里）。
  *   不放计数、不新建（IA-36）。
  * - 设计里：「‹ 全部设计」、设计名与状态、进度一行（第 k / 5 步 · 下一步，IA-41）、草图列表（当前张下面一句元信息人话摘要，IA-30）、
  *   设计记录（DesignRecord：决定 / 血缘 / 待定与决定记录两组）、设计说明、图解（缺图解的新模块交给智能体：复制指令；单个模块在图解标签里「重新讲 ›」，W5）。
@@ -30,9 +31,18 @@ const abandoned = computed(() => designs.value.filter(d => d.status === 'abandon
 const doneOpen = ref(false)
 const persistents = computed(() => e.lookup.intentIds.value)
 const sheetCount = (d: { sketches?: unknown[] }) => d.sketches?.length ?? 0
+/** 波 3 G：设计的挂载点写成人话——根写「根（改骨架）」，模块写名字（当前版本里没有时写 ID）；推不出时为空 */
+const mountName = (mount: string | undefined) =>
+  !mount ? '' : mount === ROOT_MOUNT ? '根（改骨架）' : (desk.index.value?.modules.get(mount)?.name ?? (e.active.value ? e.nameOf(mount) : mount))
+const placeLine = (d: { mount?: string; sketches?: unknown[] }) => {
+  const n = sheetCount(d)
+  return d.mount ? `挂在${mountName(d.mount)} · ${n} 张草图` : `${n} 张草图`
+}
 function openDesign(id: string) {
   requestSidePage('design')
-  void router.push({ name: 'design', params: { project: desk.project!, design: id, revision: 'sketch' } })
+  const d = designs.value.find(x => x.id === id)
+  const revision = d && !d.sketch && d.revisions.length ? d.revisions[d.revisions.length - 1].id : 'sketch'
+  void router.push({ name: 'design', params: { project: desk.project!, design: id, revision } })
 }
 function openIntent(id: string) {
   void router.push({ name: 'intent', params: { project: desk.project!, intent: id } })
@@ -99,7 +109,8 @@ const explainerRef = computed(
         <span v-if="status" class="chip" :class="status" data-testid="design-status">{{ DESIGN_STATUS_LABELS[status] }}</span>
       </div>
       <p class="sub muted">
-        <code>{{ info.id }}</code> · {{ sheets.length }} 张草图
+        <code>{{ info.id }}</code
+        ><template v-if="info.mount"> · 挂在{{ mountName(info.mount) }}</template> · {{ sheets.length }} 张草图
       </p>
       <p v-if="steps.k" class="steps" data-testid="design-steps">
         第 {{ steps.k }} / 5 步 <b>{{ steps.name }}</b
@@ -164,7 +175,7 @@ const explainerRef = computed(
             <button class="row design" :data-design="d.id" data-testid="design-row" @click="openDesign(d.id)">
               <span class="nm">{{ d.name }}</span>
               <span class="chip" :class="d.status">{{ DESIGN_STATUS_LABELS[d.status] }}</span>
-              <span class="n muted">{{ sheetCount(d) }} 张草图</span>
+              <span class="n muted" data-testid="design-place">{{ placeLine(d) }}</span>
             </button>
           </li>
         </ul>

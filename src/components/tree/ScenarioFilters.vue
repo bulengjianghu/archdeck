@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /**
- * 场景的筛选（R4、R4a、R17；LY-4d）：范围（本层相关 / 全部）、类别（主流程 / 全部类别）、发起者；模块（LY-33，描述「出现在 n 个场景 ›」带来，可去掉）。
+ * 场景的筛选（R4、R4a、R17；LY-4d）：范围（本层相关 / 全部）、类别（主流程 / 全部类别）、模块（LY-33，描述「出现在 n 个场景 ›」带来，可去掉）、发起者。
+ * 第二十八轮波 3 I（IA-39，H10）：发起者收在弹层里，写成一组芯片（全部 + 各发起者，单选），与范围、类别同一种控件；模块芯片、范围保留，语义不改。
  * 平铺在画布「场景 ▾」下拉的列表上方；在侧栏「筛选 ▾」弹层里按组竖排、带组名（stacked）。读写同一份 sideFilters。
  */
 import { computed } from 'vue'
@@ -16,13 +17,6 @@ const listing = computed(() => scenarioListing(desk, { scope: scope.value, kinds
 
 <template>
   <div class="scenario-filters" :class="{ stacked }">
-    <!-- LY-33：从描述「出现在 n 个场景 ›」带过来的模块筛选，✕ 去掉 -->
-    <div v-if="module" class="grp" data-scene-module-filter>
-      <div v-if="stacked" class="fl">模块</div>
-      <span class="mod"
-        >{{ desk.index.value?.modules.get(module)?.name ?? module }} <button class="x" aria-label="去掉模块筛选" @click="module = null">✕</button></span
-      >
-    </div>
     <div class="grp">
       <div v-if="stacked" class="fl">范围</div>
       <div class="seg" role="group" aria-label="范围">
@@ -41,12 +35,28 @@ const listing = computed(() => scenarioListing(desk, { scope: scope.value, kinds
         </button>
       </div>
     </div>
+    <!-- LY-33：从描述「出现在 n 个场景 ›」带过来的模块筛选，✕ 去掉 -->
+    <div v-if="module" class="grp" data-scene-module-filter>
+      <div v-if="stacked" class="fl">模块</div>
+      <span class="mod"
+        >{{ desk.index.value?.modules.get(module)?.name ?? module }} <button class="x" aria-label="去掉模块筛选" @click="module = null">✕</button></span
+      >
+    </div>
     <div class="grp">
       <div v-if="stacked" class="fl">发起者</div>
-      <select v-model="trigger" aria-label="按发起者筛选">
-        <option value="">全部发起者</option>
-        <option v-for="[id, name] in listing.triggers" :key="id" :value="id">{{ name }}</option>
-      </select>
+      <div class="chips" role="group" aria-label="发起者">
+        <button :class="{ on: !trigger }" :aria-pressed="!trigger" @click="trigger = ''">全部</button>
+        <button
+          v-for="[id, name] in listing.triggers"
+          :key="id"
+          :class="{ on: trigger === id }"
+          :aria-pressed="trigger === id"
+          :data-trigger="id"
+          @click="trigger = id"
+        >
+          {{ name }}
+        </button>
+      </div>
     </div>
   </div>
 </template>
@@ -119,15 +129,22 @@ const listing = computed(() => scenarioListing(desk, { scope: scope.value, kinds
   position: relative;
 }
 
-select {
-  font-size: 12px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--surface);
-  color: var(--text);
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
 }
 
-.stacked select {
-  width: 100%;
+.chips button {
+  padding: 1px 9px;
+  font-size: 12px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.chips button.on {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--accent);
 }
 </style>

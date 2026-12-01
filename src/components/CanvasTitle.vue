@@ -10,7 +10,6 @@ import { isCommitVersion, isIntentVersion, isSketchVersion } from '@/model'
 import { useDesk } from '@/state/inject'
 import SourceDeltaChip from './source/SourceDeltaChip.vue'
 import ContrastBar from './ContrastBar.vue'
-import { intentName } from './shared/labels'
 
 const desk = useDesk()
 const route = useRoute()
@@ -30,9 +29,9 @@ const versionChip = computed(() => {
     const c = desk.versions.commit.value
     return { label: `⎇ 提交 ${c?.short ?? v.commit.slice(0, 8)}`, title: [c?.hash ?? v.commit, c?.subject].filter(Boolean).join('\n') }
   }
-  if (isIntentVersion(v)) return { label: `✎ ${intentName(v.intent)}`, title: `持久草图 intent/${v.intent}.yaml` }
+  // 第二十八轮波 3 G（H12）：草图（设计的草图、长期约束）的身份与「退出」都在画布页头，画布上不再重复版本胶囊
+  if (isIntentVersion(v) || isSketchVersion(v)) return null
   const name = desk.versions.design.value?.name ?? v.design
-  if (isSketchVersion(v)) return { label: `✎ 草图 ${name}`, title: `设计「${name}」的草图` }
   return { label: `设计 ${name} · ${v.revision}`, title: `设计版本「${name}」的 ${v.revision}` }
 })
 const toCurrent = () => void router.push({ name: 'project', params: { project: desk.project! }, query: route.query })

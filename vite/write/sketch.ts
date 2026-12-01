@@ -281,6 +281,8 @@ export function createDesign(
       name: req.name.trim(),
       status: 'draft',
       ...(req.goal?.trim() ? { goal: req.goal.trim() } : {}),
+      // 第二十八轮波 3 G：设计的挂载点（设计列表写「挂在 X」）——给了挂载点或只有一张草图时记下
+      ...((req.mount ?? (sketches.length === 1 ? sketches[0].mount : undefined)) ? { mount: req.mount ?? sketches[0].mount } : {}),
       base: { ...(base ? { commit: base.commit } : {}), generatedAt: system.source?.generatedAt ?? today() },
     },
   }

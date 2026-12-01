@@ -34,10 +34,13 @@ export async function openProjectMenu(page: Page) {
   await expect(page.getByRole('menu', { name: '项目' })).toBeVisible()
 }
 
-/** TB-6：在项目菜单的版本下拉里切换版本（值同 VersionSwitcher：`<设计>/<轮次>`、`i:<草图>`、`c:<提交>`，空为当前版本） */
-export async function switchVersion(page: Page, value: string) {
-  await openProjectMenu(page)
-  await page.locator('select[aria-label="切换版本"]').selectOption(value)
+/** 第二十八轮波 3 G（IA-14）：版本下拉取消——设计从侧栏「设计」页打开（已归档的先展开那一组）；有草图的进草图，没有的进最新一轮 */
+export async function openDesignFromPage(page: Page, design: string) {
+  await openSidebar(page)
+  await sidePage(page, 'design')
+  const row = sidebar(page).locator(`[data-testid="design-page"] [data-design="${design}"]`)
+  if (!(await row.count())) await sidebar(page).locator('[data-testid="design-page"] .fold', { hasText: '已归档' }).click()
+  await row.click()
 }
 
 /** 等画布布局稳定：节点位置连续三次（约 0.75 s）不变才算稳定（首次适应只一次，WS-3；之后的展开、聚焦等仍可能挪动节点） */
@@ -401,7 +404,7 @@ export async function acceptDesign(page: Page, reason = '', rows = 1) {
   if (reason) await dlg.getByTestId('accept-reason').fill(reason)
   await dlg.getByTestId('accept-confirm').click()
   await expect(dlg).toHaveCount(0, { timeout: LOAD_BUDGET })
-  await expect(page.locator('.info-bar .chip.accepted')).toHaveText('已认可', { timeout: LOAD_BUDGET })
+  await expect(page.getByTestId('sketch-readonly')).toHaveText('已认可 · 只读', { timeout: LOAD_BUDGET })
   return tab
 }
 

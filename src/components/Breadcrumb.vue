@@ -3,7 +3,7 @@
  * 面包屑（N7、TB-7、LY-5；第二十三轮 LY-5b，ADR-0067）：画布页头的第一项，常规画布与草图画布同一位置。
  * 第二十六轮走查 G15（ADR-0083）：画布变窄时父级先收成「…」（悬停看全名），当前一级始终完整（至多 12 字宽后省略）——面包屑不再整个消失。
  * 常规画布：「根层 / … / 当前层次」——以「根层」开头（悬停写系统名），中间各级单击返回并选中刚离开的那一级，当前层次粗体。
- * 草图画布：从根到当前张的挂载点（desk.edit.breadcrumb），单击一级 openMount（会话里没有时推出）；父级带 data-parent="1"，
+ * 草图画布（第二十八轮波 3 G，H12）：不出面包屑——草图切换「<当前张> N 张 ▾」的菜单里有所在路径（infobar/SketchSwitch）。
  * 回项目列表在项目菜单（TB-6）。
  */
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
@@ -11,10 +11,9 @@ import { useDesk } from '@/state/inject'
 import { moduleName } from '@/model'
 
 const desk = useDesk()
-const sketching = computed(() => desk.edit.active.value)
 const crumbs = computed(() => {
   const idx = desk.index.value
-  if (!idx || sketching.value) return []
+  if (!idx || desk.edit.active.value) return []
   return desk.levelPath.value.map((id, i) => ({
     id,
     name: i === 0 ? '根层' : moduleName(idx, id),
@@ -36,7 +35,7 @@ function measure() {
   const em = parseFloat(getComputedStyle(el).fontSize) || 14
   minWidth.value = Math.ceil((cur?.scrollWidth ?? 0) + parents * 1.6 * em + seps + 8)
 }
-watch([() => desk.levelPath.value, () => desk.edit.breadcrumb.value], () => void nextTick(measure), { immediate: true })
+watch([() => desk.levelPath.value], () => void nextTick(measure), { immediate: true })
 let ro: ResizeObserver | null = null
 watch(nav, el => {
   ro?.disconnect()
@@ -46,16 +45,6 @@ watch(nav, el => {
   }
 })
 onBeforeUnmount(() => ro?.disconnect())
-
-/** 草图：最后一级是当前张，前一级是父级（升级落点） */
-const sheets = computed(() => (sketching.value ? desk.edit.breadcrumb.value : []))
-const note = ref('')
-function go(mount: string) {
-  const r = desk.edit.openMount(mount)
-  if (r.ok) return
-  note.value = r.reason
-  setTimeout(() => note.value === r.reason && (note.value = ''), 3000)
-}
 </script>
 
 <template>
@@ -67,24 +56,6 @@ function go(mount: string) {
       </button>
       <span v-else class="crumb current" :title="c.title">{{ c.name }}</span>
     </template>
-  </nav>
-  <nav v-else-if="sheets.length" ref="nav" class="crumbs sk" aria-label="草图面包屑" data-testid="sketch-crumbs" :style="{ minWidth: `${minWidth}px` }">
-    <template v-for="(x, i) in sheets" :key="x.mount">
-      <span v-if="i" class="sep">/</span>
-      <button
-        v-if="i < sheets.length - 1"
-        class="crumb"
-        :class="{ derived: !x.open }"
-        :data-crumb="x.mount"
-        :data-parent="i === sheets.length - 2 ? '1' : undefined"
-        :title="i === sheets.length - 2 ? '返回上一层；把节点拖到这里 = 升级到父层' : '返回这一层'"
-        @click="go(x.mount)"
-      >
-        {{ x.name }}
-      </button>
-      <span v-else class="crumb current here" :data-crumb="x.mount" :title="x.name">{{ x.name }}</span>
-    </template>
-    <span v-if="note" class="note" role="alert">{{ note }}</span>
   </nav>
 </template>
 
@@ -140,28 +111,7 @@ function go(mount: string) {
   text-decoration: none;
 }
 
-/* 会话里还没有的那一张（单击时推出） */
-.crumb.derived {
-  color: var(--text-2);
-}
-
-/* 升级落点：画布拖动经过父级时高亮 */
-.crumb.drop {
-  outline: 2px dashed var(--warning);
-  background: var(--warning-soft);
-}
-
 .sep {
   color: var(--text-3);
-}
-
-.note {
-  flex: 0 1 auto;
-  min-width: 0;
-  margin-left: 8px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-size: 12px;
-  color: var(--text-2);
 }
 </style>

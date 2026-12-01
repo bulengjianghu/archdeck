@@ -9,7 +9,7 @@ import { DESK_STATE } from '../../src/state/inject'
 import { NO_WRITER } from '../../src/state/sync/writer'
 import SketchTree from '../../src/components/sketch/SketchTree.vue'
 import Breadcrumb from '../../src/components/Breadcrumb.vue'
-import InfoBar from '../../src/components/infobar/InfoBar.vue'
+import SketchSwitch from '../../src/components/infobar/SketchSwitch.vue'
 
 const SYSTEM = { path: 'system.yaml', text: 'system: { id: sys, name: S }' }
 const BASE = {
@@ -105,19 +105,23 @@ describe('LY-4e 设计树', () => {
   })
 })
 
-describe('LY-5b 草图面包屑在画布页头', () => {
-  it('从根到当前张；父级带升级落点 data-parent；单击父级回到那一张；信息条里不再有面包屑', async () => {
+describe('LY-5b、第二十八轮波 3 G（H12）：草图切换在画布页头，所在路径收进它的菜单', () => {
+  it('按钮写「当前张 N 张 ▾」；菜单上方是从根到当前张的路径，单击父级回到那一张；下方列这份设计的各张；常规面包屑不出草图的', async () => {
     const desk = await setup()
     const b = host(Breadcrumb, desk)
     await flushPromises()
-    const crumbs = b.find('[data-testid="sketch-crumbs"]')
-    expect(crumbs.findAll('[data-crumb]').map(x => x.attributes('data-crumb'))).toEqual(['root', 'core.a'])
-    expect(crumbs.find('[data-parent="1"]').attributes('data-crumb')).toBe('root')
-    expect(crumbs.find('.here').text()).toContain('A')
-    const bar = host(InfoBar, desk)
+    expect(b.find('[data-crumb]').exists()).toBe(false)
+    const sw = host(SketchSwitch, desk)
     await flushPromises()
-    expect(bar.find('[data-crumb]').exists()).toBe(false)
-    await crumbs.find('[data-parent="1"]').trigger('click')
+    const btn = sw.find('[data-testid="sketch-switch"]')
+    expect(btn.text()).toContain('A')
+    expect(btn.text()).toContain('1 张')
+    await btn.trigger('click')
+    const crumbs = sw.find('[data-testid="sketch-crumbs"]')
+    expect(crumbs.findAll('[data-crumb]').map(x => x.attributes('data-crumb'))).toEqual(['root', 'core.a'])
+    expect(crumbs.find('.here').text()).toContain('A')
+    expect(sw.findAll('[data-mount]').map(x => x.attributes('data-mount'))).toEqual(['core.a'])
+    await crumbs.find('[data-crumb="root"]').trigger('click')
     expect(desk.edit.session.value?.mount).toBe('root')
   })
 })

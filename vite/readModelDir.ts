@@ -7,6 +7,7 @@
  * 项目目录下的 designs/<设计 ID>/ 是设计版本（ADR-0002）：design.yaml 为人拥有的元信息，r1/、r2/… 为每轮完整快照，
  * 轮次从目录发现、每轮说明在 r<N>/revision.yaml（E8，ADR-0024）；读取当前版本时跳过 designs/。
  */
+import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -306,10 +307,13 @@ export function readDesignInfo(designDir: string, id: string): DesignInfo {
   const estimate = readEstimate(designDir, problems)
   const files = designSketchFiles(path.dirname(path.dirname(designDir)), id)
   const sketch = files.length > 0
+  const mounts = files.map(f => f.mount ?? '').filter(Boolean)
+  const mount = designMount(designDir, str(raw.mount), mounts)
   return {
     id,
     name: str(raw.name) ?? id,
     status,
+    ...(mount ? { mount } : {}),
     goal: str(raw.goal),
     base,
     ...(adr.length ? { adr } : {}),
@@ -320,6 +324,42 @@ export function readDesignInfo(designDir: string, id: string): DesignInfo {
     ...(approval ? { approval } : {}),
     ...(estimate ? { estimate } : {}),
     problems,
+  }
+}
+
+/**
+ * 设计的挂载点（第二十八轮波 3 G，议）：design.yaml 的 mount（design new 写入）→ 与 design.yaml 同一次提交加入的草图恰好一张时取它 → 只有一张草图时取它。
+ * git 结果按（目录、草图集合）缓存：草图集合不变，建设计时的那张不会变
+ */
+const mountCache = new Map<string, string | null>()
+function designMount(designDir: string, declared: string | undefined, mounts: readonly string[]): string | undefined {
+  if (declared && (!mounts.length || mounts.includes(declared))) return declared
+  if (!mounts.length) return undefined
+  const key = `${designDir}\0${[...mounts].sort().join(',')}`
+  if (!mountCache.has(key)) mountCache.set(key, firstAddedSketch(designDir, mounts))
+  return mountCache.get(key) ?? (mounts.length === 1 ? mounts[0] : undefined)
+}
+function firstAddedSketch(designDir: string, mounts: readonly string[]): string | null {
+  try {
+    const out = execFileSync('git', ['log', '--diff-filter=A', '--reverse', '--format=@%H', '--name-only', '--', 'design.yaml', SKETCHES_DIR], {
+      cwd: designDir,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).toString('utf8')
+    // 最早加入草图的那次提交（design new 把 design.yaml 与底稿一起写；design.yaml 先单独提交时也取第一批草图）
+    const added =
+      out
+        .split('@')
+        .map(b =>
+          b
+            .split('\n')
+            .slice(1)
+            .map(l => /\/sketches\/([^/]+)\.yaml$/.exec(l.trim())?.[1])
+            .filter((m): m is string => !!m && mounts.includes(m)),
+        )
+        .find(b => b.length) ?? []
+    return added.length === 1 ? added[0] : null
+  } catch {
+    return null
   }
 }
 

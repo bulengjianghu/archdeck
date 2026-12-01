@@ -93,6 +93,11 @@ function designCtx(svc: ArchService, p: string | undefined, design: string): Des
   return { w, project: w.project, modelRoot: w.modelRoot, dir, design, info, sketches, current, baseline, checklist, warnings }
 }
 
+/** IA-28（第二十八轮波 3 F）：认可前检查单有没有阻塞项（与 design status、页面「改动」页同一个 checklistOf）；项目列表「待你认可 N」用 */
+export function designCanAccept(svc: ArchService, project: string, design: string): boolean {
+  return designCtx(svc, project, design).checklist.canAccept
+}
+
 /** C2 design status（§8.1） */
 export function designStatusOut(svc: ArchService, i: Input): CommandOut {
   const kind = 'arch.design.status'

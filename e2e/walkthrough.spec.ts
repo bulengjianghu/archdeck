@@ -238,7 +238,7 @@ test('LY-4d、LY-33：侧栏页内只有页名与「筛选 ▾」——模块页
   pop = await openFilters(page)
   await expect(pop.getByRole('group', { name: '范围' })).toBeVisible()
   await expect(pop.getByRole('group', { name: '类别' })).toBeVisible()
-  await expect(pop.locator('select[aria-label="按发起者筛选"]')).toBeVisible()
+  await expect(pop.getByRole('group', { name: '发起者' })).toBeVisible()
   await pop.getByRole('group', { name: '范围' }).getByRole('button', { name: /^全部/ }).click()
   await expect(sidebar(page).locator('[data-filter-count]')).toHaveText('1')
   await expect(sidebar(page).locator('.scenario-list .item').first()).toBeVisible()

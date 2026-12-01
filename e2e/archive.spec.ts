@@ -12,7 +12,8 @@ import { acceptDesign, agentAddsModules, sketchOn } from './helpers'
 
 const PROJECT = modelDir('h5p-arch-desk')
 let cleanCode = () => {}
-const bar = (page: Page) => page.locator('.info-bar')
+/** 第二十八轮波 3 G：信息条并进画布页头 */
+const bar = (page: Page) => page.locator('[data-head="canvas"]')
 // 模块带 codeRefs，与 writeTransitionCode 写的文件对上（DL-88：代码事实里关系已证实才算做到）
 const MOD = (id: string, name: string) =>
   `  - { id: state.transition.${id}, name: ${name}, role: core, parent: state.transition, responsibility: E2E 临时, summary: E2E 临时, codeRefs: [${transitionCodeRef(id)}] }\n`

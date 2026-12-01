@@ -123,7 +123,7 @@ describe('LY-3、LY-4d 竖栏与筛选（负责人 2026-11-08 走查）', () => 
     expect(ws.state.value.sidebar.open).toBe(true)
   })
 
-  it('场景页的筛选收在弹层里：范围、类别、发起者；没选「全部」的项计入「筛选 · N」', async () => {
+  it('场景页的筛选收在弹层里：范围、类别、发起者（芯片，IA-39）；没选「全部」的项计入「筛选 · N」', async () => {
     const { wrapper } = await mountTree('/', scenarioFiles())
     await wrapper.find('[data-rail=scenes]').trigger('click')
     expect(wrapper.find('.scenario-list').exists()).toBe(true)
@@ -133,7 +133,7 @@ describe('LY-3、LY-4d 竖栏与筛选（负责人 2026-11-08 走查）', () => 
     const pop = wrapper.find('[data-filter-pop]')
     expect(pop.find('[aria-label=范围]').exists()).toBe(true)
     expect(pop.find('[aria-label=类别]').exists()).toBe(true)
-    expect(pop.find('select[aria-label=按发起者筛选]').exists()).toBe(true)
+    expect(pop.find('[aria-label=发起者] button').text()).toBe('全部')
     await pop.findAll('[aria-label=范围] button')[1].trigger('click')
     expect(wrapper.find('[data-filter-count]').text()).toBe('1')
   })

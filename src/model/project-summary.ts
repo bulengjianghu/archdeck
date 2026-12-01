@@ -1,6 +1,6 @@
 /** 项目列表页展示的项目摘要（由接入层在 Node 侧算好，页面只展示） */
 import type { SourceDef } from './types'
-import type { DesignInfo } from './design'
+import type { DesignInfo, DesignStatus } from './design'
 import type { ReviewCounts } from './review/types'
 
 export interface ProjectSummary {
@@ -23,7 +23,32 @@ export interface ProjectSummary {
   health?: ProjectHealth
   /** 设计版本（ADR-0002） */
   designs: DesignInfo[]
+  /** IA-27（ADR-0095 决策 6，第二十八轮波 3 F）：本地状态——未检查（写原因）/ 无待办 / 有待办（件数同 desk.todo.project.count）；开发服务器另算后附上 */
+  local?: LocalCheck
+  /** IA-28：待你认可的设计个数——停在认可前、检查单无阻塞（awaitsApproval）；不与核对件数相加 */
+  awaiting?: number
 }
+
+/**
+ * IA-27：项目的本地状态三态。件数是返工清单 error + warning（与 desk.todo.project.count 同口径，TD-1、TD-2）；
+ * 「新增 k」只在有可靠基线时给（k = 基线外的新增违规，U8；为 0 不写）。
+ */
+export type LocalCheck = { state: 'unchecked'; reason: string } | { state: 'clear' } | { state: 'todo'; count: number; added?: number }
+
+/**
+ * IA-27 的判定：读不出结果（描述没加载、事实读取失败）或缺基线 → 未检查（原因）；否则 0 件无待办、N 件有待办。
+ * 议（波 3 chrome）：「缺基线」按 10 F 表归「未检查」——没有基线时新增与存量分不开，件数不写。
+ */
+export function localCheckOf(i: { reason?: string; baseline: boolean; count: number; added: number }): LocalCheck {
+  if (i.reason) return { state: 'unchecked', reason: i.reason }
+  if (!i.baseline) return { state: 'unchecked', reason: '缺基线' }
+  if (!i.count) return { state: 'clear' }
+  return { state: 'todo', count: i.count, ...(i.added > 0 ? { added: i.added } : {}) }
+}
+
+/** IA-28：停在认可前（起草中、评审中）且认可前检查单没有阻塞项的设计，才算「待你认可」 */
+export const awaitsApproval = (status: DesignStatus, canAccept: boolean): boolean => (status === 'draft' || status === 'reviewing') && canAccept
+
 
 /** 项目健康度（Q10）：源码归属与代码事实的摘要；读不到事实时只有 note */
 export interface ProjectHealth {

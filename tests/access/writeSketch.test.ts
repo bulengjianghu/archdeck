@@ -277,6 +277,8 @@ describe('B6 新建设计', () => {
       name: '新设计',
       status: 'draft',
       goal: '一句话',
+      // 第二十八轮波 3 G：只有一张草图时记下设计的挂载点（设计列表写「挂在 X」）
+      mount: 'core.a',
       base: { generatedAt: '2026-10-22' },
     })
     expect(parse(read('designs/n/sketches/core.a.yaml')).sketch).toEqual({ id: 'n', mount: 'core.a', lifetime: 'until-implemented', modules: [] })

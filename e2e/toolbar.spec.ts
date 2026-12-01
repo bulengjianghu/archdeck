@@ -4,7 +4,7 @@
  * 三区页头同高、底线对齐与选中不改宽度（LY-2、I3、I6）见 system-views.spec。
  */
 import { expect, test, type Page } from '@playwright/test'
-import { openDesk, openFilters, openProjectMenu, query, sidebar, sidePage, switchVersion } from './helpers'
+import { openDesignFromPage, openDesk, openFilters, openProjectMenu, query, sidebar, sidePage } from './helpers'
 
 const head = (page: Page) => page.locator('[data-head="canvas"]')
 const title = (page: Page) => page.locator('.canvas-title')
@@ -69,24 +69,36 @@ test('LY-37（ADR-0092）：场景只在侧栏场景页选，选定即进入回�
   await expect(head(page).locator('[data-lens="claim"]')).toHaveClass(/\bon\b/)
 })
 
-test('验收 6.42 第 2 条：项目菜单切版本（版本胶囊 × 回当前版本）、所有项目；没有编辑骨架、新建设计（TB-6、TB-9；IA-16、IA-36）', async ({ page }) => {
+test('验收 6.42 第 2 条（波 3 G 改写，IA-14）：项目菜单只有「所有项目」、没有版本下拉；提交历史在页头「⋯」；设计从「设计」页打开，版本胶囊 × 回当前版本', async ({
+  page,
+}) => {
   await openDesk(page, '/p/h5p-arch-desk')
   await openProjectMenu(page)
   const menu = page.getByRole('menu', { name: '项目' })
   await expect(menu.getByRole('menuitem')).toHaveText(['所有项目'])
-  await expect(menu.locator('select[aria-label="切换版本"] optgroup[label^="已归档"] option', { hasText: '二期 · 动态视角' })).not.toHaveCount(0)
+  await expect(page.locator('select[aria-label="切换版本"]')).toHaveCount(0)
+  await expect(page.getByTestId('project-version')).toHaveText(/^当前版本/)
   await page.keyboard.press('Escape')
-  await openProjectMenu(page)
 
-  // 切到一个设计版本：菜单收起，画布左上角出现版本胶囊，× 回到当前版本
-  await switchVersion(page, 'phase2-dynamic/r4')
-  await expect(page).toHaveURL(/\/d\/phase2-dynamic\/r4/)
-  await expect(menu).toBeHidden()
+  // 提交历史在「⋯」：第一项是当前版本
+  await head(page).getByRole('button', { name: '更多' }).click()
+  await head(page).getByTestId('commit-history').click()
+  const history = head(page).getByRole('group', { name: '提交历史' })
+  await expect(history.getByRole('menuitem').first()).toContainText('当前版本')
+  await page.keyboard.press('Escape')
+
+  // 设计从「设计」页打开：侧栏页头灰字写设计名；草图的身份与「退出」在画布页头（H12），画布上不再有版本胶囊
+  await openDesignFromPage(page, 'phase2-dynamic')
+  await expect(page).toHaveURL(/\/d\/phase2-dynamic\/sketch/)
+  await expect(page.getByTestId('project-version')).toHaveText('二期 · 动态视角')
+  await expect(page.getByTestId('version-chip')).toHaveCount(0)
+  await head(page).getByTestId('exit-sketch').click()
+  await expect(page).toHaveURL(/#\/p\/h5p-arch-desk(\?|$)/)
+
+  // 设计轮次（旧设计的轮次）：画布左上角版本胶囊，× 回到当前版本
+  await openDesk(page, '/p/h5p-arch-desk/d/phase2-dynamic/r4')
   const chip = page.getByTestId('version-chip')
   await expect(chip).toContainText('二期 · 动态视角 · r4')
-  await openProjectMenu(page)
-  await expect(menu.getByRole('menuitem')).toHaveText(['所有项目'])
-  await page.keyboard.press('Escape')
   await chip.getByRole('button', { name: '回到当前版本' }).click()
   await expect(page).toHaveURL(/#\/p\/h5p-arch-desk(\?|$)/)
   await expect(chip).toHaveCount(0)
@@ -154,7 +166,8 @@ test('验收 6.42 第 4 条：⌘K 打开搜索，选中结果后画布定位；
 
   await head(page).getByRole('button', { name: '更多' }).click()
   const more = page.getByRole('menu', { name: '更多' })
-  await expect(more.getByRole('menuitem')).toHaveText([/怎么读这张图/, '快捷键'])
+  // 波 3 G（IA-14）：提交历史也在「⋯」
+  await expect(more.getByRole('menuitem')).toHaveText([/提交历史/, /怎么读这张图/, '快捷键'])
   await more.getByRole('menuitem', { name: '快捷键' }).click()
   const guide = page.getByRole('dialog', { name: '怎么读这张图' })
   await expect(guide.locator('[data-section="keys"]')).toBeInViewport()

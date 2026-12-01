@@ -24,7 +24,8 @@ test.afterEach(async () => {
 
 const dock = (page: Page) => page.locator('[data-region="views"]')
 const dialogue = (page: Page) => dock(page).getByTestId('dialogue')
-const bar = (page: Page) => page.locator('.info-bar')
+/** 第二十八轮波 3 G：信息条并进画布页头 */
+const bar = (page: Page) => page.locator('[data-head="canvas"]')
 
 test('用例 9（IA-34）：智能体写草图后页面出改动；改动页底部「设计认可」带理由确认 → 已认可、任务单；界面没有任何编辑与回到起草；当前版本重新生成后自动重算', async ({
   page,
@@ -39,7 +40,7 @@ test('用例 9（IA-34）：智能体写草图后页面出改动；改动页底�
   await expect(page.getByTestId('sketch-readonly')).toContainText('只读')
   for (const name of ['保存', '撤销', '重做', '放弃', '校验', '回到起草', '拆成任务'])
     await expect(bar(page).getByRole('button', { name, exact: true })).toHaveCount(0)
-  await bar(page).getByTestId('sketch-more').click()
+  await bar(page).getByRole('button', { name: '更多' }).click()
   await expect(page.getByTestId('copy-expand')).toBeVisible()
   await page.keyboard.press('Escape')
 
@@ -66,7 +67,7 @@ test('用例 9（IA-34）：智能体写草图后页面出改动；改动页底�
   await dlg.getByTestId('accept-reason').fill('草图与方案对齐')
   await dlg.getByTestId('accept-confirm').click()
   await expect(dlg).toHaveCount(0, { timeout: LOAD_BUDGET })
-  await expect(bar(page).locator('.chip.accepted')).toHaveText('已认可', { timeout: LOAD_BUDGET })
+  await expect(page.getByTestId('sketch-readonly')).toHaveText('已认可 · 只读', { timeout: LOAD_BUDGET })
   await expect(page.getByTestId('sketch-readonly')).toHaveText('已认可 · 只读')
   expect(yaml()).toMatch(/status: accepted/)
   expect(yaml()).toMatch(/approval:[\s\S]*sketches\/state\.transition\.yaml: [0-9a-f]{40}/)

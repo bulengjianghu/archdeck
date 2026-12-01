@@ -20,7 +20,6 @@ import GraphCanvas from './GraphCanvas.vue'
 import CanvasTitle from './CanvasTitle.vue'
 import CanvasHead from './CanvasHead.vue'
 import ProjectMenu from './ProjectMenu.vue'
-import InfoBar from './infobar/InfoBar.vue'
 import GuideDialog from './GuideDialog.vue'
 import { OPEN_GUIDE, type GuideSection } from './shared/guide'
 import PlayerBar from './PlayerBar.vue'
@@ -311,7 +310,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
     </div>
     <section v-show="!viewFill" class="sys" aria-label="系统">
       <CanvasHead v-model:search="searchOpen" />
-      <InfoBar v-if="version && desk.status.value === 'ready'" />
       <main ref="canvasArea" class="canvas-area" data-region="canvas" :style="viewsShown ? undefined : { '--views-pill-h': '34px' }">
         <div v-if="desk.status.value === 'loading'" class="state">正在加载架构描述…</div>
         <div v-else-if="desk.status.value === 'error'" class="state error">

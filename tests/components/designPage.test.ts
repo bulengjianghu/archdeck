@@ -28,7 +28,15 @@ const BASE = {
 const baseline = loadModel([SYSTEM, BASE]).index
 const SKETCH = { path: 'sketches/core.a.yaml', text: sketchText(seedFromBaseline('core.a', baseline, { id: 'd' })) }
 const DESIGNS = [
-  { id: 'd', name: '会话收口', status: 'draft' as const, revisions: [], problems: [], sketches: [{ mount: 'core.a', file: 'designs/d/sketches/core.a.yaml' }] },
+  {
+    id: 'd',
+    name: '会话收口',
+    status: 'draft' as const,
+    mount: 'core.a',
+    revisions: [],
+    problems: [],
+    sketches: [{ mount: 'core.a', file: 'designs/d/sketches/core.a.yaml' }],
+  },
   { id: 'old', name: '旧设计', status: 'implemented' as const, revisions: [], problems: [] },
 ]
 const routes = [
@@ -62,11 +70,11 @@ async function open(version?: { design: string; revision: string }) {
 }
 
 describe('IA-36（H11）：浏览时的「设计」页', () => {
-  it('只读一行；推进中列出设计（名称、状态、几张草图）；已归档折成一行；没有新建', async () => {
+  it('只读一行；推进中列出设计（名称、状态、挂在哪 · 几张草图，波 3 G）；已归档折成一行；没有新建', async () => {
     const { w, router } = await open()
     expect(w.get('[data-testid="design-readonly"]').text()).toBe('只读 · 新建和修改由智能体执行')
     const rows = w.findAll('[data-testid="design-row"]')
-    expect(rows.map(r => r.text())).toEqual(['会话收口起草中1 张草图'])
+    expect(rows.map(r => r.text())).toEqual(['会话收口起草中挂在A · 1 张草图'])
     expect(w.text()).toContain('已归档 · 1')
     expect(w.findAll('button').map(b => b.text())).not.toContain('新建设计')
     await rows[0].trigger('click')

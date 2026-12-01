@@ -1,6 +1,6 @@
 /** 入门页与分层总览（W-10、ADR-0029 三问四修饰、O6、O7、DV-6、DV-9）：「帮助」打开「怎么读这张图」；带内 +N 单击临时展开、不改层次；版本切换里已归档的设计单独一组；设计面板链到 ADR */
 import { expect, test } from '@playwright/test'
-import { openDesk, query, collapseDisplay, openPanel, showView } from './helpers'
+import { openDesk, query, collapseDisplay, openPanel, showView, sidePage } from './helpers'
 
 test('「⋯ 更多 → 怎么读这张图」打开「怎么读这张图」：结构 / 交互 / 读一条线（三问四修饰）/ 运行 / 对照与治理，另有三视角共享一段（W-10、ADR-0031），Esc 关闭', async ({
   page,
@@ -80,10 +80,11 @@ test('O6、O7 修订（验收 75 第四节第 2 条）：1440×900、三栏全�
   await expect(page.locator('.vue-flow__node[data-id="more:infra"] .more.expanded')).toHaveCount(0)
 })
 
-test('DV-6、DV-9：已归档的设计在版本切换里单独一组；设计面板的 ADR 链接在资料区预览', async ({ page }) => {
+test('DV-6、DV-9（波 3 G 改写）：已归档的设计在「设计」页折成一组；设计面板的 ADR 链接在资料区预览', async ({ page }) => {
   await openDesk(page, '/p/h5p-arch-desk')
-  await openPanel(page) // 抽屉缺省收起（第二十轮 §4）
-  await expect(page.locator('select[aria-label="切换版本"] optgroup[label^="已归档"] option', { hasText: '二期 · 动态视角' })).not.toHaveCount(0)
+  await sidePage(page, 'design')
+  await page.locator('[data-testid="design-page"] .fold', { hasText: '已归档' }).click()
+  await expect(page.locator('[data-testid="design-page"] [data-design="phase2-dynamic"]')).toContainText('二期 · 动态视角')
   await openDesk(page, '/p/h5p-arch-desk/d/phase2-dynamic/r4')
   await openPanel(page) // 抽屉缺省收起（第二十轮 §4）
   await page.locator('.design-section .adr button').click()
