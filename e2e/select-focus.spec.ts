@@ -11,15 +11,26 @@ const nodeFaded = (page: Page, id: string) => graphNode(page, id).locator('.dim'
 const marks = (page: Page) => page.getByTestId('impact-mark')
 const choice = (page: Page, c: 'none' | 'in' | 'out' | 'both') => page.locator(`.module-structure .segmented button[data-choice="${c}"]`)
 
-test('L27：分层总览选中「元素族」——它往外的依赖边与到「宿主与演示」的边都亮，无关的边变淡，没有牵动 / 依赖标记', async ({ page }) => {
+test('L27：分层总览选中「元素族」——它自己的依赖边都亮，无关的边变淡，无关层的模块变淡，没有牵动 / 依赖标记', async ({ page }) => {
   await openDesk(page, '/p/media-web-player?v=s&sel=m:providers.element')
-  // 第二十七轮审核返修 F3（ADR-0091，01 2-2）：事实态也按层收束——到「数据管线」有 2 个相关模块，收成一束落到带上；只有一个相关模块的仍画到模块
-  const own = ['providers.element->pipeline', 'providers.element->share.core', 'host.demo->providers.element']
-  for (const id of own) await expect(page.locator(`.vue-flow__edge-dep[data-id="chip:bundle:${id}"]`)).toBeAttached()
-  for (const id of own) expect(await faded(page, `chip:bundle:${id}`)).toBe(false)
-  expect(await faded(page, 'bundle:host->kit')).toBe(true)
-  expect(await faded(page, 'bundle:kit->pipeline')).toBe(true)
+  await waitSettled(page)
+  // 第二十八轮收尾：边从当前描述与代码事实画出来的那一份取（不写死 ID，描述重生成后边会变）——id 里带「providers.element」的是它自己的一跳
+  // （事实态按层收束 F3：到同一带有 ≥ 2 个相关模块时收成 chip:bundle:<模块>-><带>）
+  await expect(page.locator('.canvas[data-facts="ready"]').first()).toBeAttached({ timeout: 60_000 })
+  const depIds = () => page.locator('.vue-flow__edge-dep').evaluateAll(els => els.map(e => e.getAttribute('data-id')!))
+  await expect.poll(async () => (await depIds()).some(id => id.includes('providers.element'))).toBe(true)
+  const ids = await depIds()
+  const own = ids.filter(id => /(^|[:>])providers\.element(->|$)/.test(id) || id.endsWith('->providers.element'))
+  const rest = ids.filter(id => !own.includes(id))
+  expect(own.length).toBeGreaterThan(0)
+  expect(rest.length).toBeGreaterThan(0)
+  for (const id of own) expect(await faded(page, id)).toBe(false)
+  for (const id of rest) expect(await faded(page, id)).toBe(true)
+  // 一跳够不着的层（这里是播放器 Kit）里的模块变淡；一跳到达的层（数据管线）不淡
+  const touched = (band: string) => own.some(id => id.includes(`->${band}`) || id.includes(`${band}->`) || id.includes(`->${band}.`))
+  expect(touched('kit')).toBe(false)
   expect(await nodeFaded(page, 'kit.kernel')).toBeGreaterThan(0)
+  expect(touched('pipeline')).toBe(true)
   expect(await nodeFaded(page, 'pipeline.latency')).toBe(0)
   await expect(marks(page)).toHaveCount(0)
 })
@@ -76,20 +87,47 @@ test('K15b：面板点「影响面」出现距离标记；换选中后标记消�
   await expect(choice(page, 'none')).toHaveClass(/on/)
 })
 
-test('K15d：「延迟决策律」的影响面查询——经具名接口（validateLatencyConfig）或只经再导出使用它的标为可能波及', async ({ page }) => {
+test('K15d：「延迟决策律」的影响面查询——只经可截断处（具名接口或只再导出）到达的标为可能波及；画布按带投影、面板按模块列，都与影响面查询同一份', async ({
+  page,
+}) => {
   await openDesk(page, '/p/media-web-player?v=s&sel=m:pipeline.latency')
   await openCheckList(page, 'boundary.structure')
   await choice(page, 'in').click()
-  // 分层总览按带投影（K15b③）：宿主与演示只经可截断处到达，整带可能波及；播放器 Kit 有会话内核必然波及
-  const mark = (id: string) => graphNode(page, id).getByTestId('impact-mark').first()
-  await expect(mark('host')).toHaveAttribute('data-possible', '')
-  await expect(mark('host')).toHaveAttribute('title', /可能波及/)
-  await expect(mark('kit')).not.toHaveAttribute('data-possible', '')
-  // 面板清单按模块列：会话规则（经 validateLatencyConfig）、管线契约（只再导出）标「可能」，决策律以外的直接调用者不标
+  // 第二十八轮收尾：期望从同一份影响面查询取（K15b、K15d），不写死哪个带、哪个模块——描述重生成后谁波及谁会变
+  // 读面板与画布共用的那一份查询结果（desk.facts.queried）
+  await expect(page.locator('.module-structure .side[data-dir="in"]')).toBeVisible()
+  const imp = await page.evaluate(() => {
+    type Q = {
+      impact: { incoming: { module: string; distance: number; possible?: boolean }[] }
+      level: Map<string, { direction: string; possible?: boolean }> | null
+    }
+    const r = (window as unknown as { __desk: { facts: { queried: { value: Q | null } } } }).__desk.facts.queried.value!
+    return {
+      incoming: r.impact.incoming,
+      level: [...(r.level ?? new Map())].filter(([, x]) => x.direction === 'in' || x.direction === 'both').map(([id, x]) => ({ id, possible: !!x.possible })),
+    }
+  })
+  // 本例要同时有「可能波及」与「必然波及」，K15d 才有区分可看
+  expect(imp.incoming.some(e => e.possible)).toBe(true)
+  expect(imp.incoming.some(e => !e.possible)).toBe(true)
+  // 画布：按带投影（K15b③），每个往里波及的带都有标记，「可能」与查询一致
+  expect(imp.level.length).toBeGreaterThan(0)
+  for (const b of imp.level) {
+    const mark = graphNode(page, b.id).getByTestId('impact-mark').first()
+    await expect(mark).toBeAttached()
+    if (b.possible) await expect(mark).toHaveAttribute('data-possible', '')
+    else await expect(mark).not.toHaveAttribute('data-possible', '')
+  }
+  // 面板：距离 1 的清单按模块列，「可能」标记逐个与查询一致
   const side = page.locator('.module-structure .side[data-dir="in"]')
   await expect(side).toContainText('其中可能波及')
-  const row = (name: string) => side.locator('details.dist').first().locator('li', { hasText: name })
-  await expect(row('会话规则').getByTestId('impact-possible')).toBeVisible()
-  await expect(row('管线契约').getByTestId('impact-possible')).toBeVisible()
-  await expect(row('画面冻结').getByTestId('impact-possible')).toHaveCount(0)
+  const near = imp.incoming.filter(e => e.distance === 1)
+  const rows = side.locator('details.dist').first().locator('li:has([data-ref-module])')
+  await expect(rows.first()).toBeVisible()
+  for (const li of await rows.all()) {
+    const id = await li.locator('[data-ref-module]').getAttribute('data-ref-module')
+    const e = near.find(x => x.module === id)
+    expect(e, `距离 1 清单里的 ${id} 在影响面查询里`).toBeTruthy()
+    await expect(li.getByTestId('impact-possible')).toHaveCount(e!.possible ? 1 : 0)
+  }
 })

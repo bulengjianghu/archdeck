@@ -4,10 +4,11 @@ import { LOAD_BUDGET, graphNode, openDesk, openPropsDrawer, query } from './help
 
 test('首页列出项目，进入 h5player 看到分层总览；双击层下钻，面包屑返回', async ({ page }) => {
   await page.goto('./')
-  const card = page.locator('a.card', { hasText: 'H5Player' })
+  // 波 3 F（IA-26）：项目列表是表格，一行一个项目，行末「打开 →」
+  const row = page.locator('.project-row[data-project="h5player"]')
   // 全新开发服务第一次读项目列表实测 3–14 s（冷启动），与 openDesk 的首次加载同一预算
-  await expect(card).toBeVisible({ timeout: LOAD_BUDGET })
-  await card.click()
+  await expect(row).toBeVisible({ timeout: LOAD_BUDGET })
+  await row.getByRole('link', { name: '打开 →' }).click()
   await expect(page.locator('.vue-flow__node-band')).toHaveCount(4)
 
   await graphNode(page, 'infra').locator('.name').dblclick()
