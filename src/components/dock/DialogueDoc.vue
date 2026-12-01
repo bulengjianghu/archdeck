@@ -458,8 +458,6 @@ const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '�
           </button>
           <!-- DA-15、DL-59：这个模式用的模型与推理强度 -->
           <span v-if="profile && !collapsed" class="profile" data-testid="agent-profile" :title="profile.title">{{ profile.text }}</span>
-          <!-- DL-34：设计已认可 / 已实现 / 已放弃时只能问 -->
-          <span v-if="inSketch && s.lock" class="lock-note" data-testid="dialogue-lock">{{ s.lock }}</span>
           <span class="sp" />
           <button class="ibtn" title="贴图：选择图片文件" aria-label="贴图" @click="fileInput?.click()">⎙</button>
           <input

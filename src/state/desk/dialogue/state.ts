@@ -209,8 +209,8 @@ const empty = (i: DialogueInput) => !i.text.trim() && !i.images.length
 
 /** 开一轮：记下用户条目（带此刻的锚点），进入运行 */
 function begin(s: DialogueState, input: DialogueInput): DialogueState {
-  // DL-72：草图里「改 / 问」合一——一律按「改」发，锁定（DL-34）时按「问」发；别处照输入的模式（锁定时「改」按「问」，重讲只对模块）
-  const mode = s.perspective === 'sketch' ? sketchMode(s.lock) : modeFor(s.anchor, s.lock && input.mode === 'edit' ? 'ask' : input.mode)
+  // PO-10：只问；重讲（W5，单个模块）在浏览与草图里都可以，锚点不是模块时按问发
+  const mode = modeFor(s.anchor, input.mode)
   const seq = s.seq + 1
   const turn = `${s.session}-t${seq}`
   // DL-102：芯片 ✕ 过的一句不带主语（草图里锚点由当前张兜底，不受影响）；发出即复原

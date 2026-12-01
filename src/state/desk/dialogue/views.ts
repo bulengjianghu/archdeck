@@ -194,3 +194,29 @@ export function turnsOf(transcript: readonly DialogueEntry[]): TurnView[] {
 export function openTurns(turns: readonly TurnView[], n: number = MEMORY_LIMITS.rounds): boolean[] {
   return turns.map((t, k) => k >= turns.length - n || !t.restored)
 }
+
+/**
+ * 重讲一个模块的状态（W5，ADR-0098 决策 3；高保真 H28；第二十八轮 L-UI EX-30，议）：
+ * 讲解中（这一轮在跑、是重讲、锚在这个模块）→ running；否则看转录里最后一次对这个模块的重讲：落了 → applied，被拒 → rejected（带原因）；
+ * 停止、出错或从没讲过 → idle。只看这一次会话的转录（不落盘的当前版本对话；设计里随设计转录恢复）。
+ */
+export type RenarrateView = { state: 'idle' } | { state: 'running' } | { state: 'applied' } | { state: 'rejected'; reasons: string[] }
+
+export function renarrateView(
+  transcript: readonly DialogueEntry[],
+  run: { status: 'idle' } | { status: 'running'; turn: string; mode: string },
+  module: string,
+): RenarrateView {
+  const last = transcript[transcript.length - 1]
+  const onModule = (e: DialogueEntry | undefined) => e?.role === 'user' && e.input.mode === 'renarrate' && e.anchor.kind === 'module' && e.anchor.module === module
+  if (run.status === 'running' && run.mode === 'renarrate' && onModule(last)) return { state: 'running' }
+  for (let k = transcript.length - 1; k >= 0; k--) {
+    const u = transcript[k]
+    if (u.role !== 'user' || u.input.mode !== 'renarrate') continue
+    if (!onModule(u)) continue
+    const r = transcript[k + 1]
+    if (r?.role !== 'agent' || !r.outcome || 'kind' in r.outcome) return { state: 'idle' }
+    return r.outcome.applied ? { state: 'applied' } : { state: 'rejected', reasons: r.outcome.reasons }
+  }
+  return { state: 'idle' }
+}

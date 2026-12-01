@@ -3,6 +3,8 @@
  * 一轮 = 读描述 → 模型层构造上下文包（锚点、题解、骨架字段、代码事实摘要、可用查询、讲法要求）→ 贴图落到临时目录 → 起子进程；
  * 输出经推送通道（`arch-agent:event`）流到页面。设计里的对话按设计落盘（designs/<设计>/dialogue/，AI 拥有、不登记指纹），
  * 当前版本上的对话不落盘（DA-1）。重讲的收尾交给 writeExplainer（DL-8）。
+ * 第二十八轮（PO-10，ADR-0098；规格 §10）：页面对话只有两种——问（只读问答）与重讲（单个模块的图解，唯一的写入例外，W5）；
+ * 「改」（AI 改草图、记录操作、补记提议卡结果）撤掉，写草图归智能体（sketch write）。
  */
 import fs from 'node:fs'
 import os from 'node:os'
@@ -10,8 +12,6 @@ import path from 'node:path'
 import {
   ANCHOR_KINDS,
   buildContextPack,
-  editLock,
-  isTranscriptProposal,
   loadModel,
   packPrompt,
   type AgentBlock,
@@ -22,7 +22,7 @@ import {
   type RecentRound,
   type SketchContext,
 } from '../src/model'
-import { applyRecordOps, readDesignRecord } from './designNotes'
+import { readDesignRecord } from './designNotes'
 import type { AgentRunner, DialogueEvent } from './agentProcess'
 import { readProject } from './readModelDir'
 import { readSourceTree } from './readSource'
@@ -40,7 +40,7 @@ export interface TurnBody {
   text: string
   images?: { name: string; type: string; dataUrl: string }[]
   design?: string
-  /** 改（DA-6）：草图里的上下文，页面从编辑会话构造（DL-14） */
+  /** 草图里的上下文（问的时候带当前张，DL-14），页面从编辑会话构造 */
   sketch?: SketchContext
   /** DL-69：最近几轮的摘要（页面从转录取；只在设计里） */
   recent?: RecentRound[]
@@ -74,16 +74,14 @@ const IMAGE_EXT: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'j
 function validBody(b: Partial<TurnBody>): TurnBody {
   if (!b || typeof b.turn !== 'string' || !/^[\w-]{1,60}$/.test(b.turn)) throw new TurnInvalid('缺轮次编号')
   if (typeof b.session !== 'string' || !/^[\w-]{1,40}$/.test(b.session)) throw new TurnInvalid('缺对话会话编号')
-  if (b.mode !== 'ask' && b.mode !== 'renarrate' && b.mode !== 'edit') throw new TurnInvalid('mode 只能是 ask / renarrate / edit')
+  // PO-10：页面的对话只问；重讲是唯一的写入例外（W5）
+  if (b.mode !== 'ask' && b.mode !== 'renarrate') throw new TurnInvalid('mode 只能是 ask / renarrate（改草图由智能体经 CLI / MCP 写）')
   if (typeof b.text !== 'string') throw new TurnInvalid('缺 text')
   const a = b.anchor as Anchor | undefined
   if (!a || !(ANCHOR_KINDS as readonly string[]).includes(a.kind)) throw new TurnInvalid('缺锚点')
   if (b.mode === 'renarrate' && a.kind !== 'module') throw new TurnInvalid('重讲要锚在一个模块上')
   if ((b.images?.length ?? 0) > IMAGE_LIMIT.count) throw new TurnInvalid(`一轮至多 ${IMAGE_LIMIT.count} 张图`)
   if (b.design !== undefined && !/^[\w.-]+$/.test(b.design)) throw new TurnInvalid('设计名不合法')
-  // DA-2、DA-6：改只在设计的草图里，且总带着草图上下文
-  if (b.mode === 'edit' && (!b.design || !b.sketch || typeof b.sketch !== 'object' || typeof b.sketch.mount !== 'string'))
-    throw new TurnInvalid('改要在设计的草图里发，并带草图上下文')
   return b as TurnBody
 }
 
@@ -127,9 +125,6 @@ export async function startTurn(
   if (!payload) return { ok: false, error: `项目不存在：${project}`, status: 404 }
   const designDir = body.design ? path.join(ctx.modelRoot, project, 'designs', body.design) : null
   if (designDir && !fs.existsSync(designDir)) return { ok: false, error: `设计不存在：${body.design}`, status: 404 }
-  // DL-34：已认可 / 已实现 / 已放弃的设计里不能「改」（服务端兜底，页面同口径）
-  const lock = body.mode === 'edit' ? editLock(payload.designs?.find(d => d.id === body.design)?.status) : null
-  if (lock) return { ok: false, error: lock, status: 409 }
   const { index } = loadModel(payload.files)
   const a = body.anchor
   // 草图里的锚点可以是草图里才有的模块（DA-2），不按当前版本查
@@ -154,7 +149,7 @@ export async function startTurn(
     images,
     facts,
     ...(body.mode === 'renarrate' && a.kind === 'module' ? { notes: readNotes(ctx.modelRoot, project, a.module) } : {}),
-    ...(body.mode === 'edit' && body.sketch ? { sketch: body.sketch } : {}),
+    ...(body.mode === 'ask' && body.sketch && typeof body.sketch === 'object' ? { sketch: body.sketch } : {}),
     // DL-69：设计里每轮带设计记录全文（读盘）与页面给的最近几轮摘要
     ...(body.design && body.mode !== 'renarrate'
       ? { memory: { record: readDesignRecord(ctx.modelRoot, project, body.design), recent: recentOf(body.recent) } }
@@ -185,13 +180,7 @@ export async function startTurn(
             }
             return applyRenarrate(ctx.modelRoot, project, ctx.root, a.module, b)
           }
-        : body.mode === 'edit' && body.design
-          ? // DL-67：记录操作在推送「说完」之前写进 notes.yaml，结果随「说完」报出（页面并进提议卡）
-            async (blocks: AgentBlock[]) => {
-              const record = applyRecordOps(ctx.modelRoot, project, body.design!, blocks)
-              return record ? { record } : undefined
-            }
-          : undefined,
+        : undefined,
     // 设计里的对话随设计落盘（一轮一行）；当前版本上的不落
     settled: transcript
       ? (e: DialogueEvent) => {
@@ -202,22 +191,4 @@ export async function startTurn(
       : undefined,
   })
   return started.ok ? { ok: true, turn: body.turn } : { ok: false, error: started.error, status: 409 }
-}
-
-/**
- * DL-51（收尾 S3）：补记提议卡的结果——页面把一轮的改动块应用到编辑会话后才知道动了哪几号、牵动谁，
- * 随设计的转录追加一行 `{ at, turn, outcome }`，读回时按轮次并进那一轮（与那一轮的记录谁先落盘无关）
- */
-export function recordOutcome(modelRoot: string, project: string, raw: unknown): { ok: true } | { ok: false; error: string; status: number } {
-  const b = (raw ?? {}) as { design?: unknown; turn?: unknown; outcome?: unknown }
-  if (typeof b.design !== 'string' || !/^[\w.-]+$/.test(b.design)) return { ok: false, error: '设计名不合法', status: 400 }
-  if (typeof b.turn !== 'string' || !/^[\w-]{1,60}$/.test(b.turn)) return { ok: false, error: '缺轮次编号', status: 400 }
-  if (!isTranscriptProposal(b.outcome)) return { ok: false, error: '提议卡结果不合法', status: 400 }
-  if (!/^[\w.-]+$/.test(project)) return { ok: false, error: '项目名不合法', status: 400 }
-  const designDir = path.join(modelRoot, project, 'designs', b.design)
-  if (!fs.existsSync(path.join(designDir, 'design.yaml'))) return { ok: false, error: `设计不存在：${b.design}`, status: 404 }
-  const file = path.join(designDir, 'dialogue', 'transcript.jsonl')
-  fs.mkdirSync(path.dirname(file), { recursive: true })
-  fs.appendFileSync(file, `${JSON.stringify({ at: new Date().toISOString(), turn: b.turn, outcome: b.outcome })}\n`)
-  return { ok: true }
 }

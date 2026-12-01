@@ -39,7 +39,6 @@ import { STAGE_DISPLAY, useStageDisplay } from './stage/useStageDisplay'
 import { useEvolutionPrefs } from './display/useEvolutionPrefs'
 import { useAssemblyPrefs } from './display/useAssemblyPrefs'
 import EditDialog from './edit/EditDialog.vue'
-import { ask } from './edit/useEditDialog'
 import { confirmLeave } from './edit/leave'
 
 const props = defineProps<{ project: string; design?: string; revision?: string; commit?: string; base?: string; intent?: string; task?: string }>()
@@ -236,17 +235,6 @@ watch(
     if (n) openSidePage(sideNav, desk, 'changes')
   },
 )
-// CI-5、DL-2：撤回有级联 / 之后又被改过时先列出确认（与编辑的二次确认同一对话框）
-watch(
-  () => desk.edit.changes.pending.value,
-  async p => {
-    if (!p) return
-    const ok = await ask({ title: p.title, lines: p.lines, ok: '撤回', danger: true })
-    if (ok) p.confirm()
-    else desk.edit.changes.cancelPending()
-  },
-)
-
 // TB-4：搜索面板——⌕ 或 ⌘K（Ctrl+K）打开，再按关闭；焦点在输入框里也生效
 const searchOpen = ref(false)
 function onSearchKey(e: KeyboardEvent) {

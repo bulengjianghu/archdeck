@@ -42,7 +42,7 @@ import {
   transcriptEntries,
   type TranscriptRecord,
 } from './state'
-import { checkDiagrams, citeViews, digestOf, recentRounds, type DiagramView, type NoteSegmentView } from './views'
+import { checkDiagrams, citeViews, digestOf, recentRounds, renarrateView, type DiagramView, type NoteSegmentView } from './views'
 
 export * from './anchor'
 export * from './ports'
@@ -214,6 +214,13 @@ export function createDialogue({ project, index, selection, level, step, perspec
       openTab()
     },
     send: (input: DialogueInput) => dispatch({ type: 'send', input }),
+    /** W5（H27、H28）：单个模块的重讲——锚到这个模块、按「重讲」发出一轮（只写图解读物，经同一判别与依据盖章） */
+    renarrate(module: string, text = '按当前描述重新讲这个模块的图解') {
+      dispatch({ type: 'setAnchor', anchor: { kind: 'module', module } })
+      dispatch({ type: 'send', input: { text, mode: 'renarrate', images: [] } })
+    },
+    /** W5：这个模块的重讲状态（讲解中 / 已更新 / 没通过检查） */
+    renarrateOf: (module: string) => renarrateView(state.value.transcript, state.value.run, module),
     /**
      * I8 askDialogue（DL-104，ADR-0092）：展开对话条并把一句预填的话放进输入框（不发送，人看过再发）；给了模块时锚点改到它。
      * 「加检查」「让 AI 改描述」「据此起草」都走这里

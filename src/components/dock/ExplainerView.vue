@@ -10,6 +10,7 @@ import { useDesk } from '@/state/inject'
 import { moduleName } from '@/model'
 import ExplainerDoc from './ExplainerDoc.vue'
 import DesignExplainerDoc from './DesignExplainerDoc.vue'
+import RenarrateBar from './RenarrateBar.vue'
 import { explainerLinks } from './explainerLinks'
 
 const desk = useDesk()
@@ -40,6 +41,8 @@ const name = (id: string) => (idx.value ? moduleName(idx.value, id) : id)
   <DesignExplainerDoc v-if="desk.designExplainers.active.value" />
   <ExplainerDoc v-else-if="own" :key="own" :module="own" />
   <div v-else class="explainer-empty" data-testid="explainer-empty">
+    <!-- H28 ①：选中的模块还没有图解——「讲一份 ›」（W5） -->
+    <RenarrateBar v-if="subject?.kind === 'module'" :module="subject.id" :has="false" />
     <p class="lead">这个主语没有图解</p>
     <p class="why">{{ links.why }}</p>
     <ul v-if="links.modules.length" class="links">

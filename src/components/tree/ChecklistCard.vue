@@ -1,38 +1,57 @@
 <script setup lang="ts">
 /**
- * 认可前检查单（LY-18、LY-22，第二十五轮 R4）：「改动」标签顶部，只读编辑分组的检查单、只发意图。
- * 每条：前面一个勾（只有「需要你做的事」能勾 = 已做，落盘为设计记录的结项，DL-90）、一行结论（▸ 展开全文）、右边跳转 ↗；
- * 按类给就地动作——基线之后已变：按当前版本更新草图 / 保留草图写法 / 跳到画布（DL-92）；记录与草图不一致：让 AI 按这条补草图 / 这条作废（DL-93）；
- * 需要你做的事：已做 / 不用做了，带「第 N 轮」（DL-91）。「认可」被拦时点它，这里滚到可见处并闪一下（LY-21）。
+ * 认可前检查单（LY-18、LY-22，第二十五轮 R4；第二十八轮 IA-34，ADR-0095、ADR-0098；高保真 H16）：「改动」页顶部，只显示、由智能体处理。
+ * 每条：类别 · 一行结论（▸ 展开全文）、一句「待…」说明它等谁做什么，动作只有「在图上定位」「复制引用」（交给自己的智能体）；
+ * 唯一的写入是核心模块没有入边时「写理由放行」（W4-2，认可类，写决定记录，这一项解除阻塞）。
+ * 撤掉（归智能体，带你的原话）：交接项「已做 / 不用做了」、基线之后已变的「按当前版本更新 / 保留草图写法」、记录不一致的「让 AI 补草图 / 作废」、为全部生成图解。
+ * 「认可」被拦时点它，这里滚到可见处并闪一下（LY-21）。
  */
 import { computed, nextTick, ref, watch } from 'vue'
 import { useDesk } from '@/state/inject'
-import ExplainerBatch from './ExplainerBatch.vue'
-import ExplainerJob from './ExplainerJob.vue'
+import CopyRef from '../shared/CopyRef.vue'
+import WriteForm from '../panel/WriteForm.vue'
 import { CHECK_KIND_LABELS, CHECK_KINDS, CHECK_REMINDERS, type CheckItem, type CheckKind } from '@/state/desk/edit/checklist'
 
 const desk = useDesk()
 const e = desk.edit
 const checks = computed(() => e.checklist.value)
-// DL-97（第二十五轮合并：D 线 R5「检查单也显示影响面」）：与认可总览同一份数据，按当前描述估
+// DL-97：与认可总览同一份数据，按当前描述估
 const ov = computed(() => e.approval.overview.value)
 const GROUP_LABEL = { structure: '结构', text: '文字', intent: '张级意图' } as const
+/** PO-23（议）：每类一句「待…」——这一项等谁、做什么（界面不处理，智能体处理或人写理由放行） */
+const WAITING: Partial<Record<CheckKind | 'structure', string>> = {
+  invalid: '待智能体改正草图',
+  pending: '待智能体重连这条关系',
+  unassigned: '待智能体把它归到一层',
+  drift: '待在对话里定：按当前版本更新，或保留草图写法（智能体记录）',
+  record: '待智能体补草图，或带你的原话作废这条记录',
+  handoff: '待你在对话里决定，智能体记录',
+  structure: '待智能体补调用方或改挂',
+  explainer: '提醒：智能体写图解，或在图解标签里「重新讲 ›」',
+}
 const FOLD = 5
 const unfolded = ref(new Set<CheckKind>())
 const open = ref(new Set<string>())
-const busy = ref(false)
-const note = ref('')
-const groups = computed(() => CHECK_KINDS.map(kind => ({ kind, items: checks.value?.items.filter(x => x.kind === kind) ?? [] })).filter(g => g.items.length))
+const kinds = computed<CheckKind[]>(() => [...new Set([...CHECK_KINDS, ...(checks.value?.items.map(x => x.kind) ?? [])])])
+const groups = computed(() => kinds.value.map(kind => ({ kind, items: checks.value?.items.filter(x => x.kind === kind) ?? [] })).filter(g => g.items.length))
 const keyOf = (it: CheckItem, k: number) => `${it.kind}:${it.handoff ?? it.drift?.key ?? it.record?.id ?? it.module ?? it.relation ?? it.mount ?? ''}:${k}`
-const hasTarget = (it: CheckItem) => !!(it.mount || it.module || it.relation || it.kind === 'handoff' || it.kind === 'record')
+const hasTarget = (it: CheckItem) => !!(it.mount || it.module || it.relation)
 const toggleOpen = (key: string) => {
   const next = new Set(open.value)
   if (next.has(key)) next.delete(key)
   else next.add(key)
   open.value = next
 }
+/** W4-2：可写理由放行的条目（模型层检查单标出 waivable，核心模块没有入边） */
+const waivable = (it: CheckItem) => !!(it as CheckItem & { waivable?: boolean }).waivable && !!it.module
+/** 复制引用：设计 · 类别 · 原文（智能体凭它定位） */
+const refOf = (it: CheckItem) =>
+  [`架构台 · 设计「${desk.versions.design.value?.name ?? ''}」认可前检查 · ${CHECK_KIND_LABELS[it.kind] ?? it.kind}：${it.text}`, it.module ? `模块 ${it.module}` : '', it.mount ? `草图 ${it.mount}` : '']
+    .filter(Boolean)
+    .join('\n')
 
-/** 跳：切到那一张、选中模块 / 关系；「需要你做的事」与记录只给了话的 → 激活对话标签 */
+/** 定位：切到那一张、选中模块 / 关系 */
+const note = ref('')
 function jump(it: CheckItem) {
   if (it.mount && it.mount !== e.mount.value) {
     const r = e.openMount(it.mount)
@@ -40,48 +59,7 @@ function jump(it: CheckItem) {
   }
   if (it.module) desk.select({ kind: 'module', id: it.module })
   else if (it.relation) desk.select({ kind: 'relation', id: it.relation })
-  else if (it.kind === 'handoff' || it.kind === 'record') desk.workspace.dispatch({ type: 'activate', id: 'dlg' })
 }
-
-/** 记录操作的形状取自记录分组（呈现层不直接依赖模型层） */
-type PageNoteOp = Parameters<typeof desk.record.act>[0]
-async function record(op: PageNoteOp, done: string) {
-  if (busy.value) return
-  busy.value = true
-  const r = await desk.record.act(op)
-  busy.value = false
-  note.value = r.ok ? done : `没记上：${r.error}`
-}
-
-/** DL-90：已做 / 不用做了（落盘结项；下次打开还记得） */
-const closeHandoff = (it: CheckItem, outcome: 'done' | 'dropped') =>
-  it.handoff &&
-  record(
-    { op: 'closeHandoff', key: it.handoff, text: it.text, ...(it.round ? { round: it.round } : {}), outcome },
-    outcome === 'done' ? '记为已做' : '记为不用做了',
-  )
-
-/** DL-92：按当前版本更新草图（一步，进撤销） */
-function refresh(it: CheckItem) {
-  if (!it.drift) return
-  const r = e.refreshDrift(it.drift.key)
-  note.value = r.ok ? '已按当前版本更新草图（可撤销），记得保存' : (r.reason ?? '')
-}
-/** DL-92：保留草图写法——记一条带 keeps 的决定 */
-const keep = (it: CheckItem) => it.drift && record({ op: 'keepSketch', ids: [it.drift.id] }, '已记一条决定：保留草图写法')
-
-/** DL-93：让 AI 按这条补草图（发一轮「改」）/ 这条作废 */
-function fill(it: CheckItem) {
-  const r = it.record
-  if (!r) return
-  desk.dialogue.send({
-    text: `设计记录里的${r.kind === 'lineage' ? '血缘' : '决定'} ${r.id} 和草图对不上：草图里没有 ${r.missing.join('、')}。请按这条记录把草图补上（画出这些模块与它们的关系）。`,
-    mode: 'edit',
-    images: [],
-  })
-  desk.workspace.dispatch({ type: 'activate', id: 'dlg' })
-}
-const voidIt = (it: CheckItem) => it.record && record({ op: 'voidNote', id: it.record.id, reason: '认可前检查：与草图不一致，作废' }, `已作废 ${it.record.id}`)
 
 // LY-21：「认可」被拦时点它——滚到检查单并闪一下
 const root = ref<HTMLElement | null>(null)
@@ -104,72 +82,35 @@ watch(
         >✓ 认可前检查全绿<template v-if="checks.counts.explainer"> · {{ checks.counts.explainer }} 条提醒</template></template
       >
       <template v-else>认可前还差 {{ checks.blocking }} 项</template>
-    </p>
-    <p v-if="ov.impact" class="impact" data-testid="checklist-impact" title="影响面，按当前描述估（DL-97）：与认可总览同一份">
-      影响面：直接改动 {{ ov.impact.directCount }} 个模块<template v-if="ov.direct.length"
-        >（<span v-for="(g, k) in ov.direct" :key="g.group" :data-group="g.group">{{ k ? ' · ' : '' }}{{ GROUP_LABEL[g.group] }} {{ g.modules.length }}</span
-        >）</template
-      >
-      · 直接受影响 {{ ov.impact.dependents.length }} 个<template v-if="ov.impact.closure"> · 更远的牵连 {{ ov.impact.closure }} 个</template>
+      <span class="ro">只显示 · 由智能体处理</span>
     </p>
     <div v-for="g in groups" :key="g.kind" class="check-group" :data-check="g.kind">
-      <p class="check-cap" :class="{ remind: CHECK_REMINDERS.has(g.kind) }">
-        {{ CHECK_KIND_LABELS[g.kind] }} {{ g.items.length }}<span v-if="CHECK_REMINDERS.has(g.kind)" class="muted">（提醒，不拦认可）</span>
-        <!-- EX-21：没有图解的新模块——组头「为全部生成」，每条「生成」（排队逻辑在 desk.explainerQueue） -->
-        <ExplainerBatch v-if="g.kind === 'explainer'" :items="g.items" />
-      </p>
       <ul>
         <li
           v-for="(it, k) in unfolded.has(g.kind) ? g.items : g.items.slice(0, FOLD)"
           :key="keyOf(it, k)"
           class="check-row"
-          :class="{ open: open.has(keyOf(it, k)) }"
+          :class="{ open: open.has(keyOf(it, k)), remind: CHECK_REMINDERS.has(g.kind) }"
           data-testid="check-item"
+          :data-kind="it.kind"
         >
           <span class="line">
-            <input
-              v-if="it.kind === 'handoff'"
-              type="checkbox"
-              class="tick"
-              :disabled="busy || e.locked.value"
-              title="已做：记进设计记录，下次打开还记得"
-              data-testid="check-done"
-              @change="closeHandoff(it, 'done')"
-            />
-            <span v-else class="dot" aria-hidden="true" />
+            <span class="dot" aria-hidden="true" />
             <button class="text" :aria-expanded="open.has(keyOf(it, k))" title="展开 / 收起全文" @click="toggleOpen(keyOf(it, k))">
-              <span class="caret" aria-hidden="true">▸</span>{{ it.text }}
+              <span class="kind">{{ CHECK_KIND_LABELS[g.kind] ?? g.kind }}</span> · {{ it.text }}
             </button>
             <span v-if="it.round" class="round">第 {{ it.round }} 轮</span>
-            <button v-if="hasTarget(it)" class="go" title="跳到那一处" aria-label="跳到那一处" data-testid="check-jump" @click="jump(it)">↗</button>
           </span>
-          <span v-if="it.kind === 'drift' || it.kind === 'record' || it.kind === 'handoff' || (it.kind === 'explainer' && it.module)" class="acts">
-            <ExplainerJob v-if="it.kind === 'explainer' && it.module" :module="it.module" :text="it.text" />
-            <template v-else-if="it.kind === 'drift'">
-              <button
-                v-if="it.drift?.refresh"
-                :disabled="e.locked.value"
-                data-testid="drift-refresh"
-                title="把草图的这一处改成当前版本的样子（一步，可撤销）"
-                @click="refresh(it)"
-              >
-                按当前版本更新草图
-              </button>
-              <button :disabled="busy" data-testid="drift-keep" title="记一条决定：这一处保留草图的写法，任务单照草图做" @click="keep(it)">保留草图写法</button>
-              <button data-testid="drift-jump" @click="jump(it)">跳到画布</button>
-            </template>
-            <template v-else-if="it.kind === 'record'">
-              <button :disabled="e.locked.value || e.aiBusy.value" data-testid="record-fill" title="发一轮「改」：让 AI 按这条记录把草图补上" @click="fill(it)">
-                让 AI 按这条补草图
-              </button>
-              <button :disabled="busy" data-testid="record-void" title="这条记录作废（留痕，不再拦认可）" @click="voidIt(it)">这条作废</button>
-            </template>
-            <template v-else>
-              <button :disabled="busy" data-testid="handoff-dropped" title="不用做了：记进设计记录，不再拦认可" @click="closeHandoff(it, 'dropped')">
-                不用做了
-              </button>
-            </template>
+          <span class="acts">
+            <span class="wait" data-testid="check-waiting">{{ WAITING[g.kind] ?? '待智能体处理' }}</span>
+            <button v-if="hasTarget(it)" class="lk" data-testid="check-jump" @click="jump(it)">在图上定位</button>
+            <CopyRef :text="refOf(it)" />
           </span>
+          <!-- W4-2：核心模块没有入边——写理由放行（认可类，写决定记录） -->
+          <div v-if="waivable(it) && desk.write.canAccept" class="waive" data-testid="check-waive">
+            <span class="muted">核心模块可以写理由放行（认可类，写决定记录）</span>
+            <WriteForm label="放行" placeholder="为什么它暂时没有调用方也可以认可" :submit="t => desk.write.waive(it.module!, t)" />
+          </div>
         </li>
       </ul>
       <button v-if="g.items.length > FOLD && !unfolded.has(g.kind)" class="link" @click="unfolded = new Set([...unfolded, g.kind])">
@@ -179,11 +120,60 @@ watch(
     <p v-if="checks.handoffHidden" class="muted small" data-testid="handoff-hidden" :title="checks.handoffHiddenWhy">
       另有 {{ checks.handoffHidden }} 条旧交接不列（已写进记录 / 流程动作 / 已结项 / 认可之后的实现工作）
     </p>
+    <p v-if="ov.impact" class="impact" data-testid="checklist-impact" title="影响面，按当前描述估（DL-97）：与认可总览同一份">
+      影响面：直接改 {{ ov.impact.directCount }} 个模块<template v-if="ov.direct.length"
+        >（<span v-for="(g, k) in ov.direct" :key="g.group" :data-group="g.group">{{ k ? ' · ' : '' }}{{ GROUP_LABEL[g.group] }} {{ g.modules.length }}</span
+        >）</template
+      >
+      · 直接受影响 {{ ov.impact.dependents.length }} 个<template v-if="ov.impact.closure"> · 更远的牵连 {{ ov.impact.closure }} 个</template>
+    </p>
     <p v-if="note" class="muted small">{{ note }}</p>
   </section>
 </template>
 
 <style scoped>
+.checks-head .ro {
+  margin-left: 8px;
+  font-weight: 400;
+  font-size: 11px;
+  color: var(--text-2);
+}
+
+.check-row .kind {
+  font-weight: 600;
+}
+
+.check-row .acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  padding-left: 18px;
+}
+
+.check-row .wait {
+  flex: 1 1 100%;
+  color: var(--text-2);
+  font-size: 11.5px;
+}
+
+.check-row .lk {
+  border: none;
+  background: none;
+  padding: 0;
+  color: var(--accent);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.waive {
+  margin: 4px 0 2px 18px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--accent-soft);
+  font-size: 11.5px;
+}
+
 .impact {
   margin: 0 0 6px;
   color: var(--text-2);

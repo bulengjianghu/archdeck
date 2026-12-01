@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * 图解的内容（EX-3、EX-4、EX-7，ADR-0055；LY-13、LY-15，ADR-0064）：顶部一行 ↑ ↓ 图解导航、「在画布上选中」与过期提示（可展开改动），下面是沙箱 iframe。
- * 有来历（arch-origin，EX-22）时导航下面一行写「来历：沉淀自任务 …」，有 GIX 地址时链过去。
+ * 有来历（arch-origin，EX-22）时导航下面一行写「来历：沉淀自任务 …」（第二十八轮不再链到 GIX，PO-1）；其下「重新讲 ›」（W5，RenarrateBar）。
  * 导航不单独占一条带底线的栏：它是图解内容的第一行，iframe 按内容撑高（arch:size），整块在标签里一起滚动（负责人 2026-11-08 走查）。
  * iframe 只给 allow-scripts；父页只接受来源是这个 iframe 窗口的消息：arch:select 即选中模块（视图随主语跟随，LY-15），
  * arch:open 看另一份图解（选中它并激活图解标签），arch:hover 在画布上提示引用的位置（LY-15）。↑ ↓ 同 arch:open。
@@ -11,6 +11,7 @@ import { useDesk } from '@/state/inject'
 import { BASIS_CHANGE_TEXT, ORIGIN_VIA_TEXT, staleText } from '../shared/explainerText'
 import { explainerSrcdoc, isExplainerMessage } from './explainerFrame'
 import { useRefPeek } from './useRefPeek'
+import RenarrateBar from './RenarrateBar.vue'
 
 const props = defineProps<{ module: string }>()
 const desk = useDesk()
@@ -70,10 +71,11 @@ onBeforeUnmount(() => window.removeEventListener('message', onMessage))
         {{ staleText(status) }} {{ status.changes.length ? (showChanges ? '▴' : '▾') : '' }}
       </button>
     </div>
+    <!-- W5（H27、H28）：单个模块的「重新讲 ›」——唯一写入例外，只写图解读物 -->
+    <RenarrateBar v-if="module !== desk.index.value?.rootId" :module="module" :has="!!html" :stale="!!status?.stale" />
     <p v-if="status?.origin" class="origin" data-testid="explainer-origin">
       来历：沉淀自任务
-      <a v-if="status.origin.url" :href="status.origin.url" target="_blank" rel="noopener">{{ status.origin.task }} ↗</a>
-      <span v-else>{{ status.origin.task }}</span>
+      <span>{{ status.origin.task }}</span>
       <span v-if="status.origin.via && ORIGIN_VIA_TEXT[status.origin.via]" class="via" data-testid="explainer-origin-via">{{
         ORIGIN_VIA_TEXT[status.origin.via]
       }}</span>
@@ -83,7 +85,7 @@ onBeforeUnmount(() => window.removeEventListener('message', onMessage))
       <li v-for="c in status.changes" :key="c.key">
         <span class="kind">{{ BASIS_CHANGE_TEXT[c.kind] }}</span> {{ c.label }}
       </li>
-      <li class="muted">引用的原文已是现在的描述；核对讲法后由 AI 运行 <code>arch explainer --write</code> 更新依据</li>
+      <li class="muted">引用的原文已是现在的描述；「重新讲 ›」按现在的描述重讲并更新依据</li>
     </ul>
     <iframe
       v-if="html"
