@@ -3,7 +3,7 @@
  * 这里只取数：描述（含设计草图）、代码事实与 lint 问题——与读命令同一份（service.load）。
  */
 import path from 'node:path'
-import { evidenceOf, loadModel, parseEvidenceAnchor, type EvidenceCore, type RawFile } from '../../src/model'
+import { carriersOf, evidenceOf, loadModel, parseEvidenceAnchor, type EvidenceCore, type RawFile } from '../../src/model'
 import { designSketches, readModelDir } from '../../vite/readModelDir'
 import { readModelAt } from '../../vite/readGit'
 import { sourceCommit } from '../../vite/write'
@@ -54,6 +54,8 @@ export function evidenceOut(svc: ArchService, i: Input): CommandOut {
           report: l.report,
           issues: [...l.issues, ...l.report.issues],
           commit: sourceCommit(l.tree.root) ?? null,
+          // EV-14：交互按承载分类，与对照态（页面线、页头、关系总览、核对）同一份
+          carriers: carriersOf(l.index, l.report, l.surface),
           ...(deviations ? { deviations } : {}),
         }
       } catch (e) {

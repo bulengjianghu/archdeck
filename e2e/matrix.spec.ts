@@ -61,7 +61,8 @@ test('MX-8、2-3d：根层按层汇总，单击层对层的格进地址栏（sel
 })
 
 // IA-7①（ADR-0095，W1）：「+N 条折叠中」不是关系总览的入口——多成员带的带内直连两端都画着时不算折叠，不出这个入口（DESK_TWO_BANDS 草图）
-test('IA-7①：多成员带的带内直连两端都画着，不算「折叠中」，不出「+N 条折叠中」也不跳矩阵', async ({ page }) => {
+// IA-17（D 表，dock 线）：设计里视图区只有图解、检视，没有关系总览（浏览里的定位态见 io.spec IO-8）
+test('IA-7①、IA-17：多成员带的带内直连两端都画着，不算「折叠中」，不出「+N 条折叠中」也不跳矩阵；设计里没有关系总览', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   const { restore } = await sketchOn(page, 'zz-e2e-b-mx9', { strata: DESK_TWO_BANDS })
   try {
@@ -73,6 +74,8 @@ test('IA-7①：多成员带的带内直连两端都画着，不算「折叠中�
       await expect(pill).toHaveCount(0)
     }
     await expect(page.locator('[data-view-tab="matrix"] [role="tab"][aria-selected="true"]')).toHaveCount(0)
+    await expect(views(page).locator('.tab[data-view-tab]')).toHaveCount(2)
+    await expect(matrix(page)).toHaveCount(0)
   } finally {
     await restore()
   }

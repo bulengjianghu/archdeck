@@ -44,8 +44,8 @@ const copyText = computed(() => {
     <p v-else-if="!m || !m.changes" class="empty" data-testid="history-none">近 {{ stats?.days ?? '—' }} 天没有提交改过它</p>
     <template v-else>
       <p class="head" data-testid="history-head">
-        最近改它的提交 <b>{{ shown }}</b> 次<span class="sub"
-          >（近 {{ stats?.days }} 天<template v-if="truncated">，共 {{ m.changes }} 次，只列最近 {{ LIMIT }} 次</template>；缺陷修复 {{ m.fixes }} 次）</span
+        最近改它的提交 <b>{{ m.changes }}</b> 次<span class="sub"
+          >（近 {{ stats?.days }} 天<template v-if="truncated">；只列最近 {{ LIMIT }} 次</template>；缺陷修复 {{ m.fixes }} 次）</span
         >
       </p>
       <CopyRef :text="copyText" label="复制给智能体的引用" />

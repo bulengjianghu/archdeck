@@ -6,7 +6,8 @@
  */
 import type { EvidenceContext, EvidenceDoc, EvidenceItem, EvidenceSubject, ModuleRef } from '../contracts/agentInterface'
 import { EVIDENCE_ITEM_ORDER } from '../contracts/agentInterface'
-import type { GovernanceReport, FileDep } from '../governance/types'
+import type { Carrier, GovernanceReport, FileDep } from '../governance/types'
+import { carrierNote } from '../governance'
 import type { Issue, ModelIndex, RawFile } from '../types'
 
 export type EvidenceAnchorKind = 'm' | 'r' | 'd' | 'b' | 't' | 'x' | 'f' | 'u'
@@ -60,6 +61,11 @@ export interface EvidenceCore {
   commit?: string | null
   /** x 锚点：设计偏差的原始核验条目 */
   deviations?: readonly { key: string; code: string; message: string }[]
+  /**
+   * K5d：交互的承载判定（与对照态同一份 carriersOf）；给了时交互按承载分类——无承载、缺段算缺代码依据，不在其中的算暂时核不了（与对照态 K26–K29 一致）。
+   * 不给时按交互的证实状态（K5、K6）分类
+   */
+  carriers?: ReadonlyMap<string, Carrier>
 }
 
 const within = (x: string, m: string) => x === m || x.startsWith(`${m}.`)
@@ -110,7 +116,20 @@ function relationEvidence(core: EvidenceCore, rid: string, tally?: Tally): Evide
   const rel = core.index.relations.get(rid)
   if (!core.report || !rel) return out
   const c = core.report.relations.get(rid)
-  if (tally && c && c.status !== 'confirmed') tally[c.status === 'skipped' ? 'unjudged' : 'missing']++
+  if (core.carriers) {
+    // 与对照态同一套分类：无承载、缺段 = 缺代码依据（缺的段原样写出来）；不在承载里 = 暂时核不了
+    const k = core.carriers.get(rid)
+    if (!k) {
+      if (tally) tally.unjudged++
+    } else if (k.verdict === 'none' || k.verdict === 'partial') {
+      if (tally) tally.missing++
+      if (c?.status === 'confirmed') {
+        for (const key of c.deps) for (const f of core.report.moduleDeps.get(key)?.files ?? []) out.push(factOf(f, `r:${rid}`))
+      }
+      out.push({ kind: 'fact', file: null, line: null, form: null, carriedBy: `r:${rid}`, missing: true, expected: carrierNote(core.index, k) })
+      return out
+    }
+  } else if (tally && c && c.status !== 'confirmed') tally[c.status === 'skipped' ? 'unjudged' : 'missing']++
   if (c?.status === 'confirmed') {
     for (const key of c.deps) for (const f of core.report.moduleDeps.get(key)?.files ?? []) out.push(factOf(f, `r:${rid}`))
   } else

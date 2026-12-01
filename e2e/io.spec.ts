@@ -3,13 +3,14 @@
  * 一层只画边界并「层内 N 条」定位矩阵、下钻同模块、根层置灰。读冻结快照（L54）。
  */
 import { expect, test, type Page } from '@playwright/test'
-import { activeTab, openDesk, query, views } from './helpers'
+import { activeTab, openDesk, query, showView, views } from './helpers'
 
 const ioTab = (page: Page) => views(page).locator('.tab[data-view-tab="io"]')
 const io = (page: Page) => views(page).locator('[data-testid="io-doc"]')
 
+/** IA-17、IA-19：输入输出不常驻——从描述「在别处看 · 看接口来去 ›」开在预览位 */
 async function openIo(page: Page) {
-  await ioTab(page).click()
+  await showView(page, 'io')
   await expect(io(page)).toBeVisible()
 }
 
@@ -52,6 +53,9 @@ test('IO-3、IO-8 DeskState 一层：只画边界、分组、没有边界交互�
   await expect(io(page).locator('.io-inner')).toHaveText(/^层内 8 条\s*关系总览 ›$/)
   await io(page).locator('.io-inner').click()
   await expect(activeTab(page, 0)).toHaveAttribute('data-view-tab', 'matrix')
+  // C7 定位态（原 MX-9 在设计里测，设计里已没有关系总览）：定位条与表头「▸」
+  await expect(views(page).locator('[data-testid="matrix-locate"]')).toBeVisible()
+  await expect(views(page).locator('tr[data-row] th').filter({ hasText: /^▸/ }).first()).toBeVisible()
   // 定位不是选中：地址栏不变
   expect(query(page).get('sel')).toBeNull()
 })
@@ -62,7 +66,11 @@ test('IO-1 下钻进「浏览」：同模块的端口行；根层 IO-6 置灰', 
   await expect(io(page).locator('[data-port="state.desk.browse#body"]')).toBeVisible()
   await expect(io(page).locator('.io-head')).toContainText('框外调入')
 
+  // 根层（主语是系统）没有「看接口来去」入口；预览位里的输入输出回到根层时写不可用的原因
   await openDesk(page, '/p/h5p-arch-desk')
-  await expect(ioTab(page)).toHaveAttribute('data-unavailable', '')
-  await expect(ioTab(page).locator('.lbl')).toHaveAttribute('title', '根层不提供输入输出')
+  // 预览位里开着的输入输出随到根层，写不可用的原因
+  await expect(ioTab(page)).toHaveClass(/\bon\b/)
+  await expect(views(page).getByTestId('view-unavailable')).toHaveText('根层不提供输入输出')
+  await views(page).locator('.tab[data-view-tab="description"] .lbl').click()
+  await expect(views(page).getByTestId('open-io')).toHaveCount(0)
 })

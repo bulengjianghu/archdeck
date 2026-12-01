@@ -3,7 +3,7 @@
  * 主语条（LY-7）、按情境固定排布与分隔（LY-10e、LY-10f，ADR-0067）。几何断言只认语义锚点（data-region、data-head、data-group）。
  */
 import { expect, test, type Page } from '@playwright/test'
-import { activeTab, collapseDisplay, openDesk, query, rail, sidePage, views, waitSettled } from './helpers'
+import { activeTab, collapseDisplay, openDesk, query, rail, showView, sidePage, viewTab, views, waitSettled } from './helpers'
 
 const box = async (page: Page, sel: string) => {
   const b = await page.locator(sel).first().boundingBox()
@@ -97,39 +97,41 @@ test('LY-10e、LY-26、LY-39（ADR-0067、ADR-0083、ADR-0092）：标签不可�
   const groups = views(page).locator('.group')
   await expect(views(page).locator('.tab[data-view-tab] .x')).toHaveCount(0)
   await expect(views(page).locator('.tab[draggable="true"]')).toHaveCount(0)
-  // 自由情境：只有一组，看（输入输出、矩阵）与读（图解、描述、核对）之间一条竖分隔，末尾「+ ▾」（打开文档）；没有下组
-  await expect(views(page).locator('[data-group="0"] .tab')).toHaveCount(6)
+  // 自由情境（IA-17，W6）：只有一组，常驻图解、描述、核对，末尾「+ ▾」（打开文档）；没有下组；输入输出、关系总览、履历不常驻
+  await expect(views(page).locator('[data-group="0"] .tab')).toHaveCount(3)
   expect(
     await views(page)
       .locator('[data-group="0"] .tab')
       .evaluateAll(ts => ts.map(t => t.getAttribute('data-view-tab'))),
-  ).toEqual(['io', 'matrix', 'explainer', 'description', 'check', 'history'])
-  await expect(views(page).locator('[data-group="0"] .sep')).toHaveCount(1)
+  ).toEqual(['explainer', 'description', 'check'])
   await expect(views(page).locator('[data-group="0"] [data-plus]')).toHaveText(/^\s*\+\s*▾\s*$/)
   await expect(views(page).locator('[data-group="0"] [data-plus]')).toHaveAttribute('aria-label', '打开文档')
   await expect(views(page).locator('[data-group="1"]')).toHaveCount(0)
   await expect(views(page).locator('.gsplit')).toHaveCount(0)
-  // 根层（主语是系统）：输入输出置灰，悬停写原因（原型 13 号⑦）
-  const io = views(page).locator('.tab[data-view-tab="io"]')
-  await expect(io).toHaveAttribute('data-unavailable', '')
-  await expect(io.locator('.lbl')).toHaveAttribute('title', '根层不提供输入输出')
+  // IA-17：关系总览开在预览位（斜体、能关），再开别的替换它
+  await showView(page, 'matrix')
+  await expect(viewTab(page, 'matrix')).toHaveClass(/\bpreview\b/)
+  await expect(views(page).locator('[data-group="0"] .tab')).toHaveCount(4)
   // 「+」开文档：选中一个模块后打开它的源代码，开在这一组并激活（LY-39）
   await openDesk(page, '/p/h5p-arch-desk?sel=m:state')
   await views(page).locator('[data-group="0"] [data-plus]').click()
   await views(page).locator('[data-plus-menu] [data-add-doc="source"]').first().click()
   await expect(activeTab(page, 0)).toHaveAttribute('data-doc-tab', 'source')
-  // 场景：上组〔时序图 输入输出 矩阵〕下组〔图解 描述 核对〕，分隔可拖
+  await showView(page, 'io')
+  await expect(views(page).locator('[data-group="0"] .tab')).toHaveCount(4)
+  await expect(views(page).locator('.tab[data-doc-tab]')).toHaveCount(0)
+  // 场景：上组〔时序图〕下组〔图解 描述 核对〕，分隔可拖
   await openDesk(page, '/p/h5p-arch-desk?sc=sc.open-and-play')
   expect(
     await views(page)
       .locator('[data-group="0"] .tab[data-view-tab]')
       .evaluateAll(ts => ts.map(t => t.getAttribute('data-view-tab'))),
-  ).toEqual(['sequence', 'io', 'matrix'])
+  ).toEqual(['sequence', 'io']) // 预览位随情境移到上组（IA-17）
   expect(
     await views(page)
       .locator('[data-group="1"] .tab[data-view-tab]')
       .evaluateAll(ts => ts.map(t => t.getAttribute('data-view-tab'))),
-  ).toEqual(['explainer', 'description', 'check', 'history'])
+  ).toEqual(['explainer', 'description', 'check'])
   const top0 = (await groups.nth(0).boundingBox())!.height
   const sep = (await views(page).locator('.gsplit').boundingBox())!
   await page.mouse.move(sep.x + sep.width / 2, sep.y + 2)

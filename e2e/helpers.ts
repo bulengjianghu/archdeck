@@ -109,7 +109,11 @@ export const activeTab = (page: Page, group = 0) => views(page).locator(`[data-g
 export async function showView(page: Page, kind: 'io' | 'matrix' | 'explainer' | 'description' | 'check' | 'history' | 'sequence') {
   // 视图区收起时先展开（LY-12）
   if (!(await views(page).count())) await page.locator('[data-head="canvas"]').getByRole('button', { name: '视图区', exact: true }).click()
-  await viewTab(page, kind).locator('.lbl').click()
+  // IA-17、IA-19（第二十八轮 W6）：看接口来去、关系总览、履历不常驻——从描述「在别处看」/ 底部入口开在预览位
+  if ((kind === 'io' || kind === 'matrix' || kind === 'history') && !(await viewTab(page, kind).count())) {
+    await viewTab(page, 'description').locator('.lbl').click()
+    await views(page).getByTestId(`open-${kind}`).first().click()
+  } else await viewTab(page, kind).locator('.lbl').click()
   await expect(viewTab(page, kind)).toHaveClass(/\bon\b/)
 }
 

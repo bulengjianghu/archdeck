@@ -68,13 +68,13 @@ test('LY-2、LY-2a：竖栏顶格、侧栏、画布、视图区四段页头底�
   await expect.poll(async () => (await box(page, '[data-region="views"]')).width).toBeGreaterThan(w0 + 40)
 })
 
-test('LY-8、LY-9、LY-26、LY-39：视图标签是文字、选中为浅蓝底蓝字（原型 .tab.on，ADR-0083）、全部常驻没有 ×；资料标签的 × 只在悬停时出现；「+」只开文档', async ({
+test('LY-8、LY-9、LY-26、LY-39：视图标签是文字、选中为浅蓝底蓝字（原型 .tab.on，ADR-0083）、常驻的没有 ×；预览位斜体、× 常显；「+」只开文档', async ({
   page,
 }) => {
   await openDesk(page, '/p/h5p-arch-desk?sel=m:state')
   const bar = views(page).locator('[data-group="0"] .tabs')
   expect((await bar.boundingBox())!.height).toBeLessThanOrEqual(37)
-  for (const v of ['io', 'matrix', 'explainer', 'description', 'check', 'history'] as const) await expect(viewTab(page, v).locator('.x')).toHaveCount(0)
+  for (const v of ['explainer', 'description', 'check'] as const) await expect(viewTab(page, v).locator('.x')).toHaveCount(0)
   // 选中态：浅蓝底（--accent-soft）、蓝字（--accent）
   const on = viewTab(page, 'explainer')
   await expect(on).toHaveClass(/\bon\b/)
@@ -88,11 +88,10 @@ test('LY-8、LY-9、LY-26、LY-39：视图标签是文字、选中为浅蓝底�
   await menu.locator('[data-add-doc="source"]').first().click()
   const issues = views(page).locator('.tab[data-doc-tab="source"]')
   await expect(issues).toHaveClass(/\bon\b/)
-  // × 只在悬停时出现（激活着也不出现）
+  // IA-17（SPEC §7：预览标签斜体 + 关闭按钮）：预览位的 × 常显，悬停加深
   await page.locator('[data-head="views"]').hover()
-  await expect(issues.locator('.x')).toHaveCSS('opacity', '0')
-  await issues.hover()
   await expect(issues.locator('.x')).not.toHaveCSS('opacity', '0')
+  await expect(issues).toHaveClass(/\bpreview\b/)
   await issues.locator('.x').click()
   await expect(issues).toHaveCount(0)
 })
@@ -124,14 +123,14 @@ test('LY-11、LY-8、LY-26：场景缺省排布——上组时序图（情境标
       .nth(0)
       .locator('.tabs > .tab')
       .evaluateAll(ts => ts.map(t => t.getAttribute('data-view-tab'))),
-  ).toEqual(['sequence', 'io', 'matrix'])
-  await expect(groups.nth(1).locator('.tabs > .tab')).toHaveCount(4)
+  ).toEqual(['sequence'])
+  await expect(groups.nth(1).locator('.tabs > .tab')).toHaveCount(3)
   expect(
     await groups
       .nth(1)
       .locator('.tabs > .tab')
       .evaluateAll(ts => ts.map(t => t.getAttribute('data-view-tab'))),
-  ).toEqual(['explainer', 'description', 'check', 'history'])
+  ).toEqual(['explainer', 'description', 'check'])
   await expect(activeTab(page, 1)).toHaveAttribute('data-view-tab', 'explainer')
   const top = (await groups.nth(0).boundingBox())!.height
   const bottom = (await groups.nth(1).boundingBox())!.height

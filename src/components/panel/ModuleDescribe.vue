@@ -148,6 +148,11 @@ const askRewrite = () => askDialogue(desk, `请改「${name.value}」的描述�
           >
           <button class="link go" data-testid="open-matrix" @click="desk.workspace.showView('matrix')">关系总览 ›</button>
         </li>
+        <!-- IA-19：系统（根层）也有关系总览的入口（层头入口在画布，canvas 线） -->
+        <li v-if="isSystem" data-else="overview">
+          <span>这一层的关系</span>
+          <button class="link go" data-testid="open-matrix" @click="desk.workspace.showView('matrix')">关系总览 ›</button>
+        </li>
         <li v-if="collab" data-else="collab">
           <span>协作：入 {{ collab.in }} · 出 {{ collab.out }}</span>
           <button class="link go" data-testid="open-io" @click="desk.workspace.showView('io')">看接口来去 ›</button>
