@@ -15,8 +15,6 @@ import DisplayMenu from './display/DisplayMenu.vue'
 import SearchPalette from './SearchPalette.vue'
 import MoreMenu from './MoreMenu.vue'
 import ToolIcon from './shared/ToolIcon.vue'
-import { ROOT_MOUNT } from '@/model'
-import { requestSketch } from './sketch/actions'
 
 const search = defineModel<boolean>('search', { required: true })
 const desk = useDesk()
@@ -25,10 +23,7 @@ const ready = computed(() => desk.status.value === 'ready')
 const viewsOpen = computed(() => ws.shown.value)
 const toggleViews = () => ws.dispatch({ type: 'setCollapsed', collapsed: viewsOpen.value })
 /** 裁决 39②、V20（ADR-0087）：「对照 · N 处」的 N = 本层的处数（facts.contrast.counts.places，四处同源）；没有代码事实时不写 */
-/** X56（线 H，ADR-0089；原型 9 号②）：草图的画布工具——「＋ 模块」（根草图在根层为「＋ 层」）、「引用外部模块」；AI 回合中与设计锁定时置灰写原因 */
-const editing = computed(() => desk.edit.active.value)
-const atRootLayer = computed(() => desk.edit.mount.value === ROOT_MOUNT && desk.levelId.value === desk.index.value?.rootId)
-const toolLock = computed(() => desk.edit.lockReason.value)
+/** IA-32（ADR-0095，第二十八轮 L-UI）：设计内画布只读——原「＋ 模块 / ＋ 层 / 引用外部模块」撤掉，写草图归智能体（sketch write） */
 const places = computed(() => (desk.lens.value === 'claim' ? (desk.facts.contrast.value?.counts.places ?? null) : null))
 </script>
 
@@ -37,37 +32,6 @@ const places = computed(() => (desk.lens.value === 'claim' ? (desk.facts.contras
     <Breadcrumb v-if="ready" />
     <ScenarioChip v-if="ready && !desk.edit.active.value" />
     <span class="spacer" />
-    <template v-if="ready && editing">
-      <button
-        class="tool"
-        data-testid="sketch-add"
-        :disabled="!!toolLock"
-        :title="toolLock ?? (atRootLayer ? '新建一层（排在最后）' : '在这一层新建一个模块（位置由引擎排）')"
-        @click="requestSketch({ kind: 'create', ids: [] })"
-      >
-        {{ atRootLayer ? '＋ 层' : '＋ 模块' }}
-      </button>
-      <button
-        v-if="!atRootLayer"
-        class="tool"
-        data-testid="sketch-add-band"
-        :disabled="!!toolLock"
-        :title="toolLock ?? '在这一层声明一条带（层，ADR-0052），排在最后'"
-        @click="requestSketch({ kind: 'create-band', ids: [] })"
-      >
-        ＋ 层
-      </button>
-      <button
-        v-if="!atRootLayer"
-        class="tool"
-        data-testid="sketch-reference"
-        :disabled="!!toolLock"
-        :title="toolLock ?? '搜索当前版本的模块，作为关系的另一端放进来（画成框外芯片）'"
-        @click="requestSketch({ kind: 'reference', ids: [] })"
-      >
-        引用外部模块
-      </button>
-    </template>
     <LensSwitch v-if="ready" :count="places" />
     <!-- L49、TB-3：「显示 ▾」——没有画布记号的显示设置；有非默认设置时带一个点 -->
     <DisplayMenu v-if="ready && !desk.edit.active.value" />
@@ -131,20 +95,5 @@ const places = computed(() => (desk.lens.value === 'claim' ? (desk.facts.contras
   width: 28px;
   height: 28px;
   border-radius: 6px;
-}
-/* 原型 9 号②：画布工具与页头按钮同一套（白底、细边、圆角 7、字 12） */
-.tool {
-  border: 1px solid #dde1e7;
-  background: #fff;
-  border-radius: 7px;
-  padding: 4px 10px;
-  font-size: 12px;
-  color: #4d5767;
-  font-family: inherit;
-  white-space: nowrap;
-}
-.tool:disabled {
-  color: #a9b0bb;
-  background: #f6f7f9;
 }
 </style>

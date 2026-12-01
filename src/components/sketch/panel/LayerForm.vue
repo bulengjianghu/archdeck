@@ -7,7 +7,6 @@
 import { computed, reactive } from 'vue'
 import { ROOT_MOUNT, type ModuleDef } from '@/model'
 import { useDesk } from '@/state/inject'
-import { requestSketch } from '../actions'
 import InsGroup from './ins/InsGroup.vue'
 import RdText from './ins/RdText.vue'
 
@@ -93,9 +92,6 @@ const memberSummary = computed(() =>
         <span v-if="position" class="chip">{{ position }}</span>
         <span class="chip">{{ children.length }} 个第二级模块</span>
       </div>
-      <div class="acts">
-        <button type="button" class="btn danger" @click="requestSketch({ kind: 'remove', ids: [l.id] })">删层</button>
-      </div>
     </div>
 
     <InsGroup title="原则" group="principle" :summary="l.abstraction ? '' : '未填'">
@@ -144,20 +140,8 @@ const memberSummary = computed(() =>
         <span class="lab" title="只许向下依赖：选这层可以依赖的层">可依赖</span>
         <div class="val">
           <div class="chips" data-name="layer-deps">
-            <button
-              v-for="o in others"
-              :key="o.id"
-              type="button"
-              class="chip toggle"
-              :class="{ on: deps.includes(o.id) }"
-              role="switch"
-              :aria-checked="deps.includes(o.id)"
-              :data-value="o.id"
-              @click="toggleDep(o.id)"
-            >
-              {{ o.name }}
-            </button>
-            <span v-if="!others.length" class="hint">根草图里没有别的层</span>
+            <span v-for="o in others.filter(o => deps.includes(o.id))" :key="o.id" class="chip" :data-value="o.id">{{ o.name }}</span>
+            <span v-if="!deps.length" class="hint">不依赖别的层</span>
           </div>
           <span v-if="errs.deps" class="ferr">{{ errs.deps }}</span>
         </div>
@@ -171,21 +155,10 @@ const memberSummary = computed(() =>
             <li v-for="(x, i) in listOf(key)" :key="`${i}:${x}`">
               <div class="row1">
                 <RdText :value="x" :commit="replaceAt(key, i)" :name="`layer-${key}-item`" :label="key === 'includes' ? '包含' : '不包含'" />
-                <button type="button" class="rm" :aria-label="`去掉 ${x}`" @click="replaceAt(key, i)('')">✕</button>
               </div>
             </li>
           </ul>
-          <div class="add-row">
-            <span class="plus">＋</span>
-            <input
-              v-model="adding[key]"
-              :name="`layer-${key}`"
-              placeholder="一条，回车添加"
-              :aria-label="key === 'includes' ? '包含' : '不包含'"
-              @keydown.enter.prevent="addTo(key)"
-              @blur="addTo(key)"
-            />
-          </div>
+          <span v-if="!listOf(key).length" class="hint">没有</span>
           <span v-if="errs[key]" class="ferr">{{ errs[key] }}</span>
         </div>
       </div>

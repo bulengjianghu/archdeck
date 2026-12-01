@@ -1,90 +1,69 @@
 <script setup lang="ts">
 /**
- * 草图面板（present.panel.sketch，SK-17，F-40–F-46，ADR-0025）：草图画布下的属性面板。顶部两级校验、常驻「待重连 N 条」与本张的两个核验数；
- * 下面按选中分派——多选：列出并可合并；本层模块：模块表单；根草图的层：层表单；关系：关系表单；引用节点：只读与精确关系；
- * 没有选中：非根草图为父模块（名称与职责只读、原则可编辑），根草图为设计概览（各张草图、全设计计数）；最后是草图元信息。
- * 模块、层、关系三份表单按检视器的身份卡 + 分组卡排（第二十四轮 R7，X40–X44、ADR-0071），共用 ins/ 下的部件与样式。
+ * 草图检视（present.panel.sketch，SK-17，F-40–F-46，ADR-0025；第二十八轮 IA-32、IA-33，ADR-0095）：设计在界面上只读。
+ * 按选中分派——本层模块：模块检视；根草图的层：层检视；关系：关系检视；引用节点：只读与精确关系；
+ * 没有选中：检视「本张」——挂载模块的职责与内面原则、本张分层与没归层（根草图没有挂载模块，只列层）。
+ * 撤掉（写入归智能体 CLI / MCP）：多选合并 / 删除、「校验 N」与本张核验（归写入返回值与检查单）、元信息修改（「设计」页只读摘要）、设计概览（「设计」页）。
+ * 底部「参照当前版本描述 ›」按需打开当前版本里同一个模块（新标签页），不再在检视下面常挂阅读面板（IA-25）。
  */
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
+import { useRouter } from 'vue-router'
 import { ROOT_MOUNT } from '@/model'
 import { useDesk } from '@/state/inject'
-import { CHANGE_BADGES, sixCounts } from './labels'
-import { requestSketch } from './actions'
-import ChecksSection from './panel/ChecksSection.vue'
+import { CHANGE_BADGES } from './labels'
 import ParentSection from './panel/ParentSection.vue'
 import ModuleForm from './panel/ModuleForm.vue'
 import LayerForm from './panel/LayerForm.vue'
 import StrataSection from './panel/StrataSection.vue'
 import RelationForm from './panel/RelationForm.vue'
 import ReferenceSection from './panel/ReferenceSection.vue'
-import MetaSection from './panel/MetaSection.vue'
-import DesignSketches from '../panel/DesignSketches.vue'
 import './panel/ins/inspector.css'
 
 const desk = useDesk()
+const router = useRouter()
 const e = desk.edit
 const sel = computed(() => desk.selection.value)
 const own = computed(() => (sel.value?.kind === 'module' ? e.lookup.module(sel.value.id) : undefined))
 const isLayer = computed(() => !!own.value && e.mount.value === ROOT_MOUNT && !own.value.id.includes('.'))
 const refId = computed(() => (sel.value?.kind === 'module' && !own.value ? sel.value.id : null))
 const relation = computed(() => (sel.value?.kind === 'relation' ? e.lookup.relation(sel.value.id) : undefined))
-const picked = computed(() => e.picked.value)
 const root = computed(() => e.mount.value === ROOT_MOUNT)
-const note = ref('')
-const onNote = (t: string) => (note.value = t)
-
-const countsOf = sixCounts
-const designName = computed(() => desk.versions.design.value?.name ?? e.session.value?.id ?? '')
+/** 参照：当前版本里有同 ID 的模块（选中的，没选中时为挂载模块）才给 */
+const refTarget = computed(() => {
+  const cur = e.currentIndex.value
+  const id = own.value?.id ?? (root.value ? null : e.mount.value)
+  return id && cur?.modules.has(id) ? id : null
+})
+function openCurrent() {
+  const id = refTarget.value
+  const cur = e.currentIndex.value
+  if (!id || !cur) return
+  const parent = cur.modules.get(id)?.parentId
+  const href = router.resolve({
+    name: 'project',
+    params: { project: desk.project! },
+    query: { ...(parent && parent !== cur.rootId ? { level: parent } : {}), sel: `m:${id}` },
+  }).href
+  window.open(href, '_blank')
+}
 </script>
 
 <template>
-  <div class="sk-panel" data-testid="sketch-panel">
+  <div class="sk-panel" data-testid="sketch-panel" data-readonly>
     <p v-if="e.notice.value" class="err notice" role="alert" data-testid="sketch-notice">
       {{ e.notice.value }} <button class="link" aria-label="关闭提示" @click="e.notice.value = ''">×</button>
     </p>
-    <ChecksSection />
-
-    <section v-if="picked.length > 1" class="skp-body">
-      <h3>已选 {{ picked.length }} 个</h3>
-      <ul class="plain">
-        <li v-for="id in picked" :key="id">{{ e.nameOf(id) ?? id }}</li>
-      </ul>
-      <div class="actions">
-        <button class="small" @click="requestSketch({ kind: 'merge', ids: [...picked] })">合并为新模块…</button>
-        <button class="small danger" @click="requestSketch({ kind: 'remove', ids: [...picked] })">删除所选</button>
-      </div>
-    </section>
-    <LayerForm v-else-if="own && isLayer" :key="`l:${own.id}`" :layer="own" @note="onNote" />
-    <ModuleForm v-else-if="own" :key="`m:${own.id}`" :module="own" @note="onNote" />
-    <ReferenceSection v-else-if="refId" :id="refId" :key="`x:${refId}`" @note="onNote" />
-    <RelationForm v-else-if="relation" :key="`r:${relation.id}`" :relation="relation" @note="onNote" />
-    <template v-else-if="root">
-      <section class="skp-body" data-testid="design-overview">
-        <h3>{{ designName }} <span class="muted small">设计概览</span></h3>
-        <template v-if="e.twoBases">
-          <p class="cap">全设计 · 相对基线</p>
-          <ul class="counts">
-            <li v-for="c in countsOf(e.vsBaseline.value?.counts)" :key="c.label" :class="{ zero: !c.n }">
-              {{ c.label }} <b>{{ c.n }}</b>
-            </li>
-          </ul>
-        </template>
-        <p class="cap">全设计 · 相对当前版本</p>
-        <ul class="counts">
-          <li v-for="c in countsOf(e.vsCurrent.value?.counts)" :key="c.label" :class="{ zero: !c.n }">
-            {{ c.label }} <b>{{ c.n }}</b>
-          </li>
-        </ul>
-      </section>
-      <section class="skp-body"><DesignSketches @note="onNote" /></section>
-    </template>
+    <LayerForm v-if="own && isLayer" :key="`l:${own.id}`" :layer="own" />
+    <ModuleForm v-else-if="own" :key="`m:${own.id}`" :module="own" />
+    <ReferenceSection v-else-if="refId" :id="refId" :key="`x:${refId}`" />
+    <RelationForm v-else-if="relation" :key="`r:${relation.id}`" :relation="relation" />
     <template v-else>
-      <ParentSection @note="onNote" />
-      <StrataSection @note="onNote" />
-      <section class="skp-body"><DesignSketches @note="onNote" /></section>
+      <ParentSection />
+      <StrataSection />
     </template>
-    <p v-if="note" class="err" role="alert">{{ note }}</p>
-    <MetaSection @note="onNote" />
+    <p v-if="refTarget" class="ref-current">
+      <button class="link" data-testid="open-current" title="在新标签页打开当前版本里的这个模块（只读参照）" @click="openCurrent">参照当前版本描述 ›</button>
+    </p>
     <p class="legend muted small">
       角标：<template v-for="k in ['added', 'changed', 'merged', 'split', 'moved'] as const" :key="k"
         >{{ CHANGE_BADGES[k].text }} {{ CHANGE_BADGES[k].title }} ·
@@ -131,8 +110,17 @@ const designName = computed(() => desk.versions.design.value?.name ?? e.session.
   color: var(--text-3);
 }
 
-.legend {
+.legend,
+.ref-current {
   margin: 0;
+}
+.ref-current .link {
+  border: none;
+  background: none;
+  padding: 0;
+  color: var(--accent);
+  cursor: pointer;
+  font-size: 12.5px;
 }
 </style>
 

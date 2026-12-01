@@ -14,7 +14,6 @@ import { onBeforeRouteLeave, onBeforeRouteUpdate, useRouter } from 'vue-router'
 import { browserMemory, createDeskState, parseTaskLink, taskQuery, type ModelPayload } from '@/state/useDeskState'
 import { isCommitVersion, isIntentVersion, type VersionRef } from '@/model'
 import { httpModelWriter, httpSourceFetcher, httpTaskFetcher } from './source/httpSource'
-import TaskBar from './infobar/TaskBar.vue'
 import { DESK_STATE } from '@/state/inject'
 import { httpAgentTransport, type AgentEvents } from '@/state/sync/agent'
 import GraphCanvas from './GraphCanvas.vue'
@@ -42,8 +41,6 @@ import { useAssemblyPrefs } from './display/useAssemblyPrefs'
 import EditDialog from './edit/EditDialog.vue'
 import { ask } from './edit/useEditDialog'
 import { confirmLeave } from './edit/leave'
-import NewDesignDialog from './edit/NewDesignDialog.vue'
-import { closeNewDesign, newDesignRequest, takeDraw, takeSheet } from './edit/designHere'
 
 const props = defineProps<{ project: string; design?: string; revision?: string; commit?: string; base?: string; intent?: string; task?: string }>()
 const router = useRouter()
@@ -111,23 +108,6 @@ void router.isReady().then(() =>
     assemblyPrefs.restore()
   }),
 )
-
-// T2b 裁决 6：从当前版本「加到设计 <名>」过来的——进入草图画布后切到挂在那个模块上的一张（会话里没有时按基线推出）
-if (props.design)
-  watch(
-    () => desk.edit.active.value,
-    on => {
-      const m = on ? takeSheet(props.design!) : null
-      if (m) {
-        const r = desk.edit.openMount(m)
-        if (!r.ok) desk.edit.notice.value = `没能切到挂在「${m}」上的草图：${r.reason}`
-      }
-      // DL-58：从问答卡「画成设计稿」过来的——进入草图（切到那一张）后以「改」发出那一轮
-      const draw = on ? takeDraw(props.design!) : null
-      if (draw) void nextTick(() => desk.dialogue.drawPlan(draw))
-    },
-    { immediate: true },
-  )
 
 // X7a：有未保存的草图改动时，离开（切换版本、回项目列表、浏览器前进后退）三选——保存 / 放弃 / 取消，与信息条「退出」同一个对话框；
 // 关闭页面受浏览器限制只有浏览器自己的两选（beforeunload：离开即放弃）
@@ -340,7 +320,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
     <section v-show="!viewFill" class="sys" aria-label="系统">
       <CanvasHead v-model:search="searchOpen" />
       <InfoBar v-if="version && desk.status.value === 'ready'" />
-      <TaskBar v-if="desk.task && desk.status.value === 'ready'" />
       <main ref="canvasArea" class="canvas-area" data-region="canvas" :style="viewsShown ? undefined : { '--views-pill-h': '34px' }">
         <div v-if="desk.status.value === 'loading'" class="state">正在加载架构描述…</div>
         <div v-else-if="desk.status.value === 'error'" class="state error">
@@ -384,8 +363,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
     <GuideDialog v-if="guideOpen" :section="guideSection" @close="guideOpen = false" />
     <EditDialog />
-    <!-- F-10：「在此设计」（侧栏模块树、模型画布节点右键、描述标签）打开的新建设计对话框 -->
-    <NewDesignDialog v-if="newDesignRequest" :mount="newDesignRequest.mount" :draw="newDesignRequest.draw" @close="closeNewDesign" />
   </div>
 </template>
 

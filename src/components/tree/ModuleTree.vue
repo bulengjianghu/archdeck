@@ -10,17 +10,13 @@
  * 筛选与排序的开关在侧栏「筛选 ▾」弹层里（LY-4d，sideFilters）；展开状态只属于这块界面。
  */
 import { computed, nextTick, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
 import { heatCount, heatValue, type HeatKind } from '@/model'
 import { useDesk } from '@/state/inject'
 import ModuleTreeNode from './ModuleTreeNode.vue'
 import { useSideFilters } from '../shared/sideFilters'
-import SketchMenu from '../shared/SketchMenu.vue'
-import { canDesignAt, openNewDesign } from '../edit/designHere'
 import { useTodo } from './todoSource'
 
 const desk = useDesk()
-const router = useRouter()
 const root = ref<HTMLElement>()
 const idx = computed(() => desk.index.value!)
 const run = computed(() => desk.playing.value)
@@ -118,27 +114,6 @@ function drill(id: string) {
 function hover(id: string | null) {
   desk.setHover(id && viewNodes.value.has(id) ? { kind: 'module', id } : null)
 }
-/** F-10：右键菜单 */
-const menu = ref<{ x: number; y: number; id: string } | null>(null)
-function onMenu(id: string, ev: MouseEvent) {
-  if (desk.version || id === idx.value.rootId) return
-  menu.value = { x: ev.clientX, y: ev.clientY, id }
-}
-/** 线 A（第二十七轮 ST-13）：「据此起草分层」——没分层、至少两个子模块的模块可起草；建好设计后打开它的草图，对话里已预填 */
-const draftError = ref<string | null>(null)
-const canDraft = (id: string) => !idx.value.strata.get(id)?.length && childrenOf(id).length >= 2
-async function draft(id: string) {
-  draftError.value = null
-  const r = await desk.draftStrata(id)
-  if (!r.ok) return void (draftError.value = r.error)
-  void router.push({ name: 'design', params: { project: desk.project!, design: r.design, revision: 'sketch' } })
-}
-function onChoose(key: string) {
-  const id = menu.value?.id
-  menu.value = null
-  if (key === 'design' && id) openNewDesign(id)
-  if (key === 'draft-strata' && id) void draft(id)
-}
 </script>
 
 <template>
@@ -152,31 +127,13 @@ function onChoose(key: string) {
         @drill="drill"
         @toggle="toggle"
         @hover="hover"
-        @menu="onMenu"
         @stratum="pickStratum"
       />
     </ul>
-    <SketchMenu
-      v-if="menu"
-      :x="menu.x"
-      :y="menu.y"
-      :items="[
-        { key: 'design', label: '在此设计', disabled: !canDesignAt(desk, menu.id) },
-        { key: 'draft-strata', label: '据此起草分层', disabled: !canDraft(menu.id) },
-      ]"
-      @choose="onChoose"
-      @close="menu = null"
-    />
-    <p v-if="draftError" class="draft-error" role="alert" data-testid="draft-error">{{ draftError }}</p>
   </div>
 </template>
 
 <style scoped>
-.draft-error {
-  margin: 4px 8px;
-  font-size: 12px;
-  color: var(--danger, #b42318);
-}
 .tree {
   list-style: none;
   margin: 0;

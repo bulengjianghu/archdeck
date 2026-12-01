@@ -24,7 +24,7 @@ import { VueFlow, useVueFlow, type Edge, type Node } from '@vue-flow/core'
 import '@vue-flow/core/dist/style.css'
 import { useDesk } from '@/state/inject'
 import { linkTargets, pairKey, targetsOf, type Selection } from '@/state/transition'
-import { RELATION_TYPES, UNSTRATIFIED_STRATUM } from '@/model'
+import { RELATION_TYPES, ROOT_MOUNT, UNSTRATIFIED_STRATUM } from '@/model'
 import { budgetLine, contentBounds, layerStatusOf, restLines, type PositionedView } from '@/layout/layout'
 import { canvasScene, withEdgeHover, type NodeData, type RouteEdgeData, type StructureInput } from '@/layout/canvas'
 import { edgeOfRelations } from './panel/surfaceFocus'
@@ -47,10 +47,7 @@ import { useStructurePrefs } from './display/useDisplayPrefs'
 import Legend from './display/Legend.vue'
 import { depGloss, routeGloss, withGloss } from './display/gloss'
 import SketchMenu from './shared/SketchMenu.vue'
-import { canDesignAt, openNewDesign } from './edit/designHere'
 import { useRouter } from 'vue-router'
-import EditLayer from './edit/EditLayer.vue'
-import EditTools from './edit/EditTools.vue'
 import { previewRestratum } from '@/layout/canvas'
 import { rowsFor } from '@/layout/layout'
 
@@ -428,12 +425,21 @@ function onNodeClick({ node }: { node: Node<NodeData> }) {
   else desk.select({ kind: 'module', id: node.data!.moduleId })
 }
 
+/** 草图里双击 = 进入下一层（只看：根草图里的层按层看，其余切到挂在它身上的那张；会话里没有时按基线推出，不写文件） */
+function sketchDrill(id: string) {
+  const e = desk.edit
+  const idx = desk.index.value
+  if (e.mount.value === ROOT_MOUNT && idx?.childrenOf.get(idx.rootId)?.includes(id)) return void e.viewLayer(id)
+  const r = e.openChild(id)
+  if (!r.ok) e.notice.value = r.reason
+}
+
 function onNodeDoubleClick({ node }: { node: Node<NodeData> }) {
   if (node.type === 'actor' || node.type === 'frame' || node.type === 'tier' || node.type === 'step' || node.type === 'preview') return
   if (node.data?.moduleId.startsWith('s:')) return
   // X56：草图里下钻 = 进入下一层（挂在它身上的草图；根草图里的层按层看），不走浏览的层次导航
-  if (editing.value) {
-    if (node.type !== 'boundary' && node.type !== 'more') editTools.value?.drill(node.data!.moduleId)
+  if (desk.edit.active.value) {
+    if (node.type !== 'boundary' && node.type !== 'more') sketchDrill(node.data!.moduleId)
     return
   }
   if (node.type === 'boundary') desk.revealModule(node.data!.moduleId)
@@ -441,94 +447,6 @@ function onNodeDoubleClick({ node }: { node: Node<NodeData> }) {
   else if (node.type === 'more') {
     if (!node.data!.graphFold) desk.drillInto(node.id.slice('more:'.length))
   } else desk.drillInto(node.data!.moduleId)
-}
-
-// ── 编辑层（X56、X57，线 H，ADR-0089）：草图里多挂拖动换带的手势与编辑工具（右键菜单、对话框）；浏览时不挂 ──
-const editing = computed(() => desk.edit.active.value)
-const editTools = ref<InstanceType<typeof EditTools> | null>(null)
-const editRows = computed(() => (editing.value && positioned.value ? rowsFor(positioned.value.view, desk.layoutTiers.value) : []))
-const stratumName = (s: string) => {
-  const parent = positioned.value?.view.parentId
-  return (parent && desk.index.value?.strata.get(parent)?.find(x => x.id === s)?.name) || s
-}
-const editName = (id: string) => desk.edit.nameOf(id) ?? desk.index.value?.modules.get(id)?.name ?? id
-const editPreview = (id: string, s: string) => {
-  const idx = desk.index.value
-  const parent = positioned.value?.view.parentId
-  return idx && parent ? previewRestratum(idx, parent, id, s).upwardDelta : 0
-}
-function onEditDrop(id: string, stratum: string) {
-  const r = desk.edit.restratify(id, stratum)
-  if (!r.ok) editTools.value?.notify(r.reason)
-}
-/** 空白处右键：指针下的带（分层总览），给编辑工具决定新建到哪 */
-function onPaneMenu(event: MouseEvent) {
-  if (!editing.value) return
-  const v = positioned.value
-  const host = (event.currentTarget as HTMLElement | null)?.closest('.canvas')?.getBoundingClientRect()
-  let band: { layerId: string; stratum: string } | null = null
-  if (v && host) {
-    const p = {
-      x: (event.clientX - host.left - viewport.value.x) / viewport.value.zoom,
-      y: (event.clientY - host.top - viewport.value.y) / viewport.value.zoom,
-    }
-    const hit = (v.view.bands ?? []).find(b => {
-      const box = v.nodes.get(b.layerId)
-      return box && p.x >= box.x && p.x <= box.x + box.w && p.y >= box.y && p.y <= box.y + box.h
-    })
-    if (hit) band = { layerId: hit.layerId, stratum: hit.stratum }
-  }
-  editTools.value?.paneMenu(event, band)
-}
-function onEdgeMenu({ event, edge }: { event: MouseEvent | TouchEvent; edge: Edge<RouteEdgeData> }) {
-  if (!editing.value) return
-  editTools.value?.edgeMenu(event as MouseEvent, edge.data?.edge?.relationIds ?? [])
-}
-
-/** F-10：节点右键「在此设计」 */
-const menu = ref<{ x: number; y: number; id: string } | null>(null)
-function onNodeMenu({ event, node }: { event: MouseEvent | TouchEvent; node: Node<NodeData> }) {
-  if (editing.value) {
-    const mid = node.data?.moduleId
-    if (mid && !mid.startsWith('s:') && node.type !== 'frame' && node.type !== 'tier' && node.type !== 'more' && node.type !== 'actor')
-      editTools.value?.nodeMenu(event as MouseEvent, mid)
-    else event.preventDefault()
-    return
-  }
-  const id = node.type === 'module' || node.type === 'boundary' || node.type === 'core' || node.type === 'shared' ? node.data?.moduleId : undefined
-  if (!id || desk.version) return
-  event.preventDefault()
-  const ev = event as MouseEvent
-  menu.value = { x: ev.clientX, y: ev.clientY, id }
-}
-function onMenu(key: string) {
-  const id = menu.value?.id
-  menu.value = null
-  if (key === 'design' && id) openNewDesign(id)
-  if (key === 'draft-strata' && id) void draft(id)
-}
-/**
- * 1-5（ADR-0090 ST-13，线 A 的 desk.draftStrata）：画布节点右键「据此起草分层」与画布角「据此起草 ›」——当前版本、不在草图里、
- * 没分层且至少两个子模块的模块可起草（同模块树）；建好设计后打开它的草图，对话里已预填。失败在画布角写一行原因
- */
-const router = useRouter()
-const drafting = ref(false)
-const draftError = ref<string | null>(null)
-function canDraftAt(id: string): boolean {
-  const idx = desk.index.value
-  return !!idx && !desk.version && !desk.edit.active.value && !idx.strata.get(id)?.length && (idx.childrenOf.get(id)?.length ?? 0) >= 2
-}
-async function draft(id: string) {
-  if (drafting.value) return
-  drafting.value = true
-  draftError.value = null
-  try {
-    const r = await desk.draftStrata(id)
-    if (!r.ok) return void (draftError.value = r.error)
-    void router.push({ name: 'design', params: { project: desk.project!, design: r.design, revision: 'sketch' } })
-  } finally {
-    drafting.value = false
-  }
 }
 
 function onEdgeClick({ edge }: { edge: Edge<RouteEdgeData> }) {
@@ -847,9 +765,6 @@ const hiddenTargets = computed(() => {
       :only-render-visible-elements="false"
       @node-click="onNodeClick"
       @node-double-click="onNodeDoubleClick"
-      @node-context-menu="onNodeMenu"
-      @edge-context-menu="onEdgeMenu"
-      @pane-context-menu="onPaneMenu"
       @edge-click="onEdgeClick"
       @pane-click="desk.select(null)"
       @node-mouse-enter="onNodeEnter"
@@ -873,27 +788,6 @@ const hiddenTargets = computed(() => {
       <template #edge-dep="p"><DepEdge :id="p.id" :data="p.data" /></template>
       <template #edge-mark="p"><MarkEdge :id="p.id" :data="p.data" /></template>
     </VueFlow>
-    <!-- X57（线 H，ADR-0089）：编辑层——拖动换带（只有色块跟手，原节点与线不动）；编辑工具——右键菜单与对话框 -->
-    <EditLayer
-      v-if="editing && positioned"
-      :positioned="positioned"
-      :rows="editRows"
-      :viewport="viewport"
-      :name-of="editName"
-      :stratum-name="stratumName"
-      :refusal="desk.edit.restratifyRefusal"
-      :preview="editPreview"
-      @draft="d => desk.edit.changes.setDragDraft(d)"
-      @drop="onEditDrop"
-    />
-    <EditTools v-if="editing" ref="editTools" />
-    <!-- 2-5（线 H；原型 16 号①）：AI 回合中画布只读——薄罩、顶部居中横幅带「停止」；拖动由编辑层给原因 -->
-    <div v-if="editing && desk.edit.aiBusy.value" class="ai-veil" aria-hidden="true" />
-    <div v-if="editing && desk.edit.aiBusy.value" class="ai-banner" role="status" data-testid="ai-banner">
-      AI 正在改这份设计 · 画布和清单只读
-      <button data-testid="ai-banner-stop" @click="desk.dialogue.stop()">停止</button>
-    </div>
-
     <div v-if="isEmpty" class="empty">这个模块没有子模块</div>
     <!-- L52（第二十三轮 R8）：布局失败或等得久时不留旧层——写明状态，失败给「重试」 -->
     <div v-if="desk.layoutFailure.value" class="layout-state failed" role="alert" data-testid="layout-failed">
@@ -929,19 +823,8 @@ const hiddenTargets = computed(() => {
             </li>
           </ul>
         </div>
-        <!-- L44 修订（ADR-0090 1-5、ADR-0091）：子模块多于七个又没分层时，画布角「这一级还没分层 · 据此起草 ›」——新建草图写入草案、对话预填（desk.draftStrata） -->
-        <div v-if="undeclared" class="fold-hint draft-corner" data-testid="undeclared-strata" :data-count="undeclared">
-          <button
-            class="link"
-            data-testid="draft-corner"
-            :disabled="!!desk.version || drafting"
-            title="子模块多于七个：按依赖方向起草一份分层草案（新建一张草图），对话里预填一句请 AI 给每层写名字与判据（ST-1、1-5）"
-            @click="draft(desk.positioned.value!.view.parentId)"
-          >
-            这一级还没分层 · 据此起草 ›
-          </button>
-          <span v-if="draftError" class="draft-error" role="alert" data-testid="draft-error">{{ draftError }}</span>
-        </div>
+        <!-- L44 修订（ADR-0090 1-5、ADR-0091）；IA-7（ADR-0095）：写操作建议改为说明文字——起草分层归智能体 -->
+        <div v-if="undeclared" class="fold-hint" data-testid="undeclared-strata" :data-count="undeclared">这一级还没分层（子模块多于七个）</div>
         <div v-if="foldHint" class="fold-hint" data-testid="fold-hint">{{ foldHint }} 个模块，考虑标出核心</div>
         <div v-for="h in tierHints" :key="h" class="fold-hint" data-testid="tier-hint">{{ h }}</div>
         <div v-if="structureCorner?.note" class="structure-note" data-testid="structure-note">{{ structureCorner.note }}</div>
@@ -994,17 +877,6 @@ const hiddenTargets = computed(() => {
     >
       <template v-if="lineBudget.warn">⚠ </template>{{ lineBudget.text }}
     </div>
-    <SketchMenu
-      v-if="menu"
-      :x="menu.x"
-      :y="menu.y"
-      :items="[
-        { key: 'design', label: '在此设计', disabled: !canDesignAt(desk, menu.id) },
-        { key: 'draft-strata', label: '据此起草分层', disabled: !canDraftAt(menu.id) },
-      ]"
-      @choose="onMenu"
-      @close="menu = null"
-    />
     <div v-if="stage?.hiddenCurrent" class="play-hint">
       当前步骤在本层不可见（两端都在本层之外）：
       <button class="link" @click="desk.goTo(desk.run.frameLevel.value!)">到能看到它的层次</button>
@@ -1094,17 +966,6 @@ const hiddenTargets = computed(() => {
   align-items: flex-end;
   gap: 6px;
   pointer-events: none;
-}
-
-.draft-corner {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.draft-error {
-  color: var(--danger, #b42318);
-  font-size: 11px;
 }
 
 .corner {

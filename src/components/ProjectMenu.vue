@@ -2,14 +2,14 @@
 /**
  * 项目标题区（TB-6；第二十二轮 LY-2）：侧栏页头 44px（含 1px 底线，与画布页头、主语条底线对齐），项目名一行带 ▾、其下一行灰字是版本；
  * 单击展开项目菜单——
- * 版本（VersionSwitcher 的下拉，数据与行为原样）、编辑骨架、新建设计（当前版本时）、所有项目。单击菜单外或 Esc 收起。
+ * 版本（VersionSwitcher 的下拉，数据与行为原样）、所有项目。单击菜单外或 Esc 收起。
+ * 第二十八轮（IA-16、IA-36，ADR-0095）：「编辑骨架」「新建设计」撤掉——改骨架走设计、新建设计由智能体执行（CLI / MCP）。
  * 「对项目做什么」都在这里（C6），工具栏不再放它们。
  */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useDesk } from '@/state/inject'
 import VersionSwitcher from './VersionSwitcher.vue'
-import { openNewDesign } from './edit/designHere'
 
 const desk = useDesk()
 const router = useRouter()
@@ -28,14 +28,11 @@ const versionLine = computed(() => {
   if ('intent' in v) return `持久草图 · ${v.intent}`
   return `设计 · ${v.design} · ${v.revision}`
 })
-const canSkeleton = computed(() => !desk.version && desk.edit.lookup.intentIds.value.includes('skeleton'))
 
 function run(fn: () => void) {
   open.value = false
   fn()
 }
-const editSkeleton = () => run(() => void router.push({ name: 'intent', params: { project: desk.project!, intent: 'skeleton' } }))
-const newDesign = () => run(() => openNewDesign())
 const allProjects = () => run(() => void router.push('/'))
 
 const onDoc = (e: MouseEvent) => {
@@ -69,11 +66,6 @@ onBeforeUnmount(() => {
       <template v-if="desk.status.value === 'ready'">
         <div class="lbl">版本</div>
         <div class="version-row"><VersionSwitcher @switched="open = false" /></div>
-        <template v-if="!desk.version">
-          <div class="sep" />
-          <button v-if="canSkeleton" class="it" role="menuitem" title="打开骨架（持久草图）并进入编辑态（E-1）" @click="editSkeleton">编辑骨架</button>
-          <button class="it" role="menuitem" title="新建设计：画草图，AI 按它展开各轮（SK-10）" @click="newDesign">新建设计</button>
-        </template>
         <div class="sep" />
       </template>
       <button class="it" role="menuitem" title="返回项目列表" @click="allProjects">所有项目</button>

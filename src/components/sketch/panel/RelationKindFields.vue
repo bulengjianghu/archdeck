@@ -112,31 +112,9 @@ const asyncable = computed(() => isCallLike(props.type))
       <span class="lab">修饰</span>
       <div class="val">
         <div class="chips">
-          <button
-            v-if="asyncable"
-            type="button"
-            class="chip toggle"
-            :class="{ on: mode === 'async' }"
-            role="switch"
-            :aria-checked="mode === 'async'"
-            data-name="rel-async"
-            @click="emit('change', { mode: mode === 'async' ? '' : 'async' })"
-          >
-            异步
-          </button>
+          <span v-if="asyncable" class="chip" data-name="rel-async" :data-value="mode === 'async'">{{ mode === 'async' ? '异步' : '同步' }}</span>
           <span v-else-if="type === 'notifies'" class="hint">通知一律异步</span>
-          <button
-            v-if="type === 'streams'"
-            type="button"
-            class="chip toggle"
-            :class="{ on: !!pull }"
-            role="switch"
-            :aria-checked="!!pull"
-            data-name="rel-pull"
-            @click="emit('change', { pull: !pull })"
-          >
-            拉取
-          </button>
+          <span v-if="type === 'streams'" class="chip" data-name="rel-pull" :data-value="!!pull">{{ pull ? '拉取' : '推送' }}</span>
         </div>
       </div>
     </div>

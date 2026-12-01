@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * 顶部信息条（F-60–F-63）：提交版本、设计轮次、草图（设计的草图与持久草图）共用，分三区——
- * 身份（kind 标签 + 名称 + 状态 chip；名称只出现这一次；草图下追加「编辑中 ●」）、动作（按模式，ActionZone）、对比（一个按钮弹层，CompareZone）。
+ * 身份（kind 标签 + 名称 + 状态 chip；名称只出现这一次；第二十八轮：草图只读，「编辑中 ●」「草图已锁定」「AI 正在修改」撤掉）、动作（按模式，ActionZone）、对比（一个按钮弹层，CompareZone）。
  * 草图的面包屑在画布页头左上，与常规画布同一位置（LY-5b，第二十三轮 R6，ADR-0067；原在这里的「挂在：…」被挤得截断）。
  */
 import { computed } from 'vue'
@@ -24,7 +24,7 @@ const latest = computed(() => !!d.value && d.value.revisions[d.value.revisions.l
 /** 身份：名称、名称的说明（title）、状态 chip */
 const who = computed(() => {
   if (mode === 'commit') return { name: c.value?.short ?? '', title: [c.value?.hash, c.value?.subject].filter(Boolean).join('\n'), chip: c.value?.date }
-  if (isIntentVersion(v)) return { name: intentName(v.intent), title: `持久草图 intent/${v.intent}.yaml：人拥有，可编辑；对比当前版本`, chip: '持久 · 人拥有' }
+  if (isIntentVersion(v)) return { name: intentName(v.intent), title: `持久草图 intent/${v.intent}.yaml：人拥有的长期约束；对比当前版本（改它归智能体）`, chip: '持久 · 人拥有' }
   const status = d.value ? DESIGN_STATUS_LABELS[d.value.status] : undefined
   if (mode === 'sketch') return { name: d.value?.name ?? '', title: d.value?.goal ?? '架构师画的局部描述（X1–X4）', chip: status }
   return { name: d.value?.name ?? '', title: r.value?.date ? `${r.value.id} · ${r.value.date}` : '', chip: status }
@@ -41,21 +41,6 @@ const ready = computed(() => (mode === 'commit' ? !!c.value : !!d.value || isInt
       <span v-if="mode === 'commit' && c?.subject" class="sub" :title="c.subject">{{ c.subject }}</span>
       <span v-if="mode === 'round' && r" class="chip rev" :title="latest ? '最新一轮' : '不是最新一轮'">{{ r.id }}{{ latest ? '' : ' · 非最新' }}</span>
       <span v-if="who.chip" class="chip" :class="statusClass">{{ who.chip }}</span>
-      <template v-if="mode === 'sketch'">
-        <span v-if="desk.edit.dirty.value" class="dirty" title="有未保存的改动">编辑中 ●</span>
-        <!-- DA-6、ADR-0063 决策 10：AI 回合中画布只读 -->
-        <!-- DL-34：设计已认可 / 已实现 / 已放弃时草图锁定（先于 AI 回合只读） -->
-        <span v-if="desk.edit.statusLock.value" class="locked-chip" data-testid="design-locked" :title="desk.edit.statusLock.value">{{
-          d?.status === 'accepted' ? '草图已锁定：要改先「回到起草」' : '只看'
-        }}</span>
-        <span
-          v-else-if="desk.edit.aiBusy.value"
-          class="ai-busy"
-          data-testid="ai-editing"
-          title="AI 这一轮说完时一次性应用为一步；画布可看、可选、可下钻，不可改"
-          ><span class="spin" aria-hidden="true" />AI 正在修改…</span
-        >
-      </template>
     </div>
     <ActionZone class="zone act" :mode="mode" />
     <CompareZone class="zone cmp" :mode="mode" />

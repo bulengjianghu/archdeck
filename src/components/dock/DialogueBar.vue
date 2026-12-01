@@ -41,7 +41,7 @@ function pickThread(id: string) {
   <section class="dialogue-bar" :class="{ open }" aria-label="对话" data-dialogue-bar :data-open="open ? '' : undefined">
     <header class="dh">
       <span ref="menuEl" class="title">
-        <b>对话</b>
+        <b>问一问</b>
         <template v-if="open">
           <button
             class="pick"

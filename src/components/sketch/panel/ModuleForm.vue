@@ -9,7 +9,6 @@ import { computed, reactive, ref } from 'vue'
 import type { ModuleDef, ModuleRole } from '@/model'
 import { useDesk } from '@/state/inject'
 import { CHANGE_BADGES } from '../labels'
-import { requestSketch } from '../actions'
 import { ask } from '../../edit/useEditDialog'
 import InsGroup from './ins/InsGroup.vue'
 import RdText from './ins/RdText.vue'
@@ -172,9 +171,6 @@ function implement(iface: string, module: string, remove = false) {
         <RdText :value="shortOf(m.id)" :commit="commitId" name="module-id" size="inline" required label="ID 短名" :error="errs.id" @input="typing = $event" />
       </span>
       <span v-if="errs.id" class="ferr">{{ errs.id }}</span>
-      <span v-if="impact?.significant" class="impact" data-testid="rename-impact">
-        <template v-for="line in impactLines(impact)" :key="line">{{ line }}<br /></template>
-      </span>
       <div class="badges">
         <span v-if="change" class="chip" :class="change.kind === 'added' ? 'ok' : 'warn'" :title="`相对当前版本：${change.title}`">{{ change.text }}</span>
         <span v-if="lineageText" class="chip" :title="lineageTitle" data-testid="module-lineage">{{ lineageText }}</span>
@@ -183,10 +179,6 @@ function implement(iface: string, module: string, remove = false) {
       </div>
       <div class="acts">
         <button type="button" class="btn" @click="act(e.openChild(m.id))">进入下一层 →</button>
-        <!-- Q1（ADR-0089）：撤掉连线柄后「加关系」的面板入口——选目标后进同一个新建关系对话框 -->
-        <button type="button" class="btn" data-testid="panel-connect" @click="requestSketch({ kind: 'connect', ids: [m.id] })">加关系…</button>
-        <button type="button" class="btn" @click="requestSketch({ kind: 'split', ids: [m.id] })">拆分…</button>
-        <button type="button" class="btn danger" @click="requestSketch({ kind: 'remove', ids: [m.id] })">删除</button>
       </div>
     </div>
 
@@ -237,9 +229,7 @@ function implement(iface: string, module: string, remove = false) {
       <div class="field">
         <span class="lab" title="封闭：直接子模块必须与下一层草图相等">封闭</span>
         <div class="val">
-          <button type="button" class="sw" :class="{ on: closed }" role="switch" :aria-checked="closed" data-name="module-closed" @click="setClosed(!closed)">
-            <span class="knob" /><span>{{ closed ? '封闭' : '不封闭' }}</span>
-          </button>
+          <span class="ro-line" data-name="module-closed" :data-value="closed">{{ closed ? '封闭' : '不封闭' }}</span>
           <span v-if="errs.closed" class="ferr">{{ errs.closed }}</span>
         </div>
       </div>
@@ -277,42 +267,14 @@ function implement(iface: string, module: string, remove = false) {
           <div class="row1">
             <strong>{{ x.name }}</strong
             ><code class="id">{{ x.id }}</code>
-            <button type="button" class="rm" :title="`删除接口 ${x.id}`" :aria-label="`删除接口 ${x.id}`" @click="removeIf(x.id)">✕</button>
           </div>
           <div class="impl">
             实现者
-            <span v-for="im in x.implementedBy ?? []" :key="im" class="chip"
-              >{{ e.nameOf(im) ?? im }}<button type="button" class="x" :aria-label="`撤销 ${im} 的实现声明`" @click="implement(x.id, im, true)">✕</button></span
-            >
-            <button
-              type="button"
-              class="chip add"
-              :aria-expanded="picking === x.id"
-              :aria-label="`为 ${x.name} 加实现者`"
-              @click="picking = picking === x.id ? null : x.id"
-            >
-              ＋
-            </button>
-          </div>
-          <div v-if="picking === x.id" class="chips" data-testid="implementer-pick">
-            <button
-              v-for="c in implCandidates.filter(c => !(x.implementedBy ?? []).includes(c.id))"
-              :key="c.id"
-              type="button"
-              class="chip toggle"
-              :title="c.id"
-              @click="implement(x.id, c.id)"
-            >
-              {{ c.name }}
-            </button>
-            <span v-if="!implCandidates.length" class="hint">本张没有别的模块</span>
+            <span v-for="im in x.implementedBy ?? []" :key="im" class="chip">{{ e.nameOf(im) ?? im }}</span>
+            <span v-if="!(x.implementedBy ?? []).length" class="hint">没有声明</span>
           </div>
         </li>
       </ul>
-      <div class="add-row">
-        <span class="plus">＋</span>
-        <input v-model="newIf" name="interface-name" placeholder="接口名，回车添加" aria-label="新接口名" @keydown.enter.prevent="addIf" />
-      </div>
       <span v-if="errs.ifaces" class="ferr">{{ errs.ifaces }}</span>
     </InsGroup>
   </div>
