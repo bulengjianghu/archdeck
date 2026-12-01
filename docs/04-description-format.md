@@ -22,7 +22,7 @@ model/<项目>/
   rules.yaml               架构规则 rules：架构师的意图，AI 重新生成时不改动（§3.8）
   reviewed.yaml            确认记录 reviewed：架构师确认过哪些模块、确认时的指纹与摘要，AI 重新生成时不改动（§3.9）
   designs/<设计>/          设计版本（§5）：sketches/<挂载点>.yaml（架构师的草图，每个挂载点一张）+ changes.json（改动项编号表，页面维护、不登记指纹）+ notes/（设计说明，AI 拥有）+ design.yaml + r<N>/（可选的展开快照，每轮的说明在 r<N>/revision.yaml），读取当前版本时跳过
-  governance/              基线 baseline.json、拦截记录 ledger.jsonl、人拥有文件的指纹 owned.json、决定记录 decisions.jsonl（§6，第二十八轮，待实现），由命令行、agent 接口与页面认可写，不属于描述，读取时跳过（§4）
+  governance/              基线 baseline.json、拦截记录 ledger.jsonl、人拥有文件的指纹 owned.json、决定记录 decisions.jsonl 与原话附件 decisions/、写锁 .write.lock、写日志 .write-journal.json（§6，第二十八轮），由命令行、agent 接口与页面认可写，不属于描述，读取时跳过（§4）
 ```
 
 **谁拥有哪个文件**（B1、B6、X6，ADR-0019、ADR-0023）：
@@ -804,8 +804,8 @@ design:
   base: { commit: <新建设计时仓库的 HEAD（草图 v2，05 裁决 3）；旧设计为起草时当前版本的 source.commit>, generatedAt: … }
   accepted:                     # 认可的偏差（X4）：由面板「认可偏差（写理由）」追加；只能认可提醒级偏差
     - { deviation: 'missing-relation:rel.sk.desk-plan', reason: 调用经 DeskState 的派生，不单独建关系, at: '2026-10-22' }
-  waivers:                      # 写理由放行（DL-109，W4-2；待实现）：检查单「结构漏边」里核心模块没有入边的那一项，由页面「写理由放行」追加；只能放行 waivable 的条目
-    - { check: 'inbound:pipeline.decision.run', reason: 运行与录像由下一阶段的路线接入, at: '2026-12-01', decision: D-20261201T100000Z-3f9a1c }
+  waivers:                      # 写理由放行（DL-109、DL-115、DL-121，W4-2）：检查单「结构漏边」里核心模块没有入边的那一项，由页面「写理由放行」追加（写入层 waiveInbound，同一事务写决定记录 inbound.waive）；人拥有、登记指纹；只能放行 waivable 的条目，放行了的不再列
+    - { kind: inbound, module: pipeline.decision.run, reason: 运行与录像由下一阶段的路线接入, at: '2026-12-01' }   # kind 目前只有 inbound；旧写法 check: 'inbound:<模块>' 不再生成
   approval:                     # 认可记录（DL-33）：页面「认可」写入，人不手写；回到起草时去掉 sketches、记 withdrawnAt；归档三关之一是指纹比对（DL-35）
     at: '2026-11-05'
     sketches: { sketches/state.desk.yaml: <内容指纹 SHA-1，与 owned.json 同一算法> }
@@ -856,17 +856,19 @@ notes:
       at: …
       by: ai
       closed: { at: …, decision: d2 }      # 结项后才有；decision 可省
-  handoffs:                        # 交接条目（DL-110，第二十八轮改写；原 DL-90「人在检查单上点」）：智能体 design handoff --add 加、--close 带人的原话关
+  handoffs:                        # 交接条目（DL-110、DL-114，第二十八轮改写；原 DL-90「人在检查单上点」）：智能体 design handoff --add 加（同一键去重、返回原编号）、--close 带人的原话关（只认 h<N>）；检查单 handoff 类只取开着且不是延后项的条目
     - id: h1                       # 编号：design handoff --add 时分配，--close 按它关（agent-interface §7.6）
       key: '定一下 X 的名字|core.a.x'      # 交接条目的键（原话 | 去处）
       text: 定一下 X 的名字
       round: 3                     # 可省：第几轮提出的
       module: pipeline.decision    # 可省：去处（模块 / 文件 / 命令三选零或多）
+      file: src/pipeline/decision.ts   # 可省：去处之文件
+      command: npm run arch -- gate    # 可省：去处之命令
       after: merge                 # 可省：合入后才做的事（如不变式，O11）——不拦认可，进任务单延后项（TS-4）
-      outcome: done                # 没有 = 开着（拦认可）；done（已办完）| dropped（放弃这件事）
+      outcome: done                # 没有 = 开着（拦认可，延后项除外）；done（已办完）| dropped（放弃这件事）；旧的 open 照读为开着
       at: …
       by: agent                    # 加项的人；关项另记 closedAt / closedBy，决定记录 design.handoff.close 带人的原话
-  stages:                          # 可省（TS-3，C9；待实现）：任务阶段的调整，覆盖算法给的建议阶段
+  stages:                          # 可省（TS-3、TS-13，C9）：任务阶段的调整，覆盖算法给的建议阶段（TS-10）；智能体经 design note 的 setStage 写，写入时不校验项键，读时丢掉指向不存在的项
     - { task: 'added:module:pipeline.decision.gate', stage: 2, why: 门控依赖 position 与 hold, at: …, by: agent }
   seq: { d: 3 }                    # 可省：下一个号；只在删过末号时写（号不复用）
 ```
@@ -908,14 +910,17 @@ notes:
 6. 按血缘执行变更摘要（X11、X12）：合并——来源模块降为合并结果的子模块，它们的整棵子树、关系两端、接口 `owner`、代码落点换成新前缀；拆分——原模块的子模块、接口与代码落点按新模块的职责分配，分配不了的写进 `questions`；改 ID 与移动——同样换前缀。草图的 `abstraction` 是挂载点模块对内的原则，展开它的子模块时遵守。
 7. 起草后运行 `npm run lint:model` 与 `npm run arch -- sketch-check --design <设计>`：零 error 才算完成；提醒级偏差如确有理由，写进 `questions` 由架构师认可，不要自己改草图。
 
-## 6. 决定记录与讲解记录（第二十八轮，ADR-0098；DR-1–DR-8，待实现）
+## 6. 决定记录与讲解记录（第二十八轮，ADR-0098；DR-1–DR-12、DR-20–DR-24）
 
 每次写动作——界面上的认可、智能体经 CLI / MCP 的写入——都在项目下追加一行决定记录，同一格式、同一文件；「设计」页的设计记录按设计过滤显示，`design status` 返回同一份。
 
 ```text
 model/<项目>/governance/
   decisions.jsonl            决定记录：一行一条，只追加（写入层单次追加一行）；不登记指纹，随提交入库
-  decisions/<id>.txt         原话超 4 KB 时的全文（该行 said 截断并标 saidTruncated: true）
+  decisions/<id>.txt         原话超 4 KB 时的全文（该行 said 截断并标 saidTruncated: true）；与那一行同一事务写，随提交入库
+  .write.lock                写锁（WR-5、WR-17）：{ owner, pid, host, startedAt }；O_EXCL 创建，事务结束删掉；只在本机且 pid 已不在时被接管，外机的锁不接管、由人删
+  .write-journal.json        写日志（WR-5）：{ state: prepared | committed, owner, files[], decisionsSize, line }；committed 是唯一提交点，事务结束删掉；
+                             残留时下次写入先恢复（prepared 回滚并把 decisions.jsonl 截回 decisionsSize，committed 前滚只清理），lint:model 报 write.journal 错误（残留的锁与日志都不该提交）
 ```
 
 ```jsonc

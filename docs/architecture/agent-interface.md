@@ -143,7 +143,7 @@ export type WriteResult = WriteDoc   // §3 的形状（不含文档头，由出
   - 页面刷新：文件监听在日志存在期间不推送，删日志后推一次（PO-11），页面只看得到写前或写后。
   - 只改一个文件、不涉及设计的写（`allow`、`ignore`、`reviewed`、`role`、`own`、`baseline`）走同一套步骤，没有特例。
 - **指纹**（ADR-0098 G0-1 c，X6）：起草中的设计草图（`designs/<设计>/sketches/*.yaml`，设计状态为起草中）由智能体经写入层代写，**不登记指纹**，`lint:model` 的 `owned.changed` 不查它们（并发靠写入时的 `--expect` 比对）；人在界面「认可」时由同一事务把各张草图登记进 `owned.json`（认可 = 人接手，与 `approval.sketches` 同一份指纹）；「回到起草」带人的原话，同一事务去掉这些条目；归档晋升后的持久草图 `intent/*.yaml` 照旧登记。`design.yaml`、`intent/roles.yaml` 等其余人拥有的文件，经写入层写时（关口动作带原话）同步登记。所以 `writeSketches`、`newDesign` 对起草中的草图只用读取时的 sha1 做并发比对（`expect`），不碰 `owned.json`；`setStatus({ action: "accept" })` 在同一事务里登记各张草图，`setStatus({ action: "withdraw" })` 去掉它们。
-- **错误不再抛给路由映射**：函数返回 §3 的 `WriteResult`（含 `rejected[].code`），页面路由把它原样回给页面（HTTP 200 / 409 / 422 按 `outcome`），CLI / MCP 按 §0.3 给退出码。
+- **错误不再抛给路由映射**：函数返回 §3 的 `WriteResult`（含 `rejected[].code`），页面路由把它原样回给页面：applied、partial、rejected 都返回 HTTP 200，页面看 `outcome`；必填的理由缺了返回 400（PO-20）；没跑成时写入函数抛 `WriteFailure`，由路由映射成错误状态。CLI / MCP 按 §0.3 给退出码。
 - 认可前检查单的纯函数从 `src/state/desk/edit/checklist.ts` 下沉到模型层 `src/model/changes/checklist.ts`（`checklistOf(design, notes, explainers) → Checklist`、`acceptGate(checklist) → string | null`），页面与 `design status` 同一个函数；「未保存的张」一类随编辑会话撤掉（AP-7）。
 
 ## 3. 写入结果（J）的统一形状
