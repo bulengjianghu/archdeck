@@ -856,7 +856,7 @@ notes:
       by: ai
       closed: { at: …, decision: d2 }      # 结项后才有；decision 可省
   handoffs:                        # 交接条目（DL-110，第二十八轮改写；原 DL-90「人在检查单上点」）：智能体 design handoff --add 加、--close 带人的原话关
-    - id: h1
+    - id: h1                       # 编号：design handoff --add 时分配，--close 按它关（agent-interface §7.6）
       key: '定一下 X 的名字|core.a.x'      # 交接条目的键（原话 | 去处）
       text: 定一下 X 的名字
       round: 3                     # 可省：第几轮提出的

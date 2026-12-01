@@ -332,9 +332,10 @@ arch design abandon  --project P --design D --said "<原话>"
 
 ```text
 arch design handoff --project P --design D --add "<要人做的事>" [--module <ID>] [--file <路径>] [--command <命令>] [--after-merge]
-arch design handoff --project P --design D --close <条目键> --outcome done|dropped --said "<原话>"
+arch design handoff --project P --design D --close <h<N>> --outcome done|dropped --said "<原话>"
 ```
 
+- **条目用编号指认**：`--add` 写入时分配编号 `h<N>`（设计内唯一、不复用），返回值 `applied[].target` 就是它；`--close` 只收编号，不收「原话|去处」拼成的 `key`（`key` 仍写进条目，供去重与旧数据对上）。开着的条目在 `design status` 的 `handoffs[]` 里列出（§8.1），智能体从那里拿编号。
 - 交接条目存在 `notes.yaml` 的 `handoffs[]`（04 §5）：`--add` 写一条没有 `outcome` 的条目（开着，拦认可，0075 决策 3）；`--close` 写 `outcome`（`done` 已办完 / `dropped` 放弃这件事），解除阻塞。
 - `--after-merge`：草图管不到、只能合入后改描述的事（如不变式，O11）记 `after: merge`——不拦认可，进任务单「改说明」组的延后项（TS-4）。
 
@@ -365,11 +366,13 @@ arch design status --project P --design D [--json]
   "tasks": { "done": 4, "todo": 27, "unchecked": 7, "stages": [ { "stage": 1, "title": "先建下层", "todo": 9 } ] },
   "writes": { "version": 12, "last": { "version": 12, "at": "…", "decision": "D-…" } },
   "decisions": [ /* 本设计的决定记录，新的在前，§4 格式 */ ],
-  "notes": { "decisions": 29, "lineage": 7, "open": 0, "handoffsOpen": 0 },
+  "notes": { "decisions": 29, "lineage": 7, "open": 0, "handoffsOpen": 1 },
+  "handoffs": [ { "id": "h3", "key": "合入后改描述：门控的不变式|pipeline.decision.gate", "text": "合入后改描述：门控的不变式", "module": "pipeline.decision.gate", "after": "merge" } ],   // 开着的交接条目（没有 outcome 的），关项用 id
   "link": { "url": "http://localhost:5810/#/p/media-web-player/d/mp103-session/sketch", "path": "/#/p/media-web-player/d/mp103-session/sketch" },
   "warnings": [] }
 ```
 
+- `handoffs[]` 只列开着的交接条目（含 `after: merge` 的延后项），每条带编号 `id`，是 `design handoff --close` 的输入；拦认可的那些同时在 `checklist.items` 里以 `kind: "handoff"`、`key: <h<N>>` 出现。
 - `checklist` 与页面「改动」页顶部检查单是同一个函数（AP-7）；条目种类见 02 DL-109（结构漏边 `structure` 为本轮新增，核心模块无入边的那一项 `waivable: true`，可由人在界面「写理由放行」）；`tasks` 只在已认可后有，与 `tasks` 命令同源（§9）。
 - 智能体据 `design.status === "accepted"` 与最后一条 `design.accept` 决定记录知道已经认可（T6 第 5 步）。
 
@@ -390,7 +393,7 @@ arch tasks --project P --design D [--stage <n>] [--format md|json] [--json]
 - 每项加 `stage`（建议阶段号，从 1 起）与 `stageTitle`；阶段由模型层按血缘与分层次序算出（TS-1）：① 新建与下层先建（新模块、被依赖的下层改动）② 搬关系（改挂、改向、换带）③ 删旧（删除、合并后的源）；同阶段内按分层次序自下而上。
 - 智能体可调：`design note` 的 `setStage { task: <项键>, stage: n, why? }` 写进设计记录 `stages[]`（04 §5）；任务项带 `stageOverride: true`，算法不变（TS-3）。
 - 作废（`void`）、被取代（被有效决定 `supersedes`）的决定不进「实施约定」（O1，DL-107）。
-- CLI、MCP、界面任务单同一个出口函数（延续 DL-37）。现有 `tasksOutput`（`TaskList`：`rows`、`unmatched`、`counts`、`landings`、`brief`…）形状不变，只增：`rows[]` 每行 `stage`、`stageTitle`、`stageOverride`；顶层 `stages[]`（各阶段的 ✓ / 待做 / 不核验数，不随过滤变）、`stageFilter`（`--stage` 的值或 `null`）、`deferred[]`（交接延后项 `after: "merge"`，不是改动项、不计入 `counts`、**不分阶段**，TS-4）。`--stage n` 时 `rows` 只含该阶段，`counts`、`landings` 按过滤后的行重算；`deferred` 不随过滤变，照样全列。完整样例见 `tasksWithStages`，过滤后的见 `tasksStage2`。
+- CLI、MCP、界面任务单同一个出口函数（延续 DL-37）。现有 `tasksOutput`（`TaskList`：`rows`、`unmatched`、`counts`、`landings`、`brief`…）形状不变，只增：`rows[]` 每行 `stage`、`stageTitle`、`stageOverride`；顶层 `stages[]`（各阶段的 ✓ / 待做 / 不核验数，不随过滤变）、`stageFilter`（`--stage` 的值或 `null`）、`deferred[]`（交接延后项 `after: "merge"`：`{ id: h<N>, key, text, module?, file?, command?, after, landing: "describe" }`，不是改动项、不计入 `counts`、**不分阶段**，TS-4）。`--stage n` 时 `rows` 只含该阶段，`counts`、`landings` 按过滤后的行重算；`deferred` 不随过滤变，照样全列。完整样例见 `tasksWithStages`，过滤后的见 `tasksStage2`。
 
 ## 10. 只由人执行与页面认可端点
 

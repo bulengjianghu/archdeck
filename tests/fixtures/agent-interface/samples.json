@@ -365,13 +365,22 @@
       "decisions": 2,
       "lineage": 1,
       "open": 0,
-      "handoffsOpen": 0
+      "handoffsOpen": 1
     },
     "link": {
       "url": "http://localhost:5810/#/p/media-web-player/d/split-pull/sketch",
       "path": "/#/p/media-web-player/d/split-pull/sketch"
     },
-    "warnings": []
+    "warnings": [],
+    "handoffs": [
+      {
+        "id": "h1",
+        "key": "合入后改描述：门控的不变式|pipeline.provider.gate",
+        "text": "合入后改描述：门控的不变式",
+        "module": "pipeline.provider.gate",
+        "after": "merge"
+      }
+    ]
   },
   "designLink": {
     "schemaVersion": 1,
@@ -601,7 +610,8 @@
     },
     "deferred": [
       {
-        "key": "h1",
+        "id": "h1",
+        "key": "合入后改描述：门控的不变式|pipeline.provider.gate",
         "text": "合入后改描述：门控的不变式",
         "module": "pipeline.provider.gate",
         "after": "merge",
@@ -693,7 +703,8 @@
     },
     "deferred": [
       {
-        "key": "h1",
+        "id": "h1",
+        "key": "合入后改描述：门控的不变式|pipeline.provider.gate",
         "text": "合入后改描述：门控的不变式",
         "module": "pipeline.provider.gate",
         "after": "merge",
