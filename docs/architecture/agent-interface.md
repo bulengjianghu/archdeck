@@ -122,17 +122,19 @@ export type WriteResult = WriteDoc   // §3 的形状（不含文档头，由出
 | `own(ctx, { files?, expect? })`、`baseline(ctx, { expect? })` | `governanceStore` 现有 | 页面二次确认（必带 `expect`）；CLI（人，可不带） |
 | `appendDecision(ctx, record)` | 新（§4） | 以上每个函数内部调用 |
 
-- **一次写动作是一个事务**（WR-5）。范围：这次动作要改的全部文件——草图、`design.yaml`、`changes.json`、`notes.yaml`、`estimate.json`、图解、`owned.json`（指纹）——加上决定记录那一行与原话附件。步骤：
-  1. 取项目级写锁 `governance/.write.lock`（独占创建；拿不到等 5 s，仍拿不到退出 2、`io`）；
-  2. 在内存里算出全部新内容（校验、合并、指纹都在这一步，任何拒绝都在这里定，`rejected` 不改任何文件）；
-  3. 全部写成同目录临时文件；写日志 `governance/.write-journal.json`（每个目标文件：临时文件、原文件的备份名或「原来没有」）；
-  4. 依次把原文件改名为备份、临时文件改名为目标；
-  5. 追加决定记录一行（`O_APPEND` 单次写；原话附件先于这一步按同样方式落盘）；
-  6. 删备份、删日志、放锁。
-  - 第 3–5 步任一步失败：按日志把已换上的文件改回备份、删临时文件与附件、删日志，退出 2、`io`——**什么都没写**，也没有决定记录。
-  - 进程中途死掉：下一次取锁时发现日志，先按它回滚再继续；`lint:model` 遇到残留日志报错。
-  - 页面刷新：文件监听在日志存在期间不推送，放锁后推一次（PO-11），页面只会看到写前或写后。
-  - 只改一个文件、不涉及设计的写（`allow`、`ignore`、`reviewed`、`role`）走同一套步骤，没有特例。
+- **一次写动作是一个事务**（WR-5）。范围：这次动作要改的全部文件——草图、`design.yaml`、`changes.json`、`notes.yaml`、`estimate.json`、图解、`owned.json`（指纹）、原话附件——加上决定记录那一行。**唯一的提交点是日志状态写成 `committed`**：之前任何时候中断都完整回滚，之后只做清理。
+  1. **取锁**：独占创建 `governance/.write.lock`，内容 `{ pid, host, startedAt }`。已存在时判是否失效：同一台机器且该 pid 已不在（`kill(pid, 0)` 报不存在），或 `startedAt` 早于 10 分钟——失效则删掉锁再独占创建（两个进程同时接管只有一个能创建成功）；没失效就每 100 ms 重试，5 s 仍拿不到退出 2、`io`。拿到锁后先做第 0 步「恢复」。
+  2. **算**：在内存里算出全部新内容（校验、合并、指纹、决定记录那一行都在这一步）；任何拒绝都在这里定，`rejected` 的操作不改任何文件。全部被拒时仍要写决定记录的（WR-2：全拒不加版本号），事务里只有决定记录那一行。
+  3. **准备**：全部新内容写成同目录临时文件；写日志 `governance/.write-journal.json`（先写临时再 rename），状态 `prepared`，内容：每个目标文件的临时文件名、备份名或「原来没有」，`decisions.jsonl` 追加前的字节长度 `decisionsSize` 与要追加的那一行。
+  4. **换上**：依次把原文件改名为备份、临时文件改名为目标。
+  5. **追加记录**：把那一行追加到 `decisions.jsonl`。
+  6. **提交**：日志状态改写为 `committed`（写临时再 rename）。**这一步完成即写成功。**
+  7. **清理**：删备份、删日志、删锁。
+  - **第 0 步恢复**（取锁后、以及 `lint:model` 发现残留日志时报错提示）：日志是 `prepared` → 回滚：目标文件改回备份（原来没有的删掉）、删临时文件，把 `decisions.jsonl` 截断到 `decisionsSize`（追加了一半或已经追加完都能撤回；有锁时没有别的写入者），删日志。日志是 `committed` → 前滚：删剩下的备份与日志，不碰目标文件与记录。
+  - 各处中断的结果：第 3–4 步中断 → 回滚，等于没写；第 5 步追加到一半或追加完但没到第 6 步 → 回滚，文件与记录一起撤回；第 6 步之后、清理到一半 → 前滚，写成功。所以「退出 2 = 什么都没写，也没有决定记录」，「返回了 `WriteResult` = 文件与记录都在」。
+  - 第 2–6 步内的失败（磁盘满、权限）当场按第 0 步回滚，退出 2、`io`。
+  - 页面刷新：文件监听在日志存在期间不推送，删日志后推一次（PO-11），页面只看得到写前或写后。
+  - 只改一个文件、不涉及设计的写（`allow`、`ignore`、`reviewed`、`role`、`own`、`baseline`）走同一套步骤，没有特例。
 - **错误不再抛给路由映射**：函数返回 §3 的 `WriteResult`（含 `rejected[].code`），页面路由把它原样回给页面（HTTP 200 / 409 / 422 按 `outcome`），CLI / MCP 按 §0.3 给退出码。
 - 认可前检查单的纯函数从 `src/state/desk/edit/checklist.ts` 下沉到模型层 `src/model/changes/checklist.ts`（`checklistOf(design, notes, explainers) → Checklist`、`acceptGate(checklist) → string | null`），页面与 `design status` 同一个函数；「未保存的张」一类随编辑会话撤掉（AP-7）。
 
@@ -383,7 +385,7 @@ arch tasks --project P --design D [--stage <n>] [--format md|json] [--json]
 - 每项加 `stage`（建议阶段号，从 1 起）与 `stageTitle`；阶段由模型层按血缘与分层次序算出（TS-1）：① 新建与下层先建（新模块、被依赖的下层改动）② 搬关系（改挂、改向、换带）③ 删旧（删除、合并后的源）；同阶段内按分层次序自下而上。
 - 智能体可调：`design note` 的 `setStage { task: <项键>, stage: n, why? }` 写进设计记录 `stages[]`（04 §5）；任务项带 `stageOverride: true`，算法不变（TS-3）。
 - 作废（`void`）、被取代（被有效决定 `supersedes`）的决定不进「实施约定」（O1，DL-107）。
-- CLI、MCP、界面任务单同一个出口函数（延续 DL-37）。现有 `tasksOutput`（`TaskList`：`rows`、`unmatched`、`counts`、`landings`、`brief`…）形状不变，只增：`rows[]` 每行 `stage`、`stageTitle`、`stageOverride`；顶层 `stages[]`（各阶段的 ✓ / 待做 / 不核验数，不随过滤变）、`stageFilter`（`--stage` 的值或 `null`）、`deferred[]`（交接延后项 `after: "merge"`，不是改动项、不计入 `counts`，TS-4）。`--stage n` 时 `rows` 只含该阶段，`counts`、`landings` 按过滤后的行重算。完整样例见 `tasksWithStages`。
+- CLI、MCP、界面任务单同一个出口函数（延续 DL-37）。现有 `tasksOutput`（`TaskList`：`rows`、`unmatched`、`counts`、`landings`、`brief`…）形状不变，只增：`rows[]` 每行 `stage`、`stageTitle`、`stageOverride`；顶层 `stages[]`（各阶段的 ✓ / 待做 / 不核验数，不随过滤变）、`stageFilter`（`--stage` 的值或 `null`）、`deferred[]`（交接延后项 `after: "merge"`，不是改动项、不计入 `counts`，TS-4）。`--stage n` 时 `rows` 只含该阶段，`counts`、`landings` 按过滤后的行重算。完整样例见 `tasksWithStages`，过滤后的见 `tasksStage2`。
 
 ## 10. 只由人执行与页面认可端点
 
@@ -395,10 +397,10 @@ arch tasks --project P --design D [--stage <n>] [--format md|json] [--json]
 | 确认（reviewed） | `review --modules`（人） | `POST /write/<P>/reviewed` | `appendReviewed` |
 | 例外、忽略 | — | `POST /write/<P>/allow`、`/ignore`（`reason` 必填） | `appendAllow`、`appendIgnore` |
 | own | `own [--files]` | 先 `GET /source/<P>/own-preview.json?files=` 取将登记的文件与当前指纹；确认时 `POST /write/<P>/own` `{ files, expect: { <路径>: <sha1> \| null } }`（`null` = 确认时文件已删、要去掉条目） | `own` |
-| baseline | `baseline` | 先 `GET /source/<P>/baseline-preview.json` 取将写的计数与描述提交；确认时 `POST /write/<P>/baseline` `{ expect: { commit } }` | `baseline` |
+| baseline | `baseline` | 先 `GET /source/<P>/baseline-preview.json` 取 `{ violations, cycles, clarity, sourceCommit, descriptionCommit, token }`（`token` = 拟写基线内容的 SHA-1：排序后的违规键集合、环度、清晰度，与 `makeBaseline` 写进 `baseline.json` 的同一份内容；两个提交号只作展示）；确认时 `POST /write/<P>/baseline` `{ expect: { token } }` | `baseline` |
 | 重新讲（单个模块，W5） | — | `POST /agent/<P>/turn` `mode: renarrate`（只此一种写） | `writeExplainer` |
 
-- **确认时看过哪一版**（PO-8）：own / baseline 在事务第 2 步（§2 写锁内）比对 `expect`——任何一个文件的指纹与预览时不同、预览时有的文件没了或多了、描述提交变了，整次 `rejected`、`code: "fingerprint"`，页面写「文件在你打开确认后又改过，请重新查看再认可」（H20）；CLI 由人直接执行时可不带 `expect`，按执行时的内容登记。
+- **确认时看过哪一版**（PO-8）：own / baseline 在事务第 2 步（§2 写锁内）比对 `expect`——own：任何一个文件的指纹与预览时不同、预览时有的文件没了或多了；baseline：在锁内按当前工作区重新算出的拟写内容的 `token` 与预览时不同（源码或描述改了但没提交也算）——整次 `rejected`、`code: "fingerprint"`，页面写「文件在你打开确认后又改过，请重新查看再认可」（H20）；CLI 由人直接执行时可不带 `expect`，按执行时的内容登记。
 - 页面端点返回 §3 形状；其余 `POST /write/…`（sketch、sketches、designs、notes、record、goal、explainers、early、archive、feedback、role）撤掉（PO-3）。
 - 安全边界延续 B5（同源、JSON、体积上限）。
 

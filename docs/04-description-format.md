@@ -808,7 +808,7 @@ design:
   approval:                     # 认可记录（DL-33）：页面「认可」写入，人不手写；回到起草时去掉 sketches、记 withdrawnAt；归档三关之一是指纹比对（DL-35）
     at: '2026-11-05'
     sketches: { sketches/state.desk.yaml: <内容指纹 SHA-1，与 owned.json 同一算法> }
-  revisions:                    # 只承载评审意见，按 id 对上轮次；条目由「记录评审意见」按需建立（B2、E8）
+  revisions:                    # 只承载评审意见，按 id 对上轮次（E8）；第二十八轮起页面不再记录评审意见（PO-6，B2 待撤），由人直接写本节后 arch own
     - id: r1
       feedback: |               # 架构师对本轮的评审意见，原样记录
 ```
@@ -866,7 +866,7 @@ notes:
       at: …
       by: agent                    # 加项的人；关项另记 closedAt / closedBy，决定记录 design.handoff.close 带人的原话
   stages:                          # 可省（TS-3，C9；待实现）：任务阶段的调整，覆盖算法给的建议阶段
-    - { task: 'add:pipeline.decision.gate', stage: 2, why: 门控依赖 position 与 hold, at: …, by: agent }
+    - { task: 'added:module:pipeline.decision.gate', stage: 2, why: 门控依赖 position 与 hold, at: …, by: agent }
   seq: { d: 3 }                    # 可省：下一个号；只在删过末号时写（号不复用）
 ```
 

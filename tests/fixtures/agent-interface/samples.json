@@ -462,7 +462,7 @@
     "copyRef": "架构台 media-web-player · 播放器 Kit ⇄ 管线族 Provider（b:kit=>pipeline.provider）· arch evidence 'b:kit=>pipeline.provider'"
   },
   "tasksWithStages": {
-    "$comment": "现有 tasksOutput（TaskList，src/model/changes/tasks.ts）的完整形状：rows 的每行只增 stage、stageTitle、stageOverride；交接延后项（after: merge）不是改动项，放新增的顶层 deferred[]，不计入 counts；--stage n 过滤后 rows 只含该阶段、counts 与 landings 按过滤后的行重算，stageFilter 为 n，stages 汇总不随过滤变。稳定键与核验代码为示意，以现有改动项编号为准",
+    "$comment": "现有 tasksOutput（TaskList，src/model/changes/tasks.ts）的完整形状：rows 的每行只增 stage、stageTitle、stageOverride；交接延后项（after: merge）不是改动项，放新增的顶层 deferred[]，不计入 counts；--stage n 过滤后 rows 只含该阶段、counts 与 landings 按过滤后的行重算，stageFilter 为 n，stages 汇总不随过滤变。字段与枚举按现有 TaskRow（含 n、kind 取 CHANGE_KINDS、criteria.codes 与 remaining.code 取 sketch.* 核验代码、remaining.key 为 X4 稳定键）",
     "schemaVersion": 1,
     "kind": "arch.tasks",
     "tool": "arch 0098/1",
@@ -500,6 +500,7 @@
     ],
     "rows": [
       {
+        "n": 1,
         "key": "added:module:pipeline.provider.gate",
         "kind": "added",
         "entity": "module",
@@ -524,6 +525,7 @@
         "stageOverride": false
       },
       {
+        "n": 2,
         "key": "changed:relation:rel.kit.provider.cmd",
         "kind": "changed",
         "entity": "relation",
@@ -539,9 +541,9 @@
         ],
         "remaining": [
           {
-            "key": "missing-relation:rel.sk.pull-gate",
-            "code": "missing-relation",
-            "message": "代码里还没有 会话内核 → 门控"
+            "key": "missing-relation:rel.kit.provider.cmd",
+            "code": "sketch.missing-relation",
+            "message": "当前版本还没有 会话内核 → 门控 的关系"
           }
         ],
         "landing": "code",
@@ -554,6 +556,7 @@
         "stageOverride": true
       },
       {
+        "n": 3,
         "key": "removed:module:pipeline.provider.pull.policy",
         "kind": "removed",
         "entity": "module",
@@ -564,13 +567,13 @@
         "criteria": [
           {
             "text": "描述里没有 pipeline.provider.pull.policy",
-            "codes": ["sketch.removed-still-present"]
+            "codes": ["sketch.not-removed"]
           }
         ],
         "remaining": [
           {
-            "key": "extra-module:pipeline.provider.pull.policy",
-            "code": "extra-module",
+            "key": "not-removed:pipeline.provider.pull.policy",
+            "code": "sketch.not-removed",
             "message": "当前版本还有拉流策略"
           }
         ],
@@ -593,6 +596,100 @@
     },
     "landings": {
       "code": 3,
+      "describe": 0,
+      "owner": 0
+    },
+    "deferred": [
+      {
+        "key": "h1",
+        "text": "合入后改描述：门控的不变式",
+        "module": "pipeline.provider.gate",
+        "after": "merge",
+        "landing": "describe",
+        "stage": 2,
+        "stageTitle": "再搬关系"
+      }
+    ]
+  },
+  "tasksStage2": {
+    "$comment": "同一份任务单 --stage 2 的输出：rows 只含第 2 阶段，counts、landings 按过滤后的行重算，stages 不变，deferred 只列该阶段的",
+    "schemaVersion": 1,
+    "kind": "arch.tasks",
+    "tool": "arch 0098/1",
+    "project": "media-web-player",
+    "generatedAt": "2026-12-01T12:40:00Z",
+    "design": "split-pull",
+    "name": "拆出拉流门控",
+    "status": "accepted",
+    "state": "active",
+    "note": "已认可 · 第 2 阶段 1 项：待做 1；合入后另有 1 件延后项",
+    "approvedAt": "2026-12-01",
+    "stageFilter": 2,
+    "stages": [
+      {
+        "stage": 1,
+        "title": "先建下层",
+        "done": 1,
+        "todo": 0,
+        "unchecked": 0
+      },
+      {
+        "stage": 2,
+        "title": "再搬关系",
+        "done": 0,
+        "todo": 1,
+        "unchecked": 0
+      },
+      {
+        "stage": 3,
+        "title": "最后删旧",
+        "done": 0,
+        "todo": 1,
+        "unchecked": 0
+      }
+    ],
+    "rows": [
+      {
+        "n": 2,
+        "key": "changed:relation:rel.kit.provider.cmd",
+        "kind": "changed",
+        "entity": "relation",
+        "id": "rel.kit.provider.cmd",
+        "mount": "pipeline.provider",
+        "summary": "改挂关系 会话内核 → 门控",
+        "state": "todo",
+        "criteria": [
+          {
+            "text": "关系改挂到门控",
+            "codes": ["sketch.missing-relation"]
+          }
+        ],
+        "remaining": [
+          {
+            "key": "missing-relation:rel.kit.provider.cmd",
+            "code": "sketch.missing-relation",
+            "message": "当前版本还没有 会话内核 → 门控 的关系"
+          }
+        ],
+        "landing": "code",
+        "landingReason": "关系要有代码证据",
+        "owner": [],
+        "evidence": [],
+        "manual": [],
+        "stage": 2,
+        "stageTitle": "再搬关系",
+        "stageOverride": true
+      }
+    ],
+    "unmatched": [],
+    "counts": {
+      "done": 0,
+      "todo": 1,
+      "unchecked": 0,
+      "unmatched": 0
+    },
+    "landings": {
+      "code": 1,
       "describe": 0,
       "owner": 0
     },
