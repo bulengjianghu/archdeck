@@ -525,9 +525,9 @@ reviewed:
 
 全部人拥有，纳入指纹门禁（§4）。
 
-#### 外部草图（GIX 的约定）：挂载点怎么选（SK-5、SV-1，契约 X4 §4.2、X9 §9.2）
+#### 外部草图：挂载点怎么选（SK-5、SV-1；原契约 X4 §4.2、X9 §9.2，现见 agent-interface §1 C3）
 
-GIX 任务的约定草图不在描述里，由执行机写成临时文件传给 `arch sketch-check --sketch` / `arch sketch validate`。它和设计草图同一格式，区别只有两条：**不套用「待重连」**（X16），**可以挂在层上**。挂载点这样选：
+不在描述里的约定草图（智能体手里的一份改动意图），由调用方写成临时文件传给 `arch sketch-check --sketch` / `arch sketch validate`。它和设计草图同一格式，区别只有两条：**不套用「待重连」**（X16），**可以挂在层上**。挂载点这样选：
 
 1. **挂在约定要动的那一层的父模块上**：草图的每条关系至少有一端是挂载点的直接子模块（或草图里写了的模块）；另一端可以在挂载点之外（跨边界的关系，写现有的模块 ID）。例：约定「方案档案经调用上下文取配置」——调用上下文是 `base.tools.context`，就挂在 `base.tools` 上，另一端写 `flow.start.plan`。
 2. **端点写描述里现有的模块 ID**，不必把它们再写进 `modules`；只有新建的模块、要改字段的模块才写进 `modules`。端点在描述和草图里都没有的关系没法核，`sketch-check` 把它列进 `parseIssues`（不再静默跳过，联调 48 A-1）。
@@ -729,7 +729,7 @@ npm run arch -- explainer <模块 ID> --project <项目> --write
 
 它在图解的 head 里写入 `<meta name="arch-basis" content="v1 …">`：本模块的描述、子模块的 summary / invariants 与子模块之间的关系，按项各一个指纹。之后这些依据变了，架构台标「基于旧描述 · N 处改动」，`lint:model` 报 `explainer.stale`；按改动核对图解的讲法，讲法仍成立或改好后再执行一次上面的命令。不要手改 `arch-basis`。
 
-**来历（EX-22）**：图解沉淀自哪个 GIX 任务（比如合入后过期自建的更新任务），写好、按改动核对完后另执行 `npm run arch -- explainer <模块 ID> --project <项目> --origin <任务号> [--origin-url <GIX 任务页>]`，在 head 里写入 `<meta name="arch-origin" content="v1 task=…">`。它**不进 `arch-basis`**、不影响过期判定；不要手改。
+**来历（EX-22）**：图解沉淀自哪次改动（比如合入后 `stale` 报出的过期更新），写好、按改动核对完后另执行 `npm run arch -- explainer <模块 ID> --project <项目> --origin <来源说明或提交号> [--origin-url <链接>]`，在 head 里写入 `<meta name="arch-origin" content="v1 task=…">`。它**不进 `arch-basis`**、不影响过期判定；不要手改。
 
 **已知限制**：依据只覆盖描述（模块与关系）。讲到**界面规则**的图解（如视图区按情境排布 LY-11、打开场景即切交互 LY-6、主语回退 LY-7a）讲的是 docs/02 里的工具规则，不进指纹——这些规则以后改了，图解不会标「基于旧描述」，改规则时要顺手查一遍讲界面的图解（`present.*`、`state.transition`、根）。另外父模块的图解只能引用直接子模块（R5.3），根图解讲跨层流程时只能按层讲、点不到深处的子模块。
 
@@ -770,7 +770,7 @@ npm run arch -- own            # 人改完 intent/、designs/*/sketches/、rules
 - 图解（§3.11）：`lint:model` 的 `explainer.*` 提醒逐条处理——指向不存在的模块是错误；`explainer.stale` 先核对讲法，再按 §3.11 写入依据。
 - 按代码重新生成当前版本后，更新 `system.yaml` 的 `source.commit` 与 `source.generatedAt`；对活动草图跑 `sketch-check`，偏差按草图修正描述（X5）。
 - `lint:model` 一并检查代码事实与架构规则（K、U、Y）：基线之外的新增违规（`rule.new`）、环度上升（`cycle.grew`）是错误，要么修代码，要么由架构师裁决后改规则；`fact.unconfirmed` 提醒说明描述里的端口实现者（`implementedBy`；现状为 `implements` 关系）在代码里找不到，或交互关系的两端之间在代码里没有任何依赖（K6），按代码修正描述（确实经端口、总线或通道传递的写 `via`，K5b）——运行时交互经由第三个模块转交时，关系写在实际调用的两端之间（如 `entry → validator`，而不是 `loader → validator`）；未解释的交互（K7，info）只计交互使用（调用、`new`、`extends`、渲染，或把函数、类、组件作为值交出）而没有交互关系覆盖的，只读常量、枚举、只读值的纯值读取不计；按「事实求全、描述求准、呈现求少」（Q12）**补交互，不补依赖**：这次使用是哪种交互就按三问补哪种（§3.4：要结果、无副作用的补 `queries`，交出一件事的补 `commands`，一对多的补 `notifies`，连续数据的补 `streams`；描述写「谁调谁做什么」），只引类型的、只读常量与标签的、借用名称查询这类没有架构含义的不补；实现端口的写进接口的 `implementedBy`，继承与组装是事实（K12、K13），都不补关系（ADR-0029、ADR-0030）。`relation.unclassified`（未分类，info）只提示：AI 按三问给出分类，核心之间的由架构师在草图里确认（M17、X23）；`query.side-effect`（U13）与 `port.no-implementer` / `port.no-user`（U14）按建议改描述或交给架构师。
-- 基线由人生成并提交（或在 GIX 卡上有人的决定记录后由执行机执行，ADR-0094）：
+- 基线由人生成并提交（人在界面认可或在终端执行，ADR-0098 决策 3、PO-8）：
 
 ```bash
 npm run arch -- baseline --project <项目>   # 写 model/<项目>/governance/baseline.json
@@ -778,7 +778,7 @@ npm run arch -- baseline --project <项目>   # 写 model/<项目>/governance/ba
 
 ## 5. 设计版本：智能体起草，人在界面认可，认可后出任务单（ADR-0063；第二十八轮 ADR-0098 改写）
 
-迭代前先出设计、认可后再开发（ADR-0002；ADR-0063 修订：**设计 = 草图 + 可选的展开轮**，对话起草为主路径）。架构师的草图是尺子（§3.10），AI 在对话里一轮一轮改图、每轮应用为编辑会话的一步（可按号撤回）；「交给 AI 展开一轮」的完整快照降为可选预览；认可后同一份改动清单原号变成任务单，代码真的变成草图那样才能归档。旧设计的「评审中」多轮评审循环停用——评审在草图画布上完成（旧设计里已有的各轮照旧读）。
+迭代前先出设计、认可后再开发（ADR-0002；ADR-0063 修订：**设计 = 草图 + 可选的展开轮**；第二十八轮 ADR-0098：**智能体起草、人在界面认可**）。草图是尺子（§3.10），意图归人：人在和自己智能体的对话里定取舍，智能体经 CLI / MCP 写草图（`sketch write`，可按改动项号撤回），每次写入原子落盘、页面实时刷新；页面不编辑。展开轮（`r<N>/` 完整快照）降为可选，只能由智能体按「复制展开指令」生成。认可后同一份改动清单原号变成任务单，代码真的变成草图那样才能归档。旧设计的「评审中」多轮评审循环停用（旧设计里已有的各轮照旧读）。
 
 ```text
 model/<项目>/designs/<设计 ID>/
@@ -823,7 +823,7 @@ revision:
 
 ### 设计记录 `notes.yaml`（DL-66–DL-70，ADR-0068；DL-90，ADR-0075、ADR-0076）
 
-讨论里定下的事落进设计，每轮对话固定带给 AI（AI 不再翻整份转录）。AI 拥有、不登记指纹；人在设计面板上能看、能改、能删。模型 `src/model/design/notes.ts`。
+讨论里定下的事落进设计，作为智能体的记忆。AI 拥有、不登记指纹；第二十八轮起由智能体经 `design note` 写（新增、作废、取代），人在「设计」页只看（ADR-0098 取代 0068 决策 3 的改删）。模型 `src/model/design/notes.ts`。
 
 ```yaml
 # designs/<设计>/notes.yaml
@@ -892,7 +892,7 @@ notes:
 - **只改要改的**：新增实体按 §3 写；已有实体只在设计确实要调整时改，ID 保持不变（界面按 ID 对比）；删除就直接删。
 - **设计说明**：每个新增或修改的实体写 `designNote`，说清为什么这样设计、取舍是什么。
 - **本轮说明**：写在该轮的 `revision.yaml`（`date`、`summary`、`questions`）；AI 起草或修改任何一轮都**不碰 `design.yaml`**——它是人拥有的文件，改了即 `owned.changed`（X6）。
-- **新一轮**：评审意见由人记到上一轮（页面「记录评审意见」或直接写 `design.yaml` 后 `arch own`），再由 AI 把上一轮整份复制为新一轮修改（复制后改写新一轮的 `revision.yaml`）；旧轮次不再改动。
+- **新一轮**（可选的展开轮）：评审意见由人在对话里告诉智能体，智能体记进设计记录（`design note`，待定或决定）；人仍可直接写 `design.yaml` 的 `feedback` 后 `arch own`，页面不再记录评审意见（PO-6）。之后由 AI 把上一轮整份复制为新一轮修改（复制后改写新一轮的 `revision.yaml`）；旧轮次不再改动。
 - 设计版本同样要求 `lint:model` 0 个错误（逐轮校验）。
 
 ### 按草图扩展
@@ -924,10 +924,10 @@ model/<项目>/governance/
   "actor": { "kind": "agent", "via": "mcp", "name": "agent" },   // human | agent；ui | cli | mcp
   "action": "design.withdraw",               // 取值见 agent-interface §4
   "design": "mp103-session",                 // 可省：不属于设计的动作（own、baseline、allow…）
-  "targets": ["m:pipeline.decision.gate"],   // 可省：锚点（EV-1）
+  "targets": ["m:pipeline.decision.gate@design:mp103-session"],   // 可省：锚点（EV-1、EV-7）
   "said": "回到起草，把门控挪到拉流内核下面",    // 关口动作必有：人的原话，原样（DR-5、DR-6）
   "reason": "…",                             // 界面认可时人写的理由
-  "result": { "outcome": "applied", "summary": "状态 已认可 → 起草中", "seq": 13 },
+  "result": { "outcome": "applied", "summary": "状态 已认可 → 起草中", "version": 13 },
   "refs": { "files": [{ "path": "designs/mp103-session/design.yaml", "sha1": "…" }] } }
 ```
 
@@ -937,7 +937,7 @@ model/<项目>/governance/
 
   ```jsonc
   "refs": { "explainer": "explainers/pipeline.decision.gate.html",
-            "basis": { "kind": "design", "design": "mp103-session", "seq": 13 } }   // 或 { "kind": "current", "commit": "<40 位>" }
+            "basis": { "kind": "design", "design": "mp103-session", "version": 13 } }   // 或 { "kind": "current", "commit": "<40 位>" }
   ```
 
 - **与设计记录的关系**（DR-4）：`notes.yaml` 的决定（`d<N>`，§5）是讨论里定下的设计取舍，给智能体当记忆、进实施约定；决定记录是动作留痕（谁在什么时候做了什么、凭哪句话）。两者分开存，「设计」页分两组显示。

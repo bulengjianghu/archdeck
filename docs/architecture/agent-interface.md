@@ -95,7 +95,7 @@ MCP 现有 21 个工具的名字不变（`list_projects`、`overview`、`locate`
 export interface WriteCtx {
   modelRoot: string            // model/ 根
   project: string
-  root: string                 // 源码根（指纹、base.commit 用）
+  root: string                 // 源码根（代码事实、hints.undescribed 用）；设计的 base.commit 不取它，取描述目录所在仓库的 HEAD（headModel）
   actor: { kind: 'human' | 'agent'; via: 'ui' | 'cli' | 'mcp'; name?: string }
   said?: string                // 人的原话（§5）
   reason?: string              // 界面认可写的理由
@@ -119,10 +119,20 @@ export type WriteResult = WriteDoc   // §3 的形状（不含文档头，由出
 | `appendReviewed(ctx, entries)`、`appendAllow(ctx, …)`、`appendIgnore(ctx, …)` | `writeModel` 同名 | 页面认可类 |
 | `waiveInbound(ctx, design, { module, reason })` | 新（检查单「写理由放行」，W4-2） | 页面 |
 | `setRole(ctx, { module, role })` | `writeModel.appendRole` | C1 `role set` |
-| `own(ctx, { files? })`、`baseline(ctx)` | `governanceStore` 现有 | 页面二次确认；CLI（人） |
+| `own(ctx, { files?, expect? })`、`baseline(ctx, { expect? })` | `governanceStore` 现有 | 页面二次确认（必带 `expect`）；CLI（人，可不带） |
 | `appendDecision(ctx, record)` | 新（§4） | 以上每个函数内部调用 |
 
-- **原子落盘**（WR-5）：每个文件先写同目录临时文件再 `rename`；一次写入涉及多个文件时，先全部写临时文件、全部成功后依次 rename；任一步失败删掉临时文件、返回 2，不留半成品。
+- **一次写动作是一个事务**（WR-5）。范围：这次动作要改的全部文件——草图、`design.yaml`、`changes.json`、`notes.yaml`、`estimate.json`、图解、`owned.json`（指纹）——加上决定记录那一行与原话附件。步骤：
+  1. 取项目级写锁 `governance/.write.lock`（独占创建；拿不到等 5 s，仍拿不到退出 2、`io`）；
+  2. 在内存里算出全部新内容（校验、合并、指纹都在这一步，任何拒绝都在这里定，`rejected` 不改任何文件）；
+  3. 全部写成同目录临时文件；写日志 `governance/.write-journal.json`（每个目标文件：临时文件、原文件的备份名或「原来没有」）；
+  4. 依次把原文件改名为备份、临时文件改名为目标；
+  5. 追加决定记录一行（`O_APPEND` 单次写；原话附件先于这一步按同样方式落盘）；
+  6. 删备份、删日志、放锁。
+  - 第 3–5 步任一步失败：按日志把已换上的文件改回备份、删临时文件与附件、删日志，退出 2、`io`——**什么都没写**，也没有决定记录。
+  - 进程中途死掉：下一次取锁时发现日志，先按它回滚再继续；`lint:model` 遇到残留日志报错。
+  - 页面刷新：文件监听在日志存在期间不推送，放锁后推一次（PO-11），页面只会看到写前或写后。
+  - 只改一个文件、不涉及设计的写（`allow`、`ignore`、`reviewed`、`role`）走同一套步骤，没有特例。
 - **错误不再抛给路由映射**：函数返回 §3 的 `WriteResult`（含 `rejected[].code`），页面路由把它原样回给页面（HTTP 200 / 409 / 422 按 `outcome`），CLI / MCP 按 §0.3 给退出码。
 - 认可前检查单的纯函数从 `src/state/desk/edit/checklist.ts` 下沉到模型层 `src/model/changes/checklist.ts`（`checklistOf(design, notes, explainers) → Checklist`、`acceptGate(checklist) → string | null`），页面与 `design status` 同一个函数；「未保存的张」一类随编辑会话撤掉（AP-7）。
 
@@ -137,7 +147,7 @@ export type WriteResult = WriteDoc   // §3 的形状（不含文档头，由出
   "design": "mp103-session",                 // 不涉及设计的写（role、own…）没有
   "outcome": "partial",                      // applied | partial | rejected
   "summary": "改了 5 项 · 2 项没落（字段格式错 1、ID 冲突 1）",
-  "write": { "seq": 13, "ops": { "total": 7, "applied": 5, "rejected": 2 } },
+  "write": { "seq": 13, "ops": { "total": 7, "applied": 5, "rejected": 2 } },   // seq：设计版本号，见下表
   "applied":  [ { "op": 0, "kind": "addModule", "sketch": "pipeline.timeline", "target": "pipeline.timeline.gate" } ],
   "rejected": [
     { "op": 3, "kind": "updateModule", "sketch": "pipeline.timeline", "target": "pipeline.timeline.stall",
@@ -157,13 +167,15 @@ export type WriteResult = WriteDoc   // §3 的形状（不含文档头，由出
 |---|---|
 | `outcome` | `applied` = 全落；`partial` = 有落有拒（退出 1）；`rejected` = 一项没落（退出 1）。没跑成不在这里（退出 2，§0.3） |
 | `summary` | 人话一行「改了 N 项 · M 项没落（原因计数）」，单位是**操作**；撤回写「撤回 k 项」 |
-| `write.seq` | 本设计第几次写入（该设计 `sketch.write` 决定记录的序号，从 1 起）；`saved.through` = 落盘后已含到第几次 |
+| `write.seq` / `saved.through` | **设计版本号**：一个设计每次「至少改了一个设计目录下的文件」的写动作（任何 `action`：`design.new`、`sketch.write`、`design.note`、设计内的 `explainer.write`、`design.goal`、状态与交接、页面认可……）让它加 1，从 1 起（`design.new` 即 1）。`write.seq` = 这次写入得到的版本号，全部被拒、什么都没改时为 `null`、不加 1；`saved.through` = 写完后这个设计的当前版本号（全拒时就是原来的号）。版本号记在每条决定记录的 `result.version`，取最大值即当前版本。**不属于设计的写**（`role`、`own`、`baseline`、`allow`、`ignore`、`reviewed`）没有 `write.seq` 与 `saved.through` 两个字段 |
 | `rejected[].code` | `field`（字段格式错：点名 `field`、`value`）、`id-conflict`（ID 冲突，操作级没落，带 `conflictWith`）、`fingerprint`（文件在读取后被改过：带 `expected` / `actual`，整张没落）、`state`（设计状态不允许：已认可锁定等）、`dependent`（依赖的前一项没落，带 `dependsOn`）、`refused`（模型层拒绝：操作做不成，带原因） |
 | 坏字段只丢自己（WR-3） | 整份写入（`--file`）时字段格式错拦**整张**写入并列出全部错字段；按操作写入（`--ops`）时坏的那一项不落，其余照常（同 0065 决策 2、0066 修订 12 的按张隔离） |
 | ID 冲突（WR-4） | 关系 ID 在整个设计内唯一（跨张）；冲突的操作不落，不改名不猜 |
 | `saved` | `{ ok: true, through, files[{path, sha1}] }`；落盘失败不在这里，退出 2、什么都没写 |
 | `hints.undescribed` | 只 `sketch write` 有（W8，O12）：写入后在本设计涉及的层上，代码事实里有、草图里没有的模块对；只提示、不拦；有代码事实时才算，没有时为 `null` 并在 `hints.note` 写原因 |
 | `decision` | 本次写入记下的决定记录 ID（§4） |
+
+连续例（同一设计）：`design new` → `seq 1, through 1`；`sketch write` 部分落 → `seq 2, through 2`；`design note` → `seq 3, through 3`；`explainer write --design` → `seq 4, through 4`（讲解记录 `refs.basis = { kind: "design", design, version: 4 }` 指的是写入后的内容版本）；再一次 `sketch write` 全被拒（指纹不符）→ `seq null, through 4`；改正后再写 → `seq 5, through 5`。
 
 ## 4. 决定记录（界面与智能体共用）
 
@@ -178,10 +190,10 @@ export type WriteResult = WriteDoc   // §3 的形状（不含文档头，由出
   "actor": { "kind": "agent", "via": "mcp", "name": "agent" },   // human | agent；ui | cli | mcp
   "action": "design.withdraw",                 // 见下表
   "design": "mp103-session",                   // 可省：不属于设计的动作
-  "targets": [ "m:pipeline.timeline" ],       // 锚点（§6），可省
+  "targets": [ "m:pipeline.timeline@design:mp103-session" ],   // 锚点（§6，设计里的带 @design:），可省
   "said": "回到起草，把门控挪到拉流内核下面",      // 人的原话（§5），关口动作必有
   "reason": "…",                               // 界面认可时人写的理由，可省
-  "result": { "outcome": "applied", "summary": "…", "seq": 13 },
+  "result": { "outcome": "applied", "summary": "…", "version": 13 },   // 设计版本号（§3）；不属于设计或全拒时没有
   "refs": { "files": [ { "path": "designs/mp103-session/design.yaml", "sha1": "…" } ] }
 }
 ```
@@ -193,10 +205,10 @@ export type WriteResult = WriteDoc   // §3 的形状（不含文档头，由出
 | `inbound.waive`（核心模块无入边放行） | 界面 | 理由必填 |
 | `reviewed`、`allow`、`ignore` | 界面 | `allow`、`ignore` 理由必填；`reviewed` 可省 |
 | `own`、`baseline` | 界面（二次确认）/ 人在终端 | — |
-| `explainer.renarrate`（**讲解记录**，界面「重新讲」） | 界面 | — ；`refs.basis` 写基于哪一版描述（当前版本提交或设计 + 写入序号） |
+| `explainer.renarrate`（**讲解记录**，界面「重新讲」） | 界面 | — ；`refs.basis` 写基于哪一版描述：`{ kind: "current", commit }` 或 `{ kind: "design", design, version }`（§3 的设计版本号） |
 | `explainer.write` | 智能体 | 选填；同样写 `refs.basis` |
 | `design.new`、`sketch.write`、`design.note` | 智能体 | 选填 |
-| `design.goal`、`design.withdraw`、`design.abandon`、`design.handoff.close`、`design.early`、`design.early.revert`、`design.archive`、`role.set` | 智能体 | **`said` 必填** |
+| `design.goal`、`design.withdraw`、`design.abandon`、`design.handoff.close`、`design.early`、`design.early.revert`、`design.archive`、`role.set`；`design.note` 中含 `keeps` 或 `voidNote` 的 | 智能体 | **`said` 必填** |
 | `design.handoff.add` | 智能体 | 选填 |
 
 - 读法宽进（DR-3）：坏行只丢自己并在 `design status` 的 `warnings` 里点名；不认识的 `action` 照样显示原文。
@@ -204,7 +216,7 @@ export type WriteResult = WriteDoc   // §3 的形状（不含文档头，由出
 
 ## 5. `--said` 规则
 
-- **必填范围**（DR-5）：ADR-0098 决策 3 里「智能体，带人的原话」各行 —— `design goal`、`design withdraw`、`design abandon`、`design handoff --close`、`sketch early`（apply / revert）、`sketch archive`（非 `--preview`）、`role set`。缺了退出 2，`error.code = "said-required"`，什么都不写。
+- **必填范围**（DR-5）：ADR-0098 决策 3 里「智能体，带人的原话」各行 —— `design goal`、`design withdraw`、`design abandon`、`design handoff --close`、`sketch early`（apply / revert）、`sketch archive`（非 `--preview`）、`role set`；以及 `design note` 里带 `keeps` 的 `noteDecision` 与 `voidNote`（人对「基线之后已变」「记录与草图不一致」的表态，DL-92、DL-93）。缺了退出 2，`error.code = "said-required"`，什么都不写。
 - **合法**（DR-6）：去首尾空白后非空、至少 2 个字符、不超过 2000 字；不得与命令参数原样相同（防把命令当原话）——不合法同样 `said-required`，`message` 写原因。
 - **原样保存**：不改写、不翻译、不截断（超 4 KB 的另存见 §4）。架构台无法验证原话真伪，技能（C5）规定智能体只能填人在对话里说的话，并在设计记录里能被人看到、追问。
 - **选填范围**：其余写命令可带，带了照样记。页面认可没有 `said`，用 `reason`（理由）。
@@ -231,6 +243,7 @@ export type WriteResult = WriteDoc   // §3 的形状（不含文档头，由出
 | `u` | 规则编号 | 一条架构规则 / 门禁规则 | `u:order` |
 
 - `m`、`r`、`d` 与地址栏选中键、图解 `data-arch`、旧契约 X1 同一套前缀与字符串（延续）。
+- **可复制的锚点必须自带上下文**（EV-7）：设计里的结论（检查单项、任务单项、`hints.undescribed`、决定记录 `targets`、`copyRef`、`command`）一律带 `@design:<设计 ID>`；历史提交上的结论带 `@<提交>`；只有当前版本的结论可以省略（= `@current`）。地址栏的选中键（`sel=m:…`）不带上下文，上下文由路由给；页面「复制给智能体的引用」复制的是带上下文的锚点，与 CLI 查询同一份。
 - 返回（EV-2）：
 
 ```jsonc
@@ -263,7 +276,7 @@ export type WriteResult = WriteDoc   // §3 的形状（不含文档头，由出
 arch design new --project P --id <设计 ID> --name <名称> [--goal <文本>] [--mount <模块 ID | root>] [--lifetime until-implemented|persistent] [--supersedes <持久草图 ID>] [--said …] [--json]
 ```
 
-- 写 `designs/<ID>/design.yaml`（`status: draft`、`base.commit` = 源码根 HEAD）与 `sketches/<mount>.yaml`（底稿按 X18 从基线复制，`--mount` 缺省 `root`）；ID 已存在 → `rejected`、`code: "state"`。
+- 写 `designs/<ID>/design.yaml`（`status: draft`、`base.commit` = **描述目录所在仓库的 HEAD**，经 `readGit.headModel` 取得，与现在页面新建设计同一口径；取不到时照现有回退：不写 `base`，底稿用当前版本）与 `sketches/<mount>.yaml`（底稿按 X18 从这一版描述复制，`--mount` 缺省 `root`）；ID 已存在 → `rejected`、`code: "state"`。
 - 返回 §3 形状，另加 `link`（同 §8.2）。MCP 入参：`{ project?, id, name, goal?, mount?, lifetime?, supersedes?, said?, by? }`。
 
 ### 7.2 `sketch write`
@@ -294,7 +307,8 @@ arch explainer write --project P --module <模块 ID> --file <图解.html> [--de
 arch design note --project P --design D --ops <records.json> [--json]
 ```
 
-- `ops` 为 `noteDecision`（可带 `closes: q<N>`、`supersedes: [d<N>]`）、`noteLineage`、`noteOpen`、`closeOpen`、`voidNote { id, reason }`、`setStage { task, stage, why? }` 的数组，格式同 04 §5「设计记录」；按条隔离，坏条只丢自己。
+- `ops` 为 `noteDecision`（可带 `closes: q<N>`、`supersedes: [d<N>]`、`keeps: [实体 ID]`）、`noteLineage`、`noteOpen`、`closeOpen`、`voidNote { id, reason }`、`setStage { task, stage, why? }`、`saveDoc { title, text, module? }`（写 `notes/<名>.md` 设计说明，取代页面「存为设计说明」，DL-10）的数组，格式同 04 §5「设计记录」；按条隔离，坏条只丢自己。
+- 漂移与记录不一致的处理（DL-92、DL-93，取代 ADR-0076 决策 1、2 的页面按钮）：人在对话里表态，智能体执行——「按当前版本更新」用 `sketch write`；「保留草图写法」用 `noteDecision` 带 `keeps`；「这条作废」用 `voidNote`。后两种是人的表态，整次 `design note` 必须带 `--said`（DR-5）。
 - 选项式讨论（C5）：智能体给 2–3 个选项 → 人选定 → `design note` 记 `noteDecision { question, options, choice, why }` → `sketch write` 落图。
 
 ### 7.5 `design goal`、`design withdraw`、`design abandon`
@@ -340,9 +354,9 @@ arch design status --project P --design D [--json]
   "design": { "id": "mp103-session", "name": "会话决策收口", "status": "accepted", "goal": "…", "base": { "commit": "863c3702…" },
               "accepted": { "at": "…", "decision": "D-…" } },
   "sketches": [ { "mount": "pipeline.decision", "name": "播放决策律", "file": "designs/mp103-session/sketches/pipeline.decision.yaml", "sha1": "…", "lifetime": "until-implemented", "supersedes": null } ],
-  "checklist": { "canAccept": false, "blockedBy": "结构漏边 2 项", "items": [ { "kind": "structure", "key": "inbound:pipeline.decision.run", "text": "运行与录像没有调用方", "blocks": true, "waivable": true, "anchor": "m:pipeline.decision.run" } ] },
+  "checklist": { "canAccept": false, "blockedBy": "结构漏边 2 项", "items": [ { "kind": "structure", "key": "inbound:pipeline.decision.run", "text": "运行与录像没有调用方", "blocks": true, "waivable": true, "anchor": "m:pipeline.decision.run@design:mp103-session" } ] },
   "tasks": { "done": 4, "todo": 27, "unchecked": 7, "stages": [ { "stage": 1, "title": "先建下层", "todo": 9 } ] },
-  "writes": { "count": 12, "last": { "seq": 12, "at": "…", "decision": "D-…" } },
+  "writes": { "version": 12, "last": { "version": 12, "at": "…", "decision": "D-…" } },
   "decisions": [ /* 本设计的决定记录，新的在前，§4 格式 */ ],
   "notes": { "decisions": 29, "lineage": 7, "open": 0, "handoffsOpen": 0 },
   "link": { "url": "http://localhost:5810/#/p/media-web-player/d/mp103-session/sketch", "path": "/#/p/media-web-player/d/mp103-session/sketch" },
@@ -369,7 +383,7 @@ arch tasks --project P --design D [--stage <n>] [--format md|json] [--json]
 - 每项加 `stage`（建议阶段号，从 1 起）与 `stageTitle`；阶段由模型层按血缘与分层次序算出（TS-1）：① 新建与下层先建（新模块、被依赖的下层改动）② 搬关系（改挂、改向、换带）③ 删旧（删除、合并后的源）；同阶段内按分层次序自下而上。
 - 智能体可调：`design note` 的 `setStage { task: <项键>, stage: n, why? }` 写进设计记录 `stages[]`（04 §5）；任务项带 `stageOverride: true`，算法不变（TS-3）。
 - 作废（`void`）、被取代（被有效决定 `supersedes`）的决定不进「实施约定」（O1，DL-107）。
-- CLI、MCP、界面任务单同一个出口函数（延续 DL-37）；现有 `tasksOutput` 的条目形状不变，每项只增 `stage`、`stageTitle`、`stageOverride`，交接延后项另带 `after: "merge"`（样例 `tasksWithStages`）。
+- CLI、MCP、界面任务单同一个出口函数（延续 DL-37）。现有 `tasksOutput`（`TaskList`：`rows`、`unmatched`、`counts`、`landings`、`brief`…）形状不变，只增：`rows[]` 每行 `stage`、`stageTitle`、`stageOverride`；顶层 `stages[]`（各阶段的 ✓ / 待做 / 不核验数，不随过滤变）、`stageFilter`（`--stage` 的值或 `null`）、`deferred[]`（交接延后项 `after: "merge"`，不是改动项、不计入 `counts`，TS-4）。`--stage n` 时 `rows` 只含该阶段，`counts`、`landings` 按过滤后的行重算。完整样例见 `tasksWithStages`。
 
 ## 10. 只由人执行与页面认可端点
 
@@ -380,10 +394,11 @@ arch tasks --project P --design D [--stage <n>] [--format md|json] [--json]
 | 写理由放行 | — | `POST /write/<P>/designs/<D>/waive` `{ module, reason }` | `waiveInbound` |
 | 确认（reviewed） | `review --modules`（人） | `POST /write/<P>/reviewed` | `appendReviewed` |
 | 例外、忽略 | — | `POST /write/<P>/allow`、`/ignore`（`reason` 必填） | `appendAllow`、`appendIgnore` |
-| own | `own [--files]` | `POST /write/<P>/own` `{ files? }`（二次确认，页面显示等价命令） | `own` |
-| baseline | `baseline` | `POST /write/<P>/baseline`（二次确认，页面显示等价命令） | `baseline` |
+| own | `own [--files]` | 先 `GET /source/<P>/own-preview.json?files=` 取将登记的文件与当前指纹；确认时 `POST /write/<P>/own` `{ files, expect: { <路径>: <sha1> \| null } }`（`null` = 确认时文件已删、要去掉条目） | `own` |
+| baseline | `baseline` | 先 `GET /source/<P>/baseline-preview.json` 取将写的计数与描述提交；确认时 `POST /write/<P>/baseline` `{ expect: { commit } }` | `baseline` |
 | 重新讲（单个模块，W5） | — | `POST /agent/<P>/turn` `mode: renarrate`（只此一种写） | `writeExplainer` |
 
+- **确认时看过哪一版**（PO-8）：own / baseline 在事务第 2 步（§2 写锁内）比对 `expect`——任何一个文件的指纹与预览时不同、预览时有的文件没了或多了、描述提交变了，整次 `rejected`、`code: "fingerprint"`，页面写「文件在你打开确认后又改过，请重新查看再认可」（H20）；CLI 由人直接执行时可不带 `expect`，按执行时的内容登记。
 - 页面端点返回 §3 形状；其余 `POST /write/…`（sketch、sketches、designs、notes、record、goal、explainers、early、archive、feedback、role）撤掉（PO-3）。
 - 安全边界延续 B5（同源、JSON、体积上限）。
 

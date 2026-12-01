@@ -1,5 +1,5 @@
 {
-  "$comment": "agent-interface.md 的契约样例（第二十八轮 R2）。L-API 的输出与 L-UI 的消费都对这一份写契约测试：形状与枚举以此为准，具体取值（提交号、时间、ID）只作示例。改形状要同时改 agent-interface.md 并升 schemaVersion（只增不破坏的除外）。",
+  "$comment": "agent-interface.md 的契约样例（第二十八轮 R2）。L-API 的输出与 L-UI 的消费都对这一份写契约测试：形状与枚举以此为准，具体取值（提交号、时间、ID）只作示例。改形状要同时改 agent-interface.md 并升 schemaVersion（只增不破坏的除外）。 设计版本号（write.seq / saved.through / result.version）按 agent-interface §3 的连续例：design.new=1，sketch.write=2，全拒的指纹不符 seq=null、through=2，认可=3，认可偏差=4，回到起草=5。",
   "writeApplied": {
     "schemaVersion": 1,
     "kind": "arch.design.new",
@@ -149,7 +149,7 @@
     "outcome": "rejected",
     "summary": "改了 0 项 · 1 项没落（文件已被改过 1）",
     "write": {
-      "seq": 3,
+      "seq": null,
       "ops": {
         "total": 1,
         "applied": 0,
@@ -203,7 +203,8 @@
       "design": "split-pull",
       "result": {
         "outcome": "applied",
-        "summary": "状态 起草中 → 已认可"
+        "summary": "状态 起草中 → 已认可",
+        "version": 3
       },
       "refs": {
         "files": [
@@ -227,7 +228,8 @@
       "said": "回到起草，把门控挪到拉流内核下面",
       "result": {
         "outcome": "applied",
-        "summary": "状态 已认可 → 起草中"
+        "summary": "状态 已认可 → 起草中",
+        "version": 5
       }
     },
     {
@@ -264,7 +266,8 @@
       "reason": "调用经会话内核转发，不单独建关系",
       "result": {
         "outcome": "applied",
-        "summary": "认可 1 条偏差"
+        "summary": "认可 1 条偏差",
+        "version": 4
       }
     }
   ],
@@ -307,7 +310,7 @@
           "text": "新模块「门控」还没有图解",
           "blocks": false,
           "waivable": false,
-          "anchor": "m:pipeline.provider.gate"
+          "anchor": "m:pipeline.provider.gate@design:split-pull"
         }
       ]
     },
@@ -334,11 +337,11 @@
       ]
     },
     "writes": {
-      "count": 2,
+      "version": 3,
       "last": {
-        "seq": 2,
-        "at": "2026-12-01T10:05:00Z",
-        "decision": "D-20261201T100500Z-a1b2c3"
+        "version": 3,
+        "at": "2026-12-01T11:00:00Z",
+        "decision": "D-20261201T110000Z-0a0b0c"
       }
     },
     "decisions": [
@@ -353,7 +356,8 @@
         "design": "split-pull",
         "result": {
           "outcome": "applied",
-          "summary": "状态 起草中 → 已认可"
+          "summary": "状态 起草中 → 已认可",
+          "version": 3
         }
       }
     ],
@@ -387,7 +391,7 @@
           "text": "门控没有调用方",
           "blocks": true,
           "waivable": false,
-          "anchor": "m:pipeline.provider.gate"
+          "anchor": "m:pipeline.provider.gate@design:split-pull"
         }
       ]
     }
@@ -458,38 +462,149 @@
     "copyRef": "架构台 media-web-player · 播放器 Kit ⇄ 管线族 Provider（b:kit=>pipeline.provider）· arch evidence 'b:kit=>pipeline.provider'"
   },
   "tasksWithStages": {
-    "$comment": "只示新增字段：现有 tasksOutput 的条目形状不变，每项只增 stage、stageTitle、stageOverride（与交接延后项的 after）；key、state、landing 为示意，以现有出口为准",
+    "$comment": "现有 tasksOutput（TaskList，src/model/changes/tasks.ts）的完整形状：rows 的每行只增 stage、stageTitle、stageOverride；交接延后项（after: merge）不是改动项，放新增的顶层 deferred[]，不计入 counts；--stage n 过滤后 rows 只含该阶段、counts 与 landings 按过滤后的行重算，stageFilter 为 n，stages 汇总不随过滤变。稳定键与核验代码为示意，以现有改动项编号为准",
     "schemaVersion": 1,
     "kind": "arch.tasks",
     "tool": "arch 0098/1",
     "project": "media-web-player",
     "generatedAt": "2026-12-01T12:40:00Z",
     "design": "split-pull",
-    "tasks": [
+    "name": "拆出拉流门控",
+    "status": "accepted",
+    "state": "active",
+    "note": "已认可 · 3 项：✓ 1、待做 2；合入后另有 1 件延后项",
+    "approvedAt": "2026-12-01",
+    "stageFilter": null,
+    "stages": [
       {
-        "key": "add:pipeline.provider.gate",
+        "stage": 1,
+        "title": "先建下层",
+        "done": 1,
+        "todo": 0,
+        "unchecked": 0
+      },
+      {
+        "stage": 2,
+        "title": "再搬关系",
+        "done": 0,
+        "todo": 1,
+        "unchecked": 0
+      },
+      {
+        "stage": 3,
+        "title": "最后删旧",
+        "done": 0,
+        "todo": 1,
+        "unchecked": 0
+      }
+    ],
+    "rows": [
+      {
+        "key": "added:module:pipeline.provider.gate",
+        "kind": "added",
+        "entity": "module",
+        "id": "pipeline.provider.gate",
+        "mount": "pipeline.provider",
+        "summary": "新增模块 门控",
+        "state": "done",
+        "criteria": [
+          {
+            "text": "描述里有模块 pipeline.provider.gate",
+            "codes": ["sketch.missing-module"]
+          }
+        ],
+        "remaining": [],
+        "landing": "code",
+        "landingReason": "新模块要有代码落点",
+        "owner": [],
+        "evidence": [],
+        "manual": [],
         "stage": 1,
         "stageTitle": "先建下层",
-        "stageOverride": false,
-        "state": "done",
-        "landing": "code"
+        "stageOverride": false
       },
       {
-        "key": "move:rel.kit.provider.cmd",
+        "key": "changed:relation:rel.kit.provider.cmd",
+        "kind": "changed",
+        "entity": "relation",
+        "id": "rel.kit.provider.cmd",
+        "mount": "pipeline.provider",
+        "summary": "改挂关系 会话内核 → 门控",
+        "state": "todo",
+        "criteria": [
+          {
+            "text": "关系改挂到门控",
+            "codes": ["sketch.missing-relation"]
+          }
+        ],
+        "remaining": [
+          {
+            "key": "missing-relation:rel.sk.pull-gate",
+            "code": "missing-relation",
+            "message": "代码里还没有 会话内核 → 门控"
+          }
+        ],
+        "landing": "code",
+        "landingReason": "关系要有代码证据",
+        "owner": [],
+        "evidence": [],
+        "manual": [],
         "stage": 2,
         "stageTitle": "再搬关系",
-        "stageOverride": true,
-        "state": "todo",
-        "landing": "code"
+        "stageOverride": true
       },
       {
-        "key": "handoff:不变式改描述",
-        "stage": 2,
-        "stageTitle": "再搬关系",
-        "stageOverride": false,
+        "key": "removed:module:pipeline.provider.pull.policy",
+        "kind": "removed",
+        "entity": "module",
+        "id": "pipeline.provider.pull.policy",
+        "mount": "pipeline.provider",
+        "summary": "删除模块 拉流策略",
         "state": "todo",
-        "landing": "doc",
-        "after": "merge"
+        "criteria": [
+          {
+            "text": "描述里没有 pipeline.provider.pull.policy",
+            "codes": ["sketch.removed-still-present"]
+          }
+        ],
+        "remaining": [
+          {
+            "key": "extra-module:pipeline.provider.pull.policy",
+            "code": "extra-module",
+            "message": "当前版本还有拉流策略"
+          }
+        ],
+        "landing": "code",
+        "landingReason": "删除要落到代码",
+        "owner": [],
+        "evidence": [],
+        "manual": [],
+        "stage": 3,
+        "stageTitle": "最后删旧",
+        "stageOverride": false
+      }
+    ],
+    "unmatched": [],
+    "counts": {
+      "done": 1,
+      "todo": 2,
+      "unchecked": 0,
+      "unmatched": 0
+    },
+    "landings": {
+      "code": 3,
+      "describe": 0,
+      "owner": 0
+    },
+    "deferred": [
+      {
+        "key": "h1",
+        "text": "合入后改描述：门控的不变式",
+        "module": "pipeline.provider.gate",
+        "after": "merge",
+        "landing": "describe",
+        "stage": 2,
+        "stageTitle": "再搬关系"
       }
     ]
   }
