@@ -63,7 +63,7 @@ export function taskBrief(design: string, notes: DesignNotes | null | undefined,
       ...(x.note ? { note: x.note } : {}),
       ...(drawn && !x.to.some(t => drawn.has(t)) ? { undrawn: true as const } : {}),
     })),
-    // O1（第二十八轮 1a）：「照做」只抄仍然有效的决定；被取代的只留一行去向，作废的只留号
+    // DL-107（O1，第二十八轮 1a）：「照做」只抄仍然有效的决定；被取代的只留一行去向，作废的只留号
     decisions: (notes ? liveDecisions(notes) : []).map(x => ({ id: x.id, question: x.question, choice: x.choice, ...(x.why ? { why: x.why } : {}) })),
     ...(superseded.length ? { superseded } : {}),
     ...(voided.length ? { voided } : {}),

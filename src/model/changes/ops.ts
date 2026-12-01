@@ -28,7 +28,7 @@ const mods = { via: isStr, mode: (v: unknown) => v === 'sync' || v === 'async' |
 export const PATCH_KEYS = SKETCH_PATCH_KEYS
 const pickPatch = (p: Record<string, unknown>) => Object.fromEntries(Object.entries(p).filter(([k]) => PATCH_KEYS.includes(k)))
 
-/** O3（第二十八轮 1a，DA-12「坏的只丢自己」）：updateModule 的 patch 里列表字段与文字字段的取值类型（与草图 schema 同口径） */
+/** DL-125（O3，第二十八轮 1a，DA-12「坏的只丢自己」）：updateModule 的 patch 里列表字段与文字字段的取值类型（与草图 schema 同口径） */
 const PATCH_LISTS: readonly string[] = ['codeRefs', 'includes', 'excludes']
 const PATCH_TEXTS: readonly string[] = ['name', 'responsibility', 'kind', 'abstraction', 'role']
 

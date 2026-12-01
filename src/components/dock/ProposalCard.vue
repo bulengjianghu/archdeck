@@ -47,7 +47,7 @@ const label = computed(() => {
   return [
     `第 ${a.round} 轮`,
     `改了 ${a.numbers.length} 项`,
-    // O4（第二十八轮 1a）：没落按操作计；旧转录里按张计的（op 缺省）仍按张说
+    // X29（O4，第二十八轮 1a）：没落按操作计；旧转录里按张计的（op 缺省）仍按张说
     a.failed?.length ? (a.failed.every(f => f.op) ? `${a.failed.length} 条没落` : `${a.failed.length} 张没落`) : '',
     // O3：「（已自动修正）」的是落了的，只在没收下一栏备注，不计数
     a.skipped?.filter(x => !x.startsWith('（已自动修正）')).length ? `${a.skipped.filter(x => !x.startsWith('（已自动修正）')).length} 条没收下` : '',

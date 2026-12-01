@@ -100,7 +100,7 @@ export function reconcileChanges(table: ChangeTable, items: readonly ChangeItem[
       const item = items.find(i => i.key === r.key)
       if (!r.withdrawnAt && item && item.summary !== r.summary) {
         changed = true
-        // O13（第二十八轮 1a）：只是旧表里重复的半句去掉了（措辞去重），不算这一步改了它（不标本回合、不改来源）
+        // DL-126（O13，第二十八轮 1a）：只是旧表里重复的半句去掉了（措辞去重），不算这一步改了它（不标本回合、不改来源）
         if ([...new Set(r.summary.split('；'))].join('；') === item.summary) return { ...r, summary: item.summary }
         const moved = item.kind === 'restratified' ? { round: attrib.round, by: attrib.by } : {}
         return touchedBy({ ...r, summary: item.summary, ...moved }, attrib.by)

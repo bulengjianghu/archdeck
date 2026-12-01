@@ -150,7 +150,7 @@ export interface CodeFactsSummary {
 export interface RecentRound {
   question: string
   conclusion: string
-  /** O4（第二十八轮 1a）：这一轮改动没落、没收下的原因与改法（原样，不截断）；全落了时省略 */
+  /** DL-69（O4，第二十八轮 1a）：这一轮改动没落、没收下的原因与改法（原样，不截断）；全落了时省略 */
   notLanded?: string[]
 }
 
@@ -348,7 +348,7 @@ const SKETCH_WRITING = [
 ]
 
 /**
- * O15（第二十八轮 1a，规则编号待登记）：回答语言跟随用户——用户这句话里有中文（汉字）就用中文，否则跟随那句话的语言；
+ * DL-127（O15，第二十八轮 1a）：回答语言跟随用户——用户这句话里有中文（汉字）就用中文，否则跟随那句话的语言；
  * 只有贴图、没有文字时按项目描述的语言（描述里有汉字即中文）。固定写进每一轮的输出约定（问、改、重讲都带），回答前自检。
  */
 export type AnswerLanguage = 'zh' | 'same'

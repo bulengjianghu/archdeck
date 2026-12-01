@@ -115,7 +115,7 @@ export function aggregateChanges(comparisons: readonly SketchComparison[], ends:
       same.summary =
         c.entity === 'module' && c.kind === 'changed' && same.fields?.length
           ? `修改 ${c.name}：${same.fields.map(f => (f === 'abstraction' ? '原则' : f)).join('、')}`
-          : // O13（第二十八轮 1a）：同一句话不重复接（同一处改动画在两张上，两张各出一条同样的变更）
+          : // DL-126（O13，第二十八轮 1a）：同一句话不重复接（同一处改动画在两张上，两张各出一条同样的变更）
             same.summary.split('；').includes(c.message)
             ? same.summary
             : `${same.summary}；${c.message}`

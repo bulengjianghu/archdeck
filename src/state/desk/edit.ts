@@ -87,7 +87,7 @@ export interface EditInputs {
   explained?: () => ReadonlySet<string>
   /** DL-90–DL-93：设计记录（交接结项、保留草图写法、记录与草图一致）；缺省为空 */
   notes?: () => DesignNotes | null
-  /** O5（第二十八轮 1a）：对话里 AI 做过的改动块操作（原样）——设计删除记录的一个来源；缺省为空 */
+  /** DL-93（O5，第二十八轮 1a）：对话里 AI 做过的改动块操作（原样）——设计删除记录的一个来源；缺省为空 */
   designOps?: () => readonly unknown[]
 }
 

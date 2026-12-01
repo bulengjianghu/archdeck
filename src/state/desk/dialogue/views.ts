@@ -106,7 +106,7 @@ export function questionOf(e: Extract<DialogueEntry, { role: 'user' }>): string 
 }
 
 /**
- * O4（第二十八轮 1a）：这一轮改动没落、没收下的原因（含「已有这个 ID：改用 updateModule…」的改法），原样带进下一轮的记忆——
+ * DL-69（O4，第二十八轮 1a）：这一轮改动没落、没收下的原因（含「已有这个 ID：改用 updateModule…」的改法），原样带进下一轮的记忆——
  * AI 下一轮据此改正，不靠人转述。不截断（条数本来就少）
  */
 function notLandedOf(e: DialogueEntry): string[] {

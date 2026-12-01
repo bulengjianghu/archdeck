@@ -308,7 +308,7 @@ export type SketchValidationCode =
   | 'sketch.via'
   /** X23：迁移期的 calls——「待分类」，只提示 */
   | 'sketch.unclassified'
-  /** O4（第二十八轮 1a，规则编号待登记）：同一个关系 ID 在设计的另一张草图里指一条不同的边（两端或类型不同） */
+  /** X61（O4，第二十八轮 1a）：同一个关系 ID 在设计的另一张草图里指一条不同的边（两端或类型不同） */
   | 'sketch.relation-id-conflict'
   /** O4（同上）：同一对端点、同一类型的边在设计里画了不止一条（ID 不同） */
   | 'sketch.duplicate-relation'

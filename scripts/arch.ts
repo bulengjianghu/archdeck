@@ -214,7 +214,7 @@ for (let i = 0; i < argv.length; i++) {
 const [cmd, ...rest] = args
 const project = typeof flags.get('project') === 'string' ? (flags.get('project') as string) : undefined
 const asJson = flags.has('json')
-// O14（第二十八轮 1a）：在 git worktree 里没设 ARCH_WORKSPACE_ROOT 时自动推导（主检出所在目录），免得被描述项目的源码找不到
+// G23（O14，第二十八轮 1a）：在 git worktree 里没设 ARCH_WORKSPACE_ROOT 时自动推导（主检出所在目录），免得被描述项目的源码找不到
 const derivedWorkspace = deriveWorkspaceRoot(root)
 if (derivedWorkspace) process.env.ARCH_WORKSPACE_ROOT = derivedWorkspace
 const svc = createService({ root, client: 'cli' })

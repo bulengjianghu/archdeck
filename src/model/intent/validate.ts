@@ -183,7 +183,7 @@ export function validateSketch(input: SketchDef, ctx: ValidateContext): SketchVa
     relationFormat(r, path)
   })
 
-  // ── O4（第二十八轮 1a）：关系 ID 在整个设计里唯一（同一条边可以画在两张上，ID 相同、两端与类型也要相同）；同一对端点、同一类型的边不画两条 ──
+  // ── X61、X62（O4，第二十八轮 1a）：关系 ID 在整个设计里唯一（同一条边可以画在两张上，ID 相同、两端与类型也要相同）；同一对端点、同一类型的边不画两条 ──
   //    语义提示（warning）：不拦保存与画图，拦交给 AI 与认可
   const edge = (r: { from: string; to: string; type?: string }) => `${r.from}→${r.to}:${r.type ?? ''}`
   const elsewhere = others.flatMap(d => (d.relations ?? []).map(r => ({ mount: d.mount, r })))
