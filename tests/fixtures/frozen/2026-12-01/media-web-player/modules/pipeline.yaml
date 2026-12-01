@@ -1,0 +1,1114 @@
+# 区域：管线契约与共用律（media-web/packages/media-playback-pipeline/src）
+# 第二级模块（pipeline.contract / latency / metering / timing / fetch）由骨架定义，此处只往下挂子模块；pipeline.timing 只有 timers.ts 一个文件，不再分。
+# 2026-10-27 按 plans/arch-desk-media-player/10-module-review.md §8 重划：每个第二级的名字对它的多数消费者成立。
+# pipeline.ts 是单文件契约，按「源 / 管线端口 / 回报 / 族端口」写成概念子模块（不写 codeRefs，§3.7）。
+# 2026-11-27 按源码 5e49ace6 刷新（#103 T2）：停后恢复（latency-resume.ts）照原代码搬进播放决策律的停住与恢复（pipeline.playback.hold），原规则撤掉；输入收到量 ReceivedMark 挪进管线契约。
+# 2026-11-26 按源码 94db1ac7 刷新：四条路线（webcodecs / wasm、mse / native / native-sw）都跑决策律；新增停后恢复（latency-resume.ts）与故障成串（fault-run.ts）。
+
+modules:
+  - id: pipeline
+    name: 管线契约与共用律
+    summary: 定下内核与管线族的契约，提供四条路线共用的律与拉流
+  # 第二级模块的原则（补充条目，ADR-0042；名称与骨架一致）
+  - { id: pipeline.contract, name: 管线契约, abstraction: 按一次会话的流向切契约：源进、命令下行、回报经 sink 上行、族端口管建立与释放；内核拥有状态，管线拥有其余。, summary: 约定内核与管线族之间怎么开会话、下命令、报事实, invariants: [契约包不导入内核与任何管线族，只依赖共享基础与跨语言契约, 管线只经 sink 向内核回报，内核只经端口向管线下命令], excludes: [会话状态与命令接受 → kit, 各路线怎么拉流、解码、执行延迟与倍速 → providers, 跨路线的播放会话判断（包根一并导出） → pipeline.playback] }
+  - id: pipeline.latency
+    name: 延迟决策律
+    abstraction: 决策与执行分界：律是不读时钟、可重放的纯判断，运行骨架只携带状态并把动作交给路线给的执行器；停后恢复归播放决策律（pipeline.playback）的停住与恢复；门控在播放决策律里已有位置，T5 接手前仍由各路线判断；读数与动作归各路线。
+    summary: 按缓冲读数决定延迟手段，四条路线得到同样的决策
+    invariants:
+      - 决策律是纯函数，状态 × 读数 × 配置 → 动作与报告，不读时钟，可录制重放
+      - 运行骨架不取读数、不执行动作，动作只交给路线给的执行器
+      - 停后恢复规则只按路线报来的停顿与延迟上限作答，不碰输入与元素
+    excludes:
+      - 何时读律、何时重置与停后怎么回直播（门控与执行在各路线） → providers
+      - 读数里的到达抖动怎么测 → pipeline.metering
+  - { id: pipeline.metering, name: 计量与锚点, abstraction: 按观测对象分成互不依赖的观测件：只把时间戳变成读数、报告或日志级别，不碰浏览器 API、不做播放决策。, summary: 把时间戳变成抖动、冻结、墙钟换算与故障成串的读数 }
+  - { id: pipeline.timing, name: 计时器与看不见即保持, abstraction: 时间一律经注入的计时器，按谁在等选停走规则：会话的等待随看不见即保持停走，非会话的等待只在页面可见时计时；路线的定时读数与统计走可选的 Clock（every、now，缺省 defaultClock 即页面的 setInterval 与 performance.now）。, summary: 给拉流与会话可注入、看不见时会停走的计时 }
+  - { id: pipeline.fetch, name: 拉流与重连, abstraction: 按协议切拉流，共用一个流式请求与一套有界重试和丢失归因；拉流只交字节，不认识模块与解封装。, summary: 按协议拉回字节，断线时有界重连并归因 }
+
+  # ───────────────────────── pipeline.contract（概念子模块，同在 pipeline.ts） ─────────────────────────
+  - id: pipeline.contract.source
+    parent: pipeline.contract
+    name: 源与打开选项
+    summary: 描述会话播什么、走哪条路线、怎么播与失败怎么归类
+    kind: component
+    responsibility: >-
+      会话播放什么、怎么播：容器（flv / hls / mp4）与两族五条路线（自建时钟族 webcodecs / wasm，元素族 mse / native / native-sw），
+      源地址与 xor-v2 密钥（32 字节或模块内置）、FLV 直播配套的时移列表；打开选项（延迟配置、路线、autoplay、线程、重连前询问宿主 beforeReconnect）；
+      宿主倍速的取值范围与「何时生效」（直播边缘由律管速率，只在点播或离开边缘时生效）；会话失败的原因分类，时间轴（直播窗口或点播范围，可带墙钟锚点）与播放模式（live / timeshift / on-demand）。
+    provides: [if.pipeline.contract.isDecryptionKey, if.pipeline.contract.isTimeshiftSource, if.pipeline.contract.isPlaybackRate, if.pipeline.contract.playbackRateApplies, if.pipeline.contract.askBeforeReconnect]
+    dataStructures: [ds.PlayerSource, ds.TimeshiftSource, ds.PlayerRoute, ds.PlayerOpenOptions, ds.ReconnectInfo, ds.PipelineTimeline]
+  - id: pipeline.contract.session-port
+    parent: pipeline.contract
+    name: 管线端口
+    summary: 让内核启动、控制并停下一个会话的管线
+    kind: component
+    responsibility: >-
+      一个会话的管线：启动参数（代号、线程、路线、源、选项、sink、按墙钟回到上一个会话的位置、起始倍速），内核下发的命令（播放控制、seek 三种、时移列表、宿主倍速、可见性、看不见即保持），
+      以及 stop / terminate / screenshot；模块的打开上限（PipelineLimits）。Worker 模式把它映射成消息，主线程模式就地运行。
+    provides: [if.pipeline.contract.Pipeline]
+    dataStructures: [ds.PipelineStart, ds.PipelineCommand, ds.PipelineLimits]
+  - id: pipeline.contract.report
+    parent: pipeline.contract
+    name: 管线回报
+    summary: 约定管线向内核报告的事实、统计与失败
+    kind: component
+    responsibility: >-
+      管线经 sink 报给内核的事实：漏斗阶段、路线切换、时间轴、seek / 缓冲 / 网络、延迟报告、可恢复错误与日志（封闭的日志代号表）、声音被拦、流信息、冻结、时移列表失败、
+      起播（started）、播放被拒、结束 / 暂停 / 播放 / 模式 / 边缘 / 实际倍速，每秒的累计统计（含停后回直播次数与律的动作计数），与不可继续的失败；
+      另含坏帧失败的阈值（无进展看门已随 #103 T3 搬进卡住判定）。
+    provides: [if.pipeline.contract.PipelineSink]
+    dataStructures: [ds.PipelineSinkEvent, ds.PipelineStats, ds.ReceivedMark]
+  - id: pipeline.contract.family-port
+    parent: pipeline.contract
+    name: 族端口
+    summary: 约定族为播放器提供哪些路线与能力
+    kind: component
+    responsibility: 一个管线族为一个播放器建立的样子：Worker 是否可用、能跑的容器 × 路线与跑不了的原因、startPipeline、音量能否控制、能否计冻结、setVolume / clearLastFrame / destroy（声音经页面音频图的族等淡出后才落定）；以及播放器交给族的环境（容器元素、页面音频图、页面可见性）。
+    provides: [if.pipeline.contract.Pipelines, if.pipeline.contract.PipelineFamily, if.pipeline.contract.PageVisibility]
+    dataStructures: [ds.PipelineEnvironment]
+
+  # ───────────────────────── pipeline.latency（律本身、运行骨架与停后恢复规则；门控与执行在各路线） ─────────────────────────
+  - id: pipeline.latency.law
+    parent: pipeline.latency
+    name: 决策律
+    summary: 按缓冲深度选出延迟手段，可录制重放
+    kind: component
+    responsibility: >-
+      延迟决策律本身：纯函数 decideLatency(state, reading, config) → { state, action, reports }，按缓冲深度相对目标分区，偏差越大手段越重
+      （变速 → 丢非参考帧 / 跳 IDR，跳可落在 HLS 回直播的起点；重连只留给带结构延迟读数的绝对基准，现阶段打开即拒绝），不在加速与减速间来回；
+      读数说明路线的变速代价（smooth / stalls / unusable）与是否还在落定，律据此不变速、等落定或只剩跳；手段无效即锁定，跳单独锁定。
+      还有配置校验（无目标时只守上限）、初始状态、超限结束报告、录制重放，以及无视频时跳要保留的音频量。
+    principle: |
+      - 不读浏览器 API、不设定时器：时间只来自 `reading.atMs`；从 `initialLatencyState()` 重放录下的读数序列必须得到同样的决策。
+      - 报告边沿触发（开始一次、结束一次）：over-limit、target-unreachable、jitter-above-target、target-adapted、means-locked、skip-locked、means-exhausted…
+    provides: [if.pipeline.latency.decideLatency, if.pipeline.latency.validateLatencyConfig, if.pipeline.latency.audioSkipKeepMs]
+    dataStructures: [ds.LatencyConfig, ds.LatencyReading, ds.LatencyAction, ds.LatencyReport]
+    codeRefs: [media-web/packages/media-playback-pipeline/src/latency.ts, media-web/packages/media-playback-pipeline/src/latency-law.ts]
+    docRefs: [docs/design/02-web-live-player.md]
+  - id: pipeline.latency.run
+    parent: pipeline.latency
+    name: 决策律运行骨架
+    summary: 在会话里驱动决策律，把动作交给路线执行
+    kind: component
+    responsibility: >-
+      一个会话里四条路线相同的那一段：携带律的状态、每个读数做一次决策，报告送 sink、动作交给路线的执行器并按类型计数（统计的 latencyActions）；
+      记下最近读数的落后量（behindMs，供停后恢复用）；路线回到直播边缘、换新列表或离开边缘时重置，进行中的超限在那一刻结束。
+      读数怎么取、何时读（门控）、何时重置、动作怎么做都归各路线。
+    provides: [if.pipeline.latency.runLatencyLaw]
+    codeRefs: [media-web/packages/media-playback-pipeline/src/latency-run.ts]
+
+  # ───────────────────────── pipeline.playback（播放决策律，设计 mp103-session；#103 T1–T7 已落地） ─────────────────────────
+  - id: pipeline.playback
+    parent: pipeline
+    name: 播放决策律
+    summary: 跨路线的播放会话判断，纯计算、可回放；路线只报事实、执行动作
+    abstraction: 判断与执行分界：一份纯计算的会话判断（状态 + 刚发生的事 → 新状态 + 动作），四条路线只报事实与执行动作；按状态归属切成时间线与位置、停住与恢复、卡住判定三份状态和一个无状态的门控，经运行与录像这一个入口分发。
+    invariants:
+      - 规则是纯计算：不读钟、不碰设备与网络，时间只从事件的 atMs 进来；状态是纯数据、可 JSON 往返，同样的状态与事件得到同样的结果
+      - 门控给出不读的原因 why；路线只报事实（读数）和执行动作
+      - 规则代码不导入 media-wasm-core，只引用延迟决策律的类型
+  - id: pipeline.playback.facts
+    parent: pipeline.playback
+    name: 事实与动作
+    summary: 路线与规则之间共享的形状：事件、读数、动作、恢复决定、InputReadings 与差异配置
+    kind: component
+    responsibility: >-
+      定义路线上报的事件与读数（含是否在边缘、落后量、延迟律上限）、规则返回的动作（含跳帧落点）与不读的原因（why）、停住与恢复交给时间线的恢复决定，以及只给规则看的窄端口 InputReadings；还定义路线差异配置：X1 归时间线与位置、X2 归卡住判定；X3、X5 不设配置，由读数表达；X4 保持 native-sw 直接查延迟律。只放类型，不放逻辑。
+      每条规则一组具名类型（状态、专属事件、动作），并进 PlaybackEvent / PlaybackAction / PlaybackState；读数各项可选，null = 路线没有这一项。
+      时间线与位置那一组：移动请求 move-requested（by host / law，带命令、是否点播与切换现状 SwitchFacts）、落点与落地、模式、列表到头读数、回直播的事实与结果，以及拉流内核报来的输入事实 InputFactEvent（打开、换时间线、清单窗口、移动、seek 开始、输入将尽、首批媒体、新时间线、暂停、保持、直播到达、等直播 / 切换 / 丢掉 / 放弃）；动作 PositionAction（move 带落点与切换计划、move-ended、keep-place / rejoin-live）与 InputAction（edge-changed、mode-changed、commit-live、stay-on-list、keep-on-list、join-cut、land-unstarted、rejoin-seek-live、rejoin-skip、rejoined、input-reconnect、input-discontinuity）。
+      门控那一组：latency-reading（LatencyReadFacts：起播、在播、移动、直播列表、在边缘、有数据、投屏）与 latency-boundary，动作 latency-read / latency-reset，结论 GateVerdict 与原因 GateWhy。
+      卡住那一组：每拍的进度事件 progress（读数 + ProgressFacts：在播、保持、拖动在途、元素在 seek、到头、手里有货，以及 native-sw 的批量计数、自建时钟的可换解码器）、StuckState（按拍计数与推动位置；native-sw 的毫秒计时与重载一串）、StuckAction（推一下、报失败、换解码器、重新装载、一串结束、卡顿统计进入拖动中）、按路线的 StuckWatch（periods / time，native 为 null）。「手里有货」各路线口径不同（X3），由路线算好报上；X2 写在 StuckConfig.timeshiftCountsAsSeeking。
+      停住与恢复那一组：停住读数 StandReadings（画面停没停、有没有暂停、在不在边缘、能否往回看，以及只在停住开始时取的落后量与收到量）、刚结束的一次停住 EndedStop、与拉流内核 ReceivedMark 同形的 ReceivedReading（只引延迟律，不引管线契约），HoldState / HoldEvent（stand、moved）/ HoldAction（stop-ended）。四条路线的 config、事件、execute 都显式用这里的类型。
+    excludes:
+      - 不含任何判断
+      - 不认识 wasm 类型
+    provides: [if.playback.facts.InputReadings]
+    dataStructures: [ds.EndedStop]
+    codeRefs: [media-web/packages/media-playback-pipeline/src/playback/facts.ts]
+  - id: pipeline.playback.run
+    parent: pipeline.playback
+    name: 运行与录像
+    summary: 决策律唯一入口：持状态、分发、交接、问门控、合并动作交 execute，并录像
+    kind: component
+    responsibility: >-
+      播放决策律对外的唯一入口：持有由三份状态（时间线、停住、卡住计数）组成的会话状态，把每个事件分别交给时间线与位置、停住与恢复、卡住判定；停住结束时把恢复决定作为同一步里的后续事件交给时间线；向门控取该不该读及原因，合并动作后交给路线传进来的 execute 执行；同时录下（状态、事件、动作），供回放和影子比对。
+      判断只在纯函数 stepPlayback 里（分发 → 交接 → 门控 → 合并）；runPlayback 持状态、录像、调 execute，compare 把路线的新旧判断转给注入的影子端口；standing() 转给停住与恢复的纯查询，atEdge、seekStarting、liveAwaited、rejoinWaiting、soughtBy、timelineBroke、lawMarks、rejoinWaits 转给时间线与位置的纯查询（路线只和 run、facts 打交道，d29，不直接读规则状态）；isStuckAction 让路线的 execute 从合并后的动作里分拣卡住判定交回的那几种（路线不直接依赖卡住判定）。recording.ts 是决策录像（带版本号、JSON 往返）、回放（可换一步的算法做变异用例）与两种影子（单测抛错、冒烟收集）；生产装配不注入录像与影子。
+    excludes:
+      - 不自己做判断，三份状态互不读写，规则之间的先后只经恢复决定这一种显式交接
+      - 不直接调用延迟决策律，读与复位以动作的形式交给路线执行
+    provides: [if.playback.run.runPlayback]
+    codeRefs: [media-web/packages/media-playback-pipeline/src/playback/run.ts, media-web/packages/media-playback-pipeline/src/playback/recording.ts, media-web/packages/media-playback-pipeline/src/playback/index.ts]
+  - id: pipeline.playback.gate
+    parent: pipeline.playback
+    name: 门控
+    summary: 由时间线与停住推出该不该读延迟律及原因
+    kind: component
+    responsibility: >-
+      由时间线与位置、停住与恢复两份当前状态推出此刻该不该让延迟决策律读，不读时给出原因（why）。是纯推导，只查询、不存状态。
+      读：路线在原门控条件的位置报本拍事实（latency-reading），按固定顺序排除——未起播、停住、元素没在播（只 native 报）、有移动在途、等回直播、不是直播列表或在回看、不在边缘、没数据、投屏——命中即停、why 唯一；都不是才交回 latency-read。复位：路线在原来清零延迟律的地方报边界（latency-boundary），交回 latency-reset，各路线时机不同照现状（X9）。只经两份状态给的纯查询读它们，不读字段。
+    excludes:
+      - 不做延迟判断本身（归 pipeline.latency）
+      - 不持有、不修改任何状态
+    codeRefs: [media-web/packages/media-playback-pipeline/src/playback/gate.ts]
+  - id: pipeline.playback.position
+    parent: pipeline.playback
+    name: 时间线与位置
+    summary: 定直播或回看、谁在移动位置、落点与回直播事务
+    kind: component
+    responsibility: >-
+      拥有「播放位置在哪条时间线上、谁在移动它」这份状态，包括：当前是直播还是回看（时移）；正在进行的移动，即由谁发起、归哪一方、落点在哪；回直播事务，即已经请求回直播、正在等切换完成。负责拖动、进入回看、回到直播这些转移，也负责接收停住与恢复给出的恢复决定（回直播，或留在过去）。跳帧落点由这里决定，放在交回的动作里带给路线，由路线转交拉流内核的 input 执行。
+      移动：业务的移动开始时告诉业务、延迟律的不告诉；新时间线时定归属（替换还没落地的移动时，没人发起的沿用被替换的那次，X6）；落点在 move 命令里交给路线，落地时宣告过的才告诉业务。
+      直播 / 回看与边缘：拉流内核的三条路线由这里按输入事实决定（先边缘后模式），交回 edge-changed、mode-changed；native 自己报 mode。有时移列表时由 switchPlan 定切换计划（等直播 IDR 再切 / 立即回直播 / 在列表上移动），列表到头提交回直播，等直播放弃时留在列表。
+      恢复决定：keep → 留在原处（按输入类别分支，截断后恢复播放即续接）、live → 回直播（按输入类别分支并等积压）、as-is 不动。X1：回看中倍速追到列表末尾、想播、没被保持、没有在途移动时，以业务身份回直播。
+    excludes:
+      - 不存「是否在直播边缘」、落后多少，这些是读数，由事实传入
+      - 不跟踪停住（归 pipeline.playback.hold）
+      - 不判断卡住（归 pipeline.playback.stuck）
+      - 不决定该不该读（门控从本状态推出）
+      - 不做延迟判断本身（归 pipeline.latency）
+    codeRefs: [media-web/packages/media-playback-pipeline/src/playback/position.ts]
+  - id: pipeline.playback.stuck
+    parent: pipeline.playback
+    name: 卡住判定
+    summary: 自有进度计数，判断卡住与卡住后的手段（推一下、换解码器、重新装载、报失败按路线配置）
+    kind: component
+    responsibility: >-
+      拥有自己的进度计数，根据进度读数判断播放是否卡住，以及卡住后该做什么。接管原来管线契约里的 progressWatch（连续无进展的统计周期计数，至多 NO_PROGRESS_PERIODS 个周期），以及 mse、自建时钟会话、native-sw 三条路线各自写的 NO_PROGRESS 判断。卡住状态只有这一处：路线只上报进度读数、执行交回的动作，不再自己计数。
+      照血缘 l7 搬入：管线契约的 progressWatch 与 5 拍上限 NO_PROGRESS_PERIODS（由这里持有并导出，路线配置不写上限）、mse 的推一下（第 2 拍起每拍从停住处推 0 / 100 / 200 ms，推后 50 ms 内仍算站着，第 5 拍报可重试失败）、自建时钟的第 5 拍换 WebCodecs 解码器或报失败、native-sw 的按毫秒计时（帧数 2 s 不变，批量计数再加 2.1 s 即重新装载；30 s 内连着发生算一串，第一次 warn、其余 debug，一串结束交回次数与时长）。「该不该前进」由路线报的事实合成（在播、没保持、没有拖动在途、元素没在 seek 或正是推一下自己的 seek、没到头、手里有货）。X2：在 set-timeshift 命令上按配置交回「卡顿统计进入拖动中」（mse、自建时钟会，native-sw 不会）。路线差异按 d1 照现状写成 StuckWatch 配置，不统一。
+    excludes:
+      - 不读其他模块的状态，需要的上下文作为事实传入
+      - 不采集进度读数，也不执行卡住后的动作（归各路线）
+    provides: [if.playback.stuck.stepStuck]
+    codeRefs: [media-web/packages/media-playback-pipeline/src/playback/stuck.ts]
+  - id: pipeline.playback.hold
+    parent: pipeline.playback
+    name: 停住与恢复
+    summary: 跟踪停住的过程，结束时给出恢复决定
+    kind: component
+    responsibility: >-
+      拥有「画面停住了」这份状态：停住（用户暂停或看不见时保持）从开始到结束的过程，开始时是否在直播边缘、落后多少、期间有没有暂停、有没有被移动。停住结束时按延迟律上限给出恢复决定：回直播、留在过去，或照常播放（即原延迟律里的停后恢复）。
+      照原代码搬入原延迟律旁的停后恢复规则（停住跟随器与恢复判断，血缘 l6）：状态 stop = 原跟随器的内部状态（开始时刻、是否从边缘停下、有没有暂停、开始时的落后量与收到量），纯数据；事件 stand（停住跟随一次）与 moved（宿主或系统控件移动了位置，进行中的停住不再算从边缘停下）；resumeDecision 即原恢复判断，结束时给 live / keep / as-is。
+      停住结束交出动作 stop-ended（这次停住与决定，进录像），并把决定交给 run，由 run 在同一步作为 resume-decided 转给时间线与位置，回直播与留在原处由它交回 keep-place / rejoin-live 给路线执行。holdStanding 是给 run.standing() 与门控的纯查询。
+    excludes:
+      - 不修改时间线，恢复决定作为结果交出去，由时间线与位置执行转移
+      - 不判断页面看不见与否（看不见这件事由路线作为事实上报）
+      - 不做延迟判断本身，上限与落后量作为事实与配置传入
+    provides: [if.playback.hold.stepHold]
+    codeRefs: [media-web/packages/media-playback-pipeline/src/playback/hold.ts]
+
+  # ───────────────────────── pipeline.metering（四件独立的观测件：时间戳 → 读数 / 报告） ─────────────────────────
+  - id: pipeline.metering.jitter
+    parent: pipeline.metering
+    name: 到达抖动
+    summary: 测出到达抖动，给律一个不该响应的死区
+    kind: component
+    responsibility: 媒体到达的抖动——律不该响应的死区：每个样本取「到达时间 − 媒体时间」，只采样媒体推进不快于到达的块（GOP 缓存回放、卡顿后的积压被排除），给出窗口内高于最小值的偏移的 95 分位与是否在消化积压。
+    provides: [if.pipeline.metering.JitterMeter]
+    codeRefs: [media-web/packages/media-playback-pipeline/src/jitter.ts]
+  - id: pipeline.metering.freeze
+    parent: pipeline.metering
+    name: 画面冻结
+    summary: 判出观众看到的画面冻结并归因
+    kind: component
+    responsibility: 观众看到的画面冻结：两帧上屏间隔超过 max(3 × 平均帧间隔, 平均 + 150 ms)（WebRTC freezeCount 的阈值）即一次冻结，按间隙里出现的信号归因（seek、律的动作、缓冲、起播、迟到、未知；变速不算断粮），起播前开始的间隙到起播为止归起播，边界处截断。
+    provides: [if.pipeline.metering.FreezeMeter]
+    dataStructures: [ds.Freeze]
+    codeRefs: [media-web/packages/media-playback-pipeline/src/freeze.ts]
+    docRefs: [docs/development/14-web-player-metrics.md]
+  - id: pipeline.metering.anchors
+    parent: pipeline.metering
+    name: 墙钟锚点
+    summary: 在位置与墙钟之间换算，取最可信的锚点
+    kind: component
+    responsibility: 时间轴的墙钟锚点：位置 ↔ 墙钟的换算，三种来源（流内时间 SEI 精确到帧、PROGRAM-DATE-TIME 精确到片、到达时刻估计）与各自误差，取可信者；按时间轴记录到达，新时间轴作废旧锚点。切换逻辑只读锚点、不读来源。
+    provides: [if.pipeline.metering.anchors]
+    dataStructures: [ds.Anchor]
+    codeRefs: [media-web/packages/media-playback-pipeline/src/anchors.ts]
+    docRefs: [docs/development/11-web-player-live-timeshift.md]
+  - id: pipeline.metering.fault-run
+    parent: pipeline.metering
+    name: 故障成串
+    summary: 把反复出现的故障记成一串，定出日志级别与时长
+    kind: component
+    responsibility: 一种会反复出现的故障按「一串」讲：串里第一个记 warn、之后记 debug，串结束时给出次数与持续时间（由使用方说何时结束，或静默够久即结束）。拉流的断流、输入的连续 GAP 片各用一个（native-sw 的卡住重载一串随 #103 T3 改由卡住判定计）。
+    provides: [if.pipeline.metering.FaultRun]
+    codeRefs: [media-web/packages/media-playback-pipeline/src/fault-run.ts]
+
+  # ───────────────────────── pipeline.fetch（一个概念的三种协议） ─────────────────────────
+  - id: pipeline.fetch.request
+    parent: pipeline.fetch
+    name: 流式 HTTP 请求
+    summary: 发一次可取消、有空闲超时的流式 HTTP 请求
+    kind: component
+    responsibility: 每种拉流底下的那一次请求：fetch 的响应体按块交给处理器，可带字节范围并校验 Content-Range（读不到时退用 Content-Length 推范围）；AbortController 可取消，空闲超过 IDLE_TIMEOUT_MS（含等响应头）即判丢失；失败分类（网络、HTTP 状态、超时、范围被忽略 / 不可读 / 不符）。
+    provides: [if.pipeline.fetch.requestStream]
+    codeRefs: [media-web/packages/media-playback-pipeline/src/http-request.ts]
+  - id: pipeline.fetch.flv-pull
+    parent: pipeline.fetch
+    name: HTTP-FLV 拉流与有界重连
+    summary: 拉 HTTP-FLV 直播，断线有界重连并归因
+    kind: component
+    responsibility: >-
+      HTTP-FLV 直播拉流：断线（含干净结束、404、只来字节不来新媒体的停滞）后按带抖动的退避重连；媒体推进前按次数、推进后按断流时长（OUTAGE_LIMIT_MS）判耗尽，
+      源站拒绝即耗尽（带可否重试）；连接稳定 STEADY_MS 或媒体推进即清零，断流结束报出次数与时长。拉流从不判直播结束（决策 29 (a)）。
+      每次重试前经 BeforeRetry 问宿主要不要换地址或停下（有时限）。丢失归因、错误码与有界重试给 HLS、MP4 拉取共用；看不见即保持时重试随之停走。
+    provides: [if.pipeline.fetch.startPull, if.pipeline.fetch.boundedRetries, if.pipeline.fetch.PullHandlers, if.pipeline.fetch.BeforeRetry]
+    dataStructures: [ds.PullHandlers, ds.PullLoss, ds.RetryOptions]
+    codeRefs: [media-web/packages/media-playback-pipeline/src/network.ts]
+    docRefs: [docs/design/02-web-live-player.md]
+  - id: pipeline.fetch.hls-loader
+    parent: pipeline.fetch
+    name: HLS 拉流
+    summary: 按清单逐片拉 HLS，保证 seek 总有终点
+    kind: component
+    responsibility: >-
+      读清单、维护窗口、逐片加载，下一片在前一片收尾时提前请求（是否提前由使用方说）：直播按目标时长刷新清单，片按 HTTP-FLV 拉流的规则重试，
+      清单停滞、窗口越过播放位置、直播片取不到走同一条断线 / 耗尽路径（直播清单 404 也是一次丢失）；
+      seek / 按墙钟 seek / 回直播边缘 / 接入时移都保证有终点（起片、结束或失败），能答出回直播的起点、位置的墙钟与墙钟对应的位置；
+      AES-128 取密钥、xor-v2 标记交给解密；watch 模式只看清单供时移，被等待时按重试预算重读。
+    provides: [if.pipeline.fetch.startHlsPull, if.pipeline.fetch.HlsHandlers]
+    dataStructures: [ds.HlsHandlers]
+    codeRefs: [media-web/packages/media-playback-pipeline/src/hls/loader.ts]
+    docRefs: [docs/development/11-web-player-live-timeshift.md]
+  - id: pipeline.fetch.hls-playlist
+    parent: pipeline.fetch
+    name: m3u8 解析
+    summary: 把 m3u8 文本解析成清单或报出不支持的标记
+    kind: component
+    responsibility: 纯函数 parsePlaylist(text, baseUrl)：媒体清单（目标时长、序号、ENDLIST、EVENT、片与 PROGRAM-DATE-TIME、GAP、DISCONTINUITY、AES-128 与 xor-v2 标记——头部 #EXT-X-CRYPT 或 DATERANGE 的 X-CRYPT-VERSION，只认已知线版本）或主清单（取第一个变体），不支持的标记、解析不了的 URI、缺目标时长或片长给出错误。
+    provides: [if.pipeline.fetch.parsePlaylist]
+    dataStructures: [ds.MediaPlaylist]
+    codeRefs: [media-web/packages/media-playback-pipeline/src/hls/playlist.ts]
+  - id: pipeline.fetch.hls-window
+    parent: pipeline.fetch
+    name: 列表时间窗口
+    summary: 把清单的片排成连续的列表时间与可 seek 窗口
+    kind: component
+    responsibility: 把清单给出的片按列表时间首尾相接（第一张清单的第一片为 0），滑动窗口只移动可 seek 范围的起点，片的墙钟沿 PROGRAM-DATE-TIME 推到同一段里的片；直播从边缘往回若干目标时长起播；直播窗口收到 ENDLIST 后变成点播时间轴（endedTimeline，输入也用它）。对给它的清单是纯的，加载什么、何时加载归 HLS 拉流。
+    provides: [if.pipeline.fetch.endedTimeline]
+    codeRefs: [media-web/packages/media-playback-pipeline/src/hls/window.ts]
+  - id: pipeline.fetch.mp4
+    parent: pipeline.fetch
+    name: MP4 分段拉取
+    summary: 按字节范围分段拉 MP4，丢失时从断点续拉
+    kind: component
+    responsibility: 按模块要的字节范围逐段拉 MP4 文件：首个请求探测源站是否支持 Range，文件大小取首个应答（Content-Range，跨源读不到时取 Content-Length），知道大小后到文件尾的范围按开放范围请求，大小变化即失败，丢失的请求从未交出的下一个字节重试。不认识模块与 box。
+    provides: [if.pipeline.fetch.startMp4Pull, if.pipeline.fetch.Mp4PullHandlers]
+    codeRefs: [media-web/packages/media-playback-pipeline/src/mp4/**]
+
+relations:
+  # 播放决策律内部（运行与录像分发，门控只查询时间线与停住）
+  - id: rel.run-facts
+    from: pipeline.playback.run
+    to: pipeline.playback.facts
+    type: queries
+    purpose: 用事件、动作与状态的形状
+    description: 运行与录像按事实与动作的类型持状态、分发事件、合并动作、录像。
+  - id: rel.run-stuck
+    from: pipeline.playback.run
+    to: pipeline.playback.stuck
+    type: commands
+    purpose: 把事件交给卡住判定
+    description: 每一步把事件交给卡住判定（stepStuck），收回新状态与动作。
+  - id: rel.run-gate
+    from: pipeline.playback.run
+    to: pipeline.playback.gate
+    type: queries
+    purpose: 只读取该不该读及原因，不下命令
+    description: "只读取该不该读及原因，不下命令。每一步在分发与交接之后调 decideGate，取 verdict 与 latency-read / latency-reset 动作"
+  - id: rel.run-position
+    from: pipeline.playback.run
+    to: pipeline.playback.position
+    type: commands
+    purpose: 送事件；停住结束时送恢复决定
+    description: "送事件；停住结束时送恢复决定。每一步把事件交给 stepPosition；停住给出恢复决定时同一步里再送 resume-decided；atEdge、seekStarting、liveAwaited、rejoinWaiting、soughtBy 等纯查询也转给它"
+  - id: rel.run-hold
+    from: pipeline.playback.run
+    to: pipeline.playback.hold
+    type: commands
+    purpose: 送事件，取回恢复决定
+    description: "送事件，取回恢复决定。每一步把事件交给 stepHold，收回新状态、stop-ended 与恢复决定；standing() 转给 holdStanding"
+  - id: rel.gate-position
+    from: pipeline.playback.gate
+    to: pipeline.playback.position
+    type: queries
+    purpose: 按时间线推出读不读
+    description: 从当前模式推出该不该读与原因。经时间线与位置的纯查询 moveInFlight、rejoinPending、offLiveTimeline 得出 moving、rejoining、not-live，不直接读状态字段。
+  - id: rel.gate-hold
+    from: pipeline.playback.gate
+    to: pipeline.playback.hold
+    type: queries
+    purpose: 停住中不读延迟律
+    description: 停住中不读。经停住与恢复的纯查询 holdStanding 得出 stood。
+  - id: rel.facts-latency
+    from: pipeline.playback.facts
+    to: pipeline.latency
+    type: queries
+    purpose: 只引用延迟律的配置与读数类型（上限 limitMs、落后量 behindMs），单向，不调用延迟律
+    description: "只引用延迟律的配置与读数类型（上限 limitMs、落后量 behindMs），单向，不调用延迟律。PlaybackConfig.limitMs 与停住读数的落后量取延迟律的类型"
+  - id: rel.gate-facts
+    from: pipeline.playback.gate
+    to: pipeline.playback.facts
+    type: queries
+    purpose: 用状态与结论的形状
+    description: 门控按事实与动作里的状态、结论与动作类型推导。
+  - id: rel.stuck-facts
+    from: pipeline.playback.stuck
+    to: pipeline.playback.facts
+    type: queries
+    purpose: 用状态、事件与动作的形状
+    description: 卡住判定按事实与动作里的类型读事件、交动作。
+  - id: rel.position-facts
+    from: pipeline.playback.position
+    to: pipeline.playback.facts
+    type: queries
+    purpose: 用状态、事件与动作的形状
+    description: 时间线与位置按事实与动作里的类型读事件、交动作。
+  - id: rel.hold-facts
+    from: pipeline.playback.hold
+    to: pipeline.playback.facts
+    type: queries
+    purpose: 读停住开始时的边缘、落后量与延迟律上限
+    description: "读停住开始时的边缘、落后量与延迟律上限。停住与恢复按事实与动作里的类型读事件（stand、moved），交出 stop-ended 与恢复决定"
+  - id: rel.run-mse
+    from: pipeline.playback.run
+    to: providers.element.mse
+    type: commands
+    via: channel:callback@pipeline.playback.run
+    purpose: 让本路线执行决策律交回的动作
+    description: "把动作交给路线传入的 execute 执行：读或复位延迟律、变速、跳、暂停、保持，并把输入侧动作转交给拉流内核。动作全集：latency-read / latency-reset，move / move-ended，edge-changed / mode-changed，keep-place / rejoin-live、rejoin-skip / rejoined，commit-live / stay-on-list / keep-on-list / join-cut / land-unstarted / rejoin-seek-live，input-reconnect / input-discontinuity，stuck-nudge / stuck-fail / freeze-seeking"
+  - id: rel.run-native
+    from: pipeline.playback.run
+    to: providers.element.native
+    type: commands
+    via: channel:callback@pipeline.playback.run
+    purpose: 让本路线执行决策律交回的动作
+    description: "把动作交给路线传入的 execute 执行：读或复位延迟律、跳到可 seek 末尾、暂停、保持。native 只收门控与停住恢复那几种：latency-read / latency-reset、keep-place / rejoin-live"
+  - id: rel.run-native-sw
+    from: pipeline.playback.run
+    to: providers.element.native-sw
+    type: commands
+    via: channel:callback@pipeline.playback.run
+    purpose: 让本路线执行决策律交回的动作
+    description: "把动作交给路线传入的 execute 执行：读或复位延迟律、换 sid 重载、暂停、保持，并把输入侧动作转交给拉流内核。动作同 mse，卡住那几种换成 stuck-reload（换 sid 重载）与 stuck-run-over"
+  - id: rel.run-session
+    from: pipeline.playback.run
+    to: providers.self-clocked.session
+    type: commands
+    via: channel:callback@pipeline.playback.run
+    purpose: 让本路线执行决策律交回的动作
+    description: "把动作交给会话传入的 execute 执行：读或复位延迟律、变速、跳 IDR、暂停、保持，输入侧的动作由会话转交给拉流内核。动作同 mse，卡住那几种换成 stuck-replace-decoder 与 stuck-fail；主线程与 Worker 共用这份会话"
+  # 决策律
+  - id: rel.pipeline.run-law
+    from: pipeline.latency.run
+    to: pipeline.latency.law
+    type: queries
+    interface: if.pipeline.latency.decideLatency
+    purpose: 每个读数求出该做的动作
+    description: 运行骨架每个读数调用一次决策律（decideLatency），以初始状态开始；重置时若超限进行中，取律的超限结束报告（overLimitEnded）送出。
+  - id: rel.pipeline.run-execute-self-clocked
+    from: pipeline.latency.run
+    to: providers.self-clocked.session
+    type: commands
+    via: channel:callback@pipeline.latency.run
+    purpose: 让本路线执行律选出的动作
+    description: 运行骨架把律选出的动作交给自建时钟会话给它的执行器（变速、丢非参考帧、跳 IDR），执行后计数。
+  - id: rel.pipeline.run-execute-mse
+    from: pipeline.latency.run
+    to: providers.element.mse
+    type: commands
+    via: channel:callback@pipeline.latency.run
+    purpose: 让本路线执行律选出的动作
+    description: 运行骨架把律选出的动作交给 mse 会话给它的执行器（元素变速、跳到最新 IDR 或回直播起点）。
+  - id: rel.pipeline.run-execute-native
+    from: pipeline.latency.run
+    to: providers.element.native
+    type: commands
+    via: channel:callback@pipeline.latency.run
+    purpose: 让本路线执行律选出的跳
+    description: 运行骨架把律选出的动作交给 native 会话给它的执行器；该路线读数排除了变速与丢帧，执行器只把元素拉到可 seek 的末尾（跳）。
+  - id: rel.pipeline.run-execute-native-sw
+    from: pipeline.latency.run
+    to: providers.element.native-sw
+    type: commands
+    via: channel:callback@pipeline.latency.run
+    purpose: 让本路线执行律选出的跳
+    description: 运行骨架把律选出的动作交给 native-sw 会话给它的执行器；只有跳：拉到元素可 seek 的末尾，暂停后落在直播之后时改为重载元素。
+  - id: rel.pipeline.run-sink
+    from: pipeline.latency.run
+    to: kit.kernel.envelope
+    type: notifies
+    interface: if.pipeline.contract.PipelineSink
+    via: port:if.pipeline.contract.PipelineSink
+    purpose: 让宿主知道延迟控制的状况
+    description: 律的报告（超限、目标不可达、手段锁定…）与重置时的超限结束经会话的 sink 作为 latency 事件报给内核。
+  - id: rel.pipeline.law-fault
+    from: pipeline.latency.law
+    to: share.core
+    type: queries
+    interface: if.share.core.MediaFault
+    purpose: 以统一错误拒绝不合法配置
+    description: 配置校验不合法时构造 invalid-argument 的 MediaFault。
+  # 拉流
+  - id: rel.pipeline.pull-request
+    from: pipeline.fetch.flv-pull
+    to: pipeline.fetch.request
+    type: commands
+    mode: async
+    interface: if.pipeline.fetch.requestStream
+    purpose: 每次连接拉取直播字节
+    description: 每次连接发一次流式请求（requestStream），停止与重连时取消它。
+  - id: rel.pipeline.pull-ask-retry
+    from: pipeline.fetch.flv-pull
+    to: providers.stream-input.input
+    type: commands
+    mode: async
+    interface: if.pipeline.fetch.BeforeRetry
+    via: port:if.pipeline.fetch.BeforeRetry
+    purpose: 重连前问要不要换地址或停下
+    description: 每次退避之后、重连之前调用输入给的 BeforeRetry.ask（其后是宿主的 beforeReconnect），在 ASK_LIMIT_MS 内取回答；没答报 unanswered，答 false 报 cancelled 并停下。
+  - id: rel.pipeline.retries-fault-run
+    from: pipeline.fetch.flv-pull
+    to: pipeline.metering.fault-run
+    type: commands
+    interface: if.pipeline.metering.FaultRun
+    purpose: 把一次断流的丢失记成一串
+    description: 有界重试持有一个 FaultRun 记录进行中的断流：每次丢失 note，媒体推进、稳定或停止时 end，取次数与时长报给使用方的 outageOver。
+  - id: rel.pipeline.fetch-timers
+    from: pipeline.fetch
+    to: pipeline.timing
+    type: commands
+    interface: if.pipeline.timing.Timers
+    purpose: 计超时、退避与清单刷新
+    description: 拉流（HTTP-FLV、HLS、MP4）与请求的空闲超时、退避重连、询问时限、清单刷新在注入的计时器上设定时器（缺省 defaultTimers）。
+  - id: rel.pipeline.request-body-pull
+    from: pipeline.fetch.request
+    to: pipeline.fetch.flv-pull
+    type: streams
+    purpose: 把直播字节交给拉流
+    description: 请求把响应体按块连续交给 HTTP-FLV 拉流（ok / chunk / done / fail 回调）。
+  - id: rel.pipeline.request-body-hls
+    from: pipeline.fetch.request
+    to: pipeline.fetch.hls-loader
+    type: streams
+    purpose: 把清单与片的字节交给拉流
+    description: 请求把清单、密钥与片的响应体按块连续交给 HLS 拉流。
+  - id: rel.pipeline.request-body-mp4
+    from: pipeline.fetch.request
+    to: pipeline.fetch.mp4
+    type: streams
+    purpose: 把每段字节交给分段拉取
+    description: 请求把每段字节范围的响应体按块连续交给 MP4 拉取，带校验过的 Content-Range 与 Content-Length。
+  - id: rel.pipeline.request-fault
+    from: pipeline.fetch.request
+    to: share.core
+    type: queries
+    interface: if.share.core.describeError
+    purpose: 写出请求失败的说明
+    description: 把 fetch 的异常转成失败说明（describeError）。
+  - id: rel.pipeline.hls-request
+    from: pipeline.fetch.hls-loader
+    to: pipeline.fetch.request
+    type: commands
+    mode: async
+    interface: if.pipeline.fetch.requestStream
+    purpose: 取清单、密钥与片
+    description: 清单、密钥与每个片各发一次流式请求，下一片可在前一片收尾时提前发出。
+  - id: rel.pipeline.hls-retries
+    from: pipeline.fetch.hls-loader
+    to: pipeline.fetch.flv-pull
+    type: queries
+    interface: if.pipeline.fetch.boundedRetries
+    purpose: 按同一规则重试并归因
+    description: 按 HTTP-FLV 拉流的规则重试（boundedRetries）并取丢失的可否重试与说明（lossRetryable、fileLossRetryable、describeUrl）。
+  - id: rel.pipeline.hls-parse
+    from: pipeline.fetch.hls-loader
+    to: pipeline.fetch.hls-playlist
+    type: queries
+    interface: if.pipeline.fetch.parsePlaylist
+    purpose: 读懂清单内容
+    description: 每次读到清单文本后解析（parsePlaylist）。
+  - id: rel.pipeline.hls-window
+    from: pipeline.fetch.hls-loader
+    to: pipeline.fetch.hls-window
+    type: commands
+    purpose: 决定下一片与 seek 落点
+    description: 拉流持有窗口（new HlsWindow），以每张新清单更新它，按它取下一片、算时间轴、seek 与墙钟落点；清单结束时用 endedTimeline 转成点播时间轴。
+  - id: rel.pipeline.mp4-request
+    from: pipeline.fetch.mp4
+    to: pipeline.fetch.request
+    type: commands
+    mode: async
+    interface: if.pipeline.fetch.requestStream
+    purpose: 取回模块要的字节范围
+    description: 每段字节范围发一次带 Range 的流式请求，校验 Content-Range（或 Content-Length）与文件大小。
+  - id: rel.pipeline.mp4-retries
+    from: pipeline.fetch.mp4
+    to: pipeline.fetch.flv-pull
+    type: queries
+    interface: if.pipeline.fetch.boundedRetries
+    purpose: 按有界规则重试丢失
+    description: 丢失的请求按有界重试规则重来（boundedRetries、fileLossRetryable）。
+
+interfaces:
+  # 播放决策律
+  - id: if.playback.facts.InputReadings
+    name: InputReadings
+    owner: pipeline.playback.facts
+    signature: |
+      interface InputReadings { bufferMs: number | null; newestIdrMs: number | null; joinPointMs: number | null }
+    semantics: |
+      - 规则读取输入读数（缓冲水位、最新 IDR、接点）的窄端口，由各路线把拉流内核报的事实与自己的读数拼起来（d18）；null = 这条路线此刻没有这项读数。
+  - id: if.playback.run.runPlayback
+    name: runPlayback
+    owner: pipeline.playback.run
+    signature: |
+      runPlayback(options: { config: PlaybackConfig; execute(action: PlaybackAction): void; recorder?: PlaybackRecorder; shadow?: PlaybackShadow }): PlaybackRun
+      interface PlaybackRun { send(event: PlaybackEvent): readonly PlaybackAction[]; state(): PlaybackState; gate(): GateVerdict | null; compare(law: string, atMs: number, input: unknown, oldOut: unknown, newOut: unknown): void }
+      stepPlayback(state: PlaybackState, event: PlaybackEvent, config: PlaybackConfig): { state; actions; gate; followUps }
+    semantics: |
+      - 每条路线一个会话建一个；路线送起播、读数、命令、停止等事件，send 算一步（分发 → 交接 → 门控 → 合并）、录像、把动作交给 execute。
+      - recorder、shadow 只在测试与冒烟注入（族选项 playback 透传），生产装配不传；没注入影子时 compare 什么也不做。
+  - id: if.playback.stuck.stepStuck
+    name: stepStuck
+    owner: pipeline.playback.stuck
+    signature: |
+      stepStuck(state: StuckState, event: PlaybackEvent, config: PlaybackConfig): { state: StuckState; actions: StuckAction[] }
+      expectsProgress(facts: ProgressFacts, state: StuckState): boolean
+      NO_PROGRESS_PERIODS = 5
+    semantics: |
+      - progress（每个统计周期一次）：periods 模式读数变了、不该前进或已到上限即从 0 数起，否则 +1；mse 第 2 拍起推一下、第 5 拍报失败；自建时钟第 5 拍有可换解码器就换、否则报失败。time 模式（native-sw）读数 waitMs 不变即重新装载，相邻重载在 runQuietMs 内算一串。
+      - command set-timeshift：timeshiftCountsAsSeeking 时交回 freeze-seeking（X2）。
+      - 纯计算，时间只从 atMs 进来；状态可 JSON 往返。
+  # 契约
+  - id: if.playback.hold.stepHold
+    name: stepHold
+    owner: pipeline.playback.hold
+    signature: |
+      stepHold(state: HoldState, event: PlaybackEvent, config: PlaybackConfig): { state: HoldState; actions: HoldAction[]; resume: ResumeDecision | null }
+      resumeDecision(stop: EndedStop, limitMs: number): ResumeDecision
+      holdStanding(state: HoldState): boolean
+    semantics: |
+      - stand：画面停着时开始一次停住（只在开始时用落后量与收到量），已在停住且来了暂停就记下；再动起来时交出结束的那次与决定。
+      - moved：进行中的停住不再算从直播边缘停下。
+      - 决定：不是从边缘停下 → as-is；可回看的时间轴上有暂停：落后量 + 停住时长超过上限 → keep，否则 as-is；其余（含只是看不见即保持）：停住时长超过上限 → live，否则 as-is。
+  - id: if.pipeline.contract.Pipeline
+    name: Pipeline
+    owner: pipeline.contract.session-port
+    signature: |
+      interface Pipeline {
+        command(command: PipelineCommand): void;
+        stop(): Promise<void>;
+        terminate(): void;
+        screenshot(): Promise<Blob>;
+      }
+    semantics: |
+      - 一个会话一个；Worker 模式映射成消息，主线程模式就地运行。
+      - stop 释放管线获取的一切；不在时限内落定时内核调 terminate（Worker 模式即终止 Worker）。
+      - screenshot 在会话出第一帧前、上下文丢失时、恢复后重画前拒绝（invalid-state）。
+    implementedBy: [providers.self-clocked.session, providers.self-clocked.worker-client, providers.element.mse, providers.element.native]
+  - id: if.pipeline.contract.isDecryptionKey
+    name: isDecryptionKey
+    owner: pipeline.contract.source
+    signature: |
+      isDecryptionKey(value: unknown): value is DecryptionKey   // 32 字节的 Uint8Array，或 'builtin'（模块内置密钥）
+  - id: if.pipeline.contract.isTimeshiftSource
+    name: isTimeshiftSource
+    owner: pipeline.contract.source
+    signature: |
+      isTimeshiftSource(value: unknown): value is TimeshiftSource   // url 非空，密钥缺省或合法
+  - id: if.pipeline.contract.isPlaybackRate
+    name: isPlaybackRate
+    owner: pipeline.contract.source
+    signature: |
+      const PLAYBACK_RATE_RANGE = { min: 0.5, max: 2 }
+      isPlaybackRate(value: unknown): value is number   // 有限数，在范围内
+  - id: if.pipeline.contract.playbackRateApplies
+    name: playbackRateApplies
+    owner: pipeline.contract.source
+    signature: |
+      playbackRateApplies(onDemand: boolean, atEdge: boolean): boolean   // onDemand || !atEdge
+    semantics: 自建时钟两路线与 mse 用它判断宿主倍速此刻是否生效；直播边缘的速率归律。native / native-sw 只在点播时生效，各自判断。
+  - id: if.pipeline.contract.askBeforeReconnect
+    name: askBeforeReconnect
+    owner: pipeline.contract.source
+    signature: |
+      askBeforeReconnect(hook: BeforeReconnect, info: ReconnectInfo): Promise<ReconnectAnswer>   // ReconnectAnswer = string | false
+    semantics: 调宿主的 beforeReconnect；抛出、拒绝或既非字符串也非 false 的回答一律当 ''（沿用当前地址），永不拒绝。
+  - id: if.pipeline.contract.PipelineSink
+    name: PipelineSink
+    owner: pipeline.contract.report
+    signature: |
+      interface PipelineSink {
+        event(event: PipelineSinkEvent): void;
+        stats(stats: PipelineStats): void;
+        failed(cause: SessionFailureCause, error: MediaError): void;
+      }
+    semantics: 会话开始关闭后的调用被内核丢弃；failed 之后内核让会话失败并 stop 管线。
+    implementedBy: [kit.kernel]
+  - id: if.pipeline.contract.Pipelines
+    name: Pipelines
+    owner: pipeline.contract.family-port
+    signature: |
+      interface Pipelines {
+        readonly workerAvailable: boolean;
+        readonly routes: ReadonlyArray<readonly [PlayerContainer, PlayerRoute]>;
+        readonly unavailable: readonly UnavailableRoute[];
+        readonly startPipeline: (start: PipelineStart) => Pipeline;
+        readonly volumeControl: boolean;
+        readonly freezesMeasured: boolean;
+        setVolume(volume: number, muted: boolean): void;
+        clearLastFrame(): void;
+        destroy(): void | Promise<void>;
+      }
+    semantics: |
+      - routes 每个播放器检查一次，内核在它们之上解析路线；startPipeline 收到没列出的路线是内核的缺陷（invalid-state）。
+      - 元素族 workerAvailable 恒为 false（Safari 的 Worker 里没有 MediaSource）。
+      - 声音经页面音频图的族，destroy 在淡出离开音频图后才落定。
+    implementedBy: [providers.self-clocked.family, providers.element.family]
+  - id: if.pipeline.contract.PipelineFamily
+    name: PipelineFamily
+    owner: pipeline.contract.family-port
+    signature: |
+      type PipelineFamily = (environment: PipelineEnvironment) => Promise<Pipelines>
+    semantics: 宿主选族、播放器调用（决策 15）；为一个播放器建立族（装载模块、建画布 / video、预热 Worker）。
+    implementedBy: [providers.self-clocked.family, providers.element.family]
+  - id: if.pipeline.contract.PageVisibility
+    name: PageVisibility
+    owner: pipeline.contract.family-port
+    signature: |
+      interface PageVisibility { visible(): boolean; subscribe(listener: (visible: boolean) => void): () => void }
+    implementedBy: [kit.facade.browser-platform]
+  # 决策律
+  - id: if.pipeline.latency.decideLatency
+    name: decideLatency
+    owner: pipeline.latency.law
+    signature: |
+      decideLatency(state: LatencyState, reading: LatencyReading, config: LatencyConfig): LatencyDecision   // { state, action, reports }
+      initialLatencyState(): LatencyState
+      overLimitEnded(overLimit: NonNullable<LatencyState['overLimit']>, atMs: number): LatencyReport
+      replayLatency(recording: LatencyRecording, law?: LatencyLaw): number
+    semantics: 纯函数，可重放；动作 none / set-rate / set-drop-non-reference / skip-to-random-access（可带 live：落在回直播的起点）/ reconnect。
+  - id: if.pipeline.latency.validateLatencyConfig
+    name: validateLatencyConfig
+    owner: pipeline.latency.law
+    signature: |
+      validateLatencyConfig(config: unknown): LatencyConfig
+    semantics: 不合法抛 invalid-argument 的 MediaFault；目标为 null 时不得带余量、catchUpAbove 不得为 target；目标加余量不得超过上限。absolute 基准与 reconnect 手段由播放器在打开时拒绝。
+  - id: if.pipeline.latency.audioSkipKeepMs
+    name: audioSkipKeepMs
+    owner: pipeline.latency.law
+    signature: |
+      audioSkipKeepMs(jitterMs: number): number   // max(50, round(jitterMs))
+    semantics: 没有视频时一次跳要保留的音频量（决策 34）；各路线与输入在跳时按它留音频。
+  - id: if.pipeline.latency.runLatencyLaw
+    name: runLatencyLaw
+    owner: pipeline.latency.run
+    signature: |
+      runLatencyLaw(config: LatencyConfig, sink: Pick<PipelineSink, 'event'>, execute: (action: ChosenLatencyAction) => void): LatencyLawRun
+      interface LatencyLawRun { read(reading: LatencyReading): void; reset(atMs: number): void; readonly counts: LatencyActionCounts; behindMs(): number }
+      const READING_INTERVAL_MS = 100
+    semantics: |
+      - 四条路线（自建时钟会话、mse、native、native-sw）各建一个；何时 read、何时 reset 由路线决定（门控在路线里），建议每 READING_INTERVAL_MS 一读。
+      - 报告送 sink 的 latency 事件；动作交给执行器后计数；reset 时进行中的超限在 atMs 结束，持续的条件报告保留。
+      - behindMs 是上次 reset 以来最后一次读数的 bufferMs，路线在停住开始时读它交给停住与恢复。
+  - id: if.pipeline.metering.JitterMeter
+    name: JitterMeter
+    owner: pipeline.metering.jitter
+    signature: |
+      class JitterMeter { constructor(windowMs: number); add(arrivalMs: number, mediaMs: number): void; spreadMs(nowMs: number): number; backlog(nowMs: number): boolean; reset(): void }
+  - id: if.pipeline.metering.FreezeMeter
+    name: FreezeMeter
+    owner: pipeline.metering.freeze
+    signature: |
+      class FreezeMeter {
+        constructor(report: (freeze: Freeze) => void, declaredFps: () => number | null);
+        frame(atMs: number, mediaMs: number, unseen?: number): void;
+        boundary(atMs: number): void; restart(): void; started(atMs: number): void;
+        seeking(atMs: number, active: boolean): void; acted(atMs: number, latency: FreezeLatency): void;
+        buffering(atMs: number, active: boolean): void; rate(atMs: number, rate: number): void; late(atMs: number): void;
+      }
+  - id: if.pipeline.metering.anchors
+    name: trustedAnchor
+    owner: pipeline.metering.anchors
+    signature: |
+      trustedAnchor(inband: Anchor | null, other: Anchor | null): Anchor | null
+      epochAt(anchor: Dated, positionMs: number): number
+      positionAt(anchor: Dated, epochMs: number): number
+      anchorErrorMs(precision: AnchorPrecision, targetDurationMs: number): number
+      class ArrivalLog { record(timeline: number, newestPositionMs: number, nowMs: number): void; anchorAt(timeline: number, positionMs: number): Anchor | null; latest(timeline: number): Anchor | null }
+  - id: if.pipeline.metering.FaultRun
+    name: FaultRun
+    owner: pipeline.metering.fault-run
+    signature: |
+      class FaultRun {
+        constructor(nowMs: () => number);
+        note(): { level: 'warn' | 'debug'; count: number };            // 串里第一个 warn，其后 debug
+        readonly count: number;
+        end(atMs?: number): { count: number; durationMs: number } | null;
+        endIfQuiet(quietMs: number): { count: number; durationMs: number } | null;
+      }
+    semantics: 何时一串结束由使用方说（新媒体到来、GAP 之后播出了片、一段时间没有再犯）。
+  - id: if.pipeline.timing.Timers
+    name: Timers
+    owner: pipeline.timing
+    signature: |
+      interface Timers { set(callback: () => void, ms: number): () => void }
+      const defaultTimers: Timers
+  - id: if.pipeline.timing.HoldUnseen
+    name: HoldUnseen
+    owner: pipeline.timing
+    signature: |
+      class HoldUnseen { held(): boolean; subscribe(listener: (held: boolean) => void): () => void; hold(held: boolean): void }
+    semantics: 页面隐藏且声音没人听见时会话原地保持；会话的等待与输入的重试随它停走，不随页面可见性。
+  - id: if.pipeline.timing.sessionTimers
+    name: sessionTimers
+    owner: pipeline.timing
+    signature: |
+      sessionTimers(hold: HoldUnseen, base?: Timers, now?: () => number): Timers
+  - id: if.pipeline.timing.visibleTimers
+    name: visibleTimers
+    owner: pipeline.timing
+    signature: |
+      visibleTimers(visibility: PageVisibility, base?: Timers, now?: () => number): Timers
+  - id: if.pipeline.timing.within
+    name: within
+    owner: pipeline.timing
+    signature: |
+      within<T>(work: Promise<T>, ms: number, timers: Timers, expired: () => Error): Promise<T>
+  # 拉流
+  - id: if.pipeline.fetch.requestStream
+    name: requestStream
+    owner: pipeline.fetch.request
+    signature: |
+      requestStream(url: string, timers: Timers, on: RequestHandlers, range?: ByteRange): () => void   // 返回取消
+      interface RequestHandlers { ok(responseUrl: string, range: ContentRange | null, length?: number | null): void; chunk(bytes: Uint8Array): void; done(): void; fail(failure: RequestFailure): void }
+  - id: if.pipeline.fetch.startPull
+    name: startPull
+    owner: pipeline.fetch.flv-pull
+    signature: |
+      startPull(url: string, handlers: PullHandlers, timers?: Timers, options?: PullOptions): Pull
+      interface Pull { url(): string; reconnect(): void; holdUnseen(held: boolean): void; progressed(): void; stop(): void }
+      interface PullOptions extends RetryOptions { beforeRetry?: BeforeRetry; askTimers?: Timers }
+    semantics: 使用方在取到比以往更新的媒体时调 progressed（字节本身不算）；从连接的第一个字节起 IDLE_TIMEOUT_MS 没有进展即判停滞丢失。
+  - id: if.pipeline.fetch.PullHandlers
+    name: PullHandlers
+    owner: pipeline.fetch.flv-pull
+    signature: |
+      interface PullHandlers {
+        answered(): void;
+        connected(reconnected: boolean, inOutage: boolean): void;
+        chunk(bytes: Uint8Array): void;
+        disconnected(attempt: number, loss: PullLoss, outageLosses: number): void;
+        exhausted(loss: PullLoss, retryable: boolean): void;
+      }
+    semantics: 拉流的使用方以对象字面量给出（StreamInput 的 FLV 输入）；字节按 chunk 连续送达；没有「结束」回调——FLV 直播从不由拉流判结束。
+  - id: if.pipeline.fetch.BeforeRetry
+    name: BeforeRetry
+    owner: pipeline.fetch.flv-pull
+    signature: |
+      interface BeforeRetry {
+        ask(ask: RetryAsk): Promise<ReconnectAnswer>;   // RetryAsk = { attempt, url, cause: LossCause }
+        unanswered(ask: RetryAsk): void;
+        cancelled(loss: PullLoss): void;
+      }
+      const ASK_LIMIT_MS = 30_000
+    semantics: 每次退避后、重连前问一次，从不在首次连接前问；401 / 403 只问一次，换来的新地址再被拒即放弃；超过 ASK_LIMIT_MS 不答即沿用当前地址。
+    implementedBy: [providers.stream-input.input]
+  - id: if.pipeline.fetch.boundedRetries
+    name: boundedRetries
+    owner: pipeline.fetch.flv-pull
+    signature: |
+      boundedRetries(timers: Timers, options?: RetryOptions): Retries
+      interface Retries { fail(): number | null; retry(run: () => void): Retry | null; resume(run: () => void): void; progressed(): void; working(): void; holdUnseen(held: boolean): void; reset(): void; stop(): void; close(): void; outageLosses(): number }
+      lossRetryable(cause: LossCause): boolean
+      fileLossRetryable(cause: LossCause): boolean
+      lossCode(cause: LossCause): ErrorCode
+      describeLoss(cause: LossCause): string
+      describeUrl(url: string): string   // 去掉用户名口令、查询串与片段
+    semantics: 媒体推进前超过 MAX_RECONNECT_ATTEMPTS（5）次即耗尽，推进后按 OUTAGE_LIMIT_MS（150 s）的断流时长；退避在名义值上下 RECONNECT_JITTER（50%）浮动。
+  - id: if.pipeline.fetch.startHlsPull
+    name: startHlsPull
+    owner: pipeline.fetch.hls-loader
+    signature: |
+      startHlsPull(url: string, handlers: HlsHandlers, timers?: Timers, start?: 'open' | 'watch', options?: HlsPullOptions): HlsPull
+      interface HlsPull extends Omit<Pull, 'url'> {
+        seek(positionMs: number): void; seekWallClock(epochMs: number, undatedMs: number): void; goLive(): void; join(epochMs: number): void; pause(paused: boolean): void;
+        liveStartMs(): number | null; epochAt(positionMs: number): number | null; positionAtEpoch(epochMs: number): number | null; waitsForList(): boolean;
+        segments(): readonly WindowSegment[];
+      }
+  - id: if.pipeline.fetch.HlsHandlers
+    name: HlsHandlers
+    owner: pipeline.fetch.hls-loader
+    signature: |
+      interface HlsHandlers extends Omit<PullHandlers, 'answered'> {
+        timeline(timeline: PipelineTimeline | null, targetDurationMs: number, ended: boolean): void;
+        segmentStart(segment: HlsSegmentStart): void;
+        segmentEnd(): void;
+        segmentSkipped(url: string): void;
+        ended(landingMs: number | null): void;
+        unsupported(reason: string, code: 'unsupported' | 'resource-exhausted'): void;
+        watchMissed(loss: PullLoss, missed: number): void;
+        awaited?(): boolean;
+        wantsAhead(sought: boolean): boolean;
+      }
+    semantics: HLS 拉流的使用方以对象字面量给出（StreamInput 的 HLS 输入、native-sw 会话）；每片的字节经 chunk 连续送达，片的起止与时间轴变化各有回调；是否提前请求下一片由 wantsAhead 决定。
+  - id: if.pipeline.fetch.parsePlaylist
+    name: parsePlaylist
+    owner: pipeline.fetch.hls-playlist
+    signature: |
+      parsePlaylist(text: string, baseUrl: string): MediaPlaylist | MasterPlaylist | PlaylistError
+  - id: if.pipeline.fetch.endedTimeline
+    name: endedTimeline
+    owner: pipeline.fetch.hls-window
+    signature: |
+      endedTimeline(timeline: PipelineTimeline): PipelineTimeline   // 直播窗口收到 ENDLIST 后：从窗口起点到直播边缘的点播时间轴；其余原样
+  - id: if.pipeline.fetch.startMp4Pull
+    name: startMp4Pull
+    owner: pipeline.fetch.mp4
+    signature: |
+      startMp4Pull(url: string, handlers: Mp4PullHandlers, timers?: Timers, options?: RetryOptions): Mp4Pull
+      interface Mp4Pull { fetch(range: ByteRange): void; cancel(): void; holdUnseen(held: boolean): void; stop(): void }
+    semantics: 首个请求 bytes=0- 探测源站是否支持范围请求，不支持即会话失败（决策 30 (h)）；文件大小在请求间变化也失败。
+  - id: if.pipeline.fetch.Mp4PullHandlers
+    name: Mp4PullHandlers
+    owner: pipeline.fetch.mp4
+    signature: |
+      interface Mp4PullHandlers {
+        connected(reconnected: boolean, inOutage: boolean): void; size(bytes: number): void; chunk(bytes: Uint8Array): void; done(): void;
+        disconnected(attempt: number, loss: PullLoss, outageLosses: number): void; exhausted(loss: PullLoss, retryable: boolean): void; unsupported(reason: string): void;
+      }
+    semantics: MP4 拉取的使用方以对象字面量给出（StreamInput 的 MP4 输入按模块要的范围 fetch）。
+
+dataStructures:
+  - id: ds.PlayerSource
+    name: PlayerSource
+    definition: |
+      interface PlayerSource {
+        url: string;
+        container: 'flv' | 'hls' | 'mp4';
+        decryptionKey?: DecryptionKey;   // Uint8Array（32 字节）| 'builtin'；给了即加密，路线解析排除 native
+        timeshift?: TimeshiftSource;     // FLV 直播配套的时移列表
+      }
+  - id: ds.TimeshiftSource
+    name: TimeshiftSource
+    definition: |
+      interface TimeshiftSource { url: string; decryptionKey?: DecryptionKey }
+  - id: ds.PlayerRoute
+    name: PlayerRoute
+    definition: |
+      type PlayerRoute = SelfClockedRoute | ElementRoute;
+      type SelfClockedRoute = 'wasm' | 'webcodecs';            // 自建时钟族；webcodecs 失败时会话内切到 wasm
+      type ElementRoute = 'mse' | 'native' | 'native-sw';      // 元素族；native-sw 在页面上拉流解密，经 Service Worker 以 fMP4 HLS 交给原生 video
+      type PlaybackMode = 'live' | 'timeshift' | 'on-demand';
+  - id: ds.PlayerOpenOptions
+    name: PlayerOpenOptions
+    definition: |
+      interface PlayerOpenOptions {
+        latency: LatencyConfig;
+        route?: 'auto' | PlayerRoute;
+        autoplay: boolean;
+        threading?: 'auto' | PipelineThreading;   // 'worker' | 'main'
+        beforeReconnect?: BeforeReconnect;        // 每次 FLV 直播重连前问宿主
+      }
+  - id: ds.ReconnectInfo
+    name: ReconnectInfo
+    definition: |
+      interface ReconnectInfo { attempt: number; url: string; cause: ReconnectCause }
+      type ReconnectCause = { kind: 'ended' } | { kind: 'http'; status: number } | { kind: 'no-data' } | { kind: 'network'; message: string };
+      type ReconnectAnswer = string | false;   // 新地址；'' 沿用；false 停止重连，会话失败
+      type BeforeReconnect = (info: ReconnectInfo) => ReconnectAnswer | Promise<ReconnectAnswer>;
+  - id: ds.PipelineTimeline
+    name: PipelineTimeline
+    definition: |
+      type PipelineTimeline =
+        | { form: 'live'; seekable: TimeRange | null; liveEdgeMs?: number; wallClock?: WallClockAnchor }
+        | { form: 'on-demand'; seekable: TimeRange; durationMs: number; wallClock?: WallClockAnchor };
+      interface WallClockAnchor { positionMs: number; epochMs: number; precision?: 'frame' | 'segment' | 'estimate' }
+  - id: ds.PipelineStart
+    name: PipelineStart
+    definition: |
+      interface PipelineStart {
+        generation: number;
+        threading: PipelineThreading;
+        route: PlayerRoute;
+        source: PlayerSource;
+        options: PlayerOpenOptions;
+        sink: PipelineSink;
+        resumeByWallClock?: boolean;   // 回到上一个会话的位置：时间轴有墙钟后内核发 seek-wall-clock
+        playbackRate?: number;         // 宿主的起始倍速，缺省 1
+      }
+  - id: ds.PipelineCommand
+    name: PipelineCommand
+    definition: |
+      type PipelineCommand =
+        | { type: 'play' } | { type: 'pause' }
+        | { type: 'seek'; positionMs: number } | { type: 'seek-live' } | { type: 'seek-wall-clock'; epochMs: number }
+        | { type: 'set-timeshift'; timeshift: TimeshiftSource | null }
+        | { type: 'set-playback-rate'; rate: number }   // 管线保存，在路线能播它时生效，实际倍速以 rate 事件报回
+        | { type: 'visibility'; visible: boolean }
+        | { type: 'hold-unseen'; held: boolean };
+  - id: ds.PipelineLimits
+    name: PipelineLimits
+    definition: |
+      interface PipelineLimits { maxCompressedBytes: number; maxVideoFrames: number; maxAudioChunks: number; maxLumaSamples: number; maxLumaSamplesPerSecond: number }   // 对应模块的打开配置
+  - id: ds.PipelineSinkEvent
+    name: PipelineSinkEvent
+    definition: |
+      type PipelineSinkEvent =
+        | { type: 'funnel'; stage: FunnelStage }          // first-load / first-response / first-data / first-frame / video-rendered
+        | { type: 'route-switched'; from: 'webcodecs'; to: 'wasm'; cause: string }
+        | { type: 'timeline'; timeline: PipelineTimeline }
+        | { type: 'seek'; active: boolean; positionMs: number; epochMs?: number }
+        | { type: 'buffering'; active: boolean }
+        | { type: 'network'; connected: boolean; attempt: number }
+        | { type: 'latency'; report: LatencyReport }
+        | { type: 'error'; error: MediaError } | { type: 'log'; level: 'debug' | 'info' | 'warn'; code: LogCode; message: string }
+        | { type: 'sound-held'; held: boolean } | { type: 'stream-info'; stream: StreamInfo } | { type: 'freeze'; freeze: Freeze }
+        | { type: 'timeshift-failed'; outcome: 'stayed-live' | 'reverted-live'; reason: LossCause['kind'] | 'unsupported'; httpStatus?: number }
+        | { type: 'ended' } | { type: 'paused' } | { type: 'played' } | { type: 'started' } | { type: 'play-refused'; refused: boolean }
+        | { type: 'mode'; mode: PlaybackMode } | { type: 'edge'; atEdge: boolean } | { type: 'rate'; rate: number };
+  - id: ds.PipelineStats
+    name: PipelineStats
+    definition: |
+      interface PipelineStats {   // 自开始累计，约每秒一份；某路线没有来源的计数缺省（不是 0）
+        atMs: number; positionMs: number; epochMs?: number; bufferMs: number;
+        decodedFrames?: number; renderedFrames: number;
+        droppedFrames: { nonReference?: number; waitingRandomAccess?: number; overLimit: number; late?: number };
+        randomAccessSkips?: { byLaw: number; byBufferFull: number; videoSamples: number; audioAccessUnits: number; decodedFrames?: number; appendedFrames?: number };
+        resumeSkips?: number;   // 停后回直播（停住与恢复决定 live）的次数
+        videoDecodeErrors?: number; audioDecodeErrors?: number; concealedFrames?: number; demuxResyncs?: number; discontinuities?: number; videoConfigChanges?: number;
+        continuityErrors?: number; pesDropped?: number; audioFramesDropped?: number;
+        audioUnderruns?: number; avCorrections?: number; avOffsetPeakMs?: number; audioZeroFilledFrames?: number; pcmDiscontinuities?: number; duplicateSamples?: number;
+        playableAheadMs?: number; mediaSourceRebuilds?: number; quotaRetries?: number; holeJumps?: number; mediaSourceEvictions?: number;
+        bytesReceived?: number; reconnects?: number; jitterMs?: number; jitterEstimateMs?: number;
+        timeshift?: { inputSwitches: number; joinsExact: number; joinsApprox: number; joinsFailed: number; anchorErrorMs: number };
+        latencyActions?: LatencyActionCounts;   // 每条路线都跑律；native、native-sw 只用跳
+      }
+  - id: ds.PipelineEnvironment
+    name: PipelineEnvironment
+    definition: |
+      interface PipelineEnvironment {
+        container: HTMLElement;
+        audio: { context: AudioContext; destination: AudioNode; running(): boolean;
+                 subscribe(l: (running: boolean) => void): () => void; onResume(l: () => void): () => void } | null;
+        visibility: PageVisibility;
+      }
+  - id: ds.LatencyConfig
+    name: LatencyConfig
+    definition: |
+      interface LatencyConfig {
+        basis: 'buffer' | 'absolute';
+        targetMs: number | null;              // null：无目标，只守上限
+        limitMs: number;
+        worstMeans: 'rate' | 'drop-skip' | 'reconnect';
+        overLimit: 'clamp' | 'stall';
+        catchUpAbove?: 'target' | 'limit';
+        adaptiveHeadroomMs: number;
+      }
+  - id: ds.LatencyReading
+    name: LatencyReading
+    definition: |
+      interface LatencyReading {
+        atMs: number;                          // 会话开始以来的单调毫秒
+        bufferMs: number;                      // 最新收到的媒体时间 − 正在呈现的媒体时间
+        arrivalStepMs: number;                 // 一次到达最多抬高多少缓冲（整片到达的路线），逐帧到达为 0
+        randomAccessBufferMs: number | null;   // 跳到最新 IDR 后剩下的深度
+        randomAccessFixed: boolean; liveStartBufferMs?: number | null; structuralMs: number | null; jitterMs: number; backlog: boolean;
+        connected: boolean; discontinuity: boolean; canDropNonReference: boolean;
+        rateChange: 'smooth' | 'stalls' | 'unusable';   // 路线变速的代价：native / native-sw 不可变速
+        settling: boolean; switchCostMs: number; seekCostMs: number;
+      }
+  - id: ds.LatencyAction
+    name: LatencyAction
+    definition: |
+      type LatencyAction =
+        | { type: 'none' }
+        | { type: 'set-rate'; rate: number }
+        | { type: 'set-drop-non-reference'; enabled: boolean }
+        | { type: 'skip-to-random-access'; live?: true }
+        | { type: 'reconnect' };
+  - id: ds.LatencyReport
+    name: LatencyReport
+    definition: |
+      type LatencyReport =
+        | { type: 'over-limit'; active: true; bufferMs: number } | { type: 'over-limit'; active: false; durationMs: number; peakMs: number }
+        | { type: 'target-unreachable'; active: boolean; structuralMs: number; jitterMs: number }
+        | { type: 'jitter-above-target'; active: boolean; jitterMs: number }
+        | { type: 'target-adapted'; effectiveTargetMs: number }
+        | { type: 'means-locked'; means: LatencyMeans } | { type: 'skip-locked' } | { type: 'means-exhausted' }
+        | { type: 'absolute-unavailable'; active: boolean };
+  - id: ds.EndedStop
+    name: EndedStop
+    definition: |
+      interface EndedStop {
+        stoodMs: number;                     // 画面停了多久
+        live: boolean;                       // 从直播边缘停下，其间宿主没有移动
+        paused: boolean;                     // 其间有暂停（不只是看不见即保持）
+        seekable: boolean;                   // 停住结束时时间轴可回看
+        behindMs: number;                    // 停住开始时落后直播边缘多少（律的最后读数）
+        received: ReceivedReading | null;    // 停住开始时输入收到了什么（无自有输入的路线为 null；与 ReceivedMark 同形）
+      }
+  - id: ds.ReceivedMark
+    name: ReceivedMark
+    definition: |
+      interface ReceivedMark { newestMs: number | null; reconnects: number; restartsAtEdge: number }
+  - id: ds.Timers
+    name: Timers
+    definition: |
+      interface Timers { set(callback: () => void, ms: number): () => void }
+  - id: ds.Anchor
+    name: Anchor
+    definition: |
+      interface Anchor { timeline: number; positionMs: number; epochMs: number; precision: 'frame' | 'segment' | 'estimate' }
+  - id: ds.Freeze
+    name: Freeze
+    definition: |
+      interface Freeze {
+        atMs: number; durationMs: number;
+        cause: 'seek' | 'latency' | 'buffering' | 'late' | 'startup' | 'unknown';
+        latency?: FreezeLatency; signals: ('seek' | 'latency' | 'buffering' | 'startup' | 'late')[];
+        truncated: boolean; mediaStepMs?: number;
+      }
+  - id: ds.PullHandlers
+    name: PullHandlers
+    definition: |
+      interface PullHandlers { answered(): void; connected(reconnected: boolean, inOutage: boolean): void; chunk(bytes: Uint8Array): void;
+        disconnected(attempt: number, loss: PullLoss, outageLosses: number): void; exhausted(loss: PullLoss, retryable: boolean): void }
+  - id: ds.PullLoss
+    name: PullLoss
+    definition: |
+      interface PullLoss { of: 'stream' | 'playlist' | 'segment' | 'key'; url: string; cause: LossCause }
+      type LossCause = RequestFailure | { kind: 'ended' } | { kind: 'stalled'; afterMs: number } | { kind: 'stale'; afterMs: number } | { kind: 'deadline'; afterMs: number }
+        | { kind: 'discontinuous' } | { kind: 'left-window' } | { kind: 'join-unreachable' } | { kind: 'segment-unreachable' };
+      type RequestFailure = { kind: 'http'; status: number } | { kind: 'idle'; afterMs: number } | { kind: 'fetch'; error: string }
+        | { kind: 'range'; problem: 'ignored' | 'hidden' | 'mismatch'; detail: string };
+  - id: ds.RetryOptions
+    name: RetryOptions
+    definition: |
+      interface RetryOptions {
+        random?: Random;                          // 退避抖动的随机源
+        progressed?: () => boolean;               // 本输入阶段媒体是否推进过：推进后按断流时长计预算
+        nowMs?: () => number;
+        outageOver?: (end: OutageEnd) => void;    // 一次断流结束
+      }
+      interface OutageEnd { losses: number; durationMs: number; stopped: boolean }
+  - id: ds.HlsHandlers
+    name: HlsHandlers
+    definition: |
+      interface HlsHandlers extends Omit<PullHandlers, 'answered'> {
+        timeline(timeline: PipelineTimeline | null, targetDurationMs: number, ended: boolean): void;
+        segmentStart(segment: HlsSegmentStart): void;
+        segmentEnd(): void;
+        segmentSkipped(url: string): void;
+        ended(landingMs: number | null): void;
+        unsupported(reason: string, code: 'unsupported' | 'resource-exhausted'): void;
+        watchMissed(loss: PullLoss, missed: number): void;
+        awaited?(): boolean;
+        wantsAhead(sought: boolean): boolean;
+      }
+  - id: ds.MediaPlaylist
+    name: MediaPlaylist
+    definition: |
+      interface MediaPlaylist { form: 'media'; targetDurationMs: number; mediaSequence: number; endList: boolean; event: boolean; segments: HlsSegment[] }

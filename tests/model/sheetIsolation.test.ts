@@ -87,7 +87,7 @@ describe('X28 草图地址换算', () => {
   })
 })
 
-describe('X29 按张隔离', () => {
+describe('X29 隔离（第二十八轮 1a O4 起按操作计）', () => {
   it('真实一轮（回归 C23）：此前 23 条整块不落；现在全部收下、没有没落的张', () => {
     const { design, round, ctx } = realDesign()
     expect(round.outcome.applied).toBe(false)
@@ -98,7 +98,7 @@ describe('X29 按张隔离', () => {
     expect(r.ok && r.ops).toHaveLength(23)
   })
 
-  it('一张有一条做不成：只这一张整张不落（同张的其他条一起），其他张照常、保持原顺序', () => {
+  it('一条做不成：只这一条不落（O4：同张的其他条照常），其他照常、保持原顺序', () => {
     const { baseline } = realDesign()
     const ctx: DesignEditContext = { design: 'd', persistent: [], baseline }
     const design: SketchSet = {
@@ -114,11 +114,11 @@ describe('X29 按张隔离', () => {
     const r = isolateBySheet(design, ops, ctx)
     expect(r.ok).toBe(true)
     if (!r.ok) return
-    expect(r.failed).toEqual([{ sheet: 'state.desk', reason: expect.stringContaining('rel.nope'), ops: 2 }])
-    expect(r.ops).toEqual([ops[1], ops[3]])
+    expect(r.failed).toEqual([{ sheet: 'state.desk', reason: expect.stringContaining('rel.nope'), ops: 1, op: 3 }])
+    expect(r.ops).toEqual([ops[0], ops[1], ops[3]])
   })
 
-  it('跨张依赖：被依赖的那张没落，依赖方那张也做不成、连带不落（各写各的原因）', () => {
+  it('依赖：被依赖的那条没落，依赖它的那条也做不成、连带不落（各写各的原因）；不相干的同张操作照常', () => {
     const { baseline } = realDesign()
     const ctx: DesignEditContext = { design: 'd', persistent: [], baseline }
     const design: SketchSet = {
@@ -126,13 +126,16 @@ describe('X29 按张隔离', () => {
       'state.layout': seedFromBaseline('state.layout', baseline, { id: 'd' }),
     }
     const ops: DesignEditOp[] = [
-      { op: 'edit', sketch: 'state.desk', edit: { op: 'addModule', parent: 'state.desk', name: 'W', id: 'w' } },
-      { op: 'edit', sketch: 'state.desk', edit: { op: 'removeRelation', id: 'rel.nope' } },
-      { op: 'edit', sketch: 'state.layout', edit: { op: 'connect', from: 'state.layout.sketch', to: 'state.desk.w', type: 'queries' } },
+      { op: 'edit', sketch: 'state.desk', edit: { op: 'addModule', parent: 'state.desk', name: 'W', id: 'w!' } },
+      { op: 'edit', sketch: 'state.desk', edit: { op: 'setAbstraction', text: '新原则' } },
+      { op: 'edit', sketch: 'state.layout', edit: { op: 'connect', from: 'state.layout.sketch', to: 'state.desk.w!', type: 'queries' } },
     ]
     const r = isolateBySheet(design, ops, ctx)
-    expect(r.ok && r.failed.map(f => f.sheet)).toEqual(['state.desk', 'state.layout'])
-    expect(r.ok && r.ops).toEqual([])
+    expect(r.ok && r.failed.map(f => [f.sheet, f.op])).toEqual([
+      ['state.desk', 1],
+      ['state.layout', 3],
+    ])
+    expect(r.ok && r.ops).toEqual([ops[1]])
   })
 
   it('不属于某一张的撤回做不成：整串不落', () => {

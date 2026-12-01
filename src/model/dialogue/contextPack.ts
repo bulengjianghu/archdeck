@@ -70,8 +70,8 @@ export type TranscriptProposal =
       impact: { modules: number; direct?: number; dependents?: number; scenarios: number; fresh: boolean }
       /** DA-12：改动块里没收下的单条（「第 n 条：原因」），其余照常落了 */
       skipped?: string[]
-      /** X29（第二十三轮补丁 C23）：没落的张（整张回滚）——挂载点、原因、几条；其他张照常落了 */
-      failed?: { sheet: string; reason: string; ops: number }[]
+      /** X29（第二十八轮 1a O4 修订为按操作计）：没落的操作——所在的张、原因、条数（旧转录按张计）、第几条；其余照常落了 */
+      failed?: { sheet: string; reason: string; ops: number; op?: number }[]
       /** DL-67：这一轮写进设计记录的（接入层收尾时写的结果，页面并进来） */
       record?: TurnRecord
     }
@@ -150,6 +150,8 @@ export interface CodeFactsSummary {
 export interface RecentRound {
   question: string
   conclusion: string
+  /** O4（第二十八轮 1a）：这一轮改动没落、没收下的原因与改法（原样，不截断）；全落了时省略 */
+  notLanded?: string[]
 }
 
 /** DL-69：设计里每轮带的记忆——设计记录全文（notes.yaml，接入层读盘）与最近 3 轮的摘要 */
@@ -292,7 +294,7 @@ const EDIT_INTENT = [
 ]
 
 const EDIT_RECORD = [
-  '设计记录（memory.record，notes.yaml）：讨论里定下的事用改动块里的记录操作写进去，与草图操作放在同一个 ops 里（不带 sketch）——记决定 {"op":"noteDecision","question":"问题","choice":"选了什么","options":["选项"]?,"why":"理由"?,"closes":"q<N>"?}（closes：这条决定了结哪条待定）、记血缘 {"op":"noteLineage","from":["旧 ID"],"to":["新 ID"],"kind":"move|merge|split","note":"一句说明"?}、记待定 {"op":"noteOpen","question":"问题","options":["选项"],"recommend":"推荐"}、结项 {"op":"closeOpen","id":"q<N>","decision":"d<N>"?}。人在这一轮拍板了取舍就记决定；搬移、合并、拆分了模块就记血缘（说清为什么）；提出了要人定的问题就记待定。记录不进改动编号、不能按号撤回，已有的条目不要重复记。',
+  '设计记录（memory.record，notes.yaml）：讨论里定下的事用改动块里的记录操作写进去，与草图操作放在同一个 ops 里（不带 sketch）——记决定 {"op":"noteDecision","question":"问题","choice":"选了什么","options":["选项"]?,"why":"理由"?,"closes":"q<N>"?,"supersedes":["d<N>"]?}（closes：这条决定了结哪条待定；supersedes：这条推翻或修正了哪几条已有决定——新决定和已有决定对同一个问题给出不同结论时必须填，被取代的那条在任务单和之后的上下文里只留一行）、记血缘 {"op":"noteLineage","from":["旧 ID"],"to":["新 ID"],"kind":"move|merge|split","note":"一句说明"?}、记待定 {"op":"noteOpen","question":"问题","options":["选项"],"recommend":"推荐"}、结项 {"op":"closeOpen","id":"q<N>","decision":"d<N>"?}。人在这一轮拍板了取舍就记决定；搬移、合并、拆分了模块就记血缘（说清为什么）；提出了要人定的问题就记待定。记录不进改动编号、不能按号撤回，已有的条目不要重复记。',
   '只写记录、不改草图时也用改动块：{"kind":"edit","summary":"记下决定","ops":[{"op":"noteDecision",…}]}。',
   '目标归人：设计目标（design.yaml 的 goal）只由人写，你不能改。认为目标要改时，在交给人块里给一条 {"text":"为什么要改目标（一句话）","goal":"改后的目标全文草稿"}，页面给人「采纳为目标」。',
   '能写进设计记录的（决定、血缘、待定）一律写进记录，不再列进交给人。',
@@ -344,6 +346,21 @@ const SKETCH_WRITING = [
   '关系四类：queries / commands / notifies / streams；关系只写本层，一端可以是本层之外的模块。',
   '职责写「它负责什么、不负责什么」；不写实现细节。',
 ]
+
+/**
+ * O15（第二十八轮 1a，规则编号待登记）：回答语言跟随用户——用户这句话里有中文（汉字）就用中文，否则跟随那句话的语言；
+ * 只有贴图、没有文字时按项目描述的语言（描述里有汉字即中文）。固定写进每一轮的输出约定（问、改、重讲都带），回答前自检。
+ */
+export type AnswerLanguage = 'zh' | 'same'
+const HAN = /\p{Script=Han}/u
+export function answerLanguage(text: string, project = ''): AnswerLanguage {
+  const t = text.trim()
+  return HAN.test(t) || (!t && HAN.test(project)) ? 'zh' : 'same'
+}
+export const LANGUAGE_RULE: Record<AnswerLanguage, string> = {
+  zh: '输出语言：用中文。问答卡的每一段、选项、梳理卡、机制图与图解里的文字、改动块的 summary、设计记录的问题与理由都用中文；代码标识、模块与关系 ID、文件路径照原样。交出前自检一遍：哪一段写成了英文就改写成中文再交，不要整段换成英文。',
+  same: '输出语言：跟用户这句话用同一种语言；代码标识、模块与关系 ID、文件路径照原样。交出前自检一遍语言是否一致。',
+}
 
 const BOUNDARIES = [
   '只读：不写任何文件，不改规则、确认记录、当前版本、草图文件（ADR-0063 §7.1）；草图里的改动只能以改动块交给架构台。',
@@ -481,7 +498,13 @@ export function buildContextPack(index: ModelIndex, input: ContextPackInput): Co
     writing: input.mode === 'edit' ? [...SKETCH_WRITING] : [],
     images: [...(input.images ?? [])],
     queries: [...AGENT_QUERIES],
-    output: [...OUTPUT[input.mode], ...(input.mode === 'renarrate' ? [] : ANSWER_STYLE), ...(input.memory && input.mode !== 'renarrate' ? MEMORY_RULES : [])],
+    output: [
+      // O15：语言放在最前面，每种请求都带
+      LANGUAGE_RULE[answerLanguage(input.text, `${index.model.system.name} ${index.model.system.description ?? ''}`)],
+      ...OUTPUT[input.mode],
+      ...(input.mode === 'renarrate' ? [] : ANSWER_STYLE),
+      ...(input.memory && input.mode !== 'renarrate' ? MEMORY_RULES : []),
+    ],
     boundaries: [...BOUNDARIES],
     ...(input.explain ? { explain: explainSection(input.explain) } : {}),
   }
@@ -492,6 +515,8 @@ export function packPrompt(pack: ContextPack): string {
   return [
     '你是架构台（h5p-arch-desk）里的对话助手。下面是这一轮的上下文包（JSON）。',
     '按 output 里的薄协议作答：只输出 JSON 行，不要输出别的文字。可以用只读工具读源码与运行 queries 里的查询。',
+    // O15：语言约定也放在包外的说明里（长上下文里最先读到）
+    pack.output[0]?.startsWith('输出语言：') ? pack.output[0] : '',
     '',
     JSON.stringify(pack, null, 2),
   ].join('\n')

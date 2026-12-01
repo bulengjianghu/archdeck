@@ -8,6 +8,7 @@ import {
   editLock,
   keptIds,
   recordMismatches,
+  deletionRecord,
   isRootLayer,
   isIntentVersion,
   isSketchRevision,
@@ -86,6 +87,8 @@ export interface EditInputs {
   explained?: () => ReadonlySet<string>
   /** DL-90–DL-93：设计记录（交接结项、保留草图写法、记录与草图一致）；缺省为空 */
   notes?: () => DesignNotes | null
+  /** O5（第二十八轮 1a）：对话里 AI 做过的改动块操作（原样）——设计删除记录的一个来源；缺省为空 */
+  designOps?: () => readonly unknown[]
 }
 
 /** R3（SK-25）：空推出张——会话里推出（没有文件）、未改动、一个模块都没有的非根草图 */
@@ -314,7 +317,15 @@ export function createEdit(i: EditInputs) {
     const n = notes.value
     const idx = i.loaded.value
     if (!n || !idx || target?.kind !== 'design') return []
-    return recordMismatches(n, [...idx.modules.keys(), ...idx.relations.keys(), ...idx.interfaces.keys()])
+    // O5：设计的删除记录（基线、编号表、血缘的旧 ID、对话里的删除操作）里的 ID 在记录里出现不算不一致
+    const b = i.baseline()
+    const removed = deletionRecord({
+      ...(b ? { baseline: [...b.modules.keys(), ...b.relations.keys(), ...b.interfaces.keys()] } : {}),
+      tableKeys: changes.table.value.items.map(x => x.key),
+      lineage: n.lineage,
+      ops: i.designOps?.() ?? [],
+    })
+    return recordMismatches(n, [...idx.modules.keys(), ...idx.relations.keys(), ...idx.interfaces.keys()], removed)
   })
   /** LY-18：认可前检查单（全部由页面算出） */
   const checks = computed(() => {

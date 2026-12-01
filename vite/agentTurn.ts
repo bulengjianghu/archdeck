@@ -53,7 +53,16 @@ export function recentOf(raw: unknown): RecentRound[] {
   return raw
     .filter((r): r is RecentRound => !!r && typeof r === 'object' && typeof r.question === 'string' && typeof r.conclusion === 'string')
     .slice(-MEMORY_LIMITS.rounds)
-    .map(r => ({ question: cut(r.question.trim()), conclusion: cut(r.conclusion.trim()) }))
+    .map(r => {
+      // O4：没落的原因与改法原样带上（至多 10 条，每条截到 300 字）
+      const gaps = Array.isArray(r.notLanded)
+        ? r.notLanded
+            .filter((x): x is string => typeof x === 'string')
+            .slice(0, 10)
+            .map(x => x.slice(0, 300))
+        : []
+      return { question: cut(r.question.trim()), conclusion: cut(r.conclusion.trim()), ...(gaps.length ? { notLanded: gaps } : {}) }
+    })
 }
 
 export class TurnInvalid extends Error {}

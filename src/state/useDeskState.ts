@@ -282,6 +282,8 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     explained: () => designExplainers.modules.value,
     // DL-90–DL-93：设计记录（交接结项、保留草图写法、记录与草图一致）；记录分组在下面创建，求值时读
     notes: () => (noteDesign ? recordGroup.notes.value : null),
+    // O5：对话里 AI 做过的改动块操作（设计的删除记录之一）；对话在下面创建，求值时读
+    designOps: () => dialogue.state.value.transcript.flatMap(e => (e.role === 'agent' ? e.blocks.flatMap(b => (b.kind === 'edit' ? b.ops : [])) : [])),
   })
   const allIssues = computed(() => [...issues.value, ...files.warnings.value, ...facts.gateIssues.value])
   /** W-6、Q7：返工清单——问题页签与画布角标；源码归属与代码事实只对当前版本（G9、K8），草图偏差对设计各轮也有（X4） */

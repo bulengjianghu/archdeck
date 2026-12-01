@@ -111,6 +111,7 @@ import { runSketchValidate } from './agent/sketchValidate'
 import { runSummary, summaryText } from './agent/summary'
 import { measureClarityProcess } from '../vite/governanceStore'
 import { resolveModelRoot } from '../vite/readModelDir'
+import { deriveWorkspaceRoot } from './workspace'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const argv = process.argv.slice(2).filter(a => a !== '--')
@@ -161,7 +162,13 @@ for (let i = 0; i < argv.length; i++) {
 const [cmd, ...rest] = args
 const project = typeof flags.get('project') === 'string' ? (flags.get('project') as string) : undefined
 const asJson = flags.has('json')
+// O14（第二十八轮 1a）：在 git worktree 里没设 ARCH_WORKSPACE_ROOT 时自动推导（主检出所在目录），免得被描述项目的源码找不到
+const derivedWorkspace = deriveWorkspaceRoot(root)
+if (derivedWorkspace) process.env.ARCH_WORKSPACE_ROOT = derivedWorkspace
 const svc = createService({ root, client: 'cli' })
+/** O14：人的命令（own、baseline）写到哪里、读的哪份源码，照实说——在 worktree 里写的是 worktree 的 model/，不是正在服务的那一份 */
+const whereNote = () =>
+  `模型目录 ${resolveModelRoot(root)}${derivedWorkspace ? `；工作区根目录按 worktree 推导为 ${derivedWorkspace}（没设 ARCH_WORKSPACE_ROOT）` : ''}`
 
 const VERDICT: Record<string, string> = { allowed: '允许', denied: '拒绝', unconstrained: '无约束' }
 const SEV: Record<string, string> = { error: '错误', warning: '提醒', info: '已认可' }
@@ -753,6 +760,7 @@ async function run(): Promise<number> {
           : `已写入 ${r.file}：${r.files.length} 个人拥有的文件（${r.files.join('、')}）`,
       )
       console.log('此后 lint:model 对这些文件的改动报错 owned.changed；人改完再运行一次本命令。')
+      console.log(whereNote())
       return 0
     }
     case 'review': {
@@ -800,6 +808,7 @@ async function run(): Promise<number> {
       if (b.clarity)
         console.log(`线的清晰度（L53）：有代码事实 ${tally(b.clarity.facts)}；无代码事实 ${tally(b.clarity.bare)}；结构视角 ${tally(b.clarity.structure)}`)
       console.log('请评审后提交这个文件；此后 lint:model 只允许违规与环度不增加，清晰度比它变差时提醒。')
+      console.log(whereNote())
       return 0
     }
     default:

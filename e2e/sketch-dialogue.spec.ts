@@ -317,12 +317,12 @@ test('DL-72 改 / 问合一、DL-21：提问只回答不改图；AI 想挪已有
     await expect(none).toHaveAttribute('data-effect', 'none')
     await expect(none).toContainText('没落')
     await expect(dialogue(page).getByTestId('turn').last().getByTestId('turn-result')).toHaveText('没落')
-    // X29、DA-24：一张没落、其他张照常——「部分生效」写进提议卡的类别行与「没落」分项，卡在回答之后；折叠行标「部分生效」
+    // X29（第二十八轮 1a O4 起按操作计）、DA-24：一条没落、其余照常——「部分生效」写进提议卡的类别行与「没落」分项，卡在回答之后；折叠行标「部分生效」
     const card = await round(page, '#sheet-fail 加一个框')
     const msg = dialogue(page).getByTestId('msg-agent').last()
     await expect(msg.getByTestId('proposal-card')).toHaveAttribute('data-effect', 'partial')
-    await expect(msg.getByTestId('proposal-card')).toContainText('1 张没落')
-    await expect(card.getByTestId('proposal-failed')).toContainText('「根」那张')
+    await expect(msg.getByTestId('proposal-card')).toContainText('1 条没落')
+    await expect(card.getByTestId('proposal-failed')).toContainText('「根」那张第')
     await expect(card.getByTestId('proposal-failed')).toContainText('rel.zz-not-there')
     await expect(dialogue(page).getByTestId('turn').last().getByTestId('turn-result')).toHaveText('部分生效')
     const order = await msg.evaluate(el => {

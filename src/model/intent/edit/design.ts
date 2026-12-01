@@ -15,6 +15,7 @@ import { applyEdit } from './apply'
 import { ID_PATTERN, knownModules, locate, locateAll, shortName, type LocatedModule } from './locate'
 import { deriveChildSketch, seedFromBaseline, structural } from './seed'
 import { placeModule } from './modules'
+import { migrateSketch, sketchShapeIssues } from '../../load'
 
 type Draft = Record<string, SketchDef>
 type Reject = { code: EditRejectCode; reason: string }
@@ -753,44 +754,77 @@ export function applyDesignEdit(design: SketchSet, raw: DesignEditOp, ctx: Desig
 }
 
 /**
- * X29（第二十三轮补丁 C23）：一串设计级操作按张隔离应用——哪张有一条做不成，只这一张整张不落，其他张按原顺序照常落。
- * - 张 = 操作换算后的挂载点（X28，sheetOf）；依赖只在同一张内判：同一张里一条做不成，这张的其余操作一并不落（与 DA-12「收下的互相依赖整块不落」同口径，缩到一张）。
- * - 跨张有依赖的不另判：被依赖的那张没落，依赖方那张应用时自然做不成、也不落（连带），原因照实写它自己的。
+ * X29（第二十三轮补丁 C23；第二十八轮 1a O3、O4 修订为按操作计，规则改写待登记）：一串设计级操作逐条隔离应用——
+ * 哪一条做不成，只这一条不落，其余按原顺序照常落（不再整张回滚：一个 ID 冲突连累同张 6 条，00-field O4）。
+ * - 依赖它的后续操作应用时自然做不成、也不落（连带），原因照实写它自己的。
+ * - 做成了但让某张草图格式不合格（O3：坏字段写进草图会让整张不画、拒存）或让关系 ID 跨张指向两条不同的边（O4）的，同样只丢这一条。
+ * - 新建碰到已有 ID 的，原因里提示改用 updateModule / merge（随提议卡结果带进下一轮上下文）。
  * - 不属于某一张的操作（撤回用的 restore / restoreEntities）做不成时整串不落（撤回是这一轮的前提）。
- * 纯函数：只试算，返回收下的操作（原顺序）与没落的张；真正应用由调用方一次性做成一步。
+ * 纯函数：只试算，返回收下的操作（原顺序）与没落的那几条；真正应用由调用方一次性做成一步。
  */
-/** 没落的一张：挂载点、做不成的原因、这张一共几条没落 */
+/** 没落的一条：所在的张、原因、条数（按操作计恒为 1；旧转录里按张计的可能大于 1）、第几条（在传入的操作里，从 1 数） */
 export interface SheetFailure {
   sheet: string
   reason: string
   ops: number
+  op?: number
 }
 
 export type SheetIsolation = { ok: true; ops: DesignEditOp[]; failed: SheetFailure[] } | { ok: false; reason: string }
 
+/** O4：新建碰到已有 ID 时给 AI 的改法 */
+const ID_TAKEN_HINT = '已有这个 ID：要改它用 updateModule；要把几块并成一块用 merge，并换一个没用过的 ID'
+
+/** O4：一个设计里关系 ID 指向不止一条边（两端或类型不同）的那些 ID */
+export function relationIdConflicts(design: SketchSet): Set<string> {
+  const seen = new Map<string, string>()
+  const out = new Set<string>()
+  for (const def of Object.values(design))
+    for (const r of def.relations ?? []) {
+      const e = `${r.from}→${r.to}:${r.type ?? ''}`
+      const was = seen.get(r.id)
+      if (was === undefined) seen.set(r.id, e)
+      else if (was !== e) out.add(r.id)
+    }
+  return out
+}
+
+/** O3、O4：一步做成之后新出现的问题（格式不合格的张、跨张冲突的关系 ID）；没有为 null */
+function introduced(before: SketchSet, after: SketchSet): string | null {
+  for (const [mount, def] of Object.entries(after)) {
+    if (before[mount] === def) continue
+    const was = new Set(before[mount] ? sketchShapeIssues(migrateSketch(before[mount])).map(x => `${x.path} ${x.message}`) : [])
+    const now = sketchShapeIssues(migrateSketch(def)).filter(x => !was.has(`${x.path} ${x.message}`))
+    if (now.length) return `会让「${mount}」那张格式不合格：${now.map(x => `${x.path || '（整张）'} ${x.message}`).join('；')}`
+  }
+  // 只算这一步在已有的张上新写、改写的关系（新推出的张照基线复制，里面和别张不一致的是旧账，由校验 sketch.relation-id-conflict 提醒，不拦这一步）
+  const touched = new Set<string>()
+  for (const [mount, def] of Object.entries(after)) {
+    const old = before[mount]
+    if (!old || old === def) continue
+    const had = new Set((old.relations ?? []).map(r => `${r.id} ${r.from}→${r.to}:${r.type ?? ''}`))
+    for (const r of def.relations ?? []) if (!had.has(`${r.id} ${r.from}→${r.to}:${r.type ?? ''}`)) touched.add(r.id)
+  }
+  const was = relationIdConflicts(before)
+  const now = [...relationIdConflicts(after)].filter(x => touched.has(x) && !was.has(x))
+  return now.length ? `关系 ID「${now.join('、')}」在另一张草图里已经指另一条边：同一个 ID 只能指一条边，换一个 ID 或改用 updateRelation` : null
+}
+
 export function isolateBySheet(design: SketchSet, ops: readonly DesignEditOp[], ctx: DesignEditContext): SheetIsolation {
   const failed: SheetFailure[] = []
-  const out = new Set<string>()
-  // 每轮至少去掉一张，最多张数 + 1 轮
-  for (;;) {
-    const keep = ops.filter(op => {
-      const s = sheetOf(op, design)
-      return s === null || !out.has(s)
-    })
-    let cur = design
-    let bad: { op: DesignEditOp; reason: string } | null = null
-    for (const op of keep) {
-      const r = applyDesignEdit(cur, op, ctx)
-      if (!r.ok) {
-        bad = { op, reason: r.reason }
-        break
-      }
+  const keep: DesignEditOp[] = []
+  let cur = design
+  for (const [k, op] of ops.entries()) {
+    const r = applyDesignEdit(cur, op, ctx)
+    const reason = !r.ok ? (r.code === 'id-taken' ? `${r.reason}（${ID_TAKEN_HINT}）` : r.reason) : introduced(cur, r.design)
+    if (reason === null && r.ok) {
+      keep.push(op)
       cur = r.design
+      continue
     }
-    if (!bad) return { ok: true, ops: keep, failed }
-    const sheet = sheetOf(bad.op, design)
-    if (sheet === null) return { ok: false, reason: bad.reason }
-    out.add(sheet)
-    failed.push({ sheet, reason: bad.reason, ops: ops.filter(op => sheetOf(op, design) === sheet).length })
+    const sheet = sheetOf(op, design)
+    if (sheet === null) return { ok: false, reason: reason ?? '撤回做不成' }
+    failed.push({ sheet, reason: reason ?? '做不成', ops: 1, op: k + 1 })
   }
+  return { ok: true, ops: keep, failed }
 }

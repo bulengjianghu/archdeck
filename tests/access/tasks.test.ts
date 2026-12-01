@@ -76,7 +76,7 @@ describe('DL-37 命令行 arch tasks', () => {
 
       ## 一、改代码（1）
 
-      ### #1 待做 · 新增 · 新增 Z
+      ### #1 待做 · 新增 Z
 
       - 挂在：草图「core.a」· 模块 core.a.z · 第 1 轮 · AI
       - 怎样算做到：当前版本里有模块 core.a.z（Z）（核验 sketch.missing-module）

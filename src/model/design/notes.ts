@@ -25,6 +25,11 @@ export interface NoteDecision {
   why?: string
   /** DL-90、DL-92：保留草图写法的实体 ID（基线之后已变的那几处，任务单照草图做） */
   keeps?: string[]
+  /**
+   * O1（第二十八轮 1a；规则编号待登记，见 64 报告「建议登记」）：这条决定取代的旧决定（d<N>），机器可读——
+   * 被取代的决定在任务单与上下文包里只留一行「已被 dM 取代」。可选；旧设计不迁移也能打开（没有时只按 void 过滤）
+   */
+  supersedes?: string[]
   at: string
   by: NoteAuthor
   void?: NoteVoid
@@ -164,6 +169,7 @@ export function parseNotes(text: string): ParsedNotes {
     const options = strList(o.options)
     const why = str(o.why)
     const keeps = strList(o.keeps)
+    const supersedes = strList(o.supersedes)?.filter(x => sectionOf(x) === 'decisions')
     const v = voidOf(o.void)
     notes.decisions.push({
       id: str(o.id)!,
@@ -172,6 +178,7 @@ export function parseNotes(text: string): ParsedNotes {
       choice,
       ...(why ? { why } : {}),
       ...(keeps ? { keeps } : {}),
+      ...(supersedes?.length ? { supersedes } : {}),
       at: str(o.at) ?? '',
       by: author(o.by),
       ...(v ? { void: v } : {}),
@@ -256,6 +263,8 @@ export interface DecisionInput {
   options?: unknown
   why?: unknown
   keeps?: unknown
+  /** O1：取代的旧决定（d<N>）；要指向已有的决定 */
+  supersedes?: unknown
 }
 export interface LineageInput {
   from: unknown
@@ -277,11 +286,21 @@ export function addDecision(n: DesignNotes, input: DecisionInput, by: NoteAuthor
   const options = strList(input.options)
   const why = str(input.why)
   const keeps = strList(input.keeps)
+  const supersedes = strList(input.supersedes)
+  const unknown = supersedes?.filter(x => !n.decisions.some(d => d.id === x))
+  if (unknown?.length) return { ok: false, reason: `supersedes 引用的决定 ${unknown.join('、')} 不存在` }
   const [id, seq] = nextId(n, 'decisions')
   return {
     ok: true,
     id,
-    notes: { ...n, seq, decisions: [...n.decisions, { id, question, ...(options ? { options } : {}), choice, ...(why ? { why } : {}), ...(keeps ? { keeps } : {}), at, by }] },
+    notes: {
+      ...n,
+      seq,
+      decisions: [
+        ...n.decisions,
+        { id, question, ...(options ? { options } : {}), choice, ...(why ? { why } : {}), ...(keeps ? { keeps } : {}), ...(supersedes ? { supersedes } : {}), at, by },
+      ],
+    },
   }
 }
 
@@ -450,6 +469,51 @@ export function applyPageNoteOp(n: DesignNotes, op: unknown, at: string): NotesR
   }
 }
 
+/**
+ * O1：被取代的决定 → 取代它的决定（取最后一条；作废的取代者不算）。只认 supersedes 字段，不从正文猜
+ */
+export function supersededBy(n: DesignNotes): Map<string, string> {
+  const out = new Map<string, string>()
+  for (const d of n.decisions) if (!d.void) for (const x of d.supersedes ?? []) if (x !== d.id) out.set(x, d.id)
+  return out
+}
+
+/** O1：仍然有效的决定——没作废、没被取代（任务单「照做」、检查都只看这些） */
+export const liveDecisions = (n: DesignNotes): NoteDecision[] => {
+  const by = supersededBy(n)
+  return n.decisions.filter(d => !d.void && !by.has(d.id))
+}
+
+/**
+ * O5（第二十八轮 1a）：设计的删除记录——记录里提到这些 ID 是在说「删掉 X / 用 Y 代替 X」，不算与草图不一致。来源：
+ * 基线里的实体（设计里没有了就是删了）、改动编号表里出现过的实体（含撤回的）、血缘的旧 ID、设计里做过的删除类操作（转录里的改动块）。
+ * 调用方各给能拿到的那几样
+ */
+export function deletionRecord(i: {
+  baseline?: Iterable<string>
+  /** 编号表的键（`<种类>:<实体>:<ID>`） */
+  tableKeys?: Iterable<string>
+  lineage?: readonly NoteLineage[]
+  /** 改动块里的操作（原样） */
+  ops?: readonly unknown[]
+}): Set<string> {
+  const out = new Set<string>(i.baseline ?? [])
+  for (const k of i.tableKeys ?? []) {
+    const id = k.split(':').slice(2).join(':')
+    if (id) out.add(id)
+  }
+  for (const l of i.lineage ?? []) for (const x of l.from) out.add(x)
+  const REMOVE = new Set(['removeModule', 'removeRelation', 'removeInterface', 'remove'])
+  for (const raw of i.ops ?? []) {
+    if (!isObj(raw)) continue
+    const op = isObj(raw.edit) ? raw.edit : raw
+    if (REMOVE.has(String(op.op)) && typeof op.id === 'string') out.add(op.id)
+    if (raw.op === 'merge' && Array.isArray(raw.ids)) for (const x of raw.ids) if (typeof x === 'string') out.add(x)
+    if ((raw.op === 'rename' || raw.op === 'move') && typeof raw.id === 'string') out.add(raw.id)
+  }
+  return out
+}
+
 /** DL-92：已「保留草图写法」的实体 ID（没作废的决定的 keeps） */
 export const keptIds = (n: DesignNotes): Set<string> => new Set(n.decisions.filter(d => !d.void).flatMap(d => d.keeps ?? []))
 
@@ -480,12 +544,14 @@ export function referencedIds(text: string, heads: ReadonlySet<string>): string[
 
 /**
  * DL-93：记录与草图不一致——血缘的新 ID（to）在设计里找不到；决定的选择里提到的实体 ID 在设计里找不到（全 ID 或某个 ID 的尾段都算找到）。
- * 作废的条目不查。`has` 由调用方给：设计的草图连同没动过的基线（设计索引）。
+ * 作废的、被取代的（O1）条目不查。`has` 由调用方给：设计的草图连同没动过的基线（设计索引）；`removed` 是设计的删除记录（O5，deletionRecord）。
  */
-export function recordMismatches(n: DesignNotes, ids: readonly string[]): RecordMismatch[] {
+export function recordMismatches(n: DesignNotes, ids: readonly string[], removed: ReadonlySet<string> = new Set()): RecordMismatch[] {
   const all = new Set(ids)
-  const heads = new Set(ids.map(x => x.slice(0, x.indexOf('.') < 0 ? x.length : x.indexOf('.'))))
-  const found = (x: string) => all.has(x) || ids.some(y => y.endsWith(`.${x}`))
+  const heads = new Set([...ids, ...removed].map(x => x.slice(0, x.indexOf('.') < 0 ? x.length : x.indexOf('.'))))
+  // O5：删除记录里的 ID 在决定里出现是正常的（「把 X 删掉」），不算找不到
+  const gone = [...removed]
+  const found = (x: string) => all.has(x) || ids.some(y => y.endsWith(`.${x}`)) || removed.has(x) || gone.some(y => y.endsWith(`.${x}`))
   const out: RecordMismatch[] = []
   for (const l of n.lineage) {
     if (l.void) continue
@@ -498,8 +564,9 @@ export function recordMismatches(n: DesignNotes, ids: readonly string[]): Record
         message: `血缘 ${l.id}（${LINEAGE_KIND_LABEL[l.kind]} ${l.from.join('、')} → ${l.to.join('、')}）：草图里没有 ${missing.join('、')}`,
       })
   }
+  const by = supersededBy(n)
   for (const d of n.decisions) {
-    if (d.void) continue
+    if (d.void || by.has(d.id)) continue
     const missing = referencedIds(d.choice, heads).filter(x => !found(x))
     if (missing.length) out.push({ id: d.id, kind: 'decision', missing, message: `决定 ${d.id}（${d.choice}）：草图里没有 ${missing.join('、')}` })
   }
@@ -510,8 +577,16 @@ export function recordMismatches(n: DesignNotes, ids: readonly string[]): Record
 export function notesDigest(n: DesignNotes): string[] {
   const lines: string[] = []
   const voided = (v?: NoteVoid) => (v ? `（已作废${v.reason ? `：${v.reason}` : ''}）` : '')
-  for (const d of n.decisions)
-    lines.push(`${d.id} 决定${voided(d.void)}：${d.question} → ${d.choice}${d.why ? `（${d.why}）` : ''}${d.keeps ? `；保留草图写法：${d.keeps.join('、')}` : ''}`)
+  const by = supersededBy(n)
+  for (const d of n.decisions) {
+    // O1：作废的、被取代的只留一行（问题与去向），不再给原文——原文里的旧 ID 会被当成要画回草图的东西（K14）
+    if (d.void) lines.push(`${d.id} 决定${voided(d.void)}：${d.question}`)
+    else if (by.has(d.id)) lines.push(`${d.id} 决定（已被 ${by.get(d.id)} 取代）：${d.question}`)
+    else
+      lines.push(
+        `${d.id} 决定：${d.question} → ${d.choice}${d.why ? `（${d.why}）` : ''}${d.keeps ? `；保留草图写法：${d.keeps.join('、')}` : ''}${d.supersedes ? `；取代 ${d.supersedes.join('、')}` : ''}`,
+      )
+  }
   for (const l of n.lineage)
     lines.push(`${l.id} 血缘（${LINEAGE_KIND_LABEL[l.kind]}）${voided(l.void)}：${l.to.join('、')} ← ${l.from.join('、')}${l.note ? `：${l.note}` : ''}`)
   for (const q of n.open)

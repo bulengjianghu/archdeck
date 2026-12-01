@@ -268,3 +268,20 @@ describe('X40 层（节点族）', () => {
     expect(desk.edit.lookup.module('core')?.includes).toEqual(['会话'])
   })
 })
+
+describe('E3（第二十八轮 1a）：草图检视器下面不再挂阅读面板', () => {
+  it('描述标签里只有草图面板，选中模块时不再接着出模块的阅读面板；核对标签照旧', async () => {
+    const { desk } = await setup()
+    await pick(desk, { kind: 'module', id: 'core.a.x' })
+    const Panel = (await import('../../src/components/panel/Panel.vue')).default
+    const w = mount(Panel, { props: { part: 'description' }, global: { provide: { [DESK_STATE as symbol]: desk } } })
+    mounted.push(w)
+    await flushPromises()
+    expect(w.findComponent(SketchPanel).exists()).toBe(true)
+    expect(w.findComponent({ name: 'ModulePanel' }).exists()).toBe(false)
+    const c = mount(Panel, { props: { part: 'check' }, global: { provide: { [DESK_STATE as symbol]: desk } } })
+    mounted.push(c)
+    await flushPromises()
+    expect(c.find('.run-note').text()).toContain('草图的核验')
+  })
+})
