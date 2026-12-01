@@ -133,6 +133,7 @@ export type {
   RejectCode,
   SavedFile,
   UndescribedHint,
+  OpenChange,
   WriteOpRef,
   WriteRejected,
   WriteResult,

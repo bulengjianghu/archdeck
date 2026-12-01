@@ -81,7 +81,8 @@ class Session {
     return {
       persistent: this.ctx.persistent,
       designSketch: true,
-      known: id => all.has(id) || !!base?.modules.has(id),
+      // DL-117（T6 N1，议）：基线的参与者（actor.*）也能做关系的一端——设计草图能连参与者，撤回删掉的到参与者的线（重连）也做得成
+      known: id => all.has(id) || !!base?.modules.has(id) || !!base?.actors.has(id),
       // X58（ADR-0089）：基线里同一父模块下这条带的成员次序
       strataBase: (id, stratum) => {
         const parent = base?.modules.get(id)?.parentId

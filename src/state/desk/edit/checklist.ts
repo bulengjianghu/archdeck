@@ -12,7 +12,7 @@ export type HandoffEntry = m.HandoffEntry
 export type ChecklistInput = m.ChecklistInput
 export type HandoffFate = m.HandoffFate
 
-export const CHECK_KINDS: readonly CheckKind[] = [...m.CHECK_KINDS.filter(k => k !== 'explainer'), 'structure', 'explainer']
+export const CHECK_KINDS: readonly CheckKind[] = [...m.CHECK_KINDS.filter(k => k !== 'explainer' && k !== 'open'), 'structure', 'open', 'explainer']
 export const CHECK_KIND_LABELS: Record<CheckKind, string> = { ...m.CHECK_KIND_LABELS, structure: '结构漏边' }
 export const CHECK_REMINDERS: ReadonlySet<CheckKind> = m.CHECK_REMINDERS
 export const HANDOFF_FATE_LABELS = m.HANDOFF_FATE_LABELS

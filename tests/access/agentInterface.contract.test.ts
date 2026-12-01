@@ -5,7 +5,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
@@ -137,8 +137,24 @@ describe('AP-1 CLI 与 MCP 同一份结果', () => {
       const bad = await client.callTool({ name: 'design_withdraw', arguments: { project, design: 'p1' } })
       expect(bad.isError).toBe(true)
       expect(JSON.parse(text(bad))).toMatchObject({ error: { code: 'said-required' } })
+      // T6 N9（AP-42）：lint_model 与 `lint:model --project P --json` 同一份（同一个副本上读，generatedAt 除外）
+      // 全量 lint 读代码事实，负载下会超过 MCP 请求缺省的 60 秒
+      const mLint = await client.callTool({ name: 'lint_model', arguments: { project } }, undefined, { timeout: 150_000 })
+      // 异步起子进程：spawnSync 会把 worker 卡住几十秒（vitest 的 RPC 超时）
+      const lint = await new Promise<{ stdout: string }>((resolve, reject) => {
+        const p = spawn(path.join(pkg, 'node_modules', '.bin', 'vite-node'), ['scripts/lint-model.ts', '--', '--project', project, '--json'], {
+          cwd: pkg,
+          env: { ...process.env, ARCH_MODEL_ROOT: mcpRoot },
+        })
+        let stdout = ''
+        p.stdout.setEncoding('utf8').on('data', (d: string) => (stdout += d))
+        p.on('error', reject)
+        p.on('close', () => resolve({ stdout }))
+      })
+      expect(strip(text(mLint))).toBe(strip(lint.stdout.trim()))
+      expect(JSON.parse(lint.stdout)).toMatchObject({ kind: 'arch.lint.model', project })
     } finally {
       await client.close()
     }
-  }, 120_000)
+  }, 300_000)
 })

@@ -50,6 +50,7 @@ import {
 } from '@/model'
 import {
   DEFAULT_TOGGLES,
+  decodeSelection,
   encodeView,
   type Toggles,
   EMPTY_WORKSPACE,
@@ -454,6 +455,8 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     })
   }
 
+  const sameSelection = (a: { kind: string; id: string } | null, b: { kind: string; id: string }) => !!a && a.kind === b.kind && a.id === b.id
+
   /** 首次加载：以 URL 为准 */
   async function init() {
     void sourceSync.refresh()
@@ -474,7 +477,13 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
       if (landing && landing !== state.value.levelId) dispatch({ type: 'goTo', id: landing, select: state.value.selection })
     }
     // X7a：草图版本打开即进入草图画布
-    if (edit.editable) edit.enter()
+    if (edit.editable && edit.enter()) {
+      // AP-39（T6 N3，规格 §8.2）：深链带 level / sel 时，进草图画布后落到 level 那一张、选中 sel——检视的主语落在 sel 上（进画布按会话的挂载点定层次、恢复被挡，这里补上）
+      const sel = decodeSelection(query.sel)
+      const root = index.value.rootId
+      if (query.level && query.level !== state.value.levelId) edit.openMount(query.level === root ? ROOT_MOUNT : query.level)
+      if (sel && (sel.kind === 'module' || sel.kind === 'relation') && !sameSelection(state.value.selection, sel)) dispatch({ type: 'select', selection: sel })
+    }
     levelVersion.value++
   }
 

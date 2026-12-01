@@ -109,6 +109,21 @@ const DESIGN: Record<Exclude<DesignEditOp['op'], 'edit'>, Check> = {
 /** agent 不许出的操作（DL-6：已有的框 AI 不动；DL-1、DL-2：撤回由架构台做） */
 export const AGENT_FORBIDDEN_OPS: readonly string[] = ['moveNode', 'relabel', 'setStratumGap', 'autoArrange', 'restore', 'restoreEntities']
 
+/**
+ * WR-18（第二十八轮 T6 N4，议）：形状错点名字段——「多出 a、b」「缺 a 或类型不对」「a 的类型不对」「patch.a 要是…」取第一个字段与它的取值，
+ * 同 updateModule 的取值错一样带 field / value（取值从 edit、edit.patch 或操作本身找，没有就不带 value）
+ */
+export function shapeFieldOf(raw: unknown, error: string): { field: string; value?: unknown } | null {
+  const m = /多出 ([^、，\s]+)/.exec(error) ?? /缺 (\S+) 或类型不对/.exec(error) ?? /(?:patch\.)?(\w+) (?:的类型不对|要是)/.exec(error)
+  if (!m) return null
+  const field = m[1].replace(/^patch\./, '')
+  const o = isObj(raw) ? raw : {}
+  const e = isObj(o.edit) ? o.edit : {}
+  const p = isObj(e.patch) ? e.patch : {}
+  for (const src of [p, e, o]) if (field in src && field !== 'op') return { field, value: src[field] }
+  return { field }
+}
+
 /** 一条设计级编辑操作的形状校验；fixed：O3 自动修正过的字段（这一条照常收下） */
 export function parseDesignOp(raw: unknown, opts: { agent?: boolean } = {}): Parsed<DesignEditOp> & { fixed?: string[] } {
   if (!isObj(raw) || !isStr(raw.op)) return { ok: false, error: '操作要是带 op 的对象' }

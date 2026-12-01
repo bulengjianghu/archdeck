@@ -69,6 +69,7 @@
 | C1 | `role set` | `role_set` | 写 | **必填** | 补 |
 | C1 | `sketch early` | `sketch_early` | 写 | **必填**（改为智能体可执行） | 改 + C3 |
 | C1 | `sketch archive` | `sketch_archive` | 写 | **必填** | 改（加 `--said`） |
+| C1 | `describe write` | `describe_write` | 写（当前描述） | 选填 | 补（T6 B1，§7.9，议） |
 | C2 | `design status` | `design_status` | 读 | — | 补 |
 | C2 | `design link` | `design_link` | 读 | — | 补（取代 X5 / 待实现的 `arch link`） |
 | C3 | `gate` | `gate` | 读 | — | C3 已实现 |
@@ -78,6 +79,7 @@
 | C3 | `turn-check` | `turn_check` | 读 | — | C3 已实现；加 `--design`（§12.3） |
 | C3 | `stale` | `stale` | 读 | — | C3 已实现 |
 | C3 | `sketch validate` | `sketch_validate` | 读 | — | C3 已实现 |
+| C3 | `npm run lint:model -- --project P --json` | `lint_model` | 读 | — | 补（T6 N9，AP-42，议）：同一个函数 `vite/lintModel.ts` 的 `runLintModel`，同一份 JSON |
 | C4 | `evidence <锚点>` | `evidence` | 读 | — | 补 |
 | C6 | `install-hooks` | —（只 CLI，改本机配置） | 写本机 | — | 补，已实现（§12.2） |
 | C9 | `tasks` | `tasks` | 读 | — | 有，加阶段（§9） |
@@ -87,6 +89,8 @@
 C3 七个工具的入参与命令行参数一一对应（`--x-y` ↔ `xY`；`slice` 的 `--modules a,b` ↔ `modules: string[]`，`summary` 的 `--ids` ↔ `ids: string[]`；`turn_check` 另有 `format: "json" | "text"`，`text` 同 `--text`）；文件参数（`sketch`、`accepted`）给路径，相对路径按 MCP 进程的工作目录解析（§0.4）；只出 JSON 的命令不支持 `--svg <文件>`、`--tap`、`--preflight` 这些写文件或只给人看的开关（AP-51）。没跑成时返回与命令行退出 2 相同的错误文档并标 `isError`；参数错（`usage`）的 `message` 按外壳写（AP-52）。MCP 与命令行一样，在 git worktree 里没设 `ARCH_WORKSPACE_ROOT` 时推导工作区根目录（G23，AP-50）。
 
 MCP 现有 21 个工具的名字不变（`list_projects`、`overview`、`locate`、`locate_paths`、`check_dependency`、`list_violations`、`list_cycles`、`rescan`、`issues`、`hotspots`、`coupling`、`surface`、`impact`、`metrics`、`tiers`、`strata`、`place`、`sketch_check`、`tasks`、`sketch_archive`、`prevention_report`）。
+
+`locate` 另认模块名（AP-40，议，T6 N10）：给的不是模块 ID、也不是清单里的文件时按名称查——名称相同（不分大小写、去空白）的唯一一个直接给模块；几个都沾边时返回 `{ kind: "candidates", query, candidates: [{ id, name }] }`。
 
 ## 2. 写入层（`vite/write/`，页面端点、CLI、MCP 共用）
 
@@ -121,6 +125,7 @@ export type WriteResult = WriteDoc   // §3 的形状（不含文档头，由出
 | `appendReviewed(ctx, entries)`、`appendAllow(ctx, …)`、`appendIgnore(ctx, …)` | `writeModel` 同名 | 页面认可类 |
 | `waiveInbound(ctx, design, { module, reason })` | 新（检查单「写理由放行」，W4-2） | 页面 |
 | `setRole(ctx, { module, role })` | `writeModel.appendRole` | C1 `role set` |
+| `writeDescription(ctx, { design?, files: [{ path, yaml?, delete?, expect? }], sourceCommit? })` | 新（T6 B1） | C1 `describe write`（§7.9） |
 | `own(ctx, { files?, expect? })`、`baseline(ctx, { expect? })` | `governanceStore` 现有 | 页面二次确认（必带 `expect`）；CLI（人，可不带） |
 | `appendDecision(ctx, record)` | 新（§4） | 以上每个函数内部调用 |
 
@@ -182,7 +187,9 @@ export type WriteResult = WriteDoc   // §3 的形状（不含文档头，由出
 | 坏字段只丢自己、按操作计（WR-3） | 整份写入（`--file`）时字段格式错拦**整张**写入并列出全部错字段；按操作写入（`--ops`）时**按操作落**：坏的那一条不落，依赖它的连带不落（`dependent`），其余照常落盘，`rejected[]` 逐条列明；撤回做不成整次不落（同 X29 按操作隔离、DL-125 取值宽进）。「不产生半成品」= 每条操作整条落或整条不落，不要求整次全有或全无 |
 | ID 冲突（WR-4） | 关系 ID 在整个设计内唯一（跨张）；冲突的操作不落，不改名不猜 |
 | `saved` | `{ ok: true, through, files[{path, sha1}] }`；落盘失败不在这里，退出 2、什么都没写 |
-| `hints.undescribed` | 只 `sketch write` 有（W8，O12）：写入后在本设计涉及的层上，代码事实里有、草图里没有的模块对；只提示、不拦；有代码事实时才算，没有时为 `null` 并在 `hints.note` 写原因 |
+| `hints.undescribed` | 只 `sketch write` 有（W8，O12）：写入后在本设计涉及的层上，代码事实里有、草图里没有的模块对；只提示、不拦；有代码事实时才算，没有时为 `null` 并在 `hints.note` 写原因。「涉及的层」（TS-14，议）= 有改动项的那几张草图，且至少一端与改动到的模块同支（相同、祖先或后代）；层上与这次改动无关的旧关系不列 |
+| `hints.changes` | 只 `sketch write` 有（AP-36，议）：写完后开着的改动项 `[{ n, key, summary }]`（编号表里没撤回的），`withdraw` 用它的 `n` |
+| 形状错点名字段（WR-18，议） | 操作的形状错（多出字段、缺字段、类型不对）同样带 `field`、`value`：`field` 取第一个出错的字段，`value` 为它的取值，`message` 列全 |
 | `decision` | 本次写入记下的决定记录 ID（§4） |
 
 连续例（同一设计）：`design new` → `seq 1, through 1`；`sketch write` 部分落 → `seq 2, through 2`；`design note` → `seq 3, through 3`；`explainer write --design` → `seq 4, through 4`（讲解记录 `refs.basis = { kind: "design", design, version: 4 }` 指的是写入后的内容版本）；再一次 `sketch write` 全被拒（指纹不符）→ `seq null, through 4`；改正后再写 → `seq 5, through 5`。
@@ -220,6 +227,7 @@ export type WriteResult = WriteDoc   // §3 的形状（不含文档头，由出
 | `design.new`、`sketch.write`、`design.note` | 智能体 | 选填 |
 | `design.goal`、`design.withdraw`、`design.abandon`、`design.handoff.close`、`design.early`、`design.early.revert`、`design.archive`、`role.set`；`design.note` 中含 `keeps` 或 `voidNote` 的 | 智能体 | **`said` 必填** |
 | `design.handoff.add` | 智能体 | 选填 |
+| `describe.write`（写当前描述，T6 B1） | 智能体 | 选填；有设计时带 `design`（只做关联，不算设计版本） |
 
 - 读法宽进（DR-3）：坏行只丢自己并在 `design status` 的 `warnings` 里点名；不认识的 `action` 照样显示原文。
 - 决定记录**不是**设计记录里的「讨论决定」（`notes.yaml` 的 `decisions[] d<N>`，04 §5）：前者是动作留痕，后者是讨论里定下的设计取舍，二者都在「设计」页的设计记录里、分两组显示（DR-4）。
@@ -368,11 +376,25 @@ arch role set       --project P --module <ID> --role core|shared|bus|port|adapte
 | `sketch_early` | `design`、`action?`（`preview` 缺省 / `apply` / `revert`） | `--apply` / `--revert` / `--preview` → `action` |
 | `sketch_archive` | `design`、`preview?` | 原有工具加 `preview`、`said` |
 | `role_set` | `module`、`role` | — |
+| `describe_write` | `design?`、`files?`（`[{ path, yaml?, delete?, expect? }]`）、`sourceCommit?` | `--path` + `--file`（读本地文件）/ `--delete` / `--expect` 为单个文件；`--files <JSON>`（条目可写 `file` 读本地文件）→ `files`；`--source-commit` → `sourceCommit` |
+| `lint_model` | `project?` | 命令行 `npm run lint:model -- --project P --json`；不给 `--json` 时逐行打印（原输出） |
 | `design_status` | `design` | — |
 | `design_link` | `design?`、`sketch?`、`select?` | — |
 | `evidence` | `anchor` | 位置参数 → `anchor` |
 
 `design new` 的挂载点：缺省根；根的直接子模块画在根草图里，不能当挂载点（X9，退出 2、`usage`）。
+
+### 7.9 `describe write`（T6 B1，AP-37–AP-38，议）
+
+```text
+arch describe write --project P --path modules/x.yaml (--file <本地文件> | --delete) [--expect <sha1>] [--source-commit <提交>] [--design D]
+arch describe write --project P --files <JSON：[{ path, file | yaml, delete?, expect? }]> [--source-commit <提交>] [--design D]
+```
+
+- 写 AI 拥有的当前描述：`modules/`、`scenarios/` 下的 YAML，**按整份文件**写或删；`--source-commit` 同时把 `system.yaml` 的 `source.commit` 推进到描述对应的提交（`stale` 判「描述已包含合入后的头」看它）。智能体按代码重新生成描述后用它写，不直接改文件（技能不放宽，负责人 2026-12-01 裁 B1）。
+- 逐份先校验：路径只收 `modules/`、`scenarios/` 下的 `.yaml`（不许 `..`，`refused`、点名 `path`）；登记在 `owned.json` 的人拥有文件不写（`refused`）；给了 `expect` 时比对读取时的 sha1（文件原来没有写空串，`fingerprint`）。这几项按份隔离，其余照常。
+- **格式**（AP-38）：写后按 `loadModel` 比写前多出的错误算这一批的格式错，**整批不落**——出错的那份 `field`（`field` 为问题路径），同批其余 `refused`「同一批有格式错，整批不落」。代码事实（违规、未证实）不在这里判，写完用 `lint_model` 自检。
+- 走写入层事务（WR-5），记一条 `describe.write` 决定记录（`targets` 为 `f:<路径>`，`refs.files` 为改到的文件）；原话选填；给了 `--design` 只做关联（设计目录没改，`write.seq` 为 `null`）。写完服务的缓存失效：`tasks --design D` 的核验与 `stale` 立刻读到新描述。
 
 ## 8. C2 状态与链接
 
@@ -400,6 +422,8 @@ arch design status --project P --design D [--json]
 - `handoffs[]` 只列开着的交接条目（含 `after: merge` 的延后项），每条带编号 `id`，是 `design handoff --close` 的输入；拦认可的那些同时在 `checklist.items` 里以 `kind: "handoff"`、`key: <h<N>>` 出现。
 - `checklist` 与页面「改动」页顶部检查单是同一个函数（AP-7）；条目种类见 02 DL-109（结构漏边 `structure` 为本轮新增，核心模块无入边的那一项 `waivable: true`，可由人在界面「写理由放行」）；`tasks` 只在已认可后有，与 `tasks` 命令同源（§9）。
 - 智能体据 `design.status === "accepted"` 与最后一条 `design.accept` 决定记录知道已经认可（T6 第 5 步）。
+- `changes`（AP-36，议）：开着的改动项 `[{ n, key, summary }]`，与 `sketch write` 的 `hints.changes` 同一份，`withdraw` 用 `n`。
+- `checklist.items` 里 `kind: "open"`（DL-118，负责人 2026-12-01 裁 N15）：开着的待定（`noteOpen` 没结项）逐条列出、`blocks: false`——不拦认可，页面检查单页头提示「还有 N 条待定」。
 
 ### 8.2 `design link`
 
@@ -408,6 +432,7 @@ arch design link --project P [--design D] [--sketch <挂载点>] [--select <锚�
 ```
 
 - 返回 `{ url, path, checklist }`：`path` 为 hash 路由（设计 `/#/p/<项目>/d/<设计>/sketch?level=<挂载点>&sel=<m:|r:…>`；不给设计时为当前版本 `/#/p/<项目>?level=…&sel=…`，同 MSU-2）；`url` = 环境变量 `ARCH_DESK_URL` + `path`，没设时 `url: null` 并在 stderr 提示（AP-8）。`checklist` 同 §8.1，告诉智能体离能认可还差什么。
+- 给了 `--select`、没给 `--sketch` 时，`level` 取画着这个模块或关系的那张草图的挂载点（AP-39，议）；页面按深链进草图画布后先切到 `level` 那一张、再选中 `sel`——检视的主语落在 `sel` 上。
 
 ## 9. C9 任务单分阶段（`tasks`）
 

@@ -138,8 +138,11 @@ const argv = process.argv.slice(2).filter(a => a !== '--')
 const flags = new Map<string, string | true>()
 const args: string[] = []
 // 第二十八轮 C1、C2、C4、C9：这些命令的值参数（只在这些命令里取值：别的命令里 --text 等仍是开关）
-const AGENT_CMDS = new Set(['design', 'sketch', 'explainer', 'role', 'evidence', 'tasks'])
+const AGENT_CMDS = new Set(['design', 'sketch', 'explainer', 'role', 'evidence', 'tasks', 'describe'])
 const AGENT_VALUES = [
+  '--path',
+  '--files',
+  '--source-commit',
   '--id',
   '--name',
   '--goal',
@@ -691,6 +694,16 @@ async function run(): Promise<number> {
     case 'role':
       if (rest[0] === 'set') return agentWrite('role.set', rest.slice(1))
       return emit(errorOut('arch.role', 'usage', '用法：npm run arch -- role set --module <ID> --role core|shared|bus|port|adapter|none --said "<原话>"'))
+    case 'describe':
+      // T6 B1（AP-37）：写当前描述（AI 拥有的 modules/、scenarios/）
+      if (rest[0] === 'write') return agentWrite('describe.write', rest.slice(1))
+      return emit(
+        errorOut(
+          'arch.describe',
+          'usage',
+          '用法：npm run arch -- describe write --project P (--path modules/x.yaml (--file <本地文件> | --delete) [--expect <sha1>] | --files <JSON>) [--source-commit <提交>] [--design D]',
+        ),
+      )
     case 'evidence':
       return emit(evidenceOut(svc, { project, anchor: rest[0] }))
     case 'gate':

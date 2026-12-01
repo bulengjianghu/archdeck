@@ -19,6 +19,8 @@ import {
   writeExplainer,
   writeNotes,
   writeSketches,
+  writeDescription,
+  type DescribeFileInput,
   type WriteCtx,
 } from '../../vite/write'
 import { ServiceError, type ArchService } from './service'
@@ -90,24 +92,32 @@ function writeText(r: WriteResult & { link?: { url: string | null; path: string 
   return lines.join('\n')
 }
 
-/** AP-10：本设计各张草图的层上，代码事实里有、草图里没有的模块对 */
+/**
+ * AP-10：本设计各张草图的层上，代码事实里有、草图里没有的模块对。
+ * TS-14（T6 N5，议）：给了 scope 时只列本设计涉及的层——有改动项的那几张草图上、至少一端与改动到的模块同支（相同、祖先或后代）的模块对；
+ * 层上与这次改动无关的旧关系不列
+ */
 export function undescribedPairs(
   index: ModelIndex,
   moduleDeps: Iterable<{ from: string; to: string }>,
   design: string,
   sketches: SketchSet,
+  scope?: { mounts: ReadonlySet<string>; touched: ReadonlySet<string> },
 ): UndescribedHint[] {
   const out = new Map<string, UndescribedHint>()
-  for (const def of Object.values(sketches)) {
+  const under = (x: string, m: string) => x === m || x.startsWith(`${m}.`) || m.startsWith(`${x}.`)
+  const near = (x: string) => !scope || [...scope.touched].some(t => under(x, t))
+  for (const [mount, def] of Object.entries(sketches)) {
+    if (scope && !scope.mounts.has(mount)) continue
     const ids = locateAll(def).map(m => m.id)
     if (!ids.length) continue
     const owner = (m: string) => ids.filter(x => m === x || m.startsWith(`${x}.`)).sort((a, b) => b.length - a.length)[0]
-    const under = (x: string, m: string) => x === m || x.startsWith(`${m}.`) || m.startsWith(`${x}.`)
     const rels = def.relations ?? []
     for (const d of moduleDeps) {
       const f = owner(d.from)
       const t = owner(d.to)
       if (!f || !t || f === t || under(f, t)) continue
+      if (!near(f) && !near(t)) continue
       if (rels.some(r => under(r.from, f) && under(r.to, t))) continue
       const key = `${f}->${t}`
       if (!out.has(key))
@@ -130,6 +140,7 @@ export const WRITE_COMMANDS = [
   'role.set',
   'sketch.early',
   'sketch.archive',
+  'describe.write',
 ] as const
 export type WriteCommand = (typeof WRITE_COMMANDS)[number]
 
@@ -174,10 +185,10 @@ export async function runWriteCommand(svc: ArchService, cmd: WriteCommand, i: In
           D(),
           { ...(sketches ? { sketches } : {}), ...(ops ? { ops } : {}), ...(withdraw ? { withdraw } : {}), ...(expect ? { expect } : {}) },
           {
-            undescribed: (d, set) => {
+            undescribed: (d, set, scope) => {
               try {
                 const l = w.facts()
-                return { pairs: undescribedPairs(l.index, l.report.moduleDeps.values(), d, set) }
+                return { pairs: undescribedPairs(l.index, l.report.moduleDeps.values(), d, set, scope) }
               } catch (e) {
                 return { note: `没有代码事实：${e instanceof Error ? e.message : String(e)}` }
               }
@@ -238,6 +249,21 @@ export async function runWriteCommand(svc: ArchService, cmd: WriteCommand, i: In
       case 'sketch.archive':
         r = await archive(ctx, D(), { preview: i.preview === true }, w.archiveOpts)
         break
+      case 'describe.write': {
+        // AP-37：files 为 { path, yaml?, delete?, expect? } 的数组；单个文件也可给 path + yaml
+        const raw = Array.isArray(i.files) ? i.files : s(i.path) ? [{ path: i.path, yaml: i.yaml, delete: i.delete, expect: i.expect }] : []
+        const files: DescribeFileInput[] = raw.map(x => {
+          const o = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>
+          return {
+            path: String(o.path ?? ''),
+            ...(typeof o.yaml === 'string' ? { yaml: o.yaml } : {}),
+            ...(o.delete === true ? { delete: true } : {}),
+            ...(typeof o.expect === 'string' ? { expect: o.expect } : {}),
+          }
+        })
+        r = await writeDescription(ctx, { ...(design ? { design } : {}), files, ...(s(i.sourceCommit) ? { sourceCommit: s(i.sourceCommit) } : {}) })
+        break
+      }
     }
     w.invalidate()
     return { doc: { ...docHead(kind, project), ...r }, text: writeText(r), exit: r.outcome === 'applied' ? 0 : 1 }
@@ -298,6 +324,25 @@ export function cliInput(cmd: WriteCommand, flags: ReadonlyMap<string, string | 
   if (cmd === 'design.handoff') {
     if (flags.has('after-merge')) i.afterMerge = true
     if (f('file')) i.file = f('file')
+  }
+  if (cmd === 'describe.write') {
+    // --path <描述里的路径> --file <本地文件> | --delete；多个文件 --files <JSON：[{ path, file | yaml, delete?, expect? }]>
+    if (f('path')) i.path = f('path')
+    if (f('file')) i.yaml = readArg(f('file')!)
+    if (flags.has('delete')) i.delete = true
+    if (f('expect')) i.expect = f('expect')
+    if (f('source-commit')) i.sourceCommit = f('source-commit')
+    if (f('files')) {
+      const body = json(readArg(f('files')!), '--files') as { files?: unknown; sourceCommit?: unknown } | unknown[]
+      const list = Array.isArray(body) ? body : body && Array.isArray(body.files) ? body.files : []
+      i.files = list.map(x => {
+        const o = { ...((x && typeof x === 'object' ? x : {}) as Record<string, unknown>) }
+        if (typeof o.file === 'string' && typeof o.yaml !== 'string') o.yaml = readArg(o.file)
+        delete o.file
+        return o
+      })
+      if (!Array.isArray(body) && typeof body?.sourceCommit === 'string' && !i.sourceCommit) i.sourceCommit = body.sourceCommit
+    }
   }
   if (cmd === 'sketch.early') i.action = flags.has('apply') ? 'apply' : flags.has('revert') ? 'revert' : 'preview'
   if (cmd === 'sketch.archive' && flags.has('preview')) i.preview = true

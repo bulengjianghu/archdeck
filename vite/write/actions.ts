@@ -26,6 +26,8 @@ import {
   parseChangeTable,
   parseDesignNotes,
   parseDesignOp,
+  shapeFieldOf,
+  stripOriginMeta,
   reconcileChanges,
   revertOps,
   serializeNotes,
@@ -49,7 +51,7 @@ import {
   type SketchLifetime,
   type SketchSet,
 } from '../../src/model'
-import type { Link, UndescribedHint, WriteOpRef, WriteRejected, WriteResult } from '../../src/model'
+import type { Link, OpenChange, UndescribedHint, WriteOpRef, WriteRejected, WriteResult } from '../../src/model'
 import { DESIGNS_DIR, SKETCHES_DIR, designSketches, isProjectId, readDesignInfo, readModelDir, readSketchVersion, sketchHash } from '../readModelDir'
 import { headModel, readModelAt } from '../readGit'
 import { SaidRequired, WriteFailure } from './atomic'
@@ -215,7 +217,12 @@ export interface SketchesInput {
 
 export interface SketchesOptions {
   /** AP-10：写入后算「代码里有、草图里没有」；没给时 hints.undescribed 为 null */
-  undescribed?: (design: string, sketches: SketchSet) => { pairs: UndescribedHint[] } | { note: string }
+  undescribed?: (
+    design: string,
+    sketches: SketchSet,
+    /** TS-14：本设计涉及的层（有改动项的草图）与改动到的模块 */
+    scope: { mounts: ReadonlySet<string>; touched: ReadonlySet<string> },
+  ) => { pairs: UndescribedHint[] } | { note: string }
 }
 
 /** op 里出现的字符串（依赖判断用） */
@@ -360,7 +367,9 @@ export async function writeSketches(ctx: WriteCtx, design: string, a: SketchesIn
         const sketch =
           raw && typeof raw === 'object' && typeof (raw as { sketch?: unknown }).sketch === 'string' ? (raw as { sketch: string }).sketch : undefined
         if (!parsed.ok) {
-          rejected.push({ op, kind, ...(sketch ? { sketch } : {}), code: 'field', message: parsed.error })
+          // WR-18：形状错点名字段与取值
+          const f = shapeFieldOf(raw, parsed.error)
+          rejected.push({ op, kind, ...(sketch ? { sketch } : {}), code: 'field', message: parsed.error, ...(f ?? {}) })
           failedIds.push({ op, ids: strings(raw) })
           continue
         }
@@ -418,7 +427,7 @@ export async function writeSketches(ctx: WriteCtx, design: string, a: SketchesIn
         applied.push(ref)
       }
     }
-    if (!applied.length) return { total, applied, rejected, hints: { undescribed: null, note: '没有写入，不算' } }
+    if (!applied.length) return { total, applied, rejected, hints: { undescribed: null, note: '没有写入，不算', changes: openChanges(stage.dir, design) } }
     // 写：与页面同一个写回（指纹已比，按副本的现状给 baseHash）
     const writes: DesignSketchWrite[] = []
     for (const [mount, def] of Object.entries(after)) {
@@ -455,12 +464,11 @@ export async function writeSketches(ctx: WriteCtx, design: string, a: SketchesIn
       fs.writeFileSync(path.join(stage.dir, DESIGNS_DIR, design, CHANGES_FILE), `${JSON.stringify(table, null, 2)}\n`)
     }
     unregisterSketches(stage.modelRoot, ctx.project, design)
-    const u = opts.undescribed?.(design, after)
-    const hints: WriteResult['hints'] = !u
-      ? { undescribed: null, note: '没有代码事实（调用方没有给出）' }
-      : 'note' in u
-        ? { undescribed: null, note: u.note }
-        : { undescribed: u.pairs }
+    const u = opts.undescribed?.(design, after, changeScope(after, baselineIndex(realDir, design, vctx.index), design))
+    const hints: WriteResult['hints'] = {
+      ...(!u ? { undescribed: null, note: '没有代码事实（调用方没有给出）' } : 'note' in u ? { undescribed: null, note: u.note } : { undescribed: u.pairs }),
+      changes: openChanges(stage.dir, design),
+    }
     return {
       total,
       applied,
@@ -472,6 +480,29 @@ export async function writeSketches(ctx: WriteCtx, design: string, a: SketchesIn
         .map(t => `m:${t}@design:${design}`),
     }
   })
+}
+
+/** TS-14：改动项所在的草图与改动到的模块（模块项的模块；关系项两端——设计里的与基线里删掉的） */
+function changeScope(after: SketchSet, baseline: ModelIndex, design: string): { mounts: Set<string>; touched: Set<string> } {
+  const items = changeItems(after, baseline, design)
+  const rels = new Map(Object.values(after).flatMap(d => (d.relations ?? []).map(r => [r.id, r] as const)))
+  const touched = new Set<string>()
+  const mounts = new Set<string>()
+  for (const i of items) {
+    for (const m of [i.mount, ...(i.mounts ?? [])]) mounts.add(m)
+    for (const m of i.modules) touched.add(m)
+    if (i.entity === 'module') touched.add(i.id)
+    for (const r of [...i.relations, ...(i.entity === 'relation' ? [i.id] : [])]) {
+      const x = rels.get(r) ?? baseline.relations.get(r)
+      if (x) touched.add(x.from).add(x.to)
+    }
+  }
+  return { mounts, touched }
+}
+
+/** AP-36（T6 N2）：开着的改动项（没撤回的号），按号排 */
+export function openChanges(dir: string, design: string): OpenChange[] {
+  return [...activeNumbers(readTable(dir, design)).values()].map(r => ({ n: r.n, key: r.key, summary: r.summary })).sort((a, b) => a.n - b.n)
 }
 
 function readTable(dir: string, design: string) {
@@ -503,7 +534,8 @@ export async function writeExplainer(
       .filter(Boolean) ?? []
   // 重讲块：kind / module / html / notes 之外的键原样带上，三问按事实对待（DL-8）
   const extra = Object.fromEntries(Object.entries(a.fields ?? {}).filter(([k]) => !['kind', 'module', 'html', 'notes'].includes(k)))
-  const block = { kind: 'renarrate' as const, module: a.module, html: a.html, notes, ...extra }
+  // EX-27（T6 N14，议）：旧的来历 meta（arch-origin，GIX 任务链接）不随重写留下——写图解时去掉
+  const block = { kind: 'renarrate' as const, module: a.module, html: stripOriginMeta(a.html), notes, ...extra }
   return runWrite(ctx, { action, design: a.design }, stage => {
     const one = single('explainer', a.module)
     if (a.design) {
@@ -756,6 +788,121 @@ export async function setRole(ctx: WriteCtx, a: { module: string; role: ModuleRo
     } else doc.setIn(['roles', a.module], a.role)
     save(file, doc, ctx.root, stage.modelRoot, ctx.project)
     return { ...one.ok(a.role === 'none' ? `去掉「${a.module}」的角色` : `「${a.module}」的角色设为 ${a.role}`), targets: [`m:${a.module}`] }
+  })
+}
+
+// ── 当前描述（B1） ──
+
+/** AP-37：describe write 能写的文件——AI 拥有的当前描述 modules/、scenarios/ 下的 YAML（人拥有的意图、草图、规则、治理一概不收） */
+export const DESCRIBE_PATH = /^(modules|scenarios)\/(?:[\w.-]+\/)*[\w.-]+\.ya?ml$/
+
+export interface DescribeFileInput {
+  /** 相对项目描述目录，如 modules/pipeline.yaml */
+  path: string
+  /** 文件全文；delete 时不给 */
+  yaml?: string
+  /** 删掉这个文件（模块拆走、场景作废） */
+  delete?: boolean
+  /** 读取时的指纹（sha1；文件原本没有写空串）：不符这一份不落（fingerprint） */
+  expect?: string
+}
+
+/**
+ * C1 describe write（T6 B1，AP-37–AP-39，议）：智能体按代码更新当前描述——按整份文件写 modules/、scenarios/，可选同时推进 system.yaml 的 source.commit
+ * （stale 的「描述已包含合入后的头」看它）。走写入层事务：先校验（路径、人拥有、指纹、格式），再写，记一条 describe.write 决定记录。
+ * 格式按 loadModel 判：写后比写前多出的错误（error）算这一批的格式错，**整批不落**（AP-38），逐条列在 rejected 里。原话不强制；有设计时带上（只做关联，不算设计版本）。
+ */
+export async function writeDescription(
+  ctx: WriteCtx,
+  a: { design?: string; files: readonly DescribeFileInput[]; sourceCommit?: string },
+): Promise<WriteResult> {
+  const realDir = projectPath(ctx)
+  if (a.design) designStatus(realDir, a.design)
+  if (!a.files.length && !a.sourceCommit) throw new WriteFailure('usage', 'describe write 要给文件（--file 或 files）或 --source-commit')
+  if (a.sourceCommit !== undefined && !/^[0-9a-f]{7,40}$/.test(a.sourceCommit))
+    throw new WriteFailure('usage', `source-commit 要是提交号（7–40 位十六进制）：${a.sourceCommit}`)
+  return runWrite(ctx, { action: 'describe.write', ...(a.design ? { design: a.design } : {}) }, stage => {
+    const owned = new Set(Object.keys(readOwned(governanceDir(stage.modelRoot, ctx.project))?.files ?? {}))
+    const before = readModelDir(stage.dir, ctx.root).files
+    const errKey = (i: { code: string; file?: string; message: string }) => `${i.code}|${i.file ?? ''}|${i.message}`
+    const was = new Set(
+      loadModel(before)
+        .issues.filter(i => i.severity === 'error')
+        .map(errKey),
+    )
+    const applied: WriteOpRef[] = []
+    const rejected: WriteRejected[] = []
+    const total = a.files.length + (a.sourceCommit ? 1 : 0)
+    const ok: { op: number; rel: string; file: DescribeFileInput }[] = []
+    a.files.forEach((f, op) => {
+      const rel = path.posix.normalize(String(f.path ?? '').replace(/\\/g, '/'))
+      const ref = { op, kind: f.delete ? 'delete' : 'file', target: rel }
+      if (!DESCRIBE_PATH.test(rel) || rel.split('/').includes('..'))
+        return void rejected.push({
+          ...ref,
+          code: 'refused',
+          field: 'path',
+          value: f.path,
+          message: `只能写当前描述的 modules/、scenarios/ 下的 YAML：${f.path}`,
+        })
+      if (owned.has(rel)) return void rejected.push({ ...ref, code: 'refused', message: `「${rel}」是人拥有的文件（登记在 owned.json），智能体不写` })
+      if (ok.some(x => x.rel === rel)) return void rejected.push({ ...ref, code: 'id-conflict', message: `同一批里「${rel}」写了两次` })
+      const abs = path.join(stage.dir, rel)
+      const actual = fs.existsSync(abs) ? sha1(fs.readFileSync(abs, 'utf8')) : ''
+      if (f.expect !== undefined && f.expect !== actual)
+        return void rejected.push({ ...ref, code: 'fingerprint', expected: f.expect, actual, message: '文件在读取后被改过，重新读取后再写' })
+      if (f.delete && !actual) return void rejected.push({ ...ref, code: 'refused', message: `没有这个文件：${rel}` })
+      if (!f.delete && typeof f.yaml !== 'string') return void rejected.push({ ...ref, code: 'field', field: 'yaml', message: '缺文件内容' })
+      ok.push({ op, rel, file: f })
+    })
+    for (const { rel, file } of ok) {
+      const abs = path.join(stage.dir, rel)
+      if (file.delete) fs.rmSync(abs, { force: true })
+      else {
+        fs.mkdirSync(path.dirname(abs), { recursive: true })
+        fs.writeFileSync(abs, file.yaml!.endsWith('\n') ? file.yaml! : `${file.yaml}\n`)
+      }
+    }
+    const scOp = a.files.length
+    if (a.sourceCommit) {
+      const file = path.join(stage.dir, 'system.yaml')
+      const doc = openDoc(file, 'system: {}\n')
+      doc.setIn(['system', 'source', 'commit'], a.sourceCommit)
+      fs.writeFileSync(file, doc.toString({ lineWidth: 0 }))
+    }
+    // AP-38：格式——写后多出的错误；有就整批不落
+    const fresh = loadModel(readModelDir(stage.dir, ctx.root).files).issues.filter(i => i.severity === 'error' && !was.has(errKey(i)))
+    if (fresh.length) {
+      const byOp = new Map(ok.map(x => [x.rel, x.op]))
+      const hit = new Set<number>()
+      for (const i of fresh) {
+        const op = i.file && byOp.has(i.file) ? byOp.get(i.file)! : (ok[0]?.op ?? scOp)
+        hit.add(op)
+        const rel = ok.find(x => x.op === op)?.rel
+        rejected.push({
+          op,
+          kind: 'file',
+          ...(rel ? { target: rel } : {}),
+          code: 'field',
+          ...(i.path ? { field: i.path } : {}),
+          message: `${i.file && i.file !== rel ? `${i.file}：` : ''}${i.message}（${i.code}）`,
+        })
+      }
+      for (const x of ok)
+        if (!hit.has(x.op))
+          rejected.push({ op: x.op, kind: x.file.delete ? 'delete' : 'file', target: x.rel, code: 'refused', message: '同一批有格式错，整批不落（AP-38）' })
+      return { total, applied: [], rejected: rejected.sort((p, q) => p.op - q.op), hints: { note: '没有写入，不算' } }
+    }
+    if (rejected.length && ok.length === 0 && !a.sourceCommit) return { total, applied, rejected, hints: { note: '没有写入，不算' } }
+    for (const x of ok) applied.push({ op: x.op, kind: x.file.delete ? 'delete' : 'file', target: x.rel })
+    if (a.sourceCommit) applied.push({ op: scOp, kind: 'source.commit', target: a.sourceCommit })
+    return {
+      total,
+      applied,
+      rejected,
+      hints: { note: '描述已更新：用 tasks --design <设计> 看核验、stale 看过期' },
+      targets: ok.map(x => `f:${x.rel}`),
+    }
   })
 }
 

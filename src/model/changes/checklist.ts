@@ -29,10 +29,10 @@ import type { SketchValidationIssue } from '../intent/types'
 import { validateSketch } from '../intent/validate'
 import { changeItems, type ChangeItem } from './items'
 
-export type CheckKind = 'unsaved' | 'invalid' | 'pending' | 'unassigned' | 'drift' | 'record' | 'handoff' | 'explainer'
+export type CheckKind = 'unsaved' | 'invalid' | 'pending' | 'unassigned' | 'drift' | 'record' | 'handoff' | 'open' | 'explainer'
 
 /** 次序即显示次序 */
-export const CHECK_KINDS: readonly CheckKind[] = ['unsaved', 'invalid', 'pending', 'unassigned', 'drift', 'record', 'handoff', 'explainer']
+export const CHECK_KINDS: readonly CheckKind[] = ['unsaved', 'invalid', 'pending', 'unassigned', 'drift', 'record', 'handoff', 'open', 'explainer']
 
 export const CHECK_KIND_LABELS: Record<CheckKind, string> = {
   unsaved: '未保存的张',
@@ -42,11 +42,16 @@ export const CHECK_KIND_LABELS: Record<CheckKind, string> = {
   drift: '基线之后已变',
   record: '记录与草图不一致',
   handoff: '需要你做的事',
+  open: '待定',
   explainer: '没有图解的新模块',
 }
 
 /** 只提醒、不拦认可的种类 */
-export const CHECK_REMINDERS: ReadonlySet<CheckKind> = new Set(['explainer'])
+/** DL-118（T6 N15，负责人裁「按推荐」）：待定（noteOpen）开着照样能认可，只提醒「还有 N 条待定」 */
+export const CHECK_REMINDERS: ReadonlySet<CheckKind> = new Set(['open', 'explainer'])
+
+/** DL-118：开着的待定（没结项的 noteOpen） */
+export const openQuestions = (n: DesignNotes) => n.open.filter(q => !q.closed)
 
 export interface CheckItem {
   kind: CheckKind
@@ -225,6 +230,7 @@ export function checklist(i: ChecklistInput): Checklist {
         ...(h.sheet ? { mount: h.sheet } : {}),
         ...(h.module ? { module: h.module } : {}),
       })),
+    ...openQuestions(i.notes).map(q => ({ kind: 'open' as const, text: q.question })),
     ...i.added.filter(a => !i.explained.has(a.id)).map(a => ({ kind: 'explainer' as const, text: `${name(a.id)} 还没有图解`, mount: a.mount, module: a.id })),
   ]
   const counts = Object.fromEntries(CHECK_KINDS.map(k => [k, items.filter(x => x.kind === k).length])) as Record<CheckKind, number>
@@ -290,6 +296,7 @@ export const CONTRACT_KIND_LABELS: Record<ContractKind, string> = {
   record: '记录与草图不一致',
   handoff: '需要你做的事',
   structure: '结构漏边',
+  open: '待定',
   explainer: '没有图解的新模块',
 }
 
@@ -411,6 +418,8 @@ export function checklistOf(i: ChecklistOfInput): ContractChecklist {
     items.push({ kind: 'handoff', key: h.id, text: h.text, blocks: true, waivable: false, ...(h.module ? { anchor: `m:${h.module}@design:${D}` } : {}) })
   const changeList = changeItems(i.sketches, i.baseline, D)
   items.push(...structureLeaks(D, i.sketches, i.baseline, i.notes.lineage, changeList, i.waivers ?? []))
+  // DL-118：待定开着不拦认可，逐条提醒（还有 N 条待定）
+  for (const q of openQuestions(i.notes)) items.push({ kind: 'open', key: `open:${q.id}`, text: q.question, blocks: false, waivable: false })
   const fresh = changeList.filter(x => x.kind === 'added' && x.entity === 'module').flatMap(x => x.modules)
   for (const id of [...new Set(fresh)].filter(id => !i.explained.has(id)))
     items.push({ kind: 'explainer', key: `explainer:${id}`, text: `新模块「${nameOf(id)}」还没有图解`, blocks: false, waivable: false, anchor: `m:${id}@design:${D}` })

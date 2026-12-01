@@ -11,6 +11,7 @@ import path from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { DECISIONS_FILE, type ErrorCode } from '../../src/model'
 import { GOVERNANCE_DIR } from '../readModelDir'
+import { ensureGovernanceIgnore } from './ignore'
 
 /** 没跑成（退出 2）：什么都没写 */
 export class WriteFailure extends Error {
@@ -89,6 +90,7 @@ export interface Lock {
 /** 取锁（WR-5 第 1 步）；拿不到退出 2、io */
 export function acquireLock(govDir: string, opts: { waitMs?: number } = {}): Lock {
   fs.mkdirSync(govDir, { recursive: true })
+  ensureGovernanceIgnore(govDir)
   const file = path.join(govDir, LOCK_FILE)
   const owner = randomBytes(16).toString('hex')
   const body: LockBody = { owner, pid: process.pid, host: os.hostname(), startedAt: new Date().toISOString() }

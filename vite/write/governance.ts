@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { SKETCHES_DIR, compareOwned, isOwnedFile, type Issue, type Baseline, type ClarityCounts, type LedgerEntry, type OwnedRecord } from '../../src/model'
 import { DESIGNS_DIR, GOVERNANCE_DIR, isModelFile } from '../readModelDir'
+import { ensureGovernanceIgnore } from './ignore'
 
 export { GOVERNANCE_DIR }
 export const BASELINE_FILE = 'baseline.json'
@@ -100,6 +101,7 @@ export function readLedger(dir: string, limit?: number): LedgerEntry[] {
 
 export function appendLedger(dir: string, entry: LedgerEntry, file: string = LEDGER_FILE): void {
   fs.mkdirSync(dir, { recursive: true })
+  if (file === LEDGER_LOCAL_FILE) ensureGovernanceIgnore(dir)
   fs.appendFileSync(path.join(dir, file), `${JSON.stringify(entry)}\n`)
 }
 

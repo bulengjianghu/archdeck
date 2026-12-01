@@ -42,6 +42,11 @@ export function readOriginMeta(html: string): string | null {
   return m ? attr(m[0], 'content') : null
 }
 
+/** EX-27（T6 N14）：去掉 arch-origin（连同它所在行的空白）；没有原样返回 */
+export function stripOriginMeta(html: string): string {
+  return html.replace(new RegExp(`[ \\t]*${ORIGIN.source}[ \\t]*\\r?\\n?`, 'gi'), '')
+}
+
 /** EX-22：写入 arch-origin：有则只换这个 meta，没有则插在 <head> 之后（没有 head 就放在最前）；不碰 arch-basis */
 export function writeOriginMeta(html: string, content: string): string {
   const tag = `<meta name="${ORIGIN_META}" content="${content}">`

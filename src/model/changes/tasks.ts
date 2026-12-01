@@ -389,7 +389,7 @@ export function taskList(i: TaskInput): TaskList {
 export const LANDING_GUIDE: Record<TaskLanding, string> = {
   code: '改代码，让这处差别在代码里真实出现：本项新增或改指的关系要在代码事实里「已证实」（最低门槛，不是充分证明——另要现有单测与 E2E 全绿）；按下面的搬移关系搬代码，不另写一份；改完重新生成当前描述，重跑任务单看 ✓。只改描述凑出来的 ✓ 不算：归档第二关会查代码事实。',
   describe: '代码已满足或只是文字：只改 AI 拥有的描述（重新生成当前描述），文字字段以草图原文开头——可以在后面补充，不改写。',
-  owner: '人的架构意图（分层、角色、骨架里的名称）：落在人拥有的意图文件里，归档时由人确认写入并登记；不要自己改这些文件。实施中如果先要它生效（如测试依赖新分层），停下来请人在页面点「提前生效」。',
+  owner: '人的架构意图（分层、角色、骨架里的名称）：落在人拥有的意图文件里，归档时由人确认写入并登记；不要自己改这些文件。实施中如果先要它生效（如测试依赖新分层），先问人，人同意后带人的原话执行 `arch sketch early --apply --said "<原话>"`（ADR-0098）。',
 }
 
 const LANDING_HEADS: Record<TaskLanding, string> = { code: '一、改代码', describe: '二、改说明', owner: '三、人来做' }
@@ -465,13 +465,13 @@ function briefMarkdown(t: TaskList): string[] {
     '',
     '- 先读项目的工作约定（包内 CLAUDE.md / AGENTS.md）；新增或修改领域规则先在规则清单登记编号、再实现，每条至少一个单测。',
     `- 进度看 \`npm run arch -- tasks ${t.design}\`（与页面「任务单」同一份）；收尾跑项目的门禁（单测、类型检查、lint、\`lint:model\` 0 错误）。`,
-    '- 描述跟上代码：代码改完按描述格式重新生成当前描述（AI 拥有的部分），更新 source.commit。',
+    '- 描述跟上代码：代码改完按描述格式重新生成当前描述（AI 拥有的部分），用 `arch describe write`（MCP describe_write）写入并更新 source.commit，不直接改文件。',
     '',
     '### 不许碰',
     '',
     `- 草图与设计文件：\`designs/${t.design}/\` 下的 sketches/、design.yaml、notes.yaml、changes.json。`,
     '- 人拥有的文件：intent/（分层、角色、骨架）、rules.yaml、reviewed.yaml；遇到 owned.changed 写进报告交给人，不自己登记。',
-    '- 只由人执行的命令：`arch own`、`arch baseline`、归档（`arch sketch archive` / 页面「归档」）、提前生效。',
+    '- 只由人执行的命令：`arch own`、`arch baseline`。归档（`arch sketch archive`）与提前生效（`arch sketch early`）是关口动作：人同意后由你带人的原话（`--said`）执行（ADR-0098）。',
     '',
   )
   return out

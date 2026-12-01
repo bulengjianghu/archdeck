@@ -11,6 +11,7 @@ import {
   designVersion,
   emptyNotes,
   isSketchFile,
+  locateAll,
   lastAccept,
   liveDecisions,
   load,
@@ -26,7 +27,7 @@ import {
 import type { AgentChecklist as Checklist } from '../../src/model'
 import { DESIGNS_DIR, designSketches, readDesignExplainers, readDesignInfo, readModelDir, sketchHash } from '../../vite/readModelDir'
 import { readModelAt } from '../../vite/readGit'
-import { deskLink, readDecisions, WriteFailure } from '../../vite/write'
+import { deskLink, openChanges, readDecisions, WriteFailure } from '../../vite/write'
 import { ServiceError, type ArchService } from './service'
 import { docHead, errorOut, type CommandOut, type Input } from './write'
 
@@ -147,6 +148,8 @@ export function designStatusOut(svc: ArchService, i: Input): CommandOut {
         }
       }),
       checklist: c.checklist,
+      // AP-36（T6 N2）：开着的改动项号（sketch write 的 withdraw 用）
+      changes: openChanges(c.dir, design),
       ...(tasks ? { tasks } : {}),
       writes: { version, last: last ? { version: last.result.version, at: last.at, decision: last.id } : null },
       decisions: mine,
@@ -183,6 +186,15 @@ export function designStatusOut(svc: ArchService, i: Input): CommandOut {
   }
 }
 
+/** 选中对象（m:… / r:…）画在哪一张草图上：模块取它所在的那张（最深的挂载点），关系取写着它的那张 */
+function sheetOf(sketches: SketchSet, select: string): string | undefined {
+  const [kind, id] = [select.slice(0, 2), select.slice(2)]
+  const hits = Object.entries(sketches).filter(([, def]) =>
+    kind === 'r:' ? (def.relations ?? []).some(r => r.id === id) : kind === 'm:' ? locateAll(def).some(m => m.id === id) : false,
+  )
+  return hits.map(([m]) => m).sort((a, b) => b.length - a.length)[0]
+}
+
 /** C2 design link（§8.2，AP-8）：深链与离能认可还差什么 */
 export function designLinkOut(svc: ArchService, i: Input): CommandOut {
   const kind = 'arch.design.link'
@@ -196,7 +208,9 @@ export function designLinkOut(svc: ArchService, i: Input): CommandOut {
       return { doc: { ...docHead(kind, project), ...link, checklist: null }, text: link.url ?? link.path, exit: 0 }
     }
     const c = designCtx(svc, s(i.project), design)
-    const link = deskLink(c.project, { design, ...(mount ? { mount } : {}), ...(select ? { select } : {}) })
+    // AP-39（T6 N3，规格 §8.2）：选中了模块或关系、没给 sketch 时，level 取画着它的那张草图的挂载点（页面打开后检视的主语落在 sel 上）
+    const level = mount ?? (select ? sheetOf(c.sketches, select) : undefined)
+    const link = deskLink(c.project, { design, ...(level ? { mount: level } : {}), ...(select ? { select } : {}) })
     if (!link.url) console.error('没设 ARCH_DESK_URL：只给 path（hash 路由），把它接在架构台地址后打开')
     return {
       doc: { ...docHead(kind, c.project), ...link, checklist: c.checklist },

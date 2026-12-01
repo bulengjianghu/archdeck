@@ -27,6 +27,7 @@ const WAITING: Partial<Record<CheckKind | 'structure', string>> = {
   record: '待智能体补草图，或带你的原话作废这条记录',
   handoff: '待你在对话里决定，智能体记录',
   structure: '待智能体补调用方或改挂',
+  open: '提醒：不拦认可；要定就在对话里定，智能体记录',
   explainer: '提醒：智能体写图解，或在图解标签里「重新讲 ›」',
 }
 const FOLD = 5
@@ -86,6 +87,8 @@ watch(
         >✓ 认可前检查全绿<template v-if="checks.counts.explainer"> · {{ checks.counts.explainer }} 条提醒</template></template
       >
       <template v-else>认可前还差 {{ checks.blocking }} 项</template>
+      <!-- DL-118：待定开着不拦认可，只提醒 -->
+      <span v-if="checks.counts.open" class="open-note" data-testid="checklist-open"> · 还有 {{ checks.counts.open }} 条待定</span>
       <span class="ro">只显示 · 由智能体处理</span>
     </p>
     <div v-for="g in groups" :key="g.kind" class="check-group" :data-check="g.kind">
@@ -252,7 +255,8 @@ watch(
   background: var(--diff-changed);
 }
 
-.check-group[data-check='explainer'] .dot {
+.check-group[data-check='explainer'] .dot,
+.check-group[data-check='open'] .dot {
   background: var(--text-3);
 }
 

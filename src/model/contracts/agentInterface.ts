@@ -71,6 +71,13 @@ export interface WriteRejected extends WriteOpRef {
   dependsOn?: number
 }
 
+/** AP-36（T6 N2，议）：开着的改动项（编号表 changes.json 里没撤回的）——sketch write 的 withdraw 用它的号 */
+export interface OpenChange {
+  n: number
+  key: string
+  summary: string
+}
+
 export interface ModuleRef {
   id: string
   name: string
@@ -98,7 +105,7 @@ export interface WriteResult {
   applied: WriteOpRef[]
   rejected: WriteRejected[]
   saved: { ok: true; through?: number; files: SavedFile[] }
-  hints: { undescribed?: UndescribedHint[] | null; note?: string }
+  hints: { undescribed?: UndescribedHint[] | null; note?: string; changes?: OpenChange[] }
   decision?: { id: string }
 }
 
@@ -133,6 +140,7 @@ export type DecisionAction =
   | 'design.early.revert'
   | 'design.archive'
   | 'role.set'
+  | 'describe.write'
 
 export const DECISION_ACTIONS: readonly DecisionAction[] = [
   'design.accept',
@@ -157,6 +165,7 @@ export const DECISION_ACTIONS: readonly DecisionAction[] = [
   'design.early.revert',
   'design.archive',
   'role.set',
+  'describe.write',
 ]
 
 export interface Actor {
@@ -228,8 +237,8 @@ export interface EvidenceDoc {
 // ── §8.1 认可前检查单（AP-7、DL-109）──
 
 /** 'unsaved' 随编辑会话撤掉 */
-export type CheckKind = 'invalid' | 'pending' | 'unassigned' | 'drift' | 'record' | 'handoff' | 'structure' | 'explainer'
-export const CHECK_KIND_ORDER: readonly CheckKind[] = ['invalid', 'pending', 'unassigned', 'drift', 'record', 'handoff', 'structure', 'explainer']
+export type CheckKind = 'invalid' | 'pending' | 'unassigned' | 'drift' | 'record' | 'handoff' | 'structure' | 'open' | 'explainer'
+export const CHECK_KIND_ORDER: readonly CheckKind[] = ['invalid', 'pending', 'unassigned', 'drift', 'record', 'handoff', 'structure', 'open', 'explainer']
 
 export interface ChecklistItem {
   kind: CheckKind

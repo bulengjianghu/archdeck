@@ -10,7 +10,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod'
 import { REWORK_CATEGORIES, type ReworkCategory } from '../src/model'
 import { ServiceError, createService, tasksOutput } from './agent/service'
-import { docJson, runWriteCommand, type CommandOut, type WriteCommand } from './agent/write'
+import { docJson, errorOut as errorDoc, runWriteCommand, type CommandOut, type WriteCommand } from './agent/write'
 import { designLinkOut, designStatusOut } from './agent/design'
 import { evidenceOut } from './agent/evidence'
 import { GateError, gateErrorDoc, runGate } from './agent/gate'
@@ -20,6 +20,7 @@ import { runTurnCheck } from './agent/turn'
 import { runStale } from './agent/stale'
 import { runSketchValidate } from './agent/sketchValidate'
 import { deriveWorkspaceRoot } from './workspace'
+import { runLintModel } from '../vite/lintModel'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 // O14 / G23：与命令行同一口径——在 git worktree 里没设 ARCH_WORKSPACE_ROOT 时推导到主检出所在目录（AP-50）
@@ -58,8 +59,8 @@ server.registerTool(
   {
     title: '定位文件或模块',
     description:
-      '给出文件或模块 ID 所属的模块、从顶层起每一级的职责、对它生效的架构规则（可依赖哪些模块、外部必须经由哪些文件访问它）、接口签名、出入关系与违规。写代码前用它了解「这里该做什么、能依赖谁」。',
-    inputSchema: { target: z.string().describe('相对源码根目录的文件路径，或模块 ID'), project },
+      '给出文件或模块 ID 所属的模块、从顶层起每一级的职责、对它生效的架构规则（可依赖哪些模块、外部必须经由哪些文件访问它）、接口签名、出入关系与违规。写代码前用它了解「这里该做什么、能依赖谁」。也可以给模块的中文名：名称唯一对上时直接给模块，几个都沾边时返回 kind: candidates（ID 与名称）。',
+    inputSchema: { target: z.string().describe('相对源码根目录的文件路径、模块 ID 或模块名称'), project },
   },
   ({ target, project }) => reply(() => svc.locate(target, project)),
 )
@@ -427,6 +428,53 @@ server.registerTool(
     inputSchema: { project, module: z.string(), role: z.enum(['core', 'shared', 'bus', 'port', 'adapter', 'none']), said, by },
   },
   write('role.set'),
+)
+
+server.registerTool(
+  'lint_model',
+  {
+    title: '校验描述（lint:model）',
+    description:
+      '校验一个项目的描述（T6 N9，AP-42，与命令行 `npm run lint:model -- --project <项目> --json` 同一个函数、同一份 JSON）：当前版本的格式、源码归属、架构治理（新增违规、环度上升为错误）、人拥有文件的指纹，设计各轮与草图逐张。ok 为 0 个错误；entries 逐个目录列出问题（错误、提醒）与摘要。改完描述（describe_write）后用它自检。',
+    inputSchema: { project },
+  },
+  ({ project: p }) => {
+    let id: string
+    try {
+      id = p ?? svc.projectFor(undefined)
+    } catch (e) {
+      return out(errorDoc('arch.lint.model', 'project', e instanceof Error ? e.message : String(e)))
+    }
+    const doc = runLintModel({ root, project: id })
+    return { ...(doc.fatal ? { isError: true } : {}), content: [{ type: 'text' as const, text: JSON.stringify(doc, null, 2) }] }
+  },
+)
+
+server.registerTool(
+  'describe_write',
+  {
+    title: '写当前描述',
+    description:
+      '按代码更新当前描述（T6 B1，AP-37）：AI 拥有的 modules/、scenarios/ 下的 YAML 按整份文件写（delete 删一个文件），可同时把 system.yaml 的 source.commit 推进到描述对应的提交（stale 看它）。走写入层：先校验路径、人拥有（owned.json 里的不写）、读取指纹（expect）与格式（写后多出的描述错误整批不落，逐条列在 rejected），再写并记一条 describe.write 决定记录。写完用 tasks 看核验、stale 看过期、lint_model 自检。原话不强制；有设计时带上 design（只做关联）。',
+    inputSchema: {
+      project,
+      design: z.string().optional().describe('关联的设计（可选）'),
+      files: z
+        .array(
+          z.object({
+            path: z.string().describe('相对项目描述目录，如 modules/pipeline.yaml'),
+            yaml: z.string().optional().describe('文件全文'),
+            delete: z.boolean().optional().describe('删掉这个文件'),
+            expect: z.string().optional().describe('读取时的 sha1（文件原本没有写空串）'),
+          }),
+        )
+        .optional(),
+      sourceCommit: z.string().optional().describe('描述对应的源码提交（写进 system.yaml 的 source.commit）'),
+      said,
+      by,
+    },
+  },
+  write('describe.write'),
 )
 
 server.registerTool(

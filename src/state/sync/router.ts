@@ -38,6 +38,8 @@ export function toQuery(q: LocationQuery): Query {
 
 export function createRouterSync(router: Router, options: RouterSyncOptions, onRestore: (query: Query) => void): RouterSync {
   let internalNav = 0
+  /** 最近一次发出、还没走完的导航的目标 */
+  let pending: Query | null = null
 
   const onOwnRoute = () => {
     const params = router.currentRoute.value.params
@@ -67,10 +69,14 @@ export function createRouterSync(router: Router, options: RouterSyncOptions, onR
     query: () => toQuery(router.currentRoute.value.query),
     write(state, history) {
       const next: Query = { ...options.preserve, ...state }
-      if (sameQuery(toQuery(router.currentRoute.value.query), next)) return
+      // AP-39（T6 N3）：还有没走完的导航时比对它的目标，不比对旧地址——否则与旧地址相同的这一次被跳过，没走完的那次（中间状态）反倒成了最终地址（深链的 level / sel 丢失）
+      if (sameQuery(pending ?? toQuery(router.currentRoute.value.query), next)) return
       internalNav++
+      pending = next
       const query = Object.fromEntries(Object.entries(next).filter(([, v]) => v !== undefined)) as Record<string, string>
-      void (history === 'push' ? router.push({ query }) : router.replace({ query })).finally(() => internalNav--)
+      void (history === 'push' ? router.push({ query }) : router.replace({ query })).finally(() => {
+        if (--internalNav === 0) pending = null
+      })
     },
     stop,
   }

@@ -160,6 +160,17 @@ function stampOf(model: readonly { path: string; text: string }[], tree: LocalSo
   return h.digest('hex')
 }
 
+/** AP-40：按名称找模块——先找名称相同的（不分大小写，去空白）；没有再找名称包含它的；最多 20 个 */
+export function modulesByName(index: ModelIndex, name: string): { id: string; name: string }[] {
+  const q = name.replace(/\s+/g, '').toLowerCase()
+  if (!q) return []
+  const all = [...index.modules.values()].filter(m => m.id !== index.rootId)
+  const norm = (x: string) => x.replace(/\s+/g, '').toLowerCase()
+  const exact = all.filter(m => norm(m.name) === q)
+  const hits = exact.length ? exact : all.filter(m => norm(m.name).includes(q))
+  return hits.slice(0, 20).map(m => ({ id: m.id, name: m.name }))
+}
+
 export function createService(opts: ServiceOptions) {
   const env = opts.env ?? process.env
   const modelRoot = resolveModelRoot(opts.root, env)
@@ -363,6 +374,13 @@ export function createService(opts: ServiceOptions) {
     locate(target: string, p?: string) {
       const l = load(p)
       if (l.index.modules.has(target)) return { kind: 'module' as const, module: describeModule(l.index, l.own, l.report, l.entryOf, target) }
+      // AP-40（T6 N10，议）：不是模块 ID、也不是清单里的文件时按模块名查——名称相同的唯一一个直接给模块；几个都沾边时列候选（ID 与名称）
+      const file = target.replace(/^\.\//, '')
+      if (!l.files.has(file)) {
+        const hits = modulesByName(l.index, target)
+        if (hits.length === 1) return { kind: 'module' as const, module: describeModule(l.index, l.own, l.report, l.entryOf, hits[0].id) }
+        if (hits.length > 1) return { kind: 'candidates' as const, query: target, candidates: hits }
+      }
       return { kind: 'file' as const, ...locateFile(l.index, l.own, l.files, l.report, l.entryOf, target.replace(/^\.\//, '')) }
     },
 
