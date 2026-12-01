@@ -76,7 +76,24 @@ export interface NoteHandoff {
   text: string
   /** 第几轮提出的 */
   round?: number
-  outcome: HandoffOutcome
+  /** DL-110：没有 = 开着（拦认可，after: merge 的除外）；done 已办完 / dropped 放弃这件事 */
+  outcome?: HandoffOutcome
+  /** DL-110：去处（智能体 design handoff --add 写） */
+  module?: string
+  file?: string
+  command?: string
+  /** DL-110、TS-4：草图管不到、合入后才改的（延后项）：不拦认可，进任务单 deferred[] */
+  after?: 'merge'
+  at: string
+  by: NoteAuthor
+}
+
+/** TS-3：任务阶段的调整（design note 的 setStage）：项键 → 阶段号 */
+export interface NoteStage {
+  /** 任务项的键（TaskRow.key） */
+  task: string
+  stage: number
+  why?: string
   at: string
   by: NoteAuthor
 }
@@ -93,8 +110,10 @@ export interface DesignNotes {
   decisions: NoteDecision[]
   lineage: NoteLineage[]
   open: NoteOpen[]
-  /** DL-90：交接条目的结项 */
+  /** DL-90、DL-110：交接条目（开着的与结项的） */
   handoffs: NoteHandoff[]
+  /** TS-3：任务阶段的调整（旧调用方构造的记录可以没有） */
+  stages?: NoteStage[]
   seq: NoteSeq
 }
 
@@ -103,9 +122,9 @@ const PREFIX: Record<NoteSection, keyof NoteSeq> = { decisions: 'd', lineage: 'l
 const SECTION_OF: Record<keyof NoteSeq, NoteSection> = { d: 'decisions', l: 'lineage', q: 'open', h: 'handoffs' }
 const SEQ_KEYS = ['d', 'l', 'q', 'h'] as const
 
-export const emptyNotes = (): DesignNotes => ({ decisions: [], lineage: [], open: [], handoffs: [], seq: { d: 1, l: 1, q: 1, h: 1 } })
+export const emptyNotes = (): DesignNotes => ({ decisions: [], lineage: [], open: [], handoffs: [], stages: [], seq: { d: 1, l: 1, q: 1, h: 1 } })
 
-export const isEmptyNotes = (n: DesignNotes): boolean => !n.decisions.length && !n.lineage.length && !n.open.length && !n.handoffs.length
+export const isEmptyNotes = (n: DesignNotes): boolean => !n.decisions.length && !n.lineage.length && !n.open.length && !n.handoffs.length && !n.stages?.length
 
 /** 条目 ID 属于哪一类：d<N> 决定、l<N> 血缘、q<N> 待定、h<N> 交接结项 */
 export function sectionOf(id: string): NoteSection | null {
@@ -219,10 +238,33 @@ export function parseNotes(text: string): ParsedNotes {
     if (!o) return
     const key = str(o.key)
     const text = str(o.text)
-    const outcome = (HANDOFF_OUTCOMES as readonly unknown[]).includes(o.outcome) ? (o.outcome as HandoffOutcome) : null
-    if (!key || !text || !outcome) return void issues.push(`交接结项 ${String(o.id)} 要有 key、text 与 outcome（done / dropped）`)
+    const outcome = (HANDOFF_OUTCOMES as readonly unknown[]).includes(o.outcome) ? (o.outcome as HandoffOutcome) : undefined
+    if (!key || !text) return void issues.push(`交接条目 ${String(o.id)} 要有 key 与 text`)
+    if (o.outcome !== undefined && !outcome) return void issues.push(`交接条目 ${String(o.id)} 的 outcome 只能是 done / dropped`)
     const round = Number.isInteger(o.round) && (o.round as number) > 0 ? (o.round as number) : undefined
-    notes.handoffs.push({ id: str(o.id)!, key, text, ...(round ? { round } : {}), outcome, at: str(o.at) ?? '', by: author(o.by) })
+    const where = { module: str(o.module), file: str(o.file), command: str(o.command) }
+    notes.handoffs.push({
+      id: str(o.id)!,
+      key,
+      text,
+      ...(round ? { round } : {}),
+      ...(outcome ? { outcome } : {}),
+      ...(where.module ? { module: where.module } : {}),
+      ...(where.file ? { file: where.file } : {}),
+      ...(where.command ? { command: where.command } : {}),
+      ...(o.after === 'merge' ? { after: 'merge' as const } : {}),
+      at: str(o.at) ?? '',
+      by: author(o.by),
+    })
+  })
+  // TS-3：阶段调整——坏条目只丢自己；同一项多条取最后一条
+  ;(Array.isArray(root.stages) ? (root.stages as unknown[]) : []).forEach((it, i) => {
+    const o = isObj(it) ? it : null
+    const task = o ? str(o.task) : undefined
+    const stage = o && Number.isInteger(o.stage) && (o.stage as number) > 0 ? (o.stage as number) : null
+    if (!o || !task || !stage) return void issues.push(`stages[${i}] 要有 task 与正整数 stage`)
+    const why = str(o.why)
+    notes.stages = [...(notes.stages ?? []).filter(x => x.task !== task), { task, stage, ...(why ? { why } : {}), at: str(o.at) ?? '', by: author(o.by) }]
   })
   // DL-67：下一个号——文件里记的与现有最大号 + 1 取大者
   const seqRaw = isObj(root.seq) ? root.seq : {}
@@ -241,6 +283,7 @@ export function serializeNotes(n: DesignNotes): string {
   if (n.lineage.length) body.lineage = n.lineage
   if (n.open.length) body.open = n.open
   if (n.handoffs.length) body.handoffs = n.handoffs
+  if (n.stages?.length) body.stages = n.stages
   const seq: Partial<NoteSeq> = {}
   for (const k of SEQ_KEYS) {
     const natural = Math.max(0, ...n[SECTION_OF[k]].map(e => numOf(e.id))) + 1
@@ -629,4 +672,91 @@ export function applyNoteOps(n: DesignNotes, ops: readonly unknown[], at: string
     if (op.op === 'noteDecision' && op.closes !== undefined) outcome.written.push(writtenLine(notes, 'closeOpen', String(op.closes)))
   })
   return { notes, outcome }
+}
+
+// ── 第二十八轮：智能体写设计记录（AP-11、DL-110、TS-3）──
+
+/** DL-110：开着的交接条目（没有 outcome 的，含 after: merge 的延后项） */
+export const openHandoffs = (n: DesignNotes): NoteHandoff[] => n.handoffs.filter(h => !h.outcome)
+
+/** DL-110：拦认可的交接条目（开着且不是延后项） */
+export const blockingHandoffs = (n: DesignNotes): NoteHandoff[] => openHandoffs(n).filter(h => h.after !== 'merge')
+
+export interface HandoffAddInput {
+  text: unknown
+  module?: unknown
+  file?: unknown
+  command?: unknown
+  after?: unknown
+}
+
+/** DL-110：加一条交接（开着）。键 = 原话|去处；同键已有开着的条目时不重复加、返回原编号（added: false） */
+export function addHandoff(n: DesignNotes, input: HandoffAddInput, by: NoteAuthor, at: string): NotesResult & { added?: boolean } {
+  const text = str(input.text)
+  if (!text) return { ok: false, reason: '交接条目要有原话（要人做的事）' }
+  if (input.after !== undefined && input.after !== 'merge') return { ok: false, reason: 'after 只能是 merge' }
+  const module = str(input.module)
+  const file = str(input.file)
+  const command = str(input.command)
+  const key = [text, module ?? file ?? command ?? ''].join('|')
+  const same = n.handoffs.find(h => h.key === key && !h.outcome)
+  if (same) return { ok: true, id: same.id, notes: n, added: false }
+  const [id, seq] = nextId(n, 'handoffs')
+  const entry: NoteHandoff = {
+    id,
+    key,
+    text,
+    ...(module ? { module } : {}),
+    ...(file ? { file } : {}),
+    ...(command ? { command } : {}),
+    ...(input.after === 'merge' ? { after: 'merge' as const } : {}),
+    at,
+    by,
+  }
+  return { ok: true, id, notes: { ...n, seq, handoffs: [...n.handoffs, entry] }, added: true }
+}
+
+/** DL-110：按编号关一条交接（只认 h<N>，找不到拒绝、不新建）；已关的再关改写去向 */
+export function closeHandoffById(n: DesignNotes, id: unknown, outcome: unknown, by: NoteAuthor, at: string): NotesResult {
+  const hid = str(id)
+  const target = hid ? n.handoffs.find(h => h.id === hid) : undefined
+  if (!hid || !target) return { ok: false, reason: `没有交接条目 ${String(id)}（只认编号 h<N>，见 design status 的 handoffs）` }
+  const o = (HANDOFF_OUTCOMES as readonly unknown[]).includes(outcome) ? (outcome as HandoffOutcome) : null
+  if (!o) return { ok: false, reason: '交接关项的 outcome 只能是 done / dropped' }
+  return { ok: true, id: hid, notes: { ...n, handoffs: n.handoffs.map(h => (h === target ? { ...h, outcome: o, at, by } : h)) } }
+}
+
+/** TS-3：调整一项的阶段（同一项再调改写）；项键是否存在由调用方按任务单判 */
+export function setStage(n: DesignNotes, input: { task: unknown; stage: unknown; why?: unknown }, by: NoteAuthor, at: string): NotesResult {
+  const task = str(input.task)
+  const stage = Number.isInteger(input.stage) && (input.stage as number) > 0 ? (input.stage as number) : null
+  if (!task) return { ok: false, reason: 'setStage 要给 task（任务项的键）' }
+  if (!stage) return { ok: false, reason: 'setStage 的 stage 要是正整数' }
+  const why = str(input.why)
+  return { ok: true, id: task, notes: { ...n, stages: [...(n.stages ?? []).filter(x => x.task !== task), { task, stage, ...(why ? { why } : {}), at, by }] } }
+}
+
+/** AP-11：design note 收的操作（saveDoc 由写入层写 notes/<名>.md，不进 notes.yaml） */
+export const AGENT_NOTE_OPS = ['noteDecision', 'noteLineage', 'noteOpen', 'closeOpen', 'voidNote', 'setStage', 'saveDoc'] as const
+
+/** DR-5：要人的原话的记录操作——带 keeps 的 noteDecision、voidNote（人对漂移与记录不一致的表态） */
+export const needsSaid = (op: unknown): boolean =>
+  isObj(op) && (op.op === 'voidNote' || (op.op === 'noteDecision' && strList(op.keeps) !== undefined))
+
+/** AP-11：智能体的一条记录操作（by 记 ai）；saveDoc 不在这里 */
+export function applyAgentNoteOp(n: DesignNotes, op: unknown, at: string): NotesResult {
+  if (!isObj(op) || typeof op.op !== 'string') return { ok: false, reason: '记录操作要是带 op 的对象' }
+  switch (op.op) {
+    case 'noteDecision':
+    case 'noteLineage':
+    case 'noteOpen':
+    case 'closeOpen':
+      return applyNoteOp(n, op as { op: string }, at)
+    case 'voidNote':
+      return voidNote(n, op.id, op.reason, at)
+    case 'setStage':
+      return setStage(n, op as { task: unknown; stage: unknown; why?: unknown }, 'ai', at)
+    default:
+      return { ok: false, reason: `不是 design note 的操作：${op.op}（可用：${AGENT_NOTE_OPS.join('、')}）` }
+  }
 }

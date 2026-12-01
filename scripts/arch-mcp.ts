@@ -10,6 +10,9 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod'
 import { REWORK_CATEGORIES, type ReworkCategory } from '../src/model'
 import { ServiceError, createService, tasksOutput } from './agent/service'
+import { docJson, runWriteCommand, type CommandOut, type WriteCommand } from './agent/write'
+import { designLinkOut, designStatusOut } from './agent/design'
+import { evidenceOut } from './agent/evidence'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const svc = createService({ root, client: 'mcp' })
@@ -251,12 +254,13 @@ server.registerTool(
     inputSchema: {
       design: z.string().describe('设计 ID'),
       format: z.enum(['markdown', 'json']).optional().describe('缺省 markdown（与命令行 npm run arch -- tasks <设计> 相同）；json 与 --json 相同'),
+      stage: z.number().int().positive().optional().describe('C9：只列这一阶段（1 先建下层 / 2 再搬关系 / 3 最后删旧）；同 --stage'),
       project,
     },
   },
-  ({ design, format, project }) => {
+  ({ design, format, stage, project }) => {
     try {
-      return { content: [{ type: 'text' as const, text: tasksOutput(svc.tasks(project, design), format) }] }
+      return { content: [{ type: 'text' as const, text: tasksOutput(svc.tasks(project, design, stage ?? null), format) }] }
     } catch (e) {
       return { isError: true, content: [{ type: 'text' as const, text: e instanceof ServiceError ? e.message : String(e) }] }
     }
@@ -264,20 +268,209 @@ server.registerTool(
 )
 
 server.registerTool(
+  'prevention_report',
+  { title: '拦截报告', description: '拦截记录的统计：判定次数与结果、按规则统计的拒绝、扫描中违规数与环度的首末值。', inputSchema: { project } },
+  ({ project }) => reply(() => svc.report(project)),
+)
+
+// ── 第二十八轮 C1、C2、C4（agent-interface §7、§8、§6）：与命令行 --json 同一个出口（AP-1）；没跑成时 isError ──
+
+const said = z.string().optional().describe('人的原话（关口动作必填，DR-5）：只能填人在对话里说的话，原样保存')
+const by = z.string().optional().describe('执行者名，缺省 agent；只作记录')
+const design = z.string().describe('设计 ID')
+
+function out(o: CommandOut) {
+  return { ...(o.exit === 2 ? { isError: true } : {}), content: [{ type: 'text' as const, text: docJson(o.doc) }] }
+}
+const write = (cmd: WriteCommand) => async (input: Record<string, unknown>) => out(await runWriteCommand(svc, cmd, input, 'mcp'))
+
+server.registerTool(
+  'design_new',
+  {
+    title: '新建设计',
+    description:
+      '建一份设计（C1）：design.yaml（起草中，基线 = 描述目录所在仓库的 HEAD）与挂载点的底稿草图。返回写入结果（outcome / applied / rejected / decision）与看图的链接。之后用 sketch_write 落图、design_note 记讨论定下的决定。',
+    inputSchema: {
+      project,
+      id: z.string().describe('设计 ID（字母、数字、. _ -）'),
+      name: z.string().describe('设计名称'),
+      goal: z.string().optional(),
+      mount: z.string().optional().describe('挂载点模块 ID，缺省 root'),
+      lifetime: z.enum(['until-implemented', 'persistent']).optional(),
+      supersedes: z.string().optional().describe('替换的持久草图 ID'),
+      said,
+      by,
+    },
+  },
+  write('design.new'),
+)
+
+server.registerTool(
+  'sketch_write',
+  {
+    title: '写草图',
+    description:
+      '写设计的草图（C1，AP-9）：yaml 整份写入一张（格式错拦整张），或 ops 按操作写入（DesignEditOp[]，坏的一条不落、依赖它的连带不落，其余照常落盘）；withdraw 撤回改动项号。expect 为读取时的指纹，不符整张不落。返回值逐条列出没落的与原因，hints.undescribed 是写入后「代码里有、草图里没有」的模块对。设计已认可时全部不落（先 design_withdraw）。',
+    inputSchema: {
+      project,
+      design,
+      sketch: z.string().optional().describe('整份写入时：挂载点'),
+      yaml: z.string().optional().describe('整份写入时：草图全文（sketch: 顶层键）'),
+      ops: z.array(z.record(z.string(), z.unknown())).optional().describe('按操作写入：DesignEditOp 数组'),
+      withdraw: z.array(z.number().int()).optional().describe('要撤回的改动项号'),
+      expect: z
+        .union([z.string(), z.record(z.string(), z.string())])
+        .optional()
+        .describe('读取时的指纹（整份写入为 sha1；按挂载点为 { 挂载点: sha1 }）'),
+      said,
+      by,
+    },
+  },
+  write('sketch.write'),
+)
+
+server.registerTool(
+  'explainer_write',
+  {
+    title: '写图解',
+    description:
+      '写一个模块的图解（C1）：经同一判别（不进指纹、不改事实、不碰约束）与依据盖章，通过才替换旧图解；不通过 rejected / refused 并列原因。给 design 时写设计里的图解。stale 报出的过期模块逐个写。',
+    inputSchema: {
+      project,
+      module: z.string().describe('模块 ID'),
+      html: z.string().describe('图解 HTML 全文'),
+      design: z.string().optional(),
+      notes: z.string().optional().describe('讲法要求（每行一条）'),
+      said,
+      by,
+    },
+  },
+  write('explainer.write'),
+)
+
+server.registerTool(
+  'design_note',
+  {
+    title: '写设计记录',
+    description:
+      '写设计记录（AP-11）：ops 为 noteDecision（可带 closes、supersedes、keeps）、noteLineage、noteOpen、closeOpen、voidNote、setStage { task, stage, why? }、saveDoc { title, text, module? } 的数组，按条隔离。选项式讨论：给 2–3 个选项 → 人选定 → noteDecision 记 question / options / choice / why → sketch_write 落图。带 keeps 的决定与 voidNote 是人的表态，必须带 said。',
+    inputSchema: { project, design, ops: z.array(z.record(z.string(), z.unknown())), said, by },
+  },
+  write('design.note'),
+)
+
+server.registerTool(
+  'design_goal',
+  {
+    title: '改设计目标',
+    description: '改起草中设计的目标（关口动作，必须带人的原话 said）。',
+    inputSchema: { project, design, text: z.string().describe('目标'), said, by },
+  },
+  write('design.goal'),
+)
+
+server.registerTool(
+  'design_withdraw',
+  {
+    title: '回到起草',
+    description: '把已认可的设计退回起草：撤回认可带来的全部效果（DL-34），之后才能再写草图。关口动作，必须带人的原话 said。',
+    inputSchema: { project, design, said, by },
+  },
+  write('design.withdraw'),
+)
+
+server.registerTool(
+  'design_abandon',
+  { title: '放弃设计', description: '放弃一份设计（关口动作，必须带人的原话 said）。', inputSchema: { project, design, said, by } },
+  write('design.abandon'),
+)
+
+server.registerTool(
+  'design_handoff',
+  {
+    title: '交接条目',
+    description:
+      '加或关一条「需要人做的事」（DL-110）：add 写一条开着的条目（拦认可；afterMerge 为合入后才改的延后项，不拦认可、进任务单 deferred），返回编号 h<N>；close 只收编号（design_status 的 handoffs 里拿），outcome done / dropped，关项必须带 said。',
+    inputSchema: {
+      project,
+      design,
+      add: z.string().optional().describe('要人做的事（原话）'),
+      module: z.string().optional(),
+      file: z.string().optional(),
+      command: z.string().optional(),
+      afterMerge: z.boolean().optional(),
+      close: z.string().optional().describe('要关的条目编号 h<N>'),
+      outcome: z.enum(['done', 'dropped']).optional(),
+      said,
+      by,
+    },
+  },
+  write('design.handoff'),
+)
+
+server.registerTool(
+  'role_set',
+  {
+    title: '设模块角色',
+    description:
+      '在 intent/roles.yaml 设一个模块的角色（core / shared / bus / port / adapter，none 去掉）；草图里写了 role 的以草图为准。必须带人的原话 said（G0-3）。',
+    inputSchema: { project, module: z.string(), role: z.enum(['core', 'shared', 'bus', 'port', 'adapter', 'none']), said, by },
+  },
+  write('role.set'),
+)
+
+server.registerTool(
+  'sketch_early',
+  {
+    title: '提前生效',
+    description: '已认可设计的意图提前写进意图文件（X50）：action preview 只列将写的；apply / revert 写或撤回，必须带人的原话 said。',
+    inputSchema: { project, design, action: z.enum(['preview', 'apply', 'revert']).optional(), said, by },
+  },
+  write('sketch.early'),
+)
+
+server.registerTool(
   'sketch_archive',
   {
     title: '归档 / 晋升设计的草图',
     description:
-      '设计实现、当前版本重新生成后，对当前版本核验一致时归档（X3、X8）：一次性草图把设计状态改为 implemented 并为草图覆盖的模块写确认记录；声明 supersedes 的草图晋升、整份替换对应的持久草图。不一致即拒绝。归档的决定由架构师做出，agent 只代为执行。',
-    inputSchema: { design: z.string().describe('设计 ID'), project },
+      '设计实现、当前版本重新生成后，对当前版本核验一致时归档（X3、X8）：一次性草图把设计状态改为 implemented 并为草图覆盖的模块写确认记录；声明 supersedes 的草图晋升、整份替换对应的持久草图。三关不过即拒绝（state，message 写哪一关）。preview 只看不写；归档必须带人的原话 said。',
+    inputSchema: { project, design, preview: z.boolean().optional(), said, by },
   },
-  ({ design, project }) => reply(() => svc.sketchArchive(project, design)),
+  write('sketch.archive'),
 )
 
 server.registerTool(
-  'prevention_report',
-  { title: '拦截报告', description: '拦截记录的统计：判定次数与结果、按规则统计的拒绝、扫描中违规数与环度的首末值。', inputSchema: { project } },
-  ({ project }) => reply(() => svc.report(project)),
+  'design_status',
+  {
+    title: '设计状态',
+    description:
+      '一份设计的现状（C2）：状态与目标、各张草图与指纹、认可前检查单（与页面同一个函数：canAccept、blockedBy、逐项带锚点）、已认可后的任务计数与阶段、设计版本号与决定记录、开着的交接条目（编号 h<N>）、看图链接。认可是人在页面上做的：等 design.status 为 accepted 再按阶段取任务单。',
+    inputSchema: { project, design },
+  },
+  ({ project, design }) => out(designStatusOut(svc, { project, design })),
+)
+
+server.registerTool(
+  'design_link',
+  {
+    title: '设计的看图链接',
+    description:
+      '给人看图的深链（AP-8：ARCH_DESK_URL + hash 路由；没设时 url 为 null，只给 path）与离能认可还差什么（检查单）。sketch 定到那一张，select 选中一个模块或关系（m:… / r:…）。',
+    inputSchema: { project, design: z.string().optional(), sketch: z.string().optional(), select: z.string().optional() },
+  },
+  ({ project, design, sketch, select }) => out(designLinkOut(svc, { project, design, sketch, select })),
+)
+
+server.registerTool(
+  'evidence',
+  {
+    title: '依据',
+    description:
+      '一处结论的依据（C4，与页面「依据 ›」同一个函数）：锚点 <种类>:<键>[@<上下文>]——m 模块、r 关系、d 依赖（a->b）、b 本层模块对（a=>b）、t 待办、x 设计偏差（须 @design:<设计>）、f 文件[:行]、u 规则；上下文缺省当前版本。返回描述原文、代码事实（缺的标 missing）、规则原文、检查输出，以及可复制的引用 copyRef。',
+    inputSchema: { project, anchor: z.string().describe('锚点，如 b:kit=>pipeline.provider、m:pipeline.provider.gate@design:split-pull') },
+  },
+  ({ project, anchor }) => out(evidenceOut(svc, { project, anchor })),
 )
 
 await server.connect(new StdioServerTransport())

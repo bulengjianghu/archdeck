@@ -23,3 +23,4 @@ export {
   type TaskModuleMark,
   type TaskNodeMark,
 } from './taskView'
+export { parseAnchor as parseEvidenceAnchor, evidenceOf, EVIDENCE_ANCHOR_KINDS, type EvidenceAnchor, type EvidenceAnchorKind, type EvidenceCore, type AnchorContext as EvidenceAnchorContext } from './evidence'

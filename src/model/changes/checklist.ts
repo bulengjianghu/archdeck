@@ -5,12 +5,29 @@
  * 除「没有图解」外都拦认可；「认可」按钮只看它（DL-94：acceptGate，与检查单同一个函数）。
  * 「没有图解的新模块」的图解有无由调用方以参数传入（03 §2.3）。
  */
-import { HANDOFF_OUTCOME_LABEL, type DesignNotes, type HandoffOutcome, type RecordMismatch } from '../design/notes'
+import {
+  HANDOFF_OUTCOME_LABEL,
+  blockingHandoffs,
+  deletionRecord,
+  keptIds,
+  liveDecisions,
+  recordMismatches,
+  type DesignNotes,
+  type HandoffOutcome,
+  type NoteLineage,
+  type RecordMismatch,
+} from '../design/notes'
 import { ROOT_MOUNT } from '../types'
 import type { SketchSet } from '../intent/types'
 import { locateAll } from '../intent/edit/locate'
 import { sketchStrata, stratumBandOf, UNSTRATIFIED } from '../intent/edit/strata'
-import type { DriftItem } from './drift'
+import { baselineDrift, type DriftItem } from './drift'
+import type { Checklist as ContractChecklist, ChecklistItem as ContractItem, CheckKind as ContractKind } from '../contracts/agentInterface'
+import { CHECK_KIND_ORDER } from '../contracts/agentInterface'
+import type { ModelIndex, SketchEntity } from '../types'
+import type { SketchValidationIssue } from '../intent/types'
+import { validateSketch } from '../intent/validate'
+import { changeItems, type ChangeItem } from './items'
 
 export type CheckKind = 'unsaved' | 'invalid' | 'pending' | 'unassigned' | 'drift' | 'record' | 'handoff' | 'explainer'
 
@@ -139,7 +156,7 @@ const DESIGN_FILE = /(^|\/)designs\/[^/]+\/design\.ya?ml$/
  * 记录类（交到设计的 design.yaml、说的是决定 / 血缘 / 待定）在它之后的轮次已有记录写进 notes.yaml 时算已处理。
  */
 export function handoffFate(h: HandoffEntry, notes: DesignNotes): { fate: HandoffFate; outcome?: HandoffOutcome } {
-  const closed = notes.handoffs.find(x => x.key === h.key)
+  const closed = notes.handoffs.find(x => x.key === h.key && x.outcome)
   if (closed) return { fate: 'closed', outcome: closed.outcome }
   if (h.goal) return { fate: 'open' }
   if (h.command || PROCESS.test(h.text)) return { fate: 'process' }
@@ -261,3 +278,152 @@ export function handoffEntries(
     )
   })
 }
+
+// ── 第二十八轮 AP-7、DL-109：契约形状的检查单（页面「改动」页与 `arch design status` / `design link` 同一个函数） ──
+
+
+export const CONTRACT_KIND_LABELS: Record<ContractKind, string> = {
+  invalid: '校验',
+  pending: '待重连',
+  unassigned: '未归层',
+  drift: '基线之后已变',
+  record: '记录与草图不一致',
+  handoff: '需要你做的事',
+  structure: '结构漏边',
+  explainer: '没有图解的新模块',
+}
+
+/** DL-109：写理由放行（design.yaml 的 waivers） */
+export interface DesignWaiver {
+  kind: 'inbound'
+  module: string
+  reason?: string
+}
+
+export interface ChecklistOfInput {
+  design: string
+  sketches: SketchSet
+  /** 设计的基线（base.commit 那一版；没有时为当前版本） */
+  baseline: ModelIndex
+  /** 当前版本（校验与基线之后已变） */
+  current: ModelIndex
+  /** 持久草图（校验的上下文） */
+  persistent: readonly SketchEntity[]
+  notes: DesignNotes
+  /** 有图解的模块 ID（设计里的图解目标） */
+  explained: ReadonlySet<string>
+  waivers?: readonly DesignWaiver[]
+  /** 编号表的键（O5 删除记录） */
+  tableKeys?: readonly string[]
+  /** 设计没有基线提交时不算「基线之后已变」 */
+  hasBase?: boolean
+}
+
+const allModules = (sketches: SketchSet) => new Map(Object.values(sketches).flatMap(d => locateAll(d).map(m => [m.id, m.node] as const)))
+const allRelations = (sketches: SketchSet) => Object.values(sketches).flatMap(d => d.relations ?? [])
+const within = (x: string, m: string) => x === m || x.startsWith(`${m}.`)
+
+/**
+ * DL-109：结构漏边——① 设计新增的模块在全设计里没有任何入边（核心模块可写理由放行，放行了的不列）；
+ * ② 被删或被合并的基线模块的入边，既没有改挂到它的去向（血缘、合并），也没有随来源一起删掉。每项带锚点（EV-7）
+ */
+export function structureLeaks(
+  design: string,
+  sketches: SketchSet,
+  baseline: ModelIndex,
+  lineage: readonly NoteLineage[],
+  items: readonly ChangeItem[] = changeItems(sketches, baseline, design),
+  waivers: readonly DesignWaiver[] = [],
+): ContractItem[] {
+  const mods = allModules(sketches)
+  const rels = allRelations(sketches)
+  const nameOf = (id: string) => mods.get(id)?.name ?? baseline.modules.get(id)?.name ?? id
+  const out: ContractItem[] = []
+  const waived = new Set(waivers.filter(w => w.kind === 'inbound').map(w => w.module))
+  // ①
+  const added = items.filter(x => x.kind === 'added' && x.entity === 'module').flatMap(x => x.modules)
+  for (const id of [...new Set(added)]) {
+    if (!mods.has(id) || rels.some(r => within(r.to, id) && !within(r.from, id))) continue
+    const core = mods.get(id)?.role === 'core'
+    if (core && waived.has(id)) continue
+    out.push({ kind: 'structure', key: `inbound:${id}`, text: `${nameOf(id)}没有调用方`, blocks: true, waivable: core, anchor: `m:${id}@design:${design}` })
+  }
+  // ②
+  const removed = new Set(items.filter(x => x.entity === 'module').flatMap(x => x.removed).filter(id => !mods.has(id)))
+  if (!removed.size) return out
+  const next = new Map<string, string[]>()
+  for (const l of lineage) if (!l.void) for (const f of l.from) next.set(f, [...(next.get(f) ?? []), ...l.to])
+  for (const x of items) if (x.entity === 'module' && x.removed.length && mods.has(x.id)) for (const f of x.removed) next.set(f, [...(next.get(f) ?? []), x.id])
+  const gone = (id: string) => [...removed].some(m => within(id, m))
+  const designIds = new Set(rels.map(r => r.id))
+  for (const r of baseline.relations.values()) {
+    const target = [...removed].find(m => within(r.to, m))
+    if (!target || gone(r.from) || designIds.has(r.id)) continue
+    const dest = next.get(target) ?? []
+    const rehung = dest.some(d => rels.some(x => (within(x.from, r.from) || within(r.from, x.from)) && within(x.to, d)))
+    if (rehung) continue
+    out.push({
+      kind: 'structure',
+      key: `rehang:${r.id}`,
+      text: `${nameOf(r.from)} → ${nameOf(r.to)}（${r.id}）没有改挂到新去处，也没有删掉来源`,
+      blocks: true,
+      waivable: false,
+      anchor: `r:${r.id}@design:${design}`,
+    })
+  }
+  return out
+}
+
+/** AP-7：契约形状的认可前检查单（agent-interface §8.1）；「未保存的张」随编辑会话撤掉 */
+export function checklistOf(i: ChecklistOfInput): ContractChecklist {
+  const D = i.design
+  const at = (x: { module?: string; relation?: string }) => (x.relation ? `r:${x.relation}@design:${D}` : x.module ? `m:${x.module}@design:${D}` : undefined)
+  const items: ContractItem[] = []
+  const nameOf = (id: string) => allModules(i.sketches).get(id)?.name ?? i.current.modules.get(id)?.name ?? i.baseline.modules.get(id)?.name ?? id
+  const issues: (SketchValidationIssue & { mount: string })[] = []
+  for (const [mount, def] of Object.entries(i.sketches)) {
+    const v = validateSketch(def, { persistent: i.persistent, index: i.current, file: `designs/${D}/sketches/${mount}.yaml`, design: i.sketches })
+    issues.push(...[...v.errors, ...v.warnings].map(x => ({ ...x, mount })))
+  }
+  for (const x of issues) {
+    const pending = x.code === 'sketch.pending'
+    const anchor = at(x.target)
+    items.push({
+      kind: pending ? 'pending' : 'invalid',
+      key: pending ? `pending:${x.target.relation ?? x.mount}` : `invalid:${x.mount}:${x.code}:${x.target.relation ?? x.target.module ?? x.target.interface ?? ''}`,
+      text: pending ? `关系「${x.target.relation ?? '?'}」待重连` : x.message,
+      blocks: true,
+      waivable: false,
+      ...(anchor ? { anchor } : {}),
+    })
+  }
+  for (const u of unassignedOf(i.sketches))
+    items.push({ kind: 'unassigned', key: `unassigned:${u.module}`, text: `${nameOf(u.module)} 没有归层`, blocks: true, waivable: false, anchor: `m:${u.module}@design:${D}` })
+  if (i.hasBase !== false)
+    for (const d of baselineDrift({ sketches: i.sketches, baseline: i.baseline, current: i.current, kept: keptIds(i.notes) })) {
+      const anchor = at(d.entity === 'module' ? { module: d.id } : d.entity === 'relation' ? { relation: d.id } : {})
+      items.push({ kind: 'drift', key: `drift:${d.key}`, text: d.message, blocks: true, waivable: false, ...(anchor ? { anchor } : {}) })
+    }
+  const ids = [...allModules(i.sketches).keys(), ...allRelations(i.sketches).map(r => r.id), ...i.current.modules.keys()]
+  const removed = deletionRecord({ baseline: [...i.baseline.modules.keys(), ...i.baseline.relations.keys()], tableKeys: i.tableKeys ?? [], lineage: i.notes.lineage })
+  for (const r of recordMismatches(i.notes, ids, removed)) items.push({ kind: 'record', key: `record:${r.id}`, text: r.message, blocks: true, waivable: false })
+  for (const h of blockingHandoffs(i.notes))
+    items.push({ kind: 'handoff', key: h.id, text: h.text, blocks: true, waivable: false, ...(h.module ? { anchor: `m:${h.module}@design:${D}` } : {}) })
+  const changeList = changeItems(i.sketches, i.baseline, D)
+  items.push(...structureLeaks(D, i.sketches, i.baseline, i.notes.lineage, changeList, i.waivers ?? []))
+  const fresh = changeList.filter(x => x.kind === 'added' && x.entity === 'module').flatMap(x => x.modules)
+  for (const id of [...new Set(fresh)].filter(id => !i.explained.has(id)))
+    items.push({ kind: 'explainer', key: `explainer:${id}`, text: `新模块「${nameOf(id)}」还没有图解`, blocks: false, waivable: false, anchor: `m:${id}@design:${D}` })
+  items.sort((a, b) => CHECK_KIND_ORDER.indexOf(a.kind) - CHECK_KIND_ORDER.indexOf(b.kind))
+  return { canAccept: !items.some(x => x.blocks), blockedBy: contractGate(items), items }
+}
+
+/** 「认可」能不能做：第一类拦的条目「结构漏边 2 项」；全绿为 null */
+export function contractGate(items: readonly ContractItem[]): string | null {
+  const first = items.find(x => x.blocks)
+  if (!first) return null
+  return `${CONTRACT_KIND_LABELS[first.kind]} ${items.filter(x => x.blocks && x.kind === first.kind).length} 项`
+}
+
+/** 决定是否仍有效（任务单与上下文包同口径），给 design status 的计数 */
+export const liveDecisionCount = (n: DesignNotes) => liveDecisions(n).length

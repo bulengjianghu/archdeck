@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
-import { SKETCHES_DIR, isOwnedFile, type Baseline, type ClarityCounts, type LedgerEntry, type OwnedRecord } from '../../src/model'
+import { SKETCHES_DIR, compareOwned, isOwnedFile, type Issue, type Baseline, type ClarityCounts, type LedgerEntry, type OwnedRecord } from '../../src/model'
 import { DESIGNS_DIR, GOVERNANCE_DIR, isModelFile } from '../readModelDir'
 
 export { GOVERNANCE_DIR }
@@ -149,6 +149,31 @@ export function ownedHashes(projectDir: string): Record<string, string> {
   return out
 }
 
+/** G0-1 c：起草中（draft / reviewing）设计的草图目录前缀——不登记指纹、不比对 */
+export function draftSketchPrefixes(projectDir: string): string[] {
+  const root = path.join(projectDir, DESIGNS_DIR)
+  if (!fs.existsSync(root)) return []
+  const out: string[] = []
+  for (const d of fs.readdirSync(root, { withFileTypes: true })) {
+    if (!d.isDirectory()) continue
+    let status = 'draft'
+    try {
+      const m = /^\s*status:\s*['"]?([a-z]+)/m.exec(fs.readFileSync(path.join(root, d.name, 'design.yaml'), 'utf8'))
+      if (m) status = m[1]
+    } catch {
+      continue
+    }
+    if (status === 'draft' || status === 'reviewing') out.push(`${DESIGNS_DIR}/${d.name}/${SKETCHES_DIR}/`)
+  }
+  return out
+}
+
+/** X6 + G0-1 c：项目的指纹比对（lint:model、agent 接口、页面同一口径） */
+export function ownedIssues(modelRoot: string, project: string): Issue[] {
+  const dir = path.join(modelRoot, project)
+  return compareOwned(readOwned(governanceDir(modelRoot, project)), ownedHashes(dir), draftSketchPrefixes(dir))
+}
+
 /** `arch own --files` 的一条路径不能登记（不是人拥有的文件、越出描述目录） */
 export class OwnedFilesError extends Error {}
 
@@ -165,7 +190,8 @@ export function registerOwned(
 ): { file: string; files: string[]; removed: string[] } {
   const dir = path.join(modelRoot, project)
   if (!only) {
-    const files = ownedHashes(dir)
+    const drafts = draftSketchPrefixes(dir)
+    const files = Object.fromEntries(Object.entries(ownedHashes(dir)).filter(([f]) => !drafts.some(p => f.startsWith(p))))
     const file = writeOwned(governanceDir(modelRoot, project), { updatedAt: at, files })
     return { file, files: Object.keys(files).sort(), removed: [] }
   }

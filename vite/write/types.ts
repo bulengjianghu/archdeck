@@ -15,6 +15,8 @@ export interface WriteCtx {
   actor: Actor
   /** 人的原话（DR-5） */
   said?: string
+  /** 命令行参数原文（DR-6：原话不得与参数原样相同） */
+  argv?: readonly string[]
   /** 界面认可写的理由 */
   reason?: string
   /** 测试注入 */

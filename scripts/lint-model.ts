@@ -16,7 +16,6 @@ import {
   assignFiles,
   checkSketches,
   clarityIssues,
-  compareOwned,
   contractCoverage,
   contractNote,
   gateSeverity,
@@ -56,7 +55,7 @@ import { historyOptions, readSourceHistory } from '../vite/readHistory'
 import { readSourceTree } from '../vite/readSource'
 import { readModelAt } from '../vite/readGit'
 import { readCodeDeps } from '../vite/readDeps'
-import { governanceDir, measureClarityProcess, ownedHashes, readBaseline, readOwned } from '../vite/governanceStore'
+import { governanceDir, measureClarityProcess, ownedIssues, readBaseline } from '../vite/governanceStore'
 import { activeEarly } from '../vite/writeModel'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -192,7 +191,7 @@ for (const entry of dirs) {
   let governanceNote = ''
   const project = currentOf.get(dir)
   // X6：当前版本比对人拥有文件的指纹
-  if (project) issues.push(...compareOwned(readOwned(governanceDir(modelRoot, project)), ownedHashes(dir)))
+  if (project) issues.push(...ownedIssues(modelRoot, project))
   const tree = project ? readSourceTree(modelRoot, project, root) : null
   if (tree?.status === 'local') {
     const own = assignFiles(index, tree.files, index.model.sourceIgnore)

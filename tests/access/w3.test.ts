@@ -505,10 +505,11 @@ describe('A-6（联调 64）sketch archive 的设计也认 --design（契约 X10
       })
     const byFlag = run(['sketch', 'archive', '--design', 'nope', '--project', 'app'])
     const byPos = run(['sketch', 'archive', 'nope', '--project', 'app'])
-    expect([byFlag.status, byFlag.stderr.trim()]).toEqual([2, '设计不存在：nope'])
+    // 第二十八轮 C1：归档经写入层，没跑成写「没跑成（<code>）：…」（AP-4）
+    expect([byFlag.status, byFlag.stderr.trim()]).toEqual([2, '没跑成（design）：设计不存在：nope'])
     expect([byPos.status, byPos.stderr.trim()]).toEqual([byFlag.status, byFlag.stderr.trim()])
     const none = run(['sketch', 'archive', '--project', 'app'])
     expect(none.status).toBe(2)
-    expect(none.stderr).toMatch(/^用法：npm run arch -- sketch archive/)
+    expect(none.stderr).toMatch(/^没跑成（usage）：缺少 design/)
   }, 60_000)
 })

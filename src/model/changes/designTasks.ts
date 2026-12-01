@@ -14,6 +14,7 @@ import type { SketchSet } from '../intent/types'
 import { locateAll } from '../intent/edit/locate'
 import type { TaskBrief } from './tasks'
 import { taskList, taskMarkdown, type TaskInput, type TaskList } from './tasks'
+import { stagedTaskList, type StagedTaskList } from './stages'
 
 export interface DesignTaskInput extends Omit<TaskInput, 'checks'> {
   /** 当前版本 */
@@ -69,3 +70,7 @@ export function taskBrief(design: string, notes: DesignNotes | null | undefined,
     explainers: [...explainerTargets].sort().map(t => `designs/${design}/explainers/${t}.html`),
   }
 }
+
+/** C9（TS-1–TS-5）：分阶段的设计任务单——命令行、MCP、页面同一个出口（stage 给了时只列那一阶段） */
+export const designStagedTaskList = (i: DesignTaskInput, notes: DesignNotes | null | undefined, stage?: number | null, rank?: (id: string) => number): StagedTaskList =>
+  stagedTaskList(designTaskList(i), notes, stage, rank)

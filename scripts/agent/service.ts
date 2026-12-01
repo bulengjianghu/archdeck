@@ -12,11 +12,10 @@ import {
   checkDependency,
   checkSketches,
   parseChangeTable,
-  designTaskList,
+  designStagedTaskList,
   taskMarkdown,
   type SketchSet,
   type TaskList,
-  compareOwned,
   parseDesignSketches,
   compareDesign,
   describeModule,
@@ -103,10 +102,9 @@ import {
   BASELINE_FILE,
   OWNED_FILE,
   governanceDir,
-  ownedHashes,
+  ownedIssues,
   readBaseline,
   readLedger,
-  readOwned,
   registerOwned,
   OwnedFilesError,
   sourceCommit,
@@ -263,7 +261,7 @@ export function createService(opts: ServiceOptions) {
     if (hit && !fresh && hit.stamp === stamp) return hit
     const { index, issues: loadIssues } = loadModel(payload.files)
     // X6：人拥有文件的指纹比对，与 lint:model 同一函数
-    const issues = [...loadIssues, ...compareOwned(readOwned(gov), ownedHashes(path.join(modelRoot, project)))]
+    const issues = [...loadIssues, ...ownedIssues(modelRoot, project)]
     const own = assignFiles(index, tree.files, index.model.sourceIgnore)
     const deps = readCodeDeps(tree.root, tree.files, tree.packages)
     const report = governanceReport(index, own, tree, deps, readBaseline(gov))
@@ -772,6 +770,12 @@ export function createService(opts: ServiceOptions) {
       return projectOfDesign(p, design)
     },
 
+    /** 第二十八轮 L-API：写命令与 design status 要的上下文——项目（按设计或模块推出）、归档三关、代码事实（懒加载，与读命令同一份） */
+    writeContext(p?: string, design?: string, module?: string) {
+      const project = design ? projectOfDesign(p, design) : projectOfModule(p, module)
+      return { project, modelRoot, root: opts.root, archiveOpts: archiveOpts(project), facts: () => load(project), invalidate: () => cache.delete(project) }
+    },
+
     sketchCheck(
       p?: string,
       design?: string,
@@ -815,7 +819,7 @@ export function createService(opts: ServiceOptions) {
      * TK-2–TK-4、DL-36、DL-37：设计的任务单——改动项（相对基线，号取 changes.json）的状态由各张草图对当前版本的核验推出；
      * 命令行 arch tasks 与 MCP 工具 tasks 走这一个函数、同一份结果（页面用同一个模型层函数）。
      */
-    tasks(p: string | undefined, design: string): { project: string; list: TaskList; markdown: string } {
+    tasks(p: string | undefined, design: string, stage?: number | null): { project: string; list: TaskList; markdown: string } {
       const project = projectOfDesign(p, design)
       const dir = path.join(modelRoot, project)
       const files = designSketches(dir, design)
@@ -838,20 +842,26 @@ export function createService(opts: ServiceOptions) {
         table = null
       }
       // R4（LY-20）：与页面「改动」标签的任务单同一个函数
-      const list = designTaskList({
-        design,
-        name: info.name,
-        status: info.status,
-        approval: info.approval,
-        sketches,
-        baseline,
-        current,
-        accepted: info.accepted ?? [],
-        table: parseChangeTable(table),
-        facts,
-        // DL-89：实施约定的素材（与页面同一份 notes.yaml 与图解目标）
-        brief: taskBrief(design, recordOf(path.join(dir, 'designs', design)), Object.keys(readDesignExplainers(path.join(dir, 'designs', design))), sketches),
-      })
+      const notes = recordOf(path.join(dir, 'designs', design))
+      // C9：分阶段（TS-1–TS-4），同一出口
+      const list = designStagedTaskList(
+        {
+          design,
+          name: info.name,
+          status: info.status,
+          approval: info.approval,
+          sketches,
+          baseline,
+          current,
+          accepted: info.accepted ?? [],
+          table: parseChangeTable(table),
+          facts,
+          // DL-89：实施约定的素材（与页面同一份 notes.yaml 与图解目标）
+          brief: taskBrief(design, notes, Object.keys(readDesignExplainers(path.join(dir, 'designs', design))), sketches),
+        },
+        notes,
+        stage ?? null,
+      )
       return { project, list, markdown: taskMarkdown(list) }
     },
 

@@ -235,6 +235,8 @@ export interface ArchiveOptions {
   ratchet?: (index: ModelIndex) => { errors: readonly { message: string }[] | null; note?: string; relations?: ReadonlyMap<string, ConfirmStatus> }
   /** X49：晋升前后当前版本的 lint 问题数（同棘轮的时机才算）；没给时预览写「没算」 */
   lint?: (before: readonly RawFile[], after: readonly RawFile[]) => { delta: LintDelta | null; note?: string }
+  /** 设计基线那一版的描述（缺省按项目描述目录所在仓库读 git；写入层在临时副本上跑时由调用方按真目录给） */
+  baseFiles?: (commit: string) => RawFile[] | null
 }
 
 /** 写 YAML 节点：标量数组用行内写法（与人拥有文件的写法一致） */
@@ -387,7 +389,7 @@ function archivePlan(modelRoot: string, project: string, design: string, root: s
   const versions = () => {
     if (vs) return vs
     const commit = info.base?.commit
-    const baseFiles = commit ? readModelAt(dir, commit) : null
+    const baseFiles = commit ? (opts.baseFiles ? opts.baseFiles(commit) : readModelAt(dir, commit)) : null
     vs = baseFiles ? [index, loadModel(baseFiles).index] : [index]
     return vs
   }

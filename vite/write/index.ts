@@ -8,3 +8,8 @@ export * from './notes'
 export * from './sketch'
 export * from './status'
 export * from './explainer'
+export * from './atomic'
+export * from './decisions'
+export * from './actions'
+// 与旧的同名追加函数（./model）重名：入口导出新签名（ctx），旧的从 ./model 或旧路径 vite/writeModel 引
+export { appendAllow, appendIgnore, appendReviewed } from './actions'

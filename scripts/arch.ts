@@ -92,7 +92,6 @@ import {
   CLARITY_KIND_LABELS,
   type ClarityTally,
   BASIS_CHANGE_LABELS,
-  explainerCopyLine,
   REWORK_CATEGORIES,
   RULE_LABELS,
   tierNoteText,
@@ -110,6 +109,9 @@ import { runStale, staleText } from './agent/stale'
 import { runSketchValidate } from './agent/sketchValidate'
 import { runSummary, summaryText } from './agent/summary'
 import { measureClarityProcess } from '../vite/governanceStore'
+import { cliInput, docJson, errorOut, runWriteCommand, type CommandOut, type WriteCommand } from './agent/write'
+import { designLinkOut, designStatusOut } from './agent/design'
+import { evidenceOut } from './agent/evidence'
 import { resolveModelRoot } from '../vite/readModelDir'
 import { deriveWorkspaceRoot } from './workspace'
 
@@ -117,9 +119,38 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const argv = process.argv.slice(2).filter(a => a !== '--')
 const flags = new Map<string, string | true>()
 const args: string[] = []
+// 第二十八轮 C1、C2、C4、C9：这些命令的值参数（只在这些命令里取值：别的命令里 --text 等仍是开关）
+const AGENT_CMDS = new Set(['design', 'sketch', 'explainer', 'role', 'evidence', 'tasks'])
+const AGENT_VALUES = [
+  '--id',
+  '--name',
+  '--goal',
+  '--mount',
+  '--lifetime',
+  '--supersedes',
+  '--said',
+  '--by',
+  '--file',
+  '--ops',
+  '--expect',
+  '--expect-json',
+  '--module',
+  '--text',
+  '--add',
+  '--command',
+  '--close',
+  '--outcome',
+  '--role',
+  '--select',
+  '--notes',
+  '--stage',
+  '--format',
+]
+const agentCmd = AGENT_CMDS.has(argv.find((a, k) => !a.startsWith('--') && !(k > 0 && ['--project', '--design', '--schema'].includes(argv[k - 1]))) ?? '')
 for (let i = 0; i < argv.length; i++) {
   const a = argv[i]
   if (!a.startsWith('--')) args.push(a)
+  else if (agentCmd && AGENT_VALUES.includes(a)) flags.set(a.slice(2), argv[++i] ?? '')
   else if (
     [
       '--project',
@@ -570,8 +601,57 @@ function slice(): number {
   })
 }
 
+/** 第二十八轮 C1、C2、C4：同一个出口（AP-1）；--json 只有一份 JSON，没跑成 2 时仍给 error（AP-4） */
+function emit(o: CommandOut): number {
+  if (asJson) console.log(docJson(o.doc))
+  else if (o.exit === 2) console.error(o.text)
+  else console.log(o.text)
+  return o.exit
+}
+
+/** C1 写命令；--schema 只认 1（AP-3） */
+async function agentWrite(c: WriteCommand, positional: readonly string[]): Promise<number> {
+  const schema = str('schema')
+  if (schema !== undefined && schema !== '1') return emit(errorOut(`arch.${c}`, 'schema', `不支持的 schemaVersion：${schema}（只有 1）`))
+  try {
+    return emit(await runWriteCommand(svc, c, cliInput(c, flags, positional, argv), 'cli'))
+  } catch (e) {
+    if (e instanceof Error && e.constructor.name === 'WriteFailure') return emit(errorOut(`arch.${c}`, (e as unknown as { code: 'usage' }).code, e.message))
+    throw e
+  }
+}
+
+const DESIGN_WRITES: Record<string, WriteCommand> = {
+  new: 'design.new',
+  note: 'design.note',
+  goal: 'design.goal',
+  withdraw: 'design.withdraw',
+  abandon: 'design.abandon',
+  handoff: 'design.handoff',
+}
+
 async function run(): Promise<number> {
   switch (cmd) {
+    case 'design': {
+      // C1、C2（agent-interface §7、§8）
+      const sub = rest[0]
+      if (sub && DESIGN_WRITES[sub]) return agentWrite(DESIGN_WRITES[sub], rest.slice(1))
+      const input = { project, design: str('design') ?? rest[1], sketch: str('sketch'), select: str('select') }
+      if (sub === 'status') return emit(designStatusOut(svc, input))
+      if (sub === 'link') return emit(designLinkOut(svc, input))
+      return emit(
+        errorOut(
+          'arch.design',
+          'usage',
+          '用法：npm run arch -- design new|note|goal|withdraw|abandon|handoff|status|link --project P --design D …（见 docs/architecture/agent-interface.md §7、§8）',
+        ),
+      )
+    }
+    case 'role':
+      if (rest[0] === 'set') return agentWrite('role.set', rest.slice(1))
+      return emit(errorOut('arch.role', 'usage', '用法：npm run arch -- role set --module <ID> --role core|shared|bus|port|adapter|none --said "<原话>"'))
+    case 'evidence':
+      return emit(evidenceOut(svc, { project, anchor: rest[0] }))
     case 'gate':
       return gate()
     case 'diff':
@@ -675,7 +755,11 @@ async function run(): Promise<number> {
     case 'tasks': {
       const design = str('design') ?? rest[0]
       if (!design) throw new ServiceError('用法：npm run arch -- tasks <设计> [--json]（或 --design <设计>；项目按设计推出）')
-      console.log(tasksOutput(svc.tasks(project, design), asJson ? 'json' : 'markdown'))
+      // C9：--stage n 只列那一阶段（TS-1–TS-4）；--format md|json
+      const stage = str('stage') ? Number(str('stage')) : null
+      if (stage !== null && !(Number.isInteger(stage) && stage > 0)) throw new ServiceError('--stage 要是正整数')
+      const format = asJson || str('format') === 'json' ? 'json' : 'markdown'
+      console.log(tasksOutput(svc.tasks(project, design, stage), format === 'json' ? 'json' : 'markdown'))
       return 0
     }
     case 'sketch': {
@@ -691,39 +775,13 @@ async function run(): Promise<number> {
         else console.log(archivePreviewText(pv))
         return 0
       }
-      if (rest[0] === 'early' && design) {
-        // X50：提前生效（只由人执行）：缺省预览，--apply 写，--revert 撤回
-        const action = flags.has('apply') ? 'apply' : flags.has('revert') ? 'revert' : 'preview'
-        const r = svc.sketchEarly(project, design, action)
-        if (asJson) console.log(JSON.stringify(r, null, 2))
-        else if ('plan' in r && r.plan) {
-          console.log(r.active ? `提前生效中（${r.active.at}）：${r.active.what.join('；')}` : '没有生效中的提前生效')
-          console.log(r.plan.edits.length ? r.plan.edits.map(e => `将写 ${e.file}：${e.what}`).join('\n') : '没有要写的（意图文件已与草图一致）')
-        } else if ('result' in r && r.result)
-          console.log(
-            r.result.noop
-              ? '空操作：没有要写或要撤回的'
-              : `${action === 'apply' ? '已提前生效' : '已撤回提前生效'}：${r.result.files.join('、')}（指纹已登记）`,
-          )
-        return 0
-      }
-      if (rest[0] !== 'archive' || !design)
-        throw new ServiceError(
-          '用法：npm run arch -- sketch archive|preview|list|early <设计> [--apply|--revert]（或 --design <设计>；项目按设计推出）｜sketch validate --sketch <文件>',
-        )
-      const r = svc.sketchArchive(project, design)
-      if (asJson) console.log(JSON.stringify(r, null, 2))
-      else {
-        console.log(
-          r.outcome === 'promote'
-            ? `已晋升：草图与持久草图合并（草图写了的覆盖、没写的保留，X48）写入 ${(r.promotedAll ?? [r.promoted]).join('、')}；设计「${design}」状态改为 implemented（${r.file}）`
-            : `已归档：设计「${design}」状态改为 implemented（${r.file}）`,
-        )
-        if (r.reviewed) console.log(`确认记录 ${r.reviewed.count} 条已写入 ${r.reviewed.file}（来源 sketch:${design}）`)
-        // EX-16：设计里的模块图解复制到当前版本（同名不覆盖）
-        if (r.explainers) console.log(explainerCopyLine(r.explainers))
-      }
-      return 0
+      // C1：写草图、提前生效、归档都经写入层（early apply / revert、archive 要 --said）
+      if (rest[0] === 'early') return agentWrite('sketch.early', rest.slice(1))
+      if (rest[0] === 'archive') return agentWrite('sketch.archive', rest.slice(1))
+      if (rest[0] === 'write') return agentWrite('sketch.write', rest.slice(1))
+      throw new ServiceError(
+        '用法：npm run arch -- sketch write|archive|preview|list|early <设计> [--apply|--revert] [--said "<原话>"]（或 --design <设计>）｜sketch validate --sketch <文件>',
+      )
     }
     case 'classify': {
       const design = str('design') ?? rest[0]
@@ -771,6 +829,8 @@ async function run(): Promise<number> {
       return 0
     }
     case 'explainer': {
+      // C1：智能体写图解（判别通过才替换）
+      if (rest[0] === 'write') return agentWrite('explainer.write', rest.slice(1))
       const task = str('origin')
       const r = svc.explainers(
         project,

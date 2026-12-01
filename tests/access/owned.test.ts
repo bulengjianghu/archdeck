@@ -5,8 +5,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
-import { compareOwned } from '../../src/model'
-import { OwnedFilesError, governanceDir, ownedFingerprint, ownedHashes, readOwned, registerOwned, touchOwned } from '../../vite/governanceStore'
+import { OwnedFilesError, governanceDir, ownedFingerprint, ownedHashes, ownedIssues, readOwned, registerOwned, touchOwned } from '../../vite/governanceStore'
 import { appendAllow, appendFeedback } from '../../vite/writeModel'
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'arch-owned-'))
@@ -18,7 +17,8 @@ function write(rel: string, text: string) {
   fs.mkdirSync(path.dirname(path.join(P, rel)), { recursive: true })
   fs.writeFileSync(path.join(P, rel), text)
 }
-const lint = () => compareOwned(readOwned(governanceDir(modelRoot, 'p')), ownedHashes(P))
+// G0-1 c：与 lint:model 同一口径（起草中设计的草图不比对）
+const lint = () => ownedIssues(modelRoot, 'p')
 
 beforeEach(() => {
   fs.rmSync(P, { recursive: true, force: true })
@@ -29,7 +29,7 @@ beforeEach(() => {
   )
   write('modules/m.yaml', 'modules:\n  - { id: a.x, name: X, parent: a, responsibility: x }\n')
   write('rules.yaml', 'rules:\n  allow: []\n')
-  write('designs/d/design.yaml', 'design:\n  name: D\n  revisions:\n    - { id: r1 }\n')
+  write('designs/d/design.yaml', 'design:\n  name: D\n  status: accepted\n  revisions:\n    - { id: r1 }\n')
   write('designs/d/sketches/root.yaml', 'sketch: { id: d, mount: root, modules: [{ id: a, name: A, kind: layer, children: [{ id: a.y, name: Y }] }] }\n')
   write('designs/d/sketch.yaml', 'sketch: { id: d }\n')
   write('designs/d/r1/system.yaml', 'system: { id: p, name: P }')
@@ -77,6 +77,30 @@ describe('X6 指纹门禁', () => {
     // 不是人拥有的文件不登记
     touchOwned(modelRoot, 'p', 'modules/m.yaml')
     expect(Object.keys(readOwned(governanceDir(modelRoot, 'p'))!.files)).toEqual(['rules.yaml'])
+  })
+})
+
+describe('G0-1 c（第二十八轮）：起草中的设计草图不登记指纹、不比对', () => {
+  it('draft / reviewing 设计的 sketches/* 不进 arch own、不报 owned.changed；design.yaml 照旧；认可后的照旧比对', () => {
+    write('designs/e/design.yaml', 'design:\n  name: E\n  status: draft\n')
+    write('designs/e/sketches/root.yaml', 'sketch: { id: e, mount: root, modules: [{ id: a, name: A, kind: layer }] }\n')
+    const r = registerOwned(modelRoot, 'p')
+    expect(r.files).not.toContain('designs/e/sketches/root.yaml')
+    expect(r.files).toContain('designs/e/design.yaml')
+    write('designs/e/sketches/root.yaml', 'sketch: { id: e, mount: root, modules: [] }\n')
+    expect(lint()).toEqual([])
+    // 旧记录里登记过的起草中草图也不比（智能体经写入层代写，并发靠 expect）
+    const rec = readOwned(governanceDir(modelRoot, 'p'))!
+    fs.writeFileSync(
+      path.join(governanceDir(modelRoot, 'p'), 'owned.json'),
+      JSON.stringify({ ...rec, files: { ...rec.files, 'designs/e/sketches/root.yaml': 'x' } }),
+    )
+    expect(lint()).toEqual([])
+    write('designs/e/design.yaml', 'design:\n  name: E\n  status: accepted\n')
+    expect(lint().map(i => [i.code, i.file])).toEqual([
+      ['owned.changed', 'designs/e/design.yaml'],
+      ['owned.changed', 'designs/e/sketches/root.yaml'],
+    ])
   })
 })
 
