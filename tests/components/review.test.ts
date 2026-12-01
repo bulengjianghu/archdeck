@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * 人确认层的界面（RV-3、RV-4；Z3–Z5）：模块面板的状态标记、「自上次确认以来的改动」；模块树的需复核标记与「只看需复核」；根层健康度一行。
- * W4 A5（底稿 §14.4）：核对标签只读——「确认 / 复核并确认」表单与核对卡的「确认」按钮删除，确认经 GIX 说明书决定卡（R1）。
+ * W4 A5（底稿 §14.4）：「复核并确认」表单删除。第二十八轮 W4-1（ADR-0098 决策 3）：「确认」是认可类，回到核对卡待确认条目上（就地一个按钮，写 reviewed.yaml 与决定记录），只在当前版本。
  * G11（V15c）起 ⑤ 证据与细节缺省折叠，断言节内内容前先全部展开。
  */
 import { NO_WRITER } from '../../src/state/sync/writer'
@@ -60,12 +60,16 @@ describe('模块面板的确认（RV-3）', () => {
     expect(wrapper.find('form.confirm').exists()).toBe(false)
     expect(batches).toHaveLength(0)
   })
-  it('需复核（ADR-0093）：是「待确认」一条（确认后改了什么 · n 处、看改动）；清单里列出差异（职责按行、接口按 ID）；W4 A5：没有「确认」按钮与「复核并确认」表单', async () => {
+  it('需复核（ADR-0093）：是「待确认」一条（确认后改了什么 · n 处、看改动）；清单里列出差异（职责按行、接口按 ID）；W4-1：就地「确认」一步写一条确认记录，没有「复核并确认」表单', async () => {
     const { wrapper, batches } = await mountWith(Panel, '/?sel=m:infra.mus')
     const item = wrapper.find('[data-group="confirm"] [data-todo]')
     expect(item.find('.sub').text()).toMatch(/^确认后.*变了 · \d+ 处$/)
-    expect(item.find('[data-testid="check-confirm"]').exists()).toBe(false)
+    expect(item.find('[data-testid="check-confirm"]').text()).toBe('确认')
     expect(batches).toHaveLength(0)
+    await item.find('[data-testid="check-confirm"]').trigger('click')
+    await flushPromises()
+    expect(batches).toHaveLength(1)
+    expect(item.find('[data-testid="check-confirm-note"]').text()).toContain('已确认')
     const text = wrapper.text()
     expect(text).toContain('自上次确认以来的改动')
     await expandAll(wrapper)

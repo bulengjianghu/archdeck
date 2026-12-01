@@ -26,7 +26,8 @@ import { readDesignRecord } from './designNotes'
 import type { AgentRunner, DialogueEvent } from './agentProcess'
 import { readProject } from './readModelDir'
 import { readSourceTree } from './readSource'
-import { applyRenarrate, readNotes } from './writeExplainer'
+import { readNotes } from './writeExplainer'
+import { writeExplainer } from './write'
 import { readExplainContext } from './designNotes'
 
 export const AGENT_EVENT = 'arch-agent:event'
@@ -178,7 +179,20 @@ export async function startTurn(
               const bad = blocks.find(x => x.kind === 'invalid' && x.of === 'renarrate')
               return { applied: false, reasons: [bad?.kind === 'invalid' ? `重讲块不合法：${bad.error}` : '没有产出重讲块'] }
             }
-            return applyRenarrate(ctx.modelRoot, project, ctx.root, a.module, b)
+            // W5、规格 §10：页面重讲经写入层的 writeExplainer（与智能体 explainer write 同一个函数；人在界面，记 explainer.renarrate 决定记录）
+            if (b.module !== a.module) return { applied: false, reasons: [`重讲的是「${a.module}」，产出却指向「${b.module}」`] }
+            const r = await writeExplainer(
+              { modelRoot: ctx.modelRoot, project, root: ctx.root, actor: { kind: 'human', via: 'ui' } },
+              { ...(body.design ? { design: body.design } : {}), module: a.module, html: b.html, notes: b.notes.join('\n') },
+            )
+            return r.outcome === 'applied'
+              ? {
+                  applied: true,
+                  path: r.saved.files.find(f => /explainers\//.test(f.path))?.path ?? '',
+                  // 讲法要求是累积的（DL-8）：当前版本上读回合并后的全部；设计里的图解没有讲法文件，就是这一次的
+                  notes: body.design ? b.notes : readNotes(ctx.modelRoot, project, a.module),
+                }
+              : { applied: false, reasons: r.rejected.map(x => x.message) }
           }
         : undefined,
     // 设计里的对话随设计落盘（一轮一行）；当前版本上的不落

@@ -10,16 +10,15 @@
  *   /source/<项目>/history.json（git 历史，J1）、/source/<项目>/commit.json?hash=（一个提交的说明）；以上都可带 at=<提交>，读那个提交上的检出（任务视角 TV-1，I1）。
  * - 任务视角（TV-1、TV-4、TV-9，契约 X5）：GET /source/<项目>/task.json?base=&head=（base 的清单与代码事实、改到的文件），
  *   GET /task/<项目>/sketch.json?path=（工作区根目录下的草图文件）| ?ref=（GIX 草图引用，经 GIX 的 /api/arch/sketch 取，X7 §7.5；没设 GIX_URL 回 501）。
- * 写入（B1–B6，ADR-0019、ADR-0023；Z1、Z6）：POST /write/<项目>/feedback | allow | ignore | reviewed | accept | archive | role，只追加人拥有的文件（评审意见、例外、忽略项、
- *   确认记录——一条或多条 { module, at, hash, summary, source, note? }，同一模块更新那一条——、认可偏差）；archive 为归档 / 晋升（X3）；
- *   草图整份写回 POST /write/<项目>/sketch（持久草图）、/write/<项目>/designs/<设计>/sketch（设计的一张草图），
- *   按设计写回 POST /write/<项目>/designs/<设计>/sketches（多张、改名、删除，B6、B7、X20），设计状态 POST /write/<项目>/designs/<设计>/status（认可 / 回到起草 / 放弃，DL-33），新建设计 POST /write/<项目>/designs（B6，ADR-0024、ADR-0025）；
- *   持久草图版本 GET /models/<项目>/intent/<草图 ID>.json；写后照常推送变化。
- * 对话（DA-11，ADR-0063）：POST /agent/<项目>/turn 起一轮（子进程见 agentProcess.ts、一轮的接入见 agentTurn.ts）、POST /agent/<项目>/stop 停止、
- *   POST /agent/<项目>/outcome 补记提议卡结果（DL-51）；
+ * 写入（第二十八轮，规格 §10、ADR-0098 决策 3）：页面只写认可类，全部调写入层 vite/write/（与 CLI / MCP 同一组函数），返回规格 §3 的写入结果并写决定记录——
+ *   设计认可 POST /write/<项目>/designs/<设计>/status `{ action: 'accept', sketches, estimate, reason? }`、写理由放行 …/designs/<设计>/waive `{ module, reason }`、
+ *   认可偏差 POST /write/<项目>/accept `{ design, deviation, reason }`、确认 /reviewed、例外 /allow 与忽略 /ignore（reason 必填）、
+ *   own /own `{ files, expect }` 与 baseline /baseline `{ expect: { token } }`（先 GET /source/<项目>/own-preview.json?files=、/baseline-preview.json 预览，PO-8）；
+ *   决定记录 GET /source/<项目>/decisions.json?design=。其余 POST /write/…（草图、设计、记录、目标、图解、提前生效、归档、评审意见、角色）撤掉（404，PO-3）。
+ *   持久草图版本 GET /models/<项目>/intent/<草图 ID>.json；写后照常推送变化（决定记录 decisions.jsonl 也推送）。
+ * 对话（DA-11，ADR-0063；PO-10）：POST /agent/<项目>/turn 起一轮——只有问与重讲（重讲经写入层 writeExplainer），POST /agent/<项目>/stop 停止；
  *   输出推送 `arch-agent:event`，载荷 { project, turn, type, … }。
- * GIX（W4，契约 §0.4）：/api/gix/* 由 gixPlugin.ts（vite.config 里另挂）带上 GIX_URL 转给 GIX；
- *   archive 写端点也是「合入事件触发归档」的同口径入口（与 arch sketch archive 同一份三关判定，WB-8）。
+ * GIX（W4，契约 §0.4）：/api/gix/* 由 gixPlugin.ts（vite.config 里另挂）带上 GIX_URL 转给 GIX——页面不再调用，留给 GIX 拆分线删。
  * 项目内容只搬运原始文本，解析与校验都在页面侧的模型层完成，与命令行同一套报错。
  */
 import path from 'node:path'
@@ -29,41 +28,35 @@ import { isModelFile, listProjects, readDesignRevision, readIntentVersion, readP
 import { readExports, readSourceFile, readSourceTree } from './readSource'
 import { readCodeDeps } from './readDeps'
 import { CheckoutError, readSketchFile, readSourceTreeAt, readTaskSource } from './readTask'
-import { readGateErrors, readHealth, readLintDelta } from './readHealth'
-import {
-  WriteError,
-  activeEarly,
-  applyEarly,
-  earlyPlan,
-  revertEarly,
-  appendAccepted,
-  appendAllow,
-  appendFeedback,
-  appendIgnore,
-  appendReviewed,
-  appendRole,
-  archiveDesign,
-  archivePreview,
-} from './writeModel'
-import { editRecord, saveDesignExplainer, saveNote, setDesignGoal } from './designNotes'
-import { setDesignStatus, type DesignStatusRequest } from './designStatus'
-import {
-  DesignLocked,
-  SketchInvalid,
-  WriteConflict,
-  createDesign,
-  saveDesignSketches,
-  saveSketch,
-  type SaveDesignRequest,
-  type SaveSketchRequest,
-} from './writeSketch'
-import { headModel, listModelCommits, readCommitVersion, readFileAtHead, readModelAt } from './readGit'
+import { readHealth } from './readHealth'
+import { listModelCommits, readCommitVersion, readFileAtHead, readModelAt } from './readGit'
 import { historyOptions, readCommitMessage, readSourceHistory } from './readHistory'
 import { loadModel } from '../src/model'
-import { LEDGER_PAGE_LIMIT, governanceDir, ownedIssues as projectOwnedIssues, readBaseline, readLedger } from './governanceStore'
-import type { CodeFactsSummary, FactsPayload, ModelIndex, ModuleRole, RawFile, RuleKind, SourcePayload } from '../src/model'
+import { LEDGER_PAGE_LIMIT, governanceDir, measureClarityProcess, ownedIssues as projectOwnedIssues, readBaseline, readLedger } from './governanceStore'
+import type { CodeFactsSummary, FactsPayload, SourcePayload } from '../src/model'
 import { agentConfigFromEnv, agentSettings, createAgentRunner } from './agentProcess'
 import { AGENT_EVENT, startTurn } from './agentTurn'
+import {
+  WriteFailure,
+  acceptDeviation,
+  appendAllow,
+  appendIgnore,
+  appendReviewed,
+  baseline,
+  baselinePreview,
+  own,
+  ownPreview,
+  readDecisions,
+  setStatus,
+  sourceCommit,
+  waiveInbound,
+  type WriteCtx,
+} from './write'
+import { makeBaseline, type Baseline } from '../src/model'
+import type { WriteResult } from '../src/model/contracts/agentInterface'
+
+/** 页面上的认可都是人在界面上做的（决定记录的 actor） */
+const PAGE_ACTOR: WriteCtx['actor'] = { kind: 'human', via: 'ui' }
 
 export const MODEL_CHANGED_EVENT = 'arch-model:changed'
 export const PROJECTS_FILE = 'projects.json'
@@ -81,10 +74,28 @@ function reviewedBatch(parsed: unknown): unknown[] {
 
 export function archModelPlugin(options: { modelRoot: string; root: string }): Plugin {
   const { modelRoot, root } = options
+  /**
+   * PO-8：拟写的治理基线（违规、环度、清晰度）——预览与确认用同一个做法，token 才对得上；与 arch baseline 同一份量法（makeBaseline + measureClarityProcess），
+   * 每次按当前工作区重算（源码或描述改了没提交也算）
+   */
+  let service: Promise<import('../scripts/agent/service').ArchService> | null = null
+  const svc = () => (service ??= import('../scripts/agent/service').then(m => m.createService({ root, client: 'mcp' })))
+  const baselineMaker = (project: string) => async (): Promise<Baseline> => {
+    const w = (await svc()).writeContext(project)
+    w.invalidate()
+    const l = w.facts()
+    return makeBaseline(l.report, new Date().toISOString(), sourceCommit(l.tree.root), measureClarityProcess(root, modelRoot, project))
+  }
   /** 变化的文件属于哪个项目；不在模型根目录下返回 null */
   const projectOf = (file: string): string | null => {
     const rel = path.relative(modelRoot, file)
-    if (rel.startsWith('..') || path.isAbsolute(rel) || !(isModelFile(file) || /[\\/]explainers[\\/][^\\/]+\.html$/i.test(file))) return null
+    // DR 组：决定记录（governance/decisions.jsonl）变了也通知页面，设计记录随之重读
+    if (
+      rel.startsWith('..') ||
+      path.isAbsolute(rel) ||
+      !(isModelFile(file) || /[\\/]explainers[\\/][^\\/]+\.html$/i.test(file) || /[\\/]decisions\.jsonl$/.test(file))
+    )
+      return null
     return rel.split(path.sep)[0] || null
   }
   const json = (res: import('node:http').ServerResponse, body: unknown, status = 200) => {
@@ -129,12 +140,9 @@ export function archModelPlugin(options: { modelRoot: string; root: string }): P
       const agentConfig = agentConfigFromEnv(process.env, root)
       const runner = createAgentRunner(agentConfig, (project, e) => server.ws.send({ type: 'custom', event: AGENT_EVENT, data: { project, ...e } }))
       server.httpServer?.on('close', () => runner.stopAll())
-      // 代码事实摘要（上下文包，DL-14）：架构治理的查询核心按需加载、按项目缓存
-      let service: Promise<import('../scripts/agent/service').ArchService> | null = null
+      // 代码事实摘要（上下文包，DL-14）：架构治理的查询核心按需加载、按项目缓存（与基线的做法共用一个）
       const facts = async (project: string, module: string): Promise<CodeFactsSummary | null> => {
-        service ??= import('../scripts/agent/service').then(m => m.createService({ root, client: 'mcp' }))
-        const svc = await service
-        const imp = svc.impact(module, project)
+        const imp = (await svc()).impact(module, project)
         const row = imp.metrics as { ca?: number; ce?: number; instability?: number }
         return { ca: row.ca, ce: row.ce, instability: row.instability, impactIn: imp.incoming?.modules, cycles: imp.inCycle ? 1 : 0 }
       }
@@ -169,15 +177,13 @@ export function archModelPlugin(options: { modelRoot: string; root: string }): P
           )
         })
       })
-      // B1–B6：人拥有的文件的追加写入与草图整份写回，只收同源的 JSON POST
+      // 第二十八轮（规格 §10，ADR-0098 决策 3，PO-3）：页面写端点只留认可类，都调写入层（vite/write/，与 CLI / MCP 同一组函数），返回 §3 的写入结果。
+      // HTTP 状态：applied / partial / rejected 都是 200（看 outcome）；缺理由 400；跨站 403；其余 POST /write/… 撤掉（404）
       server.middlewares.use((req, res, next) => {
         const [url] = (req.url ?? '').split('?')
-        const many = /^\/write\/([^/]+)\/designs\/([^/]+)\/(sketches|notes|status|record|goal|explainers|early)$/.exec(url)
-        const w =
-          /^\/write\/([^/]+)\/(feedback|allow|ignore|reviewed|accept|archive|sketch|designs|role)$/.exec(url) ??
-          (/^\/write\/([^/]+)\/designs\/[^/]+\/sketch$/.test(url) ? [url, /^\/write\/([^/]+)\//.exec(url)![1], 'sketch'] : null) ??
-          (many ? [url, many[1], many[3]] : null)
-        if (!w) return next()
+        const d = /^\/write\/([^/]+)\/designs\/([^/]+)\/(status|waive)$/.exec(url)
+        const p = /^\/write\/([^/]+)\/(accept|reviewed|allow|ignore|own|baseline)$/.exec(url)
+        if (!d && !p) return url.startsWith('/write/') ? json(res, { error: '界面不再做这项写入：由智能体经 CLI / MCP 执行（PO-3）' }, 404) : next()
         if (req.method !== 'POST') return json(res, { error: '只接受 POST' }, 405)
         const origin = req.headers.origin
         if (origin && new URL(origin).host !== req.headers.host) return json(res, { error: '只接受同源请求' }, 403)
@@ -185,64 +191,88 @@ export function archModelPlugin(options: { modelRoot: string; root: string }): P
         let raw = ''
         req.on('data', (c: Buffer) => {
           raw += c.toString('utf8')
-          // B5：正文上限 64 KB；草图整份写回放宽到 256 KB（骨架级草图约 20 KB）
-          if (raw.length > (w[2] === 'sketch' || w[2] === 'sketches' || w[2] === 'designs' || w[2] === 'notes' ? 256 : w[2] === 'explainers' ? 600 : 64) * 1024)
-            req.destroy()
+          // B5：正文上限 64 KB
+          if (raw.length > 64 * 1024) req.destroy()
         })
         req.on('end', () => {
+          let parsed: unknown
           try {
-            const parsed = JSON.parse(raw || '{}') as unknown
-            const body = (parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}) as Record<string, string>
-            const project = decodeURIComponent(w[1])
-            // DL-47 第二关：当前版本的门禁错误（U8），按源码现算
-            const ratchet = (index: ModelIndex) => readGateErrors(modelRoot, project, index, root)
-            const lint = (before: readonly RawFile[], after: readonly RawFile[]) => readLintDelta(modelRoot, project, before, after, root)
-            const out =
-              w[2] === 'feedback'
-                ? appendFeedback(modelRoot, project, body.design, body.revision, body.text, root)
-                : w[2] === 'allow'
-                  ? appendAllow(
-                      modelRoot,
-                      project,
-                      { from: body.from, to: body.to, rule: (body.rule || undefined) as RuleKind | undefined, reason: body.reason },
-                      root,
-                    )
-                  : w[2] === 'ignore'
-                    ? appendIgnore(modelRoot, project, body.pattern, root)
-                    : w[2] === 'reviewed'
-                      ? appendReviewed(modelRoot, project, reviewedBatch(parsed), root, { origin: 'page' })
-                      : w[2] === 'accept'
-                        ? appendAccepted(modelRoot, project, body.design, body.deviation, body.reason, root)
-                        : w[2] === 'role'
-                          ? appendRole(modelRoot, project, { module: body.module, role: body.role as ModuleRole }, root)
-                          : w[2] === 'sketch'
-                            ? saveSketch(modelRoot, project, parsed as SaveSketchRequest, root)
-                            : w[2] === 'status'
-                              ? setDesignStatus(modelRoot, project, decodeURIComponent(many![2]), parsed as DesignStatusRequest, root)
-                              : w[2] === 'explainers'
-                                ? saveDesignExplainer(modelRoot, project, decodeURIComponent(many![2]), parsed as Record<string, unknown>)
-                                : w[2] === 'early'
-                                  ? { state: earlyState(modelRoot, project, decodeURIComponent(many![2]), root, (parsed as { action?: string }).action) }
-                                  : w[2] === 'notes'
-                                    ? saveNote(modelRoot, project, decodeURIComponent(many![2]), parsed as Record<string, unknown>)
-                                    : w[2] === 'record'
-                                      ? editRecord(modelRoot, project, decodeURIComponent(many![2]), parsed)
-                                      : w[2] === 'goal'
-                                        ? setDesignGoal(modelRoot, project, decodeURIComponent(many![2]), parsed, root)
-                                        : w[2] === 'sketches'
-                                          ? saveDesignSketches(modelRoot, project, decodeURIComponent(many![2]), parsed as SaveDesignRequest, root)
-                                          : w[2] === 'designs'
-                                            ? createDesign(modelRoot, project, parsed as Parameters<typeof createDesign>[2], root, { base: headModel })
-                                            : (parsed as { preview?: unknown }).preview === true
-                                              ? { preview: archivePreview(modelRoot, project, body.design, root, { ratchet, lint }) }
-                                              : archiveDesign(modelRoot, project, body.design, root, { ratchet, lint })
-            json(res, out)
-          } catch (e) {
-            const status =
-              e instanceof WriteConflict || e instanceof DesignLocked ? 409 : e instanceof SketchInvalid ? 422 : e instanceof WriteError ? 400 : 500
-            json(res, { error: e instanceof Error ? e.message : String(e), ...(e instanceof SketchInvalid ? { issues: e.validation.issues } : {}) }, status)
+            parsed = JSON.parse(raw || '{}')
+          } catch {
+            return json(res, { error: '正文不是 JSON' }, 400)
           }
+          const body = (parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}) as Record<string, unknown>
+          const project = decodeURIComponent((d ?? p)![1])
+          const kind = d ? d[3] : p![2]
+          const reason = typeof body.reason === 'string' ? body.reason.trim() : ''
+          const ctx: WriteCtx = { modelRoot, project, root, actor: PAGE_ACTOR, ...(reason ? { reason } : {}) }
+          const need = (ok: boolean, what: string) => (ok ? null : what)
+          // 必须写理由的（W7、W4-2、X4）缺理由 400；own / baseline 页面必带 expect（PO-8）
+          const missing =
+            kind === 'accept' || kind === 'waive' || kind === 'allow' || kind === 'ignore'
+              ? need(!!reason, '必须写理由')
+              : kind === 'own'
+                ? need(!!body.expect && typeof body.expect === 'object', '页面认可 own 要带预览时的 expect')
+                : kind === 'baseline'
+                  ? need(typeof (body.expect as { token?: unknown } | undefined)?.token === 'string', '页面认可 baseline 要带预览时的 expect.token')
+                  : kind === 'status'
+                    ? need(body.action === 'accept', '页面只能认可设计（回到起草、放弃由智能体带你的原话执行）')
+                    : null
+          if (missing) return json(res, { error: missing }, 400)
+          const str = (k: string) => (typeof body[k] === 'string' ? (body[k] as string) : '')
+          const run = (): Promise<WriteResult> => {
+            switch (kind) {
+              case 'status':
+                return setStatus(ctx, decodeURIComponent(d![2]), {
+                  action: 'accept',
+                  sketches: body.sketches as Record<string, string> | undefined,
+                  estimate: body.estimate as { modules?: unknown; fresh?: unknown } | undefined,
+                })
+              case 'waive':
+                return waiveInbound(ctx, decodeURIComponent(d![2]), { module: str('module'), reason })
+              case 'accept':
+                return acceptDeviation(ctx, str('design'), { deviation: str('deviation'), reason })
+              case 'reviewed':
+                return appendReviewed(ctx, reviewedBatch(parsed))
+              case 'allow':
+                return appendAllow(ctx, { from: str('from'), to: str('to'), ...(str('rule') ? { rule: str('rule') } : {}), reason })
+              case 'ignore':
+                return appendIgnore(ctx, { pattern: str('pattern'), reason })
+              case 'own':
+                return own(ctx, {
+                  ...(Array.isArray(body.files) ? { files: (body.files as unknown[]).filter((x): x is string => typeof x === 'string') } : {}),
+                  expect: body.expect as Record<string, string | null>,
+                })
+              default:
+                return baseline(ctx, { expect: { token: (body.expect as { token: string }).token } }, baselineMaker(project))
+            }
+          }
+          run().then(
+            out => json(res, out),
+            (e: unknown) => json(res, { error: e instanceof Error ? e.message : String(e) }, e instanceof WriteFailure ? 400 : 500),
+          )
         })
+      })
+      // 规格 §10：own / baseline 的预览与决定记录（只读），与 CLI 同源
+      server.middlewares.use((req, res, next) => {
+        const [url, search = ''] = (req.url ?? '').split('?')
+        const g = /^\/source\/([^/]+)\/(own-preview|baseline-preview|decisions)\.json$/.exec(url)
+        if (!g) return next()
+        const project = decodeURIComponent(g[1])
+        const q = new URLSearchParams(search)
+        if (g[2] === 'decisions') {
+          const design = q.get('design') ?? undefined
+          return json(res, readDecisions(modelRoot, project, design ? { design } : {}))
+        }
+        if (g[2] === 'own-preview') {
+          const files = (q.get('files') ?? '').split(',').filter(Boolean)
+          const pre = ownPreview(modelRoot, project, files.length ? files : undefined)
+          return json(res, { files: Object.entries(pre.files).map(([p, sha1]) => ({ path: p, sha1 })) })
+        }
+        baselinePreview(baselineMaker(project)).then(
+          out => json(res, out),
+          (e: unknown) => json(res, { error: e instanceof Error ? e.message : String(e) }, 500),
+        )
       })
       server.middlewares.use((req, res, next) => {
         const [url, search = ''] = (req.url ?? '').split('?')
@@ -367,23 +397,4 @@ export function archModelPlugin(options: { modelRoot: string; root: string }): P
       })
     },
   }
-}
-
-/** X50：提前生效的写端点——preview / apply / revert，回将写的每一处与生效中的记录（人点了才 apply） */
-function earlyState(modelRoot: string, project: string, design: string, root: string, action: string | undefined) {
-  if (action !== 'preview' && action !== 'apply' && action !== 'revert') throw new WriteError('action 只能是 preview / apply / revert')
-  const done =
-    action === 'apply'
-      ? applyEarly(modelRoot, project, design, root, 'page')
-      : action === 'revert'
-        ? revertEarly(modelRoot, project, design, 'page')
-        : undefined
-  let plan: { file: string; what: string }[] = []
-  try {
-    plan = earlyPlan(modelRoot, project, design, root).edits.map(e => ({ file: e.file, what: e.what }))
-  } catch (e) {
-    if (!(e instanceof WriteError)) throw e
-  }
-  const a = activeEarly(modelRoot, project, design)
-  return { plan, active: a ? { at: a.at, what: a.what } : null, ...(done ? { done: { files: done.files, noop: done.noop } } : {}) }
 }

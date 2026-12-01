@@ -280,7 +280,7 @@ modules:
     return { wrapper, desk }
   }
 
-  it('CD-7、W4 A5：待确认（需复核）每条一个模块写「确认后 … 变了」，右侧「看改动」，没有「确认」与「全部确认」（处理在 GIX）；待修里有违规；件数 = 待确认 + 待修', async () => {
+  it('CD-7、W4-1：待确认（需复核）每条一个模块写「确认后 … 变了」，右侧「看改动」与就地「确认」，没有「全部确认」；待修里有违规；件数 = 待确认 + 待修', async () => {
     const REVIEWED = `reviewed:\n  - { module: infra, at: '2026-10-20', hash: stale, source: manual }\n`
     const { wrapper, desk } = await openWithFacts('/?v=s&sel=m:infra', { 'reviewed.yaml': REVIEWED })
     const t = desk.todo.of('infra')!
@@ -291,9 +291,9 @@ modules:
     expect(c.find('h4').text()).toBe('待确认 · 1')
     expect(c.find('[data-todo] .title').text()).toBe('Infrastructure')
     expect(c.find('[data-todo] .sub').text()).toMatch(/^确认后/)
-    expect(c.find('[data-testid="check-confirm"]').exists()).toBe(false)
+    expect(c.find('[data-testid="check-confirm"]').text()).toBe('确认')
     expect(wrapper.text()).not.toContain('全部确认')
-    expect(wrapper.findAll('button').some(b => b.text() === '确认' || b.text() === '复核并确认')).toBe(false)
+    expect(wrapper.findAll('button').some(b => b.text() === '复核并确认')).toBe(false)
     await c.find('[data-testid="check-see-diff"]').trigger('click')
     expect(c.find('[data-testid="check-diff"]').exists()).toBe(true)
     expect(wrapper.find('[data-group="fix"] h4').text()).toBe(`待修 · ${t.fix.length}`)
