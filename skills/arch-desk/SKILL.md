@@ -29,7 +29,7 @@ description: 用架构台（h5p-arch-desk）和人一起做架构设计并按设
 ## 1. 三条硬规矩
 
 1. **`--said` 只填人在对话里说过的原话**（MCP 入参 `said`）。原样照抄，不改写、不总结、不翻译、不替人编。人没说过就不要做这个动作——先问人。必须带原话的动作：`design goal`、`design withdraw`、`design abandon`、`design handoff --close`、`sketch early`（apply / revert）、`sketch archive`（非预览）、`role set`，以及 `design note` 里带 `keeps` 的决定和 `voidNote`（规格 §5）。缺了或不合法退出 2、什么都不写。
-2. **不手改描述文件**。`model/<项目>/` 下的草图、`design.yaml`、`notes.yaml`、图解、`governance/` 一律经命令写；手改会被拒、会让界面和记录对不上。
+2. **不手改描述文件**。`model/<项目>/` 下的当前描述（`modules/`、`scenarios/`）、草图、`design.yaml`、`notes.yaml`、图解、`governance/` 一律经命令写（当前描述用 `describe write`）；手改会被拒、会让界面和记录对不上。
 3. **不做人的决定**：`own`、`baseline`、`review` 只由人执行（MCP 里没有），设计「认可」、认可偏差、写理由放行只在界面上由人点。遇到 `owned.changed`、要更新基线、要认可时，告诉人去界面上看哪里、为什么，不要自己绕。
 
 ## 2. 读：先看清楚再动手
@@ -45,11 +45,12 @@ description: 用架构台（h5p-arch-desk）和人一起做架构设计并按设
 | 模块的名字、职责、深链 | `summary` |
 | 设计的状态、检查单、决定记录、开着的交接项 | `design status` |
 | 改完代码后的结构差异 / 新增问题 | `diff`、`gate`、`turn_check`、`rescan` |
+| 当前描述写得对不对 | `lint_model` |
 | 合入后哪些描述 / 图解过期 | `stale` |
 
 ## 3. 写：每次写都看返回值
 
-写命令（规格 §7）：`design new`、`sketch write`、`design note`、`explainer write`、`design goal`、`design withdraw`、`design abandon`、`design handoff`、`sketch early`、`sketch archive`、`role set`。
+写命令（规格 §7）：`design new`、`sketch write`、`design note`、`explainer write`、`design goal`、`design withdraw`、`design abandon`、`design handoff`、`sketch early`、`sketch archive`、`role set`、`describe write`。
 
 **每次写都返回同一形状 J**（规格 §3）——读它，不要假设写成了：
 
@@ -76,6 +77,8 @@ design handoff  --design D --close h<N> --outcome done|dropped --said "<原话>"
 sketch early    --design D (--preview | --apply | --revert) [--said "<原话>"]        apply / revert 要原话
 sketch archive  --design D [--preview] [--said "<原话>"]                             非预览要原话
 role set        --module <ID> --role core|shared|bus|port|adapter|none --said "<原话>"
+describe write  --path modules/<文件>.yaml (--file <本地文件> | --delete) [--expect <sha1>] [--source-commit <提交>] [--design D]
+describe write  --files <files.json> [--source-commit <提交>] [--design D]      files.json = [{ "path", "yaml"? , "delete"?, "expect"? }]
 design status | design link --design D [--select m:<模块>]；evidence '<锚点>'；tasks --design D [--stage n]
 ```
 
@@ -102,7 +105,7 @@ design status | design link --design D [--select m:<模块>]；evidence '<锚点
 4. **写图解**：给新模块或改动大的模块 `explainer write --module <ID> --file <图解.html> --design <设计>`（不通过判别时 `refused`，按原因改）。
 5. **请人看**：`design link --design <设计> [--select m:<模块>]`，把链接给人，并说清 `checklist` 里还差什么（`canAccept`、`blockedBy`）。检查单里要人做的事用 `design handoff --add "<要人做的事>"` 记下，合入后才能做的加 `--after-merge`。
 6. **等认可**：人在界面上看、问、点「认可」。你用 `design status` 读：`design.status === "accepted"`、最新一条 `design.accept` 决定记录。没认可之前不要开始改代码。人要改设计：带原话 `design withdraw` 回到起草，回第 3 步。
-7. **实现**：`tasks --design <设计> --stage 1` 起按阶段取任务单（先建下层 → 搬关系 → 删旧），照「待做」改代码；写 import 前 `check_dependency`；✓ 由核验推出，不手工勾，也不为了变 ✓ 去改草图或规矩。
+7. **实现**：`tasks --design <设计> --stage 1` 起按阶段取任务单（先建下层 → 搬关系 → 删旧），照「待做」改代码；写 import 前 `check_dependency`；改完一块就按第 8 节「改完代码以后」更新当前描述——任务单核验对照的是当前描述，不更新它 ✓ 永远出不来。✓ 由核验推出，不手工勾，也不为了变 ✓ 去改草图或规矩。
 8. **每回合后**：`turn_check --design auto`（或看钩子回灌的判定）。约定外的连线：撤掉，或请人说一句后 `design withdraw` 改草图；违规与环度上升：改代码；没描述的依赖：撤掉或请人补描述。
 9. **核对**：`tasks`（全 ✓ 或剩下的偏差由人在界面认可）、`gate --base <目标分支>`（`verdict: red` 不提交）。
 10. **收尾**（都要人的原话）：交接项 `design handoff --close h<N> --outcome done|dropped --said …`；归档 `sketch archive --design <设计> --preview` 看三关，人说可以后 `sketch archive --design <设计> --said "<原话>"`；`stale --base <合入前> --head <合入后>` 有过期图解就按第 4 步重写。
@@ -110,6 +113,47 @@ design status | design link --design D [--select m:<模块>]；evidence '<锚点
 ## 6. 回合钩子的判定
 
 新回合开头的「【架构台 · 上一回合结束时的结构判定】…」是架构台对你上一回合未提交改动的只读判定（约定取唯一一个已认可设计的草图）。**只提示、不拦，不用为它停下来问人**：照第 5 节第 8 步处理；判定没变化时不会重复出现。
+
+## 8. 这些情况怎么办
+
+遇到下面的情况，照这里做；**不要去读架构台自己的源码或规格找原因**（返回值里已经写了原因，读不懂就把返回值原样给人看）。
+
+**落图被拒（`partial` / `rejected`）**
+- 逐条读 `rejected[]`：`code` 说是哪一类（第 3 节），`message` 说为什么，`field` / `value` 指出哪个字段取了什么值。按它改了**只重写被拒的那几条**。
+- 再看 `hints`：`undescribed` 是代码里有、草图里没有的模块对；`changes` 是这个设计现在开着的改动项（号、键、一句话）。
+- 同一条连拒两次、原因看不懂：停下来，把那一条和 `message` 原样告诉人，问怎么落；不要换着写法乱试。
+
+**要撤回一条改动（`withdraw`）**
+- 改动项号从 `design status` 的 `changes[]`（或上一次 `sketch write` 返回的 `hints.changes`）取：`{ n, key, summary }`，按 `summary` 认出是哪一条，用它的 `n`。
+- 不要去读 `designs/<设计>/changes.json`。
+
+**连参与者（`actor.*`）的线**
+- 参与者（外部系统、宿主应用、用户）可以做线的一端：`connect { from: "<模块>", to: "actor.<参与者>", type }`，参与者不用（也不能）先画进草图。
+- 删掉了到参与者的线想撤回：照上面用 `withdraw` 撤掉那条删除，线就回来了。
+
+**加层：`addStratum` 的 `at` 是插入位置，不是层号**
+- `at` 是插到这个父模块现有层列表里的第几个位置（从 0 数，缺省放最后）；插进去以后，它后面的层整体往后挪、重新编号。
+- 想把模块放进**已有的**层，用 `setStratum { id: <模块>, stratum: <层 ID> }`，不要再加一层。
+- 写之前先 `strata` 看现有的层和顺序；写错了用整份写入（`--file` 带 `--expect`）改回来。
+
+**改完代码以后：更新当前描述，再自检、再核对**
+1. 按代码改当前描述：`describe write --path modules/<文件>.yaml --file <改好的 YAML> --expect <读时的 sha1>`（一次改几个文件用 `--files`；新增文件 `expect` 写空串，删文件用 `--delete`）。描述对应的代码已提交时带 `--source-commit <提交>`；有设计时带 `--design <设计>`。读 J：`rejected[]` 里是格式错或人拥有的文件（人拥有的不写，交给人）。
+2. 自检：`lint_model`（命令行 `npm --prefix <架构台包目录> run -s lint:model -- <描述目录>/<项目>`），0 个错误才算写好。
+3. 核对：`tasks --design <设计>` 看哪些变成 ✓、还差什么；合入后 `stale --base <合入前> --head <合入后>`，过期的描述照第 1 步更新、过期的图解用 `explainer write` 重写。
+
+**目标分支不存在时，`gate` / `stale` 的 base 怎么取**
+- `--base` 是「你这次改动之前」的那个提交，不是 `HEAD`（`HEAD..HEAD` 永远是绿的，什么也没查）。
+- 按顺序找：目标分支（`main`）→ 远端的（`origin/main`）→ `git merge-base HEAD <目标分支>` → 你开始改代码之前的那个提交（`git log` 里找）。
+- 都没有时，问人「合入哪个分支」，不要自己定一个。`gate` 返回 `error.code: "base"` 就是 base 不对。
+
+**按中文名找模块**
+- `locate` 只认路径和模块 ID，不认名字。
+- 知道大概是哪块代码：先 `locate_paths` 几个文件路径，返回里就有模块 ID 和名字。
+- 只知道名字：在项目的描述目录里按名字搜（只读，例如 `grep -rn "拉流内核" <描述目录>/<项目>/modules*`），拿到 ID 再 `summary --ids <ID>` 确认名字和职责。
+
+**`overview` 的 `sourceRoot` 不是你在改的代码**
+- 先停手，告诉人「架构台读的源码在 X，不是这里」，请人设 `ARCH_SOURCE_ROOT_<项目>`（项目 ID 大写，非字母数字换成 `_`）。
+- 描述不在架构台包里、又没设这个变量时，架构台会直接报错并写明该设哪个变量，不会去猜。
 
 ## 7. 常见错误
 

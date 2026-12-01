@@ -304,9 +304,23 @@ describe('G22 自项目源码根与描述版本', () => {
       resolveSourceRoot('selfp', { id: 'selfp', name: 'S', source: { repo: 'elsewhere/desk' } }, gws, { ARCH_SOURCE_ROOT_SELFP: gitRepo }, projectRoot),
     ).toEqual({ status: 'local', root: gitRepo })
     expect(resolveSourceRoot('app', { id: 'app', name: 'A', source: { repo: 'app-repo' } }, ws, {}, projectRoot)).toEqual({ status: 'local', root: repo })
-    // readSourceTree 同一缺省：自项目的清单来自本包
-    const tree = readSourceTree(modelRoot, 'selfp', projectRoot, {})
-    expect(tree).toMatchObject({ status: 'local', root: projectRoot })
+    // 缺省只在描述在本包之内时成立：本包的 model/ 照旧缺省为本包
+    expect(
+      resolveSourceRoot('selfp', { id: 'selfp', name: 'S', source: { repo: 'elsewhere/desk' } }, gws, {}, projectRoot, path.join(projectRoot, 'model')),
+    ).toEqual({
+      status: 'local',
+      root: projectRoot,
+    })
+    // AP-59（T6 N12①）：描述在包外（ARCH_MODEL_ROOT 指到别处）时不悄悄读本包，报错并写明该设的变量；设了变量照旧
+    const outer = path.join(gws, 'outer-model')
+    write(outer, 'selfp/system.yaml', 'system: { id: selfp, name: S, source: { repo: elsewhere/desk } }')
+    const outside = resolveSourceRoot('selfp', { id: 'selfp', name: 'S', source: { repo: 'elsewhere/desk' } }, gws, {}, projectRoot, outer)
+    expect(outside).toMatchObject({ status: 'error' })
+    expect((outside as { reason: string }).reason).toContain('ARCH_SOURCE_ROOT_SELFP')
+    expect(readSourceTree(outer, 'selfp', projectRoot, {})).toMatchObject({ status: 'error' })
+    expect(readSourceTree(outer, 'selfp', projectRoot, { ARCH_SOURCE_ROOT_SELFP: gitRepo })).toMatchObject({ status: 'local', root: gitRepo })
+    // 包内的描述（本包 model/）照旧缺省为本包
+    expect(readSourceTree(modelRoot, 'selfp', projectRoot, {})).toMatchObject({ status: 'local', root: projectRoot })
   })
 
   it('比对：落后、一致、不在历史中、只改描述不算落后、未写 commit、无 git 六态', () => {

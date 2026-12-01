@@ -51,6 +51,7 @@
 | `--said "<人的原话>"` | 关口动作必填，见 §5；MCP 入参 `said` |
 | `--by <名>` | 执行者名，缺省 `agent`；MCP 入参 `by`；只作记录 |
 | 相对路径 | 按调用方工作目录（`INIT_CWD`，没有时 `process.cwd()`）解析（延续 fusion 契约 §0.3） |
+| 源码根 | `ARCH_SOURCE_ROOT_<项目>`（项目 ID 大写、非字母数字换成 `_`）优先，否则工作区根目录 + `system.source.repo`（G1）。自项目（`repo` 与架构台包同名）缺省读运行中的架构台包（G22），**只在描述就在这个包里时成立**：`ARCH_MODEL_ROOT` 指到包外的描述（例如拿另一份架构台的描述走一趟）又没设变量时，不悄悄拿运行中的包当源码，读命令与 `install-hooks` 退出 2、`error.code = "source"`，`message` 写明该设哪个变量（AP-59，T6 N12①）。智能体可从 `overview` 的 `sourceRoot` 核对架构台读的是哪份代码 |
 
 ## 1. 命令总表
 
@@ -491,6 +492,7 @@ arch install-hooks --project P [--target claude|codex] [--dir <项目目录>] [-
 - **装在哪**（AP-55）：项目目录缺省为被描述项目源码根所在的 git 顶层（没有 git 时就是源码根）。Claude 写 `<项目目录>/.claude/settings.local.json`（本机配置、不入库——命令里有本机的绝对路径），`--shared` 写 `.claude/settings.json`；Codex 写 `<项目目录>/.codex/hooks.json`（与 Claude 同一种 hooks 写法；Codex 还要在 `config.toml` 的 `[features]` 打开 `codex_hooks`，本命令只提示、不改用户级配置）。
 - **装什么**：Stop（timeout 90 s）与 UserPromptSubmit（timeout 10 s）各一条，同一条命令 `node <架构台包目录>/scripts/hooks/arch-turn.mjs --desk <架构台包目录> --project P [--source-rel <源码根相对项目目录>]`，脚本按事件分流。
 - **幂等**（AP-54）：命令里含 `arch-turn.mjs` 的条目算同名——两个事件都已是同一条时不动文件（`outcome: "unchanged"`），否则把同名条目换成新的（`updated`），没有就加（`installed`）；其余条目与键原样保留。配置文件不是合法 JSON 时退出 2、`error.code = "load"`，什么都不写。用户级配置（`~/.claude/settings*.json`、`~/.codex/hooks.json`）只读：里面也有 arch-turn 钩子时在 `warnings` 提示会说两遍，不改。
+- **源码根**同 §0.4（AP-59）：自项目的描述在包外又没设 `ARCH_SOURCE_ROOT_<项目>` 时退出 2（`source`）并写明该设的变量；给了 `--dir` 时照旧以 `--dir` 当源码根装上、在 `warnings` 里说明。
 - 返回 `{ schemaVersion, kind: "arch.install-hooks", tool, project, generatedAt, target, file, outcome, dryRun, events: [{ event, command, timeout }], sourceRel, warnings }`；不写描述、不写决定记录；只 CLI，不进 MCP。
 
 钩子脚本 `scripts/hooks/arch-turn.mjs`（只依赖 Node ≥ 18、npm、git，不依赖任何外部服务）：

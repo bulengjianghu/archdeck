@@ -136,7 +136,7 @@ export function installHooks(opts: InstallOptions): InstallDoc {
   } catch {
     /* 读不到 system.yaml：下面按没写 repo 报错 */
   }
-  const src = resolveSourceRoot(project, system, workspaceRoot(opts.root, env), env, opts.root)
+  const src = resolveSourceRoot(project, system, workspaceRoot(opts.root, env), env, opts.root, modelRoot)
   if (src.status !== 'local' && !opts.dir) throw new GateError('source', `${src.reason}；也可以用 --dir 指定装到哪个项目目录`)
   const sourceRoot = src.status === 'local' ? src.root : path.resolve(opts.dir!)
   const dir = path.resolve(opts.dir ?? gitTop(sourceRoot) ?? sourceRoot)

@@ -42,13 +42,31 @@ export type SourceRoot = { status: 'local'; root: string } | { status: 'error'; 
 /**
  * G1：解析源码根目录；G22：自项目——repo 与所在包目录 selfRoot 同名（基名相同）——缺省为 selfRoot，
  * 不按工作区根目录外推（worktree 里外推到的是主检出的另一份代码，会静默测错）。源码在本地是前提，
- * 根目录不存在或未写 repo 是配置错误，返回原因与尝试的路径（调用方报错），不抛异常
+ * 根目录不存在或未写 repo 是配置错误，返回原因与尝试的路径（调用方报错），不抛异常。
+ *
+ * G22 的缺省只在「描述在本工具包内」时成立（AP-59，T6 N12①）：给了 modelRoot 且它不在 selfRoot 之内
+ * （ARCH_MODEL_ROOT 指到外面的描述仓库，例如拿另一份架构台的描述来走一趟），运行中的包不是被描述的那份代码，
+ * 不悄悄拿它当源码，报错并写明该设哪个环境变量。
  */
-export function resolveSourceRoot(project: string, system: SystemDef, workspace: string, env: NodeJS.ProcessEnv = process.env, selfRoot?: string): SourceRoot {
+export function resolveSourceRoot(
+  project: string,
+  system: SystemDef,
+  workspace: string,
+  env: NodeJS.ProcessEnv = process.env,
+  selfRoot?: string,
+  modelRoot?: string,
+): SourceRoot {
   const repo = system.source?.repo
-  const override = env[sourceRootEnvKey(project)]
-  if (!override && !repo) return { status: 'error', reason: `描述未写 system.source.repo（或用环境变量 ${sourceRootEnvKey(project)} 指定源码根目录）` }
-  const self = !override && selfRoot !== undefined && !!repo && path.basename(repo) === path.basename(selfRoot)
+  const key = sourceRootEnvKey(project)
+  const override = env[key]
+  if (!override && !repo) return { status: 'error', reason: `描述未写 system.source.repo（或用环境变量 ${key} 指定源码根目录）` }
+  const sameName = !override && selfRoot !== undefined && !!repo && path.basename(repo) === path.basename(selfRoot)
+  if (sameName && modelRoot !== undefined && !isInside(path.resolve(selfRoot), path.resolve(modelRoot)))
+    return {
+      status: 'error',
+      reason: `「${project}」的描述不在运行中的架构台包内（${path.resolve(modelRoot)}），不能缺省读本包 ${path.resolve(selfRoot)} 当源码：请用环境变量 ${key} 指定这份描述对应的源码根目录`,
+    }
+  const self = sameName
   const target = self ? path.resolve(selfRoot) : path.resolve(workspace, override ?? repo!)
   if (!fs.existsSync(target) || !fs.statSync(target).isDirectory())
     return {
@@ -57,6 +75,13 @@ export function resolveSourceRoot(project: string, system: SystemDef, workspace:
       reason: `源码根目录不存在：${target}（检查 system.source.repo，或用 ${sourceRootEnvKey(project)} / ARCH_WORKSPACE_ROOT 指定）`,
     }
   return { status: 'local', root: target }
+}
+
+/** child 是 parent 本身或在它之下 */
+const isInside = (parent: string, child: string) => {
+  const real = (p: string) => (fs.existsSync(p) ? fs.realpathSync(p) : p)
+  const rel = path.relative(real(parent), real(child))
+  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel))
 }
 
 const gitIn = (root: string, args: string[]) =>
@@ -153,7 +178,7 @@ export function readSourceTree(modelRoot: string, project: string, projectRoot: 
   if (!payload) return null
   const system = loadModel(payload.files).index.model.system
   // G22：projectRoot 是本工具所在的包，repo 与它同名的项目是自项目，源码根缺省为它
-  const at = resolveSourceRoot(project, system, workspaceRoot(projectRoot, env), env, projectRoot)
+  const at = resolveSourceRoot(project, system, workspaceRoot(projectRoot, env), env, projectRoot, modelRoot)
   if (at.status === 'error') return at
   const files = listSourceFiles(at.root)
   // G22：描述的提交与源码树 HEAD 不一致时随清单交给页面与命令行，各给一条提醒

@@ -3,7 +3,7 @@
  *   npm run arch -- <命令> [参数] [--project <项目>] [--json]
  *
  *   projects                      项目与源码状态
- *   overview                      规模、证实、违规、环度与基线
+ *   overview                      规模、证实、违规、环度与基线；sourceRoot = 读的是哪份源码（ARCH_SOURCE_ROOT_<项目> 优先，自项目的描述在包外时必须设，AP-59）
  *   locate <文件或模块>           归属、各级职责、生效的规则、接口（Q1）
  *   check <from> <to> [--names a,b]  写前判定：to 为模块、文件或从 from 出发的导入说明符（Q2）
  *   violations [--new]            违规与基线状态
@@ -52,6 +52,7 @@
  *                                 安装回合钩子（C6，AP-54–AP-58）：把 scripts/hooks/arch-turn.mjs 装进被描述项目的 Stop / UserPromptSubmit 钩子——
  *                                 回合结束跑 turn-check --design auto --text，下一回合开头交给智能体；Claude 缺省写 .claude/settings.local.json（--shared 写 settings.json），
  *                                 Codex 写 .codex/hooks.json；重复安装幂等，同名钩子比对后替换；只写本机配置，不进 MCP
+ *                                 源码根同读命令：ARCH_SOURCE_ROOT_<项目> 优先；自项目的描述不在本包里（ARCH_MODEL_ROOT 指到外面）又没设它时退出 2 并写明该设的变量（AP-59）
  *   report                        拦截报告（Q4）
  *   explainer [<模块>] [--write] [--origin <任务号> [--origin-url <地址>] [--origin-via post_merge]]
  *                                 图解的依据状态（EX-9）：一致 / 基于旧描述 · N 处改动 / 未记录，附改动明细与来历（多项目时按模块推出项目）；

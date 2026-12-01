@@ -6,12 +6,13 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { execFileSync, spawn } from 'node:child_process'
+import { execFileSync } from 'node:child_process'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { HOOK_SCRIPT, hookCommand, installHooks, mergeHooks } from '../../scripts/agent/installHooks'
 import { runTurnCheck } from '../../scripts/agent/turn'
 import { GateError } from '../../scripts/agent/gate'
 import { CHECKOUT_CACHE_ENV } from '../../scripts/checkout'
+import { runAsync } from './runAsync'
 
 const pkg = path.resolve(import.meta.dirname, '../..')
 const ws = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'arch-hooks-')))
@@ -73,19 +74,6 @@ const env = {
   ARCH_TURN_HOME: path.join(ws, 'turn'),
 } as Record<string, string>
 delete env.CLAUDE_PROJECT_DIR
-
-/** 异步起子进程（不用 spawnSync：长串同步子进程会卡住 vitest 工作线程的事件循环，报 onTaskUpdate 超时） */
-function runAsync(cmd: string, args: string[], o: { cwd?: string; env?: Record<string, string | undefined>; input?: string }) {
-  return new Promise<{ status: number | null; stdout: string; stderr: string }>(resolve => {
-    const p = spawn(cmd, args, { cwd: o.cwd, env: o.env as NodeJS.ProcessEnv })
-    let stdout = ''
-    let stderr = ''
-    p.stdout.on('data', (d: Buffer) => (stdout += d.toString('utf8')))
-    p.stderr.on('data', (d: Buffer) => (stderr += d.toString('utf8')))
-    p.on('close', status => resolve({ status, stdout, stderr }))
-    p.stdin.end(o.input ?? '')
-  })
-}
 
 beforeAll(() => {
   write(modelRoot, 'app/system.yaml', 'system: { id: app, name: App, source: { repo: app } }')
@@ -199,6 +187,22 @@ describe('AP-55 装在哪', () => {
     const d = installHooks(opts({ dir, env: { ...env, ARCH_SOURCE_ROOT_APP: path.join(dir, 'pkg') } }))
     expect(d.sourceRel).toBe('pkg')
     expect(d.events[0].command).toContain('--source-rel pkg')
+  })
+
+  it('AP-59（T6 N12①）：自项目的描述不在运行中的包内、又没设 ARCH_SOURCE_ROOT_*：没装成（source），写明该设的变量，不悄悄拿本包当源码', () => {
+    const selfModel = path.join(ws, 'self-model')
+    write(selfModel, 'h5p-arch-desk/system.yaml', 'system: { id: h5p-arch-desk, name: Desk, source: { repo: h5player-demo/packages/h5p-arch-desk } }')
+    const run = (e: Record<string, string | undefined>) => () =>
+      installHooks({
+        root: pkg,
+        env: { ...process.env, ARCH_MODEL_ROOT: selfModel, ARCH_WORKSPACE_ROOT: ws, ARCH_SOURCE_ROOT_H5P_ARCH_DESK: undefined, ...e },
+        project: 'h5p-arch-desk',
+        home,
+        dryRun: true,
+      })
+    expect(run({})).toThrow(/ARCH_SOURCE_ROOT_H5P_ARCH_DESK/)
+    const d = run({ ARCH_SOURCE_ROOT_H5P_ARCH_DESK: repo })()
+    expect(d).toMatchObject({ project: 'h5p-arch-desk', file: path.join(repo, '.claude/settings.local.json'), sourceRel: '.' })
   })
 
   it('用户级配置里也有 arch-turn 钩子：只提示，不改用户级文件', () => {
