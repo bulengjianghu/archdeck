@@ -228,6 +228,14 @@ export function evidenceOf(core: EvidenceCore, a: EvidenceAnchor): EvidenceDoc {
       break
     }
   }
+  // 同一条依据只列一次（多条关系、多个依赖键可能落到同一行）
+  const seen = new Set<string>()
+  const unique = items.filter(x => {
+    const k = JSON.stringify(x)
+    return seen.has(k) ? false : (seen.add(k), true)
+  })
+  items.length = 0
+  items.push(...unique)
   items.sort((x, y) => EVIDENCE_ITEM_ORDER.indexOf(x.kind) - EVIDENCE_ITEM_ORDER.indexOf(y.kind))
   const context: EvidenceContext =
     a.context.kind === 'design' ? a.context : a.context.kind === 'commit' ? a.context : { kind: 'current', commit: core.commit ?? null }

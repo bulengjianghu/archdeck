@@ -837,6 +837,29 @@ export async function own(ctx: WriteCtx, a: { files?: string[]; expect?: Record<
 export const baselineToken = (b: Baseline): string =>
   sha1(JSON.stringify({ violations: [...b.violations].sort(), cyclicity: b.cyclicity, ...(b.clarity ? { clarity: b.clarity } : {}) }))
 
+/** PO-8：基线的预览——拟写内容的计数与 token（页面二次确认时带回 expect.token）；两个提交号只作展示 */
+export async function baselinePreview(
+  make: () => Baseline | Promise<Baseline>,
+  commits: { source?: string | null; description?: string | null } = {},
+): Promise<{
+  violations: number
+  cycles: Baseline['cyclicity']
+  clarity: Baseline['clarity'] | null
+  sourceCommit: string | null
+  descriptionCommit: string | null
+  token: string
+}> {
+  const b = await make()
+  return {
+    violations: b.violations.length,
+    cycles: b.cyclicity,
+    clarity: b.clarity ?? null,
+    sourceCommit: commits.source ?? b.commit ?? null,
+    descriptionCommit: commits.description ?? null,
+    token: baselineToken(b),
+  }
+}
+
 /** U7、PO-8：写治理基线；make 由调用方给（要代码事实与量具）；页面必带 expect.token */
 export async function baseline(ctx: WriteCtx, a: { expect?: { token: string } }, make: () => Baseline | Promise<Baseline>): Promise<WriteResult> {
   return runWrite(ctx, { action: 'baseline' }, async stage => {

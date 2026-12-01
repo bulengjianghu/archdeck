@@ -10,6 +10,7 @@
  * 活动草图的核验（X4）：持久草图对每个版本、已定稿设计的草图对当前版本、设计的草图对本设计各轮；偏差按严重度报出（已认可的不报）。
  * 有 error 时退出码为 1；只有 warning 时为 0。
  */
+import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
@@ -55,7 +56,8 @@ import { historyOptions, readSourceHistory } from '../vite/readHistory'
 import { readSourceTree } from '../vite/readSource'
 import { readModelAt } from '../vite/readGit'
 import { readCodeDeps } from '../vite/readDeps'
-import { governanceDir, measureClarityProcess, ownedIssues, readBaseline } from '../vite/governanceStore'
+import { GOVERNANCE_DIR, governanceDir, measureClarityProcess, ownedIssues, readBaseline } from '../vite/governanceStore'
+import { JOURNAL_FILE } from '../vite/write/atomic'
 import { activeEarly } from '../vite/writeModel'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -192,6 +194,13 @@ for (const entry of dirs) {
   const project = currentOf.get(dir)
   // X6：当前版本比对人拥有文件的指纹
   if (project) issues.push(...ownedIssues(modelRoot, project))
+  // WR-5：残留的写日志 = 有一次写动作中断了；下一次写动作取锁后自动恢复（prepared 回滚、committed 前滚）
+  if (project && fs.existsSync(path.join(governanceDir(modelRoot, project), JOURNAL_FILE)))
+    issues.push({
+      severity: 'error',
+      code: 'write.journal',
+      message: `有一次写动作中断了（${GOVERNANCE_DIR}/${JOURNAL_FILE} 还在）：再执行任一写命令会先自动恢复；或由人核对后删掉`,
+    })
   const tree = project ? readSourceTree(modelRoot, project, root) : null
   if (tree?.status === 'local') {
     const own = assignFiles(index, tree.files, index.model.sourceIgnore)
