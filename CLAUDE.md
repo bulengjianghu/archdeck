@@ -83,11 +83,11 @@ npm run build         # ~21s
 
 - **E2E 端口**：每个 worktree 各用各的高位端口（如 5671，缺省 5393）；E2E 不复用端口上已有的服务（它读的不是本轮的副本），端口被占即报错，换 `E2E_PORT`。手动看页面同理：`npx vite --port <端口> --strictPort`。
 - **E2E 不写工作树**（ADR-0077）：每次运行复制出一个临时模型根目录（系统临时目录下 `h5p-arch-desk-e2e-*`，本项目用冻结快照 `tests/fixtures/frozen/`，其余项目复制 `model/`），开发服务器读写它，整轮结束删掉；跑 E2E 期间 `model/` 与走查页面看到的内容不变。单测里要写的用例同样复制到临时目录。
-- **测试读冻结的夹具**（L54）：依赖自描述结构的单测与 E2E 读 `tests/fixtures/frozen/<日期>/`，源码按副本的 `source.commit` 检出一份借对象库的克隆（带历史，缓存在系统临时目录；E2E 每轮另有私有副本可写）。改自描述不需要改测试；L30 上限量的是夹具，上升就是布局代码的回退。当前描述的清晰度记在治理基线（L53），`lint:model` 报 `clarity.grew` 提醒时由人看图决定、`arch baseline` 推进（执行条件见下文与 ADR-0094）。
+- **测试读冻结的夹具**（L54）：依赖自描述结构的单测与 E2E 读 `tests/fixtures/frozen/<日期>/`，源码按副本的 `source.commit` 检出一份借对象库的克隆（带历史，缓存在系统临时目录；E2E 每轮另有私有副本可写）。改自描述不需要改测试；L30 上限量的是夹具，上升就是布局代码的回退。当前描述的清晰度记在治理基线（L53），`lint:model` 报 `clarity.grew` 提醒时由人看图决定、`arch baseline` 推进（执行条件见下文与 ADR-0098）。
 - **走查服务在终端常驻**：给负责人走查的服务（如 5720）开在终端标签里（`npx vite --port <走查端口> --strictPort`，带上面两个环境变量），不挂在会话的预览上——会话或应用退出会把它一起停掉。`.claude/launch.json` 只放开发端口。服务停了页面顶上会出「架构台服务没有响应」（DL-95）。
 - **不并发混跑**：单测与 lint:model 读 `model/`，同一个 worktree 里改描述时不要同时跑；跑完 `git status` 应当干净。
 - **超时预算（实测定，2026-10-28，本机）**：单测单个用例 20s（`vite.config.ts` testTimeout；最重的是 acceptance 里 h5player 全树 TS 解析 ~4.5s，全量并发下会拉伸，默认 5s 曾被挤爆误报超时）；E2E 单个用例 60s、断言 10s、整轮 globalTimeout 15 分钟（超过即环境问题，先查开发服务器与端口占用，再谈红绿）。改了影响面（源码读取、布局）之后用实测重新校准这些数字。
 - **红了就是红**：按上面的标准跑法红了就是红，修到绿为止；不得以「单独重跑通过」「换个端口 / 换台机器就好了」放行。单独重跑只用于定位，不用于放行。
-- **`arch own`、`arch baseline` 与 `arch review` 的执行条件**（ADR-0094，负责人 2026-11-24 Q1；`review` 为 W4 合并时补，59 §3 C-1）：`arch own`（登记人拥有文件的指纹，04 §3；`--files` 只登记卡上写的文件）、`arch baseline`（生成治理基线，U7）与 `arch review`（描述复核落盘，写 `reviewed.yaml`，RV-1）是人的决定落盘。**GIX 卡上有人的决定记录后**，可由执行机（含智能体驱动的执行机）执行，只做卡上写明的那条命令，提交说明写卡号（`GIX-Card: K-n`）；**其余情况仍只由人执行**——AI 与子智能体遇到 `owned.changed` 或需要（重新）生成基线时，经 GIX 发决定请求（R1，契约 X6；未接通前在报告里列出涉及的文件与原因交给人），不自行运行。第十五轮 6c7d84d 由子智能体无卡运行 `arch own`，负责人 2026-10-29 追认结果、重申此条。MCP 不暴露这三条命令。
+- **`arch own`、`arch baseline` 与 `arch review` 的执行条件**（ADR-0098 决策 3，取代 ADR-0094 的「凭 GIX 卡」；`review` 为 RV-1）：`arch own`（登记人拥有文件的指纹，04 §3；`--files` 只登记指定文件）、`arch baseline`（生成治理基线，U7）与 `arch review`（描述复核落盘，写 `reviewed.yaml`）是人的决定落盘，**只由人执行**——人在架构台界面上认可（own、baseline 二次确认、显示等价命令；review 即「确认」），或人自己在终端运行。AI 与子智能体遇到 `owned.changed` 或需要（重新）生成基线时，在报告里列出涉及的文件与原因交给人，不自行运行。第十五轮 6c7d84d 由子智能体擅自运行 `arch own`，负责人 2026-10-29 追认结果、重申此条。MCP 不暴露这三条命令。
 - 本项目已登记治理基线（`model/h5p-arch-desk/governance/baseline.json`）：基线外的新增违规（`rule.new`）、环度上升（`cycle.grew`）是 `lint:model` 错误，门禁直接拦下；线的清晰度比基线变差（`clarity.grew`，L53）只是提醒，交人决定；面板 ③ 出现违规或环是必修项，不以「口径说明」放行。
 - `lint:model` 的门禁口径：本包 `model/h5p-arch-desk` 0 个错误（`npm run lint:model -- model/h5p-arch-desk`）；全量输出里被描述项目（h5player 等）的错误来自它们自己的代码与基线，是那些项目的治理待办，不在本包门禁内，但要在报告里如实带出。

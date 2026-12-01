@@ -1,0 +1,496 @@
+{
+  "$comment": "agent-interface.md 的契约样例（第二十八轮 R2）。L-API 的输出与 L-UI 的消费都对这一份写契约测试：形状与枚举以此为准，具体取值（提交号、时间、ID）只作示例。改形状要同时改 agent-interface.md 并升 schemaVersion（只增不破坏的除外）。",
+  "writeApplied": {
+    "schemaVersion": 1,
+    "kind": "arch.design.new",
+    "tool": "arch 0098/1",
+    "project": "media-web-player",
+    "generatedAt": "2026-12-01T10:00:00Z",
+    "design": "split-pull",
+    "outcome": "applied",
+    "summary": "新建设计「拆出拉流门控」· 1 张草图",
+    "write": {
+      "seq": 1,
+      "ops": {
+        "total": 1,
+        "applied": 1,
+        "rejected": 0
+      }
+    },
+    "applied": [
+      {
+        "op": 0,
+        "kind": "design.new",
+        "sketch": "pipeline.provider",
+        "target": "split-pull"
+      }
+    ],
+    "rejected": [],
+    "saved": {
+      "ok": true,
+      "through": 1,
+      "files": [
+        {
+          "path": "designs/split-pull/design.yaml",
+          "sha1": "0000000000000000000000000000000000000001"
+        },
+        {
+          "path": "designs/split-pull/sketches/pipeline.provider.yaml",
+          "sha1": "0000000000000000000000000000000000000002"
+        }
+      ]
+    },
+    "hints": {},
+    "decision": {
+      "id": "D-20261201T100000Z-3f9a1c"
+    },
+    "link": {
+      "url": "http://localhost:5810/#/p/media-web-player/d/split-pull/sketch?level=pipeline.provider",
+      "path": "/#/p/media-web-player/d/split-pull/sketch?level=pipeline.provider"
+    }
+  },
+  "writePartial": {
+    "schemaVersion": 1,
+    "kind": "arch.sketch.write",
+    "tool": "arch 0098/1",
+    "project": "media-web-player",
+    "generatedAt": "2026-12-01T10:05:00Z",
+    "design": "split-pull",
+    "outcome": "partial",
+    "summary": "改了 3 项 · 2 项没落（字段格式错 1、ID 冲突 1）",
+    "write": {
+      "seq": 2,
+      "ops": {
+        "total": 5,
+        "applied": 3,
+        "rejected": 2
+      }
+    },
+    "applied": [
+      {
+        "op": 0,
+        "kind": "addModule",
+        "sketch": "pipeline.provider",
+        "target": "pipeline.provider.gate"
+      },
+      {
+        "op": 1,
+        "kind": "connect",
+        "sketch": "pipeline.provider",
+        "target": "rel.sk.pull-gate"
+      },
+      {
+        "op": 4,
+        "kind": "setAbstraction",
+        "sketch": "pipeline.provider",
+        "target": "pipeline.provider"
+      }
+    ],
+    "rejected": [
+      {
+        "op": 2,
+        "kind": "updateModule",
+        "sketch": "pipeline.provider",
+        "target": "pipeline.provider.gate",
+        "code": "field",
+        "field": "role",
+        "value": "kernel",
+        "message": "role 只能是 core / shared / bus / port / adapter"
+      },
+      {
+        "op": 3,
+        "kind": "connect",
+        "sketch": "pipeline.provider",
+        "target": "rel.sk.pull-gate",
+        "code": "id-conflict",
+        "message": "关系 ID 已在本设计里用过",
+        "conflictWith": {
+          "sketch": "pipeline.provider",
+          "op": 1
+        }
+      }
+    ],
+    "saved": {
+      "ok": true,
+      "through": 2,
+      "files": [
+        {
+          "path": "designs/split-pull/sketches/pipeline.provider.yaml",
+          "sha1": "0000000000000000000000000000000000000003"
+        }
+      ]
+    },
+    "hints": {
+      "undescribed": [
+        {
+          "from": {
+            "id": "pipeline.provider.pull",
+            "name": "拉流内核"
+          },
+          "to": {
+            "id": "web.base",
+            "name": "Web 基础媒体模型"
+          },
+          "evidence": "d:pipeline.provider.pull->web.base@design:split-pull"
+        }
+      ]
+    },
+    "decision": {
+      "id": "D-20261201T100500Z-a1b2c3"
+    }
+  },
+  "writeRejectedFingerprint": {
+    "schemaVersion": 1,
+    "kind": "arch.sketch.write",
+    "tool": "arch 0098/1",
+    "project": "media-web-player",
+    "generatedAt": "2026-12-01T10:06:00Z",
+    "design": "split-pull",
+    "outcome": "rejected",
+    "summary": "改了 0 项 · 1 项没落（文件已被改过 1）",
+    "write": {
+      "seq": 3,
+      "ops": {
+        "total": 1,
+        "applied": 0,
+        "rejected": 1
+      }
+    },
+    "applied": [],
+    "rejected": [
+      {
+        "op": 0,
+        "kind": "sheet",
+        "sketch": "pipeline.provider",
+        "target": "pipeline.provider",
+        "code": "fingerprint",
+        "expected": "0000000000000000000000000000000000000003",
+        "actual": "0000000000000000000000000000000000000009",
+        "message": "草图在读取后被改过，重新读取后再写"
+      }
+    ],
+    "saved": {
+      "ok": true,
+      "through": 2,
+      "files": []
+    },
+    "hints": {
+      "undescribed": null,
+      "note": "没有写入，不算"
+    },
+    "decision": {
+      "id": "D-20261201T100600Z-c3d4e5"
+    }
+  },
+  "errorSaidRequired": {
+    "schemaVersion": 1,
+    "kind": "arch.design.withdraw",
+    "error": {
+      "code": "said-required",
+      "message": "回到起草是关口动作，要带人的原话：--said \"<人的原话>\"",
+      "hint": "原话只能填人在对话里说的话"
+    }
+  },
+  "decisionRecords": [
+    {
+      "id": "D-20261201T110000Z-0a0b0c",
+      "at": "2026-12-01T11:00:00Z",
+      "actor": {
+        "kind": "human",
+        "via": "ui"
+      },
+      "action": "design.accept",
+      "design": "split-pull",
+      "result": {
+        "outcome": "applied",
+        "summary": "状态 起草中 → 已认可"
+      },
+      "refs": {
+        "files": [
+          {
+            "path": "designs/split-pull/design.yaml",
+            "sha1": "0000000000000000000000000000000000000004"
+          }
+        ]
+      }
+    },
+    {
+      "id": "D-20261201T120000Z-1d2e3f",
+      "at": "2026-12-01T12:00:00Z",
+      "actor": {
+        "kind": "agent",
+        "via": "mcp",
+        "name": "agent"
+      },
+      "action": "design.withdraw",
+      "design": "split-pull",
+      "said": "回到起草，把门控挪到拉流内核下面",
+      "result": {
+        "outcome": "applied",
+        "summary": "状态 已认可 → 起草中"
+      }
+    },
+    {
+      "id": "D-20261201T121000Z-4f5a6b",
+      "at": "2026-12-01T12:10:00Z",
+      "actor": {
+        "kind": "human",
+        "via": "ui"
+      },
+      "action": "explainer.renarrate",
+      "targets": ["m:pipeline.provider.gate"],
+      "result": {
+        "outcome": "applied",
+        "summary": "图解已更新"
+      },
+      "refs": {
+        "explainer": "explainers/pipeline.provider.gate.html",
+        "basis": {
+          "kind": "current",
+          "commit": "94db1ac700000000000000000000000000000000"
+        }
+      }
+    },
+    {
+      "id": "D-20261201T122000Z-7c8d9e",
+      "at": "2026-12-01T12:20:00Z",
+      "actor": {
+        "kind": "human",
+        "via": "ui"
+      },
+      "action": "deviation.accept",
+      "design": "split-pull",
+      "targets": ["x:missing-relation:rel.sk.pull-gate@design:split-pull"],
+      "reason": "调用经会话内核转发，不单独建关系",
+      "result": {
+        "outcome": "applied",
+        "summary": "认可 1 条偏差"
+      }
+    }
+  ],
+  "designStatus": {
+    "schemaVersion": 1,
+    "kind": "arch.design.status",
+    "tool": "arch 0098/1",
+    "project": "media-web-player",
+    "generatedAt": "2026-12-01T12:30:00Z",
+    "design": {
+      "id": "split-pull",
+      "name": "拆出拉流门控",
+      "status": "accepted",
+      "goal": "在拉流内核旁拆出门控模块",
+      "base": {
+        "commit": "863c370200000000000000000000000000000000"
+      },
+      "accepted": {
+        "at": "2026-12-01T11:00:00Z",
+        "decision": "D-20261201T110000Z-0a0b0c"
+      }
+    },
+    "sketches": [
+      {
+        "mount": "pipeline.provider",
+        "name": "管线族 Provider",
+        "file": "designs/split-pull/sketches/pipeline.provider.yaml",
+        "sha1": "0000000000000000000000000000000000000003",
+        "lifetime": "until-implemented",
+        "supersedes": null
+      }
+    ],
+    "checklist": {
+      "canAccept": true,
+      "blockedBy": null,
+      "items": [
+        {
+          "kind": "explainer",
+          "key": "explainer:pipeline.provider.gate",
+          "text": "新模块「门控」还没有图解",
+          "blocks": false,
+          "waivable": false,
+          "anchor": "m:pipeline.provider.gate"
+        }
+      ]
+    },
+    "tasks": {
+      "done": 1,
+      "todo": 3,
+      "unchecked": 0,
+      "stages": [
+        {
+          "stage": 1,
+          "title": "先建下层",
+          "todo": 1
+        },
+        {
+          "stage": 2,
+          "title": "再搬关系",
+          "todo": 2
+        },
+        {
+          "stage": 3,
+          "title": "最后删旧",
+          "todo": 0
+        }
+      ]
+    },
+    "writes": {
+      "count": 2,
+      "last": {
+        "seq": 2,
+        "at": "2026-12-01T10:05:00Z",
+        "decision": "D-20261201T100500Z-a1b2c3"
+      }
+    },
+    "decisions": [
+      {
+        "id": "D-20261201T110000Z-0a0b0c",
+        "at": "2026-12-01T11:00:00Z",
+        "actor": {
+          "kind": "human",
+          "via": "ui"
+        },
+        "action": "design.accept",
+        "design": "split-pull",
+        "result": {
+          "outcome": "applied",
+          "summary": "状态 起草中 → 已认可"
+        }
+      }
+    ],
+    "notes": {
+      "decisions": 2,
+      "lineage": 1,
+      "open": 0,
+      "handoffsOpen": 0
+    },
+    "link": {
+      "url": "http://localhost:5810/#/p/media-web-player/d/split-pull/sketch",
+      "path": "/#/p/media-web-player/d/split-pull/sketch"
+    },
+    "warnings": []
+  },
+  "designLink": {
+    "schemaVersion": 1,
+    "kind": "arch.design.link",
+    "tool": "arch 0098/1",
+    "project": "media-web-player",
+    "generatedAt": "2026-12-01T10:10:00Z",
+    "url": null,
+    "path": "/#/p/media-web-player/d/split-pull/sketch?level=pipeline.provider&sel=m:pipeline.provider.gate",
+    "checklist": {
+      "canAccept": false,
+      "blockedBy": "结构漏边 1 项",
+      "items": [
+        {
+          "kind": "structure",
+          "key": "inbound:pipeline.provider.gate",
+          "text": "门控没有调用方",
+          "blocks": true,
+          "waivable": false,
+          "anchor": "m:pipeline.provider.gate"
+        }
+      ]
+    }
+  },
+  "evidence": {
+    "schemaVersion": 1,
+    "kind": "arch.evidence",
+    "tool": "arch 0098/1",
+    "project": "media-web-player",
+    "generatedAt": "2026-12-01T10:20:00Z",
+    "anchor": "b:kit=>pipeline.provider",
+    "context": {
+      "kind": "current",
+      "commit": "94db1ac700000000000000000000000000000000"
+    },
+    "subject": {
+      "kind": "pair",
+      "from": {
+        "id": "kit",
+        "name": "播放器 Kit"
+      },
+      "to": {
+        "id": "pipeline.provider",
+        "name": "管线族 Provider"
+      }
+    },
+    "conclusion": "本处差异 3 条：缺代码依据 2、没写进描述 1；另 1 条暂时核不了",
+    "items": [
+      {
+        "kind": "model",
+        "path": "model/media-web-player/modules/kit.yaml",
+        "line": 42,
+        "endLine": 48,
+        "text": "- id: rel.kit.provider.cmd\n  from: kit.session\n  to: pipeline.provider\n  type: commands"
+      },
+      {
+        "kind": "fact",
+        "file": "src/kit/session.ts",
+        "line": 88,
+        "form": "invokes",
+        "carriedBy": null,
+        "missing": false
+      },
+      {
+        "kind": "fact",
+        "file": null,
+        "line": null,
+        "form": null,
+        "carriedBy": "r:rel.kit.provider.cmd",
+        "missing": true,
+        "expected": "承载段 2：pipeline.provider 的入口导出"
+      },
+      {
+        "kind": "rule",
+        "id": "order",
+        "title": "依赖只能向下",
+        "raw": "orders:\n  - { id: order, before: [kit], after: [pipeline] }"
+      },
+      {
+        "kind": "check",
+        "tool": "lint:model",
+        "code": "fact.unconfirmed",
+        "raw": "warning fact.unconfirmed rel.kit.provider.cmd 没有代码依据"
+      }
+    ],
+    "todo": ["t:fact.unconfirmed:rel.kit.provider.cmd", "t:undescribed:kit.session->pipeline.provider"],
+    "command": "npm run arch -- evidence 'b:kit=>pipeline.provider' --project media-web-player --json",
+    "copyRef": "架构台 media-web-player · 播放器 Kit ⇄ 管线族 Provider（b:kit=>pipeline.provider）· arch evidence 'b:kit=>pipeline.provider'"
+  },
+  "tasksWithStages": {
+    "$comment": "只示新增字段：现有 tasksOutput 的条目形状不变，每项只增 stage、stageTitle、stageOverride（与交接延后项的 after）；key、state、landing 为示意，以现有出口为准",
+    "schemaVersion": 1,
+    "kind": "arch.tasks",
+    "tool": "arch 0098/1",
+    "project": "media-web-player",
+    "generatedAt": "2026-12-01T12:40:00Z",
+    "design": "split-pull",
+    "tasks": [
+      {
+        "key": "add:pipeline.provider.gate",
+        "stage": 1,
+        "stageTitle": "先建下层",
+        "stageOverride": false,
+        "state": "done",
+        "landing": "code"
+      },
+      {
+        "key": "move:rel.kit.provider.cmd",
+        "stage": 2,
+        "stageTitle": "再搬关系",
+        "stageOverride": true,
+        "state": "todo",
+        "landing": "code"
+      },
+      {
+        "key": "handoff:不变式改描述",
+        "stage": 2,
+        "stageTitle": "再搬关系",
+        "stageOverride": false,
+        "state": "todo",
+        "landing": "doc",
+        "after": "merge"
+      }
+    ]
+  }
+}

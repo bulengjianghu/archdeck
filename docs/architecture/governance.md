@@ -227,6 +227,8 @@ interface SketchCheck { sketch: string; design?: string; deviations: SketchDevia
 
 ## 5. agent 接口（接入层，`scripts/agent/`、`scripts/arch.ts`、`scripts/arch-mcp.ts`）
 
+> **第二十八轮（ADR-0098）**：命令与 MCP 工具的契约（参数、`--json`、退出码、写入命令、决定记录、依据锚点）以 [agent-interface.md](./agent-interface.md) 为准，本节的对照表只作现状说明、不再维护；表里「执行条件见 ADR-0094」改为 ADR-0098 决策 3（own / baseline 由人在界面认可或在终端执行）。
+
 查询核心 `createService({ modelRoot, root })`：按项目加载描述、源码清单、依赖、基线，算出 `GovernanceReport` 并缓存。每次查询前重新列出源码清单，比对输入的指纹（描述文本、清单与其中每个文件的修改时间与大小、基线文件的修改时间），有变化就重建（依赖提取按文件缓存，只重解析变了的文件），所以 MCP 长驻时新建文件、新加依赖后无需 `rescan` 即可 `locate`、`check`。`rescan` 总是重建，并与本会话上一次扫描（还没扫描过时为首次加载的结果）、与基线比较。两种外壳只做参数解析与输出格式。
 
 | 命令行 `npm run arch -- …` | MCP 工具 | 说明 | 写拦截记录 |
