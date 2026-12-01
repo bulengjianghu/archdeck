@@ -283,6 +283,10 @@ export function readDesignInfo(designDir: string, id: string): DesignInfo {
     if (deviation && reason) accepted.push({ deviation, reason, at: str(a.at) ?? (a.at instanceof Date ? a.at.toISOString().slice(0, 10) : undefined) })
     else problems.push('accepted 中有条目缺少 deviation 或 reason')
   }
+  // DL-109、W4-2：写理由放行（kind: inbound）；形状不对的丢掉（与 design status 同口径）
+  const waivers = (Array.isArray(raw.waivers) ? (raw.waivers as Record<string, unknown>[]) : [])
+    .filter(w => w && w.kind === 'inbound' && typeof w.module === 'string')
+    .map(w => ({ kind: 'inbound' as const, module: w.module as string, ...(typeof w.reason === 'string' ? { reason: w.reason } : {}) }))
   // DL-33：认可记录 approval（at、sketches 指纹、withdrawnAt）
   let approval: DesignApproval | undefined
   if (raw.approval !== undefined) {
@@ -312,6 +316,7 @@ export function readDesignInfo(designDir: string, id: string): DesignInfo {
     revisions,
     ...(sketch ? { sketch, sketches: files.map(f => ({ mount: f.mount ?? '', file: f.file, hash: f.hash })) } : {}),
     ...(accepted.length ? { accepted } : {}),
+    ...(waivers.length ? { waivers } : {}),
     ...(approval ? { approval } : {}),
     ...(estimate ? { estimate } : {}),
     problems,

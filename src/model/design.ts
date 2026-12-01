@@ -67,6 +67,8 @@ export interface DesignInfo {
   sketches?: { mount: string; file: string; /** DL-47：此刻的内容指纹（与认可记录同一口径，归档第三关） */ hash?: string }[]
   /** X4：认可的偏差（design.yaml 的 accepted） */
   accepted?: { deviation: string; reason: string; at?: string }[]
+  /** DL-109、W4-2：写理由放行（design.yaml 的 waivers；核心模块没有入边时人写理由放行） */
+  waivers?: { kind: 'inbound'; module: string; reason?: string }[]
   /** DL-33：设计的认可记录（design.yaml 的 approval） */
   approval?: DesignApproval
   /** DL-49：认可时的估算记录 */

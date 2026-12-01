@@ -42,7 +42,7 @@ import { AI_BUSY, createCommands, holdSession, type PayloadSketch } from './edit
 import { createApproval } from './edit/commands/approval'
 import { createEarly } from './edit/commands/early'
 import { createChanges } from './edit/commands/changes'
-import { acceptGate, checklist, unassignedOf, type Checklist, type HandoffEntry } from './edit/checklist'
+import { acceptGate, checklist, structureLeaks, unassignedOf, type CheckItem, type Checklist, type HandoffEntry } from './edit/checklist'
 
 export type { EditSession } from '../transition'
 export type { SaveOutcome } from './edit/save'
@@ -185,6 +185,7 @@ export function createEdit(i: EditInputs) {
     codeFacts: () => i.codeFacts?.() ?? null,
     brief: () => i.brief?.(),
     aiBusy: () => !!i.aiBusy?.(),
+    notes: () => i.notes?.() ?? null,
   })
   /** X50：提前生效（任务单「人来做」一组的动作，人点了才写） */
   const early = createEarly({ design: target?.kind === 'design' ? target.design : null, writer: i.writer, reload: i.reload })
@@ -332,7 +333,7 @@ export function createEdit(i: EditInputs) {
     const s = session.value
     if (!s) return null
     const items = changes.items.value
-    return checklist({
+    const base = checklist({
       unsaved: derive.dirtySketches.value,
       issues: [...derive.designErrors.value, ...derive.designWarnings.value],
       unassigned: unassignedOf(s.doc.sketches),
@@ -344,6 +345,23 @@ export function createEdit(i: EditInputs) {
       explained: i.explained?.() ?? noExplainers,
       nameOf: id => derive.nameOf(id) ?? id,
     })
+    // DL-109（第二十八轮 AP-7）：结构漏边与 design status 同一个模型层函数（structureLeaks，带 design.yaml 的写理由放行）；
+    // 核心模块没有入边的可写理由放行（waivable，W4-2）
+    const b = i.baseline()
+    const d = target?.kind === 'design' ? target.design : null
+    if (!d || !b) return base
+    const leaks: CheckItem[] = structureLeaks(d, s.doc.sketches, b, (notes.value ?? EMPTY_NOTES).lineage, undefined, i.designInfo?.()?.waivers ?? []).map(x => {
+      const m = /^([mr]):([^@]+)/.exec(x.anchor ?? '')
+      return {
+        kind: 'structure' as CheckItem['kind'],
+        text: x.text,
+        ...(m?.[1] === 'm' ? { module: m[2] } : m?.[1] === 'r' ? { relation: m[2] } : {}),
+        ...(x.waivable ? { waivable: true } : {}),
+      }
+    })
+    if (!leaks.length) return base
+    const blocking = base.blocking + leaks.length
+    return { ...base, items: [...base.items, ...leaks], counts: { ...base.counts, structure: leaks.length }, blocking, green: false }
   })
   checksRef = () => checks.value
   /** LY-21：「认可」被拦时点它——请「改动」标签展开并滚到检查单（序号递增即一次请求） */

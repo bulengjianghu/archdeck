@@ -34,7 +34,9 @@ const kindCtx: DocKindContext = {
   taskMode: () => desk.edit.approval.taskMode.value,
   changeCount: () => desk.edit.changes.items.value.length,
 }
-const label = (t: Tab) => (t.kind === 'view' ? VIEW_LABELS[t.view] : docLabel(t.doc, kindCtx))
+/** IA-33（H12）：设计里「描述」标签装的是草图检视（只读），名字叫「检视」 */
+const viewLabel = (v: Tab & { kind: 'view' }) => (v.view === 'description' && desk.edit.active.value ? '检视' : VIEW_LABELS[v.view])
+const label = (t: Tab) => (t.kind === 'view' ? viewLabel(t) : docLabel(t.doc, kindCtx))
 /** LY-8：时序图（情境标签）的进度「当前步 / 本层步数」；开头为 0 */
 const progress = computed(() => {
   const total = desk.run.scenarioView.value?.messages.length ?? 0

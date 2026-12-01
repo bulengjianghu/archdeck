@@ -1,14 +1,14 @@
 <script setup lang="ts">
 /**
  * 图解的内容（EX-3、EX-4、EX-7，ADR-0055；LY-13、LY-15，ADR-0064）：顶部一行 ↑ ↓ 图解导航、「在画布上选中」与过期提示（可展开改动），下面是沙箱 iframe。
- * 有来历（arch-origin，EX-22）时导航下面一行写「来历：沉淀自任务 …」（第二十八轮不再链到 GIX，PO-1）；其下「重新讲 ›」（W5，RenarrateBar）。
+ * 第二十八轮：来历行（arch-origin，EX-22，写的是 GIX / GitLab 任务号）不再显示（PO-1、SPEC 第 0 节）；导航下面是「重新讲 ›」（W5，RenarrateBar）。
  * 导航不单独占一条带底线的栏：它是图解内容的第一行，iframe 按内容撑高（arch:size），整块在标签里一起滚动（负责人 2026-11-08 走查）。
  * iframe 只给 allow-scripts；父页只接受来源是这个 iframe 窗口的消息：arch:select 即选中模块（视图随主语跟随，LY-15），
  * arch:open 看另一份图解（选中它并激活图解标签），arch:hover 在画布上提示引用的位置（LY-15）。↑ ↓ 同 arch:open。
  */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useDesk } from '@/state/inject'
-import { BASIS_CHANGE_TEXT, ORIGIN_VIA_TEXT, staleText } from '../shared/explainerText'
+import { BASIS_CHANGE_TEXT, staleText } from '../shared/explainerText'
 import { explainerSrcdoc, isExplainerMessage } from './explainerFrame'
 import { useRefPeek } from './useRefPeek'
 import RenarrateBar from './RenarrateBar.vue'
@@ -73,14 +73,6 @@ onBeforeUnmount(() => window.removeEventListener('message', onMessage))
     </div>
     <!-- W5（H27、H28）：单个模块的「重新讲 ›」——唯一写入例外，只写图解读物 -->
     <RenarrateBar v-if="module !== desk.index.value?.rootId" :module="module" :has="!!html" :stale="!!status?.stale" />
-    <p v-if="status?.origin" class="origin" data-testid="explainer-origin">
-      来历：沉淀自任务
-      <span>{{ status.origin.task }}</span>
-      <span v-if="status.origin.via && ORIGIN_VIA_TEXT[status.origin.via]" class="via" data-testid="explainer-origin-via">{{
-        ORIGIN_VIA_TEXT[status.origin.via]
-      }}</span>
-      <span v-if="status.origin.at" class="at">（{{ status.origin.at }}）</span>
-    </p>
     <ul v-if="showChanges && status?.changes.length" class="changes">
       <li v-for="c in status.changes" :key="c.key">
         <span class="kind">{{ BASIS_CHANGE_TEXT[c.kind] }}</span> {{ c.label }}

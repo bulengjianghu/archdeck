@@ -33,6 +33,9 @@ import {
   type TaskList,
   type LandingFacts,
   type TaskBrief,
+  stagedTaskList,
+  type StagedTaskList,
+  type DesignNotes,
 } from '@/model'
 import type { ModelWriter } from '../../ports'
 import type { EditSession } from '../../../transition'
@@ -41,6 +44,8 @@ import type { ChangesGroup, NumberedItem } from './changes'
 import { AI_BUSY, type PayloadSketch } from './commands'
 
 export interface ApprovalInputs {
+  /** C9：设计记录（stages[] 覆盖阶段、交接延后项） */
+  notes?: () => DesignNotes | null
   /** X45：只读——编辑会话只在编辑操作里赋值 */
   session: Readonly<Ref<EditSession | null>>
   derive: EditDerivations
@@ -156,6 +161,11 @@ export function createApproval(i: ApprovalInputs) {
       ...(i.brief?.() ? { brief: i.brief()! } : {}),
     })
   })
+  /**
+   * C9（TS-1–TS-5，第二十八轮 L-UI TS-20）：分阶段的任务单——与 arch tasks / design status 同一个 stagedTaskList（设计记录的 stages[] 覆盖算法的阶段）；
+   * 页面按阶段分组显示
+   */
+  const staged = computed<StagedTaskList | null>(() => (tasks.value ? stagedTaskList(tasks.value, i.notes?.() ?? null) : null))
   /** 任务模式（DL-38）：设计已认可（或认可已撤回仍要提示）时「改动」页签带状态列 */
   const taskMode = computed(() => status.value === 'accepted')
 
@@ -223,6 +233,7 @@ export function createApproval(i: ApprovalInputs) {
     withdraw: () => act('withdraw'),
     abandon: () => act('abandon'),
     tasks,
+    staged,
     taskMode,
     preview,
     /** DL-49：归档预览的「估 N · 实际 N′」一行 */

@@ -93,6 +93,13 @@ const shown = computed(() => {
   const land = (n: number) => LANDING_ORDER[rowOf.value.get(n)?.landing ?? 'code']
   return [...list].sort((a, b) => land(a.n) - land(b.n) || approval.taskRank(a.n) - approval.taskRank(b.n) || a.n - b.n)
 })
+/** TS-20（议）：任务模式按阶段分组（阶段汇总取 stagedTaskList 的 stages，不随筛选变）；起草时一组、没有组头 */
+const shownGroups = computed(() => {
+  const st = approval.staged.value
+  if (!taskMode.value || !st) return [{ stage: null as number | null, title: '', done: 0, todo: 0, unchecked: 0, items: shown.value }]
+  const stageOf = new Map(st.rows.filter(r => r.n !== null).map(r => [r.n!, r.stage]))
+  return st.stages.map(g => ({ ...g, items: shown.value.filter(i => (stageOf.get(i.n) ?? 1) === g.stage) })).filter(g => g.items.length)
+})
 /** W7：为 0 的类别不显示 */
 const six = computed(() => sixCounts(changes.counts.value as Parameters<typeof sixCounts>[0]).filter(c => c.n > 0))
 /** W4：展开看几步；选中（单击过的）一行 */
@@ -214,47 +221,56 @@ function hoverItem(it: { n: number; modules: string[]; relations: string[] } | n
     <p v-if="note" class="muted pad">{{ note }}</p>
     <p v-if="!shown.length" class="muted pad">{{ items.length ? '没有符合筛选条件的改动。' : '还没有改动：草图由智能体写入后，这里列出改了什么。' }}</p>
     <ul ref="list" class="items">
-      <li
-        v-for="i in shown"
-        :key="i.n"
-        class="item"
-        :class="[i.kind, { flash: flash === i.n, hot: changes.hover.value === i.n, sel: selected === i.n, open: expanded.has(i.n) }]"
-        :data-n="i.n"
-        data-testid="change-row"
-        @mouseenter="hoverItem(i)"
-        @mouseleave="hoverItem(null)"
-      >
-        <div class="line">
-          <button class="caret" :aria-expanded="expanded.has(i.n)" :aria-label="`展开 #${i.n} 的几步`" data-testid="change-expand" @click="toggle(i.n)">
-            {{ expanded.has(i.n) ? '▾' : '▸' }}
-          </button>
-          <button class="row" @click="focusRow(i.n)">
-            <span class="n">#{{ i.n }}</span>
-            <span class="kind" :class="i.kind" data-testid="change-chip">{{ CHANGE_CHIP[i.kind] }}</span>
-            <span class="title" data-testid="change-title">{{ titleOf(i).title }}</span>
-            <span class="aim" title="单击：画布居中" aria-hidden="true">⌖</span>
-            <span class="meta"
-              ><span class="id">{{ titleOf(i).sub }}</span> · {{ i.round ? `第 ${i.round} 轮` : '起始' }} · {{ i.by === 'ai' ? 'AI' : '你'
-              }}<template v-if="sheets.length > 1"> · {{ sheetName(i.mount) }}</template></span
-            >
-          </button>
-          <span v-if="taskMode && rowOf.get(i.n)" class="landing" :class="rowOf.get(i.n)!.landing" data-testid="task-landing">{{
-            LANDING[rowOf.get(i.n)!.landing]
-          }}</span>
-          <span v-if="taskMode" class="state" :class="rowOf.get(i.n)?.state" data-testid="task-state" :title="taskTip(rowOf.get(i.n))">{{
-            STATE[rowOf.get(i.n)?.state ?? 'todo']
-          }}</span>
-        </div>
-        <!-- LY-23：待做项的偏差就地「认可偏差（写理由）」 -->
-        <AcceptDeviation
-          v-if="taskMode && !withdrawn && rowOf.get(i.n)?.state === 'todo'"
-          :deviations="rowOf.get(i.n)?.remaining ?? []"
-          :landing="rowOf.get(i.n)?.landing"
-        />
-        <ol v-if="expanded.has(i.n)" class="steps" data-testid="change-steps">
-          <li v-for="(st, k) in changeSteps(i)" :key="k">{{ st }}</li>
-        </ol>
-      </li>
+      <template v-for="g in shownGroups" :key="g.stage ?? 0">
+        <!-- TS-20（议，H19）：认可后按阶段分组——组头写阶段名与 ✓ / 待做 / 不核验（与 arch tasks 同一个 stagedTaskList） -->
+        <li v-if="g.stage" class="stage-head" data-testid="task-stage" :data-stage="g.stage">
+          阶段 {{ g.stage }} · {{ g.title
+          }}<span class="muted">
+            ✓ {{ g.done }} · 待做 {{ g.todo }}<template v-if="g.unchecked"> · 不核验 {{ g.unchecked }}</template></span
+          >
+        </li>
+        <li
+          v-for="i in g.items"
+          :key="i.n"
+          class="item"
+          :class="[i.kind, { flash: flash === i.n, hot: changes.hover.value === i.n, sel: selected === i.n, open: expanded.has(i.n) }]"
+          :data-n="i.n"
+          data-testid="change-row"
+          @mouseenter="hoverItem(i)"
+          @mouseleave="hoverItem(null)"
+        >
+          <div class="line">
+            <button class="caret" :aria-expanded="expanded.has(i.n)" :aria-label="`展开 #${i.n} 的几步`" data-testid="change-expand" @click="toggle(i.n)">
+              {{ expanded.has(i.n) ? '▾' : '▸' }}
+            </button>
+            <button class="row" @click="focusRow(i.n)">
+              <span class="n">#{{ i.n }}</span>
+              <span class="kind" :class="i.kind" data-testid="change-chip">{{ CHANGE_CHIP[i.kind] }}</span>
+              <span class="title" data-testid="change-title">{{ titleOf(i).title }}</span>
+              <span class="aim" title="单击：画布居中" aria-hidden="true">⌖</span>
+              <span class="meta"
+                ><span class="id">{{ titleOf(i).sub }}</span> · {{ i.round ? `第 ${i.round} 轮` : '起始' }} · {{ i.by === 'ai' ? 'AI' : '你'
+                }}<template v-if="sheets.length > 1"> · {{ sheetName(i.mount) }}</template></span
+              >
+            </button>
+            <span v-if="taskMode && rowOf.get(i.n)" class="landing" :class="rowOf.get(i.n)!.landing" data-testid="task-landing">{{
+              LANDING[rowOf.get(i.n)!.landing]
+            }}</span>
+            <span v-if="taskMode" class="state" :class="rowOf.get(i.n)?.state" data-testid="task-state" :title="taskTip(rowOf.get(i.n))">{{
+              STATE[rowOf.get(i.n)?.state ?? 'todo']
+            }}</span>
+          </div>
+          <!-- LY-23：待做项的偏差就地「认可偏差（写理由）」 -->
+          <AcceptDeviation
+            v-if="taskMode && !withdrawn && rowOf.get(i.n)?.state === 'todo'"
+            :deviations="rowOf.get(i.n)?.remaining ?? []"
+            :landing="rowOf.get(i.n)?.landing"
+          />
+          <ol v-if="expanded.has(i.n)" class="steps" data-testid="change-steps">
+            <li v-for="(st, k) in changeSteps(i)" :key="k">{{ st }}</li>
+          </ol>
+        </li>
+      </template>
     </ul>
     <section v-if="unnumbered.length" class="unmatched" data-testid="task-unnumbered">
       <p class="cap">暂编的项 {{ unnumbered.length }}<span class="muted">（编号表里没有：认可后才算出的张级改动）</span></p>
@@ -294,6 +310,17 @@ function hoverItem(it: { n: number; modules: string[]; relations: string[] } | n
 </template>
 
 <style scoped>
+.stage-head {
+  margin: 8px 10px 2px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.stage-head .muted {
+  font-weight: 400;
+  color: var(--text-2);
+}
+
 .decision-card {
   margin: 8px 10px 0;
   padding: 8px 10px;
