@@ -9,8 +9,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { randomBytes } from 'node:crypto'
-import type { ErrorCode } from '../../src/model/contracts/agentInterface'
-import { DECISIONS_FILE } from '../../src/model/intent/decisions'
+import { DECISIONS_FILE, type ErrorCode } from '../../src/model'
 import { GOVERNANCE_DIR } from '../readModelDir'
 
 /** 没跑成（退出 2）：什么都没写 */

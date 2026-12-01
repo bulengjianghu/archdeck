@@ -120,6 +120,24 @@ export { childRank } from './ports/order'
 export * from './matrix'
 // ── 第二十八轮：决定记录（DR-1–DR-8） ──
 export * from './intent/decisions'
+// ── 第二十八轮：agent 接口的类型契约（规格 §3、§4、§6、§8.1）经入口导出（访问面，rules.yaml model exposes entry）；
+//    检查单与旧的 changes/checklist 重名，这里改叫 AgentChecklist ──
+export type {
+  Actor,
+  Basis,
+  Checklist as AgentChecklist,
+  DecisionAction,
+  DecisionRecord,
+  ErrorCode,
+  Link,
+  RejectCode,
+  SavedFile,
+  UndescribedHint,
+  WriteOpRef,
+  WriteRejected,
+  WriteResult,
+} from './contracts/agentInterface'
+export { REJECT_CODE_LABEL, SCHEMA_VERSION, TOOL_NAME } from './contracts/agentInterface'
 
 // 第二十六轮 线 E：输入输出（IO，ADR-0085）
 export * from './io'

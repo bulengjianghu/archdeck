@@ -6,8 +6,12 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
-import { DECISIONS_FILE, DECISION_LINE_LIMIT, decisionId, designVersion, parseDecisionLines } from '../../src/model/intent/decisions'
 import {
+  DECISIONS_FILE,
+  DECISION_LINE_LIMIT,
+  decisionId,
+  designVersion,
+  parseDecisionLines,
   REJECT_CODE_LABEL,
   type Basis,
   type DecisionAction,
@@ -17,7 +21,7 @@ import {
   type WriteOpRef,
   type WriteRejected,
   type WriteResult,
-} from '../../src/model/contracts/agentInterface'
+} from '../../src/model'
 import { DESIGNS_DIR, GOVERNANCE_DIR } from '../readModelDir'
 import { DECISION_TEXT_DIR, WriteFailure, acquireLock, commitTx, diffOverlay, makeOverlay, recoverJournal, releaseLock, type CrashPoint } from './atomic'
 import { WriteError } from './model'

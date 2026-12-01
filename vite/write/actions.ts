@@ -49,7 +49,7 @@ import {
   type SketchLifetime,
   type SketchSet,
 } from '../../src/model'
-import type { Link, UndescribedHint, WriteOpRef, WriteRejected, WriteResult } from '../../src/model/contracts/agentInterface'
+import type { Link, UndescribedHint, WriteOpRef, WriteRejected, WriteResult } from '../../src/model'
 import { DESIGNS_DIR, SKETCHES_DIR, designSketches, isProjectId, readDesignInfo, readModelDir, readSketchVersion, sketchHash } from '../readModelDir'
 import { headModel, readModelAt } from '../readGit'
 import { SaidRequired, WriteFailure } from './atomic'

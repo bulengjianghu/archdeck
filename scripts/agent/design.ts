@@ -23,7 +23,7 @@ import {
   type ModelIndex,
   type SketchSet,
 } from '../../src/model'
-import type { Checklist } from '../../src/model/contracts/agentInterface'
+import type { AgentChecklist as Checklist } from '../../src/model'
 import { DESIGNS_DIR, designSketches, readDesignExplainers, readDesignInfo, readModelDir, sketchHash } from '../../vite/readModelDir'
 import { readModelAt } from '../../vite/readGit'
 import { deskLink, readDecisions, WriteFailure } from '../../vite/write'

@@ -6,7 +6,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { locateAll, moduleName, type ModelIndex, type SketchSet } from '../../src/model'
-import { SCHEMA_VERSION, TOOL_NAME, type ErrorCode, type UndescribedHint, type WriteResult } from '../../src/model/contracts/agentInterface'
+import { SCHEMA_VERSION, TOOL_NAME, type ErrorCode, type UndescribedHint, type WriteResult } from '../../src/model'
 import {
   WriteFailure,
   archive,

@@ -53,7 +53,7 @@ import {
   type WriteCtx,
 } from './write'
 import { makeBaseline, type Baseline } from '../src/model'
-import type { WriteResult } from '../src/model/contracts/agentInterface'
+import type { WriteResult } from '../src/model'
 
 /** 页面上的认可都是人在界面上做的（决定记录的 actor） */
 const PAGE_ACTOR: WriteCtx['actor'] = { kind: 'human', via: 'ui' }

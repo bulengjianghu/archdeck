@@ -1,7 +1,7 @@
 /**
  * 写入层的共同类型（第二十八轮 AP-5，agent-interface §2）：页面认可端点、命令行、MCP 都只经 vite/write/ 写描述。
  */
-import type { Actor, WriteResult } from '../../src/model/contracts/agentInterface'
+import type { Actor, WriteResult } from '../../src/model'
 
 /** agent-interface §3 的写入结果（旧的 WriteResult = { file } 仍由 ./model 导出，供旧调用方） */
 export type WriteDoc = WriteResult

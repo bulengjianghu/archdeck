@@ -3,7 +3,7 @@
  * 端口归协调者 state.desk 自己：子模块经协调者接线，派生与写入口不依赖同步适配器（DeskState 的分层：同步适配器 → 写入口 → 派生）。只有类型。
  */
 import type { ShallowRef } from 'vue'
-import type { DecisionRecord, WriteRejected } from '@/model/contracts/agentInterface'
+import type { DecisionRecord, WriteRejected } from '@/model'
 import type {
   PageNoteOp,
   ArchivePreview,
