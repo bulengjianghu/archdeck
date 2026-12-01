@@ -61,7 +61,7 @@ npm run arch:mcp     # 架构治理 MCP 服务器（stdio）
 
 ## 4. 标准跑法与门禁（G9）
 
-源码根目录按「工作区根目录 + `system.source.repo`」解析，工作区根目录缺省为本包往上三级（G1）；自项目（G22）缺省为所在包目录。在 `git worktree`（如 `work4/wt/<名>/packages/h5p-arch-desk`）里往上三级是 `work4/wt/`，不是 `work4/`：两个项目的源码都找不到（`source.missing`，代码事实与演化相关的单测失败）；只设 `ARCH_WORKSPACE_ROOT` 时 h5player 找到了，本项目自身的代码事实却读到主检出 `work4/h5player-demo/` 而不是这个 worktree。所以在 worktree 里跑任何 npm 命令都要带两个环境变量：
+源码根目录按「工作区根目录 + `system.source.repo`」解析，工作区根目录缺省为本包往上三级（G1）；自项目（G22）缺省为所在包目录。在 `git worktree`（如 `work4/wt/<名>/packages/h5p-arch-desk`）里往上三级是 `work4/wt/`，不是 `work4/`：两个项目的源码都找不到（`source.missing`，代码事实与演化相关的单测失败）；只设 `ARCH_WORKSPACE_ROOT` 时 h5player 找到了，本项目自身的代码事实却读到主检出 `work4/h5player-demo/` 而不是这个 worktree。所以在 worktree 里跑页面（`npm run dev`、vite）、单测与 `lint:model` 都要带两个环境变量；命令行 `npm run arch` 在 worktree 里没设 `ARCH_WORKSPACE_ROOT` 时会自己推导到主检出所在目录（G23，第二十八轮 1a），只需要后一个：
 
 ```bash
 export ARCH_WORKSPACE_ROOT=<work4 的绝对路径>                               # 让 h5player 等项目找到源码

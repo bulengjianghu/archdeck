@@ -789,6 +789,7 @@ model/<项目>/designs/<设计 ID>/
   explainers/                    设计里的图解（§3.11a，AI 拥有、不登记指纹）：<模块 ID>.html 与设计图解 _design.html；归档时模块图解复制到当前版本作初稿
   notes.yaml                     设计记录（下面「设计记录」，AI 拥有，不登记指纹）：讨论里定下的决定、血缘、待定；每轮随上下文包给 AI
   dialogue/                      设计里的对话（DL-51）：transcript.jsonl 每轮一行（请求与结果，接入层写）、photos/<轮次>/ 发问时贴的照片；打开设计的草图时读回恢复，随设计归档
+                                 转录里提议卡的结果 outcome.failed[] 每项可带 op（第几条操作，从 1 数；O4，X29 按操作隔离，1a）；ops 按条计为 1，旧转录按张计的照读
   design.yaml                    人拥有：目标、状态、认可（含各张草图指纹）、基线、ADR、认可偏差、各轮的评审意见
   r1/   system.yaml、intent/、modules/…、revision.yaml   第 1 轮（可选的展开快照）：AI 从当前版本完整复制后按草图扩展；revision.yaml 为本轮说明（AI 拥有）
   r2/   …                        第 2 轮：从上一轮完整复制后按评审意见修改
@@ -838,7 +839,7 @@ notes:
       at: '2026-11-13T10:00:00Z'
       by: ai                       # ai | human（最后写它的人）
       void: { at: …, reason: … }   # 可省（DL-90）：作废——条目留着留痕，检查单与上下文包不再据它判断；血缘同样可带
-      supersedes: [d15]            # 可省（DL-108，O1；待实现）：本条取代的决定号，单个字符串也按列表读；被取代的条目不改写，只是不再有效（DL-107）
+      supersedes: [d15]            # 可省（DL-108，O1；已实现 1a）：本条取代的决定号，字符串列表、只收 d<N>，引用不存在的决定时 noteDecision 这一条不收；被取代的条目不改写，在任务单「照做」与上下文摘要里只留「已被 dM 取代」（DL-107）
   lineage:                         # 血缘：新 ID ← 旧 ID
     - id: l1
       from: [state.desk.edit.session]      # 旧 ID（合并时多个）

@@ -176,7 +176,7 @@ export type WriteResult = WriteDoc   // §3 的形状（不含文档头，由出
 | `summary` | 人话一行「改了 N 项 · M 项没落（原因计数）」，单位是**操作**；撤回写「撤回 k 项」 |
 | `write.seq` / `saved.through` | **设计版本号**：一个设计每次「至少改了一个设计目录下的文件」的写动作（任何 `action`：`design.new`、`sketch.write`、`design.note`、设计内的 `explainer.write`、`design.goal`、状态与交接、页面认可……）让它加 1，从 1 起（`design.new` 即 1）。`write.seq` = 这次写入得到的版本号，全部被拒、什么都没改时为 `null`、不加 1；`saved.through` = 写完后这个设计的当前版本号（全拒时就是原来的号）。版本号记在每条决定记录的 `result.version`，取最大值即当前版本。**不属于设计的写**（`role`、`own`、`baseline`、`allow`、`ignore`、`reviewed`）没有 `write.seq` 与 `saved.through` 两个字段 |
 | `rejected[].code` | `field`（字段格式错：点名 `field`、`value`）、`id-conflict`（ID 冲突，操作级没落，带 `conflictWith`）、`fingerprint`（文件在读取后被改过：带 `expected` / `actual`，整张没落）、`state`（设计状态不允许：已认可锁定等）、`dependent`（依赖的前一项没落，带 `dependsOn`）、`refused`（模型层拒绝：操作做不成，带原因） |
-| 坏字段只丢自己（WR-3） | 整份写入（`--file`）时字段格式错拦**整张**写入并列出全部错字段；按操作写入（`--ops`）时坏的那一项不落，其余照常（同 0065 决策 2、0066 修订 12 的按张隔离） |
+| 坏字段只丢自己、按操作计（WR-3） | 整份写入（`--file`）时字段格式错拦**整张**写入并列出全部错字段；按操作写入（`--ops`）时**按操作落**：坏的那一条不落，依赖它的连带不落（`dependent`），其余照常落盘，`rejected[]` 逐条列明；撤回做不成整次不落（同 X29 按操作隔离、DL-125 取值宽进）。「不产生半成品」= 每条操作整条落或整条不落，不要求整次全有或全无 |
 | ID 冲突（WR-4） | 关系 ID 在整个设计内唯一（跨张）；冲突的操作不落，不改名不猜 |
 | `saved` | `{ ok: true, through, files[{path, sha1}] }`；落盘失败不在这里，退出 2、什么都没写 |
 | `hints.undescribed` | 只 `sketch write` 有（W8，O12）：写入后在本设计涉及的层上，代码事实里有、草图里没有的模块对；只提示、不拦；有代码事实时才算，没有时为 `null` 并在 `hints.note` 写原因 |
