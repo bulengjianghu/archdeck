@@ -15,7 +15,7 @@ test('核对一张卡：件数 = 待确认 + 待修 = 标签 ⚠k；待修「在
   const k = Number(await card.getAttribute('data-count'))
   const confirm = await card.locator('[data-group="confirm"] [data-todo]').count()
   expect(confirm + (await fix.count())).toBe(k)
-  await expect(card.getByTestId('check-head')).toHaveText(`⚠ ${k} 件要处理`)
+  await expect(card.getByTestId('check-head')).toHaveText(`⚠ ${k} 件未通过`)
   // 标签 ⚠k = 卡头件数（PC-20）
   await expect(page.locator('[data-region="views"] .tab[data-view-tab="check"] [data-tab-count]')).toHaveText(`⚠${k}`)
   // 「在图上 ›」：选中离开 app.solution（停到那一处或那个模块），地址里是对照态 v=c

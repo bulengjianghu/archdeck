@@ -38,7 +38,7 @@ const concl = computed(() => carrierConclusion(desk.facts.carrierOf(props.id)))
     <p v-else-if="fact.status === 'confirmed'" class="ok">✓ 已证实：{{ fact.deps.map(d => `${name(d.from)} → ${name(d.to)}`).join('；') }}</p>
     <p v-else-if="!fact.isolated" class="muted">? 未证实（两端之间只有反向的依赖，可能经端口或注入）</p>
     <p v-else class="bad">? 未证实：交互关系的两端之间在代码里没有任何依赖（类型依赖、端口注入都没有），多半是描述写错，请按代码修正描述</p>
-    <FileDepList v-if="files.length" :deps="files" />
+    <FileDepList :deps="files" :anchor="`r:${id}`" />
   </Section>
 </template>
 

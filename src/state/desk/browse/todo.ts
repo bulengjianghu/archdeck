@@ -96,6 +96,22 @@ export interface TodoItem {
   /** 待确认：确认后改了什么 · n 处 */
   changes?: number
   reworkId?: string
+  /** E2（第二十八轮 T5）：这件落在哪一对模块上（依赖方 → 被依赖方；多个依赖方合成一条违规时 from 为 '*'）；只关一个模块的为空 */
+  pair?: { from: string; to: string }
+  /** E4（第二十八轮，议）：人话结论——「描述找不到代码依据：「…」」「代码联系没写进描述：A → B」「违反规则：…」；没有专门说法时同 text */
+  conclusion?: string
+}
+
+/** E2：按「根因」分组时的组名（差异类与规则，同依据结论 EV-14 的分类词） */
+export const TODO_CAUSE_LABELS: Partial<Record<TodoKind, string>> = {
+  review: '需复核',
+  stale: '确认过期',
+  violation: '违反规则',
+  order: '违反次序规则',
+  cycle: '环',
+  unproven: '缺代码依据',
+  undescribed: '没写进描述',
+  unevidenced: '步骤无证据',
 }
 
 export interface TodoScope {
@@ -244,6 +260,40 @@ function confirmText(st: ReviewState | undefined): string {
   return changed.length ? `确认后${changed.join('、')}变了` : '确认后内容变了（记录里没有确认时的摘要）'
 }
 
+/** E2：返工项落在哪一对模块上（同 todoTargetOf 的取法：dep 优先，其次 modules 的前两个，再次关系的两端） */
+export function todoPairOf(index: ModelIndex, item: ReworkItem): { from: string; to: string } | undefined {
+  const t = item.target
+  const ms = t.modules ?? []
+  if (item.category === 'violation' && !t.dep && ms.length > 2) return { from: '*', to: ms[0] }
+  const dep = t.dep ?? (ms.length >= 2 ? (item.category === 'violation' ? `${ms[1]}->${ms[0]}` : `${ms[0]}->${ms[1]}`) : undefined)
+  if (dep) {
+    const [from, to] = dep.split('->')
+    return { from, to }
+  }
+  const r = t.relation ? index.relations.get(t.relation) : undefined
+  return r ? { from: r.from, to: r.to } : undefined
+}
+
+/** E4：人话结论（只改说法，不改事实；没有专门说法的用返工项标题） */
+function conclusionOf(index: ModelIndex, item: ReworkItem, kind: TodoKind): string | undefined {
+  const t = item.target
+  const name = (id: string) => (id === '*' ? '多个模块' : moduleName(index, id))
+  const p = todoPairOf(index, item)
+  if (kind === 'unproven' && t.relation) {
+    const r = index.relations.get(t.relation)
+    return `描述找不到代码依据：「${r?.description ?? t.relation}」${r ? `（${name(r.from)} → ${name(r.to)}）` : ''}`
+  }
+  if (kind === 'undescribed' && p) return `代码联系没写进描述：${name(p.from)} → ${name(p.to)}`
+  if ((kind === 'violation' || kind === 'order') && p) {
+    // 返工项标题「<状态>（<规则>）A → B：<原因>」——取箭头之后第一个冒号后的原因
+    const at = item.title.indexOf('：', Math.max(0, item.title.indexOf(' → ')))
+    // 基线状态保留在句首（新增 / 已登记，门禁只拦新增）
+    const state = item.status === 'new' ? '（新增）' : item.status === 'known' ? '（已登记）' : ''
+    return `违反规则${state}：${name(p.from)} → ${name(p.to)}${at >= 0 ? `——${item.title.slice(at + 1)}` : ''}`
+  }
+  return undefined
+}
+
 export function todoItemOf(
   index: ModelIndex,
   item: ReworkItem,
@@ -262,6 +312,10 @@ export function todoItemOf(
     text: group === 'confirm' ? confirmText(st) : item.title,
     reworkId: item.id,
   }
+  const pair = todoPairOf(index, item)
+  if (pair) out.pair = pair
+  const said = group === 'fix' ? conclusionOf(index, item, kind) : undefined
+  if (said) out.conclusion = said
   if (group === 'confirm') {
     if (st?.diff) out.changes = st.diff.count
     // 「看改动」行内展开的差异（呈现层不直接调模型层的计算）
@@ -446,3 +500,49 @@ export function hintLines(items: readonly TodoItem[]): HintLine[] {
 
 /** 模块名（核对卡、待办页的条目标题）；系统级（null）写系统名 */
 export const todoModuleName = (index: ModelIndex, id: string | null) => (id ? moduleName(index, id) : index.model.system.name)
+
+/** E2（第二十八轮 T5）：核对的分组方式——不分、按模块对、按根因（规则 / 差异类） */
+export type TodoGrouping = 'none' | 'pair' | 'cause'
+export const TODO_GROUPING_LABELS: Record<TodoGrouping, string> = { none: '不分', pair: '按模块对', cause: '按规则' }
+
+export interface TodoBucket {
+  key: string
+  label: string
+  items: TodoItem[]
+}
+
+/**
+ * E2：待确认、待修各自按方式分组；组头写件数（items.length），总数始终是件数（不用组数）。
+ * 按模块对：有模块对的按「A → B」，只关一个模块的按模块名（系统级的归「系统」）；按根因：TODO_CAUSE_LABELS，其余用种类名。
+ * 组按件数从多到少、同数按首次出现的次序；组内保持原次序。不分时只有一组（key 'all'）。
+ */
+export function groupTodo(index: ModelIndex, items: readonly TodoItem[], by: TodoGrouping): TodoBucket[] {
+  if (by === 'none') return items.length ? [{ key: 'all', label: '', items: [...items] }] : []
+  const name = (id: string) => (id === '*' ? '多个模块' : moduleName(index, id))
+  const buckets = new Map<string, TodoBucket>()
+  for (const it of items) {
+    const key =
+      by === 'pair'
+        ? it.pair
+          ? `p:${it.pair.from}->${it.pair.to}`
+          : `m:${it.module ?? ''}`
+        : `c:${it.kind === 'other-fix' ? `other:${it.reworkId?.split(':')[0] ?? ''}` : it.kind}`
+    const label =
+      by === 'pair'
+        ? it.pair
+          ? `${name(it.pair.from)} → ${name(it.pair.to)}`
+          : todoModuleName(index, it.module)
+        : (TODO_CAUSE_LABELS[it.kind] ??
+          (it.kind === 'other-fix' && it.reworkId
+            ? (REWORK_CATEGORY_LABELS[it.reworkId.split(':')[0] as ReworkCategory] ?? TODO_KIND_LABELS[it.kind])
+            : TODO_KIND_LABELS[it.kind]))
+    const b = buckets.get(key)
+    if (b) b.items.push(it)
+    else buckets.set(key, { key, label, items: [it] })
+  }
+  const order = [...buckets.values()]
+  return order
+    .map((b, i) => ({ b, i }))
+    .sort((x, y) => y.b.items.length - x.b.items.length || x.i - y.i)
+    .map(x => x.b)
+}

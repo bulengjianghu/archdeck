@@ -116,7 +116,7 @@ const maxFileCycle = computed(() => Math.max(0, ...(r.value?.fileCycles ?? []).m
                   <p class="muted">
                     {{ v.reason }}<template v-if="v.allowReason">；例外理由：{{ v.allowReason }}</template>
                   </p>
-                  <FileDepList :deps="v.files" />
+                  <FileDepList :deps="v.files" :anchor="`d:${v.from}->${v.to}`" />
                   <WriteForm
                     v-if="v.status !== 'allowed' && desk.write.canEditRules"
                     label="加例外（写理由）"

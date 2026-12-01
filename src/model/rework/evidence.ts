@@ -96,11 +96,21 @@ function depsBetween(core: EvidenceCore, from: string, to: string): FileDep[] {
   return out
 }
 
-function relationEvidence(core: EvidenceCore, rid: string): EvidenceItem[] {
+/** EV-14（第二十八轮波 3，议）：结论按差异分类计条——缺代码依据（交互未证实）、没写进描述（代码依赖没有关系解释）、违反规则、暂时核不了（不判定） */
+interface Tally {
+  missing: number
+  undescribed: number
+  violation: number
+  unjudged: number
+}
+const newTally = (): Tally => ({ missing: 0, undescribed: 0, violation: 0, unjudged: 0 })
+
+function relationEvidence(core: EvidenceCore, rid: string, tally?: Tally): EvidenceItem[] {
   const out: EvidenceItem[] = [...modelItems(core, rid)]
   const rel = core.index.relations.get(rid)
   if (!core.report || !rel) return out
   const c = core.report.relations.get(rid)
+  if (tally && c && c.status !== 'confirmed') tally[c.status === 'skipped' ? 'unjudged' : 'missing']++
   if (c?.status === 'confirmed') {
     for (const key of c.deps) for (const f of core.report.moduleDeps.get(key)?.files ?? []) out.push(factOf(f, `r:${rid}`))
   } else
@@ -138,17 +148,20 @@ const ref = (core: EvidenceCore, id: string): ModuleRef => ({ id, name: core.ind
 export function evidenceOf(core: EvidenceCore, a: EvidenceAnchor): EvidenceDoc {
   const items: EvidenceItem[] = []
   const todo: string[] = []
+  const tally = newTally()
   let subject: EvidenceSubject
   let human: string
   const violationsOf = (from: string, to: string) => core.report?.violations.filter(v => v.status !== 'allowed' && within(v.from, from) && within(v.to, to)) ?? []
   const depsCase = (from: string, to: string, pair: boolean) => {
     // 描述里两端之间的关系
     const rels = [...core.index.relations.values()].filter(r => within(r.from, from) && within(r.to, to))
-    for (const r of rels) items.push(...relationEvidence(core, r.id))
+    for (const r of rels) items.push(...relationEvidence(core, r.id, tally))
     const deps = depsBetween(core, from, to)
+    tally.undescribed += core.report?.undescribed.filter(d => within(d.from, from) && within(d.to, to)).length ?? 0
     const carried = new Set(items.filter(i => i.kind === 'fact' && !i.missing).map(i => `${(i as { file: string }).file}:${(i as { line: number }).line}`))
     for (const d of deps) if (!carried.has(`${d.from}:${d.line}`)) items.push(factOf(d))
     const vs = violationsOf(from, to)
+    tally.violation += vs.length
     items.push(...ruleItems(core, vs.map(v => v.kind)))
     for (const v of vs) todo.push(`t:violation:${v.from}->${v.to}`)
     if (deps.length && !rels.length) todo.push(`t:undescribed:${from}->${to}`)
@@ -169,7 +182,7 @@ export function evidenceOf(core: EvidenceCore, a: EvidenceAnchor): EvidenceDoc {
       const rel = core.index.relations.get(a.key)
       subject = { kind: 'relation', id: a.key, from: ref(core, rel?.from ?? '?'), to: ref(core, rel?.to ?? '?') }
       human = rel ? `${ref(core, rel.from).name} → ${ref(core, rel.to).name}` : a.key
-      items.push(...relationEvidence(core, a.key))
+      items.push(...relationEvidence(core, a.key, tally))
       if (core.report?.relations.get(a.key)?.status === 'unconfirmed') todo.push(`t:fact.unconfirmed:${a.key}`)
       items.push(...checkItems(core, [a.key]))
       break
@@ -185,16 +198,25 @@ export function evidenceOf(core: EvidenceCore, a: EvidenceAnchor): EvidenceDoc {
       break
     }
     case 't': {
-      subject = { kind: 'todo', key: a.key }
-      human = a.key
-      const m = /^(violation|undescribed):(.+)->(.+)$/.exec(a.key)
-      const u = /^fact\.unconfirmed:(.+)$/.exec(a.key)
-      if (m) depsCase(m[2], m[3], false)
-      else if (u) items.push(...relationEvidence(core, u[1]))
-      items.push(...checkItems(core, [a.key.slice(a.key.indexOf(':') + 1)]))
-      subject = { kind: 'todo', key: a.key }
-      human = a.key
-      todo.push(`t:${a.key}`)
+      // 待办稳定键（0093 desk.todo 的 key = 返工项 id `<类别>:<根因键>`）；旧写法 violation:a->b、fact.unconfirmed:<关系> 照认
+      const k = a.key
+      const cat = k.slice(0, k.indexOf(':'))
+      const rest = k.slice(k.indexOf(':') + 1)
+      const pair = /^([^:]+)->([^:]+)$/.exec(rest)
+      const grouped = /^[^:]+:([^:]+):(.*):\*->(.+)$/.exec(rest)
+      if ((cat === 'unconfirmed' || cat === 'fact.unconfirmed') && core.index.relations.has(rest)) items.push(...relationEvidence(core, rest, tally))
+      else if ((cat === 'violation' || cat === 'undescribed') && pair) depsCase(pair[1], pair[2], false)
+      else if (cat === 'violation' && grouped && core.report) {
+        // U6 合并后的一条违规：同一规则、同一被依赖方的全部依赖方
+        const vs = core.report.violations.filter(v => v.status !== 'allowed' && v.kind === grouped[1] && v.at === grouped[2] && v.to === grouped[3])
+        tally.violation += vs.length
+        for (const v of vs) for (const f of v.files) items.push(factOf(f))
+        items.push(...ruleItems(core, vs.map(v => v.kind)))
+      } else if (core.index.modules.has(rest)) items.push(...modelItems(core, rest))
+      items.push(...checkItems(core, [rest]))
+      subject = { kind: 'todo', key: k }
+      human = k
+      todo.push(`t:${k}`)
       break
     }
     case 'x': {
@@ -243,7 +265,7 @@ export function evidenceOf(core: EvidenceCore, a: EvidenceAnchor): EvidenceDoc {
     anchor: a.raw,
     context,
     subject: subject!,
-    conclusion: conclusionOf(items, core),
+    conclusion: conclusionOf(items, core, tally),
     items,
     todo: [...new Set(todo)],
     command: `npm run arch -- evidence '${a.raw}' --project ${core.project} --json`,
@@ -251,16 +273,27 @@ export function evidenceOf(core: EvidenceCore, a: EvidenceAnchor): EvidenceDoc {
   }
 }
 
-/** 结论先行：几条依据、缺几条；没有时写原因（EV-4） */
-function conclusionOf(items: readonly EvidenceItem[], core: EvidenceCore): string {
+/**
+ * 结论先行（EV-4、EV-14）：有差异时先写差异分类——「本处差异 N 条：缺代码依据 a、没写进描述 b、违反规则 c；另 k 条暂时核不了」（与对照态同一套分类）；
+ * 再写依据的构成「依据：描述 N 处；代码事实 M 条；规则…；检查…」；没有依据时写原因。
+ */
+function conclusionOf(items: readonly EvidenceItem[], core: EvidenceCore, t: Tally = newTally()): string {
   if (!items.length) return `没有找到依据：${core.report ? '描述、代码事实与检查里都没有这一处' : (core.factsNote ?? '代码事实不可得，描述与检查里也没有这一处')}`
   const n = (k: EvidenceItem['kind']) => items.filter(i => i.kind === k).length
   const missing = items.filter(i => i.kind === 'fact' && i.missing).length
+  const diffs = [
+    t.missing ? `缺代码依据 ${t.missing}` : '',
+    t.undescribed ? `没写进描述 ${t.undescribed}` : '',
+    t.violation ? `违反规则 ${t.violation}` : '',
+  ].filter(Boolean)
+  const total = t.missing + t.undescribed + t.violation
+  const head = total ? `本处差异 ${total} 条：${diffs.join('、')}${t.unjudged ? `；另 ${t.unjudged} 条暂时核不了` : ''}` : t.unjudged ? `${t.unjudged} 条暂时核不了` : ''
   const parts = [
     n('model') ? `描述 ${n('model')} 处` : '',
-    n('fact') ? `代码事实 ${n('fact') - missing} 条${missing ? `、缺代码依据 ${missing}` : ''}` : '',
+    n('fact') ? `代码事实 ${n('fact') - missing} 条${missing && !t.missing ? `、缺代码依据 ${missing}` : ''}` : '',
     n('rule') ? `规则 ${n('rule')} 条` : '',
     n('check') ? `检查 ${n('check')} 条` : '',
   ].filter(Boolean)
-  return `依据：${parts.join('；')}${core.report ? '' : `；${core.factsNote ?? '代码事实不可得'}`}`
+  const basis = `依据：${parts.join('；')}${core.report ? '' : `；${core.factsNote ?? '代码事实不可得'}`}`
+  return head ? `${head} · ${basis}` : basis
 }

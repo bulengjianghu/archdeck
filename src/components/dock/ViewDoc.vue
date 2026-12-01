@@ -42,7 +42,7 @@ const key = computed(() => `${subject.value?.kind}:${'id' in (subject.value ?? {
     <p v-if="unavailable" class="empty" data-testid="view-unavailable">{{ unavailable }}</p>
     <template v-else-if="secondary !== undefined">
       <component :is="secondary" v-if="secondary" />
-      <p v-else class="empty" data-testid="view-placeholder">{{ view === 'io' ? '输入输出' : view === 'matrix' ? '矩阵' : '履历' }}：本标签尚未接入</p>
+      <p v-else class="empty" data-testid="view-placeholder">{{ view === 'io' ? '输入输出' : view === 'matrix' ? '关系总览' : '履历' }}：本标签尚未接入</p>
     </template>
     <ExplainerView v-else-if="view === 'explainer'" :key="key" />
     <template v-else-if="view === 'description'">

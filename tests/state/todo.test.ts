@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import { shallowRef } from 'vue'
 import { loadModel, type EvolutionStats, type ReviewState, type ReworkItem, type ReworkList } from '../../src/model'
-import { createTodo, hintLines, todoItemOf, todoKindOf, uncheckedInvariantsFallback } from '../../src/state/desk/browse/todo'
+import { createTodo, groupTodo, hintLines, todoItemOf, todoKindOf, uncheckedInvariantsFallback } from '../../src/state/desk/browse/todo'
 
 const MODEL = `
 modules:
@@ -330,5 +330,33 @@ describe('审核措辞：提示组名', () => {
   it('描述类的提示组名是「描述提醒」（不带「错误」）', () => {
     const d = todoItemOf(index, item({ id: 'description:info', category: 'description', severity: 'info', affected: [] }))
     expect(hintLines([d])[0].label).toBe('描述提醒')
+  })
+})
+
+describe('E2、E4（第二十八轮波 3，T5）核对分组与人话结论', () => {
+  const all = ITEMS.map(i => todoItemOf(index, i, { review: review.of, ownersOf: f => (f === 'src/x.ts' ? ['core.impl'] : []) }))
+  const fix = all.filter(i => i.group === 'fix')
+  it('模块对：dep 优先（依赖方 → 被依赖方），其次关系两端；只关一个模块的没有', () => {
+    expect(all.find(i => i.key === 'violation:new:layer:ui:*->ui.view')?.pair).toEqual({ from: 'core.impl', to: 'ui.view' })
+    expect(all.find(i => i.key === 'unconfirmed:rel.q')?.pair).toEqual({ from: 'ui.store', to: 'core.api' })
+    expect(all.find(i => i.key === 'cycle:core')?.pair).toBeUndefined()
+  })
+  it('人话结论：未证实写「描述找不到代码依据」，违规写「违反规则：A → B」', () => {
+    expect(all.find(i => i.key === 'unconfirmed:rel.q')?.conclusion).toMatch(/^描述找不到代码依据：「/)
+    expect(all.find(i => i.key === 'violation:new:layer:ui:*->ui.view')?.conclusion).toMatch(/^违反规则（新增）：实现 → 视图/)
+  })
+  it('分组：组头件数相加 = 件数（总数始终是件数，不是组数）；按件数从多到少；不分时一组', () => {
+    for (const by of ['pair', 'cause'] as const) {
+      const g = groupTodo(index, fix, by)
+      expect(g.reduce((n, b) => n + b.items.length, 0)).toBe(fix.length)
+      expect(g.map(b => b.items.length)).toEqual([...g.map(b => b.items.length)].sort((a, b) => b - a))
+      expect(new Set(g.map(b => b.key)).size).toBe(g.length)
+    }
+    expect(groupTodo(index, fix, 'none')).toEqual([{ key: 'all', label: '', items: fix }])
+    expect(groupTodo(index, [], 'pair')).toEqual([])
+    const byCause = groupTodo(index, fix, 'cause')
+    expect(byCause.find(b => b.key === 'c:violation')?.label).toBe('违反规则')
+    const byPair = groupTodo(index, fix, 'pair')
+    expect(byPair.some(b => b.label === '实现 → 视图')).toBe(true)
   })
 })

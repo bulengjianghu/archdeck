@@ -109,7 +109,7 @@ test('LY-13（ADR-0093）：「核对 ⚠k」的 k = 核对卡卡头件数（待
     const k = Number(await card.getAttribute('data-count'))
     if (k) {
       await expect(tab).toHaveText(`⚠${k}`)
-      await expect(card.getByTestId('check-head')).toHaveText(`⚠ ${k} 件要处理`)
+      await expect(card.getByTestId('check-head')).toHaveText(`⚠ ${k} 件未通过`)
     } else await expect(tab).toHaveCount(0)
   }
 })

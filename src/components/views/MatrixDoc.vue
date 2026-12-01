@@ -485,7 +485,7 @@ function toggleBand(id: string) {
           </template>
           <div class="d-btns">
             <button v-if="canvasCollapsed" class="btn" @click="emit('expandCanvas')">展开画布</button>
-            <button class="btn" @click="emit('showIo')">在输入输出里看</button>
+            <button class="btn" @click="emit('showIo')">看接口来去 ›</button>
           </div>
         </template>
       </aside>

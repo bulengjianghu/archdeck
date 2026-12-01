@@ -2,7 +2,7 @@
  * 按 HTTP 端点取被描述项目的源码（开发态由 ModelSource 插件提供，docs/architecture/source.md §2.1），注入给 DeskState 的源码同步。
  * 与 fetchModel 一样由项目视图创建：外界的地址只在呈现层出现。取不到清单时为 error（附原因）。
  */
-import type { ExportedSymbol, FactsPayload, SourceFile, SourceHistory, SourcePayload } from '@/model'
+import type { EvidenceDoc, ExportedSymbol, FactsPayload, SourceFile, SourceHistory, SourcePayload } from '@/model'
 import type { TaskFetcher } from '@/state/useDeskState'
 import type { BaselinePreview, DecisionRecord, ModelWriter, OwnPreview, SourceFetcher, WriteOutcome } from '@/state/useDeskState'
 
@@ -99,6 +99,11 @@ export function httpModelWriter(project: string, base = ''): ModelWriter {
     decisions: async ({ design }) => {
       const r = await get<{ records?: DecisionRecord[]; warnings?: string[] }>(`source/${enc(project)}/decisions.json${design ? `?design=${enc(design)}` : ''}`)
       return r.ok ? { ok: true, records: r.body.records ?? [], warnings: r.body.warnings ?? [] } : r
+    },
+    // IA-20（C4）：依据——与 `arch evidence` 同一个出口；错误体是 agent-interface §3 的 error
+    evidence: async ({ anchor }) => {
+      const r = await get<EvidenceDoc>(`source/${enc(project)}/evidence.json?anchor=${enc(anchor)}`)
+      return r.ok ? { ok: true, doc: r.body } : r
     },
     // 撤掉的写入（PO-3）
     feedback: retired,

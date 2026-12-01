@@ -67,7 +67,7 @@ const rows = computed(() => depCheckRowsOf(desk))
                 <span :class="d.described ? 'muted' : 'warn'">{{ d.described ? '有交互' : '未解释' }}</span>
                 <span class="muted">{{ d.files.length }} 处</span>
               </div>
-              <FileDepList :deps="d.files" :limit="4" />
+              <FileDepList :deps="d.files" :anchor="`d:${d.from}->${d.to}`" />
             </li>
           </ul>
         </Section>
@@ -85,7 +85,7 @@ const rows = computed(() => depCheckRowsOf(desk))
               <p class="muted reason">
                 {{ v.reason }}<template v-if="v.allowReason">；例外理由：{{ v.allowReason }}</template>
               </p>
-              <FileDepList :deps="v.files" :limit="4" />
+              <FileDepList :deps="v.files" :anchor="`d:${v.from}->${v.to}`" />
             </li>
           </ul>
         </Section>

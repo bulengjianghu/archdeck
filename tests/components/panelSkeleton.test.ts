@@ -103,7 +103,7 @@ describe('CD-6、CD-7：核对一张卡', () => {
     expect(wrapper.find('[data-testid="check-scope"]').text()).toMatch(/^范围：Infrastructure 及其子模块$/)
     const k = desk.todo.of('infra')!.count
     expect(wrapper.find('[data-card="check"]').attributes('data-count')).toBe(String(k))
-    expect(wrapper.find('[data-testid="check-head"]').text()).toBe(k ? `⚠ ${k} 件要处理` : '✓ 都正常')
+    expect(wrapper.find('[data-testid="check-head"]').text()).toBe(k ? `⚠ ${k} 件未通过` : '✓ 都正常')
     // 系统：范围是全项目
     const sys = await mountPanel('/')
     expect(sys.wrapper.find('[data-testid="check-scope"]').text()).toContain('全项目')
@@ -219,7 +219,7 @@ describe('PC-3：模块的理解卡按五问', () => {
     expect(desk.levelId.value).toBe('app')
     const EXT = 'modules:\n  - { id: ext, name: Ext, kind: layer, order: 4, responsibility: x, includes: [适配器], excludes: [规则, 状态 → app] }\n'
     const layer = await mountDoc('ext', '/?sel=m:ext', sampleFiles({ 'modules/zz-ext.yaml': EXT }))
-    expect(layer.wrapper.find('[data-else="boundary"]').text()).toMatch(/^边界：不负责 2 项.*矩阵 ›$/)
+    expect(layer.wrapper.find('[data-else="boundary"]').text()).toMatch(/^边界：不负责 2 项.*关系总览 ›$/)
     expect(layer.wrapper.find('[data-testid="excludes"]').exists()).toBe(false)
     expect(layer.wrapper.find('[data-testid="layer-deps"]').exists()).toBe(false)
   })
@@ -286,7 +286,7 @@ modules:
     const t = desk.todo.of('infra')!
     expect(t.confirm.map(i => i.module)).toEqual(['infra'])
     expect(t.fix.some(i => i.kind === 'violation')).toBe(true)
-    expect(wrapper.find('[data-testid="check-head"]').text()).toBe(`⚠ ${t.confirm.length + t.fix.length} 件要处理`)
+    expect(wrapper.find('[data-testid="check-head"]').text()).toBe(`⚠ ${t.confirm.length + t.fix.length} 件未通过`)
     const c = wrapper.find('[data-group="confirm"]')
     expect(c.find('h4').text()).toBe('待确认 · 1')
     expect(c.find('[data-todo] .title').text()).toBe('Infrastructure')

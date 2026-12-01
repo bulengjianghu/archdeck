@@ -49,7 +49,7 @@ test('IO-3、IO-8 DeskState 一层：只画边界、分组、没有边界交互�
   // Codex F8：冻结快照 2026-11-20 上断言确定数（不是「任何数字都行」）
   await expect(io(page).locator('[data-member="state.desk.sync"] .io-member .num')).toHaveText('入 7 · 出 3')
   await expect(io(page).locator('[data-member="state.desk.browse"] .io-member .num')).toHaveText('入 64 · 出 34')
-  await expect(io(page).locator('.io-inner')).toHaveText(/^层内 8 条\s*在矩阵里看 ›$/)
+  await expect(io(page).locator('.io-inner')).toHaveText(/^层内 8 条\s*关系总览 ›$/)
   await io(page).locator('.io-inner').click()
   await expect(activeTab(page, 0)).toHaveAttribute('data-view-tab', 'matrix')
   // 定位不是选中：地址栏不变

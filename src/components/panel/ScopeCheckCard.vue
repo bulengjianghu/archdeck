@@ -1,19 +1,30 @@
 <script setup lang="ts">
 /**
  * 核对一张卡（CD-6–CD-9，ADR-0093，第二十七轮 4-2）：主语是模块、层模块或系统时，核对标签只有这一张卡，范围是主语和它的子树。
- * 卡顶「范围：<主语> 及其子模块」；卡头「⚠ k 件要处理 · m 条提示」/「都正常」，k = desk.todo.of(主语).count = 标签 ⚠k，m = 提示条数（不是合成后的行数，审核 M5）。
+ * 卡顶「范围：<主语> 及其子模块」；卡头「⚠ k 件未通过 · m 条提示」/「都正常」，k = desk.todo.of(主语).count = 标签 ⚠k，m = 提示条数（不是合成后的行数，审核 M5）。
  * 待确认（看改动）· 待修（在图上 ›）· 提示（不计入，按种类合成一行，留在架构台）· 全部通过的检查折成一行 · 卡底「证据与清单 · N」折叠。
  * 第二十八轮（ADR-0098 决策 3，PO-1、PO-8；高保真 H20）：不再出现 GIX。核对卡只有认可类动作——人拥有的文件改了的条目给「认可 own ›」，
  * 基线可推进的条目给「认可新基线 ›」（二次确认、显示等价命令，见 GovernanceConfirm）；待确认的层与核心就地「确认」（W4-1，写 reviewed.yaml）。
- * 其余待修给「复制引用」交给自己的智能体。
+ * 第二十八轮波 3（E2、E4，T5）：待确认、待修两组内可「不分 / 按模块对 / 按规则」分组（groupTodo），组头写件数，卡头总数始终是件数；
+ * 每件只写人话结论 +「依据 ›」（在预览位打开，与 `arch evidence t:<键>` 同源；复制给智能体的引用在依据里），不放处理、修、授权、撤回类按钮。
  * 数据只读 desk.todo（TD-1），通过的检查读原核对行里 state 为 ok 的（不新算）。
  */
 import { computed, onMounted, onUpdated, ref, watch } from 'vue'
 import { useDesk } from '@/state/inject'
 import { moduleName } from '@/model'
-import { hintLines, todoModuleName, type TodoItem, type TodoScope, type TodoTarget } from '@/state/desk/browse/todo'
+import {
+  TODO_GROUPING_LABELS,
+  groupTodo,
+  hintLines,
+  todoModuleName,
+  type TodoGrouping,
+  type TodoItem,
+  type TodoScope,
+  type TodoTarget,
+} from '@/state/desk/browse/todo'
 import type { CheckRow } from './panelCheck'
-import CopyRef from '../shared/CopyRef.vue'
+import EvidenceLink from './EvidenceLink.vue'
+import { todoGrouping } from './todoGrouping'
 
 const props = defineProps<{
   scope: string
@@ -55,8 +66,24 @@ const isOwned = (it: TodoItem) => it.key.startsWith('owned:')
 const isBaseline = (it: TodoItem) => /^(cycle:resolved|baseline:|description:clarity\.)/.test(it.key)
 /** 这一组「人拥有的文件改了」涉及的文件（从核对条目的出处取；取不到时 own 全部人拥有的文件） */
 const ownedFiles = computed(() => [...new Set(desk.issues.value.filter(x => x.code.startsWith('owned.') && x.file).map(x => x.file!))])
-/** 待修的「复制引用」：一句话交给自己的智能体（PO-22） */
-const fixRef = (it: TodoItem) => [`架构台核对 · ${todoModuleName(idx.value, it.module)}：${it.text}`, it.detail].filter(Boolean).join('\n')
+
+// ── E2：分组（本次会话内各核对卡共用一个选择）；组多时默认只展开前两组，其余折叠（组头仍写件数） ──
+const GROUPINGS: TodoGrouping[] = ['none', 'pair', 'cause']
+const confirmBuckets = computed(() => groupTodo(idx.value, todo.value?.confirm ?? [], todoGrouping.value))
+const fixBuckets = computed(() => groupTodo(idx.value, todo.value?.fix ?? [], todoGrouping.value))
+const OPEN_FIRST = 2
+const toggled = ref<Set<string>>(new Set())
+const bucketOpen = (section: string, i: number, key: string) => i < OPEN_FIRST !== toggled.value.has(`${section}:${key}`)
+const toggleBucket = (section: string, key: string) => {
+  const s = new Set(toggled.value)
+  const k = `${section}:${key}`
+  if (s.has(k)) s.delete(k)
+  else s.add(k)
+  toggled.value = s
+}
+watch(todoGrouping, () => (toggled.value = new Set()))
+/** E4：人话结论 */
+const said = (it: TodoItem) => it.conclusion ?? it.text
 
 // ── W4-1：确认（reviewed）——人看过后确认，写 reviewed.yaml 与决定记录 ──
 const confirming = ref<string | null>(null)
@@ -108,59 +135,112 @@ watch(
       <h3 class="head">
         <!-- Codex S2：数据没到（待办还没算、代码事实读取中）时卡头写「读取中」，不借用「都正常」 -->
         <span v-if="loading" class="muted" data-testid="check-head">读取中…</span>
-        <span v-else-if="count" class="warn" data-testid="check-head">⚠ {{ count }} 件要处理</span>
+        <span v-else-if="count" class="warn" data-testid="check-head">⚠ {{ count }} 件未通过</span>
         <span v-else class="okay" data-testid="check-head">✓ 都正常</span>
         <!-- 审核 M5：提示写条数（与待办页同一个数），合成成行只用于排版 -->
         <span class="hints muted" data-testid="check-hints">{{ todo?.hint.length ?? 0 }} 条提示</span>
       </h3>
       <p v-if="loading" class="muted">核对数据读取中</p>
       <template v-else-if="todo">
+        <div v-if="count" class="grouping" role="radiogroup" aria-label="分组" data-testid="check-grouping">
+          <button
+            v-for="g in GROUPINGS"
+            :key="g"
+            type="button"
+            role="radio"
+            class="seg"
+            :class="{ on: todoGrouping === g }"
+            :aria-checked="todoGrouping === g"
+            :data-grouping="g"
+            @click="todoGrouping = g"
+          >
+            {{ TODO_GROUPING_LABELS[g] }}
+          </button>
+        </div>
+
         <div v-if="todo.confirm.length" class="group" data-group="confirm">
           <h4>待确认 · {{ todo.confirm.length }}</h4>
-          <div v-for="it in todo.confirm" :key="it.key" class="todo-row" :data-todo="it.kind">
-            <span class="st">⚠</span>
-            <div class="body">
-              <div class="title">{{ todoModuleName(idx, it.module) }}</div>
-              <div class="sub">
-                {{ it.text }}<template v-if="it.changes"> · {{ it.changes }} 处</template>
+          <div v-for="(b, bi) in confirmBuckets" :key="b.key" class="bucket" :data-bucket="b.key">
+            <button
+              v-if="b.label"
+              type="button"
+              class="bucket-head"
+              :aria-expanded="bucketOpen('confirm', bi, b.key)"
+              data-testid="check-bucket"
+              @click="toggleBucket('confirm', b.key)"
+            >
+              <span class="caret" aria-hidden="true">{{ bucketOpen('confirm', bi, b.key) ? '▾' : '▸' }}</span> {{ b.label }}
+              <span class="n">· {{ b.items.length }} 件</span>
+            </button>
+            <template v-if="!b.label || bucketOpen('confirm', bi, b.key)">
+              <div v-for="it in b.items" :key="it.key" class="todo-row" :data-todo="it.kind">
+                <span class="st">⚠</span>
+                <div class="body">
+                  <div class="title">{{ todoModuleName(idx, it.module) }}</div>
+                  <div class="sub">
+                    {{ it.text }}<template v-if="it.changes"> · {{ it.changes }} 处</template>
+                  </div>
+                  <div v-if="diffOpen === it.key" class="diff" data-testid="check-diff">{{ diffText(it) }}</div>
+                </div>
+                <div class="acts">
+                  <button
+                    class="link"
+                    data-testid="check-see-diff"
+                    :aria-expanded="diffOpen === it.key"
+                    @click="diffOpen = diffOpen === it.key ? null : it.key"
+                  >
+                    看改动
+                  </button>
+                  <!-- W4-1（ADR-0098 决策 3）：层与核心的「确认」是认可类，留在界面；按当前描述算 hash 写 reviewed.yaml 与决定记录 -->
+                  <button
+                    v-if="it.module && desk.review.canReview"
+                    class="link strong"
+                    data-testid="check-confirm"
+                    :disabled="confirming === it.key"
+                    @click="confirmRow(it)"
+                  >
+                    确认
+                  </button>
+                  <EvidenceLink :anchor="`t:${it.key}`" />
+                  <span v-if="confirmNote[it.key]" class="muted small" data-testid="check-confirm-note">{{ confirmNote[it.key] }}</span>
+                </div>
               </div>
-              <div v-if="diffOpen === it.key" class="diff" data-testid="check-diff">{{ diffText(it) }}</div>
-            </div>
-            <div class="acts">
-              <button class="link" data-testid="check-see-diff" :aria-expanded="diffOpen === it.key" @click="diffOpen = diffOpen === it.key ? null : it.key">
-                看改动
-              </button>
-              <!-- W4-1（ADR-0098 决策 3）：层与核心的「确认」是认可类，留在界面；按当前描述算 hash 写 reviewed.yaml 与决定记录 -->
-              <button
-                v-if="it.module && desk.review.canReview"
-                class="link strong"
-                data-testid="check-confirm"
-                :disabled="confirming === it.key"
-                @click="confirmRow(it)"
-              >
-                确认
-              </button>
-              <span v-if="confirmNote[it.key]" class="muted small" data-testid="check-confirm-note">{{ confirmNote[it.key] }}</span>
-            </div>
+            </template>
           </div>
         </div>
 
         <div v-if="todo.fix.length" class="group" data-group="fix">
           <h4>待修 · {{ todo.fix.length }}</h4>
-          <div v-for="it in todo.fix" :key="it.key" class="todo-row" :data-todo="it.kind">
-            <span class="st bad">⚠</span>
-            <div class="body">
-              <div class="title">{{ it.text }}</div>
-              <div v-if="it.detail" class="sub">{{ it.detail }}</div>
-            </div>
-            <div class="acts">
-              <button v-if="it.target" class="link" data-testid="check-on-map" @click="go(it.target, true)">在图上 ›</button>
-              <button v-if="gov.enabled && isOwned(it)" class="link strong" data-testid="check-own" @click="gov.open('own', ownedFiles)">认可 own ›</button>
-              <button v-else-if="gov.enabled && isBaseline(it)" class="link strong" data-testid="check-baseline" @click="gov.open('baseline')">
-                认可新基线 ›
-              </button>
-              <CopyRef v-else :text="fixRef(it)" />
-            </div>
+          <div v-for="(b, bi) in fixBuckets" :key="b.key" class="bucket" :data-bucket="b.key">
+            <button
+              v-if="b.label"
+              type="button"
+              class="bucket-head"
+              :aria-expanded="bucketOpen('fix', bi, b.key)"
+              data-testid="check-bucket"
+              @click="toggleBucket('fix', b.key)"
+            >
+              <span class="caret" aria-hidden="true">{{ bucketOpen('fix', bi, b.key) ? '▾' : '▸' }}</span> {{ b.label }}
+              <span class="n">· {{ b.items.length }} 件</span>
+            </button>
+            <template v-if="!b.label || bucketOpen('fix', bi, b.key)">
+              <div v-for="it in b.items" :key="it.key" class="todo-row" :data-todo="it.kind">
+                <span class="st bad">⚠</span>
+                <div class="body">
+                  <div class="title" data-testid="check-conclusion">{{ said(it) }}</div>
+                  <div v-if="it.detail" class="sub">{{ it.detail }}</div>
+                </div>
+                <div class="acts">
+                  <button v-if="it.target" class="link" data-testid="check-on-map" @click="go(it.target, true)">在图上 ›</button>
+                  <!-- 认可类（PO-8）：人拥有的文件改了 → own；基线可推进 → baseline -->
+                  <button v-if="gov.enabled && isOwned(it)" class="link strong" data-testid="check-own" @click="gov.open('own', ownedFiles)">认可 own ›</button>
+                  <button v-else-if="gov.enabled && isBaseline(it)" class="link strong" data-testid="check-baseline" @click="gov.open('baseline')">
+                    认可新基线 ›
+                  </button>
+                  <EvidenceLink :anchor="`t:${it.key}`" />
+                </div>
+              </div>
+            </template>
           </div>
         </div>
 
@@ -192,6 +272,7 @@ watch(
               >
                 在图上 ›
               </button>
+              <EvidenceLink v-if="l.items.length === 1 && l.items[0].reworkId" :anchor="`t:${l.items[0].key}`" />
             </div>
           </div>
         </div>
@@ -222,6 +303,52 @@ watch(
 <style scoped>
 .link.strong {
   font-weight: 600;
+}
+
+.grouping {
+  display: inline-flex;
+  margin: 0 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.seg {
+  border: none;
+  background: var(--surface);
+  padding: 2px 10px;
+  font-size: 12px;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.seg + .seg {
+  border-left: 1px solid var(--border);
+}
+.seg.on {
+  background: var(--accent-soft, #e6eefc);
+  color: var(--accent);
+  font-weight: 600;
+}
+.bucket-head {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  width: 100%;
+  border: none;
+  background: none;
+  padding: 4px 0 2px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.bucket-head .n {
+  font-weight: 400;
+  color: var(--text-2);
+}
+.bucket-head .caret {
+  color: var(--text-2);
+  width: 1em;
 }
 
 .scope-line {

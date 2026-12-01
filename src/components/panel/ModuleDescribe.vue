@@ -16,6 +16,8 @@ const props = defineProps<{ id: string }>()
 const desk = useDesk()
 const idx = computed(() => desk.index.value!)
 const isSystem = computed(() => props.id === idx.value.rootId)
+/** IA-22：最近改它的提交次数（演化事实还没读到时为 null，入口不写数） */
+const commits = computed(() => (desk.evolution.status.value === 'ready' ? (desk.evolution.moduleOf(props.id)?.changes ?? 0) : null))
 const m = computed(() => (isSystem.value ? null : (idx.value.modules.get(props.id) ?? null)))
 const name = computed(() => (isSystem.value ? idx.value.model.system.name : moduleName(idx.value, props.id)))
 
@@ -144,11 +146,11 @@ const askRewrite = () => askDialogue(desk, `请改「${name.value}」的描述�
           <span
             >边界：不负责 {{ excludes }} 项<template v-if="mayDepend.length"> · 可依赖 {{ mayDepend.join('、') }}</template></span
           >
-          <button class="link go" @click="desk.workspace.showView('matrix')">矩阵 ›</button>
+          <button class="link go" data-testid="open-matrix" @click="desk.workspace.showView('matrix')">关系总览 ›</button>
         </li>
         <li v-if="collab" data-else="collab">
           <span>协作：入 {{ collab.in }} · 出 {{ collab.out }}</span>
-          <button class="link go" @click="desk.workspace.showView('io')">输入输出 ›</button>
+          <button class="link go" data-testid="open-io" @click="desk.workspace.showView('io')">看接口来去 ›</button>
         </li>
         <li data-else="scenes">
           <span>{{ scenarios ? `出现在 ${scenarios} 个场景` : '不在任何场景里' }}</span>
@@ -159,6 +161,10 @@ const askRewrite = () => askDialogue(desk, `请改「${name.value}」的描述�
 
     <footer class="dfoot">
       <span v-if="src" class="muted">出处 {{ src }}</span>
+      <!-- IA-19、IA-22：履历的入口在描述底部，开在预览位（来源是提交记录，只计模块；版本里没有演化事实时不出） -->
+      <button v-if="!isSystem && !desk.version" class="link go" data-testid="open-history" @click="desk.workspace.showView('history')">
+        最近改它的提交{{ commits === null ? '' : ` ${commits} 次` }} ›
+      </button>
       <button class="link go" data-testid="ask-rewrite" @click="askRewrite">让 AI 改描述</button>
     </footer>
   </div>

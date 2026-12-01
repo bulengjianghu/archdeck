@@ -80,3 +80,21 @@ describe('EV-2、EV-3 依据', () => {
     }
   })
 })
+
+describe('EV-14 结论按差异分类（第二十八轮波 3，议）', () => {
+  it('缺代码依据、没写进描述分开计条，再写依据的构成', () => {
+    expect(evidenceOf(core(), A('b:app=>db')).conclusion).toMatch(/^本处差异 1 条：缺代码依据 1 · 依据：/)
+    expect(evidenceOf(core(), A('d:lib->db')).conclusion).toMatch(/^本处差异 1 条：没写进描述 1 · 依据：代码事实 1 条$/)
+    expect(evidenceOf(core(), A('r:r.use')).conclusion).toMatch(/^依据：描述 1 处；代码事实 1 条/)
+  })
+  it('t: 认核对里的待办键（返工项 id）：未证实的关系、未解释的依赖', () => {
+    const u = evidenceOf(core(), A('t:unconfirmed:r.ghost'))
+    expect(u.subject).toEqual({ kind: 'todo', key: 'unconfirmed:r.ghost' })
+    expect(u.items.some(i => i.kind === 'fact' && i.missing)).toBe(true)
+    expect(u.conclusion).toMatch(/缺代码依据 1/)
+    expect(u.todo).toContain('t:unconfirmed:r.ghost')
+    const d = evidenceOf(core(), A('t:undescribed:lib->db'))
+    expect(d.items).toEqual([expect.objectContaining({ kind: 'fact', file: 'src/lib/l.ts', line: 3 })])
+    expect(d.conclusion).toMatch(/没写进描述 1/)
+  })
+})

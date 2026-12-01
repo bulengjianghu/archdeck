@@ -31,7 +31,8 @@ export interface DocKindView {
 /** LY-8：视图标签的名字（按类型各一个，不带主语——主语在主语条） */
 export const VIEW_LABELS: Record<ViewKind, string> = {
   io: '输入输出',
-  matrix: '矩阵',
+  // IA-18（W6）：矩阵一律叫「关系总览」
+  matrix: '关系总览',
   explainer: '图解',
   description: '描述',
   check: '核对',
@@ -47,6 +48,12 @@ export const DOC_KIND_VIEWS: Record<string, DocKindView> = {
       return `${/\.md$/i.test(p) ? '文档' : '源代码'} · ${p.split('/').pop()}`
     },
     tip: d => (d as { path: string }).path,
+  },
+  // IA-20（H25）：依据——预览位里的证据面板，内容与 `arch evidence` 同源
+  evidence: {
+    label: () => '依据',
+    tip: d => `依据 · ${(d as { anchor: string }).anchor}`,
+    component: defineAsyncComponent(() => import('./EvidenceDoc.vue')),
   },
   note: {
     label: (d, c) => c.noteTitle?.((d as { file: string }).file) ?? '设计说明',

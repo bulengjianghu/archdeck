@@ -18,6 +18,7 @@ import {
   type ModelCommit,
   type Issue,
   type ModelIndex,
+  type EvidenceDoc,
   type RawFile,
   reworkList,
   reworkScope as reworkScopeOf,
@@ -25,6 +26,7 @@ import {
   reworkMarkdown,
   type ReworkItem,
   type ReworkList,
+  isCommitVersion,
   isDesignVersion,
   isSketchRevision,
   ROOT_MOUNT,
@@ -56,6 +58,7 @@ import {
   EMPTY_WORKSPACE,
   docKey,
   hasTab,
+  isPreviewView,
   layoutContextOf,
   lensAvailability,
   subjectOf,
@@ -673,14 +676,24 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     state: workspaceState,
     context: layoutContext,
     dispatch: workspaceDispatch,
-    /** 打开一份资料：不固定为预览标签（LY-8a）；开在这个情境排布指定的组（LY-10a） */
-    open: (doc: DocRef, pin = false) => workspaceDispatch({ type: 'open', doc, pin }),
+    /** IA-17：在预览位打开一份资料（文档、依据）——替换预览位里原来的；视图区收起时展开 */
+    open: (doc: DocRef) => {
+      if (!viewsShownOf(workspaceState.value)) workspaceDispatch({ type: 'setCollapsed', collapsed: false })
+      workspaceDispatch({ type: 'open', doc })
+    },
+    /** IA-20：「依据 ›」——在预览位打开这个锚点的依据（锚点自带上下文，agent-interface §6） */
+    openEvidence: (anchor: string) => {
+      if (!viewsShownOf(workspaceState.value)) workspaceDispatch({ type: 'setCollapsed', collapsed: false })
+      workspaceDispatch({ type: 'open', doc: { kind: 'evidence', anchor } })
+    },
     /** 这份资料是否已在视图区开着（任一组） */
     isOpen: (doc: DocRef) => hasTab(workspaceState.value, docKey(doc)),
-    /** 视图里的引用请求看某个视图标签——激活它（视图标签常驻，LY-9；时序图只在场景里），视图区收起时展开 */
+    /** 视图里的引用请求看某个视图标签：常驻的激活，按需的（看接口来去、关系总览、履历）开在预览位；视图区收起时展开。canvas 线的「关系总览 ›」入口调 showView('matrix') */
     showView: (view: ViewKind) => {
       if (!viewsShownOf(workspaceState.value)) workspaceDispatch({ type: 'setCollapsed', collapsed: false })
-      workspaceDispatch({ type: 'activate', id: viewKey(view) })
+      // IA-17、IA-19：看接口来去、关系总览、履历按需开在预览位（替换原来的）；常驻标签只激活
+      if (isPreviewView(view)) workspaceDispatch({ type: 'openView', view })
+      else workspaceDispatch({ type: 'activate', id: viewKey(view) })
     },
     /** LY-27：占满切换（再点同一个还原；主语不丢） */
     setFill: (fill: Fill) => workspaceDispatch({ type: 'setFill', fill }),
@@ -767,9 +780,27 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     return { ok: true, design: id }
   }
 
+  /**
+   * IA-20、EV-7（C4）：「依据 ›」——锚点按当前打开的版本带上下文（设计 @design:<ID>，历史提交 @<提交>，当前版本省略），
+   * 读取与 `arch evidence` 同一个出口；界面不加工。没有服务端（只看描述的测试）时 read 回原因。
+   */
+  const basis = {
+    anchorOf: (key: string): string => {
+      const v = options.version
+      return isDesignVersion(v) ? `${key}@design:${v.design}` : isCommitVersion(v) ? `${key}@${v.commit}` : key
+    },
+    read: (anchor: string): Promise<{ ok: true; doc: EvidenceDoc } | { ok: false; error: string }> => {
+      const w = options.writer
+      return w?.evidence ? w.evidence({ anchor }) : Promise.resolve({ ok: false, error: '没有架构台服务：依据由 `npm run arch -- evidence` 给出' })
+    },
+    open: (key: string) => workspace.openEvidence(basis.anchorOf(key)),
+  }
+
   return {
     project: options.project,
     version: options.version,
+    /** IA-20：「依据 ›」的锚点与读取 */
+    basis,
     // 核心（只读使用）
     state,
     status,

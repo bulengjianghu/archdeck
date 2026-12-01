@@ -2,6 +2,7 @@
 /**
  * 模块的核对卡（PC-6–PC-8，V15b、V15c；CD-6–CD-9 起只有一张卡）：核对行由 moduleCheckRowsOf 定状态与结论，交给 ScopeCheckCard 排成
  * 卡头结论、待确认 / 待修 / 提示与「证据与清单」折叠；下面的插槽是证据节，折叠带计数、计数为 0 不出现。清单与计数全部来自现有派生，不新算。
+ * 第二十八轮 IA-21：证据节只留与核对直接相关的；代码与文档引用、相关决策只在视图区「+」里（一份清单）。
  * 画布单击本模块的表面元素（C9）时展开核对卡，让「表面元素」清单去定位。
  */
 import { computed, ref, watch } from 'vue'
@@ -19,7 +20,6 @@ import ModulePorts from './ModulePorts.vue'
 import ModuleKnowledge from './ModuleKnowledge.vue'
 import ModuleStructure from './ModuleStructure.vue'
 import ModuleSurface from './ModuleSurface.vue'
-import ModuleDecisions from './ModuleDecisions.vue'
 import ReviewSection from './ReviewSection.vue'
 import { moduleCheckRowsOf } from './checkRows'
 import { useSurfaceFocus } from './surfaceFocus'
@@ -47,6 +47,7 @@ watch(
 )
 
 const refsCount = computed(() => (m.value.codeRefs?.length ?? 0) + (m.value.docRefs?.length ?? 0))
+const hasAdrs = computed(() => desk.files.adrsOf(props.id).length > 0)
 </script>
 
 <template>
@@ -65,23 +66,12 @@ const refsCount = computed(() => (m.value.codeRefs?.length ?? 0) + (m.value.docR
     <ModuleGovernance :id="id" fold data-sec="evidence.governance" />
     <ModuleSplit :id="id" fold data-sec="evidence.split" />
     <ModuleKnowledge :id="id" fold data-sec="evidence.knowledge" />
-    <ModuleDecisions :id="id" fold data-sec="evidence.decisions" />
     <Section v-if="m.principle" title="实现原理" fold data-sec="evidence.principle"><Markdown :text="m.principle" /></Section>
     <Section v-if="m.dataStructures?.length" title="核心数据结构" fold :count="m.dataStructures.length" data-sec="evidence.data">
       <DataStructureItem v-for="x in m.dataStructures" :key="x" :id="x" :open="m.dataStructures.length <= 2" />
     </Section>
-    <Section v-if="refsCount" title="代码与文档引用" fold :count="refsCount" data-sec="evidence.refs">
-      <ul class="plain refs">
-        <li v-for="c in m.codeRefs ?? []" :key="c">
-          <code>{{ c }}</code>
-        </li>
-        <li v-for="x in m.docRefs ?? []" :key="x">
-          <a v-if="/^https?:/.test(x)" :href="x" target="_blank" rel="noreferrer">{{ x }}</a>
-          <span v-else>📄 {{ x }}</span>
-        </li>
-        <li v-if="m.owner" class="muted">负责人：{{ m.owner }}</li>
-      </ul>
-    </Section>
+    <!-- IA-21（N8）：文档清单（源代码、设计说明、ADR、上级决策）只在视图区「+」里维护一份；这里不再另列 -->
+    <p v-if="refsCount || hasAdrs" class="docs-hint muted" data-testid="check-docs-hint">代码与文档引用、相关决策在视图区右上「+」里</p>
     <div data-sec="review.diff">
       <ReviewSection :id="id" part="diff" fold />
     </div>
@@ -107,9 +97,8 @@ const refsCount = computed(() => (m.value.codeRefs?.length ?? 0) + (m.value.docR
   color: var(--warning);
 }
 
-.refs li {
-  padding: 2px 0;
-  font-size: 12.5px;
-  word-break: break-all;
+.docs-hint {
+  margin: 4px 0 0;
+  font-size: 12px;
 }
 </style>

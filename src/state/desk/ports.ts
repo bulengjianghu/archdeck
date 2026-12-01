@@ -3,7 +3,7 @@
  * 端口归协调者 state.desk 自己：子模块经协调者接线，派生与写入口不依赖同步适配器（DeskState 的分层：同步适配器 → 写入口 → 派生）。只有类型。
  */
 import type { ShallowRef } from 'vue'
-import type { DecisionRecord, WriteRejected } from '@/model'
+import type { DecisionRecord, EvidenceDoc, WriteRejected } from '@/model'
 import type {
   PageNoteOp,
   ArchivePreview,
@@ -84,6 +84,8 @@ export interface ModelWriter {
   baseline(input: { expect: { token: string }; reason?: string }): Promise<WriteOutcome>
   /** DR 组：项目级决定记录（按设计过滤），只读 */
   decisions(input: { design?: string }): Promise<{ ok: true; records: DecisionRecord[]; warnings: string[] } | { ok: false; error: string }>
+  /** IA-20、EV-1（C4）：「依据 ›」——锚点的依据，与 `arch evidence` 同一个出口（接入层 scripts/agent/evidence.ts）；只读。没有服务端时不给 */
+  evidence?(input: { anchor: string }): Promise<{ ok: true; doc: EvidenceDoc } | { ok: false; error: string }>
   // ── 撤掉的写入（没有页面端点；入口已撤，实现一律拒绝。死代码删除另排，PO-9）──
   feedback(input: { design: string; revision: string; text: string }): Promise<WriteOutcome>
   /** U11、M16：在 intent/roles.yaml 认可一个模块的角色（ADR-0027） */

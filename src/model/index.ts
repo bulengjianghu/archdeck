@@ -130,6 +130,8 @@ export type {
   DecisionAction,
   DecisionRecord,
   ErrorCode,
+  EvidenceDoc,
+  EvidenceItem,
   Link,
   RejectCode,
   SavedFile,

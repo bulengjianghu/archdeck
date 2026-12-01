@@ -128,7 +128,7 @@ const anomalyCount = computed(() =>
                 <div>
                   {{ name(dep.from) }} → {{ name(dep.to) }} <span class="muted small">{{ dep.files.length }} 处</span>
                 </div>
-                <FileDepList :deps="dep.files" :limit="4" />
+                <FileDepList :deps="dep.files" :anchor="`d:${dep.from}->${dep.to}`" />
               </li>
             </ul>
           </details>

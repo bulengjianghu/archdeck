@@ -257,7 +257,7 @@ const locateInner = () => {
       <p v-if="lay.idle.length" class="io-idle">没有边界交互：{{ lay.idle.map(x => x.name).join('、') }}</p>
       <button v-if="lay.inner" type="button" class="io-inner" @click="locateInner">
         <span>层内 {{ lay.inner }} 条</span>
-        <span class="go">在矩阵里看 ›</span>
+        <span class="go">关系总览 ›</span>
       </button>
     </template>
   </div>

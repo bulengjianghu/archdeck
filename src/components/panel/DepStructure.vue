@@ -133,7 +133,7 @@ watch([focus, groups], () => nextTick(reveal))
             >
             <span class="muted">文件依赖 {{ g.files.length }} 条</span>
           </div>
-          <FileDepList :deps="g.files" :limit="6" />
+          <FileDepList :deps="g.files" :anchor="`d:${from}->${to}`" />
           <p v-if="g.bypass" class="advice muted">
             建议：经入口访问——改为从入口<template v-if="entry">
               <code>{{ entry }}</code></template

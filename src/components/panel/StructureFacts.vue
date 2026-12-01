@@ -42,7 +42,7 @@ const kinds = (f: SubclassFact | AssemblyFact) => ('kinds' in f ? f.kinds.map(k 
           <button class="link" :data-ref-module="f.from" @click="desk.revealModule(f.from)">{{ name(f.from) }}</button> →
           <button class="link" :data-ref-module="f.to" @click="desk.revealModule(f.to)">{{ name(f.to) }}</button>
           <span class="muted small">{{ kinds(f) }} · {{ f.files.length }} 处</span>
-          <FileDepList :deps="f.files" :limit="3" />
+          <FileDepList :deps="f.files" :anchor="`d:${f.from}->${f.to}`" />
         </li>
       </ul>
     </template>

@@ -133,7 +133,8 @@ describe('A6：依赖边面板「文件依赖」按元素分组', () => {
     expect(run.text()).toContain('操作')
     expect(run.text()).toContain('已声明且导出')
     expect(run.text()).toContain('使用 · 交互使用')
-    expect(run.text()).toContain('src/a/a.ts:1')
+    // IA-20（W6）：文件:行不再行内展开，行内一行摘要 +「依据 ›」
+    expect(run.text()).toContain('代码事实 1 处（1 个文件）')
     const item = groups.find(g => g.attributes('data-element') === 'Item')!
     expect(item.text()).toContain('类型')
     expect(item.text()).toContain('导出未声明')
@@ -147,7 +148,8 @@ describe('A6：依赖边面板「文件依赖」按元素分组', () => {
     const g = wrapper.find('.dep-files .group.bypass')
     expect(g.attributes('data-element')).toBe('!')
     expect(g.text()).toContain('越过入口')
-    expect(g.text()).toContain('src/c/c.ts:7')
+    // IA-20（W6）：文件:行不再行内展开，行内一行摘要 +「依据 ›」
+    expect(g.find('[data-evidence]').exists()).toBe(true)
     const advice = g.find('.advice').text()
     expect(advice).toContain('经入口访问')
     expect(advice).toContain('src/lib/index.ts')

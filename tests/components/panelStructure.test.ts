@@ -192,7 +192,9 @@ describe('依赖边面板（结构视角 sel=d:）', () => {
     expect(groups.map(g => g.attributes('data-element'))).toEqual(['*'])
     expect(groups[0].text()).toContain('整模块')
     expect(groups[0].text()).toContain('使用 · 交互使用')
-    expect(groups[0].text()).toContain('src/app/s.ts:9')
+    // IA-20（W6）：文件:行不再行内展开，行内一行摘要 +「依据 ›」
+    expect(groups[0].find('[data-evidence]').attributes('data-evidence')).toMatch(/^d:/)
+    expect(groups[0].text()).toContain('代码事实 1 处')
     expect(wrapper.find('.dep-coverage').text()).toContain('没有交互覆盖它')
     expect(wrapper.find('.dep-ruling').text()).toContain('违规')
     expect(wrapper.find('.dep-ruling').text()).toContain('无基线')

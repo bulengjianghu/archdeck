@@ -33,6 +33,7 @@ const tally = (r: ContrastRow) =>
     r.knownViolations ? { t: `违规 ${r.knownViolations}（已登记）`, c: 'known' } : null,
   ].filter((x): x is { t: string; c: string } => !!x)
 const isSel = (kind: string, id: string) => desk.selection.value?.kind === kind && desk.selection.value.id === id
+import EvidenceLink from './EvidenceLink.vue'
 </script>
 
 <template>
@@ -51,6 +52,7 @@ const isSel = (kind: string, id: string) => desk.selection.value?.kind === kind 
             <span v-for="x in tally(r)" :key="x.t" class="tag" :class="x.c">{{ x.t }}</span>
           </span>
         </button>
+        <EvidenceLink :anchor="`b:${r.key}`" />
         <ul v-if="cur.place === i" class="members">
           <li v-for="m in r.members" :key="`${m.kind}:${m.id}`">
             <button
@@ -62,6 +64,7 @@ const isSel = (kind: string, id: string) => desk.selection.value?.kind === kind 
             </button>
             <span class="tag" :class="m.tone">{{ m.tag }}</span
             ><span v-if="m.alsoUndescribed" class="tag undescribed">未解释</span>
+            <EvidenceLink :anchor="m.kind === 'relation' ? `r:${m.id}` : `d:${m.id}`" />
           </li>
         </ul>
       </li>

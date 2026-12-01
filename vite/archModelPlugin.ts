@@ -256,10 +256,20 @@ export function archModelPlugin(options: { modelRoot: string; root: string }): P
       // 规格 §10：own / baseline 的预览与决定记录（只读），与 CLI 同源
       server.middlewares.use((req, res, next) => {
         const [url, search = ''] = (req.url ?? '').split('?')
-        const g = /^\/source\/([^/]+)\/(own-preview|baseline-preview|decisions)\.json$/.exec(url)
+        const g = /^\/source\/([^/]+)\/(own-preview|baseline-preview|decisions|evidence)\.json$/.exec(url)
         if (!g) return next()
         const project = decodeURIComponent(g[1])
         const q = new URLSearchParams(search)
+        // IA-20、EV-1（C4）：「依据 ›」与 `arch evidence` 同一个出口（evidenceOut），界面不加工；锚点解析不了回 400
+        if (g[2] === 'evidence')
+          return void Promise.all([svc(), import('../scripts/agent/evidence')]).then(
+            ([s, m]) => {
+              const out = m.evidenceOut(s, { anchor: q.get('anchor') ?? '', project })
+              if (out.exit === 0) return json(res, out.doc)
+              json(res, { error: (out.doc as { error?: { message?: string } }).error?.message ?? out.text }, 400)
+            },
+            (e: unknown) => json(res, { error: e instanceof Error ? e.message : String(e) }, 500),
+          )
         if (g[2] === 'decisions') {
           const design = q.get('design') ?? undefined
           return json(res, readDecisions(modelRoot, project, design ? { design } : {}))

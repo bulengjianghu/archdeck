@@ -131,7 +131,7 @@ describe('MX-3 跟随画布三态，只有「共变」一个开关', () => {
     const d = w.find('[data-testid=matrix-detail]')
     expect(d.text()).toContain('第 1 处（共 1 处）')
     expect(d.text()).toContain('缺段')
-    expect(d.text()).toContain('在输入输出里看')
+    expect(d.text()).toContain('看接口来去 ›')
     expect(d.text()).not.toContain('展开画布')
     await w.setProps({ canvasCollapsed: true })
     await w.find('[data-testid=matrix-detail] .btn').trigger('click')

@@ -10,6 +10,7 @@ import { moduleName } from '@/model'
 import Section from './Section.vue'
 import { UNJUDGED_TEXT, contrastRows, verdictText, viewNodeName } from './contrastRows'
 import { RELATION_TYPE_LABELS } from '../shared/labels'
+import EvidenceLink from './EvidenceLink.vue'
 
 const props = defineProps<{ id: string }>()
 const desk = useDesk()
@@ -51,6 +52,8 @@ const isSel = (kind: string, id: string) => sel.value?.kind === kind && sel.valu
         <span v-if="placeNo" class="badge place" data-testid="pair-place">第 {{ placeNo }} 处<template v-if="row?.known"> · 已登记</template></span>
         <span class="muted">交互 {{ relations.length }} · 依赖 {{ deps.length }}</span>
       </div>
+      <!-- IA-20：这一处（本层一对模块）的结论一行 + 依据（b: 锚点，与 arch evidence 同源） -->
+      <EvidenceLink :anchor="`b:${id}`" :summary="row ? `本处差异 ${row.members.length} 条` : '这一对没有差异'" data-testid="pair-evidence" />
     </header>
     <Section v-if="row" title="差异" :count="row.members.length" data-sec="pair.diff">
       <ul class="plain members">
@@ -66,6 +69,7 @@ const isSel = (kind: string, id: string) => sel.value?.kind === kind && sel.valu
           </button>
           <span class="tag" :class="m.tone">{{ m.tag }}</span
           ><span v-if="m.alsoUndescribed" class="tag undescribed">未解释</span>
+          <EvidenceLink :anchor="m.kind === 'relation' ? `r:${m.id}` : `d:${m.id}`" />
         </li>
       </ul>
     </Section>
@@ -80,6 +84,7 @@ const isSel = (kind: string, id: string) => sel.value?.kind === kind && sel.valu
           <span v-if="r.claim" class="verdict" :class="r.claim.verdict" :title="r.claim.reason ? UNJUDGED_TEXT[r.claim.reason] : undefined">{{
             verdictText(r.claim.verdict)
           }}</span>
+          <EvidenceLink :anchor="`r:${r.id}`" />
           <p v-if="r.claim?.reason === 'ownership-conflict'" class="hint warn">{{ UNJUDGED_TEXT['ownership-conflict'] }}</p>
         </li>
       </ul>
@@ -93,6 +98,7 @@ const isSel = (kind: string, id: string) => sel.value?.kind === kind && sel.valu
           >
           <span v-if="d.undescribed" class="tag undescribed">未解释</span>
           <span class="muted">承载链命中 {{ d.carries.length }} · 覆盖 {{ d.covers.length }}</span>
+          <EvidenceLink :anchor="`d:${d.key}`" />
         </li>
       </ul>
     </Section>
