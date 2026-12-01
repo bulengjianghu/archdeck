@@ -7,7 +7,7 @@
  * 视图状态层：换一个前端（CLI）不需要它们（判别法，工程原则 3）。
  */
 import type { LevelContrast, LevelView } from '@/model'
-import type { Lens } from '@/state/transition/types'
+import type { Lens } from '@/state/transition'
 
 export interface CodeSource {
   kind: 'current' | 'task-head'
