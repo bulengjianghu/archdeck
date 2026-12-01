@@ -18,8 +18,12 @@ async function say(page: Page, text: string) {
 /** LY-36（ADR-0092）：对话常驻视图区底部——「讨论 ›」已删（ADR-0093），展开对话条即可（锚点 = 当前选中） */
 const discuss = (page: Page) => ({ click: () => expandDialogue(page) })
 
-test('验收 13：对话条常驻底部，展开后提问；假 agent 回带引用的问答卡，单击引用画布定位；换选中只换主语芯片、转录不变', async ({ page }) => {
+test('验收 13：对话条常驻底部，展开后提问；假 agent 回带引用的问答卡，单击引用画布定位；问答附「复制给智能体的引用」（PO-25）；换选中只换主语芯片、转录不变', async ({
+  page,
+  context,
+}) => {
   test.setTimeout(120_000)
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await openDesk(page, '/p/h5p-arch-desk?sel=m:state')
   // LY-36：缺省收着——只有输入框，没有转录；视图区上半仍是图解
   await expect(dialogueBar(page)).toBeVisible()
@@ -38,6 +42,13 @@ test('验收 13：对话条常驻底部，展开后提问；假 agent 回带引�
   // DA-3：引用原文由架构台填；推断段标「推断」
   await expect(card.getByTestId('cite')).toHaveAttribute('data-module', 'state')
   await expect(card.getByTestId('inferred')).toBeVisible()
+  // PO-25（P0）：问完把引用带回自己的智能体——结论与依据锚点，格式同依据面板（当前版本不带上下文）
+  await card.getByTestId('answer-ref').getByTestId('copy-ref').click()
+  await expect(card.getByTestId('answer-ref').getByTestId('copy-ref')).toHaveText('已复制')
+  const ref = await page.evaluate(() => (globalThis as unknown as { navigator: { clipboard: { readText(): Promise<string> } } }).navigator.clipboard.readText())
+  expect(ref).toMatch(/^架构台 h5p-arch-desk · 问一问：「为什么这样分？」/)
+  expect(ref).toContain("arch evidence 'm:state'")
+  await expect(card.getByTestId('answer-ref').getByTestId('copy-ref')).toHaveText('复制给智能体的引用')
 
   // DA-2：换选中，锚点条跟着变，转录不变
   const transcript = await dialogue(page).getByTestId('dialogue-log').innerText()

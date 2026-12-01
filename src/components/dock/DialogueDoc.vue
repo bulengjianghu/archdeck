@@ -28,6 +28,7 @@ import DiagramBlock from './DiagramBlock.vue'
 import ExplainerBlockCard from './ExplainerBlockCard.vue'
 import CompactCard from './CompactCard.vue'
 import RecordLines from './RecordLines.vue'
+import CopyRef from '../shared/CopyRef.vue'
 
 const props = defineProps<{ /** LY-36：对话条收着——只画输入框 */ collapsed?: boolean }>()
 const emit = defineEmits<{ expand: [] }>()
@@ -307,6 +308,10 @@ const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '�
                       >
                     </div>
                   </div>
+                  <!-- PO-25（议，P0）：要改的事交给自己的智能体——复制这条问答的引用（结论、方案、依据锚点同依据面板） -->
+                  <p class="card-actions ref" data-testid="answer-ref">
+                    <CopyRef :text="dlg.answerRef(e, k)" label="复制给智能体的引用" title="复制这条问答（结论、方案、依据锚点），交给你的智能体去改" />
+                  </p>
                 </div>
                 <!-- DL-75：读不了的问答卡按原文当 Markdown 显示、不折叠 -->
                 <div v-else-if="b.kind === 'invalid' && b.of === 'answer'" class="answer fallback" data-testid="answer-fallback">

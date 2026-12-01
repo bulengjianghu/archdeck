@@ -221,3 +221,55 @@ export function renarrateView(
   }
   return { state: 'idle' }
 }
+
+/**
+ * PO-25（议；P0「涉及修改时回答附可复制给智能体的引用」，ADR-0098 决策 2）：一条问答的「复制给智能体的引用」——
+ * 人在界面上问完，把它带回自己的智能体。头一行写项目、问的什么、结论；回答给了方案时逐条列出（要改就交给智能体，界面不改）；
+ * 依据逐条用依据面板同一种写法（规格 §6、EV-5、EV-7）：`<人话>（<锚点>）· arch evidence '<锚点>'`，锚点带上下文——设计里 `@design:<设计>`，
+ * 历史提交上 `@<提交>`，当前版本省略。依据取回答引用的模块与关系（去重，按出现次序）；没有引用时取这一问的主语（模块、关系）。
+ */
+export interface AnswerRefInput {
+  project: string
+  /** 锚点的上下文：设计 ID、提交，或当前版本（null） */
+  context: { kind: 'design'; design: string } | { kind: 'commit'; commit: string } | null
+  question: string
+  parts: readonly { text: string; cites?: readonly Citation[] }[]
+  options?: readonly { label: string; plan: string }[]
+  /** 这一问的主语（没有引用时用它作依据） */
+  anchor: DialogueEntry['anchor']
+  /** 模块 / 关系的人话名 */
+  nameOf: (kind: 'm' | 'r', id: string) => string
+}
+
+export function anchorWithContext(kind: 'm' | 'r', id: string, ctx: AnswerRefInput['context']): string {
+  const suffix = !ctx ? '' : ctx.kind === 'design' ? `@design:${ctx.design}` : `@${ctx.commit}`
+  return `${kind}:${id}${suffix}`
+}
+
+export function answerCopyRef(i: AnswerRefInput): string {
+  const seen = new Set<string>()
+  const refs: { kind: 'm' | 'r'; id: string }[] = []
+  const add = (kind: 'm' | 'r', id: string | undefined) => {
+    if (!id || seen.has(`${kind}:${id}`)) return
+    seen.add(`${kind}:${id}`)
+    refs.push({ kind, id })
+  }
+  for (const p of i.parts) for (const c of p.cites ?? []) add(c.relation ? 'r' : 'm', c.relation ?? c.module)
+  if (!refs.length) {
+    const a = i.anchor
+    if (a.kind === 'module') add('m', a.module)
+    else if (a.kind === 'relation') add('r', a.relation)
+  }
+  const conclusion = i.parts[0] ? firstSentence(i.parts[0].text) : ''
+  const lines = [`架构台 ${i.project} · 问一问：「${cut(i.question.replace(/\s+/g, ' ').trim())}」${conclusion ? ` → ${conclusion}` : ''}`]
+  if (i.options?.length) lines.push('方案：', ...i.options.map((o, k) => `${k + 1}. ${o.label}：${o.plan}`))
+  if (refs.length)
+    lines.push(
+      '依据：',
+      ...refs.map(r => {
+        const a = anchorWithContext(r.kind, r.id, i.context)
+        return `- ${i.nameOf(r.kind, r.id)}（${a}）· arch evidence '${a}'`
+      }),
+    )
+  return lines.join('\n')
+}

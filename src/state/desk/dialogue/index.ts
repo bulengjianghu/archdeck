@@ -42,7 +42,7 @@ import {
   transcriptEntries,
   type TranscriptRecord,
 } from './state'
-import { checkDiagrams, citeViews, digestOf, recentRounds, renarrateView, type DiagramView, type NoteSegmentView } from './views'
+import { answerCopyRef, checkDiagrams, citeViews, digestOf, recentRounds, renarrateView, type DiagramView, type NoteSegmentView } from './views'
 
 export * from './anchor'
 export * from './ports'
@@ -311,6 +311,34 @@ export function createDialogue({ project, index, selection, level, step, perspec
     drawPlan,
     /** DL-75：读不了的问答卡按原文显示的文字 */
     answerFallback: (raw: string) => answerFallbackText(raw),
+    /** PO-25（议）：第 k 块问答的「复制给智能体的引用」（锚点格式同依据面板，设计里带 @design:） */
+    answerRef(entry: DialogueEntry, k: number): string {
+      if (entry.role !== 'agent') return ''
+      const b = entry.blocks[k]
+      if (b?.kind !== 'answer') return ''
+      const t = state.value.transcript
+      const at = t.indexOf(entry)
+      const ask = [...t.slice(0, at < 0 ? t.length : at)].reverse().find(x => x.role === 'user')
+      const d = sketch?.active() ? sketch.design() : design
+      const idx = index.value
+      const nameOf = (kind: 'm' | 'r', id: string) => {
+        if (kind === 'r') {
+          const r = idx?.relations.get(id)
+          const n = (m: string) => sketch?.nameOf(m) ?? idx?.modules.get(m)?.name ?? m
+          return r ? `${n(r.from)} → ${n(r.to)}` : id
+        }
+        return sketch?.nameOf(id) ?? idx?.modules.get(id)?.name ?? id
+      }
+      return answerCopyRef({
+        project: project ?? '',
+        context: d ? { kind: 'design', design: d } : null,
+        question: ask?.role === 'user' ? ask.input.text : '',
+        parts: b.parts,
+        ...(b.options?.length ? { options: b.options } : {}),
+        anchor: entry.anchor,
+        nameOf,
+      })
+    },
     /** DL-59：对话标签上的一行「模型 · 强度」（某个模式的；取不到设置时为 null） */
     profile: (mode: DialogueMode) => (settings.value ? profileLabel(mode, settings.value) : null),
     stop: () => dispatch({ type: 'stop' }),

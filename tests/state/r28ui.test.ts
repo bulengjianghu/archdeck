@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import { createDecisions, decisionRow, sortDecisions, whenOf, DECISION_ACTION_LABEL } from '../../src/state/desk/browse/decisions'
 import { equivalentCommand, ownExpect, createGovernanceConfirm } from '../../src/state/desk/browse/governanceConfirm'
-import { renarrateView, createDialogue, NO_AGENT, type DialogueEntry } from '../../src/state/desk/dialogue'
+import { answerCopyRef, renarrateView, createDialogue, NO_AGENT, type DialogueEntry } from '../../src/state/desk/dialogue'
 import { NO_WRITER } from '../../src/state/sync/writer'
 import type { DecisionRecord } from '../../src/state/useDeskState'
 import { shallowRef } from 'vue'
@@ -120,5 +120,36 @@ describe('EX-30、EX-31（议）：单个模块的重讲', () => {
     await Promise.resolve()
     expect(sent[0]).toMatchObject({ mode: 'renarrate', text: '把箭头方向改过来', anchor: { kind: 'module', module: 'm' } })
     expect(d.state.value.draft).toBe('')
+  })
+})
+
+describe('PO-25（议）：问答的复制引用', () => {
+  const nameOf = (kind: 'm' | 'r', id: string) => (kind === 'm' ? `模块${id}` : `关系${id}`)
+  it('设计里锚点带 @design:（EV-7）；引用去重、关系用 r:；没有引用时用这一问的主语', () => {
+    const text = answerCopyRef({
+      project: 'mwp',
+      context: { kind: 'design', design: 'mp103' },
+      question: '  门控 放哪层？ ',
+      parts: [
+        {
+          text: '放管线层。因为…',
+          cites: [
+            { module: 'a', field: 'responsibility' },
+            { module: 'a', field: 'summary' },
+            { module: 'a', field: 'relation', relation: 'rel.x' },
+          ],
+        },
+      ],
+      anchor: { kind: 'none' },
+      nameOf,
+    })
+    expect(text.split('\n')).toEqual([
+      '架构台 mwp · 问一问：「门控 放哪层？」 → 放管线层。',
+      '依据：',
+      "- 模块a（m:a@design:mp103）· arch evidence 'm:a@design:mp103'",
+      "- 关系rel.x（r:rel.x@design:mp103）· arch evidence 'r:rel.x@design:mp103'",
+    ])
+    const bare = answerCopyRef({ project: 'p', context: null, question: 'q', parts: [{ text: '答' }], anchor: { kind: 'module', module: 'm' }, nameOf })
+    expect(bare.split('\n').at(-1)).toBe("- 模块m（m:m）· arch evidence 'm:m'")
   })
 })

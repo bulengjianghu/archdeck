@@ -131,6 +131,31 @@ describe('PO-10（第二十八轮）：对话只问', () => {
   })
 })
 
+describe('PO-25（议，P0）：问答附「复制给智能体的引用」', () => {
+  it('每条问答卡末尾一个次要按钮；复制的是问题、结论、方案与依据锚点（当前版本不带上下文），格式同依据面板', async () => {
+    const copied: string[] = []
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t: string) => void copied.push(t) }, configurable: true })
+    const { desk, wrapper, answer } = await setup()
+    desk.dialogue.send({ text: '要不要把核心拆开？', mode: 'ask', images: [] })
+    await answer([
+      {
+        kind: 'answer',
+        parts: [{ text: '可以拆。理由略。', cites: [{ module: 'core', field: 'responsibility' }] }],
+        options: [{ label: '方案 A', plan: '拆成两块' }],
+      },
+    ])
+    const btn = wrapper.get('[data-testid="answer-ref"] [data-testid="copy-ref"]')
+    expect(btn.text()).toBe('复制给智能体的引用')
+    await btn.trigger('click')
+    await flushPromises()
+    expect(copied).toHaveLength(1)
+    const lines = copied[0].split('\n')
+    expect(lines[0]).toBe('架构台 p · 问一问：「要不要把核心拆开？」 → 可以拆。')
+    expect(lines).toContain('1. 方案 A：拆成两块')
+    expect(lines.at(-1)).toMatch(/^- .+（m:core）· arch evidence 'm:core'$/)
+  })
+})
+
 describe('DL-59 模型与推理强度可见', () => {
   it('输入框上方写当前模式的「模型 · 强度」；每条回答末尾小字写这一轮实际用的', async () => {
     const { wrapper, answer } = await setup()
