@@ -33,18 +33,19 @@ modules:
     codeRefs: [index.html, env.d.ts, src/main.ts, src/App.vue, src/styles.css, src/components/ServerBanner.vue]
   - id: present.project-list
     name: 项目列表主页
-    summary: 列出全部项目的健康度与推进中的设计，点击进入
-    abstraction: 只读接入层附好健康度的项目摘要，健康度在前、规模在后，自身不加载任何项目的描述。
+    summary: 一行一个项目，列本地状态、核对件数与推进中的设计，点击进入
+    abstraction: 只读接入层附好健康度与本地状态的项目摘要，一行一个项目（项目名 · 状态 · 核对 · 推进中的设计 · 打开，IA-26），自身不加载任何项目的描述。
+    principle: 两段取数（IA-82）：先请求 projects.json 出列表，再请求 projects.json?local=1 补本地状态（未检查 / 无待办 / 有待办,「新增 k」，IA-27、IA-81），到之前写「检查中…」；核对未检查时写「—」不写 0；「待你认可 N」单独一枚胶囊、不与件数相加（IA-28）；健康度明细悬停「状态」胶囊出、单击钉住、Esc 或点外面收起。
     invariants:
-      - 只请求 projects.json 一个端点，不加载任何项目的描述
+      - 只请求 projects.json（及其 ?local=1）一个端点，不加载任何项目的描述
       - 不注入 DeskState，与项目视图的会话状态无关
     codeRefs: [src/components/ProjectList.vue]
   - id: present.version
     name: 版本切换与设计信息条
-    summary: 标明当前版本，提供切换、对比与新建设计的入口
-    abstraction: 项目菜单收「对项目做什么」（版本、编辑骨架、新建设计、所有项目），信息条按「这是哪个版本、能做什么、和谁比」三问分区；各区只调 DeskState 的操作。
-    principle: 项目菜单（ProjectMenu）在侧栏顶上（LY-2，ADR-0064；原 TB-6）：项目名 ▾，菜单里版本切换（VersionSwitcher）的下拉原样沿用——选中后只显示名称，kind 用图标，草图选项为「✎ 名称」（F-63）——另有编辑骨架、新建设计（经 openNewDesign 打开同一个对话框）、所有项目；信息条按三区拆成子模块（身份、动作、对比，F-60–F-62），另有「在此设计」的新建设计对话框。
-    codeRefs: [src/components/VersionSwitcher.vue, src/components/ProjectMenu.vue]
+    summary: 标明当前版本或设计，提供草图切换、对比与提交历史的入口
+    abstraction: 第二十八轮波 3 起没有版本下拉与整行信息条（IA-14，H12）：项目菜单只剩「所有项目」；「这是哪个版本、和谁比」并进画布页头——草图切换、只读一句、「基线 ▾」对比、⋯ 里的提交历史；各件只调 DeskState 的操作。
+    principle: 项目菜单（ProjectMenu）在侧栏顶上（LY-2）：项目名 ▾，菜单里只有「所有项目」；侧栏页头灰字写「当前版本 · 短哈希」，设计里写设计名、提交版本写「提交 · 短哈希」、长期约束写「长期约束 · 名字」。设计在「设计」页进（推进中 / 已归档；没有草图的旧设计打开最新一轮），提交在画布页头「⋯」的提交历史里切（只在浏览时，IA-85）。画布页头里的草图切换、提交历史与对比由子模块身份区、对比区提供，页头本身归项目视图。
+    codeRefs: [src/components/ProjectMenu.vue]
   - id: present.canvas
     name: 画布
     summary: 把当前层次画成可平移缩放点选的结构图并叠加回放
@@ -58,7 +59,7 @@ modules:
   - id: present.nav
     name: 导航
     summary: 在画布左上角标出所在层次与状态，并按名称搜索跳转模块
-    abstraction: 画布标题行管「我在哪」（面包屑与待办、源码、版本胶囊），搜索面板管「跳到哪」，都只发导航意图，不持有状态。
+    abstraction: 画布标题行管「我在哪」（待办、源码、提交版本与轮次胶囊；草图的身份在画布页头），搜索面板管「跳到哪」，都只发导航意图，不持有状态。
     principle: 「我在哪」贴着画布放（C6，ADR-0057）：标题行在模型画布左上角，面包屑以「根层」开头；搜索由工具栏的 ⌕ 或 ⌘K 打开，在工具栏中央下拉（TB-4、TB-7）。
     codeRefs: [src/components/Breadcrumb.vue, src/components/SearchPalette.vue, src/components/CanvasTitle.vue]
   - id: state.desk
@@ -83,7 +84,7 @@ modules:
       - { text: 写端点只收同源的 JSON POST：异源 403、非 JSON 415, adr: 19 }
       - 自身不读写磁盘，读取、写入、源码与治理都委托给各存取件
       - 变更推送按项目区分，载荷只带项目名
-    codeRefs: [vite/archModelPlugin.ts, vite/gixPlugin.ts, vite/readHealth.ts, vite.config.ts]
+    codeRefs: [vite/archModelPlugin.ts, vite/gixPlugin.ts, vite/readHealth.ts, vite/readLocal.ts, vite.config.ts]
   - id: access.store.reader
     name: 描述读取
     summary: 发现项目与版本，读出描述原文与项目摘要
@@ -115,7 +116,7 @@ modules:
       - types.ts 不引用任何模块，契约文件之间只互相引用
       - 不引用加载、投影、治理等计算模块
     adrs: [22, 26]
-    codeRefs: [src/model/contracts/**, src/model/types.ts, src/model/names.ts, src/model/project-summary.ts, src/model/design.ts, src/model/scenario/types.ts, src/model/source/types.ts, src/model/governance/types.ts, src/model/intent/types.ts, src/model/rework/types.ts, src/model/review/types.ts, src/model/evolution/types.ts, src/model/contract.ts, schema/arch-file.schema.json, src/integration/gix/client.ts, src/integration/gix/paths.ts]
+    codeRefs: [src/model/contracts/**, src/model/types.ts, src/model/names.ts, src/model/project-summary.ts, src/model/design.ts, src/model/scenario/types.ts, src/model/source/types.ts, src/model/governance/types.ts, src/model/intent/types.ts, src/model/rework/types.ts, src/model/review/types.ts, src/model/evolution/types.ts, src/model/contract.ts, schema/arch-file.schema.json, src/integration/gix/client.ts, src/integration/gix/paths.ts, src/integration/gix/history.ts]
   - id: model.pipeline
     name: 加载流水线
     summary: 把描述文本解析、校验并建成可查询的索引
@@ -642,7 +643,6 @@ relations:
   - {id: rel.ad.crumb-act, from: present.nav.breadcrumb, to: state.desk.browse.actions, type: commands, interface: if.desk.actions, description: 面包屑让 dispatch 与操作接手处理, purpose: 点击路径返回某一级 }
   - {id: rel.ad.toolbar-act, from: present.nav.toolbar, to: state.desk.browse.actions, type: commands, interface: if.desk.actions, description: 工具栏交给 dispatch 与操作：搜索结果 → revealModule；显示开关写入 toggles, purpose: 把搜索结果跳转到模块 }
   - {id: rel.x1.title-source, from: present.nav.canvas-title, to: present.source, type: commands, description: 画布标题行交给源代码预览：渲染源码胶囊（SourceDeltaChip），交给它描述与源码树的提交差或读取失败的原因（G22、TB-8）, purpose: 在标题行标出描述落后多少 }
-  - {id: rel.x1.title-labels, from: present.nav.canvas-title, to: present.shared, type: queries, description: 画布标题行向呈现共用件取：持久草图的显示名（intentName）, purpose: 给版本胶囊取草图的显示名 }
   - {id: rel.x1.title-versions, from: present.nav.canvas-title, to: state.desk.browse.versions, type: queries, interface: if.state.desk.browse.versions, payload: [ds.DesignInfo], description: 画布标题行向版本与对比基线（desk.versions）取：设计名与提交，写版本胶囊（TB-9）, purpose: 写出非当前版本的名称 }
   - {id: rel.x1.title-rework, from: present.nav.canvas-title, to: state.desk.sync.loading, type: queries, interface: if.state.desk.loading, payload: [ds.Issue], description: 画布标题行向模型源同步取：返工清单的错误与提醒计数（W-6）, purpose: 写出 ⚠ 问题数 }
   - {id: rel.x1.title-files, from: present.nav.canvas-title, to: state.desk.browse.files, type: queries, interface: if.state.desk.browse.files, description: 画布标题行向源码派生（desk.files）取：源码清单里的提交差 commitDelta 或读取失败的原因, purpose: 判断源码胶囊写什么 }
