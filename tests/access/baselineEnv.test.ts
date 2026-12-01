@@ -5,9 +5,9 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { spawnSync } from 'node:child_process'
 import { afterAll, describe, expect, it } from 'vitest'
 import { deriveWorkspaceRoot, type GitRun } from '../../scripts/workspace'
+import { runArch } from './runAsync'
 
 const pkg = path.resolve(import.meta.dirname, '../..')
 const ws = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'arch-baseline-env-')))
@@ -18,16 +18,11 @@ fs.mkdirSync(P, { recursive: true })
 fs.writeFileSync(path.join(P, 'system.yaml'), 'system: { id: p, name: P, source: { repo: no-such-repo } }')
 fs.writeFileSync(path.join(P, 'modules.yaml'), 'modules:\n  - { id: a, name: 甲, responsibility: 甲的职责 }\n')
 
-const cli = (...args: string[]) =>
-  spawnSync(path.join(pkg, 'node_modules/.bin/vite-node'), ['scripts/arch.ts', '--', ...args, '--project', 'p'], {
-    cwd: pkg,
-    env: { ...process.env, ARCH_MODEL_ROOT: modelRoot, ARCH_WORKSPACE_ROOT: ws },
-    encoding: 'utf8',
-  })
+const cli = (...args: string[]) => runArch(pkg, [...args, '--project', 'p'], { ...process.env, ARCH_MODEL_ROOT: modelRoot, ARCH_WORKSPACE_ROOT: ws })
 
 describe('O14 baseline、own 找不到源码根', () => {
-  it('baseline：非 0 退出，写明源码根与要补的变量，不写 baseline.json', () => {
-    const r = cli('baseline')
+  it('baseline：非 0 退出，写明源码根与要补的变量，不写 baseline.json', async () => {
+    const r = await cli('baseline')
     expect(r.status).not.toBe(0)
     expect(r.stderr).toContain('读不到源码')
     expect(r.stderr).toContain('ARCH_SOURCE_ROOT_P')

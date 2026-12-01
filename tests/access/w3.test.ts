@@ -16,6 +16,7 @@ import { CHECKOUT_CACHE_ENV } from '../../scripts/checkout'
 import { readLedger } from '../../vite/governanceStore'
 import { coarserRelation, loadModel, outOfScopeDeps, parseDesignSketches, sketchAnchorTarget, sliceOfDiff, unplannedDeviations } from '../../src/model'
 import { DEFAULT_GLOSSARY, lintExplain } from './explainLint'
+import { runArch } from './runAsync'
 
 const pkg = path.resolve(import.meta.dirname, '../..')
 let ws: string
@@ -296,28 +297,23 @@ describe('TC-1–TC-4 回合后判定 arch turn-check（契约 X8）', () => {
     }
   })
 
-  it('命令行：任何时候都不拦——有提示也是 0；环境问题 2（钩子忽略）；--text 是缺省', () => {
-    const run = (args: string[], e: Record<string, string>) =>
-      spawnSync(path.join(pkg, 'node_modules', '.bin', 'vite-node'), ['scripts/arch.ts', '--', ...args], {
-        cwd: pkg,
-        env: { ...process.env, ...e },
-        encoding: 'utf8',
-      })
-    const ok = run(['turn-check', '--project', 'app', '--base', commits.c0, '--text'], { ...env(), ARCH_SOURCE_ROOT_APP: repo })
+  it('命令行：任何时候都不拦——有提示也是 0；环境问题 2（钩子忽略）；--text 是缺省', async () => {
+    const run = (args: string[], e: Record<string, string>) => runArch(pkg, args, { ...process.env, ...e })
+    const ok = await run(['turn-check', '--project', 'app', '--base', commits.c0, '--text'], { ...env(), ARCH_SOURCE_ROOT_APP: repo })
     expect(ok.status).toBe(0)
     // TC-5（联调 54 G-2）：干净时 --text 的 stdout 为空，钩子不说话；--json 照旧给文档
     expect(ok.stdout).toBe('')
-    const okJson = run(['turn-check', '--project', 'app', '--base', commits.c0, '--json'], { ...env(), ARCH_SOURCE_ROOT_APP: repo })
+    const okJson = await run(['turn-check', '--project', 'app', '--base', commits.c0, '--json'], { ...env(), ARCH_SOURCE_ROOT_APP: repo })
     expect(JSON.parse(okJson.stdout)).toMatchObject({ kind: 'arch.turn-check', clean: true })
     git('checkout', '-q', commits.c1)
     try {
-      const red = run(['turn-check', '--project', 'app', '--base', commits.c0], env())
+      const red = await run(['turn-check', '--project', 'app', '--base', commits.c0], env())
       expect(red.status).toBe(0)
       expect(red.stdout).toMatch(/^架构台回合检查（app，相对 [0-9a-f]+ 的改动）：新增了 1 处违反架构规矩/)
     } finally {
       git('checkout', '-q', 'work')
     }
-    const bad = run(['turn-check', '--project', 'app'], { ...env(), ARCH_SOURCE_ROOT_APP: path.join(ws, 'nope') })
+    const bad = await run(['turn-check', '--project', 'app'], { ...env(), ARCH_SOURCE_ROOT_APP: path.join(ws, 'nope') })
     expect(bad.status).toBe(2)
     expect(bad.stdout).toBe('')
   }, 60_000)
@@ -496,19 +492,14 @@ describe('TV-12 深链 sel 认约定草图里的实体（联调 48 C-2）', () =
 })
 
 describe('A-6（联调 64）sketch archive 的设计也认 --design（契约 X10 §10.5）', () => {
-  it('--design <ID> 与位置参数同一条路；两样都没给是用法错误；都不写', () => {
-    const run = (args: string[]) =>
-      spawnSync(path.join(pkg, 'node_modules', '.bin', 'vite-node'), ['scripts/arch.ts', '--', ...args], {
-        cwd: pkg,
-        env: { ...process.env, ...env() },
-        encoding: 'utf8',
-      })
-    const byFlag = run(['sketch', 'archive', '--design', 'nope', '--project', 'app'])
-    const byPos = run(['sketch', 'archive', 'nope', '--project', 'app'])
+  it('--design <ID> 与位置参数同一条路；两样都没给是用法错误；都不写', async () => {
+    const run = (args: string[]) => runArch(pkg, args, { ...process.env, ...env() })
+    const byFlag = await run(['sketch', 'archive', '--design', 'nope', '--project', 'app'])
+    const byPos = await run(['sketch', 'archive', 'nope', '--project', 'app'])
     // 第二十八轮 C1：归档经写入层，没跑成写「没跑成（<code>）：…」（AP-4）
     expect([byFlag.status, byFlag.stderr.trim()]).toEqual([2, '没跑成（design）：设计不存在：nope'])
     expect([byPos.status, byPos.stderr.trim()]).toEqual([byFlag.status, byFlag.stderr.trim()])
-    const none = run(['sketch', 'archive', '--project', 'app'])
+    const none = await run(['sketch', 'archive', '--project', 'app'])
     expect(none.status).toBe(2)
     expect(none.stderr).toMatch(/^没跑成（usage）：缺少 design/)
   }, 60_000)

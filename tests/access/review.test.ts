@@ -5,13 +5,13 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { spawnSync } from 'node:child_process'
 import { afterAll, describe, expect, it } from 'vitest'
 import { parse } from 'yaml'
 import { createService } from '../../scripts/agent/service'
 import { REVIEW_SOURCE_MANUAL, loadModel, reviewEntries, reviewStates } from '../../src/model'
 import { readProject } from '../../vite/readModelDir'
 import { governanceDir, ownedHashes, readOwned } from '../../vite/governanceStore'
+import { runArch } from './runAsync'
 
 const pkg = path.resolve(import.meta.dirname, '../..')
 const ws = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'arch-review-')))
@@ -64,35 +64,25 @@ describe('RV-1 arch review --modules', () => {
     expect(fs.readFileSync(path.join(P, 'reviewed.yaml'), 'utf8')).toBe(before)
   })
 
-  it('命令行：--modules 逗号分隔，--json 给结果，模块不存在退出 2；MCP 不注册 review / own / baseline', () => {
-    const cli = (...args: string[]) =>
-      spawnSync(path.join(pkg, 'node_modules/.bin/vite-node'), ['scripts/arch.ts', '--', 'review', '--project', 'p', ...args], {
-        cwd: pkg,
-        env: { ...process.env, ...env },
-        encoding: 'utf8',
-      })
-    const ok = cli('--modules', 'a,b', '--json')
+  it('命令行：--modules 逗号分隔，--json 给结果，模块不存在退出 2；MCP 不注册 review / own / baseline', async () => {
+    const cli = (...args: string[]) => runArch(pkg, ['review', '--project', 'p', ...args], { ...process.env, ...env })
+    const ok = await cli('--modules', 'a,b', '--json')
     expect(ok.status).toBe(0)
     expect(JSON.parse(ok.stdout)).toMatchObject({ kind: 'arch.review', modules: ['a', 'b'] })
-    expect(cli('--modules', 'nope').status).toBe(2)
+    expect((await cli('--modules', 'nope')).status).toBe(2)
     const mcp = fs.readFileSync(path.join(pkg, 'scripts/arch-mcp.ts'), 'utf8')
     for (const name of ['review', 'own', 'baseline']) expect(mcp).not.toMatch(new RegExp(`registerTool\\(\\s*'${name}'`))
   }, 60_000)
 
-  it('OW-1 命令行：own --files 带值（只登记这些），--json 给结果；不是人拥有的文件退出 2、owned.json 不变', () => {
-    const own = (...args: string[]) =>
-      spawnSync(path.join(pkg, 'node_modules/.bin/vite-node'), ['scripts/arch.ts', '--', 'own', '--project', 'p', ...args], {
-        cwd: pkg,
-        env: { ...process.env, ...env },
-        encoding: 'utf8',
-      })
+  it('OW-1 命令行：own --files 带值（只登记这些），--json 给结果；不是人拥有的文件退出 2、owned.json 不变', async () => {
+    const own = (...args: string[]) => runArch(pkg, ['own', '--project', 'p', ...args], { ...process.env, ...env })
     write('rules.yaml', 'rules:\n  allow: []\n')
-    const ok = own('--files', 'rules.yaml', '--json')
+    const ok = await own('--files', 'rules.yaml', '--json')
     expect(ok.status).toBe(0)
     expect(JSON.parse(ok.stdout)).toMatchObject({ kind: 'arch.own', files: ['rules.yaml'], partial: true })
     const owned = path.join(governanceDir(modelRoot, 'p'), 'owned.json')
     const before = fs.readFileSync(owned, 'utf8')
-    expect(own('--files', 'modules.yaml').status).toBe(2)
+    expect((await own('--files', 'modules.yaml')).status).toBe(2)
     expect(fs.readFileSync(owned, 'utf8')).toBe(before)
   }, 60_000)
 })

@@ -46,5 +46,7 @@ export default defineConfig({
     // 单测里最重的源码读取（acceptance 的 h5player 全树解析）实测 ~4.5s，全量并发负载下还会拉伸；
     // 预算给足 20s：红了就是断言红，不是环境负载把默认 5s 挤爆的假红（G9，CLAUDE.md §4）
     testTimeout: 20_000,
+    // 用例之间让出一次宏任务，免得工作进程收不到 onTaskUpdate 的回复（68 §3.1）
+    setupFiles: ['tests/setup/yieldBetweenTests.ts'],
   },
 })

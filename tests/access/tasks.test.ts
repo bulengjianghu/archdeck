@@ -5,7 +5,6 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
@@ -15,6 +14,7 @@ import { createService, tasksOutput } from '../../scripts/agent/service'
 import { readSketchVersion } from '../../vite/readModelDir'
 import { createDeskState } from '../../src/state/useDeskState'
 import { NO_WRITER } from '../../src/state/sync/writer'
+import { runArch } from './runAsync'
 
 const pkg = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'arch-tasks-'))
@@ -50,21 +50,16 @@ afterAll(() => fs.rmSync(root, { recursive: true, force: true }))
 const src = path.join(root, 'src')
 fs.mkdirSync(src, { recursive: true })
 const env = { ...process.env, ARCH_MODEL_ROOT: modelRoot, ARCH_SOURCE_ROOT_P: src }
-const cli = (...args: string[]) => {
-  try {
-    return execFileSync(path.join(pkg, 'node_modules/.bin/vite-node'), ['scripts/arch.ts', '--', ...args], {
-      cwd: pkg,
-      env,
-      stdio: ['ignore', 'pipe', 'pipe'],
-    }).toString('utf8')
-  } catch (e) {
-    throw new Error(`命令行失败：${String((e as { stderr?: Buffer }).stderr ?? e)}${String((e as { stdout?: Buffer }).stdout ?? '')}`)
-  }
+/** 异步起命令行（68 §3.1）；非 0 退出抛错，带上 stderr 与 stdout */
+const cli = async (...args: string[]) => {
+  const r = await runArch(pkg, args, env)
+  if (r.status !== 0) throw new Error(`命令行失败：${r.stderr}${r.stdout}`)
+  return r.stdout
 }
 
 describe('DL-37 命令行 arch tasks', () => {
-  it('Markdown 快照：任务单头、语义、每项号 · 状态 · 怎样算做到 · 还差', () => {
-    expect(cli('tasks', '--design', 'd', '--project', 'p').trimEnd()).toMatchInlineSnapshot(`
+  it('Markdown 快照：任务单头、语义、每项号 · 状态 · 怎样算做到 · 还差', async () => {
+    expect((await cli('tasks', '--design', 'd', '--project', 'p')).trimEnd()).toMatchInlineSnapshot(`
       "# 任务单：设计「拆出 Z」（d）
 
       > 有效：认可于 2026-11-05
@@ -116,8 +111,8 @@ describe('DL-37 命令行 arch tasks', () => {
       - 只由人执行的命令：\`arch own\`、\`arch baseline\`。归档（\`arch sketch archive\`）与提前生效（\`arch sketch early\`）是关口动作：人同意后由你带人的原话（\`--said\`）执行（ADR-0098）。"
     `)
   }, 60_000)
-  it('--json 为结构化结果，与服务函数同一份', () => {
-    const json = JSON.parse(cli('tasks', '--design', 'd', '--project', 'p', '--json'))
+  it('--json 为结构化结果，与服务函数同一份', async () => {
+    const json = JSON.parse(await cli('tasks', '--design', 'd', '--project', 'p', '--json'))
     const svc = createService({ root, modelRoot, client: 'cli', env } as Parameters<typeof createService>[0])
     expect(json).toEqual(JSON.parse(JSON.stringify(svc.tasks('p', 'd').list)))
     expect(json).toMatchObject({ design: 'd', state: 'active', counts: { todo: 1 }, rows: [{ n: 1, state: 'todo', kind: 'added' }] })
@@ -142,8 +137,8 @@ describe('DL-37 MCP 工具 tasks 与命令行同一份结果', () => {
         return r.content[0].text
       }
       // 命令行 console.log 只多一个换行
-      expect(`${await text('markdown')}\n`).toBe(cli('tasks', '--design', 'd', '--project', 'p'))
-      expect(`${await text('json')}\n`).toBe(cli('tasks', '--design', 'd', '--project', 'p', '--json'))
+      expect(`${await text('markdown')}\n`).toBe(await cli('tasks', '--design', 'd', '--project', 'p'))
+      expect(`${await text('json')}\n`).toBe(await cli('tasks', '--design', 'd', '--project', 'p', '--json'))
       const svc = createService({ root, modelRoot, client: 'cli', env } as Parameters<typeof createService>[0])
       expect(await text('json')).toBe(tasksOutput(svc.tasks('p', 'd'), 'json'))
     } finally {
@@ -165,6 +160,6 @@ describe('LY-20（第二十四轮 R4）页面「改动」标签的任务单导�
     const md = desk.edit.approval.markdown()
     expect(md).toContain('# 任务单：设计「拆出 Z」（d）')
     expect(md).toBe(tasksOutput(svc.tasks('p', 'd'), 'markdown'))
-    expect(`${md}\n`).toBe(cli('tasks', '--design', 'd', '--project', 'p'))
+    expect(`${md}\n`).toBe(await cli('tasks', '--design', 'd', '--project', 'p'))
   }, 60_000)
 })

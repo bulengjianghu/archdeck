@@ -5,7 +5,6 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { spawn, spawnSync } from 'node:child_process'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
@@ -13,6 +12,7 @@ import { isChecklist, isDecisionRecord, isDocHead, isEvidenceDoc, isWriteResult 
 import { createService } from '../../scripts/agent/service'
 import { runWriteCommand } from '../../scripts/agent/write'
 import { designLinkOut, designStatusOut } from '../../scripts/agent/design'
+import { runArch, runAsync } from './runAsync'
 
 const pkg = path.resolve(__dirname, '../..')
 const samples = JSON.parse(fs.readFileSync(path.join(pkg, 'tests/fixtures/agent-interface/samples.json'), 'utf8')) as Record<
@@ -109,15 +109,11 @@ describe('AP-1 CLI 与 MCP 同一份结果', () => {
   it('design new 与 design status：CLI --json 与 MCP 文本逐字节相同（generatedAt、新记录的 ID 与时间除外）', async () => {
     const cliRoot = copy('cli')
     const mcpRoot = copy('mcp')
-    const cli = (args: string[]) =>
-      spawnSync(path.join(pkg, 'node_modules', '.bin', 'vite-node'), ['scripts/arch.ts', '--', ...args, '--json'], {
-        cwd: pkg,
-        env: { ...process.env, ARCH_MODEL_ROOT: cliRoot },
-        encoding: 'utf8',
-      })
-    const created = cli(['design', 'new', '--project', project, '--id', 'p1', '--name', '一', '--mount', 'pipeline.latency'])
+    // 异步起命令行（68 §3.1：同步子进程占住工作线程，全量并行时报 onTaskUpdate 超时）
+    const cli = (args: string[]) => runArch(pkg, [...args, '--json'], { ...process.env, ARCH_MODEL_ROOT: cliRoot })
+    const created = await cli(['design', 'new', '--project', project, '--id', 'p1', '--name', '一', '--mount', 'pipeline.latency'])
     expect(created.status).toBe(0)
-    const status = cli(['design', 'status', '--project', project, '--design', 'p1'])
+    const status = await cli(['design', 'status', '--project', project, '--design', 'p1'])
     expect(status.status).toBe(0)
     const transport = new StdioClientTransport({
       command: path.join(pkg, 'node_modules', '.bin', 'vite-node'),
@@ -140,16 +136,10 @@ describe('AP-1 CLI 与 MCP 同一份结果', () => {
       // T6 N9（AP-42）：lint_model 与 `lint:model --project P --json` 同一份（同一个副本上读，generatedAt 除外）
       // 全量 lint 读代码事实，负载下会超过 MCP 请求缺省的 60 秒
       const mLint = await client.callTool({ name: 'lint_model', arguments: { project } }, undefined, { timeout: 150_000 })
-      // 异步起子进程：spawnSync 会把 worker 卡住几十秒（vitest 的 RPC 超时）
-      const lint = await new Promise<{ stdout: string }>((resolve, reject) => {
-        const p = spawn(path.join(pkg, 'node_modules', '.bin', 'vite-node'), ['scripts/lint-model.ts', '--', '--project', project, '--json'], {
-          cwd: pkg,
-          env: { ...process.env, ARCH_MODEL_ROOT: mcpRoot },
-        })
-        let stdout = ''
-        p.stdout.setEncoding('utf8').on('data', (d: string) => (stdout += d))
-        p.on('error', reject)
-        p.on('close', () => resolve({ stdout }))
+      // 异步起子进程（68 §3.1）
+      const lint = await runAsync(path.join(pkg, 'node_modules', '.bin', 'vite-node'), ['scripts/lint-model.ts', '--', '--project', project, '--json'], {
+        cwd: pkg,
+        env: { ...process.env, ARCH_MODEL_ROOT: mcpRoot },
       })
       expect(strip(text(mLint))).toBe(strip(lint.stdout.trim()))
       expect(JSON.parse(lint.stdout)).toMatchObject({ kind: 'arch.lint.model', project })

@@ -5,12 +5,13 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { execFileSync, spawnSync } from 'node:child_process'
+import { execFileSync } from 'node:child_process'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { GateError, gatePreflight, gateTap, gateText, runGate } from '../../scripts/agent/gate'
 import { readExternalSketch } from '../../scripts/agent/diff'
 import { cachedCheckout, headCommit, resolveCommit } from '../../scripts/checkout'
 import { parseTap } from './tapParse'
+import { runArch } from './runAsync'
 
 const pkg = path.resolve(import.meta.dirname, '../..')
 let ws: string
@@ -385,36 +386,31 @@ describe('GT-7 TAP（契约 §3.7）', () => {
 })
 
 describe('GT-7 命令行：退出码 0 / 1 / 2、--json、--tap 按调用方目录、--preflight', () => {
-  const cli = (...args: string[]) =>
-    spawnSync(path.join(pkg, 'node_modules/.bin/vite-node'), ['scripts/arch.ts', '--', 'gate', '--project', 'app', ...args], {
-      cwd: pkg,
-      env: { ...process.env, ...env(), INIT_CWD: ws },
-      encoding: 'utf8',
-    })
-  it('绿 0、红 1（stdout 只有一份 JSON、TAP 写到调用方目录）、没跑成 2（--json 仍给 error）、预检 0 / 2', () => {
-    const green = cli('--base', commits.c1, '--head', commits.c2, '--schema', '1', '--json')
+  const cli = (...args: string[]) => runArch(pkg, ['gate', '--project', 'app', ...args], { ...process.env, ...env(), INIT_CWD: ws })
+  it('绿 0、红 1（stdout 只有一份 JSON、TAP 写到调用方目录）、没跑成 2（--json 仍给 error）、预检 0 / 2', async () => {
+    const green = await cli('--base', commits.c1, '--head', commits.c2, '--schema', '1', '--json')
     expect(green.status).toBe(0)
     expect(JSON.parse(green.stdout).verdict).toBe('green')
-    const red = cli('--base', commits.c0, '--head', commits.c1, '--schema', '1', '--json', '--tap', 'out.tap')
+    const red = await cli('--base', commits.c0, '--head', commits.c1, '--schema', '1', '--json', '--tap', 'out.tap')
     expect(red.status).toBe(1)
     expect(JSON.parse(red.stdout).counts.violations).toBe(1)
     expect(fs.readFileSync(path.join(ws, 'out.tap'), 'utf8')).toMatch(/^TAP version 13/)
-    const bad = cli('--base', 'no-such-ref', '--schema', '1', '--json')
+    const bad = await cli('--base', 'no-such-ref', '--schema', '1', '--json')
     expect(bad.status).toBe(2)
     expect(JSON.parse(bad.stdout)).toMatchObject({ schemaVersion: 1, kind: 'arch.gate', error: { code: 'base' } })
     expect(bad.stderr).toContain('no-such-ref')
-    expect(cli('--base', 'main', '--schema', '2', '--json').status).toBe(2)
-    expect(cli('--base', 'main', '--preflight').status).toBe(0)
-    expect(cli('--base', 'no-such-ref', '--preflight').status).toBe(2)
-    // 起 6 个命令行子进程：与其它起命令行的用例同样给 60 秒（全量并发下 20 秒曾超时，第二十八轮 L-AGENT）
+    expect((await cli('--base', 'main', '--schema', '2', '--json')).status).toBe(2)
+    expect((await cli('--base', 'main', '--preflight')).status).toBe(0)
+    expect((await cli('--base', 'no-such-ref', '--preflight')).status).toBe(2)
+    // 起 6 个命令行子进程：与其它起命令行的用例同样给 60 秒（全量并发下 20 秒曾超时，第二十八轮 L-AGENT）；异步起，不占工作线程（68 §3.1）
   }, 60_000)
-  it('GT-12：--sketch 按调用方目录读；约定覆盖的新依赖 0（绿），读不到草图 2', () => {
+  it('GT-12：--sketch 按调用方目录读；约定覆盖的新依赖 0（绿），读不到草图 2', async () => {
     write(ws, 'cli-sk.yaml', 'sketch:\n  id: t-cli\n  mount: root\n  relations:\n    - { id: r.ui-base, from: ui, to: base, type: queries }\n')
-    const ok = cli('--base', commits.c0, '--head', commits.c4, '--sketch', 'cli-sk.yaml', '--json', '--tap', 'planned.tap')
+    const ok = await cli('--base', commits.c0, '--head', commits.c4, '--sketch', 'cli-sk.yaml', '--json', '--tap', 'planned.tap')
     expect(ok.status).toBe(0)
     expect(JSON.parse(ok.stdout)).toMatchObject({ verdict: 'green', counts: { plannedUndescribed: 1 } })
     expect(fs.readFileSync(path.join(ws, 'planned.tap'), 'utf8')).toContain('约定内的新连线，描述待跟上 1 条')
-    const missing = cli('--base', commits.c0, '--head', commits.c4, '--sketch', 'nope.yaml', '--json')
+    const missing = await cli('--base', commits.c0, '--head', commits.c4, '--sketch', 'nope.yaml', '--json')
     expect(missing.status).toBe(2)
     expect(JSON.parse(missing.stdout)).toMatchObject({ error: { code: 'sketch' } })
   }, 60_000)

@@ -6,13 +6,14 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { execFileSync, spawnSync } from 'node:child_process'
+import { execFileSync } from 'node:child_process'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { runStale, staleText } from '../../scripts/agent/stale'
 import { GateError } from '../../scripts/agent/gate'
 import { CHECKOUT_CACHE_ENV } from '../../scripts/checkout'
 import { readProject } from '../../vite/readModelDir'
 import { explainerBasis, formatBasis, loadModel, staleModules, writeBasisMeta } from '../../src/model'
+import { runArch } from './runAsync'
 
 const pkg = path.resolve(import.meta.dirname, '../..')
 let ws: string
@@ -175,23 +176,19 @@ describe('MS-4 没判成：退出码 2', () => {
     expect(code(() => stale('nope', commits.c2))).toBe('base')
   })
 
-  it('命令行：判完是 0（有过期也是 0），stdout 只有一份 JSON；没判成 2 且 --json 给 error', () => {
+  it('命令行：判完是 0（有过期也是 0），stdout 只有一份 JSON；没判成 2 且 --json 给 error', async () => {
     describe_(commits.c1)
-    const run = (args: string[]) =>
-      spawnSync(path.join(pkg, 'node_modules', '.bin', 'vite-node'), ['scripts/arch.ts', '--', ...args], {
-        cwd: pkg,
-        env: { ...process.env, ...env() },
-        encoding: 'utf8',
-      })
-    const ok = run(['stale', '--project', 'app', '--base', commits.c0, '--head', commits.c2, '--schema', '1', '--json'])
+    const run = (args: string[]) => runArch(pkg, args, { ...process.env, ...env() })
+    const ok = await run(['stale', '--project', 'app', '--base', commits.c0, '--head', commits.c2, '--schema', '1', '--json'])
     expect(ok.status).toBe(0)
     expect(JSON.parse(ok.stdout)).toMatchObject({ kind: 'arch.stale', count: 5 })
-    const bad = run(['stale', '--project', 'app', '--base', commits.c0, '--head', 'nope', '--json'])
+    const bad = await run(['stale', '--project', 'app', '--base', commits.c0, '--head', 'nope', '--json'])
     expect(bad.status).toBe(2)
     expect(JSON.parse(bad.stdout)).toMatchObject({ kind: 'arch.stale', error: { code: 'head' } })
-    const schema = run(['stale', '--project', 'app', '--base', commits.c0, '--head', commits.c2, '--schema', '2', '--json'])
+    const schema = await run(['stale', '--project', 'app', '--base', commits.c0, '--head', commits.c2, '--schema', '2', '--json'])
     expect(schema.status).toBe(2)
-  })
+    // 起 3 个命令行子进程：与其它起命令行的用例同样给 60 秒
+  }, 60_000)
 })
 
 describe('EX-22 arch explainer --origin（A7）', () => {

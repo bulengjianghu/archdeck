@@ -7,11 +7,12 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { spawn, execFileSync } from 'node:child_process'
+import { execFileSync } from 'node:child_process'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { CHECKOUT_CACHE_ENV } from '../../scripts/checkout'
+import { runAsync } from './runAsync'
 
 const pkg = path.resolve(import.meta.dirname, '../..')
 const ws = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'arch-mcp-')))
@@ -79,19 +80,6 @@ const env = {
 } as Record<string, string>
 
 let client: Client
-
-/** 异步起子进程（不用 spawnSync：长串同步子进程会卡住 vitest 工作线程的事件循环，报 onTaskUpdate 超时） */
-function runAsync(cmd: string, args: string[], o: { cwd?: string; env?: Record<string, string | undefined>; input?: string }) {
-  return new Promise<{ status: number | null; stdout: string; stderr: string }>(resolve => {
-    const p = spawn(cmd, args, { cwd: o.cwd, env: o.env as NodeJS.ProcessEnv })
-    let stdout = ''
-    let stderr = ''
-    p.stdout.on('data', (d: Buffer) => (stdout += d.toString('utf8')))
-    p.stderr.on('data', (d: Buffer) => (stderr += d.toString('utf8')))
-    p.on('close', status => resolve({ status, stdout, stderr }))
-    p.stdin.end(o.input ?? '')
-  })
-}
 
 beforeAll(async () => {
   write(modelRoot, 'app/system.yaml', 'system: { id: app, name: App, source: { repo: app } }')
