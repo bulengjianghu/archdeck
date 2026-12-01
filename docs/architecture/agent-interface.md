@@ -3,7 +3,7 @@
 > 覆盖模块：agent 接口（命令行 `npm run arch`、MCP `npm run arch:mcp`）、描述写入 `vite/write/`（页面认可端点与智能体共用）、决定记录。
 > 理由：[ADR-0098](../adr/0098-standalone-product-and-agent-interface.md)（定位、动作边界、接口原则）；规则：[02](../02-domain.md) PO、AP、DR、WR、EV、TS 组。
 > 本文是 C8：取代 `governance.md` §5 的 CLI / MCP 对照表，以及 `plans/arch-desk-gix-fusion/20-contracts.md` 里与智能体相关的部分（旧编号 X1–X11 见 §11 映射，便于追溯）。L-API、L-UI、L-AGENT 三条线以本文为契约；JSON 样例在 `tests/fixtures/agent-interface/samples.json`，两边的契约测试读同一份。
-> 状态：**待实现**（第二十八轮波 2）。已有命令的行为不变，只补 MCP 与去 GIX 措辞。
+> 状态：**待实现**（第二十八轮波 2）。已有命令的行为不变，只补 MCP 与去 GIX 措辞。C3、C5、C6 已实现（L-AGENT，§1、§12）。
 
 ## 0. 总则
 
@@ -71,18 +71,20 @@
 | C1 | `sketch archive` | `sketch_archive` | 写 | **必填** | 改（加 `--said`） |
 | C2 | `design status` | `design_status` | 读 | — | 补 |
 | C2 | `design link` | `design_link` | 读 | — | 补（取代 X5 / 待实现的 `arch link`） |
-| C3 | `gate` | `gate` | 读 | — | C3 |
-| C3 | `diff` | `diff` | 读 | — | C3 |
-| C3 | `slice` | `slice` | 读 | — | C3 |
-| C3 | `summary` | `summary` | 读 | — | C3 |
-| C3 | `turn-check` | `turn_check` | 读 | — | C3 |
-| C3 | `stale` | `stale` | 读 | — | C3 |
-| C3 | `sketch validate` | `sketch_validate` | 读 | — | C3 |
+| C3 | `gate` | `gate` | 读 | — | C3 已实现 |
+| C3 | `diff` | `diff` | 读 | — | C3 已实现 |
+| C3 | `slice` | `slice` | 读 | — | C3 已实现 |
+| C3 | `summary` | `summary` | 读 | — | C3 已实现 |
+| C3 | `turn-check` | `turn_check` | 读 | — | C3 已实现；加 `--design`（§12.3） |
+| C3 | `stale` | `stale` | 读 | — | C3 已实现 |
+| C3 | `sketch validate` | `sketch_validate` | 读 | — | C3 已实现 |
 | C4 | `evidence <锚点>` | `evidence` | 读 | — | 补 |
-| C6 | `install-hooks` | —（只 CLI，改本机配置） | 写本机 | — | 补 |
+| C6 | `install-hooks` | —（只 CLI，改本机配置） | 写本机 | — | 补，已实现（§12.2） |
 | C9 | `tasks` | `tasks` | 读 | — | 有，加阶段（§9） |
 | — | `own`、`baseline`、`review` | **不进 MCP** | 写（人） | — | 有；只由人执行或经页面认可（§10） |
 | — | 其余查询（`projects`、`overview`、`locate`、`check`、`violations`、`cycles`、`rescan`、`issues`、`hotspots`、`coupling`、`impact`、`metrics`、`tiers`、`strata`、`place`、`surface`、`sketch-check`、`report`、`classify`、`explainer`（盖章）） | 已有 MCP 的照旧；`explainer`（盖章）、`classify` 不补进 MCP | 读 | — | 有 |
+
+C3 七个工具的入参与命令行参数一一对应（`--x-y` ↔ `xY`；`slice` 的 `--modules a,b` ↔ `modules: string[]`，`summary` 的 `--ids` ↔ `ids: string[]`；`turn_check` 另有 `format: "json" | "text"`，`text` 同 `--text`）；文件参数（`sketch`、`accepted`）给路径，相对路径按 MCP 进程的工作目录解析（§0.4）；只出 JSON 的命令不支持 `--svg <文件>`、`--tap`、`--preflight` 这些写文件或只给人看的开关（AP-51）。没跑成时返回与命令行退出 2 相同的错误文档并标 `isError`；参数错（`usage`）的 `message` 按外壳写（AP-52）。MCP 与命令行一样，在 git worktree 里没设 `ARCH_WORKSPACE_ROOT` 时推导工作区根目录（G23，AP-50）。
 
 MCP 现有 21 个工具的名字不变（`list_projects`、`overview`、`locate`、`locate_paths`、`check_dependency`、`list_violations`、`list_cycles`、`rescan`、`issues`、`hotspots`、`coupling`、`surface`、`impact`、`metrics`、`tiers`、`strata`、`place`、`sketch_check`、`tasks`、`sketch_archive`、`prevention_report`）。
 
@@ -429,5 +431,33 @@ arch tasks --project P --design D [--stage <n>] [--format md|json] [--json]
 
 ## 12. C5、C6
 
-- **C5 技能 `arch-desk`**：Claude（`skills/arch-desk/SKILL.md`）与 Codex（`AGENTS.md` 片段）各一份，随包发布；写明步骤次序与时机：读现状（overview / locate / impact / strata）→ 建设计 → 选项式讨论（给 2–3 个选项与取舍 → 人选 → `design note` 记决定 → `sketch write` 落图，界面实时刷新）→ 写图解 → `design link` 请人看 → 等认可（`design status`）→ 按阶段取任务单实现 → `turn_check` → 核对（`tasks`、`gate`）→ 带人的原话收尾。智能体不运行 `own`、`baseline`、`review`。
-- **C6 回合钩子** `arch install-hooks [--target claude|codex] [--project P]`：把回合后判定（`turn-check --text`，超时 60 s，截前 4000 字，退出 2 静默）装进被描述项目的 `.claude/settings.json` 的 Stop 钩子（或 Codex 对应配置），脚本放在架构台包内 `scripts/hooks/arch-turn.mjs`，不再借用 GIX 的部署目录；重复安装幂等，已有同名钩子先比对再替换。
+### 12.1 C5 技能 `arch-desk`（已实现）
+
+Claude（`skills/arch-desk/SKILL.md`）与 Codex（`skills/arch-desk/AGENTS.md`，贴进被描述项目 AGENTS.md 的片段，含 `config.toml` 的 MCP 接入）各一份，随包发布，同一套规矩：何时用、三条硬规矩（`--said` 只填人的原话；不手改描述；`own`、`baseline`、`review` 与界面认可类不代做）、读写命令的选用、写入结果 J 的读法、选项式讨论规范（给 2–3 个选项与取舍、有倾向标推荐 → 人选 → `design note` 记 `noteDecision { question, options, choice, why }` → `sketch write` 落图到全落 → 告诉人界面已刷新 → 抛下一个问题；没想清楚的记 `noteOpen`），以及一次设计任务的流程：读现状 → 建设计 → 选项式讨论 → 写图解 → `design link` 请人看 → 等认可（`design status`）→ 按阶段取任务单实现 → `turn_check` → 核对（`tasks`、`gate`）→ 带人的原话收尾。安装：Claude 把 `skills/arch-desk/` 复制或链接到被描述项目的 `.claude/skills/arch-desk/`（或用户级 `~/.claude/skills/`）；MCP 接入写进被描述项目的 `.mcp.json`，用 `npm --prefix <架构台包目录> run --silent arch:mcp`（不靠 `cwd`）。
+
+### 12.2 C6 回合钩子 `install-hooks`（已实现）
+
+```text
+arch install-hooks --project P [--target claude|codex] [--dir <项目目录>] [--shared] [--dry-run] [--json]
+```
+
+- **装在哪**（AP-55）：项目目录缺省为被描述项目源码根所在的 git 顶层（没有 git 时就是源码根）。Claude 写 `<项目目录>/.claude/settings.local.json`（本机配置、不入库——命令里有本机的绝对路径），`--shared` 写 `.claude/settings.json`；Codex 写 `<项目目录>/.codex/hooks.json`（与 Claude 同一种 hooks 写法；Codex 还要在 `config.toml` 的 `[features]` 打开 `codex_hooks`，本命令只提示、不改用户级配置）。
+- **装什么**：Stop（timeout 90 s）与 UserPromptSubmit（timeout 10 s）各一条，同一条命令 `node <架构台包目录>/scripts/hooks/arch-turn.mjs --desk <架构台包目录> --project P [--source-rel <源码根相对项目目录>]`，脚本按事件分流。
+- **幂等**（AP-54）：命令里含 `arch-turn.mjs` 的条目算同名——两个事件都已是同一条时不动文件（`outcome: "unchanged"`），否则把同名条目换成新的（`updated`），没有就加（`installed`）；其余条目与键原样保留。配置文件不是合法 JSON 时退出 2、`error.code = "load"`，什么都不写。用户级配置（`~/.claude/settings*.json`、`~/.codex/hooks.json`）只读：里面也有 arch-turn 钩子时在 `warnings` 提示会说两遍，不改。
+- 返回 `{ schemaVersion, kind: "arch.install-hooks", tool, project, generatedAt, target, file, outcome, dryRun, events: [{ event, command, timeout }], sourceRel, warnings }`；不写描述、不写决定记录；只 CLI，不进 MCP。
+
+钩子脚本 `scripts/hooks/arch-turn.mjs`（只依赖 Node ≥ 18、npm、git，不依赖任何外部服务）：
+
+- **Stop**（AP-56、AP-57）：源码根 = `$CLAUDE_PROJECT_DIR`（没有时用钩子输入的 `cwd`）+ `--source-rel`，所以在 worktree 里开的会话判的就是那个 worktree；工作树指纹（HEAD + 改动清单 + 差异）与本会话上次判定时相同就不再判；否则跑 `npm --prefix <架构台> run -s arch -- turn-check --project P --design auto --text`（超时 60 s，截前 4000 字），有输出就存成本会话的待回灌、给人一条 `systemMessage`。**任何情况下都不拦**：不输出 `decision`，永远退出 0；架构台目录不在、npm 不在、命令退出 2 / 126 / 127、超时、不是 git 工作树都静默跳过、只写日志。
+- **UserPromptSubmit**：有待回灌就作为 `additionalContext` 交给智能体，只交一次。回灌的话以「【架构台 · 上一回合结束时的结构判定】项目 P」开头，处理方法写在技能里（AP-58：不提任何外部系统；改约定要人的原话、回到起草）。
+- 待回灌、指纹与日志放在 `ARCH_TURN_HOME`（缺省 `~/.arch-desk/turn`）；`ARCH_TURN_DRY_RUN=1` 只把要回灌的话打到 stderr。
+
+### 12.3 `turn-check --design`（AP-53）
+
+```text
+arch turn-check [--base <ref>] [--sketch <文件> | --design <设计 | auto>] [--text | --json]
+```
+
+- `--design D`：约定取设计 D 的草图（`designs/D/sketches/` 下那一张）；设计不存在退出 2（`usage`），草图不止一张或没有退出 2（`sketch`，提示用 `--sketch` 指定）。
+- `--design auto`：取项目里**唯一一个已认可**（`status: accepted`）的设计；没有或不止一个时不带约定照常判，`design.note` 写原因（不算没跑成）。回合钩子用它，因为钩子不知道人在做哪个设计。
+- 给了 `--design` 时文档多一个字段 `design: { id, sketch, note? }`（`sketch` 相对项目描述目录）；与 `--sketch` 二选一。MCP `turn_check` 同名入参 `design`。

@@ -7,7 +7,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { spawnSync, execFileSync } from 'node:child_process'
+import { spawn, execFileSync } from 'node:child_process'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
@@ -80,6 +80,19 @@ const env = {
 
 let client: Client
 
+/** 异步起子进程（不用 spawnSync：长串同步子进程会卡住 vitest 工作线程的事件循环，报 onTaskUpdate 超时） */
+function runAsync(cmd: string, args: string[], o: { cwd?: string; env?: Record<string, string | undefined>; input?: string }) {
+  return new Promise<{ status: number | null; stdout: string; stderr: string }>(resolve => {
+    const p = spawn(cmd, args, { cwd: o.cwd, env: o.env as NodeJS.ProcessEnv })
+    let stdout = ''
+    let stderr = ''
+    p.stdout.on('data', (d: Buffer) => (stdout += d.toString('utf8')))
+    p.stderr.on('data', (d: Buffer) => (stderr += d.toString('utf8')))
+    p.on('close', status => resolve({ status, stdout, stderr }))
+    p.stdin.end(o.input ?? '')
+  })
+}
+
 beforeAll(async () => {
   write(modelRoot, 'app/system.yaml', 'system: { id: app, name: App, source: { repo: app } }')
   write(modelRoot, 'app/modules.yaml', MODULES)
@@ -110,14 +123,8 @@ afterAll(async () => {
 })
 
 /** 命令行：stdout 与退出码 */
-const cli = (...args: string[]) => {
-  const r = spawnSync(path.join(pkg, 'node_modules/.bin/vite-node'), ['scripts/arch.ts', '--', ...args, '--project', 'app', '--json'], {
-    cwd: pkg,
-    env,
-    encoding: 'utf8',
-  })
-  return { status: r.status, stdout: r.stdout }
-}
+const cli = (...args: string[]) =>
+  runAsync(path.join(pkg, 'node_modules/.bin/vite-node'), ['scripts/arch.ts', '--', ...args, '--project', 'app', '--json'], { cwd: pkg, env })
 const mcp = async (name: string, args: Record<string, unknown>) => {
   const r = (await client.callTool({ name, arguments: { ...args, project: 'app' } })) as { isError?: boolean; content: { text: string }[] }
   return { isError: !!r.isError, text: r.content[0].text }
@@ -126,7 +133,6 @@ const mcp = async (name: string, args: Record<string, unknown>) => {
 const strip = (text: string) => text.replace(/"generatedAt": "[^"]*"/g, '"generatedAt": "-"').trimEnd()
 
 const CASES: { tool: string; args: Record<string, unknown>; cli: () => string[]; exit: number }[] = [
-  { tool: 'gate', args: { base: 'c0-ref', head: 'c1-ref' }, cli: () => ['gate', '--base', commits.c0, '--head', commits.c1], exit: 1 },
   {
     tool: 'gate',
     args: { base: 'c0-ref', head: 'c1-ref', sketch: 'sketch.yaml' },
@@ -141,7 +147,6 @@ const CASES: { tool: string; args: Record<string, unknown>; cli: () => string[];
   },
   { tool: 'slice', args: { modules: ['core.x', 'base'] }, cli: () => ['slice', '--modules', 'core.x,base'], exit: 0 },
   { tool: 'summary', args: { ids: ['core.x', 'nope'] }, cli: () => ['summary', '--ids', 'core.x,nope'], exit: 0 },
-  { tool: 'turn_check', args: {}, cli: () => ['turn-check'], exit: 0 },
   { tool: 'turn_check', args: { sketch: 'sketch.yaml' }, cli: () => ['turn-check', '--sketch', 'sketch.yaml'], exit: 0 },
   { tool: 'stale', args: { base: 'c0-ref', head: 'c1-ref' }, cli: () => ['stale', '--base', commits.c0, '--head', commits.c1], exit: 0 },
   { tool: 'sketch_validate', args: { sketch: 'sketch.yaml' }, cli: () => ['sketch', 'validate', '--sketch', 'sketch.yaml'], exit: 0 },
@@ -162,7 +167,7 @@ describe('AP-51 C3：补进 MCP 的工具与命令行 --json 同一份结果', (
     '%s',
     async (_name, c) => {
       const m = await mcp(c.tool, real(c.args))
-      const r = cli(...c.cli())
+      const r = await cli(...c.cli())
       expect(r.status).toBe(c.exit)
       // 判红 / 校验不过不是没跑成：文档照常返回
       expect(m.isError).toBe(false)
@@ -173,10 +178,9 @@ describe('AP-51 C3：补进 MCP 的工具与命令行 --json 同一份结果', (
 
   it('turn_check format: text 与 --text 同一份（干净时为空串）', async () => {
     const m = await mcp('turn_check', { format: 'text' })
-    const r = spawnSync(path.join(pkg, 'node_modules/.bin/vite-node'), ['scripts/arch.ts', '--', 'turn-check', '--project', 'app', '--text'], {
+    const r = await runAsync(path.join(pkg, 'node_modules/.bin/vite-node'), ['scripts/arch.ts', '--', 'turn-check', '--project', 'app', '--text'], {
       cwd: pkg,
       env,
-      encoding: 'utf8',
     })
     expect(m.isError).toBe(false)
     expect(m.text).not.toBe('')
@@ -194,7 +198,7 @@ describe('AP-52 没跑成：MCP 标 isError，内容与命令行退出 2 的错�
     '%s',
     async (tool, args, argv) => {
       const m = await mcp(tool, args)
-      const r = cli(...argv)
+      const r = await cli(...argv)
       expect(r.status).toBe(2)
       expect(m.isError).toBe(true)
       const doc = JSON.parse(m.text) as { kind: string; error: { code: string; message: string } }

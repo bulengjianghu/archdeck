@@ -6,7 +6,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { execFileSync, spawnSync } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { HOOK_SCRIPT, hookCommand, installHooks, mergeHooks } from '../../scripts/agent/installHooks'
 import { runTurnCheck } from '../../scripts/agent/turn'
@@ -73,6 +73,19 @@ const env = {
   ARCH_TURN_HOME: path.join(ws, 'turn'),
 } as Record<string, string>
 delete env.CLAUDE_PROJECT_DIR
+
+/** 异步起子进程（不用 spawnSync：长串同步子进程会卡住 vitest 工作线程的事件循环，报 onTaskUpdate 超时） */
+function runAsync(cmd: string, args: string[], o: { cwd?: string; env?: Record<string, string | undefined>; input?: string }) {
+  return new Promise<{ status: number | null; stdout: string; stderr: string }>(resolve => {
+    const p = spawn(cmd, args, { cwd: o.cwd, env: o.env as NodeJS.ProcessEnv })
+    let stdout = ''
+    let stderr = ''
+    p.stdout.on('data', (d: Buffer) => (stdout += d.toString('utf8')))
+    p.stderr.on('data', (d: Buffer) => (stderr += d.toString('utf8')))
+    p.on('close', status => resolve({ status, stdout, stderr }))
+    p.stdin.end(o.input ?? '')
+  })
+}
 
 beforeAll(() => {
   write(modelRoot, 'app/system.yaml', 'system: { id: app, name: App, source: { repo: app } }')
@@ -197,19 +210,18 @@ describe('AP-55 装在哪', () => {
     fs.rmSync(path.join(home, '.claude'), { recursive: true, force: true })
   })
 
-  it('命令行 arch install-hooks --json：同一份文档；--target 不认识的退出 2', () => {
+  it('命令行 arch install-hooks --json：同一份文档；--target 不认识的退出 2', async () => {
     const dir = path.join(ws, 'cli')
     fs.mkdirSync(dir, { recursive: true })
     const run = (...a: string[]) =>
-      spawnSync(path.join(pkg, 'node_modules/.bin/vite-node'), ['scripts/arch.ts', '--', 'install-hooks', '--project', 'app', '--dir', dir, ...a, '--json'], {
+      runAsync(path.join(pkg, 'node_modules/.bin/vite-node'), ['scripts/arch.ts', '--', 'install-hooks', '--project', 'app', '--dir', dir, ...a, '--json'], {
         cwd: pkg,
         env,
-        encoding: 'utf8',
       })
-    const ok = run()
+    const ok = await run()
     expect(ok.status).toBe(0)
     expect(JSON.parse(ok.stdout)).toMatchObject({ kind: 'arch.install-hooks', outcome: 'installed', file: path.join(dir, '.claude/settings.local.json') })
-    const bad = run('--target', 'vim')
+    const bad = await run('--target', 'vim')
     expect(bad.status).toBe(2)
     expect(JSON.parse(bad.stdout)).toMatchObject({ kind: 'arch.install-hooks', error: { code: 'usage' } })
   }, 60_000)
@@ -242,42 +254,39 @@ describe('AP-53 turn-check --design', () => {
 
 describe('AP-56–AP-58 钩子脚本（真跑 npm run arch）', () => {
   const hook = (event: 'Stop' | 'UserPromptSubmit', sid = 's1') =>
-    spawnSync('node', [path.join(pkg, HOOK_SCRIPT), '--desk', pkg, '--project', 'app'], {
+    runAsync('node', [path.join(pkg, HOOK_SCRIPT), '--desk', pkg, '--project', 'app'], {
       cwd: ws,
       env: { ...env, CLAUDE_PROJECT_DIR: repo },
       input: JSON.stringify({ hook_event_name: event, session_id: sid, cwd: ws }),
-      encoding: 'utf8',
     })
 
-  it('Stop：约定外的连线存成待回灌并给人一条 systemMessage；下一回合开头交给智能体一次；工作树没变不再判', () => {
+  it('Stop：约定外的连线存成待回灌并给人一条 systemMessage；下一回合开头交给智能体一次；工作树没变不再判', async () => {
     // 乙引地基：设计 d1 的草图里没有
     write(repo, 'src/core/y.ts', "import { c } from '../base/c'\nexport function y() { return c() }\n")
-    const stop = hook('Stop')
+    const stop = await hook('Stop')
     expect(stop.status).toBe(0)
     const out = JSON.parse(stop.stdout) as { systemMessage: string }
     expect(out.systemMessage).toMatch(/^架构台判定（下一回合交给智能体）：架构台回合检查（app，本回合还没提交的改动）/)
-    const prompt = hook('UserPromptSubmit')
+    const prompt = await hook('UserPromptSubmit')
     const ctx = (JSON.parse(prompt.stdout) as { hookSpecificOutput: { hookEventName: string; additionalContext: string } }).hookSpecificOutput
     expect(ctx.hookEventName).toBe('UserPromptSubmit')
     expect(ctx.additionalContext).toContain('【架构台 · 上一回合结束时的结构判定】项目 app')
     expect(ctx.additionalContext).toContain('- 约定外的连线：「乙」→「地基」，设计的草图里没有')
     expect(ctx.additionalContext).not.toMatch(/GIX|开始门|放行门/)
-    expect(hook('UserPromptSubmit').stdout).toBe('')
-    expect(hook('Stop').stdout).toBe('')
+    expect((await hook('UserPromptSubmit')).stdout).toBe('')
+    expect((await hook('Stop')).stdout).toBe('')
     expect(fs.readFileSync(path.join(ws, 'turn/arch-turn.log'), 'utf8')).toContain('工作树和上次判定时一样')
   }, 120_000)
 
-  it('不拦：架构台目录不对、不是 git 工作树时静默退出 0，什么都不输出', () => {
-    const bad = spawnSync('node', [path.join(pkg, HOOK_SCRIPT), '--desk', path.join(ws, 'nope'), '--project', 'app'], {
+  it('不拦：架构台目录不对、不是 git 工作树时静默退出 0，什么都不输出', async () => {
+    const bad = await runAsync('node', [path.join(pkg, HOOK_SCRIPT), '--desk', path.join(ws, 'nope'), '--project', 'app'], {
       env: { ...env, CLAUDE_PROJECT_DIR: repo },
       input: JSON.stringify({ hook_event_name: 'Stop', session_id: 's2' }),
-      encoding: 'utf8',
     })
     expect([bad.status, bad.stdout]).toEqual([0, ''])
-    const notGit = spawnSync('node', [path.join(pkg, HOOK_SCRIPT), '--desk', pkg, '--project', 'app'], {
+    const notGit = await runAsync('node', [path.join(pkg, HOOK_SCRIPT), '--desk', pkg, '--project', 'app'], {
       env: { ...env, CLAUDE_PROJECT_DIR: home },
       input: JSON.stringify({ hook_event_name: 'Stop', session_id: 's3' }),
-      encoding: 'utf8',
     })
     expect([notGit.status, notGit.stdout]).toEqual([0, ''])
   })

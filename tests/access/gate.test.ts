@@ -406,7 +406,8 @@ describe('GT-7 命令行：退出码 0 / 1 / 2、--json、--tap 按调用方目�
     expect(cli('--base', 'main', '--schema', '2', '--json').status).toBe(2)
     expect(cli('--base', 'main', '--preflight').status).toBe(0)
     expect(cli('--base', 'no-such-ref', '--preflight').status).toBe(2)
-  })
+    // 起 6 个命令行子进程：与其它起命令行的用例同样给 60 秒（全量并发下 20 秒曾超时，第二十八轮 L-AGENT）
+  }, 60_000)
   it('GT-12：--sketch 按调用方目录读；约定覆盖的新依赖 0（绿），读不到草图 2', () => {
     write(ws, 'cli-sk.yaml', 'sketch:\n  id: t-cli\n  mount: root\n  relations:\n    - { id: r.ui-base, from: ui, to: base, type: queries }\n')
     const ok = cli('--base', commits.c0, '--head', commits.c4, '--sketch', 'cli-sk.yaml', '--json', '--tap', 'planned.tap')
@@ -416,5 +417,5 @@ describe('GT-7 命令行：退出码 0 / 1 / 2、--json、--tap 按调用方目�
     const missing = cli('--base', commits.c0, '--head', commits.c4, '--sketch', 'nope.yaml', '--json')
     expect(missing.status).toBe(2)
     expect(JSON.parse(missing.stdout)).toMatchObject({ error: { code: 'sketch' } })
-  })
+  }, 60_000)
 })
