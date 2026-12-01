@@ -112,7 +112,7 @@ export type WriteResult = WriteDoc   // §3 的形状（不含文档头，由出
 | `writeNotes(ctx, design, ops: RecordOp[])` | `designNotes.applyRecordOps`、`editRecord` | C1 `design note` |
 | `setGoal(ctx, design, goal)` | `designNotes.setDesignGoal` | C1 `design goal` |
 | `setStatus(ctx, design, { action: 'accept' \| 'withdraw' \| 'abandon', sketches?, estimate? })` | `designStatus.setDesignStatus` | 页面「认可」；C1 `design withdraw` / `abandon` |
-| `handoff(ctx, design, { add?: HandoffItem[], close?: { key, outcome: 'done' \| 'dropped' }[] })` | `notes.closeHandoff` | C1 `design handoff` |
+| `handoff(ctx, design, { add?: (HandoffItem & { after?: 'merge' })[], close?: { id: string /* h<N> */, outcome: 'done' \| 'dropped' }[] })` | `notes.closeHandoff` 改写：关项按 `id` 找条目，找不到 `rejected`（`refused`），**不新建**；加项按 `key`（原话 \| 去处）去重——同 `key` 已有开着的条目时不重复加、返回原编号，否则分配新 `h<N>` | C1 `design handoff` |
 | `early(ctx, design, { action: 'preview' \| 'apply' \| 'revert' })` | `writeModel.earlyState` | C1 `sketch early` |
 | `archive(ctx, design, { preview?: boolean })` | `writeModel.archiveDesign` / `archivePreview` | C1 `sketch archive` |
 | `acceptDeviation(ctx, design, { deviation, reason })` | `writeModel.appendAccepted` | 页面「认可偏差」 |
