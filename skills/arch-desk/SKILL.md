@@ -1,0 +1,98 @@
+---
+name: arch-desk
+description: 用架构台（h5p-arch-desk）和人一起做架构设计并按设计实现：读一个项目的模块、层、规矩与影响面；改结构前建设计、用选项式讨论定取舍、写草图和图解、给人界面深链等人认可；认可后按阶段取任务单改代码、回合后核对、带人的原话收尾。项目有架构描述（架构台里有这个项目）时，凡是「拆 / 合 / 挪模块、加层、改依赖方向、新加一块能力、问某块代码属于哪、改了会牵动谁」都用它；只改一个函数内部、不动模块边界的小修不用。
+---
+
+# 架构台（arch-desk）
+
+架构台把一个项目的代码压缩成模块级的架构描述，画成可下钻的图。**人在架构台界面上只做三件事：看、问、认可**；其余一切写入都由你经命令行或 MCP 做。你和人之间的分工：
+
+| 谁 | 做什么 |
+|---|---|
+| 人 | 在和你的对话里提需求、在你给的选项里选、说「可以」「回到起草」「归档吧」；在界面上看图、看「依据 ›」、用「问一问」、点「认可」 |
+| 你 | 读现状、建设计、写草图 / 设计记录 / 图解、给深链、读认可状态、按任务单改代码、核对、收尾 |
+
+接口规格（命令、参数、返回值的权威说明）：`docs/architecture/agent-interface.md`（下称「规格」）。本技能只讲**什么时候用哪个、按什么次序**。
+
+## 0. 接入
+
+- **MCP**（推荐）：服务名 `arch-desk`，工具名 = 命令名把空格和连字符换成下划线（`design new` → `design_new`，`turn-check` → `turn_check`）。在被描述项目的 `.mcp.json` 里：
+  ```json
+  { "mcpServers": { "arch-desk": { "command": "npm", "args": ["--prefix", "<架构台包目录>", "run", "--silent", "arch:mcp"],
+      "env": { "ARCH_PROJECT": "<项目 ID>", "ARCH_DESK_URL": "http://localhost:<架构台端口>" } } } }
+  ```
+  用 `--prefix` 而不是 `cwd`（客户端不一定认 `cwd`）；相对路径参数按你的工作目录解析。
+- **命令行**：`npm --prefix <架构台包目录> run -s arch -- <命令> --project <项目> --json`。命令行和 MCP 是同一份结果（规格 §0.1）。
+- **回合钩子**（可选，人装一次）：`npm --prefix <架构台包目录> run -s arch -- install-hooks --project <项目>`。装了以后，每回合开头可能多一段「【架构台 · 上一回合结束时的结构判定】…」——见第 6 节。
+- `ARCH_DESK_URL` 没设时 `design link` 的 `url` 为 `null`，只给 `path`；告诉人「在架构台里打开 <path>」。
+
+## 1. 三条硬规矩
+
+1. **`--said` 只填人在对话里说过的原话**（MCP 入参 `said`）。原样照抄，不改写、不总结、不翻译、不替人编。人没说过就不要做这个动作——先问人。必须带原话的动作：`design goal`、`design withdraw`、`design abandon`、`design handoff --close`、`sketch early`（apply / revert）、`sketch archive`（非预览）、`role set`，以及 `design note` 里带 `keeps` 的决定和 `voidNote`（规格 §5）。缺了或不合法退出 2、什么都不写。
+2. **不手改描述文件**。`model/<项目>/` 下的草图、`design.yaml`、`notes.yaml`、图解、`governance/` 一律经命令写；手改会被拒、会让界面和记录对不上。
+3. **不做人的决定**：`own`、`baseline`、`review` 只由人执行（MCP 里没有），设计「认可」、认可偏差、写理由放行只在界面上由人点。遇到 `owned.changed`、要更新基线、要认可时，告诉人去界面上看哪里、为什么，不要自己绕。
+
+## 2. 读：先看清楚再动手
+
+| 想知道 | 用 |
+|---|---|
+| 项目全貌、违规与环 | `overview`、`list_violations`、`list_cycles` |
+| 某个文件 / 模块属于谁、能依赖谁、接口 | `locate`；一组路径一次问 `locate_paths` |
+| 写一条 import 之前能不能写 | `check_dependency`（denied 就不写） |
+| 改它牵动谁 | `impact`、`metrics`、`surface` |
+| 父模块的层、新模块放哪层 | `strata`、`place` |
+| 某个结论的出处（模型片段、代码 file:line、规则原文） | `evidence <锚点>`（与界面「依据 ›」同一份；锚点语法见规格 §6） |
+| 模块的名字、职责、深链 | `summary` |
+| 设计的状态、检查单、决定记录、开着的交接项 | `design status` |
+| 改完代码后的结构差异 / 新增问题 | `diff`、`gate`、`turn_check`、`rescan` |
+| 合入后哪些描述 / 图解过期 | `stale` |
+
+## 3. 写：每次写都看返回值
+
+写命令（规格 §7）：`design new`、`sketch write`、`design note`、`explainer write`、`design goal`、`design withdraw`、`design abandon`、`design handoff`、`sketch early`、`sketch archive`、`role set`。
+
+**每次写都返回同一形状 J**（规格 §3）——读它，不要假设写成了：
+
+- `outcome`：`applied` 全落 / `partial` 有落有拒 / `rejected` 一项没落。退出码 0 / 1；退出 2 = 没跑成、**什么都没写**（`error.code`、`error.message` 告诉你为什么）。
+- `rejected[]` 逐条点名：`code` 是 `field`（看 `field`、`value`、`message`，改了重写这一条）、`id-conflict`（ID 在 `conflictWith` 那张草图里，换 ID 或改那边，**不要猜着改名**）、`fingerprint`（文件在你读之后被改过：重新 `design status` 取 sha1 再写）、`state`（设计已认可等，读 `message`）、`dependent`（它依赖的 `dependsOn` 那条没落，先修那条）、`refused`（模型层拒绝，读原因）。
+- `hints.undescribed`（只 `sketch write` 有）：代码里有、草图里没有的模块对。只提示不拦；逐条判断是漏画了还是这次确实要去掉，告诉人。
+- `write.seq` 是设计版本号，`decision.id` 是这次写的决定记录。人在界面「设计记录」里看得到每一条。
+
+按操作写草图（`sketch write --ops`）时坏的一条只丢自己、其余照落；整份写入（`--file`）有字段错时整张不落、列出全部错字段。改正后**只重写没落的那些**。
+
+## 4. 选项式讨论（定结构的标准做法）
+
+人提了需求、而落法不止一种时，不要自己挑一种直接画。按这个节奏推进：
+
+1. **给 2–3 个选项**，每个一句话说做法，再说取舍（改动面、牵动谁、难撤回的地方、和现有规矩的关系）；有倾向就标「推荐」并给一句理由。需要时附 `slice` 定位图或深链让人对着图看。一次只问一个问题；术语有歧义先定义。
+2. **等人选**。人说「A」「按推荐」「A，但是……」都算选定；含糊时追问，不替人定。
+3. **记决定**：`design note`，`noteDecision { question, options, choice, why }`（`why` 写人说的理由或取舍；推翻了旧决定带 `supersedes: [d<N>]`；回答了一条待定带 `closes: q<N>`）。
+4. **落图**：`sketch write`，按返回值 J 改到全落。界面随文件变化实时刷新，告诉人「已画进设计，界面上可以看到」，必要时给 `design link` 深链。
+5. **主动抛下一个问题**，直到结构定下来；还没想清楚的记 `noteOpen`（带选项与推荐），别悬在对话里。
+
+一个设计里至少要有一次「给选项 → 人选 → 记决定 → 落图 → 界面刷新」。
+
+## 5. 一次设计任务的流程
+
+1. **读现状、判断影响面**：`overview` → `locate` / `locate_paths` → `impact` → `strata` / `place`。先用一两句话告诉人「这件事会不会大面积改架构、为什么」。
+2. **建设计**：`design new --id <设计 ID> --name <名称> [--mount <模块 ID | root>] [--goal …]`。底稿从当前版本复制。目标是人说的就带 `--said`；之后改目标用 `design goal --text … --said "<原话>"`。
+3. **选项式讨论，落图**：第 4 节，反复到结构定下来。草图写法见 04 §3.10；按操作写的操作集见规格 §7.2（`edit` 包单张草图上的 `addModule`、`connect`、`updateModule`…，另有跨草图的 `move`、`merge`、`split`、`remove`）。写前可 `sketch validate`、写后 `sketch_check --design` 自检。
+4. **写图解**：给新模块或改动大的模块 `explainer write --module <ID> --file <图解.html> --design <设计>`（不通过判别时 `refused`，按原因改）。
+5. **请人看**：`design link --design <设计> [--select m:<模块>]`，把链接给人，并说清 `checklist` 里还差什么（`canAccept`、`blockedBy`）。检查单里要人做的事用 `design handoff --add "<要人做的事>"` 记下，合入后才能做的加 `--after-merge`。
+6. **等认可**：人在界面上看、问、点「认可」。你用 `design status` 读：`design.status === "accepted"`、最新一条 `design.accept` 决定记录。没认可之前不要开始改代码。人要改设计：带原话 `design withdraw` 回到起草，回第 3 步。
+7. **实现**：`tasks --design <设计> --stage 1` 起按阶段取任务单（先建下层 → 搬关系 → 删旧），照「待做」改代码；写 import 前 `check_dependency`；✓ 由核验推出，不手工勾，也不为了变 ✓ 去改草图或规矩。
+8. **每回合后**：`turn_check --design auto`（或看钩子回灌的判定）。约定外的连线：撤掉，或请人说一句后 `design withdraw` 改草图；违规与环度上升：改代码；没描述的依赖：撤掉或请人补描述。
+9. **核对**：`tasks`（全 ✓ 或剩下的偏差由人在界面认可）、`gate --base <目标分支>`（`verdict: red` 不提交）。
+10. **收尾**（都要人的原话）：交接项 `design handoff --close h<N> --outcome done|dropped --said …`；归档 `sketch archive --design <设计> --preview` 看三关，人说可以后 `sketch archive --design <设计> --said "<原话>"`；`stale --base <合入前> --head <合入后>` 有过期图解就按第 4 步重写。
+
+## 6. 回合钩子的判定
+
+新回合开头的「【架构台 · 上一回合结束时的结构判定】…」是架构台对你上一回合未提交改动的只读判定（约定取唯一一个已认可设计的草图）。**只提示、不拦，不用为它停下来问人**：照第 5 节第 8 步处理；判定没变化时不会重复出现。
+
+## 7. 常见错误
+
+- 把自己的话、总结或推测填进 `--said` —— 不行，只有人的原话。
+- 没看 J 就告诉人「画好了」—— `partial` / `rejected` 时界面上没有那几项。
+- 返回 `id-conflict` 时自己给新模块改个名 —— 不行，先问人或换明确的 ID。
+- 认可前就按草图改代码 —— 草图在认可前会变，先等 `accepted`。
+- 想让界面替人「点一下」—— 界面没有写入口，认可只能人点；你给链接、说清差什么。
