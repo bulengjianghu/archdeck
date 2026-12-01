@@ -1,7 +1,7 @@
 /**
- * agent 接口的 MCP 外壳（AG-2，docs/architecture/governance.md §5）：stdio 传输，stdout 只留给协议，日志写 stderr。
+ * agent 接口的 MCP 外壳（AG-2，规格 docs/architecture/agent-interface.md）：stdio 传输，stdout 只留给协议，日志写 stderr。
  *   npm run -s arch:mcp
- * 工具与命令行一一对应（不含生成基线，Q5）；check_dependency 与 rescan 写拦截记录（Q4）。
+ * 工具与命令行一一对应、同一个出口函数（AP-1）；只由人执行的 own、baseline、review 不进 MCP（AP-2）；check_dependency 与 rescan 写拦截记录（Q4）。
  */
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -13,8 +13,18 @@ import { ServiceError, createService, tasksOutput } from './agent/service'
 import { docJson, runWriteCommand, type CommandOut, type WriteCommand } from './agent/write'
 import { designLinkOut, designStatusOut } from './agent/design'
 import { evidenceOut } from './agent/evidence'
+import { GateError, gateErrorDoc, runGate } from './agent/gate'
+import { readExternalSketch, runDiff, runSlice, type SliceInput } from './agent/diff'
+import { runSummary } from './agent/summary'
+import { runTurnCheck } from './agent/turn'
+import { runStale } from './agent/stale'
+import { runSketchValidate } from './agent/sketchValidate'
+import { deriveWorkspaceRoot } from './workspace'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+// O14 / G23：与命令行同一口径——在 git worktree 里没设 ARCH_WORKSPACE_ROOT 时推导到主检出所在目录（AP-50）
+const derivedWorkspace = deriveWorkspaceRoot(root)
+if (derivedWorkspace) process.env.ARCH_WORKSPACE_ROOT = derivedWorkspace
 const svc = createService({ root, client: 'mcp' })
 const server = new McpServer({ name: 'h5p-arch-desk', version: '0.1.0' })
 
@@ -471,6 +481,203 @@ server.registerTool(
     inputSchema: { project, anchor: z.string().describe('锚点，如 b:kit=>pipeline.provider、m:pipeline.provider.gate@design:split-pull') },
   },
   ({ project, anchor }) => out(evidenceOut(svc, { project, anchor })),
+)
+
+// ── C3（规格 §1）：补进 MCP 的只读命令，只包装命令行的出口函数，--json 与这里逐字相同（AP-1、AP-51） ──
+
+/** 相对路径按调用方的工作目录解析（规格 §0.4；MCP 进程的 INIT_CWD / cwd） */
+const callerPath = (p: string) => path.resolve(process.env.INIT_CWD ?? process.cwd(), p)
+const schema = z.number().int().optional().describe('钉契约版本；只支持 1')
+const sketchFile = z.string().optional().describe('约定草图文件（YAML，格式 04 §3.10）；相对路径按 MCP 进程的工作目录解析')
+
+/**
+ * 契约命令的回复（规格 §0.3）：文档原样；没跑成时返回同一份 `{ schemaVersion, kind, error }` 并标 isError（AP-52）。
+ * `red` 为真（gate 判红、validate 有格式错）不是错误：文档照常返回，看文档里的 verdict / ok。
+ */
+function contractReply(kind: string, fn: () => unknown, errorDoc?: (e: GateError) => unknown) {
+  try {
+    return { content: [{ type: 'text' as const, text: JSON.stringify(fn(), null, 2) }] }
+  } catch (e) {
+    if (e instanceof GateError) {
+      const doc = errorDoc ? errorDoc(e) : { schemaVersion: 1, kind, error: { code: e.code, message: e.message } }
+      return { isError: true, content: [{ type: 'text' as const, text: JSON.stringify(doc) }] }
+    }
+    return {
+      isError: true,
+      content: [
+        {
+          type: 'text' as const,
+          text: JSON.stringify({ schemaVersion: 1, kind, error: { code: 'internal', message: e instanceof Error ? e.message : String(e) } }),
+        },
+      ],
+    }
+  }
+}
+
+server.registerTool(
+  'gate',
+  {
+    title: '架构检查（只对新增开火）',
+    description:
+      '同一份描述下在 base 与 head（缺省工作树）各取一次代码事实实算，只对新增开火：新增违规、环度上升、新增未描述依赖、人拥有文件未登记；每条附原则原文。verdict 为 red 时不要提交或合入，按条目改代码。给了约定草图时，草图关系覆盖的新依赖另列为「约定内的新连线，描述待跟上」、不判红。只读。与命令行 arch gate --json 同一份结果。',
+    inputSchema: {
+      base: z.string().describe('比较起点：分支、标签或提交'),
+      head: z.string().optional().describe('缺省为源码根的工作树'),
+      sketch: sketchFile,
+      schema,
+      project,
+    },
+  },
+  ({ base, head, sketch, schema, project }) =>
+    contractReply(
+      'arch.gate',
+      () => {
+        const ext = sketch ? readExternalSketch(callerPath(sketch), sketch) : undefined
+        return runGate({ root, project, base, head, schema, ...(ext ? { sketch: { entity: ext.entities[0], file: ext.file, sha1: ext.sha1 } } : {}) })
+      },
+      e => gateErrorDoc(e),
+    ),
+)
+
+server.registerTool(
+  'diff',
+  {
+    title: '结构差异',
+    description:
+      '两个提交（head 缺省工作树）的代码事实在同一份描述下比：动了哪些模块、新增 / 消失 / 变方向的模块依赖（跨层、违规、成环、没描述）、环度与未描述依赖的增减、涉及的场景与接口、难撤回的改动；给约定草图时附草图核验。只读、不判红绿。与 arch diff --json 同一份结果。',
+    inputSchema: {
+      base: z.string(),
+      head: z.string().optional(),
+      sketch: sketchFile,
+      accepted: z.string().optional().describe('已认可偏差文件（accepted.yaml）'),
+      schema,
+      project,
+    },
+  },
+  ({ base, head, sketch, accepted, schema, project }) =>
+    contractReply('arch.diff', () =>
+      runDiff({
+        root,
+        project,
+        base,
+        head,
+        schema,
+        ...(sketch ? { sketch: callerPath(sketch), sketchShown: sketch } : {}),
+        accepted: accepted ? callerPath(accepted) : undefined,
+      }),
+    ),
+)
+
+server.registerTool(
+  'slice',
+  {
+    title: '定位图',
+    description:
+      '把涉及的模块、一跳邻居与变化的线画成内联 SVG（锚点 m: / r: / d:），用来给人指「改在哪」。三选一：modules（模块 ID 列表）、sketch（约定草图）、diff（"<base>..<head>"，head 可省为工作树，可再给 sketch 叠约定）。只读。与 arch slice --json 同一份结果。',
+    inputSchema: {
+      modules: z.array(z.string()).optional(),
+      sketch: sketchFile,
+      diff: z.string().optional().describe('"<base>..<head>"'),
+      title: z.string().optional(),
+      accepted: z.string().optional(),
+      hops: z.number().int().optional().describe('只支持 1'),
+      schema,
+      project,
+    },
+  },
+  ({ modules, sketch, diff, title, accepted, hops, schema, project }) =>
+    contractReply('arch.slice', () => {
+      const given = (modules?.length ? 1 : 0) + (diff ? 1 : 0) + (sketch && !diff ? 1 : 0)
+      if (given !== 1) throw new GateError('usage', 'modules、sketch、diff 三选一（diff 可再带 sketch）')
+      let input: SliceInput
+      if (modules?.length) input = { mode: 'modules', modules: modules.map(x => x.trim()).filter(Boolean) }
+      else if (diff) {
+        const [b, h] = diff.split('..')
+        if (!b) throw new GateError('usage', 'diff 写成 <base>..<head>（head 可省，省了是工作树）')
+        input = { mode: 'diff', base: b, ...(h ? { head: h } : {}), ...(sketch ? { sketch: callerPath(sketch), sketchShown: sketch } : {}) }
+      } else input = { mode: 'sketch', sketch: callerPath(sketch!), sketchShown: sketch }
+      return runSlice({ root, project, schema, input, title, accepted: accepted ? callerPath(accepted) : undefined, ...(hops !== undefined ? { hops } : {}) })
+    }),
+)
+
+server.registerTool(
+  'summary',
+  {
+    title: '模块摘要与深链',
+    description:
+      '每个模块的名字、一句话职责、所在的层、父模块与选中它的界面深链，另给项目首页；找不到的 ID 标 found: false；给约定草图时草图里的新模块按约定新建。向人说明「改的是哪几个模块」时用。只读。与 arch summary --json 同一份结果。',
+    inputSchema: { ids: z.array(z.string()).min(1).describe('模块 ID'), sketch: sketchFile, schema, project },
+  },
+  ({ ids, sketch, schema, project }) =>
+    contractReply('arch.summary', () => runSummary({ root, project, ids, schema, ...(sketch ? { sketch: callerPath(sketch), sketchShown: sketch } : {}) })),
+)
+
+server.registerTool(
+  'turn_check',
+  {
+    title: '回合后判定',
+    description:
+      '一轮改完代码后调用：相对 base（缺省 HEAD，即工作树里还没提交的改动）提示新增违规、环度上升、没描述的依赖、约定外的连线（给了约定草图时）。只提示不拦；clean 为 false 时按 lines 逐条处理（改代码，或请人在界面上认可偏差）。与 arch turn-check --json 同一份结果；format: text 时只给提示行（干净时为空串，同 --text）。',
+    inputSchema: {
+      base: z.string().optional(),
+      sketch: sketchFile,
+      format: z.enum(['json', 'text']).optional().describe('缺省 json'),
+      schema,
+      project,
+    },
+  },
+  ({ base, sketch, format, schema, project }) => {
+    if (format !== 'text')
+      return contractReply('arch.turn-check', () =>
+        runTurnCheck({ root, project, base, schema, ...(sketch ? { sketch: callerPath(sketch), sketchShown: sketch } : {}) }),
+      )
+    const r = contractReply('arch.turn-check', () => {
+      const doc = runTurnCheck({ root, project, base, schema, ...(sketch ? { sketch: callerPath(sketch), sketchShown: sketch } : {}) })
+      return doc.clean ? '' : doc.lines.join('\n')
+    })
+    return r.isError ? r : { content: [{ type: 'text' as const, text: JSON.parse(r.content[0].text) as string }] }
+  },
+)
+
+server.registerTool(
+  'stale',
+  {
+    title: '合入后过期检查',
+    description:
+      'base..head 改到的源码让哪些模块的描述（改到的路径在 source.commit 之后也改过）或图解过期。合入后调用；有过期的图解按 explainer write 逐个重写，描述过期的按 04 重新生成。只读。与 arch stale --json 同一份结果。',
+    inputSchema: { base: z.string(), head: z.string(), schema, project },
+  },
+  ({ base, head, schema, project }) => contractReply('arch.stale', () => runStale({ root, project, base, head, schema })),
+)
+
+server.registerTool(
+  'sketch_validate',
+  {
+    title: '草图校验',
+    description:
+      '校验一份草图文件本身（与页面同一个 validateSketch）、它约定要改什么、哪些难撤回，可附落点图（svg: true）。ok 为 false 时 issues 点名格式错误。只读、不写设计。与 arch sketch validate --json 同一份结果。',
+    inputSchema: {
+      sketch: z.string().describe('草图文件（YAML）；相对路径按 MCP 进程的工作目录解析'),
+      accepted: z.string().optional(),
+      svg: z.boolean().optional(),
+      title: z.string().optional(),
+      schema,
+      project,
+    },
+  },
+  ({ sketch, accepted, svg, title, schema, project }) =>
+    contractReply('arch.sketch-validate', () =>
+      runSketchValidate({
+        root,
+        project,
+        schema,
+        sketch: callerPath(sketch),
+        sketchShown: sketch,
+        accepted: accepted ? callerPath(accepted) : undefined,
+        svg: svg ?? false,
+        title,
+      }),
+    ),
 )
 
 await server.connect(new StdioServerTransport())
