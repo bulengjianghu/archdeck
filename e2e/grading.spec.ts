@@ -1,7 +1,7 @@
 /**
  * 任意层次的模块分级（ADR-0027，C-16、C-17、GV-12）：下钻 DeskState 默认主体不超过七个、单击「+N」临时展开再收起；
- * 疑似共用件一键认可写进 intent/roles.yaml，认可后它收进本层框底部的共用件架、悬停时才画线（「共用 ×N」角标第二十六轮撤掉）、本层框常驻计数。
- * 认可会改本轮临时模型根目录的 h5p-arch-desk/（ADR-0077）intent/roles.yaml、指纹 governance/owned.json 与拦截记录 governance/ledger.jsonl，结束时原样恢复。
+ * 疑似共用件只给依据与「复制给智能体」（第二十八轮 PO-7、PO-22：页面不再写角色，定角色归智能体 role set 带原话）；智能体写进 intent/roles.yaml 后它收进本层框底部的共用件架、
+ * 悬停时才画线（「共用 ×N」角标第二十六轮撤掉）、本层框常驻计数。用例模拟智能体落盘（直接改本轮临时模型根目录的 intent/roles.yaml，ADR-0077），结束时原样恢复。
  */
 import { modelDir } from './modelRoot'
 import fs from 'node:fs'
@@ -38,7 +38,9 @@ test('下钻呈现层：撤分层后 16 个子模块平铺（裁决 25），超�
   await expect.poll(() => nodes.count()).toBe(n)
 })
 
-test('疑似共用件一键认可写进 intent/roles.yaml；认可后收进共用件架，悬停才画线（U11、O9–O11；「共用 ×N」角标撤掉，ADR-0086）', async ({ page }) => {
+test('疑似共用件只给依据与「复制给智能体」（PO-7、PO-22）；智能体写进 intent/roles.yaml 后收进共用件架，悬停才画线（U11、O9–O11；「共用 ×N」角标撤掉，ADR-0086）', async ({
+  page,
+}) => {
   const roles0 = fs.existsSync(ROLES) ? fs.readFileSync(ROLES, 'utf8') : null
   const owned0 = fs.readFileSync(OWNED, 'utf8')
   const ledger0 = fs.existsSync(LEDGER) ? fs.readFileSync(LEDGER, 'utf8') : null
@@ -50,9 +52,11 @@ test('疑似共用件一键认可写进 intent/roles.yaml；认可后收进共�
     const item = list.locator('[data-module="present.shared"]')
     await expect(item).toContainText('入度广')
     await expect(item).toContainText('不在任何场景路径上')
-    await item.getByRole('button', { name: '认可为共用件' }).click()
-    await expect.poll(() => fs.readFileSync(ROLES, 'utf8')).toMatch(/^ {2}present\.shared: shared$/m)
-    expect(fs.readFileSync(LEDGER, 'utf8')).toContain('"tool":"roles"')
+    // PO-7：页面不再一键认可，只给「复制给智能体」（PO-22）
+    await expect(item.getByRole('button', { name: '认可为共用件' })).toHaveCount(0)
+    await expect(item.getByRole('button', { name: '复制给智能体' })).toBeVisible()
+    // 模拟智能体 role set 落盘（WR-16）：写进 intent/roles.yaml
+    fs.writeFileSync(ROLES, roles0 === null ? 'roles:\n  present.shared: shared\n' : `${roles0.replace(/\n*$/, '\n')}  present.shared: shared\n`)
     // 文件变化推送后重新加载：建议消失
     await expect(list.locator('[data-module="present.shared"]')).toHaveCount(0)
 
