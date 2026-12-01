@@ -19,11 +19,12 @@ modules:
       四类交互与端口（ADR-0029）：关系按两端与类型对应——相同，或迁移期的未分类对查询 / 委托视为对应（X23）；草图声明的端口实现者在版本的 implementedBy 与代码事实的实现者（K5c，给了时）里都没有即偏差 sketch.missing-implementer（X24）；相对基线另比关系的机制（via）、同步性、拉取与接口的实现者（写了才比，X17），相对当前版本不比类型与机制；
       相对基线判关系删除时看设计全部草图的关系（移动后搬到别的张的关系不算删除，X7d、ADR-0066）；
       归档判定 archiveVerdict 与草图覆盖的模块 sketchModules（X3，交给确认层写确认记录）；晋升合并 promotionPatch（X48：草图写了的覆盖、没写的按 ID 与血缘从持久草图保留，分层只晋升改了的一节）与归档预览的 lint 对比 lintCount / lintDelta（X49）；意图晋升 intentPromotion（X50：分层、角色、骨架名称按差别写进人拥有的意图文件，归档与提前生效同一份计划）与提前生效期间的降级 intentAhead（DL-45）；人拥有文件的指纹比对 compareOwned（X6）。输入是草图定义与模型索引，不碰文件系统。
+      决定记录的读法与原话合法（decisions.ts，DR-2、DR-3、DR-6、DR-11）：解析 decisions.jsonl、编号、设计版本号。
       设计的认可与状态迁移（approval.ts，DL-32–DL-35）：07 §3.1 迁移表（designTransition：每行去向或拒绝原因，「评审中」按起草中迁移、不再产生）、锁定判定（editLock）、认可指纹比对（approvalDrift：改了 / 新加 / 删了的草图，没有认可记录即不一致，归档第三关的前置）。
     principle: |
       - **一个函数换对象**：相对基线（我改了什么）与相对当前版本（实现还差什么）共用 compareSketch，只差对象版本与要不要比文字；页面、命令行与交给 AI 的摘要同一套结果。
       - **血缘一律指向基线 ID**：读血缘不必沿链求闭包；前缀级联推出的子树改名、合并带走的来源被「合并 / 移动」吸收，不另列。
-    codeRefs: [src/model/intent/check.ts, src/model/intent/lifecycle.ts, src/model/intent/approval.ts, src/model/intent/archive.ts, src/model/intent/promotion.ts, src/model/intent/intentPromotion.ts, src/model/intent/owned.ts, src/model/intent/lineage.ts, src/model/intent/scope.ts, src/model/intent/kindSiblings.ts]
+    codeRefs: [src/model/intent/check.ts, src/model/intent/lifecycle.ts, src/model/intent/approval.ts, src/model/intent/archive.ts, src/model/intent/promotion.ts, src/model/intent/intentPromotion.ts, src/model/intent/owned.ts, src/model/intent/lineage.ts, src/model/intent/scope.ts, src/model/intent/kindSiblings.ts, src/model/intent/decisions.ts]
   - id: model.intent.edit
     name: 草图编辑
     summary: 把一个编辑操作应用到草图，产出新草图与影响
@@ -210,7 +211,7 @@ modules:
     responsibility: |
       人拥有文件的追加写入——评审意见（B2）、例外（B3）、忽略项（B4）、确认记录（Z1、Z6，同一模块更新那一条）、认可偏差（X4）——与归档 / 晋升（X3：逐张核验当前版本一致才执行，晋升连 layout 整份替换持久草图，归档把草图覆盖的模块写入确认记录、来源 sketch:<设计>）；
       YAML 文档模型的打开（openDoc：解析失败拒绝写）与保存（save：写回并更新指纹，X6）这两个件供草图写回共用。只追加、不删改。
-    codeRefs: [vite/writeModel.ts]
+    codeRefs: [vite/writeModel.ts, vite/write/model.ts]
   - id: access.store.writer.sketch
     name: 草图写回
     summary: 按指纹整份写回设计的草图，冲突整次拒绝
@@ -229,7 +230,31 @@ modules:
       - **注释的限度**（负责人裁决接受）：注释挂在节点上，节点没变注释就在；改过的标量保留其行尾注释，删掉的条目注释随之消失，新条目没有注释。写进 04 §3.10。
       - **服务端再校验一遍**：页面的即时校验只是提示，写入端点是最后一道；两边调用同一个 validateSketch，结果一致。
       - **只写草图**：路径只由项目、草图 ID、设计 ID 与挂载点拼出（isProjectId），不接受任意路径；改名与删除只在本设计的 sketches/ 下；AI 生成的文件一律不写。
-    codeRefs: [vite/writeSketch.ts, vite/designNotes.ts, vite/designStatus.ts]
+    codeRefs: [vite/writeSketch.ts, vite/designNotes.ts, vite/designStatus.ts, vite/write/sketch.ts, vite/write/notes.ts, vite/write/status.ts]
+  - id: access.store.writer.actions
+    name: 写入函数
+    summary: 页面认可、命令行与 MCP 共用的一组写入函数，返回同一份写入结果
+    parent: access.store.writer
+    kind: component
+    responsibility: |
+      规格 agent-interface §2 表的写入函数（AP-5，ADR-0098 决策 5）：newDesign、writeSketches（整份 / 按操作，WR-3、WR-13、WR-14）、writeExplainer（当前版本与设计里同一个 judgeRenarrate，EX-24–EX-26）、writeNotes、setGoal、setStatus（认可时同一事务登记草图指纹、回到起草去掉，G0-1 c）、handoff、early、archive、setRole（WR-16）、acceptDeviation、waiveInbound（DL-115）、appendReviewed、appendAllow、appendIgnore、own / ownPreview、baseline / baselinePreview / baselineToken（PO-8）、deskLink（AP-8）。
+      每个函数在写事务里调用草图写回、追加写入、重讲落盘与治理存储的旧件，返回 J（WR-1）；关口动作缺原话抛 SaidRequired（DR-12）。页面认可端点、命令行与 MCP 只调这里（vite/write/index.ts 汇总导出）。
+    invariants:
+      - 一个写动作一个事务、一条决定记录（DR-7）
+      - 不在这里判可否：拒绝原因来自模型层与旧件，只换算成拒绝码（WR-13）
+    codeRefs: [vite/write/actions.ts, vite/write/index.ts, vite/write/types.ts]
+  - id: access.store.writer.tx
+    name: 写事务与决定记录
+    summary: 写锁、日志与临时副本保证写动作要么全落要么不落，并追加决定记录
+    parent: access.store.writer
+    kind: component
+    responsibility: |
+      写事务（WR-5、WR-10、WR-11、WR-17）：governance/.write.lock 写锁（O_EXCL；只凭本机且持有进程已不在接管）；写入函数在项目描述目录的临时副本上算，逐文件比出改动；日志 .write-journal.json 记 prepared → 换上文件 → 追加决定记录 → committed（唯一提交点）→ 清理；残留日志由 recoverJournal 回滚（截回 decisions.jsonl）或前滚。
+      决定记录（DR-1、DR-2、DR-7、DR-10）：runWrite 把一次写的结果组成 J 与一行决定记录，原话超 4 KB 另存 decisions/<id>.txt；readDecisions 供页面与 design status 读。
+    invariants:
+      - 拒绝都在副本上定，真目录一个字节不碰
+      - 唯一提交点是日志写成 committed
+    codeRefs: [vite/write/atomic.ts, vite/write/decisions.ts]
 
   # ── 呈现层：草图画布、草图面板与信息条三区（ADR-0025）──
   # present.sketch 是第二级模块（名称、kind、职责属骨架，设计 sketch-v2 晋升后写在 intent/skeleton.yaml）；这里只补实现原理与子模块（X1）
@@ -247,7 +272,7 @@ modules:
       - **对话框都在编辑工具里**：面板与画布页头经 sketchRequest 请求合并 / 拆分 / 删除 / 加关系 / 新建，编辑工具打开对话框或级联确认（画布、面板、信息条互不引用，约定放在「画布的约定与显示名」）。
   - id: present.sketch.edit-layer
     name: 编辑层
-    summary: 叠在画布上，处理拖动换带并画改动的晕与徽标
+    summary: 叠在草图画布上画改动角标与删除淡影（第二十八轮起拖动换带撤掉，IA-10）
     parent: present.sketch
     kind: component
     adrs: [89]
@@ -255,7 +280,7 @@ modules:
     codeRefs: [src/components/edit/EditLayer.vue, src/components/edit/EditMark.vue, src/components/edit/editDrag.ts]
   - id: present.sketch.tools
     name: 编辑工具
-    summary: 提供草图的右键菜单、新建与加关系等编辑入口
+    summary: 草图的右键菜单与编辑对话框（第二十八轮起不挂载、没有入口，PO-9；代码留给删除线）
     parent: present.sketch
     kind: component
     adrs: [89]
@@ -323,7 +348,7 @@ modules:
     codeRefs: [src/components/infobar/CompareZone.vue]
   - id: present.version.new-design
     name: 新建设计与「在此设计」
-    summary: 从选中模块发起新设计或加入已有设计
+    summary: 新建设计与「在此设计」对话框（第二十八轮起不挂载、没有入口，设计由智能体 design new 建，IA-16；代码留给删除线）
     parent: present.version
     kind: component
     responsibility: 「在此设计」（F-10，SK-14）：侧栏模块树、模型画布节点右键与模块面板的模块上发起，挂载点不能是层、不能是系统根，只在当前版本上；打开新建设计对话框——设计 ID、名称、目标一句话、挂载点（入口带入可改；从设计面板「改骨架」为根挂载），有草稿设计时可选「加到设计 <名>」：打开那个设计的草图，进入草图画布后切到挂在该模块上的一张（pendingSheet，会话里没有时按基线推出）；创建后进入新设计的草图。从问答卡「画成设计稿」打开时（DL-58）带着那一轮的输入（requestDraw / takeDraw，与 pendingSheet 同一模式），进入设计草图后由项目视图发出；canDesignAt 判断建议的挂载点能不能用。
@@ -333,14 +358,11 @@ relations:
   - {id: rel.st.edit-migrate, from: model.intent.edit, to: model.pipeline.loader, type: queries, interface: if.model.load, description: 草图编辑向 Loader 取：applyEdit 先用 migrateSketch 把旧写法 kind 为 layer 的层读作 strata（M26），编辑器只产出新写法, purpose: 把旧写法的层读成分层再编辑 }
   - {id: rel.st.layers-migrate, from: model.intent.edit.layers, to: model.pipeline.loader, type: queries, interface: if.model.load, description: 层操作向 Loader 取：设计草图还没写根的分层时，用 migrateSketch 读骨架的根分层整份带上（ADR-0052）, purpose: 没写根分层时带上骨架的分层 }
   # ── 呈现层：草图画布、草图面板与信息条只发意图 ──
-  - {id: rel.v4.architect-sketch, from: actor.architect, to: present.sketch.edit-layer, type: commands, description: 架构师交给编辑层：在草图里把一个模块拖进同一层的另一条带（换带）, purpose: 在图上直接把模块换到另一条带 }
-  - {id: rel.v4.architect-panel, from: actor.architect, to: present.panel.sketch, type: commands, interface: if.present.panel.sketch, description: 架构师交给草图面板：在草图面板上改名称、ID、职责、原则、关系类型与说明, purpose: 在面板里改选中实体的文字与类型 }
+  - {id: rel.v4.architect-panel, from: actor.architect, to: present.panel.sketch, type: commands, interface: if.present.panel.sketch, description: 架构师交给草图面板：在检视里看选中实体的名称、职责、原则与关系（第二十八轮只读，PO-9）, purpose: 在面板里看选中实体 }
   - {id: rel.v4.sketch-commands, from: present.sketch.edit-layer, to: state.desk.edit.commands, type: commands, interface: if.desk.edit, description: 编辑层交给编辑操作：松手发 restratify（换带，setStratum）；读拖不动的原因（RESTRATIFY_ROOT、RESTRATIFY_UNDECLARED）, purpose: 把拖动换带变成一步编辑 }
   - {id: rel.v4.layer-rows, from: present.sketch.edit-layer, to: state.layout.runner.rows, type: queries, description: 编辑层向行引擎取：rowsFor 的行与 draggable，判定能拖进哪条带, purpose: 知道哪些行能拖进去 }
   - {id: rel.v4.layer-marks, from: present.sketch.edit-layer, to: state.layout.canvas, type: queries, interface: if.layout.canvasScene, description: 编辑层向画布场景取：editMarks 的改动晕与徽标、upwardHint 算松手后向上的关系多几条少几条, purpose: 画改动记号并预告向上的变化 }
   - {id: rel.v4.layer-names, from: present.sketch.edit-layer, to: model.types, type: queries, description: 编辑层向类型与 Schema 取：UNSTRATIFIED_STRATUM 与模块显示名, purpose: 识别「未归层」并写提示里的名字 }
-  - {id: rel.v4.flow-edit-layer, from: present.canvas.flow, to: present.sketch.edit-layer, type: commands, description: 视图转换与交互交给编辑层：草图时在画布上叠编辑层（EditLayer）, purpose: 草图时在画布上开拖动换带 }
-  - {id: rel.v4.flow-edit-tools, from: present.canvas.flow, to: present.sketch.tools, type: commands, description: 视图转换与交互交给编辑工具：草图时把右键事件转给编辑工具（EditTools）, purpose: 草图时在画布上开右键菜单 }
   - {id: rel.v4.nodes-edit-mark, from: present.canvas.nodes, to: present.sketch.edit-layer, type: commands, description: 节点组件交给编辑层：模块、核心、带节点渲染改动徽标与晕（EditMark）, purpose: 在节点上画改动记号 }
   - {id: rel.v4.tools-commands, from: present.sketch.tools, to: state.desk.edit.commands, type: commands, interface: if.desk.edit, description: 编辑工具交给编辑操作：合并、拆分、降级、升级、移入、删除、加关系、新建模块与层、引用外部模块, purpose: 把右键与对话框的结果变成编辑操作 }
   - {id: rel.v4.tools-dialogs, from: present.sketch.tools, to: present.sketch.dialogs, type: commands, description: 编辑工具交给编辑对话框：打开 PartsDialog、ConnectPopover、ReferencePicker, purpose: 打开命名、连线与引用外部模块的对话框 }
@@ -351,7 +373,6 @@ relations:
   - {id: rel.v4.canvas-index-locate, from: model.intent.canvas-index, to: model.intent.edit.locate, type: queries, description: 画布投影索引向草图寻址与 ID 生成取：locateAll 找出草图画到的模块, purpose: 知道草图覆盖了哪些模块 }
   - {id: rel.v4.derive-canvas-index, from: state.desk.edit.derive, to: model.intent.canvas-index, type: queries, description: 编辑会话的派生向画布投影索引取：canvasIndex 给草图画布投影、布局与画布场景用（校验与对比仍用设计索引）, purpose: 让草图与浏览画出同样的图 }
   - {id: rel.v4.lint-early, from: access.lint, to: access.store.writer.append, type: queries, description: 命令行校验向追加写入取：activeEarly 读提前生效中的设计，偏差降为提醒（X50、DL-45）, purpose: 提前生效的意图不按偏差报错 }
-  - {id: rel.v4.desk-view-contracts, from: present.desk-view, to: present.sketch.contracts, type: commands, description: 项目视图交给画布的约定：草图页头的「＋ 模块」「＋ 层」「引用外部模块」调用 requestSketch 放一个请求，由编辑工具接走, purpose: 从画布页头发起新建与引用 }
   - {id: rel.v4.dialogs-commands, from: present.sketch.dialogs, to: state.desk.edit.commands, type: commands, interface: if.desk.edit, description: 菜单与对话框交给编辑操作：connect（连线被拒绝时就地说明）、addReference；读 suggestShort、referenceCandidates, purpose: 提交连线与引用，取短名与候选 }
   - { id: rel.v4.dialogs-kind-fields, from: present.sketch.dialogs, to: present.panel.sketch, type: commands, interface: if.present.panel.sketch, description: 菜单与对话框交给草图面板：连线弹层渲染草图面板的类型与修饰表单 RelationKindFields（X23）, purpose: 复用面板的类型与修饰表单 }
   - {id: rel.v4.tree-commands, from: present.sketch.tree, to: state.desk.edit.commands, type: commands, interface: if.desk.edit, description: 设计树交给编辑操作：读设计的索引、各张草图与改动项；单击行 openMount 切到画着它的那一张、⇧ 单击多选（pick）、记号或双击进它那一张, purpose: 取设计树数据，切张、多选与下钻 }
@@ -364,8 +385,7 @@ relations:
   - {id: rel.v4.panel-commands, from: present.panel.sketch, to: state.desk.edit.commands, type: commands, interface: if.desk.edit, description: 草图面板交给编辑操作：updateModule / rename / setAbstraction / edit（关系、接口、元信息）/ openChild / openMount；读 validation、pending、vsCurrent、vsBaseline、parent、lineageOf, purpose: 把面板上的改动落成编辑 }
   - { id: rel.v4.panel-design-sketches, from: present.panel.sketch, to: present.panel.design, type: commands, description: 草图面板交给设计面板：渲染设计概览与父模块下的草图列表（DesignSketches：点击切张、改骨架）, purpose: 显示设计概览与可切换的草图 }
   - { id: rel.v4.panel-type-labels, from: present.panel.sketch, to: present.shared, type: commands, description: 草图面板交给呈现共用件：经 useOpenPreview 以资料标签预览草图文件, purpose: 预览草图文件 }
-  - {id: rel.v4.architect-new-design, from: actor.architect, to: present.version.new-design, type: commands, description: 架构师交给新建设计与「在此设计」：「在此设计」后填设计 ID、名称、目标与挂载点，或选「加到设计 <名>」, purpose: 在选中模块上发起新设计 }
-  - {id: rel.ed.architect-bar, from: actor.architect, to: present.version.actions, type: commands, description: 架构师交给动作区：保存、撤销 / 重做、保存并交给 AI、说明、退出, purpose: 保存、撤销或结束这次编辑 }
+  - {id: rel.ed.architect-bar, from: actor.architect, to: present.version.actions, type: commands, description: 架构师交给动作区：在「改动」页点「设计认可」写理由、认可偏差、写理由放行（第二十八轮界面只看、问、认可，PO-2）, purpose: 人在界面上认可 }
   - {id: rel.ed.bar-commands, from: present.version.actions, to: state.desk.edit.commands, type: commands, interface: if.desk.edit, description: 动作区交给编辑操作：canLeave / exit / save / saveAndHandToAi / discard / replayOnReload / undo / redo；读 dirty、designErrors / designWarnings、comparison, purpose: 执行保存、撤销、退出与重放 }
   - { id: rel.v4.identity-zones, from: present.version.identity, to: present.version.actions, type: commands, description: 身份区交给动作区：右侧按版本渲染动作区（ActionZone）, purpose: 在信息条右侧放动作区 }
   - { id: rel.v4.identity-compare, from: present.version.identity, to: present.version.compare, type: commands, description: 身份区交给对比区：右侧按版本渲染对比区（CompareZone）, purpose: 在信息条右侧放对比区 }
@@ -378,9 +398,6 @@ relations:
   - {id: rel.ed.desk-view-commands, from: present.desk-view, to: state.desk.edit.commands, type: commands, interface: if.desk.edit, description: 项目视图交给编辑操作：离开路由与关闭页面前问 canLeave（X7a）；「加到设计」后 openMount，切换失败时 notice 交给草图面板, purpose: 离开前确认、加到设计后切张 }
   - { id: rel.v4.desk-view-new-design, from: present.desk-view, to: present.version.new-design, type: commands, description: 项目视图交给新建设计与「在此设计」：渲染新建设计对话框，调用 takeSheet 取「加到设计」带来的挂载点、takeDraw 取「画成设计稿」带来的那一轮输入（DL-58）、closeNewDesign 关闭, purpose: 显示新建设计对话框并取挂载点 }
   - { id: rel.v4.desk-view-dialog, from: present.desk-view, to: present.version.actions, type: commands, description: 项目视图交给动作区：渲染确认 / 三选对话框（EditDialog），离开有未保存改动的草图时调用 confirmLeave（X7a）, purpose: 离开未保存的草图前请人三选 }
-  - {id: rel.v4.flow-design-here, from: present.canvas.flow, to: present.version.new-design, type: commands, description: 视图转换与交互交给新建设计与「在此设计」：节点右键「在此设计」打开新建设计对话框（designHere，F-10）, purpose: 从画布节点发起「在此设计」 }
-  - { id: rel.v4.flow-sketch-menu, from: present.canvas.flow, to: present.shared, type: commands, description: 视图转换与交互交给呈现共用件：模型画布右键「在此设计」时渲染右键菜单（SketchMenu）, purpose: 右键时弹出菜单 }
-  - {id: rel.v4.tree-design-here, from: present.nav-tree.modules, to: present.version.new-design, type: commands, description: 模块树交给新建设计与「在此设计」：右键「在此设计」（designHere，F-10）, purpose: 从模块树发起「在此设计」 }
   - { id: rel.v4.tree-sketch-menu, from: present.nav-tree.modules, to: present.shared, type: commands, description: 模块树交给呈现共用件：右键时渲染右键菜单（SketchMenu）, purpose: 右键时弹出菜单 }
   # ── 模型层：意图内部 ──
   - {id: rel.ed.layers-locate, from: model.intent.edit.layers, to: model.intent.edit.locate, type: queries, description: 层操作向草图寻址与 ID 生成取：寻址与 ID 生成, purpose: 找到层并给新层生成 ID }
@@ -426,7 +443,6 @@ relations:
     interface: if.writer.saveSketch
     purpose: 把设计的草图写进文件
     description: 草图写回同步交给草图写回：按设计保存（各张整份写回，带读取时的指纹、改名与删除）与新建设计，经开发服务器端点
-  - {id: rel.ed.source-sketch, from: access.model-source, to: access.store.writer.sketch, type: commands, interface: if.writer.saveSketch, description: ModelSource 插件交给草图写回：挂载 POST /write/<项目>/sketch、/write/<项目>/designs/<设计>/sketches、/write/<项目>/designs, purpose: 把草图写回端点挂到开发服务器 }
   - { id: rel.ed.sketch-append, from: access.store.writer.sketch, to: access.store.writer.append, type: commands, description: 草图写回交给追加写入：写回草图调用 openDoc / save 打开与保存 YAML 文档，projectDir 定位项目目录, purpose: 打开与保存 YAML 文档、定位项目 }
   - {id: rel.ed.sketch-validate, from: access.store.writer.sketch, to: model.intent.validate, type: queries, interface: if.intent.validateSketch, description: 草图写回向草图校验取：写前在服务端逐张再校验一遍（与页面同一函数）, purpose: 写前在服务端再校验一遍 }
   - {id: rel.ed.sketch-load, from: access.store.writer.sketch, to: model.pipeline.loader, type: queries, interface: if.model.load, description: 草图写回向 Loader 取：读持久草图作为校验上下文, purpose: 读持久草图作校验上下文 }
@@ -446,6 +462,35 @@ relations:
   - {id: rel.v4.save-layout, from: state.desk.edit.save, to: model.intent.edit.layout, type: queries, description: 草图写回同步向位置与引用节点取：layoutForSave：保存前去掉引用节点的位置、丢掉没有关系的引用（X19、X22）, purpose: 保存前剔除引用节点的位置 }
   - {id: rel.v4.versions-lineage, from: state.desk.browse.versions, to: model.intent.check, type: queries, description: 版本与对比基线（desk.versions）向草图核验与生命周期取：parseDesignSketches、sketchLineage：设计版本的差异按血缘表述（X11）, purpose: 让设计版本的差异按血缘表述 }
   - {id: rel.v2.writer-entry, from: access.store.writer.sketch, to: model, type: queries, description: 草图写回向 loadModel 入口取：按设计写回时以当前版本为校验的引用范围（loadModel）, purpose: 以当前版本作校验的引用范围 }
+  # ── 第二十八轮：写入函数（vite/write/，AP-5）与写事务（WR-5）；页面、命令行、MCP 都只调写入函数 ──
+  - { id: rel.r28.source-actions, from: access.model-source, to: access.store.writer.actions, type: commands, description: ModelSource 插件交给写入函数：页面认可端点（规格 §10：设计认可、认可偏差、写理由放行、确认、例外、忽略、own、baseline）只调写入函数，返回 J, purpose: 页面认可落盘 }
+  - { id: rel.r28.source-tx, from: access.model-source, to: access.store.writer.tx, type: queries, description: ModelSource 插件向写事务与决定记录取：GET decisions.json 读决定记录（readDecisions）, purpose: 页面显示决定记录 }
+  - { id: rel.r28.agent-actions, from: access.agent, to: access.store.writer.actions, type: commands, description: agent 接口交给写入函数：design / sketch write / explainer write / role set 等写命令与同名 MCP 工具都只调写入函数（AP-1、AP-5）, purpose: 智能体写入落盘 }
+  - { id: rel.r28.agent-tx, from: access.agent, to: access.store.writer.tx, type: queries, description: agent 接口向写事务与决定记录取：design status 读决定记录与最近一次写入（readDecisions）, purpose: 智能体读决定记录 }
+  - { id: rel.r28.process-actions, from: access.agent.process, to: access.store.writer.actions, type: commands, description: agent 子进程交给写入函数：页面「重新讲 ›」的重讲块整块交给 writeExplainer，由写入层判别并落盘（EX-26）, purpose: 重讲落盘经同一判别 }
+  - { id: rel.r28.actions-tx, from: access.store.writer.actions, to: access.store.writer.tx, type: commands, description: 写入函数交给写事务与决定记录：每个写动作经 runWrite 在副本上算、换上文件、追加决定记录（WR-5、DR-7）, purpose: 一个写动作一个事务 }
+  - { id: rel.r28.actions-sketch, from: access.store.writer.actions, to: access.store.writer.sketch, type: commands, description: 写入函数交给草图写回：整份写草图、新建设计（createDesign）、设计状态（setDesignStatus）与设计目录的记录、说明、图解, purpose: 写设计目录 }
+  - { id: rel.r28.actions-append, from: access.store.writer.actions, to: access.store.writer.append, type: commands, description: 写入函数交给追加写入：认可偏差、例外、忽略、确认记录、角色、提前生效与归档, purpose: 写人拥有的追加项 }
+  - { id: rel.r28.actions-explainer, from: access.store.writer.actions, to: access.store.writer.explainer, type: commands, description: 写入函数交给重讲落盘：当前版本的图解判别通过后写题解与讲法要求（applyRenarrate）, purpose: 写当前版本的图解 }
+  - { id: rel.r28.actions-store, from: access.store.writer.actions, to: access.store.governance-store, type: commands, description: 写入函数交给治理存储：登记指纹（registerOwned，认可时登记草图、回到起草去掉，G0-1 c）、写基线、量清晰度, purpose: 写 governance/ }
+  - { id: rel.r28.actions-reader, from: access.store.writer.actions, to: access.store.reader, type: queries, description: 写入函数向描述读取取：设计目录、项目根与基线提交（readModelDir、readGit）, purpose: 定位要写的文件与基线 }
+  - { id: rel.r28.actions-model, from: access.store.writer.actions, to: model, type: queries, description: 写入函数向模型层入口取：经 src/model/index.ts 调用意图、改动项、对话与图解的纯函数, purpose: 只经入口用模型层 }
+  - { id: rel.r28.actions-changes, from: access.store.writer.actions, to: model.intent.changes, type: queries, description: 写入函数向改动项与恢复操作取：按操作写入后对齐编号表（reconcileChanges，WR-14）、撤回改动项（revertOps）、检查单与任务单, purpose: 对齐编号表与撤回 }
+  - { id: rel.r28.actions-check, from: access.store.writer.actions, to: model.intent.check, type: queries, description: 写入函数向草图核验与生命周期取：认可迁移表与认可指纹（approval）、核验与归档判定（check）、决定记录的编号与原话合法（decisions，DR-11）, purpose: 判状态与核验 }
+  - { id: rel.r28.actions-dialogue, from: access.store.writer.actions, to: model.review.dialogue, type: queries, description: 写入函数向对话的模型取：设计记录操作（applyAgentNoteOp、needsSaid）与重讲判别（judgeRenarrate）, purpose: 记录与重讲的判别 }
+  - { id: rel.r28.actions-design-edit, from: access.store.writer.actions, to: model.intent.edit.design, type: queries, description: 写入函数向设计级编辑取：按操作写入逐条试算、按操作隔离（X29、WR-3）, purpose: 按操作写草图 }
+  - { id: rel.r28.actions-validate, from: access.store.writer.actions, to: model.intent.validate, type: queries, description: 写入函数向草图校验取：整份写入前查草图格式，字段错逐条列（WR-3、WR-13）, purpose: 写前校验 }
+  - { id: rel.r28.actions-loader, from: access.store.writer.actions, to: model.pipeline.loader, type: queries, description: 写入函数向 Loader 取：在副本上读设计的索引，供重讲判别与 hints.undescribed, purpose: 建设计的索引 }
+  - { id: rel.r28.actions-explainer-model, from: access.store.writer.actions, to: model.review.explainer, type: queries, description: 写入函数向图解取：设计里的图解按设计的索引盖依据（EX-15、EX-24）, purpose: 盖设计依据 }
+  - { id: rel.r28.actions-types, from: access.store.writer.actions, to: model.types, type: queries, description: 写入函数向类型与 Schema 取：编辑操作的形状与 J 的契约类型, purpose: 操作与结果的形状 }
+  - { id: rel.r28.tx-check, from: access.store.writer.tx, to: model.intent.check, type: queries, description: 写事务与决定记录向草图核验与生命周期取：决定记录的读法、编号与设计版本号（parseDecisionLines、decisionId、designVersion）, purpose: 组决定记录 }
+  - { id: rel.r28.store-check, from: access.store.governance-store, to: model.intent.check, type: queries, description: 治理存储向草图核验与生命周期取：指纹比对 compareOwned（起草中设计的草图不比，DL-111）, purpose: 指纹比对 }
+  - { id: rel.r28.changes-dialogue, from: model.intent.changes, to: model.review.dialogue, type: queries, description: 改动项与恢复操作向对话的模型取：读设计记录（交接条目、阶段、有效决定）给检查单、任务单与分阶段（DL-107、DL-114、TS-3）, purpose: 检查单与任务单读设计记录 }
+  - { id: rel.r28.changes-validate, from: model.intent.changes, to: model.intent.validate, type: queries, description: 改动项与恢复操作向草图校验取：检查单 invalid 一类按草图校验算（checklistOf）, purpose: 检查单查格式 }
+  - { id: rel.r28.lint-history, from: access.lint, to: access.store.history, type: queries, description: 命令行校验向源码历史读取取：被描述项目的提交历史（清晰度与演化相关的检查）, purpose: 校验读 git 历史 }
+  - { id: rel.r28.changes-tab-accept, from: present.nav-tree.changes, to: present.version.actions, type: commands, description: 改动页交给动作区：「设计认可」打开认可对话框（AcceptDialog），带理由提交, purpose: 从改动页认可设计 }
+  - { id: rel.r28.changes-tab-edit, from: present.nav-tree.changes, to: state.desk.edit, type: queries, description: 改动页向编辑中的草图取：检查单（edit/checklist 转交模型层的 checklistOf，多结构漏边一类 DL-120）, purpose: 改动页显示检查单 }
+  - { id: rel.r28.anchor-targets, from: state.desk.dialogue.anchor, to: state.transition.targets, type: queries, description: 锚点向联动映射取：回答里引用的模块、关系换成画布上的选中目标, purpose: 引用定位到画布 }
 
 interfaces:
   - id: if.state.desk.edit.derive

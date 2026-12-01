@@ -12,8 +12,8 @@ modules:
   - id: access.store.governance-store
     name: 治理存储
     summary: 存取项目的治理基线与拦截记录
-    abstraction: 只存取项目下的 governance/：基线只由命令行生成，拦截记录只追加；指纹登记可只登记给的文件（arch own --files，OW-1），其余条目原样保留。
-    codeRefs: [vite/governanceStore.ts]
+    abstraction: 只存取项目下的 governance/：基线由人生成（命令行或页面二次确认，PO-8），拦截记录只追加；起草中设计的草图不登记、不比对指纹（G0-1 c，DL-111：draftSketchPrefixes、ownedIssues）；指纹登记可只登记给的文件（arch own --files，OW-1），其余条目原样保留。
+    codeRefs: [vite/governanceStore.ts, vite/write/governance.ts]
   - id: access.store.history
     name: 源码历史读取
     summary: 读出被描述项目源码仓库的 git 提交历史
@@ -22,12 +22,13 @@ modules:
   - id: access.agent
     name: agent 接口
     summary: 为 AI agent 与人提供命令行和 MCP 的架构查询
-    abstraction: 查询核心只有一份，命令行与 MCP 两层外壳同输入同结果；只读描述、规则与基线，只写拦截记录——显式 --write 的命令例外（classify 写回关系类型，explainer 写入图解的依据 arch-basis，EX-9）。summary 只加载描述（不读源码），给 GIX 图例出模块摘要与深链（MSU）；sketch validate 另提醒新模块的 kind 与同级兄弟不一致（SV-6）。对话的走查工具也在这里：假 agent（fake-agent.mjs）按剧本（scripts/*.json，含部分收下的 partial、可画方案的 options）给单测与 E2E 出产出；真实回放（replay.ts，DL-55、DL-57）把回归样例（regression/*.json，走查里的真实问题）经与开发服务器同一条接入交给真实 claude、逐问打印篇幅与形状，花真实 token、只由人跑。；explainer --origin 写图解的来历 arch-origin（EX-22）
+    abstraction: 查询核心只有一份，命令行与 MCP 两层外壳同输入同结果；只读描述、规则与基线，只写拦截记录——显式 --write 的命令例外（classify 写回关系类型，explainer 写入图解的依据 arch-basis，EX-9）。summary 只加载描述（不读源码），给 GIX 图例出模块摘要与深链（MSU）；sketch validate 另提醒新模块的 kind 与同级兄弟不一致（SV-6）。对话的走查工具也在这里：假 agent（fake-agent.mjs）按剧本（scripts/*.json，含部分收下的 partial、可画方案的 options）给单测与 E2E 出产出；真实回放（replay.ts，DL-55、DL-57）把回归样例（regression/*.json，走查里的真实问题）经与开发服务器同一条接入交给真实 claude、逐问打印篇幅与形状，花真实 token、只由人跑。；explainer --origin 写图解的来历 arch-origin（EX-22）。第二十八轮（ADR-0098 决策 5）起也是智能体的写入口：design new / note / goal / withdraw / abandon / handoff / status / link、sketch write / early / archive、explainer write、role set 与 evidence、tasks --stage，命令行与 MCP 同名同参、同一份 J（AP-1、WR-1），都只调写入函数（access.store.writer.actions）；关口动作带人的原话（DR-5）。另有回合钩子 arch-turn.mjs 与安装命令 install-hooks（AP-13、AP-53–AP-58）和技能 skills/arch-desk（AP-14）。
     invariants:
       - 命令行与 MCP 两层外壳都只经 createService 这一份查询核心
       - 复用缓存前比对输入指纹：描述文本、源码文件的修改时间与大小、基线与登记文件
       - 人的决定落盘（own、baseline、review）只给命令行，MCP 不暴露（ADR-0094）
-    codeRefs: [scripts/agent/**, scripts/arch.ts, scripts/arch-mcp.ts, scripts/workspace.ts, .mcp.json]
+      - 写命令不自己写文件：全部经写入函数，同一事务写决定记录（AP-5、DR-7）
+    codeRefs: [scripts/agent/**, scripts/arch.ts, scripts/arch-mcp.ts, scripts/workspace.ts, scripts/hooks/**, skills/arch-desk/**, .mcp.json]
   - id: model.governance
     name: 架构治理
     summary: 比对代码事实与描述，判定违规、环与门禁问题
@@ -41,8 +42,8 @@ modules:
   - id: model.rework
     name: 返工清单
     summary: 把各类问题按根因汇总成带建议动作的返工清单
-    abstraction: 只汇总其他模型子模块已有的结果并按根因聚合，不新增事实、不重做判定。
-    codeRefs: [src/model/rework/index.ts, src/model/rework/list.ts, src/model/rework/markdown.ts, src/model/rework/health.ts, src/model/rework/coverage.ts, src/model/rework/scope.ts, src/model/rework/taskView.ts, src/model/rework/sketchAgainst.ts]
+    abstraction: 只汇总其他模型子模块已有的结果并按根因聚合，不新增事实、不重做判定。依据 evidenceOf（EV-1–EV-14）按锚点挑出描述原文、代码事实、规则与检查，命令行 evidence 与界面「依据 ›」同一份。
+    codeRefs: [src/model/rework/index.ts, src/model/rework/list.ts, src/model/rework/markdown.ts, src/model/rework/health.ts, src/model/rework/coverage.ts, src/model/rework/scope.ts, src/model/rework/taskView.ts, src/model/rework/sketchAgainst.ts, src/model/rework/evidence.ts]
   - id: model.evolution
     name: 演化事实
     summary: 把 git 历史提升为模块的修改热度与时间耦合
@@ -117,6 +118,12 @@ modules:
     parent: state.desk.browse
     responsibility: 每个模块的确认状态与差异、确认范围与计数（调用模型层「确认」，Z3–Z5）；「确认」的写入意图——按当天、来源 manual 生成记录，经注入的 ModelWriter 分批写入，结果由文件变化推送回来（N5）；只对当前版本（Z1）。图解派生（desk.explainers，ADR-0055）与确认过期同一套机制、放在这里：有图解的模块与路径（EX-1）、各图解的依据状态与改动（EX-7）、原文与要填入的引用原文（EX-2）、↑ ↓ 导航（EX-4），以及呈现层用的形状；呈现层只读这里，不直接调模型层（U10）。
     codeRefs: [src/state/desk/browse/review.ts, src/state/desk/browse/explainers.ts]
+  - id: state.desk.browse.decisions
+    name: 决定记录与治理认可
+    summary: 把决定记录排成人话行，给 own / baseline 认可算等价命令与比对凭据
+    parent: state.desk.browse
+    responsibility: 决定记录的一行（DR-20–DR-22：动作人话名、本地时间到分钟、人写「你」、新的在前、最近一次设计认可）；own / baseline 的二次确认（PO-8、PO-21：等价命令即人在终端跑的那一条，提交带 expect）。只派生，不写；写由呈现层经注入的写入来源发出。
+    codeRefs: [src/state/desk/browse/decisions.ts, src/state/desk/browse/governanceConfirm.ts]
 
   # ── 模型层 ──────────────────────────────────────────────
   - id: model.governance.facts

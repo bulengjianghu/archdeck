@@ -120,7 +120,7 @@ modules:
     parent: access.store.writer
     kind: component
     responsibility: 重讲落盘（DA-4、DA-5，DL-8）：读描述、要求产出指向锚点模块，经模型层判别（三问 + 新题解过同一套检查）放行后写题解（盖现在的依据指纹，与 arch explainer --write 同一个写法）与讲法要求 explainers/<模块 ID>.notes.md（AI 拥有、不登记指纹，已有的在前、新的追加）；被拒则什么都不写。只碰这两个文件。
-    codeRefs: [vite/writeExplainer.ts]
+    codeRefs: [vite/writeExplainer.ts, vite/write/explainer.ts]
 
 relations:
   - id: rel.dl.model-explainer

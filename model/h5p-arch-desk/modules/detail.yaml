@@ -108,7 +108,7 @@ modules:
       - types.ts 不引用任何模块，契约文件之间只互相引用
       - 不引用加载、投影、治理等计算模块
     adrs: [22, 26]
-    codeRefs: [src/model/types.ts, src/model/names.ts, src/model/project-summary.ts, src/model/design.ts, src/model/scenario/types.ts, src/model/source/types.ts, src/model/governance/types.ts, src/model/intent/types.ts, src/model/rework/types.ts, src/model/review/types.ts, src/model/evolution/types.ts, src/model/contract.ts, schema/arch-file.schema.json, src/integration/gix/client.ts, src/integration/gix/paths.ts]
+    codeRefs: [src/model/contracts/**, src/model/types.ts, src/model/names.ts, src/model/project-summary.ts, src/model/design.ts, src/model/scenario/types.ts, src/model/source/types.ts, src/model/governance/types.ts, src/model/intent/types.ts, src/model/rework/types.ts, src/model/review/types.ts, src/model/evolution/types.ts, src/model/contract.ts, schema/arch-file.schema.json, src/integration/gix/client.ts, src/integration/gix/paths.ts]
   - id: model.pipeline
     name: 加载流水线
     summary: 把描述文本解析、校验并建成可查询的索引
@@ -255,7 +255,7 @@ modules:
     summary: 展示设计目标、本轮变更与评审意见，并可记录意见
     parent: present.panel
     responsibility: 设计版本与提交版本的根层：设计目标与范围、定稿结论的 ADR 链接（E7）、本轮做了什么、待评审确认的问题、按实体分组的变更清单（点击跳转，删除项只列出；与提交版本共用 ChangeList）、各轮评审意见与轮次切换、「记录评审意见」（B2）；提交版本为提交说明与变更清单（E5、E6）；设计的各张草图（挂载点、模块数、推出 / 脏标记，点击切张）与「改骨架」（DesignSketches，草图面板里也用，F-2）。设计面板的「放弃设计」（DL-38）：起草中与已认可时可放弃，二次确认后改「已放弃」——任务单作废、项目卡片不再列出，草图、对话、设计说明保留。
-    codeRefs: [src/components/panel/DesignSection.vue, src/components/panel/DesignSketches.vue, src/components/panel/CommitSection.vue, src/components/panel/ChangeList.vue]
+    codeRefs: [src/components/tree/DesignPage.vue, src/components/panel/DesignSection.vue, src/components/panel/DesignSketches.vue, src/components/panel/CommitSection.vue, src/components/panel/ChangeList.vue]
   - id: present.panel.content
     name: 内容组件
     summary: 提供面板共用的 Markdown、代码与接口等内容块
