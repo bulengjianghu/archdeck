@@ -13,8 +13,9 @@ export function runAsync(cmd: string, args: string[], o: { cwd?: string; env?: R
     const p = spawn(cmd, args, { cwd: o.cwd, env: (o.env ?? process.env) as NodeJS.ProcessEnv })
     let stdout = ''
     let stderr = ''
-    p.stdout.on('data', (d: Buffer) => (stdout += d.toString('utf8')))
-    p.stderr.on('data', (d: Buffer) => (stderr += d.toString('utf8')))
+    // setEncoding：多字节字符跨两块时按 UTF-8 拼好再交出（逐块 toString 会把汉字切成乱码）
+    p.stdout.setEncoding('utf8').on('data', (d: string) => (stdout += d))
+    p.stderr.setEncoding('utf8').on('data', (d: string) => (stderr += d))
     p.on('error', reject)
     p.on('close', status => resolve({ status, stdout, stderr }))
     p.stdin.end(o.input ?? '')
