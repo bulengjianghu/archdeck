@@ -47,11 +47,14 @@ export async function bootstrapPrinciples(ctx: WriteCtx, input: string): Promise
       const full = path.join(stage.dir, rel)
       fs.mkdirSync(path.dirname(full), { recursive: true })
       fs.writeFileSync(full, text)
-      touchOwned(stage.modelRoot, ctx.project, rel)
+      // R-04（CL-14、ADR-0098 决策 3）：回填不登记指纹——人看过后自己 arch own（界面认可或终端），这里只列出待 own 的文件
     }
     const p = check.index.principles
+    const own = [...texts.keys()]
     return {
-      ...one.ok(`已写原则目录：目标 ${p?.goals.size ?? 0}、原则 ${p?.principles.size ?? 0}、结论 ${p?.conclusions.size ?? 0}`),
+      ...one.ok(
+        `已写原则目录：目标 ${p?.goals.size ?? 0}、原则 ${p?.principles.size ?? 0}、结论 ${p?.conclusions.size ?? 0}；待人登记（arch own --files ${own.join(',')}）`,
+      ),
       targets: [...texts.keys()].map(f => `f:${f}`),
     }
   })

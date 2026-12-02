@@ -238,6 +238,10 @@ describe('AP-76 principles write --bootstrap', () => {
     expect(fs.existsSync(path.join(P, 'principles/goals.yaml'))).toBe(true)
     expect(fs.existsSync(path.join(P, 'principles/conclusions/ownership.yaml'))).toBe(true)
     expect(readDecisions(modelRoot, 'p').records.at(-1)).toMatchObject({ action: 'principles.bootstrap', said: said.said })
+    // R-04：回填不替人登记指纹（arch own 只由人执行），结果里列出待 own 的文件
+    const owned = JSON.parse(fs.readFileSync(path.join(P, 'governance/owned.json'), 'utf8')) as { files: Record<string, string> }
+    expect(Object.keys(owned.files).filter(f => f.startsWith('principles/'))).toEqual([])
+    expect(r.summary).toContain('arch own --files principles/goals.yaml')
     expect((await bootstrapPrinciples(said, input)).rejected[0].code).toBe('state')
   })
 })
