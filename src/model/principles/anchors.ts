@@ -7,7 +7,7 @@
  * - 双向（AN-4、AN-5）：fp ≠ 段落现在的指纹 → anchor.drift（文档改了，结论待复核）；
  *   conclusionFp ≠ 结论现行版文字的指纹 → anchor.doc-behind（结论改了、活文档没跟）；只读来源（sources.readonly）不报 doc-behind。
  */
-import { matchRef } from '../source/glob'
+import { matchRef } from '../source'
 import { conclusionLabel, type SourceAnchor } from '../contracts/principles'
 import type { Issue, ModelIndex } from '../types'
 import { principlesOf, type PrincipleFinding } from './check'

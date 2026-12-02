@@ -4,7 +4,7 @@
  */
 import fs from 'node:fs'
 import path from 'node:path'
-import type { ModelIndex } from '../src/model/types'
+import type { ModelIndex } from '../src/model'
 
 /** 原则目录里锚过的文档（去重，按出现次序） */
 export function anchoredDocs(index: Pick<ModelIndex, 'principles'>): string[] {
