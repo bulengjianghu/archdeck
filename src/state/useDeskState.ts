@@ -53,6 +53,7 @@ import {
   seedFromBaseline,
   taskViewLevel,
   sketchAnchorTarget,
+  type AnchorCheck,
 } from '@/model'
 import {
   DEFAULT_TOGGLES,
@@ -323,6 +324,8 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
   })
   const allIssues = computed(() => [...issues.value, ...files.warnings.value, ...facts.gateIssues.value])
   /** W-6、Q7：返工清单——问题页签与画布角标；源码归属与代码事实只对当前版本（G9、K8），草图偏差对设计各轮也有（X4） */
+  /** R-13：锚点核对结果（desk.principles 读 GET /api/anchors，在下面创建，求值时读）；只对当前版本，同源码归属 */
+  const anchorCheck = shallowRef<AnchorCheck | null>(null)
   const rework = computed<ReworkList | null>(() => {
     const idx = index.value
     if (!idx) return null
@@ -343,6 +346,7 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
       ...(checks.length ? { sketches: checks, sketchGate: !options.version } : {}),
       ...(deps ? { deps } : {}),
       ...(facts.carriers.value ? { carriers: facts.carriers.value } : {}),
+      ...(!options.version && anchorCheck.value ? { anchors: anchorCheck.value } : {}),
     })
   })
   // ── 写入人拥有的文件（B1–B5，ADR-0019；第二十八轮 ADR-0098 决策 3、规格 §10）：页面只写认可类，结果由文件变化推送回来（N5）──
@@ -877,6 +881,7 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     reader: options.principles !== undefined ? options.principles : options.writer ? httpPrinciplesReader() : null,
   })
   watch(principlePage, on => (principles.page.value = on), { immediate: true })
+  if (!options.version) watch(principles.anchorCheck, a => (anchorCheck.value = a), { immediate: true })
 
   function readExplainer(id: string) {
     const idx = index.value

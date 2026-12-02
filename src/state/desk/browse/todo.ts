@@ -92,6 +92,8 @@ export type TodoTarget =
   | { kind: 'place'; level: string; place: string }
   /** 关系、依赖、步骤、文件等 */
   | { kind: 'selection'; level: string; selection: Selection }
+  /** R-18：原则 / 结论（原则类主语跨层次）——只换选中，不动层次 */
+  | { kind: 'subject'; selection: Selection }
 
 export interface TodoItem {
   /** 稳定键：返工项 id（`<类别>:<根因键>`），合成项用 `heat:<模块>`、`invariants:<模块>` */
@@ -277,7 +279,15 @@ export function todoTargetOf(index: ModelIndex, item: ReworkItem, module: string
     return { kind: 'selection', level: lowestCommonAncestor(index, r.from, r.to), selection: { kind: 'relation', id: t.relation } }
   }
   if (t.file && module) return { kind: 'selection', level: index.modules.get(module)?.parentId ?? index.rootId, selection: { kind: 'file', id: t.file } }
-  return module && module !== index.rootId ? { kind: 'module', id: module } : null
+  if (module && module !== index.rootId) return { kind: 'module', id: module }
+  return ownerTarget(item.owner)
+}
+
+/** R-18（TD-30）：没有所属模块的原则类件按引用方跳——`pr:<原则>` 选中原则、`cl:<结论>` 选中结论（钉的 @vN 去掉）；落点 ref 等其余不跳 */
+export function ownerTarget(owner: string | undefined): TodoTarget | null {
+  const m = owner ? /^(pr|cl):(.+)$/.exec(owner) : null
+  if (!m) return null
+  return { kind: 'subject', selection: m[1] === 'pr' ? { kind: 'principle', id: m[2] } : { kind: 'conclusion', id: m[2].replace(/@v\d+$/, '') } }
 }
 
 /** 待确认的一句话：「确认后 职责、子模块 变了」 */

@@ -7,7 +7,7 @@
  * 读取按（路径, 参数, 模型代次）缓存；模型重读（index 变了）即作废重取。
  */
 import { computed, shallowRef, triggerRef, watch, type ComputedRef, type Ref, type ShallowRef } from 'vue'
-import { isDesignVersion, type LevelView, type ModelIndex, type VersionRef } from '@/model'
+import { anchorCheckOf, isDesignVersion, type AnchorCheck, type LevelView, type ModelIndex, type VersionRef } from '@/model'
 import type { ViewState } from '../../transition'
 import type { TodoGroupState, TodoItem } from './todo'
 
@@ -147,6 +147,8 @@ export interface AnchorRow {
 export interface AnchorsPayload {
   anchors: AnchorRow[]
   summary?: { ok: number; drift: number; docBehind: number; missing: number }
+  /** 读不到的文档（AN-9，这些文档上的锚点不判） */
+  unreadable?: string[]
 }
 export interface LocatePayload {
   anchor: string
@@ -437,6 +439,8 @@ export function createPrinciples({ project, version, index, state, view, todo, r
     return { added, changed, removed }
   })
   const diffBase = computed(() => state.value.cmp ?? null)
+  /** R-13：锚点核对整份（GET /api/anchors，与 `arch anchor check` 同源）→ 返工清单的 anchors；还没读到或没有原则数据为 null */
+  const anchorCheck = computed<AnchorCheck | null>(() => anchorCheckInput(ok(fetched<AnchorsPayload>('anchors', {}))))
   /** 基线的说法：`<提交>^` 写「<日期> <事件名>之前」，日期写 MM-DD，其余（tag、短号）原样 */
   const compareLabel = (b: string): string => {
     if (b.endsWith('^')) {
@@ -550,6 +554,7 @@ export function createPrinciples({ project, version, index, state, view, todo, r
     diffBase,
     compareLabel,
     diffDoc,
+    anchorCheck,
     diffStatus,
     eventOf,
     eventsSince,
@@ -626,3 +631,8 @@ export function compareSummary(status: DiffStatus, n: { add: number; mod: number
   return [n.add && `新增 ${n.add}`, n.mod && `修订 ${n.mod}`, n.del && `取代 ${n.del}`].filter(Boolean).join(' · ') || '没有变化'
 }
 export const UNREADABLE_DIFF = '读不到这个基线的结论差异'
+
+/** R-13：锚点端点的文档 → reworkList 的 anchors（没有 summary 的不算一份完整的核对结果） */
+export function anchorCheckInput(doc: AnchorsPayload | null): AnchorCheck | null {
+  return doc?.summary ? anchorCheckOf({ anchors: doc.anchors as AnchorCheck['anchors'], summary: doc.summary, unreadable: doc.unreadable }) : null
+}

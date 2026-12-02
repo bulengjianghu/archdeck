@@ -51,6 +51,7 @@ const hints = computed(() => scoped.value.filter(t => t.group === 'hint' && (t.k
 
 function go(t: TodoTarget | null) {
   if (!t) return
+  if (t.kind === 'subject') return desk.select(t.selection)
   if (t.kind === 'module') return desk.revealModule(t.id)
   if (t.kind === 'place') desk.goTo(t.level, { kind: 'pair', id: t.place })
   else desk.goTo(t.level, t.selection)
