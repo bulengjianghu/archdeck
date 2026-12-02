@@ -7,7 +7,7 @@ import { loadModel, RELATION_TYPES } from '../../src/model'
 import { DEFAULT_TOGGLES, encodeView, lensFollowing, transition, type ViewAction, type ViewState } from '../../src/state/transition'
 import { decodeSelection, encodeSelection } from '../../src/state/transition/url'
 import { layoutContextOf, defaultArrangement, docKey } from '../../src/state/transition/workspace'
-import { baseBefore, conclusionLabel, docOfAnchor, isPrincipleTodo, sourceDocRows } from '../../src/state/desk/browse/principles'
+import { baseBefore, baseRefOf, conclusionLabel, docOfAnchor, isPrincipleTodo, sourceDocRows } from '../../src/state/desk/browse/principles'
 import { docTitle } from '../../src/components/dock/docKinds'
 import type { TodoItem } from '../../src/state/desk/browse/todo'
 import { sampleFiles } from '../fixtures/sample'
@@ -100,6 +100,11 @@ describe('投影小函数', () => {
   it('「和这时比」的基线 = 事件前一天（跨月）', () => {
     expect(baseBefore('2026-12-01')).toBe('2026-11-30')
     expect(baseBefore('2026-11-28')).toBe('2026-11-27')
+  })
+  it('对比基线引用：提交的父提交（principles diff 只认提交或 tag），其次 tag 的父，最后退回前一天', () => {
+    expect(baseRefOf({ at: '2026-12-03', commit: '7ae652dfb7abe2fc' })).toBe('7ae652df^')
+    expect(baseRefOf({ at: '2026-12-03', tag: 'r28' })).toBe('r28^')
+    expect(baseRefOf({ at: '2026-12-03' })).toBe('2026-12-02')
   })
   it('原则类件：种类前缀或原则标签', () => {
     const t = (kind: string, principles?: string[]) =>
