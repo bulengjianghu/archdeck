@@ -14,6 +14,7 @@ import {
   undecidedChanges,
   unresolvedUndecided,
   type PersonalPort,
+  type SayHistoryEvent,
   type SayState,
 } from '../../src/state/desk/say'
 import type { AgentPush, AgentTransport } from '../../src/state/desk/dialogue'
@@ -153,7 +154,11 @@ describe('回到项目与回忆（G4、R5、SY-35、SY-42）', () => {
 })
 
 describe('协调者 createSay', () => {
-  function rig(prev: string | null = '2026-11-22T00:00:00Z', records: Record<string, unknown>[] = []) {
+  function rig(
+    prev: string | null = '2026-11-22T00:00:00Z',
+    records: Record<string, unknown>[] = [],
+    history: SayHistoryEvent[] = [{ kind: 'design', at: '2026-11-30', design: 'd', title: 'D', changes: [], map: { added: ['m'], changed: [], removed: [] } }],
+  ) {
     let push: (e: AgentPush) => void = () => {}
     const transport: AgentTransport = {
       turn: vi.fn(async () => ({ ok: true as const })),
@@ -173,7 +178,7 @@ describe('协调者 createSay', () => {
       personal,
       anchor: () => ({ kind: 'module', module: 'm' }),
       anchorLabel: () => '模块 M',
-      history: async () => [{ kind: 'design', at: '2026-11-30', design: 'd', title: 'D', changes: [], map: { added: ['m'], changed: [], removed: [] } }],
+      history: async () => history,
       trace: async () => ['m', 'n'],
       now: () => '2026-12-01T10:00:00Z',
     })
@@ -233,6 +238,38 @@ describe('协调者 createSay', () => {
     b.say.recallReveal(true)
     await Promise.resolve()
     const c = rig('2026-12-01T09:59:00Z', shared)
+    await c.say.enter()
+    expect(c.say.state.value.pendingRecall).toBeNull()
+  })
+  it('复核 R-11：答了一部分就刷新，剩下的题还在；全部答完（complete）才算这一段答完', async () => {
+    const shared: Record<string, unknown>[] = []
+    const two: SayHistoryEvent[] = [
+      {
+        kind: 'design',
+        at: '2026-11-30',
+        design: 'd',
+        title: 'D',
+        changes: [{ conclusion: 'C-1', op: 'revise', from: 1, to: 2 }],
+        map: { added: ['m'], changed: [], removed: [] },
+      },
+    ]
+    const a = rig('2026-11-22T00:00:00Z', shared, two)
+    await a.say.enter()
+    expect(a.say.state.value.pendingRecall?.questions).toHaveLength(2)
+    a.say.later()
+    a.say.startRecall()
+    a.say.recallReveal(true)
+    await Promise.resolve()
+    expect(shared.at(-1)).not.toHaveProperty('complete')
+    // 不点「先停在这里」直接刷新：只剩没答的那一题
+    const b = rig('2026-12-01T09:58:00Z', shared, two)
+    await b.say.enter()
+    expect(b.say.state.value.pendingRecall?.questions.map(q => q.kind)).toEqual(['text'])
+    b.say.startRecall()
+    b.say.recallReveal(true)
+    await Promise.resolve()
+    expect(shared.at(-1)).toMatchObject({ kind: 'recall', complete: true })
+    const c = rig('2026-12-01T09:59:00Z', shared, two)
     await c.say.enter()
     expect(c.say.state.value.pendingRecall).toBeNull()
   })
