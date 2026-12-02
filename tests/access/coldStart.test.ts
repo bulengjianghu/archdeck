@@ -151,5 +151,51 @@ describe('O17：磁盘缓存', () => {
     vi.resetModules()
     const cached = (await import('../../vite/readHistory')).readSourceHistory(repo, ['x.ts'], opts)
     expect(cached.status === 'ok' && cached.commits[0].subject).toBe('磁盘上的')
+    // 现算的窗口起点（since）按此刻到秒，和第一次不同；其余逐项相同
+    const noSince = (h: typeof first) => ({ ...h, since: undefined })
+    // R-23：合法 JSON、结构不对（空对象、commits 不是数组、提交缺字段、HEAD 对不上）都当没有缓存，现算，之后的请求照常
+    for (const bad of [{}, { ...data, commits: 'x' }, { ...data, commits: [{ hash: 1 }] }, { ...data, head: 'deadbeef' }, []]) {
+      fs.writeFileSync(f, JSON.stringify(bad))
+      vi.resetModules()
+      const m = await import('../../vite/readHistory')
+      expect(noSince(m.readSourceHistory(repo, ['x.ts'], opts))).toEqual(noSince(first))
+      expect(noSince(m.readSourceHistory(repo, ['x.ts'], opts))).toEqual(noSince(first))
+    }
+  })
+
+  it('R-22：git 历史的缓存指纹带上模型层的缺陷判定（history.ts），那份规则改了缓存作废', async () => {
+    const seen: string[] = []
+    vi.doMock('../../vite/diskCache', async orig => {
+      const real = (await orig()) as typeof import('../../vite/diskCache')
+      return { ...real, sourceFingerprint: (rel: string) => (seen.push(rel), real.sourceFingerprint(rel)) }
+    })
+    await import('../../vite/readHistory')
+    vi.doUnmock('../../vite/diskCache')
+    expect(seen).toEqual(expect.arrayContaining(['vite/readHistory.ts', 'src/model/evolution/history.ts']))
+  })
+
+  it('R-23：导入摘要的磁盘条目结构不对就丢掉那一条（那个文件现解析），整份不是对象就整份不用', async () => {
+    const dir = path.join(tmp, 'src23')
+    fs.mkdirSync(dir, { recursive: true })
+    fs.writeFileSync(path.join(dir, 'a.ts'), "import { b } from './b'\nexport const a = b()\n")
+    fs.writeFileSync(path.join(dir, 'b.ts'), 'export const b = () => 1\n')
+    const files = ['a.ts', 'b.ts']
+    const first = (await import('../../vite/readDeps')).readCodeDeps(dir, files, {})
+    const name = fs.readdirSync(cache).find(f => /^parse-/.test(f))!
+    const file = path.join(cache, name)
+    const data = JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, unknown>
+    for (const bad of [
+      { ...data, [path.join(dir, 'a.ts')]: { mtimeMs: 1, size: 1, imports: 'x' } },
+      { ...data, [path.join(dir, 'a.ts')]: { ...(data[path.join(dir, 'a.ts')] as object), imports: [{ spec: 1 }] } },
+      [],
+      'x',
+    ]) {
+      fs.writeFileSync(file, JSON.stringify(bad))
+      vi.resetModules()
+      expect((await import('../../vite/readDeps')).readCodeDeps(dir, files, {})).toEqual(first)
+    }
+    const { isParseEntry } = await import('../../vite/readDeps')
+    expect(isParseEntry(data[path.join(dir, 'a.ts')])).toBe(true)
+    expect(isParseEntry({ mtimeMs: 1, size: 1, imports: [{ spec: 'x', line: 1, kind: 'value', names: [], types: [], inert: [2] }] })).toBe(false)
   })
 })

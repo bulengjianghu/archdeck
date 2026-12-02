@@ -195,8 +195,36 @@ function loadDiskParseCache() {
   const dir = cacheDir()
   if (diskLoaded === dir) return
   diskLoaded = dir
-  const data = readCache<Record<string, ParseEntry>>(dir, PARSE_CACHE_FILE)
-  if (data) for (const [abs, e] of Object.entries(data)) if (!parseCache.has(abs)) parseCache.set(abs, e)
+  const data = readCache<unknown>(dir, PARSE_CACHE_FILE)
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return
+  for (const [abs, e] of Object.entries(data)) if (!parseCache.has(abs) && isParseEntry(e)) parseCache.set(abs, e)
+}
+/** R-23：磁盘上的一条摘要先验结构，不对的条目丢掉（那个文件现解析） */
+export function isParseEntry(v: unknown): v is ParseEntry {
+  if (!v || typeof v !== 'object') return false
+  const o = v as Record<string, unknown>
+  const strings = (a: unknown) => Array.isArray(a) && a.every(x => typeof x === 'string')
+  return (
+    typeof o.mtimeMs === 'number' &&
+    typeof o.size === 'number' &&
+    Array.isArray(o.imports) &&
+    o.imports.every(i => {
+      const x = i as Record<string, unknown> | null
+      return (
+        !!x &&
+        typeof x.spec === 'string' &&
+        typeof x.line === 'number' &&
+        typeof x.kind === 'string' &&
+        strings(x.names) &&
+        strings(x.types) &&
+        (x.heritage === undefined || Array.isArray(x.heritage)) &&
+        (x.inert === undefined || strings(x.inert)) &&
+        (x.reads === undefined || Array.isArray(x.reads)) &&
+        (x.inherits === undefined || Array.isArray(x.inherits)) &&
+        (x.forms === undefined || Array.isArray(x.forms))
+      )
+    })
+  )
 }
 function saveDiskParseCache() {
   if (!diskDirty) return
