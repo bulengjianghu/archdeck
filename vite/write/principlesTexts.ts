@@ -5,14 +5,29 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { isMap, isSeq, parseDocument, stringify, type Document, type YAMLMap } from 'yaml'
-import { emptyNotes, loadModel, normalizeConclusionId, parseDesignNotes, withTargets, type ConclusionVersion } from '../../src/model'
+import {
+  basisRefProblems,
+  designConclusions,
+  emptyNotes,
+  liveDecisions,
+  loadModel,
+  normalizeConclusionId,
+  parseDesignNotes,
+  THEME_ID,
+  withTargets,
+  type ConclusionVersion,
+} from '../../src/model'
 import { DESIGNS_DIR, readModelDir } from '../readModelDir'
 import { WriteError, WriteFailure } from './atomic'
 
 export const PRINCIPLES_DIR = 'principles'
 export const GOALS_FILE = `${PRINCIPLES_DIR}/goals.yaml`
 export const PRINCIPLES_FILE = `${PRINCIPLES_DIR}/principles.yaml`
-export const conclusionsFile = (theme: string) => `${PRINCIPLES_DIR}/conclusions/${theme}.yaml`
+export const conclusionsFile = (theme: string) => {
+  // R-03：主题名拼进路径，先校验形状（不许 ../ 之类越出 principles/conclusions/）
+  if (!THEME_ID.test(theme)) throw new WriteError(`主题「${theme}」不是合法的主题 ID（字母数字开头，只含字母数字 . _ -）`)
+  return `${PRINCIPLES_DIR}/conclusions/${theme}.yaml`
+}
 
 export const HEAD = '# 原则目录（人拥有，M34）：只经设计改（ADR-0099 E3）；归档时由写入层写进（CL-10）\n'
 
@@ -54,8 +69,17 @@ export function principlePromotionTexts(dir: string, root: string, design: strin
   const notes = fs.existsSync(notesFile) ? parseDesignNotes(fs.readFileSync(notesFile, 'utf8')).notes : emptyNotes()
   if (!notes.decisions.some(d => d.basis)) return out
   const files = readModelDir(dir, root).files
-  const prin = loadModel(files).index.model.principles
+  const loaded = loadModel(files).index
+  const prin = loaded.model.principles
   if (!prin) return out
+  // R-02：算不出、引用失效或已取代的写法不归档（否则人认可的结论变化会悄悄丢掉）；旧版本引用由检查单在认可前拦
+  const own = designConclusions(design, notes)
+  const bad = loaded.principles
+    ? liveDecisions(notes)
+        .flatMap(d => basisRefProblems(loaded.principles, d, own))
+        .filter(x => x.kind !== 'old')
+    : []
+  if (bad.length) throw new WriteError(`归档写结论：设计记录里的决定写法不对，先改再归档——${bad.map(x => x.text).join('；')}`)
   const { principles, ops } = withTargets(prin, [{ design, notes, at }], 'promote', commit)
   if (!ops.some(o => o.kind !== 'supersede' || o.by)) return out
   const text = (rel: string) => out.get(rel) ?? files.find(f => f.path === rel)?.text ?? null
@@ -69,6 +93,7 @@ export function principlePromotionTexts(dir: string, root: string, design: strin
       if (!node) throw new WriteError(`归档写结论：${rel} 里找不到 ${op.conclusion}`)
       const after = byId.get(op.conclusion)!
       node.set('name', after.name)
+      if (after.supersedes?.length) node.set('supersedes', doc.createNode(after.supersedes))
       node.set('versions', doc.createNode(after.versions.map(versionNode)))
       out.set(rel, doc.toString({ lineWidth: 0 }))
     } else if (op.kind === 'add') {
@@ -122,7 +147,7 @@ export function bootstrapTexts(input: string): Map<string, string> {
   const conclusions = Array.isArray(raw.conclusions) ? (raw.conclusions as { theme?: unknown }[]) : []
   const byTheme = new Map<string, unknown[]>()
   for (const c of conclusions) {
-    const t = typeof c?.theme === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(c.theme) ? c.theme : 'misc'
+    const t = typeof c?.theme === 'string' && THEME_ID.test(c.theme) ? c.theme : 'misc'
     byTheme.set(t, [...(byTheme.get(t) ?? []), c])
   }
   for (const [t, list] of byTheme) out.set(conclusionsFile(t), yaml({ conclusions: list }))

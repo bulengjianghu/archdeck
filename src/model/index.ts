@@ -184,6 +184,7 @@ export {
   CONCLUSION_STATUSES,
   PRINCIPLE_CHECK_KINDS,
   SOURCE_FATES,
+  THEME_ID,
   VERSION_STATES,
   conclusionLabel,
   normalizeConclusionId,
@@ -239,6 +240,7 @@ export { sha1Hex } from './principles/sha1'
 export {
   UNROOTED_SINCE,
   basisRefProblems,
+  basisShapeProblems,
   checksUnrooted,
   decisionsOfChange,
   designConclusions,

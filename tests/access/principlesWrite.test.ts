@@ -13,6 +13,7 @@ import { registerOwned } from '../../vite/governanceStore'
 import { readDecisions } from '../../vite/write/decisions'
 import { setStatus, writeNotes } from '../../vite/write/actions'
 import { bootstrapPrinciples, principlePromotionTexts, refreshAnchors } from '../../vite/write/principles'
+import { conclusionsFile } from '../../vite/write/principlesTexts'
 import { designSketchHashes } from '../../vite/write/status'
 import type { WriteCtx } from '../../vite/write/types'
 
@@ -173,6 +174,42 @@ describe('CL-10 归档晋升：设计的结论变化写进根目录、转现行�
     expect(c.versions[1]).toMatchObject({ design: 'd', decision: 'd1', commit: '0e4c6bae00000000000000000000000000000000' })
     expect(c.source![0].conclusionFp).toBe(anchorFingerprint(C_TEXT))
     expect(index.principles!.conclusions.get('d-d2')).toMatchObject({ name: '说一说', versions: [{ v: 1, state: 'current', for: ['GO1'] }] })
+  })
+})
+
+describe('R-02、R-03 写入层：算不出的写法不收；能算的归档真正落盘；主题不许带路径', () => {
+  beforeEach(() => seed({ createdAt: '2026-12-02' }))
+  const C = { name: '界面只看', text: '新文字', theme: 'ownership' }
+  it('② 只取代不立接替者、③ 新立撞已有 ID、主题带路径 → 这一条不收（basis.ref）', async () => {
+    expect((await note({ basis: { supersedesConclusions: ['dethrone-d1'] } })).rejected[0]).toMatchObject({
+      code: 'refused',
+      field: 'basis',
+      value: 'cl:dethrone-d1',
+    })
+    expect((await note({ basis: { basedOn: ['SP1'], conclusion: { ...C, id: '0019-1' } } })).rejected[0]).toMatchObject({ value: 'cl:0019-1' })
+    expect((await note({ basis: { basedOn: ['SP1'], conclusion: { ...C, theme: '../../rules' } } })).rejected[0]).toMatchObject({ value: 'theme:../../rules' })
+    expect(fs.existsSync(path.join(P, 'designs/d/notes.yaml'))).toBe(false)
+  })
+  it('① 修订同时取代 + ④ 带版本的修订引用：归档写出新版本，且把 supersedes 写上', async () => {
+    expect((await note({ basis: { basedOn: ['SP1'], revises: '0019-1@v1', supersedesConclusions: ['dethrone-d1'], conclusion: C } })).outcome).toBe('applied')
+    const texts = principlePromotionTexts(P, src, 'd', '2026-12-03', '0e4c6bae00000000000000000000000000000000')
+    const files = readModelDir(P, src).files.map(f => (texts.has(f.path) ? { ...f, text: texts.get(f.path)! } : f))
+    const pr = loadModel(files).index.principles!
+    expect(pr.conclusions.get('0019-1')!.versions.map(v => [v.v, v.state])).toEqual([
+      [1, 'old'],
+      [2, 'current'],
+    ])
+    expect(pr.conclusions.get('0019-1')!.supersedes).toEqual(['dethrone-d1'])
+    expect(pr.statusOf('dethrone-d1')).toBe('superseded')
+  })
+  it('手改设计记录绕过写入层：归档报错不写，主题文件名也校验', () => {
+    write(
+      'designs/d/notes.yaml',
+      "notes:\n  decisions:\n    - { id: d1, question: q, choice: c, basis: { basedOn: [SP1], conclusion: { name: x, text: y, theme: '../../rules' } } }\n",
+    )
+    expect(() => principlePromotionTexts(P, src, 'd', '2026-12-03')).toThrow(/主题/)
+    expect(() => conclusionsFile('../../rules')).toThrow(/主题/)
+    expect(conclusionsFile('ownership')).toBe('principles/conclusions/ownership.yaml')
   })
 })
 

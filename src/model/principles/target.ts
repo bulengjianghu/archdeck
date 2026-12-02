@@ -4,7 +4,7 @@
  * - 归档（实现完成）时同一批变化转为现行（mode 'promote'：新版本 current、上一现行版转 old、写 commit），由写入层写进根目录 principles/。
  * 纯函数：输入原则目录与各设计的决定，输出新的原则目录与变化清单。
  */
-import { normalizeConclusionId, type Conclusion, type ConclusionVersion } from '../contracts/principles'
+import { parseConclusionRef, type Conclusion, type ConclusionVersion } from '../contracts/principles'
 import { decisionConclusionId, liveDecisions, type DesignNotes } from '../design/notes'
 import type { PrinciplesModel, SourceLoc } from '../types'
 import { currentVersion } from './index'
@@ -49,13 +49,15 @@ export function withTargets(
   const byId = new Map(list.map(c => [c.id, c]))
   const ops: ConclusionOp[] = []
   const state: ConclusionVersion['state'] = mode === 'promote' ? 'current' : 'target'
+  /** 引用规整（R-02 ④：`0019·1`、`0019-1@v1` 都认）并只留存在的 */
+  const refsIn = (xs: readonly string[] | undefined) => [...new Set((xs ?? []).map(x => parseConclusionRef(x).id))].filter(s => byId.has(s))
   for (const d of designs)
     for (const dec of liveDecisions(d.notes)) {
       const b = dec.basis
       if (!b) continue
       const stamp = { at: d.at, design: d.design, decision: dec.id, ...(mode === 'promote' && commit ? { commit } : {}) }
       if (b.revises && b.conclusion) {
-        const c = byId.get(normalizeConclusionId(b.revises))
+        const c = byId.get(parseConclusionRef(b.revises).id)
         if (!c) continue
         const cur = currentVersion(c)
         const v = Math.max(0, ...c.versions.map(x => x.v)) + 1
@@ -71,12 +73,16 @@ export function withTargets(
         })
         if (b.conclusion.name !== c.name) c.name = b.conclusion.name
         ops.push({ kind: 'revise', conclusion: c.id, design: d.design, decision: dec.id, v })
+        // R-02 ①：修订同时取代别的结论——修订后的它接替
+        const supR = refsIn(b.supersedesConclusions).filter(s => s !== c.id)
+        if (supR.length) c.supersedes = [...new Set([...(c.supersedes ?? []), ...supR])]
+        for (const s of supR) ops.push({ kind: 'supersede', conclusion: s, design: d.design, decision: dec.id, by: c.id })
         continue
       }
       if (b.conclusion) {
         const id = decisionConclusionId(d.design, dec)!
         if (byId.has(id)) continue
-        const sup = (b.supersedesConclusions ?? []).filter(s => byId.has(s))
+        const sup = refsIn(b.supersedesConclusions)
         const c: Conclusion & { src: SourceLoc } = {
           id,
           name: b.conclusion.name,
@@ -91,7 +97,7 @@ export function withTargets(
         for (const s of sup) ops.push({ kind: 'supersede', conclusion: s, design: d.design, decision: dec.id, by: id })
         continue
       }
-      for (const s of b.supersedesConclusions ?? []) if (byId.has(s)) ops.push({ kind: 'supersede', conclusion: s, design: d.design, decision: dec.id })
+      for (const s of refsIn(b.supersedesConclusions)) ops.push({ kind: 'supersede', conclusion: s, design: d.design, decision: dec.id })
     }
   return { principles: { ...prin, conclusions: list }, ops }
 }

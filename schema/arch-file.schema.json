@@ -398,7 +398,8 @@
         "properties": {
           "id": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
           },
           "name": {
             "type": "string"
@@ -1653,7 +1654,8 @@
           "type": "string"
         },
         "theme": {
-          "type": "string"
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
         },
         "versions": {
           "type": "array",

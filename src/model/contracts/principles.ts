@@ -51,6 +51,9 @@ export interface Goal {
   source?: SourceAnchor[]
 }
 
+/** 主题 ID 的形状：也是结论文件名 principles/conclusions/<主题>.yaml，不许带路径（R-03） */
+export const THEME_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
+
 export interface Theme {
   id: string
   name: string

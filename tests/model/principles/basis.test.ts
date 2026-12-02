@@ -2,7 +2,7 @@
  * 第二十九轮 C3（M37、SY-11、SY-13、CL-9–CL-11）：决定的 basis、检查单新项、目标态。
  */
 import { describe, expect, it } from 'vitest'
-import { basisOf, emptyNotes, isRooted, loadModel, parseDesignNotes, principlesIndex, rootingItems, serializeNotes, withTargets, type DesignNotes } from '../../../src/model'
+import { basisOf, basisShapeProblems, emptyNotes, isRooted, loadModel, parseDesignNotes, principlesIndex, rootingItems, serializeNotes, withTargets, type DesignNotes } from '../../../src/model'
 import { addDecision } from '../../../src/model/design/notes'
 import { withPrinciples } from './fixture'
 
@@ -52,6 +52,39 @@ describe('检查单新项（15 §3.3）', () => {
     expect(rootingItems({ design: 'x', notes: n, principles: p(), createdAt: '2026-12-01', changeKeys: keys })).toEqual([])
     expect(rootingItems({ design: 'x', notes: n, principles: p(), changeKeys: keys })).toEqual([])
     expect(rootingItems({ design: 'x', notes: n, changeKeys: keys, createdAt: '2026-12-02' })).toEqual([])
+  })
+})
+
+describe('R-02 算不出的写法：写入、检查单、归档同一套判定；R-03 主题 ID', () => {
+  const C = { name: 'n', text: 't', theme: 'view' }
+  const shapes = (basis: Record<string, unknown>) => basisShapeProblems(p(), { id: 'd1', basis: basis as never }).map(x => x.ref)
+  it('只取代不立接替者、只修订不写新文字、新立撞已有 ID、修订又取代自己、主题带路径 → shape', () => {
+    expect(shapes({ supersedesConclusions: ['dethrone-d1'] })).toEqual(['cl:dethrone-d1'])
+    expect(shapes({ revises: '0019-1' })).toEqual(['cl:0019-1'])
+    expect(shapes({ basedOn: ['SP1'], conclusion: { ...C, id: '0019-1' } })).toEqual(['cl:0019-1'])
+    expect(shapes({ revises: '0019-1', supersedesConclusions: ['0019·1'], conclusion: C })).toEqual(['cl:0019-1'])
+    expect(shapes({ basedOn: ['SP1'], conclusion: { ...C, theme: '../../rules' } })).toEqual(['theme:../../rules'])
+    // 支持的：修订同时取代别的、带版本的修订引用
+    expect(shapes({ revises: '0019-1', supersedesConclusions: ['dethrone-d1'], conclusion: C })).toEqual([])
+    expect(shapes({ revises: '0019-1@v2', conclusion: C })).toEqual([])
+  })
+  it('检查单：shape 拦认可（decision.shape）；主题没登记也拦（conclusion.ref-missing）', () => {
+    const n = notesWith({ basis: { basedOn: ['SP1'], conclusion: { ...C, theme: 'nope' } } })
+    const bad: DesignNotes = { ...n, decisions: [...n.decisions, { ...n.decisions[0], id: 'd2', basis: { supersedesConclusions: ['dethrone-d1'] } }] }
+    const items = rootingItems({ design: 'x', notes: bad, principles: p(), createdAt: '2026-12-02', changeKeys: [] })
+    expect(items.map(i => [i.key, i.blocks])).toEqual([
+      ['conclusion.ref-missing:d1', true],
+      ['decision.shape:d2', true],
+    ])
+  })
+  it('④ 带版本的修订引用进目标态；① 修订同时取代：接替者是修订后的它', () => {
+    const n = notesWith({ basis: { revises: '0019-1@v2', supersedesConclusions: ['dethrone-d1'], conclusion: { ...C, name: '界面只看问说认可' } } })
+    const { principles, ops } = withTargets(loadModel(withPrinciples()).index.model.principles!, [{ design: 'x', notes: n, at: '2026-12-03' }])
+    expect(ops.map(o => [o.kind, o.conclusion, o.by ?? null])).toEqual([
+      ['revise', '0019-1', null],
+      ['supersede', 'dethrone-d1', '0019-1'],
+    ])
+    expect(principles.conclusions.find(c => c.id === '0019-1')!.supersedes).toEqual(['dethrone-d1'])
   })
 })
 

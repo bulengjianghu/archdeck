@@ -4,7 +4,7 @@
  * - 依据引用：引不存在的（AP-77 写入时就不收）、旧版本、已取代的（CL-9 拦认可）。
  * - 改动的决定说明：改动项键没被任何未作废决定的 changes 覆盖（Q2、SY-13）。
  */
-import { conclusionLabel, parseConclusionRef, type PrinciplesIndex } from '../contracts/principles'
+import { conclusionLabel, parseConclusionRef, THEME_ID, type PrinciplesIndex } from '../contracts/principles'
 import { decisionConclusionId, isRooted, liveDecisions, type DesignNotes, type NoteDecision } from '../design/notes'
 import { currentVersion, targetVersion } from './index'
 
@@ -14,7 +14,8 @@ export const UNROOTED_SINCE = '2026-12-02'
 /** CL-11：这份设计要不要查无根（没有 createdAt 的是旧设计） */
 export const checksUnrooted = (createdAt: string | undefined): boolean => !!createdAt && createdAt.slice(0, 10) >= UNROOTED_SINCE
 
-export type BasisRefKind = 'missing' | 'old' | 'superseded'
+/** shape：目标态 / 归档算不出的写法（R-02），写入就拒、检查单也拦 */
+export type BasisRefKind = 'missing' | 'old' | 'superseded' | 'shape'
 
 export interface BasisRefProblem {
   decision: string
@@ -61,8 +62,34 @@ export function basisRefProblems(p: PrinciplesIndex | undefined, d: Pick<NoteDec
   if (b.revises) conclusionRef(b.revises, '修订')
   for (const x of b.supersedesConclusions ?? []) conclusionRef(x, '取代')
   for (const g of b.conclusion?.for ?? []) if (!p.goals.has(g)) out.push({ decision: d.id, kind: 'missing', ref: `go:${g}`, text: `决定 ${d.id} 立的结论为了的目标 ${g} 不存在` })
-  if (b.conclusion && !p.themes.some(t => t.id === b.conclusion!.theme))
+  out.push(...basisShapeProblems(p, d))
+  if (b.conclusion && THEME_ID.test(b.conclusion.theme) && !p.themes.some(t => t.id === b.conclusion!.theme))
     out.push({ decision: d.id, kind: 'missing', ref: `theme:${b.conclusion.theme}`, text: `决定 ${d.id} 立的结论的主题 ${b.conclusion.theme} 没有登记` })
+  return out
+}
+
+/**
+ * R-02：目标态（withTargets）与归档晋升只认这几种写法，别的在写入层（AP-77）就拒、检查单拦认可、归档报错：
+ * - 修订：revises + conclusion（新文字）；conclusion.id 不写或等于 revises；可同时取代别的结论（修订后的它接替）；
+ * - 新立：conclusion（没有 revises），id 不得撞上已有结论；可带 supersedesConclusions（新结论接替）；
+ * - 只取代不立接替者、只写 revises 不写新文字：不支持（CL-5 已取代要有接替者的现行版）。
+ * 引用一律按 parseConclusionRef 规整（`0019·1`、`0019-1@v1` 同一条）。
+ */
+export function basisShapeProblems(p: PrinciplesIndex | undefined, d: Pick<NoteDecision, 'id' | 'basis'>): BasisRefProblem[] {
+  const b = d.basis
+  if (!b) return []
+  const out: BasisRefProblem[] = []
+  const no = (ref: string, text: string) => out.push({ decision: d.id, kind: 'shape', ref, text: `决定 ${d.id} ${text}` })
+  const revises = b.revises ? parseConclusionRef(b.revises).id : undefined
+  if (revises && !b.conclusion) no(`cl:${revises}`, `修订 ${conclusionLabel(revises)} 要写修订后的文字（basis.conclusion）`)
+  if (!revises && !b.conclusion && b.supersedesConclusions?.length) no(`cl:${parseConclusionRef(b.supersedesConclusions[0]).id}`, '只写了取代、没立接替的结论：写 basis.conclusion 立一条接替它，或改为修订（revises）')
+  if (b.conclusion && !THEME_ID.test(b.conclusion.theme)) no(`theme:${b.conclusion.theme}`, `立的结论的主题「${b.conclusion.theme}」不是合法的主题 ID（字母数字开头，只含字母数字 . _ -）`)
+  if (b.conclusion?.id) {
+    const cid = parseConclusionRef(b.conclusion.id).id
+    if (revises && cid !== revises) no(`cl:${cid}`, `修订 ${conclusionLabel(revises)} 时 conclusion.id 只能不写或写 ${conclusionLabel(revises)}`)
+    if (!revises && p?.conclusions.has(cid)) no(`cl:${cid}`, `立的结论 ID ${conclusionLabel(cid)} 已存在：要改它就写 revises`)
+  }
+  for (const s of b.supersedesConclusions ?? []) if (revises && parseConclusionRef(s).id === revises) no(`cl:${revises}`, `不能同时修订又取代 ${conclusionLabel(revises)}`)
   return out
 }
 

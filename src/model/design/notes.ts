@@ -5,7 +5,7 @@
  * 换一个前端（命令行、导出脚本）这份记录照样要读，所以在模型层。
  */
 import { parse, stringify } from 'yaml'
-import { normalizeConclusionId, type DecisionBasis } from '../contracts/principles'
+import { normalizeConclusionId, parseConclusionRef, type DecisionBasis } from '../contracts/principles'
 
 export const DESIGN_NOTES_FILE = 'notes.yaml'
 
@@ -196,7 +196,8 @@ export const isRooted = (d: Pick<NoteDecision, 'basis'>): boolean => {
 export const decisionConclusionId = (design: string, d: Pick<NoteDecision, 'id' | 'basis'>): string | null => {
   const b = d.basis
   if (!b?.conclusion) return null
-  return b.conclusion.id ?? b.revises ?? `${design}-${d.id}`
+  const raw = b.conclusion.id ?? b.revises
+  return raw ? parseConclusionRef(raw).id : `${design}-${d.id}`
 }
 
 export interface ParsedNotes {
