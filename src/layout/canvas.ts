@@ -289,10 +289,12 @@ function withSpreadLabels(
   const obstacles = [...labelObstacles(pv), ...tips, ...(opts.extra ?? [])]
   const moved = spreadLabels(slots, obstacles, opts.chainOnly ? [] : lines)
   // 原型 12 号⑤：芯片聚合的标签压到线的标签时，挪到芯片背离本框的一侧
-  const boxes = slots.map(s => {
-    const at = moved.get(s.id) ?? s.at
-    return { x: at.x - s.w / 2, y: at.y - 8, w: s.w, h: 16 }
-  })
+  const boxes = slots
+    .filter(s => !moved.get(s.id)?.folded)
+    .map(s => {
+      const at = moved.get(s.id) ?? s.at
+      return { x: at.x - s.w / 2, y: at.y - 8, w: s.w, h: 16 }
+    })
   const hits = (r: { x: number; y: number; w: number; h: number }) =>
     boxes.some(b => r.x < b.x + b.w + 2 && b.x < r.x + r.w + 2 && r.y < b.y + b.h + 2 && b.y < r.y + r.h + 2)
   const chipAt = new Map<string, { x: number; y: number }>()
@@ -313,7 +315,11 @@ function withSpreadLabels(
   }
   if (!moved.size && !chipAt.size) return edges
   return edges.map(e => {
-    if (moved.has(e.id)) return { ...e, data: { ...e.data, route: { ...e.data.route, label: moved.get(e.id)! } } }
+    const m = moved.get(e.id)
+    if (m) {
+      const { folded, ...at } = m
+      return { ...e, data: { ...e.data, route: { ...e.data.route, label: at }, ...(folded ? { labelFolded: folded } : {}) } }
+    }
     const c = chipAt.get(e.id)
     const mk = e.data.mark
     return c && mk?.kind === 'chip' ? { ...e, data: { ...e.data, mark: { ...mk, at: c } } } : e

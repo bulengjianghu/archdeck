@@ -106,7 +106,11 @@ export function layoutRows(view: LevelView, tiers: LayoutTiers | null, opts: Lay
   for (const e of view.edges.filter(x => lineOf.has(x.from) && lineOf.has(x.to) && x.from !== x.to).sort(byId))
     if (!pairFirst.has(`${e.from}=>${e.to}`)) pairFirst.set(`${e.from}=>${e.to}`, e)
   const inner = [...pairFirst.values()]
-  const outside = view.edges.filter(e => isOutsideEdge(view, e)).sort(byId)
+  // F6（IA-70）：框外芯片、参与者的线画布同样按模块对每个方向合成一条——端口每对只排一个
+  const outsideFirst = new Map<string, ViewEdge>()
+  for (const e of view.edges.filter(x => isOutsideEdge(view, x)).sort(byId))
+    if (!outsideFirst.has(`${e.from}=>${e.to}`)) outsideFirst.set(`${e.from}=>${e.to}`, e)
+  const outside = [...outsideFirst.values()]
   // 同一排的边先按左右两端区间与已定的横段数挑上方或下方的空隙
   const gapLoad = new Map<number, Seg[]>()
   const addSeg = (s: Seg) => gapLoad.set(s.gap, [...(gapLoad.get(s.gap) ?? []), s])
@@ -351,6 +355,11 @@ export function layoutRows(view: LevelView, tiers: LayoutTiers | null, opts: Lay
   }
   const outsideIds = new Set(outside.map(e => e.id))
   for (const x of ends) if (outsideIds.has(x.key.slice(0, x.key.lastIndexOf('#')))) ports.set(x.key, at(x.key, x.node, x.side))
+  for (const e of view.edges) {
+    const f = outsideFirst.get(`${e.from}=>${e.to}`)
+    if (!f || f.id === e.id) continue
+    for (const end of ['out', 'in'] as const) if (ports.has(`${f.id}#${end}`)) ports.set(`${e.id}#${end}`, ports.get(`${f.id}#${end}`)!)
+  }
 
   // L32：重合或挨得太近的段再分一次轨（不穿节点）
   const tracked = allocateTracks(

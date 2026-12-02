@@ -208,6 +208,8 @@ export interface RouteEdgeData {
   selected: boolean
   /** L25：鼠标悬停——衬边 + 投影、线加粗、提到最上层（画布局部状态，GraphCanvas 叠加） */
   hovered?: boolean
+  /** F4（第二十九轮）：标签沿线找不到空位，收进悬停——只在悬停或选中这条线时写出来（不占位） */
+  labelFolded?: true
   /** L24、L25：悬停回调边时它配对的正向边——减一档（只垫衬边） */
   hoverPair?: boolean
   dim: boolean

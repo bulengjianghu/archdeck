@@ -341,10 +341,16 @@ function along(pts: readonly { x: number; y: number }[], t: number): { x: number
 /**
  * 按（rank、ID）次序逐条放。原位置不压已放的标签（留 LABEL_GAP 的空）与障碍、不压别的线就不动；挪去的位置「好」= 这些之外还不压还没放的标签的原位置；
  * 「可用」= 不压已放的标签（至少 2 px）与障碍。沿自己的线试 0.5、0.4、0.6、0.3、0.7、0.2、0.8、0.12、0.88 处，
- * 取第一个好的；再试贴在线旁（竖段右、左，横段上、下）的；没有好的、原位置又不可用时取第一个可用的；都不行留原位。同样的输入同样的输出；只返回挪了位置的。
+ * 取第一个好的；再试贴在线旁（竖段右、左，横段上、下）的；没有好的、原位置又不可用时取第一个可用的。
+ * F4（第二十九轮）：都不行时（原位置压着已放的标签或障碍、沿线也找不到空位）这个标签收进悬停——返回的位置带 folded，不占位，
+ * 画布只在悬停或选中这条线时写出来；主语标签（rank 0，如承载链段）不收。同样的输入同样的输出；只返回挪了位置或收起的。
  */
-export function spreadLabels(slots: readonly LabelSlot[], obstacles: readonly Rect[], lines: readonly LabelLine[] = []): Map<string, { x: number; y: number }> {
-  const moved = new Map<string, { x: number; y: number }>()
+export function spreadLabels(
+  slots: readonly LabelSlot[],
+  obstacles: readonly Rect[],
+  lines: readonly LabelLine[] = [],
+): Map<string, { x: number; y: number; folded?: true }> {
+  const moved = new Map<string, { x: number; y: number; folded?: true }>()
   const placed: Rect[] = []
   const order = [...slots].sort((a, b) => (a.rank ?? 1) - (b.rank ?? 1) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
   // 还没放的标签的原位置：挪开时也不挪到它们身上（它们多半原地不动）
@@ -384,6 +390,9 @@ export function spreadLabels(slots: readonly LabelSlot[], obstacles: readonly Re
       if (c) {
         at = c
         moved.set(s.id, c)
+      } else if ((s.rank ?? 1) > 0 && !usable(at)) {
+        moved.set(s.id, { ...at, folded: true })
+        continue
       }
     }
     placed.push(boxAt(at, s.w))

@@ -332,7 +332,17 @@ export function spreadSceneLabels(lines: readonly CheckLine[], pv: PositionedVie
     [...labelObstacles(pv), ...tips],
     lines.map(l => ({ id: l.id, points: l.points })),
   )
-  return moved.size ? lines.map(l => (moved.has(l.id) && l.label ? { ...l, label: { ...l.label, at: moved.get(l.id)! } } : l)) : [...lines]
+  return moved.size ? lines.map(l => placedLabel(l, moved.get(l.id))) : [...lines]
+}
+
+/** 挪了位置的标签换位置；F4 收进悬停的标签静息不画，不量 */
+function placedLabel(l: CheckLine, m: { x: number; y: number; folded?: true } | undefined): CheckLine {
+  if (!m || !l.label) return l
+  if (m.folded) {
+    const { label: _label, ...rest } = l
+    return rest
+  }
+  return { ...l, label: { ...l.label, at: { x: m.x, y: m.y } } }
 }
 
 /** ADR-0091：聚焦 focus 时画布画出的收束线（标签与 makeEdge 同口径：束头「×N · k 个模块」、机制；单根不写数、混合只在悬停说明） */
@@ -468,7 +478,7 @@ function contrastSceneLines(
     // 与画布同（审核 I3）：标签尽量不落在别的线上
     out.map(l => ({ id: l.id, points: l.points })),
   )
-  return out.map(l => (moved.has(l.id) && l.label ? { ...l, label: { ...l.label, at: moved.get(l.id)! } } : l))
+  return out.map(l => placedLabel(l, moved.get(l.id)))
 }
 
 /** facts 为 false 时按没有代码事实的布局量（设计版本、提交版本：只按交互边与允许边，不分层） */

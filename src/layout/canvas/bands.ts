@@ -45,6 +45,8 @@ export function mergeBandEdges(pv: PositionedView): BandMerge {
   const mixedKinds = new Set<string>()
   const replace = new Map<string, ViewEdge>()
   const routes = new Map(pv.edges)
+  // F6：框外的线由画布另行走线（outsideRoutes），框内那一端用布局排好的端口——合成的一束沿用这一组第一条的端口
+  const ports = pv.ports ? new Map(pv.ports) : undefined
   for (const [, list] of groups) {
     if (list.length < 2) continue
     const first = list[0]
@@ -72,13 +74,18 @@ export function mergeBandEdges(pv: PositionedView): BandMerge {
     // 走线取这一组里布局给的第一条（布局按种类各排了一条，合成后只画一条）
     const r = list.map(e => pv.edges.get(e.id)).find(Boolean)
     if (r) routes.set(id, r)
+    if (ports)
+      for (const end of ['out', 'in'] as const) {
+        const p = list.map(e => pv.ports!.get(`${e.id}#${end}`)).find(Boolean)
+        if (p) ports.set(`${id}#${end}`, p)
+      }
   }
   if (!merged.size) {
     memo.set(pv, empty)
     return empty
   }
   const edges = view.edges.flatMap(e => (replace.has(e.id) ? [replace.get(e.id)!] : into.has(e.id) ? [] : [e]))
-  const out: BandMerge = { pv: { ...pv, view: { ...view, edges }, edges: routes }, merged, into, mixedKinds }
+  const out: BandMerge = { pv: { ...pv, view: { ...view, edges }, edges: routes, ...(ports ? { ports } : {}) }, merged, into, mixedKinds }
   memo.set(pv, out)
   return out
 }

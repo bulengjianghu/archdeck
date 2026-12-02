@@ -6,7 +6,7 @@ import { NODE_SIZE, sizeOf, type Box, type EdgeRoute, type Point, type Positione
 import { tierTextBoxes } from './tiers'
 import { frameTitleBox } from './frame'
 import { composePill, pillWidth, type TagPart } from './labels'
-import { ARRIVE, BusyLines, allocateTracks, clampStub, detour, frameLines, placeLabelBoxes, type PortAt } from './routing'
+import { ARRIVE, BusyLines, allocateTracks, clampStub, detour, frameLines, placeLabelBoxes, tidyRoute, type PortAt } from './routing'
 
 // ── 外部参与者（A7）────────────────────────────────────────────
 
@@ -426,7 +426,7 @@ export function outsideRoutes(
   const busy = new BusyLines()
   for (const l of fixed) busy.add(l.points)
   const base = group.flatMap(e => {
-    const r = outsideRoute(pv, e, group, busy)
+    const r = outsideRoute(pv, e, group, busy, true)
     return r ? [{ id: e.id, points: r.points }] : []
   })
   // L32：elk 排好的内部边只占不动，分轨时避开它们、框线与节点
@@ -434,11 +434,12 @@ export function outsideRoutes(
   // 审核 G11：框标题也是障碍（线不压框标题）
   const title = frameTitleBox(pv)
   const texts = [...tierTextBoxes(pv.tiers), ...(title ? [title] : [])]
-  const tracks = allocateTracks(base, PARALLEL_GAP, {
+  const tracks0 = allocateTracks(base, PARALLEL_GAP, {
     // F3：环组框也是框线
     fixed: [...fixed, ...frameLines([pv.parentFrame, pv.frame, ...(pv.tiers?.groups ?? []).map(g => g.box)])],
     obstacles: [...pv.nodes.values(), ...texts],
   })
+  const tracks = new Map([...tracks0].map(([id, pts]) => [id, tidyRoute(pts)] as const))
   // L33：标签按实际尺寸放在各自的轨道上，不压节点、内部边的标签与彼此
   const byId = new Map(group.map(e => [e.id, e]))
   const innerLabels = [
@@ -534,7 +535,7 @@ function across(p: PortAt, box: Box, other: Box, compass: Compass, otherCompass:
 /** 从顶 / 底边绕出的短桩长度（到那条水平线） */
 const STUB_OUT = 14
 
-function outsideRoute(pv: PositionedView, e: ViewEdge, group?: readonly ViewEdge[], busy?: BusyLines): EdgeRoute | undefined {
+function outsideRoute(pv: PositionedView, e: ViewEdge, group?: readonly ViewEdge[], busy?: BusyLines, joints = false): EdgeRoute | undefined {
   const a = pv.nodes.get(e.from)
   const b = pv.nodes.get(e.to)
   const na = pv.view.nodes.find(n => n.id === e.from)
@@ -577,5 +578,5 @@ function outsideRoute(pv: PositionedView, e: ViewEdge, group?: readonly ViewEdge
     boxes,
   )
   // 两端自身也是障碍：中间三段（横、竖通道、横）都在两端的短桩之外，不能穿过它们；L32：短桩不伸进对面的节点
-  return { points: detour(clampStub(from, boxes), clampStub(to, boxes), boxes, busy) }
+  return { points: detour(clampStub(from, boxes), clampStub(to, boxes), boxes, busy, joints) }
 }
