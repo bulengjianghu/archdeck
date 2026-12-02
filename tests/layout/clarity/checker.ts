@@ -22,6 +22,8 @@ export interface CheckLine {
   label?: { at: Point; text: string; w?: number }
   /** 两端节点 ID：线可以从它们的边上出入 */
   ends: readonly [string, string]
+  /** 画布上这条线是选中的（L79 例外，终审 R-21）：标签先放、硬放不收、占位 */
+  selected?: true
 }
 
 export interface Obstacle {

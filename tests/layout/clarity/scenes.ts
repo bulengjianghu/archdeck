@@ -243,7 +243,7 @@ export async function restLines(project: Project, level: string, perspective: Pe
   return scenes ? (scenes[0]?.lines ?? []) : null
 }
 
-async function levelScenes({ index, report, carriers }: Project, level: string, perspective: Perspective): Promise<Scene[] | null> {
+export async function levelScenes({ index, report, carriers }: Project, level: string, perspective: Perspective): Promise<Scene[] | null> {
   let view: LevelView
   try {
     view = projectLevel(index, level)
@@ -293,7 +293,7 @@ async function levelScenes({ index, report, carriers }: Project, level: string, 
     // 单独选中一条核心跨层边（矩阵格 e:）：画布用 hopRoutes 另行走正交线，走不出来才退回布局给的曲线（canvas.ts，同一个走线器）
     for (const e of view.coreEdges ?? []) {
       const r = hopRoutes(pv, [e]).get(e.id) ?? pv.coreEdges.get(e.id)
-      if (r) scenes.push({ lines: [...base, lineOf(index, view, e, r, up, `core:${e.id}`)], obstacles, frames, anchors })
+      if (r) scenes.push({ lines: [...base, { ...lineOf(index, view, e, r, up, `core:${e.id}`), selected: true }], obstacles, frames, anchors })
     }
   } else {
     const inner = mview.edges.flatMap(e => {
@@ -327,7 +327,8 @@ export function spreadSceneLabels(lines: readonly CheckLine[], pv: PositionedVie
     ? lines.flatMap(l => (l.points.length ? [l.points[l.points.length - 1], l.points[0]].map(p => ({ x: p.x - 7, y: p.y - 7, w: 14, h: 14 })) : []))
     : []
   const moved = spreadLabels(
-    lines.flatMap(l => (l.label ? [{ id: l.id, points: l.points, at: l.label.at, w: l.label.w ?? labelWidth(l.label.text) }] : [])),
+    // 与画布同（L79 例外，终审 R-21）：选中的线的标签 rank 0——先放、放不下也不收、占位
+    lines.flatMap(l => (l.label ? [{ id: l.id, points: l.points, at: l.label.at, w: l.label.w ?? labelWidth(l.label.text), rank: l.selected ? 0 : 1 }] : [])),
     [...labelObstacles(pv), ...tips],
     lines.map(l => ({ id: l.id, points: l.points })),
   )

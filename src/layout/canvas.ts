@@ -273,8 +273,8 @@ function withSpreadLabels(
     const d = e.data
     if (e.type === 'mark' || d.mark || !d.label || !d.route.label || d.dim || (opts.chainOnly && d.temp !== 'chain')) return []
     const w = tonesWidth(d.tones ?? [{ text: d.label }])
-    // 审核 I3：承载链的段标签是主语，先放，别的标签让它
-    return [{ id: e.id, points: d.route.points, at: d.route.label, w, rank: d.temp === 'chain' ? 0 : 1 }]
+    // 审核 I3：承载链的段标签是主语，先放，别的标签让它；L79 例外（终审 R-21）：选中的线的标签同样先放、硬放不收、占位，后放的让开
+    return [{ id: e.id, points: d.route.points, at: d.route.label, w, rank: d.temp === 'chain' || d.selected ? 0 : 1 }]
   })
   // 审核 I3：标签尽量不落在别的线上（被盖住第一个字）
   const lines = edges.flatMap(e =>
