@@ -332,7 +332,9 @@ const within = (x: string, m: string) => x === m || x.startsWith(`${m}.`)
 
 /**
  * DL-109：结构漏边——① 设计新增的模块在全设计里没有任何入边（核心模块可写理由放行，放行了的不列）；
- * ② 被删或被合并的基线模块的入边，既没有改挂到它的去向（血缘、合并），也没有随来源一起删掉。每项带锚点（EV-7）
+ * ② 被删或被合并的基线模块的入边，既没有改挂到它的去向（血缘、合并），也没有随来源一起删掉，也没有被显式删除。每项带锚点（EV-7）
+ * DL-113（第二十九轮 E2）：只有显式删除才算删除——关系 ID 在没作废的决定的 `keeps` 里（`kept`，人表过态「保留草图写法」，
+ * 即「这条关系就是不要了」）；模块被删时连带消失的入边（级联删除）一律要求改挂
  */
 export function structureLeaks(
   design: string,
@@ -341,6 +343,7 @@ export function structureLeaks(
   lineage: readonly NoteLineage[],
   items: readonly ChangeItem[] = changeItems(sketches, baseline, design),
   waivers: readonly DesignWaiver[] = [],
+  kept: ReadonlySet<string> = new Set(),
 ): ContractItem[] {
   const mods = allModules(sketches)
   const rels = allRelations(sketches)
@@ -365,14 +368,14 @@ export function structureLeaks(
   const designIds = new Set(rels.map(r => r.id))
   for (const r of baseline.relations.values()) {
     const target = [...removed].find(m => within(r.to, m))
-    if (!target || gone(r.from) || designIds.has(r.id)) continue
+    if (!target || gone(r.from) || designIds.has(r.id) || kept.has(r.id)) continue
     const dest = next.get(target) ?? []
     const rehung = dest.some(d => rels.some(x => (within(x.from, r.from) || within(r.from, x.from)) && within(x.to, d)))
     if (rehung) continue
     out.push({
       kind: 'structure',
       key: `rehang:${r.id}`,
-      text: `${nameOf(r.from)} → ${nameOf(r.to)}（${r.id}）没有改挂到新去处，也没有删掉来源`,
+      text: `${nameOf(r.from)} → ${nameOf(r.to)}（${r.id}）没有改挂到新去处；不要这条关系就记一条带 keeps 的决定`,
       blocks: true,
       waivable: false,
       anchor: `r:${r.id}@design:${design}`,
@@ -417,7 +420,7 @@ export function checklistOf(i: ChecklistOfInput): ContractChecklist {
   for (const h of blockingHandoffs(i.notes))
     items.push({ kind: 'handoff', key: h.id, text: h.text, blocks: true, waivable: false, ...(h.module ? { anchor: `m:${h.module}@design:${D}` } : {}) })
   const changeList = changeItems(i.sketches, i.baseline, D)
-  items.push(...structureLeaks(D, i.sketches, i.baseline, i.notes.lineage, changeList, i.waivers ?? []))
+  items.push(...structureLeaks(D, i.sketches, i.baseline, i.notes.lineage, changeList, i.waivers ?? [], keptIds(i.notes)))
   // DL-118：待定开着不拦认可，逐条提醒（还有 N 条待定）
   for (const q of openQuestions(i.notes)) items.push({ kind: 'open', key: `open:${q.id}`, text: q.question, blocks: false, waivable: false })
   const fresh = changeList.filter(x => x.kind === 'added' && x.entity === 'module').flatMap(x => x.modules)

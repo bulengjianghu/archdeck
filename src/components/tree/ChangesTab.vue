@@ -19,6 +19,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { useDesk } from '@/state/inject'
 import ChecklistCard from './ChecklistCard.vue'
 import AcceptDeviation from './AcceptDeviation.vue'
+import EvidenceLink from '../panel/EvidenceLink.vue'
 import AcceptDialog from '../infobar/AcceptDialog.vue'
 import { sixCounts } from '../sketch/labels'
 import { CHANGE_CHIP, changeRowTitle, changeSteps } from './changeRow'
@@ -51,6 +52,8 @@ const LANDING = { code: '改代码', describe: '改说明', owner: '人来做' }
 const LANDING_ORDER = { code: 0, describe: 1, owner: 2 } as const
 /** 一行的悬停说明：怎样算做到、代码证据、人来做的部分、需要人看或测试证明的 */
 type TaskRow = NonNullable<typeof approval.tasks.value>['rows'][number]
+/** E7（第二十九轮，87 §5 第 4 项）：任务单行接「依据 ›」——模块 m:、关系 r:，上下文按打开的设计补（desk.basis.anchorOf）；接口等没有锚点种类的不接 */
+const evidenceKey = (r: TaskRow | undefined) => (r?.entity === 'module' ? `m:${r.id}` : r?.entity === 'relation' ? `r:${r.id}` : null)
 const taskTip = (r: TaskRow | undefined) =>
   r
     ? [
@@ -259,6 +262,7 @@ function hoverItem(it: { n: number; modules: string[]; relations: string[] } | n
             <span v-if="taskMode" class="state" :class="rowOf.get(i.n)?.state" data-testid="task-state" :title="taskTip(rowOf.get(i.n))">{{
               STATE[rowOf.get(i.n)?.state ?? 'todo']
             }}</span>
+            <EvidenceLink v-if="taskMode && evidenceKey(rowOf.get(i.n))" :anchor="evidenceKey(rowOf.get(i.n))!" />
           </div>
           <!-- LY-23：待做项的偏差就地「认可偏差（写理由）」 -->
           <AcceptDeviation

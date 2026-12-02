@@ -64,36 +64,39 @@ function exit() {
 
 <template>
   <header class="canvas-head" data-head="canvas" aria-label="画布页头" :class="{ sketch: sketching }">
-    <template v-if="sketching && ready">
-      <SketchSwitch />
-      <span class="ro" data-testid="sketch-readonly" title="只读：草图由智能体通过 CLI / MCP 修改">{{ stateText }}</span>
-    </template>
-    <template v-else>
-      <Breadcrumb v-if="ready" />
-      <ScenarioChip v-if="ready && !e.active.value" />
-    </template>
-    <span class="spacer" />
-    <!-- ADR-0096（CV-1）：「代码 ▾」按需画法；草图里置灰写原因（W4-9） -->
-    <CodeMenu v-if="ready" />
-    <!-- L49、TB-3：「显示 ▾」——没有画布记号的显示设置；有非默认设置时带一个点 -->
-    <DisplayMenu v-if="ready && !e.active.value" />
-    <CompareZone v-if="ready && mode && versionReady" :mode="mode" />
-    <button
-      class="ib"
-      data-search-toggle
-      :class="{ on: search }"
-      title="搜索模块（⌘K）"
-      aria-label="搜索模块"
-      :aria-expanded="search"
-      @click="search = !search"
-    >
-      <ToolIcon name="search" />
-    </button>
-    <MoreMenu :history="!e.active.value">
-      <template #default="{ close }">
-        <VersionItems v-if="ready && mode && versionReady" :mode="mode" :close="close" @note="flash" />
+    <!-- E5（88 N4）：页头放不下时只裁这一段；「退出」与视图区开关在段外，一直看得到 -->
+    <div class="head-main">
+      <template v-if="sketching && ready">
+        <SketchSwitch />
+        <span class="ro" data-testid="sketch-readonly" title="只读：草图由智能体通过 CLI / MCP 修改">{{ stateText }}</span>
       </template>
-    </MoreMenu>
+      <template v-else>
+        <Breadcrumb v-if="ready" />
+        <ScenarioChip v-if="ready && !e.active.value" />
+      </template>
+      <span class="spacer" />
+      <!-- ADR-0096（CV-1）：「代码 ▾」按需画法；草图里置灰写原因（W4-9） -->
+      <CodeMenu v-if="ready" />
+      <!-- L49、TB-3：「显示 ▾」——没有画布记号的显示设置；有非默认设置时带一个点 -->
+      <DisplayMenu v-if="ready && !e.active.value" />
+      <CompareZone v-if="ready && mode && versionReady" :mode="mode" />
+      <button
+        class="ib"
+        data-search-toggle
+        :class="{ on: search }"
+        title="搜索模块（⌘K）"
+        aria-label="搜索模块"
+        :aria-expanded="search"
+        @click="search = !search"
+      >
+        <ToolIcon name="search" />
+      </button>
+      <MoreMenu :history="!e.active.value">
+        <template #default="{ close }">
+          <VersionItems v-if="ready && mode && versionReady" :mode="mode" :close="close" @note="flash" />
+        </template>
+      </MoreMenu>
+    </div>
     <template v-if="sketching && ready">
       <span class="vsep" />
       <button class="exit" data-testid="exit-sketch" title="退出草图，回到进入草图之前的版本" @click="exit">退出</button>
@@ -126,15 +129,28 @@ function exit() {
   border-bottom: 1px solid var(--border);
   background: var(--surface);
   min-width: 0;
-  /* G15：画布很窄时右侧控件放不下的部分横向裁掉，不压到视图区页头上（下拉、搜索面板向下展开，不受影响；窄画布退化随 1-10 下一轮） */
-  overflow-x: clip;
 }
 
 .canvas-head > * {
   flex-shrink: 0;
 }
 
-.canvas-head > :deep(.crumbs) {
+/* G15：画布很窄时这一段放不下的部分横向裁掉，不压到视图区页头上（下拉、搜索面板向下展开，不受影响）；
+   E5：「退出」与视图区开关在段外、不收缩，窄屏也点得到 */
+.canvas-head > .head-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: clip;
+}
+
+.head-main > * {
+  flex-shrink: 0;
+}
+
+.head-main > :deep(.crumbs) {
   flex-shrink: 1;
 }
 
@@ -152,7 +168,7 @@ function exit() {
   color: var(--text-2);
 }
 
-.canvas-head > .ro {
+.head-main > .ro {
   flex-shrink: 1;
 }
 

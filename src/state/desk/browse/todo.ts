@@ -509,12 +509,19 @@ export interface TodoBucket {
   key: string
   label: string
   items: TodoItem[]
+  /** E6（88 N6）：按模块对时只有一件的组并成的「其余 N 对 · M 件」——条目键 → 它原来那一组的组名（行上小字写出来） */
+  pairOf?: Record<string, string>
 }
+
+/** E6：按模块对时并进「其余」的组的键 */
+export const TODO_REST_BUCKET = 'p:*rest'
 
 /**
  * E2：待确认、待修各自按方式分组；组头写件数（items.length），总数始终是件数（不用组数）。
  * 按模块对：有模块对的按「A → B」，只关一个模块的按模块名（系统级的归「系统」）；按根因：TODO_CAUSE_LABELS，其余用种类名。
  * 组按件数从多到少、同数按首次出现的次序；组内保持原次序。不分时只有一组（key 'all'）。
+ * E6（第二十九轮，88 N6）：按模块对时只有一件的组有两组以上，就并成最后一组「其余 N 对 · M 件」（键 TODO_REST_BUCKET），
+ * 行上写它原来的组名（pairOf）；只有一组单件的不并
  */
 export function groupTodo(index: ModelIndex, items: readonly TodoItem[], by: TodoGrouping): TodoBucket[] {
   if (by === 'none') return items.length ? [{ key: 'all', label: '', items: [...items] }] : []
@@ -541,8 +548,18 @@ export function groupTodo(index: ModelIndex, items: readonly TodoItem[], by: Tod
     else buckets.set(key, { key, label, items: [it] })
   }
   const order = [...buckets.values()]
-  return order
+  const sorted = order
     .map((b, i) => ({ b, i }))
     .sort((x, y) => y.b.items.length - x.b.items.length || x.i - y.i)
     .map(x => x.b)
+  const singles = by === 'pair' ? sorted.filter(b => b.items.length === 1) : []
+  if (singles.length < 2) return sorted
+  const merged = singles.flatMap(b => b.items)
+  const rest: TodoBucket = {
+    key: TODO_REST_BUCKET,
+    label: `其余 ${singles.length} 对 · ${merged.length} 件`,
+    items: merged,
+    pairOf: Object.fromEntries(singles.map(b => [b.items[0].key, b.label])),
+  }
+  return [...sorted.filter(b => b.items.length > 1), rest]
 }

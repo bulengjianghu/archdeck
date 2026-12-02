@@ -176,6 +176,9 @@ watch(
               <div v-for="it in b.items" :key="it.key" class="todo-row" :data-todo="it.kind">
                 <span class="st">⚠</span>
                 <div class="body">
+                  <div v-if="b.pairOf?.[it.key] && b.pairOf[it.key] !== todoModuleName(idx, it.module)" class="pair-of" data-testid="check-pair-of">
+                    {{ b.pairOf[it.key] }}
+                  </div>
                   <div class="title">{{ todoModuleName(idx, it.module) }}</div>
                   <div class="sub">
                     {{ it.text }}<template v-if="it.changes"> · {{ it.changes }} 处</template>
@@ -227,6 +230,7 @@ watch(
               <div v-for="it in b.items" :key="it.key" class="todo-row" :data-todo="it.kind">
                 <span class="st bad">⚠</span>
                 <div class="body">
+                  <div v-if="b.pairOf?.[it.key]" class="pair-of" data-testid="check-pair-of">{{ b.pairOf[it.key] }}</div>
                   <div class="title" data-testid="check-conclusion">{{ said(it) }}</div>
                   <div v-if="it.detail" class="sub">{{ it.detail }}</div>
                 </div>
@@ -327,6 +331,11 @@ watch(
   background: var(--accent-soft, #e6eefc);
   color: var(--accent);
   font-weight: 600;
+}
+/* E6：「其余 N 对」里每行原来的模块对 */
+.pair-of {
+  font-size: 11.5px;
+  color: var(--text-3);
 }
 .bucket-head {
   display: flex;

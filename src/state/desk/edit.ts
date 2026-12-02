@@ -350,7 +350,15 @@ export function createEdit(i: EditInputs) {
     const b = i.baseline()
     const d = target?.kind === 'design' ? target.design : null
     if (!d || !b) return base
-    const leaks: CheckItem[] = structureLeaks(d, s.doc.sketches, b, (notes.value ?? EMPTY_NOTES).lineage, undefined, i.designInfo?.()?.waivers ?? []).map(x => {
+    const leaks: CheckItem[] = structureLeaks(
+      d,
+      s.doc.sketches,
+      b,
+      (notes.value ?? EMPTY_NOTES).lineage,
+      undefined,
+      i.designInfo?.()?.waivers ?? [],
+      keptIds(notes.value ?? EMPTY_NOTES),
+    ).map(x => {
       const m = /^([mr]):([^@]+)/.exec(x.anchor ?? '')
       return {
         kind: 'structure' as CheckItem['kind'],

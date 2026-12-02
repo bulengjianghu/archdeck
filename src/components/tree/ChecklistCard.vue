@@ -9,6 +9,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { useDesk } from '@/state/inject'
 import CopyRef from '../shared/CopyRef.vue'
+import EvidenceLink from '../panel/EvidenceLink.vue'
 import WriteForm from '../panel/WriteForm.vue'
 import { CHECK_KIND_LABELS, CHECK_KINDS, CHECK_REMINDERS, type CheckItem, type CheckKind } from '@/state/desk/edit/checklist'
 
@@ -37,6 +38,8 @@ const kinds = computed<CheckKind[]>(() => [...new Set([...CHECK_KINDS, ...(check
 const groups = computed(() => kinds.value.map(kind => ({ kind, items: checks.value?.items.filter(x => x.kind === kind) ?? [] })).filter(g => g.items.length))
 const keyOf = (it: CheckItem, k: number) => `${it.kind}:${it.handoff ?? it.drift?.key ?? it.record?.id ?? it.module ?? it.relation ?? it.mount ?? ''}:${k}`
 const hasTarget = (it: CheckItem) => !!(it.mount || it.module || it.relation)
+/** E7（第二十九轮，87 §5 第 4 项）：条目接「依据 ›」——关系 r:、模块 m:，上下文按打开的设计补（desk.basis.anchorOf）；只关一张草图的不接 */
+const evidenceKey = (it: CheckItem) => (it.relation ? `r:${it.relation}` : it.module ? `m:${it.module}` : null)
 const toggleOpen = (key: string) => {
   const next = new Set(open.value)
   if (next.has(key)) next.delete(key)
@@ -111,6 +114,7 @@ watch(
           <span class="acts">
             <span class="wait" data-testid="check-waiting">{{ WAITING[g.kind] ?? '待智能体处理' }}</span>
             <button v-if="hasTarget(it)" class="lk" data-testid="check-jump" @click="jump(it)">在图上定位</button>
+            <EvidenceLink v-if="evidenceKey(it)" :anchor="evidenceKey(it)!" />
             <CopyRef :text="refOf(it)" />
           </span>
           <!-- W4-2：核心模块没有入边——写理由放行（认可类，写决定记录） -->
