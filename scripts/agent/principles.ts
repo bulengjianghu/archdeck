@@ -36,7 +36,7 @@ import {
   type PrinciplesIndex,
   type SketchSet,
 } from '../../src/model'
-import { DESIGNS_DIR, designSketches, listDesigns, readModelDir, readProject } from '../../vite/readModelDir'
+import { DESIGNS_DIR, designSketches, listDesigns, isProjectId, readModelDir, readProject } from '../../vite/readModelDir'
 import { readModelAt } from '../../vite/readGit'
 import { resolveSourceRoot, workspaceRoot } from '../../vite/readSource'
 import { readAnchoredDocs, readDoc } from '../../vite/readDocs'
@@ -71,8 +71,11 @@ export interface PrinciplesCtx {
  * 取数：当前版本的描述；不给设计时叠上全部已认可未归档设计的目标态（CL-10）；给了设计时只叠那一份（设计内的目标态）。
  */
 export function principlesCtx(svc: ArchService, p: string | undefined, design?: string): PrinciplesCtx {
+  // R-07：design 拼进路径，先校验形状（与 designSketches 同一个 isProjectId），不合法 / 不存在都拒
+  if (design !== undefined && !isProjectId(design)) throw new ServiceError(`设计 ID 不合法：${design}`)
   const w = svc.writeContext(p, design)
   const dir = path.join(w.modelRoot, w.project)
+  if (design !== undefined && !fs.existsSync(path.join(dir, DESIGNS_DIR, design))) throw new ServiceError(`设计「${design}」不存在`)
   const files = readModelDir(dir, w.root).files
   const base = loadModel(files).index
   const prin = base.model.principles

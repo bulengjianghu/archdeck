@@ -169,6 +169,17 @@ describe('HTTP 路由与命令行同一份文档（AP-1）', () => {
     const c = await get(`/api/conclusion?project=${project}&id=0019-1`)
     expect(strip(c!.body)).toEqual(strip(conclusionOut(svc, { project, id: '0019-1' }).doc))
   })
+  it('R-07 design 参数不合法或不存在 → 400，不读模型目录外的 notes.yaml', async () => {
+    for (const url of [
+      `/api/principles?project=${project}&design=../../x`,
+      `/api/conclusion?project=${project}&id=0019-1&design=..%2F..%2Fx`,
+      `/api/say/context?project=${project}&design=nope`,
+    ]) {
+      const r = await get(url)
+      expect(r!.status, url).toBe(400)
+      expect(r!.body).toMatchObject({ error: { code: 'design' } })
+    }
+  })
   it('认不出的锚点 → 4xx；别的路径交给下一个', async () => {
     const bad = await get(`/api/trace?project=${project}&dir=up&anchor=zz`)
     expect(bad!.status).toBeGreaterThanOrEqual(400)
