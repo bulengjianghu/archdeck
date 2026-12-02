@@ -11,7 +11,7 @@ import { setLens } from './lens'
 import type { TransitionContext, TransitionResult, ViewAction, ViewState } from './types'
 
 export * from './types'
-export { selectionExists, keyIntent, lensFollowing } from './navigation'
+export { selectionExists, keyIntent, lensFollowing, defaultLensOf } from './navigation'
 export { encodeSelection, decodeSelection, encodeView, sameQuery, decodeLens } from './url'
 export { subjectOf, selectedOf, emphasisOf } from './selected'
 export { leaveGuard, isEditing } from './edit'

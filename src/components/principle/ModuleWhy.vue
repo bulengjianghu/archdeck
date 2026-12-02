@@ -6,7 +6,7 @@
  */
 import { computed, ref } from 'vue'
 import { useDesk } from '@/state/inject'
-import type { TracePathRow } from '@/state/desk/browse/principles'
+import { chainSteps, type TracePathRow } from '@/state/desk/browse/principles'
 import './principle.css'
 
 const props = defineProps<{ id: string }>()
@@ -19,8 +19,8 @@ const conclusions = computed(() => [...new Set(paths.value.map(p => p.conclusion
 const more = ref(false)
 const first = computed(() => paths.value[0] ?? null)
 const rest = computed(() => paths.value.slice(1))
-const kindOf = (i: number, n: number) => (i === 0 ? '结论' : i === n - 1 ? '目标' : '原则')
-const pick = (i: number, n: number, id: string) => desk.select({ kind: i === 0 ? 'conclusion' : i === n - 1 ? 'goal' : 'principle', id })
+/** 每一步按 ID 查种类（R-15：结论可以基于结论） */
+const steps = computed(() => (first.value ? chainSteps(first.value.via, P.kindOf) : []))
 const otherLine = (p: TracePathRow) => p.via.slice(1).map(P.nameOf).join(' → ')
 const inPrinciples = () => first.value && desk.select({ kind: 'conclusion', id: first.value.conclusion ?? first.value.via[0] })
 </script>
@@ -32,9 +32,9 @@ const inPrinciples = () => first.value && desk.select({ kind: 'conclusion', id: 
     <p v-else-if="unrooted" class="mut" data-testid="module-unrooted">无原则：这个模块还没有落任何结论</p>
     <template v-else-if="first">
       <div class="why-chain">
-        <button v-for="(id, i) in first.via" :key="id + i" class="why-step" :data-kind="kindOf(i, first.via.length)" @click="pick(i, first.via.length, id)">
-          <span class="k">{{ kindOf(i, first.via.length) }}</span
-          ><span>{{ P.nameOf(id) }}</span>
+        <button v-for="(s, i) in steps" :key="s.id + i" class="why-step" :data-kind="s.word" @click="desk.select({ kind: s.kind, id: s.id })">
+          <span class="k">{{ s.word }}</span
+          ><span>{{ P.nameOf(s.id) }}</span>
         </button>
       </div>
       <p class="mut" style="margin: 6px 0 0">

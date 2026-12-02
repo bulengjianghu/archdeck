@@ -10,7 +10,7 @@
  */
 import { computed, ref } from 'vue'
 import { useDesk } from '@/state/inject'
-import { conclusionLabel, shortDate, type ConclusionRow } from '@/state/desk/browse/principles'
+import { compareSummary, conclusionLabel, shortDate, type ConclusionRow } from '@/state/desk/browse/principles'
 import { principleSubject } from './subject'
 import './principle.css'
 
@@ -71,7 +71,7 @@ const oldText = (c: ConclusionRow) => {
 const changeCounts = computed(() => {
   const n = { add: 0, mod: 0, del: 0 }
   for (const c of changed.value) n[changeOf(c)!]++
-  return [n.add && `新增 ${n.add}`, n.mod && `修订 ${n.mod}`, n.del && `取代 ${n.del}`].filter(Boolean).join(' · ') || '没有变化'
+  return compareSummary(P.diffStatus.value, n)
 })
 const eventsInRange = computed(() => (cmp.value ? P.eventsSince(cmp.value).filter(e => e.kind === 'design') : []))
 

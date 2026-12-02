@@ -7,7 +7,7 @@
  */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useDesk } from '@/state/inject'
-import type { TreeRow } from '@/state/desk/browse/principles'
+import { UNREADABLE_DIFF, type TreeRow } from '@/state/desk/browse/principles'
 import './principle.css'
 
 const desk = useDesk()
@@ -101,6 +101,9 @@ const empty = computed(() => P.status.value === 'empty')
           >
         </div>
       </div>
+      <p v-if="cmp && P.diffStatus.value === 'error'" class="mut" data-testid="diff-unreadable" style="margin: 0 10px 4px; font-size: 12px">
+        {{ UNREADABLE_DIFF }}（地图上的增改按履历画）
+      </p>
       <div class="tree" role="tree" aria-label="原则">
         <!-- 系统级 -->
         <template v-if="!empty">

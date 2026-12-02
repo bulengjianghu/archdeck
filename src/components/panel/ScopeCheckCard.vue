@@ -100,6 +100,7 @@ async function confirmRow(it: TodoItem) {
 function go(t: TodoTarget | null, contrast: boolean) {
   if (!t) return
   // 待修的「在图上 ›」一律切到对照态（PC-19：差异在对照态里画），目标是模块时定位并选中它
+  if (t.kind === 'subject') return desk.select(t.selection)
   if (contrast && !desk.lensAvailable.value.contrast) desk.setLens('contrast')
   if (t.kind === 'module') return desk.revealModule(t.id)
   if (t.kind === 'place') desk.goTo(t.level, { kind: 'pair', id: t.place })

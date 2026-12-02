@@ -8,14 +8,14 @@
  * | `sc`    | 打开的场景（有即回放）                        |
  * | `step`  | 播放头帧 ID                                       |
  * | `alt`   | 已选分支：路径上依次经过的分支点的选项，以 `.` 连接 |
- * | `lens`  | 「按原则看」透镜（IA-87）：`pr:` / `cl:` / `go:` 锚点或 `todo`；跟着原则类选中来的不写（由 sel 推出） |
+ * | `lens`  | 「按原则看」透镜（IA-87）：`pr:` / `cl:` / `go:` 锚点或 `todo`；只由选中推出的不写（由 sel 推出）；选中设计时保留的照写；人关掉的写 `off`（终审 R-16） |
  * | `cmp`   | 对比基线（IA-88）：提交短号或 tag |
  * | `v`     | 三态（V17）：`c` 对照、`f` 事实，主张缺省不写；旧地址的 `v=s`（结构视角）解码为事实、不再编码；与场景可并存 |
  */
 import { choiceList, choicesFromList, planScenario, resolvePath, stratumByKey, type ModelIndex, type ScenarioPlan } from '@/model'
 import { lensAvailability, withLens } from './lens'
 import { pairInView } from './targets'
-import { lensFollowing, selectionExists, withLevel } from './navigation'
+import { defaultLensOf, LENS_OFF, selectionExists, withLevel } from './navigation'
 import type { Lens, PlaybackState, Query, Selection, TransitionContext, TransitionResult, ViewState } from './types'
 
 const SELECTION_PREFIX = {
@@ -89,8 +89,10 @@ export function encodeView(state: ViewState, index: ModelIndex, plan?: ScenarioP
   const sel = encodeSelection(state.selection)
   if (sel) query.sel = sel
   if (state.lens && state.lens !== 'claim' && !state.editing) query.v = LENS_CODE[state.lens]
-  // IA-87：透镜与选中同一个时不写（恢复时由 sel 推出）
-  if (state.plens && state.plens !== (state.selection ? lensFollowing(state, state.selection) : null)) query.lens = state.plens
+  // IA-87、终审 R-16：只由选中推出的透镜不写；不同就写——选中设计时保留的透镜照写，人关掉的写 lens=off
+  const fallback = defaultLensOf(state.selection)
+  const plens = state.plens ?? null
+  if (plens !== fallback) query.lens = plens ?? LENS_OFF
   if (state.cmp) query.cmp = state.cmp
   const pb = state.playback
   if (pb) {
@@ -117,7 +119,8 @@ export function restore(state: ViewState, ctx: TransitionContext, query: Query):
   const want = decodeLens(query.v)
   const lens = lensAvailability(placed, ctx.hasFacts ?? true)[want] ? 'claim' : want
   const sel2 = placed.selection
-  const plens = query.lens ?? (sel2 ? lensFollowing(placed, sel2) : null)
+  // 终审 R-16：没写 lens 即由选中推出；lens=off 即人关掉了
+  const plens = query.lens === undefined ? defaultLensOf(sel2) : query.lens === LENS_OFF ? null : query.lens
   return { state: { ...withLens(placed, lens), playback, plens: plens || null, cmp: query.cmp || null }, history: 'replace' }
 }
 

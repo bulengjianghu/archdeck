@@ -7,7 +7,7 @@
  * 读取按（路径, 参数, 模型代次）缓存；模型重读（index 变了）即作废重取。
  */
 import { computed, shallowRef, triggerRef, watch, type ComputedRef, type Ref, type ShallowRef } from 'vue'
-import { isDesignVersion, type LevelView, type ModelIndex, type VersionRef } from '@/model'
+import { anchorCheckOf, isDesignVersion, type AnchorCheck, type LevelView, type ModelIndex, type VersionRef } from '@/model'
 import type { ViewState } from '../../transition'
 import type { TodoGroupState, TodoItem } from './todo'
 
@@ -147,6 +147,8 @@ export interface AnchorRow {
 export interface AnchorsPayload {
   anchors: AnchorRow[]
   summary?: { ok: number; drift: number; docBehind: number; missing: number }
+  /** 读不到的文档（AN-9，这些文档上的锚点不判） */
+  unreadable?: string[]
 }
 export interface LocatePayload {
   anchor: string
@@ -169,6 +171,26 @@ export const isPrincipleTodo = (t: TodoItem): boolean => {
   return k.startsWith('principle.') || k.startsWith('anchor.') || !!principlesOfTodo(t).length
 }
 export const principlesOfTodo = (t: TodoItem): string[] => (t as TodoItem & { principles?: string[] }).principles ?? []
+/**
+ * 待办键里点名的结论（终审 R-14）：键按「:」分段，`cl` 段后面那一段是结论 ID——精确比较，0003-1 不会命中 0003-10。
+ * 例：`anchor.drift:cl:0019-1:0`、`principle.ref-old:cl:0003-1@v1`（`@v<N>` 钉版本，按结论 ID 比）
+ */
+export function keyNamesConclusion(key: string, id: string): boolean {
+  const seg = key.split(':')
+  for (let i = 0; i < seg.length - 1; i++) if (seg[i] === 'cl' && seg[i + 1].replace(/@v\d+$/, '') === id) return true
+  return false
+}
+export type ChainKind = 'goal' | 'principle' | 'conclusion'
+const CHAIN_WORD: Record<ChainKind, string> = { goal: '目标', principle: '原则', conclusion: '结论' }
+/**
+ * 支撑路径上每一步的种类（终审 R-15）：按 ID 查（结论可以基于结论，中间一段不一定是原则）；查不到才按位置猜（首为结论、末为目标）。
+ */
+export function chainSteps(via: readonly string[], kindOf: (id: string) => ChainKind | null): { id: string; kind: ChainKind; word: string }[] {
+  return via.map((id, i) => {
+    const kind = kindOf(id) ?? (i === 0 ? 'conclusion' : i === via.length - 1 ? 'goal' : 'principle')
+    return { id, kind, word: CHAIN_WORD[kind] }
+  })
+}
 /** 「声称落实却违反」（违规件带原则标签）画 ✕；其余 ⚠ */
 export const isBadTodo = (t: TodoItem) => t.kind === 'violation' || t.kind === 'order'
 
@@ -344,7 +366,7 @@ export function createPrinciples({ project, version, index, state, view, todo, r
   const itemsOfPrinciple = (id: string) => counted.value.filter(t => principlesOfTodo(t).includes(id))
   /** 一条结论的件：结论读取给的 `t:` 锚点，或正文里提到它 */
   const itemsOfConclusion = (id: string, anchors: readonly string[] = []) =>
-    counted.value.filter(t => anchors.includes(`t:${t.key}`) || anchors.includes(t.key) || t.key.includes(`cl:${id}`))
+    counted.value.filter(t => anchors.includes(`t:${t.key}`) || anchors.includes(t.key) || keyNamesConclusion(t.key, id))
 
   // ── 侧栏树（目标 / 原则：系统级 · 层级 · 模块级）──
   const systemRows = computed<TreeRow[]>(() =>
@@ -417,6 +439,8 @@ export function createPrinciples({ project, version, index, state, view, todo, r
     return { added, changed, removed }
   })
   const diffBase = computed(() => state.value.cmp ?? null)
+  /** R-13：锚点核对整份（GET /api/anchors，与 `arch anchor check` 同源）→ 返工清单的 anchors；还没读到或没有原则数据为 null */
+  const anchorCheck = computed<AnchorCheck | null>(() => anchorCheckInput(ok(fetched<AnchorsPayload>('anchors', {}))))
   /** 基线的说法：`<提交>^` 写「<日期> <事件名>之前」，日期写 MM-DD，其余（tag、短号）原样 */
   const compareLabel = (b: string): string => {
     if (b.endsWith('^')) {
@@ -426,7 +450,13 @@ export function createPrinciples({ project, version, index, state, view, todo, r
     }
     return shortDate(b)
   }
-  const diffDoc = computed(() => (diffBase.value ? ok(fetched<DiffPayload>('principles/diff', { base: diffBase.value })) : null))
+  const diffFetched = computed(() => (diffBase.value ? fetched<DiffPayload>('principles/diff', { base: diffBase.value }) : null))
+  const diffDoc = computed(() => (diffFetched.value ? ok(diffFetched.value) : null))
+  /** R-20：基线读不出差异（没提交的设计事件退回日期，端点只认提交或 tag）时为 error，视图区写「读不到」 */
+  const diffStatus = computed<DiffStatus>(() => {
+    const f = diffFetched.value
+    return !f ? null : f.status === 'ok' || f.status === 'loading' ? f.status : 'error'
+  })
 
   // ── 每个节点的样子 ──
   const nodeStates = computed<Map<string, NodePrincipleState>>(() => {
@@ -524,6 +554,8 @@ export function createPrinciples({ project, version, index, state, view, todo, r
     diffBase,
     compareLabel,
     diffDoc,
+    anchorCheck,
+    diffStatus,
     eventOf,
     eventsSince,
     nodeState,
@@ -581,3 +613,26 @@ export function sourceDocRows(anchors: AnchorRow[]): SourceDocRow[] {
 
 export type PrinciplesGroup = ReturnType<typeof createPrinciples>
 export type { Ref }
+
+/** R-19（终审）：「无落点」提示读返工项 `principle.no-landing:*` 本身——条数与清单都从它来（detail 一行一条）；没有这件时退回 hints.noLanding 的计数、清单为空 */
+export function noLandingHint(items: readonly Pick<TodoItem, 'key' | 'detail'>[], fallback = 0): { count: number; lines: string[] } {
+  const it = items.find(t => t.key === 'principle.no-landing:*')
+  if (!it) return { count: fallback, lines: [] }
+  const lines = (it.detail ?? '').split('\n').filter(Boolean)
+  return { count: lines.length || fallback, lines }
+}
+
+/** 结论差异的读取状态：没有对比为 null；端点读不出（基线是没提交的设计事件、只有日期）为 error */
+export type DiffStatus = 'loading' | 'ok' | 'error' | null
+/** 中段「基于它的结论：…」的一句（R-20：读不到时直说，不写「没有变化」） */
+export function compareSummary(status: DiffStatus, n: { add: number; mod: number; del: number }): string {
+  if (status === 'error') return UNREADABLE_DIFF
+  if (status === 'loading') return '读取中…'
+  return [n.add && `新增 ${n.add}`, n.mod && `修订 ${n.mod}`, n.del && `取代 ${n.del}`].filter(Boolean).join(' · ') || '没有变化'
+}
+export const UNREADABLE_DIFF = '读不到这个基线的结论差异'
+
+/** R-13：锚点端点的文档 → reworkList 的 anchors（没有 summary 的不算一份完整的核对结果） */
+export function anchorCheckInput(doc: AnchorsPayload | null): AnchorCheck | null {
+  return doc?.summary ? anchorCheckOf({ anchors: doc.anchors as AnchorCheck['anchors'], summary: doc.summary, unreadable: doc.unreadable }) : null
+}
