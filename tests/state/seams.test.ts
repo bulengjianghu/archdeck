@@ -33,7 +33,7 @@ describe('DL-5 资料种类可扩展', () => {
 
   it('LY-31、LY-39（ADR-0092）：对话、问题、改动不再是资料种类；仓库文档按路径开成源代码，.md 写「文档」', () => {
     // IA-20：依据是一种资料（预览位里的证据面板）
-    expect(Object.keys(DOC_KIND_VIEWS).sort()).toEqual(['evidence', 'note', 'source'])
+    expect(Object.keys(DOC_KIND_VIEWS).sort()).toEqual(['evidence', 'note', 'plan', 'source'])
     expect(docLabel({ kind: 'source', path: 'docs/adr/0092-x.md' }, ctx)).toBe('文档 · 0092-x.md')
     expect(docLabel({ kind: 'source', path: 'src/a.ts' }, ctx)).toBe('源代码 · a.ts')
   })

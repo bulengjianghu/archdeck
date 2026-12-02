@@ -1,0 +1,16 @@
+{
+  "steps": [
+    {
+      "block": {
+        "kind": "say",
+        "coverage": { "ok": true, "missing": [] },
+        "consistency": { "ok": true, "conflicts": [] },
+        "elevation": { "ok": true, "suggest": [] },
+        "focus": ["「页面写入」的改法你说还要再定——这是设计未定"],
+        "undecided": [{ "change": "changed:module:access.write", "note": "改动「修改 页面写入」在设计记录里没有对应的决定，你的理由也说它还要再定" }],
+        "done": false
+      }
+    },
+    { "done": true }
+  ]
+}

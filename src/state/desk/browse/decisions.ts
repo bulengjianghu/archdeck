@@ -5,6 +5,7 @@
  */
 import { computed, shallowRef } from 'vue'
 import type { DecisionRecord, ModelWriter } from '../ports'
+import type { SayRecord } from '@/model'
 
 /** DR-20（议）：动作的人话名（不认识的动作原样写，DR-3 读法宽进） */
 export const DECISION_ACTION_LABEL: Record<string, string> = {
@@ -47,6 +48,8 @@ export interface DecisionRow {
   outcome: DecisionRecord['result']['outcome']
   /** 人在界面上做的（认可类）还是智能体代办的（带原话） */
   byHuman: boolean
+  /** DR-25、SY-7（第二十九轮 ⑩b）：认可带的说一说——最后一轮原话、理解缺口（公开）、标待定的改动 */
+  say?: SayRecord
 }
 
 const pad = (n: number) => String(n).padStart(2, '0')
@@ -71,6 +74,7 @@ export function decisionRow(r: DecisionRecord): DecisionRow {
     summary: r.result.summary,
     outcome: r.result.outcome,
     byHuman: human,
+    ...(r.refs?.say ? { say: r.refs.say } : {}),
   }
 }
 

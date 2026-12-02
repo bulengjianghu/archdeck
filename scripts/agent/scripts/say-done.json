@@ -1,0 +1,16 @@
+{
+  "steps": [
+    {
+      "block": {
+        "kind": "say",
+        "coverage": { "ok": true, "missing": [] },
+        "consistency": { "ok": true, "conflicts": [] },
+        "elevation": { "ok": true, "suggest": [] },
+        "focus": ["都说到了，可以认可"],
+        "undecided": [],
+        "done": true
+      }
+    },
+    { "done": true }
+  ]
+}

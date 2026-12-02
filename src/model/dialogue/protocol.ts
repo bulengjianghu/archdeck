@@ -8,6 +8,7 @@
  * 换一个前端（命令行、导出脚本）这层协议照样成立，所以在模型层。
  */
 
+import { parseSayResponse } from './say'
 
 /**
  * 问答卡引用的字段（DL-13，DA-12 补齐描述里可引的字段）：一句话、职责、不变式、原则、切分原则、包含、不包含、数据结构、提供、代码位置、接口、关系；
@@ -177,7 +178,13 @@ export interface ExplainerBlock {
 /** DL-80：图解块 HTML 的上限 */
 export const EXPLAINER_BLOCK_LIMIT = 256 * 1024
 
-export type AgentBlock = AnswerBlock | DigestBlock | RenarrateBlock | EditBlock | DiagramBlock | HandoffBlock | ExplainerBlock | InvalidBlock
+/** AP-74（ADR-0100）：说一说的三项回应（say 模式唯一的产出），结构见 say.ts */
+export interface SayBlock {
+  kind: 'say'
+  response: import('./say').SayResponse
+}
+
+export type AgentBlock = SayBlock | AnswerBlock | DigestBlock | RenarrateBlock | EditBlock | DiagramBlock | HandoffBlock | ExplainerBlock | InvalidBlock
 
 export type AgentEvent = { type: 'text'; text: string } | { type: 'block'; block: AgentBlock } | { type: 'done' }
 
@@ -280,6 +287,11 @@ export function parseBlock(raw: unknown): Parsed<AgentBlock> {
     const extra = Object.keys(raw).filter(k => !['kind', 'target', 'html'].includes(k))
     if (extra.length) return { ok: false, error: `图解块多出 ${extra.join('、')}` }
     return { ok: true, value: { kind: 'explainer', target: raw.target.trim(), html: raw.html } }
+  }
+  if (raw.kind === 'say') {
+    // AP-74：说一说块——坏的条目只丢自己（parseSayResponse），三项都没有才整块不收
+    const r = parseSayResponse(raw)
+    return r.ok ? { ok: true, value: { kind: 'say', response: r.value } } : r
   }
   if (raw.kind === 'renarrate') {
     // 形状校验只认三个字段；多出的键（可能是事实字段）留给 DL-8 的判别说清原因，这里不吞

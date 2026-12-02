@@ -12,8 +12,9 @@ describe('DL-59 模型与推理强度', () => {
       ask: { model: 'sonnet', effort: 'max' },
       edit: { model: 'sonnet', effort: 'xhigh' },
       renarrate: { model: 'sonnet', effort: 'max' },
+      say: { model: 'sonnet', effort: 'max' },
     })
-    expect(agentProfiles({ ARCH_AGENT_EFFORT: 'fast' })).toEqual({ ask: {}, edit: {}, renarrate: {} })
+    expect(agentProfiles({ ARCH_AGENT_EFFORT: 'fast' })).toEqual({ ask: {}, edit: {}, renarrate: {}, say: {} })
   })
 
   it('本机设置只取 model 与 effortLevel', () => {
@@ -23,7 +24,7 @@ describe('DL-59 模型与推理强度', () => {
   })
 
   it('对话标签上的一行：配置的照写（模型去掉 claude- 前缀）；继承的标「本机」；本机也没有的写「本机缺省」', () => {
-    const s: AgentSettings = { modes: { ask: {}, edit: { model: 'claude-fable-5-2', effort: 'high' }, renarrate: { effort: 'low' } }, local: { effort: 'medium' } }
+    const s: AgentSettings = { modes: { ask: {}, edit: { model: 'claude-fable-5-2', effort: 'high' }, renarrate: { effort: 'low' }, say: {} }, local: { effort: 'medium' } }
     expect(profileLabel('edit', s).text).toBe('fable-5-2 · high')
     expect(profileLabel('ask', s).text).toBe('本机缺省模型 · medium（本机）')
     expect(profileLabel('renarrate', { ...s, local: { model: 'opus' } }).text).toBe('opus（本机） · low')

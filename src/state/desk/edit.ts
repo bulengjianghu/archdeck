@@ -4,6 +4,8 @@
  */
 import { computed, shallowRef, type ShallowRef } from 'vue'
 import {
+  checksUnrooted,
+  uncoveredChanges,
   baselineDrift,
   editLock,
   keptIds,
@@ -328,6 +330,18 @@ export function createEdit(i: EditInputs) {
     })
     return recordMismatches(n, [...idx.modules.keys(), ...idx.relations.keys(), ...idx.interfaces.keys()], removed)
   })
+  /**
+   * SY-13（第二十九轮 Q2）：没有决定说明的改动项键——与检查单、写入端点同口径（启用原则目录、新设计 CL-11 才查）；
+   * 认可时它们要么被决定覆盖、要么标「待定，先不实现」（say.pending）
+   */
+  const noDecision = computed<string[]>(() => {
+    if (target?.kind !== 'design' || !session.value || !i.current()?.principles) return []
+    if (!checksUnrooted(i.designInfo?.()?.createdAt)) return []
+    return uncoveredChanges(
+      notes.value ?? EMPTY_NOTES,
+      changes.items.value.map(x => x.key),
+    )
+  })
   /** LY-18：认可前检查单（全部由页面算出） */
   const checks = computed(() => {
     const s = session.value
@@ -344,6 +358,18 @@ export function createEdit(i: EditInputs) {
       added: items.filter(x => x.kind === 'added' && x.entity === 'module').flatMap(x => x.modules.map(id => ({ id, mount: x.mount }))),
       explained: i.explained?.() ?? noExplainers,
       nameOf: id => derive.nameOf(id) ?? id,
+      // 第二十九轮（SY-11、SY-13、CL-9、CL-11）：决定的依据与改动的决定说明——与 design status 同一个模型层函数（rootingItems）
+      ...(target?.kind === 'design'
+        ? {
+            rooting: {
+              design: target.design,
+              notes: notes.value ?? EMPTY_NOTES,
+              ...(i.current()?.principles ? { principles: i.current()!.principles } : {}),
+              ...(i.designInfo?.()?.createdAt ? { createdAt: i.designInfo!()!.createdAt } : {}),
+              changeKeys: items.map(x => x.key),
+            },
+          }
+        : {}),
     })
     // DL-109（第二十八轮 AP-7）：结构漏边与 design status 同一个模型层函数（structureLeaks，带 design.yaml 的写理由放行）；
     // 核心模块没有入边的可写理由放行（waivable，W4-2）
@@ -381,6 +407,7 @@ export function createEdit(i: EditInputs) {
     parent,
     /** LY-18：认可前检查单（交接结项落在设计记录，DL-90） */
     checklist: checks,
+    noDecision,
     /** DL-92：按当前版本更新草图（一步，进撤销） */
     refreshDrift: (key: string) => {
       const d = drift.value.find(x => x.key === key)
