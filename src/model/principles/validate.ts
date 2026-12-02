@@ -76,6 +76,19 @@ export function checkPrinciplesModel(input: ArchModel, c: PrinciplesChecked): Pr
       c.err('principle.version', `${where}的版本号应从 1 起连续、不重复（现在是 ${nums.join('、')}）`, x.src)
     if (x.versions.filter(v => v.state === 'current').length > 1)
       c.err('principle.version', `${where}有多个 state: current 的版本——只有最新的现行版是 current，之前的写 old（CL-5）`, x.src)
+    // R-05（CL-5）：版本状态的形状——old… → current → 至多一个 target（设计副本里才有 target；根目录不写由 lint 另查，rootVersionIssues）
+    else {
+      const states = [...x.versions].sort((a, b) => a.v - b.v).map(v => v.state)
+      const cur = states.indexOf('current')
+      const tgt = states.indexOf('target')
+      if (cur < 0 && tgt < 0) c.err('principle.version', `${where}没有现行版（全部是 old）：最新的现行版写 current（CL-5）`, x.src)
+      else if (states.filter(s => s === 'target').length > 1 || (tgt >= 0 && tgt !== states.length - 1))
+        c.err('principle.version', `${where}的 target 只能是最新一版、至多一个（CL-5）`, x.src)
+      else if (cur >= 0 && states.slice(cur + 1).some(s => s !== 'target'))
+        c.err('principle.version', `${where}的 current 不是最新一版：current 之后只能跟一个目标版，旧版写在它前面（CL-5）`, x.src)
+      else if (cur < 0 && states.slice(0, tgt).some(s => s === 'old'))
+        c.err('principle.version', `${where}只有旧版和目标版、没有现行版（CL-5）`, x.src)
+    }
     for (const v of x.versions) {
       for (const b of v.basedOn) basisRef(b, `${where}第 ${v.v} 版`, x.src)
       for (const g of v.for ?? []) goalRef(g, `${where}第 ${v.v} 版`, x.src)

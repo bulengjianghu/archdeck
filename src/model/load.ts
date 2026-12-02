@@ -12,7 +12,7 @@ import schema from '../../schema/arch-file.schema.json'
 import { LEGACY_RELATION_TYPES, MIGRATED_RELATION_TYPE, REMOVED_RELATION_TYPE, ROOT_MOUNT } from './types'
 import { isSketchFile } from './intent/types'
 import { isExplainerFile } from './explainer'
-import { normalizeConclusionId } from './contracts/principles'
+import { normalizeConclusionId, parseConclusionRef } from './contracts/principles'
 import type {
   ActorEntity,
   ArchFileDef,
@@ -249,7 +249,9 @@ export function load(files: readonly RawFile[]): LoadResult {
     data.principles?.forEach((x, i) => prin.principles.push({ ...x, src: locate(['principles', i]) }))
     data.conclusions?.forEach((x, i) => {
       const { designNote: _note, ...c } = x
-      prin.conclusions.push({ ...c, id: normalizeConclusionId(c.id), versions: [...c.versions].sort((a, b) => a.v - b.v), src: locate(['conclusions', i]) })
+      // R-06：supersedes 一并规整（`0019·1`、`0019-1@v1` 都是 0019-1），各处按 ID 比较
+      const supersedes = Array.isArray(c.supersedes) ? { supersedes: c.supersedes.map(s => parseConclusionRef(String(s)).id) } : {}
+      prin.conclusions.push({ ...c, ...supersedes, id: normalizeConclusionId(c.id), versions: [...c.versions].sort((a, b) => a.v - b.v), src: locate(['conclusions', i]) })
     })
     if (data.sources?.readonly) prin.readonly.push(...data.sources.readonly)
     data.sources?.docs?.forEach((x, i) => prin.sources.push({ ...x, src: locate(['sources', 'docs', i]) }))

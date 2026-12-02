@@ -144,6 +144,15 @@ describe('CL-8 确认随依据失效（扩展 Z3）', () => {
     expect(reviewStates(withReview('2026-12-01')).get('infra.extra')).toEqual(expect.objectContaining({ status: 'reviewed' }))
     expect(basisChanges(withReview('2026-11-01'), 'infra.extra', '2026-11-01').map(b => b.conclusion)).toEqual(['0019-1'])
   })
+  it('R-06 supersedes 写成 0098·5@v1 也认出接替者（load 时规整）', () => {
+    const succ = "conclusions:\n  - { id: succ-1, name: s, theme: view, supersedes: ['0098·5@v1'], versions: [{ v: 1, text: s, basedOn: [SP1], state: current, at: '2026-12-02' }] }\n"
+    const index = withReview('2026-11-30', { 'principles/conclusions/succ.yaml': succ })
+    expect(index.principles!.conclusions.get('succ-1')!.supersedes).toEqual(['0098-5'])
+    expect(basisChanges(index, 'infra.extra', '2026-11-30').map(b => [b.conclusion, b.supersededBy ?? null])).toEqual([
+      ['0019-1', null],
+      ['0098-5', 'succ-1'],
+    ])
+  })
   it('引用的结论确认之后被取代 → 依据变了：已被取代', () => {
     const mod = "module:\n  id: infra.extra\n  name: Extra\n  parent: infra\n  conclusions: ['0094-1']\n"
     const index = withReview('2026-11-25', { 'modules/landing.yaml': mod })

@@ -211,7 +211,7 @@ export {
   targetVersion,
   versionStatus,
 } from './principles'
-export { basisChanges, conclusionsOfModule, landingModule, principleFindings, principleIssues, principlesOf, principlesOfRule, type BasisChange, type PrincipleFinding } from './principles/check'
+export { basisChanges, conclusionsOfModule, landingModule, principleFindings, principleIssues, principlesOf, principlesOfRule, rootVersionIssues, type BasisChange, type PrincipleFinding } from './principles/check'
 export { TRACE_PATH_LIMIT, traceDown, traceSubject, traceUp, type TraceSubject, type TraceSubjectKind } from './principles/trace'
 export { principleItemOf, principleItems, tagViolations } from './rework/principles'
 export {

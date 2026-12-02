@@ -197,7 +197,7 @@ export function basisChanges(index: Pick<ModelIndex, 'principles'>, module: stri
     const c = p.conclusions.get(ref.id)
     if (!c) continue
     if (p.statusOf(c.id) === 'superseded') {
-      const by = [...p.conclusions.values()].find(x => x.supersedes?.includes(c.id) && (currentVersion(x)?.at ?? '') > since)
+      const by = [...p.conclusions.values()].find(x => (x.supersedes ?? []).some(s => refId(s) === c.id) && (currentVersion(x)?.at ?? '') > since)
       if (by) out.push({ conclusion: c.id, supersededBy: by.id, text: `依据变了：${conclusionLabel(c.id)} 已被 ${conclusionLabel(by.id)} 取代` })
       continue
     }
@@ -206,5 +206,19 @@ export function basisChanges(index: Pick<ModelIndex, 'principles'>, module: stri
     const from = c.versions.filter(v => v.v < cur.v).reduce((a, v) => Math.max(a, v.v), 0)
     out.push({ conclusion: c.id, ...(from ? { from } : {}), to: cur.v, text: `依据变了：${conclusionLabel(c.id)}${from ? ` 第 ${from} 版` : ''} → 第 ${cur.v} 版` })
   }
+  return out
+}
+
+/**
+ * R-05（CL-10）：当前版本根目录的结论只写现行与旧版——目标态由已认可未归档的设计算出，根目录不写 target
+ * （写了会和设计算出的目标版叠出两个）。只对当前版本（lint:model 带项目时）；设计副本里的 target 是合法的。
+ */
+export function rootVersionIssues(index: Pick<ModelIndex, 'principles'>): Issue[] {
+  const p = index.principles
+  if (!p) return []
+  const out: Issue[] = []
+  for (const c of p.conclusions.values())
+    if (c.versions.some(v => v.state === 'target'))
+      out.push({ severity: 'error', code: 'principle.version', message: `结论「${c.id}」在根目录写了 state: target：目标态由已认可的设计算出，根目录只写 current 与 old（CL-10）` })
   return out
 }

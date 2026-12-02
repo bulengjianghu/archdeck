@@ -2,7 +2,7 @@
  * 第二十九轮 C1（ADR-0099；M34–M36、CL-3–CL-6）：原则目录的加载、索引与错误级校验。
  */
 import { describe, expect, it } from 'vitest'
-import { conclusionLabel, loadModel, normalizeConclusionId, parseConclusionRef, versionStatus, supersededMap } from '../../../src/model'
+import { conclusionLabel, loadModel, normalizeConclusionId, parseConclusionRef, rootVersionIssues, versionStatus, supersededMap } from '../../../src/model'
 import { sampleFiles } from '../../fixtures/sample'
 import { LANDINGS, withPrinciples } from './fixture'
 
@@ -191,5 +191,28 @@ describe('编号小工具（AP-70）', () => {
     expect(conclusionLabel('say-d2')).toBe('say-d2')
     expect(parseConclusionRef('0019·1@v2')).toEqual({ id: '0019-1', version: 2 })
     expect(parseConclusionRef('SP2')).toEqual({ id: 'SP2' })
+  })
+})
+
+describe('R-05 版本状态的形状（CL-5、CL-10）', () => {
+  const one = (versions: string) =>
+    loadModel(withPrinciples({ 'principles/conclusions/z.yaml': `conclusions:\n  - id: z-1\n    name: z\n    theme: view\n    versions:\n${versions}` })).issues.filter(
+      i => i.code === 'principle.version',
+    )
+  const v = (n: number, state: string) => `      - { v: ${n}, text: t${n}, basedOn: [SP1], state: ${state}, at: '2026-12-01' }\n`
+  it('全部 old、current 之后还有 old、target 不在最后或不止一个 → principle.version 错误', () => {
+    expect(one(v(1, 'old') + v(2, 'old'))).toHaveLength(1)
+    expect(one(v(1, 'current') + v(2, 'old'))).toHaveLength(1)
+    expect(one(v(1, 'target') + v(2, 'current'))).toHaveLength(1)
+    expect(one(v(1, 'old') + v(2, 'target'))).toHaveLength(1)
+  })
+  it('合法：old… current；old… current target；只有 target（设计副本里新立的）', () => {
+    expect(one(v(1, 'old') + v(2, 'current'))).toEqual([])
+    expect(one(v(1, 'old') + v(2, 'current') + v(3, 'target'))).toEqual([])
+    expect(one(v(1, 'target'))).toEqual([])
+  })
+  it('根目录（当前版本）写 target → rootVersionIssues 错误；设计算出的目标态不经它', () => {
+    const { index } = loadModel(withPrinciples())
+    expect(rootVersionIssues(index).map(i => [i.severity, i.message.slice(0, 12)])).toEqual([['error', '结论「say-d2」在根']])
   })
 })

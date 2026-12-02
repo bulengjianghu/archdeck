@@ -20,6 +20,7 @@ import {
   loadModel,
   portIssues,
   principleIssues,
+  rootVersionIssues,
   anchorIssues,
   checkAnchors,
   reviewCounts,
@@ -315,7 +316,7 @@ export function runLintModel(opts: LintOptions): LintDoc {
     // TD-29、AP-78（ADR-0099）：原则类核对（只对当前版本；没有 principles/ 时不跑）
     let principleNote = ''
     if (project && index.principles) {
-      const pi = principleIssues(index)
+      const pi = [...rootVersionIssues(index), ...principleIssues(index)]
       // AN-7：锚点核对要读来源文档，只在源码在本地时做（读不到源码已报 source.missing）
       if (tree?.status === 'local') pi.push(...anchorIssues(index, checkAnchors(index, readAnchoredDocs(tree.root, index))))
       issues.push(...pi)
