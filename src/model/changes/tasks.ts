@@ -59,6 +59,8 @@ export interface TaskRow {
   evidence: CodeEvidence[]
   /** 工具查不了、需要人看或测试证明的 */
   manual: string[]
+  /** SY-7（第二十九轮）：认可时标了待定——「待定，先不实现」 */
+  pending?: true
 }
 
 export interface TaskList {
@@ -112,7 +114,12 @@ export interface TaskInput {
   facts?: LandingFacts | null
   /** DL-89：实施约定的素材 */
   brief?: TaskBrief
+  /** SY-7（第二十九轮）：认可时标待定的改动项键（最近一次认可的 refs.say.pending） */
+  pending?: readonly string[]
 }
+
+/** SY-7：标待定的改动项在任务单上的状态 */
+export const TASK_PENDING_LABEL = '待定，先不实现'
 
 /** 相对当前版本比得到的结构字段（X17：文字只参与相对基线） */
 const STRUCTURAL_MODULE_FIELDS = new Set(['parent', 'kind', 'role', 'mayDependOn'])
@@ -367,6 +374,7 @@ export function taskList(i: TaskInput): TaskList {
       owner: land.owner,
       evidence: land.evidence,
       manual: land.manual,
+      ...(i.pending?.includes(item.key) ? { pending: true as const } : {}),
     }
   })
   // DL-46：待做在前、不核验其次、✓ 留在最后；同一态内按号
@@ -415,7 +423,7 @@ export function taskMarkdown(t: TaskList): string {
       const n = r.n === null ? '（未编号）' : `#${r.n}${r.provisional ? '（暂编）' : ''}`
       // O13：摘要本来就以种类开头（「新增 X」「修改关系 X」）时不再重复种类
       const kind = CHANGE_KIND_LABELS[r.kind]
-      out.push(`### ${n} ${TASK_STATE_LABELS[r.state]} · ${r.summary.startsWith(kind) ? '' : `${kind} · `}${r.summary}`, '')
+      out.push(`### ${n} ${r.pending ? TASK_PENDING_LABEL : TASK_STATE_LABELS[r.state]} · ${r.summary.startsWith(kind) ? '' : `${kind} · `}${r.summary}`, '')
       out.push(`- 挂在：草图「${r.mount}」· ${r.entity === 'relation' ? '关系' : r.entity === 'interface' ? '接口' : '模块'} ${r.id}${r.round !== undefined ? ` · 第 ${r.round} 轮 · ${r.by === 'ai' ? 'AI' : '人'}` : ''}`)
       for (const c of r.criteria) out.push(`- 怎样算做到：${c.text}${c.codes.length ? `（核验 ${c.codes.join(' / ')}）` : ''}`)
       for (const e of r.evidence) out.push(`- 代码证据：${e.name} ${EVIDENCE_LABELS[e.status]}${e.current ? `（当前版本里是 ${e.current}）` : ''}`)

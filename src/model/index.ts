@@ -93,6 +93,9 @@ export {
   AGENT_NOTE_OPS,
   needsSaid,
   applyAgentNoteOp,
+  basisOf,
+  isRooted,
+  decisionConclusionId,
 } from './design/notes'
 export type {
   NoteStage,
@@ -151,3 +154,105 @@ export { heatRank, type HeatRank } from './evolution/rank'
 // 融合 W4：架构台调 GIX 的契约与客户端（类型与 Schema 的一部分，src/integration/gix/；契约 §0.4、X6、X7、X11）——外面一律经这里取（访问面）
 export * from '../integration/gix/client'
 export * from '../integration/gix/paths'
+// ── 第二十九轮（ADR-0099、ADR-0101）：原则支撑链——类型契约与索引 ──
+// 契约原名 Landing 与场景的 Landing 同名：入口处改名 PrincipleLanding（界面线直接 import contracts/principles 时仍叫 Landing）
+export type {
+  Conclusion,
+  ConclusionId,
+  ConclusionStatus,
+  ConclusionVersion,
+  DecisionBasis,
+  Goal,
+  GoalId,
+  HistoryEvent,
+  Landing as PrincipleLanding,
+  LandingKind,
+  Principle,
+  PrincipleCheckKind,
+  PrincipleId,
+  PrinciplesIndex,
+  SourceAnchor,
+  Theme,
+  TraceDown,
+  TracePath,
+  TraceUp,
+  VersionState,
+} from './contracts/principles'
+export {
+  CONCLUSION_STATUSES,
+  PRINCIPLE_CHECK_KINDS,
+  VERSION_STATES,
+  conclusionLabel,
+  normalizeConclusionId,
+  parseConclusionRef,
+  principleRefKind,
+  parseSay,
+} from './contracts/principles'
+export type { SayRecord } from './contracts/principles'
+export {
+  DOMAIN_RULES_DOC,
+  conclusionStatus,
+  currentVersion,
+  domainRuleLandingRef,
+  invariantLandingRef,
+  landingsOf,
+  latestVersion,
+  liveVersions,
+  moduleLandingRef,
+  moduleRuleLandingRef,
+  orderRuleLandingRef,
+  principlesIndex,
+  refId,
+  supersededMap,
+  targetVersion,
+  versionStatus,
+} from './principles'
+export { basisChanges, conclusionsOfModule, landingModule, principleFindings, principleIssues, principlesOf, principlesOfRule, type BasisChange, type PrincipleFinding } from './principles/check'
+export { TRACE_PATH_LIMIT, traceDown, traceSubject, traceUp, type TraceSubject, type TraceSubjectKind } from './principles/trace'
+export { principleItemOf, principleItems, tagViolations } from './rework/principles'
+export {
+  HEADING_JOIN,
+  anchorFindings,
+  anchorFingerprint,
+  anchorIssues,
+  checkAnchors,
+  conclusionFingerprint,
+  isReadonlyDoc,
+  locateAnchor,
+  locateParagraph,
+  paragraphAt,
+  paragraphsOf,
+  parseSdAnchor,
+  sdAnchor,
+  suggestAnchor,
+  type AnchorCheck,
+  type AnchorLocation,
+  type AnchorState,
+  type AnchorStatus,
+  type DocParagraph,
+} from './principles/anchors'
+export { sha1Hex } from './principles/sha1'
+export {
+  UNROOTED_SINCE,
+  basisRefProblems,
+  checksUnrooted,
+  decisionsOfChange,
+  designConclusions,
+  uncoveredChanges,
+  unrootedDecisions,
+  type BasisRefKind,
+  type BasisRefProblem,
+} from './principles/basis'
+export { withTargets, type ConclusionOp, type ConclusionOpKind, type DesignChanges } from './principles/target'
+export {
+  PRINCIPLES_TOOL,
+  conclusionChanges,
+  conclusionView,
+  historyEvents,
+  principleGroupOf,
+  principlesDiff,
+  principlesView,
+  sayContext,
+  type PrincipleHistoryCommit,
+  type PrincipleHistoryDesign,
+} from './principles/views'

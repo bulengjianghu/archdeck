@@ -2,6 +2,7 @@
  * 确认状态、差异、范围与计数（Z1、Z3–Z6）。记录来自 index.model.reviewed（Validator 已去掉坏引用、按模块去重）。
  */
 import type { ModelIndex, ReviewedEntry, ReviewedEntryDef } from '../types'
+import { basisChanges } from '../principles/check'
 import { normalizeSummary, reviewSummary, summaryDef, summaryHash } from './hash'
 import { REVIEW_FIELDS, type ReviewChange, type ReviewCounts, type ReviewDiff, type ReviewState, type ReviewStatus, type ReviewSummary, type ReviewedInput } from './types'
 
@@ -84,8 +85,10 @@ export function reviewStates(index: ModelIndex): Map<string, ReviewState> {
       continue
     }
     const now = reviewSummary(index, id)
-    if (entry.hash === summaryHash(now)) out.set(id, { status: 'reviewed', entry })
-    else out.set(id, { status: 'stale', entry, ...(entry.summary ? { diff: reviewDiff(normalizeSummary(entry.summary), now) } : {}) })
+    const basis = basisChanges(index, id, entry.at)
+    const extra = basis.length ? { basis } : {}
+    if (entry.hash === summaryHash(now)) out.set(id, basis.length ? { status: 'stale', entry, ...extra } : { status: 'reviewed', entry })
+    else out.set(id, { status: 'stale', entry, ...(entry.summary ? { diff: reviewDiff(normalizeSummary(entry.summary), now) } : {}), ...extra })
   }
   return out
 }

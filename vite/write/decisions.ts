@@ -18,6 +18,7 @@ import {
   type DecisionRecord,
   type RejectCode,
   type SavedFile,
+  type SayRecord,
   type WriteOpRef,
   type WriteRejected,
   type WriteResult,
@@ -47,6 +48,8 @@ export interface BodyOut<X = object> {
   targets?: string[]
   basis?: Basis
   explainer?: string
+  /** DR-25（第二十九轮）：设计认可带的说一说记录，进决定记录 refs.say */
+  say?: SayRecord
   /** 附在结果上的其余字段（link、preview…） */
   extra?: X
   /** 只读预览：不提交、不写记录 */
@@ -145,8 +148,15 @@ export async function runWrite<X extends object>(
         ...(said ? { said } : {}),
         ...(ctx.reason?.trim() ? { reason: ctx.reason.trim() } : {}),
         result: { outcome, summary, ...(spec.design && designTouched ? { version: before + 1 } : {}) },
-        ...(files.length || out.explainer || out.basis
-          ? { refs: { ...(files.length ? { files } : {}), ...(out.explainer ? { explainer: out.explainer } : {}), ...(out.basis ? { basis: out.basis } : {}) } }
+        ...(files.length || out.explainer || out.basis || out.say
+          ? {
+              refs: {
+                ...(files.length ? { files } : {}),
+                ...(out.explainer ? { explainer: out.explainer } : {}),
+                ...(out.basis ? { basis: out.basis } : {}),
+                ...(out.say ? { say: out.say } : {}),
+              },
+            }
           : {}),
       }
       let line = JSON.stringify(record)
