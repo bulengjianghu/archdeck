@@ -568,7 +568,7 @@ arch turn-check [--base <ref>] [--sketch <文件> | --design <设计 | auto>] [-
 { "schemaVersion": 1, "kind": "arch.trace.up", "project": "…", "generatedAt": "…",
   "anchor": "m:access.write", "subject": { "kind": "module", "id": "access.write", "name": "描述写入" },
   "paths": [                                    // 逐条路径（L1-3）：本条 → 基于 → 为了；多路径各列
-    { "conclusion": "0019-1", "version": 2, "via": ["0019-1", "SP2", "GO2"] },
+    { "conclusion": "0019-1", "version": 1, "via": ["0019-1", "SP2", "GO2"] },   // 模块钉的是第 1 版（→ 核对 principle.ref-old）
     { "conclusion": "0098-5", "version": 1, "via": ["0098-5", "0019-1", "SP2", "GO2"] }
   ],
   "unrooted": false }                           // 模块没有任何结论 = true（CL-16 的「无原则」）
@@ -577,7 +577,7 @@ arch turn-check [--base <ref>] [--sketch <文件> | --design <设计 | auto>] [-
 { "schemaVersion": 1, "kind": "arch.trace.down", "project": "…", "generatedAt": "…",
   "anchor": "pr:SP2",
   "conclusions": ["0019-1", "0098-5", "…"],      // 现行与目标；已取代的不走
-  "landings": [{ "kind": "module", "ref": "m:access.write", "conclusion": "0019-1" },
+  "landings": [{ "kind": "module", "ref": "m:access.write", "conclusion": "0019-1", "version": 1 },
                { "kind": "invariant", "ref": "m:access.write#inv1", "conclusion": "0098-5" },
                { "kind": "domain-rule", "ref": "sd:docs/02-domain.md#rule:PO-2", "conclusion": "0019-1" }],
   "modules": [{ "id": "access.write", "name": "描述写入", "via": ["0019-1", "0098-5"] }] }   // 透镜的范围（CL-15）

@@ -844,7 +844,7 @@
     "paths": [
       {
         "conclusion": "0019-1",
-        "version": 2,
+        "version": 1,
         "via": ["0019-1", "SP2", "GO2"]
       },
       {
@@ -867,7 +867,8 @@
       {
         "kind": "module",
         "ref": "m:access.write",
-        "conclusion": "0019-1"
+        "conclusion": "0019-1",
+        "version": 1
       },
       {
         "kind": "invariant",
