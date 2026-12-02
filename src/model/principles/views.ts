@@ -9,7 +9,7 @@ import { isRooted, liveDecisions, type DesignNotes } from '../design/notes'
 import type { ModelIndex } from '../types'
 import type { AnchorCheck } from './anchors'
 import { principlesOf, type PrincipleFinding } from './check'
-import { currentVersion, latestVersion, refId, supersededMap, targetVersion } from './index'
+import { currentVersion, latestVersion, refId, supersededMap, targetVersion, versionStatus } from './index'
 import type { ConclusionOp } from './target'
 
 /** 本轮新命令的工具版本（文档头 tool，AP-3） */
@@ -109,7 +109,8 @@ export function conclusionView(
   if (!p || !c) return null
   const versions = opts.version !== undefined ? c.versions.filter(v => v.v === opts.version) : c.versions
   if (opts.version !== undefined && !versions.length) return null
-  const status = opts.version !== undefined ? (versions[0].state === 'old' ? 'old-version' : (p.statusOf(id) ?? 'current')) : p.statusOf(id)!
+  // R-01（CL-5、M4）：给了版本时是这一版的状态（现行 / 目标 / 旧版本；整条已取代时都是已取代）
+  const status = opts.version !== undefined ? versionStatus(c, opts.version, supersededByOf(p))! : p.statusOf(id)!
   const mine = opts.anchors?.anchors.filter(a => a.owner === `cl:${id}`) ?? []
   const todo = [
     ...findings.filter(f => f.conclusion === id).map(f => `t:${f.key}`),

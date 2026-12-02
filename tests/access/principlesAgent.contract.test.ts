@@ -100,6 +100,8 @@ describe('r29 真实输出覆盖样例的字段', () => {
     expect(o.doc).toMatchObject({ id: '0019-1', label: '0019·1', status: 'current' })
     expect((o.doc.landings as { ref: string }[]).map(l => l.ref)).toContain('m:kit')
     expect(conclusionOut(svc, { project, id: '9999-1' }).exit).toBe(2)
+    // R-01：--version 出口按这一版的状态（CLI、MCP、/api/conclusion 同一个函数）
+    expect(conclusionOut(svc, { project, id: '0019-1', version: '1' }).doc).toMatchObject({ status: 'current', versions: [{ v: 1 }] })
   })
   it('trace up / down（AP-71）', () => {
     const up = traceOut(svc, { project, dir: 'up', anchor: 'm:kit' })
