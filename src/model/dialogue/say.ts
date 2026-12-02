@@ -51,8 +51,8 @@ export function parseSayResponse(raw: unknown): Parsed<SayResponse> {
   const conflicts = list(con.conflicts).flatMap(c => (str(c.note) ? [{ conclusion: str(c.conclusion) ?? '', note: str(c.note)! }] : []))
   const suggest = list(ele.suggest).flatMap(s => (str(s.note) ? [{ to: str(s.to) ?? '', note: str(s.note)! }] : []))
   const undecided = list(raw.undecided).flatMap(u => (str(u.change) && str(u.note) ? [{ change: str(u.change)!, note: str(u.note)! }] : []))
-  // 有「还差」条目的不算满足；没条目时看 ok（缺了这一项按没满足）
-  const okOf = (o: Record<string, unknown>, items: unknown[]) => !items.length && Object.keys(o).length > 0 && o.ok !== false
+  // 有「还差」条目的不算满足；没条目时只认 ok === true（R-10：ok 缺了或取值不合法都按没满足）
+  const okOf = (o: Record<string, unknown>, items: unknown[]) => !items.length && o.ok === true
   const coverage = { ok: okOf(cov, missing), missing }
   const consistency = { ok: okOf(con, conflicts), conflicts }
   const elevation = { ok: okOf(ele, suggest), suggest }

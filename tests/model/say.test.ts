@@ -36,6 +36,12 @@ describe('AP-74 / SY-36 说一说块的读法', () => {
     expect(w.elevation.ok).toBe(false)
     expect(w.done).toBe(false)
   })
+  it('R-10：没有还差条目时只认 ok === true；ok 缺了或取值不合法都按没满足，不放行认可', () => {
+    const v = (parseSayResponse({ coverage: { missing: [] }, consistency: { conflicts: [] }, elevation: { ok: 'yes', suggest: [] } }) as { value: SayResponse }).value
+    expect([v.coverage.ok, v.consistency.ok, v.elevation.ok, v.done]).toEqual([false, false, false, false])
+    const ok = (parseSayResponse({ coverage: { ok: true }, consistency: { ok: true }, elevation: { ok: true } }) as { value: SayResponse }).value
+    expect(ok.done).toBe(true)
+  })
   it('协议里 say 块经 parseBlock 读成 { kind: say, response }', () => {
     const b = parseBlock(RAW)
     expect(b.ok && b.value.kind === 'say' && b.value.response.round).toBe(2)

@@ -16,6 +16,31 @@ const json = (res: ServerResponse, body: unknown, status = 200) => {
 /** SY-34（议）：只本机——回环地址（IPv4 / IPv6 / 映射） */
 export const isLoopback = (addr: string | undefined) => !!addr && (addr === '::1' || addr.startsWith('127.') || addr.startsWith('::ffff:127.'))
 
+/** SY-34（R-12）：Host 的主机名只放行本机名（挡 DNS 重绑定：插件中间件在 vite 的 host 检查之前） */
+export function isLocalHost(host: string | undefined): boolean {
+  if (!host) return false
+  let name: string
+  try {
+    name = new URL(`http://${host}`).hostname.toLowerCase()
+  } catch {
+    return false
+  }
+  return name === 'localhost' || name.endsWith('.localhost') || name === '127.0.0.1' || name === '[::1]'
+}
+
+/** SY-34（R-12）：跨站——Sec-Fetch-Site 存在且不是 same-origin / none；Origin 解析不了（含 `null`）或与 Host 不同 */
+export function isCrossSite(headers: IncomingMessage['headers']): boolean {
+  const site = headers['sec-fetch-site']
+  if (typeof site === 'string' && site !== 'same-origin' && site !== 'none') return true
+  const origin = headers.origin
+  if (origin === undefined) return false
+  try {
+    return new URL(origin).host !== headers.host
+  } catch {
+    return true
+  }
+}
+
 export function sayRoutes(opts: { home?: () => string } = {}) {
   const home = opts.home ?? (() => personalHome())
   return (req: IncomingMessage, res: ServerResponse, next: () => void) => {
@@ -23,8 +48,8 @@ export function sayRoutes(opts: { home?: () => string } = {}) {
     const m = /^\/me\/([^/]+)\/(records|visit)$/.exec(url ?? '')
     if (!m) return next()
     if (!isLoopback(req.socket.remoteAddress)) return json(res, { error: '个人记录只在本机可读写' }, 403)
-    const origin = req.headers.origin
-    if (origin && new URL(origin).host !== req.headers.host) return json(res, { error: '只接受同源请求' }, 403)
+    if (!isLocalHost(req.headers.host)) return json(res, { error: '个人记录只在本机可读写' }, 403)
+    if (isCrossSite(req.headers)) return json(res, { error: '只接受同源请求' }, 403)
     const project = decodeURIComponent(m[1])
     if (!/^[\w.-]+$/.test(project)) return json(res, { error: '项目名不合法' }, 400)
     if (req.method === 'GET' && m[2] === 'records') {

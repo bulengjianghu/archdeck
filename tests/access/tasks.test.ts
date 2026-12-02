@@ -163,3 +163,29 @@ describe('LY-20（第二十四轮 R4）页面「改动」标签的任务单导�
     expect(`${md}\n`).toBe(await cli('tasks', '--design', 'd', '--project', 'p'))
   }, 60_000)
 })
+
+describe('R-09（SY-7、SY-8）页面任务单带最近一次认可的待定，与命令行同一口径', () => {
+  it('认可记录 refs.say.pending 里的改动在页面与 arch tasks 都标「待定」，Markdown 逐字相同', async () => {
+    const rec = {
+      id: 'D-20261202T120000Z-0a0b0d',
+      at: '2026-12-02T12:00:00Z',
+      actor: { kind: 'human', via: 'ui' },
+      action: 'design.accept',
+      design: 'd',
+      result: { outcome: 'applied', summary: '状态 起草中 → 已认可' },
+      refs: { say: { final: '拆出 Z', rounds: 1, gaps: [], pending: ['added:module:core.a.z'] } },
+    }
+    write('governance/decisions.jsonl', `${JSON.stringify(rec)}\n`)
+    const payload = readSketchVersion(modelRoot, 'p', 'd', src)!
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: { render: () => null } }] })
+    await router.push('/')
+    const writer = { ...NO_WRITER, decisions: async () => ({ ok: true as const, records: [rec], warnings: [] }) } as unknown as typeof NO_WRITER
+    const desk = createDeskState(async () => payload, { version: { design: 'd', revision: 'sketch' }, writer, project: 'p' })
+    desk.attachRouter(router)
+    await desk.init()
+    await desk.decisions.refresh()
+    const md = desk.edit.approval.markdown()
+    expect(md).toContain('待定')
+    expect(`${md}\n`).toBe(await cli('tasks', '--design', 'd', '--project', 'p'))
+  }, 60_000)
+})
