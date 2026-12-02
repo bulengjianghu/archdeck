@@ -172,6 +172,8 @@ export type {
   PrincipleId,
   PrinciplesIndex,
   SourceAnchor,
+  SourceDoc,
+  SourceFate,
   Theme,
   TraceDown,
   TracePath,
@@ -181,6 +183,7 @@ export type {
 export {
   CONCLUSION_STATUSES,
   PRINCIPLE_CHECK_KINDS,
+  SOURCE_FATES,
   VERSION_STATES,
   conclusionLabel,
   normalizeConclusionId,

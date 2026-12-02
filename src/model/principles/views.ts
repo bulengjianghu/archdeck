@@ -38,7 +38,7 @@ const shownVersion = (c: Parameters<typeof currentVersion>[0]) => currentVersion
 /** AP-70 `principles`：目标（带原则）、主题（带结论数）、原则（被基于计数、待办）、结论（按筛选）、无落点提示 */
 export function principlesView(index: Pick<ModelIndex, 'principles'>, findings: readonly PrincipleFinding[], opts: { theme?: string; status?: string | readonly string[] } = {}) {
   const p = index.principles
-  if (!p) return { goals: [], themes: [], principles: [], conclusions: [], hints: { noLanding: 0 } }
+  if (!p) return { goals: [], themes: [], principles: [], conclusions: [], sources: [], hints: { noLanding: 0 } }
   const statuses = parseStatuses(opts.status)
   const by = supersededByOf(p)
   const all = [...p.conclusions.values()]
@@ -80,6 +80,7 @@ export function principlesView(index: Pick<ModelIndex, 'principles'>, findings: 
       }
     }),
     conclusions,
+    sources: p.sources,
     hints: { noLanding: findings.filter(f => f.kind === 'principle.no-landing').length },
   }
 }

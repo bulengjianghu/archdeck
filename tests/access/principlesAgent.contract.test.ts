@@ -11,7 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { anchorFingerprint } from '../../src/model'
 import { createService } from '../../scripts/agent/service'
 import { runWriteCommand } from '../../scripts/agent/write'
-import { anchorCheckOut, conclusionOut, historyOut, principlesOut, sayContextOut, traceOut } from '../../scripts/agent/principles'
+import { anchorCheckOut, anchorLocateOut, conclusionOut, historyOut, principlesOut, sayContextOut, traceOut } from '../../scripts/agent/principles'
 import { principlesRoutes } from '../../vite/principlesRoutes'
 import { sourceRootEnvKey } from '../../vite/readSource'
 
@@ -47,7 +47,7 @@ beforeAll(() => {
   put(
     P,
     'principles/principles.yaml',
-    'themes:\n  - { id: ownership, name: 谁拥有什么 }\nprinciples:\n  - { id: SP1, name: 心智模型优先, text: 先看懂, for: [GO1] }\n',
+    "sources:\n  docs:\n    - { doc: docs/adr/0019.md, fate: source }\n    - { doc: docs/03-architecture.md, fate: replaced, replacedBy: ['0019-1'], note: 模块表退役 }\nthemes:\n  - { id: ownership, name: 谁拥有什么 }\nprinciples:\n  - { id: SP1, name: 心智模型优先, text: 先看懂, for: [GO1] }\n",
   )
   put(
     P,
@@ -81,6 +81,8 @@ describe('r29 真实输出覆盖样例的字段', () => {
     expect(o.exit).toBe(0)
     covers('r29Principles', o.doc)
     expect(o.doc).toMatchObject({ kind: 'arch.principles', tool: 'arch 0099/1' })
+    // AN-6：来源登记带出 fate 与 replacedBy（界面「已由结构取代」读它）
+    expect(o.doc.sources).toContainEqual({ doc: 'docs/03-architecture.md', fate: 'replaced', replacedBy: ['0019-1'], note: '模块表退役' })
   })
   it('conclusion（AP-70）：落点与来源', () => {
     const o = conclusionOut(svc, { project, id: '0019·1' })
@@ -104,6 +106,11 @@ describe('r29 真实输出覆盖样例的字段', () => {
     const o = historyOut(svc, { project, anchor: 'cl:0019-1' })
     expect(o.exit).toBe(0)
     covers('r29History', o.doc)
+  })
+  it('anchor locate（AN-7）：带出这篇的来源登记', () => {
+    const o = anchorLocateOut(svc, { project, anchor: 'docs/adr/0019.md#决策' })
+    expect(o.exit).toBe(0)
+    expect(o.doc).toMatchObject({ anchor: 'sd:docs/adr/0019.md#ADR-0019 › 决策~1', source: { doc: 'docs/adr/0019.md', fate: 'source' } })
   })
   it('anchor check（AN-7）：一致', () => {
     const o = anchorCheckOut(svc, { project })

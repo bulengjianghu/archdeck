@@ -74,7 +74,7 @@ describe('AN-1 切段 / AN-2 指纹', () => {
 const fpOf = (md: string, h: string, para = 1) => paragraphsOf(md).find(p => p.heading.at(-1) === h && p.para === para)!.fp
 const C_TEXT = '界面只看、问、说、认可'
 
-function model(anchors: { adr?: object; live?: object }) {
+function model(anchors: { adr?: object; live?: object }, extra: Record<string, string> = {}) {
   const src = [anchors.adr, anchors.live].filter(Boolean)
   const conclusions = `conclusions:
   - id: 0019-1
@@ -84,7 +84,7 @@ function model(anchors: { adr?: object; live?: object }) {
     versions:
       - { v: 1, text: '${C_TEXT}', basedOn: [SP2], state: current, at: '2026-12-01' }
 `
-  return loadModel(sampleFiles({ 'principles/goals.yaml': GOALS, 'principles/principles.yaml': PRINCIPLES, 'principles/conclusions/o.yaml': conclusions })).index
+  return loadModel(sampleFiles({ 'principles/goals.yaml': GOALS, 'principles/principles.yaml': PRINCIPLES, 'principles/conclusions/o.yaml': conclusions, ...extra })).index
 }
 const docs = (adr = ADR, live = DOMAIN) => new Map<string, string | null>([['docs/adr/0019.md', adr], ['docs/02-domain.md', live]])
 
@@ -121,6 +121,11 @@ describe('AN-3 – AN-5 定位与双向核对', () => {
   it('活文档：结论修订了而段落没跟 → doc-behind', () => {
     const c = checkAnchors(model({ live: { ...liveAnchor, conclusionFp: 'bbbbbbbbbbbb' } }), docs())
     expect(c.anchors[0]).toMatchObject({ status: 'doc-behind', todo: 't:anchor.doc-behind:cl:0019-1:0', readonly: false })
+  })
+  it('AN-6 登记为已由结构取代的文档按只读来源：不报 doc-behind', () => {
+    const replaced = { 'principles/sources.yaml': "sources:\n  docs:\n    - { doc: docs/02-domain.md, fate: replaced, replacedBy: ['0019-1'] }\n" }
+    const c = checkAnchors(model({ live: { ...liveAnchor, conclusionFp: 'bbbbbbbbbbbb' } }, replaced), docs())
+    expect(c.anchors[0]).toMatchObject({ status: 'ok', readonly: true, todo: null })
   })
   it('AN-9 读不到的文档 → source.missing，不判这些锚点', () => {
     const idx = model({ adr: adrAnchor })

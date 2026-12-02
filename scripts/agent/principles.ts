@@ -310,9 +310,17 @@ export function anchorLocateOut(svc: ArchService, i: Input): CommandOut {
     if (text === null) return errorOut(kind, 'anchor', `读不到文档：${q.doc}`)
     const r = locateParagraph(c.index, paragraphsOf(text), q)
     if (!r.paragraph) return errorOut(kind, 'anchor', `文档里找不到这一段：${raw}`)
+    // AN-6：这篇的来源登记（去向、取代者），界面「已由结构取代」读它
+    const reg = c.index.principles?.sources.find(x => x.doc === q.doc)
     const anchor = q.rule ? `sd:${q.doc}#rule:${q.rule}` : `sd:${q.doc}#${r.paragraph.heading.join(' › ')}~${r.paragraph.para}`
     return {
-      doc: { ...head(kind, c.project), anchor, paragraph: { text: r.paragraph.text, line: r.paragraph.line }, conclusions: r.conclusions },
+      doc: {
+        ...head(kind, c.project),
+        anchor,
+        paragraph: { text: r.paragraph.text, line: r.paragraph.line },
+        conclusions: r.conclusions,
+        ...(reg ? { source: reg } : {}),
+      },
       text: `${anchor}（第 ${r.paragraph.line} 行）\n${r.paragraph.text}\n抽出的结论：${r.conclusions.map(x => x.id).join('、') || '—'}`,
       exit: 0,
     }
