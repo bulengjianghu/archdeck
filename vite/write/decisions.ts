@@ -18,11 +18,11 @@ import {
   type DecisionRecord,
   type RejectCode,
   type SavedFile,
+  type SayRecord,
   type WriteOpRef,
   type WriteRejected,
   type WriteResult,
 } from '../../src/model'
-import type { SayRecord } from '../../src/model/contracts/principles'
 import { DESIGNS_DIR, GOVERNANCE_DIR } from '../readModelDir'
 import { DECISION_TEXT_DIR, WriteFailure, acquireLock, commitTx, diffOverlay, makeOverlay, recoverJournal, releaseLock, type CrashPoint } from './atomic'
 import { WriteError } from './model'

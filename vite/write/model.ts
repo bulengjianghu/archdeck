@@ -59,9 +59,10 @@ import {
 import { DESIGNS_DIR, designSketches, isProjectId, listRevisionDirs, readDesignExplainers, readDesignInfo, readModelDir, sketchHash } from '../readModelDir'
 import { appendLedger, governanceDir, touchOwned } from './governance'
 import { readModelAt } from '../readGit'
-import { principlePromotionTexts } from './principles'
+import { principlePromotionTexts } from './principlesTexts'
 
-export class WriteError extends Error {}
+import { WriteError } from './atomic'
+export { WriteError }
 
 export type WriteResult = { file: string }
 
