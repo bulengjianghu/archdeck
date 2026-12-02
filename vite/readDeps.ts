@@ -203,27 +203,35 @@ function loadDiskParseCache() {
 export function isParseEntry(v: unknown): v is ParseEntry {
   if (!v || typeof v !== 'object') return false
   const o = v as Record<string, unknown>
-  const strings = (a: unknown) => Array.isArray(a) && a.every(x => typeof x === 'string')
+  // 复核第二轮：嵌套数组逐个元素验（importTargetKinds 会读 r.name、h.clause、f.forms 等），任何一处不对整条丢掉、现解析
+  const obj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
+  const str = (v: unknown) => typeof v === 'string'
+  const strings = (a: unknown) => Array.isArray(a) && a.every(str)
+  const optional = (v: unknown, ok: (a: unknown[]) => boolean) => v === undefined || (Array.isArray(v) && ok(v))
+  const oneOf = (v: unknown, set: readonly string[]) => typeof v === 'string' && set.includes(v)
+  const REF: readonly RefKind[] = ['invoke', 'member', 'bare']
+  const CLAUSE: readonly HeritageClause[] = ['implements', 'extends']
+  const FORM: readonly UseForm[] = ['call', 'new', 'extends', 'factory', 'register', 'pass']
+  const KIND: readonly DepKind[] = ['value', 'type']
   return (
-    typeof o.mtimeMs === 'number' &&
-    typeof o.size === 'number' &&
+    Number.isFinite(o.mtimeMs) &&
+    Number.isFinite(o.size) &&
     Array.isArray(o.imports) &&
-    o.imports.every(i => {
-      const x = i as Record<string, unknown> | null
-      return (
-        !!x &&
-        typeof x.spec === 'string' &&
-        typeof x.line === 'number' &&
-        typeof x.kind === 'string' &&
+    o.imports.every(
+      x =>
+        obj(x) &&
+        str(x.spec) &&
+        Number.isInteger(x.line) &&
+        oneOf(x.kind, KIND) &&
         strings(x.names) &&
         strings(x.types) &&
-        (x.heritage === undefined || Array.isArray(x.heritage)) &&
-        (x.inert === undefined || strings(x.inert)) &&
-        (x.reads === undefined || Array.isArray(x.reads)) &&
-        (x.inherits === undefined || Array.isArray(x.inherits)) &&
-        (x.forms === undefined || Array.isArray(x.forms))
-      )
-    })
+        (x.reexport === undefined || x.reexport === true) &&
+        optional(x.heritage, a => a.every(str)) &&
+        optional(x.inert, a => a.every(str)) &&
+        optional(x.reads, a => a.every(r => obj(r) && str(r.name) && oneOf(r.how, REF))) &&
+        optional(x.inherits, a => a.every(h => obj(h) && str(h.name) && oneOf(h.clause, CLAUSE) && (h.local === undefined || str(h.local)))) &&
+        optional(x.forms, a => a.every(f => obj(f) && str(f.name) && Array.isArray(f.forms) && f.forms.every(k => oneOf(k, FORM)))),
+    )
   )
 }
 function saveDiskParseCache() {
