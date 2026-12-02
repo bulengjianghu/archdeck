@@ -1,0 +1,612 @@
+# 结论 · 代码事实（主题 facts）：从历史 ADR 抽出（第二十九轮 C2 回填，ADR-0099；04 §3.12）。
+# 来源（只读）挂在 source 上；之后只经设计修订 / 取代（E3）。人拥有（CL-14）：由人 arch own 登记。
+conclusions:
+  - id: 0001-2
+    name: 描述记录生成来源
+    theme: facts
+    versions:
+      - v: 1
+        text: system.yaml 记录生成来源 repo、commit、生成时间，界面据此标出描述对应的代码版本
+        basedOn: [ SP2, SP5 ]
+        rules: [ TB-8 ]
+        state: current
+        at: 2026-10-19
+    source:
+      - doc: docs/adr/0001-model-location.md
+        heading: [ 后果 ]
+        fp: 8df18cf8ce0c
+        conclusionFp: 895fc29dd2b6
+  - id: 0007-1
+    name: 源码实时读不做快照
+    theme: facts
+    versions:
+      - v: 1
+        text: 开发服务器按 system.source.repo 实时读本地源码清单，不做快照
+        basedOn: [ SP2, SP5 ]
+        rules: [ G1, G2, G22 ]
+        state: current
+        at: 2026-10-20
+    source:
+      - doc: docs/adr/0007-source-files.md
+        heading: [ 结论, 1. 源码直接读本地文件夹，不做快照 ]
+        fp: 95c6580ad8ad
+        conclusionFp: 4a164e87170a
+  - id: 0007-2
+    name: 文件归属到模块
+    theme: facts
+    versions:
+      - v: 1
+        text: 文件按模块的 codeRefs 归属，取最深模块，互不包含的模块同时匹配为冲突，未匹配为未归属
+        basedOn: [ SP5, SP6 ]
+        rules: [ G3, G4, G5, G6, G7, G8, G9, G18 ]
+        state: current
+        at: 2026-10-20
+    source:
+      - doc: docs/adr/0007-source-files.md
+        heading: [ 结论, 2. 文件按 codeRefs 归属到模块 ]
+        fp: 84d08e340ee1
+        conclusionFp: 36dc210ac4c5
+  - id: 0007-4
+    name: 模块列文件入口与导出
+    theme: facts
+    versions:
+      - v: 1
+        text: 模块面板列出文件、入口与语法解析出的导出，导出与 provides 对不上的分两组列出
+        basedOn: [ SP5 ]
+        rules: [ G10, G11, G12 ]
+        state: current
+        at: 2026-10-20
+    source:
+      - doc: docs/adr/0007-source-files.md
+        heading: [ 结论, 4. 模块面板列出文件、入口与导出 ]
+        fp: 3d8e277dc5e4
+        conclusionFp: 646349af0146
+  - id: 0011-2
+    name: 文件行数与超长标红
+    theme: facts
+    versions:
+      - v: 1
+        text: 源码文件按物理行数统计，超过阈值（缺省 500）标红，只显示不进问题列表
+        basedOn: [ SP1, SP6 ]
+        for: [ GO3 ]
+        rules: [ G19, G20, G21 ]
+        state: current
+        at: 2026-10-21
+    source:
+      - doc: docs/adr/0011-emphasis-and-line-counts.md
+        heading: [ 结论, 2. 源码文件显示行数，超长标红（SR-9，新增 G19–G21） ]
+        fp: c095de5aee16
+        conclusionFp: ccff5eacbf24
+  - id: 0015-1
+    name: 代码事实由工具算出
+    theme: facts
+    versions:
+      - v: 1
+        text: 从源码提取文件依赖，按归属提升为模块依赖，与描述的关系比对出已证实 / 未证实
+        basedOn: [ SP2, SP5 ]
+        rules: [ K1, K2, K3, K4, K5, K8 ]
+        state: current
+        at: 2026-10-21
+    source:
+      - doc: docs/adr/0015-architecture-governance.md
+        heading: [ 结论 ]
+        fp: de2aceed3121
+        conclusionFp: eda4051585e6
+  - id: 0016-1
+    name: 按名字区分类型与值
+    theme: facts
+    versions:
+      - v: 1
+        text: 导入按每个名字判类型或值，目标只承接类型名时这条文件依赖为 type
+        basedOn: [ SP6, 0015-1 ]
+        rules: [ K1a ]
+        state: current
+        at: 2026-10-21
+    source:
+      - doc: docs/adr/0016-concept-submodules-and-type-deps.md
+        heading: [ 结论 ]
+        fp: 3852e1dc96fa
+        conclusionFp: dd30986af7b7
+  - id: 0016-2
+    name: 未解释的交互
+    theme: facts
+    versions:
+      - v: 1
+        text: 只含 type 文件依赖的模块依赖不算未描述；类型依赖仍可证实关系
+        basedOn: [ SP6, 0015-1 ]
+        state: old
+        at: 2026-10-21
+      - v: 2
+        text: 有值使用却没被交互覆盖的模块依赖才算未解释的交互，只提示不要求全覆盖
+        basedOn: [ SP6, 0016-1 ]
+        rules: [ K7, Q8, Q12 ]
+        state: current
+        at: 2026-10-24
+    source:
+      - doc: docs/adr/0016-concept-submodules-and-type-deps.md
+        heading: [ 结论 ]
+        fp: 3852e1dc96fa
+        conclusionFp: a8e17c4a91cc
+      - doc: docs/adr/0026-relations-are-interactions.md
+        heading: [ 裁决 ]
+        fp: b30f81e77fff
+        conclusionFp: a8e17c4a91cc
+  - id: 0016-3
+    name: 同宿主的关系不判定
+    theme: facts
+    versions:
+      - v: 1
+        text: 宿主由归属推出；两端宿主相同的关系不判定，标「概念拆分，同文件」
+        basedOn: [ SP5, 0015-1 ]
+        rules: [ K5a ]
+        state: current
+        at: 2026-10-21
+    source:
+      - doc: docs/adr/0016-concept-submodules-and-type-deps.md
+        heading: [ 结论 ]
+        fp: 3852e1dc96fa
+        conclusionFp: fd4fe40b65c8
+  - id: 0016-4
+    name: 祖先放宽保留
+    theme: facts
+    versions:
+      - v: 1
+        text: 依赖落在祖先上也算证实，理由是代码经祖先的文件进出
+        basedOn: [ SP5, 0015-1 ]
+        rules: [ K5 ]
+        state: current
+        at: 2026-10-21
+    source:
+      - doc: docs/adr/0016-concept-submodules-and-type-deps.md
+        heading: [ 结论 ]
+        fp: 3852e1dc96fa
+        conclusionFp: 6a3e62c508ea
+  - id: 0020-9
+    name: 归属冲突的依赖不提升
+    theme: facts
+    versions:
+      - v: 1
+        text: 归属冲突文件的文件依赖不提升到任何模块，单独计数并在返工清单注明
+        basedOn: [ SP5, 0015-1 ]
+        rules: [ K4 ]
+        state: current
+        at: 2026-10-22
+    source:
+      - doc: docs/adr/0020-local-workbench.md
+        heading: [ 修订：「议」规则的裁决（2026-10-22） ]
+        para: 4
+        fp: b652684ffbfe
+        conclusionFp: 0c198f56b0d4
+  - id: 0020-10
+    name: 无依赖的运行时关系报警
+    theme: facts
+    versions:
+      - v: 1
+        text: 运行时关系未证实且两端连类型依赖都没有时报 warning 进返工清单
+        basedOn: [ SP5, 0015-1 ]
+        rules: [ K6 ]
+        state: current
+        at: 2026-10-22
+    source:
+      - doc: docs/adr/0020-local-workbench.md
+        heading: [ 修订：「议」规则的裁决（2026-10-22） ]
+        para: 4
+        fp: b652684ffbfe
+        conclusionFp: 10ad10f17e7b
+  - id: 0022-3
+    name: 导入是证据，类型是主张
+    theme: facts
+    versions:
+      - v: 1
+        text: 一条导入只是证据，实现契约要引用对方声明的接口才算证实
+        basedOn: [ SP2, SP5 ]
+        rules: [ K5c, K11 ]
+        state: current
+        at: 2026-10-22
+    source:
+      - doc: docs/adr/0022-relation-semantics.md
+        heading: [ 结论, 3. import 是证据，depends / implements 是主张 ]
+        fp: c7c383620428
+        conclusionFp: 982de426b07d
+  - id: 0022-5
+    name: 实现证据三档
+    theme: facts
+    versions:
+      - v: 1
+        text: 实现契约的证据分三档：引用接口为已证实、只引数据类型为结构性实现、引用值为像依赖
+        basedOn: [ SP5, 0022-3 ]
+        rules: [ K5c ]
+        state: current
+        at: 2026-10-22
+    source:
+      - doc: docs/adr/0022-relation-semantics.md
+        heading: [ 修订：implements 的证据三档（负责人 2026-10-22） ]
+        fp: 9c2455a0b4f4
+        conclusionFp: 48049f177818
+  - id: 0023-4
+    name: git 历史是第三类事实
+    theme: facts
+    versions:
+      - v: 1
+        text: 修改热度、缺陷热度、时间耦合与步骤证据作为事实叠加，缺省关闭、只标异常
+        basedOn: [ SP5, 0018-1 ]
+        rules: [ J2, J3, J4, J5, S15, S16, S17 ]
+        state: current
+        at: 2026-10-22
+    source:
+      - doc: docs/adr/0023-sketch-reviewed-and-evolution.md
+        heading: [ 结论 ]
+        fp: ca0c8080e582
+        conclusionFp: 4146181d18fb
+  - id: 0026-6
+    name: 纯值读取不是交互
+    theme: facts
+    versions:
+      - v: 1
+        text: 只读常量、枚举与纯数据是纯值读取不是交互；调用、new、继承、交出才算交互使用
+        basedOn: [ SP6, 0016-2 ]
+        rules: [ K1, K3, K7 ]
+        state: current
+        at: 2026-10-24
+    source:
+      - doc: docs/adr/0026-relations-are-interactions.md
+        heading: [ 后果 ]
+        fp: f04f586de8dd
+        conclusionFp: 1666c2906469
+  - id: 0029-9
+    name: 继承是子类事实
+    theme: facts
+    versions:
+      - v: 1
+        text: extends 基类记为基类的子类事实，在面板显示，不写成关系
+        basedOn: [ SP6 ]
+        rules: [ K12, K7 ]
+        state: current
+        at: 2026-10-24
+    source:
+      - doc: docs/adr/0029-interaction-kinds-and-via.md
+        heading: [ 裁决, 4. 端口是一等实体 ]
+        fp: 3b8d4a84955e
+        conclusionFp: cbad16b66a7b
+  - id: 0030-2
+    name: 组装是事实不是关系
+    theme: facts
+    versions:
+      - v: 1
+        text: 从代码算出组装事实（new、工厂、注册）与组装根，组装不是关系类型；只有组装的依赖不算未解释的交互
+        basedOn: [ SP5, SP6 ]
+        rules: [ K13, K7, O12 ]
+        state: current
+        at: 2026-10-24
+    source:
+      - doc: docs/adr/0030-boundaries-and-assembly.md
+        heading: [ 裁决 ]
+        fp: d7975db0e3d0
+        conclusionFp: baaae1ccaa81
+  - id: 0031-5
+    name: 结构边全由事实算出
+    theme: facts
+    versions:
+      - v: 1
+        text: 结构边的单位是「依赖方模块 → 被依赖方的一个表面元素」，越过入口的接到模块本体并带记号
+        basedOn: [ SP5 ]
+        state: old
+        at: 2026-10-24
+      - v: 2
+        text: 结构视角的边全部从代码事实算出、不让人写，一对节点同方向按事实种类（依赖、组装、子类、端口实现）各成一条
+        basedOn: [ SP2, SP5 ]
+        rules: [ K14, L15 ]
+        state: current
+        at: 2026-10-24
+    source:
+      - doc: docs/adr/0031-three-views-and-structure-view.md
+        heading: [ 修订（第八轮，2026-10-25）, 裁决 A：结构边的单位与形态 ]
+        fp: 857ba47fef39
+        conclusionFp: ea4b2be56170
+      - doc: docs/adr/0031-three-views-and-structure-view.md
+        heading: [ 裁决, C. 结构视图 ]
+        fp: e2a90ae66159
+        conclusionFp: ea4b2be56170
+  - id: 0031-7
+    name: 扇入扇出与不稳定度
+    theme: facts
+    versions:
+      - v: 1
+        text: 模块标扇入 Ca、扇出 Ce 与不稳定度 I，按系统内不同模块数计、下钻不变
+        basedOn: [ SP1 ]
+        rules: [ K16, L17 ]
+        state: current
+        at: 2026-10-24
+    source:
+      - doc: docs/adr/0031-three-views-and-structure-view.md
+        heading: [ 裁决, C. 结构视图 ]
+        fp: e2a90ae66159
+        conclusionFp: ba932797fe31
+  - id: 0031-9
+    name: 两张图互查
+    theme: facts
+    versions:
+      - v: 1
+        text: 每条依赖边带交互覆盖数，交互使用而无覆盖、无事实覆盖的标未解释；有交互无依赖在面板列出
+        basedOn: [ SP5, SP7 ]
+        rules: [ K17, K7 ]
+        state: current
+        at: 2026-10-24
+    source:
+      - doc: docs/adr/0031-three-views-and-structure-view.md
+        heading: [ 裁决, C. 结构视图 ]
+        fp: e2a90ae66159
+        conclusionFp: d588fbcb36ad
+  - id: 0031-10
+    name: 无代码事实只画允许依赖
+    theme: facts
+    versions:
+      - v: 1
+        text: 设计版本与提交版本没有代码事实时，结构视角只把 mayDependOn 投影为允许边，影响面与指标不适用
+        basedOn: [ SP5 ]
+        rules: [ U16, U16b ]
+        state: current
+        at: 2026-10-24
+    source:
+      - doc: docs/adr/0031-three-views-and-structure-view.md
+        heading: [ 裁决, C. 结构视图 ]
+        fp: e2a90ae66159
+        conclusionFp: df73d5bf017c
+  - id: 0031-18
+    name: 形态由元素与用法定
+    theme: facts
+    versions:
+      - v: 1
+        text: 一条元素级边只有一种形态：组装、子类、端口实现或使用，由被依赖的元素与使用方式决定；形态与档正交
+        basedOn: [ SP5 ]
+        rules: [ K14 ]
+        state: current
+        at: 2026-10-24
+    source:
+      - doc: docs/adr/0031-three-views-and-structure-view.md
+        heading: [ 修订（第八轮，2026-10-25）, 裁决 A：结构边的单位与形态 ]
+        fp: 857ba47fef39
+        conclusionFp: dfe881c8d28e
+  - id: 0032-1
+    name: 表面是导出加接口
+    theme: facts
+    versions:
+      - v: 1
+        text: 模块表面元素是入口导出的符号与描述声明的接口，按名字对成已声明且导出、导出未声明、声明未导出三态
+        basedOn: [ SP2, SP5 ]
+        rules: [ K18 ]
+        state: current
+        at: 2026-10-25
+    source:
+      - doc: docs/adr/0032-module-surface-and-carrier-chain.md
+        heading: [ 裁决, C. 模块表面 ]
+        fp: 857ba47fef39
+        conclusionFp: 73e799a8f09f
+  - id: 0032-2
+    name: 依赖接到表面元素
+    theme: facts
+    versions:
+      - v: 1
+        text: 文件依赖按导入名接到被依赖方的表面元素；目标不是入口文件的记为越过入口，接到模块本体
+        basedOn: [ SP5, 0031-5 ]
+        rules: [ K18, K14 ]
+        state: current
+        at: 2026-10-25
+    source:
+      - doc: docs/adr/0032-module-surface-and-carrier-chain.md
+        heading: [ 裁决, C. 模块表面 ]
+        fp: 857ba47fef39
+        conclusionFp: 81c6acc07f2c
+  - id: 0032-4
+    name: 表面指标与查询
+    theme: facts
+    versions:
+      - v: 1
+        text: 给出表面宽度 W、越过入口数 B 与元素扇入，进指标、面板与 arch surface / MCP 查询
+        basedOn: [ SP1 ]
+        rules: [ K19, Q16 ]
+        state: current
+        at: 2026-10-25
+    source:
+      - doc: docs/adr/0032-module-surface-and-carrier-chain.md
+        heading: [ 裁决, C. 模块表面 ]
+        fp: 857ba47fef39
+        conclusionFp: 59abb59d4301
+  - id: 0032-8
+    name: 每条交互有承载模板
+    theme: facts
+    versions:
+      - v: 1
+        text: 每条交互的承载是结构图上元素级边组成的路径，按直接、经端口、经总线、直接通知、经通道各有模板
+        basedOn: [ SP5, 0031-1 ]
+        rules: [ K20 ]
+        state: current
+        at: 2026-10-25
+    source:
+      - doc: docs/adr/0032-module-surface-and-carrier-chain.md
+        heading: [ 裁决, D. 交互的承载链 ]
+        fp: 857ba47fef39
+        conclusionFp: cef08aefb811
+  - id: 0032-9
+    name: 承载判定三档
+    theme: facts
+    versions:
+      - v: 1
+        text: 承载判为齐全、缺段、无承载三档，作为 K5 之上更细的一档，元素匹配不上时回退 K5 模块级证实
+        basedOn: [ SP5 ]
+        rules: [ K5d, K5 ]
+        state: current
+        at: 2026-10-25
+    source:
+      - doc: docs/adr/0032-module-surface-and-carrier-chain.md
+        heading: [ 裁决, D. 交互的承载链 ]
+        fp: 857ba47fef39
+        conclusionFp: 5439c0746d4e
+  - id: 0082-1
+    name: 端口次序一处产出
+    theme: facts
+    versions:
+      - v: 1
+        text: 端口次序由 portOrder 一处产出，只看描述，不看宽度、折叠与几何
+        basedOn: [ SP1 ]
+        rules: [ K25, L20b ]
+        state: current
+        at: 2026-11-19
+    source:
+      - doc: docs/adr/0082-port-order-and-level-contrast.md
+        heading: [ 决策 ]
+        fp: 2e74a23f0499
+        conclusionFp: 9e32529f3037
+  - id: 0082-2
+    name: 对照结果只接一处
+    theme: facts
+    versions:
+      - v: 1
+        text: 一层的交互判定、未解释与违规依赖、计数与逐处由 levelContrast 一处算出，画布、页头、矩阵、核对都读它
+        basedOn: [ SP5, 0080-5 ]
+        state: old
+        at: 2026-11-19
+      - v: 2
+        text: 一层的对照（交互判定、未解释与违规依赖、计数与逐处）只由 levelContrast 算一份，画布线、页头计数、核对处清单、矩阵都读它
+        basedOn: [ SP5, 0080-5 ]
+        rules: [ V20, K29, MX-3 ]
+        state: current
+        at: 2026-11-19
+    source:
+      - doc: docs/adr/0082-port-order-and-level-contrast.md
+        heading: [ 决策 ]
+        fp: 2e74a23f0499
+        conclusionFp: 8c78c860210b
+      - doc: docs/adr/0087-lens-contrast-and-carrier-chain.md
+        heading: [ 决策 ]
+        fp: 56c8c598d1a1
+        conclusionFp: 8c78c860210b
+  - id: 0082-3
+    name: 归属冲突的无承载不判定
+    theme: facts
+    versions:
+      - v: 1
+        text: 无承载而所需段一端涉及归属冲突文件的认领模块时判为不判定，各前端同一口径
+        basedOn: [ SP5, SP6 ]
+        rules: [ K27, G6 ]
+        state: current
+        at: 2026-11-19
+    source:
+      - doc: docs/adr/0082-port-order-and-level-contrast.md
+        heading: [ 决策 ]
+        fp: 2e74a23f0499
+        conclusionFp: 1bfc087cb4d3
+  - id: 0085-2
+    name: 端口命中与伪端口
+    theme: facts
+    versions:
+      - v: 1
+        text: 交互的接口对上表面端口就归该端口，对不上的进「本体 · 表面未描述」或按来源列伪端口
+        basedOn: [ SP5 ]
+        rules: [ IO-2 ]
+        state: current
+        at: 2026-11-19
+    source:
+      - doc: docs/adr/0085-io-port-rows.md
+        heading: [ 决策 ]
+        fp: 3643edb081fb
+        conclusionFp: d4df0922763e
+  - id: 0087-4
+    name: 承载链与反查
+    theme: facts
+    versions:
+      - v: 1
+        text: 选中交互画承载链（中性深灰依赖虚线、缺段断口、段标签写角色与元素），反查按承载链命中
+        basedOn: [ SP5 ]
+        state: old
+        at: 2026-11-19
+      - v: 2
+        text: 选中交互在画布上画模块尺度的承载链（中性深灰依赖虚线、缺段断口）；承载反查与元素细节进「依据 ›」
+        basedOn: [ SP5 ]
+        rules: [ V23, L22 ]
+        state: current
+        at: 2026-12-03
+    supersedes: [ 0032-11 ]
+    source:
+      - doc: docs/adr/0087-lens-contrast-and-carrier-chain.md
+        heading: [ 决策 ]
+        fp: 56c8c598d1a1
+        conclusionFp: 0df50a3fdbc6
+  - id: 0093-5
+    name: 热度给排名
+    theme: facts
+    versions:
+      - v: 1
+        text: 演化热度给排名不给裸数
+        basedOn: [ SP6 ]
+        rules: [ TD-6 ]
+        state: current
+        at: 2026-11-20
+    source:
+      - doc: docs/adr/0093-one-thing-one-number.md
+        heading: [ 决策 ]
+        fp: fc317eda1a1d
+        conclusionFp: 657d94f3cc17
+  - id: 0094-4
+    name: 比较两提交用同一描述
+    theme: facts
+    versions:
+      - v: 1
+        text: 比较两个提交时两边代码事实都按 head 的描述归属与判定
+        basedOn: [ SP5 ]
+        rules: [ GT-6 ]
+        state: current
+        at: 2026-11-24
+    source:
+      - doc: docs/adr/0094-gix-fusion.md
+        heading: [ 决策, 4. 实现约定 ]
+        fp: 5199eb301ef5
+        conclusionFp: f1a1e90fb665
+  - id: 0095-15
+    name: 依据一种开法
+    theme: facts
+    versions:
+      - v: 1
+        text: 结论行内只给一行摘要，点「依据 ›」在预览位打开第一层原样内容
+        basedOn: [ SP5 ]
+        rules: [ IA-20, EV-6 ]
+        state: current
+        at: 2026-12-01
+    source:
+      - doc: docs/adr/0095-ui-tiers-and-contextual-entries.md
+        heading: [ 决策, 5. 视图区：一个预览位（D，W6）——**共用定义** ]
+        para: 3
+        fp: 400de7668044
+        conclusionFp: bbf24337a713
+  - id: 0095-16
+    name: 履历读提交记录
+    theme: facts
+    versions:
+      - v: 1
+        text: 履历的数据源是源码提交记录，不读外部系统
+        basedOn: [ SP5 ]
+        rules: [ IA-22, IA-79 ]
+        state: current
+        at: 2026-12-01
+    source:
+      - doc: docs/adr/0095-ui-tiers-and-contextual-entries.md
+        heading: [ 决策, 5. 视图区：一个预览位（D，W6）——**共用定义** ]
+        para: 3
+        fp: 400de7668044
+        conclusionFp: cad9b15ee84d
+  - id: 0098-4
+    name: 两层信息依据下钻
+    theme: facts
+    versions:
+      - v: 1
+        text: 给人看的结论都带「依据 ›」：结论行一行摘要，点开在预览位打开原样内容，与 arch evidence 同源同一份，界面只展示
+        basedOn: [ SP5 ]
+        rules: [ EV-1, EV-2, EV-3, EV-6, EV-11, EV-14 ]
+        state: current
+        at: 2026-12-01
+    supersedes: [ 0095-15 ]
+    source:
+      - doc: docs/adr/0098-standalone-product-and-agent-interface.md
+        heading: [ 决策, 4. 信息分两层，「依据 ›」下钻 ]
+        fp: 4d30950691f7
+        conclusionFp: af6183d7ebe9

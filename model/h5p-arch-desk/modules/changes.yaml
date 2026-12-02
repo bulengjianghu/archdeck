@@ -6,6 +6,7 @@ modules:
   # ── 模型层：放在意图下——它读的是草图集合、血缘与基线的挂载点范围，产出的是编辑操作 ──
   - id: model.intent.changes
     name: 改动项与恢复操作
+    conclusions: [0063-6]
     summary: 把相对基线的变更聚成带号的改动项，算出撤回它的操作
     parent: model.intent
     kind: component
@@ -28,6 +29,7 @@ modules:
   # ── 呈现层：侧栏的「改动」页 ──
   - id: present.nav-tree.changes
     name: 改动页
+    conclusions: [0063-6]
     summary: 列出带号的改动项，可定位、可撤回
     parent: present.nav-tree
     kind: component
