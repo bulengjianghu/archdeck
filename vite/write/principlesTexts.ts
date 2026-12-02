@@ -76,7 +76,7 @@ export function principlePromotionTexts(dir: string, root: string, design: strin
   const own = designConclusions(design, notes)
   const bad = loaded.principles
     ? liveDecisions(notes)
-        .flatMap(d => basisRefProblems(loaded.principles, d, own, design))
+        .flatMap(d => basisRefProblems(loaded.principles, d, own, design, notes))
         .filter(x => x.kind !== 'old')
     : []
   if (bad.length) throw new WriteError(`归档写结论：设计记录里的决定写法不对，先改再归档——${bad.map(x => x.text).join('；')}`)

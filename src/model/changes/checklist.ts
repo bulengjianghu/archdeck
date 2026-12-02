@@ -473,7 +473,7 @@ export function rootingItems(i: RootingInput): ContractItem[] {
   const own = designConclusions(i.design, i.notes)
   for (const d of live) {
     const seen = new Set<string>()
-    for (const pr of basisRefProblems(i.principles, d, own, i.design)) {
+    for (const pr of basisRefProblems(i.principles, d, own, i.design, i.notes)) {
       // 失效引用写入时已拦（AP-77），手改留下的也拦认可（R-03：主题没登记的不放行）；算不出的写法另一键（R-02）
       const key = pr.kind === 'shape' ? `decision.shape:${d.id}` : `conclusion.ref-${pr.kind}:${d.id}`
       if (seen.has(key)) continue

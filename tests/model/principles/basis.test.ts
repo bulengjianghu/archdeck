@@ -100,6 +100,22 @@ describe('R-02 算不出的写法：写入、检查单、归档同一套判定�
     const own = designConclusions('x', n)
     expect(basisRefProblems(p(), n.decisions[0], own, 'x').map(x => [x.kind, x.ref])).toEqual([['missing', 'cl:9999-1']])
   })
+  it('N-04 同一设计里两条决定立同一个结论 ID（都写 id，或 d1 写 x-d2、d2 不写）→ 后一条 shape；两条修订同一条也算', () => {
+    const both = notesWith({ basis: { basedOn: ['SP1'], conclusion: { ...C, id: 'dup-1' } } }, { basis: { basedOn: ['SP1'], conclusion: { ...C, id: 'dup-1' } } })
+    expect(both.decisions.map(d => basisRefProblems(p(), d, designConclusions('x', both), 'x', both).map(x => [x.kind, x.ref]))).toEqual([[], [['shape', 'cl:dup-1']]])
+    const dflt = notesWith({ basis: { basedOn: ['SP1'], conclusion: { ...C, id: 'x-d2' } } }, { basis: { basedOn: ['SP1'], conclusion: C } })
+    expect(basisShapeProblems(p(), dflt.decisions[1], 'x', dflt).map(x => x.ref)).toEqual(['cl:x-d2'])
+    const rev = notesWith({ basis: { revises: '0019-1', conclusion: C } }, { basis: { revises: '0019-1', conclusion: C } })
+    expect(basisShapeProblems(p(), rev.decisions[1], 'x', rev).map(x => x.ref)).toEqual(['cl:0019-1'])
+    // 检查单拦认可
+    const items = rootingItems({ design: 'x', notes: both, principles: p(), createdAt: '2026-12-02', changeKeys: [] })
+    expect(items.map(i => i.key)).toEqual(['decision.shape:d2'])
+    // 目标态叠上后（say-context）：豁免只对立出它的那一条决定，另一条仍报
+    const m = loadModel(withPrinciples()).index.model
+    const ti = principlesIndex(m, withTargets(m.principles!, [{ design: 'x', notes: dflt, at: '2026-12-03' }]).principles)!
+    expect(basisShapeProblems(ti, dflt.decisions[0], 'x', dflt)).toEqual([])
+    expect(basisShapeProblems(ti, dflt.decisions[1], 'x', dflt).map(x => x.ref)).toEqual(['cl:x-d2', 'cl:x-d2'])
+  })
   it('N-02 say-context 的索引叠了本设计的目标态：本设计自立的结论（显式 id 或默认 id）不算撞', () => {
     const n = notesWith({ basis: { basedOn: ['SP1'], conclusion: { ...C, id: 'mine-1' } } }, { basis: { basedOn: ['SP1'], conclusion: C } })
     const m = loadModel(withPrinciples()).index.model

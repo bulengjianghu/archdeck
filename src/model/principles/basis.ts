@@ -39,6 +39,7 @@ export function basisRefProblems(
   d: Pick<NoteDecision, 'id' | 'basis'>,
   own: ReadonlySet<string> = new Set(),
   design?: string,
+  notes?: DesignNotes,
 ): BasisRefProblem[] {
   const b = d.basis
   if (!b || !p) return []
@@ -68,7 +69,7 @@ export function basisRefProblems(
   if (b.revises) conclusionRef(b.revises, '修订', false)
   for (const x of b.supersedesConclusions ?? []) conclusionRef(x, '取代')
   for (const g of b.conclusion?.for ?? []) if (!p.goals.has(g)) out.push({ decision: d.id, kind: 'missing', ref: `go:${g}`, text: `决定 ${d.id} 立的结论为了的目标 ${g} 不存在` })
-  out.push(...basisShapeProblems(p, d, design))
+  out.push(...basisShapeProblems(p, d, design, notes))
   if (b.conclusion && THEME_ID.test(b.conclusion.theme) && !p.themes.some(t => t.id === b.conclusion!.theme))
     out.push({ decision: d.id, kind: 'missing', ref: `theme:${b.conclusion.theme}`, text: `决定 ${d.id} 立的结论的主题 ${b.conclusion.theme} 没有登记` })
   return out
@@ -81,7 +82,12 @@ export function basisRefProblems(
  * - 只取代不立接替者、只写 revises 不写新文字：不支持（CL-5 已取代要有接替者的现行版）。
  * 引用一律按 parseConclusionRef 规整（`0019·1`、`0019-1@v1` 同一条）。
  */
-export function basisShapeProblems(p: PrinciplesIndex | undefined, d: Pick<NoteDecision, 'id' | 'basis'>, design?: string): BasisRefProblem[] {
+export function basisShapeProblems(
+  p: PrinciplesIndex | undefined,
+  d: Pick<NoteDecision, 'id' | 'basis'>,
+  design?: string,
+  notes?: DesignNotes,
+): BasisRefProblem[] {
   const b = d.basis
   if (!b) return []
   const out: BasisRefProblem[] = []
@@ -95,11 +101,19 @@ export function basisShapeProblems(p: PrinciplesIndex | undefined, d: Pick<NoteD
     if (cid !== revises) no(`cl:${cid}`, `修订 ${conclusionLabel(revises)} 时 conclusion.id 只能不写或写 ${conclusionLabel(revises)}`)
   }
   // R-02 ①：新立的 ID（写了的，或推导的 <设计>-<决定>）不得撞上已有结论；
-  // N-02：索引叠了本设计的目标态时（say-context），本设计自己立出的那条不算撞
+  // N-02、N-04：索引叠了本设计的目标态时（say-context），只有这一条决定自己立出的那条不算撞
   const cid = !revises && b.conclusion ? (b.conclusion.id ? parseConclusionRef(b.conclusion.id).id : design ? `${design}-${d.id}` : undefined) : undefined
   const hit = cid ? p?.conclusions.get(cid) : undefined
-  if (cid && hit && !(design && hit.versions.some(v => v.state === 'target' && v.design === design)))
+  if (cid && hit && !(design && hit.versions.some(v => v.state === 'target' && v.design === design && v.decision === d.id)))
     no(`cl:${cid}`, `立的结论 ID ${conclusionLabel(cid)} 已存在：要改它就写 revises，或写一个新的 conclusion.id`)
+  // N-04：同一设计里两条有效决定立 / 修订同一个结论 ID——后一条报 shape（归档时会静默丢掉其一）
+  if (design && notes && b.conclusion) {
+    const mine = decisionConclusionId(design, d)
+    const live = liveDecisions(notes)
+    const at = live.findIndex(x => x.id === d.id)
+    const earlier = live.slice(0, at < 0 ? live.length : at).find(x => x.basis?.conclusion && decisionConclusionId(design, x) === mine)
+    if (mine && earlier) no(`cl:${mine}`, `立 / 修订的结论 ${conclusionLabel(mine)} 与决定 ${earlier.id} 重复：同一设计里一条结论只由一条决定立或修订`)
+  }
   for (const s of b.supersedesConclusions ?? []) if (revises && parseConclusionRef(s).id === revises) no(`cl:${revises}`, `不能同时修订又取代 ${conclusionLabel(revises)}`)
   return out
 }
