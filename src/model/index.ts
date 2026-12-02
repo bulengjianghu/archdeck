@@ -151,3 +151,54 @@ export { heatRank, type HeatRank } from './evolution/rank'
 // 融合 W4：架构台调 GIX 的契约与客户端（类型与 Schema 的一部分，src/integration/gix/；契约 §0.4、X6、X7、X11）——外面一律经这里取（访问面）
 export * from '../integration/gix/client'
 export * from '../integration/gix/paths'
+// ── 第二十九轮（ADR-0099、ADR-0101）：原则支撑链——类型契约与索引 ──
+// 契约原名 Landing 与场景的 Landing 同名：入口处改名 PrincipleLanding（界面线直接 import contracts/principles 时仍叫 Landing）
+export type {
+  Conclusion,
+  ConclusionId,
+  ConclusionStatus,
+  ConclusionVersion,
+  DecisionBasis,
+  Goal,
+  GoalId,
+  HistoryEvent,
+  Landing as PrincipleLanding,
+  LandingKind,
+  Principle,
+  PrincipleCheckKind,
+  PrincipleId,
+  PrinciplesIndex,
+  SourceAnchor,
+  Theme,
+  TraceDown,
+  TracePath,
+  TraceUp,
+  VersionState,
+} from './contracts/principles'
+export {
+  CONCLUSION_STATUSES,
+  PRINCIPLE_CHECK_KINDS,
+  VERSION_STATES,
+  conclusionLabel,
+  normalizeConclusionId,
+  parseConclusionRef,
+  principleRefKind,
+} from './contracts/principles'
+export {
+  DOMAIN_RULES_DOC,
+  conclusionStatus,
+  currentVersion,
+  domainRuleLandingRef,
+  invariantLandingRef,
+  landingsOf,
+  latestVersion,
+  liveVersions,
+  moduleLandingRef,
+  moduleRuleLandingRef,
+  orderRuleLandingRef,
+  principlesIndex,
+  refId,
+  supersededMap,
+  targetVersion,
+  versionStatus,
+} from './principles'

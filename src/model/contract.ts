@@ -55,10 +55,10 @@ export const summaryOf = (m: Pick<ModuleDef, 'summary' | 'responsibility'>): Con
 /** M30：关系的目的——purpose，缺失时回退为 description 首句截断（待提炼） */
 export const purposeOf = (r: Pick<RelationDef, 'purpose' | 'description'>): ContractText | null => pick(r.purpose, r.description, PURPOSE_LIMIT)
 
-/** M28：不变式归一为 { text, adr? }，去掉空条 */
+/** M28：不变式归一为 { text, adr?, rule?, conclusion? }（conclusion：M35），去掉空条 */
 export const invariantsOf = (m: Pick<ModuleDef, 'invariants'>): InvariantDef[] =>
   (m.invariants ?? [])
-    .map(x => (typeof x === 'string' ? { text: x.trim() } : { text: x.text.trim(), ...(x.adr !== undefined ? { adr: x.adr } : {}), ...(x.rule ? { rule: x.rule.trim() } : {}) }))
+    .map(x => (typeof x === 'string' ? { text: x.trim() } : { text: x.text.trim(), ...(x.adr !== undefined ? { adr: x.adr } : {}), ...(x.rule ? { rule: x.rule.trim() } : {}), ...(x.conclusion ? { conclusion: x.conclusion.trim() } : {}) }))
     .filter(x => x.text)
 
 /** M33（ADR-0060，round19 V3）：否定边界的条数上限 */
