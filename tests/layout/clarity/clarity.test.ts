@@ -164,6 +164,39 @@ describe('L30 几何检查器', () => {
     ).toContain('onFrame')
   })
 
+  it('cross（第二十九轮 F1）：两条线在各自内部相交记一处；共端点、平行、只碰端点不算；一对线交叉两次记两处', () => {
+    const h = line('h', [
+      [0, 50],
+      [100, 50],
+    ])
+    const v = line('v', [
+      [50, 0],
+      [50, 100],
+    ])
+    const touch = line('t', [
+      [100, 50],
+      [100, 90],
+    ])
+    const par = line('p', [
+      [0, 60],
+      [100, 60],
+    ])
+    expect(kinds(check({ lines: [h, v], obstacles: [], frames: [] }))).toEqual(['cross'])
+    expect(kinds(check({ lines: [h, touch, par], obstacles: [], frames: [] }))).not.toContain('cross')
+    const zig = line('z', [
+      [20, 0],
+      [20, 100],
+      [80, 100],
+      [80, 0],
+    ])
+    const twice = check({ lines: [h, zig], obstacles: [], frames: [] }).filter(f => f.kind === 'cross')
+    expect(twice.map(f => f.ids)).toEqual([
+      ['h', 'z', '#1'],
+      ['h', 'z', '#2'],
+    ])
+    expect(countFindings([...twice, ...twice]).cross).toBe(2)
+  })
+
   it('多个场景里同一组线的同一类问题只计一次', () => {
     const f = { kind: 'overlap' as const, ids: ['a', 'b'], at: { x: 0, y: 0 } }
     expect(countFindings([f, f]).overlap).toBe(1)
@@ -192,19 +225,19 @@ describe('L30 几何检查器', () => {
 // 审核返修（86 S1、S4）：量具按产品布局输入量（7 列、安全区 700×660，分层总览按宽度换排）、聚焦时不画聚焦带的带对带淡线，全部重定；
 // 与第二十六轮旧画法在同一把新量具下的对比见 52 报告第十一节（「量具口径变化」与「画法回退」分开）。新旧数与来源见 plans/arch-desk-round27/52-B-canvas-report.md
 const CLAIM: Record<(typeof PROJECTS)[number], Counts> = {
-  'h5p-arch-desk': { overlap: 85, arrows: 0, crossNode: 23, labels: 36, hug: 30, onFrame: 0 },
-  h5player: { overlap: 86, arrows: 1, crossNode: 3, labels: 38, hug: 63, onFrame: 0 },
-  'media-web-player': { overlap: 92, arrows: 1, crossNode: 13, labels: 42, hug: 64, onFrame: 0 },
+  'h5p-arch-desk': { overlap: 85, arrows: 0, crossNode: 23, labels: 36, hug: 30, onFrame: 0, cross: 249 },
+  h5player: { overlap: 86, arrows: 1, crossNode: 3, labels: 38, hug: 63, onFrame: 0, cross: 147 },
+  'media-web-player': { overlap: 92, arrows: 1, crossNode: 13, labels: 42, hug: 64, onFrame: 0, cross: 99 },
 }
 const CLAIM_BARE: Record<(typeof PROJECTS)[number], Counts> = {
-  'h5p-arch-desk': { overlap: 85, arrows: 0, crossNode: 24, labels: 33, hug: 30, onFrame: 0 },
-  h5player: { overlap: 76, arrows: 1, crossNode: 8, labels: 28, hug: 72, onFrame: 0 },
-  'media-web-player': { overlap: 86, arrows: 1, crossNode: 16, labels: 47, hug: 70, onFrame: 0 },
+  'h5p-arch-desk': { overlap: 85, arrows: 0, crossNode: 24, labels: 33, hug: 30, onFrame: 0, cross: 252 },
+  h5player: { overlap: 76, arrows: 1, crossNode: 8, labels: 28, hug: 72, onFrame: 0, cross: 158 },
+  'media-web-player': { overlap: 86, arrows: 1, crossNode: 16, labels: 47, hug: 70, onFrame: 0, cross: 111 },
 }
 const FACT: Record<(typeof PROJECTS)[number], Counts> = {
-  'h5p-arch-desk': { overlap: 7, arrows: 0, crossNode: 4, labels: 4, hug: 1, onFrame: 0 },
-  h5player: { overlap: 11, arrows: 0, crossNode: 4, labels: 11, hug: 8, onFrame: 0 },
-  'media-web-player': { overlap: 0, arrows: 0, crossNode: 0, labels: 3, hug: 3, onFrame: 0 },
+  'h5p-arch-desk': { overlap: 7, arrows: 0, crossNode: 4, labels: 4, hug: 1, onFrame: 0, cross: 62 },
+  h5player: { overlap: 11, arrows: 0, crossNode: 4, labels: 11, hug: 8, onFrame: 0, cross: 256 },
+  'media-web-player': { overlap: 0, arrows: 0, crossNode: 0, labels: 3, hug: 3, onFrame: 0, cross: 21 },
 }
 
 /**
@@ -214,9 +247,9 @@ const FACT: Record<(typeof PROJECTS)[number], Counts> = {
  * 审核 I3（线 G，2026-11-20，在 A 的新布局 c7d90052 上）：标签再避开框标题（frameTitleBox）、横段可贴在线上下——h5p-arch-desk 标签互压 1 → 0、h5player 11 → 4，media 仍 1；剩下 h5player 的 4 处：app.plugins 两条到框外的线标签与框标题、相邻两标签，app.plugins.device 一处与框标题，infra.mus 一处压节点 buffer。
  */
 const CONTRAST: Record<(typeof PROJECTS)[number], Counts> = {
-  'h5p-arch-desk': { overlap: 1, arrows: 0, crossNode: 3, labels: 0, hug: 5, onFrame: 0 },
-  h5player: { overlap: 1, arrows: 0, crossNode: 0, labels: 2, hug: 1, onFrame: 0 },
-  'media-web-player': { overlap: 5, arrows: 0, crossNode: 2, labels: 0, hug: 0, onFrame: 0 },
+  'h5p-arch-desk': { overlap: 1, arrows: 0, crossNode: 3, labels: 0, hug: 5, onFrame: 0, cross: 233 },
+  h5player: { overlap: 1, arrows: 0, crossNode: 0, labels: 2, hug: 1, onFrame: 0, cross: 150 },
+  'media-web-player': { overlap: 5, arrows: 0, crossNode: 2, labels: 0, hug: 0, onFrame: 0, cross: 84 },
 }
 
 describe('L30、L54 计数回归（冻结的夹具，只降不升）', () => {
@@ -287,7 +320,7 @@ describe('ADR-0091 验收（2-2、2-4）：根层选中 DeskState', () => {
 })
 
 describe('L53 清晰度进治理基线：比基线变了只提醒，由人推进', () => {
-  const t = (o: Partial<Counts> = {}): Counts => ({ overlap: 10, arrows: 0, crossNode: 1, labels: 0, hug: 5, onFrame: 0, ...o })
+  const t = (o: Partial<Counts> = {}): Counts => ({ overlap: 10, arrows: 0, crossNode: 1, labels: 0, hug: 5, onFrame: 0, cross: 2, ...o })
   const base = { facts: t(), bare: t(), structure: t() }
 
   it('与基线相同：没有问题；基线没记清晰度（还没由人记过）：不比', () => {
@@ -306,6 +339,19 @@ describe('L53 清晰度进治理基线：比基线变了只提醒，由人推进
   it('变好为 clarity.fell 信息；有升有降时两条都给', () => {
     expect(clarityIssues({ ...base, structure: t({ hug: 0 }) }, base).map(i => [i.severity, i.code])).toEqual([['info', 'clarity.fell']])
     expect(clarityIssues({ ...base, facts: t({ hug: 0, overlap: 12 }) }, base).map(i => i.code)).toEqual(['clarity.grew', 'clarity.fell'])
+  })
+
+  it('第二十九轮 F1：基线没记交叉（旧基线）时交叉不比、只列一条 clarity.unrecorded 信息；记了以后交叉变多报 clarity.grew', () => {
+    const { cross: _c, ...old } = t()
+    const oldBase = { facts: old as Counts, bare: old as Counts, structure: old as Counts }
+    const cur = { facts: t({ cross: 40 }), bare: t({ cross: 41 }), structure: t({ cross: 5 }) }
+    const issues = clarityIssues(cur, oldBase)
+    expect(issues.map(i => [i.severity, i.code])).toEqual([['info', 'clarity.unrecorded']])
+    expect(issues[0].message).toContain('有代码事实的交叉 40')
+    expect(issues[0].message).toContain('arch baseline')
+    const grew = clarityIssues({ ...base, facts: t({ cross: 3 }) }, base)
+    expect(grew.map(i => i.code)).toEqual(['clarity.grew'])
+    expect(grew[0].message).toContain('有代码事实的交叉 2 → 3')
   })
 
   it('源码读不到时当前没有 facts / structure 两组：那两组不比，只比无代码事实', () => {

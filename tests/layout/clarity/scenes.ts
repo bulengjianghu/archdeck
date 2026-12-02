@@ -232,7 +232,8 @@ export type Perspective = 'interaction' | 'structure' | 'contrast'
 export async function checkLevel(project: Project, level: string, perspective: Perspective = 'interaction'): Promise<LevelResult | null> {
   const scenes = await levelScenes(project, level, perspective)
   if (!scenes) return null
-  const findings = scenes.flatMap(check)
+  // 第二十九轮 F1：交叉只数静息态的一幅（第一组），聚焦的各幅不数
+  const findings = scenes.flatMap((s, i) => check(i === 0 ? s : { ...s, crossings: false }))
   return { level, findings, counts: countFindings(findings) }
 }
 

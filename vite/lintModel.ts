@@ -313,7 +313,7 @@ export function runLintModel(opts: LintOptions): LintDoc {
     const errors = judged.filter(i => i.severity === 'error')
     const warnings = judged.filter(i => i.severity === 'warning')
     // L53：清晰度变好（clarity.fell）是给人的信息，随提醒一起列出；其余 info 只在摘要里计数
-    const shown = [...errors, ...warnings, ...judged.filter(i => i.code === 'clarity.fell')]
+    const shown = [...errors, ...warnings, ...judged.filter(i => i.code === 'clarity.fell' || i.code === 'clarity.unrecorded')]
     const top = (index.childrenOf.get(index.rootId) ?? []).length
     const summary =
       `${payload.dir}：${payload.files.length} 个文件，${index.modules.size} 个模块（根下 ${top} 个），` +

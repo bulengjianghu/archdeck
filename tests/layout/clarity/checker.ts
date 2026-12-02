@@ -7,7 +7,9 @@
  *   labels    标签与标签重叠，或标签压在节点上
  *   hug       线贴着框线走：与框线（系统框、父模块框、带）平行、相距不到 HUG_MAX 且并行超过 HUG_MIN
  *   onFrame   终点落在框线上（不在任何节点的边上）
- * 曲线按画布的 S 形曲线采样成折线参与「压节点」与「贴框」，不参与「重合」。
+ *   cross     线与线交叉（第二十九轮 F1）：两条不同的线的线段在两段内部相交（共端点、平行、只在端点相碰不算）；
+ *             一对线交叉 k 次记 k 处（ids 带序号 #1…#k）；只数静息态的一幅（场景 crossings: false 的不数）
+ * 曲线按画布的 S 形曲线采样成折线参与「压节点」「贴框」与「交叉」，不参与「重合」。
  */
 import type { Box, Point } from '../../../src/layout/layout'
 import { CLARITY_KINDS, type ClarityKind, type ClarityTally } from '../../../src/model'
@@ -36,6 +38,8 @@ export interface Scene {
   frames: readonly Box[]
   /** 终点可以落在它们的边上的容器（分层总览的带） */
   anchors?: readonly Box[]
+  /** 数不数交叉（cross）：只数静息态的一幅（第二十九轮 F1；聚焦的一幅里别的线变淡，交叉不算读不清），缺省数 */
+  crossings?: boolean
 }
 
 // 六类与计数的形状在模型层（治理基线 clarity 也用它们，L53）
@@ -58,7 +62,7 @@ export const HUG_MIN = 24
 
 const EPS = 1.5
 
-interface Seg {
+export interface Seg {
   a: Point
   b: Point
 }
@@ -109,6 +113,18 @@ function segHitsBox(s: Seg, box: Box, inset: number): boolean {
     return true
   }
   return clip(-dx, s.a.x - x1) && clip(dx, x2 - s.a.x) && clip(-dy, s.a.y - y1) && clip(dy, y2 - s.a.y) && t1 - t0 > 1e-6
+}
+
+/** 两段在各自内部相交时给交点（一横一竖或一般位置）；共端点、平行、共线不算 */
+export function segCross(s: Seg, t: Seg): Point | null {
+  const o = (p: Point, q: Point, r: Point) => {
+    const v = (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x)
+    return Math.abs(v) < 1e-6 ? 0 : Math.sign(v)
+  }
+  if (o(s.a, s.b, t.a) * o(s.a, s.b, t.b) >= 0 || o(t.a, t.b, s.a) * o(t.a, t.b, s.b) >= 0) return null
+  const d = (s.b.x - s.a.x) * (t.b.y - t.a.y) - (s.b.y - s.a.y) * (t.b.x - t.a.x)
+  const u = ((t.a.x - s.a.x) * (t.b.y - t.a.y) - (t.a.y - s.a.y) * (t.b.x - t.a.x)) / d
+  return { x: s.a.x + u * (s.b.x - s.a.x), y: s.a.y + u * (s.b.y - s.a.y) }
 }
 
 const boxesHit = (p: Box, q: Box) => p.x < q.x + q.w && q.x < p.x + p.w && p.y < q.y + q.h && q.y < p.y + p.h
@@ -204,6 +220,20 @@ export function check(scene: Scene): Finding[] {
     }
     if (hit) out.push({ kind: 'hug', ids: [l.id], at: hit })
   }
+
+  // cross：两条线的线段在两段内部相交
+  if (scene.crossings !== false)
+    for (let i = 0; i < lines.length; i++)
+      for (let j = i + 1; j < lines.length; j++) {
+        const ps = segsOf(polys.get(lines[i].id)!)
+        const qs = segsOf(polys.get(lines[j].id)!)
+        let k = 0
+        for (const s of ps)
+          for (const t of qs) {
+            const at = segCross(s, t)
+            if (at) out.push({ kind: 'cross', ids: [...sorted(lines[i].id, lines[j].id), `#${++k}`], at })
+          }
+      }
 
   // onFrame：终点在框线上、不在任何节点的边上
   const nodeBoxes = [...scene.obstacles.filter(o => o.kind === 'node').map(o => o.box), ...(scene.anchors ?? [])]
