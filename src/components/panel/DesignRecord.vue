@@ -8,6 +8,7 @@
 import { computed, ref } from 'vue'
 import { useDesk } from '@/state/inject'
 import { UNROOTED_TEXT } from '@/state/desk/browse/basisView'
+import { localDate } from '@/state/desk/browse/principles'
 
 const desk = useDesk()
 const rec = desk.record
@@ -136,7 +137,7 @@ const groups = computed(() => [
                 </template>
               </dl>
               <p v-if="g.k === 'd' && basisOf(e.id)?.unrooted" class="warn small" data-testid="record-unrooted">{{ UNROOTED_TEXT }}</p>
-              <p class="muted small">{{ e.by === 'human' ? '人' : 'AI' }} · {{ e.at }}</p>
+              <p class="muted small">{{ e.by === 'human' ? '人' : 'AI' }} · {{ localDate(e.at) }}</p>
             </div>
           </li>
         </ul>

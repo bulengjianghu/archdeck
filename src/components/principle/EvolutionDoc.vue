@@ -7,7 +7,7 @@
  */
 import { computed, ref } from 'vue'
 import { useDesk } from '@/state/inject'
-import { baseRefOf, shortDate, type HistoryEventRow } from '@/state/desk/browse/principles'
+import { baseRefOf, eventSummary, shortDate, type HistoryEventRow } from '@/state/desk/browse/principles'
 import { principleSubject } from './subject'
 import './principle.css'
 
@@ -27,14 +27,7 @@ const themes = computed(() => P.doc.value?.themes ?? [])
 const SHOW_THEMES = 5
 const shownThemes = computed(() => (moreThemes.value ? themes.value : themes.value.slice(0, SHOW_THEMES)))
 
-/** 一句人话：标题里「：」后面的，或按改动拼 */
-const nameOf = (e: HistoryEventRow) => e.title.split('：')[0]
-const lineOf = (e: HistoryEventRow) => e.title.split('：').slice(1).join('：')
-const notes = (e: HistoryEventRow) =>
-  e.changes
-    .filter(c => c.op === 'supersede' || c.op === 'revise')
-    .map(c => (c.op === 'supersede' ? `取代「${P.nameOf(c.conclusion)}」` : `修订「${P.nameOf(c.conclusion)}」`))
-    .join('；')
+/** #17：一句人话 + 改动计数，编号与全文悬停（eventSummary） */
 const hover = (e: HistoryEventRow | null) => P.setHover(e?.map ? { modules: [...e.map.added, ...e.map.changed] } : null)
 const open = (e: HistoryEventRow) => (e.design ? desk.select({ kind: 'design', id: e.design }) : compareAt(e))
 /** 「和这时比」：基线 = 这个事件之前（前一天），对比范围含它 */
@@ -67,15 +60,14 @@ const compareAt = (e: HistoryEventRow) => desk.setCompare(baseRefOf(e))
         :key="`${e.at}:${e.commit ?? e.design ?? i}`"
         class="evr"
         :data-event="e.design ?? e.commit"
-        :title="e.commit ? `提交 ${e.commit.slice(0, 8)}` : e.design ? `设计 ${e.design}` : ''"
+        :title="eventSummary(e).hover"
         @mouseenter="hover(e)"
         @click="open(e)"
       >
         <span class="d">{{ shortDate(e.at) }}</span>
         <span
-          ><span class="n">{{ nameOf(e) }}</span
-          ><template v-if="lineOf(e)"><br />{{ lineOf(e) }}</template>
-          <span v-if="notes(e)" class="mut">（{{ notes(e) }}）</span>
+          ><span class="n">{{ eventSummary(e).text }}</span>
+          <span v-if="eventSummary(e).counts" class="mut">（{{ eventSummary(e).counts }}）</span>
           <span class="tgs"
             ><span v-for="t in e.themes" :key="t" class="tg">{{ P.themeName(t) }}</span></span
           ></span

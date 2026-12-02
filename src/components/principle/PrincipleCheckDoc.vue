@@ -56,6 +56,8 @@ function go(t: TodoTarget | null) {
   if (t.kind === 'place') desk.goTo(t.level, { kind: 'pair', id: t.place })
   else desk.goTo(t.level, t.selection)
 }
+/** N1：行首写模块名（没有所属模块的写「系统」） */
+const whoOf = (t: TodoItem) => (t.module ? (desk.index.value?.modules.get(t.module)?.name ?? t.module) : '系统')
 const evidence = (t: TodoItem) => desk.basis.open(`t:${t.key}`)
 const copied = ref('')
 async function copyPrompt() {
@@ -72,8 +74,21 @@ async function copyPrompt() {
 
 <template>
   <div class="pp body principle-check" data-testid="principle-check" style="gap: 10px">
-    <p class="subt" data-testid="principle-check-sub">{{ sub }}</p>
-    <p v-if="P.status.value === 'empty'" class="mut">原则类核对：—（没有链就查不了，不写 0）</p>
+    <p class="subt" data-testid="principle-check-sub">
+      {{ sub }}
+      <button
+        v-if="fix.length || confirm.length"
+        class="link"
+        data-testid="check-on-map"
+        :aria-pressed="desk.state.value.plens === 'todo'"
+        @click="desk.setPrincipleLens(desk.state.value.plens === 'todo' ? null : 'todo')"
+      >
+        {{ desk.state.value.plens === 'todo' ? '图上不再标出 ›' : '在图上标出 ›' }}
+      </button>
+    </p>
+    <p v-if="P.status.value === 'empty' || P.status.value === 'error'" class="mut" data-testid="principle-check-none">
+      原则类核对：—（{{ P.status.value === 'error' ? '取不到原则' : '没有链就查不了' }}，不写 0）
+    </p>
     <template v-else>
       <div v-if="fix.length" class="grp" data-group="fix">
         <div class="gh">
@@ -82,7 +97,9 @@ async function copyPrompt() {
         <div v-for="t in fix" :key="t.key" class="it" :data-todo="t.key">
           <div class="r1">
             <span class="ic" :style="{ color: isBadTodo(t) ? '#B42323' : '#8A5608' }">{{ isBadTodo(t) ? '✕' : '⚠' }}</span
-            ><span>{{ t.conclusion ?? t.text }}</span>
+            ><span
+              ><b class="who">{{ whoOf(t) }}</b> · {{ t.conclusion ?? t.text }}</span
+            >
           </div>
           <div class="lk">
             <button v-if="t.target" class="link" @click="go(t.target)">在图上 ›</button>
@@ -99,8 +116,11 @@ async function copyPrompt() {
         </div>
         <div v-for="t in confirm" :key="t.key" class="it" :data-todo="t.key">
           <div class="r1">
-            <span>{{ t.conclusion ?? t.text }}</span>
+            <span
+              ><b class="who">{{ whoOf(t) }}</b> · {{ t.conclusion ?? t.text }}</span
+            >
           </div>
+          <p v-if="t.detail" class="mut" data-testid="confirm-detail" style="margin: 2px 0 0; font-size: 12px">{{ t.detail }}</p>
           <div class="lk flat">
             <button v-if="t.target" class="link" @click="go(t.target)">去复核 ›</button>
             <button class="link" @click="evidence(t)">依据 ›</button>

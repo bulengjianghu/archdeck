@@ -11,6 +11,7 @@ import {
   isRooted,
   liveDecisions,
   parseConclusionRef,
+  supersededBy,
   type DesignNotes,
   type NoteDecision,
   type PrinciplesIndex,
@@ -29,7 +30,7 @@ export interface BasisRef {
 export interface DecisionBasisView {
   id: string
   /** 设计记录行尾的记号 */
-  chips: { kind: 'new' | 'revises' | 'unrooted'; text: string }[]
+  chips: { kind: 'new' | 'revises' | 'unrooted' | 'superseded'; text: string }[]
   unrooted: boolean
   principles: BasisRef[]
   /** 已生效的约束（现行版，管着这里） */
@@ -47,13 +48,24 @@ export const UNROOTED_TEXT =
 
 const shortText = (t: string, n = 40) => (t.length > n ? `${t.slice(0, n)}…` : t)
 
-export function decisionBasisView(design: string, d: NoteDecision, p: PrinciplesIndex | undefined, checks: boolean): DecisionBasisView {
+/**
+ * ctx.own：这份设计自己立的结论（ID → 名字与文字；当前版本的索引里还没有，验收 #5：它们是目标、带名字）；
+ * ctx.by：取代这条决定的决定（验收 #6：记号「已被 dN 取代」）
+ */
+export function decisionBasisView(
+  design: string,
+  d: NoteDecision,
+  p: PrinciplesIndex | undefined,
+  checks: boolean,
+  ctx: { own?: ReadonlyMap<string, { name: string; text: string }>; by?: string } = {},
+): DecisionBasisView {
   const b = d.basis
   const unrooted = checks && !isRooted(d)
   const chips: DecisionBasisView['chips'] = []
   if (b?.revises) chips.push({ kind: 'revises', text: `修订 ${conclusionLabel(parseConclusionRef(b.revises).id)}` })
   else if (b?.conclusion) chips.push({ kind: 'new', text: '新结论' })
   if (unrooted) chips.push({ kind: 'unrooted', text: '⚠ 无根' })
+  if (ctx.by) chips.push({ kind: 'superseded', text: `已被 ${ctx.by} 取代` })
   const principles: BasisRef[] = []
   const constraints: BasisRef[] = []
   const targets: BasisRef[] = []
@@ -66,6 +78,11 @@ export function decisionBasisView(design: string, d: NoteDecision, p: Principles
     const { id } = parseConclusionRef(raw)
     cited.push(id)
     const c = p?.conclusions.get(id)
+    const mine = c ? undefined : ctx.own?.get(id)
+    if (mine) {
+      targets.push({ ref: `cl:${id}`, label: conclusionLabel(id), text: shortText(mine.name || mine.text) })
+      continue
+    }
     const st = p?.statusOf(id)
     const v = c ? (currentVersion(c) ?? c.versions[c.versions.length - 1]) : undefined
     const x = { ref: `cl:${id}`, label: conclusionLabel(id), text: shortText(v?.text ?? '') }
@@ -90,5 +107,12 @@ export function decisionBasisView(design: string, d: NoteDecision, p: Principles
 }
 
 /** 一份设计全部决定的依据视图（按决定 ID） */
-export const basisViews = (design: string, notes: DesignNotes, p: PrinciplesIndex | undefined, checks: boolean): Map<string, DecisionBasisView> =>
-  new Map(notes.decisions.map(d => [d.id, decisionBasisView(design, d, p, checks)]))
+export function basisViews(design: string, notes: DesignNotes, p: PrinciplesIndex | undefined, checks: boolean): Map<string, DecisionBasisView> {
+  const own = new Map<string, { name: string; text: string }>()
+  for (const d of notes.decisions) {
+    const id = d.void ? null : decisionConclusionId(design, d)
+    if (id && d.basis?.conclusion) own.set(id, { name: d.basis.conclusion.name, text: d.basis.conclusion.text })
+  }
+  const by = supersededBy(notes)
+  return new Map(notes.decisions.map(d => [d.id, decisionBasisView(design, d, p, checks, { own, by: by.get(d.id) })]))
+}
