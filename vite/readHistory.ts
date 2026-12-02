@@ -17,7 +17,36 @@ const git = (cwd: string, args: string[]) =>
 /** 按 <根目录>|<HEAD>|<天数>|<起点日期>|<缺陷正则> 缓存解析后的全部提交（未按清单过滤，清单每次都可能不同） */
 const cache = new Map<string, { head: string; since: string; commits: HistoryCommit[] }>()
 /** 磁盘缓存的版本：本文件（git log 的参数与解析）改了旧缓存作废 */
-const HISTORY_CODE = sourceFingerprint('vite/readHistory.ts')
+// R-22：缓存里的 fix 由模型层的缺陷判定（src/model/evolution/history.ts 的 isFixSubject）算出，那份规则改了也要作废
+const HISTORY_CODE = fingerprint(sourceFingerprint('vite/readHistory.ts'), sourceFingerprint('src/model/evolution/history.ts'))
+
+type CachedHistory = { head: string; since: string; commits: HistoryCommit[] }
+/** R-23：磁盘读到的东西先验结构（合法 JSON 不等于合法缓存），不对就当没有缓存 */
+export function isCachedHistory(v: unknown, head: string): v is CachedHistory {
+  if (!v || typeof v !== 'object') return false
+  const o = v as Record<string, unknown>
+  return (
+    o.head === head &&
+    typeof o.since === 'string' &&
+    Array.isArray(o.commits) &&
+    o.commits.every(c => {
+      const x = c as Record<string, unknown> | null
+      return (
+        !!x &&
+        typeof x.hash === 'string' &&
+        typeof x.short === 'string' &&
+        typeof x.date === 'string' &&
+        typeof x.subject === 'string' &&
+        typeof x.fix === 'boolean' &&
+        Array.isArray(x.files) &&
+        x.files.every(f => {
+          const y = f as Record<string, unknown> | null
+          return !!y && typeof y.path === 'string' && typeof y.added === 'number' && typeof y.deleted === 'number'
+        })
+      )
+    })
+  )
+}
 
 /** 窗口起点：now 往前 days 天的日期（ISO，到秒） */
 export function sinceOf(days: number, now = new Date()): string {
@@ -91,7 +120,8 @@ export function readSourceHistory(root: string, files: readonly string[], opts: 
   const key = `${root}|${head}|${opts.days}|${since.slice(0, 10)}|${opts.fixPatterns.join('|')}`
   // O17（第二十九轮）：内存里没有时读磁盘缓存——键含 HEAD，提交定了结果就定了；文件名另带解析代码的指纹
   const diskName = `history/${fingerprint(HISTORY_CODE, key)}.json`
-  const hit = cache.get(key) ?? readCache<{ head: string; since: string; commits: HistoryCommit[] }>(cacheDir(), diskName)
+  const disk = cache.has(key) ? undefined : readCache<unknown>(cacheDir(), diskName)
+  const hit = cache.get(key) ?? (isCachedHistory(disk, head) ? disk : undefined)
   if (hit) {
     cache.set(key, hit)
     return okHistory(head, opts.days, hit.since, onlyListed(hit.commits, new Set(files)))
