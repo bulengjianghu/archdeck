@@ -8,6 +8,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useDesk } from '@/state/inject'
 import type { DocRef } from '@/state/useDeskState'
+import type { Selection } from '@/state/transition/types'
 import { conclusionLabel } from '@/state/desk/browse/principles'
 import { docTitle } from '../dock/docKinds'
 import './principle.css'
@@ -18,13 +19,21 @@ const P = desk.principles
 const path = computed(() => (props.doc as { doc: string }).doc)
 const check = computed(() => P.anchors(path.value))
 const rows = computed(() => (check.value.status === 'ok' ? check.value.value.anchors.filter(a => a.anchor.startsWith(`sd:${path.value}`)) : []))
-/** 同一段可能抽出多条结论：按锚点合并 */
-const paras = computed(() => {
-  const m = new Map<string, { anchor: string; drift: boolean; todo?: string }>()
+/** 同一段可能抽出多条结论（或给目标、原则作出处）：按锚点合并；原文由锚点检查直接带出 */
+interface Para {
+  anchor: string
+  text: string | null
+  owners: string[]
+  drift: boolean
+  todo?: string
+}
+const paras = computed<Para[]>(() => {
+  const m = new Map<string, Para>()
   for (const r of rows.value) {
-    const e = m.get(r.anchor) ?? { anchor: r.anchor, drift: false }
+    const e = m.get(r.anchor) ?? { anchor: r.anchor, text: r.paragraph?.text ?? null, owners: [], drift: false }
+    if (!e.owners.includes(r.owner)) e.owners.push(r.owner)
     if (r.status === 'drift' || r.status === 'missing') e.drift = true
-    e.todo ??= r.todo
+    if (r.todo) e.todo ??= r.todo
     m.set(r.anchor, e)
   }
   return [...m.values()]
@@ -32,26 +41,37 @@ const paras = computed(() => {
 const headOf = (anchor: string) => {
   const h = anchor.replace(/^[^#]*#?/, '')
   const [title, para] = h.split('~')
-  return `${title.split(' › ').join(' › ')}${para ? ` · 第 ${para} 段` : ''}`
+  return `${title}${para ? ` · 第 ${para} 段` : ''}`
 }
-const located = (anchor: string) => P.locate(anchor)
-const loc = (anchor: string) => {
-  const l = located(anchor)
-  return l.status === 'ok' ? l.value : null
-}
-const total = computed(() => new Set(rows.value.map(r => r.owner)).size)
+const total = computed(() => new Set(rows.value.map(r => r.owner).filter(o => o.startsWith('cl:'))).size)
 const STATUS: Record<string, string> = { current: '现行', target: '目标', 'old-version': '已修订', superseded: '已取代' }
-const idOf = (owner: string) => owner.replace(/^cl:/, '')
+const KIND: Record<string, string> = { cl: '抽出', pr: '原则', go: '目标' }
+const ownerOf = (o: string) => {
+  const [k, ...rest] = o.split(':')
+  const id = rest.join(':')
+  const c = k === 'cl' ? P.conclusionById.value.get(id) : undefined
+  return {
+    kind: KIND[k] ?? k,
+    sel: (k === 'cl' ? { kind: 'conclusion', id } : k === 'pr' ? { kind: 'principle', id } : { kind: 'goal', id }) as Selection,
+    label: k === 'cl' ? conclusionLabel(id, c?.label) : id,
+    name: P.nameOf(id),
+    note: c ? [c.version > 1 ? `第 ${c.version} 版` : '', c.status !== 'current' ? STATUS[c.status] : ''].filter(Boolean).join(' · ') : '',
+  }
+}
 
-/** 悬停的段落；它抽出的结论往下追的模块（读取是异步的，所以按计算属性跟上） */
+/** 悬停的段落；它的结论往下追的模块（读取是异步的，所以按计算属性跟上） */
 const hovered = ref<string | null>(null)
 const hoverMods = computed(() => {
-  const l = hovered.value ? loc(hovered.value) : null
-  if (!l) return null
-  return l.conclusions.flatMap(c => {
-    const d = P.traceDown(`cl:${c.id}`)
-    return d.status === 'ok' ? d.value.modules.map(m => m.id) : []
-  })
+  const para = paras.value.find(x => x.anchor === hovered.value)
+  if (!para) return null
+  return [
+    ...new Set(
+      para.owners.flatMap(o => {
+        const d = P.traceDown(o)
+        return d.status === 'ok' ? d.value.modules.map(m => m.id) : []
+      }),
+    ),
+  ]
 })
 watch(hoverMods, mods => {
   if (!mods) return P.setHover(null)
@@ -82,27 +102,15 @@ const openRaw = () => desk.workspace.open({ kind: 'source', path: path.value })
     <div v-else class="paras" @mouseleave="hover(null)">
       <div v-for="p in paras" :key="p.anchor" class="para" :class="{ drift: p.drift }" :data-anchor="p.anchor" @mouseenter="hover(p.anchor)">
         <h4>{{ headOf(p.anchor) }}</h4>
-        <template v-if="loc(p.anchor)">
-          <p class="txt">{{ loc(p.anchor)!.paragraph.text }}</p>
-          <div v-for="c in loc(p.anchor)!.conclusions" :key="c.id" class="li">
-            <span class="k"><span class="tg">抽出</span></span>
-            <button class="link" style="text-align: left; color: var(--text); font-size: 12px" @click="desk.select({ kind: 'conclusion', id: c.id })">
-              {{ conclusionLabel(c.id, P.conclusionById.value.get(c.id)?.label) }} {{ P.nameOf(c.id) }}
-              <span class="mut"
-                ><template v-if="c.version"> · 第 {{ c.version }} 版</template
-                ><template v-if="c.status && c.status !== 'current'"> · {{ STATUS[c.status] }}</template></span
-              >
-            </button>
-          </div>
-        </template>
-        <p v-else class="mut">
-          {{
-            rows
-              .filter(r => r.anchor === p.anchor)
-              .map(r => P.nameOf(idOf(r.owner)))
-              .join(' · ')
-          }}
-        </p>
+        <p v-if="p.text" class="txt">{{ p.text }}</p>
+        <div v-for="o in p.owners.map(ownerOf)" :key="o.label" class="li">
+          <span class="k"
+            ><span class="tg">{{ o.kind }}</span></span
+          >
+          <button class="link" style="text-align: left; color: var(--text); font-size: 12px" @click="desk.select(o.sel)">
+            {{ o.label }} {{ o.name }}<span v-if="o.note" class="mut"> · {{ o.note }}</span>
+          </button>
+        </div>
         <p v-if="p.drift" class="warn">
           ⚠ 来源改过，挂在这段的结论待复核<template v-if="p.todo"> · <button class="link" @click="desk.basis.open(p.todo)">依据 ›</button></template>
         </p>

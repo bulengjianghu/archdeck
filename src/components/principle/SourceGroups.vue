@@ -3,14 +3,13 @@
  * 文件页顶部的两组（第二十九轮 ⑰；ADR-0101）：
  * - 「来源 · 只读」：结论指向的文档（ADR、需求原文），行尾数字 = 从这篇抽出的结论数，⚠ = 有段落改过、结论待复核；
  *   单击在视图区开「来源」资料标签（按段看抽出的结论）。每组先列 3 篇，其余折叠「其余 N 篇 ▸」。
- * - 「已由结构取代」：内容已由结构（原则、结论、模块描述）取代的文档，只列名与去向，不再编辑。
- * 只在有原则链时出现；来源列表与 `arch anchor check` 同源。
+ * - 「已由结构取代」：来源登记里 fate = replaced 的文档（AN-6），写说明与接替它的结构（单击模块即定位），不再编辑。
+ * 只在有原则链时出现；来源列表与 `arch anchor check` 同源，取代列表与 `arch principles` 的 sources 同源。
  */
 import { computed, ref } from 'vue'
 import { useDesk } from '@/state/inject'
 import type { SourceDocRow } from '@/state/desk/browse/principles'
 import { docTitle } from '../dock/docKinds'
-import { REPLACED_DOCS } from './replacedDocs'
 
 const desk = useDesk()
 const P = desk.principles
@@ -33,6 +32,12 @@ const nameOf = (path: string) =>
     .replace(/\.md$/i, '')
     .replace(/^\d{4}-/, '')
     .replace(/-/g, ' ')
+const replaced = computed(() => (P.doc.value?.sources ?? []).filter(s => s.fate === 'replaced'))
+const refName = (ref: string) => {
+  const id = ref.replace(/^m:/, '')
+  return desk.index.value?.modules.get(id)?.name ?? id
+}
+const goRef = (ref: string) => ref.startsWith('m:') && desk.revealModule(ref.slice(2))
 const pick = (doc: string) => desk.workspace.open({ kind: 'sourceDoc', doc })
 const active = computed(() => {
   const t = desk.workspace.state.value
@@ -47,7 +52,7 @@ const toggleMore = (k: string) => {
 </script>
 
 <template>
-  <div v-if="P.status.value === 'ready' && P.sourceDocs.value.length" class="source-groups" data-testid="source-groups">
+  <div v-if="P.status.value === 'ready' && (P.sourceDocs.value.length || replaced.length)" class="source-groups" data-testid="source-groups">
     <button class="gh" :aria-expanded="open" @click="open = !open">
       <span>来源 · 只读</span><span class="mut">结论指向它们 {{ open ? '▾' : '▸' }}</span>
     </button>
@@ -79,14 +84,21 @@ const toggleMore = (k: string) => {
         </button>
       </div>
     </template>
-    <button class="gh" :aria-expanded="openReplaced" @click="openReplaced = !openReplaced">
-      <span>已由结构取代</span><span class="mut">{{ REPLACED_DOCS.length }} {{ openReplaced ? '▾' : '▸' }}</span>
-    </button>
-    <template v-if="openReplaced">
-      <div v-for="r in REPLACED_DOCS" :key="r.path" class="row static" :title="r.path">
-        <span class="t">{{ r.name }}</span
-        ><span class="tag">{{ r.fate }}</span>
-      </div>
+    <template v-if="replaced.length">
+      <button class="gh" :aria-expanded="openReplaced" data-testid="replaced-toggle" @click="openReplaced = !openReplaced">
+        <span>已由结构取代</span><span class="mut">{{ replaced.length }} {{ openReplaced ? '▾' : '▸' }}</span>
+      </button>
+      <template v-if="openReplaced">
+        <div v-for="r in replaced" :key="r.doc" class="rep" :data-replaced="r.doc" :title="r.doc">
+          <div class="row static">
+            <span class="t">{{ docTitle(r.doc) }}</span>
+          </div>
+          <p v-if="r.note" class="note mut">{{ r.note }}</p>
+          <p v-if="r.replacedBy?.length" class="by">
+            由 <button v-for="ref in r.replacedBy" :key="ref" class="link" @click="goRef(ref)">{{ refName(ref) }}</button> 接替
+          </p>
+        </div>
+      </template>
     </template>
     <p class="foot mut">行尾数字 = 从这篇抽出的结论数；⚠ = 有段落改过、结论待复核</p>
   </div>
@@ -162,6 +174,22 @@ const toggleMore = (k: string) => {
   flex: none;
   font-size: 11px;
   color: var(--text-3);
+}
+
+.rep .note,
+.rep .by {
+  margin: 0 6px 4px;
+  font-size: 11.5px;
+}
+
+.rep .by .link {
+  margin-right: 6px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font-size: 11.5px;
+  cursor: pointer;
 }
 
 .foot {

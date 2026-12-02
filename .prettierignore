@@ -11,3 +11,5 @@ test-results
 tests/fixtures/frozen
 # 夹具：sketch-editor2 认可快照的原样副本（第二十五轮 B、D 线），不改格式
 tests/fixtures/se2-approval
+# 夹具：原则目录的冻结副本（第二十九轮 ui-principle，model/ 原样复制），不改格式
+tests/fixtures/principles

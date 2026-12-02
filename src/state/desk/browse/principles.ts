@@ -47,7 +47,15 @@ export interface PrinciplesPayload {
   themes: { id: string; name: string; conclusions?: number }[]
   principles: PrincipleDoc[]
   conclusions: ConclusionRow[]
+  /** 来源登记（AN-6）：source = 只读来源；replaced = 已由结构取代（replacedBy 指向接替它的结构，如 `m:<模块>`） */
+  sources?: SourceDocReg[]
   hints?: { noLanding?: number }
+}
+export interface SourceDocReg {
+  doc: string
+  fate: 'source' | 'replaced'
+  replacedBy?: string[]
+  note?: string
 }
 export interface LandingRow {
   kind: 'module' | 'invariant' | 'rule' | 'domain-rule'
@@ -132,7 +140,9 @@ export interface AnchorRow {
   anchor: string
   status: 'ok' | 'drift' | 'doc-behind' | 'missing'
   readonly?: boolean
-  todo?: string
+  todo?: string | null
+  /** 锚定段的原文与行号（anchor check 直接带出） */
+  paragraph?: { text: string; line?: number } | null
 }
 export interface AnchorsPayload {
   anchors: AnchorRow[]
@@ -170,6 +180,15 @@ export function baseBefore(at: string): string {
   if (Number.isNaN(d.getTime())) return at
   d.setUTCDate(d.getUTCDate() - 1)
   return d.toISOString().slice(0, 10)
+}
+/**
+ * 「和这时比」「对比…」的基线引用：这个事件之前——提交的父提交 `<短号>^`（`principles diff --base` 只认提交或 tag，AP-73），
+ * 没有提交的事件用 tag 的父，再没有退回事件日期的前一天（端点认不出时视图区写读不到，不猜）
+ */
+export function baseRefOf(e: { at: string; commit?: string; tag?: string }): string {
+  if (e.commit) return `${e.commit.slice(0, 8)}^`
+  if (e.tag) return `${e.tag}^`
+  return baseBefore(e.at)
 }
 /** 日期 'YYYY-MM-DD' → 'MM-DD' */
 export const shortDate = (at: string) => (/^\d{4}-\d{2}-\d{2}/.test(at) ? at.slice(5, 10) : at)
@@ -374,8 +393,11 @@ export function createPrinciples({ project, version, index, state, view, todo, r
   /** 对比基线：基线之后的事件（最新在前的列表里、基线那一个之前的全部）；基线是提交短号、tag 或日期 */
   const eventsSince = (b: string): HistoryEventRow[] => {
     const evs = ok(allHistory.value)?.events ?? []
-    const at = evs.findIndex(e => e.commit?.startsWith(b) || e.tag === b || e.at === b || e.design === b)
-    if (at >= 0) return evs.slice(0, at)
+    // `<提交>^`：基线是那个事件之前——范围含它
+    const parent = b.endsWith('^') ? b.slice(0, -1) : null
+    const key = parent ?? b
+    const at = evs.findIndex(e => e.commit?.startsWith(key) || e.tag === key || e.at === key || e.design === key)
+    if (at >= 0) return evs.slice(0, parent ? at + 1 : at)
     // 基线是日期（「和这时比」给的事件日期）：严格晚于它
     return /^\d{4}-\d{2}-\d{2}$/.test(b) ? evs.filter(e => e.at > b) : []
   }
@@ -395,6 +417,15 @@ export function createPrinciples({ project, version, index, state, view, todo, r
     return { added, changed, removed }
   })
   const diffBase = computed(() => state.value.cmp ?? null)
+  /** 基线的说法：`<提交>^` 写「<日期> <事件名>之前」，日期写 MM-DD，其余（tag、短号）原样 */
+  const compareLabel = (b: string): string => {
+    if (b.endsWith('^')) {
+      const key = b.slice(0, -1)
+      const e = ok(allHistory.value)?.events.find(x => x.commit?.startsWith(key) || x.tag === key)
+      return e ? `${shortDate(e.at)} 之前` : `${key} 之前`
+    }
+    return shortDate(b)
+  }
   const diffDoc = computed(() => (diffBase.value ? ok(fetched<DiffPayload>('principles/diff', { base: diffBase.value })) : null))
 
   // ── 每个节点的样子 ──
@@ -462,7 +493,7 @@ export function createPrinciples({ project, version, index, state, view, todo, r
 
   /** 视口提示位的一行（R8：每屏一行）：对比 > 悬停联动 > 透镜 */
   const pill = computed<{ text: string; kind: 'compare' | 'hover' | 'lens' } | null>(() => {
-    if (state.value.cmp) return { text: `对比 ${shortDate(state.value.cmp)} → 现在`, kind: 'compare' }
+    if (state.value.cmp) return { text: `对比 ${compareLabel(state.value.cmp)} → 现在`, kind: 'compare' }
     if (hoverModules.value?.pill) return { text: hoverModules.value.pill, kind: 'hover' }
     if (lensScope.value) return { text: lensScope.value.label, kind: 'lens' }
     return null
@@ -491,6 +522,7 @@ export function createPrinciples({ project, version, index, state, view, todo, r
     lensScope,
     mapDiff,
     diffBase,
+    compareLabel,
     diffDoc,
     eventOf,
     eventsSince,

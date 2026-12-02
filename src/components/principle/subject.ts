@@ -29,7 +29,7 @@ export function principleSubject(P: PrinciplesGroup, s: Subject | null, project?
       const c = P.conclusionById.value.get(s.id)
       if (!c) return { name: s.id, gid: conclusionLabel(s.id), sub: '决策结论' }
       const st = c.status === 'current' && c.version > 1 ? `现行第 ${c.version} 版` : STATUS_TEXT[c.status]
-      return { name: c.text || c.name, gid: conclusionLabel(c.id, c.label), sub: `决策结论 · ${st} · 主题：${P.themeName(c.theme)}` }
+      return { name: c.name || c.text, gid: conclusionLabel(c.id, c.label), sub: `决策结论 · ${st} · 主题：${P.themeName(c.theme)}` }
     }
     case 'design': {
       const e = P.eventOf(s.id)

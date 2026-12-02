@@ -7,7 +7,7 @@ import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { useDesk } from '@/state/inject'
 import { requestSidePage } from '../shared/navTab'
-import { baseBefore } from '@/state/desk/browse/principles'
+import { baseRefOf } from '@/state/desk/browse/principles'
 import { principleSubject } from './subject'
 import './principle.css'
 
@@ -36,7 +36,7 @@ function openDesign() {
   const revision = !d.sketch && d.revisions.length ? d.revisions[d.revisions.length - 1].id : 'sketch'
   void router.push({ name: 'design', params: { project: desk.project!, design: d.id, revision } })
 }
-const compareHere = () => ev.value && desk.setCompare(baseBefore(ev.value.at))
+const compareHere = () => ev.value && desk.setCompare(baseRefOf(ev.value))
 </script>
 
 <template>

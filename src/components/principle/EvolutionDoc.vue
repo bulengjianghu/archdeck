@@ -7,7 +7,7 @@
  */
 import { computed, ref } from 'vue'
 import { useDesk } from '@/state/inject'
-import { baseBefore, shortDate, type HistoryEventRow } from '@/state/desk/browse/principles'
+import { baseRefOf, shortDate, type HistoryEventRow } from '@/state/desk/browse/principles'
 import { principleSubject } from './subject'
 import './principle.css'
 
@@ -38,7 +38,7 @@ const notes = (e: HistoryEventRow) =>
 const hover = (e: HistoryEventRow | null) => P.setHover(e?.map ? { modules: [...e.map.added, ...e.map.changed] } : null)
 const open = (e: HistoryEventRow) => (e.design ? desk.select({ kind: 'design', id: e.design }) : compareAt(e))
 /** 「和这时比」：基线 = 这个事件之前（前一天），对比范围含它 */
-const compareAt = (e: HistoryEventRow) => desk.setCompare(baseBefore(e.at))
+const compareAt = (e: HistoryEventRow) => desk.setCompare(baseRefOf(e))
 </script>
 
 <template>

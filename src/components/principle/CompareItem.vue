@@ -5,7 +5,7 @@
  */
 import { computed, ref } from 'vue'
 import { useDesk } from '@/state/inject'
-import { baseBefore, shortDate } from '@/state/desk/browse/principles'
+import { baseRefOf, shortDate } from '@/state/desk/browse/principles'
 
 const props = defineProps<{ close: () => void }>()
 const desk = useDesk()
@@ -13,7 +13,10 @@ const P = desk.principles
 const open = ref(false)
 const events = computed(() => {
   const h = P.history()
-  return h.status === 'ok' ? h.value.events.filter(e => e.kind === 'design').slice(0, 6) : []
+  // 设计事件优先；没有设计事件（只有回填提交）时列最近的提交
+  if (h.status !== 'ok') return []
+  const ds = h.value.events.filter(e => e.kind === 'design')
+  return (ds.length ? ds : h.value.events).slice(0, 6)
 })
 function pick(base: string | null) {
   desk.setCompare(base)
@@ -24,11 +27,11 @@ function pick(base: string | null) {
 <template>
   <template v-if="P.status.value === 'ready'">
     <button class="it" role="menuitem" data-testid="compare-open" :aria-expanded="open" @click="open = !open">
-      <span>对比…</span><span class="k">{{ desk.state.value.cmp ? `${shortDate(desk.state.value.cmp)} → 现在` : open ? '▾' : '▸' }}</span>
+      <span>对比…</span><span class="k">{{ desk.state.value.cmp ? `${P.compareLabel(desk.state.value.cmp)} → 现在` : open ? '▾' : '▸' }}</span>
     </button>
     <div v-if="open" class="cmp-list" role="group" aria-label="对比基线">
-      <button v-for="e in events" :key="e.at + (e.design ?? '')" class="it" role="menuitem" :data-base="baseBefore(e.at)" @click="pick(baseBefore(e.at))">
-        <span>{{ e.title.split('：')[0] }}之前</span><span class="k">{{ shortDate(baseBefore(e.at)) }}</span>
+      <button v-for="e in events" :key="e.at + (e.design ?? '')" class="it" role="menuitem" :data-base="baseRefOf(e)" @click="pick(baseRefOf(e))">
+        <span class="t">{{ e.title.split('：')[0] }}之前</span><span class="k">{{ shortDate(e.at) }}</span>
       </button>
       <button v-if="desk.state.value.cmp" class="it" role="menuitem" @click="pick(null)"><span>关闭对比</span></button>
     </div>
@@ -45,6 +48,12 @@ function pick(base: string | null) {
 
 .cmp-list .it {
   font-size: 12.5px;
+}
+
+.cmp-list .t {
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .sep {
