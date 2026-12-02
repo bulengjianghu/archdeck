@@ -165,8 +165,8 @@ test('验收 6.42 第 4 条：⌘K 打开搜索，选中结果后画布定位；
 
   await head(page).getByRole('button', { name: '更多' }).click()
   const more = page.getByRole('menu', { name: '更多' })
-  // 波 3 G（IA-14）：提交历史也在「⋯」
-  await expect(more.getByRole('menuitem')).toHaveText([/提交历史/, /怎么读这张图/, '快捷键'])
+  // 波 3 G（IA-14）：提交历史也在「⋯」；第二十九轮 ui-say 加「自测」
+  await expect(more.getByRole('menuitem')).toHaveText([/提交历史/, '自测', /怎么读这张图/, '快捷键'])
   await more.getByRole('menuitem', { name: '快捷键' }).click()
   const guide = page.getByRole('dialog', { name: '怎么读这张图' })
   await expect(guide.locator('[data-section="keys"]')).toBeInViewport()
