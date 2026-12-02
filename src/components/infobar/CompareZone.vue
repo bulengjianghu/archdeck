@@ -42,10 +42,8 @@ const commitBase = computed(() => {
 const previous = computed(() => desk.versions.baselines.value.previous)
 
 const counts = computed(() => (props.mode !== 'sketch' ? desk.versions.diff.value?.counts : undefined))
-/** 草图：全设计六类计数（随口径） */
+/** 草图：全设计六类计数（随口径），只列在弹层里——按钮上不写（IA-83，一件事一个数 ADR-0093：顶部计数在「改动」页） */
 const six = computed(() => (props.mode === 'sketch' && e.comparison.value ? sixCounts(e.comparison.value.counts) : null))
-/** 按钮上：新增 / 修改始终显示，合并 / 拆分 / 移动 / 删除只在非 0 时显示（弹层里六类都列） */
-const sixShown = computed(() => six.value?.filter(c => c.key === 'added' || c.key === 'changed' || c.n > 0) ?? [])
 const baseLabel = computed(() =>
   props.mode === 'sketch'
     ? SKETCH_BASES[sketchBase.value].label
@@ -56,7 +54,7 @@ const baseLabel = computed(() =>
 
 /**
  * 第二十八轮波 3 G（H12）：信息条并进画布页头——草图的按钮写「基线 863c ▾」（aria-label 写全哈希），口径为相对当前版本时写「当前版本 ▾」；
- * 计数仍跟在后面（议：H12 把计数挪到画布右上视口层，那一处由 canvas 线给出之前不撤，SP5）
+ * 后面不跟计数（IA-83 裁决：六类计数已在「改动」页顶部，一件事一个数，ADR-0093；弹层里照列）
  */
 const sketchBaseCommit = computed(() => desk.versions.design.value?.base?.commit)
 const sketchLabel = computed(() =>
@@ -107,11 +105,7 @@ onBeforeUnmount(() => {
     >
       <template v-if="mode === 'sketch'">{{ sketchLabel }}</template
       ><template v-else>对比 {{ baseLabel }}</template
-      ><template v-if="six">
-        ·
-        <b v-for="c in sixShown" :key="c.key" :class="[c.key, { zero: !c.n }]" :title="c.label">{{ c.mark }}{{ c.n }}</b>
-      </template>
-      <template v-else-if="counts">
+      ><template v-if="counts">
         ·
         <b class="add">+{{ counts.added }}</b>
         <b class="mod">~{{ counts.changed }}</b>
@@ -214,11 +208,6 @@ onBeforeUnmount(() => {
 .split,
 .moved {
   color: var(--accent);
-}
-
-.cmp-btn b.zero {
-  color: var(--text-3);
-  font-weight: 400;
 }
 
 .mod,

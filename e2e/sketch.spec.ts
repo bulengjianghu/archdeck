@@ -32,6 +32,8 @@ test('DV-10、波 3 G：草图从「设计」页打开即草图画布（ADR-0025
   await expect(page.locator('.info-bar')).toHaveCount(0)
   await expect(head.getByTestId('sketch-switch')).toContainText(/\d+ 张/)
   await expect(head.getByTestId('compare-btn')).toContainText(/基线|当前版本/)
+  // IA-83 裁决：「基线 ▾」后不跟六类计数（计数在「改动」页，ADR-0093）
+  await expect(head.getByTestId('compare-btn').locator('b')).toHaveCount(0)
   await expect(page.getByTestId('sketch-readonly')).toHaveText('只读')
   await expect(head.getByTestId('exit-sketch')).toBeVisible()
   await expect(head.getByRole('button', { name: '认可', exact: true })).toHaveCount(0)

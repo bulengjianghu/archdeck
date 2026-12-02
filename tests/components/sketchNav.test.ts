@@ -10,6 +10,7 @@ import { NO_WRITER } from '../../src/state/sync/writer'
 import SketchTree from '../../src/components/sketch/SketchTree.vue'
 import Breadcrumb from '../../src/components/Breadcrumb.vue'
 import SketchSwitch from '../../src/components/infobar/SketchSwitch.vue'
+import CompareZone from '../../src/components/infobar/CompareZone.vue'
 
 const SYSTEM = { path: 'system.yaml', text: 'system: { id: sys, name: S }' }
 const BASE = {
@@ -38,6 +39,9 @@ const baseline = loadModel([SYSTEM, BASE]).index
 const SKETCH = { path: 'sketches/core.a.yaml', text: sketchText(seedFromBaseline('core.a', baseline, { id: 'd' })) }
 
 async function setup() {
+  return (await setupWithRouter()).desk
+}
+async function setupWithRouter() {
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: { render: () => null } }] })
   await router.push('/')
   const payload: ModelPayload = {
@@ -51,7 +55,7 @@ async function setup() {
   const desk = createDeskState(async () => payload, { version: { design: 'd', revision: 'sketch' }, writer: NO_WRITER })
   desk.attachRouter(router)
   await desk.init()
-  return desk
+  return { desk, router }
 }
 const mounted: VueWrapper[] = []
 afterEach(() => mounted.splice(0).forEach(w => w.unmount()))
@@ -123,5 +127,19 @@ describe('LY-5b、第二十八轮波 3 G（H12）：草图切换在画布页头�
     expect(sw.findAll('[data-mount]').map(x => x.attributes('data-mount'))).toEqual(['core.a'])
     await crumbs.find('[data-crumb="root"]').trigger('click')
     expect(desk.edit.session.value?.mount).toBe('root')
+  })
+})
+
+describe('IA-83 裁决：设计画布页头「基线 ▾」后不跟六类计数（一件事一个数，ADR-0093：计数在「改动」页）', () => {
+  it('按钮只写基线口径与 ▾，没有六类计数；弹层里仍列六类计数', async () => {
+    const { desk, router } = await setupWithRouter()
+    const w = mount(CompareZone, { props: { mode: 'sketch' }, global: { plugins: [router], provide: { [DESK_STATE as symbol]: desk } } })
+    mounted.push(w)
+    await flushPromises()
+    const btn = w.find('[data-testid="compare-btn"]')
+    expect(btn.text()).toMatch(/^(当前版本|基线 \w+)\s*▾$/)
+    expect(btn.findAll('b')).toHaveLength(0)
+    await btn.trigger('click')
+    expect(w.findAll('.counts.six > div')).toHaveLength(6)
   })
 })

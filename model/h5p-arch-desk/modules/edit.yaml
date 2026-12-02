@@ -342,7 +342,7 @@ modules:
     summary: 选择对比基线并显示六类变更计数
     parent: present.version
     kind: component
-    responsibility: 画布页头的对比按钮（F-62；第二十八轮波 3 从信息条挪进页头，设计里写「基线 <短哈希> ▾」、aria-label 写全哈希、弹层顶上加设计目标，提交版本与轮次写「对比 … ▾」）：一个按钮「对比 <基线> · 计数」，点开弹层——提交版本选基线提交（E6，经路由）、设计轮次选当前版本或上一轮（E3）、草图选相对基线 / 相对当前版本（持久草图只有后者）；草图的按钮上新增 / 修改始终显示、合并 / 拆分 / 移动 / 删除只在非 0 时显示，弹层列六类计数与全设计清单；「图上标出变更」、没有基线提交的提示、基线漂移警告；点外面或 Esc 关闭。
+    responsibility: 画布页头的对比按钮（F-62；第二十八轮波 3 从信息条挪进页头，设计里写「基线 <短哈希> ▾」、aria-label 写全哈希、弹层顶上加设计目标，提交版本与轮次写「对比 … ▾」）：一个按钮「对比 <基线> · 计数」（草图只写「基线 <短哈希> ▾」，不跟计数，IA-83），点开弹层——提交版本选基线提交（E6，经路由）、设计轮次选当前版本或上一轮（E3）、草图选相对基线 / 相对当前版本（持久草图只有后者）；草图的弹层列六类计数与全设计清单；「图上标出变更」、没有基线提交的提示、基线漂移警告；点外面或 Esc 关闭。
     codeRefs: [src/components/infobar/CompareZone.vue]
   - id: present.version.new-design
     name: 新建设计与「在此设计」
@@ -390,7 +390,7 @@ relations:
   - { id: rel.r28.switch-labels, from: present.version.identity, to: present.shared, type: queries, description: 身份区向呈现共用件取：草图切换菜单里持久草图的显示名（intentName）, purpose: 给持久草图取显示名 }
   - {id: rel.v4.version-crumbs, from: present.nav.breadcrumb, to: state.desk.edit.commands, type: commands, interface: if.desk.edit, description: "面包屑交给编辑操作：草图下读 breadcrumb，点一级 openMount 切到那一张（会话里没有时推出，LY-5b）", purpose: 取草图面包屑、点一级切张 }
   - {id: rel.v4.compare-commands, from: present.version.compare, to: state.desk.edit.commands, type: commands, interface: if.desk.edit, description: 对比区交给编辑操作：setCompareMode；读 comparison、twoBases、baselineFallback, purpose: 切换对比口径并取对比结果 }
-  - { id: rel.v4.compare-counts, from: present.version.compare, to: present.sketch.contracts, type: queries, description: 对比区向画布的约定与显示名取：对比按钮与弹层调用 sixCounts 算六类计数, purpose: 算对比按钮与弹层的六类计数 }
+  - { id: rel.v4.compare-counts, from: present.version.compare, to: present.sketch.contracts, type: queries, description: 对比区向画布的约定与显示名取：对比弹层调用 sixCounts 算六类计数, purpose: 算对比弹层的六类计数 }
   - { id: rel.v4.compare-groups, from: present.version.compare, to: present.version.actions, type: commands, description: 对比区交给动作区：对比弹层渲染全设计的变更清单（ChangeGroups）, purpose: 在弹层里列全设计变更清单 }
   - {id: rel.v4.new-design-commands, from: present.version.new-design, to: state.desk.edit.commands, type: commands, interface: if.desk.edit, description: 新建设计与「在此设计」交给编辑操作：createDesign（只发挂载点）, purpose: 创建新设计 }
   - {id: rel.v4.new-design-route, from: present.version.new-design, to: present.shell, type: commands, via: 'channel:router', description: 新建设计与「在此设计」交给应用外壳与路由：创建后或「加到设计」时导航到那个设计的草图, purpose: 创建后打开那个设计的草图 }

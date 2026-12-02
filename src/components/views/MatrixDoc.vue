@@ -254,7 +254,7 @@ const ROLE: Record<CarrierRole, string> = {
 }
 const NO = ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨']
 const nameOf = (id: string) => props.index.modules.get(id)?.name ?? id
-// CV-6（批 4）：差异详情首层四类人话；技术细分（无承载 / 缺段）在格的悬停与「依据 ›」
+// CV-6、CV-26（批 4；CV-26 裁决不采纳首层括号）：差异详情首层四类人话；技术细分（无承载 / 缺段、已登记）在格的悬停与「依据 ›」
 const DIFF_TAG: Record<string, string> = { none: '缺代码依据', partial: '缺代码依据', undescribed: '没写进描述', violation: '违反规则' }
 const relText = (id: string) => {
   const r = props.index.relations.get(id)

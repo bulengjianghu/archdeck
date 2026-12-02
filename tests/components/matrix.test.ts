@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { mount, type VueWrapper } from '@vue/test-utils'
 import { defineComponent, h, ref } from 'vue'
 import MatrixDoc from '../../src/components/views/MatrixDoc.vue'
-import { fitNarrow, shadeOf, tipText, widthMode } from '../../src/components/views/matrixCell'
+import { diffText, fitNarrow, shadeOf, tipText, widthMode } from '../../src/components/views/matrixCell'
 import { matrixProjection, projectLevel, type LevelView, type MatrixGrain, type MatrixLens, type ModelIndex } from '../../src/model'
 import { fakeContrast, frozenDesk } from '../model/__fakes__/matrix'
 
@@ -130,7 +130,9 @@ describe('MX-3 跟随画布三态，只有「共变」一个开关', () => {
     await w.setProps({ selection: { kind: 'pair', id: `${browse}=>state.desk.sync` } })
     const d = w.find('[data-testid=matrix-detail]')
     expect(d.text()).toContain('第 1 处（共 1 处）')
-    expect(d.text()).toContain('缺段')
+    // CV-26 裁决（不采纳首层括号）：细节区首层只写四类人话与条数，技术细分（缺段）只在悬停与「依据 ›」
+    expect(d.find('.d-sum').text()).toBe('缺代码依据 1')
+    expect(d.find('.d-sum').text()).not.toContain('缺段')
     expect(d.text()).toContain('看接口来去 ›')
     expect(d.text()).not.toContain('展开画布')
     await w.setProps({ canvasCollapsed: true })
@@ -431,5 +433,22 @@ describe('审核 86 · I5：窄视图区里选中一处，矩阵本体始终可�
     })
     expect(w.find('.body').classes()).not.toContain('below')
     expect(w.find('[data-testid=matrix-detail-fold]').exists()).toBe(false)
+  })
+})
+
+describe('CV-6、CV-26 关系总览的差异文字：首层四类人话，技术细分只在悬停', () => {
+  const cell = (diff: Record<string, number>) => ({ relations: [], deps: [], types: {}, count: 0, diff }) as unknown as Parameters<typeof diffText>[0]
+  const all = { none: 2, partial: 1, undescribed: 3, violation: 1, known: 2, unjudged: 4 }
+  it('首层：「缺代码依据 n · 没写进描述 n · 违反规则 n · 暂时核不了 n」，不带括号（无承载 / 缺段、已登记）', () => {
+    const t = diffText(cell(all))
+    expect(t).toBe('缺代码依据 3 · 没写进描述 3 · 违反规则 3 · 暂时核不了 4')
+    expect(t).not.toMatch(/[（(]|无承载|缺段|已登记/)
+  })
+  it('悬停（tech）：缺代码依据与违反规则后括号写技术细分', () => {
+    expect(diffText(cell(all), true)).toBe('缺代码依据 3（无承载 2、缺段 1） · 没写进描述 3 · 违反规则 3（已登记 2） · 暂时核不了 4')
+  })
+  it('为 0 的类不列；没有差异为空串', () => {
+    expect(diffText(cell({ partial: 1 }))).toBe('缺代码依据 1')
+    expect(diffText(cell({}))).toBe('')
   })
 })
