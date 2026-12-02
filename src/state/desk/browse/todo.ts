@@ -50,6 +50,13 @@ export type TodoKind =
   | 'heat'
   | 'unchecked-invariants'
   | 'other-hint'
+  // TD-29（第二十九轮，ADR-0099）：原则类——待修 / 待确认 / 提示（种类名同核对种类）
+  | 'principle.ref-old'
+  | 'principle.ref-superseded'
+  | 'principle.orphan'
+  | 'anchor.drift'
+  | 'anchor.doc-behind'
+  | 'principle.no-landing'
 
 /** TD-3：种类的名称（核对卡、待办页按种类排时的组名同一份） */
 export const TODO_KIND_LABELS: Record<TodoKind, string> = {
@@ -69,6 +76,12 @@ export const TODO_KIND_LABELS: Record<TodoKind, string> = {
   heat: '改动热度',
   'unchecked-invariants': '不变式没有检查',
   'other-hint': '其他提示',
+  'principle.ref-old': '引用旧版本',
+  'principle.ref-superseded': '引用已取代',
+  'principle.orphan': '无人引用的原则',
+  'anchor.drift': '来源改了',
+  'anchor.doc-behind': '文档落后',
+  'principle.no-landing': '无落点的结论',
 }
 
 export const TODO_GROUP_LABELS: Record<TodoGroup, string> = { confirm: '待确认', fix: '待修', hint: '提示' }
@@ -100,6 +113,8 @@ export interface TodoItem {
   pair?: { from: string; to: string }
   /** E4（第二十八轮，议）：人话结论——「描述找不到代码依据：「…」」「代码联系没写进描述：A → B」「违反规则：…」；没有专门说法时同 text */
   conclusion?: string
+  /** TD-29、TD-31（ADR-0099）：涉及的原则（原则类件，及带原则标签的违规件、需复核件）；原则树 ⚠ / ✕ 按它筛 */
+  principles?: string[]
 }
 
 /** E2：按「根因」分组时的组名（差异类与规则，同依据结论 EV-14 的分类词） */
@@ -164,8 +179,19 @@ const HINT_KINDS: Partial<Record<ReworkItem['category'], TodoKind>> = { split: '
 /** 违规项的规则种类：返工项 id 为 `violation:<基线状态>:<种类>:<规则所在>:*-><被依赖方>` */
 const violationKind = (item: ReworkItem) => item.id.split(':')[2]
 
+/** TD-29：原则类件的分组（不按严重度：孤儿与锚点是待确认） */
+const PRINCIPLE_GROUPS: Record<string, TodoGroup> = {
+  'principle.ref-old': 'fix',
+  'principle.ref-superseded': 'fix',
+  'principle.orphan': 'confirm',
+  'anchor.drift': 'confirm',
+  'anchor.doc-behind': 'confirm',
+  'principle.no-landing': 'hint',
+}
+
 /** TD-2：分组与种类 */
 export function todoKindOf(item: ReworkItem, review?: ReviewState): { group: TodoGroup; kind: TodoKind } {
+  if (item.category === 'principle' && item.code in PRINCIPLE_GROUPS) return { group: PRINCIPLE_GROUPS[item.code], kind: item.code as TodoKind }
   if (item.severity === 'info') {
     if (item.category === 'strata')
       return { group: 'hint', kind: item.code === 'stratum.not-uplift' ? 'uplift' : item.code === 'stratum.instability-order' ? 'against' : 'other-hint' }
@@ -309,14 +335,15 @@ export function todoItemOf(
     module,
     top: topOf(index, module),
     target: todoTargetOf(index, item, module),
-    text: group === 'confirm' ? confirmText(st) : item.title,
+    text: group === 'confirm' && item.category === 'review' ? confirmText(st) : item.title,
     reworkId: item.id,
   }
   const pair = todoPairOf(index, item)
   if (pair) out.pair = pair
+  if (item.principles?.length) out.principles = item.principles
   const said = group === 'fix' ? conclusionOf(index, item, kind) : undefined
   if (said) out.conclusion = said
-  if (group === 'confirm') {
+  if (group === 'confirm' && item.category === 'review') {
     if (st?.diff) out.changes = st.diff.count
     // 「看改动」行内展开的差异（呈现层不直接调模型层的计算）
     out.detail = st?.diff ? reviewDiffText(st.diff) : '记录里没有确认时的摘要，列不出差异'

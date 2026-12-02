@@ -2,6 +2,7 @@
  * 返工清单（Q7–Q9）：把描述问题、源码归属、代码事实、架构规则与场景中能交给人或 AI 修正的问题汇总，按根因聚合，
  * 每条带文件行号、规则编号与建议动作。关于被描述系统的知识，页面、命令行与 MCP 共用同一份结果。
  */
+import { principleItems, tagViolations } from './principles'
 import { RULE_LABELS, moduleName, orderByKey, stratumByKey } from '../names'
 import { bindRelation, forEachStep, planScenario, querySideEffects, RUNTIME_RELATION_TYPES } from '../scenario/semantics'
 import { matchRef, missingEvidence, moduleEntry, type LocalSource, type SourceOwnership } from '../source'
@@ -159,7 +160,11 @@ function descriptionFix(i: Issue): string {
  * 未分类（M17）只列核心之间的，也由下面重新算
  */
 const STRATA_RECOMPUTED = new Set(['stratum.not-uplift', 'stratum.instability-order', 'stratum.type-upward'])
+/** TD-29：原则类待办由 principleItems / anchorItems 另算（lint 出口把它们也列成提醒，不要重复成描述问题） */
+const PRINCIPLE_RECOMPUTED = new Set(['principle.ref-old', 'principle.ref-superseded', 'principle.orphan', 'principle.no-landing', 'anchor.drift', 'anchor.doc-behind'])
+
 const recomputed = (code: string) =>
+  PRINCIPLE_RECOMPUTED.has(code) ||
   code === 'step-unmodeled' || code === 'relation.unclassified' || STRATA_RECOMPUTED.has(code) || /^(source|scenario|rule|cycle|fact|port|query|surface|carrier|split|tier)\./.test(code)
 
 const RULE_OF_KIND: Record<Violation['kind'], string> = { layer: 'U2', deps: 'U3', exposes: 'U4', order: 'U20' }
@@ -203,6 +208,9 @@ export function reworkList(input: ReworkInput): ReworkList {
   items.push(...portItems(index, report ?? null), ...sideEffectItems(index, name), ...unclassifiedItems(index, name))
   items.push(...unmodeledItems(index, name))
   items.push(...reviewItems(index, name))
+  // TD-29（ADR-0099）：原则类核对；违规件加原则标签（CL-7）
+  items.push(...principleItems(index))
+  tagViolations(items, index)
   if (input.evolution) items.push(...couplingItems(index, input.evolution, name))
   for (const c of input.sketches ?? []) items.push(...sketchItems(c, !!input.sketchGate))
   if (source && input.deps) items.push(...unevidencedItems(index, source.own, source.tree, input.deps, name, report ?? null, input.carriers))
