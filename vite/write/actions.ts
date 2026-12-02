@@ -647,7 +647,7 @@ export async function writeNotes(ctx: WriteCtx, design: string, ops: readonly un
       // AP-77（第二十九轮）：basis 引不存在或已取代的结论 / 原则，这一条不收（点名 basis.ref 与那个引用）
       if (kind === 'noteDecision') {
         const d = r.notes.decisions.find(x => x.id === r.id)
-        const bad = d?.basis ? basisRefProblems(principlesNow(), d, designConclusions(design, r.notes), design).filter(x => x.kind !== 'old') : []
+        const bad = d?.basis ? basisRefProblems(principlesNow(), d, designConclusions(design, r.notes), design, r.notes).filter(x => x.kind !== 'old') : []
         if (bad.length)
           return void rejected.push({ op, kind, code: 'refused', field: 'basis', value: bad[0].ref, message: `basis.ref ${bad[0].ref}：${bad[0].text}` })
       }

@@ -190,6 +190,11 @@ describe('R-02、R-03 写入层：算不出的写法不收；能算的归档真�
     expect((await note({ basis: { basedOn: ['SP1'], conclusion: { ...C, theme: '../../rules' } } })).rejected[0]).toMatchObject({ value: 'theme:../../rules' })
     expect(fs.existsSync(path.join(P, 'designs/d/notes.yaml'))).toBe(false)
   })
+  it('N-04 同一设计第二条决定立同一个结论 ID → 不收（shape）', async () => {
+    expect((await note({ basis: { basedOn: ['SP1'], conclusion: { ...C, id: 'dup-1' } } })).outcome).toBe('applied')
+    const r = await note({ basis: { basedOn: ['SP1'], conclusion: { ...C, id: 'dup-1' } } })
+    expect(r.rejected[0]).toMatchObject({ code: 'refused', field: 'basis', value: 'cl:dup-1' })
+  })
   it('① 修订同时取代 + ④ 带版本的修订引用：归档写出新版本，且把 supersedes 写上', async () => {
     expect((await note({ basis: { basedOn: ['SP1'], revises: '0019-1@v1', supersedesConclusions: ['dethrone-d1'], conclusion: C } })).outcome).toBe('applied')
     const texts = principlePromotionTexts(P, src, 'd', '2026-12-03', '0e4c6bae00000000000000000000000000000000')
