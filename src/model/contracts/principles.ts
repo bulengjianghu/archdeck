@@ -94,7 +94,7 @@ export type LandingKind = 'module' | 'invariant' | 'rule' | 'domain-rule'
 
 export interface Landing {
   kind: LandingKind
-  /** 'm:<模块>' | 'm:<模块>#inv<k>'（k 从 1，按 invariants 顺序）| 'u:<规则>' | 'sd:<文档>#rule:<编号>' */
+  /** 'm:<模块>' | 'm:<模块>#inv<k>'（k 从 1，按 invariants 顺序）| 'u:module:<模块>' | 'u:order:<父>/<规则>' | 'sd:<文档>#rule:<编号>' */
   ref: string
   conclusion: ConclusionId
   /** 钉了版本时有（钉的不是现行版 → 核对 principle.ref-old） */

@@ -2,7 +2,7 @@
 
 > **被 [ADR-0095](./0095-ui-tiers-and-contextual-entries.md) 修订**（2026-12-01，第二十八轮）：预览位只有一个、不设固定（回到决策 3）。
 
-- 状态：已采纳（方案 `plans/arch-desk-round22/00-ui-structure.md` 由 AI 起草，负责人 2026-11-07 对 D1–D8 全部按推荐裁决，并补充「三区页头同高、底线对齐」）；待实现（第二十二轮）
+- 状态：已采纳（方案 `plans/arch-desk-round22/00-ui-structure.md` 由 AI 起草，负责人 2026-11-07 对 D1–D8 全部按推荐裁决，并补充「三区页头同高、底线对齐」）；已实现（第二十二轮）
 - 日期：2026-11-07
 - 决策人：项目负责人
 - 取代：[ADR-0062](./0062-reading-first-layout.md) 结论 1–5（顶栏拉通、选中面板抽屉、导航树浮层、理解页「事实卡 + 故事」合页、运行右栏特化）；[ADR-0061](./0061-sticky-id-card-and-explainer-shortcut.md) 的 WS-8 例外（选中自动打开图解）与身份卡粘顶；[ADR-0054](./0054-workspace-props-and-dock.md) 的三列版式、属性栏与「资料区不跟随选中」（改为两类标签）
