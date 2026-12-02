@@ -1,0 +1,1057 @@
+# 结论 · 设计与演化（主题 design）：从历史 ADR 抽出（第二十九轮 C2 回填，ADR-0099；04 §3.12）。
+# 来源（只读）挂在 source 上；之后只经设计修订 / 取代（E3）。人拥有（CL-14）：由人 arch own 登记。
+conclusions:
+  - id: 0002-1
+    name: 设计每轮一份完整快照
+    theme: design
+    versions:
+      - v: 1
+        text: 设计版本每轮在 designs/<设计>/r<N>/ 存一整套描述，读当前版本时跳过 designs/
+        basedOn: [ SP8 ]
+        rules: [ E8, B1 ]
+        state: current
+        at: 2026-10-20
+    source:
+      - doc: docs/adr/0002-design-versions.md
+        heading: [ 结论 ]
+        fp: 443eab1f7ea5
+        conclusionFp: 4bbdcbca7b94
+  - id: 0002-2
+    name: 两个对比
+    theme: design
+    versions:
+      - v: 1
+        text: 评审时把设计与对比基线（当前版本或上一轮）逐实体比出增删改并在图上标出
+        basedOn: [ SP7, SP8 ]
+        state: old
+        at: 2026-10-20
+      - v: 2
+        text: 设计只有两个对比：相对基线看改了什么，相对当前版本看实现差什么；逐实体比出增删改并在图上标出
+        basedOn: [ SP7 ]
+        for: [ GO3 ]
+        rules: [ X4, X17 ]
+        state: current
+        at: 2026-10-23
+    source:
+      - doc: docs/adr/0002-design-versions.md
+        heading: [ 结论 ]
+        para: 3
+        fp: b4fab0bed013
+        conclusionFp: 2ddc8050c314
+      - doc: docs/adr/0025-sketch-as-thinking-medium.md
+        heading: [ 结论 ]
+        fp: 25292f1402db
+        conclusionFp: 2ddc8050c314
+  - id: 0002-3
+    name: 记录基线并提示漂移
+    theme: design
+    versions:
+      - v: 1
+        text: 设计记录基线提交，当前版本与之不一致时提示基线漂移
+        basedOn: [ SP8 ]
+        rules: [ E4 ]
+        state: current
+        at: 2026-10-20
+    source:
+      - doc: docs/adr/0002-design-versions.md
+        heading: [ 后果 ]
+        fp: 4c0549993fe1
+        conclusionFp: e446d6a1b0b5
+  - id: 0020-6
+    name: 看见描述的演化
+    theme: design
+    versions:
+      - v: 1
+        text: 读 git 历史，任意两个提交之间的描述差异按设计版本的方式标出
+        basedOn: [ SP8 ]
+        for: [ GO3 ]
+        rules: [ E5, E6 ]
+        state: current
+        at: 2026-10-22
+    source:
+      - doc: docs/adr/0020-local-workbench.md
+        heading: [ 结论 ]
+        para: 3
+        fp: aeef21decdb0
+        conclusionFp: 63900aa38668
+  - id: 0023-2
+    name: 草图是尺子
+    theme: design
+    versions:
+      - v: 1
+        text: 设计由草图与轮次组成，草图是尺子，核验偏差进返工清单
+        basedOn: [ SP7 ]
+        for: [ GO3 ]
+        rules: [ X3, X4, X8 ]
+        state: current
+        at: 2026-10-22
+    source:
+      - doc: docs/adr/0023-sketch-reviewed-and-evolution.md
+        heading: [ 结论 ]
+        fp: ca0c8080e582
+        conclusionFp: d35858f4cad8
+  - id: 0024-1
+    name: 草图编辑规则在模型层
+    theme: design
+    versions:
+      - v: 1
+        text: 草图的编辑、校验与核验是模型层纯函数，页面与命令行共用
+        basedOn: [ SP7 ]
+        rules: [ X7b, X7f ]
+        state: current
+        at: 2026-10-22
+    source:
+      - doc: docs/adr/0024-sketch-editor.md
+        heading: [ 结论 ]
+        fp: a0992b59b406
+        conclusionFp: 05f67b579c79
+  - id: 0024-2
+    name: 编辑会话是一个值
+    theme: design
+    versions:
+      - v: 1
+        text: 编辑中的草图是一个值，由纯函数改变，撤销与重做是快照替换
+        basedOn: [ SP7 ]
+        state: current
+        at: 2026-10-22
+    source:
+      - doc: docs/adr/0024-sketch-editor.md
+        heading: [ 结论 ]
+        fp: a0992b59b406
+        conclusionFp: 306474a30a59
+  - id: 0024-3
+    name: 界面只发编辑意图
+    theme: design
+    versions:
+      - v: 1
+        text: 画布与面板只发编辑意图，一个用户动作是一个操作、一步撤销
+        basedOn: [ SP7 ]
+        state: current
+        at: 2026-10-22
+    source:
+      - doc: docs/adr/0024-sketch-editor.md
+        heading: [ 结论 ]
+        fp: a0992b59b406
+        conclusionFp: 858cb9843a15
+  - id: 0024-5
+    name: 轮次从目录发现
+    theme: design
+    versions:
+      - v: 1
+        text: 设计的轮次从目录发现，每轮说明在 AI 拥有的 revision.yaml，design.yaml 只留人拥有内容
+        basedOn: [ SP2 ]
+        rules: [ E8 ]
+        state: current
+        at: 2026-10-22
+    source:
+      - doc: docs/adr/0024-sketch-editor.md
+        heading: [ 结论 ]
+        fp: a0992b59b406
+        conclusionFp: f8bb0ded0237
+  - id: 0025-1
+    name: 一张草图一个挂载点
+    theme: design
+    versions:
+      - v: 1
+        text: 草图有挂载点，只画挂载点的直接子模块与本层关系，一个层次
+        basedOn: [ SP4, SP1 ]
+        rules: [ X9, X15, X19 ]
+        state: current
+        at: 2026-10-23
+    source:
+      - doc: docs/adr/0025-sketch-as-thinking-medium.md
+        heading: [ 结论 ]
+        fp: 25292f1402db
+        conclusionFp: 4b5712a40737
+  - id: 0025-2
+    name: 设计含多张草图
+    theme: design
+    versions:
+      - v: 1
+        text: 一个设计按挂载点存多张草图，每个挂载点至多一张
+        basedOn: [ SP4, 0023-2 ]
+        rules: [ B6, X9 ]
+        state: current
+        at: 2026-10-23
+    source:
+      - doc: docs/adr/0025-sketch-as-thinking-medium.md
+        heading: [ 结论 ]
+        fp: 25292f1402db
+        conclusionFp: f8d6dc4f313c
+  - id: 0025-3
+    name: 字段按内外归属
+    theme: design
+    versions:
+      - v: 1
+        text: 名称、职责、接口、角色属父草图；原则、子模块与其关系属挂在本模块的草图
+        basedOn: [ SP2 ]
+        rules: [ X10 ]
+        state: current
+        at: 2026-10-23
+    source:
+      - doc: docs/adr/0025-sketch-as-thinking-medium.md
+        heading: [ 结论 ]
+        fp: 25292f1402db
+        conclusionFp: 0cc916bf149f
+  - id: 0025-4
+    name: 拆合与血缘
+    theme: design
+    versions:
+      - v: 1
+        text: 合并、拆分、改 ID、移动都记血缘指向基线 ID，ID 变了整棵子树换前缀
+        basedOn: [ SP8 ]
+        rules: [ X11, X12, X7j, X7k, X5 ]
+        state: current
+        at: 2026-10-23
+    source:
+      - doc: docs/adr/0025-sketch-as-thinking-medium.md
+        heading: [ 结论 ]
+        fp: 25292f1402db
+        conclusionFp: 84e2730662b3
+  - id: 0025-6
+    name: 底稿从基线复制
+    theme: design
+    versions:
+      - v: 1
+        text: 新建与推出的草图都从基线复制本层结构与本层关系，不带文字
+        basedOn: [ SP1 ]
+        rules: [ X18 ]
+        state: current
+        at: 2026-10-23
+    source:
+      - doc: docs/adr/0025-sketch-as-thinking-medium.md
+        heading: [ 结论 ]
+        fp: 25292f1402db
+        conclusionFp: df58ba0587e5
+  - id: 0025-7
+    name: 两级校验
+    theme: design
+    versions:
+      - v: 1
+        text: 格式错误拦保存，语义提示只拦交给 AI 与定稿，超七只提示
+        basedOn: [ SP1, SP7 ]
+        rules: [ X14, X16, X7f ]
+        state: current
+        at: 2026-10-23
+    source:
+      - doc: docs/adr/0025-sketch-as-thinking-medium.md
+        heading: [ 结论 ]
+        fp: 25292f1402db
+        conclusionFp: 8be459cc46bb
+  - id: 0025-8
+    name: 设计级撤销
+    theme: design
+    versions:
+      - v: 1
+        text: 编辑会话按设计一份、一条撤销栈，保存与脏都按设计算
+        basedOn: [ SP7 ]
+        rules: [ X7g, X20 ]
+        state: current
+        at: 2026-10-23
+    source:
+      - doc: docs/adr/0025-sketch-as-thinking-medium.md
+        heading: [ 结论 ]
+        fp: 25292f1402db
+        conclusionFp: f2c4bd47d68a
+  - id: 0025-9
+    name: 草图独立画布
+    theme: design
+    versions:
+      - v: 1
+        text: 草图有独立的画布与面板，移除叠在分层总览上的编辑态
+        basedOn: [ SP1 ]
+        state: current
+        at: 2026-10-23
+    source:
+      - doc: docs/adr/0025-sketch-as-thinking-medium.md
+        heading: [ 结论 ]
+        fp: 25292f1402db
+        conclusionFp: "23033813e016"
+  - id: 0063-2
+    name: 认可是设计级状态
+    theme: design
+    versions:
+      - v: 1
+        text: 认可记在 design.yaml（accepted 加各张草图指纹），不写确认记录
+        basedOn: [ SP3, SP2 ]
+        rules: [ DL-9, DL-32 ]
+        state: current
+        at: 2026-11-05
+    source:
+      - doc: docs/adr/0063-dialogue-drafting-change-items-task-list.md
+        heading: [ 决策 ]
+        para: 3
+        fp: cb61bc913ee6
+        conclusionFp: ad1a4962f2bb
+  - id: 0063-3
+    name: 任务单是认可草图的偏差
+    theme: design
+    versions:
+      - v: 1
+        text: 任务单 = 认可草图相对当前版本的偏差，沿用改动项原号，状态由核验推出不人工勾选
+        basedOn: [ SP7, SP2 ]
+        rules: [ DL-36, DL-46 ]
+        state: current
+        at: 2026-11-05
+    source:
+      - doc: docs/adr/0063-dialogue-drafting-change-items-task-list.md
+        heading: [ 决策 ]
+        para: 4
+        fp: 5b70fb9ff3f2
+        conclusionFp: 1628f09b908a
+  - id: 0063-4
+    name: 归档三关
+    theme: design
+    versions:
+      - v: 1
+        text: 归档须核验一致、棘轮无新增、草图自认可未改动；确认记录由归档写，指纹取归档时的当前版本
+        basedOn: [ SP3, SP8 ]
+        rules: [ DL-47, DL-48 ]
+        state: current
+        at: 2026-11-05
+    source:
+      - doc: docs/adr/0063-dialogue-drafting-change-items-task-list.md
+        heading: [ 决策 ]
+        para: 5
+        fp: d818b54369f8
+        conclusionFp: a90dba13f340
+  - id: 0063-5
+    name: 展开降为可选预览
+    theme: design
+    versions:
+      - v: 1
+        text: 「交给 AI 展开一轮」降为可选预览，「评审中」状态停用
+        basedOn: [ SP3 ]
+        state: current
+        at: 2026-11-05
+    source:
+      - doc: docs/adr/0063-dialogue-drafting-change-items-task-list.md
+        heading: [ 决策 ]
+        para: 6
+        fp: b8eda859f99b
+        conclusionFp: c64742085960
+  - id: 0063-6
+    name: 改动项按血缘编号
+    theme: design
+    versions:
+      - v: 1
+        text: 改动项相对基线按血缘聚合、稳定编号不复用；撤回一项 = 恢复到基线，撤一轮按轮快照
+        basedOn: [ SP8, SP2 ]
+        rules: [ DL-2, DL-3, DL-25, DL-26 ]
+        state: current
+        at: 2026-11-05
+    source:
+      - doc: docs/adr/0063-dialogue-drafting-change-items-task-list.md
+        heading: [ 决策 ]
+        para: 7
+        fp: a14335ffcc0a
+        conclusionFp: 2663274dc4c0
+  - id: 0063-9
+    name: 先画后对估了再验
+    theme: design
+    versions:
+      - v: 1
+        text: 拍照贴图 → 梳理卡 → 按图起草；认可时的影响面是预测，归档预览对比实际改动
+        basedOn: [ SP7 ]
+        rules: [ DL-15, DL-7 ]
+        state: current
+        at: 2026-11-05
+    source:
+      - doc: docs/adr/0063-dialogue-drafting-change-items-task-list.md
+        heading: [ 决策 ]
+        para: 10
+        fp: 704b4894d605
+        conclusionFp: db2f6bad7114
+  - id: 0063-10
+    name: 草图位置粘住人拥有
+    theme: design
+    versions:
+      - v: 1
+        text: 草图画布与模型画布外观、走线一致而位置不一致，位置粘住、人拥有；AI 回合中画布只读
+        basedOn: [ SP2 ]
+        state: current
+        at: 2026-11-05
+    source:
+      - doc: docs/adr/0063-dialogue-drafting-change-items-task-list.md
+        heading: [ 决策 ]
+        para: 11
+        fp: 1db9bc084724
+        conclusionFp: 1a5f21e2f650
+  - id: 0066-1
+    name: 操作可跨张
+    theme: design
+    versions:
+      - v: 1
+        text: 操作写到会话里没有的那一张时，挂载点是根或设计 / 基线里的模块就推出那一张再应用
+        basedOn: [ SP2 ]
+        rules: [ X26 ]
+        state: current
+        at: 2026-11-13
+    source:
+      - doc: docs/adr/0066-one-round-full-edit-and-precise-endpoints.md
+        heading: [ 决策 ]
+        para: 2
+        fp: 6e0aa28bade6
+        conclusionFp: 98773ebb6eda
+  - id: 0066-3
+    name: 搬到任意父下
+    theme: design
+    versions:
+      - v: 1
+        text: 设计级 move 可把模块搬到任意父、任意张；换父换张一律用移动类操作，不删了再加
+        basedOn: [ SP8 ]
+        rules: [ X27, DL-62 ]
+        state: current
+        at: 2026-11-13
+    source:
+      - doc: docs/adr/0066-one-round-full-edit-and-precise-endpoints.md
+        heading: [ 决策 ]
+        para: 2
+        fp: 6e0aa28bade6
+        conclusionFp: 03508ddb574b
+  - id: 0066-6
+    name: 删除按全设计判
+    theme: design
+    versions:
+      - v: 1
+        text: 相对基线的对比按全设计的关系判删除，搬到别的张的基线关系不算删除
+        basedOn: [ SP7 ]
+        state: current
+        at: 2026-11-13
+    source:
+      - doc: docs/adr/0066-one-round-full-edit-and-precise-endpoints.md
+        heading: [ 决策 ]
+        para: 2
+        fp: 6e0aa28bade6
+        conclusionFp: 8e2b8060064c
+  - id: 0066-11
+    name: 层地址换算到根草图
+    theme: design
+    versions:
+      - v: 1
+        text: 操作写到根下的层、设计里又没有那一张时换算到根草图再应用，人与 AI 同一出口
+        basedOn: [ SP2 ]
+        rules: [ X28 ]
+        state: current
+        at: 2026-11-13
+    source:
+      - doc: docs/adr/0066-one-round-full-edit-and-precise-endpoints.md
+        heading: [ 修订：第二十三轮走查补丁（C23–C25，2026-11-13） ]
+        para: 2
+        fp: e6839a75b431
+        conclusionFp: e4c36b25327c
+  - id: 0067-5
+    name: 设计树点谁看谁
+    theme: design
+    versions:
+      - v: 1
+        text: 草图下侧栏按设计的系统层次列模块，有草图的带记号；导航的单位是一份设计
+        basedOn: [ SP4 ]
+        state: old
+        at: 2026-11-13
+      - v: 2
+        text: 设计树单击有自己草图的模块进它那一张，叶子去父模块那张并选中它
+        basedOn: [ SP4 ]
+        rules: [ LY-4e ]
+        state: current
+        at: 2026-11-13
+    source:
+      - doc: docs/adr/0067-fixed-arrangements-and-design-navigation.md
+        heading: [ 决策 ]
+        fp: 6cae7ff9689f
+        conclusionFp: 6eff563fbecc
+      - doc: docs/adr/0070-sketch-drag-changes-tab-and-tree-click.md
+        heading: [ 决策 ]
+        fp: afb2ebda997e
+        conclusionFp: 6eff563fbecc
+  - id: 0068-1
+    name: 设计记录
+    theme: design
+    versions:
+      - v: 1
+        text: 设计有一份 AI 拥有的设计记录 notes.yaml，记决定、血缘、待定三类，不登记指纹
+        basedOn: [ SP8, SP2 ]
+        rules: [ DL-66, DL-90 ]
+        state: current
+        at: 2026-11-13
+    source:
+      - doc: docs/adr/0068-design-record-memory-one-input.md
+        heading: [ 决策 ]
+        para: 2
+        fp: b16b9aea2832
+        conclusionFp: f6a4451601e4
+  - id: 0068-3
+    name: 人能看改删记录
+    theme: design
+    versions:
+      - v: 1
+        text: 人在设计面板上能看、改、删设计记录，改了记人写，删了号不复用
+        basedOn: [ SP3 ]
+        rules: [ DL-68 ]
+        state: current
+        at: 2026-11-13
+    source:
+      - doc: docs/adr/0068-design-record-memory-one-input.md
+        heading: [ 决策 ]
+        para: 2
+        fp: b16b9aea2832
+        conclusionFp: 08aaa1d82712
+  - id: 0070-2
+    name: 空推出张不算进设计
+    theme: design
+    versions:
+      - v: 1
+        text: 没加任何东西的推出张不进树记号、不保存、不进改动，0 条操作的张不算失败
+        basedOn: [ SP5 ]
+        state: current
+        at: 2026-11-13
+    source:
+      - doc: docs/adr/0070-sketch-drag-changes-tab-and-tree-click.md
+        heading: [ 决策 ]
+        fp: afb2ebda997e
+        conclusionFp: 9d6e703a76dd
+  - id: 0070-4
+    name: 改动是视图区资料标签
+    theme: design
+    versions:
+      - v: 1
+        text: 「改动」是草图情境下组的常驻资料标签，竖栏去掉「改动」页
+        basedOn: [ SP4 ]
+        state: current
+        at: 2026-11-13
+    source:
+      - doc: docs/adr/0070-sketch-drag-changes-tab-and-tree-click.md
+        heading: [ 决策 ]
+        fp: afb2ebda997e
+        conclusionFp: fc455ad7f6b0
+  - id: 0070-5
+    name: 认可只看检查单
+    theme: design
+    versions:
+      - v: 1
+        text: 「这份设计做完没有」由页面纯函数算出检查单，每项可点可跳，全绿时「认可」高亮
+        basedOn: [ SP7, SP2 ]
+        state: old
+        at: 2026-11-13
+      - v: 2
+        text: 检查单与认可按钮读同一个 acceptGate，设计状态仍由迁移表拒绝
+        basedOn: [ SP1 ]
+        rules: [ DL-94, DL-32, LY-18 ]
+        state: current
+        at: 2026-11-17
+    source:
+      - doc: docs/adr/0070-sketch-drag-changes-tab-and-tree-click.md
+        heading: [ 决策 ]
+        fp: afb2ebda997e
+        conclusionFp: 502afe6cbcea
+      - doc: docs/adr/0075-single-accept-gate-and-handoff-closure.md
+        heading: [ 决策 ]
+        fp: 1fe012369dba
+        conclusionFp: 502afe6cbcea
+  - id: 0070-6
+    name: 任务单出口逐字一致
+    theme: design
+    versions:
+      - v: 1
+        text: 认可后改动变任务单，页面复制导出与 arch tasks、MCP tasks 共用同一个模型层函数
+        basedOn: [ SP2 ]
+        rules: [ LY-19, LY-20 ]
+        state: current
+        at: 2026-11-13
+    source:
+      - doc: docs/adr/0070-sketch-drag-changes-tab-and-tree-click.md
+        heading: [ 决策 ]
+        fp: afb2ebda997e
+        conclusionFp: f97be10a6120
+  - id: 0070-7
+    name: 拖动只让色块跟手
+    theme: design
+    versions:
+      - v: 1
+        text: 拖动中只有占位色块跟手，节点与线不动，松手才发一步编辑
+        basedOn: [ SP4 ]
+        state: current
+        at: 2026-11-13
+    source:
+      - doc: docs/adr/0070-sketch-drag-changes-tab-and-tree-click.md
+        heading: [ 决策 ]
+        fp: afb2ebda997e
+        conclusionFp: 5af52ebae4a5
+  - id: 0070-8
+    name: 层带整体拖与居中
+    theme: design
+    versions:
+      - v: 1
+        text: 层带头可拖，越过相邻带调层序、没越过只改间距；层带整组垂直居中
+        basedOn: [ SP4 ]
+        state: current
+        at: 2026-11-13
+    source:
+      - doc: docs/adr/0070-sketch-drag-changes-tab-and-tree-click.md
+        heading: [ 决策 ]
+        fp: afb2ebda997e
+        conclusionFp: 030372f6310f
+  - id: 0072-1
+    name: 任务单每行有落点
+    theme: design
+    versions:
+      - v: 1
+        text: 任务单每行带落点 code、describe 或 owner，由项的种类与字段算出，不随核验状态变
+        basedOn: [ SP2 ]
+        rules: [ DL-85 ]
+        state: current
+        at: 2026-11-17
+    source:
+      - doc: docs/adr/0072-task-list-landings-and-brief.md
+        heading: [ 决策 ]
+        fp: 773cbb06c958
+        conclusionFp: b29fd0d6cedf
+  - id: 0072-2
+    name: 代码事实是最低门槛
+    theme: design
+    versions:
+      - v: 1
+        text: code 组的关系在代码事实里未证实即待做，归档第二关同样拦；只拦未证实，不宣称行为正确
+        basedOn: [ SP2, SP5 ]
+        rules: [ DL-88, DL-47 ]
+        state: current
+        at: 2026-11-17
+    source:
+      - doc: docs/adr/0072-task-list-landings-and-brief.md
+        heading: [ 决策 ]
+        fp: 773cbb06c958
+        conclusionFp: f9e96c67f588
+  - id: 0072-3
+    name: 文字照草图写
+    theme: design
+    versions:
+      - v: 1
+        text: 改了的文字字段以草图原文开头即算完成，可补充不可改写
+        basedOn: [ SP2 ]
+        rules: [ DL-87 ]
+        state: current
+        at: 2026-11-17
+    source:
+      - doc: docs/adr/0072-task-list-landings-and-brief.md
+        heading: [ 决策 ]
+        fp: 773cbb06c958
+        conclusionFp: 6a46df4aac07
+  - id: 0072-4
+    name: 张级分层改动自成一项
+    theme: design
+    versions:
+      - v: 1
+        text: 张级分层改动自成一项、分层偏差归到它，同一模块的几处修改并成一项
+        basedOn: [ SP4 ]
+        rules: [ DL-86 ]
+        state: current
+        at: 2026-11-17
+    source:
+      - doc: docs/adr/0072-task-list-landings-and-brief.md
+        heading: [ 决策 ]
+        fp: 773cbb06c958
+        conclusionFp: 0780d26b90ac
+  - id: 0072-5
+    name: 任务单即实施简报
+    theme: design
+    versions:
+      - v: 1
+        text: 任务单 Markdown 按三组输出并自带实施约定，偏差按所在草图与实体 ID 归项，对不上号给具体原因
+        basedOn: [ SP8 ]
+        rules: [ DL-89 ]
+        state: current
+        at: 2026-11-17
+    source:
+      - doc: docs/adr/0072-task-list-landings-and-brief.md
+        heading: [ 决策 ]
+        fp: 773cbb06c958
+        conclusionFp: 8efc87160e4a
+  - id: 0073-1
+    name: 晋升即合并
+    theme: design
+    versions:
+      - v: 1
+        text: 归档晋升时草图写了的字段覆盖持久草图，没写的按 ID 保留，结构以草图为准
+        basedOn: [ SP2, SP8 ]
+        rules: [ X48 ]
+        state: current
+        at: 2026-11-17
+    source:
+      - doc: docs/adr/0073-archive-promotion-merges-intent.md
+        heading: [ 决策 ]
+        fp: c5e3cbd50baa
+        conclusionFp: 05f56153fa28
+  - id: 0073-2
+    name: 只晋升改了的分层
+    theme: design
+    versions:
+      - v: 1
+        text: 与设计基线或当前版本相同的分层节不进骨架，同一处分层只留一处
+        basedOn: [ SP2 ]
+        rules: [ X48 ]
+        state: current
+        at: 2026-11-17
+    source:
+      - doc: docs/adr/0073-archive-promotion-merges-intent.md
+        heading: [ 决策 ]
+        fp: c5e3cbd50baa
+        conclusionFp: 6b3f76f3a595
+  - id: 0074-4
+    name: 意图可提前生效
+    theme: design
+    versions:
+      - v: 1
+        text: 人可让设计的意图提前写入，期间意图相对代码的偏差降为提醒，可撤回还原，归档时结束
+        basedOn: [ SP2, SP3 ]
+        rules: [ X50, DL-45 ]
+        state: current
+        at: 2026-11-17
+    source:
+      - doc: docs/adr/0074-intent-promotion-and-early-effect.md
+        heading: [ 决策 ]
+        fp: 793c76651133
+        conclusionFp: 5a3a38e907cc
+  - id: 0075-3
+    name: 交接条目按去向列
+    theme: design
+    versions:
+      - v: 1
+        text: 交接条目带轮次，已结项、流程动作、认可后的实现工作不列，其余列出并拦认可，不列的条数写明
+        basedOn: [ SP5 ]
+        rules: [ DL-91 ]
+        state: current
+        at: 2026-11-17
+    source:
+      - doc: docs/adr/0075-single-accept-gate-and-handoff-closure.md
+        heading: [ 决策 ]
+        fp: 1fe012369dba
+        conclusionFp: e57376a5f37f
+  - id: 0075-4
+    name: 交接结项落盘
+    theme: design
+    versions:
+      - v: 1
+        text: 交接条目的已做、不用做了写进 notes.yaml 的 handoffs 节，不登记指纹
+        basedOn: [ SP8 ]
+        rules: [ DL-90 ]
+        state: current
+        at: 2026-11-17
+    source:
+      - doc: docs/adr/0075-single-accept-gate-and-handoff-closure.md
+        heading: [ 决策 ]
+        fp: 1fe012369dba
+        conclusionFp: f533a5843312
+  - id: 0076-1
+    name: 基线之后已变拦认可
+    theme: design
+    versions:
+      - v: 1
+        text: 草图里出现、基线后当前版本结构已改而草图未跟上的实体每处一条，拦认可，人须逐处表态
+        basedOn: [ SP7, SP3 ]
+        rules: [ DL-92 ]
+        state: current
+        at: 2026-11-17
+    source:
+      - doc: docs/adr/0076-baseline-drift-and-record-consistency-gates.md
+        heading: [ 决策 ]
+        fp: d0f035c1a434
+        conclusionFp: cd1bc583b3c5
+  - id: 0076-2
+    name: 记录与草图不一致拦认可
+    theme: design
+    versions:
+      - v: 1
+        text: 血缘的新 ID、决定里提到的实体 ID 在设计里找不到时每条一项，拦认可
+        basedOn: [ SP7 ]
+        rules: [ DL-93 ]
+        state: current
+        at: 2026-11-17
+    source:
+      - doc: docs/adr/0076-baseline-drift-and-record-consistency-gates.md
+        heading: [ 决策 ]
+        fp: d0f035c1a434
+        conclusionFp: b7c0b9bc30f8
+  - id: 0076-3
+    name: 漂移只比结构
+    theme: design
+    versions:
+      - v: 1
+        text: 基线漂移只比父、kind、role、两端与类型、owner，文字字段漂移不拦
+        basedOn: [ SP6 ]
+        rules: [ DL-92, X17 ]
+        state: current
+        at: 2026-11-17
+    source:
+      - doc: docs/adr/0076-baseline-drift-and-record-consistency-gates.md
+        heading: [ 决策 ]
+        fp: d0f035c1a434
+        conclusionFp: a7d1c4684c65
+  - id: 0076-4
+    name: 记录作废而不删
+    theme: design
+    versions:
+      - v: 1
+        text: 作废的设计记录留在 notes.yaml，带日期与理由
+        basedOn: [ SP8 ]
+        rules: [ DL-90 ]
+        state: current
+        at: 2026-11-17
+    source:
+      - doc: docs/adr/0076-baseline-drift-and-record-consistency-gates.md
+        heading: [ 决策 ]
+        fp: d0f035c1a434
+        conclusionFp: 56c4d85b6008
+  - id: 0080-7
+    name: 位置不归人
+    theme: design
+    versions:
+      - v: 1
+        text: 节点位置由引擎算、草图不存坐标，位置的含义进模型，拖动是改模型的手势
+        basedOn: [ SP2, SP6 ]
+        rules: [ X53, X15, L56 ]
+        state: current
+        at: 2026-11-19
+    supersedes: [ 0063-10 ]
+    source:
+      - doc: docs/adr/0080-primary-map-and-secondary-views.md
+        heading: [ 决策 ]
+        para: 2
+        fp: abb5e2e93b8a
+        conclusionFp: 89f6f0b56ba6
+  - id: 0088-1
+    name: 草图不存坐标
+    theme: design
+    versions:
+      - v: 1
+        text: 草图文件不存坐标，layout 读而不用、保存时去掉，只动位置不算改动
+        basedOn: [ SP2, 0080-7 ]
+        rules: [ X53, X15 ]
+        state: current
+        at: 2026-11-19
+    source:
+      - doc: docs/adr/0088-restratify-change-items-and-handoff.md
+        heading: [ 决策 ]
+        fp: 937481af6905
+        conclusionFp: da910ab83b0d
+  - id: 0088-2
+    name: 换带是模块粒度改动项
+    theme: design
+    versions:
+      - v: 1
+        text: 声明了分层的非根父模块下，模块换带成为一条模块粒度的改动项，撤回只放回这一个模块
+        basedOn: [ SP8 ]
+        rules: [ X51, X17, DL-86 ]
+        state: current
+        at: 2026-11-19
+    source:
+      - doc: docs/adr/0088-restratify-change-items-and-handoff.md
+        heading: [ 决策 ]
+        fp: 937481af6905
+        conclusionFp: cec6910e1779
+  - id: 0088-3
+    name: 换带落人拥有的分层
+    theme: design
+    versions:
+      - v: 1
+        text: 换带落人拥有的分层文件、归档时写入；任务单按当前版本所在层判 ✓；父模块确认跌回需复核
+        basedOn: [ SP2, SP3 ]
+        rules: [ X51 ]
+        state: current
+        at: 2026-11-19
+    source:
+      - doc: docs/adr/0088-restratify-change-items-and-handoff.md
+        heading: [ 决策 ]
+        fp: 937481af6905
+        conclusionFp: 4ca92e7a4afa
+  - id: 0088-4
+    name: 变了归类的关系算改动
+    theme: design
+    versions:
+      - v: 1
+        text: 因换带变了跨带或带内归类的关系算被改动，不成项、挂在换带项下
+        basedOn: [ SP5 ]
+        rules: [ X52 ]
+        state: current
+        at: 2026-11-19
+    source:
+      - doc: docs/adr/0088-restratify-change-items-and-handoff.md
+        heading: [ 决策 ]
+        fp: 937481af6905
+        conclusionFp: 83348c2c4ddd
+  - id: 0088-6
+    name: 换带命令入口
+    theme: design
+    versions:
+      - v: 1
+        text: 页面换带经 restratify 命令，根层、未声明分层、未归层与 AI 回合中拒绝并说明
+        basedOn: [ SP2 ]
+        state: current
+        at: 2026-11-19
+    source:
+      - doc: docs/adr/0088-restratify-change-items-and-handoff.md
+        heading: [ 决策 ]
+        fp: 937481af6905
+        conclusionFp: 5cc32ce86d22
+  - id: 0089-1
+    name: 草图即浏览画布加编辑层
+    theme: design
+    versions:
+      - v: 1
+        text: 草图打开就是浏览的画布（同一布局引擎、行与带、线语法、折叠、芯片），只多一层编辑层
+        basedOn: [ SP4, 0080-1 ]
+        rules: [ X56 ]
+        state: current
+        at: 2026-11-19
+    supersedes: [ 0025-9, 0066-5, 0070-9 ]
+    source:
+      - doc: docs/adr/0089-one-canvas-for-browse-and-sketch.md
+        heading: [ 决策 ]
+        fp: 65f03a724a1d
+        conclusionFp: 343096c54109
+  - id: 0089-3
+    name: 拖动换带手势
+    theme: design
+    versions:
+      - v: 1
+        text: 声明了分层的非根层可拖动模块换带，色块跟手、目标带高亮并预告向上关系的增减
+        basedOn: [ SP1 ]
+        state: current
+        at: 2026-11-19
+    source:
+      - doc: docs/adr/0089-one-canvas-for-browse-and-sketch.md
+        heading: [ 决策 ]
+        fp: 65f03a724a1d
+        conclusionFp: 89979911ab30
+  - id: 0089-4
+    name: 撤回换带按基线次序
+    theme: design
+    versions:
+      - v: 1
+        text: 撤回换带或拖回原带时按基线次序插回，基线没有它就排带尾
+        basedOn: [ SP8 ]
+        rules: [ X58 ]
+        state: current
+        at: 2026-11-19
+    source:
+      - doc: docs/adr/0089-one-canvas-for-browse-and-sketch.md
+        heading: [ 决策 ]
+        fp: 65f03a724a1d
+        conclusionFp: be098f2b1c21
+  - id: 0089-5
+    name: 被改动的关系总画出
+    theme: design
+    versions:
+      - v: 1
+        text: 草图里被改动与因换带变了归类的关系总是带改动晕画出，不进布局、另行走线
+        basedOn: [ SP5 ]
+        rules: [ X59 ]
+        state: current
+        at: 2026-11-19
+    source:
+      - doc: docs/adr/0089-one-canvas-for-browse-and-sketch.md
+        heading: [ 决策 ]
+        fp: 65f03a724a1d
+        conclusionFp: 6378641efe54
+  - id: 0089-6
+    name: 画布索引与设计索引两套
+    theme: design
+    versions:
+      - v: 1
+        text: 设计索引是设计的主张、供校验对比认可归档；画布索引以当前版本作底叠草图，只供画布投影、不落盘
+        basedOn: [ SP2, SP5 ]
+        rules: [ X60 ]
+        state: current
+        at: 2026-11-19
+    source:
+      - doc: docs/adr/0089-one-canvas-for-browse-and-sketch.md
+        heading: [ 决策 ]
+        fp: 65f03a724a1d
+        conclusionFp: 08dc1a16070a
+  - id: 0089-7
+    name: 草图编辑工具
+    theme: design
+    versions:
+      - v: 1
+        text: 草图留「＋ 模块」「＋ 层」、引用外部模块、面板表单与右键菜单，撤掉双击新建、连线柄与框选
+        basedOn: [ SP1 ]
+        state: current
+        at: 2026-11-19
+    source:
+      - doc: docs/adr/0089-one-canvas-for-browse-and-sketch.md
+        heading: [ 决策 ]
+        fp: 65f03a724a1d
+        conclusionFp: 84efae6457c0
+  - id: 0089-8
+    name: AI回合中画布只读
+    theme: design
+    versions:
+      - v: 1
+        text: AI 回合中画布顶部横幅加薄罩，仍可看可选，编辑入口置灰
+        basedOn: [ SP2 ]
+        state: current
+        at: 2026-11-19
+    source:
+      - doc: docs/adr/0089-one-canvas-for-browse-and-sketch.md
+        heading: [ 决策 ]
+        fp: 65f03a724a1d
+        conclusionFp: 0ba627c66f4f
+  - id: 0094-8
+    name: 外部草图核head加载
+    theme: design
+    versions:
+      - v: 1
+        text: 外部草图核验 head 的代码事实加 head 的描述，描述没跟上不算偏离
+        basedOn: [ SP5 ]
+        rules: [ SK-2, SK-3 ]
+        state: current
+        at: 2026-11-24
+    source:
+      - doc: docs/adr/0094-gix-fusion.md
+        heading: [ 决策, 4. 实现约定 ]
+        fp: 5199eb301ef5
+        conclusionFp: 0749696ded51
+  - id: 0095-7
+    name: 持久约束与设计元信息
+    theme: design
+    versions:
+      - v: 1
+        text: 骨架等持久草图作为人拥有的长期约束保留，只有声明 supersedes 的草图替换它；设计元信息界面只读
+        basedOn: [ SP2 ]
+        rules: [ IA-29, IA-30 ]
+        state: current
+        at: 2026-12-01
+    source:
+      - doc: docs/adr/0095-ui-tiers-and-contextual-entries.md
+        heading: [ 决策, 7. 版本、骨架、设计（G，S4a、S4b） ]
+        fp: 2d7f1bb4e6ee
+        conclusionFp: 4925bb524721
+  - id: 0095-8
+    name: 设计模式只读
+    theme: design
+    versions:
+      - v: 1
+        text: 设计模式在界面上只读：看草图、改动角标、检查单与任务单，动作只有认可类
+        basedOn: [ SP2, SP3 ]
+        rules: [ IA-31, IA-32, IA-33, IA-36, IA-37, IA-41 ]
+        state: current
+        at: 2026-12-01
+    source:
+      - doc: docs/adr/0095-ui-tiers-and-contextual-entries.md
+        heading: [ 决策, 8. 设计模式内部：只读「看设计」（H） ]
+        fp: 80e0bf9f4708
+        conclusionFp: e85b48cd2212
+  - id: 0095-17
+    name: 检查四时点共用列表
+    theme: design
+    versions:
+      - v: 1
+        text: 写入时、保存、认可前、认可后四个时点的检查共用一个问题列表与定位方式，认可前检查单是唯一认可门
+        basedOn: [ SP7 ]
+        rules: [ IA-34, IA-35 ]
+        state: current
+        at: 2026-12-01
+    source:
+      - doc: docs/adr/0095-ui-tiers-and-contextual-entries.md
+        heading: [ 决策, 8. 设计模式内部：只读「看设计」（H） ]
+        fp: 80e0bf9f4708
+        conclusionFp: bb58838d117c

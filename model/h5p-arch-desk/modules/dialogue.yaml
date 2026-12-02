@@ -6,6 +6,7 @@ modules:
   # ── 模型层：放在人确认层之下——重讲判别与引用都要用题解的查找与检查（model.review.explainer），确认层的规则只许依赖类型契约 ──
   - id: model.review.dialogue
     name: 对话的模型
+    conclusions: [0063-8, 0065-1, 0065-4, 0065-5, 0069-6]
     summary: 构造一轮的上下文包，校验产出并判别重讲
     parent: model.review
     kind: component
@@ -56,6 +57,7 @@ modules:
     codeRefs: [src/state/desk/dialogue/state.ts]
   - id: state.desk.dialogue.anchor
     name: 锚点
+    conclusions: [0071-7]
     summary: 这一问挂在哪：由选中推出锚点、判同、给锚点条文字
     parent: state.desk.dialogue
     kind: component
@@ -70,6 +72,7 @@ modules:
     codeRefs: [src/state/desk/dialogue/ports.ts]
   - id: state.desk.dialogue.views
     name: 卡片派生
+    conclusions: [0065-3, 0065-5, 0068-8, 0071-4, 0071-5]
     summary: 从描述与回答块派生给对话标签的显示数据
     parent: state.desk.dialogue
     kind: component
@@ -86,6 +89,7 @@ modules:
   # ── 呈现层：对话条 ──
   - id: present.desk-view.split.dialogue
     name: 对话条
+    conclusions: [0071-4, 0071-5, 0071-7, 0092-6]
     summary: 在视图区底部的对话条里问系统、改草图、重讲题解与画设计稿
     parent: present.desk-view.split
     kind: component
@@ -102,6 +106,7 @@ modules:
   # ── 接入层：agent 子进程与重讲落盘 ──
   - id: access.agent.process
     name: agent 子进程
+    conclusions: [0063-11, 0065-1, 0065-7, 0068-2]
     summary: 起停 agent 子进程，把输出按薄协议流到页面
     parent: access.agent
     kind: component
@@ -116,6 +121,7 @@ modules:
     codeRefs: [vite/agentProcess.ts, vite/agentTurn.ts]
   - id: access.store.writer.explainer
     name: 重讲落盘
+    conclusions: [0063-8]
     summary: 判别放行后写题解并盖依据，累积讲法要求
     parent: access.store.writer
     kind: component

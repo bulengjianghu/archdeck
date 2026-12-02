@@ -1,0 +1,147 @@
+# 结论 · 原则与人的输出（主题 principles）：从历史 ADR 抽出（第二十九轮 C2 回填，ADR-0099；04 §3.12）。
+# 来源（只读）挂在 source 上；之后只经设计修订 / 取代（E3）。人拥有（CL-14）：由人 arch own 登记。
+conclusions:
+  - id: 0020-1
+    name: 本地架构工作台
+    theme: principles
+    versions:
+      - v: 1
+        text: 架构台是本地开发工具，源码必在本地，读不到源码是配置错误
+        basedOn: [ SP1 ]
+        rules: [ G1, G2 ]
+        state: current
+        at: 2026-10-22
+    source:
+      - doc: docs/adr/0020-local-workbench.md
+        heading: [ 结论 ]
+        fp: a81aa0bf60d5
+        conclusionFp: eb81e6351f4b
+  - id: 0028-5
+    name: 模块链接决策
+    theme: principles
+    versions:
+      - v: 1
+        text: 模块可写 adrs 链接相关决策，面板列出编号与标题
+        basedOn: [ SP8 ]
+        rules: [ E9 ]
+        state: current
+        at: 2026-10-24
+    source:
+      - doc: docs/adr/0028-positioning-and-principles.md
+        heading: [ 后果 ]
+        fp: 56d6681eae93
+        conclusionFp: 82d88105b165
+  - id: 0042-1
+    name: 系统写两句
+    theme: principles
+    versions:
+      - v: 1
+        text: 系统简介第一句定位、第二句核心原则，不是两句时提示；根层面板简介置顶
+        basedOn: [ SP1 ]
+        rules: [ M23 ]
+        state: current
+        at: 2026-10-28
+    source:
+      - doc: docs/adr/0042-principles-three-levels.md
+        heading: [ 裁决 ]
+        fp: 8a433b105eac
+        conclusionFp: c3fa2ff09dd6
+  - id: 0042-3
+    name: abstraction 只写切分原则
+    theme: principles
+    versions:
+      - v: 1
+        text: 任何模块可写 abstraction 一句话原则（AI 起草、人确认），核心与第二级应写；草图写了以草图为准
+        basedOn: [ SP1, SP2 ]
+        state: old
+        at: 2026-10-28
+      - v: 2
+        text: abstraction 收窄为「内部切分的原则」一句，不再兼任职责
+        basedOn: [ SP6 ]
+        rules: [ M24 ]
+        state: current
+        at: 2026-10-30
+    source:
+      - doc: docs/adr/0042-principles-three-levels.md
+        heading: [ 裁决 ]
+        fp: 8a433b105eac
+        conclusionFp: cf656aabed93
+      - doc: docs/adr/0053-panel-five-questions-and-contract.md
+        heading: [ 裁决, 一、描述契约（R1，已实现） ]
+        fp: 1c914821b8ad
+        conclusionFp: cf656aabed93
+  - id: 0053-1
+    name: 模块一句话职责
+    theme: principles
+    versions:
+      - v: 1
+        text: 模块新增 summary：一句话职责，≤ 30 字、动词开头，写对外承诺不写内部构成
+        basedOn: [ SP1, SP6 ]
+        rules: [ M27 ]
+        state: current
+        at: 2026-10-30
+    source:
+      - doc: docs/adr/0053-panel-five-questions-and-contract.md
+        heading: [ 裁决, 一、描述契约（R1，已实现） ]
+        fp: 1c914821b8ad
+        conclusionFp: 53870d6f1c3a
+  - id: 0053-3
+    name: 模块不变式
+    theme: principles
+    versions:
+      - v: 1
+        text: 模块新增 invariants：至多 3 条、每条一句，可带 ADR 来源
+        basedOn: [ SP1 ]
+        rules: [ M28 ]
+        state: current
+        at: 2026-10-30
+    source:
+      - doc: docs/adr/0053-panel-five-questions-and-contract.md
+        heading: [ 裁决, 一、描述契约（R1，已实现） ]
+        fp: 1c914821b8ad
+        conclusionFp: c585a2a4e828
+  - id: 0094-1
+    name: 架构台不存流程
+    theme: principles
+    versions:
+      - v: 1
+        text: 架构台不存流程，GIX 不存系统结构，人只在 GIX 决定
+        basedOn: [ SP2 ]
+        state: current
+        at: 2026-11-24
+    source:
+      - doc: docs/adr/0094-gix-fusion.md
+        heading: [ 决策, 1. 边界 ]
+        fp: 97746da41177
+        conclusionFp: 7ee8d31f2033
+  - id: 0095-1
+    name: 默认少与四档
+    theme: principles
+    versions:
+      - v: 1
+        text: 界面默认少、按人的任务给证据；每个对象分常显、按需、机器接口、移除四档，查证必须能经「依据 ›」从界面打开
+        basedOn: [ SP1, SP4, SP6 ]
+        rules: [ IA-1, IA-2 ]
+        state: current
+        at: 2026-12-01
+    source:
+      - doc: docs/adr/0095-ui-tiers-and-contextual-entries.md
+        heading: [ 决策, 1. 呈现准则与四档 ]
+        fp: 179d5c1e5aef
+        conclusionFp: 4bfff6bc73c6
+  - id: 0098-1
+    name: 独立产品
+    theme: principles
+    versions:
+      - v: 1
+        text: 架构台与 GIX 无关，不读也不调 GIX，通过 CLI 与 MCP 向智能体提供能力
+        basedOn: [ SP2, SP9 ]
+        rules: [ PO-1 ]
+        state: current
+        at: 2026-12-01
+    supersedes: [ 0094-1, 0094-7 ]
+    source:
+      - doc: docs/adr/0098-standalone-product-and-agent-interface.md
+        heading: [ 决策, 1. 独立产品 ]
+        fp: b59ebe7bd2bf
+        conclusionFp: bfb4fcfdf243

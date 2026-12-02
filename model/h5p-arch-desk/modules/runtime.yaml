@@ -5,12 +5,13 @@ modules:
   # ── 骨架模块的代码落点（04 §3.10：骨架只写目录级，细到文件的由 AI 在这里补充，X1）──
   - id: present.desk-view
     name: 项目视图
+    conclusions: [0064-1, 0064-8, 0064-9]
     summary: 为一个项目版本搭好工作台并接通会话状态
     abstraction: 一个项目一个版本一份 DeskState，由这里创建并注入；自身只布置两部分（侧栏 + 画布 ｜ 视图区，ADR-0064），三区各自有页头，视图区另成一件。
     invariants:
       - 每个视图实例只调一次 createDeskState，并经 provide 注入子组件
       - 描述、源码与写入的 HTTP 实现由这里注入 DeskState，子组件不直接请求
-      - { text: 侧栏、画布、视图区的宽度只随人拖动或开合变，选中、打开场景、打开资料都不改, adr: 64 }
+      - { text: 侧栏、画布、视图区的宽度只随人拖动或开合变，选中、打开场景、打开资料都不改, adr: 64, conclusion: 0064-8 }
     principle: |
       - 两部分（LY-1，ADR-0064）：左边系统——竖栏（侧栏开关与三页图标，LY-3）+ 侧栏（停靠、可收可拖宽，开合与宽度是工作区状态，只由人开合）+ 画布；右边视图区。没有全宽顶栏，竖栏顶格与三区页头同高 44px、底线连成一条，区与区之间只画 1px 线、命中区在线两侧透明扩展（LY-2）：侧栏顶上是项目菜单，画布页头（CanvasHead）是面包屑、视角段与场景胶囊、「显示 ▾」⌕ ⋯、视图区开关（LY-5），视图区页头是主语条（LY-7）。竖栏、侧栏、视图区与页头是面板底，画布正文是唯一下沉的台面（LY-2a）。⌘K 打开搜索面板；「⋯」（MoreMenu）里是帮助与快捷键。
       - 视图区可整体收起（LY-12），收起时画布右上角出「视图 · 主语名 ›」胶囊（--views-pill-h 让画布右上角那一列下移）；视图区宽度的比例按竖栏右边那块算（LY-10d）；侧栏的页（模块 / 场景 / 改动）与筛选（LY-4d）由这里持有、经 SIDE_NAV、SIDE_FILTERS 注入，画布的改动徽标切到「改动」页（人的单击，侧栏收着就展开）。⚠ 胶囊在视图区打开「问题」资料标签（LY-4a）。
@@ -21,6 +22,7 @@ modules:
     codeRefs: [src/components/DeskView.vue, src/components/CanvasHead.vue, src/components/GuideDialog.vue, src/components/MoreMenu.vue]
   - id: present.scenarios
     name: 场景列表
+    conclusions: [0030-3, 0092-5]
     summary: 列出与当前层次相关的场景，选定即进入回放
     abstraction: 只列出与筛选 DeskState 派生好的场景，选定即交给它进入回放（三态不变，LY-6 修订），自身不遍历场景、不改层次；只平铺在侧栏「场景」页（场景只在侧栏选，LY-37）。列表、计数与发起者选项是同一份纯派生（scenarioListing），筛选（范围、类别、发起者，以及描述「出现在 n 个场景 ›」带来的模块筛选，LY-33）收在「筛选 ▾」弹层（sideFilters，LY-4d）。
     principle: 场景按类别筛选（R17，ADR-0030）：默认只列主流程（kind 缺省 main），可切到「全部类别」，切换记在本机、所有项目共用、不进 URL；非主流程项在名字后标「异常」/「维护」；类别筛选与层次、发起者筛选叠加（filterScenariosByKind）。
@@ -28,7 +30,7 @@ modules:
   - id: present.perspective
     name: 代码画法与场景入口
     summary: '显示并切换「代码 ▾」（关 / 对照 / 只看依赖），给出对照画布条与回放中的场景胶囊'
-    adrs: [80, 83, 87, 96]
+    conclusions: [0080-5, 0083-1, 0087-8, 0096-9]
     abstraction: '画法与场景都由视图状态推出，这里只显示并发出切换意图，自身不存态；场景只在侧栏选（LY-37），页头只在回放中写「▶ 场景名 · 第 k 步 ✕」，点名字切到侧栏场景页、✕ 退出场景。'
     principle: |
       - 「代码 ▾」（CodeMenu，CV-1，ADR-0096）：按钮写当前画法与来源提交（「代码 ▾ 对照 · 94db1ac7」，CV-13），默认关；菜单三行「关 / 对照 / 只看依赖」各一句说明，下面写选中回退规则（CV-5）与「代码事实取自 …」。草图、历史提交里置灰，旁边一句短原因（「草图只画主张」「这个版本没有代码事实」，CV-12、CV-18），完整原因在悬停（lensAvailability）。同一个组件挂在画布页头，视图区占满时挂到主语条（LY-28）。选一项发 setLens，切态不退出场景、节点不动。取代第二十六轮的三段控件 LensSwitch（第二十八轮波 4 删除，IA-40）。
@@ -37,20 +39,23 @@ modules:
     codeRefs: [src/components/CodeMenu.vue, src/components/ScenarioChip.vue, src/components/ContrastBar.vue]
   - id: present.player
     name: 回放控制条
+    conclusions: [0006-2, 0057-3]
     summary: 让用户逐步前进后退、拖动进度并选择分支
     abstraction: 回放只由用户驱动：胶囊与路线浮层只发单步、指向与选分支的意图，路径与路线都取派生数据。
     principle: 浮在画布底部的胶囊（CD-7，ADR-0057；位置由项目视图给，CD-8）：◀ 第 n / ≥N 步 ▶、进度条、路线按钮；路线平时只显示编号（各分支点所选选项的序号），停在未选的分支点时为「选路线 ▾」，单击展开上方浮层——分支选择与路线总览；停在一个新的分支点时浮层自动展开（CD-9）。
     codeRefs: [src/components/PlayerBar.vue, src/components/BranchChooser.vue]
   - id: model.scenario
     name: 场景投影
+    conclusions: [0003-1, 0051-4]
     summary: 把场景按已选分支与当前层次投影成可见消息与时序模型
     abstraction: 只做投影：读场景语义（回放计划与绑定）算路径、按本层投影出可见消息与时序模型，查询都建在其上；投影不反向依赖加载流水线（ADR-0051）。
     invariants:
-      - { text: 场景投影不引用 Loader、Validator、Indexer，不反向依赖加载流水线, adr: 51 }
+      - { text: 场景投影不引用 Loader、Validator、Indexer，不反向依赖加载流水线, adr: 51, conclusion: 0051-4 }
       - 帧端点映射复用 Projector 的 mapEndpoint，与结构投影同一套规则
     codeRefs: [src/model/scenario/index.ts, src/model/scenario/path.ts, src/model/scenario/level.ts, src/model/scenario/participation.ts, src/model/scenario/outline.ts, src/model/scenario/sequence.ts]
   - id: present.sequence
     name: 时序图
+    conclusions: [0017-9]
     summary: 把当前层次的场景画成可点选的时序图
     abstraction: 按画面区块切分，交互集中一处转成 DeskState 操作；坐标全取时序图排布，自身不排布。
     invariants:
@@ -59,52 +64,53 @@ modules:
       - 只在播放头所在的帧变化时把进度滚到中间；主语换成模块等时只把它的泳道与消息滚到可见，悬停、换层次不滚动
   - id: state.transition
     name: 状态规则
+    conclusions: [0003-2, 0054-4, 0064-7, 0067-3, 0067-4]
     summary: 按话题拆成纯函数，由值与动作算出下一个值（视图状态、工作区、编辑会话）
     abstraction: '状态规则按话题拆成纯函数：输入值和动作，输出新值，不碰外界。被描述系统的问题一律问模型层。一个值一组规则：ViewState 由导航、视角模式、选中、回放、编辑、URL 六组规则改变；工作区状态只经 workspaceTransition 改变（标签与排布、侧栏开合、对话条的展开与高度 dialogue、让画布某条带闪一下的一次性信号 flashBand，LY-36、I8）；编辑会话（EditSession）只经编辑会话规则改变。三个值互不约束，彼此的配合（例如进入草图、编辑后跟随）只在 DeskState 这个唯一的协调者里接线，规则之间不互相调用。主语（subjectOf）由视图状态推出，视图区的每个视图标签都是（主语, 标签类型）的纯函数。'
     invariants:
       - 只引用模型层与自身文件，不依赖 Vue、路由与计时器
       - 视图状态的转移输入状态、动作与上下文，只返回新状态、是否进历史与被清空的选中
-      - { text: 工作区状态是另一个值，只经 workspaceTransition 改变，不进 URL 与历史；每次转移之后统一规整（按情境的固定排布表放置一切：视图标签常驻、场景里时序图常驻，恒为上下两组）, adr: 67 }
+      - { text: 工作区状态是另一个值，只经 workspaceTransition 改变，不进 URL 与历史；每次转移之后统一规整（按情境的固定排布表放置一切：视图标签常驻、场景里时序图常驻，恒为上下两组）, adr: 67, conclusion: 0064-7 }
 
   # ── 呈现层 ──────────────────────────────────────────────
   - id: present.desk-view.split
     name: 视图区
     summary: 按情境的固定排布放常驻标签与一个预览位，视图随主语
     parent: present.desk-view
-    adrs: [64, 55]
+    conclusions: [0054-3, 0055-5, 0064-1, 0064-4, 0064-7, 0064-8, 0064-12, 0067-2, 0083-6]
     responsibility: '项目视图右边的视图区（ADR-0064；第二十七轮 ADR-0092 修订）：**第二十八轮波 3（ADR-0095 决策 5）**：常驻只留图解、描述、核对（回放加时序图，设计里图解、检视）；看接口来去、关系总览、履历、依据与「+」开的文档共用一个预览位——斜体标签名、× 常显、新开的替换旧的、不设固定（IA-17、IA-76），设计里预览位只开文档与依据（IA-77）；依据面板 EvidenceDoc 只渲染 `arch evidence` 同一出口的结果（EV-6、EV-20）；「+」菜单含上级模块与缺文件的 ADR（IA-80）。下文以「输入输出、矩阵常驻」写的是旧排布。页头是主语条（SubjectBar：路径 › 名称、ID、角色徽标，右端收起视图区，LY-7、LY-12），其下是按情境固定排布的标签组（排布表定组与次序，不可拖、不可跨组，LY-10e，ADR-0067；草图情境是一组〔图解 描述 核对 输入输出 矩阵〕，LY-26），分隔是 1px 线、可拖；标签栏 34px、标签是文字，选中为深色字加 2px 下划线（LY-8）。视图标签（图解、描述、核对，以及输入输出、矩阵）按类型各一个、内容是主语的投影（ViewDoc，LY-13），全部常驻、没有 ×，「核对 ⚠k」的 k 与核对卡卡头同口径（PC-20）；情境标签（时序图）跟随场景，名带进度「时序图 · 2/8」。资料标签只剩文档——源代码、设计说明、ADR：标签栏末尾「+ ▾」（菜单标题「打开文档」）按当前主语模块列这三类，开成资料标签（LY-39）；资料标签不跟随主语，× 只在悬停时出现，预览标签斜体、被下一次不固定的打开替换，双击固定（LY-8a）；原「问题」「对话」「改动」资料标签已删（问题 → 侧栏待办页、改动 → 侧栏改动页，LY-31、LY-34、LY-38；待办页 W4 A1 删除，由 GIX「等你」取代）。对话常驻视图区底部（DialogueBar，LY-36）：收着时一行「对话 · ⌃ 展开」与输入框，点展开或开始输入即展开、占视图区下半（工作区 dialogue.height，可拖，本机记住），输入框左下是主语芯片「关于：<主语> ✕」（DL-102），对话头可开新对话、找回旧的一条（DL-103）；展开只由人的动作或预填（dialogue.ask，DL-104）引起。内容里的模块引用悬停即在画布描边提示（LY-15，refHover），单击即选中。图解（EX-3、EX-4、EX-7）是只给 allow-scripts 的沙箱 iframe：srcdoc 注入禁止网络请求的 CSP 与桥接脚本，arch:select 即选中模块、arch:open 看另一份图解、arch:size 撑高（LY-13e）。'
     abstraction: 一列（DockPane）是主语条加按组排的标签；一组（DockGroup）是标签栏加活动标签的内容；视图标签的内容交给 ViewDoc（按主语分派到图解 / 图解空态、面板的描述部分与核对部分、步骤节、时序图），资料标签交给源代码预览或种类表登记的正文组件（对话、问题等）。
     invariants:
-      - { text: 只读 desk.workspace 的状态与主语、只经它的 dispatch 发意图，自身不存标签与分组, adr: 64 }
-      - { text: 选中、悬停、移动进度都不改排布；视图标签的内容随主语变, adr: 64 }
-      - { text: 图解在只给 allow-scripts 的 iframe 里显示，父页只接受来源是那个 iframe 窗口的消息, adr: 55 }
+      - { text: 只读 desk.workspace 的状态与主语、只经它的 dispatch 发意图，自身不存标签与分组, adr: 64, conclusion: 0064-1 }
+      - { text: 选中、悬停、移动进度都不改排布；视图标签的内容随主语变, adr: 64, conclusion: 0064-8 }
+      - { text: 图解在只给 allow-scripts 的 iframe 里显示，父页只接受来源是那个 iframe 窗口的消息, adr: 55, conclusion: 0055-5 }
     codeRefs: [src/components/dock/**]
   - id: present.desk-view.split.views
     name: 二级图注册
     summary: 把「看」类标签的类型对上正文组件，并给出不可用的原因
     parent: present.desk-view.split
-    adrs: [83]
+    conclusions: [0080-2, 0083-6]
     responsibility: 视图区二级图的组件表（C7，ADR-0083）：视图标签类型 → 正文组件——输入输出（IoDoc）、矩阵（MatrixView），没登记的标签由视图正文显示占位；viewUnavailable 给出标签暂不可用的原因（根层不提供输入输出；原因由调用方从 desk.facts 取来传入，组件不碰模型层），标签置灰、悬停写原因。二级图只读主语（desk.subject / selection / lens）、只发意图（选中、统一悬停、定位），不持有状态（ADR-0080 决策 2）。履历（HistoryDoc，融合 W4 A6）同样在这张表里登记。
     codeRefs: [src/components/views/registry.ts]
   - id: present.desk-view.split.io
     name: 看接口来去
     summary: 在视图区预览位画当前主语的端口行，单击选中、悬停两边同亮
     parent: present.desk-view.split
-    adrs: [85]
+    conclusions: [0085-1, 0085-4, 0085-5]
     responsibility: 视图区「输入输出」标签（2-2，原型 3、4、5 号的端口行）：读 DeskState 的输入输出投影、可用性与端口聚焦（desk.facts.io，画布的端口联动读同一份；呈现层只引类型，W-01），交给端口行（IoRows）呈现——模块主语一行一个端口：左调用方、中端口名（本体、表面未描述标出）、右进到哪个子模块 / 调出到哪；层主语按「有外部入口 / 只有外部出口」分组、「层内 N 条 · 关系总览 ›」；行宽上限约 720 px、左对齐（Q6）；端口一端不画箭头。只发意图：单击 = 选中（端口 p:、成员 m:），悬停 = 统一悬停（端口、芯片 b:、成员），「层内 N 条」= 定位到矩阵（locate）。根层置灰。
     codeRefs: [src/components/views/IoDoc.vue, src/components/views/IoRows.vue]
   - id: present.desk-view.split.matrix
     name: 关系总览
     summary: 在视图区预览位画当前层次的行列矩阵（原「矩阵」），跟随画布三态
     parent: present.desk-view.split
-    adrs: [84]
+    conclusions: [0084-1]
     responsibility: 视图区「矩阵」标签（2-3，原型 6、7、13、14 号）：接线（MatrixView）从 DeskState 取主语、三态、定位、共变数据与矩阵投影（desk.facts.matrix，对照态的差异出自同一份对照结果；呈现层只引类型，W-01），正文（MatrixDoc）只吃 props——行列（本层加框外，按带分块、分界粗线）、行合计 = 出、列合计 = 入、右下总数；跟随画布三态，自己只有「共变」开关；向上的格标出；对照态格内标无 / 缺 / ┄ 未解释 / 违规，右侧细节写选中格的承载链；定位态整行淡底加「▸」与一行说明，悬停黄色虚框画在格外沿，选中深色描边加光晕；窄时行列用两字简称、悬停给全名；按带汇总时「展开带」「切到模块粒度」。单击一格 = 选中那一束（同一个选中对象），没有「回到画布」按钮；格的显示与颜色在 matrixCell。
     codeRefs: [src/components/views/MatrixView.vue, src/components/views/MatrixDoc.vue, src/components/views/matrixCell.ts]
   - id: present.desk-view.split.history
     name: 履历标签
     summary: 在视图区预览位列出最近改过当前模块的提交
     parent: present.desk-view.split
-    adrs: [94]
+    conclusions: [0095-16]
     responsibility: 视图区「履历」（第二十八轮波 3，IA-22、IA-79，取代融合 W4 A6 的 GIX 任务列表）：主语是模块时读它子树归属文件的提交记录（desk 的演化 / 提交数据，不读 GIX），入口在描述底部「最近改它的提交 N 次 ›」、开在预览位；正文写窗口内的总次数，超过 20 次注明只列最近 20 次，逐条用提交列表（CommitList）；空态三种——没有归属文件、读取失败（写原因）、窗口内没有提交；设计里写「履历只在当前版本看」；带「复制给智能体的引用」。只读主语与文件归属，不持有视图状态。
     codeRefs: [src/components/views/HistoryDoc.vue]
 
@@ -116,18 +122,21 @@ modules:
     codeRefs: [src/components/sequence/SequenceLanes.vue]
   - id: present.sequence.fragments
     name: 组合框
+    conclusions: [0008-3]
     summary: 画出 alt、loop、par、ref 组合框，可改选分支
     parent: present.sequence
     responsibility: 画 alt / loop / par / ref 组合框：左上角标类型，loop 标循环条件，par 标「并行（串行回放）」，ref 显示被引用场景名；alt 显示全部分支与条件，已选分支正常显示（条件加下划线）、未选分支淡化，未到达的分支点各分支都淡化；每个分支条件可单击，改走这一支（F6e）；框内消息在本层全部合并为内部活动时，框缩成一行。
     codeRefs: [src/components/sequence/SequenceFragments.vue]
   - id: present.sequence.interact
     name: 时序图交互
+    conclusions: [0009-3]
     summary: 把时序图上的单击与悬停转成回放操作，并按进度滚动
     parent: present.sequence
     responsibility: 单击消息 = 指向这一步（R13）：选中它，进度前进或后退到它；在未选分支上的消息同样可单击，先改选该分支再跳转；单击 alt 的分支条件 = chooseBranch（F6e）；只在用户移动进度后把进度所在的步骤滚到纵向中间，时序图标签顶部的「定位」调用这里暴露的方法，悬停、选中、切换层次都不滚动（D-7）；单击泳道头 = 选中这个模块或参与者（主语换成它，进度不变，R16a），主语的泳道与参与的消息滚到可见；悬停消息时在交互图上预览对应的边；把选中突出（emphasis，R15、R15a）交给泳道头与消息区。
     codeRefs: [src/components/sequence/SequenceView.vue]
   - id: present.sequence.heads
     name: 泳道头
+    conclusions: [0008-1, 0009-2]
     summary: 在时序图顶部与底部固定显示泳道头与分组框
     parent: present.sequence
     responsibility: 泳道头固定在时序图顶部、底部另有一份，消息区夹在中间纵向滚动，三块按时序图自身宽度从左起排、不拉伸（D-2）；顶部另画同一父模块的分组框（P13）与系统边界线（A7）；选中模块、文件、关系、视图边、参与者时突出相关泳道（R15、R16）；单击泳道头发出选中（交给时序图交互）；与消息区同在一个滚动容器，横向滚动时一起移动。
@@ -135,12 +144,14 @@ modules:
 
   - id: present.panel.scenario
     name: 场景面板
+    conclusions: [0006-6]
     summary: 展示场景的说明、触发者、所在层次与参与模块
     parent: present.panel
     responsibility: 选中场景时（进度在开头且没有选中其他对象，V2、R12）显示：场景名称、说明、触发者（第一条消息的发送方）与触发原因、场景所在层次（可跳转）、参与模块；ref 引用了哪些场景、被哪些场景引用。步骤目录在侧栏「场景」页的步骤树里（LY-4c）。两卡（PC-10）：理解卡为说明、触发、参与者；核对卡为证据一行，清单为证据与引用；时序图是回放中常驻的视图标签（LY-9），不再列在面板里。
     codeRefs: [src/components/panel/ScenarioPanel.vue]
   - id: present.panel.step
     name: 步骤面板
+    conclusions: [0003-9, 0008-7, 0009-4]
     summary: 回答选中的这一步做什么、输入输出与本层投影
     parent: present.panel
     responsibility: 先回答「这一步做什么」（D-5）：作用（标签与说明）；输入（携带的数据）与输出（配对返回的数据，本步是返回时为回应的调用，异步为「不等待返回」，没写显式返回时指向接口签名，F7）；数据结构；经由接口。其后是真实端点与本层投影（经由上层关系时注明对应关系建在上层，可「定位到这条关系」，P15）、本层一条可见消息覆盖的多帧；交互关系（对应关系与「推断」标记）默认折叠，可「在画布上显示」这条消息两端的交互关系（V9）；最后是出处。「代码证据」一节在证据等级之上补一行包含链（步骤 → 交互 → 依赖，缺哪一级标哪一级，D-25、S18a）：由步骤绑定的关系、关系的证实与依据的模块依赖组合而成（chain.ts）。两卡（PC-10）：理解卡为作用、输入输出、数据结构、经由接口与交互关系；核对卡为代码证据一行，清单为代码证据、端点与本层投影、覆盖的帧。
@@ -160,6 +171,7 @@ modules:
 
   - id: present.player.route
     name: 路线总览
+    conclusions: [0008-3, 0057-3]
     summary: 常驻显示路线上的分支选择，并可逐个改选
     parent: present.player
     responsibility: 常驻显示路线（F6f）：路径上依次经过的分支点与所选条件、截止处待选的分支点；每项下拉列出全部条件，改选即 chooseBranch（F6e）；改选丢弃了其后的选择时提示丢弃的个数数秒。
@@ -167,12 +179,14 @@ modules:
 
   - id: present.nav-tree.modules
     name: 模块树
+    conclusions: [0006-3, 0092-3]
     summary: 以树显示完整模块层级，同步层次与选中
     parent: present.nav-tree
     responsibility: '系统为根的完整模块层级（T2：层按 order；结构 / 交互视角下「只看现状」开启时不列目标态模块，回放中不受开关影响）。每个模块行尾挂 ⚠N（子树的待办数 desk.todo.countOf，0 不显示；已确认的仍带 ✓，T9），「只看有待办」只列有待办的分支并展开到它们（T10）。状态 → 树：当前层次的祖先链展开并标出当前层次，选中的模块高亮、展开到它并滚到可见；回放中标出参与本场景的模块与进度所在步骤的两端（T3、T5）。树 → 意图：单击 = revealModule（N4），单击系统 = 回根层，双击有子模块的 = drillInto，悬停本层可见的模块 = setHover（T4）；右键「在此设计」与「据此起草分层」（父模块没分层且至少两个子模块时可用，调 desk.draftStrata，失败在树下写一行原因，ST-13）。'
     codeRefs: [src/components/tree/ModuleTree.vue, src/components/tree/ModuleTreeNode.vue, src/components/tree/todoSource.ts]
   - id: present.nav-tree.steps
     name: 步骤树
+    conclusions: [0006-3]
     summary: 以树显示步骤大纲，标出进度与本层可见性
     parent: present.nav-tree
     responsibility: 步骤大纲的逐行呈现（T6）：loop、par 分支、ref 为可折叠的分组，alt 列出全部分支与条件，空分支占位。状态 → 树：帧标出已走过 / 进度所在 / 未走到 / 未选分支 / 未到达；选中步骤时它的帧为选中样式，本层合并为同一条可见消息的其他帧为「同一步」并注明「本层合并为 1 步」，选中的不是步骤时进度所在的帧只加小标记；本层可见的帧显示本层可见消息序号（与时序图、控制条一致），不可见的标「本层不可见」，进度所在的帧滚到可见（T7）。树 → 意图：单击帧 = seek，即选中它（R13），单击分支标题 = chooseBranch（F6b、F6e），「开头」= seek(null)，悬停帧在交互图上预览落点（T8）。
@@ -181,6 +195,7 @@ modules:
   # ── 视图状态层 ──────────────────────────────────────────
   - id: state.transition.selection
     name: 主语与选中规则
+    conclusions: [0012-1, 0012-2, 0012-3, 0012-4, 0064-2, 0064-13, 0067-7]
     summary: 推出视角、唯一的选中与选中突出
     parent: state.transition
     responsibility: 主语与选中由视图状态推出（subjectOf、selectedOf，V1、V2；画布的三态在「三态与选中映射」，V17）：回放（打开了场景）与三态正交（V1、V2、selectedOf）：选中是唯一且排他的主语——显式选中的对象，否则回放中为进度所在的步骤，进度在开头时为场景（ADR-0012）；回放中「指向」对象即选中它，下钻选中被下钻的模块（V3）；取消选中即回到进度所在的步骤（V4）。选中突出（emphasisOf，R15、R16）同样由状态推出：选中步骤时为它所在的可见消息与配对帧所在的消息；选中模块 / 文件 / 关系 / 视图边 / 参与者时为相关泳道（问模型层 lanesOf；选中端口时按它的定义模块，L13），不突出消息；选中场景不突出。影响面查询 impactQuery 是视图状态里的一次性值（queryImpact 选中模块时生效，三态都可设），选中变了即去掉、切三态不清（K15b 修订，ADR-0083）。
@@ -190,12 +205,14 @@ modules:
     codeRefs: [src/state/transition/selected.ts]
   - id: state.transition.navigation
     name: 导航规则
+    conclusions: [0006-7, 0012-3, 0020-11]
     summary: 决定下钻、跳转、返回与选中时层次和选中怎么变
     parent: state.transition
     responsibility: 层次与选中的会话规则：下钻、跳转、返回上级、选中（含端口——端口就是接口，选中后层次不变，L13、V2）、定位关系 / 模块时选中与层次怎么变、Esc 只取消选中、进不进浏览器历史（规则 N1–N13；跳转与定位只在层次改变时进历史，N10）；「重新加载后退到哪」「被『只看现状』隐藏时退到哪」等定位问题调用模型层的 nearestExisting / nearestVisibleLevel。
     codeRefs: [src/state/transition/navigation.ts]
   - id: state.transition.playback
     name: 回放规则
+    conclusions: [0006-2, 0006-6, 0012-2, 0064-13]
     summary: 决定打开场景、单步、指向与选分支时进度怎么变
     parent: state.transition
     responsibility: 回放的会话规则：回放只由用户驱动（R1）——打开场景停在开头并选中场景（R12，从带步骤的链接进入选中该步）、退出场景、前进 / 后退（在第一步后退回到开头）、指向某一步或回到开头、选分支（任何分支点，不在路径上时先补齐到达它的选择；进度不在新路径上时停在分支点之前，F6e；选中不变）（规则 R1、R5、R6、R10、R12、R13、F6、F6e、V7）。「下一步是哪一帧」「到达某帧需要哪些分支选择」「改选后保留哪些选择」都调用模型层的场景查询。
@@ -206,6 +223,7 @@ modules:
     codeRefs: [src/state/transition/playback.ts]
   - id: state.transition.url
     name: URL 编解码
+    conclusions: [0007-5, 0012-5, 0083-4]
     summary: 在视图状态与地址查询参数之间互相转换
     parent: state.transition
     responsibility: '视图状态与查询参数互相转换：`level` `sel`（m: / r: / e: / a: / f: / d: / c: / p: / y: / s: / b: 前缀；p: 为端口，含输入输出的伪端口；b: 为束，两端要是目标层次视图里的节点，V18；依赖为 d:）`v`（三态，V17：`c` 对照、`f` 事实，主张缺省不写；旧地址的 `v=s` 解码为事实、不再编码；当前不可用的态按主张恢复；与场景可并存）`sc` `step` `alt`（已选分支，按分支点有序编码）；层是模块之后（ADR-0090）旧地址的 `s:<父>/<层>` 在索引里是单成员层时迁成 `m:<层模块>`，仍是多成员层（只在草图版本）照旧，找不到的丢弃（migrateStratum）；「组装」等叠加开关不进 URL（O12）；选中步骤时只有 `step`，选中场景时两者都没有，选中其他对象时 `sel` 与表示进度的 `step` 并存（ADR-0012）；解码时丢弃无效值并给出最接近的合法状态；没带 `level`、没开场景、`sel` 是第三层及更深的模块时定位到它的父模块那一层（N14，手拼的深链；根下两层的根层画得到，照旧停在根层），根层选中了这样的模块时编码显式写根层、往返不变；标注一次转移是否进浏览器历史（N10、R10）。'
@@ -214,20 +232,21 @@ modules:
     name: 三态与选中映射
     summary: 切换关、对照、只看依赖三种画法，并把选中映射到当前画法
     parent: state.transition
-    adrs: [80, 83]
+    conclusions: [0080-5, 0083-1, 0083-3]
     responsibility: 画布三态的规则（V17，ADR-0083；第二十八轮 ADR-0096 改为「代码 ▾」关 / 对照 / 只看依赖，值仍是 lens）：setLens(lens, select?) 改视图状态的 lens（缺省主张 = 关，只存对照 / 事实），切态只换线——层次、视图节点、分级与折叠都不改（节点不动，V12）；不退出场景（LY-6a 修订）、不清影响面查询（K15b 修订）；带 select 时切态并选中（静息差异提示「对照 ›」一步停在第 1 处，同一次历史，CV-9）。选中映射 mapSelection（CV-5）：关系、视图边、束（b:）三态都有效；从只看依赖切回时依赖（d:）有同方向的交互边就换成它，没有就换成投影到本层的两端模块对 b:，两端折进同一节点（same-node）或一端不在本层（off-level）时清空，原因经 droppedReason 交面板说明；草图（editing 非空）与没有代码事实的版本（设计版本、历史提交）只有主张，lensAvailability 给出另两态不可用的原因。「这对节点之间有没有交互边」「依赖投影到哪对节点」是关于被描述系统的知识，调用模型层（interactionEdgeBetween、nodeOf）。
     codeRefs: [src/state/transition/lens.ts]
   - id: state.transition.targets
     name: 联动映射
     summary: 把选中或悬停的对象映射成画布与二级图上要亮的节点与边
     parent: state.transition
-    adrs: [80, 83]
+    conclusions: [0080-3, 0083-5]
     responsibility: 选中键的扩展与统一悬停（V18、V19，ADR-0083）：束 b:<视图节点>=><视图节点>（当前层次两个视图节点之间全部种类的关系，矩阵的汇总格与对照态的「一处」都用它）的拼与拆（pairKey、pairEnds）；输入输出的伪端口——本体 <模块>#body、表面未描述按来源 <模块>#from:<来源视图节点>——的拼与拆（parsePort）；targetsOf：一个选中或悬停对象在当前视图里对应哪些节点与边，画布、矩阵、输入输出共用同一份，所以「悬停 = 两边同时高亮」；时序图与步骤树的悬停按步骤换成同一个通道（stepHover）。
     principle: 悬停与选中是同一种值（Selection），只是悬停不进 URL、不改主语；二级图里单击直接选中这个值，没有「回到画布并选中」。
     codeRefs: [src/state/transition/targets.ts]
 
   - id: state.layout.sequence
     name: 时序图排布
+    conclusions: [0008-1]
     summary: 给时序模型算出泳道、消息与组合框的坐标
     parent: state.layout
     responsibility: 给时序模型算坐标：外部参与者泳道在最左，其余泳道按层次顺序（排序键）排列，同一父模块内的本层子模块改按画布中节点的横坐标（P9）；父模块相同的连续泳道成一组，分组框画在泳道头上方（P13）；泳道宽度按名称自适应；消息纵向累加；组合框包住其子消息并按嵌套深度内缩。结果由协调者按输入（层次、场景、已选分支、画布坐标）派生。
@@ -235,6 +254,7 @@ modules:
     codeRefs: [src/layout/sequence.ts]
   - id: state.layout.stage
     name: 舞台叠加
+    conclusions: [0003-9, 0005-4, 0005-5, 0008-4, 0010-3, 0018-4]
     summary: 算出回放在画布上的叠加数据与节点显隐
     parent: state.layout
     responsibility: 把本层帧投影与进度换成画布要画的数据与坐标：本层参与的节点、走过的边与步骤序号的位置、当前消息、本层没有视图边时的临时线（temps：经由上层关系带对应关系 P15、未建模 P11）的走线、停在分支点时各选项首条消息的预览位置、当前帧本层不可见（V5、P7、P10、P11、P15、R11）。舞台显示 stageDisplay：按参与节点、回放边、交互关系显示方式、「在画布上显示」的对象与悬停的节点，给出每个节点与视图边显示、淡化还是隐藏（V5、V8、V9、V10）。共用件架上的共用件在回放照常显示但淡化（P18）。
@@ -244,7 +264,7 @@ modules:
     name: 画布场景
     summary: 把带坐标的层次视图换成画布要画的节点与边
     parent: state.layout
-    adrs: [13, 80, 86, 87, 89]
+    conclusions: [0013-2, 0040-1, 0080-1, 0086-1, 0086-2, 0087-2, 0087-7, 0089-1, 0089-2, 0089-5, 0095-2]
     responsibility: '把带坐标的层次视图换成画布要画的节点与边（canvasScene，ADR-0013）：位置、类型、数据与类名、层级，以及回放中适应画布用的可见节点。三态（V17，ADR-0087）：主张只画交互（实线，线色只表种类）；事实只画依赖（虚线，只引类型点线），在固定的节点上另行走线（overlay，C2）；对照按对照结果（desk.facts.contrast）画——对得上的安静画、无承载空心线、缺段带文字的断口、未解释的依赖粗虚线、违规用徽标与线外光晕，框外的差异按芯片聚合在框边（canvas/contrast.ts）。分层总览里带到带每个方向合成一束（×N，选中键 b:，canvas/bands.ts）。选中按层收束（ADR-0091，canvas/bundles.ts，L68–L72）：选中或悬停一个带内模块时，它和本层别的节点之间的关系按对端所在的带分组，相关模块 ≥ 2 个的每个方向一束落到那条带的边上，写「×N · k 个模块」、相关节点右上角写 ×n、只到一个模块的不写数；悬停一束只给成员描黄，单击一束选中并散成逐条线（共用主干出带）；束取成员关系所在线的最重结论（三态同一套）；跨层的线朝对端一侧出，相邻行直达、隔行沿父模块框内侧左沿绕行、让开带的文字区；带内同层走带内留白。工作区的 flash 信号让对应的带闪一下（I8）。选中交互画承载链（中性深灰，缺段画断口，V23）；选中依赖亮出承载链命中的交互、其余淡出。向上又不是控制反转的关系在主张、对照态写「向上」（K22）。聚焦对象不相邻的节点与边变淡；边界边只在聚焦其一端、被选中或回放经过时出现，参与者的线常显（A7）。回放按舞台显示决定显隐与淡化、后续步淡实线加空心步号（R15、R16）。草图时多一份编辑层的记号（canvas/editMarks.ts：改动晕与徽标、被改动或因换带变了归类的关系总是画出，X59）。'
     abstraction: 只把带坐标的视图换成画布场景、不改布局；三态共用节点位置，只换线与记号。
     principle: 纯函数，与 stageOverlay、stageDisplay 对称：呈现层只按结果写入 Vue Flow，不自己判断显隐、变淡、三态与回放态；节点与边的数据类型（NodeData、RouteEdgeData）因此归 Layout。一个通道一个意思：选中、当前步、违规、改动用描边、光晕、徽标或文字，不改线色、不借用虚线（ADR-0080 决策 6）。
@@ -253,7 +273,7 @@ modules:
     name: 事实态的画布场景
     summary: 给事实态算出画布的依赖线与节点角标
     parent: state.layout.canvas
-    adrs: [31, 81, 87]
+    conclusions: [0031-4, 0031-19, 0081-3, 0087-2, 0087-4]
     responsibility: 事实态（V17，原结构视角，ADR-0031）下画布要画的依赖线与节点角标：一对节点同方向一条束（L21），线在固定的节点上另行走线（overlay，L57；并集布局 L15 已作废）；只引类型的画点线、缺省收起；边界节点的束只在聚焦一端时画；共用件与使用者之间的束缺省不画、聚焦任一端时画（O13）；分层总览带间画层间的束，核心模块的跨层依赖只在聚焦它时画；选中给一跳底、悬停叠加一跳（L27）；选中一条依赖时反向高亮按承载链命中的交互（L22 修订）；面板查询影响面时按方向投影到本层（K15b）；本层环编号常显（Y4）；不稳定度色条可在「显示」里打开。
     principle: 纯函数，与主张、对照态同一入口（canvasScene）：呈现层只按结果画。
     codeRefs: [src/layout/canvas/structure.ts]
@@ -261,6 +281,7 @@ modules:
   # ── 模型层 ──────────────────────────────────────────────
   - id: model.scenario-semantics
     name: 场景语义（步骤与回放计划）
+    conclusions: [0003-8, 0005-1, 0008-6, 0009-4, 0022-1, 0051-4, 0051-6]
     summary: 把场景文本变成绑定到关系、可回放的帧树
     abstraction: 把场景文本变成可信、可回放的语义模型：遍历步骤树、把消息绑定到关系、展开成回放计划（帧树）。加载流水线的 Validator / Indexer 只依赖这一半，不依赖场景投影；四层划分里属于 L2 描述层（ADR-0051）。把步骤树展开成回放计划（帧树）：ref 内联子场景并记为 ref 组合框（F3）；loop 展开一遍并标注循环条件（F4）；par 各分支按书写顺序串行并标注并行（F5）；alt 处分叉为分支点，每个选项一棵子树（F6）。每帧带 ID、所在组合框路径，以及对应的交互关系（显式引用或按 S13 推断，标明是否推断）；步骤没写的接口与数据取自对应关系（返回只取接口），并标明继承（S14）。调用与显式返回配对（pairReturns，F7）：按书写顺序以栈匹配（call 与 async 入栈，写了显式返回的 async 同样配对），alt 各分支从进入分支点时的栈开始。
     principle: |
@@ -270,12 +291,14 @@ modules:
     codeRefs: [src/model/scenario/semantics/index.ts, src/model/scenario/semantics/steps.ts, src/model/scenario/semantics/bind.ts, src/model/scenario/semantics/plan.ts]
   - id: model.scenario.path
     name: 回放路径
+    conclusions: [0008-3]
     summary: 按已选分支走出回放路径，并回答分支选择问题
     parent: model.scenario
     responsibility: 按已选分支从回放计划走出线性帧序列，遇到未选分支的分支点即截止并报告；回答分支选择的组合问题：在某个分支点改选后保留哪些选择（F6b）、到达某一帧需要哪些选择（R13）、直选任意分支点需要哪些选择与分支点之前的帧（choicesForBranch / pointPrefix，F6e）；给出路线（路径上的分支点与所选、待选的分支点，routeOf，F6f）。
     codeRefs: [src/model/scenario/path.ts]
   - id: model.scenario.level
     name: 帧的层次投影
+    conclusions: [0003-1, 0003-5, 0003-9, 0005-3, 0009-1, 0014-2, 0018-4]
     summary: 把路径上的帧投影到当前层次并合并成可见消息
     parent: model.scenario
     responsibility: 把路径上每一帧的 from / to 用 mapEndpoint 映射到当前层次：两个不同节点之间 → 对应的视图边 ID（P1、P2，含边界边、参与者边、核心跨层边 P7；按帧绑定关系的类型选边，P17）；两端在同一子模块 → 内部活动（P3）；分层总览中先看核心模块：同一核心模块才是它的内部活动，同一层的不同泳道之间带上两条泳道（lanes），时序图画成泳道间的消息、交互图按层的内部活动（P7、P14）；两端都在本层外 → 不可见（P4）。把连续的帧合并为本层的可见消息（同一对节点之间同方向的边——不论类型——或同一节点上的内部活动合并，P5），作为单步单位。算出场景所在层次（所有帧端点的最近公共祖先，S9）。共用件不开泳道（P18）：一端是本层共用件架上的共用件的帧按另一端的内部活动处理并记下共用件（合并时取并集），两端都是共用件的不可见；折叠进「+N」的模块落在占位上（viewNodeOf，O8）。
@@ -285,12 +308,14 @@ modules:
     codeRefs: [src/model/scenario/level.ts]
   - id: model.scenario.participation
     name: 参与查询
+    conclusions: [0006-5]
     summary: 回答某个对象在本场景中参与了哪些步骤
     parent: model.scenario
     responsibility: 回答「某个模块 / 关系 / 视图边 / 参与者在本场景中做了什么」：按路径顺序列出它参与的帧（模块含其子树、视图边含其聚合的关系、关系含推断绑定），在本层投影下收发的消息，用到的接口与数据结构。另回答「哪些模块参与了这个场景」（scenarioModules：全部帧的模块端点及其祖先，T5）。
     codeRefs: [src/model/scenario/participation.ts]
   - id: model.scenario.outline
     name: 步骤大纲
+    conclusions: [0006-5]
     summary: 把回放计划还原成按组合结构分组的步骤树
     parent: model.scenario
     responsibility: 把回放计划按组合结构还原成一棵树（T6）：连续带同一个 loop / ref 实例、同一个 par 分支的帧归入同一分组，分支点成为 alt 节点并下挂全部选项（条件、序号、状态，空选项无子节点）；状态与时序图全貌一致（路径上 path、未选 unchosen、截止之后 unreached）。与层次、进度无关。
@@ -298,6 +323,7 @@ modules:
     codeRefs: [src/model/scenario/outline.ts]
   - id: model.scenario.sequence
     name: 时序模型
+    conclusions: [0009-1, 0012-4, 0027-7]
     summary: 产出本层可见消息的时序模型，并回答泳道查询
     parent: model.scenario
     responsibility: 由本层的可见消息产出时序模型：参与者（父模块、模块路径、所属层、层次排序键 hierarchyKey，本层非层子模块标为可按横坐标排，P9、P13）、消息（同步 / 异步 / 显式返回 / 内部活动；本层没有视图边时标经由上层关系或未建模，P11、P15）、组合框（类型、条件、包住的消息区间；alt 含全部分支、选项序号及哪一支已选）；框内消息全部合并为内部活动时标记为折叠（P6）。另回答「某个模块或参与者在这张时序图里是哪些泳道」（lanesOf，R15、R16）：参与者为自己的泳道；模块是当前层次本身或其祖先时没有；否则为它包含的泳道，没有时为包含它的最深泳道。

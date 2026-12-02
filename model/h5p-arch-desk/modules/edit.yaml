@@ -4,10 +4,12 @@
 modules:
   - id: access.store.writer
     name: 描述写入
+    conclusions: [0007-3, 0019-4]
     summary: 只追加写入人拥有的文件，并整份写回草图
     abstraction: 按写法切分：追加只增不删，草图整份写回先比指纹再校验；两者共用同一份 YAML 文档的打开与保存。
   - id: model.intent.check
     name: 草图核验与生命周期
+    conclusions: [0002-2, 0023-2, 0023-8, 0024-1, 0063-3, 0063-13, 0066-6]
     summary: 比对草图与基线或当前版本，按血缘读出改动与偏差
     parent: model.intent
     kind: component
@@ -27,6 +29,7 @@ modules:
     codeRefs: [src/model/intent/check.ts, src/model/intent/lifecycle.ts, src/model/intent/approval.ts, src/model/intent/archive.ts, src/model/intent/promotion.ts, src/model/intent/intentPromotion.ts, src/model/intent/owned.ts, src/model/intent/lineage.ts, src/model/intent/scope.ts, src/model/intent/kindSiblings.ts, src/model/intent/decisions.ts]
   - id: model.intent.edit
     name: 草图编辑
+    conclusions: [0024-1, 0025-4]
     summary: 把一个编辑操作应用到草图，产出新草图与影响
     parent: model.intent
     kind: component
@@ -55,6 +58,7 @@ modules:
     codeRefs: [src/model/intent/edit/locate.ts, src/model/intent/edit/strata.ts]
   - id: model.intent.edit.layers
     name: 层操作
+    conclusions: [0063-14, 0066-2]
     summary: 增删、排序、改写层并设定层间可依赖
     parent: model.intent.edit
     responsibility: |
@@ -84,12 +88,14 @@ modules:
     codeRefs: [src/model/intent/edit/relations.ts]
   - id: model.intent.edit.seed
     name: 草图底稿与元信息
+    conclusions: [0025-6]
     summary: 从基线生成草图底稿，推出还没写的下一层
     parent: model.intent.edit
     responsibility: 底稿从基线复制（X18）seedFromBaseline：挂载点一层的 ID、名称、kind、core、closed（根挂载时层的 order 与 mayDependOn）与显式写在本层的关系，不复制职责、接口、原则，同挂载点已有持久草图时声明 supersedes（根挂载即 supersedes skeleton）；复制后相对基线为 0。下一层草图不存在时由「基线子树 + 血缘」推出 deriveChildSketch（基线里该模块的直接子模块，加上 from 收进它的模块、按前缀级联换 ID）；改草图元信息（lifetime、supersedes）。
     codeRefs: [src/model/intent/edit/seed.ts]
   - id: model.intent.edit.design
     name: 设计级编辑
+    conclusions: [0025-4, 0066-1, 0066-3, 0066-4, 0066-11]
     summary: 用一个操作跨多张草图合并、拆分、升降级
     parent: model.intent.edit
     responsibility: applyDesignEdit——输入输出为一个设计的全部草图（X7b）：合并（X7j：来源降为新模块的子模块并写入它的下一层草图，位置取重心，from 为来源的基线 ID 闭包）、拆分（X7k：同层生成若干模块、from 指向原模块，原模块删除，它的关系列为待重连，下一层草图随删）、降级 / 升级 / 移入（X7d：降级写入目标的下一层草图，升级写入父层，移入是根草图里换层）、搬到任意父（move，X27：换父、换张，同降级的写法推广，层不能搬）、改 ID、删除（连同挂在它与后代上的草图，X7e）；一律前缀级联（X12），from 沿血缘求闭包（X11）。
@@ -97,12 +103,14 @@ modules:
     codeRefs: [src/model/intent/edit/design.ts]
   - id: model.intent.edit.layout
     name: 引用节点与保存前清理
+    conclusions: [0088-1]
     summary: 派生引用节点，保存前去掉会话里的占位
     parent: model.intent.edit
     responsibility: 引用节点（X19）由关系派生、按与挂载点同深度的祖先折叠显示（foldReference、referenceNodes、referenceRelations），addReference 把外部模块放上画布（会话里以 layout.modules 的键占位、值不用）、removeReference 连同它的关系删掉；保存前 layoutForSave 去掉整个 layout 节并列出没有关系而丢掉的引用（第二十六轮 ADR-0088：草图不存坐标，拖动节点、拖标签、重新排列、网格初始布局都已撤掉）；挂载点的原则 setAbstraction（X10）。
     codeRefs: [src/model/intent/edit/layout.ts]
   - id: model.intent.validate
     name: 草图校验
+    conclusions: [0024-1, 0025-1, 0025-3, 0025-7]
     summary: 校验草图的格式错误与语义提示，各处共用
     parent: model.intent
     kind: component
@@ -121,7 +129,7 @@ modules:
     summary: 给草图画布一份「当前版本作底、草图覆盖」的投影索引
     parent: model.intent
     kind: component
-    adrs: [89]
+    conclusions: [0089-6]
     responsibility: 草图画布投影用的索引 canvasIndex（X60，ADR-0089；协调者 R7）：只给 projectLevel、布局与画布场景用，不落盘、不进校验——校验、对比、改动清单、任务单、认可、归档仍用设计索引。底 = 当前版本：全部模块与关系按当前版本的声明顺序；覆盖 = 设计的草图：草图画到的模块与关系以草图为准，新增的排在后面；草图那一层里当前版本有、草图里没有（且接不上任何血缘来源）的模块连同子树去掉；改 ID、移动、合并按血缘前缀映射把底里的 ID 换成设计里的（子树跟着走），拆分的来源接不上则去掉。这样同一份描述「浏览里的当前版本」与「草图里刚复制的设计」画出来逐项一致（两边一致）。
     codeRefs: [src/model/intent/canvasIndex.ts]
   - id: state.transition.edit
@@ -146,7 +154,7 @@ modules:
   - id: state.desk.edit
     name: 编辑中的草图
     summary: 持有编辑会话，向界面提供编辑、撤销与保存
-    adrs: [24, 25]
+    conclusions: [0024-1, 0025-2]
     parent: state.desk
     kind: component
     responsibility: |
@@ -154,7 +162,7 @@ modules:
     abstraction: |
       按角色切三件：编辑操作是写入口（持有会话、唯一赋值），草图派生只读，草图写回只同步外界、结果交还写入口；会话的值与转移规则在规则层 state.transition.session，真正改草图在 model.intent.edit。三件都只向下依赖规则层与模型层。
     invariants:
-      - { text: 会话是一个值：只整值替换不原地改，撤销 / 重做是快照替换, adr: 24 }
+      - { text: 会话是一个值：只整值替换不原地改，撤销 / 重做是快照替换, adr: 24, conclusion: 0024-1 }
       - 会话只在写入口（编辑操作）赋值，写回只交还结果、派生只读（X45）
       - 写文件只经注入的 ModelWriter，本组不直接发请求
     principle: |
@@ -187,6 +195,7 @@ modules:
     codeRefs: [src/state/desk/edit/derive.ts]
   - id: state.desk.edit.commands
     name: 编辑操作
+    conclusions: [0065-2]
     parent: state.desk.edit
     responsibility: |
       草图编辑的唯一写入口：持有编辑会话（EditSession）的引用，是它唯一的赋值处；每个手势一个操作、下钻与切张、撤销 / 重做、AI 的一轮与三种撤回、认可、保存、保存并交给 AI、退出、新建设计都经它进入——把动作交给规则层的编辑会话规则（state.transition.session）算出下一个会话，再由自己赋值；保存时调用草图写回，拿回结果后同样经 saved 赋值。也持有画布多选、对比口径、面板提示与隐藏外部引用。不负责：会话的类型与转移规则（规则层）、派生数据（草图派生）、发请求写文件（草图写回）、ViewState 的进出（经回调交给浏览组）。
@@ -205,6 +214,7 @@ modules:
     codeRefs: [src/state/desk/edit/save.ts]
   - id: access.store.writer.append
     name: 追加写入
+    conclusions: [0007-3, 0019-2, 0063-4, 0069-7, 0074-1]
     summary: 追加写入意见、例外、确认记录并执行归档
     parent: access.store.writer
     kind: component
@@ -214,6 +224,7 @@ modules:
     codeRefs: [vite/writeModel.ts, vite/write/model.ts]
   - id: access.store.writer.sketch
     name: 草图写回
+    conclusions: [0024-4, 0025-2]
     summary: 按指纹整份写回设计的草图，冲突整次拒绝
     parent: access.store.writer
     kind: component
@@ -233,6 +244,7 @@ modules:
     codeRefs: [vite/writeSketch.ts, vite/designNotes.ts, vite/designStatus.ts, vite/write/sketch.ts, vite/write/notes.ts, vite/write/status.ts]
   - id: access.store.writer.actions
     name: 写入函数
+    conclusions: [0098-10]
     summary: 页面认可、命令行与 MCP 共用的一组写入函数，返回同一份写入结果
     parent: access.store.writer
     kind: component
@@ -246,6 +258,7 @@ modules:
     codeRefs: [vite/write/actions.ts, vite/write/index.ts, vite/write/types.ts]
   - id: access.store.writer.tx
     name: 写事务与决定记录
+    conclusions: [0098-7, 0098-10]
     summary: 写锁、日志与临时副本保证写动作要么全落要么不落，并追加决定记录
     parent: access.store.writer
     kind: component
@@ -263,7 +276,7 @@ modules:
     name: 草图编辑
     summary: 在浏览的画布上多一层编辑：拖动换带、改动记号与编辑工具
     abstraction: 草图不另有画布：打开草图就是浏览的画布，这里只多一层编辑——手势只发编辑分组的一个操作，位置由引擎算、不归人。
-    adrs: [25, 80, 89]
+    conclusions: [0025-1, 0066-14, 0080-1, 0089-1]
     parent: present
     kind: subsystem
     principle: |
@@ -276,7 +289,7 @@ modules:
     summary: 叠在草图画布上画改动角标与删除淡影（第二十八轮起拖动换带撤掉，IA-10）
     parent: present.sketch
     kind: component
-    adrs: [89]
+    conclusions: [0089-1, 0089-5]
     responsibility: 叠在浏览画布上的编辑层（X56、X57，ADR-0089）：拖动换带——只在声明了分层的非根层、可拖的行（rowsFor 的 draggable）之间生效；拖动中原节点和线不动，色块跟手，原位一圈浅色描边、到色块一条中性色细实线牵引线（Q4）；目标带蓝色虚线描边高亮并提示「松手：换到「X」带」，会多出 / 少掉向上的关系时一并提示（upwardHint，同画布的向上判法）；松手发 restratify（setStratum），成一条「换带」改动项；Esc 取消不留痕。禁区就地说明：根层（「根层的带就是层模块，换带等于移入，本轮不做」）、依赖深度的行与「未归层」、AI 回合中（「AI 回合中不能拖动」）。改动记号（EditMark）：节点右上角的「新 / 改 / 移」徽标与改动晕，数据取画布场景的编辑层记号（editMarks），只用描边与徽标、不改线色。
     codeRefs: [src/components/edit/EditLayer.vue, src/components/edit/EditMark.vue, src/components/edit/editDrag.ts]
   - id: present.sketch.tools
@@ -284,7 +297,7 @@ modules:
     summary: 草图的右键菜单与编辑对话框（第二十八轮起不挂载、没有入口，PO-9；代码留给删除线）
     parent: present.sketch
     kind: component
-    adrs: [89]
+    conclusions: [0098-2]
     responsibility: 旧草图画布除位置以外的编辑能力（Q1，ADR-0089）：右键菜单——模块「加关系…」「合并为新模块…」「拆分…」「降级为…的子模块」「升级到上一层」「移入层…」（根草图）「进入下一层」「编辑字段…」「删除」，关系「编辑字段…」「删除关系」，空白「在这里新建模块」（在带上时进那条带）/「新建一层」（根层）；接面板与画布页头的请求（sketchRequest：合并、拆分、删除、加关系、＋ 模块、＋ 层、引用外部模块），打开名称 + ID 对话框、新建关系对话框（ConnectPopover）、引用外部模块的搜索与级联确认。撤掉的：双击新建、连线柄、框选多选；合并从右键一个模块起，在选择框里勾同层的其余模块。AI 回合中与设计锁定时一律只读、点了给原因。画布只把右键事件转过来，命令都走 desk.edit。
     codeRefs: [src/components/edit/EditTools.vue]
   - id: present.sketch.contracts
@@ -304,6 +317,7 @@ modules:
     codeRefs: [src/components/sketch/PartsDialog.vue, src/components/sketch/ConnectPopover.vue, src/components/sketch/ReferencePicker.vue]
   - id: present.sketch.tree
     name: 草图模块树
+    conclusions: [0067-5]
     summary: 按设计的层次列模块，单击切到画着它的那一张
     parent: present.sketch
     kind: component
@@ -312,7 +326,7 @@ modules:
   - id: present.panel.sketch
     name: 草图面板
     summary: 显示草图的校验与核验数，编辑选中的属性
-    adrs: [25]
+    conclusions: [0025-7]
     parent: present.panel
     kind: component
     responsibility: |
@@ -331,6 +345,7 @@ modules:
     codeRefs: [src/components/infobar/SketchSwitch.vue, src/components/infobar/VersionItems.vue, src/components/infobar/TaskBar.vue]
   - id: present.version.actions
     name: 动作区
+    conclusions: [0070-5]
     summary: 认可前总览、变更清单分组与草图下共用的确认对话框
     parent: present.version
     kind: component
@@ -339,6 +354,7 @@ modules:
     codeRefs: [src/components/infobar/AcceptDialog.vue, src/components/infobar/ChangeGroups.vue, src/components/edit/EditDialog.vue, src/components/edit/useEditDialog.ts, src/components/edit/leave.ts]
   - id: present.version.compare
     name: 对比区
+    conclusions: [0002-2]
     summary: 选择对比基线并显示六类变更计数
     parent: present.version
     kind: component

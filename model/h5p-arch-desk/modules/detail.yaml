@@ -3,10 +3,11 @@
 modules:
   - id: model
     name: 模型层
+    conclusions: [0003-3, 0051-1, 0051-2, 0051-3]
     summary: 把描述变成校验过的模型，并回答被描述系统的架构查询
     invariants:
       - 外部依赖只有 yaml 与 ajv，不依赖 Vue、DOM、布局库与 Node 文件系统
-      - { text: 不引用视图状态层、布局与呈现层的任何文件, rule: 'layer:model' }
+      - { text: 不引用视图状态层、布局与呈现层的任何文件, rule: 'layer:model', conclusion: 0003-3 }
       - loadModel 依次串起 Loader、Validator、Indexer 并合并各步的问题
   - id: access
     name: 接入层
@@ -16,6 +17,7 @@ modules:
       - 调用外部命令只经 execFileSync 调 git，不经 shell
   - id: state
     name: 视图状态层
+    conclusions: [0003-3]
     summary: 决定一次浏览看哪里、选中什么、走到哪步、怎么摆
   - id: present
     name: 呈现层
@@ -27,12 +29,14 @@ modules:
   # ── 骨架模块的代码落点（04 §3.10：骨架只写目录级，细到文件的由 AI 在这里补充，X1）──
   - id: present.shell
     name: 应用外壳与路由
+    conclusions: [0013-4]
     summary: 按地址打开项目列表或某个项目的某个版本
     abstraction: 外壳只按路由选页，切换项目或版本时整块重建视图，自身不持有任何浏览状态。
     principle: 全局样式里有一组卡片设计变量（--card-*）与 .desk-card / .desk-pill（CD-1，ADR-0057）：属性卡片、图例、画布角与缩放、回放胶囊都用它。
     codeRefs: [index.html, env.d.ts, src/main.ts, src/App.vue, src/styles.css, src/components/ServerBanner.vue]
   - id: present.project-list
     name: 项目列表主页
+    conclusions: [0020-5, 0095-6]
     summary: 一行一个项目，列本地状态、核对件数与推进中的设计，点击进入
     abstraction: 只读接入层附好健康度与本地状态的项目摘要，一行一个项目（项目名 · 状态 · 核对 · 推进中的设计 · 打开，IA-26），自身不加载任何项目的描述。
     principle: 两段取数（IA-82）：先请求 projects.json 出列表，再请求 projects.json?local=1 补本地状态（未检查 / 无待办 / 有待办,「新增 k」，IA-27、IA-81），到之前写「检查中…」；核对未检查时写「—」不写 0；「待你认可 N」单独一枚胶囊、不与件数相加（IA-28）；健康度明细悬停「状态」胶囊出、单击钉住、Esc 或点外面收起。
@@ -42,6 +46,7 @@ modules:
     codeRefs: [src/components/ProjectList.vue]
   - id: present.version
     name: 版本切换与设计信息条
+    conclusions: [0017-5, 0057-6]
     summary: 标明当前版本或设计，提供草图切换、对比与提交历史的入口
     abstraction: 第二十八轮波 3 起没有版本下拉与整行信息条（IA-14，H12）：项目菜单只剩「所有项目」；「这是哪个版本、和谁比」并进画布页头——草图切换、只读一句、「基线 ▾」对比、⋯ 里的提交历史；各件只调 DeskState 的操作。
     principle: 项目菜单（ProjectMenu）在侧栏顶上（LY-2）：项目名 ▾，菜单里只有「所有项目」；侧栏页头灰字写「当前版本 · 短哈希」，设计里写设计名、提交版本写「提交 · 短哈希」、长期约束写「长期约束 · 名字」。设计在「设计」页进（推进中 / 已归档；没有草图的旧设计打开最新一轮），提交在画布页头「⋯」的提交历史里切（只在浏览时，IA-85）。画布页头里的草图切换、提交历史与对比由子模块身份区、对比区提供，页头本身归项目视图。
@@ -52,8 +57,8 @@ modules:
     abstraction: 画什么全由画布场景给出，画布只渲染并上交手势；节点、边与图例按视觉元素切分，共用同一套样式映射。
     excludes: [算节点与边的位置 → state.layout, 持有选中与视图状态 → state.desk]
     invariants:
-      - { text: 节点与边全由 Layout 的 canvasScene 纯函数产出，组件不自己算位置与显隐, adr: 13 }
-      - 单击、双击、悬停只转成 DeskState 的操作，不直接改视图状态
+      - { text: 节点与边全由 Layout 的 canvasScene 纯函数产出，组件不自己算位置与显隐, adr: 13, conclusion: 0013-2 }
+      - { text: 单击、双击、悬停只转成 DeskState 的操作，不直接改视图状态, conclusion: 0013-2 }
     principle: 布局失败不留旧层（L52，ADR-0067）：布局失败时画布写「这一层没排出来：原因」与「重试」，等久时写「正在排布…」；这些状态不受首次适应前不可见（WS-3）的限制。
     codeRefs: [src/components/GraphCanvas.vue, src/components/nodes/**, src/components/edges/**, src/components/stage/**]
   - id: present.nav
@@ -64,29 +69,31 @@ modules:
     codeRefs: [src/components/Breadcrumb.vue, src/components/SearchPalette.vue, src/components/CanvasTitle.vue]
   - id: state.desk
     name: DeskState
-    adrs: [52]
+    conclusions: [0003-2, 0052-6, 0054-4]
     summary: '协调一个项目版本的同步适配器与浏览、编辑、对话三个会话组'
     principle: 工作区的本机记忆只读写各情境的分隔比例、视图区宽度与收起、侧栏（LY-11，ADR-0067）——排布由情境的固定排布表定，不记；旧版记忆里的排布只读回分隔比例。设计树（designTree）由设计的索引、各张草图与当前张纯派生，给侧栏的设计树用。
     abstraction: '领域优先、按角色收成四个子模块（ADR-0090 撤去原来的两层分层）：同步适配器（state.desk.sync，地址、模型源、源码、布局与草图写回的同步）与浏览、编辑、对话三个会话组（浏览持有 ViewState，编辑持有 EditSession，对话持有对话会话，各自是唯一的赋值处）；次序规则「会话组不依赖同步适配器」守住方向——会话到同步适配器只经 streams 投影（地址、布局），不是值依赖。createDeskState 仍是唯一协调者：接好各组，并给出跨组的动作——据此起草分层 draftStrata（新建草图写入草案，再把预填句交给对话条，ST-13）与待办这一份数据 todo（ADR-0093）。会话组只向下依赖状态规则（state.transition）与几何（state.layout）的纯函数。'
     excludes: [读写文件与网络 → access.model-source, 布局与几何 → state.layout, 改状态的规则 → state.transition]
     invariants:
       - 每个会话值只在本组的写入口赋值：视图状态在 dispatch，编辑会话在编辑操作（X45），新值都由状态规则算出
-      - { text: 派生与写入口不引用同步适配器，只经 desk/ports 的端口与外界往来, adr: 52, rule: 'order:state.desk/sessions-not-sync' }
+      - { text: 派生与写入口不引用同步适配器，只经 desk/ports 的端口与外界往来, adr: 52, conclusion: 0052-6, rule: 'order:state.desk/sessions-not-sync' }
       - 只在路由同步里调用路由，协调者只引用它的类型
     # sync/workspaceMemory.ts（工作区的本机记忆，ADR-0064；第二十三轮只记各情境的分隔比例、宽度、收起与侧栏）归协调者本身（第二十七轮 state.desk.sync 按文件认领，不认领它）
     # desk/designTree.ts（设计树的纯派生 designTree / sheetOf，LY-4e，ADR-0067）同理暂归协调者
     codeRefs: [src/state/useDeskState.ts, src/state/inject.ts, src/state/desk/intent.ts, src/state/desk/ports.ts, src/state/sync/workspaceMemory.ts, src/state/desk/designTree.ts]
   - id: access.model-source
     name: ModelSource 插件
+    conclusions: [0007-1, 0019-3, 0019-4]
     summary: 以同源端点提供描述与源码，并按项目推送变更
     abstraction: 只把读取、写入、源码与治理各模块挂成同源端点并按项目推送变更，自身不解析描述。GIX 转发（vite/gixPlugin.ts，契约 §0.4）同理：只补 GIX_URL 把同源 /api/gix/<端点> 转给 GIX，不解释载荷，没设 GIX_URL 不发请求。
     invariants:
-      - { text: 写端点只收同源的 JSON POST：异源 403、非 JSON 415, adr: 19 }
+      - { text: 写端点只收同源的 JSON POST：异源 403、非 JSON 415, adr: 19, conclusion: 0019-4 }
       - 自身不读写磁盘，读取、写入、源码与治理都委托给各存取件
       - 变更推送按项目区分，载荷只带项目名
     codeRefs: [vite/archModelPlugin.ts, vite/gixPlugin.ts, vite/readHealth.ts, vite/readLocal.ts, vite.config.ts]
   - id: access.store.reader
     name: 描述读取
+    conclusions: [0001-1, 0002-1, 0024-5]
     summary: 发现项目与版本，读出描述原文与项目摘要
     abstraction: 按目录约定发现项目与版本、只搬运文本，描述的含义一律交给模型层的 loadModel 解释。
     invariants:
@@ -115,19 +122,21 @@ modules:
     invariants:
       - types.ts 不引用任何模块，契约文件之间只互相引用
       - 不引用加载、投影、治理等计算模块
-    adrs: [22, 26]
+    conclusions: [0003-10, 0022-2, 0026-3, 0027-1, 0053-1, 0053-3, 0053-4, 0053-5]
     codeRefs: [src/model/contracts/**, src/model/types.ts, src/model/names.ts, src/model/project-summary.ts, src/model/design.ts, src/model/scenario/types.ts, src/model/source/types.ts, src/model/governance/types.ts, src/model/intent/types.ts, src/model/rework/types.ts, src/model/review/types.ts, src/model/evolution/types.ts, src/model/contract.ts, schema/arch-file.schema.json, src/integration/gix/client.ts, src/integration/gix/paths.ts, src/integration/gix/history.ts]
   - id: model.pipeline
     name: 加载流水线
+    conclusions: [0051-4]
     summary: 把描述文本解析、校验并建成可查询的索引
     abstraction: 按阶段单向串联：Loader 只管单文件、Validator 只管跨文件、Indexer 只建查询结构；各步自报问题，汇总在模型层入口。场景的步骤与绑定取场景语义，与校验共用同一份语义。
     invariants:
       - Loader 与 Indexer 不引用其他阶段，只有 Validator 借 Indexer 做跨文件查询
-      - { text: 校验与建索引只依赖场景语义，不依赖场景投影, adr: 51 }
+      - { text: 校验与建索引只依赖场景语义，不依赖场景投影, adr: 51, conclusion: 0051-4 }
       - 各步只返回问题、不抛异常，问题汇总在 loadModel
     codeRefs: [src/model/load.ts, src/model/validate.ts, src/model/indexer.ts]
   - id: model.projector
     name: Projector 层次投影
+    conclusions: [0003-10, 0027-3, 0027-4, 0027-6]
     summary: 算出当前层次要画的节点、边与分层总览
     abstraction: 按投影步骤切分：先映射端点、再汇总成边，层次顺序作共用查询；只产出 LevelView，不知道坐标。
     invariants:
@@ -137,17 +146,19 @@ modules:
     codeRefs: [src/model/project.ts]
   - id: model.diff
     name: 版本对比
+    conclusions: [0002-2]
     summary: 逐字段比出设计版本相对对比基线的增删改
     abstraction: 只按 ID 逐字段比对两份索引，输出差异与涉及数，不读文件、不解释变更原因。
     codeRefs: [src/model/diff.ts]
   - id: present.panel
     name: 属性面板
+    conclusions: [0007-3, 0050-3]
     summary: 显示选中对象的详情并发起人拥有文件的写入
     abstraction: 主语是唯一的选中：按主语只挑一张对象面板，面板分两部分投到视图区——「描述」标签是面板头一行操作加理解卡与清单，「核对」标签是核对卡；卡片骨架归面板自身，各面板只读派生数据、共用内容块，写入只经 DeskState 发起。
     invariants:
-      - { text: 对象面板只由 Panel.vue 按 desk.selected 挑一张，别处不挂对象面板, adr: 12 }
-      - { text: 写入人拥有的文件只经 desk.write 发起，面板不直接发请求, adr: 19 }
-      - { text: 核对卡的分项与计数只取现有派生，不新算, adr: 53 }
+      - { text: 对象面板只由 Panel.vue 按 desk.selected 挑一张，别处不挂对象面板, adr: 12, conclusion: 0012-5 }
+      - { text: 写入人拥有的文件只经 desk.write 发起，面板不直接发请求, adr: 19, conclusion: 0007-3 }
+      - { text: 核对卡的分项与计数只取现有派生，不新算, adr: 53, conclusion: 0050-3 }
     principle: 面板住视图区（ADR-0064；抽屉与身份卡随 LY-16 删除）：名称、ID 与角色徽标只在主语条（LY-7），面板头在「描述」里是一行操作与徽标（讨论 ›、图解 ›、进入、在此设计，LY-13b），在「核对」里不出现；渲染哪一部分由视图区经 PANEL_PART 注入（cardShown）。选中不改变视图区宽度，也不自动打开任何标签。卡片外观取共用样式的 --card-* 变量，设计说明、出处等散块也成卡。卡片骨架（ADR-0053）由面板自身持有、各对象面板共用——卡片 PanelCard（卡头结论、缺省展开态、定位请求时展开）、核对卡 CheckCard（分项一行一个状态加结论，⚠ 行下平铺条目至多 5 条、单击跳到清单或选中关系，清单插槽）、相关资料卡 RelatedCard（PC-9 作废后只剩参与者面板用来列由它触发的场景）、ADR 编号链接 AdrLink；分项的纯函数在 panelCheck（checkSummary、moduleCheckRows、rowsFromNotices、relationTypeLabel，PC-2、PC-6、PC-10），注入键在 related。层面板与环面板也直接归面板自身。
   - id: present.shared
     name: 呈现共用件
@@ -155,16 +166,18 @@ modules:
     abstraction: 只放被多个呈现子系统共用的叶子，自身不依赖任何呈现子系统，避免取用方与提供方成环。
   - id: state.layout
     name: Layout
+    conclusions: [0048-1, 0080-1, 0081-1]
     summary: 给层次视图与时序模型算出坐标与走线
     abstraction: 按画什么切分排布，入口唯一并按内容缓存；只算坐标与画面数据，不知道层次规则。
     invariants:
-      - 只引用模型层，不依赖 Vue 与视图状态层；不再用 elkjs，全部层次走自写的分层引擎（ADR-0081）
+      - { text: 只引用模型层，不依赖 Vue 与视图状态层；不再用 elkjs，全部层次走自写的分层引擎（ADR-0081）, conclusion: 0081-5 }
       - 布局结果按视图内容、行与每行个数的键缓存，同一输入复用同一份结果
-      - 节点位置只由视图与行决定，三态、选中与依赖线都不进布局输入（三态切换节点不动）
+      - { text: 节点位置只由视图与行决定，三态、选中与依赖线都不进布局输入（三态切换节点不动）, conclusion: 0081-3 }
 
   # ── 呈现层 ──────────────────────────────────────────────
   - id: present.canvas.flow
     name: 视图转换与交互
+    conclusions: [0013-2]
     summary: 把画布场景交给 Vue Flow 渲染，并把手势转成操作
     parent: present.canvas
     responsibility: 把 Layout 的画布场景（canvasScene：节点与边的数据、显隐、变淡、三态的线、回放态与选中突出）写入 Vue Flow 的 store；把单击 / 双击 / 悬停转成 DeskState 操作——悬停写统一的悬停通道（hover，和二级图同一个值，targetsOf 给出要亮的节点与边）；切换层次后按布局外框适应画布。画什么不在这里算（ADR-0013）。单击「+N」临时展开 / 收起（O6、O8）；右上提示位（IA-7，第二十八轮）：「+N 条折叠中 ›」（点开展开相关的层，IA-73）、一条筛选痕迹带「恢复」、条件提示——代码 ▾ 关时的静息差异提示「本层与代码有 N 处差异 · 对照 ›」（点了切到对照并停在第 1 处，CV-9），排在「+N」之后；描述为空引导「这一层还没有描述关系 · 先看代码依赖 ›」画在画布下方三分之一处，点了切到只看依赖，与静息提示互斥（CV-10、CV-14）；预算胶囊只在超出时出、分数在悬停（IA-71）。草图时在画布上叠编辑层（EditLayer）并把右键交给编辑工具（EditTools），画布本身不变（X56）。
@@ -176,6 +189,7 @@ modules:
     codeRefs: [src/components/GraphCanvas.vue]
   - id: present.canvas.nodes
     name: 节点组件
+    conclusions: [0043-1, 0043-2]
     summary: 按种类画出模块、框外芯片、参与者、带等节点与状态记号
     parent: present.canvas
     responsibility: '节点组件：模块（名称、可下钻标识、目标态虚线）、框外芯片（按层序方位：上层在上、同层在右、下层在下，写「上层 · 入 N · 出 M」，以当前框为准，本体写「出 6 + 本体 2」，L58、L60）、外部参与者（在左，写「入 N」）、边界框（FrameNode）、带（层名、状态记号、可依赖层、模块数，根层带名在上沿一行）、核心模块小块、「+N 个其他模块」占位、架上的共用件（SharedNode，O9）。节点上的写字注记只剩身份和状态（L37 修订，ADR-0086）：设计版本的新增 / 修改与「△N」、草图的改动徽标（EditMark）、对照态有内部差异的子模块「内 N」（单击下钻）、环编号、边界角色记号（L14）、演化热度色块；表面点阵、端口记号、入出与表面 W、「共用 ×N」都撤到输入输出、矩阵与面板。有图解的模块名称行加一枚 ▣（EX-5）。'
@@ -185,18 +199,19 @@ modules:
     name: 边界角色记号
     summary: 给端口与适配器模块标出边界角色记号
     parent: present.canvas.nodes
-    adrs: [30]
+    conclusions: [0030-1]
     responsibility: '边界角色的记号（L14，ADR-0030）：role: port 的模块名后标「端口」（对外端口，压在框上边、用户一侧），role: adapter 的标「适配器」（接外部技术，贴框左边、外部系统一侧），悬停说明位置的含义；模型画布的模块与核心小块、草图画布的模块节点共用。'
     codeRefs: [src/components/nodes/RimTag.vue]
   - id: present.canvas.nodes.metrics
     name: 影响面与指标记号
     summary: 在节点上标出影响面、环编号与可选的不稳定度色条
     parent: present.canvas.nodes
-    adrs: [31, 86]
+    conclusions: [0031-6, 0031-7, 0043-2, 0086-1]
     responsibility: 节点上的结构记号（ADR-0031，第二十六轮 ADR-0086 收窄）：面板查询影响面时闭包里节点的方向（牵动 / 依赖 / 双向）与距离，外圈按距离实 / 虚 / 点线，可能波及的浅一档（K15b、K15d，三态都可用）；本层环编号；对照 / 事实态「显示」里打开时左缘的不稳定度三档色条（L17）。「入 Ca · 出 Ce」挪到矩阵的行列合计与面板。只读画布场景给出的数据（StructMarks），不自己算指标。
     codeRefs: [src/components/nodes/StructMarks.vue]
   - id: present.canvas.edges
     name: 边组件
+    conclusions: [0018-1, 0018-2, 0047-1]
     summary: 按统一的视觉编码画出关系边、依赖线与箭头
     parent: present.canvas
     responsibility: 按 Layout 给出的走线画边：折线带圆角或竖向 S 形曲线；颜色、线宽、线型的映射在 edgeStyle，箭头 marker 在 ArrowMarker，都与图例的示意线共用；折线在跳点处插半圆小桥（L11）。一个通道一个意思（ADR-0080 决策 6）：颜色只表交互种类（四类各一色相，查询低饱和且半透明；混合种类的束为混合灰）；实线只表交互，虚线（含只引类型的点线）只表依赖；箭头同步实心、异步空心「V」；插座 = 经端口（L12）；线宽 = 聚合条数三档；标签位（L26）画成 pill，只写 ×N、机制与异常。对照态（V20）：无承载空心线、缺段带文字的断口、违规徽标与线外光晕（已登记的只留浅色描边的徽标），不改线色；选中为深色描边加光晕，悬停为黄色光晕，回放当前步骤为宽晕并沿方向流动、后续步淡实线加空心步号；承载链中性深灰、缺段画断口（MarkEdge）。事实态的边见子模块「依赖线」。
@@ -206,14 +221,14 @@ modules:
     name: 插座记号
     summary: 在经端口的线的目标端画出插座记号
     parent: present.canvas.edges
-    adrs: [29]
+    conclusions: [0029-4]
     responsibility: 经端口的线在目标端的插座记号（L12，ADR-0029）：开口半圆凸向目标、开口朝发起方，顶点略过箭头尖端，把箭头「插」在里面——与箭头叠放、不替换箭头；半径随箭头大小。画布的关系边与「显示」面板的示意线共用同一个 marker。
     codeRefs: [src/components/edges/SocketMarker.vue]
   - id: present.canvas.edges.dep
     name: 依赖线
     summary: 按 UML 惯例画出事实态与对照态的依赖线
     parent: present.canvas.edges
-    adrs: [31, 87]
+    conclusions: [0031-19, 0031-20, 0047-2, 0087-2, 0087-3]
     responsibility: 依赖线（L16，ADR-0031 裁决 D、ADR-0035；第二十六轮在事实态与对照态画）：一律虚线，只引类型点线，未解释的依赖粗虚线；形态只靠端点记号：使用开口箭头，子类在被依赖方一端空心三角，端口实现空心菱形 ◇，组装在依赖方一端实心菱形（UmlMarker）；色相中性，依赖的档用明度（交互使用深、值使用中、只引类型浅）；线宽 = 聚合的模块依赖条数；违规用徽标与线外光晕，不改线色；颜色、线型与记号的映射在 depStyle，与「显示」面板的 StructureSwatch 共用；按 Layout 另行走好的线画（overlay，L57）。
     codeRefs: [src/components/edges/DepEdge.vue, src/components/edges/UmlMarker.vue, src/components/edges/depStyle.ts]
 
@@ -221,19 +236,21 @@ modules:
     name: 定位图导出
     summary: 把定位图排好并画成可内联的 SVG 片段
     parent: present.canvas
-    adrs: [94]
+    conclusions: [0094-9]
     responsibility: '定位图导出（SL-6–SL-8，契约 X2，ADR-0094「导出走子进程」）：命令行 arch slice 起 vite-node 子进程跑导出入口 slice-cli，stdin 给定位图的内容（模型层 sliceOf* 算出的 SliceSpec），这里把它换成一个普通层次的视图交给布局入口——指向涉及模块的邻居在上、涉及与约定要加的居中、其余邻居在下，交互线（r:）进布局、依赖线（d:）在排好的节点上另行走线（routeOverlay）——再序列化成一个 <svg> 片段写进输出文件：无脚本、无外部资源、样式限定在 svg.ax-slice 下并自带深色一套，文字只用人话名称，模块与线带 data-anchor（m: / r: / d:），约定要加的画目标态（淡底 + 「约定」角标，不用虚线；用词与任务视角统一，D6），偏离黄、违规红、消失的依赖淡色打叉，图例只列用到的。'
     abstraction: 只把排好的结果画出来，画什么、什么颜色的含义由模型层给；接入层只经子进程调它，不 import。
     excludes: [挑哪些模块与线、判偏离与违规 → model.governance.report, 读源码与描述 → access.agent]
     codeRefs: [scripts/export/**]
   - id: present.panel.dispatch
     name: 面板分派
+    conclusions: [0012-5]
     summary: 按当前选中挑出唯一一张对象面板
     parent: present.panel
     responsibility: 按选中选择面板（V2）：浏览时为选中的对象（含束 b:、端口 p:），无选中时为当前父模块（根层为系统）；第二十二轮起面板住视图区（抽屉已删，LY-16）：「描述」标签里是核对卡以外的部分（面板头是一行操作，不写名称与 ID），「核对」标签里只留核对卡与系统 / 层的汇总卡（PANEL_PART 注入给各面板与卡片，LY-13）；回放中选中步骤 / 场景时不渲染步骤 / 场景面板（它们住描述标签的步骤节），只给一行指向步骤节；选中模块 / 关系 / 聚合边 / 参与者 / 文件时为该对象的面板；没有「已钉住」之类的提示（ADR-0012）。选中端口（L13）时为端口面板（K11）；结构视角下选中依赖边（sel=d:）时为代码依赖面板，其下是这对节点的结构边（present.panel.structure，ADR-0031）。回放中的运行信息不经面板：视图区在描述标签里把它排在面板之后（V6），对象面板不引用运行信息。视图区里的卡片样式（卡里的节去掉面板级分隔）在这里统一。草图画布下整个面板换成草图面板（present.panel.sketch）。
     codeRefs: [src/components/panel/Panel.vue]
   - id: present.panel.module
     name: 模块面板
+    conclusions: [0042-4, 0059-5, 0060-4, 0060-2, 0060-3]
     summary: '用四块描述讲清一个模块，并用一张卡核对它的待办'
     parent: present.panel
     abstraction: '面板头、描述、核对各一个组件：描述只读契约字段与守住什么派生，核对只读待办这一份数据，证据节原样做清单。'
@@ -241,18 +258,21 @@ modules:
     codeRefs: [src/components/panel/ModulePanel.vue, src/components/panel/ModuleDescribe.vue, src/components/panel/ScopeCheckCard.vue, src/components/panel/intents.ts, src/components/panel/ModuleCheck.vue]
   - id: present.panel.relation
     name: 关系面板
+    conclusions: [0034-4]
     summary: 按维度说明一条关系的两端、语义与机制
     parent: present.panel
     responsibility: 关系的两端与类型；「关系」一节按维度各一行——控制流、知识（由代码事实给出：同向 / 反向 / 经端口——发起方只知道端口、接收方是它的实现者 / 不判定，K5b；旁标两端之间的子类与组装事实，K12、K13）、语义（查询 / 委托 / 通知 / 流，ADR-0029）、同步性（通知一律异步，查询与委托按 mode）、机制（直接 / 端口 / 总线 / 通道，标题处另标「经 …」与拉取）、平面（ADR-0022）；经由接口、交换的数据结构；不在当前视图时提供「定位到所在层次」。两卡（PC-10；相关资料卡随 PC-9 作废）：理解卡先给目的（purposeOf，回退标待提炼），再是说明与上述维度、接口与数据；核对卡为证实与承载两行，清单为代码事实与承载。
     codeRefs: [src/components/panel/RelationPanel.vue]
   - id: present.panel.edge
     name: 聚合边面板
+    conclusions: [0034-4]
     summary: 列出聚合边背后的原始关系并可跳转
     parent: present.panel
     responsibility: 列出聚合边背后的原始关系与各类型条数，点击任一条跳到它所在的层次并选中。两卡（PC-10）：理解卡为原始关系（每条先给目的）；核对卡为方向（K22 向上却不是控制反转）与证实两行（rowsFromNotices）。
     codeRefs: [src/components/panel/EdgePanel.vue]
   - id: present.panel.system
     name: 系统面板
+    conclusions: [0001-2, 0042-1, 0059-5, 0059-2]
     summary: 展示系统简介、生成来源、规模与顶层模块
     parent: present.panel
     responsibility: 系统面板（PC-10，ADR-0053；第十八轮走查修订 ADR-0059）：理解卡为简介与分层 / 顶层模块（各一句话职责）；核对卡三行——证实（未证实 + 未解释，与模块同口径）、治理（「违规 新增 N · 存量 M · 模块环 K」，新增在前；口径、基线、环度趋势在行悬停；条目按严重度：新增违规或存量违规、模块环、共用件反向依赖、端口无实现者 / 无使用者、查询副作用、疑似共用件、共用件体量、已消除可收紧基线，条目只写信号与数字、口径进悬停，PC-7）、确认（系统的确认徽标 · 核心模块已确认 N / M，需复核为提示级，Z5）；清单全部折叠带计数、为 0 不出现、按严重度排（V15c、PC-13）：治理证据清单（GovernanceSection）、意图（IntentSection）、演化、规模与来源（来源仓库 / 提交 / 生成时间，描述规模，代码事实的库存数：文件依赖——未归属与冲突不计的条数在悬停、模块依赖、端口、子类、组装与组装根、外部依赖前 8）、拦截记录（agent 接口：写前判定、按规则拒绝、重新扫描）、自上次确认以来的改动、确认。加载中的措辞「代码事实读取中」与模块核对卡同文。
@@ -260,12 +280,14 @@ modules:
     codeRefs: [src/components/panel/SystemPanel.vue]
   - id: present.panel.design
     name: 设计面板
+    conclusions: [0068-1, 0068-3]
     summary: 展示设计目标、本轮变更与评审意见，并可记录意见
     parent: present.panel
     responsibility: 设计版本与提交版本的根层：设计目标与范围、定稿结论的 ADR 链接（E7）、本轮做了什么、待评审确认的问题、按实体分组的变更清单（点击跳转，删除项只列出；与提交版本共用 ChangeList）、各轮评审意见与轮次切换、「记录评审意见」（B2）；提交版本为提交说明与变更清单（E5、E6）；设计的各张草图（挂载点、模块数、推出 / 脏标记，点击切张）与「改骨架」（DesignSketches，草图面板里也用，F-2）。设计面板的「放弃设计」（DL-38）：起草中与已认可时可放弃，二次确认后改「已放弃」——任务单作废、项目卡片不再列出，草图、对话、设计说明保留。
     codeRefs: [src/components/tree/DesignPage.vue, src/components/panel/DesignSection.vue, src/components/panel/DesignSketches.vue, src/components/panel/CommitSection.vue, src/components/panel/ChangeList.vue]
   - id: present.panel.content
     name: 内容组件
+    conclusions: [0057-2]
     summary: 提供面板共用的 Markdown、代码与接口等内容块
     parent: present.panel
     responsibility: 面板共用的内容块：Markdown（禁用原始 HTML）、TS 代码块（高亮用呈现共用件）、接口与数据结构折叠项（算端口的接口带「端口 · 实现者 N」，单击打开端口面板，K11、L13）、关系行（聚合边面板里先给目的）、分节（可由定位请求展开）；信号的严重度排序与单击跳转 panelNotices（V15b、PC-7）。卡片骨架不在这里，归属性面板自身（见 present.panel）。
@@ -283,24 +305,27 @@ modules:
     name: 依赖结构面板
     summary: 展示模块的耦合指标并查询影响面
     parent: present.panel
-    adrs: [31]
+    conclusions: [0031-6, 0031-7]
     responsibility: 「描述」标签里依赖结构的两节（ADR-0031；三态都显示，第二十六轮）：模块的「结构」一节（ModuleStructure）——扇入 Ca、扇出 Ce、不稳定度 I 与三档、本层节点数、贡献最多的依赖方 / 被依赖方（K16）；影响面查询（分段按钮「不看 / 影响面 / 依赖面 / 两者」与「含只引类型」，经 queryImpact 写视图状态，一次性；查询时清单按距离分组、列模块与文件数、可能波及标「可能」，K15b–K15d；「只看值依赖」写显示偏好、只管指标）；逆稳定的提示行（U17，info）；交互图互查——涉及本模块、两端之间没有任何依赖的交互关系，单击选中（K17）。依赖边面板的结构部分（DepStructure，选中依赖边 sel=d:<依赖方>-><被依赖方> 时）——这对节点的结构边：种类与档、文件依赖条数与清单、聚合的模块依赖条数（K14、L16）；交互覆盖与「未解释」（K17）；规则判定（违规或允许它的规则，U15）；两端的不稳定度与「逆稳定」（U17）。全部读 desk.facts 的派生（metricsOf、impactOf、againstOf、isolatedOf、edgeFiles、structure），没有代码事实时只说明原因（K8、U16）。在模块核对卡里是「结构指标」清单（结构视角，PC-8），影响面查询随清单展开（ADR-0053 Q11）；逆稳定计入「治理」行、交互图互查计入「证实」行。
     codeRefs: [src/components/panel/ModuleStructure.vue, src/components/panel/DepStructure.vue]
 
   - id: present.nav.breadcrumb
     name: 面包屑
+    conclusions: [0057-5, 0067-6]
     summary: 显示当前层次或草图挂载点的路径，点击返回
     parent: present.nav
     responsibility: 画布页头（LY-5）最左的一项（侧栏开关在竖栏顶格），常规画布与草图画布同一位置（LY-5b，ADR-0067）；父级不截断，放不下时只截当前一级。常规画布：「根层 / … / 当前层次」，以「根层」开头（悬停写系统名），点击任一级返回并选中刚离开的那一级（N7、TB-7）。草图画布：从根到当前张的挂载点，单击一级切到那一张（openMount，会话里没有时推出）；父级带 data-parent，是升级的落点（画布拖动经过时经 dragOverParent 高亮）。
     codeRefs: [src/components/Breadcrumb.vue]
   - id: present.nav.toolbar
     name: 搜索面板
+    conclusions: [0057-1]
     summary: 按名称或 ID 搜索模块并跳转
     parent: present.nav
     responsibility: 画布页头 ⌕ 或 ⌘K（Ctrl+K）打开、在画布页头中央下拉的搜索面板（TB-4、LY-5）：按名称或 ID 搜索模块，结果写名称与所在路径，↑ ↓ 选择、Enter 跳转（N4；回放中搜索跳转同样选中目标，V3）；选中、Esc、单击面板外都关闭。
     codeRefs: [src/components/SearchPalette.vue]
   - id: present.nav.canvas-title
     name: 画布标题行
+    conclusions: [0057-5]
     summary: '在画布左上角列出待办数、源码与版本状态'
     parent: present.nav
     responsibility: '模型画布左上角的一排胶囊（TB-7–TB-9；第二十二轮 LY-5 起面包屑移进画布页头）：GIX 角标「n 件在 GIX 处理 ↗」（W4 A2：n 取自 GIX 的 /api/arch/pending——本项目说明书组的卡与架构台记的、未关闭的线索和任务，单击新标签打开 GIX「等你」；没设 GIX_URL 时写「GIX 没接上」；取代原「⚠ N 待办」胶囊）、源码胶囊（描述落后 N 个提交，单击展开原文，G22、TB-8）、非当前版本时的版本胶囊（× 回到当前版本，N11）。'
@@ -309,26 +334,27 @@ modules:
     name: 图例与「显示 ▾」
     summary: 用可交互图例与「显示 ▾」菜单控制并解释画布记号
     parent: present.canvas
-    adrs: [56, 58]
+    conclusions: [0008-4, 0017-2, 0017-4, 0017-8, 0017-12, 0017-14, 0056-1, 0056-2, 0056-4, 0056-5, 0058-7, 0058-1, 0058-3, 0058-4]
     responsibility: 画布显示的控件按「有没有画布记号」分两处，一个开关只出现在一处（L45，ADR-0056）。图例（Legend）在画布右上角那一列的顶端，收起为「图例 ▾」、展开为一张卡，第一次进入项目时展开、之后按本机记住，卡高上限为画布高度的一半，画布角的留痕排在它下面（L48）。正文按读者看到的视觉通道分节、不按数据来源分组（ADR-0058，L19）：线（RelationLegend——颜色 = 关系类型的开关行、粗细 WidthRow、箭头、线型；事实态换成 StructureLegend（子模块「依赖图例」），对照态另列差异记号（ContrastLegend））、节点、规则与指标（结构视角）、叠加（OverlayLegend：代码事实、组装、演化热度、时间耦合四个开关行，开着时只在下面列非文字记号）、脚注「临时可见」（TempLegend：悬停 / 选中 / 回放才出现的记号，缺省折叠、按视角列条目）。节只是一行标题、不折叠。有开关也有记号的项图例行就是开关（LegendToggle：勾选态 + 示意 + 名称，单击切换，关着的行淡色常列；回放的类型行只读 L9）。进正文的行过准入三问（L47）：画布上写了字的记号不列、此刻不在画面上的不列、只解码不讲解——类型定义、机制词表、标签位格式在帮助与悬停（L51），线一节标题旁「?」经 OPEN_GUIDE 打开帮助的「读一条线」。图例按上下文显示（L47）：这里调用 state.desk.browse.legend 算一次出现集合传给各节，没出现的记号行不列。共享通道（L18）的行三个视角同一位置、同一句话，文字只在 labels 一处（C1）。「显示 ▾」（DisplayMenu）在工具栏，放没有记号的设置：边界节点、只看现状、热度口径；结构视角另有只看交互使用、只看未解释（带收起计数）、总是展开表面；回放为交互关系的显示方式（V8）；有非默认设置时按钮上一个点、悬停提示列出它们（L49、TB-3）。悬停释义（gloss）按记号给出图例里的那一句，由画布并进边的悬停说明（L50）。开关在视图状态里、不进 URL，组装与演化的开关按项目记在本机（useAssemblyPrefs、useEvolutionPrefs）。
     abstraction: 图例按视觉通道分节、每节一个子组件；开关行与解码行分开写，开关行即开关；没有记号的设置另成一个菜单；临时记号单独一个脚注组件；图例行、悬停释义的文字只在 labels 一处。
     invariants:
-      - { text: 一个开关只出现在一处：有画布记号的在图例行上，没有的在「显示 ▾」, adr: 56 }
-      - { text: 图例行与悬停释义的文字只取自 labels 一份词表，不各写一遍, adr: 56 }
-      - { text: 进图例正文的行过准入三问——画布上写了字的不列、此刻不在画面上的不列、只解码不讲解；一行一个记号一个短语, adr: 58 }
-      - 出现集合只在状态层派生一次，各节只按它显隐行、不重排（L47）
+      - { text: 一个开关只出现在一处：有画布记号的在图例行上，没有的在「显示 ▾」, adr: 56, conclusion: 0056-1 }
+      - { text: 图例行与悬停释义的文字只取自 labels 一份词表，不各写一遍, adr: 56, conclusion: 0056-5 }
+      - { text: 进图例正文的行过准入三问——画布上写了字的不列、此刻不在画面上的不列、只解码不讲解；一行一个记号一个短语, adr: 58, conclusion: 0058-7 }
+      - { text: 出现集合只在状态层派生一次，各节只按它显隐行、不重排（L47）, conclusion: 0056-3 }
     codeRefs: [src/components/display/**]
   - id: present.canvas.legend.structure
     name: 依赖图例
     summary: 说明事实态与对照态里依赖线的形态、规则与指标记号
     parent: present.canvas.legend
-    adrs: [31, 58]
+    conclusions: [0031-14, 0058-1]
     responsibility: 事实态（与对照态的依赖线）图例的几节（L19、D-26，ADR-0031，ADR-0058）：「线」（StructureLegend）——元素级边四种形态的端点记号（全部虚线，ADR-0035）、「只引类型」开关行（浅色点线，带本层收起条数，L45；交互使用与值使用在画布上同画、没有记号可解码，不列）、粗细（WidthRow）；「规则」（RuleLegend）——违规红晕、本层环编号 ↻N，有才列；「指标」（MetricLegend）——入 Ca · 出 Ce 角标、不稳定度三档色条，口径在悬停（K16、L17）。束的概念在帮助；收起与例外的计数、表面 W、越过入口、逆稳定、共用件折叠、表面元素四类与 +N 是写字的角标或悬停 / 选中才画出的线，归脚注（TempLegend）。只看交互使用 / 只看未解释 / 总是展开表面没有自己的记号，在「显示 ▾」。示意线由 StructureSwatch 按与边组件共用的 depStyle 画出、颜色取 styles.css 的同一套变量；没有代码事实的版本对照、事实两态置灰，不列这几节。
     codeRefs: [src/components/display/StructureLegend.vue, src/components/display/StructureSwatch.vue, src/components/display/RuleLegend.vue, src/components/display/MetricLegend.vue]
 
   # ── 视图状态层 ──────────────────────────────────────────
   - id: state.desk.sync
     name: 同步适配器
+    conclusions: [0003-2, 0077-4]
     summary: 让外界（描述、路由、布局、源码、写入）始终是状态的投影
     parent: state.desk
     responsibility: DeskState 与外界往来的五个适配器（模型源、描述写入、路由、布局、源码）：把外界的变化作为动作交给会话组的写入口，把状态投影回外界，自身不定义状态。按文件认领：src/state/sync 下的 agent.ts 归对话、workspaceMemory.ts 归协调者，不在这里。
@@ -342,6 +368,7 @@ modules:
     codeRefs: [src/state/sync/modelSource.ts, src/state/sync/connection.ts]
   - id: state.desk.sync.writer
     name: 描述写入同步
+    conclusions: [0007-3]
     summary: 把人拥有文件的写入与草图写回交给注入的实现
     parent: state.desk.sync
     responsibility: 同步适配器之一（B1–B6，ADR-0019、ADR-0023）：定义写入来源 ModelWriter 并把「记录评审意见」「加例外」「加入忽略」「确认」「认可偏差」「归档」交给注入的实现（W4 起页面上不再发「确认」「归档」：确认经 GIX 决定卡、归档由合入事件触发，写端点留给命令行与执行机同口径）（开发服务器的 HTTP 端点），只追加人拥有的文件；ModelWriter 另有 saveSketch / saveDesignSketches / createDesign，由编辑分组的草图写回同步调用（B6、B7、X20：持久草图单张、设计按设计整份写回，新建设计只发挂载点）。写后不改视图状态，结果由文件变化推送回来，按 N5 重新加载。
@@ -355,6 +382,7 @@ modules:
   # 浏览组（sketch-editor2）：写入口（dispatch 与操作）→ 派生，代码在 src/state/desk/browse/
   - id: state.desk.browse
     name: 浏览
+    conclusions: [0003-2, 0013-1]
     summary: 持有视图状态，经唯一写入口改变，派生按领域分组只读
     parent: state.desk
     kind: component
@@ -365,12 +393,14 @@ modules:
       - 派生只有 computed：不建可写状态、不调 dispatch
   - id: state.desk.browse.versions
     name: 版本与对比基线（desk.versions）
+    conclusions: [0002-2, 0002-3, 0013-1, 0020-6, 0076-1]
     summary: 给出设计版本相对对比基线的差异与基线漂移
     parent: state.desk.browse
     responsibility: 设计版本下持有设计信息与本轮、对比基线（当前版本 / 上一轮）的索引；派生差异与基线漂移（载荷带的基线——base.commit 那一版描述——与当前版本的 source.commit 不一致；没带基线时不判断，E4）。
     codeRefs: [src/state/desk/browse/versions.ts]
   - id: state.desk.browse.projection
     name: 视图派生（核心与 desk.run）
+    conclusions: [0009-3, 0013-1]
     summary: 派生画布、时序图与面板要画的数据
     parent: state.desk.browse
     responsibility: 由视图状态与模型派生要画的数据（全部是 computed，调用纯函数）。核心平铺在 DeskState 上：层次视图与坐标、选中（selectedOf）、视角。回放的派生归 desk.run（ADR-0013）：回放计划、调用与返回的配对、回放路径与路线、本层的帧投影与可见消息、选中突出（emphasisOf）、舞台叠加与参与节点、时序模型与时序图坐标，侧栏用的步骤大纲与参与模块，以及场景列表（全部场景的触发者与消息数）与当前场景的触发者、ref 引用与被引用（呈现层不再自己遍历场景）。源码与版本的派生另见 desk.files、desk.versions。
@@ -381,6 +411,7 @@ modules:
     codeRefs: [src/state/desk/browse/projection.ts, src/state/desk/browse/run.ts]
   - id: state.desk.browse.legend
     name: 图例的出现集合派生（desk.legend，L47）
+    conclusions: [0056-3, 0058-7]
     summary: 算出当前画面上实际出现的图例记号集合
     parent: state.desk.browse
     responsibility: 图例的出现集合（L47，第十五轮 G14）：按当前三态与层次的静息态画面算画布上出现的记号——交互视角与回放扫层次视图的边与节点（边界边聚焦才画、不计入，只出现在边界边上的类型单列临时键）、代码事实读 K9 的本层投影、组装读 O12 的投影、热度读 J5 的本层投影；结构视角读与画布同一份 structureDisplay 过滤后的束（形态、档、醒目度、收起计数、越过入口）。没有代码事实等加载态按空集合处理。呈现层（display/Legend）实例化一次、把集合传给各节；节结构与行序按固定词表，行只显隐、不重排；聚焦 / 悬停 / 回放才出现的临时记号归整张图例一个缺省折叠的脚注（TempLegend，ADR-0058），不进出现集合（只出现在边界边 / 核心跨层边上的类型单列 rel:temp:type 前缀的键供脚注用）。
@@ -388,6 +419,7 @@ modules:
     codeRefs: [src/state/desk/browse/legend.ts]
   - id: state.desk.browse.actions
     name: dispatch 与操作
+    conclusions: [0003-2]
     summary: 提供视图状态唯一的写入口与对外操作
     parent: state.desk.browse
     responsibility: 浏览组的写入口（browse/actions.ts）：持有视图状态（ViewState），dispatch(action) 是它唯一的赋值处——调用视图状态转移得到新状态并写入，层次变化时递增 levelVersion 让画布适应，经注入的回调把新状态投影到地址；对外的一组操作（下钻、跳转、返回上级、选中、定位、悬停、影响面查询、开关、打开 / 关闭场景、切视角、单步、指向某一步、选分支、选文件、键盘）都只是构造动作并 dispatch；描述重新加载后先让编辑中的草图比对（onReloaded：认出刚保存的或标为已过时，给出要显示的索引），再 dispatch(reloaded) 保留层次与选中。工作区（desk.workspace，ADR-0054）是另一个值，由协调者经工作区规则接线，不在这里。
@@ -401,11 +433,12 @@ modules:
     name: 对照的逐处位置与代码画法派生
     summary: 由当前选中推出对照停在第几处，并派生「代码 ▾」要读的来源、提示与处 ↔ 件
     parent: state.desk.browse
-    adrs: [87, 96, 97]
+    conclusions: [0082-2, 0087-3, 0087-5, 0096-7, 0097-1]
     responsibility: 对照的逐处导航（V24，裁决 25、32、46③）：不另存状态，「第 k 处」= 当前选中在对照结果 places 里的位置——选中一处（b:）就是那一处，选中一个成员（交互 r:、依赖 d:）就是它所在的那一处、第 m 个成员，别的选中不在任何一处；places 已按新的在前、已登记的在后排好，上一处 / 下一处照数组次序走。处 ↔ 件（CV-7、TD-13）：todosOfPlace 把一处的成员对到待办——交互成员 ↔ unconfirmed:<关系>，依赖成员 ↔ undescribed:<依赖> 与同一对上的违规件（U6 合并的也算），只认待确认、待修；placeOfTodo 反过来找件所在的处。代码画法的派生（browse/code.ts，ADR-0096）：来源提交 codeSourceOf（当前版本 = 源码树 HEAD，任务视角 = 任务 head，CV-13）；静息差异提示 quietDiffOf（关时本层有差异，N = 处数、含已登记的处，CV-9、CV-15）；描述为空引导 emptyClaimOf（本层没有主张线、只看依赖静息时画得出本级兄弟之间的依赖，只引类型与框外芯片不算，CV-10、CV-21），两者互斥（CV-14）。都是纯函数，desk.code 与对照画布条读它们。
     codeRefs: [src/state/desk/browse/places.ts, src/state/desk/browse/code.ts]
   - id: state.desk.sync.url-sync
     name: 路由同步
+    conclusions: [0006-7]
     summary: 让地址始终反映视图状态，并把地址变化交回状态
     parent: state.desk.sync
     responsibility: 同步适配器之一：让地址始终等于 encode(视图状态)；外部的后退 / 前进 / 改地址 / 打开分享链接时，decode 成动作交给 dispatch。进不进浏览器历史由转移结果标注（规则 N10、R10）。
@@ -415,6 +448,7 @@ modules:
     codeRefs: [src/state/sync/router.ts]
   - id: state.desk.sync.layout-sync
     name: 布局同步
+    conclusions: [0067-8]
     parent: state.desk.sync
     summary: 异步布局最新的层次视图，失败与等久时不留旧层
     responsibility: 同步适配器之一：层次视图变化后调用异步布局，按序号丢弃过期结果，把定位好的视图回填给派生数据；交出有没有进行中的布局（desk.layoutPending，画布首次适应等它，WS-3）。布局失败不留旧层（L52，ADR-0067）：抛错或超时（20 秒）清掉旧层、交出原因（layoutFailure）与重试（retryLayout），超过约 1 秒还没排出同样清掉旧层、交出 layoutSlow；失败之后迟到的结果不再采用。
@@ -424,12 +458,13 @@ modules:
     name: 布局入口与缓存
     summary: 按视图模式排出层次视图的坐标并缓存结果
     parent: state.layout
-    adrs: [81]
+    conclusions: [0021-1, 0021-11, 0048-4, 0081-1]
     responsibility: Layout 的入口（layout.ts，对外只经它引用）：layoutView(view, opts, tiers) 按视图模式分派——分层总览给分层总览排布，普通层次给行引擎；两路同属自写的分层引擎（ADR-0081，elk 退出）；节点位置只由视图、行（rowsFor）与每行个数（bandColumnsFor，画布宽度给出）决定，依赖线不进布局（L15 并集布局作废）、表面展开不进布局（L20a② 作废）；结果按视图内容、行与列数缓存；几何类型（点、盒子、走线、带坐标的视图与它的父模块框、系统框）、节点尺寸（照原型 1:1 的数值）与内容外框 contentBounds（geometry.ts）；父模块框的内边距与框标题区（frame.ts，走线与标签不压框标题）。
     abstraction: 对外只经一个入口、按视图模式分派给两种排布，框外元素在排布后按方位另摆；三态共用同一份布局与缓存。
     codeRefs: [src/layout/layout.ts, src/layout/geometry.ts, src/layout/frame.ts]
   - id: state.layout.runner.layered
     name: 分层总览排布
+    conclusions: [0021-12, 0021-13]
     summary: '把分层总览按层分带排布（并列的层同一行）并走好层间连线'
     parent: state.layout.runner
     codeRefs: [src/layout/layered.ts]
@@ -438,18 +473,19 @@ modules:
     name: 行引擎
     summary: 定出画布的行，并按行排布没声明分层的层次
     parent: state.layout.runner
-    adrs: [81]
+    conclusions: [0081-1, 0081-5]
     codeRefs: [src/layout/rows.ts, src/layout/rowLayout.ts]
     responsibility: '画布的「行」（C1、L55）：rowsFor 给出行从哪来——声明了分层的层一层一行（带，并列的层同一行，L65）；没分层的层次按位置函数（levelPositions，ADR-0090 I4）从上往下排，行只作来源标记、不画带、不写「深度 N」（L66），位置里没有的（草图新加的模块）进「未归层」行；行内次序 = 声明顺序、不排序（L56）；只有多成员的带（草图里的旧写法 s:<层键>）可拖（draggable，L67）。行引擎（rowLayout）按行排布普通层次：行自上而下，每行最多 perRow 个、放不下换行、每排居中，横向位置只由行、次序与列数决定；两排之间的空隙按要穿过它的横段撑开（同 O14）；同行、跨行都画模块对模块的线——向下的边从源底边出进目标顶边、向上的反过来，跨多排的走竖巷，端口沿边按对端位置错开，最后整体分轨（L32）、按实际尺寸放标签（L33）；共用件架（O9，未分层时底座也上架）、边界角色压框线（L14）、框外芯片按层序方位（L58）、参与者在左（A7）；环组框在结果上算。'
   - id: state.layout.runner.overlay
     name: 依赖线走线
     summary: 在排好的节点上给依赖线另行走正交线
     parent: state.layout.runner
-    adrs: [81]
+    conclusions: [0081-3]
     codeRefs: [src/layout/overlay.ts]
     responsibility: 依赖线另行走线（C2、L57）：事实态的依赖束、对照态里要画出的依赖线、分层总览里聚焦核心模块时到框外芯片的一跳，在已排好的节点上走正交线，不改节点位置；端口按对端方位（下方从底边出、上方从顶边出、同一行从朝对端的侧边），同一节点同一侧的多条线沿边错开；detour 在节点之间挑不穿节点的竖直通道，再整体分轨（allocateTracks），框线与已有的线只占不动；分层总览里两端所在的带不挡线、连到带的线落在带边上。同样的输入同样的输出（按布局与线集合记忆），L30 量它（ADR-0081）。
   - id: state.layout.runner.boundaries
     name: 框外元素与手工走线
+    conclusions: [0021-7, 0021-8, 0021-10, 0081-6]
     summary: 按方位摆放框外元素并给框外边手工走线
     parent: state.layout.runner
     codeRefs: [src/layout/routes.ts, src/layout/labels.ts]
@@ -458,12 +494,14 @@ modules:
   # ── 模型层 ──────────────────────────────────────────────
   - id: model.pipeline.loader
     name: Loader
+    conclusions: [0022-2, 0027-1, 0052-2, 0052-9]
     summary: 解析描述文件、检查单文件格式并合并成模型
     parent: model.pipeline
     responsibility: 解析 YAML / JSON、按 JSON Schema 检查单文件格式（未知字段即报错）、把多个文件合并成一个模型并记录每个实体的出处（文件 / 路径 / 行号）；解析外部参与者、场景与嵌套步骤树（每个步骤记录路径与出处）；sourceLimits 只取第一处声明，重复时提醒（G20）；关系类型的旧名 event / dataflow 映射为 notifies（翻转两端）/ streams 并逐条提醒迁移（M12）；类型为 depends（M15，ADR-0026）与 implements（M17，ADR-0029：实现者已改写在接口的 implementedBy）的关系在格式检查前丢弃并逐条提醒——供读历史提交，文件不整份跳过；via 原样带入，旧的平铺取值由 Validator 读成四形态（M20）；场景的 kind 由 schema 校验（M19）。图解文件 explainers/*.html 不按 YAML 解析，原样记进模型（EX-1）。
     codeRefs: [src/model/load.ts]
   - id: model.pipeline.validator
     name: Validator
+    conclusions: [0005-1, 0005-2, 0026-4, 0060-2]
     summary: 跨文件检查引用、层次与场景的一致性
     parent: model.pipeline
     responsibility: '跨文件检查：ID 唯一、父模块存在且父链无环、关系端点有效、不连祖先与后代、接口 / 数据结构引用存在、层字段完整；检查外部参与者（ID 与模块不重复）与场景：消息端点是模块或参与者、引用的关系 / 接口 / 数据结构存在且与端点一致、步骤 id 在场景内唯一、ref 指向的场景存在且无循环引用；关系的机制与修饰（ADR-0029）：via 按四形态——旧的平铺取值读成 channel:<同名> / bus:<唯一的总线> / 端口未指明并提醒（M20），port:<P> 的 P 须是已声明的接口、bus:<M> 的 M 须是 role: bus 的模块，否则提醒并去掉（M11）；mode 只用于查询与委托、pull 只用于 streams，用错的提醒并去掉（M13）；notifies 的端点不得是角色为 bus 的总线（M14）；迁移期的 calls 读作未分类（info relation.unclassified，M17）；接口的 implementedBy 每项须是存在的模块，坏引用提醒并去掉、重复去重（M18）；被 via: port: 引用或写了实现者的接口标为端口（T0 裁决 4）；场景消息与对应关系的形态不一致时提醒（查询与委托按 mode、通知一律 async，S19）；查询的场景闭包里有委托或通知时提醒查询有副作用（U13，一对只报一次）。'
@@ -485,6 +523,7 @@ modules:
   # 以下三个是 project.ts 内的概念划分，文件归 Projector
   - id: model.projector.endpoints
     name: 端点映射
+    conclusions: [0003-1]
     summary: 把关系两端映射到当前层次的节点
     parent: model.projector
     responsibility: 把关系两端映射到「当前父模块下的直接子模块」、系统内的边界节点或系统外的参与者，并按开关（只看现状、关系类型）过滤可见性；导出为公共函数 mapEndpoint，供场景投影映射帧端点。
@@ -494,16 +533,19 @@ modules:
       - 一端在外部：提升为「最近公共祖先下、它那一侧的子模块」作为边界节点。
   - id: model.projector.collector
     name: 边汇总
+    conclusions: [0018-3]
     summary: 把映射后的关系汇总成按类型聚合的视图边
     parent: model.projector
     responsibility: 把映射后的关系按 (from, to, type) 收集成视图边（L5）：同一对节点之间不同类型（四类交互，迁移期的未分类单成一类）的关系各成一条，同类型内聚合并记条数（L2）；汇总同步 / 异步（通知一律异步）；按 mechanismOf 记每个机制的条数（mechs，L35，ADR-0041）。
   - id: model.projector.overview
     name: 分层总览
+    conclusions: [0027-2]
     summary: 为全是层的父模块产出带与核心跨层边
     parent: model.projector
     responsibility: '子模块全是层时产出带（层序、核心模块、隐藏数）与核心跨层边（端点落到核心模块，否则落到层）；role: port / adapter 的第二级模块同核心模块常显在带内、不折叠进「+N」，视图节点带边界角色（L14）。'
   - id: model.projector.hierarchy
     name: 层次顺序与公共祖先
+    conclusions: [0008-1]
     summary: 给出模块的层次排序键与最近公共祖先
     parent: model.projector
     responsibility: 模块在层次中的排序键 hierarchyKey（P9、L4）：从根下到模块的路径上每一级一项，层按 order、其他按描述顺序；逐项比较即得层次顺序，同一父模块的模块相邻、上层在前、祖先在后代之前。投影按它排边界节点，时序模型按它排泳道；两个模块的最近公共祖先 lowestCommonAncestor（N3 定位关系、S9 场景所在层次）。
@@ -511,21 +553,21 @@ modules:
     name: 端口次序
     summary: 给定一个模块，算出只由描述决定的端口次序
     parent: model.projector
-    adrs: [82]
+    conclusions: [0082-1]
     responsibility: 端口次序 portOrder（K25，取代 L20b 的分组规则，裁决 38）：端口按子模块分组——组序 = 子层带序（父模块分层声明的 order，再按层的 members 次序），没分带的子模块按 childrenOf 声明顺序排在后面；本体（表面没描述到子模块的部分）放最后一组；组内沿用表面元素的次序（elementOrder：声明未导出的在后，再按元素种类、名字）。元素集合取模块的表面（surfaceOf：有代码事实时含入口导出，没有时只有声明接口），归哪个子模块按元素的属主判。表面一个元素也没有的模块按调用来源列伪端口（`<模块>#from:<来源>`，described 为 false）。不看宽度、折叠、几何，同样的描述与表面得到同样的次序；输入输出与承载链元素名两处只读它。
     codeRefs: [src/model/ports/order.ts]
   - id: model.projector.matrix
     name: 矩阵投影
     summary: 把当前层次投影成行列：本层与框外模块之间各有多少关系
     parent: model.projector
-    adrs: [84]
+    conclusions: [0084-1]
     responsibility: 矩阵（MX-1–MX-9，ADR-0084；需求 2-3）：当前层次换一个维度的投影，答「哪对最多、缺口在哪、没画出来的线在哪」，不持有状态、不决定位置。行 = 发起方、列 = 接收方，行合计 = 出、列合计 = 入；行列实体：根层按层汇总、下钻按带汇总（画布有折叠的带时），可切到模块粒度，没声明分层的层次总是模块粒度；框外模块按层序方位分上层、同层、下层；参与者一行一个；写在父模块本身的交互另成「本体」一行。内容跟随画布三态：主张 = 交互条数（同画布聚合口径），事实 = 依赖条数（只引类型另计），对照 = 交互条数加差异标记（读对照结果，四处同源）；「共变」开关时格内改画时间耦合（J7）；向上又不是控制反转的格标出（K22）；带的分界、按带与按层汇总的格都能被选中（b:）。
     codeRefs: [src/model/matrix.ts]
   - id: model.projector.io
     name: 输入输出投影
     summary: 把主语投影成端口行：谁从哪个端口进来、进到哪、从哪出去
     parent: model.projector
-    adrs: [85]
+    conclusions: [0085-1, 0085-2, 0085-3]
     responsibility: 输入输出（IO-1–IO-8，ADR-0085；需求 2-2，本轮只做端口行）：一个模块（含下钻进去的父模块）以它为中心一跳，一行一个端口，次序逐个等于端口次序（portOrder）；左列调用方（框外的按视图节点折叠、可展开），右列进到哪个子模块与调出到哪；交互按写的接口对上端口（经交互散开数据），对不上的进「本体 · 表面未描述」，模块一个端口也没有时按来源列伪端口。一层只画层的边界：谁进来、进到哪个成员、从哪个成员出去、到哪，成员按「有外部入口 / 只有外部出口」分组，没有边界交互的单列一行，层内关系只给条数（单击定位到矩阵）。根层不提供（ioAvailability 给原因）。端口一端不画箭头，左入右出。模型层，主语、端口次序与散开数据都由调用方给出。
     codeRefs: [src/model/io.ts]
 

@@ -5,6 +5,7 @@ modules:
   # ── 骨架模块的代码落点（04 §3.10：骨架只写目录级，细到文件的由 AI 在这里补充，X1）──
   - id: present.nav-tree
     name: 导航树
+    conclusions: [0006-3, 0064-6, 0092-9]
     summary: '以模块、场景、文件、待办四页同步导航与定位'
     abstraction: '按页的对象各成一棵树或一张表，都是「状态 → 树、树 → 意图」的双向映射，复用画布与时序图的同一套操作；页由项目视图持有（SIDE_NAV），别处经 openSidePage 切页；页与筛选只属于界面，开合与宽度是工作区状态（LY-3、LY-31）。页内只有页名与「筛选 ▾」，各页的筛选收在弹层里（LY-4d、LY-33）。'
     codeRefs: [src/components/tree/SideBar.vue, src/components/tree/types.ts]
@@ -12,40 +13,46 @@ modules:
     name: 竖栏
     summary: 在最左一条竖栏里开合侧栏、切换侧栏的页
     parent: present.nav-tree
-    adrs: [64]
+    conclusions: [0064-14, 0092-1]
     responsibility: '最左 44px 竖栏（LY-3、LY-31，ADR-0092）：顶格放侧栏开关（底线与三区页头的线连成一条，LY-2），其下自上而下「模块」「场景」「文件」「待办」四页的图标，草图编辑时末尾多「改动」（认可后叫「任务单」，LY-38）；悬停显示名称；点当前页的图标收起侧栏，点另一页的图标展开并切页；待办图标挂全项目待办数（desk.todo，与画布胶囊同一个数），改动图标挂改动项数；「场景」在草图编辑时不可用。侧栏收起时竖栏还在。开合经工作区状态的 setSidebar 意图，页经 SIDE_NAV。'
     codeRefs: [src/components/tree/SideRail.vue]
   - id: access.store.source
     name: 源码读取
+    conclusions: [0007-1, 0007-4, 0007-7, 0011-2, 0020-1]
     summary: 读出被描述项目的源码清单、文件内容与导出
     abstraction: 只读文件清单与内容、解析导出，不判断归属；读不到即配置错误，带原因与尝试的路径返回。
     principle: 按提交取源码（I1，ADR-0094）也在这里：scripts/checkout.ts 在系统临时目录检出一份借对象库的克隆、按提交缓存，只读活仓库（arch gate、冻结夹具与任务视角共用）；任务视角的读取（vite/readTask.ts，TV-1、TV-4、TV-9）把检出目录经 ARCH_SOURCE_ROOT_<项目> 交给同一条清单读取，另给 base..head 改到的文件、base 的代码事实与工作区根目录下的草图文件。
-    codeRefs: [vite/readSource.ts, vite/readTask.ts, scripts/checkout.ts]
+    codeRefs: [vite/readSource.ts, vite/readTask.ts, vite/readDocs.ts, scripts/checkout.ts]
   - id: model.source
     name: 源码归属
+    conclusions: [0007-2]
     summary: 把源码文件对上模块，给出归属、入口与未归属清单
     abstraction: glob 匹配与路径补全是底层纯函数，归属与入口建在其上，补全一套供依赖提取共用；不碰文件系统。
     codeRefs: [src/model/source/index.ts]
   - id: present.source
     name: 源代码预览
+    conclusions: [0007-6]
     summary: 只读预览选中的源码文件并高亮语法
     abstraction: 只读预览、不做编辑；高亮与签名共用一份，读不到、过大或二进制时只给提示不报错。
 
   # ── 呈现层 ──────────────────────────────────────────────
   - id: present.nav-tree.files
     name: 文件树
+    conclusions: [0007-5, 0011-2, 0092-2]
     summary: '在侧栏文件页显示源码目录树、归属与行数，单击选中所属模块'
     parent: present.nav-tree
     responsibility: '侧栏「文件」页（LY-32，ADR-0092；原模块页里的「按文件」树）：被描述项目的源码目录树，文件行右写所属模块（冲突写「a · b」），目录行写其下文件的最近共同模块（与上一级相同不重复），目录带文件数、未归属数、行数合计与超长数，文件标出未归属、归属冲突、已忽略并带行数（超长标红，G21），内部文件全部忽略的目录同样标为已忽略（G18）；选中模块后它自己认领的文件高亮、展开到位（模块自己不认领文件时退回子树），页头写「N 个文件（含子模块 M）」；单击文件 = 选中它所属的模块（主语是模块，文件保持高亮；归属多个模块时选第一个并标「归属冲突」，Q9），双击或行尾「打开」= 选中文件（文件面板与源码）；「只看未归属」「只看超长」筛选与「刷新」；源码清单读取失败时只显示原因（G1）。未归属文件的「加入忽略」在文件面板（B4）。'
     codeRefs: [src/components/tree/FileTree.vue, src/components/tree/FileTreeNode.vue]
   - id: present.panel.file
     name: 文件面板
+    conclusions: [0007-5, 0011-2]
     summary: 展示选中文件的归属、行数、本层投影与导出
     parent: present.panel
     responsibility: 选中文件时的面板（SR-7）：路径、行数与是否超长（G21）、归属模块（可定位，冲突时全部列出）或未归属 / 已忽略及处理提示（未归属文件可「加入忽略」，B4）、当前层次中的投影说明（G14）、以它为入口的模块、导出（与模块接口的对应）；「预览源码」在视图区重新打开源代码预览（资料标签）。两卡（PC-10）：理解卡为归属、当前层次、作为入口与源码异常态；核对卡为归属与源码两行，清单为入口导出。
     codeRefs: [src/components/panel/FilePanel.vue]
   - id: present.panel.module-source
     name: 模块的源代码
+    conclusions: [0007-4, 0011-2]
     summary: 列出模块的文件、行数、入口与导出对应
     parent: present.panel
     responsibility: 模块面板的「源代码」一节（SR-5）：模块的文件（子树并集，可选中，注明直接归属的子模块，带行数、超长标红）与模块行数合计、超长数（G21）、入口文件及来源（描述 entry / 约定 index.ts / package.json）、入口导出按「已对应 / 导出未描述 / 描述未导出」分组列出（G12）。在模块核对卡里是「源代码文件」清单（PC-8）。
@@ -54,12 +61,14 @@ modules:
   # ── 视图状态层 ──────────────────────────────────────────
   - id: state.desk.sync.source-sync
     name: 源码同步
+    conclusions: [0007-1]
     summary: 按需取回源码清单、文件内容与导出并缓存
     parent: state.desk.sync
     responsibility: 同步适配器之一：进入项目、描述重新加载、用户刷新时经注入的 SourceFetcher 取源码清单（404 或取数失败为 error 并带原因，G1）；文件内容与导出按路径按需取、缓存，刷新清单时作废。只负责外界，归属由视图派生调用模型层计算。
     codeRefs: [src/state/sync/source.ts]
   - id: state.desk.browse.files
     name: 源码派生（desk.files）
+    conclusions: [0007-2, 0013-1]
     summary: 派生源码归属、目录树、行数与导出对应
     parent: state.desk.browse
     responsibility: 由源码清单与模型派生源码相关的数据（computed，调用模型层源码归属）：归属与未归属 / 冲突、目录树、行数与超长阈值（G19、G20）、模块的行数合计与超长数（G21）、选中文件的归属模块与在本层的投影（G14）、选中模块的文件（G13）、入口与导出对应（G10–G12）、归属警告（只对当前版本，G9）；模块的相关决策与上级模块的决策（E9：编号、文件、标题取自源码清单附带的 ADR 标题）；按需取文件内容与导出（转交源码同步）。
@@ -68,12 +77,14 @@ modules:
   # ── 模型层 ──────────────────────────────────────────────
   - id: model.source.glob
     name: glob 匹配
+    conclusions: [0007-2]
     summary: 按 glob 规则匹配 codeRefs 与忽略清单
     parent: model.source
     responsibility: codeRefs 与忽略清单的匹配（G3）：`*` 不跨 `/`、`**` 跨任意层、`?`、`{a,b}`；不含通配符的路径匹配同名文件或该目录下的全部文件；取 glob 通配符前的目录部分。模型层自己的纯函数，不依赖 Node 库。
     codeRefs: [src/model/source/glob.ts]
   - id: model.source.ownership
     name: 归属与入口
+    conclusions: [0007-2, 0007-4]
     summary: 判定文件归属的模块，给出模块的文件与入口
     parent: model.source
     responsibility: 文件 → 模块的归属（G5 取最深、G6 冲突、G7 未归属、G8 忽略）、模块的文件（G4）、模块目录与入口文件（G10：有 package.json 取包入口，否则 index.*，都用路径补全与包入口那一套）、模块的接口与入口导出的对应（G12）、选中文件在当前层次的投影（G14）、归属警告（G9 由调用方决定是否报）、目录树（内部文件全部忽略的目录也是忽略状态，G18；目录带行数合计与超长数）、一组文件的行数合计与超长数（moduleLines，G21；单个文件是否超长用契约的 isLong，G20）；决策链接（E9，adr.ts）：模块 adrs 落到 ADR 文件（adrFile 按 adrDir 与四位编号）、模块自己的与祖先的相关决策（moduleAdrs、ancestorAdrs）、写了却找不到文件的提醒 module.adr-missing（adrIssues，进归属警告）。

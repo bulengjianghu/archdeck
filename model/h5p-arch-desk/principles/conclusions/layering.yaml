@@ -1,0 +1,711 @@
+# 结论 · 层次与分级（主题 layering）：从历史 ADR 抽出（第二十九轮 C2 回填，ADR-0099；04 §3.12）。
+# 来源（只读）挂在 source 上；之后只经设计修订 / 取代（E3）。人拥有（CL-14）：由人 arch own 登记。
+conclusions:
+  - id: 0027-1
+    name: 角色字段任意层次
+    theme: layering
+    versions:
+      - v: 1
+        text: 模块可在任意层次写 role（核心或共用件，缺省普通），属模块对外的一面
+        basedOn: [ SP4 ]
+        rules: [ M16 ]
+        state: current
+        at: 2026-10-24
+    source:
+      - doc: docs/adr/0027-module-roles.md
+        heading: [ 裁决 ]
+        fp: 000f322b7642
+        conclusionFp: 5275593fe774
+  - id: 0027-2
+    name: 核心常显、进确认范围
+    theme: layering
+    versions:
+      - v: 1
+        text: 核心大块常显，跨层边悬停或选中才显示，任意层次的核心进确认范围
+        basedOn: [ SP4, SP3 ]
+        rules: [ O4, Z4 ]
+        state: current
+        at: 2026-10-24
+    source:
+      - doc: docs/adr/0027-module-roles.md
+        heading: [ 裁决 ]
+        fp: 000f322b7642
+        conclusionFp: 855532f69ee4
+  - id: 0027-3
+    name: 普通超七折叠
+    theme: layering
+    versions:
+      - v: 1
+        text: 本层非核心的普通模块超过七个时折叠成「+N」
+        basedOn: [ SP4 ]
+        rules: [ O8, O6 ]
+        state: current
+        at: 2026-10-24
+    source:
+      - doc: docs/adr/0027-module-roles.md
+        heading: [ 裁决 ]
+        fp: 000f322b7642
+        conclusionFp: ad735aa3acd7
+  - id: 0027-4
+    name: 共用件上架不画线
+    theme: layering
+    versions:
+      - v: 1
+        text: 共用件收进本层框底的架，不画线，使用者出「共用 ×N」角标；反向依赖单独报警
+        basedOn: [ SP4, SP5 ]
+        rules: [ O9, O10, U12 ]
+        state: current
+        at: 2026-10-24
+    source:
+      - doc: docs/adr/0027-module-roles.md
+        heading: [ 裁决 ]
+        fp: 000f322b7642
+        conclusionFp: 38c1e89af83b
+  - id: 0027-5
+    name: AI 建议共用件
+    theme: layering
+    versions:
+      - v: 1
+        text: AI 按入度与无运行时出边等判据建议共用件，人认可后写进 intent/roles.yaml
+        basedOn: [ SP2, SP3 ]
+        rules: [ U11, PO-7 ]
+        state: current
+        at: 2026-10-24
+    source:
+      - doc: docs/adr/0027-module-roles.md
+        heading: [ 裁决 ]
+        fp: 000f322b7642
+        conclusionFp: 3b4bfe460086
+  - id: 0027-6
+    name: 折叠必有计数
+    theme: layering
+    versions:
+      - v: 1
+        text: 本层框常驻共用件与折叠的计数，健康度加共用件反向依赖与体量增长提醒
+        basedOn: [ SP5 ]
+        rules: [ O11, Q13 ]
+        state: current
+        at: 2026-10-24
+    source:
+      - doc: docs/adr/0027-module-roles.md
+        heading: [ 裁决 ]
+        fp: 000f322b7642
+        conclusionFp: 7aab37898575
+  - id: 0030-1
+    name: 边界角色
+    theme: layering
+    versions:
+      - v: 1
+        text: 角色加 port（对外端口，贴父模块框上边）与 adapter（接外部技术，贴外部系统一侧），两者常显不折叠
+        basedOn: [ SP1, SP4 ]
+        rules: [ M16, L14, O8 ]
+        state: current
+        at: 2026-10-24
+    source:
+      - doc: docs/adr/0030-boundaries-and-assembly.md
+        heading: [ 裁决 ]
+        fp: d7975db0e3d0
+        conclusionFp: 459ad12a8e45
+  - id: 0031-11
+    name: 共用件折叠但计数
+    theme: layering
+    versions:
+      - v: 1
+        text: 共用件与架之间的依赖边默认不画但计入角标，悬停或选中画出，异常照画，指标与影响面照算
+        basedOn: [ SP4, SP5 ]
+        rules: [ O13, Q15 ]
+        state: current
+        at: 2026-10-24
+    source:
+      - doc: docs/adr/0031-three-views-and-structure-view.md
+        heading: [ 裁决, C. 结构视图 ]
+        fp: e2a90ae66159
+        conclusionFp: f5bf08c5b43d
+  - id: 0038-1
+    name: 按值依赖定上下位置
+    theme: layering
+    versions:
+      - v: 1
+        text: 普通层次按本层值依赖分层，被依赖的在下、入口在上，环合为一组同层；交互边与只引类型不影响层号
+        basedOn: [ SP1 ]
+        rules: [ L28 ]
+        state: current
+        at: 2026-10-28
+    source:
+      - doc: docs/adr/0038-tiers-by-dependency.md
+        heading: [ 裁决 ]
+        fp: 23b59dd4a0e6
+        conclusionFp: 7615758141ae
+  - id: 0038-3
+    name: 声明的层优先
+    theme: layering
+    versions:
+      - v: 1
+        text: 子模块全是层时仍用分层总览；没有代码事实时不按依赖分层、按边排
+        basedOn: [ SP2 ]
+        rules: [ L28, O1 ]
+        state: current
+        at: 2026-10-28
+    source:
+      - doc: docs/adr/0038-tiers-by-dependency.md
+        heading: [ 裁决 ]
+        fp: 23b59dd4a0e6
+        conclusionFp: ee1a940ea725
+  - id: 0038-6
+    name: 层多时画层带
+    theme: layering
+    versions:
+      - v: 1
+        text: 普通层次 ≥ 7 个节点且 ≥ 3 层时画层带，位置规则所有层次一样
+        basedOn: [ SP4 ]
+        rules: [ L29 ]
+        state: current
+        at: 2026-10-28
+    source:
+      - doc: docs/adr/0038-tiers-by-dependency.md
+        heading: [ 裁决 ]
+        fp: 23b59dd4a0e6
+        conclusionFp: 06f931cb47c9
+  - id: 0043-1
+    name: 依赖深度只作证据
+    theme: layering
+    versions:
+      - v: 1
+        text: 用户看到的一律叫「层」，声明 / 算出 / 确认靠状态记号区分；算出的层整组只在画布角写一次
+        basedOn: [ SP1, SP2 ]
+        state: old
+        at: 2026-10-28
+      - v: 2
+        text: 算出的依赖深度只作证据，只作用于未声明分层的层次，称「依赖深度」不称「层」
+        basedOn: [ SP2, SP5 ]
+        state: old
+        at: 2026-10-29
+      - v: 3
+        text: 没分层的父模块不画带、不写深度；子模块多于七个时提示据此起草分层草案
+        basedOn: [ SP5, SP4 ]
+        rules: [ L66, ST-13 ]
+        state: current
+        at: 2026-11-20
+    supersedes: [ 0038-6, 0045-1, 0045-3 ]
+    source:
+      - doc: docs/adr/0043-one-word-layer-and-node-marks.md
+        heading: [ 裁决 ]
+        fp: 16cafb9ddda9
+        conclusionFp: 7d659015e971
+      - doc: docs/adr/0052-strata-are-classifications.md
+        heading: [ 裁决 ]
+        fp: 1431f2f81a04
+        conclusionFp: 7d659015e971
+      - doc: docs/adr/0090-strata-are-modules.md
+        heading: [ 决策, 6. 依赖深度只作证据 ]
+        fp: 7ef8485c5db9
+        conclusionFp: 7d659015e971
+  - id: 0044-1
+    name: 层号对全集算
+    theme: layering
+    versions:
+      - v: 1
+        text: 层号、环组与层带门槛按展开后的全部子模块计算，折叠只决定画多少个节点
+        basedOn: [ SP4, SP5 ]
+        rules: [ L39 ]
+        state: current
+        at: 2026-10-28
+    source:
+      - doc: docs/adr/0044-fold-and-tiers-orthogonal.md
+        heading: [ 裁决 ]
+        fp: 8e6b72b3b171
+        conclusionFp: 28ecf9feb3d8
+  - id: 0044-2
+    name: 「+N」标层跨度
+    theme: layering
+    versions:
+      - v: 1
+        text: 折叠占位块放在成员中最上的一层，写「折叠 N · 第 X–Y 层」
+        basedOn: [ SP5 ]
+        rules: [ L39 ]
+        state: current
+        at: 2026-10-28
+    source:
+      - doc: docs/adr/0044-fold-and-tiers-orthogonal.md
+        heading: [ 裁决 ]
+        fp: 8e6b72b3b171
+        conclusionFp: edb51523b81e
+  - id: 0044-3
+    name: 展开即解压
+    theme: layering
+    versions:
+      - v: 1
+        text: 展开「+N」时成员落到已算好的层号，层与层带不重排
+        basedOn: [ SP4 ]
+        rules: [ L39 ]
+        state: current
+        at: 2026-10-28
+    source:
+      - doc: docs/adr/0044-fold-and-tiers-orthogonal.md
+        heading: [ 裁决 ]
+        fp: 8e6b72b3b171
+        conclusionFp: b1e575e1c0bb
+  - id: 0044-4
+    name: 组织判断三态
+    theme: layering
+    versions:
+      - v: 1
+        text: 普通层次的子模块组织只有层、拆、平铺三态，画布角各给一句明说
+        basedOn: [ SP1, SP5 ]
+        rules: [ L40 ]
+        state: current
+        at: 2026-10-28
+    source:
+      - doc: docs/adr/0044-fold-and-tiers-orthogonal.md
+        heading: [ 裁决 ]
+        fp: 8e6b72b3b171
+        conclusionFp: b089c6fcdda2
+  - id: 0045-1
+    name: 一套分层读法
+    theme: layering
+    versions:
+      - v: 1
+        text: 凡画成层的层次远景都是「层 + 违背现行分层的线 + 计数」，声明与算出只靠状态记号区分
+        basedOn: [ SP4, 0043-1 ]
+        rules: [ L41 ]
+        state: current
+        at: 2026-10-28
+    source:
+      - doc: docs/adr/0045-one-layer-grammar.md
+        heading: [ 裁决 ]
+        fp: bdd11b532279
+        conclusionFp: 9c470367ada0
+  - id: 0045-3
+    name: 门槛以下无远景
+    theme: layering
+    versions:
+      - v: 1
+        text: 不足 7 个节点或不足 3 层的普通层次不画层带，中景即全部
+        basedOn: [ SP4 ]
+        rules: [ L41 ]
+        state: current
+        at: 2026-10-28
+    source:
+      - doc: docs/adr/0045-one-layer-grammar.md
+        heading: [ 裁决 ]
+        fp: bdd11b532279
+        conclusionFp: 0d6b5991387c
+  - id: 0051-1
+    name: 模型层按知识归属分四层
+    theme: layering
+    versions:
+      - v: 1
+        text: 模型层按「知识属于描述还是被描述的系统」分契约、描述、解释、交付四层，不按 import 跳数
+        basedOn: [ SP1, SP7 ]
+        state: current
+        at: 2026-10-29
+    source:
+      - doc: docs/adr/0051-model-layer-four-strata.md
+        heading: [ 裁决 ]
+        fp: 5f6bba461a2d
+        conclusionFp: 5393e1955a09
+  - id: 0051-2
+    name: 层间只向下依赖
+    theme: layering
+    versions:
+      - v: 1
+        text: 模型层依赖只能向下，同层可任意互调；向上只有控制反转或登记为例外
+        basedOn: [ SP7 ]
+        rules: [ U2 ]
+        state: current
+        at: 2026-10-29
+    source:
+      - doc: docs/adr/0051-model-layer-four-strata.md
+        heading: [ 裁决 ]
+        fp: 5f6bba461a2d
+        conclusionFp: 5fb3f7a6bfd8
+  - id: 0051-3
+    name: 门面是交付面
+    theme: layering
+    versions:
+      - v: 1
+        text: 模型层入口的 export * 是导出面而非知识依赖，也是模型层唯一的访问面
+        basedOn: [ SP6 ]
+        state: current
+        at: 2026-10-29
+    source:
+      - doc: docs/adr/0051-model-layer-four-strata.md
+        heading: [ 裁决 ]
+        fp: 5f6bba461a2d
+        conclusionFp: 1e2496a0ab6c
+  - id: 0051-5
+    name: 画布继续画算出的层
+    theme: layering
+    versions:
+      - v: 1
+        text: 画布继续显示算出的层作诊断，四层只写进架构文档；不把第二级模块改成四层
+        basedOn: [ SP2 ]
+        state: current
+        at: 2026-10-29
+    source:
+      - doc: docs/adr/0051-model-layer-four-strata.md
+        heading: [ 裁决 ]
+        fp: 5f6bba461a2d
+        conclusionFp: b8757dcd6901
+  - id: 0051-6
+    name: 场景语义升第二级
+    theme: layering
+    versions:
+      - v: 1
+        text: 场景语义升为模型层的第二级模块
+        basedOn: [ 0051-4 ]
+        state: current
+        at: 2026-10-29
+    source:
+      - doc: docs/adr/0051-model-layer-four-strata.md
+        heading: [ 裁决 ]
+        fp: 5f6bba461a2d
+        conclusionFp: 8c5be1e966b2
+  - id: 0051-7
+    name: 四层声明为层模块
+    theme: layering
+    versions:
+      - v: 1
+        text: 模型层的四层写成 kind layer 的模块，各层 mayDependOn 只可依赖下面的层
+        basedOn: [ SP7, 0051-2 ]
+        state: current
+        at: 2026-10-29
+    supersedes: [ 0051-5 ]
+    source:
+      - doc: docs/adr/0051-model-layer-four-strata.md
+        heading: [ 裁决 ]
+        fp: 5f6bba461a2d
+        conclusionFp: c45bba225736
+  - id: 0052-1
+    name: 层是父模块的分类
+    theme: layering
+    versions:
+      - v: 1
+        text: 层是父模块对直接子模块的分类声明，不是节点、不占级；模块树只反映边界
+        basedOn: [ SP1, SP4 ]
+        state: current
+        at: 2026-10-29
+    supersedes: [ 0051-7 ]
+    source:
+      - doc: docs/adr/0052-strata-are-classifications.md
+        heading: [ 裁决 ]
+        fp: 1431f2f81a04
+        conclusionFp: c7933cad3823
+  - id: 0052-2
+    name: 层声明在草图或约定文件
+    theme: layering
+    versions:
+      - v: 1
+        text: 层写在草图或人拥有的 intent/strata.yaml，字段含 order、asks、admits、abstraction、mayDependOn
+        basedOn: [ SP2 ]
+        rules: [ O2, ST-2 ]
+        state: current
+        at: 2026-10-29
+    source:
+      - doc: docs/adr/0052-strata-are-classifications.md
+        heading: [ 裁决 ]
+        fp: 1431f2f81a04
+        conclusionFp: afddaa1e7bc2
+  - id: 0052-3
+    name: 全有或全无
+    theme: layering
+    versions:
+      - v: 1
+        text: 父模块声明了分层，它的每个直接子模块恰好属于一层
+        basedOn: [ SP7 ]
+        rules: [ ST-6 ]
+        state: current
+        at: 2026-10-29
+    source:
+      - doc: docs/adr/0052-strata-are-classifications.md
+        heading: [ 裁决 ]
+        fp: 1431f2f81a04
+        conclusionFp: 24590cecdfbb
+  - id: 0052-4
+    name: 根四层是单成员层
+    theme: layering
+    versions:
+      - v: 1
+        text: 根的呈现、视图状态、接入、模型四层各自恰好一个同名边界模块，不拍平根层
+        basedOn: [ SP1 ]
+        rules: [ ST-7 ]
+        state: current
+        at: 2026-10-29
+    source:
+      - doc: docs/adr/0052-strata-are-classifications.md
+        heading: [ 裁决 ]
+        fp: 1431f2f81a04
+        conclusionFp: 7b9e8669c618
+  - id: 0052-5
+    name: 单成员层带即成员
+    theme: layering
+    versions:
+      - v: 1
+        text: 单成员层的带头用成员名、带内画成员的子模块；多成员层的带是层自己的节点
+        basedOn: [ 0090-1 ]
+        state: current
+        at: 2026-10-29
+    source:
+      - doc: docs/adr/0052-strata-are-classifications.md
+        heading: [ 裁决 ]
+        fp: 1431f2f81a04
+        conclusionFp: 3215851510ff
+  - id: 0052-8
+    name: 子模块多于七个应分层
+    theme: layering
+    versions:
+      - v: 1
+        text: 子模块多于七个的父模块能归纳出 2–5 个有原则的层就声明，否则保持平铺并记拆分信号
+        basedOn: [ SP4 ]
+        rules: [ ST-1 ]
+        state: current
+        at: 2026-10-29
+    source:
+      - doc: docs/adr/0052-strata-are-classifications.md
+        heading: [ 裁决 ]
+        fp: 1431f2f81a04
+        conclusionFp: d0c5f9e55c41
+  - id: 0052-9
+    name: 旧 kind layer 迁移
+    theme: layering
+    versions:
+      - v: 1
+        text: 根下旧写法 kind layer 由 Loader 读作根的单成员层，非根的溶解为成员上提一级
+        basedOn: [ SP8 ]
+        rules: [ M26 ]
+        state: current
+        at: 2026-10-29
+    source:
+      - doc: docs/adr/0052-strata-are-classifications.md
+        heading: [ 裁决 ]
+        fp: 1431f2f81a04
+        conclusionFp: 69e0ff591b44
+  - id: 0060-5
+    name: 归属建议扩到未分层
+    theme: layering
+    versions:
+      - v: 1
+        text: arch place 对未分层的父模块也给建议：按子模块职责字面重合度排序，命中 excludes 去向时直接给出
+        basedOn: [ SP7 ]
+        rules: [ ST-2 ]
+        state: current
+        at: 2026-11-02
+    source:
+      - doc: docs/adr/0060-understand-card-intent-first.md
+        heading: [ 结论, 2. 否定边界（M33，round19 V3） ]
+        fp: 96ea3d070c7b
+        conclusionFp: 17c5928874ba
+  - id: 0063-14
+    name: 草图里可指定层
+    theme: layering
+    versions:
+      - v: 1
+        text: 挂载点声明了 strata 的非根草图可给框指定所在层，层成员写回人拥有的草图
+        basedOn: [ SP2 ]
+        rules: [ DL-44 ]
+        state: current
+        at: 2026-11-05
+    source:
+      - doc: docs/adr/0063-dialogue-drafting-change-items-task-list.md
+        heading: [ 修订（2026-11-06） ]
+        fp: 35c38bcf36b6
+        conclusionFp: d98fdbd101c6
+  - id: 0066-2
+    name: 分层操作同一族
+    theme: layering
+    versions:
+      - v: 1
+        text: 增删改层、排序、设层间依赖是一族操作，按（父模块, 层 ID）寻址，根与非根同一套；删非根层不删成员
+        basedOn: [ SP2 ]
+        rules: [ X25 ]
+        state: current
+        at: 2026-11-13
+    source:
+      - doc: docs/adr/0066-one-round-full-edit-and-precise-endpoints.md
+        heading: [ 决策 ]
+        para: 2
+        fp: 6e0aa28bade6
+        conclusionFp: cbae0fcc3250
+  - id: 0066-14
+    name: 非根草图画层带
+    theme: layering
+    versions:
+      - v: 1
+        text: 非根草图按挂载点的 strata 画层带、未归层单列；拖进另一条带 = 换层
+        basedOn: [ SP4 ]
+        rules: [ X31 ]
+        state: current
+        at: 2026-11-13
+    source:
+      - doc: docs/adr/0066-one-round-full-edit-and-precise-endpoints.md
+        heading: [ 修订：第二十三轮走查补丁（C23–C25，2026-11-13） ]
+        para: 2
+        fp: e6839a75b431
+        conclusionFp: 966ef7640df9
+  - id: 0074-2
+    name: 同一处分层只留一处
+    theme: layering
+    versions:
+      - v: 1
+        text: 晋升进骨架的分层从 strata.yaml 删去，没晋升的写到它现在住的地方
+        basedOn: [ SP2 ]
+        rules: [ X50 ]
+        state: current
+        at: 2026-11-17
+    source:
+      - doc: docs/adr/0074-intent-promotion-and-early-effect.md
+        heading: [ 决策 ]
+        fp: 793c76651133
+        conclusionFp: 767cdd1f103d
+  - id: 0081-1
+    name: 一个引擎三种行来源
+    theme: layering
+    versions:
+      - v: 1
+        text: 一个布局引擎，行来自声明的分层、依赖深度或草图借基点版本的深度，rowsFor 是唯一行来源
+        basedOn: [ SP4, 0080-1 ]
+        rules: [ L55, L28 ]
+        state: current
+        at: 2026-11-19
+    source:
+      - doc: docs/adr/0081-one-layout-engine.md
+        heading: [ 决策 ]
+        fp: 1c36ab304142
+        conclusionFp: 0f9a4e74b6b1
+  - id: 0081-2
+    name: 次序是描述的函数
+    theme: layering
+    versions:
+      - v: 1
+        text: 行内与带内次序等于声明顺序、不排序，新模块排在行尾，宽度只决定换行，不记上次位置
+        basedOn: [ SP1, 0080-7 ]
+        rules: [ L56 ]
+        state: current
+        at: 2026-11-19
+    source:
+      - doc: docs/adr/0081-one-layout-engine.md
+        heading: [ 决策 ]
+        fp: 1c36ab304142
+        conclusionFp: d738fa5ae527
+  - id: 0081-4
+    name: 深度行不是分类
+    theme: layering
+    versions:
+      - v: 1
+        text: 依赖深度的行不聚合，同行跨行都画模块对模块的线，只有声明的分层按带聚合
+        basedOn: [ SP5 ]
+        rules: [ L28 ]
+        state: current
+        at: 2026-11-19
+    source:
+      - doc: docs/adr/0081-one-layout-engine.md
+        heading: [ 决策 ]
+        fp: 1c36ab304142
+        conclusionFp: ef5cf3903a8e
+  - id: 0089-2
+    name: 草图的行
+    theme: layering
+    versions:
+      - v: 1
+        text: 草图里声明了分层的层按声明，没声明的用当前版本依赖深度，新模块进「未归层」，行不写进草图文件
+        basedOn: [ SP4 ]
+        rules: [ X21, X31 ]
+        state: current
+        at: 2026-11-19
+    source:
+      - doc: docs/adr/0089-one-canvas-for-browse-and-sketch.md
+        heading: [ 决策 ]
+        fp: 65f03a724a1d
+        conclusionFp: 56cda7f1a6f1
+  - id: 0090-1
+    name: 层是一个模块
+    theme: layering
+    versions:
+      - v: 1
+        text: 层是父模块声明的、与兄弟有升维上下关系的模块，只能向下依赖；不引入「组」，分层全有或全无
+        basedOn: [ SP7, SP4 ]
+        rules: [ U2, ST-8 ]
+        state: current
+        at: 2026-11-20
+    supersedes: [ 0052-1, 0052-5, 0052-3 ]
+    source:
+      - doc: docs/adr/0090-strata-are-modules.md
+        heading: [ 决策, 1. 四个词 ]
+        fp: 97a20e98be37
+        conclusionFp: 5798f6ddc107
+  - id: 0090-2
+    name: 每层一个模块与并列层
+    theme: layering
+    versions:
+      - v: 1
+        text: 新写法里一层只能有一个模块，order 相同的层是并列的层，同一行并排、彼此不许依赖
+        basedOn: [ SP7 ]
+        rules: [ ST-8, ST-9, L65 ]
+        state: current
+        at: 2026-11-20
+    source:
+      - doc: docs/adr/0090-strata-are-modules.md
+        heading: [ 决策, 2. 每层恰好一个模块；并列的层 ]
+        fp: 227f8dc6ec59
+        conclusionFp: c79dbbcc4bc9
+  - id: 0090-3
+    name: 升维判据
+    theme: layering
+    versions:
+      - v: 1
+        text: 相邻两层按变化原因与快慢判上下，依赖须指向更稳定、更通用的一方；判据只管上下不管成员数
+        basedOn: [ SP7, SP4 ]
+        rules: [ ST-1, ST-10 ]
+        state: current
+        at: 2026-11-20
+    supersedes: [ 0052-8 ]
+    source:
+      - doc: docs/adr/0090-strata-are-modules.md
+        heading: [ 决策, 3. 升维判据 ]
+        fp: 745ef14d4951
+        conclusionFp: ad4f513f3bca
+  - id: 0090-5
+    name: 位置按依赖方向
+    theme: layering
+    versions:
+      - v: 1
+        text: 节点上下位置按依赖方向；无代码事实时由交互按机制推依赖，跨进程交互不推；位置只摆放不改判定
+        basedOn: [ SP4, SP5 ]
+        rules: [ L28 ]
+        state: current
+        at: 2026-11-20
+    source:
+      - doc: docs/adr/0090-strata-are-modules.md
+        heading: [ 决策, 5. 位置按依赖方向，线画调用 ]
+        fp: f82f98204f1c
+        conclusionFp: bd8369882bb5
+  - id: 0090-7
+    name: 底座上共用件架
+    theme: layering
+    versions:
+      - v: 1
+        text: 只有一个模块且不依赖任何兄弟的次序规则定义底座，投影时放共用件架、不画带
+        basedOn: [ SP4 ]
+        rules: [ ST-12, O9 ]
+        state: current
+        at: 2026-11-20
+    source:
+      - doc: docs/adr/0090-strata-are-modules.md
+        heading: [ 决策, 4. 次序规则与底座 ]
+        fp: 2e5f226a019b
+        conclusionFp: b3823a9a4809
+  - id: 0091-1
+    name: 带只代表声明的层
+    theme: layering
+    versions:
+      - v: 1
+        text: 父模块声明了分层才画带，每层一条、带头可下钻，并列层同行；没分层不画带
+        basedOn: [ SP4, 0090-1 ]
+        rules: [ L65, L66, L67, O2a ]
+        state: current
+        at: 2026-11-20
+    source:
+      - doc: docs/adr/0091-bundle-by-stratum.md
+        heading: [ 决策 ]
+        fp: bb9b67c107e5
+        conclusionFp: 4d5773286226

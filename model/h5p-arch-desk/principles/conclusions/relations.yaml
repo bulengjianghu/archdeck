@@ -1,0 +1,402 @@
+# 结论 · 关系语义（主题 relations）：从历史 ADR 抽出（第二十九轮 C2 回填，ADR-0099；04 §3.12）。
+# 来源（只读）挂在 source 上；之后只经设计修订 / 取代（E3）。人拥有（CL-14）：由人 arch own 登记。
+conclusions:
+  - id: 0003-8
+    name: 步骤绑定关系可推断
+    theme: relations
+    versions:
+      - v: 1
+        text: 步骤是关系的一次发生，没写关系时端点间唯一的同向关系自动认定
+        basedOn: [ SP5 ]
+        rules: [ S13 ]
+        state: current
+        at: 2026-10-20
+    source:
+      - doc: docs/adr/0003-phase2-dynamic-view.md
+        heading: [ 结论 ]
+        fp: c07bf228eb00
+        conclusionFp: 8d8b53bddb6e
+  - id: 0003-9
+    name: 是否建模看关系绑定
+    theme: relations
+    versions:
+      - v: 1
+        text: 回放时本层找不到对应边的步骤画「结构中未建模」线
+        basedOn: [ SP5 ]
+        state: old
+        at: 2026-10-20
+      - v: 2
+        text: 步骤是否建模由它自身的关系绑定决定；已绑定而本层无对应边的画「经由上层关系」
+        basedOn: [ 0003-8, SP5 ]
+        rules: [ P11, P15 ]
+        state: current
+        at: 2026-10-21
+    source:
+      - doc: docs/adr/0003-phase2-dynamic-view.md
+        heading: [ 结论 ]
+        fp: c07bf228eb00
+        conclusionFp: dec4be215f41
+      - doc: docs/adr/0014-via-upper-relation.md
+        heading: [ 结论, 1. 消息在本层的三种呈现 ]
+        fp: 8b8a4989d84c
+        conclusionFp: dec4be215f41
+  - id: 0003-10
+    name: 外部参与者单独声明
+    theme: relations
+    versions:
+      - v: 1
+        text: 外部参与者在模块树之外单独声明，作为系统上下文常驻静态视图
+        basedOn: [ SP1 ]
+        rules: [ A1, A2, L6 ]
+        state: current
+        at: 2026-10-20
+    source:
+      - doc: docs/adr/0003-phase2-dynamic-view.md
+        heading: [ 结论 ]
+        fp: c07bf228eb00
+        conclusionFp: f50538b83465
+  - id: 0005-1
+    name: 关系对端可到祖先
+    theme: relations
+    versions:
+      - v: 1
+        text: 关系两端分别是消息两端自身或其祖先即算对得上，推断时直接连在两端的优先
+        basedOn: [ 0003-8, SP6 ]
+        rules: [ S5a, S13 ]
+        state: current
+        at: 2026-10-20
+    source:
+      - doc: docs/adr/0005-phase2-implementation-refinements.md
+        heading: [ 结论 ]
+        fp: c88aceaf9a94
+        conclusionFp: ec319822dc98
+  - id: 0005-2
+    name: 坏引用去引用留步骤
+    theme: relations
+    versions:
+      - v: 1
+        text: 步骤引用的关系对不上报错并去掉引用、保留步骤；端点不存在才剔除步骤
+        basedOn: [ SP5 ]
+        rules: [ S5a, S5b, M9 ]
+        state: current
+        at: 2026-10-20
+    source:
+      - doc: docs/adr/0005-phase2-implementation-refinements.md
+        heading: [ 结论 ]
+        fp: c88aceaf9a94
+        conclusionFp: 8303f28352d0
+  - id: 0009-4
+    name: 步骤继承关系的接口数据
+    theme: relations
+    versions:
+      - v: 1
+        text: 消息步骤没写接口与数据时取对应关系的值，返回只继承接口，并标明来源
+        basedOn: [ SP6 ]
+        rules: [ S14 ]
+        state: current
+        at: 2026-10-21
+    source:
+      - doc: docs/adr/0009-sequence-readability.md
+        heading: [ 结论, 4. 步骤继承对应关系的接口与数据（S14，D-5） ]
+        fp: 77a976a2411a
+        conclusionFp: 54f5c2ecc37e
+  - id: 0014-2
+    name: 合并消息有未绑定即未建模
+    theme: relations
+    versions:
+      - v: 1
+        text: 合并后的可见消息只要有一帧未绑定关系，整条判为未建模
+        basedOn: [ 0003-9, 0005-3 ]
+        rules: [ P16 ]
+        state: current
+        at: 2026-10-21
+    source:
+      - doc: docs/adr/0014-via-upper-relation.md
+        heading: [ 结论, 2. 细化规则（来源「议」，负责人 2026-10-22 已确认） ]
+        fp: f3680a3185e3
+        conclusionFp: 935c7113ee34
+  - id: 0020-12
+    name: 机制维度 via
+    theme: relations
+    versions:
+      - v: 1
+        text: 关系可写 via 说明经何种机制传递，静态导入证实不了，按机制不判定
+        basedOn: [ SP5, 0015-1 ]
+        state: old
+        at: 2026-10-22
+      - v: 2
+        text: via 是四类交互共用的修饰，取直接、port:<接口>、bus:<模块>、channel:<通道> 四形态
+        basedOn: [ SP1, SP5 ]
+        rules: [ M11, M20, K5b ]
+        state: current
+        at: 2026-10-24
+    source:
+      - doc: docs/adr/0020-local-workbench.md
+        heading: [ 修订：「议」规则的裁决（2026-10-22） ]
+        para: 4
+        fp: b652684ffbfe
+        conclusionFp: 045efff82acc
+      - doc: docs/adr/0029-interaction-kinds-and-via.md
+        heading: [ 裁决, 2. 机制维度 `via` ]
+        fp: 8b9576305006
+        conclusionFp: 045efff82acc
+  - id: 0022-1
+    name: 箭头是控制流
+    theme: relations
+    versions:
+      - v: 1
+        text: 运行时边的箭头一律是控制流方向，与场景消息同向；知识方向由代码事实给出
+        basedOn: [ SP1, SP2 ]
+        rules: [ P10, S12, S5a ]
+        state: current
+        at: 2026-10-22
+    source:
+      - doc: docs/adr/0022-relation-semantics.md
+        heading: [ 结论, 1. 结构图上运行时边的箭头 = 控制流方向 ]
+        fp: b81e3f19f9be
+        conclusionFp: 58b26b8ccc4b
+  - id: 0022-2
+    name: 交互只分四类
+    theme: relations
+    versions:
+      - v: 1
+        text: 关系按交互语义分 calls、notifies、streams 与编译期类型，event、dataflow 改为后两者
+        basedOn: [ SP1 ]
+        state: old
+        at: 2026-10-22
+      - v: 2
+        text: 去掉 depends 关系类型，谁知道谁交给代码事实，关系只写交互
+        basedOn: [ SP2, SP6 ]
+        state: old
+        at: 2026-10-24
+      - v: 3
+        text: 关系只有查询、委托、通知、流四类，箭头为控制流；calls 拆成查询 / 委托，implements 不再是关系类型
+        basedOn: [ SP1, SP4 ]
+        rules: [ M17, S12, S13, K6, K7 ]
+        state: current
+        at: 2026-10-24
+    source:
+      - doc: docs/adr/0022-relation-semantics.md
+        heading: [ 结论, 2. 关系类型 ]
+        fp: f24510e98603
+        conclusionFp: 03b5abd133c5
+      - doc: docs/adr/0026-relations-are-interactions.md
+        heading: [ 裁决 ]
+        fp: b30f81e77fff
+        conclusionFp: 03b5abd133c5
+      - doc: docs/adr/0029-interaction-kinds-and-via.md
+        heading: [ 裁决, 1. 关系只表达交互，四类 ]
+        fp: 8a636bafe771
+        conclusionFp: 03b5abd133c5
+  - id: 0026-3
+    name: 命令可异步
+    theme: relations
+    versions:
+      - v: 1
+        text: "命令区分同步与异步，用 mode: async 表示，结构图用开放箭头"
+        basedOn: [ SP1 ]
+        rules: [ M13, S19, F7 ]
+        state: current
+        at: 2026-10-24
+    source:
+      - doc: docs/adr/0026-relations-are-interactions.md
+        heading: [ 裁决 ]
+        fp: b30f81e77fff
+        conclusionFp: 8b5610bd62ef
+  - id: 0026-4
+    name: 总线不作通知端点
+    theme: relations
+    versions:
+      - v: 1
+        text: 总线模块不作 notifies 的端点，两端写真正的发布者与订阅者，可写 via 留痕
+        basedOn: [ SP1, SP5 ]
+        rules: [ M14, K5b ]
+        state: current
+        at: 2026-10-24
+    source:
+      - doc: docs/adr/0026-relations-are-interactions.md
+        heading: [ 裁决 ]
+        fp: b30f81e77fff
+        conclusionFp: b5f8da3c64e1
+  - id: 0029-3
+    name: 三问四修饰
+    theme: relations
+    versions:
+      - v: 1
+        text: 读一条线用三个判断题定类型、第四步读修饰（机制、异步、拉取），修饰不升为类型
+        basedOn: [ SP1, SP4 ]
+        rules: [ L51 ]
+        state: current
+        at: 2026-10-24
+    source:
+      - doc: docs/adr/0029-interaction-kinds-and-via.md
+        heading: [ 裁决, 3. 架构师的读法：三问四修饰 ]
+        fp: 35d277df88d8
+        conclusionFp: 585d76d7670a
+  - id: 0029-4
+    name: 端口是一等实体
+    theme: relations
+    versions:
+      - v: 1
+        text: 端口就是接口，归定义模块，带 implementedBy；实现者以代码事实优先，经端口的线在目标端画插座
+        basedOn: [ SP5, SP6 ]
+        rules: [ M18, K5c, K11, L12, L13, X24 ]
+        state: current
+        at: 2026-10-24
+    source:
+      - doc: docs/adr/0029-interaction-kinds-and-via.md
+        heading: [ 裁决, 4. 端口是一等实体 ]
+        fp: 3b8d4a84955e
+        conclusionFp: 1c5fc7f05e49
+  - id: 0029-7
+    name: 通知一律异步
+    theme: relations
+    versions:
+      - v: 1
+        text: 绑定到通知的场景消息一律异步，mode 写在通知上为多余并去掉
+        basedOn: [ SP6 ]
+        rules: [ M13, S19 ]
+        state: current
+        at: 2026-10-24
+    source:
+      - doc: docs/adr/0029-interaction-kinds-and-via.md
+        heading: [ 裁决, 1. 关系只表达交互，四类 ]
+        para: 3
+        fp: 451cf03267fe
+        conclusionFp: b8de9928c0ab
+  - id: 0032-7
+    name: 交互逐条独立
+    theme: relations
+    versions:
+      - v: 1
+        text: 一对模块之间的多条交互各自独立（发起方、接收方、种类、接口），画布按种类成束只是收起态，不合并
+        basedOn: [ SP5 ]
+        rules: [ L23 ]
+        state: current
+        at: 2026-10-25
+    source:
+      - doc: docs/adr/0032-module-surface-and-carrier-chain.md
+        heading: [ 裁决, D. 交互的承载链 ]
+        fp: 857ba47fef39
+        conclusionFp: 9d716d0fe64c
+  - id: 0032-10
+    name: 通道可声明契约模块
+    theme: relations
+    versions:
+      - v: 1
+        text: via 可写 channel:<名>@<模块 ID> 声明通道契约，声明了才核承载，未声明标外部承载不判定
+        basedOn: [ SP5 ]
+        rules: [ M21 ]
+        state: current
+        at: 2026-10-25
+    source:
+      - doc: docs/adr/0032-module-surface-and-carrier-chain.md
+        heading: [ 裁决, D. 交互的承载链 ]
+        fp: 857ba47fef39
+        conclusionFp: 7ee44ce048f8
+  - id: 0033-1
+    name: 把手的定义
+    theme: relations
+    versions:
+      - v: 1
+        text: 把手 = 交互束内各关系的 interface 对应的不同表面元素，归接收方之下某个子模块，只读描述
+        basedOn: [ SP1, 0032-14 ]
+        rules: [ L20b, O4 ]
+        state: current
+        at: 2026-10-27
+    source:
+      - doc: docs/adr/0033-handles.md
+        heading: [ 裁决, 定义 ]
+        fp: 6b222bc089db
+        conclusionFp: 7c3a7e03a297
+  - id: 0034-2
+    name: 经回调的接口留空
+    theme: relations
+    versions:
+      - v: 1
+        text: 经回调关系的 interface 留空，不算接收方的把手，M22 不计；被调的是接收方自己的操作时照写
+        basedOn: [ 0033-1 ]
+        rules: [ M22 ]
+        state: current
+        at: 2026-10-27
+    source:
+      - doc: docs/adr/0034-callback-and-reading-lines.md
+        heading: [ 裁决, 2. 经回调关系的 `interface` 留空（裁决 3） ]
+        fp: 12574a0dd634
+        conclusionFp: 0fb58edf8c4c
+  - id: 0034-3
+    name: 回调写法的取舍
+    theme: relations
+    versions:
+      - v: 1
+        text: "回调类型是契约入口的具名导出就声明接口走 via: port:，否则写 channel:callback@<契约模块>"
+        basedOn: [ SP5 ]
+        rules: [ L24 ]
+        state: current
+        at: 2026-10-27
+    source:
+      - doc: docs/adr/0034-callback-and-reading-lines.md
+        heading: [ 裁决, 3. 描述格式的取舍（裁决 4） ]
+        fp: d8242ee18d0d
+        conclusionFp: 518967adc41d
+  - id: 0041-5
+    name: 通道名归类
+    theme: relations
+    versions:
+      - v: 1
+        text: channel 名按固定表归类为回调、注入、路由、跨进程、事件，其余归「通道」；不分大小写，@契约模块不影响
+        basedOn: [ 0020-12 ]
+        rules: [ L35 ]
+        state: current
+        at: 2026-10-28
+    source:
+      - doc: docs/adr/0041-mechanism-labels.md
+        heading: [ 裁决 ]
+        fp: aa7495fdd329
+        conclusionFp: 58f2ff41bada
+  - id: 0053-4
+    name: 关系写目的
+    theme: relations
+    versions:
+      - v: 1
+        text: 关系新增 purpose：≤ 20 字、从调用方视角写为了什么；description 照旧写机制
+        basedOn: [ SP1, SP6 ]
+        rules: [ M29 ]
+        state: current
+        at: 2026-10-30
+    source:
+      - doc: docs/adr/0053-panel-five-questions-and-contract.md
+        heading: [ 裁决, 一、描述契约（R1，已实现） ]
+        fp: 1c914821b8ad
+        conclusionFp: 16f7f15d99df
+  - id: 0060-2
+    name: 模块的否定边界
+    theme: relations
+    versions:
+      - v: 1
+        text: 模块可写至多 3 条 excludes「不负责什么 → 去向模块」，进确认指纹；核心模块缺失给 info
+        basedOn: [ SP1, SP3 ]
+        rules: [ M33 ]
+        state: current
+        at: 2026-11-02
+    source:
+      - doc: docs/adr/0060-understand-card-intent-first.md
+        heading: [ 结论, 2. 否定边界（M33，round19 V3） ]
+        fp: 96ea3d070c7b
+        conclusionFp: ce1d80e861d3
+  - id: 0066-4
+    name: 移动不改写关系端点
+    theme: relations
+    versions:
+      - v: 1
+        text: 降级、升级、合并、搬移后关系始终记精确成员，不合本层的关系搬到较深一端所在的草图
+        basedOn: [ SP5 ]
+        rules: [ X7d, X7j, X16 ]
+        state: current
+        at: 2026-11-13
+    source:
+      - doc: docs/adr/0066-one-round-full-edit-and-precise-endpoints.md
+        heading: [ 决策 ]
+        para: 2
+        fp: 6e0aa28bade6
+        conclusionFp: 55e880ebc543
