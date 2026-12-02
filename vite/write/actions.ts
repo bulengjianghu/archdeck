@@ -16,6 +16,7 @@ import {
   basisRefProblems,
   parseSay,
   designConclusions,
+  liveDecisions,
   applyDesignEdit,
   changeItems,
   closeHandoffById,
@@ -54,7 +55,7 @@ import {
   type SketchLifetime,
   type SketchSet,
 } from '../../src/model'
-import type { Link, OpenChange, UndescribedHint, WriteOpRef, WriteRejected, WriteResult } from '../../src/model'
+import type { Link, NoteDecision, OpenChange, UndescribedHint, WriteOpRef, WriteRejected, WriteResult } from '../../src/model'
 import { DESIGNS_DIR, SKETCHES_DIR, designSketches, isProjectId, readDesignInfo, readModelDir, readSketchVersion, sketchHash } from '../readModelDir'
 import { headModel, readModelAt } from '../readGit'
 import { SaidRequired, WriteFailure } from './atomic'
@@ -589,6 +590,9 @@ export function judgeDesignExplainer(
   return { ok: true, html: stampDesignBasis(index, target, stripBasisMeta(block.html)) }
 }
 
+/** R-08：决定的 basis 会不会改变原则目录（立 / 修订 / 取代结论）；只带 basedOn 的不会 */
+const changesPrinciples = (b: NoteDecision['basis']): boolean => !!b && (!!b.conclusion || !!b.revises || !!b.supersedesConclusions?.length)
+
 /** C1 design note（AP-11、TS-3、DL-92、DL-93）：按条隔离；带 keeps 的决定与 voidNote 要人的原话 */
 export async function writeNotes(ctx: WriteCtx, design: string, ops: readonly unknown[]): Promise<WriteResult> {
   designStatus(projectPath(ctx), design)
@@ -622,21 +626,24 @@ export async function writeNotes(ctx: WriteCtx, design: string, ops: readonly un
         }
         return
       }
-      // R-08（E3、CL-10）：认可设计即认可它的结论变化——已认可的设计不收改变原则的决定（新增带 basis、作废带 basis 的）；
+      const r = applyAgentNoteOp(notes, raw, at)
+      if (!r.ok) return void rejected.push({ op, kind, code: /要有|要给|只能|要是/.test(r.reason) ? 'field' : 'refused', message: r.reason })
+      // R-08（E3、CL-10）：认可设计即认可它的结论变化。已认可的设计上按写入前后比：
+      // 凡让带 basis 的决定失效（作废、被新决定取代）都拒；新增的决定只拒改变原则目录的（立 / 修订 / 取代结论），只带 basedOn 的照收。
       // 要改就先撤回认可（回到待认可），重新说一说再认可
       if (info.status === 'accepted') {
-        const o = raw as { op?: unknown; basis?: unknown; id?: unknown }
-        const voids = kind === 'voidNote' && notes.decisions.some(d => d.id === o.id && d.basis)
-        if ((kind === 'noteDecision' && o.basis !== undefined && o.basis !== null) || voids)
+        const before = new Set(liveDecisions(notes).map(d => d.id))
+        const after = new Set(liveDecisions(r.notes).map(d => d.id))
+        const lost = liveDecisions(notes).filter(d => d.basis && !after.has(d.id))
+        const added = liveDecisions(r.notes).filter(d => !before.has(d.id) && changesPrinciples(d.basis))
+        if (lost.length || added.length)
           return void rejected.push({
             op,
             kind,
             code: 'state',
-            message: '设计已认可：改变原则的决定（立 / 修订 / 取代结论、作废带依据的决定）要先撤回认可回到待认可，重新说一说再认可（E3、CL-10）',
+            message: `设计已认可：${lost.length ? `会让带依据的决定 ${lost.map(d => d.id).join('、')} 失效` : '新决定会立 / 修订 / 取代结论'}——要先撤回认可回到待认可，重新说一说再认可（E3、CL-10）`,
           })
       }
-      const r = applyAgentNoteOp(notes, raw, at)
-      if (!r.ok) return void rejected.push({ op, kind, code: /要有|要给|只能|要是/.test(r.reason) ? 'field' : 'refused', message: r.reason })
       // AP-77（第二十九轮）：basis 引不存在或已取代的结论 / 原则，这一条不收（点名 basis.ref 与那个引用）
       if (kind === 'noteDecision') {
         const d = r.notes.decisions.find(x => x.id === r.id)

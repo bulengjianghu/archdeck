@@ -214,7 +214,7 @@ describe('R-02、R-03 写入层：算不出的写法不收；能算的归档真�
 })
 
 describe('R-08 已认可的设计不收改变原则的决定（E3、CL-10）', () => {
-  it('认可后：带 basis 的新决定、作废带 basis 的决定 → state；不带 basis 的照收', async () => {
+  it('认可后：立结论的新决定、作废或取代带 basis 的决定 → state；不带 basis、只带 basedOn 的照收', async () => {
     seed({ createdAt: '2026-12-02' })
     expect((await note({ basis: { basedOn: ['SP1'] }, changes: [KEY] })).outcome).toBe('applied')
     expect((await accept({ final: '新增 X', rounds: 1, gaps: [], pending: [] })).outcome).toBe('applied')
@@ -224,6 +224,14 @@ describe('R-08 已认可的设计不收改变原则的决定（E3、CL-10）', (
     const v = await writeNotes({ ...agent, said: '这条作废' }, 'd', [{ op: 'voidNote', id: 'd1', reason: '不要了' }])
     expect(v.rejected[0]).toMatchObject({ code: 'state' })
     expect((await note({})).outcome).toBe('applied')
+    // 复核：不带 basis、但取代带 basis 的 d1 的新决定 → 也会让它失效，拒
+    const sup = await note({ supersedes: ['d1'] })
+    expect(sup.rejected[0]).toMatchObject({ code: 'state' })
+    expect(sup.rejected[0].message).toContain('d1')
+    // 收窄：只带 basedOn、不立不改结论的新决定照收（不把智能体推向写无根决定）
+    expect((await note({ basis: { basedOn: ['SP1'] } })).outcome).toBe('applied')
+    const live = (parse(read('designs/d/notes.yaml')) as { notes: { decisions: { id: string }[] } }).notes.decisions.map(d => d.id)
+    expect(live).toContain('d1')
   })
 })
 
