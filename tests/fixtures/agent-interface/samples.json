@@ -808,31 +808,26 @@
       {
         "kind": "module",
         "ref": "m:access.write",
-        "name": "描述写入"
-      },
-      {
-        "kind": "invariant",
-        "ref": "m:access.write#inv1",
-        "name": "写入只经写入层一个入口",
+        "name": "描述写入",
         "version": 1
       },
       {
         "kind": "domain-rule",
-        "ref": "PO-2",
+        "ref": "sd:docs/02-domain.md#rule:PO-2",
         "name": "PO-2"
       }
     ],
     "source": [
       {
-        "doc": "docs/adr/0098-standalone-product-and-agent-interface.md",
-        "heading": ["决策", "2. 界面只有三种动作：看、问、认可"],
+        "doc": "docs/adr/0019-human-owned-writes.md",
+        "heading": ["决策"],
         "para": 1,
         "fp": "8c21d4e0aa17",
         "conclusionFp": "5b0e9f3c2a11",
-        "status": "ok"
+        "status": "drift"
       }
     ],
-    "todo": ["t:principle.ref-old:m:access.write#inv1"]
+    "todo": ["t:principle.ref-old:m:access.write", "t:anchor.drift:cl:0019-1:0"]
   },
   "r29TraceUp": {
     "schemaVersion": 1,
@@ -881,7 +876,7 @@
       },
       {
         "kind": "domain-rule",
-        "ref": "PO-2",
+        "ref": "sd:docs/02-domain.md#rule:PO-2",
         "conclusion": "0019-1"
       }
     ],
@@ -993,7 +988,7 @@
       },
       {
         "key": "changed:module:access.write",
-        "text": "修改 页面写入",
+        "text": "修改 描述写入",
         "decisions": []
       }
     ],
@@ -1005,7 +1000,7 @@
       },
       {
         "id": "access.write",
-        "name": "页面写入",
+        "name": "描述写入",
         "why": "direct"
       },
       {
@@ -1056,7 +1051,7 @@
       "missing": [
         {
           "change": "changed:module:access.write",
-          "note": "还差：页面写入改了什么——认可时多写 refs.say"
+          "note": "还差：描述写入改了什么——认可时多写 refs.say"
         }
       ]
     },
@@ -1073,7 +1068,7 @@
         }
       ]
     },
-    "focus": ["先补页面写入那一项"],
+    "focus": ["先补描述写入那一项"],
     "undecided": [
       {
         "change": "changed:module:access.write",
@@ -1086,7 +1081,7 @@
     "action": "accept",
     "sketches": ["model"],
     "say": {
-      "final": "复述留痕：新增复述记录存最终一轮，页面写入多收 say；认可前必须说，过程只给本人",
+      "final": "复述留痕：新增复述记录存最终一轮，描述写入的认可端点多收 say；认可前必须说，过程只给本人",
       "rounds": 3,
       "gaps": [
         {
@@ -1108,7 +1103,7 @@
     "action": "design.approve",
     "design": "fuxu-liuhen",
     "targets": ["ds:fuxu-liuhen"],
-    "reason": "复述留痕：新增复述记录存最终一轮，页面写入多收 say；认可前必须说，过程只给本人",
+    "reason": "复述留痕：新增复述记录存最终一轮，描述写入的认可端点多收 say；认可前必须说，过程只给本人",
     "result": {
       "outcome": "applied",
       "summary": "起草中 → 已认可 · 带缺口 1",
@@ -1116,7 +1111,7 @@
     },
     "refs": {
       "say": {
-        "final": "复述留痕：新增复述记录存最终一轮，页面写入多收 say；认可前必须说，过程只给本人",
+        "final": "复述留痕：新增复述记录存最终一轮，描述写入的认可端点多收 say；认可前必须说，过程只给本人",
         "rounds": 3,
         "gaps": [
           {
@@ -1137,7 +1132,7 @@
     "anchors": [
       {
         "owner": "cl:0019-1",
-        "anchor": "sd:docs/adr/0019-human-owned-writes.md#决策/1",
+        "anchor": "sd:docs/adr/0019-human-owned-writes.md#决策~1",
         "status": "drift",
         "readonly": true,
         "fp": {
@@ -1162,12 +1157,23 @@
   "r29IssuePrinciple": {
     "kind": "principle.ref-old",
     "group": "fix",
-    "anchor": "t:principle.ref-old:m:access.write#inv1",
+    "anchor": "t:principle.ref-old:m:access.write",
     "module": {
       "id": "access.write",
       "name": "描述写入"
     },
-    "conclusion": "不变式引的是 0019·1 第 1 版，现行是第 2 版",
+    "conclusion": "模块引的是 0019·1 第 1 版，现行是第 2 版",
+    "principles": ["SP2"]
+  },
+  "r29IssueViolationTagged": {
+    "kind": "violation",
+    "group": "fix",
+    "anchor": "t:violation:access.write->present.dock",
+    "module": {
+      "id": "access.write",
+      "name": "描述写入"
+    },
+    "conclusion": "违反规则（新增）：描述写入 → 视图区——依赖只能向下",
     "principles": ["SP2"]
   }
 }

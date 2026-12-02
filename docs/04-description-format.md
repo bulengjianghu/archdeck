@@ -32,7 +32,7 @@ model/<项目>/
 |---|---|---|---|
 | AI（按代码生成） | `system.yaml`、`modules/`（骨架之下）、`actors.yaml`、`scenarios/`、`explainers/`（图解，§3.11）；设计版本各轮快照 `designs/<设计>/r<N>/`，含该轮说明 `revision.yaml`（E8）；设计说明 `designs/<设计>/notes/`（第二十一轮波 2）、设计里的图解 `designs/<设计>/explainers/`（第二十四轮，§3.11a）与讲法要求 `explainers/<模块 ID>.notes.md`（第二十一轮波 1，ADR-0063） | 智能体经 CLI / MCP：当前描述 `modules/`、`scenarios/` 与 `source.commit` 只经 `describe write`（ADR-0098 修订 B1，AP-37；不手改），图解 `explainer write`，设计记录 `design note`；页面只在「重新讲」时写单个模块的图解与讲法要求（PO-5） | — |
 | 人（架构师、负责人） | 草图：`intent/*.yaml`（骨架等持久草图）、`designs/<设计>/sketches/*.yaml`；`rules.yaml`（AI 重新生成时不改动，§3.8）；`source-ignore.yaml`（忽略项）；`designs/<设计>/design.yaml`（目标、状态、基线、ADR、认可偏差 `accepted`、放行 `waivers`、评审意见 `revisions[].feedback`——不含每轮说明，E8）；`reviewed.yaml`（确认记录，§3.9）；`intent/roles.yaml`（角色） | **意图归人、执笔归智能体**：草图、设计目标、设计状态（回到起草、放弃）、角色由智能体经 CLI / MCP 按人的意思写（关口动作带人的原话，DR-5），写入层原子落盘（AP-5、WR-5）。**指纹（ADR-0098 G0-1 c）**：起草中设计的草图不登记，人在界面认可时登记（认可 = 人接手），回到起草时去掉；`design.yaml`、`intent/roles.yaml` 等经写入层写时同步登记。**页面只写认可类**（PO-2）：设计认可（`approval`、`status`）、认可偏差（`accepted`）、写理由放行（`waivers`）、确认记录追加或按模块更新（Z1）、例外与忽略项（只追加、必须写理由）。评审意见不再由页面写（PO-6）。`designs/<设计>/changes.json` 随写入维护（DL-3），**不登记指纹**；人手改任何人拥有的文件后仍要 `arch own` | 记在 `governance/owned.json`：写入层与页面认可自动更新，人手改后 `npm run arch -- own` 登记，`lint:model` 不符即报错 `owned.changed`；**起草中设计的 `sketches/*.yaml` 不登记、不查**（认可时登记，G0-1）；`changes.json`、`estimate.json`、`notes/`、`notes.yaml`、`*.notes.md` 不在指纹清单里 |
-| 人（原则，第二十九轮） | `principles/`（目标、原则、结论，§3.12） | 只经设计改（ADR-0099 E3）：设计认可写目标态、归档转现行，与意图晋升同一次写入；首次回填由智能体 `principles write --bootstrap` 写（AP-76），之后不再经它写 | 记在 `owned.json`：写入层自动更新；回填后人 `arch own` 登记 |
+| 人（原则，第二十九轮） | `principles/`（目标、原则、结论，§3.12） | 只经设计改（ADR-0099 E3）：设计认可只在设计副本里写目标态，归档时才写进根目录、转现行，与意图晋升同一次写入（CL-10）；首次回填由智能体 `principles write --bootstrap` 写（AP-76），之后不再经它写 | 记在 `owned.json`：写入层自动更新；回填后人 `arch own` 登记 |
 | 命令行、agent 接口与页面认可 | `governance/`（含决定记录 `decisions.jsonl`，§6） | 页面认可写决定记录、own、baseline（PO-8）；其余只读 | — |
 
 - 骨架只描述层、第二级模块与第二级之间的关系（自草图 v2 起，根草图带第二级关系，晋升后由骨架拥有；`modules/` 里同 ID 的关系只能补 `interface`、`payload`、`via` 等骨架没写的字段）；AI 只能用 `parent: <第二级 ID>` 往骨架之下挂子模块，对骨架里的模块只能补草图没写的字段，不得重定义已写的字段（X1，`lint:model` 报 `sketch-redefined`）。没有 `intent/skeleton.yaml` 的旧描述仍可把层写在 `modules/layers.yaml`（兼容期）。
@@ -749,7 +749,7 @@ conclusions:
 
 ```yaml
 # modules/<区域>.yaml
-- id: model.write
+- id: access.write
   conclusions: [0019-1, 0098-3]           # 这个模块的边界落实哪些结论；可写 0019-1@v1 钉版本
   invariants:
     - { text: 写入只经写入层一个入口, conclusion: 0098-5 }
@@ -760,6 +760,7 @@ rules:
 
 - **怎么拆**：一条结论 = 一个可核验的决定（读代码或描述能判断它成立不成立）；「为了 X」写成 `for`，「因为 Y 原则」写成 `basedOn`，不写进 `text`。拿不准基于哪条原则时不写——留给体检（C4-2）出「无根」清单，不编造。
 - **主题**：一条结论一个主题；新主题先在 `themes` 登记。
+- **目标态**：已认可未实现的修订只在设计副本里（`state: target`），根目录不写；有目标版时上一版仍是现行（CL-5、CL-10）。
 - **修订与取代**（M4）：同一条结论改了说法 → 加一个版本（编号不变）；另立一条接替 → 新结论 `supersedes`。都只经设计（§5 决定的 `basis`）；回填时历史上的修订关系按 ADR 头部的「取代 / 修订」如实写成版本与 `supersedes`。
 - **来源**：从文档抽出的结论写 `source`；指纹由命令行算（`npm run arch -- anchor check` 给出建议值），不手算。
 - `lint:model` 检查：失效引用（错误）、基于成环（错误）、锚点失效（错误）；引用旧版本 / 已取代、声称落实却违反、无人引用的原则、依据变了、锚点漂移、无落点的结论进核对（TD-29）；旧字段 `adrs`、不变式 `adr` 提示迁移（info）。
@@ -986,6 +987,7 @@ notes:
 - **设计说明**：每个新增或修改的实体写 `designNote`，说清为什么这样设计、取舍是什么。
 - **本轮说明**：写在该轮的 `revision.yaml`（`date`、`summary`、`questions`）；AI 起草或修改任何一轮都**不碰 `design.yaml`**——它是人拥有的文件，改了即 `owned.changed`（X6）。
 - **新一轮**（可选的展开轮）：评审意见由人在对话里告诉智能体，智能体记进设计记录（`design note`，待定或决定）；人仍可直接写 `design.yaml` 的 `feedback` 后 `arch own`，页面不再记录评审意见（PO-6）。之后由 AI 把上一轮整份复制为新一轮修改（复制后改写新一轮的 `revision.yaml`）；旧轮次不再改动。
+- **`createdAt`**（第二十九轮，CL-11）：`design.yaml` 的新建时间（ISO 8601），写入层 `design new` 时写入；没有的设计算第二十九轮之前的旧设计，不查「无根」。
 - 设计版本同样要求 `lint:model` 0 个错误（逐轮校验）。
 
 ### 按草图扩展
