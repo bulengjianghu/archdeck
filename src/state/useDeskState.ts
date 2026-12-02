@@ -10,6 +10,7 @@ import { createTodo } from './desk/browse/todo'
 import { computed, ref, shallowRef, watch } from 'vue'
 import type { Router } from 'vue-router'
 import {
+  checksUnrooted,
   RELATION_TYPES,
   depGroupOf,
   DEP_GROUPS,
@@ -109,6 +110,7 @@ import { createDialogue, NO_AGENT, type AgentTransport } from './desk/dialogue'
 import { createSay, NO_PERSONAL, type PersonalPort, type SayHistoryEvent } from './desk/say'
 import { createExplainerQueue } from './desk/edit/explainerQueue'
 import { createDecisions } from './desk/browse/decisions'
+import { basisViews } from './desk/browse/basisView'
 import { createGovernanceConfirm } from './desk/browse/governanceConfirm'
 
 export type { ImpactQuery, Selection, Toggles, DocRef, Tab, TabGroup, ViewKind, Subject, LayoutContext, WorkspaceState, Lens, Fill, Locate } from './transition'
@@ -583,6 +585,7 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     ...(options.history ? { history: options.history } : {}),
     ...(options.trace ? { trace: options.trace } : {}),
     todoCount: () => todo.project.value?.count ?? 0,
+    noDecision: () => edit.noDecision.value,
   })
   // ── 线 H（ADR-0089）：编辑层——草图的行、总是画出的被改动关系、改动晕与徽标（只在编辑态；校验与改动清单读设计索引，不受影响） ──
   /**
@@ -650,6 +653,16 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     design: noteDesign,
     notes: computed(() => parsedRecord.value.notes),
     issues: computed(() => parsedRecord.value.issues),
+    /** ⑨、⑯（SY-44、SY-45）：每条决定的依据视图（记号、已生效 / 目标、落点模块）；无根只在 CL-11 要查的设计里标 */
+    basis: computed(() => {
+      const p = index.value?.principles
+      const info = noteDesign ? designs.value.find(d => d.id === noteDesign) : undefined
+      return basisViews(noteDesign ?? '', parsedRecord.value.notes, p, !!p && checksUnrooted(info?.createdAt))
+    }),
+    /** ⑯：设计目标（design.yaml 的 goal） */
+    goal: computed(() => (noteDesign ? (designs.value.find(d => d.id === noteDesign)?.goal ?? '') : '')),
+    /** ⑯：在资料区打开这份设计的「方案」标签 */
+    openPlan: () => noteDesign && workspaceDispatch({ type: 'open', doc: { kind: 'plan', design: noteDesign } }),
     /** 血缘关系的中文名（搬移 / 合并 / 拆分） */
     lineageLabel: NOTE_LINEAGE_LABEL,
     /** 设计已实现 / 已放弃时只看 */

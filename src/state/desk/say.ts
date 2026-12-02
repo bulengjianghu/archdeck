@@ -104,9 +104,11 @@ export interface SayState {
   reentry: ReEntryCard | null
   /** R5：待回忆 N 题（稍后的回忆留在侧栏页头）；0 = 不显示 */
   pendingRecall: { from: string; to: string; questions: RecallQuestion[] } | null
+  /** SY-43（Q2）：检查单里「标待定」的改动项键（按设计；认可时进 say.pending，任务单另列、不进待做） */
+  pending: Readonly<Record<string, readonly string[]>>
 }
 
-export const EMPTY_SAY: SayState = { barMode: 'ask', session: null, predict: null, recall: null, reentry: null, pendingRecall: null }
+export const EMPTY_SAY: SayState = { barMode: 'ask', session: null, predict: null, recall: null, reentry: null, pendingRecall: null, pending: {} }
 
 export type SayAction =
   | { type: 'setBarMode'; mode: 'ask' | 'say' }
@@ -120,6 +122,7 @@ export type SayAction =
   | { type: 'setReason'; text: string }
   | { type: 'checkReason'; turn: string }
   | { type: 'markPending'; changes: string[] }
+  | { type: 'togglePending'; design: string; key: string }
   | { type: 'startPredict'; principle: string; name: string; text: string; review: boolean }
   | { type: 'togglePick'; module: string }
   | { type: 'reveal'; expected: string[] }
@@ -213,6 +216,11 @@ export function sayTransition(s: SayState, a: SayAction): SayState {
       return s.session && m ? { ...s, session: { ...s.session, mark: { ...m, pending: [...new Set([...m.pending, ...a.changes])] } } } : s
     }
     // 视图区一次一个主语（SY-38，议）：猜一猜与回忆互相替换；说到一半（还有在跑的回合）时不开
+    case 'togglePending': {
+      const cur = s.pending[a.design] ?? []
+      const next = cur.includes(a.key) ? cur.filter(k => k !== a.key) : [...cur, a.key]
+      return { ...s, pending: { ...s.pending, [a.design]: next } }
+    }
     case 'startPredict':
       if (s.session?.rounds.some(r => r.status === 'running')) return s
       return {
@@ -346,12 +354,16 @@ export function approveView(s: SaySession | null): ApproveView {
  * DR-25、SY-7：认可时交给写端点的 say——最终一轮复述（认可理由 = 最后一轮人说的话），轮数，理解缺口（公开），标待定的改动。
  * 还有设计未定、没标待定也没补决定时不给（呈现层先让人二选一）
  */
-export function approvePayload(s: SaySession | null): ApproveSay | null {
+export function approvePayload(s: SaySession | null, marked: readonly string[] = []): ApproveSay | null {
   const v = approveView(s)
   if (!s || !v.latest) return null
   const final = s.mark?.reason.trim() ? `${v.latest.text}\n\n为什么先认可：${s.mark.reason.trim()}` : v.latest.text
-  return approveSay(final, s.rounds.filter(r => r.status === 'done').length, v.done ? [] : v.gaps, s.mark?.pending ?? [])
+  return approveSay(final, s.rounds.filter(r => r.status === 'done').length, v.done ? [] : v.gaps, [...(s.mark?.pending ?? []), ...marked])
 }
+
+/** SY-43（Q2）：没有决定说明、也没标待定的改动——认可端点会拒（409），呈现层先拦并说清楚 */
+export const undecidedChanges = (noDecision: readonly string[], s: SaySession | null, marked: readonly string[] = []): string[] =>
+  noDecision.filter(k => !marked.includes(k) && !(s?.mark?.pending ?? []).includes(k))
 
 /** ⑩c：还没处理的设计未定（既没标待定、也没回去补决定）——有就不能「仍要认可」以外的路径放行 */
 export const unresolvedUndecided = (s: SaySession | null): string[] =>
@@ -424,6 +436,8 @@ export interface SayInputs {
   trace?: (anchor: string) => Promise<string[]>
   /** 核对件数（desk.todo）与结论文字（回忆题的参考答案） */
   todoCount?: () => number
+  /** SY-43（Q2）：打开的设计里没有决定说明的改动项键（desk.edit.noDecision） */
+  noDecision?: () => readonly string[]
   conclusionText?: (id: string) => string
   now?: () => string
 }
@@ -433,6 +447,11 @@ export function createSay(i: SayInputs) {
   const state: ShallowRef<SayState> = shallowRef(EMPTY_SAY)
   let seq = 0
   const nextTurn = () => `say-${session}-${++seq}`
+  /** 当前说一说那份设计在检查单里标待定的改动 */
+  const marked = () => {
+    const d = state.value.session?.design
+    return d ? (state.value.pending[d] ?? []) : []
+  }
   const dispatch = (a: SayAction) => void (state.value = sayTransition(state.value, a))
   // 推送只在第一次发出说一说时订阅（没说过就不占推送通道）
   let unsubscribe: (() => void) | null = null
@@ -529,8 +548,13 @@ export function createSay(i: SayInputs) {
     },
     markPending: (changes: string[]) => dispatch({ type: 'markPending', changes }),
     approveView: () => approveView(state.value.session),
-    approvePayload: () => approvePayload(state.value.session),
+    approvePayload: () => approvePayload(state.value.session, marked()),
     unresolved: () => unresolvedUndecided(state.value.session),
+    /** Q2：检查单里「标待定」/ 取消（按设计） */
+    togglePending: (design: string, key: string) => dispatch({ type: 'togglePending', design, key }),
+    pendingOf: (design: string): readonly string[] => state.value.pending[design] ?? [],
+    /** Q2：没有决定说明、也没标待定的改动（有就不能确认认可） */
+    undecidedChanges: () => undecidedChanges(i.noDecision?.() ?? [], state.value.session, marked()),
     // ── 猜一猜 ──
     startPredict: (p: { principle: string; name: string; text: string; review?: boolean }) =>
       dispatch({ type: 'startPredict', principle: p.principle, name: p.name, text: p.text, review: !!p.review }),

@@ -12,6 +12,7 @@ import CopyRef from '../shared/CopyRef.vue'
 import EvidenceLink from '../panel/EvidenceLink.vue'
 import WriteForm from '../panel/WriteForm.vue'
 import { CHECK_KIND_LABELS, CHECK_KINDS, CHECK_REMINDERS, type CheckItem, type CheckKind } from '@/state/desk/edit/checklist'
+import { sayRefs } from '../say/sayRefs'
 
 const desk = useDesk()
 const e = desk.edit
@@ -30,12 +31,28 @@ const WAITING: Partial<Record<CheckKind | 'structure', string>> = {
   structure: '待智能体补调用方或改挂',
   open: '提醒：不拦认可；要定就在对话里定，智能体记录',
   explainer: '提醒：智能体写图解，或在图解标签里「重新讲 ›」',
+  decision: '待智能体补「基于」，或升为一条新结论并连上原则 / 目标（SY-11）',
 }
 const FOLD = 5
 const unfolded = ref(new Set<CheckKind>())
 const open = ref(new Set<string>())
 const kinds = computed<CheckKind[]>(() => [...new Set([...CHECK_KINDS, ...(checks.value?.items.map(x => x.kind) ?? [])])])
-const groups = computed(() => kinds.value.map(kind => ({ kind, items: checks.value?.items.filter(x => x.kind === kind) ?? [] })).filter(g => g.items.length))
+// 「改动没有决定说明」（Q2）单独列：要按项键标待定，见下面 noDecision
+const groups = computed(() =>
+  kinds.value
+    .filter(k => k !== 'change')
+    .map(kind => ({ kind, items: checks.value?.items.filter(x => x.kind === kind) ?? [] }))
+    .filter(g => g.items.length),
+)
+/**
+ * SY-13、SY-43（第二十九轮 Q2）：每项改动都要有决定说明——没有的逐项列出，不拦认可；
+ * 认可时它要么被决定覆盖、要么标「待定，先不实现」（任务单另列、不进待做），否则认可端点会拒
+ */
+const refs = sayRefs(desk)
+const design = computed(() => (desk.version && 'design' in desk.version ? desk.version.design : null))
+const noDecision = computed(() => desk.edit.noDecision.value)
+const pendingSet = computed(() => new Set(design.value ? desk.say.pendingOf(design.value) : []))
+const togglePending = (key: string) => design.value && desk.say.togglePending(design.value, key)
 const keyOf = (it: CheckItem, k: number) => `${it.kind}:${it.handoff ?? it.drift?.key ?? it.record?.id ?? it.module ?? it.relation ?? it.mount ?? ''}:${k}`
 const hasTarget = (it: CheckItem) => !!(it.mount || it.module || it.relation)
 /** E7（第二十九轮，87 §5 第 4 项）：条目接「依据 ›」——关系 r:、模块 m:，上下文按打开的设计补（desk.basis.anchorOf）；只关一张草图的不接 */
@@ -128,6 +145,28 @@ watch(
         还有 {{ g.items.length - FOLD }} 条
       </button>
     </div>
+    <div v-if="noDecision.length" class="check-group" data-check="change" data-testid="check-no-decision">
+      <p class="q2-head">
+        每项改动都有决定说明：还差 {{ noDecision.length - noDecision.filter(k => pendingSet.has(k)).length }} 项<span class="muted"
+          >（不拦检查单；认可时要么补决定，要么标待定）</span
+        >
+      </p>
+      <ul>
+        <li v-for="k in noDecision" :key="k" class="check-row remind" data-testid="check-item" data-kind="change" :data-key="k">
+          <span class="line">
+            <span class="dot" aria-hidden="true" />
+            <span class="text"><span class="kind">改动没有决定说明</span> · {{ refs.changeText(k) }}</span>
+          </span>
+          <span class="acts">
+            <span class="wait">{{ pendingSet.has(k) ? '已标「待定，先不实现」：任务单另列，不进待做' : '待智能体补一条决定，或在这里标待定' }}</span>
+            <button class="lk" data-testid="check-pending" :aria-pressed="pendingSet.has(k)" @click="togglePending(k)">
+              {{ pendingSet.has(k) ? '取消待定' : '标待定' }}
+            </button>
+            <CopyRef :text="`架构台 · 设计「${desk.versions.design.value?.name ?? ''}」改动没有决定说明：${refs.changeText(k)}（项键 ${k}）`" />
+          </span>
+        </li>
+      </ul>
+    </div>
     <p v-if="checks.handoffHidden" class="muted small" data-testid="handoff-hidden" :title="checks.handoffHiddenWhy">
       另有 {{ checks.handoffHidden }} 条旧交接不列（已写进记录 / 流程动作 / 已结项 / 认可之后的实现工作）
     </p>
@@ -148,6 +187,16 @@ watch(
   font-weight: 400;
   font-size: 11px;
   color: var(--text-2);
+}
+
+.q2-head {
+  margin: 6px 0 2px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.q2-head .muted {
+  font-weight: 400;
 }
 
 .check-row .kind {

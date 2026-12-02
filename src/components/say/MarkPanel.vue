@@ -23,7 +23,14 @@ const check = computed(() => m.value.check)
 const checking = computed(() => check.value?.status === 'running')
 const checked = computed(() => check.value?.status === 'done' || check.value?.status === 'error')
 const dimLabel = (k?: string) => SAY_DIMENSIONS.find(d => d.key === k)?.label ?? '缺口'
-const blocked = computed(() => desk.edit.approval.acceptBlocked.value)
+/** 检查单拦着；或 Q2：还有改动没有决定说明、也没标待定（认可端点会拒，SY-13、SY-43） */
+const blocked = computed(() => {
+  if (desk.edit.approval.acceptBlocked.value) return desk.edit.approval.acceptBlocked.value
+  // 「仍要认可：标待定」这一下会把识别出的设计未定标上待定，它们不算
+  const marking = new Set(desk.say.unresolved())
+  const left = desk.say.undecidedChanges().filter(k => !marking.has(k))
+  return left.length ? `还有 ${left.length} 项改动没有决定说明：在检查单里「标待定」，或让智能体补决定` : null
+})
 
 function next() {
   if (!checked.value) return say.checkReason()

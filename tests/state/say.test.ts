@@ -11,6 +11,7 @@ import {
   recallQuestions,
   sayMarks,
   sayTransition,
+  undecidedChanges,
   unresolvedUndecided,
   type PersonalPort,
   type SayState,
@@ -214,5 +215,20 @@ describe('协调者 createSay', () => {
     const first = rig(null)
     await first.say.enter()
     expect(first.say.state.value.reentry).toBeNull()
+  })
+})
+
+describe('改动的决定说明：检查单标待定（SY-43、Q2）', () => {
+  it('标待定按设计记、再点取消；没决定说明又没标待定的才挡认可；认可带的 pending 合并界面标的', () => {
+    let s = sayTransition(EMPTY_SAY, { type: 'togglePending', design: 'd', key: 'k1' })
+    expect(s.pending).toEqual({ d: ['k1'] })
+    s = sayTransition(s, { type: 'togglePending', design: 'd', key: 'k3' })
+    expect(undecidedChanges(['k1', 'k2', 'k3'], s.session, s.pending.d)).toEqual(['k2'])
+    s = sayTransition(s, { type: 'togglePending', design: 'd', key: 'k3' })
+    expect(s.pending.d).toEqual(['k1'])
+    s = start(s)
+    s = sayTransition(s, { type: 'send', turn: 't1', text: '第一轮' })
+    s = sayTransition(s, { type: 'event', event: done('t1', resp({ coverage: { ok: true, missing: [] } })) })
+    expect(approvePayload(s.session, s.pending.d)?.pending).toEqual(['k1'])
   })
 })

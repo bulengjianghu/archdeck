@@ -23,7 +23,12 @@ const shown = computed(() => (approve.value && !showAll.value ? rounds.value.sli
 const folded = computed(() => (approve.value && !showAll.value ? rounds.value.slice(0, -1) : []))
 const foldText = computed(() => folded.value.map(r => `第 ${r.n} 轮：${r.text.length > 18 ? `${r.text.slice(0, 18)}…` : r.text}`).join('；'))
 const n = computed(() => rounds.value.length)
-const blocked = computed(() => desk.edit.approval.acceptBlocked.value)
+/** 检查单拦着；或 Q2：还有改动没有决定说明、也没标待定（认可端点会拒，SY-13、SY-43） */
+const blocked = computed(() => {
+  if (desk.edit.approval.acceptBlocked.value) return desk.edit.approval.acceptBlocked.value
+  const left = desk.say.undecidedChanges()
+  return left.length ? `还有 ${left.length} 项改动没有决定说明：在检查单里「标待定」，或让智能体补决定` : null
+})
 function again() {
   ;(document.getElementById('say-text') as HTMLTextAreaElement | null)?.focus()
 }

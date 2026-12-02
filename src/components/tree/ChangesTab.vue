@@ -23,6 +23,7 @@ import EvidenceLink from '../panel/EvidenceLink.vue'
 import AcceptDialog from '../infobar/AcceptDialog.vue'
 import { sixCounts } from '../sketch/labels'
 import { CHANGE_CHIP, changeRowTitle, changeSteps } from './changeRow'
+import { sayRefs } from '../say/sayRefs'
 
 const desk = useDesk()
 const changes = desk.edit.changes
@@ -47,6 +48,8 @@ function startSay() {
 }
 /** H19：认可的决定记录（design.yaml 的 approval；有项目级决定记录时以它为准） */
 const acceptedBy = computed(() => desk.decisions.accepted.value)
+/** ⑩b：待定改动的人话（改动 ② 与一句话） */
+const sayRefsOf = sayRefs(desk)
 const tasks = computed(() => approval.tasks.value)
 const rowOf = computed(() => new Map((tasks.value?.rows ?? []).filter(r => r.n !== null && !r.provisional).map(r => [r.n!, r])))
 const withdrawn = computed(() => tasks.value?.state === 'withdrawn')
@@ -155,8 +158,33 @@ function hoverItem(it: { n: number; modules: string[]; relations: string[] } | n
     <!-- H19：认可后的决定记录卡 -->
     <div v-if="isDesign && taskMode && !withdrawn" class="decision-card" data-testid="accept-record">
       <template v-if="acceptedBy">
-        设计认可：{{ acceptedBy.who }} · {{ acceptedBy.when }}<template v-if="acceptedBy.reason"> · 理由「{{ acceptedBy.reason }}」</template>
-        <span class="muted"> · 已写入决定记录</span>
+        <!-- ⑩b（DR-25、SY-7）：带说一说的认可——理由就是最后一轮原话（公开）；理解缺口计数，设计未定的改动标待定、不计数 -->
+        <template v-if="acceptedBy.say">
+          设计认可：{{ acceptedBy.who }} · {{ acceptedBy.when }}<template v-if="acceptedBy.say.gaps.length"> · 带缺口 {{ acceptedBy.say.gaps.length }}</template
+          ><template v-if="acceptedBy.say.pending.length"> · 待定 {{ acceptedBy.say.pending.length }}</template>
+          <span class="muted"> · 说了 {{ acceptedBy.say.rounds }} 轮 · 已写入决定记录</span>
+          <div class="said" data-testid="accept-record-say">
+            <p class="said-h">认可理由：你最后一轮的原话<span class="muted"> · 公开</span></p>
+            <p class="said-t">{{ acceptedBy.say.final }}</p>
+            <template v-if="acceptedBy.say.gaps.length">
+              <p class="said-h">带着认可的缺口 · 理解缺口 {{ acceptedBy.say.gaps.length }}<span class="muted"> · 公开</span></p>
+              <ul>
+                <li v-for="(g, k) in acceptedBy.say.gaps" :key="k">{{ g.note }}</li>
+              </ul>
+            </template>
+            <template v-if="acceptedBy.say.pending.length">
+              <p class="said-h">待定，先不实现<span class="muted"> · 不计数，不进待做</span></p>
+              <ul>
+                <li v-for="k in acceptedBy.say.pending" :key="k">{{ sayRefsOf.changeText(k) }}</li>
+              </ul>
+              <p class="muted">要把它定下来：另开一个后续设计（推荐），或回到起草——那会撤回本次认可。</p>
+            </template>
+          </div>
+        </template>
+        <template v-else>
+          设计认可：{{ acceptedBy.who }} · {{ acceptedBy.when }}<template v-if="acceptedBy.reason"> · 理由「{{ acceptedBy.reason }}」</template>
+          <span class="muted"> · 已写入决定记录</span>
+        </template>
       </template>
       <template v-else
         >设计认可：{{ approval.approvedAt()?.slice(0, 16).replace('T', ' ') ?? '' }}<span class="muted"> · 认可时登记了各张草图的指纹</span></template
@@ -319,6 +347,23 @@ function hoverItem(it: { n: number; modules: string[]; relations: string[] } | n
 </template>
 
 <style scoped>
+.decision-card .said {
+  margin-top: 6px;
+  font-size: 12px;
+}
+.decision-card .said-h {
+  margin: 6px 0 2px;
+  font-weight: 600;
+}
+.decision-card .said-t {
+  margin: 0;
+  white-space: pre-wrap;
+}
+.decision-card .said ul {
+  margin: 0;
+  padding-left: 16px;
+}
+
 .stage-head {
   margin: 8px 10px 2px;
   font-size: 12px;

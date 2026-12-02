@@ -3,7 +3,7 @@
  * 判断两个锚点是否相同、给主语芯片生成文字。锚点跟着主语走：模块（含下钻后无选中时的父模块）、步骤、系统、关系、束、场景、其他对象；
  * 只有真的没有主语时为无。不记录会话，也不决定什么时候换锚点（那是协调者的事）。
  */
-import { pairEndModule, type Anchor, type ModelIndex } from '@/model'
+import { currentVersion, pairEndModule, type Anchor, type ModelIndex } from '@/model'
 import { pairEnds, type Subject } from '../../transition'
 
 export function sameAnchor(a: Anchor, b: Anchor): boolean {
@@ -85,6 +85,16 @@ export function anchorText(index: ModelIndex | null, a: Anchor, nameOf?: (id: st
       if (kind === 'actor' || kind === 'module') return name(id)
       if (kind === 'file') return id.split('/').pop() ?? id
       if (kind === 'dep') return id.split('->').map(name).join(' → ')
+      // 第二十九轮（原则类主语，ui-principle 转来）：芯片写名字——目标、原则写名字；结论写编号（0019·1）与现行文字的开头
+      const p = index?.principles
+      if (kind === 'goal') return p?.goals.get(id)?.name ?? id
+      if (kind === 'principle') return p?.principles.get(id)?.name ?? id
+      if (kind === 'conclusion') {
+        const c = p?.conclusions.get(id)
+        const t = c ? ((currentVersion(c) ?? c.versions[c.versions.length - 1])?.text ?? '') : ''
+        const label = id.replace(/^(\d{4})-(\d+)$/, '$1·$2')
+        return t ? `${label} ${t.length > 16 ? `${t.slice(0, 16)}…` : t}` : label
+      }
       return id
     }
     case 'none':

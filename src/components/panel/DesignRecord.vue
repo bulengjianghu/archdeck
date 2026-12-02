@@ -7,6 +7,7 @@
  */
 import { computed, ref } from 'vue'
 import { useDesk } from '@/state/inject'
+import { UNROOTED_TEXT } from '@/state/desk/browse/basisView'
 
 const desk = useDesk()
 const rec = desk.record
@@ -18,6 +19,8 @@ type NoteOpen = Notes['open'][number]
 const notes = computed(() => rec.notes.value)
 const total = computed(() => notes.value.decisions.length + notes.value.lineage.length + notes.value.open.length)
 const opened = ref<string | null>(null)
+/** ⑨（SY-44）：决定的依据视图（记号、已生效的约束 / 还没生效的目标） */
+const basisOf = (id: string) => rec.basis.value.get(id)
 /** DR-23：决定记录两组 */
 const dec = desk.decisions
 const byHuman = computed(() => dec.rows.value.filter(r => r.byHuman))
@@ -68,7 +71,10 @@ const groups = computed(() => [
 
 <template>
   <div class="design-record" data-testid="design-record">
-    <p class="cap">设计记录 {{ total }} 条 <span class="muted">· 讨论里定下的事，AI 每轮都读</span></p>
+    <p class="cap">
+      设计记录 {{ total }} 条 <span class="muted">· 讨论里定下的事，AI 每轮都读</span>
+      <button v-if="rec.design && notes.decisions.length" class="link plan" data-testid="open-plan" @click="rec.openPlan()">看方案 ›</button>
+    </p>
     <p v-if="!total" class="muted small">还没有。讨论里定下的取舍、搬移与待定，智能体会记在这里。</p>
     <p v-for="(x, n) in rec.issues.value" :key="`i${n}`" class="warn small" data-testid="record-issue">{{ x }}</p>
     <template v-for="g in groups" :key="g.k">
@@ -83,6 +89,9 @@ const groups = computed(() => [
               <span class="nm">{{ headOf(g.k, e) }}</span>
               <span v-if="g.k === 'l'" class="tag">{{ NOTE_LINEAGE_LABEL[(e as NoteLineage).kind] }}</span>
               <span v-if="g.k === 'q' && (e as NoteOpen).closed" class="tag done">已结</span>
+              <template v-if="g.k === 'd'">
+                <span v-for="x in basisOf(e.id)?.chips ?? []" :key="x.kind" class="tag" :class="x.kind" data-testid="record-basis-chip">{{ x.text }}</span>
+              </template>
               <span v-if="e.by === 'human'" class="muted by" title="最后由人改过">人</span>
             </button>
             <div v-if="opened === e.id" class="detail">
@@ -93,11 +102,40 @@ const groups = computed(() => [
                     <dd>{{ valueOf(e, f.key) }}</dd>
                   </template>
                 </template>
+                <template v-if="g.k === 'd' && basisOf(e.id)">
+                  <template v-if="basisOf(e.id)!.principles.length">
+                    <dt class="wide">基于的原则</dt>
+                    <dd class="wide">
+                      {{
+                        basisOf(e.id)!
+                          .principles.map(p => `${p.label} ${p.text}`.trim())
+                          .join('、')
+                      }}
+                    </dd>
+                  </template>
+                  <template v-if="basisOf(e.id)!.constraints.length">
+                    <dt class="wide">已生效的约束（管着这里）</dt>
+                    <dd class="wide" data-testid="record-constraints">
+                      <span v-for="c in basisOf(e.id)!.constraints" :key="c.ref" class="ref">{{ c.label }} {{ c.text }}</span>
+                    </dd>
+                  </template>
+                  <template v-if="basisOf(e.id)!.targets.length">
+                    <dt class="wide">已认可、还没生效的目标</dt>
+                    <dd class="wide" data-testid="record-targets">
+                      <span v-for="c in basisOf(e.id)!.targets" :key="c.ref" class="ref">{{ c.label }} {{ c.text }}</span>
+                    </dd>
+                  </template>
+                  <template v-if="basisOf(e.id)!.conclusion">
+                    <dt class="wide">立的结论</dt>
+                    <dd class="wide">{{ basisOf(e.id)!.conclusion!.name }}：{{ basisOf(e.id)!.conclusion!.text }}</dd>
+                  </template>
+                </template>
                 <template v-if="g.k === 'q' && (e as NoteOpen).closed">
                   <dt>结项</dt>
                   <dd>{{ (e as NoteOpen).closed!.decision ?? '已结' }}</dd>
                 </template>
               </dl>
+              <p v-if="g.k === 'd' && basisOf(e.id)?.unrooted" class="warn small" data-testid="record-unrooted">{{ UNROOTED_TEXT }}</p>
               <p class="muted small">{{ e.by === 'human' ? '人' : 'AI' }} · {{ e.at }}</p>
             </div>
           </li>
@@ -138,6 +176,24 @@ const groups = computed(() => [
 </template>
 
 <style scoped>
+.cap .plan {
+  margin-left: 6px;
+  font-size: 12px;
+}
+.tag.unrooted {
+  color: var(--warn, #c80);
+  border-color: var(--warn, #c80);
+}
+.ref {
+  display: block;
+}
+dt.wide,
+dd.wide {
+  grid-column: 1 / -1;
+}
+dd.wide {
+  padding-left: 8px;
+}
 .decisions .link.plain {
   border: none;
   background: none;

@@ -234,7 +234,22 @@ export function archModelPlugin(options: { modelRoot: string; root: string }): P
             return json(res, { error: '正文不是 JSON' }, 400)
           }
           if (a[2] === 'stop') return json(res, { stopped: runner.stop(project, (body as { turn?: string }).turn) })
-          startTurn({ modelRoot, root, runner, facts }, project, body).then(
+          startTurn(
+            {
+              modelRoot,
+              root,
+              runner,
+              facts,
+              // AP-75（第二十九轮）：说一说的材料与 arch say-context --json 同一份；读不到时上下文包里为 null
+              sayContext: async (p, design) => {
+                const [service, m] = await Promise.all([svc(), import('../scripts/agent/principles')])
+                const o = m.sayContextOut(service, { project: p, design })
+                return o.exit === 0 ? o.doc : null
+              },
+            },
+            project,
+            body,
+          ).then(
             r => (r.ok ? json(res, r) : json(res, { error: r.error }, r.status)),
             e => json(res, { error: e instanceof Error ? e.message : String(e) }, 500),
           )
