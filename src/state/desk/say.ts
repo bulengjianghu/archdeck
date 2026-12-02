@@ -78,7 +78,14 @@ export interface RecallQuestion {
   answer: string[] | string
   /** 「为什么」链接的去处（设计 ID 等） */
   ref?: string
+  /** N-03：题号——`<起>→<止>#<序号>`（序号是这一段全部题里的位置）；判断已答按它，不按题干 */
+  id?: string
 }
+
+/** N-03：给一段（起 → 止）的题编号 */
+export const withRecallIds = (from: string, to: string, qs: readonly RecallQuestion[]): RecallQuestion[] =>
+  qs.map((q, k) => ({ ...q, id: `${from}→${to}#${k}` }))
+
 export interface RecallAnswer {
   picked?: string[]
   text?: string
@@ -451,7 +458,12 @@ export async function pendingLater(personal: PersonalPort, project: string): Pro
   // 复核 R-11：只有「这一段答完」的那条（complete）才算覆盖；答了一部分的只把答过的题去掉
   const covered = since.some(r => r.complete === true && String(r.to ?? '') >= String(last.to ?? ''))
   if (covered) return null
-  return { from: last.from.slice(0, 10), to: String(last.to ?? '').slice(0, 10), answered: since.map(r => String(r.prompt ?? '')).filter(Boolean) }
+  // N-03：已答按题号（段 + 序号），不按题干——新出的题与旧题题干相同也不会被当成已答
+  return {
+    from: last.from.slice(0, 10),
+    to: String(last.to ?? '').slice(0, 10),
+    answered: since.map(r => (typeof r.qid === 'string' ? r.qid : '')).filter(Boolean),
+  }
 }
 
 export interface PersonalPort {
@@ -647,12 +659,18 @@ export function createSay(i: SayInputs) {
       const pend = await pendingLater(i.personal, i.project)
       if (pend) {
         const all = await (i.history?.() ?? Promise.resolve([])).catch(() => [])
-        const qs = recallQuestions(
-          all.filter(e => e.at.slice(0, 10) >= pend.from),
-          0,
-          i.conclusionText,
-        ).filter(q => !pend.answered.includes(q.prompt))
-        if (qs.length) return dispatch({ type: 'restoreRecall', from: pend.from, to: now.slice(0, 10), questions: qs })
+        // N-03：只按推迟的那一段（起 → 止）重出题，题号与当时相同；之后的新事件不混进来（下次来访照常出卡）
+        const to = pend.to || now.slice(0, 10)
+        const qs = withRecallIds(
+          pend.from,
+          to,
+          recallQuestions(
+            all.filter(e => e.at.slice(0, 10) >= pend.from && e.at.slice(0, 10) <= to),
+            0,
+            i.conclusionText,
+          ),
+        ).filter(q => !pend.answered.includes(q.id!))
+        if (qs.length) return dispatch({ type: 'restoreRecall', from: pend.from, to, questions: qs })
       }
       if (!prev) return
       const events = (await (i.history?.() ?? Promise.resolve([])).catch(() => [])).filter(e => e.at.slice(0, 10) >= prev.slice(0, 10))
@@ -660,7 +678,7 @@ export function createSay(i: SayInputs) {
       if (!designs.length) return
       const later = (await i.personal.read(i.project, 'recall').catch(() => [])).filter(r => String(r.to ?? '') >= now.slice(0, 10))
       if (later.length) return
-      const questions = recallQuestions(events, 0, i.conclusionText)
+      const questions = withRecallIds(prev.slice(0, 10), now.slice(0, 10), recallQuestions(events, 0, i.conclusionText))
       dispatch({
         type: 'reentry',
         card: {
@@ -714,6 +732,7 @@ export function createSay(i: SayInputs) {
             picked: a.picked ?? [],
             text: a.text ?? '',
             skipped: !!skipped,
+            ...(q.id ? { qid: q.id } : {}),
             ...(complete ? { complete: true } : {}),
           })
           .catch(() => {})

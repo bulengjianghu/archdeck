@@ -275,6 +275,79 @@ describe('协调者 createSay', () => {
   })
 })
 
+describe('N-03：回忆恢复按题号判断已答，不按题干', () => {
+  const two: SayHistoryEvent[] = [
+    {
+      kind: 'design',
+      at: '2026-11-30',
+      design: 'd',
+      title: 'D',
+      changes: [{ conclusion: 'C-1', op: 'revise', from: 1, to: 2 }],
+      map: { added: ['m'], changed: [], removed: [] },
+    },
+  ]
+  function rig2(prev: string | null, records: Record<string, unknown>[], history: SayHistoryEvent[]) {
+    const personal: PersonalPort = {
+      append: vi.fn(
+        async (_p: string, r: Record<string, unknown>) => void records.push({ at: `2026-12-01T10:00:${String(records.length).padStart(2, '0')}Z`, ...r }),
+      ),
+      read: vi.fn(async (_p: string, kind?: string) => records.filter(r => !kind || r.kind === kind) as { at: string; kind: string }[]),
+      visit: vi.fn(async () => prev),
+    }
+    const transport: AgentTransport = { turn: vi.fn(async () => ({ ok: true as const })), stop: vi.fn(async () => {}), subscribe: () => () => {} }
+    return createSay({
+      project: 'p',
+      transport,
+      personal,
+      anchor: () => ({ kind: 'system' }),
+      anchorLabel: () => '系统',
+      history: async () => history,
+      now: () => '2026-12-01T10:00:00Z',
+    })
+  }
+  it('别的段里题干相同的已答题不吞掉这一段的题；题号带段与序号，答题记录带 qid', async () => {
+    const shared: Record<string, unknown>[] = []
+    const a = rig2('2026-11-22T00:00:00Z', shared, two)
+    await a.enter()
+    expect(a.state.value.pendingRecall?.questions.map(q => q.id)).toEqual(['2026-11-22→2026-12-01#0', '2026-11-22→2026-12-01#1'])
+    a.later()
+    // 另一段（早先的自测或回忆）答过一道题干相同的地图题
+    shared.push({
+      at: '2026-12-01T10:00:50Z',
+      kind: 'recall',
+      mode: 'recall',
+      from: '2026-11-01',
+      to: '2026-11-10',
+      prompt: a.state.value.pendingRecall!.questions[0].prompt,
+      qid: '2026-11-01→2026-11-10#0',
+    })
+    const b = rig2('2026-12-01T09:58:00Z', shared, two)
+    await b.enter()
+    expect(b.state.value.pendingRecall?.questions).toHaveLength(2)
+    b.startRecall()
+    b.recallReveal(true)
+    await Promise.resolve()
+    expect(shared.at(-1)).toMatchObject({ kind: 'recall', qid: '2026-11-22→2026-12-01#0' })
+  })
+  it('恢复只按推迟的那一段出题：之后的新事件不混进来，题号不变', async () => {
+    const shared: Record<string, unknown>[] = []
+    const a = rig2('2026-11-22T00:00:00Z', shared, two)
+    await a.enter()
+    a.later()
+    a.startRecall()
+    a.recallReveal(true)
+    await Promise.resolve()
+    const more: SayHistoryEvent[] = [
+      ...two,
+      { kind: 'design', at: '2026-12-02', design: 'e', title: 'E', changes: [], map: { added: ['k'], changed: [], removed: [] } },
+    ]
+    const b = rig2('2026-12-01T09:58:00Z', shared, more)
+    await b.enter()
+    expect(b.state.value.pendingRecall).toMatchObject({ from: '2026-11-22', to: '2026-12-01' })
+    expect(b.state.value.pendingRecall?.questions.map(q => q.id)).toEqual(['2026-11-22→2026-12-01#1'])
+  })
+})
+
 describe('改动的决定说明：检查单标待定（SY-43、Q2）', () => {
   it('标待定按设计记、再点取消；没决定说明又没标待定的才挡认可；认可带的 pending 合并界面标的', () => {
     let s = sayTransition(EMPTY_SAY, { type: 'togglePending', design: 'd', key: 'k1' })
