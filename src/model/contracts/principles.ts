@@ -27,6 +27,21 @@ export interface SourceAnchor {
   conclusionFp?: string
 }
 
+/** AN-6：来源文档的去向——仍是来源 / 已由结构取代（ui-principle ⑰ 文件页的出处） */
+export type SourceFate = 'source' | 'replaced'
+export const SOURCE_FATES: readonly SourceFate[] = ['source', 'replaced']
+
+/** AN-6：来源登记（principles/principles.yaml 的 sources.docs） */
+export interface SourceDoc {
+  /** 相对源码根 */
+  doc: string
+  fate: SourceFate
+  /** 取代它的：结论 ID、'ds:<设计>' 或 'm:<模块>'（fate 为 replaced 时） */
+  replacedBy?: string[]
+  /** 一句人话（如「03 模块表退役，由描述生成」） */
+  note?: string
+}
+
 export interface Goal {
   id: GoalId
   name: string
@@ -110,6 +125,8 @@ export interface PrinciplesIndex {
   landings: Landing[]
   /** 来源（只读）的 glob（AN-6） */
   readonly: string[]
+  /** AN-6：来源登记（去向与取代者） */
+  sources: SourceDoc[]
   statusOf(id: ConclusionId): ConclusionStatus | undefined
   /** 基于它的结论：不计已取代（M4、CL-6） */
   basedOnBy(id: PrincipleId | ConclusionId): ConclusionId[]

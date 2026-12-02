@@ -28,6 +28,28 @@ describe('C1 原则目录：加载与索引（M34–M36）', () => {
     expect((p.conclusions.get('0019-1') as unknown as { src?: unknown }).src).toBeUndefined()
   })
 
+  it('AN-6 来源登记：fate 与 replacedBy 带进索引；取代者是结论时查失效引用；重复登记报错；已取代没写取代者给提示', () => {
+    const extra = `sources:
+  docs:
+    - { doc: docs/03-architecture.md, fate: replaced, replacedBy: ['0019-1', 'ds:dethrone'], note: 模块表退役 }
+    - { doc: docs/04-description-format.md, fate: replaced }
+    - { doc: docs/adr/0019.md, fate: source }
+    - { doc: docs/adr/0019.md, fate: source }
+    - { doc: docs/x.md, fate: replaced, replacedBy: ['9999-1'] }
+`
+    const { index, issues } = loadModel(withPrinciples({ 'principles/sources.yaml': extra }))
+    const p = index.principles!
+    expect(p.sources.map(s => [s.doc, s.fate])).toEqual([
+      ['docs/03-architecture.md', 'replaced'],
+      ['docs/04-description-format.md', 'replaced'],
+      ['docs/adr/0019.md', 'source'],
+      ['docs/x.md', 'replaced'],
+    ])
+    expect(p.sources[0]).toEqual({ doc: 'docs/03-architecture.md', fate: 'replaced', replacedBy: ['0019-1', 'ds:dethrone'], note: '模块表退役' })
+    expect(errors(issues).sort()).toEqual(['dup-id', 'principle.ref-missing'])
+    expect(issues.filter(i => i.code === 'principle.source-replaced')).toHaveLength(1)
+  })
+
   it('CL-5 状态：现行、目标（只有目标版）、已取代（接替者现行才生效）', () => {
     const { index } = loadModel(withPrinciples())
     const p = index.principles!

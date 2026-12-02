@@ -130,6 +130,18 @@ export function checkPrinciplesModel(input: ArchModel, c: PrinciplesChecked): Pr
   for (const r of input.rules?.modules ?? []) if (r.conclusion) conclusionRef(r.conclusion, `rules.yaml 里「${r.module}」的规则`, input.rulesSrc)
   for (const r of input.orders ?? []) if (r.conclusion) conclusionRef(r.conclusion, `次序规则「${r.parent}/${r.id}」`, r.src)
 
+  // AN-6：来源登记——同一文档只登记一次；取代者是结论时按失效引用查（ds: / m: 不在这里查）
+  const sources: NonNullable<typeof prin>['sources'] = []
+  for (const s of prin?.sources ?? []) {
+    if (sources.some(x => x.doc === s.doc)) {
+      c.err('dup-id', `来源「${s.doc}」登记了不止一次，后面的被忽略`, s.src)
+      continue
+    }
+    sources.push(s)
+    if (s.fate === 'replaced' && !s.replacedBy?.length) c.info('principle.source-replaced', `来源「${s.doc}」标了已取代，没写取代它的（replacedBy）`, s.src)
+    for (const r of s.replacedBy ?? []) if (!/^(ds|m):/.test(r)) conclusionRef(r, `来源「${s.doc}」的 replacedBy `, s.src)
+  }
+
   if (!enabled) return undefined
-  return { goals, themes, principles, conclusions, readonly: [...(prin?.readonly ?? [])] }
+  return { goals, themes, principles, conclusions, readonly: [...(prin?.readonly ?? [])], sources }
 }
