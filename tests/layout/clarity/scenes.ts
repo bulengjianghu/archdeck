@@ -243,7 +243,6 @@ export async function restLines(project: Project, level: string, perspective: Pe
   return scenes ? (scenes[0]?.lines ?? []) : null
 }
 
-export const levelScenesFor = (...a: Parameters<typeof levelScenes>) => levelScenes(...a)
 async function levelScenes({ index, report, carriers }: Project, level: string, perspective: Perspective): Promise<Scene[] | null> {
   let view: LevelView
   try {

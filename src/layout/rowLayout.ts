@@ -404,7 +404,10 @@ export function layoutRows(view: LevelView, tiers: LayoutTiers | null, opts: Lay
   ]
   const x1 = boxes.length ? Math.min(...boxes.map(b => b.x1)) : 0
   // 框标题写在框内左上（原型 1、12a 号）：上沿多留一条标题带；审核 G11：最上面的是线（第一排之上的轨道）时，标题带整个让在线的上方
-  const top = Math.min(...[...nodes.values()].map(b => b.y - FRAME_PAD - FRAME_TITLE), ...pts.map(p => p.y - FRAME_EDGE_PAD - TITLE_CLEAR))
+  // F3（第二十九轮）：框外芯片的线从顶边进第一排时，标题带下面给每条留一条轨道（走廊有容量，不被挤进排里或压框标题）
+  const topLanes = ends.filter(x => x.side === 'top' && lineOf.get(x.node) === 0 && outsideIds.has(x.key.slice(0, x.key.lastIndexOf('#')))).length
+  const top =
+    Math.min(...[...nodes.values()].map(b => b.y - FRAME_PAD - FRAME_TITLE), ...pts.map(p => p.y - FRAME_EDGE_PAD - TITLE_CLEAR)) - topLanes * PARALLEL_GAP
   const parentFrame = boxes.length
     ? { x: x1, y: top, w: Math.max(...boxes.map(b => b.x2)) - x1, h: Math.max(...boxes.map(b => b.y2)) - top }
     : { x: 0, y: 0, w: NODE_SIZE.module.w, h: NODE_SIZE.module.h }
