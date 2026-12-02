@@ -89,6 +89,8 @@ function designCtx(svc: ArchService, p: string | undefined, design: string): Des
     waivers,
     tableKeys,
     hasBase: !!baseFiles,
+    // CL-11：新设计才查无根与改动的决定说明
+    ...(info.createdAt ? { createdAt: info.createdAt } : {}),
   })
   return { w, project: w.project, modelRoot: w.modelRoot, dir, design, info, sketches, current, baseline, checklist, warnings }
 }

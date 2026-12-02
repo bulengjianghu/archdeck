@@ -13,6 +13,9 @@ import {
   activeNumbers,
   addHandoff,
   applyAgentNoteOp,
+  basisRefProblems,
+  parseSay,
+  designConclusions,
   applyDesignEdit,
   changeItems,
   closeHandoffById,
@@ -604,6 +607,9 @@ export async function writeNotes(ctx: WriteCtx, design: string, ops: readonly un
     const applied: WriteOpRef[] = []
     const rejected: WriteRejected[] = []
     let touched = false
+    // AP-77：依据对着当前版本的原则目录查（只在有决定带 basis 时加载一次）
+    let principlesCache: { p: ModelIndex['principles'] } | null = null
+    const principlesNow = () => (principlesCache ??= { p: loadModel(readModelDir(stage.dir, ctx.root).files).index.principles }).p
     ops.forEach((raw, op) => {
       const kind = String((raw as { op?: unknown })?.op ?? 'op')
       if (kind === 'saveDoc') {
@@ -618,6 +624,13 @@ export async function writeNotes(ctx: WriteCtx, design: string, ops: readonly un
       }
       const r = applyAgentNoteOp(notes, raw, at)
       if (!r.ok) return void rejected.push({ op, kind, code: /要有|要给|只能|要是/.test(r.reason) ? 'field' : 'refused', message: r.reason })
+      // AP-77（第二十九轮）：basis 引不存在或已取代的结论 / 原则，这一条不收（点名 basis.ref 与那个引用）
+      if (kind === 'noteDecision') {
+        const d = r.notes.decisions.find(x => x.id === r.id)
+        const bad = d?.basis ? basisRefProblems(principlesNow(), d, designConclusions(design, r.notes)).filter(x => x.kind !== 'old') : []
+        if (bad.length)
+          return void rejected.push({ op, kind, code: 'refused', field: 'basis', value: bad[0].ref, message: `basis.ref ${bad[0].ref}：${bad[0].text}` })
+      }
       notes = r.notes
       touched = true
       applied.push({ op, kind, target: r.id })
@@ -651,20 +664,25 @@ const STATUS_LABEL: Record<string, string> = { draft: '起草中', reviewing: '�
 export async function setStatus(
   ctx: WriteCtx,
   design: string,
-  a: { action: 'accept' | 'withdraw' | 'abandon'; sketches?: Record<string, string>; estimate?: { modules?: unknown; fresh?: unknown } },
+  a: { action: 'accept' | 'withdraw' | 'abandon'; sketches?: Record<string, string>; estimate?: { modules?: unknown; fresh?: unknown }; say?: unknown },
 ): Promise<WriteResult> {
   const realDir = projectPath(ctx)
   const from = designStatus(realDir, design).status
   if (a.action !== 'accept') requireSaid(ctx, a.action === 'withdraw' ? '回到起草' : '放弃设计')
   const action = a.action === 'accept' ? 'design.accept' : a.action === 'withdraw' ? 'design.withdraw' : 'design.abandon'
-  return runWrite(ctx, { action, design }, stage => {
+  // DR-25：带说一说认可时，公开理由 = 最终一轮复述
+  const sayFinal = a.action === 'accept' ? parseSay(a.say)?.final : undefined
+  const wctx = sayFinal ? { ...ctx, reason: sayFinal } : ctx
+  return runWrite(wctx, { action, design }, stage => {
     const one = single(action, design)
     try {
-      const r = setDesignStatus(stage.modelRoot, ctx.project, design, { action: a.action, sketches: a.sketches, estimate: a.estimate }, ctx.root)
+      const r = setDesignStatus(stage.modelRoot, ctx.project, design, { action: a.action, sketches: a.sketches, estimate: a.estimate, say: a.say }, ctx.root)
       if (a.action === 'accept') registerSketches(stage.modelRoot, ctx.project, design)
       else unregisterSketches(stage.modelRoot, ctx.project, design)
+      const gaps = r.say?.gaps.length ? ` · 带缺口 ${r.say.gaps.length}` : ''
       return {
-        ...one.ok(`状态 ${STATUS_LABEL[from] ?? from} → ${STATUS_LABEL[r.status] ?? r.status}`),
+        ...one.ok(`状态 ${STATUS_LABEL[from] ?? from} → ${STATUS_LABEL[r.status] ?? r.status}${gaps}`),
+        ...(r.say ? { say: r.say } : {}),
         targets: [`m:${ROOT_MOUNT}@design:${design}`].slice(0, 0),
       }
     } catch (e) {

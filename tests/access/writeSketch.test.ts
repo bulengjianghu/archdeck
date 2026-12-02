@@ -280,6 +280,8 @@ describe('B6 新建设计', () => {
       // 第二十八轮波 3 G：只有一张草图时记下设计的挂载点（设计列表写「挂在 X」）
       mount: 'core.a',
       base: { generatedAt: '2026-10-22' },
+      // CL-11（第二十九轮）：建设计的日期
+      createdAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
     })
     expect(parse(read('designs/n/sketches/core.a.yaml')).sketch).toEqual({ id: 'n', mount: 'core.a', lifetime: 'until-implemented', modules: [] })
     const owned = readOwned(path.join(P, 'governance'))!.files

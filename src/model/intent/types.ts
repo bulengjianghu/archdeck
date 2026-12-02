@@ -27,7 +27,10 @@ export const isOwnedFile = (path: string): boolean =>
   /^intent\/[^/]+\.ya?ml$/.test(path) ||
   /^designs\/[^/]+\/design\.ya?ml$/.test(path) ||
   /^designs\/[^/]+\/sketches\/[^/]+\.ya?ml$/.test(path) ||
-  /^(rules|source-ignore|reviewed)\.ya?ml$/.test(path)
+  /^(rules|source-ignore|reviewed)\.ya?ml$/.test(path) ||
+  // M34（第二十九轮）：原则目录人拥有、登记指纹（同骨架）
+  /^principles\/(goals|principles)\.ya?ml$/.test(path) ||
+  /^principles\/conclusions\/[^/]+\.ya?ml$/.test(path)
 
 /** 核验的偏差种类（X4） */
 export type SketchDeviationCode =

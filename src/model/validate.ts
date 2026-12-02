@@ -5,6 +5,7 @@
  * - error：实体被剔除（重复 ID、父模块不存在、关系端点无效……）
  * - warning：实体保留，有问题的引用被去掉，或只是提醒补全内容
  */
+import { checkPrinciplesModel } from './principles/validate'
 import type {
   ActorEntity,
   ArchModel,
@@ -67,6 +68,7 @@ export function validate(input: ArchModel): ValidateResult {
   const orders = checkOrders(input, c)
   checkInvariantRules(c, strata, orders)
   checkPrinciples(input, c)
+  const principles = checkPrinciplesModel(input, c)
   checkImplementers(c)
   const relations = checkRelations(input, c)
   markPorts(c, relations)
@@ -89,6 +91,7 @@ export function validate(input: ArchModel): ValidateResult {
     ...(input.explainers ? { explainers: input.explainers } : {}),
     ...(input.sourceLimits ? { sourceLimits: input.sourceLimits } : {}),
     ...(input.rules ? { rules: cleanRules(input.rules, id => modules.has(id), input.rulesSrc, err, warn), rulesSrc: input.rulesSrc } : {}),
+    ...(principles ? { principles } : {}),
   }
   const scenarios = checkScenarios(input, c, structural)
   const model = { ...structural, scenarios }

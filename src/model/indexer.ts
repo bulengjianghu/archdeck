@@ -3,6 +3,7 @@
  */
 import type { ArchModel, ModelIndex, ModuleEntity, OrderRuleEntity, StratumEntity } from './types'
 import { messagesOf } from './scenario/semantics'
+import { principlesIndex } from './principles'
 
 export function buildIndex(model: ArchModel): ModelIndex {
   const rootId = model.system.id
@@ -94,6 +95,7 @@ export function buildIndex(model: ArchModel): ModelIndex {
     stratumOf,
     orders,
     baseOf,
+    ...(model.principles ? { principles: principlesIndex(model) } : {}),
   }
 }
 
