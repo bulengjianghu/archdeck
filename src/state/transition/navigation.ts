@@ -70,7 +70,9 @@ export function withLevel(state: ViewState, index: ModelIndex, id: string, opts:
   const keepPrinciple = isPrincipleSelection(state.selection)
   const selection =
     opts.select !== undefined ? opts.select : (opts.keepSelection || keepPrinciple) && selectionExists(index, state.selection) ? state.selection : null
-  return { ...state, levelId, selection, hover: levelId === state.levelId ? state.hover : null }
+  // 终审 R-17（IA-87）：经定位、面包屑、返回上级换了选中，透镜同直接单击一样跟随
+  const plens = selection === state.selection ? state.plens : lensFollowing(state, selection)
+  return { ...state, levelId, selection, plens, hover: levelId === state.levelId ? state.hover : null }
 }
 
 const push = (state: ViewState): TransitionResult => ({ state, history: 'push' })
@@ -113,6 +115,13 @@ export function lensFollowing(state: ViewState, selection: Selection | null): st
   return null
 }
 const PRINCIPLE_PREFIX = { goal: 'go', principle: 'pr', conclusion: 'cl' } as const
+/** 只由选中推出的透镜（没有前一个状态，URL 编解码的比较基准，终审 R-16）：原则类选中即它，其余为无 */
+export const defaultLensOf = (selection: Selection | null): string | null =>
+  selection && (selection.kind === 'goal' || selection.kind === 'principle' || selection.kind === 'conclusion')
+    ? `${PRINCIPLE_PREFIX[selection.kind]}:${selection.id}`
+    : null
+/** URL 里「人把选中推出的透镜关掉了」的写法 */
+export const LENS_OFF = 'off'
 
 /** N3：定位关系——跳到两端的最近公共祖先并选中 */
 export function revealRelation(state: ViewState, index: ModelIndex, id: string): TransitionResult {

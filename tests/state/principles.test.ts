@@ -7,7 +7,19 @@ import { loadModel, RELATION_TYPES } from '../../src/model'
 import { DEFAULT_TOGGLES, encodeView, lensFollowing, transition, type ViewAction, type ViewState } from '../../src/state/transition'
 import { decodeSelection, encodeSelection } from '../../src/state/transition/url'
 import { layoutContextOf, defaultArrangement, docKey } from '../../src/state/transition/workspace'
-import { baseBefore, baseRefOf, conclusionLabel, docOfAnchor, isPrincipleTodo, sourceDocRows } from '../../src/state/desk/browse/principles'
+import {
+  baseBefore,
+  baseRefOf,
+  chainSteps,
+  compareSummary,
+  conclusionLabel,
+  docOfAnchor,
+  isPrincipleTodo,
+  keyNamesConclusion,
+  noLandingHint,
+  sourceDocRows,
+  UNREADABLE_DIFF,
+} from '../../src/state/desk/browse/principles'
 import { docTitle } from '../../src/components/dock/docTitle'
 import type { TodoItem } from '../../src/state/desk/browse/todo'
 import { sampleFiles } from '../fixtures/sample'
@@ -133,5 +145,63 @@ describe('投影小函数', () => {
   it('来源文档短名：ADR 写编号，其余写文件名', () => {
     expect(docTitle('docs/adr/0019-human-owned-writes.md')).toBe('ADR-0019')
     expect(docTitle('docs/01-requirements.md')).toBe('01-requirements')
+  })
+})
+
+describe('终审修补（85 §1 ui-principle）', () => {
+  it('R-14：结论的件按段精确匹配——0003-1 不吃 0003-10，钉版本的 @vN 也算', () => {
+    expect(keyNamesConclusion('principle.no-landing:cl:0003-1', '0003-1')).toBe(true)
+    expect(keyNamesConclusion('principle.no-landing:cl:0003-10', '0003-1')).toBe(false)
+    expect(keyNamesConclusion('anchor.drift:cl:0003-1:0', '0003-1')).toBe(true)
+    expect(keyNamesConclusion('principle.ref-old:cl:0003-1@v2', '0003-1')).toBe(true)
+    expect(keyNamesConclusion('principle.ref-old:u:module:cl', '0003-1')).toBe(false)
+  })
+  it('R-15：支撑链每一步的种类按 ID 查，不按位置猜（中间是结论也认得出）', () => {
+    const kinds: Record<string, 'goal' | 'principle' | 'conclusion'> = { '0003-1': 'conclusion', '0003-2': 'conclusion', SP1: 'principle', GO1: 'goal' }
+    const steps = chainSteps(['0003-1', '0003-2', 'SP1', 'GO1'], id => kinds[id] ?? null)
+    expect(steps.map(s => s.word)).toEqual(['结论', '结论', '原则', '目标'])
+    expect(steps[1]).toEqual({ id: '0003-2', kind: 'conclusion', word: '结论' })
+    // 查不到的退回位置
+    expect(chainSteps(['x', 'y', 'z'], () => null).map(s => s.kind)).toEqual(['conclusion', 'principle', 'goal'])
+  })
+  it('R-16：选中设计时保留的透镜写进 URL，刷新后还在', () => {
+    const s = { ...run(base, { type: 'select', selection: { kind: 'principle', id: 'SP2' } }).state }
+    const d = run(s, { type: 'select', selection: { kind: 'design', id: 'dethrone' } }).state
+    expect(d.plens).toBe('pr:SP2')
+    const q = encodeView(d, index)
+    expect(q.lens).toBe('pr:SP2')
+    expect(run(base, { type: 'restore', query: q }).state.plens).toBe('pr:SP2')
+  })
+  it('R-16：人关掉选中推出的透镜写 lens=off，刷新 / 后退不复活', () => {
+    const s = run(base, { type: 'select', selection: { kind: 'conclusion', id: '0019-1' } }).state
+    const off = run(s, { type: 'setPrincipleLens', anchor: null }).state
+    expect(off.plens ?? null).toBeNull()
+    const q = encodeView(off, index)
+    expect(q.lens).toBe('off')
+    const r = run(base, { type: 'restore', query: q }).state
+    expect(r.selection).toEqual({ kind: 'conclusion', id: '0019-1' })
+    expect(r.plens ?? null).toBeNull()
+  })
+  it('R-17：goTo / revealModule / goUp 换了选中也跟着走透镜', () => {
+    const s = { ...base, plens: 'pr:SP2', selection: { kind: 'principle', id: 'SP2' } as const }
+    expect(run(s, { type: 'revealModule', id: 'infra' }).state.plens ?? null).toBeNull()
+    expect(run(s, { type: 'goTo', id: 'sys', select: { kind: 'conclusion', id: '0019-1' } }).state.plens).toBe('cl:0019-1')
+    const drilled = run({ ...s, plens: 'todo' }, { type: 'drill', id: 'infra' }).state
+    expect(drilled.plens).toBe('todo')
+    const up = run({ ...drilled, plens: 'pr:SP2' }, { type: 'goUp' }).state
+    expect(up.selection).toEqual({ kind: 'module', id: 'infra' })
+    expect(up.plens ?? null).toBeNull()
+  })
+  it('R-19：无落点的提示读 principle.no-landing:* 本身——条数与清单同源', () => {
+    const items = [{ key: 'principle.orphan:pr:SP1' }, { key: 'principle.no-landing:*', detail: '结论 0003·1「甲」没有落点\n结论 0003·2「乙」没有落点' }]
+    expect(noLandingHint(items, 9)).toEqual({ count: 2, lines: ['结论 0003·1「甲」没有落点', '结论 0003·2「乙」没有落点'] })
+    expect(noLandingHint([{ key: 'x' }], 3)).toEqual({ count: 3, lines: [] })
+  })
+  it('R-20：基线读不出结论差异时直说，不写「没有变化」', () => {
+    const none = { add: 0, mod: 0, del: 0 }
+    expect(compareSummary('error', none)).toBe(UNREADABLE_DIFF)
+    expect(compareSummary('ok', none)).toBe('没有变化')
+    expect(compareSummary('ok', { add: 1, mod: 2, del: 0 })).toBe('新增 1 · 修订 2')
+    expect(compareSummary('loading', none)).toBe('读取中…')
   })
 })

@@ -6,7 +6,7 @@
  */
 import { computed, ref } from 'vue'
 import { useDesk } from '@/state/inject'
-import { isBadTodo, principlesOfTodo } from '@/state/desk/browse/principles'
+import { isBadTodo, noLandingHint, principlesOfTodo } from '@/state/desk/browse/principles'
 import type { TodoItem, TodoTarget } from '@/state/desk/browse/todo'
 import { principleSubject } from './subject'
 import './principle.css'
@@ -42,7 +42,11 @@ const scoped = computed<TodoItem[]>(() => {
 })
 const fix = computed(() => scoped.value.filter(t => t.group === 'fix'))
 const confirm = computed(() => scoped.value.filter(t => t.group === 'confirm'))
-const noLanding = computed(() => (subject.value?.kind === 'principles' ? (P.doc.value?.hints?.noLanding ?? 0) : 0))
+const unlanded = computed(() =>
+  subject.value?.kind === 'principles' ? noLandingHint(P.items.value, P.doc.value?.hints?.noLanding ?? 0) : { count: 0, lines: [] },
+)
+const noLanding = computed(() => unlanded.value.count)
+const unlandedOpen = ref(false)
 const hints = computed(() => scoped.value.filter(t => t.group === 'hint' && (t.kind as string) !== 'principle.no-landing'))
 
 function go(t: TodoTarget | null) {
@@ -63,7 +67,6 @@ async function copyPrompt() {
     copied.value = '复制失败：请手动选中'
   }
 }
-const showUnlanded = () => desk.workspace.showView('support')
 </script>
 
 <template>
@@ -109,7 +112,14 @@ const showUnlanded = () => desk.workspace.showView('support')
           <div class="r1">
             <span>{{ noLanding }} 条结论还没有落到任何模块或规则，暂时没法核验</span>
           </div>
-          <div class="lk flat"><button class="link" @click="showUnlanded">列出来 ›</button></div>
+          <div v-if="unlanded.lines.length" class="lk flat">
+            <button class="link" data-testid="unlanded-toggle" :aria-expanded="unlandedOpen" @click="unlandedOpen = !unlandedOpen">
+              {{ unlandedOpen ? '收起' : '列出来 ▸' }}
+            </button>
+          </div>
+          <ul v-if="unlandedOpen" class="unlanded" data-testid="unlanded-list" style="margin: 4px 0 0; padding-left: 18px; font-size: 12px">
+            <li v-for="l in unlanded.lines" :key="l">{{ l }}</li>
+          </ul>
         </div>
         <div v-for="t in hints" :key="t.key" class="it">
           <div class="r1">
