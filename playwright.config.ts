@@ -48,6 +48,8 @@ export default defineConfig({
       ARCH_SOURCE_ROOT_H5P_ARCH_DESK: process.env.E2E_SELF_SOURCE!,
       ARCH_AGENT_COMMAND: JSON.stringify(['node', 'scripts/agent/fake-agent.mjs', '--dir', 'scripts/agent/scripts']),
       ARCH_AGENT_TIMEOUT_MS: '20000',
+      // SY-9：个人记录写进本轮临时目录，不写负责人的 ~/.arch-desk
+      ARCH_HOME: `${process.env.E2E_TMP_ROOT}/arch-home`,
     },
   },
 })
