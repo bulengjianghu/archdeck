@@ -243,6 +243,7 @@ export async function restLines(project: Project, level: string, perspective: Pe
   return scenes ? (scenes[0]?.lines ?? []) : null
 }
 
+export const levelScenesFor = (...a: Parameters<typeof levelScenes>) => levelScenes(...a)
 async function levelScenes({ index, report, carriers }: Project, level: string, perspective: Perspective): Promise<Scene[] | null> {
   let view: LevelView
   try {
@@ -258,18 +259,25 @@ async function levelScenes({ index, report, carriers }: Project, level: string, 
   const { obstacles, frames, anchors } = obstaclesOf(pv, level === index.rootId)
   // K22（ADR-0041）：向上又不是控制反转的边——普通层次按算出的层号（有代码事实时），分层总览按声明的层序
   const ups = view.mode === 'layered' ? layerUpward(index, view) : report ? (levelTiers(index, view, report)?.upward ?? []) : []
-  const up = new Map(ups.filter(u => !u.inversion).map(u => [u.edge, u.relations] as const))
+  const up0 = new Map(ups.filter(u => !u.inversion).map(u => [u.edge, u.relations] as const))
+  // 第二十九轮 F2（量具与画布同口径）：画布静息先把带到带、兄弟模块对按方向合成一束（mergeBandEdges，W1），走线取合成后的；
+  // 此前量具按种类各量一条，比画布多出同一走廊里的「重合」与标签
+  const merge = mergeBandEdges(pv)
+  const up = new Map<string, readonly string[]>([...merge.merged].map(([id, parts]) => [id, parts.flatMap(x => up0.get(x) ?? [])]))
+  for (const [k, v] of up0) if (!up.has(k)) up.set(k, v)
+  const mpv = merge.pv
+  const mview = mpv.view
   const scenes: Scene[] = []
   if (perspective === 'contrast') {
     if (!report || !carriers) return null
-    scenes.push({ lines: contrastSceneLines(index, view, pv, report, carriers, up), obstacles, frames, anchors })
+    scenes.push({ lines: contrastSceneLines(index, view, pv, report, carriers, up0), obstacles, frames, anchors })
   } else if (perspective === 'structure') {
     if (!sv.facts || !report) return null
     scenes.push({ lines: structureLines(index, view, sv, report, pv), obstacles, frames, anchors })
   } else if (view.mode === 'layered') {
-    const base = view.edges.flatMap(e => {
-      const r = pv.edges.get(e.id)
-      return r ? [lineOf(index, view, e, r, up)] : []
+    const base = mview.edges.flatMap(e => {
+      const r = mpv.edges.get(e.id)
+      return r ? [lineOf(index, mview, e, r, up)] : []
     })
     scenes.push({ lines: base, obstacles, frames, anchors })
     // 第十四轮合入（B-09 2(b)）：同时性口径——聚焦核心模块时层间边变淡、不写标签（RouteEdge），只算核心跨层边之间的标签互压；
@@ -289,28 +297,42 @@ async function levelScenes({ index, report, carriers }: Project, level: string, 
       if (r) scenes.push({ lines: [...base, lineOf(index, view, e, r, up, `core:${e.id}`)], obstacles, frames, anchors })
     }
   } else {
-    const inner = view.edges.flatMap(e => {
-      const r = pv.edges.get(e.id)
-      return r && !isOutsideEdge(view, e) ? [lineOf(index, view, e, r, up)] : []
+    const inner = mview.edges.flatMap(e => {
+      const r = mpv.edges.get(e.id)
+      return r && !isOutsideEdge(mview, e) ? [lineOf(index, mview, e, r, up)] : []
     })
     // 主张态（ADR-0081）：只画交互。静息常显的是内部边与参与者的线（1-4：参与者的线常显）——一个场景；
     // 框外芯片的线只在选中一跳时画（L58）：每个芯片聚焦时它的线与常显的线一起走线、分轨，各一个场景
     const isActorEdge = (e: ViewEdge) => [e.from, e.to].some(id => view.nodes.some(n => n.id === id && n.role === 'actor'))
     const outerLines = (visible: readonly ViewEdge[]) => {
-      const outside = outsideRoutes(pv, visible)
+      const outside = outsideRoutes(mpv, visible)
       return visible.flatMap(e => {
         const r = outside.get(e.id)
-        return r ? [lineOf(index, view, e, r, up)] : []
+        return r ? [lineOf(index, mview, e, r, up)] : []
       })
     }
-    const actorEdges = view.edges.filter(e => isOutsideEdge(view, e) && isActorEdge(e))
+    const actorEdges = mview.edges.filter(e => isOutsideEdge(mview, e) && isActorEdge(e))
     scenes.push({ lines: [...inner, ...outerLines(actorEdges)], obstacles, frames, anchors })
     for (const n of view.nodes.filter(x => x.role === 'boundary' || x.rim)) {
-      const mine = view.edges.filter(e => isOutsideEdge(view, e) && !isActorEdge(e) && (e.from === n.id || e.to === n.id))
+      const mine = mview.edges.filter(e => isOutsideEdge(mview, e) && !isActorEdge(e) && (e.from === n.id || e.to === n.id))
       if (mine.length) scenes.push({ lines: [...inner, ...outerLines([...actorEdges, ...mine])], obstacles, frames, anchors })
     }
   }
-  return scenes
+  // 与画布同（canvas.ts withSpreadLabels）：标签压到别的标签、节点或别的线时沿自己的线滑开
+  return perspective === 'contrast' ? scenes : scenes.map(sc => ({ ...sc, lines: spreadSceneLabels(sc.lines, pv, perspective === 'structure') }))
+}
+
+/** 画布的标签避让（withSpreadLabels 的同一份 spreadLabels 与 labelObstacles）；结构视角另避开线头线尾（14 px 小方块） */
+export function spreadSceneLabels(lines: readonly CheckLine[], pv: PositionedView, arrowTips = false): CheckLine[] {
+  const tips = arrowTips
+    ? lines.flatMap(l => (l.points.length ? [l.points[l.points.length - 1], l.points[0]].map(p => ({ x: p.x - 7, y: p.y - 7, w: 14, h: 14 })) : []))
+    : []
+  const moved = spreadLabels(
+    lines.flatMap(l => (l.label ? [{ id: l.id, points: l.points, at: l.label.at, w: l.label.w ?? labelWidth(l.label.text) }] : [])),
+    [...labelObstacles(pv), ...tips],
+    lines.map(l => ({ id: l.id, points: l.points })),
+  )
+  return moved.size ? lines.map(l => (moved.has(l.id) && l.label ? { ...l, label: { ...l.label, at: moved.get(l.id)! } } : l)) : [...lines]
 }
 
 /** ADR-0091：聚焦 focus 时画布画出的收束线（标签与 makeEdge 同口径：束头「×N · k 个模块」、机制；单根不写数、混合只在悬停说明） */

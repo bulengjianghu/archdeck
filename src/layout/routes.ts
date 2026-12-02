@@ -435,7 +435,8 @@ export function outsideRoutes(
   const title = frameTitleBox(pv)
   const texts = [...tierTextBoxes(pv.tiers), ...(title ? [title] : [])]
   const tracks = allocateTracks(base, PARALLEL_GAP, {
-    fixed: [...fixed, ...frameLines([pv.parentFrame, pv.frame])],
+    // F3：环组框也是框线
+    fixed: [...fixed, ...frameLines([pv.parentFrame, pv.frame, ...(pv.tiers?.groups ?? []).map(g => g.box)])],
     obstacles: [...pv.nodes.values(), ...texts],
   })
   // L33：标签按实际尺寸放在各自的轨道上，不压节点、内部边的标签与彼此

@@ -549,7 +549,7 @@ export function layoutLayered(view: LevelView, opts: LayoutOptions = {}): Positi
     ...view.nodes.filter(n => compassOf(n) !== 'inner').flatMap(n => (nodes.get(n.id) ? [nodes.get(n.id)!] : [])),
   ]
   for (const [id, points] of allocateTracks(outsideBase, PARALLEL_GAP, {
-    fixed: [...fixedLines, ...frameLines([parentFrame, frame])],
+    fixed: [...fixedLines, ...frameLines([parentFrame, frame, ...bandBoxes])],
     obstacles: outsideObstacles,
   }))
     edges.set(id, { points })
@@ -607,7 +607,7 @@ export function layoutLayered(view: LevelView, opts: LayoutOptions = {}): Positi
   })
   const alwaysLines = [...edges].map(([id, r]) => ({ id, points: r.points }))
   for (const [id, points] of allocateTracks(coreOutsideBase, PARALLEL_GAP, {
-    fixed: [...alwaysLines, ...frameLines([parentFrame, frame])],
+    fixed: [...alwaysLines, ...frameLines([parentFrame, frame, ...bandBoxes])],
     obstacles: outsideObstacles,
   }))
     coreEdges.set(id, { points })

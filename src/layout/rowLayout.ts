@@ -69,9 +69,10 @@ export function layoutRows(view: LevelView, tiers: LayoutTiers | null, opts: Lay
   // 一侧的端口数：进线大多在一侧（顶边或底边），出线在另一侧——按进、出各自的条数估
   const inDeg = new Map<string, number>()
   const outDeg = new Map<string, number>()
-  for (const e of view.edges) {
-    inDeg.set(e.to, (inDeg.get(e.to) ?? 0) + 1)
-    outDeg.set(e.from, (outDeg.get(e.from) ?? 0) + 1)
+  for (const k of new Set(view.edges.map(e => `${e.from}\n${e.to}`))) {
+    const [from, to] = k.split('\n')
+    inDeg.set(to, (inDeg.get(to) ?? 0) + 1)
+    outDeg.set(from, (outDeg.get(from) ?? 0) + 1)
   }
   const degree = new Map([...new Set([...inDeg.keys(), ...outDeg.keys()])].map(id => [id, Math.max(inDeg.get(id) ?? 0, outDeg.get(id) ?? 0) / 0.6]))
   // 审核 S2、G-02：一侧的端口中心距不小于 PORT_GAP（进线一侧画箭头，9 px 宽 + 留白）；线多的块按端口数加宽（名字之外）
@@ -99,7 +100,12 @@ export function layoutRows(view: LevelView, tiers: LayoutTiers | null, opts: Lay
   const box0 = (id: string) => ({ x: xOf.get(id)!, w: widthOf(id), h: sizeOf(nodeOf.get(id)!).h })
 
   // ── 内部边与端口所在的边 ──
-  const inner = view.edges.filter(e => lineOf.has(e.from) && lineOf.has(e.to) && e.from !== e.to).sort(byId)
+  // F3（第二十九轮）：画布把兄弟模块对按方向合成一束（W1，canvas/bands.ts），只画一条——布局同样每对每个方向只排一条（取 ID 最小的），
+  // 同一对的其余种类沿用它的走线，不再各占一条轨道、一个端口
+  const pairFirst = new Map<string, ViewEdge>()
+  for (const e of view.edges.filter(x => lineOf.has(x.from) && lineOf.has(x.to) && x.from !== x.to).sort(byId))
+    if (!pairFirst.has(`${e.from}=>${e.to}`)) pairFirst.set(`${e.from}=>${e.to}`, e)
+  const inner = [...pairFirst.values()]
   const outside = view.edges.filter(e => isOutsideEdge(view, e)).sort(byId)
   // 同一排的边先按左右两端区间与已定的横段数挑上方或下方的空隙
   const gapLoad = new Map<number, Seg[]>()
@@ -229,7 +235,12 @@ export function layoutRows(view: LevelView, tiers: LayoutTiers | null, opts: Lay
   const trackOf = new Map<string, number>()
   const counts = Array.from({ length: lines.length + 1 }, () => 0)
   for (let g = 0; g <= lines.length; g++) {
-    const list = segs.filter(s => s.gap === g).sort((a, b) => b.hi - b.lo - (a.hi - a.lo) || (a.key < b.key ? -1 : 1))
+    // F5（第二十九轮）：竖段只朝上的横段先放（排在上面的轨道，竖段不穿过别的横段），只朝下的最后；同一类里长的先放
+    const tend = (x: Seg) => {
+      const ds = (x.stubs ?? []).map(t => t.dir)
+      return ds.length && ds.every(d => d === 'up') ? 0 : ds.length && ds.every(d => d === 'down') ? 2 : 1
+    }
+    const list = segs.filter(s => s.gap === g).sort((a, b) => tend(a) - tend(b) || b.hi - b.lo - (a.hi - a.lo) || (a.key < b.key ? -1 : 1))
     // 约束图（只取不成环的边，按 list 次序加入）与每段的最小轨号
     const preds = new Map<string, string[]>(list.map(x => [x.key, []]))
     const reach = (from: string, to: string, seen = new Set<string>()): boolean =>
@@ -253,8 +264,22 @@ export function layoutRows(view: LevelView, tiers: LayoutTiers | null, opts: Lay
             .filter(p => placed.has(p))
             .map(p => trackOf.get(p)!),
         ) + 1
-      let t = tracks.findIndex((tr, i) => i >= min && tr.every(o => o.hi + 12 < s.lo || s.hi + 12 < o.lo))
-      if (t < 0) {
+      // F5：在放得下的轨道（含新开一条）里挑与已放的横段交叉最少的——朝上的竖段穿过它上方轨道上区间盖住它的横段，朝下的穿过下方的
+      const crossCost = (t: number) => {
+        let n = 0
+        tracks.forEach((tr, u) => {
+          if (u === t) return
+          for (const o of tr) {
+            for (const st of s.stubs ?? []) if ((st.dir === 'up' ? u < t : u > t) && st.x > o.lo + 0.5 && st.x < o.hi - 0.5) n++
+            for (const st of o.stubs ?? []) if ((st.dir === 'up' ? t < u : t > u) && st.x > s.lo + 0.5 && st.x < s.hi - 0.5) n++
+          }
+        })
+        return n
+      }
+      const fits = (i: number) => i >= min && (i >= tracks.length || tracks[i].every(o => o.hi + 12 < s.lo || s.hi + 12 < o.lo))
+      const options = Array.from({ length: tracks.length + 1 }, (_, i) => i).filter(i => fits(i) || i === tracks.length)
+      let t = options.reduce((b, i) => (crossCost(i) < crossCost(b) ? i : b), options[0])
+      if (t >= tracks.length) {
         while (tracks.length < min) tracks.push([])
         t = tracks.push([]) - 1
       }
@@ -335,12 +360,32 @@ export function layoutRows(view: LevelView, tiers: LayoutTiers | null, opts: Lay
   )
   for (const [id, points] of tracked) edges.set(id, { points })
   // L33：标签按画布实际写的文字估宽，沿线挑不压节点、不互压的位置（先试最长的横段）
+  // 合成的一条按整对的条数、机制估标签（与画布合成后写的 ×N 同口径）
   const byEdge = new Map(view.edges.map(e => [e.id, e]))
+  for (const f of pairFirst.values()) {
+    const all = view.edges.filter(e => e.from === f.from && e.to === f.to)
+    if (all.length < 2) continue
+    const mechs: NonNullable<ViewEdge['mechs']> = {}
+    for (const e of all) for (const [m, n] of Object.entries(e.mechs ?? {})) mechs[m as keyof typeof mechs] = (mechs[m as keyof typeof mechs] ?? 0) + (n ?? 0)
+    const modes = new Set(all.map(e => e.mode))
+    byEdge.set(f.id, {
+      ...f,
+      kind: 'aggregate',
+      relationIds: all.flatMap(e => e.relationIds),
+      mode: modes.size === 1 ? f.mode : 'mixed',
+      ...(Object.keys(mechs).length ? { mechs } : {}),
+    })
+  }
   const labelLines = [...edges].flatMap(([id, r]) => {
     const size = labelSize(byEdge.get(id)!)
     return size ? [{ id, points: r.points, size }] : []
   })
   for (const [id, label] of placeLabelBoxes(labelLines, { obstacles: [...nodes.values()] })) edges.set(id, { ...edges.get(id)!, label })
+  // 同一对的其余种类沿用合成那一条的走线（画布只画一条，回放按原视图边落在同一条线上）
+  for (const e of view.edges) {
+    const f = pairFirst.get(`${e.from}=>${e.to}`)
+    if (f && f.id !== e.id && edges.has(f.id)) edges.set(e.id, edges.get(f.id)!)
+  }
 
   // ── 父模块框、共用件架、边界角色、框外芯片 ──
   const pts = [...edges.values()].flatMap(r => r.points)

@@ -160,7 +160,12 @@ export function routeOverlay(positioned: PositionedView, links: readonly Overlay
     const walls = [...bands.keys()].filter(id => !home.has(id)).flatMap(id => (pv.nodes.get(id) ? [pv.nodes.get(id)!] : []))
     return { id: l.id, points: detour(from, to, [...others, ...walls, pv.nodes.get(l.from)!, pv.nodes.get(l.to)!], busy) }
   })
-  const tracks = allocateTracks(base, PARALLEL_GAP, { fixed: [...fixed, ...frameLines([pv.parentFrame, pv.frame])], obstacles })
+  // F3（第二十九轮）：带框与环组框同样是框线——中间段不贴着它们走（与 L30 量具的「贴框」同一组框）
+  const bandFrames = [...bands.keys()].flatMap(id => (pv.nodes.get(id) ? [pv.nodes.get(id)!] : []))
+  const tracks = allocateTracks(base, PARALLEL_GAP, {
+    fixed: [...fixed, ...frameLines([pv.parentFrame, pv.frame, ...bandFrames, ...(pv.tiers?.groups ?? []).map(g => g.box)])],
+    obstacles,
+  })
   const sizeOf = new Map(list.flatMap(l => (l.label ? [[l.id, l.label] as const] : [])))
   // L33：标签（×N）沿线挑不压节点、文字区与已有标签的位置
   const placedLabels = [...pv.edges.values()].flatMap(r =>

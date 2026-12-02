@@ -94,7 +94,10 @@ export function sceneContext(input: CanvasInput, pv: PositionedView, bands: Band
       : null
   // 对照态：旧的事实叠加（证实标记、违规描边、叠加线，K9）由对照的线集合取代（ADR-0087），只留本层的环（Y4）
   const facts0 = st || structure ? null : (input.facts ?? null)
-  const facts = facts0 && contrast ? { ...facts0, edgeFacts: new Map(), unconfirmed: undefined, violatedEdges: new Set<string>(), overlays: [] } : facts0
+  const facts1 = facts0 && contrast ? { ...facts0, edgeFacts: new Map(), unconfirmed: undefined, violatedEdges: new Set<string>(), overlays: [] } : facts0
+  // W1 / F6（IA-70）：合成的一束里有一条含违规，这一束就含违规（框外芯片的线据此静息照画、红色描边）
+  const mergedViolated = facts1 && bands ? [...bands.merged].filter(([, parts]) => parts.some(p => facts1.violatedEdges.has(p))).map(([id]) => id) : []
+  const facts = facts1 && mergedViolated.length ? { ...facts1, violatedEdges: new Set([...facts1.violatedEdges, ...mergedViolated]) } : facts1
   const evo = st ? null : (input.evolution ?? null)
   const hoverLanding = hoverLandingOf(input.hover, sv)
   const selectedEdgeIds = selectedEdgesOf(input, pv, facts, evo, contrast)
