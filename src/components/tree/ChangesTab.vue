@@ -53,6 +53,9 @@ const sayRefsOf = sayRefs(desk)
 const tasks = computed(() => approval.tasks.value)
 const rowOf = computed(() => new Map((tasks.value?.rows ?? []).filter(r => r.n !== null && !r.provisional).map(r => [r.n!, r])))
 const withdrawn = computed(() => tasks.value?.state === 'withdrawn')
+/** 复核 R-09（SY-8）：认可时标待定的改动——不在 rows 里，显示「待定」、不进阶段组、不计待做 */
+const pendingOf = computed(() => new Map((tasks.value?.pending ?? []).filter(r => r.n !== null).map(r => [r.n!, r])))
+const isPending = (n: number) => taskMode.value && pendingOf.value.has(n)
 const gates = computed(() => approval.preview.value?.gates ?? null)
 const STATE = { done: '✓', todo: '待做', unchecked: '不核验' } as const
 /** DL-85：落点三组（改代码 / 改说明 / 人来做），任务单按组排 */
@@ -102,14 +105,23 @@ const shown = computed(() => {
   // DL-85、DL-46：任务模式下按落点分三组，组内待做在前、不核验其次、✓ 留在最后（同态按号）
   if (!taskMode.value) return list
   const land = (n: number) => LANDING_ORDER[rowOf.value.get(n)?.landing ?? 'code']
-  return [...list].sort((a, b) => land(a.n) - land(b.n) || approval.taskRank(a.n) - approval.taskRank(b.n) || a.n - b.n)
+  const pend = (n: number) => (isPending(n) ? 1 : 0)
+  return [...list].sort((a, b) => pend(a.n) - pend(b.n) || land(a.n) - land(b.n) || approval.taskRank(a.n) - approval.taskRank(b.n) || a.n - b.n)
 })
 /** TS-20（议）：任务模式按阶段分组（阶段汇总取 stagedTaskList 的 stages，不随筛选变）；起草时一组、没有组头 */
 const shownGroups = computed(() => {
   const st = approval.staged.value
-  if (!taskMode.value || !st) return [{ stage: null as number | null, title: '', done: 0, todo: 0, unchecked: 0, items: shown.value }]
+  const active = shown.value.filter(i => !isPending(i.n))
+  const pending = shown.value.filter(i => isPending(i.n))
+  // 复核 R-09（SY-8）：待定另成一组，排在最后，不进任何阶段
+  const pendingGroup = pending.length ? [{ stage: null as number | null, title: '', done: 0, todo: 0, unchecked: 0, pending: true, items: pending }] : []
+  if (!taskMode.value || !st)
+    return [{ stage: null as number | null, title: '', done: 0, todo: 0, unchecked: 0, pending: false, items: active }, ...pendingGroup]
   const stageOf = new Map(st.rows.filter(r => r.n !== null).map(r => [r.n!, r.stage]))
-  return st.stages.map(g => ({ ...g, items: shown.value.filter(i => (stageOf.get(i.n) ?? 1) === g.stage) })).filter(g => g.items.length)
+  return [
+    ...st.stages.map(g => ({ ...g, pending: false, items: active.filter(i => (stageOf.get(i.n) ?? 1) === g.stage) })).filter(g => g.items.length),
+    ...pendingGroup,
+  ]
 })
 /** W7：为 0 的类别不显示 */
 const six = computed(() => sixCounts(changes.counts.value as Parameters<typeof sixCounts>[0]).filter(c => c.n > 0))
@@ -205,8 +217,8 @@ function hoverItem(it: { n: number; modules: string[]; relations: string[] } | n
       <div v-if="taskMode && tasks" class="task-head" data-testid="task-head">
         <span class="task-note">任务单 · {{ tasks.note }}</span>
         <span class="task-counts" data-testid="task-counts"
-          >✓ {{ tasks.counts.done }} · 待做 {{ tasks.counts.todo
-          }}<template v-if="tasks.counts.unchecked"> · 不核验 {{ tasks.counts.unchecked }}</template></span
+          >✓ {{ tasks.counts.done }} · 待做 {{ tasks.counts.todo }}<template v-if="tasks.counts.unchecked"> · 不核验 {{ tasks.counts.unchecked }}</template
+          ><template v-if="tasks.counts.pending"> · 待定 {{ tasks.counts.pending }}</template></span
         >
         <span class="task-landings" data-testid="task-landings"
           >改代码 {{ tasks.landings.code }} · 改说明 {{ tasks.landings.describe }} · 人来做 {{ tasks.landings.owner }}</span
@@ -257,7 +269,10 @@ function hoverItem(it: { n: number; modules: string[]; relations: string[] } | n
     <p v-if="note" class="muted pad">{{ note }}</p>
     <p v-if="!shown.length" class="muted pad">{{ items.length ? '没有符合筛选条件的改动。' : '还没有改动：草图由智能体写入后，这里列出改了什么。' }}</p>
     <ul ref="list" class="items">
-      <template v-for="g in shownGroups" :key="g.stage ?? 0">
+      <template v-for="g in shownGroups" :key="g.pending ? 'pending' : (g.stage ?? 0)">
+        <li v-if="g.pending" class="stage-head pending-head" data-testid="task-pending-head">
+          待定，先不实现 {{ g.items.length }}<span class="muted"> · 认可时还没有决定说明；不计待做，不进阶段</span>
+        </li>
         <!-- TS-20（议，H19）：认可后按阶段分组——组头写阶段名与 ✓ / 待做 / 不核验（与 arch tasks 同一个 stagedTaskList） -->
         <li v-if="g.stage" class="stage-head" data-testid="task-stage" :data-stage="g.stage">
           阶段 {{ g.stage }} · {{ g.title
@@ -292,7 +307,15 @@ function hoverItem(it: { n: number; modules: string[]; relations: string[] } | n
             <span v-if="taskMode && rowOf.get(i.n)" class="landing" :class="rowOf.get(i.n)!.landing" data-testid="task-landing">{{
               LANDING[rowOf.get(i.n)!.landing]
             }}</span>
-            <span v-if="taskMode" class="state" :class="rowOf.get(i.n)?.state" data-testid="task-state" :title="taskTip(rowOf.get(i.n))">{{
+            <span
+              v-if="isPending(i.n)"
+              class="state pending"
+              data-testid="task-state"
+              data-state="pending"
+              title="认可时标了待定：本次不实现；后续设计补上决定、去掉待定后再做"
+              >待定</span
+            >
+            <span v-else-if="taskMode" class="state" :class="rowOf.get(i.n)?.state" data-testid="task-state" :title="taskTip(rowOf.get(i.n))">{{
               STATE[rowOf.get(i.n)?.state ?? 'todo']
             }}</span>
             <EvidenceLink v-if="taskMode && evidenceKey(rowOf.get(i.n))" :anchor="evidenceKey(rowOf.get(i.n))!" />
@@ -347,6 +370,13 @@ function hoverItem(it: { n: number; modules: string[]; relations: string[] } | n
 </template>
 
 <style scoped>
+.state.pending {
+  color: var(--warn, #c80);
+  border-color: var(--warn, #c80);
+}
+.pending-head {
+  color: var(--warn, #c80);
+}
 .decision-card .said {
   margin-top: 6px;
   font-size: 12px;

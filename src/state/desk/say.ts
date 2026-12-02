@@ -443,13 +443,15 @@ export function recallQuestions(events: readonly SayHistoryEvent[], todoDelta: n
  * R-11（SY-42）：还没回忆完的「稍后」——最新一条 recall-later 之后没有 recall 记录把这一段答到它的 to（含）为止，就还欠着。
  * 回忆按题记 recall；「先停在这里」会再记一条 recall-later，所以「最新的 recall-later 晚于最后一条覆盖它的 recall」就是还欠着。
  */
-export async function pendingLater(personal: PersonalPort, project: string): Promise<{ from: string; to: string } | null> {
+export async function pendingLater(personal: PersonalPort, project: string): Promise<{ from: string; to: string; answered: string[] } | null> {
   const laters = await personal.read(project, 'recall-later').catch(() => [])
   const last = laters.reduce<(typeof laters)[number] | null>((m, r) => (!m || r.at > m.at ? r : m), null)
   if (!last || typeof last.from !== 'string' || !last.from) return null
-  const recalls = await personal.read(project, 'recall').catch(() => [])
-  const covered = recalls.some(r => r.at > last.at && r.mode !== 'selftest' && String(r.to ?? '') >= String(last.to ?? ''))
-  return covered ? null : { from: last.from.slice(0, 10), to: String(last.to ?? '').slice(0, 10) }
+  const since = (await personal.read(project, 'recall').catch(() => [])).filter(r => r.at > last.at && r.mode !== 'selftest')
+  // 复核 R-11：只有「这一段答完」的那条（complete）才算覆盖；答了一部分的只把答过的题去掉
+  const covered = since.some(r => r.complete === true && String(r.to ?? '') >= String(last.to ?? ''))
+  if (covered) return null
+  return { from: last.from.slice(0, 10), to: String(last.to ?? '').slice(0, 10), answered: since.map(r => String(r.prompt ?? '')).filter(Boolean) }
 }
 
 export interface PersonalPort {
@@ -649,7 +651,7 @@ export function createSay(i: SayInputs) {
           all.filter(e => e.at.slice(0, 10) >= pend.from),
           0,
           i.conclusionText,
-        )
+        ).filter(q => !pend.answered.includes(q.prompt))
         if (qs.length) return dispatch({ type: 'restoreRecall', from: pend.from, to: now.slice(0, 10), questions: qs })
       }
       if (!prev) return
@@ -699,6 +701,8 @@ export function createSay(i: SayInputs) {
       dispatch({ type: 'recallReveal', ...(skipped ? { skipped } : {}) })
       const q = r?.questions[r.at]
       const a = state.value.recall?.answers[r?.at ?? 0]
+      // 复核 R-11：这一题答完后整段都揭晓了，记 complete——「待回忆」只认它算答完
+      const complete = !!state.value.recall?.answers.every(x => x.revealed)
       if (r && q && a && i.project)
         void i.personal
           .append(i.project, {
@@ -710,6 +714,7 @@ export function createSay(i: SayInputs) {
             picked: a.picked ?? [],
             text: a.text ?? '',
             skipped: !!skipped,
+            ...(complete ? { complete: true } : {}),
           })
           .catch(() => {})
     },
