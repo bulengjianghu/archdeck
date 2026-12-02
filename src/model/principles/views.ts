@@ -292,7 +292,7 @@ export function sayContext(
       choice: d.choice,
       basis: d.basis ?? null,
       unrooted: !isRooted(d),
-      ...(p && d.basis ? { problems: basisRefProblems(p, d, own).map(x => ({ kind: x.kind, ref: x.ref })) } : {}),
+      ...(p && d.basis ? { problems: basisRefProblems(p, d, own, design).map(x => ({ kind: x.kind, ref: x.ref })) } : {}),
     })),
     conclusions: [...cited]
       .filter(id => p?.conclusions.has(id))

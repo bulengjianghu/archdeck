@@ -73,9 +73,11 @@ export function withTargets(
         })
         if (b.conclusion.name !== c.name) c.name = b.conclusion.name
         ops.push({ kind: 'revise', conclusion: c.id, design: d.design, decision: dec.id, v })
-        // R-02 ①：修订同时取代别的结论——修订后的它接替
+        // R-02 ①：修订同时取代别的结论——修订后的它接替。
+        // N-01（CL-5、N4）：目标态的取代在归档时才生效——target 模式只记 op，promote 时才并进 supersedes
+        // （被修订的结论本来就有现行版，提前写进去会让被取代者立刻显示已取代）
         const supR = refsIn(b.supersedesConclusions).filter(s => s !== c.id)
-        if (supR.length) c.supersedes = [...new Set([...(c.supersedes ?? []), ...supR])]
+        if (supR.length && mode === 'promote') c.supersedes = [...new Set([...(c.supersedes ?? []), ...supR])]
         for (const s of supR) ops.push({ kind: 'supersede', conclusion: s, design: d.design, decision: dec.id, by: c.id })
         continue
       }

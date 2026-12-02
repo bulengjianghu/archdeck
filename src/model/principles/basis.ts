@@ -34,15 +34,21 @@ export const designConclusions = (design: string, notes: DesignNotes): Set<strin
   )
 
 /** 一条决定 basis 里的引用问题（AP-77 写入时只拦 missing / superseded；检查单拦 old / superseded，CL-9） */
-export function basisRefProblems(p: PrinciplesIndex | undefined, d: Pick<NoteDecision, 'id' | 'basis'>, own: ReadonlySet<string> = new Set()): BasisRefProblem[] {
+export function basisRefProblems(
+  p: PrinciplesIndex | undefined,
+  d: Pick<NoteDecision, 'id' | 'basis'>,
+  own: ReadonlySet<string> = new Set(),
+  design?: string,
+): BasisRefProblem[] {
   const b = d.basis
   if (!b || !p) return []
   const out: BasisRefProblem[] = []
-  const conclusionRef = (raw: string, role: string) => {
+  // R-02 ②：修订只认目录里已有的结论（本设计自立的 ID 不算——那是新立，不是修订）
+  const conclusionRef = (raw: string, role: string, allowOwn = true) => {
     const { id, version } = parseConclusionRef(raw)
     const c = p.conclusions.get(id)
     if (!c) {
-      if (!own.has(id)) out.push({ decision: d.id, kind: 'missing', ref: `cl:${id}`, text: `决定 ${d.id} ${role}的结论 ${conclusionLabel(id)} 不存在` })
+      if (!allowOwn || !own.has(id)) out.push({ decision: d.id, kind: 'missing', ref: `cl:${id}`, text: `决定 ${d.id} ${role}的结论 ${conclusionLabel(id)} 不存在` })
       return
     }
     if (p.statusOf(id) === 'superseded') {
@@ -59,10 +65,10 @@ export function basisRefProblems(p: PrinciplesIndex | undefined, d: Pick<NoteDec
     } else if (/^GO\d+$/.test(x)) out.push({ decision: d.id, kind: 'missing', ref: `go:${x}`, text: `决定 ${d.id} 的基于写了目标 ${x}：目标写在 conclusion.for（CL-3）` })
     else conclusionRef(x, '基于')
   }
-  if (b.revises) conclusionRef(b.revises, '修订')
+  if (b.revises) conclusionRef(b.revises, '修订', false)
   for (const x of b.supersedesConclusions ?? []) conclusionRef(x, '取代')
   for (const g of b.conclusion?.for ?? []) if (!p.goals.has(g)) out.push({ decision: d.id, kind: 'missing', ref: `go:${g}`, text: `决定 ${d.id} 立的结论为了的目标 ${g} 不存在` })
-  out.push(...basisShapeProblems(p, d))
+  out.push(...basisShapeProblems(p, d, design))
   if (b.conclusion && THEME_ID.test(b.conclusion.theme) && !p.themes.some(t => t.id === b.conclusion!.theme))
     out.push({ decision: d.id, kind: 'missing', ref: `theme:${b.conclusion.theme}`, text: `决定 ${d.id} 立的结论的主题 ${b.conclusion.theme} 没有登记` })
   return out
@@ -75,7 +81,7 @@ export function basisRefProblems(p: PrinciplesIndex | undefined, d: Pick<NoteDec
  * - 只取代不立接替者、只写 revises 不写新文字：不支持（CL-5 已取代要有接替者的现行版）。
  * 引用一律按 parseConclusionRef 规整（`0019·1`、`0019-1@v1` 同一条）。
  */
-export function basisShapeProblems(p: PrinciplesIndex | undefined, d: Pick<NoteDecision, 'id' | 'basis'>): BasisRefProblem[] {
+export function basisShapeProblems(p: PrinciplesIndex | undefined, d: Pick<NoteDecision, 'id' | 'basis'>, design?: string): BasisRefProblem[] {
   const b = d.basis
   if (!b) return []
   const out: BasisRefProblem[] = []
@@ -84,11 +90,16 @@ export function basisShapeProblems(p: PrinciplesIndex | undefined, d: Pick<NoteD
   if (revises && !b.conclusion) no(`cl:${revises}`, `修订 ${conclusionLabel(revises)} 要写修订后的文字（basis.conclusion）`)
   if (!revises && !b.conclusion && b.supersedesConclusions?.length) no(`cl:${parseConclusionRef(b.supersedesConclusions[0]).id}`, '只写了取代、没立接替的结论：写 basis.conclusion 立一条接替它，或改为修订（revises）')
   if (b.conclusion && !THEME_ID.test(b.conclusion.theme)) no(`theme:${b.conclusion.theme}`, `立的结论的主题「${b.conclusion.theme}」不是合法的主题 ID（字母数字开头，只含字母数字 . _ -）`)
-  if (b.conclusion?.id) {
+  if (b.conclusion?.id && revises) {
     const cid = parseConclusionRef(b.conclusion.id).id
-    if (revises && cid !== revises) no(`cl:${cid}`, `修订 ${conclusionLabel(revises)} 时 conclusion.id 只能不写或写 ${conclusionLabel(revises)}`)
-    if (!revises && p?.conclusions.has(cid)) no(`cl:${cid}`, `立的结论 ID ${conclusionLabel(cid)} 已存在：要改它就写 revises`)
+    if (cid !== revises) no(`cl:${cid}`, `修订 ${conclusionLabel(revises)} 时 conclusion.id 只能不写或写 ${conclusionLabel(revises)}`)
   }
+  // R-02 ①：新立的 ID（写了的，或推导的 <设计>-<决定>）不得撞上已有结论；
+  // N-02：索引叠了本设计的目标态时（say-context），本设计自己立出的那条不算撞
+  const cid = !revises && b.conclusion ? (b.conclusion.id ? parseConclusionRef(b.conclusion.id).id : design ? `${design}-${d.id}` : undefined) : undefined
+  const hit = cid ? p?.conclusions.get(cid) : undefined
+  if (cid && hit && !(design && hit.versions.some(v => v.state === 'target' && v.design === design)))
+    no(`cl:${cid}`, `立的结论 ID ${conclusionLabel(cid)} 已存在：要改它就写 revises，或写一个新的 conclusion.id`)
   for (const s of b.supersedesConclusions ?? []) if (revises && parseConclusionRef(s).id === revises) no(`cl:${revises}`, `不能同时修订又取代 ${conclusionLabel(revises)}`)
   return out
 }

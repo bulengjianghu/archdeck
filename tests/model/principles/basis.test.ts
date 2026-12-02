@@ -2,7 +2,7 @@
  * 第二十九轮 C3（M37、SY-11、SY-13、CL-9–CL-11）：决定的 basis、检查单新项、目标态。
  */
 import { describe, expect, it } from 'vitest'
-import { basisOf, basisShapeProblems, emptyNotes, isRooted, loadModel, parseDesignNotes, principlesIndex, rootingItems, serializeNotes, withTargets, type DesignNotes } from '../../../src/model'
+import { basisOf, basisRefProblems, basisShapeProblems, designConclusions, emptyNotes, isRooted, loadModel, parseDesignNotes, principlesIndex, rootingItems, serializeNotes, withTargets, type DesignNotes } from '../../../src/model'
 import { addDecision } from '../../../src/model/design/notes'
 import { withPrinciples } from './fixture'
 
@@ -84,7 +84,29 @@ describe('R-02 算不出的写法：写入、检查单、归档同一套判定�
       ['revise', '0019-1', null],
       ['supersede', 'dethrone-d1', '0019-1'],
     ])
-    expect(principles.conclusions.find(c => c.id === '0019-1')!.supersedes).toEqual(['dethrone-d1'])
+    // N-01：目标态只记 op——认可未归档时被取代者仍现行；归档（promote）后才已取代
+    const m = loadModel(withPrinciples()).index.model
+    expect(principles.conclusions.find(c => c.id === '0019-1')!.supersedes).toBeUndefined()
+    expect(principlesIndex(m, principles)!.statusOf('dethrone-d1')).toBe('current')
+    const promoted = withTargets(m.principles!, [{ design: 'x', notes: n, at: '2026-12-03' }], 'promote').principles
+    expect(promoted.conclusions.find(c => c.id === '0019-1')!.supersedes).toEqual(['dethrone-d1'])
+    expect(principlesIndex(m, promoted)!.statusOf('dethrone-d1')).toBe('superseded')
+  })
+  it('R-02 复核：推导的默认 ID 撞已有结论 → shape；revises 不存在的结论 → missing（不当作本设计自立的）', () => {
+    const dflt = { id: 'd1', basis: { basedOn: ['SP1'], conclusion: C } }
+    expect(basisShapeProblems(p(), dflt, 'dethrone').map(x => x.ref)).toEqual(['cl:dethrone-d1'])
+    expect(basisShapeProblems(p(), dflt, 'other')).toEqual([])
+    const n = notesWith({ basis: { revises: '9999-1', conclusion: C } })
+    const own = designConclusions('x', n)
+    expect(basisRefProblems(p(), n.decisions[0], own, 'x').map(x => [x.kind, x.ref])).toEqual([['missing', 'cl:9999-1']])
+  })
+  it('N-02 say-context 的索引叠了本设计的目标态：本设计自立的结论（显式 id 或默认 id）不算撞', () => {
+    const n = notesWith({ basis: { basedOn: ['SP1'], conclusion: { ...C, id: 'mine-1' } } }, { basis: { basedOn: ['SP1'], conclusion: C } })
+    const m = loadModel(withPrinciples()).index.model
+    const ti = principlesIndex(m, withTargets(m.principles!, [{ design: 'x', notes: n, at: '2026-12-03' }]).principles)
+    expect(n.decisions.flatMap(d => basisShapeProblems(ti, d, 'x'))).toEqual([])
+    // 别的设计在目标态里立的同一 ID 仍算撞
+    expect(basisShapeProblems(ti, n.decisions[0], 'y').map(x => x.ref)).toEqual(['cl:mine-1'])
   })
 })
 
