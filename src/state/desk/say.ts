@@ -149,6 +149,8 @@ export type SayAction =
   | { type: 'endPredict' }
   | { type: 'reentry'; card: ReEntryCard | null; questions?: RecallQuestion[] }
   | { type: 'later' }
+  /** R-11：刷新或重建后从个人记录的 recall-later 恢复「待回忆」（不出卡：人已经点过「稍后」） */
+  | { type: 'restoreRecall'; from: string; to: string; questions: RecallQuestion[] }
   | { type: 'startRecall'; kind: RecallState['kind']; from: string; to: string; questions: RecallQuestion[] }
   | { type: 'recallPick'; module: string }
   | { type: 'recallText'; text: string }
@@ -262,6 +264,8 @@ export function sayTransition(s: SayState, a: SayAction): SayState {
       }
     case 'later':
       return { ...s, reentry: null }
+    case 'restoreRecall':
+      return a.questions.length ? { ...s, pendingRecall: { from: a.from, to: a.to, questions: a.questions } } : s
     case 'startRecall':
       if (!a.questions.length) return s
       return {
@@ -435,6 +439,19 @@ export function recallQuestions(events: readonly SayHistoryEvent[], todoDelta: n
 // ───────────────────────── 端口与协调者 ─────────────────────────
 
 /** 个人记录端口（SY-9，/me/<项目>/*；同步适配器 state/sync/personal.ts 实现，测试注入假的） */
+/**
+ * R-11（SY-42）：还没回忆完的「稍后」——最新一条 recall-later 之后没有 recall 记录把这一段答到它的 to（含）为止，就还欠着。
+ * 回忆按题记 recall；「先停在这里」会再记一条 recall-later，所以「最新的 recall-later 晚于最后一条覆盖它的 recall」就是还欠着。
+ */
+export async function pendingLater(personal: PersonalPort, project: string): Promise<{ from: string; to: string } | null> {
+  const laters = await personal.read(project, 'recall-later').catch(() => [])
+  const last = laters.reduce<(typeof laters)[number] | null>((m, r) => (!m || r.at > m.at ? r : m), null)
+  if (!last || typeof last.from !== 'string' || !last.from) return null
+  const recalls = await personal.read(project, 'recall').catch(() => [])
+  const covered = recalls.some(r => r.at > last.at && r.mode !== 'selftest' && String(r.to ?? '') >= String(last.to ?? ''))
+  return covered ? null : { from: last.from.slice(0, 10), to: String(last.to ?? '').slice(0, 10) }
+}
+
 export interface PersonalPort {
   append(project: string, rec: { kind: string; [k: string]: unknown }): Promise<void>
   read(project: string, kind?: string): Promise<{ at: string; kind: string; [k: string]: unknown }[]>
@@ -623,8 +640,19 @@ export function createSay(i: SayInputs) {
     async enter() {
       if (!i.project) return
       const prev = await i.personal.visit(i.project).catch(() => null)
-      if (!prev) return
       const now = i.now?.() ?? new Date().toISOString()
+      // R-11（SY-42）：上次点过「稍后」、之后没回忆完的那段恢复成「待回忆」——起点取那条 recall-later 的 from，不受这次来访改写「上次来」影响
+      const pend = await pendingLater(i.personal, i.project)
+      if (pend) {
+        const all = await (i.history?.() ?? Promise.resolve([])).catch(() => [])
+        const qs = recallQuestions(
+          all.filter(e => e.at.slice(0, 10) >= pend.from),
+          0,
+          i.conclusionText,
+        )
+        if (qs.length) return dispatch({ type: 'restoreRecall', from: pend.from, to: now.slice(0, 10), questions: qs })
+      }
+      if (!prev) return
       const events = (await (i.history?.() ?? Promise.resolve([])).catch(() => [])).filter(e => e.at.slice(0, 10) >= prev.slice(0, 10))
       const designs = events.filter(e => e.kind === 'design')
       if (!designs.length) return
@@ -686,7 +714,14 @@ export function createSay(i: SayInputs) {
           .catch(() => {})
     },
     recallGo: (at: number) => dispatch({ type: 'recallGo', at }),
-    pauseRecall: () => dispatch({ type: 'pauseRecall' }),
+    pauseRecall() {
+      const r = state.value.recall
+      dispatch({ type: 'pauseRecall' })
+      // R-11：先停在这里也留一条 recall-later，刷新后「待回忆」还在
+      const p = state.value.pendingRecall
+      if (r?.kind === 'recall' && p && i.project)
+        void i.personal.append(i.project, { kind: 'recall-later', from: p.from, to: p.to, count: p.questions.length }).catch(() => {})
+    },
     /** 画布贴身记号的数据（ui-principle 的 NodeMarks 画） */
     marks: () => sayMarks(state.value),
     /** 作答期间点模块只切换「猜了」、主语不变（L1-2）：呈现层单击模块先问这里；返回 true 表示已处理 */

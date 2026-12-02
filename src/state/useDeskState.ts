@@ -292,6 +292,8 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
       const rel = cur ? facts.confirmationsFor(cur) : null
       return rel ? { relations: rel } : null
     },
+    // R-09（SY-7、SY-8）：任务单的待定——最近一次认可记录的 refs.say.pending（决定记录分组在下面创建，求值时读）
+    taskPending: () => decisions.accepted.value?.say?.pending ?? [],
     // DL-89：任务单的实施约定——设计记录（下面创建，求值时读）与设计里的图解目标
     brief: () => {
       const v = options.version

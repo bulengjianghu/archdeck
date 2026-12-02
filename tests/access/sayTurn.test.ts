@@ -9,7 +9,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import { createAgentRunner, type DialogueEvent } from '../../vite/agentProcess'
 import { startTurn } from '../../vite/agentTurn'
 import { appendPersonal, lastVisit, personalFile, readPersonal } from '../../vite/personalStore'
-import { isLoopback, sayRoutes } from '../../vite/sayRoutes'
+import { isCrossSite, isLocalHost, isLoopback, sayRoutes } from '../../vite/sayRoutes'
 
 const ROOT = path.resolve(import.meta.dirname, '../..')
 const FAKE = path.join(ROOT, 'scripts/agent/fake-agent.mjs')
@@ -115,13 +115,13 @@ describe('SY-9 / SY-33 个人记录', () => {
 })
 
 describe('SY-34 /me 端点只本机', () => {
-  function call(method: string, url: string, body?: unknown, addr = '127.0.0.1') {
+  function call(method: string, url: string, body?: unknown, addr = '127.0.0.1', headers: Record<string, string> = {}) {
     return new Promise<{ status: number; data: Record<string, unknown> }>((resolve, reject) => {
       const listeners: Record<string, ((c?: Buffer) => void)[]> = {}
       const req = {
         method,
         url,
-        headers: { host: 'localhost', 'content-type': 'application/json' },
+        headers: { host: 'localhost', 'content-type': 'application/json', ...headers },
         socket: { remoteAddress: addr },
         on: (ev: string, cb: (c?: Buffer) => void) => ((listeners[ev] ??= []).push(cb), req),
         destroy: () => {},
@@ -155,5 +155,23 @@ describe('SY-34 /me 端点只本机', () => {
     expect((await call('GET', '/me/p/records?kind=predict')).data.records).toMatchObject([{ kind: 'predict', hit: ['a'] }])
     expect((await call('POST', '/me/p/records', { kind: 'visit' })).status).toBe(400)
     expect((await call('GET', '/me/p/records?kind=bad')).status).toBe(400)
+  })
+  it('R-12：Host 只放行本机名（挡 DNS 重绑定）；Sec-Fetch-Site 跨站与 Origin: null 回 403', async () => {
+    expect(['localhost', 'localhost:5845', 'app.localhost:5845', '127.0.0.1:5845', '[::1]:5845'].map(isLocalHost)).toEqual([true, true, true, true, true])
+    expect(['evil.example:5845', '127.0.0.1.evil.example', 'localhost.evil.example', '', undefined].map(isLocalHost)).toEqual([
+      false,
+      false,
+      false,
+      false,
+      false,
+    ])
+    expect((await call('GET', '/me/p/records', undefined, '127.0.0.1', { host: 'evil.example:5845' })).status).toBe(403)
+    expect((await call('GET', '/me/p/records', undefined, '127.0.0.1', { 'sec-fetch-site': 'cross-site' })).status).toBe(403)
+    expect((await call('GET', '/me/p/records', undefined, '127.0.0.1', { 'sec-fetch-site': 'same-site' })).status).toBe(403)
+    expect((await call('GET', '/me/p/records', undefined, '127.0.0.1', { origin: 'null' })).status).toBe(403)
+    expect((await call('GET', '/me/p/records', undefined, '127.0.0.1', { origin: 'http://evil.example' })).status).toBe(403)
+    expect((await call('GET', '/me/p/records', undefined, '127.0.0.1', { 'sec-fetch-site': 'same-origin', origin: 'http://localhost' })).status).toBe(200)
+    expect((await call('GET', '/me/p/records', undefined, '127.0.0.1', { 'sec-fetch-site': 'none' })).status).toBe(200)
+    expect(isCrossSite({ host: 'localhost' })).toBe(false)
   })
 })

@@ -71,6 +71,8 @@ export interface ApprovalInputs {
   codeFacts?: () => LandingFacts | null
   /** DL-89：任务单实施约定的素材 */
   brief?: () => TaskBrief | undefined
+  /** R-09（SY-7、SY-8）：最近一次认可的 refs.say.pending——与命令行 service.ts 同一口径，只在已认可时传 */
+  taskPending?: () => readonly string[]
   /** DL-101（ADR-0088）：AI 回合中——认可、回到起草、放弃设计、归档都不做 */
   aiBusy?: () => boolean
   /** DL-94：认可前检查单的拦法（acceptGate）——「认可」只看它；null = 全绿 */
@@ -161,6 +163,7 @@ export function createApproval(i: ApprovalInputs) {
       table: i.changes.table.value,
       facts: i.codeFacts?.() ?? null,
       ...(i.brief?.() ? { brief: i.brief()! } : {}),
+      ...(st === 'accepted' ? { pending: i.taskPending?.() ?? [] } : {}),
     })
   })
   /**

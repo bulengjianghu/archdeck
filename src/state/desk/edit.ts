@@ -67,6 +67,8 @@ export interface EditInputs {
   codeFacts?: () => LandingFacts | null
   /** DL-89：任务单实施约定的素材（设计记录与设计里的图解目标） */
   brief?: () => TaskBrief | undefined
+  /** R-09：最近一次认可标的待定改动项键 */
+  taskPending?: () => readonly string[]
   /** 05 裁决 3：载荷给出了基线（base.commit 那一版）；没有时相对基线退化为相对当前版本 */
   hasBase?: () => boolean
   prompt: () => string
@@ -186,6 +188,7 @@ export function createEdit(i: EditInputs) {
     reload: i.reload,
     codeFacts: () => i.codeFacts?.() ?? null,
     brief: () => i.brief?.(),
+    taskPending: () => i.taskPending?.() ?? [],
     aiBusy: () => !!i.aiBusy?.(),
     notes: () => i.notes?.() ?? null,
   })

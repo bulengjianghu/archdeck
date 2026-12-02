@@ -153,17 +153,18 @@ describe('回到项目与回忆（G4、R5、SY-35、SY-42）', () => {
 })
 
 describe('协调者 createSay', () => {
-  function rig(prev: string | null = '2026-11-22T00:00:00Z') {
+  function rig(prev: string | null = '2026-11-22T00:00:00Z', records: Record<string, unknown>[] = []) {
     let push: (e: AgentPush) => void = () => {}
     const transport: AgentTransport = {
       turn: vi.fn(async () => ({ ok: true as const })),
       stop: vi.fn(async () => {}),
       subscribe: (_p, cb) => ((push = cb), () => {}),
     }
-    const records: Record<string, unknown>[] = []
     const personal: PersonalPort = {
-      append: vi.fn(async (_p: string, r: Record<string, unknown>) => void records.push(r)),
-      read: vi.fn(async () => []),
+      append: vi.fn(
+        async (_p: string, r: Record<string, unknown>) => void records.push({ at: `2026-12-01T10:00:${String(records.length).padStart(2, '0')}Z`, ...r }),
+      ),
+      read: vi.fn(async (_p: string, kind?: string) => records.filter(r => !kind || r.kind === kind) as { at: string; kind: string }[]),
       visit: vi.fn(async () => prev),
     }
     const say = createSay({
@@ -215,6 +216,25 @@ describe('协调者 createSay', () => {
     const first = rig(null)
     await first.say.enter()
     expect(first.say.state.value.reentry).toBeNull()
+  })
+  it('R-11：「稍后」刷新后还在——recall-later 读回成「待回忆」（不再出卡）；回忆完这一段就不再恢复', async () => {
+    const shared: Record<string, unknown>[] = []
+    const a = rig('2026-11-22T00:00:00Z', shared)
+    await a.say.enter()
+    a.say.later()
+    await Promise.resolve()
+    expect(shared.at(-1)).toMatchObject({ kind: 'recall-later', from: '2026-11-22', to: '2026-12-01', count: 1 })
+    // 重建：这次来访的「上次来」是几分钟前，按日期过滤会滤掉设计；仍从 recall-later 恢复
+    const b = rig('2026-12-01T09:58:00Z', shared)
+    await b.say.enter()
+    expect(b.say.state.value.reentry).toBeNull()
+    expect(b.say.state.value.pendingRecall).toMatchObject({ from: '2026-11-22', to: '2026-12-01' })
+    b.say.startRecall()
+    b.say.recallReveal(true)
+    await Promise.resolve()
+    const c = rig('2026-12-01T09:59:00Z', shared)
+    await c.say.enter()
+    expect(c.say.state.value.pendingRecall).toBeNull()
   })
 })
 
