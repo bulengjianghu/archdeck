@@ -74,3 +74,12 @@ test('IO-1 下钻进「浏览」：同模块的端口行；根层 IO-6 置灰', 
   await views(page).locator('.tab[data-view-tab="description"] .lbl').click()
   await expect(views(page).getByTestId('open-io')).toHaveCount(0)
 })
+
+test('E4（88 N2）根层选中一个模块：「看接口来去 ›」跟着选中走，打开那个模块的接口', async ({ page }) => {
+  await openDesk(page, '/p/h5p-arch-desk?sel=m:present')
+  await views(page).locator('.tab[data-view-tab="description"] .lbl').click()
+  await views(page).getByTestId('open-io').click()
+  await expect(io(page)).toBeVisible()
+  await expect(views(page).getByTestId('view-unavailable')).toHaveCount(0)
+  await expect(io(page).locator('[data-port], [data-member]').first()).toBeVisible()
+})

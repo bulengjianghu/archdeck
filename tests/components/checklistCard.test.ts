@@ -100,6 +100,21 @@ describe('LY-22、IA-34 检查单条目（第二十八轮：只显示、由智�
   })
 })
 
+describe('E7（第二十九轮，87 §5 第 4 项）检查单接「依据 ›」', () => {
+  it('关模块或关系的条目带「依据 ›」，锚点按打开的设计补上下文（@design:<ID>）', async () => {
+    const { desk, global } = await setup()
+    const w = mount(ChecklistCard, { global })
+    mounted.push(w)
+    const ev = w.find('[data-check="handoff"] [data-evidence]')
+    expect(ev.attributes('data-evidence')).toBe('m:core.a.x')
+    expect(desk.basis.anchorOf('m:core.a.x')).toBe('m:core.a.x@design:d')
+    const opened: string[] = []
+    desk.basis.open = (key: string) => void opened.push(key)
+    await ev.find('[data-testid="evidence-open"]').trigger('click')
+    expect(opened).toEqual(['m:core.a.x'])
+  })
+})
+
 describe('DL-97 检查单也显示影响面（第二十五轮合并，D 线 R5 的呈现补到 B 线的检查单）', () => {
   it('有改动时检查单头下一行：直接改动按分组计数、直接受影响一跳、更远只给数，与认可总览同一份数据', async () => {
     const def = seedFromBaseline('core.a', baseline, { id: 'd' })

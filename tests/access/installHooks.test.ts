@@ -173,11 +173,11 @@ describe('AP-55 装在哪', () => {
     expect(read(path.join(dir, '.claude/settings.json')).hooks.Stop).toHaveLength(1)
   })
 
-  it('Codex 写 .codex/hooks.json，同一种 hooks 写法；提示要在 config.toml 打开 codex_hooks（不改用户级）', () => {
+  it('Codex 写 .codex/hooks.json，同一种 hooks 写法；提示项目钩子要人在 Codex 里审过才跑、旧版开关 hooks（旧名 codex_hooks）（不改用户级）', () => {
     const d = installHooks(opts({ target: 'codex' }))
     expect(d.file).toBe(path.join(repo, '.codex/hooks.json'))
     expect(read(d.file).hooks.Stop[0].hooks[0].command).toBe(hookCommand(pkg, 'app', '.'))
-    expect(d.warnings.some(w => w.includes('codex_hooks'))).toBe(true)
+    expect(d.warnings.some(w => w.includes('钩子审核') && w.includes('hooks = true'))).toBe(true)
     expect(fs.existsSync(path.join(home, '.codex'))).toBe(false)
   })
 

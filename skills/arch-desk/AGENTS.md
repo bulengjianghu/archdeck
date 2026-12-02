@@ -7,7 +7,7 @@
     args = ["--prefix", "<架构台包目录>", "run", "--silent", "arch:mcp"]
     env = { ARCH_PROJECT = "<项目 ID>", ARCH_DESK_URL = "http://localhost:<架构台端口>" }
   回合钩子（可选）：npm --prefix <架构台包目录> run -s arch -- install-hooks --project <项目> --target codex
-    （写 .codex/hooks.json；还要在 config.toml 的 [features] 里打开 codex_hooks = true）
+    （写 .codex/hooks.json；人要在 Codex 里信任项目、批准这两条钩子才跑）
 -->
 
 ## 架构台

@@ -47,6 +47,17 @@ describe('DL-109 结构漏边', () => {
     const lineage = [{ id: 'l1', from: ['app.s.old'], to: ['app.s.new'], kind: 'move' as const, at: '', by: 'ai' as const }]
     expect(structureLeaks('d', rehung, base, lineage).map(x => x.key)).not.toContain('rehang:r.a-old')
   })
+  it('DL-113 显式删除与级联删除分开：入边在决定的 keeps 里算显式删除、不列；只是随模块消失的（级联）仍要求改挂', () => {
+    const removed = sketch([{ id: 'app.s.a', name: '甲' }])
+    expect(structureLeaks('d', removed, base, []).map(x => x.key)).toContain('rehang:r.a-old')
+    expect(structureLeaks('d', removed, base, [], undefined, [], new Set(['r.a-old'])).map(x => x.key)).not.toContain('rehang:r.a-old')
+    const decided = { ...emptyNotes(), decisions: [{ id: 'd1', question: '旧的入边', choice: '不要了', keeps: ['r.a-old'], at: '', by: 'human' as const }] }
+    const voided = { ...emptyNotes(), decisions: [{ ...decided.decisions[0], void: { reason: '改主意', at: '' } }] }
+    const keys = (notes: typeof decided) =>
+      checklistOf({ design: 'd', sketches: removed, baseline: base, current: base, persistent: [], notes, explained: new Set() }).items.map(x => x.key)
+    expect(keys(decided)).not.toContain('rehang:r.a-old')
+    expect(keys(voided)).toContain('rehang:r.a-old')
+  })
 })
 
 describe('AP-7 checklistOf（契约形状）', () => {

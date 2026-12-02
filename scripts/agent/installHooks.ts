@@ -2,7 +2,7 @@
  * 回合钩子安装 `arch install-hooks`（C6，规格 docs/architecture/agent-interface.md §12；AP-54–AP-58）：
  * 把架构台自己的 scripts/hooks/arch-turn.mjs 装进被描述项目的智能体配置，Stop 判定、UserPromptSubmit 回灌，不借用任何外部部署目录。
  * - 装在哪（AP-55）：Claude 写被描述项目源码根（或 --dir）下的 `.claude/settings.local.json`（本机配置、不入库：命令里有本机的绝对路径）；
- *   给 --shared 写 `.claude/settings.json`。Codex 写 `.codex/hooks.json`（同一种 hooks 写法；Codex 要在 config.toml 打开 codex_hooks，只提示不代改）。
+ *   给 --shared 写 `.claude/settings.json`。Codex 写 `.codex/hooks.json`（同一种 hooks 写法；Codex 0.171 起 hooks 特性缺省打开（旧开关 codex_hooks 已改名 hooks），但项目要被信任、每条钩子要人审过（hooks.state 记 trusted_hash）才跑——只提示不代改，第二十九轮 E8 用真 Codex 实测）。
  * - 幂等（AP-54）：已有命令里含 `arch-turn.mjs` 的条目算同名——完全相同不动（unchanged），不同就替换（updated），其余条目原样保留；
  *   配置文件不是合法 JSON 时没跑成（2），什么都不写。
  * - 不碰用户级配置（~/.claude、~/.codex）：只读一眼，发现用户级里也装了 arch-turn 钩子（如旧的部署目录装的）就在 warnings 里提示会说两遍。
@@ -116,7 +116,10 @@ function userLevelWarnings(home: string, target: HookTarget): string[] {
       /* 没有就不提示 */
     }
   }
-  if (target === 'codex') out.push('Codex 的 hooks 要在 ~/.codex/config.toml 的 [features] 里打开 codex_hooks = true 才生效；本命令不改用户级配置')
+  if (target === 'codex')
+    out.push(
+      'Codex 的项目钩子要人在 Codex 里审过才跑：在项目目录开一次 codex，信任这个项目，并在启动时的钩子审核里批准这两条（钩子内容变了要重审）；旧版 Codex 还要在 ~/.codex/config.toml 的 [features] 打开 hooks = true（旧名 codex_hooks）。本命令不改用户级配置',
+    )
   return out
 }
 

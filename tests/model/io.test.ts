@@ -100,11 +100,19 @@ const layer = (idx: ModelIndex, level: string, subject: { kind: string; id: stri
 }
 
 describe('IO-6 根层不提供', () => {
-  it('根层：投影为空、给出原因；其他层次可用', () => {
+  it('根层没有选中：投影为空、给出原因；其他层次可用', () => {
     expect(ioAvailability(small, projectLevel(small, small.rootId))).toBe('根层不提供输入输出')
     expect(io(small, small.rootId, null)).toBeNull()
-    expect(io(small, small.rootId, { kind: 'module', id: 'svc.api' })).toBeNull()
+    expect(io(small, small.rootId, { kind: 'relation', id: 'r1' })).toBeNull()
     expect(ioAvailability(small, projectLevel(small, 'svc'))).toBeNull()
+  })
+  it('E4（88 N2）：根层选中一个模块时跟着选中走，来去方按根层画布的节点', () => {
+    expect(ioAvailability(small, projectLevel(small, small.rootId), { kind: 'module', id: 'svc' })).toBeNull()
+    // svc 在 small 里是层模块，按「一层」画；来去方落在根层画布上的节点（ui 本身，不是进到里面时的 boundary:ui）
+    const p = io(small, small.rootId, { kind: 'module', id: 'svc' })
+    expect(p).toMatchObject({ kind: 'layer', module: 'svc' })
+    expect(JSON.stringify(p)).toContain('"node":"ui"')
+    expect(JSON.stringify(p)).not.toContain('boundary:ui')
   })
   it('主语是关系、边等别的东西时不画', () => {
     expect(io(small, 'svc', { kind: 'relation', id: 'r1' })).toBeNull()

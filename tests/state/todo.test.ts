@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import { shallowRef } from 'vue'
 import { loadModel, type EvolutionStats, type ReviewState, type ReworkItem, type ReworkList } from '../../src/model'
-import { createTodo, groupTodo, hintLines, todoItemOf, todoKindOf, uncheckedInvariantsFallback } from '../../src/state/desk/browse/todo'
+import { createTodo, groupTodo, hintLines, TODO_REST_BUCKET, todoItemOf, todoKindOf, uncheckedInvariantsFallback } from '../../src/state/desk/browse/todo'
 
 const MODEL = `
 modules:
@@ -349,7 +349,8 @@ describe('E2、E4（第二十八轮波 3，T5）核对分组与人话结论', ()
     for (const by of ['pair', 'cause'] as const) {
       const g = groupTodo(index, fix, by)
       expect(g.reduce((n, b) => n + b.items.length, 0)).toBe(fix.length)
-      expect(g.map(b => b.items.length)).toEqual([...g.map(b => b.items.length)].sort((a, b) => b - a))
+      const ranked = g.filter(b => b.key !== TODO_REST_BUCKET)
+      expect(ranked.map(b => b.items.length)).toEqual([...ranked.map(b => b.items.length)].sort((a, b) => b - a))
       expect(new Set(g.map(b => b.key)).size).toBe(g.length)
     }
     expect(groupTodo(index, fix, 'none')).toEqual([{ key: 'all', label: '', items: fix }])
@@ -357,6 +358,19 @@ describe('E2、E4（第二十八轮波 3，T5）核对分组与人话结论', ()
     const byCause = groupTodo(index, fix, 'cause')
     expect(byCause.find(b => b.key === 'c:violation')?.label).toBe('违反规则')
     const byPair = groupTodo(index, fix, 'pair')
-    expect(byPair.some(b => b.label === '实现 → 视图')).toBe(true)
+    expect(byPair.some(b => b.label === '实现 → 视图' || Object.values(b.pairOf ?? {}).includes('实现 → 视图'))).toBe(true)
+  })
+  it('E6（88 N6）：按模块对时只有一件的组并成最后一组「其余 N 对 · M 件」，行上留原来的组名；只有一组单件不并', () => {
+    const mk = (key: string, from: string, to: string) => ({ ...fix[0], key, pair: { from, to } })
+    const items = [mk('a1', 'core.impl', 'ui.view'), mk('a2', 'core.impl', 'ui.view'), mk('b', 'ui.store', 'core.api'), mk('c', 'core.api', 'ui.view')]
+    const g = groupTodo(index, items, 'pair')
+    expect(g.map(b => b.items.length)).toEqual([2, 2])
+    const rest = g.at(-1)!
+    expect(rest.key).toBe(TODO_REST_BUCKET)
+    expect(rest.label).toBe('其余 2 对 · 2 件')
+    expect(rest.items.map(x => x.key)).toEqual(['b', 'c'])
+    expect(Object.keys(rest.pairOf ?? {})).toEqual(['b', 'c'])
+    expect(groupTodo(index, items.slice(0, 3), 'pair').map(b => b.key)).not.toContain(TODO_REST_BUCKET)
+    expect(groupTodo(index, items, 'cause').map(b => b.key)).not.toContain(TODO_REST_BUCKET)
   })
 })
