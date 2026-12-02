@@ -75,7 +75,7 @@ export function layoutRows(view: LevelView, tiers: LayoutTiers | null, opts: Lay
     outDeg.set(from, (outDeg.get(from) ?? 0) + 1)
   }
   const degree = new Map([...new Set([...inDeg.keys(), ...outDeg.keys()])].map(id => [id, Math.max(inDeg.get(id) ?? 0, outDeg.get(id) ?? 0) / 0.6]))
-  // 审核 S2、G-02：一侧的端口中心距不小于 PORT_GAP（进线一侧画箭头，9 px 宽 + 留白）；线多的块按端口数加宽（名字之外）
+  // 审核 S2、G-02：一侧的端口中心距不小于 PORT_GAP（进线一侧画箭头，9 px 宽 + 留白）；线多的块按端口数加宽（定尺寸 104 之外的例外，第二十九轮 F3）
   const widthOf = (id: string) => Math.max(sizeOf(nodeOf.get(id)!).w, (Math.ceil((degree.get(id) ?? 0) * 0.6) - 1) * PORT_GAP + 24)
   // 审核 S2：内容明显小于画布安全区时，列间距按比例放大到占安全区宽约八成（最多 +48；只在本层有一定线量时）
   const naturalW = (gap: number) => Math.max(1, ...lines.map(l => l.reduce((n, id) => n + widthOf(id), 0) + gap * Math.max(0, l.length - 1)))

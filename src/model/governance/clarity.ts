@@ -7,8 +7,8 @@
 import type { Issue } from '../types'
 import type { ClarityCounts, ClarityKind } from './types'
 
-/** 几何检查器的七类（类型在契约 types.ts）；交叉（cross）第二十九轮 F1 加入，与其余六类同一个棘轮 */
-export const CLARITY_KINDS: readonly ClarityKind[] = ['overlap', 'arrows', 'crossNode', 'labels', 'hug', 'onFrame', 'cross']
+/** 几何检查器的七类（类型在契约 types.ts）；交叉（crossings）第二十九轮 F1 加入，与其余六类同一个棘轮 */
+export const CLARITY_KINDS: readonly ClarityKind[] = ['overlap', 'arrows', 'crossNode', 'labels', 'hug', 'onFrame', 'crossings']
 
 export const CLARITY_KIND_LABELS: Record<ClarityKind, string> = {
   overlap: '重合',
@@ -17,7 +17,7 @@ export const CLARITY_KIND_LABELS: Record<ClarityKind, string> = {
   labels: '标签互压',
   hug: '贴框',
   onFrame: '终点落框',
-  cross: '交叉',
+  crossings: '交叉',
 }
 
 export const CLARITY_GROUPS = ['facts', 'bare', 'structure'] as const

@@ -7,7 +7,7 @@
  *   labels    标签与标签重叠，或标签压在节点上
  *   hug       线贴着框线走：与框线（系统框、父模块框、带）平行、相距不到 HUG_MAX 且并行超过 HUG_MIN
  *   onFrame   终点落在框线上（不在任何节点的边上）
- *   cross     线与线交叉（第二十九轮 F1）：两条不同的线的线段在两段内部相交（共端点、平行、只在端点相碰不算）；
+ *   crossings 线与线交叉（第二十九轮 F1，L73）：两条不同的线的线段在两段内部相交（共端点、平行、只在端点相碰不算；同一对节点之间的线、离端点 CROSS_TIP 内不算）；
  *             一对线交叉 k 次记 k 处（ids 带序号 #1…#k）；只数静息态的一幅（场景 crossings: false 的不数）
  * 曲线按画布的 S 形曲线采样成折线参与「压节点」「贴框」与「交叉」，不参与「重合」。
  */
@@ -38,7 +38,7 @@ export interface Scene {
   frames: readonly Box[]
   /** 终点可以落在它们的边上的容器（分层总览的带） */
   anchors?: readonly Box[]
-  /** 数不数交叉（cross）：只数静息态的一幅（第二十九轮 F1；聚焦的一幅里别的线变淡，交叉不算读不清），缺省数 */
+  /** 数不数交叉（crossings）：只数静息态的一幅（第二十九轮 F1；聚焦的一幅里别的线变淡，交叉不算读不清），缺省数 */
   crossings?: boolean
 }
 
@@ -59,6 +59,8 @@ export const OVERLAP_NEAR = 6
 export const ARROW_MIN = 4
 export const HUG_MAX = 6
 export const HUG_MIN = 24
+/** L73：交叉点离任一条线的端点不到这么近不算 */
+export const CROSS_TIP = 16
 
 const EPS = 1.5
 
@@ -221,17 +223,26 @@ export function check(scene: Scene): Finding[] {
     if (hit) out.push({ kind: 'hug', ids: [l.id], at: hit })
   }
 
-  // cross：两条线的线段在两段内部相交
+  // crossings（L73）：两条线的线段在两段内部相交
   if (scene.crossings !== false)
     for (let i = 0; i < lines.length; i++)
       for (let j = i + 1; j < lines.length; j++) {
-        const ps = segsOf(polys.get(lines[i].id)!)
-        const qs = segsOf(polys.get(lines[j].id)!)
+        // L73：同一对节点之间的线不算
+        const [a1, b1] = lines[i].ends
+        const [a2, b2] = lines[j].ends
+        if ((a1 === a2 && b1 === b2) || (a1 === b2 && b1 === a2)) continue
+        const pi = polys.get(lines[i].id)!
+        const pj = polys.get(lines[j].id)!
+        const tips = [pi[0], pi[pi.length - 1], pj[0], pj[pj.length - 1]]
+        const ps = segsOf(pi)
+        const qs = segsOf(pj)
         let k = 0
         for (const s of ps)
           for (const t of qs) {
             const at = segCross(s, t)
-            if (at) out.push({ kind: 'cross', ids: [...sorted(lines[i].id, lines[j].id), `#${++k}`], at })
+            // L73：离任一条线的端点 16 px 内不算（端口附近的交汇读得清）
+            if (at && tips.every(q => Math.hypot(q.x - at.x, q.y - at.y) >= CROSS_TIP))
+              out.push({ kind: 'crossings', ids: [...sorted(lines[i].id, lines[j].id), `#${++k}`], at })
           }
       }
 

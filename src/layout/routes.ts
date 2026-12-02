@@ -4,7 +4,7 @@
 import { MECHANISMS, type LevelView, type ViewEdge } from '@/model'
 import { NODE_SIZE, sizeOf, type Box, type EdgeRoute, type Point, type PositionedView } from './geometry'
 import { tierTextBoxes } from './tiers'
-import { frameTitleBox } from './frame'
+import { frameTitleBox, titleBoxOf } from './frame'
 import { composePill, pillWidth, type TagPart } from './labels'
 import { ARRIVE, BusyLines, allocateTracks, clampStub, detour, frameLines, placeLabelBoxes, tidyRoute, type PortAt } from './routing'
 
@@ -213,7 +213,9 @@ export function placeRims(view: LevelView, nodes: Map<string, Box>, frame: Box):
   if (ports.length) {
     const top = f.y - h / 2 - RIM_GAP
     const rowW = ports.length * w + (ports.length - 1) * RIM_GAP
-    const x0 = Math.max(f.x + RIM_GAP, f.x + f.w / 2 - rowW / 2)
+    // F4（第二十九轮）：端口一行让开框标题（标题写在框内左上，端口的线从它下面进框会压标题）
+    const title = titleBoxOf(f, view.parentName)
+    const x0 = Math.max(f.x + RIM_GAP, title ? title.x + title.w + RIM_GAP : -Infinity, f.x + f.w / 2 - rowW / 2)
     ports.forEach((n, i) => nodes.set(n.id, { x: x0 + i * (w + RIM_GAP), y: top - h / 2, w, h }))
     f = { x: f.x, y: top, w: Math.max(f.w, x0 + rowW + RIM_GAP - f.x), h: f.y + f.h - top }
   }

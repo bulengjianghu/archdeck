@@ -11,7 +11,7 @@ import { PROJECTS, frozenProject as loadProject } from './frozen'
 
 /** 静息态一幅的交叉处数：与几何检查器的 cross 同一个判定（第二十九轮 F1：曲线同样采样） */
 export function crossings(lines: readonly CheckLine[]): number {
-  return check({ lines, obstacles: [], frames: [] }).filter(f => f.kind === 'cross').length
+  return check({ lines, obstacles: [], frames: [] }).filter(f => f.kind === 'crossings').length
 }
 
 it.skipIf(!process.env.CLARITY_MEASURE)(
