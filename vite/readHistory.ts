@@ -7,6 +7,7 @@
 import { execFileSync } from 'node:child_process'
 import { historyOptions, isFixSubject, type HistoryCommit, type HistoryOptions, type SourceHistory } from '../src/model'
 import { isRev } from './readGit'
+import { cacheDir, fingerprint, readCache, sourceFingerprint, writeCache } from './diskCache'
 
 export { historyOptions }
 
@@ -15,6 +16,8 @@ const git = (cwd: string, args: string[]) =>
 
 /** 按 <根目录>|<HEAD>|<天数>|<起点日期>|<缺陷正则> 缓存解析后的全部提交（未按清单过滤，清单每次都可能不同） */
 const cache = new Map<string, { head: string; since: string; commits: HistoryCommit[] }>()
+/** 磁盘缓存的版本：本文件（git log 的参数与解析）改了旧缓存作废 */
+const HISTORY_CODE = sourceFingerprint('vite/readHistory.ts')
 
 /** 窗口起点：now 往前 days 天的日期（ISO，到秒） */
 export function sinceOf(days: number, now = new Date()): string {
@@ -86,8 +89,13 @@ export function readSourceHistory(root: string, files: readonly string[], opts: 
   }
   const since = sinceOf(opts.days, now)
   const key = `${root}|${head}|${opts.days}|${since.slice(0, 10)}|${opts.fixPatterns.join('|')}`
-  const hit = cache.get(key)
-  if (hit) return okHistory(head, opts.days, hit.since, onlyListed(hit.commits, new Set(files)))
+  // O17（第二十九轮）：内存里没有时读磁盘缓存——键含 HEAD，提交定了结果就定了；文件名另带解析代码的指纹
+  const diskName = `history/${fingerprint(HISTORY_CODE, key)}.json`
+  const hit = cache.get(key) ?? readCache<{ head: string; since: string; commits: HistoryCommit[] }>(cacheDir(), diskName)
+  if (hit) {
+    cache.set(key, hit)
+    return okHistory(head, opts.days, hit.since, onlyListed(hit.commits, new Set(files)))
+  }
   let out: string
   try {
     out = git(root, [
@@ -106,6 +114,7 @@ export function readSourceHistory(root: string, files: readonly string[], opts: 
   }
   const all = parseNumstat(out, prefix, null, opts.fixPatterns)
   cache.set(key, { head, since, commits: all })
+  writeCache(cacheDir(), diskName, { head, since, commits: all })
   return okHistory(head, opts.days, since, onlyListed(all, new Set(files)))
 }
 

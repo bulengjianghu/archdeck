@@ -24,7 +24,16 @@
 import path from 'node:path'
 import type { Plugin } from 'vite'
 import { GIX_UNCONNECTED_TEXT, GixError, gixClientFromEnv } from '../src/model'
-import { isModelFile, listProjects, readDesignRevision, readIntentVersion, readProject, type ModelPayload } from './readModelDir'
+import {
+  isModelFile,
+  listProjectIds,
+  listProjects,
+  readDesignRevision,
+  readIntentVersion,
+  readProject,
+  summarizeProject,
+  type ModelPayload,
+} from './readModelDir'
 import { readExports, readSourceFile, readSourceTree } from './readSource'
 import { readCodeDeps } from './readDeps'
 import { CheckoutError, readSketchFile, readSourceTreeAt, readTaskSource } from './readTask'
@@ -34,7 +43,7 @@ import { listModelCommits, readCommitVersion, readFileAtHead, readModelAt } from
 import { historyOptions, readCommitMessage, readSourceHistory } from './readHistory'
 import { loadModel } from '../src/model'
 import { LEDGER_PAGE_LIMIT, governanceDir, measureClarityProcess, ownedIssues as projectOwnedIssues, readBaseline, readLedger } from './governanceStore'
-import type { CodeFactsSummary, FactsPayload, SourcePayload } from '../src/model'
+import type { CodeFactsSummary, FactsPayload, ProjectSummary, SourcePayload } from '../src/model'
 import { agentConfigFromEnv, agentSettings, createAgentRunner } from './agentProcess'
 import { AGENT_EVENT, startTurn } from './agentTurn'
 import {
@@ -147,6 +156,57 @@ export function archModelPlugin(options: { modelRoot: string; root: string }): P
         const row = imp.metrics as { ca?: number; ce?: number; instability?: number }
         return { ca: row.ca, ce: row.ce, instability: row.instability, impactIn: imp.incoming?.modules, cycles: imp.inCycle ? 1 : 0 }
       }
+      // O17（第二十九轮）：别的请求（进项目时的页面模块、描述、源码、代码事实、历史…）优先——列表第二段按项目分步算，每步之前等别的请求走完、安静 300 ms（最多等 3 s）；
+      // 开发服务器是单线程，同步算的一步还是会占住它，所以步子切小（健康度、加载、本地状态各一步）
+      let inflight = 0
+      let lastRequest = 0
+      server.middlewares.use((req, res, next) => {
+        const [url, search = ''] = (req.url ?? '').split('?')
+        // 页面模块（进项目时按需加载的组件）、描述与源码的请求都算：只有列表第二段自己与健康检查不算
+        if (
+          typeof res.once === 'function' &&
+          !url.startsWith('/__arch/') &&
+          !(url === `/${PROJECTS_FILE}` && new URLSearchParams(search).get('local') === '1')
+        ) {
+          inflight++
+          lastRequest = Date.now()
+          res.once('close', () => {
+            inflight--
+            lastRequest = Date.now()
+          })
+        }
+        next()
+      })
+      // O14（第二十九轮）：健康检查——守护脚本（scripts/serve/）据此判断服务活着、是不是这个包目录起的；不读描述、不算事实，事件循环一空就回
+      const startedAt = new Date().toISOString()
+      server.middlewares.use((req, res, next) => {
+        if ((req.url ?? '').split('?')[0] !== '/__arch/health') return next()
+        json(res, { ok: true, pid: process.pid, root, modelRoot, startedAt, uptimeSec: Math.round(process.uptime()), busy: inflight })
+      })
+      // 最多等 3 s：长连着的请求（对话一轮、GIX 转发）不让第二段饿死
+      const idle = async () => {
+        await new Promise(r => setImmediate(r))
+        const until = Date.now() + 3000
+        while ((inflight > 0 || Date.now() - lastRequest < 300) && Date.now() < until) await new Promise(r => setTimeout(r, 50))
+      }
+      /** 列表第二段：健康度（Q10）+ 本地状态与「待你认可 N」（IA-26–IA-28）；同一时刻只算一份，后来的请求共用 */
+      let localRun: Promise<ProjectSummary[]> | null = null
+      const localList = () =>
+        (localRun ??= (async () => {
+          const s = await svc()
+          const out: ProjectSummary[] = []
+          for (const id of listProjectIds(modelRoot)) {
+            await idle()
+            const payload = readProject(modelRoot, id, root)
+            if (!payload) continue
+            const health = readHealth(modelRoot, id, payload.files, root)
+            await idle()
+            const summary = summarizeProject(payload, health, { modelRoot, projectRoot: root })
+            await idle()
+            out.push(withLocal(s, summary))
+          }
+          return out
+        })().finally(() => (localRun = null)))
       server.middlewares.use((req, res, next) => {
         const [url] = (req.url ?? '').split('?')
         // DL-59：对话的模型与推理强度（各模式的配置与本机缺省），对话标签显示
@@ -289,16 +349,12 @@ export function archModelPlugin(options: { modelRoot: string; root: string }): P
         const [url, search = ''] = (req.url ?? '').split('?')
         // IA-26–IA-28（第二十八轮波 3 F）：?local=1 时每个项目附本地状态与「待你认可 N」（经 agent 服务，与 arch issues / design status 同源）；
         // 页面先取不带的（快），再取带的——冷启动时本地检查要读全部代码事实与演化，不让列表等它
+        // O17（第二十九轮）：健康度（Q10）也要读代码事实，随第二段给——第一段只读描述，冷启动也在一秒内出列表
         if (url === `/${PROJECTS_FILE}`) {
-          const list = listProjects(modelRoot, root, p => readHealth(modelRoot, p.project, p.files, root))
-          if (new URLSearchParams(search).get('local') !== '1') return json(res, list)
-          void svc().then(
-            s =>
-              json(
-                res,
-                list.map(p => withLocal(s, p)),
-              ),
-            () => json(res, list),
+          if (new URLSearchParams(search).get('local') !== '1') return json(res, listProjects(modelRoot, root))
+          void localList().then(
+            list => json(res, list),
+            () => json(res, listProjects(modelRoot, root)),
           )
           return
         }
