@@ -6,6 +6,16 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useDesk } from '@/state/inject'
 import type { ModuleEntity } from '@/model'
+import type { Selection } from '@/state/transition/types'
+
+/** 第二十九轮 ⑧：结果分组——目标 / 原则 / 结论（来自 desk.principles，单击换主语）在前，模块在后 */
+interface Hit {
+  key: string
+  group: string
+  name: string
+  where: string
+  pick: () => void
+}
 
 const open = defineModel<boolean>('open', { required: true })
 const desk = useDesk()
@@ -41,21 +51,43 @@ function pathLabel(m: ModuleEntity): string {
   )
 }
 
+const principleHits = computed<Hit[]>(() => {
+  const q = query.value.trim().toLowerCase()
+  const doc = desk.principles.doc.value
+  if (!q || !doc) return []
+  const match = (...s: (string | undefined)[]) => s.some(x => x?.toLowerCase().includes(q))
+  const sel = (s: Selection) => () => desk.select(s)
+  const out: Hit[] = []
+  for (const g of doc.goals)
+    if (match(g.name, g.id)) out.push({ key: `go:${g.id}`, group: '目标', name: g.name, where: g.id, pick: sel({ kind: 'goal', id: g.id }) })
+  for (const p of doc.principles)
+    if (match(p.name, p.id)) out.push({ key: `pr:${p.id}`, group: '原则', name: p.name, where: `${p.id} · 系统级`, pick: sel({ kind: 'principle', id: p.id }) })
+  for (const c of doc.conclusions) {
+    if (c.status === 'superseded' || !match(c.name, c.id, c.label)) continue
+    out.push({ key: `cl:${c.id}`, group: '结论', name: c.name, where: c.label ?? c.id, pick: sel({ kind: 'conclusion', id: c.id }) })
+  }
+  return out.slice(0, 8)
+})
+const hits = computed<Hit[]>(() => [
+  ...principleHits.value,
+  ...results.value.map(m => ({ key: `m:${m.id}`, group: '模块', name: m.name, where: pathLabel(m), pick: () => desk.revealModule(m.id) })),
+])
+
 function close() {
   open.value = false
   query.value = ''
   active.value = 0
 }
 
-function pick(m: ModuleEntity) {
-  desk.revealModule(m.id)
+function pick(h: Hit) {
+  h.pick()
   close()
 }
 
 function onKey(e: KeyboardEvent) {
-  if (e.key === 'ArrowDown') active.value = Math.min(active.value + 1, results.value.length - 1)
+  if (e.key === 'ArrowDown') active.value = Math.min(active.value + 1, hits.value.length - 1)
   else if (e.key === 'ArrowUp') active.value = Math.max(active.value - 1, 0)
-  else if (e.key === 'Enter' && results.value[active.value]) pick(results.value[active.value])
+  else if (e.key === 'Enter' && hits.value[active.value]) pick(hits.value[active.value])
   else if (e.key === 'Escape') close()
   else return
   e.preventDefault()
@@ -72,15 +104,18 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDoc))
 
 <template>
   <div v-if="open" ref="root" class="search-palette" role="dialog" aria-label="搜索模块">
-    <input ref="input" v-model="query" placeholder="搜索模块名或 ID（⌘K）" aria-label="搜索模块" @input="active = 0" @keydown="onKey" />
-    <ul v-if="results.length" class="results">
-      <li v-for="(m, i) in results" :key="m.id" :class="{ active: i === active }" @mousedown.prevent="pick(m)">
-        <span class="name">{{ m.name }}</span>
-        <span class="where">{{ pathLabel(m) }}</span>
-      </li>
+    <input ref="input" v-model="query" placeholder="搜索模块、原则、结论（⌘K）" aria-label="搜索模块" @input="active = 0" @keydown="onKey" />
+    <ul v-if="hits.length" class="results">
+      <template v-for="(h, i) in hits" :key="h.key">
+        <li v-if="i === 0 || hits[i - 1].group !== h.group" class="gh" aria-hidden="true">{{ h.group }}</li>
+        <li :class="{ active: i === active }" :data-hit="h.key" @mousedown.prevent="pick(h)">
+          <span class="name">{{ h.name }}</span>
+          <span class="where">{{ h.where }}</span>
+        </li>
+      </template>
     </ul>
     <ul v-else-if="query.trim()" class="results">
-      <li class="none">没有匹配的模块</li>
+      <li class="none">没有匹配的模块、原则或结论</li>
     </ul>
   </div>
 </template>
@@ -136,6 +171,14 @@ input {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.results li.gh {
+  padding: 6px 8px 2px;
+  font-size: 11px;
+  color: var(--text-3);
+  cursor: default;
+  background: none;
 }
 
 .results .none {

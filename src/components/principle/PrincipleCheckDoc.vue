@@ -72,10 +72,13 @@ const showUnlanded = () => desk.workspace.showView('support')
     <p v-if="P.status.value === 'empty'" class="mut">原则类核对：—（没有链就查不了，不写 0）</p>
     <template v-else>
       <div v-if="fix.length" class="grp" data-group="fix">
-        <div class="gh"><span>待修</span><span>{{ fix.length }}</span></div>
+        <div class="gh">
+          <span>待修</span><span>{{ fix.length }}</span>
+        </div>
         <div v-for="t in fix" :key="t.key" class="it" :data-todo="t.key">
           <div class="r1">
-            <span class="ic" :style="{ color: isBadTodo(t) ? '#B42323' : '#8A5608' }">{{ isBadTodo(t) ? '✕' : '⚠' }}</span><span>{{ t.conclusion ?? t.text }}</span>
+            <span class="ic" :style="{ color: isBadTodo(t) ? '#B42323' : '#8A5608' }">{{ isBadTodo(t) ? '✕' : '⚠' }}</span
+            ><span>{{ t.conclusion ?? t.text }}</span>
           </div>
           <div class="lk">
             <button v-if="t.target" class="link" @click="go(t.target)">在图上 ›</button>
@@ -87,9 +90,13 @@ const showUnlanded = () => desk.workspace.showView('support')
         </div>
       </div>
       <div v-if="confirm.length" class="grp" data-group="confirm">
-        <div class="gh"><span>待确认</span><span>{{ confirm.length }}</span></div>
+        <div class="gh">
+          <span>待确认</span><span>{{ confirm.length }}</span>
+        </div>
         <div v-for="t in confirm" :key="t.key" class="it" :data-todo="t.key">
-          <div class="r1"><span>{{ t.conclusion ?? t.text }}</span></div>
+          <div class="r1">
+            <span>{{ t.conclusion ?? t.text }}</span>
+          </div>
           <div class="lk flat">
             <button v-if="t.target" class="link" @click="go(t.target)">去复核 ›</button>
             <button class="link" @click="evidence(t)">依据 ›</button>
@@ -99,11 +106,15 @@ const showUnlanded = () => desk.workspace.showView('support')
       <div v-if="noLanding || hints.length" class="grp" data-group="hint">
         <div class="gh"><span>提示（不计件）</span><span></span></div>
         <div v-if="noLanding" class="it">
-          <div class="r1"><span>{{ noLanding }} 条结论还没有落到任何模块或规则，暂时没法核验</span></div>
+          <div class="r1">
+            <span>{{ noLanding }} 条结论还没有落到任何模块或规则，暂时没法核验</span>
+          </div>
           <div class="lk flat"><button class="link" @click="showUnlanded">列出来 ›</button></div>
         </div>
         <div v-for="t in hints" :key="t.key" class="it">
-          <div class="r1"><span>{{ t.conclusion ?? t.text }}</span></div>
+          <div class="r1">
+            <span>{{ t.conclusion ?? t.text }}</span>
+          </div>
         </div>
       </div>
       <p v-if="!fix.length && !confirm.length && !noLanding && !hints.length" class="empty" data-testid="principle-check-empty">没有原则类的待修与待确认</p>

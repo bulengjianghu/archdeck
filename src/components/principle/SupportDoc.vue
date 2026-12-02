@@ -101,7 +101,8 @@ const verText = (v: { v: number; state: string; at: string }) =>
 /** 路径上的一步写「基于 / 为了」（L1-3、R11） */
 const stepOf = (id: string) => ({ word: P.kindOf(id) === 'goal' ? '为了' : '基于', name: P.nameOf(id) })
 const landingName = (l: { ref: string; name?: string; kind: string }) =>
-  l.name ?? (l.ref.startsWith('m:') ? (desk.index.value?.modules.get(l.ref.slice(2).replace(/#.*$/, ''))?.name ?? l.ref) : l.ref.replace(/^sd:.*#rule:/, '规则 '))
+  l.name ??
+  (l.ref.startsWith('m:') ? (desk.index.value?.modules.get(l.ref.slice(2).replace(/#.*$/, ''))?.name ?? l.ref) : l.ref.replace(/^sd:.*#rule:/, '规则 '))
 const sourceDocs = computed(() => [...new Set((cdoc.value?.source ?? []).map(s => s.doc.split('/').pop()!.replace(/\.md$/, '')))])
 
 const show = (v: 'check' | 'evolution') => desk.workspace.showView(v)
@@ -116,12 +117,19 @@ const evidence = (anchor: string) => desk.basis.open(anchor)
     <!-- ① 全部原则 -->
     <template v-else-if="subject?.kind === 'principles' && doc">
       <p class="lead" data-testid="support-lead">
-        {{ doc.goals.length }} 个目标、{{ doc.principles.length }} 条系统原则，撑起 {{ doc.conclusions.filter(c => c.status !== 'superseded').length }} 条决策结论。
+        {{ doc.goals.length }} 个目标、{{ doc.principles.length }} 条系统原则，撑起
+        {{ doc.conclusions.filter(c => c.status !== 'superseded').length }} 条决策结论。
       </p>
       <div class="sec">
         <h4>每条原则为了哪个目标</h4>
         <div class="col">
-          <button v-for="p in doc.principles.slice(0, SHOW)" :key="p.id" class="cl" :data-principle="p.id" @click="desk.select({ kind: 'principle', id: p.id })">
+          <button
+            v-for="p in doc.principles.slice(0, SHOW)"
+            :key="p.id"
+            class="cl"
+            :data-principle="p.id"
+            @click="desk.select({ kind: 'principle', id: p.id })"
+          >
             <span class="x"
               >{{ p.name }} →
               <template v-for="(g, i) in p.for" :key="g"
@@ -139,7 +147,8 @@ const evidence = (anchor: string) => desk.basis.open(anchor)
         <p class="mut">
           落点缺口见 <button class="link" @click="show('check')">核对 ›</button>
           <template v-if="latestEvent">
-            · 最近一次演化：{{ shortDate(latestEvent.at) }} {{ latestEvent.title.split('：')[0] }} · <button class="link" @click="show('evolution')">履历 ›</button></template
+            · 最近一次演化：{{ shortDate(latestEvent.at) }} {{ latestEvent.title.split('：')[0] }} ·
+            <button class="link" @click="show('evolution')">履历 ›</button></template
           >
         </p>
       </div>
@@ -155,7 +164,8 @@ const evidence = (anchor: string) => desk.basis.open(anchor)
           <h4>为了它的原则（{{ goalPrinciples.length }}）</h4>
           <div class="col">
             <button v-for="p in goalPrinciples" :key="p.id" class="cl" @click="desk.select({ kind: 'principle', id: p.id })">
-              <span class="x">{{ p.name }}</span><span class="mut">{{ totalOf(p.id) }} 条</span>
+              <span class="x">{{ p.name }}</span
+              ><span class="mut">{{ totalOf(p.id) }} 条</span>
             </button>
           </div>
         </div>
@@ -177,9 +187,7 @@ const evidence = (anchor: string) => desk.basis.open(anchor)
         </div>
         <div class="sec">
           <h4 v-if="cmp">基于它的结论：{{ changeCounts }}</h4>
-          <h4 v-else>
-            基于它的结论 {{ live.length }} <span>· 悬停一条看它的落点</span>
-          </h4>
+          <h4 v-else>基于它的结论 {{ live.length }} <span>· 悬停一条看它的落点</span></h4>
           <div class="col tight" @mouseleave="hoverConclusion(null)">
             <button
               v-for="c in listed"
@@ -215,14 +223,16 @@ const evidence = (anchor: string) => desk.basis.open(anchor)
           </p>
           <div v-if="showSuperseded && !cmp" class="col tight" style="margin-top: 6px">
             <button v-for="c in superseded" :key="c.id" class="cl del" @click="desk.select({ kind: 'conclusion', id: c.id })">
-              <span class="x">{{ c.name }}</span><span class="tg">已取代</span>
+              <span class="x">{{ c.name }}</span
+              ><span class="tg">已取代</span>
             </button>
           </div>
         </div>
         <div v-if="cmp && eventsInRange.length" class="card">
           <b style="font-size: 12px">这段时间里的设计</b>
           <div v-for="e in eventsInRange" :key="e.design" class="row" style="gap: 10px; font-size: 12px">
-            <span class="mut">{{ shortDate(e.at) }}</span><button class="link" @click="desk.select({ kind: 'design', id: e.design! })">{{ e.title.split('：')[0] }}</button>
+            <span class="mut">{{ shortDate(e.at) }}</span
+            ><button class="link" @click="desk.select({ kind: 'design', id: e.design! })">{{ e.title.split('：')[0] }}</button>
           </div>
         </div>
       </template>
@@ -238,7 +248,9 @@ const evidence = (anchor: string) => desk.basis.open(anchor)
           <h4>支撑路径（{{ paths.length }} 条）</h4>
           <div class="col">
             <div v-for="(p, i) in paths" :key="i" class="path" data-path>
-              本条<template v-for="id in p.via.slice(1)" :key="id"><span class="ar">→</span>{{ stepOf(id).word }} <b>{{ stepOf(id).name }}</b></template>
+              本条<template v-for="id in p.via.slice(1)" :key="id"
+                ><span class="ar">→</span>{{ stepOf(id).word }} <b>{{ stepOf(id).name }}</b></template
+              >
             </div>
             <p v-if="traceUp?.status === 'ok' && !paths.length" class="mut">没有往上的路径（无根）</p>
           </div>

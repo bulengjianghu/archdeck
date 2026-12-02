@@ -276,7 +276,9 @@ export function createPrinciples({ project, version, index, state, view, todo, r
       .join('&')}`
     let r = cache.get(key)
     if (!r) {
-      r = shallowRef<Fetched<unknown>>(reader ? { status: 'loading' } : { status: 'absent', reason: '没有架构台服务：原则由 `npm run arch -- principles` 给出' })
+      r = shallowRef<Fetched<unknown>>(
+        reader ? { status: 'loading' } : { status: 'absent', reason: '没有架构台服务：原则由 `npm run arch -- principles` 给出' },
+      )
       cache.set(key, r)
       const ref = r
       if (reader)
@@ -502,8 +504,47 @@ export function createPrinciples({ project, version, index, state, view, todo, r
     history: (anchor?: string, theme?: string) => fetched<HistoryPayload>('history', { anchor, theme }),
     anchors: (docPath?: string) => fetched<AnchorsPayload>('anchors', { doc: docPath }),
     locate: (anchor: string) => fetched<LocatePayload>('anchors/locate', { anchor }),
+    /** 文件页「来源 · 只读」（⑰）：全部锚点按文档汇总 */
+    sourceDocs: computed<SourceDocRow[]>(() => {
+      if (status.value !== 'ready') return []
+      const r = ok(fetched<AnchorsPayload>('anchors', {}))
+      return r ? sourceDocRows(r.anchors) : []
+    }),
     setHover: (h: { modules: string[]; pill?: string } | null) => (hoverModules.value = h),
   }
+}
+
+/** 第二十九轮 ⑰：一篇来源文档的汇总（文件页「来源 · 只读」一行） */
+export interface SourceDocRow {
+  doc: string
+  /** 从这篇抽出的结论数（不同的 owner 数） */
+  conclusions: number
+  /** 有段落改过、结论待复核（drift） */
+  drift: number
+  /** 种类：ADR / 需求原文 / 其他 */
+  group: 'adr' | 'req' | 'other'
+}
+
+const GROUP_ORDER = { adr: 0, req: 1, other: 2 } as const
+
+/** 锚点 `sd:<文档>#<标题路径>[~段号]` 的文档路径 */
+export const docOfAnchor = (anchor: string) => anchor.replace(/^sd:/, '').replace(/#.*$/, '')
+
+/** 按文档汇总锚点检查的结果（纯函数）：ADR 在前、需求原文其次、其他最后，组内按路径 */
+export function sourceDocRows(anchors: AnchorRow[]): SourceDocRow[] {
+  const by = new Map<string, { owners: Set<string>; drift: number }>()
+  for (const a of anchors) {
+    if (!a.anchor.startsWith('sd:')) continue
+    const d = docOfAnchor(a.anchor)
+    const e = by.get(d) ?? { owners: new Set(), drift: 0 }
+    e.owners.add(a.owner)
+    if (a.status === 'drift' || a.status === 'missing') e.drift++
+    by.set(d, e)
+  }
+  const groupOf = (d: string): SourceDocRow['group'] => (d.includes('/adr/') ? 'adr' : /requirement|01-|需求/i.test(d) ? 'req' : 'other')
+  return [...by]
+    .map(([doc, e]) => ({ doc, conclusions: e.owners.size, drift: e.drift, group: groupOf(doc) }))
+    .sort((a, b) => GROUP_ORDER[a.group] - GROUP_ORDER[b.group] || a.doc.localeCompare(b.doc))
 }
 
 export type PrinciplesGroup = ReturnType<typeof createPrinciples>

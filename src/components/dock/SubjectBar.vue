@@ -49,7 +49,9 @@ const contrastHead = computed(() => desk.lens.value === 'contrast' && !desk.play
       <b class="nm" data-testid="subject-name">{{ plabel.name }}</b>
       <code v-if="plabel.gid" class="id">{{ plabel.gid }}</code>
       <!-- M7：一次设计是临时主语，✕ 回到全部原则 -->
-      <button v-if="isEvent" class="ib x-close" data-testid="event-close" title="回到全部原则（Esc）" aria-label="回到全部原则" @click="desk.select(null)">✕</button>
+      <button v-if="isEvent" class="ib x-close" data-testid="event-close" title="回到全部原则（Esc）" aria-label="回到全部原则" @click="desk.select(null)">
+        ✕
+      </button>
     </div>
     <div v-else-if="label" class="st" :title="`${[...label.path, label.name].join(' › ')}（${label.id}）`">
       <span v-if="label.path.length" class="path">{{ label.path.join(' › ') }} ›</span>

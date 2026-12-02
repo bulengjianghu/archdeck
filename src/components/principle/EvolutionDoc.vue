@@ -46,7 +46,15 @@ const compareAt = (e: HistoryEventRow) => desk.setCompare(baseBefore(e.at))
     <p v-if="sub" class="subt">{{ sub }}</p>
     <div v-if="themes.length" class="filt" role="group" aria-label="主题筛选">
       <button class="fb" :class="{ on: theme === null }" :aria-pressed="theme === null" @click="theme = null">全部主题</button>
-      <button v-for="t in shownThemes" :key="t.id" class="fb" :class="{ on: theme === t.id }" :aria-pressed="theme === t.id" :data-theme="t.id" @click="theme = t.id">
+      <button
+        v-for="t in shownThemes"
+        :key="t.id"
+        class="fb"
+        :class="{ on: theme === t.id }"
+        :aria-pressed="theme === t.id"
+        :data-theme="t.id"
+        @click="theme = t.id"
+      >
         {{ t.name }}
       </button>
       <button v-if="!moreThemes && themes.length > SHOW_THEMES" class="fb" @click="moreThemes = true">+{{ themes.length - SHOW_THEMES }}</button>

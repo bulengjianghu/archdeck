@@ -22,6 +22,8 @@ export type DocRef =
   | { kind: 'note'; file: string }
   /** IA-20（第二十八轮 W6，ADR-0095 决策 5）：依据——锚点（agent-interface §6，自带上下文）在预览位打开 H25 的形态，内容与 `arch evidence` 同源 */
   | { kind: 'evidence'; anchor: string }
+  /** 第二十九轮 ⑰（AN-7）：来源原文——只读的来源文档按段看抽出的结论，内容与 `arch anchor check --doc` / `anchor locate` 同源 */
+  | { kind: 'sourceDoc'; doc: string }
 
 /** LY-36：视图区底部的对话条——open 展开（占视图区下半），height 展开时占视图区高度的比例（0.25–0.75，本机记住） */
 export interface DialogueBarState {

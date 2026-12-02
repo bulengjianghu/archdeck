@@ -25,10 +25,19 @@ function close() {
 <template>
   <div v-if="pill" class="p-pill lens" data-testid="principle-pill" :data-kind="pill.kind">
     {{ pill.text }}
-    <button class="x" :aria-label="pill.kind === 'compare' ? '退出对比' : pill.kind === 'hover' ? '清除' : '关闭透镜'" data-testid="principle-pill-close" @click="close">✕</button>
+    <button
+      class="x"
+      :aria-label="pill.kind === 'compare' ? '退出对比' : pill.kind === 'hover' ? '清除' : '关闭透镜'"
+      data-testid="principle-pill-close"
+      @click="close"
+    >
+      ✕
+    </button>
   </div>
   <div v-else-if="showCoverage" class="p-pill" data-testid="principle-coverage">
-    <template v-if="P.status.value === 'ready' && P.coverage.value">覆盖：{{ P.coverage.value.total }} 个模块里 {{ P.coverage.value.rooted }} 个关联了原则</template>
+    <template v-if="P.status.value === 'ready' && P.coverage.value"
+      >覆盖：{{ P.coverage.value.total }} 个模块里 {{ P.coverage.value.rooted }} 个关联了原则</template
+    >
     <template v-else-if="P.status.value === 'loading'">覆盖：正在读…</template>
     <template v-else>覆盖：—（还没有链）</template>
     <button v-if="P.status.value === 'ready'" class="x" aria-label="图例" title="图例" @click="legend = !legend">?</button>

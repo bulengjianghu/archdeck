@@ -46,14 +46,25 @@ const compareHere = () => ev.value && desk.setCompare(baseBefore(ev.value.at))
     <template v-else>
       <div v-if="ev.map" class="sec">
         <h4>地图（左侧已标出）</h4>
-        <div v-if="ev.map.added.length" class="li"><span class="k"><span class="tg g">新增</span></span><span>{{ ev.map.added.map(name).join(' · ') }}</span></div>
-        <div v-if="ev.map.changed.length" class="li"><span class="k"><span class="tg w">修改</span></span><span>{{ ev.map.changed.map(name).join(' · ') }}</span></div>
-        <div v-if="ev.map.removed.length" class="li"><span class="k"><span class="tg">删除</span></span><span>{{ ev.map.removed.map(name).join(' · ') }}</span></div>
+        <div v-if="ev.map.added.length" class="li">
+          <span class="k"><span class="tg g">新增</span></span
+          ><span>{{ ev.map.added.map(name).join(' · ') }}</span>
+        </div>
+        <div v-if="ev.map.changed.length" class="li">
+          <span class="k"><span class="tg w">修改</span></span
+          ><span>{{ ev.map.changed.map(name).join(' · ') }}</span>
+        </div>
+        <div v-if="ev.map.removed.length" class="li">
+          <span class="k"><span class="tg">删除</span></span
+          ><span>{{ ev.map.removed.map(name).join(' · ') }}</span>
+        </div>
       </div>
       <div class="sec">
         <h4>结论</h4>
         <div v-for="c in ev.changes" :key="c.conclusion + c.op" class="li">
-          <span class="k"><span class="tg" :class="OPS[c.op][1]">{{ OPS[c.op][0] }}</span></span>
+          <span class="k"
+            ><span class="tg" :class="OPS[c.op][1]">{{ OPS[c.op][0] }}</span></span
+          >
           <button class="link" style="text-align: left; color: var(--text); font-size: 12px" @click="desk.select({ kind: 'conclusion', id: c.conclusion })">
             {{ lineOf(c) }}
           </button>

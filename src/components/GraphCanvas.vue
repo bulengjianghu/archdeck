@@ -792,6 +792,15 @@ const statusLine = computed(() => {
     case 'actor':
       name = endName(sel.id)
       break
+    // 第二十九轮：原则类主语写人话名（目标 / 原则 / 结论；设计写履历事件的标题）
+    case 'goal':
+    case 'principle':
+    case 'conclusion':
+      name = desk.principles.nameOf(sel.id)
+      break
+    case 'design':
+      name = desk.principles.eventOf(sel.id)?.title.split('：')[0] ?? sel.id
+      break
     default:
       name = sel.id.split('/').pop() ?? sel.id
   }

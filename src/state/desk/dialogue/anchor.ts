@@ -87,6 +87,7 @@ export function anchorText(index: ModelIndex | null, a: Anchor, nameOf?: (id: st
       const id = rest.join(':')
       if (kind === 'actor' || kind === 'module') return name(id)
       if (kind === 'file') return id.split('/').pop() ?? id
+      if (kind === 'principles') return '全部原则'
       if (kind === 'dep') return id.split('->').map(name).join(' → ')
       return id
     }

@@ -55,39 +55,39 @@ const marks = computed(() => desk.principles.nodeState(props.moduleId).marks)
 </style>
 
 <style>
-/* SPEC §2：描边 = 透镜（内描 2px，不改外尺寸）；变淡 = 无关（文字仍 ≥4.5:1）；外光晕 = 悬停联动；填充色只给差异 */
-.pnode.lens-in {
+/* 类名写两遍提高优先级：压过节点组件 scoped 的底色与边框（同为两个类时按加载顺序，不可靠）。SPEC §2：描边 = 透镜（内描 2px，不改外尺寸）；变淡 = 无关（文字仍 ≥4.5:1）；外光晕 = 悬停联动；填充色只给差异 */
+.pnode.pnode.lens-in {
   border-color: #1c2330;
   box-shadow: inset 0 0 0 1px #1c2330;
 }
-.pnode.lens-out {
+.pnode.pnode.lens-out {
   background: #f1f3f6;
   border-color: #e5e8ed;
 }
-.pnode.lens-out .name {
+.pnode.pnode.lens-out .name {
   color: #4d5767;
 }
-.pnode.p-hov {
+.pnode.pnode.p-hov {
   box-shadow: 0 0 0 3px var(--hover-halo);
 }
-.pnode.lens-in.p-hov {
+.pnode.pnode.lens-in.p-hov {
   box-shadow:
     inset 0 0 0 1px #1c2330,
     0 0 0 3px var(--hover-halo);
 }
-.pnode.pdiff-add {
+.pnode.pnode.pdiff-add {
   background: var(--diff-added-soft);
   border-color: #9ed5b4;
 }
-.pnode.pdiff-mod {
+.pnode.pnode.pdiff-mod {
   background: var(--diff-changed-soft);
   border-color: #e7c58d;
 }
-.pnode.pdiff-del {
+.pnode.pnode.pdiff-del {
   background: #f1f3f6;
   border-color: var(--border);
 }
-.pnode.pdiff-del .name {
+.pnode.pnode.pdiff-del .name {
   text-decoration: line-through;
   color: #4d5767;
 }

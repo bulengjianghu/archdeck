@@ -59,6 +59,7 @@ const summary = computed(() => {
     stage.mode.value === 'hide' ? '' : `回放时交互关系：${MODE_LABEL[stage.mode.value]}`,
     t.showBoundaries ? '' : '无边界节点',
     t.currentOnly ? '只看现状' : '',
+    desk.principles.showUnrooted.value ? '标出没关联原则的模块' : '',
     structure.value && invokesOnly.value ? '只看交互使用' : '',
     structure.value && uncoveredOnly.value ? '只看未解释' : '',
   ].filter(Boolean)
@@ -101,6 +102,11 @@ const summary = computed(() => {
         >
         <label class="check" title="status 为目标态的模块及其后代不显示（L7）；隐藏时画布右上的筛选痕迹计数、可恢复"
           ><input v-model="desk.toggles.currentOnly" type="checkbox" aria-label="只看现状" /> 只看现状<span class="hint">（隐藏目标态）</span></label
+        >
+        <!-- 第二十九轮 V3：没关联任何结论的模块挂「无原则」记号（只在有原则链时出现） -->
+        <label v-if="desk.principles.status.value === 'ready'" class="check" title="没有任何结论落到这个模块（含祖先），在它右上角挂「无原则」"
+          ><input v-model="desk.principles.showUnrooted.value" type="checkbox" aria-label="没关联原则的模块" data-testid="show-unrooted" />
+          没关联原则的模块<span class="hint">（标「无原则」）</span></label
         >
         <template v-if="structure && facts">
           <label class="check" title="只画交互使用档的束，值使用也收起（聚焦时用）；收起时画布右上的筛选痕迹计数、可恢复">

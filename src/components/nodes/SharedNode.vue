@@ -16,7 +16,14 @@ const desk = useDesk()
 <template>
   <div
     class="shared-node"
-    :class="{ selected: data.selected, dim: data.dim, lit: !!data.bundleLit, target: data.module?.status === 'target', [`diff-${data.change}`]: !!data.change, ...principleClasses(desk, data.moduleId) }"
+    :class="{
+      selected: data.selected,
+      dim: data.dim,
+      lit: !!data.bundleLit,
+      target: data.module?.status === 'target',
+      [`diff-${data.change}`]: !!data.change,
+      ...principleClasses(desk, data.moduleId),
+    }"
     :title="`${data.name}（共用件${data.module?.role === 'bus' ? '：事件总线' : ''}）`"
   >
     <Handles />

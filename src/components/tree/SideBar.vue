@@ -54,7 +54,7 @@ watch(
 watch(
   () => desk.selection.value?.kind,
   k => {
-    if (k === 'goal' || k === 'principle' || k === 'conclusion') page.value = 'principles'
+    if (k === 'goal' || k === 'principle' || k === 'conclusion' || k === 'design') page.value = 'principles'
   },
   { immediate: true },
 )

@@ -168,7 +168,7 @@ export async function closeNav(page: Page) {
   await expect(page.locator('[data-head="sidebar"]')).toHaveCount(0)
 }
 /** 切到侧栏的某一页：竖栏图标——侧栏收起时展开并切页；已在这一页时不动（再点会收起） */
-export async function sidePage(page: Page, name: 'modules' | 'scenes' | 'design' | 'files' | 'changes') {
+export async function sidePage(page: Page, name: 'modules' | 'scenes' | 'principles' | 'design' | 'files' | 'changes') {
   const icon = rail(page).locator(`[data-rail="${name}"]`)
   if ((await icon.getAttribute('aria-pressed')) !== 'true') await icon.click()
   await expect(icon).toHaveAttribute('aria-pressed', 'true')

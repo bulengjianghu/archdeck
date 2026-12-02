@@ -9,6 +9,7 @@ import { useDesk } from '@/state/inject'
 import { excludesOf, moduleName, summaryOf } from '@/model'
 import Markdown from './Markdown.vue'
 import AdrLink from './AdrLink.vue'
+import ModuleWhy from '../principle/ModuleWhy.vue'
 import { guardHead, guardRowsOf, ordersOf, splitLayersOf, type SplitLayer } from '@/state/desk/browse/guards'
 import { askDialogue, flashBand, useSideJump } from './intents'
 
@@ -137,6 +138,9 @@ const askRewrite = () => askDialogue(desk, `请改「${name.value}」的描述�
         </li>
       </ul>
     </section>
+
+    <!-- 第二十九轮 ⑮：为什么（支撑链，只读；ui-principle 拥有） -->
+    <ModuleWhy v-if="!isSystem" :id="id" />
 
     <!-- 在别处看 -->
     <section class="card dcard" data-card="elsewhere" data-sec="elsewhere">

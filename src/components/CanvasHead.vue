@@ -17,6 +17,7 @@ import ScenarioChip from './ScenarioChip.vue'
 import DisplayMenu from './display/DisplayMenu.vue'
 import SearchPalette from './SearchPalette.vue'
 import MoreMenu from './MoreMenu.vue'
+import CompareItem from './principle/CompareItem.vue'
 import ToolIcon from './shared/ToolIcon.vue'
 import SketchSwitch from './infobar/SketchSwitch.vue'
 import CompareZone from './infobar/CompareZone.vue'
@@ -94,6 +95,7 @@ function exit() {
       <MoreMenu :history="!e.active.value">
         <template #default="{ close }">
           <VersionItems v-if="ready && mode && versionReady" :mode="mode" :close="close" @note="flash" />
+          <CompareItem v-if="ready" :close="close" />
         </template>
       </MoreMenu>
     </div>

@@ -59,12 +59,26 @@ export const DOC_KIND_VIEWS: Record<string, DocKindView> = {
     tip: d => `依据 · ${(d as { anchor: string }).anchor}`,
     component: defineAsyncComponent(() => import('./EvidenceDoc.vue')),
   },
+  // 第二十九轮 ⑰：来源原文（只读）
+  sourceDoc: {
+    label: d => `来源 · ${docTitle((d as { doc: string }).doc)}`,
+    tip: d => `来源 · 只读 · ${(d as { doc: string }).doc}`,
+    icon: '❝',
+    component: defineAsyncComponent(() => import('../principle/SourceDoc.vue')),
+  },
   note: {
     label: (d, c) => c.noteTitle?.((d as { file: string }).file) ?? '设计说明',
     tip: (d, c) => `设计说明（目标态 · 未实现）· ${c.noteTitle?.((d as { file: string }).file) ?? (d as { file: string }).file}`,
     icon: '✎',
     component: defineAsyncComponent(() => import('./NoteDoc.vue')),
   },
+}
+
+/** 来源文档的短名：ADR 写「ADR-0019」，其余写文件名 */
+export const docTitle = (path: string) => {
+  const f = path.split('/').pop() ?? path
+  const adr = /^(\d{4})-/.exec(f)
+  return adr && path.includes('/adr/') ? `ADR-${adr[1]}` : f.replace(/\.md$/i, '')
 }
 
 export const docKindView = (doc: DocRef, views: Record<string, DocKindView> = DOC_KIND_VIEWS): DocKindView | undefined => views[doc.kind]

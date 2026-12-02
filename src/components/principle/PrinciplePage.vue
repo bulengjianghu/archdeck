@@ -90,10 +90,15 @@ const empty = computed(() => P.status.value === 'empty')
       <div ref="popEl" class="pg pop-anchor">
         <b>原则</b>
         <span v-if="empty">按级 · 未连线</span>
-        <button v-else-if="onlyTodo" class="ghost on" data-testid="only-todo-off" title="关掉「只看有核对的」" @click="setOnlyTodo(false)">只看有核对的 ✕</button>
+        <button v-else-if="onlyTodo" class="ghost on" data-testid="only-todo-off" title="关掉「只看有核对的」" @click="setOnlyTodo(false)">
+          只看有核对的 ✕
+        </button>
         <button v-else class="ghost" :aria-expanded="popOpen" data-testid="principle-filter" @click="popOpen = !popOpen">筛选</button>
         <div v-if="popOpen" class="fpop" role="dialog" aria-label="筛选">
-          <label class="chk"><input type="checkbox" data-testid="only-todo" :checked="onlyTodo" @change="setOnlyTodo(($event.target as HTMLInputElement).checked)" /> 只看有核对的</label>
+          <label class="chk"
+            ><input type="checkbox" data-testid="only-todo" :checked="onlyTodo" @change="setOnlyTodo(($event.target as HTMLInputElement).checked)" />
+            只看有核对的</label
+          >
         </div>
       </div>
       <div class="tree" role="tree" aria-label="原则">
@@ -105,13 +110,7 @@ const empty = computed(() => P.status.value === 'empty')
           </button>
           <template v-if="openSys">
             <template v-for="r in shownSys" :key="r.id">
-              <button
-                class="ti i1"
-                :class="{ sel: selId('principle') === r.id }"
-                :title="r.text"
-                :data-principle="r.id"
-                @click="pick('principle', r.id)"
-              >
+              <button class="ti i1" :class="{ sel: selId('principle') === r.id }" :title="r.text" :data-principle="r.id" @click="pick('principle', r.id)">
                 <span class="nm">{{ parentOfSel === r.id ? '▾ ' : '' }}{{ r.name }}</span>
                 <span v-if="cmp" class="cnt mut">{{ changedBy.get(r.id) ? `变 ${changedBy.get(r.id)}` : '' }}</span>
                 <span v-else-if="r.todo" class="cnt" :class="{ bad: r.bad }" data-principle-todo>{{ r.bad ? '✕' : '⚠' }} {{ r.todo }}</span>
