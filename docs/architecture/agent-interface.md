@@ -557,6 +557,8 @@ arch turn-check [--base <ref>] [--sketch <文件> | --design <设计 | auto>] [-
 }
 ```
 
+`--design D` 只叠**已认可**设计的目标态（草稿、已放弃的不叠；`say-context` 预览草稿自己的决定，验收 #8）。
+
 `conclusion <ID>` 返回单条：`versions[]` 全部（每版 `v`、`text`、`basedOn`、`for`、`rules`、`state`、`at`、`commit`、`design`、`decision`）、`status`、`supersedes`、`supersededBy`、`landings[]`（`{ kind, ref, name, version? }`，`version` 有值 = 落点引的是旧版本）、`source[]`（含锚点状态，§16）、`todo[]`（这条相关的件的 `t:` 锚点）。`--version N` 只给那一版、`status` 写那一版的状态。ID 不存在：退出 2，`error.code = "anchor"`。
 
 ### 13.3 往上追 / 往下追（AP-71）

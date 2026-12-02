@@ -198,7 +198,7 @@ system:
 - **出现层规则违规时**：先按 `admits` 判成员是否归错；归属无误就是依赖本身错了，改代码，不为消违规挪层、不改 `rules.yaml`。
 - 算出的依赖深度（`arch tiers`）只是证据，不写成层；它只决定没分层时节点的上下位置。没分层、子模块多于 7 个的层次，画布角落给「这一级还没分层 · 据此起草 ›」（ST-13）。
 
-**次序规则**（ST-11）：同一层次的单向约束写在 `intent/strata.yaml` 顶层 `orders:`（与 `strata:` 并列；草图写 `sketch.orders`），违反即违规（U20），不画形状：
+**次序规则**（ST-11）：同一层次的单向约束写在 `intent/strata.yaml` 顶层 `orders:`（与 `strata:` 并列；草图写 `sketch.orders`），违反即违规（U20），不画形状。**次序规则只能引用已生效的模块**：设计里新建的模块在实现、归档之前不能写进当前版本的 `orders`（`lint:model` 报 `order.unknown`）——要约束新模块，写在设计草图的 `sketch.orders` 里随认可走，或者等它实现后再加：
 
 ```yaml
 orders:
