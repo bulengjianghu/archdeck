@@ -2,6 +2,7 @@
  * DeskState 的接线端口（ADR-0052）：写入口与派生按这些形状读写外界，同步适配器（state/sync/）实现它们。
  * 端口归协调者 state.desk 自己：子模块经协调者接线，派生与写入口不依赖同步适配器（DeskState 的分层：同步适配器 → 写入口 → 派生）。只有类型。
  */
+import type { ApproveSay } from '@/model'
 import type { ShallowRef } from 'vue'
 import type { DecisionRecord, EvidenceDoc, WriteRejected } from '@/model'
 import type {
@@ -108,6 +109,8 @@ export interface ModelWriter {
     estimate?: { modules: string[]; fresh: boolean }
     /** 认可的理由（写进决定记录，可空） */
     reason?: string
+    /** DR-25、SY-7（ADR-0100）：认可前说一说——最终一轮、轮数、理解缺口、标待定的改动（规格 §15.3） */
+    say?: ApproveSay
   }): Promise<WriteOutcome>
   /** B6：草图整份写回，带读取时的指纹 */
   saveSketch(input: { target: SketchTarget; sketch: SketchDef; baseHash: string }): Promise<SketchSaveOutcome>

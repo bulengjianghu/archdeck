@@ -9,7 +9,7 @@ import { modelDir, transitionCodeRef, writeTransitionCode } from './modelRoot'
 import fs from 'node:fs'
 import path from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
-import { agentAddsModules, LOAD_BUDGET, sketchOn, openChangesTab, waiveAll } from './helpers'
+import { agentAddsModules, LOAD_BUDGET, sketchOn, openChangesTab, waiveAll, sayThenAccept } from './helpers'
 
 const PROJECT = modelDir('h5p-arch-desk')
 
@@ -60,11 +60,12 @@ test('用例 9（IA-34）：智能体写草图后页面出改动；改动页底�
   await expect(acceptBar).toBeVisible({ timeout: LOAD_BUDGET })
   await expect(acceptBar.getByTestId('accept-button')).toBeEnabled({ timeout: LOAD_BUDGET })
   await acceptBar.getByTestId('accept-button').click()
-  const dlg = page.getByTestId('accept-dialog')
+  // G2（SY-41）：先说一说，三项都满足才「认可」；总览里的认可理由是最后一轮原话
+  const dlg = await sayThenAccept(page, '草图与方案对齐')
   await expect(dlg.getByTestId('accept-item')).toHaveCount(1)
   await expect(dlg.getByTestId('accept-item')).toContainText(/#\d+ 新增 认可/)
   await expect(dlg.getByTestId('accept-impact')).toContainText('按当前描述估')
-  await dlg.getByTestId('accept-reason').fill('草图与方案对齐')
+  await expect(dlg.getByTestId('accept-reason')).toHaveCount(0)
   await dlg.getByTestId('accept-confirm').click()
   await expect(dlg).toHaveCount(0, { timeout: LOAD_BUDGET })
   await expect(page.getByTestId('sketch-readonly')).toHaveText('已认可 · 只读', { timeout: LOAD_BUDGET })

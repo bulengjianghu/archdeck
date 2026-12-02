@@ -72,6 +72,13 @@ export const DOC_KIND_VIEWS: Record<string, DocKindView> = {
     icon: '✎',
     component: defineAsyncComponent(() => import('./NoteDoc.vue')),
   },
+  // ⑯（SY-45）：设计的「方案」——目标 + 每条决定一段
+  plan: {
+    label: () => '方案',
+    tip: d => `方案 · ${(d as { design: string }).design}`,
+    icon: '☰',
+    component: defineAsyncComponent(() => import('./PlanDoc.vue')),
+  },
 }
 
 /** 来源文档的短名：ADR 写「ADR-0019」，其余写文件名 */

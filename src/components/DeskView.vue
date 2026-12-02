@@ -9,6 +9,8 @@
  * 画布占满即视图区收起（同 LY-12 的胶囊）。占满不改视图区宽度的值，主语在视图状态里、不受影响。每次进入项目创建一份独立的 DeskState，
  * 其 watch 都在本组件作用域内，离开项目时随组件销毁。
  */
+import RecallEntry from './say/RecallEntry.vue'
+import SayCanvasLayer from './say/SayCanvasLayer.vue'
 import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRouter } from 'vue-router'
 import { browserMemory, createDeskState, parseTaskLink, taskQuery, type ModelPayload } from '@/state/useDeskState'
@@ -16,6 +18,7 @@ import { isCommitVersion, isIntentVersion, type VersionRef } from '@/model'
 import { httpModelWriter, httpSourceFetcher, httpTaskFetcher } from './source/httpSource'
 import { DESK_STATE } from '@/state/inject'
 import { httpAgentTransport, type AgentEvents } from '@/state/sync/agent'
+import { httpHistory, httpPersonal, httpTrace } from '@/state/sync/personal'
 import GraphCanvas from './GraphCanvas.vue'
 import CanvasTitle from './CanvasTitle.vue'
 import CanvasHead from './CanvasHead.vue'
@@ -86,6 +89,9 @@ const desk = createDeskState(fetchModel, {
   source: httpSourceFetcher(props.project, import.meta.env.BASE_URL, taskLink?.head),
   writer: httpModelWriter(props.project, import.meta.env.BASE_URL),
   agent: httpAgentTransport(import.meta.env.BASE_URL, import.meta.hot as unknown as AgentEvents | undefined),
+  personal: httpPersonal(import.meta.env.BASE_URL),
+  history: httpHistory(import.meta.env.BASE_URL, props.project),
+  trace: httpTrace(import.meta.env.BASE_URL, props.project),
   memory: browserMemory(),
 })
 desk.attachRouter(router)
@@ -97,6 +103,18 @@ if (import.meta.env.DEV) (window as unknown as { __desk: typeof desk }).__desk =
 const unwatchModel = desk.watchChanges(import.meta.hot)
 onBeforeUnmount(unwatchModel)
 onBeforeUnmount(() => desk.dialogue.dispose())
+onBeforeUnmount(() => desk.say.dispose())
+// G4（ADR-0100）：打开当前版本时记一次来访；离开期间有已实现的设计就给回忆卡（不打断）
+let entered = false
+watch(
+  () => desk.status.value,
+  st => {
+    if (st !== 'ready' || entered || version) return
+    entered = true
+    void desk.say.enter()
+  },
+  { immediate: true },
+)
 // J5：「演化」叠加的开关按项目记在本地，模型加载后恢复
 const evolutionPrefs = useEvolutionPrefs(props.project, desk)
 // O12：「组装」开关同样按项目记在本地
@@ -289,6 +307,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
     <SideRail />
     <aside v-if="sidebar.open" class="side-area" :style="{ width: `${sidebar.width}px` }">
       <ProjectMenu />
+      <RecallEntry />
       <SideBar v-if="desk.status.value === 'ready'" />
     </aside>
 
@@ -325,6 +344,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
           <GraphCanvas />
           <!-- TB-7：画布左上角——GIX 角标（W4 A2）、源码胶囊、版本胶囊（LY-5） -->
           <CanvasTitle />
+          <!-- ADR-0100：猜一猜 / 回忆的视口提示与回到项目的浮卡（只叠加） -->
+          <SayCanvasLayer />
         </template>
         <!-- LY-12：视图区收起时，画布右上角的「视图 · 主语名 ›」 -->
         <button

@@ -1,6 +1,6 @@
 # ADR-0032：模块表面与交互的承载链
 
-- 状态：已采纳，已实现（第八轮）——实施中的裁决差异见文末「实施结果（第八轮）」
+- 状态：已采纳，已实现（第八轮）——实施中的裁决差异见文末「实施结果（第八轮）」；C6「展开等同下钻」的说法被 [ADR-0036](./0036-stable-selection-surface-dots.md) 作废；D4 的画法被 [ADR-0087](./0087-lens-contrast-and-carrier-chain.md) 修订；D8「混合」被 [ADR-0041](./0041-mechanism-labels.md) 收窄
 - 日期：2026-10-25
 - 决策人：项目负责人（2026-10-25 两轮讨论：「结构图展开表面，不展开内部」；同日同意把 D 承载链纳入本轮，并追问「委托做任务一与任务二是两个通路」，即 D7）；起草：第八轮协调者会话
 - 关联：承接 [ADR-0031](./0031-three-views-and-structure-view.md)（三视图，及其「修订（第八轮）」：元素级结构边与束）、[ADR-0029](./0029-interaction-kinds-and-via.md)（四类交互与 `via`、端口是一等实体）、[ADR-0030](./0030-boundaries-and-assembly.md)（组装事实）、[ADR-0026](./0026-relations-are-interactions.md)（依赖是事实，关系是交互）；引 [ADR-0018](./0018-edge-encoding.md)（交互束按种类、线宽计条数）；原则 SP1、SP4、SP5、SP6（[docs/system](../system/README.md)）；规则 G10–G12、K1、K3、K5、K5b、K5c、K6、K7、K11、K14、K16、K17、L13、L5、S16、S18a、U14、M11（02）；新增规则与需求见「后果」，全部「待实现」

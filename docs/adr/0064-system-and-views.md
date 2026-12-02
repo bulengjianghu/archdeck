@@ -7,7 +7,7 @@
 - 决策人：项目负责人
 - 取代：[ADR-0062](./0062-reading-first-layout.md) 结论 1–5（顶栏拉通、选中面板抽屉、导航树浮层、理解页「事实卡 + 故事」合页、运行右栏特化）；[ADR-0061](./0061-sticky-id-card-and-explainer-shortcut.md) 的 WS-8 例外（选中自动打开图解）与身份卡粘顶；[ADR-0054](./0054-workspace-props-and-dock.md) 的三列版式、属性栏与「资料区不跟随选中」（改为两类标签）
 - 修订：[ADR-0057](./0057-canvas-is-the-only-plane.md) TB-1 / TB-6 / TB-7 / TB-10 / TB-11（工具栏拆进各区页头，三条底线 → 三区页头）；[ADR-0055](./0055-explainer-is-module-info.md) 的图解内容标准（多图少文、不含事实）与显示位置；[ADR-0031](./0031-three-views-and-structure-view.md) 的呈现（三视角 → 结构 / 交互两个视角 + 场景；三种事实的分工不变）
-- 被修订：[ADR-0067](./0067-fixed-arrangements-and-design-navigation.md)（第二十三轮）——决策 3「常驻标签可拖」与决策 7「人改过按情境本机记住」改为每个情境一张固定排布表、标签不可拖（LY-10、LY-11b）；进场景选中时序图是对「不做自动打开」的有意例外
+- 被修订：[ADR-0067](./0067-fixed-arrangements-and-design-navigation.md)（第二十三轮）——决策 3「常驻标签可拖」与决策 7「人改过按情境本机记住」改为每个情境一张固定排布表、标签不可拖（LY-10、LY-11b）；进场景选中时序图是对「不做自动打开」的有意例外；[ADR-0080](./0080-primary-map-and-secondary-views.md) 取代决策 5「结构、交互两个视角」（改为画布三态）；[ADR-0083](./0083-lens-workspace-and-unified-hover.md) 修订决策 3、4（加两个「看」类标签）、5、6；[ADR-0092](./0092-left-navigates-right-projects.md) 修订决策 3、4（资料标签）
 - 关联：01 W-11–W-16、§6.44；02 §1.4、§2.29 LY-1–LY-16（作废与修订清单见 02 各条）；CLAUDE.md §2 第 10、11 条
 
 ## 背景

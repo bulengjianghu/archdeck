@@ -676,6 +676,8 @@ arch say-context --design D [--json]
 ```
 
 - 回合的上下文只有：`say-context` 的材料、这一轮的复述、上一轮的回应（不带个人记录里的更早轮次，SY-9）。
+- 校验（AP-85）：`say.purpose`（`approve` / `reason` / `any`，SY-30）与 `say.round` 必填；`approve`、`reason` 要带 `design`；不收图片；复述至多 2000 字（SY-31），超出回 400。说一说的回合不写进设计转录。
+- 上下文包只带 `say` 段（AP-86）：用途、轮次、设计、`say-context` 的材料（读不到时为 `null`）、上一轮回应（`previous`，页面按 SY-36 重新读过一遍）；不带设计记录、最近几轮、图解、记忆与回答风格。
 - 前几轮的复述与回应存本机个人记录（`/me/<P>/*`，SY-9）；只有最终一轮随认可公开。
 
 ### 15.3 认可带 `say`（DR-25、DR-26）
@@ -688,6 +690,7 @@ arch say-context --design D [--json]
            "pending": ["changed:module:access.write"] } }   // 标待定的改动项（SY-7、SY-8）
 ```
 
+- `final` 的拼法：最后一轮的原话；人点「标记缺口并认可」写了理由时，再接 `"\n\n为什么先认可：" + 理由`（SY-41）。
 - 写进决定记录 `design.approve` 的 `reason`（= `final`）与 `refs.say`；`result.summary` 带「带缺口 N」（N = 理解缺口数）。
 - `pending` 里的项在任务单进「待定 N」，不在任何阶段的待做里（SY-8）；`tasks` 的输出每项多 `pending: true`。
 - 没有 `say` 或 `say.final` 为空：认可被拒（回 409 `state`，原因「认可前要先说一说」，SY-2）。

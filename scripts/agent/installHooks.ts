@@ -193,5 +193,11 @@ export function installText(d: InstallDoc): string {
   const lines = [`回合钩子（${d.target}，项目 ${d.project}）${d.dryRun ? '（只预览，没写）' : ''}：${verb}`, `  配置文件 ${d.file}`]
   for (const e of d.events) lines.push(`  ${e.event}（${e.timeout} 秒）：${e.command}`)
   for (const w of d.warnings) lines.push(`  提示：${w}`)
+  // 第二十九轮（ADR-0100）：随包发布的技能，本命令不装，提示人复制或链接（agent-interface §15）
+  lines.push(
+    d.target === 'claude'
+      ? '  技能：把 skills/arch-desk、skills/arch-say-first 复制或链接到项目的 .claude/skills/'
+      : '  技能：把 skills/arch-desk/AGENTS.md 贴进项目的 AGENTS.md',
+  )
   return lines.join('\n')
 }

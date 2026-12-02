@@ -24,7 +24,7 @@ async function setup() {
     turn: async () => ({ ok: true }),
     stop: async () => {},
     subscribe: (_p, cb) => ((push = cb), () => {}),
-    settings: async () => ({ modes: { ask: { model: 'claude-opus-5-5', effort: 'high' }, edit: {}, renarrate: {} }, local: {} }),
+    settings: async () => ({ modes: { ask: { model: 'claude-opus-5-5', effort: 'high' }, edit: {}, renarrate: {}, say: {} }, local: {} }),
   }
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:p*', component: { render: () => null } }] })
   await router.push('/?sel=m:core')

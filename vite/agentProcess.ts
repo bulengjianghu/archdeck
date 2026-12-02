@@ -104,7 +104,7 @@ export function agentSettings(config: AgentConfig, env: NodeJS.ProcessEnv = proc
   } catch {
     /* 没有本机设置：都显示「本机缺省」 */
   }
-  return { modes: config.profiles ?? { ask: {}, edit: {}, renarrate: {} }, local }
+  return { modes: config.profiles ?? { ask: {}, edit: {}, renarrate: {}, say: {} }, local }
 }
 
 /** 不传任何密钥：名字像密钥、令牌、口令、凭据的环境变量一律去掉（claude 用它自己的登录态） */

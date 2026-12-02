@@ -24,6 +24,8 @@ export type DocRef =
   | { kind: 'evidence'; anchor: string }
   /** 第二十九轮 ⑰（AN-7）：来源原文——只读的来源文档按段看抽出的结论，内容与 `arch anchor check --doc` / `anchor locate` 同源 */
   | { kind: 'sourceDoc'; doc: string }
+  /** ⑯（第二十九轮 SY-45）：设计的「方案」——目标 + 每条决定一段（基于 / 为了 / 修订 / ⚠ 无根） */
+  | { kind: 'plan'; design: string }
 
 /** LY-36：视图区底部的对话条——open 展开（占视图区下半），height 展开时占视图区高度的比例（0.25–0.75，本机记住） */
 export interface DialogueBarState {

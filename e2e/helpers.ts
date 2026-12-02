@@ -391,7 +391,24 @@ export function agentAddsModules(
   fs.writeFileSync(file, stringifyYaml(doc))
 }
 
-/** IA-34：在「改动」页底部「设计认可」（可带理由），等到「已认可」 */
+/**
+ * G2（ADR-0100，SY-41）：「设计认可」先开认可前说一说——说一轮（假智能体剧本 #say-done：三项都满足），点「认可」，
+ * 出认可前总览（认可理由是最后一轮原话）；返回总览
+ */
+export async function sayThenAccept(page: Page, text: string) {
+  const box = page.getByTestId('say-text')
+  await expect(box).toBeVisible({ timeout: LOAD_BUDGET })
+  await box.fill(`${text} #say-done`)
+  await box.press('Enter')
+  const ok = page.getByTestId('say-accept')
+  await expect(ok).toBeEnabled({ timeout: LOAD_BUDGET })
+  await ok.click()
+  const dlg = page.getByTestId('accept-dialog')
+  await expect(dlg.getByTestId('accept-say')).toContainText(text)
+  return dlg
+}
+
+/** IA-34：在「改动」页底部「设计认可」（先说一说，SY-41），等到「已认可」 */
 export async function acceptDesign(page: Page, reason = '', rows = 1) {
   const tab = await openChangesTab(page)
   // 等页面读到智能体刚写的草图（文件推送 → 重新加载），再认可：认可带的是页面读到的那一份指纹
@@ -400,8 +417,7 @@ export async function acceptDesign(page: Page, reason = '', rows = 1) {
   const btn = tab.getByTestId('accept-bar').getByTestId('accept-button')
   await expect(btn).toBeEnabled({ timeout: LOAD_BUDGET })
   await btn.click()
-  const dlg = page.getByTestId('accept-dialog')
-  if (reason) await dlg.getByTestId('accept-reason').fill(reason)
+  const dlg = await sayThenAccept(page, reason || '草图与方案对齐')
   await dlg.getByTestId('accept-confirm').click()
   await expect(dlg).toHaveCount(0, { timeout: LOAD_BUDGET })
   await expect(page.getByTestId('sketch-readonly')).toHaveText('已认可 · 只读', { timeout: LOAD_BUDGET })

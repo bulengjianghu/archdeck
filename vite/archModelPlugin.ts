@@ -47,6 +47,7 @@ import { LEDGER_PAGE_LIMIT, governanceDir, measureClarityProcess, ownedIssues as
 import type { CodeFactsSummary, FactsPayload, ProjectSummary, SourcePayload } from '../src/model'
 import { agentConfigFromEnv, agentSettings, createAgentRunner } from './agentProcess'
 import { AGENT_EVENT, startTurn } from './agentTurn'
+import { sayRoutes } from './sayRoutes'
 import {
   WriteFailure,
   acceptDeviation,
@@ -233,12 +234,29 @@ export function archModelPlugin(options: { modelRoot: string; root: string }): P
             return json(res, { error: '正文不是 JSON' }, 400)
           }
           if (a[2] === 'stop') return json(res, { stopped: runner.stop(project, (body as { turn?: string }).turn) })
-          startTurn({ modelRoot, root, runner, facts }, project, body).then(
+          startTurn(
+            {
+              modelRoot,
+              root,
+              runner,
+              facts,
+              // AP-75（第二十九轮）：说一说的材料与 arch say-context --json 同一份；读不到时上下文包里为 null
+              sayContext: async (p, design) => {
+                const [service, m] = await Promise.all([svc(), import('../scripts/agent/principles')])
+                const o = m.sayContextOut(service, { project: p, design })
+                return o.exit === 0 ? o.doc : null
+              },
+            },
+            project,
+            body,
+          ).then(
             r => (r.ok ? json(res, r) : json(res, { error: r.error }, r.status)),
             e => json(res, { error: e instanceof Error ? e.message : String(e) }, 500),
           )
         })
       })
+      // SY-9（第二十九轮）：个人记录 /me/<项目>/*（只本机）
+      server.middlewares.use(sayRoutes())
       // 第二十九轮（15 §3.4）：原则与结论的只读端点，与命令 --json 同一份
       server.middlewares.use(principlesRoutes(svc))
       // 第二十八轮（规格 §10，ADR-0098 决策 3，PO-3）：页面写端点只留认可类，都调写入层（vite/write/，与 CLI / MCP 同一组函数），返回 §3 的写入结果。

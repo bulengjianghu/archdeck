@@ -168,3 +168,21 @@ describe('DL-19、DL-72 对话在草图里', () => {
     expect(anchorText(null, { kind: 'module', module: 'state.desk.edit', sheet: 'state.desk' }, name)).toBe('当前张 DeskState · 编辑')
   })
 })
+
+describe('对话芯片写原则类的名字（第二十九轮，ui-principle 转来）', () => {
+  it('目标 / 原则写名字，结论写编号与现行版文字的开头；查不到退回 ID', () => {
+    const idx = {
+      modules: new Map(),
+      actors: new Map(),
+      principles: {
+        goals: new Map([['GO1', { name: '看懂系统' }]]),
+        principles: new Map([['SP2', { name: '一个主语' }]]),
+        conclusions: new Map([['0019-1', { versions: [{ v: 1, text: '选中是唯一主语，选中的步骤就是进度所在的一步', state: 'current' }] }]]),
+      },
+    } as unknown as Parameters<typeof anchorText>[0]
+    expect(anchorText(idx, { kind: 'object', ref: 'principle:SP2' })).toContain('一个主语')
+    expect(anchorText(idx, { kind: 'object', ref: 'goal:GO1' })).toContain('看懂系统')
+    expect(anchorText(idx, { kind: 'object', ref: 'conclusion:0019-1' })).toContain('0019·1 选中是唯一主语')
+    expect(anchorText(idx, { kind: 'object', ref: 'principle:SP9' })).toContain('SP9')
+  })
+})

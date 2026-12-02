@@ -36,6 +36,7 @@ import {
   stagedTaskList,
   type StagedTaskList,
   type DesignNotes,
+  type ApproveSay,
 } from '@/model'
 import type { ModelWriter } from '../../ports'
 import type { EditSession } from '../../../transition'
@@ -108,7 +109,7 @@ export function createApproval(i: ApprovalInputs) {
     return { groups, total: items.length, impact, direct: impact ? directByGroup(impact) : [] }
   })
 
-  async function act(action: 'accept' | 'withdraw' | 'abandon', reason?: string): Promise<ApprovalOutcome> {
+  async function act(action: 'accept' | 'withdraw' | 'abandon', reason?: string, say?: ApproveSay): Promise<ApprovalOutcome> {
     const s = status.value
     if (!i.design || !s) return { ok: false, reason: '只有设计能改状态' }
     if (i.aiBusy?.()) return { ok: false, reason: AI_BUSY }
@@ -133,6 +134,7 @@ export function createApproval(i: ApprovalInputs) {
       ...(sketches ? { sketches } : {}),
       ...(estimate ? { estimate } : {}),
       ...(why ? { reason: why } : {}),
+      ...(action === 'accept' && say ? { say } : {}),
     })
     if (!r.ok) return { ok: false, reason: r.error }
     await i.reload()
@@ -229,7 +231,7 @@ export function createApproval(i: ApprovalInputs) {
     acceptBlocked,
     overview,
     /** 设计认可（界面唯一的状态动作，ADR-0098 决策 3）：理由可写，写进决定记录 */
-    accept: (reason?: string) => act('accept', reason),
+    accept: (reason?: string, say?: ApproveSay) => act('accept', reason, say),
     withdraw: () => act('withdraw'),
     abandon: () => act('abandon'),
     tasks,

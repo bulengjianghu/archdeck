@@ -23,6 +23,11 @@ const close = () => {
   open.value = false
   historyOpen.value = false
 }
+/** 自测（SY，⑭ 同一套回忆题）：第二十九轮 ui-say */
+function selfTest() {
+  close()
+  desk.say.selfTest()
+}
 function pick(section?: 'keys') {
   close()
   openGuide(section)
@@ -96,6 +101,8 @@ onBeforeUnmount(() => {
         </div>
         <div class="sep" />
       </template>
+      <button class="it" role="menuitem" data-testid="self-test" title="对着这一版的结论自测几题（只记在本机）" @click="selfTest"><span>自测</span></button>
+      <div class="sep" />
       <button class="it" role="menuitem" @click="pick()"><span>怎么读这张图</span><span class="k">?</span></button>
       <button class="it" role="menuitem" @click="pick('keys')"><span>快捷键</span></button>
     </section>

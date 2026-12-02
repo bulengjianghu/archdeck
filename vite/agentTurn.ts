@@ -5,6 +5,8 @@
  * 当前版本上的对话不落盘（DA-1）。重讲的收尾交给 writeExplainer（DL-8）。
  * 第二十八轮（PO-10，ADR-0098；规格 §10）：页面对话只有两种——问（只读问答）与重讲（单个模块的图解，唯一的写入例外，W5）；
  * 「改」（AI 改草图、记录操作、补记提议卡结果）撤掉，写草图归智能体（sketch write）。
+ * 第二十九轮（AP-74，ADR-0100；规格 §15.2）：多一种「说一说」say——上下文只有 say-context 的材料、这一轮的复述与上一轮的回应；
+ * 说一说的回合**不落盘**（前几轮只给本人，存本机个人记录 /me，SY-9），设计里也不写进设计的对话转录。
  */
 import fs from 'node:fs'
 import os from 'node:os'
@@ -22,6 +24,11 @@ import {
   type RecentRound,
   type RenarrateBlock,
   type SketchContext,
+  type SayPurpose,
+  type SayResponse,
+  SAY_PURPOSES,
+  SAY_TEXT_LIMIT,
+  parseSayResponse,
 } from '../src/model'
 import { readDesignRecord } from './designNotes'
 import type { AgentRunner, DialogueEvent } from './agentProcess'
@@ -46,6 +53,8 @@ export interface TurnBody {
   sketch?: SketchContext
   /** DL-69：最近几轮的摘要（页面从转录取；只在设计里） */
   recent?: RecentRound[]
+  /** AP-74：说一说（mode 为 say 时必有）：用途、第几轮、上一轮的回应 */
+  say?: { purpose: SayPurpose; round: number; previous?: SayResponse | null }
 }
 
 /** DL-69：只收形状合格的至多 3 条，每句截到上限 */
@@ -77,7 +86,16 @@ function validBody(b: Partial<TurnBody>): TurnBody {
   if (!b || typeof b.turn !== 'string' || !/^[\w-]{1,60}$/.test(b.turn)) throw new TurnInvalid('缺轮次编号')
   if (typeof b.session !== 'string' || !/^[\w-]{1,40}$/.test(b.session)) throw new TurnInvalid('缺对话会话编号')
   // PO-10：页面的对话只问；重讲是唯一的写入例外（W5）
-  if (b.mode !== 'ask' && b.mode !== 'renarrate') throw new TurnInvalid('mode 只能是 ask / renarrate（改草图由智能体经 CLI / MCP 写）')
+  if (b.mode !== 'ask' && b.mode !== 'renarrate' && b.mode !== 'say')
+    throw new TurnInvalid('mode 只能是 ask / renarrate / say（改草图由智能体经 CLI / MCP 写）')
+  if (b.mode === 'say') {
+    const s = b.say
+    if (!s || !(SAY_PURPOSES as readonly unknown[]).includes(s.purpose) || !Number.isInteger(s.round) || s.round < 1)
+      throw new TurnInvalid('说一说要有 say.purpose 与 say.round')
+    if (s.purpose !== 'any' && !b.design) throw new TurnInvalid('认可前说一说要带设计')
+    if (typeof b.text === 'string' && b.text.length > SAY_TEXT_LIMIT) throw new TurnInvalid(`一轮说一说至多 ${SAY_TEXT_LIMIT} 字`)
+    if (b.images?.length) throw new TurnInvalid('说一说不收图片')
+  }
   if (typeof b.text !== 'string') throw new TurnInvalid('缺 text')
   const a = b.anchor as Anchor | undefined
   if (!a || !(ANCHOR_KINDS as readonly string[]).includes(a.kind)) throw new TurnInvalid('缺锚点')
@@ -110,6 +128,8 @@ export interface TurnContext {
   runner: AgentRunner
   /** 代码事实摘要（架构治理；读不到为 null） */
   facts?: (project: string, module: string) => Promise<CodeFactsSummary | null>
+  /** AP-75：说一说的对照材料（与 `arch say-context --json` 同一份，data 线的模型函数）；没有时为 null */
+  sayContext?: (project: string, design: string) => Promise<unknown>
 }
 
 export async function startTurn(
@@ -142,7 +162,10 @@ export async function startTurn(
   } catch (e) {
     return { ok: false, error: (e as Error).message, status: 400 }
   }
-  const facts = a.kind === 'module' && ctx.facts ? await ctx.facts(project, a.module).catch(() => null) : null
+  const facts = a.kind === 'module' && ctx.facts && body.mode !== 'say' ? await ctx.facts(project, a.module).catch(() => null) : null
+  // 规格 §15.2：说一说只带 say-context、这一轮与上一轮的回应
+  const sayCtx = body.mode === 'say' && body.design && ctx.sayContext ? await ctx.sayContext(project, body.design).catch(() => null) : null
+  const previous = body.mode === 'say' && body.say?.previous ? parseSayResponse({ kind: 'say', ...body.say.previous }) : null
   const pack = buildContextPack(index, {
     project,
     anchor: a,
@@ -152,16 +175,28 @@ export async function startTurn(
     facts,
     ...(body.mode === 'renarrate' && a.kind === 'module' ? { notes: readNotes(ctx.modelRoot, project, a.module) } : {}),
     ...(body.mode === 'ask' && body.sketch && typeof body.sketch === 'object' ? { sketch: body.sketch } : {}),
+    ...(body.mode === 'say' && body.say
+      ? {
+          say: {
+            purpose: body.say.purpose,
+            round: body.say.round,
+            ...(body.design ? { design: body.design } : {}),
+            context: sayCtx,
+            previous: previous?.ok ? previous.value : null,
+          },
+        }
+      : {}),
     // DL-69：设计里每轮带设计记录全文（读盘）与页面给的最近几轮摘要
-    ...(body.design && body.mode !== 'renarrate'
+    ...(body.design && body.mode !== 'renarrate' && body.mode !== 'say'
       ? { memory: { record: readDesignRecord(ctx.modelRoot, project, body.design), recent: recentOf(body.recent) } }
       : {}),
     // DL-82（R1）：设计里每轮带图解段（要图解时出图解块）
-    ...(designDir && body.design ? { explain: readExplainContext(designDir, body.design, a, index.rootId) } : {}),
+    ...(designDir && body.design && body.mode !== 'say' ? { explain: readExplainContext(designDir, body.design, a, index.rootId) } : {}),
   })
   const tree = readSourceTree(ctx.modelRoot, project, ctx.root)
   const cwd = tree?.status === 'local' ? tree.root : ctx.root
-  const transcript = designDir ? path.join(designDir, 'dialogue', 'transcript.jsonl') : null
+  // SY-9：说一说的回合不落设计转录（前几轮只给本人）
+  const transcript = designDir && body.mode !== 'say' ? path.join(designDir, 'dialogue', 'transcript.jsonl') : null
   const started = ctx.runner.start({
     project,
     session: body.session,

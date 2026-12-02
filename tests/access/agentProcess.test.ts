@@ -212,8 +212,9 @@ describe('DL-59 按模式配置模型与推理强度', () => {
       ask: { model: 'opus', effort: 'medium' },
       edit: { model: 'claude-fable-5-2', effort: 'medium' },
       renarrate: { model: 'opus', effort: 'high' },
+      say: { model: 'opus', effort: 'medium' },
     })
-    expect(agentConfigFromEnv({}, ROOT).profiles).toEqual({ ask: {}, edit: {}, renarrate: {} })
+    expect(agentConfigFromEnv({}, ROOT).profiles).toEqual({ ask: {}, edit: {}, renarrate: {}, say: {} })
     expect(agentConfigFromEnv({ ARCH_AGENT_COMMAND: '["node","x"]', ARCH_AGENT_EFFORT: 'low' }, ROOT).profiles?.ask).toEqual({ effort: 'low' })
     expect(profileArgs({ model: 'opus', effort: 'high' })).toEqual(['--model', 'opus', '--effort', 'high'])
     expect(profileArgs({})).toEqual([])
@@ -234,7 +235,7 @@ describe('DL-59 按模式配置模型与推理强度', () => {
       protocol: 'claude',
       input: 'prompt',
       timeoutMs: 10_000,
-      profiles: { ask: {}, edit: { model: 'fable', effort: 'high' }, renarrate: {} },
+      profiles: { ask: {}, edit: { model: 'fable', effort: 'high' }, renarrate: {}, say: {} },
     }
     const done = (mode: 'ask' | 'edit') =>
       new Promise<DialogueEvent>(resolve => {
@@ -254,7 +255,7 @@ describe('DL-59 按模式配置模型与推理强度', () => {
     fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({ effortLevel: 'medium', model: 'opus', permissions: { allow: ['x'] } }))
     const cfg = agentConfigFromEnv({ ARCH_AGENT_EFFORT_EDIT: 'max' }, ROOT)
     expect(agentSettings(cfg, { CLAUDE_CONFIG_DIR: dir })).toEqual({
-      modes: { ask: {}, edit: { effort: 'max' }, renarrate: {} },
+      modes: { ask: {}, edit: { effort: 'max' }, renarrate: {}, say: {} },
       local: { model: 'opus', effort: 'medium' },
     })
     expect(agentSettings(cfg, { CLAUDE_CONFIG_DIR: path.join(dir, 'none') }).local).toEqual({})
