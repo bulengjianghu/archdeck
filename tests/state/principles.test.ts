@@ -11,6 +11,12 @@ import {
   baseBefore,
   baseRefOf,
   chainSteps,
+  conclusionModules,
+  eventSummary,
+  landingText,
+  localDate,
+  shortDate,
+  todoModules,
   compareSummary,
   conclusionLabel,
   docOfAnchor,
@@ -203,5 +209,82 @@ describe('终审修补（85 §1 ui-principle）', () => {
     expect(compareSummary('ok', none)).toBe('没有变化')
     expect(compareSummary('ok', { add: 1, mod: 2, del: 0 })).toBe('新增 1 · 修订 2')
     expect(compareSummary('loading', none)).toBe('读取中…')
+  })
+})
+
+describe('验收修补（80 §2.3）', () => {
+  it('#16：落到写人话；规则落点映射到模块，领域规则不跳', () => {
+    const name = (id: string) => ({ 'state.desk': '浏览状态', present: '呈现' })[id]
+    expect(landingText({ kind: 'module', ref: 'm:state.desk' }, name)).toEqual({ text: '浏览状态', module: 'state.desk' })
+    expect(landingText({ kind: 'invariant', ref: 'm:state.desk#inv1' }, name)).toEqual({ text: '浏览状态 的不变式', module: 'state.desk' })
+    expect(landingText({ kind: 'rule', ref: 'u:module:state.desk' }, name)).toEqual({ text: '浏览状态 的依赖规则', module: 'state.desk' })
+    expect(landingText({ kind: 'rule', ref: 'u:order:present/R2' }, name)).toEqual({ text: '呈现 的次序规则 R2', module: 'present' })
+    expect(landingText({ kind: 'domain-rule', ref: 'sd:docs/02-domain.md#rule:X56', name: 'X56' }, name)).toEqual({ text: '领域规则 X56', module: null })
+  })
+  it('#16 / #18：结论落在哪些模块（含规则落点）；没有所属模块的件取键里结论的落点模块', () => {
+    const idx = {
+      modules: new Map([
+        ['infra', {}],
+        ['present', {}],
+      ]),
+      principles: {
+        landings: [
+          { kind: 'module', ref: 'm:infra', conclusion: 'c1' },
+          { kind: 'rule', ref: 'u:order:present/R1', conclusion: 'c1' },
+          { kind: 'domain-rule', ref: 'sd:docs/02-domain.md#rule:X1', conclusion: 'c1' },
+          { kind: 'module', ref: 'm:gone', conclusion: 'c1' },
+        ],
+      },
+    } as never
+    expect(conclusionModules(idx, 'c1')).toEqual(['infra', 'present'])
+    const of = (cl: string) => conclusionModules(idx, cl)
+    expect(todoModules({ key: 'anchor.drift:cl:c1:0', module: null }, of)).toEqual(['infra', 'present'])
+    expect(todoModules({ key: 'principle.ref-old:cl:c1@v2', module: null }, of)).toEqual(['infra', 'present'])
+    expect(todoModules({ key: 'principle.orphan:pr:SP1', module: null }, of)).toEqual([])
+    expect(todoModules({ key: 'review:x', module: 'infra' }, of)).toEqual(['infra'])
+  })
+  it('#17：履历事件行一句人话 + 计数，编号与全文进悬停', () => {
+    const e = {
+      title: 'model(h5p-arch-desk): 第二十九轮 C2——回填原则支撑链\n\n取代 a\n取代 b',
+      commit: 'abcdef0123456789',
+      changes: [
+        { conclusion: 'a', op: 'supersede' as const },
+        { conclusion: 'b', op: 'supersede' as const },
+        { conclusion: 'c', op: 'add' as const },
+      ],
+    }
+    const s = eventSummary(e)
+    expect(s.text).toBe('第二十九轮 C2——回填原则支撑链')
+    expect(s.counts).toBe('新增 1 · 取代 2')
+    expect(s.hover.startsWith('提交 abcdef01\n')).toBe(true)
+    expect(eventSummary({ title: '去掉画布工具栏', design: 'dethrone', changes: [] })).toMatchObject({ text: '去掉画布工具栏', counts: '' })
+  })
+  it('#7：带时刻的 ISO 换算成本地日期；只有日期的原样', () => {
+    const iso = '2026-12-02T23:30:00Z'
+    const d = new Date(iso)
+    const want = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    expect(localDate(iso)).toBe(want)
+    expect(shortDate(iso)).toBe(want.slice(5))
+    expect(localDate('2026-12-02')).toBe('2026-12-02')
+    expect(shortDate('2026-12-02')).toBe('12-02')
+    expect(localDate('昨天')).toBe('昨天')
+  })
+})
+
+describe('验收修补 N1、#19', () => {
+  it('N1：待确认一句写出「依据」变了，展开带「依据变了：…」', async () => {
+    const { confirmText, confirmDetail } = await import('../../src/state/desk/browse/todo')
+    const basis = [{ conclusion: '0019-1', to: 2, text: '依据变了：0019·1 第 1 版 → 第 2 版' }]
+    const st = { status: 'stale' as const, basis }
+    expect(confirmText(st)).toBe('确认后依据变了')
+    expect(confirmDetail(st)).toBe('依据变了：0019·1 第 1 版 → 第 2 版')
+    expect(confirmText({ status: 'stale' })).toBe('确认后内容变了（记录里没有确认时的摘要）')
+    expect(confirmDetail({ status: 'stale' })).toBe('记录里没有确认时的摘要，列不出差异')
+  })
+  it('#19：原则没读到 / 读不出 / 没有链时「核对」计数为 null（标签写「—」）', async () => {
+    const { principleCheckCount } = await import('../../src/components/principle/count')
+    for (const st of ['loading', 'error', 'empty'])
+      expect(principleCheckCount({ principles: { status: { value: st } }, subject: { value: null } } as never)).toBeNull()
+    expect(principleCheckCount({ principles: { status: { value: 'ready' }, counted: { value: [{}, {}] } }, subject: { value: null } } as never)).toBe(2)
   })
 })

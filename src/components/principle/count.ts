@@ -2,8 +2,10 @@
 import { principlesOfTodo } from '@/state/desk/browse/principles'
 import type { DeskState } from '@/state/useDeskState'
 
-export function principleCheckCount(desk: DeskState): number {
+/** #19：原则还没读到、读不出或没有链时为 null（标签写「—」，不写 0、不留上一份的数） */
+export function principleCheckCount(desk: DeskState): number | null {
   const P = desk.principles
+  if (P.status.value !== 'ready') return null
   const s = desk.subject.value
   const all = P.counted.value
   if (!s || s.kind === 'principles') return all.length

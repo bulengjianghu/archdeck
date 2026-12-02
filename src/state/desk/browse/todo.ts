@@ -290,10 +290,17 @@ export function ownerTarget(owner: string | undefined): TodoTarget | null {
   return { kind: 'subject', selection: m[1] === 'pr' ? { kind: 'principle', id: m[2] } : { kind: 'conclusion', id: m[2].replace(/@v\d+$/, '') } }
 }
 
-/** 待确认的一句话：「确认后 职责、子模块 变了」 */
-function confirmText(st: ReviewState | undefined): string {
+/** 待确认的一句话：「确认后 职责、子模块 变了」；CL-8 依据变了一并写出（验收 N1：与返工清单 reviewItems 同口径） */
+export function confirmText(st: ReviewState | undefined): string {
   const changed = st?.diff ? REVIEW_FIELDS.filter(f => st.diff![f].length).map(f => REVIEW_FIELD_LABELS[f]) : []
+  if (st?.basis?.length) changed.push('依据')
   return changed.length ? `确认后${changed.join('、')}变了` : '确认后内容变了（记录里没有确认时的摘要）'
+}
+/** 待确认的展开：字段差异与「依据变了：…」，用「；」连（N1，同 reviewItems 的 detail） */
+export function confirmDetail(st: ReviewState | undefined): string {
+  const basis = (st?.basis ?? []).map(b => b.text)
+  const diff = st?.diff ? reviewDiffText(st.diff) : basis.length ? '' : '记录里没有确认时的摘要，列不出差异'
+  return [diff, ...basis].filter(Boolean).join('；')
 }
 
 /** E2：返工项落在哪一对模块上（同 todoTargetOf 的取法：dep 优先，其次 modules 的前两个，再次关系的两端） */
@@ -356,7 +363,7 @@ export function todoItemOf(
   if (group === 'confirm' && item.category === 'review') {
     if (st?.diff) out.changes = st.diff.count
     // 「看改动」行内展开的差异（呈现层不直接调模型层的计算）
-    out.detail = st?.diff ? reviewDiffText(st.diff) : '记录里没有确认时的摘要，列不出差异'
+    out.detail = confirmDetail(st)
   } else if (item.detail) out.detail = item.detail
   return out
 }

@@ -2,7 +2,7 @@
  * 设计记录里决定的依据视图（第二十九轮 ⑨、⑯；SY-44、SY-45）：记号、已生效 / 目标分组、无根只在要查的设计里标、落点模块。
  */
 import { describe, expect, it } from 'vitest'
-import { decisionBasisView } from '../../src/state/desk/browse/basisView'
+import { basisViews, decisionBasisView } from '../../src/state/desk/browse/basisView'
 import type { NoteDecision, PrinciplesIndex } from '../../src/model'
 
 const ver = (v: number, text: string, state: 'current' | 'target') => ({ v, text, basedOn: ['SP1'], state, at: '2026-12-01' })
@@ -55,5 +55,34 @@ describe('修订的结论不重复列成依据', () => {
     const v = decisionBasisView('dsg', d({ basis: { revises: '0019-1', conclusion: { name: 'n', text: 't', theme: 'x' } } }), p, true)
     expect(v.constraints).toEqual([])
     expect(v.modules).toEqual(['state.desk'])
+  })
+})
+
+describe('验收修补 #5、#6', () => {
+  const notes = (decisions: NoteDecision[]) => ({ decisions, open: [], lineage: [] }) as never
+  it('#5：基于本设计自己立的结论——进「目标」，带名字，不进「已生效的约束」', () => {
+    const v = basisViews(
+      'dsg',
+      notes([
+        d({ id: 'd1', basis: { basedOn: ['SP1'], conclusion: { name: '新立的结论', text: '正文', theme: 'x' } } }),
+        d({ id: 'd4', basis: { basedOn: ['dsg-d1'] } }),
+      ]),
+      p,
+      true,
+    ).get('d4')!
+    expect(v.constraints).toEqual([])
+    expect(v.targets).toEqual([{ ref: 'cl:dsg-d1', label: 'dsg-d1', text: '新立的结论' }])
+  })
+  it('#6：被取代的决定带「已被 dN 取代」；作废的取代者不算', () => {
+    const m = basisViews(
+      'dsg',
+      notes([d({ id: 'd1', basis: { basedOn: ['SP1'] } }), d({ id: 'd4', supersedes: ['d1'], basis: { basedOn: ['SP1'] } })]),
+      p,
+      true,
+    )
+    expect(m.get('d1')!.chips.map(x => x.text)).toContain('已被 d4 取代')
+    expect(m.get('d4')!.chips.some(x => x.kind === 'superseded')).toBe(false)
+    const voided = basisViews('dsg', notes([d({ id: 'd1' }), d({ id: 'd4', supersedes: ['d1'], void: { at: 'x', by: 'human', why: 'w' } as never })]), p, false)
+    expect(voided.get('d1')!.chips.some(x => x.kind === 'superseded')).toBe(false)
   })
 })

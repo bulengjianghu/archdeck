@@ -7,7 +7,7 @@
  * 读取按（路径, 参数, 模型代次）缓存；模型重读（index 变了）即作废重取。
  */
 import { computed, shallowRef, triggerRef, watch, type ComputedRef, type Ref, type ShallowRef } from 'vue'
-import { anchorCheckOf, isDesignVersion, type AnchorCheck, type LevelView, type ModelIndex, type VersionRef } from '@/model'
+import { anchorCheckOf, isDesignVersion, landingModule, type AnchorCheck, type LevelView, type ModelIndex, type VersionRef } from '@/model'
 import type { ViewState } from '../../transition'
 import type { TodoGroupState, TodoItem } from './todo'
 
@@ -212,8 +212,21 @@ export function baseRefOf(e: { at: string; commit?: string; tag?: string }): str
   if (e.tag) return `${e.tag}^`
   return baseBefore(e.at)
 }
-/** 日期 'YYYY-MM-DD' → 'MM-DD' */
-export const shortDate = (at: string) => (/^\d{4}-\d{2}-\d{2}/.test(at) ? at.slice(5, 10) : at)
+/**
+ * #7：本地日期 'YYYY-MM-DD'——带时刻的 ISO（含时区）按本机时区换算（UTC 晚上就是本地第二天）；只有日期的原样；认不出的原样
+ */
+export function localDate(at: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}T/.test(at)) return at
+  const d = new Date(at)
+  if (Number.isNaN(d.getTime())) return at
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+}
+/** 日期 → 'MM-DD'（本地日期） */
+export const shortDate = (at: string) => {
+  const d = localDate(at)
+  return /^\d{4}-\d{2}-\d{2}/.test(d) ? d.slice(5, 10) : d
+}
 
 // ── 记号与透镜 ──
 
@@ -391,12 +404,17 @@ export function createPrinciples({ project, version, index, state, view, todo, r
 
   // ── 透镜（M5 描边通道）──
   const lensAnchor = computed(() => state.value.plens ?? null)
-  const lensScope = computed<{ modules: Set<string>; old: Set<string>; label: string } | null>(() => {
+  /** 一件落在哪些模块（#18）：有所属模块即它；没有的（锚点、引用方是结论的件）取那条结论的落点模块 */
+  const modulesOfItem = (t: TodoItem): string[] => {
+    const idx = index.value
+    return idx ? todoModules(t, cl => conclusionModules(idx, cl)) : t.module ? [t.module] : []
+  }
+  const lensScope = computed<{ modules: Set<string>; old: Set<string>; label: string; none?: boolean } | null>(() => {
     const a = lensAnchor.value
     if (!a) return null
     if (a === 'todo') {
-      const mods = new Set(items.value.filter(t => t.group !== 'hint' && t.module).map(t => t.module!))
-      return { modules: mods, old: new Set(), label: '按原则看：有核对的' }
+      const mods = new Set(counted.value.flatMap(modulesOfItem))
+      return { modules: mods, old: new Set(), label: '按原则看：有核对的', ...(mods.size ? {} : { none: true }) }
     }
     const t = ok(fetched<TraceDownPayload>('trace', { anchor: a, dir: 'down' }))
     const id = a.slice(3)
@@ -405,7 +423,10 @@ export function createPrinciples({ project, version, index, state, view, todo, r
     const old = new Set(
       t.landings.filter(l => l.version !== undefined && (l.kind === 'module' || l.kind === 'invariant')).map(l => l.ref.replace(/^m:/, '').replace(/#.*$/, '')),
     )
-    return { modules: new Set(t.modules.map(m => m.id)), old, label: `${what}：${nameOf(id)}` }
+    const mods = new Set(t.modules.map(m => m.id))
+    // #16：只落到领域规则（或还没落）的——图上没有能亮的模块，不把整张图压暗，提示位说清楚
+    if (!mods.size) return { modules: mods, old, label: `${what}：${nameOf(id)} · 图上没有它的落点模块`, none: true }
+    return { modules: mods, old, label: `${what}：${nameOf(id)}` }
   })
 
   // ── 差异（对比基线、一次设计）：同一套增 / 改 / 删（N3、CL-13）──
@@ -473,12 +494,12 @@ export function createPrinciples({ project, version, index, state, view, todo, r
     const issues = new Map<string, TodoItem[]>()
     const a = lensAnchor.value
     if (scope && a)
-      for (const t of counted.value) {
-        if (!t.module) continue
-        const hit = a === 'todo' || scope.modules.has(t.module) || (a.startsWith('pr:') && principlesOfTodo(t).includes(a.slice(3)))
-        const n = hit ? nodeOfModule(idx, v, t.module) : null
-        if (n) issues.set(n, [...(issues.get(n) ?? []), t])
-      }
+      for (const t of counted.value)
+        for (const m of modulesOfItem(t)) {
+          const hit = a === 'todo' || scope.modules.has(m) || (a.startsWith('pr:') && principlesOfTodo(t).includes(a.slice(3)))
+          const n = hit ? nodeOfModule(idx, v, m) : null
+          if (n && !issues.get(n)?.includes(t)) issues.set(n, [...(issues.get(n) ?? []), t])
+        }
     for (const n of v.nodes) {
       const id = n.moduleId ?? n.id
       if (!idx.modules.has(id)) continue
@@ -500,7 +521,7 @@ export function createPrinciples({ project, version, index, state, view, todo, r
       }
       if (showUnrooted.value && status.value === 'ready' && !rootedModule(idx, id)) marks.push({ text: '无原则', tone: 'plain', title: '没有关联任何结论' })
       const s: NodePrincipleState = {
-        lens: scope ? (inScope?.has(id) || its.length ? 'in' : 'out') : null,
+        lens: scope && !scope.none ? (inScope?.has(id) || its.length ? 'in' : 'out') : null,
         hov: !!hov?.has(id),
         diff,
         marks,
@@ -635,4 +656,52 @@ export const UNREADABLE_DIFF = '读不到这个基线的结论差异'
 /** R-13：锚点端点的文档 → reworkList 的 anchors（没有 summary 的不算一份完整的核对结果） */
 export function anchorCheckInput(doc: AnchorsPayload | null): AnchorCheck | null {
   return doc?.summary ? anchorCheckOf({ anchors: doc.anchors as AnchorCheck['anchors'], summary: doc.summary, unreadable: doc.unreadable }) : null
+}
+
+/** 一条结论落在哪些模块（模块、不变式、规则落点 u:module: / u:order: 都映射到模块；领域规则没有模块） */
+export function conclusionModules(index: Pick<ModelIndex, 'modules' | 'principles'>, conclusion: string): string[] {
+  const out = new Set<string>()
+  for (const l of index.principles?.landings ?? []) {
+    if (l.conclusion !== conclusion) continue
+    const m = landingModule(l.ref)
+    if (m && index.modules.has(m)) out.add(m)
+  }
+  return [...out]
+}
+/** #18：一件核对落在哪些模块——有所属模块即它；否则键里点名的结论（`cl:<id>`）的落点模块 */
+export function todoModules(t: Pick<TodoItem, 'key' | 'module'>, modulesOf: (conclusion: string) => string[]): string[] {
+  if (t.module) return [t.module]
+  const seg = t.key.split(':')
+  const i = seg.indexOf('cl')
+  return i >= 0 && seg[i + 1] ? modulesOf(seg[i + 1].replace(/@v\d+$/, '')) : []
+}
+/**
+ * #16：「落到」的一项写人话——模块写名字；不变式「<模块> 的不变式」；规则落点「<模块> 的依赖规则」/「<父> 的次序规则 <规则>」；
+ * 领域规则「领域规则 <编号>」。module = 能跳去的模块（领域规则没有）
+ */
+export function landingText(
+  l: Pick<LandingRow, 'kind' | 'ref' | 'name'>,
+  moduleName: (id: string) => string | undefined,
+): { text: string; module: string | null } {
+  const m = landingModule(l.ref)
+  const mn = m ? (moduleName(m) ?? m) : ''
+  if (l.kind === 'domain-rule') return { text: `领域规则 ${l.name ?? l.ref.replace(/^sd:.*#rule:/, '')}`, module: null }
+  if (l.kind === 'invariant') return { text: `${mn} 的不变式`, module: m }
+  if (l.kind === 'rule') {
+    const order = /^u:order:[^/]+\/(.+)$/.exec(l.ref)
+    return { text: order ? `${mn} 的次序规则 ${order[1]}` : `${mn} 的依赖规则`, module: m }
+  }
+  return { text: l.name ?? mn, module: m }
+}
+/**
+ * #17：履历事件行的一句人话——设计取标题，提交取说明的第一行（去掉 `model(<项目>):` 这类前缀）；
+ * 改动只写计数（新增 / 修订 / 取代），不逐条铺开；编号与全文放悬停
+ */
+export function eventSummary(e: Pick<HistoryEventRow, 'title' | 'changes' | 'commit' | 'design'>): { text: string; counts: string; hover: string } {
+  const first = e.title.split('\n')[0].replace(/^[\w.-]+(\([^)]*\))?!?:\s*/, '')
+  const n = { add: 0, revise: 0, supersede: 0 }
+  for (const c of e.changes) if (c.op in n) n[c.op as keyof typeof n]++
+  const counts = [n.add && `新增 ${n.add}`, n.revise && `修订 ${n.revise}`, n.supersede && `取代 ${n.supersede}`].filter(Boolean).join(' · ')
+  const id = e.commit ? `提交 ${e.commit.slice(0, 8)}` : e.design ? `设计 ${e.design}` : ''
+  return { text: first, counts, hover: [id, e.title].filter(Boolean).join('\n') }
 }

@@ -5,7 +5,7 @@
  */
 import { computed, ref } from 'vue'
 import { useDesk } from '@/state/inject'
-import { baseRefOf, shortDate } from '@/state/desk/browse/principles'
+import { baseRefOf, eventSummary, shortDate } from '@/state/desk/browse/principles'
 
 const props = defineProps<{ close: () => void }>()
 const desk = useDesk()
@@ -31,7 +31,7 @@ function pick(base: string | null) {
     </button>
     <div v-if="open" class="cmp-list" role="group" aria-label="对比基线">
       <button v-for="e in events" :key="e.at + (e.design ?? '')" class="it" role="menuitem" :data-base="baseRefOf(e)" @click="pick(baseRefOf(e))">
-        <span class="t">{{ e.title.split('：')[0] }}之前</span><span class="k">{{ shortDate(e.at) }}</span>
+        <span class="t">{{ eventSummary(e).text }}之前</span><span class="k">{{ shortDate(e.at) }}</span>
       </button>
       <button v-if="desk.state.value.cmp" class="it" role="menuitem" @click="pick(null)"><span>关闭对比</span></button>
     </div>

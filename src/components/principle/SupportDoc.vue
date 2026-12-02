@@ -10,7 +10,7 @@
  */
 import { computed, ref } from 'vue'
 import { useDesk } from '@/state/inject'
-import { compareSummary, conclusionLabel, shortDate, type ConclusionRow } from '@/state/desk/browse/principles'
+import { compareSummary, conclusionLabel, eventSummary, landingText, shortDate, type ConclusionRow } from '@/state/desk/browse/principles'
 import { principleSubject } from './subject'
 import './principle.css'
 
@@ -100,6 +100,7 @@ const verText = (v: { v: number; state: string; at: string }) =>
   `第 ${v.v} 版 · ${shortDate(v.at)} 起${v.state === 'current' ? '现行' : v.state === 'target' ? '（目标，已认可未实现）' : '，已修订'}`
 /** 路径上的一步写「基于 / 为了」（L1-3、R11） */
 const stepOf = (id: string) => ({ word: P.kindOf(id) === 'goal' ? '为了' : '基于', name: P.nameOf(id) })
+const landingRows = computed(() => landings.value.map(l => ({ ref: l.ref, ...landingText(l, id => desk.index.value?.modules.get(id)?.name) })))
 const landingName = (l: { ref: string; name?: string; kind: string }) =>
   l.name ??
   (l.ref.startsWith('m:') ? (desk.index.value?.modules.get(l.ref.slice(2).replace(/#.*$/, ''))?.name ?? l.ref) : l.ref.replace(/^sd:.*#rule:/, '规则 '))
@@ -112,7 +113,8 @@ const evidence = (anchor: string) => desk.basis.open(anchor)
 <template>
   <div class="pp body support-doc" data-testid="support-doc" :data-subject="subject?.kind">
     <p v-if="P.status.value === 'loading'" class="empty">正在读原则…</p>
-    <p v-else-if="P.status.value === 'error'" class="empty">取不到原则：{{ P.error.value }}</p>
+    <p v-else-if="P.status.value === 'error'" class="empty" data-testid="support-error">取不到原则：{{ P.error.value }}</p>
+    <p v-else-if="P.status.value === 'empty'" class="empty" data-testid="support-empty">原则还没有连成链：还没有目标与结论，支撑无从说起</p>
 
     <!-- ① 全部原则 -->
     <template v-else-if="subject?.kind === 'principles' && doc">
@@ -147,7 +149,7 @@ const evidence = (anchor: string) => desk.basis.open(anchor)
         <p class="mut">
           落点缺口见 <button class="link" @click="show('check')">核对 ›</button>
           <template v-if="latestEvent">
-            · 最近一次演化：{{ shortDate(latestEvent.at) }} {{ latestEvent.title.split('：')[0] }} ·
+            · 最近一次演化：{{ shortDate(latestEvent.at) }} {{ eventSummary(latestEvent).text }} ·
             <button class="link" @click="show('evolution')">履历 ›</button></template
           >
         </p>
@@ -263,7 +265,11 @@ const evidence = (anchor: string) => desk.basis.open(anchor)
         <div class="sec">
           <h4>落到</h4>
           <p v-if="landings.length">
-            <template v-for="(l, i) in landings" :key="l.ref"><template v-if="i"> · </template>{{ landingName(l) }}</template>
+            <template v-for="(l, i) in landingRows" :key="l.ref"
+              ><template v-if="i"> · </template
+              ><button v-if="l.module" class="link" data-testid="landing" :title="l.ref" @click="desk.revealModule(l.module)">{{ l.text }}</button
+              ><span v-else :title="l.ref">{{ l.text }}</span></template
+            >
             · <button class="link" @click="evidence(`cl:${cdoc.id}`)">依据 › 检查结果</button>
           </p>
           <p v-else class="mut">还没有落到任何模块或规则，暂时没法核验</p>

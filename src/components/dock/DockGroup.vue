@@ -169,6 +169,8 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDoc))
             <span v-if="icon(t)" class="kind-ic" aria-hidden="true">{{ icon(t) }}</span
             >{{ label(t) }}<span v-if="t.kind === 'view' && t.view === 'sequence' && progress" class="ctx" data-tab-progress> · {{ progress }}</span
             ><span v-if="t.kind === 'view' && t.view === 'check' && checkPlaces !== null" class="cnt" data-tab-count data-places>{{ checkPlaces }} 处</span
+            ><span v-else-if="t.kind === 'view' && t.view === 'check' && checkCount === null" class="cnt mut" data-tab-count title="原则还没读到或读不出"
+              >—</span
             ><span v-else-if="t.kind === 'view' && t.view === 'check' && checkCount" class="cnt" data-tab-count>⚠{{ checkCount }}</span>
           </button>
           <button
