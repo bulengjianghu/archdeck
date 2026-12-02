@@ -84,7 +84,8 @@ modules:
       - { text: 只读 desk.workspace 的状态与主语、只经它的 dispatch 发意图，自身不存标签与分组, adr: 64, conclusion: 0064-1 }
       - { text: 选中、悬停、移动进度都不改排布；视图标签的内容随主语变, adr: 64, conclusion: 0064-8 }
       - { text: 图解在只给 allow-scripts 的 iframe 里显示，父页只接受来源是那个 iframe 窗口的消息, adr: 55, conclusion: 0055-5 }
-    codeRefs: [src/components/dock/**]
+    # docTitle.ts（来源文档的短名）是文件页、原则正文与种类表共用的叶子，归呈现共用件（present.shared.principle），这里按文件列 .ts
+    codeRefs: [src/components/dock/*.vue, src/components/dock/docKinds.ts, src/components/dock/explainerFrame.ts, src/components/dock/explainerLinks.ts, src/components/dock/refHover.ts, src/components/dock/subjectLabel.ts, src/components/dock/useRefPeek.ts]
   - id: present.desk-view.split.views
     name: 二级图注册
     summary: 把「看」类标签的类型对上正文组件，并给出不可用的原因

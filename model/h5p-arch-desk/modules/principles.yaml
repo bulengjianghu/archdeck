@@ -1,0 +1,135 @@
+# 原则页与说与猜（第二十九轮 ADR-0099–ADR-0101）：原则支撑链、落点、核对与锚点（模型层）；原则派生与依据显示、说与猜会话、
+# 原则读取与个人记录的同步适配器（视图状态层）；原则与个人记录的页面端点（接入层）；侧栏原则页、视图区原则正文与说与猜（呈现层）。
+# 骨架的模型层第二级是封闭的（X2）：原则链暂挂在人确认层之下（model.review.principles），锚点（要用源码归属的路径匹配，
+# 描述层不能依赖解释层）与读出口（views.ts）都在返工层（交付）；原则独立成第二级要人改骨架。
+
+modules:
+  # ── 模型层 ──
+  - id: model.review.principles
+    name: 原则支撑链
+    parent: model.review
+    kind: component
+    summary: 加载目标、原则与结论，算支撑链、落点、目标态与核对
+    responsibility: |
+      原则目录（principles/：目标、原则、结论及其版本）的模型（ADR-0099）：
+      索引（index.ts，CL-3、CL-5、CL-6）——合并原则目录与模块、不变式、规则上的落点，反向关系（基于它的结论、落点清单）都在这里算；
+      校验（validate.ts）——编号重复、版本号、失效引用、基于成环为错误，由加载流水线的 validate() 调用；
+      核对（check.ts，CL-7、TD-29）——引用旧版本 / 已取代、无人引用的原则、无落点的结论，返工清单与待办同一份；确认状态的「依据变了」（basisChanges）也在这里；
+      目标态（target.ts，CL-10）——已认可设计的决定算出目标版本、归档时转现行；决定的依据（basis.ts，CL-9、CL-11、SY-11、SY-13）——无根、依据引用、改动的决定说明，检查单与写入层同用；
+      往上追 / 往下追（trace.ts，AP-71）——主语到目标的逐条路径、目标到模块的透镜范围。
+    abstraction: 纯函数，输入校验后的模型与设计记录，输出契约 PrinciplesIndex 与核对、路径；不读文件、不碰 git，不依赖源码归属（锚点与读出口在返工层：锚点要用源码归属的路径匹配）。
+    invariants:
+      - 只依赖类型契约与设计记录，不依赖投影、源码归属、治理与界面
+      - 反向关系只在索引里算，描述里只写一个方向（CL-3）
+    codeRefs: [src/model/principles/index.ts, src/model/principles/validate.ts, src/model/principles/check.ts, src/model/principles/basis.ts, src/model/principles/target.ts, src/model/principles/trace.ts]
+  - id: model.rework.anchors
+    name: 来源锚点
+    parent: model.rework
+    kind: component
+    summary: 把结论钉到来源文档的段落上，判来源与结论谁改了
+    responsibility: 来源段落的锚点与双向指纹（ADR-0101；AN-1–AN-8、EV-22）：按空行切段（代码块整块、表格每行一段），算去格式后的 sha1 前 12 位（sha1.ts，纯 JS，页面与命令行同用）；整篇找同指纹段 → 按标题路径 + 段号取 → 失效，判 anchor.drift（文档改了）、anchor.doc-behind（结论改了、活文档没跟）与 missing，给返工清单出件（与读出口同在返工层）；经源码归属的入口做路径匹配。文档原文由接入层读（vite/readDocs.ts）。
+    codeRefs: [src/model/principles/anchors.ts, src/model/principles/sha1.ts]
+
+  # ── 接入层 ──
+  - id: access.model-source.personal
+    name: 个人记录端点
+    parent: access.model-source
+    kind: component
+    summary: 只本机地读写说一说、猜一猜与回忆的个人记录
+    responsibility: 个人记录（SY-9，ADR-0100 决策 3）：sayRoutes 提供 /me/<项目>/records 与 /visit 端点，只收回环地址、跨站 403；personalStore 把记录一行一条追加到本机 <ARCH_HOME>/projects/<项目>/me.jsonl，不进仓库、不进 MCP、不进上下文包。插件里唯一自己读写磁盘的端点（存的是本人的东西，不属于任何描述）。
+    codeRefs: [vite/sayRoutes.ts, vite/personalStore.ts]
+  - id: access.model-source.principles
+    name: 原则端点
+    parent: access.model-source
+    kind: component
+    summary: 把原则与结论的命令行出口挂成页面只读端点
+    responsibility: 原则与结论的页面只读端点（AP-70–AP-75、AN-7）：/api/principles、conclusion、trace、history、principles diff、anchor 各返回与对应命令 --json 同一份文档（agent 接口的原则出口），页面不加工；没跑成回 400，不存在回 404。
+    codeRefs: [vite/principlesRoutes.ts]
+  - id: access.model-source.serve
+    name: 常驻服务与冷启动量测
+    parent: access.model-source
+    kind: component
+    summary: 守护开发服务器常驻、崩了拉起，并量冷启动各阶段耗时
+    responsibility: 常驻服务（O14）：npm run serve 的 up / down / restart / status / logs，后台守护进程拉起开发服务器、按退避重起、定时查健康检查端点，状态与日志写本包缓存目录；保留端口（正式服务）不起不停。冷启动量测（O17）：coldstart.mjs 起全新服务用浏览器记各阶段时间，phases.ts 在新进程里按项目依次计时读描述、加载、源码清单、代码事实、治理、历史、提交列表与健康度。只读，不写 model/。
+    codeRefs: [scripts/serve/**, scripts/perf/**]
+
+  # ── 视图状态层 ──
+  - id: state.desk.browse.principles
+    name: 原则派生（desk.principles）
+    parent: state.desk.browse
+    summary: 给原则页、支撑、履历、对比与透镜挑出要显示的那一份
+    responsibility: 原则派生（IA-86–IA-92）：按主语经原则读取口取与 arch principles / conclusion / trace / history / anchor 同一份数据，按（路径, 参数, 模型代次）缓存、模型重读即作废；透镜范围落到本层哪些节点、贴身记号与对比差异写什么字；核对只读 desk.todo。依据显示（basisView.ts，SY-44、SY-45）：设计记录里决定的记号、已生效约束与目标两组依据、落点模块，设计记录与「方案」标签同用。
+    codeRefs: [src/state/desk/browse/principles.ts, src/state/desk/browse/basisView.ts]
+  - id: state.desk.say
+    name: 说与猜
+    parent: state.desk
+    kind: component
+    summary: 持有说一说、猜一猜、回忆的会话值，经纯转移改变
+    responsibility: 人的输出（ADR-0100，SY）：一次浏览会话里的说一说 / 猜一猜 / 回忆 / 回到项目是一个值 SayState，只经 sayTransition 改变；协调者 createSay 把动作翻译成请求（经对话通道发一轮 say、经个人记录端口存记录），把推送来的 agent 事件与读来的个人记录 / 履历翻译成转移。说一说与「问一问」是两条线，不进对话转录、不落设计目录；猜一猜揭晓按已记录的落点对 ✓ / 漏 / 多。不判回应对错（智能体判）、不算落点。
+    abstraction: 与对话会话同一种做法：值 + 纯转移 + 协调者；与外界只经端口（对话通道、个人记录），不引同步适配器。
+    codeRefs: [src/state/desk/say.ts]
+  - id: state.desk.sync.principles
+    name: 原则读取
+    parent: state.desk.sync
+    summary: 经 /api 只读端点取原则数据，404 当作没有
+    responsibility: 同步适配器之一（IA-86）：实现原则派生的读取口 PrinciplesReader，GET /api/<路径>?project=…，返回与 arch … --json 同一份；404 交回给派生层当「项目还没有原则数据」。只管 HTTP。
+    codeRefs: [src/state/sync/principles.ts]
+  - id: state.desk.sync.personal
+    name: 个人记录同步
+    parent: state.desk.sync
+    summary: 经 /me 端点读写个人记录、经 /api/history 读履历
+    responsibility: 同步适配器之一（SY-9）：实现说与猜的个人记录端口 PersonalPort，追加与读取 /me/<项目>/records（只本机）、记来访，读 data 线的 GET /api/history（读不到为空）。只搬运请求，不改会话的值。
+    codeRefs: [src/state/sync/personal.ts]
+
+  # ── 呈现层 ──
+  - id: present.shared.principle
+    name: 原则与说猜的共用件
+    parent: present.shared
+    kind: component
+    summary: 原则界面公共样式、来源文档短名与说猜的显示写法
+    responsibility: 原则页、模块描述的「为什么」、文件页来源组、视图区原则正文与说与猜共用的叶子：principle.css（原则界面的公共样式，挂在 .pp 下）、docTitle.ts（来源文档的短名：ADR 写「ADR-0019」）、sayRefs.ts（改动项键 → 「改动 ②」、模块 ID → 名字、结论 ID → 显示写法 0019·1，只读 DeskState）。不 import 任何呈现子系统。
+    codeRefs: [src/components/principle/principle.css, src/components/dock/docTitle.ts, src/components/say/sayRefs.ts]
+  - id: present.nav-tree.principles
+    name: 原则页
+    parent: present.nav-tree
+    kind: component
+    summary: 在侧栏列目标与原则树，单击即以原则为主语
+    responsibility: 侧栏「原则」页（IA-86，方向 V6）：目标列表 + 原则树（系统级 · 层级 · 模块级）；只换侧栏，画布始终是模块地图；单击行 = 选中（主语 go:、pr:、cl:），视图区换成「支撑 · 履历 · 核对」，地图开透镜。只读 desk.principles、只发意图。
+    codeRefs: [src/components/principle/PrinciplePage.vue]
+  - id: present.desk-view.split.principles
+    name: 原则正文
+    parent: present.desk-view.split
+    kind: component
+    summary: 在视图区画原则类主语的支撑、履历、核对、改了什么与来源
+    responsibility: 原则情境的视图标签正文（IA-89–IA-91，ADR-0101）：支撑（目标 → 原则 → 结论的逐条路径）、履历（事件 + 一句人话，悬停点亮改过的模块）、核对（desk.todo 里的原则类件，待修 / 待确认分组；count.ts 给「核对 ⚠N」）、改了什么（一次设计的地图改动与结论改动）、来源资料标签（只读来源文档按段看抽出的结论，段落改过标待复核）；views.ts 是 ViewDoc 查的正文表，subject.ts 给主语条的名字与副标题。只读 desk.principles 与 desk.todo、只发意图。
+    codeRefs: [src/components/principle/SupportDoc.vue, src/components/principle/EvolutionDoc.vue, src/components/principle/EventDoc.vue, src/components/principle/PrincipleCheckDoc.vue, src/components/principle/SourceDoc.vue, src/components/principle/views.ts, src/components/principle/subject.ts, src/components/principle/count.ts]
+  - id: present.desk-view.split.say
+    name: 说与猜
+    parent: present.desk-view.split
+    kind: component
+    summary: 在视图区画说一说、猜一猜、回忆与标记缺口
+    responsibility: 视图区里「说与猜」的一面（ADR-0100）：有开着的回忆 / 猜一猜 / 说一说时，主语条与正文换成它（SayPane），答完回到原标签；说一说的输入（SayInput，不预填、不由 AI 起草）与各轮（SayTalk，三项回应 SayResponseCard，三项满足才能认可）；猜一猜作答与揭晓（PredictPanel）；回忆 / 自测（RecallPanel）；标记缺口并认可（MarkPanel）；显示写法取共用件 sayRefs。只读 desk.say、只发意图。
+    codeRefs: [src/components/say/SayPane.vue, src/components/say/SayInput.vue, src/components/say/SayTalk.vue, src/components/say/SayResponseCard.vue, src/components/say/PredictPanel.vue, src/components/say/RecallPanel.vue, src/components/say/MarkPanel.vue, src/components/say/sayKit.css]
+
+relations:
+  # ── 模型层 ──
+  - { id: rel.r29.indexer-principles, from: model.pipeline.indexer, to: model.review.principles, type: queries, description: 'Indexer 向原则支撑链取：建索引时调 principlesIndex 合并原则目录与落点、算反向关系，挂在模型索引上', purpose: 让索引带上原则链与落点 }
+  - { id: rel.r29.validator-principles, from: model.pipeline.validator, to: model.review.principles, type: queries, description: 'Validator 向原则支撑链取：validate() 调 checkPrinciplesModel 查编号重复、版本号、失效引用与基于成环', purpose: 原则目录的错误随描述校验一起报 }
+  - { id: rel.r29.principles-notes, from: model.review.principles, to: model.review.dialogue, type: queries, description: '原则支撑链向对话的模型取：basis / target 调设计记录的 liveDecisions、decisionConclusionId、isRooted，读出未作废的决定与它立 / 修订的结论', purpose: 从设计记录的决定算依据与目标态 }
+  - { id: rel.r29.checklist-basis, from: model.intent.changes, to: model.review.principles, type: queries, description: '改动项与恢复操作向原则支撑链取：检查单调 basisRefProblems、unrootedDecisions、uncoveredChanges、checksUnrooted 出依据类检查项（CL-9、CL-11、SY-11、SY-13）', purpose: 认可前查决定的依据与无根 }
+  # ── 接入层 ──
+  - { id: rel.r29.history-cache, from: access.store.history, to: access.store.deps, type: queries, description: '源码历史读取向依赖提取取冷启动磁盘缓存：readSourceHistory 按仓库 + HEAD + 窗口调 readCache / writeCache（diskCache.ts，O17）', purpose: 重启后 git 历史不再从零读 }
+  - { id: rel.r29.append-docs, from: access.store.writer.append, to: access.store.source, type: queries, description: '追加写入向源码读取取：anchor refresh 调 readAnchoredDocs 读结论锚定的来源文档原文，算当前段落指纹（AN-8）', purpose: 复核后把锚点指纹刷成当前值 }
+  - { id: rel.r29.append-tx, from: access.store.writer.append, to: access.store.writer.tx, type: commands, description: '追加写入交给写事务与决定记录：原则写入（bootstrap、anchor refresh）经 runWrite / single 在临时副本上写、记决定（WR-5）', purpose: 原则目录的写入要么全写要么不写 }
+  # ── 视图状态层 ──
+  - { id: rel.r29.principles-model, from: state.desk.browse.principles, to: model.review.principles, type: queries, description: '原则派生向原则支撑链取：basisView 调 currentVersion、parseConclusionRef、conclusionLabel 给决定的依据分组与写法', purpose: 设计记录里依据按现行 / 目标分组 }
+  - { id: rel.r29.principles-notes-view, from: state.desk.browse.principles, to: model.review.dialogue, type: queries, description: '原则派生向对话的模型取：basisView 调 liveDecisions、decisionConclusionId、isRooted 读设计记录的决定', purpose: 列出决定并标无根 }
+  - { id: rel.r29.anchor-principles, from: state.desk.dialogue.anchor, to: model.review.principles, type: queries, description: '锚点向原则支撑链取：原则类主语（pr: / cl:）作锚点时调 currentVersion 取结论现行版的文字', purpose: 对话与说一说能以结论为主语 }
+  - { id: rel.r29.say-model, from: state.desk.say, to: model.review.dialogue, type: queries, description: '说与猜向对话的模型取：approveSay、sayGaps、sayOpenCount 算认可前的缺口与还差几项', purpose: 判能否认可、记带缺口认可 }
+  # ── 呈现层 ──
+  - { id: rel.r29.desk-personal, from: present.desk-view, to: state.desk.sync.personal, type: commands, description: '项目视图交给个人记录同步：创建 DeskState 时用 httpPersonal、httpHistory、httpTrace 注入说与猜的个人记录与履历端口', purpose: 把说与猜接到 /me 与 /api 端点 }
+  - { id: rel.r29.doc-principles, from: present.desk-view.split.principles, to: state.desk.browse.principles, type: queries, description: '原则正文向原则派生取：支撑、履历、核对、改了什么与来源正文读 desk.principles 的行（conclusionLabel、shortDate、baseRefOf、principlesOfTodo）', purpose: 画原则类主语的各个视图标签 }
+  - { id: rel.r29.plan-basis, from: present.desk-view.split, to: state.desk.browse.principles, type: queries, description: '视图区（方案标签 PlanDoc）向原则派生取：planDecisions 与 UNROOTED_TEXT 给每条决定的依据与记号', purpose: 方案里标出每条决定的依据与无根 }
+  - { id: rel.r29.compare-principles, from: present.version.compare, to: state.desk.browse.principles, type: queries, description: '对比区（页头「对比…」）向原则派生取：baseRefOf、shortDate 给可选的基线日期', purpose: 选一个日期对比从那时到现在的差异 }
+  - { id: rel.r29.say-tab, from: present.desk-view.split.say, to: state.desk.say, type: queries, description: '说与猜的视图向说与猜会话取：predictResult 揭晓 ✓ / 漏 / 多、mmdd 写回忆的起止日期', purpose: 画猜一猜揭晓与回忆主语 }
+  - { id: rel.r29.bar-say, from: present.desk-view.split.dialogue, to: present.desk-view.split.say, type: commands, description: '对话条交给说与猜：「说一说」模式下渲染 SayInput，发出即一轮说一说', purpose: 对话条底部切到说一说的输入 }

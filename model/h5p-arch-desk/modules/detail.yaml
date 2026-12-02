@@ -60,7 +60,7 @@ modules:
       - { text: 节点与边全由 Layout 的 canvasScene 纯函数产出，组件不自己算位置与显隐, adr: 13, conclusion: 0013-2 }
       - { text: 单击、双击、悬停只转成 DeskState 的操作，不直接改视图状态, conclusion: 0013-2 }
     principle: 布局失败不留旧层（L52，ADR-0067）：布局失败时画布写「这一层没排出来：原因」与「重试」，等久时写「正在排布…」；这些状态不受首次适应前不可见（WS-3）的限制。
-    codeRefs: [src/components/GraphCanvas.vue, src/components/nodes/**, src/components/edges/**, src/components/stage/**]
+    codeRefs: [src/components/GraphCanvas.vue, src/components/nodes/**, src/components/edges/**, src/components/stage/**, src/components/principle/PrinciplePill.vue, src/components/say/SayCanvasLayer.vue]
   - id: present.nav
     name: 导航
     summary: 在画布左上角标出所在层次与状态，并按名称搜索跳转模块
@@ -70,9 +70,9 @@ modules:
   - id: state.desk
     name: DeskState
     conclusions: [0003-2, 0052-6, 0054-4]
-    summary: '协调一个项目版本的同步适配器与浏览、编辑、对话三个会话组'
+    summary: '协调同步适配器与浏览、编辑、对话、说与猜四个会话组'
     principle: 工作区的本机记忆只读写各情境的分隔比例、视图区宽度与收起、侧栏（LY-11，ADR-0067）——排布由情境的固定排布表定，不记；旧版记忆里的排布只读回分隔比例。设计树（designTree）由设计的索引、各张草图与当前张纯派生，给侧栏的设计树用。
-    abstraction: '领域优先、按角色收成四个子模块（ADR-0090 撤去原来的两层分层）：同步适配器（state.desk.sync，地址、模型源、源码、布局与草图写回的同步）与浏览、编辑、对话三个会话组（浏览持有 ViewState，编辑持有 EditSession，对话持有对话会话，各自是唯一的赋值处）；次序规则「会话组不依赖同步适配器」守住方向——会话到同步适配器只经 streams 投影（地址、布局），不是值依赖。createDeskState 仍是唯一协调者：接好各组，并给出跨组的动作——据此起草分层 draftStrata（新建草图写入草案，再把预填句交给对话条，ST-13）与待办这一份数据 todo（ADR-0093）。会话组只向下依赖状态规则（state.transition）与几何（state.layout）的纯函数。'
+    abstraction: '领域优先、按角色收成四个子模块（ADR-0090 撤去原来的两层分层）：同步适配器（state.desk.sync，地址、模型源、源码、布局与草图写回的同步）与浏览、编辑、对话、说与猜四个会话组（浏览持有 ViewState，编辑持有 EditSession，对话持有对话会话，说与猜持有 SayState，各自是唯一的赋值处）；次序规则「会话组不依赖同步适配器」守住方向——会话到同步适配器只经 streams 投影（地址、布局），不是值依赖。createDeskState 仍是唯一协调者：接好各组，并给出跨组的动作——据此起草分层 draftStrata（新建草图写入草案，再把预填句交给对话条，ST-13）与待办这一份数据 todo（ADR-0093）。会话组只向下依赖状态规则（state.transition）与几何（state.layout）的纯函数。'
     excludes: [读写文件与网络 → access.model-source, 布局与几何 → state.layout, 改状态的规则 → state.transition]
     invariants:
       - 每个会话值只在本组的写入口赋值：视图状态在 dispatch，编辑会话在编辑操作（X45），新值都由状态规则算出
@@ -85,10 +85,10 @@ modules:
     name: ModelSource 插件
     conclusions: [0007-1, 0019-3, 0019-4]
     summary: 以同源端点提供描述与源码，并按项目推送变更
-    abstraction: 只把读取、写入、源码与治理各模块挂成同源端点并按项目推送变更，自身不解析描述。GIX 转发（vite/gixPlugin.ts，契约 §0.4）同理：只补 GIX_URL 把同源 /api/gix/<端点> 转给 GIX，不解释载荷，没设 GIX_URL 不发请求。
+    abstraction: 只把读取、写入、源码与治理各模块挂成同源端点并按项目推送变更，自身不解析描述。GIX 转发（vite/gixPlugin.ts，契约 §0.4）同理：只补 GIX_URL 把同源 /api/gix/<端点> 转给 GIX，不解释载荷，没设 GIX_URL 不发请求。第二十九轮：项目列表分两段（O17）——第一段只读描述、冷启动一秒内出列表，第二段按项目分步算健康度与本地状态、让进项目的请求优先；健康检查 /__arch/health（O14）给常驻服务的守护判断活着，不读描述、不算事实；原则端点、个人记录端点与说一说的材料（say-context）各挂一行，挂法在子模块。
     invariants:
       - { text: 写端点只收同源的 JSON POST：异源 403、非 JSON 415, adr: 19, conclusion: 0019-4 }
-      - 自身不读写磁盘，读取、写入、源码与治理都委托给各存取件
+      - 自身不读写磁盘，读取、写入、源码与治理都委托给各存取件（个人记录端点例外：只本机的 me.jsonl，见 access.model-source.personal）
       - 变更推送按项目区分，载荷只带项目名
     codeRefs: [vite/archModelPlugin.ts, vite/gixPlugin.ts, vite/readHealth.ts, vite/readLocal.ts, vite.config.ts]
   - id: access.store.reader
@@ -255,7 +255,7 @@ modules:
     parent: present.panel
     abstraction: '面板头、描述、核对各一个组件：描述只读契约字段与守住什么派生，核对只读待办这一份数据，证据节原样做清单。'
     responsibility: '模块面板（ADR-0053、ADR-0060；第二十七轮 ADR-0093 改写）：主语是模块、层模块或系统时，「描述」只留四块（ModuleDescribe，PC-14）——做什么（summaryOf 与「全文 ▸」）、怎么分（声明了分层时每层「层名 · 成员数 · 归属判据」、并列的标「并列」、「在图上 ›」下钻并闪那条带；没分层时写「没有分层 · n 个子模块 · 次序规则 k 条」，PC-15）、守住什么（次序规则在先、再列不变式，✓ / ⚠ 只来自机器能查的规则，其余「—」与「加检查」，PC-16、PC-17）、在别处看（边界 → 矩阵、协作 → 输入输出、场景 → 侧栏场景页并带上本模块筛选、文件 → 侧栏文件页，PC-18），底部「让 AI 改描述」把预填句交给对话条；描述不再有操作行（LY-13b），「在此设计」在画布与模块树的右键菜单。「核对」是一张卡（ScopeCheckCard，PC-19）：卡顶写范围与「全项目在 GIX 等你 ↗」（W4 A1），卡头「⚠ k 件要处理 · m 条提示」（k = desk.todo.of(主语).count，与标签 ⚠k 同一个数，PC-20），其下待确认 / 待修 / 提示三组平铺成行（单击即跳转目标）；卡只读、没有「确认」等处理按钮，待确认与待修每条写去向「在 GIX：K-n · 等你 / L-n / 任务号 ↗」，还没发过的给「交给 GIX」（R1 / R4，W4 A5），提示留在架构台，证据与清单照旧收在折叠里（ModuleCheck）。卡片与折叠块的展开态不跨选中保持。'
-    codeRefs: [src/components/panel/ModulePanel.vue, src/components/panel/ModuleDescribe.vue, src/components/panel/ScopeCheckCard.vue, src/components/panel/intents.ts, src/components/panel/ModuleCheck.vue]
+    codeRefs: [src/components/panel/ModulePanel.vue, src/components/panel/ModuleDescribe.vue, src/components/panel/ScopeCheckCard.vue, src/components/panel/intents.ts, src/components/panel/ModuleCheck.vue, src/components/principle/ModuleWhy.vue]
   - id: present.panel.relation
     name: 关系面板
     conclusions: [0034-4]

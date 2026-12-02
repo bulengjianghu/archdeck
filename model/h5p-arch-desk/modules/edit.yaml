@@ -221,7 +221,7 @@ modules:
     responsibility: |
       人拥有文件的追加写入——评审意见（B2）、例外（B3）、忽略项（B4）、确认记录（Z1、Z6，同一模块更新那一条）、认可偏差（X4）——与归档 / 晋升（X3：逐张核验当前版本一致才执行，晋升连 layout 整份替换持久草图，归档把草图覆盖的模块写入确认记录、来源 sketch:<设计>）；
       YAML 文档模型的打开（openDoc：解析失败拒绝写）与保存（save：写回并更新指纹，X6）这两个件供草图写回共用。只追加、不删改。
-    codeRefs: [vite/writeModel.ts, vite/write/model.ts]
+    codeRefs: [vite/writeModel.ts, vite/write/model.ts, vite/write/principles.ts, vite/write/principlesTexts.ts]
   - id: access.store.writer.sketch
     name: 草图写回
     conclusions: [0024-4, 0025-2]
@@ -359,7 +359,7 @@ modules:
     parent: present.version
     kind: component
     responsibility: 画布页头的对比按钮（F-62；第二十八轮波 3 从信息条挪进页头，设计里写「基线 <短哈希> ▾」、aria-label 写全哈希、弹层顶上加设计目标，提交版本与轮次写「对比 … ▾」）：一个按钮「对比 <基线> · 计数」（草图只写「基线 <短哈希> ▾」，不跟计数，IA-83），点开弹层——提交版本选基线提交（E6，经路由）、设计轮次选当前版本或上一轮（E3）、草图选相对基线 / 相对当前版本（持久草图只有后者）；草图的弹层列六类计数与全设计清单；「图上标出变更」、没有基线提交的提示、基线漂移警告；点外面或 Esc 关闭。
-    codeRefs: [src/components/infobar/CompareZone.vue]
+    codeRefs: [src/components/infobar/CompareZone.vue, src/components/principle/CompareItem.vue]
   - id: present.version.new-design
     name: 新建设计与「在此设计」
     summary: 新建设计与「在此设计」对话框（第二十八轮起不挂载、没有入口，设计由智能体 design new 建，IA-16；代码留给删除线）
