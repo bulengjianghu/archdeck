@@ -118,6 +118,17 @@ describe('回到项目与回忆（G4、R5、SY-35）', () => {
     expect(qs[1].answer).toContain('结论0019-1')
     expect(recallQuestions([], 0)).toEqual([])
   })
+  it('SY-38 视图区一次一个主语：开回忆收掉猜一猜、开猜一猜收掉回忆；说到一半不开猜一猜', () => {
+    const qs = recallQuestions(events, 0)
+    let s = sayTransition(EMPTY_SAY, { type: 'startPredict', principle: 'P', name: 'n', text: 't', review: false })
+    s = sayTransition(s, { type: 'startRecall', kind: 'selftest', from: '', to: '', questions: qs })
+    expect(s.predict).toBeNull()
+    expect(s.recall).not.toBeNull()
+    s = sayTransition(s, { type: 'startPredict', principle: 'P', name: 'n', text: 't', review: false })
+    expect(s.recall).toBeNull()
+    const running = sayTransition(start(), { type: 'send', text: 'x', turn: 't1' })
+    expect(sayTransition(running, { type: 'startPredict', principle: 'P', name: 'n', text: 't', review: false })).toBe(running)
+  })
   it('稍后：留在待回忆；先停在这里：没答完的留下；全部揭晓清零', () => {
     const qs = recallQuestions(events, 0)
     let s = sayTransition(EMPTY_SAY, {

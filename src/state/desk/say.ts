@@ -212,8 +212,14 @@ export function sayTransition(s: SayState, a: SayAction): SayState {
       const m = s.session?.mark
       return s.session && m ? { ...s, session: { ...s.session, mark: { ...m, pending: [...new Set([...m.pending, ...a.changes])] } } } : s
     }
+    // 视图区一次一个主语（SY-38，议）：猜一猜与回忆互相替换；说到一半（还有在跑的回合）时不开
     case 'startPredict':
-      return { ...s, predict: { principle: a.principle, name: a.name, text: a.text, picked: [], phase: 'answer', expected: [], review: a.review } }
+      if (s.session?.rounds.some(r => r.status === 'running')) return s
+      return {
+        ...s,
+        recall: null,
+        predict: { principle: a.principle, name: a.name, text: a.text, picked: [], phase: 'answer', expected: [], review: a.review },
+      }
     case 'togglePick':
       return s.predict?.phase === 'answer' ? { ...s, predict: { ...s.predict, picked: toggle(s.predict.picked, a.module) } } : s
     case 'reveal':
@@ -233,6 +239,7 @@ export function sayTransition(s: SayState, a: SayAction): SayState {
       return {
         ...s,
         reentry: null,
+        predict: null,
         recall: { kind: a.kind, from: a.from, to: a.to, questions: a.questions, answers: a.questions.map(() => ({ revealed: false })), at: 0 },
       }
     case 'recallPick': {

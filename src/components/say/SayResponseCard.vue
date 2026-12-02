@@ -35,6 +35,14 @@ const rows = computed(() =>
         >
       </span>
     </div>
+    <!-- SY-7（S5-3）：设计未定不是理解问题、不计数；认可时对应改动标「待定」 -->
+    <div v-for="(u, k) in response.undecided" :key="'u' + k" class="sy-gap undecided" data-testid="say-undecided">
+      <b>设计未定 · 不计数</b>
+      <span
+        >{{ u.note }}（<span class="ref" :title="u.change">{{ refs.refText(u.change) }}</span
+        >）</span
+      >
+    </div>
     <div v-if="response.focus.length && !response.done" class="sy-gap focus">
       <b>这一轮先看</b>
       <span v-for="(f, k) in response.focus" :key="k">{{ f }}</span>
@@ -46,6 +54,9 @@ const rows = computed(() =>
 <style scoped>
 .ref {
   color: var(--accent);
+}
+.undecided b {
+  color: var(--warning);
 }
 .focus b {
   color: var(--text-2);
