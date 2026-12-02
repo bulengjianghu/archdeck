@@ -198,4 +198,49 @@ describe('O17：磁盘缓存', () => {
     expect(isParseEntry(data[path.join(dir, 'a.ts')])).toBe(true)
     expect(isParseEntry({ mtimeMs: 1, size: 1, imports: [{ spec: 'x', line: 1, kind: 'value', names: [], types: [], inert: [2] }] })).toBe(false)
   })
+
+  it('R-23 复核：嵌套数组逐个元素验——[null]、缺字段、类型错都整条丢掉、现解析，不抛错；真实解析结果都通过', async () => {
+    const dir = path.join(tmp, 'src23b')
+    fs.mkdirSync(dir, { recursive: true })
+    fs.writeFileSync(path.join(dir, 'b.ts'), 'export class B {}\nexport const make = () => new B()\n')
+    fs.writeFileSync(path.join(dir, 'a.ts'), "import { B, make } from './b'\nexport class A extends B {}\nexport const a = make\n")
+    const files = ['a.ts', 'b.ts']
+    const first = (await import('../../vite/readDeps')).readCodeDeps(dir, files, {})
+    const name = fs.readdirSync(cache).find(f => /^parse-/.test(f))!
+    const file = path.join(cache, name)
+    const data = JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, { imports: Record<string, unknown>[] }>
+    const a = data[path.join(dir, 'a.ts')]
+    const imp = a.imports[0]
+    const bads: Record<string, unknown>[] = [
+      { ...imp, reads: [null] },
+      { ...imp, reads: [{ how: 'bare' }] },
+      { ...imp, reads: [{ name: 'B', how: 'x' }] },
+      { ...imp, inherits: [null] },
+      { ...imp, inherits: [{ name: 'B' }] },
+      { ...imp, inherits: [{ name: 'B', clause: 'extends', local: 1 }] },
+      { ...imp, forms: [null] },
+      { ...imp, forms: [{ name: 'make', forms: 'call' }] },
+      { ...imp, forms: [{ name: 'make', forms: ['fly'] }] },
+      { ...imp, heritage: [null] },
+      { ...imp, inert: [1] },
+      { ...imp, kind: 'other' },
+      { ...imp, line: '1' },
+      { ...imp, reexport: false },
+      { ...imp, names: [null] },
+    ]
+    const { isParseEntry } = await import('../../vite/readDeps')
+    for (const bad of bads) {
+      expect(isParseEntry({ ...a, imports: [bad] })).toBe(false)
+      fs.writeFileSync(file, JSON.stringify({ ...data, [path.join(dir, 'a.ts')]: { ...a, imports: [bad] } }))
+      vi.resetModules()
+      expect((await import('../../vite/readDeps')).readCodeDeps(dir, files, {})).toEqual(first)
+    }
+    // 真实解析结果（本包源码，含 Vue、继承、各种用法）全部通过：校验不会把好缓存丢掉
+    const self = path.resolve(import.meta.dirname, '../..')
+    const real = ['vite/readDeps.ts', 'vite/archModelPlugin.ts', 'src/components/ProjectList.vue', 'src/components/DeskView.vue']
+    vi.resetModules()
+    ;(await import('../../vite/readDeps')).readCodeDeps(self, real, {})
+    const all = JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, unknown>
+    for (const rel of real) expect(isParseEntry(all[path.join(self, rel)])).toBe(true)
+  })
 })
