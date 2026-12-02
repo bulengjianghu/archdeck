@@ -13,6 +13,18 @@ import { ServiceError, createService, tasksOutput } from './agent/service'
 import { docJson, errorOut as errorDoc, runWriteCommand, type CommandOut, type WriteCommand } from './agent/write'
 import { designLinkOut, designStatusOut } from './agent/design'
 import { evidenceOut } from './agent/evidence'
+import {
+  anchorCheckOut,
+  anchorLocateOut,
+  anchorRefreshOut,
+  conclusionOut,
+  historyOut,
+  principlesDiffOut,
+  principlesOut,
+  principlesWriteOut,
+  sayContextOut,
+  traceOut,
+} from './agent/principles'
 import { GateError, gateErrorDoc, runGate } from './agent/gate'
 import { readExternalSketch, runDiff, runSlice, type SliceInput } from './agent/diff'
 import { runSummary } from './agent/summary'
@@ -727,6 +739,122 @@ server.registerTool(
         title,
       }),
     ),
+)
+
+// ── 第二十九轮 §13–§16（ADR-0099–0101）：原则与结论、追溯、履历、说一说的材料、锚点；与命令行 --json 同一个出口（AP-1） ──
+
+server.registerTool(
+  'principles',
+  {
+    title: '原则与结论',
+    description:
+      '目标 → 原则 → 结论（AP-70）：目标带它的原则、主题带结论数、原则带被基于计数（现行 / 目标 / 已取代）与待办、结论带状态与现行版文字、无落点结论数（提示）。不给 design 时目标态由已认可未归档的设计算出（CL-10）；给 design 时按那份设计的目标态。',
+    inputSchema: {
+      project,
+      theme: z.string().optional(),
+      status: z.string().optional().describe('current、target、old-version、superseded，可逗号分隔'),
+      design: z.string().optional(),
+    },
+  },
+  ({ project, theme, status, design }) => out(principlesOut(svc, { project, theme, status, design })),
+)
+
+server.registerTool(
+  'conclusion',
+  {
+    title: '一条结论',
+    description:
+      '一条结论的全部版本、状态、取代关系、落点（version 有值 = 引的是旧版本）、来源锚点（带状态）与相关待办（t: 锚点）。ID 写 0019-1 或 0019·1 都认。',
+    inputSchema: { project, id: z.string(), version: z.number().int().optional(), design: z.string().optional() },
+  },
+  ({ project, id, version, design }) => out(conclusionOut(svc, { project, id, ...(version !== undefined ? { version: String(version) } : {}), design })),
+)
+
+for (const dir of ['up', 'down'] as const)
+  server.registerTool(
+    `trace_${dir}`,
+    {
+      title: dir === 'up' ? '往上追' : '往下追',
+      description:
+        dir === 'up'
+          ? '从模块（m:）、不变式（m:<模块>#inv<k>）、规则（u:）、领域规则（sd:<文档>#rule:<编号>）、结论（cl:）往上追：逐条路径「本条 → 基于 → 为了」，没有依据时 unrooted（AP-71）。'
+          : '从目标（go:）、原则（pr:）、结论（cl:）往下追：基于它的结论（现行与目标，已取代的不走）、落点与模块（透镜的范围，AP-71）。',
+      inputSchema: { project, anchor: z.string() },
+    },
+    ({ project, anchor }) => out(traceOut(svc, { project, dir, anchor })),
+  )
+
+server.registerTool(
+  'history',
+  {
+    title: '原则的履历',
+    description: '设计（认可、实现）、动过 principles/ 的提交与 tag 的事件，最新在前；给锚点（cl: / pr: / go:）只留涉及它的（AP-72）。',
+    inputSchema: { project, anchor: z.string().optional(), theme: z.string().optional(), since: z.string().optional().describe('提交或 tag') },
+  },
+  ({ project, anchor, theme, since }) => out(historyOut(svc, { project, anchor, theme, since })),
+)
+
+server.registerTool(
+  'principles_diff',
+  {
+    title: '原则对比基线',
+    description: '相对一个提交或 tag 的原则目录：目标、原则的增删改，结论的新增 / 修订 / 取代 / 删除（AP-73）。',
+    inputSchema: { project, base: z.string() },
+  },
+  ({ project, base }) => out(principlesDiffOut(svc, { project, base })),
+)
+
+server.registerTool(
+  'say_context',
+  {
+    title: '说一说的材料',
+    description:
+      '一份设计的改动项（带覆盖它的决定）、要揭示的模块（直接 + 一跳）、决定（依据、是否无根）、涉及的结论与原则、没有决定说明的改动（noDecision，SY-13）（AP-75）。',
+    inputSchema: { project, design },
+  },
+  ({ project, design }) => out(sayContextOut(svc, { project, design })),
+)
+
+server.registerTool(
+  'anchor_check',
+  {
+    title: '锚点核对',
+    description:
+      '结论 / 原则 / 目标的来源锚点逐个核对：ok、drift（文档那段改了）、doc-behind（结论修订了、活文档没跟；只读来源不报）、missing（找不到）（AN-7）。',
+    inputSchema: { project, doc: z.string().optional().describe('只看这一篇（相对源码根）') },
+  },
+  ({ project, doc }) => out(anchorCheckOut(svc, { project, doc })),
+)
+
+server.registerTool(
+  'anchor_locate',
+  {
+    title: '来源段落',
+    description: "一段文档原文与从它抽出的结论：'<文档>#<标题路径>[/<段号>]' 或 '<文档>#rule:<编号>'（AN-7）。",
+    inputSchema: { project, anchor: z.string() },
+  },
+  ({ project, anchor }) => out(anchorLocateOut(svc, { project, anchor })),
+)
+
+server.registerTool(
+  'anchor_refresh',
+  {
+    title: '刷新锚点指纹',
+    description: '人复核过「文档这段与结论现行版一致」后，把这条结论的锚点 fp 与 conclusionFp 同时刷成当前值（AN-8）；必须带人的原话。结论要改走设计，不用它。',
+    inputSchema: { project, id: z.string(), said },
+  },
+  async ({ project, id, said }) => out(await anchorRefreshOut(svc, { project, id, said }, 'mcp')),
+)
+
+server.registerTool(
+  'principles_write',
+  {
+    title: '首次回填原则目录',
+    description:
+      '只在 principles/ 为空时可用（AP-76）：text 是一个 YAML（goals、themes、sources、principles、conclusions），按文件拆开写入；必须带人的原话。之后原则与结论只经设计改。',
+    inputSchema: { project, text: z.string(), said },
+  },
+  async ({ project, text, said }) => out(await principlesWriteOut(svc, { project, bootstrap: true, text, said }, 'mcp')),
 )
 
 await server.connect(new StdioServerTransport())

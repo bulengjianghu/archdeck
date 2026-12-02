@@ -130,6 +130,18 @@ import { installHooks, installText, type HookTarget } from './agent/installHooks
 import { measureClarityProcess } from '../vite/governanceStore'
 import { cliInput, docJson, errorOut, runWriteCommand, type CommandOut, type WriteCommand } from './agent/write'
 import { designLinkOut, designStatusOut } from './agent/design'
+import {
+  anchorCheckOut,
+  anchorLocateOut,
+  anchorRefreshOut,
+  conclusionOut,
+  historyOut,
+  principlesDiffOut,
+  principlesOut,
+  principlesWriteOut,
+  sayContextOut,
+  traceOut,
+} from './agent/principles'
 import { evidenceOut } from './agent/evidence'
 import { resolveModelRoot } from '../vite/readModelDir'
 import { deriveWorkspaceRoot } from './workspace'
@@ -139,7 +151,22 @@ const argv = process.argv.slice(2).filter(a => a !== '--')
 const flags = new Map<string, string | true>()
 const args: string[] = []
 // 第二十八轮 C1、C2、C4、C9：这些命令的值参数（只在这些命令里取值：别的命令里 --text 等仍是开关）
-const AGENT_CMDS = new Set(['design', 'sketch', 'explainer', 'role', 'evidence', 'tasks', 'describe'])
+const AGENT_CMDS = new Set([
+  'design',
+  'sketch',
+  'explainer',
+  'role',
+  'evidence',
+  'tasks',
+  'describe',
+  // 第二十九轮 §13–§16（ADR-0099–0101）
+  'principles',
+  'conclusion',
+  'trace',
+  'history',
+  'say-context',
+  'anchor',
+])
 const AGENT_VALUES = [
   '--path',
   '--files',
@@ -167,6 +194,12 @@ const AGENT_VALUES = [
   '--notes',
   '--stage',
   '--format',
+  // 第二十九轮：principles --theme / --status、conclusion --version、history --since、anchor check --doc
+  '--theme',
+  '--status',
+  '--version',
+  '--since',
+  '--doc',
 ]
 const agentCmd = AGENT_CMDS.has(argv.find((a, k) => !a.startsWith('--') && !(k > 0 && ['--project', '--design', '--schema'].includes(argv[k - 1]))) ?? '')
 for (let i = 0; i < argv.length; i++) {
@@ -707,6 +740,38 @@ async function run(): Promise<number> {
       )
     case 'evidence':
       return emit(evidenceOut(svc, { project, anchor: rest[0] }))
+    // 第二十九轮 §13–§16（ADR-0099–0101）：原则与结论、往上 / 往下追、履历、对比、说一说的材料、锚点
+    case 'principles':
+      if (rest[0] === 'diff') return emit(principlesDiffOut(svc, { project, base: str('base') }))
+      if (rest[0] === 'write')
+        return emit(
+          await principlesWriteOut(
+            svc,
+            { project, bootstrap: flags.has('bootstrap'), file: str('file') ? callerPath(str('file')!) : undefined, said: str('said') },
+            'cli',
+            argv,
+          ),
+        )
+      return emit(principlesOut(svc, { project, theme: str('theme'), status: str('status'), design: str('design') }))
+    case 'conclusion':
+      return emit(conclusionOut(svc, { project, id: rest[0], version: str('version'), design: str('design') }))
+    case 'trace':
+      return emit(traceOut(svc, { project, dir: rest[0], anchor: rest[1] }))
+    case 'history':
+      return emit(historyOut(svc, { project, anchor: rest[0], theme: str('theme'), since: str('since') }))
+    case 'say-context':
+      return emit(sayContextOut(svc, { project, design: str('design') ?? rest[0] }))
+    case 'anchor':
+      if (rest[0] === 'check') return emit(anchorCheckOut(svc, { project, doc: str('doc') }))
+      if (rest[0] === 'locate') return emit(anchorLocateOut(svc, { project, anchor: rest[1] }))
+      if (rest[0] === 'refresh') return emit(await anchorRefreshOut(svc, { project, id: rest[1], said: str('said') }, 'cli', argv))
+      return emit(
+        errorOut(
+          'arch.anchor',
+          'usage',
+          '用法：npm run arch -- anchor check [--doc 路径] | locate \'<文档>#<标题路径>[/<段号>]\' | refresh <结论 ID> --said "<原话>"',
+        ),
+      )
     case 'gate':
       return gate()
     case 'diff':
@@ -930,7 +995,7 @@ async function run(): Promise<number> {
     }
     default:
       console.error(
-        '用法：npm run arch -- <projects|overview|gate|diff|slice|turn-check|locate|check|violations|cycles|rescan|issues|hotspots|coupling|impact|metrics|tiers|strata|place|surface|report|baseline|own|review|explainer|sketch-check|sketch|tasks|classify> [参数] [--project <项目>] [--json]',
+        '用法：npm run arch -- <projects|overview|gate|diff|slice|turn-check|locate|check|violations|cycles|rescan|issues|hotspots|coupling|impact|metrics|tiers|strata|place|surface|report|baseline|own|review|explainer|sketch-check|sketch|tasks|classify|principles|conclusion|trace|history|say-context|anchor> [参数] [--project <项目>] [--json]',
       )
       return 2
   }

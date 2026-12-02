@@ -30,6 +30,7 @@ import { readCodeDeps } from './readDeps'
 import { CheckoutError, readSketchFile, readSourceTreeAt, readTaskSource } from './readTask'
 import { readHealth } from './readHealth'
 import { withLocal } from './readLocal'
+import { principlesRoutes } from './principlesRoutes'
 import { listModelCommits, readCommitVersion, readFileAtHead, readModelAt } from './readGit'
 import { historyOptions, readCommitMessage, readSourceHistory } from './readHistory'
 import { loadModel } from '../src/model'
@@ -178,6 +179,8 @@ export function archModelPlugin(options: { modelRoot: string; root: string }): P
           )
         })
       })
+      // 第二十九轮（15 §3.4）：原则与结论的只读端点，与命令 --json 同一份
+      server.middlewares.use(principlesRoutes(svc))
       // 第二十八轮（规格 §10，ADR-0098 决策 3，PO-3）：页面写端点只留认可类，都调写入层（vite/write/，与 CLI / MCP 同一组函数），返回 §3 的写入结果。
       // HTTP 状态：applied / partial / rejected 都是 200（看 outcome）；缺理由 400；跨站 403；其余 POST /write/… 撤掉（404）
       server.middlewares.use((req, res, next) => {
