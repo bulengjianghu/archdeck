@@ -41,8 +41,6 @@ export function prepareE2eModelRoot(): E2eModelRoot {
     fs.cpSync(path.join(LIVE_MODEL, ent.name), path.join(modelRoot, ent.name), { recursive: true })
   }
   copyFrozenProject(SELF, modelRoot)
-  // 第二十九轮：冻结快照早于原则链——放进原则目录的冻结副本（tests/fixtures/principles/README.md），原则页经真端点读它
-  fs.cpSync(path.join(PACKAGE_ROOT, 'tests', 'fixtures', 'principles', SELF), path.join(modelRoot, SELF, 'principles'), { recursive: true })
 
   const commonDir = path.resolve(LIVE_MODEL, git(LIVE_MODEL, ['rev-parse', '--git-common-dir']))
   const head = git(LIVE_MODEL, ['rev-parse', 'HEAD'])

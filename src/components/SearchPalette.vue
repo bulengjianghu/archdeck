@@ -73,6 +73,9 @@ const hits = computed<Hit[]>(() => [
   ...results.value.map(m => ({ key: `m:${m.id}`, group: '模块', name: m.name, where: pathLabel(m), pick: () => desk.revealModule(m.id) })),
 ])
 
+/** 只有一组（只有模块）时不写组名，沿用原来的样子 */
+const grouped = computed(() => new Set(hits.value.map(h => h.group)).size > 1)
+
 function close() {
   open.value = false
   query.value = ''
@@ -107,7 +110,7 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDoc))
     <input ref="input" v-model="query" placeholder="搜索模块、原则、结论（⌘K）" aria-label="搜索模块" @input="active = 0" @keydown="onKey" />
     <ul v-if="hits.length" class="results">
       <template v-for="(h, i) in hits" :key="h.key">
-        <li v-if="i === 0 || hits[i - 1].group !== h.group" class="gh" aria-hidden="true">{{ h.group }}</li>
+        <li v-if="grouped && (i === 0 || hits[i - 1].group !== h.group)" class="gh" aria-hidden="true">{{ h.group }}</li>
         <li :class="{ active: i === active }" :data-hit="h.key" @mousedown.prevent="pick(h)">
           <span class="name">{{ h.name }}</span>
           <span class="where">{{ h.where }}</span>
