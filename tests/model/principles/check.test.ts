@@ -17,7 +17,7 @@ describe('CL-7 原则类核对（待办级）', () => {
     expect(old[0]).toMatchObject({ owner: 'm:infra.extra', module: 'infra.extra', conclusion: '0019-1', version: 1, current: 2 })
     expect(old[0].text).toBe('模块引的是 0019·1 第 1 版，现行是第 2 版')
     expect(old[0].principles.sort()).toEqual(['SP1', 'SP2'])
-    expect(old[0].key).toBe('principle.ref-old:m:infra.extra:0019-1')
+    expect(old[0].key).toBe('principle.ref-old:m:infra.extra')
   })
 
   it('不钉版本、钉现行版、钉目标版都不算旧（CL-5）', () => {
@@ -67,7 +67,7 @@ describe('TD-29 返工项与待办分组', () => {
       ['principle.orphan', 'warning'],
       ['principle.no-landing', 'info'],
     ])
-    const list = reworkList({ index, issues: [...issues, ...principleIssues(index)], source: null, report: null })
+    const list = reworkList({ index, issues: [...issues, ...principleIssues(index)], })
     expect(list.items.filter(i => i.category === 'principle')).toHaveLength(3)
     expect(list.items.some(i => i.category === 'description' && i.code.startsWith('principle.ref-old'))).toBe(false)
   })

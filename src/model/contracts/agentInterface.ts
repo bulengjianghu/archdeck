@@ -3,6 +3,7 @@
  * 写入结果（§3）、决定记录（§4）、依据（§6）、认可前检查单（§8.1）的形状。模型层「类型与 Schema」：呈现层、接入层、命令行都可依赖（U10）。
  * 只有类型与少量常量、类型守卫，没有行为。改形状要同时改规格与样例，并按 AP-3 只增不破坏。
  */
+import type { SayRecord } from './principles'
 
 export const SCHEMA_VERSION = 1
 export const TOOL_NAME = 'arch 0098/1'
@@ -141,6 +142,10 @@ export type DecisionAction =
   | 'design.archive'
   | 'role.set'
   | 'describe.write'
+  /** 第二十九轮 DR-27：首次回填原则目录 */
+  | 'principles.bootstrap'
+  /** 第二十九轮 AN-8：复核后刷新锚点指纹 */
+  | 'anchor.refresh'
 
 export const DECISION_ACTIONS: readonly DecisionAction[] = [
   'design.accept',
@@ -166,6 +171,8 @@ export const DECISION_ACTIONS: readonly DecisionAction[] = [
   'design.archive',
   'role.set',
   'describe.write',
+  'principles.bootstrap',
+  'anchor.refresh',
 ]
 
 export interface Actor {
@@ -190,7 +197,8 @@ export interface DecisionRecord {
   reason?: string
   /** version：设计版本号（WR-2）；不属于设计或全拒时没有 */
   result: { outcome: WriteOutcome; summary: string; version?: number }
-  refs?: { files?: SavedFile[]; explainer?: string; basis?: Basis }
+  /** say：第二十九轮 DR-25，设计认可带的说一说记录（最终一轮复述、轮数、缺口、标待定的改动项） */
+  refs?: { files?: SavedFile[]; explainer?: string; basis?: Basis; say?: SayRecord }
 }
 
 // ── §6 依据（EV-1–EV-5）──
@@ -237,8 +245,9 @@ export interface EvidenceDoc {
 // ── §8.1 认可前检查单（AP-7、DL-109）──
 
 /** 'unsaved' 随编辑会话撤掉 */
-export type CheckKind = 'invalid' | 'pending' | 'unassigned' | 'drift' | 'record' | 'handoff' | 'structure' | 'open' | 'explainer'
-export const CHECK_KIND_ORDER: readonly CheckKind[] = ['invalid', 'pending', 'unassigned', 'drift', 'record', 'handoff', 'structure', 'open', 'explainer']
+/** 第二十九轮：decision（决定的依据：无根、引旧版本 / 已取代，SY-11、CL-9，拦）、change（改动没有决定说明，Q2、SY-13，不单独拦） */
+export type CheckKind = 'invalid' | 'pending' | 'unassigned' | 'drift' | 'record' | 'decision' | 'handoff' | 'structure' | 'change' | 'open' | 'explainer'
+export const CHECK_KIND_ORDER: readonly CheckKind[] = ['invalid', 'pending', 'unassigned', 'drift', 'record', 'decision', 'handoff', 'structure', 'change', 'open', 'explainer']
 
 export interface ChecklistItem {
   kind: CheckKind

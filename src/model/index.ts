@@ -93,6 +93,9 @@ export {
   AGENT_NOTE_OPS,
   needsSaid,
   applyAgentNoteOp,
+  basisOf,
+  isRooted,
+  decisionConclusionId,
 } from './design/notes'
 export type {
   NoteStage,
@@ -183,7 +186,9 @@ export {
   normalizeConclusionId,
   parseConclusionRef,
   principleRefKind,
+  parseSay,
 } from './contracts/principles'
+export type { SayRecord } from './contracts/principles'
 export {
   DOMAIN_RULES_DOC,
   conclusionStatus,
@@ -227,3 +232,15 @@ export {
   type DocParagraph,
 } from './principles/anchors'
 export { sha1Hex } from './principles/sha1'
+export {
+  UNROOTED_SINCE,
+  basisRefProblems,
+  checksUnrooted,
+  decisionsOfChange,
+  designConclusions,
+  uncoveredChanges,
+  unrootedDecisions,
+  type BasisRefKind,
+  type BasisRefProblem,
+} from './principles/basis'
+export { withTargets, type ConclusionOp, type ConclusionOpKind, type DesignChanges } from './principles/target'

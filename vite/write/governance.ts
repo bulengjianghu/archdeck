@@ -137,6 +137,13 @@ export function ownedHashes(projectDir: string): Record<string, string> {
   for (const ent of fs.readdirSync(projectDir, { withFileTypes: true })) {
     if (ent.isFile() && isModelFile(ent.name)) add(ent.name)
     else if (ent.isDirectory() && ent.name === 'intent') for (const f of fs.readdirSync(path.join(projectDir, 'intent'))) add(`intent/${f}`)
+    // M34：原则目录 principles/{goals,principles}.yaml 与 principles/conclusions/*.yaml
+    else if (ent.isDirectory() && ent.name === 'principles')
+      for (const f of fs.readdirSync(path.join(projectDir, 'principles'), { withFileTypes: true })) {
+        if (f.isFile()) add(`principles/${f.name}`)
+        else if (f.isDirectory() && f.name === 'conclusions')
+          for (const g of fs.readdirSync(path.join(projectDir, 'principles', 'conclusions'))) add(`principles/conclusions/${g}`)
+      }
     else if (ent.isDirectory() && ent.name === DESIGNS_DIR)
       for (const d of fs.readdirSync(path.join(projectDir, DESIGNS_DIR), { withFileTypes: true })) {
         if (!d.isDirectory()) continue

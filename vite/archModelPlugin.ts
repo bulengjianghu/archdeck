@@ -228,6 +228,7 @@ export function archModelPlugin(options: { modelRoot: string; root: string }): P
                   action: 'accept',
                   sketches: body.sketches as Record<string, string> | undefined,
                   estimate: body.estimate as { modules?: unknown; fresh?: unknown } | undefined,
+                  say: body.say,
                 })
               case 'waive':
                 return waiveInbound(ctx, decodeURIComponent(d![2]), { module: str('module'), reason })

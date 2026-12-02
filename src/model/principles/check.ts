@@ -84,7 +84,7 @@ export function principleFindings(index: Pick<ModelIndex, 'principles'>): Princi
       const by = [...p.conclusions.values()].find(x => (x.supersedes ?? []).some(s => refId(s) === id) && currentVersion(x))
       out.push({
         kind: 'principle.ref-superseded',
-        key: keyed(`principle.ref-superseded:${owner}:${id}`),
+        key: keyed(`principle.ref-superseded:${owner}`),
         owner,
         module,
         conclusion: id,
@@ -98,7 +98,7 @@ export function principleFindings(index: Pick<ModelIndex, 'principles'>): Princi
     if (version === undefined || !cur || version === cur.v || version === targetVersion(c)?.v) return
     out.push({
       kind: 'principle.ref-old',
-      key: keyed(`principle.ref-old:${owner}:${id}`),
+      key: keyed(`principle.ref-old:${owner}`),
       owner,
       module,
       conclusion: id,

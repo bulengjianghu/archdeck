@@ -28,11 +28,13 @@ import type { ModelIndex, SketchEntity } from '../types'
 import type { SketchValidationIssue } from '../intent/types'
 import { validateSketch } from '../intent/validate'
 import { changeItems, type ChangeItem } from './items'
+import type { PrinciplesIndex } from '../contracts/principles'
+import { basisRefProblems, checksUnrooted, designConclusions, uncoveredChanges, unrootedDecisions } from '../principles/basis'
 
-export type CheckKind = 'unsaved' | 'invalid' | 'pending' | 'unassigned' | 'drift' | 'record' | 'handoff' | 'open' | 'explainer'
+export type CheckKind = 'unsaved' | 'invalid' | 'pending' | 'unassigned' | 'drift' | 'record' | 'decision' | 'handoff' | 'change' | 'open' | 'explainer'
 
 /** 次序即显示次序 */
-export const CHECK_KINDS: readonly CheckKind[] = ['unsaved', 'invalid', 'pending', 'unassigned', 'drift', 'record', 'handoff', 'open', 'explainer']
+export const CHECK_KINDS: readonly CheckKind[] = ['unsaved', 'invalid', 'pending', 'unassigned', 'drift', 'record', 'decision', 'handoff', 'change', 'open', 'explainer']
 
 export const CHECK_KIND_LABELS: Record<CheckKind, string> = {
   unsaved: '未保存的张',
@@ -41,14 +43,17 @@ export const CHECK_KIND_LABELS: Record<CheckKind, string> = {
   unassigned: '未归层',
   drift: '基线之后已变',
   record: '记录与草图不一致',
+  decision: '决定的依据',
   handoff: '需要你做的事',
+  change: '改动没有决定说明',
   open: '待定',
   explainer: '没有图解的新模块',
 }
 
 /** 只提醒、不拦认可的种类 */
 /** DL-118（T6 N15，负责人裁「按推荐」）：待定（noteOpen）开着照样能认可，只提醒「还有 N 条待定」 */
-export const CHECK_REMINDERS: ReadonlySet<CheckKind> = new Set(['open', 'explainer'])
+/** SY-13：改动没有决定说明在检查单上不单独拦（认可端点另查：要么补决定、要么标待定） */
+export const CHECK_REMINDERS: ReadonlySet<CheckKind> = new Set(['change', 'open', 'explainer'])
 
 /** DL-118：开着的待定（没结项的 noteOpen） */
 export const openQuestions = (n: DesignNotes) => n.open.filter(q => !q.closed)
@@ -121,6 +126,8 @@ export interface ChecklistInput {
   explained: ReadonlySet<string>
   /** 名称 */
   nameOf: (id: string) => string
+  /** 第二十九轮（SY-11、SY-13、CL-9）：决定的依据与改动的决定说明（rootingItems 的输入）；不给时不查 */
+  rooting?: RootingInput
 }
 
 const sheetName = (m: string, nameOf: (id: string) => string) => (m === ROOT_MOUNT ? '根' : nameOf(m))
@@ -230,6 +237,7 @@ export function checklist(i: ChecklistInput): Checklist {
         ...(h.sheet ? { mount: h.sheet } : {}),
         ...(h.module ? { module: h.module } : {}),
       })),
+    ...(i.rooting ? rootingItems(i.rooting) : []).map(x => ({ kind: x.kind as 'decision' | 'change', text: x.text })),
     ...openQuestions(i.notes).map(q => ({ kind: 'open' as const, text: q.question })),
     ...i.added.filter(a => !i.explained.has(a.id)).map(a => ({ kind: 'explainer' as const, text: `${name(a.id)} 还没有图解`, mount: a.mount, module: a.id })),
   ]
@@ -295,7 +303,9 @@ export const CONTRACT_KIND_LABELS: Record<ContractKind, string> = {
   drift: '基线之后已变',
   record: '记录与草图不一致',
   handoff: '需要你做的事',
+  decision: '决定的依据',
   structure: '结构漏边',
+  change: '改动没有决定说明',
   open: '待定',
   explainer: '没有图解的新模块',
 }
@@ -324,6 +334,8 @@ export interface ChecklistOfInput {
   tableKeys?: readonly string[]
   /** 设计没有基线提交时不算「基线之后已变」 */
   hasBase?: boolean
+  /** CL-11：design.yaml 的 createdAt（新设计才查无根与改动的决定说明） */
+  createdAt?: string
 }
 
 const allModules = (sketches: SketchSet) => new Map(Object.values(sketches).flatMap(d => locateAll(d).map(m => [m.id, m.node] as const)))
@@ -418,6 +430,8 @@ export function checklistOf(i: ChecklistOfInput): ContractChecklist {
     items.push({ kind: 'handoff', key: h.id, text: h.text, blocks: true, waivable: false, ...(h.module ? { anchor: `m:${h.module}@design:${D}` } : {}) })
   const changeList = changeItems(i.sketches, i.baseline, D)
   items.push(...structureLeaks(D, i.sketches, i.baseline, i.notes.lineage, changeList, i.waivers ?? []))
+  // 第二十九轮 SY-11、CL-9、SY-13：决定的依据、改动的决定说明（只在启用了原则目录的项目里查）
+  items.push(...rootingItems({ design: D, notes: i.notes, principles: i.current.principles, createdAt: i.createdAt, changeKeys: changeList.map(x => x.key) }))
   // DL-118：待定开着不拦认可，逐条提醒（还有 N 条待定）
   for (const q of openQuestions(i.notes)) items.push({ kind: 'open', key: `open:${q.id}`, text: q.question, blocks: false, waivable: false })
   const fresh = changeList.filter(x => x.kind === 'added' && x.entity === 'module').flatMap(x => x.modules)
@@ -425,6 +439,49 @@ export function checklistOf(i: ChecklistOfInput): ContractChecklist {
     items.push({ kind: 'explainer', key: `explainer:${id}`, text: `新模块「${nameOf(id)}」还没有图解`, blocks: false, waivable: false, anchor: `m:${id}@design:${D}` })
   items.sort((a, b) => CHECK_KIND_ORDER.indexOf(a.kind) - CHECK_KIND_ORDER.indexOf(b.kind))
   return { canAccept: !items.some(x => x.blocks), blockedBy: contractGate(items), items }
+}
+
+export interface RootingInput {
+  design: string
+  notes: DesignNotes
+  /** 当前版本的原则索引；没有（项目没启用原则目录）时一项都不出 */
+  principles?: PrinciplesIndex
+  /** CL-11：design.yaml 的 createdAt */
+  createdAt?: string
+  /** 改动清单的项键（changeItems 的 key） */
+  changeKeys: readonly string[]
+}
+
+/**
+ * 第二十九轮（agent-interface 15 §3.3）：决定的依据与改动的决定说明。
+ * - `decision.unrooted:<d>`（拦，SY-11）：新设计（CL-11）里未作废的决定无根；
+ * - `conclusion.ref-old:<d>` / `conclusion.ref-superseded:<d>`（拦，CL-9）：决定的 basis 引了旧版本或已取代的结论；
+ * - `change.no-decision:<项键>`（不单独拦，SY-13）：新设计里没被任何决定的 changes 覆盖的改动项。
+ */
+export function rootingItems(i: RootingInput): ContractItem[] {
+  if (!i.principles) return []
+  const out: ContractItem[] = []
+  const anchor = `ds:${i.design}`
+  const fresh = checksUnrooted(i.createdAt)
+  const live = liveDecisions(i.notes)
+  if (fresh)
+    for (const d of unrootedDecisions(i.notes))
+      out.push({ kind: 'decision', key: `decision.unrooted:${d.id}`, text: `决定 ${d.id}（${d.choice}）没有依据：补基于，或升为一条新结论并连上原则 / 目标`, blocks: true, waivable: false, anchor })
+  const own = designConclusions(i.design, i.notes)
+  for (const d of live) {
+    const seen = new Set<string>()
+    for (const pr of basisRefProblems(i.principles, d, own)) {
+      if (pr.kind === 'missing') continue // 写入时已拦（AP-77）；手改留下的由 say-context 带出
+      const key = `conclusion.ref-${pr.kind}:${d.id}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      out.push({ kind: 'decision', key, text: pr.text, blocks: true, waivable: false, anchor })
+    }
+  }
+  if (fresh)
+    for (const k of uncoveredChanges(i.notes, i.changeKeys))
+      out.push({ kind: 'change', key: `change.no-decision:${k}`, text: `改动 ${k} 没有对应的决定说明（补决定，或认可时标待定）`, blocks: false, waivable: false, anchor })
+  return out
 }
 
 /** 「认可」能不能做：第一类拦的条目「结构漏边 2 项」；全绿为 null */

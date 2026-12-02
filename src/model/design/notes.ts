@@ -5,6 +5,7 @@
  * 换一个前端（命令行、导出脚本）这份记录照样要读，所以在模型层。
  */
 import { parse, stringify } from 'yaml'
+import { normalizeConclusionId, type DecisionBasis } from '../contracts/principles'
 
 export const DESIGN_NOTES_FILE = 'notes.yaml'
 
@@ -30,6 +31,10 @@ export interface NoteDecision {
    * 被取代的决定在任务单与上下文包里只留一行「已被 dM 取代」。可选；旧设计不迁移也能打开（没有时只按 void 过滤）
    */
   supersedes?: string[]
+  /** M37、CL-9、SY-11（第二十九轮）：基于 / 修订 / 取代 / 立的结论；没有 = 无根（只在新设计里拦，CL-11） */
+  basis?: DecisionBasis
+  /** Q2、SY-13：本决定覆盖的改动项键（changes.json 的键） */
+  changes?: string[]
   at: string
   by: NoteAuthor
   void?: NoteVoid
@@ -146,6 +151,54 @@ const voidOf = (x: unknown): NoteVoid | undefined => {
 }
 const numOf = (id: string) => Number(id.slice(1))
 
+/**
+ * M37（04 §5）：读 / 收一条决定的 basis。结论 ID 规整成连字符写法；全空的 basis 读成没有（= 无根）。
+ * 只查形状；引用存不存在、是否已取代由写入层对着原则目录查（AP-77，basisRefProblems）。
+ */
+export function basisOf(x: unknown): { ok: true; basis: DecisionBasis | null } | { ok: false; reason: string } {
+  if (!isObj(x)) return { ok: false, reason: '要是对象（basedOn / revises / supersedesConclusions / conclusion）' }
+  const ids = (k: string) => {
+    if (x[k] === undefined) return undefined
+    const l = strList(x[k])
+    return l ? l.map(normalizeConclusionId) : null
+  }
+  const basedOn = ids('basedOn')
+  if (basedOn === null) return { ok: false, reason: 'basedOn 要是原则 / 结论 ID 的数组' }
+  const sup = ids('supersedesConclusions')
+  if (sup === null) return { ok: false, reason: 'supersedesConclusions 要是结论 ID 的数组' }
+  if (x.revises !== undefined && !str(x.revises)) return { ok: false, reason: 'revises 要是一条结论 ID' }
+  const revises = str(x.revises) ? normalizeConclusionId(str(x.revises)!) : undefined
+  let conclusion: DecisionBasis['conclusion']
+  if (x.conclusion !== undefined) {
+    const c = x.conclusion
+    if (!isObj(c) || !str(c.name) || !str(c.text) || !str(c.theme)) return { ok: false, reason: 'conclusion 要有 name、text、theme' }
+    const forGoals = c.for === undefined ? undefined : strList(c.for)
+    if (forGoals === undefined && c.for !== undefined) return { ok: false, reason: 'conclusion.for 要是目标 ID 的数组' }
+    const cid = str(c.id)
+    conclusion = { ...(cid ? { id: normalizeConclusionId(cid) } : {}), name: str(c.name)!, text: str(c.text)!, theme: str(c.theme)!, ...(forGoals?.length ? { for: forGoals } : {}) }
+  }
+  const basis: DecisionBasis = {
+    ...(basedOn?.length ? { basedOn } : {}),
+    ...(revises ? { revises } : {}),
+    ...(sup?.length ? { supersedesConclusions: sup } : {}),
+    ...(conclusion ? { conclusion } : {}),
+  }
+  return { ok: true, basis: Object.keys(basis).length ? basis : null }
+}
+
+/** SY-11：有根 = 基于、修订、取代任一，或立的新结论连上了目标（`conclusion.for`） */
+export const isRooted = (d: Pick<NoteDecision, 'basis'>): boolean => {
+  const b = d.basis
+  return !!b && (!!b.basedOn?.length || !!b.revises || !!b.supersedesConclusions?.length || !!b.conclusion?.for?.length)
+}
+
+/** 本决定立的结论 ID：写了用写的；修订时 = revises；新立时 `<设计>-<d 号>`（04 §5） */
+export const decisionConclusionId = (design: string, d: Pick<NoteDecision, 'id' | 'basis'>): string | null => {
+  const b = d.basis
+  if (!b?.conclusion) return null
+  return b.conclusion.id ?? b.revises ?? `${design}-${d.id}`
+}
+
 export interface ParsedNotes {
   notes: DesignNotes
   /** 丢掉的条目与原因（坏条目只丢自己，DL-66） */
@@ -190,6 +243,10 @@ export function parseNotes(text: string): ParsedNotes {
     const keeps = strList(o.keeps)
     const supersedes = strList(o.supersedes)?.filter(x => sectionOf(x) === 'decisions')
     const v = voidOf(o.void)
+    // M37：宽进——basis 坏了只丢 basis（决定本身照读，检查单按无根判）
+    const b = o.basis === undefined ? null : basisOf(o.basis)
+    if (b && !b.ok) issues.push(`决定 ${String(o.id)} 的 basis：${b.reason}（已忽略）`)
+    const changes = strList(o.changes)
     notes.decisions.push({
       id: str(o.id)!,
       question,
@@ -198,6 +255,8 @@ export function parseNotes(text: string): ParsedNotes {
       ...(why ? { why } : {}),
       ...(keeps ? { keeps } : {}),
       ...(supersedes?.length ? { supersedes } : {}),
+      ...(b?.ok && b.basis ? { basis: b.basis } : {}),
+      ...(changes?.length ? { changes } : {}),
       at: str(o.at) ?? '',
       by: author(o.by),
       ...(v ? { void: v } : {}),
@@ -308,6 +367,10 @@ export interface DecisionInput {
   keeps?: unknown
   /** O1：取代的旧决定（d<N>）；要指向已有的决定 */
   supersedes?: unknown
+  /** AP-77、M37：基于 / 修订 / 取代 / 立的结论（04 §5） */
+  basis?: unknown
+  /** AP-77、Q2：覆盖的改动项键 */
+  changes?: unknown
 }
 export interface LineageInput {
   from: unknown
@@ -332,6 +395,10 @@ export function addDecision(n: DesignNotes, input: DecisionInput, by: NoteAuthor
   const supersedes = strList(input.supersedes)
   const unknown = supersedes?.filter(x => !n.decisions.some(d => d.id === x))
   if (unknown?.length) return { ok: false, reason: `supersedes 引用的决定 ${unknown.join('、')} 不存在` }
+  const b = input.basis === undefined ? null : basisOf(input.basis)
+  if (b && !b.ok) return { ok: false, reason: `basis ${b.reason}` }
+  if (input.changes !== undefined && !strList(input.changes)) return { ok: false, reason: 'changes 要是改动项键的数组' }
+  const changes = strList(input.changes)
   const [id, seq] = nextId(n, 'decisions')
   return {
     ok: true,
@@ -341,7 +408,19 @@ export function addDecision(n: DesignNotes, input: DecisionInput, by: NoteAuthor
       seq,
       decisions: [
         ...n.decisions,
-        { id, question, ...(options ? { options } : {}), choice, ...(why ? { why } : {}), ...(keeps ? { keeps } : {}), ...(supersedes ? { supersedes } : {}), at, by },
+        {
+          id,
+          question,
+          ...(options ? { options } : {}),
+          choice,
+          ...(why ? { why } : {}),
+          ...(keeps ? { keeps } : {}),
+          ...(supersedes ? { supersedes } : {}),
+          ...(b?.ok && b.basis ? { basis: b.basis } : {}),
+          ...(changes?.length ? { changes } : {}),
+          at,
+          by,
+        },
       ],
     },
   }

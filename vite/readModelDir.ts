@@ -314,6 +314,7 @@ export function readDesignInfo(designDir: string, id: string): DesignInfo {
     name: str(raw.name) ?? id,
     status,
     ...(mount ? { mount } : {}),
+    ...(date(raw.createdAt) ? { createdAt: date(raw.createdAt) } : {}),
     goal: str(raw.goal),
     base,
     ...(adr.length ? { adr } : {}),

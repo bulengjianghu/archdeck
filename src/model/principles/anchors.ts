@@ -178,7 +178,7 @@ export interface AnchorStatus {
   /** 只有结论有 */
   conclusionFp: { stored: string | null; now: string } | null
   moved: { heading: string[]; para: number } | null
-  /** 待办键（`t:` 锚点去掉前缀）；ok 时没有 */
+  /** 待办锚点 `t:anchor.<状态>:<所在>:<k>`（EV-23）；ok 时没有 */
   todo: string | null
   /** 文档里那一段（定位到时） */
   paragraph?: { text: string; line: number }
@@ -244,7 +244,7 @@ export function checkAnchors(index: Pick<ModelIndex, 'principles'>, docs: Readon
         fp: { stored: a.fp, now: loc.paragraph?.fp ?? null },
         conclusionFp: o.cfp !== null ? { stored: a.conclusionFp ?? null, now: o.cfp } : null,
         moved: loc.moved ?? null,
-        todo: status === 'ok' ? null : `anchor.${status}:${o.owner}:${k}`,
+        todo: status === 'ok' ? null : `t:anchor.${status}:${o.owner}:${k}`,
         ...(loc.paragraph ? { paragraph: { text: loc.paragraph.text, line: loc.paragraph.line } } : {}),
       })
     })
@@ -273,7 +273,7 @@ export function anchorFindings(index: Pick<ModelIndex, 'principles'>, check: Anc
       const who = ownerName(index, a.owner)
       return {
         kind: a.status === 'drift' ? ('anchor.drift' as const) : ('anchor.doc-behind' as const),
-        key: a.todo!,
+        key: a.todo!.slice(2),
         owner: a.owner,
         module: null,
         ...(a.owner.startsWith('cl:') ? { conclusion: id } : {}),

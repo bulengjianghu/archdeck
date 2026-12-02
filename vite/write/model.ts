@@ -59,6 +59,7 @@ import {
 import { DESIGNS_DIR, designSketches, isProjectId, listRevisionDirs, readDesignExplainers, readDesignInfo, readModelDir, sketchHash } from '../readModelDir'
 import { appendLedger, governanceDir, touchOwned } from './governance'
 import { readModelAt } from '../readGit'
+import { principlePromotionTexts } from './principles'
 
 export class WriteError extends Error {}
 
@@ -398,6 +399,8 @@ function archivePlan(modelRoot: string, project: string, design: string, root: s
   const intent = intentPromotion({ entities, current: index, ...intentInputs(dir), mode: 'archive', skeletonStrata: promoted.flatMap(p => p.strataWritten) })
   const writes = intentTexts(dir, intent, new Map(promoted.map(p => [p.file, p.text])))
   for (const p of promoted) if (!writes.has(p.file)) writes.set(p.file, p.text)
+  // CL-10（第二十九轮）：设计决定立 / 修订的结论转现行，写进根目录 principles/（同一批写、同一次登记指纹）
+  for (const [rel, text] of principlePromotionTexts(dir, root, design, today(), index.model.system.source?.commit)) writes.set(rel, text)
   // 三关按「写完以后」的当前版本判：人的意图由归档写，归档前它们本来就对不上（X50）
   const afterFiles = withTexts(beforeFiles, writes)
   const after = writes.size ? loadModel(afterFiles).index : index

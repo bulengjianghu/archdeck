@@ -10,6 +10,7 @@ import { createHash } from 'node:crypto'
 import {
   assignFiles,
   checkAnchors,
+  lastAccept,
   checkDependency,
   checkSketches,
   parseChangeTable,
@@ -93,6 +94,7 @@ import {
   type SketchFileRef,
 } from '../../vite/readModelDir'
 import { readModelAt } from '../../vite/readGit'
+import { readDecisions } from '../../vite/write/decisions'
 import { activeEarly, appendReviewed, applyEarly, archiveDesign, archivePreview, earlyPlan, revertEarly, WriteError } from '../../vite/writeModel'
 import { exportsResolver, readSourceTree } from '../../vite/readSource'
 import { readAnchoredDocs } from '../../vite/readDocs'
@@ -880,6 +882,8 @@ export function createService(opts: ServiceOptions) {
           facts,
           // DL-89：实施约定的素材（与页面同一份 notes.yaml 与图解目标）
           brief: taskBrief(design, notes, Object.keys(readDesignExplainers(path.join(dir, 'designs', design))), sketches),
+          // SY-7（第二十九轮）：最近一次认可标待定的改动项
+          ...(info.status === 'accepted' ? { pending: lastAccept(readDecisions(modelRoot, project).records, design)?.refs?.say?.pending ?? [] } : {}),
         },
         notes,
         stage ?? null,

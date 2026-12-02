@@ -101,7 +101,7 @@ describe('AN-3 – AN-5 定位与双向核对', () => {
     const changed = ADR.replace('不改别的。', '也不改别的。')
     const idx = model({ adr: adrAnchor })
     const c = checkAnchors(idx, docs(changed))
-    expect(c.anchors[0]).toMatchObject({ status: 'drift', todo: 'anchor.drift:cl:0019-1:0' })
+    expect(c.anchors[0]).toMatchObject({ status: 'drift', todo: 't:anchor.drift:cl:0019-1:0' })
     expect(c.anchors[0].fp.now).not.toBe(c.anchors[0].fp.stored)
     const f = anchorFindings(idx, c)
     expect(f[0]).toMatchObject({ kind: 'anchor.drift', key: 'anchor.drift:cl:0019-1:0', conclusion: '0019-1', principles: ['SP2'] })
@@ -120,7 +120,7 @@ describe('AN-3 – AN-5 定位与双向核对', () => {
   })
   it('活文档：结论修订了而段落没跟 → doc-behind', () => {
     const c = checkAnchors(model({ live: { ...liveAnchor, conclusionFp: 'bbbbbbbbbbbb' } }), docs())
-    expect(c.anchors[0]).toMatchObject({ status: 'doc-behind', todo: 'anchor.doc-behind:cl:0019-1:0', readonly: false })
+    expect(c.anchors[0]).toMatchObject({ status: 'doc-behind', todo: 't:anchor.doc-behind:cl:0019-1:0', readonly: false })
   })
   it('AN-9 读不到的文档 → source.missing，不判这些锚点', () => {
     const idx = model({ adr: adrAnchor })
