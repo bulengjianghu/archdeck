@@ -14,6 +14,9 @@ import { GOVERNANCE_DIR } from '../readModelDir'
 import { ensureGovernanceIgnore } from './ignore'
 
 /** 没跑成（退出 2）：什么都没写 */
+/** 描述写不进去（解析失败、对象不存在）：调用方转成拒绝；model.ts 再导出 */
+export class WriteError extends Error {}
+
 export class WriteFailure extends Error {
   constructor(
     readonly code: ErrorCode,

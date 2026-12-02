@@ -6,7 +6,7 @@
  * - 其余：Loader 合并、规整后的模型，以及 Indexer / Projector 的产物。
  */
 
-import type { Conclusion, Goal, Principle, PrinciplesIndex, Theme } from './contracts/principles'
+import type { Conclusion, Goal, Principle, PrinciplesIndex, SourceDoc, Theme } from './contracts/principles'
 
 // ── YAML 文件形状 ─────────────────────────────────────────────
 
@@ -335,7 +335,7 @@ export interface ArchFileDef {
   /** M34：主题（约定文件 principles/principles.yaml） */
   themes?: Theme[]
   /** AN-6：来源声明（约定文件 principles/principles.yaml） */
-  sources?: { readonly?: string[] }
+  sources?: { readonly?: string[]; docs?: SourceDoc[] }
   /** M34：原则（约定文件 principles/principles.yaml） */
   principles?: Principle[]
   /** M36：结论（约定文件 principles/conclusions/*.yaml） */
@@ -643,6 +643,8 @@ export interface PrinciplesModel {
   principles: (Principle & { src: SourceLoc })[]
   conclusions: (Conclusion & { src: SourceLoc })[]
   readonly: string[]
+  /** AN-6：来源登记（同一文档登记多次取第一处） */
+  sources: (SourceDoc & { src: SourceLoc })[]
 }
 
 /** ST：已加载的层（ADR-0090：一层 = 一个模块） */

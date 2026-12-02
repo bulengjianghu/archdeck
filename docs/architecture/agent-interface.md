@@ -495,7 +495,7 @@ Claude（`skills/arch-desk/SKILL.md`）与 Codex（`skills/arch-desk/AGENTS.md`�
 arch install-hooks --project P [--target claude|codex] [--dir <项目目录>] [--shared] [--dry-run] [--json]
 ```
 
-- **装在哪**（AP-55）：项目目录缺省为被描述项目源码根所在的 git 顶层（没有 git 时就是源码根）。Claude 写 `<项目目录>/.claude/settings.local.json`（本机配置、不入库——命令里有本机的绝对路径），`--shared` 写 `.claude/settings.json`；Codex 写 `<项目目录>/.codex/hooks.json`（与 Claude 同一种 hooks 写法；Codex 还要在 `config.toml` 的 `[features]` 打开 `codex_hooks`，本命令只提示、不改用户级配置）。
+- **装在哪**（AP-55）：项目目录缺省为被描述项目源码根所在的 git 顶层（没有 git 时就是源码根）。Claude 写 `<项目目录>/.claude/settings.local.json`（本机配置、不入库——命令里有本机的绝对路径），`--shared` 写 `.claude/settings.json`；Codex 写 `<项目目录>/.codex/hooks.json`（与 Claude 同一种 hooks 写法；Codex 0.171 起 hooks 缺省打开（旧开关 `codex_hooks` 改名 `hooks`）；项目要被信任、两条钩子要人在 Codex 里审核批准（`hooks.state` 记 `trusted_hash`，内容变了要重审）才跑；本命令只提示、不改用户级配置。第二十九轮 E8：真 Codex 回合的补测待负责人批准钩子后做）。
 - **装什么**：Stop（timeout 90 s）与 UserPromptSubmit（timeout 10 s）各一条，同一条命令 `node <架构台包目录>/scripts/hooks/arch-turn.mjs --desk <架构台包目录> --project P [--source-rel <源码根相对项目目录>]`，脚本按事件分流。
 - **幂等**（AP-54）：命令里含 `arch-turn.mjs` 的条目算同名——两个事件都已是同一条时不动文件（`outcome: "unchanged"`），否则把同名条目换成新的（`updated`），没有就加（`installed`）；其余条目与键原样保留。配置文件不是合法 JSON 时退出 2、`error.code = "load"`，什么都不写。用户级配置（`~/.claude/settings*.json`、`~/.codex/hooks.json`）只读：里面也有 arch-turn 钩子时在 `warnings` 提示会说两遍，不改。
 - **源码根**同 §0.4（AP-59）：自项目的描述在包外又没设 `ARCH_SOURCE_ROOT_<项目>` 时退出 2（`source`）并写明该设的变量；给了 `--dir` 时照旧以 `--dir` 当源码根装上、在 `warnings` 里说明。

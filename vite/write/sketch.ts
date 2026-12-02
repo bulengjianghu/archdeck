@@ -284,6 +284,8 @@ export function createDesign(
       // 第二十八轮波 3 G：设计的挂载点（设计列表写「挂在 X」）——给了挂载点或只有一张草图时记下
       ...((req.mount ?? (sketches.length === 1 ? sketches[0].mount : undefined)) ? { mount: req.mount ?? sketches[0].mount } : {}),
       base: { ...(base ? { commit: base.commit } : {}), generatedAt: system.source?.generatedAt ?? today() },
+      // CL-11（第二十九轮）：建设计的日期——「无根」检查只对 2026-12-02 及以后建的设计
+      createdAt: today(),
     },
   }
   fs.mkdirSync(path.join(designDir, SKETCHES_DIR), { recursive: true })

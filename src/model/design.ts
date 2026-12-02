@@ -68,6 +68,8 @@ export interface DesignInfo {
    * 旧设计没有时取与 design.yaml 同一次提交加入的那张草图（只有一张时），再不然只有一张草图时取它；都推不出为空
    */
   mount?: string
+  /** CL-11（第二十九轮）：建设计的日期（design new 写入，YYYY-MM-DD）；没有 = 旧设计，决定无根不追溯 */
+  createdAt?: string
   /** IA-28：停在认可前且检查单无阻塞（项目列表「待你认可 N」；开发服务器另算后附上） */
   awaiting?: boolean
   /** X9：设计的各张草图（挂载点、相对项目描述目录的路径），设计面板列出 */

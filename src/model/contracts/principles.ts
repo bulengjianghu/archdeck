@@ -27,6 +27,21 @@ export interface SourceAnchor {
   conclusionFp?: string
 }
 
+/** AN-6：来源文档的去向——仍是来源 / 已由结构取代（ui-principle ⑰ 文件页的出处） */
+export type SourceFate = 'source' | 'replaced'
+export const SOURCE_FATES: readonly SourceFate[] = ['source', 'replaced']
+
+/** AN-6：来源登记（principles/principles.yaml 的 sources.docs） */
+export interface SourceDoc {
+  /** 相对源码根 */
+  doc: string
+  fate: SourceFate
+  /** 取代它的：结论 ID、'ds:<设计>' 或 'm:<模块>'（fate 为 replaced 时） */
+  replacedBy?: string[]
+  /** 一句人话（如「03 模块表退役，由描述生成」） */
+  note?: string
+}
+
 export interface Goal {
   id: GoalId
   name: string
@@ -94,7 +109,7 @@ export type LandingKind = 'module' | 'invariant' | 'rule' | 'domain-rule'
 
 export interface Landing {
   kind: LandingKind
-  /** 'm:<模块>' | 'm:<模块>#inv<k>'（k 从 1，按 invariants 顺序）| 'u:<规则>' | 'sd:<文档>#rule:<编号>' */
+  /** 'm:<模块>' | 'm:<模块>#inv<k>'（k 从 1，按 invariants 顺序）| 'u:module:<模块>' | 'u:order:<父>/<规则>' | 'sd:<文档>#rule:<编号>' */
   ref: string
   conclusion: ConclusionId
   /** 钉了版本时有（钉的不是现行版 → 核对 principle.ref-old） */
@@ -110,6 +125,8 @@ export interface PrinciplesIndex {
   landings: Landing[]
   /** 来源（只读）的 glob（AN-6） */
   readonly: string[]
+  /** AN-6：来源登记（去向与取代者） */
+  sources: SourceDoc[]
   statusOf(id: ConclusionId): ConclusionStatus | undefined
   /** 基于它的结论：不计已取代（M4、CL-6） */
   basedOnBy(id: PrincipleId | ConclusionId): ConclusionId[]
@@ -217,4 +234,28 @@ export function principleRefKind(id: string): 'goal' | 'principle' | 'conclusion
   if (/^GO\d+$/.test(id)) return 'goal'
   if (/^SP\d+$/.test(id)) return 'principle'
   return 'conclusion'
+}
+
+// ── 说一说（第二十九轮 ADR-0100；DR-25、SY-2、SY-7、SY-13）──
+
+/** 认可带的说一说记录（refs.say）：最终一轮复述公开、轮数、理解缺口、标待定的改动项键 */
+export interface SayRecord {
+  final: string
+  rounds: number
+  gaps: { kind: 'understanding'; note: string }[]
+  pending: string[]
+}
+
+/** 读认可正文里的 say（宽进：坏字段丢掉；final 为空 = 没说，返回 null） */
+export function parseSay(x: unknown): SayRecord | null {
+  if (!x || typeof x !== 'object' || Array.isArray(x)) return null
+  const o = x as Record<string, unknown>
+  const final = typeof o.final === 'string' ? o.final.trim() : ''
+  if (!final) return null
+  const rounds = typeof o.rounds === 'number' && Number.isInteger(o.rounds) && o.rounds > 0 ? o.rounds : 1
+  const gaps = (Array.isArray(o.gaps) ? o.gaps : [])
+    .filter((g): g is { note: string } => !!g && typeof g === 'object' && typeof (g as { note?: unknown }).note === 'string' && !!(g as { note: string }).note.trim())
+    .map(g => ({ kind: 'understanding' as const, note: g.note.trim() }))
+  const pending = [...new Set((Array.isArray(o.pending) ? o.pending : []).filter((k): k is string => typeof k === 'string' && !!k.trim()))]
+  return { final, rounds, gaps, pending }
 }

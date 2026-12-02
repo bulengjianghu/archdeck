@@ -9,6 +9,8 @@ import path from 'node:path'
 import { createHash } from 'node:crypto'
 import {
   assignFiles,
+  checkAnchors,
+  lastAccept,
   checkDependency,
   checkSketches,
   parseChangeTable,
@@ -92,8 +94,10 @@ import {
   type SketchFileRef,
 } from '../../vite/readModelDir'
 import { readModelAt } from '../../vite/readGit'
+import { readDecisions } from '../../vite/write/decisions'
 import { activeEarly, appendReviewed, applyEarly, archiveDesign, archivePreview, earlyPlan, revertEarly, WriteError } from '../../vite/writeModel'
 import { exportsResolver, readSourceTree } from '../../vite/readSource'
+import { readAnchoredDocs } from '../../vite/readDocs'
 import { createResolver, readCodeDeps, resolveImport } from '../../vite/readDeps'
 import { historyOptions, readSourceHistory } from '../../vite/readHistory'
 import {
@@ -511,6 +515,8 @@ export function createService(opts: ServiceOptions) {
         sketches: l.checks,
         // DL-45：对当前版本的核验，已认可未归档设计的偏差按门禁口径降为提醒（与 lint:model、页面同口径）
         sketchGate: true,
+        // AN-7（ADR-0101）：锚点漂移 / 文档落后进返工清单（与 lint:model 同一个 checkAnchors）
+        ...(l.index.principles ? { anchors: checkAnchors(l.index, readAnchoredDocs(l.tree.root, l.index)) } : {}),
       })
       const items = category ? all.items.filter(i => i.category === category) : all.items
       const list: ReworkList = category ? { ...all, items } : all
@@ -876,6 +882,8 @@ export function createService(opts: ServiceOptions) {
           facts,
           // DL-89：实施约定的素材（与页面同一份 notes.yaml 与图解目标）
           brief: taskBrief(design, notes, Object.keys(readDesignExplainers(path.join(dir, 'designs', design))), sketches),
+          // SY-7（第二十九轮）：最近一次认可标待定的改动项
+          ...(info.status === 'accepted' ? { pending: lastAccept(readDecisions(modelRoot, project).records, design)?.refs?.say?.pending ?? [] } : {}),
         },
         notes,
         stage ?? null,

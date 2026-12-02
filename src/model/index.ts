@@ -93,6 +93,9 @@ export {
   AGENT_NOTE_OPS,
   needsSaid,
   applyAgentNoteOp,
+  basisOf,
+  isRooted,
+  decisionConclusionId,
 } from './design/notes'
 export type {
   NoteStage,
@@ -169,6 +172,8 @@ export type {
   PrincipleId,
   PrinciplesIndex,
   SourceAnchor,
+  SourceDoc,
+  SourceFate,
   Theme,
   TraceDown,
   TracePath,
@@ -178,12 +183,15 @@ export type {
 export {
   CONCLUSION_STATUSES,
   PRINCIPLE_CHECK_KINDS,
+  SOURCE_FATES,
   VERSION_STATES,
   conclusionLabel,
   normalizeConclusionId,
   parseConclusionRef,
   principleRefKind,
+  parseSay,
 } from './contracts/principles'
+export type { SayRecord } from './contracts/principles'
 export {
   DOMAIN_RULES_DOC,
   conclusionStatus,
@@ -202,3 +210,52 @@ export {
   targetVersion,
   versionStatus,
 } from './principles'
+export { basisChanges, conclusionsOfModule, landingModule, principleFindings, principleIssues, principlesOf, principlesOfRule, type BasisChange, type PrincipleFinding } from './principles/check'
+export { TRACE_PATH_LIMIT, traceDown, traceSubject, traceUp, type TraceSubject, type TraceSubjectKind } from './principles/trace'
+export { principleItemOf, principleItems, tagViolations } from './rework/principles'
+export {
+  HEADING_JOIN,
+  anchorFindings,
+  anchorFingerprint,
+  anchorIssues,
+  checkAnchors,
+  conclusionFingerprint,
+  isReadonlyDoc,
+  locateAnchor,
+  locateParagraph,
+  paragraphAt,
+  paragraphsOf,
+  parseSdAnchor,
+  sdAnchor,
+  suggestAnchor,
+  type AnchorCheck,
+  type AnchorLocation,
+  type AnchorState,
+  type AnchorStatus,
+  type DocParagraph,
+} from './principles/anchors'
+export { sha1Hex } from './principles/sha1'
+export {
+  UNROOTED_SINCE,
+  basisRefProblems,
+  checksUnrooted,
+  decisionsOfChange,
+  designConclusions,
+  uncoveredChanges,
+  unrootedDecisions,
+  type BasisRefKind,
+  type BasisRefProblem,
+} from './principles/basis'
+export { withTargets, type ConclusionOp, type ConclusionOpKind, type DesignChanges } from './principles/target'
+export {
+  PRINCIPLES_TOOL,
+  conclusionChanges,
+  conclusionView,
+  historyEvents,
+  principleGroupOf,
+  principlesDiff,
+  principlesView,
+  sayContext,
+  type PrincipleHistoryCommit,
+  type PrincipleHistoryDesign,
+} from './principles/views'

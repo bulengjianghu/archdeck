@@ -19,6 +19,9 @@ import {
   withStrataEvolution,
   loadModel,
   portIssues,
+  principleIssues,
+  anchorIssues,
+  checkAnchors,
   reviewCounts,
   unclassifiedRelations,
   parseDesignSketches,
@@ -48,6 +51,7 @@ import {
 } from './readModelDir'
 import { historyOptions, readSourceHistory } from './readHistory'
 import { readSourceTree } from './readSource'
+import { readAnchoredDocs } from './readDocs'
 import { readModelAt } from './readGit'
 import { readCodeDeps } from './readDeps'
 import { GOVERNANCE_DIR, governanceDir, measureClarityProcess, ownedIssues, readBaseline } from './governanceStore'
@@ -308,6 +312,15 @@ export function runLintModel(opts: LintOptions): LintDoc {
     // Z3、Z5：需复核是人的待办，不报错，只在摘要给计数（只对当前版本）
     const rc = project ? reviewCounts(index) : null
     const reviewNote = rc ? `；确认：已确认 ${rc.reviewed} / ${rc.scope} · 需复核 ${rc.stale}` : ''
+    // TD-29、AP-78（ADR-0099）：原则类核对（只对当前版本；没有 principles/ 时不跑）
+    let principleNote = ''
+    if (project && index.principles) {
+      const pi = principleIssues(index)
+      // AN-7：锚点核对要读来源文档，只在源码在本地时做（读不到源码已报 source.missing）
+      if (tree?.status === 'local') pi.push(...anchorIssues(index, checkAnchors(index, readAnchoredDocs(tree.root, index))))
+      issues.push(...pi)
+      principleNote = `；原则：目标 ${index.principles.goals.size}、原则 ${index.principles.principles.size}、结论 ${index.principles.conclusions.size}（原则类 ${pi.filter(i => i.severity === 'warning').length}）`
+    }
     // X50：提前生效的意图相对代码的偏差是「待实现」，降为提醒
     const judged = entry.early?.length ? intentAhead(issues, entry.early) : issues
     const errors = judged.filter(i => i.severity === 'error')
@@ -325,6 +338,7 @@ export function runLintModel(opts: LintOptions): LintDoc {
       deltaNote +
       governanceNote +
       reviewNote +
+      principleNote +
       (checks.length ? `；草图 ${checks.map(c => `${c.sketch}${c.consistent ? ' 一致' : ` 偏差 ${c.counts.error + c.counts.warning}`}`).join('、')}` : '') +
       '；' +
       `${errors.length} 个错误，${warnings.length} 个提醒`

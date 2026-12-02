@@ -84,7 +84,7 @@ export function load(files: readonly RawFile[]): LoadResult {
   /** ST-11（ADR-0090）：各文件的次序规则（父模块 → 规则），加载完按「草图为准」合并（mergeOrders） */
   const orders: OrdersDecl[] = []
   /** M34（ADR-0099）：原则目录各文件的条目（有任何一份 goals / themes / principles / conclusions / sources 即启用原则链） */
-  const prin: PrinciplesModel = { goals: [], themes: [], principles: [], conclusions: [], readonly: [] }
+  const prin: PrinciplesModel = { goals: [], themes: [], principles: [], conclusions: [], readonly: [], sources: [] }
   let hasPrinciples = false
   let seq = 0
 
@@ -252,6 +252,7 @@ export function load(files: readonly RawFile[]): LoadResult {
       prin.conclusions.push({ ...c, id: normalizeConclusionId(c.id), versions: [...c.versions].sort((a, b) => a.v - b.v), src: locate(['conclusions', i]) })
     })
     if (data.sources?.readonly) prin.readonly.push(...data.sources.readonly)
+    data.sources?.docs?.forEach((x, i) => prin.sources.push({ ...x, src: locate(['sources', 'docs', i]) }))
     // G20：sourceLimits 只能声明一次，重复时用第一处
     if (data.sourceLimits && sourceLimits)
       issues.push({ severity: 'warning', code: 'duplicate-source-limits', message: `sourceLimits 只能声明一次，已在 ${sourceLimits.file} 声明，这里的被忽略`, ...locate(['sourceLimits']) })

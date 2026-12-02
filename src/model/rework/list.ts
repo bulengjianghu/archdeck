@@ -2,6 +2,9 @@
  * 返工清单（Q7–Q9）：把描述问题、源码归属、代码事实、架构规则与场景中能交给人或 AI 修正的问题汇总，按根因聚合，
  * 每条带文件行号、规则编号与建议动作。关于被描述系统的知识，页面、命令行与 MCP 共用同一份结果。
  */
+import { principleItemOf, principleItems, tagViolations } from './principles'
+import { anchorFindings, type AnchorCheck } from '../principles/anchors'
+import { principlesOf } from '../principles/check'
 import { RULE_LABELS, moduleName, orderByKey, stratumByKey } from '../names'
 import { bindRelation, forEachStep, planScenario, querySideEffects, RUNTIME_RELATION_TYPES } from '../scenario/semantics'
 import { matchRef, missingEvidence, moduleEntry, type LocalSource, type SourceOwnership } from '../source'
@@ -26,7 +29,7 @@ import {
   type GovernanceReport,
   type Violation,
 } from '../governance'
-import { reviewDiffText, reviewStates, REVIEW_FIELD_LABELS, REVIEW_FIELDS } from '../review'
+import { reviewDiffText, reviewStates, reviewSummary, summaryHash, REVIEW_FIELD_LABELS, REVIEW_FIELDS } from '../review'
 import { isolatedCouplings, type EvolutionStats } from '../evolution'
 import { gateSeverity, SKETCH_DEVIATION_LABELS, type SketchCheck } from '../intent'
 import { isUnclassified, type Issue, type ModelIndex, type SourceLoc } from '../types'
@@ -53,6 +56,8 @@ export interface ReworkInput {
   deps?: readonly FileDep[]
   /** K5d：交互的承载（页面给出带入口导出的一份）；不给时有 report 就按入口与归属现算。「步骤无证据」按承载对齐（S18b） */
   carriers?: ReadonlyMap<string, Carrier>
+  /** AN-7：锚点核对（接入层读文档后给）；没有时不含锚点漂移 / 文档落后 */
+  anchors?: AnchorCheck
 }
 
 /** Q8：校验问题代码 → 规则编号 */
@@ -159,7 +164,11 @@ function descriptionFix(i: Issue): string {
  * 未分类（M17）只列核心之间的，也由下面重新算
  */
 const STRATA_RECOMPUTED = new Set(['stratum.not-uplift', 'stratum.instability-order', 'stratum.type-upward'])
+/** TD-29：原则类待办由 principleItems / anchorItems 另算（lint 出口把它们也列成提醒，不要重复成描述问题） */
+const PRINCIPLE_RECOMPUTED = new Set(['principle.ref-old', 'principle.ref-superseded', 'principle.orphan', 'principle.no-landing', 'anchor.drift', 'anchor.doc-behind'])
+
 const recomputed = (code: string) =>
+  PRINCIPLE_RECOMPUTED.has(code) ||
   code === 'step-unmodeled' || code === 'relation.unclassified' || STRATA_RECOMPUTED.has(code) || /^(source|scenario|rule|cycle|fact|port|query|surface|carrier|split|tier)\./.test(code)
 
 const RULE_OF_KIND: Record<Violation['kind'], string> = { layer: 'U2', deps: 'U3', exposes: 'U4', order: 'U20' }
@@ -203,6 +212,10 @@ export function reworkList(input: ReworkInput): ReworkList {
   items.push(...portItems(index, report ?? null), ...sideEffectItems(index, name), ...unclassifiedItems(index, name))
   items.push(...unmodeledItems(index, name))
   items.push(...reviewItems(index, name))
+  // TD-29（ADR-0099）：原则类核对；违规件加原则标签（CL-7）
+  items.push(...principleItems(index))
+  if (input.anchors) items.push(...anchorFindings(index, input.anchors).map(f => principleItemOf(f)))
+  tagViolations(items, index)
   if (input.evolution) items.push(...couplingItems(index, input.evolution, name))
   for (const c of input.sketches ?? []) items.push(...sketchItems(c, !!input.sketchGate))
   if (source && input.deps) items.push(...unevidencedItems(index, source.own, source.tree, input.deps, name, report ?? null, input.carriers))
@@ -947,6 +960,11 @@ function reviewItems(index: ModelIndex, name: (id: string) => string): ReworkIte
     // Z7：系统本身的确认，出处是 system 的声明
     const at = descLoc(id === index.rootId ? index.model.systemSrc : index.modules.get(id)!.src)
     const changed = st.diff ? REVIEW_FIELDS.filter(f => st.diff![f].length).map(f => REVIEW_FIELD_LABELS[f]) : []
+    // CL-8：依据变了——同一件加一行与原则标签，不另出件
+    const basis = st.basis ?? []
+    if (basis.length) changed.push('依据')
+    const tags = [...new Set(basis.flatMap(b => index.principles ? principlesOf(index.principles, b.supersededBy ?? b.conclusion) : []))]
+    const fieldDiff = st.diff ? reviewDiffText(st.diff) : basis.length && st.entry.hash === summaryHash(reviewSummary(index, id)) ? '' : '记录里没有确认时的摘要，列不出差异'
     items.push({
       id: `review:${id}`,
       category: 'review',
@@ -954,7 +972,8 @@ function reviewItems(index: ModelIndex, name: (id: string) => string): ReworkIte
       rules: ['Z3'],
       code: 'review.stale',
       title: `需复核：${name(id)}——${st.entry.at} 确认后${changed.length ? `${changed.join('、')}变了` : '内容变了'}`,
-      detail: st.diff ? reviewDiffText(st.diff) : '记录里没有确认时的摘要，列不出差异',
+      detail: [fieldDiff, ...basis.map(b => b.text)].filter(Boolean).join('；'),
+      ...(tags.length ? { principles: tags } : {}),
       ...(at ? { at } : {}),
       affected: [],
       actions: [{ kind: 'review', text: '在面板上复核并确认（人的动作，不交给 agent；AI 不要改 reviewed.yaml）' }],

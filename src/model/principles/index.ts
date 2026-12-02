@@ -136,6 +136,7 @@ export function principlesIndex(model: Pick<ArchModel, 'modules' | 'rules' | 'or
     conclusions,
     landings: landingsOf(model, list),
     readonly: [...prin.readonly],
+    sources: prin.sources.map(({ src: _src, ...s }) => s),
     statusOf: id => {
       const c = conclusions.get(refId(id))
       return c ? conclusionStatus(c, superseded) : undefined

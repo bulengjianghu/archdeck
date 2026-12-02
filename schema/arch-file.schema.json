@@ -416,6 +416,21 @@
           "items": {
             "type": "string"
           }
+        },
+        "docs": {
+          "type": "array",
+          "description": "来源登记（AN-6）：文档的去向与取代者",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["doc", "fate"],
+            "properties": {
+              "doc": { "type": "string", "description": "相对源码根" },
+              "fate": { "enum": ["source", "replaced"], "description": "仍是来源 / 已由结构取代" },
+              "replacedBy": { "type": "array", "items": { "type": "string" }, "description": "取代它的：结论 ID、ds:<设计>、m:<模块>" },
+              "note": { "type": "string" }
+            }
+          }
         }
       }
     },

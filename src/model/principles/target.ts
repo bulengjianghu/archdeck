@@ -1,0 +1,97 @@
+/**
+ * 目标态与生效（第二十九轮 CL-10、CL-5、CL-9；04 §3.12、§5）：设计的结论变化写在设计记录的决定里（basis），不写根目录。
+ * - 读当前版本时，已认可未归档设计的决定算出「目标」版本（withTargets，state: target）；
+ * - 归档（实现完成）时同一批变化转为现行（mode 'promote'：新版本 current、上一现行版转 old、写 commit），由写入层写进根目录 principles/。
+ * 纯函数：输入原则目录与各设计的决定，输出新的原则目录与变化清单。
+ */
+import { normalizeConclusionId, type Conclusion, type ConclusionVersion } from '../contracts/principles'
+import { decisionConclusionId, liveDecisions, type DesignNotes } from '../design/notes'
+import type { PrinciplesModel, SourceLoc } from '../types'
+import { currentVersion } from './index'
+
+export type ConclusionOpKind = 'revise' | 'add' | 'supersede'
+
+export interface ConclusionOp {
+  kind: ConclusionOpKind
+  conclusion: string
+  design: string
+  decision: string
+  /** revise / add：新版本号 */
+  v?: number
+  /** supersede：被谁取代 */
+  by?: string
+}
+
+export interface DesignChanges {
+  design: string
+  notes: DesignNotes
+  /** 认可 / 归档日期（YYYY-MM-DD） */
+  at: string
+}
+
+/** 目标态结论没有根目录文件：出处记设计记录 */
+const SRC_TARGET: SourceLoc = { file: 'designs/(设计记录)/notes.yaml', path: 'decisions' }
+
+/**
+ * CL-10：把设计的结论变化叠到原则目录上。
+ * - 修订（basis.revises + conclusion）：被修订结论加一版（文字取 conclusion.text，基于取 basis.basedOn，缺省沿用现行版的）；
+ * - 新立（basis.conclusion，没有 revises）：新结论第 1 版，ID 为 `<设计>-d<N>`（或写了的 id），supersedes = basis.supersedesConclusions；
+ * - 只写 supersedesConclusions 不立新结论的：不改目录（没有接替者，CL-5 要接替者有现行版），记一条 op 供展示。
+ * mode 'target'：新版本 state target，旧版不动；mode 'promote'：新版本 current（带 commit），原现行版转 old。
+ */
+export function withTargets(
+  prin: PrinciplesModel,
+  designs: readonly DesignChanges[],
+  mode: 'target' | 'promote' = 'target',
+  commit?: string,
+): { principles: PrinciplesModel; ops: ConclusionOp[] } {
+  const list = prin.conclusions.map(c => ({ ...c, versions: [...c.versions] }))
+  const byId = new Map(list.map(c => [c.id, c]))
+  const ops: ConclusionOp[] = []
+  const state: ConclusionVersion['state'] = mode === 'promote' ? 'current' : 'target'
+  for (const d of designs)
+    for (const dec of liveDecisions(d.notes)) {
+      const b = dec.basis
+      if (!b) continue
+      const stamp = { at: d.at, design: d.design, decision: dec.id, ...(mode === 'promote' && commit ? { commit } : {}) }
+      if (b.revises && b.conclusion) {
+        const c = byId.get(normalizeConclusionId(b.revises))
+        if (!c) continue
+        const cur = currentVersion(c)
+        const v = Math.max(0, ...c.versions.map(x => x.v)) + 1
+        if (mode === 'promote') c.versions = c.versions.map(x => (x.state === 'current' ? { ...x, state: 'old' as const } : x))
+        c.versions.push({
+          v,
+          text: b.conclusion.text,
+          basedOn: b.basedOn?.length ? [...b.basedOn] : [...(cur?.basedOn ?? [])],
+          ...(b.conclusion.for?.length ? { for: [...b.conclusion.for] } : cur?.for ? { for: [...cur.for] } : {}),
+          ...(cur?.rules ? { rules: [...cur.rules] } : {}),
+          state,
+          ...stamp,
+        })
+        if (b.conclusion.name !== c.name) c.name = b.conclusion.name
+        ops.push({ kind: 'revise', conclusion: c.id, design: d.design, decision: dec.id, v })
+        continue
+      }
+      if (b.conclusion) {
+        const id = decisionConclusionId(d.design, dec)!
+        if (byId.has(id)) continue
+        const sup = (b.supersedesConclusions ?? []).filter(s => byId.has(s))
+        const c: Conclusion & { src: SourceLoc } = {
+          id,
+          name: b.conclusion.name,
+          theme: b.conclusion.theme,
+          versions: [{ v: 1, text: b.conclusion.text, basedOn: [...(b.basedOn ?? [])], ...(b.conclusion.for?.length ? { for: [...b.conclusion.for] } : {}), state, ...stamp }],
+          ...(sup.length ? { supersedes: sup } : {}),
+          src: SRC_TARGET,
+        }
+        list.push(c)
+        byId.set(id, c)
+        ops.push({ kind: 'add', conclusion: id, design: d.design, decision: dec.id, v: 1 })
+        for (const s of sup) ops.push({ kind: 'supersede', conclusion: s, design: d.design, decision: dec.id, by: id })
+        continue
+      }
+      for (const s of b.supersedesConclusions ?? []) if (byId.has(s)) ops.push({ kind: 'supersede', conclusion: s, design: d.design, decision: dec.id })
+    }
+  return { principles: { ...prin, conclusions: list }, ops }
+}
