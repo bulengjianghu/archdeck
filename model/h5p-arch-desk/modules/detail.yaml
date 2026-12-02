@@ -550,7 +550,7 @@ relations:
   - { id: rel.gv.history-evolution, from: access.store.history, to: model.evolution, type: queries, purpose: 判断提交是否为缺陷修复 }
   - { id: rel.gv.history-reader, from: access.store.history, to: access.store.reader, type: queries, purpose: 复用提交号校验再调 git }
   - { id: rel.gv.store-types, from: access.store.governance-store, to: model.types, type: queries, purpose: 判断哪些是人拥有的文件 }
-  - { id: rel.gv.lint-review, from: access.lint, to: model.review, type: queries, purpose: 校验确认记录与指纹 }
+  - { id: rel.gv.lint-review, from: access.store.reader.lint, to: model.review, type: queries, description: 描述校验向确认取：reviewCounts 统计已确认与需复核, purpose: 校验确认记录与指纹 }
   - { id: rel.gv.agent-evolution, from: access.agent, to: model.evolution, type: queries, purpose: 算热度与耦合回答演化查询 }
   - { id: rel.gv.agent-history, from: access.agent, to: access.store.history, type: queries, purpose: 取 git 历史回答演化查询 }
   - { id: rel.gv.rework-evolution, from: model.rework, to: model.evolution, type: queries, purpose: 汇入演化事实相关的返工项 }
@@ -695,7 +695,7 @@ relations:
   # 接入层
   - {id: rel.ad.source-reader, from: access.model-source, to: access.store.reader, type: queries, interface: if.reader.projects, payload: [ds.ProjectSummary, ds.ModelPayload], description: ModelSource 插件向描述读取取：resolveModelRoot、isModelFile、listProjects、readProject, purpose: 列出项目并读出描述供端点返回 }
   - {id: rel.ad.lint-reader, from: access.lint, to: access.store.reader, type: queries, interface: if.reader.projects, description: 命令行校验向描述读取取：resolveModelRoot、listProjectIds、listDesigns、designSketches, purpose: 遍历全部项目与设计轮次做校验 }
-  - {id: rel.ad.lint-entry, from: access.lint, to: model, type: queries, interface: if.model.loadModel, payload: [ds.Issue], description: 命令行校验向 loadModel 入口取：loadModel, purpose: 加载描述以校验 }
+  - {id: rel.ad.lint-entry, from: access.store.reader.lint, to: model, type: queries, interface: if.model.loadModel, payload: [ds.Issue], description: 描述校验向 loadModel 入口取：loadModel, purpose: 加载描述以校验 }
   - {id: rel.ad.reader-entry, from: access.store.reader, to: model, type: queries, interface: if.model.loadModel, description: 描述读取向 loadModel 入口取：生成项目摘要时跑一遍模型层, purpose: 跑一遍模型层生成项目摘要 }
 
   # 模型层内部

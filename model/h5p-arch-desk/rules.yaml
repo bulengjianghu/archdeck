@@ -42,4 +42,4 @@ rules:
     - from: access.model-source
       to: access.agent
       rule: layer
-      reason: 开发服务器把 MCP 挂在自己身上（vite/archModelPlugin.ts 动态引 scripts/agent/service），只此一条（审核 M1；分层证据 21 第 5.5 节）
+      reason: 开发服务器借用 agent 接口的查询核心，共三处：vite/archModelPlugin.ts 把 MCP 挂在自己身上（动态引 scripts/agent/service，审核 M1；分层证据 21 第 5.5 节）、同一文件的依据端点动态引 scripts/agent/evidence、vite/readLocal.ts 引 scripts/agent/service（只引类型）与 scripts/agent/design（designCanAccept）

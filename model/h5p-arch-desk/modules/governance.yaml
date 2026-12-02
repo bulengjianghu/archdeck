@@ -545,9 +545,7 @@ relations:
   - {id: rel.gv.agent-reader, from: access.agent, to: access.store.reader, type: queries, description: agent 接口向描述读取取：读项目描述, purpose: 读项目描述以加载模型 }
   - {id: rel.gv.agent-source, from: access.agent, to: access.store.source, type: queries, description: agent 接口向源码读取取：源码清单, purpose: 取源码清单以判定归属 }
   - {id: rel.gv.agent-model, from: access.agent, to: model.governance, type: queries, interface: if.governance.check, payload: [ds.CheckResult], description: agent 接口向架构治理取：governanceReport、entryResolver、makeBaseline、isCoreBetween, purpose: 用治理判定回答定位与写前查询 }
-  - {id: rel.gv.lint-deps, from: access.lint, to: access.store.deps, type: queries, interface: if.access.deps, description: 命令行校验向依赖提取取：readCodeDeps, purpose: 取代码依赖做门禁比对 }
-  - {id: rel.gv.lint-store, from: access.lint, to: access.store.governance-store, type: queries, description: 命令行校验向治理存储取：读基线, purpose: 读基线按棘轮判新增违规 }
-  - {id: rel.gv.lint-model, from: access.lint, to: model.governance, type: queries, interface: if.governance.report, description: 命令行校验向架构治理取：门禁问题与摘要（U8）, purpose: 取门禁问题与治理摘要输出 }
+  - {id: rel.gv.lint-model, from: access.store.reader.lint, to: model.governance, type: queries, interface: if.governance.report, description: 描述校验向架构治理取：governanceReport 的门禁问题与摘要（U8）, purpose: 取门禁问题与治理摘要输出 }
   # 模型层
   - { id: rel.gv.model-projector, from: model.governance.level, to: model.projector, type: queries, description: 本层投影向 Projector 层次投影取：调用 mapEndpoint / viewNodeOf 把模块依赖的两端映射到本层节点（K9、Y4）, purpose: 把依赖两端映射到本层节点 }
   # 架构治理内部与名称、标签（K7 按代码补齐）

@@ -37,7 +37,7 @@ sketch:
         - id: present.version
           name: 版本切换与设计信息条
           kind: subsystem
-          responsibility: 信息条三区（身份 / 动作 / 对比）；草图下一条挂载点面包屑，也是升级的落点；保存并拆成任务（SK-20；W4 A9 起「交给 AI」改为经 GIX 拆任务）。
+          responsibility: 标明当前看的是哪个版本、和谁比（第二十八轮波 3 起没有整行信息条，并进画布页头，IA-14）：侧栏顶上的项目菜单只剩「所有项目」，页头灰字写当前版本、设计或提交；草图里是草图切换「<当前张> N 张 ▾」（含所在路径）、只读一句与「基线 ▾」对比弹层，提交版本与设计轮次是「对比 … ▾」；浏览时页头「⋯」里列提交历史，单击切到那个快照；认可前总览与确认对话框。只调 DeskState 的操作。
           docRefs: [ docs/adr/0002-design-versions.md ]
         - id: present.sketch
           name: 草图编辑
@@ -48,9 +48,9 @@ sketch:
           kind: subsystem
           responsibility: 列出项目的场景（D-1）：默认只列与当前层次相关的（有帧端点落在当前父模块子树内，规则 R4a），可切到全部，可按发起者（外部参与者）筛选；显示名称、触发者、消息数；选定即进入运行视角（不改层次，规则 R5）。
         - id: present.perspective
-          name: 线的三态与场景入口
+          name: 代码画法与场景入口
           kind: subsystem
-          responsibility: 画布页头的三态控件「线：主张 ｜ 对照 · N 处 ｜ 事实」（V17，取代「结构 ｜ 交互」视角与事实叠加开关）、回放中的场景胶囊（「▶ 场景名 · 第 k 步 ✕」，场景只在侧栏选，ADR-0092）与对照态的页头计数和逐处导航；三态与场景由视图状态推出，这里只显示并发出切换意图（ADR-0080、ADR-0083、ADR-0087）。
+          responsibility: 画布页头的「代码 ▾」（ADR-0096，取代三段控件「线：主张 ｜ 对照 · N 处 ｜ 事实」）：按钮写当前画法与代码事实的来源提交，菜单三行「关 / 对照 / 只看依赖」，默认关，草图与历史提交里置灰并写原因；对照时画布左上角的对照画布条（本层差异 N 处与逐处导航）；回放中的场景胶囊（「▶ 场景名 · 第 k 步 ✕」，场景只在侧栏选，ADR-0092）。画法与场景由视图状态推出，这里只显示并发出切换意图，视图区占满时随主语条挪过去（ADR-0080、ADR-0087）。
         - id: present.sequence
           name: 时序图
           kind: subsystem
@@ -169,7 +169,7 @@ sketch:
             - id: access.store.writer
               name: 描述写入
               kind: subsystem
-              responsibility: 人拥有文件的写入（B1–B6，ADR-0019、ADR-0023、ADR-0024）：只追加——设计某一轮的评审意见（design.yaml feedback，该轮没有条目时新建）、架构规则的例外（rules.yaml 的 rules.allow，两端须为存在的模块、理由必填）、源码忽略项（source-ignore.yaml）、确认记录（reviewed.yaml，同一模块更新那一条）、认可偏差（design.yaml accepted）；归档 / 晋升（改设计状态、晋升时整份替换持久草图）；草图整份写回与新建设计（比对读取时的指纹、写前校验、未改动的节点保留注释）。写后更新指纹（X6）；AI 生成的 modules/、scenarios/、system.yaml 不写；用 YAML 文档模型修改。端点由 ModelSource 插件挂载，只收同源的 JSON POST。
+              responsibility: 描述的写入层（vite/write/，AP-5）：页面认可端点、命令行与 MCP 都只经这里写描述。每个写入函数是一次写动作——在描述目录的临时副本上算、比出改动后换上，写锁与日志保证要么全写、要么一个字节不写，并追加一条决定记录（WR-5、DR-1）。写入函数：新建设计、草图写回（比对读取时的指纹、写前校验）、设计说明与编号表、设计状态（认可 / 回到起草 / 放弃、归档 / 晋升）、提前生效、认可偏差、角色、重讲落盘；人拥有文件只追加（rules.yaml 的例外、源码忽略项、确认记录）；describe write 按整份文件写 AI 拥有的 modules/、scenarios/ 并可推进 source.commit（AP-37）；登记指纹（own）与生成基线（baseline）只供人的命令调用。写锁与决定记录放在项目的 governance/ 下，取锁时让治理存储补上 .gitignore（写锁与本机记录不进提交，AP-41）。用 YAML 文档模型修改，写后更新指纹（X6）。
             - id: access.store.source
               name: 源码读取
               kind: subsystem
@@ -426,16 +426,8 @@ sketch:
       from: access.agent
       to: model.governance
       type: queries
-    - id: rel.gv.lint-deps
-      from: access.lint
-      to: access.store.deps
-      type: queries
-    - id: rel.gv.lint-store
-      from: access.lint
-      to: access.store.governance-store
-      type: queries
     - id: rel.gv.lint-model
-      from: access.lint
+      from: access.store.reader.lint
       to: model.governance
       type: queries
     - id: rel.gv.model-source
@@ -512,7 +504,7 @@ sketch:
       to: model.evolution
       type: queries
     - id: rel.gv.lint-review
-      from: access.lint
+      from: access.store.reader.lint
       to: model.review
       type: queries
     - id: rel.gv.store-types
@@ -573,10 +565,6 @@ sketch:
       from: access.model-source
       to: access.store.source
       type: queries
-    - id: rel.p7.lint-source
-      from: access.lint
-      to: access.store.source
-      type: queries
     - id: rel.p7.source-types
       from: access.store.source
       to: model.types
@@ -596,7 +584,7 @@ sketch:
       to: present.shared
       type: queries
     - id: rel.ad.lint-entry
-      from: access.lint
+      from: access.store.reader.lint
       to: model
       type: queries
     - id: rel.ad.reader-entry
