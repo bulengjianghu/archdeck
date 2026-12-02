@@ -1,6 +1,6 @@
 # ADR-0094：与 GIX 融合——架构台退为架构能力，人只在 GIX 拍板
 
-> **已被 [ADR-0098](./0098-standalone-product-and-agent-interface.md) 取代**（2026-12-01，第二十八轮定位变更）：架构台与 GIX 脱钩；逐条处置见 ADR-0098「取代表」。本文原样留痕。
+> **已被 [ADR-0098](./0098-standalone-product-and-agent-interface.md) 部分取代**（2026-12-01，第二十八轮定位变更）：架构台与 GIX 脱钩；决策 1、5 等取代，决策 3、4、6 延续，决策 2 的 C1–C7 转为智能体接口；逐条处置见 ADR-0098「取代表」。本文原样留痕。
 
 - 状态：已采纳·部分实现（融合 W0；负责人 2026-11-23 裁 D1–D8「按建议」，2026-11-24 答 Q1–Q5）。W1 T1.1 已实现：I1 按提交取事实、`arch gate`（C3，02 GT-1–GT-9）；W2 T2.1 已实现：`arch diff`（C4，GD-1–GD-5）、`sketch-check --sketch`（I5，SK-1–SK-4）、`arch slice`（C2、C5，SL-1–SL-8）；W2 T2.3 已实现：任务视角（X5 深链的接收端，02 TV-1–TV-10）；W2 补丁（44 号裁决）已实现：D8 任务视角消费 `diffSides` / `checkSketchAgainstHead`（与 `arch diff`、`sketch-check --sketch` 同一口径）、D6 用词统一为「约定」、X5 缺 `base` 用 head 的父提交；W3 T3.2 已实现：C1 批量定位（02 LB-1–LB-5）、C2 草图校验（SV-1–SV-4）、回合后判定 `arch turn-check`（TC-1–TC-4，契约 X8）、写前判定的 ledger 本机不进提交（LG-1）、约定外（SK-6）与 W2 收尾（SK-5、GT-10、SL-9、TV-11、TV-12）；其余接口待 W4
 - 日期：2026-11-24

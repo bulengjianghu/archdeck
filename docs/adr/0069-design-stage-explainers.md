@@ -1,6 +1,6 @@
 # ADR-0069：设计阶段的图解——存在设计里、回落当前版本、按设计盖依据、归档带到实现
 
-- 状态：已采纳（R1 按负责人 2026-11-13 确认的第二十四轮需求 `plans/arch-desk-round24/01-requirements.md` R1、D2）；已实现（第二十四轮 B 线；「议」细则待裁）
+- 状态：已采纳（R1 按负责人 2026-11-13 确认的第二十四轮需求 `plans/arch-desk-round24/01-requirements.md` R1、D2）；已实现（第二十四轮 B 线；「议」细则待裁）；决策 2 的 EX-12 被 [ADR-0079](./0079-explainer-follows-subject-and-batch.md) 修订（图解目标跟主语）
 - 日期：2026-11-13
 - 决策人：项目负责人
 - 修订：[ADR-0055](./0055-explainer-is-module-info.md)（图解只属于当前版本的模块）——设计里的模块也可以有图解，存在设计目录；EX-1–EX-10 对当前版本不变

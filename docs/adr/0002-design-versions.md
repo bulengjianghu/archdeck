@@ -1,6 +1,6 @@
 # ADR-0002：设计版本——每轮一份完整快照，与当前版本对比显示
 
-- 状态：已采纳（被 [ADR-0023](./0023-sketch-reviewed-and-evolution.md) 修订：设计 = 架构师的草图 + AI 展开的轮次，草图对各轮与实现后的当前版本有约束力；又被 [ADR-0063](./0063-dialogue-drafting-change-items-task-list.md) 修订：「设计 = 草图 + 轮次」改为「设计 = 草图 + 可选的展开轮」，认可成为主路径，「交给 AI 展开一轮」降为可选预览）
+- 状态：已采纳（被 [ADR-0023](./0023-sketch-reviewed-and-evolution.md) 修订：设计 = 架构师的草图 + AI 展开的轮次，草图对各轮与实现后的当前版本有约束力；又被 [ADR-0063](./0063-dialogue-drafting-change-items-task-list.md) 修订：「设计 = 草图 + 轮次」改为「设计 = 草图 + 可选的展开轮」，认可成为主路径，「交给 AI 展开一轮」降为可选预览）；后果 3 的 `base.commit` 被 [ADR-0025](./0025-sketch-as-thinking-medium.md) 修订为新建设计时仓库的 HEAD
 - 日期：2026-10-20
 - 决策人：项目负责人
 - 关联：需求文档 §4.1（DV-1–DV-7）、专题「描述加载与版本」、描述格式 §5
