@@ -46,6 +46,7 @@ import { LEDGER_PAGE_LIMIT, governanceDir, measureClarityProcess, ownedIssues as
 import type { CodeFactsSummary, FactsPayload, ProjectSummary, SourcePayload } from '../src/model'
 import { agentConfigFromEnv, agentSettings, createAgentRunner } from './agentProcess'
 import { AGENT_EVENT, startTurn } from './agentTurn'
+import { sayRoutes } from './sayRoutes'
 import {
   WriteFailure,
   acceptDeviation,
@@ -238,6 +239,8 @@ export function archModelPlugin(options: { modelRoot: string; root: string }): P
           )
         })
       })
+      // SY-9（第二十九轮）：个人记录 /me/<项目>/*（只本机）
+      server.middlewares.use(sayRoutes())
       // 第二十八轮（规格 §10，ADR-0098 决策 3，PO-3）：页面写端点只留认可类，都调写入层（vite/write/，与 CLI / MCP 同一组函数），返回 §3 的写入结果。
       // HTTP 状态：applied / partial / rejected 都是 200（看 outcome）；缺理由 400；跨站 403；其余 POST /write/… 撤掉（404）
       server.middlewares.use((req, res, next) => {

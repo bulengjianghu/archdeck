@@ -40,6 +40,11 @@ const draftStatus = computed(() => isDesign.value && approval.status.value === '
 const blocking = computed(() => checks.value?.blocking ?? 0)
 const acceptBlocked = computed(() => approval.acceptBlocked.value)
 const accepting = ref(false)
+/** G2（ADR-0100）：认可必须先说——「设计认可」打开视图区的认可前说一说；说完从那里认可 */
+function startSay() {
+  const d = desk.versions.design.value
+  if (d) desk.say.startApprove(d.id, d.name)
+}
 /** H19：认可的决定记录（design.yaml 的 approval；有项目级决定记录时以它为准） */
 const acceptedBy = computed(() => desk.decisions.accepted.value)
 const tasks = computed(() => approval.tasks.value)
@@ -300,8 +305,8 @@ function hoverItem(it: { n: number; modules: string[]; relations: string[] } | n
         class="accept"
         data-testid="accept-button"
         :disabled="!!acceptBlocked"
-        :title="acceptBlocked ?? '认可这份设计：先看全设计的改动与影响面'"
-        @click="accepting = true"
+        :title="acceptBlocked ?? '认可这份设计：先用你的话说一说（认可前说一说，ADR-0100），再看全设计的改动与影响面'"
+        @click="startSay"
       >
         设计认可
       </button>

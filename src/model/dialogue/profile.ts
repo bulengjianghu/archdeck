@@ -22,7 +22,7 @@ export interface AgentSettings {
   local: AgentProfile
 }
 
-const MODES: readonly DialogueMode[] = ['ask', 'edit', 'renarrate']
+const MODES: readonly DialogueMode[] = ['ask', 'edit', 'renarrate', 'say']
 const isEffort = (x: unknown): x is AgentEffort => typeof x === 'string' && (AGENT_EFFORTS as readonly string[]).includes(x)
 const clean = (x: string | undefined) => (x?.trim() ? x.trim() : undefined)
 
@@ -56,7 +56,7 @@ export function profileLabel(mode: DialogueMode, settings: AgentSettings): { tex
   const p = settings.modes[mode]
   const model = p.model ? short(p.model) : settings.local.model ? `${short(settings.local.model)}（本机）` : '本机缺省模型'
   const effort = p.effort ?? (settings.local.effort ? `${settings.local.effort}（本机）` : '本机缺省强度')
-  const NAME: Record<DialogueMode, string> = { ask: '问', edit: '改', renarrate: '重讲' }
+  const NAME: Record<DialogueMode, string> = { ask: '问', edit: '改', renarrate: '重讲', say: '说' }
   return {
     text: `${model} · ${effort}`,
     title: `「${NAME[mode]}」用的模型 ${p.model ?? '继承本机设置'}、推理强度 ${p.effort ?? '继承本机设置'}；按模式配置见 ARCH_AGENT_MODEL_${mode.toUpperCase()} / ARCH_AGENT_EFFORT_${mode.toUpperCase()}`,

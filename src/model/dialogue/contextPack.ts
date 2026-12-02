@@ -11,6 +11,7 @@ import { SKETCH_PATCH_KEYS as PATCH_KEYS } from '../intent/types'
 import { DIAGRAM_LIMITS } from './diagram'
 import { CITE_FIELDS, MAX_ANSWER_OPTIONS } from './protocol'
 import { explainSection, type ExplainContext, type ExplainSection } from './explainer'
+import { SAY_OUTPUT, saySection, type SayPackInput, type SayPackSection } from './say'
 
 /** 锚点（DA-2；第二十七轮 F4 扩到视图区的每种主语）：下一句话带着哪个主语；没有主语时为 none */
 export type Anchor =
@@ -32,8 +33,8 @@ export type Anchor =
 /** F4：锚点的种类（接入层校验请求用） */
 export const ANCHOR_KINDS = ['module', 'step', 'system', 'relation', 'pair', 'scenario', 'object', 'none'] as const
 
-/** 当前版本上的两种请求（DA-3、DA-4）与草图里的「改」（DA-6） */
-export type DialogueMode = 'ask' | 'renarrate' | 'edit'
+/** 当前版本上的两种请求（DA-3、DA-4）与草图里的「改」（DA-6）；AP-74（ADR-0100）：说一说 say */
+export type DialogueMode = 'ask' | 'renarrate' | 'edit' | 'say'
 
 /**
  * DL-51：设计里落盘的一轮（designs/<设计>/dialogue/transcript.jsonl 的一行）——请求（模式、锚点、文字、贴图）与结果（说完 / 出错 / 停止）。
@@ -178,6 +179,8 @@ export interface ContextPackInput {
   memory?: DesignMemory | null
   /** DL-82（R1）：设计里的图解材料（设计里每轮都带；接入层读） */
   explain?: ExplainContext | null
+  /** AP-74：说一说的材料（say 模式才有；规格 §15.2） */
+  say?: SayPackInput | null
 }
 
 interface ModuleSketch {
@@ -224,6 +227,8 @@ export interface ContextPack {
   boundaries: string[]
   /** DL-82（R1）：图解段——设计里每轮都带；要图解时按它出图解块（explainer） */
   explain?: ExplainSection
+  /** AP-74：说一说段（只在 say 模式） */
+  say?: SayPackSection
 }
 
 /**
@@ -306,6 +311,7 @@ const MEMORY_RULES = [
 ]
 
 const OUTPUT = {
+  say: [...SAY_OUTPUT],
   ask: [
     '一行一个 JSON：{"type":"text","text":…} 文本片段、{"type":"block","block":…} 结构化块、{"type":"done"} 结束。',
     `问答卡：{"kind":"answer","parts":[{"text":…,"cites":[{"module":…,"field":…}],"inferred":true?}],"options":[{"label":…,"plan":…}]?}；field 取 ${CITE_FIELDS.filter(f => f !== 'relation').join(' / ')}；引一条关系写 {"relation":"<关系 ID>"}（ID 取描述与上下文包里的）；原文由架构台填，不要抄写；推断出来的段写 inferred: true。`,
@@ -494,7 +500,8 @@ export function buildContextPack(index: ModelIndex, input: ContextPackInput): Co
     facts: input.facts ?? null,
     notes: input.mode === 'renarrate' ? [...(input.notes ?? [])] : [],
     sketch: input.mode === 'edit' ? (input.sketch ?? null) : null,
-    memory: input.memory && input.mode !== 'renarrate' ? { record: input.memory.record, recent: input.memory.recent.slice(-MEMORY_LIMITS.rounds) } : null,
+    // 规格 §15.2：说一说的上下文只有 say-context、这一轮与上一轮的回应——不带设计记录与最近几轮
+    memory: input.memory && input.mode !== 'renarrate' && input.mode !== 'say' ? { record: input.memory.record, recent: input.memory.recent.slice(-MEMORY_LIMITS.rounds) } : null,
     writing: input.mode === 'edit' ? [...SKETCH_WRITING] : [],
     images: [...(input.images ?? [])],
     queries: [...AGENT_QUERIES],
@@ -502,11 +509,12 @@ export function buildContextPack(index: ModelIndex, input: ContextPackInput): Co
       // O15：语言放在最前面，每种请求都带
       LANGUAGE_RULE[answerLanguage(input.text, `${index.model.system.name} ${index.model.system.description ?? ''}`)],
       ...OUTPUT[input.mode],
-      ...(input.mode === 'renarrate' ? [] : ANSWER_STYLE),
-      ...(input.memory && input.mode !== 'renarrate' ? MEMORY_RULES : []),
+      ...(input.mode === 'renarrate' || input.mode === 'say' ? [] : ANSWER_STYLE),
+      ...(input.memory && input.mode !== 'renarrate' && input.mode !== 'say' ? MEMORY_RULES : []),
     ],
     boundaries: [...BOUNDARIES],
-    ...(input.explain ? { explain: explainSection(input.explain) } : {}),
+    ...(input.explain && input.mode !== 'say' ? { explain: explainSection(input.explain) } : {}),
+    ...(input.mode === 'say' && input.say ? { say: saySection(input.say) } : {}),
   }
 }
 

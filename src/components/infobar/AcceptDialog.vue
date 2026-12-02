@@ -4,10 +4,12 @@
  * 涉及的场景；「确认认可」才写 design.yaml（status: accepted + 各张草图指纹）。认可后草图锁定、改动页签切任务模式。
  */
 import { computed, nextTick, onMounted, ref } from 'vue'
-import { CHANGE_KIND_LABELS } from '@/model'
+import { CHANGE_KIND_LABELS, type ApproveSay } from '@/model'
 import { useDesk } from '@/state/inject'
 
-const emit = defineEmits<{ close: [] }>()
+/** DR-25（ADR-0100）：从认可前说一说来——最终一轮即认可理由（公开），缺口与待定项一并写进决定记录 */
+const props = defineProps<{ say?: ApproveSay }>()
+const emit = defineEmits<{ close: []; accepted: [] }>()
 const desk = useDesk()
 const a = desk.edit.approval
 const ov = computed(() => a.overview.value)
@@ -24,10 +26,12 @@ const GROUP_LABEL = { structure: '结构改动', text: '文字改动', intent: '
 async function confirm() {
   busy.value = true
   error.value = ''
-  const r = await a.accept(reason.value)
+  const r = props.say ? await a.accept(props.say.final, props.say) : await a.accept(reason.value)
   busy.value = false
-  if (r.ok) emit('close')
-  else error.value = r.reason
+  if (r.ok) {
+    emit('accepted')
+    emit('close')
+  } else error.value = r.reason
 }
 function onKey(e: KeyboardEvent) {
   if (e.key === 'Escape') emit('close')
@@ -75,7 +79,13 @@ onMounted(async () => {
         </details>
         <p v-if="ov.impact.scenarios.length" class="muted">场景：{{ ov.impact.scenarios.map(scenarioName).join('、') }}</p>
       </section>
-      <label class="why">
+      <section v-if="say" class="said" data-testid="accept-say">
+        <h4>认可理由：你最后一轮的原话 <span class="est">公开</span></h4>
+        <p class="final">{{ say.final }}</p>
+        <p v-if="say.gaps.length" data-testid="accept-gaps">带缺口 {{ say.gaps.length }}：{{ say.gaps.map(g => g.note).join('；') }}</p>
+        <p v-if="say.pending.length" data-testid="accept-pending">待定，先不实现：{{ say.pending.length }} 项（任务单里另列，不进待做）</p>
+      </section>
+      <label v-else class="why">
         <span>理由（可写，写进决定记录）</span>
         <input v-model="reason" data-testid="accept-reason" placeholder="如：草图与方案对齐" />
       </label>
@@ -89,6 +99,14 @@ onMounted(async () => {
 </template>
 
 <style scoped>
+.said .final {
+  white-space: pre-wrap;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  font-size: 13px;
+  line-height: 1.55;
+}
 .why {
   display: flex;
   flex-direction: column;

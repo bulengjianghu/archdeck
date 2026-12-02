@@ -1,0 +1,24 @@
+{
+  "steps": [
+    { "text": "对着改动清单看你说的……" },
+    { "wait": 30 },
+    {
+      "block": {
+        "kind": "say",
+        "coverage": {
+          "ok": false,
+          "missing": [{ "change": "changed:module:access.write", "note": "还差：「页面写入」改成什么——也没说到牵动的「认可」怎样读复述记录" }]
+        },
+        "consistency": {
+          "ok": false,
+          "conflicts": [{ "conclusion": "0075-1", "note": "你说「记录只给本人看」，但本设计的决定是：最终一轮作为认可理由进设计记录" }]
+        },
+        "elevation": { "ok": true, "suggest": [] },
+        "focus": ["先补「页面写入」那一项", "再对一下哪一轮公开"],
+        "undecided": [],
+        "done": false
+      }
+    },
+    { "done": true }
+  ]
+}

@@ -12,12 +12,18 @@ import { useDesk } from '@/state/inject'
 import { docGroupOf } from '@/state/useDeskState'
 import DockGroup from './DockGroup.vue'
 import SubjectBar from './SubjectBar.vue'
+import SayPane from '../say/SayPane.vue'
 import { useRefPeek } from './useRefPeek'
 
 const desk = useDesk()
 const ws = desk.workspace
 /** LY-15：视图里悬停模块引用（data-ref-module），画布上提示它在本层的位置；离开即消失 */
 const refPeek = useRefPeek()
+/** ADR-0100：开着说一说 / 猜一猜 / 回忆时，主语条与正文换成它（标签组不变，收起即回来） */
+const sayOn = computed(() => {
+  const s = desk.say.state.value
+  return !!(s.session || s.predict || s.recall)
+})
 /** LY-10f：下组没有标签时折成一条，上组占满、分隔不可拖 */
 const stripped = computed(() => ws.state.value.groups[1].tabs.length === 0)
 const docsAt = computed(() => docGroupOf(ws.state.value.context))
@@ -65,8 +71,9 @@ function onSplitDown(e: PointerEvent) {
 
 <template>
   <section ref="paneEl" class="views" aria-label="视图" data-region="views" @mouseover="refPeek.onOver" @mouseleave="refPeek.onLeave">
-    <SubjectBar />
-    <div ref="groupsEl" class="groups" :style="groupsFlex">
+    <SayPane v-if="sayOn" />
+    <SubjectBar v-else />
+    <div v-show="!sayOn" ref="groupsEl" class="groups" :style="groupsFlex">
       <template v-for="(g, gi) in ws.state.value.groups" :key="gi">
         <template v-if="gi === 0 || !single">
           <div

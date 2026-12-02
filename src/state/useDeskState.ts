@@ -106,6 +106,7 @@ import { createExplainers } from './desk/browse/explainers'
 import { handoffEntries } from './desk/edit/checklist'
 import { createDesignExplainers } from './desk/browse/explainers'
 import { createDialogue, NO_AGENT, type AgentTransport } from './desk/dialogue'
+import { createSay, NO_PERSONAL, type PersonalPort, type SayHistoryEvent } from './desk/say'
 import { createExplainerQueue } from './desk/edit/explainerQueue'
 import { createDecisions } from './desk/browse/decisions'
 import { createGovernanceConfirm } from './desk/browse/governanceConfirm'
@@ -141,6 +142,12 @@ export type DeskOptions = RouterSyncOptions & {
   writer?: ModelWriter
   /** 对话的 agent 通道（DA-11）；缺省没有（只看描述的测试） */
   agent?: AgentTransport
+  /** SY-9：个人记录（/me，只本机）；缺省不记 */
+  personal?: PersonalPort
+  /** AP-72：履历（回到项目、自测出题）；缺省为空 */
+  history?: () => Promise<SayHistoryEvent[]>
+  /** AP-71：往下追（猜一猜揭晓）；缺省为空 */
+  trace?: (anchor: string) => Promise<string[]>
   /** LY-3、LY-11：工作区的本机记忆（人改过的排布、视图区与侧栏的开合宽度）；缺省不记 */
   memory?: WorkspaceMemory
   /** TV-1（契约 X5）：任务视角——深链参数与取数；源码来源应指向 head 的检出。缺省不是任务视角 */
@@ -566,6 +573,17 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
       sheetHas: id => edit.sheetHas(id),
     },
   })
+  // ── 第二十九轮（ADR-0100）：说一说 / 猜一猜 / 回忆——与「问一问」同一个主语，另一条线（不进对话转录） ──
+  const say = createSay({
+    project: options.project,
+    transport: options.agent ?? NO_AGENT,
+    personal: options.personal ?? NO_PERSONAL,
+    anchor: () => dialogue.state.value.anchor,
+    anchorLabel: () => dialogue.anchorText(dialogue.state.value.anchor),
+    ...(options.history ? { history: options.history } : {}),
+    ...(options.trace ? { trace: options.trace } : {}),
+    todoCount: () => todo.project.value?.count ?? 0,
+  })
   // ── 线 H（ADR-0089）：编辑层——草图的行、总是画出的被改动关系、改动晕与徽标（只在编辑态；校验与改动清单读设计索引，不受影响） ──
   /**
    * 裁决 22：因换带变了归类的关系——改动项里的（设计索引口径），加上画布索引里同一层的（更深一层聚合上来的关系只在画布索引里，X60）
@@ -956,6 +974,8 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     edit,
     workspace,
     dialogue,
+    /** ADR-0100：说与猜（会话里的值；个人记录只本机） */
+    say,
     notes: notesGroup,
     record: recordGroup,
     // 操作
@@ -967,7 +987,8 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     drillInto,
     goTo,
     goUp,
-    select,
+    // L1-2（ADR-0100）：猜一猜 / 回忆在地图上作答时，点模块只切换「猜了」、主语不变
+    select: (sel: Parameters<typeof select>[0]) => (say.pick(sel?.kind === 'module' ? sel.id : null) ? undefined : select(sel)),
     revealRelation,
     revealModule,
     setHover,
