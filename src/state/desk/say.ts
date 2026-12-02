@@ -7,7 +7,20 @@
  * 这一层不判三项回应的对错（智能体判），也不算落点（模型层 / data 线的 trace down）：只排顺序与计数。
  */
 import { shallowRef, type ShallowRef } from 'vue'
-import { approveSay, sayGaps, sayOpenCount, type AgentBlock, type Anchor, type ApproveSay, type SayGap, type SayPurpose, type SayResponse } from '@/model'
+import {
+  approveSay,
+  sayGaps,
+  sayItems,
+  sayOpenCount,
+  SAY_DIMENSIONS,
+  SAY_TEXT_LIMIT,
+  type AgentBlock,
+  type Anchor,
+  type ApproveSay,
+  type SayGap,
+  type SayPurpose,
+  type SayResponse,
+} from '@/model'
 import type { AgentTransport } from './dialogue/ports'
 import type { AgentPush } from './dialogue/state'
 
@@ -107,6 +120,13 @@ export interface SayState {
   /** SY-43（Q2）：检查单里「标待定」的改动项键（按设计；认可时进 say.pending，任务单另列、不进待做） */
   pending: Readonly<Record<string, readonly string[]>>
 }
+
+/** 呈现层经这里取三项回应的维度与条目，不直接依赖模型层（SY-36） */
+export const SAY_DIMS = SAY_DIMENSIONS
+/** 一轮说一说的字数上限（SY-31） */
+export const SAY_MAX_CHARS = SAY_TEXT_LIMIT
+export type { SayResponse }
+export const responseItems = (r: SayResponse, d: (typeof SAY_DIMENSIONS)[number]['key']) => sayItems(r, d)
 
 export const EMPTY_SAY: SayState = { barMode: 'ask', session: null, predict: null, recall: null, reentry: null, pendingRecall: null, pending: {} }
 

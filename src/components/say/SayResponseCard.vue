@@ -5,15 +5,15 @@
  */
 import { computed } from 'vue'
 import { useDesk } from '@/state/inject'
-import { SAY_DIMENSIONS, sayItems, type SayResponse } from '@/model'
+import { SAY_DIMS, responseItems, type SayResponse } from '@/state/desk/say'
 import { sayRefs } from './sayRefs'
 
 const props = defineProps<{ response: SayResponse; approve?: boolean }>()
 const desk = useDesk()
 const refs = sayRefs(desk)
 const rows = computed(() =>
-  SAY_DIMENSIONS.map(d => {
-    const items = sayItems(props.response, d.key)
+  SAY_DIMS.map(d => {
+    const items = responseItems(props.response, d.key)
     const ok = props.response[d.key].ok && !items.length
     return { key: d.key, label: d.label, ok, items }
   }).sort((a, b) => Number(a.ok) - Number(b.ok)),

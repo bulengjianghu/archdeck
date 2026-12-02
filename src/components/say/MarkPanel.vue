@@ -6,7 +6,7 @@
  */
 import { computed } from 'vue'
 import { useDesk } from '@/state/inject'
-import { SAY_DIMENSIONS } from '@/model'
+import { SAY_DIMS } from '@/state/desk/say'
 import { sayRefs } from './sayRefs'
 
 const emit = defineEmits<{ accept: [] }>()
@@ -22,7 +22,7 @@ const unresolved = computed(() => say.unresolved())
 const check = computed(() => m.value.check)
 const checking = computed(() => check.value?.status === 'running')
 const checked = computed(() => check.value?.status === 'done' || check.value?.status === 'error')
-const dimLabel = (k?: string) => SAY_DIMENSIONS.find(d => d.key === k)?.label ?? '缺口'
+const dimLabel = (k?: string) => SAY_DIMS.find(d => d.key === k)?.label ?? '缺口'
 /** 检查单拦着；或 Q2：还有改动没有决定说明、也没标待定（认可端点会拒，SY-13、SY-43） */
 const blocked = computed(() => {
   if (desk.edit.approval.acceptBlocked.value) return desk.edit.approval.acceptBlocked.value

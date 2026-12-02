@@ -259,3 +259,13 @@ export function parseSay(x: unknown): SayRecord | null {
   const pending = [...new Set((Array.isArray(o.pending) ? o.pending : []).filter((k): k is string => typeof k === 'string' && !!k.trim()))]
   return { final, rounds, gaps, pending }
 }
+
+/** CL-8：确认之后，模块引用的结论出了新的现行版或被取代（目标态不算） */
+export interface BasisChange {
+  conclusion: ConclusionId
+  from?: number
+  to?: number
+  supersededBy?: ConclusionId
+  /** 「依据变了：0019·1 第 1 版 → 第 2 版」 */
+  text: string
+}

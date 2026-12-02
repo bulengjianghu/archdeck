@@ -5,7 +5,7 @@
  */
 import { computed, ref } from 'vue'
 import { useDesk } from '@/state/inject'
-import { SAY_TEXT_LIMIT } from '@/model'
+import { SAY_MAX_CHARS } from '@/state/desk/say'
 
 const desk = useDesk()
 const say = desk.say
@@ -41,7 +41,7 @@ function onKey(e: KeyboardEvent) {
         id="say-text"
         v-model="text"
         rows="1"
-        :maxlength="SAY_TEXT_LIMIT"
+        :maxlength="SAY_MAX_CHARS"
         :placeholder="placeholder"
         :disabled="marking"
         data-testid="say-text"

@@ -8,7 +8,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useDesk } from '@/state/inject'
 import type { DocRef } from '@/state/useDeskState'
-import type { Selection } from '@/state/transition/types'
+import type { Selection } from '@/state/useDeskState'
 import { conclusionLabel } from '@/state/desk/browse/principles'
 import { docTitle } from '../dock/docTitle'
 import './principle.css'

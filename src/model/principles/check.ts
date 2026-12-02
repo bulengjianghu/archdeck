@@ -4,9 +4,11 @@
  * 错误级（失效引用、成环）在 validate.ts；锚点（drift / doc-behind / missing）在 anchors.ts。
  * 「声称落实却违反」「依据变了」不另出件：给原有违规件、需复核件加原则标签（tagViolation、CL-8）。
  */
-import { conclusionLabel, parseConclusionRef, type ConclusionId, type Landing, type PrincipleCheckKind, type PrinciplesIndex } from '../contracts/principles'
+import { conclusionLabel, parseConclusionRef, type BasisChange, type ConclusionId, type Landing, type PrincipleCheckKind, type PrinciplesIndex } from '../contracts/principles'
 import type { Issue, ModelIndex } from '../types'
 import { currentVersion, liveVersions, refId, targetVersion } from './index'
+
+export type { BasisChange }
 
 export interface PrincipleFinding {
   kind: PrincipleCheckKind
@@ -185,15 +187,6 @@ export function principleIssues(index: Pick<ModelIndex, 'principles'>): Issue[] 
   return out
 }
 
-/** CL-8：确认之后，模块引用的结论出了新的现行版或被取代（目标态不算） */
-export interface BasisChange {
-  conclusion: ConclusionId
-  from?: number
-  to?: number
-  supersededBy?: ConclusionId
-  /** 「依据变了：0019·1 第 1 版 → 第 2 版」 */
-  text: string
-}
 
 /** CL-8：since = 确认日期（YYYY-MM-DD）；生效日期晚于它的才算（同一天视为确认时已知） */
 export function basisChanges(index: Pick<ModelIndex, 'principles'>, module: string, since: string): BasisChange[] {

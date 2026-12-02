@@ -2,7 +2,7 @@
  * 人确认层的数据类型（Z1–Z6，docs/architecture/governance.md §4.3）：架构师确认过的模块、确认时的摘要与指纹，以及现在相对确认时的状态与差异。
  * 属于模型层的契约，呈现层、命令行与草图归档直接引用。
  */
-import type { BasisChange } from '../principles/check'
+import type { BasisChange } from '../contracts/principles'
 import type { ReviewedEntry, ReviewSummaryDef } from '../types'
 
 /** Z3：已确认 / 需复核 / 未确认 */
