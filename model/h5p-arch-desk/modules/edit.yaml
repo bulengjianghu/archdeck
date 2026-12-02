@@ -258,7 +258,7 @@ modules:
     codeRefs: [vite/write/actions.ts, vite/write/index.ts, vite/write/types.ts]
   - id: access.store.writer.tx
     name: 写事务与决定记录
-    conclusions: [0098-7, 0098-10]
+    conclusions: [0098-7, 0098-10, 0100-3]
     summary: 写锁、日志与临时副本保证写动作要么全落要么不落，并追加决定记录
     parent: access.store.writer
     kind: component

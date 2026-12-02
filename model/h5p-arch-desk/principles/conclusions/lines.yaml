@@ -63,14 +63,19 @@ conclusions:
       - v: 1
         text: 回放不复用关系通道：经由上层画类型色虚线，帧按绑定关系选边，走过的边不加粗
         basedOn: [ SP4 ]
+        state: old
+        at: 2026-10-22
+      - v: 2
+        text: 回放不复用关系通道：经由上层画关系类型色实线并标「经上层」、未建模画红色实线标「未建模」；帧按绑定关系选边，走过的边不加粗
+        basedOn: [ SP4 ]
         rules: [ P15, P17, P5 ]
         state: current
-        at: 2026-10-22
+        at: 2026-12-03
     source:
       - doc: docs/adr/0018-edge-encoding.md
         heading: [ 结论, 4. 回放 ]
         fp: 8cbab466b35d
-        conclusionFp: 521ee96165dc
+        conclusionFp: 17f99d8d8a39
   - id: 0021-1
     name: 上进下出的端口
     theme: lines
@@ -217,6 +222,7 @@ conclusions:
         rules: [ L18, L10, L16 ]
         state: current
         at: 2026-10-27
+    supersedes: [ 0031-14 ]
     source:
       - doc: docs/adr/0031-three-views-and-structure-view.md
         heading: [ 裁决, D. 线型与图例按视图隔离（负责人 2026-10-24 提出，协调者细化） ]
@@ -497,7 +503,7 @@ conclusions:
     versions:
       - v: 1
         text: 展开接收方时交互束按 interface 散开到对应端口点，没写接口的接到节点本体
-        basedOn: [ 0032-14 ]
+        basedOn: [ 0085-1 ]
         rules: [ L23 ]
         state: current
         at: 2026-10-27
@@ -544,15 +550,20 @@ conclusions:
       - v: 1
         text: 只有有端口记号的节点保留进边一侧后半，其余节点进边用整条边
         basedOn: [ SP4 ]
+        state: old
+        at: 2026-10-28
+      - v: 2
+        text: 节点进边一律用整条边（画布已无端口记号，0086-1）
+        basedOn: [ SP4 ]
         rules: [ L11, L13 ]
         state: current
-        at: 2026-10-28
+        at: 2026-12-03
     source:
       - doc: docs/adr/0039-line-clarity-and-actors-left.md
         heading: [ 修订 1：扇入进边用整条边（负责人 2026-10-28，B-08 §6 方案 A；修订 L11、L13，原 T3 裁决 2） ]
         para: 2
         fp: 2161f4916afb
-        conclusionFp: 9876bb873d82
+        conclusionFp: 767cc9b789ac
   - id: 0039-7
     name: 分通道与净距
     theme: lines
@@ -751,20 +762,25 @@ conclusions:
         fp: 1c65b372dffd
         conclusionFp: f61e3c1ef207
   - id: 0047-1
-    name: 线分四级
+    name: 线分三级
     theme: lines
     versions:
       - v: 1
         text: 线分四级：例外常显最醒目、骨架常显安静中灰、环内与可推出聚焦时出现、元素级边展开时出现
         basedOn: [ SP4, 0046-1 ]
+        state: old
+        at: 2026-10-28
+      - v: 2
+        text: 线分三级：例外常显最醒目、骨架常显安静中灰、环内与可推出聚焦时出现；元素级边不上画布，去输入输出端口行
+        basedOn: [ SP4, 0046-1 ]
         rules: [ L43 ]
         state: current
-        at: 2026-10-28
+        at: 2026-12-03
     source:
       - doc: docs/adr/0047-line-salience-and-budget.md
         heading: [ 裁决 ]
         fp: 3c14f96a6513
-        conclusionFp: ee5ab89f4636
+        conclusionFp: 4b92e6d9ce01
   - id: 0047-2
     name: 只引类型改点线
     theme: lines
@@ -836,14 +852,19 @@ conclusions:
       - v: 1
         text: 代码依赖叠加线两端都在本层的常显并走同一束；一端是边界节点的只在聚焦或选中时画，画布角计数
         basedOn: [ SP4, 0048-1 ]
+        state: old
+        at: 2026-10-28
+      - v: 2
+        text: 代码依赖叠加线两端都在本层的常显并走同一束；一端是边界节点的只在聚焦或选中时画
+        basedOn: [ SP4, 0048-1 ]
         rules: [ L44 ]
         state: current
-        at: 2026-10-28
+        at: 2026-12-03
     source:
       - doc: docs/adr/0048-one-line-grammar.md
         heading: [ 裁决 ]
         fp: ecb09609cf77
-        conclusionFp: da25e830c3b2
+        conclusionFp: ef7556dc7bae
   - id: 0048-3
     name: 时间耦合按需显示
     theme: lines
@@ -958,7 +979,7 @@ conclusions:
         rules: [ L64, L37, L13, L17, L20, O10 ]
         state: current
         at: 2026-11-19
-    supersedes: [ 0036-2, 0036-4, 0036-5, 0033-4, 0036-3, 0036-8, 0033-2 ]
+    supersedes: [ 0036-2, 0036-4, 0036-5, 0033-4, 0036-3, 0036-8, 0033-2, 0048-3 ]
     source:
       - doc: docs/adr/0086-canvas-declutter-and-chips.md
         heading: [ 决策 ]
@@ -1119,3 +1140,19 @@ conclusions:
         heading: [ 决策, 2. 画布：静息记号、按级常显、视口层（B，W1、W3） ]
         fp: 69f1f14509e7
         conclusionFp: d1f45828bf50
+  - id: 0099-11
+    name: 画布一通道一义
+    theme: lines
+    versions:
+      - v: 1
+        text: 画布一个通道一个意思：填充色只表差异、描边只表透镜、选中为蓝；模块定尺寸，记号叠加不占位
+        basedOn: [ SP4 ]
+        rules: [ L77 ]
+        state: current
+        at: 2026-12-02
+    source:
+      - doc: docs/adr/0099-principle-support-chain.md
+        heading: [ 决策, 3. 呈现（V1–V7、E1） ]
+        para: 7
+        fp: 15d927ee4e4b
+        conclusionFp: f227eb9e92c3

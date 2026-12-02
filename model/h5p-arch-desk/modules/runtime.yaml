@@ -89,7 +89,7 @@ modules:
     name: 二级图注册
     summary: 把「看」类标签的类型对上正文组件，并给出不可用的原因
     parent: present.desk-view.split
-    conclusions: [0080-2, 0083-6]
+    conclusions: [0080-2, 0083-6, 0099-3]
     responsibility: 视图区二级图的组件表（C7，ADR-0083）：视图标签类型 → 正文组件——输入输出（IoDoc）、矩阵（MatrixView），没登记的标签由视图正文显示占位；viewUnavailable 给出标签暂不可用的原因（根层不提供输入输出；原因由调用方从 desk.facts 取来传入，组件不碰模型层），标签置灰、悬停写原因。二级图只读主语（desk.subject / selection / lens）、只发意图（选中、统一悬停、定位），不持有状态（ADR-0080 决策 2）。履历（HistoryDoc，融合 W4 A6）同样在这张表里登记。
     codeRefs: [src/components/views/registry.ts]
   - id: present.desk-view.split.io

@@ -230,14 +230,19 @@ conclusions:
       - v: 1
         text: 格式错误拦保存，语义提示只拦交给 AI 与定稿，超七只提示
         basedOn: [ SP1, SP7 ]
+        state: old
+        at: 2026-10-23
+      - v: 2
+        text: 格式错误拦写入，语义提示只拦认可与定稿，超七只提示
+        basedOn: [ SP1, SP7 ]
         rules: [ X14, X16, X7f ]
         state: current
-        at: 2026-10-23
+        at: 2026-12-03
     source:
       - doc: docs/adr/0025-sketch-as-thinking-medium.md
         heading: [ 结论 ]
         fp: 25292f1402db
-        conclusionFp: 8be459cc46bb
+        conclusionFp: 67981f63dccb
   - id: 0025-8
     name: 设计级撤销
     theme: design
@@ -808,16 +813,21 @@ conclusions:
       - v: 1
         text: 节点位置由引擎算、草图不存坐标，位置的含义进模型，拖动是改模型的手势
         basedOn: [ SP2, SP6 ]
+        state: old
+        at: 2026-11-19
+      - v: 2
+        text: 节点位置由引擎算、草图不存坐标，位置的含义进模型；界面不拖动改模型，位置含义由智能体改描述
+        basedOn: [ SP2, SP6 ]
         rules: [ X53, X15, L56 ]
         state: current
-        at: 2026-11-19
+        at: 2026-12-03
     supersedes: [ 0063-10 ]
     source:
       - doc: docs/adr/0080-primary-map-and-secondary-views.md
         heading: [ 决策 ]
         para: 2
         fp: abb5e2e93b8a
-        conclusionFp: 89f6f0b56ba6
+        conclusionFp: 8ca748f1ee83
   - id: 0088-1
     name: 草图不存坐标
     theme: design
@@ -893,21 +903,26 @@ conclusions:
         fp: 937481af6905
         conclusionFp: 5cc32ce86d22
   - id: 0089-1
-    name: 草图即浏览画布加编辑层
+    name: 草图即浏览画布
     theme: design
     versions:
       - v: 1
         text: 草图打开就是浏览的画布（同一布局引擎、行与带、线语法、折叠、芯片），只多一层编辑层
         basedOn: [ SP4, 0080-1 ]
+        state: old
+        at: 2026-11-19
+      - v: 2
+        text: 草图打开就是浏览的画布（同一布局引擎、行与带、线语法、折叠、芯片），只多改动标记，不带编辑层
+        basedOn: [ SP4, 0080-1 ]
         rules: [ X56 ]
         state: current
-        at: 2026-11-19
+        at: 2026-12-03
     supersedes: [ 0025-9, 0066-5, 0070-9 ]
     source:
       - doc: docs/adr/0089-one-canvas-for-browse-and-sketch.md
         heading: [ 决策 ]
         fp: 65f03a724a1d
-        conclusionFp: 343096c54109
+        conclusionFp: 6e751e93b1d9
   - id: 0089-3
     name: 拖动换带手势
     theme: design
@@ -1055,3 +1070,50 @@ conclusions:
         heading: [ 决策, 8. 设计模式内部：只读「看设计」（H） ]
         fp: 80e0bf9f4708
         conclusionFp: bb58838d117c
+  - id: 0099-9
+    name: 原则只经设计改
+    theme: design
+    versions:
+      - v: 1
+        text: 结论只经设计修订或取代；认可设计即认可结论变化，先以目标态出现，归档时才生效为现行
+        basedOn: [ SP8, SP7, 0074-1 ]
+        rules: [ CL-9, CL-10 ]
+        state: current
+        at: 2026-12-02
+    source:
+      - doc: docs/adr/0099-principle-support-chain.md
+        heading: [ 决策, 2. 版本与演化（M4、E2、E3） ]
+        para: 4
+        fp: 977ec2d8ac58
+        conclusionFp: abd6d8eaf56e
+  - id: 0100-4
+    name: 决定要有根
+    theme: design
+    versions:
+      - v: 1
+        text: 设计里每条决定写明基于哪些原则 / 结论或修订 / 取代哪条，无根的认可前拦下；旧设计不追溯
+        basedOn: [ SP8, SP7 ]
+        rules: [ SY-11, CL-11, M37, AP-77 ]
+        state: current
+        at: 2026-12-02
+    source:
+      - doc: docs/adr/0100-say-and-predict.md
+        heading: [ 决策, 4. 决定要有根（⑨、E3） ]
+        fp: adf8629b1194
+        conclusionFp: 8a62f07f59dd
+  - id: 0100-7
+    name: 缺口分两类
+    theme: design
+    versions:
+      - v: 1
+        text: 可标记缺口并认可：理解缺口计数并公开记录；设计未定不计数，改动在任务单标「待定，先不实现」
+        basedOn: [ SP3 ]
+        rules: [ SY-5, SY-6, SY-7, SY-8, SY-13, DR-26 ]
+        state: current
+        at: 2026-12-02
+    source:
+      - doc: docs/adr/0100-say-and-predict.md
+        heading: [ 决策, 2. 认可前说一说（G2、M1、N1、P1、P2） ]
+        para: 6
+        fp: b8144c467261
+        conclusionFp: 736c1456a00c

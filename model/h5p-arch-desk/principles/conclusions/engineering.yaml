@@ -107,7 +107,7 @@ conclusions:
     versions:
       - v: 1
         text: 项目视图按路由懒加载，第三方库按用途拆块
-        basedOn: [ SP9 ]
+        basedOn: [ SP7 ]
         state: current
         at: 2026-10-21
     source:
@@ -244,7 +244,7 @@ conclusions:
     versions:
       - v: 1
         text: 依赖自描述结构的单测与全部 E2E 读某时刻冻结的描述连同按提交检出的源码
-        basedOn: [ SP9 ]
+        basedOn: [ SP7 ]
         rules: [ L54 ]
         state: current
         at: 2026-11-17
@@ -266,7 +266,7 @@ conclusions:
     source:
       - doc: docs/adr/0077-frozen-fixtures-and-isolated-e2e.md
         heading: [ 修订 1：交叉进棘轮、天花板下调、第二份夹具（第二十九轮 F0，2026-12-02） ]
-        fp: 84591c062903
+        fp: 0e996b179437
         conclusionFp: 25c6d932f0bf
   - id: 0081-5
     name: elk 退出
@@ -326,3 +326,48 @@ conclusions:
         heading: [ 决策, 11. 撤入口的次序 ]
         fp: b330b927220a
         conclusionFp: e4f8e9a5238f
+  - id: 0103-1
+    name: 磁盘缓存只存必同
+    theme: engineering
+    versions:
+      - v: 1
+        text: 磁盘只缓存同输入必同结果的导入摘要与 git 历史，文件名带解析代码指纹，坏了按无缓存处理
+        basedOn: [ SP1 ]
+        rules: [ PF-1 ]
+        state: current
+        at: 2026-12-02
+    source:
+      - doc: docs/adr/0103-resident-service-and-cold-start.md
+        heading: [ 决策 ]
+        fp: 9ffb97d6be4c
+        conclusionFp: 6cb33fcd0626
+  - id: 0103-2
+    name: 项目列表分两段
+    theme: engineering
+    versions:
+      - v: 1
+        text: 项目列表第一段只读描述即返回，健康度、摘要与本地状态在第二段按项目分步并先给别的请求让路
+        basedOn: [ SP1 ]
+        rules: [ PF-2, PF-3 ]
+        state: current
+        at: 2026-12-02
+    source:
+      - doc: docs/adr/0103-resident-service-and-cold-start.md
+        heading: [ 决策 ]
+        fp: 9ffb97d6be4c
+        conclusionFp: ba5f3d9eb6cd
+  - id: 0103-3
+    name: 守护进程常驻
+    theme: engineering
+    versions:
+      - v: 1
+        text: npm run serve 起守护进程，崩溃退避拉起、卡死按健康检查重起，保留端口一律拒绝，launchd 只打印不代装
+        basedOn: [ SP1 ]
+        rules: [ PF-4 ]
+        state: current
+        at: 2026-12-02
+    source:
+      - doc: docs/adr/0103-resident-service-and-cold-start.md
+        heading: [ 决策 ]
+        fp: 9ffb97d6be4c
+        conclusionFp: 016dd500f877

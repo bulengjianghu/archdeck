@@ -300,7 +300,7 @@ conclusions:
     versions:
       - v: 1
         text: 把手 = 交互束内各关系的 interface 对应的不同表面元素，归接收方之下某个子模块，只读描述
-        basedOn: [ SP1, 0032-14 ]
+        basedOn: [ SP1, 0085-1 ]
         rules: [ L20b, O4 ]
         state: current
         at: 2026-10-27

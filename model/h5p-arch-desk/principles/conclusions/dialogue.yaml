@@ -556,3 +556,18 @@ conclusions:
         heading: [ 决策, 6. 走通目标与本轮补齐 ]
         fp: 6862a49c48cc
         conclusionFp: 75b681d98cff
+  - id: 0100-6
+    name: 协议技能只引导
+    theme: dialogue
+    versions:
+      - v: 1
+        text: 智能体协议做成技能 arch-say-first，只引导不控制，不替人写复述、不打分，跳过只记一笔
+        basedOn: [ SP3 ]
+        rules: [ SY-16 ]
+        state: current
+        at: 2026-12-02
+    source:
+      - doc: docs/adr/0100-say-and-predict.md
+        heading: [ 决策, 6. 智能体协议做成技能，只引导不控制（G3） ]
+        fp: f3ca6e015fb8
+        conclusionFp: 5187d7516dcc

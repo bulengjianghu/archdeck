@@ -470,7 +470,7 @@ conclusions:
         conclusionFp: 6baf223aa381
       - doc: docs/adr/0077-frozen-fixtures-and-isolated-e2e.md
         heading: [ 修订 1：交叉进棘轮、天花板下调、第二份夹具（第二十九轮 F0，2026-12-02） ]
-        fp: 84591c062903
+        fp: 0e996b179437
         conclusionFp: 6baf223aa381
   - id: 0090-4
     name: 次序规则
@@ -637,3 +637,18 @@ conclusions:
         heading: [ 决策, 4. 核对分组与只给结论（E2、E4） ]
         fp: f1306fe6abd6
         conclusionFp: 10836392fb81
+  - id: 0099-4
+    name: 原则核对进待办
+    theme: governance
+    versions:
+      - v: 1
+        text: 原则类问题作为一个种类进 desk.todo 的待修 / 待确认分组，不另开健康页；失效引用是 lint:model 错误
+        basedOn: [ SP7, 0093-1 ]
+        rules: [ TD-29, TD-30, TD-31, CL-7, EV-23 ]
+        state: current
+        at: 2026-12-02
+    source:
+      - doc: docs/adr/0099-principle-support-chain.md
+        heading: [ 决策, 4. 原则类核对进 `desk.todo`（R3、M3） ]
+        fp: 13e2e75a5982
+        conclusionFp: 06aff13978fb

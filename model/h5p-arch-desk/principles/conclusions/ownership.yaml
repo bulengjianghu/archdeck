@@ -251,22 +251,33 @@ conclusions:
         fp: 39f45da854b2
         conclusionFp: edc1e2f8a142
   - id: 0098-2
-    name: 界面只看问认可
+    name: 界面看问说认可
     theme: ownership
     versions:
       - v: 1
         text: 界面只有看、问、认可三种动作，其余写操作只在 CLI / MCP 由智能体执行，不留编辑隐藏开关
         basedOn: [ SP2, SP3 ]
         for: [ GO2 ]
-        rules: [ PO-2, PO-3, PO-9, PO-24 ]
-        state: current
+        state: old
         at: 2026-12-01
+      - v: 2
+        text: 界面只有看、问、说、认可四种动作；说是复述与预测，不写描述、不改任何文件，其余写操作只在 CLI / MCP
+        basedOn: [ SP3, SP1 ]
+        for: [ GO2 ]
+        rules: [ SY-1, PO-10, AP-74 ]
+        state: current
+        at: 2026-12-02
     supersedes: [ 0024-2, 0024-3, 0025-8, 0025-9, 0063-1, 0063-5, 0063-7, 0066-7, 0066-8, 0066-9, 0068-4, 0068-5, 0066-15, 0068-7, 0070-2, 0070-7, 0070-8, 0071-2, 0071-3, 0071-6, 0088-5, 0088-6, 0088-7, 0089-3, 0089-4, 0089-7, 0089-8, 0065-6, 0066-13 ]
     source:
       - doc: docs/adr/0098-standalone-product-and-agent-interface.md
         heading: [ 决策, 2. 界面只有三种动作：看、问、认可 ]
         fp: 5a7090cb8580
-        conclusionFp: 5c36f69802af
+        conclusionFp: a4905ec22683
+      - doc: docs/adr/0100-say-and-predict.md
+        heading: [ 决策, 1. 界面动作：看 · 问 · 说 · 认可（G1） ]
+        para: 2
+        fp: 0806d4f352e1
+        conclusionFp: a4905ec22683
   - id: 0098-7
     name: 所有写动作留决定记录
     theme: ownership
@@ -330,3 +341,65 @@ conclusions:
         para: 2
         fp: a4dd738091f2
         conclusionFp: 365fea62ce32
+  - id: 0099-5
+    name: 原则写入全在智能体
+    theme: ownership
+    versions:
+      - v: 1
+        text: 原则的回填、追溯与核对写入全在智能体（CLI / MCP），人在界面只看、问、说、认可，不编辑原则
+        basedOn: [ SP2, 0098-2 ]
+        rules: [ AP-76, AP-78 ]
+        state: current
+        at: 2026-12-02
+    source:
+      - doc: docs/adr/0099-principle-support-chain.md
+        heading: [ 决策, 5. 分工（00 §4） ]
+        fp: 4931b16b09bf
+        conclusionFp: c50824d38727
+  - id: 0099-10
+    name: 回填经 bootstrap
+    theme: ownership
+    versions:
+      - v: 1
+        text: 首次回填由智能体 principles write --bootstrap 一次性写入，人认可后 arch own 登记，之后不再经它写
+        basedOn: [ SP2, SP9 ]
+        rules: [ CL-14, AP-76, DR-27 ]
+        state: current
+        at: 2026-12-02
+    source:
+      - doc: docs/adr/0099-principle-support-chain.md
+        heading: [ 决策, 2. 版本与演化（M4、E2、E3） ]
+        para: 4
+        fp: 977ec2d8ac58
+        conclusionFp: 78c90e1c12de
+  - id: 0099-13
+    name: 确认随依据失效
+    theme: ownership
+    versions:
+      - v: 1
+        text: 模块确认后所引结论有新版本生效或被取代，确认降为需复核，并进 Z3 原有那一件
+        basedOn: [ SP3 ]
+        rules: [ CL-8, Z3 ]
+        state: current
+        at: 2026-12-02
+    source:
+      - doc: docs/adr/0099-principle-support-chain.md
+        heading: [ 决策, 4. 原则类核对进 `desk.todo`（R3、M3） ]
+        para: 8
+        fp: 7bef7728c375
+        conclusionFp: 4b6a366cca33
+  - id: 0101-3
+    name: 描述住进项目
+    theme: ownership
+    versions:
+      - v: 1
+        text: 描述最终住进被描述项目自己的仓库 arch/，锚点路径一律相对源码根，迁移不改写
+        basedOn: [ SP2, SP9 ]
+        rules: [ AN-9 ]
+        state: current
+        at: 2026-12-02
+    source:
+      - doc: docs/adr/0101-anchors-and-fingerprints.md
+        heading: [ 决策, 3. 描述住进项目（C6，下一轮） ]
+        fp: 979964d188f9
+        conclusionFp: e8d7fe77b241

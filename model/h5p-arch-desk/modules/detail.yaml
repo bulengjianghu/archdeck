@@ -36,12 +36,12 @@ modules:
     codeRefs: [index.html, env.d.ts, src/main.ts, src/App.vue, src/styles.css, src/components/ServerBanner.vue]
   - id: present.project-list
     name: 项目列表主页
-    conclusions: [0020-5, 0095-6]
+    conclusions: [0095-6, 0103-2]
     summary: 一行一个项目，列本地状态、核对件数与推进中的设计，点击进入
     abstraction: 只读接入层附好健康度与本地状态的项目摘要，一行一个项目（项目名 · 状态 · 核对 · 推进中的设计 · 打开，IA-26），自身不加载任何项目的描述。
     principle: 两段取数（IA-82）：先请求 projects.json 出列表，再请求 projects.json?local=1 补本地状态（未检查 / 无待办 / 有待办,「新增 k」，IA-27、IA-81），到之前写「检查中…」；核对未检查时写「—」不写 0；「待你认可 N」单独一枚胶囊、不与件数相加（IA-28）；健康度明细悬停「状态」胶囊出、单击钉住、Esc 或点外面收起。
     invariants:
-      - 只请求 projects.json（及其 ?local=1）一个端点，不加载任何项目的描述
+      - { text: 只请求 projects.json（及其 ?local=1）一个端点，不加载任何项目的描述, conclusion: 0103-2 }
       - 不注入 DeskState，与项目视图的会话状态无关
     codeRefs: [src/components/ProjectList.vue]
   - id: present.version
@@ -93,7 +93,7 @@ modules:
     codeRefs: [vite/archModelPlugin.ts, vite/gixPlugin.ts, vite/readHealth.ts, vite/readLocal.ts, vite.config.ts]
   - id: access.store.reader
     name: 描述读取
-    conclusions: [0001-1, 0002-1, 0024-5]
+    conclusions: [0001-1, 0002-1, 0024-5, 0103-2]
     summary: 发现项目与版本，读出描述原文与项目摘要
     abstraction: 按目录约定发现项目与版本、只搬运文本，描述的含义一律交给模型层的 loadModel 解释。
     invariants:
@@ -122,7 +122,7 @@ modules:
     invariants:
       - types.ts 不引用任何模块，契约文件之间只互相引用
       - 不引用加载、投影、治理等计算模块
-    conclusions: [0003-10, 0022-2, 0026-3, 0027-1, 0053-1, 0053-3, 0053-4, 0053-5]
+    conclusions: [0003-10, 0022-2, 0026-3, 0027-1, 0053-1, 0053-3, 0053-4, 0053-5, 0099-1, 0099-7]
     codeRefs: [src/model/contracts/**, src/model/types.ts, src/model/names.ts, src/model/project-summary.ts, src/model/design.ts, src/model/scenario/types.ts, src/model/source/types.ts, src/model/governance/types.ts, src/model/intent/types.ts, src/model/rework/types.ts, src/model/review/types.ts, src/model/evolution/types.ts, src/model/contract.ts, schema/arch-file.schema.json, src/integration/gix/client.ts, src/integration/gix/paths.ts, src/integration/gix/history.ts]
   - id: model.pipeline
     name: 加载流水线
@@ -347,7 +347,7 @@ modules:
     name: 依赖图例
     summary: 说明事实态与对照态里依赖线的形态、规则与指标记号
     parent: present.canvas.legend
-    conclusions: [0031-14, 0058-1]
+    conclusions: [0031-15, 0058-1]
     responsibility: 事实态（与对照态的依赖线）图例的几节（L19、D-26，ADR-0031，ADR-0058）：「线」（StructureLegend）——元素级边四种形态的端点记号（全部虚线，ADR-0035）、「只引类型」开关行（浅色点线，带本层收起条数，L45；交互使用与值使用在画布上同画、没有记号可解码，不列）、粗细（WidthRow）；「规则」（RuleLegend）——违规红晕、本层环编号 ↻N，有才列；「指标」（MetricLegend）——入 Ca · 出 Ce 角标、不稳定度三档色条，口径在悬停（K16、L17）。束的概念在帮助；收起与例外的计数、表面 W、越过入口、逆稳定、共用件折叠、表面元素四类与 +N 是写字的角标或悬停 / 选中才画出的线，归脚注（TempLegend）。只看交互使用 / 只看未解释 / 总是展开表面没有自己的记号，在「显示 ▾」。示意线由 StructureSwatch 按与边组件共用的 depStyle 画出、颜色取 styles.css 的同一套变量；没有代码事实的版本对照、事实两态置灰，不列这几节。
     codeRefs: [src/components/display/StructureLegend.vue, src/components/display/StructureSwatch.vue, src/components/display/RuleLegend.vue, src/components/display/MetricLegend.vue]
 
@@ -393,7 +393,7 @@ modules:
       - 派生只有 computed：不建可写状态、不调 dispatch
   - id: state.desk.browse.versions
     name: 版本与对比基线（desk.versions）
-    conclusions: [0002-2, 0002-3, 0013-1, 0020-6, 0076-1]
+    conclusions: [0002-2, 0002-3, 0013-1, 0020-6, 0076-1, 0099-12]
     summary: 给出设计版本相对对比基线的差异与基线漂移
     parent: state.desk.browse
     responsibility: 设计版本下持有设计信息与本轮、对比基线（当前版本 / 上一轮）的索引；派生差异与基线漂移（载荷带的基线——base.commit 那一版描述——与当前版本的 source.commit 不一致；没带基线时不判断，E4）。

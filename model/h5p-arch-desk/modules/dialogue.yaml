@@ -6,7 +6,7 @@ modules:
   # ── 模型层：放在人确认层之下——重讲判别与引用都要用题解的查找与检查（model.review.explainer），确认层的规则只许依赖类型契约 ──
   - id: model.review.dialogue
     name: 对话的模型
-    conclusions: [0063-8, 0065-1, 0065-4, 0065-5, 0069-6]
+    conclusions: [0063-8, 0065-1, 0065-4, 0065-5, 0069-6, 0098-2, 0100-2]
     summary: 构造一轮的上下文包，校验产出并判别重讲
     parent: model.review
     kind: component
@@ -32,6 +32,7 @@ modules:
   # sketch-editor2：对话会话是 DeskState 会话层的成员（与浏览、编辑并列，各持有一个值）
   - id: state.desk.dialogue
     name: 对话会话
+    conclusions: [0098-2, 0100-2]
     summary: '以一个值记下对话的转录、锚点与运行状态，可预填并展开对话条'
     parent: state.desk
     kind: component
@@ -89,7 +90,7 @@ modules:
   # ── 呈现层：对话条 ──
   - id: present.desk-view.split.dialogue
     name: 对话条
-    conclusions: [0071-4, 0071-5, 0071-7, 0092-6]
+    conclusions: [0071-4, 0071-5, 0071-7, 0092-6, 0098-2]
     summary: 在视图区底部的对话条里问系统、改草图、重讲题解与画设计稿
     parent: present.desk-view.split
     kind: component

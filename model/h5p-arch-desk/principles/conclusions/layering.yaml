@@ -128,14 +128,19 @@ conclusions:
       - v: 1
         text: 普通层次按本层值依赖分层，被依赖的在下、入口在上，环合为一组同层；交互边与只引类型不影响层号
         basedOn: [ SP1 ]
+        state: old
+        at: 2026-10-28
+      - v: 2
+        text: 未声明分层时按本层值依赖深度定上下位置（被依赖的在下、入口在上，环合为一组同排），只作摆放与证据、不称层；交互边与只引类型不影响
+        basedOn: [ SP1 ]
         rules: [ L28 ]
         state: current
-        at: 2026-10-28
+        at: 2026-12-03
     source:
       - doc: docs/adr/0038-tiers-by-dependency.md
         heading: [ 裁决 ]
         fp: 23b59dd4a0e6
-        conclusionFp: 7615758141ae
+        conclusionFp: e5304c3c552d
   - id: 0038-3
     name: 声明的层优先
     theme: layering
@@ -201,35 +206,45 @@ conclusions:
         fp: 7ef8485c5db9
         conclusionFp: 7d659015e971
   - id: 0044-1
-    name: 层号对全集算
+    name: 深度对全集算
     theme: layering
     versions:
       - v: 1
         text: 层号、环组与层带门槛按展开后的全部子模块计算，折叠只决定画多少个节点
         basedOn: [ SP4, SP5 ]
+        state: old
+        at: 2026-10-28
+      - v: 2
+        text: 依赖深度与环组按展开后的全部子模块计算，折叠只决定画多少个节点
+        basedOn: [ SP4, SP5 ]
         rules: [ L39 ]
         state: current
-        at: 2026-10-28
+        at: 2026-12-03
     source:
       - doc: docs/adr/0044-fold-and-tiers-orthogonal.md
         heading: [ 裁决 ]
         fp: 8e6b72b3b171
-        conclusionFp: 28ecf9feb3d8
+        conclusionFp: bdcdb4fe90ce
   - id: 0044-2
-    name: 「+N」标层跨度
+    name: 「+N」不写跨度
     theme: layering
     versions:
       - v: 1
         text: 折叠占位块放在成员中最上的一层，写「折叠 N · 第 X–Y 层」
         basedOn: [ SP5 ]
+        state: old
+        at: 2026-10-28
+      - v: 2
+        text: 折叠占位块放在成员中最上的一排，只写折叠的模块数，不写层跨度
+        basedOn: [ SP5 ]
         rules: [ L39 ]
         state: current
-        at: 2026-10-28
+        at: 2026-12-03
     source:
       - doc: docs/adr/0044-fold-and-tiers-orthogonal.md
         heading: [ 裁决 ]
         fp: 8e6b72b3b171
-        conclusionFp: edb51523b81e
+        conclusionFp: 2d36b51583a7
   - id: 0044-3
     name: 展开即解压
     theme: layering
@@ -533,15 +548,20 @@ conclusions:
       - v: 1
         text: 非根草图按挂载点的 strata 画层带、未归层单列；拖进另一条带 = 换层
         basedOn: [ SP4 ]
+        state: old
+        at: 2026-11-13
+      - v: 2
+        text: 非根草图按挂载点的 strata 画层带、未归层单列；换层由智能体改描述，界面不拖
+        basedOn: [ SP4 ]
         rules: [ X31 ]
         state: current
-        at: 2026-11-13
+        at: 2026-12-03
     source:
       - doc: docs/adr/0066-one-round-full-edit-and-precise-endpoints.md
         heading: [ 修订：第二十三轮走查补丁（C23–C25，2026-11-13） ]
         para: 2
         fp: e6839a75b431
-        conclusionFp: 966ef7640df9
+        conclusionFp: a2045a04a1b5
   - id: 0074-2
     name: 同一处分层只留一处
     theme: layering
@@ -627,7 +647,7 @@ conclusions:
         rules: [ U2, ST-8 ]
         state: current
         at: 2026-11-20
-    supersedes: [ 0052-1, 0052-5, 0052-3 ]
+    supersedes: [ 0052-1, 0052-5, 0052-3, 0088-2, 0088-3, 0088-4 ]
     source:
       - doc: docs/adr/0090-strata-are-modules.md
         heading: [ 决策, 1. 四个词 ]

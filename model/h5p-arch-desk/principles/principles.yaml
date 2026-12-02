@@ -16,6 +16,25 @@ themes:
   - { id: engineering, name: 工程与文档 }
 sources:
   readonly: ['docs/adr/**']
+  # 来源登记（AN-6，第二十九轮 C4）：历史 ADR 按 readonly 是「来源 · 只读」（裁定 A1），不逐篇登记；
+  # 方案类文档（03 模块表、04 字段表）已由结构取代；其余文档仍是来源。
+  docs:
+    - { doc: docs/03-architecture.md, fate: replaced, replacedBy: ['m:model', 'm:access', 'm:state', 'm:present'], note: 03 模块表退役，模块与分层由描述（modules/、skeleton）给出 }
+    - { doc: docs/04-description-format.md, fate: replaced, replacedBy: ['m:model.types'], note: 04 字段表改为由 schema 与契约类型生成 }
+    - { doc: docs/01-requirements.md, fate: source }
+    - { doc: docs/02-domain.md, fate: source, note: 领域规则仍以 02 为准，结论的 rules 落点指向它 }
+    - { doc: docs/README.md, fate: source }
+    - { doc: docs/system/README.md, fate: source, note: 目标与原则的出处（GO1–GO3、SP1–SP9 锚到这里） }
+    - { doc: docs/system/seeing.md, fate: source }
+    - { doc: docs/architecture/agent-interface.md, fate: source }
+    - { doc: docs/architecture/evolution.md, fate: source }
+    - { doc: docs/architecture/governance.md, fate: source }
+    - { doc: docs/architecture/loading-and-versions.md, fate: source }
+    - { doc: docs/architecture/projection.md, fate: source }
+    - { doc: docs/architecture/scenario.md, fate: source }
+    - { doc: docs/architecture/source.md, fate: source }
+    - { doc: docs/architecture/view-state.md, fate: source }
+    - { doc: docs/architecture/workbench.md, fate: source }
 principles:
   - id: SP1
     name: 心智模型优先

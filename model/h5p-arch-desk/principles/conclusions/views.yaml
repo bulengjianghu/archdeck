@@ -91,14 +91,19 @@ conclusions:
       - v: 1
         text: 运行视角舞台补齐全部分支帧端点对应的节点，切换分支布局不变
         basedOn: [ SP1 ]
+        state: old
+        at: 2026-10-20
+      - v: 2
+        text: 回放舞台补齐全部分支帧端点对应的节点，切换分支布局不变
+        basedOn: [ SP1 ]
         rules: [ P12 ]
         state: current
-        at: 2026-10-20
+        at: 2026-12-03
     source:
       - doc: docs/adr/0005-phase2-implementation-refinements.md
         heading: [ 结论 ]
         fp: c88aceaf9a94
-        conclusionFp: e92350386263
+        conclusionFp: 286d96608da2
   - id: 0005-5
     name: 舞台不受显示开关影响
     theme: views
@@ -106,14 +111,19 @@ conclusions:
       - v: 1
         text: 运行视角下舞台不受关系类型、边界节点、只看现状等显示开关影响
         basedOn: [ SP5 ]
+        state: old
+        at: 2026-10-20
+      - v: 2
+        text: 回放中舞台不受关系类型、边界节点、只看现状等显示开关影响
+        basedOn: [ SP5 ]
         rules: [ L9 ]
         state: current
-        at: 2026-10-20
+        at: 2026-12-03
     source:
       - doc: docs/adr/0005-phase2-implementation-refinements.md
         heading: [ 结论 ]
         fp: c88aceaf9a94
-        conclusionFp: e653911027da
+        conclusionFp: 8052226ce9ce
   - id: 0005-6
     name: 下钻即钉住被下钻模块
     theme: views
@@ -218,20 +228,25 @@ conclusions:
         fp: e736bdeadd52
         conclusionFp: fbdf34a2ec05
   - id: 0008-4
-    name: 运行视角关系按需显示
+    name: 回放中关系按需显示
     theme: views
     versions:
       - v: 1
         text: 运行视角舞台默认只显示参与场景的节点与边，交互关系隐藏、淡显、全显三档且可从面板临时显示
         basedOn: [ SP4 ]
+        state: old
+        at: 2026-10-21
+      - v: 2
+        text: 回放舞台默认只显示参与场景的节点与边，交互关系隐藏、淡显、全显三档且可从面板临时显示
+        basedOn: [ SP4 ]
         rules: [ V5, V8, V9 ]
         state: current
-        at: 2026-10-21
+        at: 2026-12-03
     source:
       - doc: docs/adr/0008-run-view-focus.md
         heading: [ 结论, 4. 运行视角下静态关系按需呈现（V5、V8、V9） ]
         fp: c83a2374798f
-        conclusionFp: 492150680fef
+        conclusionFp: b60c1bc4bddb
   - id: 0008-6
     name: 调用与返回配对
     theme: views
@@ -297,14 +312,19 @@ conclusions:
       - v: 1
         text: 运行视角隐藏模式下悬停可见节点，临时淡显它的交互边与对端，移开即收回
         basedOn: [ 0008-4 ]
+        state: old
+        at: 2026-10-21
+      - v: 2
+        text: 回放隐藏模式下悬停可见节点，临时淡显它的交互边与对端，移开即收回
+        basedOn: [ 0008-4 ]
         rules: [ V10 ]
         state: current
-        at: 2026-10-21
+        at: 2026-12-03
     source:
       - doc: docs/adr/0010-aside-bar-and-hover-reveal.md
         heading: [ 结论, 3. 悬停临时显示静态关系（新增 V10） ]
         fp: e0854d6749d2
-        conclusionFp: aac148dafdaa
+        conclusionFp: 7462a76c2983
   - id: 0011-1
     name: 钉住当前层次按跟随
     theme: views
@@ -927,6 +947,7 @@ conclusions:
         rules: [ IO-1, IO-3, IO-6 ]
         state: current
         at: 2026-11-19
+    supersedes: [ 0032-5, 0032-14 ]
     source:
       - doc: docs/adr/0085-io-port-rows.md
         heading: [ 决策 ]
@@ -1038,3 +1059,35 @@ conclusions:
         para: 3
         fp: 7d93cb6a2d75
         conclusionFp: 2ccfd0690a6a
+  - id: 0099-3
+    name: 原则页不占画布
+    theme: views
+    versions:
+      - v: 1
+        text: 竖栏加「原则」页只把侧栏换成目标 / 原则树，画布仍是模块地图；支撑链与履历是视图区二级图，落点用透镜描边
+        basedOn: [ SP1, 0080-1, 0080-2 ]
+        rules: [ CL-15, CL-16 ]
+        state: current
+        at: 2026-12-02
+    source:
+      - doc: docs/adr/0099-principle-support-chain.md
+        heading: [ 决策, 3. 呈现（V1–V7、E1） ]
+        para: 2
+        fp: fb201afcf2f2
+        conclusionFp: 53c59ded1fa1
+  - id: 0099-12
+    name: 演化用全局对比基线
+    theme: views
+    versions:
+      - v: 1
+        text: 演化不另开视角，全局一个对比基线让地图与支撑链同时用同一套增 / 改 / 删颜色标差异
+        basedOn: [ SP1 ]
+        rules: [ CL-13 ]
+        state: current
+        at: 2026-12-02
+    source:
+      - doc: docs/adr/0099-principle-support-chain.md
+        heading: [ 决策, 3. 呈现（V1–V7、E1） ]
+        para: 6
+        fp: 69eba66fac6c
+        conclusionFp: 43186b05ddd6

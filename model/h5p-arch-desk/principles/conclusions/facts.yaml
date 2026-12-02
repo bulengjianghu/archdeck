@@ -518,14 +518,20 @@ conclusions:
       - v: 1
         text: 选中交互画承载链（中性深灰依赖虚线、缺段断口、段标签写角色与元素），反查按承载链命中
         basedOn: [ SP5 ]
+        state: old
+        at: 2026-11-19
+      - v: 2
+        text: 选中交互在画布上画模块尺度的承载链（中性深灰依赖虚线、缺段断口）；承载反查与元素细节进「依据 ›」
+        basedOn: [ SP5 ]
         rules: [ V23, L22 ]
         state: current
-        at: 2026-11-19
+        at: 2026-12-03
+    supersedes: [ 0032-11 ]
     source:
       - doc: docs/adr/0087-lens-contrast-and-carrier-chain.md
         heading: [ 决策 ]
         fp: 56c8c598d1a1
-        conclusionFp: 215a4bdf3c6a
+        conclusionFp: 0df50a3fdbc6
   - id: 0093-5
     name: 热度给排名
     theme: facts

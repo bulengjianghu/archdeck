@@ -155,15 +155,20 @@ conclusions:
       - v: 1
         text: 进入场景选中场景，运行视角 Esc 回到进度所在步骤，下钻选中被下钻模块，返回上级选中刚离开的模块
         basedOn: [ 0012-1 ]
+        state: old
+        at: 2026-10-21
+      - v: 2
+        text: 进入场景选中场景，下钻选中被下钻模块，返回上级选中刚离开的模块（Esc 只取消选中，见 0020-11）
+        basedOn: [ 0012-1 ]
         rules: [ R12, V3, V4, N2, N8 ]
         state: current
-        at: 2026-10-21
+        at: 2026-12-03
     supersedes: [ 0005-6 ]
     source:
       - doc: docs/adr/0012-unified-selection.md
         heading: [ 结论, 3. 进入场景、Esc、层次切换 ]
         fp: fbc4979a65c1
-        conclusionFp: 2e080bf18a05
+        conclusionFp: 2280dfcb38c6
   - id: 0012-5
     name: 面板按选中分派
     theme: workspace
@@ -980,14 +985,19 @@ conclusions:
       - v: 1
         text: 一行进图例正文须全过三问：画布上不会自己说话、此刻在画面上、是解码不是讲解；一行一个记号一个短语
         basedOn: [ SP4, SP6 ]
+        state: old
+        at: 2026-11-02
+      - v: 2
+        text: 一行进图例正文须全过三问：画布上不会自己说话、此刻在画面上、是解码不是讲解；一行一个记号一个短语；关着的开关行例外，常列淡色以便再打开
+        basedOn: [ SP4, SP6 ]
         rules: [ L47, L50 ]
         state: current
-        at: 2026-11-02
+        at: 2026-12-03
     source:
       - doc: docs/adr/0058-legend-by-visual-channel.md
         heading: [ 结论, 0. 准入三问（L47 修订） ]
         fp: 37c234d96618
-        conclusionFp: 220c211a92ef
+        conclusionFp: 1ad938a85ac0
   - id: 0059-1
     name: 系统核对卡三行
     theme: workspace
@@ -1073,19 +1083,24 @@ conclusions:
         fp: 52631c0fbbd8
         conclusionFp: 1215c0a92bc0
   - id: 0060-4
-    name: 理解卡准入三问
+    name: 描述标签准入三问
     theme: workspace
     versions:
       - v: 1
         text: 理解卡不复述画布已有的，决定判断的句子全文不截断，清单只写名字；标题视觉权重不低于正文
         basedOn: [ SP4, SP6 ]
-        state: current
+        state: old
         at: 2026-11-02
+      - v: 2
+        text: 描述标签不复述画布已有的，决定判断的句子全文不截断，清单只写名字；标题视觉权重不低于正文
+        basedOn: [ SP4, SP6 ]
+        state: current
+        at: 2026-12-03
     source:
       - doc: docs/adr/0060-understand-card-intent-first.md
         heading: [ 结论, 0. 理解卡的准入三问（PC-13 的理解卡面） ]
         fp: 9134dd49b62e
-        conclusionFp: b3eb6413d983
+        conclusionFp: cfc2f75b359b
   - id: 0061-3
     name: 选中即自动打开图解
     theme: workspace
@@ -1473,20 +1488,25 @@ conclusions:
         fp: 1fe012369dba
         conclusionFp: b2d5f84e9532
   - id: 0075-5
-    name: 检查单条目可勾可跳
+    name: 检查单条目可展开可跳
     theme: workspace
     versions:
       - v: 1
         text: 检查单条目可展开、可跳转，只有需要你做的事可勾
         basedOn: [ SP1 ]
+        state: old
+        at: 2026-11-17
+      - v: 2
+        text: 检查单条目可展开、可跳转，界面不勾选结项（PO-2）
+        basedOn: [ SP1 ]
         rules: [ LY-22 ]
         state: current
-        at: 2026-11-17
+        at: 2026-12-03
     source:
       - doc: docs/adr/0075-single-accept-gate-and-handoff-closure.md
         heading: [ 决策 ]
         fp: 1fe012369dba
-        conclusionFp: 2ea6ee8f861f
+        conclusionFp: aa128f99260d
   - id: 0077-4
     name: 服务断开出横条
     theme: workspace
@@ -1731,6 +1751,7 @@ conclusions:
         rules: [ IA-26, IA-27, IA-28, IA-81, IA-82 ]
         state: current
         at: 2026-12-01
+    supersedes: [ 0020-5 ]
     source:
       - doc: docs/adr/0095-ui-tiers-and-contextual-entries.md
         heading: [ 决策, 6. 项目列表（F） ]
@@ -1751,3 +1772,18 @@ conclusions:
         heading: [ 决策, 2. 画布：静息记号、按级常显、视口层（B，W1、W3） ]
         fp: 69f1f14509e7
         conclusionFp: 82095b3b6061
+  - id: 0101-4
+    name: 来源原文按段显示
+    theme: workspace
+    versions:
+      - v: 1
+        text: 竖栏「文件」分来源只读与已由结构取代两组，原文按段显示、段下列结论，悬停段落与画布落点联动
+        basedOn: [ SP5, 0080-2 ]
+        rules: [ AN-7 ]
+        state: current
+        at: 2026-12-02
+    source:
+      - doc: docs/adr/0101-anchors-and-fingerprints.md
+        heading: [ 决策, 4. 呈现（⑰、⑱） ]
+        fp: 08fcb6ae185c
+        conclusionFp: b6c1f9224e4e

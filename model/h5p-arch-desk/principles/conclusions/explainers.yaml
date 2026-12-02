@@ -197,14 +197,19 @@ conclusions:
       - v: 1
         text: 设计图解经对话的一轮生成，协议加图解块，HTML 原样段跟在块后不进 JSON
         basedOn: [ SP2 ]
+        state: old
+        at: 2026-11-13
+      - v: 2
+        text: 设计图解由智能体经对话的一轮写入，协议加图解块，HTML 原样段跟在块后不进 JSON
+        basedOn: [ SP2 ]
         rules: [ DL-80, DL-82, DL-83 ]
         state: current
-        at: 2026-11-13
+        at: 2026-12-03
     source:
       - doc: docs/adr/0069-design-stage-explainers.md
         heading: [ 决策 ]
         fp: c72efe9b9972
-        conclusionFp: f91e96df2f54
+        conclusionFp: a6c04d1209ac
   - id: 0069-7
     name: 归档带图解到实现
     theme: explainers
@@ -251,17 +256,22 @@ conclusions:
         fp: a1cd76c5b8f3
         conclusionFp: 8d6153ce7b4c
   - id: 0079-3
-    name: 图解批量生成可停
+    name: 缺图解交给智能体
     theme: explainers
     versions:
       - v: 1
         text: 检查单可为缺图解的新模块逐个排队生成，每轮先把锚点改到该模块，可随时停
         basedOn: [ SP1 ]
+        state: old
+        at: 2026-11-17
+      - v: 2
+        text: 检查单列出缺图解的新模块，生成由智能体逐个执行，界面只给「复制给智能体」
+        basedOn: [ SP1 ]
         rules: [ EX-21 ]
         state: current
-        at: 2026-11-17
+        at: 2026-12-03
     source:
       - doc: docs/adr/0079-explainer-follows-subject-and-batch.md
         heading: [ 决策 ]
         fp: a1cd76c5b8f3
-        conclusionFp: 0024b8030a81
+        conclusionFp: 04e0f8cce501
