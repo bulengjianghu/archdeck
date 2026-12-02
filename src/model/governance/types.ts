@@ -55,7 +55,7 @@ export interface CodeDeps {
 }
 
 /** L53：几何检查器的六类（L30 ①–⑤，箭头叠是 ②） */
-export type ClarityKind = 'overlap' | 'arrows' | 'crossNode' | 'labels' | 'hug' | 'onFrame'
+export type ClarityKind = 'overlap' | 'arrows' | 'crossNode' | 'labels' | 'hug' | 'onFrame' | 'crossings'
 export type ClarityTally = Record<ClarityKind, number>
 /** L53：一个项目的三组计数：有代码事实的交互视角、没有代码事实的布局、结构视角；源码读不到时 facts 与 structure 为 null */
 export interface ClarityCounts {

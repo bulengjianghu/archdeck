@@ -1,0 +1,281 @@
+# 对话（第二十一轮波 1，ADR-0063；第二十三轮 ADR-0065、ADR-0066）：当前版本上的「问」与「重讲」——薄协议、上下文包、引用与梳理卡、重讲判别（模型层）；
+# 对话会话与 agent 通道（视图状态层）；对话标签（呈现层）；agent 子进程与重讲落盘（接入层）。
+# 规则编号（DA-1–DA-11、DL-4、DL-5、DL-8、DL-11–DL-18、DL-40–DL-43）见 docs/01-requirements.md §4.13、docs/02-domain.md。
+
+modules:
+  # ── 模型层：放在人确认层之下——重讲判别与引用都要用题解的查找与检查（model.review.explainer），确认层的规则只许依赖类型契约 ──
+  - id: model.review.dialogue
+    name: 对话的模型
+    summary: 构造一轮的上下文包，校验产出并判别重讲
+    parent: model.review
+    kind: component
+    responsibility: |
+      对话的模型层（DA-3、DA-4、DA-5、DA-7、DA-11）：
+      薄协议（DL-11）——子进程的输出只认三种事件（文本片段 / 结构化块 / 结束），一行一个 JSON；结构化块：问答卡 answer（可带至多 4 个可画的方案 options，DL-57）、梳理卡 digest、重讲 renarrate、改动 edit、机制图 diagram、交给人 handoff（DL-63）；
+      逐行读法（createProtocolReader，DA-12、DL-52、DL-53）——坏块只丢自己：形状不合法的块与不是协议的行换成一块 invalid（种类、原因、原文），一轮不因某一块整轮拒绝；机制图块后紧跟的原样 SVG 段即它的 svg，转义写错的兜底修一次；
+      上下文包（DL-14）——锚点（模块 / 步骤 / 无选中）、骨架字段（职责、一句话、原则、不变式、子模块、关系、接口）、锚点模块的题解、代码事实摘要（接入层算好传入）、可用查询说明（架构台 MCP 里不写记录的只读工具）、贴图清单、重讲的讲法要求与输出约定（问与改带回答的写法 ANSWER_STYLE：一句结论、至多 3 要点或 2–3 选项、约 300 字，DL-55；草图里其他张带会话全文与没保存标记，DL-60；改的提示词要求一轮改全、搬移优先，DL-61、DL-62）；输出约定第一条是回答语言（跟随用户这句话，有汉字即中文，交出前自检，第二十八轮 O15）；最近几轮的记忆带上那一轮没落的原因与改法（O4）；packPrompt 给真实 claude 包一段说明；
+      引用解析（DL-13）——问答卡只写 {模块, 字段}（白名单第二十三轮补上切分原则、包含、不包含、数据结构、提供、代码位置，CITE_FIELD_LABELS 给字段的中文名），原文由架构台从描述填，模块不存在或字段为空即解析失败；
+      画成设计稿（drawRequest，DL-58）——「按方案画」加原问答（回答超 1500 字截断）；模型与推理强度（agentProfiles / localProfile / profileLabel，DL-59）——按模式从环境变量解析，缺省继承本机，给显示用的一行字；
+      梳理卡（DL-15）——四组（对上 / 对不上 / 多 / 少）的标题、模块名与不确定计数；
+      重讲（DL-8）——三问判别表（进不进确认层指纹、核验、事实检查），产出里有任何一问为是的键整轮拒绝，新题解再过题解的同一套检查（未知模块、抄写、越级）；讲法要求一条一行、累积合并。
+      机制图块（DL-40–DL-43）——结构化块多一种 diagram（内联 SVG + 一句说明），上下文包的「问」「改」写明何时画与一行示例；checkDiagram 过与题解同一套检查（只许内联 SVG、无脚本、无外部资源、尺寸适合视图区一列、复用图解的 archRefs 与 unknownArchRefs），只按形状、安全与尺寸拒、只拒这一块；对不上的 data-arch 不拒图，列为 unknown 当普通图形（DL-41 修订）；存为设计说明的 arch-diagram 围栏块写法与切回（diagramFence / splitNoteDiagrams）。
+      第二十四轮（ADR-0068）：设计记录（design/notes.ts，DL-66–DL-68）——notes.yaml 的决定 / 血缘 / 待定的宽进读法、写回与纯增删改、改动块里的四个记录操作（applyNoteOps）；决定可带 supersedes（取代哪几条，第二十八轮 O1），作废、被取代的决定在摘要里只留一行；记录与草图一致的检查认设计的删除记录（基线、编号表、血缘旧 ID、删除操作，O5）；上下文包的意图路由（草图里「改 / 问」合一，DL-72）与每轮记忆（memory：设计记录全文 + 最近 3 轮摘要，DL-69）；问答卡读法宽进与读不了按原文显示（DL-74、DL-75）。
+    abstraction: 协议、上下文包、引用、梳理卡与重讲判别分文件；全部纯函数，输入索引与产出、输出数据，换一个前端（命令行、导出脚本）照样成立。
+    invariants:
+      - 引用原文只由架构台从描述填，AI 写的原文进不了卡片
+      - 重讲产出里任何一问为是的键都整轮拒绝，表外的键按事实对待；其余坏块只丢自己（DL-52）
+      - 机制图块不是描述：不盖依据指纹、不落 explainers/、不进 lint:model
+    codeRefs: [src/model/dialogue/**, src/model/design/**]
+
+  # ── 视图状态层：对话会话与 agent 通道 ──
+  # sketch-editor2：对话会话是 DeskState 会话层的成员（与浏览、编辑并列，各持有一个值）
+  - id: state.desk.dialogue
+    name: 对话会话
+    summary: '以一个值记下对话的转录、锚点与运行状态，可预填并展开对话条'
+    parent: state.desk
+    kind: component
+    responsibility: |
+      对话会话（DA-1、DA-2、DA-11，DL-12）：会话是一个值、规则是纯函数、协调只翻译（设计 dialogue-layers 定下的下一层）——
+      会话的值与转移（state）、锚点（anchor）、对外端口（ports）、卡片派生（views）、agent 通道同步（transport）各是一个子模块；
+      它自己是协调者 createDialogue：选中 / 视角 → 换锚点；进入新的运行轮次 → 经注入的 AgentTransport 发一轮（停止请求在途时等它落地再发），停止 → 通知子进程；推送的事件 → 转移；
+      一轮说完时草图里先把改动块交给编辑分组（逐条隔离，DL-21、DL-54），再按「当前版本查描述、草图里查当前张」检查机制图（DL-41）；「画成设计稿」（draw / drawPlan，DL-58：草图里切到「改」发出，当前版本上交回输入与建议的挂载点由呈现层先新建设计）；打开时经传输取一次各模式的模型与推理强度（profile，DL-59）；给呈现层派生引用原文、梳理卡、图与设计说明图段、锚点文字。
+      当前版本上的会话只在内存，设计里的随设计落盘（接入层按请求带的设计写），打开设计的草图时从载荷恢复（DL-51：会话为空时整份放进来，回答里的图按当前张判一次）。
+    abstraction: '会话是值、规则是纯函数、协调只翻译——与编辑会话同一套分法；轮次 = 会话编号 + 序号，多个页面的推送不串。对外给 ask(text, module?)：展开对话条、把预填句放进输入框、不发送（「加检查」「让 AI 改描述」「据此起草」都走它，DL-104）；新对话与旧对话的找回只在本次会话里（DL-103）。'
+    codeRefs: [src/state/desk/dialogue/index.ts]
+  - id: state.desk.dialogue.state
+    name: 会话的值与转移
+    summary: 对话会话这一个值与改变它的纯转移
+    parent: state.desk.dialogue
+    kind: component
+    responsibility: |
+      会话的值（DialogueState：转录——每条带当时的锚点：用户、回答、错误、已停止；锚点、视角、运行状态、排队的输入、草稿、模式、状态锁）与纯转移 dialogueTransition：
+      发送（空闲开一轮，运行中进队列）、停止（这一轮不落，排队的退回草稿）、换锚点与换视角（转录不变）、改 / 问 / 重讲切换与锁定（DL-19、DL-34）、
+      agent 事件（片段累加、说完落一条——带这一轮实际用的模型与强度 agent，DL-59——并接着发队首、出错记错误卡、超时视同停止，别的轮次与停止后的迟到事件不认）；modeFor：重讲只对模块。
+      restore（DL-51）：落盘的各轮按 transcriptEntries 还原成转录（补记了提议卡结果的「改」一轮带上结果，恢复的回答标 restored），只在转录为空、空闲时整份放进来。
+      不发请求、不订阅推送、不派生显示数据。
+    codeRefs: [src/state/desk/dialogue/state.ts]
+  - id: state.desk.dialogue.anchor
+    name: 锚点
+    summary: 这一问挂在哪：由选中推出锚点、判同、给锚点条文字
+    parent: state.desk.dialogue
+    kind: component
+    responsibility: 由选中、步骤与当前张推出锚点（anchorOf；草图里总有锚点：选中的框或当前张的挂载点），判断两个锚点是否相同（sameAnchor），给锚点条生成文字（anchorText）。不记录会话，也不决定什么时候换锚点。
+    codeRefs: [src/state/desk/dialogue/anchor.ts]
+  - id: state.desk.dialogue.ports
+    name: 对外端口
+    summary: 对话与外界的边界：传输端口、一轮请求与草图那一面
+    parent: state.desk.dialogue
+    kind: component
+    responsibility: 声明对话与外界的边界——agent 传输端口 AgentTransport（发一轮、停止、补记结果、取模型与推理强度 settings、订阅）与一轮请求 AgentTurnRequest、草图那一面 DialogueSketchPort（在不在草图里、当前张、草图上下文、把改动块应用到编辑会话、状态锁、当前张有没有某个框），以及没注入时的空实现 NO_AGENT。不含任何实现（传输由 agent 通道同步实现，草图那一面由编辑分组给）。
+    codeRefs: [src/state/desk/dialogue/ports.ts]
+  - id: state.desk.dialogue.views
+    name: 卡片派生
+    summary: 从描述与回答块派生给对话标签的显示数据
+    parent: state.desk.dialogue
+    kind: component
+    responsibility: 从描述与回答块派生给呈现层的数据——引用原文（citeViews：带字段中文名，解析不了的不显示，DA-12、DL-56）、机制图检查（checkDiagrams，只拒那一块，被拒的带原文）、梳理卡（digestOf），以及图与设计说明图段的显示数据类型（DiagramView、NoteSegmentView）；对话按轮分组与每轮一行摘要（turnsOf / turnResult，DA-20）、旧轮展开的边界（openTurns：最近 MEMORY_LIMITS.rounds 轮与本次打开后说的，DA-22），问题摘要与每轮记忆的最近几轮同用 questionOf（DA-21、DL-69）。规则在对话的模型里，这里只调用；不改会话。
+    codeRefs: [src/state/desk/dialogue/views.ts]
+  - id: state.desk.dialogue.transport
+    name: agent 通道同步
+    summary: 把一轮的请求发给开发服务器，把推送交回会话
+    parent: state.desk.dialogue
+    kind: component
+    responsibility: AgentTransport 的 HTTP 实现（设计 dialogue-layers：发一轮、停止，订阅开发服务器推送的 agent 事件交回会话；不碰会话的值）。同步适配器（DA-11）：AgentTransport 的 HTTP 实现——POST /agent/<项目>/turn 起一轮、/agent/<项目>/stop 停止、/agent/<项目>/outcome 补记提议卡结果（DL-51）、GET /agent/config 取各模式的模型与推理强度（DL-59）；订阅开发服务器的推送 `arch-agent:event`，只把本项目的事件交回对话会话。只搬运，不改会话。
+    codeRefs: [src/state/sync/agent.ts]
+
+  # ── 呈现层：对话条 ──
+  - id: present.desk-view.split.dialogue
+    name: 对话条
+    summary: 在视图区底部的对话条里问系统、改草图、重讲题解与画设计稿
+    parent: present.desk-view.split
+    kind: component
+    responsibility: |
+      视图区底部常驻的对话条（DialogueBar，LY-36，ADR-0092；第二十七轮前是「对话」资料标签）：收着时一行「对话 · ⌃ 展开」与输入框，展开占视图区下半、分隔可拖；对话头「新对话」与旧对话下拉（DL-103），输入框左下主语芯片「关于：<主语> ✕」（DL-102）；不跟随主语。正文（DialogueDoc，DA-1–DA-5、DA-7；第二十四轮 R9 按 Claude Code 重排版，DA-20–DA-24、ADR-0071）：按轮分组，每轮一行摘要（问题 + 结果，取卡片派生的 turnsOf），最近 3 轮与本次打开后说的展开、其余折叠，页头「全部展开」；用户消息淡底贴右、当时的锚点是气泡里一行小字（单击定位）；AI 回答是正文不套卡；提议、需要你做的事、没落、出错是同一种紧凑卡（CompactCard：色点 + 类别 + 一句结论 + 一个动作，分项平铺、原文折叠），「部分生效」并进提议卡、卡在回答之后；问答卡的段落按 Markdown 渲染（复用属性栏的 Markdown 渲染件，DL-56），「推断」是段首小标签，引用折叠成一行「模块 · 字段」——模块名单击在画布上定位（题解字段打开题解）、「原文」展开架构台填的原文，解析不了的不显示；
+      没收下的块（invalid）原位一行说明、「看原文」可展开（DA-12）；问答卡给了方案时每个方案一个「画成设计稿」（DL-58：草图里直接以「改」发出，当前版本上先经「新建设计」对话框新建或加到进行中的设计）；交给人块（HandoffCard，DL-63）在提议卡前列成「需要你做的事」，「去做」打开那一张 / 定位模块 / 复制路径或命令；
+      输入框页脚小字写当前模式的「模型 · 强度」，每条回答末尾小字写这一轮实际用的（DA-15、DL-59）；
+      梳理卡与发问时贴的照片并排、四组、不确定标记；重讲的结果卡（落了 / 被拒的原因）；AI 回合中的状态提示、排队数与停止按钮；
+      输入框钉在底部：锚点是框内左上的「@ 模块」芯片（单击定位）；当前版本上页脚「问 ▾」切问 / 重讲（重讲只在锚点是模块时可选）；贴图（粘贴或选文件，至多 4 张）、发送 / 停止在框内，Enter 发送；出错卡「重发」把那一轮的原话再发一次。
+      草图里（波 2，DA-6–DA-10）：改 / 问切换与「可改」徽标；AI 改完一轮出提议卡（ProposalCard：第几轮、动了哪几个号——跨张时按张分组、张名可点，DL-61——「N 条没收下」及原因（DL-54）、牵动谁按当前描述估、撤回本轮；从设计目录恢复的只看不撤回，DL-51）；梳理卡旁「按这张图起草」；问答卡「存为设计说明」（图随文字一起存）。只读对话会话、只发意图。
+      机制图（DiagramBlock，DL-42）：回答里的图放进与图解同一机制的沙箱 iframe（复用 explainerFrame），说明在图下，单击 data-arch 在画布上选中（草图里选中当前张的框），对不上的当普通图形（quiet）；没画出来的出原因与可展开的原文；设计说明预览里的图段同用它。
+    codeRefs: [src/components/dock/DialogueBar.vue, src/components/dock/DialogueDoc.vue, src/components/dock/ProposalCard.vue, src/components/dock/DiagramBlock.vue, src/components/dock/HandoffCard.vue, src/components/dock/CompactCard.vue]
+
+  # ── 接入层：agent 子进程与重讲落盘 ──
+  - id: access.agent.process
+    name: agent 子进程
+    summary: 起停 agent 子进程，把输出按薄协议流到页面
+    parent: access.agent
+    kind: component
+    responsibility: |
+      agent 子进程管理（DA-11，DL-18；ADR-0063 决策 11）：命令可配——缺省 claude 命令行（-p、stream-json、只读工具集 Read / Grep / Glob 加架构台 MCP 的只读查询、--add-dir 架构台目录），ARCH_AGENT_COMMAND 换成别的命令（测试用假 agent）；按模式的模型与推理强度（ARCH_AGENT_MODEL[_模式] / ARCH_AGENT_EFFORT[_模式]，DL-59）作 --model / --effort 传给 claude，缺省继承本机，init 报的实际模型随「说完」报出；工作目录 = 被描述项目的源码根；环境变量里像密钥的一律不传；
+      一个对话会话同时只有一轮；超时（ARCH_AGENT_TIMEOUT_MS）视同停止；停止 = 终止整个进程组、这一轮不落（先于子进程起来到达的停止记下，这一轮来起时直接按已停止结束）；非零退出出错误事件；输出按模型层的逐行读法读，坏块与不是协议的行只丢自己（invalid 块，DL-52），改动块的单条校验留给页面（DL-54）；结构化块攒到结束才一次交出，文本片段随到随推；claude 的 stream-json 由适配器翻译成薄协议。
+      一轮的接入（agentTurn）：校验请求、读描述构造上下文包（代码事实摘要取架构治理的 impact）、贴图落到临时目录（设计里的落到设计目录）、起子进程；重讲的收尾交给重讲落盘；设计里的对话随设计落盘（designs/<设计>/dialogue/），当前版本上的不落；页面算出的提议卡结果由 recordOutcome 补记进同一份转录（DL-51）。
+      端点由 ModelSource 插件挂载：POST /agent/<项目>/turn、/agent/<项目>/stop、/agent/<项目>/outcome，只收同源 JSON；GET /agent/config 给页面各模式的模型与推理强度（agentSettings：配置与本机 ~/.claude/settings.json 的 model、effortLevel）；推送 `arch-agent:event`。
+    principle: |
+      - **三种产出都不直接写文件**：问只读；重讲的题解与讲法要求由架构台判别后写；改（波 2）的编辑操作由架构台应用到编辑会话。
+      - **自动化不调真实 claude**：单测与 E2E 一律用假 agent（scripts/agent/fake-agent.mjs），真实 claude 只由人手动走查。
+    codeRefs: [vite/agentProcess.ts, vite/agentTurn.ts]
+  - id: access.store.writer.explainer
+    name: 重讲落盘
+    summary: 判别放行后写题解并盖依据，累积讲法要求
+    parent: access.store.writer
+    kind: component
+    responsibility: 重讲落盘（DA-4、DA-5，DL-8）：读描述、要求产出指向锚点模块，经模型层判别（三问 + 新题解过同一套检查）放行后写题解（盖现在的依据指纹，与 arch explainer --write 同一个写法）与讲法要求 explainers/<模块 ID>.notes.md（AI 拥有、不登记指纹，已有的在前、新的追加）；被拒则什么都不写。只碰这两个文件。
+    codeRefs: [vite/writeExplainer.ts, vite/write/explainer.ts]
+
+relations:
+  - id: rel.dl.model-explainer
+    from: model.review.dialogue
+    to: model.review.explainer
+    type: queries
+    description: '对话的模型向图解取：上下文包与引用用 explainerOf 找锚点模块的题解，重讲判别用 explainerIssues、机制图用 unknownArchRefs / htmlRefs 过同一套检查与引用填充（EX-8、DL-41）'
+    purpose: '找题解并让重讲的新题解过检查'
+  - id: rel.dl.session-model
+    from: state.desk.dialogue
+    to: model.review.dialogue
+    type: queries
+    description: '对话会话（协调者）向对话的模型取：一轮说完时 diagramDescribedRefs / describedModule 填机制图的引用原文，diagramFence / splitNoteDiagrams / diagramSvgReasons / diagramAspect 写读设计说明的图段，派生给对话标签'
+    purpose: '给对话标签派生图与设计说明图段'
+  - id: rel.dl.state-anchor
+    from: state.desk.dialogue.state
+    to: state.desk.dialogue.anchor
+    type: queries
+    description: '会话的值与转移向锚点取：dialogueTransition 在换锚点、换视角时调 sameAnchor 判断锚点是否真的变了，没变就原样返回'
+    purpose: '换锚点时判断是否真的变了'
+  - id: rel.dl.tab-views
+    from: present.desk-view.split.dialogue
+    to: state.desk.dialogue.views
+    type: queries
+    interface: if.state.desk.dialogue.views
+    description: '对话标签向卡片派生取：DialogueDoc 调 turnsOf / openTurns 把转录按轮分组、定哪些轮展开，HandoffCard 调 firstSentence 取「需要你做的事」的一句结论'
+    purpose: '按轮分组折叠与卡头结论'
+  - id: rel.dl.views-model
+    from: state.desk.dialogue.views
+    to: model.review.dialogue
+    type: queries
+    description: '卡片派生向对话的模型取：citeViews 调 resolveCitation 填引用原文，checkDiagrams 调 checkDiagram 检查机制图，digestOf 调 digestView 算梳理卡'
+    purpose: '按对话的模型的规则派生卡片数据'
+  - id: rel.dl.source-process
+    from: access.model-source
+    to: access.agent.process
+    type: commands
+    interface: if.access.agent.process
+    description: 'ModelSource 插件交给 agent 子进程：挂 POST /agent/<项目>/turn、/stop、/outcome 三个端点与 GET /agent/config（agentSettings），createAgentRunner 起子进程、startTurn 起一轮、recordOutcome 补记提议卡结果；子进程的事件经插件推送 arch-agent:event'
+    purpose: '起停对话的子进程并推送输出'
+  - id: rel.dl.source-service
+    from: access.model-source
+    to: access.agent
+    type: queries
+    description: 'ModelSource 插件向 agent 接口取：按需加载查询核心 createService，取锚点模块的 impact（扇入、扇出、不稳定度、传入闭包）作上下文包的代码事实摘要'
+    purpose: '给上下文包取代码事实摘要'
+  - id: rel.dl.process-writer
+    from: access.agent.process
+    to: access.store.writer.explainer
+    type: commands
+    description: 'agent 子进程交给重讲落盘：重讲一轮说完时 applyRenarrate 判别并写题解与讲法要求，读已有的讲法要求进上下文包（readNotes）'
+    purpose: '让重讲的产出经判别后落盘'
+  - id: rel.dl.process-design
+    from: access.agent.process
+    to: access.store.writer.sketch
+    type: commands
+    description: 'agent 子进程交给设计目录的写入：一轮说完、推送之前 applyRecordOps 把改动块里的记录操作写进 notes.yaml（DL-67）；每轮取设计记录全文 readDesignRecord（memory.record，DL-69）与图解材料 readExplainContext（explain 段，DL-82）放进上下文包'
+    purpose: 让设计记录随一轮落盘、每轮带记忆与图解材料
+  - id: rel.dl.writer-model
+    from: access.store.writer.explainer
+    to: model.review.dialogue
+    type: queries
+    description: '重讲落盘向对话的模型取：judgeRenarrate 三问判别与新题解检查、mergeNotes / formatNotes / parseNotes 累积讲法要求'
+    purpose: '判别重讲产出并累积讲法要求'
+  - id: rel.dl.writer-explainer
+    from: access.store.writer.explainer
+    to: model.review.explainer
+    type: queries
+    description: '重讲落盘向图解取：explainerStatus 算新题解现在的依据，formatBasis / writeBasisMeta 盖进 arch-basis（与 arch explainer --write 同一写法）'
+    purpose: '给新题解盖上现在的依据'
+  - id: rel.dl.writer-reader
+    from: access.store.writer.explainer
+    to: access.store.reader
+    type: queries
+    interface: if.reader.projects
+    description: '重讲落盘向描述读取取：readProject 读项目当前版本的描述文件（含题解）'
+    purpose: '读描述来判别与盖依据'
+  - id: rel.dl.writer-load
+    from: access.store.writer.explainer
+    to: model
+    type: queries
+    description: '重讲落盘向模型层取：loadModel 加载现在的描述与换上新题解的候选描述'
+    purpose: '加载描述与候选题解'
+  - id: rel.dl.desk-transport
+    from: present.desk-view
+    to: state.desk.dialogue.transport
+    type: commands
+    interface: if.state.desk.dialogue.transport
+    description: '项目视图交给 agent 通道同步：创建 DeskState 时用 httpAgentTransport 注入对话的传输（开发服务器的 /agent 端点与 import.meta.hot 的推送）'
+    purpose: '把对话的传输接到开发服务器'
+
+interfaces:
+  - id: if.state.desk.dialogue.state
+    name: "desk.dialogue"
+    owner: state.desk.dialogue.state
+    signature: |
+      mergeRecord
+      transcriptEntries
+      EMPTY_DIALOGUE
+      modeFor
+      sketchMode
+      dialogueTransition
+    semantics: 第二十六轮 S-1 补的表面：会话的值与转移对外的入口（名字取自代码里的导出），输入输出按它把调用归到这个子模块。
+  - id: if.state.desk.dialogue.anchor
+    name: "anchorOf"
+    owner: state.desk.dialogue.anchor
+    signature: |
+      sameAnchor
+      anchorOf
+      anchorText
+    semantics: 第二十六轮 S-1 补的表面：锚点对外的入口（名字取自代码里的导出），输入输出按它把调用归到这个子模块。
+  - id: if.state.desk.dialogue.ports
+    name: "isUnreachable"
+    owner: state.desk.dialogue.ports
+    signature: |
+      AGENT_UNREACHABLE
+      isUnreachable
+      unreachableDetail
+      NO_AGENT
+    semantics: 第二十六轮 S-1 补的表面：对外端口对外的入口（名字取自代码里的导出），输入输出按它把调用归到这个子模块。
+  - id: if.state.desk.dialogue.views
+    name: "turnsOf"
+    owner: state.desk.dialogue.views
+    signature: |
+      citeViews
+      checkDiagrams
+      digestOf
+      firstSentence
+      questionOf
+      recentRounds
+      turnResult
+      turnsOf
+      openTurns
+    semantics: 第二十六轮 S-1 补的表面：卡片派生对外的入口（名字取自代码里的导出），输入输出按它把调用归到这个子模块。
+  - id: if.state.desk.dialogue.transport
+    name: "httpAgentTransport"
+    owner: state.desk.dialogue.transport
+    signature: |
+      AGENT_EVENT
+      httpAgentTransport
+    semantics: 第二十六轮 S-1 补的表面：agent 通道同步对外的入口（名字取自代码里的导出），输入输出按它把调用归到这个子模块。
+  - id: if.access.agent.process
+    name: "createAgentRunner"
+    owner: access.agent.process
+    signature: |
+      profileArgs
+      DEFAULT_TIMEOUT_MS
+      claudeArgs
+      agentConfigFromEnv
+      agentSettings
+      safeEnv
+      claudeLines
+      createAgentRunner
+      AGENT_EVENT
+      recentOf
+      TurnInvalid
+      IMAGE_LIMIT
+    semantics: 第二十六轮 S-1 补的表面：agent 子进程对外的入口（名字取自代码里的导出），输入输出按它把调用归到这个子模块。

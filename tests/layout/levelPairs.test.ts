@@ -1,6 +1,6 @@
 /**
  * IA-3、IA-4（ADR-0095，W1 按级常显）：普通层次的兄弟模块对每个方向合成一束（与根层带到带同一套 mergeBandEdges）；
- * 只有一种类型的对不合；框外芯片与参与者的线不合（议 W3C-1）；走线取布局给这一组的第一条（不改走线算法）
+ * 只有一种类型的对不合；第二十九轮 F6（IA-70）起框外芯片与参与者的线同样按模块对合；走线取布局给这一组的第一条
  */
 import { describe, expect, it } from 'vitest'
 import { mergeBandEdges, pairEdgeId } from '../../src/layout/canvas/bands'
@@ -52,7 +52,7 @@ describe('IA-3、IA-4 按级常显：兄弟模块对合成一束', () => {
     const pv = pvOf(view)
     const m = mergeBandEdges(pv)
     const id = pairEdgeId('p.a', 'p.b')
-    expect([...m.merged.keys()]).toEqual([id])
+    expect([...m.merged.keys()]).toContain(id)
     expect(m.merged.get(id)).toEqual(['p.a->p.b:commands', 'p.a->p.b:notifies'])
     const merged = m.pv.view.edges.find(e => e.id === id)!
     expect(merged.relationIds).toEqual(['r1', 'r2', 'r3'])
@@ -61,11 +61,12 @@ describe('IA-3、IA-4 按级常显：兄弟模块对合成一束', () => {
     expect(m.pv.edges.get(id)).toBe(pv.edges.get('p.a->p.b:commands'))
   })
 
-  it('只有一种类型的反方向不合；框外芯片与参与者的线不合', () => {
+  it('只有一种类型的反方向不合；F6（IA-70）：框外芯片与参与者的线也按模块对每个方向合成一束', () => {
     const m = mergeBandEdges(pvOf(view))
     const ids = m.pv.view.edges.map(e => e.id)
     expect(ids).toContain('p.b->p.a:queries')
-    expect(ids).toEqual(expect.arrayContaining(['p.a->boundary:q:commands', 'p.a->boundary:q:queries', 'actor.u->p.a:commands', 'actor.u->p.a:notifies']))
-    expect(ids).toHaveLength(6)
+    expect(ids).toEqual(expect.arrayContaining([pairEdgeId('p.a', 'boundary:q'), pairEdgeId('actor.u', 'p.a')]))
+    expect(ids).toHaveLength(4)
+    expect(m.merged.get(pairEdgeId('p.a', 'boundary:q'))).toEqual(['p.a->boundary:q:commands', 'p.a->boundary:q:queries'])
   })
 })

@@ -18,8 +18,11 @@ export const FROZEN_MODEL_ROOT = path.resolve(import.meta.dirname, 'frozen', FRO
 export const SELF = 'h5p-arch-desk'
 const PACKAGE_ROOT = path.resolve(import.meta.dirname, '../..')
 
-function frozenSystem(project: string): SystemDef {
-  const doc = parse(fs.readFileSync(path.join(FROZEN_MODEL_ROOT, project, 'system.yaml'), 'utf8')) as { system: SystemDef }
+/** 第二十九轮 F7：第二十八轮收尾（cae63871）的自描述——只供 L30 / L54 量线的清晰度，不含设计与图解 */
+export const R28_MODEL_ROOT = path.resolve(import.meta.dirname, 'frozen', '2026-12-02-r28')
+
+function frozenSystem(project: string, root: string): SystemDef {
+  const doc = parse(fs.readFileSync(path.join(root, project, 'system.yaml'), 'utf8')) as { system: SystemDef }
   return doc.system
 }
 
@@ -44,8 +47,8 @@ export function liveSourceRoot(project: string, system: SystemDef, env: NodeJS.P
  * 克隆与缓存的做法在 scripts/checkout.ts（I1，与 arch gate 共用）：借对象库、稀疏检出源码那一层、停在 source.commit，
  * 代码事实与演化事实（git 历史，J 系列）都冻结在那个提交
  */
-export function frozenSourceRoot(project: string, env: NodeJS.ProcessEnv = process.env): string {
-  const system = frozenSystem(project)
+export function frozenSourceRoot(project: string, env: NodeJS.ProcessEnv = process.env, modelRoot: string = FROZEN_MODEL_ROOT): string {
+  const system = frozenSystem(project, modelRoot)
   const commit = system.source?.commit
   if (!commit) throw new Error(`冻结的 ${project} 没有 system.source.commit`)
   // 自项目的活源码根：环境变量没设时按 G22 取本包目录
@@ -66,9 +69,9 @@ export function frozenSourceCopy(project: string, dest: string, env: NodeJS.Proc
 }
 
 /** 读冻结项目时用的环境：各项目的源码根指到冻结的源码 */
-export function frozenEnv(projects: readonly string[], env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+export function frozenEnv(projects: readonly string[], env: NodeJS.ProcessEnv = process.env, root: string = FROZEN_MODEL_ROOT): NodeJS.ProcessEnv {
   const out = { ...env }
-  for (const p of projects) out[sourceRootEnvKey(p)] = frozenSourceRoot(p, env)
+  for (const p of projects) out[sourceRootEnvKey(p)] = frozenSourceRoot(p, env, root)
   return out
 }
 

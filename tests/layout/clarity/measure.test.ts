@@ -6,30 +6,12 @@
  */
 import { it } from 'vitest'
 import { levelIds, restLines } from './scenes'
-import type { CheckLine } from './checker'
+import { check, type CheckLine } from './checker'
 import { PROJECTS, frozenProject as loadProject } from './frozen'
 
-type Pt = { x: number; y: number }
-
-function segs(l: CheckLine): [Pt, Pt][] {
-  return l.points.slice(1).map((q, i) => [l.points[i], q] as [Pt, Pt])
-}
-
-/** 一横一竖（或一般位置）在两段内部相交；共端点、平行不算 */
-function cross([a, b]: [Pt, Pt], [c, d]: [Pt, Pt]): boolean {
-  const o = (p: Pt, q: Pt, r: Pt) => Math.sign((q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x))
-  const d1 = o(a, b, c)
-  const d2 = o(a, b, d)
-  const d3 = o(c, d, a)
-  const d4 = o(c, d, b)
-  return d1 * d2 < 0 && d3 * d4 < 0
-}
-
+/** 静息态一幅的交叉处数：与几何检查器的 cross 同一个判定（第二十九轮 F1：曲线同样采样） */
 export function crossings(lines: readonly CheckLine[]): number {
-  let n = 0
-  const all = lines.map(segs)
-  for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) for (const s of all[i]) for (const t of all[j]) if (cross(s, t)) n++
-  return n
+  return check({ lines, obstacles: [], frames: [] }).filter(f => f.kind === 'crossings').length
 }
 
 it.skipIf(!process.env.CLARITY_MEASURE)(

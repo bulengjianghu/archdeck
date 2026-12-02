@@ -4,9 +4,9 @@
 import { MECHANISMS, type LevelView, type ViewEdge } from '@/model'
 import { NODE_SIZE, sizeOf, type Box, type EdgeRoute, type Point, type PositionedView } from './geometry'
 import { tierTextBoxes } from './tiers'
-import { frameTitleBox } from './frame'
+import { frameTitleBox, titleBoxOf } from './frame'
 import { composePill, pillWidth, type TagPart } from './labels'
-import { ARRIVE, BusyLines, allocateTracks, clampStub, detour, frameLines, placeLabelBoxes, type PortAt } from './routing'
+import { ARRIVE, BusyLines, allocateTracks, clampStub, detour, frameLines, placeLabelBoxes, tidyRoute, type PortAt } from './routing'
 
 // ── 外部参与者（A7）────────────────────────────────────────────
 
@@ -213,7 +213,9 @@ export function placeRims(view: LevelView, nodes: Map<string, Box>, frame: Box):
   if (ports.length) {
     const top = f.y - h / 2 - RIM_GAP
     const rowW = ports.length * w + (ports.length - 1) * RIM_GAP
-    const x0 = Math.max(f.x + RIM_GAP, f.x + f.w / 2 - rowW / 2)
+    // F4（第二十九轮）：端口一行让开框标题（标题写在框内左上，端口的线从它下面进框会压标题）
+    const title = titleBoxOf(f, view.parentName)
+    const x0 = Math.max(f.x + RIM_GAP, title ? title.x + title.w + RIM_GAP : -Infinity, f.x + f.w / 2 - rowW / 2)
     ports.forEach((n, i) => nodes.set(n.id, { x: x0 + i * (w + RIM_GAP), y: top - h / 2, w, h }))
     f = { x: f.x, y: top, w: Math.max(f.w, x0 + rowW + RIM_GAP - f.x), h: f.y + f.h - top }
   }
@@ -426,7 +428,7 @@ export function outsideRoutes(
   const busy = new BusyLines()
   for (const l of fixed) busy.add(l.points)
   const base = group.flatMap(e => {
-    const r = outsideRoute(pv, e, group, busy)
+    const r = outsideRoute(pv, e, group, busy, true)
     return r ? [{ id: e.id, points: r.points }] : []
   })
   // L32：elk 排好的内部边只占不动，分轨时避开它们、框线与节点
@@ -434,10 +436,12 @@ export function outsideRoutes(
   // 审核 G11：框标题也是障碍（线不压框标题）
   const title = frameTitleBox(pv)
   const texts = [...tierTextBoxes(pv.tiers), ...(title ? [title] : [])]
-  const tracks = allocateTracks(base, PARALLEL_GAP, {
-    fixed: [...fixed, ...frameLines([pv.parentFrame, pv.frame])],
+  const tracks0 = allocateTracks(base, PARALLEL_GAP, {
+    // F3：环组框也是框线
+    fixed: [...fixed, ...frameLines([pv.parentFrame, pv.frame, ...(pv.tiers?.groups ?? []).map(g => g.box)])],
     obstacles: [...pv.nodes.values(), ...texts],
   })
+  const tracks = new Map([...tracks0].map(([id, pts]) => [id, tidyRoute(pts)] as const))
   // L33：标签按实际尺寸放在各自的轨道上，不压节点、内部边的标签与彼此
   const byId = new Map(group.map(e => [e.id, e]))
   const innerLabels = [
@@ -533,7 +537,7 @@ function across(p: PortAt, box: Box, other: Box, compass: Compass, otherCompass:
 /** 从顶 / 底边绕出的短桩长度（到那条水平线） */
 const STUB_OUT = 14
 
-function outsideRoute(pv: PositionedView, e: ViewEdge, group?: readonly ViewEdge[], busy?: BusyLines): EdgeRoute | undefined {
+function outsideRoute(pv: PositionedView, e: ViewEdge, group?: readonly ViewEdge[], busy?: BusyLines, joints = false): EdgeRoute | undefined {
   const a = pv.nodes.get(e.from)
   const b = pv.nodes.get(e.to)
   const na = pv.view.nodes.find(n => n.id === e.from)
@@ -576,5 +580,5 @@ function outsideRoute(pv: PositionedView, e: ViewEdge, group?: readonly ViewEdge
     boxes,
   )
   // 两端自身也是障碍：中间三段（横、竖通道、横）都在两端的短桩之外，不能穿过它们；L32：短桩不伸进对面的节点
-  return { points: detour(clampStub(from, boxes), clampStub(to, boxes), boxes, busy) }
+  return { points: detour(clampStub(from, boxes), clampStub(to, boxes), boxes, busy, joints, joints) }
 }

@@ -406,7 +406,7 @@ describe('L10：标签、线宽档、平行边', () => {
     expect([o.get('a'), o.get('b'), o.get('c'), o.get('d')]).toEqual([-PARALLEL_GAP, 0, PARALLEL_GAP, 0])
   })
 
-  it('同一对节点按类型的平行边各自走线、各有端口（行引擎沿边错开）', async () => {
+  it('F3（第二十九轮）：同一对节点同一方向按类型的平行边共用一条走线（画布合成一束只画一条，W1），不各占端口与轨道', async () => {
     const { index: idx } = loadModel(sampleFiles({ 'z.yaml': 'relations: [{ id: x1, from: infra.player, to: app.solution, type: calls }]' }))
     const view = projectLevel(idx, 'infra', { showBoundaries: true })
     const pair = view.edges.filter(e => e.from === 'infra.player' && e.to === 'boundary:app')
@@ -417,9 +417,7 @@ describe('L10：标签、线宽档、平行边', () => {
     }
     const pv = await layoutView(inner)
     const [a, b] = ['p:calls', 'p:queries'].map(id => pv.edges.get(id)!.points)
-    const key = (q: { x: number; y: number }) => `${q.x},${q.y}`
-    expect(key(a[0])).not.toBe(key(b[0]))
-    expect(key(a.at(-1)!)).not.toBe(key(b.at(-1)!))
+    expect(b).toEqual(a)
   })
 })
 

@@ -42,13 +42,13 @@ export interface PositionedView {
 }
 
 /**
- * 节点尺寸（第二十六轮「密度」，ADR-0081）：照原型 1、12a、13、14 号的实际尺寸——模块块 76×32（名称 11.5 px、一行、放不下省略号、悬停给全名），
+ * 节点尺寸（第二十六轮「密度」，ADR-0081；第二十九轮 F3 按高保真定尺寸）：模块块 104×32（名称 11.5 px、一行、放不下省略号、悬停给全名），
  * 核心模块同尺寸（用描边区分，ADR-0027 的「大块常显」改为「常显」）；框外芯片 132×40（名称 + 「上层 · 入 81」两行），参与者 96×40。
  */
 export const NODE_SIZE = {
-  module: { w: 76, h: 32 },
+  module: { w: 104, h: 32 },
   /** ADR-0027：普通层次的核心模块常显（与普通模块同尺寸，描边区分） */
-  core: { w: 76, h: 32 },
+  core: { w: 104, h: 32 },
   /** O8：普通层次的「+N 个其他模块」占位 */
   more: { w: 62, h: 32 },
   /** L58：框外芯片（原型：上层 180、下层 124、同层 110，取中） */
@@ -93,7 +93,7 @@ export interface LayoutOptions {
 /** 名字的估宽：中文按字号、其余按 0.58 倍字号（与画布 11.5 px 的节点名同一口径） */
 export const nameWidth = (text: string, size = 11.5) => [...text].reduce((n, c) => n + (/[\u3000-\u9fff\uff00-\uffef]/.test(c) ? size : size * 0.58), 0)
 
-/** 审核 I1（ADR-0081 密度修订）：块宽随名字，下限 76（原型），上限 132，超过上限才省略 */
+/** 审核 I1（ADR-0081 密度修订）：分层总览的带内块宽随名字，下限 76（原型），上限 132，超过上限才省略 */
 export const NAME_WIDTH = { min: 76, max: 132, pad: 20 }
 export const blockWidth = (name: string | undefined, min: number = NAME_WIDTH.min) =>
   Math.round(Math.min(NAME_WIDTH.max, Math.max(min, name ? nameWidth(name) + NAME_WIDTH.pad : 0)))
@@ -106,7 +106,9 @@ export function sizeOf(n: ViewNode): { w: number; h: number } {
   if (n.role === 'actor') return { w: Math.round(Math.min(160, Math.max(NODE_SIZE.actor.w, n.name ? nameWidth(n.name) + 40 : 0))), h: NODE_SIZE.actor.h }
   if (n.role === 'shared') return { w: SHELF.w, h: SHELF.h }
   if (n.role === 'more') return NODE_SIZE.more
-  return { w: blockWidth(n.name), h: NODE_SIZE.module.h }
+  // 第二十九轮 F3（高保真 SPEC §2「定尺寸模块」）：普通层次的模块定尺寸 104×32——名字过长截断、悬停给全名，记号叠加在右上角、不占位；
+  // 只在一侧端口多时由行引擎按端口数加宽（G-02）。分层总览的带内块仍随名字（blockWidth）：定宽 104 让根层的带换行，线更乱（30 号定位报告）
+  return { w: NODE_SIZE.module.w, h: NODE_SIZE.module.h }
 }
 
 export function contentBounds(pv: PositionedView, only?: ReadonlySet<string>): Box | null {
