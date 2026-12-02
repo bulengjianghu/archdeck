@@ -141,14 +141,16 @@ test('LY-10e、LY-26、LY-39（ADR-0067、ADR-0083、ADR-0092）：标签不可�
   await expect.poll(async () => (await groups.nth(0).boundingBox())!.height).toBeGreaterThan(top0 + 40)
 })
 
-test('LY-31、LY-39（ADR-0092）、IA-36、PO-1：竖栏四页 模块、场景、设计、文件（待办页删除）；画布上不出现 GIX；「+」菜单只开文档', async ({ page }) => {
+test('LY-31、LY-39（ADR-0092）、IA-36、PO-1、IA-86：竖栏五页 模块、场景、原则、设计、文件（待办页删除）；画布上不出现 GIX；「+」菜单只开文档', async ({
+  page,
+}) => {
   await openDesk(page, '/p/h5p-arch-desk')
   const side = page.locator('[data-region="sidebar"]')
   expect(
     await rail(page)
       .locator('[data-rail]')
       .evaluateAll(es => es.map(e => e.getAttribute('aria-label'))),
-  ).toEqual(['模块', '场景', '设计', '文件'])
+  ).toEqual(['模块', '场景', '原则', '设计', '文件'])
   await sidePage(page, 'design')
   await expect(side.getByTestId('design-readonly')).toHaveText('只读 · 新建和修改由智能体执行')
   await sidePage(page, 'scenes')
