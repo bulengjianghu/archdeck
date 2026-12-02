@@ -7,7 +7,7 @@ import path from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import { createAgentRunner, type DialogueEvent } from '../../vite/agentProcess'
-import { startTurn } from '../../vite/agentTurn'
+import { anchorKnown, startTurn, type TurnBody } from '../../vite/agentTurn'
 import { appendPersonal, lastVisit, personalFile, readPersonal } from '../../vite/personalStore'
 import { isCrossSite, isLocalHost, isLoopback, sayRoutes } from '../../vite/sayRoutes'
 
@@ -98,6 +98,41 @@ describe('AP-74 / AP-85 页面回合 say', () => {
       error: '说一说不收图片',
     })
     expect(await startTurn(ctx, 'p', { ...base, text: 'x'.repeat(2001), say: { purpose: 'any', round: 1 } })).toMatchObject({ ok: false, status: 400 })
+  })
+
+  it('验收 B1：锚到本设计时，草图根 root 与草图里新建的模块放行；别的设计的草图、没带设计、问一问不带草图仍 400', async () => {
+    const index = { rootId: 'p', modules: new Set(['m']) }
+    const sketch = {
+      design: 'd1',
+      mount: 'root',
+      current: { id: 'd1', mount: 'root', modules: [{ id: 'm.new', name: '新' }] },
+      others: [{ mount: 'm', modules: [{ id: 'm.other', name: '另' }] }],
+      baseline: { modules: [], relations: [] },
+      changes: [],
+    }
+    const say = (module: string, extra: Partial<TurnBody> = {}) =>
+      ({
+        session: 's',
+        turn: 't',
+        mode: 'say',
+        anchor: { kind: 'module', module },
+        text: 'x',
+        design: 'd1',
+        say: { purpose: 'approve', round: 1 },
+        ...extra,
+      }) as TurnBody
+    expect(anchorKnown(index, say('m'))).toBe(true)
+    expect(anchorKnown(index, say('root'))).toBe(true)
+    expect(anchorKnown(index, say('m.new', { sketch: sketch as never }))).toBe(true)
+    expect(anchorKnown(index, say('m.other', { sketch: sketch as never }))).toBe(true)
+    expect(anchorKnown(index, say('m.new'))).toBe(false)
+    expect(anchorKnown(index, say('m.new', { sketch: { ...sketch, design: 'd2' } as never }))).toBe(false)
+    expect(anchorKnown(index, say('root', { design: undefined, say: { purpose: 'any', round: 1 } }))).toBe(false)
+    expect(anchorKnown(index, { ...say('ghost'), mode: 'ask', design: undefined })).toBe(false)
+    // 端到端：草图根经 startTurn 不再回「模块不存在：root」
+    const ctx = { modelRoot, root: tmp, runner: createAgentRunner({ command: 'false', args: [], protocol: 'thin', input: 'json', timeoutMs: 1000 }, () => {}) }
+    expect(await startTurn(ctx, 'p', say('ghost'))).toMatchObject({ ok: false, error: '模块不存在：ghost' })
+    expect(await startTurn(ctx, 'p', say('root'))).toMatchObject({ ok: true })
   })
 })
 

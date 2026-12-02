@@ -49,7 +49,7 @@ const payload = computed(() => (accepting.value ? desk.say.approvePayload() : nu
       <MarkPanel v-else-if="kind === 'mark'" @accept="accepting = true" />
       <SayTalk v-else @accept="accepting = true" />
     </div>
-    <AcceptDialog v-if="accepting && payload" :say="payload" @close="accepting = false" @accepted="desk.say.close()" />
+    <AcceptDialog v-if="accepting && payload" :say="payload" @close="accepting = false" @accepted="desk.say.accepted()" />
   </template>
 </template>
 

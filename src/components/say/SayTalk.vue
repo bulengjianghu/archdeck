@@ -75,10 +75,11 @@ function again() {
           :title="blocked ?? (view.done ? '三项都说到了：认可前最后看一眼后果' : '三项还没都满足；要先认可就「标记缺口并认可」')"
           @click="emit('accept')"
         >
-          {{ view.done ? '认可' : `认可（还差 ${view.open} 项）` }}
+          {{ view.done ? '认可' : `认可（还差 ${view.open} 条）` }}
         </button>
         <button v-if="!view.done && view.latest" class="sy-lk" data-testid="say-mark" @click="say.openMark()">标记缺口并认可</button>
       </div>
+      <p v-if="!view.done && view.openText" class="sy-mut" data-testid="say-open-text">{{ view.openText }}</p>
       <p v-if="!view.done" class="sy-mut">
         点「标记缺口并认可」要写理由；理由里如果有「设计还没定」，会先问你：回设计补一条待定决定（推荐），还是仍要认可、把那项改动标「待定，先不实现」
       </p>

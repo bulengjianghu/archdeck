@@ -7,10 +7,16 @@
  */
 import { computed } from 'vue'
 import { useDesk } from '@/state/inject'
+import { SAY_MARK_TITLE } from '@/state/desk/say'
 
 const props = defineProps<{ moduleId: string }>()
 const desk = useDesk()
-const marks = computed(() => desk.principles.nodeState(props.moduleId).marks)
+/** ui-say 的记号（猜了 / ✓ / 漏猜 / 多猜，认可后的待定 / 没讲）接在原则的记号后面，中性色（验收 #21） */
+const marks = computed(() => {
+  const own = desk.principles.nodeState(props.moduleId).marks
+  const say = desk.say.marks()[props.moduleId]
+  return say ? [...own, { text: say, tone: 'plain' as const, title: SAY_MARK_TITLE[say] }] : own
+})
 </script>
 
 <template>

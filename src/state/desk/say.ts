@@ -6,12 +6,13 @@
  * - 回到项目：回忆卡不打断（G4），「稍后」留在侧栏页头「待回忆 N 题 ›」（R5）。
  * 这一层不判三项回应的对错（智能体判），也不算落点（模型层 / data 线的 trace down）：只排顺序与计数。
  */
-import { shallowRef, type ShallowRef } from 'vue'
+import { computed, shallowRef, type ShallowRef } from 'vue'
 import {
   approveSay,
   sayGaps,
   sayItems,
   sayOpenCount,
+  sayOpenText,
   SAY_DIMENSIONS,
   SAY_TEXT_LIMIT,
   type AgentBlock,
@@ -20,6 +21,7 @@ import {
   type SayGap,
   type SayPurpose,
   type SayResponse,
+  type SketchContext,
 } from '@/model'
 import type { AgentTransport } from './dialogue/ports'
 import type { AgentPush } from './dialogue/state'
@@ -126,6 +128,8 @@ export interface SayState {
   pendingRecall: { from: string; to: string; questions: RecallQuestion[] } | null
   /** SY-43（Q2）：检查单里「标待定」的改动项键（按设计；认可时进 say.pending，任务单另列、不进待做） */
   pending: Readonly<Record<string, readonly string[]>>
+  /** 验收 #21：认可时最后一轮「覆盖」没讲到的模块（按设计；只在这次浏览里——公开的认可记录只留缺口的话，DR-25） */
+  notSaid: Readonly<Record<string, readonly string[]>>
 }
 
 /** 呈现层经这里取三项回应的维度与条目，不直接依赖模型层（SY-36） */
@@ -135,7 +139,7 @@ export const SAY_MAX_CHARS = SAY_TEXT_LIMIT
 export type { SayResponse }
 export const responseItems = (r: SayResponse, d: (typeof SAY_DIMENSIONS)[number]['key']) => sayItems(r, d)
 
-export const EMPTY_SAY: SayState = { barMode: 'ask', session: null, predict: null, recall: null, reentry: null, pendingRecall: null, pending: {} }
+export const EMPTY_SAY: SayState = { barMode: 'ask', session: null, predict: null, recall: null, reentry: null, pendingRecall: null, pending: {}, notSaid: {} }
 
 export type SayAction =
   | { type: 'setBarMode'; mode: 'ask' | 'say' }
@@ -143,6 +147,8 @@ export type SayAction =
   | { type: 'send'; turn: string; text: string }
   | { type: 'event'; event: AgentPush }
   | { type: 'close' }
+  /** 验收 #21：认可写好了——记下这份设计没讲到的模块（地图贴「没讲」），收起说一说 */
+  | { type: 'accepted'; notSaid: string[] }
   | { type: 'saved' }
   | { type: 'openMark' }
   | { type: 'closeMark' }
@@ -218,6 +224,11 @@ export function sayTransition(s: SayState, a: SayAction): SayState {
     }
     case 'close':
       return s.session?.rounds.some(r => r.status === 'running') || s.session?.mark?.check?.status === 'running' ? s : { ...s, session: null, barMode: 'ask' }
+    case 'accepted': {
+      const cur = s.session
+      if (!cur?.design || cur.purpose !== 'approve') return s
+      return { ...s, session: null, barMode: 'ask', notSaid: { ...s.notSaid, [cur.design]: [...new Set(a.notSaid)] } }
+    }
     case 'saved':
       return s.session ? { ...s, session: { ...s.session, saved: true } } : s
     case 'openMark': {
@@ -304,11 +315,11 @@ export function sayTransition(s: SayState, a: SayAction): SayState {
       if (!r) return s
       const answers = r.answers.map((x, i) => (i === r.at ? { ...x, revealed: true, ...(a.skipped ? { skipped: true } : {}) } : x))
       const next = answers.findIndex(x => !x.revealed)
-      // 全部揭晓：待回忆清零（这一段答完了）
+      // 全部揭晓：待回忆清零（这一段答完了）；揭晓后停在这题（地图上要看 ✓ / 漏 / 多），呈现层给「下一题 ›」（验收 #22）
       const done = next < 0
       return {
         ...s,
-        recall: { ...r, answers, at: done ? r.at : r.at },
+        recall: { ...r, answers, at: r.at },
         ...(done && r.kind === 'recall' ? { pendingRecall: null } : {}),
       }
     }
@@ -339,8 +350,41 @@ export function predictResult(p: PredictState | null): PredictResult | null {
   return { hit: p.picked.filter(x => exp.has(x)), missed: p.expected.filter(x => !got.has(x)), extra: p.picked.filter(x => !exp.has(x)) }
 }
 
+/** 改动项键（`<op>:module:<ID>` / `<op>:relation:<ID>`）落在哪些模块：关系取两端（读不到为空） */
+export function modulesOfChange(key: string, relationEnds: (id: string) => readonly string[] = () => []): string[] {
+  const m = /^[a-z-]+:(module|relation):(.+)$/.exec(key)
+  if (!m) return []
+  return m[1] === 'module' ? [m[2]] : [...relationEnds(m[2])]
+}
+
+/** 验收 #21：认可时最后一轮「覆盖」还差的条目指到的模块（三项都说到了就没有） */
+export function notSaidModules(ses: SaySession, relationEnds?: (id: string) => readonly string[]): string[] {
+  const res = approveView(ses).latest?.response
+  if (!res || res.done) return []
+  return [...new Set(res.coverage.missing.flatMap(m => (m.module ? [m.module] : m.change ? modulesOfChange(m.change, relationEnds) : [])))]
+}
+
 /** 画布贴身记号（ui-principle 的 NodeMarks 画，这里只给数据）：模块 → 记号文字 */
-export type SayMark = '猜了' | '✓' | '漏猜' | '多猜'
+export type SayMark = '猜了' | '✓' | '漏猜' | '多猜' | '待定' | '没讲'
+export const SAY_MARK_TITLE: Record<SayMark, string> = {
+  猜了: '猜一猜 / 回忆：你点了它',
+  '✓': '猜中：已记录的关联里有它',
+  漏猜: '漏猜：已记录的关联里有它，你没点',
+  多猜: '多猜：已记录的关联里没有它',
+  待定: '这项改动认可时标了「待定，先不实现」：任务单另列，不进待做',
+  没讲: '认可时说一说没讲到这里（理解缺口，写在认可记录里）',
+}
+
+/**
+ * 验收 #21（SPEC §2 通道表）：认可之后地图上的「待定 / 没讲」——待定来自认可记录的 say.pending（公开、跨刷新），
+ * 没讲来自这次浏览里认可时的最后一轮（notSaid）。同一模块待定优先（设计未定不算人没讲）。
+ */
+export function acceptMarks(pending: readonly string[], notSaid: readonly string[], relationEnds?: (id: string) => readonly string[]): Record<string, SayMark> {
+  const out: Record<string, SayMark> = {}
+  for (const m of notSaid) out[m] = '没讲'
+  for (const k of pending) for (const m of modulesOfChange(k, relationEnds)) out[m] = '待定'
+  return out
+}
 export function sayMarks(s: SayState): Record<string, SayMark> {
   const out: Record<string, SayMark> = {}
   const p = s.predict
@@ -368,7 +412,10 @@ export function sayMarks(s: SayState): Record<string, SayMark> {
 /** 认可前说一说的结论：最新一轮、还差几项、能不能直接认可、缺口 */
 export interface ApproveView {
   latest: SayRound | null
+  /** 还差几条（条目数，不是三项里几项，验收 #15） */
   open: number
+  /** 「还差 N 条：升维 2 条」；都满足或还没回应时为空串 */
+  openText: string
   done: boolean
   gaps: SayGap[]
 }
@@ -382,9 +429,22 @@ export function approveView(s: SaySession | null): ApproveView {
   return {
     latest,
     open: res ? sayOpenCount(res) : 0,
+    openText: res ? sayOpenText(res) : '',
     done: !!res?.done,
     gaps: gaps.filter(g => !(g.kind === 'understanding' && g.change && gaps.some(x => x.kind === 'undecided' && x.change === g.change))),
   }
+}
+
+/**
+ * 验收 #20：左侧检查单里「说一说」那一行，与右侧认可前说一说同一份（approveView）——
+ * 还没对这份设计说过 / 还差 N 条 / 三项都说到了。认可按钮仍由右侧拦，这一行只让左右说法一致。
+ */
+export function sayChecklistLine(s: SayState, design: string): { state: 'none' | 'open' | 'done'; text: string } {
+  const ses = s.session?.purpose === 'approve' && s.session.design === design ? s.session : null
+  const v = approveView(ses)
+  if (!v.latest) return { state: 'none', text: '说一说：还没说（点「设计认可」先用你的话说一遍）' }
+  if (v.done) return { state: 'done', text: '说一说：三项都说到了' }
+  return { state: 'open', text: `说一说：${v.openText}` }
 }
 
 /**
@@ -512,6 +572,12 @@ export interface SayInputs {
   todoCount?: () => number
   /** SY-43（Q2）：打开的设计里没有决定说明的改动项键（desk.edit.noDecision） */
   noDecision?: () => readonly string[]
+  /** 验收 #21：打开的设计已认可时，认可记录里标待定的改动（say.pending）；没认可为 null */
+  acceptedSay?: () => { design: string; pending: readonly string[] } | null
+  /** 关系 → 两端模块（改动项键是关系时，贴身记号落在两端） */
+  relationEnds?: (id: string) => readonly string[]
+  /** 验收 B1：设计草图里的上下文（编辑会话构造；不在设计草图里为 null）——锚点是草图根或草图里新建的模块时，服务端凭它放行 */
+  sketch?: () => SketchContext | null
   conclusionText?: (id: string) => string
   now?: () => string
 }
@@ -527,6 +593,11 @@ export function createSay(i: SayInputs) {
     return d ? (state.value.pending[d] ?? []) : []
   }
   const dispatch = (a: SayAction) => void (state.value = sayTransition(state.value, a))
+  const marks = computed<Record<string, SayMark>>(() => {
+    const acc = i.acceptedSay?.() ?? null
+    const base = acc ? acceptMarks(acc.pending, state.value.notSaid[acc.design] ?? [], i.relationEnds) : {}
+    return { ...base, ...sayMarks(state.value) }
+  })
   // 推送只在第一次发出说一说时订阅（没说过就不占推送通道）
   let unsubscribe: (() => void) | null = null
   const listen = () => {
@@ -560,6 +631,10 @@ export function createSay(i: SayInputs) {
     listen()
     const previous = [...s.rounds].reverse().find(r => r.status === 'done' && r.turn !== turn)?.response ?? null
     const round = purpose === 'reason' ? s.rounds.length + 1 : (s.rounds.find(r => r.turn === turn)?.n ?? 1)
+    // B1：在设计草图里说，带上同设计的草图上下文（认可前说的是本设计；讲给自己听时也锚到所在的设计）
+    const sk = i.sketch?.() ?? null
+    const design = s.design ?? sk?.design
+    const sketch = sk && sk.design === design ? sk : null
     void i.transport
       .turn(i.project, {
         session,
@@ -568,12 +643,19 @@ export function createSay(i: SayInputs) {
         anchor: s.anchor,
         text,
         images: [],
-        ...(s.design ? { design: s.design } : {}),
+        ...(design ? { design } : {}),
+        ...(sketch ? { sketch } : {}),
         say: { purpose, round, previous },
       })
       .then(r => {
         if (!r.ok) dispatch({ type: 'event', event: { turn, type: 'error', message: r.error } })
       })
+  }
+
+  function answering(): boolean {
+    const s = state.value
+    const r = s.recall
+    return s.predict?.phase === 'answer' || (!!r && r.questions[r.at]?.kind === 'map' && !r.answers[r.at].revealed)
   }
 
   /** N-03：「待回忆」按段各记一条 recall-later（段取自题号；没有题号的按整批的起 → 止） */
@@ -796,13 +878,20 @@ export function createSay(i: SayInputs) {
       if (r?.kind === 'recall') recordLater()
     },
     /** 画布贴身记号的数据（ui-principle 的 NodeMarks 画） */
-    marks: () => sayMarks(state.value),
+    /** 贴身记号（NodeMarks 画）：认可后的待定 / 没讲，叠上猜一猜、回忆的作答（作答的优先） */
+    marks: () => marks.value,
+    /** 验收 #21：认可写好之后——记下没讲到的模块，收起说一说 */
+    accepted() {
+      const ses = state.value.session
+      if (ses?.purpose === 'approve') dispatch({ type: 'accepted', notSaid: notSaidModules(ses, i.relationEnds) })
+      else dispatch({ type: 'close' })
+    },
     /** 作答期间点模块只切换「猜了」、主语不变（L1-2）：呈现层单击模块先问这里；返回 true 表示已处理 */
+    /** 在地图上作答中（猜一猜作答、回忆的地图题未揭晓）：点模块只切换「猜了」，悬停也不出一跳聚焦（验收 #23） */
+    answering,
     pick(module: string | null): boolean {
       const s = state.value
-      const r = s.recall
-      const mapQ = !!r && r.questions[r.at]?.kind === 'map' && !r.answers[r.at].revealed
-      if (s.predict?.phase !== 'answer' && !mapQ) return false
+      if (!answering()) return false
       // 作答期间点空白 / Esc 不清掉主语
       if (module === null) return true
       dispatch(s.predict?.phase === 'answer' ? { type: 'togglePick', module } : { type: 'recallPick', module })

@@ -28,6 +28,7 @@ import {
   type SayResponse,
   SAY_PURPOSES,
   SAY_TEXT_LIMIT,
+  ROOT_MOUNT,
   parseSayResponse,
 } from '../src/model'
 import { readDesignRecord } from './designNotes'
@@ -122,6 +123,27 @@ function saveImages(images: TurnBody['images'], dir: string) {
   return out
 }
 
+/**
+ * 锚点是不是认得的模块：当前版本里有的、系统根。
+ * 草图里（DA-2）：问一问带草图上下文时不按当前版本查；说一说（验收 B1）锚到本设计时，草图根 root 与草图里的模块
+ * （请求带的同设计草图上下文，当前张与其他张）也放行。
+ */
+export function anchorKnown(index: { rootId: string; modules: { has(id: string): boolean } }, body: TurnBody): boolean {
+  const a = body.anchor
+  if (a.kind !== 'module' || a.module === index.rootId || index.modules.has(a.module)) return true
+  if (body.mode !== 'say') return !!body.sketch
+  if (!body.design) return false
+  if (a.module === ROOT_MOUNT) return true
+  const sk = body.sketch
+  if (!sk || typeof sk !== 'object' || sk.design !== body.design) return false
+  const ids = [
+    sk.mount,
+    ...(sk.current?.modules ?? []).map(m => m.id),
+    ...(sk.others ?? []).flatMap(o => [o.mount, ...(o.modules ?? []).map(m => m.id), ...(o.sketch?.modules ?? []).map(m => m.id)]),
+  ]
+  return ids.includes(a.module)
+}
+
 export interface TurnContext {
   modelRoot: string
   root: string
@@ -149,9 +171,7 @@ export async function startTurn(
   if (designDir && !fs.existsSync(designDir)) return { ok: false, error: `设计不存在：${body.design}`, status: 404 }
   const { index } = loadModel(payload.files)
   const a = body.anchor
-  // 草图里的锚点可以是草图里才有的模块（DA-2），不按当前版本查
-  if (!body.sketch && a.kind === 'module' && a.module !== index.rootId && !index.modules.has(a.module))
-    return { ok: false, error: `模块不存在：${a.module}`, status: 400 }
+  if (!anchorKnown(index, body)) return { ok: false, error: `模块不存在：${(a as { module: string }).module}`, status: 400 }
 
   const imgDir = designDir
     ? path.join(designDir, 'dialogue', 'photos', body.turn)

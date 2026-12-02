@@ -5,7 +5,7 @@
  * 行尾 ⚠N / ✕N 是核对里原则类件按原则筛的同一批（R3，唯一来源 desk.todo）；对比基线开着时改写「变 N」（⑥）。
  * 「筛选 ▾ › 只看有核对的」= 地图透镜「有核对的」（④），树只留有件的原则。层级、模块级是派生原则：点它选中那个模块。
  */
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useDesk } from '@/state/inject'
 import { UNREADABLE_DIFF, type TreeRow } from '@/state/desk/browse/principles'
 import './principle.css'
@@ -49,6 +49,19 @@ const selConclusion = computed(() => {
 const parentOfSel = computed(() => selConclusion.value?.basedOn.find(p => P.principleById.value.has(p)) ?? null)
 
 const pick = (kind: 'goal' | 'principle' | 'conclusion', id: string) => desk.select({ kind, id })
+
+/** 验收 #12（00 §3.4 L1-1）：行尾「先猜 ›」进入猜一猜——先收起主语（支撑与透镜会露答案），这次浏览里看过这条链的算复习 */
+const seen = reactive(new Set<string>())
+watch(
+  () => selId('principle'),
+  id => void (id && seen.add(id)),
+  { immediate: true },
+)
+function guess(r: TreeRow) {
+  const review = seen.has(r.id)
+  desk.select(null)
+  desk.say.startPredict({ principle: r.id, name: r.name, text: r.text ?? '', review })
+}
 const pickModule = (id: string) => desk.revealModule(id)
 
 const popOpen = ref(false)
@@ -117,6 +130,17 @@ const empty = computed(() => P.status.value === 'empty')
                 <span class="nm">{{ parentOfSel === r.id ? '▾ ' : '' }}{{ r.name }}</span>
                 <span v-if="cmp" class="cnt mut">{{ changedBy.get(r.id) ? `变 ${changedBy.get(r.id)}` : '' }}</span>
                 <span v-else-if="r.todo" class="cnt" :class="{ bad: r.bad }" data-principle-todo>{{ r.bad ? '✕' : '⚠' }} {{ r.todo }}</span>
+                <span
+                  v-if="!cmp"
+                  class="guess"
+                  role="button"
+                  tabindex="0"
+                  data-testid="predict-start"
+                  :title="seen.has(r.id) ? '看过这条链了：这次算复习，不计入校准' : '先猜它落到哪些模块，再看答案'"
+                  @click.stop="guess(r)"
+                  @keydown.enter.stop.prevent="guess(r)"
+                  >先猜 ›</span
+                >
               </button>
               <button
                 v-if="parentOfSel === r.id && selConclusion"

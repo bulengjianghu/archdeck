@@ -24,6 +24,7 @@ import AcceptDialog from '../infobar/AcceptDialog.vue'
 import { sixCounts } from '../sketch/labels'
 import { CHANGE_CHIP, changeRowTitle, changeSteps } from './changeRow'
 import { sayRefs } from '../say/sayRefs'
+import { sayChecklistLine } from '@/state/desk/say'
 
 const desk = useDesk()
 const changes = desk.edit.changes
@@ -41,6 +42,11 @@ const draftStatus = computed(() => isDesign.value && approval.status.value === '
 const blocking = computed(() => checks.value?.blocking ?? 0)
 const acceptBlocked = computed(() => approval.acceptBlocked.value)
 const accepting = ref(false)
+/** 验收 #20：检查单过了，说一说还差时不写「可以认可」——与右侧、检查单里那一行同一份 */
+const sayLine = computed(() => {
+  const d = desk.versions.design.value
+  return d ? sayChecklistLine(desk.say.state.value, d.id) : null
+})
 /** G2（ADR-0100）：认可必须先说——「设计认可」打开视图区的认可前说一说；说完从那里认可 */
 function startSay() {
   const d = desk.versions.design.value
@@ -351,7 +357,9 @@ function hoverItem(it: { n: number; modules: string[]; relations: string[] } | n
       <span v-if="acceptBlocked" class="why" data-testid="accept-why" :title="acceptBlocked">{{
         blocking ? `还有 ${blocking} 项要先处理` : acceptBlocked
       }}</span>
-      <span v-else class="why ok">检查单已过，可以认可</span>
+      <span v-else class="why" :class="{ ok: sayLine?.state === 'done' }" data-testid="accept-ok">{{
+        sayLine?.state === 'done' ? '检查单已过，说一说三项都说到了，可以认可' : `检查单已过 · ${sayLine?.text ?? ''}`
+      }}</span>
       <button
         class="accept"
         data-testid="accept-button"

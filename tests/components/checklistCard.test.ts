@@ -100,6 +100,52 @@ describe('LY-22、IA-34 检查单条目（第二十八轮：只显示、由智�
   })
 })
 
+describe('验收 #20、#15：检查单里「说一说」一行与右侧认可前说一说同一份', () => {
+  it('没说过 → 还没说；说了还差 → 「还差 N 条：升维 2 条」（按条数说）；三项都说到 → 已说到', async () => {
+    const { desk, global } = await setup()
+    const w = mount(ChecklistCard, { global })
+    mounted.push(w)
+    const row = () => w.find('[data-testid="check-say"]')
+    expect(row().attributes('data-state')).toBe('none')
+    expect(row().text()).toContain('说一说：还没说')
+    desk.say.startApprove('d', 'D')
+    desk.say.dispatch({ type: 'send', turn: 't1', text: '我的理解' })
+    const resp = (elevation: { to: string; note: string }[]) => ({
+      kind: 'say',
+      response: {
+        round: 1,
+        coverage: { ok: true, missing: [] },
+        consistency: { ok: true, conflicts: [] },
+        elevation: { ok: !elevation.length, suggest: elevation },
+        focus: [],
+        undecided: [],
+        done: !elevation.length,
+      },
+    })
+    desk.say.dispatch({
+      type: 'event',
+      event: {
+        turn: 't1',
+        type: 'done',
+        blocks: [
+          resp([
+            { to: 'SP1', note: '一' },
+            { to: 'SP2', note: '二' },
+          ]),
+        ],
+      } as never,
+    })
+    await w.vm.$nextTick()
+    expect(row().attributes('data-state')).toBe('open')
+    expect(row().text()).toContain('说一说：还差 2 条：升维 2 条')
+    desk.say.dispatch({ type: 'send', turn: 't2', text: '再说' })
+    desk.say.dispatch({ type: 'event', event: { turn: 't2', type: 'done', blocks: [resp([])] } as never })
+    await w.vm.$nextTick()
+    expect(row().attributes('data-state')).toBe('done')
+    expect(row().text()).toContain('说一说：三项都说到了')
+  })
+})
+
 describe('E7（第二十九轮，87 §5 第 4 项）检查单接「依据 ›」', () => {
   it('关模块或关系的条目带「依据 ›」，锚点按打开的设计补上下文（@design:<ID>）', async () => {
     const { desk, global } = await setup()

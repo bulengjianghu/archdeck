@@ -2,7 +2,7 @@
  * 说一说的回应结构（ADR-0100；AP-74、SY-3、SY-6、SY-32、SY-36、SY-37；规格 §15.2）：读法、计数、缺口、认可带的 say、上下文包。
  */
 import { describe, expect, it } from 'vitest'
-import { approveSay, parseBlock, parseSayResponse, sayGaps, sayOpenCount, buildContextPack, loadModel, type SayResponse } from '../../src/model'
+import { approveSay, parseBlock, parseSayResponse, sayGaps, sayOpenCount, sayOpenText, buildContextPack, loadModel, type SayResponse } from '../../src/model'
 import { readProject } from '../../vite/readModelDir'
 import path from 'node:path'
 import fs from 'node:fs'
@@ -53,6 +53,12 @@ describe('SY-37 / SY-32 计数与缺口', () => {
     .value
   it('还差 N 项：条目数，没写条目的没满足项按 1 计', () => {
     expect(sayOpenCount(v)).toBe(3)
+  })
+  it('验收 #15：「还差」按条数说并写明落在哪几项；都满足时为空', () => {
+    expect(sayOpenText(v)).toBe('还差 3 条：覆盖 1 条、一致 1 条、升维 1 条')
+    const two = { ...v, coverage: { ok: true, missing: [] }, consistency: { ok: true, conflicts: [] }, elevation: { ok: false, suggest: [{ to: 'a', note: '一' }, { to: 'b', note: '二' }] } }
+    expect(sayOpenText(two)).toBe('还差 2 条：升维 2 条')
+    expect(sayOpenText({ ...two, elevation: { ok: true, suggest: [] } })).toBe('')
   })
   it('理解缺口计数、设计未定不计数；同一改动只记成设计未定', () => {
     const g = sayGaps(v)

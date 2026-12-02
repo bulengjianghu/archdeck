@@ -98,6 +98,25 @@
 .pp .cnt.bad {
   color: #b42323;
 }
+/* 验收 #12：行尾「先猜 ›」——悬停、键盘聚焦或选中时出现 */
+.pp .ti .guess {
+  display: none;
+  font-size: 12px;
+  color: var(--accent);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.pp .ti:hover .guess,
+.pp .ti:focus-within .guess,
+.pp .ti.sel .guess {
+  display: inline;
+}
+.pp .ti:has(.guess) .nm {
+  flex: 1 1 auto;
+}
+.pp .ti .guess:hover {
+  text-decoration: underline;
+}
 .pp .cnt.mut {
   color: var(--text-2);
   font-weight: 400;
