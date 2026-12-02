@@ -12,6 +12,7 @@ import { moduleName } from '@/model'
 import { subjectLabel } from './subjectLabel'
 import CodeMenu from '../CodeMenu.vue'
 import ContrastBar from '../ContrastBar.vue'
+import { principleSubject } from '../principle/subject'
 
 const desk = useDesk()
 const label = computed(() => {
@@ -32,6 +33,9 @@ const label = computed(() => {
       : null
   return subjectLabel(idx, s, step)
 })
+/** IA-86：原则类主语——名字与灰色编号由原则数据给（副标题在正文第一行，R10） */
+const plabel = computed(() => principleSubject(desk.principles, desk.subject.value, desk.project))
+const isEvent = computed(() => desk.subject.value?.kind === 'design')
 const ws = desk.workspace
 const fill = computed(() => ws.state.value.fill)
 const sketch = computed(() => desk.edit.active.value)
@@ -41,7 +45,13 @@ const contrastHead = computed(() => desk.lens.value === 'contrast' && !desk.play
 
 <template>
   <header class="subject" data-head="views" aria-label="主语">
-    <div v-if="label" class="st" :title="`${[...label.path, label.name].join(' › ')}（${label.id}）`">
+    <div v-if="plabel" class="st" :title="plabel.name">
+      <b class="nm" data-testid="subject-name">{{ plabel.name }}</b>
+      <code v-if="plabel.gid" class="id">{{ plabel.gid }}</code>
+      <!-- M7：一次设计是临时主语，✕ 回到全部原则 -->
+      <button v-if="isEvent" class="ib x-close" data-testid="event-close" title="回到全部原则（Esc）" aria-label="回到全部原则" @click="desk.select(null)">✕</button>
+    </div>
+    <div v-else-if="label" class="st" :title="`${[...label.path, label.name].join(' › ')}（${label.id}）`">
       <span v-if="label.path.length" class="path">{{ label.path.join(' › ') }} ›</span>
       <b class="nm" data-testid="subject-name">{{ label.name }}</b>
       <code class="id">{{ label.id }}</code>

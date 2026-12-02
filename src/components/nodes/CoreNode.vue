@@ -7,9 +7,13 @@ import StructMarks from './StructMarks.vue'
 import RimTag from './RimTag.vue'
 import CycleMark from './CycleMark.vue'
 import ExplainerMark from './ExplainerMark.vue'
+import NodeMarks from './NodeMarks.vue'
+import { principleClasses } from './nodeClasses'
+import { useDesk } from '@/state/inject'
 import type { NodeData } from './types'
 
 defineProps<{ data: NodeData }>()
+const desk = useDesk()
 </script>
 
 <template>
@@ -21,6 +25,7 @@ defineProps<{ data: NodeData }>()
       lit: !!data.bundleLit,
       target: data.module?.status === 'target',
       [`diff-${data.change}`]: !!data.change,
+      ...principleClasses(desk, data.moduleId),
     }"
   >
     <Handles />
@@ -28,6 +33,7 @@ defineProps<{ data: NodeData }>()
     <DiffMark :data="data" />
     <EditMark :data="data" />
     <StructMarks :data="data" />
+    <NodeMarks v-if="data.moduleId" :module-id="data.moduleId" />
     <span class="name" :title="data.name">{{ data.name }}</span>
     <span class="tags">
       <RimTag v-if="data.rim" :rim="data.rim" />

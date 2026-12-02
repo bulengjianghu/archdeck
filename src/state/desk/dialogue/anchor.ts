@@ -39,6 +39,9 @@ export function anchorOf(
         : { kind: 'none' }
     case 'system':
       return { kind: 'system' }
+    // IA-86：全部原则——锚点为原则页（对话里按「原则 · 全部」说）
+    case 'principles':
+      return { kind: 'object', ref: 'principles:*' }
     case 'relation':
       return { kind: 'relation', relation: sub.id }
     case 'pair': {

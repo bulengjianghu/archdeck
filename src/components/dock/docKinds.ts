@@ -38,6 +38,10 @@ export const VIEW_LABELS: Record<ViewKind, string> = {
   check: '核对',
   history: '履历',
   sequence: '时序图',
+  // IA-86（R11、M7）：原则类主语的标签
+  support: '支撑',
+  evolution: '履历',
+  changed: '改了什么',
 }
 
 export const DOC_KIND_VIEWS: Record<string, DocKindView> = {

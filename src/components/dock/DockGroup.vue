@@ -21,6 +21,7 @@ import SourceView from '../source/SourceView.vue'
 import ViewDoc from './ViewDoc.vue'
 import { docKindView, docLabel, docTip, VIEW_LABELS, type DocKindContext } from './docKinds'
 import { checkWarnCount } from '../panel/checkRows'
+import { principleCheckCount } from '../principle/count'
 
 const props = defineProps<{ group: TabGroup; gi: number; count: number; docs: boolean; strip?: boolean }>()
 const desk = useDesk()
@@ -46,7 +47,8 @@ const progress = computed(() => {
   return `${ci === null ? 0 : ci + 1}/${total}`
 })
 /** LY-9b：核对标签带的结论——核对卡里「要看」的项数 */
-const checkCount = computed(() => checkWarnCount(desk))
+/** IA-91：原则情境里「核对」写原则类件数（同一批，R3） */
+const checkCount = computed(() => (desk.workspace.context.value === 'principle' ? principleCheckCount(desk) : checkWarnCount(desk)))
 /** 原型 7 号②：对照态「核对」标签写本层差异处数「N 处」（= facts.contrast.counts.places，与页头同源）；其余三态仍是核对项数 ⚠N（LY-9b） */
 const checkPlaces = computed(() => (desk.lens.value === 'contrast' ? (desk.facts.contrast.value?.counts.places ?? null) : null))
 const icon = (t: Tab) => (t.kind === 'doc' ? docKindView(t.doc)?.icon : undefined)

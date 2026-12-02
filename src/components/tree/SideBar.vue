@@ -19,6 +19,7 @@ import FileTree from './FileTree.vue'
 import ChangesTab from './ChangesTab.vue'
 import SketchTree from '../sketch/SketchTree.vue'
 import DesignPage from './DesignPage.vue'
+import PrinciplePage from '../principle/PrinciplePage.vue'
 import ScenarioFilters from './ScenarioFilters.vue'
 import { SIDE_FILTERS, activeFilterCount, useSideFilters } from '../shared/sideFilters'
 import type { SidePage } from '../shared/navTab'
@@ -44,6 +45,19 @@ watch(
     if (f) page.value = 'files'
   },
 )
+/** IA-86：原则页的开合告诉 desk（没有选中时主语是「全部原则」）；选中了原则类主语（⌘K、链接、地址）时切到原则页（只换页，不开合侧栏） */
+watch(
+  () => page.value === 'principles' && !desk.edit.active.value,
+  on => (desk.principlePage.value = on),
+  { immediate: true },
+)
+watch(
+  () => desk.selection.value?.kind,
+  k => {
+    if (k === 'goal' || k === 'principle' || k === 'conclusion') page.value = 'principles'
+  },
+  { immediate: true },
+)
 /** 离开草图时「改动」页不在了，回到模块页 */
 watch(
   () => desk.edit.active.value,
@@ -59,6 +73,7 @@ provide(SIDE_FILTERS, filters)
 const PAGE_NAME = computed<Record<SidePage, string>>(() => ({
   modules: '模块',
   scenes: '场景',
+  principles: '原则',
   files: '文件',
   design: '设计',
   changes: desk.edit.approval.taskMode.value ? '任务单' : '改动',
@@ -107,7 +122,8 @@ function onResizeDown(e: PointerEvent) {
 
 <template>
   <nav ref="root" class="side-bar" aria-label="侧栏" data-region="sidebar">
-    <div ref="popEl" class="page-head">
+    <!-- IA-86：原则页自带「目标 / 原则」两段的页头（原型 ①），不用通用页头 -->
+    <div v-if="page !== 'principles' || desk.edit.active.value" ref="popEl" class="page-head">
       <b class="page-name" data-side-page-name>{{ PAGE_NAME[page] }}</b>
       <button
         v-if="filterPage"
@@ -166,6 +182,7 @@ function onResizeDown(e: PointerEvent) {
         </template>
       </template>
       <FileTree v-else-if="page === 'files'" />
+      <PrinciplePage v-else-if="page === 'principles' && !desk.edit.active.value" />
       <DesignPage v-else-if="page === 'design'" />
       <ChangesTab v-else-if="page === 'changes' && desk.edit.active.value" />
       <SketchTree v-else-if="desk.edit.active.value" />

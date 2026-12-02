@@ -4,6 +4,7 @@
  */
 import { lowestCommonAncestor, nearestExisting, nearestVisibleLevel, stratumByKey, type ModelIndex, coupleEnds } from '@/model'
 import { nodeIdExists, pairEnds, parsePort } from './targets'
+import { isPrincipleSelection } from './types'
 import type { Selection, Toggles, TransitionResult, ViewAction, ViewState } from './types'
 
 /** 选中的对象在本模型中是否存在；视图边按 ID 规则重算、文件不在模型里（G16，由面板提示），总视为存在 */
@@ -46,6 +47,12 @@ export function selectionExists(index: ModelIndex, s: Selection | null): s is Se
     // ADR-0052：层按全局键找
     case 'stratum':
       return !!stratumByKey(index, s.id)
+    // IA-86：原则类主语的存在由原则数据判（视图区找不到时写「找不到」），这里只要非空
+    case 'goal':
+    case 'principle':
+    case 'conclusion':
+    case 'design':
+      return !!s.id
   }
 }
 
@@ -59,7 +66,10 @@ interface LevelOptions {
 /** 切换层次；不存在的层次回到根。切换后清空悬停 */
 export function withLevel(state: ViewState, index: ModelIndex, id: string, opts: LevelOptions = {}): ViewState {
   const levelId = index.pathOf.has(id) ? id : index.rootId
-  const selection = opts.select !== undefined ? opts.select : opts.keepSelection && selectionExists(index, state.selection) ? state.selection : null
+  // IA-86：原则类主语不随层次换（下钻看深层落点时透镜与主语都留着）
+  const keepPrinciple = isPrincipleSelection(state.selection)
+  const selection =
+    opts.select !== undefined ? opts.select : (opts.keepSelection || keepPrinciple) && selectionExists(index, state.selection) ? state.selection : null
   return { ...state, levelId, selection, hover: levelId === state.levelId ? state.hover : null }
 }
 
@@ -87,8 +97,22 @@ export function goUp(state: ViewState, index: ModelIndex): TransitionResult {
 
 /** N13：选中只替换地址（N10）；选 null 即取消选中 */
 export function select(state: ViewState, selection: Selection | null): TransitionResult {
-  return replace({ ...state, selection })
+  return replace({ ...state, selection, plens: lensFollowing(state, selection) })
 }
+
+/**
+ * IA-87：透镜跟随选中——选中目标 / 原则 / 结论即设为它；选中一次设计（履历事件）或空选中（Esc）保留原透镜（「只看有核对的」也留着）；
+ * 选中地图上的别的东西即关
+ */
+export function lensFollowing(state: ViewState, selection: Selection | null): string | null {
+  if (selection && (selection.kind === 'goal' || selection.kind === 'principle' || selection.kind === 'conclusion'))
+    return `${PRINCIPLE_PREFIX[selection.kind]}:${selection.id}`
+  if (selection?.kind === 'design') return state.plens ?? null
+  // 取消选中：跟着上一个主语来的透镜一起关；人另开的（「只看有核对的」）留着
+  if (!selection) return state.plens === 'todo' ? 'todo' : null
+  return null
+}
+const PRINCIPLE_PREFIX = { goal: 'go', principle: 'pr', conclusion: 'cl' } as const
 
 /** N3：定位关系——跳到两端的最近公共祖先并选中 */
 export function revealRelation(state: ViewState, index: ModelIndex, id: string): TransitionResult {

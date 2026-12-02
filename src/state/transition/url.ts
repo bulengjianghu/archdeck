@@ -4,16 +4,18 @@
  * | 参数    | 含义                                              |
  * |---------|---------------------------------------------------|
  * | `level` | 当前层次（根层省略；根层选中了第三层及更深的模块时写根 ID，N14）；没带时这样的模块定位到其父模块（N14） |
- * | `sel`   | 选中，`m:` / `r:` / `e:` / `a:` / `f:` / `d:` / `c:` / `p:`（含伪端口）/ `y:` / `s:`（层，ADR-0052）/ `b:`（束，V18）前缀 |
+ * | `sel`   | 选中，`go:` / `pr:` / `cl:` / `ds:`（原则类，IA-86）、`m:` / `r:` / `e:` / `a:` / `f:` / `d:` / `c:` / `p:`（含伪端口）/ `y:` / `s:`（层，ADR-0052）/ `b:`（束，V18）前缀 |
  * | `sc`    | 打开的场景（有即回放）                        |
  * | `step`  | 播放头帧 ID                                       |
  * | `alt`   | 已选分支：路径上依次经过的分支点的选项，以 `.` 连接 |
+ * | `lens`  | 「按原则看」透镜（IA-87）：`pr:` / `cl:` / `go:` 锚点或 `todo`；跟着原则类选中来的不写（由 sel 推出） |
+ * | `cmp`   | 对比基线（IA-88）：提交短号或 tag |
  * | `v`     | 三态（V17）：`c` 对照、`f` 事实，主张缺省不写；旧地址的 `v=s`（结构视角）解码为事实、不再编码；与场景可并存 |
  */
 import { choiceList, choicesFromList, planScenario, resolvePath, stratumByKey, type ModelIndex, type ScenarioPlan } from '@/model'
 import { lensAvailability, withLens } from './lens'
 import { pairInView } from './targets'
-import { selectionExists, withLevel } from './navigation'
+import { lensFollowing, selectionExists, withLevel } from './navigation'
 import type { Lens, PlaybackState, Query, Selection, TransitionContext, TransitionResult, ViewState } from './types'
 
 const SELECTION_PREFIX = {
@@ -28,6 +30,10 @@ const SELECTION_PREFIX = {
   cycle: 'y',
   stratum: 's',
   pair: 'b',
+  goal: 'go',
+  principle: 'pr',
+  conclusion: 'cl',
+  design: 'ds',
 } as const
 const SELECTION_KIND = {
   m: 'module',
@@ -41,6 +47,10 @@ const SELECTION_KIND = {
   y: 'cycle',
   s: 'stratum',
   b: 'pair',
+  go: 'goal',
+  pr: 'principle',
+  cl: 'conclusion',
+  ds: 'design',
 } as const
 
 /** V17：三态在 URL 里的写法（主张不写）；`s` 是旧地址的结构视角，只解码 */
@@ -56,7 +66,7 @@ export function encodeSelection(s: Selection | null): string | undefined {
 
 export function decodeSelection(raw: unknown): Selection | null {
   if (typeof raw !== 'string') return null
-  const m = /^([mreafdcpysb]):(.+)$/.exec(raw)
+  const m = /^(go|pr|cl|ds|[mreafdcpysb]):(.+)$/.exec(raw)
   if (!m) return null
   return { kind: SELECTION_KIND[m[1] as keyof typeof SELECTION_KIND], id: m[2] }
 }
@@ -79,6 +89,9 @@ export function encodeView(state: ViewState, index: ModelIndex, plan?: ScenarioP
   const sel = encodeSelection(state.selection)
   if (sel) query.sel = sel
   if (state.lens && state.lens !== 'claim' && !state.editing) query.v = LENS_CODE[state.lens]
+  // IA-87：透镜与选中同一个时不写（恢复时由 sel 推出）
+  if (state.plens && state.plens !== (state.selection ? lensFollowing(state, state.selection) : null)) query.lens = state.plens
+  if (state.cmp) query.cmp = state.cmp
   const pb = state.playback
   if (pb) {
     query.sc = pb.scenarioId
@@ -103,7 +116,9 @@ export function restore(state: ViewState, ctx: TransitionContext, query: Query):
   const placed = withLevel(state, index, level, { select: selectionExists(index, sel) && pairOk(ctx, sel, level) ? sel : null })
   const want = decodeLens(query.v)
   const lens = lensAvailability(placed, ctx.hasFacts ?? true)[want] ? 'claim' : want
-  return { state: { ...withLens(placed, lens), playback }, history: 'replace' }
+  const sel2 = placed.selection
+  const plens = query.lens ?? (sel2 ? lensFollowing(placed, sel2) : null)
+  return { state: { ...withLens(placed, lens), playback, plens: plens || null, cmp: query.cmp || null }, history: 'replace' }
 }
 
 /**

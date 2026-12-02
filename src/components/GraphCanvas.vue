@@ -44,6 +44,7 @@ import RouteEdge from './edges/RouteEdge.vue'
 import DepEdge from './edges/DepEdge.vue'
 import MarkEdge from './edges/MarkEdge.vue'
 import { useStructurePrefs } from './display/useDisplayPrefs'
+import PrinciplePill from './principle/PrinciplePill.vue'
 import Legend from './display/Legend.vue'
 import { depGloss, routeGloss, withGloss } from './display/gloss'
 
@@ -866,6 +867,8 @@ const statusLine = computed(() => {
     <div v-else-if="desk.layoutSlow.value" class="layout-state" role="status" data-testid="layout-slow">正在排布…</div>
     <!-- L48：画布右上角一列——图例在顶端，留痕与提示排在它下面，图例再长也不盖住它们；视图区收起时让出顶上的「视图 ›」胶囊（LY-12，--views-pill-h） -->
     <div class="top-right">
+      <!-- IA-87、IA-88（第二十九轮）：原则透镜 / 对比 / 覆盖——视口提示位一行 -->
+      <PrinciplePill />
       <Legend />
       <!-- IA-7（ADR-0095）：右上只有三类提示——「+N 条折叠中 ›」、一条筛选痕迹、条件出现的说明 -->
       <div v-if="folded || quietDiff || filterTrace.length || foldHint || structureCorner?.note || tierHints.length || undeclared" class="corner">

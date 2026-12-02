@@ -35,8 +35,8 @@ export const DEFAULT_DIALOGUE_HEIGHT = 0.5
  * LY-8、LY-26（ADR-0083）：视图标签与情境标签（时序图，看当前场景）——工作区里都按类型各一个。
  * 输入输出（io）、矩阵（matrix）是二级图：当前主语换一个维度的投影，不持有状态
  */
-export type ViewKind = 'io' | 'matrix' | 'explainer' | 'description' | 'check' | 'history' | 'sequence'
-export const VIEW_KINDS: readonly ViewKind[] = ['io', 'matrix', 'explainer', 'description', 'check', 'history', 'sequence']
+export type ViewKind = 'io' | 'matrix' | 'explainer' | 'description' | 'check' | 'history' | 'sequence' | 'support' | 'evolution' | 'changed'
+export const VIEW_KINDS: readonly ViewKind[] = ['io', 'matrix', 'explainer', 'description', 'check', 'history', 'sequence', 'support', 'evolution', 'changed']
 /** LY-8：情境标签——跟随场景，不跟随主语 */
 export const isContextView = (view: ViewKind) => view === 'sequence'
 /** LY-9（第二十八轮 IA-17 修订）：常驻的视图标签（跟随主语）——图解、描述、核对；设计里只有图解、检视（description 标签装检视） */
@@ -77,9 +77,9 @@ export interface TabGroup {
   active: string | null
 }
 
-/** LY-11：情境——自由、场景（回放中）、草图编辑；优先级 草图 > 场景 > 自由（LY-11c） */
-export type LayoutContext = 'free' | 'scenario' | 'sketch'
-export const LAYOUT_CONTEXTS: readonly LayoutContext[] = ['free', 'scenario', 'sketch']
+/** LY-11：情境——自由、场景（回放中）、草图编辑、原则（IA-86）、一次设计（IA-86）；优先级 草图 > 场景 > 原则 > 自由（LY-11c） */
+export type LayoutContext = 'free' | 'scenario' | 'sketch' | 'principle' | 'event'
+export const LAYOUT_CONTEXTS: readonly LayoutContext[] = ['free', 'scenario', 'sketch', 'principle', 'event']
 
 /** 排布里的一格：视图标签（第二十七轮起草图情境不再有占格的资料——对话、改动移出视图区，ADR-0092） */
 export type Slot = ViewKind
@@ -185,6 +185,9 @@ export const DEFAULT_ARRANGEMENTS: Readonly<Record<LayoutContext, Arrangement>> 
   },
   // IA-32、IA-33（ADR-0095 决策 5 的 D 表）：设计里常驻图解、检视（description 标签装只读检视）；按需只有文档与依据
   sketch: { groups: [['explainer', 'description'], []], active: ['explainer', null], split: 0.58, docs: 0 },
+  // IA-86（第二十九轮，R11、M7）：原则类主语（全部原则、目标、原则、结论）——支撑 · 履历 · 核对；一次设计（履历事件）——改了什么
+  principle: { groups: [['support', 'evolution', 'check'], []], active: ['support', null], split: 0.58, docs: 0 },
+  event: { groups: [['changed'], []], active: ['changed', null], split: 0.58, docs: 0 },
 }
 
 export const defaultArrangement = (context: LayoutContext): Arrangement => DEFAULT_ARRANGEMENTS[context]
@@ -441,5 +444,6 @@ function close(s: WorkspaceState, id: string): WorkspaceState {
   return normalize({ ...s, groups: s.groups.map((x, k) => (k === at.group ? { tabs, active } : x)) as [TabGroup, TabGroup] })
 }
 
-/** LY-11c：情境由视图状态与编辑会话推出 */
-export const layoutContextOf = (scenario: boolean, sketching: boolean): LayoutContext => (sketching ? 'sketch' : scenario ? 'scenario' : 'free')
+/** LY-11c：情境由视图状态与编辑会话推出；IA-86：主语是原则类（全部原则、目标、原则、结论）时为 principle，一次设计为 event（优先级 草图 > 场景 > 原则 > 自由） */
+export const layoutContextOf = (scenario: boolean, sketching: boolean, principle: 'principle' | 'event' | null = null): LayoutContext =>
+  sketching ? 'sketch' : scenario ? 'scenario' : (principle ?? 'free')

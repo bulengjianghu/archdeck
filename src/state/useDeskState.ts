@@ -98,6 +98,8 @@ import { codeSourceOf, emptyClaimOf, quietDiffOf } from './desk/browse/code'
 import { placeOfTodo, todosOfPlace } from './desk/browse/places'
 import { createReview } from './desk/browse/review'
 import { createEvolution } from './desk/browse/evolution'
+import { createPrinciples, type PrinciplesReader } from './desk/browse/principles'
+import { httpPrinciplesReader } from './sync/principles'
 import { createIntent } from './desk/intent'
 import { createEvidence } from './desk/browse/evidence'
 import { createTask, type TaskFetcher } from './desk/browse/task'
@@ -143,6 +145,8 @@ export type DeskOptions = RouterSyncOptions & {
   agent?: AgentTransport
   /** LY-3、LY-11：工作区的本机记忆（人改过的排布、视图区与侧栏的开合宽度）；缺省不记 */
   memory?: WorkspaceMemory
+  /** 第二十九轮（IA-86）：原则数据的只读端点；缺省有写入来源（真服务）时走 HTTP，没有时为 null（只看描述的测试） */
+  principles?: PrinciplesReader | null
   /** TV-1（契约 X5）：任务视角——深链参数与取数；源码来源应指向 head 的检出。缺省不是任务视角 */
   taskView?: { link: TaskLink; fetcher: TaskFetcher }
 }
@@ -522,16 +526,22 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
   // 视图标签跟随主语（内容是（主语, 标签类型）的纯函数），这里没有「打开资料」的协调，只有：情境 → setContext（LY-11）、选中另一个文件 → 源代码预览（G15）
   const workspaceState = shallowRef<WorkspaceState>(EMPTY_WORKSPACE)
   const workspaceDispatch = (a: WorkspaceAction) => void (workspaceState.value = workspaceTransition(workspaceState.value, a))
-  /** LY-11c：情境由视图状态（场景）与编辑会话推出 */
-  const layoutContext = computed(() => layoutContextOf(!!playback.value, edit.active.value))
+  /** IA-86：竖栏在「原则」页（呈现层的 SIDE_NAV 写进来）——没有选中时主语是「全部原则」 */
+  const principlePage = shallowRef(false)
+  /** LY-7、LY-7a：主语——选中；没有时为当前层次的父模块，根层即系统（原则页为全部原则，IA-86） */
+  const subject = computed<Subject | null>(() => (index.value ? subjectOf(state.value, index.value.rootId, principlePage.value) : null))
+  /** LY-11c：情境由视图状态（场景）与编辑会话推出；IA-86：原则类主语换「支撑 · 履历 · 核对」，一次设计换「改了什么」 */
+  const principleContext = computed<'principle' | 'event' | null>(() => {
+    const k = subject.value?.kind
+    return k === 'design' ? 'event' : k === 'principles' || k === 'goal' || k === 'principle' || k === 'conclusion' ? 'principle' : null
+  })
+  const layoutContext = computed(() => layoutContextOf(!!playback.value, edit.active.value, principleContext.value))
   watch(layoutContext, context => workspaceDispatch({ type: 'setContext', context }), { immediate: true })
   watch(
     () => files.selected.value,
     (path, was) => path && path !== was && workspaceDispatch({ type: 'open', doc: { kind: 'source', path } }),
     { immediate: true },
   )
-  /** LY-7、LY-7a：主语——选中；没有时为当前层次的父模块，根层即系统 */
-  const subject = computed<Subject | null>(() => (index.value ? subjectOf(state.value, index.value.rootId) : null))
   // ── 对话（DA-1、DL-12）：选中 / 视角 → 锚点；进入草图画布的对话标签由草图情境的排布给出（LY-11） ──
   // 对话锚点的画布情境：草图；主张态与回放按交互；对照 / 事实态按结构（DA-1 的 perspective 仍是这三个词）
   const canvas = computed(() => (edit.active.value ? 'sketch' : lens.value === 'claim' || playing.value ? 'interaction' : 'structure'))
@@ -825,6 +835,18 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     },
   })
 
+  // 第二十九轮（ADR-0099，IA-86–IA-92）：原则页、支撑二级图、履历、对比基线、地图透镜与贴身记号；核对只读上面的 todo
+  const principles = createPrinciples({
+    project: options.project,
+    version: options.version,
+    index,
+    state,
+    view,
+    todo,
+    reader: options.principles !== undefined ? options.principles : options.writer ? httpPrinciplesReader() : null,
+  })
+  watch(principlePage, on => (principles.page.value = on), { immediate: true })
+
   function readExplainer(id: string) {
     const idx = index.value
     if (!idx) return
@@ -987,6 +1009,12 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     draftStrata,
     // ── 线 D（第二十七轮，ADR-0093 TD-1）：待办的唯一数据源——核对卡、待办页、胶囊、竖栏徽标、模块树 ⚠N 都读它 ──
     todo,
+    /** 第二十九轮：原则（desk.principles）；principlePage 由侧栏写 */
+    principles,
+    principlePage,
+    /** IA-87、IA-88：透镜与对比基线的意图 */
+    setPrincipleLens: (anchor: string | null) => dispatch({ type: 'setPrincipleLens', anchor }),
+    setCompare: (base: string | null) => dispatch({ type: 'setCompare', base }),
   }
 }
 

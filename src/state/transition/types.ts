@@ -27,6 +27,17 @@ export type Selection =
    * 主张态 = 交互，事实态 = 依赖，对照态 = 两者。矩阵的汇总格、对照态的「一处」
    */
   | { kind: 'pair'; id: string }
+  /** 第二十九轮（ADR-0099，15 §3.6；IA-86）：目标 `go:`、原则 `pr:`、结论 `cl:`、一次设计（履历事件）`ds:`——主语不随层次换（不进层次判定） */
+  | { kind: 'goal'; id: string }
+  | { kind: 'principle'; id: string }
+  | { kind: 'conclusion'; id: string }
+  | { kind: 'design'; id: string }
+
+/** IA-86：原则类主语（不随层次清空；视图区换成「支撑 · 履历 · 核对」或「改了什么」） */
+export const PRINCIPLE_KINDS = ['goal', 'principle', 'conclusion', 'design'] as const
+export type PrincipleKind = (typeof PRINCIPLE_KINDS)[number]
+export const isPrincipleSelection = (s: { kind: string } | null | undefined): s is { kind: PrincipleKind; id: string } =>
+  !!s && (PRINCIPLE_KINDS as readonly string[]).includes(s.kind)
 
 export interface Toggles {
   showBoundaries: boolean
@@ -77,6 +88,13 @@ export interface ViewState {
   editing?: SketchTarget | null
   /** K15b（ADR-0037；第二十六轮修订，ADR-0083）：影响面查询——一次性，选中一变即去掉，切三态不清（transition 统一判定）；不进 URL。缺省（undefined）同 null =「不看」 */
   impactQuery?: ImpactQuery | null
+  /**
+   * IA-87（第二十九轮，M5 描边通道）：地图「按原则看」透镜——锚点 `pr:` / `cl:` / `go:`，或 `todo`（只看有核对的）；URL `lens=`。
+   * 选中原则类主语时随之设为它（✕ 只关透镜、主语不变）；选中别的种类即清。缺省（undefined）同 null
+   */
+  plens?: string | null
+  /** IA-88（E1、R1）：全局对比基线（提交短号或 tag）；URL `cmp=`。地图与支撑链同一个基线。缺省（undefined）同 null */
+  cmp?: string | null
 }
 
 /** K15b：影响面查询——方向（影响面 = 传入、依赖面 = 传出、两者）；types 为「含只引类型」（缺省只看值依赖） */
@@ -102,6 +120,10 @@ export type ViewAction =
   | { type: 'hover'; target: Selection | null }
   /** K15b：设定或撤掉影响面查询（null =「不看」）；三态都可设（看交互还是依赖跟随当前态），选中模块时生效 */
   | { type: 'queryImpact'; query: ImpactQuery | null }
+  /** IA-87：设定 / 关掉「按原则看」透镜（null = 关） */
+  | { type: 'setPrincipleLens'; anchor: string | null }
+  /** IA-88：设定 / 退出对比基线（null = 退出）；进历史 */
+  | { type: 'setCompare'; base: string | null }
   | { type: 'toggle'; patch: Partial<Toggles> }
   /** V17、V12：切三态（不退出场景、不清影响面查询；选中按 V12 映射）；进历史 */
   | { type: 'setLens'; lens: Lens; select?: Selection }

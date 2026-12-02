@@ -124,6 +124,11 @@ export function targetsOf(sel: Selection, view: LevelView): { nodes: string[]; e
       return { nodes: view.nodes.filter(n => n.stratum === sel.id || n.moduleId === `s:${sel.id}`).map(n => n.id), edges: [] }
     case 'file':
     case 'cycle':
+    // IA-86：原则类主语在地图上的样子走透镜通道（desk.principles），不走选中联动
+    case 'goal':
+    case 'principle':
+    case 'conclusion':
+    case 'design':
       return none
   }
 }

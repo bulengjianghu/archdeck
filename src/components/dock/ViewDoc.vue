@@ -16,6 +16,7 @@ import SequenceDoc from './SequenceDoc.vue'
 import RunSection from '../panel/RunSection.vue'
 import Panel from '../panel/Panel.vue'
 import { VIEW_COMPONENTS, viewUnavailable } from '../views/registry'
+import { PRINCIPLE_VIEWS } from '../principle/views'
 
 const props = defineProps<{ view: ViewKind }>()
 const desk = useDesk()
@@ -34,12 +35,18 @@ const secondary = computed(() =>
   props.view === 'io' || props.view === 'matrix' || props.view === 'history' ? (VIEW_COMPONENTS[props.view] ?? null) : undefined,
 )
 const unavailable = computed(() => viewUnavailable(props.view, desk.facts.ioUnavailable()))
+/** IA-86：原则情境（全部原则、目标、原则、结论、一次设计）的标签——支撑、履历、核对、改了什么 */
+const principleView = computed(() => {
+  const c = desk.workspace.context.value
+  return c === 'principle' || c === 'event' ? (PRINCIPLE_VIEWS[props.view] ?? null) : null
+})
 const key = computed(() => `${subject.value?.kind}:${'id' in (subject.value ?? {}) ? (subject.value as { id: string }).id : ''}`)
 </script>
 
 <template>
   <div class="view-doc" :data-view="view" :data-subject="key">
-    <p v-if="unavailable" class="empty" data-testid="view-unavailable">{{ unavailable }}</p>
+    <component :is="principleView" v-if="principleView" :key="key" />
+    <p v-else-if="unavailable" class="empty" data-testid="view-unavailable">{{ unavailable }}</p>
     <template v-else-if="secondary !== undefined">
       <component :is="secondary" v-if="secondary" />
       <p v-else class="empty" data-testid="view-placeholder">{{ view === 'io' ? '输入输出' : view === 'matrix' ? '关系总览' : '履历' }}：本标签尚未接入</p>

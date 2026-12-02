@@ -34,6 +34,7 @@ import {
   type SequenceModel,
   type EvidenceLevel,
 } from '@/model'
+import { isPrincipleSelection } from '../../transition'
 import type { PositionedView } from '@/layout/layout'
 import { layoutSequence, type PositionedSequence } from '@/layout/sequence'
 import { stageOverlay, type StageOverlay } from '@/layout/stage'
@@ -111,7 +112,8 @@ export function createRun({ state, index, levelId, plan, view, positioned, fileO
       s.kind === 'port' ||
       s.kind === 'cycle' ||
       s.kind === 'stratum' ||
-      s.kind === 'pair'
+      s.kind === 'pair' ||
+      isPrincipleSelection(s)
     )
       return null
     return participation(index.value, path.value.frames, scenarioView.value, s, frameId())

@@ -11,7 +11,7 @@ import { setLens } from './lens'
 import type { TransitionContext, TransitionResult, ViewAction, ViewState } from './types'
 
 export * from './types'
-export { selectionExists, keyIntent } from './navigation'
+export { selectionExists, keyIntent, lensFollowing } from './navigation'
 export { encodeSelection, decodeSelection, encodeView, sameQuery, decodeLens } from './url'
 export { subjectOf, selectedOf, emphasisOf } from './selected'
 export { leaveGuard, isEditing } from './edit'
@@ -114,6 +114,11 @@ function step(state: ViewState, action: ViewAction, ctx: TransitionContext): Tra
       return { state: sameSelection(state.hover, action.target) ? state : { ...state, hover: action.target }, history: 'replace' }
     case 'queryImpact':
       return queryImpact(state, action.query)
+    // IA-87、IA-88：透镜只换地址（不进历史）；对比基线进历史（E1：是一次「去看」）
+    case 'setPrincipleLens':
+      return (state.plens ?? null) === action.anchor ? { state, history: 'replace' } : { state: { ...state, plens: action.anchor }, history: 'replace' }
+    case 'setCompare':
+      return (state.cmp ?? null) === action.base ? { state, history: 'replace' } : { state: { ...state, cmp: action.base }, history: 'push' }
     case 'toggle':
       return nav.toggle(state, index, action.patch)
   }

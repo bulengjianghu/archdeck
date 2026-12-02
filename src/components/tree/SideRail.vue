@@ -17,7 +17,7 @@ const { page } = useSideNav()
 const open = computed(() => ws.state.value.sidebar.open)
 const ready = computed(() => desk.status.value === 'ready')
 const sketching = computed(() => desk.edit.active.value)
-/** IA-36（ADR-0095；SPEC 第 2 节）：浏览——模块 / 场景 / 设计 / 文件；设计里——模块 / 设计 / 改动（认可后叫任务单）/ 文件 */
+/** IA-36（ADR-0095；SPEC 第 2 节）：浏览——模块 / 场景 / 原则（IA-86）/ 设计 / 文件；设计里——模块 / 设计 / 改动（认可后叫任务单）/ 文件 */
 const PAGES = computed<{ key: SidePage; label: string }[]>(() =>
   sketching.value
     ? [
@@ -29,6 +29,8 @@ const PAGES = computed<{ key: SidePage; label: string }[]>(() =>
     : [
         { key: 'modules', label: '模块' },
         { key: 'scenes', label: '场景' },
+        // IA-86（第二十九轮，SPEC §1）：原则——与模块、场景并列
+        { key: 'principles', label: '原则' },
         { key: 'design', label: '设计' },
         { key: 'files', label: '文件' },
       ],
