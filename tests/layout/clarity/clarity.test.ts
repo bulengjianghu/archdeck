@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { check, countFindings, KINDS, type CheckLine, type Counts } from './checker'
 import path from 'node:path'
 import { PROJECTS, checkFrozen as checkProject, checkR28, frozenProject } from './frozen'
-import { focusScene, measureClarity } from './scenes'
+import { focusScene, levelScenes, measureClarity, spreadSceneLabels } from './scenes'
 import { SELF } from '../../fixtures/frozen'
 import { ROOT_BAND, bandColumnsFor, bandTextBoxes } from '../../../src/layout/layout'
 import { FROZEN_MODEL_ROOT, frozenEnv } from '../../fixtures/frozen'
@@ -319,6 +319,32 @@ describe('L54 第二十八轮收尾的自描述（cae63871，只降不升）', (
       },
       180000,
     )
+})
+
+describe('L79 例外（终审 R-21）：量具与画布同口径，选中的线的标签 rank 0', () => {
+  it('根层逐条选中核心跨层边的一幅：那条线标为选中（与 withSpreadLabels 同：选中 → rank 0）', async () => {
+    const project = frozenProject(SELF)
+    const scenes = (await levelScenes(project, project.index.rootId, 'interaction'))!
+    const core = scenes.flatMap(sc => sc.lines.filter(l => l.id.startsWith('core:')))
+    expect(core.length).toBeGreaterThan(0)
+    expect(core.every(l => l.selected === true)).toBe(true)
+  }, 60000)
+  it('spreadSceneLabels：标签位整条压着节点时，选中的线不收、占原位；没选中的收进悬停（不量）', () => {
+    const pv = { view: { nodes: [], edges: [] }, nodes: new Map([['n', { x: -40, y: -40, w: 200, h: 80 }]]), edges: new Map(), coreEdges: new Map() } as never
+    const mk = (id: string, selected: boolean): CheckLine =>
+      line(
+        id,
+        [
+          [0, 0],
+          [120, 0],
+        ],
+        { label: { at: { x: 60, y: 0 }, text: '查询', w: 40 }, ends: ['p', 'q'], ...(selected ? { selected: true as const } : {}) },
+      )
+    const [sel] = spreadSceneLabels([mk('s', true)], pv)
+    expect(sel.label?.at).toEqual({ x: 60, y: 0 })
+    const [plain] = spreadSceneLabels([mk('t', false)], pv)
+    expect(plain.label).toBeUndefined()
+  })
 })
 
 describe('ADR-0091 验收（2-2、2-4）：根层选中 DeskState', () => {
