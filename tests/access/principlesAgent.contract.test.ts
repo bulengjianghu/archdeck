@@ -8,10 +8,19 @@ import os from 'node:os'
 import path from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { anchorFingerprint } from '../../src/model'
+import { anchorCheckOf, anchorFingerprint, reworkList } from '../../src/model'
 import { createService } from '../../scripts/agent/service'
 import { runWriteCommand } from '../../scripts/agent/write'
-import { anchorCheckOut, anchorLocateOut, conclusionOut, historyOut, principlesOut, sayContextOut, traceOut } from '../../scripts/agent/principles'
+import {
+  anchorCheckOut,
+  anchorLocateOut,
+  conclusionOut,
+  principlesCtx,
+  historyOut,
+  principlesOut,
+  sayContextOut,
+  traceOut,
+} from '../../scripts/agent/principles'
 import { principlesRoutes } from '../../vite/principlesRoutes'
 import { sourceRootEnvKey } from '../../vite/readSource'
 
@@ -164,5 +173,27 @@ describe('HTTP 路由与命令行同一份文档（AP-1）', () => {
     const bad = await get(`/api/trace?project=${project}&dir=up&anchor=zz`)
     expect(bad!.status).toBeGreaterThanOrEqual(400)
     expect(await get('/api/other')).toBeNull()
+  })
+})
+
+describe('R-13 页面拿 /api/anchors 的结果喂返工清单；R-18 原则类件带 owner', () => {
+  it('来源改了：路由文档经 anchorCheckOf 进 reworkList，与命令行 arch issues 的锚点件一致；件带 owner cl:', async () => {
+    put(src, 'docs/adr/0019.md', `# ADR-0019\n\n## 决策\n\n${PARA}另加一句。\n`)
+    const fresh = createService({ root: pkg, client: 'cli', env: { ...process.env, ARCH_MODEL_ROOT: modelRoot } })
+    const r = await new Promise<Record<string, unknown>>(resolve => {
+      const res = { statusCode: 200, setHeader() {}, end: (t: string) => resolve(JSON.parse(t) as Record<string, unknown>) }
+      principlesRoutes(() => Promise.resolve(fresh))(
+        { url: `/api/anchors?project=${project}`, method: 'GET' } as IncomingMessage,
+        res as unknown as ServerResponse,
+        () => {},
+      )
+    })
+    expect(r.unreadable).toEqual([])
+    const index = principlesCtx(fresh, project).index
+    const page = reworkList({ index, issues: [], anchors: anchorCheckOf(r as never) }).items.filter(i => i.code.startsWith('anchor.'))
+    const cli = fresh.issues(project, 'principle').list.items.filter(i => i.code.startsWith('anchor.'))
+    expect(page.map(i => i.id)).toEqual(['anchor.drift:cl:0019-1:0'])
+    expect(page).toEqual(cli)
+    expect(page[0]).toMatchObject({ owner: 'cl:0019-1', target: {} })
   })
 })

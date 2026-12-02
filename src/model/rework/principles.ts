@@ -38,6 +38,7 @@ export function principleItemOf(f: PrincipleFinding, sev: ReworkSeverity = 'warn
         : [{ kind: 'fix-principle', text: '让结论基于它，或经设计删掉这条原则（议给负责人）' }],
     target: f.module ? { modules: [f.module] } : {},
     principles: f.principles,
+    owner: f.owner,
   }
 }
 

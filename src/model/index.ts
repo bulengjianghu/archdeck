@@ -215,6 +215,7 @@ export { TRACE_PATH_LIMIT, traceDown, traceSubject, traceUp, type TraceSubject, 
 export { principleItemOf, principleItems, tagViolations } from './rework/principles'
 export {
   HEADING_JOIN,
+  anchorCheckOf,
   anchorFindings,
   anchorFingerprint,
   anchorIssues,
