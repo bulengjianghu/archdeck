@@ -197,6 +197,16 @@ export function conclusionFingerprint(c: { versions: { v: number; text: string; 
   return anchorFingerprint(v?.text ?? '')
 }
 
+/**
+ * R-13：`anchor check` / `GET /api/anchors` 的文档 → reworkList 的 anchors 输入（页面与命令行同一个 checkAnchors，一件事一个数）。
+ * 文档头等别的字段忽略；缺 unreadable 按空。
+ */
+export const anchorCheckOf = (doc: { anchors: AnchorCheck['anchors']; summary: AnchorCheck['summary']; unreadable?: string[] }): AnchorCheck => ({
+  anchors: doc.anchors,
+  summary: doc.summary,
+  unreadable: doc.unreadable ?? [],
+})
+
 /** 某个文档是不是只读来源 */
 export const isReadonlyDoc = (readonly: readonly string[], doc: string) => readonly.some(g => matchRef(g, doc))
 

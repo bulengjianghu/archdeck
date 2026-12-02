@@ -67,6 +67,12 @@ describe('TD-29 返工项与待办分组', () => {
       ['principle.orphan', 'warning'],
       ['principle.no-landing', 'info'],
     ])
+    // R-18、TD-30：件带引用方 owner；没有所属模块的（孤儿原则）按 owner 跳到原则页
+    expect(items.map(i => [i.code, i.owner, i.target.modules ?? null])).toEqual([
+      ['principle.ref-old', 'm:infra.extra', ['infra.extra']],
+      ['principle.orphan', 'pr:SP9', null],
+      ['principle.no-landing', undefined, null],
+    ])
     const list = reworkList({ index, issues: [...issues, ...principleIssues(index)], })
     expect(list.items.filter(i => i.category === 'principle')).toHaveLength(3)
     expect(list.items.some(i => i.category === 'description' && i.code.startsWith('principle.ref-old'))).toBe(false)

@@ -290,7 +290,7 @@ export function anchorCheckOut(svc: ArchService, i: Input): CommandOut {
       ...r.unreadable.map(d => `  读不到 ${d}`),
     ].join('\n')
     return {
-      doc: { ...head(kind, c.project), anchors: r.anchors, summary: r.summary, ...(r.unreadable.length ? { unreadable: r.unreadable } : {}) },
+      doc: { ...head(kind, c.project), anchors: r.anchors, summary: r.summary, unreadable: r.unreadable },
       text,
       exit: 0,
     }

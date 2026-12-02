@@ -138,6 +138,11 @@ export interface ReworkItem {
    * 原则树上的 ⚠ / ✕ 按它筛。没有原则链或不涉及原则时没有。
    */
   principles?: string[]
+  /**
+   * TD-30（R-18）：原则类件的引用方——`pr:<原则>`、`cl:<结论>`、落点 ref（`m:` / `u:` / `sd:`）。
+   * 没有所属模块（target.modules 为空）的原则类件按它跳到原则页上那一条（选中 pr: / cl:）。
+   */
+  owner?: string
 }
 
 export interface ReworkList {
