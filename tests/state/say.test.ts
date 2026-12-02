@@ -305,6 +305,25 @@ describe('N-03：回忆恢复按题号判断已答，不按题干', () => {
       now: () => '2026-12-01T10:00:00Z',
     })
   }
+  function createSayAt(prev: string, now: string, records: Record<string, unknown>[], history: SayHistoryEvent[]) {
+    const personal: PersonalPort = {
+      append: vi.fn(
+        async (_p: string, r: Record<string, unknown>) => void records.push({ at: `${now.slice(0, 17)}${String(records.length).padStart(2, '0')}Z`, ...r }),
+      ),
+      read: vi.fn(async (_p: string, kind?: string) => records.filter(r => !kind || r.kind === kind) as { at: string; kind: string }[]),
+      visit: vi.fn(async () => prev),
+    }
+    const transport: AgentTransport = { turn: vi.fn(async () => ({ ok: true as const })), stop: vi.fn(async () => {}), subscribe: () => () => {} }
+    return createSay({
+      project: 'p',
+      transport,
+      personal,
+      anchor: () => ({ kind: 'system' }),
+      anchorLabel: () => '系统',
+      history: async () => history,
+      now: () => now,
+    })
+  }
   it('别的段里题干相同的已答题不吞掉这一段的题；题号带段与序号，答题记录带 qid', async () => {
     const shared: Record<string, unknown>[] = []
     const a = rig2('2026-11-22T00:00:00Z', shared, two)
@@ -328,6 +347,41 @@ describe('N-03：回忆恢复按题号判断已答，不按题干', () => {
     b.recallReveal(true)
     await Promise.resolve()
     expect(shared.at(-1)).toMatchObject({ kind: 'recall', qid: '2026-11-22→2026-12-01#0' })
+  })
+  it('85 §6.2 (a)：恢复严格用保存的起 → 止；to 之后实现的设计另外出题，不被当成已答，答完旧段也不算把它答了', async () => {
+    const shared: Record<string, unknown>[] = []
+    const a = rig2('2026-11-22T00:00:00Z', shared, two)
+    await a.enter()
+    a.later()
+    a.startRecall()
+    a.recallReveal(true) // 揭晓地图题（#0），不点「先停在这里」
+    await Promise.resolve()
+    // 之后又实现了一个设计，新加模块 n；两天后再来（上次来访是 12-01）
+    const more: SayHistoryEvent[] = [
+      ...two,
+      { kind: 'design', at: '2026-12-02', design: 'e', title: 'E', changes: [], map: { added: ['n'], changed: [], removed: [] } },
+    ]
+    const b = createSayAt('2026-12-01T10:00:00Z', '2026-12-03T10:00:00Z', shared, more)
+    await b.enter()
+    const ids = b.state.value.pendingRecall?.questions.map(q => q.id)
+    expect(ids).toEqual(['2026-11-22→2026-12-01#1', '2026-12-02→2026-12-03#0'])
+    const newMap = b.state.value.pendingRecall!.questions[1]
+    expect(newMap).toMatchObject({ kind: 'map', answer: ['n'] })
+    expect(b.state.value.reentry).toMatchObject({ from: '2026-12-02', to: '2026-12-03', questions: 1 })
+  })
+  it('85 §6.2 (b)：暂停前答的题也算已答——稍后 → 答第 1 题 → 先停在这里 → 刷新，只剩没答的', async () => {
+    const shared: Record<string, unknown>[] = []
+    const a = rig2('2026-11-22T00:00:00Z', shared, two)
+    await a.enter()
+    a.later()
+    a.startRecall()
+    a.recallReveal(true)
+    a.pauseRecall()
+    await Promise.resolve()
+    expect(shared.filter(r => r.kind === 'recall-later')).toHaveLength(2)
+    const b = rig2('2026-12-01T09:58:00Z', shared, two)
+    await b.enter()
+    expect(b.state.value.pendingRecall?.questions.map(q => q.id)).toEqual(['2026-11-22→2026-12-01#1'])
   })
   it('恢复只按推迟的那一段出题：之后的新事件不混进来，题号不变', async () => {
     const shared: Record<string, unknown>[] = []
