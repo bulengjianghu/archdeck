@@ -602,6 +602,8 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     ...(options.trace ? { trace: options.trace } : {}),
     todoCount: () => todo.project.value?.count ?? 0,
     noDecision: () => edit.noDecision.value,
+    // B1：在设计草图里说一说，带草图上下文（锚点可以是草图根或草图里新建的模块）
+    sketch: () => (edit.active.value && edit.target?.kind === 'design' ? edit.changes.context() : null),
   })
   // ── 线 H（ADR-0089）：编辑层——草图的行、总是画出的被改动关系、改动晕与徽标（只在编辑态；校验与改动清单读设计索引，不受影响） ──
   /**
@@ -1033,7 +1035,8 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     select: (sel: Parameters<typeof select>[0]) => (say.pick(sel?.kind === 'module' ? sel.id : null) ? undefined : select(sel)),
     revealRelation,
     revealModule,
-    setHover,
+    // 验收 #23：地图上作答期间悬停模块不出一跳聚焦（像换了主语，也会露答案）
+    setHover: (h: Parameters<typeof setHover>[0]) => setHover(h && (h.kind === 'module' || h.kind === 'actor') && say.answering() ? null : h),
     queryImpact,
     setToggles,
     pressKey,

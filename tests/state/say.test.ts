@@ -7,6 +7,7 @@ import {
   approveView,
   createSay,
   EMPTY_SAY,
+  NO_PERSONAL,
   predictResult,
   recallQuestions,
   sayMarks,
@@ -204,13 +205,45 @@ describe('协调者 createSay', () => {
     r.say.send('二')
     expect((r.transport.turn as ReturnType<typeof vi.fn>).mock.calls[1][1].say).toMatchObject({ round: 2, previous: { coverage: { ok: false } } })
   })
+  it('验收 B1：在设计草图里说，请求带同设计的草图上下文（服务端凭它放行草图根与新建模块）；讲给自己听也带所在设计', () => {
+    const ctx = { design: 'd', mount: 'root', current: { id: 'd', mount: 'root' }, others: [], baseline: { modules: [], relations: [] }, changes: [] }
+    const mk = () => {
+      const turn = vi.fn(async () => ({ ok: true as const }))
+      const say = createSay({
+        project: 'p',
+        transport: { turn, stop: vi.fn(async () => {}), subscribe: () => () => {} },
+        personal: NO_PERSONAL,
+        anchor: () => ({ kind: 'module', module: 'root' }),
+        anchorLabel: () => '草图',
+        sketch: () => ctx,
+      })
+      return { say, body: () => (turn.mock.calls.at(-1) as unknown[])[1] as Record<string, unknown> }
+    }
+    const a = mk()
+    a.say.startApprove('d', 'D')
+    a.say.send('一')
+    expect(a.body()).toMatchObject({ design: 'd', sketch: { design: 'd' }, anchor: { module: 'root' } })
+    const b = mk()
+    b.say.send('二')
+    expect(b.body()).toMatchObject({ design: 'd', sketch: { design: 'd' }, say: { purpose: 'any' } })
+    // 别的设计的草图上下文不带
+    const c = mk()
+    c.say.startApprove('e', 'E')
+    c.say.send('三')
+    expect(c.body()).toMatchObject({ design: 'e' })
+    expect(c.body().sketch).toBeUndefined()
+  })
   it('作答期间 pick 吞掉模块与空白（主语不变）；揭晓按往下追的模块；结果进个人记录', async () => {
     const r = rig()
     expect(r.say.pick('m')).toBe(false)
+    expect(r.say.answering()).toBe(false)
     r.say.startPredict({ principle: 'SP2', name: '分开', text: '' })
+    // 验收 #23：作答期间悬停也不出一跳聚焦（desk.setHover 凭 answering 吞掉模块悬停）
+    expect(r.say.answering()).toBe(true)
     expect(r.say.pick('m')).toBe(true)
     expect(r.say.pick(null)).toBe(true)
     await r.say.submitPredict()
+    expect(r.say.answering()).toBe(false)
     expect(predictResult(r.say.state.value.predict)).toEqual({ hit: ['m'], missed: ['n'], extra: [] })
     expect(r.records.at(-1)).toMatchObject({ kind: 'predict', principle: 'SP2', hit: ['m'], missed: ['n'] })
   })

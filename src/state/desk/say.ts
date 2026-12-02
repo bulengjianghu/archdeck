@@ -20,6 +20,7 @@ import {
   type SayGap,
   type SayPurpose,
   type SayResponse,
+  type SketchContext,
 } from '@/model'
 import type { AgentTransport } from './dialogue/ports'
 import type { AgentPush } from './dialogue/state'
@@ -512,6 +513,8 @@ export interface SayInputs {
   todoCount?: () => number
   /** SY-43（Q2）：打开的设计里没有决定说明的改动项键（desk.edit.noDecision） */
   noDecision?: () => readonly string[]
+  /** 验收 B1：设计草图里的上下文（编辑会话构造；不在设计草图里为 null）——锚点是草图根或草图里新建的模块时，服务端凭它放行 */
+  sketch?: () => SketchContext | null
   conclusionText?: (id: string) => string
   now?: () => string
 }
@@ -560,6 +563,10 @@ export function createSay(i: SayInputs) {
     listen()
     const previous = [...s.rounds].reverse().find(r => r.status === 'done' && r.turn !== turn)?.response ?? null
     const round = purpose === 'reason' ? s.rounds.length + 1 : (s.rounds.find(r => r.turn === turn)?.n ?? 1)
+    // B1：在设计草图里说，带上同设计的草图上下文（认可前说的是本设计；讲给自己听时也锚到所在的设计）
+    const sk = i.sketch?.() ?? null
+    const design = s.design ?? sk?.design
+    const sketch = sk && sk.design === design ? sk : null
     void i.transport
       .turn(i.project, {
         session,
@@ -568,12 +575,19 @@ export function createSay(i: SayInputs) {
         anchor: s.anchor,
         text,
         images: [],
-        ...(s.design ? { design: s.design } : {}),
+        ...(design ? { design } : {}),
+        ...(sketch ? { sketch } : {}),
         say: { purpose, round, previous },
       })
       .then(r => {
         if (!r.ok) dispatch({ type: 'event', event: { turn, type: 'error', message: r.error } })
       })
+  }
+
+  function answering(): boolean {
+    const s = state.value
+    const r = s.recall
+    return s.predict?.phase === 'answer' || (!!r && r.questions[r.at]?.kind === 'map' && !r.answers[r.at].revealed)
   }
 
   /** N-03：「待回忆」按段各记一条 recall-later（段取自题号；没有题号的按整批的起 → 止） */
@@ -798,11 +812,11 @@ export function createSay(i: SayInputs) {
     /** 画布贴身记号的数据（ui-principle 的 NodeMarks 画） */
     marks: () => sayMarks(state.value),
     /** 作答期间点模块只切换「猜了」、主语不变（L1-2）：呈现层单击模块先问这里；返回 true 表示已处理 */
+    /** 在地图上作答中（猜一猜作答、回忆的地图题未揭晓）：点模块只切换「猜了」，悬停也不出一跳聚焦（验收 #23） */
+    answering,
     pick(module: string | null): boolean {
       const s = state.value
-      const r = s.recall
-      const mapQ = !!r && r.questions[r.at]?.kind === 'map' && !r.answers[r.at].revealed
-      if (s.predict?.phase !== 'answer' && !mapQ) return false
+      if (!answering()) return false
       // 作答期间点空白 / Esc 不清掉主语
       if (module === null) return true
       dispatch(s.predict?.phase === 'answer' ? { type: 'togglePick', module } : { type: 'recallPick', module })
