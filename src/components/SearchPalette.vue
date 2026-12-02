@@ -6,7 +6,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useDesk } from '@/state/inject'
 import type { ModuleEntity } from '@/model'
-import type { Selection } from '@/state/transition/types'
+import type { Selection } from '@/state/useDeskState'
 
 /** 第二十九轮 ⑧：结果分组——目标 / 原则 / 结论（来自 desk.principles，单击换主语）在前，模块在后 */
 interface Hit {

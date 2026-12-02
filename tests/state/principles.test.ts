@@ -8,7 +8,7 @@ import { DEFAULT_TOGGLES, encodeView, lensFollowing, transition, type ViewAction
 import { decodeSelection, encodeSelection } from '../../src/state/transition/url'
 import { layoutContextOf, defaultArrangement, docKey } from '../../src/state/transition/workspace'
 import { baseBefore, baseRefOf, conclusionLabel, docOfAnchor, isPrincipleTodo, sourceDocRows } from '../../src/state/desk/browse/principles'
-import { docTitle } from '../../src/components/dock/docKinds'
+import { docTitle } from '../../src/components/dock/docTitle'
 import type { TodoItem } from '../../src/state/desk/browse/todo'
 import { sampleFiles } from '../fixtures/sample'
 

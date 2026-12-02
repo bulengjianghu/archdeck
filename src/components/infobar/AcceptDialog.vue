@@ -4,7 +4,8 @@
  * 涉及的场景；「确认认可」才写 design.yaml（status: accepted + 各张草图指纹）。认可后草图锁定、改动页签切任务模式。
  */
 import { computed, nextTick, onMounted, ref } from 'vue'
-import { CHANGE_KIND_LABELS, type ApproveSay } from '@/model'
+import { CHANGE_KIND_LABELS } from '@/model'
+import type { ApproveSay } from '@/state/desk/say'
 import { useDesk } from '@/state/inject'
 
 /** DR-25（ADR-0100）：从认可前说一说来——最终一轮即认可理由（公开），缺口与待定项一并写进决定记录 */

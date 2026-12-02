@@ -10,7 +10,7 @@ import { useDesk } from '@/state/inject'
 import type { DocRef } from '@/state/useDeskState'
 import type { Selection } from '@/state/transition/types'
 import { conclusionLabel } from '@/state/desk/browse/principles'
-import { docTitle } from '../dock/docKinds'
+import { docTitle } from '../dock/docTitle'
 import './principle.css'
 
 const props = defineProps<{ doc: DocRef }>()

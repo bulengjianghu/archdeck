@@ -6,15 +6,14 @@
  */
 import { computed, ref } from 'vue'
 import { useDesk } from '@/state/inject'
-import { liveDecisions } from '@/model'
 import Markdown from '../panel/Markdown.vue'
-import { UNROOTED_TEXT } from '@/state/desk/browse/basisView'
+import { UNROOTED_TEXT, planDecisions } from '@/state/desk/browse/basisView'
 
 const props = defineProps<{ doc: { kind: 'plan'; design: string } }>()
 const desk = useDesk()
 const rec = desk.record
 const same = computed(() => rec.design === props.doc.design)
-const rows = computed(() => (same.value ? liveDecisions(rec.notes.value).map(d => ({ d, b: rec.basis.value.get(d.id)! })) : []))
+const rows = computed(() => (same.value ? planDecisions(rec.notes.value).map(d => ({ d, b: rec.basis.value.get(d.id)! })) : []))
 const picked = ref<string | null>(null)
 const unrootedN = computed(() => rows.value.filter(r => r.b?.unrooted).length)
 </script>

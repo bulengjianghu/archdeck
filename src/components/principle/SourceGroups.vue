@@ -9,7 +9,7 @@
 import { computed, ref } from 'vue'
 import { useDesk } from '@/state/inject'
 import type { SourceDocRow } from '@/state/desk/browse/principles'
-import { docTitle } from '../dock/docKinds'
+import { docTitle } from '../dock/docTitle'
 
 const desk = useDesk()
 const P = desk.principles

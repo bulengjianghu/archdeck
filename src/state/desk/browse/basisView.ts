@@ -9,11 +9,15 @@ import {
   currentVersion,
   decisionConclusionId,
   isRooted,
+  liveDecisions,
   parseConclusionRef,
   type DesignNotes,
   type NoteDecision,
   type PrinciplesIndex,
 } from '@/model'
+
+/** 呈现层（方案 PlanDoc）经这里取未作废的决定，不直接依赖模型层 */
+export const planDecisions = (n: DesignNotes): NoteDecision[] => liveDecisions(n)
 
 export interface BasisRef {
   /** 锚点写法：pr:SP1、cl:0019-1 */

@@ -12,7 +12,6 @@ import {
 import type { EdgeRoute, PositionedView } from '../layout'
 import { landingId, stageDisplay, type StageDisplay, type StageOverlay } from '../stage'
 import { structureScene, type StructureScene } from './structure'
-import { carrierNodes } from './edges'
 import { contrastDepId, contrastLines, type ContrastLines } from './contrast'
 import { pairEdgeId, type BandMerge } from './bands'
 import { coreChipHops } from './hops'
@@ -399,4 +398,21 @@ function nearOf(pv: PositionedView, layered: boolean, f: string | null, extra: r
 export function visibleIdsOf(display: StageDisplay | null): Set<string> | null {
   if (!display || ![...display.nodes.values()].includes('hide')) return null
   return new Set([...display.nodes].filter(([, v]) => v !== 'hide').map(([id]) => id))
+}
+
+/** L22：承载叠加涉及的节点（变淡的例外）：交互两端与各段两端在本层的投影 */
+export function carrierNodes(ctx: Pick<SceneContext, 'input' | 'pv'>): Set<string> | null {
+  const c = ctx.input.carrier
+  const idx = ctx.input.index
+  if (!c || !idx) return null
+  const v = ctx.pv.view
+  const present = new Set(v.nodes.map(n => n.id))
+  const out = new Set<string>()
+  const r = idx.relations.get(c.relation)
+  for (const m of [r?.from, r?.to, ...c.segments.flatMap(s => [s.edge?.fromModule ?? s.from, s.edge?.toModule ?? s.to])]) {
+    if (!m || m === '*') continue
+    const n = nodeOf(idx, v, present, m)
+    if (n) out.add(n)
+  }
+  return out
 }
