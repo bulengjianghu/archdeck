@@ -232,7 +232,7 @@ export function checkAnchors(index: Pick<ModelIndex, 'principles'>, docs: Readon
         return
       }
       const loc = locateAnchor(paras, a)
-      const ro = isReadonlyDoc(p?.readonly ?? [], a.doc)
+      const ro = isReadonlyDoc(p?.readonly ?? [], a.doc) || !!p?.sources.some(s => s.doc === a.doc && s.fate === 'replaced')
       const behind = o.cfp !== null && !ro && loc.status === 'ok' && !!a.conclusionFp && a.conclusionFp !== o.cfp
       const status: AnchorState = behind ? 'doc-behind' : loc.status
       out.push({
