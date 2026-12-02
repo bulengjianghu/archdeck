@@ -3,10 +3,12 @@
  */
 import { describe, expect, it, vi } from 'vitest'
 import {
+  acceptMarks,
   approvePayload,
   approveView,
   createSay,
   EMPTY_SAY,
+  modulesOfChange,
   NO_PERSONAL,
   predictResult,
   recallQuestions,
@@ -19,7 +21,7 @@ import {
   type SayState,
 } from '../../src/state/desk/say'
 import type { AgentPush, AgentTransport } from '../../src/state/desk/dialogue'
-import type { SayResponse } from '../../src/model'
+import type { SayResponse, SketchContext } from '../../src/model'
 
 const resp = (over: Partial<SayResponse> = {}): SayResponse => ({
   round: 1,
@@ -206,7 +208,14 @@ describe('协调者 createSay', () => {
     expect((r.transport.turn as ReturnType<typeof vi.fn>).mock.calls[1][1].say).toMatchObject({ round: 2, previous: { coverage: { ok: false } } })
   })
   it('验收 B1：在设计草图里说，请求带同设计的草图上下文（服务端凭它放行草图根与新建模块）；讲给自己听也带所在设计', () => {
-    const ctx = { design: 'd', mount: 'root', current: { id: 'd', mount: 'root' }, others: [], baseline: { modules: [], relations: [] }, changes: [] }
+    const ctx = {
+      design: 'd',
+      mount: 'root',
+      current: { id: 'd', mount: 'root' },
+      others: [],
+      baseline: { modules: [], relations: [] },
+      changes: [],
+    } as unknown as SketchContext
     const mk = () => {
       const turn = vi.fn(async () => ({ ok: true as const }))
       const say = createSay({
@@ -232,6 +241,56 @@ describe('协调者 createSay', () => {
     c.say.send('三')
     expect(c.body()).toMatchObject({ design: 'e' })
     expect(c.body().sketch).toBeUndefined()
+  })
+  it('验收 #21：认可后地图上的「待定 / 没讲」——待定读认可记录的 say.pending，没讲是认可时最后一轮覆盖没讲到的模块；作答的记号优先', () => {
+    expect(modulesOfChange('added:module:a.b')).toEqual(['a.b'])
+    expect(modulesOfChange('changed:relation:r1', id => (id === 'r1' ? ['x', 'y'] : []))).toEqual(['x', 'y'])
+    expect(modulesOfChange('weird')).toEqual([])
+    expect(acceptMarks(['added:module:a'], ['a', 'b'])).toEqual({ a: '待定', b: '没讲' })
+    let acc: { design: string; pending: readonly string[] } | null = null
+    const turn = vi.fn(async () => ({ ok: true as const }))
+    let push: (e: AgentPush) => void = () => {}
+    const say = createSay({
+      project: 'p',
+      transport: { turn, stop: vi.fn(async () => {}), subscribe: (_p, cb) => ((push = cb), () => {}) },
+      personal: NO_PERSONAL,
+      anchor: () => ({ kind: 'system' }),
+      anchorLabel: () => '系统',
+      acceptedSay: () => acc,
+      relationEnds: id => (id === 'r1' ? ['x', 'y'] : []),
+    })
+    say.startApprove('d', 'D')
+    say.send('一')
+    const t = (turn.mock.calls[0] as unknown[])[1] as { turn: string }
+    push(
+      done(
+        t.turn,
+        resp({
+          coverage: {
+            ok: false,
+            missing: [
+              { module: 'm1', note: '没讲 m1' },
+              { change: 'changed:relation:r1', note: '没讲 r1' },
+            ],
+          },
+          consistency: { ok: true, conflicts: [] },
+          elevation: { ok: true, suggest: [] },
+          done: false,
+        }),
+      ),
+    )
+    say.accepted()
+    expect(say.state.value.session).toBeNull()
+    expect(say.state.value.notSaid).toEqual({ d: ['m1', 'x', 'y'] })
+    // 认可记录还没读到（或打开的不是这份设计）：不贴
+    expect(say.marks()).toEqual({})
+    acc = { design: 'd', pending: ['added:module:m1', 'added:module:z'] }
+    // computed 依赖 acceptedSay 之外的值才会重算：换一下 state 触发
+    say.setBarMode('say')
+    expect(say.marks()).toEqual({ m1: '待定', z: '待定', x: '没讲', y: '没讲' })
+    say.startPredict({ principle: 'SP1', name: 'n', text: '' })
+    say.pick('z')
+    expect(say.marks().z).toBe('猜了')
   })
   it('作答期间 pick 吞掉模块与空白（主语不变）；揭晓按往下追的模块；结果进个人记录', async () => {
     const r = rig()

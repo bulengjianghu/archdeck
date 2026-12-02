@@ -21,6 +21,12 @@ function score(i: number) {
   const hit = got.filter(x => exp.has(x)).length
   return `中 ${hit} · 漏 ${exp.size - hit} · 多 ${got.length - hit}`
 }
+/** 下一道没揭晓的题（从当前往后找，再从头找）；都揭晓了为 -1 */
+const nextOpen = computed(() => {
+  const a = r.value.answers
+  const after = a.findIndex((x, k) => k > r.value.at && !x.revealed)
+  return after >= 0 ? after : a.findIndex(x => !x.revealed)
+})
 function stateOf(i: number) {
   const a = r.value.answers[i]
   if (a.revealed) return a.skipped ? '已看' : (score(i) ?? '已答')
@@ -64,6 +70,10 @@ function stateOf(i: number) {
       <template v-else-if="r.answers[i].revealed">
         <span v-if="q.kind === 'map'" class="sy-mut">答案：{{ (q.answer as string[]).map(refs.moduleName).join('、') }}</span>
         <span v-else class="sy-mut">参考：{{ q.answer }}</span>
+        <!-- 验收 #22：揭晓后停在这题（地图题要看 ✓ / 漏 / 多），下一道没揭晓的题从这里进，进去就有输入框 -->
+        <div v-if="i === r.at && nextOpen >= 0" class="sy-acts">
+          <button class="sy-btn pri" data-testid="recall-next" @click.stop="say.recallGo(nextOpen)">下一题 ›</button>
+        </div>
       </template>
     </div>
     <div class="sy-acts">

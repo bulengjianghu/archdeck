@@ -602,6 +602,16 @@ export function createDeskState(fetchModel: FetchModel, options: DeskOptions = {
     ...(options.trace ? { trace: options.trace } : {}),
     todoCount: () => todo.project.value?.count ?? 0,
     noDecision: () => edit.noDecision.value,
+    // 验收 #21：认可后地图上的「待定 / 没讲」
+    acceptedSay: () => {
+      const d = versions.design.value
+      const a = decisions.accepted.value
+      return d && a ? { design: d.id, pending: a.say?.pending ?? [] } : null
+    },
+    relationEnds: id => {
+      const r = index.value?.relations.get(id)
+      return r ? [r.from, r.to] : []
+    },
     // B1：在设计草图里说一说，带草图上下文（锚点可以是草图根或草图里新建的模块）
     sketch: () => (edit.active.value && edit.target?.kind === 'design' ? edit.changes.context() : null),
   })

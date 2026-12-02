@@ -76,9 +76,18 @@ export function sayItems(r: SayResponse, d: SayDimension): { note: string; ref?:
   return r.elevation.suggest.map(s => ({ note: s.note, ...(s.to ? { ref: s.to } : {}) }))
 }
 
-/** 「还差 N 项」：三项里没满足的条目数（没写条目的没满足项按 1 计） */
+/** 「还差 N 条」：三项里没满足的条目数（没写条目的没满足项按 1 计；验收 #15 起按「条」说，不与三「项」混） */
 export function sayOpenCount(r: SayResponse): number {
   return SAY_DIMENSIONS.reduce((n, d) => n + (r[d.key].ok ? 0 : Math.max(1, sayItems(r, d.key).length)), 0)
+}
+
+/**
+ * 验收 #15：「还差」按条数说，并写明落在哪几项——同一项（如升维）有两条时，读作「还差 2 条：升维 2 条」，不像只差一项。
+ * 都满足时为空串。
+ */
+export function sayOpenText(r: SayResponse): string {
+  const parts = SAY_DIMENSIONS.flatMap(d => (r[d.key].ok ? [] : [`${d.label} ${Math.max(1, sayItems(r, d.key).length)} 条`]))
+  return parts.length ? `还差 ${sayOpenCount(r)} 条：${parts.join('、')}` : ''
 }
 
 /** 缺口（DR-25、S5-3）：理解缺口计数；设计未定不计数、改动标待定 */

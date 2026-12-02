@@ -13,6 +13,7 @@ import EvidenceLink from '../panel/EvidenceLink.vue'
 import WriteForm from '../panel/WriteForm.vue'
 import { CHECK_KIND_LABELS, CHECK_KINDS, CHECK_REMINDERS, type CheckItem, type CheckKind } from '@/state/desk/edit/checklist'
 import { sayRefs } from '../say/sayRefs'
+import { sayChecklistLine } from '@/state/desk/say'
 
 const desk = useDesk()
 const e = desk.edit
@@ -53,6 +54,8 @@ const design = computed(() => (desk.version && 'design' in desk.version ? desk.v
 const noDecision = computed(() => desk.edit.noDecision.value)
 const pendingSet = computed(() => new Set(design.value ? desk.say.pendingOf(design.value) : []))
 const togglePending = (key: string) => design.value && desk.say.togglePending(design.value, key)
+/** 验收 #20：「说一说：还差 N 条」一行，与右侧认可前说一说同一份（只在起草中的设计里） */
+const sayLine = computed(() => (design.value && desk.versions.design.value?.status === 'draft' ? sayChecklistLine(desk.say.state.value, design.value) : null))
 const keyOf = (it: CheckItem, k: number) => `${it.kind}:${it.handoff ?? it.drift?.key ?? it.record?.id ?? it.module ?? it.relation ?? it.mount ?? ''}:${k}`
 const hasTarget = (it: CheckItem) => !!(it.mount || it.module || it.relation)
 /** E7（第二十九轮，87 §5 第 4 项）：条目接「依据 ›」——关系 r:、模块 m:，上下文按打开的设计补（desk.basis.anchorOf）；只关一张草图的不接 */
@@ -163,6 +166,19 @@ watch(
               {{ pendingSet.has(k) ? '取消待定' : '标待定' }}
             </button>
             <CopyRef :text="`架构台 · 设计「${desk.versions.design.value?.name ?? ''}」改动没有决定说明：${refs.changeText(k)}（项键 ${k}）`" />
+          </span>
+        </li>
+      </ul>
+    </div>
+    <div v-if="sayLine" class="check-group" data-check="say" data-testid="check-say" :data-state="sayLine.state">
+      <ul>
+        <li class="check-row" :class="{ remind: sayLine.state === 'done' }" data-testid="check-say-row">
+          <span class="line">
+            <span class="dot" aria-hidden="true" />
+            <span class="text">{{ sayLine.text }}</span>
+          </span>
+          <span class="acts">
+            <span class="wait">{{ sayLine.state === 'done' ? '可以认可' : '在右侧说一说里再说一轮，或标记缺口并认可' }}</span>
           </span>
         </li>
       </ul>
