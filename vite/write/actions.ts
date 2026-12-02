@@ -622,6 +622,19 @@ export async function writeNotes(ctx: WriteCtx, design: string, ops: readonly un
         }
         return
       }
+      // R-08（E3、CL-10）：认可设计即认可它的结论变化——已认可的设计不收改变原则的决定（新增带 basis、作废带 basis 的）；
+      // 要改就先撤回认可（回到待认可），重新说一说再认可
+      if (info.status === 'accepted') {
+        const o = raw as { op?: unknown; basis?: unknown; id?: unknown }
+        const voids = kind === 'voidNote' && notes.decisions.some(d => d.id === o.id && d.basis)
+        if ((kind === 'noteDecision' && o.basis !== undefined && o.basis !== null) || voids)
+          return void rejected.push({
+            op,
+            kind,
+            code: 'state',
+            message: '设计已认可：改变原则的决定（立 / 修订 / 取代结论、作废带依据的决定）要先撤回认可回到待认可，重新说一说再认可（E3、CL-10）',
+          })
+      }
       const r = applyAgentNoteOp(notes, raw, at)
       if (!r.ok) return void rejected.push({ op, kind, code: /要有|要给|只能|要是/.test(r.reason) ? 'field' : 'refused', message: r.reason })
       // AP-77（第二十九轮）：basis 引不存在或已取代的结论 / 原则，这一条不收（点名 basis.ref 与那个引用）

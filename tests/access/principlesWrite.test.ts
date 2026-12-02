@@ -213,6 +213,20 @@ describe('R-02、R-03 写入层：算不出的写法不收；能算的归档真�
   })
 })
 
+describe('R-08 已认可的设计不收改变原则的决定（E3、CL-10）', () => {
+  it('认可后：带 basis 的新决定、作废带 basis 的决定 → state；不带 basis 的照收', async () => {
+    seed({ createdAt: '2026-12-02' })
+    expect((await note({ basis: { basedOn: ['SP1'] }, changes: [KEY] })).outcome).toBe('applied')
+    expect((await accept({ final: '新增 X', rounds: 1, gaps: [], pending: [] })).outcome).toBe('applied')
+    const add = await note({ basis: { basedOn: ['SP1'], conclusion: { name: 'n', text: 't', theme: 'ownership', for: ['GO1'] } } })
+    expect(add.rejected[0]).toMatchObject({ code: 'state' })
+    expect(add.rejected[0].message).toContain('撤回认可')
+    const v = await writeNotes({ ...agent, said: '这条作废' }, 'd', [{ op: 'voidNote', id: 'd1', reason: '不要了' }])
+    expect(v.rejected[0]).toMatchObject({ code: 'state' })
+    expect((await note({})).outcome).toBe('applied')
+  })
+})
+
 describe('AP-76 principles write --bootstrap', () => {
   it('要人的原话；principles/ 空时整份拆文件写入、记 principles.bootstrap；已有内容拒绝 state', async () => {
     seed({ principles: false })
