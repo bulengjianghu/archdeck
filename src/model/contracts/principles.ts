@@ -1,91 +1,220 @@
 /**
- * 【临时桩 · r29-ui-principle】第二十九轮原则支撑链的类型契约（技术交接 15 §3.1 原样）。
- * 正本由 r29-data 的第一个提交落在这里；ui-principle 变基到 data 之后丢弃本提交、以 data 的为准。
+ * 原则支撑链的类型契约（第二十九轮，ADR-0099、ADR-0101；交接 15 §3.1；02 CL、AN、M34–M37）。
+ * 目标 → 原则 → 结论 → 落点。描述写法见 04 §3.12；机器接口见 agent-interface §13、§14、§16。
+ * 模型层 `src/model/principles/` 实现；界面线（ui-principle、ui-say）只 import 本文件，不 import 实现。
+ *
+ * 编号：目标 GO<n>；原则 SP<n>（系统级，沿用 docs/system 的编号）；结论 <来源>-<序>——
+ *   来自 ADR 的 '0019-1'（显示 0019·1，输入两种都认）；设计里新生的 '<设计 ID>-d<N>'。
  */
-// 编号：目标 GO<n>；原则 SP<n>（系统级，沿用 docs/system 的编号）；结论 <来源>-<序>：
-//   来自 ADR 的 '0019-1'（显示 0019·1，输入两种都认）；设计里新生的 '<设计 ID>-d<N>'。
-export type GoalId = string;
-export type PrincipleId = string;
-export type ConclusionId = string;
 
-export interface SourceAnchor {          // ADR-0101，AN 组
-  doc: string;                           // 相对源码根：'docs/adr/0019-human-owned-writes.md'
-  heading?: string[];                    // 标题路径：['决策', '1. 页面只追加']（锚点里用 ' › ' 连接，EV-22）
-  rule?: string;                         // 领域规则表格行（首格编号），与 heading/para 二选一（AN-1）
-  para?: number;                         // 标题下第几段（从 1 起），缺省 = 标题下第一段
-  fp: string;                            // 段落指纹：规范化正文的 sha1 前 12 位（AN-3）
-  conclusionFp?: string;                 // 上次复核时结论现行版文字的指纹（反向，AN-4）；只在锚定与 anchor refresh 时写，归档不动（AN-8）
+export type GoalId = string
+export type PrincipleId = string
+export type ConclusionId = string
+
+/** AN-1：来源段落锚点 */
+export interface SourceAnchor {
+  /** 相对源码根：'docs/adr/0019-human-owned-writes.md' */
+  doc: string
+  /** 标题路径：['决策', '1. 页面只追加']（锚点里用 ' › ' 连接，EV-22） */
+  heading?: string[]
+  /** 领域规则表格行（首格编号），与 heading / para 二选一（AN-1） */
+  rule?: string
+  /** 标题下第几段（从 1 起），缺省 = 标题下第一段 */
+  para?: number
+  /** 段落指纹：规范化正文的 sha1 前 12 位（AN-2） */
+  fp: string
+  /** 上次复核时结论现行版文字的指纹（反向，AN-4）；只在锚定与 anchor refresh 时写，归档不动（AN-8） */
+  conclusionFp?: string
 }
 
-export interface Goal { id: GoalId; name: string; text: string; notGoal?: string; source?: SourceAnchor[] }
-export interface Theme { id: string; name: string }
+export interface Goal {
+  id: GoalId
+  name: string
+  text: string
+  /** 反面（不做） */
+  notGoal?: string
+  source?: SourceAnchor[]
+}
+
+export interface Theme {
+  id: string
+  name: string
+}
+
 export interface Principle {
-  id: PrincipleId; name: string; text: string;
-  for: GoalId[];                         // 为了（CL-3）
-  source?: SourceAnchor[];
+  id: PrincipleId
+  name: string
+  text: string
+  /** 为了（CL-3），至少一个目标 */
+  for: GoalId[]
+  source?: SourceAnchor[]
 }
 
-export type VersionState = 'current' | 'target' | 'old';   // 存的；superseded 由取代算出
-// 根目录 principles/ 只有 current / old；target 只在设计副本里，当前版本读时由已认可未归档的设计合成（CL-10）；有 target 时上一版仍是现行（CL-5）
+/** 存的版本状态；superseded 由取代算出（CL-5） */
+export type VersionState = 'current' | 'target' | 'old'
+export const VERSION_STATES: readonly VersionState[] = ['current', 'target', 'old']
+
 export interface ConclusionVersion {
-  v: number;                             // 1 起，修订 +1（M4）
-  text: string;                          // 一句人话
-  basedOn: (PrincipleId | ConclusionId)[];   // 基于（CL-4），至少一个——否则「无根」
-  for?: GoalId[];                        // 可省：直接为了某个目标（缺省经原则推）
-  rules?: string[];                      // 落实到项目领域规则编号（D2，如 'L30'；只对有规则文档的项目）
-  state: VersionState;
-  at: string;                            // 生效 / 认可的日期（YYYY-MM-DD）
-  commit?: string;                       // 生效那次提交（40 位，实现后才有）
-  design?: string;                       // 经哪个设计产生 / 修订
-  decision?: string;                     // 那个设计里的决定号 d<N>
-}
-export interface Conclusion {
-  id: ConclusionId; name: string; theme: string;
-  versions: ConclusionVersion[];         // 按 v 升序；最新一版决定状态
-  supersedes?: ConclusionId[];           // 取代（M4）：本条接替的结论，旧的失效
-  source?: SourceAnchor[];
+  /** 1 起，修订 +1（M4） */
+  v: number
+  /** 一句人话 */
+  text: string
+  /** 基于（CL-4）：原则或结论，至少一个——否则「无根」；结论可写 `<ID>@v<N>` 钉版本 */
+  basedOn: (PrincipleId | ConclusionId)[]
+  /** 可省：直接为了某个目标（缺省经原则推） */
+  for?: GoalId[]
+  /** 落实到项目领域规则编号（D2，如 'L30'） */
+  rules?: string[]
+  state: VersionState
+  /** 生效 / 认可的日期（YYYY-MM-DD） */
+  at: string
+  /** 生效那次提交（40 位，实现后才有） */
+  commit?: string
+  /** 经哪个设计产生 / 修订 */
+  design?: string
+  /** 那个设计里的决定号 d<N> */
+  decision?: string
 }
 
-export type ConclusionStatus = 'current' | 'target' | 'old-version' | 'superseded';
-export type LandingKind = 'module' | 'invariant' | 'rule' | 'domain-rule';
+export interface Conclusion {
+  id: ConclusionId
+  name: string
+  theme: string
+  /** 按 v 升序；最新一版决定状态 */
+  versions: ConclusionVersion[]
+  /** 取代（M4）：本条接替的结论，旧的失效 */
+  supersedes?: ConclusionId[]
+  source?: SourceAnchor[]
+}
+
+export type ConclusionStatus = 'current' | 'target' | 'old-version' | 'superseded'
+export const CONCLUSION_STATUSES: readonly ConclusionStatus[] = ['current', 'target', 'old-version', 'superseded']
+
+export type LandingKind = 'module' | 'invariant' | 'rule' | 'domain-rule'
+
 export interface Landing {
-  kind: LandingKind;
-  ref: string;                           // 'm:<模块>' | 'm:<模块>#inv<k>'（k 从 1，按 invariants 顺序）| 'u:<规则 ID>' | 'sd:<文档>#rule:<编号>'
-  conclusion: ConclusionId;
-  version?: number;                      // 引用了旧版本时有（→ 核对 principle.ref-old）
+  kind: LandingKind
+  /** 'm:<模块>' | 'm:<模块>#inv<k>'（k 从 1，按 invariants 顺序）| 'u:<规则>' | 'sd:<文档>#rule:<编号>' */
+  ref: string
+  conclusion: ConclusionId
+  /** 钉了版本时有（钉的不是现行版 → 核对 principle.ref-old） */
+  version?: number
 }
 
 export interface PrinciplesIndex {
-  goals: Map<GoalId, Goal>; themes: Theme[];
-  principles: Map<PrincipleId, Principle>;
-  conclusions: Map<ConclusionId, Conclusion>;
-  landings: Landing[];                   // 由模块 / 不变式 / rules.yaml / 结论 rules 反推（CL-3）
-  statusOf(id: ConclusionId): ConclusionStatus;
-  basedOnBy(id: PrincipleId | ConclusionId): ConclusionId[];   // 不计已取代（M4）
+  goals: Map<GoalId, Goal>
+  themes: Theme[]
+  principles: Map<PrincipleId, Principle>
+  conclusions: Map<ConclusionId, Conclusion>
+  /** 由模块 / 不变式 / rules.yaml / 结论 rules 反推（CL-3） */
+  landings: Landing[]
+  /** 来源（只读）的 glob（AN-6） */
+  readonly: string[]
+  statusOf(id: ConclusionId): ConclusionStatus | undefined
+  /** 基于它的结论：不计已取代（M4、CL-6） */
+  basedOnBy(id: PrincipleId | ConclusionId): ConclusionId[]
 }
 
-export interface TracePath { conclusion?: ConclusionId; version?: number; principle?: PrincipleId; goal?: GoalId; via: string[] }
-export interface TraceUp { anchor: string; paths: TracePath[]; unrooted: boolean }          // 往上追
-export interface TraceDown { anchor: string; conclusions: ConclusionId[]; landings: Landing[];
-  modules: { id: string; name: string; via: ConclusionId[] }[] }                          // 往下追
+export interface TracePath {
+  conclusion?: ConclusionId
+  version?: number
+  principle?: PrincipleId
+  goal?: GoalId
+  /** 本条 → 基于 → 为了（L1-3） */
+  via: string[]
+}
 
-export type PrincipleCheckKind =                                    // TD-29、CL-7
-  | 'principle.ref-missing'     // 失效引用（lint 错误，不进待办——描述错误）
-  | 'principle.ref-old'         // 引用旧版本            → 待修
-  | 'principle.ref-superseded'  // 引用已取代            → 待修
-  | 'principle.orphan'          // 无人引用的原则         → 待确认
-  | 'principle.cycle'           // 基于成环（lint 错误）
-  | 'anchor.missing'            // 锚点失效（lint 错误）
-  | 'anchor.drift'              // 来源段落改了待复核     → 待确认（AN-5）
-  | 'anchor.doc-behind'         // 结论修订了、活文档那段没改 → 待确认（AN-5；只读来源不报）
-  | 'principle.no-landing';     // 无落点的结论           → 提示（不计件，M3）
-// 「声称落实却违反」「依据变了」不另出件：原有的违规件（t:violation:… 是正本）与 Z3 需复核件加 principles: PrincipleId[] 标签（CL-7、CL-8、TD-29）
+/** 往上追（AP-71） */
+export interface TraceUp {
+  anchor: string
+  paths: TracePath[]
+  unrooted: boolean
+}
 
-export interface HistoryEvent {                                     // 履历（E2、E3、R7）
-  kind: 'design' | 'commit' | 'tag';
-  at: string; commit?: string; tag?: string;
-  design?: string; title: string;        // 一句人话
-  themes: string[];
-  changes: { conclusion: ConclusionId; op: 'add' | 'revise' | 'supersede' | 'retire'; from?: number; to?: number }[];
-  map?: { added: string[]; changed: string[]; removed: string[] };   // 同一事件的地图改动（模块 ID）
+/** 往下追（AP-71） */
+export interface TraceDown {
+  anchor: string
+  conclusions: ConclusionId[]
+  landings: Landing[]
+  modules: { id: string; name: string; via: ConclusionId[] }[]
+}
+
+/** TD-29、CL-7 */
+export type PrincipleCheckKind =
+  | 'principle.ref-missing' // 失效引用（lint 错误，不进待办——描述错误）
+  | 'principle.ref-old' // 引用旧版本 → 待修
+  | 'principle.ref-superseded' // 引用已取代 → 待修
+  | 'principle.orphan' // 无人引用的原则 → 待确认
+  | 'principle.cycle' // 基于成环（lint 错误）
+  | 'anchor.missing' // 锚点失效（lint 错误）
+  | 'anchor.drift' // 来源段落改了待复核 → 待确认（AN-5）
+  | 'anchor.doc-behind' // 结论修订了、活文档那段没改 → 待确认（AN-5；只读来源不报）
+  | 'principle.no-landing' // 无落点的结论 → 提示（不计件，M3）
+// 「声称落实却违反」「依据变了」不另出件：原有的违规件与 Z3 需复核件加 principles: PrincipleId[] 标签（CL-7、CL-8、TD-29）
+
+export const PRINCIPLE_CHECK_KINDS: readonly PrincipleCheckKind[] = [
+  'principle.ref-missing',
+  'principle.ref-old',
+  'principle.ref-superseded',
+  'principle.orphan',
+  'principle.cycle',
+  'anchor.missing',
+  'anchor.drift',
+  'anchor.doc-behind',
+  'principle.no-landing',
+]
+
+/** 履历（E2、E3、R7） */
+export interface HistoryEvent {
+  kind: 'design' | 'commit' | 'tag'
+  at: string
+  commit?: string
+  tag?: string
+  design?: string
+  /** 一句人话 */
+  title: string
+  themes: string[]
+  changes: { conclusion: ConclusionId; op: 'add' | 'revise' | 'supersede' | 'retire'; from?: number; to?: number }[]
+  /** 同一事件的地图改动（模块 ID） */
+  map?: { added: string[]; changed: string[]; removed: string[] }
+}
+
+/** 设计记录决定的 basis（M37、CL-9、SY-11；04 §5） */
+export interface DecisionBasis {
+  /** 基于：原则或结论（至少一个，或给 revises / supersedesConclusions） */
+  basedOn?: (PrincipleId | ConclusionId)[]
+  /** 修订这条结论 → 认可后它出新版本（目标态） */
+  revises?: ConclusionId
+  /** 取代这些结论（另一条接替） */
+  supersedesConclusions?: ConclusionId[]
+  /** 本决定立的结论（新立或修订后的新文字） */
+  conclusion?: {
+    /** 新立时 <设计 ID>-d<N>；修订时 = revises */
+    id?: ConclusionId
+    name: string
+    text: string
+    theme: string
+    for?: GoalId[]
+  }
+}
+
+// ── 编号与引用的小工具（纯函数，界面与模型同用） ──
+
+/** 结论 ID 规整：'0019·1' → '0019-1'（输入两种都认，输出一律连字符，AP-70） */
+export const normalizeConclusionId = (id: string): string => id.replace(/·/g, '-')
+
+/** 显示：'0019-1' → '0019·1'；设计里新生的 '<设计>-d<N>' 原样 */
+export const conclusionLabel = (id: string): string => (/^\d{4}-\d+$/.test(id) ? id.replace('-', '·') : id)
+
+/** 引用 '<ID>@v<N>'（M35 钉版本）拆开；不写版本 = 最新 */
+export function parseConclusionRef(ref: string): { id: string; version?: number } {
+  const m = /^(.+?)@v(\d+)$/.exec(ref.trim())
+  return m ? { id: normalizeConclusionId(m[1]), version: Number(m[2]) } : { id: normalizeConclusionId(ref.trim()) }
+}
+
+/** 目标 / 原则 / 结论的 ID 种类（按前缀；GO、SP 之外都按结论） */
+export function principleRefKind(id: string): 'goal' | 'principle' | 'conclusion' {
+  if (/^GO\d+$/.test(id)) return 'goal'
+  if (/^SP\d+$/.test(id)) return 'principle'
+  return 'conclusion'
 }

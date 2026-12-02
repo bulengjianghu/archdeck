@@ -6,6 +6,8 @@
  * - 其余：Loader 合并、规整后的模型，以及 Indexer / Projector 的产物。
  */
 
+import type { Conclusion, Goal, Principle, PrinciplesIndex, Theme } from './contracts/principles'
+
 // ── YAML 文件形状 ─────────────────────────────────────────────
 
 /** 四类交互（§1.1、ADR-0029）：查询 / 委托 / 通知 / 流；箭头一律是控制流方向，「谁知道谁」是代码事实，不是关系 */
@@ -174,8 +176,10 @@ export interface ModuleDef {
   /** 对外入口文件，相对源码根目录；不写时按约定推出（G10） */
   entry?: string
   docRefs?: string[]
-  /** E9：相关架构决策的编号（整数，显示为 ADR-0025）；面板「相关决策」列出，不继承 */
+  /** E9：相关架构决策的编号（整数，显示为 ADR-0025）；面板「相关决策」列出，不继承。M35：旧字段照读，提示迁移到 conclusions */
   adrs?: number[]
+  /** M35（ADR-0099）：这个模块的边界落实哪些结论（落点一侧写，CL-3）；可写 `<ID>@v<N>` 钉版本 */
+  conclusions?: string[]
   owner?: string
   tags?: string[]
   /** ST（ADR-0052）：所属的层——父模块 strata 里的局部 ID（与层的 members 二选一写，归一到同一份索引） */
@@ -223,6 +227,8 @@ export interface InvariantDef {
   adr?: number
   /** ST-14（ADR-0090）：引用一条机器能查的规则——`order:<父模块>/<规则 ID>` 或 `layer:<层的全局键>`（stratumKey）；引用不到报 error invariant.rule-unknown */
   rule?: string
+  /** M35（ADR-0099）：这条不变式落实的结论（取代 adr）；可写 `<ID>@v<N>` */
+  conclusion?: string
 }
 
 export interface InterfaceDef {
@@ -324,6 +330,16 @@ export interface ArchFileDef {
   reviewed?: ReviewedEntryDef[]
   /** X1：草图（只在 intent/*.yaml 与 designs/<设计>/sketches/<mount>.yaml 里用） */
   sketch?: SketchDef
+  /** M34（ADR-0099）：目标（约定文件 principles/goals.yaml） */
+  goals?: Goal[]
+  /** M34：主题（约定文件 principles/principles.yaml） */
+  themes?: Theme[]
+  /** AN-6：来源声明（约定文件 principles/principles.yaml） */
+  sources?: { readonly?: string[] }
+  /** M34：原则（约定文件 principles/principles.yaml） */
+  principles?: Principle[]
+  /** M36：结论（约定文件 principles/conclusions/*.yaml） */
+  conclusions?: (Conclusion & { designNote?: string })[]
   /** M16、U11：模块角色（约定文件 intent/roles.yaml，人拥有）：模块 ID → role；草图里写了的以草图为准 */
   roles?: Record<string, ModuleRole>
   /** ST（ADR-0052）：父模块对子模块的分层声明（约定文件 intent/strata.yaml，人拥有）：父模块 ID（根写 root）→ 层；草图里写了的以草图为准 */
@@ -373,6 +389,8 @@ export interface OrderRuleDef {
   /** 链写法：自上而下的组，后面的组不得依赖前面的组 */
   chain?: string[][]
   adr?: number
+  /** M35（ADR-0099）：这条次序规则落实的结论 */
+  conclusion?: string
   designNote?: string
 }
 
@@ -456,6 +474,8 @@ export interface ModuleRuleDef {
   /** 子树之外只许经这些文件访问：glob，或 `entry`（模块入口，G10） */
   exposes?: string[]
   reason?: string
+  /** M35（ADR-0099）：这条规则落实的结论 */
+  conclusion?: string
 }
 
 /** 例外（U5） */
@@ -612,6 +632,17 @@ export interface ArchModel {
   orders?: OrderRuleEntity[]
   /** EX-1（ADR-0055）：图解文件（相对项目描述目录的路径 → HTML 原文），不按 YAML 解析、不参与版本对比 */
   explainers?: Record<string, string>
+  /** M34（ADR-0099）：原则目录的合并（目标、主题、原则、结论、来源声明）；没有 principles/ 时没有——原则链未启用，原则类检查都不跑 */
+  principles?: PrinciplesModel
+}
+
+/** M34：加载后的原则目录（各条带出处；Validator 去掉重复 ID 的后一条） */
+export interface PrinciplesModel {
+  goals: (Goal & { src: SourceLoc })[]
+  themes: (Theme & { src: SourceLoc })[]
+  principles: (Principle & { src: SourceLoc })[]
+  conclusions: (Conclusion & { src: SourceLoc })[]
+  readonly: string[]
 }
 
 /** ST：已加载的层（ADR-0090：一层 = 一个模块） */
@@ -655,6 +686,8 @@ export interface OrderRuleEntity {
   /** 底座（ST-12）：from 只有一个模块且 to: '*' 时为那个模块 */
   base?: string
   adr?: number
+  /** M35：这条次序规则落实的结论 */
+  conclusion?: string
   designNote?: string
   fromSketch?: true
   /** 只有草图的版本（DV-10）从当前版本带来的 intent/strata.yaml 规则：本版本里对不上（引用的模块不是直接子模块）时不用、只给 info（同 ST-6） */
@@ -717,6 +750,8 @@ export interface ModelIndex {
   orders: Map<string, OrderRuleEntity[]>
   /** ST-12：底座模块 ID → 定义它的次序规则（「X 不依赖任何兄弟」） */
   baseOf: Map<string, OrderRuleEntity>
+  /** CL-3（ADR-0099）：原则支撑链的索引；项目没有 principles/ 时没有 */
+  principles?: PrinciplesIndex
 }
 
 // ── 层次投影 ─────────────────────────────────────────────────
