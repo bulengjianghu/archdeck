@@ -69,3 +69,12 @@ describe('E9 决策链接', () => {
     expect(sourceIssues(index, own, { files: FILES, packages: {} }).filter(i => i.code === 'module.adr-missing')).toHaveLength(1)
   })
 })
+
+describe('E9 决策链接 · 结论迁移后（M35，第二十九轮 C2）', () => {
+  it('adrNumbersOf：adrs 加上来自 ADR 的结论号前缀，去重、去掉钉版本；设计里新生的结论不算', async () => {
+    const { adrNumbersOf } = await import('../../src/model/source')
+    expect(adrNumbersOf({ adrs: [3], conclusions: ['0019-1', '0019-2@v1', '0098-3', 'dethrone-d2', '0003-1'] })).toEqual([3, 19, 98])
+    expect(adrNumbersOf({ conclusions: ['0019·1'] })).toEqual([19])
+    expect(adrNumbersOf(undefined)).toEqual([])
+  })
+})
