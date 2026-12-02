@@ -184,3 +184,34 @@ export function principleIssues(index: Pick<ModelIndex, 'principles'>): Issue[] 
   if (none.length) out.push({ severity: 'info', code: 'principle.no-landing', message: `${none.length} 条结论无落点（提示，不计件，M3）` })
   return out
 }
+
+/** CL-8：确认之后，模块引用的结论出了新的现行版或被取代（目标态不算） */
+export interface BasisChange {
+  conclusion: ConclusionId
+  from?: number
+  to?: number
+  supersededBy?: ConclusionId
+  /** 「依据变了：0019·1 第 1 版 → 第 2 版」 */
+  text: string
+}
+
+/** CL-8：since = 确认日期（YYYY-MM-DD）；生效日期晚于它的才算（同一天视为确认时已知） */
+export function basisChanges(index: Pick<ModelIndex, 'principles'>, module: string, since: string): BasisChange[] {
+  const p = index.principles
+  if (!p) return []
+  const out: BasisChange[] = []
+  for (const ref of conclusionsOfModule(index, module)) {
+    const c = p.conclusions.get(ref.id)
+    if (!c) continue
+    if (p.statusOf(c.id) === 'superseded') {
+      const by = [...p.conclusions.values()].find(x => x.supersedes?.includes(c.id) && (currentVersion(x)?.at ?? '') > since)
+      if (by) out.push({ conclusion: c.id, supersededBy: by.id, text: `依据变了：${conclusionLabel(c.id)} 已被 ${conclusionLabel(by.id)} 取代` })
+      continue
+    }
+    const cur = currentVersion(c)
+    if (!cur || cur.v <= 1 || cur.at <= since) continue
+    const from = c.versions.filter(v => v.v < cur.v).reduce((a, v) => Math.max(a, v.v), 0)
+    out.push({ conclusion: c.id, ...(from ? { from } : {}), to: cur.v, text: `依据变了：${conclusionLabel(c.id)}${from ? ` 第 ${from} 版` : ''} → 第 ${cur.v} 版` })
+  }
+  return out
+}

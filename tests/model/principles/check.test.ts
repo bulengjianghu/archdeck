@@ -2,7 +2,7 @@
  * 第二十九轮 C1（ADR-0099；CL-7、TD-29–TD-31、AP-71、M3）：原则类核对、往上 / 往下追、返工项与待办分组。
  */
 import { describe, expect, it } from 'vitest'
-import { loadModel, principleFindings, principleIssues, principleItems, reworkList, traceDown, traceUp } from '../../../src/model'
+import { basisChanges, loadModel, principleFindings, principleIssues, principleItems, reviewHash, reviewStates, reworkList, traceDown, traceUp } from '../../../src/model'
 import { todoItemOf, todoKindOf } from '../../../src/state/desk/browse/todo'
 import { sampleFiles } from '../../fixtures/sample'
 import { LANDINGS, withPrinciples } from './fixture'
@@ -118,5 +118,31 @@ describe('AP-71 往上追 / 往下追', () => {
     expect(traceDown(index, 'cl:0094-1')!.conclusions).toEqual([])
     expect(traceDown(index, 'cl:0019·1')!.conclusions).toEqual(['0019-1', '0098-5'])
     expect(traceDown(index, 'm:infra')).toBeNull()
+  })
+})
+
+describe('CL-8 确认随依据失效（扩展 Z3）', () => {
+  const withReview = (at: string, extra: Record<string, string> = {}) => {
+    const hash = reviewHash(loadModel(withPrinciples({ 'modules/landing.yaml': LANDINGS, ...extra })).index, 'infra.extra')
+    return loadModel(withPrinciples({ 'modules/landing.yaml': LANDINGS, ...extra, 'reviewed.yaml': `reviewed:\n  - { module: infra.extra, at: '${at}', hash: ${hash} }\n` })).index
+  }
+  it('确认之后结论出了新的现行版 → 需复核，进 Z3 原有的那一件，加一行与原则标签', () => {
+    const index = withReview('2026-11-30')
+    expect(reviewStates(index).get('infra.extra')).toMatchObject({ status: 'stale', basis: [{ conclusion: '0019-1', from: 1, to: 2 }] })
+    const it = reworkList({ index, issues: [] }).items.find(x => x.id === 'review:infra.extra')!
+    expect(it.detail).toBe('依据变了：0019·1 第 1 版 → 第 2 版')
+    expect(it.title).toContain('依据变了')
+    expect(it.principles!.sort()).toEqual(['SP1', 'SP2'])
+  })
+  it('同一天或之后确认：仍是已确认；目标态不触发', () => {
+    expect(reviewStates(withReview('2026-12-01')).get('infra.extra')).toEqual(expect.objectContaining({ status: 'reviewed' }))
+    expect(basisChanges(withReview('2026-11-01'), 'infra.extra', '2026-11-01').map(b => b.conclusion)).toEqual(['0019-1'])
+  })
+  it('引用的结论确认之后被取代 → 依据变了：已被取代', () => {
+    const mod = "module:\n  id: infra.extra\n  name: Extra\n  parent: infra\n  conclusions: ['0094-1']\n"
+    const index = withReview('2026-11-25', { 'modules/landing.yaml': mod })
+    expect(basisChanges(index, 'infra.extra', '2026-11-25')).toEqual([
+      { conclusion: '0094-1', supersededBy: 'dethrone-d1', text: '依据变了：0094·1 已被 dethrone-d1 取代' },
+    ])
   })
 })

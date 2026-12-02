@@ -4,6 +4,7 @@
  */
 import { principleItemOf, principleItems, tagViolations } from './principles'
 import { anchorFindings, type AnchorCheck } from '../principles/anchors'
+import { principlesOf } from '../principles/check'
 import { RULE_LABELS, moduleName, orderByKey, stratumByKey } from '../names'
 import { bindRelation, forEachStep, planScenario, querySideEffects, RUNTIME_RELATION_TYPES } from '../scenario/semantics'
 import { matchRef, missingEvidence, moduleEntry, type LocalSource, type SourceOwnership } from '../source'
@@ -28,7 +29,7 @@ import {
   type GovernanceReport,
   type Violation,
 } from '../governance'
-import { reviewDiffText, reviewStates, REVIEW_FIELD_LABELS, REVIEW_FIELDS } from '../review'
+import { reviewDiffText, reviewStates, reviewSummary, summaryHash, REVIEW_FIELD_LABELS, REVIEW_FIELDS } from '../review'
 import { isolatedCouplings, type EvolutionStats } from '../evolution'
 import { gateSeverity, SKETCH_DEVIATION_LABELS, type SketchCheck } from '../intent'
 import { isUnclassified, type Issue, type ModelIndex, type SourceLoc } from '../types'
@@ -959,6 +960,11 @@ function reviewItems(index: ModelIndex, name: (id: string) => string): ReworkIte
     // Z7：系统本身的确认，出处是 system 的声明
     const at = descLoc(id === index.rootId ? index.model.systemSrc : index.modules.get(id)!.src)
     const changed = st.diff ? REVIEW_FIELDS.filter(f => st.diff![f].length).map(f => REVIEW_FIELD_LABELS[f]) : []
+    // CL-8：依据变了——同一件加一行与原则标签，不另出件
+    const basis = st.basis ?? []
+    if (basis.length) changed.push('依据')
+    const tags = [...new Set(basis.flatMap(b => index.principles ? principlesOf(index.principles, b.supersededBy ?? b.conclusion) : []))]
+    const fieldDiff = st.diff ? reviewDiffText(st.diff) : basis.length && st.entry.hash === summaryHash(reviewSummary(index, id)) ? '' : '记录里没有确认时的摘要，列不出差异'
     items.push({
       id: `review:${id}`,
       category: 'review',
@@ -966,7 +972,8 @@ function reviewItems(index: ModelIndex, name: (id: string) => string): ReworkIte
       rules: ['Z3'],
       code: 'review.stale',
       title: `需复核：${name(id)}——${st.entry.at} 确认后${changed.length ? `${changed.join('、')}变了` : '内容变了'}`,
-      detail: st.diff ? reviewDiffText(st.diff) : '记录里没有确认时的摘要，列不出差异',
+      detail: [fieldDiff, ...basis.map(b => b.text)].filter(Boolean).join('；'),
+      ...(tags.length ? { principles: tags } : {}),
       ...(at ? { at } : {}),
       affected: [],
       actions: [{ kind: 'review', text: '在面板上复核并确认（人的动作，不交给 agent；AI 不要改 reviewed.yaml）' }],
