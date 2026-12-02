@@ -578,5 +578,5 @@ function outsideRoute(pv: PositionedView, e: ViewEdge, group?: readonly ViewEdge
     boxes,
   )
   // 两端自身也是障碍：中间三段（横、竖通道、横）都在两端的短桩之外，不能穿过它们；L32：短桩不伸进对面的节点
-  return { points: detour(clampStub(from, boxes), clampStub(to, boxes), boxes, busy, joints) }
+  return { points: detour(clampStub(from, boxes), clampStub(to, boxes), boxes, busy, joints, joints) }
 }

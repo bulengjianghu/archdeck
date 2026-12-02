@@ -87,6 +87,10 @@ export class BusyLines {
 const BUSY_NEAR = 10
 /** L32：一条竖直通道上每多一条线加的代价（px，按走线长度计）：通道里放得下三四条线之后，绕到旁边的通道更划算 */
 const LOAD_COST = 60
+/** F3：通道已满时的代价——比绕到外侧的路程还贵 */
+const FULL_COST = 2000
+/** 通道容量按的轨距（与 routes.ts 的 PARALLEL_GAP 相同；routes 引本文件，不反引） */
+const CHANNEL_GAP = 10
 /** 绕到所有节点外侧时离节点外沿的距离：落在父模块框（留 28）与系统框（再留 44）之间，不压框线 */
 const OUTSIDE = 24
 
@@ -110,6 +114,8 @@ export function detour(
   busy?: BusyLines,
   /** F3（第二十九轮）：短桩与相邻的段共线时保留短桩端点作接头（重复一点）——之后分轨（allocateTracks）能把那一段单独挪开，接头处成一小段折；分轨后由 tidyRoute 去掉没用上的接头 */
   joints = false,
+  /** F3：按通道容量挑通道（满了绕开）；框外芯片的线用，依赖线不用（绕外侧会多出交叉） */
+  capacity = false,
 ): Point[] {
   const p1 = stubEnd(from)
   const p2 = stubEnd(to)
@@ -125,7 +131,26 @@ export function detour(
   const lo = Math.min(p1.y, p2.y)
   const hi = Math.max(p1.y, p2.y)
   const crowd = (x: number) => (busy ? busy.verticals.filter(v => Math.abs(v.x - x) < BUSY_NEAR && v.lo < hi - 1 && lo < v.hi - 1).length : 0)
-  const cost = (x: number) => Math.abs(x - p1.x) + Math.abs(x - p2.x) + crowd(x) * LOAD_COST
+  // F3（第二十九轮）：通道的容量——x 两侧最近的障碍（竖向与这一段重叠的）之间放得下几条（轨距 PARALLEL_GAP、两边各留 6）；
+  // 通道里已有的竖段（不论离 x 多近）到了容量，再进来就只能重合，改走别的通道或绕到外侧
+  const room = (x: number) => {
+    let l = -Infinity
+    let r = Infinity
+    for (const o of obstacles) {
+      if (o.y >= hi - 0.5 || o.y + o.h <= lo + 0.5) continue
+      if (o.x + o.w <= x + 0.5) l = Math.max(l, o.x + o.w)
+      else if (o.x >= x - 0.5) r = Math.min(r, o.x)
+    }
+    return { l, r }
+  }
+  const full = (x: number) => {
+    if (!busy || !capacity) return false
+    const { l, r } = room(x)
+    if (!Number.isFinite(l) || !Number.isFinite(r)) return false
+    const cap = Math.max(1, Math.floor((r - l - 12) / CHANNEL_GAP) + 1)
+    return busy.verticals.filter(v => v.x > l && v.x < r && v.lo < hi - 1 && lo < v.hi - 1).length >= cap
+  }
+  const cost = (x: number) => Math.abs(x - p1.x) + Math.abs(x - p2.x) + crowd(x) * LOAD_COST + (full(x) ? FULL_COST : 0)
   const best = candidates.sort((a, b) => cost(a) - cost(b)).find(x => free(pathOf(x))) ?? (cost(left) < cost(right) ? left : right)
   const path = simplify(pathOf(best))
   busy?.add(path)
