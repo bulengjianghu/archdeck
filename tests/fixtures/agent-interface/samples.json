@@ -711,5 +711,463 @@
         "landing": "describe"
       }
     ]
+  },
+  "$comment_r29": "第二十九轮（agent-interface §13–§16，ADR-0099–0101）的样例，键名以 r29 开头；data 线实现后对这一份写契约测试（tests/access/agentInterface.contract.test.ts 另起 describe）。",
+  "r29Principles": {
+    "schemaVersion": 1,
+    "kind": "arch.principles",
+    "tool": "arch 0099/1",
+    "project": "h5p-arch-desk",
+    "generatedAt": "2026-12-02T10:00:00Z",
+    "goals": [
+      {
+        "id": "GO2",
+        "name": "对抗认知卸载",
+        "text": "AI 可以生成描述、建议分类、起草规则，但没有被人确认的东西只是主张",
+        "principles": ["SP2", "SP3"]
+      }
+    ],
+    "themes": [
+      {
+        "id": "ownership",
+        "name": "谁拥有什么",
+        "conclusions": 14
+      }
+    ],
+    "principles": [
+      {
+        "id": "SP2",
+        "name": "意图·描述·代码分开",
+        "text": "人拥有意图，AI 拥有描述，代码是裁判",
+        "for": ["GO2"],
+        "basedOnBy": {
+          "current": 20,
+          "target": 2,
+          "superseded": 1
+        },
+        "todo": {
+          "fix": 2,
+          "confirm": 0
+        }
+      }
+    ],
+    "conclusions": [
+      {
+        "id": "0019-1",
+        "label": "0019·1",
+        "name": "界面只看、问、说、认可",
+        "theme": "ownership",
+        "status": "current",
+        "version": 2,
+        "text": "界面只看、问、说、认可；写入都走智能体",
+        "basedOn": ["SP2", "SP1"],
+        "for": ["GO2"],
+        "landings": 3,
+        "supersededBy": null
+      }
+    ],
+    "hints": {
+      "noLanding": 29
+    }
+  },
+  "r29Conclusion": {
+    "schemaVersion": 1,
+    "kind": "arch.conclusion",
+    "tool": "arch 0099/1",
+    "project": "h5p-arch-desk",
+    "generatedAt": "2026-12-02T10:00:00Z",
+    "id": "0019-1",
+    "label": "0019·1",
+    "name": "界面只看、问、说、认可",
+    "theme": "ownership",
+    "status": "current",
+    "versions": [
+      {
+        "v": 1,
+        "text": "页面只追加人拥有的文件",
+        "basedOn": ["SP2"],
+        "state": "old",
+        "at": "2026-10-20"
+      },
+      {
+        "v": 2,
+        "text": "界面只看、问、说、认可；写入都走智能体",
+        "basedOn": ["SP2", "SP1"],
+        "for": ["GO2"],
+        "rules": ["PO-2", "PO-3"],
+        "state": "current",
+        "at": "2026-12-01",
+        "commit": "0e4c6bae00000000000000000000000000000000",
+        "design": "dethrone",
+        "decision": "d3"
+      }
+    ],
+    "supersedes": [],
+    "supersededBy": null,
+    "landings": [
+      {
+        "kind": "module",
+        "ref": "m:access.write",
+        "name": "描述写入"
+      },
+      {
+        "kind": "invariant",
+        "ref": "m:access.write#inv1",
+        "name": "写入只经写入层一个入口",
+        "version": 1
+      },
+      {
+        "kind": "domain-rule",
+        "ref": "PO-2",
+        "name": "PO-2"
+      }
+    ],
+    "source": [
+      {
+        "doc": "docs/adr/0098-standalone-product-and-agent-interface.md",
+        "heading": ["决策", "2. 界面只有三种动作：看、问、认可"],
+        "para": 1,
+        "fp": "8c21d4e0aa17",
+        "conclusionFp": "5b0e9f3c2a11",
+        "status": "ok"
+      }
+    ],
+    "todo": ["t:principle.ref-old:m:access.write#inv1"]
+  },
+  "r29TraceUp": {
+    "schemaVersion": 1,
+    "kind": "arch.trace.up",
+    "tool": "arch 0099/1",
+    "project": "h5p-arch-desk",
+    "generatedAt": "2026-12-02T10:00:00Z",
+    "anchor": "m:access.write",
+    "subject": {
+      "kind": "module",
+      "id": "access.write",
+      "name": "描述写入"
+    },
+    "paths": [
+      {
+        "conclusion": "0019-1",
+        "version": 2,
+        "via": ["0019-1", "SP2", "GO2"]
+      },
+      {
+        "conclusion": "0098-5",
+        "version": 1,
+        "via": ["0098-5", "0019-1", "SP2", "GO2"]
+      }
+    ],
+    "unrooted": false
+  },
+  "r29TraceDown": {
+    "schemaVersion": 1,
+    "kind": "arch.trace.down",
+    "tool": "arch 0099/1",
+    "project": "h5p-arch-desk",
+    "generatedAt": "2026-12-02T10:00:00Z",
+    "anchor": "pr:SP2",
+    "conclusions": ["0019-1", "0098-5"],
+    "landings": [
+      {
+        "kind": "module",
+        "ref": "m:access.write",
+        "conclusion": "0019-1"
+      },
+      {
+        "kind": "invariant",
+        "ref": "m:access.write#inv1",
+        "conclusion": "0098-5"
+      },
+      {
+        "kind": "domain-rule",
+        "ref": "PO-2",
+        "conclusion": "0019-1"
+      }
+    ],
+    "modules": [
+      {
+        "id": "access.write",
+        "name": "描述写入",
+        "via": ["0019-1", "0098-5"]
+      }
+    ]
+  },
+  "r29History": {
+    "schemaVersion": 1,
+    "kind": "arch.history",
+    "tool": "arch 0099/1",
+    "project": "h5p-arch-desk",
+    "generatedAt": "2026-12-02T10:00:00Z",
+    "anchor": "cl:0019-1",
+    "events": [
+      {
+        "kind": "design",
+        "at": "2026-12-01",
+        "commit": "0e4c6bae00000000000000000000000000000000",
+        "design": "dethrone",
+        "title": "定位脱钩：界面只为看懂",
+        "themes": ["ownership"],
+        "changes": [
+          {
+            "conclusion": "0019-1",
+            "op": "revise",
+            "from": 1,
+            "to": 2
+          },
+          {
+            "conclusion": "dethrone-d1",
+            "op": "add"
+          },
+          {
+            "conclusion": "0094-1",
+            "op": "supersede"
+          }
+        ],
+        "map": {
+          "added": ["review.ask"],
+          "changed": ["present.dock", "access.write"],
+          "removed": ["present.edit-toolbar"]
+        }
+      },
+      {
+        "kind": "commit",
+        "at": "2026-10-20",
+        "commit": "1a2b3c4d00000000000000000000000000000000",
+        "title": "回填：页面只追加人拥有的文件",
+        "themes": ["ownership"],
+        "changes": [
+          {
+            "conclusion": "0019-1",
+            "op": "add"
+          }
+        ]
+      }
+    ]
+  },
+  "r29PrinciplesDiff": {
+    "schemaVersion": 1,
+    "kind": "arch.principles.diff",
+    "tool": "arch 0099/1",
+    "project": "h5p-arch-desk",
+    "generatedAt": "2026-12-02T10:00:00Z",
+    "base": {
+      "ref": "r28",
+      "commit": "cae63871a8b8de1b92fdaf7167afca12b2886c79"
+    },
+    "goals": {
+      "added": [],
+      "changed": [],
+      "removed": []
+    },
+    "principles": {
+      "added": [],
+      "changed": ["SP2"],
+      "removed": []
+    },
+    "conclusions": {
+      "added": ["dethrone-d1"],
+      "revised": [
+        {
+          "id": "0019-1",
+          "from": 1,
+          "to": 2
+        }
+      ],
+      "superseded": ["0094-1"],
+      "removed": []
+    }
+  },
+  "r29SayContext": {
+    "schemaVersion": 1,
+    "kind": "arch.say.context",
+    "tool": "arch 0099/1",
+    "project": "h5p-arch-desk",
+    "generatedAt": "2026-12-02T10:00:00Z",
+    "design": "fuxu-liuhen",
+    "changes": [
+      {
+        "key": "added:module:model.say-record",
+        "text": "新增 复述记录",
+        "decisions": ["d1"]
+      },
+      {
+        "key": "changed:module:access.write",
+        "text": "修改 页面写入",
+        "decisions": []
+      }
+    ],
+    "reveal": [
+      {
+        "id": "model.say-record",
+        "name": "复述记录",
+        "why": "direct"
+      },
+      {
+        "id": "access.write",
+        "name": "页面写入",
+        "why": "direct"
+      },
+      {
+        "id": "present.dock",
+        "name": "视图区",
+        "why": "one-hop"
+      }
+    ],
+    "decisions": [
+      {
+        "id": "d2",
+        "question": "认可前必须说一说吗",
+        "choice": "必须，阻断",
+        "basis": {
+          "basedOn": ["SP1"],
+          "revises": "0075-1"
+        },
+        "unrooted": false
+      },
+      {
+        "id": "d3",
+        "question": "说一说的草稿给谁看",
+        "choice": "只给本人",
+        "basis": null,
+        "unrooted": true
+      }
+    ],
+    "conclusions": [
+      {
+        "id": "0075-1",
+        "status": "current",
+        "version": 1,
+        "text": "认可门槛只有一个：认可与检查单同一个函数"
+      }
+    ],
+    "principles": [
+      {
+        "id": "SP1",
+        "name": "心智模型优先"
+      }
+    ],
+    "noDecision": ["changed:module:access.write"]
+  },
+  "r29SayResponse": {
+    "round": 2,
+    "coverage": {
+      "ok": false,
+      "missing": [
+        {
+          "change": "changed:module:access.write",
+          "note": "还差：页面写入改了什么——认可时多写 refs.say"
+        }
+      ]
+    },
+    "consistency": {
+      "ok": true,
+      "conflicts": []
+    },
+    "elevation": {
+      "ok": false,
+      "suggest": [
+        {
+          "to": "SP3",
+          "note": "能不能说到：为什么不让人一键盖章"
+        }
+      ]
+    },
+    "focus": ["先补页面写入那一项"],
+    "undecided": [
+      {
+        "change": "changed:module:access.write",
+        "note": "这项改动设计记录里没有对应决定"
+      }
+    ],
+    "done": false
+  },
+  "r29ApproveSay": {
+    "action": "accept",
+    "sketches": ["model"],
+    "say": {
+      "final": "复述留痕：新增复述记录存最终一轮，页面写入多收 say；认可前必须说，过程只给本人",
+      "rounds": 3,
+      "gaps": [
+        {
+          "kind": "understanding",
+          "note": "没说到为什么要只给本人看"
+        }
+      ],
+      "pending": ["changed:module:access.write"]
+    }
+  },
+  "r29ApproveDecision": {
+    "id": "D-20261202T100000Z-7d1e2f",
+    "at": "2026-12-02T10:00:00Z",
+    "actor": {
+      "kind": "human",
+      "via": "ui",
+      "name": "负责人"
+    },
+    "action": "design.approve",
+    "design": "fuxu-liuhen",
+    "targets": ["ds:fuxu-liuhen"],
+    "reason": "复述留痕：新增复述记录存最终一轮，页面写入多收 say；认可前必须说，过程只给本人",
+    "result": {
+      "outcome": "applied",
+      "summary": "起草中 → 已认可 · 带缺口 1",
+      "version": 7
+    },
+    "refs": {
+      "say": {
+        "final": "复述留痕：新增复述记录存最终一轮，页面写入多收 say；认可前必须说，过程只给本人",
+        "rounds": 3,
+        "gaps": [
+          {
+            "kind": "understanding",
+            "note": "没说到为什么要只给本人看"
+          }
+        ],
+        "pending": ["changed:module:access.write"]
+      }
+    }
+  },
+  "r29AnchorCheck": {
+    "schemaVersion": 1,
+    "kind": "arch.anchor.check",
+    "tool": "arch 0099/1",
+    "project": "h5p-arch-desk",
+    "generatedAt": "2026-12-02T10:00:00Z",
+    "anchors": [
+      {
+        "owner": "cl:0019-1",
+        "anchor": "sd:docs/adr/0019-human-owned-writes.md#决策/1",
+        "status": "drift",
+        "readonly": true,
+        "fp": {
+          "stored": "8c21d4e0aa17",
+          "now": "1d0e77ab3c90"
+        },
+        "conclusionFp": {
+          "stored": "5b0e9f3c2a11",
+          "now": "5b0e9f3c2a11"
+        },
+        "moved": null,
+        "todo": "t:anchor.drift:cl:0019-1:0"
+      }
+    ],
+    "summary": {
+      "ok": 180,
+      "drift": 1,
+      "docBehind": 0,
+      "missing": 0
+    }
+  },
+  "r29IssuePrinciple": {
+    "kind": "principle.ref-old",
+    "group": "fix",
+    "anchor": "t:principle.ref-old:m:access.write#inv1",
+    "module": {
+      "id": "access.write",
+      "name": "描述写入"
+    },
+    "conclusion": "不变式引的是 0019·1 第 1 版，现行是第 2 版",
+    "principles": ["SP2"]
   }
 }

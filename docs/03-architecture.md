@@ -102,8 +102,9 @@ flowchart TB
 | 对话的模型 | 对话的模型层（`src/model/dialogue/`，自描述 `model.review.dialogue`：挂在人确认层下，因为重讲判别与引用都要用题解的查找与检查）：薄协议（DL-11）与逐行读法（`reader.ts`：坏块只丢自己、机制图后跟原样 SVG 段，DL-52、DL-53）、上下文包（DL-14；回答的写法 DL-55、可画的方案 DL-57）、引用解析（DL-13）、梳理卡（DL-15）、重讲的三问判别与讲法要求合并（DL-8）、画成设计稿的输入（`draw.ts`，DL-58）、模型与推理强度的配置（`profile.ts`，DL-59） | 已实现（第二十一轮波 1；第二十三轮 A 线） | 人确认层 |
 | 确认 | 人确认层的架构查询：模块（与系统本身，Z7）的确认摘要与指纹 `reviewHash`（Z2，含原则 `abstraction`，ADR-0042）、确认状态与差异（Z3）、确认范围（Z4，任意层次的核心）、健康度计数（Z5）；纯函数，页面、命令行与草图归档共用 | 已实现 | 架构治理 |
 | 图解 | 图解的架构查询（ADR-0055）：查找（`explainer` 字段或约定路径，M32、EX-1）、↑ ↓ 导航（EX-4）、按项记的依据指纹与过期改动（EX-6、EX-7，复用确认的指纹算法）、引用原文（EX-2）、检查（EX-8）；只做有限的 HTML 文本解析、不依赖 DOM；纯函数在 `src/model/explainer/`，页面（`desk.explainers`）与命令行 `arch explainer`（EX-9）共用；设计里的图解（ADR-0069，`explainer/design.ts`）：存放与目标、设计优先回落当前版本、按设计的索引解析引用、`d1` 依据与可能过期、归档复制计划、有图解的模块集合（EX-11–EX-19），页面 `desk.designExplainers`（`state/desk/browse/explainers.ts`；草图里的图解标签 `dock/DesignExplainerDoc.vue`、一轮说完写图解块），接入层 `vite/designNotes.ts`（与设计说明同处：写盘、上下文包图解段的材料）与 `archiveDesign`（复制） | 已实现（设计里的图解：第二十四轮 B 线） | 工作台 |
+| 原则与结论（第二十九轮） | 支撑链的架构查询（ADR-0099、ADR-0101，`src/model/principles/`）：读 `principles/`（目标、主题、原则、结论与版本）、落点索引（模块 `conclusions`、不变式 `conclusion`、`rules.yaml`、结论 `rules`）、结论状态（CL-5）、往上追 / 往下追（AP-71）、履历与对比基线（CL-12、CL-13）、原则类检查（CL-7，`lint:model` 与 `desk.todo` 同一函数）、段落锚点与双向指纹（AN 组）；类型契约在 `src/model/contracts/principles.ts`。描述一侧（加载）只读它的文件格式，解释一侧的检查读架构治理的违规（CL-7「声称落实却违反」） | 待实现（第二十九轮 data 线） | 智能体接口 §13–§16 |
 
-**模型层不分层、守三条次序规则**（ADR-0090，取代 ADR-0052 的四个次层）：层是模块，模型层的 12 个模块都是它的直接子模块，没有成员多于一个的层；原来的方向约束写成 `intent/strata.yaml` 的 `orders`（判定 U20，规则所在 `order:model/<ID>`）：
+**模型层不分层、守三条次序规则**（ADR-0090，取代 ADR-0052 的四个次层）：层是模块，模型层的 12 个模块（第二十九轮加「原则与结论」后 13 个，它在 `desc-not-explain` 里算解释一侧：加载流水线只读 `principles/` 的格式，查询与检查在它那里）都是它的直接子模块，没有成员多于一个的层；原来的方向约束写成 `intent/strata.yaml` 的 `orders`（判定 U20，规则所在 `order:model/<ID>`）：
 
 | 次序规则 | 写法 | 守住什么 |
 |---|---|---|

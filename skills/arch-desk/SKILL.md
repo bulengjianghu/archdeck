@@ -91,7 +91,7 @@ design status | design link --design D [--select m:<模块>]；evidence '<锚点
 
 1. **给 2–3 个选项**，每个一句话说做法，再说取舍（改动面、牵动谁、难撤回的地方、和现有规矩的关系）；有倾向就标「推荐」并给一句理由。需要时附 `slice` 定位图或深链让人对着图看。一次只问一个问题；术语有歧义先定义。
 2. **等人选**。人说「A」「按推荐」「A，但是……」都算选定；含糊时追问，不替人定。
-3. **记决定**：`design note`，`noteDecision { question, options, choice, why }`（`why` 写人说的理由或取舍；推翻了旧决定带 `supersedes: [d<N>]`；回答了一条待定带 `closes: q<N>`）。
+3. **记决定**：`design note`，`noteDecision { question, options, choice, why }`（`why` 写人说的理由或取舍；推翻了旧决定带 `supersedes: [d<N>]`；回答了一条待定带 `closes: q<N>`）。**第二十九轮起每条决定写根**：`basis { basedOn: [原则或结论], revises?, supersedesConclusions?, conclusion? }`，并用 `changes: [改动项键]` 说明它覆盖哪些改动（规格 §13.5、04 §5）；没有根的决定认可前会被拦下（`npm run arch -- principles` 查可引用的原则与结论）。关键决定先问人的判断、认可前陪人说一说，见技能 `arch-say-first`。
 4. **落图**：`sketch write`，按返回值 J 改到全落。界面随文件变化实时刷新，告诉人「已画进设计，界面上可以看到」，必要时给 `design link` 深链。
 5. **主动抛下一个问题**，直到结构定下来；还没想清楚的记 `noteOpen`（带选项与推荐），别悬在对话里。
 

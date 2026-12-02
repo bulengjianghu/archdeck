@@ -3,7 +3,7 @@
 > 覆盖模块：agent 接口（命令行 `npm run arch`、MCP `npm run arch:mcp`）、描述写入 `vite/write/`（页面认可端点与智能体共用）、决定记录。
 > 理由：[ADR-0098](../adr/0098-standalone-product-and-agent-interface.md)（定位、动作边界、接口原则）；规则：[02](../02-domain.md) PO、AP、DR、WR、EV、TS 组。
 > 本文是 C8：取代 `governance.md` §5 的 CLI / MCP 对照表，以及 `plans/arch-desk-gix-fusion/20-contracts.md` 里与智能体相关的部分（旧编号 X1–X11 见 §11 映射，便于追溯）。L-API、L-UI、L-AGENT 三条线以本文为契约；JSON 样例在 `tests/fixtures/agent-interface/samples.json`，两边的契约测试读同一份。
-> 状态：**待实现**（第二十八轮波 2）。已有命令的行为不变，只补 MCP 与去 GIX 措辞。C3、C5、C6 已实现（L-AGENT，§1、§12）。
+> 状态：§0–§12 第二十八轮（大部分已实现，见各节）；§13–§16 **待实现**（第二十九轮，ADR-0099–0101；规则 CL、SY、AN 组与 AP-70–AP-79）。原状态：**待实现**（第二十八轮波 2）。已有命令的行为不变，只补 MCP 与去 GIX 措辞。C3、C5、C6 已实现（L-AGENT，§1、§12）。
 
 ## 0. 总则
 
@@ -84,6 +84,11 @@
 | C4 | `evidence <锚点>` | `evidence` | 读 | — | 补 |
 | C6 | `install-hooks` | —（只 CLI，改本机配置） | 写本机 | — | 补，已实现（§12.2） |
 | C9 | `tasks` | `tasks` | 读 | — | 有，加阶段（§9） |
+| 原则 | `principles`、`conclusion`、`trace up` / `trace down`、`history`、`principles diff` | `principles`、`conclusion`、`trace_up` / `trace_down`、`history`、`principles_diff` | 读 | — | 补（第二十九轮，§13） |
+| 原则 | `principles write --bootstrap` | `principles_write` | 写（只回填一次） | **必填** | 补（§13.5） |
+| 说 | `say-context` | `say_context` | 读 | — | 补（§15） |
+| 锚点 | `anchor check` / `anchor locate` | `anchor_check` / `anchor_locate` | 读 | — | 补（§16） |
+| 锚点 | `anchor refresh` | `anchor_refresh` | 写 | **必填** | 补（§16） |
 | — | `own`、`baseline`、`review` | **不进 MCP** | 写（人） | — | 有；只由人执行或经页面认可（§10） |
 | — | 其余查询（`projects`、`overview`、`locate`、`check`、`violations`、`cycles`、`rescan`、`issues`、`hotspots`、`coupling`、`impact`、`metrics`、`tiers`、`strata`、`place`、`surface`、`sketch-check`、`report`、`classify`、`explainer`（盖章）） | 已有 MCP 的照旧；`explainer`（盖章）、`classify` 不补进 MCP | 读 | — | 有 |
 
@@ -246,7 +251,7 @@ export type WriteResult = WriteDoc   // §3 的形状（不含文档头，由出
 
 ```text
 <锚点>   ::= <种类> ":" <键> [ "@" <上下文> ]
-<种类>   ::= m | r | d | b | t | x | f | u
+<种类>   ::= m | r | d | b | t | x | f | u | go | pr | cl | sd | ds      第二十九轮加后五种，见 §14
 <上下文> ::= <提交> | "design:" <设计 ID> | "current"        缺省 current
 ```
 
@@ -450,7 +455,7 @@ arch tasks --project P --design D [--stage <n>] [--format md|json] [--json]
 
 | 动作 | CLI（人） | 页面端点（认可类，C7） | 写入函数 |
 |---|---|---|---|
-| 设计认可 | — | `POST /write/<P>/designs/<D>/status` `{ action: "accept", sketches }` | `setStatus` |
+| 设计认可 | — | `POST /write/<P>/designs/<D>/status` `{ action: "accept", sketches, say }`（`say` 第二十九轮必带，§15.3） | `setStatus` |
 | 认可偏差 | — | `POST /write/<P>/accept` `{ design, deviation, reason }` | `acceptDeviation` |
 | 写理由放行 | — | `POST /write/<P>/designs/<D>/waive` `{ module, reason }` | `waiveInbound` |
 | 确认（reviewed） | `review --modules`（人） | `POST /write/<P>/reviewed` | `appendReviewed` |
@@ -458,6 +463,7 @@ arch tasks --project P --design D [--stage <n>] [--format md|json] [--json]
 | own | `own [--files]` | 先 `GET /source/<P>/own-preview.json?files=` 取将登记的文件与当前指纹；确认时 `POST /write/<P>/own` `{ files, expect: { <路径>: <sha1> \| null } }`（`null` = 确认时文件已删、要去掉条目） | `own` |
 | baseline | `baseline` | 先 `GET /source/<P>/baseline-preview.json` 取 `{ violations, cycles, clarity, sourceCommit, descriptionCommit, token }`（`token` = 拟写基线内容的 SHA-1：排序后的违规键集合、环度、清晰度，与 `makeBaseline` 写进 `baseline.json` 的同一份内容；两个提交号只作展示）；确认时 `POST /write/<P>/baseline` `{ expect: { token } }` | `baseline` |
 | 重新讲（单个模块，W5） | — | `POST /agent/<P>/turn` `mode: renarrate`（只此一种写） | `writeExplainer` |
+| 说一说（第二十九轮，§15） | — | `POST /agent/<P>/turn` `mode: say`（不写文件；回应存本机个人记录） | — |
 
 - **确认时看过哪一版**（PO-8）：own / baseline 在事务第 2 步（§2 写锁内）比对 `expect`——own：任何一个文件的指纹与预览时不同、预览时有的文件没了或多了；baseline：在锁内按当前工作区重新算出的拟写内容的 `token` 与预览时不同（源码或描述改了但没提交也算）——整次 `rejected`、`code: "fingerprint"`，页面写「文件在你打开确认后又改过，请重新查看再认可」（H20）；CLI 由人直接执行时可不带 `expect`，按执行时的内容登记。
 - 页面端点返回 §3 形状；其余 `POST /write/…`（sketch、sketches、designs、notes、record、goal、explainers、early、archive、feedback、role）撤掉（PO-3）。
@@ -510,3 +516,203 @@ arch turn-check [--base <ref>] [--sketch <文件> | --design <设计 | auto>] [-
 - `--design D`：约定取设计 D 的草图（`designs/D/sketches/` 下那一张）；设计不存在退出 2（`usage`），草图不止一张或没有退出 2（`sketch`，提示用 `--sketch` 指定）。
 - `--design auto`：取项目里**唯一一个已认可**（`status: accepted`）的设计；没有或不止一个时不带约定照常判，`design.note` 写原因（不算没跑成）。回合钩子用它，因为钩子不知道人在做哪个设计。
 - 给了 `--design` 时文档多一个字段 `design: { id, sketch, note? }`（`sketch` 相对项目描述目录）；与 `--sketch` 二选一。MCP `turn_check` 同名入参 `design`。
+
+## 13. 原则与结论（第二十九轮，ADR-0099；AP-70–AP-73、AP-76–AP-78）
+
+> 状态：**待实现**（第二十九轮 data 线）。模型层 `src/model/principles/`，类型契约 `src/model/contracts/principles.ts`；页面端点 `vite/principlesRoutes.ts` 返回同一份（ADR-0098 决策 4：界面不加工）。描述写法见 04 §3.12。
+
+### 13.1 命令
+
+| CLI | MCP | 读 / 写 | 人的原话 | 规则 |
+|---|---|---|---|---|
+| `principles [--theme T] [--status S] [--design D]` | `principles` | 读 | — | AP-70 |
+| `conclusion <ID> [--version N] [--design D]` | `conclusion` | 读 | — | AP-70 |
+| `trace up <锚点>` / `trace down <锚点>` | `trace_up` / `trace_down` | 读 | — | AP-71 |
+| `history [<锚点>] [--theme T] [--since <提交\|tag>]` | `history` | 读 | — | AP-72 |
+| `principles diff --base <提交\|tag>` | `principles_diff` | 读 | — | AP-73 |
+| `principles write --bootstrap --file <yaml> --said "…"` | `principles_write` | 写 | **必填** | AP-76 |
+| `design note`（`noteDecision` 收 `basis`、`changes`） | `design_note` | 写 | 选填 | AP-77 |
+
+- 结论 ID 输入时 `0019-1` 与 `0019·1` 都认；输出一律 `0019-1`，另给 `label: "0019·1"`。
+- `--design D`：读设计 D 最新一轮（或 `--round N`）的 `principles/`，结论状态按设计内的目标态算；不给 = 当前版本（目标态来自已认可未归档的设计，CL-10）。
+- `--status`：`current`、`target`、`old-version`、`superseded`（CL-5），可逗号分隔。
+
+### 13.2 `principles` 的返回（AP-70）
+
+```jsonc
+{ "schemaVersion": 1, "kind": "arch.principles", "tool": "arch 0099/1", "project": "h5p-arch-desk", "generatedAt": "…",
+  "goals": [{ "id": "GO2", "name": "对抗认知卸载", "text": "…", "principles": ["SP2", "SP3"] }],
+  "themes": [{ "id": "ownership", "name": "谁拥有什么", "conclusions": 14 }],
+  "principles": [
+    { "id": "SP2", "name": "意图·描述·代码分开", "text": "…", "for": ["GO2"],
+      "basedOnBy": { "current": 20, "target": 2, "superseded": 1 },   // CL-6：已取代另列，各原则不相加
+      "todo": { "fix": 2, "confirm": 0 } }                             // TD-31：同一批原则类件按涉及的原则筛
+  ],
+  "conclusions": [
+    { "id": "0019-1", "label": "0019·1", "name": "界面只看、问、说、认可", "theme": "ownership",
+      "status": "current", "version": 2, "text": "界面只看、问、说、认可；写入都走智能体",
+      "basedOn": ["SP2", "SP1"], "for": ["GO2"], "landings": 3, "supersededBy": null }
+  ],
+  "hints": { "noLanding": 29 }                                          // M3：无落点的结论（提示，不计件）
+}
+```
+
+`conclusion <ID>` 返回单条：`versions[]` 全部（每版 `v`、`text`、`basedOn`、`for`、`rules`、`state`、`at`、`commit`、`design`、`decision`）、`status`、`supersedes`、`supersededBy`、`landings[]`（`{ kind, ref, name, version? }`，`version` 有值 = 落点引的是旧版本）、`source[]`（含锚点状态，§16）、`todo[]`（这条相关的件的 `t:` 锚点）。`--version N` 只给那一版、`status` 写那一版的状态。ID 不存在：退出 2，`error.code = "anchor"`。
+
+### 13.3 往上追 / 往下追（AP-71）
+
+锚点（§6、EV-22）：`m:`、`u:`、`cl:`、`pr:`、`go:`，以及领域规则编号写成 `sd:docs/02-domain.md#PO-2`（本项目）。
+
+```jsonc
+// arch trace up m:model.write --json
+{ "schemaVersion": 1, "kind": "arch.trace.up", "project": "…", "generatedAt": "…",
+  "anchor": "m:model.write", "subject": { "kind": "module", "id": "model.write", "name": "描述写入" },
+  "paths": [                                    // 逐条路径（L1-3）：本条 → 基于 → 为了；多路径各列
+    { "conclusion": "0019-1", "version": 2, "via": ["0019-1", "SP2", "GO2"] },
+    { "conclusion": "0098-5", "version": 1, "via": ["0098-5", "0019-1", "SP2", "GO2"] }
+  ],
+  "unrooted": false }                           // 模块没有任何结论 = true（CL-16 的「无原则」）
+
+// arch trace down pr:SP2 --json
+{ "schemaVersion": 1, "kind": "arch.trace.down", "project": "…", "generatedAt": "…",
+  "anchor": "pr:SP2",
+  "conclusions": ["0019-1", "0098-5", "…"],      // 现行与目标；已取代的不走
+  "landings": [{ "kind": "module", "ref": "m:model.write", "conclusion": "0019-1" },
+               { "kind": "invariant", "ref": "m:model.write#inv1", "conclusion": "0098-5" },
+               { "kind": "domain-rule", "ref": "PO-2", "conclusion": "0019-1" }],
+  "modules": [{ "id": "model.write", "name": "描述写入", "via": ["0019-1", "0098-5"] }] }   // 透镜的范围（CL-15）
+```
+
+### 13.4 履历与对比基线（AP-72、AP-73）
+
+```jsonc
+// arch history cl:0019-1 --json（不给锚点 = 全部原则的履历）
+{ "schemaVersion": 1, "kind": "arch.history", "project": "…", "generatedAt": "…", "anchor": "cl:0019-1",
+  "events": [                                   // 最新在前（R7）
+    { "kind": "design", "at": "2026-12-01", "commit": "<40 位>", "design": "dethrone",
+      "title": "定位脱钩：界面只为看懂", "themes": ["ownership"],
+      "changes": [{ "conclusion": "0019-1", "op": "revise", "from": 1, "to": 2 },
+                  { "conclusion": "dethrone-d1", "op": "add" },
+                  { "conclusion": "0094-1", "op": "supersede" }],
+      "map": { "added": ["review.ask"], "changed": ["present.dock", "access.write"], "removed": ["present.edit-toolbar"] } },
+    { "kind": "commit", "at": "2026-10-20", "commit": "<40 位>", "title": "回填：页面只追加人拥有的文件", "themes": ["ownership"],
+      "changes": [{ "conclusion": "0019-1", "op": "add" }] }
+  ] }
+
+// arch principles diff --base r28 --json
+{ "schemaVersion": 1, "kind": "arch.principles.diff", "project": "…", "generatedAt": "…",
+  "base": { "ref": "r28", "commit": "<40 位>" },
+  "goals": { "added": [], "changed": [], "removed": [] },
+  "principles": { "added": [], "changed": ["SP2"], "removed": [] },
+  "conclusions": { "added": ["dethrone-d1"], "revised": [{ "id": "0019-1", "from": 1, "to": 2 }], "superseded": ["0094-1"], "removed": [] } }
+```
+
+- 事件种类：设计（认可、实现、废弃）、动过 `principles/` 的提交、git tag（E2）；同一个提交既是设计归档又动了 `principles/` 时只算一个设计事件。
+- 对比基线的地图差异仍用 `diff`（GD 组）；界面同一个基线同时喂两者（CL-13）。
+
+### 13.5 写
+
+- `principles write --bootstrap`（AP-76）：整份写入 `principles/`（`--file` 是一个 YAML，含 `goals`、`themes`、`sources`、`principles`、`conclusions`），经写入层原子落盘、写决定记录 `principles.bootstrap`（DR-27）；`principles/` 已有非空内容时拒绝（退出 1，`write.ops.rejected` 点名 `state`）。之后结论只经设计改。
+- `design note` 的 `noteDecision`（AP-77）：入参多 `basis`（`basedOn`、`revises`、`supersedesConclusions`、`conclusion`）与 `changes`（改动项键数组），写法 04 §5；`basis` 引用不存在或已取代的结论时这一条不收，J 点名 `{ op: "noteDecision", reason: "basis.ref", ref: "cl:0094-1" }`。
+- 认可写目标态、归档转现行（CL-10）在写入层 `vite/write/status.ts`（认可）与归档晋升里，不另开命令。
+
+### 13.6 原则类核对（AP-78）
+
+`issues --json`、`lint_model` 的条目多一组 `kind`：`principle.ref-old`、`principle.ref-superseded`、`principle.violated`、`principle.orphan`、`principle.basis-changed`、`principle.no-landing`、`anchor.drift`、`anchor.doc-behind`（分组 TD-29）；错误级 `principle.ref-missing`、`principle.cycle`、`anchor.missing` 在 `lint_model` 的错误里。每件带 `t:` 锚点，`evidence t:…` 给引用方原文、被引结论的那一版与现行版、违反的规则（EV-23）。
+
+## 14. 依据锚点的新种类（EV-22）
+
+§6 的 `<种类>` 扩为 `m | r | d | b | t | x | f | u | go | pr | cl | sd | ds`（两字母的避开选中键已用的单字母）：
+
+| 种类 | 键 | 指什么 | 例 |
+|---|---|---|---|
+| `go` | 目标 ID | 一个目标 | `go:GO2` |
+| `pr` | 原则 ID | 一条原则 | `pr:SP2` |
+| `cl` | 结论 ID [`#v<N>`] | 一条结论（某一版） | `cl:0019-1#v1` |
+| `sd` | `<文档路径>#<标题路径>[/<段号>]` | 来源文档的一段（标题路径用 `/` 连，段号从 1 起） | `sd:docs/adr/0098-standalone-product-and-agent-interface.md#决策/2. 界面只有三种动作：看、问、认可/1` |
+| `ds` | 设计 ID | 一次设计（履历事件） | `ds:dethrone` |
+
+`evidence` 对新种类的 `items`：`go` / `pr` / `cl` 给 `principles/` 文件里那条的原文（`kind: model`），`cl` 另给每个落点的原文（`model`）与违反的规则（`rule`、`check`）；`sd` 给文档那一段（`kind: model`，`path` 为文档、`text` 为段落原文）与从它抽出的结论；`ds` 给设计的 `design.yaml` 与决定（`model`）。`items` 仍只有四种。
+
+## 15. 说一说（第二十九轮，ADR-0100；AP-74、AP-75、AP-79、DR-25–DR-26）
+
+> 状态：**待实现**（ui-say 线：页面回合与认可；data 线：`say-context`）。技能 [`skills/arch-say-first`](../../skills/arch-say-first/SKILL.md) 用同一结构回应。
+
+### 15.1 `say-context`（AP-75）
+
+```text
+arch say-context --design D [--json]
+```
+
+给说一说用的对照材料，只读；智能体据此写三项回应（页面回合与技能都用）：
+
+```jsonc
+{ "schemaVersion": 1, "kind": "arch.say.context", "project": "…", "generatedAt": "…", "design": "fuxu-liuhen",
+  "changes": [{ "key": "added:module:model.say-record", "text": "新增 复述记录", "decisions": ["d1"] },
+              { "key": "changed:module:access.write", "text": "修改 页面写入", "decisions": [] }],   // decisions 空 = Q2 未覆盖
+  "reveal": [{ "id": "model.say-record", "name": "复述记录", "why": "direct" },
+             { "id": "access.write", "name": "页面写入", "why": "direct" },
+             { "id": "present.dock", "name": "视图区", "why": "one-hop" }],                             // 直接改动 ∪ 一跳（ADR-0078）
+  "decisions": [{ "id": "d2", "question": "认可前必须说一说吗", "choice": "必须，阻断",
+                  "basis": { "basedOn": ["SP1"], "revises": "0075-1" }, "unrooted": false }],
+  "conclusions": [{ "id": "0075-1", "status": "current", "version": 1, "text": "…" }],            // 决定引到的与落点相关的现行结论
+  "principles": [{ "id": "SP1", "name": "心智模型优先" }],
+  "noDecision": ["changed:module:access.write"] }                                                 // SY-13
+```
+
+### 15.2 页面回合 `say`（AP-74，修订 PO-10）
+
+`POST /agent/<P>/turn` `{ mode: "say", design, round, text }`（与 §10「重新讲」同一个端点，PO-10 的模式加 `say`）→ 流式回答结束时给一份 `SayResponse`：
+
+```jsonc
+{ "round": 2,
+  "coverage":    { "ok": false, "missing": [{ "change": "changed:module:access.write", "note": "还差：页面写入改了什么——认可时多写 refs.say" }] },
+  "consistency": { "ok": true,  "conflicts": [] },
+  "elevation":   { "ok": false, "suggest": [{ "to": "SP3", "note": "能不能说到：为什么不让人一键盖章" }] },
+  "focus": ["先补页面写入那一项"],                    // 每轮只提最要紧的 1–2 点（SY-3）
+  "undecided": [{ "change": "changed:module:access.write", "note": "这项改动设计记录里没有对应决定" }],   // SY-6
+  "done": false }
+```
+
+- 回合的上下文只有：`say-context` 的材料、这一轮的复述、上一轮的回应（不带个人记录里的更早轮次，SY-9）。
+- 前几轮的复述与回应存本机个人记录（`/me/<P>/*`，SY-9）；只有最终一轮随认可公开。
+
+### 15.3 认可带 `say`（DR-25、DR-26）
+
+设计认可端点 `POST /write/<P>/designs/<D>/status` `{ action: "accept", sketches, say }`（§10）多收 `say`：
+
+```jsonc
+{ "say": { "final": "<最终一轮复述>", "rounds": 3,
+           "gaps": [{ "kind": "understanding", "note": "没说到为什么要只给本人看" }],
+           "pending": ["changed:module:access.write"] } }   // 标待定的改动项（SY-7、SY-8）
+```
+
+- 写进决定记录 `design.approve` 的 `reason`（= `final`）与 `refs.say`；`result.summary` 带「带缺口 N」（N = 理解缺口数）。
+- `pending` 里的项在任务单进「待定 N」，不在任何阶段的待做里（SY-8）；`tasks` 的输出每项多 `pending: true`。
+- 没有 `say` 或 `say.final` 为空：认可被拒（退出 / 回 409 `state`，原因「认可前要先说一说」，SY-2）。
+
+## 16. 锚点与指纹（第二十九轮，ADR-0101；AN-7、AN-8）
+
+```text
+arch anchor check [--doc <路径>] [--json]
+arch anchor locate '<文档路径>#<标题路径>[/<段号>]' [--json]
+arch anchor refresh <结论 ID> --said "<人的原话>" [--json]
+```
+
+```jsonc
+// anchor check
+{ "schemaVersion": 1, "kind": "arch.anchor.check", "project": "…", "generatedAt": "…",
+  "anchors": [
+    { "owner": "cl:0019-1", "anchor": "sd:docs/adr/0019-human-owned-writes.md#决策/1",
+      "status": "drift",                       // ok | drift | doc-behind | missing（AN-3、AN-5）
+      "readonly": true,                        // 来源（只读），doc-behind 不报
+      "fp": { "stored": "8c21d4e0aa17", "now": "1d0e77ab3c90" },
+      "conclusionFp": { "stored": "5b0e9f3c2a11", "now": "5b0e9f3c2a11" },
+      "moved": null,                           // 指纹优先找到挪了位置的段时给新的标题路径与段号
+      "todo": "t:anchor.drift:cl:0019-1:0" }
+  ],
+  "summary": { "ok": 180, "drift": 1, "docBehind": 0, "missing": 0 } }
+```
+
+- `locate` 反查一段抽出的结论：`{ anchor, paragraph: { text, line }, conclusions: [{ id, version, status }] }`；页面「文件」的来源原文读同一份（⑰）。
+- `refresh`（AN-8）：把这条结论的锚点 `fp` 刷成当前段落指纹（漂移复核过、结论不用改时），经写入层落盘、记决定记录 `anchor.refresh`（人的原话必填）；结论要改时走设计，不用它。
