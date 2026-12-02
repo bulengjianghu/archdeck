@@ -12,16 +12,21 @@ export function sayRefs(desk: DeskState) {
   const items = () => desk.edit.changes.items.value
   const change = (key: string) => items().find(it => it.key === key)
   const moduleName = (id: string) => desk.edit.nameOf?.(id) ?? desk.index.value?.modules.get(id)?.name ?? id
+  /** 不在本设计改动清单里的项键（`<op>:<种类>:<ID>`）：去掉前缀写实体名，不露原键 */
+  const bareKey = (key: string) => {
+    const m = /^[a-z]+:[a-z]+:(.+)$/.exec(key)
+    return m ? `改动「${moduleName(m[1])}」` : key
+  }
   return {
     change,
-    /** 「改动 ②」；不在本设计的改动清单里时写原键 */
+    /** 「改动 ②」；不在本设计的改动清单里时写「改动「实体名」」 */
     changeTag: (key: string) => {
       const it = change(key)
-      return it ? `改动 ${circled(it.n)}` : key
+      return it ? `改动 ${circled(it.n)}` : bareKey(key)
     },
     changeText: (key: string) => {
       const it = change(key)
-      return it ? `${circled(it.n)} ${it.summary}` : key
+      return it ? `${circled(it.n)} ${it.summary}` : bareKey(key)
     },
     moduleName,
     /** 一项回应的指向：改动项键 / 模块 / 结论 / 原则或目标 */
@@ -29,6 +34,7 @@ export function sayRefs(desk: DeskState) {
       const it = change(ref)
       if (it) return `改动 ${circled(it.n)}`
       if (desk.index.value?.modules.has(ref)) return moduleName(ref)
+      if (/^[a-z]+:[a-z]+:/.test(ref)) return bareKey(ref)
       return conclusionLabel(ref)
     },
   }

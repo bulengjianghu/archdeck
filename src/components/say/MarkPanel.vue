@@ -81,7 +81,7 @@ function markAndAccept() {
       <div class="sy-card warn" data-testid="mark-undecided">
         <span
           ><b>⚠ 智能体判断：</b
-          ><template v-for="(g, k) in undecided" :key="k">{{ g.change ? `改动 ${refs.changeText(g.change)}` : '' }}{{ g.note }}；</template
+          ><template v-for="(g, k) in undecided" :key="k">{{ g.change ? `${refs.changeTag(g.change)}：` : '' }}{{ g.note }}；</template
           >这是设计未定，不是理解缺口</span
         >
         <span class="sy-mut">依据 › 改动清单与设计记录的决定对照 · 理解缺口与设计未定分开计：设计未定不算进「带缺口」</span>
