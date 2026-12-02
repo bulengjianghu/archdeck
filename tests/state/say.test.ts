@@ -84,7 +84,7 @@ describe('认可前说一说的结论（SY-32、SY-41）', () => {
   })
 })
 
-describe('猜一猜（L1-1、L1-2、L1-4）', () => {
+describe('猜一猜（L1-1、L1-2、L1-4、SY-39、SY-40）', () => {
   it('作答只切换「猜了」；揭晓按已记录的关联对 ✓ / 漏 / 多；记号给 NodeMarks', () => {
     let s = sayTransition(EMPTY_SAY, { type: 'startPredict', principle: 'SP2', name: '分开', text: '原文', review: false })
     s = sayTransition(s, { type: 'togglePick', module: 'a' })
@@ -99,7 +99,7 @@ describe('猜一猜（L1-1、L1-2、L1-4）', () => {
   })
 })
 
-describe('回到项目与回忆（G4、R5、SY-35）', () => {
+describe('回到项目与回忆（G4、R5、SY-35、SY-42）', () => {
   const events = [
     {
       kind: 'design' as const,
