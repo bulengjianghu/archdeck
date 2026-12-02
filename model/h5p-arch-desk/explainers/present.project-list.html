@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN">
   <head>
-    <meta name="arch-basis" content="v1 8fc5e68cb8dd247e present.project-list#abstraction=334e976e present.project-list#invariants=86f086f2 present.project-list#responsibility=d868af7a present.project-list#summary=10159c23">
+    <meta name="arch-basis" content="v1 d1e389b5a5c5cd08 present.project-list#abstraction=5b91b871 present.project-list#invariants=64909c2c present.project-list#responsibility=d868af7a present.project-list#summary=9edc1233">
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>项目列表主页 · 先看健不健康</title>
@@ -23,29 +23,38 @@ svg [data-arch]:hover rect,svg [data-arch]:focus-visible rect{stroke-width:2.6}
   </head>
   <body>
 
-    <h1>进门第一面墙：先看健不健康</h1>
-    <p class="lede"><span data-arch="present.project-list">项目列表主页</span>把每个项目压成一张卡，健康度放在最显眼的位置。</p>
+    <h1>进门第一面墙：一行一个项目，先列表、后补本地</h1>
+    <p class="lede"><span data-arch="present.project-list">项目列表主页</span>把每个项目压成一行，状态和核对放在名字后面。列表先出，本地状态随后补上，慢的一段不挡快的一段。</p>
 
-    <h2>一张卡 = 一次体检结论 + 一扇门</h2>
+    <h2>一行 = 一次体检结论 + 一扇门</h2>
     <figure>
-      <svg viewBox="0 0 480 236" role="img" aria-label="项目卡：健康度在最显眼的位置，次要信息在下；点击进入项目视图">
-        <defs><marker id="a20P" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--accent)"/></marker><marker id="a20S" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--warn)"/></marker><marker id="a20A" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--ok)"/></marker><marker id="a20M" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--hot)"/></marker><marker id="a20g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--text-2)"/></marker><marker id="a20l" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--line)"/></marker></defs>
-        <g data-arch="access.model-source"><rect x="140" y="4" width="200" height="30" rx="8" fill="var(--ok-soft)" stroke="var(--ok)"/><text x="240.0" y="23.0" font-size="11.5" text-anchor="middle">清单 + 体检结果</text></g>
-        <path d="M240,34 L240,48" stroke="var(--ok)" stroke-width="1.4" fill="none" marker-end="url(#a20A)"/>
-        <rect x="6" y="50" width="300" height="180" rx="10" fill="var(--bg)" stroke="var(--line)"/>
-        <text x="18" y="72" font-size="13" text-anchor="start" font-weight="600">项目名</text>
-        <rect x="18" y="84" width="86" height="44" rx="8" fill="var(--soft)" stroke="var(--line)"/><text x="61.0" y="103.7" font-size="14" text-anchor="middle" font-weight="600">0</text><text x="61.0" y="118.2" font-size="10.5" text-anchor="middle" class="muted">描述错误</text>
-        <rect x="112" y="84" width="86" height="44" rx="8" fill="var(--warn-soft)" stroke="var(--warn)"/><text x="155.0" y="103.7" font-size="14" text-anchor="middle" font-weight="600">+2</text><text x="155.0" y="118.2" font-size="10.5" text-anchor="middle" class="muted">违规 ±基线</text>
-        <rect x="206" y="84" width="86" height="44" rx="8" fill="var(--warn-soft)" stroke="var(--warn)"/><text x="249.0" y="103.7" font-size="14" text-anchor="middle" font-weight="600">1</text><text x="249.0" y="118.2" font-size="10.5" text-anchor="middle" class="muted">模块环</text>
-        <rect x="18" y="136" width="86" height="44" rx="8" fill="var(--soft)" stroke="var(--line)"/><text x="61.0" y="155.7" font-size="14" text-anchor="middle" font-weight="600">9</text><text x="61.0" y="170.2" font-size="10.5" text-anchor="middle" class="muted">未证实</text>
-        <rect x="112" y="136" width="86" height="44" rx="8" fill="var(--soft)" stroke="var(--line)"/><text x="155.0" y="155.7" font-size="14" text-anchor="middle" font-weight="600">0</text><text x="155.0" y="170.2" font-size="10.5" text-anchor="middle" class="muted">未归属</text>
-        <rect x="206" y="136" width="86" height="44" rx="8" fill="var(--soft)" stroke="var(--line)"/><text x="249.0" y="155.7" font-size="14" text-anchor="middle" font-weight="600">17</text><text x="249.0" y="170.2" font-size="10.5" text-anchor="middle" class="muted">需复核</text>
-        <text x="18" y="208" font-size="10.5" text-anchor="start" class="muted">简介 · 分层 · 规模 · 推进中的设计</text>
-        <g data-arch="present.desk-view"><rect x="340" y="110" width="134" height="60" rx="8" fill="var(--accent-soft)" stroke="var(--accent)"/><text x="407.0" y="137.3" font-size="13" text-anchor="middle">项目视图</text><text x="407.0" y="151.8" font-size="10.5" text-anchor="middle" class="muted">直达最新一轮设计</text></g>
-        <path d="M306,140 L338,140" stroke="var(--accent)" stroke-width="2" fill="none" marker-end="url(#a20P)"/>
-        <text x="322" y="128" font-size="10" text-anchor="middle" class="muted">点击</text>
+      <svg viewBox="0 0 480 236" role="img" aria-label="项目行：项目名、状态、核对、推进中的设计、打开；状态胶囊悬停出健康度明细；打开进入项目视图">
+        <defs><marker id="pl1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--text-2)"/></marker></defs>
+        <g data-arch="access.model-source"><rect x="140" y="4" width="200" height="30" rx="8" fill="var(--ok-soft)" stroke="var(--ok)"/><text x="240.0" y="23.0" font-size="11.5" text-anchor="middle">清单 + 体检结果 + 本地状态</text></g>
+        <path d="M240,34 L240,48" stroke="var(--text-2)" stroke-width="1.4" fill="none" marker-end="url(#pl1)"/>
+        <rect x="6" y="52" width="468" height="100" rx="10" fill="var(--bg)" stroke="var(--line)"/>
+        <text x="18" y="72" font-size="10.5" class="muted">项目</text><text x="128" y="72" font-size="10.5" class="muted">状态</text><text x="218" y="72" font-size="10.5" class="muted">核对</text><text x="290" y="72" font-size="10.5" class="muted">推进中的设计</text>
+        <line x1="6" y1="80" x2="474" y2="80" stroke="var(--line)"/>
+        <text x="18" y="104" font-size="12.5" font-weight="600">项目甲</text>
+        <rect x="124" y="90" width="80" height="22" rx="11" fill="var(--warn-soft)" stroke="var(--warn)"/><text x="164" y="105" font-size="10.5" text-anchor="middle">有待办</text>
+        <text x="218" y="105" font-size="11.5">4 件</text>
+        <rect x="290" y="90" width="72" height="22" rx="11" fill="var(--accent-soft)" stroke="var(--accent)"/><text x="326" y="105" font-size="10.5" text-anchor="middle">待你认可 1</text>
+        <g data-arch="present.desk-view"><text x="420" y="105" font-size="11.5" style="fill:var(--accent)">打开 →</text></g>
+        <line x1="6" y1="118" x2="474" y2="118" stroke="var(--line)" stroke-dasharray="3 3"/>
+        <text x="18" y="140" font-size="12.5" font-weight="600">项目乙</text>
+        <text x="128" y="140" font-size="10.5" class="muted">检查中…</text>
+        <text x="218" y="140" font-size="11.5" class="muted">—</text>
+        <text x="290" y="140" font-size="10.5" class="muted">—</text>
+        <text x="420" y="140" font-size="11.5" style="fill:var(--accent)">打开 →</text>
+        <rect x="70" y="164" width="200" height="62" rx="8" fill="var(--soft)" stroke="var(--line)"/>
+        <text x="82" y="182" font-size="10.5" font-weight="600">健康度明细（悬停状态出）</text>
+        <text x="82" y="199" font-size="10.5" class="muted">描述错误 · 违规 ±基线 · 模块环</text>
+        <text x="82" y="215" font-size="10.5" class="muted">未证实 · 未归属 · 需复核</text>
+        <path d="M150,113 L150,162" stroke="var(--text-2)" stroke-width="1.2" stroke-dasharray="3 3" fill="none" marker-end="url(#pl1)"/>
+        <g data-arch="present.desk-view"><rect x="340" y="170" width="134" height="50" rx="8" fill="var(--accent-soft)" stroke="var(--accent)"/><text x="407.0" y="192" font-size="13" text-anchor="middle">项目视图</text><text x="407.0" y="208" font-size="10.5" text-anchor="middle" class="muted">直达最新一轮设计</text></g>
+        <path d="M440,110 L440,168" stroke="var(--text-2)" stroke-width="1.4" fill="none" marker-end="url(#pl1)"/>
       </svg>
-      <figcaption>卡上的数字都是模型层算好、端点搬来的，列表页自己一个都不算。点击卡片进入项目视图。</figcaption>
+      <figcaption>行上的数字都是模型层算好、端点搬来的，列表页自己一个都不算。还没检查的项目写「检查中…」和「—」，不写 0，免得把「不知道」读成「没问题」；「待你认可」单独一枚，不和件数相加，因为它要的是人的动作。明细收在状态胶囊的悬停里，一行只留结论。</figcaption>
     </figure>
 
   </body>

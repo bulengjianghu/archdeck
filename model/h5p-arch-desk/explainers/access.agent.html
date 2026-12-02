@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN">
   <head>
-    <meta name="arch-basis" content="v1 b0b9d890c6928eb9 access.agent#abstraction=9e86e576 access.agent#children=820de9d9 access.agent#invariants=63982c67 access.agent#responsibility=16d3112f access.agent#summary=67c62664 access.agent.classify#summary=1c7a619c access.agent.process#summary=12dfd43d">
+    <meta name="arch-basis" content="v1 9899d808a6c743ff access.agent#abstraction=dc11da7e access.agent#children=820de9d9 access.agent#invariants=78c390d8 access.agent#responsibility=16d3112f access.agent#summary=67c62664 access.agent.classify#summary=1c7a619c access.agent.process#summary=12dfd43d">
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>agent 接口 · 两个外壳一个核心</title>
@@ -24,7 +24,7 @@ svg [data-arch]:hover rect,svg [data-arch]:focus-visible rect{stroke-width:2.6}
   <body>
 
     <h1>两个外壳，一个核心</h1>
-    <p class="lede"><span data-arch="access.agent">agent 接口</span>让人和 AI 在写代码之前先问路：这个文件归谁、这条依赖许不许。</p>
+    <p class="lede"><span data-arch="access.agent">agent 接口</span>让人和 AI 在写代码之前先问路：这个文件归谁、这条依赖许不许。智能体建设计、写草图和图解，也从这里进门。</p>
 
     <h2>同一个问题，同一个答案</h2>
     <figure>
@@ -58,6 +58,24 @@ svg [data-arch]:hover rect,svg [data-arch]:focus-visible rect{stroke-width:2.6}
         <path d="M186,129 L292,129" stroke="var(--text-2)" stroke-width="1.4" fill="none" marker-end="url(#a5g)"/>
       </svg>
       <figcaption>页面里的对话不直接调用 AI，而是由子进程起一个只读的 agent，把输出一段段流回。分类建议也从这里出，人确认后才写回描述。</figcaption>
+    </figure>
+
+    <h2>写命令：进门在这里，落盘不在这里</h2>
+    <figure>
+      <svg viewBox="0 0 480 214" role="img" aria-label="智能体的写命令从命令行或 MCP 进入，接口自己不碰文件，全部交给写入函数；写入函数在同一事务里写文件和决定记录；人的认可命令只在命令行，落到治理存储">
+        <defs><marker id="w1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--text-2)"/></marker></defs>
+        <rect x="6" y="8" width="150" height="44" rx="8" fill="var(--soft)" stroke="var(--line)"/><text x="81" y="27" font-size="12" text-anchor="middle">智能体</text><text x="81" y="42" font-size="10.5" text-anchor="middle" class="muted">设计 · 草图 · 图解</text>
+        <rect x="324" y="8" width="150" height="44" rx="8" fill="var(--soft)" stroke="var(--line)"/><text x="399" y="27" font-size="12" text-anchor="middle">人</text><text x="399" y="42" font-size="10.5" text-anchor="middle" class="muted">own · baseline · review</text>
+        <g data-arch="access.agent"><rect x="6" y="80" width="300" height="44" rx="8" fill="var(--ok-soft)" stroke="var(--ok)"/><text x="156" y="99" font-size="12.5" text-anchor="middle" font-weight="600">命令行与 MCP 同名同参</text><text x="156" y="114" font-size="10.5" text-anchor="middle" class="muted">只转交，不写文件；关口动作带人的原话</text></g>
+        <rect x="324" y="80" width="150" height="44" rx="8" fill="var(--soft)" stroke="var(--line)"/><text x="399" y="99" font-size="12" text-anchor="middle">只在命令行</text><text x="399" y="114" font-size="10.5" text-anchor="middle" class="muted">MCP 不暴露</text>
+        <path d="M81,52 L81,78" stroke="var(--text-2)" stroke-width="1.4" fill="none" marker-end="url(#w1)"/>
+        <path d="M399,52 L399,78" stroke="var(--text-2)" stroke-width="1.4" fill="none" marker-end="url(#w1)"/>
+        <g data-arch="access.store.writer.actions"><rect x="6" y="152" width="300" height="50" rx="8" fill="var(--soft)" stroke="var(--line)" stroke-dasharray="4 3"/><text x="156" y="173" font-size="12" text-anchor="middle">写入函数（接入层的存取件）</text><text x="156" y="189" font-size="10.5" text-anchor="middle" class="muted">一次事务：文件 + 决定记录</text></g>
+        <g data-arch="access.store.governance-store"><rect x="324" y="152" width="150" height="50" rx="8" fill="var(--soft)" stroke="var(--line)" stroke-dasharray="4 3"/><text x="399" y="173" font-size="12" text-anchor="middle">治理存储</text><text x="399" y="189" font-size="10.5" text-anchor="middle" class="muted">基线 · 登记</text></g>
+        <path d="M156,124 L156,150" stroke="var(--text-2)" stroke-width="1.4" fill="none" marker-end="url(#w1)"/>
+        <path d="M399,124 L399,150" stroke="var(--text-2)" stroke-width="1.4" fill="none" marker-end="url(#w1)"/>
+      </svg>
+      <figcaption>接口只是门：智能体的每个写命令都转给写入函数，所以改了什么、谁说的，总和文件一起留下。人的认可动作不给 MCP，智能体再能干也替不了人点头；当前描述同样只有一条写的路。</figcaption>
     </figure>
 
   </body>

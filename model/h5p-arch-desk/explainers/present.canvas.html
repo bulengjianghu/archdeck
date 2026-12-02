@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN">
   <head>
-    <meta name="arch-basis" content="v1 173a74be0057cbde present.canvas#abstraction=b2cc5348 present.canvas#children=59513d62 present.canvas#excludes=08c6774f present.canvas#invariants=0543bc2e present.canvas#responsibility=d0b87ff0 present.canvas#summary=e01dd4b4 present.canvas.edges#summary=744fcf35 present.canvas.flow#summary=461b6237 present.canvas.legend#invariants=2a8b14f1 present.canvas.legend#summary=948a2134 present.canvas.nodes#summary=549cefde rel:rel.ad.flow-edges=545bcec1 rel:rel.ad.flow-legend=563efa0a rel:rel.ad.flow-nodes=32b40729 rel:rel.ad.legend-edge-style=3b17fdea">
+    <meta name="arch-basis" content="v1 28ee59e7425b6118 present.canvas#abstraction=b2cc5348 present.canvas#children=3a837ba3 present.canvas#excludes=08c6774f present.canvas#invariants=0543bc2e present.canvas#responsibility=d0b87ff0 present.canvas#summary=e01dd4b4 present.canvas.edges#summary=744fcf35 present.canvas.export#summary=76bd02ee present.canvas.flow#summary=461b6237 present.canvas.legend#invariants=2a8b14f1 present.canvas.legend#summary=948a2134 present.canvas.nodes#summary=549cefde rel:rel.ad.flow-edges=545bcec1 rel:rel.ad.flow-legend=563efa0a rel:rel.ad.flow-nodes=32b40729 rel:rel.ad.legend-edge-style=3b17fdea">
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>画布 · 照单办事</title>
@@ -49,19 +49,20 @@ svg [data-arch]:hover rect,svg [data-arch]:focus-visible rect{stroke-width:2.6}
       <figcaption>坐标来自排版，显隐与描边来自视图状态，画布一个数都不算。单击、悬停、拖动都变成意图交出去；悬停时画布和二级图按同一份映射一起亮。草图编辑也用这张画布，只在上面叠一层编辑层接住换带的拖动。</figcaption>
     </figure>
 
-    <h2>四个零件</h2>
+    <h2>五个零件</h2>
     <figure>
-      <svg viewBox="0 0 480 190" role="img" aria-label="画布的四个零件：视图转换与交互、节点组件、边组件、图例">
+      <svg viewBox="0 0 480 190" role="img" aria-label="画布的五个零件：视图转换与交互、节点组件、边组件、图例，以及给命令行出图的定位图导出">
         <defs><marker id="a17P" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--accent)"/></marker><marker id="a17S" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--warn)"/></marker><marker id="a17A" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--ok)"/></marker><marker id="a17M" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--hot)"/></marker><marker id="a17g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--text-2)"/></marker><marker id="a17l" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--line)"/></marker></defs>
-        <g data-arch="present.canvas.flow"><rect x="120" y="6" width="240" height="50" rx="8" fill="var(--accent-soft)" stroke="var(--accent)"/><text x="240.0" y="28.1" font-size="12.5" text-anchor="middle">视图转换与交互</text><text x="240.0" y="42.6" font-size="10.5" text-anchor="middle" class="muted">清单交给 Vue Flow，手势变意图</text></g>
+        <g data-arch="present.canvas.flow"><rect x="40" y="6" width="240" height="50" rx="8" fill="var(--accent-soft)" stroke="var(--accent)"/><text x="160.0" y="28.1" font-size="12.5" text-anchor="middle">视图转换与交互</text><text x="160.0" y="42.6" font-size="10.5" text-anchor="middle" class="muted">清单交给 Vue Flow，手势变意图</text></g>
+        <g data-arch="present.canvas.export"><rect x="306" y="6" width="168" height="50" rx="8" fill="var(--soft)" stroke="var(--accent)" stroke-dasharray="4 3"/><text x="390.0" y="28.1" font-size="12.5" text-anchor="middle">定位图导出</text><text x="390.0" y="42.6" font-size="10.5" text-anchor="middle" class="muted">不经渲染库，给命令行</text></g>
         <g data-arch="present.canvas.nodes"><rect x="6" y="96" width="150" height="50" rx="8" fill="var(--accent-soft)" stroke="var(--accent)"/><text x="81.0" y="118.1" font-size="12.5" text-anchor="middle">节点组件</text><text x="81.0" y="132.6" font-size="10.5" text-anchor="middle" class="muted">只画身份与状态</text></g>
         <g data-arch="present.canvas.edges"><rect x="166" y="96" width="150" height="50" rx="8" fill="var(--accent-soft)" stroke="var(--accent)"/><text x="241.0" y="118.1" font-size="12.5" text-anchor="middle">边组件</text><text x="241.0" y="132.6" font-size="10.5" text-anchor="middle" class="muted">按当前一态画线</text></g>
         <g data-arch="present.canvas.legend"><rect x="326" y="96" width="148" height="50" rx="8" fill="var(--accent-soft)" stroke="var(--accent)"/><text x="400.0" y="118.0" font-size="12" text-anchor="middle">图例与「显示 ▾」</text><text x="400.0" y="132.4" font-size="10.5" text-anchor="middle" class="muted">只解码，不讲解</text></g>
-        <path d="M200,56 L100,94" stroke="var(--text-2)" stroke-width="1.2" fill="none" marker-end="url(#a17g)"/>
-        <path d="M240,56 L240,94" stroke="var(--text-2)" stroke-width="1.2" fill="none" marker-end="url(#a17g)"/>
+        <path d="M130,56 L90,94" stroke="var(--text-2)" stroke-width="1.2" fill="none" marker-end="url(#a17g)"/>
+        <path d="M210,56 L236,94" stroke="var(--text-2)" stroke-width="1.2" fill="none" marker-end="url(#a17g)"/>
         <text x="240" y="178" font-size="10.5" text-anchor="middle" class="muted">同一套视觉编码：图例解释的，就是节点与边画出来的</text>
       </svg>
-      <figcaption>视图转换把清单交给渲染库，节点与边按同一套视觉编码画出来。图例只解码记号，「为什么这样设计」留给图解。</figcaption>
+      <figcaption>视图转换把清单交给渲染库，节点与边按同一套视觉编码画出来。图例只解码记号，「为什么这样设计」留给图解。定位图导出（虚线框）走同一个布局入口、却不经渲染库，直接画成带走就能用的图，所以命令行出的图和页面上看到的排法一致。</figcaption>
     </figure>
 
     <h2>画布减负：细节搬去二级图</h2>
