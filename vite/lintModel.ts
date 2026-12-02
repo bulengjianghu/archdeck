@@ -20,6 +20,8 @@ import {
   loadModel,
   portIssues,
   principleIssues,
+  anchorIssues,
+  checkAnchors,
   reviewCounts,
   unclassifiedRelations,
   parseDesignSketches,
@@ -49,6 +51,7 @@ import {
 } from './readModelDir'
 import { historyOptions, readSourceHistory } from './readHistory'
 import { readSourceTree } from './readSource'
+import { readAnchoredDocs } from './readDocs'
 import { readModelAt } from './readGit'
 import { readCodeDeps } from './readDeps'
 import { GOVERNANCE_DIR, governanceDir, measureClarityProcess, ownedIssues, readBaseline } from './governanceStore'
@@ -313,6 +316,8 @@ export function runLintModel(opts: LintOptions): LintDoc {
     let principleNote = ''
     if (project && index.principles) {
       const pi = principleIssues(index)
+      // AN-7：锚点核对要读来源文档，只在源码在本地时做（读不到源码已报 source.missing）
+      if (tree?.status === 'local') pi.push(...anchorIssues(index, checkAnchors(index, readAnchoredDocs(tree.root, index))))
       issues.push(...pi)
       principleNote = `；原则：目标 ${index.principles.goals.size}、原则 ${index.principles.principles.size}、结论 ${index.principles.conclusions.size}（原则类 ${pi.filter(i => i.severity === 'warning').length}）`
     }

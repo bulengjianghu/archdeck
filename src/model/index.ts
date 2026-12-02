@@ -205,3 +205,25 @@ export {
 export { conclusionsOfModule, landingModule, principleFindings, principleIssues, principlesOf, principlesOfRule, type PrincipleFinding } from './principles/check'
 export { TRACE_PATH_LIMIT, traceDown, traceSubject, traceUp, type TraceSubject, type TraceSubjectKind } from './principles/trace'
 export { principleItemOf, principleItems, tagViolations } from './rework/principles'
+export {
+  HEADING_JOIN,
+  anchorFindings,
+  anchorFingerprint,
+  anchorIssues,
+  checkAnchors,
+  conclusionFingerprint,
+  isReadonlyDoc,
+  locateAnchor,
+  locateParagraph,
+  paragraphAt,
+  paragraphsOf,
+  parseSdAnchor,
+  sdAnchor,
+  suggestAnchor,
+  type AnchorCheck,
+  type AnchorLocation,
+  type AnchorState,
+  type AnchorStatus,
+  type DocParagraph,
+} from './principles/anchors'
+export { sha1Hex } from './principles/sha1'

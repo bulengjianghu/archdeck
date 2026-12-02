@@ -9,6 +9,7 @@ import path from 'node:path'
 import { createHash } from 'node:crypto'
 import {
   assignFiles,
+  checkAnchors,
   checkDependency,
   checkSketches,
   parseChangeTable,
@@ -94,6 +95,7 @@ import {
 import { readModelAt } from '../../vite/readGit'
 import { activeEarly, appendReviewed, applyEarly, archiveDesign, archivePreview, earlyPlan, revertEarly, WriteError } from '../../vite/writeModel'
 import { exportsResolver, readSourceTree } from '../../vite/readSource'
+import { readAnchoredDocs } from '../../vite/readDocs'
 import { createResolver, readCodeDeps, resolveImport } from '../../vite/readDeps'
 import { historyOptions, readSourceHistory } from '../../vite/readHistory'
 import {
@@ -511,6 +513,8 @@ export function createService(opts: ServiceOptions) {
         sketches: l.checks,
         // DL-45：对当前版本的核验，已认可未归档设计的偏差按门禁口径降为提醒（与 lint:model、页面同口径）
         sketchGate: true,
+        // AN-7（ADR-0101）：锚点漂移 / 文档落后进返工清单（与 lint:model 同一个 checkAnchors）
+        ...(l.index.principles ? { anchors: checkAnchors(l.index, readAnchoredDocs(l.tree.root, l.index)) } : {}),
       })
       const items = category ? all.items.filter(i => i.category === category) : all.items
       const list: ReworkList = category ? { ...all, items } : all

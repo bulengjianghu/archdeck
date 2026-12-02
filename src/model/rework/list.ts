@@ -2,7 +2,8 @@
  * 返工清单（Q7–Q9）：把描述问题、源码归属、代码事实、架构规则与场景中能交给人或 AI 修正的问题汇总，按根因聚合，
  * 每条带文件行号、规则编号与建议动作。关于被描述系统的知识，页面、命令行与 MCP 共用同一份结果。
  */
-import { principleItems, tagViolations } from './principles'
+import { principleItemOf, principleItems, tagViolations } from './principles'
+import { anchorFindings, type AnchorCheck } from '../principles/anchors'
 import { RULE_LABELS, moduleName, orderByKey, stratumByKey } from '../names'
 import { bindRelation, forEachStep, planScenario, querySideEffects, RUNTIME_RELATION_TYPES } from '../scenario/semantics'
 import { matchRef, missingEvidence, moduleEntry, type LocalSource, type SourceOwnership } from '../source'
@@ -54,6 +55,8 @@ export interface ReworkInput {
   deps?: readonly FileDep[]
   /** K5d：交互的承载（页面给出带入口导出的一份）；不给时有 report 就按入口与归属现算。「步骤无证据」按承载对齐（S18b） */
   carriers?: ReadonlyMap<string, Carrier>
+  /** AN-7：锚点核对（接入层读文档后给）；没有时不含锚点漂移 / 文档落后 */
+  anchors?: AnchorCheck
 }
 
 /** Q8：校验问题代码 → 规则编号 */
@@ -210,6 +213,7 @@ export function reworkList(input: ReworkInput): ReworkList {
   items.push(...reviewItems(index, name))
   // TD-29（ADR-0099）：原则类核对；违规件加原则标签（CL-7）
   items.push(...principleItems(index))
+  if (input.anchors) items.push(...anchorFindings(index, input.anchors).map(f => principleItemOf(f)))
   tagViolations(items, index)
   if (input.evolution) items.push(...couplingItems(index, input.evolution, name))
   for (const c of input.sketches ?? []) items.push(...sketchItems(c, !!input.sketchGate))
