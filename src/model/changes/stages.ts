@@ -90,7 +90,7 @@ export function stagedTaskList(list: TaskList, notes: DesignNotes | null | undef
     return { stage: n, title: stageTitle(n), done: count(rows, 'done'), todo: count(rows, 'todo'), unchecked: count(rows, 'unchecked') }
   })
   const rows = stage ? all.filter(r => r.stage === stage) : all
-  const counts = stage ? { done: count(rows, 'done'), todo: count(rows, 'todo'), unchecked: count(rows, 'unchecked'), unmatched: list.counts.unmatched } : list.counts
+  const counts = stage ? { done: count(rows, 'done'), todo: count(rows, 'todo'), unchecked: count(rows, 'unchecked'), unmatched: list.counts.unmatched, pending: list.counts.pending } : list.counts
   const landings = stage
     ? (Object.fromEntries(TASK_LANDINGS.map(l => [l, rows.filter(r => r.landing === l).length])) as Record<TaskLanding, number>)
     : list.landings

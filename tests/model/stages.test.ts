@@ -28,8 +28,9 @@ const list = (rows: TaskRow[]): TaskList => ({
   state: 'active',
   note: '有效：认可于 2026-12-01',
   rows,
+  pending: [],
   unmatched: [],
-  counts: { done: rows.filter(r => r.state === 'done').length, todo: rows.filter(r => r.state === 'todo').length, unchecked: 0, unmatched: 0 },
+  counts: { done: rows.filter(r => r.state === 'done').length, todo: rows.filter(r => r.state === 'todo').length, unchecked: 0, unmatched: 0, pending: 0 },
   landings: { code: rows.length, describe: 0, owner: 0 },
 })
 
@@ -80,7 +81,7 @@ describe('TS-3、TS-4 调整与延后项', () => {
   it('--stage n：rows 只含那一阶段，counts、landings 重算；stages 与 deferred 不随过滤变', () => {
     const s = stagedTaskList(l, notes, 3)
     expect(s.rows.map(r => r.n)).toEqual([3])
-    expect(s.counts).toEqual({ done: 0, todo: 1, unchecked: 0, unmatched: 0 })
+    expect(s.counts).toEqual({ done: 0, todo: 1, unchecked: 0, unmatched: 0, pending: 0 })
     expect(s.landings).toEqual({ code: 1, describe: 0, owner: 0 })
     expect(s.stages).toHaveLength(3)
     expect(s.deferred).toEqual([{ id: 'h1', key: 'k|m', text: '合入后改说明', module: 'm', after: 'merge', landing: 'describe' }])

@@ -74,9 +74,14 @@ export interface TaskList {
   approvedAt?: string
   withdrawnAt?: string
   rows: TaskRow[]
+  /**
+   * SY-7、SY-8（R-09）：认可时标「待定，先不实现」的改动——不在 rows 里（不计待做、不进任何阶段、全 ✓ 不含它们），
+   * 另列一节「待定 N」。后续设计补上决定、智能体 design note 去掉待定后回到 rows。
+   */
+  pending: TaskRow[]
   /** 归不到任何改动项的偏差（DL-36） */
   unmatched: { key: string; code: string; message: string; reason: string }[]
-  counts: Record<TaskState, number> & { unmatched: number }
+  counts: Record<TaskState, number> & { unmatched: number; pending: number }
   /** DL-85：各落点的项数 */
   landings: Record<TaskLanding, number>
   /** DL-89：实施约定的素材（血缘、决定、图解）；没给时 Markdown 只写通用约定 */
@@ -387,10 +392,13 @@ export function taskList(i: TaskInput): TaskList {
       message: d.message,
       reason: unmatchedReason(d, i),
     }))
-  const counts = { done: 0, todo: 0, unchecked: 0, unmatched: unmatched.length }
-  for (const r of rows) counts[r.state]++
-  const landings = Object.fromEntries(TASK_LANDINGS.map(l => [l, rows.filter(r => r.landing === l).length])) as Record<TaskLanding, number>
-  return { design: i.design, name: i.name ?? i.design, status: i.status, ...headOf(i), rows, unmatched, counts, landings, ...(i.brief ? { brief: i.brief } : {}) }
+  // SY-8（R-09）：待定的改动另列，不计待做、不进阶段
+  const pending = rows.filter(r => r.pending)
+  const active = rows.filter(r => !r.pending)
+  const counts = { done: 0, todo: 0, unchecked: 0, unmatched: unmatched.length, pending: pending.length }
+  for (const r of active) counts[r.state]++
+  const landings = Object.fromEntries(TASK_LANDINGS.map(l => [l, active.filter(r => r.landing === l).length])) as Record<TaskLanding, number>
+  return { design: i.design, name: i.name ?? i.design, status: i.status, ...headOf(i), rows: active, pending, unmatched, counts, landings, ...(i.brief ? { brief: i.brief } : {}) }
 }
 
 /** DL-89：三组的做法（实施约定的第一节） */
@@ -411,7 +419,7 @@ export function taskMarkdown(t: TaskList): string {
     '>',
     '> 这是任务单，不是问题清单：每一项是「代码现在是这样、草图要它变成那样」的一条差别。把代码改到位、重新生成当前描述后，架构台按核验自动重算——偏差消失即 ✓，还在即「待做」；不要手工勾选，也不要改草图、规则与确认记录。做法与禁止项见文末「实施约定」。',
     '',
-    `进度：✓ ${t.counts.done} · 待做 ${t.counts.todo} · 不核验 ${t.counts.unchecked}${t.counts.unmatched ? ` · 对不上号 ${t.counts.unmatched}` : ''}`,
+    `进度：✓ ${t.counts.done} · 待做 ${t.counts.todo} · 不核验 ${t.counts.unchecked}${t.counts.unmatched ? ` · 对不上号 ${t.counts.unmatched}` : ''}${t.counts.pending ? ` · 待定 ${t.counts.pending}` : ''}`,
     `落点：${TASK_LANDINGS.map(l => `${TASK_LANDING_LABELS[l]} ${t.landings[l]}`).join(' · ')}`,
     '',
   ]
@@ -423,7 +431,7 @@ export function taskMarkdown(t: TaskList): string {
       const n = r.n === null ? '（未编号）' : `#${r.n}${r.provisional ? '（暂编）' : ''}`
       // O13：摘要本来就以种类开头（「新增 X」「修改关系 X」）时不再重复种类
       const kind = CHANGE_KIND_LABELS[r.kind]
-      out.push(`### ${n} ${r.pending ? TASK_PENDING_LABEL : TASK_STATE_LABELS[r.state]} · ${r.summary.startsWith(kind) ? '' : `${kind} · `}${r.summary}`, '')
+      out.push(`### ${n} ${TASK_STATE_LABELS[r.state]} · ${r.summary.startsWith(kind) ? '' : `${kind} · `}${r.summary}`, '')
       out.push(`- 挂在：草图「${r.mount}」· ${r.entity === 'relation' ? '关系' : r.entity === 'interface' ? '接口' : '模块'} ${r.id}${r.round !== undefined ? ` · 第 ${r.round} 轮 · ${r.by === 'ai' ? 'AI' : '人'}` : ''}`)
       for (const c of r.criteria) out.push(`- 怎样算做到：${c.text}${c.codes.length ? `（核验 ${c.codes.join(' / ')}）` : ''}`)
       for (const e of r.evidence) out.push(`- 代码证据：${e.name} ${EVIDENCE_LABELS[e.status]}${e.current ? `（当前版本里是 ${e.current}）` : ''}`)
@@ -432,6 +440,12 @@ export function taskMarkdown(t: TaskList): string {
       for (const d of r.remaining) out.push(`- 还差：${d.message}（${d.code}）`)
       out.push('')
     }
+  }
+  // SY-8：待定的改动另列一节，不在任何一组的待做里
+  if (t.pending.length) {
+    out.push(`## ${TASK_PENDING_LABEL}（${t.pending.length}）`, '', '> 认可时这些改动还没有决定说明（设计未定）：本次不实现；后续设计补上决定、去掉待定后再做。', '')
+    for (const r of t.pending) out.push(`- ${r.n === null ? '（未编号）' : `#${r.n}`} ${r.summary}（${r.key}）`)
+    out.push('')
   }
   if (t.unmatched.length) {
     out.push('## 对不上号的偏差', '')
