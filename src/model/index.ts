@@ -249,7 +249,7 @@ export {
   type BasisRefKind,
   type BasisRefProblem,
 } from './principles/basis'
-export { withTargets, type ConclusionOp, type ConclusionOpKind, type DesignChanges } from './principles/target'
+export { archivedOps, withTargets, type ConclusionOp, type ConclusionOpKind, type DesignChanges } from './principles/target'
 export {
   PRINCIPLES_TOOL,
   conclusionChanges,

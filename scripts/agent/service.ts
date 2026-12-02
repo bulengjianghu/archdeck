@@ -76,6 +76,7 @@ import {
   formatOrigin,
   writeOriginMeta,
   type ExplainerOrigin,
+  archiveLintIssues,
   lintCount,
   taskBrief,
   parseDesignNotes,
@@ -221,7 +222,13 @@ export function createService(opts: ServiceOptions) {
         const count = (files: readonly RawFile[]) => {
           const loaded = loadModel(files)
           const own = assignFiles(loaded.index, tree.files, loaded.index.model.sourceIgnore)
-          return lintCount([...loaded.issues, ...sourceIssues(loaded.index, own, tree), ...governanceReport(loaded.index, own, tree, deps, baseline).issues])
+          return lintCount(
+            archiveLintIssues(loaded.index, [
+              ...loaded.issues,
+              ...sourceIssues(loaded.index, own, tree),
+              ...governanceReport(loaded.index, own, tree, deps, baseline).issues,
+            ]),
+          )
         }
         return { delta: lintDelta(count(before), count(after)) }
       } catch (e) {

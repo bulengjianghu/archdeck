@@ -103,3 +103,27 @@ export function withTargets(
     }
   return { principles: { ...prin, conclusions: list }, ops }
 }
+
+/**
+ * B2（E2、R7）：已归档（implemented）设计改了哪些结论——结论变化已转现行，withTargets 再算为空，
+ * 改从目录里认：被修订结论里 design / decision 是本条决定的那一版、本设计新立的结论、它们的 supersedes。
+ * 目录里找不到（手改过、归档前被删）的不出 op。
+ */
+export function archivedOps(prin: Pick<PrinciplesModel, 'conclusions'>, design: string, notes: DesignNotes): ConclusionOp[] {
+  const byId = new Map(prin.conclusions.map(c => [c.id, c]))
+  const ops: ConclusionOp[] = []
+  for (const dec of liveDecisions(notes)) {
+    const b = dec.basis
+    if (!b?.conclusion) continue
+    const id = decisionConclusionId(design, dec)!
+    const c = byId.get(id)
+    const ver = c?.versions.find(v => v.design === design && v.decision === dec.id)
+    if (!c || !ver) continue
+    ops.push({ kind: b.revises ? 'revise' : 'add', conclusion: id, design, decision: dec.id, v: ver.v })
+    for (const s of b.supersedesConclusions ?? []) {
+      const sid = parseConclusionRef(s).id
+      if (sid !== id && (c.supersedes ?? []).includes(sid)) ops.push({ kind: 'supersede', conclusion: sid, design, decision: dec.id, by: id })
+    }
+  }
+  return ops
+}

@@ -16,6 +16,8 @@ import { bootstrapPrinciples, principlePromotionTexts, refreshAnchors } from '..
 import { conclusionsFile } from '../../vite/write/principlesTexts'
 import { designSketchHashes } from '../../vite/write/status'
 import type { WriteCtx } from '../../vite/write/types'
+import { createService } from '../../scripts/agent/service'
+import { conclusionOut, historyOut } from '../../scripts/agent/principles'
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'arch-r29-'))
 const modelRoot = path.join(tmp, 'model')
@@ -237,6 +239,32 @@ describe('R-08 已认可的设计不收改变原则的决定（E3、CL-10）', (
     expect((await note({ basis: { basedOn: ['SP1'] } })).outcome).toBe('applied')
     const live = (parse(read('designs/d/notes.yaml')) as { notes: { decisions: { id: string }[] } }).notes.decisions.map(d => d.id)
     expect(live).toContain('d1')
+  })
+})
+
+describe('B2 已归档的设计仍在履历里（E2、R7）；#8 草稿设计不出目标', () => {
+  const svc = () => createService({ root: path.resolve(__dirname, '../..'), client: 'cli', env: { ...process.env, ARCH_MODEL_ROOT: modelRoot } })
+  const archived = async () => {
+    seed({ createdAt: '2026-12-02' })
+    await note({ basis: { basedOn: ['SP1'], revises: '0019-1', conclusion: { name: '界面只看', text: '新文字', theme: 'ownership' } } })
+    await note({ basis: { basedOn: ['SP1'], conclusion: { name: '说一说', text: '认可前先说', theme: 'ownership', for: ['GO1'] } } })
+  }
+  it('认可后是设计事件；归档（结论转现行、设计 implemented）后仍是同一条设计事件，改了哪些结论从目录里认', async () => {
+    await archived()
+    for (const [rel, text] of principlePromotionTexts(P, src, 'd', '2026-12-03')) write(rel, text)
+    write('designs/d/design.yaml', "# 人拥有\ndesign:\n  name: D\n  status: implemented\n  createdAt: '2026-12-02'\n  approval: { at: '2026-12-02' }\n")
+    const ev = historyOut(svc(), { project: 'p' }).doc.events as { kind: string; design?: string; changes: { conclusion: string; op: string; to?: number }[] }[]
+    const d = ev.find(e => e.kind === 'design' && e.design === 'd')!
+    expect(d.changes).toEqual([
+      { conclusion: '0019-1', op: 'revise', from: 1, to: 2 },
+      { conclusion: 'd-d2', op: 'add' },
+    ])
+    expect((historyOut(svc(), { project: 'p', anchor: 'cl:d-d2' }).doc.events as unknown[]).length).toBe(1)
+  })
+  it('#8 草稿设计：conclusion --design 不叠目标态（只有认可了的设计才有目标）', async () => {
+    await archived()
+    expect(conclusionOut(svc(), { project: 'p', id: '0019-1', design: 'd' }).doc).toMatchObject({ status: 'current', versions: [{ v: 1 }] })
+    expect(conclusionOut(svc(), { project: 'p', id: 'd-d2', design: 'd' }).exit).toBe(2)
   })
 })
 

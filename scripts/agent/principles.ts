@@ -26,6 +26,7 @@ import {
   traceDown,
   traceUp,
   withTargets,
+  archivedOps,
   PRINCIPLES_TOOL,
   type AnchorCheck,
   type DesignChanges,
@@ -70,7 +71,7 @@ export interface PrinciplesCtx {
 /**
  * 取数：当前版本的描述；不给设计时叠上全部已认可未归档设计的目标态（CL-10）；给了设计时只叠那一份（设计内的目标态）。
  */
-export function principlesCtx(svc: ArchService, p: string | undefined, design?: string): PrinciplesCtx {
+export function principlesCtx(svc: ArchService, p: string | undefined, design?: string, opts: { preview?: boolean } = {}): PrinciplesCtx {
   // R-07：design 拼进路径，先校验形状（与 designSketches 同一个 isProjectId），不合法 / 不存在都拒
   if (design !== undefined && !isProjectId(design)) throw new ServiceError(`设计 ID 不合法：${design}`)
   const w = svc.writeContext(p, design)
@@ -81,8 +82,11 @@ export function principlesCtx(svc: ArchService, p: string | undefined, design?: 
   const prin = base.model.principles
   const designs: DesignChanges[] = []
   if (prin) {
-    if (design) designs.push({ design, notes: notesOf(dir, design), at: new Date().toISOString().slice(0, 10) })
-    else
+    // 验收 #8：--design 只叠「已认可」设计的目标态；草稿没有目标（say-context 要预览草稿自己的决定，显式 preview）
+    if (design) {
+      const st = listDesigns(dir).find(x => x.id === design)?.status
+      if (opts.preview || st === 'accepted') designs.push({ design, notes: notesOf(dir, design), at: new Date().toISOString().slice(0, 10) })
+    } else
       for (const d of listDesigns(dir))
         if (d.status === 'accepted') designs.push({ design: d.id, notes: notesOf(dir, d.id), at: d.approval?.at ?? new Date().toISOString().slice(0, 10) })
   }
@@ -191,6 +195,14 @@ const indexAt = (dir: string, rev: string): PrinciplesIndex | undefined => {
   return files ? loadModel(files).index.principles : undefined
 }
 
+/** B2：这次提交是不是归档了设计 design——之后的目录里出现了带 design 标记、之前没有的版本 */
+const introduces = (c: PrincipleHistoryCommit, design: string): boolean => {
+  const has = (p: PrinciplesIndex | undefined) =>
+    new Set([...(p?.conclusions.values() ?? [])].flatMap(x => x.versions.filter(v => v.design === design && v.state !== 'target').map(v => `${x.id}@${v.v}`)))
+  const before = has(c.before)
+  return [...has(c.after)].some(k => !before.has(k))
+}
+
 /** AP-72 history */
 export function historyOut(svc: ArchService, i: Input): CommandOut {
   const kind = 'arch.history'
@@ -225,8 +237,19 @@ export function historyOut(svc: ArchService, i: Input): CommandOut {
       if (d.status !== 'accepted' && d.status !== 'implemented') continue
       const notes = notesOf(c.dir, d.id)
       if (!notes.decisions.some(x => x.basis) || !prin) continue
-      const { ops } = withTargets(prin, [{ design: d.id, notes, at: d.approval?.at ?? '' }])
-      if (ops.length) designs.push({ id: d.id, name: d.name, status: d.status, at: d.approval?.at ?? '', ops })
+      // B2：已归档的设计从目录里认它改了哪些结论（生效后照样是一条设计事件）；那次归档提交归它，不另算一条提交事件
+      const ops = d.status === 'implemented' ? archivedOps(prin, d.id, notes) : withTargets(prin, [{ design: d.id, notes, at: d.approval?.at ?? '' }]).ops
+      if (!ops.length) continue
+      const archived = d.status === 'implemented' ? commits.find(c => introduces(c, d.id)) : undefined
+      if (archived) archived.design = d.id
+      designs.push({
+        id: d.id,
+        name: d.name,
+        status: d.status,
+        at: archived?.at ?? d.approval?.at ?? '',
+        ...(archived ? { commit: archived.commit } : {}),
+        ops,
+      })
     }
     const events = historyEvents(c.index.principles, commits, designs, { anchor: s(i.anchor), theme: s(i.theme) })
     const text = events.length
@@ -257,7 +280,7 @@ export function sayContextOut(svc: ArchService, i: Input): CommandOut {
   return guard(kind, () => {
     const design = s(i.design)
     if (!design) return errorOut(kind, 'usage', '用法：npm run arch -- say-context --design D [--json]')
-    const c = principlesCtx(svc, s(i.project), design)
+    const c = principlesCtx(svc, s(i.project), design, { preview: true })
     const files = designSketches(c.dir, design)
     if (!files.length) return errorOut(kind, 'design', `设计「${design}」没有草图`)
     const sketches: SketchSet = Object.fromEntries(

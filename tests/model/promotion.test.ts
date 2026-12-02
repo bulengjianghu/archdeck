@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyPromotion, lintCount, lintDelta, lintLine, promotionPatch, type SketchDef } from '@/model'
+import { ARCHIVE_LINT_SCOPE, applyPromotion, archiveLintIssues, archivePreviewText, lintCount, lintDelta, lintLine, promotionPatch, type SketchDef } from '@/model'
 
 const persistent: SketchDef = {
   id: 'skeleton',
@@ -92,5 +92,14 @@ describe('X49 归档前后的 lint 对比', () => {
   })
   it('不变或减少不标', () => {
     expect(lintDelta(before, lintCount([])).grew).toBe(false)
+  })
+  it('验收 #3：口径写明「当前版本」，预览文字带与 lint_model 的差别；没有原则目录时原样计', () => {
+    const issues = [{ severity: 'error' as const, code: 'x', message: '' }]
+    expect(archiveLintIssues({ principles: undefined }, issues)).toEqual(issues)
+    const d = lintDelta(before, before)
+    expect(lintLine(d)).toMatch(/^lint:model（当前版本）归档前/)
+    const text = archivePreviewText({ status: 'accepted', gates: { gates: [], first: undefined } as never, gap: { recorded: false } as never, covered: [], promotes: [], lint: d })
+    expect(text).toContain(ARCHIVE_LINT_SCOPE)
+    expect(ARCHIVE_LINT_SCOPE).toMatch(/lint_model 另含设计各轮、草图版本、人拥有文件指纹/)
   })
 })

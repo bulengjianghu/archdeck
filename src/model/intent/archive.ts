@@ -5,7 +5,8 @@
  */
 import type { DesignEstimate, DesignStatus } from '../design'
 import { driftText, type ApprovalDrift, type TransitionContext } from './approval'
-import type { ModelIndex, SketchEntity } from '../types'
+import type { Issue, ModelIndex, SketchEntity } from '../types'
+import { principleIssues, rootVersionIssues } from '../principles/check'
 import { flattenSketch } from './check'
 import { archiveVerdict } from './lifecycle'
 import type { SketchCheck } from './types'
@@ -236,6 +237,18 @@ export function lintCount(issues: readonly { severity: string; code: string }[])
   return { errors, warnings, byCode }
 }
 
+/**
+ * 验收 #3：归档 lint 对比计的口径——lint:model 对「当前版本」那一项里按文件能算的部分：
+ * 模型自身、源码归属与治理（调用方给），加原则类核对（归档会晋升结论，要算进来）。
+ * 不含 lint:model 另算的：设计各轮与草图版本、人拥有文件指纹、写日志、来源锚点、清晰度——所以两边总数可以不同，预览文字写明。
+ */
+export function archiveLintIssues(index: Pick<ModelIndex, 'principles'>, issues: readonly Issue[]): Issue[] {
+  return [...issues, ...(index.principles ? [...rootVersionIssues(index), ...principleIssues(index)] : [])]
+}
+
+/** 预览里 lint 对比的口径说明（与 lint_model 总数不同的原因） */
+export const ARCHIVE_LINT_SCOPE = '只计当前版本的模型、源码归属、治理与原则类；lint_model 另含设计各轮、草图版本、人拥有文件指纹、写日志与来源锚点，总数可以不同'
+
 /** X49：前后对比——错误或提醒数增加即 grew，列出增加了的代码 */
 export function lintDelta(before: LintCount, after: LintCount): LintDelta {
   const codes = new Set([...Object.keys(before.byCode), ...Object.keys(after.byCode)])
@@ -249,7 +262,7 @@ export function lintDelta(before: LintCount, after: LintCount): LintDelta {
 /** X49：预览里的一行「归档前 N 个提醒 → 归档后 N′」 */
 export function lintLine(d: LintDelta): string {
   const part = (c: LintCount) => `${c.errors} 个错误、${c.warnings} 个提醒`
-  return `lint:model 归档前 ${part(d.before)} → 归档后 ${part(d.after)}${d.grew ? `（增加：${d.increased.map(x => `${x.code} ${x.before}→${x.after}`).join('、')}）` : ''}`
+  return `lint:model（当前版本）归档前 ${part(d.before)} → 归档后 ${part(d.after)}${d.grew ? `（增加：${d.increased.map(x => `${x.code} ${x.before}→${x.after}`).join('、')}）` : ''}`
 }
 
 /** DL-50：归档预览的文字版（命令行 `arch sketch preview`）：三关、估与实际、写入（确认记录、晋升合并保留了什么）、lint 前后 */
@@ -260,7 +273,7 @@ export function archivePreviewText(p: ArchivePreview): string {
     `确认记录 ${p.covered.length} 个模块`,
     ...(p.promotion ?? []).map(x => `晋升合并 ${x.target} → ${x.file}：按 ID 保留了 ${x.modules} 个模块的 ${x.fields} 处字段${x.notes?.length ? `；${x.notes.join('；')}` : ''}`),
     ...(p.intent ?? []).map(x => `写意图 ${x.file}：${x.what}`),
-    ...(p.lint ? [`${p.lint.grew ? '⚠ ' : ''}${lintLine(p.lint)}`] : p.lintNote ? [`lint 对比：${p.lintNote}`] : []),
+    ...(p.lint ? [`${p.lint.grew ? '⚠ ' : ''}${lintLine(p.lint)}`, `  口径：${ARCHIVE_LINT_SCOPE}`] : p.lintNote ? [`lint 对比：${p.lintNote}`] : []),
   ]
   if (p.reason) out.push(`不能归档：${p.reason}`)
   return out.join('\n')
