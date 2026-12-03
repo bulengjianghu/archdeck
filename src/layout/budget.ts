@@ -1,47 +1,35 @@
 /**
- * 线的预算（L43，第十四轮 F11；第二十六轮 L43③ 修订、L63，ADR-0086，裁决 33、48）：与节点的七个左右（SP4）对等，静息态常显的关系束也有上限；三态都管。
- * 提示口径：常显关系束（画布上静息可见的束，参与者的线计入；承载链、悬停、选中时出现的线另算）与可在矩阵查到的未画条数（L61），统一一行；
- * 有多成员带被折叠时并入「X 带已折叠」。只说事实、不拦操作、不挑线、不改折叠的触发（ADR-0047 裁决 3、O8）。
+ * 线的预算（L43，第十四轮 F11；第二十六轮 L43③、L63，ADR-0086；第二十八轮 IA-8，ADR-0095）：与节点的七个左右（SP4）对等，静息态常显的关系束也有上限；三态都管。
+ * 只说事实、不拦操作、不挑线、不改折叠的触发（ADR-0047 裁决 3、O8）。
+ * IA-8（W1）：超出预算时画布左下一枚胶囊「这一层关系较多 · 关系总览 ›」（人话，不写分数）；有折叠中的线时另起一行「另有 N 条折叠中 ›」；
+ * 没超出时不出。不暗示做了收线。
+ * IA-7①（W1）：「折叠中」只计两端都在当前视图里（落到画着的节点上）、因折叠没画出的线——至少一端折进「+N」；
+ * 带内两端都画着的直连不算折叠（读带头「层内 N」与关系总览）。点开展开相关的层（foldedLines 给出要展开的层）。
  */
+import type { LevelView, UndrawnPair } from '@/model'
 
 /** L43：一个层次静息态常显的关系束的预算（议：实测三项目结构视角每层 p90 = 9、最多 30，交互视角 p90 = 13、最多 39；按七个节点每个两条线取 15） */
 export const LINE_BUDGET = 15
 
 export interface BudgetLine {
-  /** 一行提示的全文 */
-  text: string
-  /** 超出预算或有带被折叠：画成提醒样式（原型 14 号的琥珀胶囊）；否则是画布下沿的一行浅字（原型 13 号） */
-  warn: boolean
-  /** 常显关系束、其中参与者的、预算、未画条数 */
+  /** 超出预算：画布左下出「这一层关系较多 · 关系总览 ›」 */
+  over: boolean
+  /** 常显关系束、其中参与者的、预算 */
   shown: number
   actors: number
   budget: number
-  undrawn: number
+  /** 折叠中的线（IA-7① 口径），> 0 时预算胶囊下另起一行 */
+  folded: number
+}
+
+/** IA-8：预算提示的数据（文字在画布组件里写，见 ADR-0095） */
+export function budgetLine(x: { shown: number; actors: number; folded?: number }, budget = LINE_BUDGET): BudgetLine {
+  return { over: x.shown > budget, shown: x.shown, actors: x.actors, budget, folded: x.folded ?? 0 }
 }
 
 /**
- * L63：预算提示的一行——「常显关系束 X / 15（含参与者 k 条）· 可在矩阵查到的未画 N 条」；k 为 0 时写「（含参与者）」，口径不变；
- * 有折叠的带时前缀「区块带已折叠 · 」。
- */
-export function budgetLine(x: { shown: number; actors: number; undrawn: number; folded?: readonly string[] }, budget = LINE_BUDGET): BudgetLine {
-  const actors = x.actors ? `（含参与者 ${x.actors} 条）` : '（含参与者）'
-  const fold = x.folded?.length ? `${x.folded.map(n => `${n}带`).join('、')}已折叠 · ` : ''
-  const over = x.shown > budget
-  const head = `${fold}常显关系束 ${x.shown} / ${budget}${actors}${over ? '，超出预算' : ''}`
-  // 全角括号后紧接「·」（原型 13、14 号的写法），其余前后各留一个空格
-  return {
-    text: `${head}${head.endsWith('）') ? '· ' : ' · '}可在矩阵查到的未画 ${x.undrawn} 条`,
-    warn: over || !!fold,
-    shown: x.shown,
-    actors: x.actors,
-    budget,
-    undrawn: x.undrawn,
-  }
-}
-
-/**
- * L63（审核 86 G3、Codex 第 8 条修订）：常显关系束 = 画布静息场景实际画出来的线（同一份 canvasScene：带到带合成一束、对照态的依赖差异线、
- * 草图总是画出的改动关系都按画面算；记号类的边（`type: 'mark'`）不算）；其中一端是参与者的计入「含参与者 k 条」。
+ * L63（审核 86 G3、Codex 第 8 条修订）：常显关系束 = 画布静息场景实际画出来的线（同一份 canvasScene：带到带、兄弟模块对合成一束、对照态的依赖差异线、
+ * 草图总是画出的改动关系都按画面算；记号类的边（`type: 'mark'`）不算）；其中一端是参与者的另计。
  */
 export function restLines(
   edges: readonly { source: string; target: string; type: string; data: { mark?: unknown } }[],
@@ -49,4 +37,37 @@ export function restLines(
 ): { shown: number; actors: number } {
   const lines = edges.filter(e => e.type !== 'mark' && !e.data.mark)
   return { shown: lines.length, actors: lines.filter(e => actorIds.has(e.source) || actorIds.has(e.target)).length }
+}
+
+export interface FoldedLines {
+  /** 折叠中的条数（关系或依赖） */
+  total: number
+  /** 折叠中的子模块对 */
+  pairs: UndrawnPair[]
+  /** 点开要展开的层（desk.toggleBand 的键：普通层次为父模块 ID，分层总览为带的视图 ID） */
+  bands: string[]
+}
+
+/**
+ * IA-7①：从「静息没有线代表」的子模块对（LevelView.undrawn / 事实态 undrawnDeps）里挑出因折叠没画的——至少一端不是画着的节点（折进了「+N」）。
+ * bandOf：分层总览里子模块所在的带（视图 ID）；普通层次不用。
+ */
+export function foldedLines(
+  view: Pick<LevelView, 'mode' | 'parentId' | 'nodes' | 'alias'>,
+  pairs: readonly UndrawnPair[],
+  bandOf: (id: string) => string | undefined,
+): FoldedLines {
+  const drawn = new Set(view.nodes.map(n => n.id))
+  const bands = new Set<string>()
+  const hit: UndrawnPair[] = []
+  for (const p of pairs) {
+    const hidden = [p.from, p.to].filter(id => !drawn.has(id))
+    if (!hidden.length) continue
+    hit.push(p)
+    for (const id of hidden) {
+      const b = view.mode === 'graph' ? (view.alias?.[id] ? view.parentId : undefined) : bandOf(id)
+      if (b) bands.add(b)
+    }
+  }
+  return { total: hit.reduce((n, p) => n + p.count, 0), pairs: hit, bands: [...bands] }
 }

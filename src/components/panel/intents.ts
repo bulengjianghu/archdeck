@@ -2,7 +2,7 @@
  * 描述与核对卡要发的跨线意图（ADR-0093；03 第 2 节 I6、I8）：都经这里调，直接用拥有者的接口（改名会报类型错误）。
  * - askDialogue（C，`desk.dialogue.ask`）：展开对话条并填入预填句（不发送）——「加检查」「让 AI 改描述」
  * - flashBand（B + C，`desk.workspace.flashBand`）：下钻到父模块并让这条带闪一下——「怎么分」的「在图上 ›」
- * - openSidePage + SideFilters.module（C）：跳到侧栏某页（场景页带上本模块筛选、待办页）
+ * - openSidePage + SideFilters.module（C）：跳到侧栏某页（场景页带上本模块筛选）；原「待办页」入口已撤（第二十八轮不再出现 GIX）
  */
 import { useDesk } from '@/state/inject'
 import type { DeskState } from '@/state/useDeskState'
@@ -29,6 +29,5 @@ export function useSideJump() {
       filters.module.value = module || null
       openSidePage(nav, desk, 'scenes')
     },
-    todo: () => openSidePage(nav, desk, 'todo'),
   }
 }

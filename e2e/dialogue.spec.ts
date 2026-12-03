@@ -17,8 +17,12 @@ async function say(page: Page, text: string) {
 /** LY-36（ADR-0092）：对话常驻视图区底部——「讨论 ›」已删（ADR-0093），展开对话条即可（锚点 = 当前选中） */
 const discuss = (page: Page) => ({ click: () => expandDialogue(page) })
 
-test('验收 13：对话条常驻底部，展开后提问；假 agent 回带引用的问答卡，单击引用画布定位；换选中只换主语芯片、转录不变', async ({ page }) => {
+test('验收 13：对话条常驻底部，展开后提问；假 agent 回带引用的问答卡，单击引用画布定位；问答附「复制给智能体的引用」（PO-25）；换选中只换主语芯片、转录不变', async ({
+  page,
+  context,
+}) => {
   test.setTimeout(120_000)
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await openDesk(page, '/p/h5p-arch-desk?sel=m:state')
   // LY-36：缺省收着——只有输入框，没有转录；视图区上半仍是图解
   await expect(dialogueBar(page)).toBeVisible()
@@ -28,7 +32,8 @@ test('验收 13：对话条常驻底部，展开后提问；假 agent 回带引�
   await expect(dialogue(page).getByTestId('dialogue-log')).toBeVisible()
   // DL-102：主语芯片「关于：<主语> ✕」
   await expect(dialogue(page).getByTestId('anchor-chip')).toContainText('关于：视图状态层')
-  await expect(dialogue(page).getByTestId('mode-pick')).toHaveText('问 ▾')
+  // PO-10：对话只问，没有模式切换
+  await expect(dialogue(page).getByTestId('mode-pick')).toHaveCount(0)
 
   await say(page, '为什么这样分？')
   const card = dialogue(page).getByTestId('answer-card')
@@ -36,6 +41,13 @@ test('验收 13：对话条常驻底部，展开后提问；假 agent 回带引�
   // DA-3：引用原文由架构台填；推断段标「推断」
   await expect(card.getByTestId('cite')).toHaveAttribute('data-module', 'state')
   await expect(card.getByTestId('inferred')).toBeVisible()
+  // PO-25（P0）：问完把引用带回自己的智能体——结论与依据锚点，格式同依据面板（当前版本不带上下文）
+  await card.getByTestId('answer-ref').getByTestId('copy-ref').click()
+  await expect(card.getByTestId('answer-ref').getByTestId('copy-ref')).toHaveText('已复制')
+  const ref = await page.evaluate(() => (globalThis as unknown as { navigator: { clipboard: { readText(): Promise<string> } } }).navigator.clipboard.readText())
+  expect(ref).toMatch(/^架构台 h5p-arch-desk · 问一问：「为什么这样分？」/)
+  expect(ref).toContain("arch evidence 'm:state'")
+  await expect(card.getByTestId('answer-ref').getByTestId('copy-ref')).toHaveText('复制给智能体的引用')
 
   // DA-2：换选中，锚点条跟着变，转录不变
   const transcript = await dialogue(page).getByTestId('dialogue-log').innerText()
@@ -129,20 +141,25 @@ test.describe('验收 14：重讲', () => {
     const facts = dock(page).locator('.panel[data-part="description"] [data-sec="describe"]')
     await expect(facts).toBeVisible()
     const factsBefore = await facts.innerText()
-    await discuss(page).click()
-    // DA-23：当前版本上的模式在输入框页脚「问 ▾」里切
-    await dialogue(page).getByTestId('mode-pick').click()
-    await dialogue(page).getByRole('menuitemradio', { name: '重讲' }).click()
-    await expect(dialogue(page).getByTestId('mode-pick')).toHaveText('重讲 ▾')
+    // W5（H27、H28）：重讲在图解标签里「重新讲 ›」；对话框里写的话是这次的讲法要求（EX-31）
+    await showView(page, 'explainer')
+    const bar = dock(page).getByTestId('renarrate')
+    await expect(bar.getByTestId('renarrate-go')).toHaveText('重新讲 ›')
 
-    // 含事实改动：整轮拒绝，文件不动
-    await say(page, '#renarrate-facts 顺手把职责改短')
-    await expect(dialogue(page).getByTestId('renarrate-outcome')).toContainText('重讲被拒')
+    // 含事实改动：整轮拒绝，文件不动；图解标签写「没通过检查，旧图解保留」
+    await discuss(page).click()
+    await input(page).fill('#renarrate-facts 顺手把职责改短')
+    await bar.getByTestId('renarrate-go').click()
+    await expect(dialogue(page).getByTestId('renarrate-outcome')).toContainText('重讲被拒', { timeout: LOAD_BUDGET })
+    await expect(bar).toHaveAttribute('data-state', 'rejected')
+    await expect(bar).toContainText('这次讲解没通过检查，旧图解保留')
     expect(fs.readFileSync(html, 'utf8')).toBe(original)
     expect(fs.existsSync(notes)).toBe(false)
 
-    await say(page, '把机制图的箭头方向改过来')
-    await expect(dialogue(page).getByTestId('renarrate-outcome').last()).toContainText('题解已按要求重讲')
+    await input(page).fill('把机制图的箭头方向改过来')
+    await bar.getByTestId('renarrate-go').click()
+    await expect(dialogue(page).getByTestId('renarrate-outcome').last()).toContainText('题解已按要求重讲', { timeout: LOAD_BUDGET })
+    await expect(dock(page).getByTestId('renarrate')).toHaveAttribute('data-state', 'applied')
     const written = fs.readFileSync(html, 'utf8')
     expect(written).toContain('data-testid="renarrated"')
     expect(written).toMatch(/<meta name="arch-basis" content="v1 /)

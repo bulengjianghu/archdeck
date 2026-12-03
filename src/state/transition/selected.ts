@@ -14,15 +14,17 @@ import type { Selection, TransitionResult, ViewState } from './types'
 export type Selected = Selection | { kind: 'step'; id: string } | { kind: 'scenario'; id: string }
 
 /** LY-7：主语——选中的对象；系统（根层无选中） */
-export type Subject = Selected | { kind: 'system' }
+export type Subject = Selected | { kind: 'system' } | { kind: 'principles' }
 
 /**
  * LY-7、LY-7a：主语 = 选中（含回放中进度所在的步骤 / 场景，V7）；没有时为当前层次的父模块，根层即系统。
  * 视图区每个视图标签的内容都是（主语, 标签类型）的纯函数。
  */
-export function subjectOf(state: ViewState, rootId: string): Subject {
+export function subjectOf(state: ViewState, rootId: string, principlePage = false): Subject {
   const s = selectedOf(state)
   if (s) return s
+  // IA-86：竖栏在「原则」页、没有选中时，主语是全部原则（左边定主语，ADR-0064）
+  if (principlePage && !state.editing) return { kind: 'principles' }
   return !state.levelId || state.levelId === rootId ? { kind: 'system' } : { kind: 'module', id: state.levelId }
 }
 

@@ -9,20 +9,24 @@ import path from 'node:path'
 import { createHash } from 'node:crypto'
 import {
   assignFiles,
+  checkAnchors,
+  lastAccept,
   checkDependency,
   checkSketches,
   parseChangeTable,
-  designTaskList,
+  designStagedTaskList,
   taskMarkdown,
   type SketchSet,
   type TaskList,
-  compareOwned,
   parseDesignSketches,
   compareDesign,
   describeModule,
   gateIssues,
   governanceReport,
   loadModel,
+  REVIEW_SOURCE_MANUAL,
+  isReviewable,
+  reviewEntries,
   locateFile,
   makeBaseline,
   moduleName,
@@ -31,6 +35,7 @@ import {
   evolutionStats,
   hotspots,
   impactOf,
+  locatePaths,
   levelTiers,
   placeSuggestion,
   strataMetrics,
@@ -68,6 +73,10 @@ import {
   explainerStatus,
   formatBasis,
   writeBasisMeta,
+  formatOrigin,
+  writeOriginMeta,
+  type ExplainerOrigin,
+  archiveLintIssues,
   lintCount,
   taskBrief,
   parseDesignNotes,
@@ -86,20 +95,23 @@ import {
   type SketchFileRef,
 } from '../../vite/readModelDir'
 import { readModelAt } from '../../vite/readGit'
-import { activeEarly, applyEarly, archiveDesign, archivePreview, earlyPlan, revertEarly, WriteError } from '../../vite/writeModel'
+import { readDecisions } from '../../vite/write/decisions'
+import { activeEarly, appendReviewed, applyEarly, archiveDesign, archivePreview, earlyPlan, revertEarly, WriteError } from '../../vite/writeModel'
 import { exportsResolver, readSourceTree } from '../../vite/readSource'
+import { readAnchoredDocs } from '../../vite/readDocs'
 import { createResolver, readCodeDeps, resolveImport } from '../../vite/readDeps'
 import { historyOptions, readSourceHistory } from '../../vite/readHistory'
 import {
   appendLedger,
+  ledgerFileFor,
   BASELINE_FILE,
   OWNED_FILE,
   governanceDir,
-  ownedHashes,
+  ownedIssues,
   readBaseline,
   readLedger,
-  readOwned,
   registerOwned,
+  OwnedFilesError,
   sourceCommit,
   writeBaseline,
 } from '../../vite/governanceStore'
@@ -153,6 +165,17 @@ function stampOf(model: readonly { path: string; text: string }[], tree: LocalSo
   return h.digest('hex')
 }
 
+/** AP-40：按名称找模块——先找名称相同的（不分大小写，去空白）；没有再找名称包含它的；最多 20 个 */
+export function modulesByName(index: ModelIndex, name: string): { id: string; name: string }[] {
+  const q = name.replace(/\s+/g, '').toLowerCase()
+  if (!q) return []
+  const all = [...index.modules.values()].filter(m => m.id !== index.rootId)
+  const norm = (x: string) => x.replace(/\s+/g, '').toLowerCase()
+  const exact = all.filter(m => norm(m.name) === q)
+  const hits = exact.length ? exact : all.filter(m => norm(m.name).includes(q))
+  return hits.slice(0, 20).map(m => ({ id: m.id, name: m.name }))
+}
+
 export function createService(opts: ServiceOptions) {
   const env = opts.env ?? process.env
   const modelRoot = resolveModelRoot(opts.root, env)
@@ -199,7 +222,13 @@ export function createService(opts: ServiceOptions) {
         const count = (files: readonly RawFile[]) => {
           const loaded = loadModel(files)
           const own = assignFiles(loaded.index, tree.files, loaded.index.model.sourceIgnore)
-          return lintCount([...loaded.issues, ...sourceIssues(loaded.index, own, tree), ...governanceReport(loaded.index, own, tree, deps, baseline).issues])
+          return lintCount(
+            archiveLintIssues(loaded.index, [
+              ...loaded.issues,
+              ...sourceIssues(loaded.index, own, tree),
+              ...governanceReport(loaded.index, own, tree, deps, baseline).issues,
+            ]),
+          )
         }
         return { delta: lintDelta(count(before), count(after)) }
       } catch (e) {
@@ -254,7 +283,7 @@ export function createService(opts: ServiceOptions) {
     if (hit && !fresh && hit.stamp === stamp) return hit
     const { index, issues: loadIssues } = loadModel(payload.files)
     // X6：人拥有文件的指纹比对，与 lint:model 同一函数
-    const issues = [...loadIssues, ...compareOwned(readOwned(gov), ownedHashes(path.join(modelRoot, project)))]
+    const issues = [...loadIssues, ...ownedIssues(modelRoot, project)]
     const own = assignFiles(index, tree.files, index.model.sourceIgnore)
     const deps = readCodeDeps(tree.root, tree.files, tree.packages)
     const report = governanceReport(index, own, tree, deps, readBaseline(gov))
@@ -285,7 +314,8 @@ export function createService(opts: ServiceOptions) {
     return loaded
   }
 
-  const record = (project: string, entry: Parameters<typeof appendLedger>[1]) => appendLedger(governanceDir(modelRoot, project), entry)
+  // LG-1：写前判定与重新扫描——本机写 git 不跟踪的 ledger.local.jsonl，执行机（ARCH_LEDGER=tracked）写入库的 ledger.jsonl
+  const record = (project: string, entry: Parameters<typeof appendLedger>[1]) => appendLedger(governanceDir(modelRoot, project), entry, ledgerFileFor(env))
   const now = () => new Date().toISOString()
   const name = (l: Loaded, id: string) => moduleName(l.index, id)
   /** K16：一行指标；I 保留两位小数 */
@@ -355,7 +385,39 @@ export function createService(opts: ServiceOptions) {
     locate(target: string, p?: string) {
       const l = load(p)
       if (l.index.modules.has(target)) return { kind: 'module' as const, module: describeModule(l.index, l.own, l.report, l.entryOf, target) }
+      // AP-40（T6 N10，议）：不是模块 ID、也不是清单里的文件时按模块名查——名称相同的唯一一个直接给模块；几个都沾边时列候选（ID 与名称）
+      const file = target.replace(/^\.\//, '')
+      if (!l.files.has(file)) {
+        const hits = modulesByName(l.index, target)
+        if (hits.length === 1) return { kind: 'module' as const, module: describeModule(l.index, l.own, l.report, l.entryOf, hits[0].id) }
+        if (hits.length > 1) return { kind: 'candidates' as const, query: target, candidates: hits }
+      }
       return { kind: 'file' as const, ...locateFile(l.index, l.own, l.files, l.report, l.entryOf, target.replace(/^\.\//, '')) }
+    },
+
+    /**
+     * C1（LB-1–LB-5，契约 X9 §9.1）：批量定位——一组路径（源码根相对，或源码根下的绝对路径）落到哪些模块、是否跨层、是否动对外接口、是否改分层；
+     * 每个涉及的模块另带影响面摘要（K15：传入闭包的模块数，即改它牵动多少模块）。只读，不记 ledger
+     */
+    locateBatch(paths: readonly string[], p?: string) {
+      const l = load(p)
+      const norm = (x: string) => {
+        const t = x.trim()
+        const rel = path.isAbsolute(t) ? path.relative(l.tree.root, t) : t
+        return rel.replace(/^\.\//, '').split(path.sep).join('/')
+      }
+      const outside = paths.filter(x => path.isAbsolute(x.trim()) && path.relative(l.tree.root, x.trim()).startsWith('..'))
+      if (outside.length) throw new ServiceError(`路径不在源码根 ${l.tree.root} 下：${outside.join('、')}`)
+      const r = locatePaths({ index: l.index, own: l.own, files: l.files, entryOf: l.entryOf, paths: paths.map(norm).filter(Boolean) })
+      return {
+        project: l.project,
+        sourceRoot: l.tree.root,
+        ...r,
+        modules: r.modules.map(m => {
+          const imp = impactOf(l.index, l.report, m.module.id, { own: l.own, surface: l.surface })
+          return { ...m, impact: { dependents: imp?.incoming.length ?? 0, dependencies: imp?.outgoing.length ?? 0 } }
+        }),
+      }
     },
 
     /** Q2：写前判定；to 为模块 ID、清单中的文件，或从 from 文件出发的导入说明符（names 为命名导入的名称） */
@@ -460,6 +522,8 @@ export function createService(opts: ServiceOptions) {
         sketches: l.checks,
         // DL-45：对当前版本的核验，已认可未归档设计的偏差按门禁口径降为提醒（与 lint:model、页面同口径）
         sketchGate: true,
+        // AN-7（ADR-0101）：锚点漂移 / 文档落后进返工清单（与 lint:model 同一个 checkAnchors）
+        ...(l.index.principles ? { anchors: checkAnchors(l.index, readAnchoredDocs(l.tree.root, l.index)) } : {}),
       })
       const items = category ? all.items.filter(i => i.category === category) : all.items
       const list: ReworkList = category ? { ...all, items } : all
@@ -737,6 +801,12 @@ export function createService(opts: ServiceOptions) {
       return projectOfDesign(p, design)
     },
 
+    /** 第二十八轮 L-API：写命令与 design status 要的上下文——项目（按设计或模块推出）、归档三关、代码事实（懒加载，与读命令同一份） */
+    writeContext(p?: string, design?: string, module?: string) {
+      const project = design ? projectOfDesign(p, design) : projectOfModule(p, module)
+      return { project, modelRoot, root: opts.root, archiveOpts: archiveOpts(project), facts: () => load(project), invalidate: () => cache.delete(project) }
+    },
+
     sketchCheck(
       p?: string,
       design?: string,
@@ -780,7 +850,7 @@ export function createService(opts: ServiceOptions) {
      * TK-2–TK-4、DL-36、DL-37：设计的任务单——改动项（相对基线，号取 changes.json）的状态由各张草图对当前版本的核验推出；
      * 命令行 arch tasks 与 MCP 工具 tasks 走这一个函数、同一份结果（页面用同一个模型层函数）。
      */
-    tasks(p: string | undefined, design: string): { project: string; list: TaskList; markdown: string } {
+    tasks(p: string | undefined, design: string, stage?: number | null): { project: string; list: TaskList; markdown: string } {
       const project = projectOfDesign(p, design)
       const dir = path.join(modelRoot, project)
       const files = designSketches(dir, design)
@@ -803,20 +873,28 @@ export function createService(opts: ServiceOptions) {
         table = null
       }
       // R4（LY-20）：与页面「改动」标签的任务单同一个函数
-      const list = designTaskList({
-        design,
-        name: info.name,
-        status: info.status,
-        approval: info.approval,
-        sketches,
-        baseline,
-        current,
-        accepted: info.accepted ?? [],
-        table: parseChangeTable(table),
-        facts,
-        // DL-89：实施约定的素材（与页面同一份 notes.yaml 与图解目标）
-        brief: taskBrief(design, recordOf(path.join(dir, 'designs', design)), Object.keys(readDesignExplainers(path.join(dir, 'designs', design))), sketches),
-      })
+      const notes = recordOf(path.join(dir, 'designs', design))
+      // C9：分阶段（TS-1–TS-4），同一出口
+      const list = designStagedTaskList(
+        {
+          design,
+          name: info.name,
+          status: info.status,
+          approval: info.approval,
+          sketches,
+          baseline,
+          current,
+          accepted: info.accepted ?? [],
+          table: parseChangeTable(table),
+          facts,
+          // DL-89：实施约定的素材（与页面同一份 notes.yaml 与图解目标）
+          brief: taskBrief(design, notes, Object.keys(readDesignExplainers(path.join(dir, 'designs', design))), sketches),
+          // SY-7（第二十九轮）：最近一次认可标待定的改动项
+          ...(info.status === 'accepted' ? { pending: lastAccept(readDecisions(modelRoot, project).records, design)?.refs?.say?.pending ?? [] } : {}),
+        },
+        notes,
+        stage ?? null,
+      )
       return { project, list, markdown: taskMarkdown(list) }
     },
 
@@ -866,19 +944,48 @@ export function createService(opts: ServiceOptions) {
       }
     },
 
-    /** X6：登记人拥有文件的指纹，只给命令行、由人执行 */
-    own(p?: string) {
+    /** X6：登记人拥有文件的指纹，只给命令行（MCP 不暴露）；only 为 `--files`（OW-1），只登记这些 */
+    own(p?: string, only?: readonly string[]) {
       const project = projectId(p)
-      const r = registerOwned(modelRoot, project)
+      let r: ReturnType<typeof registerOwned>
+      try {
+        r = registerOwned(modelRoot, project, undefined, only)
+      } catch (e) {
+        if (e instanceof OwnedFilesError) throw new ServiceError(e.message)
+        throw e
+      }
       cache.delete(project)
-      return { file: path.relative(opts.root, r.file), files: r.files }
+      return { file: path.relative(opts.root, r.file), files: r.files, removed: r.removed, partial: !!only }
+    },
+
+    /**
+     * RV-1（57 C-1，59 §3）：描述复核落盘——按当前描述算这些模块的 hash 写进 reviewed.yaml，口径同 desk.review.confirm
+     * （reviewEntries、来源 manual、当天日期，经 appendReviewed 校验后写、记拦截记录、更新人拥有文件的指纹）。只给命令行（MCP 不暴露），
+     * 执行条件同 arch own（ADR-0098 决策 3：只由人执行——界面上确认，或人自己在终端运行）
+     */
+    review(p: string | undefined, modules: readonly string[], note?: string) {
+      const project = projectId(p)
+      const ids = [...new Set(modules.map(m => m.trim()).filter(Boolean))]
+      if (!ids.length) throw new ServiceError('用法：arch review --modules <模块,…> [--note <说明>] --project <项目>')
+      const { index } = loadModel(readProject(modelRoot, project, opts.root)!.files)
+      const missing = ids.filter(id => !isReviewable(index, id))
+      if (missing.length) throw new ServiceError(`模块不存在：${missing.join('、')}`)
+      try {
+        const r = appendReviewed(modelRoot, project, reviewEntries(index, ids, { source: REVIEW_SOURCE_MANUAL, note }), opts.root, { origin: 'cli' })
+        cache.delete(project)
+        return { file: r.file, modules: ids, updated: r.updated, added: r.added }
+      } catch (e) {
+        if (e instanceof WriteError) throw new ServiceError(e.message)
+        throw e
+      }
     },
 
     /**
      * EX-9：各图解的依据状态与改动；write 时把现在的依据写进图解的 arch-basis（只改那一个 meta）。
-     * 给了模块时只看它的图解
+     * 给了模块时只看它的图解；EX-22：给了 origin（须给模块）时另把来历写进图解的 arch-origin（不碰 arch-basis）
      */
-    explainers(p?: string, module?: string, write = false) {
+    explainers(p?: string, module?: string, write = false, origin?: ExplainerOrigin) {
+      if (origin && !module) throw new ServiceError('写来历（--origin）要给模块：arch explainer <模块> --origin <任务号>')
       const l = load(projectOfModule(p, module), true)
       const owners = explainerModules(l.index)
       if (module && !owners.has(module)) throw new ServiceError(`「${module}」没有图解（EX-1）`)
@@ -894,6 +1001,7 @@ export function createService(opts: ServiceOptions) {
             recorded: !!st.recorded,
             stale: st.stale,
             changes: st.changes,
+            origin: origin ?? st.origin,
             written: false,
           }
           if (write && st.stale) {
@@ -901,9 +1009,13 @@ export function createService(opts: ServiceOptions) {
             fs.writeFileSync(file, writeBasisMeta(fs.readFileSync(file, 'utf8'), formatBasis(st.current)))
             row.written = true
           }
+          if (origin) {
+            const file = path.join(dir, st.path)
+            fs.writeFileSync(file, writeOriginMeta(fs.readFileSync(file, 'utf8'), formatOrigin(origin)))
+          }
           return row
         })
-      if (write) cache.delete(l.project)
+      if (write || origin) cache.delete(l.project)
       return { project: l.project, explainers: rows }
     },
 

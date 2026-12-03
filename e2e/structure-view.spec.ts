@@ -4,7 +4,7 @@
  * 表面展开（C6、L20）、影响面查询（K15、K15b）、分层总览（O13③）、退出场景回到进入前的视角（V11）。
  */
 import { expect, test, type Page } from '@playwright/test'
-import { PILOT_FIXTURE, collapseDisplay, graphNode, openCheckList, openDesk, openPanel, query, waitSettled } from './helpers'
+import { PILOT_FIXTURE, collapseDisplay, graphNode, openCheckList, openDesk, openPanel, pickCode, codeMenu, query, waitSettled } from './helpers'
 
 /** 本层模块节点的位置（Vue Flow 节点的 transform）与尺寸 */
 async function boxes(page: Page) {
@@ -21,15 +21,17 @@ async function boxes(page: Page) {
 
 const depEdges = (page: Page) => page.locator('.vue-flow__edge-dep')
 const routeEdges = (page: Page) => page.locator('.vue-flow__edge-route')
-const seg = (page: Page, mode: 'structure' | 'interaction') => page.locator(`.lens [data-lens="${mode === 'structure' ? 'fact' : 'claim'}"]`)
 
-test('V17、V12：页头三态「线：主张 ｜ 对照 ｜ 事实」单击切到事实态，URL 写 v=f；节点一个不动，交互边换成结构边', async ({ page }) => {
+test('V17、V12、CV-1：页头「代码 ▾」选只看依赖，URL 写 v=f；节点一个不动，交互边换成结构边', async ({ page }) => {
   test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
   await openDesk(page, '/p/h5player?level=infra')
   await openPanel(page) // 抽屉缺省收起（第二十轮 §4）
-  await expect(seg(page, 'interaction')).toHaveClass(/on/)
-  await expect(seg(page, 'structure')).toHaveAttribute('title', '事实：只画代码依赖（虚线）')
-  await expect(seg(page, 'interaction')).toHaveAttribute('title', '主张：只画描述里的交互（实线）')
+  await expect(codeMenu(page)).toHaveAttribute('data-code', 'claim')
+  // ADR-0096（CV-1）：「代码 ▾」菜单三行——关（只看描述）、对照、只看依赖（整图画代码依赖）
+  await codeMenu(page).getByTestId('code-btn').click()
+  await expect(codeMenu(page).locator('[data-code-item="fact"]')).toContainText('整图画代码依赖')
+  await expect(codeMenu(page).locator('[data-code-item="claim"]')).toContainText('只看描述')
+  await codeMenu(page).getByTestId('code-btn').click()
   await expect(routeEdges(page).first()).toBeAttached()
   await waitSettled(page)
   // 代码事实到达后按依赖重排一次（L55；ADR-0090 §5 到齐前按声明的交互排）：h5player 的源码解析较重，先等 data-facts="ready"，再读到连续两次相同的位置再比
@@ -47,16 +49,16 @@ test('V17、V12：页头三态「线：主张 ｜ 对照 ｜ 事实」单击切�
     )
     .toBe(true)
 
-  await seg(page, 'structure').click()
+  await pickCode(page, 'fact')
   await expect.poll(() => query(page).get('v')).toBe('f')
-  await expect(seg(page, 'structure')).toHaveClass(/on/)
+  await expect(codeMenu(page)).toHaveAttribute('data-code', 'fact')
   await expect(depEdges(page).first()).toBeAttached()
   await expect(routeEdges(page)).toHaveCount(0)
   expect(await boxes(page)).toEqual(before)
   // L17 修订（ADR-0086）：节点上不再写「入 · 出」
   await expect(graphNode(page, 'infra.framework').getByTestId('node-metrics')).toHaveCount(0)
 
-  await seg(page, 'interaction').click()
+  await pickCode(page, 'claim')
   expect(query(page).get('v')).toBeNull()
   await expect(depEdges(page)).toHaveCount(0)
   expect(await boxes(page)).toEqual(before)
@@ -80,27 +82,27 @@ test('L21：一对节点一条束（同方向不重复），形态混合的束�
   ).toBeAttached()
 })
 
-test('B1、B4：只看交互使用、只看未解释两个开关按项目记本地，画布角计数收起的束，单击计数关掉开关', async ({ page }) => {
+test('B1、B4、IA-7②：只看交互使用、只看未解释两个开关按项目记本地，画布右上的筛选痕迹计数收起的束，「恢复」关掉开关', async ({ page }) => {
   test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
   await page.goto('./')
   await page.evaluate(() => localStorage.setItem('h5p-arch-desk:structure-prefs:h5player', JSON.stringify({ invokesOnly: true })))
   await openDesk(page, '/p/h5player?level=domain&v=s')
   await openPanel(page) // 抽屉缺省收起（第二十轮 §4）
-  const value = page.getByTestId('value-hidden-corner')
-  await expect(value).toHaveText(/值使用 \d+ 条已收起/)
+  const value = page.getByTestId('filter-trace')
+  await expect(value).toContainText(/收起值使用 \d+ 条/)
   // 违规、环上、逆稳定的值使用照画，其余收起
   const kept = await page.locator('.dep-edge[data-tier="value"]').count()
-  await value.dispatchEvent('click')
+  await page.getByTestId('filter-restore').dispatchEvent('click')
   await expect(value).toHaveCount(0)
   await expect.poll(() => page.locator('.dep-edge[data-tier="value"]').count()).toBeGreaterThan(kept)
 
   await page.evaluate(() => localStorage.setItem('h5p-arch-desk:structure-prefs:h5player', JSON.stringify({ uncoveredOnly: true })))
   await page.reload()
   await expect(page.locator('.vue-flow__node').first()).toBeVisible({ timeout: 20_000 })
-  const covered = page.getByTestId('covered-hidden-corner')
-  await expect(covered).toHaveText(/已解释 \d+ 条已收起/)
+  const covered = page.getByTestId('filter-trace')
+  await expect(covered).toContainText(/收起已解释 \d+ 条/)
   const fewer = await depEdges(page).count()
-  await covered.dispatchEvent('click')
+  await page.getByTestId('filter-restore').dispatchEvent('click')
   await expect(covered).toHaveCount(0)
   await expect.poll(() => depEdges(page).count()).toBeGreaterThan(fewer)
   await page.evaluate(() => localStorage.removeItem('h5p-arch-desk:structure-prefs:h5player'))
@@ -173,23 +175,23 @@ test('V17、LY-6a 修订（ADR-0083）：旧地址 v=s + 场景打开为事实�
   test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
   await openDesk(page, '/p/h5player?v=s&sc=sc.command')
   await expect(page.locator('[data-scene-chip]')).toHaveClass(/\bon\b/)
-  await expect(seg(page, 'structure')).toHaveClass(/on/)
+  await expect(codeMenu(page)).toHaveAttribute('data-code', 'fact')
   await expect.poll(() => query(page).get('v')).toBe('f')
   expect(query(page).get('sc')).toBe('sc.command')
   await page.locator('[data-scene-chip]').getByRole('button', { name: '退出场景' }).click()
   await expect.poll(() => query(page).get('sc')).toBeNull()
   expect(query(page).get('v')).toBe('f')
-  await expect(seg(page, 'structure')).toHaveClass(/on/)
+  await expect(codeMenu(page)).toHaveAttribute('data-code', 'fact')
 
   await page.goto('./#/p/h5player?sc=sc.command')
   await expect(page.locator('[data-scene-chip]')).toHaveClass(/\bon\b/)
-  await expect(seg(page, 'interaction')).toHaveClass(/on/)
+  await expect(codeMenu(page)).toHaveAttribute('data-code', 'claim')
   // 回放中单击「事实」：不退出场景（当前步仍是主语，裁决 26）
-  await seg(page, 'structure').click()
+  await pickCode(page, 'fact')
   await expect.poll(() => query(page).get('v')).toBe('f')
   expect(query(page).get('sc')).toBe('sc.command')
-  await expect(seg(page, 'structure')).toHaveClass(/on/)
-  await seg(page, 'interaction').click()
+  await expect(codeMenu(page)).toHaveAttribute('data-code', 'fact')
+  await pickCode(page, 'claim')
   await expect.poll(() => query(page).get('v')).toBeNull()
   expect(query(page).get('sc')).toBe('sc.command')
 })

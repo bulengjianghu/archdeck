@@ -68,6 +68,32 @@ describe('导航规则', () => {
     expect(run(base, { type: 'restore', query: { sel: 'x:1' } }).state.selection).toBeNull()
   })
 
+  it('N14：没带 level 的 `sel=m:<模块>`（S2 深链）——第三层及更深的定位到父模块那一层；根下两层的照旧停在根层；带了 level、开了场景时照旧', () => {
+    expect(run(base, { type: 'restore', query: { sel: 'm:infra.framework.sm' } }).state).toMatchObject({
+      levelId: 'infra.framework',
+      selection: { kind: 'module', id: 'infra.framework.sm' },
+    })
+    // 根下两层（根层能画到，如 E2E 的 ?sel=m:state.desk）、根的子模块：停在根层
+    expect(run(base, { type: 'restore', query: { sel: 'm:infra.mus' } }).state).toMatchObject({
+      levelId: 'sys',
+      selection: { kind: 'module', id: 'infra.mus' },
+    })
+    expect(run(base, { type: 'restore', query: { sel: 'm:infra' } }).state).toMatchObject({ levelId: 'sys', selection: { kind: 'module', id: 'infra' } })
+    expect(run(base, { type: 'restore', query: { level: 'sys', sel: 'm:infra.framework.sm' } }).state).toMatchObject({
+      levelId: 'sys',
+      selection: { kind: 'module', id: 'infra.framework.sm' },
+    })
+    expect(run(base, { type: 'restore', query: { sel: 'm:nope' } }).state).toMatchObject({ levelId: 'sys', selection: null })
+    // 根层选中第三层的模块时编码显式写根层，往返不变；根下两层的不写
+    const deep = at('sys', { selection: { kind: 'module', id: 'infra.framework.sm' } })
+    expect(encodeView(deep, index)).toEqual({ level: 'sys', sel: 'm:infra.framework.sm' })
+    expect(run(base, { type: 'restore', query: encodeView(deep, index) }).state).toMatchObject({
+      levelId: 'sys',
+      selection: { kind: 'module', id: 'infra.framework.sm' },
+    })
+    expect(encodeView(at('sys', { selection: { kind: 'module', id: 'infra.mus' } }), index)).toEqual({ sel: 'm:infra.mus' })
+  })
+
   it('N7：根层按 Backspace 回项目列表，其他层次返回上级', () => {
     expect(keyIntent(base, index, 'Backspace')).toBe('leave')
     expect(keyIntent(at('infra'), index, 'Backspace')).toEqual({ type: 'goUp' })

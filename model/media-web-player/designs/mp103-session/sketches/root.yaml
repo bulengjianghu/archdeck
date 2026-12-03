@@ -1,0 +1,211 @@
+# 草图（人拥有）：挂在「root」下的一层（ADR-0025）
+sketch:
+  id: mp103-session
+  mount: root
+  lifetime: until-implemented
+  supersedes: skeleton
+  closed:
+    - host
+    - kit
+    - pipeline
+    - providers
+    - share
+  modules:
+    - id: host
+      name: 宿主与演示
+      kind: subsystem
+      children:
+        - id: host.demo
+          name: 演示页与布局
+          kind: subsystem
+          role: core
+        - id: host.demo-config
+          name: 配置、测试流与接入代码
+          kind: subsystem
+        - id: host.demo-diag
+          name: 诊断、上报与故障注入
+          kind: subsystem
+        - id: host.demo-sdk
+          name: SDK 版本与装载
+          kind: subsystem
+    - id: kit
+      name: 播放器 Kit
+      kind: subsystem
+      children:
+        - id: kit.facade
+          name: 门面与对外契约
+          kind: subsystem
+          role: core
+        - id: kit.kernel
+          name: 会话内核
+          kind: subsystem
+          role: core
+        - id: kit.session
+          name: 会话规则
+          kind: subsystem
+          role: core
+        - id: kit.page
+          name: 页面能力适配
+          kind: subsystem
+        - id: kit.rms
+          name: RMS 日志上报
+          kind: subsystem
+    - id: pipeline
+      name: 管线契约与共用律
+      kind: subsystem
+      children:
+        - id: pipeline.contract
+          name: 管线契约
+          kind: subsystem
+          role: core
+        - id: pipeline.latency
+          name: 延迟决策律
+          kind: subsystem
+          role: core
+          responsibility: 四条路线共用的延迟决策律，包括两部分：纯函数（状态 × 读数 × 配置 → 动作与报告，可重放），以及一次会话里驱动它的运行骨架（携带状态、把报告送 sink、把动作交给路线的执行器并计数、记下落后量）。何时读、何时复位（门控）归播放决策律（pipeline.playback）；停后恢复已搬进停住与恢复（pipeline.playback.hold）。读数怎么取、动作怎么执行归各路线；计量件与计时器不在这里。
+        - id: pipeline.metering
+          name: 计量与锚点
+          kind: subsystem
+        - id: pipeline.timing
+          name: 计时器与看不见即保持
+          kind: subsystem
+        - id: pipeline.fetch
+          name: 拉流与重连
+          kind: subsystem
+        - id: pipeline.playback
+          name: 播放决策律
+          kind: subsystem
+          role: core
+          responsibility: 负责跨路线、管线侧的播放会话判断：时间线与位置（直播与回看、拖动的发起归属与落点）、停住与恢复（含停后恢复）、由两者推出的门控（含不读的原因）、卡住判定。只做纯计算：输入是状态和刚发生的事，输出是新状态和要执行的动作；不读钟，不碰设备与网络。
+          excludes:
+            - 不采集读数、不执行动作（归各路线）
+            - 不管内核的会话生命周期与对外状态（归 kit.session）
+            - 不认识 wasm 类型
+      responsibility: 本模块包含以下几部分：内核与每个管线族共用的契约（源、打开选项、命令、回报、统计、族端口）；四条路线共用的延迟决策律（纯函数与运行骨架）；四条路线共用的播放决策律（时间线与位置、停住与恢复、门控、卡住判定，纯计算，可回放）；计量与锚点（抖动、冻结、墙钟锚点、故障成串）；计时器与看不见即保持；HTTP-FLV、HLS、MP4 的拉流与有界重连。
+    - id: providers
+      name: 管线族 Provider
+      kind: subsystem
+      children:
+        - id: providers.wasm-module
+          name: wasm 模块与会话
+          kind: subsystem
+          role: core
+        - id: providers.stream-input
+          name: 拉流内核
+          kind: subsystem
+          role: core
+          responsibility: 三条路线（自建时钟会话、mse、native-sw）共用的输入侧执行者。按协议（FLV / HLS / MP4）拉流，把字节按模块肯收的块推入，满时跳到 IDR，并计量到达。执行路线转交的输入侧动作：暂停、看不见即保持、从新位置拉、重连一次。执行路线转交的直播与时移切换，包括回直播时的字节暂存。到达、最新 IDR、接点、切换结果等事实经族给的钩子交还路线。变更原因只剩输入协议一个。
+          excludes:
+            - 不持有会话状态（模式、边缘、暂停、回直播事务、拖动归属、回看），这些归 pipeline.playback
+            - 不调用播放决策律，也不判断这时候该做什么：只上报事实、执行路线下达的动作
+            - 不导入任何族，只经族给的钩子回调路线
+        - id: providers.self-clocked
+          name: 自建时钟族
+          kind: subsystem
+          role: core
+        - id: providers.element
+          name: 元素族
+          kind: subsystem
+          role: core
+        - id: providers.native-module
+          name: wasm 原生模块（C）
+          kind: subsystem
+    - id: share
+      name: 共享基础
+      kind: subsystem
+      children:
+        - id: share.core
+          name: Web 基础媒体模型
+          kind: subsystem
+          role: core
+        - id: share.contracts
+          name: 跨语言契约
+          kind: subsystem
+  strata:
+    root:
+      - id: host
+        name: 宿主与演示
+        order: 1
+        mayDependOn:
+          - kit
+          - pipeline
+          - providers
+          - share
+        members:
+          - host
+      - id: kit
+        name: 播放器 Kit
+        order: 2
+        mayDependOn:
+          - pipeline
+          - share
+        members:
+          - kit
+      - id: pipeline
+        name: 管线契约与共用律
+        order: 3
+        mayDependOn:
+          - share
+        members:
+          - pipeline
+      - id: providers
+        name: 管线族 Provider
+        order: 4
+        mayDependOn:
+          - pipeline
+          - share
+        members:
+          - providers
+      - id: share
+        name: 共享基础
+        order: 5
+        mayDependOn: []
+        members:
+          - share
+  relations:
+    - id: rel.kit.assembly-fault
+      from: kit.facade
+      to: share.core
+      type: queries
+    - id: rel.kit.kernel-fault
+      from: kit.kernel
+      to: share.core
+      type: queries
+    - id: rel.kit.session-fault
+      from: kit.session
+      to: share.core
+      type: queries
+    - id: rel.kit.page-fault
+      from: kit.page
+      to: share.core
+      type: queries
+    - id: rel.pipeline.fetch-timers
+      from: pipeline.fetch
+      to: pipeline.timing
+      type: commands
+    - id: rel.providers.element-core-fault
+      from: providers.element
+      to: share.core
+      type: queries
+    - id: rel.providers.video-timers
+      from: providers.self-clocked
+      to: pipeline.timing
+      type: commands
+    - id: rel.providers.self-clocked-fault
+      from: providers.self-clocked
+      to: share.core
+      type: queries
+    - id: rel.providers.wasm-module-fault
+      from: providers.wasm-module
+      to: share.core
+      type: queries
+    - id: rel.self-clocked-playback
+      from: providers.self-clocked
+      to: pipeline.playback
+      type: queries
+      description: 上报事实，取回该做的动作
+    - id: rel.element-playback
+      from: providers.element
+      to: pipeline.playback
+      type: queries
+      description: 上报事实，取回该做的动作（mse、native-sw、浏览器自播 native）

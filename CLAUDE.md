@@ -10,7 +10,7 @@ npm run lint:model   # 校验全部描述（含设计版本每一轮），0 个�
 npm run lint         # ESLint + Prettier 检查；npm run format 自动格式化
 npm run test:e2e     # 浏览器端 E2E（Playwright，本机 Chrome）
 npm run build
-npm run arch -- <命令> # 架构治理命令行（locate / check / violations / cycles / rescan / issues / report / tiers / strata / place / baseline / sketch-check / sketch archive|list / tasks / own / classify）
+npm run arch -- <命令> # 架构治理命令行（locate / check / violations / cycles / rescan / gate / diff / slice / stale / summary / issues / report / tiers / strata / place / baseline / sketch-check / sketch archive|list / tasks / own / review / classify）
 npm run arch:mcp     # 架构治理 MCP 服务器（stdio）
 ```
 
@@ -61,9 +61,7 @@ npm run arch:mcp     # 架构治理 MCP 服务器（stdio）
 
 ## 4. 标准跑法与门禁（G9）
 
-源码根目录按「工作区根目录 + `system.source.repo`」解析，工作区根目录缺省为本仓库往上三级（G1）；自项目（G22，`repo: archdeck` 与仓库目录同名）缺省为本仓库根，在 `git worktree` 里就是那个 worktree 自己，不用配置。仓库自带的自项目描述（含冻结快照，L54）开箱即用：`dev` / `build` / `build:demo` / `lint` / `lint:model` 都不需要环境变量。冻结快照还带试点项目的描述，它们的源码不在本仓库：`ARCH_WORKSPACE_ROOT` 指到其源码所在的工作区（或 `ARCH_SOURCE_ROOT_<项目>` 逐个指定）时全量跑；没设时这些用例逐条跳过（`tests/pilot-fixture.ts` 探测，用例保留、环境配好即全量）。
-
-门禁命令（进入仓库根目录后）：
+源码根目录按「工作区根目录 + `system.source.repo`」解析，工作区根目录缺省为本仓库往上三级（G1）；自项目（G22，`repo: archdeck` 与仓库目录同名）缺省为本仓库根，在 `git worktree` 里就是那个 worktree 自己，不用配置。仓库自带的自项目描述（含冻结快照，L54）开箱即用：`dev` / `build` / `build:demo` / `lint` / `lint:model` 都不需要环境变量。冻结快照还带试点项目的描述，它们的源码不在本仓库（留在本地不进仓库，见 .gitignore）：`ARCH_WORKSPACE_ROOT` 指到其源码所在的工作区（或 `ARCH_SOURCE_ROOT_<项目>` 逐个指定）时全量跑；没设时这些用例逐条跳过（`tests/pilot-fixture.ts` 探测，用例保留、环境配好即全量）。在本仓库的 `git worktree` 里跑页面与单测同理：命令行 `npm run arch` 没设 `ARCH_WORKSPACE_ROOT` 时会自己往上级目录推导（G23，第二十八轮 1a）。
 
 ```bash
 npm run test          # 全量单测；vitest 自带并行，不分组、不改并发
@@ -79,11 +77,12 @@ npm run build:demo    # 静态 demo 构建：--mode demo（base=/archdeck/、只
 
 - **E2E 端口**：每个 worktree 各用各的高位端口（如 5671，缺省 5393）；E2E 不复用端口上已有的服务（它读的不是本轮的副本），端口被占即报错，换 `E2E_PORT`。手动看页面同理：`npx vite --port <端口> --strictPort`。
 - **E2E 不写工作树**（ADR-0077）：每次运行复制出一个临时模型根目录（系统临时目录下 `h5p-arch-desk-e2e-*`，本项目用冻结快照 `tests/fixtures/frozen/`，其余项目复制 `model/`），开发服务器读写它，整轮结束删掉；跑 E2E 期间 `model/` 与走查页面看到的内容不变。单测里要写的用例同样复制到临时目录。
-- **测试读冻结的夹具**（L54）：依赖自描述结构的单测与 E2E 读 `tests/fixtures/frozen/<日期>/`，源码按副本的 `source.commit` 检出一份借对象库的克隆（带历史，缓存在系统临时目录；E2E 每轮另有私有副本可写）。改自描述不需要改测试；L30 上限量的是夹具，上升就是布局代码的回退。当前描述的清晰度记在治理基线（L53），`lint:model` 报 `clarity.grew` 提醒时由人看图、`arch baseline` 推进。
-- **走查服务在终端常驻**：给负责人走查的服务开在终端标签里（`npx vite --port <走查端口> --strictPort`），不挂在会话的预览上——会话或应用退出会把它一起停掉。`.claude/launch.json` 只放开发端口。服务停了页面顶上会出「架构台服务没有响应」（DL-95）。
+- **测试读冻结的夹具**（L54）：依赖自描述结构的单测与 E2E 读 `tests/fixtures/frozen/<日期>/`，源码按副本的 `source.commit` 检出一份借对象库的克隆（带历史，缓存在系统临时目录；E2E 每轮另有私有副本可写）。改自描述不需要改测试；L30 上限量的是夹具，上升就是布局代码的回退。当前描述的清晰度记在治理基线（L53），`lint:model` 报 `clarity.grew` 提醒时由人看图决定、`arch baseline` 推进（执行条件见下文与 ADR-0098）。
+- **走查服务常驻**（O14，第二十九轮）：给负责人走查的服务用 `npm run serve -- up --port <走查端口>` 起在后台（守护进程，崩了或一分钟以上没响应自动拉起；终端、会话、应用关了都不停；worktree 里两个环境变量自动推导），`status` / `logs` / `down` 管理；不挂在会话的预览上。5800、7331 是正式服务的保留端口，脚本不起也不停。`.claude/launch.json` 只放开发端口。服务停了页面顶上会出「架构台服务没有响应」（DL-95）。
+- **冷启动缓存**（O17，第二十九轮）：代码事实的导入摘要与 git 历史缓存在 `node_modules/.cache/h5p-arch-desk/`（`ARCH_CACHE_DIR` 改位置，`off` 关闭；单测缺省关闭），重启后不再从零解析；结果与不带缓存相同。量冷启动：`node scripts/perf/coldstart.mjs <端口> <项目> [--via-list] [--wipe-deps]`，分阶段：`npx vite-node scripts/perf/phases.ts -- <项目>`。
 - **不并发混跑**：单测与 lint:model 读 `model/`，同一个 worktree 里改描述时不要同时跑；跑完 `git status` 应当干净。
 - **超时预算（实测定，2026-10-28，本机）**：单测单个用例 20s（`vite.config.ts` testTimeout；最重的是 acceptance 里的全树 TS 解析 ~4.5s，全量并发下会拉伸，默认 5s 曾被挤爆误报超时）；E2E 单个用例 60s、断言 10s、整轮 globalTimeout 15 分钟（超过即环境问题，先查开发服务器与端口占用，再谈红绿）。改了影响面（源码读取、布局）之后用实测重新校准这些数字。
 - **红了就是红**：按上面的标准跑法红了就是红，修到绿为止；不得以「单独重跑通过」「换个端口 / 换台机器就好了」放行。单独重跑只用于定位，不用于放行。
-- **只由人执行的两条命令**：`arch own`（登记人拥有文件的指纹，04 §3）与 `arch baseline`（生成治理基线，U7）。AI 与子智能体遇到 `owned.changed` 或需要（重新）生成基线时，在报告里列出涉及的文件与原因，交给人执行，不自行运行——第十五轮 6c7d84d 由子智能体运行 `arch own`，负责人 2026-10-29 追认结果、重申此条。
+- **`arch own`、`arch baseline` 与 `arch review` 的执行条件**（ADR-0098 决策 3，取代 ADR-0094 的「凭 GIX 卡」；`review` 为 RV-1）：`arch own`（登记人拥有文件的指纹，04 §3；`--files` 只登记指定文件）、`arch baseline`（生成治理基线，U7）与 `arch review`（描述复核落盘，写 `reviewed.yaml`）是人的决定落盘，**只由人执行**——人在架构台界面上认可（own、baseline 二次确认、显示等价命令；review 即「确认」），或人自己在终端运行。AI 与子智能体遇到 `owned.changed` 或需要（重新）生成基线时，在报告里列出涉及的文件与原因交给人，不自行运行。第十五轮 6c7d84d 由子智能体擅自运行 `arch own`，负责人 2026-10-29 追认结果、重申此条。MCP 不暴露这三条命令。
 - 本项目已登记治理基线（`model/h5p-arch-desk/governance/baseline.json`）：基线外的新增违规（`rule.new`）、环度上升（`cycle.grew`）是 `lint:model` 错误，门禁直接拦下；线的清晰度比基线变差（`clarity.grew`，L53）只是提醒，交人决定；面板 ③ 出现违规或环是必修项，不以「口径说明」放行。
 - `lint:model` 的门禁口径：本包 `model/h5p-arch-desk` 0 个错误（`npm run lint:model -- model/h5p-arch-desk`）；仓库只带自项目描述，全量输出即自项目输出。

@@ -104,7 +104,8 @@ describe('模块面板：端口一节（K11）与「知识」行旁的子类 / �
     expect(section.text()).toContain('被组装于 1')
     await section.findAll('.fact-badge')[0].trigger('click')
     expect(section.find('.fact-list').text()).toContain('Core')
-    expect(section.find('.fact-list').text()).toContain('src/app/s.ts')
+    // IA-20（W6）：文件:行不再行内展开，行内一行摘要 +「依据 ›」
+    expect(section.find('.fact-list [data-evidence]').attributes('data-evidence')).toMatch(/^d:/)
     const root = await mountWith('/?level=domain.models&sel=m:domain.models.core')
     const s2 = root.wrapper.findAll('section').find(x => x.text().includes('代码事实 · 知识'))!
     expect(s2.text()).toContain('组装根')

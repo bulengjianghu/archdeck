@@ -11,7 +11,6 @@ const emit = defineEmits<{
   drill: [id: string]
   toggle: [id: string]
   hover: [id: string | null]
-  menu: [id: string, ev: MouseEvent]
   stratum: [key: string]
 }>()
 
@@ -56,7 +55,6 @@ const name = computed(() => (isRoot.value ? props.ctx.index.model.system.name : 
       @click="emit('pick', id)"
       @dblclick="emit('drill', id)"
       @mouseenter="emit('hover', id)"
-      @contextmenu.prevent="emit('menu', id, $event)"
     >
       <button v-if="kids.length" class="caret" :aria-label="open ? '折叠' : '展开'" @click.stop="emit('toggle', id)" @dblclick.stop>
         {{ open ? '▾' : '▸' }}
@@ -84,7 +82,6 @@ const name = computed(() => (isRoot.value ? props.ctx.index.model.system.name : 
           @drill="i => emit('drill', i)"
           @toggle="i => emit('toggle', i)"
           @hover="i => emit('hover', i)"
-          @menu="(i, ev) => emit('menu', i, ev)"
           @stratum="x => emit('stratum', x)"
         />
       </template>

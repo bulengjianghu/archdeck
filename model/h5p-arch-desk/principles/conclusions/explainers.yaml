@@ -1,0 +1,277 @@
+# 结论 · 图解（主题 explainers）：从历史 ADR 抽出（第二十九轮 C2 回填，ADR-0099；04 §3.12）。
+# 来源（只读）挂在 source 上；之后只经设计修订 / 取代（E3）。人拥有（CL-14）：由人 arch own 登记。
+conclusions:
+  - id: 0055-1
+    name: 图解挂在模块上
+    theme: explainers
+    versions:
+      - v: 1
+        text: 一个模块至多一份图解，没有图解目录，只能从模块进入；跨模块机制挂在最近共同父模块
+        basedOn: [ SP1 ]
+        rules: [ EX-1, M32 ]
+        state: current
+        at: 2026-10-30
+    source:
+      - doc: docs/adr/0055-explainer-is-module-info.md
+        heading: [ 结论, 1. 图解挂在模块上，不是独立的文档集（EX-1、M32） ]
+        fp: d4fef89c5bd1
+        conclusionFp: ed04f73bb40a
+  - id: 0055-2
+    name: 引用而不抄写
+    theme: explainers
+    versions:
+      - v: 1
+        text: 图解提到模块只写 data-arch 引用，不抄写描述的职责与不变式；lint 查指向与抄写
+        basedOn: [ SP2, SP6 ]
+        rules: [ EX-2, EX-8 ]
+        state: current
+        at: 2026-10-30
+    source:
+      - doc: docs/adr/0055-explainer-is-module-info.md
+        heading: [ 结论, 2. 引用而不抄写（EX-2、EX-8） ]
+        fp: e274864ea9bc
+        conclusionFp: de78743a0507
+  - id: 0055-3
+    name: 父子分工
+    theme: explainers
+    versions:
+      - v: 1
+        text: 父模块的图解只讲子模块怎么配合、把子模块当黑盒，链到孙模块即越级；自上而下生成
+        basedOn: [ SP4 ]
+        rules: [ EX-10, EX-8 ]
+        state: current
+        at: 2026-10-30
+    source:
+      - doc: docs/adr/0055-explainer-is-module-info.md
+        heading: [ 结论, 3. 父子分工（EX-8、EX-10） ]
+        fp: ea7433dbcf8e
+        conclusionFp: a53e39ed2fd0
+  - id: 0055-4
+    name: 过期按依据范围算
+    theme: explainers
+    versions:
+      - v: 1
+        text: 图解依据为本模块描述、子模块对外承诺与子模块间关系，按项记指纹以说出改了几处
+        basedOn: [ SP3, SP5 ]
+        rules: [ EX-6, EX-7, EX-9 ]
+        state: current
+        at: 2026-10-30
+    source:
+      - doc: docs/adr/0055-explainer-is-module-info.md
+        heading: [ 结论, 4. 过期按依赖范围算，复用确认指纹（EX-6、EX-7、EX-9） ]
+        fp: 5509a5bee1ba
+        conclusionFp: 784c25d077f5
+  - id: 0055-5
+    name: 沙箱 iframe 显示
+    theme: explainers
+    versions:
+      - v: 1
+        text: 图解在只给 allow-scripts、禁网的 iframe 里显示，父页只接受来自该 iframe 的消息
+        basedOn: [ SP7 ]
+        rules: [ EX-3, EX-4, EX-5 ]
+        state: current
+        at: 2026-10-30
+    source:
+      - doc: docs/adr/0055-explainer-is-module-info.md
+        heading: [ 结论, 5. 在资料区以沙箱 iframe 显示（EX-3、EX-4、EX-5） ]
+        fp: efe245625dcd
+        conclusionFp: 9de3bf15a5f0
+  - id: 0061-2
+    name: 名称行的图解入口
+    theme: explainers
+    versions:
+      - v: 1
+        text: 有图解的模块在身份卡名称后附「图解 ›」，单击以预览标签打开
+        basedOn: [ SP1 ]
+        state: current
+        at: 2026-11-04
+    source:
+      - doc: docs/adr/0061-sticky-id-card-and-explainer-shortcut.md
+        heading: [ 结论, 2. 名称行的「图解 ›」（CD-3 扩展） ]
+        fp: 1aea85af9a00
+        conclusionFp: c99f7b9df75f
+  - id: 0063-8
+    name: 重讲图解唯一写例外
+    theme: explainers
+    versions:
+      - v: 1
+        text: 当前版本上的重讲只动讲法不动事实，按三问判别放行，走题解流水线，讲法要求随题解存
+        basedOn: [ SP2, SP3 ]
+        state: old
+        at: 2026-11-05
+      - v: 2
+        text: 界面唯一的写入例外是单个模块重讲图解，只写图解读物，判别与依据通过才替换
+        basedOn: [ SP2 ]
+        rules: [ PO-5, DR-8 ]
+        state: current
+        at: 2026-12-01
+    source:
+      - doc: docs/adr/0063-dialogue-drafting-change-items-task-list.md
+        heading: [ 决策 ]
+        para: 9
+        fp: 1955593a356e
+        conclusionFp: 07b56090607d
+      - doc: docs/adr/0098-standalone-product-and-agent-interface.md
+        heading: [ 决策, 3. 动作边界（取代 10 原 S9、ADR-0094 决策 1「人只在 GIX 决定」） ]
+        fp: 385147138fd6
+        conclusionFp: 07b56090607d
+  - id: 0069-1
+    name: 图解存在设计里
+    theme: explainers
+    versions:
+      - v: 1
+        text: 设计阶段的图解存在设计目录（模块各一份、整份设计一份），AI 拥有、不登记指纹、不进 lint:model
+        basedOn: [ SP2, SP8 ]
+        rules: [ EX-11 ]
+        state: current
+        at: 2026-11-13
+    source:
+      - doc: docs/adr/0069-design-stage-explainers.md
+        heading: [ 决策 ]
+        fp: c72efe9b9972
+        conclusionFp: faf264b17119
+  - id: 0069-2
+    name: 设计优先回落当前版本
+    theme: explainers
+    versions:
+      - v: 1
+        text: 草图里的图解标签先取设计里的，模块没有时回落到当前版本并标出；设计图解不回落
+        basedOn: [ SP4 ]
+        rules: [ EX-12, EX-13 ]
+        state: current
+        at: 2026-11-13
+    source:
+      - doc: docs/adr/0069-design-stage-explainers.md
+        heading: [ 决策 ]
+        fp: c72efe9b9972
+        conclusionFp: 2ca636ed4ab8
+  - id: 0069-3
+    name: 设计图解固定三段
+    theme: explainers
+    versions:
+      - v: 1
+        text: 设计图解固定为改之前、改之后、怎么变过来三段，决定与血缘用 data-note 引用设计记录
+        basedOn: [ SP1 ]
+        rules: [ EX-19 ]
+        state: current
+        at: 2026-11-13
+    source:
+      - doc: docs/adr/0069-design-stage-explainers.md
+        heading: [ 决策 ]
+        fp: c72efe9b9972
+        conclusionFp: af3213e95443
+  - id: 0069-4
+    name: 引用按设计索引解析
+    theme: explainers
+    versions:
+      - v: 1
+        text: 设计里图解的引用按设计的索引解析，新模块也能点，单击在草图上选中
+        basedOn: [ SP4 ]
+        rules: [ EX-14 ]
+        state: current
+        at: 2026-11-13
+    source:
+      - doc: docs/adr/0069-design-stage-explainers.md
+        heading: [ 决策 ]
+        fp: c72efe9b9972
+        conclusionFp: 70946107f48b
+  - id: 0069-5
+    name: 设计图解按设计盖依据
+    theme: explainers
+    versions:
+      - v: 1
+        text: 设计图解的依据 d1 由页面按设计索引盖，模块依据另含自己的关系；不一致标「可能过期」
+        basedOn: [ SP3 ]
+        rules: [ EX-15, DL-81 ]
+        state: current
+        at: 2026-11-13
+    source:
+      - doc: docs/adr/0069-design-stage-explainers.md
+        heading: [ 决策 ]
+        fp: c72efe9b9972
+        conclusionFp: 157c90da03b6
+  - id: 0069-6
+    name: 图解经对话一轮生成
+    theme: explainers
+    versions:
+      - v: 1
+        text: 设计图解经对话的一轮生成，协议加图解块，HTML 原样段跟在块后不进 JSON
+        basedOn: [ SP2 ]
+        state: old
+        at: 2026-11-13
+      - v: 2
+        text: 设计图解由智能体经对话的一轮写入，协议加图解块，HTML 原样段跟在块后不进 JSON
+        basedOn: [ SP2 ]
+        rules: [ DL-80, DL-82, DL-83 ]
+        state: current
+        at: 2026-12-03
+    source:
+      - doc: docs/adr/0069-design-stage-explainers.md
+        heading: [ 决策 ]
+        fp: c72efe9b9972
+        conclusionFp: a6c04d1209ac
+  - id: 0069-7
+    name: 归档带图解到实现
+    theme: explainers
+    versions:
+      - v: 1
+        text: 归档时模块图解复制到当前版本作初稿并去掉设计依据，同名不覆盖、模块不在不复制
+        basedOn: [ SP8 ]
+        rules: [ EX-16 ]
+        state: current
+        at: 2026-11-13
+    source:
+      - doc: docs/adr/0069-design-stage-explainers.md
+        heading: [ 决策 ]
+        fp: c72efe9b9972
+        conclusionFp: 57bd57435cdf
+  - id: 0079-1
+    name: 图解跟主语
+    theme: explainers
+    versions:
+      - v: 1
+        text: 图解标签显示主语的图解：选中模块即它，没选中时非根张取挂载模块、根张取设计图解
+        basedOn: [ SP1 ]
+        rules: [ EX-12 ]
+        state: current
+        at: 2026-11-17
+    source:
+      - doc: docs/adr/0079-explainer-follows-subject-and-batch.md
+        heading: [ 决策 ]
+        fp: a1cd76c5b8f3
+        conclusionFp: 3f8cb0229f33
+  - id: 0079-2
+    name: 设计图解临时入口
+    theme: explainers
+    versions:
+      - v: 1
+        text: 模块图解顶部给「设计图解 ›」临时看整份设计，主语一变即回到主语的图解
+        basedOn: [ SP1 ]
+        rules: [ EX-20 ]
+        state: current
+        at: 2026-11-17
+    source:
+      - doc: docs/adr/0079-explainer-follows-subject-and-batch.md
+        heading: [ 决策 ]
+        fp: a1cd76c5b8f3
+        conclusionFp: 8d6153ce7b4c
+  - id: 0079-3
+    name: 缺图解交给智能体
+    theme: explainers
+    versions:
+      - v: 1
+        text: 检查单可为缺图解的新模块逐个排队生成，每轮先把锚点改到该模块，可随时停
+        basedOn: [ SP1 ]
+        state: old
+        at: 2026-11-17
+      - v: 2
+        text: 检查单列出缺图解的新模块，生成由智能体逐个执行，界面只给「复制给智能体」
+        basedOn: [ SP1 ]
+        rules: [ EX-21 ]
+        state: current
+        at: 2026-12-03
+    source:
+      - doc: docs/adr/0079-explainer-follows-subject-and-batch.md
+        heading: [ 决策 ]
+        fp: a1cd76c5b8f3
+        conclusionFp: 04e0f8cce501

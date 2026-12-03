@@ -1,6 +1,6 @@
 # ADR-0028：产品定位与原则
 
-- 状态：已采纳（已实现，第五轮 T0–T4）
+- 状态：已采纳（已实现，第五轮 T0–T4）；后果中模块 `adrs` 决策链接（E9）被 [ADR-0099](./0099-principle-support-chain.md) 取代（模块以 `conclusions` 引结论）
 - 日期：2026-10-24
 - 决策人：项目负责人（第四轮后与协调者四轮问答，2026-10-24 认可）
 - 关联：[docs/system/README.md](../system/README.md)（正文）；[docs/README.md](../README.md) §1、§2；01 §1、§2；修订 [ADR-0020](./0020-local-workbench.md) 的定位叙事（「看见 · 对照 · 守住」保留为功能分组，产品目标以 docs/system 为准）；由本文引出 [ADR-0026](./0026-relations-are-interactions.md)、[ADR-0027](./0027-module-roles.md)；与 [ADR-0019](./0019-human-owned-writes.md)、[ADR-0022](./0022-relation-semantics.md)、[ADR-0023](./0023-sketch-reviewed-and-evolution.md)、[ADR-0025](./0025-sketch-as-thinking-medium.md) 的结论一致，原则上溯到本文

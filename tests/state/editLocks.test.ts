@@ -10,7 +10,6 @@ import { loadModel, seedFromBaseline, sketchText, type DesignStatus } from '../.
 import { createDeskState, type ModelPayload, type ModelWriter } from '../../src/state/useDeskState'
 import { NO_WRITER } from '../../src/state/sync/writer'
 import type { AgentTransport } from '../../src/state/desk/dialogue'
-import { AI_BUSY } from '../../src/state/desk/edit/commands/commands'
 
 const SYSTEM = { path: 'system.yaml', text: 'system: { id: sys, name: S }' }
 const BASE = {
@@ -71,89 +70,6 @@ async function setup(status: DesignStatus = 'draft') {
   await desk.init()
   return { desk, writes, stops }
 }
-const flush = () => new Promise(r => setTimeout(r, 0))
-const refused = (r: unknown) => expect(r).toMatchObject({ ok: false, reason: AI_BUSY })
-
-describe('DL-101 AI 回合中：会改草图或丢弃改动的入口全部被锁，停止可用', () => {
-  it('入口 → 受锁（逐个）；锁住时会话、编号表与文件都不动；只读的照常；停止后恢复', async () => {
-    const { desk, writes, stops } = await setup()
-    const e = desk.edit
-    // 进入 AI 回合前先有一处没保存的改动（放弃会丢掉它）与一轮可撤回的东西
-    expect(e.restratify('core.a.x', 'low')).toMatchObject({ ok: true })
-    desk.dialogue.send({ text: '整理一下', mode: 'edit', images: [] })
-    await flush()
-    expect(e.aiBusy.value).toBe(true)
-    const before = e.session.value
-    const table = e.changes.table.value
-
-    // 编辑操作（页头工具、面板表单、右键菜单都走这些命令 → run）
-    refused(e.addModule('W', 'w'))
-    refused(e.edit({ op: 'addStratum', parent: 'core.a', name: '中', id: 'mid' }))
-    refused(e.connect('core.a.y', 'core.a.z', 'queries'))
-    refused(e.updateModule('core.a.y', { responsibility: '改' }))
-    refused(e.rename('core.a.y', 'yy'))
-    refused(e.merge(['core.a.y', 'core.a.z'], 'YZ', 'yz'))
-    refused(
-      e.split('core.a.y', [
-        { name: 'Y1', id: 'y1' },
-        { name: 'Y2', id: 'y2' },
-      ]),
-    )
-    refused(e.demote('core.a.z', 'core.a.y'))
-    refused(e.promote('core.a.z'))
-    refused(e.setAbstraction('新原则'))
-    refused(e.addReference('core'))
-    refused(e.remove(['core.a.z']))
-    refused(e.run({ op: 'edit', sketch: 'core.a', edit: { op: 'removeRelation', id: 'r.xy' } }))
-    expect(e.restratify('core.a.y', 'top')).toMatchObject({ ok: false, reason: 'AI 回合中不能拖动' })
-    expect(e.restratifyRefusal('core.a.y')).toBe('AI 回合中不能拖动')
-    // 撤销 / 重做
-    expect(e.undo()).toBe(false)
-    expect(e.redo()).toBe(false)
-    // 保存、复制展开指令
-    expect(await e.save()).toMatchObject({ ok: false, error: AI_BUSY })
-    refused(await e.saveAndHandToAi())
-    // 放弃、重新加载并重放（Codex 1）
-    expect(e.dropRefusal()).toBe(AI_BUSY)
-    refused(await e.discard())
-    expect(await e.replayOnReload()).toEqual({ failed: [], reason: AI_BUSY })
-    // 退出 / 离开草图
-    expect(e.leaveRefusal()).toContain(AI_BUSY)
-    expect(e.exit(true)).toBe('locked')
-    expect(e.active.value).toBe(true)
-    // 撤回一项 / 一轮
-    expect(e.changes.withdrawItem(1)).toMatchObject({ ok: false, reason: AI_BUSY })
-    // 认可、回到起草、放弃设计、归档
-    expect(e.approval.acceptBlocked.value).toBe(AI_BUSY)
-    refused(await e.approval.accept())
-    refused(await e.approval.abandon())
-    refused(await e.approval.withdraw())
-    expect(e.approval.archiveBlocked.value).toBe(AI_BUSY)
-    refused(await e.approval.archive())
-
-    // 什么都没变
-    expect(e.session.value).toBe(before)
-    expect(e.changes.table.value).toBe(table)
-    expect(e.dirty.value).toBe(true)
-    expect(writes).toEqual([])
-
-    // 只读的照常：对比口径
-    e.setCompareMode('current')
-    expect(e.compareMode.value).toBe('current')
-    e.setCompareMode('baseline')
-
-    // 停止可用；停止后全部恢复
-    desk.dialogue.stop()
-    await flush()
-    expect(stops).toHaveLength(1)
-    expect(e.aiBusy.value).toBe(false)
-    expect(e.leaveRefusal()).toBeNull()
-    expect(e.undo()).toBe(true)
-    expect(e.redo()).toBe(true)
-    expect(await e.discard()).toEqual({ ok: true })
-    expect(e.dirty.value).toBe(false)
-  })
-})
 
 describe('DL-101 认可锁定时', () => {
   it('编辑与撤销被锁；没有未保存改动时放弃 / 重放只是重读、放行；离开草图放行；复制展开指令被锁', async () => {

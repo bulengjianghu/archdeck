@@ -20,18 +20,20 @@ model/<项目>/
   explainers/<模块 ID>.html 图解：讲「这个机制为什么这样设计」的一份自包含 HTML（可选的第二趟，§3.11）
   source-ignore.yaml       忽略清单 sourceIgnore：不属于任何模块的源码文件（§3.7）
   rules.yaml               架构规则 rules：架构师的意图，AI 重新生成时不改动（§3.8）
+  principles/              原则目录（第二十九轮，§3.12）：goals.yaml（目标）、principles.yaml（主题、原则、来源声明）、conclusions/*.yaml（结论与版本、来源锚点）；人拥有，只经设计改
   reviewed.yaml            确认记录 reviewed：架构师确认过哪些模块、确认时的指纹与摘要，AI 重新生成时不改动（§3.9）
   designs/<设计>/          设计版本（§5）：sketches/<挂载点>.yaml（架构师的草图，每个挂载点一张）+ changes.json（改动项编号表，页面维护、不登记指纹）+ notes/（设计说明，AI 拥有）+ design.yaml + r<N>/（可选的展开快照，每轮的说明在 r<N>/revision.yaml），读取当前版本时跳过
-  governance/              基线 baseline.json、拦截记录 ledger.jsonl、人拥有文件的指纹 owned.json，由命令行与 agent 接口写，不属于描述，读取时跳过（§4）
+  governance/              基线 baseline.json、拦截记录 ledger.jsonl、人拥有文件的指纹 owned.json、决定记录 decisions.jsonl 与原话附件 decisions/、写锁 .write.lock、写日志 .write-journal.json、本机文件的忽略清单 .gitignore（§6，第二十八轮），由命令行、agent 接口与页面认可写，不属于描述，读取时跳过（§4）
 ```
 
 **谁拥有哪个文件**（B1、B6、X6，ADR-0019、ADR-0023）：
 
-| 拥有者 | 文件 | 页面 | 指纹 |
+| 拥有者 | 文件 | 谁来写（第二十八轮 ADR-0098，待实现） | 指纹 |
 |---|---|---|---|
-| AI（按代码生成） | `system.yaml`、`modules/`（骨架之下）、`actors.yaml`、`scenarios/`、`explainers/`（图解，§3.11）；设计版本各轮快照 `designs/<设计>/r<N>/`，含该轮说明 `revision.yaml`（E8）；设计说明 `designs/<设计>/notes/`（第二十一轮波 2）、设计里的图解 `designs/<设计>/explainers/`（第二十四轮，§3.11a）与讲法要求 `explainers/<模块 ID>.notes.md`（第二十一轮波 1，ADR-0063） | 只读（notes / 讲法要求由架构台在对话里写入） | — |
-| 人（架构师、负责人） | 草图：`intent/*.yaml`（骨架等持久草图）、`designs/<设计>/sketches/*.yaml`；`rules.yaml`（AI 重新生成时不改动，§3.8）；`source-ignore.yaml`（忽略项）；`designs/<设计>/design.yaml`（目标、状态、基线、ADR、认可偏差 `accepted`、评审意见 `revisions[].feedback`——不含每轮说明，E8）；`reviewed.yaml`（确认记录，§3.9） | 只追加：例外、忽略项、评审意见（该轮没有条目时新建，B2）、认可偏差；确认记录追加或按模块更新（Z1）；归档 / 晋升改设计状态、晋升时整份替换持久草图；草图在画布编辑后按设计整份覆盖、新建设计，级联改名与删除只限 `designs/<设计>/sketches/*`（B6、B7、X7）；其余由人编辑。`designs/<设计>/changes.json` 由页面随编辑会话维护（手改也可以，DL-3），**不登记指纹** | 记在 `governance/owned.json`：人改完后 `npm run arch -- own` 登记，页面写入自动更新，`lint:model` 不符即报错 `owned.changed`；`changes.json`、`estimate.json`、`notes/`、`*.notes.md` 不在指纹清单里 |
-| 命令行与 agent 接口 | `governance/` | 只读 | — |
+| AI（按代码生成） | `system.yaml`、`modules/`（骨架之下）、`actors.yaml`、`scenarios/`、`explainers/`（图解，§3.11）；设计版本各轮快照 `designs/<设计>/r<N>/`，含该轮说明 `revision.yaml`（E8）；设计说明 `designs/<设计>/notes/`（第二十一轮波 2）、设计里的图解 `designs/<设计>/explainers/`（第二十四轮，§3.11a）与讲法要求 `explainers/<模块 ID>.notes.md`（第二十一轮波 1，ADR-0063） | 智能体经 CLI / MCP：当前描述 `modules/`、`scenarios/` 与 `source.commit` 只经 `describe write`（ADR-0098 修订 B1，AP-37；不手改），图解 `explainer write`，设计记录 `design note`；页面只在「重新讲」时写单个模块的图解与讲法要求（PO-5） | — |
+| 人（架构师、负责人） | 草图：`intent/*.yaml`（骨架等持久草图）、`designs/<设计>/sketches/*.yaml`；`rules.yaml`（AI 重新生成时不改动，§3.8）；`source-ignore.yaml`（忽略项）；`designs/<设计>/design.yaml`（目标、状态、基线、ADR、认可偏差 `accepted`、放行 `waivers`、评审意见 `revisions[].feedback`——不含每轮说明，E8）；`reviewed.yaml`（确认记录，§3.9）；`intent/roles.yaml`（角色） | **意图归人、执笔归智能体**：草图、设计目标、设计状态（回到起草、放弃）、角色由智能体经 CLI / MCP 按人的意思写（关口动作带人的原话，DR-5），写入层原子落盘（AP-5、WR-5）。**指纹（ADR-0098 G0-1 c）**：起草中设计的草图不登记，人在界面认可时登记（认可 = 人接手），回到起草时去掉；`design.yaml`、`intent/roles.yaml` 等经写入层写时同步登记。**页面只写认可类**（PO-2）：设计认可（`approval`、`status`）、认可偏差（`accepted`）、写理由放行（`waivers`）、确认记录追加或按模块更新（Z1）、例外与忽略项（只追加、必须写理由）。评审意见不再由页面写（PO-6）。`designs/<设计>/changes.json` 随写入维护（DL-3），**不登记指纹**；人手改任何人拥有的文件后仍要 `arch own` | 记在 `governance/owned.json`：写入层与页面认可自动更新，人手改后 `npm run arch -- own` 登记，`lint:model` 不符即报错 `owned.changed`；**起草中设计的 `sketches/*.yaml` 不登记、不查**（认可时登记，G0-1）；`changes.json`、`estimate.json`、`notes/`、`notes.yaml`、`*.notes.md` 不在指纹清单里 |
+| 人（原则，第二十九轮） | `principles/`（目标、原则、结论，§3.12） | 只经设计改（ADR-0099 E3）：设计认可只在设计副本里写目标态，归档时才写进根目录、转现行，与意图晋升同一次写入（CL-10）；首次回填由智能体 `principles write --bootstrap` 写（AP-76），之后不再经它写 | 记在 `owned.json`：写入层自动更新；回填后人 `arch own` 登记 |
+| 命令行、agent 接口与页面认可 | `governance/`（含决定记录 `decisions.jsonl`，§6） | 页面认可写决定记录、own、baseline（PO-8）；其余只读 | — |
 
 - 骨架只描述层、第二级模块与第二级之间的关系（自草图 v2 起，根草图带第二级关系，晋升后由骨架拥有；`modules/` 里同 ID 的关系只能补 `interface`、`payload`、`via` 等骨架没写的字段）；AI 只能用 `parent: <第二级 ID>` 往骨架之下挂子模块，对骨架里的模块只能补草图没写的字段，不得重定义已写的字段（X1，`lint:model` 报 `sketch-redefined`）。没有 `intent/skeleton.yaml` 的旧描述仍可把层写在 `modules/layers.yaml`（兼容期）。
 - 一个区域文件对应一位生成者负责的范围，互不改写，便于并行生成和局部重新生成。
@@ -196,7 +198,7 @@ system:
 - **出现层规则违规时**：先按 `admits` 判成员是否归错；归属无误就是依赖本身错了，改代码，不为消违规挪层、不改 `rules.yaml`。
 - 算出的依赖深度（`arch tiers`）只是证据，不写成层；它只决定没分层时节点的上下位置。没分层、子模块多于 7 个的层次，画布角落给「这一级还没分层 · 据此起草 ›」（ST-13）。
 
-**次序规则**（ST-11）：同一层次的单向约束写在 `intent/strata.yaml` 顶层 `orders:`（与 `strata:` 并列；草图写 `sketch.orders`），违反即违规（U20），不画形状：
+**次序规则**（ST-11）：同一层次的单向约束写在 `intent/strata.yaml` 顶层 `orders:`（与 `strata:` 并列；草图写 `sketch.orders`），违反即违规（U20），不画形状。**次序规则只能引用已生效的模块**：设计里新建的模块在实现、归档之前不能写进当前版本的 `orders`（`lint:model` 报 `order.unknown`）——要约束新模块，写在设计草图的 `sketch.orders` 里随认可走，或者等它实现后再加：
 
 ```yaml
 orders:
@@ -287,6 +289,7 @@ orders:
   ```
 - **status**：已落地写 `current`（可省略）；蓝图中有、代码中未落地写 `target`；计划移除写 `deprecated`。
 - **codeRefs / docRefs**：相对源码根目录（§3.7）的路径或 glob（`*`、`**`、`?`、`{a,b}`；不带通配符的路径匹配同名文件或整个目录）、设计文档路径。
+- **conclusions**（第二十九轮，M35，§3.12）：这个模块的边界落实的结论（ID 列表），取代 `adrs`；不变式同样用 `conclusion` 取代 `adr`。旧字段照读、提示迁移。
 - **adrs**（E9）：与这个模块相关的架构决策，写 ADR 编号的整数列表，如 `adrs: [25, 27]`（不要写 `0025`——YAML 会按八进制读）；只写确实针对这个模块（或它的直接子模块的划分）做出的决策，不为祖先的决策重复写；ADR 文件在源码根目录 `docs/adr/<四位编号>-*.md`，找不到时报 `module.adr-missing`。
 - **entry**：模块对外入口不符合约定（模块目录下的 `index.ts`，或其 `package.json` 的 `exports` / `main`）时才写，相对源码根目录（G10）。
 
@@ -525,6 +528,15 @@ reviewed:
 
 全部人拥有，纳入指纹门禁（§4）。
 
+#### 外部草图：挂载点怎么选（SK-5、SV-1；原契约 X4 §4.2、X9 §9.2，现见 agent-interface §1 C3）
+
+不在描述里的约定草图（智能体手里的一份改动意图），由调用方写成临时文件传给 `arch sketch-check --sketch` / `arch sketch validate`。它和设计草图同一格式，区别只有两条：**不套用「待重连」**（X16），**可以挂在层上**。挂载点这样选：
+
+1. **挂在约定要动的那一层的父模块上**：草图的每条关系至少有一端是挂载点的直接子模块（或草图里写了的模块）；另一端可以在挂载点之外（跨边界的关系，写现有的模块 ID）。例：约定「方案档案经调用上下文取配置」——调用上下文是 `base.tools.context`，就挂在 `base.tools` 上，另一端写 `flow.start.plan`。
+2. **端点写描述里现有的模块 ID**，不必把它们再写进 `modules`；只有新建的模块、要改字段的模块才写进 `modules`。端点在描述和草图里都没有的关系没法核，`sketch-check` 把它列进 `parseIssues`（不再静默跳过，联调 48 A-1）。
+3. **不要挂在 `root` 上画更深的模块**：根草图只画层与层的直接子模块（X9），关系两端都更深时 `sketch validate` 报格式错误，`sketch-check` 还会和骨架（持久草图）报矛盾。约定跨了几层时，挂在最近的公共父模块上（可以是层本身，如 `base`）。
+4. 一张约定只画一个层次；动到几处互不相干的地方时，拆成几张、分别核。
+
 #### 改动项编号表（`changes.json`，DL-3、DL-24）
 
 对话起草（ADR-0063）里**一处改动一个号，图上和清单里是同一个号**：相对设计基线的变更按血缘聚合为改动项（X11、X17、DL-23），编号记在 `designs/<设计>/changes.json`——设计目录下**页面维护**的小文件：
@@ -673,6 +685,88 @@ sketch:
 - 旧写法 `kind: layer`（ADR-0052 之前的层）由 Loader 迁移（M26）：根下的层读作根的单成员层，非根层级的层溶解为父模块的 `strata`（提醒 `layer.nested`）。新写的描述一律用 `strata`。
 - 草图版本（页面上把一个设计的草图当版本打开）载荷为 `system.yaml` + 持久草图 + 该设计的各张草图（`sketches/<mount>.yaml`）+ `references.yaml`（草图引用、草图里没有的外部模块，取自当前版本，只读，X19），自成一份可加载的描述。
 
+### 3.12 原则、结论与来源（第二十九轮，ADR-0099、ADR-0101）
+
+支撑链：目标 → 原则 → 结论 → 落点。只抽**驱动结构的结论**：一篇 ADR 拆成它真正定下的几条决定，每条一句人话；背景、选项、过程不抽（CL-1）。
+
+```yaml
+# principles/goals.yaml
+goals:
+  - id: GO1
+    name: 感知
+    text: 让架构师在有限认知带宽内维持正确的系统心智模型
+    notGoal: 把全部信息摆出来让人自己过滤          # 可省：反面（不做）
+    source: [{ doc: docs/system/README.md, heading: ['2. 目标'], para: 1, fp: 3f9a1c0b2d4e }]
+```
+
+```yaml
+# principles/principles.yaml
+themes:                                   # 主题：结论的分组标签，履历按它筛选
+  - { id: ownership, name: 谁拥有什么 }
+  - { id: say, name: 人的输出 }
+sources:
+  readonly: ['docs/adr/**']               # 来源（只读）：结论修订后不报文档落后（AN-5、AN-6）
+principles:
+  - id: SP2
+    name: 意图·描述·代码分开
+    text: 人拥有意图，AI 拥有描述，代码是裁判：三者分开存放、可区分、互相核验
+    for: [GO2]                            # 为了（至少一个目标）
+    source: [{ doc: docs/system/README.md, heading: ['4. 原则'], para: 1, fp: … }]
+```
+
+```yaml
+# principles/conclusions/ownership.yaml —— 文件名任取，习惯按主题分
+conclusions:
+  - id: 0019-1                            # 来自 ADR：<四位>-<序>（显示 0019·1）；设计里新生：<设计 ID>-d<N>
+    name: 界面只看、问、说、认可
+    theme: ownership
+    versions:
+      - v: 1
+        text: 页面只追加人拥有的文件
+        basedOn: [SP2]                    # 基于：原则或结论，至少一个
+        state: old
+        at: '2026-10-20'
+      - v: 2
+        text: 界面只看、问、说、认可；写入都走智能体
+        basedOn: [SP2, SP1]
+        for: [GO2]                        # 可省：直接为了某个目标
+        rules: [PO-2, PO-3]               # 可省：落到本项目的领域规则编号（D2）
+        state: current                    # current | target（已认可未实现）| old
+        at: '2026-12-01'
+        commit: 0e4c6bae…                 # 实现那次提交（40 位），target 没有
+        design: dethrone                  # 经哪个设计
+        decision: d3
+    supersedes: []                        # 可省：本条接替的结论（旧的整条失效）
+    source:                               # 可省：来源段落锚点（AN-1）
+      - doc: docs/adr/0098-standalone-product-and-agent-interface.md
+        heading: ['决策', '2. 界面只有三种动作：看、问、认可']
+        para: 1
+        fp: 8c21d4e0aa17                  # 段落指纹（AN-2）
+        conclusionFp: 5b0e9f3c2a11        # 锚定时这一版结论文字的指纹（AN-4）
+```
+
+落点一侧引结论（M35，取代 `adrs` 与不变式 `adr`）：
+
+```yaml
+# modules/<区域>.yaml
+- id: access.write
+  conclusions: [0019-1, 0098-3]           # 这个模块的边界落实哪些结论；可写 0019-1@v1 钉版本
+  invariants:
+    - { text: 写入只经写入层一个入口, conclusion: 0098-5 }
+# rules.yaml
+rules:
+  - { id: order, …, conclusion: 0090-2 }
+```
+
+- **怎么拆**：一条结论 = 一个可核验的决定（读代码或描述能判断它成立不成立）；「为了 X」写成 `for`，「因为 Y 原则」写成 `basedOn`，不写进 `text`。拿不准基于哪条原则时不写——留给体检（C4-2）出「无根」清单，不编造。
+- **主题**：一条结论一个主题；新主题先在 `themes` 登记；主题 ID 须合契约的 `THEME_ID`（字母或数字开头，只含字母、数字、`.`、`_`、`-`，不含路径分隔），不合的写入被拒（终审 R-03）。
+- **决定的 `basis` 写法**（§5）：修订写 `revises` 与新文字；取代写 `supersedesConclusions` 且同时立接替者 `conclusion`；修订可同时取代别的结论（取代在归档时生效）；新立结论的 ID（写了或默认 `<设计>-<决定>`）不得撞已有结论；`revises` 只认目录里已有的结论；同一设计里一条结论只由一条决定立或修订；形状不对的写入被拒、检查单 `decision.shape` 拦认可（M37）。
+- **目标态**：已认可未实现的修订只在设计副本里（`state: target`），根目录不写；有目标版时上一版仍是现行（CL-5、CL-10）。
+- **修订与取代**（M4）：同一条结论改了说法 → 加一个版本（编号不变）；另立一条接替 → 新结论 `supersedes`。都只经设计（§5 决定的 `basis`）；回填时历史上的修订关系按 ADR 头部的「取代 / 修订」如实写成版本与 `supersedes`。
+- **落点写法**（锚点与核对里引落点）：模块 `m:<模块>`、不变式 `m:<模块>#inv<k>`、`rules.yaml` 的规则按它所在位置写 `u:module:<模块>` 或 `u:order:<父>/<规则>`、领域规则行 `sd:<文档>#rule:<编号>`。
+- **来源**：从文档抽出的结论写 `source`；指纹由命令行算（`npm run arch -- anchor check` 给出建议值），不手算。
+- `lint:model` 检查：失效引用、基于成环、锚点失效（错误）；引用旧版本 / 已取代、无人引用的原则、锚点漂移、无落点的结论进核对（TD-29）；「声称落实却违反」「依据变了」不另出件，给原有的违规件、需复核件加原则标签（CL-7、CL-8）；旧字段 `adrs`、不变式 `adr` 提示迁移（info）。
+
 ### 3.11 图解（可选的第二趟）
 
 图解是附在模块上的一份自包含 HTML（EX-1–EX-10，ADR-0055；LY-14，ADR-0064），回答「**这个机制为什么这样设计**」。它不是第二份描述：结构、行为与事实归架构台（视图区的「描述」标签），图解只讲原理与理由，**多图少文、不含事实**。先按 §3.1–§3.10 生成 YAML，再针对入选模块做这一趟。
@@ -720,6 +814,8 @@ npm run arch -- explainer <模块 ID> --project <项目> --write
 
 它在图解的 head 里写入 `<meta name="arch-basis" content="v1 …">`：本模块的描述、子模块的 summary / invariants 与子模块之间的关系，按项各一个指纹。之后这些依据变了，架构台标「基于旧描述 · N 处改动」，`lint:model` 报 `explainer.stale`；按改动核对图解的讲法，讲法仍成立或改好后再执行一次上面的命令。不要手改 `arch-basis`。
 
+**来历（EX-22）**：图解沉淀自哪次改动（比如合入后 `stale` 报出的过期更新），写好、按改动核对完后另执行 `npm run arch -- explainer <模块 ID> --project <项目> --origin <来源说明或提交号> [--origin-url <链接>]`，在 head 里写入 `<meta name="arch-origin" content="v1 task=…">`。它**不进 `arch-basis`**、不影响过期判定；不要手改。
+
 **已知限制**：依据只覆盖描述（模块与关系）。讲到**界面规则**的图解（如视图区按情境排布 LY-11、打开场景即切交互 LY-6、主语回退 LY-7a）讲的是 docs/02 里的工具规则，不进指纹——这些规则以后改了，图解不会标「基于旧描述」，改规则时要顺手查一遍讲界面的图解（`present.*`、`state.transition`、根）。另外父模块的图解只能引用直接子模块（R5.3），根图解讲跨层流程时只能按层讲、点不到深处的子模块。
 
 **讲法要求（DL-8、DL-16，第二十一轮）**：当前版本上「重讲」（ADR-0063，DA-4）的讲法要求存 `explainers/<模块 ID>.notes.md`——AI 拥有、**不登记指纹**（不在 X6 的人拥有清单里）；纯文本，一条意见一行，逐条可读；重讲走同一条题解流水线（同一模板、同一套检查、同一个依据指纹），讲法要求作为意见喂给它，并随上下文带上、**累积**——第二次重讲带第一次的要求，事实变了重写题解时意见仍生效。讲法要求不进 `arch-basis` 依据（它讲的是「怎么讲」，不是「讲什么」），改它不算改动图解依据。重讲由架构台辅助栏的对话发起：agent 一并产出这次的讲法要求与按要求重新生成的题解，架构台判别放行后代写题解、盖依据、追加讲法要求（文件以 `# 讲法要求 · <模块 ID>` 开头，每条一行 `- …`）。
@@ -754,20 +850,20 @@ npm run arch -- own            # 人改完 intent/、designs/*/sketches/、rules
 ```
 
 - 必须 0 个错误；提醒逐条处理：缺职责要补；引用其他区域尚未定义的接口 / 数据结构时可暂留；源码归属警告按 §3.7 处理；场景证据文件不存在（`scenario.evidence`）按 §3.6 改正路径。
-- 人拥有的文件由指纹门禁守住：`lint:model` 报 `owned.changed` 时说明有人拥有的文件在登记后被改动（多半是 AI 重新生成时碰了它）——由人核对后恢复，或确认改动后再 `arch own`；`owned.unregistered` 提醒有人拥有的文件还没登记。AI 不得运行 `arch own`。
+- 人拥有的文件由指纹门禁守住：`lint:model` 报 `owned.changed` 时说明有人拥有的文件和登记时不一样了（不论是人改的还是 AI 碰的）——由人核对后恢复，或确认改动后再 `arch own`；`owned.unregistered` 提醒有人拥有的文件还没登记。AI 不得自行运行 `arch own`：只在 GIX 卡上有人的决定记录后由执行机执行、提交说明写卡号（ADR-0094），否则交给人。
 - 描述契约（M27–M31，ADR-0053）：摘要行的「契约」一段要做到——有职责的模块全有 `summary`（核心缺 0）、关系全有 `purpose`、超长 0；核心模块与有内部分层的模块有 `invariants`。这些提示是 info、不作为门禁，明细在返工清单（`npm run arch -- issues`）里。
 - 图解（§3.11）：`lint:model` 的 `explainer.*` 提醒逐条处理——指向不存在的模块是错误；`explainer.stale` 先核对讲法，再按 §3.11 写入依据。
 - 按代码重新生成当前版本后，更新 `system.yaml` 的 `source.commit` 与 `source.generatedAt`；对活动草图跑 `sketch-check`，偏差按草图修正描述（X5）。
 - `lint:model` 一并检查代码事实与架构规则（K、U、Y）：基线之外的新增违规（`rule.new`）、环度上升（`cycle.grew`）是错误，要么修代码，要么由架构师裁决后改规则；`fact.unconfirmed` 提醒说明描述里的端口实现者（`implementedBy`；现状为 `implements` 关系）在代码里找不到，或交互关系的两端之间在代码里没有任何依赖（K6），按代码修正描述（确实经端口、总线或通道传递的写 `via`，K5b）——运行时交互经由第三个模块转交时，关系写在实际调用的两端之间（如 `entry → validator`，而不是 `loader → validator`）；未解释的交互（K7，info）只计交互使用（调用、`new`、`extends`、渲染，或把函数、类、组件作为值交出）而没有交互关系覆盖的，只读常量、枚举、只读值的纯值读取不计；按「事实求全、描述求准、呈现求少」（Q12）**补交互，不补依赖**：这次使用是哪种交互就按三问补哪种（§3.4：要结果、无副作用的补 `queries`，交出一件事的补 `commands`，一对多的补 `notifies`，连续数据的补 `streams`；描述写「谁调谁做什么」），只引类型的、只读常量与标签的、借用名称查询这类没有架构含义的不补；实现端口的写进接口的 `implementedBy`，继承与组装是事实（K12、K13），都不补关系（ADR-0029、ADR-0030）。`relation.unclassified`（未分类，info）只提示：AI 按三问给出分类，核心之间的由架构师在草图里确认（M17、X23）；`query.side-effect`（U13）与 `port.no-implementer` / `port.no-user`（U14）按建议改描述或交给架构师。
-- 基线由人生成并提交：
+- 基线由人生成并提交（人在界面认可或在终端执行，ADR-0098 决策 3、PO-8）：
 
 ```bash
 npm run arch -- baseline --project <项目>   # 写 model/<项目>/governance/baseline.json
 ```
 
-## 5. 设计版本：对话起草，认可后出任务单（ADR-0063）
+## 5. 设计版本：智能体起草，人在界面认可，认可后出任务单（ADR-0063；第二十八轮 ADR-0098 改写）
 
-迭代前先出设计、认可后再开发（ADR-0002；ADR-0063 修订：**设计 = 草图 + 可选的展开轮**，对话起草为主路径）。架构师的草图是尺子（§3.10），AI 在对话里一轮一轮改图、每轮应用为编辑会话的一步（可按号撤回）；「交给 AI 展开一轮」的完整快照降为可选预览；认可后同一份改动清单原号变成任务单，代码真的变成草图那样才能归档。旧设计的「评审中」多轮评审循环停用——评审在草图画布上完成（旧设计里已有的各轮照旧读）。
+迭代前先出设计、认可后再开发（ADR-0002；ADR-0063 修订：**设计 = 草图 + 可选的展开轮**；第二十八轮 ADR-0098：**智能体起草、人在界面认可**）。草图是尺子（§3.10），意图归人：人在和自己智能体的对话里定取舍，智能体经 CLI / MCP 写草图（`sketch write`，可按改动项号撤回），每次写入原子落盘、页面实时刷新；页面不编辑。展开轮（`r<N>/` 完整快照）降为可选，只能由智能体按「复制展开指令」生成。认可后同一份改动清单原号变成任务单，代码真的变成草图那样才能归档。旧设计的「评审中」多轮评审循环停用（旧设计里已有的各轮照旧读）。
 
 ```text
 model/<项目>/designs/<设计 ID>/
@@ -778,6 +874,7 @@ model/<项目>/designs/<设计 ID>/
   explainers/                    设计里的图解（§3.11a，AI 拥有、不登记指纹）：<模块 ID>.html 与设计图解 _design.html；归档时模块图解复制到当前版本作初稿
   notes.yaml                     设计记录（下面「设计记录」，AI 拥有，不登记指纹）：讨论里定下的决定、血缘、待定；每轮随上下文包给 AI
   dialogue/                      设计里的对话（DL-51）：transcript.jsonl 每轮一行（请求与结果，接入层写）、photos/<轮次>/ 发问时贴的照片；打开设计的草图时读回恢复，随设计归档
+                                 转录里提议卡的结果 outcome.failed[] 每项可带 op（第几条操作，从 1 数；O4，X29 按操作隔离，1a）；ops 按条计为 1，旧转录按张计的照读
   design.yaml                    人拥有：目标、状态、认可（含各张草图指纹）、基线、ADR、认可偏差、各轮的评审意见
   r1/   system.yaml、intent/、modules/…、revision.yaml   第 1 轮（可选的展开快照）：AI 从当前版本完整复制后按草图扩展；revision.yaml 为本轮说明（AI 拥有）
   r2/   …                        第 2 轮：从上一轮完整复制后按评审意见修改
@@ -786,16 +883,19 @@ model/<项目>/designs/<设计 ID>/
 ```yaml
 design:
   name: DeskState 的编辑会话
-  status: draft                 # draft（起草中）/ accepted（已认可，草图锁定）/ implemented / abandoned；迁移只经页面的动作（DL-32）；reviewing 停用，旧设计照旧读、按起草中迁移
+  status: draft                 # draft（起草中）/ accepted（已认可，草图锁定）/ implemented / abandoned；认可只经页面（PO-2），回到起草、放弃、归档只经 CLI / MCP 带人的原话（DR-5）；reviewing 停用，旧设计照旧读、按起草中迁移
   goal: |                       # 设计目标与范围
+  mount: state.desk             # 可选：设计的挂载点（IA-84）。`design new` 给了挂载点或只有一张草图时写入；设计列表与「设计」页写「挂在 <模块>」。旧设计没有这个字段，页面按 git 找最早同批加入的那张草图推出，推不出只写「N 张草图」
   adr: docs/adr/0003-phase2-dynamic-view.md   # 定稿后记录结论的 ADR（一个或列表，相对源码根目录，E7）
   base: { commit: <新建设计时仓库的 HEAD（草图 v2，05 裁决 3）；旧设计为起草时当前版本的 source.commit>, generatedAt: … }
   accepted:                     # 认可的偏差（X4）：由面板「认可偏差（写理由）」追加；只能认可提醒级偏差
     - { deviation: 'missing-relation:rel.sk.desk-plan', reason: 调用经 DeskState 的派生，不单独建关系, at: '2026-10-22' }
+  waivers:                      # 写理由放行（DL-109、DL-115、DL-121，W4-2）：检查单「结构漏边」里核心模块没有入边的那一项，由页面「写理由放行」追加（写入层 waiveInbound，同一事务写决定记录 inbound.waive）；人拥有、登记指纹；只能放行 waivable 的条目，放行了的不再列
+    - { kind: inbound, module: pipeline.decision.run, reason: 运行与录像由下一阶段的路线接入, at: '2026-12-01' }   # kind 目前只有 inbound；旧写法 check: 'inbound:<模块>' 不再生成
   approval:                     # 认可记录（DL-33）：页面「认可」写入，人不手写；回到起草时去掉 sketches、记 withdrawnAt；归档三关之一是指纹比对（DL-35）
     at: '2026-11-05'
     sketches: { sketches/state.desk.yaml: <内容指纹 SHA-1，与 owned.json 同一算法> }
-  revisions:                    # 只承载评审意见，按 id 对上轮次；条目由「记录评审意见」按需建立（B2、E8）
+  revisions:                    # 只承载评审意见，按 id 对上轮次（E8）；第二十八轮起页面不再记录评审意见（PO-6，B2 待撤），由人直接写本节后 arch own
     - id: r1
       feedback: |               # 架构师对本轮的评审意见，原样记录
 ```
@@ -810,7 +910,7 @@ revision:
 
 ### 设计记录 `notes.yaml`（DL-66–DL-70，ADR-0068；DL-90，ADR-0075、ADR-0076）
 
-讨论里定下的事落进设计，每轮对话固定带给 AI（AI 不再翻整份转录）。AI 拥有、不登记指纹；人在设计面板上能看、能改、能删。模型 `src/model/design/notes.ts`。
+讨论里定下的事落进设计，作为智能体的记忆。AI 拥有、不登记指纹；第二十八轮起由智能体经 `design note` 写（新增、作废、取代），人在「设计」页只看（ADR-0098 取代 0068 决策 3 的改删）。模型 `src/model/design/notes.ts`。
 
 ```yaml
 # designs/<设计>/notes.yaml
@@ -825,6 +925,14 @@ notes:
       at: '2026-11-13T10:00:00Z'
       by: ai                       # ai | human（最后写它的人）
       void: { at: …, reason: … }   # 可省（DL-90）：作废——条目留着留痕，检查单与上下文包不再据它判断；血缘同样可带
+      supersedes: [d15]            # 可省（DL-108，O1；已实现 1a）：本条取代的决定号，字符串列表、只收 d<N>，引用不存在的决定时 noteDecision 这一条不收；被取代的条目不改写，在任务单「照做」与上下文摘要里只留「已被 dM 取代」（DL-107）
+      basis:                       # 第二十九轮（M37、CL-9、SY-11）：决定的根；第二十九轮之后新建的设计里没有 basis 的决定 = 「无根」，拦认可
+        basedOn: [SP1, 0075-1]     # 基于的原则或结论
+        revises: 0075-1            # 可省：修订这条结论（认可后出 target 新版本）
+        supersedesConclusions: []  # 可省：取代这些结论
+        conclusion:                # 可省：本决定立的结论（新立时 id 为 <设计 ID>-d<N>，修订时 = revises）
+          { id: 0075-1, name: 认可前说一说, text: 设计认可前先用自己的话说一遍, theme: say }
+      changes: ['added:module:model.say-record']   # 可省（Q2，SY-13）：本决定覆盖的改动项键
   lineage:                         # 血缘：新 ID ← 旧 ID
     - id: l1
       from: [state.desk.edit.session]      # 旧 ID（合并时多个）
@@ -841,32 +949,38 @@ notes:
       at: …
       by: ai
       closed: { at: …, decision: d2 }      # 结项后才有；decision 可省
-  handoffs:                        # 交接结项（DL-90，ADR-0075）：人在检查单上点的「已做 / 不用做了」
-    - id: h1
+  handoffs:                        # 交接条目（DL-110、DL-114，第二十八轮改写；原 DL-90「人在检查单上点」）：智能体 design handoff --add 加（同一键去重、返回原编号）、--close 带人的原话关（只认 h<N>）；检查单 handoff 类只取开着且不是延后项的条目
+    - id: h1                       # 编号：design handoff --add 时分配，--close 按它关（agent-interface §7.6）
       key: '定一下 X 的名字|core.a.x'      # 交接条目的键（原话 | 去处）
       text: 定一下 X 的名字
       round: 3                     # 可省：第几轮提出的
-      outcome: done                # done（已做）| dropped（不用做了）
+      module: pipeline.decision    # 可省：去处（模块 / 文件 / 命令三选零或多）
+      file: src/pipeline/decision.ts   # 可省：去处之文件
+      command: npm run arch -- gate    # 可省：去处之命令
+      after: merge                 # 可省：合入后才做的事（如不变式，O11）——不拦认可，进任务单延后项（TS-4）
+      outcome: done                # 没有 = 开着（拦认可，延后项除外）；done（已办完）| dropped（放弃这件事）；旧的 open 照读为开着
       at: …
-      by: human
+      by: agent                    # 加项的人；关项另记 closedAt / closedBy，决定记录 design.handoff.close 带人的原话
+  stages:                          # 可省（TS-3、TS-13，C9）：任务阶段的调整，覆盖算法给的建议阶段（TS-10）；智能体经 design note 的 setStage 写，写入时不校验项键，读时丢掉指向不存在的项
+    - { task: 'added:module:pipeline.decision.gate', stage: 2, why: 门控依赖 position 与 hold, at: …, by: agent }
   seq: { d: 3 }                    # 可省：下一个号；只在删过末号时写（号不复用）
 ```
 
 - **读法宽进**（DL-66）：坏条目只丢自己并记原因；`options`、`from`、`to` 写成单个字符串也按一项读；ID 前缀与所在类不符、重复的条目丢掉。
-- **写入**（DL-67）：AI 只经改动块的四个记录操作写——`noteDecision`（可带 `closes: q<N>`，记决定的同时把那条待定结项）、`noteLineage`（同一组 from→to 改写原条，不重复记）、`noteOpen`、`closeOpen`；按 ID 改与删只由人在面板做（DL-68）；交接结项、作废、保留草图写法只由页面经写端点 `record {op}` 写（DL-90），AI 不写。记录操作只写 notes.yaml，不动草图、不进改动编号表、不可按号撤回。
-- **目标不在记录里**：设计目标仍是 `design.yaml` 的 `goal`，只由人写；AI 认为要改时在交给人块里给 `goal` 草稿，人在页面上「采纳为目标」写入并登记指纹（DL-70）。
-- **每轮带给 AI**：上下文包的 `memory.record` 是这份文件的全文，`memory.recent` 是页面从转录取的最近 3 轮摘要（DL-69）。
+- **写入**（第二十八轮改：智能体经 `design note` 写——`noteDecision`、`noteLineage`、`noteOpen`、`closeOpen`、`voidNote`、`setStage`，agent-interface §7.4；页面只看，PO-2。原文）（DL-67）：AI 只经改动块的四个记录操作写——`noteDecision`（可带 `closes: q<N>`，记决定的同时把那条待定结项）、`noteLineage`（同一组 from→to 改写原条，不重复记）、`noteOpen`、`closeOpen`；按 ID 改与删只由人在面板做（DL-68）；交接结项、作废、保留草图写法只由页面经写端点 `record {op}` 写（DL-90），AI 不写。记录操作只写 notes.yaml，不动草图、不进改动编号表、不可按号撤回。
+- **目标不在记录里**：设计目标仍是 `design.yaml` 的 `goal`（人拥有）；第二十八轮起由智能体带人的原话 `design goal` 写入并登记指纹（DR-5），页面不再有「采纳为目标」（ADR-0098 取代 0068 决策 5）。
+- **每轮带给 AI**（第二十八轮待撤：页面 AI 只问，智能体经 `design status` 与直接读文件取记录）：上下文包的 `memory.record` 是这份文件的全文，`memory.recent` 是页面从转录取的最近 3 轮摘要（DL-69）。
 - **与 `notes/` 目录的关系**：`notes/<名>.md`（§3.10「设计说明」，DL-10）是「存为设计说明」存下的一篇篇长回答，给人读；`notes.yaml` 是结构化的决定与血缘，给 AI 每轮读、给设计图解引用。两者并存，旧目录不迁移。
 
 轮次从目录发现：含 `system.yaml` 的 `r<N>/` 即一轮，按 N 的数字排序（E8）。早先的设计把 `date`、`summary`、`questions` 写在 `design.yaml` 的 `revisions[]` 里，照常读取；新的轮次一律写 `revision.yaml`。
 
-流程（07 §3）：
+流程（第二十八轮 ADR-0098 改写，待实现；命令见 [architecture/agent-interface.md](./architecture/agent-interface.md)）：
 
-1. **开始设计**：在一个模块上「在此设计」进入草图（浏览的画布 + 编辑层）——底稿从基线复制该模块的一层（§3.10），辅助栏自动打开「对话」（DL-4）；也可以手写 `sketches/<挂载点>.yaml`；往下一层就在那个模块上再挂一张（SK-14）；`lint:model` 校验格式与 ID；同挂载点已有持久草图时声明 `supersedes`，要改骨架就画根挂载的草图并 `supersedes: skeleton`。
-2. **说想法，看图，再说**：对话里说想法、贴照片，AI 一轮一轮改图——每轮改动立刻画上、标色打号，一次性应用为设计级撤销的一步（DL-1）；改动项按血缘聚合、稳定编号不复用（§3.10「改动项编号表」），哪一项不要撤回哪一项，整轮不要点「撤回本轮」（DL-2）；也可以直接在画布上拖、在表单里改，与 AI 的改动进同一条记录。**「交给 AI 展开一轮」是可选预览**（信息条「认可 ▾」的下拉）：仍按下面的「写法约定」整份复制出一轮完整快照，供对比与留痕；AI 起草后自己先跑一遍 `lint:model` 与核验，零 error 才交。
-3. **认可**：点信息条「认可」，架构台弹出这张设计从头到尾的改动清单和影响面（影响面按当前描述估，DL-7），最后看一眼后果；确认后 `status: accepted`、草图锁定（对话只能问、手势禁用、撤回变灰）、记下各张草图的指纹（DL-9）；「回到起草」回「起草中」、指纹作废、任务单标「认可已撤回」。
-4. **任务单**：「改动」页签原号不变地变成任务单——每一项就是「代码现在是这样、草图要它变成那样」的一条差别，附一句怎样算做到（对应核验条目）；复制给写代码的 AI（Markdown）或导出给外部系统，命令行 `npm run arch -- tasks --design <设计> [--json]` 与 MCP 工具 `tasks` 给同一份；状态由核验推出（✓ / 待做 / 不核验），不让人勾（TK-3、DL-36）；写代码的 agent 照「待做」改代码、重新生成当前描述，不碰草图、规则与确认记录。
-5. **执行后归档**：代码改完、重新生成当前描述，架构台自动重算任务单——做到的项打 ✓ 留在清单，没做到的标「待做」；核验一致（X4）、规则没有新违反（棘轮 U8）、草图自认可未改动（指纹比对）**三关全绿才能归档**；归档写确认记录（指纹取归档当时的当前版本，X3）、状态改 `implemented`，晋升时草图替换对应的持久草图；归档预览列「认可时估牵动 N · 实际改了 N′」并列差；草图、对话、改动清单原样保留，是这次设计的证据。归档由人显式发起（面板或 `arch sketch archive`）。
+1. **建设计**：智能体读现状（`overview`、`locate`、`impact`、`strata`）后 `design new`（挂载点可以是根 = 改骨架），底稿从基线复制（§3.10，X18）。人在「设计」页看到新设计。
+2. **选项式讨论，落图**：智能体给 2–3 个选项与取舍，人在对话里选定；智能体 `design note` 记下决定（`noteDecision`），`sketch write` 落图——返回值点名字段错、ID 冲突与「代码里有、草图里没有」（WR、AP-10），智能体当场改正；页面随文件变化实时刷新（PO-11）。智能体按需 `explainer write` 写图解、`design link` 给人深链。
+3. **认可**：人在界面上看懂（「改动」页、检查单、「依据 ›」、「问一问」），点「认可」——检查单是唯一认可门（0075）；写 `approval`、`status: accepted`、`estimate.json` 与一条决定记录（§6）。
+4. **任务单**：「改动」页原号不变地变成任务单，按建议阶段分组（TS-1）；智能体 `design status` 读到已认可，`tasks --stage n` 按阶段取任务实现，`turn-check` 在每个回合后提示约定外的连线。剩下的提醒级偏差由人在界面「认可偏差（写理由）」。
+5. **收尾**：代码改完，智能体经 `describe write` 写当前描述（`modules/`、`scenarios/`，同时 `--source-commit` 推进 `source.commit`；AP-37），`lint_model` 自检，任务单自动重算；交接项由智能体带人的原话 `design handoff --close`；全部 ✓ 后智能体带人的原话 `sketch archive`（三关不变：核验一致、棘轮无新增、草图自认可未改动）；`stale` 报出的过期图解按第 2 步重写。
 
 写法约定：
 
@@ -874,7 +988,8 @@ notes:
 - **只改要改的**：新增实体按 §3 写；已有实体只在设计确实要调整时改，ID 保持不变（界面按 ID 对比）；删除就直接删。
 - **设计说明**：每个新增或修改的实体写 `designNote`，说清为什么这样设计、取舍是什么。
 - **本轮说明**：写在该轮的 `revision.yaml`（`date`、`summary`、`questions`）；AI 起草或修改任何一轮都**不碰 `design.yaml`**——它是人拥有的文件，改了即 `owned.changed`（X6）。
-- **新一轮**：评审意见由人记到上一轮（页面「记录评审意见」或直接写 `design.yaml` 后 `arch own`），再由 AI 把上一轮整份复制为新一轮修改（复制后改写新一轮的 `revision.yaml`）；旧轮次不再改动。
+- **新一轮**（可选的展开轮）：评审意见由人在对话里告诉智能体，智能体记进设计记录（`design note`，待定或决定）；人仍可直接写 `design.yaml` 的 `feedback` 后 `arch own`，页面不再记录评审意见（PO-6）。之后由 AI 把上一轮整份复制为新一轮修改（复制后改写新一轮的 `revision.yaml`）；旧轮次不再改动。
+- **`createdAt`**（第二十九轮，CL-11）：`design.yaml` 的新建时间（ISO 8601），写入层 `design new` 时写入；没有的设计算第二十九轮之前的旧设计，不查「无根」。
 - 设计版本同样要求 `lint:model` 0 个错误（逐轮校验）。
 
 ### 按草图扩展
@@ -888,3 +1003,54 @@ notes:
 5. 从当前版本整份复制为新一轮，只改要改的；每个新增或修改的实体写 `designNote`；本轮说明与待确认问题写在新一轮的 `revision.yaml`，不改 `design.yaml`。
 6. 按血缘执行变更摘要（X11、X12）：合并——来源模块降为合并结果的子模块，它们的整棵子树、关系两端、接口 `owner`、代码落点换成新前缀；拆分——原模块的子模块、接口与代码落点按新模块的职责分配，分配不了的写进 `questions`；改 ID 与移动——同样换前缀。草图的 `abstraction` 是挂载点模块对内的原则，展开它的子模块时遵守。
 7. 起草后运行 `npm run lint:model` 与 `npm run arch -- sketch-check --design <设计>`：零 error 才算完成；提醒级偏差如确有理由，写进 `questions` 由架构师认可，不要自己改草图。
+
+## 6. 决定记录与讲解记录（第二十八轮，ADR-0098；DR-1–DR-12、DR-20–DR-24）
+
+每次写动作——界面上的认可、智能体经 CLI / MCP 的写入——都在项目下追加一行决定记录，同一格式、同一文件；「设计」页的设计记录按设计过滤显示，`design status` 返回同一份。
+
+```text
+model/<项目>/governance/
+  decisions.jsonl            决定记录：一行一条，只追加（写入层单次追加一行）；不登记指纹，随提交入库
+  decisions/<id>.txt         原话超 4 KB 时的全文（该行 said 截断并标 saidTruncated: true）；与那一行同一事务写，随提交入库
+  .write.lock                写锁（WR-5、WR-17）：{ owner, pid, host, startedAt }；O_EXCL 创建，事务结束删掉；只在本机且 pid 已不在时被接管，外机的锁不接管、由人删
+  .write-journal.json        写日志（WR-5）：{ state: prepared | committed, owner, files[], decisionsSize, line }；committed 是唯一提交点，事务结束删掉；
+                             残留时下次写入先恢复（prepared 回滚并把 decisions.jsonl 截回 decisionsSize，committed 前滚只清理），lint:model 报 write.journal 错误（残留的锁与日志都不该提交）
+  .gitignore                 本机文件不进提交（AP-41）：.write.lock*（含接管时挪走的 .write.lock.stale-*）、ledger.local.jsonl；
+                             写入层取锁、记本机写前判定时补上，缺哪行补哪行（新项目第一次写就带上）；写日志不在里面——残留要被看见（lint:model 报错）
+```
+
+```jsonc
+// governance/decisions.jsonl 的一行（排版为多行只为可读）
+{ "id": "D-20261201T100000Z-3f9a1c",        // D-<UTC 时间到秒>-<6 位随机十六进制>
+  "at": "2026-12-01T10:00:00Z",
+  "actor": { "kind": "agent", "via": "mcp", "name": "agent" },   // human | agent；ui | cli | mcp
+  "action": "design.withdraw",               // 取值见 agent-interface §4
+  "design": "mp103-session",                 // 可省：不属于设计的动作（own、baseline、allow…）
+  "targets": ["m:pipeline.decision.gate@design:mp103-session"],   // 可省：锚点（EV-1、EV-7）
+  "said": "回到起草，把门控挪到拉流内核下面",    // 关口动作必有：人的原话，原样（DR-5、DR-6）
+  "reason": "…",                             // 界面认可时人写的理由
+  "result": { "outcome": "applied", "summary": "状态 已认可 → 起草中", "version": 13 },
+  "refs": { "files": [{ "path": "designs/mp103-session/design.yaml", "sha1": "…" }] } }
+```
+
+- **谁写**：人不手写；写入层在每个写函数里调 `appendDecision`（agent-interface §2）。手改了文件的，人照常 `arch own`，不补决定记录。
+- **读法宽进**（DR-3）：坏行只丢自己并点名；不认识的 `action` 照原文显示。
+- **讲解记录**（DR-8）：图解写入的决定记录——界面「重新讲 ›」记 `action: explainer.renarrate`（`actor.kind: human, via: ui`），智能体 `explainer write` 记 `explainer.write`；都在 `refs.basis` 写基于哪一版描述：
+
+  ```jsonc
+  "refs": { "explainer": "explainers/pipeline.decision.gate.html",
+            "basis": { "kind": "design", "design": "mp103-session", "version": 13 } }   // 或 { "kind": "current", "commit": "<40 位>" }
+  ```
+
+- **描述写入记录**（AP-37、AP-38）：智能体 `describe write` 写当前描述记 `action: describe.write`；`targets` 是写了或删了的文件 `f:<路径>`，`refs.files` 列改后的文件与 sha1（删掉的不列；推进了 `source.commit` 时含 `system.yaml`）；原话选填；给了 `--design` 时带 `design` 只做关联——设计目录没改，`result.version` 不写、J 的 `write.seq` 为 `null`。格式错整批不落时只记这一行（`outcome: rejected`）：
+
+  ```jsonc
+  { "id": "D-20261201T120000Z-a1b2c3", "at": "2026-12-01T12:00:00Z",
+    "actor": { "kind": "agent", "via": "mcp", "name": "agent" },
+    "action": "describe.write", "design": "stream-input-recovery", "targets": ["f:modules/providers.yaml"],
+    "result": { "outcome": "applied", "summary": "改了 2 项" },
+    "refs": { "files": [{ "path": "modules/providers.yaml", "sha1": "…" }, { "path": "system.yaml", "sha1": "…" }] } }
+  ```
+
+- **与设计记录的关系**（DR-4）：`notes.yaml` 的决定（`d<N>`，§5）是讨论里定下的设计取舍，给智能体当记忆、进实施约定；决定记录是动作留痕（谁在什么时候做了什么、凭哪句话）。两者分开存，「设计」页分两组显示。
+- **任务阶段**的调整不在这里，在 `notes.yaml` 的 `stages[]`（§5，TS-3）；任务单输出的每项带 `stage`、`stageTitle`、`stageOverride`（agent-interface §9）。

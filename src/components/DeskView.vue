@@ -9,19 +9,21 @@
  * 画布占满即视图区收起（同 LY-12 的胶囊）。占满不改视图区宽度的值，主语在视图状态里、不受影响。每次进入项目创建一份独立的 DeskState，
  * 其 watch 都在本组件作用域内，离开项目时随组件销毁。
  */
-import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
+import RecallEntry from './say/RecallEntry.vue'
+import SayCanvasLayer from './say/SayCanvasLayer.vue'
+import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRouter } from 'vue-router'
 import { NO_WRITER } from '@/state/sync/writer'
-import { browserMemory, createDeskState, type ModelPayload } from '@/state/useDeskState'
+import { browserMemory, createDeskState, parseTaskLink, taskQuery, type ModelPayload } from '@/state/useDeskState'
 import { isCommitVersion, isIntentVersion, type VersionRef } from '@/model'
-import { httpModelWriter, httpSourceFetcher } from './source/httpSource'
+import { httpModelWriter, httpSourceFetcher, httpTaskFetcher } from './source/httpSource'
 import { DESK_STATE } from '@/state/inject'
 import { httpAgentTransport, type AgentEvents } from '@/state/sync/agent'
+import { httpHistory, httpPersonal, httpTrace } from '@/state/sync/personal'
 import GraphCanvas from './GraphCanvas.vue'
 import CanvasTitle from './CanvasTitle.vue'
 import CanvasHead from './CanvasHead.vue'
 import ProjectMenu from './ProjectMenu.vue'
-import InfoBar from './infobar/InfoBar.vue'
 import GuideDialog from './GuideDialog.vue'
 import { OPEN_GUIDE, type GuideSection } from './shared/guide'
 import PlayerBar from './PlayerBar.vue'
@@ -31,7 +33,7 @@ import SideBar from './tree/SideBar.vue'
 import SideRail from './tree/SideRail.vue'
 import { OPEN_PREVIEW } from './shared/preview'
 import { HAS_EXPLAINER } from './panel/related'
-import { SIDE_NAV, openSidePage, type SidePage } from './shared/navTab'
+import { SIDE_NAV, openSidePage, takeSidePage, type SidePage } from './shared/navTab'
 import DialogueBar from './dock/DialogueBar.vue'
 import { OPEN_PROPS } from './shared/openProps'
 import { SIDE_FILTERS, createSideFilters } from './shared/sideFilters'
@@ -40,13 +42,14 @@ import { STAGE_DISPLAY, useStageDisplay } from './stage/useStageDisplay'
 import { useEvolutionPrefs } from './display/useEvolutionPrefs'
 import { useAssemblyPrefs } from './display/useAssemblyPrefs'
 import EditDialog from './edit/EditDialog.vue'
-import { ask } from './edit/useEditDialog'
+import GovernanceConfirm from './panel/GovernanceConfirm.vue'
 import { confirmLeave } from './edit/leave'
-import NewDesignDialog from './edit/NewDesignDialog.vue'
-import { closeNewDesign, newDesignRequest, takeDraw, takeSheet } from './edit/designHere'
 
-const props = defineProps<{ project: string; design?: string; revision?: string; commit?: string; base?: string; intent?: string }>()
+const props = defineProps<{ project: string; design?: string; revision?: string; commit?: string; base?: string; intent?: string; task?: string }>()
 const router = useRouter()
+// TV-1（契约 X5）：任务视角——深链参数先在这里读出、存进独立状态（路由同步写地址时原样带上，不被视图状态的整体替换冲掉）
+const taskParams = props.task ? router.currentRoute.value.query : {}
+const taskLink = props.task ? parseTaskLink(props.task, taskParams) : null
 // 设计版本（ADR-0002）、提交版本（E5、E6）或持久草图版本（ADR-0024）；都没有时为当前版本
 const version: VersionRef | undefined = props.commit
   ? { commit: props.commit, ...(props.base ? { base: props.base } : {}) }
@@ -78,14 +81,21 @@ async function fetchModel(): Promise<ModelPayload> {
   return res.json()
 }
 
-// 静态 demo（vite build --mode demo）只读：没有写入（预渲染数据不可写，编辑入口在 ProjectMenu 一并隐藏）、没有 agent 对话
+// 静态 demo（vite build --mode demo）只读：预渲染数据不可写（认可等写入入口随产物只读运行，ADR-0098 决策 2 的界面动作在 demo 里只剩「看」与「问」）、没有 agent 对话
 const demo = import.meta.env.MODE === 'demo'
 const desk = createDeskState(fetchModel, {
   project: props.project,
   version,
-  source: httpSourceFetcher(props.project, import.meta.env.BASE_URL),
+  ...(props.task ? { task: props.task, preserve: taskQuery(taskParams) } : {}),
+  ...(taskLink ? { taskView: { link: taskLink, fetcher: httpTaskFetcher(props.project, import.meta.env.BASE_URL) } } : {}),
+  // 任务视角读 head 提交上的检出（I1），所以本视图有代码事实
+  source: httpSourceFetcher(props.project, import.meta.env.BASE_URL, taskLink?.head),
+  // 静态 demo 只读：没有写入、没有 agent 对话
   writer: demo ? NO_WRITER : httpModelWriter(props.project, import.meta.env.BASE_URL),
   agent: demo ? undefined : httpAgentTransport(import.meta.env.BASE_URL, import.meta.hot as unknown as AgentEvents | undefined),
+  personal: httpPersonal(import.meta.env.BASE_URL),
+  history: httpHistory(import.meta.env.BASE_URL, props.project),
+  trace: httpTrace(import.meta.env.BASE_URL, props.project),
   memory: browserMemory(),
 })
 desk.attachRouter(router)
@@ -97,6 +107,18 @@ if (import.meta.env.DEV) (window as unknown as { __desk: typeof desk }).__desk =
 const unwatchModel = desk.watchChanges(import.meta.hot)
 onBeforeUnmount(unwatchModel)
 onBeforeUnmount(() => desk.dialogue.dispose())
+onBeforeUnmount(() => desk.say.dispose())
+// G4（ADR-0100）：打开当前版本时记一次来访；离开期间有已实现的设计就给回忆卡（不打断）
+let entered = false
+watch(
+  () => desk.status.value,
+  st => {
+    if (st !== 'ready' || entered || version) return
+    entered = true
+    void desk.say.enter()
+  },
+  { immediate: true },
+)
 // J5：「演化」叠加的开关按项目记在本地，模型加载后恢复
 const evolutionPrefs = useEvolutionPrefs(props.project, desk)
 // O12：「组装」开关同样按项目记在本地
@@ -107,23 +129,6 @@ void router.isReady().then(() =>
     assemblyPrefs.restore()
   }),
 )
-
-// T2b 裁决 6：从当前版本「加到设计 <名>」过来的——进入草图画布后切到挂在那个模块上的一张（会话里没有时按基线推出）
-if (props.design)
-  watch(
-    () => desk.edit.active.value,
-    on => {
-      const m = on ? takeSheet(props.design!) : null
-      if (m) {
-        const r = desk.edit.openMount(m)
-        if (!r.ok) desk.edit.notice.value = `没能切到挂在「${m}」上的草图：${r.reason}`
-      }
-      // DL-58：从问答卡「画成设计稿」过来的——进入草图（切到那一张）后以「改」发出那一轮
-      const draw = on ? takeDraw(props.design!) : null
-      if (draw) void nextTick(() => desk.dialogue.drawPlan(draw))
-    },
-    { immediate: true },
-  )
 
 // X7a：有未保存的草图改动时，离开（切换版本、回项目列表、浏览器前进后退）三选——保存 / 放弃 / 取消，与信息条「退出」同一个对话框；
 // 关闭页面受浏览器限制只有浏览器自己的两选（beforeunload：离开即放弃）
@@ -138,7 +143,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onUnload))
 
 const ws = desk.workspace
 // LY-4、LY-31：侧栏的页（模块 / 场景 / 文件 / 待办 / 改动）只属于界面，由项目视图持有（待办胶囊、改动徽标、场景胶囊、核对卡要能切页）
-const sideNav = { page: ref<SidePage>('modules') }
+const sideNav = { page: ref<SidePage>(takeSidePage() ?? 'modules') }
 provide(SIDE_NAV, sideNav)
 // LY-4d：侧栏页的筛选（侧栏「筛选 ▾」与画布「场景 ▾」共用一份）
 provide(SIDE_FILTERS, createSideFilters())
@@ -238,8 +243,6 @@ function openGuide(section?: GuideSection) {
   guideOpen.value = true
 }
 provide(OPEN_GUIDE, openGuide)
-/** LY-34：画布的「⚠ N 待办」胶囊切到侧栏待办页（侧栏关着就打开） */
-const showTodo = () => openSidePage(sideNav, desk, 'todo')
 // CI-4、LY-31（Q8）：单击画布上的改动徽标——切到侧栏「改动」页（人的单击：侧栏关着就打开）
 watch(
   () => desk.edit.changes.reveal.value,
@@ -254,17 +257,6 @@ watch(
     if (n) openSidePage(sideNav, desk, 'changes')
   },
 )
-// CI-5、DL-2：撤回有级联 / 之后又被改过时先列出确认（与编辑的二次确认同一对话框）
-watch(
-  () => desk.edit.changes.pending.value,
-  async p => {
-    if (!p) return
-    const ok = await ask({ title: p.title, lines: p.lines, ok: '撤回', danger: true })
-    if (ok) p.confirm()
-    else desk.edit.changes.cancelPending()
-  },
-)
-
 // TB-4：搜索面板——⌕ 或 ⌘K（Ctrl+K）打开，再按关闭；焦点在输入框里也生效
 const searchOpen = ref(false)
 function onSearchKey(e: KeyboardEvent) {
@@ -288,8 +280,11 @@ function onKey(e: KeyboardEvent) {
     restoreCanvas()
     return
   }
-  // X7a：草图画布自己处理键盘（Delete、⌘Z / ⇧⌘Z、⌘S、Esc）
-  if (desk.edit.active.value) return
+  // 第二十八轮（IA-32）：草图只读——只有 Esc 取消选中；Delete、⌘Z、⌘S 随编辑撤掉，Backspace 不按浏览的层次返回（草图按张导航）
+  if (desk.edit.active.value) {
+    if (e.key === 'Escape') desk.select(null)
+    return
+  }
   if (desk.playing.value) {
     const bp = desk.run.branchPoint.value
     if (e.key === 'ArrowRight') desk.next()
@@ -316,6 +311,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
     <SideRail />
     <aside v-if="sidebar.open" class="side-area" :style="{ width: `${sidebar.width}px` }">
       <ProjectMenu />
+      <RecallEntry />
       <SideBar v-if="desk.status.value === 'ready'" />
     </aside>
 
@@ -337,7 +333,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
     </div>
     <section v-show="!viewFill" class="sys" aria-label="系统">
       <CanvasHead v-model:search="searchOpen" />
-      <InfoBar v-if="version && desk.status.value === 'ready'" />
       <main ref="canvasArea" class="canvas-area" data-region="canvas" :style="viewsShown ? undefined : { '--views-pill-h': '34px' }">
         <div v-if="desk.status.value === 'loading'" class="state">正在加载架构描述…</div>
         <div v-else-if="desk.status.value === 'error'" class="state error">
@@ -351,8 +346,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
         <!-- X56（ADR-0089）：草图 = 浏览的画布 + 编辑层——同一个 GraphCanvas，编辑态多挂编辑层（GraphCanvas 里） -->
         <template v-else>
           <GraphCanvas />
-          <!-- TB-7：画布左上角——⚠、源码胶囊、版本胶囊（LY-5） -->
-          <CanvasTitle @todo="showTodo" />
+          <!-- TB-7：画布左上角——GIX 角标（W4 A2）、源码胶囊、版本胶囊（LY-5） -->
+          <CanvasTitle />
+          <!-- ADR-0100：猜一猜 / 回忆的视口提示与回到项目的浮卡（只叠加） -->
+          <SayCanvasLayer />
         </template>
         <!-- LY-12：视图区收起时，画布右上角的「视图 · 主语名 ›」 -->
         <button
@@ -381,8 +378,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
     <GuideDialog v-if="guideOpen" :section="guideSection" @close="guideOpen = false" />
     <EditDialog />
-    <!-- F-10：「在此设计」（侧栏模块树、模型画布节点右键、描述标签）打开的新建设计对话框 -->
-    <NewDesignDialog v-if="newDesignRequest" :mount="newDesignRequest.mount" :draw="newDesignRequest.draw" @close="closeNewDesign" />
+    <!-- PO-8（H20）：own / baseline 的二次确认（核对卡打开） -->
+    <GovernanceConfirm />
   </div>
 </template>
 

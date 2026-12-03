@@ -1,0 +1,1180 @@
+{
+  "$comment": "agent-interface.md 的契约样例（第二十八轮 R2）。L-API 的输出与 L-UI 的消费都对这一份写契约测试：形状与枚举以此为准，具体取值（提交号、时间、ID）只作示例。改形状要同时改 agent-interface.md 并升 schemaVersion（只增不破坏的除外）。 设计版本号（write.seq / saved.through / result.version）按 agent-interface §3 的连续例：design.new=1，sketch.write=2，全拒的指纹不符 seq=null、through=2，认可=3，认可偏差=4，回到起草=5。",
+  "writeApplied": {
+    "schemaVersion": 1,
+    "kind": "arch.design.new",
+    "tool": "arch 0098/1",
+    "project": "media-web-player",
+    "generatedAt": "2026-12-01T10:00:00Z",
+    "design": "split-pull",
+    "outcome": "applied",
+    "summary": "新建设计「拆出拉流门控」· 1 张草图",
+    "write": {
+      "seq": 1,
+      "ops": {
+        "total": 1,
+        "applied": 1,
+        "rejected": 0
+      }
+    },
+    "applied": [
+      {
+        "op": 0,
+        "kind": "design.new",
+        "sketch": "pipeline.provider",
+        "target": "split-pull"
+      }
+    ],
+    "rejected": [],
+    "saved": {
+      "ok": true,
+      "through": 1,
+      "files": [
+        {
+          "path": "designs/split-pull/design.yaml",
+          "sha1": "0000000000000000000000000000000000000001"
+        },
+        {
+          "path": "designs/split-pull/sketches/pipeline.provider.yaml",
+          "sha1": "0000000000000000000000000000000000000002"
+        }
+      ]
+    },
+    "hints": {},
+    "decision": {
+      "id": "D-20261201T100000Z-3f9a1c"
+    },
+    "link": {
+      "url": "http://localhost:5810/#/p/media-web-player/d/split-pull/sketch?level=pipeline.provider",
+      "path": "/#/p/media-web-player/d/split-pull/sketch?level=pipeline.provider"
+    }
+  },
+  "writePartial": {
+    "schemaVersion": 1,
+    "kind": "arch.sketch.write",
+    "tool": "arch 0098/1",
+    "project": "media-web-player",
+    "generatedAt": "2026-12-01T10:05:00Z",
+    "design": "split-pull",
+    "outcome": "partial",
+    "summary": "改了 3 项 · 2 项没落（字段格式错 1、ID 冲突 1）",
+    "write": {
+      "seq": 2,
+      "ops": {
+        "total": 5,
+        "applied": 3,
+        "rejected": 2
+      }
+    },
+    "applied": [
+      {
+        "op": 0,
+        "kind": "addModule",
+        "sketch": "pipeline.provider",
+        "target": "pipeline.provider.gate"
+      },
+      {
+        "op": 1,
+        "kind": "connect",
+        "sketch": "pipeline.provider",
+        "target": "rel.sk.pull-gate"
+      },
+      {
+        "op": 4,
+        "kind": "setAbstraction",
+        "sketch": "pipeline.provider",
+        "target": "pipeline.provider"
+      }
+    ],
+    "rejected": [
+      {
+        "op": 2,
+        "kind": "updateModule",
+        "sketch": "pipeline.provider",
+        "target": "pipeline.provider.gate",
+        "code": "field",
+        "field": "role",
+        "value": "kernel",
+        "message": "role 只能是 core / shared / bus / port / adapter"
+      },
+      {
+        "op": 3,
+        "kind": "connect",
+        "sketch": "pipeline.provider",
+        "target": "rel.sk.pull-gate",
+        "code": "id-conflict",
+        "message": "关系 ID 已在本设计里用过",
+        "conflictWith": {
+          "sketch": "pipeline.provider",
+          "op": 1
+        }
+      }
+    ],
+    "saved": {
+      "ok": true,
+      "through": 2,
+      "files": [
+        {
+          "path": "designs/split-pull/sketches/pipeline.provider.yaml",
+          "sha1": "0000000000000000000000000000000000000003"
+        }
+      ]
+    },
+    "hints": {
+      "undescribed": [
+        {
+          "from": {
+            "id": "pipeline.provider.pull",
+            "name": "拉流内核"
+          },
+          "to": {
+            "id": "web.base",
+            "name": "Web 基础媒体模型"
+          },
+          "evidence": "d:pipeline.provider.pull->web.base@design:split-pull"
+        }
+      ]
+    },
+    "decision": {
+      "id": "D-20261201T100500Z-a1b2c3"
+    }
+  },
+  "writeRejectedFingerprint": {
+    "schemaVersion": 1,
+    "kind": "arch.sketch.write",
+    "tool": "arch 0098/1",
+    "project": "media-web-player",
+    "generatedAt": "2026-12-01T10:06:00Z",
+    "design": "split-pull",
+    "outcome": "rejected",
+    "summary": "改了 0 项 · 1 项没落（文件已被改过 1）",
+    "write": {
+      "seq": null,
+      "ops": {
+        "total": 1,
+        "applied": 0,
+        "rejected": 1
+      }
+    },
+    "applied": [],
+    "rejected": [
+      {
+        "op": 0,
+        "kind": "sheet",
+        "sketch": "pipeline.provider",
+        "target": "pipeline.provider",
+        "code": "fingerprint",
+        "expected": "0000000000000000000000000000000000000003",
+        "actual": "0000000000000000000000000000000000000009",
+        "message": "草图在读取后被改过，重新读取后再写"
+      }
+    ],
+    "saved": {
+      "ok": true,
+      "through": 2,
+      "files": []
+    },
+    "hints": {
+      "undescribed": null,
+      "note": "没有写入，不算"
+    },
+    "decision": {
+      "id": "D-20261201T100600Z-c3d4e5"
+    }
+  },
+  "errorSaidRequired": {
+    "schemaVersion": 1,
+    "kind": "arch.design.withdraw",
+    "error": {
+      "code": "said-required",
+      "message": "回到起草是关口动作，要带人的原话：--said \"<人的原话>\"",
+      "hint": "原话只能填人在对话里说的话"
+    }
+  },
+  "decisionRecords": [
+    {
+      "id": "D-20261201T110000Z-0a0b0c",
+      "at": "2026-12-01T11:00:00Z",
+      "actor": {
+        "kind": "human",
+        "via": "ui"
+      },
+      "action": "design.accept",
+      "design": "split-pull",
+      "result": {
+        "outcome": "applied",
+        "summary": "状态 起草中 → 已认可",
+        "version": 3
+      },
+      "refs": {
+        "files": [
+          {
+            "path": "designs/split-pull/design.yaml",
+            "sha1": "0000000000000000000000000000000000000004"
+          }
+        ]
+      }
+    },
+    {
+      "id": "D-20261201T120000Z-1d2e3f",
+      "at": "2026-12-01T12:00:00Z",
+      "actor": {
+        "kind": "agent",
+        "via": "mcp",
+        "name": "agent"
+      },
+      "action": "design.withdraw",
+      "design": "split-pull",
+      "said": "回到起草，把门控挪到拉流内核下面",
+      "result": {
+        "outcome": "applied",
+        "summary": "状态 已认可 → 起草中",
+        "version": 5
+      }
+    },
+    {
+      "id": "D-20261201T121000Z-4f5a6b",
+      "at": "2026-12-01T12:10:00Z",
+      "actor": {
+        "kind": "human",
+        "via": "ui"
+      },
+      "action": "explainer.renarrate",
+      "targets": ["m:pipeline.provider.gate"],
+      "result": {
+        "outcome": "applied",
+        "summary": "图解已更新"
+      },
+      "refs": {
+        "explainer": "explainers/pipeline.provider.gate.html",
+        "basis": {
+          "kind": "current",
+          "commit": "94db1ac700000000000000000000000000000000"
+        }
+      }
+    },
+    {
+      "id": "D-20261201T122000Z-7c8d9e",
+      "at": "2026-12-01T12:20:00Z",
+      "actor": {
+        "kind": "human",
+        "via": "ui"
+      },
+      "action": "deviation.accept",
+      "design": "split-pull",
+      "targets": ["x:missing-relation:rel.sk.pull-gate@design:split-pull"],
+      "reason": "调用经会话内核转发，不单独建关系",
+      "result": {
+        "outcome": "applied",
+        "summary": "认可 1 条偏差",
+        "version": 4
+      }
+    }
+  ],
+  "designStatus": {
+    "schemaVersion": 1,
+    "kind": "arch.design.status",
+    "tool": "arch 0098/1",
+    "project": "media-web-player",
+    "generatedAt": "2026-12-01T12:30:00Z",
+    "design": {
+      "id": "split-pull",
+      "name": "拆出拉流门控",
+      "status": "accepted",
+      "goal": "在拉流内核旁拆出门控模块",
+      "base": {
+        "commit": "863c370200000000000000000000000000000000"
+      },
+      "accepted": {
+        "at": "2026-12-01T11:00:00Z",
+        "decision": "D-20261201T110000Z-0a0b0c"
+      }
+    },
+    "sketches": [
+      {
+        "mount": "pipeline.provider",
+        "name": "管线族 Provider",
+        "file": "designs/split-pull/sketches/pipeline.provider.yaml",
+        "sha1": "0000000000000000000000000000000000000003",
+        "lifetime": "until-implemented",
+        "supersedes": null
+      }
+    ],
+    "checklist": {
+      "canAccept": true,
+      "blockedBy": null,
+      "items": [
+        {
+          "kind": "explainer",
+          "key": "explainer:pipeline.provider.gate",
+          "text": "新模块「门控」还没有图解",
+          "blocks": false,
+          "waivable": false,
+          "anchor": "m:pipeline.provider.gate@design:split-pull"
+        }
+      ]
+    },
+    "tasks": {
+      "done": 1,
+      "todo": 3,
+      "unchecked": 0,
+      "stages": [
+        {
+          "stage": 1,
+          "title": "先建下层",
+          "todo": 1
+        },
+        {
+          "stage": 2,
+          "title": "再搬关系",
+          "todo": 2
+        },
+        {
+          "stage": 3,
+          "title": "最后删旧",
+          "todo": 0
+        }
+      ]
+    },
+    "writes": {
+      "version": 3,
+      "last": {
+        "version": 3,
+        "at": "2026-12-01T11:00:00Z",
+        "decision": "D-20261201T110000Z-0a0b0c"
+      }
+    },
+    "decisions": [
+      {
+        "id": "D-20261201T110000Z-0a0b0c",
+        "at": "2026-12-01T11:00:00Z",
+        "actor": {
+          "kind": "human",
+          "via": "ui"
+        },
+        "action": "design.accept",
+        "design": "split-pull",
+        "result": {
+          "outcome": "applied",
+          "summary": "状态 起草中 → 已认可",
+          "version": 3
+        }
+      }
+    ],
+    "notes": {
+      "decisions": 2,
+      "lineage": 1,
+      "open": 0,
+      "handoffsOpen": 1
+    },
+    "link": {
+      "url": "http://localhost:5810/#/p/media-web-player/d/split-pull/sketch",
+      "path": "/#/p/media-web-player/d/split-pull/sketch"
+    },
+    "warnings": [],
+    "handoffs": [
+      {
+        "id": "h1",
+        "key": "合入后改描述：门控的不变式|pipeline.provider.gate",
+        "text": "合入后改描述：门控的不变式",
+        "module": "pipeline.provider.gate",
+        "after": "merge"
+      }
+    ]
+  },
+  "designLink": {
+    "schemaVersion": 1,
+    "kind": "arch.design.link",
+    "tool": "arch 0098/1",
+    "project": "media-web-player",
+    "generatedAt": "2026-12-01T10:10:00Z",
+    "url": null,
+    "path": "/#/p/media-web-player/d/split-pull/sketch?level=pipeline.provider&sel=m:pipeline.provider.gate",
+    "checklist": {
+      "canAccept": false,
+      "blockedBy": "结构漏边 1 项",
+      "items": [
+        {
+          "kind": "structure",
+          "key": "inbound:pipeline.provider.gate",
+          "text": "门控没有调用方",
+          "blocks": true,
+          "waivable": false,
+          "anchor": "m:pipeline.provider.gate@design:split-pull"
+        }
+      ]
+    }
+  },
+  "evidence": {
+    "schemaVersion": 1,
+    "kind": "arch.evidence",
+    "tool": "arch 0098/1",
+    "project": "media-web-player",
+    "generatedAt": "2026-12-01T10:20:00Z",
+    "anchor": "b:kit=>pipeline.provider",
+    "context": {
+      "kind": "current",
+      "commit": "94db1ac700000000000000000000000000000000"
+    },
+    "subject": {
+      "kind": "pair",
+      "from": {
+        "id": "kit",
+        "name": "播放器 Kit"
+      },
+      "to": {
+        "id": "pipeline.provider",
+        "name": "管线族 Provider"
+      }
+    },
+    "conclusion": "本处差异 3 条：缺代码依据 2、没写进描述 1；另 1 条暂时核不了",
+    "items": [
+      {
+        "kind": "model",
+        "path": "model/media-web-player/modules/kit.yaml",
+        "line": 42,
+        "endLine": 48,
+        "text": "- id: rel.kit.provider.cmd\n  from: kit.session\n  to: pipeline.provider\n  type: commands"
+      },
+      {
+        "kind": "fact",
+        "file": "src/kit/session.ts",
+        "line": 88,
+        "form": "invokes",
+        "carriedBy": null,
+        "missing": false
+      },
+      {
+        "kind": "fact",
+        "file": null,
+        "line": null,
+        "form": null,
+        "carriedBy": "r:rel.kit.provider.cmd",
+        "missing": true,
+        "expected": "承载段 2：pipeline.provider 的入口导出"
+      },
+      {
+        "kind": "rule",
+        "id": "order",
+        "title": "依赖只能向下",
+        "raw": "orders:\n  - { id: order, before: [kit], after: [pipeline] }"
+      },
+      {
+        "kind": "check",
+        "tool": "lint:model",
+        "code": "fact.unconfirmed",
+        "raw": "warning fact.unconfirmed rel.kit.provider.cmd 没有代码依据"
+      }
+    ],
+    "todo": ["t:fact.unconfirmed:rel.kit.provider.cmd", "t:undescribed:kit.session->pipeline.provider"],
+    "command": "npm run arch -- evidence 'b:kit=>pipeline.provider' --project media-web-player --json",
+    "copyRef": "架构台 media-web-player · 播放器 Kit ⇄ 管线族 Provider（b:kit=>pipeline.provider）· arch evidence 'b:kit=>pipeline.provider'"
+  },
+  "tasksWithStages": {
+    "$comment": "现有 tasksOutput（TaskList，src/model/changes/tasks.ts）的完整形状：rows 的每行只增 stage、stageTitle、stageOverride；交接延后项（after: merge）不是改动项，放新增的顶层 deferred[]，不计入 counts；--stage n 过滤后 rows 只含该阶段、counts 与 landings 按过滤后的行重算，stageFilter 为 n，stages 汇总不随过滤变。字段与枚举按现有 TaskRow（含 n、kind 取 CHANGE_KINDS、criteria.codes 与 remaining.code 取 sketch.* 核验代码、remaining.key 为 X4 稳定键）",
+    "schemaVersion": 1,
+    "kind": "arch.tasks",
+    "tool": "arch 0098/1",
+    "project": "media-web-player",
+    "generatedAt": "2026-12-01T12:40:00Z",
+    "design": "split-pull",
+    "name": "拆出拉流门控",
+    "status": "accepted",
+    "state": "active",
+    "note": "已认可 · 3 项：✓ 1、待做 2；合入后另有 1 件延后项",
+    "approvedAt": "2026-12-01",
+    "stageFilter": null,
+    "stages": [
+      {
+        "stage": 1,
+        "title": "先建下层",
+        "done": 1,
+        "todo": 0,
+        "unchecked": 0
+      },
+      {
+        "stage": 2,
+        "title": "再搬关系",
+        "done": 0,
+        "todo": 1,
+        "unchecked": 0
+      },
+      {
+        "stage": 3,
+        "title": "最后删旧",
+        "done": 0,
+        "todo": 1,
+        "unchecked": 0
+      }
+    ],
+    "rows": [
+      {
+        "n": 1,
+        "key": "added:module:pipeline.provider.gate",
+        "kind": "added",
+        "entity": "module",
+        "id": "pipeline.provider.gate",
+        "mount": "pipeline.provider",
+        "summary": "新增模块 门控",
+        "state": "done",
+        "criteria": [
+          {
+            "text": "描述里有模块 pipeline.provider.gate",
+            "codes": ["sketch.missing-module"]
+          }
+        ],
+        "remaining": [],
+        "landing": "code",
+        "landingReason": "新模块要有代码落点",
+        "owner": [],
+        "evidence": [],
+        "manual": [],
+        "stage": 1,
+        "stageTitle": "先建下层",
+        "stageOverride": false
+      },
+      {
+        "n": 2,
+        "key": "changed:relation:rel.kit.provider.cmd",
+        "kind": "changed",
+        "entity": "relation",
+        "id": "rel.kit.provider.cmd",
+        "mount": "pipeline.provider",
+        "summary": "改挂关系 会话内核 → 门控",
+        "state": "todo",
+        "criteria": [
+          {
+            "text": "关系改挂到门控",
+            "codes": ["sketch.missing-relation"]
+          }
+        ],
+        "remaining": [
+          {
+            "key": "missing-relation:rel.kit.provider.cmd",
+            "code": "sketch.missing-relation",
+            "message": "当前版本还没有 会话内核 → 门控 的关系"
+          }
+        ],
+        "landing": "code",
+        "landingReason": "关系要有代码证据",
+        "owner": [],
+        "evidence": [],
+        "manual": [],
+        "stage": 2,
+        "stageTitle": "再搬关系",
+        "stageOverride": true
+      },
+      {
+        "n": 3,
+        "key": "removed:module:pipeline.provider.pull.policy",
+        "kind": "removed",
+        "entity": "module",
+        "id": "pipeline.provider.pull.policy",
+        "mount": "pipeline.provider",
+        "summary": "删除模块 拉流策略",
+        "state": "todo",
+        "criteria": [
+          {
+            "text": "描述里没有 pipeline.provider.pull.policy",
+            "codes": ["sketch.not-removed"]
+          }
+        ],
+        "remaining": [
+          {
+            "key": "not-removed:pipeline.provider.pull.policy",
+            "code": "sketch.not-removed",
+            "message": "当前版本还有拉流策略"
+          }
+        ],
+        "landing": "code",
+        "landingReason": "删除要落到代码",
+        "owner": [],
+        "evidence": [],
+        "manual": [],
+        "stage": 3,
+        "stageTitle": "最后删旧",
+        "stageOverride": false
+      }
+    ],
+    "unmatched": [],
+    "counts": {
+      "done": 1,
+      "todo": 2,
+      "unchecked": 0,
+      "unmatched": 0
+    },
+    "landings": {
+      "code": 3,
+      "describe": 0,
+      "owner": 0
+    },
+    "deferred": [
+      {
+        "id": "h1",
+        "key": "合入后改描述：门控的不变式|pipeline.provider.gate",
+        "text": "合入后改描述：门控的不变式",
+        "module": "pipeline.provider.gate",
+        "after": "merge",
+        "landing": "describe"
+      }
+    ]
+  },
+  "tasksStage2": {
+    "$comment": "同一份任务单 --stage 2 的输出：rows 只含第 2 阶段，counts、landings 按过滤后的行重算，stages 不变；deferred（延后项）不分阶段、不随过滤变，照样全列",
+    "schemaVersion": 1,
+    "kind": "arch.tasks",
+    "tool": "arch 0098/1",
+    "project": "media-web-player",
+    "generatedAt": "2026-12-01T12:40:00Z",
+    "design": "split-pull",
+    "name": "拆出拉流门控",
+    "status": "accepted",
+    "state": "active",
+    "note": "已认可 · 第 2 阶段 1 项：待做 1；合入后另有 1 件延后项",
+    "approvedAt": "2026-12-01",
+    "stageFilter": 2,
+    "stages": [
+      {
+        "stage": 1,
+        "title": "先建下层",
+        "done": 1,
+        "todo": 0,
+        "unchecked": 0
+      },
+      {
+        "stage": 2,
+        "title": "再搬关系",
+        "done": 0,
+        "todo": 1,
+        "unchecked": 0
+      },
+      {
+        "stage": 3,
+        "title": "最后删旧",
+        "done": 0,
+        "todo": 1,
+        "unchecked": 0
+      }
+    ],
+    "rows": [
+      {
+        "n": 2,
+        "key": "changed:relation:rel.kit.provider.cmd",
+        "kind": "changed",
+        "entity": "relation",
+        "id": "rel.kit.provider.cmd",
+        "mount": "pipeline.provider",
+        "summary": "改挂关系 会话内核 → 门控",
+        "state": "todo",
+        "criteria": [
+          {
+            "text": "关系改挂到门控",
+            "codes": ["sketch.missing-relation"]
+          }
+        ],
+        "remaining": [
+          {
+            "key": "missing-relation:rel.kit.provider.cmd",
+            "code": "sketch.missing-relation",
+            "message": "当前版本还没有 会话内核 → 门控 的关系"
+          }
+        ],
+        "landing": "code",
+        "landingReason": "关系要有代码证据",
+        "owner": [],
+        "evidence": [],
+        "manual": [],
+        "stage": 2,
+        "stageTitle": "再搬关系",
+        "stageOverride": true
+      }
+    ],
+    "unmatched": [],
+    "counts": {
+      "done": 0,
+      "todo": 1,
+      "unchecked": 0,
+      "unmatched": 0
+    },
+    "landings": {
+      "code": 1,
+      "describe": 0,
+      "owner": 0
+    },
+    "deferred": [
+      {
+        "id": "h1",
+        "key": "合入后改描述：门控的不变式|pipeline.provider.gate",
+        "text": "合入后改描述：门控的不变式",
+        "module": "pipeline.provider.gate",
+        "after": "merge",
+        "landing": "describe"
+      }
+    ]
+  },
+  "$comment_r29": "第二十九轮（agent-interface §13–§16，ADR-0099–0101）的样例，键名以 r29 开头；data 线实现后对这一份写契约测试（tests/access/agentInterface.contract.test.ts 另起 describe）。",
+  "r29Principles": {
+    "schemaVersion": 1,
+    "kind": "arch.principles",
+    "tool": "arch 0099/1",
+    "project": "h5p-arch-desk",
+    "generatedAt": "2026-12-02T10:00:00Z",
+    "goals": [
+      {
+        "id": "GO2",
+        "name": "对抗认知卸载",
+        "text": "AI 可以生成描述、建议分类、起草规则，但没有被人确认的东西只是主张",
+        "principles": ["SP2", "SP3"]
+      }
+    ],
+    "themes": [
+      {
+        "id": "ownership",
+        "name": "谁拥有什么",
+        "conclusions": 14
+      }
+    ],
+    "principles": [
+      {
+        "id": "SP2",
+        "name": "意图·描述·代码分开",
+        "text": "人拥有意图，AI 拥有描述，代码是裁判",
+        "for": ["GO2"],
+        "basedOnBy": {
+          "current": 20,
+          "target": 2,
+          "superseded": 1
+        },
+        "todo": {
+          "fix": 2,
+          "confirm": 0
+        }
+      }
+    ],
+    "conclusions": [
+      {
+        "id": "0019-1",
+        "label": "0019·1",
+        "name": "界面只看、问、说、认可",
+        "theme": "ownership",
+        "status": "current",
+        "version": 2,
+        "text": "界面只看、问、说、认可；写入都走智能体",
+        "basedOn": ["SP2", "SP1"],
+        "for": ["GO2"],
+        "landings": 3,
+        "supersededBy": null
+      }
+    ],
+    "hints": {
+      "noLanding": 29
+    }
+  },
+  "r29Conclusion": {
+    "schemaVersion": 1,
+    "kind": "arch.conclusion",
+    "tool": "arch 0099/1",
+    "project": "h5p-arch-desk",
+    "generatedAt": "2026-12-02T10:00:00Z",
+    "id": "0019-1",
+    "label": "0019·1",
+    "name": "界面只看、问、说、认可",
+    "theme": "ownership",
+    "status": "current",
+    "versions": [
+      {
+        "v": 1,
+        "text": "页面只追加人拥有的文件",
+        "basedOn": ["SP2"],
+        "state": "old",
+        "at": "2026-10-20"
+      },
+      {
+        "v": 2,
+        "text": "界面只看、问、说、认可；写入都走智能体",
+        "basedOn": ["SP2", "SP1"],
+        "for": ["GO2"],
+        "rules": ["PO-2", "PO-3"],
+        "state": "current",
+        "at": "2026-12-01",
+        "commit": "0e4c6bae00000000000000000000000000000000",
+        "design": "dethrone",
+        "decision": "d3"
+      }
+    ],
+    "supersedes": [],
+    "supersededBy": null,
+    "landings": [
+      {
+        "kind": "module",
+        "ref": "m:access.write",
+        "name": "描述写入",
+        "version": 1
+      },
+      {
+        "kind": "domain-rule",
+        "ref": "sd:docs/02-domain.md#rule:PO-2",
+        "name": "PO-2"
+      }
+    ],
+    "source": [
+      {
+        "doc": "docs/adr/0019-human-owned-writes.md",
+        "heading": ["决策"],
+        "para": 1,
+        "fp": "8c21d4e0aa17",
+        "conclusionFp": "5b0e9f3c2a11",
+        "status": "drift"
+      }
+    ],
+    "todo": ["t:principle.ref-old:m:access.write", "t:anchor.drift:cl:0019-1:0"]
+  },
+  "r29TraceUp": {
+    "schemaVersion": 1,
+    "kind": "arch.trace.up",
+    "tool": "arch 0099/1",
+    "project": "h5p-arch-desk",
+    "generatedAt": "2026-12-02T10:00:00Z",
+    "anchor": "m:access.write",
+    "subject": {
+      "kind": "module",
+      "id": "access.write",
+      "name": "描述写入"
+    },
+    "paths": [
+      {
+        "conclusion": "0019-1",
+        "version": 1,
+        "via": ["0019-1", "SP2", "GO2"]
+      },
+      {
+        "conclusion": "0098-5",
+        "version": 1,
+        "via": ["0098-5", "0019-1", "SP2", "GO2"]
+      }
+    ],
+    "unrooted": false
+  },
+  "r29TraceDown": {
+    "schemaVersion": 1,
+    "kind": "arch.trace.down",
+    "tool": "arch 0099/1",
+    "project": "h5p-arch-desk",
+    "generatedAt": "2026-12-02T10:00:00Z",
+    "anchor": "pr:SP2",
+    "conclusions": ["0019-1", "0098-5"],
+    "landings": [
+      {
+        "kind": "module",
+        "ref": "m:access.write",
+        "conclusion": "0019-1",
+        "version": 1
+      },
+      {
+        "kind": "invariant",
+        "ref": "m:access.write#inv1",
+        "conclusion": "0098-5"
+      },
+      {
+        "kind": "domain-rule",
+        "ref": "sd:docs/02-domain.md#rule:PO-2",
+        "conclusion": "0019-1"
+      }
+    ],
+    "modules": [
+      {
+        "id": "access.write",
+        "name": "描述写入",
+        "via": ["0019-1", "0098-5"]
+      }
+    ]
+  },
+  "r29History": {
+    "schemaVersion": 1,
+    "kind": "arch.history",
+    "tool": "arch 0099/1",
+    "project": "h5p-arch-desk",
+    "generatedAt": "2026-12-02T10:00:00Z",
+    "anchor": "cl:0019-1",
+    "events": [
+      {
+        "kind": "design",
+        "at": "2026-12-01",
+        "commit": "0e4c6bae00000000000000000000000000000000",
+        "design": "dethrone",
+        "title": "定位脱钩：界面只为看懂",
+        "themes": ["ownership"],
+        "changes": [
+          {
+            "conclusion": "0019-1",
+            "op": "revise",
+            "from": 1,
+            "to": 2
+          },
+          {
+            "conclusion": "dethrone-d1",
+            "op": "add"
+          },
+          {
+            "conclusion": "0094-1",
+            "op": "supersede"
+          }
+        ],
+        "map": {
+          "added": ["review.ask"],
+          "changed": ["present.dock", "access.write"],
+          "removed": ["present.edit-toolbar"]
+        }
+      },
+      {
+        "kind": "commit",
+        "at": "2026-10-20",
+        "commit": "1a2b3c4d00000000000000000000000000000000",
+        "title": "回填：页面只追加人拥有的文件",
+        "themes": ["ownership"],
+        "changes": [
+          {
+            "conclusion": "0019-1",
+            "op": "add"
+          }
+        ]
+      }
+    ]
+  },
+  "r29PrinciplesDiff": {
+    "schemaVersion": 1,
+    "kind": "arch.principles.diff",
+    "tool": "arch 0099/1",
+    "project": "h5p-arch-desk",
+    "generatedAt": "2026-12-02T10:00:00Z",
+    "base": {
+      "ref": "r28",
+      "commit": "cae63871a8b8de1b92fdaf7167afca12b2886c79"
+    },
+    "goals": {
+      "added": [],
+      "changed": [],
+      "removed": []
+    },
+    "principles": {
+      "added": [],
+      "changed": ["SP2"],
+      "removed": []
+    },
+    "conclusions": {
+      "added": ["dethrone-d1"],
+      "revised": [
+        {
+          "id": "0019-1",
+          "from": 1,
+          "to": 2
+        }
+      ],
+      "superseded": ["0094-1"],
+      "removed": []
+    }
+  },
+  "r29SayContext": {
+    "schemaVersion": 1,
+    "kind": "arch.say.context",
+    "tool": "arch 0099/1",
+    "project": "h5p-arch-desk",
+    "generatedAt": "2026-12-02T10:00:00Z",
+    "design": "fuxu-liuhen",
+    "changes": [
+      {
+        "key": "added:module:model.say-record",
+        "text": "新增 复述记录",
+        "decisions": ["d1"]
+      },
+      {
+        "key": "changed:module:access.write",
+        "text": "修改 描述写入",
+        "decisions": []
+      }
+    ],
+    "reveal": [
+      {
+        "id": "model.say-record",
+        "name": "复述记录",
+        "why": "direct"
+      },
+      {
+        "id": "access.write",
+        "name": "描述写入",
+        "why": "direct"
+      },
+      {
+        "id": "present.dock",
+        "name": "视图区",
+        "why": "one-hop"
+      }
+    ],
+    "decisions": [
+      {
+        "id": "d2",
+        "question": "认可前必须说一说吗",
+        "choice": "必须，阻断",
+        "basis": {
+          "basedOn": ["SP1"],
+          "revises": "0075-1"
+        },
+        "unrooted": false
+      },
+      {
+        "id": "d3",
+        "question": "说一说的草稿给谁看",
+        "choice": "只给本人",
+        "basis": null,
+        "unrooted": true
+      }
+    ],
+    "conclusions": [
+      {
+        "id": "0075-1",
+        "status": "current",
+        "version": 1,
+        "text": "认可门槛只有一个：认可与检查单同一个函数"
+      }
+    ],
+    "principles": [
+      {
+        "id": "SP1",
+        "name": "心智模型优先"
+      }
+    ],
+    "noDecision": ["changed:module:access.write"]
+  },
+  "r29SayResponse": {
+    "round": 2,
+    "coverage": {
+      "ok": false,
+      "missing": [
+        {
+          "change": "changed:module:access.write",
+          "note": "还差：描述写入改了什么——认可时多写 refs.say"
+        }
+      ]
+    },
+    "consistency": {
+      "ok": true,
+      "conflicts": []
+    },
+    "elevation": {
+      "ok": false,
+      "suggest": [
+        {
+          "to": "SP3",
+          "note": "能不能说到：为什么不让人一键盖章"
+        }
+      ]
+    },
+    "focus": ["先补描述写入那一项"],
+    "undecided": [
+      {
+        "change": "changed:module:access.write",
+        "note": "这项改动设计记录里没有对应决定"
+      }
+    ],
+    "done": false
+  },
+  "r29ApproveSay": {
+    "action": "accept",
+    "sketches": ["model"],
+    "say": {
+      "final": "复述留痕：新增复述记录存最终一轮，描述写入的认可端点多收 say；认可前必须说，过程只给本人",
+      "rounds": 3,
+      "gaps": [
+        {
+          "kind": "understanding",
+          "note": "没说到为什么要只给本人看"
+        }
+      ],
+      "pending": ["changed:module:access.write"]
+    }
+  },
+  "r29ApproveDecision": {
+    "id": "D-20261202T100000Z-7d1e2f",
+    "at": "2026-12-02T10:00:00Z",
+    "actor": {
+      "kind": "human",
+      "via": "ui",
+      "name": "负责人"
+    },
+    "action": "design.approve",
+    "design": "fuxu-liuhen",
+    "targets": ["ds:fuxu-liuhen"],
+    "reason": "复述留痕：新增复述记录存最终一轮，描述写入的认可端点多收 say；认可前必须说，过程只给本人",
+    "result": {
+      "outcome": "applied",
+      "summary": "起草中 → 已认可 · 带缺口 1",
+      "version": 7
+    },
+    "refs": {
+      "say": {
+        "final": "复述留痕：新增复述记录存最终一轮，描述写入的认可端点多收 say；认可前必须说，过程只给本人",
+        "rounds": 3,
+        "gaps": [
+          {
+            "kind": "understanding",
+            "note": "没说到为什么要只给本人看"
+          }
+        ],
+        "pending": ["changed:module:access.write"]
+      }
+    }
+  },
+  "r29AnchorCheck": {
+    "schemaVersion": 1,
+    "kind": "arch.anchor.check",
+    "tool": "arch 0099/1",
+    "project": "h5p-arch-desk",
+    "generatedAt": "2026-12-02T10:00:00Z",
+    "anchors": [
+      {
+        "owner": "cl:0019-1",
+        "anchor": "sd:docs/adr/0019-human-owned-writes.md#决策~1",
+        "status": "drift",
+        "readonly": true,
+        "fp": {
+          "stored": "8c21d4e0aa17",
+          "now": "1d0e77ab3c90"
+        },
+        "conclusionFp": {
+          "stored": "5b0e9f3c2a11",
+          "now": "5b0e9f3c2a11"
+        },
+        "moved": null,
+        "todo": "t:anchor.drift:cl:0019-1:0"
+      }
+    ],
+    "summary": {
+      "ok": 180,
+      "drift": 1,
+      "docBehind": 0,
+      "missing": 0
+    }
+  },
+  "r29IssuePrinciple": {
+    "kind": "principle.ref-old",
+    "group": "fix",
+    "anchor": "t:principle.ref-old:m:access.write",
+    "module": {
+      "id": "access.write",
+      "name": "描述写入"
+    },
+    "conclusion": "模块引的是 0019·1 第 1 版，现行是第 2 版",
+    "principles": ["SP2"]
+  },
+  "r29IssueViolationTagged": {
+    "kind": "violation",
+    "group": "fix",
+    "anchor": "t:violation:access.write->present.dock",
+    "module": {
+      "id": "access.write",
+      "name": "描述写入"
+    },
+    "conclusion": "违反规则（新增）：描述写入 → 视图区——依赖只能向下",
+    "principles": ["SP2"]
+  }
+}

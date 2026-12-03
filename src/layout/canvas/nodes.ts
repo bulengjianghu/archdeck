@@ -67,8 +67,14 @@ export function placeNode(ctx: SceneContext, id: string, box: Box, type: CanvasN
     selectable: false,
     draggable: false,
     connectable: false,
-    class: [playClass(ctx, id), ctx.input.fileHits?.has(id) ? 'file-hit' : ''].filter(Boolean).join(' ') || undefined,
+    class: [playClass(ctx, id), ctx.input.fileHits?.has(id) ? 'file-hit' : '', taskClass(data.task)].filter(Boolean).join(' ') || undefined,
   }
+}
+
+/** TV-8：任务标记的类名——约定（淡底色）、实际（加粗实线），偏离黄、违规红（违规压过偏离，X2 §2.3） */
+export function taskClass(t: NodeData['task']): string {
+  if (!t) return ''
+  return [t.agreed ? 'task-agreed' : '', t.files ? 'task-actual' : '', t.tone ? `task-${t.tone}` : ''].filter(Boolean).join(' ')
 }
 
 function diffOf(marks: ModelDiff | null, moduleId: string): Pick<NodeData, 'change' | 'touched'> {
@@ -230,6 +236,7 @@ function moduleNode(ctx: SceneContext, idx: ModelIndex, n: ViewNode, box: Box): 
     ...(ctx.structure ? structureMarks(ctx.structure, ctx.input, n) : lensMarks(ctx, n)),
     ...(n.role === 'boundary' ? chipOf(n, ctx) : {}),
     ...(ctx.contrast?.inner.get(n.id) ? { innerDiff: ctx.contrast.inner.get(n.id) } : {}),
+    ...(ctx.input.task?.get(n.id) ? { task: ctx.input.task.get(n.id) } : {}),
   }
   // L42：所在的环组被选中
   if (base.cycle !== undefined && sel?.kind === 'cycle' && sel.id === String(base.cycle)) base.cycleSelected = true

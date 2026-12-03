@@ -24,7 +24,7 @@ async function setup() {
     turn: async () => ({ ok: true }),
     stop: async () => {},
     subscribe: (_p, cb) => ((push = cb), () => {}),
-    settings: async () => ({ modes: { ask: { model: 'claude-opus-5-5', effort: 'high' }, edit: {}, renarrate: {} }, local: {} }),
+    settings: async () => ({ modes: { ask: { model: 'claude-opus-5-5', effort: 'high' }, edit: {}, renarrate: {}, say: {} }, local: {} }),
   }
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:p*', component: { render: () => null } }] })
   await router.push('/?sel=m:core')
@@ -110,11 +110,10 @@ describe('DL-52 没收下的块原位说明', () => {
   })
 })
 
-describe('DL-58 画成设计稿（当前版本上）', () => {
-  it('问答卡给了可画的方案：每个方案一个按钮；单击打开「新建设计 / 加到进行中的设计」，带着要画的那一轮输入', async () => {
-    const { newDesignRequest, closeNewDesign } = await import('../../src/components/edit/designHere')
-    closeNewDesign()
+describe('PO-10（第二十八轮）：对话只问', () => {
+  it('问答卡给了方案时只列出（编号、短名、做法），不给「画成设计稿」；不给「存为设计说明」；占位符「问一问…」', async () => {
     const { wrapper, answer } = await setup()
+    expect(wrapper.get('textarea').attributes('placeholder')).toBe('问一问…')
     await answer([
       {
         kind: 'answer',
@@ -125,14 +124,35 @@ describe('DL-58 画成设计稿（当前版本上）', () => {
         ],
       },
     ])
-    // DA-23：方案逐条成行（编号、短名、做法），每行一个「画成设计稿」
     const rows = wrapper.findAll('[data-testid="answer-option"]')
-    expect(rows.map(r => r.text())).toEqual(['1方案 A拆成两块 画成设计稿', '2方案 B合成一块 画成设计稿'])
-    const btns = wrapper.findAll('[data-testid="draw-option"]')
-    expect(btns.map(b => b.text())).toEqual(['画成设计稿', '画成设计稿'])
-    await btns[1].trigger('click')
-    expect(newDesignRequest.value?.draw).toMatch(/^按「方案 B」画成设计稿：合成一块/)
-    closeNewDesign()
+    expect(rows.map(r => r.text())).toEqual(['1方案 A拆成两块', '2方案 B合成一块'])
+    expect(wrapper.find('[data-testid="draw-option"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="save-note"]').exists()).toBe(false)
+  })
+})
+
+describe('PO-25（议，P0）：问答附「复制给智能体的引用」', () => {
+  it('每条问答卡末尾一个次要按钮；复制的是问题、结论、方案与依据锚点（当前版本不带上下文），格式同依据面板', async () => {
+    const copied: string[] = []
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t: string) => void copied.push(t) }, configurable: true })
+    const { desk, wrapper, answer } = await setup()
+    desk.dialogue.send({ text: '要不要把核心拆开？', mode: 'ask', images: [] })
+    await answer([
+      {
+        kind: 'answer',
+        parts: [{ text: '可以拆。理由略。', cites: [{ module: 'core', field: 'responsibility' }] }],
+        options: [{ label: '方案 A', plan: '拆成两块' }],
+      },
+    ])
+    const btn = wrapper.get('[data-testid="answer-ref"] [data-testid="copy-ref"]')
+    expect(btn.text()).toBe('复制给智能体的引用')
+    await btn.trigger('click')
+    await flushPromises()
+    expect(copied).toHaveLength(1)
+    const lines = copied[0].split('\n')
+    expect(lines[0]).toBe('架构台 p · 问一问：「要不要把核心拆开？」 → 可以拆。')
+    expect(lines).toContain('1. 方案 A：拆成两块')
+    expect(lines.at(-1)).toMatch(/^- .+（m:core）· arch evidence 'm:core'$/)
   })
 })
 
@@ -170,7 +190,7 @@ describe('DA-20、DA-23 对话的版式（第二十四轮 R9）', () => {
     expect(wrapper.get('[data-testid="answer-card"]').classes()).not.toContain('card')
   })
 
-  it('DL-102（ADR-0092）：主语芯片「关于：<主语> ✕」在输入框左下；✕ 这一句不带主语（发出即复原）；模式「问 ▾」与模型在页脚，菜单里切到「重讲」', async () => {
+  it('DL-102（ADR-0092）：主语芯片「关于：<主语> ✕」在输入框左下；✕ 这一句不带主语（发出即复原）；模型在页脚；没有模式切换（PO-10：只问，重讲在图解标签里）', async () => {
     const { desk, wrapper } = await setup()
     expect(wrapper.find('[data-testid="anchor-bar"]').exists()).toBe(false)
     const foot = wrapper.get('.composer .foot')
@@ -185,14 +205,8 @@ describe('DA-20、DA-23 对话的版式（第二十四轮 R9）', () => {
     expect(desk.dialogue.state.value.unanchored).toBeUndefined()
     desk.dialogue.stop()
     await flushPromises()
-    expect(foot.get('[data-testid="mode-pick"]').text()).toBe('问 ▾')
+    expect(foot.find('[data-testid="mode-pick"]').exists()).toBe(false)
     expect(foot.get('[data-testid="agent-profile"]').text()).toBe('opus-5-5 · high')
-    await foot.get('[data-testid="mode-pick"]').trigger('click')
-    const items = wrapper.findAll('[role="menuitemradio"]')
-    expect(items.map(b => b.text())).toEqual(['问', '重讲'])
-    await items[1].trigger('click')
-    expect(desk.dialogue.state.value.mode).toBe('renarrate')
-    expect(wrapper.get('[data-testid="mode-pick"]').text()).toBe('重讲 ▾')
   })
 
   it('出错是紧凑卡：结论说人话，原始报错收进「原文」；「重发」把这一轮的原话再发一次', async () => {

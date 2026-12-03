@@ -14,6 +14,7 @@ import {
   seedFromBaseline,
   taskList,
   taskMarkdown,
+  stagedTaskList,
   type DesignEditContext,
   type DesignEditOp,
   type ModelIndex,
@@ -196,8 +197,35 @@ describe('DL-37 任务单头与出口', () => {
     expect(md).toContain('# 任务单：设计「D1」（d1）')
     expect(md).toContain('不是问题清单')
     expect(md).toContain('不要手工勾选')
-    expect(md).toMatch(/## #1 待做 · 新增 · /)
+    // O13：摘要以种类开头时标题不再重复种类
+    expect(md).toMatch(/## #1 待做 · 新增 /)
+    expect(md).not.toMatch(/ · 新增 · 新增 /)
     expect(md).toContain('怎样算做到：当前版本里有模块 fe.ui.toast（Toast）（核验 sketch.missing-module）')
     expect(md).toContain('- 还差：')
+  })
+})
+
+describe('SY-7、SY-8 待定的改动（R-09）', () => {
+  it('不计待做、不进任何阶段，另列「待定 N」；全 ✓ 不含待定；Markdown 另列一节', () => {
+    const set = run(CASES[0].ops[0], CASES[1].ops[0])
+    const all = taskList(input(set, baseline))
+    expect(all.counts.todo).toBe(2)
+    const key = all.rows[0].key
+    const t = taskList(input(set, baseline, { pending: [key] }))
+    expect(t.rows.map(r => r.key)).not.toContain(key)
+    expect(t.pending.map(r => [r.key, r.pending])).toEqual([[key, true]])
+    expect(t.counts).toMatchObject({ todo: 1, pending: 1 })
+    const staged = stagedTaskList(t, null)
+    expect(staged.stages.reduce((a, s) => a + s.todo, 0)).toBe(1)
+    expect(staged.counts.pending).toBe(1)
+    expect(stagedTaskList(t, null, 1).counts.pending).toBe(1)
+    const md = taskMarkdown(t)
+    expect(md).toContain('· 待定 1')
+    expect(md).toContain('## 待定，先不实现（1）')
+    // 剩下的一项实现了：全 ✓（待定不算）
+    const other = all.rows.find(r => r.key !== key)!
+    const impl = CASES.find(c => other.key.startsWith(`${c.kind}:`))!
+    const done = taskList(input(set, version(impl.implemented), { pending: [key] }))
+    expect(done.counts).toMatchObject({ todo: 0, pending: 1 })
   })
 })

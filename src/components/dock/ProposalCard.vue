@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * 提议卡（DA-8，第二十四轮 R9 改为紧凑卡，DA-23、DA-24）：AI 改完一轮出一张，放在这一轮的回答之后。
- * 卡头：类别行「第 N 轮 · 改了 M 项 · K 张没落」，结论用改动块自带的一句话（summary），右侧「撤回本轮」（最近一轮 = 撤销；更早的按快照恢复，后面也碰过的先确认，CI-5）。
+ * 卡头：类别行「第 N 轮 · 改了 M 项 · K 条没落」（O4 起按操作计；旧转录按张），结论用改动块自带的一句话（summary），右侧「撤回本轮」（最近一轮 = 撤销；更早的按快照恢复，后面也碰过的先确认，CI-5）。
  * 分项平铺：改动（号可点：画布居中、改动页签滚到；超过 8 个折成「+N」；DL-61 跨张时按张一行，张名可点）、牵动（按当前描述估）、
  * 没落（X29 没落的张、DA-12 没收下的单条，警示色——X30 的「部分生效」并进这里，不再在回答之前另起横条）、设计记录（DL-67）。
  * 整轮没落时是黄色「没落」卡，分项写原因。从设计目录恢复的一轮（DL-51）：号与牵动原样，不给「撤回本轮」（撤回看「改动」页签）。
@@ -47,8 +47,10 @@ const label = computed(() => {
   return [
     `第 ${a.round} 轮`,
     `改了 ${a.numbers.length} 项`,
-    a.failed?.length ? `${a.failed.length} 张没落` : '',
-    a.skipped?.length ? `${a.skipped.length} 条没收下` : '',
+    // X29（O4，第二十八轮 1a）：没落按操作计；旧转录里按张计的（op 缺省）仍按张说
+    a.failed?.length ? (a.failed.every(f => f.op) ? `${a.failed.length} 条没落` : `${a.failed.length} 张没落`) : '',
+    // O3：「（已自动修正）」的是落了的，只在没收下一栏备注，不计数
+    a.skipped?.filter(x => !x.startsWith('（已自动修正）')).length ? `${a.skipped.filter(x => !x.startsWith('（已自动修正）')).length} 条没收下` : '',
   ]
     .filter(Boolean)
     .join(' · ')
@@ -153,9 +155,11 @@ function withdraw() {
         <div v-if="applied.failed?.length" class="cc-row" data-testid="proposal-failed">
           <span class="k warn">没落</span>
           <span class="v">
-            <span v-for="f in applied.failed" :key="f.sheet" class="line" :data-sheet="f.sheet"
-              >「{{ sheetName(f.sheet) }}」那张 {{ f.ops }} 条：{{ f.reason }}（其他张已落）</span
-            >
+            <span v-for="f in applied.failed" :key="`${f.sheet}#${f.op ?? ''}`" class="line" :data-sheet="f.sheet">{{
+              f.op
+                ? `「${sheetName(f.sheet)}」那张第 ${f.op} 条：${f.reason}（其余已落）`
+                : `「${sheetName(f.sheet)}」那张 ${f.ops} 条：${f.reason}（其他张已落）`
+            }}</span>
           </span>
         </div>
         <div v-if="applied.skipped?.length" class="cc-row" data-testid="proposal-skipped">

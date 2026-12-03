@@ -4,7 +4,7 @@
 import { invariantsOf, summaryOf } from '../contract'
 import type { ModelIndex } from '../types'
 import { diffBasis, explainerBasis, parseBasis } from './basis'
-import { archRefs, readBasisMeta } from './html'
+import { archRefs, parseOrigin, readBasisMeta, readOriginMeta } from './html'
 import { conventionalExplainer, type ExplainerNav, type ExplainerRef, type ExplainerStatus } from './types'
 
 const files = (index: ModelIndex) => index.model.explainers ?? {}
@@ -60,7 +60,8 @@ export function explainerStatus(index: ModelIndex, id: string): ExplainerStatus 
   const recorded = parseBasis(readBasisMeta(files(index)[path]))
   const current = explainerBasis(index, id)
   const changes = recorded ? diffBasis(index, recorded, current) : []
-  return { module: id, path, recorded, current, changes, stale: !recorded || recorded.hash !== current.hash }
+  const origin = parseOrigin(readOriginMeta(files(index)[path]))
+  return { module: id, path, recorded, current, changes, stale: !recorded || recorded.hash !== current.hash, origin }
 }
 
 /** EX-2、EX-3：图解里引用到的模块要填入的原文（不存在的模块不列，显示时标删除线） */

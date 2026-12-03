@@ -105,6 +105,18 @@ export function questionOf(e: Extract<DialogueEntry, { role: 'user' }>): string 
   return cut(e.input.text.trim() || (e.input.images.length ? `（贴了 ${e.input.images.length} 张图）` : ''))
 }
 
+/**
+ * DL-69（O4，第二十八轮 1a）：这一轮改动没落、没收下的原因（含「已有这个 ID：改用 updateModule…」的改法），原样带进下一轮的记忆——
+ * AI 下一轮据此改正，不靠人转述。不截断（条数本来就少）
+ */
+function notLandedOf(e: DialogueEntry): string[] {
+  if (e.role !== 'agent') return []
+  const o = e.outcome
+  if (!o || !('kind' in o) || o.kind !== 'proposal') return []
+  if (!o.applied) return [...o.reasons]
+  return [...(o.failed ?? []).map(f => `「${f.sheet}」${f.op ? `第 ${f.op} 条` : `${f.ops} 条`}没落：${f.reason}`), ...(o.skipped ?? [])]
+}
+
 /** DL-69：最近 n 轮（一问一答成一轮；还没回答的那一问不算）的问题与结论 */
 export function recentRounds(transcript: readonly DialogueEntry[], n: number = MEMORY_LIMITS.rounds): RecentRound[] {
   const out: RecentRound[] = []
@@ -112,7 +124,8 @@ export function recentRounds(transcript: readonly DialogueEntry[], n: number = M
     if (e.role !== 'user') return
     const reply = transcript[k + 1]
     if (!reply || reply.role === 'user') return
-    out.push({ question: questionOf(e), conclusion: cut(conclusionOf(reply)) })
+    const gaps = notLandedOf(reply)
+    out.push({ question: questionOf(e), conclusion: cut(conclusionOf(reply)), ...(gaps.length ? { notLanded: gaps } : {}) })
   })
   return out.slice(-n)
 }
@@ -180,4 +193,83 @@ export function turnsOf(transcript: readonly DialogueEntry[]): TurnView[] {
  */
 export function openTurns(turns: readonly TurnView[], n: number = MEMORY_LIMITS.rounds): boolean[] {
   return turns.map((t, k) => k >= turns.length - n || !t.restored)
+}
+
+/**
+ * 重讲一个模块的状态（W5，ADR-0098 决策 3；高保真 H28；第二十八轮 L-UI EX-30，议）：
+ * 讲解中（这一轮在跑、是重讲、锚在这个模块）→ running；否则看转录里最后一次对这个模块的重讲：落了 → applied，被拒 → rejected（带原因）；
+ * 停止、出错或从没讲过 → idle。只看这一次会话的转录（不落盘的当前版本对话；设计里随设计转录恢复）。
+ */
+export type RenarrateView = { state: 'idle' } | { state: 'running' } | { state: 'applied' } | { state: 'rejected'; reasons: string[] }
+
+export function renarrateView(
+  transcript: readonly DialogueEntry[],
+  run: { status: 'idle' } | { status: 'running'; turn: string; mode: string },
+  module: string,
+): RenarrateView {
+  const last = transcript[transcript.length - 1]
+  const onModule = (e: DialogueEntry | undefined) =>
+    e?.role === 'user' && e.input.mode === 'renarrate' && e.anchor.kind === 'module' && e.anchor.module === module
+  if (run.status === 'running' && run.mode === 'renarrate' && onModule(last)) return { state: 'running' }
+  for (let k = transcript.length - 1; k >= 0; k--) {
+    const u = transcript[k]
+    if (u.role !== 'user' || u.input.mode !== 'renarrate') continue
+    if (!onModule(u)) continue
+    const r = transcript[k + 1]
+    if (r?.role !== 'agent' || !r.outcome || 'kind' in r.outcome) return { state: 'idle' }
+    return r.outcome.applied ? { state: 'applied' } : { state: 'rejected', reasons: r.outcome.reasons }
+  }
+  return { state: 'idle' }
+}
+
+/**
+ * PO-25（议；P0「涉及修改时回答附可复制给智能体的引用」，ADR-0098 决策 2）：一条问答的「复制给智能体的引用」——
+ * 人在界面上问完，把它带回自己的智能体。头一行写项目、问的什么、结论；回答给了方案时逐条列出（要改就交给智能体，界面不改）；
+ * 依据逐条用依据面板同一种写法（规格 §6、EV-5、EV-7）：`<人话>（<锚点>）· arch evidence '<锚点>'`，锚点带上下文——设计里 `@design:<设计>`，
+ * 历史提交上 `@<提交>`，当前版本省略。依据取回答引用的模块与关系（去重，按出现次序）；没有引用时取这一问的主语（模块、关系）。
+ */
+export interface AnswerRefInput {
+  project: string
+  /** 锚点的上下文：设计 ID、提交，或当前版本（null） */
+  context: { kind: 'design'; design: string } | { kind: 'commit'; commit: string } | null
+  question: string
+  parts: readonly { text: string; cites?: readonly Citation[] }[]
+  options?: readonly { label: string; plan: string }[]
+  /** 这一问的主语（没有引用时用它作依据） */
+  anchor: DialogueEntry['anchor']
+  /** 模块 / 关系的人话名 */
+  nameOf: (kind: 'm' | 'r', id: string) => string
+}
+
+export function anchorWithContext(kind: 'm' | 'r', id: string, ctx: AnswerRefInput['context']): string {
+  const suffix = !ctx ? '' : ctx.kind === 'design' ? `@design:${ctx.design}` : `@${ctx.commit}`
+  return `${kind}:${id}${suffix}`
+}
+
+export function answerCopyRef(i: AnswerRefInput): string {
+  const seen = new Set<string>()
+  const refs: { kind: 'm' | 'r'; id: string }[] = []
+  const add = (kind: 'm' | 'r', id: string | undefined) => {
+    if (!id || seen.has(`${kind}:${id}`)) return
+    seen.add(`${kind}:${id}`)
+    refs.push({ kind, id })
+  }
+  for (const p of i.parts) for (const c of p.cites ?? []) add(c.relation ? 'r' : 'm', c.relation ?? c.module)
+  if (!refs.length) {
+    const a = i.anchor
+    if (a.kind === 'module') add('m', a.module)
+    else if (a.kind === 'relation') add('r', a.relation)
+  }
+  const conclusion = i.parts[0] ? firstSentence(i.parts[0].text) : ''
+  const lines = [`架构台 ${i.project} · 问一问：「${cut(i.question.replace(/\s+/g, ' ').trim())}」${conclusion ? ` → ${conclusion}` : ''}`]
+  if (i.options?.length) lines.push('方案：', ...i.options.map((o, k) => `${k + 1}. ${o.label}：${o.plan}`))
+  if (refs.length)
+    lines.push(
+      '依据：',
+      ...refs.map(r => {
+        const a = anchorWithContext(r.kind, r.id, i.context)
+        return `- ${i.nameOf(r.kind, r.id)}（${a}）· arch evidence '${a}'`
+      }),
+    )
+  return lines.join('\n')
 }

@@ -1,7 +1,8 @@
 /**
  * 「演化」叠加的本机记忆（J5）：热度种类与时间耦合开关在视图状态里（desk.toggles.heat / coupling，不进 URL），
  * 按项目记在 localStorage；进入项目、模型加载后恢复，之后每次变化写回。只属于这块界面。
- * L49（ADR-0056）：热度的开关在图例的热度行、口径在「显示 ▾」——口径另记一份（useHeatKind），图例打开热度时用它；热度开着时口径跟着记。
+ * L49（ADR-0056）：热度的开关与口径都在图例「分析叠加」组（IA-12，ADR-0095）——口径另记一份（useHeatKind），图例打开热度时用它；热度开着时口径跟着记。
+ * IA-13：时间耦合线第二十六轮撤到矩阵「共变」（ADR-0086），它的开关不再从本机恢复；读到旧记录里的 coupling 时顺手删掉（只留 heat）。
  */
 import { shallowRef, watch, type Ref } from 'vue'
 import { HEAT_KINDS, type HeatKind } from '@/model'
@@ -11,19 +12,20 @@ const key = (project: string) => `h5p-arch-desk:evolution:${project}`
 
 export interface EvolutionPrefs {
   heat: 'off' | HeatKind
-  coupling: boolean
 }
 
 export function readEvolutionPrefs(project: string): EvolutionPrefs {
   try {
     const raw = localStorage.getItem(key(project))
-    const v = raw ? (JSON.parse(raw) as Partial<EvolutionPrefs>) : {}
-    return {
+    const v = raw ? (JSON.parse(raw) as Partial<EvolutionPrefs> & { coupling?: unknown }) : {}
+    const prefs: EvolutionPrefs = {
       heat: v.heat === 'off' || (typeof v.heat === 'string' && (HEAT_KINDS as readonly string[]).includes(v.heat)) ? (v.heat as EvolutionPrefs['heat']) : 'off',
-      coupling: v.coupling === true,
     }
+    // IA-13：撤掉的开关清理本机旧偏好
+    if ('coupling' in v) writeEvolutionPrefs(project, prefs)
+    return prefs
   } catch {
-    return { heat: 'off', coupling: false }
+    return { heat: 'off' }
   }
 }
 
@@ -39,10 +41,10 @@ export function writeEvolutionPrefs(project: string, prefs: EvolutionPrefs) {
 export function useEvolutionPrefs(project: string, desk: Pick<DeskState, 'state' | 'setToggles'>) {
   const restore = () => {
     const p = readEvolutionPrefs(project)
-    if (p.heat !== 'off' || p.coupling) desk.setToggles(p)
+    if (p.heat !== 'off') desk.setToggles(p)
     watch(
-      () => [desk.state.value.toggles.heat, desk.state.value.toggles.coupling] as const,
-      ([heat, coupling]) => writeEvolutionPrefs(project, { heat, coupling }),
+      () => desk.state.value.toggles.heat,
+      heat => writeEvolutionPrefs(project, { heat }),
     )
   }
   return { restore }

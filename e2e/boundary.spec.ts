@@ -26,6 +26,9 @@ test('O12：「组装」开关缺省关；开启后出现组装叠加线与组�
   await openPanel(page) // 抽屉缺省收起（第二十轮 §4）
   // L48（第二十六轮修订）：图例第一次进入收起，开关行在图例里
   await expandLegend(page)
+  // IA-11：组装在图例「分析叠加」组（缺省收起，收放按项目记在本机）
+  const analysis = page.getByTestId('legend-analysis-toggle')
+  if ((await analysis.getAttribute('aria-expanded')) !== 'true') await analysis.click()
   const toggle = page.getByRole('switch', { name: '组装' })
   await expect(toggle).toBeEnabled()
   await expect(toggle).not.toBeChecked()

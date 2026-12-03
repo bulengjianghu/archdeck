@@ -6,6 +6,8 @@ import StructMarks from './StructMarks.vue'
 import RimTag from './RimTag.vue'
 import CycleMark from './CycleMark.vue'
 import ExplainerMark from './ExplainerMark.vue'
+import NodeMarks from './NodeMarks.vue'
+import { principleClasses } from './nodeClasses'
 import type { NodeData } from './types'
 import { useDesk } from '@/state/inject'
 
@@ -27,12 +29,14 @@ const desk = useDesk()
       core: !!data.core,
       [`rim-${data.rim}`]: !!data.rim,
       [`diff-${data.change}`]: !!data.change,
+      ...principleClasses(desk, data.moduleId),
     }"
   >
     <Handles />
     <DiffMark :data="data" />
     <EditMark :data="data" />
     <StructMarks :data="data" />
+    <NodeMarks v-if="data.moduleId" :module-id="data.moduleId" />
     <span class="name" :title="data.name">{{ data.name }}</span>
     <span class="tags">
       <!-- 裁决 31、V21⑩（ADR-0087）：对照态「内 N」——子树内部还有差异，点它下钻（原型 12 号：红字 9 px） -->

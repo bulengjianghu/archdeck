@@ -42,7 +42,7 @@ import {
   transcriptEntries,
   type TranscriptRecord,
 } from './state'
-import { checkDiagrams, citeViews, digestOf, recentRounds, type DiagramView, type NoteSegmentView } from './views'
+import { answerCopyRef, checkDiagrams, citeViews, digestOf, recentRounds, renarrateView, type DiagramView, type NoteSegmentView } from './views'
 
 export * from './anchor'
 export * from './ports'
@@ -95,7 +95,7 @@ export function createDialogue({ project, index, selection, level, step, perspec
     ...EMPTY_DIALOGUE,
     session,
     perspective: perspective.value,
-    mode: perspective.value === 'sketch' ? ('edit' as const) : ('ask' as const),
+    mode: 'ask' as const, // PO-10：只问（草图里也是）
     anchor: anchorNow(),
   })
   /** 停止请求在途时，下一轮等它落地再发——两次 POST 走不同连接、到达开发服务器的先后不保证，先到的新一轮会撞上「已有一轮在进行」（合并复跑） */
@@ -215,6 +215,17 @@ export function createDialogue({ project, index, selection, level, step, perspec
     },
     send: (input: DialogueInput) => dispatch({ type: 'send', input }),
     /**
+     * W5（H27、H28）：单个模块的重讲——锚到这个模块、按「重讲」发出一轮（只写图解读物，经同一判别与依据盖章）。
+     * EX-31（议）：对话输入框里写了话时，那句话就是这次的讲法要求（发出即清空）；没写时按当前描述重讲
+     */
+    renarrate(module: string) {
+      const typed = state.value.draft.trim()
+      dispatch({ type: 'setAnchor', anchor: { kind: 'module', module } })
+      dispatch({ type: 'send', input: { text: typed || '按当前描述重新讲这个模块的图解', mode: 'renarrate', images: [] } })
+    },
+    /** W5：这个模块的重讲状态（讲解中 / 已更新 / 没通过检查） */
+    renarrateOf: (module: string) => renarrateView(state.value.transcript, state.value.run, module),
+    /**
      * I8 askDialogue（DL-104，ADR-0092）：展开对话条并把一句预填的话放进输入框（不发送，人看过再发）；给了模块时锚点改到它。
      * 「加检查」「让 AI 改描述」「据此起草」都走这里
      */
@@ -300,6 +311,34 @@ export function createDialogue({ project, index, selection, level, step, perspec
     drawPlan,
     /** DL-75：读不了的问答卡按原文显示的文字 */
     answerFallback: (raw: string) => answerFallbackText(raw),
+    /** PO-25（议）：第 k 块问答的「复制给智能体的引用」（锚点格式同依据面板，设计里带 @design:） */
+    answerRef(entry: DialogueEntry, k: number): string {
+      if (entry.role !== 'agent') return ''
+      const b = entry.blocks[k]
+      if (b?.kind !== 'answer') return ''
+      const t = state.value.transcript
+      const at = t.indexOf(entry)
+      const ask = [...t.slice(0, at < 0 ? t.length : at)].reverse().find(x => x.role === 'user')
+      const d = sketch?.active() ? sketch.design() : design
+      const idx = index.value
+      const nameOf = (kind: 'm' | 'r', id: string) => {
+        if (kind === 'r') {
+          const r = idx?.relations.get(id)
+          const n = (m: string) => sketch?.nameOf(m) ?? idx?.modules.get(m)?.name ?? m
+          return r ? `${n(r.from)} → ${n(r.to)}` : id
+        }
+        return sketch?.nameOf(id) ?? idx?.modules.get(id)?.name ?? id
+      }
+      return answerCopyRef({
+        project: project ?? '',
+        context: d ? { kind: 'design', design: d } : null,
+        question: ask?.role === 'user' ? ask.input.text : '',
+        parts: b.parts,
+        ...(b.options?.length ? { options: b.options } : {}),
+        anchor: entry.anchor,
+        nameOf,
+      })
+    },
     /** DL-59：对话标签上的一行「模型 · 强度」（某个模式的；取不到设置时为 null） */
     profile: (mode: DialogueMode) => (settings.value ? profileLabel(mode, settings.value) : null),
     stop: () => dispatch({ type: 'stop' }),

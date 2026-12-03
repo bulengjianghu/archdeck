@@ -9,11 +9,12 @@ import type { ModelIndex } from '../types'
 import { changeItems, designEntities } from './items'
 import { taskLanding, type LandingFacts } from './landing'
 import type { SketchEntity } from '../types'
-import type { DesignNotes } from '../design/notes'
+import { liveDecisions, supersededBy, type DesignNotes } from '../design/notes'
 import type { SketchSet } from '../intent/types'
 import { locateAll } from '../intent/edit/locate'
 import type { TaskBrief } from './tasks'
 import { taskList, taskMarkdown, type TaskInput, type TaskList } from './tasks'
+import { stagedTaskList, type StagedTaskList } from './stages'
 
 export interface DesignTaskInput extends Omit<TaskInput, 'checks'> {
   /** 当前版本 */
@@ -45,12 +46,16 @@ export function designUnproven(entities: readonly SketchEntity[], current: Model
   })
 }
 
-/** DL-89：实施约定的素材——设计记录的血缘与决定、设计里的图解（命令行与页面同一份：同一个 notes.yaml、同一组图解目标） */
+/** DL-89：实施约定的素材——设计记录的血缘与决定（O1：作废、被取代的不抄原文）、设计里的图解（命令行与页面同一份：同一个 notes.yaml、同一组图解目标） */
 export function taskBrief(design: string, notes: DesignNotes | null | undefined, explainerTargets: Iterable<string>, sketches?: SketchSet): TaskBrief {
   // 血缘的去向不在任何一张草图里：讨论里记了、图里没画——不是本设计要做的（认可前检查「记录与草图不一致」管它）
+  const by = notes ? supersededBy(notes) : new Map<string, string>()
+  const superseded = (notes?.decisions ?? []).filter(d => !d.void && by.has(d.id)).map(d => ({ id: d.id, by: by.get(d.id)! }))
+  const voided = (notes?.decisions ?? []).filter(d => d.void).map(d => d.id)
   const drawn = sketches ? new Set(Object.values(sketches).flatMap(d => [d.mount, ...locateAll(d).map(m => m.id)])) : null
   return {
-    lineage: (notes?.lineage ?? []).map(x => ({
+    // O1：作废的血缘不抄
+    lineage: (notes?.lineage ?? []).filter(x => !x.void).map(x => ({
       id: x.id,
       kind: x.kind,
       from: [...x.from],
@@ -58,7 +63,14 @@ export function taskBrief(design: string, notes: DesignNotes | null | undefined,
       ...(x.note ? { note: x.note } : {}),
       ...(drawn && !x.to.some(t => drawn.has(t)) ? { undrawn: true as const } : {}),
     })),
-    decisions: (notes?.decisions ?? []).map(x => ({ id: x.id, question: x.question, choice: x.choice, ...(x.why ? { why: x.why } : {}) })),
+    // DL-107（O1，第二十八轮 1a）：「照做」只抄仍然有效的决定；被取代的只留一行去向，作废的只留号
+    decisions: (notes ? liveDecisions(notes) : []).map(x => ({ id: x.id, question: x.question, choice: x.choice, ...(x.why ? { why: x.why } : {}) })),
+    ...(superseded.length ? { superseded } : {}),
+    ...(voided.length ? { voided } : {}),
     explainers: [...explainerTargets].sort().map(t => `designs/${design}/explainers/${t}.html`),
   }
 }
+
+/** C9（TS-1–TS-5）：分阶段的设计任务单——命令行、MCP、页面同一个出口（stage 给了时只列那一阶段） */
+export const designStagedTaskList = (i: DesignTaskInput, notes: DesignNotes | null | undefined, stage?: number | null, rank?: (id: string) => number): StagedTaskList =>
+  stagedTaskList(designTaskList(i), notes, stage, rank)

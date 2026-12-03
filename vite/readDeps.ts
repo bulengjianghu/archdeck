@@ -21,6 +21,7 @@ import {
   type PathAlias,
 } from '../src/model'
 import { exportsResolver } from './readSource'
+import { cacheDir, fingerprint, readCache, sourceFingerprint, writeCache } from './diskCache'
 
 /** K1：参与提取的脚本文件 */
 const SCRIPT = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs|vue)$/i
@@ -180,7 +181,64 @@ function valueRefs(sf: ts.SourceFile): Map<string, { how: RefKind; forms: Set<Us
   return out
 }
 
-const parseCache = new Map<string, { mtimeMs: number; size: number; imports: ParsedImport[] }>()
+type ParseEntry = { mtimeMs: number; size: number; imports: ParsedImport[] }
+const parseCache = new Map<string, ParseEntry>()
+
+/**
+ * O17（第二十九轮）：导入摘要的磁盘缓存——开发服务器、命令行重启后不再逐个文件重新解析（冷启动最大的一块，mp 6500 个文件约 7 s）。
+ * 文件名带解析代码与 TypeScript 版本的指纹，解析代码改了整份作废；键与内存缓存相同（绝对路径 + 修改时间 + 大小）
+ */
+const PARSE_CACHE_FILE = `parse-${fingerprint(sourceFingerprint('vite/readDeps.ts'), ts.version)}.json`
+let diskLoaded: string | null | undefined
+let diskDirty = false
+function loadDiskParseCache() {
+  const dir = cacheDir()
+  if (diskLoaded === dir) return
+  diskLoaded = dir
+  const data = readCache<unknown>(dir, PARSE_CACHE_FILE)
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return
+  for (const [abs, e] of Object.entries(data)) if (!parseCache.has(abs) && isParseEntry(e)) parseCache.set(abs, e)
+}
+/** R-23：磁盘上的一条摘要先验结构，不对的条目丢掉（那个文件现解析） */
+export function isParseEntry(v: unknown): v is ParseEntry {
+  if (!v || typeof v !== 'object') return false
+  const o = v as Record<string, unknown>
+  // 复核第二轮：嵌套数组逐个元素验（importTargetKinds 会读 r.name、h.clause、f.forms 等），任何一处不对整条丢掉、现解析
+  const obj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
+  const str = (v: unknown) => typeof v === 'string'
+  const strings = (a: unknown) => Array.isArray(a) && a.every(str)
+  const optional = (v: unknown, ok: (a: unknown[]) => boolean) => v === undefined || (Array.isArray(v) && ok(v))
+  const oneOf = (v: unknown, set: readonly string[]) => typeof v === 'string' && set.includes(v)
+  const REF: readonly RefKind[] = ['invoke', 'member', 'bare']
+  const CLAUSE: readonly HeritageClause[] = ['implements', 'extends']
+  const FORM: readonly UseForm[] = ['call', 'new', 'extends', 'factory', 'register', 'pass']
+  const KIND: readonly DepKind[] = ['value', 'type']
+  return (
+    Number.isFinite(o.mtimeMs) &&
+    Number.isFinite(o.size) &&
+    Array.isArray(o.imports) &&
+    o.imports.every(
+      x =>
+        obj(x) &&
+        str(x.spec) &&
+        Number.isInteger(x.line) &&
+        oneOf(x.kind, KIND) &&
+        strings(x.names) &&
+        strings(x.types) &&
+        (x.reexport === undefined || x.reexport === true) &&
+        optional(x.heritage, a => a.every(str)) &&
+        optional(x.inert, a => a.every(str)) &&
+        optional(x.reads, a => a.every(r => obj(r) && str(r.name) && oneOf(r.how, REF))) &&
+        optional(x.inherits, a => a.every(h => obj(h) && str(h.name) && oneOf(h.clause, CLAUSE) && (h.local === undefined || str(h.local)))) &&
+        optional(x.forms, a => a.every(f => obj(f) && str(f.name) && Array.isArray(f.forms) && f.forms.every(k => oneOf(k, FORM)))),
+    )
+  )
+}
+function saveDiskParseCache() {
+  if (!diskDirty) return
+  diskDirty = false
+  writeCache(cacheDir(), PARSE_CACHE_FILE, Object.fromEntries(parseCache))
+}
 
 function scriptKind(file: string): ts.ScriptKind {
   if (/x$/i.test(file)) return ts.ScriptKind.TSX
@@ -357,6 +415,7 @@ function importsOf(root: string, rel: string): ParsedImport[] {
     const text = fs.readFileSync(abs, 'utf8')
     const imports = /\.vue$/i.test(rel) ? parseVueImports(rel, text) : parseImports(rel, text)
     parseCache.set(abs, { mtimeMs: st.mtimeMs, size: st.size, imports })
+    diskDirty = true
     return imports
   } catch {
     return []
@@ -529,6 +588,7 @@ export function readCodeDeps(root: string, files: readonly string[], packages: R
   const deps: FileDep[] = []
   const external: Record<string, number> = {}
   let parsed = 0
+  loadDiskParseCache()
   for (const from of files) {
     if (!SCRIPT.test(from) || DECLARATION.test(from)) continue
     parsed++
@@ -542,6 +602,7 @@ export function readCodeDeps(root: string, files: readonly string[], packages: R
       for (const t of importTargetKinds(imp, via, exportsOf)) if (t.to !== from) deps.push({ from, line: imp.line, via, ...t })
     }
   }
+  saveDiskParseCache()
   return { deps, external, parsed }
 }
 

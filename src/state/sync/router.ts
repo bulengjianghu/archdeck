@@ -9,13 +9,17 @@
 import { watch, type WatchStopHandle } from 'vue'
 import type { LocationQuery, Router } from 'vue-router'
 import { isCommitVersion, isIntentVersion, type VersionRef } from '@/model'
-import { sameQuery, type Query } from '../transition'
+import { TASK_QUERY_KEYS, sameQuery, type Query } from '../transition'
 
 export interface RouterSyncOptions {
   /** 所属项目；给出时只响应该项目路由（/p/<project>）上的变化 */
   project?: string
   /** 所属版本；缺省为当前版本。只响应同一版本路由上的变化 */
   version?: VersionRef
+  /** TV-1：任务视角的任务号（/p/<项目>/t/<任务号>）；只响应同一任务路由上的变化 */
+  task?: string
+  /** TV-1：写地址时原样带上的查询参数（任务视角的 head、base…）——encodeView 只管视图状态，整体替换会冲掉它们 */
+  preserve?: Readonly<Record<string, string>>
 }
 
 export interface RouterSync {
@@ -34,12 +38,20 @@ export function toQuery(q: LocationQuery): Query {
 
 export function createRouterSync(router: Router, options: RouterSyncOptions, onRestore: (query: Query) => void): RouterSync {
   let internalNav = 0
+  /** 最近一次发出、还没走完的导航的目标 */
+  let pending: Query | null = null
 
   const onOwnRoute = () => {
     const params = router.currentRoute.value.params
     if (options.project !== undefined && params.project !== options.project) return false
     const v = options.version
     const same = (key: string, want?: string) => (params[key] ?? undefined) === want
+    if (!same('task', options.task)) return false
+    // TV-11（联调 48 A-2）：同一任务路由上任务参数变了（如改了 sketchFile）是另一个任务视角——由 App 按参数重建视图，这里不回写旧参数
+    if (options.task !== undefined) {
+      const q = toQuery(router.currentRoute.value.query)
+      if (TASK_QUERY_KEYS.some(k => (q[k] ?? undefined) !== (options.preserve?.[k] ?? undefined))) return false
+    }
     if (isCommitVersion(v)) return same('commit', v.commit) && same('base', v.base)
     if (isIntentVersion(v)) return same('intent', v.intent)
     return same('design', v?.design) && same('revision', v?.revision) && same('commit', undefined) && same('intent', undefined)
@@ -55,11 +67,16 @@ export function createRouterSync(router: Router, options: RouterSyncOptions, onR
 
   return {
     query: () => toQuery(router.currentRoute.value.query),
-    write(next, history) {
-      if (sameQuery(toQuery(router.currentRoute.value.query), next)) return
+    write(state, history) {
+      const next: Query = { ...options.preserve, ...state }
+      // AP-39（T6 N3）：还有没走完的导航时比对它的目标，不比对旧地址——否则与旧地址相同的这一次被跳过，没走完的那次（中间状态）反倒成了最终地址（深链的 level / sel 丢失）
+      if (sameQuery(pending ?? toQuery(router.currentRoute.value.query), next)) return
       internalNav++
+      pending = next
       const query = Object.fromEntries(Object.entries(next).filter(([, v]) => v !== undefined)) as Record<string, string>
-      void (history === 'push' ? router.push({ query }) : router.replace({ query })).finally(() => internalNav--)
+      void (history === 'push' ? router.push({ query }) : router.replace({ query })).finally(() => {
+        if (--internalNav === 0) pending = null
+      })
     },
     stop,
   }

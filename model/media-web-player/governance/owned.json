@@ -1,0 +1,16 @@
+{
+  "updatedAt": "2026-11-28T02:19:44.311Z",
+  "files": {
+    "designs/mp103-session/design.yaml": "861ef755f1082885b11e4a564e21ccc1d45d34e2",
+    "designs/mp103-session/sketches/pipeline.latency.yaml": "79e3ed377d36d33848671407506b997c874769f2",
+    "designs/mp103-session/sketches/pipeline.playback.position.yaml": "71c5a0748a1e2c2240decdd9b27742646bb0314e",
+    "designs/mp103-session/sketches/pipeline.playback.yaml": "a22b79372013b5c25dfc851d51a3e165ab0c5b96",
+    "designs/mp103-session/sketches/providers.element.yaml": "2044d3ee8e51004e4a6588c3f9c9f084ab411460",
+    "designs/mp103-session/sketches/providers.self-clocked.yaml": "b03970503e506f7a49b1cdd931411bec1c34acf2",
+    "designs/mp103-session/sketches/providers.stream-input.yaml": "0e0b430a83c98c64b06cd54a33ed078fc5ce0d46",
+    "designs/mp103-session/sketches/root.yaml": "a2ea6ad3a590ead95a5d1adea13375e11760829b",
+    "intent/roles.yaml": "f5b5e9d9a9343d3ef2b9ed8ba37e1249533997d3",
+    "intent/skeleton.yaml": "df6fdd81ed1b7778487e1d09bb619f7bb9e02942",
+    "source-ignore.yaml": "b22a077c8992f472019ce23c636952b1a0d9734d"
+  }
+}

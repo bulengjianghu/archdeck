@@ -9,7 +9,6 @@ import { computed, reactive } from 'vue'
 import type { RelationDef, RelationModifiers, RelationType } from '@/model'
 import { useDesk } from '@/state/inject'
 import { RELATION_TYPE_LABELS, VIA_KIND_LABELS } from '../../shared/labels'
-import { requestSketch } from '../actions'
 import RelationKindFields from './RelationKindFields.vue'
 import InsGroup from './ins/InsGroup.vue'
 import RdText from './ins/RdText.vue'
@@ -79,7 +78,6 @@ const pick = (id: string) => desk.select({ kind: 'module', id })
       <div class="acts">
         <button type="button" class="btn" @click="pick(r.from)">选中起点</button>
         <button type="button" class="btn" @click="pick(r.to)">选中终点</button>
-        <button type="button" class="btn danger" @click="requestSketch({ kind: 'remove', ids: [r.id] })">删除关系</button>
       </div>
     </div>
 

@@ -3,7 +3,7 @@
  * 写后重新加载（N5）；认可前总览（全设计的改动项、影响面、涉及的场景）；认可后的任务单（模型层 taskList，与命令行同一份）。
  * 去向与拒绝原因只由模型层的迁移表给（designTransition），这里只收集条件。
  */
-import { computed, shallowRef, watch, type ComputedRef, type Ref } from 'vue'
+import { computed, type ComputedRef, type Ref } from 'vue'
 import {
   approvalDrift,
   archiveGates,
@@ -33,6 +33,10 @@ import {
   type TaskList,
   type LandingFacts,
   type TaskBrief,
+  stagedTaskList,
+  type StagedTaskList,
+  type DesignNotes,
+  type ApproveSay,
 } from '@/model'
 import type { ModelWriter } from '../../ports'
 import type { EditSession } from '../../../transition'
@@ -41,6 +45,8 @@ import type { ChangesGroup, NumberedItem } from './changes'
 import { AI_BUSY, type PayloadSketch } from './commands'
 
 export interface ApprovalInputs {
+  /** C9：设计记录（stages[] 覆盖阶段、交接延后项） */
+  notes?: () => DesignNotes | null
   /** X45：只读——编辑会话只在编辑操作里赋值 */
   session: Readonly<Ref<EditSession | null>>
   derive: EditDerivations
@@ -65,6 +71,8 @@ export interface ApprovalInputs {
   codeFacts?: () => LandingFacts | null
   /** DL-89：任务单实施约定的素材 */
   brief?: () => TaskBrief | undefined
+  /** R-09（SY-7、SY-8）：最近一次认可的 refs.say.pending——与命令行 service.ts 同一口径，只在已认可时传 */
+  taskPending?: () => readonly string[]
   /** DL-101（ADR-0088）：AI 回合中——认可、回到起草、放弃设计、归档都不做 */
   aiBusy?: () => boolean
   /** DL-94：认可前检查单的拦法（acceptGate）——「认可」只看它；null = 全绿 */
@@ -103,7 +111,7 @@ export function createApproval(i: ApprovalInputs) {
     return { groups, total: items.length, impact, direct: impact ? directByGroup(impact) : [] }
   })
 
-  async function act(action: 'accept' | 'withdraw' | 'abandon'): Promise<ApprovalOutcome> {
+  async function act(action: 'accept' | 'withdraw' | 'abandon', reason?: string, say?: ApproveSay): Promise<ApprovalOutcome> {
     const s = status.value
     if (!i.design || !s) return { ok: false, reason: '只有设计能改状态' }
     if (i.aiBusy?.()) return { ok: false, reason: AI_BUSY }
@@ -121,7 +129,15 @@ export function createApproval(i: ApprovalInputs) {
     // DL-49：认可时把认可前总览读到的影响面一并交给写端点，记成估算
     const impact = action === 'accept' ? overview.value.impact : null
     const estimate = action === 'accept' ? { modules: impact?.modules ?? [], fresh: impact?.fresh ?? false } : undefined
-    const r = await i.writer.designStatus({ design: i.design, action, ...(sketches ? { sketches } : {}), ...(estimate ? { estimate } : {}) })
+    const why = reason?.trim()
+    const r = await i.writer.designStatus({
+      design: i.design,
+      action,
+      ...(sketches ? { sketches } : {}),
+      ...(estimate ? { estimate } : {}),
+      ...(why ? { reason: why } : {}),
+      ...(action === 'accept' && say ? { say } : {}),
+    })
     if (!r.ok) return { ok: false, reason: r.error }
     await i.reload()
     return { ok: true }
@@ -147,8 +163,14 @@ export function createApproval(i: ApprovalInputs) {
       table: i.changes.table.value,
       facts: i.codeFacts?.() ?? null,
       ...(i.brief?.() ? { brief: i.brief()! } : {}),
+      ...(st === 'accepted' ? { pending: i.taskPending?.() ?? [] } : {}),
     })
   })
+  /**
+   * C9（TS-1–TS-5，第二十八轮 L-UI TS-20）：分阶段的任务单——与 arch tasks / design status 同一个 stagedTaskList（设计记录的 stages[] 覆盖算法的阶段）；
+   * 页面按阶段分组显示
+   */
+  const staged = computed<StagedTaskList | null>(() => (tasks.value ? stagedTaskList(tasks.value, i.notes?.() ?? null) : null))
   /** 任务模式（DL-38）：设计已认可（或认可已撤回仍要提示）时「改动」页签带状态列 */
   const taskMode = computed(() => status.value === 'accepted')
 
@@ -184,46 +206,18 @@ export function createApproval(i: ApprovalInputs) {
       ...(needsRatchet(checks, drift) ? {} : { reason: gates.first?.detail }),
     }
   })
-  /** 写端点算的那一份（只在另两关都过了时要） */
-  const remote = shallowRef<ArchivePreview | null>(null)
-  const previewError = shallowRef<string | null>(null)
-  let asked = 0
-  async function refreshPreview() {
-    const n = ++asked
-    const l = local.value
-    if (!i.design || !l || l.reason) {
-      remote.value = null
-      previewError.value = null
-      return
-    }
-    const r = await i.writer.archivePreview({ design: i.design })
-    if (n !== asked) return
-    remote.value = r.ok ? r.preview : null
-    previewError.value = r.ok ? null : r.error
-  }
-  let timer: ReturnType<typeof setTimeout> | undefined
-  watch(
-    local,
-    l => {
-      clearTimeout(timer)
-      remote.value = null
-      if (!l || l.reason) return void refreshPreview()
-      timer = setTimeout(() => void refreshPreview(), 400)
-    },
-    { immediate: true },
-  )
-  /** 页面看到的预览：另两关没过时用本地的（棘轮「暂不判」），都过了用写端点的 */
-  const preview = computed<ArchivePreview | null>(() => {
-    const l = local.value
-    if (!l) return null
-    return l.reason ? l : remote.value
-  })
+  /**
+   * 第二十八轮（PO-3，ADR-0098 决策 3）：归档归智能体，页面没有归档预览的写端点——页面只显示本地算得出的两关（核验一致、草图指纹），
+   * 棘轮在智能体执行 design archive 时判（暂不判的棘轮标 skipped）。refreshPreview 保留为空操作。
+   */
+  const preview = computed<ArchivePreview | null>(() => local.value)
+  async function refreshPreview(): Promise<void> {}
   /** 「归档」此刻能不能点（不能时为原因） */
   const archiveBlocked = computed<string | null>(() => {
     if (i.aiBusy?.()) return AI_BUSY
     if (status.value !== 'accepted') return '设计还没认可'
     const p = preview.value
-    if (!p) return previewError.value ?? '正在核对棘轮…'
+    if (!p) return '正在核对…'
     return p.gates.first ? `${p.gates.first.label}：${p.gates.first.detail}` : (p.reason ?? null)
   })
   async function archive(): Promise<ApprovalOutcome & { note?: string }> {
@@ -239,10 +233,12 @@ export function createApproval(i: ApprovalInputs) {
     status,
     acceptBlocked,
     overview,
-    accept: () => act('accept'),
+    /** 设计认可（界面唯一的状态动作，ADR-0098 决策 3）：理由可写，写进决定记录 */
+    accept: (reason?: string, say?: ApproveSay) => act('accept', reason, say),
     withdraw: () => act('withdraw'),
     abandon: () => act('abandon'),
     tasks,
+    staged,
     taskMode,
     preview,
     /** DL-49：归档预览的「估 N · 实际 N′」一行 */
@@ -252,6 +248,8 @@ export function createApproval(i: ApprovalInputs) {
     archiveBlocked,
     archive,
     refreshPreview,
+    /** A9：认可时刻（拆成任务的幂等键用它：同一次认可只记一条线索） */
+    approvedAt: () => i.approval()?.at ?? null,
     /** 复制给 agent 的 Markdown（与 arch tasks 同一份） */
     markdown: () => (tasks.value ? taskMarkdown(tasks.value) : ''),
     /** 导出给外部系统的 JSON（与 arch tasks --json 同一份） */

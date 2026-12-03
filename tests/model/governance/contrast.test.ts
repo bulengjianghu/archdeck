@@ -12,6 +12,9 @@ import {
   entryResolver,
   governanceReport,
   levelContrast,
+  diffClasses,
+  diffClassOf,
+  depGroupOf,
   matrixProjection,
   placeCounts,
   loadModel,
@@ -35,6 +38,11 @@ function selfConsistent(c: LevelContrast) {
   expect(c.counts.unjudged).toBe(verdicts.filter(v => v === 'unjudged').length)
   expect(c.counts.undescribed).toBe([...c.deps.values()].filter(d => d.undescribed).length)
   expect(c.counts.places).toBe(c.places.length)
+  // CV-7（第二十八轮批 4）：成员条数 = 各处成员相加；CV-6④：每处的不判定相加不超过全层（落在非差异束上的不进任何一处）
+  expect(c.counts.members).toBe(sum(c.places, p => p.members.length))
+  expect(sum(c.places, p => p.unjudged ?? 0)).toBeLessThanOrEqual(c.counts.unjudged)
+  // CV-6：四类首层分类按成员计，相加 = 这一处的成员条数
+  for (const p of c.places) expect(sum(diffClasses(p.members), x => x.count)).toBe(p.members.length)
   for (const [, x] of c.claims) {
     expect(x.weak).toBe(x.verdict === 'module-level' || x.verdict === 'external')
     expect(!!x.reason).toBe(x.verdict === 'unjudged')
@@ -100,7 +108,7 @@ describe('K26–K29 一层的对照结果（两层四模块的夹具）', () => 
       'rel.5': { verdict: 'unjudged', reason: 'actor-or-target', weak: false },
       'rel.6': { verdict: 'module-level', weak: true },
     })
-    expect(c.counts).toEqual({ unproven: 2, none: 2, partial: 0, undescribed: 3, violations: 3, knownViolations: 1, unjudged: 1, places: 6 })
+    expect(c.counts).toEqual({ unproven: 2, none: 2, partial: 0, undescribed: 3, violations: 3, knownViolations: 1, unjudged: 1, places: 6, members: 6 })
   })
 
   it('依赖：未解释沿用 report.undescribed；违规新 / 已登记（基线 known）；已豁免的不算；承载链命中（K20）与覆盖关系（K17）分别给出', () => {
@@ -216,7 +224,7 @@ describe('K26–K29 架构台自己的真实判定（冻结快照，裁决 39③
   it('DeskState：未证实 5（无承载 4 · 缺段 1）· 未解释 0 · 违规 0，2 处；新在前，按视图节点次序', () => {
     const c = at('state.desk')
     selfConsistent(c)
-    expect(c.counts).toEqual({ unproven: 5, none: 4, partial: 1, undescribed: 0, violations: 0, knownViolations: 0, unjudged: 0, places: 2 })
+    expect(c.counts).toEqual({ unproven: 5, none: 4, partial: 1, undescribed: 0, violations: 0, knownViolations: 0, unjudged: 0, places: 2, members: 5 })
     expect(c.places).toEqual([
       {
         key: 'state.desk.sync=>state.desk.browse',
@@ -243,7 +251,7 @@ describe('K26–K29 架构台自己的真实判定（冻结快照，裁决 39③
   it('根层：参与者一端的交互不判定、不计数；「内 N」挂在有内部差异的子模块上', () => {
     const c = at(f.index.rootId)
     selfConsistent(c)
-    expect(c.counts).toEqual({ unproven: 0, none: 0, partial: 0, undescribed: 0, violations: 0, knownViolations: 0, unjudged: 13, places: 0 })
+    expect(c.counts).toEqual({ unproven: 0, none: 0, partial: 0, undescribed: 0, violations: 0, knownViolations: 0, unjudged: 13, places: 0, members: 0 })
     expect(new Set([...c.claims.values()].filter(x => x.verdict === 'unjudged').map(x => x.reason))).toEqual(new Set(['actor-or-target']))
     expect([...c.inner]).toEqual([
       ['present', 2],
@@ -310,7 +318,7 @@ describe.skipIf(!H5PLAYER_FROZEN)('K29 h5player 两层的对账（冻结快照 d
   it('Infrastructure：页头 = 各处相加 = 依赖表相加 = 矩阵格相加（未证实 9 · 未解释 0 · 违规 164 条（已登记 141）· 9 处）', () => {
     const { c } = at('infra')
     selfConsistent(c)
-    expect(c.counts).toEqual({ unproven: 9, none: 9, partial: 0, undescribed: 0, violations: 164, knownViolations: 141, unjudged: 15, places: 9 })
+    expect(c.counts).toEqual({ unproven: 9, none: 9, partial: 0, undescribed: 0, violations: 164, knownViolations: 141, unjudged: 15, places: 9, members: 173 })
     expect(matrixSums('infra')).toEqual({ none: 9, partial: 0, undescribed: 0, violations: 164, knownViolations: 141, unjudged: 15 })
     // 这个快照里没有一条依赖多条违规、新旧混合或兼有未解释——这几种情形由上面的夹具覆盖
     expect([...c.deps.values()].filter(d => d.violations > 1 || (d.violations && d.undescribed) || (d.knownViolations && d.knownViolations < d.violations))).toEqual([])
@@ -319,8 +327,40 @@ describe.skipIf(!H5PLAYER_FROZEN)('K29 h5player 两层的对账（冻结快照 d
   it('Application：页头 = 各处相加 = 依赖表相加 = 矩阵格相加（未证实 23（无承载 22 · 缺段 1）· 未解释 0 · 违规 164 条（已登记 141）· 12 处）', () => {
     const { c } = at('app')
     selfConsistent(c)
-    expect(c.counts).toEqual({ unproven: 23, none: 22, partial: 1, undescribed: 0, violations: 164, knownViolations: 141, unjudged: 14, places: 12 })
+    expect(c.counts).toEqual({ unproven: 23, none: 22, partial: 1, undescribed: 0, violations: 164, knownViolations: 141, unjudged: 14, places: 12, members: 187 })
     expect(matrixSums('app')).toEqual({ none: 22, partial: 1, undescribed: 0, violations: 164, knownViolations: 141, unjudged: 14 })
     expect([...c.deps.values()].filter(d => d.violations > 1 || (d.violations && d.undescribed) || (d.knownViolations && d.knownViolations < d.violations))).toEqual([])
+  })
+})
+
+describe('CV-6、CV-7（ADR-0096，第二十八轮批 4）：差异的四类首层人话与处、条的对账', () => {
+  it('一个成员只归一类：交互 = 缺代码依据；有违规（含已登记、兼有未解释）的依赖 = 违反规则；其余依赖 = 没写进描述', () => {
+    expect(diffClassOf({ kind: 'relation', diff: 'none' })).toBe('unproven')
+    expect(diffClassOf({ kind: 'relation', diff: 'partial' })).toBe('unproven')
+    expect(diffClassOf({ kind: 'dep', diff: 'violation' })).toBe('violation')
+    expect(diffClassOf({ kind: 'dep', diff: 'undescribed' })).toBe('undescribed')
+  })
+  it('H4 对账例：缺代码依据 2、没写进描述 1 = 成员 3 条；暂时核不了另列、不算成员；为 0 的类不列', () => {
+    const members = [rel('r.a', 'none'), rel('r.b', 'partial'), dep('x->y', 0, 0, true)] as Parameters<typeof diffClasses>[0]
+    expect(diffClasses(members, 1)).toEqual([
+      { cls: 'unproven', label: '缺代码依据', count: 2 },
+      { cls: 'undescribed', label: '没写进描述', count: 1 },
+      { cls: 'unjudged', label: '暂时核不了', count: 1 },
+    ])
+    expect(diffClasses([dep('x->y', 2, 1, true)] as Parameters<typeof diffClasses>[0])).toEqual([{ cls: 'violation', label: '违反规则', count: 1 }])
+  })
+})
+
+describe('W4-7（ADR-0096 能力去向）：全部代码联系的分组——一条依赖只进一组，按最强的文件依赖判', () => {
+  const f = (x: Partial<FileDep>): FileDep => ({ from: 'a.ts', to: 'b.ts', via: 'b.ts', kind: 'value', line: 1, ...x })
+  it('交互使用 > 组装 > 继承 > 值 > 只引类型', () => {
+    expect(depGroupOf({ files: [f({ kind: 'type' }), f({ uses: true, invokes: true })] })).toBe('interaction')
+    expect(depGroupOf({ files: [f({ uses: true, invokes: true, invokeKinds: ['new'] }), f({ uses: true })] })).toBe('assembly')
+    expect(depGroupOf({ files: [f({ uses: true, invokes: true, invokeKinds: ['extends'] })] })).toBe('extends')
+    expect(depGroupOf({ files: [f({ uses: true })] })).toBe('value')
+    expect(depGroupOf({ files: [f({ kind: 'type' })] })).toBe('type')
+  })
+  it('调用与组装同在时算交互使用（要由关系解释的部分优先）', () => {
+    expect(depGroupOf({ files: [f({ uses: true, invokes: true, invokeKinds: ['call', 'new'] })] })).toBe('interaction')
   })
 })

@@ -6,6 +6,7 @@
  * 项目目录下的 designs/<设计 ID>/ 是设计版本（ADR-0002）：design.yaml 为人拥有的元信息，r1/、r2/… 为每轮完整快照，
  * 轮次从目录发现、每轮说明在 r<N>/revision.yaml（E8，ADR-0024）；读取当前版本时跳过 designs/。
  */
+import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -41,6 +42,7 @@ import type {
   DesignApproval,
   DesignEstimate,
   DesignStatus,
+  Issue,
   ModelCommit,
   ModelIndex,
   ProjectHealth,
@@ -84,6 +86,8 @@ export interface ModelPayload {
   sketches?: { design: string; file: RawFile }[]
   /** DV-10：草图版本的「交给 AI」指令 */
   sketchPrompt?: string
+  /** X6：当前版本上人拥有文件的指纹比对（owned.changed / owned.unregistered / owned.none），与 lint:model 同口径；核对卡据此出「人拥有的文件改了」并经 R1 交 GIX（联调 64 A-2） */
+  ownedIssues?: Issue[]
   /**
    * X7i：草图版本（设计的草图、持久草图）里可编辑的那张草图（相对项目描述目录）、它在载荷里的路径与读取时的指纹，编辑保存时带回比对；
    * 设计有多张草图时为主草图（根挂载的那张，没有时为第一张）
@@ -160,6 +164,18 @@ export function listProjectIds(modelRoot: string): string[] {
     .filter(e => e.isDirectory() && isProjectId(e.name) && fs.existsSync(path.join(modelRoot, e.name, 'system.yaml')))
     .map(e => e.name)
     .sort()
+}
+
+/** W4（55 §0）：被描述项目的仓库名 system.source.repo（GIX 项目 key 的缺省）；读不到为 null */
+export function readSourceRepo(modelRoot: string, id: string): string | null {
+  if (!isProjectId(id)) return null
+  try {
+    const sys = parseYaml(fs.readFileSync(path.join(modelRoot, id, 'system.yaml'), 'utf8')) as { system?: { source?: { repo?: unknown } } } | null
+    const repo = sys?.system?.source?.repo
+    return typeof repo === 'string' && repo.trim() ? repo.trim() : null
+  } catch {
+    return null
+  }
 }
 
 export function readProject(modelRoot: string, id: string, projectRoot: string): ModelPayload | null {
@@ -267,6 +283,10 @@ export function readDesignInfo(designDir: string, id: string): DesignInfo {
     if (deviation && reason) accepted.push({ deviation, reason, at: str(a.at) ?? (a.at instanceof Date ? a.at.toISOString().slice(0, 10) : undefined) })
     else problems.push('accepted 中有条目缺少 deviation 或 reason')
   }
+  // DL-109、W4-2：写理由放行（kind: inbound）；形状不对的丢掉（与 design status 同口径）
+  const waivers = (Array.isArray(raw.waivers) ? (raw.waivers as Record<string, unknown>[]) : [])
+    .filter(w => w && w.kind === 'inbound' && typeof w.module === 'string')
+    .map(w => ({ kind: 'inbound' as const, module: w.module as string, ...(typeof w.reason === 'string' ? { reason: w.reason } : {}) }))
   // DL-33：认可记录 approval（at、sketches 指纹、withdrawnAt）
   let approval: DesignApproval | undefined
   if (raw.approval !== undefined) {
@@ -286,19 +306,60 @@ export function readDesignInfo(designDir: string, id: string): DesignInfo {
   const estimate = readEstimate(designDir, problems)
   const files = designSketchFiles(path.dirname(path.dirname(designDir)), id)
   const sketch = files.length > 0
+  const mounts = files.map(f => f.mount ?? '').filter(Boolean)
+  const mount = designMount(designDir, str(raw.mount), mounts)
   return {
     id,
     name: str(raw.name) ?? id,
     status,
+    ...(mount ? { mount } : {}),
+    ...(date(raw.createdAt) ? { createdAt: date(raw.createdAt) } : {}),
     goal: str(raw.goal),
     base,
     ...(adr.length ? { adr } : {}),
     revisions,
     ...(sketch ? { sketch, sketches: files.map(f => ({ mount: f.mount ?? '', file: f.file, hash: f.hash })) } : {}),
     ...(accepted.length ? { accepted } : {}),
+    ...(waivers.length ? { waivers } : {}),
     ...(approval ? { approval } : {}),
     ...(estimate ? { estimate } : {}),
     problems,
+  }
+}
+
+/**
+ * 设计的挂载点（第二十八轮波 3 G，议）：design.yaml 的 mount（design new 写入）→ 与 design.yaml 同一次提交加入的草图恰好一张时取它 → 只有一张草图时取它。
+ * git 结果按（目录、草图集合）缓存：草图集合不变，建设计时的那张不会变
+ */
+const mountCache = new Map<string, string | null>()
+function designMount(designDir: string, declared: string | undefined, mounts: readonly string[]): string | undefined {
+  if (declared && (!mounts.length || mounts.includes(declared))) return declared
+  if (!mounts.length) return undefined
+  const key = `${designDir}\0${[...mounts].sort().join(',')}`
+  if (!mountCache.has(key)) mountCache.set(key, firstAddedSketch(designDir, mounts))
+  return mountCache.get(key) ?? (mounts.length === 1 ? mounts[0] : undefined)
+}
+function firstAddedSketch(designDir: string, mounts: readonly string[]): string | null {
+  try {
+    const out = execFileSync('git', ['log', '--diff-filter=A', '--reverse', '--format=@%H', '--name-only', '--', 'design.yaml', SKETCHES_DIR], {
+      cwd: designDir,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).toString('utf8')
+    // 最早加入草图的那次提交（design new 把 design.yaml 与底稿一起写；design.yaml 先单独提交时也取第一批草图）
+    const added =
+      out
+        .split('@')
+        .map(b =>
+          b
+            .split('\n')
+            .slice(1)
+            .map(l => /\/sketches\/([^/]+)\.yaml$/.exec(l.trim())?.[1])
+            .filter((m): m is string => !!m && mounts.includes(m)),
+        )
+        .find(b => b.length) ?? []
+    return added.length === 1 ? added[0] : null
+  } catch {
+    return null
   }
 }
 

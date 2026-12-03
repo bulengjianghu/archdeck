@@ -226,6 +226,33 @@ describe('V21 对照标签的避让（spreadLabels）', () => {
     expect(moved.get('b')!.x).not.toBe(200)
     expect(spreadLabels(slots, [])).toEqual(moved)
   })
+  it('L79 例外（终审 R-21）：rank 0（选中的线、承载链段）放不下也不收、占原位；rank 1 放不下时收进悬停，后放的让开 rank 0', async () => {
+    const { spreadLabels } = await import('../../src/layout/canvas/contrast')
+    const seg = (id: string, rank: number) => ({
+      id,
+      points: [
+        { x: 0, y: 0 },
+        { x: 100, y: 0 },
+      ],
+      at: { x: 50, y: 0 },
+      w: 90,
+      rank,
+    })
+    // 整条线都压着障碍：没有可用的位置
+    const wall = [
+      { x: -20, y: -30, w: 140, h: 22 },
+      { x: -20, y: 8, w: 140, h: 22 },
+      { x: -20, y: -8, w: 4, h: 16 },
+    ]
+    const sel = seg('sel', 0)
+    expect(spreadLabels([sel], [{ x: -20, y: -20, w: 140, h: 40 }]).get('sel')?.folded).toBeUndefined()
+    expect(spreadLabels([{ ...sel, rank: 1 }], [{ x: -20, y: -20, w: 140, h: 40 }]).get('sel')?.folded).toBe(true)
+    // rank 0 先放、占位：同一处的 rank 1 不能压它，只能收起或挪开
+    const moved = spreadLabels([seg('b', 1), seg('a', 0)], wall)
+    expect(moved.get('a')).toBeUndefined()
+    const b = moved.get('b')
+    expect(b && (b.folded || Math.abs(b.x - 50) >= 90)).toBeTruthy()
+  })
 })
 
 describe('27 U、V21⑬（ADR-0087）：主张态的影响面按交互；分层总览选中核心模块时到框外芯片的一跳', () => {

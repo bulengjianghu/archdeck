@@ -54,9 +54,10 @@ export function cellText(c: MatrixCell | undefined, lens: MatrixLens, couple: bo
 
 /** 跟随画布的一行说明（MX-3） */
 export function followText(lens: MatrixLens, couple: boolean): { lens: string; hint: string } {
-  const name = lens === 'claim' ? '主张' : lens === 'contrast' ? '对照' : '事实'
+  // CV-8（ADR-0096 能力去向，H7、H23）：跟随「代码 ▾」——关 = 交互条数；对照 = 交互条数 + 同源差异记号；只看依赖 = 依赖条数
+  const name = lens === 'claim' ? '代码关' : lens === 'contrast' ? '对照' : '只看依赖'
   if (couple) return { lens: name, hint: '共变：同提交次数' }
-  return { lens: name, hint: lens === 'claim' ? '交互条数' : lens === 'contrast' ? '对得上的格淡显' : '依赖条数' }
+  return { lens: name, hint: lens === 'claim' ? '交互条数' : lens === 'contrast' ? '交互条数 + 差异' : '依赖条数' }
 }
 
 export const SUMMARY_TEXT: Record<MatrixProjection['summary'], string> = { layer: '按层汇总', band: '按带汇总', module: '模块粒度' }
@@ -79,23 +80,28 @@ export function tipText(m: MatrixProjection, row: MatrixAxis, col: MatrixAxis, c
   else {
     parts.push(`${head} · ${c.relations.length} 条`, typeText(c.types), c.sources > 1 ? `来自 ${c.sources} 个模块` : '')
     if (c.upward) parts.push('含向上（不是控制反转的）')
-    if (m.lens === 'contrast') parts.push(m.missing ? '' : diffText(c) || '对得上')
+    if (m.lens === 'contrast') parts.push(m.missing ? '' : diffText(c, true) || '对得上')
   }
   if (c.select) parts.push('单击 = 选中这一束')
   return parts.filter(Boolean).join('　')
 }
 
-/** 差异的文字（细节区与提示共用） */
-export function diffText(c: MatrixCell): string {
+/**
+ * 差异的文字（细节区与提示共用）。CV-6、CV-26（裁决：不采纳首层括号）：首层只写四类人话与条数——
+ * 「缺代码依据 n · 没写进描述 n · 违反规则 n · 暂时核不了 n」；技术细分（无承载 / 缺段、已登记）只在格的悬停（tech）与「依据 ›」里。
+ */
+export function diffText(c: MatrixCell, tech = false): string {
   const d = c.diff
   if (!d) return ''
   const out: string[] = []
-  if (d.none) out.push(`无承载 ${d.none}`)
-  if (d.partial) out.push(`缺段 ${d.partial}`)
-  if (d.undescribed) out.push(`未解释 ${d.undescribed}`)
-  if (d.violation) out.push(`违规 ${d.violation}`)
-  if (d.known) out.push(`已登记违规 ${d.known}`)
-  if (d.unjudged) out.push(`不判定 ${d.unjudged}`)
+  const none = d.none ?? 0
+  const partial = d.partial ?? 0
+  const sub = [none ? `无承载 ${none}` : '', partial ? `缺段 ${partial}` : ''].filter(Boolean).join('、')
+  if (none + partial) out.push(`缺代码依据 ${none + partial}${tech ? `（${sub}）` : ''}`)
+  if (d.undescribed) out.push(`没写进描述 ${d.undescribed}`)
+  const v = (d.violation ?? 0) + (d.known ?? 0)
+  if (v) out.push(`违反规则 ${v}${tech && d.known ? `（已登记 ${d.known}）` : ''}`)
+  if (d.unjudged) out.push(`暂时核不了 ${d.unjudged}`)
   return out.join(' · ')
 }
 

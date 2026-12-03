@@ -13,7 +13,13 @@ export const NODE_MARK_SLOTS = [
   { slot: 'drill', where: '右下角（内；块状节点在名称行尾）', dimension: '下钻', marks: ['⌄ N'], counted: false },
   { slot: 'edge', where: '左缘（内）', dimension: '稳定度', marks: ['色条（对照 / 事实态「显示」里打开）'], counted: false },
   { slot: 'corner', where: '右上角（内，原型 1 号的 7 px 小方块）', dimension: '热度', marks: ['色块'], counted: false },
-  { slot: 'top-left', where: '上边左', dimension: '状态', marks: ['新增 / 修改', '△ N', '组装根', '影响面方向与距离'], counted: true },
+  {
+    slot: 'top-left',
+    where: '上边左',
+    dimension: '状态',
+    marks: ['新增 / 修改', '△ N', '组装根', '影响面方向与距离', '任务视角的约定 / 实际 / 偏离 / 违规'],
+    counted: true,
+  },
 ] as const
 
 /** L37：静息态每个节点写字的注记上限（负责人 2026-10-28：3） */
@@ -26,7 +32,7 @@ export type RestMark = (typeof REST_PRIORITY)[number]
 /** 这个节点上出现了哪些受上限约束的注记 */
 export function presentMarks(d: NodeData): RestMark[] {
   const has: Record<RestMark, boolean> = {
-    state: !!(d.change || d.touched || d.assemblyRoot || d.impact),
+    state: !!(d.change || d.touched || d.assemblyRoot || d.impact || d.task),
     cycle: d.cycle !== undefined,
   }
   return REST_PRIORITY.filter(k => has[k])

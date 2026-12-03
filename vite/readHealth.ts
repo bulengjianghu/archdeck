@@ -6,6 +6,7 @@ import {
   assignFiles,
   gateIssues,
   governanceReport,
+  archiveLintIssues,
   lintCount,
   lintDelta,
   loadModel,
@@ -85,7 +86,7 @@ export function readLintDelta(
       const loaded = loadModel(files)
       const own = assignFiles(loaded.index, tree.files, loaded.index.model.sourceIgnore)
       const report = governanceReport(loaded.index, own, tree, deps, baseline)
-      return lintCount([...loaded.issues, ...sourceIssues(loaded.index, own, tree), ...report.issues])
+      return lintCount(archiveLintIssues(loaded.index, [...loaded.issues, ...sourceIssues(loaded.index, own, tree), ...report.issues]))
     }
     return { delta: lintDelta(count(before), count(after)) }
   } catch (e) {

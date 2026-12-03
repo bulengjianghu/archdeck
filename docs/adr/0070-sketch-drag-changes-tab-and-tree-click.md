@@ -1,6 +1,8 @@
 # ADR-0070：草图导航收尾、「改动」挪到视图区与认可前检查单、拖动只让色块跟手
 
-- 状态：已采纳（第二十四轮规划 R3、R4、R6，负责人 2026-11-13 确认，D5）；已实现（第二十四轮 C 线）
+> **已被 [ADR-0098](./0098-standalone-product-and-agent-interface.md) 部分取代**（2026-12-01，第二十八轮：界面只看、问、认可，写操作归智能体经 CLI / MCP）：逐条处置见 ADR-0098「取代表」，未列的条目仍有效。
+
+- 状态：已采纳（第二十四轮规划 R3、R4、R6，负责人 2026-11-13 确认，D5）；已实现（第二十四轮 C 线）；决策 5 被 [ADR-0075](./0075-single-accept-gate-and-handoff-closure.md)（检查单按去向列）与 [ADR-0076](./0076-baseline-drift-and-record-consistency-gates.md)（检查单加两类）修订；决策 7 被 [ADR-0089](./0089-one-canvas-for-browse-and-sketch.md) 修订，决策 8、9 被它作废（X33–X35）；决策 4 的「改动」被 [ADR-0092](./0092-left-navigates-right-projects.md) 搬到侧栏
 - 日期：2026-11-13
 - 决策人：项目负责人（方向与 D5）；细则由执行会话按第一性原理定，列「议」
 - 修订：[ADR-0067](./0067-fixed-arrangements-and-design-navigation.md) 决策 1（草图排布加常驻「改动」、对话常驻）与决策 5（设计树单击改判）；[ADR-0063](./0063-dialogue-drafting-change-items-task-list.md) 决策 10 的 DL-29（去掉「拖动中退回直线」）与「改动」页签的位置（DL-5、DL-38）；[ADR-0066](./0066-one-round-full-edit-and-precise-endpoints.md) 的 X29（0 条操作的张不计入失败）

@@ -1,0 +1,3 @@
+# 架构台写入层的本机文件：写锁与本机的写前判定记录不进提交（AP-41）
+.write.lock*
+ledger.local.jsonl

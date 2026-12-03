@@ -82,5 +82,13 @@ export function subjectLabel(idx: ModelIndex, s: Subject, step?: StepInfo | null
       return { path: [], name: idx.scenarios.get(s.id)?.name ?? s.id, id: s.id, badge: '场景' }
     case 'step':
       return step ? { path: [step.scenario], name: step.label, id: step.position, badge: '步骤' } : { path: [], name: s.id, id: s.id, badge: '步骤' }
+    // IA-86：原则类主语——名字由原则数据给（SubjectBar 换成 PrincipleSubject），这里只是兜底
+    case 'principles':
+      return { path: [], name: '全部原则', id: '' }
+    case 'goal':
+    case 'principle':
+    case 'conclusion':
+    case 'design':
+      return { path: [], name: s.id, id: s.id }
   }
 }

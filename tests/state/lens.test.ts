@@ -132,15 +132,35 @@ describe('V12 切换不变式与选中映射（第二十六轮修订）', () => 
     }
   })
 
-  it('依赖在对照、事实态有效；切到主张：同一对节点有交互边时换成它，没有时清空并给出被清空的选中', () => {
+  it('CV-5（ADR-0096，修正 0083 决策 3）：依赖在对照、只看依赖有效；切到关：有同方向交互边选它，没有选这对模块，折进同一节点或不在本层清空并给原因', () => {
     const f = run(base, to('fact')).state
     const edge = view.edges.find(e => e.from === 'infra.framework' && e.to === 'infra.mus')!
     const sel = { kind: 'dep', id: 'infra.framework->infra.mus' } as const
     expect(run({ ...f, selection: sel }, to('contrast')).state.selection).toEqual(sel)
+    // ① 同方向交互边
     expect(run({ ...f, selection: sel }, to('claim')).state.selection).toEqual({ kind: 'edge', id: edge.id })
-    const gone = run({ ...f, selection: { kind: 'dep', id: 'infra.mus->infra.player' } }, to('claim'))
-    expect(gone.state.selection).toBeNull()
-    expect(gone.dropped).toEqual({ kind: 'dep', id: 'infra.mus->infra.player' })
+    // ② 没有交互边：落在模块对上（方向同依赖），不清空
+    const pair = run({ ...f, selection: { kind: 'dep', id: 'infra.mus->infra.player' } }, to('claim'))
+    expect(pair.state.selection).toEqual({ kind: 'pair', id: 'infra.mus=>infra.player' })
+    expect(pair.dropped).toBeUndefined()
+    // ③ 两端折进同一个节点
+    const same = run({ ...f, selection: { kind: 'dep', id: 'infra.framework.sm->infra.framework.pipeline' } }, to('claim'))
+    expect(same.state.selection).toBeNull()
+    expect(same).toMatchObject({ dropped: { kind: 'dep', id: 'infra.framework.sm->infra.framework.pipeline' }, droppedReason: 'same-node' })
+    // ④ 一端不在本层
+    const off = run({ ...f, selection: { kind: 'dep', id: 'nowhere->infra.player' } }, to('claim'))
+    expect(off.state.selection).toBeNull()
+    expect(off.droppedReason).toBe('off-level')
+    // 回退与切态是同一步历史
+    expect(pair.history).toBe('push')
+  })
+
+  it('CV-9：setLens 带 select 时切态并选中它（静息差异提示停在第 1 处），同一步进历史；不可用的态无动作', () => {
+    const r = run(base, { type: 'setLens', lens: 'contrast', select: { kind: 'pair', id: 'infra.mus=>infra.player' } })
+    expect(r.history).toBe('push')
+    expect(r.state).toMatchObject({ lens: 'contrast', selection: { kind: 'pair', id: 'infra.mus=>infra.player' } })
+    const none = run(base, { type: 'setLens', lens: 'contrast', select: { kind: 'pair', id: 'x=>y' } }, { ...ctx, hasFacts: false })
+    expect(none.state).toBe(base)
   })
 })
 
@@ -201,10 +221,11 @@ describe('DeskState 的三态', () => {
     desk.select({ kind: 'relation', id: 'r3' })
     desk.setLens('fact')
     expect(desk.selection.value).toEqual({ kind: 'relation', id: 'r3' })
-    desk.select({ kind: 'dep', id: 'app->infra' })
+    desk.select({ kind: 'dep', id: 'app.solution.core->app.solution.core' })
     desk.setLens('claim')
     expect(desk.selection.value).toBeNull()
-    expect(desk.droppedSelection.value).toEqual({ kind: 'dep', id: 'app->infra' })
+    expect(desk.droppedSelection.value).toEqual({ kind: 'dep', id: 'app.solution.core->app.solution.core' })
+    expect(desk.droppedReason.value).toBe('same-node')
     desk.select({ kind: 'module', id: 'app' })
     expect(desk.droppedSelection.value).toBeNull()
     expect(desk.facts.metricsOf('app.solution.core')).toMatchObject({ ca: 1, ce: 1, instability: 0.5 })

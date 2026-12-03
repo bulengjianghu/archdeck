@@ -2,6 +2,7 @@
 
 - 状态：已采纳（第七轮已实现；第八轮修订已实现）（负责人 2026-10-24 裁决开放问题 1–8，并新增裁决 D；第七轮实施中的细化由协调者 2026-10-25 裁决，见 02 各规则的「a / b / c」细化行；第八轮修订见文末「[修订（第八轮，2026-10-25）](#修订第八轮2026-10-25)」）；裁决 D 的线型私有通道被 [ADR-0035](./0035-line-grammar.md) 改为共享通道（实线 = 交互、虚线 = 依赖），结构视图的端口实现改 ◇
 - 第二十二轮：呈现由 [ADR-0064](./0064-system-and-views.md) 修订：三视角 → 结构 / 交互两个视角 + 场景（回放 = 交互 + 一个场景），三种事实的分工不变（待实现）
+- 被修订：C.4「选中即投影」被 [ADR-0037](./0037-select-focus-and-impact-query.md) 修订；C.2 的并集布局（L15 的并集部分）被 [ADR-0081](./0081-one-layout-engine.md) 取代；C.1 的 V11 作废、C.2 的 V12 修订见 [ADR-0083](./0083-lens-workspace-and-unified-hover.md)；C.5、C.9、D.3 与第八轮修订 B2 的计数去处被 [ADR-0086](./0086-canvas-declutter-and-chips.md) 修订；C.8 / U16 被 [ADR-0087](./0087-lens-contrast-and-carrier-chain.md) 修订
 - 日期：2026-10-24
 - 决策人：项目负责人（2026-10-24：开放问题 1–8 按推荐裁决，其中问题 2 按协调者的改法；提出裁决 D「线型与图例按视图隔离」，协调者细化）；起草：第六轮之后的协调者会话
 - 关联：承接 [ADR-0026](./0026-relations-are-interactions.md)（依赖是事实，关系是交互）、[ADR-0029](./0029-interaction-kinds-and-via.md)（四类交互）、[ADR-0030](./0030-boundaries-and-assembly.md)（组装事实）；引 [ADR-0018](./0018-edge-encoding.md)（信息层级与带宽）、[ADR-0022](./0022-relation-semantics.md)（import 是证据）、[ADR-0027](./0027-module-roles.md)（共用件折叠）；原则 SP1、SP2、SP4、SP5、SP6、SP7（[docs/system](../system/README.md)）；规则 K4、K5、K5c、K6、K7、K9、K10、K12、K13、Y1、Y4、U2–U5、U8、U12、S13、S19、P11、L1–L4、L11、O8–O10、V1、V5（02）；新增规则与需求见「后果」，全部「待实现（ADR-0031）」

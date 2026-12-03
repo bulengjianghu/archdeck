@@ -4,21 +4,33 @@ import Handles from './Handles.vue'
 import DiffMark from './DiffMark.vue'
 import BundleCount from './BundleCount.vue'
 import StructMarks from './StructMarks.vue'
+import NodeMarks from './NodeMarks.vue'
+import { principleClasses } from './nodeClasses'
+import { useDesk } from '@/state/inject'
 import type { NodeData } from './types'
 
 defineProps<{ data: NodeData }>()
+const desk = useDesk()
 </script>
 
 <template>
   <div
     class="shared-node"
-    :class="{ selected: data.selected, dim: data.dim, lit: !!data.bundleLit, target: data.module?.status === 'target', [`diff-${data.change}`]: !!data.change }"
+    :class="{
+      selected: data.selected,
+      dim: data.dim,
+      lit: !!data.bundleLit,
+      target: data.module?.status === 'target',
+      [`diff-${data.change}`]: !!data.change,
+      ...principleClasses(desk, data.moduleId),
+    }"
     :title="`${data.name}（共用件${data.module?.role === 'bus' ? '：事件总线' : ''}）`"
   >
     <Handles />
     <DiffMark :data="data" />
     <BundleCount :data="data" />
     <StructMarks :data="data" />
+    <NodeMarks v-if="data.moduleId" :module-id="data.moduleId" />
     <span class="name">{{ data.name }}</span>
     <span v-if="data.childCount > 0" class="drill">⌄ {{ data.childCount }}</span>
   </div>

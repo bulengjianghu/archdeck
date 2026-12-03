@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN">
   <head>
-    <meta name="arch-basis" content="v1 7d097720b6002215 rel:rel.r26.facts-places=2e14949b state.desk.browse#abstraction=bfdb6230 state.desk.browse#children=4fdd7e89 state.desk.browse#invariants=28eabb7a state.desk.browse#responsibility=57d81ded state.desk.browse#summary=0f4a7906 state.desk.browse.actions#invariants=a571a4eb state.desk.browse.actions#summary=c8b5ff29 state.desk.browse.evolution#summary=d99e1148 state.desk.browse.facts#summary=fc394171 state.desk.browse.files#summary=17670005 state.desk.browse.guards#summary=1ecdc212 state.desk.browse.legend#summary=b1717032 state.desk.browse.places#summary=6c6a1461 state.desk.browse.projection#invariants=0e1b4fe3 state.desk.browse.projection#summary=c0e149bc state.desk.browse.review#summary=b32a7878 state.desk.browse.todo#summary=543a7192 state.desk.browse.versions#summary=8319938f">
+    <meta name="arch-basis" content="v1 70570ee4499dc230 rel:rel.r26.facts-places=2e14949b state.desk.browse#abstraction=bfdb6230 state.desk.browse#children=f1285b00 state.desk.browse#invariants=28eabb7a state.desk.browse#responsibility=57d81ded state.desk.browse#summary=0f4a7906 state.desk.browse.actions#invariants=a571a4eb state.desk.browse.actions#summary=c8b5ff29 state.desk.browse.decisions#summary=a5480418 state.desk.browse.evolution#summary=d99e1148 state.desk.browse.facts#summary=fc394171 state.desk.browse.files#summary=17670005 state.desk.browse.guards#summary=1ecdc212 state.desk.browse.legend#summary=b1717032 state.desk.browse.places#summary=18c10ed9 state.desk.browse.projection#invariants=0e1b4fe3 state.desk.browse.projection#summary=c0e149bc state.desk.browse.review#summary=b32a7878 state.desk.browse.todo#summary=543a7192 state.desk.browse.versions#summary=8319938f">
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>浏览 · 一处赋值，多处只读</title>
@@ -23,10 +23,10 @@ svg [data-arch]:hover rect,svg [data-arch]:focus-visible rect{stroke-width:2.6}
   </head>
   <body>
     <h1>浏览：ViewState 只在一处改，其余都只读</h1>
-    <p class="lede"><span data-arch="state.desk.browse">浏览</span>持有 ViewState。所有改动都从 <span data-arch="state.desk.browse.actions">dispatch 与操作</span>进入，八组派生只读这个值，各自向<span data-arch="model">模型层</span>查询，给画面算出一类数据。</p>
-    <h2>① 一个写入口，八组只读派生</h2>
+    <p class="lede"><span data-arch="state.desk.browse">浏览</span>持有 ViewState。所有改动都从 <span data-arch="state.desk.browse.actions">dispatch 与操作</span>进入，九组派生只读这个值，多数各自向<span data-arch="model">模型层</span>查询，给画面算出一类数据。</p>
+    <h2>① 一个写入口，九组只读派生</h2>
     <figure>
-      <svg viewBox="0 0 480 296" role="img" aria-label="呈现层发意图给 dispatch，dispatch 交给状态规则算出下一个 ViewState 再赋值；八组派生只读 ViewState，带着它去问模型层的纯函数，拿回答案交给呈现层">
+      <svg viewBox="0 0 480 322" role="img" aria-label="呈现层发意图给 dispatch，dispatch 交给状态规则算出下一个 ViewState 再赋值；九组派生只读 ViewState，带着它去问模型层的纯函数，拿回答案交给呈现层">
         <defs><marker id="m1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--text-2)"/></marker></defs>
         <rect x="4" y="6" width="472" height="34" rx="8" fill="var(--soft)" stroke="var(--line)"/>
         <text x="240" y="28" font-size="11.5" text-anchor="middle">呈现层：画布 · 二级图 · 面板 · 导航树 · 时序图</text>
@@ -34,7 +34,7 @@ svg [data-arch]:hover rect,svg [data-arch]:focus-visible rect{stroke-width:2.6}
         <text x="96" y="70" font-size="10.5" class="muted">意图</text>
         <path d="M378,80 L378,42" stroke="var(--text-2)" stroke-width="1.6" fill="none" marker-end="url(#m1)"/>
         <text x="384" y="66" font-size="10.5" class="muted">读</text>
-        <g data-arch="state.desk.browse"><rect x="4" y="54" width="472" height="166" rx="10" fill="none" stroke="var(--accent)"/><text x="14" y="70" font-size="11" font-weight="600">浏览</text></g>
+        <g data-arch="state.desk.browse"><rect x="4" y="54" width="472" height="192" rx="10" fill="none" stroke="var(--accent)"/><text x="14" y="70" font-size="11" font-weight="600">浏览</text></g>
         <g data-arch="state.desk.browse.actions"><rect x="16" y="94" width="150" height="40" rx="6" fill="var(--accent-soft)" stroke="var(--accent)"/><text x="91" y="112" font-size="11" text-anchor="middle">dispatch 与操作</text><text x="91" y="127" font-size="10.5" text-anchor="middle" class="muted">唯一的赋值处</text></g>
         <rect x="190" y="94" width="76" height="40" rx="20" fill="var(--warn-soft)" stroke="var(--warn)"/>
         <text x="228" y="118" font-size="11" text-anchor="middle" font-weight="600">ViewState</text>
@@ -42,8 +42,8 @@ svg [data-arch]:hover rect,svg [data-arch]:focus-visible rect{stroke-width:2.6}
         <text x="178" y="150" font-size="10.5" text-anchor="middle" class="muted">赋值</text>
         <path d="M266,114 L284,114" stroke="var(--text-2)" stroke-width="1.6" fill="none" marker-end="url(#m1)"/>
         <text x="275" y="150" font-size="10.5" text-anchor="middle" class="muted">只读</text>
-        <rect x="286" y="80" width="184" height="130" rx="6" fill="var(--soft)" stroke="var(--line)"/>
-        <text x="378" y="96" font-size="11" text-anchor="middle" font-weight="600">派生 ×8（只读）</text>
+        <rect x="286" y="80" width="184" height="156" rx="6" fill="var(--soft)" stroke="var(--line)"/>
+        <text x="378" y="96" font-size="11" text-anchor="middle" font-weight="600">派生 ×9（只读）</text>
         <g data-arch="state.desk.browse.projection"><rect x="294" y="104" width="82" height="22" rx="5" fill="var(--accent-soft)" stroke="var(--accent)"/><text x="335" y="119" font-size="10.5" text-anchor="middle">视图</text></g>
         <g data-arch="state.desk.browse.versions"><rect x="380" y="104" width="82" height="22" rx="5" fill="var(--bg)" stroke="var(--line)"/><text x="421" y="119" font-size="10.5" text-anchor="middle">版本与基线</text></g>
         <g data-arch="state.desk.browse.facts"><rect x="294" y="130" width="82" height="22" rx="5" fill="var(--bg)" stroke="var(--line)"/><text x="335" y="145" font-size="10.5" text-anchor="middle">治理</text></g>
@@ -51,22 +51,23 @@ svg [data-arch]:hover rect,svg [data-arch]:focus-visible rect{stroke-width:2.6}
         <g data-arch="state.desk.browse.review"><rect x="294" y="156" width="82" height="22" rx="5" fill="var(--bg)" stroke="var(--line)"/><text x="335" y="171" font-size="10.5" text-anchor="middle">确认</text></g>
         <g data-arch="state.desk.browse.files"><rect x="380" y="156" width="82" height="22" rx="5" fill="var(--bg)" stroke="var(--line)"/><text x="421" y="171" font-size="10.5" text-anchor="middle">源码</text></g>
         <g data-arch="state.desk.browse.legend"><rect x="294" y="182" width="82" height="22" rx="5" fill="none" stroke="var(--line)" stroke-dasharray="4 3"/><text x="335" y="197" font-size="10.5" text-anchor="middle" class="muted">图例</text></g>
-        <g data-arch="state.desk.browse.places"><rect x="380" y="182" width="82" height="22" rx="5" fill="var(--bg)" stroke="var(--line)"/><text x="421" y="197" font-size="10.5" text-anchor="middle">对照逐处</text></g>
-        <g data-arch="state.transition"><rect x="16" y="240" width="150" height="48" rx="6" fill="var(--warn-soft)" stroke="var(--warn)"/><text x="91" y="260" font-size="11" text-anchor="middle">状态规则</text><text x="91" y="276" font-size="10.5" text-anchor="middle" class="muted">纯函数：值 + 动作 → 新值</text></g>
-        <path d="M60,134 L60,238" stroke="var(--text-2)" stroke-width="1.6" fill="none" marker-end="url(#m1)"/>
-        <path d="M110,238 L110,136" stroke="var(--text-2)" stroke-width="1.6" fill="none" marker-end="url(#m1)"/>
-        <text x="116" y="196" font-size="10.5" class="muted">下一个值</text>
-        <g data-arch="model"><rect x="286" y="240" width="184" height="48" rx="6" fill="var(--soft)" stroke="var(--line)"/><text x="378" y="260" font-size="11" text-anchor="middle" font-weight="600">模型层</text><text x="378" y="276" font-size="10.5" text-anchor="middle" class="muted">纯函数：描述 + 问题 → 答案</text></g>
-        <path d="M346,210 L346,238" stroke="var(--text-2)" stroke-width="1.6" fill="none" marker-end="url(#m1)"/>
-        <text x="340" y="230" font-size="10.5" text-anchor="end" class="muted">问（层次 · 选中）</text>
-        <path d="M410,238 L410,212" stroke="var(--text-2)" stroke-width="1.6" stroke-dasharray="4 3" fill="none" marker-end="url(#m1)"/>
-        <text x="416" y="230" font-size="10.5" class="muted">答</text>
+        <g data-arch="state.desk.browse.places"><rect x="380" y="182" width="82" height="22" rx="5" fill="var(--bg)" stroke="var(--line)"/><text x="421" y="197" font-size="10.5" text-anchor="middle">对照 · 代码 ▾</text></g>
+        <g data-arch="state.desk.browse.decisions"><rect x="294" y="208" width="168" height="22" rx="5" fill="var(--bg)" stroke="var(--line)"/><text x="378" y="223" font-size="10.5" text-anchor="middle">决定记录与治理认可</text></g>
+        <g data-arch="state.transition"><rect x="16" y="266" width="150" height="48" rx="6" fill="var(--warn-soft)" stroke="var(--warn)"/><text x="91" y="286" font-size="11" text-anchor="middle">状态规则</text><text x="91" y="302" font-size="10.5" text-anchor="middle" class="muted">纯函数：值 + 动作 → 新值</text></g>
+        <path d="M60,134 L60,264" stroke="var(--text-2)" stroke-width="1.6" fill="none" marker-end="url(#m1)"/>
+        <path d="M110,264 L110,136" stroke="var(--text-2)" stroke-width="1.6" fill="none" marker-end="url(#m1)"/>
+        <text x="116" y="210" font-size="10.5" class="muted">下一个值</text>
+        <g data-arch="model"><rect x="286" y="266" width="184" height="48" rx="6" fill="var(--soft)" stroke="var(--line)"/><text x="378" y="286" font-size="11" text-anchor="middle" font-weight="600">模型层</text><text x="378" y="302" font-size="10.5" text-anchor="middle" class="muted">纯函数：描述 + 问题 → 答案</text></g>
+        <path d="M346,236 L346,264" stroke="var(--text-2)" stroke-width="1.6" fill="none" marker-end="url(#m1)"/>
+        <text x="340" y="258" font-size="10.5" text-anchor="end" class="muted">问（层次 · 选中）</text>
+        <path d="M410,264 L410,238" stroke="var(--text-2)" stroke-width="1.6" stroke-dasharray="4 3" fill="none" marker-end="url(#m1)"/>
+        <text x="416" y="258" font-size="10.5" class="muted">答</text>
       </svg>
-      <figcaption>写入口自己不写规则：先把动作交给纯函数算出下一个值，再赋值；派生反过来不碰写入口，这条方向写成次序规则，不画成两层。派生和模型层只有「查询」一种关系：派生带着 ViewState 里的层次、选中去问，模型层回答投影、对比、违规这类结果。模型层不改状态，也不知道有谁在问。图例（虚线框）只看当前画面里出现了什么，不问模型。</figcaption>
+      <figcaption>写入口自己不写规则：先把动作交给纯函数算出下一个值，再赋值；派生反过来不碰写入口，这条方向写成次序规则，不画成两层。派生和模型层只有「查询」一种关系：派生带着 ViewState 里的层次、选中去问，模型层回答投影、对比、违规这类结果。模型层不改状态，也不知道有谁在问。图例（虚线框）只看当前画面里出现了什么，不问模型；决定记录只把读来的记录排成人话、算出认可要跑的那条命令，不写。</figcaption>
     </figure>
     <h2>② 派生按领域切：各问各的模型</h2>
     <figure>
-      <svg viewBox="0 0 480 296" role="img" aria-label="八组派生各自对接模型层或几何的一个领域，彼此没有值依赖">
+      <svg viewBox="0 0 480 330" role="img" aria-label="九组派生各自对接模型层或几何的一个领域，彼此没有值依赖">
         <defs><marker id="m2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--text-2)"/></marker></defs>
         <text x="80" y="14" font-size="10.5" text-anchor="middle" class="muted">派生（浏览组内）</text>
         <text x="380" y="14" font-size="10.5" text-anchor="middle" class="muted">它问的领域</text>
@@ -91,11 +92,14 @@ svg [data-arch]:hover rect,svg [data-arch]:focus-visible rect{stroke-width:2.6}
         <g data-arch="state.desk.browse.files"><rect x="8" y="226" width="144" height="28" rx="6" fill="var(--soft)" stroke="var(--line)"/><text x="80" y="244" font-size="11" text-anchor="middle">源码</text></g>
         <path d="M152,240 L282,240" stroke="var(--text-2)" stroke-width="1.4" fill="none" marker-end="url(#m2)"/>
         <g data-arch="model.source"><rect x="284" y="226" width="188" height="28" rx="6" fill="var(--soft)" stroke="var(--line)"/><text x="378" y="244" font-size="10.5" text-anchor="middle">源码归属</text></g>
-        <g data-arch="state.desk.browse.places"><rect x="8" y="260" width="144" height="28" rx="6" fill="var(--soft)" stroke="var(--line)"/><text x="80" y="278" font-size="11" text-anchor="middle">对照的逐处位置</text></g>
+        <g data-arch="state.desk.browse.places"><rect x="8" y="260" width="144" height="28" rx="6" fill="var(--soft)" stroke="var(--line)"/><text x="80" y="278" font-size="11" text-anchor="middle">对照逐处 · 代码 ▾</text></g>
         <path d="M152,274 L282,274" stroke="var(--text-2)" stroke-width="1.4" fill="none" marker-end="url(#m2)"/>
         <g data-arch="model.governance"><rect x="284" y="260" width="188" height="28" rx="6" fill="var(--soft)" stroke="var(--line)"/><text x="378" y="278" font-size="10.5" text-anchor="middle">对照结果里排好的各处</text></g>
+        <g data-arch="state.desk.browse.decisions"><rect x="8" y="294" width="144" height="28" rx="6" fill="var(--soft)" stroke="var(--line)"/><text x="80" y="312" font-size="11" text-anchor="middle">决定记录与认可</text></g>
+        <path d="M152,308 L282,308" stroke="var(--text-2)" stroke-width="1.4" stroke-dasharray="4 3" fill="none" marker-end="url(#m2)"/>
+        <rect x="284" y="294" width="188" height="28" rx="6" fill="none" stroke="var(--line)" stroke-dasharray="4 3"/><text x="378" y="312" font-size="10.5" text-anchor="middle" class="muted">读来的记录 · 不问模型</text>
       </svg>
-      <figcaption>一组派生只对应一个领域，彼此没有值依赖，需要配合时由协调者接线。这样某块画面读的是哪一组，一眼就能看出来——对照页头的「第 k 处」也只是从选中推出来的位置，不另存一份。以后多一个领域，加一组派生就行，不会动到别的组。</figcaption>
+      <figcaption>一组派生只对应一个领域，彼此没有值依赖，需要配合时由协调者接线。这样某块画面读的是哪一组，一眼就能看出来——对照的「第 k 处」和「代码 ▾」上写的来源提交，都只是从选中与已有结果推出来的，不另存一份。以后多一个领域，加一组派生就行，不会动到别的组。</figcaption>
     </figure>
     <h2>③ 组外接缝：外界和编辑组都只碰写入口</h2>
     <figure>

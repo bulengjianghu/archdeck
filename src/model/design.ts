@@ -63,10 +63,21 @@ export interface DesignInfo {
   revisions: RevisionInfo[]
   /** DV-5、DV-10：有草图（designs/<设计>/sketches/*.yaml） */
   sketch?: boolean
+  /**
+   * 设计的挂载点（第二十八轮波 3 G，设计列表写「挂在 X」）：建设计时那张草图的挂载点。design.yaml 的 mount（design new 写入）；
+   * 旧设计没有时取与 design.yaml 同一次提交加入的那张草图（只有一张时），再不然只有一张草图时取它；都推不出为空
+   */
+  mount?: string
+  /** CL-11（第二十九轮）：建设计的日期（design new 写入，YYYY-MM-DD）；没有 = 旧设计，决定无根不追溯 */
+  createdAt?: string
+  /** IA-28：停在认可前且检查单无阻塞（项目列表「待你认可 N」；开发服务器另算后附上） */
+  awaiting?: boolean
   /** X9：设计的各张草图（挂载点、相对项目描述目录的路径），设计面板列出 */
   sketches?: { mount: string; file: string; /** DL-47：此刻的内容指纹（与认可记录同一口径，归档第三关） */ hash?: string }[]
   /** X4：认可的偏差（design.yaml 的 accepted） */
   accepted?: { deviation: string; reason: string; at?: string }[]
+  /** DL-109、W4-2：写理由放行（design.yaml 的 waivers；核心模块没有入边时人写理由放行） */
+  waivers?: { kind: 'inbound'; module: string; reason?: string }[]
   /** DL-33：设计的认可记录（design.yaml 的 approval） */
   approval?: DesignApproval
   /** DL-49：认可时的估算记录 */

@@ -90,7 +90,8 @@ const rows = computed(() => fileCheckRowsOf(desk, props.path))
                   ]
                 : []
             "
-            :submit="p => desk.write.ignore(p)"
+            reason="为什么忽略（写进决定记录）"
+            :submit="(p, why) => desk.write.ignore(p, why)"
           />
         </Section>
 

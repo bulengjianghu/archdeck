@@ -1,6 +1,8 @@
 # ADR-0063：对话起草草图、改动项与撤回、认可与任务单、归档三关（第二十一轮）
 
-- 状态：已采纳（负责人 2026-11-05 裁决，待实现）
+> **已被 [ADR-0098](./0098-standalone-product-and-agent-interface.md) 部分取代**（2026-12-01，第二十八轮：界面只看、问、认可，写操作归智能体经 CLI / MCP）：逐条处置见 ADR-0098「取代表」，未列的条目仍有效。
+
+- 状态：已采纳（负责人 2026-11-05 裁决，待实现）；决策 10 中「位置粘住、人拥有」被 [ADR-0080](./0080-primary-map-and-secondary-views.md) 取代、AI 回合只读被 [ADR-0089](./0089-one-canvas-for-browse-and-sketch.md) 修订；决策 12 中「草图画布自有的悬停改动号」被 [ADR-0089](./0089-one-canvas-for-browse-and-sketch.md) 作废；DL-7、DL-27 被 [ADR-0078](./0078-impact-direct-and-one-hop.md) 修订；DL-45 的呈现被 [ADR-0097](./0097-todo-ownership-and-deviation-routing.md) 修订；决策 7 由 [ADR-0092](./0092-left-navigates-right-projects.md) 决策 6 修订（对话只问，见 0098 取代表）；决策 8 的入口位置被 [ADR-0095](./0095-ui-tiers-and-contextual-entries.md) 修订
 - 日期：2026-11-05
 - 决策人：项目负责人（全部裁决项按推荐裁定）
 - 本 ADR 的修订：见文末「修订（2026-11-06）」（X3 门禁口径、草图里可指定层）

@@ -3,7 +3,7 @@
  * 根层按层汇总、呈现层按带汇总加本体行；从画布「+N 条未画」跳来是定位态。数字来自冻结快照（L54）。
  */
 import { expect, test, type Page } from '@playwright/test'
-import { DESK_TWO_BANDS, openDesk, query, showView, sketchOn, views } from './helpers'
+import { DESK_TWO_BANDS, openDesk, query, showView, sketchOn, views, pickCode } from './helpers'
 
 const matrix = (page: Page) => views(page).locator('[data-testid="matrix"]')
 const cell = (page: Page, row: string, col: string) => matrix(page).locator(`td[data-cell="${row}|${col}"]`)
@@ -14,7 +14,7 @@ test('MX-2、MX-4：DeskState 的矩阵——呈现层 → 浏览 64 条（第�
   await page.setViewportSize({ width: 1440, height: 900 })
   await openDesk(page, '/p/h5p-arch-desk?level=state.desk')
   await showView(page, 'matrix')
-  await expect(matrix(page).locator('.follow')).toContainText('跟随画布：主张（交互条数）')
+  await expect(matrix(page).locator('.follow')).toContainText('代码关 · 交互条数')
   const c = cell(page, 'boundary:present', 'state.desk.browse')
   await expect(c).toHaveText('64')
   await expect(matrix(page).locator('tr[data-row="boundary:present"] td.total')).toHaveText('85')
@@ -30,11 +30,11 @@ test('MX-3：矩阵跟随画布三态——切到事实态格里换成依赖条�
   await openDesk(page, '/p/h5p-arch-desk?level=state.desk')
   await showView(page, 'matrix')
   await expect(cell(page, 'boundary:present', 'state.desk.browse')).toHaveText('64')
-  await page.getByRole('group', { name: '线' }).getByRole('button', { name: /事实/ }).click()
+  await pickCode(page, 'fact')
   await expect.poll(() => query(page).get('v')).toBe('f')
-  await expect(matrix(page).locator('.follow')).toContainText('事实（依赖条数）')
+  await expect(matrix(page).locator('.follow')).toContainText('只看依赖 · 依赖条数')
   await expect(cell(page, 'boundary:present', 'state.desk.browse')).not.toHaveText('64')
-  await page.getByRole('group', { name: '线' }).getByRole('button', { name: /对照/ }).click()
+  await pickCode(page, 'contrast')
   await expect(matrix(page).locator('.follow')).toContainText('对照')
   await expect(cell(page, 'boundary:present', 'state.desk.browse')).toContainText('64')
   await expect(matrix(page).locator('td.cell .mark.none').first()).toBeVisible()
@@ -60,15 +60,22 @@ test('MX-8、2-3d：根层按层汇总，单击层对层的格进地址栏（sel
   await expect(matrix(page).getByRole('button', { name: /展开存取件带/ })).toBeVisible()
 })
 
-// 第二十七轮 Q16（线 B 改写）：「+N 条未画」只计多成员带的带内直连（L61），当前版本里 DeskState 撤了分层；改在草图里给 DeskState 声明两条多成员带（DESK_TWO_BANDS）
-test('MX-9、1-7d：从画布「+N 条未画」单击跳来——矩阵标签打开，定位条与整行淡紫底加「▸」', async ({ page }) => {
+// IA-7①（ADR-0095，W1）：「+N 条折叠中」不是关系总览的入口——多成员带的带内直连两端都画着时不算折叠，不出这个入口（DESK_TWO_BANDS 草图）
+// IA-17（D 表，dock 线）：设计里视图区只有图解、检视，没有关系总览（浏览里的定位态见 io.spec IO-8）
+test('IA-7①、IA-17：多成员带的带内直连两端都画着，不算「折叠中」，不出「+N 条折叠中」也不跳矩阵；设计里没有关系总览', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   const { restore } = await sketchOn(page, 'zz-e2e-b-mx9', { strata: DESK_TWO_BANDS })
   try {
-    await page.locator('[data-testid="undrawn-pill"]').click()
-    await expect(matrix(page).locator('[data-testid="matrix-locate"]')).toBeVisible()
-    // 带内直连在「会话」带（浏览 ↔ 编辑中的草图）或「同步适配器」带里：定位到的那一行表头加「▸」
-    await expect(matrix(page).locator('tr[data-row] th').filter({ hasText: /^▸/ }).first()).toBeVisible()
+    await expect(page.locator('.vue-flow__node-band').first()).toBeVisible()
+    const pill = page.getByTestId('folded-pill')
+    // 有一端折进「+N」时才计；点开是展开相关的层、不是矩阵
+    if (await pill.count()) {
+      await pill.click()
+      await expect(pill).toHaveCount(0)
+    }
+    await expect(page.locator('[data-view-tab="matrix"] [role="tab"][aria-selected="true"]')).toHaveCount(0)
+    await expect(views(page).locator('.tab[data-view-tab]')).toHaveCount(2)
+    await expect(matrix(page)).toHaveCount(0)
   } finally {
     await restore()
   }

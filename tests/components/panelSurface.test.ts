@@ -133,7 +133,8 @@ describe('A6：依赖边面板「文件依赖」按元素分组', () => {
     expect(run.text()).toContain('操作')
     expect(run.text()).toContain('已声明且导出')
     expect(run.text()).toContain('使用 · 交互使用')
-    expect(run.text()).toContain('src/a/a.ts:1')
+    // IA-20（W6）：文件:行不再行内展开，行内一行摘要 +「依据 ›」
+    expect(run.text()).toContain('代码事实 1 处（1 个文件）')
     const item = groups.find(g => g.attributes('data-element') === 'Item')!
     expect(item.text()).toContain('类型')
     expect(item.text()).toContain('导出未声明')
@@ -147,7 +148,8 @@ describe('A6：依赖边面板「文件依赖」按元素分组', () => {
     const g = wrapper.find('.dep-files .group.bypass')
     expect(g.attributes('data-element')).toBe('!')
     expect(g.text()).toContain('越过入口')
-    expect(g.text()).toContain('src/c/c.ts:7')
+    // IA-20（W6）：文件:行不再行内展开，行内一行摘要 +「依据 ›」
+    expect(g.find('[data-evidence]').exists()).toBe(true)
     const advice = g.find('.advice').text()
     expect(advice).toContain('经入口访问')
     expect(advice).toContain('src/lib/index.ts')
@@ -222,12 +224,12 @@ describe('C7：模块「表面」一节', () => {
     expect(sec.find('dl.dims .fold').exists()).toBe(false)
   })
 
-  it('没有入口时说明原因；交互视角没有这一节；没有代码事实时只有声明接口', async () => {
+  it('没有入口时说明原因；CV-8（ADR-0096）：有代码事实时代码 ▾ 关也有这一节；没有代码事实时只有声明接口', async () => {
     const { wrapper, desk } = await open('/?v=s&sel=m:bare')
     expect(wrapper.find('.module-surface .no-entry').text()).toContain('没有入口')
     desk.setLens('claim')
     await flush()
-    expect(wrapper.find('.module-surface').exists()).toBe(false)
+    expect(wrapper.find('.module-surface .no-entry').text()).toContain('没有入口')
     const nf = await open('/?v=s&sel=m:lib', { facts: false })
     expect(nf.wrapper.find('.module-surface').text()).toContain('没有代码事实：表面只有声明的接口')
     expect(nf.wrapper.find('.module-surface').text()).toContain('run')

@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN">
   <head>
-    <meta name="arch-basis" content="v1 47607233e4d08146 rel:rel.ad.projection-layout=61df1256 rel:rel.ch.edit-seed=65bc54ab rel:rel.commands-session=876b9c96 rel:rel.derive-session=414e9700 rel:rel.ed.commands-mode=0e613139 rel:rel.p2.dispatch-transition=c52dd4fa rel:rel.p2.layoutsync-runner=83b3d519 rel:rel.p2.projection-seqlayout=0f99e261 rel:rel.p2.router-codec=2e7efb83 rel:rel.p5.projection-stage=80b8036b rel:rel.p8.projection-emphasis=fbb23b85 rel:rel.projection-selection=f3d39454 rel:rel.r26.facts-lens=9525682f rel:rel.r26.legend-contrast=35c69058 rel:rel.r26.legend-lens=fae24153 rel:rel.r26.projection-lens=1ed25e63 rel:rel.r27.todo-targets=d83d53ba rel:rel.r8.facts-layout=92b3593d rel:rel.r8.facts-layout-runner=2f8fbb00 rel:rel.r8.facts-selection=279b8144 rel:rel.save-session=ad230145 state#abstraction=27cd00bc state#children=e946c4ca state#excludes=47fd1e7a state#includes=cdfbf19d state#responsibility=89ade3f2 state#strata=66e09f13 state#summary=3c4f7bf4 state.desk#invariants=c0fcf2bc state.desk#summary=8df8e629 state.layout#invariants=ef60975f state.layout#summary=e8e7f59b state.transition#invariants=df23229d state.transition#summary=a0d36f13">
+    <meta name="arch-basis" content="v1 07e03bad5642c359 rel:rel.ad.projection-layout=61df1256 rel:rel.ch.edit-seed=65bc54ab rel:rel.commands-session=876b9c96 rel:rel.derive-session=414e9700 rel:rel.ed.commands-mode=0e613139 rel:rel.p2.dispatch-transition=c52dd4fa rel:rel.p2.layoutsync-runner=83b3d519 rel:rel.p2.projection-seqlayout=0f99e261 rel:rel.p2.router-codec=2e7efb83 rel:rel.p5.projection-stage=80b8036b rel:rel.p8.projection-emphasis=fbb23b85 rel:rel.projection-selection=f3d39454 rel:rel.r26.facts-lens=9525682f rel:rel.r26.legend-contrast=35c69058 rel:rel.r26.legend-lens=fae24153 rel:rel.r26.projection-lens=1ed25e63 rel:rel.r27.todo-targets=d83d53ba rel:rel.r28.anchor-targets=89e8c2a0 rel:rel.r8.facts-layout=92b3593d rel:rel.r8.facts-layout-runner=2f8fbb00 rel:rel.r8.facts-selection=279b8144 rel:rel.save-session=ad230145 state#abstraction=27cd00bc state#children=e946c4ca state#excludes=47fd1e7a state#includes=cdfbf19d state#responsibility=89ade3f2 state#strata=66e09f13 state#summary=3c4f7bf4 state.desk#invariants=c0fcf2bc state.desk#summary=8df8e629 state.layout#invariants=ef60975f state.layout#summary=e8e7f59b state.transition#invariants=df23229d state.transition#summary=a0d36f13">
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>视图状态层 · 一个值、纯函数、一个协调者</title>
@@ -62,14 +62,14 @@ svg [data-arch]:hover rect,svg [data-arch]:focus-visible rect{stroke-width:2.6}
         <path d="M310,54 L350,92" stroke="var(--text-2)" stroke-width="1.8" fill="none" marker-end="url(#a8b)"/>
         <text x="240" y="114" font-size="15" text-anchor="middle" class="muted">∥</text><text x="240" y="130" font-size="9.5" text-anchor="middle" class="muted">互不依赖</text>
       </svg>
-      <figcaption>分行看的是变化的原因：DeskState 会因为多了一种外界（地址、文件、对话）而变，下面两件只在规则或几何本身变时才改，不持有、不读外界，测试不搭任何环境就能直接拿它们算。规则和排版谁也用不着谁，所以并列成两层，不合成一个「纯函数层」：合起来就失去了「互不依赖」这条可检查的约束。</figcaption>
+      <figcaption>分行看的是变化的原因：DeskState 会因为多了一种外界（地址、文件、对话）而变，下面两件只在规则或几何本身变时才改，不持有、不读外界，测试不搭任何环境就能直接拿它们算。规则和排版谁也用不着谁，所以并列成两层，不合成一个「纯函数层」：合起来就失去了「互不依赖」这条可检查的约束。对话里的引用要在画布上亮哪个框，也是上面去问规则里那份联动映射，不另算一份。</figcaption>
     </figure>
 
     <h2>主语从状态推出来</h2>
     <figure>
       <svg viewBox="0 0 480 292" role="img" aria-label="主语从状态推出：有选中取选中，在回放取进度所在步骤，否则取当前层的父模块；视图标签读主语">
         <defs><marker id="a9P" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--accent)"/></marker><marker id="a9S" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--warn)"/></marker><marker id="a9A" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--ok)"/></marker><marker id="a9M" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--hot)"/></marker><marker id="a9g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--text-2)"/></marker><marker id="a9l" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--line)"/></marker></defs>
-        <g data-arch="state.desk"><rect x="8" y="6" width="464" height="40" rx="8" fill="var(--warn-soft)" stroke="var(--warn)"/><text x="240.0" y="30.4" font-size="12.5" text-anchor="middle">状态：层次 · 线的三态 · 选中 · 场景与进度 · 草图会话</text></g>
+        <g data-arch="state.desk"><rect x="8" y="6" width="464" height="40" rx="8" fill="var(--warn-soft)" stroke="var(--warn)"/><text x="240.0" y="30.4" font-size="12.5" text-anchor="middle">状态：层次 · 代码画法 · 选中 · 场景与进度 · 草图会话</text></g>
         <rect x="40" y="62" width="400" height="34" rx="8" fill="var(--soft)" stroke="var(--line)"/><text x="50" y="83.2" font-size="12" text-anchor="start">① 有选中 → 选中的对象</text>
         <path d="M24,79 L38,79" stroke="var(--text-2)" stroke-width="1.2" fill="none" marker-end="url(#a9g)"/>
         <rect x="40" y="106" width="400" height="34" rx="8" fill="var(--soft)" stroke="var(--line)"/><text x="50" y="127.2" font-size="12" text-anchor="start">② 在回放 → 进度所在的那一步</text>
@@ -80,7 +80,7 @@ svg [data-arch]:hover rect,svg [data-arch]:focus-visible rect{stroke-width:2.6}
         <rect x="180" y="196" width="120" height="36" rx="8" fill="var(--warn-soft)" stroke="var(--warn)"/><text x="240.0" y="218.7" font-size="13.5" text-anchor="middle" font-weight="600">主语</text>
         <path d="M240,190 L240,194" stroke="var(--text-2)" stroke-width="1.2" fill="none" marker-end="url(#a9g)"/>
         <line x1="240" y1="164" x2="240" y2="190" stroke="var(--text-2)" stroke-width="1.2"/>
-        <rect x="8" y="256" width="108" height="30" rx="8" fill="var(--accent-soft)" stroke="var(--accent)"/><text x="62.0" y="275.2" font-size="12" text-anchor="middle">输入输出 · 矩阵</text>
+        <rect x="8" y="256" width="108" height="30" rx="8" fill="var(--accent-soft)" stroke="var(--accent)"/><text x="62.0" y="275.2" font-size="12" text-anchor="middle">预览位</text>
         <path d="M240,232 L62,254" stroke="var(--accent)" stroke-width="1.2" fill="none" marker-end="url(#a9P)"/>
         <rect x="126" y="256" width="108" height="30" rx="8" fill="var(--accent-soft)" stroke="var(--accent)"/><text x="180.0" y="275.2" font-size="12" text-anchor="middle">图解</text>
         <path d="M240,232 L180,254" stroke="var(--accent)" stroke-width="1.2" fill="none" marker-end="url(#a9P)"/>
@@ -94,16 +94,16 @@ svg [data-arch]:hover rect,svg [data-arch]:focus-visible rect{stroke-width:2.6}
 
     <h2>排版单独一站</h2>
     <figure>
-      <svg viewBox="0 0 480 140" role="img" aria-label="排版单独一站：层次视图进，坐标出，按内容缓存；选中、悬停与切三态都不进排版">
+      <svg viewBox="0 0 480 140" role="img" aria-label="排版单独一站：层次视图进，坐标出，按内容缓存；选中、悬停与换画法都不进排版">
         <defs><marker id="a10P" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--accent)"/></marker><marker id="a10S" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--warn)"/></marker><marker id="a10A" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--ok)"/></marker><marker id="a10M" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--hot)"/></marker><marker id="a10g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--text-2)"/></marker><marker id="a10l" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--line)"/></marker></defs>
         <rect x="6" y="30" width="132" height="54" rx="8" fill="var(--soft)" stroke="var(--line)"/><text x="72.0" y="54.1" font-size="12.5" text-anchor="middle">本层要画的</text><text x="72.0" y="68.6" font-size="10.5" text-anchor="middle" class="muted">节点 · 线（无像素）</text>
         <g data-arch="state.layout"><rect x="170" y="22" width="140" height="70" rx="8" fill="var(--warn-soft)" stroke="var(--warn)"/><text x="240.0" y="47.4" font-size="14" text-anchor="middle" font-weight="600">Layout</text><text x="240.0" y="61.9" font-size="10.5" text-anchor="middle" class="muted">按内容缓存</text><text x="240.0" y="76.4" font-size="10.5" text-anchor="middle" class="muted">不变就不重算</text></g>
         <rect x="342" y="30" width="132" height="54" rx="8" fill="var(--accent-soft)" stroke="var(--accent)"/><text x="408.0" y="54.1" font-size="12.5" text-anchor="middle">画布</text><text x="408.0" y="68.6" font-size="10.5" text-anchor="middle" class="muted">照坐标画</text>
         <path d="M138,57 L168,57" stroke="var(--text-2)" stroke-width="1.8" fill="none" marker-end="url(#a10g)"/>
         <path d="M310,57 L340,57" stroke="var(--text-2)" stroke-width="1.8" fill="none" marker-end="url(#a10g)"/>
-        <text x="240" y="124" font-size="10.5" text-anchor="middle" class="muted">选中、悬停、回放、切三态都不进排版</text>
+        <text x="240" y="124" font-size="10.5" text-anchor="middle" class="muted">选中、悬停、回放、换画法都不进排版</text>
       </svg>
-      <figcaption>坐标既不是会话规则也不是系统知识，所以单独由排版来算。它只认「这一层有哪些节点、怎么分行」，依赖线等节点排好再另走，结果按内容缓存。节点不会因为点了一下或换了一态而挪位，草图也不存坐标。</figcaption>
+      <figcaption>坐标既不是会话规则也不是系统知识，所以单独由排版来算。它只认「这一层有哪些节点、怎么分行」，依赖线等节点排好再另走，结果按内容缓存。节点不会因为点了一下或换了画法而挪位，草图也不存坐标。</figcaption>
     </figure>
 
   </body>

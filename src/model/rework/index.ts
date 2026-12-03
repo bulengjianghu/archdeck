@@ -8,3 +8,19 @@ export { projectHealth, sharedHealth, topSharedFanIn, DEFAULT_SHARED_RATIO, SHAR
 export { contractCoverage, contractNote } from './coverage'
 export type { ContractCoverage } from './coverage'
 export { reworkScope, itemUnder } from './scope'
+export { checkSketchAgainstHead, codeDepsBetween, coarserRelation, outOfScopeDeps, plannedCover, plannedNewModules, sketchParents, unplannedDeviations, type AddedDep, type HeadSketchCheck, type HeadSketchDeviation, type PlannedNewInput } from './sketchAgainst'
+export {
+  taskOverlay,
+  taskNodeMarks,
+  taskViewLevel,
+  sketchAnchorTarget,
+  agreedModules,
+  taskModuleNames,
+  type TaskOverlay,
+  type TaskOverlayInput,
+  type TaskSourcePayload,
+  type TaskViolation,
+  type TaskModuleMark,
+  type TaskNodeMark,
+} from './taskView'
+export { parseAnchor as parseEvidenceAnchor, evidenceOf, EVIDENCE_ANCHOR_KINDS, type EvidenceAnchor, type EvidenceAnchorKind, type EvidenceCore, type AnchorContext as EvidenceAnchorContext } from './evidence'

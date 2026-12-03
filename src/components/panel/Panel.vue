@@ -2,8 +2,8 @@
 /**
  * 属性栏的内容：按选中分派（V2，ADR-0012），每种对象的面板都是「头部 + 理解 · 核对 · 相关资料三卡」（V15、PC-1，ADR-0053）。
  * 结构视角：选中的对象，无选中时为当前父模块（根层显示系统）；回放：选中步骤 → 步骤面板，选中场景 → 场景面板，
- * 其他对象的理解卡首节为运行信息（V6）。切三态映射不过去而被清空的选中（V12，droppedSelection；只有依赖切到主张态会发生）：顶部说明原选中没有对应的交互边。
- * 代码依赖叠加线（K10）→ 代码依赖面板；耦合线（J7）→ 耦合面板；端口（L13）→ 端口面板（K11）。草图画布下（X7，ADR-0025）：换成草图面板。
+ * 其他对象的理解卡首节为运行信息（V6）。代码 ▾ 切回关时映射不过去而被清空的选中（CV-5，droppedSelection / droppedReason；只有依赖两端折进同一节点或不在本层时发生）：顶部说明原因。
+ * 代码依赖叠加线（K10）→ 代码依赖面板；耦合线（J7）→ 耦合面板；端口（L13）→ 端口面板（K11）。草图画布下（X7，ADR-0025）：描述标签只有草图面板（E3，第二十八轮 1a：下面不再挂阅读面板）。
  * 卡片直接立在画布上（CD-2）：第一张是身份卡（各面板的 `.id-card`，CD-3），粘在属性列滚动区上沿、不随内容滚走（第十八轮走查 4 改回粘顶，ADR-0061；原名称胶囊 CD-4 作废）。
  */
 import { computed, provide } from 'vue'
@@ -43,6 +43,14 @@ const dropped = computed(() => {
   }
   return '选中的对象'
 })
+/** CV-5（ADR-0096 决策 5）：代码 ▾ 切回「关」时清空的原因——两端折进同一节点 / 一端不在本层 */
+const droppedText = computed(() => {
+  const why = desk.droppedReason.value
+  const what = dropped.value
+  if (why === 'same-node') return `切回「关」后，原选中（${what}）的两端在本层折进了同一个节点，没有可选的模块对，已取消选中`
+  if (why === 'off-level') return `切回「关」后，原选中（${what}）有一端不在本层，已取消选中——回到上一级或下钻后再看`
+  return `切回「关」后，原选中（${what}）没有对应的交互边，已取消选中`
+})
 const target = computed(() => panelTargetOf(desk))
 /**
  * Codex S1（ADR-0093）：「核对」只讲当前主语——没有核对卡的主语（束、参与者、没有实现者的端口）不留空白页，
@@ -65,7 +73,9 @@ const noCheck = computed(() => {
   <div class="panel" :class="{ 'part-check': part === 'check' }" :data-part="part">
     <SketchPanel v-if="desk.edit.active.value && part !== 'check'" />
     <p v-if="desk.edit.active.value && part === 'check'" class="run-note" role="note">草图的核验在「描述」标签的草图面板里</p>
-    <p v-if="dropped && !desk.edit.active.value" class="dropped" role="note">切到主张态后原选中（{{ dropped }}）没有对应的交互边，已取消选中</p>
+    <p v-if="dropped && !desk.edit.active.value" class="dropped" role="note" data-testid="dropped-note" :data-reason="desk.droppedReason.value ?? undefined">
+      {{ droppedText }}
+    </p>
     <!-- V24（ADR-0087）：对照态的「核对」先列本层的处（原型 2 号⑦、12 号⑧），与页头、画布、矩阵同一份结果 -->
     <ContrastPlaces v-if="part === 'check' && desk.lens.value === 'contrast' && !desk.playing.value && !desk.edit.active.value" />
     <p v-if="noCheck" class="run-note no-check" role="note" data-testid="no-check">
@@ -74,6 +84,8 @@ const noCheck = computed(() => {
       </button>
     </p>
     <template v-if="dropped && !desk.edit.active.value" />
+    <!-- E3（第二十八轮 1a）：草图检视器下面不再挂阅读面板——描述标签里草图面板就是全部，阅读内容是重复的 -->
+    <template v-else-if="desk.edit.active.value && part !== 'check'" />
     <template v-else-if="target">
       <!-- 回放中的步骤 / 场景面板（V6；第二十二轮波 4 起不再是运行视角特化：同一个分派） -->
       <StepPanel v-if="target.kind === 'step'" :key="`st:${target.id}`" />

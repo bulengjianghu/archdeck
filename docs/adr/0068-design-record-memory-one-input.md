@@ -1,6 +1,8 @@
 # ADR-0068：讨论里的决定落进设计、每轮带精选的记忆、草图里「改 / 问」合一、回答不被吞（第二十四轮 A 线）
 
-- 状态：已采纳（已实现，第二十四轮 R2、R5、R8；「议」细则待裁）
+> **已被 [ADR-0098](./0098-standalone-product-and-agent-interface.md) 部分取代**（2026-12-01，第二十八轮：界面只看、问、认可，写操作归智能体经 CLI / MCP）：逐条处置见 ADR-0098「取代表」，未列的条目仍有效。
+
+- 状态：已采纳（已实现，第二十四轮 R2、R5、R8；「议」细则待裁）；决策 1 的设计记录被 [ADR-0075](./0075-single-accept-gate-and-handoff-closure.md) 加 `handoffs` 节（DL-90，结项落盘）、被 [ADR-0076](./0076-baseline-drift-and-record-consistency-gates.md) 加 keeps / void
 - 日期：2026-11-13
 - 决策人：项目负责人（2026-11-13 确认本轮范围 R1–R10；D3「目标归人，AI 只提议草稿」；§1.2 第二十三轮「议」全部按推荐通过，DL-55 改为约 500 字）
 - 修订：[ADR-0063](./0063-dialogue-drafting-change-items-task-list.md) 的 DL-19（草图里「改 / 问」两个模式）；[ADR-0065](./0065-dialogue-isolation-short-answers-draw.md) 的 DL-55（篇幅）、DL-58（草图里切到「改」再画）；[ADR-0066](./0066-one-round-full-edit-and-precise-endpoints.md) 的 DL-65（交给人的范围）

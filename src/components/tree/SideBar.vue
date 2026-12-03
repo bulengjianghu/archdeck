@@ -3,10 +3,10 @@
  * 侧栏（LY-3、LY-4，ADR-0064；第二十七轮 ADR-0092 LY-31）：左边是导航——每一页都是「去哪里看」。停靠在画布左边，可收起、可拖宽
  * （开合与宽度是工作区状态、按本机记住，只由人开合）。页头 44px 是项目标题（项目菜单，LY-2，由项目视图摆在侧栏顶上）；其下四页——
  * 模块（树，根行 = 系统，每个模块挂 ⚠N，LY-33）、场景（列表，单击进入回放；回放中先列这个场景的步骤，LY-4c；场景只在这里选，LY-37）、
- * 文件（文件树，行右写所属模块，LY-32）、待办（全项目待办，LY-34）；草图编辑时末尾多「改动」（含认可后的任务单，Q8）。
+ * 文件（文件树，行右写所属模块，LY-32）；设计（第二十八轮 IA-36：浏览时列全部设计，设计里是这份设计的概览）；草图里多「改动」（含认可后的任务单，Q8）。
+ * 没有待办页：要人处理的事只在画布角标与核对卡上标去向。
  * 切页在最左的竖栏（SideRail）；页内第一行是页名，右端「筛选 ▾」（有生效的筛选时带数量），弹层里是这一页的全部筛选
- * （LY-4d：模块页——排序、只看有待办；场景页——范围、类别、发起者；文件页——只看未归属、只看超长；待办页——范围）。
- * 待办页的页名一行另有「待办 N」、排法「按模块 · 按种类」与「…」菜单（复制为 Markdown，Q10）。
+ * （LY-4d：模块页——排序、只看有待办；场景页——范围、类别、发起者；文件页——只看未归属、只看超长）。
  * 页只属于这块界面（SIDE_NAV，由项目视图持有），不进视图状态与 URL；进入回放切到「场景」页、选中文件切到「文件」页（只换页，不开合侧栏）。
  */
 import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
@@ -16,13 +16,14 @@ import ScenarioList from '../ScenarioList.vue'
 import ModuleTree from './ModuleTree.vue'
 import StepTree from './StepTree.vue'
 import FileTree from './FileTree.vue'
-import TodoPage from './TodoPage.vue'
 import ChangesTab from './ChangesTab.vue'
 import SketchTree from '../sketch/SketchTree.vue'
+import DesignPage from './DesignPage.vue'
+import PrinciplePage from '../principle/PrinciplePage.vue'
 import ScenarioFilters from './ScenarioFilters.vue'
 import { SIDE_FILTERS, activeFilterCount, useSideFilters } from '../shared/sideFilters'
 import type { SidePage } from '../shared/navTab'
-import { todoShown, useTodo } from './todoSource'
+import { useTodo } from './todoSource'
 
 const desk = useDesk()
 const { page } = useSideNav()
@@ -44,6 +45,19 @@ watch(
     if (f) page.value = 'files'
   },
 )
+/** IA-86：原则页的开合告诉 desk（没有选中时主语是「全部原则」）；选中了原则类主语（⌘K、链接、地址）时切到原则页（只换页，不开合侧栏） */
+watch(
+  () => page.value === 'principles' && !desk.edit.active.value,
+  on => (desk.principlePage.value = on),
+  { immediate: true },
+)
+watch(
+  () => desk.selection.value?.kind,
+  k => {
+    if (k === 'goal' || k === 'principle' || k === 'conclusion' || k === 'design') page.value = 'principles'
+  },
+  { immediate: true },
+)
 /** 离开草图时「改动」页不在了，回到模块页 */
 watch(
   () => desk.edit.active.value,
@@ -59,43 +73,28 @@ provide(SIDE_FILTERS, filters)
 const PAGE_NAME = computed<Record<SidePage, string>>(() => ({
   modules: '模块',
   scenes: '场景',
+  principles: '原则',
   files: '文件',
-  todo: '待办',
+  design: '设计',
   changes: desk.edit.approval.taskMode.value ? '任务单' : '改动',
 }))
 const filterPage = computed<SidePage | null>(() => {
   const p = page.value
   if (p === 'modules') return desk.edit.active.value ? null : 'modules'
   if (p === 'scenes') return !desk.edit.active.value && (!playing.value || showList.value) ? 'scenes' : null
-  if (p === 'files' || p === 'todo') return p
+  if (p === 'files') return p
   return null
 })
 const filterCount = computed(() => (filterPage.value ? activeFilterCount(filterPage.value, filters) : 0))
-/** LY-34：待办页页头的数（= 画布胶囊 = 竖栏徽标） */
+/** 模块页「只看有待办」旁的数（全项目待确认 + 待修） */
 const todo = useTodo(desk)
 const todoCount = computed(() => todo.project.value?.count ?? 0)
-/** LY-35（审核 M4）：页头的数读待办页正在显示的范围（与列表同一个值）；范围是当前层次时数后写「本层」 */
-const todoHead = todoShown(desk, filters)
-/** Q10：待办页「…」菜单——复制为 Markdown（整份返工清单） */
-const moreOpen = ref(false)
-const copied = ref(false)
-async function copyMarkdown() {
-  moreOpen.value = false
-  try {
-    await navigator.clipboard.writeText(desk.reworkPrompt())
-    copied.value = true
-    setTimeout(() => (copied.value = false), 1500)
-  } catch {
-    copied.value = false
-  }
-}
 const popOpen = ref(false)
 const popEl = ref<HTMLElement>()
 watch(filterPage, () => (popOpen.value = false))
 const onDoc = (e: MouseEvent) => {
   if (popEl.value && !popEl.value.contains(e.target as Node)) {
     popOpen.value = false
-    moreOpen.value = false
   }
 }
 onMounted(() => document.addEventListener('mousedown', onDoc))
@@ -123,33 +122,9 @@ function onResizeDown(e: PointerEvent) {
 
 <template>
   <nav ref="root" class="side-bar" aria-label="侧栏" data-region="sidebar">
-    <div ref="popEl" class="page-head">
-      <b class="page-name" data-side-page-name
-        >{{ PAGE_NAME[page]
-        }}<template v-if="page === 'todo' && todoHead.scope"
-          ><span class="todo-n" data-todo-total> {{ todoHead.scope.count }}</span
-          ><span v-if="todoHead.level" class="lvl" data-todo-level> · 本层</span></template
-        ></b
-      >
-      <!-- LY-34：待办页的排法（按模块 · 按种类，本机记住） -->
-      <span v-if="page === 'todo'" class="sorts" role="group" aria-label="待办的排法">
-        <button
-          :class="{ on: filters.todoSort.value === 'module' }"
-          :aria-pressed="filters.todoSort.value === 'module'"
-          data-todo-sort="module"
-          @click="filters.todoSort.value = 'module'"
-        >
-          按模块</button
-        ><span class="dot">·</span
-        ><button
-          :class="{ on: filters.todoSort.value === 'kind' }"
-          :aria-pressed="filters.todoSort.value === 'kind'"
-          data-todo-sort="kind"
-          @click="filters.todoSort.value = 'kind'"
-        >
-          按种类
-        </button>
-      </span>
+    <!-- IA-86：原则页自带「目标 / 原则」两段的页头（原型 ①），不用通用页头 -->
+    <div v-if="page !== 'principles' || desk.edit.active.value" ref="popEl" class="page-head">
+      <b class="page-name" data-side-page-name>{{ PAGE_NAME[page] }}</b>
       <button
         v-if="filterPage"
         class="fbtn"
@@ -164,24 +139,6 @@ function onResizeDown(e: PointerEvent) {
         >
         ▾
       </button>
-      <!-- Q10：待办页「…」菜单 -->
-      <span v-if="page === 'todo'" class="more-wrap">
-        <button
-          class="fbtn more"
-          :class="{ open: moreOpen }"
-          :aria-expanded="moreOpen"
-          aria-haspopup="menu"
-          title="更多"
-          aria-label="待办的更多操作"
-          data-todo-more
-          @click="moreOpen = !moreOpen"
-        >
-          {{ copied ? '已复制' : '…' }}
-        </button>
-        <span v-if="moreOpen" class="mpop" role="menu">
-          <button role="menuitem" data-todo-copy :disabled="!desk.rework.value?.items.length" @click="copyMarkdown">复制为 Markdown</button>
-        </span>
-      </span>
       <div v-if="popOpen && filterPage" class="fpop" role="dialog" aria-label="筛选" data-filter-pop>
         <template v-if="filterPage === 'modules'">
           <div v-if="!playing" class="grp">
@@ -210,27 +167,6 @@ function onResizeDown(e: PointerEvent) {
           <label class="chk"><input v-model="filters.fileOnlyLong.value" type="checkbox" /> 只看超长</label>
           <button class="small" title="重新列出源码文件" @click="desk.files.refresh()">刷新文件清单</button>
         </template>
-        <template v-else-if="filterPage === 'todo'">
-          <div class="grp">
-            <div class="fl">范围</div>
-            <div class="seg" role="group" aria-label="待办的范围">
-              <button
-                :class="{ on: filters.todoScope.value === 'all' }"
-                :aria-pressed="filters.todoScope.value === 'all'"
-                @click="filters.todoScope.value = 'all'"
-              >
-                全项目
-              </button>
-              <button
-                :class="{ on: filters.todoScope.value === 'level' }"
-                :aria-pressed="filters.todoScope.value === 'level'"
-                @click="filters.todoScope.value = 'level'"
-              >
-                当前层次
-              </button>
-            </div>
-          </div>
-        </template>
         <ScenarioFilters v-else stacked />
       </div>
     </div>
@@ -246,7 +182,8 @@ function onResizeDown(e: PointerEvent) {
         </template>
       </template>
       <FileTree v-else-if="page === 'files'" />
-      <TodoPage v-else-if="page === 'todo'" />
+      <PrinciplePage v-else-if="page === 'principles' && !desk.edit.active.value" />
+      <DesignPage v-else-if="page === 'design'" />
       <ChangesTab v-else-if="page === 'changes' && desk.edit.active.value" />
       <SketchTree v-else-if="desk.edit.active.value" />
       <ModuleTree v-else />
@@ -285,84 +222,6 @@ function onResizeDown(e: PointerEvent) {
 .page-head > * {
   flex-shrink: 0;
   white-space: nowrap;
-}
-
-.lvl {
-  font-weight: 400;
-  font-size: 11.5px;
-  color: var(--text-3);
-}
-
-.todo-n {
-  color: var(--warning);
-  font-variant-numeric: tabular-nums;
-}
-
-.sorts {
-  display: inline-flex;
-  align-items: center;
-  margin-left: auto;
-  font-size: 12px;
-}
-
-.sorts button {
-  white-space: nowrap;
-  padding: 2px 2px;
-  border: none;
-  background: none;
-  font-size: 12px;
-  color: var(--text-2);
-}
-
-.sorts button.on {
-  color: var(--accent);
-  font-weight: 600;
-}
-
-.sorts .dot,
-.sorts + .fbtn::before {
-  color: var(--text-3);
-}
-
-.sorts + .fbtn {
-  margin-left: 0;
-}
-
-.more-wrap {
-  position: relative;
-}
-
-.fbtn.more {
-  margin-left: 0;
-  padding: 2px 6px;
-}
-
-.mpop {
-  position: absolute;
-  top: 24px;
-  right: 0;
-  z-index: 31;
-  display: grid;
-  min-width: 140px;
-  padding: 4px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  box-shadow: 0 8px 24px rgb(0 0 0 / 10%);
-}
-
-.mpop button {
-  padding: 5px 8px;
-  border: none;
-  border-radius: 5px;
-  background: none;
-  text-align: left;
-  font-size: 12.5px;
-  white-space: nowrap;
-}
-
-.mpop button:hover:not(:disabled) {
-  background: var(--surface-2);
 }
 
 .fbtn {

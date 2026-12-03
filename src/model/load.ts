@@ -12,6 +12,7 @@ import schema from '../../schema/arch-file.schema.json'
 import { LEGACY_RELATION_TYPES, MIGRATED_RELATION_TYPE, REMOVED_RELATION_TYPE, ROOT_MOUNT } from './types'
 import { isSketchFile } from './intent/types'
 import { isExplainerFile } from './explainer'
+import { normalizeConclusionId, parseConclusionRef } from './contracts/principles'
 import type {
   ActorEntity,
   ArchFileDef,
@@ -28,6 +29,7 @@ import type {
   OrderRuleDef,
   OrderRuleEntity,
   OrdersDef,
+  PrinciplesModel,
   RawFile,
   RelationDef,
   RelationEntity,
@@ -81,6 +83,9 @@ export function load(files: readonly RawFile[]): LoadResult {
   const strata: StrataDecl[] = []
   /** ST-11（ADR-0090）：各文件的次序规则（父模块 → 规则），加载完按「草图为准」合并（mergeOrders） */
   const orders: OrdersDecl[] = []
+  /** M34（ADR-0099）：原则目录各文件的条目（有任何一份 goals / themes / principles / conclusions / sources 即启用原则链） */
+  const prin: PrinciplesModel = { goals: [], themes: [], principles: [], conclusions: [], readonly: [], sources: [] }
+  let hasPrinciples = false
   let seq = 0
 
   // EX-1：图解文件不是 YAML，原样带上
@@ -237,6 +242,19 @@ export function load(files: readonly RawFile[]): LoadResult {
     pushOrders(data.orders, ['orders'], false)
     // Z1：各文件的确认记录合并（约定只在 reviewed.yaml）
     data.reviewed?.forEach((x, i) => reviewed.push({ ...x, src: locate(['reviewed', i]) }))
+    // M34：原则目录（约定在 principles/；写在别处照常加载）
+    if (data.goals || data.themes || data.principles || data.conclusions || data.sources) hasPrinciples = true
+    data.goals?.forEach((x, i) => prin.goals.push({ ...x, src: locate(['goals', i]) }))
+    data.themes?.forEach((x, i) => prin.themes.push({ ...x, src: locate(['themes', i]) }))
+    data.principles?.forEach((x, i) => prin.principles.push({ ...x, src: locate(['principles', i]) }))
+    data.conclusions?.forEach((x, i) => {
+      const { designNote: _note, ...c } = x
+      // R-06：supersedes 一并规整（`0019·1`、`0019-1@v1` 都是 0019-1），各处按 ID 比较
+      const supersedes = Array.isArray(c.supersedes) ? { supersedes: c.supersedes.map(s => parseConclusionRef(String(s)).id) } : {}
+      prin.conclusions.push({ ...c, ...supersedes, id: normalizeConclusionId(c.id), versions: [...c.versions].sort((a, b) => a.v - b.v), src: locate(['conclusions', i]) })
+    })
+    if (data.sources?.readonly) prin.readonly.push(...data.sources.readonly)
+    data.sources?.docs?.forEach((x, i) => prin.sources.push({ ...x, src: locate(['sources', 'docs', i]) }))
     // G20：sourceLimits 只能声明一次，重复时用第一处
     if (data.sourceLimits && sourceLimits)
       issues.push({ severity: 'warning', code: 'duplicate-source-limits', message: `sourceLimits 只能声明一次，已在 ${sourceLimits.file} 声明，这里的被忽略`, ...locate(['sourceLimits']) })
@@ -295,6 +313,7 @@ export function load(files: readonly RawFile[]): LoadResult {
       ...(mergedStrata.length ? { strata: mergedStrata } : {}),
       ...(mergedOrders.length ? { orders: mergedOrders } : {}),
       ...(Object.keys(explainers).length ? { explainers } : {}),
+      ...(hasPrinciples ? { principles: prin } : {}),
     },
     issues,
   }

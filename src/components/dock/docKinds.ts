@@ -6,6 +6,7 @@
  */
 import { defineAsyncComponent, type Component } from 'vue'
 import type { DocRef, ViewKind } from '@/state/useDeskState'
+import { docTitle } from './docTitle'
 
 export interface DocKindContext {
   moduleName: (id: string) => string
@@ -31,11 +32,17 @@ export interface DocKindView {
 /** LY-8：视图标签的名字（按类型各一个，不带主语——主语在主语条） */
 export const VIEW_LABELS: Record<ViewKind, string> = {
   io: '输入输出',
-  matrix: '矩阵',
+  // IA-18（W6）：矩阵一律叫「关系总览」
+  matrix: '关系总览',
   explainer: '图解',
   description: '描述',
   check: '核对',
+  history: '履历',
   sequence: '时序图',
+  // IA-86（R11、M7）：原则类主语的标签
+  support: '支撑',
+  evolution: '履历',
+  changed: '改了什么',
 }
 
 export const DOC_KIND_VIEWS: Record<string, DocKindView> = {
@@ -47,11 +54,31 @@ export const DOC_KIND_VIEWS: Record<string, DocKindView> = {
     },
     tip: d => (d as { path: string }).path,
   },
+  // IA-20（H25）：依据——预览位里的证据面板，内容与 `arch evidence` 同源
+  evidence: {
+    label: () => '依据',
+    tip: d => `依据 · ${(d as { anchor: string }).anchor}`,
+    component: defineAsyncComponent(() => import('./EvidenceDoc.vue')),
+  },
+  // 第二十九轮 ⑰：来源原文（只读）
+  sourceDoc: {
+    label: d => `来源 · ${docTitle((d as { doc: string }).doc)}`,
+    tip: d => `来源 · 只读 · ${(d as { doc: string }).doc}`,
+    icon: '❝',
+    component: defineAsyncComponent(() => import('../principle/SourceDoc.vue')),
+  },
   note: {
     label: (d, c) => c.noteTitle?.((d as { file: string }).file) ?? '设计说明',
     tip: (d, c) => `设计说明（目标态 · 未实现）· ${c.noteTitle?.((d as { file: string }).file) ?? (d as { file: string }).file}`,
     icon: '✎',
     component: defineAsyncComponent(() => import('./NoteDoc.vue')),
+  },
+  // ⑯（SY-45）：设计的「方案」——目标 + 每条决定一段
+  plan: {
+    label: () => '方案',
+    tip: d => `方案 · ${(d as { design: string }).design}`,
+    icon: '☰',
+    component: defineAsyncComponent(() => import('./PlanDoc.vue')),
   },
 }
 

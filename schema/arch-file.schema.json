@@ -102,6 +102,11 @@
               },
               "reason": {
                 "type": "string"
+              },
+              "conclusion": {
+                "type": "string",
+                "minLength": 1,
+                "description": "M35：这条规则落实的结论"
               }
             }
           }
@@ -330,7 +335,9 @@
               "additionalProperties": {
                 "type": "object",
                 "additionalProperties": false,
-                "required": ["gap"],
+                "required": [
+                  "gap"
+                ],
                 "properties": {
                   "gap": {
                     "type": "number",
@@ -370,6 +377,77 @@
     },
     "orders": {
       "$ref": "#/definitions/orders"
+    },
+    "goals": {
+      "type": "array",
+      "description": "目标（M34，约定文件 principles/goals.yaml）",
+      "items": {
+        "$ref": "#/definitions/goal"
+      }
+    },
+    "themes": {
+      "type": "array",
+      "description": "主题（约定文件 principles/principles.yaml）",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "sources": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "来源声明（AN-6）",
+      "properties": {
+        "readonly": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "docs": {
+          "type": "array",
+          "description": "来源登记（AN-6）：文档的去向与取代者",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["doc", "fate"],
+            "properties": {
+              "doc": { "type": "string", "description": "相对源码根" },
+              "fate": { "enum": ["source", "replaced"], "description": "仍是来源 / 已由结构取代" },
+              "replacedBy": { "type": "array", "items": { "type": "string" }, "description": "取代它的：结论 ID、ds:<设计>、m:<模块>" },
+              "note": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "principles": {
+      "type": "array",
+      "description": "原则（M34，约定文件 principles/principles.yaml）",
+      "items": {
+        "$ref": "#/definitions/principle"
+      }
+    },
+    "conclusions": {
+      "type": "array",
+      "description": "结论（M36，约定文件 principles/conclusions/*.yaml）",
+      "items": {
+        "$ref": "#/definitions/conclusion"
+      }
     }
   },
   "definitions": {
@@ -578,6 +656,11 @@
                     "type": "integer",
                     "minimum": 1,
                     "description": "相关架构决策的编号（整数，同 adrs）"
+                  },
+                  "conclusion": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "M35：这条不变式落实的结论（取代 adr）；可写 <ID>@v<N>"
                   }
                 }
               }
@@ -606,6 +689,15 @@
         "stratum": {
           "$ref": "#/definitions/id",
           "description": "所属的层：父模块 strata 里的局部 ID（ST、ADR-0052）"
+        },
+        "conclusions": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "M35：这个模块的边界落实哪些结论；可写 <ID>@v<N> 钉版本（取代 adrs）"
         }
       }
     },
@@ -726,6 +818,11 @@
                     "type": "integer",
                     "minimum": 1,
                     "description": "相关架构决策的编号（整数，同 adrs）"
+                  },
+                  "conclusion": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "M35：这条不变式落实的结论（取代 adr）；可写 <ID>@v<N>"
                   }
                 }
               }
@@ -758,6 +855,15 @@
         "stratum": {
           "$ref": "#/definitions/id",
           "description": "所属的层：父模块 strata 里的局部 ID（ST、ADR-0052）"
+        },
+        "conclusions": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "M35：这个模块的边界落实哪些结论；可写 <ID>@v<N> 钉版本（取代 adrs）"
         }
       },
       "description": "草图里的模块（X9、X11）：字段同普通模块，可带血缘 from"
@@ -1335,6 +1441,11 @@
         },
         "designNote": {
           "type": "string"
+        },
+        "conclusion": {
+          "type": "string",
+          "minLength": 1,
+          "description": "M35：这条次序规则落实的结论"
         }
       }
     },
@@ -1348,6 +1459,219 @@
         "type": "array",
         "items": {
           "$ref": "#/definitions/orderRule"
+        }
+      }
+    },
+    "sourceAnchor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "doc",
+        "fp"
+      ],
+      "description": "来源段落锚点（AN-1）：heading / para 与 rule 二选一",
+      "properties": {
+        "doc": {
+          "type": "string",
+          "description": "相对源码根的文档路径"
+        },
+        "heading": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "标题路径"
+        },
+        "rule": {
+          "type": "string",
+          "description": "领域规则表格行的首格编号"
+        },
+        "para": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "标题下第几段，缺省 1"
+        },
+        "fp": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{12}$",
+          "description": "段落指纹（AN-2）"
+        },
+        "conclusionFp": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{12}$",
+          "description": "上次复核时结论现行版文字的指纹（AN-4）"
+        }
+      }
+    },
+    "sourceAnchors": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/sourceAnchor"
+      }
+    },
+    "principleRefList": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "goal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "text"
+      ],
+      "description": "目标（M34，04 §3.12）",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^GO\\d+$"
+        },
+        "name": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "notGoal": {
+          "type": "string"
+        },
+        "source": {
+          "$ref": "#/definitions/sourceAnchors"
+        }
+      }
+    },
+    "principle": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "text",
+        "for"
+      ],
+      "description": "原则（M34）：for 为了的目标，至少一个",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "for": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "source": {
+          "$ref": "#/definitions/sourceAnchors"
+        }
+      }
+    },
+    "conclusionVersion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "v",
+        "text",
+        "basedOn",
+        "state",
+        "at"
+      ],
+      "properties": {
+        "v": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "text": {
+          "type": "string"
+        },
+        "basedOn": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "基于：原则或结论，至少一个（空 = 无根）"
+        },
+        "for": {
+          "$ref": "#/definitions/principleRefList"
+        },
+        "rules": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "state": {
+          "enum": [
+            "current",
+            "target",
+            "old"
+          ]
+        },
+        "at": {
+          "type": "string"
+        },
+        "commit": {
+          "type": "string"
+        },
+        "design": {
+          "type": "string"
+        },
+        "decision": {
+          "type": "string"
+        }
+      }
+    },
+    "conclusion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "theme",
+        "versions"
+      ],
+      "description": "结论（M36）",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "来自 ADR 的 <四位>-<序>；设计里新生 <设计 ID>-d<N>"
+        },
+        "name": {
+          "type": "string"
+        },
+        "theme": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+        },
+        "versions": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/definitions/conclusionVersion"
+          }
+        },
+        "supersedes": {
+          "$ref": "#/definitions/principleRefList"
+        },
+        "source": {
+          "$ref": "#/definitions/sourceAnchors"
+        },
+        "designNote": {
+          "type": "string"
         }
       }
     }

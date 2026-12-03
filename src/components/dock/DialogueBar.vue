@@ -7,16 +7,25 @@
  * - 对话是一条连续的线：主语换了只换芯片，不清空（锚点在会话里，DA-2）；「新对话」开一条新的（AI 回合中不行）。
  * 正文（转录、草图提示、只读锁、停止）是 DialogueDoc，规则照第二十六轮。只读对话会话与工作区、只发意图。
  * 放在 data-region="views" 之内、testid 仍是 dialogue（E2E 的 dialogue(page) 选择器不用改）。
+ * 第二十九轮（R2、G1，ADR-0100）：页头左端分「问一问 / 说一说」两种；说一说时对话转录收起、只留说一说的输入（SayInput），
+ * 说一说的各轮在视图区正文（SayPane），不进对话转录。
  */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useDesk } from '@/state/inject'
 import { threadTitle } from '@/state/desk/dialogue'
 import DialogueDoc from './DialogueDoc.vue'
+import SayInput from '../say/SayInput.vue'
 
 const desk = useDesk()
 const ws = desk.workspace
 const dlg = desk.dialogue
-const open = computed(() => ws.state.value.dialogue.open)
+const sayMode = computed(() => desk.say.state.value.barMode === 'say')
+const open = computed(() => ws.state.value.dialogue.open && !sayMode.value)
+function setMode(m: 'ask' | 'say') {
+  desk.say.setBarMode(m)
+  // 说一说：展开的问答收起（说一说的各轮在视图区正文）
+  if (m === 'say' && ws.state.value.dialogue.open) collapse()
+}
 const s = computed(() => dlg.state.value)
 const running = computed(() => s.value.run.status === 'running')
 const threads = computed(() => s.value.threads ?? [])
@@ -41,7 +50,20 @@ function pickThread(id: string) {
   <section class="dialogue-bar" :class="{ open }" aria-label="对话" data-dialogue-bar :data-open="open ? '' : undefined">
     <header class="dh">
       <span ref="menuEl" class="title">
-        <b>对话</b>
+        <span class="seg" role="group" aria-label="对话方式">
+          <button :class="{ on: !sayMode }" :aria-pressed="!sayMode" data-testid="bar-ask" title="问一问：问这个主语，AI 回答" @click="setMode('ask')">
+            问一问
+          </button>
+          <button
+            :class="{ on: sayMode }"
+            :aria-pressed="sayMode"
+            data-testid="bar-say"
+            title="说一说：用你的话讲你的理解，AI 按覆盖 / 一致 / 升维回应"
+            @click="setMode('say')"
+          >
+            说一说
+          </button>
+        </span>
         <template v-if="open">
           <button
             class="pick"
@@ -76,9 +98,10 @@ function pickThread(id: string) {
         <span class="dot">·</span>
         <button class="lk" data-testid="dialogue-collapse" title="收起对话（只留输入框）" @click="collapse">⌄ 收起</button>
       </template>
-      <button v-else class="lk" data-testid="dialogue-expand" title="展开对话（占视图区下半）" @click="expand">⌃ 展开</button>
+      <button v-else-if="!sayMode" class="lk" data-testid="dialogue-expand" title="展开对话（占视图区下半）" @click="expand">⌃ 展开</button>
     </header>
-    <DialogueDoc :collapsed="!open" @expand="expand" />
+    <SayInput v-if="sayMode" />
+    <DialogueDoc v-else :collapsed="!open" @expand="expand" />
   </section>
 </template>
 
@@ -112,6 +135,27 @@ function pickThread(id: string) {
   align-items: center;
   gap: 4px;
   min-width: 0;
+}
+
+.seg {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.seg button {
+  height: 24px;
+  padding: 0 10px;
+  border: 0;
+  background: var(--surface);
+  font: inherit;
+  font-size: 12px;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.seg button.on {
+  background: var(--text);
+  color: var(--surface);
 }
 
 .cur {

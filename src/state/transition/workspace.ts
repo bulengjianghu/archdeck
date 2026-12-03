@@ -1,7 +1,9 @@
 /**
  * 工作区规则（LY，ADR-0064；第二十三轮 ADR-0067 改为按情境固定排布）：视图区的排布（两组的标签、各组激活标签、分隔比例）、
  * 视图区与侧栏的开合与宽度是一个值 WorkspaceState，只经纯函数 workspaceTransition 改变；每次转移之后统一 normalize。
- * 标签分三类（LY-8）：视图标签（输入输出、矩阵、图解、描述、核对）按类型各一个、内容随主语变、全部常驻（输入输出、矩阵是「看」类二级图，LY-26）；
+ * 标签分三类（LY-8）：视图标签按类型各一个、内容随主语变——常驻的是图解、描述、核对（设计里是图解、检视）；
+ * 看接口来去（输入输出）、关系总览（矩阵）、履历按需打开（第二十八轮 IA-17、IA-19，ADR-0095 决策 5，W6）；
+ * 视图区只有一个预览位：按需视图与资料（文档、依据）都开在这里，新开的替换旧的，能关，不设固定（回到 ADR-0064 决策 3）；
  * 情境标签（时序图）跟随场景、不跟随主语，有场景时常驻；资料标签（源代码、设计说明）不跟随主语。
  * 第二十七轮（ADR-0092）：对话不再是资料标签，是视图区底部常驻的对话条（dialogue：展开与高度，LY-36）；「问题」改为侧栏待办页、「改动」改为侧栏页（LY-31、LY-34）。
  * 排布由情境的固定排布表决定（LY-10e、LY-11）：标签在哪一组、组内次序都由表定，不可拖、不可跨组；资料标签开在表指定的组。
@@ -18,6 +20,12 @@ export type DocRef =
   | { kind: 'source'; path: string; line?: number | null }
   /** DA-10、DL-10：设计说明（designs/<设计>/notes/<名>.md 或仓库文档）的预览标签 */
   | { kind: 'note'; file: string }
+  /** IA-20（第二十八轮 W6，ADR-0095 决策 5）：依据——锚点（agent-interface §6，自带上下文）在预览位打开 H25 的形态，内容与 `arch evidence` 同源 */
+  | { kind: 'evidence'; anchor: string }
+  /** 第二十九轮 ⑰（AN-7）：来源原文——只读的来源文档按段看抽出的结论，内容与 `arch anchor check --doc` / `anchor locate` 同源 */
+  | { kind: 'sourceDoc'; doc: string }
+  /** ⑯（第二十九轮 SY-45）：设计的「方案」——目标 + 每条决定一段（基于 / 为了 / 修订 / ⚠ 无根） */
+  | { kind: 'plan'; design: string }
 
 /** LY-36：视图区底部的对话条——open 展开（占视图区下半），height 展开时占视图区高度的比例（0.25–0.75，本机记住） */
 export interface DialogueBarState {
@@ -31,12 +39,19 @@ export const DEFAULT_DIALOGUE_HEIGHT = 0.5
  * LY-8、LY-26（ADR-0083）：视图标签与情境标签（时序图，看当前场景）——工作区里都按类型各一个。
  * 输入输出（io）、矩阵（matrix）是二级图：当前主语换一个维度的投影，不持有状态
  */
-export type ViewKind = 'io' | 'matrix' | 'explainer' | 'description' | 'check' | 'sequence'
-export const VIEW_KINDS: readonly ViewKind[] = ['io', 'matrix', 'explainer', 'description', 'check', 'sequence']
+export type ViewKind = 'io' | 'matrix' | 'explainer' | 'description' | 'check' | 'history' | 'sequence' | 'support' | 'evolution' | 'changed'
+export const VIEW_KINDS: readonly ViewKind[] = ['io', 'matrix', 'explainer', 'description', 'check', 'history', 'sequence', 'support', 'evolution', 'changed']
 /** LY-8：情境标签——跟随场景，不跟随主语 */
 export const isContextView = (view: ViewKind) => view === 'sequence'
-/** LY-9、LY-26：始终常驻的视图标签（跟随主语，主语标签） */
-export const SUBJECT_VIEWS: readonly ViewKind[] = ['io', 'matrix', 'explainer', 'description', 'check']
+/** LY-9（第二十八轮 IA-17 修订）：常驻的视图标签（跟随主语）——图解、描述、核对；设计里只有图解、检视（description 标签装检视） */
+export const SUBJECT_VIEWS: readonly ViewKind[] = ['explainer', 'description', 'check']
+/**
+ * IA-17、IA-19（ADR-0095 决策 5，W6）：按需打开的视图——看接口来去（输入输出）、关系总览（矩阵）、履历。
+ * 它们和资料（文档、依据）共用视图区唯一的预览位：新开的替换旧的，能关，不设固定。
+ */
+export type PreviewView = 'io' | 'matrix' | 'history'
+export const PREVIEW_VIEWS: readonly PreviewView[] = ['io', 'matrix', 'history']
+export const isPreviewView = (v: ViewKind): v is PreviewView => (PREVIEW_VIEWS as readonly ViewKind[]).includes(v)
 
 /** LY-26（ADR-0083）：标签按「看 / 读」排——看 = 二级图；读 = 图解、描述、核对、资料（「做」的对话、改动在第二十七轮移出标签，ADR-0092） */
 export type TabSection = 'see' | 'read'
@@ -58,17 +73,17 @@ export interface Locate {
 
 export type Tab =
   | { id: string; kind: 'view'; view: ViewKind }
-  /** preview：预览标签，会被下一次不固定的打开替换（LY-8a） */
-  | { id: string; kind: 'doc'; doc: DocRef; preview: boolean }
+  /** 资料（文档、依据）：只在预览位里（IA-17），会被下一次打开替换 */
+  | { id: string; kind: 'doc'; doc: DocRef }
 
 export interface TabGroup {
   tabs: Tab[]
   active: string | null
 }
 
-/** LY-11：情境——自由、场景（回放中）、草图编辑；优先级 草图 > 场景 > 自由（LY-11c） */
-export type LayoutContext = 'free' | 'scenario' | 'sketch'
-export const LAYOUT_CONTEXTS: readonly LayoutContext[] = ['free', 'scenario', 'sketch']
+/** LY-11：情境——自由、场景（回放中）、草图编辑、原则（IA-86）、一次设计（IA-86）；优先级 草图 > 场景 > 原则 > 自由（LY-11c） */
+export type LayoutContext = 'free' | 'scenario' | 'sketch' | 'principle' | 'event'
+export const LAYOUT_CONTEXTS: readonly LayoutContext[] = ['free', 'scenario', 'sketch', 'principle', 'event']
 
 /** 排布里的一格：视图标签（第二十七轮起草图情境不再有占格的资料——对话、改动移出视图区，ADR-0092） */
 export type Slot = ViewKind
@@ -114,10 +129,11 @@ export interface WorkspaceState {
 }
 
 export type WorkspaceAction =
-  /** 打开资料：已开即激活（固定地打开则转固定、源代码更新目标行）；否则进这个情境排布指定的组，不固定时替换该组的预览标签（LY-8a、LY-10a） */
-  | { type: 'open'; doc: DocRef; pin?: boolean }
+  /** IA-17：在预览位打开资料（文档、依据）：已开即激活（源代码更新目标行）；否则替换预览位里原有的那一个 */
+  | { type: 'open'; doc: DocRef }
+  /** IA-17、IA-19：在预览位打开按需视图（看接口来去、关系总览、履历）；已开即激活 */
+  | { type: 'openView'; view: PreviewView }
   | { type: 'activate'; id: string }
-  | { type: 'pin'; id: string }
   /** 关闭一个标签；常驻标签无效（LY-9、LY-9a） */
   | { type: 'close'; id: string }
   | { type: 'setSplit'; split: number }
@@ -158,23 +174,24 @@ const clamp = (v: number, [lo, hi]: readonly [number, number]) => Math.min(hi, M
 
 /**
  * LY-11、LY-26（第二十六轮，ADR-0083 换表；草图那张原出 ADR-0070 决策 4 / LY-17）：固定排布表——加一种情境只加一行。
- * 自由：一组 `输入输出 · 矩阵 │ 图解 · 描述 · 核对`，资料随它开在同一组（下组空、折成一条，LY-10f）；
- * 场景：上组 `时序图 · 输入输出 · 矩阵`、资料开在上组，下组 `图解 · 描述 · 核对`，约 46/54；
- * 草图（第二十七轮 ADR-0092 改）：一组 `图解 · 描述 · 核对 · 输入输出 · 矩阵`，资料随它开在同一组；对话在底部对话条、改动在侧栏改动页。
+ * 自由：一组 `输入输出 · 矩阵 │ 图解 · 描述 · 核对 · 履历`，资料随它开在同一组（下组空、折成一条，LY-10f）；
+ * 场景：上组 `时序图 · 输入输出 · 矩阵`、资料开在上组，下组 `图解 · 描述 · 核对 · 履历`，约 46/54；
+ * 草图（第二十七轮 ADR-0092 改）：一组 `图解 · 描述 · 核对 · 履历 · 输入输出 · 矩阵`，资料随它开在同一组；对话在底部对话条、改动在侧栏改动页。
  * 「│」是看 / 读 / 做的分段，由 sectionOf 推出、不占格。同时最多三块内容区：画布、上组、下组
  */
 export const DEFAULT_ARRANGEMENTS: Readonly<Record<LayoutContext, Arrangement>> = {
-  free: { groups: [['io', 'matrix', 'explainer', 'description', 'check'], []], active: ['explainer', null], split: 0.58, docs: 0 },
+  free: { groups: [['explainer', 'description', 'check'], []], active: ['explainer', null], split: 0.58, docs: 0 },
   scenario: {
-    groups: [
-      ['sequence', 'io', 'matrix'],
-      ['explainer', 'description', 'check'],
-    ],
+    groups: [['sequence'], ['explainer', 'description', 'check']],
     active: ['sequence', 'explainer'],
     split: 0.46,
     docs: 0,
   },
-  sketch: { groups: [['explainer', 'description', 'check', 'io', 'matrix'], []], active: ['explainer', null], split: 0.58, docs: 0 },
+  // IA-32、IA-33（ADR-0095 决策 5 的 D 表）：设计里常驻图解、检视（description 标签装只读检视）；按需只有文档与依据
+  sketch: { groups: [['explainer', 'description'], []], active: ['explainer', null], split: 0.58, docs: 0 },
+  // IA-86（第二十九轮，R11、M7）：原则类主语（全部原则、目标、原则、结论）——支撑 · 履历 · 核对；一次设计（履历事件）——改了什么
+  principle: { groups: [['support', 'evolution', 'check'], []], active: ['support', null], split: 0.58, docs: 0 },
+  event: { groups: [['changed'], []], active: ['changed', null], split: 0.58, docs: 0 },
 }
 
 export const defaultArrangement = (context: LayoutContext): Arrangement => DEFAULT_ARRANGEMENTS[context]
@@ -206,10 +223,14 @@ const slotId = (slot: Slot) => viewKey(slot)
 /** LY-31：第二十七轮之前的种类（对话、问题、改动）——不再是资料标签；规整时丢掉（迁移，03 第六节） */
 const RETIRED_DOC_KINDS: ReadonlySet<string> = new Set(['dialogue', 'issues', 'changes'])
 
-/** LY-9：常驻标签——图解、描述、核对、输入输出、矩阵始终；时序图在场景情境 */
+/** LY-9、IA-17：常驻标签——这个情境排布表里的格子（自由：图解、描述、核对；场景另有时序图；设计：图解、检视）；其余都是预览位 */
 export function isResident(s: Pick<WorkspaceState, 'context'>, id: string): boolean {
-  return SUBJECT_VIEWS.some(v => id === viewKey(v)) || (id === viewKey('sequence') && s.context === 'scenario')
+  return DEFAULT_ARRANGEMENTS[s.context].groups.some(g => g.some(v => viewKey(v) === id))
 }
+
+/** IA-17：这个情境的预览位能放什么——设计里没有看接口来去、关系总览、履历（D 表） */
+const previewAllowed = (context: LayoutContext, t: Tab): boolean =>
+  t.kind === 'doc' ? !RETIRED_DOC_KINDS.has(t.doc.kind) : isPreviewView(t.view) && context !== 'sketch'
 
 export const findTab = (s: Pick<WorkspaceState, 'groups'>, id: string): { group: number; index: number } | null => {
   for (let g = 0; g < s.groups.length; g++) {
@@ -235,7 +256,8 @@ export function normalize(s: WorkspaceState): WorkspaceState {
   const all = s.groups.flatMap(g => g.tabs).filter(t => !seen.has(t.id) && seen.add(t.id))
   const byId = new Map(all.map(t => [t.id, t]))
   const slotted = new Set(a.groups.flat().map(slotId))
-  const docs = all.filter(t => !slotted.has(t.id) && t.kind === 'doc' && !RETIRED_DOC_KINDS.has(t.doc.kind))
+  // IA-17：预览位只有一个——不在格子里、这个情境允许的标签只留最后打开的那一个
+  const docs = all.filter(t => !slotted.has(t.id) && previewAllowed(s.context, t)).slice(-1)
   const groups = a.groups.map((slots, g) => {
     const tabs: Tab[] = []
     for (const slot of slots) {
@@ -318,7 +340,7 @@ function relayout(s: WorkspaceState, context: LayoutContext): WorkspaceState {
 export const viewsShownOf = (s: Pick<WorkspaceState, 'collapsed' | 'fill'>) => !s.collapsed && s.fill !== 'canvas'
 
 /** C7：用户在视图区的操作（换标签、关标签、换情境）即清掉一次性定位 */
-const LOCATE_CLEARED_BY: ReadonlySet<WorkspaceAction['type']> = new Set(['activate', 'close', 'setContext', 'open'])
+const LOCATE_CLEARED_BY: ReadonlySet<WorkspaceAction['type']> = new Set(['activate', 'close', 'setContext', 'open', 'openView'])
 
 export function workspaceTransition(s: WorkspaceState, a: WorkspaceAction): WorkspaceState {
   const next = step(s, a)
@@ -335,30 +357,18 @@ function step(s: WorkspaceState, a: WorkspaceAction): WorkspaceState {
     }
     case 'locate': {
       if (!a.target) return s.locate ? { ...s, locate: null } : s
-      const opened = withActives({ ...s, ...(s.fill === 'canvas' ? { fill: 'none' as const } : {}), collapsed: false }, [
-        [viewKey('matrix')],
-        [viewKey('matrix')],
-      ])
+      const shown = { ...s, ...(s.fill === 'canvas' ? { fill: 'none' as const } : {}), collapsed: false }
+      const opened = s.context === 'sketch' ? shown : place(shown, viewTab('matrix'))
       return { ...opened, locate: a.target }
     }
     case 'open':
-      return open(s, a.doc, !!a.pin)
+      return place(s, { id: docKey(a.doc), kind: 'doc', doc: a.doc })
+    case 'openView':
+      return place(s, viewTab(a.view))
     case 'activate': {
       const at = findTab(s, a.id)
       if (!at || s.groups[at.group].active === a.id) return s
       return { ...s, groups: s.groups.map((g, k) => (k === at.group ? { ...g, active: a.id } : g)) as [TabGroup, TabGroup] }
-    }
-    case 'pin': {
-      const at = findTab(s, a.id)
-      const t = at && s.groups[at.group].tabs[at.index]
-      if (!at || !t || t.kind !== 'doc' || !t.preview) return s
-      return {
-        ...s,
-        groups: s.groups.map((g, k) => (k === at.group ? { ...g, tabs: g.tabs.map(x => (x === t ? { ...t, preview: false } : x)) } : g)) as [
-          TabGroup,
-          TabGroup,
-        ],
-      }
     }
     case 'close':
       return close(s, a.id)
@@ -412,23 +422,19 @@ function step(s: WorkspaceState, a: WorkspaceAction): WorkspaceState {
   }
 }
 
-/** LY-8a、LY-10a：已开即激活（固定地打开则转固定、源代码更新目标行）；否则进排布表指定的组，不固定时替换该组的预览标签 */
-function open(s: WorkspaceState, doc: DocRef, pin: boolean): WorkspaceState {
-  const id = docKey(doc)
-  const at = findTab(s, id)
+/** IA-17（W6）：预览位只有一个——已开即激活（资料换成新的引用，源代码更新目标行）；否则放进排布表指定的组末尾、替换原来的预览，并激活 */
+function place(s: WorkspaceState, tab: Tab): WorkspaceState {
+  if (!previewAllowed(s.context, tab)) return s
+  const at = findTab(s, tab.id)
   if (at)
     return {
       ...s,
-      groups: s.groups.map((g, k) =>
-        k === at.group ? { active: id, tabs: g.tabs.map(t => (t.id === id && t.kind === 'doc' ? { ...t, doc, preview: t.preview && !pin } : t)) } : g,
-      ) as [TabGroup, TabGroup],
+      groups: s.groups.map((g, k) => (k === at.group ? { active: tab.id, tabs: g.tabs.map(t => (t.id === tab.id ? tab : t)) } : g)) as [TabGroup, TabGroup],
     }
-  const tab: Tab = { id, kind: 'doc', doc, preview: !pin }
   const gi = docGroupOf(s.context)
-  const g = s.groups[gi]
-  const pv = pin ? -1 : g.tabs.findIndex(t => t.kind === 'doc' && t.preview)
-  const tabs = pv >= 0 ? g.tabs.map((t, k) => (k === pv ? tab : t)) : [...g.tabs, tab]
-  return normalize({ ...s, groups: s.groups.map((x, k) => (k === gi ? { tabs, active: id } : x)) as [TabGroup, TabGroup] })
+  const groups = s.groups.map(g => ({ ...g, tabs: g.tabs.filter(t => isResident(s, t.id)) })) as [TabGroup, TabGroup]
+  groups[gi] = { tabs: [...groups[gi].tabs, tab], active: tab.id }
+  return normalize({ ...s, groups })
 }
 
 /** LY-9、LY-9a：关闭后激活同位置的右邻（没有则左邻）；常驻标签不可关 */
@@ -442,5 +448,6 @@ function close(s: WorkspaceState, id: string): WorkspaceState {
   return normalize({ ...s, groups: s.groups.map((x, k) => (k === at.group ? { tabs, active } : x)) as [TabGroup, TabGroup] })
 }
 
-/** LY-11c：情境由视图状态与编辑会话推出 */
-export const layoutContextOf = (scenario: boolean, sketching: boolean): LayoutContext => (sketching ? 'sketch' : scenario ? 'scenario' : 'free')
+/** LY-11c：情境由视图状态与编辑会话推出；IA-86：主语是原则类（全部原则、目标、原则、结论）时为 principle，一次设计为 event（优先级 草图 > 场景 > 原则 > 自由） */
+export const layoutContextOf = (scenario: boolean, sketching: boolean, principle: 'principle' | 'event' | null = null): LayoutContext =>
+  sketching ? 'sketch' : scenario ? 'scenario' : (principle ?? 'free')

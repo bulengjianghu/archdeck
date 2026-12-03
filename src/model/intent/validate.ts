@@ -28,6 +28,8 @@ export interface ValidateContext {
    * report 为真（起草中 / 已认可的设计）时回退到的每个 ID 报一条提醒 sketch.ref-moved，否则（已实现 / 已放弃）算一致、不报
    */
   fallback?: { index: ModelIndex; label: string; report: boolean }
+  /** SK-5：外部草图——允许挂在层（根的子模块）上；待重连（X16）由调用方不报 */
+  external?: boolean
 }
 
 /** X13：一张草图的模块数软限 */
@@ -90,7 +92,8 @@ export function validateSketch(input: SketchDef, ctx: ValidateContext): SketchVa
   const fileMount = mountOfSketchFile(ctx.file)
   if (fileMount !== undefined && fileMount !== sketch.mount) err('sketch.file', `文件名「${fileMount}」与 mount「${sketch.mount}」不一致：设计的草图文件名必须是挂载点 ID（X9）`, {}, 'sketch.mount')
   if (!root) {
-    if (isRootChild(sketch.mount)) err('sketch.mount', `挂载点「${sketch.mount}」是根的子模块：它的直接子模块由根草图画（X9）`, {}, 'sketch.mount')
+    // SK-5：外部草图（GIX 的约定）可以挂在层上——它只画这一张，没有根草图去画层的子模块
+    if (isRootChild(sketch.mount) && !ctx.external) err('sketch.mount', `挂载点「${sketch.mount}」是根的子模块：它的直接子模块由根草图画（X9）`, {}, 'sketch.mount')
     else if ((ctx.index || persistent.length || others.length) && !known(sketch.mount)) err('sketch.ref', `挂载点「${sketch.mount}」不存在`, {}, 'sketch.mount')
   } else if (sketch.abstraction !== undefined) err('sketch.mount', '根挂载没有父模块原则：各层的原则写在 strata 的层上（X10、ADR-0052）', {}, 'sketch.abstraction')
 
@@ -178,6 +181,37 @@ export function validateSketch(input: SketchDef, ctx: ValidateContext): SketchVa
       err('sketch.ancestor', `关系「${r.id}」连了自己、祖先或后代（M6）`, t, path)
     if (r.interface && !ifaces.has(r.interface)) err('sketch.ref', `关系「${r.id}」经由的接口「${r.interface}」不存在`, t, path)
     relationFormat(r, path)
+  })
+
+  // ── X61、X62（O4，第二十八轮 1a）：关系 ID 在整个设计里唯一（同一条边可以画在两张上，ID 相同、两端与类型也要相同）；同一对端点、同一类型的边不画两条 ──
+  //    语义提示（warning）：不拦保存与画图，拦交给 AI 与认可
+  const edge = (r: { from: string; to: string; type?: string }) => `${r.from}→${r.to}:${r.type ?? ''}`
+  const elsewhere = others.flatMap(d => (d.relations ?? []).map(r => ({ mount: d.mount, r })))
+  sketch.relations?.forEach((r, i) => {
+    const path = `sketch.relations.${i}`
+    const t = { relation: r.id }
+    const clash = elsewhere.find(x => x.r.id === r.id && edge(x.r) !== edge(r))
+    if (clash)
+      push(
+        'warning',
+        'sketch.relation-id-conflict',
+        `关系 ID「${r.id}」在「${clash.mount}」那张指另一条边（${clash.r.from} → ${clash.r.to}，${clash.r.type ?? '—'}）；本张是 ${r.from} → ${r.to}（${r.type ?? '—'}）：同一个 ID 只能指一条边`,
+        t,
+        path,
+      )
+    // 描述里同一对模块可以有几条同类型的交互（各有 ID）；只提醒设计新画出来的重复（至少一条不在当前版本与设计的基线里）
+    const described = (id: string) => !!ctx.index?.relations.has(id) || !!ctx.fallback?.index.relations.has(id)
+    const twin = [...(sketch.relations ?? []).slice(0, i).map(x => ({ mount: sketch.mount, r: x })), ...elsewhere].find(
+      x => x.r.id !== r.id && edge(x.r) === edge(r) && !(described(x.r.id) && described(r.id)),
+    )
+    if (twin)
+      push(
+        'warning',
+        'sketch.duplicate-relation',
+        `关系「${r.id}」与${twin.mount === sketch.mount ? '本张' : `「${twin.mount}」那张`}的「${twin.r.id}」是同一对端点、同一类型（${r.from} → ${r.to}，${r.type ?? '—'}）：只留一条`,
+        t,
+        path,
+      )
   })
 
   // ── X24：草图声明的端口实现者是已知模块 ──

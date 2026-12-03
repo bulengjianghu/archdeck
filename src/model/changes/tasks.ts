@@ -59,6 +59,8 @@ export interface TaskRow {
   evidence: CodeEvidence[]
   /** 工具查不了、需要人看或测试证明的 */
   manual: string[]
+  /** SY-7（第二十九轮）：认可时标了待定——「待定，先不实现」 */
+  pending?: true
 }
 
 export interface TaskList {
@@ -72,9 +74,14 @@ export interface TaskList {
   approvedAt?: string
   withdrawnAt?: string
   rows: TaskRow[]
+  /**
+   * SY-7、SY-8（R-09）：认可时标「待定，先不实现」的改动——不在 rows 里（不计待做、不进任何阶段、全 ✓ 不含它们），
+   * 另列一节「待定 N」。后续设计补上决定、智能体 design note 去掉待定后回到 rows。
+   */
+  pending: TaskRow[]
   /** 归不到任何改动项的偏差（DL-36） */
   unmatched: { key: string; code: string; message: string; reason: string }[]
-  counts: Record<TaskState, number> & { unmatched: number }
+  counts: Record<TaskState, number> & { unmatched: number; pending: number }
   /** DL-85：各落点的项数 */
   landings: Record<TaskLanding, number>
   /** DL-89：实施约定的素材（血缘、决定、图解）；没给时 Markdown 只写通用约定 */
@@ -85,7 +92,11 @@ export interface TaskList {
 export interface TaskBrief {
   /** undrawn：去向不在任何一张草图里（记录里有、图里没画），本设计不做 */
   lineage: { id: string; kind: string; from: string[]; to: string[]; note?: string; undrawn?: true }[]
+  /** 仍然有效的决定（O1：作废的、被取代的不在这里） */
   decisions: { id: string; question: string; choice: string; why?: string }[]
+  /** O1：被取代的决定只留一行（被谁取代）；作废的只留号。可省（旧调用方） */
+  superseded?: { id: string; by: string }[]
+  voided?: string[]
   /** 设计里的图解（相对项目描述目录） */
   explainers: string[]
 }
@@ -108,7 +119,12 @@ export interface TaskInput {
   facts?: LandingFacts | null
   /** DL-89：实施约定的素材 */
   brief?: TaskBrief
+  /** SY-7（第二十九轮）：认可时标待定的改动项键（最近一次认可的 refs.say.pending） */
+  pending?: readonly string[]
 }
+
+/** SY-7：标待定的改动项在任务单上的状态 */
+export const TASK_PENDING_LABEL = '待定，先不实现'
 
 /** 相对当前版本比得到的结构字段（X17：文字只参与相对基线） */
 const STRUCTURAL_MODULE_FIELDS = new Set(['parent', 'kind', 'role', 'mayDependOn'])
@@ -363,6 +379,7 @@ export function taskList(i: TaskInput): TaskList {
       owner: land.owner,
       evidence: land.evidence,
       manual: land.manual,
+      ...(i.pending?.includes(item.key) ? { pending: true as const } : {}),
     }
   })
   // DL-46：待做在前、不核验其次、✓ 留在最后；同一态内按号
@@ -375,17 +392,20 @@ export function taskList(i: TaskInput): TaskList {
       message: d.message,
       reason: unmatchedReason(d, i),
     }))
-  const counts = { done: 0, todo: 0, unchecked: 0, unmatched: unmatched.length }
-  for (const r of rows) counts[r.state]++
-  const landings = Object.fromEntries(TASK_LANDINGS.map(l => [l, rows.filter(r => r.landing === l).length])) as Record<TaskLanding, number>
-  return { design: i.design, name: i.name ?? i.design, status: i.status, ...headOf(i), rows, unmatched, counts, landings, ...(i.brief ? { brief: i.brief } : {}) }
+  // SY-8（R-09）：待定的改动另列，不计待做、不进阶段
+  const pending = rows.filter(r => r.pending)
+  const active = rows.filter(r => !r.pending)
+  const counts = { done: 0, todo: 0, unchecked: 0, unmatched: unmatched.length, pending: pending.length }
+  for (const r of active) counts[r.state]++
+  const landings = Object.fromEntries(TASK_LANDINGS.map(l => [l, active.filter(r => r.landing === l).length])) as Record<TaskLanding, number>
+  return { design: i.design, name: i.name ?? i.design, status: i.status, ...headOf(i), rows: active, pending, unmatched, counts, landings, ...(i.brief ? { brief: i.brief } : {}) }
 }
 
 /** DL-89：三组的做法（实施约定的第一节） */
 export const LANDING_GUIDE: Record<TaskLanding, string> = {
   code: '改代码，让这处差别在代码里真实出现：本项新增或改指的关系要在代码事实里「已证实」（最低门槛，不是充分证明——另要现有单测与 E2E 全绿）；按下面的搬移关系搬代码，不另写一份；改完重新生成当前描述，重跑任务单看 ✓。只改描述凑出来的 ✓ 不算：归档第二关会查代码事实。',
   describe: '代码已满足或只是文字：只改 AI 拥有的描述（重新生成当前描述），文字字段以草图原文开头——可以在后面补充，不改写。',
-  owner: '人的架构意图（分层、角色、骨架里的名称）：落在人拥有的意图文件里，归档时由人确认写入并登记；不要自己改这些文件。实施中如果先要它生效（如测试依赖新分层），停下来请人在页面点「提前生效」。',
+  owner: '人的架构意图（分层、角色、骨架里的名称）：落在人拥有的意图文件里，归档时由人确认写入并登记；不要自己改这些文件。实施中如果先要它生效（如测试依赖新分层），先问人，人同意后带人的原话执行 `arch sketch early --apply --said "<原话>"`（ADR-0098）。',
 }
 
 const LANDING_HEADS: Record<TaskLanding, string> = { code: '一、改代码', describe: '二、改说明', owner: '三、人来做' }
@@ -399,7 +419,7 @@ export function taskMarkdown(t: TaskList): string {
     '>',
     '> 这是任务单，不是问题清单：每一项是「代码现在是这样、草图要它变成那样」的一条差别。把代码改到位、重新生成当前描述后，架构台按核验自动重算——偏差消失即 ✓，还在即「待做」；不要手工勾选，也不要改草图、规则与确认记录。做法与禁止项见文末「实施约定」。',
     '',
-    `进度：✓ ${t.counts.done} · 待做 ${t.counts.todo} · 不核验 ${t.counts.unchecked}${t.counts.unmatched ? ` · 对不上号 ${t.counts.unmatched}` : ''}`,
+    `进度：✓ ${t.counts.done} · 待做 ${t.counts.todo} · 不核验 ${t.counts.unchecked}${t.counts.unmatched ? ` · 对不上号 ${t.counts.unmatched}` : ''}${t.counts.pending ? ` · 待定 ${t.counts.pending}` : ''}`,
     `落点：${TASK_LANDINGS.map(l => `${TASK_LANDING_LABELS[l]} ${t.landings[l]}`).join(' · ')}`,
     '',
   ]
@@ -409,7 +429,9 @@ export function taskMarkdown(t: TaskList): string {
     out.push(`## ${LANDING_HEADS[l]}（${rows.length}）`, '')
     for (const r of rows) {
       const n = r.n === null ? '（未编号）' : `#${r.n}${r.provisional ? '（暂编）' : ''}`
-      out.push(`### ${n} ${TASK_STATE_LABELS[r.state]} · ${CHANGE_KIND_LABELS[r.kind]} · ${r.summary}`, '')
+      // O13：摘要本来就以种类开头（「新增 X」「修改关系 X」）时不再重复种类
+      const kind = CHANGE_KIND_LABELS[r.kind]
+      out.push(`### ${n} ${TASK_STATE_LABELS[r.state]} · ${r.summary.startsWith(kind) ? '' : `${kind} · `}${r.summary}`, '')
       out.push(`- 挂在：草图「${r.mount}」· ${r.entity === 'relation' ? '关系' : r.entity === 'interface' ? '接口' : '模块'} ${r.id}${r.round !== undefined ? ` · 第 ${r.round} 轮 · ${r.by === 'ai' ? 'AI' : '人'}` : ''}`)
       for (const c of r.criteria) out.push(`- 怎样算做到：${c.text}${c.codes.length ? `（核验 ${c.codes.join(' / ')}）` : ''}`)
       for (const e of r.evidence) out.push(`- 代码证据：${e.name} ${EVIDENCE_LABELS[e.status]}${e.current ? `（当前版本里是 ${e.current}）` : ''}`)
@@ -418,6 +440,12 @@ export function taskMarkdown(t: TaskList): string {
       for (const d of r.remaining) out.push(`- 还差：${d.message}（${d.code}）`)
       out.push('')
     }
+  }
+  // SY-8：待定的改动另列一节，不在任何一组的待做里
+  if (t.pending.length) {
+    out.push(`## ${TASK_PENDING_LABEL}（${t.pending.length}）`, '', '> 认可时这些改动还没有决定说明（设计未定）：本次不实现；后续设计补上决定、去掉待定后再做。', '')
+    for (const r of t.pending) out.push(`- ${r.n === null ? '（未编号）' : `#${r.n}`} ${r.summary}（${r.key}）`)
+    out.push('')
   }
   if (t.unmatched.length) {
     out.push('## 对不上号的偏差', '')
@@ -447,6 +475,9 @@ function briefMarkdown(t: TaskList): string[] {
   out.push('', '### 讨论里定下的决定（照做）', '')
   if (b?.decisions.length) for (const x of b.decisions) out.push(`- ${x.id} ${x.question}：${x.choice}${x.why ? `（${x.why}）` : ''}`)
   else out.push('- 没有')
+  // O1：被取代、作废的不抄原文，只留一行去向
+  if (b?.superseded?.length) out.push(`- 已被取代（不照做，以取代它的为准）：${b.superseded.map(x => `${x.id} → ${x.by}`).join('、')}`)
+  if (b?.voided?.length) out.push(`- 已作废（不照做）：${b.voided.join('、')}`)
   out.push('', '### 图解（先读，讲为什么这样改）', '')
   if (b?.explainers.length) for (const f of b.explainers) out.push(`- ${f}`)
   else out.push('- 没有')
@@ -456,13 +487,13 @@ function briefMarkdown(t: TaskList): string[] {
     '',
     '- 先读项目的工作约定（包内 CLAUDE.md / AGENTS.md）；新增或修改领域规则先在规则清单登记编号、再实现，每条至少一个单测。',
     `- 进度看 \`npm run arch -- tasks ${t.design}\`（与页面「任务单」同一份）；收尾跑项目的门禁（单测、类型检查、lint、\`lint:model\` 0 错误）。`,
-    '- 描述跟上代码：代码改完按描述格式重新生成当前描述（AI 拥有的部分），更新 source.commit。',
+    '- 描述跟上代码：代码改完按描述格式重新生成当前描述（AI 拥有的部分），用 `arch describe write`（MCP describe_write）写入并更新 source.commit，不直接改文件。',
     '',
     '### 不许碰',
     '',
     `- 草图与设计文件：\`designs/${t.design}/\` 下的 sketches/、design.yaml、notes.yaml、changes.json。`,
     '- 人拥有的文件：intent/（分层、角色、骨架）、rules.yaml、reviewed.yaml；遇到 owned.changed 写进报告交给人，不自己登记。',
-    '- 只由人执行的命令：`arch own`、`arch baseline`、归档（`arch sketch archive` / 页面「归档」）、提前生效。',
+    '- 只由人执行的命令：`arch own`、`arch baseline`。归档（`arch sketch archive`）与提前生效（`arch sketch early`）是关口动作：人同意后由你带人的原话（`--said`）执行（ADR-0098）。',
     '',
   )
   return out

@@ -3,7 +3,8 @@
  * 草图里的「图解」标签（R1，ADR-0069；EX-12–EX-15、DL-83；EX-12 第二十五轮修订、EX-20，ADR-0079）：跟着主语——选中非根模块看它的图解；
  * 没有选中模块时非根张看挂载模块的图解，根张或选中设计根看设计图解；模块图解顶部「设计图解 ›」临时看整份设计。
  * 设计里有的优先；没有时模块回落到当前版本的图解并标「当前版本」；都没有给「生成图解」。设计里的图解改了职责或关系后标「可能过期」、给「重新生成」。
- * 生成走对话的一轮（打开对话标签、发出「给 X 生成图解」），结果写进设计目录后随载荷立即显示。
+ * 第二十八轮（W5，ADR-0098 决策 3）：单个模块的图解用「重新讲 ›」（对话的重讲一轮，只写图解读物，RenarrateBar）；
+ * 设计图解（整份设计）与批量交给智能体（复制指令，explainer write），界面不生成。结果写进设计目录后随载荷立即显示。
  * iframe 与当前版本的图解同一机制（explainerFrame）：引用按设计的索引解析，单击在草图上选中那个框。
  */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
@@ -11,6 +12,8 @@ import { useDesk } from '@/state/inject'
 import { BASIS_CHANGE_TEXT } from '../shared/explainerText'
 import { explainerSrcdoc, isExplainerMessage } from './explainerFrame'
 import { useRefPeek } from './useRefPeek'
+import RenarrateBar from './RenarrateBar.vue'
+import CopyRef from '../shared/CopyRef.vue'
 
 const desk = useDesk()
 const ex = desk.designExplainers
@@ -32,15 +35,11 @@ const staleLine = computed(() => {
   return s.recorded ? `可能过期 · 设计改了 ${s.changes.length} 处` : '可能过期 · 未记录依据'
 })
 
-/** DL-83：生成 / 重新生成——打开对话、锚到这个模块（设计图解不改锚点），发出这一轮 */
-function generate(again: boolean) {
-  const v = view.value
-  if (!v) return
-  const d = desk.dialogue
-  d.open(isDesign.value ? undefined : v.target)
-  const lock = d.state.value.lock
-  d.send({ text: ex.request(v.target, again), mode: lock ? 'ask' : 'edit', images: [] })
-}
+/** 设计图解交给智能体：复制一句指令（W5：批量与整份设计归智能体） */
+const designRef = computed(() => {
+  const d = desk.versions.design.value
+  return `请为设计「${d?.name ?? ''}」（${d?.id ?? ''}）写设计图解（改之前 / 改之后 / 怎么变过来）：npm run arch -- explainer write --design ${d?.id ?? ''} --module _design`
+})
 
 const { peek } = useRefPeek()
 onBeforeUnmount(() => peek(null))
@@ -74,11 +73,8 @@ onBeforeUnmount(() => window.removeEventListener('message', onMessage))
       <button v-if="staleLine" class="stale" :aria-expanded="showChanges" data-testid="explainer-maybe-stale" @click="showChanges = !showChanges">
         {{ staleLine }} {{ status?.changes.length ? (showChanges ? '▴' : '▾') : '' }}
       </button>
-      <button v-if="staleLine" class="act" data-testid="explainer-regenerate" @click="generate(true)">重新生成</button>
-      <button v-if="view.source === 'current'" class="act" data-testid="explainer-generate" title="按设计生成一份，替代当前版本的" @click="generate(false)">
-        按设计生成
-      </button>
     </div>
+    <RenarrateBar v-if="!isDesign" :module="view.target" :has="view.source === 'design'" :stale="!!staleLine" />
     <ul v-if="showChanges && status?.changes.length" class="changes">
       <li v-for="c in status.changes" :key="c.key">
         <span class="kind">{{ BASIS_CHANGE_TEXT[c.kind] }}</span> {{ c.label }}
@@ -100,7 +96,7 @@ onBeforeUnmount(() => window.removeEventListener('message', onMessage))
       <p class="why">
         {{ isDesign ? '设计图解分三段：改之前 / 改之后 / 怎么变过来，多图少文。' : '图解讲这个模块为什么这样设计，多图少文；设计里与当前版本里都还没有。' }}
       </p>
-      <button class="primary" data-testid="explainer-generate" @click="generate(false)">生成图解</button>
+      <CopyRef v-if="isDesign" :text="designRef" label="复制给智能体的指令" />
     </div>
   </div>
 </template>

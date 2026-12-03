@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta name="arch-basis" content="d1 b9185a6df1806b56 pipeline.playback.run#excludes=4cbcf593 pipeline.playback.run#responsibility=e549d041 rel:rel.mse-run=280d737c rel:rel.native-run=c925d0e3 rel:rel.native-sw-run=9eef9be3 rel:rel.run-facts=9a8a1d61 rel:rel.run-gate=b8d63de9 rel:rel.run-hold=921c3f06 rel:rel.run-mse=e1114f51 rel:rel.run-native=48b5c944 rel:rel.run-native-sw=e18d9e76 rel:rel.run-position=4b7cc71b rel:rel.run-session=257ba746 rel:rel.run-stuck=b5505270 rel:rel.session-run=4817fe5a">
+<meta charset="utf-8">
+<title>运行与录像 · 图解</title>
+<style>
+:root{
+  color-scheme: light dark;
+  --bg:#ffffff; --fg:#1f2328; --muted:#656d76; --line:#8c959f;
+  --box:#f6f8fa; --accent:#0969da; --accent-bg:#ddf4ff; --warn:#9a6700; --warn-bg:#fff8c5; --ok:#1a7f37; --ok-bg:#dafbe1;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#0d1117; --fg:#e6edf3; --muted:#8d96a0; --line:#6e7681;
+    --box:#161b22; --accent:#4493f8; --accent-bg:#0c2d6b; --warn:#d29922; --warn-bg:#3b2e0a; --ok:#3fb950; --ok-bg:#0f2e1a;
+  }
+}
+body{margin:0;padding:20px 22px 28px;background:var(--bg);color:var(--fg);font:14px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;max-width:560px}
+h1{font-size:19px;margin:0 0 6px}
+h2{font-size:15px;margin:26px 0 8px}
+p{margin:6px 0;color:var(--fg)}
+.lead{color:var(--muted)}
+svg{display:block;width:100%;height:auto;margin:6px 0}
+svg text{font-size:11px;fill:var(--fg)}
+svg .s{font-size:10.5px;fill:var(--muted)}
+svg .b{fill:var(--box);stroke:var(--line)}
+svg .a{fill:var(--accent-bg);stroke:var(--accent)}
+svg .w{fill:var(--warn-bg);stroke:var(--warn)}
+svg .k{fill:var(--ok-bg);stroke:var(--ok)}
+svg .ln{stroke:var(--line);fill:none;stroke-width:1.2}
+svg .la{stroke:var(--accent);fill:none;stroke-width:1.6}
+svg .lw{stroke:var(--warn);fill:none;stroke-width:1.6;stroke-dasharray:4 3}
+svg .x{stroke:var(--line);stroke-width:1.4}
+span[data-arch]{border-bottom:1px dotted var(--accent);cursor:pointer}
+span[data-note]{border-bottom:1px dashed var(--muted)}
+</style>
+</head>
+<body>
+<h1>运行与录像：只负责分发，不做判断</h1>
+<p class="lead"><span data-arch="pipeline.playback.run">运行与录像</span>是路线进入播放决策律的唯一入口。它把三份互不相干的状态排进同一步里处理：先分发事件，再交接恢复决定，然后问门控、合并动作，最后录下这一步。</p>
+<h2>① 一步之内怎么走</h2>
+<svg viewBox="0 0 480 300" role="img" aria-label="一步的顺序">
+  <defs>
+    <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#8c959f"/></marker>
+  </defs>
+  <rect class="b" x="8" y="12" width="88" height="34" rx="6"/>
+  <text x="52" y="33" text-anchor="middle">路线送来事件</text>
+  <path class="ln" d="M96 29H140" marker-end="url(#ar)"/>
+  <g data-arch="pipeline.playback.run">
+    <rect class="a" x="142" y="6" width="330" height="284" rx="10"/>
+    <text x="156" y="24" class="s">运行与录像 · 一步</text>
+  </g>
+  <text x="156" y="48">1 分发</text>
+  <g data-arch="pipeline.playback.position"><rect class="b" x="200" y="34" width="84" height="30" rx="5"/><text x="242" y="53" text-anchor="middle">时间线与位置</text></g>
+  <g data-arch="pipeline.playback.hold"><rect class="b" x="292" y="34" width="84" height="30" rx="5"/><text x="334" y="53" text-anchor="middle">停住与恢复</text></g>
+  <g data-arch="pipeline.playback.stuck"><rect class="b" x="384" y="34" width="78" height="30" rx="5"/><text x="423" y="53" text-anchor="middle">卡住判定</text></g>
+  <text x="156" y="102">2 交接</text>
+  <path class="lw" d="M334 64V96H242V68" marker-end="url(#ar)"/>
+  <text x="288" y="112" text-anchor="middle" class="s">停住结束 → 恢复决定作为后续事件</text>
+  <text x="156" y="150">3 问门控</text>
+  <g data-arch="pipeline.playback.gate"><rect class="b" x="220" y="134" width="130" height="30" rx="5"/><text x="285" y="153" text-anchor="middle">门控：读不读 + why</text></g>
+  <text x="156" y="198">4 合并</text>
+  <rect class="b" x="220" y="182" width="130" height="30" rx="5"/><text x="285" y="201" text-anchor="middle">动作列表</text>
+  <path class="ln" d="M285 164V180" marker-end="url(#ar)"/>
+  <text x="156" y="246">5 交出</text>
+  <rect class="k" x="200" y="230" width="110" height="30" rx="5"/><text x="255" y="249" text-anchor="middle">execute（路线的）</text>
+  <rect class="w" x="322" y="230" width="140" height="30" rx="5"/><text x="392" y="249" text-anchor="middle">录像（状态, 事件, 动作）</text>
+  <path class="ln" d="M285 212V228" marker-end="url(#ar)"/>
+  <path class="ln" d="M330 212L370 228" marker-end="url(#ar)"/>
+  <text x="310" y="282" text-anchor="middle" class="s">同一步内顺序固定：分发 → 交接 → 门控 → 合并 → 执行与录像</text>
+</svg>
+<p>顺序是固定的，所以同一个事件遇上同一份状态，一定得到同一组动作。门控排在交接之后，它看到的时间线已经应用了恢复决定。卡住计数只在<span data-arch="pipeline.playback.stuck">卡住判定</span>里有一份（<span data-note="l7">progressWatch 与三份 NO_PROGRESS 并进来</span>），路线只上报进度读数。</p>
+<h2>② 为什么规则之间只有一种交接</h2>
+<svg viewBox="0 0 480 190" role="img" aria-label="三份状态互不读写">
+  <defs>
+    <marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#9a6700"/></marker>
+  </defs>
+  <g data-arch="pipeline.playback.position"><rect class="b" x="20" y="20" width="120" height="44" rx="6"/><text x="80" y="46" text-anchor="middle">时间线与位置</text></g>
+  <g data-arch="pipeline.playback.hold"><rect class="b" x="180" y="20" width="120" height="44" rx="6"/><text x="240" y="46" text-anchor="middle">停住与恢复</text></g>
+  <g data-arch="pipeline.playback.stuck"><rect class="b" x="340" y="20" width="120" height="44" rx="6"/><text x="400" y="46" text-anchor="middle">卡住判定</text></g>
+  <line class="x" x1="146" y1="36" x2="174" y2="48"/><line class="x" x1="146" y1="48" x2="174" y2="36"/>
+  <line class="x" x1="306" y1="36" x2="334" y2="48"/><line class="x" x1="306" y1="48" x2="334" y2="36"/>
+  <text x="240" y="86" text-anchor="middle" class="s">三份状态互不读写（✕）</text>
+  <g data-arch="pipeline.playback.run"><rect class="a" x="140" y="110" width="200" height="40" rx="8"/><text x="240" y="134" text-anchor="middle">运行与录像</text></g>
+  <path class="lw" d="M240 64V108"/>
+  <path class="lw" d="M200 110C150 96 100 90 80 66" marker-end="url(#ar2)"/>
+  <text x="240" y="174" text-anchor="middle" class="s">唯一的先后：停住给出「回直播 / 留在过去」，经 run 交给时间线</text>
+</svg>
+<p>停住和时间线各自响应同一批事件，只有停住结束的那一刻才需要对方（<span data-note="d13">拆成两块</span>，<span data-note="d14">恢复决定经 run 交接</span>）。这一处耦合写成显式的后续事件，不藏进分发顺序，录像里也能看到。</p>
+<h2>③ 谁来调用，谁来执行</h2>
+<svg viewBox="0 0 480 210" role="img" aria-label="四条路线调用 run，经 execute 执行">
+  <defs>
+    <marker id="ar3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#8c959f"/></marker>
+  </defs>
+  <g data-arch="providers.element.mse"><rect class="b" x="8" y="12" width="112" height="28" rx="5"/><text x="64" y="30" text-anchor="middle">mse 路线</text></g>
+  <g data-arch="providers.element.native"><rect class="b" x="8" y="48" width="112" height="28" rx="5"/><text x="64" y="66" text-anchor="middle">native 路线</text></g>
+  <g data-arch="providers.element.native-sw"><rect class="b" x="8" y="84" width="112" height="28" rx="5"/><text x="64" y="102" text-anchor="middle">native-sw 路线</text></g>
+  <g data-arch="providers.self-clocked.session"><rect class="b" x="8" y="120" width="112" height="28" rx="5"/><text x="64" y="138" text-anchor="middle">自建时钟会话</text></g>
+  <path class="ln" d="M120 26L170 70" marker-end="url(#ar3)"/>
+  <path class="ln" d="M120 62L170 76" marker-end="url(#ar3)"/>
+  <path class="ln" d="M120 98L170 84" marker-end="url(#ar3)"/>
+  <path class="ln" d="M120 134L170 90" marker-end="url(#ar3)"/>
+  <g data-arch="pipeline.playback.run"><rect class="a" x="172" y="58" width="104" height="44" rx="8"/><text x="224" y="78" text-anchor="middle">运行与录像</text><text x="224" y="94" text-anchor="middle" class="s">事件进，动作出</text></g>
+  <rect class="k" x="290" y="64" width="56" height="32" rx="5"/><text x="318" y="84" text-anchor="middle">execute</text>
+  <path class="ln" d="M276 80H288" marker-end="url(#ar3)"/>
+  <path class="ln" d="M346 74L362 30" marker-end="url(#ar3)"/>
+  <path class="ln" d="M346 80H362" marker-end="url(#ar3)"/>
+  <path class="ln" d="M346 88L362 126" marker-end="url(#ar3)"/>
+  <g data-arch="pipeline.latency.run"><rect class="b" x="364" y="14" width="108" height="30" rx="5"/><text x="418" y="33" text-anchor="middle">延迟律：读 / 复位</text></g>
+  <rect class="b" x="364" y="64" width="108" height="30" rx="5"/><text x="418" y="83" text-anchor="middle">元素：变速、跳、暂停</text>
+  <g data-arch="providers.stream-input.input"><rect class="b" x="364" y="112" width="108" height="36" rx="5"/><text x="418" y="128" text-anchor="middle">拉流内核</text><text x="418" y="142" text-anchor="middle" class="s">按带来的落点拉</text></g>
+  <path class="lw" d="M418 148V182H64V152"/>
+  <text x="240" y="198" text-anchor="middle" class="s">拉流内核只把事实经钩子交还路线，不直接调用 run</text>
+</svg>
+<p>一个会话只由所在路线这一个调用方驱动，所以状态只有一个入口（<span data-note="d16">只由路线调 run</span>，<span data-note="d23">元素族</span>与<span data-note="d24">自建时钟</span>都这样接）。读延迟律也只写成一个动作，各路线的差别都留在 execute 这一侧（<span data-note="d6">纯计算约束</span>）。跳帧落点由<span data-arch="pipeline.playback.position">时间线与位置</span>决定，放在动作里带给路线，再由路线转交拉流内核去拉（<span data-note="d27">落点只有一个来源</span>）。</p>
+<h2>④ 为什么每一步都要录下来</h2>
+<svg viewBox="0 0 480 140" role="img" aria-label="录像用于回放与影子比对">
+  <defs>
+    <marker id="ar4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#8c959f"/></marker>
+  </defs>
+  <rect class="w" x="20" y="48" width="150" height="44" rx="6"/><text x="95" y="68" text-anchor="middle">录像</text><text x="95" y="84" text-anchor="middle" class="s">（状态, 事件, 动作）× N</text>
+  <path class="ln" d="M170 62L240 32" marker-end="url(#ar4)"/>
+  <path class="ln" d="M170 78L240 108" marker-end="url(#ar4)"/>
+  <rect class="b" x="242" y="14" width="220" height="36" rx="5"/><text x="352" y="36" text-anchor="middle">回放：喂同样的事件，必须得到同样的动作</text>
+  <rect class="b" x="242" y="90" width="220" height="36" rx="5"/><text x="352" y="112" text-anchor="middle">影子比对：新旧并跑，零不一致才删旧代码</text>
+</svg>
+<p>状态是可以 JSON 往返的纯数据，规则又不读钟，所以一段录像就能完整复现一次会话。「行为不变」就靠它来保证（<span data-note="d4">基线来自影子比对与决策录像</span>）。</p>
+</body>
+</html>

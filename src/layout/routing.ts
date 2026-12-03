@@ -87,6 +87,10 @@ export class BusyLines {
 const BUSY_NEAR = 10
 /** L32：一条竖直通道上每多一条线加的代价（px，按走线长度计）：通道里放得下三四条线之后，绕到旁边的通道更划算 */
 const LOAD_COST = 60
+/** F3：通道已满时的代价——比绕到外侧的路程还贵 */
+const FULL_COST = 2000
+/** 通道容量按的轨距（与 routes.ts 的 PARALLEL_GAP 相同；routes 引本文件，不反引） */
+const CHANNEL_GAP = 10
 /** 绕到所有节点外侧时离节点外沿的距离：落在父模块框（留 28）与系统框（再留 44）之间，不压框线 */
 const OUTSIDE = 24
 
@@ -103,7 +107,16 @@ const crossesBox = (a: Point, b: Point, box: { x: number; y: number; w: number; 
  * 端口可在上下边（参与者在上方、边界节点在下方）或左右边（右侧的外部系统从左边进出）。
  * 通道 x 取起终点自身、障碍之间空隙的中线与外框两侧，选中间三段都不穿障碍（含两端节点自身）、总长最短的；都不行时走外框外侧。
  */
-export function detour(from: PortAt, to: PortAt, obstacles: readonly { x: number; y: number; w: number; h: number }[], busy?: BusyLines): Point[] {
+export function detour(
+  from: PortAt,
+  to: PortAt,
+  obstacles: readonly { x: number; y: number; w: number; h: number }[],
+  busy?: BusyLines,
+  /** F3（第二十九轮）：短桩与相邻的段共线时保留短桩端点作接头（重复一点）——之后分轨（allocateTracks）能把那一段单独挪开，接头处成一小段折；分轨后由 tidyRoute 去掉没用上的接头 */
+  joints = false,
+  /** F3：按通道容量挑通道（满了绕开）；框外芯片的线用，依赖线不用（绕外侧会多出交叉） */
+  capacity = false,
+): Point[] {
   const p1 = stubEnd(from)
   const p2 = stubEnd(to)
   const xs = obstacles.flatMap(o => [o.x, o.x + o.w])
@@ -118,12 +131,44 @@ export function detour(from: PortAt, to: PortAt, obstacles: readonly { x: number
   const lo = Math.min(p1.y, p2.y)
   const hi = Math.max(p1.y, p2.y)
   const crowd = (x: number) => (busy ? busy.verticals.filter(v => Math.abs(v.x - x) < BUSY_NEAR && v.lo < hi - 1 && lo < v.hi - 1).length : 0)
-  const cost = (x: number) => Math.abs(x - p1.x) + Math.abs(x - p2.x) + crowd(x) * LOAD_COST
+  // F3（第二十九轮）：通道的容量——x 两侧最近的障碍（竖向与这一段重叠的）之间放得下几条（轨距 PARALLEL_GAP、两边各留 6）；
+  // 通道里已有的竖段（不论离 x 多近）到了容量，再进来就只能重合，改走别的通道或绕到外侧
+  const room = (x: number) => {
+    let l = -Infinity
+    let r = Infinity
+    for (const o of obstacles) {
+      if (o.y >= hi - 0.5 || o.y + o.h <= lo + 0.5) continue
+      if (o.x + o.w <= x + 0.5) l = Math.max(l, o.x + o.w)
+      else if (o.x >= x - 0.5) r = Math.min(r, o.x)
+    }
+    return { l, r }
+  }
+  const full = (x: number) => {
+    if (!busy || !capacity) return false
+    const { l, r } = room(x)
+    if (!Number.isFinite(l) || !Number.isFinite(r)) return false
+    const cap = Math.max(1, Math.floor((r - l - 12) / CHANNEL_GAP) + 1)
+    return busy.verticals.filter(v => v.x > l && v.x < r && v.lo < hi - 1 && lo < v.hi - 1).length >= cap
+  }
+  const cost = (x: number) => Math.abs(x - p1.x) + Math.abs(x - p2.x) + crowd(x) * LOAD_COST + (full(x) ? FULL_COST : 0)
   const best = candidates.sort((a, b) => cost(a) - cost(b)).find(x => free(pathOf(x))) ?? (cost(left) < cost(right) ? left : right)
   const path = simplify(pathOf(best))
   busy?.add(path)
-  return path
+  if (!joints || path.length < 2) return path
+  // 首段吞掉了短桩（短桩与下一段共线）：在短桩端点处断开；末段同理
+  const out = [...path]
+  const same = (a: Point, b: Point) => Math.abs(a.x - b.x) < 0.5 && Math.abs(a.y - b.y) < 0.5
+  const onSeg = (p: Point, a: Point, b: Point) =>
+    (Math.abs(a.x - b.x) < 0.5 && Math.abs(p.x - a.x) < 0.5 && p.y > Math.min(a.y, b.y) + 0.5 && p.y < Math.max(a.y, b.y) - 0.5) ||
+    (Math.abs(a.y - b.y) < 0.5 && Math.abs(p.y - a.y) < 0.5 && p.x > Math.min(a.x, b.x) + 0.5 && p.x < Math.max(a.x, b.x) - 0.5)
+  const n = out.length
+  if (!same(out[n - 2], p2) && onSeg(p2, out[n - 2], out[n - 1])) out.splice(n - 1, 0, { ...p2 }, { ...p2 })
+  if (!same(out[1], p1) && onSeg(p1, out[0], out[1])) out.splice(1, 0, { ...p1 }, { ...p1 })
+  return out
 }
+
+/** F3：分轨之后去掉重合点与共线的中间点（没用上的接头） */
+export const tidyRoute = (pts: readonly Point[]): Point[] => simplify(pts.map(p => ({ ...p })))
 
 /**
  * L32：短桩不伸进对面的节点——沿端口方向到最近一个障碍（与端口同列 / 同行）的距离不够短桩加错开量时，短桩缩到离它 6 px（至少 6）。

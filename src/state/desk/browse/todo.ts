@@ -50,6 +50,13 @@ export type TodoKind =
   | 'heat'
   | 'unchecked-invariants'
   | 'other-hint'
+  // TD-29（第二十九轮，ADR-0099）：原则类——待修 / 待确认 / 提示（种类名同核对种类）
+  | 'principle.ref-old'
+  | 'principle.ref-superseded'
+  | 'principle.orphan'
+  | 'anchor.drift'
+  | 'anchor.doc-behind'
+  | 'principle.no-landing'
 
 /** TD-3：种类的名称（核对卡、待办页按种类排时的组名同一份） */
 export const TODO_KIND_LABELS: Record<TodoKind, string> = {
@@ -69,6 +76,12 @@ export const TODO_KIND_LABELS: Record<TodoKind, string> = {
   heat: '改动热度',
   'unchecked-invariants': '不变式没有检查',
   'other-hint': '其他提示',
+  'principle.ref-old': '引用旧版本',
+  'principle.ref-superseded': '引用已取代',
+  'principle.orphan': '无人引用的原则',
+  'anchor.drift': '来源改了',
+  'anchor.doc-behind': '文档落后',
+  'principle.no-landing': '无落点的结论',
 }
 
 export const TODO_GROUP_LABELS: Record<TodoGroup, string> = { confirm: '待确认', fix: '待修', hint: '提示' }
@@ -79,6 +92,8 @@ export type TodoTarget =
   | { kind: 'place'; level: string; place: string }
   /** 关系、依赖、步骤、文件等 */
   | { kind: 'selection'; level: string; selection: Selection }
+  /** R-18：原则 / 结论（原则类主语跨层次）——只换选中，不动层次 */
+  | { kind: 'subject'; selection: Selection }
 
 export interface TodoItem {
   /** 稳定键：返工项 id（`<类别>:<根因键>`），合成项用 `heat:<模块>`、`invariants:<模块>` */
@@ -96,6 +111,24 @@ export interface TodoItem {
   /** 待确认：确认后改了什么 · n 处 */
   changes?: number
   reworkId?: string
+  /** E2（第二十八轮 T5）：这件落在哪一对模块上（依赖方 → 被依赖方；多个依赖方合成一条违规时 from 为 '*'）；只关一个模块的为空 */
+  pair?: { from: string; to: string }
+  /** E4（第二十八轮，议）：人话结论——「描述找不到代码依据：「…」」「代码联系没写进描述：A → B」「违反规则：…」；没有专门说法时同 text */
+  conclusion?: string
+  /** TD-29、TD-31（ADR-0099）：涉及的原则（原则类件，及带原则标签的违规件、需复核件）；原则树 ⚠ / ✕ 按它筛 */
+  principles?: string[]
+}
+
+/** E2：按「根因」分组时的组名（差异类与规则，同依据结论 EV-14 的分类词） */
+export const TODO_CAUSE_LABELS: Partial<Record<TodoKind, string>> = {
+  review: '需复核',
+  stale: '确认过期',
+  violation: '违反规则',
+  order: '违反次序规则',
+  cycle: '环',
+  unproven: '缺代码依据',
+  undescribed: '没写进描述',
+  unevidenced: '步骤无证据',
 }
 
 export interface TodoScope {
@@ -148,8 +181,19 @@ const HINT_KINDS: Partial<Record<ReworkItem['category'], TodoKind>> = { split: '
 /** 违规项的规则种类：返工项 id 为 `violation:<基线状态>:<种类>:<规则所在>:*-><被依赖方>` */
 const violationKind = (item: ReworkItem) => item.id.split(':')[2]
 
+/** TD-29：原则类件的分组（不按严重度：孤儿与锚点是待确认） */
+const PRINCIPLE_GROUPS: Record<string, TodoGroup> = {
+  'principle.ref-old': 'fix',
+  'principle.ref-superseded': 'fix',
+  'principle.orphan': 'confirm',
+  'anchor.drift': 'confirm',
+  'anchor.doc-behind': 'confirm',
+  'principle.no-landing': 'hint',
+}
+
 /** TD-2：分组与种类 */
 export function todoKindOf(item: ReworkItem, review?: ReviewState): { group: TodoGroup; kind: TodoKind } {
+  if (item.category === 'principle' && item.code in PRINCIPLE_GROUPS) return { group: PRINCIPLE_GROUPS[item.code], kind: item.code as TodoKind }
   if (item.severity === 'info') {
     if (item.category === 'strata')
       return { group: 'hint', kind: item.code === 'stratum.not-uplift' ? 'uplift' : item.code === 'stratum.instability-order' ? 'against' : 'other-hint' }
@@ -235,13 +279,62 @@ export function todoTargetOf(index: ModelIndex, item: ReworkItem, module: string
     return { kind: 'selection', level: lowestCommonAncestor(index, r.from, r.to), selection: { kind: 'relation', id: t.relation } }
   }
   if (t.file && module) return { kind: 'selection', level: index.modules.get(module)?.parentId ?? index.rootId, selection: { kind: 'file', id: t.file } }
-  return module && module !== index.rootId ? { kind: 'module', id: module } : null
+  if (module && module !== index.rootId) return { kind: 'module', id: module }
+  return ownerTarget(item.owner)
 }
 
-/** 待确认的一句话：「确认后 职责、子模块 变了」 */
-function confirmText(st: ReviewState | undefined): string {
+/** R-18（TD-30）：没有所属模块的原则类件按引用方跳——`pr:<原则>` 选中原则、`cl:<结论>` 选中结论（钉的 @vN 去掉）；落点 ref 等其余不跳 */
+export function ownerTarget(owner: string | undefined): TodoTarget | null {
+  const m = owner ? /^(pr|cl):(.+)$/.exec(owner) : null
+  if (!m) return null
+  return { kind: 'subject', selection: m[1] === 'pr' ? { kind: 'principle', id: m[2] } : { kind: 'conclusion', id: m[2].replace(/@v\d+$/, '') } }
+}
+
+/** 待确认的一句话：「确认后 职责、子模块 变了」；CL-8 依据变了一并写出（验收 N1：与返工清单 reviewItems 同口径） */
+export function confirmText(st: ReviewState | undefined): string {
   const changed = st?.diff ? REVIEW_FIELDS.filter(f => st.diff![f].length).map(f => REVIEW_FIELD_LABELS[f]) : []
+  if (st?.basis?.length) changed.push('依据')
   return changed.length ? `确认后${changed.join('、')}变了` : '确认后内容变了（记录里没有确认时的摘要）'
+}
+/** 待确认的展开：字段差异与「依据变了：…」，用「；」连（N1，同 reviewItems 的 detail） */
+export function confirmDetail(st: ReviewState | undefined): string {
+  const basis = (st?.basis ?? []).map(b => b.text)
+  const diff = st?.diff ? reviewDiffText(st.diff) : basis.length ? '' : '记录里没有确认时的摘要，列不出差异'
+  return [diff, ...basis].filter(Boolean).join('；')
+}
+
+/** E2：返工项落在哪一对模块上（同 todoTargetOf 的取法：dep 优先，其次 modules 的前两个，再次关系的两端） */
+export function todoPairOf(index: ModelIndex, item: ReworkItem): { from: string; to: string } | undefined {
+  const t = item.target
+  const ms = t.modules ?? []
+  if (item.category === 'violation' && !t.dep && ms.length > 2) return { from: '*', to: ms[0] }
+  const dep = t.dep ?? (ms.length >= 2 ? (item.category === 'violation' ? `${ms[1]}->${ms[0]}` : `${ms[0]}->${ms[1]}`) : undefined)
+  if (dep) {
+    const [from, to] = dep.split('->')
+    return { from, to }
+  }
+  const r = t.relation ? index.relations.get(t.relation) : undefined
+  return r ? { from: r.from, to: r.to } : undefined
+}
+
+/** E4：人话结论（只改说法，不改事实；没有专门说法的用返工项标题） */
+function conclusionOf(index: ModelIndex, item: ReworkItem, kind: TodoKind): string | undefined {
+  const t = item.target
+  const name = (id: string) => (id === '*' ? '多个模块' : moduleName(index, id))
+  const p = todoPairOf(index, item)
+  if (kind === 'unproven' && t.relation) {
+    const r = index.relations.get(t.relation)
+    return `描述找不到代码依据：「${r?.description ?? t.relation}」${r ? `（${name(r.from)} → ${name(r.to)}）` : ''}`
+  }
+  if (kind === 'undescribed' && p) return `代码联系没写进描述：${name(p.from)} → ${name(p.to)}`
+  if ((kind === 'violation' || kind === 'order') && p) {
+    // 返工项标题「<状态>（<规则>）A → B：<原因>」——取箭头之后第一个冒号后的原因
+    const at = item.title.indexOf('：', Math.max(0, item.title.indexOf(' → ')))
+    // 基线状态保留在句首（新增 / 已登记，门禁只拦新增）
+    const state = item.status === 'new' ? '（新增）' : item.status === 'known' ? '（已登记）' : ''
+    return `违反规则${state}：${name(p.from)} → ${name(p.to)}${at >= 0 ? `——${item.title.slice(at + 1)}` : ''}`
+  }
+  return undefined
 }
 
 export function todoItemOf(
@@ -259,13 +352,18 @@ export function todoItemOf(
     module,
     top: topOf(index, module),
     target: todoTargetOf(index, item, module),
-    text: group === 'confirm' ? confirmText(st) : item.title,
+    text: group === 'confirm' && item.category === 'review' ? confirmText(st) : item.title,
     reworkId: item.id,
   }
-  if (group === 'confirm') {
+  const pair = todoPairOf(index, item)
+  if (pair) out.pair = pair
+  if (item.principles?.length) out.principles = item.principles
+  const said = group === 'fix' ? conclusionOf(index, item, kind) : undefined
+  if (said) out.conclusion = said
+  if (group === 'confirm' && item.category === 'review') {
     if (st?.diff) out.changes = st.diff.count
     // 「看改动」行内展开的差异（呈现层不直接调模型层的计算）
-    out.detail = st?.diff ? reviewDiffText(st.diff) : '记录里没有确认时的摘要，列不出差异'
+    out.detail = confirmDetail(st)
   } else if (item.detail) out.detail = item.detail
   return out
 }
@@ -446,3 +544,66 @@ export function hintLines(items: readonly TodoItem[]): HintLine[] {
 
 /** 模块名（核对卡、待办页的条目标题）；系统级（null）写系统名 */
 export const todoModuleName = (index: ModelIndex, id: string | null) => (id ? moduleName(index, id) : index.model.system.name)
+
+/** E2（第二十八轮 T5）：核对的分组方式——不分、按模块对、按根因（规则 / 差异类） */
+export type TodoGrouping = 'none' | 'pair' | 'cause'
+export const TODO_GROUPING_LABELS: Record<TodoGrouping, string> = { none: '不分', pair: '按模块对', cause: '按规则' }
+
+export interface TodoBucket {
+  key: string
+  label: string
+  items: TodoItem[]
+  /** E6（88 N6）：按模块对时只有一件的组并成的「其余 N 对 · M 件」——条目键 → 它原来那一组的组名（行上小字写出来） */
+  pairOf?: Record<string, string>
+}
+
+/** E6：按模块对时并进「其余」的组的键 */
+export const TODO_REST_BUCKET = 'p:*rest'
+
+/**
+ * E2：待确认、待修各自按方式分组；组头写件数（items.length），总数始终是件数（不用组数）。
+ * 按模块对：有模块对的按「A → B」，只关一个模块的按模块名（系统级的归「系统」）；按根因：TODO_CAUSE_LABELS，其余用种类名。
+ * 组按件数从多到少、同数按首次出现的次序；组内保持原次序。不分时只有一组（key 'all'）。
+ * E6（第二十九轮，88 N6）：按模块对时只有一件的组有两组以上，就并成最后一组「其余 N 对 · M 件」（键 TODO_REST_BUCKET），
+ * 行上写它原来的组名（pairOf）；只有一组单件的不并
+ */
+export function groupTodo(index: ModelIndex, items: readonly TodoItem[], by: TodoGrouping): TodoBucket[] {
+  if (by === 'none') return items.length ? [{ key: 'all', label: '', items: [...items] }] : []
+  const name = (id: string) => (id === '*' ? '多个模块' : moduleName(index, id))
+  const buckets = new Map<string, TodoBucket>()
+  for (const it of items) {
+    const key =
+      by === 'pair'
+        ? it.pair
+          ? `p:${it.pair.from}->${it.pair.to}`
+          : `m:${it.module ?? ''}`
+        : `c:${it.kind === 'other-fix' ? `other:${it.reworkId?.split(':')[0] ?? ''}` : it.kind}`
+    const label =
+      by === 'pair'
+        ? it.pair
+          ? `${name(it.pair.from)} → ${name(it.pair.to)}`
+          : todoModuleName(index, it.module)
+        : (TODO_CAUSE_LABELS[it.kind] ??
+          (it.kind === 'other-fix' && it.reworkId
+            ? (REWORK_CATEGORY_LABELS[it.reworkId.split(':')[0] as ReworkCategory] ?? TODO_KIND_LABELS[it.kind])
+            : TODO_KIND_LABELS[it.kind]))
+    const b = buckets.get(key)
+    if (b) b.items.push(it)
+    else buckets.set(key, { key, label, items: [it] })
+  }
+  const order = [...buckets.values()]
+  const sorted = order
+    .map((b, i) => ({ b, i }))
+    .sort((x, y) => y.b.items.length - x.b.items.length || x.i - y.i)
+    .map(x => x.b)
+  const singles = by === 'pair' ? sorted.filter(b => b.items.length === 1) : []
+  if (singles.length < 2) return sorted
+  const merged = singles.flatMap(b => b.items)
+  const rest: TodoBucket = {
+    key: TODO_REST_BUCKET,
+    label: `其余 ${singles.length} 对 · ${merged.length} 件`,
+    items: merged,
+    pairOf: Object.fromEntries(singles.map(b => [b.items[0].key, b.label])),
+  }
+  return [...sorted.filter(b => b.items.length > 1), rest]
+}

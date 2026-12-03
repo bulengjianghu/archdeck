@@ -27,7 +27,8 @@ async function legendRows(page: Page, view: keyof typeof CAPS): Promise<number> 
   if ((await panel.locator('.head-btn').getAttribute('aria-expanded')) !== 'true') await panel.locator('.head-btn').click()
   // 代码事实就绪的标记：结构视角的形态行 / 交互视角可用的组装开关（代码事实开关随三态撤掉，V17，ADR-0083；组装同样等代码事实）
   if (view === '结构') await page.waitForSelector('.display [data-form]:visible', { timeout: 20_000 })
-  if (view === '交互') await page.waitForSelector('.display [data-testid="toggle-assembly"]:not([disabled])', { timeout: 20_000 })
+  // IA-11：组装开关收在「分析叠加」组里（缺省收起），改等画布的代码事实到齐
+  if (view === '交互') await page.waitForSelector('.canvas[data-facts="ready"]', { timeout: 20_000 })
   const foot = panel.locator('[data-testid="legend-temp"]')
   if ((await foot.getAttribute('aria-expanded')) !== 'true') await foot.click()
   if (view === '交互') await page.waitForSelector('.display [data-testid="carrier-legend"]', { timeout: 20_000 })

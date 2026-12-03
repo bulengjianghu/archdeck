@@ -59,9 +59,13 @@ const within = (index: ModelIndex, a: string, b: string): boolean => !!index.pat
 /** 层模块：它是单成员层（同主语条「层」徽标的口径） */
 export const isLayerModule = (index: ModelIndex, id: string): boolean => (index.stratumOf.get(id)?.members.length ?? 0) === 1
 
-/** IO-6：当前层次能不能看输入输出；能为 null，否则为原因 */
-export function ioAvailability(index: ModelIndex, view: Pick<LevelView, 'parentId'>): string | null {
-  return view.parentId === index.rootId ? '根层不提供输入输出' : null
+/**
+ * IO-6：当前层次能不能看输入输出；能为 null，否则为原因。
+ * 第二十九轮 E4（88 N2）：根层本身没有输入输出，但选中了根层里的模块、层或端口时跟着选中走（同在它所在的层里选中）
+ */
+export function ioAvailability(index: ModelIndex, view: Pick<LevelView, 'parentId'>, subject?: IoSubject | null): string | null {
+  if (view.parentId !== index.rootId) return null
+  return subject && (subject.kind === 'module' || subject.kind === 'stratum' || subject.kind === 'port') ? null : '根层不提供输入输出'
 }
 
 /** 模块的子模块次序：子层带序、带内按声明顺序，没分带的子模块按声明顺序在后（同 C4 的组序） */
@@ -387,12 +391,12 @@ function portModule(index: ModelIndex, view: LevelView, key: string, ports: IoPo
 }
 
 /**
- * C7、IO-1–IO-6：当前主语的输入输出。根层、主语不是模块 / 层 / 端口时为 null。
+ * C7、IO-1–IO-6：当前主语的输入输出。主语不是模块 / 层 / 端口时为 null；根层只在选中模块 / 层 / 端口时有（E4）。
  * 主语为空 = 当前层次的父模块：层模块按「一层」，否则按「一个模块」（下钻）；选中的模块是层模块时也按「一层」；
  * 选中多成员的层（`s:`）按「一层」（成员即那条带的模块）；选中端口时按它所在的模块（IO-5）。
  */
 export function ioProjection(index: ModelIndex, view: LevelView, subject: IoSubject | null, ports: IoPorts, spreads: IoSpreads): IoProjection | null {
-  if (ioAvailability(index, view)) return null
+  if (ioAvailability(index, view, subject)) return null
   const asModule = (m: string): IoProjection =>
     isLayerModule(index, m)
       ? layerProjection(index, view, m, moduleName(index, m), index.childrenOf.get(m) ?? [], m)

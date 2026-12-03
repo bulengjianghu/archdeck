@@ -9,6 +9,8 @@ import type { ViewKind } from '@/state/useDeskState'
 export const VIEW_COMPONENTS: Partial<Record<ViewKind, Component>> = {
   io: defineAsyncComponent(() => import('./IoDoc.vue')),
   matrix: defineAsyncComponent(() => import('./MatrixView.vue')),
+  // 融合 W4 A6：履历——改过主语的 GIX 任务（契约 X7）
+  history: defineAsyncComponent(() => import('./HistoryDoc.vue')),
 }
 
 /** LY-26、IO-6：标签暂不可用的原因（null = 可用）——输入输出的原因由视图状态层给（desk.facts.ioUnavailable，根层不提供，需求 2-2、十） */

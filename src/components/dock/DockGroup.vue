@@ -2,10 +2,11 @@
 /**
  * 视图区的一组（LY-8–LY-10，ADR-0064；负责人 2026-11-08 走查修订）：第一行是标签栏（34px，不画底线），下面是活动标签的内容。
  * 标签样式取原型（第二十六轮 ADR-0083，原型 1、7、8 号的 .tab）：选中为浅蓝底蓝字加粗，未选中为灰字；「看 / 读 / 做」之间一条竖分隔（LY-26，sectionOf）。
- * 视图标签（输入输出、矩阵、图解、描述、核对）的内容是主语的投影、全部常驻；根层（主语是系统）的输入输出置灰、悬停说明原因（views/registry）；
+ * 常驻标签是图解、描述、核对（设计里是图解、检视）；看接口来去（输入输出）、关系总览、履历、依据与「+」打开的文档都开在唯一的预览位
+ * （第二十八轮 IA-17，ADR-0095 决策 5，W6）：预览标签斜体、带 ×，新开的替换旧的，不设固定；根层（主语是系统）的输入输出置灰、悬停说明原因（views/registry）；
  * 情境标签（时序图）跟随场景，名字带进度「时序图 · 2/8」；
  * 「核对」名字带结论「核对 ⚠2」（核对卡里要看的项数，LY-9b）。资料标签（源代码、设计说明）不跟随主语，
- * 预览标签斜体、双击固定（LY-8a），× 只在悬停时出现；常驻标签没有 ×（LY-9）。标签的组与次序由情境的排布表定，不可拖（LY-10e，ADR-0067）。
+ * 常驻标签没有 ×（LY-9）。标签的组与次序由情境的排布表定，不可拖（LY-10e，ADR-0067）。
  * 「+」菜单只开文档（LY-39，ADR-0092）：标题「打开文档」，三类——源代码（当前主语模块的文件）、设计说明（主语的 docRefs）、ADR（主语的 adrs）；
  * 都开成资料标签（源代码视图），只在资料所在的那一组（LY-10a）；没有可开的项时灰显并写原因。对话在底部对话条、问题在侧栏待办页。
  * strip：这一组没有标签，折成一条只有「+」的栏（LY-10f）。
@@ -20,6 +21,7 @@ import SourceView from '../source/SourceView.vue'
 import ViewDoc from './ViewDoc.vue'
 import { docKindView, docLabel, docTip, VIEW_LABELS, type DocKindContext } from './docKinds'
 import { checkWarnCount } from '../panel/checkRows'
+import { principleCheckCount } from '../principle/count'
 
 const props = defineProps<{ group: TabGroup; gi: number; count: number; docs: boolean; strip?: boolean }>()
 const desk = useDesk()
@@ -34,7 +36,9 @@ const kindCtx: DocKindContext = {
   taskMode: () => desk.edit.approval.taskMode.value,
   changeCount: () => desk.edit.changes.items.value.length,
 }
-const label = (t: Tab) => (t.kind === 'view' ? VIEW_LABELS[t.view] : docLabel(t.doc, kindCtx))
+/** IA-33（H12）：设计里「描述」标签装的是草图检视（只读），名字叫「检视」 */
+const viewLabel = (v: Tab & { kind: 'view' }) => (v.view === 'description' && desk.edit.active.value ? '检视' : VIEW_LABELS[v.view])
+const label = (t: Tab) => (t.kind === 'view' ? viewLabel(t) : docLabel(t.doc, kindCtx))
 /** LY-8：时序图（情境标签）的进度「当前步 / 本层步数」；开头为 0 */
 const progress = computed(() => {
   const total = desk.run.scenarioView.value?.messages.length ?? 0
@@ -43,7 +47,8 @@ const progress = computed(() => {
   return `${ci === null ? 0 : ci + 1}/${total}`
 })
 /** LY-9b：核对标签带的结论——核对卡里「要看」的项数 */
-const checkCount = computed(() => checkWarnCount(desk))
+/** IA-91：原则情境里「核对」写原则类件数（同一批，R3） */
+const checkCount = computed(() => (desk.workspace.context.value === 'principle' ? principleCheckCount(desk) : checkWarnCount(desk)))
 /** 原型 7 号②：对照态「核对」标签写本层差异处数「N 处」（= facts.contrast.counts.places，与页头同源）；其余三态仍是核对项数 ⚠N（LY-9b） */
 const checkPlaces = computed(() => (desk.lens.value === 'contrast' ? (desk.facts.contrast.value?.counts.places ?? null) : null))
 const icon = (t: Tab) => (t.kind === 'doc' ? docKindView(t.doc)?.icon : undefined)
@@ -51,8 +56,10 @@ const tip = (t: Tab) =>
   t.kind === 'view'
     ? t.view === 'sequence'
       ? `${label(t)}（情境：跟随场景，不跟随主语；常驻）`
-      : `${label(t)}（视图：跟随主语；常驻）`
-    : docTip(t.doc, kindCtx) + '（资料：不跟随主语）' + (t.preview ? '（预览：双击固定）' : '')
+      : resident(t)
+        ? `${label(t)}（视图：跟随主语；常驻）`
+        : `${label(t)}（预览：跟随主语；再打开别的会替换它）`
+    : docTip(t.doc, kindCtx) + '（预览：再打开别的会替换它）'
 const resident = (t: Tab) => isResident(ws.state.value, t.id)
 /** LY-26：「看」之后接「读」处一条竖分隔（原型 1、7、13 号的「输入输出 · 矩阵 │ 图解…」；草图下组「改动 · 图解 … 输入输出 · 矩阵」不画，同原型 9 号） */
 const sepBefore = (i: number) => i > 0 && sectionOf(props.group.tabs[i - 1]) === 'see' && sectionOf(props.group.tabs[i]) === 'read'
@@ -69,6 +76,8 @@ interface DocItem {
   path: string
   /** 右侧小字（路径或 ADR 编号与标题） */
   text: string
+  /** IA-21（H8）：ADR 文件找不到——列出但不能开，标「缺文件」 */
+  missing?: boolean
 }
 const KIND_TEXT = { source: '源代码', note: '设计说明', adr: 'ADR' } as const
 /** 主语模块：选中的模块、层次的父模块；系统、关系等主语没有自己的文档 */
@@ -86,10 +95,18 @@ const docItems = computed<DocItem[]>(() => {
   const own = (f: string) => ((desk.files.ownership.value?.owners.get(f) ?? []).includes(m.id) ? 0 : 1)
   const files = [...desk.files.filesOf(m.id)].sort((a, b) => own(a) - own(b) || depth(b) - depth(a) || a.localeCompare(b))
   const sources = entry ? [entry, ...files.filter(f => f !== entry)] : files
-  const adrs = (m.adrs ?? []).flatMap(n => {
-    const a = desk.files.adrLink(n)
-    return a.file ? [{ kind: 'adr' as const, path: a.file, text: a.title ? `${a.label} ${a.title}` : a.label }] : []
-  })
+  // IA-21：文档清单只在这里维护一份——模块自己的 ADR 与上级模块的 ADR（写「上级 · 模块名」），找不到文件的标「缺文件」
+  const adrs: DocItem[] = [
+    ...desk.files
+      .adrsOf(m.id)
+      .map(a => ({ kind: 'adr' as const, path: a.file ?? `adr:${a.n}`, text: a.title ? `${a.label} ${a.title}` : a.label, missing: !a.file })),
+    ...desk.files.ancestorAdrsOf(m.id).map(a => ({
+      kind: 'adr' as const,
+      path: a.file ?? `adr:${a.id}:${a.n}`,
+      text: `${a.title ? `${a.label} ${a.title}` : a.label} · 上级 · ${a.name}`,
+      missing: !a.file,
+    })),
+  ]
   return [
     ...sources.map(f => ({ kind: 'source' as const, path: f, text: f })),
     ...(m.docRefs ?? []).map(f => ({ kind: 'note' as const, path: f, text: f })),
@@ -111,8 +128,9 @@ const noDocsReason = computed(() =>
   subjectModule.value ? `「${subjectModule.value.name}」没有登记源代码、设计说明或 ADR` : '当前主语不是模块：先在画布或侧栏选中一个模块',
 )
 function openDoc(d: DocItem) {
+  if (d.missing) return
   plusOpen.value = false
-  ws.open({ kind: 'source', path: d.path }, true)
+  ws.open({ kind: 'source', path: d.path })
 }
 const onDoc = (e: MouseEvent) => {
   if (plusOpen.value && plusEl.value && !plusEl.value.contains(e.target as Node)) plusOpen.value = false
@@ -130,7 +148,7 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDoc))
           class="tab"
           :class="{
             on: t.id === group.active,
-            preview: t.kind === 'doc' && t.preview,
+            preview: !resident(t),
             view: t.kind === 'view',
             pin: resident(t),
             off: !!off(t),
@@ -139,7 +157,6 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDoc))
           :data-view-tab="t.kind === 'view' ? t.view : undefined"
           :data-doc-tab="t.kind === 'doc' ? t.doc.kind : undefined"
           :data-unavailable="off(t) ? '' : undefined"
-          @dblclick="ws.dispatch({ type: 'pin', id: t.id })"
         >
           <button
             role="tab"
@@ -152,6 +169,8 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDoc))
             <span v-if="icon(t)" class="kind-ic" aria-hidden="true">{{ icon(t) }}</span
             >{{ label(t) }}<span v-if="t.kind === 'view' && t.view === 'sequence' && progress" class="ctx" data-tab-progress> · {{ progress }}</span
             ><span v-if="t.kind === 'view' && t.view === 'check' && checkPlaces !== null" class="cnt" data-tab-count data-places>{{ checkPlaces }} 处</span
+            ><span v-else-if="t.kind === 'view' && t.view === 'check' && checkCount === null" class="cnt mut" data-tab-count title="原则还没读到或读不出"
+              >—</span
             ><span v-else-if="t.kind === 'view' && t.view === 'check' && checkCount" class="cnt" data-tab-count>⚠{{ checkCount }}</span>
           </button>
           <button
@@ -173,9 +192,19 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDoc))
         <span v-if="plusOpen" class="plus-menu" role="menu" aria-label="打开文档" data-plus-menu>
           <span class="mh">打开文档</span>
           <template v-for="g in docGroups" :key="g.kind">
-            <button v-for="(d, k) in g.items" :key="d.path" role="menuitem" :data-add-doc="g.kind" :title="d.path" @click="openDoc(d)">
+            <button
+              v-for="(d, k) in g.items"
+              :key="d.path"
+              role="menuitem"
+              :data-add-doc="g.kind"
+              :title="d.missing ? '源码根目录下找不到这个 ADR 文件' : d.path"
+              :aria-disabled="d.missing ? 'true' : undefined"
+              :class="{ missing: d.missing }"
+              @click="openDoc(d)"
+            >
               <span class="k" :class="{ blank: k > 0 }">{{ KIND_TEXT[g.kind] }}</span
-              ><span class="note">{{ d.text }}</span>
+              ><span class="note">{{ d.text }}</span
+              ><span v-if="d.missing" class="miss" data-doc-missing>缺文件</span>
             </button>
             <button v-if="g.all.length > g.items.length" class="more" @click="showAll = true">… 另 {{ g.all.length - g.items.length }} 个</button>
           </template>
@@ -301,7 +330,7 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDoc))
   color: var(--accent);
 }
 
-/* 资料标签的 × 只在悬停时出现 */
+/* IA-17：预览位的 × 常显（能关），悬停加深 */
 .tab .x {
   flex: none;
   width: 16px;
@@ -314,7 +343,7 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDoc))
   border-radius: 4px;
   background: none;
   color: var(--text-3);
-  opacity: 0;
+  opacity: 0.55;
 }
 
 .tab:hover .x,
@@ -416,6 +445,16 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDoc))
   font-size: 11.5px;
 }
 
+.plus-menu button.missing {
+  cursor: default;
+  color: var(--text-2);
+}
+.plus-menu .miss {
+  margin-left: 6px;
+  color: #8a5608;
+  font-size: 11px;
+  flex: none;
+}
 .plus-menu .more {
   color: var(--text-3);
 }

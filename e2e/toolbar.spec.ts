@@ -4,26 +4,25 @@
  * 三区页头同高、底线对齐与选中不改宽度（LY-2、I3、I6）见 system-views.spec。
  */
 import { expect, test, type Page } from '@playwright/test'
-import { PILOT_FIXTURE, openDesk, openFilters, openProjectMenu, query, sidePage, sidebar, switchVersion } from './helpers'
+import { PILOT_FIXTURE, openDesignFromPage, openDesk, openFilters, openProjectMenu, query, sidebar, sidePage, codeMenu, LOAD_BUDGET } from './helpers'
 
 const head = (page: Page) => page.locator('[data-head="canvas"]')
 const title = (page: Page) => page.locator('.canvas-title')
 
-test('验收 6.44（LY-5，取代 6.42 第 1 条；V17、LY-37 改写）：画布页头——面包屑、三态「线：主张 ｜ 对照 ｜ 事实」、显示 ▾、⌕、⋯、视图区开关；没有「场景 ▾」；回放中面包屑后「▶ 场景 · 第 k 步 ✕」；没有全宽顶栏（LY-1）', async ({
+test('验收 6.44（LY-5，取代 6.42 第 1 条；V17、LY-37 改写）：画布页头——面包屑、「代码 ▾」（ADR-0096）、显示 ▾、⌕、⋯、视图区开关；没有「场景 ▾」；回放中面包屑后「▶ 场景 · 第 k 步 ✕」；没有全宽顶栏（LY-1）', async ({
   page,
 }) => {
   test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
   await openDesk(page, '/p/media-web-player?level=kit')
   await expect(page.getByRole('banner', { name: '工具栏' })).toHaveCount(0)
-  // 对照结果（facts.contrast）到达的信号：主张态的对照入口写出「对照 · N 处」（裁决 39②）；到达前只写「对照」，所以先等它再取按钮名
-  await expect(head(page).locator('.seg.lens [data-lens="contrast"]')).toHaveText(/^对照 · \d+ 处$/)
+  // ADR-0096：代码事实到达的信号——「代码 ▾」可用（关）
+  await expect(codeMenu(page).getByTestId('code-btn')).toBeEnabled({ timeout: LOAD_BUDGET })
   const names = await head(page)
     .getByRole('button')
     .evaluateAll(els => els.filter(e => !e.closest('.crumbs')).map(e => e.getAttribute('aria-label') ?? e.textContent!.trim()))
-  // V17（ADR-0083）：三态「线：主张 ｜ 对照 · N 处 ｜ 事实」取代视角段
-  expect(names[1]).toMatch(/^对照 · \d+ 处$/)
+  // ADR-0096（CV-1）：「代码 ▾ 关」按需下拉取代三态「线：主张 ｜ 对照 ｜ 事实」
   // LY-37（ADR-0092）：场景只在侧栏选，页头没有「场景 ▾」
-  expect([names[0], ...names.slice(2)]).toEqual(['主张', '事实', '显示 ▾', '搜索模块', '更多', '视图区'])
+  expect(names.map(n => n.replace(/\s+/g, ' '))).toEqual(['代码 ▾ 关', '显示 ▾', '搜索模块', '更多', '视图区'])
   await expect(head(page).locator('[data-scene-chip]')).toHaveCount(0)
   await expect(head(page).locator('.crumbs')).toHaveText(/^根层\s*\/\s*播放器 Kit$/)
   for (const name of ['搜索模块', '更多', '视图区']) {
@@ -41,9 +40,9 @@ test('验收 6.44（LY-5，取代 6.42 第 1 条；V17、LY-37 改写）：画�
   await expect(chip).toHaveClass(/\bon\b/)
   await expect(chip.locator('[data-scene-name]')).toHaveText(/^\s*▶ .+ · (开头|第 \d+ 步)\s*$/)
   // 紧跟面包屑（在三态左边）
-  expect((await chip.boundingBox())!.x).toBeLessThan((await head(page).locator('.seg.lens').boundingBox())!.x)
+  expect((await chip.boundingBox())!.x).toBeLessThan((await codeMenu(page).boundingBox())!.x)
   expect(await chip.getAttribute('title')).toContain('命令（play / pause / stop / seek')
-  await expect(head(page).locator('[data-lens="claim"]')).toHaveClass(/\bon\b/)
+  await expect(codeMenu(page)).toHaveAttribute('data-code', 'claim')
   await expect(chip.getByRole('button', { name: '退出场景' })).toBeVisible()
   // 页头放得下：视图区开关贴着画布列右沿，不被挤出
   const h = (await head(page).boundingBox())!
@@ -67,43 +66,42 @@ test('LY-37（ADR-0092）：场景只在侧栏场景页选，选定即进入回�
   await expect(sidebar(page).locator('[data-side-page-name]')).toHaveText('场景')
   await page.locator('[data-scene-chip]').getByRole('button', { name: '退出场景' }).click()
   await expect.poll(() => query(page).get('sc')).toBeNull()
-  await expect(head(page).locator('[data-lens="claim"]')).toHaveClass(/\bon\b/)
+  await expect(codeMenu(page)).toHaveAttribute('data-code', 'claim')
 })
 
-test('验收 6.42 第 2 条：项目菜单切版本（版本胶囊 × 回当前版本）、编辑骨架、新建设计、所有项目（TB-6、TB-9）', async ({ page }) => {
+test('验收 6.42 第 2 条（波 3 G 改写，IA-14）：项目菜单只有「所有项目」、没有版本下拉；提交历史在页头「⋯」；设计从「设计」页打开，版本胶囊 × 回当前版本', async ({
+  page,
+}) => {
   await openDesk(page, '/p/h5p-arch-desk')
   await openProjectMenu(page)
   const menu = page.getByRole('menu', { name: '项目' })
-  await expect(menu.getByRole('menuitem')).toHaveText(['编辑骨架', '新建设计', '所有项目'])
-  await expect(menu.locator('select[aria-label="切换版本"] optgroup[label^="已归档"] option', { hasText: '二期 · 动态视角' })).not.toHaveCount(0)
-  // 新建设计：对话框
-  await menu.getByRole('menuitem', { name: '新建设计' }).click()
-  await expect(menu).toBeHidden()
-  const dialog = page.getByRole('dialog', { name: '新建设计' })
-  await expect(dialog).toBeVisible()
-  await dialog.getByRole('button', { name: '取消' }).click()
-  await expect(dialog).toHaveCount(0)
+  await expect(menu.getByRole('menuitem')).toHaveText(['所有项目'])
+  await expect(page.locator('select[aria-label="切换版本"]')).toHaveCount(0)
+  await expect(page.getByTestId('project-version')).toHaveText(/^当前版本/)
+  await page.keyboard.press('Escape')
 
-  // 切到一个设计版本：菜单收起，画布左上角出现版本胶囊，× 回到当前版本
-  await switchVersion(page, 'phase2-dynamic/r4')
-  await expect(page).toHaveURL(/\/d\/phase2-dynamic\/r4/)
-  await expect(menu).toBeHidden()
+  // 提交历史在「⋯」：第一项是当前版本
+  await head(page).getByRole('button', { name: '更多' }).click()
+  await head(page).getByTestId('commit-history').click()
+  const history = head(page).getByRole('group', { name: '提交历史' })
+  await expect(history.getByRole('menuitem').first()).toContainText('当前版本')
+  await page.keyboard.press('Escape')
+
+  // 设计从「设计」页打开：侧栏页头灰字写设计名；草图的身份与「退出」在画布页头（H12），画布上不再有版本胶囊
+  await openDesignFromPage(page, 'phase2-dynamic')
+  await expect(page).toHaveURL(/\/d\/phase2-dynamic\/sketch/)
+  await expect(page.getByTestId('project-version')).toHaveText('二期 · 动态视角')
+  await expect(page.getByTestId('version-chip')).toHaveCount(0)
+  await head(page).getByTestId('exit-sketch').click()
+  await expect(page).toHaveURL(/#\/p\/h5p-arch-desk(\?|$)/)
+
+  // 设计轮次（旧设计的轮次）：画布左上角版本胶囊，× 回到当前版本
+  await openDesk(page, '/p/h5p-arch-desk/d/phase2-dynamic/r4')
   const chip = page.getByTestId('version-chip')
   await expect(chip).toContainText('二期 · 动态视角 · r4')
-  // 非当前版本没有编辑骨架、新建设计
-  await openProjectMenu(page)
-  await expect(menu.getByRole('menuitem')).toHaveText(['所有项目'])
-  await page.keyboard.press('Escape')
   await chip.getByRole('button', { name: '回到当前版本' }).click()
   await expect(page).toHaveURL(/#\/p\/h5p-arch-desk(\?|$)/)
   await expect(chip).toHaveCount(0)
-
-  // 编辑骨架：进入持久草图
-  await openProjectMenu(page)
-  await menu.getByRole('menuitem', { name: '编辑骨架' }).click()
-  await expect(page).toHaveURL(/\/i\/skeleton/)
-  // X56（ADR-0089）：草图 = 浏览的画布 + 编辑层
-  await expect(page.locator('.canvas .edit-layer')).toBeAttached()
 
   // 所有项目：回项目列表
   await openProjectMenu(page)
@@ -111,16 +109,19 @@ test('验收 6.42 第 2 条：项目菜单切版本（版本胶囊 × 回当前�
   await expect(page).toHaveURL(/#\/$/)
 })
 
-test('验收 6.42 第 3 条（LY-5、LY-34 改写）：面包屑在画布页头，画布左上角是「⚠ N 待办」、源码胶囊，不再有整行的源码提示条（TB-7、TB-8）', async ({ page }) => {
+test('验收 6.42 第 3 条（LY-5、PO-1 改写）：面包屑在画布页头，画布左上角是源码胶囊（没有 GIX 角标），不再有整行的源码提示条（TB-7、TB-8）', async ({
+  page,
+}) => {
   test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
   await openDesk(page, '/p/media-web-player?level=kit')
   const crumbs = head(page).locator('.crumbs')
   await expect(crumbs).toHaveText(/^根层\s*\/\s*播放器 Kit$/)
   await expect(crumbs.locator('.crumb').first()).toHaveAttribute('title', /media-platform Web 播放器/)
-  await expect(title(page).locator('[data-todo-pill]')).toHaveText(/^\s*⚠ \d+ 待办\s*$/)
-  // 胶囊贴着画布左上角
+  await expect(title(page).locator('[data-todo-pill]')).toHaveCount(0)
+  await expect(title(page).locator('[data-gix-pill]')).toHaveCount(0)
+  // 源码胶囊贴着画布左上角
   const canvas = (await page.locator('.canvas-area').boundingBox())!
-  const row = (await title(page).locator('[data-todo-pill]').boundingBox())!
+  const row = (await title(page).locator('.source-chip').boundingBox())!
   expect(row.x - canvas.x).toBeLessThan(20)
   expect(row.y - canvas.y).toBeLessThan(20)
   await expect(page.locator('.source-delta')).toHaveCount(0)
@@ -167,7 +168,8 @@ test('验收 6.42 第 4 条：⌘K 打开搜索，选中结果后画布定位；
 
   await head(page).getByRole('button', { name: '更多' }).click()
   const more = page.getByRole('menu', { name: '更多' })
-  await expect(more.getByRole('menuitem')).toHaveText([/怎么读这张图/, '快捷键'])
+  // 波 3 G（IA-14）：提交历史也在「⋯」；第二十九轮 ui-say 加「自测」
+  await expect(more.getByRole('menuitem')).toHaveText([/提交历史/, '自测', /怎么读这张图/, '快捷键'])
   await more.getByRole('menuitem', { name: '快捷键' }).click()
   const guide = page.getByRole('dialog', { name: '怎么读这张图' })
   await expect(guide.locator('[data-section="keys"]')).toBeInViewport()

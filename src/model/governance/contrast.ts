@@ -45,6 +45,9 @@ export function placeCounts(members: readonly ContrastMember[]): ContrastPlaceCo
   return c
 }
 
+// CV-6（批 4）：四类首层人话的词表与分类是契约（呈现层要读），声明在 types.ts；这里再导出
+export { DIFF_CLASS_LABELS, diffClassOf, diffClasses, type DiffClass } from './types'
+
 /** 关系在本层的线：先看常显的视图边，再看共用件边、核心跨层边（同一条关系只算一次，落在第一条上） */
 function claimEdges(view: LevelView): Map<string, ViewEdge> {
   const out = new Map<string, ViewEdge>()
@@ -90,6 +93,8 @@ export function levelContrast(index: ModelIndex, view: LevelView, report: Govern
   let none = 0
   let partial = 0
   let unjudged = 0
+  /** CV-6④（第二十八轮批 4）：每一对视图节点上不判定的交互条数——不进成员、不算处，差异详情写「本处另有 k 条暂时核不了」 */
+  const unjudgedAt = new Map<string, number>()
   const edgeOf = claimEdges(view)
   for (const r of [...index.relations.values()].sort((a, b) => a.seq - b.seq)) {
     const e = edgeOf.get(r.id)
@@ -97,6 +102,7 @@ export function levelContrast(index: ModelIndex, view: LevelView, report: Govern
     const c = carriers.get(r.id)
     if (!c) {
       unjudged++
+      unjudgedAt.set(`${e.from}=>${e.to}`, (unjudgedAt.get(`${e.from}=>${e.to}`) ?? 0) + 1)
       claims.set(r.id, { verdict: 'unjudged', reason: unjudgedReason(index, report, carriers, r)!, weak: false })
       continue
     }
@@ -169,7 +175,7 @@ export function levelContrast(index: ModelIndex, view: LevelView, report: Govern
       counts: placeCounts(p.members),
     }))
     .sort((a, b) => Number(a.known) - Number(b.known) || (order.get(a.from) ?? 0) - (order.get(b.from) ?? 0) || (order.get(a.to) ?? 0) - (order.get(b.to) ?? 0))
-    .map(({ key, members, known, counts }) => ({ key, members, known, counts }))
+    .map(({ key, members, known, counts }) => ({ key, members, known, counts, ...(unjudgedAt.get(key) ? { unjudged: unjudgedAt.get(key)! } : {}) }))
 
   // 内 N
   const inner = new Map<string, number>()
@@ -190,7 +196,7 @@ export function levelContrast(index: ModelIndex, view: LevelView, report: Govern
   return {
     claims,
     deps,
-    counts: { unproven: none + partial, none, partial, undescribed: undescribedCount, violations, knownViolations, unjudged, places: places.length },
+    counts: { unproven: none + partial, none, partial, undescribed: undescribedCount, violations, knownViolations, unjudged, places: places.length, members: places.reduce((n, p) => n + p.members.length, 0) },
     places,
     inner,
   }

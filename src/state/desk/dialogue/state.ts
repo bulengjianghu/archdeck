@@ -196,18 +196,22 @@ export const EMPTY_DIALOGUE: DialogueState = {
   session: 's',
 }
 
-/** DL-12：重讲只对模块（它改的是这个模块的题解）；锚点不是模块时请求按「问」发 */
-export const modeFor = (anchor: Anchor, mode: DialogueMode): DialogueMode => (mode === 'renarrate' && anchor.kind !== 'module' ? 'ask' : mode)
+/**
+ * DL-12：重讲只对模块（它改的是这个模块的题解）；锚点不是模块时请求按「问」发。
+ * PO-10（ADR-0098，第二十八轮 L-UI）：对话只问——「改」不再是页面的模式，任何来源的「改」一律按「问」发（写草图归智能体）
+ */
+export const modeFor = (anchor: Anchor, mode: DialogueMode): DialogueMode =>
+  mode === 'edit' ? 'ask' : mode === 'renarrate' && anchor.kind !== 'module' ? 'ask' : mode
 
-/** DL-72：草图里的模式只由锁定决定 */
-export const sketchMode = (lock: string | undefined): DialogueMode => (lock ? 'ask' : 'edit')
+/** DL-72 修订（PO-10）：草图里只问，与锁定无关 */
+export const sketchMode = (_lock: string | undefined): DialogueMode => 'ask'
 
 const empty = (i: DialogueInput) => !i.text.trim() && !i.images.length
 
 /** 开一轮：记下用户条目（带此刻的锚点），进入运行 */
 function begin(s: DialogueState, input: DialogueInput): DialogueState {
-  // DL-72：草图里「改 / 问」合一——一律按「改」发，锁定（DL-34）时按「问」发；别处照输入的模式（锁定时「改」按「问」，重讲只对模块）
-  const mode = s.perspective === 'sketch' ? sketchMode(s.lock) : modeFor(s.anchor, s.lock && input.mode === 'edit' ? 'ask' : input.mode)
+  // PO-10：只问；重讲（W5，单个模块）在浏览与草图里都可以，锚点不是模块时按问发
+  const mode = modeFor(s.anchor, input.mode)
   const seq = s.seq + 1
   const turn = `${s.session}-t${seq}`
   // DL-102：芯片 ✕ 过的一句不带主语（草图里锚点由当前张兜底，不受影响）；发出即复原

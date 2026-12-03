@@ -12,7 +12,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { pilotFrozenSourceAvailable } from '../pilot-fixture'
 import { layoutView } from '../../src/layout/layout'
 import { rowsFor } from '../../src/layout/rows'
-import { budgetLine } from '../../src/layout/budget'
+import { budgetLine, foldedLines } from '../../src/layout/budget'
 import type { LayoutTiers } from '../../src/layout/tiers'
 import type { PositionedView } from '../../src/layout/geometry'
 import { isBoundaryEdge } from '../../src/layout/layout'
@@ -22,7 +22,7 @@ import {
   projectLevel,
   ROOT_MOUNT,
   seedFromBaseline,
-  stratumByKey,
+  bandNodeId,
   undrawnSummary,
   type LevelView,
   type ModelIndex,
@@ -60,11 +60,14 @@ function freshDesign(project: string, current: ModelIndex, mount: string, mode: 
 
 /** 画布下沿的预算提示（主张态，同 facts.ts lineBudget 的口径） */
 function claimBudget(idx: ModelIndex, v: LevelView) {
-  const folded = (v.bands ?? []).filter(b => b.hiddenCount > 0 && b.layerId.startsWith('s:')).map(b => stratumByKey(idx, b.stratum)?.name ?? b.stratum)
-  const und = undrawnSummary((v.undrawn ?? []).map(u => ({ from: u.from, to: u.to, count: u.relationIds.length }))).total
+  const und = undrawnSummary((v.undrawn ?? []).map(u => ({ from: u.from, to: u.to, count: u.relationIds.length })))
+  const folded = foldedLines(v, und.pairs, id => {
+    const s = idx.stratumOf.get(id)
+    return s && s.parent === v.parentId ? bandNodeId(idx, s) : undefined
+  }).total
   const shown = v.edges.filter(e => !isBoundaryEdge(e))
   const actors = new Set(v.nodes.filter(n => n.role === 'actor').map(n => n.id))
-  return budgetLine({ shown: shown.length, actors: shown.filter(e => actors.has(e.from) || actors.has(e.to)).length, undrawn: und, folded })
+  return budgetLine({ shown: shown.length, actors: shown.filter(e => actors.has(e.from) || actors.has(e.to)).length, folded })
 }
 
 interface Side {

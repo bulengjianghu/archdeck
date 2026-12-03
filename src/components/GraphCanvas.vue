@@ -23,8 +23,8 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch 
 import { VueFlow, useVueFlow, type Edge, type Node } from '@vue-flow/core'
 import '@vue-flow/core/dist/style.css'
 import { useDesk } from '@/state/inject'
-import { linkTargets, pairKey, targetsOf, type Selection } from '@/state/transition'
-import { RELATION_TYPES, UNSTRATIFIED_STRATUM } from '@/model'
+import { linkTargets, pairEnds, targetsOf, type Selection } from '@/state/transition'
+import { moduleName, RELATION_TYPES, ROOT_MOUNT, stratumByKey, UNSTRATIFIED_STRATUM } from '@/model'
 import { budgetLine, contentBounds, layerStatusOf, restLines, type PositionedView } from '@/layout/layout'
 import { canvasScene, withEdgeHover, type NodeData, type RouteEdgeData, type StructureInput } from '@/layout/canvas'
 import { edgeOfRelations } from './panel/surfaceFocus'
@@ -44,15 +44,9 @@ import RouteEdge from './edges/RouteEdge.vue'
 import DepEdge from './edges/DepEdge.vue'
 import MarkEdge from './edges/MarkEdge.vue'
 import { useStructurePrefs } from './display/useDisplayPrefs'
+import PrinciplePill from './principle/PrinciplePill.vue'
 import Legend from './display/Legend.vue'
 import { depGloss, routeGloss, withGloss } from './display/gloss'
-import SketchMenu from './shared/SketchMenu.vue'
-import { canDesignAt, openNewDesign } from './edit/designHere'
-import { useRouter } from 'vue-router'
-import EditLayer from './edit/EditLayer.vue'
-import EditTools from './edit/EditTools.vue'
-import { previewRestratum } from '@/layout/canvas'
-import { rowsFor } from '@/layout/layout'
 
 const desk = useDesk()
 const stageUi = useStage()
@@ -286,6 +280,8 @@ const sceneBase = computed(() => ({
   // X56（线 H）：草图里改动只用编辑层的晕与徽标（同一份改动清单），不再叠版本对比的标记
   diff: desk.toggles.showDiff && !desk.edit.active.value ? desk.versions.diff.value : null,
   fileHits: desk.files.hits.value?.nodes ?? null,
+  // TV-8：任务视角的叠加（三态都画，回放与草图不画）
+  task: desk.task && !desk.edit.active.value && !desk.playback.value ? desk.task.nodeMarks.value : null,
   branchPointId: desk.run.branchPoint.value?.id ?? null,
   // 本层的环（Y4）在对照态给；主张态没有事实叠加（裁决 34），事实态另给 structure；组装叠加归主张、对照态的「显示」（O12，27 V）
   facts: interaction.value && lens.value === 'contrast' ? desk.facts.level.value : null,
@@ -426,12 +422,21 @@ function onNodeClick({ node }: { node: Node<NodeData> }) {
   else desk.select({ kind: 'module', id: node.data!.moduleId })
 }
 
+/** 草图里双击 = 进入下一层（只看：根草图里的层按层看，其余切到挂在它身上的那张；会话里没有时按基线推出，不写文件） */
+function sketchDrill(id: string) {
+  const e = desk.edit
+  const idx = desk.index.value
+  if (e.mount.value === ROOT_MOUNT && idx?.childrenOf.get(idx.rootId)?.includes(id)) return void e.viewLayer(id)
+  const r = e.openChild(id)
+  if (!r.ok) e.notice.value = r.reason
+}
+
 function onNodeDoubleClick({ node }: { node: Node<NodeData> }) {
   if (node.type === 'actor' || node.type === 'frame' || node.type === 'tier' || node.type === 'step' || node.type === 'preview') return
   if (node.data?.moduleId.startsWith('s:')) return
   // X56：草图里下钻 = 进入下一层（挂在它身上的草图；根草图里的层按层看），不走浏览的层次导航
-  if (editing.value) {
-    if (node.type !== 'boundary' && node.type !== 'more') editTools.value?.drill(node.data!.moduleId)
+  if (desk.edit.active.value) {
+    if (node.type !== 'boundary' && node.type !== 'more') sketchDrill(node.data!.moduleId)
     return
   }
   if (node.type === 'boundary') desk.revealModule(node.data!.moduleId)
@@ -439,94 +444,6 @@ function onNodeDoubleClick({ node }: { node: Node<NodeData> }) {
   else if (node.type === 'more') {
     if (!node.data!.graphFold) desk.drillInto(node.id.slice('more:'.length))
   } else desk.drillInto(node.data!.moduleId)
-}
-
-// ── 编辑层（X56、X57，线 H，ADR-0089）：草图里多挂拖动换带的手势与编辑工具（右键菜单、对话框）；浏览时不挂 ──
-const editing = computed(() => desk.edit.active.value)
-const editTools = ref<InstanceType<typeof EditTools> | null>(null)
-const editRows = computed(() => (editing.value && positioned.value ? rowsFor(positioned.value.view, desk.layoutTiers.value) : []))
-const stratumName = (s: string) => {
-  const parent = positioned.value?.view.parentId
-  return (parent && desk.index.value?.strata.get(parent)?.find(x => x.id === s)?.name) || s
-}
-const editName = (id: string) => desk.edit.nameOf(id) ?? desk.index.value?.modules.get(id)?.name ?? id
-const editPreview = (id: string, s: string) => {
-  const idx = desk.index.value
-  const parent = positioned.value?.view.parentId
-  return idx && parent ? previewRestratum(idx, parent, id, s).upwardDelta : 0
-}
-function onEditDrop(id: string, stratum: string) {
-  const r = desk.edit.restratify(id, stratum)
-  if (!r.ok) editTools.value?.notify(r.reason)
-}
-/** 空白处右键：指针下的带（分层总览），给编辑工具决定新建到哪 */
-function onPaneMenu(event: MouseEvent) {
-  if (!editing.value) return
-  const v = positioned.value
-  const host = (event.currentTarget as HTMLElement | null)?.closest('.canvas')?.getBoundingClientRect()
-  let band: { layerId: string; stratum: string } | null = null
-  if (v && host) {
-    const p = {
-      x: (event.clientX - host.left - viewport.value.x) / viewport.value.zoom,
-      y: (event.clientY - host.top - viewport.value.y) / viewport.value.zoom,
-    }
-    const hit = (v.view.bands ?? []).find(b => {
-      const box = v.nodes.get(b.layerId)
-      return box && p.x >= box.x && p.x <= box.x + box.w && p.y >= box.y && p.y <= box.y + box.h
-    })
-    if (hit) band = { layerId: hit.layerId, stratum: hit.stratum }
-  }
-  editTools.value?.paneMenu(event, band)
-}
-function onEdgeMenu({ event, edge }: { event: MouseEvent | TouchEvent; edge: Edge<RouteEdgeData> }) {
-  if (!editing.value) return
-  editTools.value?.edgeMenu(event as MouseEvent, edge.data?.edge?.relationIds ?? [])
-}
-
-/** F-10：节点右键「在此设计」 */
-const menu = ref<{ x: number; y: number; id: string } | null>(null)
-function onNodeMenu({ event, node }: { event: MouseEvent | TouchEvent; node: Node<NodeData> }) {
-  if (editing.value) {
-    const mid = node.data?.moduleId
-    if (mid && !mid.startsWith('s:') && node.type !== 'frame' && node.type !== 'tier' && node.type !== 'more' && node.type !== 'actor')
-      editTools.value?.nodeMenu(event as MouseEvent, mid)
-    else event.preventDefault()
-    return
-  }
-  const id = node.type === 'module' || node.type === 'boundary' || node.type === 'core' || node.type === 'shared' ? node.data?.moduleId : undefined
-  if (!id || desk.version) return
-  event.preventDefault()
-  const ev = event as MouseEvent
-  menu.value = { x: ev.clientX, y: ev.clientY, id }
-}
-function onMenu(key: string) {
-  const id = menu.value?.id
-  menu.value = null
-  if (key === 'design' && id) openNewDesign(id)
-  if (key === 'draft-strata' && id) void draft(id)
-}
-/**
- * 1-5（ADR-0090 ST-13，线 A 的 desk.draftStrata）：画布节点右键「据此起草分层」与画布角「据此起草 ›」——当前版本、不在草图里、
- * 没分层且至少两个子模块的模块可起草（同模块树）；建好设计后打开它的草图，对话里已预填。失败在画布角写一行原因
- */
-const router = useRouter()
-const drafting = ref(false)
-const draftError = ref<string | null>(null)
-function canDraftAt(id: string): boolean {
-  const idx = desk.index.value
-  return !!idx && !desk.version && !desk.edit.active.value && !idx.strata.get(id)?.length && (idx.childrenOf.get(id)?.length ?? 0) >= 2
-}
-async function draft(id: string) {
-  if (drafting.value) return
-  drafting.value = true
-  draftError.value = null
-  try {
-    const r = await desk.draftStrata(id)
-    if (!r.ok) return void (draftError.value = r.error)
-    void router.push({ name: 'design', params: { project: desk.project!, design: r.design, revision: 'sketch' } })
-  } finally {
-    drafting.value = false
-  }
 }
 
 function onEdgeClick({ edge }: { edge: Edge<RouteEdgeData> }) {
@@ -689,8 +606,8 @@ function fitNow(only?: ReadonlySet<string>): boolean {
   return true
 }
 
-/** 画布四角浮层（不随画布缩放）：上方状态胶囊一行、对照页头、右上角图例按钮（展开的卡不算，人自己展开的）与「+N 条未画」；下方预算提示行与缩放胶囊 */
-const OVERLAYS = '.canvas-title > *, .top-right .head-btn, .top-right .corner, .line-budget, .zoom, .contrast-bar, .play-hint'
+/** 画布四角浮层（视口层，不随画布缩放，W3）：上方状态胶囊一行、对照页头、右上角图例按钮（展开的卡不算，人自己展开的）与三类提示；左下预算与状态行、右下缩放 */
+const OVERLAYS = '.canvas-title > *, .top-right .head-btn, .top-right .corner, .bottom-left > *, .zoom, .contrast-bar, .play-hint'
 
 /**
  * 适应的安全区（线 A，验收 round1）：量画布上此刻显示的浮层，上半边的浮层下沿以上、下半边的浮层上沿以下都算不可用，
@@ -767,47 +684,30 @@ watch(
 const foldHint = computed(() => (!desk.playing.value ? (desk.positioned.value?.view.foldHint ?? 0) : 0))
 /** L29、K21③：按依赖分层的提示——本层没有依赖（拆分信号）、大环照样分层；回放不给 */
 const tierHints = computed(() => desk.facts.tierHints.value)
-/** L43③、L63（ADR-0086）：线的预算提示（常显关系束 X / 15 · 可在矩阵查到的未画 N 条），画布下沿一行；回放不给 */
-// 1-1（线 H，ADR-0089）：预算提示与「+N 条未画」不是开关留痕——草图里照样有（规则同浏览，Q9 已在数据里）
+/**
+ * IA-8（ADR-0095，W1）：线的预算——超出时画布左下「这一层关系较多 · 关系总览 ›」，有折叠中的线另起一行「另有 N 条折叠中 ›」；没超出不出。
+ * 常显关系束数画布静息场景实际画出的线（L63）；回放不给；草图里照样有（1-1，线 H）
+ */
 const lineBudget = computed(() => {
   const rest = restScene.value
   const v = positioned.value?.view
   if (!rest || !v) return null
   const actors = new Set(v.nodes.filter(n => n.role === 'actor').map(n => n.id))
-  return budgetLine({ ...restLines(rest.edges, actors), undrawn: desk.facts.undrawn.value?.total ?? 0, folded: desk.facts.budgetFolded.value ?? [] })
+  return budgetLine({ ...restLines(rest.edges, actors), folded: folded.value?.total ?? 0 })
 })
+/** IA-18：「关系总览 ›」只负责打开（预览位由视图区实现，W6） */
+const openOverview = () => desk.workspace.showView('matrix')
 
-// ── 线 F（ADR-0086）：「+N 条未画」（L61）——右上角胶囊；单击发 locate 打开矩阵并定位全部，同时列出各对，单击一对只定位它 ──
-const undrawn = computed(() => (desk.playing.value ? null : desk.facts.undrawn.value))
-const undrawnOpen = ref(false)
-// 审核 86 G1：弹层点别处、按 Esc 关闭；换层次、换选中、换三态时关闭
-watch([desk.levelVersion, () => desk.selection.value, () => desk.lens.value], () => (undrawnOpen.value = false))
-const undrawnBox = ref<HTMLElement | null>(null)
-function closeUndrawnOutside(e: PointerEvent) {
-  if (undrawnOpen.value && !undrawnBox.value?.contains(e.target as globalThis.Node)) undrawnOpen.value = false
-}
-function closeUndrawnOnEsc(e: KeyboardEvent) {
-  if (undrawnOpen.value && e.key === 'Escape') {
-    undrawnOpen.value = false
-    e.stopPropagation()
+// ── IA-7①（ADR-0095，W1）：「+N 条折叠中 ›」——两端都在当前视图里、因折叠没画出的线；点开展开相关的层（不是关系总览的入口）；为 0 时不出 ──
+const folded = computed(() => (desk.playing.value || !desk.facts.folded.value?.total ? null : desk.facts.folded.value))
+function expandFolded() {
+  const bands = (folded.value?.bands ?? []).filter(b => !desk.expandedBands.value.includes(b))
+  for (const b of bands) desk.toggleBand(b)
+  // 展开后重排：等新布局定下来再适应一次（同下钻）
+  if (bands.length) {
+    pendingFit.value = true
+    void nextTick(() => tryPendingFit())
   }
-}
-onMounted(() => {
-  document.addEventListener('pointerdown', closeUndrawnOutside, true)
-  window.addEventListener('keydown', closeUndrawnOnEsc, true)
-})
-onBeforeUnmount(() => {
-  document.removeEventListener('pointerdown', closeUndrawnOutside, true)
-  window.removeEventListener('keydown', closeUndrawnOnEsc, true)
-})
-const nameOf = (id: string) => desk.index.value?.modules.get(id)?.name ?? id
-const locateUndrawn = (pairs: readonly { from: string; to: string; count: number }[], note: string) =>
-  desk.workspace.locate({ view: 'matrix', rows: [...new Set(pairs.map(p => p.from))], pairs: pairs.map(p => pairKey(p.from, p.to)), note })
-function onUndrawn() {
-  const u = undrawn.value
-  if (!u?.total) return
-  undrawnOpen.value = !undrawnOpen.value
-  if (undrawnOpen.value) locateUndrawn(u.pairs, `未画 ${u.total} 条`)
 }
 /** L36：算出的依赖深度的状态记号（一组同一状态，写一次） */
 /** L28、ST-1（ADR-0052）：子模块多于七个又没声明分层时画布角一行；回放与草图编辑态不给 */
@@ -819,21 +719,112 @@ const undeclared = computed(() => {
 /** L15、U16：结构视角的画布角——收起的只引类型依赖边条数、没有代码事实时的说明 */
 const structureCorner = computed(() => scene.value.structure ?? null)
 const isEmpty = computed(() => desk.positioned.value !== null && desk.positioned.value.view.nodes.length === 0)
+/**
+ * W2（ADR-0096 决策 9，CV-9、CV-10）：代码 ▾ 关时的两处补救——右上一行静息差异提示（点了打开对照并停在第 1 处），
+ * 描述为空时画布中间一句引导（点了切到只看依赖，不自动切换）；两者互斥（W4-4），都在视口层（W3）。
+ */
+const quietDiff = computed(() => desk.code.quietDiff.value)
+const emptyClaim = computed(() => !isEmpty.value && desk.code.emptyClaim.value)
+const openQuietDiff = () => quietDiff.value && desk.code.open('contrast', quietDiff.value.first)
 
 // ── L45：隐藏画布内容的开关在画布角留痕计数、单击撤销（第十五轮 G13）；回放与草图编辑态不受这些开关影响（L9），不留痕 ──
 const traceable = computed(() => !desk.playing.value && !desk.edit.active.value)
 /** 关系类型筛选隐藏的类数（L8：只适用于交互视角） */
 const hiddenRelationTypes = computed(() => (interaction.value && traceable.value ? RELATION_TYPES.length - desk.toggles.relationTypes.length : 0))
-const showAllTypes = () => desk.setToggles({ relationTypes: [...RELATION_TYPES] })
 /** 「只看现状」隐藏的目标态模块及其后代数（L7，交互与结构视角）——计算经视图状态层取（desk.facts，U10；呈现层不直接调模型层的计算） */
 const hiddenTargets = computed(() => {
   if (!desk.index.value || !desk.toggles.currentOnly || !traceable.value) return 0
   return desk.facts.hiddenByCurrentOnly.value ?? 0
 })
+
+/**
+ * IA-7②（ADR-0095）：右上一条合并的筛选痕迹——隐藏的关系类别、收起的值使用、收起的已解释、隐藏的目标态（含显示菜单的三个聚焦筛选），
+ * 「恢复」一次撤掉全部（单类的恢复在图例的淡色行，IA-11）；SP5 事实不可隐藏、折叠必有计数
+ */
+const filterTrace = computed(() => {
+  const sc = structureCorner.value
+  return [
+    hiddenRelationTypes.value ? `隐藏 ${hiddenRelationTypes.value} 类关系` : '',
+    sc?.valueHidden ? `收起值使用 ${sc.valueHidden} 条` : '',
+    sc?.coveredHidden ? `收起已解释 ${sc.coveredHidden} 条` : '',
+    hiddenTargets.value ? `隐藏目标态 ${hiddenTargets.value} 个模块` : '',
+  ].filter(Boolean)
+})
+function restoreFilters() {
+  desk.setToggles({ relationTypes: [...RELATION_TYPES], currentOnly: false })
+  structurePrefs.setInvokesOnly(false)
+  structurePrefs.setUncoveredOnly(false)
+}
+
+// ── IA-5、IA-6（ADR-0095，W3）：左下状态行——选中对象、影响面的色块即图例、Esc 清除；不随缩放 ──
+const endName = (id: string) => {
+  const idx = desk.index.value
+  const m = id.startsWith('boundary:') ? id.slice('boundary:'.length) : id
+  return idx ? (idx.actors.get(m)?.name ?? (idx.modules.has(m) ? moduleName(idx, m) : m.replace(/^s:/, ''))) : m
+}
+const statusLine = computed(() => {
+  const idx = desk.index.value
+  const sel = desk.selection.value
+  if (!idx || !sel || desk.playing.value) return null
+  const pairName = (a: string, b: string) => `${endName(a)} → ${endName(b)}`
+  let name: string
+  switch (sel.kind) {
+    case 'relation': {
+      const r = idx.relations.get(sel.id)
+      name = r ? pairName(r.from, r.to) : sel.id
+      break
+    }
+    case 'edge': {
+      const e = positioned.value?.view.edges.find(x => x.id === sel.id)
+      name = e ? pairName(e.from, e.to) : sel.id
+      break
+    }
+    case 'pair':
+    case 'dep': {
+      const ends = sel.kind === 'pair' ? pairEnds(sel.id) : sel.id.split('->')
+      name = ends && ends.length === 2 ? pairName(ends[0], ends[1]) : sel.id
+      break
+    }
+    case 'stratum':
+      name = stratumByKey(idx, sel.id)?.name ?? sel.id
+      break
+    case 'module':
+    case 'actor':
+      name = endName(sel.id)
+      break
+    // 第二十九轮：原则类主语写人话名（目标 / 原则 / 结论；设计写履历事件的标题）
+    case 'goal':
+    case 'principle':
+    case 'conclusion':
+      name = desk.principles.nameOf(sel.id)
+      break
+    case 'design':
+      name = desk.principles.eventOf(sel.id)?.title.split('：')[0] ?? sel.id
+      break
+    default:
+      name = sel.id.split('/').pop() ?? sel.id
+  }
+  // 影响面（K15b 显式查询时才有）：画布上描边的节点按方向计数——牵动（传入）橙、依赖（传出）青
+  let pull = 0
+  let push = 0
+  if (sel.kind === 'module')
+    for (const n of scene.value.nodes) {
+      const d = n.data?.impact?.direction
+      if (d === 'in' || d === 'both') pull++
+      if (d === 'out' || d === 'both') push++
+    }
+  return { name, pull, push }
+})
 </script>
 
 <template>
-  <div ref="host" class="canvas" :class="{ unrevealed: !revealed }" :data-facts="factsSettled ? 'ready' : 'loading'">
+  <div
+    ref="host"
+    class="canvas"
+    :class="{ unrevealed: !revealed }"
+    :data-facts="factsSettled ? 'ready' : 'loading'"
+    :data-sketch="desk.edit.active.value && positioned ? 'readonly' : undefined"
+  >
     <VueFlow
       id="arch-desk"
       :min-zoom="0.1"
@@ -845,9 +836,6 @@ const hiddenTargets = computed(() => {
       :only-render-visible-elements="false"
       @node-click="onNodeClick"
       @node-double-click="onNodeDoubleClick"
-      @node-context-menu="onNodeMenu"
-      @edge-context-menu="onEdgeMenu"
-      @pane-context-menu="onPaneMenu"
       @edge-click="onEdgeClick"
       @pane-click="desk.select(null)"
       @node-mouse-enter="onNodeEnter"
@@ -871,28 +859,15 @@ const hiddenTargets = computed(() => {
       <template #edge-dep="p"><DepEdge :id="p.id" :data="p.data" /></template>
       <template #edge-mark="p"><MarkEdge :id="p.id" :data="p.data" /></template>
     </VueFlow>
-    <!-- X57（线 H，ADR-0089）：编辑层——拖动换带（只有色块跟手，原节点与线不动）；编辑工具——右键菜单与对话框 -->
-    <EditLayer
-      v-if="editing && positioned"
-      :positioned="positioned"
-      :rows="editRows"
-      :viewport="viewport"
-      :name-of="editName"
-      :stratum-name="stratumName"
-      :refusal="desk.edit.restratifyRefusal"
-      :preview="editPreview"
-      @draft="d => desk.edit.changes.setDragDraft(d)"
-      @drop="onEditDrop"
-    />
-    <EditTools v-if="editing" ref="editTools" />
-    <!-- 2-5（线 H；原型 16 号①）：AI 回合中画布只读——薄罩、顶部居中横幅带「停止」；拖动由编辑层给原因 -->
-    <div v-if="editing && desk.edit.aiBusy.value" class="ai-veil" aria-hidden="true" />
-    <div v-if="editing && desk.edit.aiBusy.value" class="ai-banner" role="status" data-testid="ai-banner">
-      AI 正在改这份设计 · 画布和清单只读
-      <button data-testid="ai-banner-stop" @click="desk.dialogue.stop()">停止</button>
-    </div>
-
     <div v-if="isEmpty" class="empty">这个模块没有子模块</div>
+    <div v-else-if="emptyClaim" class="empty empty-claim" data-testid="empty-claim">
+      <span
+        >这一层还没有描述关系 ·
+        <button class="link" data-testid="empty-claim-go" title="切到「代码 ▾ 只看依赖」，看代码里这一层的依赖（不自动切换）" @click="desk.code.open('fact')">
+          先看代码依赖 ›
+        </button></span
+      >
+    </div>
     <!-- L52（第二十三轮 R8）：布局失败或等得久时不留旧层——写明状态，失败给「重试」 -->
     <div v-if="desk.layoutFailure.value" class="layout-state failed" role="alert" data-testid="layout-failed">
       <span>这一层没排出来：{{ desk.layoutFailure.value }}</span>
@@ -901,121 +876,80 @@ const hiddenTargets = computed(() => {
     <div v-else-if="desk.layoutSlow.value" class="layout-state" role="status" data-testid="layout-slow">正在排布…</div>
     <!-- L48：画布右上角一列——图例在顶端，留痕与提示排在它下面，图例再长也不盖住它们；视图区收起时让出顶上的「视图 ›」胶囊（LY-12，--views-pill-h） -->
     <div class="top-right">
+      <!-- IA-87、IA-88（第二十九轮）：原则透镜 / 对比 / 覆盖——视口提示位一行 -->
+      <PrinciplePill />
       <Legend />
-      <div v-if="foldHint || structureCorner || tierHints.length || undeclared || undrawn?.total || hiddenRelationTypes || hiddenTargets" class="corner">
-        <!-- L61（ADR-0086）：「+N 条未画」只计带内直连与两端折进同一个「+N」的线；根层的层内关系写在层带头「层内 N」，不计入 -->
-        <div v-if="undrawn?.total" ref="undrawnBox" class="undrawn">
-          <button
-            class="undrawn-pill"
-            data-testid="undrawn-pill"
-            :data-count="undrawn.total"
-            :aria-expanded="undrawnOpen"
-            title="静息时没有线代表的本层关系（带内直连、折进「+N」的模块之间）；单击在矩阵里定位，并列出是哪几对（L61）"
-            @click="onUndrawn"
-          >
-            +{{ undrawn.total }} 条未画 ›
-          </button>
-          <ul v-if="undrawnOpen" class="undrawn-list" data-testid="undrawn-list" role="list">
-            <li v-for="p in undrawn.pairs" :key="`${p.from}=>${p.to}`">
-              <button
-                data-testid="undrawn-pair"
-                :data-pair="`${p.from}=>${p.to}`"
-                @click="locateUndrawn([p], `${nameOf(p.from)} → ${nameOf(p.to)} ${p.count} 条`)"
-              >
-                {{ nameOf(p.from) }} → {{ nameOf(p.to) }} <b>{{ p.count }}</b>
-              </button>
-            </li>
-          </ul>
-        </div>
-        <!-- L44 修订（ADR-0090 1-5、ADR-0091）：子模块多于七个又没分层时，画布角「这一级还没分层 · 据此起草 ›」——新建草图写入草案、对话预填（desk.draftStrata） -->
-        <div v-if="undeclared" class="fold-hint draft-corner" data-testid="undeclared-strata" :data-count="undeclared">
-          <button
-            class="link"
-            data-testid="draft-corner"
-            :disabled="!!desk.version || drafting"
-            title="子模块多于七个：按依赖方向起草一份分层草案（新建一张草图），对话里预填一句请 AI 给每层写名字与判据（ST-1、1-5）"
-            @click="draft(desk.positioned.value!.view.parentId)"
-          >
-            这一级还没分层 · 据此起草 ›
-          </button>
-          <span v-if="draftError" class="draft-error" role="alert" data-testid="draft-error">{{ draftError }}</span>
-        </div>
-        <div v-if="foldHint" class="fold-hint" data-testid="fold-hint">{{ foldHint }} 个模块，考虑标出核心</div>
+      <!-- IA-7（ADR-0095）：右上只有三类提示——「+N 条折叠中 ›」、一条筛选痕迹、条件出现的说明 -->
+      <div v-if="folded || quietDiff || filterTrace.length || foldHint || structureCorner?.note || tierHints.length || undeclared" class="corner">
+        <button
+          v-if="folded"
+          class="hint-pill folded-pill"
+          data-testid="folded-pill"
+          :data-count="folded.total"
+          title="两端都在这张图里、因折叠没画出的线；单击展开相关的层（IA-7①）"
+          @click="expandFolded"
+        >
+          +{{ folded.total }} 条折叠中 ›
+        </button>
+        <!-- CV-9（W2）：本层与代码有差异时的静息提示；N 与对照画布条同源（levelContrast.counts.places） -->
+        <button
+          v-if="quietDiff"
+          class="hint-pill folded-pill quiet-diff"
+          data-testid="quiet-diff"
+          :data-count="quietDiff.places"
+          title="代码 ▾ 是关：画布只画描述。单击打开对照，停在第 1 处"
+          @click="openQuietDiff"
+        >
+          本层与代码有 {{ quietDiff.places }} 处差异 · <span class="go">对照 ›</span>
+        </button>
+        <span v-if="filterTrace.length" class="hint-pill filter-trace" data-testid="filter-trace" :data-parts="filterTrace.join(' · ')">
+          已筛选：{{ filterTrace.join(' · ') }} ·
+          <button class="link" data-testid="filter-restore" title="撤掉全部筛选；单独恢复某一类在图例的淡色行" @click="restoreFilters">恢复</button>
+        </span>
+        <!-- IA-7③：条件出现的说明——写操作建议改为说明文字，执行交给智能体 -->
+        <div v-if="undeclared" class="fold-hint" data-testid="undeclared-strata" :data-count="undeclared">这一级还没分层（子模块多于七个）</div>
+        <div v-if="foldHint" class="fold-hint" data-testid="fold-hint">{{ foldHint }} 个模块，没有标出核心</div>
         <div v-for="h in tierHints" :key="h" class="fold-hint" data-testid="tier-hint">{{ h }}</div>
         <div v-if="structureCorner?.note" class="structure-note" data-testid="structure-note">{{ structureCorner.note }}</div>
-        <button
-          v-if="structureCorner?.valueHidden"
-          class="type-only"
-          data-testid="value-hidden-corner"
-          title="「只看交互使用」开启时值使用档的束收起（B1）；单击关闭这个开关"
-          @click="structurePrefs.setInvokesOnly(false)"
-        >
-          值使用 {{ structureCorner.valueHidden }} 条已收起
-        </button>
-        <button
-          v-if="structureCorner?.coveredHidden"
-          class="type-only"
-          data-testid="covered-hidden-corner"
-          title="「只看未解释」开启时已解释的束（有交互覆盖，或形态是端口实现 / 子类 / 组装）收起（B4）；单击关闭这个开关"
-          @click="structurePrefs.setUncoveredOnly(false)"
-        >
-          已解释 {{ structureCorner.coveredHidden }} 条已收起
-        </button>
-        <button
-          v-if="hiddenRelationTypes"
-          class="type-only"
-          data-testid="filter-corner"
-          title="关系类型筛选隐藏了部分类别的交互（L8）；单击全部显示，图例的关系类型行可逐类切换"
-          @click="showAllTypes"
-        >
-          隐藏 {{ hiddenRelationTypes }} 类关系
-        </button>
-        <button
-          v-if="hiddenTargets"
-          class="type-only"
-          data-testid="current-only-corner"
-          title="「只看现状」开启：status 为目标态的模块及其后代不显示（L7）；单击显示全部"
-          @click="desk.setToggles({ currentOnly: false })"
-        >
-          目标态 {{ hiddenTargets }} 个模块已隐藏
-        </button>
       </div>
     </div>
-    <!-- L63（ADR-0086）：预算提示在画布下沿，一行；超出或有带被折叠时为提醒样式（原型 13、14 号） -->
-    <div
-      v-if="lineBudget"
-      class="line-budget"
-      :class="{ warn: lineBudget.warn }"
-      data-testid="line-budget"
-      :data-shown="lineBudget.shown"
-      :data-undrawn="lineBudget.undrawn"
-    >
-      <template v-if="lineBudget.warn">⚠ </template>{{ lineBudget.text }}
+    <!-- IA-5、IA-6、IA-8（ADR-0095，W3）：左下——预算提示（超出时）与状态行（选中时），不随缩放 -->
+    <div v-if="lineBudget?.over || statusLine" class="bottom-left">
+      <div
+        v-if="lineBudget?.over"
+        class="line-budget"
+        data-testid="line-budget"
+        :data-shown="lineBudget.shown"
+        :data-folded="lineBudget.folded"
+        :title="`静息常显的关系束 ${lineBudget.shown} 条（含参与者 ${lineBudget.actors} 条），超出预算 ${lineBudget.budget}；只提示，不收线`"
+      >
+        <span>这一层关系较多 · <button class="link" data-testid="budget-overview" @click="openOverview">关系总览 ›</button></span>
+        <button v-if="lineBudget.folded" class="link" data-testid="budget-folded" @click="expandFolded">另有 {{ lineBudget.folded }} 条折叠中 ›</button>
+      </div>
+      <div v-if="statusLine" class="status-line" data-testid="status-line">
+        <b>{{ statusLine.name }}</b>
+        <template v-if="statusLine.pull || statusLine.push">
+          ·
+          <span v-if="statusLine.pull" class="sq pull" />
+          <template v-if="statusLine.pull">牵动 {{ statusLine.pull }}</template>
+          <span v-if="statusLine.push" class="sq push" />
+          <template v-if="statusLine.push">依赖 {{ statusLine.push }}</template>
+        </template>
+        · <kbd>Esc</kbd> 清除
+      </div>
     </div>
-    <SketchMenu
-      v-if="menu"
-      :x="menu.x"
-      :y="menu.y"
-      :items="[
-        { key: 'design', label: '在此设计', disabled: !canDesignAt(desk, menu.id) },
-        { key: 'draft-strata', label: '据此起草分层', disabled: !canDraftAt(menu.id) },
-      ]"
-      @choose="onMenu"
-      @close="menu = null"
-    />
     <div v-if="stage?.hiddenCurrent" class="play-hint">
       当前步骤在本层不可见（两端都在本层之外）：
       <button class="link" @click="desk.goTo(desk.run.frameLevel.value!)">到能看到它的层次</button>
     </div>
 
-    <!-- CD-1：缩放胶囊（与回放胶囊同一行、同一样式，CD-7）；手势说明在胶囊旁，回放让位给回放胶囊（悬停胶囊仍可看到） -->
-    <div class="zoom">
+    <!-- CD-1：缩放胶囊（浏览在右下，原型 H1；回放时左下空着，回到左下给回放胶囊让出居中位，CD-7）；手势说明在悬停 -->
+    <div class="zoom" :class="{ 'at-left': desk.playing.value }">
       <div class="zoom-pill desk-pill" title="空格 + 拖动 = 平移，Ctrl + 滚轮 = 缩放">
-        <button title="放大" @click="zoomIn()">＋</button>
-        <button title="缩小" @click="zoomOut()">－</button>
+        <button title="放大" aria-label="放大" @click="zoomIn()">＋</button>
+        <button title="缩小" aria-label="缩小" @click="zoomOut()">－</button>
         <button title="适应画布" @click="fitNow()">适应</button>
       </div>
-      <span v-if="!desk.playing.value" class="gesture">空格 + 拖动 = 平移，Ctrl + 滚轮 = 缩放</span>
     </div>
   </div>
 </template>
@@ -1038,6 +972,31 @@ const hiddenTargets = computed(() => {
   place-content: center;
   color: var(--text-3);
   pointer-events: none;
+}
+
+.empty-claim {
+  /* CV-10：放在画布下方三分之一处，不压住这一层的模块（W3：说明在视口层） */
+  place-content: end center;
+  padding-bottom: 22vh;
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+.empty-claim > span {
+  padding: 6px 14px;
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: var(--pill-radius);
+  box-shadow: var(--card-shadow);
+}
+
+.empty-claim .link {
+  pointer-events: auto;
+  font-size: inherit;
+}
+
+.quiet-diff .go {
+  color: var(--accent);
 }
 
 .layout-state {
@@ -1094,17 +1053,6 @@ const hiddenTargets = computed(() => {
   pointer-events: none;
 }
 
-.draft-corner {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.draft-error {
-  color: var(--danger, #b42318);
-  font-size: 11px;
-}
-
 .corner {
   flex: none;
   display: flex;
@@ -1114,8 +1062,7 @@ const hiddenTargets = computed(() => {
   pointer-events: none;
 }
 
-.structure-note,
-.type-only {
+.structure-note {
   padding: 3px 10px;
   font-size: 12px;
   color: var(--text-2);
@@ -1123,11 +1070,6 @@ const hiddenTargets = computed(() => {
   border: 1px solid var(--card-border);
   border-radius: var(--pill-radius);
   box-shadow: var(--card-shadow);
-}
-
-.type-only {
-  pointer-events: auto;
-  cursor: pointer;
 }
 
 .fold-hint {
@@ -1140,101 +1082,123 @@ const hiddenTargets = computed(() => {
   pointer-events: none;
 }
 
-/* L61：「+N 条未画」胶囊（原型 1 号：虚线描边、圆角 14、12 px）与点开的清单 */
-.undrawn {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 4px;
+/* IA-7（ADR-0095）：右上提示位的胶囊——「+N 条折叠中 ›」（可点）与筛选痕迹（内有「恢复」） */
+.hint-pill {
+  padding: 3px 10px;
+  font-size: 12px;
+  color: var(--text-2);
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: var(--pill-radius);
+  box-shadow: var(--card-shadow);
+  white-space: nowrap;
   pointer-events: auto;
 }
 
-.undrawn-pill {
-  padding: 4px 11px;
-  font-size: 12px;
-  color: var(--text-2);
-  background: var(--surface);
-  border: 1px dashed #9aa3b0;
-  border-radius: 14px;
-  white-space: nowrap;
+.folded-pill {
   cursor: pointer;
 }
 
-.undrawn-pill:hover,
-.undrawn-pill[aria-expanded='true'] {
+.folded-pill:hover {
   border-color: var(--accent);
   color: var(--text);
 }
 
-.undrawn-list {
-  margin: 0;
-  padding: 4px;
-  list-style: none;
-  max-height: 240px;
-  overflow: auto;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.1);
+.hint-pill .link,
+.bottom-left .link {
+  font-size: inherit;
 }
 
-.undrawn-list button {
-  display: block;
-  width: 100%;
-  padding: 3px 8px;
-  font-size: 12px;
-  text-align: left;
-  color: var(--text-2);
-  background: none;
-  border: 0;
-  border-radius: 6px;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.undrawn-list button:hover {
-  background: var(--surface-2);
-  color: var(--text);
-}
-
-.undrawn-list b {
-  font-weight: 600;
-  color: var(--text);
-}
-
-/* L63：预算提示——画布下沿一行浅字（原型 13 号 10.5 px）；超出或有带折叠时琥珀胶囊（原型 14 号） */
-.line-budget {
+/* IA-5、IA-6、IA-8（W3）：左下一列——预算提示在上、状态行在下；视口层，不随缩放 */
+.bottom-left {
   position: absolute;
-  left: 16px;
-  bottom: 60px;
-  z-index: 4;
-  max-width: calc(100% - 32px);
-  font-size: 10.5px;
-  color: var(--text-3);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  left: 12px;
+  bottom: 12px;
+  z-index: 5;
+  max-width: calc(100% - 180px);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
   pointer-events: none;
 }
 
-.line-budget.warn {
-  padding: 5px 14px;
-  font-size: 11px;
-  color: #6b4e00;
-  background: #fff4e0;
-  border: 1px solid #e0b44b;
+.line-budget {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 4px 12px;
+  font-size: 12px;
+  color: var(--warning);
+  background: var(--warning-soft);
+  border: 1px solid #f0d9a8;
   border-radius: 14px;
+  pointer-events: auto;
+}
+
+.status-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  font-size: 12px;
+  color: var(--text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.status-line b {
+  color: var(--text);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.status-line .sq {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  box-sizing: border-box;
+}
+
+.status-line .sq.pull {
+  border: 2px solid var(--impact-in);
+}
+
+.status-line .sq.push {
+  border: 2px solid var(--impact-out);
+}
+
+.status-line kbd {
+  padding: 0 4px;
+  font:
+    11px ui-monospace,
+    'SF Mono',
+    Menlo,
+    monospace;
+  color: var(--text-2);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 4px;
 }
 
 .zoom {
   position: absolute;
-  left: 12px;
+  right: 12px;
   bottom: 12px;
   height: 40px;
   display: flex;
   align-items: center;
   gap: 4px;
   z-index: 5;
+}
+
+.zoom.at-left {
+  right: auto;
+  left: 12px;
 }
 
 .zoom-pill {
@@ -1260,14 +1224,6 @@ const hiddenTargets = computed(() => {
   background: var(--surface-2);
 }
 
-/* 空白处直接拖动即平移（Vue Flow 缺省 panOnDrag），按住空格拖动同样平移（缺省 panActivationKeyCode） */
-.zoom .gesture {
-  align-self: center;
-  margin-left: 6px;
-  font-size: 11.5px;
-  color: var(--text-3);
-  pointer-events: none;
-}
 /* 原型 16 号①：横幅 #1c2330 底、白字 12、圆角 16，顶部居中；薄罩 rgba(246,247,249,.35) 不挡指针（可看、可选、可下钻） */
 .ai-veil {
   position: absolute;

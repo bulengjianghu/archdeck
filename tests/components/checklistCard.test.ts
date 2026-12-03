@@ -80,35 +80,84 @@ async function setup(sketch = SKETCH) {
   return { desk, global, accepted }
 }
 
-describe('LY-22 检查单条目', () => {
-  it('勾只给「需要你做的事」，带第 N 轮；每条可展开、可跳；记录类给补草图 / 作废', async () => {
+describe('LY-22、IA-34 检查单条目（第二十八轮：只显示、由智能体处理）', () => {
+  it('每条：类别 · 结论（可展开）、一句「待…」、复制引用；没有勾、没有「不用做了 / 补草图 / 作废」；卡头写「只显示 · 由智能体处理」', async () => {
     const { global } = await setup()
     const w = mount(ChecklistCard, { global })
     mounted.push(w)
     const rows = w.findAll('[data-testid="check-item"]')
     expect(rows).toHaveLength(2)
+    expect(w.find('[data-testid="checklist-head"]').text()).toContain('只显示 · 由智能体处理')
     const handoff = w.find('[data-check="handoff"]')
-    expect(handoff.find('[data-testid="check-done"]').exists()).toBe(true)
     expect(handoff.text()).toContain('第 1 轮')
-    expect(w.find('[data-check="record"] [data-testid="check-done"]').exists()).toBe(false)
-    expect(w.find('[data-testid="record-fill"]').exists()).toBe(true)
-    expect(w.find('[data-testid="record-void"]').exists()).toBe(true)
-    expect(w.findAll('[data-testid="check-jump"]')).toHaveLength(2)
+    expect(handoff.find('[data-testid="check-waiting"]').text()).toBe('待你在对话里决定，智能体记录')
+    for (const id of ['check-done', 'handoff-dropped', 'record-fill', 'record-void', 'drift-refresh', 'drift-keep', 'explainer-generate-all'])
+      expect(w.find(`[data-testid="${id}"]`).exists(), id).toBe(false)
+    expect(w.findAll('[data-testid="copy-ref"]')).toHaveLength(2)
     const text = handoff.find('button.text')
     await text.trigger('click')
     expect(text.attributes('aria-expanded')).toBe('true')
   })
-  it('「不用做了」与「这条作废」落盘后条目消失，检查单全绿', async () => {
+})
+
+describe('验收 #20、#15：检查单里「说一说」一行与右侧认可前说一说同一份', () => {
+  it('没说过 → 还没说；说了还差 → 「还差 N 条：升维 2 条」（按条数说）；三项都说到 → 已说到', async () => {
     const { desk, global } = await setup()
     const w = mount(ChecklistCard, { global })
     mounted.push(w)
-    await w.find('[data-testid="handoff-dropped"]').trigger('click')
-    await flushPromises()
-    expect(desk.record.notes.value.handoffs[0]).toMatchObject({ outcome: 'dropped', round: 1 })
-    await w.find('[data-testid="record-void"]').trigger('click')
-    await flushPromises()
-    expect(desk.edit.checklist.value!.green).toBe(true)
-    expect(w.find('[data-testid="checklist-head"]').text()).toContain('认可前检查全绿')
+    const row = () => w.find('[data-testid="check-say"]')
+    expect(row().attributes('data-state')).toBe('none')
+    expect(row().text()).toContain('说一说：还没说')
+    desk.say.startApprove('d', 'D')
+    desk.say.dispatch({ type: 'send', turn: 't1', text: '我的理解' })
+    const resp = (elevation: { to: string; note: string }[]) => ({
+      kind: 'say',
+      response: {
+        round: 1,
+        coverage: { ok: true, missing: [] },
+        consistency: { ok: true, conflicts: [] },
+        elevation: { ok: !elevation.length, suggest: elevation },
+        focus: [],
+        undecided: [],
+        done: !elevation.length,
+      },
+    })
+    desk.say.dispatch({
+      type: 'event',
+      event: {
+        turn: 't1',
+        type: 'done',
+        blocks: [
+          resp([
+            { to: 'SP1', note: '一' },
+            { to: 'SP2', note: '二' },
+          ]),
+        ],
+      } as never,
+    })
+    await w.vm.$nextTick()
+    expect(row().attributes('data-state')).toBe('open')
+    expect(row().text()).toContain('说一说：还差 2 条：升维 2 条')
+    desk.say.dispatch({ type: 'send', turn: 't2', text: '再说' })
+    desk.say.dispatch({ type: 'event', event: { turn: 't2', type: 'done', blocks: [resp([])] } as never })
+    await w.vm.$nextTick()
+    expect(row().attributes('data-state')).toBe('done')
+    expect(row().text()).toContain('说一说：三项都说到了')
+  })
+})
+
+describe('E7（第二十九轮，87 §5 第 4 项）检查单接「依据 ›」', () => {
+  it('关模块或关系的条目带「依据 ›」，锚点按打开的设计补上下文（@design:<ID>）', async () => {
+    const { desk, global } = await setup()
+    const w = mount(ChecklistCard, { global })
+    mounted.push(w)
+    const ev = w.find('[data-check="handoff"] [data-evidence]')
+    expect(ev.attributes('data-evidence')).toBe('m:core.a.x')
+    expect(desk.basis.anchorOf('m:core.a.x')).toBe('m:core.a.x@design:d')
+    const opened: string[] = []
+    desk.basis.open = (key: string) => void opened.push(key)
+    await ev.find('[data-testid="evidence-open"]').trigger('click')
+    expect(opened).toEqual(['m:core.a.x'])
   })
 })
 

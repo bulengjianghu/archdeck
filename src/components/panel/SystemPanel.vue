@@ -5,7 +5,7 @@
  * 核对：三行结论——证实（未证实 + 未解释，与模块同口径）、治理（违规新增在前、存量在后、模块环；端口孤立、共用件、可收紧基线为条目）、
  * 确认（系统的确认状态 · 核心模块已确认 N / M）；条目只写信号与数字，口径进悬停（PC-7）。清单全部折叠带计数、为 0 不出现（V15c）、按严重度排：
  * 违规、模块环、端口与查询副作用、共用件、未证实的关系、未解释的交互（GovernanceSection）、意图、演化、规模与来源（含代码事实的库存数：
- * 文件依赖、模块依赖、端口、子类、组装、外部依赖——这些不是健康度，PC-13 准入三问）、拦截记录、自上次确认以来的改动、确认。
+ * 文件依赖、模块依赖、端口、子类、组装、外部依赖——这些不是健康度，PC-13 准入三问）、拦截记录、自上次确认以来的改动（确认在 GIX：核对卡上每条「交给 GIX」，W4 A5）。
  * G22 的源码落后提醒是页面级胶囊，不进面板。
  */
 import { computed, ref } from 'vue'
@@ -152,7 +152,6 @@ const ledger = computed(() => f.ledger.value)
       <div data-sec="review.diff">
         <ReviewSection :id="sys.id" part="diff" fold />
       </div>
-      <ReviewSection :id="sys.id" part="confirm" fold />
     </ScopeCheckCard>
     <footer class="src muted">描述目录：{{ desk.modelDir.value }}</footer>
   </div>

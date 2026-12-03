@@ -254,7 +254,8 @@ const ROLE: Record<CarrierRole, string> = {
 }
 const NO = ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨']
 const nameOf = (id: string) => props.index.modules.get(id)?.name ?? id
-const DIFF_TAG: Record<string, string> = { none: '无承载', partial: '缺段', undescribed: '未解释', violation: '违规' }
+// CV-6、CV-26（批 4；CV-26 裁决不采纳首层括号）：差异详情首层四类人话；技术细分（无承载 / 缺段、已登记）在格的悬停与「依据 ›」
+const DIFF_TAG: Record<string, string> = { none: '缺代码依据', partial: '缺代码依据', undescribed: '没写进描述', violation: '违反规则' }
 const relText = (id: string) => {
   const r = props.index.relations.get(id)
   return r ? `${nameOf(r.from)} → ${nameOf(r.to)}` : id
@@ -329,7 +330,7 @@ const detail = computed(() => {
     .filter(x => x.d && (x.d.undescribed || x.d.violation))
     .map(({ k, d }) => {
       const [a, b] = k.split('->')
-      return { k, text: `${nameOf(a)} → ${nameOf(b)}`, tag: d!.undescribed ? '未解释' : d!.violation === 'known' ? '违规（已登记）' : '违规' }
+      return { k, text: `${nameOf(a)} → ${nameOf(b)}`, tag: d!.undescribed ? '没写进描述' : d!.violation === 'known' ? '违反规则（已登记）' : '违反规则' }
     })
   return {
     head:
@@ -349,9 +350,10 @@ const detail = computed(() => {
     title: bundle.value?.title ?? `${r.label} → ${col.label}`,
     count: bundle.value?.count ?? c.relations.length,
     tags: [
-      ...((bundle.value?.diff ?? c.diff)?.none ? [{ t: '无承载', w: 'red' }] : []),
-      ...((bundle.value?.diff ?? c.diff)?.partial ? [{ t: '缺段', w: 'amber' }] : []),
-      ...((bundle.value?.diff ?? c.diff)?.undescribed ? [{ t: '未解释', w: '' }] : []),
+      ...((bundle.value?.diff ?? c.diff)?.none || (bundle.value?.diff ?? c.diff)?.partial
+        ? [{ t: '缺代码依据', w: (bundle.value?.diff ?? c.diff)?.none ? 'red' : 'amber' }]
+        : []),
+      ...((bundle.value?.diff ?? c.diff)?.undescribed ? [{ t: '没写进描述', w: '' }] : []),
       ...((bundle.value?.upward ?? c.upward) ? [{ t: '向上', w: 'red' }] : []),
       ...(!bundle.value && first?.rel ? [{ t: first.rel.type === 'streams' ? '流' : (first.rel.via ?? first.rel.type), w: '' }] : []),
     ],
@@ -380,8 +382,7 @@ function toggleBand(id: string) {
   <div ref="root" class="mx-doc" :class="mode" :style="{ '--cell': `${cellPx}px` }" data-testid="matrix">
     <div class="head">
       <span class="follow">
-        跟随画布：<b>{{ follow.lens }}</b
-        >（{{ follow.hint }}）<template v-if="m.summary !== 'module' || grain === 'module'"> · {{ SUMMARY_TEXT[m.summary] }}</template>
+        <b>{{ follow.lens }}</b> · {{ follow.hint }}<template v-if="m.summary !== 'module' || grain === 'module'"> · {{ SUMMARY_TEXT[m.summary] }}</template>
       </span>
       <label class="couple"
         ><input :checked="m.couple" type="checkbox" data-testid="matrix-couple" @change="emit('update:couple', ($event.target as HTMLInputElement).checked)" />
@@ -480,12 +481,12 @@ function toggleBand(id: string) {
             <div class="d-sub">依赖</div>
             <div v-for="d in detail.deps" :key="d.k" class="d-seg">
               <span>{{ d.text }}</span
-              ><span class="tag" :class="d.tag === '未解释' ? '' : 'red'">{{ d.tag }}</span>
+              ><span class="tag" :class="d.tag === '没写进描述' ? '' : 'red'">{{ d.tag }}</span>
             </div>
           </template>
           <div class="d-btns">
             <button v-if="canvasCollapsed" class="btn" @click="emit('expandCanvas')">展开画布</button>
-            <button class="btn" @click="emit('showIo')">在输入输出里看</button>
+            <button class="btn" @click="emit('showIo')">看接口来去 ›</button>
           </div>
         </template>
       </aside>
@@ -502,15 +503,15 @@ function toggleBand(id: string) {
       <span><b class="lg-line"></b> 带的分界</span>
       <span v-if="!m.couple && lens !== 'fact'"><i class="lg-sw" :style="{ background: UPWARD_BG }"></i> 向上（不是控制反转的）</span>
       <template v-if="lens === 'contrast' && !m.couple">
-        <span><b class="red">无</b> 无承载</span>
-        <span><b class="amber">缺</b> 缺段（承载链断了一段）</span>
-        <span>┄ 未解释</span>
-        <span><b class="red">违</b> 违规（浅色为已登记）</span>
+        <span><b class="red">无</b> 缺代码依据（无承载）</span>
+        <span><b class="amber">缺</b> 缺代码依据（缺段）</span>
+        <span>┄ 没写进描述</span>
+        <span><b class="red">违</b> 违反规则（浅色为已登记）</span>
         <span>模块级、外部：算对得上</span>
       </template>
       <span v-if="lens === 'fact' && m.typeOnly">只引类型 {{ m.typeOnly }} 条未计入</span>
       <span>行合计 = 出 · 列合计 = 入</span>
-      <span v-if="lens === 'claim' && !m.couple">主张态不标未证实（看对照）</span>
+      <span v-if="lens === 'claim' && !m.couple">代码 ▾ 关时不标差异（打开对照看）</span>
     </div>
     <div v-if="tip" class="tip" role="tooltip" data-testid="matrix-tip">{{ tip }}</div>
   </div>

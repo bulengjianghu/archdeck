@@ -27,7 +27,10 @@ export const isOwnedFile = (path: string): boolean =>
   /^intent\/[^/]+\.ya?ml$/.test(path) ||
   /^designs\/[^/]+\/design\.ya?ml$/.test(path) ||
   /^designs\/[^/]+\/sketches\/[^/]+\.ya?ml$/.test(path) ||
-  /^(rules|source-ignore|reviewed)\.ya?ml$/.test(path)
+  /^(rules|source-ignore|reviewed)\.ya?ml$/.test(path) ||
+  // M34（第二十九轮）：原则目录人拥有、登记指纹（同骨架）
+  /^principles\/(goals|principles)\.ya?ml$/.test(path) ||
+  /^principles\/conclusions\/[^/]+\.ya?ml$/.test(path)
 
 /** 核验的偏差种类（X4） */
 export type SketchDeviationCode =
@@ -41,6 +44,8 @@ export type SketchDeviationCode =
   | 'sketch.missing-implementer'
   | 'sketch.not-applied'
   | 'sketch.not-removed'
+  /** SK-6（联调 48 C-3）：base→head 之间代码里新增、约定草图没覆盖的模块依赖（只在外部草图带 base 时出，warning） */
+  | 'sketch.unplanned'
 
 export type SketchSeverity = IssueSeverity | 'info'
 
@@ -68,6 +73,17 @@ export interface AcceptedDeviation {
   at?: string
 }
 
+/**
+ * 没核的草图关系（SK-5）：设计草图里待重连的（X16，pending）；外部草图里端点在版本和草图里都没有的（unknown-end，接入层列进 parseIssues）
+ */
+export interface SketchSkipped {
+  relation: string
+  reason: 'pending' | 'unknown-end'
+  /** unknown-end：找不到的端点 */
+  ends: string[]
+  at?: SourceLoc
+}
+
 /** 一张草图对一个版本的核验结果（X4） */
 export interface SketchCheck {
   /** 草图 ID */
@@ -83,6 +99,8 @@ export interface SketchCheck {
   counts: { error: number; warning: number; info: number }
   /** 一致：零 error 且提醒都已认可——归档与晋升的前提（X3） */
   consistent: boolean
+  /** SK-5：没核的关系（有才给） */
+  skipped?: SketchSkipped[]
 }
 
 /** X3：归档判定 */
@@ -113,6 +131,7 @@ export const SKETCH_DEVIATION_LABELS: Record<SketchDeviationCode, string> = {
   'sketch.missing-implementer': '草图声明的实现者没有',
   'sketch.not-applied': '血缘的来源仍在原处',
   'sketch.not-removed': '草图删掉的仍在',
+  'sketch.unplanned': '约定外的新连线',
 }
 
 // ── 草图的编辑与校验（X7、X7a–X7i，ADR-0024）──
@@ -292,6 +311,10 @@ export type SketchValidationCode =
   | 'sketch.via'
   /** X23：迁移期的 calls——「待分类」，只提示 */
   | 'sketch.unclassified'
+  /** X61（O4，第二十八轮 1a）：同一个关系 ID 在设计的另一张草图里指一条不同的边（两端或类型不同） */
+  | 'sketch.relation-id-conflict'
+  /** O4（同上）：同一对端点、同一类型的边在设计里画了不止一条（ID 不同） */
+  | 'sketch.duplicate-relation'
 
 /**
  * X14 两级：error 为格式错误（拦保存）；warning 为语义提示（不拦保存，拦「保存并交给 AI」与定稿）；

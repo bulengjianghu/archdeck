@@ -11,6 +11,7 @@ import { SKETCH_PATCH_KEYS as PATCH_KEYS } from '../intent/types'
 import { DIAGRAM_LIMITS } from './diagram'
 import { CITE_FIELDS, MAX_ANSWER_OPTIONS } from './protocol'
 import { explainSection, type ExplainContext, type ExplainSection } from './explainer'
+import { SAY_OUTPUT, saySection, type SayPackInput, type SayPackSection } from './say'
 
 /** 锚点（DA-2；第二十七轮 F4 扩到视图区的每种主语）：下一句话带着哪个主语；没有主语时为 none */
 export type Anchor =
@@ -32,8 +33,8 @@ export type Anchor =
 /** F4：锚点的种类（接入层校验请求用） */
 export const ANCHOR_KINDS = ['module', 'step', 'system', 'relation', 'pair', 'scenario', 'object', 'none'] as const
 
-/** 当前版本上的两种请求（DA-3、DA-4）与草图里的「改」（DA-6） */
-export type DialogueMode = 'ask' | 'renarrate' | 'edit'
+/** 当前版本上的两种请求（DA-3、DA-4）与草图里的「改」（DA-6）；AP-74（ADR-0100）：说一说 say */
+export type DialogueMode = 'ask' | 'renarrate' | 'edit' | 'say'
 
 /**
  * DL-51：设计里落盘的一轮（designs/<设计>/dialogue/transcript.jsonl 的一行）——请求（模式、锚点、文字、贴图）与结果（说完 / 出错 / 停止）。
@@ -70,8 +71,8 @@ export type TranscriptProposal =
       impact: { modules: number; direct?: number; dependents?: number; scenarios: number; fresh: boolean }
       /** DA-12：改动块里没收下的单条（「第 n 条：原因」），其余照常落了 */
       skipped?: string[]
-      /** X29（第二十三轮补丁 C23）：没落的张（整张回滚）——挂载点、原因、几条；其他张照常落了 */
-      failed?: { sheet: string; reason: string; ops: number }[]
+      /** X29（第二十八轮 1a O4 修订为按操作计）：没落的操作——所在的张、原因、条数（旧转录按张计）、第几条；其余照常落了 */
+      failed?: { sheet: string; reason: string; ops: number; op?: number }[]
       /** DL-67：这一轮写进设计记录的（接入层收尾时写的结果，页面并进来） */
       record?: TurnRecord
     }
@@ -150,6 +151,8 @@ export interface CodeFactsSummary {
 export interface RecentRound {
   question: string
   conclusion: string
+  /** DL-69（O4，第二十八轮 1a）：这一轮改动没落、没收下的原因与改法（原样，不截断）；全落了时省略 */
+  notLanded?: string[]
 }
 
 /** DL-69：设计里每轮带的记忆——设计记录全文（notes.yaml，接入层读盘）与最近 3 轮的摘要 */
@@ -176,6 +179,8 @@ export interface ContextPackInput {
   memory?: DesignMemory | null
   /** DL-82（R1）：设计里的图解材料（设计里每轮都带；接入层读） */
   explain?: ExplainContext | null
+  /** AP-74：说一说的材料（say 模式才有；规格 §15.2） */
+  say?: SayPackInput | null
 }
 
 interface ModuleSketch {
@@ -222,6 +227,8 @@ export interface ContextPack {
   boundaries: string[]
   /** DL-82（R1）：图解段——设计里每轮都带；要图解时按它出图解块（explainer） */
   explain?: ExplainSection
+  /** AP-74：说一说段（只在 say 模式） */
+  say?: SayPackSection
 }
 
 /**
@@ -292,7 +299,7 @@ const EDIT_INTENT = [
 ]
 
 const EDIT_RECORD = [
-  '设计记录（memory.record，notes.yaml）：讨论里定下的事用改动块里的记录操作写进去，与草图操作放在同一个 ops 里（不带 sketch）——记决定 {"op":"noteDecision","question":"问题","choice":"选了什么","options":["选项"]?,"why":"理由"?,"closes":"q<N>"?}（closes：这条决定了结哪条待定）、记血缘 {"op":"noteLineage","from":["旧 ID"],"to":["新 ID"],"kind":"move|merge|split","note":"一句说明"?}、记待定 {"op":"noteOpen","question":"问题","options":["选项"],"recommend":"推荐"}、结项 {"op":"closeOpen","id":"q<N>","decision":"d<N>"?}。人在这一轮拍板了取舍就记决定；搬移、合并、拆分了模块就记血缘（说清为什么）；提出了要人定的问题就记待定。记录不进改动编号、不能按号撤回，已有的条目不要重复记。',
+  '设计记录（memory.record，notes.yaml）：讨论里定下的事用改动块里的记录操作写进去，与草图操作放在同一个 ops 里（不带 sketch）——记决定 {"op":"noteDecision","question":"问题","choice":"选了什么","options":["选项"]?,"why":"理由"?,"closes":"q<N>"?,"supersedes":["d<N>"]?}（closes：这条决定了结哪条待定；supersedes：这条推翻或修正了哪几条已有决定——新决定和已有决定对同一个问题给出不同结论时必须填，被取代的那条在任务单和之后的上下文里只留一行）、记血缘 {"op":"noteLineage","from":["旧 ID"],"to":["新 ID"],"kind":"move|merge|split","note":"一句说明"?}、记待定 {"op":"noteOpen","question":"问题","options":["选项"],"recommend":"推荐"}、结项 {"op":"closeOpen","id":"q<N>","decision":"d<N>"?}。人在这一轮拍板了取舍就记决定；搬移、合并、拆分了模块就记血缘（说清为什么）；提出了要人定的问题就记待定。记录不进改动编号、不能按号撤回，已有的条目不要重复记。',
   '只写记录、不改草图时也用改动块：{"kind":"edit","summary":"记下决定","ops":[{"op":"noteDecision",…}]}。',
   '目标归人：设计目标（design.yaml 的 goal）只由人写，你不能改。认为目标要改时，在交给人块里给一条 {"text":"为什么要改目标（一句话）","goal":"改后的目标全文草稿"}，页面给人「采纳为目标」。',
   '能写进设计记录的（决定、血缘、待定）一律写进记录，不再列进交给人。',
@@ -304,6 +311,7 @@ const MEMORY_RULES = [
 ]
 
 const OUTPUT = {
+  say: [...SAY_OUTPUT],
   ask: [
     '一行一个 JSON：{"type":"text","text":…} 文本片段、{"type":"block","block":…} 结构化块、{"type":"done"} 结束。',
     `问答卡：{"kind":"answer","parts":[{"text":…,"cites":[{"module":…,"field":…}],"inferred":true?}],"options":[{"label":…,"plan":…}]?}；field 取 ${CITE_FIELDS.filter(f => f !== 'relation').join(' / ')}；引一条关系写 {"relation":"<关系 ID>"}（ID 取描述与上下文包里的）；原文由架构台填，不要抄写；推断出来的段写 inferred: true。`,
@@ -344,6 +352,21 @@ const SKETCH_WRITING = [
   '关系四类：queries / commands / notifies / streams；关系只写本层，一端可以是本层之外的模块。',
   '职责写「它负责什么、不负责什么」；不写实现细节。',
 ]
+
+/**
+ * DL-127（O15，第二十八轮 1a）：回答语言跟随用户——用户这句话里有中文（汉字）就用中文，否则跟随那句话的语言；
+ * 只有贴图、没有文字时按项目描述的语言（描述里有汉字即中文）。固定写进每一轮的输出约定（问、改、重讲都带），回答前自检。
+ */
+export type AnswerLanguage = 'zh' | 'same'
+const HAN = /\p{Script=Han}/u
+export function answerLanguage(text: string, project = ''): AnswerLanguage {
+  const t = text.trim()
+  return HAN.test(t) || (!t && HAN.test(project)) ? 'zh' : 'same'
+}
+export const LANGUAGE_RULE: Record<AnswerLanguage, string> = {
+  zh: '输出语言：用中文。问答卡的每一段、选项、梳理卡、机制图与图解里的文字、改动块的 summary、设计记录的问题与理由都用中文；代码标识、模块与关系 ID、文件路径照原样。交出前自检一遍：哪一段写成了英文就改写成中文再交，不要整段换成英文。',
+  same: '输出语言：跟用户这句话用同一种语言；代码标识、模块与关系 ID、文件路径照原样。交出前自检一遍语言是否一致。',
+}
 
 const BOUNDARIES = [
   '只读：不写任何文件，不改规则、确认记录、当前版本、草图文件（ADR-0063 §7.1）；草图里的改动只能以改动块交给架构台。',
@@ -477,13 +500,21 @@ export function buildContextPack(index: ModelIndex, input: ContextPackInput): Co
     facts: input.facts ?? null,
     notes: input.mode === 'renarrate' ? [...(input.notes ?? [])] : [],
     sketch: input.mode === 'edit' ? (input.sketch ?? null) : null,
-    memory: input.memory && input.mode !== 'renarrate' ? { record: input.memory.record, recent: input.memory.recent.slice(-MEMORY_LIMITS.rounds) } : null,
+    // 规格 §15.2：说一说的上下文只有 say-context、这一轮与上一轮的回应——不带设计记录与最近几轮
+    memory: input.memory && input.mode !== 'renarrate' && input.mode !== 'say' ? { record: input.memory.record, recent: input.memory.recent.slice(-MEMORY_LIMITS.rounds) } : null,
     writing: input.mode === 'edit' ? [...SKETCH_WRITING] : [],
     images: [...(input.images ?? [])],
     queries: [...AGENT_QUERIES],
-    output: [...OUTPUT[input.mode], ...(input.mode === 'renarrate' ? [] : ANSWER_STYLE), ...(input.memory && input.mode !== 'renarrate' ? MEMORY_RULES : [])],
+    output: [
+      // O15：语言放在最前面，每种请求都带
+      LANGUAGE_RULE[answerLanguage(input.text, `${index.model.system.name} ${index.model.system.description ?? ''}`)],
+      ...OUTPUT[input.mode],
+      ...(input.mode === 'renarrate' || input.mode === 'say' ? [] : ANSWER_STYLE),
+      ...(input.memory && input.mode !== 'renarrate' && input.mode !== 'say' ? MEMORY_RULES : []),
+    ],
     boundaries: [...BOUNDARIES],
-    ...(input.explain ? { explain: explainSection(input.explain) } : {}),
+    ...(input.explain && input.mode !== 'say' ? { explain: explainSection(input.explain) } : {}),
+    ...(input.mode === 'say' && input.say ? { say: saySection(input.say) } : {}),
   }
 }
 
@@ -492,6 +523,8 @@ export function packPrompt(pack: ContextPack): string {
   return [
     '你是架构台（h5p-arch-desk）里的对话助手。下面是这一轮的上下文包（JSON）。',
     '按 output 里的薄协议作答：只输出 JSON 行，不要输出别的文字。可以用只读工具读源码与运行 queries 里的查询。',
+    // O15：语言约定也放在包外的说明里（长上下文里最先读到）
+    pack.output[0]?.startsWith('输出语言：') ? pack.output[0] : '',
     '',
     JSON.stringify(pack, null, 2),
   ].join('\n')

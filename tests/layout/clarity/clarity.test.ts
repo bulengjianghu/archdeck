@@ -4,9 +4,9 @@
 import { describe, expect, it } from 'vitest'
 import { check, countFindings, KINDS, type CheckLine, type Counts } from './checker'
 import path from 'node:path'
-import { PROJECTS, checkFrozen as checkProject, frozenProject } from './frozen'
+import { PROJECTS, checkFrozen as checkProject, checkR28, frozenProject } from './frozen'
 import { pilotFrozenSourceAvailable } from '../../pilot-fixture'
-import { focusScene, measureClarity } from './scenes'
+import { focusScene, levelScenes, measureClarity, spreadSceneLabels } from './scenes'
 import { SELF } from '../../fixtures/frozen'
 import { ROOT_BAND, bandColumnsFor, bandTextBoxes } from '../../../src/layout/layout'
 import { FROZEN_MODEL_ROOT, frozenEnv } from '../../fixtures/frozen'
@@ -165,6 +165,61 @@ describe('L30 几何检查器', () => {
     ).toContain('onFrame')
   })
 
+  it('crossings（第二十九轮 F1，L73）：两条线在各自内部相交记一处；共端点、平行、只碰端点、同一对节点之间、离端点 16 px 内不算；一对线交叉两次记两处', () => {
+    const h = line('h', [
+      [0, 50],
+      [100, 50],
+    ])
+    const v = line(
+      'v',
+      [
+        [50, 0],
+        [50, 100],
+      ],
+      { ends: ['c', 'd'] },
+    )
+    const touch = line('t', [
+      [100, 50],
+      [100, 90],
+    ])
+    const par = line('p', [
+      [0, 60],
+      [100, 60],
+    ])
+    expect(kinds(check({ lines: [h, v], obstacles: [], frames: [] }))).toEqual(['crossings'])
+    expect(kinds(check({ lines: [h, touch, par], obstacles: [], frames: [] }))).not.toContain('crossings')
+    const zig = line(
+      'z',
+      [
+        [20, 0],
+        [20, 100],
+        [80, 100],
+        [80, 0],
+      ],
+      { ends: ['e', 'f'] },
+    )
+    const same = line('s', [
+      [50, 0],
+      [50, 100],
+    ])
+    expect(kinds(check({ lines: [h, { ...same, ends: ['b', 'a'] }], obstacles: [], frames: [] }))).not.toContain('crossings')
+    const nearTip = line(
+      'n',
+      [
+        [10, 40],
+        [10, 100],
+      ],
+      { ends: ['c', 'd'] },
+    )
+    expect(kinds(check({ lines: [h, nearTip], obstacles: [], frames: [] }))).not.toContain('crossings')
+    const twice = check({ lines: [h, zig], obstacles: [], frames: [] }).filter(f => f.kind === 'crossings')
+    expect(twice.map(f => f.ids)).toEqual([
+      ['h', 'z', '#1'],
+      ['h', 'z', '#2'],
+    ])
+    expect(countFindings([...twice, ...twice]).crossings).toBe(2)
+  })
+
   it('多个场景里同一组线的同一类问题只计一次', () => {
     const f = { kind: 'overlap' as const, ids: ['a', 'b'], at: { x: 0, y: 0 } }
     expect(countFindings([f, f]).overlap).toBe(1)
@@ -192,20 +247,22 @@ describe('L30 几何检查器', () => {
 // 依赖深度不画带、行按位置函数（没有代码事实时按交互推出）。验收 80 号 06b 修复（线不进并列窄带的带头一行、落点让开已有线头、并列带间的几条线落点错开）后再降一次。
 // 审核返修（86 S1、S4）：量具按产品布局输入量（7 列、安全区 700×660，分层总览按宽度换排）、聚焦时不画聚焦带的带对带淡线，全部重定；
 // 与第二十六轮旧画法在同一把新量具下的对比见 52 报告第十一节（「量具口径变化」与「画法回退」分开）。新旧数与来源见 plans/arch-desk-round27/52-B-canvas-report.md
+// 第二十九轮 F 线（线的整洁，round29/flines）全部重定：量具与画布同口径（模块对合成一条 W1 / IA-70、标签按画布散开、放不下的收进悬停）、
+// 新增第七类交叉（只数静息态）；同一把新量具下 cae63871 → 现在的对照与少数上升的原因见 plans/arch-desk-round29/30-flines-report.md
 const CLAIM: Record<(typeof PROJECTS)[number], Counts> = {
-  'h5p-arch-desk': { overlap: 85, arrows: 0, crossNode: 23, labels: 36, hug: 30, onFrame: 0 },
-  h5player: { overlap: 86, arrows: 1, crossNode: 3, labels: 38, hug: 63, onFrame: 0 },
-  'media-web-player': { overlap: 92, arrows: 1, crossNode: 13, labels: 42, hug: 64, onFrame: 0 },
+  'h5p-arch-desk': { overlap: 34, arrows: 0, crossNode: 17, labels: 11, hug: 12, onFrame: 0, crossings: 184 },
+  h5player: { overlap: 33, arrows: 0, crossNode: 0, labels: 7, hug: 13, onFrame: 0, crossings: 99 },
+  'media-web-player': { overlap: 48, arrows: 1, crossNode: 11, labels: 5, hug: 23, onFrame: 0, crossings: 66 },
 }
 const CLAIM_BARE: Record<(typeof PROJECTS)[number], Counts> = {
-  'h5p-arch-desk': { overlap: 85, arrows: 0, crossNode: 24, labels: 33, hug: 30, onFrame: 0 },
-  h5player: { overlap: 76, arrows: 1, crossNode: 8, labels: 28, hug: 72, onFrame: 0 },
-  'media-web-player': { overlap: 86, arrows: 1, crossNode: 16, labels: 47, hug: 70, onFrame: 0 },
+  'h5p-arch-desk': { overlap: 35, arrows: 0, crossNode: 17, labels: 11, hug: 12, onFrame: 0, crossings: 184 },
+  h5player: { overlap: 31, arrows: 0, crossNode: 4, labels: 5, hug: 20, onFrame: 0, crossings: 84 },
+  'media-web-player': { overlap: 54, arrows: 1, crossNode: 10, labels: 7, hug: 22, onFrame: 0, crossings: 71 },
 }
 const FACT: Record<(typeof PROJECTS)[number], Counts> = {
-  'h5p-arch-desk': { overlap: 7, arrows: 0, crossNode: 4, labels: 4, hug: 1, onFrame: 0 },
-  h5player: { overlap: 11, arrows: 0, crossNode: 4, labels: 11, hug: 8, onFrame: 0 },
-  'media-web-player': { overlap: 0, arrows: 0, crossNode: 0, labels: 3, hug: 3, onFrame: 0 },
+  'h5p-arch-desk': { overlap: 9, arrows: 0, crossNode: 2, labels: 0, hug: 0, onFrame: 0, crossings: 49 },
+  h5player: { overlap: 15, arrows: 0, crossNode: 0, labels: 2, hug: 3, onFrame: 0, crossings: 178 },
+  'media-web-player': { overlap: 1, arrows: 0, crossNode: 0, labels: 1, hug: 0, onFrame: 0, crossings: 8 },
 }
 
 /**
@@ -215,9 +272,9 @@ const FACT: Record<(typeof PROJECTS)[number], Counts> = {
  * 审核 I3（线 G，2026-11-20，在 A 的新布局 c7d90052 上）：标签再避开框标题（frameTitleBox）、横段可贴在线上下——h5p-arch-desk 标签互压 1 → 0、h5player 11 → 4，media 仍 1；剩下 h5player 的 4 处：app.plugins 两条到框外的线标签与框标题、相邻两标签，app.plugins.device 一处与框标题，infra.mus 一处压节点 buffer。
  */
 const CONTRAST: Record<(typeof PROJECTS)[number], Counts> = {
-  'h5p-arch-desk': { overlap: 1, arrows: 0, crossNode: 3, labels: 0, hug: 5, onFrame: 0 },
-  h5player: { overlap: 1, arrows: 0, crossNode: 0, labels: 2, hug: 1, onFrame: 0 },
-  'media-web-player': { overlap: 5, arrows: 0, crossNode: 2, labels: 0, hug: 0, onFrame: 0 },
+  'h5p-arch-desk': { overlap: 2, arrows: 0, crossNode: 4, labels: 0, hug: 1, onFrame: 0, crossings: 184 },
+  h5player: { overlap: 1, arrows: 0, crossNode: 0, labels: 2, hug: 1, onFrame: 0, crossings: 128 },
+  'media-web-player': { overlap: 6, arrows: 0, crossNode: 2, labels: 0, hug: 1, onFrame: 0, crossings: 66 },
 }
 
 describe('L30、L54 计数回归（冻结的夹具，只降不升）', () => {
@@ -240,6 +297,55 @@ describe('L30、L54 计数回归（冻结的夹具，只降不升）', () => {
       const { total } = await checkProject(p, { perspective: 'contrast' })
       for (const k of KINDS) expect({ kind: k, count: total[k] }).toEqual({ kind: k, count: Math.min(total[k], CONTRAST[p][k]) })
     }, 180000)
+})
+
+/**
+ * 第二十九轮 F7：第二十八轮收尾的自描述（cae63871，tests/fixtures/frozen/2026-12-02-r28，只有当前版本）——另一份 L54 夹具，
+ * 上限录于 round29/flines（与上面同一把量具；cae63871 的布局代码在这份夹具上：主张 88/0/22/11/39/215、事实 3/0/3/2/0/51）
+ */
+const R28: Record<'claim' | 'bare' | 'fact' | 'contrast', Counts> = {
+  claim: { overlap: 35, arrows: 0, crossNode: 18, labels: 8, hug: 16, onFrame: 0, crossings: 198 },
+  bare: { overlap: 43, arrows: 0, crossNode: 18, labels: 8, hug: 16, onFrame: 0, crossings: 223 },
+  fact: { overlap: 3, arrows: 0, crossNode: 3, labels: 0, hug: 0, onFrame: 0, crossings: 48 },
+  contrast: { overlap: 1, arrows: 0, crossNode: 4, labels: 1, hug: 1, onFrame: 0, crossings: 198 },
+}
+describe('L54 第二十八轮收尾的自描述（cae63871，只降不升）', () => {
+  const opts = { claim: { facts: true }, bare: { facts: false }, fact: { perspective: 'structure' }, contrast: { perspective: 'contrast' } } as const
+  for (const k of Object.keys(R28) as (keyof typeof R28)[])
+    it(
+      k,
+      async () => {
+        const { total } = await checkR28(opts[k])
+        for (const c of KINDS) expect({ kind: c, count: total[c] }).toEqual({ kind: c, count: Math.min(total[c], R28[k][c]) })
+      },
+      180000,
+    )
+})
+
+describe('L79 例外（终审 R-21）：量具与画布同口径，选中的线的标签 rank 0', () => {
+  it('根层逐条选中核心跨层边的一幅：那条线标为选中（与 withSpreadLabels 同：选中 → rank 0）', async () => {
+    const project = frozenProject(SELF)
+    const scenes = (await levelScenes(project, project.index.rootId, 'interaction'))!
+    const core = scenes.flatMap(sc => sc.lines.filter(l => l.id.startsWith('core:')))
+    expect(core.length).toBeGreaterThan(0)
+    expect(core.every(l => l.selected === true)).toBe(true)
+  }, 60000)
+  it('spreadSceneLabels：标签位整条压着节点时，选中的线不收、占原位；没选中的收进悬停（不量）', () => {
+    const pv = { view: { nodes: [], edges: [] }, nodes: new Map([['n', { x: -40, y: -40, w: 200, h: 80 }]]), edges: new Map(), coreEdges: new Map() } as never
+    const mk = (id: string, selected: boolean): CheckLine =>
+      line(
+        id,
+        [
+          [0, 0],
+          [120, 0],
+        ],
+        { label: { at: { x: 60, y: 0 }, text: '查询', w: 40 }, ends: ['p', 'q'], ...(selected ? { selected: true as const } : {}) },
+      )
+    const [sel] = spreadSceneLabels([mk('s', true)], pv)
+    expect(sel.label?.at).toEqual({ x: 60, y: 0 })
+    const [plain] = spreadSceneLabels([mk('t', false)], pv)
+    expect(plain.label).toBeUndefined()
+  })
 })
 
 describe('ADR-0091 验收（2-2、2-4）：根层选中 DeskState', () => {
@@ -288,7 +394,7 @@ describe('ADR-0091 验收（2-2、2-4）：根层选中 DeskState', () => {
 })
 
 describe('L53 清晰度进治理基线：比基线变了只提醒，由人推进', () => {
-  const t = (o: Partial<Counts> = {}): Counts => ({ overlap: 10, arrows: 0, crossNode: 1, labels: 0, hug: 5, onFrame: 0, ...o })
+  const t = (o: Partial<Counts> = {}): Counts => ({ overlap: 10, arrows: 0, crossNode: 1, labels: 0, hug: 5, onFrame: 0, crossings: 2, ...o })
   const base = { facts: t(), bare: t(), structure: t() }
 
   it('与基线相同：没有问题；基线没记清晰度（还没由人记过）：不比', () => {
@@ -307,6 +413,19 @@ describe('L53 清晰度进治理基线：比基线变了只提醒，由人推进
   it('变好为 clarity.fell 信息；有升有降时两条都给', () => {
     expect(clarityIssues({ ...base, structure: t({ hug: 0 }) }, base).map(i => [i.severity, i.code])).toEqual([['info', 'clarity.fell']])
     expect(clarityIssues({ ...base, facts: t({ hug: 0, overlap: 12 }) }, base).map(i => i.code)).toEqual(['clarity.grew', 'clarity.fell'])
+  })
+
+  it('第二十九轮 F1：基线没记交叉（旧基线）时交叉不比、只列一条 clarity.unrecorded 信息；记了以后交叉变多报 clarity.grew', () => {
+    const { crossings: _c, ...old } = t()
+    const oldBase = { facts: old as Counts, bare: old as Counts, structure: old as Counts }
+    const cur = { facts: t({ crossings: 40 }), bare: t({ crossings: 41 }), structure: t({ crossings: 5 }) }
+    const issues = clarityIssues(cur, oldBase)
+    expect(issues.map(i => [i.severity, i.code])).toEqual([['info', 'clarity.unrecorded']])
+    expect(issues[0].message).toContain('有代码事实的交叉 40')
+    expect(issues[0].message).toContain('arch baseline')
+    const grew = clarityIssues({ ...base, facts: t({ crossings: 3 }) }, base)
+    expect(grew.map(i => i.code)).toEqual(['clarity.grew'])
+    expect(grew[0].message).toContain('有代码事实的交叉 2 → 3')
   })
 
   it('源码读不到时当前没有 facts / structure 两组：那两组不比，只比无代码事实', () => {

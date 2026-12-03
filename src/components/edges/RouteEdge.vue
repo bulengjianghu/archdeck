@@ -75,8 +75,9 @@ const editNote = computed(() => {
   return { x: at.x + left, y: at.y - 8.5, w, text }
 })
 const pill = computed(() => {
-  const { label, dim, route, segments, warn, tones } = props.data
-  if (dim || !label || !route.label) return null
+  const { label, dim, route, segments, warn, tones, labelFolded, hovered, selected } = props.data
+  // F4：收进悬停的标签只在悬停或选中这条线时写
+  if (dim || !label || !route.label || (labelFolded && !hovered && !selected)) return null
   const parts: PillPart[] = tones?.length
     ? tones.map(t => ({ text: t.text, warn: t.tone !== 'plain', tone: t.tone }))
     : (segments ?? [{ text: label, warn: !!warn }])

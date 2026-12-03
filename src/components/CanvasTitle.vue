@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
- * 画布左上角的状态胶囊（TB-7–TB-9；第二十二轮 LY-5：面包屑移进画布页头）——「⚠ N 待办」胶囊（N = 全项目待办数，与竖栏徽标、待办页页头同一个数；
- * 单击切到侧栏待办页，侧栏关着就打开，LY-34，ADR-0092；原「问题」资料标签删除）、源码胶囊（G22）、
- * 非当前版本时的版本胶囊（× 回到当前版本，N11；有未保存改动时由项目视图的离开确认三选，X7a）。「我在哪」贴着画布放（C6）。
+ * 画布左上角的状态胶囊（TB-7–TB-9；第二十二轮 LY-5：面包屑移进画布页头）——源码胶囊（G22）、
+ * 非当前版本时的版本胶囊（× 回到当前版本，N11）。「我在哪」贴着画布放（C6）。
+ * 第二十八轮（PO-1，ADR-0098；E14）：GIX 角标撤掉——架构台不读 GIX、界面不出现 GIX。
  */
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -10,19 +10,12 @@ import { isCommitVersion, isIntentVersion, isSketchVersion } from '@/model'
 import { useDesk } from '@/state/inject'
 import SourceDeltaChip from './source/SourceDeltaChip.vue'
 import ContrastBar from './ContrastBar.vue'
-import { intentName } from './shared/labels'
-import { useTodo } from './tree/todoSource'
 
-const emit = defineEmits<{ todo: [] }>()
 const desk = useDesk()
 const route = useRoute()
 const router = useRouter()
 const v = desk.version
 
-const todo = useTodo(desk)
-/** LY-34：待办数（待确认 + 待修；提示不计入）；有待修的错误时胶囊标红 */
-const todoCount = computed(() => todo.project.value?.count ?? 0)
-const hasErrors = computed(() => (desk.rework.value?.counts.error ?? 0) > 0)
 /** G22、TB-8：只在当前版本下（提交 / 设计版本没有代码事实） */
 const source = computed(() => {
   const p = desk.files.payload.value
@@ -36,9 +29,9 @@ const versionChip = computed(() => {
     const c = desk.versions.commit.value
     return { label: `⎇ 提交 ${c?.short ?? v.commit.slice(0, 8)}`, title: [c?.hash ?? v.commit, c?.subject].filter(Boolean).join('\n') }
   }
-  if (isIntentVersion(v)) return { label: `✎ ${intentName(v.intent)}`, title: `持久草图 intent/${v.intent}.yaml` }
+  // 第二十八轮波 3 G（H12）：草图（设计的草图、长期约束）的身份与「退出」都在画布页头，画布上不再重复版本胶囊
+  if (isIntentVersion(v) || isSketchVersion(v)) return null
   const name = desk.versions.design.value?.name ?? v.design
-  if (isSketchVersion(v)) return { label: `✎ 草图 ${name}`, title: `设计「${name}」的草图` }
   return { label: `设计 ${name} · ${v.revision}`, title: `设计版本「${name}」的 ${v.revision}` }
 })
 const toCurrent = () => void router.push({ name: 'project', params: { project: desk.project! }, query: route.query })
@@ -46,16 +39,6 @@ const toCurrent = () => void router.push({ name: 'project', params: { project: d
 
 <template>
   <div class="canvas-title">
-    <button
-      v-if="todoCount"
-      class="canvas-chip issue-badge todo-pill"
-      :class="{ bad: hasErrors }"
-      data-todo-pill
-      :title="`${todoCount} 件要你处理（待确认 + 待修），单击在侧栏「待办」里看`"
-      @click="emit('todo')"
-    >
-      ⚠ {{ todoCount }} 待办
-    </button>
     <SourceDeltaChip :delta="source.delta" :unavailable="source.unavailable" />
     <span v-if="versionChip" class="canvas-chip version-chip" :title="versionChip.title" data-testid="version-chip">
       {{ versionChip.label }}
@@ -84,17 +67,19 @@ const toCurrent = () => void router.push({ name: 'project', params: { project: d
   pointer-events: auto;
 }
 
-.issue-badge {
+.gix-pill {
   font-weight: 600;
-  border-color: var(--warning);
-  background: var(--warning-soft);
-  color: var(--warning);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  text-decoration: none;
 }
 
-.issue-badge.bad {
-  border-color: var(--danger);
-  background: var(--danger-soft);
-  color: var(--danger);
+.gix-pill.off {
+  font-weight: 400;
+  border-color: var(--border);
+  background: var(--surface);
+  color: var(--text-2);
 }
 
 .version-chip {

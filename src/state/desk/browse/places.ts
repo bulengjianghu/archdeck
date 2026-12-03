@@ -53,3 +53,31 @@ export function stepMember(contrast: Pick<LevelContrast, 'places'> | null, sel: 
   const m = ms[next]
   return { kind: m.kind === 'relation' ? 'relation' : 'dep', id: m.id }
 }
+
+/**
+ * CV-7、TD-13（ADR-0096 决策 7 / ADR-0097 决策 1，第二十八轮批 4）：处 ↔ 件的互查——每一处列出它对应的待办（稳定键），核对里的件能回到它那一处。
+ * 处、条、件各有定义，不相加、不要求相等：一条交互成员对应 `unconfirmed:<关系>` 的件（若有）；依赖成员对应 `undescribed:<依赖>` 与落在同一对模块上的违规件
+ * （U6 合并的多依赖方违规 from 为 '*'，被依赖方相同即算）。只认 待确认 / 待修 两组（提示不算件，ADR-0093）。
+ */
+export interface PlaceTodo {
+  key: string
+  reworkId?: string
+  kind: string
+  pair?: { from: string; to: string }
+}
+export function todosOfPlace<T extends PlaceTodo>(place: LevelContrast['places'][number], items: readonly T[]): T[] {
+  const hit = (it: T) =>
+    place.members.some(m => {
+      if (m.kind === 'relation') return it.reworkId === `unconfirmed:${m.id}`
+      if (it.reworkId === `undescribed:${m.id}`) return true
+      if (it.kind !== 'violation' && it.kind !== 'order') return false
+      const [from, to] = m.id.split('->')
+      return !!it.pair && it.pair.to === to && (it.pair.from === from || it.pair.from === '*')
+    })
+  return items.filter(hit)
+}
+/** CV-7：一件待办在本层的第几处（从 0 起）；不在任何一处为 null */
+export function placeOfTodo(contrast: Pick<LevelContrast, 'places'> | null, item: PlaceTodo): number | null {
+  const i = contrast?.places.findIndex(p => todosOfPlace(p, [item]).length > 0) ?? -1
+  return i >= 0 ? i : null
+}

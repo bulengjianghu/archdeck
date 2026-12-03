@@ -65,8 +65,12 @@ describe('F2：束面板与画布同一个集合（冻结快照，根层 DeskSta
       view: shallowRef(view),
       selection: ref(null),
       select: () => {},
+      lens: ref('claim'),
+      lensAvailable: ref({ claim: null, contrast: null, fact: null }),
+      code: { todosAt: () => [], open: () => {} },
       facts: {
         contrast: computed(() => null),
+        report: computed(() => null),
         pairDeps: () => [],
         pairRelations: (p: string) => bundleRelations(index, view, p),
       },
@@ -74,8 +78,9 @@ describe('F2：束面板与画布同一个集合（冻结快照，根层 DeskSta
     const w = mount(PairPanel, { props: { id: pair }, global: { provide: { [DESK_STATE as symbol]: desk } } })
     const ids = bundleRelations(index, view, pair)!
     expect(w.findAll('[data-sec="pair.relations"] li')).toHaveLength(ids.length)
+    // IA-20：每条交互旁带「依据 ›」（r: 锚点）
     expect(w.find('.badges .muted').text()).toContain(`交互 ${ids.length}`)
-    const texts = w.findAll('[data-sec="pair.relations"] li button').map(b => b.text())
+    const texts = w.findAll('[data-sec="pair.relations"] li > button').map(b => b.text())
     const want = ids.map(id => index.relations.get(id)?.description?.slice(0, 48) ?? id)
     expect(texts.map(t => t.replace(/^\S+\s+/, '').trim())).toEqual(want.map(t => t.trim()))
   })

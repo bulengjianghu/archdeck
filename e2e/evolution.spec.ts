@@ -10,22 +10,22 @@ test('缺省关闭：没有角标与耦合线；开启「缺陷」热度后出�
   await openPanel(page) // 抽屉缺省收起（第二十轮 §4）
   await expandLegend(page)
   const panel = page.getByRole('region', { name: '图例' })
+  // IA-11：热度在「分析叠加」组（缺省收起）
+  await panel.getByTestId('legend-analysis-toggle').click()
   const heat = panel.getByRole('switch', { name: '演化热度' })
   await expect(heat).toHaveAttribute('aria-checked', 'false')
   await expect(page.locator('.heat-badge')).toHaveCount(0)
   await expect(page.locator('.edge-couple')).toHaveCount(0)
-  // L49：口径在「显示 ▾」——热度关着时只记下、不打开
-  await page.getByRole('button', { name: /^显示 ▾/ }).click()
-  await page.getByRole('group', { name: '热度口径' }).getByRole('button', { name: '缺陷' }).click()
-  await page.keyboard.press('Escape')
+  // IA-12：口径在图例热度行下面——热度关着时只记下、不打开
+  await panel.getByRole('group', { name: '热度口径' }).getByRole('button', { name: '缺陷' }).click()
   await expect(page.locator('.heat-badge')).toHaveCount(0)
   // L45：图例的热度行即开关，打开为记住的口径
   await heat.click()
   await expect(heat).toHaveAttribute('aria-checked', 'true')
-  await expect(heat).toContainText('缺陷')
+  await expect(panel.getByRole('group', { name: '热度口径' }).getByRole('button', { name: '缺陷' })).toHaveAttribute('aria-pressed', 'true')
   await expect(page.locator('.heat-badge').first()).toBeVisible()
   await expect(panel).toContainText('高（本层分档）')
-  await expect(page.getByTestId('display-summary')).toHaveAttribute('data-summary', new RegExp('热度：缺陷'))
+  await expect(panel.getByTestId('legend-analysis-on')).toContainText('开着 1 项')
   // 记在本地：刷新后仍开启
   await page.reload()
   await expect(page.locator('.vue-flow__node').first()).toBeVisible({ timeout: 20_000 })

@@ -55,7 +55,7 @@ export interface CodeDeps {
 }
 
 /** L53：几何检查器的六类（L30 ①–⑤，箭头叠是 ②） */
-export type ClarityKind = 'overlap' | 'arrows' | 'crossNode' | 'labels' | 'hug' | 'onFrame'
+export type ClarityKind = 'overlap' | 'arrows' | 'crossNode' | 'labels' | 'hug' | 'onFrame' | 'crossings'
 export type ClarityTally = Record<ClarityKind, number>
 /** L53：一个项目的三组计数：有代码事实的交互视角、没有代码事实的布局、结构视角；源码读不到时 facts 与 structure 为 null */
 export interface ClarityCounts {
@@ -768,6 +768,8 @@ export interface ContrastPlace {
   known: boolean
   /** 这一处的各类差异条数（K29：违规按条、未解释按依赖，兼有的两样各记） */
   counts: ContrastPlaceCounts
+  /** CV-6④（第二十八轮批 4）：这一对上不判定的交互条数（不是成员、不算差异、不算待修）；没有时省略 */
+  unjudged?: number
 }
 
 export interface LevelContrast {
@@ -787,11 +789,79 @@ export interface LevelContrast {
       covers: string[]
     }
   >
-  /** 条数；places 为处数 */
-  counts: { unproven: number; none: number; partial: number; undescribed: number; violations: number; knownViolations: number; unjudged: number; places: number }
+  /** 条数；places 为处数，members 为全部处的成员条数之和（对照画布条「本层差异 N 处（成员 M 条）」的 M，CV-7） */
+  counts: { unproven: number; none: number; partial: number; undescribed: number; violations: number; knownViolations: number; unjudged: number; places: number; members: number }
   /** 已排序：新的在前（含任一未登记成员）、已登记的在后；各组内按视图节点次序（from 在 view.nodes 的序，再 to） */
   places: ContrastPlace[]
   /** 「内 N」：子模块节点 ID → 它子树内部的差异条数（只数 none、partial、未解释、新违规）；没有差异的不在其中 */
   inner: Map<string, number>
 }
 
+
+// ── 定位图的内容（SL-1–SL-5，契约 X2）：模型层 sliceOf* 算出，导出脚本（present.canvas.export）只排布、画成 SVG ──
+
+export type SliceNodeRole = 'touched' | 'neighbor' | 'target'
+export type SliceLineState = 'existing' | 'target' | 'added' | 'removed'
+
+export interface SliceNode {
+  /** 模块 ID（X1：data-anchor = m:<ID>） */
+  id: string
+  name: string
+  role: SliceNodeRole
+  deviation?: true
+  violation?: true
+}
+
+export interface SliceLine {
+  /** X1：r:<关系 ID> 或 d:<从>-><到> */
+  anchor: string
+  from: string
+  to: string
+  kind: 'relation' | 'dep'
+  state: SliceLineState
+  deviation?: true
+  violation?: true
+  /** 线上的人话短标签（如「越层」「成环」「没描述」「×3」）；没有为空 */
+  label?: string
+  /** 悬停说明（人话） */
+  title: string
+}
+
+export interface SliceSpec {
+  title: string
+  nodes: SliceNode[]
+  lines: SliceLine[]
+}
+
+/**
+ * CV-6（ADR-0096 决策 6，第二十八轮批 4）：差异的四类首层人话——一个成员只归一类（成员相加 = 这一处的条数）：
+ * 交互（无承载、缺段）= 缺代码依据；依赖有违规（新的或已登记）= 违反规则（兼有未解释的仍归违规，副标签照写）；其余依赖 = 没写进描述。
+ * 第四类「暂时核不了」不是成员（不判定的交互，ContrastPlace.unjudged），只计数、不算待修。措辞与依据结论（EV-14）、核对分组（E2）同一套词。
+ */
+export type DiffClass = 'unproven' | 'undescribed' | 'violation'
+export const DIFF_CLASS_LABELS: Readonly<Record<DiffClass | 'unjudged', string>> = {
+  unproven: '缺代码依据',
+  undescribed: '没写进描述',
+  violation: '违反规则',
+  unjudged: '暂时核不了',
+}
+/** CV-6：成员的首层分类 */
+export const diffClassOf = (m: Pick<ContrastMember, 'kind' | 'diff'>): DiffClass => (m.kind === 'relation' ? 'unproven' : m.diff === 'violation' ? 'violation' : 'undescribed')
+/** CV-6：一组成员按四类计条（次序同 DIFF_CLASS_LABELS；为 0 的不列）；unjudged 另给（这一处不判定的交互） */
+export function diffClasses(members: readonly Pick<ContrastMember, 'kind' | 'diff'>[], unjudged = 0): { cls: DiffClass | 'unjudged'; label: string; count: number }[] {
+  const n: Record<DiffClass, number> = { unproven: 0, undescribed: 0, violation: 0 }
+  for (const m of members) n[diffClassOf(m)]++
+  const out = (['unproven', 'undescribed', 'violation'] as const).filter(c => n[c]).map(c => ({ cls: c, label: DIFF_CLASS_LABELS[c], count: n[c] }))
+  return unjudged ? [...out, { cls: 'unjudged' as const, label: DIFF_CLASS_LABELS.unjudged, count: unjudged }] : out
+}
+
+/** CV-8、W4-7（ADR-0096 能力去向）：「全部代码联系」的分组（一条模块依赖只进一组，判法 depGroupOf 在事实比对） */
+export type DepGroup = 'interaction' | 'value' | 'type' | 'assembly' | 'extends'
+/** W4-7：分组次序与组名（H5） */
+export const DEP_GROUPS: readonly { group: DepGroup; label: string }[] = [
+  { group: 'interaction', label: '交互使用' },
+  { group: 'value', label: '值' },
+  { group: 'type', label: '只引类型' },
+  { group: 'assembly', label: '组装' },
+  { group: 'extends', label: '继承' },
+]

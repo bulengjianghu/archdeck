@@ -42,6 +42,8 @@ export function createActions(i: ActionInputs) {
   const state: ShallowRef<ViewState> = shallowRef(i.initial)
   /** V12：最近一次三态切换映射不过去而清空的选中（面板说明原因）；下一次改变状态的动作即收回 */
   const droppedSelection = shallowRef<Selection | null>(null)
+  /** CV-5：被清空的原因（same-node / off-level） */
+  const droppedReason = shallowRef<'same-node' | 'off-level' | null>(null)
   /** 每次层次切换递增，界面据此决定是否适应画布 */
   const levelVersion = ref(0)
 
@@ -50,9 +52,10 @@ export function createActions(i: ActionInputs) {
     const idx = i.index.value
     if (!idx) return false
     const prev = state.value
-    const { state: next, history, dropped } = transition(prev, action, { index: idx, ...i.context() })
+    const { state: next, history, dropped, droppedReason: why } = transition(prev, action, { index: idx, ...i.context() })
     if (next === prev) return false
     droppedSelection.value = dropped ?? null
+    droppedReason.value = dropped ? (why ?? null) : null
     state.value = next
     if (next.levelId !== prev.levelId) levelVersion.value++
     i.project(next, idx, history)
@@ -82,7 +85,7 @@ export function createActions(i: ActionInputs) {
     openScenario: (id: string) => void dispatch({ type: 'openScenario', id }),
     closeScenario: () => void dispatch({ type: 'closeScenario' }),
     /** V17：切三态（不退出场景、不清影响面查询） */
-    setLens: (lens: Lens) => void dispatch({ type: 'setLens', lens }),
+    setLens: (lens: Lens, select?: Selection) => void dispatch({ type: 'setLens', lens, ...(select ? { select } : {}) }),
     /** 过渡用（G 合入时删除）：旧代码的「切到结构 / 交互视角」→ 事实 / 主张 */
     next: () => void dispatch({ type: 'next' }),
     prev: () => void dispatch({ type: 'prev' }),
@@ -105,7 +108,7 @@ export function createActions(i: ActionInputs) {
     },
   }
 
-  return { state, droppedSelection, levelVersion, dispatch, reloaded, ...ops }
+  return { state, droppedSelection, droppedReason, levelVersion, dispatch, reloaded, ...ops }
 }
 
 export type BrowseActions = ReturnType<typeof createActions>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
- * 「怎么读这张图」（W-10）：画布页头「⋯ → 怎么读这张图」打开的一页，按结构 / 交互 / 回放 / 对照与治理四组各一句话加示意（ADR-0031：结构图是依赖事实，交互图是四类交互），
- * 结构组另有「束与表面」「承载」两段（第八轮，C-27–C-29）；「读一条线」一段讲四类关系的一句定义、机制标签与两段标签位（ADR-0041、ADR-0058）；另一段讲三视角共享的通道（L18，文字与图例同源）；只讲概念，线型、颜色等具体图例在画布右上角的图例。
+ * 「怎么读这张图」（W-10）：画布页头「⋯ → 怎么读这张图」打开的一页，按事实（依赖）/ 主张（交互）/ 回放 / 对照与治理四组各一句话加示意（线的三态「主张 ｜ 对照 ｜ 事实」，ADR-0083 取代原「结构 ｜ 交互」视角），
+ * 事实组另有「束与表面」「承载」两段（第八轮，C-27–C-29）；「读一条线」一段讲四类关系的一句定义、机制标签与两段标签位（ADR-0041、ADR-0058）；另一段讲三态共享的通道（L18，文字与图例同源）；只讲概念，线型、颜色等具体图例在画布右上角的图例。
  * 「三问」「四修饰」与类型定义的讲解只在这里（L51，ADR-0056、ADR-0058）：图例「线」一节标题旁的「?」打开本页并定位到「读一条线」（section）；「⋯ → 快捷键」定位到「快捷键」一节（TB-5）。Esc 或单击遮罩关闭。
  */
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
@@ -40,7 +40,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true))
       </header>
       <p class="lead">本地架构工作台：<strong>看见</strong>结构与运行，<strong>对照</strong>描述与代码，<strong>守住</strong>规则与门禁。</p>
 
-      <div class="group" aria-label="结构">
+      <div class="group" aria-label="事实（依赖）">
         <svg viewBox="0 0 120 64" aria-hidden="true">
           <rect x="6" y="8" width="34" height="14" rx="3" class="node" />
           <rect x="80" y="8" width="34" height="14" rx="3" class="node" />
@@ -55,9 +55,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true))
           <path d="M70 42 L73 36 L77 40 Z" class="tri" />
         </svg>
         <div>
-          <h3>结构</h3>
+          <h3>事实（依赖）</h3>
           <p>
-            顶部「结构」：模块之间的依赖事实，从源码算出、不用人写——依赖一律虚线，看端点记号：开口箭头是使用（只引类型画点线、缺省收起；例外画得深而粗，其余安静），
+            画布页头「线：事实」：模块之间的依赖事实，从源码算出、不用人写——依赖一律虚线，看端点记号：开口箭头是使用（只引类型画点线、缺省收起；例外画得深而粗，其余安静），
             空心三角是继承，空心菱形 ◇
             是端口实现，实心菱形是组装。选中模块只看它直接和谁打交道（一跳），「改它牵动谁」在面板里点「影响面」查；块边的色条是不稳定度；只标违规。
           </p>
@@ -69,12 +69,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true))
           </p>
           <p class="sub" data-testid="guide-carrier">
             <b>承载</b>：每条交互都应由结构图上的一段元素级依赖撑着（直接 / 经端口 / 经总线 / 回调注册 /
-            经通道五种模板），逐段判定为齐全、模块级、缺段、无承载或外部； 交互视角选中一条交互时承载临时叠加在图上，缺的段画成警示色虚线、标「缺段」。
+            经通道五种模板），逐段判定为齐全、模块级、缺段、无承载或外部；选中一条交互时承载临时叠加在图上，缺的段画成警示色虚线、标「缺段」。
           </p>
         </div>
       </div>
 
-      <div class="group" aria-label="交互">
+      <div class="group" aria-label="主张（交互）">
         <svg viewBox="0 0 120 64" aria-hidden="true">
           <rect x="4" y="6" width="112" height="22" rx="4" class="band" />
           <rect x="12" y="11" width="34" height="12" rx="3" class="node" />
@@ -88,10 +88,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true))
           </defs>
         </svg>
         <div>
-          <h3>交互</h3>
+          <h3>主张（交互）</h3>
           <p>
-            顶部「交互」（缺省）：方框是模块、带是层、有向线是交互（颜色表类型，×N 是聚合了几条）；一次只看一层，双击下钻，带里的「+N」单击临时展开其余模块。
-            结构与交互两种视角节点位置不动，只换线。
+            画布页头「线：主张」（缺省）：方框是模块、带是层、有向线是描述里写的交互（颜色表类型，×N
+            是聚合了几条）；一次只看一层，双击下钻，带里的「+N」单击临时展开其余模块。 主张、对照、事实三态节点位置不动，只换线。
           </p>
         </div>
       </div>
@@ -131,9 +131,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true))
         <div>
           <h3>回放</h3>
           <p>
-            在画布页头「场景
-            ▾」或侧栏「场景」页选一个场景，交互视角就进入回放：交互图变成舞台、视图区出现时序图；逐步前进，每一步都是一次真实的调用或推送，下钻后步骤变细。✕
-            退出回放，留在交互视角。
+            在侧栏「场景」页选一个场景就进入回放：交互图变成舞台、视图区出现时序图；逐步前进，每一步都是一次真实的调用或推送，下钻后步骤变细。✕
+            退出回放，回到原来的画布。
           </p>
           <!-- CD-10：回放控制只在画布底部的胶囊里（不进时序图，D5） -->
           <p class="sub" data-testid="guide-replay">
@@ -157,8 +156,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true))
         <div>
           <h3>对照与治理</h3>
           <p>
-            交互视角下代码事实缺省叠加，只标异常、写在线中点：「未证实」是代码里找不到的关系，「未解释」是代码有而描述没写的依赖（画成依赖的虚线），
-            「违规」是基线外新增的违规（红色），↻ 是本层的环；所有问题汇总在导航树「问题」页签，可复制给 agent 返工。
+            画布页头「线：对照」看描述与代码事实的差异，只标异常、写在线中点：「未证实」是代码里找不到的关系，「未解释」是代码有而描述没写的依赖（画成依赖的虚线），
+            「违规」是基线外新增的违规（红色），↻ 是本层的环；要处理的事汇总在视图区的「核对」标签，画布上的模块挂 ⚠N。
           </p>
         </div>
       </div>
@@ -185,9 +184,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true))
         </div>
       </div>
 
-      <div class="shared" aria-label="视角与回放共享">
-        <h3>视角与回放共享</h3>
-        <p>箭头、颜色在结构、交互与回放里各有含义（看画布右上角的图例）；下面这些处处意思一样——实线是交互、虚线是依赖，异常写在线中点：</p>
+      <div class="shared" aria-label="三态与回放共享">
+        <h3>三态与回放共享</h3>
+        <p>箭头、颜色在主张、事实与回放里各有含义（看画布右上角的图例）；下面这些处处意思一样——实线是交互、虚线是依赖，异常写在线中点：</p>
         <ul>
           <li v-for="c in SHARED_CHANNELS" :key="c.key">{{ c.text }}</li>
         </ul>
@@ -213,7 +212,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true))
         </dl>
       </div>
 
-      <p class="foot muted">箭头、颜色与节点样式的完整图例在画布右上角的「图例」，随视角整组切换；有开关的行单击即切换显示，其余设置在工具栏「显示 ▾」。</p>
+      <p class="foot muted">箭头、颜色与节点样式的完整图例在画布右上角的「图例」，随线的三态整组切换；有开关的行单击即切换显示，其余设置在工具栏「显示 ▾」。</p>
     </section>
   </div>
 </template>

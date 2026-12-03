@@ -42,16 +42,30 @@ const commitBase = computed(() => {
 const previous = computed(() => desk.versions.baselines.value.previous)
 
 const counts = computed(() => (props.mode !== 'sketch' ? desk.versions.diff.value?.counts : undefined))
-/** 草图：全设计六类计数（随口径） */
+/** 草图：全设计六类计数（随口径），只列在弹层里——按钮上不写（IA-83，一件事一个数 ADR-0093：顶部计数在「改动」页） */
 const six = computed(() => (props.mode === 'sketch' && e.comparison.value ? sixCounts(e.comparison.value.counts) : null))
-/** 按钮上：新增 / 修改始终显示，合并 / 拆分 / 移动 / 删除只在非 0 时显示（弹层里六类都列） */
-const sixShown = computed(() => six.value?.filter(c => c.key === 'added' || c.key === 'changed' || c.n > 0) ?? [])
 const baseLabel = computed(() =>
   props.mode === 'sketch'
     ? SKETCH_BASES[sketchBase.value].label
     : props.mode === 'round' && desk.toggles.compareTo === 'previous' && previous.value
       ? `上一轮（${previous.value.label}）`
       : (desk.versions.baseline.value?.label ?? '当前版本'),
+)
+
+/**
+ * 第二十八轮波 3 G（H12）：信息条并进画布页头——草图的按钮写「基线 863c ▾」（aria-label 写全哈希），口径为相对当前版本时写「当前版本 ▾」；
+ * 后面不跟计数（IA-83 裁决：六类计数已在「改动」页顶部，一件事一个数，ADR-0093；弹层里照列）
+ */
+const sketchBaseCommit = computed(() => desk.versions.design.value?.base?.commit)
+const sketchLabel = computed(() =>
+  sketchBase.value === 'current' || e.baselineFallback.value || !sketchBaseCommit.value ? '当前版本' : `基线 ${sketchBaseCommit.value.slice(0, 4)}`,
+)
+const ariaLabel = computed(() =>
+  props.mode === 'sketch'
+    ? sketchBase.value === 'current' || !sketchBaseCommit.value
+      ? '对比当前版本，选择基线与变更标记'
+      : `基线 ${sketchBaseCommit.value}，选择基线与变更标记`
+    : `对比 ${baseLabel.value}，选择基线与变更标记`,
 )
 
 function onCommitBase(e: Event) {
@@ -80,13 +94,18 @@ onBeforeUnmount(() => {
 
 <template>
   <div ref="root" class="compare" aria-label="对比">
-    <button class="cmp-btn" :class="{ on: desk.toggles.showDiff }" :aria-expanded="open" aria-haspopup="dialog" @click="open = !open">
-      对比 {{ baseLabel
-      }}<template v-if="six">
-        ·
-        <b v-for="c in sixShown" :key="c.key" :class="[c.key, { zero: !c.n }]" :title="c.label">{{ c.mark }}{{ c.n }}</b>
-      </template>
-      <template v-else-if="counts">
+    <button
+      class="cmp-btn"
+      :class="{ on: desk.toggles.showDiff }"
+      :aria-expanded="open"
+      aria-haspopup="dialog"
+      :aria-label="ariaLabel"
+      data-testid="compare-btn"
+      @click="open = !open"
+    >
+      <template v-if="mode === 'sketch'">{{ sketchLabel }}</template
+      ><template v-else>对比 {{ baseLabel }}</template
+      ><template v-if="counts">
         ·
         <b class="add">+{{ counts.added }}</b>
         <b class="mod">~{{ counts.changed }}</b>
@@ -96,6 +115,7 @@ onBeforeUnmount(() => {
       ▾
     </button>
     <div v-if="open" class="pop" role="dialog" aria-label="对比设置">
+      <p v-if="mode === 'sketch' && desk.versions.design.value?.goal" class="goal" data-testid="design-goal">{{ desk.versions.design.value.goal }}</p>
       <div class="row bases" role="radiogroup" aria-label="对比基线">
         <template v-if="mode === 'commit'">
           <label>
@@ -150,6 +170,12 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.goal {
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: var(--text-2);
+  white-space: pre-line;
+}
 .compare {
   position: relative;
 }
@@ -182,11 +208,6 @@ onBeforeUnmount(() => {
 .split,
 .moved {
   color: var(--accent);
-}
-
-.cmp-btn b.zero {
-  color: var(--text-3);
-  font-weight: 400;
 }
 
 .mod,

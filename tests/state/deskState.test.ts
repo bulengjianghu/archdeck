@@ -60,7 +60,8 @@ describe('DeskState', () => {
     expect(desk.versions.sketchPrompt.value).toBe('# 按草图扩展：设计「d」')
     expect(desk.versions.baseline.value?.label).toBe('当前版本')
     expect(desk.versions.diff.value?.counts).toEqual({ added: 0, changed: 0, removed: 0, merged: 0, split: 0, renamed: 0, moved: 0, restratified: 0 })
-    expect(desk.write.canFeedback).toBe(false)
+    // PO-3（第二十八轮）：评审意见移出界面——写入分组里没有它
+    expect('feedback' in desk.write).toBe(false)
   })
 
   it('初始在根层次，视图为分层总览', async () => {
@@ -332,43 +333,39 @@ describe('DeskState · 提交版本（E5、E6）', () => {
   })
 })
 
-describe('DeskState · 写入人拥有的文件（B1–B4）', () => {
-  it('当前版本可加例外与忽略项、不能记评审意见；设计版本只能记评审意见；都交给注入的写入来源', async () => {
+describe('DeskState · 写入人拥有的文件（B1–B4；第二十八轮只写认可类，PO-3）', () => {
+  it('当前版本可加例外与忽略项（都带理由）；设计版本可认可偏差、写理由放行；评审意见、角色、归档不在界面上', async () => {
     const calls: string[] = []
     const writer = {
       ...NO_WRITER,
-      feedback: async (b: { design: string; revision: string; text: string }) => (
-        calls.push(`f:${b.design}/${b.revision}:${b.text}`),
-        { ok: true as const, file: 'd.yaml' }
-      ),
       allow: async (b: { from: string; to: string; reason: string }) => (
         calls.push(`a:${b.from}->${b.to}:${b.reason}`),
         { ok: true as const, file: 'rules.yaml' }
       ),
-      ignore: async (b: { pattern: string }) => (calls.push(`i:${b.pattern}`), { ok: true as const, file: 'source-ignore.yaml' }),
-      reviewed: async () => ({ ok: true as const, file: 'reviewed.yaml' }),
+      ignore: async (b: { pattern: string; reason: string }) => (calls.push(`i:${b.pattern}:${b.reason}`), { ok: true as const, file: 'source-ignore.yaml' }),
       accept: async (b: { design: string; deviation: string; reason: string }) => (
         calls.push(`c:${b.design}:${b.deviation}:${b.reason}`),
         { ok: true as const, file: 'design.yaml' }
       ),
-      archive: async (b: { design: string }) => (calls.push(`z:${b.design}`), { ok: true as const, file: 'design.yaml' }),
+      waive: async (b: { design: string; module: string; reason: string }) => (
+        calls.push(`w:${b.design}:${b.module}:${b.reason}`),
+        { ok: true as const, file: 'design.yaml' }
+      ),
     }
     const cur = createDeskState(async () => ({ dir: 'x', files: sampleFiles() }), { writer })
-    expect([cur.write.canEditRules, cur.write.canFeedback]).toEqual([true, false])
-    expect(await cur.write.feedback('x')).toMatchObject({ ok: false })
+    expect(cur.write.canEditRules).toBe(true)
+    expect(['feedback', 'role', 'archive'].filter(k => k in cur.write)).toEqual([])
     await cur.write.allow({ from: 'app', to: 'infra', reason: '过渡期' })
-    await cur.write.ignore('docs/*')
+    await cur.write.ignore('docs/*', '文档不归模块')
     const design = createDeskState(async () => ({ dir: 'x', files: sampleFiles() }), { writer, version: { design: 'next', revision: 'r2' } })
-    expect([design.write.canEditRules, design.write.canFeedback]).toEqual([false, true])
-    expect(await design.write.ignore('a')).toMatchObject({ ok: false })
-    await design.write.feedback('同意')
-    // X3、X4：认可偏差与归档只对设计版本打开的那个设计
+    expect(design.write.canEditRules).toBe(false)
+    expect(await design.write.ignore('a', 'x')).toMatchObject({ ok: false })
+    // X4、W4-2：认可偏差与写理由放行只对设计版本打开的那个设计
     expect(await cur.write.accept('missing-relation:r', 'x')).toMatchObject({ ok: false })
-    expect(await cur.write.archive()).toMatchObject({ ok: false })
+    expect(await cur.write.waive('m', 'x')).toMatchObject({ ok: false })
     await design.write.accept('missing-relation:r', '经注入')
-    await design.write.archive()
-    expect(calls.slice(-2)).toEqual(['c:next:missing-relation:r:经注入', 'z:next'])
-    expect(calls).toEqual(['a:app->infra:过渡期', 'i:docs/*', 'f:next/r2:同意', 'c:next:missing-relation:r:经注入', 'z:next'])
+    await design.write.waive('app', '新核心，下一批接调用方')
+    expect(calls).toEqual(['a:app->infra:过渡期', 'i:docs/*:文档不归模块', 'c:next:missing-relation:r:经注入', 'w:next:app:新核心，下一批接调用方'])
   })
 })
 

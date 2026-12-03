@@ -1,0 +1,1789 @@
+# 结论 · 界面组织（主题 workspace）：从历史 ADR 抽出（第二十九轮 C2 回填，ADR-0099；04 §3.12）。
+# 来源（只读）挂在 source 上；之后只经设计修订 / 取代（E3）。人拥有（CL-14）：由人 arch own 登记。
+conclusions:
+  - id: 0006-1
+    name: 分屏方向可选默认左右
+    theme: workspace
+    versions:
+      - v: 1
+        text: 运行视角下结构图与时序图可左右或上下分屏，默认左右，方向比例按项目记在本地
+        basedOn: [ SP1 ]
+        state: current
+        at: 2026-10-20
+    source:
+      - doc: docs/adr/0006-workbench-navigation.md
+        heading: [ 结论, 1. 分屏方向可选，默认左右 ]
+        fp: c6a7181562d1
+        conclusionFp: a0e1072d6790
+  - id: 0006-3
+    name: 导航树与画布同步
+    theme: workspace
+    versions:
+      - v: 1
+        text: 左侧导航树列模块层级与步骤大纲，与画布、时序图同步高亮，操作复用已有动作
+        basedOn: [ SP1, SP4 ]
+        rules: [ T2, T3, T4, T6, T7, T8 ]
+        state: current
+        at: 2026-10-20
+    source:
+      - doc: docs/adr/0006-workbench-navigation.md
+        heading: [ 结论, 3. 导航树 ]
+        fp: 695fff01e9d0
+        conclusionFp: 05419e77ebb9
+  - id: 0006-7
+    name: 层次改变才进历史
+    theme: workspace
+    versions:
+      - v: 1
+        text: 跳转与定位只在层次改变时进浏览器历史，层次不变只替换地址
+        basedOn: [ SP1 ]
+        rules: [ N10 ]
+        state: current
+        at: 2026-10-20
+    source:
+      - doc: docs/adr/0006-workbench-navigation.md
+        heading: [ 实现者提出的细化（来源「议」，负责人已确认） ]
+        fp: c88aceaf9a94
+        conclusionFp: 75cbfa04561d
+  - id: 0007-5
+    name: 文件也是一种选中
+    theme: workspace
+    versions:
+      - v: 1
+        text: 文件是一种选中，选中模块高亮其文件，选中文件把归属模块投影到当前层次高亮
+        basedOn: [ SP1 ]
+        rules: [ G13, G14, G16 ]
+        state: current
+        at: 2026-10-20
+    source:
+      - doc: docs/adr/0007-source-files.md
+        heading: [ 结论, 5. 文件也是一种选中 ]
+        fp: 22f084eb42c8
+        conclusionFp: 50b5df3aeee6
+  - id: 0007-6
+    name: 源码只读预览
+    theme: workspace
+    versions:
+      - v: 1
+        text: 源代码以只读带行号的高亮预览打开，和时序图同为资料页签
+        basedOn: [ SP1, SP2 ]
+        rules: [ G15, G17 ]
+        state: current
+        at: 2026-10-20
+    source:
+      - doc: docs/adr/0007-source-files.md
+        heading: [ 结论, 6. 代码预览和时序图共用分屏右侧那一栏（副栏） ]
+        fp: 5d953a0be8d5
+        conclusionFp: ccd9fb21837d
+  - id: 0008-5
+    name: 面板可浮动与信息卡
+    theme: workspace
+    versions:
+      - v: 1
+        text: 属性面板可固定或浮动，悬停泳道与消息弹出信息卡
+        basedOn: [ SP4 ]
+        state: current
+        at: 2026-10-21
+    source:
+      - doc: docs/adr/0008-run-view-focus.md
+        heading: [ 结论, 5. 属性面板可浮动、信息卡、专注（W-1、W-8、W-9） ]
+        fp: 3d9814fe01d8
+        conclusionFp: f5a6403b5840
+  - id: 0008-7
+    name: 步骤面板先答做什么
+    theme: workspace
+    versions:
+      - v: 1
+        text: 步骤面板先回答作用、输入、输出，再列数据结构、接口、端点与出处
+        basedOn: [ SP1 ]
+        state: current
+        at: 2026-10-21
+    source:
+      - doc: docs/adr/0008-run-view-focus.md
+        heading: [ 结论, 2. 焦点突出与步骤面板（R15、F7、D-5） ]
+        fp: 93a6c125b9ba
+        conclusionFp: 61b43681c113
+  - id: 0009-5
+    name: 取消悬停弹出与浮动
+    theme: workspace
+    versions:
+      - v: 1
+        text: 不用悬停弹出卡和原生提示框，属性面板不再浮动，详情只在面板看
+        basedOn: [ SP4 ]
+        state: current
+        at: 2026-10-21
+    supersedes: [ 0008-5 ]
+    source:
+      - doc: docs/adr/0009-sequence-readability.md
+        heading: [ 结论, 5. 取消悬停弹出与浮动面板（删除 W-8、W-9，改 W-1） ]
+        fp: c673bfcaa397
+        conclusionFp: 998820c3bd78
+  - id: 0010-2
+    name: 副栏标题栏合一
+    theme: workspace
+    versions:
+      - v: 1
+        text: 副栏只有一栏标题栏，含页签、不可见提示、定位与方向切换，时序图不另设信息条
+        basedOn: [ SP4 ]
+        state: current
+        at: 2026-10-21
+    source:
+      - doc: docs/adr/0010-aside-bar-and-hover-reveal.md
+        heading: [ 结论, 2. 副栏标题栏合成一栏（W-4） ]
+        fp: 65cfc6fb20b6
+        conclusionFp: 1a782b3b077e
+  - id: 0012-1
+    name: 选中是唯一主语
+    theme: workspace
+    versions:
+      - v: 1
+        text: 选中是唯一且排他的主语，模块、关系、文件、步骤、场景都可选中，删除焦点
+        basedOn: [ SP4 ]
+        rules: [ V2 ]
+        state: current
+        at: 2026-10-21
+    supersedes: [ 0003-4 ]
+    source:
+      - doc: docs/adr/0012-unified-selection.md
+        heading: [ 结论, 1. 选中是唯一且排他的主语 ]
+        fp: 67d43db21221
+        conclusionFp: 93feefe237a4
+  - id: 0012-3
+    name: 进出场景与层次的选中
+    theme: workspace
+    versions:
+      - v: 1
+        text: 进入场景选中场景，运行视角 Esc 回到进度所在步骤，下钻选中被下钻模块，返回上级选中刚离开的模块
+        basedOn: [ 0012-1 ]
+        state: old
+        at: 2026-10-21
+      - v: 2
+        text: 进入场景选中场景，下钻选中被下钻模块，返回上级选中刚离开的模块（Esc 只取消选中，见 0020-11）
+        basedOn: [ 0012-1 ]
+        rules: [ R12, V3, V4, N2, N8 ]
+        state: current
+        at: 2026-12-03
+    supersedes: [ 0005-6 ]
+    source:
+      - doc: docs/adr/0012-unified-selection.md
+        heading: [ 结论, 3. 进入场景、Esc、层次切换 ]
+        fp: fbc4979a65c1
+        conclusionFp: 2280dfcb38c6
+  - id: 0012-5
+    name: 面板按选中分派
+    theme: workspace
+    versions:
+      - v: 1
+        text: 面板按当前选中挑一张对象面板，选中步骤用 step 表示、不写 sel
+        basedOn: [ 0012-1 ]
+        rules: [ V2 ]
+        state: current
+        at: 2026-10-21
+    source:
+      - doc: docs/adr/0012-unified-selection.md
+        heading: [ 结论, 5. 面板与 URL ]
+        fp: 56c4963af88e
+        conclusionFp: ef11b7e8ed36
+  - id: 0017-1
+    name: 开关与说明合一面板
+    theme: workspace
+    versions:
+      - v: 1
+        text: 画布显示开关与图例合成右下角可折叠的「显示」面板，开关和它的说明放在一起
+        basedOn: [ SP1 ]
+        state: current
+        at: 2026-10-22
+    source:
+      - doc: docs/adr/0017-display-panel.md
+        heading: [ 结论 ]
+        fp: 7335f152d9ae
+        conclusionFp: 958a735a241f
+  - id: 0017-2
+    name: 按视角只出现能用的开关
+    theme: workspace
+    versions:
+      - v: 1
+        text: 每个视角只出现能用的显示开关，不显示一排置灰的开关
+        basedOn: [ SP4 ]
+        rules: [ L9, L49 ]
+        state: current
+        at: 2026-10-22
+    source:
+      - doc: docs/adr/0017-display-panel.md
+        heading: [ 结论 ]
+        fp: 7335f152d9ae
+        conclusionFp: d9d99e08c15d
+  - id: 0017-3
+    name: 事实开关收进面板
+    theme: workspace
+    versions:
+      - v: 1
+        text: 代码事实开关收进面板，不可用时置灰并写明原因
+        basedOn: [ SP1 ]
+        state: current
+        at: 2026-10-22
+    source:
+      - doc: docs/adr/0017-display-panel.md
+        heading: [ 结论 ]
+        fp: 7335f152d9ae
+        conclusionFp: 57405b26ab91
+  - id: 0017-4
+    name: 非默认设置要露出
+    theme: workspace
+    versions:
+      - v: 1
+        text: 收起时列出非默认的显示设置，筛选不会被藏起来
+        basedOn: [ SP5 ]
+        rules: [ TB-3, L49 ]
+        state: current
+        at: 2026-10-22
+    source:
+      - doc: docs/adr/0017-display-panel.md
+        heading: [ 结论 ]
+        fp: 7335f152d9ae
+        conclusionFp: 470733c11e69
+  - id: 0017-5
+    name: 版本上下文不进显示设置
+    theme: workspace
+    versions:
+      - v: 1
+        text: 对比基线、标出变更留在设计信息条，专注、面板、缩放归窗口与视口操作
+        basedOn: [ SP1 ]
+        state: current
+        at: 2026-10-22
+    source:
+      - doc: docs/adr/0017-display-panel.md
+        heading: [ 结论 ]
+        fp: 7335f152d9ae
+        conclusionFp: b99087264e02
+  - id: 0017-7
+    name: 先设置后图例
+    theme: workspace
+    versions:
+      - v: 1
+        text: 面板里先放没有图例的设置，再放兼作开关的图例组
+        basedOn: [ SP1 ]
+        state: current
+        at: 2026-10-22
+    source:
+      - doc: docs/adr/0017-display-panel.md
+        heading: [ 第二轮：信息结构与排版（2026-10-22） ]
+        para: 2
+        fp: 36531183b8df
+        conclusionFp: 8d655276852d
+  - id: 0017-8
+    name: 图例按画布对象分组
+    theme: workspace
+    versions:
+      - v: 1
+        text: 图例按画布上的对象分组，一行一项、固定宽示意，正文不着类型色
+        basedOn: [ SP1 ]
+        rules: [ L45 ]
+        state: current
+        at: 2026-10-22
+    source:
+      - doc: docs/adr/0017-display-panel.md
+        heading: [ 第二轮：信息结构与排版（2026-10-22） ]
+        para: 2
+        fp: 36531183b8df
+        conclusionFp: c1dbb2315fd1
+  - id: 0017-9
+    name: 时序图约定归时序图
+    theme: workspace
+    versions:
+      - v: 1
+        text: 时序图的箭头约定放在时序图自己的图例里，不混进画布图例
+        basedOn: [ SP1 ]
+        rules: [ WS-10 ]
+        state: current
+        at: 2026-10-22
+    source:
+      - doc: docs/adr/0017-display-panel.md
+        heading: [ 第二轮：信息结构与排版（2026-10-22） ]
+        para: 2
+        fp: 36531183b8df
+        conclusionFp: b26a337afa3a
+  - id: 0017-10
+    name: 图例组各自折叠
+    theme: workspace
+    versions:
+      - v: 1
+        text: 图例各组可单独折叠，按视角记在本机；运行视角默认只展开回放
+        basedOn: [ SP4 ]
+        state: current
+        at: 2026-10-22
+    source:
+      - doc: docs/adr/0017-display-panel.md
+        heading: [ 第二轮：信息结构与排版（2026-10-22） ]
+        para: 2
+        fp: 36531183b8df
+        conclusionFp: 0318a539f95e
+  - id: 0017-12
+    name: 一个通道一组图例
+    theme: workspace
+    versions:
+      - v: 1
+        text: 图例组标题写明通道，主体可筛选、修饰另放读法卡片
+        basedOn: [ SP1, 0017-8 ]
+        state: current
+        at: 2026-10-22
+    source:
+      - doc: docs/adr/0017-display-panel.md
+        heading: [ 第三轮：一个通道一组（2026-10-22） ]
+        para: 2
+        fp: 9afcf44e42ca
+        conclusionFp: fe1c7f891a17
+  - id: 0017-14
+    name: 每条规则只讲一次
+    theme: workspace
+    versions:
+      - v: 1
+        text: 图例里每条读法只在一处出现，不在两组重复
+        basedOn: [ SP4 ]
+        state: current
+        at: 2026-10-22
+    source:
+      - doc: docs/adr/0017-display-panel.md
+        heading: [ 第三轮：一个通道一组（2026-10-22） ]
+        para: 2
+        fp: 9afcf44e42ca
+        conclusionFp: fedcfb84075d
+  - id: 0020-11
+    name: Esc 只取消选中
+    theme: workspace
+    versions:
+      - v: 1
+        text: Esc 只取消选中、不返回上级；返回上级只用 Backspace、面包屑与后退
+        basedOn: [ SP1 ]
+        rules: [ N9, V4 ]
+        state: current
+        at: 2026-10-22
+    source:
+      - doc: docs/adr/0020-local-workbench.md
+        heading: [ 修订：「议」规则的裁决（2026-10-22） ]
+        para: 4
+        fp: b652684ffbfe
+        conclusionFp: ffa3db0df4b2
+  - id: 0031-23
+    name: 选中束只聚焦两端
+    theme: workspace
+    versions:
+      - v: 1
+        text: 选中束或元素级边时只保留与其两端相连的边，其余变淡，与选中模块的影响面聚焦同一通道
+        basedOn: [ SP4 ]
+        rules: [ L21 ]
+        state: current
+        at: 2026-10-24
+    source:
+      - doc: docs/adr/0031-three-views-and-structure-view.md
+        heading: [ 修订（第八轮，2026-10-25）, 裁决 B：结构视角降噪 ]
+        fp: 660cd73431dd
+        conclusionFp: c031490e48e6
+  - id: 0032-6
+    name: 元素不是选中种类
+    theme: workspace
+    versions:
+      - v: 1
+        text: 表面元素可悬停，单击即选中所属模块并把面板「表面」一节滚到该元素，不新增选中种类、URL 不变
+        basedOn: [ SP4 ]
+        rules: [ V2, L20 ]
+        state: current
+        at: 2026-10-25
+    source:
+      - doc: docs/adr/0032-module-surface-and-carrier-chain.md
+        heading: [ 裁决, C. 模块表面 ]
+        fp: 857ba47fef39
+        conclusionFp: 23b46937ff80
+  - id: 0034-4
+    name: 关系面板说明置顶
+    theme: workspace
+    versions:
+      - v: 1
+        text: 选中关系时面板第一节是「说明」，没写的写「未写说明」；聚合边面板每条显示说明首句
+        basedOn: [ SP1 ]
+        rules: [ V13 ]
+        state: current
+        at: 2026-10-27
+    source:
+      - doc: docs/adr/0034-callback-and-reading-lines.md
+        heading: [ 裁决, 4. 说明置顶（V13） ]
+        fp: beabe3291731
+        conclusionFp: eee1dba5d9a2
+  - id: 0034-5
+    name: 悬停用白衬边
+    theme: workspace
+    versions:
+      - v: 1
+        text: 悬停边时这条边提到最上层、两端节点描边，不改选中、不进 URL、其余边不变淡
+        basedOn: [ SP4 ]
+        state: old
+        at: 2026-10-27
+      - v: 2
+        text: 悬停边改为白衬边加投影、线加粗，去掉强调色悬停晕
+        basedOn: [ SP4 ]
+        rules: [ L25 ]
+        state: current
+        at: 2026-10-27
+    source:
+      - doc: docs/adr/0034-callback-and-reading-lines.md
+        heading: [ 裁决, 5. 悬停看两端（L25） ]
+        fp: eee51fccc87f
+        conclusionFp: a0ea9733decc
+      - doc: docs/adr/0034-callback-and-reading-lines.md
+        heading: [ 修订（第十一轮，2026-10-27） ]
+        para: 2
+        fp: 0212ff20a037
+        conclusionFp: a0ea9733decc
+  - id: 0036-1
+    name: 选中不动位置
+    theme: workspace
+    versions:
+      - v: 1
+        text: 节点位置与尺寸只由描述和持久显示偏好决定，选中、悬停与展开只改高亮、端口与面板
+        basedOn: [ SP1, 0031-4 ]
+        rules: [ L20, V12 ]
+        state: current
+        at: 2026-10-27
+    source:
+      - doc: docs/adr/0036-stable-selection-surface-dots.md
+        heading: [ 裁决, 1. 位置与展开无关 ]
+        fp: 0bf4795dc22b
+        conclusionFp: b35d9f9a57c4
+  - id: 0036-4
+    name: 端口点悬停与单击
+    theme: workspace
+    versions:
+      - v: 1
+        text: 悬停端口点高亮落在点上的边与发起方，单击选中所属模块并定位面板，不新增选中种类
+        basedOn: [ 0032-6 ]
+        rules: [ V2 ]
+        state: current
+        at: 2026-10-27
+    source:
+      - doc: docs/adr/0036-stable-selection-surface-dots.md
+        heading: [ 裁决, 4. 悬停与单击（不新增选中种类） ]
+        fp: 841d8b4f6bf8
+        conclusionFp: 3d65bf826605
+  - id: 0037-1
+    name: 选中只聚焦一跳
+    theme: workspace
+    versions:
+      - v: 1
+        text: 选中模块只保留它自己、直接边与邻居，其余变淡；悬停在选中的一跳之上叠加悬停对象的一跳
+        basedOn: [ SP4 ]
+        rules: [ L27 ]
+        state: current
+        at: 2026-10-27
+    source:
+      - doc: docs/adr/0037-select-focus-and-impact-query.md
+        heading: [ 裁决, 1. 选中只做一跳聚焦，悬停叠加（L27） ]
+        fp: c4b7c39284d0
+        conclusionFp: 686fb3a42c85
+  - id: 0042-4
+    name: 面板首段合成说明
+    theme: workspace
+    versions:
+      - v: 1
+        text: 模块与层的面板第一节「说明」= 职责 + 一句话原则，原「抽象原则」一节并入
+        basedOn: [ SP1 ]
+        state: current
+        at: 2026-10-28
+    source:
+      - doc: docs/adr/0042-principles-three-levels.md
+        heading: [ 裁决 ]
+        fp: 8a433b105eac
+        conclusionFp: f63b89dde51d
+  - id: 0050-1
+    name: 五段通用骨架
+    theme: workspace
+    versions:
+      - v: 1
+        text: 选中任何对象面板都按头部、作用、需要注意、边界、证据与细节五段排，段序一致、不适用的段不出现
+        basedOn: [ SP1 ]
+        state: current
+        at: 2026-10-28
+    source:
+      - doc: docs/adr/0050-panel-skeleton.md
+        heading: [ 裁决 ]
+        fp: 91eeee1654fe
+        conclusionFp: 087e71c098f5
+  - id: 0050-2
+    name: 边界段随视角装内容
+    theme: workspace
+    versions:
+      - v: 1
+        text: 结构视角的边界段依次为对外接口、子模块、出入边、端口、指标与影响面、表面
+        basedOn: [ SP1 ]
+        state: current
+        at: 2026-10-28
+    source:
+      - doc: docs/adr/0050-panel-skeleton.md
+        heading: [ 裁决 ]
+        fp: 91eeee1654fe
+        conclusionFp: 6161866aaf0d
+  - id: 0050-3
+    name: 核对卡分项给结论
+    theme: workspace
+    versions:
+      - v: 1
+        text: 每类异常一行带计数、按严重度排，单击跳到对应节；清单与计数只取现有派生、不新算
+        basedOn: [ SP1, SP5 ]
+        state: old
+        at: 2026-10-28
+      - v: 2
+        text: 核对卡头给「N 项要看」的结论、固定分项、异常行下平铺条目，有异常自动展开；只取现有派生
+        basedOn: [ SP5, SP1 ]
+        rules: [ V15b, PC-2, PC-6, PC-7 ]
+        state: current
+        at: 2026-10-30
+    source:
+      - doc: docs/adr/0050-panel-skeleton.md
+        heading: [ 裁决 ]
+        fp: 91eeee1654fe
+        conclusionFp: e1572d5f4cc0
+      - doc: docs/adr/0053-panel-five-questions-and-contract.md
+        heading: [ 裁决, 二、选中面板：五问与三卡（R3，已实现） ]
+        para: 3
+        fp: e6c4cdff17e5
+        conclusionFp: e1572d5f4cc0
+  - id: 0050-4
+    name: 出入边按类型汇总
+    theme: workspace
+    versions:
+      - v: 1
+        text: 每个方向先一行按关系类型汇总，展开才逐条
+        basedOn: [ SP4 ]
+        state: current
+        at: 2026-10-28
+    source:
+      - doc: docs/adr/0050-panel-skeleton.md
+        heading: [ 裁决 ]
+        fp: 91eeee1654fe
+        conclusionFp: f2c70ea25bf8
+  - id: 0050-5
+    name: 证据归核对卡清单
+    theme: workspace
+    versions:
+      - v: 1
+        text: 证据与细节默认折叠且折叠必有计数，计数为 0 的节不出现
+        basedOn: [ SP4, SP5 ]
+        state: old
+        at: 2026-10-28
+      - v: 2
+        text: 原证据与细节全部归核对卡的折叠清单，折叠带计数，不丢信息
+        basedOn: [ SP5 ]
+        rules: [ V15c, PC-8 ]
+        state: current
+        at: 2026-10-30
+    source:
+      - doc: docs/adr/0050-panel-skeleton.md
+        heading: [ 裁决 ]
+        fp: 91eeee1654fe
+        conclusionFp: f4b668931427
+      - doc: docs/adr/0053-panel-five-questions-and-contract.md
+        heading: [ 裁决, 二、选中面板：五问与三卡（R3，已实现） ]
+        para: 3
+        fp: e6c4cdff17e5
+        conclusionFp: f4b668931427
+  - id: 0050-6
+    name: 头部徽标槽位表
+    theme: workspace
+    versions:
+      - v: 1
+        text: 面板头部徽标按固定次序，每槽至多一项，标签静息态至多 2 个其余收「+N」
+        basedOn: [ SP4 ]
+        state: current
+        at: 2026-10-28
+    source:
+      - doc: docs/adr/0050-panel-skeleton.md
+        heading: [ 裁决 ]
+        fp: 91eeee1654fe
+        conclusionFp: c265afe768e0
+  - id: 0050-8
+    name: 运行视角先答这次做了什么
+    theme: workspace
+    versions:
+      - v: 1
+        text: 运行视角下面板先答「在这次流程中做了什么」，模块信息在其后
+        basedOn: [ SP1 ]
+        rules: [ V6 ]
+        state: current
+        at: 2026-10-28
+    source:
+      - doc: docs/adr/0050-panel-skeleton.md
+        heading: [ 裁决 ]
+        fp: 91eeee1654fe
+        conclusionFp: ea8906d20292
+  - id: 0050-9
+    name: 理解卡首屏守
+    theme: workspace
+    versions:
+      - v: 1
+        text: 首屏可读按像素测量：前三段必须在首屏内，其余缺口只许变小
+        basedOn: [ SP4 ]
+        state: old
+        at: 2026-10-28
+      - v: 2
+        text: 理解卡默认展开并在首屏读完（首屏守），超出阈值收「+N」
+        basedOn: [ SP4 ]
+        rules: [ L46, PC-11 ]
+        state: current
+        at: 2026-10-30
+    source:
+      - doc: docs/adr/0050-panel-skeleton.md
+        heading: [ 裁决（负责人 2026-10-29，第十五轮待裁清单） ]
+        fp: acea2b7dc336
+        conclusionFp: 2870f7b1af22
+      - doc: docs/adr/0053-panel-five-questions-and-contract.md
+        heading: [ 裁决, 二、选中面板：五问与三卡（R3，已实现） ]
+        fp: 084461a38531
+        conclusionFp: 2870f7b1af22
+  - id: 0053-8
+    name: 理解卡答五问
+    theme: workspace
+    versions:
+      - v: 1
+        text: 选中对象的面板为理解、核对、相关资料三卡；理解卡答干什么、怎么分、怎么用、和谁协作、靠什么不乱五问
+        basedOn: [ SP1, 0053-1 ]
+        rules: [ V15, PC-1, PC-10 ]
+        state: current
+        at: 2026-10-30
+    supersedes: [ 0050-1, 0050-2, 0050-4 ]
+    source:
+      - doc: docs/adr/0053-panel-five-questions-and-contract.md
+        heading: [ 裁决, 二、选中面板：五问与三卡（R3，已实现） ]
+        fp: 084461a38531
+        conclusionFp: a8ae199836ef
+  - id: 0054-1
+    name: 导航、工作列、资料区三列
+    theme: workspace
+    versions:
+      - v: 1
+        text: 布局为导航、工作列、资料区三列，工具栏只属于工作列，资料区固定在右侧一列
+        basedOn: [ SP1 ]
+        state: current
+        at: 2026-10-30
+    supersedes: [ 0010-2, 0006-1 ]
+    source:
+      - doc: docs/adr/0054-workspace-props-and-dock.md
+        heading: [ 结论, 1. 三列：导航 | 工作列 | 资料区（WS-1） ]
+        fp: 27cc3983d8ca
+        conclusionFp: d5a72a29ddcf
+  - id: 0054-2
+    name: 属性栏并排或悬浮
+    theme: workspace
+    versions:
+      - v: 1
+        text: 属性栏固定 330px、只跟选中；并排还是悬浮由宽度推出、不存状态
+        basedOn: [ SP4 ]
+        state: current
+        at: 2026-10-30
+    supersedes: [ 0009-5 ]
+    source:
+      - doc: docs/adr/0054-workspace-props-and-dock.md
+        heading: [ 结论, 2. 属性栏：固定宽度、跟随选中、按空间并排或悬浮（WS-2、WS-3） ]
+        fp: 37f94c2326c6
+        conclusionFp: 623acb7206dd
+  - id: 0054-3
+    name: 视图与资料两类标签
+    theme: workspace
+    versions:
+      - v: 1
+        text: 资料区是多标签，单击打开预览标签（一组至多一个），双击固定，同一份资料只开一个标签
+        basedOn: [ SP1 ]
+        state: old
+        at: 2026-10-30
+      - v: 2
+        text: 视图标签按类型各一个、跟随主语、不设钉住；资料标签不跟随
+        basedOn: [ SP4 ]
+        rules: [ LY-8, LY-8a, LY-9 ]
+        state: current
+        at: 2026-11-07
+    source:
+      - doc: docs/adr/0054-workspace-props-and-dock.md
+        heading: [ 结论, 3. 资料区：多标签、预览标签、最多两组、不跟随选中（WS-4–WS-8） ]
+        fp: f566f8fc9653
+        conclusionFp: 29d0f9833690
+      - doc: docs/adr/0064-system-and-views.md
+        heading: [ 决策 ]
+        para: 2
+        fp: fe106ae85850
+        conclusionFp: 29d0f9833690
+  - id: 0054-5
+    name: 资料区不跟随选中
+    theme: workspace
+    versions:
+      - v: 1
+        text: 选中、悬停、移动进度都不改资料区，只有明确的「打开」动作打开资料
+        basedOn: [ SP1 ]
+        rules: [ G15 ]
+        state: current
+        at: 2026-10-30
+    source:
+      - doc: docs/adr/0054-workspace-props-and-dock.md
+        heading: [ 结论, 3. 资料区：多标签、预览标签、最多两组、不跟随选中（WS-4–WS-8） ]
+        fp: f566f8fc9653
+        conclusionFp: db578e2c7d97
+  - id: 0056-1
+    name: 有记号的开关在图例
+    theme: workspace
+    versions:
+      - v: 1
+        text: 有画布记号的开关就是图例行，只有开关的进「显示 ▾」菜单，一个开关只出现在一处
+        basedOn: [ SP4 ]
+        state: old
+        at: 2026-10-30
+      - v: 2
+        text: 有图上记号的开关都在图例（含分析叠加与热度口径），显示菜单只留没有图上记号的设置
+        basedOn: [ SP4 ]
+        rules: [ IA-11, IA-12, IA-13, IA-74 ]
+        state: current
+        at: 2026-12-01
+    supersedes: [ 0017-1, 0017-7 ]
+    source:
+      - doc: docs/adr/0056-interactive-legend.md
+        heading: [ 结论, 1. 按「有没有画布记号」分两处，一个开关只出现在一处（L45、L49） ]
+        fp: 841fc4b1f981
+        conclusionFp: 75c4177f61fc
+      - doc: docs/adr/0095-ui-tiers-and-contextual-entries.md
+        heading: [ 决策, 3. 图例与显示菜单（C） ]
+        fp: f1c59a64e71e
+        conclusionFp: 75c4177f61fc
+  - id: 0056-2
+    name: 图例在右上角可收起
+    theme: workspace
+    versions:
+      - v: 1
+        text: 图例在画布右上角，收成「图例 ▾」，按项目在本机记住收放；卡高不超过画布一半
+        basedOn: [ SP4 ]
+        rules: [ L48 ]
+        state: current
+        at: 2026-10-30
+    source:
+      - doc: docs/adr/0056-interactive-legend.md
+        heading: [ 结论, 2. 图例在画布右上角，默认收成「图例 ▾」（L48） ]
+        fp: 036872138cdd
+        conclusionFp: 3f49c485ca85
+  - id: 0056-3
+    name: 图例只列画面上的记号
+    theme: workspace
+    versions:
+      - v: 1
+        text: 图例只列当前画面出现的记号；关着的开关行例外，常列淡色以便再打开
+        basedOn: [ SP4 ]
+        rules: [ L47 ]
+        state: current
+        at: 2026-10-30
+    source:
+      - doc: docs/adr/0056-interactive-legend.md
+        heading: [ 结论, 3. 只列当前画面出现的记号；关着的开关行例外（L47） ]
+        fp: eac065e1791a
+        conclusionFp: d1c8790e9d64
+  - id: 0056-4
+    name: 讲解只在帮助
+    theme: workspace
+    versions:
+      - v: 1
+        text: 「三问」「四修饰」的讲解只在帮助，图例里的修饰行只解码
+        basedOn: [ SP4 ]
+        state: old
+        at: 2026-10-30
+      - v: 2
+        text: 讲解（三问四修饰、四类关系定义、标签格式）只在帮助「读一条线」，图例只解码
+        basedOn: [ SP4 ]
+        rules: [ L51 ]
+        state: current
+        at: 2026-11-02
+    source:
+      - doc: docs/adr/0056-interactive-legend.md
+        heading: [ 结论, 4. 教学内容只在帮助（L51） ]
+        fp: 00cc3fb1405f
+        conclusionFp: 9e8d1975d91b
+      - doc: docs/adr/0058-legend-by-visual-channel.md
+        heading: [ 结论, 5. 帮助承接讲解（L51 扩展） ]
+        fp: 2caf9b365c08
+        conclusionFp: 9e8d1975d91b
+  - id: 0056-5
+    name: 悬停附图例释义
+    theme: workspace
+    versions:
+      - v: 1
+        text: 悬停线或标签时提示末尾附图例里那一句，文字与图例行取自同一份词表
+        basedOn: [ SP4 ]
+        rules: [ L50 ]
+        state: current
+        at: 2026-10-30
+    source:
+      - doc: docs/adr/0056-interactive-legend.md
+        heading: [ 结论, 5. 在用到的地方解释（L50） ]
+        fp: ad8dae276edf
+        conclusionFp: a5096be608b3
+  - id: 0057-1
+    name: 工具栏只放显示控件
+    theme: workspace
+    versions:
+      - v: 1
+        text: 工具栏只放「看什么、怎么摆」的控件，图标统一线框、只有视角与「显示」带字，搜索走 ⌘K、帮助进「⋯」
+        basedOn: [ SP4 ]
+        rules: [ TB-2, TB-3, TB-4, TB-5, L49 ]
+        state: current
+        at: 2026-10-31
+    source:
+      - doc: docs/adr/0057-canvas-is-the-only-plane.md
+        heading: [ 结论, 1. Y1 工具栏与项目标题（TB-1–TB-11） ]
+        fp: e9d51fa79501
+        conclusionFp: e3318ec21ccc
+  - id: 0057-2
+    name: 工作区只有一种卡片
+    theme: workspace
+    versions:
+      - v: 1
+        text: 属性卡、图例、各类胶囊共用一组卡片设计变量（白底、浅边框、圆角 12、轻投影），卡头统一「小号粗标题 ▾」
+        basedOn: [ SP4 ]
+        rules: [ CD-1, CD-5 ]
+        state: current
+        at: 2026-10-31
+    source:
+      - doc: docs/adr/0057-canvas-is-the-only-plane.md
+        heading: [ 结论, 2. Y2 卡片（CD-1–CD-6）, 结论 ]
+        fp: 2eeb2d08d4d0
+        conclusionFp: fcfcac6f2319
+  - id: 0057-3
+    name: 回放控制是浮动胶囊
+    theme: workspace
+    versions:
+      - v: 1
+        text: 回放控制不进时序图，做成画布底部居中的浮动胶囊；路线平时只显示编号，走到未选分支变「选路线 ▾」
+        basedOn: [ SP4 ]
+        rules: [ CD-7, CD-9, CD-10 ]
+        state: current
+        at: 2026-10-31
+    source:
+      - doc: docs/adr/0057-canvas-is-the-only-plane.md
+        heading: [ 结论, 3. Y3 回放胶囊（CD-7–CD-10）, 结论 ]
+        fp: ffe4cb7284c0
+        conclusionFp: 5d9b01c1de37
+  - id: 0057-4
+    name: 画布是唯一的平面
+    theme: workspace
+    versions:
+      - v: 1
+        text: 画布是唯一的平面，其余都是浮在上面的卡片；属性列不是面板，卡片间的空隙透到画布、点击落到画布
+        basedOn: [ SP4 ]
+        state: current
+        at: 2026-10-31
+    source:
+      - doc: docs/adr/0057-canvas-is-the-only-plane.md
+        heading: [ 结论, 0. 原则 C6 ]
+        fp: 097e86962e2b
+        conclusionFp: 9eea0b417a18
+  - id: 0057-5
+    name: 位置状态贴着画布
+    theme: workspace
+    versions:
+      - v: 1
+        text: 层次、问题数、源码与版本状态放在画布左上角一排，状态用胶囊不用整行横条
+        basedOn: [ SP4 ]
+        rules: [ TB-8, TB-9 ]
+        state: current
+        at: 2026-10-31
+    source:
+      - doc: docs/adr/0057-canvas-is-the-only-plane.md
+        heading: [ 结论, 0. 原则 C6 ]
+        para: 2
+        fp: 82dbae583b10
+        conclusionFp: 72b1ef69d366
+  - id: 0057-6
+    name: 项目操作进项目菜单
+    theme: workspace
+    versions:
+      - v: 1
+        text: 切换版本、编辑骨架、新建设计、换项目放在侧栏顶部的项目菜单（工作区切换器），不在工具栏
+        basedOn: [ SP4 ]
+        rules: [ TB-6 ]
+        state: current
+        at: 2026-10-31
+    source:
+      - doc: docs/adr/0057-canvas-is-the-only-plane.md
+        heading: [ 结论, 1. Y1 工具栏与项目标题（TB-1–TB-11） ]
+        para: 2
+        fp: a59e43104f4e
+        conclusionFp: 62d09a808057
+  - id: 0057-7
+    name: 身份卡粘顶
+    theme: workspace
+    versions:
+      - v: 1
+        text: 属性列头部改为第一张身份卡、不粘顶随内容滚走，滚走后顶部出名称胶囊
+        basedOn: [ SP4 ]
+        state: old
+        at: 2026-10-31
+      - v: 2
+        text: 身份卡钉在属性列滚动区上沿，永不滚出；名称胶囊移除
+        basedOn: [ SP4 ]
+        state: current
+        at: 2026-11-04
+    source:
+      - doc: docs/adr/0057-canvas-is-the-only-plane.md
+        heading: [ 结论, 2. Y2 卡片（CD-1–CD-6）, 结论 ]
+        fp: 2eeb2d08d4d0
+        conclusionFp: d3c91267d96d
+      - doc: docs/adr/0061-sticky-id-card-and-explainer-shortcut.md
+        heading: [ 结论, 1. 身份卡粘顶（V15a、CD-3 改写；CD-4 作废） ]
+        fp: 723d33d891da
+        conclusionFp: d3c91267d96d
+  - id: 0058-1
+    name: 图例按视觉通道分节
+    theme: workspace
+    versions:
+      - v: 1
+        text: 图例正文按视觉通道（线、节点、规则、指标、叠加）分节，不按数据来源分组；取消「共享」组
+        basedOn: [ SP4 ]
+        rules: [ L19 ]
+        state: current
+        at: 2026-11-02
+    source:
+      - doc: docs/adr/0058-legend-by-visual-channel.md
+        heading: [ 结论, 1. 正文按视觉通道分节，不按数据来源分组（L19 改写） ]
+        fp: 3b65a717be12
+        conclusionFp: 7ab6a0dd6e70
+  - id: 0058-3
+    name: 临时记号归一个脚注
+    theme: workspace
+    versions:
+      - v: 1
+        text: 悬停、选中、回放才出现的记号只收在一个缺省折叠的脚注里，取代各组的「临时可见」小节
+        basedOn: [ SP4 ]
+        rules: [ L47 ]
+        state: current
+        at: 2026-11-02
+    source:
+      - doc: docs/adr/0058-legend-by-visual-channel.md
+        heading: [ 结论, 3. 临时记号归一个缺省折叠的脚注（L47 修订） ]
+        fp: 4e40b67318f3
+        conclusionFp: e6891a2c039b
+  - id: 0058-4
+    name: 取消图例组级折叠
+    theme: workspace
+    versions:
+      - v: 1
+        text: 图例不再按组折叠，只有整卡收放（按项目记在本机）
+        basedOn: [ SP4 ]
+        rules: [ L48 ]
+        state: current
+        at: 2026-11-02
+    supersedes: [ 0017-10 ]
+    source:
+      - doc: docs/adr/0058-legend-by-visual-channel.md
+        heading: [ 结论, 4. 取消组级折叠（L48 修订） ]
+        fp: 3f9d6bc57777
+        conclusionFp: 6970e4a183f9
+  - id: 0058-7
+    name: 图例准入三问
+    theme: workspace
+    versions:
+      - v: 1
+        text: 一行进图例正文须全过三问：画布上不会自己说话、此刻在画面上、是解码不是讲解；一行一个记号一个短语
+        basedOn: [ SP4, SP6 ]
+        state: old
+        at: 2026-11-02
+      - v: 2
+        text: 一行进图例正文须全过三问：画布上不会自己说话、此刻在画面上、是解码不是讲解；一行一个记号一个短语；关着的开关行例外，常列淡色以便再打开
+        basedOn: [ SP4, SP6 ]
+        rules: [ L47, L50 ]
+        state: current
+        at: 2026-12-03
+    source:
+      - doc: docs/adr/0058-legend-by-visual-channel.md
+        heading: [ 结论, 0. 准入三问（L47 修订） ]
+        fp: 37c234d96618
+        conclusionFp: 1ad938a85ac0
+  - id: 0059-1
+    name: 系统核对卡三行
+    theme: workspace
+    versions:
+      - v: 1
+        text: 系统核对卡只有证实、治理、确认三行；证实与模块同口径（未证实 + 未解释），治理新增在前、存量在后
+        basedOn: [ SP5, SP4 ]
+        state: current
+        at: 2026-11-02
+    source:
+      - doc: docs/adr/0059-check-card-admission.md
+        heading: [ 结论, 1. 系统核对卡的三行（PC-10 改写、V15b 修订） ]
+        fp: fc527bb5d976
+        conclusionFp: 6e7079b002f4
+  - id: 0059-2
+    name: 清单全折叠带计数
+    theme: workspace
+    versions:
+      - v: 1
+        text: 核对卡底部的证据清单一律折叠带计数、为 0 不出现、按严重度排；库存数进「规模与来源」
+        basedOn: [ SP5, SP4 ]
+        rules: [ V15c, V16 ]
+        state: current
+        at: 2026-11-02
+    source:
+      - doc: docs/adr/0059-check-card-admission.md
+        heading: [ 结论, 2. 清单全部折叠带计数、为 0 不出现、按严重度排（V15c 补执行） ]
+        fp: 0f83c28ddb02
+        conclusionFp: 3d55a606843b
+  - id: 0059-5
+    name: 核对卡准入三问
+    theme: workspace
+    versions:
+      - v: 1
+        text: 进核对卡的行须回答可信或健康、会改变下一步、是结论或条目；证据一律折叠；卡头、行、条目、清单四层口径一致
+        basedOn: [ SP4, SP6 ]
+        rules: [ PC-13 ]
+        state: current
+        at: 2026-11-02
+    source:
+      - doc: docs/adr/0059-check-card-admission.md
+        heading: [ 结论, 0. 核对卡准入三问与四层口径一致（PC-13） ]
+        fp: ca110d3128b9
+        conclusionFp: 4c7cf41653ce
+  - id: 0060-1
+    name: 描述只留四块
+    theme: workspace
+    versions:
+      - v: 1
+        text: 模块理解卡按「是什么、不是什么、怎么分、守住什么、对外表面、协作」排，协作缺省折叠
+        basedOn: [ SP1, SP4 ]
+        state: old
+        at: 2026-11-02
+      - v: 2
+        text: 描述只留做什么、怎么分、守住什么、在别处看四块，别处画得更好的不再抄
+        basedOn: [ SP6 ]
+        rules: [ PC-14, PC-15, PC-18 ]
+        state: current
+        at: 2026-11-20
+    supersedes: [ 0053-8 ]
+    source:
+      - doc: docs/adr/0060-understand-card-intent-first.md
+        heading: [ 结论, 1. 五问改写（PC-3 修订）：意图在先、边在后 ]
+        fp: 2c11e0ddb6cc
+        conclusionFp: "157555003067"
+      - doc: docs/adr/0093-one-thing-one-number.md
+        heading: [ 决策 ]
+        fp: fc317eda1a1d
+        conclusionFp: "157555003067"
+  - id: 0060-3
+    name: 三卡一屏的条目预算
+    theme: workspace
+    versions:
+      - v: 1
+        text: 核对卡全卡缺省至多 8 条、其余一键展开，底部清单整块收进「证据与清单 · N」
+        basedOn: [ SP4 ]
+        rules: [ PC-7 ]
+        state: current
+        at: 2026-11-02
+    source:
+      - doc: docs/adr/0060-understand-card-intent-first.md
+        heading: [ 结论, 3. 三卡一屏（PC-7 修订、CD-2 间距） ]
+        fp: 52631c0fbbd8
+        conclusionFp: 1215c0a92bc0
+  - id: 0060-4
+    name: 描述标签准入三问
+    theme: workspace
+    versions:
+      - v: 1
+        text: 理解卡不复述画布已有的，决定判断的句子全文不截断，清单只写名字；标题视觉权重不低于正文
+        basedOn: [ SP4, SP6 ]
+        state: old
+        at: 2026-11-02
+      - v: 2
+        text: 描述标签不复述画布已有的，决定判断的句子全文不截断，清单只写名字；标题视觉权重不低于正文
+        basedOn: [ SP4, SP6 ]
+        state: current
+        at: 2026-12-03
+    source:
+      - doc: docs/adr/0060-understand-card-intent-first.md
+        heading: [ 结论, 0. 理解卡的准入三问（PC-13 的理解卡面） ]
+        fp: 9134dd49b62e
+        conclusionFp: cfc2f75b359b
+  - id: 0061-3
+    name: 选中即自动打开图解
+    theme: workspace
+    versions:
+      - v: 1
+        text: 结构、交互视角下选中另一个带图解的模块时，自动以预览标签打开它的图解；运行、草图、来自图解的选中豁免
+        basedOn: [ SP1 ]
+        state: current
+        at: 2026-11-04
+    source:
+      - doc: docs/adr/0061-sticky-id-card-and-explainer-shortcut.md
+        heading: [ 结论, 3. 选中即自动打开（WS-8 的例外） ]
+        fp: 088b8dcfc83c
+        conclusionFp: f09cde9a1e80
+  - id: 0062-1
+    name: 顶栏拉通
+    theme: workspace
+    versions:
+      - v: 1
+        text: 项目菜单住栏首，工具栏横跨全窗；删除工具栏量宽、资料区让位
+        basedOn: [ SP4 ]
+        state: current
+        at: 2026-11-05
+    source:
+      - doc: docs/adr/0062-reading-first-layout.md
+        heading: [ 结论 ]
+        fp: 27877f3ab4cd
+        conclusionFp: f6dd0bc9b3fb
+  - id: 0062-2
+    name: 双栏与实底抽屉
+    theme: workspace
+    versions:
+      - v: 1
+        text: 主形态为画布加辅助栏；选中面板是实底抽屉，放不下时浮在画布右侧、不透传点击
+        basedOn: [ SP4 ]
+        state: current
+        at: 2026-11-05
+    supersedes: [ 0057-4 ]
+    source:
+      - doc: docs/adr/0062-reading-first-layout.md
+        heading: [ 结论 ]
+        fp: 27877f3ab4cd
+        conclusionFp: 26340f8fda69
+  - id: 0062-3
+    name: 导航树做浮层抽屉
+    theme: workspace
+    versions:
+      - v: 1
+        text: 导航树是画布左缘的浮层抽屉，不挤压画布、缺省收起
+        basedOn: [ SP4 ]
+        state: current
+        at: 2026-11-05
+    source:
+      - doc: docs/adr/0062-reading-first-layout.md
+        heading: [ 结论 ]
+        fp: 27877f3ab4cd
+        conclusionFp: e8ec68f35881
+  - id: 0062-4
+    name: 理解页事实卡加故事
+    theme: workspace
+    versions:
+      - v: 1
+        text: 辅助栏的理解页 = 事实卡加故事（图解），选中任何模块自动打开
+        basedOn: [ SP1, SP4 ]
+        state: current
+        at: 2026-11-05
+    supersedes: [ 0061-2, 0061-3 ]
+    source:
+      - doc: docs/adr/0062-reading-first-layout.md
+        heading: [ 结论 ]
+        fp: 27877f3ab4cd
+        conclusionFp: a1e4bea784ee
+  - id: 0062-5
+    name: 运行视角右栏特化
+    theme: workspace
+    versions:
+      - v: 1
+        text: 运行视角右栏常驻时序图与步骤节，步骤、场景与运行信息都在步骤节
+        basedOn: [ SP4 ]
+        state: current
+        at: 2026-11-05
+    source:
+      - doc: docs/adr/0062-reading-first-layout.md
+        heading: [ 结论 ]
+        fp: 27877f3ab4cd
+        conclusionFp: 689be6d39338
+  - id: 0064-1
+    name: 系统与视图两部分
+    theme: workspace
+    versions:
+      - v: 1
+        text: 左边系统（侧栏加画布）拥有主语，右边视图（主语条加标签组）只读主语、只发意图；三区各有页头同高、底线对齐
+        basedOn: [ SP1, SP4 ]
+        rules: [ LY-1, LY-2, LY-15 ]
+        state: current
+        at: 2026-11-07
+    supersedes: [ 0062-1, 0062-2, 0062-3, 0057-7, 0054-1, 0054-2, 0054-5 ]
+    source:
+      - doc: docs/adr/0064-system-and-views.md
+        heading: [ 决策 ]
+        para: 2
+        fp: fe106ae85850
+        conclusionFp: 5a73c5ce6558
+  - id: 0064-2
+    name: 永远有主语
+    theme: workspace
+    versions:
+      - v: 1
+        text: 无选中时主语是当前层次的父模块（根层即系统），右栏永不为空、不需要自动打开
+        basedOn: [ SP4 ]
+        rules: [ LY-7, LY-7a ]
+        state: current
+        at: 2026-11-07
+    supersedes: [ 0061-3, 0050-6 ]
+    source:
+      - doc: docs/adr/0064-system-and-views.md
+        heading: [ 决策 ]
+        para: 2
+        fp: fe106ae85850
+        conclusionFp: f2419d1c47ee
+  - id: 0064-4
+    name: 视图标签各答一问
+    theme: workspace
+    versions:
+      - v: 1
+        text: 图解答怎么回事（多图少文、不含事实）、描述答被声明成什么、核对答可信吗、时序图答按时间怎么走
+        basedOn: [ SP1, SP2 ]
+        rules: [ LY-13, LY-14 ]
+        state: current
+        at: 2026-11-07
+    supersedes: [ 0062-4, 0062-5 ]
+    source:
+      - doc: docs/adr/0064-system-and-views.md
+        heading: [ 决策 ]
+        para: 2
+        fp: fe106ae85850
+        conclusionFp: 4793429997b7
+  - id: 0064-6
+    name: 侧栏随拉宽自动收起
+    theme: workspace
+    versions:
+      - v: 1
+        text: 侧栏停靠、可收起可拖宽、按本机记住，只由人开合
+        basedOn: [ SP4 ]
+        state: old
+        at: 2026-11-07
+      - v: 2
+        text: 人拉宽视图区到阈值时侧栏自动收起，选中与切换主语永不改变侧栏
+        basedOn: [ SP4 ]
+        rules: [ LY-30 ]
+        state: current
+        at: 2026-11-19
+    source:
+      - doc: docs/adr/0064-system-and-views.md
+        heading: [ 决策 ]
+        para: 2
+        fp: fe106ae85850
+        conclusionFp: f9fd2b1a615e
+      - doc: docs/adr/0083-lens-workspace-and-unified-hover.md
+        heading: [ 决策 ]
+        fp: e26b23b86fb7
+        conclusionFp: f9fd2b1a615e
+  - id: 0064-7
+    name: 每情境一张固定排布表
+    theme: workspace
+    versions:
+      - v: 1
+        text: 视图区缺省排布由情境推出，人改过的按情境本机记住；视图区可整体收起
+        basedOn: [ SP4 ]
+        state: old
+        at: 2026-11-07
+      - v: 2
+        text: 每个情境一张固定排布表，标签不可拖不可跨组，视图区恒为上下两组
+        basedOn: [ SP4 ]
+        rules: [ LY-10e, LY-10f ]
+        state: current
+        at: 2026-11-13
+    source:
+      - doc: docs/adr/0064-system-and-views.md
+        heading: [ 决策 ]
+        para: 2
+        fp: fe106ae85850
+        conclusionFp: fa9222830cdd
+      - doc: docs/adr/0067-fixed-arrangements-and-design-navigation.md
+        heading: [ 决策 ]
+        fp: 6cae7ff9689f
+        conclusionFp: fa9222830cdd
+  - id: 0064-8
+    name: 选中不改区域宽度
+    theme: workspace
+    versions:
+      - v: 1
+        text: 选中、悬停、移动进度都不改变任何区域的宽度与排布
+        basedOn: [ SP4 ]
+        rules: [ LY-16 ]
+        state: current
+        at: 2026-11-07
+    source:
+      - doc: docs/adr/0064-system-and-views.md
+        heading: [ 决策 ]
+        para: 2
+        fp: fe106ae85850
+        conclusionFp: f2ed9e171f05
+  - id: 0064-9
+    name: 底色按区域性质分
+    theme: workspace
+    versions:
+      - v: 1
+        text: 竖栏、侧栏、视图区与各区页头用面板底，画布正文是唯一下沉的台面
+        basedOn: [ SP4 ]
+        rules: [ LY-2a ]
+        state: current
+        at: 2026-11-07
+    source:
+      - doc: docs/adr/0064-system-and-views.md
+        heading: [ 第 3 版修订（负责人 2026-11-08 走查） ]
+        para: 2
+        fp: 190c70e3517f
+        conclusionFp: d2d07dbe474c
+  - id: 0064-12
+    name: 视图标签全部常驻
+    theme: workspace
+    versions:
+      - v: 1
+        text: 视图标签每类一个、全部常驻不可关，「核对」名带结论「核对 ⚠N」
+        basedOn: [ SP4 ]
+        rules: [ LY-9, LY-9a, LY-9b ]
+        state: current
+        at: 2026-11-07
+    source:
+      - doc: docs/adr/0064-system-and-views.md
+        heading: [ 第 3 版修订（负责人 2026-11-08 走查） ]
+        para: 2
+        fp: 190c70e3517f
+        conclusionFp: c6c10b656679
+  - id: 0064-14
+    name: 最左竖栏
+    theme: workspace
+    versions:
+      - v: 1
+        text: 最左 44px 竖栏放侧栏开关与各页图标，侧栏收起时它还在；侧栏页内只有页名与「筛选 ▾」
+        basedOn: [ SP4 ]
+        rules: [ LY-3, LY-4c ]
+        state: current
+        at: 2026-11-07
+    source:
+      - doc: docs/adr/0064-system-and-views.md
+        heading: [ 第 3 版修订（负责人 2026-11-08 走查） ]
+        para: 2
+        fp: 190c70e3517f
+        conclusionFp: f6f70ee9b3d1
+  - id: 0067-2
+    name: 主语标签不可关
+    theme: workspace
+    versions:
+      - v: 1
+        text: 图解、描述、核对与场景中的时序图不可关；资料标签可开可关，开在排布指定的组
+        basedOn: [ SP4 ]
+        rules: [ LY-9, LY-9a, LY-10a ]
+        state: current
+        at: 2026-11-13
+    source:
+      - doc: docs/adr/0067-fixed-arrangements-and-design-navigation.md
+        heading: [ 决策 ]
+        fp: 6cae7ff9689f
+        conclusionFp: e6a371aa27ea
+  - id: 0067-3
+    name: 进场景选中时序图
+    theme: workspace
+    versions:
+      - v: 1
+        text: 只在进场景那一刻让时序图在上组并激活；退出情境记下激活的标签，回来时恢复（只在会话内）
+        basedOn: [ SP4 ]
+        rules: [ LY-9c, LY-11e ]
+        state: current
+        at: 2026-11-13
+    source:
+      - doc: docs/adr/0067-fixed-arrangements-and-design-navigation.md
+        heading: [ 决策 ]
+        fp: 6cae7ff9689f
+        conclusionFp: 3e46d489af01
+  - id: 0067-4
+    name: 不记人改过的排布
+    theme: workspace
+    versions:
+      - v: 1
+        text: 删去拖动与本机记住的排布，本机只记分隔比例、视图区宽度与收起、侧栏开合与宽度
+        basedOn: [ SP4 ]
+        rules: [ LY-10b ]
+        state: current
+        at: 2026-11-13
+    source:
+      - doc: docs/adr/0067-fixed-arrangements-and-design-navigation.md
+        heading: [ 决策 ]
+        fp: 6cae7ff9689f
+        conclusionFp: 90f82e4198e8
+  - id: 0067-6
+    name: 草图面包屑在页头
+    theme: workspace
+    versions:
+      - v: 1
+        text: 草图面包屑在画布页头左上，与常规画布同一位置，父级不截断
+        basedOn: [ SP4 ]
+        rules: [ LY-5b ]
+        state: current
+        at: 2026-11-13
+    source:
+      - doc: docs/adr/0067-fixed-arrangements-and-design-navigation.md
+        heading: [ 决策 ]
+        fp: 6cae7ff9689f
+        conclusionFp: 000f38d21ae4
+  - id: 0067-7
+    name: 框线节点不能成主语
+    theme: workspace
+    versions:
+      - v: 1
+        text: ID 以 frame 开头的系统框、挂载点框、引用列框是版式，不能成为选中或主语
+        basedOn: [ SP4 ]
+        rules: [ LY-7b ]
+        state: current
+        at: 2026-11-13
+    source:
+      - doc: docs/adr/0067-fixed-arrangements-and-design-navigation.md
+        heading: [ 决策 ]
+        fp: 6cae7ff9689f
+        conclusionFp: 549ed1b9bdb6
+  - id: 0071-1
+    name: 检视器一副骨架
+    theme: workspace
+    versions:
+      - v: 1
+        text: 检视器只有身份卡加分组卡一副骨架，组序固定为身份、是什么、在哪、落到代码、对外，节点族与线族各填自己的字段
+        basedOn: [ SP1 ]
+        rules: [ X40, X44 ]
+        state: current
+        at: 2026-11-13
+    source:
+      - doc: docs/adr/0071-inspector-skeleton-and-dialogue-layout.md
+        heading: [ 决策 ]
+        fp: 1dfe8b1b3aa2
+        conclusionFp: 83301ab96105
+  - id: 0071-2
+    name: 阅读态即输入
+    theme: workspace
+    versions:
+      - v: 1
+        text: 检视器字段默认像正文，单击即改，失焦或回车提交一步，被拒时原因贴在字段下、值回滚
+        basedOn: [ SP1 ]
+        rules: [ X41 ]
+        state: current
+        at: 2026-11-13
+    source:
+      - doc: docs/adr/0071-inspector-skeleton-and-dialogue-layout.md
+        heading: [ 决策 ]
+        fp: 1dfe8b1b3aa2
+        conclusionFp: 095476d38206
+  - id: 0071-3
+    name: 不用原生控件
+    theme: workspace
+    versions:
+      - v: 1
+        text: 少量单选用分段按钮、多项或数据候选用单选芯片，开关代替复选框，多值一个值一个芯片
+        basedOn: [ SP1 ]
+        rules: [ X42, X43 ]
+        state: current
+        at: 2026-11-13
+    source:
+      - doc: docs/adr/0071-inspector-skeleton-and-dialogue-layout.md
+        heading: [ 决策 ]
+        fp: 1dfe8b1b3aa2
+        conclusionFp: cf63dd3cdbc4
+  - id: 0075-2
+    name: 被拦时原因贴按钮
+    theme: workspace
+    versions:
+      - v: 1
+        text: 认可被拦时按钮显不可用但仍可点，点了原因贴着按钮弹出并滚到检查单
+        basedOn: [ SP1 ]
+        rules: [ LY-21 ]
+        state: current
+        at: 2026-11-17
+    source:
+      - doc: docs/adr/0075-single-accept-gate-and-handoff-closure.md
+        heading: [ 决策 ]
+        fp: 1fe012369dba
+        conclusionFp: b2d5f84e9532
+  - id: 0075-5
+    name: 检查单条目可展开可跳
+    theme: workspace
+    versions:
+      - v: 1
+        text: 检查单条目可展开、可跳转，只有需要你做的事可勾
+        basedOn: [ SP1 ]
+        state: old
+        at: 2026-11-17
+      - v: 2
+        text: 检查单条目可展开、可跳转，界面不勾选结项（PO-2）
+        basedOn: [ SP1 ]
+        rules: [ LY-22 ]
+        state: current
+        at: 2026-12-03
+    source:
+      - doc: docs/adr/0075-single-accept-gate-and-handoff-closure.md
+        heading: [ 决策 ]
+        fp: 1fe012369dba
+        conclusionFp: aa128f99260d
+  - id: 0077-4
+    name: 服务断开出横条
+    theme: workspace
+    versions:
+      - v: 1
+        text: 同步适配器把 HMR 连接断开投影成一个值，页面顶上出「架构台服务没有响应」横条
+        basedOn: [ SP5 ]
+        rules: [ DL-95 ]
+        state: current
+        at: 2026-11-17
+    source:
+      - doc: docs/adr/0077-frozen-fixtures-and-isolated-e2e.md
+        heading: [ 决策 ]
+        fp: ebf53e676618
+        conclusionFp: 3b2e33ef6491
+  - id: 0083-6
+    name: 视图区一个预览位
+    theme: workspace
+    versions:
+      - v: 1
+        text: 视图标签分看、读、做，看类加输入输出与矩阵两张二级图，经注册表登记正文
+        basedOn: [ 0080-2 ]
+        state: old
+        at: 2026-11-19
+      - v: 2
+        text: 视图区只有一个预览位，新开替换旧的、不设固定；矩阵统一叫关系总览，输入输出叫看接口来去
+        basedOn: [ SP4 ]
+        rules: [ IA-17, IA-18, IA-19, IA-76, IA-77 ]
+        state: current
+        at: 2026-12-01
+    source:
+      - doc: docs/adr/0083-lens-workspace-and-unified-hover.md
+        heading: [ 决策 ]
+        fp: e26b23b86fb7
+        conclusionFp: f861ec1dbfc3
+      - doc: docs/adr/0095-ui-tiers-and-contextual-entries.md
+        heading: [ 决策, 5. 视图区：一个预览位（D，W6）——**共用定义** ]
+        fp: 2389020c0e2d
+        conclusionFp: f861ec1dbfc3
+  - id: 0083-7
+    name: 视图区与画布占满
+    theme: workspace
+    versions:
+      - v: 1
+        text: 视图区或画布可占满，视图区占满时三态控件挪到视图区页头，占满不改宽度、不记本机
+        basedOn: [ SP4 ]
+        rules: [ LY-27, LY-28 ]
+        state: current
+        at: 2026-11-19
+    source:
+      - doc: docs/adr/0083-lens-workspace-and-unified-hover.md
+        heading: [ 决策 ]
+        fp: e26b23b86fb7
+        conclusionFp: 5f9513fefe0c
+  - id: 0083-8
+    name: 一次性定位
+    theme: workspace
+    versions:
+      - v: 1
+        text: 定位是工作区的一次性状态，发它即打开矩阵标签，用户再操作即清
+        basedOn: [ SP1 ]
+        rules: [ LY-29 ]
+        state: current
+        at: 2026-11-19
+    source:
+      - doc: docs/adr/0083-lens-workspace-and-unified-hover.md
+        heading: [ 决策 ]
+        fp: e26b23b86fb7
+        conclusionFp: 9d3a6b118108
+  - id: 0085-4
+    name: 端口行与画布联动
+    theme: workspace
+    versions:
+      - v: 1
+        text: 单击端口即选中 p:，悬停走统一悬停通道，「层内 N 条」发 locate 定位矩阵
+        basedOn: [ SP1, 0080-3 ]
+        rules: [ IO-5, IO-8 ]
+        state: current
+        at: 2026-11-19
+    source:
+      - doc: docs/adr/0085-io-port-rows.md
+        heading: [ 决策 ]
+        fp: 3643edb081fb
+        conclusionFp: 98c0d688864e
+  - id: 0087-5
+    name: 逐处导航由选中推出
+    theme: workspace
+    versions:
+      - v: 1
+        text: 逐处导航不另存状态，停在一处即选中 b:，第 k 处由选中推出
+        basedOn: [ SP1 ]
+        rules: [ V24, CV-19 ]
+        state: current
+        at: 2026-11-19
+    source:
+      - doc: docs/adr/0087-lens-contrast-and-carrier-chain.md
+        heading: [ 决策 ]
+        fp: 56c8c598d1a1
+        conclusionFp: ec469ca5238a
+  - id: 0092-1
+    name: 页头去版本下拉
+    theme: workspace
+    versions:
+      - v: 1
+        text: 竖栏每页都是「去哪里看」：模块、场景、文件（原有待办），草图编辑时多「改动」
+        basedOn: [ SP4, SP1 ]
+        state: old
+        at: 2026-11-20
+      - v: 2
+        text: 页头取消版本下拉，提交历史进「…」；竖栏浏览为模块、场景、设计、文件；移除编辑骨架入口
+        basedOn: [ SP4, 0092-9 ]
+        rules: [ IA-14, IA-15, IA-16, IA-85 ]
+        state: current
+        at: 2026-12-01
+    supersedes: [ 0070-4, 0092-4 ]
+    source:
+      - doc: docs/adr/0092-left-navigates-right-projects.md
+        heading: [ 决定 ]
+        para: 2
+        fp: d7dab87a5e8c
+        conclusionFp: b471362500bc
+      - doc: docs/adr/0095-ui-tiers-and-contextual-entries.md
+        heading: [ 决策, 4. 页头与侧栏 ]
+        fp: 9312f7acbb6d
+        conclusionFp: b471362500bc
+  - id: 0092-2
+    name: 文件是独立一页
+    theme: workspace
+    versions:
+      - v: 1
+        text: 文件是侧栏独立一页，行右写所属模块；单击选中所属模块，双击才选中文件
+        basedOn: [ SP1 ]
+        rules: [ LY-32 ]
+        state: current
+        at: 2026-11-20
+    source:
+      - doc: docs/adr/0092-left-navigates-right-projects.md
+        heading: [ 决定 ]
+        para: 2
+        fp: d7dab87a5e8c
+        conclusionFp: 938b0dc00c89
+  - id: 0092-3
+    name: 模块页挂待办数
+    theme: workspace
+    versions:
+      - v: 1
+        text: 模块页去掉按文件的树，每个模块挂子树待办数，「只看需复核」改「只看有待办」
+        basedOn: [ SP4 ]
+        rules: [ LY-33 ]
+        state: current
+        at: 2026-11-20
+    source:
+      - doc: docs/adr/0092-left-navigates-right-projects.md
+        heading: [ 决定 ]
+        para: 2
+        fp: d7dab87a5e8c
+        conclusionFp: 0c34a60e436c
+  - id: 0092-4
+    name: 待办页
+    theme: workspace
+    versions:
+      - v: 1
+        text: 侧栏待办页列全项目待办，读唯一数据源 desk.todo，单击选中那一处
+        basedOn: [ SP4 ]
+        state: current
+        at: 2026-11-20
+    source:
+      - doc: docs/adr/0092-left-navigates-right-projects.md
+        heading: [ 决定 ]
+        para: 2
+        fp: d7dab87a5e8c
+        conclusionFp: 1e539df5d7be
+  - id: 0092-5
+    name: 场景只在侧栏选
+    theme: workspace
+    versions:
+      - v: 1
+        text: 场景只在侧栏选，页头不再有场景下拉，回放中面包屑旁写场景与步号
+        basedOn: [ SP1 ]
+        rules: [ LY-37 ]
+        state: current
+        at: 2026-11-20
+    source:
+      - doc: docs/adr/0092-left-navigates-right-projects.md
+        heading: [ 决定 ]
+        para: 2
+        fp: d7dab87a5e8c
+        conclusionFp: 00cc0bd240b0
+  - id: 0092-7
+    name: 「+」只开文档
+    theme: workspace
+    versions:
+      - v: 1
+        text: 视图区「+」只开当前主语模块的文档（源代码、设计说明、ADR）
+        basedOn: [ SP6 ]
+        rules: [ LY-39 ]
+        state: current
+        at: 2026-11-20
+    source:
+      - doc: docs/adr/0092-left-navigates-right-projects.md
+        heading: [ 决定 ]
+        para: 2
+        fp: d7dab87a5e8c
+        conclusionFp: daaad31da83c
+  - id: 0092-9
+    name: 左导航右投影
+    theme: workspace
+    versions:
+      - v: 1
+        text: 左边决定看哪个，右边讲当前这个，每样东西只在一个地方出现
+        basedOn: [ SP4, SP1 ]
+        state: current
+        at: 2026-11-20
+    source:
+      - doc: docs/adr/0092-left-navigates-right-projects.md
+        heading: [ 决定 ]
+        fp: 67d46693eacb
+        conclusionFp: bb1b71f1a3ad
+  - id: 0093-2
+    name: 核对一张卡
+    theme: workspace
+    versions:
+      - v: 1
+        text: 模块、层模块与系统的核对只有一张卡，标签 ⚠k 等于卡头件数
+        basedOn: [ SP4 ]
+        rules: [ PC-19, PC-20 ]
+        state: current
+        at: 2026-11-20
+    supersedes: [ 0059-1 ]
+    source:
+      - doc: docs/adr/0093-one-thing-one-number.md
+        heading: [ 决策 ]
+        fp: fc317eda1a1d
+        conclusionFp: 0211c7ac4ca8
+  - id: 0095-6
+    name: 项目列表一行一项目
+    theme: workspace
+    versions:
+      - v: 1
+        text: 项目列表一行一个项目：本地状态三态、核对件数与页面同源、待你认可数不与件数相加
+        basedOn: [ SP4 ]
+        rules: [ IA-26, IA-27, IA-28, IA-81, IA-82 ]
+        state: current
+        at: 2026-12-01
+    supersedes: [ 0020-5 ]
+    source:
+      - doc: docs/adr/0095-ui-tiers-and-contextual-entries.md
+        heading: [ 决策, 6. 项目列表（F） ]
+        fp: 4b575220962d
+        conclusionFp: ac1e6797d432
+  - id: 0095-12
+    name: 视口层与提示位
+    theme: workspace
+    versions:
+      - v: 1
+        text: 画布内容层只放模型，图例、计数、提示、选中状态放视口层不随缩放；右上提示位只三类
+        basedOn: [ SP4 ]
+        rules: [ IA-5, IA-6, IA-7, IA-75 ]
+        state: current
+        at: 2026-12-01
+    source:
+      - doc: docs/adr/0095-ui-tiers-and-contextual-entries.md
+        heading: [ 决策, 2. 画布：静息记号、按级常显、视口层（B，W1、W3） ]
+        fp: 69f1f14509e7
+        conclusionFp: 82095b3b6061
+  - id: 0101-4
+    name: 来源原文按段显示
+    theme: workspace
+    versions:
+      - v: 1
+        text: 竖栏「文件」分来源只读与已由结构取代两组，原文按段显示、段下列结论，悬停段落与画布落点联动
+        basedOn: [ SP5, 0080-2 ]
+        rules: [ AN-7 ]
+        state: current
+        at: 2026-12-02
+    source:
+      - doc: docs/adr/0101-anchors-and-fingerprints.md
+        heading: [ 决策, 4. 呈现（⑰、⑱） ]
+        fp: 08fcb6ae185c
+        conclusionFp: b6c1f9224e4e

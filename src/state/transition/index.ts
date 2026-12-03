@@ -11,7 +11,7 @@ import { setLens } from './lens'
 import type { TransitionContext, TransitionResult, ViewAction, ViewState } from './types'
 
 export * from './types'
-export { selectionExists, keyIntent } from './navigation'
+export { selectionExists, keyIntent, lensFollowing, defaultLensOf } from './navigation'
 export { encodeSelection, decodeSelection, encodeView, sameQuery, decodeLens } from './url'
 export { subjectOf, selectedOf, emphasisOf } from './selected'
 export { leaveGuard, isEditing } from './edit'
@@ -32,6 +32,7 @@ export {
   type PortRef,
 } from './targets'
 export * from './workspace'
+export { parseTaskLink, taskQuery, isRef, TASK_QUERY_KEYS, type TaskLink, type TaskSketchRef } from './taskLink'
 // 编辑会话规则（sketch-editor2 血缘 l1：EditSession 的类型与纯转移、AI 回合与三种撤回）
 export * from './session'
 export * from './rounds'
@@ -95,7 +96,7 @@ function step(state: ViewState, action: ViewAction, ctx: TransitionContext): Tra
     case 'revealModule':
       return nav.revealModule(state, index, action.id)
     case 'setLens':
-      return setLens(state, ctx, action.lens)
+      return setLens(state, ctx, action.lens, action.select)
     case 'openScenario':
       return pb.openScenario(state, ctx, action.id)
     case 'closeScenario':
@@ -113,6 +114,11 @@ function step(state: ViewState, action: ViewAction, ctx: TransitionContext): Tra
       return { state: sameSelection(state.hover, action.target) ? state : { ...state, hover: action.target }, history: 'replace' }
     case 'queryImpact':
       return queryImpact(state, action.query)
+    // IA-87、IA-88：透镜只换地址（不进历史）；对比基线进历史（E1：是一次「去看」）
+    case 'setPrincipleLens':
+      return (state.plens ?? null) === action.anchor ? { state, history: 'replace' } : { state: { ...state, plens: action.anchor }, history: 'replace' }
+    case 'setCompare':
+      return (state.cmp ?? null) === action.base ? { state, history: 'replace' } : { state: { ...state, cmp: action.base }, history: 'push' }
     case 'toggle':
       return nav.toggle(state, index, action.patch)
   }

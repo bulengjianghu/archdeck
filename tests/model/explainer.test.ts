@@ -196,3 +196,45 @@ describe('EX-9 写入依据（只改 arch-basis 那一个 meta）', () => {
     expect(plainText('<p>a &amp; b</p>\n<style>.x{}</style>')).toBe('a&b')
   })
 })
+
+describe('EX-22 图解的来历 arch-origin（融合 W4 A7）', () => {
+  it('写入与读回：单独一个 meta，不进 arch-basis，改来历不影响依据与过期', async () => {
+    const { formatOrigin, parseOrigin, readOriginMeta, writeOriginMeta, readBasisMeta, writeBasisMeta } = await import('../../src/model')
+    const base = writeBasisMeta(page(P_BODY), 'v1 abc k=1')
+    const content = formatOrigin({ task: 'gix3#10031', url: 'http://gix/t/gix3%2310031', at: '2026-11-24' })
+    expect(content).toBe('v1 task=gix3%2310031 url=http%3A%2F%2Fgix%2Ft%2Fgix3%252310031 at=2026-11-24')
+    const html = writeOriginMeta(base, content)
+    expect(readBasisMeta(html)).toBe('v1 abc k=1')
+    expect(parseOrigin(readOriginMeta(html))).toEqual({ task: 'gix3#10031', url: 'http://gix/t/gix3%2310031', at: '2026-11-24' })
+    // 再写只换那一个 meta
+    const again = writeOriginMeta(html, formatOrigin({ task: 'gix3#10036' }))
+    expect(again.match(/arch-origin/g)).toHaveLength(1)
+    expect(parseOrigin(readOriginMeta(again))).toEqual({ task: 'gix3#10036' })
+    expect(readBasisMeta(again)).toBe('v1 abc k=1')
+  })
+  it('版本不认识、没有 task、写坏了为 null；没有 meta 为 null', async () => {
+    const { parseOrigin, readOriginMeta } = await import('../../src/model')
+    expect(parseOrigin('v2 task=a')).toBeNull()
+    expect(parseOrigin('v1 url=x')).toBeNull()
+    expect(parseOrigin('v1 task')).toBeNull()
+    expect(parseOrigin('v1 task=%E0%A4%A')).toBeNull()
+    // E-8：来路 via（合入后自建）写得进、读得回；不认识的键仍忽略
+    const { formatOrigin } = await import('../../src/model')
+    const { ORIGIN_VIA_TEXT } = await import('../../src/components/shared/explainerText')
+    expect(parseOrigin(formatOrigin({ task: 'gix3#1', via: 'post_merge' }))).toEqual({ task: 'gix3#1', via: 'post_merge' })
+    expect(ORIGIN_VIA_TEXT.post_merge).toBe('合入后自建')
+    expect(parseOrigin('v1 task=a x=1')).toEqual({ task: 'a' })
+    expect(readOriginMeta(page(''))).toBeNull()
+  })
+  it('explainerStatus 带上来历；来历不参与依据比对', async () => {
+    const { formatBasis, formatOrigin, writeBasisMeta, writeOriginMeta } = await import('../../src/model')
+    const first = loadModel(files({ 'explainers/p.html': page(P_BODY) }))
+    const stamped = writeBasisMeta(page(P_BODY), formatBasis(explainerBasis(first.index, 'p')))
+    const withOrigin = writeOriginMeta(stamped, formatOrigin({ task: 'gix3#7' }))
+    const { index } = loadModel(files({ 'explainers/p.html': withOrigin }))
+    const st = explainerStatus(index, 'p')!
+    expect(st.stale).toBe(false)
+    expect(st.origin).toEqual({ task: 'gix3#7' })
+    expect(explainerStatus(loadModel(files({ 'explainers/p.html': stamped })).index, 'p')!.origin).toBeNull()
+  })
+})

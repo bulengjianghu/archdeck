@@ -16,9 +16,9 @@ test('验收 6.41 第 1 条（LY-15 改写）：图解标签常驻、跟随主�
   await openDesk(page, `/p/${PILOT_MEDIA}?level=kit&sel=m:kit`)
   // 图例展开时叠在画布右上，会盖住节点上的 ▣（L48）
   await collapseDisplay(page)
-  // LY-26（ADR-0083）：自由情境一组五个视图标签「输入输出 · 矩阵 │ 图解 · 描述 · 核对」，缺省激活图解
-  await expect(tabs(page)).toHaveCount(5)
-  expect(await tabs(page).evaluateAll(ts => ts.map(t => t.getAttribute('data-view-tab')))).toEqual(['io', 'matrix', 'explainer', 'description', 'check'])
+  // IA-17（第二十八轮 W6）：自由情境常驻三个视图标签「图解 · 描述 · 核对」，缺省激活图解
+  await expect(tabs(page)).toHaveCount(3)
+  expect(await tabs(page).evaluateAll(ts => ts.map(t => t.getAttribute('data-view-tab')))).toEqual(['explainer', 'description', 'check'])
   await expect(activeTab(page)).toHaveAttribute('data-view-tab', 'explainer')
   await expect(viewTab(page, 'explainer').locator('.x')).toHaveCount(0)
   await expect(story(page).locator('h1')).toContainText('播放器 Kit')
@@ -26,7 +26,7 @@ test('验收 6.41 第 1 条（LY-15 改写）：图解标签常驻、跟随主�
   await graphNode(page, 'kit.kernel').locator('[data-testid="explainer-mark"]').click()
   await expect.poll(() => query(page).get('sel')).toBe('m:kit.kernel')
   await expect(story(page).locator('h1')).toContainText('会话内核')
-  await expect(tabs(page)).toHaveCount(5)
+  await expect(tabs(page)).toHaveCount(3)
 
   // 换到描述再点 ▣：图解标签被激活
   await showView(page, 'description')
@@ -87,8 +87,8 @@ test('LY-16：选中不自动开标签——视图区排布不变，图解随选
   await openDesk(page, '/p/h5p-arch-desk?level=state')
   await waitSettled(page)
   const before = await tabIds(page)
-  // LY-26：自由情境一组五个视图标签；选中不自动开标签（LY-16），集合不变
-  expect(before).toEqual(['view:io', 'view:matrix', 'view:explainer', 'view:description', 'view:check'])
+  // IA-17：自由情境常驻三个视图标签；选中不自动开标签（LY-16），集合不变
+  expect(before).toEqual(['view:explainer', 'view:description', 'view:check'])
   // 第二十七轮（ADR-0090）：视图状态层 = DeskState 在上、state.transition 与 state.layout 两个并列的层（各是一条带）；点带头的名字选中层模块
   await graphNode(page, 'state.layout').locator('.name').first().click()
   await expect(story(page).locator('h1').first()).toBeVisible()

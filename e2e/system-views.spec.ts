@@ -3,7 +3,7 @@
  * 主语条（LY-7）、按情境固定排布与分隔（LY-10e、LY-10f，ADR-0067）。几何断言只认语义锚点（data-region、data-head、data-group）。
  */
 import { expect, test, type Page } from '@playwright/test'
-import { activeTab, collapseDisplay, openDesk, PILOT_FIXTURE, PILOT_MEDIA, query, rail, sidePage, views, waitSettled } from './helpers'
+import { activeTab, collapseDisplay, openDesk, PILOT_FIXTURE, PILOT_MEDIA, pickCode, codeMenu, query, rail, showView, sidePage, viewTab, views, waitSettled } from './helpers'
 
 const box = async (page: Page, sel: string) => {
   const b = await page.locator(sel).first().boundingBox()
@@ -98,34 +98,36 @@ test('LY-10e、LY-26、LY-39（ADR-0067、ADR-0083、ADR-0092）：标签不可�
   const groups = views(page).locator('.group')
   await expect(views(page).locator('.tab[data-view-tab] .x')).toHaveCount(0)
   await expect(views(page).locator('.tab[draggable="true"]')).toHaveCount(0)
-  // 自由情境：只有一组，看（输入输出、矩阵）与读（图解、描述、核对）之间一条竖分隔，末尾「+ ▾」（打开文档）；没有下组
-  await expect(views(page).locator('[data-group="0"] .tab')).toHaveCount(5)
+  // 自由情境（IA-17，W6）：只有一组，常驻图解、描述、核对，末尾「+ ▾」（打开文档）；没有下组；输入输出、关系总览、履历不常驻
+  await expect(views(page).locator('[data-group="0"] .tab')).toHaveCount(3)
   expect(
     await views(page)
       .locator('[data-group="0"] .tab')
       .evaluateAll(ts => ts.map(t => t.getAttribute('data-view-tab'))),
-  ).toEqual(['io', 'matrix', 'explainer', 'description', 'check'])
-  await expect(views(page).locator('[data-group="0"] .sep')).toHaveCount(1)
+  ).toEqual(['explainer', 'description', 'check'])
   await expect(views(page).locator('[data-group="0"] [data-plus]')).toHaveText(/^\s*\+\s*▾\s*$/)
   await expect(views(page).locator('[data-group="0"] [data-plus]')).toHaveAttribute('aria-label', '打开文档')
   await expect(views(page).locator('[data-group="1"]')).toHaveCount(0)
   await expect(views(page).locator('.gsplit')).toHaveCount(0)
-  // 根层（主语是系统）：输入输出置灰，悬停写原因（原型 13 号⑦）
-  const io = views(page).locator('.tab[data-view-tab="io"]')
-  await expect(io).toHaveAttribute('data-unavailable', '')
-  await expect(io.locator('.lbl')).toHaveAttribute('title', '根层不提供输入输出')
+  // IA-17：关系总览开在预览位（斜体、能关），再开别的替换它
+  await showView(page, 'matrix')
+  await expect(viewTab(page, 'matrix')).toHaveClass(/\bpreview\b/)
+  await expect(views(page).locator('[data-group="0"] .tab')).toHaveCount(4)
   // 「+」开文档：选中一个模块后打开它的源代码，开在这一组并激活（LY-39）
   await openDesk(page, '/p/h5p-arch-desk?sel=m:state')
   await views(page).locator('[data-group="0"] [data-plus]').click()
   await views(page).locator('[data-plus-menu] [data-add-doc="source"]').first().click()
   await expect(activeTab(page, 0)).toHaveAttribute('data-doc-tab', 'source')
-  // 场景：上组〔时序图 输入输出 矩阵〕下组〔图解 描述 核对〕，分隔可拖
+  await showView(page, 'io')
+  await expect(views(page).locator('[data-group="0"] .tab')).toHaveCount(4)
+  await expect(views(page).locator('.tab[data-doc-tab]')).toHaveCount(0)
+  // 场景：上组〔时序图〕下组〔图解 描述 核对〕，分隔可拖
   await openDesk(page, '/p/h5p-arch-desk?sc=sc.open-and-play')
   expect(
     await views(page)
       .locator('[data-group="0"] .tab[data-view-tab]')
       .evaluateAll(ts => ts.map(t => t.getAttribute('data-view-tab'))),
-  ).toEqual(['sequence', 'io', 'matrix'])
+  ).toEqual(['sequence', 'io']) // 预览位随情境移到上组（IA-17）
   expect(
     await views(page)
       .locator('[data-group="1"] .tab[data-view-tab]')
@@ -140,7 +142,7 @@ test('LY-10e、LY-26、LY-39（ADR-0067、ADR-0083、ADR-0092）：标签不可�
   await expect.poll(async () => (await groups.nth(0).boundingBox())!.height).toBeGreaterThan(top0 + 40)
 })
 
-test('LY-31、LY-34、LY-39（ADR-0092）：竖栏四页 模块、场景、文件、待办；画布「⚠ N 待办」切到侧栏待办页（三处同一个数）；「+」菜单只开文档', async ({
+test('LY-31、LY-39（ADR-0092）、IA-36、PO-1、IA-86：竖栏五页 模块、场景、原则、设计、文件（待办页删除）；画布上不出现 GIX；「+」菜单只开文档', async ({
   page,
 }) => {
   await openDesk(page, '/p/h5p-arch-desk')
@@ -149,47 +151,18 @@ test('LY-31、LY-34、LY-39（ADR-0092）：竖栏四页 模块、场景、文�
     await rail(page)
       .locator('[data-rail]')
       .evaluateAll(es => es.map(e => e.getAttribute('aria-label'))),
-  ).toEqual(['模块', '场景', '文件', '待办'])
+  ).toEqual(['模块', '场景', '原则', '设计', '文件'])
+  await sidePage(page, 'design')
+  await expect(side.getByTestId('design-readonly')).toHaveText('只读 · 新建和修改由智能体执行')
   await sidePage(page, 'scenes')
   await expect(side.locator('.scenario-list')).toBeVisible()
   await sidePage(page, 'files')
   await expect(side.locator('.file-tree')).toBeVisible()
-  // ⚠ N 待办 → 侧栏待办页（不再是视图区资料标签）；胶囊、竖栏徽标、页头三处同一个数
-  const pill = page.locator('[data-todo-pill]')
-  const n = (/⚠ (\d+) 待办/.exec(await pill.innerText()) ?? [])[1]
-  expect(n).toBeTruthy()
-  await pill.click()
-  await expect(side.getByTestId('todo-page')).toBeVisible()
-  await expect(rail(page).locator('[data-rail="todo"] [data-rail-count]')).toHaveText(n!)
-  await expect(side.locator('[data-todo-total]')).toHaveText(n!)
+  // W4 A1、PO-1：没有「⚠ N 待办」胶囊与待办页；没有 GIX 角标
+  await expect(page.locator('[data-todo-pill]')).toHaveCount(0)
+  await expect(side.getByTestId('todo-page')).toHaveCount(0)
+  await expect(page.locator('[data-gix-pill]')).toHaveCount(0)
   await expect(views(page).locator('.tab[data-doc-tab]')).toHaveCount(0)
-  // 单击一个模块、单击一条待办：待办页不动——不清空、展开状态与滚动位置都不变（审核 S8 收紧）
-  const todoPage = side.getByTestId('todo-page')
-  // 按种类：条目缺省列出；收起最后一个种类，造一个不是缺省的展开状态
-  await side.locator('[data-todo-sort="kind"]').click()
-  const kinds = todoPage.locator('[data-todo-kind]')
-  await kinds.last().click()
-  await expect(kinds.last()).toHaveAttribute('aria-expanded', 'false')
-  const body = side.locator('.body')
-  await body.evaluate(el => (el.scrollTop = 120))
-  const snapshot = async () => ({
-    expanded: await todoPage.locator('[aria-expanded]').evaluateAll(es => es.map(e => e.getAttribute('aria-expanded'))),
-    items: await todoPage.locator('[data-todo-item]').count(),
-    scroll: await body.evaluate(el => el.scrollTop),
-  })
-  const before = await snapshot()
-  expect(before.items).toBeGreaterThan(0)
-  await collapseDisplay(page)
-  await page.locator('.vue-flow__node-module, .vue-flow__node-core').first().click()
-  await expect(todoPage).toBeVisible()
-  expect(await snapshot()).toEqual(before)
-  // Esc 取消选中，再单击一条待办：选中它的目标（地址带 sel=），页面仍不动
-  await page.keyboard.press('Escape')
-  await expect.poll(() => page.url()).not.toContain('sel=')
-  // dispatchEvent：不让 Playwright 先把条目滚进视野（那是测试自己的滚动，不是页面的）
-  await todoPage.locator('[data-todo-item]').first().dispatchEvent('click')
-  await expect.poll(() => page.url()).toContain('sel=')
-  expect(await snapshot()).toEqual(before)
   // 「+」：菜单标题「打开文档」，只有源代码 / 设计说明 / ADR（没有对话、问题）
   await views(page).locator('[data-plus]').click()
   const menu = views(page).getByRole('menu', { name: '打开文档' })
@@ -292,7 +265,7 @@ test('LY-13、ADR-0093：描述只留四块、没有核对卡（名称只在主�
   const check = views(page).locator('.panel[data-part="check"]')
   await expect(check.locator('[data-card="check"]')).toHaveCount(1)
   await expect(check.locator('[data-card="what"]')).toHaveCount(0)
-  await expect(check.getByTestId('check-scope')).toHaveText(/^\s*范围：状态规则 及其子模块 · 全项目待办在侧栏 ›\s*$/)
+  await expect(check.getByTestId('check-scope')).toHaveText(/^\s*范围：状态规则 及其子模块\s*$/)
   // 系统：范围是全项目；没有汇总卡
   await openDesk(page, '/p/h5p-arch-desk')
   await page.locator('[data-region="views"] [data-view-tab="check"] .lbl').click()
@@ -315,38 +288,39 @@ test('LY-13、LY-14：图解只放讲解；主语没有讲解时给空态——�
   await expect(activeTab(page, 0)).toHaveAttribute('data-view-tab', 'description')
 })
 
-test('V17、LY-27、LY-28（ADR-0083）：画布页头三态「线：主张 ｜ 对照 ｜ 事实」写进地址（v=c / v=f，旧 v=s 即事实）；视图区占满时画布收成窄栏、三态挪到视图区页头，Esc 或单击窄栏还原，主语不丢', async ({
+test('V17、CV-1、CV-3、LY-27、LY-28（ADR-0083、0096）：画布页头「代码 ▾」写进地址（对照 v=c / 只看依赖 v=f，旧 v=s 即只看依赖）；视图区占满时画布收成窄栏、「代码 ▾」挪到视图区页头，Esc 或单击窄栏还原，主语不丢', async ({
   page,
 }) => {
   await openDesk(page, '/p/h5p-arch-desk?level=state&sel=m:state.desk')
   await waitSettled(page)
-  const head = page.locator('[data-head="canvas"]')
-  const lens = (l: string) => head.locator(`.seg.lens [data-lens="${l}"]`)
-  await expect(lens('claim')).toHaveAttribute('aria-pressed', 'true')
-  await lens('contrast').click()
+  await expect(codeMenu(page)).toHaveAttribute('data-code', 'claim')
+  await pickCode(page, 'contrast')
   await expect.poll(() => query(page).get('v')).toBe('c')
-  await lens('fact').click()
+  await expect(codeMenu(page).getByTestId('code-btn')).toContainText(/代码 ▾ 对照 · [0-9a-f]{8}/)
+  await pickCode(page, 'fact')
   await expect.poll(() => query(page).get('v')).toBe('f')
-  await lens('claim').click()
+  await pickCode(page, 'claim')
   await expect.poll(() => query(page).get('v')).toBeNull()
-  // 旧链接：v=s 解码成事实态，写回 v=f
+  // CV-3 旧链接：v=c → 对照、v=f → 只看依赖；更旧的 v=s 解码成只看依赖，写回 v=f
+  await openDesk(page, '/p/h5p-arch-desk?level=state&sel=m:state.desk&v=c')
+  await expect(codeMenu(page)).toHaveAttribute('data-code', 'contrast')
   await openDesk(page, '/p/h5p-arch-desk?level=state&sel=m:state.desk&v=s')
-  await expect(lens('fact')).toHaveAttribute('aria-pressed', 'true')
+  await expect(codeMenu(page)).toHaveAttribute('data-code', 'fact')
   await expect.poll(() => query(page).get('v')).toBe('f')
   // 视图区占满：画布收成左边窄栏，三态在视图区页头；侧栏不动
   const side0 = await page.locator('.side-area').boundingBox()
   await views(page).locator('[data-fill="view"]').click()
   await expect(page.locator('[data-region="canvas-rail"]')).toBeVisible()
   await expect(page.locator('[data-region="canvas-rail"]')).toContainText('已收起')
-  await expect(page.locator('[data-head="views"] .seg.lens [data-lens="fact"]')).toHaveAttribute('aria-pressed', 'true')
+  await expect(codeMenu(page, 'views')).toHaveAttribute('data-code', 'fact')
   expect(await page.locator('.side-area').boundingBox()).toEqual(side0)
   // 在视图区页头切三态：画布的状态，写进地址
-  await page.locator('[data-head="views"] .seg.lens [data-lens="contrast"]').click()
+  await pickCode(page, 'contrast', 'views')
   await expect.poll(() => query(page).get('v')).toBe('c')
   // 原型 7 号②：画布收起时对照计数与逐处导航在视图区页头（同 facts.contrast）；画布上那一份不再出现
   const headBar = page.locator('[data-head="views"] [data-testid="contrast-bar"]')
   await expect(headBar).toBeVisible()
-  await expect(headBar).toContainText(/本层\s*未证实/)
+  await expect(headBar).toContainText(/本层差异\s*\d+\s*处（成员 \d+ 条）/)
   await expect(page.locator('[data-testid="contrast-bar"]')).toHaveCount(1)
   // 走查 G2：对照态「核对」标签写本层差异处数「N 处」，与页头同源；占满前后一样
   const places = await headBar.getAttribute('data-places')
@@ -375,13 +349,13 @@ test('V17、LY-27、LY-28（ADR-0083）：画布页头三态「线：主张 ｜ 
   expect(query(page).get('sel')).toBe('m:state.desk')
 })
 
-test('走查 G2、G4、G15（ADR-0083）：主张态「对照 · N 处」写出单位；选中模块时主语条名称完整、路径与 ID 让位；画布很窄时面包屑父级收成「…」、当前一级仍在', async ({
+test('走查 G2、G4、G15（ADR-0083）、CV-9（ADR-0096）：代码 ▾ 关时右上「本层与代码有 N 处差异 · 对照 ›」；选中模块时主语条名称完整、路径与 ID 让位；画布很窄时面包屑父级收成「…」、当前一级仍在', async ({
   page,
 }) => {
   await openDesk(page, '/p/h5p-arch-desk?level=state.desk&sel=m:state.desk.browse')
   await waitSettled(page)
   const head = page.locator('[data-head="canvas"]')
-  await expect(head.locator('.seg.lens [data-lens="contrast"]')).toHaveText(/^对照 · \d+ 处$/)
+  await expect(page.getByTestId('quiet-diff')).toHaveText(/本层与代码有 \d+ 处差异 · 对照 ›/)
   // 主张态的核对标签仍是核对项数
   await expect(views(page).locator('.tab[data-view-tab="check"] [data-tab-count]')).not.toHaveText(/处/)
   // G4：名称「浏览」完整可见（不被路径与 ID 挤掉）

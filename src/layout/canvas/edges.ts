@@ -931,23 +931,6 @@ export function projectNode(ctx: SceneContext, module: string): string | null {
   return nodeOfModule(idx, v, new Set(v.nodes.map(n => n.id)), module)
 }
 
-/** L22：承载叠加涉及的节点（变淡的例外）：交互两端与各段两端在本层的投影 */
-export function carrierNodes(ctx: Pick<SceneContext, 'input' | 'pv'>): Set<string> | null {
-  const c = ctx.input.carrier
-  const idx = ctx.input.index
-  if (!c || !idx) return null
-  const v = ctx.pv.view
-  const present = new Set(v.nodes.map(n => n.id))
-  const out = new Set<string>()
-  const r = idx.relations.get(c.relation)
-  for (const m of [r?.from, r?.to, ...c.segments.flatMap(s => [s.edge?.fromModule ?? s.from, s.edge?.toModule ?? s.to])]) {
-    if (!m || m === '*') continue
-    const n = nodeOfModule(idx, v, present, m)
-    if (n) out.add(n)
-  }
-  return out
-}
-
 /**
  * X59、Q9（线 H，ADR-0089）：草图里总是画出的被改动关系（view.editEdges：带内直连等）——不参与布局，在排好的节点上另行走线（C2 routeOverlay），
  * 画法同普通交互边（线色、线型不变；改动晕由编辑层记号给）。浏览时没有。

@@ -146,24 +146,23 @@ describe('DL-34 已认可：编辑分组拒绝一切改动，原因「回到起�
     }
   })
 
-  it('回到起草后解锁：可改，对话回到「改」', async () => {
+  it('回到起草后解锁（编辑分组的状态锁）；对话仍只问（PO-10）', async () => {
     const { desk, setStatus } = await setup('accepted')
     await setStatus('draft')
     expect(desk.edit.locked.value).toBe(false)
-    expect(desk.edit.edit(add)).toMatchObject({ ok: true })
-    expect(desk.dialogue.state.value.mode).toBe('edit')
+    expect(desk.dialogue.state.value.mode).toBe('ask')
   })
 })
 
 describe('DL-34 对话会话的锁（纯转移）', () => {
   const sketch = { ...EMPTY_DIALOGUE, perspective: 'sketch' as const, mode: 'edit' as const }
-  it('锁上时「改」退回「问」；进入草图时缺省「问」；解锁回到「改」', () => {
+  it('锁上时「改」退回「问」；进入草图时缺省「问」；解锁后仍是「问」（PO-10：对话只问）', () => {
     const locked = dialogueTransition(sketch, { type: 'setLock', lock: '已认可' })
     expect([locked.mode, locked.lock]).toEqual(['ask', '已认可'])
     const outside = dialogueTransition({ ...EMPTY_DIALOGUE, lock: '已认可' }, { type: 'setPerspective', perspective: 'sketch', anchor: { kind: 'none' } })
     expect(outside.mode).toBe('ask')
     const open = dialogueTransition(locked, { type: 'setLock', lock: null })
-    expect([open.mode, open.lock]).toEqual(['edit', undefined])
+    expect([open.mode, open.lock]).toEqual(['ask', undefined])
   })
   it('状态锁先于 AI 回合只读：起草中 AI 回合的原因仍是 AI_BUSY', () => {
     expect(AI_BUSY).toContain('AI 正在修改')

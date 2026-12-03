@@ -1,6 +1,8 @@
 # ADR-0025：草图是思考的介质
 
-- 状态：已采纳（已实现，2026-10-24）；P5 被 [ADR-0063](./0063-dialogue-drafting-change-items-task-list.md) 收紧（「第一步直线无折点」改为「位置粘住、人拥有；走线与模型画布同一套，节点位置取草图」；下文后果 6「不做折点编辑、模型画布不采用草图位置」维持不变）
+> **已被 [ADR-0098](./0098-standalone-product-and-agent-interface.md) 部分取代**（2026-12-01，第二十八轮：界面只看、问、认可，写操作归智能体经 CLI / MCP）：逐条处置见 ADR-0098「取代表」，未列的条目仍有效。
+
+- 状态：已采纳（已实现，2026-10-24）；P5 被 [ADR-0063](./0063-dialogue-drafting-change-items-task-list.md) 收紧（「第一步直线无折点」改为「位置粘住、人拥有；走线与模型画布同一套，节点位置取草图」；下文后果 6「不做折点编辑、模型画布不采用草图位置」维持不变）；X10 被 [ADR-0042](./0042-principles-three-levels.md) 修订（描述可写，草图写了以草图为准）；P5 作废、结论 1 修订见 [ADR-0088](./0088-restratify-change-items-and-handoff.md)；结论 9（草图自有画布）被 [ADR-0089](./0089-one-canvas-for-browse-and-sketch.md) 作废；结论 8、9 被 [ADR-0098](./0098-standalone-product-and-agent-interface.md) 取代，见上方引用块
 - 日期：2026-10-23
 - 决策人：项目负责人（方向与原则 P1–P8，2026-10-23）；原型发现的 20 点由协调者给出裁决建议，按负责人确认的方向并入
 - 关联：修订 [ADR-0024](./0024-sketch-editor.md)（编辑画布、拖 = 移动、新建缺省空草图、撤销范围）、[ADR-0023](./0023-sketch-reviewed-and-evolution.md)（设计 = 草图 + 轮次：草图从一张变为按挂载点的若干张）；需求 SK-12–SK-21（01，SK-6–SK-11 已被替换）；规则 X4、X5、X7、X7a–X7i、B6 修订，X9–X20 新增（02）；格式 04 §3.10；设计版本 `model/h5p-arch-desk/designs/sketch-v2/`；原则上溯：[ADR-0028](./0028-positioning-and-principles.md)（产品定位与原则）

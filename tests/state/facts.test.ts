@@ -206,11 +206,12 @@ describe('L43③、L63 线的预算提示与 L61 未画（ADR-0086，裁决 33�
     const bandPairs = new Set(lines.filter(e => e.id.startsWith('pair:')).map(e => `${e.source}=>${e.target}`))
     for (const p of bandPairs) expect(lines.filter(e => `${e.source}=>${e.target}` === p)).toHaveLength(1)
     expect(lines.every(e => !e.source.startsWith('boundary:') && !e.target.startsWith('boundary:'))).toBe(true)
-    const b = budgetLine({ ...r, undrawn: desk.facts.undrawn.value?.total ?? 0, folded: desk.facts.budgetFolded.value ?? [] })
-    expect(b.text).toContain(`常显关系束 ${r.shown} / 15`)
+    const b = budgetLine({ ...r, folded: desk.facts.folded.value?.total ?? 0 })
+    expect(b.shown).toBe(r.shown)
+    expect(b.over).toBe(r.shown > 15)
     desk.openScenario('sc.play')
     expect(desk.facts.undrawn.value).toBeNull()
-    expect(desk.facts.budgetFolded.value).toBeNull()
+    expect(desk.facts.folded.value).toBeNull()
   })
 
   it('主张态的未画 = 投影的 LevelView.undrawn（按子模块对合计）', async () => {

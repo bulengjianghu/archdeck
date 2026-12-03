@@ -22,17 +22,17 @@ import {
 
 const src = (path: string, line?: number): DocRef => ({ kind: 'source', path, ...(line ? { line } : {}) })
 const run = (s: WorkspaceState, ...actions: WorkspaceAction[]) => actions.reduce(workspaceTransition, s)
-/** 各组的标签键；视图标签写类型名，预览的资料标签带 ~ */
-const groups = (s: WorkspaceState) => s.groups.map(g => g.tabs.map(t => (t.kind === 'view' ? t.view : `${t.id}${t.preview ? '~' : ''}`)))
+/** 各组的标签键；视图标签写类型名，预览位里的标签带 ~（IA-17：只有一个） */
+const groups = (s: WorkspaceState) => s.groups.map(g => g.tabs.map(t => (t.kind === 'view' ? `${t.view}${isResident(s, t.id) ? '' : '~'}` : `${t.id}~`)))
 const actives = (s: WorkspaceState) => s.groups.map(g => g.active)
 const V = viewKey
 const ctx = (context: WorkspaceState['context']): WorkspaceAction => ({ type: 'setContext', context })
 /** LY-26：自由情境的一组（看 │ 读） */
-const FREE = ['io', 'matrix', 'explainer', 'description', 'check']
-const SC_TOP = ['sequence', 'io', 'matrix']
+const FREE = ['explainer', 'description', 'check']
+const SC_TOP = ['sequence']
 const READ = ['explainer', 'description', 'check']
 /** LY-31（ADR-0092）：草图一组——对话在底部对话条、改动在侧栏页，不再占格 */
-const SK = ['explainer', 'description', 'check', 'io', 'matrix']
+const SK = ['explainer', 'description']
 
 describe('LY-11 排布由情境推出（固定排布表）', () => {
   it('LY-26 自由 = 一组〔输入输出 矩阵 │ 图解 描述 核对〕、下组空（折成一条，LY-10f），图解激活', () => {
@@ -63,15 +63,15 @@ describe('LY-11 排布由情境推出（固定排布表）', () => {
     expect(layoutContextOf(true, true)).toBe('sketch')
     expect(layoutContextOf(false, true)).toBe('sketch')
   })
-  it('LY-10a 资料标签开在排布表指定的组：三种情境都开在上组；换情境时随表移过去', () => {
+  it('LY-10a、IA-17 预览位开在排布表指定的组：三种情境都在上组末尾；换情境时随表移过去', () => {
     expect([docGroupOf('free'), docGroupOf('scenario'), docGroupOf('sketch')]).toEqual([0, 0, 0])
-    const free = run(EMPTY_WORKSPACE, { type: 'open', doc: src('a.ts'), pin: true })
-    expect(groups(free)).toEqual([[...FREE, 'src:a.ts'], []])
+    const free = run(EMPTY_WORKSPACE, { type: 'open', doc: src('a.ts') })
+    expect(groups(free)).toEqual([[...FREE, 'src:a.ts~'], []])
     expect(actives(free)).toEqual(['src:a.ts', null])
     const sc = run(free, ctx('scenario'))
-    expect(groups(sc)).toEqual([[...SC_TOP, 'src:a.ts'], READ])
+    expect(groups(sc)).toEqual([[...SC_TOP, 'src:a.ts~'], READ])
     const sk = run(free, ctx('sketch'))
-    expect(groups(sk)).toEqual([[...SK, 'src:a.ts'], []])
+    expect(groups(sk)).toEqual([[...SK, 'src:a.ts~'], []])
   })
   it('LY-40 迁移：旧版留下的对话、问题、改动标签在规整时丢掉（不再是资料种类）', () => {
     const old = { id: 'dlg', kind: 'doc', doc: { kind: 'dialogue' }, preview: false } as unknown as WorkspaceState['groups'][0]['tabs'][0]
@@ -88,12 +88,26 @@ describe('LY-10e 固定：不可拖、不可跨组', () => {
     const messy = normalize({
       ...EMPTY_WORKSPACE,
       groups: [
-        { tabs: [{ id: 'src:a.ts', kind: 'doc', doc: src('a.ts'), preview: false }, t[2], t[2]], active: t[2].id },
+        { tabs: [{ id: 'src:a.ts', kind: 'doc', doc: src('a.ts') }, t[2], t[2]], active: t[2].id },
         { tabs: [t[1], t[0]], active: t[0].id },
       ],
     })
-    expect(groups(messy)).toEqual([[...FREE, 'src:a.ts'], []])
-    expect(actives(messy)).toEqual([V('explainer'), null])
+    expect(groups(messy)).toEqual([[...FREE, 'src:a.ts~'], []])
+    expect(actives(messy)).toEqual([V('check'), null])
+  })
+  it('IA-17 规整时预览位只留最后一个（旧状态里多出来的丢掉）', () => {
+    const s = normalize({
+      ...EMPTY_WORKSPACE,
+      groups: [
+        {
+          tabs: [...EMPTY_WORKSPACE.groups[0].tabs, { id: 'src:a.ts', kind: 'doc', doc: src('a.ts') }, { id: V('matrix'), kind: 'view', view: 'matrix' }],
+          active: 'src:a.ts',
+        },
+        EMPTY_WORKSPACE.groups[1],
+      ],
+    })
+    expect(groups(s)).toEqual([[...FREE, 'matrix~'], []])
+    expect(actives(s)).toEqual([V('explainer'), null])
   })
   it('没有挪动标签的意图（move 已删）：未知意图类型不改状态的类型层面保证由 WorkspaceAction 联合给出', () => {
     // @ts-expect-error move 已删（LY-10 修订，ADR-0067）
@@ -121,21 +135,23 @@ describe('LY-10e 固定：不可拖、不可跨组', () => {
     expect(actives(stray)).toEqual([V('explainer'), null])
   })
   it('LY-10f 下组没有标签时 active 为空（呈现层折成一条）；自由情境开关资料后下组仍空', () => {
-    const s = run(EMPTY_WORKSPACE, { type: 'open', doc: src('a.ts'), pin: true }, { type: 'close', id: 'src:a.ts' })
+    const s = run(EMPTY_WORKSPACE, { type: 'open', doc: src('a.ts') }, { type: 'close', id: 'src:a.ts' })
     expect(groups(s)).toEqual([FREE, []])
     expect(actives(s)[1]).toBeNull()
   })
 })
 
 describe('LY-9 常驻', () => {
-  it('输入输出、矩阵、图解、描述、核对（主语标签）始终常驻、不可关；时序图在场景情境常驻', () => {
+  it('IA-17 常驻：自由、场景是图解、描述、核对，设计是图解、检视；时序图在场景常驻；输入输出、关系总览、履历不常驻', () => {
     for (const c of ['free', 'scenario', 'sketch'] as const) {
       const s = run(EMPTY_WORKSPACE, ctx(c))
-      for (const v of ['io', 'matrix', 'explainer', 'description', 'check'] as const) {
+      for (const v of c === 'sketch' ? (['explainer', 'description'] as const) : (['explainer', 'description', 'check'] as const)) {
         expect(isResident(s, V(v))).toBe(true)
         expect(workspaceTransition(s, { type: 'close', id: V(v) })).toBe(s)
       }
+      for (const v of ['io', 'matrix', 'history'] as const) expect(isResident(s, V(v))).toBe(false)
     }
+    expect(isResident(run(EMPTY_WORKSPACE, ctx('sketch')), V('check'))).toBe(false)
     expect(isResident(EMPTY_WORKSPACE, V('sequence'))).toBe(false)
     const sc = run(EMPTY_WORKSPACE, ctx('scenario'))
     expect(isResident(sc, V('sequence'))).toBe(true)
@@ -145,14 +161,14 @@ describe('LY-9 常驻', () => {
   it('LY-9a 退出场景时时序图移出；资料标签照样可关', () => {
     const s = run(EMPTY_WORKSPACE, ctx('scenario'), ctx('free'))
     expect(groups(s).flat()).not.toContain('sequence')
-    const f = run(EMPTY_WORKSPACE, { type: 'open', doc: src('a.ts'), pin: true }, { type: 'close', id: 'src:a.ts' })
+    const f = run(EMPTY_WORKSPACE, { type: 'open', doc: src('a.ts') }, { type: 'close', id: 'src:a.ts' })
     expect(groups(f)).toEqual(groups(EMPTY_WORKSPACE))
   })
   it('LY-31（ADR-0092）草图里没有常驻资料（对话、改动移出视图区）；离开再回来恢复上次的激活（LY-11e）', () => {
     const sk = run(EMPTY_WORKSPACE, ctx('sketch'))
     expect([isResident(sk, 'dlg'), isResident(sk, 'changes')]).toEqual([false, false])
-    const back = run(sk, { type: 'activate', id: V('check') }, ctx('free'), ctx('sketch'))
-    expect(actives(back)).toEqual([V('check'), null])
+    const back = run(sk, { type: 'activate', id: V('description') }, ctx('free'), ctx('sketch'))
+    expect(actives(back)).toEqual([V('description'), null])
   })
 })
 
@@ -162,58 +178,59 @@ describe('LY-9c、LY-11e 进出场景的激活', () => {
     expect(actives(s)[0]).toBe(V('sequence'))
   })
   it('场景中人切到别的标签不被拉回：换步、换场景都不改情境，工作区不动', () => {
-    const s = run(EMPTY_WORKSPACE, ctx('scenario'), { type: 'open', doc: src('a.ts'), pin: true })
+    const s = run(EMPTY_WORKSPACE, ctx('scenario'), { type: 'open', doc: src('a.ts') })
     expect(actives(s)[0]).toBe('src:a.ts')
     expect(run(s, ctx('scenario'))).toBe(s)
   })
   it('退出场景后回到进场景前选中的标签', () => {
-    const before = run(
-      EMPTY_WORKSPACE,
-      { type: 'open', doc: src('a.ts'), pin: true },
-      { type: 'open', doc: src('b.ts'), pin: true },
-      { type: 'activate', id: V('matrix') },
-    )
-    expect(actives(before)).toEqual([V('matrix'), null])
-    const out = run(before, ctx('scenario'), { type: 'activate', id: V('check') }, { type: 'activate', id: 'src:a.ts' }, ctx('free'))
-    expect(actives(out)).toEqual([V('matrix'), null])
+    const before = run(EMPTY_WORKSPACE, { type: 'open', doc: src('a.ts') }, { type: 'activate', id: V('check') })
+    expect(actives(before)).toEqual([V('check'), null])
+    const out = run(before, ctx('scenario'), { type: 'activate', id: V('description') }, { type: 'activate', id: 'src:a.ts' }, ctx('free'))
+    expect(actives(out)).toEqual([V('check'), null])
   })
   it('再进同一情境恢复上次离开时的激活；场景的上组例外，总是时序图', () => {
     const sc = run(EMPTY_WORKSPACE, ctx('scenario'), { type: 'activate', id: V('check') }, ctx('free'), ctx('scenario'))
     expect(actives(sc)).toEqual([V('sequence'), V('check')])
-    const sk = run(EMPTY_WORKSPACE, ctx('sketch'), { type: 'activate', id: V('matrix') }, ctx('free'), ctx('sketch'))
-    expect(actives(sk)[0]).toBe(V('matrix'))
+    const sk = run(EMPTY_WORKSPACE, ctx('sketch'), { type: 'activate', id: V('description') }, ctx('free'), ctx('sketch'))
+    expect(actives(sk)[0]).toBe(V('description'))
   })
   it('记下的激活标签已不在（资料关了）时取表的缺省', () => {
-    const s = run(EMPTY_WORKSPACE, { type: 'open', doc: src('a.ts'), pin: true }, ctx('scenario'), { type: 'close', id: 'src:a.ts' }, ctx('free'))
+    const s = run(EMPTY_WORKSPACE, { type: 'open', doc: src('a.ts') }, ctx('scenario'), { type: 'close', id: 'src:a.ts' }, ctx('free'))
     expect(actives(s)).toEqual([V('explainer'), null])
   })
 })
 
 describe('LY-8 标签', () => {
-  it('资料标签每份一个：再打开只激活它，源代码更新目标行', () => {
-    const s = run(
-      EMPTY_WORKSPACE,
-      { type: 'open', doc: src('a.ts'), pin: true },
-      { type: 'open', doc: src('b.ts'), pin: true },
-      { type: 'open', doc: src('a.ts', 12) },
-    )
-    expect(groups(s)[0]).toEqual([...FREE, 'src:a.ts', 'src:b.ts'])
+  it('同一份资料再打开只激活它，源代码更新目标行', () => {
+    const s = run(EMPTY_WORKSPACE, { type: 'open', doc: src('a.ts') }, { type: 'activate', id: V('check') }, { type: 'open', doc: src('a.ts', 12) })
+    expect(groups(s)[0]).toEqual([...FREE, 'src:a.ts~'])
     expect(actives(s)[0]).toBe('src:a.ts')
     const t = s.groups[0].tabs.find(x => x.id === 'src:a.ts')
     expect(t?.kind === 'doc' && t.doc).toEqual(src('a.ts', 12))
   })
-  it('LY-8a 预览：不固定地打开替换该组的预览标签；固定地打开或双击即固定；视图标签没有预览', () => {
+  it('IA-17（W6）一个预览位：资料、依据、看接口来去、关系总览、履历都开在这里，新开的替换旧的；没有固定', () => {
     const s = run(EMPTY_WORKSPACE, { type: 'open', doc: src('a.ts') }, { type: 'open', doc: src('b.ts') })
     expect(groups(s)[0]).toEqual([...FREE, 'src:b.ts~'])
-    const pinned = run(s, { type: 'pin', id: 'src:b.ts' }, { type: 'open', doc: src('c.ts') })
-    expect(groups(pinned)[0]).toEqual([...FREE, 'src:b.ts', 'src:c.ts~'])
-    expect(groups(run(pinned, { type: 'open', doc: src('c.ts'), pin: true }))[0]).toEqual([...FREE, 'src:b.ts', 'src:c.ts'])
-    expect(workspaceTransition(EMPTY_WORKSPACE, { type: 'pin', id: V('description') })).toBe(EMPTY_WORKSPACE)
+    const m = run(s, { type: 'openView', view: 'matrix' })
+    expect(groups(m)[0]).toEqual([...FREE, 'matrix~'])
+    expect(actives(m)[0]).toBe(V('matrix'))
+    const e = run(m, { type: 'open', doc: { kind: 'evidence', anchor: 'r:x' } })
+    expect(groups(e)[0]).toEqual([...FREE, 'evidence:r:x~'])
+    expect(groups(run(e, { type: 'openView', view: 'io' }, { type: 'openView', view: 'history' }))[0]).toEqual([...FREE, 'history~'])
+    // @ts-expect-error pin 已删（IA-17：不设固定）
+    const a: WorkspaceAction = { type: 'pin', id: 'src:b.ts' }
+    expect(a.type).toBe('pin')
   })
-  it('关闭后激活同位置的右邻，没有则左邻', () => {
-    const two = run(EMPTY_WORKSPACE, { type: 'open', doc: src('a.ts'), pin: true }, { type: 'open', doc: src('b.ts'), pin: true })
-    expect(actives(run(two, { type: 'activate', id: 'src:a.ts' }, { type: 'close', id: 'src:a.ts' }))[0]).toBe('src:b.ts')
-    expect(actives(run(two, { type: 'close', id: 'src:b.ts' }))[0]).toBe('src:a.ts')
+  it('IA-17 设计里预览位只开文档与依据（D 表）：看接口来去、关系总览、履历不开；进设计时原有的这几种移出', () => {
+    const sk = run(EMPTY_WORKSPACE, ctx('sketch'))
+    expect(run(sk, { type: 'openView', view: 'matrix' })).toBe(sk)
+    expect(groups(run(sk, { type: 'open', doc: { kind: 'evidence', anchor: 'm:a@design:d' } }))[0]).toEqual([...SK, 'evidence:m:a@design:d~'])
+    expect(groups(run(EMPTY_WORKSPACE, { type: 'openView', view: 'io' }, ctx('sketch')))[0]).toEqual(SK)
+  })
+  it('预览能关；关后激活左邻（常驻标签）', () => {
+    const s = run(EMPTY_WORKSPACE, { type: 'openView', view: 'matrix' }, { type: 'close', id: V('matrix') })
+    expect(groups(s)[0]).toEqual(FREE)
+    expect(actives(s)[0]).toBe(V('check'))
   })
 })
 
@@ -254,14 +271,13 @@ describe('LY-10b、LY-12、LY-3 分隔、开合与宽度', () => {
 
 describe('LY-26 看 / 读分段', () => {
   it('输入输出、矩阵、时序图是「看」；图解、描述、核对与资料是「读」（「做」的对话、改动移出标签，ADR-0092）', () => {
-    const sk = run(EMPTY_WORKSPACE, ctx('sketch'), { type: 'open', doc: src('a.ts'), pin: true })
     const sec = (st: WorkspaceState) => st.groups.map(g => g.tabs.map(sectionOf))
-    expect(sec(EMPTY_WORKSPACE)).toEqual([['see', 'see', 'read', 'read', 'read'], []])
-    expect(sec(run(EMPTY_WORKSPACE, ctx('scenario')))).toEqual([
-      ['see', 'see', 'see'],
+    expect(sec(EMPTY_WORKSPACE)).toEqual([['read', 'read', 'read'], []])
+    expect(sec(run(EMPTY_WORKSPACE, ctx('scenario'), { type: 'openView', view: 'io' }))).toEqual([
+      ['see', 'see'],
       ['read', 'read', 'read'],
     ])
-    expect(sec(sk)).toEqual([['read', 'read', 'read', 'see', 'see', 'read'], []])
+    expect(sec(run(EMPTY_WORKSPACE, ctx('sketch'), { type: 'open', doc: src('a.ts') }))).toEqual([['read', 'read', 'read'], []])
   })
   it('同时最多三块内容区：画布、上组、下组——排布表恒为两组', () => {
     for (const c of ['free', 'scenario', 'sketch'] as const) expect(DEFAULT_ARRANGEMENTS[c].groups).toHaveLength(2)
@@ -281,7 +297,7 @@ describe('LY-27 占满', () => {
     expect(workspaceTransition(EMPTY_WORKSPACE, { type: 'setFill', fill: 'none' })).toBe(EMPTY_WORKSPACE)
   })
   it('画布占满与收起视图区是同一件事：从画布占满展开视图区即还原；占满不改排布与激活标签', () => {
-    const c = run(EMPTY_WORKSPACE, { type: 'activate', id: V('matrix') }, { type: 'setFill', fill: 'canvas' })
+    const c = run(EMPTY_WORKSPACE, { type: 'openView', view: 'matrix' }, { type: 'setFill', fill: 'canvas' })
     const back = run(c, { type: 'setCollapsed', collapsed: false })
     expect([back.fill, back.collapsed, viewsShownOf(back)]).toEqual(['none', false, true])
     expect(actives(back)).toEqual([V('matrix'), null])
@@ -293,13 +309,13 @@ describe('LY-27 占满', () => {
 
 describe('C7 定位', () => {
   const target = { view: 'matrix' as const, rows: ['state.desk.browse'], note: '带内直连 4 条' }
-  it('打开矩阵标签并记下定位；画布占满、收起时先露出视图区', () => {
+  it('在预览位打开关系总览并记下定位；画布占满、收起时先露出视图区', () => {
     const s = run(EMPTY_WORKSPACE, { type: 'setFill', fill: 'canvas' }, { type: 'locate', target })
     expect(actives(s)[0]).toBe(V('matrix'))
     expect(s.locate).toEqual(target)
     expect(viewsShownOf(s)).toBe(true)
     const sk = run(EMPTY_WORKSPACE, ctx('sketch'), { type: 'locate', target })
-    expect(actives(sk)).toEqual([V('matrix'), null])
+    expect(actives(sk)).toEqual([V('explainer'), null]) // IA-17：设计里没有关系总览
   })
   it('用户再操作即清：换标签、关标签、换情境、打开资料；locate null 也清', () => {
     const s = run(EMPTY_WORKSPACE, { type: 'locate', target })

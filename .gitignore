@@ -5,3 +5,12 @@ coverage
 playwright-report
 test-results
 .DS_Store
+
+# LG-1（ADR-0094）：本机的写前判定记录不进提交
+model/*/governance/ledger.local.jsonl
+model/*/governance/.write.lock*
+
+# archdeck 独立仓库：被描述的外部项目留在本地做调试与测试，不进仓库（描述在 model/ 下各自目录）
+model/gix3/
+model/h5player/
+model/media-web-player/

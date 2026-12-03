@@ -1,57 +1,37 @@
-# 在草图上设计一层并交给 AI：草图的主路径（ADR-0025；第二十六轮草图改用浏览的画布加编辑层，ADR-0089）。
+# 智能体起草设计、人在界面上看与认可：设计的主路径（第二十八轮 ADR-0098 改写；原「在草图上设计一层并交给 AI」，ADR-0025、ADR-0089）。
 scenario:
   id: sc.design-sketch
-  name: 在草图上设计一层并交给 AI
+  name: 智能体起草设计，人看了认可
   kind: main
   description: |
-    架构师在当前版本的侧栏模块树上对一个模块右键「在此设计」，新建设计：服务端以仓库 HEAD 为基线，按挂载点复制这一层的结构作为底稿（相对基线为 0）并初始布局一次，
-    页面随即进入新设计的草图（浏览的画布加编辑层）。架构师在画布上合并两个模块（右键）、拖动换带、加关系、写父模块的原则：每个手势只发一个设计级操作，经模型层的 applyDesignEdit 得到新的草图集合，
-    派生即时重算两级校验与两个对比（相对基线 / 相对当前版本）。最后「保存并交给 AI」：按设计写回（比对指纹、逐张校验、合并进 YAML 文档），
-    重新读入后得到指令——各张草图全文与相对基线的变更摘要（按血缘：「合并 A、B 为 N」）——复制到剪贴板交给 AI 起草下一轮。
-  cause: 架构师要为下一轮迭代在一个局部上整理思路
+    人在对话里对自己的智能体说要在某个模块上做一个设计。智能体经 agent 接口新建设计（design new，挂载点复制这一层的结构作底稿），
+    按选项式讨论定下的改动逐次写草图（sketch write --ops）：写入函数在写事务的临时副本上逐条试算、查格式，一条做不成只丢这一条，
+    换上文件并追加决定记录，返回 J（applied / partial，rejected[] 与 hints.undescribed）。页面按文件监听重新读入，只显示落盘后的结果（PO-11）。
+    人在「改动」页看检查单与差异，点「设计认可」写理由；页面认可端点调同一组写入函数，同一事务登记草图指纹（G0-1 c）并写决定记录。
+  cause: 人要为下一轮迭代在一个局部上先把结构定下来，再让智能体按任务单实现
   evidence:
-    - e2e/sketch-canvas.spec.ts
-    - tests/state/editSession.test.ts
-    - tests/access/writeSketch.test.ts
+    - tests/access/writeAgent.test.ts
+    - tests/access/writeTx.test.ts
+    - e2e/approval.spec.ts
   steps:
-    - call: {id: here, from: actor.architect, to: present.nav-tree.modules, label: '模块右键「在此设计」'}
-    - call: {from: present.nav-tree.modules, to: present.version.new-design, label: 'openNewDesign(mount)：对话框带入挂载点'}
-    - call: {id: create, from: actor.architect, to: present.version.new-design, label: '填设计 ID、名称、目标，点「新建」'}
-    - call: {from: present.version.new-design, to: state.desk.edit.commands, label: 'createDesign({ id, name, goal, mount })'}
-    - call: {from: state.desk.edit.commands, to: state.desk.edit.save, label: '交给写回同步'}
-    - async: {from: state.desk.edit.save, to: access.store.writer.sketch, relation: rel.ed.save-writer, label: 'POST /write/<项目>/designs { id, name, goal, mount }'}
-    - call: {from: access.store.writer.sketch, to: model.intent, label: 'seedFromBaseline(mount, HEAD 那一版描述)：底稿（不写坐标）'}
-    - return: {from: access.store.writer.sketch, to: state.desk.edit.save, label: '{ file, files }：design.yaml（base.commit = HEAD）与 sketches/<mount>.yaml，登记指纹'}
-    - call: {from: present.version.new-design, to: present.shell, label: '进入新设计的草图 /d/<设计>/sketch'}
-    - async: {id: enter, from: state.desk.edit.commands, to: state.desk.browse.actions, label: 'dispatch(enterEdit)：打开草图版本即进入草图画布'}
-    - call: {from: state.desk.browse.actions, to: state.transition.edit, relation: rel.p2.dispatch-transition, label: 'transition(enterEdit)：层次为挂载点，退出场景、清掉文件选中'}
+    - call: {id: create, from: actor.ai, to: access.agent, relation: rel.gv.ai-agent, label: 'design new --mount <模块>（人说「在这一层起个设计」）'}
+    - call: {from: access.agent, to: access.store.writer.actions, relation: rel.r28.agent-actions, label: 'newDesign(ctx, { id, name, mount })'}
+    - call: {from: access.store.writer.actions, to: access.store.writer.tx, relation: rel.r28.actions-tx, label: 'runWrite：取写锁、在临时副本上算'}
+    - call: {from: access.store.writer.actions, to: access.store.writer.sketch, relation: rel.r28.actions-sketch, label: 'createDesign：design.yaml（base.commit = HEAD）与挂载点的底稿草图'}
+    - return: {from: access.store.writer.actions, to: access.agent, label: 'J：applied，link（深链）'}
     - loop:
-        while: 每个手势（右键合并两个模块、拖动换带、加关系、写原则）
+        while: 每个选项式讨论定下的改动（W8）
         steps:
-          - call: {id: op, from: actor.architect, to: present.sketch.edit-layer, label: '拖动换带（合并、加关系在右键菜单）'}
-          - call: {from: present.sketch.edit-layer, to: state.desk.edit.commands, label: 'restratify / merge / connect', payload: ds.DesignEditOp}
-          - call: {from: state.desk.edit.commands, to: state.transition.session, label: 'apply(session, op)：设计级撤销的一步（算出下一个会话，由编辑操作赋值）'}
-          - call: {from: state.transition.session, to: model.intent.edit, label: 'applyDesignEdit(各张草图, op, ctx)', payload: [ds.SketchDef, ds.DesignEditOp]}
-          - return: {from: model.intent.edit, to: state.transition.session, label: '新的草图集合与影响（前缀级联、from 指向基线）', payload: ds.EditResult}
-          - async: {from: state.desk.edit.commands, to: state.desk.browse.actions, label: 'dispatch(edited)：选中合并结果'}
-          - call: {from: state.desk.edit.derive, to: model.intent.validate, label: 'validateSketch：两级校验', payload: ds.SketchValidation}
-          - call: {from: state.desk.edit.derive, to: model.intent.check, label: 'compareDesign：相对基线「合并 1」、相对当前版本', payload: ds.SketchComparison}
-    - call: {id: hand, from: actor.architect, to: present.version.actions, label: '点「保存并交给 AI」'}
-    - call: {from: present.version.actions, to: state.desk.edit.commands, label: 'saveAndHandToAi()：没有格式错误与语义提示才做'}
-    - call: {from: state.desk.edit.commands, to: state.desk.edit.save, label: '保存整个设计'}
-    - async: {from: state.desk.edit.save, to: access.store.writer.sketch, relation: rel.ed.save-writer, label: 'POST /write/<项目>/designs/<设计>/sketches', payload: ds.SaveDesignRequest}
-    - call: {from: access.store.writer.sketch, to: model.intent.validate, label: '逐张再校验（只拦格式错误）'}
-    - alt:
-        - when: 指纹相同且没有格式错误
-          steps:
-            - return: {id: saved, from: access.store.writer.sketch, to: state.desk.edit.save, label: '合并写回、更新指纹、记拦截记录'}
-            - return: {from: state.desk.edit.save, to: state.desk.edit.commands, label: '写了哪些与新指纹'}
-            - call: {from: state.desk.edit.commands, to: state.transition.session, label: 'afterSave：清空撤销栈，接上新指纹（X45：由编辑操作赋值）'}
-            - async: {from: present.desk-view, to: access.model-source, relation: rel.ad.desk-fetch, label: '重新读入草图版本'}
-            - call: {from: access.model-source, to: access.store.reader, label: 'readSketchVersion：指令 = 草图全文 + 相对基线的变更（按血缘）'}
-            - return: {from: state.desk.edit.commands, to: present.version.actions, label: '指令，复制到剪贴板'}
-        - when: 文件已在外部改动
-          steps:
-            - return: {id: conflict, from: access.store.writer.sketch, to: state.desk.edit.save, label: '409「文件已变，重新加载后再改」'}
-            - return: {from: state.desk.edit.save, to: state.desk.edit.commands, label: '冲突'}
-            - call: {from: state.desk.edit.commands, to: state.transition.session, label: 'markStale：已过时；可「重新加载并重放」'}
+          - call: {id: write, from: actor.ai, to: access.agent, relation: rel.gv.ai-agent, label: 'sketch write --ops（合并、换带、加关系、写原则）'}
+          - call: {from: access.agent, to: access.store.writer.actions, relation: rel.r28.agent-actions, label: 'writeSketches(ctx, design, { ops })', payload: ds.DesignEditOp}
+          - call: {from: access.store.writer.actions, to: model.intent.edit.design, relation: rel.r28.actions-design-edit, label: '逐条试算、按操作隔离（X29、WR-3）'}
+          - call: {from: access.store.writer.actions, to: model.intent.validate, relation: rel.r28.actions-validate, label: '查草图格式：会让那张不合格的那一条不落（WR-13）'}
+          - call: {from: access.store.writer.actions, to: access.store.writer.tx, relation: rel.r28.actions-tx, label: 'commitTx：日志 prepared → 换上文件 → 追加决定记录 → committed'}
+          - return: {from: access.store.writer.actions, to: access.agent, label: 'J：applied / partial，rejected[] 逐条原因，hints.undescribed'}
+          - async: {from: present.desk-view, to: access.model-source, relation: rel.ad.desk-fetch, label: '文件变了，重新读入草图版本（PO-11）'}
+          - call: {from: access.model-source, to: access.store.reader, relation: rel.ad.source-reader, label: 'readSketchVersion：草图全文 + 相对基线的变更'}
+    - call: {id: accept, from: actor.architect, to: present.version.actions, relation: rel.ed.architect-bar, label: '在「改动」页看检查单，点「设计认可」写理由'}
+    - call: {from: present.version.actions, to: state.desk.edit.commands, relation: rel.ed.bar-commands, label: '认可（approval：带各张草图指纹与估算）'}
+    - call: {from: access.model-source, to: access.store.writer.actions, relation: rel.r28.source-actions, label: 'POST /write/<项目>/designs/<设计>/status { action: accept }'}
+    - call: {from: access.store.writer.actions, to: access.store.governance-store, relation: rel.r28.actions-store, label: 'setStatus：同一事务登记草图指纹（认可 = 人接手，G0-1 c）'}
+    - return: {from: access.store.writer.actions, to: access.model-source, label: 'J 与决定记录 design.accept'}

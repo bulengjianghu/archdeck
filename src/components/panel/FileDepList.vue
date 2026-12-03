@@ -1,44 +1,23 @@
 <script setup lang="ts">
-/** 文件依赖证据（K3、K10）：依赖方:行 → 目标（经由），单击文件即选中它 */
+/**
+ * 文件依赖证据（K3、K10）的行内摘要。第二十八轮 IA-20（W6，依据只有一种开法）：行内只给一行摘要「代码事实 N 处（k 个文件）」，
+ * 文件:行原样在「依据 ›」里看（预览位，与 `arch evidence` 同源），不再行内展开。anchor 是这批依赖所属的锚点（d:依赖 / r:关系）。
+ */
 import { computed } from 'vue'
-import { useDesk } from '@/state/inject'
 import type { FileDep } from '@/model'
+import EvidenceLink from './EvidenceLink.vue'
 
-const props = withDefaults(defineProps<{ deps: readonly FileDep[]; limit?: number }>(), { limit: 6 })
-const desk = useDesk()
-const shown = computed(() => props.deps.slice(0, props.limit))
+const props = defineProps<{ deps: readonly FileDep[]; anchor: string; /** 已废：行内不再列文件 */ limit?: number }>()
+const files = computed(() => new Set(props.deps.map(d => d.from)).size)
+const summary = computed(() => (props.deps.length ? `代码事实 ${props.deps.length} 处（${files.value} 个文件）` : '没有代码事实'))
 </script>
 
 <template>
-  <ul class="plain file-deps">
-    <li v-for="(d, i) in shown" :key="`${d.from}:${d.line}:${d.to}:${i}`">
-      <button class="link mono" @click="desk.selectFile(d.from)">{{ d.from }}:{{ d.line }}</button>
-      <span class="muted">→</span>
-      <button class="link mono" @click="desk.selectFile(d.to)">{{ d.to }}</button>
-      <span v-if="d.via !== d.to" class="muted via">经由 {{ d.via }}</span>
-      <span v-if="d.kind === 'type'" class="muted">类型</span>
-    </li>
-    <li v-if="deps.length > limit" class="muted">另 {{ deps.length - limit }} 处</li>
-  </ul>
+  <div class="file-deps" :data-count="deps.length"><EvidenceLink :anchor="anchor" :summary="summary" /></div>
 </template>
 
 <style scoped>
-.file-deps li {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px 6px;
-  padding: 2px 0;
-  font-size: 12px;
-}
-
-.mono {
-  font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 11.5px;
-  word-break: break-all;
-  text-align: left;
-}
-
-.via {
-  font-size: 11px;
+.file-deps {
+  margin: 2px 0 0;
 }
 </style>

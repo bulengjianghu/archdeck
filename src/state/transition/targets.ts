@@ -122,8 +122,13 @@ export function targetsOf(sel: Selection, view: LevelView): { nodes: string[]; e
     }
     case 'stratum':
       return { nodes: view.nodes.filter(n => n.stratum === sel.id || n.moduleId === `s:${sel.id}`).map(n => n.id), edges: [] }
+    // IA-86：原则类主语（目标 / 原则 / 结论 / 设计）在地图上的样子走透镜通道（desk.principles），不走选中联动
     case 'file':
     case 'cycle':
+    case 'goal':
+    case 'principle':
+    case 'conclusion':
+    case 'design':
       return none
   }
 }

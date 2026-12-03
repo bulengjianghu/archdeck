@@ -5,13 +5,17 @@
  */
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { CHANGE_KIND_LABELS } from '@/model'
+import type { ApproveSay } from '@/state/desk/say'
 import { useDesk } from '@/state/inject'
 
-const emit = defineEmits<{ close: [] }>()
+/** DR-25（ADR-0100）：从认可前说一说来——最终一轮即认可理由（公开），缺口与待定项一并写进决定记录 */
+const props = defineProps<{ say?: ApproveSay }>()
+const emit = defineEmits<{ close: []; accepted: [] }>()
 const desk = useDesk()
 const a = desk.edit.approval
 const ov = computed(() => a.overview.value)
 const busy = ref(false)
+const reason = ref('')
 const error = ref('')
 const okBtn = ref<HTMLButtonElement | null>(null)
 const scenarioName = (id: string) => desk.index.value?.scenarios.get(id)?.name ?? id
@@ -23,10 +27,12 @@ const GROUP_LABEL = { structure: '结构改动', text: '文字改动', intent: '
 async function confirm() {
   busy.value = true
   error.value = ''
-  const r = await a.accept()
+  const r = props.say ? await a.accept(props.say.final, props.say) : await a.accept(reason.value)
   busy.value = false
-  if (r.ok) emit('close')
-  else error.value = r.reason
+  if (r.ok) {
+    emit('accepted')
+    emit('close')
+  } else error.value = r.reason
 }
 function onKey(e: KeyboardEvent) {
   if (e.key === 'Escape') emit('close')
@@ -42,7 +48,9 @@ onMounted(async () => {
   <div class="mask" role="dialog" aria-modal="true" aria-label="认可前总览" data-testid="accept-dialog" @keydown="onKey" @click.self="emit('close')">
     <div class="box">
       <h3>认可设计「{{ desk.versions.design.value?.name }}」：最后看一眼后果</h3>
-      <p class="lead">确认后设计进入「已认可」：草图锁定（对话只能问、手势禁用、撤回变灰），记下各张草图的指纹；「改动」页签原号不变地变成任务单。</p>
+      <p class="lead">
+        确认后设计进入「已认可」：记下各张草图的指纹（你接手这份设计）、写一条决定记录；「改动」页原号不变地变成任务单。要改先请智能体带你的原话回到起草。
+      </p>
       <section>
         <h4>改动 {{ ov.total }} 项（全设计，相对基线）</h4>
         <p v-if="!ov.total" class="muted">没有改动：认可后任务单为空</p>
@@ -72,6 +80,16 @@ onMounted(async () => {
         </details>
         <p v-if="ov.impact.scenarios.length" class="muted">场景：{{ ov.impact.scenarios.map(scenarioName).join('、') }}</p>
       </section>
+      <section v-if="say" class="said" data-testid="accept-say">
+        <h4>认可理由：你最后一轮的原话 <span class="est">公开</span></h4>
+        <p class="final">{{ say.final }}</p>
+        <p v-if="say.gaps.length" data-testid="accept-gaps">带缺口 {{ say.gaps.length }}：{{ say.gaps.map(g => g.note).join('；') }}</p>
+        <p v-if="say.pending.length" data-testid="accept-pending">待定，先不实现：{{ say.pending.length }} 项（任务单里另列，不进待做）</p>
+      </section>
+      <label v-else class="why">
+        <span>理由（可写，写进决定记录）</span>
+        <input v-model="reason" data-testid="accept-reason" placeholder="如：草图与方案对齐" />
+      </label>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <div class="actions">
         <button @click="emit('close')">取消</button>
@@ -82,6 +100,26 @@ onMounted(async () => {
 </template>
 
 <style scoped>
+.said .final {
+  white-space: pre-wrap;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  font-size: 13px;
+  line-height: 1.55;
+}
+.why {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.why input {
+  font: inherit;
+  font-size: 13px;
+}
 .mask {
   position: fixed;
   inset: 0;

@@ -65,30 +65,11 @@ const SKETCH = {
 }
 
 describe('DL-67 记录操作在一轮收尾时落盘', () => {
-  it('「改」一轮的记录操作按序写进 notes.yaml，不合格的单条记原因；结果随「说完」报出、随转录落盘', async () => {
-    const { events } = await turn({ mode: 'edit', anchor: { kind: 'module', module: 'm', sheet: 'm' }, text: '#record 定下来', design: 'd1', sketch: SKETCH })
-    const done = events.at(-1)!
-    expect(done).toMatchObject({
-      type: 'done',
-      outcome: {
-        record: {
-          written: [
-            '记待定 q1：编辑会话放哪一层',
-            '记决定 d1：降到 state.transition',
-            '结项 q1（d1）',
-            expect.stringMatching(/^记血缘 l1：state.transition.session ← state.desk.edit.session/),
-          ],
-          skipped: [expect.stringMatching(/^第 4 条：.*move \/ merge \/ split/)],
-        },
-      },
-    })
-    const notes = parseDesignNotes(read('designs/d1/notes.yaml')).notes
-    expect(notes.decisions[0]).toMatchObject({ id: 'd1', choice: '降到 state.transition', by: 'ai' })
-    expect(notes.open[0].closed).toMatchObject({ decision: 'd1' })
-    expect(notes.lineage).toHaveLength(1)
-    // 转录里这一轮的结果带着写记录的结果（读回时并进提议卡）
-    const line = JSON.parse(read('designs/d1/dialogue/transcript.jsonl').trim().split('\n')[0])
-    expect(line.result.outcome.record.written).toHaveLength(4)
+  it('PO-10（第二十八轮）：页面不再发「改」——接入层当场拒（400），什么都不写', async () => {
+    await expect(
+      turn({ mode: 'edit', anchor: { kind: 'module', module: 'm', sheet: 'm' }, text: '#record 定下来', design: 'd1', sketch: SKETCH }),
+    ).rejects.toThrow(/ask \/ renarrate/)
+    expect(fs.existsSync(path.join(P, 'designs/d1/notes.yaml'))).toBe(false)
   })
 
   it('没有记录操作时不碰文件；当前版本上的「问」不写', () => {
@@ -101,7 +82,7 @@ describe('DL-69 每轮带记忆', () => {
   it('设计里的一轮：上下文包带设计记录全文与页面给的最近几轮（至多 3 条、截断），提示词要求以记录为准、不读整份转录', async () => {
     write('designs/d1/notes.yaml', 'notes:\n  decisions:\n    - { id: d1, question: 放哪层, choice: 规则层, at: t, by: ai }\n')
     const recent = [1, 2, 3, 4].map(n => ({ question: `第 ${n} 问`, conclusion: n === 4 ? '长'.repeat(300) : `结论 ${n}` }))
-    const { pack } = await turn({ mode: 'edit', anchor: { kind: 'module', module: 'm', sheet: 'm' }, text: '接着上一轮', design: 'd1', sketch: SKETCH, recent })
+    const { pack } = await turn({ mode: 'ask', anchor: { kind: 'module', module: 'm', sheet: 'm' }, text: '接着上一轮', design: 'd1', sketch: SKETCH, recent })
     const memory = pack.memory as { record: string; recent: { question: string; conclusion: string }[] }
     expect(memory.record).toContain('choice: 规则层')
     expect(memory.recent.map(r => r.question)).toEqual(['第 2 问', '第 3 问', '第 4 问'])

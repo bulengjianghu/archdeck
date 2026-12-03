@@ -14,6 +14,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { useDesk } from '@/state/inject'
 import { moduleName } from '@/model'
 import FileTreeNode from './FileTreeNode.vue'
+import SourceGroups from '../principle/SourceGroups.vue'
 import type { FileTreeContext } from './types'
 import { useSideFilters } from '../shared/sideFilters'
 
@@ -165,6 +166,8 @@ const longFiles = computed(() => Object.keys(desk.files.lines.value).filter(f =>
 
 <template>
   <div ref="root" class="file-tree">
+    <!-- 第二十九轮 ⑰：来源 · 只读 / 已由结构取代（ui-principle） -->
+    <SourceGroups />
     <p v-if="!local" class="source-note" :class="{ err: desk.files.payload.value }">
       {{ desk.files.payload.value?.status === 'error' ? desk.files.payload.value.reason : '正在读取源码清单…' }}
     </p>

@@ -68,13 +68,13 @@ test('LY-2、LY-2a：竖栏顶格、侧栏、画布、视图区四段页头底�
   await expect.poll(async () => (await box(page, '[data-region="views"]')).width).toBeGreaterThan(w0 + 40)
 })
 
-test('LY-8、LY-9、LY-26、LY-39：视图标签是文字、选中为浅蓝底蓝字（原型 .tab.on，ADR-0083）、全部常驻没有 ×；资料标签的 × 只在悬停时出现；「+」只开文档', async ({
+test('LY-8、LY-9、LY-26、LY-39：视图标签是文字、选中为浅蓝底蓝字（原型 .tab.on，ADR-0083）、常驻的没有 ×；预览位斜体、× 常显；「+」只开文档', async ({
   page,
 }) => {
   await openDesk(page, '/p/h5p-arch-desk?sel=m:state')
   const bar = views(page).locator('[data-group="0"] .tabs')
   expect((await bar.boundingBox())!.height).toBeLessThanOrEqual(37)
-  for (const v of ['io', 'matrix', 'explainer', 'description', 'check'] as const) await expect(viewTab(page, v).locator('.x')).toHaveCount(0)
+  for (const v of ['explainer', 'description', 'check'] as const) await expect(viewTab(page, v).locator('.x')).toHaveCount(0)
   // 选中态：浅蓝底（--accent-soft）、蓝字（--accent）
   const on = viewTab(page, 'explainer')
   await expect(on).toHaveClass(/\bon\b/)
@@ -88,11 +88,10 @@ test('LY-8、LY-9、LY-26、LY-39：视图标签是文字、选中为浅蓝底�
   await menu.locator('[data-add-doc="source"]').first().click()
   const issues = views(page).locator('.tab[data-doc-tab="source"]')
   await expect(issues).toHaveClass(/\bon\b/)
-  // × 只在悬停时出现（激活着也不出现）
+  // IA-17（SPEC §7：预览标签斜体 + 关闭按钮）：预览位的 × 常显，悬停加深
   await page.locator('[data-head="views"]').hover()
-  await expect(issues.locator('.x')).toHaveCSS('opacity', '0')
-  await issues.hover()
   await expect(issues.locator('.x')).not.toHaveCSS('opacity', '0')
+  await expect(issues).toHaveClass(/\bpreview\b/)
   await issues.locator('.x').click()
   await expect(issues).toHaveCount(0)
 })
@@ -109,7 +108,7 @@ test('LY-13（ADR-0093）：「核对 ⚠k」的 k = 核对卡卡头件数（待
     const k = Number(await card.getAttribute('data-count'))
     if (k) {
       await expect(tab).toHaveText(`⚠${k}`)
-      await expect(card.getByTestId('check-head')).toHaveText(`⚠ ${k} 件要你处理`)
+      await expect(card.getByTestId('check-head')).toHaveText(`⚠ ${k} 件未通过`)
     } else await expect(tab).toHaveCount(0)
   }
 })
@@ -124,7 +123,7 @@ test('LY-11、LY-8、LY-26：场景缺省排布——上组时序图（情境标
       .nth(0)
       .locator('.tabs > .tab')
       .evaluateAll(ts => ts.map(t => t.getAttribute('data-view-tab'))),
-  ).toEqual(['sequence', 'io', 'matrix'])
+  ).toEqual(['sequence'])
   await expect(groups.nth(1).locator('.tabs > .tab')).toHaveCount(3)
   expect(
     await groups
@@ -193,11 +192,11 @@ test('LY-3、LY-31：竖栏——模块、场景、文件、待办四页；点�
   await expect(sidebar(page)).toBeVisible()
   const icon = (k: string) => rail(page).locator(`[data-rail="${k}"]`)
   await expect(icon('modules')).toHaveAttribute('aria-pressed', 'true')
-  // LY-31（ADR-0092）：四页；「改动」只在草图编辑时出现在末尾
+  // LY-31（ADR-0092）、W4 A1：三页（待办页删除）；「改动」只在草图编辑时出现在末尾
   await expect(icon('changes')).toHaveCount(0)
   await expect(icon('scenes')).toHaveAttribute('title', '场景')
   await expect(icon('files')).toHaveAttribute('title', '文件')
-  await expect(icon('todo')).toHaveAttribute('title', '待办')
+  await expect(icon('todo')).toHaveCount(0)
   // 画布页头没有侧栏开关了
   await expect(page.locator('[data-head="canvas"]').getByRole('button', { name: '侧栏', exact: true })).toHaveCount(0)
   await icon('modules').click()
@@ -239,7 +238,7 @@ test('LY-4d、LY-33：侧栏页内只有页名与「筛选 ▾」——模块页
   pop = await openFilters(page)
   await expect(pop.getByRole('group', { name: '范围' })).toBeVisible()
   await expect(pop.getByRole('group', { name: '类别' })).toBeVisible()
-  await expect(pop.locator('select[aria-label="按发起者筛选"]')).toBeVisible()
+  await expect(pop.getByRole('group', { name: '发起者' })).toBeVisible()
   await pop.getByRole('group', { name: '范围' }).getByRole('button', { name: /^全部/ }).click()
   await expect(sidebar(page).locator('[data-filter-count]')).toHaveText('1')
   await expect(sidebar(page).locator('.scenario-list .item').first()).toBeVisible()

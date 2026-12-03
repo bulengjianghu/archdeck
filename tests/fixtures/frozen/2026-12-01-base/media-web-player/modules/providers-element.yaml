@@ -1,0 +1,645 @@
+# 区域：管线族 Provider 之元素族（media-wasm/packages/media-provider-element-playback）——第二级 providers.element 由骨架定义，此处只往下挂子模块。
+# 2026-11-26 从 providers.yaml 拆出，便于按族维护。
+# 2026-11-26 按源码 94db1ac7 刷新：新增 native-sw 路线（native-sw / hls-supply / sw-bridge / service-worker 四个子模块）；
+#   settling.ts 三条路线共用，从 mse 移到元素会话；native 路线也跑延迟律（只有跳）。
+#   scripts/emit-service-worker.mjs 是构建脚本（同 wasm-playback 的 emit-worklet.mjs），建议进 source-ignore，不归模块。
+
+modules:
+  # 第二级模块的补充条目（ADR-0042；名称与骨架一致）
+  - id: providers.element
+    name: 元素族
+    abstraction: 按路线切会话管线（mse 由页面推给 MediaSource、native 地址直给、native-sw 切成 HLS 让元件经 Service Worker 来拉），共用元素会话与声音；浏览器解码定速，延迟律只经元素的位置 / 速率与模块跳 IDR 施力。
+    summary: 借浏览器媒体元素播放，延迟仍受决策律约束
+    invariants:
+      - mse 与 native-sw 的模块实例只解封装（解码模式 none），解码交给浏览器
+      - 一个播放器只有一个 video 与一块留帧画布（native-sw 另有一个 iframe 里的 video），跨会话保留到 destroy
+      - 不依赖自建时钟族，两族只经 wasm 核心与管线契约共用代码
+    excludes: [决定追不追、追多快 → pipeline.latency, mse / native-sw 的模式、边缘与 seek 归属 → providers.stream-input, 解封装与解密 → providers.native-module]
+
+  # ───────────────────────── providers.element ─────────────────────────
+  - id: providers.element.family
+    parent: providers.element
+    name: 族装配与路线
+    summary: 给宿主元素族，按能力列出 mse / native / native-sw 路线
+    kind: component
+    responsibility: >-
+      elementPipelines(options) 是给宿主的族：播放器级的一个 video 与留最后一帧的画布（iOS 按元素解锁播放）；模块经页面级装载器取，
+      只在页面可见时计时，由首个 mse / native-sw 会话按需装载（preload 时建族即预取，失败留给会话再取）。
+      按同步前提列出 mse / native / native-sw 路线与跑不了的原因（帧计数、MSE / ManagedMediaSource 能播的类型、canPlayType；
+      native-sw 另要 serviceWorkerUrl 不在站点根、安全上下文、有 Service Worker API 与模块），Worker 不可用；给了 serviceWorkerUrl 时为播放器建一个
+      Service Worker 桥，首个 native-sw 会话建好的 iframe 里那个 video 由族给出舞台（显示图层、留最后一帧、截图）与另一份元素声音，音量同时转给它；
+      按路线启动会话管线；destroy 复位两个元素、拆 iframe，从不注销 Service Worker。
+    provides: [if.providers.element.elementPipelines]
+    dataStructures: [ds.ElementPipelineFamilyOptions]
+    codeRefs: [media-wasm/packages/media-provider-element-playback/src/index.ts, media-wasm/packages/media-provider-element-playback/src/pipelines.ts]
+    docRefs: [docs/development/07-web-player-element-family.md, docs/development/19-web-player-native-hls-via-service-worker.md]
+  - id: providers.element.mse
+    parent: providers.element
+    name: mse 路线管线
+    summary: 把模块解封装的样本经 MSE 交给元素播放
+    kind: component
+    responsibility: >-
+      route mse：同一 wasm 模块只解封装（不解码），StreamInput 拉 HTTP-FLV、HLS 或 MP4，每次 drain 把模块里的样本封成每轨一个 fMP4 媒体段经 MediaSource 驱动追加；
+      浏览器解码与定速，延迟律作用在元素上（playbackRate、currentTime）与模块上（跳最新 IDR），回直播经 StreamInput；模块的压缩缓冲是管线唯一的积压。
+      会话判断（何时读律、拖动与落点、停后恢复、卡住、回看）都在本文件里各写一份，倚重 StreamInput 上的会话策略方法；宿主倍速只在 playbackRateApplies 允许时生效。
+    principle: |
+      - 何时读律：每 100 ms 的 onReading 依次 followStop、跳洞、清理；元素还没落到本 MediaSource 的媒体上（!landed）即返回；随后 input.follow(位置) 让 StreamInput 判边缘、切模式；倍速 > 1、想播、未保持、无在途 seek 且 input.atListEnd() 时直接 seek-live（回看追到列表末尾回直播）并返回；之后只有首帧已到、想播、未被看不见即保持、有收到的最新媒体与边缘、直播时间轴、在边缘、无 input.seekPending()、无在途 seek、封段器不在 rebasing、不在 input.rejoinWaiting() 时才 law.read。读数带 input.skipLanding 算出的落点与 input.takeSignals 的抖动 / 积压 / 连接 / 不连续，rateChange 'stalls'。
+      - 拖动发起与归属：宿主的 seek / seek-live / seek-wall-clock 与律的回直播都经 reposition → input.reposition(命令, 位置, byLaw)，宿主的另计 freezes.seeking 与 stops.moved()；StreamInput 的 sought 钩子回来时清 SourceBuffer，记下 seek（announced = 宿主发起，或接替一个未落地的宿主 seek）。律的跳先在模块里跳最新 IDR，没有再把元素挪到已追加的 IDR；落点经 StreamInput 时（live）改走 seek-live。
+      - 落点：含目标的段追加后 landSeek 把元素挪到目标（落在缺口挪到其后媒体起点，已结束的列表挪到末尾），seeked 即落地、报 seek 结束（带 input.dated 的墙钟）；挪动后 3 s 没有 seeked 会话失败；输入结束仍无可落之处在目标处结束。
+      - 停后恢复：StopFollower 跟停顿；resumeAction 为 keep 时 input.keepPlace，为 live 时 input.rejoinLive（等停顿的积压收齐后跳最新 IDR，计 resumeSkips 与律的动作）。
+      - 卡住：每个统计周期 progressWatch；前方有 ≥ 1 s 媒体却不动，第 2 个周期起每周期 nudge（原地 seek，之后每次再往前 100 ms），满 NO_PROGRESS_PERIODS（5）以可重试的 decoder timeout 失败；视频单元被模块拒而一个也没追加，满 DAMAGED_UNITS 失败；首帧后元素出错或 MediaSource 被系统收回时重建 MediaSource（看得见或有声播放时），连续 3 次都没出帧才失败。
+      - 回看：set-timeshift 先 freezes.seeking 再 input.setTimeshift；离开 / 回到边缘由 StreamInput 的 edge 钩子通知：离开撤销律的速率、改放宿主倍速，回来从 1 倍重来，两种都 law.reset。
+    codeRefs: [media-wasm/packages/media-provider-element-playback/src/mse-pipeline.ts]
+    docRefs: [docs/development/07-web-player-element-family.md]
+  - id: providers.element.mse-driver
+    parent: providers.element
+    name: MSE 驱动与封段
+    summary: 把样本封成 fMP4 段，稳妥地追加进 MediaSource
+    kind: component
+    responsibility: >-
+      MediaSource 驱动（ManagedMediaSource 优先；每轨一个 SourceBuffer、一次一个操作的队列、满了腾空间重试一次、打开超时可换一个 MediaSource 再等、
+      浏览器关掉 MediaSource 时报丢失）与封段器（按样本判定开哪几轨、每轨压住最新样本、遇新配置 / 音频缺口 / 上限 / HLS 片长断段，
+      音频远落后于视频时补静音，晚到的轨请会话重建 MediaSource）；fMP4 的 init / media 段写法（90 kHz 时间轴不换算）与静音 AAC 帧。
+      fMP4 写法、判轨与取样规则也被 native-sw 的 HLS 切片借用。
+    codeRefs:
+      - media-wasm/packages/media-provider-element-playback/src/media-source.ts
+      - media-wasm/packages/media-provider-element-playback/src/mse-segmenter.ts
+      - media-wasm/packages/media-provider-element-playback/src/fmp4.ts
+      - media-wasm/packages/media-provider-element-playback/src/silent-aac.ts
+  - id: providers.element.native
+    parent: providers.element
+    name: native 路线管线
+    summary: 把地址直接交给 video 播放，并转报元素事件
+    kind: component
+    responsibility: >-
+      route native：源地址直给 video（mp4 点播、浏览器能直接播的 HLS），不开模块、不用 StreamInput；元素自己缓冲、定速、解码，
+      会话映射元素事件、自判播放模式、出统计；直播列表在边缘时也跑延迟律，唯一的手段是把元素拉到可 seek 的末尾（Safari 原生 HLS 直播变速会冻住）。
+      宿主倍速只在点播生效。
+    principle: |
+      - 模式自判：落点距可 seek 末尾 ≤ 5 s 为 live，否则 timeshift；时长变有限即 on-demand；首帧前元素自己的定位不算（宿主要求的除外）。模式每变一次 law.reset。
+      - 何时读律：每 100 ms 的 onReading 先记可 seek 末尾的涨幅（arrivalStepMs）；有回直播在等（rejoin）时只跟它、不读律；之后只有出过首帧、元素未暂停、未被看不见即保持、直播时间轴、模式 live、未 AirPlay 投屏、有缓冲时 law.read。没有「在边缘」与「拖动在途」两条门控；读数排除变速（rateChange 'unusable'）与丢帧，jitter 0、connected true。执行器只做跳：currentTime 拉到可 seek 末尾（skipTo 标记，其 seeking / seeked 不报为宿主 seek），选到别的动作即抛 invalid-state。
+      - 拖动与落点：seek 设 currentTime（夹在可 seek 范围内），seek-live 设到可 seek 末尾，seek-wall-clock 抛 invalid-state；元素 seeking 即报 seek 开始并按落点判模式，seeked 报结束；画中画等系统控件的移动、AirPlay 的位置跳变（timeupdate 偏离播放进度 2 s 以上）同样按 seek 跟随。
+      - 停后恢复：StopFollower + resumeAction；keep 时把模式报为 timeshift；live 时等可 seek 末尾越过停顿时的末尾（后台 Safari 不刷列表）再拉到末尾、计 resumeSkips，等待上限 limitMs，其间移动、再停或列表结束即取消。
+      - 卡住与回看：没有自己的卡住判定；不处理 set-timeshift，直播窗口内的位置就是回看。
+    codeRefs: [media-wasm/packages/media-provider-element-playback/src/native-pipeline.ts]
+  - id: providers.element.native-sw
+    parent: providers.element
+    name: native-sw 路线管线
+    summary: 把模块解封装的流切成 HLS，经 Service Worker 交给原生 video
+    kind: component
+    responsibility: >-
+      route native-sw：页面像 mse 一样用 StreamInput 拉 FLV / HLS / MP4、用模块只解封装（含解密），把样本切成 fMP4 HLS 片放进供片表，
+      iframe 里的原生 video 读列表与片，Service Worker 逐个请求转来本页、由本会话应答（按需做片、阻塞刷新、已释放的片 404）。
+      直播（FLV、HLS 直播 / 事件列表）是滑动窗口，可带缓冲垫；点播（HLS 点播列表、MP4 按 2 s 网格）一次列全、片按需做；位置一变（seek、时移、回直播、卡住、
+      片被释放、暂停后恢复）就在同一 iframe 上换新 sid 重载元素。元素自己缓冲、定速、解码；直播在边缘时跑延迟律，唯一的手段是跳。
+    principle: |
+      - 何时读律：每 100 ms 的 onReading 停住时先 stops.follow；元素还没拿到列表地址即返回；之后 drain、读位置、input.follow(位置)；非直播列表返回（HLS 源先跟拉流）；只有首帧已到、想播、未被看不见即保持、已做出片、在边缘、直播时间轴、无 input.seekPending()、无待落地的重载（landing）、不在 input.rejoinWaiting() 时 law.read。暂停后接着播（behindFromPause）改读模块里落后直播的量，读不出即不读。读数 rateChange 'unusable'、randomAccessFixed，buffer = 已做出的片末尾 − 元素位置；执行器只跳（拉到可 seek 末尾），behindFromPause 时改为从最新处重载。另外恢复播放时 followStanding 绕过运行骨架，直接 decideLatency(initialLatencyState(), …) 判断要不要从最新处重载。
+      - 拖动发起与归属：直播（含时移列表）时三种 seek 经 input.reposition，StreamInput 的 sought 钩子把元素在新 sid 上重载、列表从目标开始；点播时 seek 设元素 currentTime（还没有列表时记为起点），元素的 seeking / seeked 即宿主 seek 的起止，StreamInput 自己报的 seek 事件被滤掉；元素按需要片时 produce 让输入 reposition 到那一片。
+      - 落点：直播的重载在新列表 loadeddata（或起点 seek 的 seeked）时 land() 报 seek 结束（带 input.dated）；列表要先做出起点后 3 个目标时长才给元素地址；输入结束仍无片则在目标处结束。
+      - 停后恢复：停住时列表不排空，3 × 目标时长没变即写 ENDLIST；恢复时 resumeAction keep → input.keepPlace，live → 回直播（FLV 断过线：从最新处重载；否则 input.rejoinLive，积压收齐后模块跳 IDR 并重载）；列表已结束则重载（模块为腾空间跳过或律判要跳：从最新处；否则从暂停处续上）。
+      - 卡住：直播、在边缘、可见、在播时，元素所在片已释放且 2 s（按元素计数时再加 2.1 s）没有新帧即从最新处重载，按 FaultRun 记成串（首个 warn，30 s 无再犯即结束）；元素要已释放的片也重载。从不因卡住让会话失败。
+      - 回看：set-timeshift 只交 input.setTimeshift（不像 mse 先计 freezes.seeking）；新时间轴即重载；直播列表速率固定 1，回看里不会追到列表末尾回直播。
+    codeRefs: [media-wasm/packages/media-provider-element-playback/src/native-sw-pipeline.ts]
+    docRefs: [docs/development/19-web-player-native-hls-via-service-worker.md, docs/development/21-web-player-native-sw-timeshift.md]
+  - id: providers.element.hls-supply
+    parent: providers.element
+    name: HLS 切片与供片表
+    summary: 把模块样本切成 fMP4 HLS 片，按路径答列表与片
+    kind: component
+    responsibility: >-
+      native-sw 的两件纯件：切片器把模块解封装的样本切成两轨同在一个 moof + mdat 的 HLS 媒体段与 init 段（直播 FLV 按目标时长切、HLS 按源片整片出、
+      MP4 点播按固定网格切；首片从 IDR 起，补静音、遇新配置换 init、缺口记不连续），切好经宿主回调交给会话；供片表持有列表文本、init 段与片，
+      直播是滑动窗口（3 个目标时长外加 2 片、滑出后再留 2 片即释放、缓冲垫按播放节奏放片、阻塞刷新），点播整表预排、片按需填入，
+      按路径应答（200 / 404 已释放 / 待做 / 挂起 / 400），并在元素时间与会话时间轴之间换算。不碰浏览器 API、不发请求。
+    provides: [if.providers.element.hls-supply.HlsSupply, if.providers.element.hls-supply.HlsSegmenter]
+    codeRefs:
+      - media-wasm/packages/media-provider-element-playback/src/hls-segmenter.ts
+      - media-wasm/packages/media-provider-element-playback/src/hls-supply.ts
+    docRefs: [docs/development/19-web-player-native-hls-via-service-worker.md]
+  - id: providers.element.sw-bridge
+    parent: providers.element
+    name: Service Worker 桥（页面侧）
+    summary: 注册并握手 Service Worker，把元素的请求分给会话
+    kind: component
+    responsibility: >-
+      每个播放器一个、在页面这一侧：每个会话 register 脚本（等新脚本 activated，协议旧则 update 一次）、经 MessagePort 握手核对协议；
+      首个会话建 iframe（加载 SW 合成的 frame.html 并核对标记）并在其 navigator.serviceWorker 上收消息，按 sid 把元素的每个请求交给会话的应答函数、
+      结果经端口回给 SW（片以 transfer 传）；重载时在同一 iframe 上换新 sid，旧 sid 改由结束列表应答；destroy 只拆 iframe、不注销。
+      注册、激活、握手、frame 加载各限 5 s，失败一律以可重试的 worker 失败报出。
+    provides: [if.providers.element.sw-bridge.ServiceWorkerBridge]
+    codeRefs: [media-wasm/packages/media-provider-element-playback/src/service-worker-bridge.ts]
+    docRefs: [docs/development/19-web-player-native-hls-via-service-worker.md]
+  - id: providers.element.service-worker
+    parent: providers.element
+    name: Service Worker 脚本
+    summary: 在 Service Worker 里合成 iframe 文档，向页面要列表与片
+    kind: component
+    responsibility: >-
+      在另一个执行上下文（Service Worker）里运行的经典脚本，以源码字符串常量写在包里，构建时写成 dist/player-sw.js、经包的 ./service-worker 子路径分发，
+      宿主放在同源的专用子目录：install 即 skipWaiting、activate 即 clients.claim；只答作用域内的 frame.html（无脚本的文档，内含一个 video）与 s/<sid>/<path>，
+      后者经 MessagePort 只问发请求的那个 iframe 所在页面，用回答组新 Response（Range 在这里切出 206；页面的 400 / 503 照传，其余非 200 一律 404，5 s 无答 504）；
+      其余请求不答、交给网络。不持有状态、计时器与缓存。同时是页面与 SW 之间消息协议的契约（协议版本、frame 标记、等答上限）。
+    provides: [if.providers.element.service-worker.protocol]
+    codeRefs: [media-wasm/packages/media-provider-element-playback/src/service-worker-source.ts]
+    docRefs: [docs/development/19-web-player-native-hls-via-service-worker.md]
+  - id: providers.element.video
+    parent: providers.element
+    name: 元素会话与声音
+    summary: 管好元素的监听、首帧、留帧、声音与沉淀判定
+    kind: component
+    responsibility: >-
+      三条元素路线共用的那部分：ElementSession（在 SessionLifecycle 上加元素监听、缓冲与站住不动报告、首帧上屏、保最后一帧并复位元素；
+      native-sw 的元素晚到，可先建会话再给舞台），错误映射、渲染帧计数（帧回调或元素计数）与冻结、前方缓冲量、可 seek 末尾，
+      元素在自动播放策略下的声音（静音起播、手势内放声、音量锁定探测）；元素变速 / 跳转后的「沉淀期」判定与切换代价（ElementSettling），给三条路线的律读数用。
+    provides: [if.providers.element.video.ElementStage]
+    codeRefs: [media-wasm/packages/media-provider-element-playback/src/video-element.ts, media-wasm/packages/media-provider-element-playback/src/settling.ts]
+
+
+relations:
+  # ── 族装配 ──
+  - id: rel.providers.element-load
+    from: providers.element.family
+    to: providers.wasm-module.module
+    type: commands
+    mode: async
+    interface: if.providers.wasm-module.loadMediaPlayer
+    purpose: 为 mse / native-sw 会话备好模块
+    description: 族建页面级的模块装载器（mediaPlayerProgramLoader，计时器只在页面可见时走），首个 mse 或 native-sw 会话经 program() 取并编译模块，失败不记住、下次再取；preload 时建族即预取。
+  - id: rel.providers.element-mse
+    from: providers.element.family
+    to: providers.element.mse
+    type: commands
+    purpose: 在共用 video 上开 mse 会话
+    description: route mse 的会话由 startMsePipeline 在播放器级的 video 上启动，带上模块装载、上限与计时器。
+  - id: rel.providers.element-native
+    from: providers.element.family
+    to: providers.element.native
+    type: commands
+    purpose: 在共用 video 上开 native 会话
+    description: route native 的会话由 startNativePipeline 在同一个 video 上启动。
+  - id: rel.providers.element-native-sw
+    from: providers.element.family
+    to: providers.element.native-sw
+    type: commands
+    purpose: 在 iframe 的 video 上开 native-sw 会话
+    description: route native-sw 的会话由 startNativeSwPipeline 启动，带上播放器的 Service Worker 桥、按桥给出的 iframe 取舞台的函数、模块装载、上限、计时器、直播目标时长 1 s、直播切片 500 ms 与是否声明阻塞刷新。
+  - id: rel.providers.element-sw-bridge
+    from: providers.element.family
+    to: providers.element.sw-bridge
+    type: commands
+    purpose: 为播放器建一座 Service Worker 桥
+    description: 给了 serviceWorkerUrl、有 Service Worker API 与模块时，族建一座桥（createServiceWorkerBridge，作用域为脚本所在目录、iframe 放进族的容器）；destroy 时拆掉它。
+  - id: rel.providers.element-video
+    from: providers.element.family
+    to: providers.element.video
+    type: commands
+    mode: async
+    purpose: 管好元素的声音、计数与复位
+    description: 族探测音量是否被锁（volumeLocked）、元素有无帧计数（countsFrames），给 video 与 iframe 里的 video 各建元素声音（elementSound），destroy 时复位元素（resetVideo）。
+  - id: rel.providers.element-timers
+    from: providers.element.family
+    to: pipeline.timing
+    type: commands
+    interface: if.pipeline.timing.visibleTimers
+    purpose: 可见时才计模块装载超时
+    description: 族的模块装载器用只在页面可见时计时的计时器（visibleTimers）。
+
+  # ── mse 路线 ──
+  - id: rel.providers.mse-input
+    from: providers.element.mse
+    to: providers.stream-input.input
+    type: commands
+    interface: if.providers.stream-input.StreamInput
+    purpose: 拉流并取到达信号与统计
+    description: >-
+      mse 会话开 StreamInput 拉流（start）、律要求时重连（reconnect）、恢复播放时标不连续（markDiscontinuity）；读 timeline、listEnd、seekableInput、segmentMs、fileEndMs、
+      audioSkipKeepMs 定落点与追加，每次读律取 takeSignals（抖动、积压、连接、不连续），统计取 reading、seek 落地取 dated；借 newestReceivedMs、receivedEdgeMs、moduleContainer 换算。
+  - id: rel.providers.mse-policy
+    from: providers.element.mse
+    to: providers.stream-input.policy
+    type: commands
+    interface: if.providers.stream-input.StreamInput
+    purpose: 让输入替会话定模式、边缘与 seek
+    description: >-
+      mse 会话把跨路线的会话判断交给 StreamInput：每次读数 follow(位置) 判边缘、切模式；三种 seek 与律的回直播都经 reposition(命令, 位置, byLaw)；
+      播放 / 暂停与看不见即保持经 pause、holdUnseen；读律门控问 atEdge、seekPending、rejoinWaiting，律的落点问 skipLanding；
+      停后恢复 keepPlace（keep）、rejoinLive（live，带跳 IDR 的回调），StopFollower 要的收到位置取 received。
+  - id: rel.providers.mse-live-switch
+    from: providers.element.mse
+    to: providers.stream-input.live-switch
+    type: commands
+    interface: if.providers.stream-input.StreamInput
+    purpose: 进出时移列表，追到末尾回直播
+    description: mse 会话把宿主的时移列表交给 setTimeshift；倍速追到时移列表末尾（atListEnd）时发 seek-live；MediaSource 被收回后若在等回直播（liveAwaited）就不另行定位。
+  - id: rel.providers.mse-module
+    from: providers.element.mse
+    to: providers.wasm-module.module
+    type: commands
+    interface: if.providers.wasm-module.MediaPlayerSession
+    purpose: 只解封装出样本
+    description: mse 会话校验地址（checkStreamUrl）、开只解封装的模块实例（MediaPlayerSession.open(…, 'none')），读水位、计数与流信息（StreamInfoChanges 去重）并按 skipDepthMs 估模块里跳的深度。
+  - id: rel.providers.mse-driver
+    from: providers.element.mse
+    to: providers.element.mse-driver
+    type: commands
+    purpose: 把样本封段追加给元素
+    description: mse 会话建 MediaSource 驱动（createAppender）与封段器（MseSegmenter），每次 drain 让封段器把模块样本封段追加；读已缓冲范围，按需清理、重建、在模块或已追加媒体里跳 IDR。
+  - id: rel.providers.mse-element
+    from: providers.element.mse
+    to: providers.element.video
+    type: commands
+    purpose: 在元素上播放并量沉淀
+    description: mse 会话在 ElementSession 上运行（元素监听、缓冲、首帧、留帧与复位、声音），读前方缓冲、渲染帧计数与播放计数，元素错误经 videoFault 映射，用 ElementSettling 判沉淀期与切换代价。
+  - id: rel.providers.mse-law
+    from: providers.element.mse
+    to: pipeline.latency.run
+    type: commands
+    interface: if.pipeline.latency.runLatencyLaw
+    purpose: 把延迟控制在目标附近
+    description: mse 会话每 100 ms 在门控通过时以元素读数驱动延迟决策律（runLatencyLaw 的 read），离开 / 回到边缘时 reset；动作作用在元素与模块上。
+  - id: rel.providers.mse-resume
+    from: providers.element.mse
+    to: pipeline.latency.resume
+    type: queries
+    interface: if.pipeline.latency.resumeAction
+    purpose: 判断停顿后回直播还是留原处
+    description: mse 会话用 StopFollower 跟出每次停顿（每次读数与播放 / 暂停 / 保持变化时），停顿结束时问 resumeAction：keep 交 input.keepPlace，live 交 input.rejoinLive。
+  - id: rel.providers.mse-timers
+    from: providers.element.mse
+    to: pipeline.timing
+    type: commands
+    interface: if.pipeline.timing.sessionTimers
+    purpose: 让等待随看不见即保持停走
+    description: mse 会话的等待（落点超时、驱动的打开超时）用随看不见即保持停走的会话计时器（sessionTimers）。
+  - id: rel.providers.mse-progress
+    from: providers.element.mse
+    to: pipeline.contract.report
+    type: queries
+    interface: if.pipeline.contract.progressWatch
+    purpose: 发现元素有数据却不走
+    description: mse 会话每个统计周期用契约的无进展看门（progressWatch）数元素前方有数据却不走的周期数，决定 nudge 还是失败。
+  - id: rel.providers.mse-rate
+    from: providers.element.mse
+    to: pipeline.contract.source
+    type: queries
+    interface: if.pipeline.contract.playbackRateApplies
+    purpose: 判断宿主倍速此刻是否生效
+    description: mse 会话按 playbackRateApplies(点播, 在边缘) 决定放宿主倍速还是把速率留给律。
+  - id: rel.providers.mse-sink
+    from: providers.element.mse
+    to: kit.kernel.envelope
+    type: notifies
+    interface: if.pipeline.contract.PipelineSink
+    via: port:if.pipeline.contract.PipelineSink
+    purpose: 让内核知道播放的状况
+    description: mse 会话经 sink 报模式、边缘、倍速、seek、流信息、日志（nudge、MediaSource 重建 / 重开）、结束与每秒统计。
+
+  # ── MSE 驱动与封段 ──
+  - id: rel.providers.mse-driver-sample
+    from: providers.element.mse-driver
+    to: providers.wasm-module.sample
+    type: queries
+    interface: if.providers.wasm-module.h264
+    purpose: 写 init 段所需的参数集
+    description: 封段器从 IDR 样本取参数集、转 AVCC，fMP4 写法取 codec 字符串（parameterSets、annexbToAvcc、avcCodecString）。
+  - id: rel.providers.mse-driver-module
+    from: providers.element.mse-driver
+    to: providers.wasm-module.module
+    type: commands
+    interface: if.providers.wasm-module.MediaPlayerSession
+    purpose: 逐个取出要封段的样本
+    description: 封段器从模块逐个取归一化样本（sampleFront / samplePop），读流信息与计数，为律或输入在模块里跳最新 IDR（skipToRandomAccess）。
+  - id: rel.providers.mse-driver-input
+    from: providers.element.mse-driver
+    to: providers.stream-input.input
+    type: commands
+    purpose: 按输入进度决定断段与结束
+    description: 封段器只看输入的一部分（listEnd、seekableInput、segmentMs、timeline、fileHeld）决定判轨、断段与补静音，全部放出后标记输入结束（markEnded）；视频等随机访问时借 videoAwaitingRandomAccess 判定是否继续等。
+  - id: rel.providers.mse-driver-video
+    from: providers.element.mse-driver
+    to: providers.element.video
+    type: commands
+    purpose: 换 MediaSource 前复位元素
+    description: 驱动换一个 MediaSource 前复位元素（resetVideo），把元素错误映射成会话错误（videoFault）。
+  - id: rel.providers.mse-driver-host
+    from: providers.element.mse-driver
+    to: providers.element.mse
+    type: commands
+    via: channel:callback@providers.element.mse-driver
+    purpose: 请会话开轨、重建并接着追加
+    description: 封段器经会话给的 SegmenterHost 取模块与驱动、请会话开 SourceBuffer（open）、晚到的轨重建 MediaSource（rebuild）、告知起点已知（startKnown）；驱动经回调告知空闲、流式开关、换源、配额重试、被逐出与丢失。
+
+  # ── native 路线 ──
+  - id: rel.providers.native-element
+    from: providers.element.native
+    to: providers.element.video
+    type: commands
+    purpose: 在元素上播放并读进度
+    description: native 会话在 ElementSession 上运行，读前方缓冲、可 seek 末尾、渲染帧与播放计数，元素错误经映射成会话失败，用 ElementSettling 判沉淀期。
+  - id: rel.providers.native-law
+    from: providers.element.native
+    to: pipeline.latency.run
+    type: commands
+    interface: if.pipeline.latency.runLatencyLaw
+    purpose: 直播边缘也把延迟拉回
+    description: native 会话每 100 ms 在门控通过时（出过首帧、在播、未保持、直播、模式 live、未投屏、有缓冲）读律，模式变化时 reset；读数排除变速与丢帧，只会选到跳。
+  - id: rel.providers.native-resume
+    from: providers.element.native
+    to: pipeline.latency.resume
+    type: queries
+    interface: if.pipeline.latency.resumeAction
+    purpose: 判断停顿后回直播还是留原处
+    description: native 会话用 StopFollower 跟停顿（不带输入收到的位置），停顿结束时问 resumeAction：keep 把模式报为 timeshift，live 等可 seek 末尾越过停顿时的末尾再拉过去。
+  - id: rel.providers.native-sink
+    from: providers.element.native
+    to: kit.kernel.envelope
+    type: notifies
+    interface: if.pipeline.contract.PipelineSink
+    via: port:if.pipeline.contract.PipelineSink
+    purpose: 让内核知道元素播放的状况
+    description: native 会话经 sink 报自判的模式、倍速、时间轴、seek、画面尺寸、结束与每秒统计（含律的动作计数与 resumeSkips）。
+
+  # ── native-sw 路线 ──
+  - id: rel.providers.native-sw-input
+    from: providers.element.native-sw
+    to: providers.stream-input.input
+    type: commands
+    interface: if.providers.stream-input.StreamInput
+    purpose: 拉流并取到达信号与统计
+    description: >-
+      native-sw 会话开 StreamInput 拉流（start，给它的 sink 经一层过滤：点播时滤掉输入的 seek 事件，MP4 时长到达时开列表）；
+      读 timeline、listEnd、seekableInput、fileHeld、listSegments、audioSkipKeepMs 定列表形态与切片，恢复时问 newestIdrOfThisConnection 判断要不要丢掉模块里断线前的媒体；
+      读律取 takeSignals，统计取 reading，落地取 dated；借 newestReceivedMs、moduleContainer 换算。
+  - id: rel.providers.native-sw-policy
+    from: providers.element.native-sw
+    to: providers.stream-input.policy
+    type: commands
+    interface: if.providers.stream-input.StreamInput
+    purpose: 让输入替会话定模式、边缘与 seek
+    description: >-
+      native-sw 会话把跨路线的会话判断交给 StreamInput：每次读数 follow(位置)；直播的三种 seek 与点播按元素要片移动输入都经 reposition；
+      pause（直播随播放 / 暂停，HLS 源按已做出的量，点播按要片节奏）与 holdUnseen；读律门控问 atEdge、seekPending、rejoinWaiting；
+      停后恢复 keepPlace（keep）、rejoinLive（live，带跳 IDR 并重载的回调），StopFollower 要的收到位置取 received。
+  - id: rel.providers.native-sw-live-switch
+    from: providers.element.native-sw
+    to: providers.stream-input.live-switch
+    type: commands
+    interface: if.providers.stream-input.StreamInput
+    purpose: 进出时移列表
+    description: native-sw 会话把宿主的时移列表交给 setTimeshift（不先计 freezes.seeking）；进出时移的新时间轴经 sought 钩子回来时重载元素。
+  - id: rel.providers.native-sw-module
+    from: providers.element.native-sw
+    to: providers.wasm-module.module
+    type: commands
+    interface: if.providers.wasm-module.MediaPlayerSession
+    purpose: 只解封装出样本，按需裁到 IDR
+    description: native-sw 会话校验地址、与桥的启动并行开只解封装的模块实例（open(…, 'none')），重载从最新处起时跳最新 IDR（skipToRandomAccess）、必要时把模块裁到 IDR（truncateToRandomAccess），读水位、计数与流信息。
+  - id: rel.providers.native-sw-supply
+    from: providers.element.native-sw
+    to: providers.element.hls-supply
+    type: commands
+    interface: if.providers.element.hls-supply.HlsSupply
+    purpose: 切片入表并按路径应答
+    description: 会话为每个 sid 建一张供片表与一个切片器（重载换新表，续上时沿用切片器），drain 时让切片器出片、begin / finish 按源片起止；片进表（直播 append 与按节奏 list，点播 fill / forget），按路径应答、阻塞刷新、结束列表，换算元素位置与会话时间轴。
+  - id: rel.providers.native-sw-bridge
+    from: providers.element.native-sw
+    to: providers.element.sw-bridge
+    type: commands
+    mode: async
+    interface: if.providers.element.sw-bridge.ServiceWorkerBridge
+    purpose: 取 sid 与 iframe 里的 video
+    description: 会话启动时 start(应答函数) 拿到 sid、iframe 与其中的 video（注册握手与模块装载并行）；重载时 renew 换新 sid、旧 sid 交给结束列表应答；会话结束 close 撤掉 sid。
+  - id: rel.providers.native-sw-element
+    from: providers.element.native-sw
+    to: providers.element.video
+    type: commands
+    purpose: 在 iframe 的元素上播放并读进度
+    description: 会话先无舞台建 ElementSession、拿到 iframe 后 useStage；读可 seek 末尾、前方缓冲、渲染帧（按源重计）与播放计数，重载时复位元素（resetVideo），用 ElementSettling 判沉淀期，元素错误经 videoFault 映射。
+  - id: rel.providers.native-sw-stage
+    from: providers.element.native-sw
+    to: providers.element.family
+    type: commands
+    interface: if.providers.element.video.ElementStage
+    via: port:if.providers.element.video.ElementStage
+    purpose: 显示 iframe 图层并留最后一帧
+    description: 会话经族给的 stage(served) 回调取 iframe 里 video 的舞台（族首次调用时摆好 iframe、建声音），首帧出来时 shown 显示图层，重载前 keepLastFrame 把最后一帧画到族的画布。
+  - id: rel.providers.native-sw-law
+    from: providers.element.native-sw
+    to: pipeline.latency.run
+    type: commands
+    interface: if.pipeline.latency.runLatencyLaw
+    purpose: 直播边缘把延迟拉回
+    description: native-sw 会话每 100 ms 在门控通过时以「已做出的片末尾 − 元素位置」读律，每次重载 reset；读数排除变速与丢帧，只会选到跳。
+  - id: rel.providers.native-sw-decide
+    from: providers.element.native-sw
+    to: pipeline.latency.law
+    type: queries
+    interface: if.pipeline.latency.decideLatency
+    purpose: 恢复播放时判断要不要追到最新
+    description: 暂停结束列表后恢复播放时，会话绕过运行骨架，直接以全新状态（initialLatencyState）对一份按落后量拼出的读数调 decideLatency，选到跳就从最新处重载、否则从暂停处续上。
+  - id: rel.providers.native-sw-resume
+    from: providers.element.native-sw
+    to: pipeline.latency.resume
+    type: queries
+    interface: if.pipeline.latency.resumeAction
+    purpose: 判断停顿后回直播还是留原处
+    description: native-sw 会话用 StopFollower 跟停顿，恢复时问 resumeAction：keep 交 input.keepPlace，live 走回直播（断线则从最新处重载，否则 input.rejoinLive 后跳 IDR 重载）。
+  - id: rel.providers.native-sw-fault-run
+    from: providers.element.native-sw
+    to: pipeline.metering.fault-run
+    type: commands
+    interface: if.pipeline.metering.FaultRun
+    purpose: 把卡住重载记成一串
+    description: 每次因元素卡在已释放片里重载时 note（首个 warn、之后 debug），30 s 没再犯即 endIfQuiet 报 element-stuck-over。
+  - id: rel.providers.native-sw-timers
+    from: providers.element.native-sw
+    to: pipeline.timing
+    type: commands
+    interface: if.pipeline.timing.sessionTimers
+    purpose: 让等待随看不见即保持停走
+    description: native-sw 会话给 StreamInput 的等待用会话计时器（sessionTimers）；缓冲垫放片、阻塞刷新上限与暂停写 ENDLIST 的计时用族给的基础计时器（窗口照常滑动）。
+  - id: rel.providers.native-sw-sink
+    from: providers.element.native-sw
+    to: kit.kernel.envelope
+    type: notifies
+    interface: if.pipeline.contract.PipelineSink
+    via: port:if.pipeline.contract.PipelineSink
+    purpose: 让内核知道播放的状况
+    description: native-sw 会话经 sink 报模式、边缘、倍速、seek（直播在重载落地时、点播随元素）、流信息、日志（重载、片已释放、列表暂停结束、SW 已更新）、结束与每秒统计。
+
+  # ── HLS 切片与供片表 ──
+  - id: rel.providers.hls-supply-host
+    from: providers.element.hls-supply
+    to: providers.element.native-sw
+    type: commands
+    via: channel:callback@providers.element.hls-supply
+    purpose: 把切好的段交给会话入表
+    description: 切片器经会话给的 HlsSegmenterHost 取模块、问输入是否还开着与 MP4 是否压住，新 init 段（init）、点播网格（planned）与切好的片（segment）交回会话，由会话放进当前供片表。
+  - id: rel.providers.hls-supply-module
+    from: providers.element.hls-supply
+    to: providers.wasm-module.module
+    type: commands
+    interface: if.providers.wasm-module.MediaPlayerSession
+    purpose: 逐个取出要切片的样本
+    description: 切片器从模块逐个取归一化样本（sampleFront / samplePop），读流信息（帧率、音频配置哈希）。
+  - id: rel.providers.hls-supply-sample
+    from: providers.element.hls-supply
+    to: providers.wasm-module.sample
+    type: queries
+    interface: if.providers.wasm-module.h264
+    purpose: 把 Annex-B 转成 fMP4 要的 AVCC
+    description: 切片器把视频样本转 AVCC（annexbToAvcc）。
+  - id: rel.providers.hls-supply-driver
+    from: providers.element.hls-supply
+    to: providers.element.mse-driver
+    type: queries
+    purpose: 借 fMP4 写法与判轨取样规则
+    description: 切片器借 mse 封段器的判轨（decideTracks）、取样（nextSample）、音视频配置与音频缺席判定，用 fMP4 写法出 init / media 段，缺口补静音 AAC 帧。
+
+  # ── Service Worker（跨执行上下文） ──
+  - id: rel.providers.sw-bridge-worker
+    from: providers.element.sw-bridge
+    to: providers.element.service-worker
+    type: commands
+    mode: async
+    interface: if.providers.element.service-worker.protocol
+    via: channel:postMessage@providers.element.service-worker
+    purpose: 装上脚本、核对协议、载入 iframe
+    description: 桥经 navigator.serviceWorker.register 装上脚本并等它激活，向 active worker 发 hello（附 MessagePort）取协议版本，旧则 update 一次再握手；首个会话把 iframe 指向作用域下的 frame.html，由 SW 合成，桥核对文档里的标记。
+  - id: rel.providers.sw-relay
+    from: providers.element.service-worker
+    to: providers.element.sw-bridge
+    type: commands
+    mode: async
+    via: channel:postMessage@providers.element.service-worker
+    purpose: 向页面要元素请求的列表与片
+    description: iframe 里的 video 请求 s/<sid>/<path> 时，SW 只向发请求的那个 iframe 发 { v, sid, path, msn? } 并附 MessagePort，等页面经端口回 { status, body?, type? }，5 s 无答回 504。
+  - id: rel.providers.sw-bridge-serve
+    from: providers.element.sw-bridge
+    to: providers.element.native-sw
+    type: commands
+    mode: async
+    via: channel:callback@providers.element.sw-bridge
+    purpose: 请会话答出路径的内容
+    description: 桥按 sid 找到会话交来的应答函数（Serve）调用它，会话从供片表应答：直接给出，或等按需做片、阻塞刷新后给出；片已释放时会话顺带重载元素。
+
+  # ── 元素会话 ──
+  - id: rel.providers.video-meters
+    from: providers.element.video
+    to: pipeline.metering.freeze
+    type: commands
+    interface: if.pipeline.metering.FreezeMeter
+    purpose: 统计观众看到的冻结
+    description: 元素会话建冻结计，把每个上屏帧（requestVideoFrameCallback，或元素计数）交给它。
+  - id: rel.providers.video-hold
+    from: providers.element.video
+    to: pipeline.timing
+    type: commands
+    interface: if.pipeline.timing.HoldUnseen
+    purpose: 看不见且无人听时暂停元素
+    description: 元素会话持有看不见即保持（HoldUnseen），保持时暂停元素。
+  - id: rel.providers.video-stage
+    from: providers.element.video
+    to: providers.element.family
+    type: commands
+    interface: if.providers.element.video.ElementStage
+    via: port:if.providers.element.video.ElementStage
+    purpose: 显示画面、留帧并截图
+    description: 元素会话经族给的舞台在首帧时显示图层（shown）、seek 中与收尾时把最后一帧画到族的画布（holdFrame / keepLastFrame）、截图（screenshot）。
+  - id: rel.providers.video-sink
+    from: providers.element.video
+    to: kit.kernel.envelope
+    type: notifies
+    interface: if.pipeline.contract.PipelineSink
+    via: port:if.pipeline.contract.PipelineSink
+    purpose: 报元素的缓冲、声音与冻结
+    description: 元素会话经 sink 报 started、缓冲起止、声音被拦 / 被保持、系统暂停 / 播放与冻结。
+
+  # ── 族的错误 ──
+  - id: rel.providers.element-fault
+    from: providers.element
+    to: providers.wasm-module.module
+    type: queries
+    interface: if.providers.wasm-module.MediaPlayerFault
+    purpose: 把元素错误归成会话失败
+    description: 元素族把元素、MediaSource 与 Service Worker 的错误构造成 MediaPlayerFault（带会话失败原因）。
+  - id: rel.providers.element-core-fault
+    from: providers.element
+    to: share.core
+    type: queries
+    interface: if.share.core.MediaFault
+    purpose: 以统一错误报浏览器异常
+    description: 元素族构造 MediaFault、把浏览器异常转成说明（describeError）。
+
+interfaces:
+  - id: if.providers.element.elementPipelines
+    name: elementPipelines
+    owner: providers.element.family
+    signature: |
+      elementPipelines(options: ElementPipelineFamilyOptions): PipelineFamily
+      createElementPipelines(options: ElementPipelinesOptions): Pipelines   // 路线：mse（flv / hls / mp4）、native（mp4 / hls）、native-sw（flv / hls / mp4）
+  - id: if.providers.element.video.ElementStage
+    name: ElementStage
+    owner: providers.element.video
+    signature: |
+      interface ElementStage {
+        readonly video: HTMLVideoElement; readonly sound: ElementSound; now(): number;
+        shown(): void;                      // 首帧：显示图层（video 本身或 iframe）
+        holdFrame(): boolean;               // seek 中把当前帧画到画布
+        keepLastFrame(held?: boolean): void; // 收尾 / 重载：画最后一帧并藏起图层
+        screenshot(): Promise<Blob>;
+      }
+    semantics: 族为家族的 video 与 iframe 里的 video 各给一个；元素会话与 native-sw 会话经它显示与留帧。
+    implementedBy: [providers.element.family]
+  - id: if.providers.element.hls-supply.HlsSupply
+    name: HlsSupply
+    owner: providers.element.hls-supply
+    signature: |
+      class HlsSupply {
+        constructor(form: 'live' | 'on-demand', base: string, targetDurationS: number, cushionMs?: number, blockingReload?: boolean);
+        addInit(bytes): number; append(segment: LiveSegment, bytes, atMs: number): void; list(atMs: number): void; nextListingMs(): number | null;
+        holdWindow(held: boolean): void; seed(from: HlsSupply): void; plan(segments): void; fill(index, bytes): void; forget(keepFrom, keepTo): void; end(): void;
+        answer(path: string, msn?: number | null): SupplyAnswer;   // 200 | 404（released）| 'produce' | 'block' | 400
+        playlistAnswer(msn: number | null): …; positionMs(elementS): number | null; elementS(positionMs): number | null;
+        madeEndS(): number | null; reaches(positionMs): boolean; segmentAt(elementS): number; released(index): boolean;
+      }
+    semantics: 纯件，不碰浏览器 API；直播列表的目标时长一经给出不再变，变长要换新表。
+  - id: if.providers.element.hls-supply.HlsSegmenter
+    name: HlsSegmenter
+    owner: providers.element.hls-supply
+    signature: |
+      class HlsSegmenter {
+        constructor(host: HlsSegmenterHost, cutting: SegmentCutting);   // target（直播 FLV）| source（HLS 按源片）| planned（MP4 网格）
+        begin(segment: SourceSegment): void; finish(): void; abandon(): void;
+        drain(open?: () => boolean): void;
+        readonly counts: { zeroFilled: number; duplicates: number; unmarkedHoles: number };
+      }
+      interface HlsSegmenterHost { module(): MediaPlayerSession; inputOpen(): boolean; fileHeld(): boolean | null; init(bytes): number; planned(grid): void; segment(segment: HlsSegment): void }
+  - id: if.providers.element.sw-bridge.ServiceWorkerBridge
+    name: ServiceWorkerBridge
+    owner: providers.element.sw-bridge
+    signature: |
+      createServiceWorkerBridge(options: { url: string; container: HTMLElement; createFrame(): HTMLIFrameElement; serviceWorker: Pick<ServiceWorkerContainer, 'register'>; timers: Timers }): ServiceWorkerBridge
+      interface ServiceWorkerBridge { start(serve: Serve): Promise<ServedSession>; destroy(): void }
+      interface ServedSession { readonly video: HTMLVideoElement; readonly frame: HTMLIFrameElement; readonly base: string; readonly updated: boolean; close(): void; renew(after: Serve): ServedSession }
+      type Serve = (path: string, msn: number | null) => ServedAnswer | Promise<ServedAnswer>   // { status: 200; body; type } | { status: 400 | 404 | 503 }
+    semantics: 每个播放器一座；start 每会话 register + 握手，首个会话建 iframe；失败为可重试的 worker 失败；destroy 只拆 iframe、不注销。
+  - id: if.providers.element.service-worker.protocol
+    name: SERVICE_WORKER_PROTOCOL
+    owner: providers.element.service-worker
+    signature: |
+      const SERVICE_WORKER_PROTOCOL = 2; const ANSWER_WAIT_MS = 5000; const FRAME_MARKER = 'lsst-native-sw';
+      // 页面 → SW：{ type: 'hello' } + port        SW → 页面：{ protocol }
+      // SW → 页面：{ v, sid, path, msn? } + port    页面 → SW：{ status, body?, type? }
+      // 地址：<scope>frame.html、<scope>s/<sid>/<path>；包子路径 ./service-worker → dist/player-sw.js
+    semantics: 消息只增字段；新脚本要答得了上一版页面，页面拒绝协议比自己旧的脚本。
+
+dataStructures:
+  - id: ds.ElementPipelineFamilyOptions
+    name: ElementPipelineFamilyOptions
+    definition: |
+      interface ElementPipelineFamilyOptions {
+        factory: MediaPlayerFactory; wasmUrl: string; limits?: PipelineLimits;
+        serviceWorkerUrl?: string;   // 包的 ./service-worker 放在同源专用子目录，native-sw 只有给了它才列出
+        preload?: boolean;           // 建族即预取模块
+      }

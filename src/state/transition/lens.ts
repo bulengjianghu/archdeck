@@ -35,30 +35,43 @@ function nodeFor(index: ModelIndex, view: LevelView, id: string): string | null 
 }
 
 /**
- * V12（第二十六轮修订，ADR-0083）：选中跟着三态映射——
- * 模块、参与者、文件、关系、视图边、束（pair）、端口、耦合、环、层在三态都有效，原样保留；
- * 依赖（`d:`）在对照、事实态有效；切到主张态映射到同一对节点同方向的交互边（关系类型声明顺序中的第一条），找不到则清空。
- * 返回 [新选中, 被清空的选中]。
+ * CV-5（ADR-0096 决策 5，修正 0083 决策 3 / V12）：切到「关」（主张）时，被清空的依赖为什么没有落点——
+ * same-node：两端在本层折进了同一个节点；off-level：有一端不在本层（或还没有本层的视图）。
  */
-export function mapSelection(s: Selection | null, lens: Lens, ctx: TransitionContext): [Selection | null, Selection | undefined] {
-  if (!s) return [null, undefined]
-  if (lens !== 'claim' || s.kind !== 'dep') return [s, undefined]
+export type DropReason = 'same-node' | 'off-level'
+
+/**
+ * V12 / CV-5：选中跟着画法映射——
+ * 模块、参与者、文件、关系、视图边、束（pair）、端口、耦合、环、层在三态都有效，原样保留；
+ * 依赖（`d:`）在对照、只看依赖有效；切到「关」时：
+ *   ① 两端投影到本层两个不同节点、有同方向的交互边 → 选中那条边（关系类型声明顺序中的第一条，照旧）；
+ *   ② 有两个不同节点、没有交互边 → 选中这对模块 `b:<a>=><b>`（方向同依赖），「只有代码依赖、没有交互」也能接着查；
+ *   ③ 两端折进同一节点 → 清空（same-node）；④ 一端不在本层 → 清空（off-level）。
+ * 返回 [新选中, 被清空的选中, 原因]。
+ */
+export function mapSelection(s: Selection | null, lens: Lens, ctx: TransitionContext): [Selection | null, Selection | undefined, DropReason | undefined] {
+  if (!s) return [null, undefined, undefined]
+  if (lens !== 'claim' || s.kind !== 'dep') return [s, undefined, undefined]
   const { index, levelView: view } = ctx
-  if (!view) return [null, s]
+  if (!view) return [null, s, 'off-level']
   const [from, to] = s.id.split('->')
   const a = nodeFor(index, view, from)
   const b = nodeFor(index, view, to)
-  const edge = a && b && a !== b ? interactionEdgeBetween(view, a, b) : undefined
-  return edge ? [{ kind: 'edge', id: edge }, undefined] : [null, s]
+  if (!a || !b) return [null, s, 'off-level']
+  if (a === b) return [null, s, 'same-node']
+  const edge = interactionEdgeBetween(view, a, b)
+  return [edge ? { kind: 'edge', id: edge } : { kind: 'pair', id: `${a}=>${b}` }, undefined, undefined]
 }
 
 /**
- * V17：切三态；同一态或不可用的态无动作。不退出场景（LY-6a 修订：场景里切对照 / 事实，当前步仍是主语）、
- * 不清影响面查询（K15b 修订，index.ts 的 dropStaleQuery 不看三态）；选中按 V12 映射。进历史
+ * V17 / CV-1：切画法；同一态或不可用的态无动作。不退出场景（LY-6a 修订：场景里切对照 / 事实，当前步仍是主语）、
+ * 不清影响面查询（K15b 修订，index.ts 的 dropStaleQuery 不看三态）；选中按 V12 / CV-5 映射。进历史。
+ * CV-9：给了 select 时切态并选中它（静息差异提示「对照 ›」停在第 1 处），同一步进历史；select 不映射。
  */
-export function setLens(state: ViewState, ctx: TransitionContext, lens: Lens): TransitionResult {
-  if (lens === lensOf(state)) return replace(state)
+export function setLens(state: ViewState, ctx: TransitionContext, lens: Lens, select?: Selection): TransitionResult {
+  if (lens === lensOf(state) && !select) return replace(state)
   if (lensAvailability(state, ctx.hasFacts ?? true)[lens]) return replace(state)
-  const [selection, dropped] = mapSelection(state.selection, lens, ctx)
-  return { state: { ...withLens(state, lens), selection }, history: 'push', ...(dropped ? { dropped } : {}) }
+  if (select) return { state: { ...withLens(state, lens), selection: select }, history: 'push' }
+  const [selection, dropped, droppedReason] = mapSelection(state.selection, lens, ctx)
+  return { state: { ...withLens(state, lens), selection }, history: 'push', ...(dropped ? { dropped, droppedReason } : {}) }
 }

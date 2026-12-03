@@ -24,18 +24,14 @@ import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useDesk } from '@/state/inject'
 import { isUnreachable, openTurns, turnsOf, unreachableDetail, type CiteView, type DialogueEntry, type ImageAttachment } from '@/state/desk/dialogue'
 import Markdown from '@/components/panel/Markdown.vue'
-import { canDesignAt, openNewDesign } from '@/components/edit/designHere'
 import DiagramBlock from './DiagramBlock.vue'
 import ExplainerBlockCard from './ExplainerBlockCard.vue'
-import ProposalCard from './ProposalCard.vue'
 import CompactCard from './CompactCard.vue'
-import HandoffCard from './HandoffCard.vue'
 import RecordLines from './RecordLines.vue'
-import { openSidePage, useSideNav } from '../shared/navTab'
+import CopyRef from '../shared/CopyRef.vue'
 
 const props = defineProps<{ /** LY-36：对话条收着——只画输入框 */ collapsed?: boolean }>()
 const emit = defineEmits<{ expand: [] }>()
-const sideNav = useSideNav()
 
 // 呈现层只依赖视图状态层与类型契约（rules.yaml）：对话的块、锚点、引用的类型从会话条目推出，不直引模型层
 type Anchor = DialogueEntry['anchor']
@@ -49,8 +45,6 @@ const running = computed(() => s.value.run.status === 'running')
 const isModule = computed(() => s.value.anchor.kind === 'module')
 /** 草图画布里只有一个输入框（DL-72，模式由锁定决定）；当前版本上：「问 / 重讲」 */
 const inSketch = computed(() => s.value.perspective === 'sketch')
-/** DL-99：本回合人的改动（草图里；与改动清单、侧栏、标签同一份） */
-const roundChanges = computed(() => (inSketch.value && desk.edit.active.value ? desk.edit.changes.roundChanges.value : []))
 /** DL-98：附件的一句话——「你改了 N 处 · 路由同步换带、…」（换带写「模块名换带」，撤回写「撤回 #n」，其余用措辞） */
 type Attachments = NonNullable<Extract<DialogueEntry, { role: 'user' }>['input']['attachments']>
 function refPhrase(r: Attachments[number]): string {
@@ -59,16 +53,7 @@ function refPhrase(r: Attachments[number]): string {
   return r.summary
 }
 const attachText = (list: Attachments) => `附：你改了 ${list.length} 处 · ${list.map(refPhrase).join('、')}`
-/** Q8：「查看」打开侧栏「改动」页（原「改动」资料标签） */
-const showChanges = () => openSidePage(sideNav, desk, 'changes')
 const mode = computed(() => (inSketch.value ? s.value.mode : isModule.value ? s.value.mode : 'ask'))
-/** 当前版本上的模式（页脚「问 ▾」） */
-const MODE_TEXT = { ask: '问', renarrate: '重讲', edit: '改' } as const
-const modeMenu = ref(false)
-function pickMode(m: 'ask' | 'renarrate') {
-  dlg.dispatch({ type: 'setMode', mode: m })
-  modeMenu.value = false
-}
 /** DL-59：当前模式用的模型与推理强度 */
 const profile = computed(() => dlg.profile(mode.value))
 /** DL-59：一轮回答实际用的模型与强度（短写；继承本机的强度不写） */
@@ -92,39 +77,6 @@ const reasonsOf = (o: Outcome | undefined) => {
   const r = renarrated(o)
   return r && !r.applied ? r.reasons : []
 }
-/** DA-10：存为设计说明——问答卡的段落连同引用原文存成一份 Markdown */
-const saved = ref<Record<string, string>>({})
-async function saveNote(e: Extract<DialogueEntry, { role: 'agent' }>, k: number) {
-  const b = e.blocks[k]
-  if (b.kind !== 'answer') return
-  const ask = [...s.value.transcript.slice(0, s.value.transcript.indexOf(e))].reverse().find(x => x.role === 'user')
-  const title = (ask?.role === 'user' ? ask.input.text : '').trim().split('\n')[0].slice(0, 40) || '设计说明'
-  const text = b.parts
-    .map(
-      p =>
-        `${p.inferred ? '（推断）' : ''}${p.text}${citeViews(p.cites)
-          .map(c => `\n> ${c.name}：${c.text}`)
-          .join('')}`,
-    )
-    .join('\n\n')
-  // DL-43：这条回答里通过检查的图块按次序接在正文后
-  const withDiagrams = [text, ...dlg.diagramFences(e)].join('\n\n')
-  const r = await desk.notes.save({ title, text: withDiagrams, ...(e.anchor.kind === 'module' ? { module: e.anchor.module } : {}) })
-  saved.value = { ...saved.value, [`${e.id}:${k}`]: r.ok ? '已存为设计说明' : `没存成：${r.error}` }
-}
-
-/**
- * DA-14、DL-58：「画成设计稿」——草图里（未锁定）直接以「改」发出；当前版本上先「新建设计 / 加到进行中的设计」，进入草图后发出；
- * 别的版本（设计的展开轮、提交）上不给按钮
- */
-const canDraw = computed(() => (inSketch.value ? !s.value.lock : !desk.version))
-const drawNote = ref<Record<string, string>>({})
-function draw(e: Extract<DialogueEntry, { role: 'agent' }>, k: number, n: number) {
-  const r = dlg.draw(e.id, k, n)
-  if (r.kind === 'design') openNewDesign(r.mount && canDesignAt(desk, r.mount) ? r.mount : undefined, r.text)
-  drawNote.value = { ...drawNote.value, [`${e.id}:${k}`]: r.kind === 'refused' ? r.reason : '' }
-}
-
 const anchorLabel = (a: Anchor) => dlg.anchorText(a)
 const ANCHOR_KIND: Record<Anchor['kind'], string> = {
   module: '模块',
@@ -217,15 +169,7 @@ const chipTitle = computed(() =>
     : `下一句话挂在${anchorKind(s.value.anchor)}「${chipText.value}」上，连同它的上下文交给 AI；在画布上换选中即换。单击定位`,
 )
 const placeholder = computed(() =>
-  s.value.run.status === 'running'
-    ? 'AI 回合中…'
-    : mode.value === 'edit'
-      ? '让 AI 改这张草图…（Enter 发送，「撤回 #3」也行，可粘贴白板照片）'
-      : mode.value === 'renarrate'
-        ? '说说这张图 / 这段讲法要怎么改…'
-        : s.value.transcript.length
-          ? '继续问…'
-          : '问一问，或让 AI 改…',
+  s.value.run.status === 'running' ? 'AI 回合中…' : mode.value === 'renarrate' ? '说说这张图 / 这段讲法要怎么改…' : '问一问…',
 )
 function onKey(e: KeyboardEvent) {
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
@@ -292,7 +236,7 @@ const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '�
         <button class="link" data-testid="expand-all" @click="toggleAll">{{ folded ? `全部展开（${folded} 轮折叠）` : '收起旧轮' }}</button>
       </p>
       <p v-if="!s.transcript.length && !running" class="empty">
-        问这个系统：为什么这样分、改它牵动谁、这条线为什么是通知……答案引用描述原文，单击定位。<br />对题解不满意，在下面「问 ▾」里切到「重讲」说怎么讲。
+        问这个系统：为什么这样分、改它牵动谁、这条线为什么是通知……答案引用描述原文，单击定位。<br />这里只问；要改设计，把引用复制给你的智能体。
       </p>
       <section v-for="t in turns" :key="t.key" class="turn" :class="{ collapsed: !isOpen(t) }" data-testid="turn" :data-open="isOpen(t)">
         <!-- DA-21：每轮一行摘要（问题首句 + 结果） -->
@@ -362,24 +306,11 @@ const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '�
                         ><b>{{ o.label }}</b
                         >{{ o.plan }}</span
                       >
-                      <button
-                        v-if="canDraw"
-                        class="draw"
-                        data-testid="draw-option"
-                        :title="`画成设计稿：${o.plan}`"
-                        :disabled="running && !inSketch"
-                        @click="draw(e, k, n)"
-                      >
-                        画成设计稿
-                      </button>
                     </div>
-                    <span v-if="drawNote[`${e.id}:${k}`]" class="muted small">{{ drawNote[`${e.id}:${k}`] }}</span>
                   </div>
-                  <p v-if="inSketch && desk.notes.design" class="card-actions">
-                    <span v-if="saved[`${e.id}:${k}`]" class="muted" data-testid="note-saved">{{ saved[`${e.id}:${k}`] }}</span>
-                    <button v-else class="link" data-testid="save-note" title="存为设计说明：挂在设计下，标「目标态 · 未实现」" @click="saveNote(e, k)">
-                      存为设计说明 ›
-                    </button>
+                  <!-- PO-25（议，P0）：要改的事交给自己的智能体——复制这条问答的引用（结论、方案、依据锚点同依据面板） -->
+                  <p class="card-actions ref" data-testid="answer-ref">
+                    <CopyRef :text="dlg.answerRef(e, k)" label="复制给智能体的引用" title="复制这条问答（结论、方案、依据锚点），交给你的智能体去改" />
                   </p>
                 </div>
                 <!-- DL-75：读不了的问答卡按原文当 Markdown 显示、不折叠 -->
@@ -427,24 +358,13 @@ const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '�
                         </li>
                       </ul>
                     </section>
-                    <p v-if="inSketch" class="card-actions">
-                      <button
-                        class="link"
-                        data-testid="draft-from-digest"
-                        :disabled="running"
-                        title="按这张图起草：一键变成一轮提议，可撤回"
-                        @click="dlg.draftFromDigest(e.id)"
-                      >
-                        按这张图起草 ›
-                      </button>
-                    </p>
                   </div>
                 </div>
               </template>
-              <!-- DL-63（ADR-0066）：交给人的待办，在提议卡之前 -->
-              <template v-for="(b, k) in e.blocks" :key="`h${k}`"><HandoffCard v-if="b.kind === 'handoff'" :block="b" /></template>
-              <!-- DA-8、DA-24：提议卡在回答之后；部分生效与没落写进卡里 -->
-              <ProposalCard v-if="proposal(e.outcome)" :outcome="proposal(e.outcome)!" :busy="running" :restored="!!e.restored" :summary="editSummary(e)" />
+              <!-- PO-10（第二十八轮 L-UI）：对话只问——旧转录里「改」一轮的结果只留一句话，不再有撤回本轮、交给人的卡（写草图归智能体） -->
+              <p v-if="proposal(e.outcome)" class="restored" data-testid="restored-edit">
+                改动（旧对话）· {{ editSummary(e) ?? '这一轮的改动' }} <span class="muted">· 号见「改动」页</span>
+              </p>
               <!-- DL-67：只写了设计记录的一轮 -->
               <RecordLines v-else-if="recordOnly(e.outcome)" :record="recordOnly(e.outcome)!" alone />
               <!-- DL-51：从设计目录恢复的「改」一轮没有补记提议卡结果时（收尾 S3 之前落盘的）——只给一句话，号与撤回看「改动」页签 -->
@@ -501,11 +421,6 @@ const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '�
 
     <!-- DA-1：输入区钉在底部；锚点芯片在框内左上，贴图、发送在框内，模式与模型在页脚小字 -->
     <footer class="composer" @paste="onPaste">
-      <!-- DL-98：人改了（含撤回）以后的提示条；AI 回合中不出（改动已交出或清单只读） -->
-      <div v-if="roundChanges.length && s.run.status !== 'running'" class="handoff-hint" data-testid="handoff-hint">
-        <span>你改了 {{ roundChanges.length }} 处，会随下一句一起交给 AI</span>
-        <button class="link" data-testid="handoff-view" @click="showChanges">查看</button>
-      </div>
       <div class="box">
         <div v-if="images.length" class="ctx">
           <span class="pending">
@@ -542,36 +457,8 @@ const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '�
           >
             不带主语 · 恢复「{{ chipText }}」
           </button>
-          <!-- DL-72：草图里「改 / 问」合一，没有模式；当前版本上「问 ▾」 -->
-          <span v-if="!inSketch" class="modewrap">
-            <button
-              class="modepick"
-              data-testid="mode-pick"
-              :aria-expanded="modeMenu"
-              aria-haspopup="menu"
-              title="切换：问 / 重讲（重讲只动讲法不动事实）"
-              @click="modeMenu = !modeMenu"
-            >
-              {{ MODE_TEXT[mode] }} ▾
-            </button>
-            <span v-if="modeMenu" class="menu" role="menu">
-              <button role="menuitemradio" :aria-checked="mode === 'ask'" @click="pickMode('ask')">问</button>
-              <button
-                role="menuitemradio"
-                :aria-checked="mode === 'renarrate'"
-                :disabled="!isModule"
-                :title="isModule ? '重讲：按你的意见重新生成这个模块的题解（只动讲法不动事实）' : '重讲要先选中一个模块'"
-                @click="pickMode('renarrate')"
-              >
-                重讲
-              </button>
-            </span>
-            <span v-if="!collapsed && profile" class="dotsep">·</span>
-          </span>
           <!-- DA-15、DL-59：这个模式用的模型与推理强度 -->
           <span v-if="profile && !collapsed" class="profile" data-testid="agent-profile" :title="profile.title">{{ profile.text }}</span>
-          <!-- DL-34：设计已认可 / 已实现 / 已放弃时只能问 -->
-          <span v-if="inSketch && s.lock" class="lock-note" data-testid="dialogue-lock">{{ s.lock }}</span>
           <span class="sp" />
           <button class="ibtn" title="贴图：选择图片文件" aria-label="贴图" @click="fileInput?.click()">⎙</button>
           <input
@@ -1199,29 +1086,6 @@ const STOP_TEXT = { stopped: '已停止：这一轮什么都没落', timeout: '�
 
 .sp {
   flex: 1;
-}
-
-.modewrap {
-  position: relative;
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.modepick {
-  white-space: nowrap;
-  padding: 0 2px;
-  font: inherit;
-  color: var(--text-2);
-  background: none;
-  border: 0;
-  border-radius: 4px;
-  cursor: pointer;
-}
-
-.modepick:hover {
-  color: var(--accent);
 }
 
 .menu {

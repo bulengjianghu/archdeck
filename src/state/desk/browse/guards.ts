@@ -1,9 +1,10 @@
 /**
  * PC-15、PC-16（ADR-0093，裁决 35）：描述「怎么分」「守住什么」的数据——只读派生，不新算；放在视图状态层（呈现层不直接调治理判定，U3 白名单）。
  * ✓ / ⚠ 只来自机器能查的规则：次序规则（U20）、层方向（U2），以及在不变式上显式写了 `rule` 的；其余一律「—」。
- * 次序规则、层与判定的状态来自线 A（I1–I3：index.orders、orderStatus、invariantStatus）。
+ * 次序规则、层与判定的状态来自线 A（I1–I3：index.orders、orderStatus、invariantStatus）；「进了架构检查」来自 inArchGate（GT-11，融合 W4 A8）。
  */
 import {
+  inArchGate,
   invariantStatus,
   invariantsOf,
   moduleName,
@@ -28,6 +29,8 @@ export interface GuardRow {
   adr?: number
   state: GuardState
   violations: number
+  /** GT-11（融合 W4 A8）：进了架构检查（arch gate）——违规时放行门上引用的原则就是这一条 */
+  gated: boolean
   /** 「—」的条目交给对话的预填句（「加检查」） */
   ask?: string
 }
@@ -50,6 +53,7 @@ export function guardRowsOf(index: ModelIndex, report: GovernanceReport | null, 
       key: `order:${r.id}`,
       kind: 'order',
       text: r.text,
+      gated: inArchGate(index, { kind: 'order' }),
       ...(r.adr !== undefined ? { adr: r.adr } : {}),
       ...s,
       ...(s.state === 'unchecked' ? { ask: `「${name}」的次序规则「${r.text}」现在没有代码事实可查。要怎样让它能被检查？` } : {}),
@@ -62,6 +66,7 @@ export function guardRowsOf(index: ModelIndex, report: GovernanceReport | null, 
       key: `inv:${i}`,
       kind: 'invariant',
       text: x.text,
+      gated: inArchGate(index, { kind: 'invariant', inv: x }),
       ...(x.adr !== undefined ? { adr: x.adr } : {}),
       ...s,
       ...(s.state === 'unchecked'

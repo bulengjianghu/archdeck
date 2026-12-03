@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml'
 import path from 'node:path'
 import { expect, type Locator, type Page } from '@playwright/test'
+import { execFileSync } from 'node:child_process'
 
 /**
  * 负载预算（第二十一轮收尾 S0）：多会话并行时开发服务器读描述、现编译组件要好几秒；与 agent 一轮的等待同口径（ARCH_AGENT_TIMEOUT_MS = 20s 留余量）
@@ -42,10 +43,13 @@ export async function openProjectMenu(page: Page) {
   await expect(page.getByRole('menu', { name: '项目' })).toBeVisible()
 }
 
-/** TB-6：在项目菜单的版本下拉里切换版本（值同 VersionSwitcher：`<设计>/<轮次>`、`i:<草图>`、`c:<提交>`，空为当前版本） */
-export async function switchVersion(page: Page, value: string) {
-  await openProjectMenu(page)
-  await page.locator('select[aria-label="切换版本"]').selectOption(value)
+/** 第二十八轮波 3 G（IA-14）：版本下拉取消——设计从侧栏「设计」页打开（已归档的先展开那一组）；有草图的进草图，没有的进最新一轮 */
+export async function openDesignFromPage(page: Page, design: string) {
+  await openSidebar(page)
+  await sidePage(page, 'design')
+  const row = sidebar(page).locator(`[data-testid="design-page"] [data-design="${design}"]`)
+  if (!(await row.count())) await sidebar(page).locator('[data-testid="design-page"] .fold', { hasText: '已归档' }).click()
+  await row.click()
 }
 
 /** 等画布布局稳定：节点位置连续三次（约 0.75 s）不变才算稳定（首次适应只一次，WS-3；之后的展开、聚焦等仍可能挪动节点） */
@@ -106,7 +110,7 @@ export function query(page: Page): URLSearchParams {
  * 组 `data-group`。E2E 只认这些锚点，不认版式（波 2 换版式时选择器不动）。
  */
 export const views = (page: Page) => page.locator('[data-region="views"]')
-export const viewTab = (page: Page, kind: 'io' | 'matrix' | 'explainer' | 'description' | 'check' | 'sequence') =>
+export const viewTab = (page: Page, kind: 'io' | 'matrix' | 'explainer' | 'description' | 'check' | 'history' | 'sequence') =>
   views(page).locator(`.tab[data-view-tab="${kind}"]`)
 export const docTab = (page: Page, id: string) => views(page).locator(`.tab[data-doc="${id}"]`)
 /** 资料标签（不跟随主语的那一类） */
@@ -114,10 +118,14 @@ export const docTabs = (page: Page) => views(page).locator('.tab[data-doc-tab]')
 /** 第 group 组激活的标签 */
 export const activeTab = (page: Page, group = 0) => views(page).locator(`[data-group="${group}"] .tab.on`)
 /** 激活某个视图标签 */
-export async function showView(page: Page, kind: 'io' | 'matrix' | 'explainer' | 'description' | 'check' | 'sequence') {
+export async function showView(page: Page, kind: 'io' | 'matrix' | 'explainer' | 'description' | 'check' | 'history' | 'sequence') {
   // 视图区收起时先展开（LY-12）
   if (!(await views(page).count())) await page.locator('[data-head="canvas"]').getByRole('button', { name: '视图区', exact: true }).click()
-  await viewTab(page, kind).locator('.lbl').click()
+  // IA-17、IA-19（第二十八轮 W6）：看接口来去、关系总览、履历不常驻——从描述「在别处看」/ 底部入口开在预览位
+  if ((kind === 'io' || kind === 'matrix' || kind === 'history') && !(await viewTab(page, kind).count())) {
+    await viewTab(page, 'description').locator('.lbl').click()
+    await views(page).getByTestId(`open-${kind}`).first().click()
+  } else await viewTab(page, kind).locator('.lbl').click()
   await expect(viewTab(page, kind)).toHaveClass(/\bon\b/)
 }
 
@@ -169,7 +177,7 @@ export async function closeNav(page: Page) {
   await expect(page.locator('[data-head="sidebar"]')).toHaveCount(0)
 }
 /** 切到侧栏的某一页：竖栏图标——侧栏收起时展开并切页；已在这一页时不动（再点会收起） */
-export async function sidePage(page: Page, name: 'modules' | 'scenes' | 'files' | 'todo' | 'changes') {
+export async function sidePage(page: Page, name: 'modules' | 'scenes' | 'principles' | 'design' | 'files' | 'changes') {
   const icon = rail(page).locator(`[data-rail="${name}"]`)
   if ((await icon.getAttribute('aria-pressed')) !== 'true') await icon.click()
   await expect(icon).toHaveAttribute('aria-pressed', 'true')
@@ -181,8 +189,8 @@ export async function expandDialogue(page: Page) {
   if ((await bar.getAttribute('data-open')) === null) await bar.getByTestId('dialogue-expand').click()
   await expect(bar).toHaveAttribute('data-open', '')
 }
-/** LY-34：画布左上「⚠ N 待办」胶囊 */
-export const todoPill = (page: Page) => page.locator('[data-todo-pill]')
+/** W4 A2：画布左上的 GIX 角标（「n 件在 GIX 处理 ↗」；E2E 不设 GIX_URL 时为「GIX 没接上」，data-gix-pill="off"） */
+export const gixPill = (page: Page) => page.locator('[data-gix-pill]')
 
 /** 侧栏这一页的「筛选 ▾」弹层（LY-4d）：打开并返回它 */
 export async function openFilters(page: Page) {
@@ -292,6 +300,7 @@ export async function openSketchPanel(page: Page) {
 export async function closeSketchPanel(_page: Page) {}
 
 const SELF_PROJECT = modelDir('h5p-arch-desk')
+const PACKAGE_ROOT = path.resolve(import.meta.dirname, '..')
 
 /**
  * 在架构台自身（h5p-arch-desk）上新建一个临时设计并打开它的草图；返回清理函数与读 design.yaml。
@@ -332,8 +341,12 @@ export async function sketchOn(
   for (const f of extra) fs.rmSync(f, { force: true })
   // 建好设计之后的任何一步失败都先清理再抛（收尾 S0：负载下打开画布超时曾留下临时设计）
   try {
-    const r = await page.request.post(`./write/${project}/designs`, { data: { id: design, name: `E2E ${design}`, goal, mount } })
-    expect(r.ok(), r.ok() ? '' : `建设计失败：${await r.text()}`).toBe(true)
+    // 第二十八轮（PO-3）：页面不再有新建设计的写端点——夹具直接经写入层在临时模型根目录里建（与智能体 design new 同一份播种）
+    execFileSync(
+      path.join(PACKAGE_ROOT, 'node_modules/.bin/vite-node'),
+      ['e2e/seedDesign.ts', '--', path.dirname(root), project, JSON.stringify({ id: design, name: `E2E ${design}`, goal, mount }), PACKAGE_ROOT],
+      { cwd: PACKAGE_ROOT, stdio: 'pipe' },
+    )
     // 夹具：在刚建出的草图文件里写进分层声明（服务端建设计时按当前版本播种草图，这里只加 strata 一段）
     if (opts.strata) {
       const file = path.join(dir, 'sketches', `${mount}.yaml`)
@@ -342,12 +355,103 @@ export async function sketchOn(
       fs.writeFileSync(file, stringifyYaml(doc))
     }
     await openDesk(page, `/p/${project}/d/${design}/sketch`)
-    // X56（ADR-0089）：草图 = 浏览的画布 + 编辑层
-    await expect(page.locator('.canvas .edit-layer')).toBeAttached({ timeout: LOAD_BUDGET })
+    // 第二十八轮（IA-32）：草图 = 浏览的画布（只读），画布带 data-sketch
+    await expect(page.locator('.canvas[data-sketch]')).toBeAttached({ timeout: LOAD_BUDGET })
     await expect(page.locator('.vue-flow__node').first()).toBeVisible({ timeout: LOAD_BUDGET })
   } catch (e) {
     await restore()
     throw e
   }
   return { restore, dir, yaml: () => fs.readFileSync(path.join(dir, 'design.yaml'), 'utf8') }
+}
+
+/**
+ * W4 A1：侧栏待办页删除——全项目的待确认 / 待修在系统的核对卡里看（主语为系统时范围是全项目，ADR-0093 CD-6）。
+ * 调用前主语要是系统（地址里没有 sel）；返回卡里的「待修」组，条目是 [data-todo]（data-todo 的值是种类）。
+ */
+export async function projectFix(page: Page) {
+  await openCheckList(page)
+  return page.locator('.panel .scope-check [data-group="fix"]')
+}
+
+/**
+ * 第二十八轮（PO-2）：智能体写草图的替身——往设计的某张草图里加模块（与 sketch write 落盘后的文件同形），页面随文件推送刷新。
+ * E2E 不在页面上改草图（界面只读），要有改动时用它。
+ */
+export function agentAddsModules(
+  design: string,
+  mount: string,
+  mods: readonly { id: string; name: string }[],
+  opts: { project?: string; queries?: readonly [string, string][] } = {},
+) {
+  const file = path.join(modelDir(opts.project ?? 'h5p-arch-desk'), 'designs', design, 'sketches', `${mount}.yaml`)
+  const doc = parseYaml(fs.readFileSync(file, 'utf8')) as { sketch: { modules?: unknown[]; relations?: unknown[] } }
+  // 新框标核心（DL-109：新增模块没有调用方时只有核心可以写理由放行；E2E 借此走一遍「写理由放行」）
+  doc.sketch.modules = [...(doc.sketch.modules ?? []), ...mods.map(m => ({ id: `${mount}.${m.id}`, name: m.name, role: 'core' }))]
+  // 关系（短 ID 对：from → to，queries）：与 sketch write 的 connect 落盘同形
+  const rels = (opts.queries ?? []).map(([from, to]) => ({
+    id: `rel.e2e-${from}`,
+    from: `${mount}.${from}`,
+    to: `${mount}.${to}`,
+    type: 'queries',
+    description: '读编辑会话',
+  }))
+  if (rels.length) doc.sketch.relations = [...(doc.sketch.relations ?? []), ...rels]
+  fs.writeFileSync(file, stringifyYaml(doc))
+}
+
+/**
+ * G2（ADR-0100，SY-41）：「设计认可」先开认可前说一说——说一轮（假智能体剧本 #say-done：三项都满足），点「认可」，
+ * 出认可前总览（认可理由是最后一轮原话）；返回总览
+ */
+export async function sayThenAccept(page: Page, text: string) {
+  const box = page.getByTestId('say-text')
+  await expect(box).toBeVisible({ timeout: LOAD_BUDGET })
+  await box.fill(`${text} #say-done`)
+  await box.press('Enter')
+  const ok = page.getByTestId('say-accept')
+  await expect(ok).toBeEnabled({ timeout: LOAD_BUDGET })
+  await ok.click()
+  const dlg = page.getByTestId('accept-dialog')
+  await expect(dlg.getByTestId('accept-say')).toContainText(text)
+  return dlg
+}
+
+/** IA-34：在「改动」页底部「设计认可」（先说一说，SY-41），等到「已认可」 */
+export async function acceptDesign(page: Page, reason = '', rows = 1) {
+  const tab = await openChangesTab(page)
+  // 等页面读到智能体刚写的草图（文件推送 → 重新加载），再认可：认可带的是页面读到的那一份指纹
+  await expect(tab.getByTestId('change-row')).toHaveCount(rows, { timeout: LOAD_BUDGET })
+  await waiveAll(page)
+  const btn = tab.getByTestId('accept-bar').getByTestId('accept-button')
+  await expect(btn).toBeEnabled({ timeout: LOAD_BUDGET })
+  await btn.click()
+  const dlg = await sayThenAccept(page, reason || '草图与方案对齐')
+  await dlg.getByTestId('accept-confirm').click()
+  await expect(dlg).toHaveCount(0, { timeout: LOAD_BUDGET })
+  await expect(page.getByTestId('sketch-readonly')).toHaveText('已认可 · 只读', { timeout: LOAD_BUDGET })
+  return tab
+}
+
+/** W4-2：检查单上核心模块没有调用方的每一项「放行」写理由（认可类，写决定记录）；放行后这一项消失 */
+export async function waiveAll(page: Page, reason = 'E2E：调用方下一批接') {
+  const tab = sidebar(page).getByTestId('changes-tab')
+  for (let k = 0; k < 5; k++) {
+    const box = tab.getByTestId('check-waive').first()
+    if (!(await box.isVisible().catch(() => false))) return
+    const n = await tab.getByTestId('check-waive').count()
+    await box.getByRole('button', { name: '放行' }).click()
+    await box.getByRole('textbox').fill(reason)
+    await box.getByRole('button', { name: '写入' }).click()
+    await expect(tab.getByTestId('check-waive')).toHaveCount(n - 1, { timeout: LOAD_BUDGET })
+  }
+}
+
+/** ADR-0096（批 4）：「代码 ▾」——画布页头（canvas）或视图区占满时的页头（views）；data-code 是当前画法（不可用时 off） */
+export const codeMenu = (page: Page, head: 'canvas' | 'views' = 'canvas') => page.locator(`[data-head="${head}"] [data-testid="code-menu"]`)
+/** 打开「代码 ▾」选一个画法：claim = 关、contrast = 对照、fact = 只看依赖 */
+export async function pickCode(page: Page, lens: 'claim' | 'contrast' | 'fact', head: 'canvas' | 'views' = 'canvas') {
+  const m = codeMenu(page, head)
+  await m.getByTestId('code-btn').click()
+  await m.locator(`[data-code-item="${lens}"]`).click()
 }

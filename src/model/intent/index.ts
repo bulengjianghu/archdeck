@@ -59,3 +59,4 @@ export * from './promotion'
 export * from './intentPromotion'
 // X60（线 H，ADR-0089）：画布索引（只给草图画布投影）
 export { canvasIndex, type CanvasIndex } from './canvasIndex'
+export { kindSiblingNotes, type KindSiblingNote } from './kindSiblings'

@@ -2,7 +2,7 @@
 /**
  * 设计树（LY-4e，第二十三轮 R6，ADR-0067）：草图画布下侧栏「模块」页。导航的单位是一份设计——按设计的系统层次列模块，
  * 有草图的模块带「草图」记号（改动数、未保存点；空推出张不标），当前张加粗；单击一行：有自己草图的模块进它那一张，叶子去父模块那张并选中它
- * （第二十四轮 R3 改判；会话里没有那一张时按 X18 推出），⇧ 单击本张上的模块 = 多选（合并的输入）；单击「草图」记号或双击挂载点 = 进它那一张。框线节点不进树（LY-7b）；
+ * （第二十四轮 R3 改判；会话里没有那一张时按 X18 推出）；第二十八轮：⇧ 多选（合并的输入）撤掉（只读）；单击「草图」记号或双击挂载点 = 进它那一张。框线节点不进树（LY-7b）；
  * 本张的引用（外部模块）折成一行「引用 N」，单击展开。树的数据是纯函数 designTree（state/desk/designTree.ts），这里只读、只发意图。
  */
 import { computed, reactive, ref } from 'vue'
@@ -47,17 +47,9 @@ function go(mount: string): boolean {
   setTimeout(() => note.value === r.reason && (note.value = ''), 3000)
   return false
 }
-function click(row: DesignTreeRow, ev: MouseEvent) {
+function click(row: DesignTreeRow) {
   if (row.id === ROOT_MOUNT) {
     if (go(ROOT_MOUNT)) desk.select(null)
-    return
-  }
-  if (ev.shiftKey && row.here) {
-    const set = new Set([...e.picked.value, ...(selectedId.value ? [selectedId.value] : [])])
-    if (set.has(row.id)) set.delete(row.id)
-    else set.add(row.id)
-    e.pick([...set])
-    desk.select({ kind: 'module', id: row.id })
     return
   }
   e.pick([])
@@ -94,7 +86,7 @@ const sheetTip = (row: DesignTreeRow) => {
         :title="row.id === ROOT_MOUNT ? '系统（根草图）' : row.id"
         :data-tree-id="row.id"
         :data-sheet-of="row.sheetOf"
-        @click="click(row, $event)"
+        @click="click(row)"
         @dblclick="enter(row)"
       >
         <button v-if="row.parent" class="tw" :aria-label="row.expanded ? '收起' : '展开'" @click.stop="toggle(row)">{{ row.expanded ? '▾' : '▸' }}</button>

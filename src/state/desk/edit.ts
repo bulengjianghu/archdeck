@@ -4,10 +4,13 @@
  */
 import { computed, shallowRef, type ShallowRef } from 'vue'
 import {
+  checksUnrooted,
+  uncoveredChanges,
   baselineDrift,
   editLock,
   keptIds,
   recordMismatches,
+  deletionRecord,
   isRootLayer,
   isIntentVersion,
   isSketchRevision,
@@ -41,7 +44,7 @@ import { AI_BUSY, createCommands, holdSession, type PayloadSketch } from './edit
 import { createApproval } from './edit/commands/approval'
 import { createEarly } from './edit/commands/early'
 import { createChanges } from './edit/commands/changes'
-import { acceptGate, checklist, unassignedOf, type Checklist, type HandoffEntry } from './edit/checklist'
+import { acceptGate, checklist, structureLeaks, unassignedOf, type CheckItem, type Checklist, type HandoffEntry } from './edit/checklist'
 
 export type { EditSession } from '../transition'
 export type { SaveOutcome } from './edit/save'
@@ -64,6 +67,8 @@ export interface EditInputs {
   codeFacts?: () => LandingFacts | null
   /** DL-89：任务单实施约定的素材（设计记录与设计里的图解目标） */
   brief?: () => TaskBrief | undefined
+  /** R-09：最近一次认可标的待定改动项键 */
+  taskPending?: () => readonly string[]
   /** 05 裁决 3：载荷给出了基线（base.commit 那一版）；没有时相对基线退化为相对当前版本 */
   hasBase?: () => boolean
   prompt: () => string
@@ -86,6 +91,8 @@ export interface EditInputs {
   explained?: () => ReadonlySet<string>
   /** DL-90–DL-93：设计记录（交接结项、保留草图写法、记录与草图一致）；缺省为空 */
   notes?: () => DesignNotes | null
+  /** DL-93（O5，第二十八轮 1a）：对话里 AI 做过的改动块操作（原样）——设计删除记录的一个来源；缺省为空 */
+  designOps?: () => readonly unknown[]
 }
 
 /** R3（SK-25）：空推出张——会话里推出（没有文件）、未改动、一个模块都没有的非根草图 */
@@ -181,7 +188,9 @@ export function createEdit(i: EditInputs) {
     reload: i.reload,
     codeFacts: () => i.codeFacts?.() ?? null,
     brief: () => i.brief?.(),
+    taskPending: () => i.taskPending?.() ?? [],
     aiBusy: () => !!i.aiBusy?.(),
+    notes: () => i.notes?.() ?? null,
   })
   /** X50：提前生效（任务单「人来做」一组的动作，人点了才写） */
   const early = createEarly({ design: target?.kind === 'design' ? target.design : null, writer: i.writer, reload: i.reload })
@@ -314,14 +323,34 @@ export function createEdit(i: EditInputs) {
     const n = notes.value
     const idx = i.loaded.value
     if (!n || !idx || target?.kind !== 'design') return []
-    return recordMismatches(n, [...idx.modules.keys(), ...idx.relations.keys(), ...idx.interfaces.keys()])
+    // O5：设计的删除记录（基线、编号表、血缘的旧 ID、对话里的删除操作）里的 ID 在记录里出现不算不一致
+    const b = i.baseline()
+    const removed = deletionRecord({
+      ...(b ? { baseline: [...b.modules.keys(), ...b.relations.keys(), ...b.interfaces.keys()] } : {}),
+      tableKeys: changes.table.value.items.map(x => x.key),
+      lineage: n.lineage,
+      ops: i.designOps?.() ?? [],
+    })
+    return recordMismatches(n, [...idx.modules.keys(), ...idx.relations.keys(), ...idx.interfaces.keys()], removed)
+  })
+  /**
+   * SY-13（第二十九轮 Q2）：没有决定说明的改动项键——与检查单、写入端点同口径（启用原则目录、新设计 CL-11 才查）；
+   * 认可时它们要么被决定覆盖、要么标「待定，先不实现」（say.pending）
+   */
+  const noDecision = computed<string[]>(() => {
+    if (target?.kind !== 'design' || !session.value || !i.current()?.principles) return []
+    if (!checksUnrooted(i.designInfo?.()?.createdAt)) return []
+    return uncoveredChanges(
+      notes.value ?? EMPTY_NOTES,
+      changes.items.value.map(x => x.key),
+    )
   })
   /** LY-18：认可前检查单（全部由页面算出） */
   const checks = computed(() => {
     const s = session.value
     if (!s) return null
     const items = changes.items.value
-    return checklist({
+    const base = checklist({
       unsaved: derive.dirtySketches.value,
       issues: [...derive.designErrors.value, ...derive.designWarnings.value],
       unassigned: unassignedOf(s.doc.sketches),
@@ -332,7 +361,44 @@ export function createEdit(i: EditInputs) {
       added: items.filter(x => x.kind === 'added' && x.entity === 'module').flatMap(x => x.modules.map(id => ({ id, mount: x.mount }))),
       explained: i.explained?.() ?? noExplainers,
       nameOf: id => derive.nameOf(id) ?? id,
+      // 第二十九轮（SY-11、SY-13、CL-9、CL-11）：决定的依据与改动的决定说明——与 design status 同一个模型层函数（rootingItems）
+      ...(target?.kind === 'design'
+        ? {
+            rooting: {
+              design: target.design,
+              notes: notes.value ?? EMPTY_NOTES,
+              ...(i.current()?.principles ? { principles: i.current()!.principles } : {}),
+              ...(i.designInfo?.()?.createdAt ? { createdAt: i.designInfo!()!.createdAt } : {}),
+              changeKeys: items.map(x => x.key),
+            },
+          }
+        : {}),
     })
+    // DL-109（第二十八轮 AP-7）：结构漏边与 design status 同一个模型层函数（structureLeaks，带 design.yaml 的写理由放行）；
+    // 核心模块没有入边的可写理由放行（waivable，W4-2）
+    const b = i.baseline()
+    const d = target?.kind === 'design' ? target.design : null
+    if (!d || !b) return base
+    const leaks: CheckItem[] = structureLeaks(
+      d,
+      s.doc.sketches,
+      b,
+      (notes.value ?? EMPTY_NOTES).lineage,
+      undefined,
+      i.designInfo?.()?.waivers ?? [],
+      keptIds(notes.value ?? EMPTY_NOTES),
+    ).map(x => {
+      const m = /^([mr]):([^@]+)/.exec(x.anchor ?? '')
+      return {
+        kind: 'structure' as CheckItem['kind'],
+        text: x.text,
+        ...(m?.[1] === 'm' ? { module: m[2] } : m?.[1] === 'r' ? { relation: m[2] } : {}),
+        ...(x.waivable ? { waivable: true } : {}),
+      }
+    })
+    if (!leaks.length) return base
+    const blocking = base.blocking + leaks.length
+    return { ...base, items: [...base.items, ...leaks], counts: { ...base.counts, structure: leaks.length }, blocking, green: false }
   })
   checksRef = () => checks.value
   /** LY-21：「认可」被拦时点它——请「改动」标签展开并滚到检查单（序号递增即一次请求） */
@@ -344,6 +410,7 @@ export function createEdit(i: EditInputs) {
     parent,
     /** LY-18：认可前检查单（交接结项落在设计记录，DL-90） */
     checklist: checks,
+    noDecision,
     /** DL-92：按当前版本更新草图（一步，进撤销） */
     refreshDrift: (key: string) => {
       const d = drift.value.find(x => x.key === key)

@@ -297,7 +297,8 @@ modules:
     expect(block.text()).toContain('Infrastructure')
     const rows = block.findAll('details')
     expect(rows).toHaveLength(2)
-    expect(block.text()).toContain('src/framework/extra.ts:7')
+    // IA-20（W6）：文件:行不再行内展开，行内一行摘要 +「依据 ›」
+    expect(block.find('[data-evidence^="d:"]').exists()).toBe(true)
     const back = rows.find(r => r.find('summary').text().startsWith('Infrastructure'))!
     const e = desk.facts.selectedCycle.value!.edges.find(x => x.fromModule === 'infra')!
     await back.find('summary button').trigger('click')
@@ -323,15 +324,16 @@ modules:
     const none = await open(null)
     const v = none.fix.filter(x => x.attributes('data-todo') === 'violation')
     expect(v).toHaveLength(1)
-    expect(v[0].find('.title').text()).toMatch(/^违规（/)
-    expect(none.wrapper.find('[data-testid="check-head"]').text()).toBe(`⚠ ${none.desk.todo.project.value!.count} 件要你处理`)
+    // E4：人话结论
+    expect(v[0].find('.title').text()).toMatch(/^违反规则：/)
+    expect(none.wrapper.find('[data-testid="check-head"]').text()).toBe(`⚠ ${none.desk.todo.project.value!.count} 件未通过`)
     const based = await open({ createdAt: 't', violations: [], cyclicity: { modules: 9, files: 0 } })
     expect(
       based.fix
         .find(x => x.attributes('data-todo') === 'violation')!
         .find('.title')
         .text(),
-    ).toMatch(/^新增违规（/)
+    ).toMatch(/^违反规则（新增）：/)
     // 清单折叠带计数：违规、模块环各一节（panelUnfold 下全展开，标题仍带计数）
     expect(based.wrapper.find('[data-sec="governance.violations"] h3').text()).toMatch(/^违规\s*1$/)
     expect(based.wrapper.find('[data-sec="governance.cycles"] h3').text()).toMatch(/^模块环\s*1$/)

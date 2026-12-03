@@ -14,7 +14,7 @@ import { strataIn, strataKey, stratumOfMember } from './edit/strata'
 import { isMergeResult, lineagePhrase, lineageSources, mapId, prefixMap, sketchLineage, unmapId, type Lineage } from './lineage'
 import { looksLocal, mountScope, type MountScope } from './scope'
 import { strataSame } from './promotion'
-import type { AcceptedDeviation, SketchCheck, SketchDeviation, SketchDeviationCode, SketchSet } from './types'
+import type { AcceptedDeviation, SketchCheck, SketchDeviation, SketchDeviationCode, SketchSet, SketchSkipped } from './types'
 
 /** 草图里的一个模块：父模块（undefined = 根）、写了的字段 */
 export interface FlatSketchModule {
@@ -127,6 +127,8 @@ export interface CompareOptions {
   names?: ReadonlyMap<string, string>
   /** X7d（ADR-0066）：设计全部草图里的关系——移动后搬到别的张的关系不算删除（缺省只看本张） */
   relations?: readonly RelationDef[]
+  /** SK-5：外部草图——不套用「待重连」（X16），端点按版本里的模块认 */
+  external?: boolean
 }
 
 const TEXT_FIELDS = ['name', 'responsibility', 'summary', 'abstraction', 'invariants', 'includes', 'excludes', 'principle', 'codeRefs', 'docRefs', 'adrs', 'entry', 'owner', 'tags', 'status'] as const
@@ -225,7 +227,8 @@ export function compareSketch(sketch: SketchEntity, target: ModelIndex, opts: Co
   }
 
   // ── 关系 ──
-  const pendingEnd = (e: string) => !ownIds.has(e) && (sources.has(e) || (def.mount !== ROOT_MOUNT && looksLocal(def.mount, e, new Set())))
+  const pendingEnd = (e: string) =>
+    !opts.external && !ownIds.has(e) && (sources.has(e) || (def.mount !== ROOT_MOUNT && looksLocal(def.mount, e, new Set())))
   const lineageOnly = (before: string, after: string) => {
     if (before === after) return true
     const mapped = mapId(map, before)
@@ -396,6 +399,11 @@ export interface SketchCheckOptions {
   baseline?: ModelIndex | null
   /** X24：代码事实里的端口实现者（K5c，接口 ID → 实现者）；没有时（设计各轮）只看描述 */
   implementers?: ReadonlyMap<string, { implementers: readonly { module: string; code: boolean }[] }>
+  /**
+   * SK-5（联调 48 A-1）：外部草图（GIX 的约定，X4 §4.2）——不套用「待重连」（X16 是起草中的设计草图才有的状态）：
+   * 端点在版本里或草图里的关系照常核；端点两边都没有的关系没法核，跳过并记进 skipped（接入层列进 parseIssues）
+   */
+  external?: boolean
 }
 
 /** X4、X23：关系类型的对应——相同，或一边是未分类（calls）、另一边是查询或委托（迁移期视为对应） */
@@ -413,7 +421,7 @@ export function sketchCheck(sketch: SketchEntity, index: ModelIndex, opts: Sketc
   const lineage = sketchLineage(design.map(s => s.def))
   const sources = lineageSources(lineage)
   const name = (id: string) => index.modules.get(id)?.name ?? locateAll(def).find(m => m.id === id)?.node.name ?? id
-  const cmp = compareSketch(sketch, index, { mode: 'current', lineage })
+  const cmp = compareSketch(sketch, index, { mode: 'current', lineage, external: opts.external })
   const own = locateAll(def)
   const ownIds = new Set(own.map(m => m.id))
   const rootId = index.rootId
@@ -512,8 +520,18 @@ export function sketchCheck(sketch: SketchEntity, index: ModelIndex, opts: Sketc
 
   // ── 关系：按两端 + 类型，版本里两端落在草图两端子树内的同类型关系也算对应；待重连的不比 ──
   const within = (id: string, anc: string) => id === anc || !!index.pathOf.get(id)?.includes(anc)
+  const skipped: SketchSkipped[] = []
   def.relations?.forEach((r, i) => {
-    if (cmp.pending.includes(r.id)) return
+    if (opts.external) {
+      const unknown = [r.from, r.to].filter(e => !index.modules.has(e) && !ownIds.has(e) && e !== rootId)
+      if (unknown.length) {
+        skipped.push({ relation: r.id, reason: 'unknown-end', ends: unknown, at: { file: sketch.file, path: `sketch.relations.${i}` } })
+        return
+      }
+    } else if (cmp.pending.includes(r.id)) {
+      skipped.push({ relation: r.id, reason: 'pending', ends: [], at: { file: sketch.file, path: `sketch.relations.${i}` } })
+      return
+    }
     const hit = [...index.relations.values()].some(x => typesCorrespond(x.type, r.type as RelationType) && within(x.from, r.from) && within(x.to, r.to))
     if (!hit)
       push('sketch.missing-relation', 'warning', r.id, `草图的关系「${r.id}」（${r.type}，${name(r.from)} → ${name(r.to)}）在版本里没有对应（含两端更深层之间的）`, {
@@ -563,6 +581,7 @@ export function sketchCheck(sketch: SketchEntity, index: ModelIndex, opts: Sketc
     deviations,
     counts,
     consistent: counts.error === 0 && counts.warning === 0,
+    ...(skipped.length ? { skipped } : {}),
   }
 }
 

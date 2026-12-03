@@ -273,8 +273,8 @@ function withSpreadLabels(
     const d = e.data
     if (e.type === 'mark' || d.mark || !d.label || !d.route.label || d.dim || (opts.chainOnly && d.temp !== 'chain')) return []
     const w = tonesWidth(d.tones ?? [{ text: d.label }])
-    // 审核 I3：承载链的段标签是主语，先放，别的标签让它
-    return [{ id: e.id, points: d.route.points, at: d.route.label, w, rank: d.temp === 'chain' ? 0 : 1 }]
+    // 审核 I3：承载链的段标签是主语，先放，别的标签让它；L79 例外（终审 R-21）：选中的线的标签同样先放、硬放不收、占位，后放的让开
+    return [{ id: e.id, points: d.route.points, at: d.route.label, w, rank: d.temp === 'chain' || d.selected ? 0 : 1 }]
   })
   // 审核 I3：标签尽量不落在别的线上（被盖住第一个字）
   const lines = edges.flatMap(e =>
@@ -289,10 +289,12 @@ function withSpreadLabels(
   const obstacles = [...labelObstacles(pv), ...tips, ...(opts.extra ?? [])]
   const moved = spreadLabels(slots, obstacles, opts.chainOnly ? [] : lines)
   // 原型 12 号⑤：芯片聚合的标签压到线的标签时，挪到芯片背离本框的一侧
-  const boxes = slots.map(s => {
-    const at = moved.get(s.id) ?? s.at
-    return { x: at.x - s.w / 2, y: at.y - 8, w: s.w, h: 16 }
-  })
+  const boxes = slots
+    .filter(s => !moved.get(s.id)?.folded)
+    .map(s => {
+      const at = moved.get(s.id) ?? s.at
+      return { x: at.x - s.w / 2, y: at.y - 8, w: s.w, h: 16 }
+    })
   const hits = (r: { x: number; y: number; w: number; h: number }) =>
     boxes.some(b => r.x < b.x + b.w + 2 && b.x < r.x + r.w + 2 && r.y < b.y + b.h + 2 && b.y < r.y + r.h + 2)
   const chipAt = new Map<string, { x: number; y: number }>()
@@ -313,7 +315,11 @@ function withSpreadLabels(
   }
   if (!moved.size && !chipAt.size) return edges
   return edges.map(e => {
-    if (moved.has(e.id)) return { ...e, data: { ...e.data, route: { ...e.data.route, label: moved.get(e.id)! } } }
+    const m = moved.get(e.id)
+    if (m) {
+      const { folded, ...at } = m
+      return { ...e, data: { ...e.data, route: { ...e.data.route, label: at }, ...(folded ? { labelFolded: folded } : {}) } }
+    }
     const c = chipAt.get(e.id)
     const mk = e.data.mark
     return c && mk?.kind === 'chip' ? { ...e, data: { ...e.data, mark: { ...mk, at: c } } } : e

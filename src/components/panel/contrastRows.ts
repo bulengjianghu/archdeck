@@ -4,6 +4,9 @@
  */
 import {
   CARRIER_VERDICT_LABELS,
+  DIFF_CLASS_LABELS,
+  diffClasses,
+  type DiffClass,
   moduleName,
   stratumByKey,
   type ClaimVerdict,
@@ -16,8 +19,10 @@ import {
 export interface ContrastRowMember {
   kind: 'relation' | 'dep'
   id: string
-  /** 无承载 / 缺段 / 未解释 / 违规（已登记） */
+  /** CV-6 首层四类人话：缺代码依据 / 没写进描述 / 违反规则（已登记） */
   tag: string
+  /** 技术细分（无承载、缺段、未解释、违规），只在悬停里（细节在「依据 ›」） */
+  detail: string
   tone: 'none' | 'gap' | 'undescribed' | 'violation' | 'known'
   /** B-02（K29）：违规的依赖兼有未解释时的副标签——核对行看得出这一条两样都有 */
   alsoUndescribed?: true
@@ -37,13 +42,17 @@ export interface ContrastRow {
   undescribed: number
   violations: number
   knownViolations: number
+  /** CV-6④：这一处另有几条暂时核不了（不判定的交互，不算成员、不算待修） */
+  unjudged: number
+  /** CV-6：首层四类计条（成员按类相加 = 成员条数；暂时核不了另列） */
+  classes: { cls: DiffClass | 'unjudged'; label: string; count: number }[]
 }
 
-const TAG: Record<string, { tag: string; tone: ContrastRowMember['tone'] }> = {
-  none: { tag: '无承载', tone: 'none' },
-  partial: { tag: '缺段', tone: 'gap' },
-  undescribed: { tag: '未解释', tone: 'undescribed' },
-  violation: { tag: '违规', tone: 'violation' },
+const TAG: Record<string, { tag: string; detail: string; tone: ContrastRowMember['tone'] }> = {
+  none: { tag: DIFF_CLASS_LABELS.unproven, detail: '无承载：描述的这条交互在代码里找不到承载', tone: 'none' },
+  partial: { tag: DIFF_CLASS_LABELS.unproven, detail: '缺段：承载链有一段在代码里找不到', tone: 'gap' },
+  undescribed: { tag: DIFF_CLASS_LABELS.undescribed, detail: '未解释：有调用类依赖，没有交互覆盖它', tone: 'undescribed' },
+  violation: { tag: DIFF_CLASS_LABELS.violation, detail: '违规：依赖违反了可依赖规则', tone: 'violation' },
 }
 
 export function contrastRows(contrast: Pick<LevelContrast, 'places'>): ContrastRow[] {
@@ -54,7 +63,8 @@ export function contrastRows(contrast: Pick<LevelContrast, 'places'>): ContrastR
       return {
         kind: m.kind,
         id: m.id,
-        tag: m.diff === 'violation' && m.known ? '违规（已登记）' : t.tag,
+        tag: m.diff === 'violation' && m.known ? `${t.tag}（已登记）` : t.tag,
+        detail: t.detail,
         tone: m.diff === 'violation' && m.known ? ('known' as const) : t.tone,
         ...(m.diff === 'violation' && m.undescribed ? { alsoUndescribed: true as const } : {}),
       }
@@ -73,9 +83,15 @@ export function contrastRows(contrast: Pick<LevelContrast, 'places'>): ContrastR
       undescribed: c.undescribed,
       violations: c.violations,
       knownViolations: c.knownViolations,
+      unjudged: p.unjudged ?? 0,
+      classes: diffClasses(p.members, p.unjudged ?? 0),
     }
   })
 }
+
+/** CV-6④：「暂时核不了」的一句说明（悬停） */
+export const UNJUDGED_HINT =
+  '判定不适用或拿不到证据（一端是参与者或目标态、同宿主、经端口却没写明、文件归属冲突等）；只计数，不算差异、不算待修。原因在交互的「依据 ›」里'
 
 /** 不判定的原因（K26、K27；面板的承载一节与束面板共用） */
 export const UNJUDGED_TEXT: Readonly<Record<UnjudgedReason, string>> = {
