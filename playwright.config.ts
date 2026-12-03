@@ -21,11 +21,11 @@ export default defineConfig({
   testDir: 'e2e',
   // 环境变量检查；整轮结束后删掉临时模型根目录（e2e/global-setup.ts）
   globalSetup: './e2e/global-setup.ts',
-  // 首次打开项目时布局在 Worker 中计算、开发服务器按需编译，留足余量
-  timeout: 60_000,
+  // 首次打开项目时布局在 Worker 中计算、开发服务器按需编译，留足余量；120s：本机（2026-12-03 迁移后实测）冷服务器上首屏可到 30s+
+  timeout: 120_000,
   expect: { timeout: 10_000 },
-  // 全量实测 ~2 分钟（83 用例，fullyParallel）；10 分钟是跑偏的硬预算：超过就是环境问题，先查开发服务器与端口再谈红绿（G9，CLAUDE.md §4）
-  globalTimeout: 15 * 60_000,
+  // 30 分钟是本机的硬预算（2026-12-03 迁移实测：4 workers 全量 ~12 分钟）：超过就是环境问题，先查开发服务器与端口再谈红绿（G9，CLAUDE.md §4）
+  globalTimeout: 30 * 60_000,
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
@@ -41,7 +41,7 @@ export default defineConfig({
     url: `http://localhost:${PORT}/`,
     // 不复用已在端口上的服务：它读的不是本轮的临时模型根目录（可能就是负责人的走查服务）；端口被占就报错，换 E2E_PORT
     reuseExistingServer: false,
-    timeout: 60_000,
+    timeout: 120_000,
     // DA-11：自动化一律用假 agent 替身（剧本按输入里的「#名字」挑），不调真实 claude；超时给 20s（「延迟到超时」剧本靠停止按钮结束）
     env: {
       ARCH_MODEL_ROOT: process.env.E2E_MODEL_ROOT!,
