@@ -27,12 +27,19 @@ function locate(projectDir: string): { top: string; rel: string } | null {
   }
 }
 
+/**
+ * 项目描述目录的历史改名（2026-12-03 命名统一：自项目 ID h5p-arch-desk → archdeck）。
+ * 读历史提交（版本列表、提交版本、设计基线）时，改名前的提交里描述还在旧路径下——按这张表回退。
+ */
+const LEGACY_RELS: Record<string, string> = { 'model/archdeck': 'model/h5p-arch-desk' }
+
 /** E5：改动过该项目描述（不含 designs/、governance/ 的变化也列出，按 git log 的路径过滤）的最近提交，新的在前 */
 export function listModelCommits(projectDir: string, limit = COMMIT_LIMIT): ModelCommit[] {
   const at = locate(projectDir)
   if (!at) return []
   try {
-    const out = git(at.top, ['log', `-n${limit}`, '--format=%H%x1f%h%x1f%ad%x1f%s', '--date=short', '--', at.rel])
+    const paths = [at.rel, LEGACY_RELS[at.rel]].filter(Boolean)
+    const out = git(at.top, ['log', `-n${limit}`, '--format=%H%x1f%h%x1f%ad%x1f%s', '--date=short', '--', ...paths])
     return out
       .split('\n')
       .filter(Boolean)
@@ -60,8 +67,8 @@ export function readFileAtHead(projectDir: string, rel: string): string | null {
 export function readModelAt(projectDir: string, rev: string): RawFile[] | null {
   const at = locate(projectDir)
   if (!at || !isRev(rev)) return null
-  try {
-    const prefix = at.rel ? `${at.rel}/` : ''
+  const read = (rel: string): RawFile[] | null => {
+    const prefix = rel ? `${rel}/` : ''
     const names = git(at.top, ['ls-tree', '-r', '--name-only', rev, '--', prefix || '.'])
       .split('\n')
       .filter(Boolean)
@@ -69,6 +76,10 @@ export function readModelAt(projectDir: string, rev: string): RawFile[] | null {
       .filter(n => isDescriptionFile(n) && !n.startsWith(`${DESIGNS_DIR}/`) && !n.startsWith(`${GOVERNANCE_DIR}/`))
     if (!names.includes('system.yaml')) return null
     return names.map(n => ({ path: n, text: git(at.top, ['show', `${rev}:${prefix}${n}`]) })).sort((a, b) => a.path.localeCompare(b.path))
+  }
+  try {
+    // 改名后的路径在该提交里没有描述时，回退到历史改名前的旧路径（LEGACY_RELS）
+    return read(at.rel) ?? (LEGACY_RELS[at.rel] ? read(LEGACY_RELS[at.rel]) : null)
   } catch {
     return null
   }
