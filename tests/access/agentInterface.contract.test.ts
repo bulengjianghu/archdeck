@@ -13,7 +13,7 @@ import { createService } from '../../scripts/agent/service'
 import { runWriteCommand } from '../../scripts/agent/write'
 import { designLinkOut, designStatusOut } from '../../scripts/agent/design'
 import { runArch, runAsync } from './runAsync'
-import { MP103_FIXTURE } from '../../pilot-fixture'
+import { MP103_FIXTURE } from '../pilot-fixture'
 
 const pkg = path.resolve(__dirname, '../..')
 const samples = JSON.parse(fs.readFileSync(path.join(pkg, 'tests/fixtures/agent-interface/samples.json'), 'utf8')) as Record<

@@ -7,7 +7,6 @@ import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { isDecisionRecord, isWriteResult } from '../../src/model/contracts/agentInterface'
 import {
-import { MP103_FIXTURE } from '../../pilot-fixture'
   SaidRequired,
   acceptDeviation,
   designSketchHashes,
@@ -26,6 +25,7 @@ import { MP103_FIXTURE } from '../../pilot-fixture'
   writeSketches,
   type WriteCtx,
 } from '../../vite/write'
+import { MP103_FIXTURE } from '../pilot-fixture'
 
 const pkg = path.resolve(__dirname, '../..')
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'arch-write-agent-'))

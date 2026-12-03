@@ -250,17 +250,17 @@ describe('L30 几何检查器', () => {
 // 第二十九轮 F 线（线的整洁，round29/flines）全部重定：量具与画布同口径（模块对合成一条 W1 / IA-70、标签按画布散开、放不下的收进悬停）、
 // 新增第七类交叉（只数静息态）；同一把新量具下 cae63871 → 现在的对照与少数上升的原因见 plans/arch-desk-round29/30-flines-report.md
 const CLAIM: Record<(typeof PROJECTS)[number], Counts> = {
-  'archdeck': { overlap: 34, arrows: 0, crossNode: 17, labels: 11, hug: 12, onFrame: 0, crossings: 184 },
+  archdeck: { overlap: 34, arrows: 0, crossNode: 17, labels: 11, hug: 12, onFrame: 0, crossings: 184 },
   h5player: { overlap: 33, arrows: 0, crossNode: 0, labels: 7, hug: 13, onFrame: 0, crossings: 99 },
   'media-web-player': { overlap: 48, arrows: 1, crossNode: 11, labels: 5, hug: 23, onFrame: 0, crossings: 66 },
 }
 const CLAIM_BARE: Record<(typeof PROJECTS)[number], Counts> = {
-  'archdeck': { overlap: 35, arrows: 0, crossNode: 17, labels: 11, hug: 12, onFrame: 0, crossings: 184 },
+  archdeck: { overlap: 35, arrows: 0, crossNode: 17, labels: 11, hug: 12, onFrame: 0, crossings: 184 },
   h5player: { overlap: 31, arrows: 0, crossNode: 4, labels: 5, hug: 20, onFrame: 0, crossings: 84 },
   'media-web-player': { overlap: 54, arrows: 1, crossNode: 10, labels: 7, hug: 22, onFrame: 0, crossings: 71 },
 }
 const FACT: Record<(typeof PROJECTS)[number], Counts> = {
-  'archdeck': { overlap: 9, arrows: 0, crossNode: 2, labels: 0, hug: 0, onFrame: 0, crossings: 49 },
+  archdeck: { overlap: 9, arrows: 0, crossNode: 2, labels: 0, hug: 0, onFrame: 0, crossings: 49 },
   h5player: { overlap: 15, arrows: 0, crossNode: 0, labels: 2, hug: 3, onFrame: 0, crossings: 178 },
   'media-web-player': { overlap: 1, arrows: 0, crossNode: 0, labels: 1, hug: 0, onFrame: 0, crossings: 8 },
 }
@@ -272,7 +272,7 @@ const FACT: Record<(typeof PROJECTS)[number], Counts> = {
  * 审核 I3（线 G，2026-11-20，在 A 的新布局 c7d90052 上）：标签再避开框标题（frameTitleBox）、横段可贴在线上下——archdeck 标签互压 1 → 0、h5player 11 → 4，media 仍 1；剩下 h5player 的 4 处：app.plugins 两条到框外的线标签与框标题、相邻两标签，app.plugins.device 一处与框标题，infra.mus 一处压节点 buffer。
  */
 const CONTRAST: Record<(typeof PROJECTS)[number], Counts> = {
-  'archdeck': { overlap: 2, arrows: 0, crossNode: 4, labels: 0, hug: 1, onFrame: 0, crossings: 184 },
+  archdeck: { overlap: 2, arrows: 0, crossNode: 4, labels: 0, hug: 1, onFrame: 0, crossings: 184 },
   h5player: { overlap: 1, arrows: 0, crossNode: 0, labels: 2, hug: 1, onFrame: 0, crossings: 128 },
   'media-web-player': { overlap: 6, arrows: 0, crossNode: 2, labels: 0, hug: 1, onFrame: 0, crossings: 66 },
 }

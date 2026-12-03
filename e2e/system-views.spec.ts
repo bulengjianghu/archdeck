@@ -3,7 +3,22 @@
  * 主语条（LY-7）、按情境固定排布与分隔（LY-10e、LY-10f，ADR-0067）。几何断言只认语义锚点（data-region、data-head、data-group）。
  */
 import { expect, test, type Page } from '@playwright/test'
-import { activeTab, collapseDisplay, openDesk, PILOT_FIXTURE, PILOT_MEDIA, pickCode, codeMenu, query, rail, showView, sidePage, viewTab, views, waitSettled } from './helpers'
+import {
+  activeTab,
+  collapseDisplay,
+  openDesk,
+  PILOT_FIXTURE,
+  PILOT_MEDIA,
+  pickCode,
+  codeMenu,
+  query,
+  rail,
+  showView,
+  sidePage,
+  viewTab,
+  views,
+  waitSettled,
+} from './helpers'
 
 const box = async (page: Page, sel: string) => {
   const b = await page.locator(sel).first().boundingBox()

@@ -11,3 +11,6 @@ test-results
 tests/fixtures/frozen
 # 夹具：sketch-editor2 认可快照的原样副本（第二十五轮 B、D 线），不改格式
 tests/fixtures/se2-approval
+
+# 第三十轮需求与原型入库（只迁移不实现）：画布源文件与生成脚本不是产品代码
+plans

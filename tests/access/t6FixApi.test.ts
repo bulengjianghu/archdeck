@@ -15,7 +15,7 @@ import { readModelDir } from '../../vite/readModelDir'
 import { createService, modulesByName } from '../../scripts/agent/service'
 import { runWriteCommand, undescribedPairs } from '../../scripts/agent/write'
 import { designLinkOut, designStatusOut } from '../../scripts/agent/design'
-import { MP103_FIXTURE } from '../../pilot-fixture'
+import { MP103_FIXTURE } from '../pilot-fixture'
 
 const pkg = path.resolve(__dirname, '../..')
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'arch-t6-api-'))

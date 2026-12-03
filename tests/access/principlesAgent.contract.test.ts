@@ -23,7 +23,7 @@ import {
 } from '../../scripts/agent/principles'
 import { principlesRoutes } from '../../vite/principlesRoutes'
 import { sourceRootEnvKey } from '../../vite/readSource'
-import { MP103_FIXTURE } from '../../pilot-fixture'
+import { MP103_FIXTURE } from '../pilot-fixture'
 
 const pkg = path.resolve(__dirname, '../..')
 const samples = JSON.parse(fs.readFileSync(path.join(pkg, 'tests/fixtures/agent-interface/samples.json'), 'utf8')) as Record<string, Record<string, unknown>>
