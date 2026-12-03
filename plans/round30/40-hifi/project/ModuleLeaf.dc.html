@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>选中模块：版本对比</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./hifi.css">
+<link rel="stylesheet" href="./r30.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="app">
+  <nav class="rail" aria-label="竖栏">
+    <button class="rb on" aria-label="模块"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="3" width="7" height="7" rx="1.5"></rect><rect x="3" y="14" width="7" height="7" rx="1.5"></rect><rect x="14" y="14" width="7" height="7" rx="1.5"></rect></svg>模块</button>
+    <button class="rb" aria-label="场景"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 6h10M4 12h16M4 18h12"></path><path d="M17 4l3 2-3 2"></path></svg>场景</button>
+    <button class="rb" aria-label="原则"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M15.5 8.5l-2 5-5 2 2-5z"></path></svg>原则</button>
+    <button class="rb" aria-label="设计"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 20l4-1 11-11-3-3L5 16l-1 4z"></path><path d="M14 6l3 3"></path></svg>设计</button>
+    <button class="rb" aria-label="文件"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"></path><path d="M14 3v4h4"></path></svg>文件</button>
+  </nav>
+
+  <aside class="side" aria-label="侧栏">
+    <div class="sh"><div class="pn">h5p-arch-desk</div><div class="sub">当前版本 · c9b6d053</div></div>
+    <div class="pg"><b>模块</b><button class="btn ghost" style="height:24px">筛选</button></div>
+    <div class="tree">
+      <button class="ti"><span class="nm">▾ h5p-arch-desk</span></button>
+      <button class="ti i1"><span class="nm">› 呈现层</span><span class="cnt mut">15</span></button>
+      <button class="ti i1"><span class="nm">› 视图状态层</span><span class="cnt mut">3</span></button>
+      <button class="ti i1"><span class="nm">› 接入层</span><span class="cnt mut">4</span></button>
+      <button class="ti i1"><span class="nm">▾ 模型层</span><span class="cnt mut">12</span></button>
+      <button class="ti i2"><span class="nm">返工清单</span></button>
+      <button class="ti i2"><span class="nm">Projector 层次投影</span></button>
+      <button class="ti i2"><span class="nm">场景投影</span></button>
+      <button class="ti i2"><span class="nm">架构治理</span></button>
+      <button class="ti i2"><span class="nm">源码归属</span></button>
+      <button class="ti i2"><span class="nm">演化事实</span></button>
+      <button class="ti i2 sel"><span class="nm">版本对比</span></button>
+      <button class="ti i2"><span class="nm">意图</span></button>
+      <button class="ti i2"><span class="nm">加载流水线</span></button>
+      <button class="ti i2"><span class="nm">场景语义</span></button>
+      <button class="ti i2"><span class="nm">确认</span></button>
+      <button class="ti i2"><span class="nm">类型与 Schema</span></button>
+    </div>
+  </aside>
+
+  <main class="cv">
+    <div class="head">
+      <span class="crumb">根层 › 模型层</span><span class="sp"></span>
+      <button class="btn">代码 ▾ 关</button>
+      <button class="btn">显示 ▾</button>
+      <button class="btn">搜索 <span class="kbd">⌘K</span></button>
+      <button class="btn" aria-label="更多">…</button>
+    </div>
+    <div class="stage">
+      <svg class="wires" viewBox="0 0 708 856" aria-hidden="true">
+        <defs>
+          <marker id="b" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L8,4L0,8z" fill="#2F6FE4"></path></marker>
+          <marker id="g" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L8,4L0,8z" fill="#6B7585"></path></marker>
+        </defs>
+        <path d="M510 288H526" stroke="#2F6FE4" stroke-width="2" fill="none" marker-end="url(#b)"></path>
+        <text x="518" y="262" text-anchor="middle" font-size="11" font-weight="600" fill="#1E4FB0" paint-order="stroke" stroke="#F6F7F9" stroke-width="3">按血缘读改 ID</text>
+        <path d="M480 306V330H600V356" stroke="#2F6FE4" stroke-width="2" fill="none" marker-end="url(#b)"></path>
+        <text x="540" y="324" text-anchor="middle" font-size="11" font-weight="600" fill="#1E4FB0" paint-order="stroke" stroke="#F6F7F9" stroke-width="3">逐字段比对</text>
+        <path d="M355 64V250H420V266" stroke="#2F6FE4" stroke-width="2" fill="none" marker-end="url(#b)"></path>
+        <text x="363" y="236" text-anchor="start" font-size="11" font-weight="600" fill="#1E4FB0" paint-order="stroke" stroke="#F6F7F9" stroke-width="3">切换对比基线时重算</text>
+        <path d="M360 500V326H400V310" stroke="#2F6FE4" stroke-width="2" fill="none" marker-end="url(#b)"></path>
+        <text x="368" y="486" text-anchor="start" font-size="11" font-weight="600" fill="#1E4FB0" paint-order="stroke" stroke="#F6F7F9" stroke-width="3">摘要草图相对上次提交的改动</text>
+      </svg>
+      <div style="position:absolute;left:20px;top:110px;width:668px;height:360px;border:1.5px solid #1C2330;border-radius:12px;background:#FFFFFF"></div>
+      <div style="position:absolute;left:20px;top:110px;width:668px;height:32px;border-bottom:1px solid #DDE1E7;border-radius:12px 12px 0 0;background:#F3F5F9;display:flex;align-items:center;padding:0 12px;box-sizing:border-box;font-weight:600;gap:8px">模型层 <span class="mut" style="font-weight:400;font-size:12px">12 个模块</span></div>
+      <button class="m fade" style="position:absolute;left:50px;top:180px;width:140px;height:36px"><span class="t">返工清单</span></button>
+      <button class="m fade" style="position:absolute;left:210px;top:180px;width:140px;height:36px"><span class="t">Projector 层次投影</span></button>
+      <button class="m fade" style="position:absolute;left:370px;top:180px;width:140px;height:36px"><span class="t">场景投影</span></button>
+      <button class="m fade" style="position:absolute;left:530px;top:180px;width:140px;height:36px"><span class="t">架构治理</span></button>
+      <button class="m fade" style="position:absolute;left:50px;top:270px;width:140px;height:36px"><span class="t">源码归属</span></button>
+      <button class="m fade" style="position:absolute;left:210px;top:270px;width:140px;height:36px"><span class="t">演化事实</span></button>
+      <button class="m sel" style="position:absolute;left:370px;top:270px;width:140px;height:36px"><span class="t">版本对比</span></button>
+      <button class="m on" style="position:absolute;left:530px;top:270px;width:140px;height:36px"><span class="t">意图</span></button>
+      <button class="m fade" style="position:absolute;left:50px;top:360px;width:140px;height:36px"><span class="t">加载流水线</span></button>
+      <button class="m fade" style="position:absolute;left:210px;top:360px;width:140px;height:36px"><span class="t">场景语义</span></button>
+      <button class="m fade" style="position:absolute;left:370px;top:360px;width:140px;height:36px"><span class="t">确认</span></button>
+      <button class="m on" style="position:absolute;left:530px;top:360px;width:140px;height:36px"><span class="t">类型与 Schema</span></button>
+      <div class="m" style="position:absolute;left:250px;top:30px;width:210px;height:34px;background:#F3F5F9"><span class="t">视图状态层 · 版本与对比基线</span></div>
+      <div class="m" style="position:absolute;left:280px;top:500px;width:170px;height:34px;background:#F3F5F9"><span class="t">接入层 · 描述读取</span></div>
+      <div class="legend"><span><i style="background:#2F6FE4;height:3px"></i>选中版本对比：一跳的线</span><span>其余变淡</span></div>
+    </div>
+  </main>
+
+  <section class="dock" aria-label="视图区">
+    <div class="subj"><div class="st">版本对比</div><div class="mut">模型层 · 模块</div></div>
+    <div class="tabs" role="tablist"><button class="tab" role="tab">图解</button><button class="tab on" role="tab">描述</button><button class="tab" role="tab">核对</button></div>
+    <div class="body" style="gap:14px">
+      <div class="sec"><h4>是什么</h4>
+        <p class="lead" style="font-weight:600">逐字段比出设计版本相对对比基线的增删改。</p>
+        <dl class="kv" style="margin-top:8px">
+          <dt>怎么做</dt><dd>只按 ID 逐字段比对两份索引，输出差异与涉及数</dd>
+          <dt>不负责</dt><dd>读文件 · 解释变更原因</dd>
+        </dl>
+      </div>
+      <div class="sec"><h4>和谁打交道 <span style="font-weight:400">· 被 2 个用 · 用 2 个</span></h4>
+        <div class="grp">
+          <div class="gh"><span>谁用它</span></div>
+          <div class="it"><span><b>版本与对比基线</b> <span class="mut">视图状态层</span>：切换对比基线或重新加载时重算差异</span></div>
+          <div class="it"><span><b>描述读取</b> <span class="mut">接入层</span>：摘要草图相对上次提交的改动</span></div>
+        </div>
+        <div class="grp" style="margin-top:8px">
+          <div class="gh"><span>它用谁</span></div>
+          <div class="it"><span><b>类型与 Schema</b>：按索引类型逐字段比对两版</span></div>
+          <div class="it"><span><b>意图 › 草图核验与生命周期</b>：按血缘读出改 ID、合并、拆分、移动</span></div>
+        </div>
+        <p class="mut" style="font-size:12px;margin-top:4px">全部是查询；每行写「为了什么」，单击在图上定位</p>
+      </div>
+      <div class="sec"><h4>为什么这样设计</h4>
+        <div class="lst">
+          <div class="r"><span>设计只有两个对比：相对基线看改了什么，相对当前版本看实现差什么</span><a href="#" class="k">两个对比 ›</a></div>
+        </div>
+      </div>
+      <div class="src">去哪看 <a href="#">src/model/diff.ts ›</a><a href="#">领域规则 X4 · X17 ›</a><span class="sp"></span><span>没有写约束 · 出处 modules/detail.yaml</span></div>
+    </div>
+    <div class="dlg">
+      <div class="seg" role="group" aria-label="对话方式"><button class="on">问一问</button><button>说一说</button></div>
+      <label class="sr" for="ask">问一问</label>
+      <div class="inp"><textarea id="ask" rows="1" placeholder="问一问…"></textarea><button class="btn pri send" aria-label="发送"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"></path></svg></button></div>
+      <span class="chip">关于：版本对比</span>
+    </div>
+  </section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

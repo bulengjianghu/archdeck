@@ -1,0 +1,1656 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>第29轮走查原型合集</title>
+<style>
+:root{--line:#d9d9d9;--ink:#222;--ink3:#999;--hi:#2f6fde;--hibg:#eaf1fd}
+*{box-sizing:border-box}html,body{margin:0;height:100%}
+body{display:grid;grid-template-columns:240px minmax(0,1fr);background:#f2f2f2;color:var(--ink);font:14px/1.5 -apple-system,"PingFang SC",sans-serif}
+aside{border-right:1px solid var(--line);background:#fafafa;overflow:auto;padding:14px 10px}
+aside h1{font-size:15px;margin:0 4px 4px}aside p{font-size:12px;color:var(--ink3);margin:0 4px 12px}
+aside button{display:block;width:100%;text-align:left;border:0;background:none;border-radius:7px;padding:8px 10px;margin-bottom:4px;cursor:pointer;font:inherit}
+aside button:hover{background:#efefef}aside button[aria-current=true]{background:var(--hibg)}
+.w{font-size:11.5px;color:var(--ink3);display:block}.t{font-weight:600;display:block}.d{font-size:12px;color:#666;display:block}
+aside button[aria-current=true] .t{color:var(--hi)}
+.pager{display:flex;gap:6px;margin:12px 4px}.pager button{flex:1;border:1px solid var(--line);background:#fff;border-radius:6px;padding:5px;font-size:12.5px;cursor:pointer;text-align:center}
+main{position:relative;min-width:0}section{position:absolute;inset:0}section[hidden]{display:none}
+iframe{width:100%;height:100%;border:0;background:#f2f2f2}
+@media(max-width:760px){body{grid-template-columns:1fr;grid-template-rows:auto 1fr}aside{border-right:0;border-bottom:1px solid var(--line);max-height:38vh}}
+</style></head><body>
+<aside><h1>第二十九轮走查 · 改前改后</h1><p>按走查顺序排列，共 6 组。每组里各自有标签页和「显示批注」。← → 键切换。</p>
+<button data-i="0" title="选中模块（接入层）后的描述面板：按读者的五个问题重排（源文件 96-proto-describe.html）"><span class="w">W-3</span><span class="t">模块描述</span><span class="d">选中模块（接入层）后的描述面板：按读者的五个问题重排</span></button>
+<button data-i="1" title="系统、关系、边、束、参与者、场景等 8 类元素的描述（源文件 97-proto-elements.html）"><span class="w">W-4</span><span class="t">其他元素描述</span><span class="d">系统、关系、边、束、参与者、场景等 8 类元素的描述</span></button>
+<button data-i="2" title="侧栏「文件」页：单击文件 = 选中文件（源文件 99-proto-files.html）"><span class="w">W-6</span><span class="t">文件页</span><span class="d">侧栏「文件」页：单击文件 = 选中文件</span></button>
+<button data-i="3" title="设计页、改动页、草图检视（源文件 100-proto-design.html）"><span class="w">W-7 – W-9</span><span class="t">设计 · 改动 · 检视</span><span class="d">设计页、改动页、草图检视</span></button>
+<button data-i="4" title="选中目标、原则、结论后的支撑、履历、核对（源文件 101-proto-principles.html）"><span class="w">W-10</span><span class="t">目标 / 原则 / 结论</span><span class="d">选中目标、原则、结论后的支撑、履历、核对</span></button>
+<button data-i="5" title="选中原则后地图怎么联动：分量、收窄、接线、接场景、反查线（源文件 102-proto-principle-canvas.html）"><span class="w">W-11</span><span class="t">原则与画布联动</span><span class="d">选中原则后地图怎么联动：分量、收窄、接线、接场景、反查线</span></button>
+<div class="pager"><button id="pv">‹ 上一组</button><button id="nx">下一组 ›</button></div></aside>
+<main><section data-i="0"><iframe title="模块描述" srcdoc="<!doctype html>
+<html lang=&quot;zh-CN&quot;>
+<head>
+<meta charset=&quot;utf-8&quot;>
+<meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1&quot;>
+<title>描述面板对比</title>
+<style>
+:root{
+  --bg:#f3f4f7; --card:#fff; --line:#e6e8ee; --ink:#1d2129; --ink2:#4e5562; --ink3:#8a909c;
+  --blue:#2f6fde; --blue-bg:#e8f0fd; --ok:#1f9d6b; --warn:#b7791f; --chip:#f1f2f5;
+  --note:#c2410c; --note-bg:#fff4ec;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 -apple-system,&quot;PingFang SC&quot;,&quot;Helvetica Neue&quot;,sans-serif}
+.top{max-width:1320px;margin:0 auto;padding:20px 16px 4px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.top h1{font-size:18px;margin:0;font-weight:600}
+.top p{margin:0;color:var(--ink3);font-size:13px;flex:1;min-width:240px}
+.toggle{border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 12px;font:inherit;font-size:13px;cursor:pointer}
+.toggle[aria-pressed=true]{background:var(--note-bg);border-color:#f3c3a3;color:var(--note)}
+.cols{max-width:1320px;margin:0 auto;padding:12px 16px 40px;display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:start}
+@media (max-width:980px){.cols{grid-template-columns:1fr}}
+.colhead{font-size:13px;color:var(--ink3);margin:0 0 8px 4px}
+.colhead b{color:var(--ink);font-size:15px;margin-right:8px}
+.panel{background:#fbfbfd;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.ph{display:flex;align-items:baseline;gap:10px;padding:14px 18px;border-bottom:1px solid var(--line);background:#fff}
+.ph .n{font-size:18px;font-weight:600}.ph .id{color:var(--ink3);font-family:ui-monospace,Menlo,monospace;font-size:14px}
+.tag{font-size:12px;background:var(--chip);color:var(--ink2);border-radius:5px;padding:1px 7px}
+.tabs{display:flex;gap:6px;padding:8px 14px;border-bottom:1px solid var(--line);background:#fff;font-size:14px}
+.tabs span{padding:4px 12px;border-radius:7px;color:var(--ink2)}.tabs .on{background:var(--blue-bg);color:var(--blue);font-weight:600}
+.tabs .w{color:var(--warn)}
+.body{padding:10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 18px;margin-bottom:10px;position:relative}
+.card h3{margin:0 0 8px;font-size:15px;font-weight:600;color:var(--ink2);display:flex;justify-content:space-between;align-items:baseline}
+.card h3 small{font-weight:400;color:var(--ink3);font-size:13px}
+.lead{font-size:16.5px;font-weight:600;line-height:1.55}
+.a{color:var(--blue);font-size:14px;white-space:nowrap;cursor:default}
+.row{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid var(--line)}
+.row:first-of-type{border-top:0}
+.row .t{font-weight:600}.row .t i{font-style:normal;font-weight:400;color:var(--ink3)}
+.row .d{color:var(--ink2);font-size:14px}
+.pill{font-size:12px;background:var(--chip);border-radius:5px;padding:0 6px;margin-left:6px;font-weight:600;color:var(--ink2)}
+.muted{color:var(--ink3);font-size:14px}
+.foot{display:flex;justify-content:space-between;gap:10px;padding:4px 8px 6px;font-size:13px;color:var(--ink3);flex-wrap:wrap}
+.foot .a{font-size:13px}
+.chk{color:var(--ok);font-weight:700;margin-right:8px}.dash{color:var(--ink3);margin-right:8px}
+.badge{font-size:12px;border:1px solid var(--line);border-radius:10px;padding:0 8px;color:var(--ink2);margin-left:6px;white-space:nowrap}
+.badge.ok{color:var(--ok);border-color:#bfe5d4;background:#f0faf5}
+/* B 边界表 */
+.kv{display:grid;grid-template-columns:64px 1fr;gap:6px 12px;margin-top:12px;font-size:14px}
+.kv dt{color:var(--ink3)}.kv dd{margin:0;color:var(--ink2)}
+.kv dd b{color:var(--ink);font-weight:600}
+.ex{font-size:13px;color:var(--ink3)}
+/* B 结构小图 */
+.diagram{border:1px solid var(--line);border-radius:10px;padding:12px;background:#fafbfd;margin:4px 0 10px}
+.diagram svg{width:100%;height:auto;display:block}
+.say{font-size:14px;color:var(--ink2);margin:0 0 6px}
+ul.why{margin:0;padding-left:18px;color:var(--ink2);font-size:14px}
+ul.why li{margin:4px 0}
+ul.why b{color:var(--ink)}
+.ref{font-size:12px;color:var(--ink3);margin-left:4px}
+/* 批注 */
+.note{display:none;margin:8px 0 2px;background:var(--note-bg);border-left:3px solid var(--note);color:var(--note);font-size:12.5px;line-height:1.5;padding:6px 10px;border-radius:0 6px 6px 0}
+body.notes .note{display:block}
+.hl{border-radius:4px}
+.vsw{display:flex;gap:6px;margin:2px 0 8px}.vsw .toggle{padding:3px 10px;font-size:12px}
+.vsw .toggle[aria-pressed=true]{background:var(--blue-bg);border-color:#bcd0f5;color:var(--blue)}
+.grp{font-size:12.5px;color:var(--ink3);font-weight:600;margin:10px 0 0;padding-bottom:2px}
+.grp span{font-weight:400}
+.rel{font-size:13px;color:var(--blue);margin-top:2px}.rel span{color:var(--ink3);margin-left:4px}
+body.notes .hl{background:#ffe7d6;box-shadow:0 0 0 2px #ffe7d6}
+</style>
+</head>
+<body>
+<div class=&quot;top&quot;>
+  <h1>描述面板 · 接入层（access）</h1>
+  <p>同一个模块、同一份描述数据，左边是现在的排法，右边按「是什么 → 里面怎么组织 → 守住什么 → 为什么 → 去哪看」重排。两边视觉样式相同，只比较信息结构。灰色椭圆是另一个样式问题，这里两边都去掉了。</p>
+  <button class=&quot;toggle&quot; id=&quot;t&quot; aria-pressed=&quot;false&quot;>显示批注</button>
+</div>
+
+<div class=&quot;cols&quot;>
+<!-- ============ A 现状 ============ -->
+<section>
+  <p class=&quot;colhead&quot;><b>A · 现在</b>第二十九轮 round29/main</p>
+  <div class=&quot;panel&quot;>
+    <div class=&quot;ph&quot;><span class=&quot;n&quot;>接入层</span><span class=&quot;id&quot;>access</span><span class=&quot;tag&quot;>层</span></div>
+    <div class=&quot;tabs&quot;><span>图解</span><span class=&quot;on&quot;>描述</span><span>核对 <span class=&quot;w&quot;>⚠7</span></span></div>
+    <div class=&quot;body&quot;>
+      <div class=&quot;card&quot;>
+        <h3>做什么</h3>
+        <div class=&quot;lead&quot;>把磁盘上的描述、源码与治理数据交给页面和命令行 <span class=&quot;a&quot;>全文 ▸</span></div>
+        <div class=&quot;note&quot;>只说了负责什么。不负责什么、依赖谁，要到第 3、5 块里去找。</div>
+      </div>
+      <div class=&quot;card&quot;>
+        <h3>怎么分</h3>
+        <div class=&quot;row&quot;><div><div class=&quot;t&quot;>ModelSource 插件 <i>· 3 个</i><span class=&quot;pill&quot;>并列</span></div><div class=&quot;d&quot;>它把存取件与模型层的能力挂到 HTTP 端点，<span class=&quot;hl&quot;>自身不读写磁盘吗？</span></div></div><span class=&quot;a&quot;>在图上 ›</span></div>
+        <div class=&quot;row&quot;><div><div class=&quot;t&quot;>命令行校验 <i>· 0 个</i><span class=&quot;pill&quot;>并列</span></div><div class=&quot;d&quot;>它只按目录跑一遍校验并输出问题，<span class=&quot;hl&quot;>自身不读写磁盘吗？</span></div></div><span class=&quot;a&quot;>在图上 ›</span></div>
+        <div class=&quot;row&quot;><div><div class=&quot;t&quot;>agent 接口 <i>· 2 个</i><span class=&quot;pill&quot;>并列</span></div><div class=&quot;d&quot;>它把架构查询挂到命令行与 MCP，<span class=&quot;hl&quot;>自身不读写磁盘吗？</span></div></div><span class=&quot;a&quot;>在图上 ›</span></div>
+        <div class=&quot;row&quot;><div><div class=&quot;t&quot;>存取件 <i>· 6 个</i></div><div class=&quot;d&quot;>它只负责一类磁盘对象（描述、源码、依赖、治理文件、历史）的读或写吗？</div></div><span class=&quot;a&quot;>在图上 ›</span></div>
+        <div class=&quot;muted&quot; style=&quot;margin-top:6px&quot;>▶ 为什么这样分（原文）</div>
+        <div class=&quot;note&quot;>每个子模块的说明是一句归类用的问句，要自己翻成陈述句；同一个结尾重复三遍。三个「并列」入口都建在存取件之上，这层关系没有画出来。「0 个」「并列」没有解释。</div>
+      </div>
+      <div class=&quot;card&quot;>
+        <h3>守住什么 <small>1 守住 · 1 没有检查</small></h3>
+        <div class=&quot;row&quot;><div><span class=&quot;chk&quot;>✓</span><span class=&quot;hl&quot;>只引用模型层，不引用视图状态层、布局与呈现层</span><span class=&quot;badge&quot;>进了架构检查</span></div></div>
+        <div class=&quot;row&quot;><div><span class=&quot;dash&quot;>—</span>调用外部命令只经 execFileSync 调 git，不经 shell</div><span class=&quot;a&quot;>加检查</span></div>
+        <div class=&quot;note&quot;>第 1 条其实是边界，和「在别处看」第一行重复。</div>
+      </div>
+      <div class=&quot;card&quot;>
+        <h3>为什么</h3>
+        <div class=&quot;muted&quot;>无原则：这个模块还没有落任何结论</div>
+        <div class=&quot;note&quot;>空了仍占一整张卡；和上面「为什么这样分（原文）」互相矛盾。描述里其实有理由（ADR-0090、ADR-0020、agent 的两条原则），没有收到这里。</div>
+      </div>
+      <div class=&quot;card&quot;>
+        <h3>在别处看</h3>
+        <div class=&quot;row&quot;><span><span class=&quot;hl&quot;>边界：不负责 2 项 · 可依赖 模型层</span></span><span class=&quot;a&quot;>关系总览 ›</span></div>
+        <div class=&quot;row&quot;><span>代码里的依赖</span><span class=&quot;a&quot;>看代码联系 ›</span></div>
+        <div class=&quot;row&quot;><span>协作：入 3 · 出 2</span><span class=&quot;a&quot;>看接口来去 ›</span></div>
+        <div class=&quot;row&quot;><span>出现在 1 个场景</span><span class=&quot;a&quot;>侧栏 ›</span></div>
+        <div class=&quot;note&quot;>「边界」是理解这一层最要紧的信息，却放在最后一块、还只给了个数（不负责 2 项，是哪 2 项？）。</div>
+      </div>
+      <div class=&quot;foot&quot;><span>出处 intent/skeleton.yaml:131</span><span class=&quot;a&quot;>最近改它的提交 193 次 ›</span><span class=&quot;a&quot;>让 AI 改描述</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ B 调整后 ============ -->
+<section>
+  <p class=&quot;colhead&quot;><b>B · 调整后</b>按读者的五个问题排</p>
+  <div class=&quot;panel&quot;>
+    <div class=&quot;ph&quot;><span class=&quot;n&quot;>接入层</span><span class=&quot;id&quot;>access</span><span class=&quot;tag&quot;>层</span></div>
+    <div class=&quot;tabs&quot;><span>图解</span><span class=&quot;on&quot;>描述</span><span>核对 <span class=&quot;w&quot;>⚠7</span></span></div>
+    <div class=&quot;body&quot;>
+      <div class=&quot;card&quot;>
+        <h3>是什么</h3>
+        <div class=&quot;lead&quot;>把磁盘与 git 上的数据交给页面和命令行，只搬运文本与事实，不解释描述的含义。 <span class=&quot;a&quot;>全文 ▸</span></div>
+        <dl class=&quot;kv&quot;>
+          <dt>不负责</dt><dd><b>解析规则与文件归属</b>（交给模型层）· <b>界面</b></dd>
+          <dt>依赖</dt><dd>只依赖 <b>模型层</b><span class=&quot;badge ok&quot;>✓ 架构检查守着</span></dd>
+          <dt>被谁用</dt><dd><b>呈现层</b>（项目列表、项目视图）经 HTTP 端点查询，描述变了由这里推送</dd>
+          <dt>例外</dt><dd class=&quot;ex&quot;>ModelSource 插件借用 agent 接口的查询核心，层内引用，已登记</dd>
+        </dl>
+        <div class=&quot;note&quot;>回答「它是什么」：负责什么、不负责什么、依赖方向都放在一起。边界只出现这一处，检查状态就地标出。</div>
+      </div>
+
+      <div class=&quot;card&quot;>
+        <h3>里面怎么组织 <small>3 个入口 · 1 组存取件</small></h3>
+        <p class=&quot;say&quot;>三个入口共用同一套存取件：<b>一份能力，多种入口</b>。入口自己不读写磁盘。</p>
+        <div class=&quot;vsw&quot;><button class=&quot;toggle&quot; data-v=&quot;list&quot; aria-pressed=&quot;true&quot;>分组清单</button><button class=&quot;toggle&quot; data-v=&quot;fig&quot; aria-pressed=&quot;false&quot;>小图</button></div>
+        <div class=&quot;v-list&quot;>
+          <div class=&quot;grp&quot;>调用方 · 3　<span>都经存取件读写，自己不碰磁盘</span></div>
+          <div class=&quot;row&quot;><div><div class=&quot;t&quot;>ModelSource 插件</div><div class=&quot;d&quot;>把存取能力挂成 HTTP 端点给页面，描述变了就推送</div><div class=&quot;rel&quot;>→ 存取件　→ agent 接口 <span>借用查询核心，已登记的例外</span></div></div><span class=&quot;a&quot;>在图上 ›</span></div>
+          <div class=&quot;row&quot;><div><div class=&quot;t&quot;>命令行校验</div><div class=&quot;d&quot;><code>npm run lint:model</code> 校验描述与架构治理，有错误时非零退出，可接 CI</div><div class=&quot;rel&quot;>→ 存取件</div></div><span class=&quot;a&quot;>在图上 ›</span></div>
+          <div class=&quot;row&quot;><div><div class=&quot;t&quot;>agent 接口</div><div class=&quot;d&quot;>给 AI agent 的架构查询（写前判定、违规、环）；命令行与 MCP 两个外壳，同一输入同一结果</div><div class=&quot;rel&quot;>→ 存取件</div></div><span class=&quot;a&quot;>在图上 ›</span></div>
+          <div class=&quot;grp&quot;>被共用 · 1</div>
+          <div class=&quot;row&quot;><div><div class=&quot;t&quot;>存取件 <i>· 6 件</i></div><div class=&quot;d&quot;>一类磁盘或 git 对象一件，只搬运文本或事实</div><div class=&quot;rel&quot; style=&quot;color:var(--ink3)&quot;>描述读取 · 描述写入 · 源码读取 · 依赖提取 · 治理存储 · 源码历史</div></div><span class=&quot;a&quot;>在图上 ›</span></div>
+          <div class=&quot;note&quot;>不画图：子模块按「调用方 / 被共用」分组（由子模块之间的关系算出），每行用一行文字写出它指向谁。关系和小图一样多，但不需要布局和走线。要看图，点「在图上」跳到图解。</div>
+        </div>
+        <div class=&quot;v-fig&quot; hidden>
+        <div class=&quot;diagram&quot;>
+          <svg viewBox=&quot;0 0 520 210&quot; role=&quot;img&quot; aria-label=&quot;三个入口经存取件读写磁盘&quot;>
+            <defs><marker id=&quot;ar&quot; viewBox=&quot;0 0 10 10&quot; refX=&quot;9&quot; refY=&quot;5&quot; markerWidth=&quot;7&quot; markerHeight=&quot;7&quot; orient=&quot;auto&quot;><path d=&quot;M0,0 L10,5 L0,10 z&quot; fill=&quot;#8a909c&quot;/></marker></defs>
+            <g font-size=&quot;12&quot; fill=&quot;#8a909c&quot; text-anchor=&quot;middle&quot;>
+              <text x=&quot;88&quot; y=&quot;14&quot;>页面</text><text x=&quot;260&quot; y=&quot;14&quot;>CI / 终端</text><text x=&quot;432&quot; y=&quot;14&quot;>AI agent</text>
+            </g>
+            <g stroke=&quot;#c9cdd6&quot; stroke-width=&quot;1.2&quot;>
+              <line x1=&quot;88&quot; y1=&quot;20&quot; x2=&quot;88&quot; y2=&quot;34&quot; marker-end=&quot;url(#ar)&quot;/><line x1=&quot;260&quot; y1=&quot;20&quot; x2=&quot;260&quot; y2=&quot;34&quot; marker-end=&quot;url(#ar)&quot;/><line x1=&quot;432&quot; y1=&quot;20&quot; x2=&quot;432&quot; y2=&quot;34&quot; marker-end=&quot;url(#ar)&quot;/>
+            </g>
+            <g font-size=&quot;13&quot; text-anchor=&quot;middle&quot;>
+              <rect x=&quot;20&quot; y=&quot;38&quot; width=&quot;136&quot; height=&quot;34&quot; rx=&quot;7&quot; fill=&quot;#fff&quot; stroke=&quot;#2f6fde&quot;/><text x=&quot;88&quot; y=&quot;60&quot;>ModelSource 插件</text>
+              <rect x=&quot;192&quot; y=&quot;38&quot; width=&quot;136&quot; height=&quot;34&quot; rx=&quot;7&quot; fill=&quot;#fff&quot; stroke=&quot;#2f6fde&quot;/><text x=&quot;260&quot; y=&quot;60&quot;>命令行校验</text>
+              <rect x=&quot;364&quot; y=&quot;38&quot; width=&quot;136&quot; height=&quot;34&quot; rx=&quot;7&quot; fill=&quot;#fff&quot; stroke=&quot;#2f6fde&quot;/><text x=&quot;432&quot; y=&quot;60&quot;>agent 接口</text>
+            </g>
+            <g stroke=&quot;#8a909c&quot; stroke-width=&quot;1.3&quot;>
+              <line x1=&quot;88&quot; y1=&quot;72&quot; x2=&quot;88&quot; y2=&quot;104&quot; marker-end=&quot;url(#ar)&quot;/><line x1=&quot;260&quot; y1=&quot;72&quot; x2=&quot;260&quot; y2=&quot;104&quot; marker-end=&quot;url(#ar)&quot;/><line x1=&quot;432&quot; y1=&quot;72&quot; x2=&quot;432&quot; y2=&quot;104&quot; marker-end=&quot;url(#ar)&quot;/>
+            </g>
+            <rect x=&quot;20&quot; y=&quot;108&quot; width=&quot;480&quot; height=&quot;70&quot; rx=&quot;9&quot; fill=&quot;#f4f6fa&quot; stroke=&quot;#c9cdd6&quot;/>
+            <text x=&quot;34&quot; y=&quot;126&quot; font-size=&quot;12&quot; fill=&quot;#4e5562&quot;>存取件 · 一类磁盘或 git 对象一件</text>
+            <g font-size=&quot;12&quot; text-anchor=&quot;middle&quot; fill=&quot;#1d2129&quot;>
+              <rect x=&quot;32&quot; y=&quot;136&quot; width=&quot;70&quot; height=&quot;28&quot; rx=&quot;6&quot; fill=&quot;#fff&quot; stroke=&quot;#d5d9e0&quot;/><text x=&quot;67&quot; y=&quot;155&quot;>描述读取</text>
+              <rect x=&quot;110&quot; y=&quot;136&quot; width=&quot;70&quot; height=&quot;28&quot; rx=&quot;6&quot; fill=&quot;#fff&quot; stroke=&quot;#d5d9e0&quot;/><text x=&quot;145&quot; y=&quot;155&quot;>描述写入</text>
+              <rect x=&quot;188&quot; y=&quot;136&quot; width=&quot;70&quot; height=&quot;28&quot; rx=&quot;6&quot; fill=&quot;#fff&quot; stroke=&quot;#d5d9e0&quot;/><text x=&quot;223&quot; y=&quot;155&quot;>源码读取</text>
+              <rect x=&quot;266&quot; y=&quot;136&quot; width=&quot;70&quot; height=&quot;28&quot; rx=&quot;6&quot; fill=&quot;#fff&quot; stroke=&quot;#d5d9e0&quot;/><text x=&quot;301&quot; y=&quot;155&quot;>依赖提取</text>
+              <rect x=&quot;344&quot; y=&quot;136&quot; width=&quot;70&quot; height=&quot;28&quot; rx=&quot;6&quot; fill=&quot;#fff&quot; stroke=&quot;#d5d9e0&quot;/><text x=&quot;379&quot; y=&quot;155&quot;>治理存储</text>
+              <rect x=&quot;422&quot; y=&quot;136&quot; width=&quot;70&quot; height=&quot;28&quot; rx=&quot;6&quot; fill=&quot;#fff&quot; stroke=&quot;#d5d9e0&quot;/><text x=&quot;457&quot; y=&quot;155&quot;>源码历史</text>
+            </g>
+            <line x1=&quot;260&quot; y1=&quot;178&quot; x2=&quot;260&quot; y2=&quot;194&quot; stroke=&quot;#8a909c&quot; stroke-width=&quot;1.3&quot; marker-end=&quot;url(#ar)&quot;/>
+            <text x=&quot;260&quot; y=&quot;208&quot; font-size=&quot;12&quot; fill=&quot;#8a909c&quot; text-anchor=&quot;middle&quot;>磁盘 · git　｜　读出的形状由模型层定义</text>
+          </svg>
+        </div>
+        <div class=&quot;row&quot;><div><div class=&quot;t&quot;>ModelSource 插件 <i>· 入口</i></div><div class=&quot;d&quot;>把存取能力挂成 HTTP 端点给页面，描述变了就推送</div></div><span class=&quot;a&quot;>在图上 ›</span></div>
+        <div class=&quot;row&quot;><div><div class=&quot;t&quot;>命令行校验 <i>· 入口</i></div><div class=&quot;d&quot;><code>npm run lint:model</code> 校验描述与架构治理，有错误时非零退出，可接 CI</div></div><span class=&quot;a&quot;>在图上 ›</span></div>
+        <div class=&quot;row&quot;><div><div class=&quot;t&quot;>agent 接口 <i>· 入口</i></div><div class=&quot;d&quot;>给 AI agent 的架构查询（写前判定、违规、环）；命令行与 MCP 两个外壳，同一输入同一结果</div></div><span class=&quot;a&quot;>在图上 ›</span></div>
+        <div class=&quot;row&quot;><div><div class=&quot;t&quot;>存取件 <i>· 6 件</i></div><div class=&quot;d&quot;>一类磁盘或 git 对象一件，只搬运文本或事实，三个入口共用</div></div><span class=&quot;a&quot;>在图上 ›</span></div>
+        </div>
+        <div class=&quot;note&quot;>回答「里面怎么组织」：先用一句话和一张小图讲清各部分的关系，再逐个写陈述句职责。共同约束（入口自己不读写磁盘）只写一次。判定问句不出现在阅读视图里。</div>
+      </div>
+
+      <div class=&quot;card&quot;>
+        <h3>守住什么 <small>1 条 · 还没有检查</small></h3>
+        <div class=&quot;row&quot;><div><span class=&quot;dash&quot;>—</span>调用外部命令只经 execFileSync 调 git，不经 shell</div><span class=&quot;a&quot;>加检查</span></div>
+        <div class=&quot;note&quot;>只列「是什么」里没写的约束，依赖约束不再重复。</div>
+      </div>
+
+      <div class=&quot;card&quot;>
+        <h3>为什么这样设计</h3>
+        <ul class=&quot;why&quot;>
+          <li><b>一份能力，多种入口</b>：读写磁盘的代码按对象分件放在一处，页面、CI、agent 三个入口不各写一套。<span class=&quot;ref&quot;>ADR-0090</span></li>
+          <li><b>只搬运、不解释</b>：描述的含义都在模型层，这一层换掉或多加一个入口，都不影响对系统的理解。</li>
+          <li><b>本地开发工具，没有构建态</b>：数据实时从磁盘读，改了就推送。<span class=&quot;ref&quot;>ADR-0020</span></li>
+          <li><b>agent 只读架构师的意图</b>：不提供改规则、生成基线的工具，只写拦截记录。<span class=&quot;ref&quot;>ADR-0015</span></li>
+        </ul>
+        <div class=&quot;note&quot;>这几条都来自描述里已有的字段（层的 abstraction、存取件的 designNote、agent 的 principle、docRefs），现在散在子模块上、没收到这里。没有内容时这一块只在页脚留一行提示。</div>
+      </div>
+
+      <div class=&quot;card&quot;>
+        <h3>去哪看</h3>
+        <div class=&quot;row&quot;><span>代码里的依赖</span><span class=&quot;a&quot;>看代码联系 ›</span></div>
+        <div class=&quot;row&quot;><span>协作：入 3 · 出 2</span><span class=&quot;a&quot;>看接口来去 ›</span></div>
+        <div class=&quot;row&quot;><span>出现在 1 个场景</span><span class=&quot;a&quot;>侧栏 ›</span></div>
+      </div>
+      <div class=&quot;foot&quot;><span>出处 intent/skeleton.yaml:131</span><span class=&quot;a&quot;>最近改它的提交 193 次 ›</span><span class=&quot;a&quot;>让 AI 改描述</span></div>
+    </div>
+  </div>
+</section>
+</div>
+<script>
+const t=document.getElementById('t');
+document.querySelectorAll('.vsw .toggle').forEach(b=>b.onclick=()=>{const v=b.dataset.v;
+  document.querySelectorAll('.vsw .toggle').forEach(x=>x.setAttribute('aria-pressed',x===b));
+  document.querySelector('.v-list').hidden=v!=='list';document.querySelector('.v-fig').hidden=v!=='fig';});
+t.onclick=()=>{const on=document.body.classList.toggle('notes');t.setAttribute('aria-pressed',on);t.textContent=on?'隐藏批注':'显示批注';};
+</script>
+</body>
+</html>
+"></iframe></section>
+<section data-i="1" hidden><iframe title="其他元素描述" srcdoc="<!doctype html>
+<html lang=&quot;zh-CN&quot;>
+<head>
+<meta charset=&quot;utf-8&quot;>
+<meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1&quot;>
+<title>各类元素描述对比</title>
+<style>
+:root{--bg:#f2f2f2;--card:#fff;--line:#d9d9d9;--ink:#222;--ink2:#555;--ink3:#999;--hi:#2f6fde;--ok:#1f9d6b;--warn:#b7791f;--note:#c2410c;--note-bg:#fff4ec;--x:#fbe9e9}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.6 -apple-system,&quot;PingFang SC&quot;,sans-serif}
+header{position:sticky;top:0;z-index:2;background:#fafafa;border-bottom:1px solid var(--line);padding:12px 16px 0}
+.hrow{display:flex;gap:12px;align-items:center;flex-wrap:wrap;max-width:1320px;margin:0 auto}
+h1{font-size:17px;margin:0}
+.hrow p{margin:0;font-size:12.5px;color:var(--ink3);flex:1;min-width:220px}
+.btn{border:1px solid var(--line);background:#fff;border-radius:6px;padding:4px 10px;font:inherit;font-size:12.5px;cursor:pointer}
+.btn[aria-pressed=true]{background:var(--note-bg);border-color:#f3c3a3;color:var(--note)}
+nav{display:flex;gap:2px;overflow-x:auto;max-width:1320px;margin:10px auto 0}
+nav button{border:0;background:none;padding:8px 12px;font:inherit;color:var(--ink2);border-bottom:2px solid transparent;cursor:pointer;white-space:nowrap}
+nav button[aria-selected=true]{color:var(--ink);font-weight:600;border-bottom-color:var(--ink)}
+main{max-width:1320px;margin:0 auto;padding:14px 16px 48px}
+.q{background:#fff;border:1px dashed var(--line);border-radius:8px;padding:8px 12px;margin-bottom:12px;font-size:13px;color:var(--ink2)}
+.q b{color:var(--ink)}
+.cols>div{min-width:0}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;align-items:start}
+@media(max-width:960px){.cols{grid-template-columns:1fr}}
+.lab{font-size:12.5px;color:var(--ink3);margin:0 0 6px 2px}.lab b{color:var(--ink);font-size:14px;margin-right:6px}
+.pane{border:1.5px solid #bbb;border-radius:8px;background:#fafafa;padding:8px}
+.head{display:flex;gap:8px;align-items:baseline;padding:4px 6px 8px;border-bottom:1px solid var(--line);margin-bottom:8px;flex-wrap:wrap}
+.head .n{font-weight:700;font-size:15.5px}.head .id{font-family:ui-monospace,Menlo,monospace;color:var(--ink3);font-size:12px}
+.k{font-size:11.5px;border:1px solid var(--line);border-radius:4px;padding:0 5px;color:var(--ink2);background:#fff;white-space:nowrap}
+.box{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px 12px;margin-bottom:8px}
+.box h4{margin:0 0 4px;font-size:12.5px;color:var(--ink3);font-weight:600;display:flex;justify-content:space-between}
+.box h4 small{font-weight:400}
+.lead{font-weight:600;font-size:14.5px}
+.r{display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-top:1px solid #eee}
+.r:first-of-type{border-top:0}
+.d{color:var(--ink2);font-size:13px}
+.m{color:var(--ink3);font-size:12.5px}
+.a{color:var(--hi);font-size:12.5px;white-space:nowrap}
+.mono{font-family:ui-monospace,Menlo,monospace;font-size:11.5px;color:var(--ink2);background:#f6f6f6;border-radius:4px;padding:6px 8px;white-space:pre;overflow-x:auto;line-height:1.5}
+.kv{display:grid;grid-template-columns:62px 1fr;gap:4px 10px;font-size:13px;margin-top:6px}
+.kv dt{color:var(--ink3)}.kv dd{margin:0}
+.ok{color:var(--ok)}.warn{color:var(--warn)}
+.grp{font-size:12px;color:var(--ink3);font-weight:600;margin-top:8px}
+.bar{display:flex;height:8px;border-radius:4px;overflow:hidden;margin:6px 0 2px}
+.bar i{display:block}
+.x{background:var(--x);border-radius:3px}
+.note{display:none;margin-top:6px;background:var(--note-bg);border-left:3px solid var(--note);color:var(--note);font-size:12px;padding:5px 9px;border-radius:0 5px 5px 0}
+body.notes .note{display:block}
+body:not(.notes) .x{background:none}
+.src{font-size:11.5px;color:var(--ink3);margin-top:4px}
+section[hidden]{display:none}
+</style>
+</head>
+<body>
+<header>
+  <div class=&quot;hrow&quot;>
+    <h1>各类元素的描述面板 · 现在 / 调整后</h1>
+    <p>低保真，内容取自 h5p-arch-desk 的真实描述与走查服务 5860 的面板。左边照现在面板的块顺序还原（长清单截短），右边按「读者对这类元素会问什么」重排。先关着批注读一遍，再打开对照。</p>
+    <button class=&quot;btn&quot; id=&quot;nt&quot; aria-pressed=&quot;false&quot;>显示批注</button>
+  </div>
+  <nav role=&quot;tablist&quot; id=&quot;tabs&quot;></nav>
+</header>
+<main id=&quot;main&quot;>
+
+<!-- ================= 系统 ================= -->
+<section data-t=&quot;系统&quot;>
+<div class=&quot;q&quot;>读者的问题：<b>这个系统是干什么的 · 系统外有谁 · 分几层、每层管什么、层之间谁能依赖谁 · 全局守住什么 · 为什么这样分</b></div>
+<div class=&quot;cols&quot;>
+<div><p class=&quot;lab&quot;><b>现在</b></p><div class=&quot;pane&quot;>
+  <div class=&quot;head&quot;><span class=&quot;n&quot;>h5p-arch-desk</span><span class=&quot;k&quot;>系统</span></div>
+  <div class=&quot;box&quot;><h4>做什么</h4>
+    <div class=&quot;lead x&quot;>本地架构工作台：AI 把项目代码压缩成模块级描述，本工具画成可下钻、可回放的架构图……按依赖方向分为呈现 / 视图状态 / 接入 / 模型四层……（见 docs/03-architecture.md）。</div>
+    <div class=&quot;d x&quot; style=&quot;margin-top:6px&quot;>本地架构工作台：AI 把项目代码压缩成模块级描述，本工具画成可下钻、可回放的架构图……<br>按依赖方向分为呈现 / 视图状态 / 接入 / 模型四层……（见 docs/03-architecture.md）。</div>
+    <div class=&quot;note&quot;>同一段话粗体一遍、常规一遍。</div></div>
+  <div class=&quot;box&quot;><h4>怎么分</h4>
+    <div class=&quot;r&quot;><div><b>呈现层</b> <span class=&quot;m&quot;>· 15 个</span><div class=&quot;d x&quot;>它渲染画面或上交手势，自身不算规则吗？</div></div><span class=&quot;a&quot;>在图上 ›</span></div>
+    <div class=&quot;r&quot;><div><b>视图状态层</b> <span class=&quot;m&quot;>· 3 个</span> <span class=&quot;k&quot;>并列</span><div class=&quot;d x&quot;>它关于一次浏览会话，换个项目就没有意义吗？</div></div><span class=&quot;a&quot;>在图上 ›</span></div>
+    <div class=&quot;r&quot;><div><b>接入层</b> <span class=&quot;m&quot;>· 4 个</span> <span class=&quot;k&quot;>并列</span><div class=&quot;d x&quot;>它只搬运文本或事实，不解释描述吗？</div></div><span class=&quot;a&quot;>在图上 ›</span></div>
+    <div class=&quot;r&quot;><div><b>模型层</b> <span class=&quot;m&quot;>· 12 个</span><div class=&quot;d x&quot;>脱离工作台、在 Node 里纯输入输出仍成立吗？</div></div><span class=&quot;a&quot;>在图上 ›</span></div>
+    <div class=&quot;note&quot;>只有判定问句。每层管什么、能依赖谁都没写；「并列」没有解释。</div></div>
+  <div class=&quot;box&quot;><h4>在别处看</h4>
+    <div class=&quot;r&quot;><span class=&quot;x&quot;>这一层的关系</span><span class=&quot;a&quot;>关系总览 ›</span></div>
+    <div class=&quot;r&quot;><span>出现在 2 个场景</span><span class=&quot;a&quot;>侧栏 ›</span></div>
+    <div class=&quot;note&quot;>系统页写着「这一层」。系统外有谁（架构师、AI、被描述项目）整页没提。</div></div>
+  <div class=&quot;src&quot;>出处 system.yaml:2 · 让 AI 改描述</div>
+</div></div>
+<div><p class=&quot;lab&quot;><b>调整后</b></p><div class=&quot;pane&quot;>
+  <div class=&quot;head&quot;><span class=&quot;n&quot;>h5p-arch-desk</span><span class=&quot;k&quot;>系统</span></div>
+  <div class=&quot;box&quot;><h4>是什么</h4>
+    <div class=&quot;lead&quot;>本地架构工作台：AI 把代码压缩成模块级描述，本工具画成可下钻、可回放的架构图，再对照代码事实、用规则与门禁管住演化。 <span class=&quot;a&quot;>全文 ▸</span></div>
+    <dl class=&quot;kv&quot;><dt>谁用它</dt><dd><b>架构师</b>：浏览结构、回放场景、评审设计</dd>
+    <dt></dt><dd><b>AI</b>：改写描述，经 agent 接口查架构</dd>
+    <dt>读什么</dt><dd>被描述项目的源码与 git 历史（只读）</dd></dl>
+    <div class=&quot;note&quot;>系统外有谁，放在最前面：系统的边界就是它和外部的接触面。</div></div>
+  <div class=&quot;box&quot;><h4>分几层 <small>依赖范围如下 · <span class=&quot;ok&quot;>✓</span> 架构检查守着</small></h4>
+    <div class=&quot;r&quot;><div><b>呈现层</b> <span class=&quot;m&quot;>· 15 个</span><div class=&quot;d&quot;>把状态画出来、把用户操作上交；只读 DeskState，不做投影与布局计算</div><div class=&quot;m&quot;>只能依赖 视图状态层、模型层</div></div><span class=&quot;a&quot;>在图上 ›</span></div>
+    <div class=&quot;r&quot;><div><b>视图状态层</b> <span class=&quot;m&quot;>· 3 个</span><div class=&quot;d&quot;>一次浏览会话的规则：现在看哪、选了什么、走到哪步、怎么摆</div><div class=&quot;m&quot;>只能依赖 模型层 · 与接入层同级，互不依赖</div></div><span class=&quot;a&quot;>在图上 ›</span></div>
+    <div class=&quot;r&quot;><div><b>接入层</b> <span class=&quot;m&quot;>· 4 个</span><div class=&quot;d&quot;>把磁盘与 git 上的数据交给页面和命令行，只搬运、不解释</div><div class=&quot;m&quot;>只能依赖 模型层 · 与视图状态层同级，互不依赖</div></div><span class=&quot;a&quot;>在图上 ›</span></div>
+    <div class=&quot;r&quot;><div><b>模型层</b> <span class=&quot;m&quot;>· 12 个</span><div class=&quot;d&quot;>关于被描述系统的知识；不依赖 Vue / DOM / 布局库，Node 里能纯输入输出测试</div><div class=&quot;m&quot;>不依赖任何层</div></div><span class=&quot;a&quot;>在图上 ›</span></div>
+    <div class=&quot;note&quot;>每层一句职责（取自层的 abstraction）＋只能依赖哪层（取自 strata 的 mayDependOn）。视图状态层和接入层同级、互不依赖，这就是原来「并列」想说的，这里直接写明。检查状态标在依赖说明旁，「全局守住什么」不再重复。判定问句移到悬停。</div></div>
+  <div class=&quot;box&quot;><h4>全局守住什么</h4>
+    <div class=&quot;r&quot;><span>— 模型层不引用 Vue、DOM、布局库、文件系统</span><span class=&quot;a&quot;>加检查</span></div>
+    <div class=&quot;r&quot;><span>— 会话状态是一个值，只经纯转移函数改变</span><span class=&quot;a&quot;>加检查</span></div></div>
+  <div class=&quot;box&quot;><h4>为什么这样分</h4><div class=&quot;d&quot;>关于被描述系统的知识集中在模型层、不碰界面，换界面或加入口都不影响对系统的理解。<span class=&quot;m&quot;> docs/03-architecture.md</span></div></div>
+  <div class=&quot;box&quot;><h4>去哪看</h4><div class=&quot;r&quot;><span>层与层的关系</span><span class=&quot;a&quot;>关系总览 ›</span></div><div class=&quot;r&quot;><span>2 个场景</span><span class=&quot;a&quot;>侧栏 ›</span></div></div>
+  <div class=&quot;src&quot;>出处 system.yaml:2 · 让 AI 改描述</div>
+</div></div>
+</div></section>
+
+<!-- ================= 层 ================= -->
+<section data-t=&quot;层（模块）&quot;>
+<div class=&quot;q&quot;>层和带子模块的模块已在单独的原型里比较过（接入层，五个问题：是什么 → 里面怎么组织 → 守住什么 → 为什么 → 去哪看）。</div>
+<div class=&quot;box&quot;><a class=&quot;a&quot; href=&quot;96-proto-describe.html&quot; style=&quot;font-size:14px&quot;>打开 96-proto-describe.html ›</a></div>
+</section>
+
+<!-- ================= 参与者 ================= -->
+<section data-t=&quot;参与者&quot;>
+<div class=&quot;q&quot;>读者的问题：<b>这是谁 · 他想做成哪几件事 · 每件事从哪个入口进来 · 出现在哪些场景</b></div>
+<div class=&quot;cols&quot;>
+<div><p class=&quot;lab&quot;><b>现在</b></p><div class=&quot;pane&quot;>
+  <div class=&quot;head&quot;><span class=&quot;n&quot;>架构师</span><span class=&quot;id&quot;>actor.architect</span><span class=&quot;k&quot;>参与者</span></div>
+  <div class=&quot;box&quot;><div class=&quot;m x&quot;>actor.architect · 外部参与者 · 用户</div>
+    <h4 style=&quot;margin-top:6px&quot;>说明</h4><div class=&quot;d&quot;>在架构台上浏览结构、打开场景回放、评审设计版本的人。</div></div>
+  <div class=&quot;box&quot;><h4>入口关系 <small>9</small></h4>
+    <div class=&quot;r&quot;><span>→ 代码画法与场景入口</span><span class=&quot;k x&quot;>委托</span></div>
+    <div class=&quot;r&quot;><span>→ 场景列表</span><span class=&quot;k x&quot;>委托</span></div>
+    <div class=&quot;r&quot;><span>→ 回放控制条</span><span class=&quot;k x&quot;>委托</span></div>
+    <div class=&quot;r&quot;><span>→ 导航树</span><span class=&quot;k x&quot;>委托</span></div>
+    <div class=&quot;r&quot;><span>→ 时序图交互 <span class=&quot;m&quot;>SequenceView</span></span><span class=&quot;k x&quot;>委托</span></div>
+    <div class=&quot;r&quot;><span>→ 视图转换与交互 <span class=&quot;m&quot;>GraphCanvas</span></span><span class=&quot;k x&quot;>委托</span></div>
+    <div class=&quot;r&quot;><span>→ 属性面板</span><span class=&quot;k x&quot;>委托</span></div>
+    <div class=&quot;r&quot;><span>→ 草图面板 <span class=&quot;m&quot;>SketchPanel</span></span><span class=&quot;k x&quot;>委托</span></div>
+    <div class=&quot;r&quot;><span>→ 动作区</span><span class=&quot;k x&quot;>委托</span></div>
+    <div class=&quot;note&quot;>九个入口平铺，只有模块名；每行都标「委托」，等于没标。每条关系其实写了「为了什么」（purpose），这里没显示。</div></div>
+  <div class=&quot;box&quot;><h4>相关资料 <small>1 份</small></h4><div class=&quot;r&quot;><span>▶ 打开场景并回放 <span class=&quot;m&quot;>架构师想看某条执行链路这一次怎么走</span></span><span class=&quot;m&quot;>场景</span></div></div>
+  <div class=&quot;src&quot;>actors.yaml:3</div>
+</div></div>
+<div><p class=&quot;lab&quot;><b>调整后</b></p><div class=&quot;pane&quot;>
+  <div class=&quot;head&quot;><span class=&quot;n&quot;>架构师</span><span class=&quot;k&quot;>参与者 · 用户</span></div>
+  <div class=&quot;box&quot;><h4>是谁</h4><div class=&quot;lead&quot;>在架构台上浏览结构、打开场景回放、评审设计版本的人。</div></div>
+  <div class=&quot;box&quot;><h4>想做成什么 <small>3 件事 · 9 个入口</small></h4>
+    <div class=&quot;grp&quot;>看结构</div>
+    <div class=&quot;r&quot;><div>定位模块、下钻或指向某一步<div class=&quot;m&quot;>→ 导航树</div></div></div>
+    <div class=&quot;r&quot;><div>在图上选中、下钻与预览关系<div class=&quot;m&quot;>→ 视图转换与交互</div></div></div>
+    <div class=&quot;r&quot;><div>从面板跳到相关对象<div class=&quot;m&quot;>→ 属性面板</div></div></div>
+    <div class=&quot;grp&quot;>回放场景</div>
+    <div class=&quot;r&quot;><div>挑一个场景来回放<div class=&quot;m&quot;>→ 场景列表</div></div><span class=&quot;a&quot;>场景：打开场景并回放 ›</span></div>
+    <div class=&quot;r&quot;><div>逐步推进回放并选择分支<div class=&quot;m&quot;>→ 回放控制条</div></div></div>
+    <div class=&quot;r&quot;><div>指向时序图上的某一步<div class=&quot;m&quot;>→ 时序图交互</div></div></div>
+    <div class=&quot;r&quot;><div>切换代码画法或退出场景<div class=&quot;m&quot;>→ 代码画法与场景入口</div></div></div>
+    <div class=&quot;grp&quot;>评审设计</div>
+    <div class=&quot;r&quot;><div>在面板里看选中实体<div class=&quot;m&quot;>→ 草图面板</div></div></div>
+    <div class=&quot;r&quot;><div>在界面上认可设计<div class=&quot;m&quot;>→ 动作区</div></div></div>
+    <div class=&quot;note&quot;>按「为了什么」写，入口退到第二行。三组的分组名对应说明里的三件事；分组要由描述给出（AI 写），没有分组时按入口所在模块分。</div></div>
+  <div class=&quot;box&quot;><h4>去哪看</h4><div class=&quot;r&quot;><span>出现在 1 个场景</span><span class=&quot;a&quot;>侧栏 ›</span></div></div>
+  <div class=&quot;src&quot;>actors.yaml:3</div>
+</div></div>
+</div></section>
+
+<!-- ================= 关系 ================= -->
+<section data-t=&quot;关系&quot;>
+<div class=&quot;q&quot;>读者的问题：<b>谁向谁做什么、为了什么 · 具体怎么做（用接口的哪一部分、交换什么数据） · 什么性质（同步 / 异步、查询 / 命令） · 代码里有没有</b></div>
+<div class=&quot;cols&quot;>
+<div><p class=&quot;lab&quot;><b>现在</b></p><div class=&quot;pane&quot;>
+  <div class=&quot;head&quot;><span class=&quot;n&quot;>项目视图 → ModelSource 插件</span><span class=&quot;k&quot;>关系</span></div>
+  <div class=&quot;box&quot;><h4>两端</h4><div>项目视图 → ModelSource 插件 <span class=&quot;k x&quot;>查询</span> <span class=&quot;k x&quot;>异步</span> <span class=&quot;k x&quot;>经 HTTP</span></div></div>
+  <div class=&quot;box&quot;><div class=&quot;lead&quot;>取本项目描述原文交给会话加载</div>
+    <h4 style=&quot;margin-top:6px&quot;>说明</h4><div class=&quot;d&quot;>项目视图向 ModelSource 插件取：GET models/&amp;lt;项目&amp;gt;.json 取该项目全部 YAML 原文</div></div>
+  <div class=&quot;box&quot;><h4>关系</h4>
+    <dl class=&quot;kv&quot;><dt>控制流</dt><dd>项目视图 → ModelSource 插件</dd><dt>知识</dt><dd class=&quot;x&quot;>不判定：经 HTTP</dd><dt>语义</dt><dd class=&quot;x&quot;>查询：要结果、无副作用，后果归调用方</dd><dt>同步性</dt><dd class=&quot;x&quot;>异步</dd><dt>平面</dt><dd>控制面</dd></dl>
+    <div class=&quot;note&quot;>分类学字段整张表摆出来，「查询」「异步」「经 HTTP」和头部重复。</div></div>
+  <div class=&quot;box&quot;><h4>经由接口 · 模型端点</h4>
+    <div class=&quot;mono x&quot;>GET projects.json            → ProjectSummary[]
+GET models/&amp;lt;项目&amp;gt;.json       → ModelPayload
+GET models/&amp;lt;项目&amp;gt;/designs/&amp;lt;设计&amp;gt;/&amp;lt;轮次&amp;gt;.json …
+GET models/&amp;lt;项目&amp;gt;/designs/&amp;lt;设计&amp;gt;/sketch.json …
+GET models/&amp;lt;项目&amp;gt;/intent/&amp;lt;草图 ID&amp;gt;.json …
+POST write/&amp;lt;项目&amp;gt;/sketch …
+POST write/&amp;lt;项目&amp;gt;/designs/&amp;lt;设计&amp;gt;/sketch …
+POST write/&amp;lt;项目&amp;gt;/designs/&amp;lt;设计&amp;gt;/sketches …
+POST write/&amp;lt;项目&amp;gt;/designs …
+ws  arch-model:changed …</div>
+    <h4 style=&quot;margin-top:6px&quot; class=&quot;x&quot;>语义</h4><div class=&quot;d&quot;>开发服务器实时读取（本地开发工具，没有构建态输出，ADR-0020）。写端点只收同源 JSON（B5）。</div>
+    <div class=&quot;note&quot;>这条关系只用到第 2 行，却把接口的 10 个端点全贴出来；「语义」第二次出现，意思和上面那个不同。</div></div>
+  <div class=&quot;box&quot;><h4>交换的数据结构 <small>1</small></h4><div class=&quot;d&quot;>ModelPayload：一个项目某个版本的全部描述原文……</div>
+    <div class=&quot;mono&quot;>interface ModelPayload {
+  project?: string; dir: string; files: RawFile[]
+  designs?: DesignInfo[] …（共 12 行）</div></div>
+  <div class=&quot;src&quot;>出处 intent/skeleton.yaml:349</div>
+</div></div>
+<div><p class=&quot;lab&quot;><b>调整后</b></p><div class=&quot;pane&quot;>
+  <div class=&quot;head&quot;><span class=&quot;n&quot;>项目视图 → ModelSource 插件</span><span class=&quot;k&quot;>关系</span></div>
+  <div class=&quot;box&quot;><h4>做什么</h4>
+    <div class=&quot;lead&quot;>项目视图向 ModelSource 插件取本项目的描述原文，交给会话加载。</div>
+    <div class=&quot;m&quot; style=&quot;margin-top:4px&quot;>查询 · 异步 · 经 HTTP</div>
+    <div class=&quot;note&quot;>「为了什么」和「说明」合成一句；性质压成一行，术语解释放悬停。</div></div>
+  <div class=&quot;box&quot;><h4>怎么做</h4>
+    <div class=&quot;mono&quot;>GET models/&amp;lt;项目&amp;gt;.json  →  ModelPayload</div>
+    <div class=&quot;m&quot; style=&quot;margin-top:4px&quot;>用的是「模型端点」的这一个端点 · 接口共 10 个端点 <span class=&quot;a&quot;>看接口 ›</span></div>
+    <dl class=&quot;kv&quot;><dt>交换</dt><dd><b>ModelPayload</b>：一个项目某个版本的全部描述原文 <span class=&quot;a&quot;>定义 ▸</span></dd></dl>
+    <div class=&quot;note&quot;>只显示这条关系用到的那一行；接口其余部分和数据结构定义折叠。</div></div>
+  <div class=&quot;box&quot;><h4>代码里</h4><div class=&quot;r&quot;><span><span class=&quot;ok&quot;>✓</span> 有对应的调用（承载链见核对）</span><span class=&quot;a&quot;>核对 ›</span></div>
+    <div class=&quot;note&quot;>「代码里有没有」是这条关系最要紧的事实之一，现在只在核对标签里。这里放一行结论，示意，状态取核对的结果。</div></div>
+  <div class=&quot;src&quot;>出处 intent/skeleton.yaml:349</div>
+</div></div>
+</div></section>
+
+<!-- ================= 聚合线 ================= -->
+<section data-t=&quot;聚合线&quot;>
+<div class=&quot;q&quot;>读者的问题：<b>这根线代表哪几条真实关系 · 合起来在干什么 · 反方向还有什么</b></div>
+<div class=&quot;cols&quot;>
+<div><p class=&quot;lab&quot;><b>现在</b></p><div class=&quot;pane&quot;>
+  <div class=&quot;head&quot;><span class=&quot;n x&quot;>交互边</span><span class=&quot;id x&quot;>present-&amp;gt;access:queries</span><span class=&quot;k&quot;>边</span></div>
+  <div class=&quot;box&quot;><h4>两端</h4><div>呈现层 → 接入层 <span class=&quot;k&quot;>查询 ×3</span> <span class=&quot;k x&quot;>聚合边</span> <span class=&quot;k&quot;>异步</span></div>
+    <div class=&quot;d&quot; style=&quot;margin-top:4px&quot;>由更深层次的 3 条关系汇总而成。点击任意一条，跳到它真实所在的层次。</div>
+    <div class=&quot;note&quot;>标题是「交互边」加一个内部 id，看不出是哪两端。</div></div>
+  <div class=&quot;box&quot;><h4>原始关系 <small>3</small></h4>
+    <div class=&quot;r&quot;><div>项目列表主页 → ModelSource 插件 <span class=&quot;k&quot;>查询</span> <span class=&quot;k&quot;>异步</span> <span class=&quot;k&quot;>模型端点</span><div class=&quot;d&quot;>取各项目摘要与健康度画卡片</div><div class=&quot;d x&quot;>项目列表主页向 ModelSource 插件取：GET projects.json 取项目摘要列表</div></div></div>
+    <div class=&quot;r&quot;><div>项目视图 → ModelSource 插件 <span class=&quot;k&quot;>查询</span> <span class=&quot;k&quot;>异步</span> <span class=&quot;k&quot;>模型端点</span><div class=&quot;d&quot;>取本项目描述原文交给会话加载</div><div class=&quot;d x&quot;>项目视图向 ModelSource 插件取：GET models/&amp;lt;项目&amp;gt;.json 取该项目全部 YAML 原文</div></div></div>
+    <div class=&quot;r&quot;><div>项目视图 → ModelSource 插件 <span class=&quot;k&quot;>查询</span> <span class=&quot;k&quot;>异步</span> <span class=&quot;k&quot;>源码端点</span><div class=&quot;d&quot;>取源码清单、文件与导出</div><div class=&quot;d x&quot;>项目视图向 ModelSource 插件取：创建的 httpSourceFetcher：GET source/&amp;lt;项目&amp;gt;.…</div></div></div>
+    <div class=&quot;note&quot;>每条两行几乎同义；同一对模块的两条没合在一起；每条重复三个标签。</div></div>
+</div></div>
+<div><p class=&quot;lab&quot;><b>调整后</b></p><div class=&quot;pane&quot;>
+  <div class=&quot;head&quot;><span class=&quot;n&quot;>呈现层 → 接入层</span><span class=&quot;k&quot;>线 · 3 条关系</span></div>
+  <div class=&quot;box&quot;><h4>合起来在干什么</h4>
+    <div class=&quot;lead&quot;>呈现层向接入层取数据：项目摘要、描述原文、源码。</div>
+    <div class=&quot;m&quot; style=&quot;margin-top:4px&quot;>全部是查询 · 异步 · 经 HTTP</div></div>
+  <div class=&quot;box&quot;><h4>由哪几条组成</h4>
+    <div class=&quot;grp&quot;>项目列表主页 → ModelSource 插件</div>
+    <div class=&quot;r&quot;><span>取各项目摘要与健康度画卡片 <span class=&quot;m&quot;>GET projects.json</span></span><span class=&quot;a&quot;>去那层 ›</span></div>
+    <div class=&quot;grp&quot;>项目视图 → ModelSource 插件 · 2 条</div>
+    <div class=&quot;r&quot;><span>取本项目描述原文交给会话加载 <span class=&quot;m&quot;>GET models/…</span></span><span class=&quot;a&quot;>去那层 ›</span></div>
+    <div class=&quot;r&quot;><span>取源码清单、文件与导出 <span class=&quot;m&quot;>GET source/…</span></span><span class=&quot;a&quot;>去那层 ›</span></div>
+    <div class=&quot;note&quot;>按模块对分组，每条一行：为了什么 ＋ 用的端点。共同性质只说一次。</div></div>
+  <div class=&quot;box&quot;><h4>反方向</h4><div class=&quot;r&quot;><span>接入层 → 呈现层：描述变了就推送 <span class=&quot;m&quot;>通知 · 2 条</span></span><span class=&quot;a&quot;>看这根线 ›</span></div>
+    <div class=&quot;note&quot;>同一对层之间的另一个方向，放在一起才能看全两层的往来。</div></div>
+</div></div>
+</div></section>
+
+<!-- ================= 束 ================= -->
+<section data-t=&quot;束&quot;>
+<div class=&quot;q&quot;>读者的问题：<b>这两块之间联系有多重 · 主要在做什么 · 描述和代码哪里对不上 · 要细看时去哪里</b></div>
+<div class=&quot;cols&quot;>
+<div><p class=&quot;lab&quot;><b>现在</b></p><div class=&quot;pane&quot;>
+  <div class=&quot;head&quot;><span class=&quot;n&quot;>呈现层 ⇒ 视图状态层</span><span class=&quot;id&quot;>present=&amp;gt;state</span><span class=&quot;k&quot;>束</span></div>
+  <div class=&quot;box&quot;><h4>束</h4><div class=&quot;d&quot;><span class=&quot;x&quot;>第 1 处</span> · 交互 115 · 依赖 145</div><div class=&quot;d&quot;><span class=&quot;x&quot;>第 1 处 · 成员 3 条 · 对应核对 0 件</span> <span class=&quot;a&quot;>依据 ›</span></div><div class=&quot;a&quot;>这对模块的全部代码联系 ›</div>
+    <div class=&quot;note&quot;>「第 1 处」「成员 3 条」读不懂；一上来是计数，不是结论。</div></div>
+  <div class=&quot;box&quot;><h4>差异 <small>3</small></h4>
+    <div class=&quot;r&quot;><span>1 改动页 ┄▸ 说与猜 <span class=&quot;m&quot;>没写进描述</span></span><span class=&quot;a&quot;>依据 ›</span></div>
+    <div class=&quot;r&quot;><span>2 属性面板 ┄▸ 原则派生 <span class=&quot;m&quot;>没写进描述</span></span><span class=&quot;a&quot;>依据 ›</span></div>
+    <div class=&quot;r&quot;><span>3 模块面板 ┄▸ 原则派生 <span class=&quot;m&quot;>没写进描述</span></span><span class=&quot;a&quot;>依据 ›</span></div>
+    <div class=&quot;m&quot;>核对里没有对应的件</div></div>
+  <div class=&quot;box&quot;><h4>交互 <small>115</small></h4>
+    <div class=&quot;r&quot;><span>查询 定位图导出向布局入口取：把定位图换成的普通层次视图交给 layoutView 排节点与交互线，依…</span><span class=&quot;m x&quot;>模块级 依据›</span></div>
+    <div class=&quot;r&quot;><span>查询 应用外壳与路由向状态规则取 taskQuery：任务视角的全部参数进视图的 key，只改 has…</span><span class=&quot;m x&quot;>齐全 依据›</span></div>
+    <div class=&quot;r&quot;><span>查询 图例向出现集合派生取：按当前视角与层次的静息态画面算出现的记号集合（L47）…</span><span class=&quot;m x&quot;>模块级 依据›</span></div>
+    <div class=&quot;r&quot;><span>查询 项目列表主页向路由同步取：coldStartTarget 判断冷启动打开的是不是项目链接…</span><span class=&quot;m x&quot;>模块级 依据›</span></div>
+    <div class=&quot;r m&quot;>…… 还有 111 行，全部展开</div>
+    <div class=&quot;note&quot;>115 条平铺；每行重复「模块级 / 齐全」和「依据 ›」。</div></div>
+</div></div>
+<div><p class=&quot;lab&quot;><b>调整后</b></p><div class=&quot;pane&quot;>
+  <div class=&quot;head&quot;><span class=&quot;n&quot;>呈现层与视图状态层</span><span class=&quot;k&quot;>两块之间的全部联系</span></div>
+  <div class=&quot;box&quot;><h4>有多重</h4>
+    <div class=&quot;lead&quot;>描述里 115 条关系，代码里 145 处依赖；方向全是呈现层 → 视图状态层。</div>
+    <div class=&quot;m&quot;>查询 68 · 委托 47 　|　证据：只到模块级 109 · 落到代码行 6</div></div>
+  <div class=&quot;box&quot;><h4>主要在做什么 <small>按被找的那一边分</small></h4>
+    <div class=&quot;bar&quot;><i style=&quot;width:89%;background:#7aa0e0&quot;></i><i style=&quot;width:7%;background:#b5c7e8&quot;></i><i style=&quot;width:4%;background:#d6dff0&quot;></i></div>
+    <div class=&quot;r&quot;><div><b>DeskState · 102 条</b><div class=&quot;d&quot;>读视图派生、调浏览动作（72）；编辑中的草图（11）；同步适配器（12）；对话、说与猜（5）……</div></div><span class=&quot;a&quot;>展开 ▸</span></div>
+    <div class=&quot;r&quot;><div><b>Layout · 8 条</b><div class=&quot;d&quot;>取坐标、走线与画布场景</div></div><span class=&quot;a&quot;>展开 ▸</span></div>
+    <div class=&quot;r&quot;><div><b>状态规则 · 5 条</b><div class=&quot;d&quot;>读纯规则（任务视角的 key 等）</div></div><span class=&quot;a&quot;>展开 ▸</span></div>
+    <div class=&quot;note&quot;>按视图状态层的成员（再到它的子模块）分组计数，由关系的端点算出；各组的一句话需要 AI 写，或者先只列子模块名。</div></div>
+  <div class=&quot;box&quot;><h4>描述和代码对不上 <small>3 处 · 都是代码里有、描述没写</small></h4>
+    <div class=&quot;r&quot;><span>改动页 ┄▸ 说与猜</span><span class=&quot;a&quot;>依据 ›</span></div>
+    <div class=&quot;r&quot;><span>属性面板 ┄▸ 原则派生</span><span class=&quot;a&quot;>依据 ›</span></div>
+    <div class=&quot;r&quot;><span>模块面板 ┄▸ 原则派生</span><span class=&quot;a&quot;>依据 ›</span></div></div>
+  <div class=&quot;box&quot;><h4>去哪看</h4><div class=&quot;r&quot;><span>全部 115 条关系</span><span class=&quot;a&quot;>清单 ›</span></div><div class=&quot;r&quot;><span>这对模块的全部代码联系</span><span class=&quot;a&quot;>代码 ›</span></div></div>
+</div></div>
+</div></section>
+
+<!-- ================= 接口 ================= -->
+<section data-t=&quot;接口&quot;>
+<div class=&quot;q&quot;>读者的问题：<b>它提供什么能力 · 谁提供、谁在用 · 有什么约束 · 完整定义</b></div>
+<div class=&quot;cols&quot;>
+<div><p class=&quot;lab&quot;><b>现在</b></p><div class=&quot;pane&quot;>
+  <div class=&quot;head&quot;><span class=&quot;n&quot;>模型端点</span><span class=&quot;id&quot;>if.source.endpoints</span><span class=&quot;k x&quot;>端口</span></div>
+  <div class=&quot;box&quot;><div class=&quot;m&quot;><span class=&quot;x&quot;>接口（不算端口）</span> · <span class=&quot;x&quot;>实现者 0</span></div>
+    <h4 style=&quot;margin-top:6px&quot;>说明</h4><div class=&quot;d&quot;>开发服务器实时读取（本地开发工具，没有构建态输出，ADR-0020）。写端点只收同源 JSON（B5）。</div>
+    <div class=&quot;note&quot;>头部标「端口」，下一行说「不算端口」。说明写的是约束，没写它提供什么。</div></div>
+  <div class=&quot;box&quot;><h4>端口（定义 · 实现者 · 使用者）</h4><div class=&quot;d x&quot;>没有实现者，也没有经端口（via: port:）的使用者：只是对外能力，不算端口（T0 裁决 4）。</div></div>
+  <div class=&quot;box&quot;><h4>定义 · 定义于 ModelSource 插件</h4>
+    <div class=&quot;mono&quot;>GET projects.json            → ProjectSummary[]
+GET models/&amp;lt;项目&amp;gt;.json       → ModelPayload
+GET models/&amp;lt;项目&amp;gt;/designs/… （共 10 行）</div></div>
+  <div class=&quot;box&quot;><h4>实现者 <small>0</small></h4><div class=&quot;d x&quot;>没有任何实现者（描述与代码事实都没有，U14）</div>
+    <div class=&quot;note&quot;>「实现者 0」出现三次；规则编号（T0 裁决 4、U14）直接给读者看。</div></div>
+  <div class=&quot;box&quot;><h4>使用者 <small>2</small></h4><div class=&quot;r&quot;><span>项目列表主页</span><span class=&quot;m&quot;>查询 · 直接</span></div><div class=&quot;r&quot;><span>项目视图</span><span class=&quot;m&quot;>查询 · 直接</span></div></div>
+  <div class=&quot;src&quot;>出处 modules/detail.yaml:1087</div>
+</div></div>
+<div><p class=&quot;lab&quot;><b>调整后</b></p><div class=&quot;pane&quot;>
+  <div class=&quot;head&quot;><span class=&quot;n&quot;>模型端点</span><span class=&quot;k&quot;>接口</span></div>
+  <div class=&quot;box&quot;><h4>提供什么</h4>
+    <div class=&quot;lead&quot;>ModelSource 插件给页面的 HTTP 接口：读描述、写草图与设计，描述变了就推送。</div>
+    <dl class=&quot;kv&quot;><dt>读</dt><dd>项目列表、当前描述、设计某一轮、设计草图、持久草图 <span class=&quot;m&quot;>· 5</span></dd><dt>写</dt><dd>持久草图、设计草图、按设计写回、新建设计 <span class=&quot;m&quot;>· 4</span></dd><dt>推送</dt><dd>arch-model:changed <span class=&quot;m&quot;>· 仅开发态</span></dd></dl>
+    <div class=&quot;note&quot;>先说能力，按读 / 写 / 推送归类计数；完整签名折叠。</div></div>
+  <div class=&quot;box&quot;><h4>谁提供 · 谁在用</h4><div class=&quot;d&quot;><b>ModelSource 插件</b> → 项目列表主页、项目视图 <span class=&quot;m&quot;>（都是查询）</span></div></div>
+  <div class=&quot;box&quot;><h4>约束</h4>
+    <div class=&quot;r&quot;><span>写端点只收同源 JSON</span></div>
+    <div class=&quot;r&quot;><span>实时从磁盘读，没有构建态输出 <span class=&quot;m&quot;>ADR-0020</span></span></div></div>
+  <div class=&quot;box&quot;><h4>完整定义 <small>10 个端点</small></h4><div class=&quot;a&quot;>展开 ▸</div></div>
+  <div class=&quot;src&quot;>出处 modules/detail.yaml:1087 · 这是对外能力，没有实现者，不算端口</div>
+  <div class=&quot;note&quot;>「端口 / 不算端口」是维护者关心的分类，退到页脚一行。</div>
+</div></div>
+</div></section>
+
+<!-- ================= 场景 ================= -->
+<section data-t=&quot;场景&quot;>
+<div class=&quot;q&quot;>读者的问题：<b>要做成什么、谁发起 · 大致分几段 · 经过哪些层 · 有没有分支 · 有没有证据</b></div>
+<div class=&quot;cols&quot;>
+<div><p class=&quot;lab&quot;><b>现在</b> <span class=&quot;m&quot;>（按 ScenarioPanel 的块还原）</span></p><div class=&quot;pane&quot;>
+  <div class=&quot;head&quot;><span class=&quot;n&quot;>打开场景并回放</span><span class=&quot;k&quot;>场景</span></div>
+  <div class=&quot;box&quot;><h4>说明</h4><div class=&quot;d&quot;>架构师在侧栏场景页选定一个场景：进入回放（三态不变 + 这个场景）、层次不变、停在开头，侧栏切到「场景」页列出步骤；每按一次「下一步」前进一条本层可见消息，交互图、时序图、步骤树同步高亮；到 alt 未选分支处展开全部选项，选一支后继续；在步骤树中单击之前的一步，选中它，进度后退到那一步。回放只由用户驱动，没有自动播放（ADR-0006）。</div>
+    <div class=&quot;note&quot;>一大段，读完才知道分几段。</div></div>
+  <div class=&quot;box&quot;><h4>触发</h4><div class=&quot;d&quot;>架构师 · 架构师想看某条执行链路这一次怎么走 · 所在层次 <span class=&quot;a&quot;>›</span></div></div>
+  <div class=&quot;box&quot;><h4>参与的模块与参与者 <small>20</small></h4><div class=&quot;d x&quot;>架构师、导航树、场景列表、浏览动作、回放转移、地址同步、场景语义……（共 20 个，平铺）</div>
+    <div class=&quot;note&quot;>参与者平铺，看不出跨了哪几层。步骤目录不在这里，在侧栏步骤树里。</div></div>
+  <div class=&quot;box&quot;><h4>证据</h4><div class=&quot;d&quot;>5 个证据文件 · 各步证据等级计数</div></div>
+  <div class=&quot;box&quot;><h4>引用</h4><div class=&quot;m&quot;>引用与被引用（折叠）</div></div>
+  <div class=&quot;box&quot;><h4>相关资料</h4><div class=&quot;a&quot;>时序图 ›</div></div>
+</div></div>
+<div><p class=&quot;lab&quot;><b>调整后</b></p><div class=&quot;pane&quot;>
+  <div class=&quot;head&quot;><span class=&quot;n&quot;>打开场景并回放</span><span class=&quot;k&quot;>场景 · 主线</span></div>
+  <div class=&quot;box&quot;><h4>要做成什么</h4>
+    <div class=&quot;lead&quot;>架构师想看某条执行链路这一次怎么走。</div>
+    <div class=&quot;m&quot;>发起：架构师 · 只由用户驱动，没有自动播放（ADR-0006）</div></div>
+  <div class=&quot;box&quot;><h4>分几段 <small>34 条消息 · 1 处分支</small></h4>
+    <div class=&quot;r&quot;><div>① 选场景<div class=&quot;m&quot;>侧栏切到「场景」页，列出并选定</div></div><span class=&quot;a&quot;>从这里放 ›</span></div>
+    <div class=&quot;r&quot;><div>② 进入回放<div class=&quot;m&quot;>保留当前层次、停在开头，侧栏列出步骤；地址写进浏览器历史</div></div><span class=&quot;a&quot;>从这里放 ›</span></div>
+    <div class=&quot;r&quot;><div>③ 算出这一层看到什么<div class=&quot;m&quot;>模型层展开步骤、投影本层消息、排时序图</div></div><span class=&quot;a&quot;>从这里放 ›</span></div>
+    <div class=&quot;r&quot;><div>④ 一步步走<div class=&quot;m&quot;>每按一次「下一步」前进一条本层可见消息，交互图、时序图、步骤树同步高亮；到分支处展开全部选项，选一支后继续 <span class=&quot;warn&quot;>分支</span></div></div><span class=&quot;a&quot;>从这里放 ›</span></div>
+    <div class=&quot;r&quot;><div>⑤ 后退<div class=&quot;m&quot;>在步骤树里点之前的一步：选中它，进度回退到那一步</div></div><span class=&quot;a&quot;>从这里放 ›</span></div>
+    <div class=&quot;a&quot; style=&quot;margin-top:4px&quot;>完整场景说明 ▸</div>
+    <div class=&quot;note&quot;>每段写出可观察的结果（前进单位、联动、后退效果），完整说明收进展开。分段要由描述给出：可以用步骤上已有的 id（pick / choose / open / outline / next）当锚点，每段一句由 AI 写。</div></div>
+  <div class=&quot;box&quot;><h4>谁参与 <small>除发起者外 19 个模块</small></h4>
+    <div class=&quot;r&quot;><span>呈现层 · 6 个模块</span><span class=&quot;a&quot;>展开模块 ▸</span></div>
+    <div class=&quot;r&quot;><span>视图状态层 · 6 个模块</span><span class=&quot;a&quot;>展开模块 ▸</span></div>
+    <div class=&quot;r&quot;><span>模型层 · 7 个模块</span><span class=&quot;a&quot;>展开模块 ▸</span></div>
+    <div class=&quot;note&quot;>只是按层分组计数（由消息两端算出），不带箭头，不表示执行顺序；顺序看上面的分段和时序图。</div></div>
+  <div class=&quot;box&quot;><h4>证据</h4><div class=&quot;r&quot;><span>关联 5 份测试证据文件（验收 2 · 状态 1 · E2E 2）</span><span class=&quot;a&quot;>核对 ›</span></div>
+    <div class=&quot;m&quot;>展开看文件、关联的步骤与各步证据等级；是否已验证以核对结果为准</div>
+    <div class=&quot;note&quot;>只说关联了哪些证据，不打勾；「已验证」只在核对结果支持时另标。</div></div>
+  <div class=&quot;box&quot;><h4>去哪看</h4><div class=&quot;r&quot;><span>时序图</span><span class=&quot;a&quot;>打开 ›</span></div><div class=&quot;r&quot;><span>引用与被引用</span><span class=&quot;a&quot;>展开 ▸</span></div></div>
+</div></div>
+</div></section>
+
+<!-- ================= 文件 ================= -->
+<section data-t=&quot;文件&quot;>
+<div class=&quot;q&quot;>读者的问题：<b>这个文件是什么、属于谁 · 它对外给什么 · 谁在用它 · 最近怎么变</b></div>
+<div class=&quot;cols&quot;>
+<div><p class=&quot;lab&quot;><b>现在</b></p><div class=&quot;pane&quot;>
+  <div class=&quot;head&quot;><span class=&quot;n&quot;>index.ts</span><span class=&quot;id&quot;>src/model/index.ts</span><span class=&quot;k&quot;>文件</span></div>
+  <div class=&quot;box&quot;><div class=&quot;d&quot;>264 行 · <span class=&quot;a&quot;>预览源码</span></div></div>
+  <div class=&quot;box&quot;><h4>归属模块 <small class=&quot;x&quot;>1</small></h4><div class=&quot;d&quot;><span class=&quot;x&quot;>模型层 · 模型层</span></div><div class=&quot;m x&quot;>当前层次</div><div class=&quot;m&quot;>已在画布上高亮 1 个节点。</div>
+    <div class=&quot;note&quot;>「模型层 · 模型层」重复；「当前层次」没有上下文；只有一个归属也写计数。</div></div>
+  <div class=&quot;box&quot;><h4>作为入口</h4><div class=&quot;d&quot;>模型层 的对外入口</div>
+    <div class=&quot;note&quot;>导出了什么、谁在用它，描述页都没有。</div></div>
+</div></div>
+<div><p class=&quot;lab&quot;><b>调整后</b></p><div class=&quot;pane&quot;>
+  <div class=&quot;head&quot;><span class=&quot;n&quot;>index.ts</span><span class=&quot;id&quot;>src/model/index.ts</span><span class=&quot;k&quot;>文件 · 264 行</span></div>
+  <div class=&quot;box&quot;><h4>是什么</h4>
+    <div class=&quot;lead&quot;>模型层的对外入口：外部只能从这里用模型层。</div>
+    <div class=&quot;m&quot;>属于 模型层 · 已在画布上高亮</div></div>
+  <div class=&quot;box&quot;><h4>对外给什么</h4>
+    <div class=&quot;d&quot;><b>loadModel</b>：串起加载 → 校验 → 建索引，汇总问题</div>
+    <div class=&quot;d&quot;>其余按层再导出（契约、描述、解释、交付），自己不含知识</div>
+    <div class=&quot;a&quot;>全部导出 ▸</div></div>
+  <div class=&quot;box&quot;><h4>谁在用</h4>
+    <div class=&quot;d&quot;>约 216 个文件直接引用：呈现层 115 · 视图状态层 54 · 接入层 47</div>
+    <div class=&quot;note&quot;>引用方按层计数（这里是按 import '@/model' 粗算的）。对入口文件来说，「谁在用」就是模型层的影响面。</div></div>
+  <div class=&quot;box&quot;><h4>去哪看</h4><div class=&quot;r&quot;><span>源码</span><span class=&quot;a&quot;>预览 ›</span></div><div class=&quot;r&quot;><span>最近的提交</span><span class=&quot;a&quot;>履历 ›</span></div></div>
+</div></div>
+</div></section>
+
+<!-- ================= 未覆盖 ================= -->
+<section data-t=&quot;没覆盖的&quot;>
+<div class=&quot;q&quot;>这一页没做的元素和原因</div>
+<div class=&quot;box&quot;>
+  <div class=&quot;r&quot;><div><b>原则</b><div class=&quot;d&quot;>第 29 轮新做的原则页，低保真、高保真都审过，这次走查直接看实物。</div></div></div>
+  <div class=&quot;r&quot;><div><b>步骤</b><div class=&quot;d&quot;>挂在场景下，等场景的分段方式定了再一起改。</div></div></div>
+  <div class=&quot;r&quot;><div><b>环、代码依赖、耦合</b><div class=&quot;d&quot;>这些是治理对象，读者问的是「属于谁、牵连谁、该不该」，主要在核对标签里，和描述页是两套问题，另外梳理。</div></div></div>
+  <div class=&quot;r&quot;><div><b>多成员层（只在草图里）</b><div class=&quot;d&quot;>StratumPanel 的注释里已经是「五问」结构，和系统页「分几层」那块用同一套写法就行。</div></div></div>
+</div>
+</section>
+
+</main>
+<script>
+const secs=[...document.querySelectorAll('main section')];const nav=document.getElementById('tabs');
+function show(i){secs.forEach((s,j)=>s.hidden=j!==i);[...nav.children].forEach((b,j)=>b.setAttribute('aria-selected',j===i));try{localStorage.setItem('pe-tab',i)}catch(e){}scrollTo(0,0)}
+secs.forEach((s,i)=>{const b=document.createElement('button');b.role='tab';b.textContent=s.dataset.t;b.onclick=()=>show(i);nav.appendChild(b)});
+let i0=0;try{i0=+localStorage.getItem('pe-tab')||0}catch(e){}show(Math.min(i0,secs.length-1));
+const nt=document.getElementById('nt');nt.onclick=()=>{const on=document.body.classList.toggle('notes');nt.setAttribute('aria-pressed',on);nt.textContent=on?'隐藏批注':'显示批注'};
+</script>
+</body>
+</html>
+"></iframe></section>
+<section data-i="2" hidden><iframe title="文件页" srcdoc="<!doctype html>
+<html lang=&quot;zh-CN&quot;>
+<head>
+<meta charset=&quot;utf-8&quot;>
+<meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1&quot;>
+<title>文件页对比</title>
+<style>
+:root{--bg:#f2f2f2;--card:#fff;--line:#d9d9d9;--ink:#222;--ink2:#555;--ink3:#9a9a9a;--hi:#2f6fde;--hibg:#eaf1fd;--ok:#1f9d6b;--red:#d03b3b;--amber:#a86a12;--note:#c2410c;--note-bg:#fff4ec}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 -apple-system,&quot;PingFang SC&quot;,sans-serif}
+.top{max-width:1100px;margin:0 auto;padding:16px 16px 4px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+h1{font-size:17px;margin:0}
+.top p{margin:0;flex:1;min-width:240px;font-size:12.5px;color:var(--ink3)}
+.btn{border:1px solid var(--line);background:#fff;border-radius:6px;padding:4px 10px;font:inherit;font-size:12.5px;cursor:pointer}
+.btn[aria-pressed=true]{background:var(--note-bg);border-color:#f3c3a3;color:var(--note)}
+.cols{max-width:1100px;margin:0 auto;padding:10px 16px 48px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;align-items:start}
+@media(max-width:820px){.cols{grid-template-columns:minmax(0,1fr)}}
+.lab{font-size:12.5px;color:var(--ink3);margin:0 0 6px 2px}.lab b{color:var(--ink);font-size:14px;margin-right:6px}
+.side{background:#fafafa;border:1.5px solid #bbb;border-radius:8px;overflow:hidden;max-width:440px}
+.sh{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line);background:#fff}
+.sh b{font-size:15px}.sh span{font-size:13px;color:var(--ink2)}
+.grp{display:flex;justify-content:space-between;padding:8px 14px;font-weight:600;background:#fff}
+.grp span{font-weight:400;color:var(--ink3)}
+.legend{padding:2px 14px 10px;font-size:12px;color:var(--ink3);background:#fff;border-bottom:1px solid var(--line)}
+.stat{padding:8px 14px;font-size:13px;color:var(--ink2);border-bottom:1px solid var(--line);display:flex;gap:12px;flex-wrap:wrap}
+.red{color:var(--red)}
+.tree{padding:4px 0 10px}
+.row{display:flex;align-items:center;gap:6px;padding:3px 14px 3px calc(14px + var(--d,0)*16px);font-size:13.5px;min-height:28px;cursor:default;position:relative}
+.row .car{width:10px;color:var(--ink3);font-size:10px;flex:none}
+.row .nm{flex:none;white-space:nowrap}
+.row .ct{color:var(--ink3);font-size:12px;flex:none}
+.row .own{margin-left:auto;color:var(--ink2);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:46%}
+.row.gray .nm,.row.gray .ct,.row.gray .own{color:#b5b5b5}
+.lng{font-size:12px;color:var(--red);font-weight:600;flex:none}
+/* B */
+.sum{background:#fff;padding:12px 14px;border-bottom:1px solid var(--line)}
+.sum .big{font-size:15px;font-weight:600}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.chip{font-size:12.5px;border:1px solid var(--line);border-radius:12px;padding:1px 9px;background:#fff;color:var(--ink2);cursor:pointer}
+.chip.ok{color:var(--ok);border-color:#bfe5d4;background:#f0faf5}
+.chip.am{color:var(--amber);border-color:#ecd3a8;background:#fdf7ec}
+.out{margin-top:8px;font-size:12.5px;color:var(--ink3)}
+.out a,.a{color:var(--hi);text-decoration:none;cursor:pointer}
+.colh{display:grid;grid-template-columns:1fr 40px 110px 52px;gap:6px;padding:6px 14px 2px;font-size:11.5px;color:var(--ink3)}
+.r2{display:grid;grid-template-columns:1fr 40px 110px 52px;gap:6px;align-items:center;padding:3px 14px 3px calc(14px + var(--d,0)*16px);font-size:13.5px;min-height:28px;position:relative}
+.r2 .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.r2 .car{display:inline-block;width:12px;color:var(--ink3);font-size:10px}
+.r2 .ct{color:var(--ink3);font-size:12px;text-align:right}
+.r2 .own{color:var(--ink2);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.r2 .own.mx{color:var(--ink3)}
+.r2 .mk{font-size:11.5px;color:var(--amber);text-align:right;white-space:nowrap}
+.r2.sel{background:var(--hibg)}
+.r2.sel .nm{color:var(--hi);font-weight:600}
+.tip{margin:2px 14px 6px calc(14px + var(--d,0)*16px);font-size:12px;background:#333;color:#fff;border-radius:5px;padding:4px 8px;display:inline-block}
+.foot{padding:8px 14px;border-top:1px solid var(--line);font-size:12.5px;color:var(--ink3);background:#fff}
+.foot div{display:flex;justify-content:space-between;padding:3px 0}
+.opt{margin:6px 0 8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:12.5px;color:var(--ink2)}
+.opt .btn[aria-pressed=true]{background:var(--hibg);border-color:#bcd0f5;color:var(--hi)}
+.after{margin-top:10px;max-width:440px;border:1.5px dashed #bbb;border-radius:8px;background:#fff;padding:10px 14px}
+.after .t{font-size:12px;color:var(--ink3);margin-bottom:4px}
+.after .n{font-weight:700;font-size:15px}.after .k{font-size:11.5px;border:1px solid var(--line);border-radius:4px;padding:0 5px;color:var(--ink2);margin-left:6px}
+.after .d{font-size:13px;color:var(--ink2);margin-top:4px}
+.note{display:none;margin:6px 14px;background:var(--note-bg);border-left:3px solid var(--note);color:var(--note);font-size:12px;padding:5px 9px;border-radius:0 5px 5px 0}
+body.notes .note{display:block}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class=&quot;top&quot;>
+  <h1>侧栏「文件」页 · 现在 / 调整后</h1>
+  <p>低保真。数据取自 h5p-arch-desk 当前版本：1922 个文件、1271 个已忽略、超长阈值 500 行；src 下各目录的文件数和超长数是现数的。调整后右栏下方可以切换「单击文件选中什么」的两种做法。</p>
+  <button class=&quot;btn&quot; id=&quot;nt&quot; aria-pressed=&quot;false&quot;>显示批注</button>
+</div>
+<div class=&quot;cols&quot;>
+
+<!-- ===== 现在 ===== -->
+<section>
+<p class=&quot;lab&quot;><b>现在</b>第二十九轮</p>
+<div class=&quot;side&quot;>
+  <div class=&quot;sh&quot;><b>文件</b><span>筛选 ▾</span></div>
+  <div class=&quot;grp&quot;>来源 · 只读 <span>结论指向它们 ▸</span></div>
+  <div class=&quot;grp&quot;>已由结构取代 <span>2 ▸</span></div>
+  <div class=&quot;legend&quot;>行尾数字 = 从这篇抽出的结论数；⚠ = 有段落改过、结论待复核</div>
+  <div class=&quot;note&quot;>原则的来源文档放在最上面；两组都收起时，图例仍在说明看不见的东西。</div>
+  <div class=&quot;stat&quot;><span>1922 个文件</span><span>忽略 1271</span><span class=&quot;red&quot;>超长 49</span></div>
+  <div class=&quot;note&quot;>未归属是 0，但只有大于 0 时才显示，好消息没写；「忽略 1271」占 66%，乍看像问题。超长 49 里有 10 个在已忽略的 tests 里。</div>
+  <div class=&quot;tree&quot;>
+    <div class=&quot;row gray&quot;><span class=&quot;car&quot;>▸</span><span class=&quot;nm&quot;>docs</span><span class=&quot;ct&quot;>119</span></div>
+    <div class=&quot;row gray&quot;><span class=&quot;car&quot;>▸</span><span class=&quot;nm&quot;>e2e</span><span class=&quot;ct&quot;>50</span></div>
+    <div class=&quot;row gray&quot;><span class=&quot;car&quot;>▸</span><span class=&quot;nm&quot;>model</span><span class=&quot;ct&quot;>295</span></div>
+    <div class=&quot;row&quot;><span class=&quot;car&quot;>▸</span><span class=&quot;nm&quot;>schema</span><span class=&quot;ct&quot;>1</span><span class=&quot;own&quot;>类型与 Schema</span></div>
+    <div class=&quot;row&quot;><span class=&quot;car&quot;>▸</span><span class=&quot;nm&quot;>scripts</span><span class=&quot;ct&quot;>61</span><span class=&quot;own&quot;></span><span class=&quot;lng&quot;>长3</span></div>
+    <div class=&quot;row&quot;><span class=&quot;car&quot;>▸</span><span class=&quot;nm&quot;>skills</span><span class=&quot;ct&quot;>4</span><span class=&quot;own&quot;>agent 接口</span></div>
+    <div class=&quot;row&quot;><span class=&quot;car&quot;>▸</span><span class=&quot;nm&quot;>src</span><span class=&quot;ct&quot;>542</span><span class=&quot;own&quot;></span><span class=&quot;lng&quot;>长31</span></div>
+    <div class=&quot;row gray&quot;><span class=&quot;car&quot;>▸</span><span class=&quot;nm&quot;>tests</span><span class=&quot;ct&quot;>794</span><span class=&quot;own&quot;></span><span class=&quot;lng&quot;>长10</span></div>
+    <div class=&quot;row&quot;><span class=&quot;car&quot;>▸</span><span class=&quot;nm&quot;>vite</span><span class=&quot;ct&quot;>39</span><span class=&quot;lng&quot;>长5</span><span class=&quot;own&quot;>接入层</span></div>
+    <div class=&quot;note&quot;>数字是文件数还是行数要猜；「长 N」时而紧跟数字（vite）、时而在最右（src）；没说多少行算长；已忽略的 tests 也标红。</div>
+    <div class=&quot;row gray&quot;><span class=&quot;car&quot;></span><span class=&quot;nm&quot;>.gitignore</span><span class=&quot;own&quot;>不属于任何模块</span></div>
+    <div class=&quot;row&quot;><span class=&quot;car&quot;></span><span class=&quot;nm&quot;>.mcp.json</span><span class=&quot;own&quot;>agent 接口</span></div>
+    <div class=&quot;row gray&quot;><span class=&quot;car&quot;></span><span class=&quot;nm&quot;>.prettierignore</span><span class=&quot;own&quot;>不属于任何模块</span></div>
+    <div class=&quot;row gray&quot;><span class=&quot;car&quot;></span><span class=&quot;nm&quot;>.prettierrc.json</span><span class=&quot;own&quot;>不属于任何模块</span></div>
+    <div class=&quot;row gray&quot;><span class=&quot;car&quot;></span><span class=&quot;nm&quot;>CLAUDE.md</span><span class=&quot;own&quot;>不属于任何模块</span></div>
+    <div class=&quot;row&quot;><span class=&quot;car&quot;></span><span class=&quot;nm&quot;>env.d.ts</span><span class=&quot;own&quot;>应用外壳与路由</span></div>
+    <div class=&quot;row gray&quot;><span class=&quot;car&quot;></span><span class=&quot;nm&quot;>eslint.config.js</span><span class=&quot;own&quot;>不属于任何模块</span></div>
+    <div class=&quot;row&quot;><span class=&quot;car&quot;></span><span class=&quot;nm&quot;>index.html</span><span class=&quot;own&quot;>应用外壳与路由</span></div>
+    <div class=&quot;row gray&quot;><span class=&quot;car&quot;></span><span class=&quot;nm&quot;>package-lock.json</span><span class=&quot;own&quot;>不属于任何…</span></div>
+    <div class=&quot;row gray&quot;><span class=&quot;car&quot;></span><span class=&quot;nm&quot;>package.json</span><span class=&quot;own&quot;>不属于任何模块</span></div>
+    <div class=&quot;row gray&quot;><span class=&quot;car&quot;></span><span class=&quot;nm&quot;>playwright.config.ts</span><span class=&quot;own&quot;>不属于任何…</span></div>
+    <div class=&quot;row gray&quot;><span class=&quot;car&quot;></span><span class=&quot;nm&quot;>README.md</span><span class=&quot;own&quot;>不属于任何模块</span></div>
+    <div class=&quot;row gray&quot;><span class=&quot;car&quot;></span><span class=&quot;nm&quot;>tsconfig.app.json</span><span class=&quot;own&quot;>不属于任何模块</span></div>
+    <div class=&quot;row gray&quot;><span class=&quot;car&quot;></span><span class=&quot;nm&quot;>tsconfig.json</span><span class=&quot;own&quot;>不属于任何模块</span></div>
+    <div class=&quot;row gray&quot;><span class=&quot;car&quot;></span><span class=&quot;nm&quot;>tsconfig.node.json</span><span class=&quot;own&quot;>不属于任何…</span></div>
+    <div class=&quot;row gray&quot;><span class=&quot;car&quot;></span><span class=&quot;nm&quot;>tsconfig.test.json</span><span class=&quot;own&quot;>不属于任何模块</span></div>
+    <div class=&quot;row&quot;><span class=&quot;car&quot;></span><span class=&quot;nm&quot;>vite.config.ts</span><span class=&quot;own&quot;>ModelSource 插件</span></div>
+    <div class=&quot;note&quot;>灰色既表示「已忽略」又配着「不属于任何模块」：主动排除和描述漏了混在一起；13 行同样的字是噪声。单击文件选中的是它所属的模块，行上看不出来。</div>
+  </div>
+</div>
+</section>
+
+<!-- ===== 调整后 ===== -->
+<section>
+<p class=&quot;lab&quot;><b>调整后</b>先说覆盖，再给对应，排除的收起</p>
+<div class=&quot;side&quot;>
+  <div class=&quot;sh&quot;><b>文件</b><span>筛选 ▾</span></div>
+  <div class=&quot;sum&quot;>
+    <div class=&quot;big&quot;>651 个文件在描述范围内</div>
+    <div class=&quot;chips&quot;><span class=&quot;chip ok&quot;>✓ 全部已归属</span><span class=&quot;chip&quot;>冲突 0</span><span class=&quot;chip am&quot;>超长 39 · 超过 500 行</span></div>
+    <div class=&quot;out&quot;>另有 1271 个不在描述范围（docs、e2e、model、tests、根目录配置）<a>见底部 ›</a></div>
+    <div class=&quot;note&quot;>第一眼回答「描述覆盖了代码没有」。每个标签可点，点了等于筛选；全部归属时明确写出来。被排除的降成一行说明。</div>
+  </div>
+  <div class=&quot;colh&quot;><span>名称</span><span style=&quot;text-align:right&quot;>文件</span><span>归属</span><span style=&quot;text-align:right&quot;>标记</span></div>
+  <div class=&quot;tree&quot; id=&quot;tree&quot;>
+    <div class=&quot;r2&quot;><span class=&quot;nm&quot;><span class=&quot;car&quot;>▸</span>schema</span><span class=&quot;ct&quot;>1</span><span class=&quot;own&quot;>类型与 Schema</span><span class=&quot;mk&quot;></span></div>
+    <div class=&quot;r2&quot;><span class=&quot;nm&quot;><span class=&quot;car&quot;>▸</span>scripts</span><span class=&quot;ct&quot;>61</span><span class=&quot;own mx&quot;>多个模块</span><span class=&quot;mk&quot;>超长 3</span></div>
+    <div class=&quot;r2&quot;><span class=&quot;nm&quot;><span class=&quot;car&quot;>▸</span>skills</span><span class=&quot;ct&quot;>4</span><span class=&quot;own&quot;>agent 接口</span><span class=&quot;mk&quot;></span></div>
+    <div class=&quot;r2&quot;><span class=&quot;nm&quot;><span class=&quot;car&quot;>▾</span>src</span><span class=&quot;ct&quot;>542</span><span class=&quot;own mx&quot;>多个模块</span><span class=&quot;mk&quot;>超长 31</span></div>
+    <div class=&quot;r2&quot; style=&quot;--d:1&quot;><span class=&quot;nm&quot;><span class=&quot;car&quot;>▸</span>components</span><span class=&quot;ct&quot;>288</span><span class=&quot;own&quot;>呈现层</span><span class=&quot;mk&quot;>超长 7</span></div>
+    <div class=&quot;r2&quot; style=&quot;--d:1&quot;><span class=&quot;nm&quot;><span class=&quot;car&quot;>▸</span>integration</span><span class=&quot;ct&quot;>3</span><span class=&quot;own&quot;>类型与 Schema</span><span class=&quot;mk&quot;></span></div>
+    <div class=&quot;r2&quot; style=&quot;--d:1&quot;><span class=&quot;nm&quot;><span class=&quot;car&quot;>▸</span>layout</span><span class=&quot;ct&quot;>28</span><span class=&quot;own&quot;>Layout</span><span class=&quot;mk&quot;>超长 5</span></div>
+    <div class=&quot;r2&quot; style=&quot;--d:1&quot;><span class=&quot;nm&quot;><span class=&quot;car&quot;>▾</span>model</span><span class=&quot;ct&quot;>154</span><span class=&quot;own&quot;>模型层</span><span class=&quot;mk&quot;>超长 13</span></div>
+    <div class=&quot;r2 sel&quot; style=&quot;--d:2&quot; id=&quot;pick&quot;><span class=&quot;nm&quot;><span class=&quot;car&quot;></span>index.ts</span><span class=&quot;ct&quot;>264 行</span><span class=&quot;own&quot;>模型层</span><span class=&quot;mk&quot;></span></div>
+    <div class=&quot;tip&quot; style=&quot;--d:2&quot; id=&quot;tip&quot;></div>
+    <div class=&quot;r2&quot; style=&quot;--d:2&quot;><span class=&quot;nm&quot;><span class=&quot;car&quot;></span>… 其余 153 个</span><span class=&quot;ct&quot;></span><span class=&quot;own&quot;></span><span class=&quot;mk&quot;></span></div>
+    <div class=&quot;r2&quot; style=&quot;--d:1&quot;><span class=&quot;nm&quot;><span class=&quot;car&quot;>▸</span>state</span><span class=&quot;ct&quot;>66</span><span class=&quot;own&quot;>视图状态层</span><span class=&quot;mk&quot;>超长 6</span></div>
+    <div class=&quot;r2&quot; style=&quot;--d:1&quot;><span class=&quot;nm&quot;><span class=&quot;car&quot;>▸</span>根文件 3 个</span><span class=&quot;ct&quot;>3</span><span class=&quot;own&quot;>应用外壳与路由</span><span class=&quot;mk&quot;></span></div>
+    <div class=&quot;r2&quot;><span class=&quot;nm&quot;><span class=&quot;car&quot;>▸</span>vite</span><span class=&quot;ct&quot;>39</span><span class=&quot;own&quot;>接入层</span><span class=&quot;mk&quot;>超长 5</span></div>
+    <div class=&quot;r2&quot;><span class=&quot;nm&quot;><span class=&quot;car&quot;>▸</span>根目录 4 个</span><span class=&quot;ct&quot;>4</span><span class=&quot;own mx&quot;>多个模块</span><span class=&quot;mk&quot;></span></div>
+    <div class=&quot;note&quot;>四列位置固定：名称 · 文件数 · 归属 · 标记。目录写文件数，文件写行数（带单位）。标记统一一种低调样式，只算描述范围内的文件。根目录零散文件合成一行，展开再看。</div>
+  </div>
+  <div class=&quot;foot&quot;>
+    <div><span>不在描述范围 · 1271 个</span><a class=&quot;a&quot;>展开 ▸</a></div>
+    <div style=&quot;padding-left:12px&quot;><span>docs 119 · e2e 50 · model 295 · tests 794 · 根目录配置 13</span></div>
+    <div><span>原则引用的文档（来源、已由结构取代）</span><a class=&quot;a&quot;>在原则页 ›</a></div>
+    <p class=&quot;note&quot; style=&quot;margin:6px 0 0&quot;>已忽略的整组沉到底部，写明是哪些；原则的来源文档移回原则页，这里只留一个入口。</p>
+  </div>
+</div>
+
+<div class=&quot;opt&quot;>单击文件选中什么（已定：选中文件）：<button class=&quot;btn&quot; data-o=&quot;file&quot; aria-pressed=&quot;true&quot;>选中文件</button><button class=&quot;btn&quot; data-o=&quot;mod&quot; aria-pressed=&quot;false&quot;>选中模块（现在的做法）</button></div>
+<div class=&quot;after&quot; id=&quot;after&quot;></div>
+</section>
+</div>
+<script>
+const nt=document.getElementById('nt');nt.onclick=()=>{const on=document.body.classList.toggle('notes');nt.setAttribute('aria-pressed',on);nt.textContent=on?'隐藏批注':'显示批注'};
+const V={
+ file:{tip:'单击：选中这个文件　·　「模型层 ›」跳到模块',after:'<div class=&quot;t&quot;>单击 index.ts 后，视图区的主语</div><div><span class=&quot;n&quot;>index.ts</span><span class=&quot;k&quot;>文件 · 264 行</span></div><div class=&quot;d&quot;>属于 <a class=&quot;a&quot;>模型层 ›</a>　·　模型层的对外入口</div><div class=&quot;d&quot; style=&quot;color:#9a9a9a&quot;>点到什么就选中什么；要看模块，点「模型层 ›」一步过去。</div>'},
+ mod:{tip:'单击：选中「模型层」　·　双击：打开文件',after:'<div class=&quot;t&quot;>单击 index.ts 后，视图区的主语</div><div><span class=&quot;n&quot;>模型层</span><span class=&quot;k&quot;>层</span></div><div class=&quot;d&quot;>文件页保持 index.ts 高亮；要看文件本身，双击或点行尾「打开」。</div><div class=&quot;d&quot; style=&quot;color:#9a9a9a&quot;>主语跳到模块，悬停提示是唯一的线索。</div>'}};
+function setO(o){document.getElementById('tip').textContent=V[o].tip;document.getElementById('after').innerHTML=V[o].after;document.querySelectorAll('.opt .btn').forEach(b=>b.setAttribute('aria-pressed',b.dataset.o===o))}
+document.querySelectorAll('.opt .btn').forEach(b=>b.onclick=()=>setO(b.dataset.o));setO('file');
+</script>
+</body>
+</html>
+"></iframe></section>
+<section data-i="3" hidden><iframe title="设计 · 改动 · 检视" srcdoc="<!doctype html>
+<html lang=&quot;zh-CN&quot;>
+<head>
+<meta charset=&quot;utf-8&quot;>
+<meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1&quot;>
+<title>设计三页对比</title>
+<style>
+:root{--bg:#f2f2f2;--card:#fff;--line:#d9d9d9;--ink:#222;--ink2:#555;--ink3:#999;--hi:#2f6fde;--hibg:#eaf1fd;--ok:#1f9d6b;--warn:#b7791f;--wbg:#fdf6e8;--red:#c43c3c;--note:#c2410c;--note-bg:#fff4ec}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 -apple-system,&quot;PingFang SC&quot;,sans-serif}
+header{position:sticky;top:0;z-index:2;background:#fafafa;border-bottom:1px solid var(--line);padding:12px 16px 0}
+.hrow{display:flex;gap:12px;align-items:center;flex-wrap:wrap;max-width:1200px;margin:0 auto}
+h1{font-size:17px;margin:0}
+.hrow p{margin:0;font-size:12.5px;color:var(--ink3);flex:1;min-width:240px}
+.btn{border:1px solid var(--line);background:#fff;border-radius:6px;padding:4px 10px;font:inherit;font-size:12.5px;cursor:pointer}
+.btn[aria-pressed=true]{background:var(--note-bg);border-color:#f3c3a3;color:var(--note)}
+nav{display:flex;gap:2px;max-width:1200px;margin:10px auto 0;overflow-x:auto}
+nav button{border:0;background:none;padding:8px 14px;font:inherit;color:var(--ink2);border-bottom:2px solid transparent;cursor:pointer;white-space:nowrap}
+nav button[aria-selected=true]{color:var(--ink);font-weight:600;border-bottom-color:var(--ink)}
+main{max-width:1200px;margin:0 auto;padding:14px 16px 48px}
+.q{background:#fff;border:1px dashed var(--line);border-radius:8px;padding:8px 12px;margin-bottom:12px;font-size:13px;color:var(--ink2)}
+.q b{color:var(--ink)}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;align-items:start}
+.cols>div{min-width:0}
+@media(max-width:860px){.cols{grid-template-columns:minmax(0,1fr)}}
+.lab{font-size:12.5px;color:var(--ink3);margin:0 0 6px 2px}.lab b{color:var(--ink);font-size:14px;margin-right:6px}
+.pane{border:1.5px solid #bbb;border-radius:8px;background:#fff;overflow:hidden}
+.pane.side{max-width:400px}
+.pane.wide{max-width:580px;background:#fafafa}
+.ph{padding:10px 14px;border-bottom:1px solid var(--line);font-weight:700;font-size:15px;background:#fff}
+.ph small{font-weight:400;color:var(--ink3);font-size:12.5px;margin-left:6px}
+.body{padding:10px 14px 14px}
+.wide .body{padding:10px}
+.card{background:#fff;border:1px solid var(--line);border-radius:7px;padding:10px 12px;margin-bottom:8px}
+.card h4{margin:0 0 5px;font-size:12.5px;color:var(--ink3);font-weight:600;display:flex;justify-content:space-between;gap:8px}
+.card h4 small{font-weight:400}
+.t{font-size:16px;font-weight:700}
+.pill{display:inline-block;font-size:12px;border-radius:10px;padding:0 8px;background:#fbefd9;color:#8a5a10;margin-left:6px;font-weight:600;vertical-align:2px}
+.m{color:var(--ink3);font-size:12.5px}
+.d{color:var(--ink2);font-size:13px}
+.a{color:var(--hi);font-size:12.5px;white-space:nowrap;cursor:pointer}
+.mono{font-family:ui-monospace,Menlo,monospace;font-size:12.5px;color:var(--ink3)}
+.box{background:#f0f1f4;border-radius:7px;padding:9px 11px;margin:6px 0}
+.ro{background:#f0f1f4;border-radius:7px;padding:9px 11px;font-size:13.5px;color:var(--ink);margin:4px 0 10px}
+.tag{display:inline-block;font-size:11.5px;border:1px solid #d8a35c;color:#9a5d12;border-radius:5px;padding:0 6px;margin-left:4px}
+.sec{margin:12px 0 4px;font-weight:600;font-size:13.5px}
+.sec small{font-weight:400;color:var(--ink3)}
+.dot{color:var(--warn);margin-right:6px}
+.it{padding:6px 0;border-top:1px solid #f0f0f0}
+.it:first-child{border-top:0}
+.it .h{font-size:13.5px}
+.it .h b{font-weight:600}
+.it .w{font-size:12.5px;color:var(--ink2);margin:2px 0 2px 14px}
+.it .acts{margin-left:14px;display:flex;gap:14px}
+.more{color:var(--hi);font-size:13px;margin:4px 0 8px}
+.foot{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border-top:1px solid var(--line);background:#fafafa;font-size:13px;color:var(--ink2)}
+.cta{border:0;border-radius:7px;background:#e8e9ec;color:#888;padding:6px 14px;font:inherit;font-size:13px}
+.cta.on{background:var(--hi);color:#fff}
+.steps{display:flex;gap:4px;margin:6px 0 4px}
+.steps span{flex:1;text-align:center;font-size:11.5px;color:var(--ink3);border-top:3px solid #ddd;padding-top:3px}
+.steps span.on{color:var(--ink);font-weight:600;border-top-color:var(--hi)}
+.warnbox{background:var(--wbg);border:1px solid #ecd3a8;border-radius:7px;padding:9px 11px;font-size:13px;color:#6b4a12;margin:6px 0}
+.warnbox b{color:#5a3c0c}
+.kv{display:grid;grid-template-columns:64px 1fr;gap:4px 10px;font-size:13px;margin-top:4px}
+.kv dt{color:var(--ink3)}.kv dd{margin:0}
+.seg{display:flex;border:1px solid var(--line);border-radius:7px;overflow:hidden;margin-bottom:10px;font-size:12.5px}
+.seg span{flex:1;text-align:center;padding:4px 6px;color:var(--ink2)}
+.seg span.on{background:var(--hibg);color:var(--hi);font-weight:600}
+.grp{margin-top:10px;font-size:12.5px;font-weight:600;color:var(--ink2);display:flex;justify-content:space-between}
+.grp span{font-weight:400;color:var(--ink3)}
+.r{display:flex;justify-content:space-between;gap:8px;padding:4px 0 4px 8px;font-size:13px;border-left:2px solid #eee;margin-left:2px}
+.r .x{color:var(--ink3);font-size:12px;white-space:nowrap}
+.bad{font-size:11px;color:var(--red);border:1px solid #efc4c4;border-radius:4px;padding:0 4px;margin-left:4px;white-space:nowrap}
+.chg{font-size:12px;color:var(--ink2);padding-left:8px;margin:-2px 0 2px 2px;border-left:2px solid #eee}
+.mods{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.mod{font-size:12.5px;border:1px solid var(--line);border-radius:5px;padding:1px 7px;background:#fff}
+.mod.gone{color:var(--ink3);border-style:dashed}
+.note{display:none;margin-top:6px;background:var(--note-bg);border-left:3px solid var(--note);color:var(--note);font-size:12px;padding:5px 9px;border-radius:0 5px 5px 0}
+body.notes .note{display:block}
+section[hidden]{display:none}
+.legend{font-size:12.5px;color:var(--ink3);padding:8px 4px}
+</style>
+</head>
+<body>
+<header>
+  <div class=&quot;hrow&quot;>
+    <h1>设计 · 改动 · 检视　现在 / 调整后</h1>
+    <p>低保真。数据是走查服务 5860 上设计「DeskState设计尝试」（desk-state）的真实内容：31 项检查单逐条采自页面，基线落后 583 个提交是现算的。先关着批注读一遍，再打开对照。</p>
+    <button class=&quot;btn&quot; id=&quot;nt&quot; aria-pressed=&quot;false&quot;>显示批注</button>
+  </div>
+  <nav id=&quot;tabs&quot;></nav>
+</header>
+<main>
+
+<!-- ============ 设计页 ============ -->
+<section data-t=&quot;设计页&quot;>
+<div class=&quot;q&quot;>读者的问题：<b>这个设计想干什么、改哪一块 · 走到哪一步、卡在哪、要我做什么 · 改了什么 · 基于哪一版、离现在多远</b></div>
+<div class=&quot;cols&quot;>
+<div><p class=&quot;lab&quot;><b>现在</b></p><div class=&quot;pane side&quot;>
+  <div class=&quot;ph&quot;>设计</div>
+  <div class=&quot;body&quot;>
+    <div class=&quot;m&quot;>‹ 全部设计</div>
+    <div style=&quot;margin:6px 0 2px&quot;><span class=&quot;t&quot;>DeskState设计尝试</span><span class=&quot;pill&quot;>起草中</span></div>
+    <div class=&quot;d&quot;>desk-state · 挂在编辑中的草图 · 1 张草图</div>
+    <div class=&quot;note&quot;>目标在 design.yaml 里有，没显示；「挂在编辑中的草图」读起来像状态，其实「编辑中的草图」是模块名。</div>
+    <div class=&quot;box&quot;>第 1 / 5 步 <b>起草</b> · 下一步：<br><span class=&quot;a&quot;>认可前检查 ›</span></div>
+    <div class=&quot;note&quot;>只有数字，看不出五步叫什么；不写卡在哪（31 项）。</div>
+    <div class=&quot;sec&quot;>草图 · 1</div>
+    <div class=&quot;box&quot; style=&quot;background:var(--hibg);display:flex;justify-content:space-between&quot;><span style=&quot;color:var(--hi)&quot;>编辑中的草图</span><span>6 个</span></div>
+    <div class=&quot;d&quot; style=&quot;padding-left:12px&quot;>实现前有效 · 不替换（这个挂载点没有长期约束）</div>
+    <div class=&quot;sec&quot;>▸ 设计记录</div>
+    <div class=&quot;d&quot;>决定 0 · 血缘 0 · 待定 0</div>
+    <div class=&quot;sec&quot;>图解</div>
+    <div class=&quot;d&quot;>单个模块在图解标签里「重新讲 ›」</div>
+    <div class=&quot;note&quot;>有效期、全零的记录、一句操作说明占了下半页；基线落后 583 个提交一个字没提。</div>
+  </div>
+</div></div>
+<div><p class=&quot;lab&quot;><b>调整后</b></p><div class=&quot;pane side&quot;>
+  <div class=&quot;ph&quot;>设计</div>
+  <div class=&quot;body&quot;>
+    <div class=&quot;m&quot;>‹ 全部设计</div>
+    <div style=&quot;margin:6px 0 2px&quot;><span class=&quot;t&quot;>DeskState设计尝试</span><span class=&quot;pill&quot;>起草中</span></div>
+    <div class=&quot;d&quot; style=&quot;font-size:14px;color:var(--ink)&quot;>尝试梳理并调整当前的草图设计</div>
+    <div class=&quot;m&quot;>改 DeskState › 编辑中的草图 的内部 · 1 张草图 · 6 个模块</div>
+    <div class=&quot;note&quot;>目标放第一行；模块名带上父路径，不再和「草图」撞车。</div>
+    <div class=&quot;card&quot; style=&quot;margin-top:10px&quot;>
+      <h4>进度</h4>
+      <div class=&quot;steps&quot;><span class=&quot;on&quot;>起草</span><span>认可</span><span>任务单</span><span>实现</span><span>归档</span></div>
+      <div class=&quot;d&quot; style=&quot;margin-top:6px&quot;>认可前要处理 <b>23 处</b>，都来自基线过旧 <span class=&quot;a&quot;>看改动 ›</span></div>
+    </div>
+    <div class=&quot;warnbox&quot;><b>基线落后 583 个提交</b>（02b0217 · 2026-11-08）。这个设计还没有改动，23 处分歧都因为当前版本后来改了这一块。<br><span class=&quot;a&quot;>把「对齐到当前版本」交给智能体 ›</span></div>
+    <div class=&quot;note&quot;>最大的风险和最省事的出路放在一起：草图和基线一样，没改过东西，对齐一次就能清掉大部分分歧。</div>
+    <div class=&quot;card&quot;>
+      <h4>改了什么</h4>
+      <div class=&quot;d&quot;>还没有改动：草图和基线相同</div>
+    </div>
+    <div class=&quot;card&quot;>
+      <h4>草图 <small>1</small></h4>
+      <div style=&quot;display:flex;justify-content:space-between&quot;><span>DeskState › 编辑中的草图</span><span class=&quot;m&quot;>6 个模块 ›</span></div>
+    </div>
+    <div class=&quot;m&quot;>▸ 细节：实现前有效、不替换已有约束；设计记录暂无</div>
+    <div class=&quot;note&quot;>有效期和记录收进一行细节；图解那句操作说明删掉。</div>
+  </div>
+</div></div>
+</div></section>
+
+<!-- ============ 改动页 ============ -->
+<section data-t=&quot;改动页&quot;>
+<div class=&quot;q&quot;>读者的问题：<b>能不能认可、还差多少 · 哪些要我定、哪些智能体在改 · 每件事两边各是什么 · 这次设计改了什么</b></div>
+<div class=&quot;cols&quot;>
+<div><p class=&quot;lab&quot;><b>现在</b></p><div class=&quot;pane side&quot;>
+  <div class=&quot;ph&quot;>改动</div>
+  <div class=&quot;body&quot;>
+    <div class=&quot;seg&quot;><span class=&quot;on&quot;>我改了什么 · 相对基线</span><span>实现还差什么 · 相对当前版本</span></div>
+    <div><b style=&quot;color:var(--warn)&quot;>认可前还差 31 项</b> <span class=&quot;m&quot;>只显示 · 由智能体处理</span></div>
+    <div class=&quot;it&quot;><div class=&quot;h&quot;><span class=&quot;dot&quot;>●</span><b>校验</b> · 关系「rel.ch.session-pl…</div><div class=&quot;w&quot;>待智能体改正草图</div><div class=&quot;acts&quot;><span class=&quot;a&quot;>在图上定位</span><span class=&quot;a&quot;>依据 ›</span><span class=&quot;a&quot;>复制引用</span></div></div>
+    <div class=&quot;it&quot;><div class=&quot;h&quot;><span class=&quot;dot&quot;>●</span><b>校验</b> · 关系「rel.v4.sketch-co…</div><div class=&quot;w&quot;>待智能体改正草图</div><div class=&quot;acts&quot;><span class=&quot;a&quot;>在图上定位</span><span class=&quot;a&quot;>依据 ›</span><span class=&quot;a&quot;>复制引用</span></div></div>
+    <div class=&quot;it&quot;><div class=&quot;h&quot;><span class=&quot;dot&quot;>●</span><b>校验</b> · 关系「rel.v4.elements-…</div><div class=&quot;w&quot;>待智能体改正草图</div><div class=&quot;acts&quot;><span class=&quot;a&quot;>在图上定位</span><span class=&quot;a&quot;>依据 ›</span><span class=&quot;a&quot;>复制引用</span></div></div>
+    <div class=&quot;it&quot;><div class=&quot;h&quot;><span class=&quot;dot&quot;>●</span><b>校验</b> · 关系「rel.ed.command…</div><div class=&quot;w&quot;>待智能体改正草图</div><div class=&quot;acts&quot;><span class=&quot;a&quot;>在图上定位</span><span class=&quot;a&quot;>依据 ›</span><span class=&quot;a&quot;>复制引用</span></div></div>
+    <div class=&quot;it&quot;><div class=&quot;h&quot;><span class=&quot;dot&quot;>●</span><b>校验</b> · 关系「rel.ed.reload-edi…</div><div class=&quot;w&quot;>待智能体改正草图</div><div class=&quot;acts&quot;><span class=&quot;a&quot;>在图上定位</span><span class=&quot;a&quot;>依据 ›</span><span class=&quot;a&quot;>复制引用</span></div></div>
+    <div class=&quot;more&quot;>还有 3 条</div>
+    <div class=&quot;it&quot;><div class=&quot;h&quot;><span class=&quot;dot&quot;>●</span><b>基线之后已变</b> · AI 回合与撤回…</div><div class=&quot;w&quot;>待在对话里定：按当前版本更新，或保留草图写法（智能体记录）</div><div class=&quot;acts&quot;><span class=&quot;a&quot;>在图上定位</span><span class=&quot;a&quot;>依据 ›</span><span class=&quot;a&quot;>复制引用</span></div></div>
+    <div class=&quot;it&quot;><div class=&quot;h&quot;><span class=&quot;dot&quot;>●</span><b>基线之后已变</b> · 对话会话（stat…</div><div class=&quot;w&quot;>待在对话里定：按当前版本更新，或保留草图写法（智能体记录）</div><div class=&quot;acts&quot;><span class=&quot;a&quot;>在图上定位</span><span class=&quot;a&quot;>依据 ›</span><span class=&quot;a&quot;>复制引用</span></div></div>
+    <div class=&quot;it&quot;><div class=&quot;h&quot;><span class=&quot;dot&quot;>●</span><b>基线之后已变</b> · 编辑会话（stat…</div><div class=&quot;w&quot;>待在对话里定：按当前版本更新，或保留草图写法（智能体记录）</div><div class=&quot;acts&quot;><span class=&quot;a&quot;>在图上定位</span><span class=&quot;a&quot;>依据 ›</span><span class=&quot;a&quot;>复制引用</span></div></div>
+    <div class=&quot;it&quot;><div class=&quot;h&quot;><span class=&quot;dot&quot;>●</span><b>基线之后已变</b> · 关系 rel.ch.ap…</div><div class=&quot;w&quot;>待在对话里定：按当前版本更新，或保留草图写法（智能体记录）</div><div class=&quot;acts&quot;><span class=&quot;a&quot;>在图上定位</span><span class=&quot;a&quot;>依据 ›</span><span class=&quot;a&quot;>复制引用</span></div></div>
+    <div class=&quot;it&quot;><div class=&quot;h&quot;><span class=&quot;dot&quot;>●</span><b>基线之后已变</b> · 关系 rel.ch.ses…</div><div class=&quot;w&quot;>待在对话里定：按当前版本更新，或保留草图写法（智能体记录）</div><div class=&quot;acts&quot;><span class=&quot;a&quot;>在图上定位</span><span class=&quot;a&quot;>依据 ›</span><span class=&quot;a&quot;>复制引用</span></div></div>
+    <div class=&quot;more&quot;>还有 18 条</div>
+    <div class=&quot;m&quot; style=&quot;margin-top:6px&quot;>…（往下翻过整张清单）还没有改动：草图由智能体写入后，这里列出改了什么。</div>
+    <div class=&quot;note&quot;>8 条「校验」的关系，和「基线之后已变」里的 8 条是同一批（rel.ch.session-place、rel.v4.sketch-commands……），同一件事算了两遍，31 项实际是 23 处。关系写成截断的 id；「待…」和三个动作每条重复。真正的「改了什么」（这里是 0）压在最底下。</div>
+  </div>
+  <div class=&quot;foot&quot;><span>还有 31 项要先处理</span><button class=&quot;cta&quot;>设计认可</button></div>
+</div></div>
+
+<div><p class=&quot;lab&quot;><b>调整后</b></p><div class=&quot;pane side&quot;>
+  <div class=&quot;ph&quot;>改动</div>
+  <div class=&quot;body&quot;>
+    <div class=&quot;seg&quot;><span class=&quot;on&quot;>我改了什么 · 相对基线</span><span>实现还差什么 · 相对当前版本</span></div>
+    <div class=&quot;card&quot;>
+      <h4>改了什么</h4>
+      <div class=&quot;d&quot;>还没有改动：草图和基线相同</div>
+    </div>
+    <div class=&quot;card&quot;>
+      <h4>认可前要处理 <small>23 处 · 等你定 23 · 智能体在改 0</small></h4>
+      <div class=&quot;warnbox&quot; style=&quot;margin-top:2px&quot;>23 处都是同一个原因：<b>当前版本后来改了这一块</b>（基线落后 583 个提交），而草图还是旧样子。<br>一句话处理：<span class=&quot;a&quot;>让智能体把草图对齐到当前版本 ›</span><br><span class=&quot;m&quot;>要保留草图写法的，逐条在对话里说。</span></div>
+      <div class=&quot;note&quot;>先给原因和一键出路，再给明细。「校验」并进对应的那一处，标「接不上」，不再单独计数。</div>
+
+      <div class=&quot;grp&quot;>当前版本已去掉的模块 <span>3</span></div>
+      <div class=&quot;r&quot;><span>AI 回合与撤回 · 对话会话 · 编辑会话</span><span class=&quot;x&quot;>草图里还在</span></div>
+
+      <div class=&quot;grp&quot;>当前版本已去掉、草图还在的关系 <span>15</span></div>
+      <div class=&quot;r&quot;><span>AI 回合与撤回 → 确认、编辑会话、草图寻址、引用节点清理、草图布局<span class=&quot;bad&quot;>接不上</span>、草图核验</span><span class=&quot;x&quot;>6</span></div>
+      <div class=&quot;r&quot;><span>编辑操作 → 编辑会话、dispatch 与操作<span class=&quot;bad&quot;>接不上</span>、草图布局<span class=&quot;bad&quot;>接不上</span></span><span class=&quot;x&quot;>3</span></div>
+      <div class=&quot;r&quot;><span>编辑会话的派生 → 编辑会话、草图布局<span class=&quot;bad&quot;>接不上</span></span><span class=&quot;x&quot;>2</span></div>
+      <div class=&quot;r&quot;><span>草图写回同步 → 编辑会话</span><span class=&quot;x&quot;>1</span></div>
+      <div class=&quot;r&quot;><span>编辑会话 → 草图编辑</span><span class=&quot;x&quot;>1</span></div>
+      <div class=&quot;r&quot;><span>dispatch 与操作 → 编辑操作<span class=&quot;bad&quot;>接不上</span></span><span class=&quot;x&quot;>1</span></div>
+      <div class=&quot;r&quot;><span>节点与边 → 编辑操作<span class=&quot;bad&quot;>接不上</span></span><span class=&quot;x&quot;>1</span></div>
+
+      <div class=&quot;grp&quot;>两边写法不同的关系 <span>5</span></div>
+      <div class=&quot;r&quot;><span>→ 编辑操作</span><span class=&quot;x&quot;>起点</span></div>
+      <div class=&quot;chg&quot;>当前：编辑层　草图：画布与手势<span class=&quot;bad&quot;>接不上</span></div>
+      <div class=&quot;chg&quot;>当前：面包屑　草图：身份区</div>
+      <div class=&quot;r&quot;><span>→ 改动项与恢复操作</span><span class=&quot;x&quot;>起点</span></div>
+      <div class=&quot;chg&quot;>当前：编辑操作　草图：AI 回合与撤回</div>
+      <div class=&quot;r&quot;><span>对话会话 → 对话的模型；草图写回同步 → 草图写回<span class=&quot;bad&quot;>接不上</span></span><span class=&quot;x&quot;>2</span></div>
+      <div class=&quot;chg&quot;>两边显示的名称一样，差别不在名称上 <span class=&quot;a&quot;>依据 ›</span></div>
+      <div class=&quot;note&quot;>按模块归拢，对象写名字；「改」直接写两边各是什么，用来做决定。单击一行 = 在图上定位，「依据」「复制」放悬停。两条名称看起来一样的，要说明差在哪，否则人会以为是误报。</div>
+    </div>
+    <div class=&quot;card&quot;>
+      <h4>认可前还要做</h4>
+      <div class=&quot;d&quot;>说一说：用你的话把这个设计说一遍 <span class=&quot;a&quot;>去说 ›</span></div>
+    </div>
+  </div>
+  <div class=&quot;foot&quot;><span>还有 23 处要先处理</span><button class=&quot;cta&quot;>设计认可</button></div>
+</div></div>
+</div></section>
+
+<!-- ============ 检视 ============ -->
+<section data-t=&quot;草图检视（本张）&quot;>
+<div class=&quot;q&quot;>读者的问题：<b>这张在设计什么 · 和当前版本比改了什么 · 里面怎么组织 · 对外的约定（本张不改） · 去哪看当前版本</b></div>
+<div class=&quot;cols&quot;>
+<div><p class=&quot;lab&quot;><b>现在</b></p><div class=&quot;pane wide&quot;>
+  <div class=&quot;ph&quot;>视图状态层 › DeskState › 编辑中的草图 <span class=&quot;mono&quot;>state.desk.edit</span> <small>核心</small></div>
+  <div class=&quot;body&quot;>
+    <div class=&quot;card&quot;>
+      <div><span class=&quot;t&quot;>编辑中的草图</span> <span class=&quot;m&quot; style=&quot;font-weight:600&quot;>本张 · 挂载模块</span></div>
+      <div class=&quot;mono&quot; style=&quot;margin:4px 0 8px&quot;>state.desk.edit</div>
+      <div class=&quot;d&quot;>职责 <span class=&quot;m&quot;>（属上一层）</span></div>
+      <div class=&quot;ro&quot;>编辑会话（EditSession 的持有者，方案 C）：只持有会话的引用，并且是唯一的赋值处；手势、撤销 / 重做、AI 回合与撤回都经它进入。会话的类型与纯转移函数（begin / apply / undo / redo / saved / replay、AI 回合与撤回）归规则层 state.transition.session，真正改草图的部分仍交给 model.intent.edit。组内按角色分三层、只许向下：写入口（编辑操作）→ 派生（只读：画布数据、两级校验、对比、面板查询）与写回（经 ModelWriter 落盘，结果交还写入口，自己不给会话赋值）。不负责视图状态（交给浏览组），不直接发请求。<br><span class=&quot;tag&quot;>取自当前版本</span></div>
+      <div class=&quot;d&quot;>原则 <span class=&quot;m&quot;>（对内的一面，属本张）</span></div>
+      <div class=&quot;ro&quot;>按角色切三件：编辑操作是写入口（持有会话、唯一赋值），草图派生只读，草图写回只同步外界、结果交还写入口；会话的值与转移规则在规则层 state.transition.session，真正改草图在 model.intent.edit。三件都只向下依赖规则层与模型层。<br><span class=&quot;tag&quot;>取自当前版本</span></div>
+      <div class=&quot;note&quot;>「属上一层」「对内的一面，属本张」「本张 · 挂载模块」是归属元数据；两个橙色标签意思只是「没改写，沿用当前版本」。职责后半段和原则说的是同一件事。</div>
+    </div>
+    <div class=&quot;card&quot;>
+      <div><span class=&quot;t&quot; style=&quot;font-size:15px&quot;>分层</span> <span class=&quot;m&quot;>「编辑中的草图」对子模块的分类</span></div>
+      <div class=&quot;d&quot; style=&quot;margin-top:6px&quot;>本张没有声明分层。</div>
+      <div class=&quot;note&quot;>子模块清单整个没有；原则说「切三件」，这里说「没声明分层」，矛盾没提示。设计目标、改了什么都没有。</div>
+    </div>
+    <div class=&quot;a&quot; style=&quot;padding:4px&quot;>参照当前版本描述 ›</div>
+    <div class=&quot;legend&quot;>角标：新 新增 · 改 修改 · 合 合并 · 拆 拆分 · 移 移动（降级 / 升级 / 移入） ·</div>
+  </div>
+</div></div>
+
+<div><p class=&quot;lab&quot;><b>调整后</b></p><div class=&quot;pane wide&quot;>
+  <div class=&quot;ph&quot;>视图状态层 › DeskState › 编辑中的草图 <small>草图 · 本张</small></div>
+  <div class=&quot;body&quot;>
+    <div class=&quot;card&quot;>
+      <h4>这张在设计什么</h4>
+      <div class=&quot;d&quot; style=&quot;color:var(--ink)&quot;>设计「DeskState设计尝试」<span class=&quot;pill&quot;>起草中</span> 里，<b>编辑中的草图</b>的内部怎么组织</div>
+      <div class=&quot;m&quot;>目标：尝试梳理并调整当前的草图设计</div>
+    </div>
+    <div class=&quot;card&quot;>
+      <h4>和当前版本比</h4>
+      <div class=&quot;d&quot;>这张还没有改动。当前版本后来<b>去掉了其中 3 个模块</b>（AI 回合与撤回、对话会话、编辑会话），草图里还在 <span class=&quot;a&quot;>看改动 ›</span></div>
+      <div class=&quot;note&quot;>设计里最要紧的是差别：没改写「还没有改动」，再说当前版本那边动了什么。</div>
+    </div>
+    <div class=&quot;card&quot;>
+      <h4>里面怎么组织 <small>6 个模块</small></h4>
+      <div class=&quot;d&quot; style=&quot;color:var(--ink)&quot;>按角色切三件、只许向下：写入口 → 派生（只读）→ 写回（只同步外界、结果交还写入口）</div>
+      <dl class=&quot;kv&quot; style=&quot;margin-top:8px&quot;>
+        <dt>写入口</dt><dd><span class=&quot;mod&quot;>编辑操作</span></dd>
+        <dt>派生</dt><dd><span class=&quot;mod&quot;>编辑会话的派生</span></dd>
+        <dt>写回</dt><dd><span class=&quot;mod&quot;>草图写回同步</span></dd>
+        <dt>没归入</dt><dd><span class=&quot;mods&quot; style=&quot;display:inline-flex;margin:0&quot;><span class=&quot;mod gone&quot;>编辑会话</span><span class=&quot;mod gone&quot;>AI 回合与撤回</span><span class=&quot;mod gone&quot;>对话会话</span></span> <span class=&quot;m&quot;>当前版本已去掉</span></dd>
+      </dl>
+      <div class=&quot;warnbox&quot; style=&quot;margin-top:8px&quot;>文字说「切三件」，草图里还没声明这三组。</div>
+      <div class=&quot;note&quot;>原「原则」变成一句组织方式，紧跟子模块清单。分组是按原则文字推的示意；结构没声明时给一行提示，不再放空的「分层」卡片。</div>
+    </div>
+    <div class=&quot;card&quot;>
+      <h4>对外的约定 <small>上一层定的，本张不改 · 沿用当前版本</small></h4>
+      <div class=&quot;d&quot; style=&quot;color:var(--ink)&quot;>编辑会话的持有者：手势、撤销 / 重做、AI 回合与撤回都经它进入，是会话唯一的赋值处。 <span class=&quot;a&quot;>全文 ▸</span></div>
+      <dl class=&quot;kv&quot;><dt>不负责</dt><dd>视图状态（交给浏览组）· 直接发请求</dd><dt>可依赖</dt><dd>规则层、模型层</dd></dl>
+      <div class=&quot;note&quot;>一句职责 + 不负责 + 可依赖；「沿用当前版本」写成小字，不用橙色标签。「属上一层 / 属本张」只放悬停。</div>
+    </div>
+    <div class=&quot;a&quot; style=&quot;padding:4px&quot;>当前版本里的「编辑中的草图」›</div>
+    <div class=&quot;note&quot; style=&quot;margin:4px&quot;>角标图例移到画布的图例浮层，不常挂在面板底部。</div>
+  </div>
+</div></div>
+</div></section>
+
+</main>
+<script>
+const secs=[...document.querySelectorAll('main section')],nav=document.getElementById('tabs');
+function show(i){secs.forEach((s,j)=>s.hidden=j!==i);[...nav.children].forEach((b,j)=>b.setAttribute('aria-selected',j===i));try{localStorage.setItem('pd-tab',i)}catch(e){}}
+secs.forEach((s,i)=>{const b=document.createElement('button');b.textContent=s.dataset.t;b.onclick=()=>show(i);nav.appendChild(b)});
+let i0=0;try{i0=+localStorage.getItem('pd-tab')||0}catch(e){}show(Math.min(i0,secs.length-1));
+const nt=document.getElementById('nt');nt.onclick=()=>{const on=document.body.classList.toggle('notes');nt.setAttribute('aria-pressed',on);nt.textContent=on?'隐藏批注':'显示批注'};
+</script>
+</body>
+</html>
+"></iframe></section>
+<section data-i="4" hidden><iframe title="目标 / 原则 / 结论" srcdoc="<!doctype html>
+<html lang=&quot;zh-CN&quot;>
+<head>
+<meta charset=&quot;utf-8&quot;>
+<meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1&quot;>
+<title>目标与原则解读对比</title>
+<style>
+:root{--bg:#f2f2f2;--line:#d9d9d9;--ink:#222;--ink2:#555;--ink3:#999;--hi:#2f6fde;--hibg:#eaf1fd;--ok:#1f9d6b;--warn:#b7791f;--wbg:#fdf6e8;--del:#fbe4e4;--ins:#e2f5ea;--note:#c2410c;--note-bg:#fff4ec}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 -apple-system,&quot;PingFang SC&quot;,sans-serif}
+header{position:sticky;top:0;z-index:2;background:#fafafa;border-bottom:1px solid var(--line);padding:12px 16px 0}
+.hrow{display:flex;gap:12px;align-items:center;flex-wrap:wrap;max-width:1240px;margin:0 auto}
+h1{font-size:17px;margin:0}
+.hrow p{margin:0;font-size:12.5px;color:var(--ink3);flex:1;min-width:240px}
+.btn{border:1px solid var(--line);background:#fff;border-radius:6px;padding:4px 10px;font:inherit;font-size:12.5px;cursor:pointer}
+.btn[aria-pressed=true]{background:var(--note-bg);border-color:#f3c3a3;color:var(--note)}
+nav{display:flex;gap:2px;max-width:1240px;margin:10px auto 0;overflow-x:auto}
+nav button{border:0;background:none;padding:8px 14px;font:inherit;color:var(--ink2);border-bottom:2px solid transparent;cursor:pointer;white-space:nowrap}
+nav button[aria-selected=true]{color:var(--ink);font-weight:600;border-bottom-color:var(--ink)}
+main{max-width:1240px;margin:0 auto;padding:14px 16px 48px}
+.q{background:#fff;border:1px dashed var(--line);border-radius:8px;padding:8px 12px;margin-bottom:12px;font-size:13px;color:var(--ink2)}
+.q b{color:var(--ink)}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;align-items:start}
+.cols>div{min-width:0}
+@media(max-width:900px){.cols{grid-template-columns:minmax(0,1fr)}}
+.lab{font-size:12.5px;color:var(--ink3);margin:0 0 6px 2px}.lab b{color:var(--ink);font-size:14px;margin-right:6px}
+.pane{border:1.5px solid #bbb;border-radius:8px;background:#fafafa;overflow:hidden;max-width:580px}
+.ph{display:flex;gap:8px;align-items:baseline;padding:10px 14px;border-bottom:1px solid var(--line);background:#fff;flex-wrap:wrap}
+.ph .n{font-weight:700;font-size:16px}.ph .id{font-family:ui-monospace,Menlo,monospace;color:var(--ink3);font-size:12.5px}
+.tabs{display:flex;gap:6px;padding:6px 12px;border-bottom:1px solid var(--line);background:#fff;font-size:13.5px}
+.tabs span{padding:3px 10px;border-radius:6px;color:var(--ink2)}.tabs .on{background:var(--hibg);color:var(--hi);font-weight:600}
+.tabs .w{color:var(--warn)}
+.body{padding:10px}
+.card{background:#fff;border:1px solid var(--line);border-radius:7px;padding:10px 12px;margin-bottom:8px}
+.card h4{margin:0 0 5px;font-size:12.5px;color:var(--ink3);font-weight:600;display:flex;justify-content:space-between;gap:8px}
+.card h4 small{font-weight:400}
+.kind{font-size:12.5px;color:var(--ink3);margin-bottom:4px}
+.lead{font-weight:600;font-size:15px;line-height:1.5}
+.m{color:var(--ink3);font-size:12.5px}
+.d{color:var(--ink2);font-size:13px}
+.a{color:var(--hi);font-size:12.5px;white-space:nowrap;cursor:pointer}
+.row{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-top:1px solid #f0f0f0;font-size:13.5px}
+.row:first-of-type{border-top:0}
+.row .x{color:var(--ink3);font-size:12.5px;white-space:nowrap}
+.chips{display:flex;flex-wrap:wrap;gap:5px;margin:4px 0 8px}
+.chip{font-size:12px;border:1px solid var(--line);border-radius:11px;padding:0 8px;color:var(--ink2);background:#fff;white-space:nowrap}
+.chip.on{background:var(--hibg);border-color:#bcd0f5;color:var(--hi)}
+.raw{font-size:12.5px;color:var(--ink2);line-height:1.6;word-break:break-all}
+.ev{padding:8px 0;border-top:1px solid #eee}
+.ev .dt{font-size:12px;color:var(--ink3)}
+.bar{display:grid;grid-template-columns:96px 1fr 30px;gap:8px;align-items:center;font-size:13px;padding:3px 0}
+.bar i{display:block;height:8px;border-radius:4px;background:#9db7e6}
+.bar .eg{grid-column:2/4;font-size:12px;color:var(--ink3);margin-top:-2px}
+.ins{background:var(--ins);border-radius:3px;padding:0 2px}
+.del{background:var(--del);border-radius:3px;padding:0 2px;text-decoration:line-through;color:#8a3a3a}
+.diff{font-size:13px;color:var(--ink2);margin:3px 0 3px 10px}
+.sum{font-size:13px;margin:6px 0 8px;color:var(--ink2)}
+.note{display:none;margin-top:6px;background:var(--note-bg);border-left:3px solid var(--note);color:var(--note);font-size:12px;padding:5px 9px;border-radius:0 5px 5px 0}
+body.notes .note{display:block}
+section[hidden]{display:none}
+.path{font-size:13px}
+.path span{color:var(--ink3)}
+</style>
+</head>
+<body>
+<header>
+  <div class=&quot;hrow&quot;>
+    <h1>目标 · 原则 · 结论的主语解读　现在 / 调整后</h1>
+    <p>低保真。内容取自走查服务 5860 上 h5p-arch-desk 的真实面板：目标「感知」GO1、原则「心智模型优先」SP1、结论「两个对比」0002·2。原则按主题的分布是从描述里现算的（110 条现行结论）。</p>
+    <button class=&quot;btn&quot; id=&quot;nt&quot; aria-pressed=&quot;false&quot;>显示批注</button>
+  </div>
+  <nav id=&quot;tabs&quot;></nav>
+</header>
+<main>
+
+<!-- ===== 目标 · 支撑 ===== -->
+<section data-t=&quot;目标 · 支撑&quot;>
+<div class=&quot;q&quot;>读者的问题：<b>系统为了什么 · 不为了什么 · 靠哪几条原则 · 出处</b>　—— 这一页现在基本成立，只需小改。</div>
+<div class=&quot;cols&quot;>
+<div><p class=&quot;lab&quot;><b>现在</b></p><div class=&quot;pane&quot;>
+  <div class=&quot;ph&quot;><span class=&quot;n&quot;>感知</span><span class=&quot;id&quot;>GO1</span></div>
+  <div class=&quot;tabs&quot;><span class=&quot;on&quot;>支撑</span><span>履历</span><span>核对 <span class=&quot;w&quot;>⚠13</span></span></div>
+  <div class=&quot;body&quot;><div class=&quot;card&quot;>
+    <div class=&quot;kind&quot;>目标</div>
+    <div class=&quot;lead&quot;>让架构师在有限认知带宽内维持正确的系统心智模型</div>
+    <div class=&quot;d&quot; style=&quot;margin:6px 0 10px&quot;>不是：把全部信息摆出来让人自己过滤</div>
+    <h4>为了它的原则（4）</h4>
+    <div class=&quot;row&quot;><span>心智模型优先</span><span class=&quot;x&quot;>110 条</span></div>
+    <div class=&quot;row&quot;><span>有限带宽</span><span class=&quot;x&quot;>144 条</span></div>
+    <div class=&quot;row&quot;><span>事实不可隐藏</span><span class=&quot;x&quot;>90 条</span></div>
+    <div class=&quot;row&quot;><span>求全·求准·求少</span><span class=&quot;x&quot;>37 条</span></div>
+    <div class=&quot;note&quot;>结构清楚。「110 条」没说是什么；没写出处。「⚠13」挂在目标上，像是目标本身出了问题。</div>
+  </div></div>
+</div></div>
+<div><p class=&quot;lab&quot;><b>调整后</b></p><div class=&quot;pane&quot;>
+  <div class=&quot;ph&quot;><span class=&quot;n&quot;>感知</span><span class=&quot;id&quot;>GO1</span></div>
+  <div class=&quot;tabs&quot;><span class=&quot;on&quot;>支撑</span><span>履历</span><span>核对 <span class=&quot;w&quot;>13 待复核</span></span></div>
+  <div class=&quot;body&quot;><div class=&quot;card&quot;>
+    <div class=&quot;kind&quot;>目标 · 系统为了什么</div>
+    <div class=&quot;lead&quot;>让架构师在有限认知带宽内维持正确的系统心智模型</div>
+    <div class=&quot;d&quot; style=&quot;margin:6px 0 10px&quot;>不是：把全部信息摆出来让人自己过滤</div>
+    <h4>靠这 4 条原则 <small>各支撑多少条现行结论</small></h4>
+    <div class=&quot;row&quot;><span>心智模型优先</span><span class=&quot;x&quot;>110 条结论</span></div>
+    <div class=&quot;row&quot;><span>有限带宽</span><span class=&quot;x&quot;>144 条结论</span></div>
+    <div class=&quot;row&quot;><span>事实不可隐藏</span><span class=&quot;x&quot;>90 条结论</span></div>
+    <div class=&quot;row&quot;><span>求全·求准·求少</span><span class=&quot;x&quot;>37 条结论</span></div>
+    <div class=&quot;m&quot; style=&quot;margin-top:6px&quot;>出处 docs/system/README.md · 2. 目标 <span class=&quot;a&quot;>原文 ›</span></div>
+    <div class=&quot;note&quot;>只补单位和出处；核对标签写成「13 待复核」，说清是下游模块待复核，不是目标出错。</div>
+  </div></div>
+</div></div>
+</div></section>
+
+<!-- ===== 原则 · 支撑 ===== -->
+<section data-t=&quot;原则 · 支撑&quot;>
+<div class=&quot;q&quot;>读者的问题：<b>这条原则说什么 · 为了哪个目标 · 它在系统里落到哪些方面、分量多重 · 出处</b></div>
+<div class=&quot;cols&quot;>
+<div><p class=&quot;lab&quot;><b>现在</b></p><div class=&quot;pane&quot;>
+  <div class=&quot;ph&quot;><span class=&quot;n&quot;>心智模型优先</span><span class=&quot;id&quot;>SP1</span></div>
+  <div class=&quot;tabs&quot;><span class=&quot;on&quot;>支撑</span><span>履历</span><span>核对 <span class=&quot;w&quot;>⚠6</span></span></div>
+  <div class=&quot;body&quot;><div class=&quot;card&quot;>
+    <div class=&quot;kind&quot;>原则 · 系统级</div>
+    <div class=&quot;lead&quot;>每个功能要么帮架构师建立或纠正心智模型，要么帮他做一个结构决策，否则不做</div>
+    <h4 style=&quot;margin-top:10px&quot;>为了（1 条路径）</h4>
+    <div class=&quot;path&quot;><span>本条</span> → 感知</div>
+    <h4 style=&quot;margin-top:10px&quot;>基于它的结论 110 · <small>悬停一条看它的落点</small></h4>
+    <div class=&quot;row&quot;><span>一张草图一个挂载点</span><span class=&quot;x&quot;>6 个落点</span></div>
+    <div class=&quot;row&quot;><span>底稿从基线复制</span><span class=&quot;x&quot;>2 个落点</span></div>
+    <div class=&quot;row&quot;><span>两级校验</span><span class=&quot;x&quot;>第 2 版</span></div>
+    <div class=&quot;row&quot;><span>认可只看检查单</span><span class=&quot;x&quot;>第 2 版</span></div>
+    <div class=&quot;row&quot;><span>坏块只丢自己</span><span class=&quot;x&quot;>3 个落点</span></div>
+    <div class=&quot;row&quot;><span>引用宽进</span><span class=&quot;x&quot;>3 个落点</span></div>
+    <div class=&quot;row&quot;><span>机制图 SVG 不进 JSON</span><span class=&quot;x&quot;>2 个落点</span></div>
+    <div class=&quot;m&quot;>+103 条 · 另有已取代 27 条 ›</div>
+    <div class=&quot;note&quot;>110 条只露 7 条，且是按文件顺序的前 7 条（都属设计、对话），看不出这条原则主要落在哪；右列一会儿是落点数、一会儿是版本号；「本条 →」的路径写法和一句操作说明占位；没有出处。</div>
+  </div></div>
+</div></div>
+<div><p class=&quot;lab&quot;><b>调整后</b></p><div class=&quot;pane&quot;>
+  <div class=&quot;ph&quot;><span class=&quot;n&quot;>心智模型优先</span><span class=&quot;id&quot;>SP1</span></div>
+  <div class=&quot;tabs&quot;><span class=&quot;on&quot;>支撑</span><span>履历</span><span>核对 <span class=&quot;w&quot;>6 待复核</span></span></div>
+  <div class=&quot;body&quot;><div class=&quot;card&quot;>
+    <div class=&quot;kind&quot;>原则 · 系统级 · 为了 <span class=&quot;a&quot;>感知 ›</span></div>
+    <div class=&quot;lead&quot;>每个功能要么帮架构师建立或纠正心智模型，要么帮他做一个结构决策，否则不做</div>
+    <h4 style=&quot;margin-top:12px&quot;>落到哪些方面 <small>110 条现行结论 · 按主题</small></h4>
+    <div class=&quot;bar&quot;><span>界面组织</span><i style=&quot;width:100%&quot;></i><span class=&quot;x&quot;>26</span><span class=&quot;eg&quot;>导航树与画布同步、文件也是一种选中……</span></div>
+    <div class=&quot;bar&quot;><span>视角与地图</span><i style=&quot;width:85%&quot;></i><span class=&quot;x&quot;>22</span><span class=&quot;eg&quot;>取消自动播放、打开场景停在开头……</span></div>
+    <div class=&quot;bar&quot;><span>线与图面</span><i style=&quot;width:42%&quot;></i><span class=&quot;x&quot;>11</span><span class=&quot;eg&quot;>线的信息分层、只标异常……</span></div>
+    <div class=&quot;bar&quot;><span>关系语义</span><i style=&quot;width:38%&quot;></i><span class=&quot;x&quot;>10</span><span class=&quot;eg&quot;>箭头是控制流、交互只分四类……</span></div>
+    <div class=&quot;bar&quot;><span>对话与智能体</span><i style=&quot;width:31%&quot;></i><span class=&quot;x&quot;>8</span></div>
+    <div class=&quot;bar&quot;><span>原则与人的输出</span><i style=&quot;width:27%&quot;></i><span class=&quot;x&quot;>7</span></div>
+    <div class=&quot;bar&quot;><span>其余 6 个主题</span><i style=&quot;width:100%;background:#d6dff0&quot;></i><span class=&quot;x&quot;>26</span><span class=&quot;eg&quot;>工程 6 · 层次 6 · 图解 5 · 设计 4 · 代码事实 4 · 谁拥有什么 1</span></div>
+    <div class=&quot;m&quot; style=&quot;margin-top:6px&quot;>点一个主题展开它的结论 · 另有已取代 27 条 ▸</div>
+    <div class=&quot;m&quot; style=&quot;margin-top:6px&quot;>出处 docs/system/README.md · 4. 原则 <span class=&quot;a&quot;>原文 ›</span></div>
+    <div class=&quot;note&quot;>110 条先按主题给分布和代表例子，一眼看出这条原则主要管界面和视角；点主题再列结论。「为了」压进一行。每条结论的落点数、版本号放进展开后的行里。</div>
+  </div></div>
+</div></div>
+</div></section>
+
+<!-- ===== 结论 · 支撑 ===== -->
+<section data-t=&quot;结论 · 支撑&quot;>
+<div class=&quot;q&quot;>读者的问题：<b>这条结论现在说什么 · 依据哪条原则、为了哪个目标 · 落到哪些模块和规则 · 改过吗、为什么改 · 出处</b></div>
+<div class=&quot;cols&quot;>
+<div><p class=&quot;lab&quot;><b>现在</b></p><div class=&quot;pane&quot;>
+  <div class=&quot;ph&quot;><span class=&quot;n&quot;>两个对比</span><span class=&quot;id&quot;>0002·2</span></div>
+  <div class=&quot;tabs&quot;><span class=&quot;on&quot;>支撑</span><span>履历</span><span>核对</span></div>
+  <div class=&quot;body&quot;><div class=&quot;card&quot;>
+    <div class=&quot;kind&quot;>决策结论 · 现行第 2 版 · 主题：设计与演化</div>
+    <h4 style=&quot;margin-top:8px&quot;>支撑路径（2 条）</h4>
+    <div class=&quot;path&quot;><span>本条</span> → <span>为了</span> 演化治理</div>
+    <div class=&quot;path&quot;><span>本条</span> → <span>基于</span> 局部可改、整体可验 → <span>为了</span> 演化治理</div>
+    <div class=&quot;m&quot; style=&quot;margin-top:8px&quot;>版本　修订 = 同一条结论出新版本，编号不变</div>
+    <div class=&quot;d&quot; style=&quot;margin-top:4px&quot;><b>第 2 版</b> · 10-23 起现行：设计只有两个对比：相对基线看改了什么，相对当前版本看实现差什么；逐实体比出增删改并在图上标出</div>
+    <div class=&quot;d&quot; style=&quot;margin-top:4px&quot;>第 1 版 · 10-20 起，已修订：评审时把设计与对比基线（当前版本或上一轮）逐实体比出增删改并在图上标出</div>
+    <h4 style=&quot;margin-top:10px&quot;>落到</h4>
+    <div class=&quot;d&quot;>版本对比 · 版本与对比基线（desk.versions） · 草图核验与生命周期 · 对比区 · 领域规则 X4 · 领域规则 X17 · 依据 › 检查结果</div>
+    <h4 style=&quot;margin-top:10px&quot;>出处</h4>
+    <div class=&quot;d&quot;>0002-design-versions、0025-sketch-as-thinking-medium · 依据 › 结论原文</div>
+    <div class=&quot;note&quot;>结论本身要到「版本」里才读到；两条路径终点相同、第一条是第二条的一部分；「修订 = …」是术语解释；模块和规则混成一串；出处是文件名。</div>
+  </div></div>
+</div></div>
+<div><p class=&quot;lab&quot;><b>调整后</b></p><div class=&quot;pane&quot;>
+  <div class=&quot;ph&quot;><span class=&quot;n&quot;>两个对比</span><span class=&quot;id&quot;>0002·2</span></div>
+  <div class=&quot;tabs&quot;><span class=&quot;on&quot;>支撑</span><span>履历</span><span>核对</span></div>
+  <div class=&quot;body&quot;><div class=&quot;card&quot;>
+    <div class=&quot;kind&quot;>决策结论 · 设计与演化 · 第 2 版（10-23 起）</div>
+    <div class=&quot;lead&quot;>设计只有两个对比：相对基线看改了什么，相对当前版本看实现差什么；逐实体比出增删改并在图上标出</div>
+    <div class=&quot;d&quot; style=&quot;margin-top:8px&quot;>依据原则 <span class=&quot;a&quot;>局部可改、整体可验</span>，为了 <span class=&quot;a&quot;>演化治理</span></div>
+    <h4 style=&quot;margin-top:12px&quot;>落到</h4>
+    <div class=&quot;row&quot;><span>模块</span><span class=&quot;d&quot;>版本对比 · 版本与对比基线 · 草图核验与生命周期 · 对比区</span></div>
+    <div class=&quot;row&quot;><span>规则</span><span class=&quot;d&quot;>X4 · X17 <span class=&quot;a&quot;>检查结果 ›</span></span></div>
+    <h4 style=&quot;margin-top:12px&quot;>改过一次</h4>
+    <div class=&quot;d&quot;>10-20 第 1 版 → 10-23 第 2 版：把「与对比基线（当前版本或上一轮）比」<span class=&quot;del&quot;>二选一</span>改成<span class=&quot;ins&quot;>固定两个对比：相对基线、相对当前版本</span> <span class=&quot;a&quot;>两版原文 ▸</span></div>
+    <div class=&quot;m&quot; style=&quot;margin-top:10px&quot;>出处 ADR-0002 设计版本 · ADR-0025 草图是思考的媒介 <span class=&quot;a&quot;>原文 ›</span></div>
+    <div class=&quot;note&quot;>现行结论放第一行；依据和目标合成一句（第二条路径已经包含第一条）；落点分模块和规则；版本只说改了什么，两版原文折叠；出处写 ADR 标题。</div>
+  </div></div>
+</div></div>
+</div></section>
+
+<!-- ===== 核对 ===== -->
+<section data-t=&quot;核对（目标 / 原则）&quot;>
+<div class=&quot;q&quot;>读者的问题：<b>这条原则（目标）下游有哪些地方要我复核 · 每处改了什么、为什么要复核 · 先看哪个</b></div>
+<div class=&quot;cols&quot;>
+<div><p class=&quot;lab&quot;><b>现在</b> <span class=&quot;m&quot;>目标「感知」的核对，13 条里的前 2 条</span></p><div class=&quot;pane&quot;>
+  <div class=&quot;ph&quot;><span class=&quot;n&quot;>感知</span><span class=&quot;id&quot;>GO1</span></div>
+  <div class=&quot;tabs&quot;><span>支撑</span><span>履历</span><span class=&quot;on&quot;>核对 <span class=&quot;w&quot;>⚠13</span></span></div>
+  <div class=&quot;body&quot;><div class=&quot;card&quot;>
+    <div class=&quot;kind&quot;>目标 <span class=&quot;a&quot;>在图上标出 ›</span></div>
+    <h4>待确认 <small>13</small></h4>
+    <div class=&quot;d&quot;><b>架构治理</b> · 确认后职责、原则、不应该包含、子模块、依据变了</div>
+    <div class=&quot;raw&quot;>职责：−「代码事实与架构规则：文件依赖按归属提升为模块依赖，与描述比对（关系已证实 / 未证实、未描述依赖，K4–K7）；按 rules 与层的 mayDependOn 判定违规（层规则、依赖白名单、访问面、例外，U2–U6）；模块环与文件环、环度（Y）；按基线给出门禁问题（U8）；投影到当前层次（K9、Y4）；agent 查询（定位、模块说明、写前判定、拦截统计，Q1、Q2、Q4）。输入是索引、归属与接入层给的依赖，不碰文件系统。」 +「代码事实与架构规则：文件依赖按归属提升为模块依赖，与描述比对（关系已证实 / 未证实、未描述依赖，K4–K7）；按 rules 与声明的分层判定违规（层规则、依赖白名单、访问面、例外，U2–U6）；模块环与文件环、环度（Y）；按基线给出门禁问题（U8）；投影到当前层次（K9、Y4）；agent 查询（定位、模块说明、写前判定、拦截统计，Q1、Q2、Q4）。输入是索引、归属与接入层给的依赖，不碰文件系统。」；原则：+「事实比对、规则判定与环各算一类……」；不应该包含：+「读源码与描述文件 → access.model-source」 +「返工清单的汇总 → model.rework」；子模块：+「model.governance.classify」 +「model.governance.contrast」 +「model.governance.structure」 +「model.governance.tiers」；依据变了：0016·2 第 1 版 → 第 2 版</div>
+    <div style=&quot;margin:4px 0 10px&quot;><span class=&quot;a&quot;>去复核 ›</span>　<span class=&quot;a&quot;>依据 ›</span></div>
+    <div class=&quot;d&quot;><b>草图核验与生命周期</b> · 确认后职责、依据变了</div>
+    <div class=&quot;raw&quot;>职责：−「一期已有的意图计算（草图修订后归这里）：草图与持久草图的矛盾检查 sketchContradictions……」 −「归档判定 archiveVerdict……」 +「意图计算（格式 v2，ADR-0025）……」 +「按血缘（from 指向基线……」 +「相对当前版本的偏差……」 +「新模块的种类……」 +「四类交互与端口……」 +「相对基线判关系删除时……」 +「归档判定……晋升合并……」 +「决定记录的读法……」 +「设计的认可与状态迁移……」；依据变了：0002·2 第 1 版 → 第 2 版；依据变了：0063·13 第 1 版 → 第 2 版</div>
+    <div class=&quot;m&quot;>…… 还有 11 条，同样写法</div>
+    <div class=&quot;note&quot;>整段前后原文都贴出来：架构治理的职责其实只改了几个字（「层的 mayDependOn」→「声明的分层」），却要读两遍近 200 字才找得到。依据写成编号「0016·2」。13 条没有先后，也看不出哪条是大改、哪条是小改。</div>
+  </div></div>
+</div></div>
+<div><p class=&quot;lab&quot;><b>调整后</b></p><div class=&quot;pane&quot;>
+  <div class=&quot;ph&quot;><span class=&quot;n&quot;>感知</span><span class=&quot;id&quot;>GO1</span></div>
+  <div class=&quot;tabs&quot;><span>支撑</span><span>履历</span><span class=&quot;on&quot;>核对 <span class=&quot;w&quot;>13 待复核</span></span></div>
+  <div class=&quot;body&quot;><div class=&quot;card&quot;>
+    <div class=&quot;sum&quot;><b>13 个模块待你复核</b>：你确认过它们的描述之后，描述又改了，而且改动牵涉这个目标下的结论。<span class=&quot;a&quot;>在图上标出 ›</span></div>
+    <div class=&quot;chips&quot;><span class=&quot;chip on&quot;>大改 4</span><span class=&quot;chip&quot;>小改 9</span></div>
+    <div class=&quot;note&quot;>先说这是什么、为什么要我做；按改动大小分，先看大改。</div>
+    <h4>架构治理 <small>小改 · 4 处</small></h4>
+    <div class=&quot;diff&quot;>职责：按 rules 与<span class=&quot;del&quot;>层的 mayDependOn</span><span class=&quot;ins&quot;>声明的分层</span>判定违规</div>
+    <div class=&quot;diff&quot;>原则：<span class=&quot;ins&quot;>新增一句</span>「事实比对、规则判定与环各算一类，报告只组合它们……」</div>
+    <div class=&quot;diff&quot;>不应该包含：<span class=&quot;ins&quot;>+2</span>（读源码与描述文件、返工清单的汇总）· 子模块：<span class=&quot;ins&quot;>+4</span></div>
+    <div class=&quot;diff m&quot;>起因：结论「未解释的交互」第 1 版 → 第 2 版</div>
+    <div style=&quot;margin:4px 0 12px 10px&quot;><span class=&quot;a&quot;>去复核 ›</span>　<span class=&quot;m&quot;>全文对比 ▸</span></div>
+    <h4>草图核验与生命周期 <small>大改 · 职责重写</small></h4>
+    <div class=&quot;diff&quot;>职责：从 2 句改成 9 句，新增两个对比、四类交互、认可与状态迁移等内容 <span class=&quot;a&quot;>全文对比 ▸</span></div>
+    <div class=&quot;diff m&quot;>起因：结论「两个对比」「设计偏差只进任务单」改了版本</div>
+    <div style=&quot;margin:4px 0 12px 10px&quot;><span class=&quot;a&quot;>去复核 ›</span></div>
+    <div class=&quot;m&quot;>…… 还有 11 个模块</div>
+    <div class=&quot;note&quot;>只显示改动处（字级对比）；整段重写的只给概要，全文对比折叠。依据写结论名称，不写编号。</div>
+  </div></div>
+</div></div>
+</div></section>
+
+<!-- ===== 履历 ===== -->
+<section data-t=&quot;履历&quot;>
+<div class=&quot;q&quot;>读者的问题：<b>这条（原则 / 结论）是怎么变到现在的 · 什么时候、因为什么改的</b></div>
+<div class=&quot;cols&quot;>
+<div><p class=&quot;lab&quot;><b>现在</b> <span class=&quot;m&quot;>结论「两个对比」的履历（原则、目标的履历几乎一样）</span></p><div class=&quot;pane&quot;>
+  <div class=&quot;ph&quot;><span class=&quot;n&quot;>两个对比</span><span class=&quot;id&quot;>0002·2</span></div>
+  <div class=&quot;tabs&quot;><span>支撑</span><span class=&quot;on&quot;>履历</span><span>核对</span></div>
+  <div class=&quot;body&quot;><div class=&quot;card&quot;>
+    <div class=&quot;kind&quot;>决策结论 · 现行第 2 版 · 主题：设计与演化</div>
+    <div class=&quot;chips&quot;><span class=&quot;chip on&quot;>全部主题</span><span class=&quot;chip&quot;>原则与人的输出</span><span class=&quot;chip&quot;>谁拥有什么</span><span class=&quot;chip&quot;>代码事实</span><span class=&quot;chip&quot;>关系语义</span><span class=&quot;chip&quot;>规则与门禁</span><span class=&quot;chip&quot;>+8</span></div>
+    <div class=&quot;ev&quot;><div class=&quot;dt&quot;>12-03</div><div class=&quot;d&quot;>第二十九轮 C2——回填原则支撑链：98 篇 ADR 拆成 554 条结论，连原则与落点、打主题（新增 554 · 取代 91）</div>
+      <div class=&quot;chips&quot;><span class=&quot;chip&quot;>工程与文档</span><span class=&quot;chip&quot;>代码事实</span><span class=&quot;chip&quot;>设计与演化</span><span class=&quot;chip&quot;>视角与地图</span><span class=&quot;chip&quot;>关系语义</span><span class=&quot;chip&quot;>界面组织</span><span class=&quot;chip&quot;>谁拥有什么</span><span class=&quot;chip&quot;>规则与门禁</span><span class=&quot;chip&quot;>对话与智能体</span><span class=&quot;chip&quot;>线与图面</span><span class=&quot;chip&quot;>原则与人的输出</span><span class=&quot;chip&quot;>层次与分级</span><span class=&quot;chip&quot;>图解</span></div></div>
+    <div class=&quot;m&quot;>往下滚是更早的 · 只列改变了结论的事件</div>
+    <div class=&quot;note&quot;>只有一条结论的主语，却给 13 个主题的筛选；唯一的事件是全项目的回填（新增 554），每个事件挂 13 个主题标签；这条结论真正的变化（10-20 第 1 版、10-23 第 2 版）在这里反而没有。目标、原则、结论三处显示的几乎是同一份全项目事件。</div>
+  </div></div>
+</div></div>
+<div><p class=&quot;lab&quot;><b>调整后</b></p><div class=&quot;pane&quot;>
+  <div class=&quot;ph&quot;><span class=&quot;n&quot;>两个对比</span><span class=&quot;id&quot;>0002·2</span></div>
+  <div class=&quot;tabs&quot;><span>支撑</span><span class=&quot;on&quot;>履历</span><span>核对</span></div>
+  <div class=&quot;body&quot;><div class=&quot;card&quot;>
+    <h4>这条结论的变化</h4>
+    <div class=&quot;ev&quot;><div class=&quot;dt&quot;>10-23 · 第 2 版</div><div class=&quot;d&quot;>固定为两个对比：相对基线看改了什么，相对当前版本看实现差什么 <span class=&quot;a&quot;>对比 ▸</span></div></div>
+    <div class=&quot;ev&quot;><div class=&quot;dt&quot;>10-20 · 第 1 版</div><div class=&quot;d&quot;>从 ADR-0002 抽出：与对比基线（当前版本或上一轮）逐实体比出增删改</div></div>
+    <div class=&quot;ev&quot;><div class=&quot;dt m&quot;>12-03 · 整理</div><div class=&quot;m&quot;>第二十九轮把历史 ADR 拆成结论时接进了支撑链（内容没变）</div></div>
+    <div class=&quot;note&quot;>履历只列这个主语自己的变化，按时间倒序，一句话说清改了什么；整理类事件（内容没变）弱化。主题筛选只在原则、目标这类跨主题的主语、事件多时才出现，事件上不再挂主题标签。原则的履历同理：列「这条原则下哪些结论新增、修订、取代」，按主题汇总。</div>
+  </div></div>
+</div></div>
+</div></section>
+
+</main>
+<script>
+const secs=[...document.querySelectorAll('main section')],nav=document.getElementById('tabs');
+function show(i){secs.forEach((s,j)=>s.hidden=j!==i);[...nav.children].forEach((b,j)=>b.setAttribute('aria-selected',j===i));try{localStorage.setItem('pp-tab',i)}catch(e){}}
+secs.forEach((s,i)=>{const b=document.createElement('button');b.textContent=s.dataset.t;b.onclick=()=>show(i);nav.appendChild(b)});
+let i0=0;try{i0=+localStorage.getItem('pp-tab')||0}catch(e){}show(Math.min(i0,secs.length-1));
+const nt=document.getElementById('nt');nt.onclick=()=>{const on=document.body.classList.toggle('notes');nt.setAttribute('aria-pressed',on);nt.textContent=on?'隐藏批注':'显示批注'};
+</script>
+</body>
+</html>
+"></iframe></section>
+<section data-i="5" hidden><iframe title="原则与画布联动" srcdoc="<!doctype html>
+<html lang=&quot;zh-CN&quot;>
+<head>
+<meta charset=&quot;utf-8&quot;>
+<meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1&quot;>
+<title>原则与画布联动对比</title>
+<style>
+:root{--bg:#f2f2f2;--line:#d9d9d9;--ink:#222;--ink2:#555;--ink3:#999;--hi:#2f6fde;--hibg:#eaf1fd;--warn:#b7791f;--bad:#c0392b;--note:#c2410c;--note-bg:#fff4ec}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 -apple-system,&quot;PingFang SC&quot;,sans-serif}
+header{position:sticky;top:0;z-index:2;background:#fafafa;border-bottom:1px solid var(--line);padding:12px 16px 0}
+.hrow{display:flex;gap:12px;align-items:center;flex-wrap:wrap;max-width:1280px;margin:0 auto}
+h1{font-size:17px;margin:0}
+.hrow p{margin:0;font-size:12.5px;color:var(--ink3);flex:1;min-width:240px}
+.btn{border:1px solid var(--line);background:#fff;border-radius:6px;padding:4px 10px;font:inherit;font-size:12.5px;cursor:pointer}
+.btn[aria-pressed=true]{background:var(--note-bg);border-color:#f3c3a3;color:var(--note)}
+nav{display:flex;gap:2px;max-width:1280px;margin:10px auto 0;overflow-x:auto}
+nav button{border:0;background:none;padding:8px 14px;font:inherit;color:var(--ink2);border-bottom:2px solid transparent;cursor:pointer;white-space:nowrap}
+nav button[aria-selected=true]{color:var(--ink);font-weight:600;border-bottom-color:var(--ink)}
+main{max-width:1280px;margin:0 auto;padding:14px 16px 48px}
+.q{background:#fff;border:1px dashed var(--line);border-radius:8px;padding:9px 12px;margin-bottom:12px;font-size:13px;color:var(--ink2)}
+.q b{color:var(--ink)}
+.q .why{display:block;margin-top:4px}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;align-items:start}
+.cols>div{min-width:0}
+@media(max-width:960px){.cols{grid-template-columns:minmax(0,1fr)}}
+.lab{font-size:12.5px;color:var(--ink3);margin:0 0 6px 2px}.lab b{color:var(--ink);font-size:14px;margin-right:6px}
+.cv{background:#fff;border:1.5px solid #bbb;border-radius:8px;overflow:hidden}
+.cvh{display:flex;gap:8px;align-items:center;padding:7px 12px;border-bottom:1px solid var(--line);font-size:12.5px;color:var(--ink2);flex-wrap:wrap}
+.pill{background:var(--hibg);color:var(--hi);border-radius:12px;padding:1px 10px;font-size:12.5px}
+.pill.w{background:#fdf6e8;color:var(--warn)}
+svg{display:block;width:100%;height:auto}
+.side{margin-top:8px;background:#fff;border:1px solid var(--line);border-radius:7px;padding:9px 12px;font-size:13px}
+.side h4{margin:0 0 5px;font-size:12.5px;color:var(--ink3);font-weight:600}
+.row{display:flex;justify-content:space-between;gap:10px;padding:4px 0;border-top:1px solid #f0f0f0}
+.row:first-of-type{border-top:0}
+.x{color:var(--ink3);font-size:12.5px;white-space:nowrap}
+.a{color:var(--hi);cursor:pointer;white-space:nowrap}
+.on{background:var(--hibg);border-radius:5px;padding:0 4px}
+.m{color:var(--ink3);font-size:12.5px}
+.step{display:grid;grid-template-columns:28px 1fr;gap:6px;padding:5px 0;border-top:1px solid #f0f0f0;font-size:13px}
+.step .n{color:var(--ink3);text-align:right}
+.step.hit{background:#f3f7fe;border-radius:4px}
+.step .c{display:block;font-size:12px;color:var(--hi);margin-top:1px}
+.mono{font-family:ui-monospace,Menlo,monospace;font-size:12px}
+.note{display:none;margin-top:6px;background:var(--note-bg);border-left:3px solid var(--note);color:var(--note);font-size:12px;padding:5px 9px;border-radius:0 5px 5px 0}
+body.notes .note{display:block}
+section[hidden]{display:none}
+table{border-collapse:collapse;width:100%;background:#fff;font-size:13px}
+th,td{border:1px solid var(--line);padding:7px 9px;text-align:left;vertical-align:top}
+th{background:#fafafa;font-weight:600}
+.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--ink3);padding:6px 12px;border-top:1px solid var(--line)}
+.legend i{display:inline-block;width:18px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+</style>
+</head>
+<body>
+<header>
+  <div class=&quot;hrow&quot;>
+    <h1>选中原则后画布怎么联动　现在 / 调整后</h1>
+    <p>低保真。地图是 h5p-arch-desk 根层（4 层、15 个核心模块、层间聚合线，数字取自 5860）。每个模块上的数字是这条原则的结论落在它子树里的条数（/api/trace 往下追，按父模块汇总）。</p>
+    <button class=&quot;btn&quot; id=&quot;nt&quot; aria-pressed=&quot;false&quot;>显示批注</button>
+  </div>
+  <nav id=&quot;tabs&quot;></nav>
+</header>
+<main>
+
+<section data-t=&quot;① 分量&quot;>
+<div class=&quot;q&quot;>选中原则「心智模型优先」。读者想知道：<b>这条原则主要落在系统的哪里？</b>
+<span class=&quot;why&quot;>为什么改：现在只分亮和不亮，15 个模块亮了 14 个，图上等于什么都没说。收益：一眼看出重心在布局、项目视图、属性面板，和「工具治理自身」这类只落一处的原则能区分开。</span></div>
+<div class=&quot;cols&quot;>
+<div><p class=&quot;lab&quot;><b>现在</b></p><div class=&quot;cv&quot;><div class=&quot;cvh&quot;><span class=&quot;pill&quot;>按原则看：心智模型优先 ✕</span></div><div id=&quot;m1a&quot;></div></div>
+<div class=&quot;note&quot;>14 个实边、1 个变淡（ModelSource 插件）。落 16 条的 Layout 和落 1 条的项目列表主页亮得一样。线完全不变。</div></div>
+<div><p class=&quot;lab&quot;><b>调整后</b></p><div class=&quot;cv&quot;><div class=&quot;cvh&quot;><span class=&quot;pill&quot;>心智模型优先 · 主要落在 Layout 16 · 项目视图 12 · 属性面板 12</span><span class=&quot;pill w&quot;>待复核 6</span></div><div id=&quot;m1b&quot;></div>
+<div class=&quot;legend&quot;><span><i style=&quot;background:#2f6fde&quot;></i>落点多</span><span><i style=&quot;background:#cfdcf6&quot;></i>落点少</span><span><i style=&quot;background:#f4f4f4;border:1px dashed #bbb&quot;></i>没有落点</span></div></div>
+<div class=&quot;note&quot;>按落点条数分深浅，数字直接写在框角；提示位写前 3 个重点和待复核数。折叠的「+10 个其他模块」也算数（20 条，这条原则最大的一块其实在折叠里）。</div></div>
+</div></section>
+
+<section data-t=&quot;② 逐级收窄&quot;>
+<div class=&quot;q&quot;>在右侧支撑里按主题看「心智模型优先」：<b>它在「线与图面」这一块具体管哪里？再看一条结论，它落在哪？</b>
+<span class=&quot;why&quot;>为什么改：现在只能悬停清单里那 7 条（按文件顺序），没法按主题收窄。收益：原则 → 主题 → 结论，每走一步地图跟着缩小范围，从「哪里都有」收到具体的一两个模块。</span></div>
+<div class=&quot;cols&quot;>
+<div><p class=&quot;lab&quot;><b>现在</b> <span class=&quot;m&quot;>悬停支撑清单里的一条（只能是前 7 条之一）</span></p><div class=&quot;cv&quot;><div class=&quot;cvh&quot;><span class=&quot;pill&quot;>按原则看：心智模型优先 ✕</span><span class=&quot;m&quot;>悬停「一张草图一个挂载点」</span></div><div id=&quot;m2a&quot;></div></div>
+<div class=&quot;side&quot;><h4>基于它的结论 110 · 悬停一条看它的落点</h4>
+<div class=&quot;row&quot;><span class=&quot;on&quot;>一张草图一个挂载点</span><span class=&quot;x&quot;>6 个落点</span></div>
+<div class=&quot;row&quot;><span>底稿从基线复制</span><span class=&quot;x&quot;>2 个落点</span></div>
+<div class=&quot;row&quot;><span>两级校验</span><span class=&quot;x&quot;>第 2 版</span></div>
+<div class=&quot;m&quot;>+103 条 · 没有按主题看的入口</div></div>
+<div class=&quot;note&quot;>这条的落点（草图、意图校验）都在折叠的「其他」里，悬停只亮两个折叠框，看不出是谁。想看「线与图面」那 13 条落在哪，只能一条条翻、一条条悬停。</div></div>
+<div><p class=&quot;lab&quot;><b>调整后</b> <span class=&quot;m&quot;>点主题「线与图面」，再点结论「核心跨层边进出分开」</span></p>
+<div class=&quot;cv&quot;><div class=&quot;cvh&quot;><span class=&quot;pill&quot;>心智模型优先 › 线与图面 13 条 · Layout 9 · 画布 3 · DeskState 1</span></div><div id=&quot;m2b&quot;></div></div>
+<div class=&quot;cv&quot; style=&quot;margin-top:8px&quot;><div class=&quot;cvh&quot;><span class=&quot;pill&quot;>› 核心跨层边进出分开 · 落在 Layout（分层布局） · 规则 O3b、O14</span></div><div id=&quot;m2c&quot;></div></div>
+<div class=&quot;side&quot;><h4>落到哪些方面 · 110 条</h4>
+<div class=&quot;row&quot;><span>界面组织</span><span class=&quot;x&quot;>26</span></div>
+<div class=&quot;row&quot;><span>视角与地图</span><span class=&quot;x&quot;>22</span></div>
+<div class=&quot;row&quot;><span class=&quot;on&quot;>线与图面 ▾</span><span class=&quot;x&quot;>11</span></div>
+<div class=&quot;row&quot; style=&quot;padding-left:14px&quot;><span class=&quot;on&quot;>核心跨层边进出分开</span><span class=&quot;x&quot;>Layout</span></div>
+<div class=&quot;row&quot; style=&quot;padding-left:14px&quot;><span>线按级常显</span><span class=&quot;x&quot;>Layout</span></div>
+<div class=&quot;row&quot; style=&quot;padding-left:14px&quot;><span>线的信息分层、只标异常</span><span class=&quot;x&quot;>画布</span></div>
+<div class=&quot;m&quot;>（主题条数按现行结论计 11；地图按落点计 13，含旧版落点）</div></div>
+<div class=&quot;note&quot;>支撑面板就是地图的过滤器：面板上点哪一级，地图就只亮那一级的落点。不新增控件，复用 101 原型里「落到哪些方面」的分组。</div></div>
+</div></section>
+
+<section data-t=&quot;③ 接上线&quot;>
+<div class=&quot;q&quot;>选中原则「局部可改、整体可验」。读者想知道：<b>结构上靠什么守住它？哪些依赖被它约束？</b>
+<span class=&quot;why&quot;>为什么改：这条原则讲的就是依赖和边界，现在却只亮 10 个盒子，线一条不变。收益：原则第一次落到线上，读者看到「视图状态层 → 模型层」这条线为什么只能这么走，也看到数据缺口（层规则还没挂结论）。</span></div>
+<div class=&quot;cols&quot;>
+<div><p class=&quot;lab&quot;><b>现在</b></p><div class=&quot;cv&quot;><div class=&quot;cvh&quot;><span class=&quot;pill&quot;>按原则看：局部可改、整体可验 ✕</span></div><div id=&quot;m3a&quot;></div></div>
+<div class=&quot;note&quot;>亮 10 个、淡 5 个；所有线保持原样。读者看不出这条原则和分层、依赖方向有什么关系。</div></div>
+<div><p class=&quot;lab&quot;><b>调整后</b></p><div class=&quot;cv&quot;><div class=&quot;cvh&quot;><span class=&quot;pill&quot;>局部可改、整体可验 · 约束 1 条层间线 · 3 处模块边界</span></div><div id=&quot;m3b&quot;></div>
+<div class=&quot;legend&quot;><span><i style=&quot;background:#2f6fde&quot;></i>经规则约束（已挂结论）</span><span><i style=&quot;background:repeating-linear-gradient(90deg,#2f6fde 0 4px,transparent 4px 7px)&quot;></i>层规则约束，规则还没挂结论</span><span><i style=&quot;background:#ddd&quot;></i>无关</span></div></div>
+<div class=&quot;side&quot;><h4>它怎么守住（结论 → 规则 → 结构）</h4>
+<div class=&quot;row&quot;><span>画布场景下沉布局层 → Layout 只能依赖模型层</span><span class=&quot;x&quot;>线 视图状态 → 模型</span></div>
+<div class=&quot;row&quot;><span>层间只向下依赖 → 架构治理只能依赖 类型 / 流水线 / 投影 / 源码归属</span><span class=&quot;x&quot;>模型层内</span></div>
+<div class=&quot;row&quot;><span>视图状态一个值一入口 → 状态规则只经入口访问</span><span class=&quot;x&quot;>状态规则 ⊙</span></div>
+<div class=&quot;row&quot;><span class=&quot;m&quot;>四条层规则（呈现只依赖视图状态与模型……）没挂任何结论</span><span class=&quot;a&quot;>补依据 ›</span></div></div>
+<div class=&quot;note&quot;>实线是真实数据：rules.yaml 里带 conclusion 的架构规则（0013-2、0051-2、0003-2）。虚线是推出来的：intent/skeleton.yaml 的层规则管着所有层间线，但没挂结论，所以现在归不到任何原则——补上后这些线也能亮。</div></div>
+</div></section>
+
+<section data-t=&quot;④ 接上场景&quot;>
+<div class=&quot;q&quot;>选中「心智模型优先」后打开场景「打开场景并回放」（34 步）。读者想知道：<b>这条原则在这个过程里体现在哪几步？</b>
+<span class=&quot;why&quot;>为什么改：现在场景和原则没有任何连接；如果按「步骤两端的模块有没有这条原则的落点」去推，34 步全中，没有意义。收益：只标真正被约束的步骤，读者回放时看到「这一步之所以这样，是因为哪条结论」。</span></div>
+<div class=&quot;cols&quot;>
+<div><p class=&quot;lab&quot;><b>现在</b> <span class=&quot;m&quot;>场景页的步骤（节选）</span></p><div class=&quot;side&quot; style=&quot;margin-top:0&quot;>
+<div class=&quot;step&quot;><span class=&quot;n&quot;>5</span><span>transition(openScenario)：回放、停在开头、选中场景</span></div>
+<div class=&quot;step&quot;><span class=&quot;n&quot;>7</span><span>地址 = encode(新状态)，进浏览器历史</span></div>
+<div class=&quot;step&quot;><span class=&quot;n&quot;>13</span><span>layoutSequence</span></div>
+<div class=&quot;step&quot;><span class=&quot;n&quot;>18</span><span>按「下一步」（或 →）</span></div>
+<div class=&quot;step&quot;><span class=&quot;n&quot;>22</span><span>stageOverlay：走过的边、当前消息</span></div>
+<div class=&quot;step&quot;><span class=&quot;n&quot;>24</span><span>选中的步骤高亮并滚到可见，序号与时序图一致</span></div>
+<div class=&quot;step&quot;><span class=&quot;n&quot;>25</span><span>在展开的选项中选一支</span></div>
+<div class=&quot;step&quot;><span class=&quot;n&quot;>34</span><span>地址替换为新的步骤</span></div>
+<div class=&quot;m&quot; style=&quot;margin-top:6px&quot;>步骤上没有任何原则信息；按模块推：34 / 34 步的两端都有这条原则的落点</div>
+</div>
+<div class=&quot;note&quot;>模块级推导没有区分度：回放链路上每个模块都带着几条「心智模型优先」的结论。</div></div>
+<div><p class=&quot;lab&quot;><b>调整后</b></p><div class=&quot;side&quot; style=&quot;margin-top:0&quot;>
+<div class=&quot;m&quot; style=&quot;margin-bottom:4px&quot;><span class=&quot;pill&quot;>心智模型优先 · 这个场景里 5 步受它约束</span></div>
+<div class=&quot;step hit&quot;><span class=&quot;n&quot;>5</span><span>transition(openScenario)：回放、停在开头、选中场景<span class=&quot;c&quot;>← 打开场景停在开头</span></span></div>
+<div class=&quot;step&quot;><span class=&quot;n&quot;>7</span><span>地址 = encode(新状态)，进浏览器历史</span></div>
+<div class=&quot;step&quot;><span class=&quot;n&quot;>13</span><span>layoutSequence</span></div>
+<div class=&quot;step hit&quot;><span class=&quot;n&quot;>18</span><span>按「下一步」（或 →）<span class=&quot;c&quot;>← 取消自动播放：回放只由人驱动</span></span></div>
+<div class=&quot;step&quot;><span class=&quot;n&quot;>22</span><span>stageOverlay：走过的边、当前消息</span></div>
+<div class=&quot;step hit&quot;><span class=&quot;n&quot;>24</span><span>选中的步骤高亮并滚到可见，序号与时序图一致<span class=&quot;c&quot;>← 导航树与画布同步 · 只在移动进度时滚动</span></span></div>
+<div class=&quot;step hit&quot;><span class=&quot;n&quot;>25</span><span>在展开的选项中选一支<span class=&quot;c&quot;>← 分支直选与路线总览</span></span></div>
+<div class=&quot;step hit&quot;><span class=&quot;n&quot;>34</span><span>地址替换为新的步骤<span class=&quot;c&quot;>← 层次改变才进历史</span></span></div>
+</div>
+<div class=&quot;note&quot;>这 5 处是按结论文本人工对上的示例，现在的数据里没有「结论 → 步骤」这种落点。要做成真的，结论要能写步骤落点（场景 id + 步骤 id），由回填时智能体起草、人确认。</div></div>
+</div></section>
+
+<section data-t=&quot;⑤ 反过来问线&quot;>
+<div class=&quot;q&quot;>选中根层的线「视图状态层 → 模型层 查询 ×74」。读者想知道：<b>这条线为什么允许、谁在约束它？</b>
+<span class=&quot;why&quot;>为什么改：现在只有模块能问「为什么」，线只列 74 条原始关系。收益：结构、交互、原则三者在一条线上闭环——看到线就能追到规则、结论、原则。</span></div>
+<div class=&quot;cols&quot;>
+<div><p class=&quot;lab&quot;><b>现在</b> <span class=&quot;m&quot;>线的描述（5860 原文节选）</span></p><div class=&quot;side&quot; style=&quot;margin-top:0&quot;>
+<h4>两端</h4><div>视图状态层 → 模型层　查询 ×74 · 聚合边 · 同提交 ×135</div>
+<div class=&quot;m&quot; style=&quot;margin:4px 0 8px&quot;>由更深层次的 74 条关系汇总而成。点击任意一条，跳到它真实所在的层次。</div>
+<h4>原始关系 74</h4>
+<div class=&quot;row&quot;><span>DeskState → 类型与 Schema</span><span class=&quot;x&quot;>查询 ✓</span></div>
+<div class=&quot;row&quot;><span>DeskState → 返工清单</span><span class=&quot;x&quot;>查询 ✓</span></div>
+<div class=&quot;row&quot;><span>编辑操作 → 确认</span><span class=&quot;x&quot;>查询 ✓</span></div>
+<div class=&quot;m&quot;>…… 还有 71 条</div>
+</div>
+<div class=&quot;note&quot;>没有任何规则、结论、原则；读者不知道「只能往下查」是被谁规定的。</div></div>
+<div><p class=&quot;lab&quot;><b>调整后</b></p><div class=&quot;side&quot; style=&quot;margin-top:0&quot;>
+<h4>两端</h4><div>视图状态层 → 模型层　查询 ×74</div>
+<h4 style=&quot;margin-top:10px&quot;>守什么</h4>
+<div class=&quot;row&quot;><span>视图状态层只能依赖模型层</span><span class=&quot;x&quot;>层规则 · <span class=&quot;a&quot;>还没挂结论 ›</span></span></div>
+<div class=&quot;row&quot;><span>Layout 只能依赖模型层</span><span class=&quot;x&quot;>画布场景下沉布局层 → <span class=&quot;a&quot;>局部可改、整体可验</span></span></div>
+<div class=&quot;row&quot;><span>交互只分四类：查询 = 要结果、无副作用</span><span class=&quot;x&quot;>交互只分四类 → <span class=&quot;a&quot;>心智模型优先</span></span></div>
+<div class=&quot;m&quot; style=&quot;margin:4px 0 8px&quot;>74 条全是查询，没有违规</div>
+<h4>原始关系 74 ▸</h4>
+</div>
+<div class=&quot;note&quot;>「守什么」在原始关系之前：先说规则和理由，再给明细。规则行点进去就是那条结论，原则名点进去就是原则——和选中原则时的透镜是同一条链的两个方向。</div></div>
+</div></section>
+
+<section data-t=&quot;为什么 · 收益&quot;>
+<div class=&quot;q&quot;>一句话：<b>现在原则只会「给盒子上色」；调整后原则能说清楚它落在哪、靠哪些依赖守住、在哪一步起作用，结构、交互、原则讲的是同一件事。</b></div>
+<table>
+<tr><th style=&quot;width:15%&quot;>改动</th><th style=&quot;width:30%&quot;>现在的问题（实测）</th><th style=&quot;width:27%&quot;>怎么改</th><th>收益</th></tr>
+<tr><td>① 分量</td><td>9 条系统级原则里 6 条点亮顶层一大半模块（心智模型优先 14/15，目标感知 15/15）；落 16 条和落 1 条一样亮</td><td>按落点条数分深浅、框角写数字；提示位写前 3 个重点和待复核数</td><td>不用读清单，看图就知道原则的重心；原则之间能比较（心智模型优先压在界面，局部可改压在模型层与治理）</td></tr>
+<tr><td>② 逐级收窄</td><td>只能悬停按文件顺序露出的 7 条；没法按主题看</td><td>支撑面板的主题、结论就是地图过滤器，点哪级亮哪级</td><td>从「哪里都有」收到一两个模块；不加新控件，复用 101 的分组</td></tr>
+<tr><td>③ 接上线</td><td>透镜只改盒子，线不变；「局部可改、整体可验」讲依赖，图上却看不到依赖</td><td>经架构规则把结论连到线：被约束的线加粗，其余变淡；层规则没挂结论的标出来</td><td>原则第一次能在线上被看见；顺带暴露数据缺口（四条层规则无依据）</td></tr>
+<tr><td>④ 接上场景</td><td>场景与原则无连接；按模块推 34/34 步全中</td><td>结论加「步骤落点」；回放时被约束的步骤带上结论名</td><td>看行为时同时看到理由：「为什么不自动播放」就在那一步上</td></tr>
+<tr><td>⑤ 反过来问线</td><td>只有模块能问为什么，线只列原始关系</td><td>线的描述先给「守什么」：规则 → 结论 → 原则</td><td>结构、交互、原则双向可追；从任何一个入口都能走到另外两个</td></tr>
+</table>
+<p class=&quot;m&quot; style=&quot;margin-top:10px&quot;>工作量：① ② 只改界面（数据已有）；③ 要把 intent/skeleton.yaml 的层规则挂上结论，并让透镜读规则管的边；④ 要给结论加步骤落点（新数据，回填时智能体起草、人确认）；⑤ 依赖 ③ 的规则→结论连接。</p>
+</section>
+
+</main>
+<script>
+const N={pl:['项目列表主页',40,74],dv:['项目视图',128,74],sq:['时序图',216,74],cv:['画布',304,74],pn:['属性面板',392,74],pm:['+10 其他',480,74],
+ dk:['DeskState',36,182],tr:['状态规则',116,182],ly:['Layout',196,182],
+ ms:['ModelSource',326,182],ag:['agent 接口',406,182],am:['+2 其他',486,182],
+ pj:['Projector',40,296],sc:['场景投影',128,296],gv:['架构治理',216,296],pp:['加载流水线',304,296],ty:['类型与Schema',392,296],mm:['+7 其他',480,296]};
+const E={ps:[148,120,148,150,'×115'],pa:[426,120,426,150,'×3'],ap:[452,150,452,120,'×2'],pmo:[286,120,286,260,'×8'],sm:[148,230,148,260,'×74'],am:[426,230,426,260,'×57'],sa:[274,200,300,200,'×2']};
+function map(o={}){
+ const nodes=o.nodes||{},edges=o.edges||{};
+ let s=`<svg viewBox=&quot;0 0 600 380&quot; xmlns=&quot;http://www.w3.org/2000/svg&quot; font-family=&quot;-apple-system,PingFang SC,sans-serif&quot;>
+ <defs><marker id=&quot;ar${o.k}&quot; viewBox=&quot;0 0 8 8&quot; refX=&quot;7&quot; refY=&quot;4&quot; markerWidth=&quot;7&quot; markerHeight=&quot;7&quot; orient=&quot;auto&quot;><path d=&quot;M0,0L8,4L0,8z&quot; fill=&quot;context-stroke&quot;/></marker></defs>`;
+ const band=(x,y,w,h,t)=>`<rect x=&quot;${x}&quot; y=&quot;${y}&quot; width=&quot;${w}&quot; height=&quot;${h}&quot; rx=&quot;8&quot; fill=&quot;#fafafa&quot; stroke=&quot;#ccc&quot;/><text x=&quot;${x+8}&quot; y=&quot;${y+16}&quot; font-size=&quot;11.5&quot; fill=&quot;#888&quot;>${t}</text>`;
+ s+=band(28,40,544,80,'呈现层')+band(28,150,246,80,'视图状态层')+band(300,150,272,80,'接入层')+band(28,260,544,90,'模型层');
+ s+=`<text x=&quot;252&quot; y=&quot;22&quot; font-size=&quot;12&quot; fill=&quot;#666&quot;>👤 架构师</text><line x1=&quot;270&quot; y1=&quot;27&quot; x2=&quot;270&quot; y2=&quot;40&quot; stroke=&quot;#aaa&quot; marker-end=&quot;url(#ar${o.k})&quot;/>`;
+ for(const [k,[x1,y1,x2,y2,l]] of Object.entries(E)){const st=edges[k]||{};const c=st.c||'#9a9a9a',w=st.w||1.4,op=st.op??1,da=st.dash?'stroke-dasharray=&quot;5 3&quot;':'';
+  s+=`<g opacity=&quot;${op}&quot;><line x1=&quot;${x1}&quot; y1=&quot;${y1}&quot; x2=&quot;${x2}&quot; y2=&quot;${y2}&quot; stroke=&quot;${c}&quot; stroke-width=&quot;${w}&quot; ${da} marker-end=&quot;url(#ar${o.k})&quot;/>`;
+  const lx=x1===x2?x1+5:(x1+x2)/2-6, ly=x1===x2?(y1+y2)/2+4:y1-5;
+  s+=`<text x=&quot;${lx}&quot; y=&quot;${ly}&quot; font-size=&quot;10.5&quot; fill=&quot;${st.c||'#777'}&quot;>${st.l??l}</text></g>`}
+ for(const [k,[t,x,y]] of Object.entries(N)){const st=nodes[k]||{};const w=82,h=30,more=t.startsWith('+');
+  const fill=st.fill||(more?'#f6f6f6':'#fff'),stroke=st.stroke||'#bbb',sw=st.sw||1,op=st.op??1,da=(st.dash||more)?'stroke-dasharray=&quot;3 2&quot;':'';
+  s+=`<g opacity=&quot;${op}&quot;><rect x=&quot;${x}&quot; y=&quot;${y}&quot; width=&quot;${w}&quot; height=&quot;${h}&quot; rx=&quot;5&quot; fill=&quot;${fill}&quot; stroke=&quot;${stroke}&quot; stroke-width=&quot;${sw}&quot; ${da}/>`;
+  s+=`<text x=&quot;${x+w/2}&quot; y=&quot;${y+19}&quot; text-anchor=&quot;middle&quot; font-size=&quot;${t.length>7?10:11.5}&quot; fill=&quot;${st.tc||'#333'}&quot;>${t}</text>`;
+  if(st.n!==undefined)s+=`<rect x=&quot;${x+w-20}&quot; y=&quot;${y-8}&quot; width=&quot;24&quot; height=&quot;15&quot; rx=&quot;7&quot; fill=&quot;${st.n?'#2f6fde':'#bbb'}&quot;/><text x=&quot;${x+w-8}&quot; y=&quot;${y+3}&quot; text-anchor=&quot;middle&quot; font-size=&quot;10&quot; fill=&quot;#fff&quot;>${st.n}</text>`;
+  if(st.mark)s+=`<text x=&quot;${x+2}&quot; y=&quot;${y-3}&quot; font-size=&quot;10&quot; fill=&quot;#b7791f&quot;>${st.mark}</text>`;
+  if(st.tag)s+=`<text x=&quot;${x}&quot; y=&quot;${y+h+12}&quot; font-size=&quot;9.5&quot; fill=&quot;#2f6fde&quot;>${st.tag}</text>`;
+  s+=`</g>`}
+ if(o.extra)s+=o.extra;
+ return s+'</svg>'}
+const IN={stroke:'#333',sw:2},OUT={op:.28};
+const warn={pn:'⚠3',dk:'⚠1',tr:'⚠2',ag:'⚠1',ty:'⚠1'};
+const lens=(ins,marks={})=>{const o={};for(const k in N){if(k.endsWith('m')&amp;&amp;k.length===2&amp;&amp;['pm','am','mm'].includes(k)){continue}o[k]=ins.includes(k)?{...IN}:{...OUT};if(marks[k])o[k].mark=marks[k]}return o};
+// 分量
+function heat(cnt,max,marks={}){const o={};for(const k in N){const n=cnt[k]||0;const t=n/max;
+ o[k]=n?{fill:`rgba(47,111,222,${(0.12+0.7*t).toFixed(2)})`,stroke:'#2f6fde',sw:1+1.5*t,tc:t>.55?'#fff':'#223',n}:{fill:'#f4f4f4',dash:1,tc:'#aaa',n:0};
+ if(marks[k])o[k].mark=marks[k]}return o}
+const SP1={pl:1,dv:12,sq:5,cv:8,pn:12,pm:20,dk:10,tr:10,ly:16,ms:0,ag:3,am:5,pj:6,sc:3,gv:4,pp:3,ty:8,mm:12};
+const fadeE=o=>{const r={};for(const k in E)r[k]={op:.35};return Object.assign(r,o||{})};
+document.getElementById('m1a').innerHTML=map({k:'1a',nodes:lens(['pl','dv','sq','cv','pn','dk','tr','ly','ag','pj','sc','gv','pp','ty'],warn)});
+document.getElementById('m1b').innerHTML=map({k:'1b',nodes:heat(SP1,20,warn),edges:fadeE()});
+document.getElementById('m2a').innerHTML=map({k:'2a',nodes:Object.assign(lens(['pl','dv','sq','cv','pn','dk','tr','ly','ag','pj','sc','gv','pp','ty'],warn),{pm:{stroke:'#2f6fde',sw:2.5,fill:'#eaf1fd'},mm:{stroke:'#2f6fde',sw:2.5,fill:'#eaf1fd'}})});
+document.getElementById('m2b').innerHTML=map({k:'2b',nodes:heat({ly:9,cv:3,dk:1},9),edges:fadeE()});
+document.getElementById('m2c').innerHTML=map({k:'2c',nodes:Object.assign(heat({ly:1},1),{ly:{fill:'#2f6fde',stroke:'#2f6fde',sw:2.5,tc:'#fff',n:1,tag:'分层布局 · O3b O14'}}),edges:fadeE()});
+// 接上线 SP7
+const SP7={dv:1,cv:3,pn:1,pm:2,dk:11,tr:2,ly:2,ag:1,am:3,sc:2,gv:13,pp:1,mm:15};
+document.getElementById('m3a').innerHTML=map({k:'3a',nodes:lens(['dv','cv','pn','dk','tr','ly','ag','sc','gv','pp'])});
+const n7=heat(SP7,15);n7.ly.tag='只能依赖模型层';n7.gv.tag='只能依赖 4 个模块';n7.tr.tag='⊙ 只经入口';
+document.getElementById('m3b').innerHTML=map({k:'3b',nodes:n7,edges:{sm:{c:'#2f6fde',w:3.2,l:'×74 · Layout 只能依赖模型层'},ps:{c:'#2f6fde',w:1.8,dash:1,l:'×115 层规则'},pmo:{c:'#2f6fde',w:1.8,dash:1,l:'×8'},am:{c:'#2f6fde',w:1.8,dash:1,l:'×57 层规则'},pa:{op:.25},ap:{op:.25},sa:{op:.25}}});
+const tabs=[...document.querySelectorAll('main section')],nav=document.getElementById('tabs');
+function show(i){tabs.forEach((s,j)=>s.hidden=j!==i);[...nav.children].forEach((b,j)=>b.setAttribute('aria-selected',j===i));try{localStorage.setItem('pc-tab',i)}catch(e){}}
+tabs.forEach((s,i)=>{const b=document.createElement('button');b.textContent=s.dataset.t;b.onclick=()=>show(i);nav.appendChild(b)});
+let i0=0;try{i0=+localStorage.getItem('pc-tab')||0}catch(e){}show(Math.min(i0,tabs.length-1));
+const nt=document.getElementById('nt');nt.onclick=()=>{const on=document.body.classList.toggle('notes');nt.setAttribute('aria-pressed',on);nt.textContent=on?'隐藏批注':'显示批注'};
+</script>
+</body>
+</html>
+"></iframe></section></main>
+<script>
+const S=[...document.querySelectorAll('main section')],B=[...document.querySelectorAll('aside button[data-i]')];let cur=0
+function go(i){cur=Math.max(0,Math.min(S.length-1,i));S.forEach((s,j)=>s.hidden=j!==cur);B.forEach((b,j)=>b.setAttribute('aria-current',j===cur));try{localStorage.setItem('r29-all',cur)}catch(e){}}
+B.forEach(b=>b.onclick=()=>go(+b.dataset.i));pv.onclick=()=>go(cur-1);nx.onclick=()=>go(cur+1)
+addEventListener('keydown',e=>{if(e.key==='ArrowRight')go(cur+1);if(e.key==='ArrowLeft')go(cur-1)})
+let i0=0;try{i0=+localStorage.getItem('r29-all')||0}catch(e){}go(i0)
+</script></body></html>

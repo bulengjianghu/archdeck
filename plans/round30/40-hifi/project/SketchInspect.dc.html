@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>草图检视</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./hifi.css">
+<link rel="stylesheet" href="./r30.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="app">
+  <nav class="rail" aria-label="竖栏">
+    <button class="rb" aria-label="模块"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="3" width="7" height="7" rx="1.5"></rect><rect x="3" y="14" width="7" height="7" rx="1.5"></rect><rect x="14" y="14" width="7" height="7" rx="1.5"></rect></svg>模块</button>
+    <button class="rb" aria-label="场景"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 6h10M4 12h16M4 18h12"></path><path d="M17 4l3 2-3 2"></path></svg>场景</button>
+    <button class="rb" aria-label="原则"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M15.5 8.5l-2 5-5 2 2-5z"></path></svg>原则</button>
+    <button class="rb on" aria-label="设计"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 20l4-1 11-11-3-3L5 16l-1 4z"></path><path d="M14 6l3 3"></path></svg>设计</button>
+    <button class="rb" aria-label="文件"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"></path><path d="M14 3v4h4"></path></svg>文件</button>
+  </nav>
+
+  <aside class="side" aria-label="侧栏">
+    <div class="sh"><div class="pn">h5p-arch-desk</div><div class="sub">当前版本 · c9b6d053</div></div>
+    <div class="pg"><a href="#" style="font-size:12px">‹ 全部设计</a><span class="tg">起草中</span></div>
+    <div style="padding:0 16px 12px;display:flex;flex-direction:column;gap:12px;overflow:auto">
+      <div><div style="font-weight:600;font-size:14px">DeskState设计尝试</div>
+        <p style="margin:4px 0 0;line-height:1.55">尝试梳理并调整当前的草图设计</p>
+        <p class="mut" style="margin:4px 0 0;font-size:12px;line-height:1.55">改 DeskState › 编辑中的草图 的内部 · 1 张草图 · 6 个模块</p></div>
+      <div><div class="mut" style="font-size:12px;font-weight:600;margin-bottom:6px">进度</div>
+        <div style="display:flex;gap:3px"><span style="flex:1;text-align:center;font-size:11px;padding:4px 0;border-radius:4px;background:#2F6FE4;color:#fff;font-weight:600">起草</span><span style="flex:1;text-align:center;font-size:11px;padding:4px 0;border-radius:4px;background:#F1F3F6;color:#6B7585">认可</span><span style="flex:1;text-align:center;font-size:11px;padding:4px 0;border-radius:4px;background:#F1F3F6;color:#6B7585">任务单</span><span style="flex:1;text-align:center;font-size:11px;padding:4px 0;border-radius:4px;background:#F1F3F6;color:#6B7585">实现</span><span style="flex:1;text-align:center;font-size:11px;padding:4px 0;border-radius:4px;background:#F1F3F6;color:#6B7585">归档</span></div>
+        <p style="margin:8px 0 0;font-size:12.5px;line-height:1.55">认可前要处理 <b class="wn">23 处</b>，都来自基线过旧 <a href="#">看改动 ›</a></p></div>
+      
+      <div><div class="mut" style="font-size:12px;font-weight:600;margin-bottom:6px">草图 · 1</div>
+        <button class="ti sel" style="padding:0 6px"><span class="nm">DeskState › 编辑中的草图</span><span class="cnt mut">6 个模块 ›</span></button>
+        <p class="mut" style="margin:6px 0 0;font-size:12px">▸ 细节：实现前有效、不替换已有约束；设计记录暂无</p></div>
+    </div>
+  </aside>
+
+  <main class="cv">
+    <div class="head">
+      <span class="crumb">视图状态层 › DeskState › 编辑中的草图</span><span class="sp"></span><span class="tg w">草图 · DeskState设计尝试</span>
+      <button class="btn">代码 ▾ 关</button>
+      <button class="btn">显示 ▾</button>
+      <button class="btn">搜索 <span class="kbd">⌘K</span></button>
+      <button class="btn" aria-label="更多">…</button>
+    </div>
+    <div class="stage">
+      <svg class="wires" viewBox="0 0 708 856" aria-hidden="true">
+        <defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L8,4L0,8z" fill="#8B94A3"></path></marker></defs>
+        <g stroke="#9AA3B0" stroke-width="1.4" fill="none" marker-end="url(#a)"><path d="M107 197V291"></path><path d="M107 327V421"></path></g>
+        <path d="M167 441H270V181H171" stroke="#9AA3B0" stroke-width="1.4" fill="none" stroke-dasharray="5 3" marker-end="url(#a)"></path>
+        <text x="278" y="330" font-size="11" fill="#6B7585">结果交还写入口</text>
+      </svg>
+      <div style="position:absolute;left:20px;top:56px;width:668px;height:560px;border:1.5px solid #1C2330;border-radius:12px;background:#FFFFFF"></div>
+      <div style="position:absolute;left:36px;top:66px;font-weight:600">编辑中的草图 <span class="mut" style="font-weight:400;font-size:12px">· 草图 · 本张 · 6 个模块</span></div>
+      <div class="pill" style="left:36px;top:94px;height:24px;font-size:11.5px;padding:0 10px;border-color:#EBCB91;background:#FDF3E1;color:#8A5608">文字说「切三件」，草图里还没声明这三组 · 下面的分组是按原则文字推的示意</div>
+      <div class="band2" style="left:36px;top:130px;width:200px">
+        <div class="bh"><span>写入口</span><span class="mut" style="font-weight:400"></span></div>
+        <div class="mods"><button class="m " style="width:120px"><span class="t">编辑操作</span></button></div>
+      </div>
+      <div class="band2" style="left:36px;top:260px;width:200px">
+        <div class="bh"><span>派生 <span class="mut" style="font-weight:400">只读</span></span><span class="mut" style="font-weight:400"></span></div>
+        <div class="mods"><button class="m " style="width:120px"><span class="t">编辑会话的派生</span></button></div>
+      </div>
+      <div class="band2" style="left:36px;top:390px;width:200px">
+        <div class="bh"><span>写回 <span class="mut" style="font-weight:400">只同步外界</span></span><span class="mut" style="font-weight:400"></span></div>
+        <div class="mods"><button class="m " style="width:120px"><span class="t">草图写回同步</span></button></div>
+      </div>
+      <div class="band2" style="left:320px;top:130px;width:352px">
+        <div class="bh"><span>没归入</span><span class="mut" style="font-weight:400"></span></div>
+        <div class="mods"><button class="m dim" style="width:120px"><span class="t">编辑会话</span><span class="mk w">当前已去掉</span></button><button class="m dim" style="width:120px"><span class="t">AI 回合与撤回</span><span class="mk w">当前已去掉</span></button></div>
+      </div>
+      <div style="position:absolute;left:336px;top:206px;width:330px;font-size:12px;color:#6B7585;line-height:1.5"><button class="m dim" style="width:120px;position:relative" style="width:120px"><span class="t">对话会话</span><span class="mk w">当前已去掉</span></button></div>
+      <div class="legend"><span><i style="background:#F1F3F6;border:1px solid #E5E8ED"></i>当前版本已去掉、草图里还在</span><span>只许向下：写入口 → 派生 → 写回</span></div>
+    </div>
+  </main>
+
+  <section class="dock" aria-label="视图区">
+    <div class="subj"><div class="st">编辑中的草图 <span class="mut" style="font-weight:400;font-size:12px">草图 · 本张</span></div><div class="mut">视图状态层 › DeskState › 编辑中的草图</div></div>
+    <div class="tabs" role="tablist"><button class="tab" role="tab">图解</button><button class="tab on" role="tab">描述</button><button class="tab" role="tab">核对</button></div>
+    <div class="body" style="gap:14px">
+      <div class="sec"><h4>这张在设计什么</h4>
+        <p class="lead">设计「DeskState设计尝试」<span class="tg">起草中</span> 里，<b>编辑中的草图</b> 的内部怎么组织</p>
+        <p class="mut" style="margin-top:4px">目标：尝试梳理并调整当前的草图设计</p>
+      </div>
+      <div class="sec"><h4>和当前版本比</h4>
+        <p style="font-size:12.5px">这张还没有改动。当前版本后来<b class="wn">去掉了其中 3 个模块</b>（AI 回合与撤回、对话会话、编辑会话），草图里还在 <a href="#">看改动 ›</a></p>
+      </div>
+      <div class="sec"><h4>里面怎么组织 <span style="font-weight:400">· 6 个模块</span></h4>
+        <p style="font-size:12.5px">按角色切三件、只许向下：写入口 → 派生（只读）→ 写回（只同步外界、结果交还写入口）</p>
+        <div class="lst" style="margin-top:6px">
+          <div class="r"><span>写入口</span><span class="k">编辑操作</span></div>
+          <div class="r"><span>派生</span><span class="k">编辑会话的派生</span></div>
+          <div class="r"><span>写回</span><span class="k">草图写回同步</span></div>
+          <div class="r"><span>没归入</span><span class="k">编辑会话 · AI 回合与撤回 · 对话会话 <span class="tg w">当前已去掉</span></span></div>
+        </div>
+        <p class="mut" style="font-size:12px;margin-top:4px">文字说「切三件」，草图里还没声明这三组</p>
+      </div>
+      <div class="sec"><h4>对外的约定 <span style="font-weight:400">· 上一层定的，本张不改 · 沿用当前版本</span></h4>
+        <p style="font-size:12.5px">编辑会话的持有者：手势、撤销 / 重做、AI 回合与撤回都经它进入，是会话唯一的赋值处。 <a href="#">全文 ▸</a></p>
+        <dl class="kv" style="margin-top:6px"><dt>不负责</dt><dd>视图状态（交给浏览组）· 直接发请求</dd><dt>可依赖</dt><dd>规则层、模型层</dd></dl>
+      </div>
+      <div class="src">去哪看 <a href="#">当前版本里的「编辑中的草图」›</a></div>
+    </div>
+    <div class="dlg">
+      <div class="seg" role="group" aria-label="对话方式"><button class="on">问一问</button><button>说一说</button></div>
+      <label class="sr" for="ask">问一问</label>
+      <div class="inp"><textarea id="ask" rows="1" placeholder="问一问…"></textarea><button class="btn pri send" aria-label="发送"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"></path></svg></button></div>
+      <span class="chip">关于：编辑中的草图（草图）</span>
+    </div>
+  </section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

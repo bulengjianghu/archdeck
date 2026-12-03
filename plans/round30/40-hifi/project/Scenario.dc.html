@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>场景：打开场景并回放</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./hifi.css">
+<link rel="stylesheet" href="./r30.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="app">
+  <nav class="rail" aria-label="竖栏">
+    <button class="rb" aria-label="模块"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="3" width="7" height="7" rx="1.5"></rect><rect x="3" y="14" width="7" height="7" rx="1.5"></rect><rect x="14" y="14" width="7" height="7" rx="1.5"></rect></svg>模块</button>
+    <button class="rb on" aria-label="场景"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 6h10M4 12h16M4 18h12"></path><path d="M17 4l3 2-3 2"></path></svg>场景</button>
+    <button class="rb" aria-label="原则"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M15.5 8.5l-2 5-5 2 2-5z"></path></svg>原则</button>
+    <button class="rb" aria-label="设计"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 20l4-1 11-11-3-3L5 16l-1 4z"></path><path d="M14 6l3 3"></path></svg>设计</button>
+    <button class="rb" aria-label="文件"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"></path><path d="M14 3v4h4"></path></svg>文件</button>
+  </nav>
+
+  <aside class="side" aria-label="侧栏">
+    <div class="sh"><div class="pn">h5p-arch-desk</div><div class="sub">当前版本 · c9b6d053</div></div>
+    <div class="pg"><b>场景</b><span>2 个</span></div>
+    <div class="tree">
+      <button class="ti sel"><span class="nm">▾ 打开场景并回放</span><span class="cnt mut">主线</span></button>
+      <button class="ti i1"><span class="nm">① 选场景</span><span class="cnt mut mono" style="font-size:11px">pick</span></button>
+      <button class="ti i1"><span class="nm">② 进入回放</span><span class="cnt mut mono" style="font-size:11px">choose</span></button>
+      <button class="ti i1"><span class="nm">③ 算出这一层看到什么</span><span class="cnt mut mono" style="font-size:11px">open</span></button>
+      <button class="ti i1"><span class="nm">④ 一步步走</span><span class="tg w">分支</span></button>
+      <button class="ti i1"><span class="nm">⑤ 后退</span><span class="cnt mut mono" style="font-size:11px">next</span></button>
+      <button class="ti"><span class="nm">› 改描述后核对</span></button>
+    </div>
+    <p class="mut" style="font-size:12px;padding:8px 16px;line-height:1.55">步骤树按段分组；段由描述给出（E3），段内仍是 34 条消息</p>
+  </aside>
+
+  <main class="cv">
+    <div class="head">
+      <span class="crumb">根层：h5p-arch-desk</span><span class="sp"></span><span class="pill lens" style="position:static;height:26px">场景 · 打开场景并回放 <span class="mut">停在开头</span></span>
+      <button class="btn">代码 ▾ 关</button>
+      <button class="btn">显示 ▾</button>
+      <button class="btn">搜索 <span class="kbd">⌘K</span></button>
+      <button class="btn" aria-label="更多">…</button>
+    </div>
+    <div class="stage">
+      <svg class="wires" viewBox="0 0 708 856" aria-hidden="true">
+        <defs>
+          <marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L8,4L0,8z" fill="#C9CFD8"></path></marker>
+          <marker id="b" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L8,4L0,8z" fill="#2F6FE4"></path></marker>
+          <marker id="g" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L8,4L0,8z" fill="#6B7585"></path></marker>
+        </defs>
+        <g stroke="#E1E5EB" stroke-width="1.4" fill="none" marker-end="url(#a)"><path d="M354 62V80"></path><path d="M170 158V230"></path><path d="M520 158V230"></path><path d="M552 230V158"></path><path d="M354 158V380"></path><path d="M170 308V380"></path><path d="M520 308V380"></path><path d="M340 270H368"></path><path d="M650 49H698V262H688"></path></g>
+        <path d="M354 62V80" stroke="#2F6FE4" stroke-width="2.4" fill="none" marker-end="url(#b)"></path>
+        <path d="M170 158V230" stroke="#2F6FE4" stroke-width="2.4" fill="none" marker-end="url(#b)"></path>
+        <path d="M170 308V380" stroke="#2F6FE4" stroke-width="2.4" fill="none" marker-end="url(#b)"></path>
+        <path d="M354 158V380" stroke="#2F6FE4" stroke-width="2.4" fill="none" marker-end="url(#b)"></path>
+      </svg>
+      <span class="ac" style="left:310px;top:36px;border-color:#2F6FE4;background:#E6EEFC;color:#1E4FB0;font-weight:600">架构师</span>
+      <span class="ac" style="left:606px;top:36px;opacity:.45">AI</span>
+      <div class="band2" style="left:20px;top:80px;width:668px;border-color:#2F6FE4">
+        <div class="bh"><span style="color:#1E4FB0">呈现层</span><span class="mut" style="font-weight:400">参与 6 个模块</span></div>
+        <div class="mods"><button class="m fade"><span class="t">项目列表主页</span></button><button class="m h2"><span class="t">项目视图</span></button><button class="m h2"><span class="t">时序图</span></button><button class="m h2"><span class="t">画布</span></button><button class="m fade"><span class="t">属性面板</span></button><button class="m more h2"><span class="t">+10 其他</span></button></div>
+      </div>
+      <div class="band2" style="left:20px;top:230px;width:320px;border-color:#2F6FE4">
+        <div class="bh"><span style="color:#1E4FB0">视图状态层</span><span class="mut" style="font-weight:400">参与 6 个模块</span></div>
+        <div class="mods"><button class="m h2" style="width:90px"><span class="t">DeskState</span></button><button class="m h2" style="width:90px"><span class="t">状态规则</span></button><button class="m h2" style="width:90px"><span class="t">Layout</span></button></div>
+      </div>
+      <div class="band2" style="left:368px;top:230px;width:320px;opacity:.45">
+        <div class="bh"><span>接入层</span><span class="mut" style="font-weight:400">不参与</span></div>
+        <div class="mods"><button class="m" style="width:90px"><span class="t">ModelSource</span></button><button class="m" style="width:90px"><span class="t">agent 接口</span></button><button class="m more" style="width:90px"><span class="t">+2 其他</span></button></div>
+      </div>
+      <div class="band2" style="left:20px;top:380px;width:668px;border-color:#2F6FE4">
+        <div class="bh"><span style="color:#1E4FB0">模型层</span><span class="mut" style="font-weight:400">参与 7 个模块</span></div>
+        <div class="mods"><button class="m h2"><span class="t">Projector</span></button><button class="m h2"><span class="t">场景投影</span></button><button class="m fade"><span class="t">架构治理</span></button><button class="m fade"><span class="t">加载流水线</span></button><button class="m fade"><span class="t">类型与Schema</span></button><button class="m more h2"><span class="t">+7 其他</span></button></div>
+      </div>
+      <div class="legend"><span><i style="background:#DCE7FB;border:1px solid #2F6FE4"></i>参与这个场景</span><span>时序图 ›</span></div>
+    </div>
+  </main>
+
+  <section class="dock" aria-label="视图区">
+    <div class="subj"><div class="st">打开场景并回放</div><div class="mut">场景 · 主线</div></div>
+    <div class="tabs" role="tablist"><button class="tab" role="tab">图解</button><button class="tab on" role="tab">描述</button><button class="tab" role="tab">核对</button></div>
+    <div class="body" style="gap:14px">
+      <div class="sec"><h4>要做成什么</h4>
+        <p class="lead">架构师想看某条执行链路这一次怎么走。</p>
+        <p class="mut" style="margin-top:4px">发起：架构师 · 只由用户驱动，没有自动播放（ADR-0006）</p>
+      </div>
+      <div class="sec"><h4>分几段 <span style="font-weight:400">· 34 条消息 · 1 处分支</span></h4>
+        <div class="grp">
+          <div class="it"><b>① 选场景</b><span>侧栏切到「场景」页，列出并选定 <a href="#">从这里放 ›</a></span></div>
+          <div class="it"><b>② 进入回放</b><span>保留当前层次、停在开头，侧栏列出步骤；地址写进浏览器历史 <a href="#">从这里放 ›</a></span></div>
+          <div class="it"><b>③ 算出这一层看到什么</b><span>模型层展开步骤、投影本层消息、排时序图 <a href="#">从这里放 ›</a></span></div>
+          <div class="it"><b>④ 一步步走 <span class="tg w">分支</span></b><span>每按一次「下一步」前进一条本层可见消息，交互图、时序图、步骤树同步高亮；到分支处展开全部选项 <a href="#">从这里放 ›</a></span></div>
+          <div class="it"><b>⑤ 后退</b><span>在步骤树里点之前的一步：选中它，进度回退到那一步 <a href="#">从这里放 ›</a></span></div>
+        </div>
+        <p style="margin-top:6px"><a href="#">完整场景说明 ▸</a></p>
+      </div>
+      <div class="sec"><h4>谁参与 <span style="font-weight:400">· 除发起者外 19 个模块</span></h4>
+        <div class="lst">
+          <div class="r"><span>呈现层</span><a href="#" class="k">6 个模块 ▸</a></div>
+          <div class="r"><span>视图状态层</span><a href="#" class="k">6 个模块 ▸</a></div>
+          <div class="r"><span>模型层</span><a href="#" class="k">7 个模块 ▸</a></div>
+        </div>
+        <p class="mut" style="font-size:12px;margin-top:4px">按层计数，不表示顺序；顺序看分段和时序图</p>
+      </div>
+      <div class="sec"><h4>证据</h4><p style="font-size:12.5px">关联 5 份测试证据文件（验收 2 · 状态 1 · E2E 2） <a href="#">核对 ›</a></p><p class="mut" style="font-size:12px">是否已验证以核对结果为准</p></div>
+      <div class="src">去哪看 <a href="#">时序图 ›</a><a href="#">引用与被引用 ▸</a></div>
+    </div>
+    <div class="dlg">
+      <div class="seg" role="group" aria-label="对话方式"><button class="on">问一问</button><button>说一说</button></div>
+      <label class="sr" for="ask">问一问</label>
+      <div class="inp"><textarea id="ask" rows="1" placeholder="问一问…"></textarea><button class="btn pri send" aria-label="发送"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"></path></svg></button></div>
+      <span class="chip">关于：打开场景并回放</span>
+    </div>
+  </section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

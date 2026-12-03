@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>模块描述：接入层</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./hifi.css">
+<link rel="stylesheet" href="./r30.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="app">
+  <nav class="rail" aria-label="竖栏">
+    <button class="rb on" aria-label="模块"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="3" width="7" height="7" rx="1.5"></rect><rect x="3" y="14" width="7" height="7" rx="1.5"></rect><rect x="14" y="14" width="7" height="7" rx="1.5"></rect></svg>模块</button>
+    <button class="rb" aria-label="场景"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 6h10M4 12h16M4 18h12"></path><path d="M17 4l3 2-3 2"></path></svg>场景</button>
+    <button class="rb" aria-label="原则"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M15.5 8.5l-2 5-5 2 2-5z"></path></svg>原则</button>
+    <button class="rb" aria-label="设计"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 20l4-1 11-11-3-3L5 16l-1 4z"></path><path d="M14 6l3 3"></path></svg>设计</button>
+    <button class="rb" aria-label="文件"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"></path><path d="M14 3v4h4"></path></svg>文件</button>
+  </nav>
+
+  <aside class="side" aria-label="侧栏">
+    <div class="sh"><div class="pn">h5p-arch-desk</div><div class="sub">当前版本 · c9b6d053</div></div>
+    <div class="pg"><b>模块</b><button class="btn ghost" style="height:24px">筛选</button></div>
+    <div class="tree">
+      <button class="ti"><span class="nm">▾ h5p-arch-desk</span></button>
+      <button class="ti i1"><span class="nm">› 呈现层</span><span class="cnt mut">15</span></button>
+      <button class="ti i1"><span class="nm">› 视图状态层</span><span class="cnt mut">3</span></button>
+      <button class="ti i1 sel"><span class="nm">▾ 接入层</span><span class="cnt">7</span></button>
+      <button class="ti i2"><span class="nm">ModelSource 插件</span></button>
+      <button class="ti i2"><span class="nm">命令行校验</span></button>
+      <button class="ti i2"><span class="nm">agent 接口</span></button>
+      <button class="ti i2"><span class="nm">存取件</span><span class="cnt mut">6</span></button>
+      <button class="ti i1"><span class="nm">› 模型层</span><span class="cnt mut">12</span></button>
+    </div>
+  </aside>
+
+  <main class="cv">
+    <div class="head">
+      <span class="crumb">根层：h5p-arch-desk</span><span class="sp"></span>
+      <button class="btn">代码 ▾ 关</button>
+      <button class="btn">显示 ▾</button>
+      <button class="btn">搜索 <span class="kbd">⌘K</span></button>
+      <button class="btn" aria-label="更多">…</button>
+    </div>
+    <div class="stage">
+      <svg class="wires" viewBox="0 0 708 856" aria-hidden="true">
+        <defs>
+          <marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L8,4L0,8z" fill="#D5DBE4"></path></marker>
+          <marker id="b" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L8,4L0,8z" fill="#6B7585"></path></marker>
+        </defs>
+        <g stroke="#E1E5EB" stroke-width="1.4" fill="none" marker-end="url(#a)">
+          <path d="M354 62V80"></path><path d="M170 158V230"></path><path d="M354 158V380"></path><path d="M170 308V380"></path>
+        </g>
+        <g stroke="#6B7585" stroke-width="1.6" fill="none" marker-end="url(#b)">
+          <path d="M520 158V230"></path><path d="M552 230V158"></path><path d="M520 308V380"></path><path d="M340 270H368"></path><path d="M650 49H698V262H688"></path>
+        </g>
+        <g font-size="11" fill="#4D5767" paint-order="stroke" stroke="#F6F7F9" stroke-width="3">
+          <text x="494" y="198">×3</text><text x="558" y="198">×2</text><text x="526" y="348">×57</text>
+        </g>
+      </svg>
+      <span class="ac" style="left:310px;top:36px;opacity:.5">架构师</span>
+      <span class="ac" style="left:606px;top:36px">AI</span>
+      <div class="band2" style="left:20px;top:80px;width:668px">
+        <div class="bh"><span>呈现层</span><span class="mut" style="font-weight:400">15 个模块</span></div>
+        <div class="mods">
+          <button class="m"><span class="t">项目列表主页</span></button>
+          <button class="m"><span class="t">项目视图</span></button>
+          <button class="m fade"><span class="t">时序图</span></button>
+          <button class="m fade"><span class="t">画布</span></button>
+          <button class="m fade"><span class="t">属性面板</span></button>
+          <button class="m more fade"><span class="t">+10 其他</span></button>
+        </div>
+      </div>
+      <div class="band2" style="left:20px;top:230px;width:320px">
+        <div class="bh"><span>视图状态层</span><span class="mut" style="font-weight:400">3 个模块</span></div>
+        <div class="mods">
+          <button class="m" style="width:90px"><span class="t">DeskState</span></button>
+          <button class="m fade" style="width:90px"><span class="t">状态规则</span></button>
+          <button class="m fade" style="width:90px"><span class="t">Layout</span></button>
+        </div>
+      </div>
+      <div class="band2" style="left:368px;top:230px;width:320px;border-color:#2F6FE4;background:#E6EEFC">
+        <div class="bh"><span style="color:#1E4FB0">接入层</span><span class="mut" style="font-weight:400">4 个模块</span></div>
+        <div class="mods">
+          <button class="m" style="width:90px"><span class="t">ModelSource</span></button>
+          <button class="m" style="width:90px"><span class="t">agent 接口</span></button>
+          <button class="m more" style="width:90px"><span class="t">+2 其他</span></button>
+        </div>
+      </div>
+      <div class="band2" style="left:20px;top:380px;width:668px">
+        <div class="bh"><span>模型层</span><span class="mut" style="font-weight:400">12 个模块</span></div>
+        <div class="mods">
+          <button class="m fade"><span class="t">Projector</span></button>
+          <button class="m fade"><span class="t">场景投影</span></button>
+          <button class="m"><span class="t">架构治理</span></button>
+          <button class="m"><span class="t">加载流水线</span></button>
+          <button class="m"><span class="t">类型与Schema</span></button>
+          <button class="m more"><span class="t">+7 其他</span></button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <section class="dock" aria-label="视图区">
+    <div class="subj"><div class="st">接入层 <span class="gid">access</span></div><div class="mut">层</div></div>
+    <div class="tabs" role="tablist"><button class="tab" role="tab">图解</button><button class="tab on" role="tab">描述</button><button class="tab" role="tab">核对 <span class="cnt">7</span></button></div>
+    <div class="body" style="gap:14px">
+      <div class="sec"><h4>是什么</h4>
+        <p class="lead" style="font-weight:600">把磁盘与 git 上的数据交给页面和命令行，只搬运文本与事实，不解释描述的含义。 <a href="#" style="font-weight:400;font-size:12px">全文 ▸</a></p>
+        <dl class="kv" style="margin-top:8px">
+          <dt>不负责</dt><dd>解析规则与文件归属（交给模型层）· 界面</dd>
+          <dt>依赖</dt><dd>只能依赖模型层 <span class="tg g">✓ 架构检查守着</span></dd>
+          <dt>被谁用</dt><dd>呈现层（项目列表、项目视图）经 HTTP 端点查询；描述变了由这里推送</dd>
+          <dt>例外</dt><dd>ModelSource 插件借用 agent 接口的查询核心，层内引用，已登记</dd>
+        </dl>
+      </div>
+      <div class="sec"><h4>里面怎么组织 <span style="font-weight:400">· 3 个入口 · 1 组存取件</span></h4>
+        <p>三个入口共用同一套存取件：一份能力，多种入口。入口自己不读写磁盘。</p>
+        <div class="grp" style="margin-top:8px">
+          <div class="gh"><span>调用方 · 3</span><span class="mut" style="font-weight:400">都经存取件读写</span></div>
+          <div class="it"><b>ModelSource 插件</b><span>把存取能力挂成 HTTP 端点给页面，描述变了就推送</span><span class="mut">→ 存取件 · → agent 接口（借用查询核心，已登记的例外）</span></div>
+          <div class="it"><b>命令行校验</b><span>npm run lint:model 校验描述与架构治理，有错误时非零退出，可接 CI</span><span class="mut">→ 存取件</span></div>
+          <div class="it"><b>agent 接口</b><span>给 AI agent 的架构查询；命令行与 MCP 两个外壳，同一输入同一结果</span><span class="mut">→ 存取件</span></div>
+        </div>
+        <div class="grp" style="margin-top:8px">
+          <div class="gh"><span>被共用 · 1</span></div>
+          <div class="it"><b>存取件 · 6 件</b><span>一类磁盘或 git 对象一件：描述读取 · 描述写入 · 源码读取 · 依赖提取 · 治理存储 · 源码历史</span></div>
+        </div>
+      </div>
+      <div class="sec"><h4>守住什么 <span style="font-weight:400">· 1 条，还没有检查</span></h4>
+        <p style="font-size:12.5px">调用外部命令只经 execFileSync 调 git，不经 shell <a href="#">加检查 ›</a></p>
+      </div>
+      <div class="sec"><h4>为什么这样设计</h4>
+        <div class="lst">
+          <div class="r"><span>一份能力，多种入口：读写磁盘的代码按对象分件放在一处，三个入口不各写一套</span><span class="k">ADR-0090</span></div>
+          <div class="r"><span>只搬运、不解释：描述的含义都在模型层，换掉或多加一个入口都不影响对系统的理解</span><span class="k"></span></div>
+          <div class="r"><span>本地开发工具，没有构建态：实时从磁盘读，改了就推送</span><span class="k">ADR-0020</span></div>
+        </div>
+      </div>
+      <div class="src">去哪看 <a href="#">代码联系 ›</a><a href="#">接口来去 ›</a><a href="#">1 个场景 ›</a><span class="sp"></span><span>出处 intent/skeleton.yaml:131</span></div>
+    </div>
+    <div class="dlg">
+      <div class="seg" role="group" aria-label="对话方式"><button class="on">问一问</button><button>说一说</button></div>
+      <label class="sr" for="ask">问一问</label>
+      <div class="inp"><textarea id="ask" rows="1" placeholder="问一问…"></textarea><button class="btn pri send" aria-label="发送"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"></path></svg></button></div>
+      <span class="chip">关于：接入层</span>
+    </div>
+  </section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,303 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-03T06:24:04Z"
+ },
+ "title": "第三十轮高保真",
+ "launch": {
+  "view": "canvas",
+  "page": "principle"
+ },
+ "pages": [
+  {
+   "id": "principle",
+   "name": "原则"
+  },
+  {
+   "id": "describe",
+   "name": "描述面板"
+  },
+  {
+   "id": "sidebar",
+   "name": "侧栏与设计"
+  },
+  {
+   "id": "lines",
+   "name": "图的清晰度"
+  }
+ ],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "page": "principle",
+   "title": "D1 + D4 · 选中原则：按主题的支撑 + 分量透镜"
+  },
+  "ThemeNarrow.dc.html": {
+   "x": 1520,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "page": "principle",
+   "title": "D5 · 点主题「线与图面」：地图逐级收窄"
+  },
+  "ConclusionSel.dc.html": {
+   "x": 3040,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "page": "principle",
+   "title": "D1 · 选中结论「两个对比」"
+  },
+  "History.dc.html": {
+   "x": 4560,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "page": "principle",
+   "title": "D2 · 结论的履历只列它自己的变化"
+  },
+  "Check.dc.html": {
+   "x": 0,
+   "y": 1020,
+   "w": 1440,
+   "h": 900,
+   "page": "principle",
+   "title": "D3 · 目标「感知」的核对：大改 / 小改、字级对比"
+  },
+  "PrincipleLines.dc.html": {
+   "x": 1520,
+   "y": 1020,
+   "w": 1440,
+   "h": 900,
+   "page": "principle",
+   "title": "D6 · 原则接上线：「局部可改、整体可验」"
+  },
+  "EdgeWhy.dc.html": {
+   "x": 3040,
+   "y": 1020,
+   "w": 1440,
+   "h": 900,
+   "page": "principle",
+   "title": "D7 · 选中线问为什么：视图状态层 → 模型层"
+  },
+  "ModuleDescribe.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "page": "describe",
+   "title": "B1 · 模块描述按五问：接入层"
+  },
+  "SystemDescribe.dc.html": {
+   "x": 1520,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "page": "describe",
+   "title": "B2 · 系统根层：做什么只一次、每层职责与依赖"
+  },
+  "Actor.dc.html": {
+   "x": 3040,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "page": "describe",
+   "title": "B3 · 参与者：架构师"
+  },
+  "Relation.dc.html": {
+   "x": 4560,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "page": "describe",
+   "title": "B3 · 关系"
+  },
+  "Bundle.dc.html": {
+   "x": 0,
+   "y": 1020,
+   "w": 1440,
+   "h": 900,
+   "page": "describe",
+   "title": "B3 · 束：呈现层 ⇄ 视图状态层"
+  },
+  "Interface.dc.html": {
+   "x": 1520,
+   "y": 1020,
+   "w": 1440,
+   "h": 900,
+   "page": "describe",
+   "title": "B3 · 接口"
+  },
+  "Scenario.dc.html": {
+   "x": 3040,
+   "y": 1020,
+   "w": 1440,
+   "h": 900,
+   "page": "describe",
+   "title": "B3 · 场景：打开场景并回放"
+  },
+  "SketchInspect.dc.html": {
+   "x": 4560,
+   "y": 1020,
+   "w": 1440,
+   "h": 900,
+   "page": "describe",
+   "title": "B4 · 草图检视"
+  },
+  "Files.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "page": "sidebar",
+   "title": "C1 + C2 · 文件页：覆盖摘要、单击 = 选中文件"
+  },
+  "Changes.dc.html": {
+   "x": 1520,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "page": "sidebar",
+   "title": "C3 · 改动页：等你定 / 智能体在改"
+  },
+  "DesignPage.dc.html": {
+   "x": 3040,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "page": "sidebar",
+   "title": "C4 · 设计页：目标、五步与卡点、基线"
+  },
+  "SelectedLines.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "page": "lines",
+   "title": "A1–A3 · 选中 ModelSource：箭头前留直段、按端口错开"
+  },
+  "DrillIn.dc.html": {
+   "x": 1520,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "page": "lines",
+   "title": "A4 + E1 · 下钻 ModelSource：本体关系接到框、子模块有线"
+  },
+  "AggLine.dc.html": {
+   "w": 1440,
+   "h": 900,
+   "x": 0,
+   "y": 2040,
+   "page": "describe",
+   "title": "B3 · 聚合线：呈现层 → 接入层（合起来在干什么、反方向）"
+  },
+  "NoWires.dc.html": {
+   "w": 1440,
+   "h": 900,
+   "x": 3040,
+   "y": 0,
+   "page": "lines",
+   "title": "E2 + A4 · 子模块没接线：框内一行说明、核对给提醒"
+  },
+  "DrillAccess.dc.html": {
+   "w": 1440,
+   "h": 900,
+   "x": 4560,
+   "y": 0,
+   "page": "lines",
+   "title": "A5 · 下钻接入层、选中存取件：大图代替结构小图；归类问句进悬停"
+  },
+  "GoalSupport.dc.html": {
+   "x": 4560,
+   "y": 1020,
+   "w": 1440,
+   "h": 900,
+   "page": "principle",
+   "title": "D1 · 选中目标「感知」：靠哪几条原则、地图按分量"
+  },
+  "ModuleSelected.dc.html": {
+   "x": 1520,
+   "y": 2040,
+   "w": 1440,
+   "h": 900,
+   "page": "describe",
+   "title": "B1 · 选中模块（有子模块）：ModelSource 插件"
+  },
+  "ModuleLeaf.dc.html": {
+   "x": 3040,
+   "y": 2040,
+   "w": 1440,
+   "h": 900,
+   "page": "describe",
+   "title": "B1 · 选中模块（叶子）：版本对比，没有的块不占位"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "GoalSupport.dc.html",
+  "ThemeNarrow.dc.html",
+  "ConclusionSel.dc.html",
+  "History.dc.html",
+  "Check.dc.html",
+  "PrincipleLines.dc.html",
+  "EdgeWhy.dc.html",
+  "ModuleDescribe.dc.html",
+  "ModuleSelected.dc.html",
+  "ModuleLeaf.dc.html",
+  "SystemDescribe.dc.html",
+  "Actor.dc.html",
+  "Relation.dc.html",
+  "Bundle.dc.html",
+  "Interface.dc.html",
+  "Scenario.dc.html",
+  "SketchInspect.dc.html",
+  "AggLine.dc.html",
+  "Files.dc.html",
+  "Changes.dc.html",
+  "DesignPage.dc.html",
+  "SelectedLines.dc.html",
+  "DrillIn.dc.html",
+  "NoWires.dc.html",
+  "DrillAccess.dc.html"
+ ],
+ "notes": {
+  "tPrinciple": {
+   "x": 0,
+   "y": -300,
+   "text": "原则：支撑、履历、核对与画布联动（D1–D7）",
+   "kind": "title1",
+   "maxW": 5960,
+   "page": "principle"
+  },
+  "tDescribe": {
+   "x": 0,
+   "y": -300,
+   "text": "描述面板按读者的问题重排（B1–B4）",
+   "kind": "title1",
+   "maxW": 5960,
+   "page": "describe"
+  },
+  "tSidebar": {
+   "x": 0,
+   "y": -300,
+   "text": "侧栏与设计流程（C1–C4）",
+   "kind": "title1",
+   "maxW": 4480,
+   "page": "sidebar"
+  },
+  "tLines": {
+   "x": 0,
+   "y": -300,
+   "text": "图的清晰度（A1–A5、E1–E2）",
+   "kind": "title1",
+   "maxW": 5960,
+   "page": "lines"
+  }
+ },
+ "designSystems": []
+}

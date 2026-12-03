@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>下钻 ModelSource</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./hifi.css">
+<link rel="stylesheet" href="./r30.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="app">
+  <nav class="rail" aria-label="竖栏">
+    <button class="rb on" aria-label="模块"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="3" width="7" height="7" rx="1.5"></rect><rect x="3" y="14" width="7" height="7" rx="1.5"></rect><rect x="14" y="14" width="7" height="7" rx="1.5"></rect></svg>模块</button>
+    <button class="rb" aria-label="场景"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 6h10M4 12h16M4 18h12"></path><path d="M17 4l3 2-3 2"></path></svg>场景</button>
+    <button class="rb" aria-label="原则"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M15.5 8.5l-2 5-5 2 2-5z"></path></svg>原则</button>
+    <button class="rb" aria-label="设计"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 20l4-1 11-11-3-3L5 16l-1 4z"></path><path d="M14 6l3 3"></path></svg>设计</button>
+    <button class="rb" aria-label="文件"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"></path><path d="M14 3v4h4"></path></svg>文件</button>
+  </nav>
+
+  <aside class="side" aria-label="侧栏">
+    <div class="sh"><div class="pn">h5p-arch-desk</div><div class="sub">当前版本 · c9b6d053</div></div>
+    <div class="pg"><b>模块</b><button class="btn ghost" style="height:24px">筛选</button></div>
+    <div class="tree">
+      <button class="ti"><span class="nm">▾ h5p-arch-desk</span></button>
+      <button class="ti i1"><span class="nm">› 呈现层</span><span class="cnt mut">15</span></button>
+      <button class="ti i1"><span class="nm">› 视图状态层</span><span class="cnt mut">3</span></button>
+      <button class="ti i1"><span class="nm">▾ 接入层</span><span class="cnt mut">4</span></button>
+      <button class="ti i2 sel"><span class="nm">▾ ModelSource 插件</span><span class="cnt mut">3</span></button>
+      <button class="ti i2" style="padding-left:56px"><span class="nm">原则端点</span></button>
+      <button class="ti i2" style="padding-left:56px"><span class="nm">个人记录端点</span></button>
+      <button class="ti i2" style="padding-left:56px"><span class="nm">常驻服务与冷启动量测</span></button>
+      <button class="ti i2"><span class="nm">命令行校验</span></button>
+      <button class="ti i2"><span class="nm">agent 接口</span></button>
+      <button class="ti i2"><span class="nm">存取件</span><span class="cnt mut">6</span></button>
+      <button class="ti i1"><span class="nm">› 模型层</span><span class="cnt mut">12</span></button>
+    </div>
+  </aside>
+
+  <main class="cv">
+    <div class="head">
+      <span class="crumb">根层 › 接入层 › ModelSource 插件</span><span class="sp"></span>
+      <button class="btn">代码 ▾ 关</button>
+      <button class="btn">显示 ▾</button>
+      <button class="btn">搜索 <span class="kbd">⌘K</span></button>
+      <button class="btn" aria-label="更多">…</button>
+    </div>
+    <div class="stage">
+      <svg class="wires" viewBox="0 0 708 856" aria-hidden="true">
+        <defs>
+          <marker id="b" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L8,4L0,8z" fill="#2F6FE4"></path></marker>
+          <marker id="g" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L8,4L0,8z" fill="#6B7585"></path></marker>
+        </defs>
+        <path d="M330 58V126" stroke="#6B7585" stroke-width="1.6" fill="none" marker-end="url(#g)"></path>
+        <text x="336" y="100" text-anchor="start" font-size="11" font-weight="600" fill="#4D5767" paint-order="stroke" stroke="#F6F7F9" stroke-width="3">查询 ×3</text>
+        <path d="M390 130V62" stroke="#6B7585" stroke-width="1.6" fill="none" stroke-dasharray="5 3" marker-end="url(#g)"></path>
+        <text x="396" y="84" text-anchor="start" font-size="11" font-weight="600" fill="#4D5767" paint-order="stroke" stroke="#F6F7F9" stroke-width="3">推送 ×2</text>
+        <path d="M90 200V158H146" stroke="#6B7585" stroke-width="1.6" fill="none" marker-end="url(#g)"></path>
+        <text x="96" y="186" text-anchor="start" font-size="11" font-weight="600" fill="#4D5767" paint-order="stroke" stroke="#F6F7F9" stroke-width="3">×1</text>
+        <path d="M150 140H24V556H246" stroke="#6B7585" stroke-width="1.6" fill="none" marker-end="url(#g)"></path>
+        <text x="30" y="532" text-anchor="start" font-size="11" font-weight="600" fill="#4D5767" paint-order="stroke" stroke="#F6F7F9" stroke-width="3">×6</text>
+        <path d="M570 140H640V216" stroke="#6B7585" stroke-width="1.6" fill="none" stroke-dasharray="5 3" marker-end="url(#g)"></path>
+        <text x="600" y="134" text-anchor="start" font-size="11" font-weight="600" fill="#4D5767" paint-order="stroke" stroke="#F6F7F9" stroke-width="3">借用 ×2</text>
+        <path d="M570 154H692V296" stroke="#6B7585" stroke-width="1.6" fill="none" marker-end="url(#g)"></path>
+        <text x="698" y="230" text-anchor="end" font-size="11" font-weight="600" fill="#4D5767" paint-order="stroke" stroke="#F6F7F9" stroke-width="3">×8</text>
+        <path d="M132 239H176" stroke="#2F6FE4" stroke-width="2" fill="none" marker-end="url(#b)"></path>
+        <text x="154" y="230" text-anchor="middle" font-size="11" font-weight="600" fill="#1E4FB0" paint-order="stroke" stroke="#F6F7F9" stroke-width="3">HTTP</text>
+        <path d="M132 319H176" stroke="#2F6FE4" stroke-width="2" fill="none" marker-end="url(#b)"></path>
+        <text x="154" y="310" text-anchor="middle" font-size="11" font-weight="600" fill="#1E4FB0" paint-order="stroke" stroke="#F6F7F9" stroke-width="3">HTTP</text>
+        <path d="M310 237H596" stroke="#2F6FE4" stroke-width="2" fill="none" marker-end="url(#b)"></path>
+        <text x="450" y="229" text-anchor="middle" font-size="11" font-weight="600" fill="#1E4FB0" paint-order="stroke" stroke="#F6F7F9" stroke-width="3">原则出口 ArchService</text>
+        <path d="M620 540V407H554" stroke="#2F6FE4" stroke-width="2" fill="none" marker-end="url(#b)"></path>
+        <text x="626" y="480" text-anchor="start" font-size="11" font-weight="600" fill="#1E4FB0" paint-order="stroke" stroke="#F6F7F9" stroke-width="3">npm run serve</text>
+      </svg>
+      <div style="position:absolute;left:150px;top:130px;width:420px;height:330px;border:1.5px solid #1C2330;border-radius:12px;background:#FFFFFF"></div>
+      <div style="position:absolute;left:150px;top:130px;width:420px;height:32px;border-bottom:1px solid #DDE1E7;border-radius:12px 12px 0 0;background:#F3F5F9;display:flex;align-items:center;padding:0 12px;box-sizing:border-box;font-weight:600;gap:8px">ModelSource 插件 <span class="mut" style="font-weight:400;font-size:12px">本体：项目列表、描述、源码、写入、推送</span></div>
+      <div style="position:absolute;left:170px;top:172px;width:380px;font-size:11.5px;color:#6B7585;border:1px dashed #C3C9D3;border-radius:8px;padding:4px 8px;box-sizing:border-box">E1 考虑：把本体的端点拆成子模块（描述 · 源码 · 写入 · 推送），下钻后的组成才对得上职责</div>
+      <div class="m" style="position:absolute;left:180px;top:220px;width:130px;height:34px;border-color:#2F6FE4"><span class="t">原则端点</span></div>
+      <div class="m" style="position:absolute;left:180px;top:300px;width:130px;height:34px;border-color:#2F6FE4"><span class="t">个人记录端点</span></div>
+      <div class="m" style="position:absolute;left:380px;top:390px;width:170px;height:34px;border-color:#2F6FE4"><span class="t">常驻服务与冷启动量测</span></div>
+      <div style="position:absolute;left:40px;top:200px;width:100px;height:150px;border:1px solid #D5DBE4;border-radius:10px;background:#F3F5F9"></div>
+      <div style="position:absolute;left:48px;top:204px;font-size:11px;font-weight:600;color:#4D5767">视图状态层</div>
+      <div class="m" style="position:absolute;left:48px;top:222px;width:84px;height:34px;"><span class="t">原则派生</span></div>
+      <div class="m" style="position:absolute;left:48px;top:302px;width:84px;height:34px;"><span class="t">说与猜</span></div>
+      <div class="m" style="position:absolute;left:250px;top:24px;width:220px;height:34px;background:#F3F5F9"><span class="t">呈现层 · 项目列表主页、项目视图</span></div>
+      <div class="m" style="position:absolute;left:600px;top:220px;width:80px;height:34px;"><span class="t">agent 接口</span></div>
+      <div class="m" style="position:absolute;left:600px;top:300px;width:100px;height:34px;"><span class="t">存取件 · 6 件</span></div>
+      <div class="m" style="position:absolute;left:250px;top:540px;width:200px;height:34px;background:#F3F5F9"><span class="t">模型层</span></div>
+      <span class="ac" style="left:600px;top:540px">人</span>
+      <div class="legend"><span><i style="background:#2F6FE4;height:3px"></i>子模块的关系（E1 新补）</span><span><i style="background:#6B7585;height:2px"></i>本体的关系，接到框的标题栏（A4）</span></div>
+    </div>
+  </main>
+
+  <section class="dock" aria-label="视图区">
+    <div class="subj"><div class="st">ModelSource 插件</div><div class="mut">接入层 · 模块 · 已下钻</div></div>
+    <div class="tabs" role="tablist"><button class="tab on" role="tab">图解</button><button class="tab" role="tab">描述</button><button class="tab" role="tab">核对</button></div>
+    <div class="body" style="gap:14px">
+      <div class="sec"><h4>这一层看到什么</h4>
+        <p class="lead">本体的关系画成接到框标题栏的线；三个子模块各自接上线，不再是孤岛。</p>
+      </div>
+      <div class="sec"><h4>本体的关系 <span style="font-weight:400">· 接到标题栏</span></h4>
+        <div class="lst">
+          <div class="r"><span>呈现层 → 本体 · 查询</span><span class="k">3</span></div>
+          <div class="r"><span>本体 → 呈现层 · 推送</span><span class="k">2</span></div>
+          <div class="r"><span>视图状态层 → 本体</span><span class="k">1</span></div>
+          <div class="r"><span>本体 → 存取件</span><span class="k">8</span></div>
+          <div class="r"><span>本体 → 模型层</span><span class="k">6</span></div>
+          <div class="r"><span>本体 → agent 接口 · 借用</span><span class="k">2</span></div>
+        </div>
+      </div>
+      <div class="sec"><h4>子模块的关系 <span style="font-weight:400">· E1 补进描述</span></h4>
+        <div class="grp">
+          <div class="it"><b>原则端点</b><span>← 原则派生：经 src/state/sync/principles.ts 请求 /api/principles</span><span>→ agent 接口：ArchService 的原则出口</span></div>
+          <div class="it"><b>个人记录端点</b><span>← 说与猜：经 src/state/sync/personal.ts 请求 /me/&lt;项目&gt;/…；自己写本机的 me.jsonl</span></div>
+          <div class="it"><b>常驻服务与冷启动量测</b><span>← 人：npm run serve；定时查健康检查端点，拉起开发服务器</span></div>
+        </div>
+        <p class="mut" style="font-size:12px;margin-top:4px">都走 HTTP 或运行时注入，代码事实按 import 算不进来；是否算进来另行评估（E4，下一轮）</p>
+      </div>
+      <div class="sec"><h4>校验 <span style="font-weight:400">· E2</span></h4><p style="font-size:12.5px">父模块有关系、子模块全为零时提醒「新增子模块没接线」</p></div>
+    </div>
+    <div class="dlg">
+      <div class="seg" role="group" aria-label="对话方式"><button class="on">问一问</button><button>说一说</button></div>
+      <label class="sr" for="ask">问一问</label>
+      <div class="inp"><textarea id="ask" rows="1" placeholder="问一问…"></textarea><button class="btn pri send" aria-label="发送"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"></path></svg></button></div>
+      <span class="chip">关于：ModelSource 插件</span>
+    </div>
+  </section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
