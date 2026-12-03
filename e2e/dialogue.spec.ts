@@ -23,7 +23,7 @@ test('验收 13：对话条常驻底部，展开后提问；假 agent 回带引�
 }) => {
   test.setTimeout(120_000)
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
-  await openDesk(page, '/p/h5p-arch-desk?sel=m:state')
+  await openDesk(page, '/p/archdeck?sel=m:state')
   // LY-36：缺省收着——只有输入框，没有转录；视图区上半仍是图解
   await expect(dialogueBar(page)).toBeVisible()
   await expect(dialogue(page).getByTestId('dialogue-log')).toHaveCount(0)
@@ -45,7 +45,7 @@ test('验收 13：对话条常驻底部，展开后提问；假 agent 回带引�
   await card.getByTestId('answer-ref').getByTestId('copy-ref').click()
   await expect(card.getByTestId('answer-ref').getByTestId('copy-ref')).toHaveText('已复制')
   const ref = await page.evaluate(() => (globalThis as unknown as { navigator: { clipboard: { readText(): Promise<string> } } }).navigator.clipboard.readText())
-  expect(ref).toMatch(/^架构台 h5p-arch-desk · 问一问：「为什么这样分？」/)
+  expect(ref).toMatch(/^架构台 archdeck · 问一问：「为什么这样分？」/)
   expect(ref).toContain("arch evidence 'm:state'")
   await expect(card.getByTestId('answer-ref').getByTestId('copy-ref')).toHaveText('复制给智能体的引用')
 
@@ -75,7 +75,7 @@ test('验收 13：对话条常驻底部，展开后提问；假 agent 回带引�
 })
 
 test('停止按钮终止假 agent 的延迟剧本：这一轮什么都不落，可再发', async ({ page }) => {
-  await openDesk(page, '/p/h5p-arch-desk?sel=m:state')
+  await openDesk(page, '/p/archdeck?sel=m:state')
   await discuss(page).click()
   await say(page, '#timeout 想得久一点')
   // 收尾 S0：等回答卡与停止的预算与 sketch-dialogue 同口径（LOAD_BUDGET），负载下服务端读描述就要好几秒
@@ -91,7 +91,7 @@ test('停止按钮终止假 agent 的延迟剧本：这一轮什么都不落，�
 })
 
 test('崩溃出错误卡，会话不受影响', async ({ page }) => {
-  await openDesk(page, '/p/h5p-arch-desk?sel=m:state')
+  await openDesk(page, '/p/archdeck?sel=m:state')
   await discuss(page).click()
   await say(page, '#crash 试试')
   await expect(dialogue(page).getByTestId('msg-error')).toContainText('崩溃', { timeout: LOAD_BUDGET })
@@ -100,7 +100,7 @@ test('崩溃出错误卡，会话不受影响', async ({ page }) => {
 })
 
 test('验收 7（梳理卡部分）：贴图后假 agent 回梳理卡——照片与卡并排，四组各有条目，不确定标记可见', async ({ page }) => {
-  await openDesk(page, '/p/h5p-arch-desk?sel=m:state')
+  await openDesk(page, '/p/archdeck?sel=m:state')
   await discuss(page).click()
   // 1×1 的 PNG
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')

@@ -31,7 +31,7 @@ const PERSPECTIVES = [
 const CASES = [
   // 独立仓库只带自项目描述；试点项目夹具不在时跳过（用例保留，夹具恢复即可运行）——只对在场的项目生成用例
   ...(PILOT_MEDIA ? [{ project: PILOT_MEDIA, sel: 'sel=m:kit', scene: 'sc=sc.command' }] : []),
-  { project: 'h5p-arch-desk', sel: 'sel=m:model', scene: 'sc=sc.open-and-play' },
+  { project: 'archdeck', sel: 'sel=m:model', scene: 'sc=sc.open-and-play' },
 ]
 
 for (const { project, sel, scene } of CASES)

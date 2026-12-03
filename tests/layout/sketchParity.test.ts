@@ -139,10 +139,10 @@ function depthLevel(p: Project): string {
 // 冻结的试点项目源码不在本机（缺 ARCH_WORKSPACE_ROOT 指向上游检出）时退出名单（用例保留，环境配好即全量）
 const H5PLAYER_FROZEN = pilotFrozenSourceAvailable('h5player')
 const LEVELS: Level[] = [
-  { name: '状态层（声明了分层、非根，画在根草图里）', project: 'h5p-arch-desk', parent: () => 'state', mount: () => ROOT_MOUNT },
-  { name: 'DeskState（非根、自己的草图）', project: 'h5p-arch-desk', parent: () => 'state.desk', mount: () => 'state.desk' },
-  { name: '根层', project: 'h5p-arch-desk', parent: idx => idx.rootId, mount: () => ROOT_MOUNT },
-  { name: '呈现层（根的子模块，画在根草图里）', project: 'h5p-arch-desk', parent: () => 'present', mount: () => ROOT_MOUNT },
+  { name: '状态层（声明了分层、非根，画在根草图里）', project: 'archdeck', parent: () => 'state', mount: () => ROOT_MOUNT },
+  { name: 'DeskState（非根、自己的草图）', project: 'archdeck', parent: () => 'state.desk', mount: () => 'state.desk' },
+  { name: '根层', project: 'archdeck', parent: idx => idx.rootId, mount: () => ROOT_MOUNT },
+  { name: '呈现层（根的子模块，画在根草图里）', project: 'archdeck', parent: () => 'present', mount: () => ROOT_MOUNT },
   ...(H5PLAYER_FROZEN ? [{ name: 'h5player 依赖深度的层', project: 'h5player', parent: () => '', mount: () => '' }] : []),
 ]
 
@@ -253,7 +253,7 @@ describe('sketchTiers（C1「草图的行」，Q3）', () => {
   })
 
   it.skipIf(!H5PLAYER_FROZEN)('没有代码事实 → null（一行）；分层总览 → null（行按声明）；父模块在当前版本里没有 → 空分层（全部进「未归层」）', () => {
-    const p = projects.get('h5p-arch-desk')!
+    const p = projects.get('archdeck')!
     const cur = p.index
     // 第二十七轮 ADR-0090：DeskState 不再分层，分层总览改用「状态」
     const layered = projectLevel(cur, 'state')

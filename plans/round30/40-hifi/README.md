@@ -11,7 +11,7 @@
 | 侧栏与设计 | Files · Changes · DesignPage | C1–C4 |
 | 图的清晰度 | SelectedLines · DrillIn · NoWires · DrillAccess | A1–A5、E1–E2 |
 
-数据取自 h5p-arch-desk 当前版本 c9b6d053 与走查服务 5860；Q2–Q6 按推荐画（Q5 已改挂 0003-3）。
+数据取自 archdeck 当前版本 c9b6d053 与走查服务 5860；Q2–Q6 按推荐画（Q5 已改挂 0003-3）。
 示意而非实测的地方：SelectedLines 的走线坐标与「量具 0 违反」、Scenario 各层参与模块的具体位置、SketchInspect 的三组分组（按原则文字推）、DesignPage 五步的说明文字。
 
 文件：`project/` 是画布源文件（canvas.json + *.dc.html + hifi.css / r30.css）；`gen/` 是后 9 张画板的生成脚本（`node gen/b1.mjs project` 等）。

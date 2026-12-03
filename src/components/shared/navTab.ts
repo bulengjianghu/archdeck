@@ -11,7 +11,7 @@ export interface SideNav {
   page: Ref<SidePage>
 }
 
-export const SIDE_NAV: InjectionKey<SideNav> = Symbol('h5p-arch-desk:side-nav')
+export const SIDE_NAV: InjectionKey<SideNav> = Symbol('archdeck:side-nav')
 
 /** 没有项目视图提供时（单测直接挂侧栏）用自己的 */
 export const useSideNav = (): SideNav => inject(SIDE_NAV, () => ({ page: ref<SidePage>('modules') }), true)

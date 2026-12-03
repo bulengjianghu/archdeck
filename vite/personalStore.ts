@@ -1,6 +1,6 @@
 /**
  * 个人记录（SY-9，ADR-0100 决策 3）：说一说的前几轮、猜的结果与成绩、「我的理解」、回忆与自测、上次来的时间——**只给本人**。
- * 存本机 `<ARCH_HOME>/projects/<项目>/me.jsonl`（`ARCH_HOME` 缺省 `~/.arch-desk`），一行一条、只追加；不进仓库、不进 MCP、不进上下文包。
+ * 存本机 `<ARCH_HOME>/projects/<项目>/me.jsonl`（`ARCH_HOME` 缺省 `~/.archdeck`），一行一条、只追加；不进仓库、不进 MCP、不进上下文包。
  * 换机器不迁移，这是有意的。读写都在接入层（页面经 /me/<项目>/*，只本机，见 sayRoutes.ts）。
  */
 import fs from 'node:fs'
@@ -20,7 +20,7 @@ export interface PersonalRecord {
 /** 一条记录至多多大（说一说一轮 2000 字 + 回应，留足余量） */
 export const PERSONAL_RECORD_LIMIT = 64 * 1024
 
-export const personalHome = (env: Readonly<Record<string, string | undefined>> = process.env) => env.ARCH_HOME?.trim() || path.join(os.homedir(), '.arch-desk')
+export const personalHome = (env: Readonly<Record<string, string | undefined>> = process.env) => env.ARCH_HOME?.trim() || path.join(os.homedir(), '.archdeck')
 
 const validProject = (p: string) => /^[\w.-]+$/.test(p) && !p.startsWith('.')
 

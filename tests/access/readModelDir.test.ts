@@ -26,7 +26,7 @@ function write(rel: string, text: string) {
 }
 
 beforeAll(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'arch-desk-'))
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'archdeck-'))
   modelRoot = path.join(root, 'model')
   write('beta/system.yaml', 'system: { id: beta, name: Beta, description: 第二个, source: { commit: abc } }')
   write(
@@ -100,7 +100,7 @@ describe('接入层 · 多项目读取', () => {
     expect(readProject(modelRoot, 'no-system', root)).toBeNull()
     expect(readProject(modelRoot, '../model', root)).toBeNull()
     expect(isProjectId('../x')).toBe(false)
-    expect(isProjectId('h5p-arch-desk')).toBe(true)
+    expect(isProjectId('archdeck')).toBe(true)
   })
 
   it('项目摘要：名称、来源、分层、规模与问题数', () => {

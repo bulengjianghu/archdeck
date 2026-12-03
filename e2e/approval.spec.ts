@@ -3,7 +3,7 @@
  * 智能体写草图（这里直接写草图文件，代替 sketch write）→ 页面随文件推送刷新出改动 → 「改动」页底部「设计认可」（检查单之下，唯一认可门）
  * → 认可前总览带理由确认 → 已认可：信息条「已认可 · 只读」、改动页切任务单（状态列、复制与导出、页底只读说明），没有撤回、保存、回到起草、对话的「改」
  * → 当前版本重新生成后自动重算 ✓。回到起草、放弃归智能体（带人的原话），原用例 10 与「放弃」随界面写入撤掉。
- * 每个用例在本轮临时模型根目录的 h5p-arch-desk/（ADR-0077）designs/ 下建一个临时设计（挂在 state.transition），结束后删掉并撤销指纹与拦截记录里的痕迹。
+ * 每个用例在本轮临时模型根目录的 archdeck/（ADR-0077）designs/ 下建一个临时设计（挂在 state.transition），结束后删掉并撤销指纹与拦截记录里的痕迹。
  */
 import { modelDir, transitionCodeRef, writeTransitionCode } from './modelRoot'
 import fs from 'node:fs'
@@ -11,7 +11,7 @@ import path from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 import { agentAddsModules, LOAD_BUDGET, sketchOn, openChangesTab, waiveAll, sayThenAccept } from './helpers'
 
-const PROJECT = modelDir('h5p-arch-desk')
+const PROJECT = modelDir('archdeck')
 
 let cleanup: (() => Promise<void>) | undefined
 let cleanCode = () => {}

@@ -84,7 +84,7 @@ test('验收 6.41 第 3 条：临时改 kit.kernel 的 summary，kit 的图解�
 })
 
 test('LY-16：选中不自动开标签——视图区排布不变，图解随选中换内容；回放中按场景排布，画布 ▣ 不显示', async ({ page }) => {
-  await openDesk(page, '/p/h5p-arch-desk?level=state')
+  await openDesk(page, '/p/archdeck?level=state')
   await waitSettled(page)
   const before = await tabIds(page)
   // IA-17：自由情境常驻三个视图标签；选中不自动开标签（LY-16），集合不变
@@ -98,7 +98,7 @@ test('LY-16：选中不自动开标签——视图区排布不变，图解随选
   expect(await tabIds(page)).toEqual(before)
 
   // 回放：场景排布——上〔时序图 输入输出 矩阵〕下〔图解 描述 核对〕（LY-26）
-  await openDesk(page, '/p/h5p-arch-desk?sc=sc.open-and-play')
+  await openDesk(page, '/p/archdeck?sc=sc.open-and-play')
   await page.reload()
   await waitSettled(page)
   await expect(activeTab(page, 0)).toHaveAttribute('data-view-tab', 'sequence')

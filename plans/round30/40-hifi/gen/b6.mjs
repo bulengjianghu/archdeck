@@ -23,7 +23,7 @@ const accessTree = modTree(`      <button class="ti i1"><span class="nm">› 呈
       <button class="ti i2"><span class="nm">存取件</span><span class="cnt mut">6</span></button>
       <button class="ti i1"><span class="nm">› 模型层</span><span class="cnt mut">12</span></button>`);
 fs.writeFileSync(OUT + '/ModuleSelected.dc.html', page({
-  title: '选中模块：ModelSource 插件', side: accessTree, crumb: '根层：h5p-arch-desk', stage,
+  title: '选中模块：ModelSource 插件', side: accessTree, crumb: '根层：archdeck', stage,
   subj: 'ModelSource 插件', kind: '接入层 · 模块 · 3 个子模块', tabs: ['图解', '描述', '核对'], tabOn: '描述',
   body: `      <div class="sec"><h4>是什么</h4>
         <p class="lead" style="font-weight:600">以同源端点提供描述与源码，并按项目推送变更。 <a href="#" style="font-weight:400;font-size:12px">全文 ▸</a></p>
@@ -126,7 +126,7 @@ let side = mn.slice(mn.indexOf('<div class="pg"><b>目标</b>'), mn.indexOf('</a
 side = side.replace('<button class="ti"><span class="nm">感知</span></button>', '<button class="ti sel"><span class="nm">感知</span><span class="cnt">13 待复核</span></button>').replace('<button class="ti i1 sel"><span class="nm">心智模型优先</span>', '<button class="ti i1"><span class="nm">心智模型优先</span>');
 const prin = [['心智模型优先', 110], ['有限带宽', 144], ['事实不可隐藏', 90], ['求全·求准·求少', 37]];
 fs.writeFileSync(OUT + '/GoalSupport.dc.html', page({
-  title: '目标的支撑：感知', rail: '原则', side, crumb: '根层：h5p-arch-desk',
+  title: '目标的支撑：感知', rail: '原则', side, crumb: '根层：archdeck',
   stage: [`      <div class="pills">
         <span class="pill lens">感知 · 主要落在 Layout 33 · 画布 31 · DeskState 26<button class="btn ghost" style="height:22px;padding:0 6px;color:#1E4FB0" aria-label="关闭透镜">✕</button></span>
         <span class="pill w">待复核 13</span>

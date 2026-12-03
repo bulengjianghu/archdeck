@@ -198,7 +198,7 @@ describe('结构视角的显示偏好（useStructurePrefs）', () => {
     resetStructurePrefs()
     expect(useStructurePrefs('p1').prefs.value).toEqual({ ...DEFAULT_STRUCTURE_PREFS, typeOnly: true })
     // 第七轮记下的 impactMode 读回时忽略
-    localStorage.setItem('h5p-arch-desk:structure-prefs:p3', JSON.stringify({ impactMode: 'both', valuesOnly: true }))
+    localStorage.setItem('archdeck:structure-prefs:p3', JSON.stringify({ impactMode: 'both', valuesOnly: true }))
     expect(useStructurePrefs('p3').prefs.value).toEqual({ ...DEFAULT_STRUCTURE_PREFS, valuesOnly: true })
   })
 })

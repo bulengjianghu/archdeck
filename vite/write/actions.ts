@@ -99,11 +99,11 @@ function designStatus(dir: string, design: string) {
   return readDesignInfo(path.join(dir, DESIGNS_DIR, design), design)
 }
 
-/** AP-8：深链；ARCH_DESK_URL 没设时 url 为 null */
+/** AP-8：深链；ARCHDECK_URL 没设时 url 为 null */
 export function deskLink(project: string, a: { design?: string; mount?: string; select?: string } = {}, env: NodeJS.ProcessEnv = process.env): Link {
   const q = [...(a.mount && a.mount !== ROOT_MOUNT ? [`level=${a.mount}`] : []), ...(a.select ? [`sel=${a.select}`] : [])]
   const p = `/#/p/${project}${a.design ? `/d/${a.design}/sketch` : ''}${q.length ? `?${q.join('&')}` : ''}`
-  const base = env.ARCH_DESK_URL?.trim().replace(/\/+$/, '')
+  const base = env.ARCHDECK_URL?.trim().replace(/\/+$/, '')
   return { url: base ? `${base}${p}` : null, path: p }
 }
 

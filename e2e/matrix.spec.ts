@@ -12,7 +12,7 @@ test('MX-2、MX-4：DeskState 的矩阵——呈现层 → 浏览 64 条（第�
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
-  await openDesk(page, '/p/h5p-arch-desk?level=state.desk')
+  await openDesk(page, '/p/archdeck?level=state.desk')
   await showView(page, 'matrix')
   await expect(matrix(page).locator('.follow')).toContainText('代码关 · 交互条数')
   const c = cell(page, 'boundary:present', 'state.desk.browse')
@@ -27,7 +27,7 @@ test('MX-2、MX-4：DeskState 的矩阵——呈现层 → 浏览 64 条（第�
 
 test('MX-3：矩阵跟随画布三态——切到事实态格里换成依赖条数，对照态加差异记号（读 facts.contrast）', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
-  await openDesk(page, '/p/h5p-arch-desk?level=state.desk')
+  await openDesk(page, '/p/archdeck?level=state.desk')
   await showView(page, 'matrix')
   await expect(cell(page, 'boundary:present', 'state.desk.browse')).toHaveText('64')
   await pickCode(page, 'fact')
@@ -44,17 +44,17 @@ test('MX-8、2-3d：根层按层汇总，单击层对层的格进地址栏（sel
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
-  await openDesk(page, '/p/h5p-arch-desk')
+  await openDesk(page, '/p/archdeck')
   await showView(page, 'matrix')
   await expect(matrix(page).locator('.follow')).toContainText('按层汇总')
   await cell(page, 'present', 'state').click()
   await expect.poll(() => query(page).get('sel')).toBe('b:present=>state')
   await page.setViewportSize({ width: 1600, height: 900 })
-  await openDesk(page, '/p/h5p-arch-desk?level=present')
+  await openDesk(page, '/p/archdeck?level=present')
   await showView(page, 'matrix')
   await expect(matrix(page).locator('tr[data-row="@body"] th')).toHaveAttribute('title', '本体（呈现层自己）')
   // 第二十七轮：呈现层撤分层（裁决 25），按带汇总改在接入层看——存取件（access.store）一条带有 6 个子模块
-  await openDesk(page, '/p/h5p-arch-desk?level=access')
+  await openDesk(page, '/p/archdeck?level=access')
   await showView(page, 'matrix')
   await expect(matrix(page).locator('.follow')).toContainText('按带汇总')
   await expect(matrix(page).getByRole('button', { name: /展开存取件带/ })).toBeVisible()
@@ -83,7 +83,7 @@ test('IA-7①、IA-17：多成员带的带内直连两端都画着，不算「�
 
 test('审核 86 · I5：缺省宽度、对照态「下一处」——矩阵的格仍在，细节放到矩阵下方，标题写选中的那一束（带名 ⇒ 带名）', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
-  await openDesk(page, '/p/h5p-arch-desk?level=state.desk&v=c')
+  await openDesk(page, '/p/archdeck?level=state.desk&v=c')
   await showView(page, 'matrix')
   await page.locator('[data-testid="place-next"]:visible').first().click()
   await expect(matrix(page).locator('.body')).toHaveClass(/below/)

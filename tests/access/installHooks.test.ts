@@ -128,7 +128,7 @@ describe('AP-54 安装与幂等', () => {
         permissions: { allow: ['Bash(ls)'] },
         hooks: {
           Stop: [
-            { hooks: [{ type: 'command', command: 'ARCH_DESK=/old node /old/deploy/hooks/arch-turn.mjs', timeout: 90 }] },
+            { hooks: [{ type: 'command', command: 'ARCHDECK=/old node /old/deploy/hooks/arch-turn.mjs', timeout: 90 }] },
             { hooks: [{ type: 'command', command: 'echo other' }] },
           ],
           PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: 'echo pre' }] }],
@@ -191,18 +191,18 @@ describe('AP-55 装在哪', () => {
 
   it('AP-59（T6 N12①）：自项目的描述不在运行中的包内、又没设 ARCH_SOURCE_ROOT_*：没装成（source），写明该设的变量，不悄悄拿本包当源码', () => {
     const selfModel = path.join(ws, 'self-model')
-    write(selfModel, 'h5p-arch-desk/system.yaml', 'system: { id: h5p-arch-desk, name: Desk, source: { repo: h5player-demo/packages/h5p-arch-desk } }')
+    write(selfModel, 'archdeck/system.yaml', 'system: { id: archdeck, name: Desk, source: { repo: h5player-demo/packages/archdeck } }')
     const run = (e: Record<string, string | undefined>) => () =>
       installHooks({
         root: pkg,
-        env: { ...process.env, ARCH_MODEL_ROOT: selfModel, ARCH_WORKSPACE_ROOT: ws, ARCH_SOURCE_ROOT_H5P_ARCH_DESK: undefined, ...e },
-        project: 'h5p-arch-desk',
+        env: { ...process.env, ARCH_MODEL_ROOT: selfModel, ARCH_WORKSPACE_ROOT: ws, ARCH_SOURCE_ROOT_ARCHDECK: undefined, ...e },
+        project: 'archdeck',
         home,
         dryRun: true,
       })
-    expect(run({})).toThrow(/ARCH_SOURCE_ROOT_H5P_ARCH_DESK/)
-    const d = run({ ARCH_SOURCE_ROOT_H5P_ARCH_DESK: repo })()
-    expect(d).toMatchObject({ project: 'h5p-arch-desk', file: path.join(repo, '.claude/settings.local.json'), sourceRel: '.' })
+    expect(run({})).toThrow(/ARCH_SOURCE_ROOT_ARCHDECK/)
+    const d = run({ ARCH_SOURCE_ROOT_ARCHDECK: repo })()
+    expect(d).toMatchObject({ project: 'archdeck', file: path.join(repo, '.claude/settings.local.json'), sourceRel: '.' })
   })
 
   it('用户级配置里也有 arch-turn 钩子：只提示，不改用户级文件', () => {

@@ -8,7 +8,7 @@
  * files/<路径>.json 与 exports/<路径>.json（逐文件预览与导出，路径段 URL——静态托管不吃 query 参数）。
  * 白名单外（外部项目）不产出：页面访问得到 404，DeskView 有「不存在」的错误页。
  *
- * 用法：vite-node scripts/build-demo.ts -- --out dist [--project <ID>]…（缺省 h5p-arch-desk）
+ * 用法：vite-node scripts/build-demo.ts -- --out dist [--project <ID>]…（缺省 archdeck）
  * 前提：仓库检出带完整 git 历史（演化事实与版本列表要读 git）；只依赖白名单项目的本地源码，
  * 自项目（G22）源码根即本仓库，所以 CI 上无需 ARCH_WORKSPACE_ROOT。
  */
@@ -33,7 +33,7 @@ const outDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const modelRoot = resolveModelRoot(root)
 const projects = argv.flatMap((a, i) => (a === '--project' && argv[i + 1] ? [argv[i + 1]] : []))
-if (projects.length === 0) projects.push('h5p-arch-desk')
+if (projects.length === 0) projects.push('archdeck')
 /** 逐文件端点的提交说明上限（history 窗口内通常远小于此） */
 const COMMIT_MESSAGE_LIMIT = 300
 

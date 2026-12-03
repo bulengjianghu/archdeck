@@ -5,9 +5,9 @@ import { coldStartTarget } from '../../src/state/sync/router'
 
 describe('SK-26 冷启动路由', () => {
   it('地址栏是项目链接、路由停在列表：给出要去的路径；已在那里或不是项目链接：null', () => {
-    expect(coldStartTarget('#/p/h5p-arch-desk', '/')).toBe('/p/h5p-arch-desk')
-    expect(coldStartTarget('#/p/h5p-arch-desk/d/sketch-editor2/sketch', '/')).toBe('/p/h5p-arch-desk/d/sketch-editor2/sketch')
-    expect(coldStartTarget('#/p/h5p-arch-desk', '/p/h5p-arch-desk')).toBeNull()
+    expect(coldStartTarget('#/p/archdeck', '/')).toBe('/p/archdeck')
+    expect(coldStartTarget('#/p/archdeck/d/sketch-editor2/sketch', '/')).toBe('/p/archdeck/d/sketch-editor2/sketch')
+    expect(coldStartTarget('#/p/archdeck', '/p/archdeck')).toBeNull()
     expect(coldStartTarget('#/', '/')).toBeNull()
     expect(coldStartTarget('', '/')).toBeNull()
   })
@@ -21,9 +21,9 @@ describe('SK-26 冷启动路由', () => {
       ],
     })
     await router.push('/')
-    const to = coldStartTarget('#/p/h5p-arch-desk', router.currentRoute.value.fullPath)
+    const to = coldStartTarget('#/p/archdeck', router.currentRoute.value.fullPath)
     await router.replace(to!)
     expect(router.currentRoute.value.name).toBe('project')
-    expect(router.currentRoute.value.params.project).toBe('h5p-arch-desk')
+    expect(router.currentRoute.value.params.project).toBe('archdeck')
   })
 })

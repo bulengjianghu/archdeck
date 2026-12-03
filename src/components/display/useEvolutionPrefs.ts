@@ -8,7 +8,7 @@ import { shallowRef, watch, type Ref } from 'vue'
 import { HEAT_KINDS, type HeatKind } from '@/model'
 import type { DeskState } from '@/state/useDeskState'
 
-const key = (project: string) => `h5p-arch-desk:evolution:${project}`
+const key = (project: string) => `archdeck:evolution:${project}`
 
 export interface EvolutionPrefs {
   heat: 'off' | HeatKind
@@ -50,7 +50,7 @@ export function useEvolutionPrefs(project: string, desk: Pick<DeskState, 'state'
   return { restore }
 }
 
-const kindKey = (project: string) => `h5p-arch-desk:heat-kind:${project}`
+const kindKey = (project: string) => `archdeck:heat-kind:${project}`
 const kindStores = new Map<string, Ref<HeatKind>>()
 
 /** L49：热度口径（修改 / 缺陷），同一项目共用一份；缺省「修改」 */

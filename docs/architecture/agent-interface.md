@@ -437,7 +437,7 @@ arch design status --project P --design D [--json]
 arch design link --project P [--design D] [--sketch <挂载点>] [--select <锚点>] [--json]
 ```
 
-- 返回 `{ url, path, checklist }`：`path` 为 hash 路由（设计 `/#/p/<项目>/d/<设计>/sketch?level=<挂载点>&sel=<m:|r:…>`；不给设计时为当前版本 `/#/p/<项目>?level=…&sel=…`，同 MSU-2）；`url` = 环境变量 `ARCH_DESK_URL` + `path`，没设时 `url: null` 并在 stderr 提示（AP-8）。`checklist` 同 §8.1，告诉智能体离能认可还差什么。
+- 返回 `{ url, path, checklist }`：`path` 为 hash 路由（设计 `/#/p/<项目>/d/<设计>/sketch?level=<挂载点>&sel=<m:|r:…>`；不给设计时为当前版本 `/#/p/<项目>?level=…&sel=…`，同 MSU-2）；`url` = 环境变量 `ARCHDECK_URL` + `path`，没设时 `url: null` 并在 stderr 提示（AP-8）。`checklist` 同 §8.1，告诉智能体离能认可还差什么。
 - 给了 `--select`、没给 `--sketch` 时，`level` 取画着这个模块或关系的那张草图的挂载点（AP-39，议）；页面按深链进草图画布后先切到 `level` 那一张、再选中 `sel`——检视的主语落在 `sel` 上。
 
 ## 9. C9 任务单分阶段（`tasks`）
@@ -485,9 +485,9 @@ arch tasks --project P --design D [--stage <n>] [--format md|json] [--json]
 
 ## 12. C5、C6
 
-### 12.1 C5 技能 `arch-desk`（已实现）
+### 12.1 C5 技能 `archdeck`（已实现）
 
-Claude（`skills/arch-desk/SKILL.md`）与 Codex（`skills/arch-desk/AGENTS.md`，贴进被描述项目 AGENTS.md 的片段，含 `config.toml` 的 MCP 接入）各一份，随包发布，同一套规矩：何时用、三条硬规矩（`--said` 只填人的原话；不手改描述；`own`、`baseline`、`review` 与界面认可类不代做）、读写命令的选用、写入结果 J 的读法、选项式讨论规范（给 2–3 个选项与取舍、有倾向标推荐 → 人选 → `design note` 记 `noteDecision { question, options, choice, why }` → `sketch write` 落图到全落 → 告诉人界面已刷新 → 抛下一个问题；没想清楚的记 `noteOpen`），以及一次设计任务的流程：读现状 → 建设计 → 选项式讨论 → 写图解 → `design link` 请人看 → 等认可（`design status`）→ 按阶段取任务单实现 → `turn_check` → 核对（`tasks`、`gate`）→ 带人的原话收尾。安装：Claude 把 `skills/arch-desk/` 复制或链接到被描述项目的 `.claude/skills/arch-desk/`（或用户级 `~/.claude/skills/`）；MCP 接入写进被描述项目的 `.mcp.json`，用 `npm --prefix <架构台包目录> run --silent arch:mcp`（不靠 `cwd`）。
+Claude（`skills/archdeck/SKILL.md`）与 Codex（`skills/archdeck/AGENTS.md`，贴进被描述项目 AGENTS.md 的片段，含 `config.toml` 的 MCP 接入）各一份，随包发布，同一套规矩：何时用、三条硬规矩（`--said` 只填人的原话；不手改描述；`own`、`baseline`、`review` 与界面认可类不代做）、读写命令的选用、写入结果 J 的读法、选项式讨论规范（给 2–3 个选项与取舍、有倾向标推荐 → 人选 → `design note` 记 `noteDecision { question, options, choice, why }` → `sketch write` 落图到全落 → 告诉人界面已刷新 → 抛下一个问题；没想清楚的记 `noteOpen`），以及一次设计任务的流程：读现状 → 建设计 → 选项式讨论 → 写图解 → `design link` 请人看 → 等认可（`design status`）→ 按阶段取任务单实现 → `turn_check` → 核对（`tasks`、`gate`）→ 带人的原话收尾。安装：Claude 把 `skills/archdeck/` 复制或链接到被描述项目的 `.claude/skills/archdeck/`（或用户级 `~/.claude/skills/`）；MCP 接入写进被描述项目的 `.mcp.json`，用 `npm --prefix <架构台包目录> run --silent arch:mcp`（不靠 `cwd`）。
 
 ### 12.2 C6 回合钩子 `install-hooks`（已实现）
 
@@ -505,7 +505,7 @@ arch install-hooks --project P [--target claude|codex] [--dir <项目目录>] [-
 
 - **Stop**（AP-56、AP-57）：源码根 = `$CLAUDE_PROJECT_DIR`（没有时用钩子输入的 `cwd`）+ `--source-rel`，所以在 worktree 里开的会话判的就是那个 worktree；工作树指纹（HEAD + 改动清单 + 差异）与本会话上次判定时相同就不再判；否则跑 `npm --prefix <架构台> run -s arch -- turn-check --project P --design auto --text`（超时 60 s，截前 4000 字），有输出就存成本会话的待回灌、给人一条 `systemMessage`。**任何情况下都不拦**：不输出 `decision`，永远退出 0；架构台目录不在、npm 不在、命令退出 2 / 126 / 127、超时、不是 git 工作树都静默跳过、只写日志。
 - **UserPromptSubmit**：有待回灌就作为 `additionalContext` 交给智能体，只交一次。回灌的话以「【架构台 · 上一回合结束时的结构判定】项目 P」开头，处理方法写在技能里（AP-58：不提任何外部系统；改约定要人的原话、回到起草）。
-- 待回灌、指纹与日志放在 `ARCH_TURN_HOME`（缺省 `~/.arch-desk/turn`）；`ARCH_TURN_DRY_RUN=1` 只把要回灌的话打到 stderr。
+- 待回灌、指纹与日志放在 `ARCH_TURN_HOME`（缺省 `~/.archdeck/turn`）；`ARCH_TURN_DRY_RUN=1` 只把要回灌的话打到 stderr。
 
 ### 12.3 `turn-check --design`（AP-53）
 
@@ -540,7 +540,7 @@ arch turn-check [--base <ref>] [--sketch <文件> | --design <设计 | auto>] [-
 ### 13.2 `principles` 的返回（AP-70）
 
 ```jsonc
-{ "schemaVersion": 1, "kind": "arch.principles", "tool": "arch 0099/1", "project": "h5p-arch-desk", "generatedAt": "…",
+{ "schemaVersion": 1, "kind": "arch.principles", "tool": "arch 0099/1", "project": "archdeck", "generatedAt": "…",
   "goals": [{ "id": "GO2", "name": "对抗认知卸载", "text": "…", "principles": ["SP2", "SP3"] }],
   "themes": [{ "id": "ownership", "name": "谁拥有什么", "conclusions": 14 }],
   "principles": [

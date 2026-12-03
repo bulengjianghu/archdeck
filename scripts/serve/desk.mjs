@@ -7,9 +7,9 @@
  *   logs     打印日志末尾（-n 行数，缺省 60）
  * 保留端口（缺省 5800、7331，正式服务）一概不起、不停。
  *   plist    打印一份 launchd 的 LaunchAgent（登录自启、退出拉起）；只打印，要用由人自己放进 ~/Library/LaunchAgents
- * 环境：在 worktree 里没设 ARCH_WORKSPACE_ROOT 时推到主检出所在目录（同 G23 的做法），ARCH_SOURCE_ROOT_H5P_ARCH_DESK 缺省为本包目录（CLAUDE.md §4）；
+ * 环境：在 worktree 里没设 ARCH_WORKSPACE_ROOT 时推到主检出所在目录（同 G23 的做法），ARCH_SOURCE_ROOT_ARCHDECK 缺省为本包目录（CLAUDE.md §4）；
  *   其余环境变量（ARCH_SOURCE_ROOT_*、GIX_URL、代理等）原样带给服务。端口也可用 ARCH_SERVE_PORT 给。
- * 运行目录（状态与日志）：ARCH_SERVE_DIR，缺省 node_modules/.cache/h5p-arch-desk/serve。
+ * 运行目录（状态与日志）：ARCH_SERVE_DIR，缺省 node_modules/.cache/archdeck/serve。
  */
 import { execFileSync, spawn } from 'node:child_process'
 import fs from 'node:fs'
@@ -17,7 +17,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const pkg = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
-const dir = path.resolve(process.env.ARCH_SERVE_DIR ?? path.join(pkg, 'node_modules/.cache/h5p-arch-desk/serve'))
+const dir = path.resolve(process.env.ARCH_SERVE_DIR ?? path.join(pkg, 'node_modules/.cache/archdeck/serve'))
 const argv = process.argv.slice(2).filter(a => a !== '--')
 const cmd = argv[0]
 const opt = (k, d) => {
@@ -81,7 +81,7 @@ function serveEnv() {
     const derived = deriveWorkspaceRoot()
     if (derived) env.ARCH_WORKSPACE_ROOT = derived
   }
-  env.ARCH_SOURCE_ROOT_H5P_ARCH_DESK ??= pkg
+  env.ARCH_SOURCE_ROOT_ARCHDECK ??= pkg
   return env
 }
 
@@ -192,7 +192,7 @@ function plist() {
   needPort()
   const env = serveEnv()
   const keep = Object.entries(env).filter(([k]) => /^(ARCH_|GIX_|HTTPS?_PROXY$|NO_PROXY$|PATH$)/.test(k))
-  const label = `local.h5p-arch-desk.${port}`
+  const label = `local.archdeck.${port}`
   const x = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
   console.log(`<?xml version="1.0" encoding="UTF-8"?>
 <!-- 放到 ~/Library/LaunchAgents/${label}.plist 后：launchctl load -w 那个文件。launchd 自己拉起，所以直接起 vite，不经守护进程 -->

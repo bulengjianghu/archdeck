@@ -9,7 +9,7 @@ const top = async (page: Parameters<typeof graphNode>[0], id: string) => (await 
 
 test('ADR-0090：本项目「模型层」撤分层（裁决 24）——平铺不画带，契约是底座、上共用件架（O9），切到结构视角节点不动', async ({ page }) => {
   test.setTimeout(150_000)
-  await openDesk(page, '/p/h5p-arch-desk?level=model')
+  await openDesk(page, '/p/archdeck?level=model')
   await openPanel(page) // 抽屉缺省收起（第二十轮 §4）
   // 第二十七轮：模型层不再有多成员层的带（s:model/*）；返工清单平铺，类型与 Schema 是底座（次序规则 base-types），在共用件架上
   await expect(page.locator('.vue-flow__node[data-id^="s:model/"]')).toHaveCount(0)
@@ -31,13 +31,13 @@ test('ADR-0090：本项目「模型层」撤分层（裁决 24）——平铺不
   let first = true
   await expect(async () => {
     if (!first) {
-      await openDesk(page, '/p/h5p-arch-desk?level=model')
+      await openDesk(page, '/p/archdeck?level=model')
       await openPanel(page)
     }
     first = false
     await waitSettled(page)
     const before = await graphNode(page, 'model.governance').boundingBox()
-    await openDesk(page, '/p/h5p-arch-desk?level=model&v=s')
+    await openDesk(page, '/p/archdeck?level=model&v=s')
     await openPanel(page) // 抽屉缺省收起（第二十轮 §4）
     await expect(page.locator('.vue-flow__node[data-id="model.types"]')).toBeAttached()
     await waitSettled(page)
@@ -48,7 +48,7 @@ test('ADR-0090：本项目「模型层」撤分层（裁决 24）——平铺不
 test('ST-9、K21：视图状态层声明 DeskState 在上、状态规则 ∥ Layout 并列在下（裁决 28）；DeskState 撤分层后平铺（同步适配器收成 state.desk.sync）；拆分信号列出不占文件的子模块', async ({
   page,
 }) => {
-  await openDesk(page, '/p/h5p-arch-desk?level=state')
+  await openDesk(page, '/p/archdeck?level=state')
   await openPanel(page) // 抽屉缺省收起（第二十轮 §4）
   await expect(page.getByTestId('tier-hint')).toHaveCount(0)
   await expect(page.locator('.vue-flow__node[data-id^="tier:"]')).toHaveCount(0)
@@ -62,11 +62,11 @@ test('ST-9、K21：视图状态层声明 DeskState 在上、状态规则 ∥ Lay
     expect(desk).toBeLessThan(t)
   }).toPass({ timeout: 30_000 })
   // DeskState 不再分层：没有 s:state.desk/* 带，同步适配器是一个模块
-  await openDesk(page, '/p/h5p-arch-desk?level=state.desk')
+  await openDesk(page, '/p/archdeck?level=state.desk')
   await expect(page.locator('.vue-flow__node[data-id^="s:state.desk/"]')).toHaveCount(0)
   for (const id of ['state.desk.sync', 'state.desk.browse', 'state.desk.edit', 'state.desk.dialogue']) await expect(graphNode(page, id)).toBeVisible()
   // sketch-editor2 之后 dispatch 与操作有了自己的文件，DeskState 下不再有不占文件的子模块；「不占文件」改看编辑规则（进入退出、跟随两个概念子模块）
-  await openDesk(page, '/p/h5p-arch-desk?level=state.transition&sel=m:state.transition.edit')
+  await openDesk(page, '/p/archdeck?level=state.transition&sel=m:state.transition.edit')
   // LY-13：「拆分信号」是核对卡的清单（核对标签）；openCheckList 一并展开证据与清单
   await openCheckList(page)
   const split = page.getByTestId('split-signals')
@@ -74,7 +74,7 @@ test('ST-9、K21：视图状态层声明 DeskState 在上、状态规则 ∥ Lay
   await split.getByRole('button', { name: /^▸ 拆分信号/ }).click()
   await expect(split).toContainText('不占文件')
   // 声明了分层的层次只查向上的线（K22），不再报「有交互、没有值依赖」（K21③ 只对普通层次）
-  await openDesk(page, '/p/h5p-arch-desk?level=state&sel=m:state.desk')
+  await openDesk(page, '/p/archdeck?level=state&sel=m:state.desk')
   await openCheckList(page)
   await expect(page.locator('[data-region="views"]')).not.toContainText('有交互、没有值依赖')
 })
@@ -96,13 +96,13 @@ test('1-5（ADR-0090、L44 修订；IA-7，第二十八轮）：没分层、子�
   page,
 }) => {
   // 呈现层撤了分层（第五节）、16 个子模块
-  await openDesk(page, '/p/h5p-arch-desk?level=present')
+  await openDesk(page, '/p/archdeck?level=present')
   await expect(page.getByTestId('undeclared-strata')).toHaveText('这一级还没分层（子模块多于七个）')
   await expect(page.getByTestId('draft-corner')).toHaveCount(0)
   await graphNode(page, 'present.panel').locator('.name').click({ button: 'right' })
   await expect(page.getByRole('menuitem')).toHaveCount(0)
   await page.keyboard.press('Escape')
   // 已分层的根层没有这条提示
-  await openDesk(page, '/p/h5p-arch-desk')
+  await openDesk(page, '/p/archdeck')
   await expect(page.getByTestId('undeclared-strata')).toHaveCount(0)
 })

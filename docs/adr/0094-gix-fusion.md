@@ -63,11 +63,11 @@ GIX → 架构台（执行机在有源码的机器上调，只读或只算不存
 | I1 | **模块归属用 head 的描述**：比较两个提交时，两边的代码事实都按同一份描述（head 的那份）归属与判定。D6 试点期描述在架构台 `model/<项目>/`，「head 的描述」即架构台当时检出的那份；描述将来进被描述项目的仓库后，取该项目 head 提交上的那份 | 两边描述不同时，「新增违规」会因归属变化凭空出现；同一份描述下只有代码变化会产生新增 |
 | I5 | **外部草图的核验对象是 I1 在 head 上的加载结果**（head 的代码事实 + head 的描述），不是磁盘上那版描述，也不要求合入前先按 head 的代码更新描述 | 描述落后是常态，按磁盘描述核会把「描述没跟上」当成偏离 |
 | 导出走子进程 | 定位图（`arch slice`）由 vite-node 子进程跑 `scripts/` 下一个独立的导出脚本，脚本调布局并把结果序列化成 SVG；仿 `arch baseline` 调布局量具（`measureClarityProcess` → `tests/layout/clarity/measure-cli.ts`）的做法。接入层（命令行、MCP）不直接 import 布局 | 布局在视图状态层，和接入层同一行、彼此不许依赖。子进程不动分层、不改骨架，也就不需要 `arch own`（主会话 2026-11-24 裁 P5，取代「新开导出层放在模型层之上、接入层之下」的写法） |
-| ledger | 写前判定（`check_dependency`）与重新扫描照旧记 ledger。**本机开发时写到 git 不跟踪的 `governance/ledger.local.jsonl`**（包的 `.gitignore` 忽略）；**执行机的环境给 `ARCH_LEDGER=tracked`**（GIX `config.yaml` 的 `runner.env`，与 `ARCH_DESK` 同处）时照旧写入库的 `governance/ledger.jsonl`，执行机的临时 worktree 本来就不是人的工作树。页面写入（确认、草图、提前生效、归档）的记录不变。读的时候两份按时间合起来（02 LG-1） | 衡量写前判定是否真的发生（ledger 条数 / 执行会话数），又不让本机开发把 ledger 写进提交；用环境变量而不是猜「是不是执行机」，执行机那边一行配置就能保持现状 |
+| ledger | 写前判定（`check_dependency`）与重新扫描照旧记 ledger。**本机开发时写到 git 不跟踪的 `governance/ledger.local.jsonl`**（包的 `.gitignore` 忽略）；**执行机的环境给 `ARCH_LEDGER=tracked`**（GIX `config.yaml` 的 `runner.env`，与 `ARCHDECK` 同处）时照旧写入库的 `governance/ledger.jsonl`，执行机的临时 worktree 本来就不是人的工作树。页面写入（确认、草图、提前生效、归档）的记录不变。读的时候两份按时间合起来（02 LG-1） | 衡量写前判定是否真的发生（ledger 条数 / 执行会话数），又不让本机开发把 ledger 写进提交；用环境变量而不是猜「是不是执行机」，执行机那边一行配置就能保持现状 |
 | 只读 | `arch gate`、`arch diff`、`arch sketch-check --sketch`、`arch slice` 只读：不写 ledger、基线、指纹 | 门上的判定是证据，不是改动 |
 | 新增怎么算 | 架构检查的「新增」= 同一份描述下 base 与 head 各自实算再比；不注入 base 提交上的 `baseline.json`。基线文件继续只管 `lint:model` 的棘轮 | 试点期基线在架构台仓库，base 提交上没有；同一份描述下只有代码变化会产生新增（裁 P2） |
 | 预检 | 环境预检 `arch gate --preflight` 放在 GIX 检查项的 `setup`，失败算环境异常；`commands` 里退出 2 照旧算未通过，GIX 不按类别分叉 | GIX runner 只认 126/127 为环境异常（裁 P3） |
-| 版本 | GIX 只钉 `--schema`；证据里记下 `$ARCH_DESK` 的提交，只记不钉 | 契约只增不破坏，破坏即升主版本（裁 P10） |
+| 版本 | GIX 只钉 `--schema`；证据里记下 `$ARCHDECK` 的提交，只记不钉 | 契约只增不破坏，破坏即升主版本（裁 P10） |
 
 ### 5. `arch own` / `arch baseline` 的执行条件（Q1）
 
@@ -97,7 +97,7 @@ GIX → 架构台（执行机在有源码的机器上调，只读或只算不存
 |---|---|---|
 | I1 按提交取事实 | 已实现（W1 T1.1）：`scripts/checkout.ts`（`cachedCheckout`、`resolveCommit`，冻结夹具共用）；两次加载各建一个查询核心，源码根经 `ARCH_SOURCE_ROOT_<项目>` 指到检出 | `scripts/checkout.ts`、`scripts/agent/gate.ts` |
 | C3 `arch gate`（X3） | 已实现（W1 T1.1）：02 GT-1–GT-7；模型层 `compareGate`，接入层 `runGate` / `gatePreflight` / `gateTap` | `src/model/governance/branchGate.ts`、`scripts/agent/gate.ts`、`scripts/arch.ts` |
-| C3 收尾（联调 33 A-1、A-2） | 已实现（W2 T2.1）：`ARCH_CHECKOUT_CACHE` 与按最近使用清理（GT-8）；预检与没跑成时打出「描述 arch-desk@<提交>」（GT-9） | `scripts/checkout.ts`、`scripts/agent/gate.ts` |
+| C3 收尾（联调 33 A-1、A-2） | 已实现（W2 T2.1）：`ARCH_CHECKOUT_CACHE` 与按最近使用清理（GT-8）；预检与没跑成时打出「描述 archdeck@<提交>」（GT-9） | `scripts/checkout.ts`、`scripts/agent/gate.ts` |
 | C4 结构差异 `arch diff`（X4 §4.1） | 已实现（W2 T2.1）：02 GD-1–GD-5；模型层 `compareDiff`，接入层复用 gate 的检出与两次加载 | `src/model/governance/branchDiff.ts`、`scripts/agent/diff.ts` |
 | I5 外部草图 `sketch-check --sketch`（X4 §4.2） | 已实现（W2 T2.1）：02 SK-1–SK-4；核 head 的加载结果；草图核验只看描述，代码里已有依赖的缺关系降为 info（SK-3，议） | `scripts/agent/diff.ts` |
 | C2、C5 定位图 `arch slice`（X2） | 已实现（W2 T2.1）：02 SL-1–SL-8；内容在模型层 `sliceOf*`，排布与 SVG 在子进程跑的定位图导出（`present.canvas.export`，呈现层，按 P5 不改骨架）；过 GIX `explain_lint`（测试副本） | `src/model/governance/slice.ts`、`scripts/export/`、`scripts/agent/diff.ts` |

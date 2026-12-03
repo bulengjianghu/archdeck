@@ -51,7 +51,7 @@ test('验收 6.44（LY-5，取代 6.42 第 1 条；V17、LY-37 改写）：画�
 })
 
 test('LY-37（ADR-0092）：场景只在侧栏场景页选，选定即进入回放；页头胶囊点名字切回侧栏场景页；✕ 退出场景三态不变（LY-6a）', async ({ page }) => {
-  await openDesk(page, '/p/h5p-arch-desk')
+  await openDesk(page, '/p/archdeck')
   await sidePage(page, 'scenes')
   const pop = await openFilters(page)
   await pop.getByRole('group', { name: '范围' }).getByRole('button', { name: /全部/ }).click()
@@ -72,7 +72,7 @@ test('LY-37（ADR-0092）：场景只在侧栏场景页选，选定即进入回�
 test('验收 6.42 第 2 条（波 3 G 改写，IA-14）：项目菜单只有「所有项目」、没有版本下拉；提交历史在页头「⋯」；设计从「设计」页打开，版本胶囊 × 回当前版本', async ({
   page,
 }) => {
-  await openDesk(page, '/p/h5p-arch-desk')
+  await openDesk(page, '/p/archdeck')
   await openProjectMenu(page)
   const menu = page.getByRole('menu', { name: '项目' })
   await expect(menu.getByRole('menuitem')).toHaveText(['所有项目'])
@@ -93,14 +93,14 @@ test('验收 6.42 第 2 条（波 3 G 改写，IA-14）：项目菜单只有「�
   await expect(page.getByTestId('project-version')).toHaveText('二期 · 动态视角')
   await expect(page.getByTestId('version-chip')).toHaveCount(0)
   await head(page).getByTestId('exit-sketch').click()
-  await expect(page).toHaveURL(/#\/p\/h5p-arch-desk(\?|$)/)
+  await expect(page).toHaveURL(/#\/p\/archdeck(\?|$)/)
 
   // 设计轮次（旧设计的轮次）：画布左上角版本胶囊，× 回到当前版本
-  await openDesk(page, '/p/h5p-arch-desk/d/phase2-dynamic/r4')
+  await openDesk(page, '/p/archdeck/d/phase2-dynamic/r4')
   const chip = page.getByTestId('version-chip')
   await expect(chip).toContainText('二期 · 动态视角 · r4')
   await chip.getByRole('button', { name: '回到当前版本' }).click()
-  await expect(page).toHaveURL(/#\/p\/h5p-arch-desk(\?|$)/)
+  await expect(page).toHaveURL(/#\/p\/archdeck(\?|$)/)
   await expect(chip).toHaveCount(0)
 
   // 所有项目：回项目列表

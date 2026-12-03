@@ -5,7 +5,7 @@ import { activeTab, openDesk, showView, sidebar, sidePage } from './helpers'
 test('打开自身的场景：面板有「证据」一节，单击文件在资料区预览源码；场景列表标「测试 N」', async ({ page }) => {
   // 打开画布、展开证据、单击预览三处都按负载预算重试，60 s 不够
   test.setTimeout(120_000)
-  await openDesk(page, '/p/h5p-arch-desk?sc=sc.open-and-play')
+  await openDesk(page, '/p/archdeck?sc=sc.open-and-play')
   // LY-13：场景面板的核对卡（证据）在核对标签的步骤节
   await showView(page, 'check')
   const side = page.getByTestId('check-step-side')

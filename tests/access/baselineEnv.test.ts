@@ -36,7 +36,7 @@ describe('O14 worktree 里推导工作区根目录', () => {
     (top: string, common: string): GitRun =>
     args =>
       args.includes('--show-toplevel') ? top : common
-  const pkgIn = (top: string) => path.join(top, 'packages', 'h5p-arch-desk')
+  const pkgIn = (top: string) => path.join(top, 'packages', 'archdeck')
 
   it('链接的 worktree：取主检出所在的目录', () => {
     const top = '/w/work4/wt/r28-1a'

@@ -39,7 +39,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const derivedWorkspace = deriveWorkspaceRoot(root)
 if (derivedWorkspace) process.env.ARCH_WORKSPACE_ROOT = derivedWorkspace
 const svc = createService({ root, client: 'mcp' })
-const server = new McpServer({ name: 'h5p-arch-desk', version: '0.1.0' })
+const server = new McpServer({ name: 'archdeck', version: '0.1.0' })
 
 const project = z.string().optional().describe('项目 ID；缺省为环境变量 ARCH_PROJECT 或唯一项目')
 
@@ -526,7 +526,7 @@ server.registerTool(
   {
     title: '设计的看图链接',
     description:
-      '给人看图的深链（AP-8：ARCH_DESK_URL + hash 路由；没设时 url 为 null，只给 path）与离能认可还差什么（检查单）。sketch 定到那一张，select 选中一个模块或关系（m:… / r:…）。',
+      '给人看图的深链（AP-8：ARCHDECK_URL + hash 路由；没设时 url 为 null，只给 path）与离能认可还差什么（检查单）。sketch 定到那一张，select 选中一个模块或关系（m:… / r:…）。',
     inputSchema: { project, design: z.string().optional(), sketch: z.string().optional(), select: z.string().optional() },
   },
   ({ project, design, sketch, select }) => out(designLinkOut(svc, { project, design, sketch, select })),
@@ -858,4 +858,4 @@ server.registerTool(
 )
 
 await server.connect(new StdioServerTransport())
-console.error('[h5p-arch-desk] MCP 服务器已就绪（stdio）')
+console.error('[archdeck] MCP 服务器已就绪（stdio）')

@@ -15,7 +15,7 @@ async function openIo(page: Page) {
 }
 
 test('IO-1、IO-5 选中「浏览」：端口行；单击端口 = 选中 p:，只亮来去方；悬停端口写统一悬停', async ({ page }) => {
-  await openDesk(page, '/p/h5p-arch-desk?level=state.desk&sel=m:state.desk.browse')
+  await openDesk(page, '/p/archdeck?level=state.desk&sel=m:state.desk.browse')
   await openIo(page)
   const ports = io(page).locator('[data-port]')
   await expect(ports.first()).toBeVisible()
@@ -42,7 +42,7 @@ test('IO-1、IO-5 选中「浏览」：端口行；单击端口 = 选中 p:，�
 })
 
 test('IO-3、IO-8 DeskState 一层：只画边界、分组、没有边界交互一行；「层内 N 条」打开矩阵定位', async ({ page }) => {
-  await openDesk(page, '/p/h5p-arch-desk?level=state.desk')
+  await openDesk(page, '/p/archdeck?level=state.desk')
   await openIo(page)
   // 第二十七轮（ADR-0090 裁决 29）：五个同步适配器收成 state.desk.sync 一个节点、有外部入口——这一级四个子模块全在「有外部入口」一组，没有「只有外部出口」组与「没有边界交互」行
   await expect(io(page).locator('.io-sec')).toHaveText(['有外部入口'])
@@ -61,13 +61,13 @@ test('IO-3、IO-8 DeskState 一层：只画边界、分组、没有边界交互�
 })
 
 test('IO-1 下钻进「浏览」：同模块的端口行；根层 IO-6 置灰', async ({ page }) => {
-  await openDesk(page, '/p/h5p-arch-desk?level=state.desk.browse')
+  await openDesk(page, '/p/archdeck?level=state.desk.browse')
   await openIo(page)
   await expect(io(page).locator('[data-port="state.desk.browse#body"]')).toBeVisible()
   await expect(io(page).locator('.io-head')).toContainText('框外调入')
 
   // 根层（主语是系统）没有「看接口来去」入口；预览位里的输入输出回到根层时写不可用的原因
-  await openDesk(page, '/p/h5p-arch-desk')
+  await openDesk(page, '/p/archdeck')
   // 预览位里开着的输入输出随到根层，写不可用的原因
   await expect(ioTab(page)).toHaveClass(/\bon\b/)
   await expect(views(page).getByTestId('view-unavailable')).toHaveText('根层不提供输入输出')
@@ -76,7 +76,7 @@ test('IO-1 下钻进「浏览」：同模块的端口行；根层 IO-6 置灰', 
 })
 
 test('E4（88 N2）根层选中一个模块：「看接口来去 ›」跟着选中走，打开那个模块的接口', async ({ page }) => {
-  await openDesk(page, '/p/h5p-arch-desk?sel=m:present')
+  await openDesk(page, '/p/archdeck?sel=m:present')
   await views(page).locator('.tab[data-view-tab="description"] .lbl').click()
   await views(page).getByTestId('open-io').click()
   await expect(io(page)).toBeVisible()

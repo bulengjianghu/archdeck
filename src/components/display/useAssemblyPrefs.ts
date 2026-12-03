@@ -5,7 +5,7 @@
 import { watch } from 'vue'
 import type { DeskState } from '@/state/useDeskState'
 
-const key = (project: string) => `h5p-arch-desk:assembly:${project}`
+const key = (project: string) => `archdeck:assembly:${project}`
 
 export function readAssemblyPref(project: string): boolean {
   try {

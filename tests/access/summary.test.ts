@@ -26,7 +26,7 @@ describe('arch summary', () => {
   it('MSU-5：文档头、描述提交、首页与逐模块摘要；找不到的列进 unknown（不算没算成）', () => {
     const doc = runSummary({ root: pkg, project: 'gix3', ids: ['flow', 'nope.module'], now: () => new Date('2026-11-25T00:00:00Z') })
     expect(doc).toMatchObject({ schemaVersion: 1, kind: 'arch.summary', project: 'gix3', generatedAt: '2026-11-25T00:00:00.000Z', home: '/#/p/gix3' })
-    expect(doc.description.source).toBe('arch-desk')
+    expect(doc.description.source).toBe('archdeck')
     expect(doc.modules[0]).toMatchObject({ id: 'flow', found: true, deepLink: '/#/p/gix3?sel=m:flow' })
     expect(doc.modules[0].name).toBeTruthy()
     expect(doc.unknown).toEqual(['nope.module'])

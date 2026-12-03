@@ -173,7 +173,7 @@ describe('B1、B4、C6 显示偏好（按项目记本地，不进 URL）', () =>
     expect(useStructurePrefs('p').prefs.value).toEqual({ ...DEFAULT_STRUCTURE_PREFS, invokesOnly: true, uncoveredOnly: true, stability: true })
     expect(useStructurePrefs('q').prefs.value).toEqual(DEFAULT_STRUCTURE_PREFS)
     // 坏值回落到缺省
-    localStorage.setItem('h5p-arch-desk:structure-prefs:r', JSON.stringify({ invokesOnly: 'yes' }))
+    localStorage.setItem('archdeck:structure-prefs:r', JSON.stringify({ invokesOnly: 'yes' }))
     expect(useStructurePrefs('r').prefs.value.invokesOnly).toBe(false)
   })
 })

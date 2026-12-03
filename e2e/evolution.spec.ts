@@ -1,12 +1,12 @@
 /**
  * 演化事实（§6.12，HS-4、J5–J7）：图例「演化」组的开关行缺省关闭（L45）；「显示 ▾」选口径「缺陷」、图例打开热度后节点出现热度角标并记在本地（L49）；系统面板列出热度前 10；
- * 开「时间耦合」后本层出现波浪线，单击选中它看面板。以 h5p-arch-desk 自身验收（源码在本地、是 git 仓库）。
+ * 开「时间耦合」后本层出现波浪线，单击选中它看面板。以 archdeck 自身验收（源码在本地、是 git 仓库）。
  */
 import { expect, test } from '@playwright/test'
 import { expandLegend, openCheckList, openDesk, openPanel, openFilters, openSidebar } from './helpers'
 
 test('缺省关闭：没有角标与耦合线；开启「缺陷」热度后出现角标，刷新后仍开启；回放不叠加', async ({ page }) => {
-  await openDesk(page, '/p/h5p-arch-desk?level=present')
+  await openDesk(page, '/p/archdeck?level=present')
   await openPanel(page) // 抽屉缺省收起（第二十轮 §4）
   await expandLegend(page)
   const panel = page.getByRole('region', { name: '图例' })
@@ -31,14 +31,14 @@ test('缺省关闭：没有角标与耦合线；开启「缺陷」热度后出�
   await expect(page.locator('.vue-flow__node').first()).toBeVisible({ timeout: 20_000 })
   await expect(page.locator('.heat-badge').first()).toBeVisible()
   // 回放不叠加
-  await openDesk(page, '/p/h5p-arch-desk?sc=sc.open-and-play')
+  await openDesk(page, '/p/archdeck?sc=sc.open-and-play')
   await openPanel(page) // 抽屉缺省收起（第二十轮 §4）
   await expect(page.locator('.heat-badge')).toHaveCount(0)
   await expect(page.getByRole('region', { name: '图例' }).getByRole('switch', { name: '演化热度' })).toHaveCount(0)
 })
 
 test('系统面板「演化」列出热度前 10；模块树可按热度排序', async ({ page }) => {
-  await openDesk(page, '/p/h5p-arch-desk')
+  await openDesk(page, '/p/archdeck')
   // LY-13：演化清单在核对卡（核对标签）；ADR-0060：证据与清单整块缺省折叠，openCheckList 一并展开
   await openCheckList(page)
   const panel = page.locator('.panel')
@@ -59,7 +59,7 @@ test('系统面板「演化」列出热度前 10；模块树可按热度排序',
 })
 
 test('时间耦合波浪线撤到矩阵「共变」（ADR-0086）：图例没有「时间耦合」开关，选中一端也不画；模块的提交历史仍在核对卡', async ({ page }) => {
-  await openDesk(page, '/p/h5p-arch-desk?level=present.canvas&sel=m:present.canvas.flow')
+  await openDesk(page, '/p/archdeck?level=present.canvas&sel=m:present.canvas.flow')
   await openPanel(page) // 抽屉缺省收起（第二十轮 §4）
   const panel = page.getByRole('region', { name: '图例' })
   await expect(panel.getByRole('switch', { name: '时间耦合' })).toHaveCount(0)

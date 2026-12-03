@@ -11,7 +11,7 @@ import { execFileSync } from 'node:child_process'
  */
 export const LOAD_BUDGET = 25_000
 
-/** 独立开源仓库只带自项目描述（model/h5p-arch-desk）；试点项目夹具（h5player 等）不在本仓库时，涉及它的用例逐条跳过（用例保留，夹具恢复即可运行） */
+/** 独立开源仓库只带自项目描述（model/archdeck）；试点项目夹具（h5player 等）不在本仓库时，涉及它的用例逐条跳过（用例保留，夹具恢复即可运行） */
 export const PILOT_FIXTURE = fs.existsSync('model/h5player')
 
 /**
@@ -299,11 +299,11 @@ export async function openSketchPanel(page: Page) {
 /** 草图面板在视图区，不挡画布；保留这个步骤以便旧用例照常调用 */
 export async function closeSketchPanel(_page: Page) {}
 
-const SELF_PROJECT = modelDir('h5p-arch-desk')
+const SELF_PROJECT = modelDir('archdeck')
 const PACKAGE_ROOT = path.resolve(import.meta.dirname, '..')
 
 /**
- * 在架构台自身（h5p-arch-desk）上新建一个临时设计并打开它的草图；返回清理函数与读 design.yaml。
+ * 在架构台自身（archdeck）上新建一个临时设计并打开它的草图；返回清理函数与读 design.yaml。
  * 清理：还在跑的一轮先停下，删目录（停止前子进程可能已说完、随后追加转录会把目录又建出来——等一下再删一次），
  * 删 `extra` 里的文件，撤销指纹与拦截记录里这个设计的痕迹。
  */
@@ -314,8 +314,8 @@ export async function sketchOn(
   design: string,
   opts: { mount?: string; extra?: readonly string[]; goal?: string; project?: string; strata?: Record<string, unknown[]> } = {},
 ) {
-  const { mount = 'state.desk', extra = [], goal = 'E2E', project = 'h5p-arch-desk' } = opts
-  const root = project === 'h5p-arch-desk' ? SELF_PROJECT : modelDir(project)
+  const { mount = 'state.desk', extra = [], goal = 'E2E', project = 'archdeck' } = opts
+  const root = project === 'archdeck' ? SELF_PROJECT : modelDir(project)
   const dir = path.join(root, 'designs', design)
   const OWNED = path.join(root, 'governance/owned.json')
   const LEDGER = path.join(root, 'governance/ledger.jsonl')
@@ -384,7 +384,7 @@ export function agentAddsModules(
   mods: readonly { id: string; name: string }[],
   opts: { project?: string; queries?: readonly [string, string][] } = {},
 ) {
-  const file = path.join(modelDir(opts.project ?? 'h5p-arch-desk'), 'designs', design, 'sketches', `${mount}.yaml`)
+  const file = path.join(modelDir(opts.project ?? 'archdeck'), 'designs', design, 'sketches', `${mount}.yaml`)
   const doc = parseYaml(fs.readFileSync(file, 'utf8')) as { sketch: { modules?: unknown[]; relations?: unknown[] } }
   // 新框标核心（DL-109：新增模块没有调用方时只有核心可以写理由放行；E2E 借此走一遍「写理由放行」）
   doc.sketch.modules = [...(doc.sketch.modules ?? []), ...mods.map(m => ({ id: `${mount}.${m.id}`, name: m.name, role: 'core' }))]

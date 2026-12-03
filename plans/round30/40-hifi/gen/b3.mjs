@@ -31,7 +31,7 @@ ${row(0, '▸ vite', 39, '接入层', '长 5')}
 ${row(0, '▸ 根目录 4 个', 4, '多个模块')}
       <div style="margin-top:8px;padding:8px;border-top:1px solid #EEF0F3;font-size:12px;color:#6B7585;line-height:1.55">▸ 不在描述范围 · 1271 个<br>docs 119 · e2e 50 · model 295 · tests 794 · 根目录配置 13<br><a href="#">原则引用的文档 → 原则页 ›</a></div>
     </div>`,
-  crumb: '根层：h5p-arch-desk',
+  crumb: '根层：archdeck',
   stage: [wires({ grey: GREY }), actors({ arch: 'opacity:.45', ai: 'opacity:.45' }),
     bands({ present: { band: 'opacity:.45' }, state: { band: 'opacity:.45' }, access: { band: 'opacity:.45' }, model: { band: 'border-color:#2F6FE4;background:#E6EEFC;box-shadow:0 0 0 3px #FDE68A', hd: 'color:#1E4FB0', note: '属于这里 · 已高亮' } }),
     `      <div class="legend"><span>单击文件 = 选中文件；所属模块在图上高亮</span></div>`].join('\n'),

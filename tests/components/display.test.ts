@@ -254,7 +254,7 @@ describe('L45：图例行即开关；L47：关着的开关行常列', () => {
     await row().trigger('click')
     expect(row().text()).toContain('2 条已显示')
     expect(useStructurePrefs('').prefs.value.typeOnly).toBe(true)
-    expect(JSON.parse(localStorage.getItem('h5p-arch-desk:structure-prefs:')!)).toMatchObject({ typeOnly: true })
+    expect(JSON.parse(localStorage.getItem('archdeck:structure-prefs:')!)).toMatchObject({ typeOnly: true })
     // IA-13：菜单的点只算菜单里的设置
     expect(menu.find('[data-testid="display-summary"]').exists()).toBe(false)
   })
@@ -282,7 +282,7 @@ describe('IA-11、IA-12、IA-13（ADR-0095）：分析叠加组与撤掉开关�
     await flushPromises()
     expect(wrapper.find('[data-testid="legend-analysis-on"]').text()).toContain('开着 1 项')
     await head().trigger('click')
-    expect(localStorage.getItem('h5p-arch-desk:legend-analysis-open:')).toBe('true')
+    expect(localStorage.getItem('archdeck:legend-analysis-open:')).toBe('true')
     // 主张态：不稳定度、细分要打开代码 ▾ 后才可用
     for (const id of ['toggle-stability', 'toggle-weak-module', 'toggle-weak-external']) {
       const row = wrapper.find(`[data-testid="${id}"]`)
@@ -293,9 +293,9 @@ describe('IA-11、IA-12、IA-13（ADR-0095）：分析叠加组与撤掉开关�
 
   it('时间耦合的开关已撤（ADR-0086）：本机旧记录里的 coupling 不再恢复，读到时删掉', async () => {
     const { readEvolutionPrefs } = await import('../../src/components/display/useEvolutionPrefs')
-    localStorage.setItem('h5p-arch-desk:evolution:p', JSON.stringify({ heat: 'fixes', coupling: true }))
+    localStorage.setItem('archdeck:evolution:p', JSON.stringify({ heat: 'fixes', coupling: true }))
     expect(readEvolutionPrefs('p')).toEqual({ heat: 'fixes' })
-    expect(JSON.parse(localStorage.getItem('h5p-arch-desk:evolution:p')!)).toEqual({ heat: 'fixes' })
+    expect(JSON.parse(localStorage.getItem('archdeck:evolution:p')!)).toEqual({ heat: 'fixes' })
   })
 })
 
@@ -371,7 +371,7 @@ describe('L49：「显示 ▾」菜单', () => {
     const fixes = wrapper.find('[data-testid="heat-kind"] button[data-kind="fixes"]')
     await fixes.trigger('click')
     expect(desk.toggles.heat).toBe('off')
-    expect(localStorage.getItem('h5p-arch-desk:heat-kind:')).toBe('fixes')
+    expect(localStorage.getItem('archdeck:heat-kind:')).toBe('fixes')
     desk.setToggles({ heat: 'changes' })
     await fixes.trigger('click')
     expect(desk.toggles.heat).toBe('fixes')
@@ -394,7 +394,7 @@ describe('L49：「显示 ▾」菜单', () => {
     desk.setToggles({ heat: 'fixes' })
     await nextTick()
     expect(h.kind.value).toBe('fixes')
-    expect(localStorage.getItem('h5p-arch-desk:heat-kind:p')).toBe('fixes')
+    expect(localStorage.getItem('archdeck:heat-kind:p')).toBe('fixes')
     scope.stop()
   })
 

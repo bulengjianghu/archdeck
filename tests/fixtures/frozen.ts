@@ -1,7 +1,7 @@
 /**
  * L54（ADR-0077）：冻结的描述与源码——测试读这里，不读正在变化的 model/。
  *
- * 描述：tests/fixtures/frozen/<日期>/<项目>/ 是某个时刻的描述副本（h5p-arch-desk 含设计与图解，供 E2E；其余项目只有当前版本，供 L30）。
+ * 描述：tests/fixtures/frozen/<日期>/<项目>/ 是某个时刻的描述副本（archdeck 含设计与图解，供 E2E；其余项目只有当前版本，供 L30）。
  * 源码：按副本里 system.source.commit 从活的源码仓库克隆（--shared 借对象库、稀疏检出、停在那个提交），放在系统临时目录（按项目与提交缓存，跨进程原子落盘），
  *   所以代码事实也是冻结的——工具代码变了才会改变测试结果，被描述系统（包括架构台自己）变了不会。
  * 换快照：复制新的描述到新的日期目录、改 FROZEN_DATE；源码随副本的 source.commit 自动跟上。
@@ -15,7 +15,7 @@ import type { SystemDef } from '../../src/model'
 export const FROZEN_DATE = '2026-11-20'
 /** 冻结的模型根目录（其下每个子目录是一个项目） */
 export const FROZEN_MODEL_ROOT = path.resolve(import.meta.dirname, 'frozen', FROZEN_DATE)
-export const SELF = 'h5p-arch-desk'
+export const SELF = 'archdeck'
 const PACKAGE_ROOT = path.resolve(import.meta.dirname, '../..')
 
 /** 第二十九轮 F7：第二十八轮收尾（cae63871）的自描述——只供 L30 / L54 量线的清晰度，不含设计与图解 */
@@ -54,7 +54,7 @@ export function frozenSourceRoot(project: string, env: NodeJS.ProcessEnv = proce
   // 自项目的活源码根：环境变量没设时按 G22 取本包目录
   const root = liveSourceRoot(project, system, env)
   if (!root) throw new Error(`冻结的 ${project}：找不到活的源码仓库（检查 ARCH_WORKSPACE_ROOT 与 ${sourceRootEnvKey(project)}）`)
-  return cachedCheckout({ liveRoot: root, commit, name: project, cache: 'h5p-arch-desk-frozen', label: `冻结的 ${project}` })
+  return cachedCheckout({ liveRoot: root, commit, name: project, cache: 'archdeck-frozen', label: `冻结的 ${project}` })
 }
 
 /**

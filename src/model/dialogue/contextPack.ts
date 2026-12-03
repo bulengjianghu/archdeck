@@ -521,7 +521,7 @@ export function buildContextPack(index: ModelIndex, input: ContextPackInput): Co
 /** 给真实 claude 的提示文本：上下文包原样附在一段说明之后（假 agent 直接收 JSON） */
 export function packPrompt(pack: ContextPack): string {
   return [
-    '你是架构台（h5p-arch-desk）里的对话助手。下面是这一轮的上下文包（JSON）。',
+    '你是架构台（archdeck）里的对话助手。下面是这一轮的上下文包（JSON）。',
     '按 output 里的薄协议作答：只输出 JSON 行，不要输出别的文字。可以用只读工具读源码与运行 queries 里的查询。',
     // O15：语言约定也放在包外的说明里（长上下文里最先读到）
     pack.output[0]?.startsWith('输出语言：') ? pack.output[0] : '',

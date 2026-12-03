@@ -31,7 +31,7 @@ const progress = (page: Page) => viewTab(page, 'sequence').locator('[data-tab-pr
 test('LY-2、LY-2a：竖栏顶格、侧栏、画布、视图区四段页头底线同色同 y、首尾相接无缝；分隔只画 1px 线；画布正文是唯一下沉的底', async ({ page }) => {
   for (const width of [1280, 1440]) {
     await page.setViewportSize({ width, height: 900 })
-    await openDesk(page, '/p/h5p-arch-desk')
+    await openDesk(page, '/p/archdeck')
     const toggle = page.locator('[data-head="rail"]').getByRole('button', { name: '侧栏', exact: true })
     if ((await toggle.getAttribute('aria-pressed')) !== 'true') await toggle.click()
     await waitSettled(page)
@@ -71,7 +71,7 @@ test('LY-2、LY-2a：竖栏顶格、侧栏、画布、视图区四段页头底�
 test('LY-8、LY-9、LY-26、LY-39：视图标签是文字、选中为浅蓝底蓝字（原型 .tab.on，ADR-0083）、常驻的没有 ×；预览位斜体、× 常显；「+」只开文档', async ({
   page,
 }) => {
-  await openDesk(page, '/p/h5p-arch-desk?sel=m:state')
+  await openDesk(page, '/p/archdeck?sel=m:state')
   const bar = views(page).locator('[data-group="0"] .tabs')
   expect((await bar.boundingBox())!.height).toBeLessThanOrEqual(37)
   for (const v of ['explainer', 'description', 'check'] as const) await expect(viewTab(page, v).locator('.x')).toHaveCount(0)
@@ -97,7 +97,7 @@ test('LY-8、LY-9、LY-26、LY-39：视图标签是文字、选中为浅蓝底�
 })
 
 test('LY-13（ADR-0093）：「核对 ⚠k」的 k = 核对卡卡头件数（待确认 + 待修，提示不计入）——不再是两张卡相加；0 件不写数', async ({ page }) => {
-  for (const url of ['/p/h5p-arch-desk', '/p/h5p-arch-desk?level=state&sel=m:state.desk']) {
+  for (const url of ['/p/archdeck', '/p/archdeck?level=state&sel=m:state.desk']) {
     await openDesk(page, url)
     await waitSettled(page)
     // 标签没激活时就有数
@@ -114,7 +114,7 @@ test('LY-13（ADR-0093）：「核对 ⚠k」的 k = 核对卡卡头件数（待
 })
 
 test('LY-11、LY-8、LY-26：场景缺省排布——上组时序图（情境标签，名带进度）· 输入输出 · 矩阵，下组图解 描述 核对，约 46/54', async ({ page }) => {
-  await openDesk(page, '/p/h5p-arch-desk?sc=sc.open-and-play')
+  await openDesk(page, '/p/archdeck?sc=sc.open-and-play')
   await waitSettled(page)
   const groups = views(page).locator('.group')
   await expect(groups).toHaveCount(2)
@@ -146,7 +146,7 @@ test('LY-11、LY-8、LY-26：场景缺省排布——上组时序图（情境标
 test('R15a、R16a：场景中选中模块——主语换成它、下组跟着换；进度不变（时序图当前步骤行与画布当前路径保留）；泳道与参与的消息突出、其余变淡；选中步骤才改进度', async ({
   page,
 }) => {
-  await openDesk(page, '/p/h5p-arch-desk?sc=sc.open-and-play')
+  await openDesk(page, '/p/archdeck?sc=sc.open-and-play')
   await waitSettled(page)
   for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowRight')
   await expect(progress(page)).toHaveText(/^ · 4\//)
@@ -188,7 +188,7 @@ test('R15a、R16a：场景中选中模块——主语换成它、下组跟着换
 test('LY-3、LY-31：竖栏——模块、场景、文件、待办四页；点当前页的图标收起侧栏，点另一个展开并切页；收起时竖栏还在；「改动」只在草图里；悬停显示名称', async ({
   page,
 }) => {
-  await openDesk(page, '/p/h5p-arch-desk')
+  await openDesk(page, '/p/archdeck')
   await expect(sidebar(page)).toBeVisible()
   const icon = (k: string) => rail(page).locator(`[data-rail="${k}"]`)
   await expect(icon('modules')).toHaveAttribute('aria-pressed', 'true')
@@ -216,7 +216,7 @@ test('LY-3、LY-31：竖栏——模块、场景、文件、待办四页；点�
 test('LY-4d、LY-33：侧栏页内只有页名与「筛选 ▾」——模块页的排序 / 只看有待办、场景页的范围 / 类别 / 发起者都在弹层里，生效的筛选带数量；树模式去掉（文件是独立一页）', async ({
   page,
 }) => {
-  await openDesk(page, '/p/h5p-arch-desk')
+  await openDesk(page, '/p/archdeck')
   await expect(sidebar(page).locator('[data-side-page-name]')).toHaveText('模块')
   await expect(sidebar(page).locator('[data-side-filter]')).toHaveText(/^\s*筛选\s*▾\s*$/)
   await expect(sidebar(page).locator('[data-side-mode]')).toHaveCount(0)

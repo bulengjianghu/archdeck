@@ -218,7 +218,7 @@ export function designLinkOut(svc: ArchService, i: Input): CommandOut {
     // AP-39（T6 N3，规格 §8.2）：选中了模块或关系、没给 sketch 时，level 取画着它的那张草图的挂载点（页面打开后检视的主语落在 sel 上）
     const level = mount ?? (select ? sheetOf(c.sketches, select) : undefined)
     const link = deskLink(c.project, { design, ...(level ? { mount: level } : {}), ...(select ? { select } : {}) })
-    if (!link.url) console.error('没设 ARCH_DESK_URL：只给 path（hash 路由），把它接在架构台地址后打开')
+    if (!link.url) console.error('没设 ARCHDECK_URL：只给 path（hash 路由），把它接在架构台地址后打开')
     return {
       doc: { ...docHead(kind, c.project), ...link, checklist: c.checklist },
       text: `${link.url ?? link.path}\n${c.checklist.canAccept ? '可以认可' : `离能认可还差：${c.checklist.blockedBy}`}`,

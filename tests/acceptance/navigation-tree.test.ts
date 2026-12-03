@@ -106,7 +106,7 @@ describe('§6.3 导航树与分屏验收', () => {
   )
 
   it('§6.8-7 T7：选中步骤时它的帧为选中样式，同一可见消息的其他帧为「同一步」；选中其他对象时进度所在的帧只加小标记', async () => {
-    const { desk, wrapper } = await open('h5p-arch-desk')
+    const { desk, wrapper } = await open('archdeck')
     desk.openScenario('sc.open-and-play')
     // 根层（分层总览）找一条合并了多帧的可见消息
     let guard = 0
@@ -127,7 +127,7 @@ describe('§6.3 导航树与分屏验收', () => {
   })
 
   it('4. 运行视角下模块树标出参与模块；单击其中一个即选中它，面板显示它的运行信息', async () => {
-    const { desk, row, tab } = await open('h5p-arch-desk', '/p/h5p-arch-desk?level=state')
+    const { desk, row, tab } = await open('archdeck', '/p/archdeck?level=state')
     desk.openScenario('sc.open-and-play')
     await flushPromises()
     await tab('模块')!.trigger('click')

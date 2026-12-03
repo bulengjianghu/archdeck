@@ -9,7 +9,7 @@ const chip = (page: import('@playwright/test').Page) => page.locator('[data-scen
 const position = (page: import('@playwright/test').Page) => page.locator('[data-head="views"] .id')
 
 test('回放主路径：侧栏场景页选场景 → ← → 逐步 → 切事实态仍在场景 → ✕ 退出 → 侧栏再进 → ✕ 退出；排布按情境固定（ADR-0067、LY-26）', async ({ page }) => {
-  await openDesk(page, '/p/h5p-arch-desk')
+  await openDesk(page, '/p/archdeck')
   await waitSettled(page)
   // 自由排布：一组〔输入输出 矩阵 │ 图解 描述 核对〕，没有时序图、没有下组（LY-26）
   await expect(viewTab(page, 'sequence')).toHaveCount(0)

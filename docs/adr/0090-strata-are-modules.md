@@ -111,7 +111,7 @@ ST-1 改为：子模块超过七个的父模块要处理——能找出满足升
 | 位置按依赖方向 | `governance/position.ts`：`levelPositions`（代码依赖或 `claimDeps` 由交互推出；跨进程不推；只定位置） | L28 修订 |
 | 据此起草 | `governance/draftStrata.ts`（解释侧：用位置函数，守住「描述不依赖解释」）：`needsDraft`、`draftStrata`、`draftPrompt`；非根草图里编辑分层延后 | ST-13 |
 | 守住什么的状态 | `governance/orders.ts`：`orderStatus`、`invariantStatus`、`uncheckedInvariants`；不变式 `rule` 引用规则 | ST-14 |
-| 本项目 11 处 | `model/h5p-arch-desk/intent/strata.yaml`、`skeleton.yaml`：根（视图状态层 ∥ 接入层）、接入层、视图状态层三处分层；8 处改写成 `orders`；`access.store`、`state.desk.sync` 收拢改名（只改描述） | 裁决 23–33 |
+| 本项目 11 处 | `model/archdeck/intent/strata.yaml`、`skeleton.yaml`：根（视图状态层 ∥ 接入层）、接入层、视图状态层三处分层；8 处改写成 `orders`；`access.store`、`state.desk.sync` 收拢改名（只改描述） | 裁决 23–33 |
 
 实现中定的细则（「议」，见 `docs/02-domain.md` 各行与第二十七轮线 A 报告）：
 1. 当前版本里的多成员层报错，但声明照旧生效（不撤分层）：旧草图、换带命令与它的测试的基线就是多成员层（Q16）；错误已足以拦住门禁。

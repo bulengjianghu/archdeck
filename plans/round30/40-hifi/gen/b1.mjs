@@ -11,7 +11,7 @@ const without = (...ds) => GREY.filter((g) => !ds.includes(g));
 
 // ---------- Bundle
 fs.writeFileSync(OUT + '/Bundle.dc.html', page({
-  title: '束：呈现层与视图状态层', side: rootTree(), crumb: '根层：h5p-arch-desk',
+  title: '束：呈现层与视图状态层', side: rootTree(), crumb: '根层：archdeck',
   stage: [wires({ grey: without('M170 158V230'), extra: [blue('M170 158V230').replace('2.6', '3'), lbl(178, 198, '查询 68 · 委托 47 · ×115'), cnt([[494, 198, '×3'], [558, 198, '×2'], [360, 350, '×8'], [176, 348, '×74'], [526, 348, '×57']])].join('\n') }), actors({ arch: 'opacity:.5', ai: 'opacity:.5' }),
     bands({ present: { band: 'border-color:#2F6FE4' }, state: { band: 'border-color:#2F6FE4', n: { DeskState: 102, Layout: 8, 状态规则: 5 } }, access: { band: 'opacity:.45' }, model: { band: 'opacity:.45' } })].join('\n'),
   subj: '呈现层与视图状态层', kind: '两块之间的全部联系',
@@ -47,7 +47,7 @@ fs.writeFileSync(OUT + '/Interface.dc.html', page({
       <button class="ti i2" style="padding-left:56px"><span class="nm">◇ 源码端点</span><span class="cnt mut">接口</span></button>
       <button class="ti i2"><span class="nm">agent 接口</span></button>
       <button class="ti i1"><span class="nm">› 模型层</span><span class="cnt mut">12</span></button>`),
-  crumb: '根层：h5p-arch-desk',
+  crumb: '根层：archdeck',
   stage: [wires({ grey: without('M520 158V230', 'M552 230V158'), extra: [blue('M79 158V190H412V258'), blue('M183 158V180H424V258'), lbl(214, 174, '读 · 查询'), `        <path d="M438 265V172H195V154" stroke="#6B7585" stroke-width="1.6" fill="none" stroke-dasharray="5 3" marker-end="url(#g)"></path>`, lbl(300, 166, '推送 arch-model:changed', '#4D5767')].join('\n') }), actors({ arch: 'opacity:.5', ai: 'opacity:.5' }),
     bands({ present: { cls: { 项目列表主页: '', 项目视图: '' }, all: 'fade' }, state: { band: 'opacity:.45' }, access: { cls: { ModelSource: 'sel' }, all: 'fade' }, model: { band: 'opacity:.45' } }).replace('<button class="m fade"><span class="t">项目列表主页', '<button class="m on"><span class="t">项目列表主页').replace('<button class="m fade"><span class="t">项目视图', '<button class="m on"><span class="t">项目视图'),
     `      <span class="pill" style="left:380px;top:206px;height:22px;font-size:11px;padding:0 8px;border-color:#2F6FE4;color:#1E4FB0">◇ 模型端点</span>`].join('\n'),

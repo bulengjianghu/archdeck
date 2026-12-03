@@ -66,11 +66,11 @@ const FLAGS = ['typeOnly', 'valuesOnly', 'invokesOnly', 'uncoveredOnly', 'stabil
 
 const structureStores = new Map<string, StructurePrefs>()
 
-/** 结构视角的显示偏好：同一项目共用一份（模块级），改动即记到 localStorage（键 h5p-arch-desk:structure-prefs:<项目>） */
+/** 结构视角的显示偏好：同一项目共用一份（模块级），改动即记到 localStorage（键 archdeck:structure-prefs:<项目>） */
 export function useStructurePrefs(project = ''): StructurePrefs {
   const hit = structureStores.get(project)
   if (hit) return hit
-  const key = `h5p-arch-desk:structure-prefs:${project}`
+  const key = `archdeck:structure-prefs:${project}`
   const raw = read<Partial<StructurePrefsValue>>(key, {})
   const prefs = shallowRef<StructurePrefsValue>({
     ...DEFAULT_STRUCTURE_PREFS,
@@ -100,12 +100,12 @@ export function resetStructurePrefs() {
 }
 
 /** IA-11：图例「分析叠加」组的收放——按项目记在本机，缺省收起 */
-export const analysisOpenKey = (project = '') => `h5p-arch-desk:legend-analysis-open:${project}`
+export const analysisOpenKey = (project = '') => `archdeck:legend-analysis-open:${project}`
 export const readFlag = (key: string, fallback: boolean): boolean => read(key, fallback) === true
 export const writeFlag = (key: string, v: boolean) => write(key, v)
 
 /** L48：图例收放的键——按项目，不分视角 */
-export const legendOpenKey = (project = '') => `h5p-arch-desk:legend-open:${project}`
+export const legendOpenKey = (project = '') => `archdeck:legend-open:${project}`
 
 export function useDisplayPrefs(project?: string) {
   // L48（第二十六轮修订）：第一次进入项目（没有记过）收起，人展开后记住

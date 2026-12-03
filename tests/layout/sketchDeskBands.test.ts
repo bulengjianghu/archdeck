@@ -16,9 +16,9 @@ import { DESK_TWO_BANDS } from '../../e2e/deskBands'
 
 describe('Q16 夹具：草图里 DeskState 的两条多成员带', () => {
   it('分层总览、两条带 s:state.desk/sync 与 s:state.desk/session，都可拖；成员是声明的子模块；带内直连进「+N 条未画」', async () => {
-    const current = frozenProject('h5p-arch-desk').index
+    const current = frozenProject('archdeck').index
     expect(current.strata.has('state.desk')).toBe(false)
-    const { files } = readModelDir(path.join(FROZEN_MODEL_ROOT, 'h5p-arch-desk'), FROZEN_MODEL_ROOT)
+    const { files } = readModelDir(path.join(FROZEN_MODEL_ROOT, 'archdeck'), FROZEN_MODEL_ROOT)
     const payload: RawFile[] = files.filter(f => f.path === 'system.yaml' || f.path.startsWith('intent/'))
     const def = { ...seedFromBaseline('state.desk', current, { id: 'e2e' }), strata: DESK_TWO_BANDS } as SketchDef
     const s = begin({ kind: 'design', design: 'e2e' }, 'e2e', { 'state.desk': { file: 'sketches/state.desk.yaml', hash: '', def } })

@@ -310,7 +310,7 @@ export type DiffDoc = ReturnType<typeof docHead<'arch.diff'>> &
   DiffResult & {
     base: { ref: string; commit: string }
     head: { ref: string; commit: string | null }
-    description: { source: 'arch-desk'; commit: string | null }
+    description: { source: 'archdeck'; commit: string | null }
     sketch: SketchCheckResult | null
   }
 
@@ -337,7 +337,7 @@ export function computeDiff(opts: DiffOptions): { doc: DiffDoc; index: ModelInde
     ...docHead('arch.diff', opts, s.ready.project),
     base: { ref: opts.base, commit: s.ready.baseCommit },
     head: { ref: s.headRef, commit: s.headCommit },
-    description: { source: 'arch-desk', commit: s.ready.description },
+    description: { source: 'archdeck', commit: s.ready.description },
     ...result,
     sketch,
   }

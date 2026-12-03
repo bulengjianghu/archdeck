@@ -70,9 +70,9 @@ import { pilotFrozenSourceAvailable } from '../../pilot-fixture'
 
 /** 参与清晰度测量的项目：自项目 + 冻结源码在本机可解析的试点项目（快照带描述，源码按 commit 从活仓库克隆；
  * 试点项目的仓库不在本机（缺 ARCH_WORKSPACE_ROOT 指向上游检出）时退出名单，用例保留、环境配好即全量） */
-const ALL_PROJECTS = ['h5p-arch-desk', 'h5player', 'media-web-player'] as const
+const ALL_PROJECTS = ['archdeck', 'h5player', 'media-web-player'] as const
 export type ProjectId = (typeof ALL_PROJECTS)[number]
-export const PROJECTS: readonly ProjectId[] = ALL_PROJECTS.filter(p => p === 'h5p-arch-desk' || pilotFrozenSourceAvailable(p))
+export const PROJECTS: readonly ProjectId[] = ALL_PROJECTS.filter(p => p === 'archdeck' || pilotFrozenSourceAvailable(p))
 
 const MODEL_ROOT = path.resolve(__dirname, '../../../model')
 

@@ -76,8 +76,8 @@ async function open(project: string, url = `/p/${project}`, extra: RawFile[] = [
 }
 
 describe('§6.4 源代码验收', () => {
-  it('1. h5p-arch-desk 的文件页签列出本包源码，内部全部忽略的目录标为已忽略', async () => {
-    const { nav, tab, fileRow } = await open('h5p-arch-desk')
+  it('1. archdeck 的文件页签列出本包源码，内部全部忽略的目录标为已忽略', async () => {
+    const { nav, tab, fileRow } = await open('archdeck')
     await tab('文件').trigger('click')
     await settle()
     // 文件页签写源码根目录（冻结的本包源码，L54）
@@ -91,7 +91,7 @@ describe('§6.4 源代码验收', () => {
   })
 
   it('2. 选中「导航树」：面板列出它的文件，文件树高亮这些文件；选中「呈现层」：文件是子树的并集', async () => {
-    const { desk, nav, panel, tab, fileRow } = await open('h5p-arch-desk')
+    const { desk, nav, panel, tab, fileRow } = await open('archdeck')
     desk.revealModule('present.nav-tree')
     await tab('文件').trigger('click')
     await settle()
@@ -116,7 +116,7 @@ describe('§6.4 源代码验收', () => {
 
   it('3. 选中文件：URL 带 sel=f:，文件面板显示归属模块，画布上本层包含它的模块高亮，模块树展开到归属模块，副栏只读预览；刷新后仍选中', async () => {
     const file = 'src/components/tree/FileTree.vue'
-    const { desk, router, panel, global } = await open('h5p-arch-desk')
+    const { desk, router, panel, global } = await open('archdeck')
     desk.selectFile(file)
     await settle()
     expect(router.currentRoute.value.query.sel).toBe(`f:${file}`)
@@ -155,13 +155,13 @@ describe('§6.4 源代码验收', () => {
     expect(view.text()).toContain('文件树')
     expect(view.find('.code-view').text()).toContain('<script setup lang="ts">')
     // 刷新：同一地址重新打开
-    const again = await open('h5p-arch-desk', router.currentRoute.value.fullPath)
+    const again = await open('archdeck', router.currentRoute.value.fullPath)
     expect(again.desk.selection.value).toEqual({ kind: 'file', id: file })
     expect(again.desk.levelId.value).toBe('present')
   })
 
   it('4. 选中「模型层」：面板显示入口与导出，loadModel 与描述的接口对上，对不上的分组列出（ADR-0052：入口归模型层自身）', async () => {
-    const { desk, panel } = await open('h5p-arch-desk', '/p/h5p-arch-desk?sel=m:model')
+    const { desk, panel } = await open('archdeck', '/p/archdeck?sel=m:model')
     expect(desk.files.entryOf('model')).toEqual({ file: 'src/model/index.ts', via: 'entry' })
     await settle()
     // G11（V15c）：入口文件并入「源代码文件」节（fold），入口导出折叠，展开再断言
@@ -181,13 +181,13 @@ describe('§6.4 源代码验收', () => {
       text: 'modules: [{ id: present.extra, parent: present, name: Extra, responsibility: x, codeRefs: [src/components/tree/FileTree.vue] }]',
     }
     const narrowed: RawFile = { path: 'zz-ignore.yaml', text: 'sourceIgnore: []' }
-    const { desk } = await open('h5p-arch-desk', '/p/h5p-arch-desk', [conflict, narrowed])
+    const { desk } = await open('archdeck', '/p/archdeck', [conflict, narrowed])
     expect(desk.allIssues.value.filter(i => i.code === 'source.conflict').map(i => i.message)).toEqual([expect.stringContaining('FileTree.vue')])
 
     // 不写忽略清单时，文档等文件都是未归属（页面与 lint 用同一套 sourceIssues）
     const p = readProject(FROZEN_MODEL_ROOT, SELF, ROOT)!
     const files = p.files.filter(f => f.path !== 'source-ignore.yaml')
-    const bare = await open('h5p-arch-desk', '/p/h5p-arch-desk')
+    const bare = await open('archdeck', '/p/archdeck')
     const { index } = (await import('../../src/model')).loadModel(files)
     const tree = readSourceTree(FROZEN_MODEL_ROOT, SELF, ROOT, frozenEnv([SELF]))
     if (tree?.status !== 'local') throw new Error('本包源码应在本地')
@@ -199,7 +199,7 @@ describe('§6.4 源代码验收', () => {
   })
 
   it('6. 视图区（LY-8、LY-11、G15）：打开场景换场景排布；选中文件开源代码预览；单步、选中模块不改排布；退出场景回自由排布', async () => {
-    const { desk } = await open('h5p-arch-desk')
+    const { desk } = await open('archdeck')
     const ws = desk.workspace
     const ids = () => ws.state.value.groups.flatMap(g => g.tabs.map(t => (t.kind === 'view' ? t.view : `${t.id}~`)))
     expect(ids()).toEqual(['explainer', 'description', 'check'])
@@ -235,7 +235,7 @@ describe('§6.4 源代码验收', () => {
 
   it('7. LY-32、Q9（ADR-0092）：文件页行右写所属模块；单击文件 = 选中所属模块并保持文件高亮；双击或「打开」= 选中文件', async () => {
     const file = 'src/components/tree/FileTree.vue'
-    const { desk, nav, tab, fileRow } = await open('h5p-arch-desk')
+    const { desk, nav, tab, fileRow } = await open('archdeck')
     desk.revealModule('present.nav-tree')
     await tab('文件').trigger('click')
     await settle()
@@ -264,7 +264,7 @@ describe('§6.4 源代码验收', () => {
   })
 
   it('8. LY-39（ADR-0092）：「+」只开文档——菜单标题「打开文档」，源代码（入口在前）、设计说明、ADR；主语不是模块时灰显写原因', async () => {
-    const { desk, global } = await open('h5p-arch-desk')
+    const { desk, global } = await open('archdeck')
     const mountPlus = async () => {
       const g = mount(DockGroup, { props: { group: desk.workspace.state.value.groups[0], gi: 0, count: 1, docs: true }, global })
       await settle()

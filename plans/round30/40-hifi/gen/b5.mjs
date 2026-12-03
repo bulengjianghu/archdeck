@@ -13,7 +13,7 @@ const DEFS = `        <defs>
 // ---------- AggLine (B3 聚合线)
 const without = (...ds) => GREY.filter((g) => !ds.includes(g));
 fs.writeFileSync(OUT + '/AggLine.dc.html', page({
-  title: '聚合线：呈现层 → 接入层', side: rootTree(), crumb: '根层：h5p-arch-desk',
+  title: '聚合线：呈现层 → 接入层', side: rootTree(), crumb: '根层：archdeck',
   stage: [wires({ grey: without('M520 158V230', 'M552 230V158'), greyColor: '#E1E5EB', extra: [ln('M520 158V230', B, '', 3), lbl(448, 198, '查询 ×3'), ln('M552 230V158', G, '5 3', 1.6), lbl(560, 198, '通知 ×2', '#4D5767'),
     `        <g font-size="11" fill="#8B94A3" paint-order="stroke" stroke="#F6F7F9" stroke-width="3"><text x="176" y="198">×115</text><text x="360" y="350">×8</text><text x="176" y="348">×74</text><text x="526" y="348">×57</text></g>`].join('\n') }),
     actors({ arch: 'opacity:.5', ai: 'opacity:.5' }),

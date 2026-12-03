@@ -39,7 +39,7 @@ test('CD-1、CD-2（第二十二轮 LY-13 改写）：抽屉删了（LY-16），
 })
 
 test('PC-14（ADR-0093）：名称只在主语条；描述顶上不再有「图解 › 讨论 › 进入 ⌄ 在此设计」，底部是出处与「让 AI 改描述」；图解跟随选中', async ({ page }) => {
-  await openDesk(page, '/p/h5p-arch-desk?sel=m:state.desk')
+  await openDesk(page, '/p/archdeck?sel=m:state.desk')
   await waitSettled(page)
   await expect(page.locator('[data-region="views"] .explainer')).toHaveAttribute('data-explainer', 'state.desk')
   await showView(page, 'description')

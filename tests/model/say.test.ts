@@ -81,10 +81,10 @@ describe('SY-37 / SY-32 计数与缺口', () => {
 describe('AP-86 say 模式的上下文包（规格 §15.2）', () => {
   it('只带 say 段（材料、这一轮、上一轮回应）；不带设计记录、最近几轮与图解；输出约定是说一说块', () => {
     const root = path.resolve(__dirname, '../..')
-    const payload = readProject(path.join(root, 'tests/fixtures/frozen', fs.readdirSync(path.join(root, 'tests/fixtures/frozen')).sort().at(-1)!), 'h5p-arch-desk', root)
+    const payload = readProject(path.join(root, 'tests/fixtures/frozen', fs.readdirSync(path.join(root, 'tests/fixtures/frozen')).sort().at(-1)!), 'archdeck', root)
     const { index } = loadModel(payload!.files)
     const pack = buildContextPack(index, {
-      project: 'h5p-arch-desk',
+      project: 'archdeck',
       anchor: { kind: 'system' },
       mode: 'say',
       text: '我说说看',

@@ -105,7 +105,7 @@ describe('R17 场景列表按类别筛选', () => {
     expect(names(wrapper).find(n => n.startsWith('出错恢复'))).toContain('异常')
     expect(names(wrapper).find(n => n.startsWith('清理缓存'))).toContain('维护')
     expect(wrapper.findAll('.kind-tag').map(t => t.attributes('data-kind'))).toEqual(['exception', 'maintenance'])
-    expect(localStorage.getItem('h5p-arch-desk:scenario-kinds')).toBe('all')
+    expect(localStorage.getItem('archdeck:scenario-kinds')).toBe('all')
     expect(JSON.stringify(router.currentRoute.value.query)).not.toContain('all')
     // 重新打开列表沿用本机记住的选择
     const again = mount(ScenarioList, { global })

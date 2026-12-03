@@ -29,7 +29,7 @@ export function frozenProject(project: string, baselineOverride?: Baseline | nul
   const { files } = readModelDir(path.join(FROZEN_MODEL_ROOT, project), FROZEN_MODEL_ROOT)
   const { index } = loadModel(files)
   const tree = readSourceTree(FROZEN_MODEL_ROOT, project, PACKAGE_ROOT, frozenEnv([project]))
-  if (!tree || tree.status !== 'local') throw new Error(`冻结的 ${project} 源码读不到（检查 ARCH_WORKSPACE_ROOT 与 ${project === SELF ? 'ARCH_SOURCE_ROOT_H5P_ARCH_DESK' : '源码仓库'}）`)
+  if (!tree || tree.status !== 'local') throw new Error(`冻结的 ${project} 源码读不到（检查 ARCH_WORKSPACE_ROOT 与 ${project === SELF ? 'ARCH_SOURCE_ROOT_ARCHDECK' : '源码仓库'}）`)
   const own = assignFiles(index, tree.files, index.model.sourceIgnore)
   const baseline = baselineOverride === undefined ? readBaseline(governanceDir(FROZEN_MODEL_ROOT, project)) : baselineOverride
   const report = governanceReport(index, own, tree, readCodeDeps(tree.root, tree.files, tree.packages), baseline)

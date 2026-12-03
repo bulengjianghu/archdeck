@@ -117,7 +117,7 @@ export function archModelPlugin(options: { modelRoot: string; root: string }): P
     res.end(JSON.stringify(body))
   }
   return {
-    name: 'h5p-arch-desk:model-source',
+    name: 'archdeck:model-source',
     configureServer(server) {
       server.watcher.add(modelRoot)
       // 第二十二轮 T3.6：Node 的 keep-alive 空闲超时缺省 5s——页面隔几秒再发写入（如归档前先跑完一轮），可能正好复用服务器刚关掉的连接，

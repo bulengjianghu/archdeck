@@ -137,7 +137,7 @@ describe('模块面板「结构」一节（K15、K16、K17）', () => {
     await wrapper.find('.module-structure .values-only input').setValue(true)
     await flushPromises()
     expect(side()).toHaveLength(0)
-    expect(JSON.parse(localStorage.getItem('h5p-arch-desk:structure-prefs:')!)).toMatchObject({ valuesOnly: true })
+    expect(JSON.parse(localStorage.getItem('archdeck:structure-prefs:')!)).toMatchObject({ valuesOnly: true })
   })
 
   it('交互图互查：有交互、两端之间没有任何依赖的关系（K6）列出，单击切到交互视角并选中它', async () => {

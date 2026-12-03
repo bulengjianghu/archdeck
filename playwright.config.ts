@@ -45,10 +45,10 @@ export default defineConfig({
     // DA-11：自动化一律用假 agent 替身（剧本按输入里的「#名字」挑），不调真实 claude；超时给 20s（「延迟到超时」剧本靠停止按钮结束）
     env: {
       ARCH_MODEL_ROOT: process.env.E2E_MODEL_ROOT!,
-      ARCH_SOURCE_ROOT_H5P_ARCH_DESK: process.env.E2E_SELF_SOURCE!,
+      ARCH_SOURCE_ROOT_ARCHDECK: process.env.E2E_SELF_SOURCE!,
       ARCH_AGENT_COMMAND: JSON.stringify(['node', 'scripts/agent/fake-agent.mjs', '--dir', 'scripts/agent/scripts']),
       ARCH_AGENT_TIMEOUT_MS: '20000',
-      // SY-9：个人记录写进本轮临时目录，不写负责人的 ~/.arch-desk
+      // SY-9：个人记录写进本轮临时目录，不写负责人的 ~/.archdeck
       ARCH_HOME: `${process.env.E2E_TMP_ROOT}/arch-home`,
     },
   },

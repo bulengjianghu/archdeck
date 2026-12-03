@@ -245,7 +245,7 @@ describe('验收修补（80 §2.3）', () => {
   })
   it('#17：履历事件行一句人话 + 计数，编号与全文进悬停', () => {
     const e = {
-      title: 'model(h5p-arch-desk): 第二十九轮 C2——回填原则支撑链\n\n取代 a\n取代 b',
+      title: 'model(archdeck): 第二十九轮 C2——回填原则支撑链\n\n取代 a\n取代 b',
       commit: 'abcdef0123456789',
       changes: [
         { conclusion: 'a', op: 'supersede' as const },

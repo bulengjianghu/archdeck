@@ -30,6 +30,6 @@
 ## 后果
 
 - 深链首屏 2.7–4.3 s（原 5.8–9.1 s），经列表首屏 3.9–6.3 s（原 25 s 量级）；正常重启代码事实 4–9 s。
-- 每个 worktree 多约 14 MB 缓存（`node_modules/.cache/h5p-arch-desk/`）。
+- 每个 worktree 多约 14 MB 缓存（`node_modules/.cache/archdeck/`）。
 - 新文件 `vite/diskCache.ts`、`scripts/serve/`、`scripts/perf/` 的自描述归属在最终重生成时定（工具脚本进忽略清单）。
 - 遗留：`readCodeDeps` 分步让出（下一轮）；5800 改不改用守护进程（负责人）。

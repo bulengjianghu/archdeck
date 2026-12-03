@@ -11,9 +11,9 @@ import { openDesk, openSketchPanel, restoreOwned, openDesignFromPage, openPanel,
 /** W4 A1：原「⚠ N 待办」→ 侧栏待办页删除；全项目的「待修」在系统核对卡里（地址里没有 sel，主语是系统） */
 const todoFix = (page: Page) => projectFix(page)
 
-const DESIGN = path.join(modelDir('h5p-arch-desk'), 'designs/phase2-dynamic')
+const DESIGN = path.join(modelDir('archdeck'), 'designs/phase2-dynamic')
 const EXTRA = path.join(DESIGN, 'r4/modules/zz-e2e-deviation.yaml')
-const OWNED = path.join(modelDir('h5p-arch-desk'), 'governance/owned.json')
+const OWNED = path.join(modelDir('archdeck'), 'governance/owned.json')
 const designYaml = path.join(DESIGN, 'design.yaml')
 
 test.describe.configure({ mode: 'serial' })
@@ -21,7 +21,7 @@ test.describe.configure({ mode: 'serial' })
 test('DV-10、波 3 G：草图从「设计」页打开即草图画布（ADR-0025）；页头「<当前张> N 张 ▾ · 只读 | 基线 ▾ · ⋯ · 退出」（H12），没有保存与认可（IA-32）', async ({
   page,
 }) => {
-  await openDesk(page, '/p/h5p-arch-desk')
+  await openDesk(page, '/p/archdeck')
   await openDesignFromPage(page, 'phase2-dynamic')
   await expect(page).toHaveURL(/\/d\/phase2-dynamic\/sketch/)
   const head = page.locator('[data-head="canvas"]')
@@ -48,7 +48,7 @@ test('X4：r4 与草图一致；故意制造偏差（封闭子树多出子模块
   const before = fs.readFileSync(designYaml, 'utf8')
   const owned = fs.readFileSync(OWNED, 'utf8')
   try {
-    await openDesk(page, '/p/h5p-arch-desk/d/phase2-dynamic/r4')
+    await openDesk(page, '/p/archdeck/d/phase2-dynamic/r4')
     await openPanel(page) // 抽屉缺省收起（第二十轮 §4）
     await expect(page.locator('.panel')).toContainText('与草图一致')
 
@@ -60,7 +60,7 @@ test('X4：r4 与草图一致；故意制造偏差（封闭子树多出子模块
     await expect(fix.locator('[data-todo]', { hasText: '封闭子树多出子模块' })).toHaveCount(0)
 
     // 提醒级偏差：r1 缺草图的接口 if.state.transition；在 r1 上认可它
-    await openDesk(page, '/p/h5p-arch-desk/d/phase2-dynamic/r1')
+    await openDesk(page, '/p/archdeck/d/phase2-dynamic/r1')
     await openPanel(page) // 抽屉缺省收起（第二十轮 §4）
     const fix1 = await todoFix(page)
     const warn = fix1.locator('[data-todo]', { hasText: 'if.state.transition' })

@@ -49,7 +49,7 @@ ADR-0022 把运行时关系的箭头统一为控制流，并定下「import 是�
   - **纯值读取不是交互**：K1 在 `uses` 之外记交互使用 `invokes`（调用、`new`、`extends`、成员调用、模板渲染，或把函数、类、组件作为值交出）；只读常量、枚举、只读值、只作成员读取的基、纯数据常量（字面量、数组、`Symbol`）是纯值读取，K7 不计，由事实承载；T1 为凑 K7 判成 `calls` 的 34 条逐条复核，19 条删除、15 条保留（路由组件、继承基类经 `super` 调用、类作为值登记、注入函数）并改写说明。
   - **再导出解析**：`import { X } from …; export { X }`（含默认导入）按再导出追到声明文件，依赖提取另追裸说明符（K3、G11）；为凑 K7 补的 MuKey / MediaType 假 `calls` 4 条删除。试点项目的事实因此更准：违规键换了落点（门面 → MediaUnit 基类 / 插件基类 23 条，原「错误链」14 条落到 Share 已允许），基线待负责人重新生成（U7）。
   - **F7、S19 修订**：`async` 写了显式 `return`（`await` 取回结果）时与 `call` 一样配对；T1 改成 `async` 的 27 个步骤中有显式返回的 6 个恢复配对，两个项目的配对总数回到 T1 之前（5 / 19）。
-  - 迁移出的 `calls` 说明改写为交互口吻（「谁调谁做什么」）145 条。最终关系计数：h5p-arch-desk 407 条（calls 398、其中异步 8、notifies 4、streams 5），试点项目 447 条（calls 333、其中异步 31，notifies 53、implements 30、streams 31）；两个项目未解释的交互 0。
+  - 迁移出的 `calls` 说明改写为交互口吻（「谁调谁做什么」）145 条。最终关系计数：archdeck 407 条（calls 398、其中异步 8、notifies 4、streams 5），试点项目 447 条（calls 333、其中异步 31，notifies 53、implements 30、streams 31）；两个项目未解释的交互 0。
 - 已知限制：
   - 证据只来自导入图：经注入、回调、事件、路由传递的运行时调用，以及一端是归属冲突文件（K4 不提升）的调用，只能写成未证实的关系或写 `via`；试点项目未证实 105 条中有一批属于这类（14 个归属冲突文件，如 `framework/src/index.ts`、`pipelineController.ts`、`registry/index.ts`）。
   - 纯值读取按语法判定：类的静态 getter（如 `Feature.supportWorker`）在运行时会执行代码，按成员读取算作纯值读取；数据常量只认字面量、数组、不含函数的对象字面量、`Symbol(…)` 与 `new Map / Set(…)`。

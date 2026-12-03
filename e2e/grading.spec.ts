@@ -9,13 +9,13 @@ import path from 'node:path'
 import { expect, test } from '@playwright/test'
 import { LOAD_BUDGET, collapseDisplay, graphNode, openCheckList, openDesk, restoreOwned } from './helpers'
 
-const MODEL = modelDir('h5p-arch-desk')
+const MODEL = modelDir('archdeck')
 const ROLES = path.join(MODEL, 'intent/roles.yaml')
 const OWNED = path.join(MODEL, 'governance/owned.json')
 const LEDGER = path.join(MODEL, 'governance/ledger.jsonl')
 
 test('下钻呈现层：撤分层后 16 个子模块平铺（裁决 25），超七、有核心，普通模块折叠为「+N」；单击展开、再单击收起（O8、O6，ADR-0090）', async ({ page }) => {
-  await openDesk(page, '/p/h5p-arch-desk?level=present')
+  await openDesk(page, '/p/archdeck?level=present')
   // 先收起右上角的图例，免得它盖住框底的「+N」
   await collapseDisplay(page)
   // 第二十七轮：没有「区块」带了，「+N」是本层的占位 more:<父模块>（O8）
@@ -45,7 +45,7 @@ test('疑似共用件只给依据与「复制给智能体」（PO-7、PO-22）�
   const owned0 = fs.readFileSync(OWNED, 'utf8')
   const ledger0 = fs.existsSync(LEDGER) ? fs.readFileSync(LEDGER, 'utf8') : null
   try {
-    await openDesk(page, '/p/h5p-arch-desk')
+    await openDesk(page, '/p/archdeck')
     // ADR-0059：疑似共用件在系统核对卡折叠的「共用件」清单里
     await openCheckList(page, 'governance.shared')
     const list = page.getByTestId('shared-suggestions')
@@ -61,7 +61,7 @@ test('疑似共用件只给依据与「复制给智能体」（PO-7、PO-22）�
     await expect(list.locator('[data-module="present.shared"]')).toHaveCount(0, { timeout: LOAD_BUDGET })
 
     // ADR-0052：呈现层声明了分层，呈现共用件自成「共用件」层（单成员层的带即成员）；在根层看它在呈现层带底的共用件架上
-    await openDesk(page, '/p/h5p-arch-desk')
+    await openDesk(page, '/p/archdeck')
     const shelf = page.locator('.vue-flow__node-shared[data-id="present.shared"]')
     await expect(shelf).toBeVisible()
     await expect(graphNode(page, 'present').getByTestId('band-counts')).toContainText('共用件 1')

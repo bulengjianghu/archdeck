@@ -85,9 +85,9 @@ for (const c of GUARDED) {
 }
 
 const RECORDED = [
-  { project: 'h5p-arch-desk', path: '/p/h5p-arch-desk?level=present&sel=m:present.canvas&v=s', label: 'present.canvas' },
+  { project: 'archdeck', path: '/p/archdeck?level=present&sel=m:present.canvas&v=s', label: 'present.canvas' },
   { project: 'h5player', path: '/p/h5player?level=app&sel=m:app.solution&v=s', label: 'app.solution' },
-  { project: 'h5p-arch-desk', path: '/p/h5p-arch-desk', label: '系统' },
+  { project: 'archdeck', path: '/p/archdeck', label: '系统' },
   { project: 'h5player', path: '/p/h5player', label: '系统' },
   // 独立仓库只带自项目描述；试点项目夹具不在时跳过（用例保留，夹具恢复即可运行）——本条只量在场的项目
   ...(PILOT_MEDIA ? [{ project: PILOT_MEDIA, path: `/p/${PILOT_MEDIA}`, label: '系统' }] : []),
@@ -110,7 +110,7 @@ test('L46 基线记录（不断言）：其余项目的模块与系统面板的�
  * |---|---|---|---|---|---|
  * | 试点项目（媒体播放器夹具） | kit | 140 → 691 | 180 → 706 | 900 | 是（守） |
  * | 试点项目（媒体播放器夹具） | kit.kernel | 140 → 873 | 180 → 886 | 900 | 是（守） |
- * | h5p-arch-desk | present.canvas | 166 → 704 | 206 → 724 | 900 | 是（记录） |
+ * | archdeck | present.canvas | 166 → 704 | 206 → 724 | 900 | 是（记录） |
  * | 试点项目（播放器夹具） | app.solution | 112 → 865 | 152 → 876 | 900 | 是（记录） |
  * 卡片版式的上沿多了身份卡的动作行与卡间距（+40），由卡头收紧、理解卡内协作与子模块的行高 20 → 19 收回大半。
  * 系统面板的读数见运行日志（PANEL_BASELINE … 系统）。

@@ -44,7 +44,7 @@ const spread = (page: Page) => page.locator('.vue-flow__edge[data-id^="pair:"][d
 
 test('2-2、2-3：根层选中 DeskState——收束、悬停描黄成员、单击散开（b:）、刷新还原、点空白收回', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
-  await openDesk(page, '/p/h5p-arch-desk?sel=m:state.desk')
+  await openDesk(page, '/p/archdeck?sel=m:state.desk')
   // 收束：往上一束写「×N · k 个模块」；带里相关模块标 ×n
   await expect(edge(page, UP)).toBeAttached()
   await expect(label(page, UP)).toContainText(/^×\d+ · \d+ 个模块$/)
@@ -82,7 +82,7 @@ test('2-2、2-3：根层选中 DeskState——收束、悬停描黄成员、单�
 
 test('单击一根单线（b:）：聚焦仍是选中的模块，它的其余束照画（进来的线的聚焦端由单测 M3 覆盖：根层 DeskState 没有进来的单根）', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
-  await openDesk(page, '/p/h5p-arch-desk?sel=m:state.desk')
+  await openDesk(page, '/p/archdeck?sel=m:state.desk')
   await expect(edge(page, UP)).toBeAttached()
   // 同层的单根（DeskState → 状态规则）
   const same = edge(page, 'pair:state.desk=>state.transition')

@@ -3,7 +3,7 @@
  * 按当前版本、当前提示词交给真实 claude（与开发服务器同一条接入：startTurn → 子进程 → 逐行读法），逐问打印回答的篇幅与形状——
  * 正文字数（对照预算约 300 字）、段数、引用数、可画的方案数、没收下的块。会花真实的 token，只在调提示词时由人跑。
  *
- * 用法：npx vite-node scripts/agent/replay.ts -- [--file <样例.json>] [--only 1,3] [--project h5p-arch-desk]
+ * 用法：npx vite-node scripts/agent/replay.ts -- [--file <样例.json>] [--only 1,3] [--project archdeck]
  * 模型与推理强度照开发服务器的配置（ARCH_AGENT_MODEL[_ASK] / ARCH_AGENT_EFFORT[_ASK]，DL-59）。
  */
 import fs from 'node:fs'
@@ -21,7 +21,7 @@ const flag = (name: string) => {
   return i >= 0 ? args[i + 1] : undefined
 }
 const file = flag('--file') ?? path.join(root, 'scripts/agent/regression/walkthrough-r23.json')
-const project = flag('--project') ?? 'h5p-arch-desk'
+const project = flag('--project') ?? 'archdeck'
 const only = flag('--only')
   ?.split(',')
   .map(n => Number(n))

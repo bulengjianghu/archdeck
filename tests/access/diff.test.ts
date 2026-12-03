@@ -424,7 +424,7 @@ describe('SL-1–SL-8 定位图', () => {
 describe('A-1 检出缓存的位置与清理；A-2 描述提交', () => {
   it('ARCH_CHECKOUT_CACHE 指定缓存目录；缺省在系统临时目录', () => {
     expect(checkoutCacheDir({ [CHECKOUT_CACHE_ENV]: cache })).toBe(cache)
-    expect(checkoutCacheDir({})).toBe(path.join(fs.realpathSync(os.tmpdir()), 'h5p-arch-desk-checkout'))
+    expect(checkoutCacheDir({})).toBe(path.join(fs.realpathSync(os.tmpdir()), 'archdeck-checkout'))
     // 上面的 diff 已经把检出放进了指定目录
     expect(fs.readdirSync(cache).some(n => n === `app-${commits.c0.slice(0, 12)}-git`)).toBe(true)
   })
@@ -451,7 +451,7 @@ describe('A-1 检出缓存的位置与清理；A-2 描述提交', () => {
     expect(pruneCheckouts(path.join(dir, 'missing'))).toEqual([])
   })
 
-  it('描述 arch-desk@<提交>', () => {
-    expect(descriptionText(pkg)).toMatch(/^描述 arch-desk@[0-9a-f]{12}$/)
+  it('描述 archdeck@<提交>', () => {
+    expect(descriptionText(pkg)).toMatch(/^描述 archdeck@[0-9a-f]{12}$/)
   })
 })

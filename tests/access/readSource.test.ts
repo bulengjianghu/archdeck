@@ -103,7 +103,7 @@ describe('G1 源码根目录', () => {
     expect(resolveSourceRoot('app', { id: 'app', name: 'App', source: { repo: 'app-repo' } }, ws, {})).toEqual({ status: 'local', root: repo })
   })
   it('ARCH_SOURCE_ROOT_<项目> 单独覆盖（项目 ID 大写，非字母数字换成 _）', () => {
-    expect(sourceRootEnvKey('h5p-arch-desk')).toBe('ARCH_SOURCE_ROOT_H5P_ARCH_DESK')
+    expect(sourceRootEnvKey('archdeck')).toBe('ARCH_SOURCE_ROOT_ARCHDECK')
     const r = resolveSourceRoot('norepo', { id: 'norepo', name: 'N' }, '/nowhere', { ARCH_SOURCE_ROOT_NOREPO: repo })
     expect(r).toEqual({ status: 'local', root: repo })
   })

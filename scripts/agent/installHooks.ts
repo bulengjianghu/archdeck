@@ -196,8 +196,8 @@ export function installText(d: InstallDoc): string {
   // 第二十九轮（ADR-0100）：随包发布的技能，本命令不装，提示人复制或链接（agent-interface §15）
   lines.push(
     d.target === 'claude'
-      ? '  技能：把 skills/arch-desk、skills/arch-say-first 复制或链接到项目的 .claude/skills/'
-      : '  技能：把 skills/arch-desk/AGENTS.md 贴进项目的 AGENTS.md',
+      ? '  技能：把 skills/archdeck、skills/arch-say-first 复制或链接到项目的 .claude/skills/'
+      : '  技能：把 skills/archdeck/AGENTS.md 贴进项目的 AGENTS.md',
   )
   return lines.join('\n')
 }

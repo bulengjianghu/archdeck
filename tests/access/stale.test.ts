@@ -107,7 +107,7 @@ describe('MS-1 描述过期：改到的路径在 source.commit 之后也改过',
       project: 'app',
       base: { ref: commits.c0, commit: commits.c0 },
       head: { ref: commits.c2, commit: commits.c2 },
-      description: { source: 'arch-desk', sourceCommit: commits.c1, covered: false },
+      description: { source: 'archdeck', sourceCommit: commits.c1, covered: false },
       changed: 5,
     })
     // MS-2：系统根（地基是直接子模块）、乙（丁是直接子模块）图解过期；核心（丁是孙模块）不连带；界面的图解没记依据，改到界面算过期

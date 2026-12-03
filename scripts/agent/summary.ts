@@ -29,7 +29,7 @@ export interface SummaryDoc extends ModuleSummaries {
   project: string
   generatedAt: string
   /** 用的哪一份描述：架构台检出的提交；sourceCommit = 描述的 system.source.commit */
-  description: { source: 'arch-desk'; commit: string | null; sourceCommit: string | null }
+  description: { source: 'archdeck'; commit: string | null; sourceCommit: string | null }
   sketch?: { id: string; file: string; sha1: string }
 }
 
@@ -55,7 +55,7 @@ export function runSummary(opts: SummaryOptions): SummaryDoc {
   const r = moduleSummaries(index, project, ids, planned)
   return {
     ...docHead('arch.summary', { root: opts.root, base: '', schema: opts.schema, now: opts.now }, project),
-    description: { source: 'arch-desk', commit: headCommit(opts.root), sourceCommit: index.model.system.source?.commit?.trim() || null },
+    description: { source: 'archdeck', commit: headCommit(opts.root), sourceCommit: index.model.system.source?.commit?.trim() || null },
     ...(ext ? { sketch: { id: ext.def.id, file: ext.file, sha1: ext.sha1 } } : {}),
     ...r,
   }

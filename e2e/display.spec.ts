@@ -10,7 +10,7 @@ const legendOf = (page: import('@playwright/test').Page) => page.getByRole('regi
 const menuBtn = (page: import('@playwright/test').Page) => page.getByRole('button', { name: /^显示 ▾/ })
 
 test('交互视角：类型行即开关——单击隐藏一类、行变淡仍列着，画布角留痕、单击恢复；摘要在「显示 ▾」旁（L45、L47、L49）', async ({ page }) => {
-  await openDesk(page, '/p/h5p-arch-desk')
+  await openDesk(page, '/p/archdeck')
   const legend = legendOf(page)
   // L48（第二十六轮修订）：画布右上角，第一次进入收起，展开后读正文
   await expect(legend.locator('.head-btn')).toHaveAttribute('aria-expanded', 'false')
@@ -55,7 +55,7 @@ test('交互视角：类型行即开关——单击隐藏一类、行变淡仍�
 })
 
 test('回放：交互关系显示方式在「显示 ▾」里，结构类开关不出现；关系类型行只读（L9、L49）', async ({ page }) => {
-  await openDesk(page, '/p/h5p-arch-desk?sc=sc.open-and-play')
+  await openDesk(page, '/p/archdeck?sc=sc.open-and-play')
   await expandLegend(page)
   await expect(page.getByTestId('display-summary')).toHaveCount(0)
   await menuBtn(page).click()
@@ -78,7 +78,7 @@ test('回放：交互关系显示方式在「显示 ▾」里，结构类开关�
 
 test('事实态（L19、L21、L45、L49）：「只引类型」档行即开关、带收起条数；只看交互使用 / 只看未解释在「显示 ▾」', async ({ page }) => {
   test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
-  await openDesk(page, '/p/h5p-arch-desk?v=s')
+  await openDesk(page, '/p/archdeck?v=s')
   // 计数随按需取的导出清单变：等代码事实到齐再读（data-facts="ready"）
   await waitFacts(page)
   await expandLegend(page)
@@ -137,7 +137,7 @@ test('事实态（L19、L21、L45、L49）：「只引类型」档行即开关�
 test('主张态「叠加」一节没有代码事实开关（V17：三态取代事实叠加开关，ADR-0083），画布角没有「代码事实已关」；缺段在脚注（L22、L26、ADR-0058）', async ({
   page,
 }) => {
-  await openDesk(page, '/p/h5p-arch-desk')
+  await openDesk(page, '/p/archdeck')
   await expandLegend(page)
   const legend = legendOf(page)
   // 未解释 / 未证实 / 违规是写在线上的字，图例不列；缺段是选中交互才画出的临时记号，在脚注
@@ -155,7 +155,7 @@ test('主张态「叠加」一节没有代码事实开关（V17：三态取代�
 })
 
 test('L48：图例展开后收起也记在本机，重新进入仍收起；L51：「线」一节标题旁的「?」打开帮助的「读一条线」', async ({ page }) => {
-  await openDesk(page, '/p/h5p-arch-desk')
+  await openDesk(page, '/p/archdeck')
   await expandLegend(page)
   const legend = legendOf(page)
   await legend.getByRole('button', { name: '怎么读一条线' }).click()
@@ -170,14 +170,14 @@ test('L48：图例展开后收起也记在本机，重新进入仍收起；L51�
 })
 
 test('L50：悬停一条交互线，提示末尾附上它的图例释义', async ({ page }) => {
-  await openDesk(page, '/p/h5p-arch-desk')
+  await openDesk(page, '/p/archdeck')
   const tips = await page.locator('.vue-flow__edges g > title').allTextContents()
   expect(tips.length).toBeGreaterThan(0)
   expect(tips.some(t => /图例 · (查询|委托|通知|流|未分类) = /.test(t))).toBe(true)
 })
 
 test('时序图图例在时序图标签内容区顶部的「图例」里（WS-10）', async ({ page }) => {
-  await openDesk(page, '/p/h5p-arch-desk?sc=sc.open-and-play')
+  await openDesk(page, '/p/archdeck?sc=sc.open-and-play')
   await page.getByRole('button', { name: '时序图图例' }).click()
   await expect(page.getByRole('note', { name: '时序图图例' })).toContainText('同步调用')
   await expect(legendOf(page)).not.toContainText('同步调用')

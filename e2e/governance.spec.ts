@@ -47,7 +47,7 @@ test('主张态不写「未证实」，页头给「对照 · N 处」；对照�
 })
 
 test('A2：主张 → 对照 → 事实，节点位置、缩放与视口焦点不变', async ({ page }) => {
-  await openDesk(page, '/p/h5p-arch-desk?level=state.desk')
+  await openDesk(page, '/p/archdeck?level=state.desk')
   await expect(page.locator('.vue-flow__node').first()).toBeVisible()
   // 等首次适应完、几何静止（WS-3：适应之前画布不显示）
   await expect(page.locator('.canvas.unrevealed')).toHaveCount(0)
@@ -74,7 +74,7 @@ test('A2：主张 → 对照 → 事实，节点位置、缩放与视口焦点�
 })
 
 test('K5a：Projector 文件内概念子模块之间的关系，面板标「概念拆分，同文件」', async ({ page }) => {
-  await openDesk(page, '/p/h5p-arch-desk?level=model.projector&sel=r:rel.ad.overview-endpoints')
+  await openDesk(page, '/p/archdeck?level=model.projector&sel=r:rel.ad.overview-endpoints')
   await openPanel(page) // 抽屉缺省收起（第二十轮 §4）
   await expect(page.locator('.panel')).toContainText('不判定：概念拆分，同文件')
 })
@@ -103,7 +103,7 @@ test('h5player 没有基线：违规是线外红色光晕加徽标、线色不�
 })
 
 test('回放中图例与「显示 ▾」都不出现「代码事实」开关（L9）', async ({ page }) => {
-  await openDesk(page, '/p/h5p-arch-desk?sc=sc.open-and-play')
+  await openDesk(page, '/p/archdeck?sc=sc.open-and-play')
   await openPanel(page) // 抽屉缺省收起（第二十轮 §4）
   await page.getByRole('button', { name: /^显示 ▾/ }).click()
   await expect(page.getByRole('menu', { name: '显示' })).toContainText('场景中显示全部节点与关系类型')

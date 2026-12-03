@@ -8,7 +8,7 @@ import type { StaticMode } from '@/layout/stage'
 import type { DeskState } from '@/state/useDeskState'
 
 const MODES: readonly StaticMode[] = ['hide', 'dim', 'show']
-const key = (project: string) => `h5p-arch-desk:stage-static:${project}`
+const key = (project: string) => `archdeck:stage-static:${project}`
 
 function readMode(project: string): StaticMode {
   try {
@@ -53,7 +53,7 @@ export function useStageDisplay(project: string, desk: Pick<DeskState, 'playback
   return { mode, setMode, reveal, toggleReveal }
 }
 
-export const STAGE_DISPLAY: InjectionKey<StageDisplayState> = Symbol('h5p-arch-desk:stage-display')
+export const STAGE_DISPLAY: InjectionKey<StageDisplayState> = Symbol('archdeck:stage-display')
 
 /** 没有项目视图注入时（单测挂载组件）：照常显示、无临时对象 */
 export const useStage = () =>

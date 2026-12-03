@@ -98,7 +98,7 @@ describe('O17：磁盘缓存', () => {
     expect(cacheDir({ VITEST: 'true' })).toBeNull()
     expect(cacheDir({ ARCH_CACHE_DIR: 'off' })).toBeNull()
     expect(cacheDir({ ARCH_CACHE_DIR: cache })).toBe(cache)
-    expect(cacheDir({})).toMatch(/node_modules[\\/]\.cache[\\/]h5p-arch-desk$/)
+    expect(cacheDir({})).toMatch(/node_modules[\\/]\.cache[\\/]archdeck$/)
   })
 
   it('导入摘要：重启后从磁盘读（文件名带解析代码的指纹），结果与现算相同；文件改了按修改时间重新解析', async () => {

@@ -55,7 +55,7 @@ export interface GateDoc extends GateResult {
   generatedAt: string
   base: { ref: string; commit: string }
   head: { ref: string; commit: string | null }
-  description: { source: 'arch-desk'; commit: string | null }
+  description: { source: 'archdeck'; commit: string | null }
   /** 给了 --sketch 时：约定草图（plannedUndescribed 按它判） */
   sketch?: { id: string; file: string; sha1: string }
 }
@@ -71,8 +71,8 @@ export interface Ready {
   description: string | null
 }
 
-/** 预检与没跑成时给人看的「描述 arch-desk@<提交>」（A-2） */
-export const descriptionText = (root: string) => `描述 arch-desk@${headCommit(root)?.slice(0, 12) ?? '未知'}`
+/** 预检与没跑成时给人看的「描述 archdeck@<提交>」（A-2） */
+export const descriptionText = (root: string) => `描述 archdeck@${headCommit(root)?.slice(0, 12) ?? '未知'}`
 
 /** 预检（契约 §3.5）：项目在、源码根是 git 工作树、base 能解析、描述能加载、语言受支持；不过抛 GateError */
 export function gatePreflight(opts: GateOptions, needBase = true): Ready {
@@ -233,7 +233,7 @@ export function runGate(opts: GateRunOptions): GateDoc {
     ...docHead('arch.gate', opts, s.ready.project),
     base: { ref: opts.base, commit: s.ready.baseCommit },
     head: { ref: s.headRef, commit: s.headCommit },
-    description: { source: 'arch-desk', commit: s.ready.description },
+    description: { source: 'archdeck', commit: s.ready.description },
     ...(opts.sketch ? { sketch: { id: opts.sketch.entity.def.id, file: opts.sketch.file, sha1: opts.sketch.sha1 } } : {}),
     ...result,
   }

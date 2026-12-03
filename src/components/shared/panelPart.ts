@@ -5,7 +5,7 @@
 import { inject, type InjectionKey } from 'vue'
 
 export type PanelPart = 'all' | 'description' | 'check'
-export const PANEL_PART: InjectionKey<PanelPart> = Symbol('h5p-arch-desk:panel-part')
+export const PANEL_PART: InjectionKey<PanelPart> = Symbol('archdeck:panel-part')
 
 /** 这张卡在这一部分里显示吗 */
 /** 核对一类的卡：核对卡与系统 / 层的汇总卡 */

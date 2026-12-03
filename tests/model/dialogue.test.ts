@@ -207,7 +207,7 @@ describe('DL-55 回答简短（第二十三轮 R2）', () => {
     expect(reg.budget.chars).toBe(500)
     for (const q of reg.questions) {
       expect(desk.modules.has(q.anchor.module), q.anchor.module).toBe(true)
-      const text = packPrompt(buildContextPack(desk, { project: 'h5p-arch-desk', anchor: q.anchor, mode: q.mode, text: q.text }))
+      const text = packPrompt(buildContextPack(desk, { project: 'archdeck', anchor: q.anchor, mode: q.mode, text: q.text }))
       expect(text).toContain(q.text.split('\n')[0].slice(0, 15))
       expect(text).toContain('约 500 字以内')
     }

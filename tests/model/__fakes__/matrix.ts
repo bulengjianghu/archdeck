@@ -19,7 +19,7 @@ export function frozenDesk(): { index: ModelIndex; report: GovernanceReport } {
   const { files } = readModelDir(path.join(FROZEN_MODEL_ROOT, SELF), FROZEN_MODEL_ROOT)
   const { index } = loadModel(files)
   const tree = readSourceTree(FROZEN_MODEL_ROOT, SELF, path.resolve(import.meta.dirname, '../../..'), env)
-  if (!tree || tree.status !== 'local') throw new Error('冻结的架构台源码读不到（检查 ARCH_WORKSPACE_ROOT 与 ARCH_SOURCE_ROOT_H5P_ARCH_DESK）')
+  if (!tree || tree.status !== 'local') throw new Error('冻结的架构台源码读不到（检查 ARCH_WORKSPACE_ROOT 与 ARCH_SOURCE_ROOT_ARCHDECK）')
   const own = assignFiles(index, tree.files, index.model.sourceIgnore)
   const report = governanceReport(index, own, tree, readCodeDeps(tree.root, tree.files, tree.packages), readBaseline(governanceDir(FROZEN_MODEL_ROOT, SELF)))
   cached = { index, report }

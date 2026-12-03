@@ -17,7 +17,7 @@ ${selMS === 'open' ? ['原则端点', '个人记录端点', '常驻服务与冷�
 // ---------- SelectedLines
 const faint = ['M354 62V80', 'M170 158V230', 'M354 158V380', 'M170 308V380'];
 fs.writeFileSync(OUT + '/SelectedLines.dc.html', page({
-  title: '选中 ModelSource 的线', side: accessTree(true), crumb: '根层：h5p-arch-desk',
+  title: '选中 ModelSource 的线', side: accessTree(true), crumb: '根层：archdeck',
   stage: [wires({ grey: faint, greyColor: '#EEF0F3', extra: [
     ln('M79 147V200H410V258'), lbl(84, 214, '查询 ×1'),
     ln('M175 147V186H424V258'), lbl(250, 181, '查询 ×2'),

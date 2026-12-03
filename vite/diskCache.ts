@@ -2,7 +2,7 @@
  * 冷启动的磁盘缓存（第二十九轮 r29-perf，O17）：开发服务器重启后，代码事实的语法解析与 git 历史不再从零算。
  * - 只缓存「同样输入必得同样结果」的东西：按文件绝对路径 + 修改时间 + 大小缓存的导入摘要（readDeps K1）、按仓库 + HEAD + 窗口缓存的 git 历史（readHistory J1）；
  *   键里带缓存格式版本（解析代码与 TypeScript 版本的指纹），解析代码一改旧缓存整份作废。结果与不带缓存时逐字节相同，只省时间。
- * - 位置：ARCH_CACHE_DIR，缺省为本包的 node_modules/.cache/h5p-arch-desk（每个 worktree 各一份，随 node_modules 一起清掉）；
+ * - 位置：ARCH_CACHE_DIR，缺省为本包的 node_modules/.cache/archdeck（每个 worktree 各一份，随 node_modules 一起清掉）；
  *   ARCH_CACHE_DIR=off 关闭。单测（VITEST）缺省关闭，免得测试之间经磁盘互相影响；要测缓存本身时显式传目录。
  * - 读坏了、写不进去都当没有缓存，不报错：缓存只影响快慢，不影响结果。
  */
@@ -19,7 +19,7 @@ export function cacheDir(env: NodeJS.ProcessEnv = process.env): string | null {
   if (v === 'off') return null
   if (v) return path.resolve(v)
   if (env.VITEST) return null
-  return path.join(PKG_ROOT, 'node_modules', '.cache', 'h5p-arch-desk')
+  return path.join(PKG_ROOT, 'node_modules', '.cache', 'archdeck')
 }
 
 /** 内容指纹（短）：缓存格式版本、键的文件名都用它 */

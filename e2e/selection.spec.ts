@@ -86,7 +86,7 @@ test('打开场景选中场景：面板是场景概览，地址没有 sel 与 st
 })
 
 test('步骤树：选中合并消息中的步骤时，其他帧为「同一步」并注明「本层合并为 1 步」', async ({ page }) => {
-  await openDesk(page, '/p/h5p-arch-desk?sc=sc.open-and-play')
+  await openDesk(page, '/p/archdeck?sc=sc.open-and-play')
   const next = page.locator('.player button.next')
   for (let i = 0; i < 15 && (await page.locator('.frame.same').count()) === 0; i++) await next.click()
   await expect(page.locator('.frame.selected')).toHaveCount(1)

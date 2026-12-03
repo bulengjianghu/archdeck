@@ -24,7 +24,7 @@ export interface WorkspaceMemory {
   windowWidth(): number
 }
 
-export const WORKSPACE_KEY = 'h5p-arch-desk:workspace'
+export const WORKSPACE_KEY = 'archdeck:workspace'
 /** LY-40：存储形状的版本（第二十七轮起 2） */
 export const WORKSPACE_VERSION = 2
 

@@ -93,9 +93,9 @@ describe('GX-2 GIX_URL 与项目对应', () => {
     expect(gixUrlFromEnv({})).toBeNull()
     expect(gixUrlFromEnv({ GIX_URL: '  ' })).toBeNull()
     expect(gixClientFromEnv({})).toBeNull()
-    const projects = gixProjectsFromEnv({ GIX_PROJECTS: 'h5p-arch-desk:arch, bad ,gix3:gix3' })
-    expect(projects).toEqual({ 'h5p-arch-desk': 'arch', gix3: 'gix3' })
-    expect(gixProjectOf(projects, 'h5p-arch-desk')).toBe('arch')
+    const projects = gixProjectsFromEnv({ GIX_PROJECTS: 'archdeck:arch, bad ,gix3:gix3' })
+    expect(projects).toEqual({ 'archdeck': 'arch', gix3: 'gix3' })
+    expect(gixProjectOf(projects, 'archdeck')).toBe('arch')
     expect(gixProjectOf(projects, 'h5player')).toBe('h5player')
   })
 })
@@ -185,9 +185,9 @@ describe('GX-6 履历标签的取数（A6）', () => {
   it('接通：模块的文件换成路径、项目按 GIX_PROJECTS 换成 GIX 项目 key 去查；偏离写成一句', async () => {
     const { f, calls } = fakeFetch(() => ({ status: 200, body: { schemaVersion: 1, kind: 'arch.history', tasks: [TASK], truncated: false } }))
     const v = await loadHistory(
-      { archProject: 'h5p-arch-desk', module: 'm', files: ['src/a.ts', 'src/b.ts'], all: ['src/a.ts', 'src/b.ts'] },
+      { archProject: 'archdeck', module: 'm', files: ['src/a.ts', 'src/b.ts'], all: ['src/a.ts', 'src/b.ts'] },
       createGixClient({ base: '/api/gix', fetch: f }),
-      st(true, { 'h5p-arch-desk': 'arch' }),
+      st(true, { 'archdeck': 'arch' }),
     )
     expect(calls[0].url).toBe('/api/gix/history?project=arch&paths=src%2Fa.ts%2Csrc%2Fb.ts&limit=50')
     expect(v).toMatchObject({ state: 'ok', project: 'arch', tasks: [TASK], truncated: false })

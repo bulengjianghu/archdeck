@@ -1,6 +1,6 @@
 /**
  * 合入后过期检查 `arch stale`（C6，契约 X10，ADR-0094 G11）：合入后在目标分支的新头上跑，
- * 判定这次合入（base..head 改到的源码）让哪些模块的描述或图解过期；count > 0 时过期的图解由智能体按 explainer write 重写（技能 arch-desk）。
+ * 判定这次合入（base..head 改到的源码）让哪些模块的描述或图解过期；count > 0 时过期的图解由智能体按 explainer write 重写（技能 archdeck）。
  * - git 的事实在这里取：base..head 改到的路径（changedBetween，同 arch diff）、其中在描述的 source.commit 之后也改过的路径。
  * - 判法在模型层 staleModules（描述过期、图解过期，X10 §10.2）。
  * - 只读：不检出、不写 ledger / 基线 / 指纹；用的描述是架构台检出里的 model/<项目>/。
@@ -19,7 +19,7 @@ export interface StaleOptions extends Omit<GateOptions, 'head'> {
 export interface StaleDoc extends ReturnType<typeof docHead<'arch.stale'>> {
   base: { ref: string; commit: string }
   head: { ref: string; commit: string }
-  description: { source: 'arch-desk'; commit: string | null; sourceCommit: string | null; covered: boolean }
+  description: { source: 'archdeck'; commit: string | null; sourceCommit: string | null; covered: boolean }
   /** base..head 改到的文件数 */
   changed: number
   count: number
@@ -79,7 +79,7 @@ export function runStale(opts: StaleOptions): StaleDoc {
     ...docHead('arch.stale', opts as GateOptions, ready.project),
     base: { ref: opts.base, commit: ready.baseCommit },
     head: { ref: opts.head, commit: head },
-    description: { source: 'arch-desk', commit: ready.description, sourceCommit: sourceCommit ?? described, covered },
+    description: { source: 'archdeck', commit: ready.description, sourceCommit: sourceCommit ?? described, covered },
     changed: changed.length,
     count: r.modules.length,
     modules: r.modules,

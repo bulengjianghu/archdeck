@@ -21,10 +21,10 @@ export interface SideFilters {
   fileOnlyLong: Ref<boolean>
 }
 
-export const SIDE_FILTERS: InjectionKey<SideFilters> = Symbol('h5p-arch-desk:side-filters')
+export const SIDE_FILTERS: InjectionKey<SideFilters> = Symbol('archdeck:side-filters')
 
 /** R17：类别筛选记在本机（所有项目共用），不进 URL */
-const KINDS_KEY = 'h5p-arch-desk:scenario-kinds'
+const KINDS_KEY = 'archdeck:scenario-kinds'
 const read = (key: string): string | null => {
   try {
     return localStorage.getItem(key)

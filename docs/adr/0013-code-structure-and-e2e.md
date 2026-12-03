@@ -62,5 +62,5 @@ MVP 评估（2026-10-21）认为功能已可投入基本使用，代码结构上
 ## 后果
 
 1. 架构总览（DeskState 与 Layout 的职责、主要依赖、技术栈、开发视图）、视图状态专题、工作台专题与需求的「可测性」按最终态改写。
-2. 呈现层与测试中对 DeskState 的访问路径随分组改变；本项目的架构描述 `model/h5p-arch-desk/` 随代码更新。
+2. 呈现层与测试中对 DeskState 的访问路径随分组改变；本项目的架构描述 `model/archdeck/` 随代码更新。
 3. 实现结果：`useDeskState.ts` 由 458 行降到约 250 行，GraphCanvas.vue 由 538 行降到约 280 行，`canvasScene` 有独立单测；首页首屏 JS 由约 802 KB（gzip 277 KB）降到约 106 KB（gzip 42 KB）；E2E 9 个用例，本机约 7 秒。

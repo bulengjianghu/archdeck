@@ -122,7 +122,7 @@ test('LY-3：侧栏停靠——开关在竖栏顶格、挤压画布；宽度可�
 test('G15、LY-8a、LY-32：侧栏「文件」页里「打开」文件——地址带 sel=f:，视图区唯一的预览位打开源代码；下一次打开替换它，不设固定（IA-17）；单击行 = 选中所属模块（Q9）', async ({
   page,
 }) => {
-  await openDesk(page, '/p/h5p-arch-desk')
+  await openDesk(page, '/p/archdeck')
   const pick = (path: string, how: 'open' | 'dbl' | 'owner' = 'open') => pickFile(page, path, how)
   await pick('src/main.ts')
   expect(query(page).get('sel')).toBe('f:src/main.ts')
@@ -157,7 +157,7 @@ test('G15、LY-8a、LY-32：侧栏「文件」页里「打开」文件——地�
 })
 
 test('LY-10a、LY-11、LY-9、LY-39：场景排布上下两组，新资料进上组；视图标签常驻不可关，「+」只在资料所在的上组、只开文档', async ({ page }) => {
-  await openDesk(page, '/p/h5p-arch-desk?sc=sc.open-and-play')
+  await openDesk(page, '/p/archdeck?sc=sc.open-and-play')
   const groups = dock(page).locator('.group')
   await expect(groups).toHaveCount(2)
   await expect(groups.nth(0).locator('.seq-doc')).toBeVisible()
@@ -181,7 +181,7 @@ test('LY-10a、LY-11、LY-9、LY-39：场景排布上下两组，新资料进上
 })
 
 test('LY-8：选中与单步不改排布，视图标签内容随主语变；退出场景回到自由排布，资料标签留着', async ({ page }) => {
-  await openDesk(page, '/p/h5p-arch-desk?sc=sc.open-and-play')
+  await openDesk(page, '/p/archdeck?sc=sc.open-and-play')
   await pickFile(page, 'src/main.ts')
   await expect(docTab(page, 'src:src/main.ts')).toHaveCount(1)
   const before = await tabIds(page)

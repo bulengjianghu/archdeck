@@ -94,7 +94,7 @@ beforeAll(() => {
 afterAll(() => {
   fs.rmSync(ws, { recursive: true, force: true })
   // 按提交缓存的检出（I1）：这些提交只属于本次的临时仓库，删掉
-  const cache = path.join(fs.realpathSync(os.tmpdir()), 'h5p-arch-desk-checkout')
+  const cache = path.join(fs.realpathSync(os.tmpdir()), 'archdeck-checkout')
   for (const c of Object.values(commits)) fs.rmSync(path.join(cache, `app-${c.slice(0, 12)}-git`), { recursive: true, force: true })
 })
 

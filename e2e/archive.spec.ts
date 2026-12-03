@@ -10,7 +10,7 @@ import path from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 import { acceptDesign, agentAddsModules, sketchOn } from './helpers'
 
-const PROJECT = modelDir('h5p-arch-desk')
+const PROJECT = modelDir('archdeck')
 let cleanCode = () => {}
 /** 第二十八轮波 3 G：信息条并进画布页头 */
 const bar = (page: Page) => page.locator('[data-head="canvas"]')
@@ -37,7 +37,7 @@ test('用例 11：认可后在文件里手改草图——三关提示「草图�
     await expect(tab.getByTestId('task-gate-why')).toContainText('草图自认可后已改动', { timeout: 20_000 })
     await expect(tab.locator('[data-gate="drift"]')).toHaveClass(/bad/)
     await expect(bar(page).getByRole('button', { name: '归档', exact: true })).toHaveCount(0)
-    const r = await page.request.post('./write/h5p-arch-desk/archive', { data: { design } })
+    const r = await page.request.post('./write/archdeck/archive', { data: { design } })
     expect(r.status()).toBe(404)
     expect(fs.readFileSync(path.join(dir, 'design.yaml'), 'utf8')).toMatch(/status: accepted/)
   } finally {

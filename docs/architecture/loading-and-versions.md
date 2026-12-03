@@ -103,7 +103,7 @@ sequenceDiagram
     participant A as 架构师
     participant AI as AI
     participant F as designs/<设计>/
-    participant UI as h5p-arch-desk
+    participant UI as archdeck
 
     A->>F: 在此设计：按挂载点画草图 sketches/<挂载点>.yaml（底稿从基线复制，在草图里编辑）；lint:model 校验
     A->>UI: 草图：两个对比（相对基线 / 相对当前版本）；「保存并交给 AI」生成指令

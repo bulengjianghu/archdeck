@@ -5,7 +5,7 @@
 import { REWORK_SEVERITY_LABELS, type ReworkItem, type ReworkList, type ReworkLoc } from './types'
 
 export interface ReworkMarkdownOptions {
-  /** 模型目录（相对本包，如 `model/h5p-arch-desk`），加在描述文件路径前 */
+  /** 模型目录（相对本包，如 `model/archdeck`），加在描述文件路径前 */
   modelDir?: string
   /** 源码根目录，写在清单开头 */
   sourceRoot?: string

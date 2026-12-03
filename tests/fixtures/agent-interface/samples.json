@@ -717,7 +717,7 @@
     "schemaVersion": 1,
     "kind": "arch.principles",
     "tool": "arch 0099/1",
-    "project": "h5p-arch-desk",
+    "project": "archdeck",
     "generatedAt": "2026-12-02T10:00:00Z",
     "goals": [
       {
@@ -774,7 +774,7 @@
     "schemaVersion": 1,
     "kind": "arch.conclusion",
     "tool": "arch 0099/1",
-    "project": "h5p-arch-desk",
+    "project": "archdeck",
     "generatedAt": "2026-12-02T10:00:00Z",
     "id": "0019-1",
     "label": "0019·1",
@@ -833,7 +833,7 @@
     "schemaVersion": 1,
     "kind": "arch.trace.up",
     "tool": "arch 0099/1",
-    "project": "h5p-arch-desk",
+    "project": "archdeck",
     "generatedAt": "2026-12-02T10:00:00Z",
     "anchor": "m:access.write",
     "subject": {
@@ -859,7 +859,7 @@
     "schemaVersion": 1,
     "kind": "arch.trace.down",
     "tool": "arch 0099/1",
-    "project": "h5p-arch-desk",
+    "project": "archdeck",
     "generatedAt": "2026-12-02T10:00:00Z",
     "anchor": "pr:SP2",
     "conclusions": ["0019-1", "0098-5"],
@@ -893,7 +893,7 @@
     "schemaVersion": 1,
     "kind": "arch.history",
     "tool": "arch 0099/1",
-    "project": "h5p-arch-desk",
+    "project": "archdeck",
     "generatedAt": "2026-12-02T10:00:00Z",
     "anchor": "cl:0019-1",
     "events": [
@@ -945,7 +945,7 @@
     "schemaVersion": 1,
     "kind": "arch.principles.diff",
     "tool": "arch 0099/1",
-    "project": "h5p-arch-desk",
+    "project": "archdeck",
     "generatedAt": "2026-12-02T10:00:00Z",
     "base": {
       "ref": "r28",
@@ -978,7 +978,7 @@
     "schemaVersion": 1,
     "kind": "arch.say.context",
     "tool": "arch 0099/1",
-    "project": "h5p-arch-desk",
+    "project": "archdeck",
     "generatedAt": "2026-12-02T10:00:00Z",
     "design": "fuxu-liuhen",
     "changes": [
@@ -1128,7 +1128,7 @@
     "schemaVersion": 1,
     "kind": "arch.anchor.check",
     "tool": "arch 0099/1",
-    "project": "h5p-arch-desk",
+    "project": "archdeck",
     "generatedAt": "2026-12-02T10:00:00Z",
     "anchors": [
       {

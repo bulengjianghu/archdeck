@@ -87,7 +87,7 @@ beforeAll(() => {
 
 afterAll(() => {
   fs.rmSync(ws, { recursive: true, force: true })
-  const cache = path.join(fs.realpathSync(os.tmpdir()), 'h5p-arch-desk-checkout')
+  const cache = path.join(fs.realpathSync(os.tmpdir()), 'archdeck-checkout')
   for (const c of Object.values(commits)) fs.rmSync(path.join(cache, `app-${c.slice(0, 12)}-git`), { recursive: true, force: true })
 })
 

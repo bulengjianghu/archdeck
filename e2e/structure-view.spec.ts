@@ -85,7 +85,7 @@ test('L21：一对节点一条束（同方向不重复），形态混合的束�
 test('B1、B4、IA-7②：只看交互使用、只看未解释两个开关按项目记本地，画布右上的筛选痕迹计数收起的束，「恢复」关掉开关', async ({ page }) => {
   test.skip(!PILOT_FIXTURE, '独立仓库只带自项目描述，试点项目夹具不在')
   await page.goto('./')
-  await page.evaluate(() => localStorage.setItem('h5p-arch-desk:structure-prefs:h5player', JSON.stringify({ invokesOnly: true })))
+  await page.evaluate(() => localStorage.setItem('archdeck:structure-prefs:h5player', JSON.stringify({ invokesOnly: true })))
   await openDesk(page, '/p/h5player?level=domain&v=s')
   await openPanel(page) // 抽屉缺省收起（第二十轮 §4）
   const value = page.getByTestId('filter-trace')
@@ -96,7 +96,7 @@ test('B1、B4、IA-7②：只看交互使用、只看未解释两个开关按项
   await expect(value).toHaveCount(0)
   await expect.poll(() => page.locator('.dep-edge[data-tier="value"]').count()).toBeGreaterThan(kept)
 
-  await page.evaluate(() => localStorage.setItem('h5p-arch-desk:structure-prefs:h5player', JSON.stringify({ uncoveredOnly: true })))
+  await page.evaluate(() => localStorage.setItem('archdeck:structure-prefs:h5player', JSON.stringify({ uncoveredOnly: true })))
   await page.reload()
   await expect(page.locator('.vue-flow__node').first()).toBeVisible({ timeout: 20_000 })
   const covered = page.getByTestId('filter-trace')
@@ -105,7 +105,7 @@ test('B1、B4、IA-7②：只看交互使用、只看未解释两个开关按项
   await page.getByTestId('filter-restore').dispatchEvent('click')
   await expect(covered).toHaveCount(0)
   await expect.poll(() => depEdges(page).count()).toBeGreaterThan(fewer)
-  await page.evaluate(() => localStorage.removeItem('h5p-arch-desk:structure-prefs:h5player'))
+  await page.evaluate(() => localStorage.removeItem('archdeck:structure-prefs:h5player'))
 })
 
 test('B2：一端是边界节点的束静息不画（「界外」记号随减负撤掉，量感在芯片的入 · 出，ADR-0086），悬停另一端（边界节点）时画出', async ({ page }) => {

@@ -1,5 +1,5 @@
 /**
- * 验收：docs/01-requirements.md §6.2 运行视角，以 h5p-arch-desk 自身的场景与试点项目迁移的两个场景验收。
+ * 验收：docs/01-requirements.md §6.2 运行视角，以 archdeck 自身的场景与试点项目迁移的两个场景验收。
  * 用真实的 model/ 描述驱动协调者（DeskState），逐条对照验收标准；界面截图另附。
  */
 import path from 'node:path'
@@ -41,7 +41,7 @@ describe('§6.2 运行视角验收', () => {
     for (const [project, sc] of (
       [
         ['h5player', 'sc.command'],
-        ['h5p-arch-desk', 'sc.open-and-play'],
+        ['archdeck', 'sc.open-and-play'],
       ] as const
     ).filter(([p]) => PILOT_FIXTURE || p !== 'h5player')) {
       const { desk, step } = await open(project)
@@ -153,7 +153,7 @@ describe('§6.2 运行视角验收', () => {
   })
 
   it('5. 选中一个模块时先显示它在本场景中参与的步骤；取消选中，或单步、指向某一步，选中回到进度所在的步骤', async () => {
-    const { desk, step } = await open('h5p-arch-desk', '/p/h5p-arch-desk?level=state')
+    const { desk, step } = await open('archdeck', '/p/archdeck?level=state')
     desk.openScenario('sc.open-and-play')
     step(4)
     desk.select({ kind: 'module', id: 'state.desk' })
@@ -182,7 +182,7 @@ describe('§6.2 运行视角验收', () => {
     - call: {from: access.lint, to: access.store.deps, relation: rel.bad.impl}
 `,
     }
-    const issues = loadModel([...payload('h5p-arch-desk').files, bad])
+    const issues = loadModel([...payload('archdeck').files, bad])
       .issues.filter(i => i.file === 'scenarios/bad.yaml')
       .map(i => [i.severity, i.code])
     expect(issues).toEqual([
@@ -191,7 +191,7 @@ describe('§6.2 运行视角验收', () => {
       ['warning', 'step-unmodeled'],
     ])
     // 第十六轮：模型层改为分层总览（ADR-0052）后带间都有边，未建模的一步放在加载流水线的普通层次里看
-    const { desk, step } = await open('h5p-arch-desk', '/p/h5p-arch-desk?level=model.pipeline', [bad])
+    const { desk, step } = await open('archdeck', '/p/archdeck?level=model.pipeline', [bad])
     expect(desk.issues.value.filter(i => i.file === 'scenarios/bad.yaml')).toHaveLength(3)
     desk.openScenario('sc.bad')
     step(2)

@@ -71,7 +71,7 @@ export interface TurnUnplanned {
 export interface TurnDoc extends ReturnType<typeof docHead<'arch.turn-check'>> {
   base: { ref: string; commit: string }
   head: { ref: string; commit: string | null }
-  description: { source: 'arch-desk'; commit: string | null }
+  description: { source: 'archdeck'; commit: string | null }
   violations: GateViolation[]
   undescribed: GateUndescribed[]
   cycles: { grew: boolean; base: { modules: number; files: number }; head: { modules: number; files: number }; added: GateCycle[] }

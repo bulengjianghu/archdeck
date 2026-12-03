@@ -1,4 +1,4 @@
-# h5p-arch-desk 描述格式与生成规范
+# archdeck 描述格式与生成规范
 
 > 本文回答**描述文件怎么组织、怎么写**，供人和 AI（按代码生成当前版本、起草设计版本）遵守。
 > 格式以 `schema/arch-file.schema.json` 为准；字段与规则的含义以 [02-domain.md](./02-domain.md) 为准，本文只给写法与约定。

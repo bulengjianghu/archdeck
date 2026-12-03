@@ -50,7 +50,7 @@ import { depGloss, routeGloss, withGloss } from './display/gloss'
 
 const desk = useDesk()
 const stageUi = useStage()
-const { setViewport, zoomIn, zoomOut, dimensions, setNodes, setEdges, viewport } = useVueFlow('arch-desk')
+const { setViewport, zoomIn, zoomOut, dimensions, setNodes, setEdges, viewport } = useVueFlow('archdeck')
 
 /** 回放的舞台叠加；不在回放为 null */
 const stage = computed(() => (desk.playing.value ? desk.run.overlay.value : null))
@@ -826,7 +826,7 @@ const statusLine = computed(() => {
     :data-sketch="desk.edit.active.value && positioned ? 'readonly' : undefined"
   >
     <VueFlow
-      id="arch-desk"
+      id="archdeck"
       :min-zoom="0.1"
       :max-zoom="2.5"
       :zoom-on-double-click="false"

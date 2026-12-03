@@ -1,6 +1,6 @@
 /**
  * ADR-0077（R9）：E2E 不写被服务的工作树——每次运行复制出一个临时模型根目录，开发服务器经 ARCH_MODEL_ROOT 读写它。
- *   - 本项目（h5p-arch-desk）用冻结的快照（tests/fixtures/frozen，L54）：描述与源码都冻结，自己改架构不让用例跟着改；
+ *   - 本项目（archdeck）用冻结的快照（tests/fixtures/frozen，L54）：描述与源码都冻结，自己改架构不让用例跟着改；
  *     其余项目复制 model/ 里的当前描述。
  *   - 临时目录是一个 git 仓库：借真仓库的对象库（alternates），目录层级与真仓库相同，快照提交接在真仓库 HEAD 之后——
  *     描述的提交列表（E5）、设计的基线提交（headModel、readModelAt）照常可读。
@@ -25,14 +25,14 @@ export interface E2eModelRoot {
   root: string
   /** 开发服务器的 ARCH_MODEL_ROOT */
   modelRoot: string
-  /** 本轮私有的冻结本项目源码（开发服务器的 ARCH_SOURCE_ROOT_H5P_ARCH_DESK；用例可往里写代码，整轮结束随临时目录删掉） */
+  /** 本轮私有的冻结本项目源码（开发服务器的 ARCH_SOURCE_ROOT_ARCHDECK；用例可往里写代码，整轮结束随临时目录删掉） */
   selfSource: string
 }
 
 export function prepareE2eModelRoot(): E2eModelRoot {
   // 用真实路径：macOS 的临时目录 /var 是 /private/var 的符号链接，文件监视报的是真实路径，对不上就收不到描述变化的推送
-  const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'h5p-arch-desk-e2e-'))
-  // 与真仓库同样的层级（packages/h5p-arch-desk/model/），git 历史里的路径才对得上
+  const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'archdeck-e2e-'))
+  // 与真仓库同样的层级（packages/archdeck/model/），git 历史里的路径才对得上
   const prefix = git(LIVE_MODEL, ['rev-parse', '--show-prefix'])
   const modelRoot = path.join(root, prefix)
   fs.mkdirSync(modelRoot, { recursive: true })
@@ -49,7 +49,7 @@ export function prepareE2eModelRoot(): E2eModelRoot {
   git(root, ['add', '-A'])
   const tree = git(root, ['write-tree'])
   const who = { GIT_AUTHOR_NAME: 'e2e', GIT_AUTHOR_EMAIL: 'e2e@localhost', GIT_COMMITTER_NAME: 'e2e', GIT_COMMITTER_EMAIL: 'e2e@localhost' }
-  const commit = git(root, ['commit-tree', tree, '-p', head, '-m', 'e2e: 临时模型根目录（冻结的 h5p-arch-desk 与当前的其他项目）'], { ...process.env, ...who })
+  const commit = git(root, ['commit-tree', tree, '-p', head, '-m', 'e2e: 临时模型根目录（冻结的 archdeck 与当前的其他项目）'], { ...process.env, ...who })
   git(root, ['update-ref', 'refs/heads/e2e', commit])
   // 本项目的源码：每轮一份私有副本（放在临时仓库旁边，不在它里面），用例模拟「代码已改到位」时往里写
   const selfSource = frozenSourceCopy(SELF, `${root}-src`)

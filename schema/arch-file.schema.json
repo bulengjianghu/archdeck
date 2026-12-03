@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "$id": "https://h5p-arch-desk/arch-file.schema.json",
-  "title": "h5p-arch-desk 架构描述文件",
+  "$id": "https://archdeck/arch-file.schema.json",
+  "title": "archdeck 架构描述文件",
   "description": "一个描述文件（YAML 或 JSON）的结构。各顶层键均可选、可组合；跨文件引用由 validate 检查。",
   "type": "object",
   "additionalProperties": false,

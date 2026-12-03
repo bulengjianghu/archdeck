@@ -1,9 +1,9 @@
 {
   "mcpServers": {
-    "h5p-arch-desk": {
+    "archdeck": {
       "command": "npm",
       "args": ["run", "-s", "arch:mcp"],
-      "env": { "ARCH_PROJECT": "h5p-arch-desk" }
+      "env": { "ARCH_PROJECT": "archdeck" }
     }
   }
 }

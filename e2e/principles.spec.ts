@@ -10,9 +10,9 @@ import { expect, test, type Page } from '@playwright/test'
 import { LOAD_BUDGET, openDesk, sidePage, views, waitSettled } from './helpers'
 
 if (process.env.R29_BASE) test.use({ baseURL: process.env.R29_BASE })
-const hasPrinciples = !!process.env.R29_BASE || fs.existsSync(path.join(process.env.E2E_MODEL_ROOT ?? '', 'h5p-arch-desk', 'principles'))
+const hasPrinciples = !!process.env.R29_BASE || fs.existsSync(path.join(process.env.E2E_MODEL_ROOT ?? '', 'archdeck', 'principles'))
 
-const P = '/p/h5p-arch-desk'
+const P = '/p/archdeck'
 const shot = async (page: Page, name: string) => {
   const dir = process.env.R29_SHOTS
   if (!dir) return

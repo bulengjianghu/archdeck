@@ -7,5 +7,5 @@ export const frozenProject = (id: string): Project => loadProject(id, { modelRoo
 export const checkFrozen = (id: string, opts: Parameters<typeof checkProject>[1] = {}) => checkProject(frozenProject(id), opts)
 /** 第二十九轮 F7：第二十八轮收尾（cae63871）的自描述，另一份 L54 夹具 */
 export const r28Project = (): Project =>
-  loadProject('h5p-arch-desk', { modelRoot: R28_MODEL_ROOT, env: frozenEnv(['h5p-arch-desk'], process.env, R28_MODEL_ROOT) })
+  loadProject('archdeck', { modelRoot: R28_MODEL_ROOT, env: frozenEnv(['archdeck'], process.env, R28_MODEL_ROOT) })
 export const checkR28 = (opts: Parameters<typeof checkProject>[1] = {}) => checkProject(r28Project(), opts)

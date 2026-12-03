@@ -83,11 +83,11 @@ test('O6、O7 修订（验收 75 第四节第 2 条）：1440×900、三栏全�
 })
 
 test('DV-6、DV-9（波 3 G 改写）：已归档的设计在「设计」页折成一组；设计面板的 ADR 链接在资料区预览', async ({ page }) => {
-  await openDesk(page, '/p/h5p-arch-desk')
+  await openDesk(page, '/p/archdeck')
   await sidePage(page, 'design')
   await page.locator('[data-testid="design-page"] .fold', { hasText: '已归档' }).click()
   await expect(page.locator('[data-testid="design-page"] [data-design="phase2-dynamic"]')).toContainText('二期 · 动态视角')
-  await openDesk(page, '/p/h5p-arch-desk/d/phase2-dynamic/r4')
+  await openDesk(page, '/p/archdeck/d/phase2-dynamic/r4')
   await openPanel(page) // 抽屉缺省收起（第二十轮 §4）
   await page.locator('.design-section .adr button').click()
   await expect(page.locator('.source-view')).toContainText('ADR-0003')
@@ -96,7 +96,7 @@ test('DV-6、DV-9（波 3 G 改写）：已归档的设计在「设计」页折�
 test('L58、L60、IA-7①、IA-8（ADR-0086、ADR-0095）：DeskState 的框外芯片写「上层 · 入 84」等；「+N 条折叠中」只在有线因折叠没画时出现，点开展开；预算提示在画布左下', async ({
   page,
 }) => {
-  await openDesk(page, '/p/h5p-arch-desk?level=state.desk')
+  await openDesk(page, '/p/archdeck?level=state.desk')
   const chip = (id: string) => page.locator(`.vue-flow__node[data-id="boundary:${id}"] [data-testid="chip-counts"]`)
   // 第二十七轮快照 2026-11-20（线 A 换快照）的数
   await expect(chip('present')).toHaveText(/上层\s*·\s*入 84/)
@@ -109,7 +109,7 @@ test('L58、L60、IA-7①、IA-8（ADR-0086、ADR-0095）：DeskState 的框外�
   // DeskState 没有折叠（子模块不多于七个）：没有「+N 条折叠中」
   await expect(page.getByTestId('folded-pill')).toHaveCount(0)
   // IA-7①、IA-8：呈现层撤了分层、子模块折进「+N」——两端都在图里、因折叠没画的线计入「+N 条折叠中 ›」，预算提示另起一行同数；点开展开那一层，计数归零即撤
-  await openDesk(page, '/p/h5p-arch-desk?level=present')
+  await openDesk(page, '/p/archdeck?level=present')
   const pill = page.getByTestId('folded-pill')
   await expect(pill).toHaveText(/\+\d+ 条折叠中 ›/)
   const n0 = await pill.getAttribute('data-count')
@@ -129,7 +129,7 @@ test('L58、L60、IA-7①、IA-8（ADR-0086、ADR-0095）：DeskState 的框外�
   await expect(page.getByTestId('budget-folded')).toHaveCount(0)
   await expect.poll(() => page.locator('.vue-flow__node').count()).toBeGreaterThan(before)
   // 根层：层内关系写在层带头「层内 N」= 矩阵按层汇总的对角（Codex 第 8 条），没有因折叠没画的线，不显示「+N」
-  await openDesk(page, '/p/h5p-arch-desk')
+  await openDesk(page, '/p/archdeck')
   await expect(page.getByTestId('folded-pill')).toHaveCount(0)
   const inner = page.locator('.vue-flow__node[data-id="state"] [data-testid="band-inner"]')
   await expect(inner).toHaveAttribute('data-count', /^\d+$/)

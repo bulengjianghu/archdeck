@@ -91,7 +91,7 @@ describe('§6.10 架构治理验收', () => {
 
   it('4. 规则、基线与棘轮：白名单违规；生成基线后无新增；再越界一次为 rule.new', async () => {
     fs.writeFileSync(
-      path.join(tmp, 'h5p-arch-desk', 'rules.yaml'),
+      path.join(tmp, 'archdeck', 'rules.yaml'),
       'rules:\n  modules:\n    - { module: state.layout, mayDependOn: [model.types] }\n  allow:\n    - { from: access.model-source, to: access.agent, rule: layer, reason: 审核 M1 的例外（MCP 挂在开发服务器上） }\n',
     )
     const s = svc()
@@ -102,12 +102,12 @@ describe('§6.10 架构治理验收', () => {
     await s.baseline()
     expect(s.rescan().gateFailed).toBe(false)
     // 收紧白名单：原来允许的依赖变成新增违规
-    fs.writeFileSync(path.join(tmp, 'h5p-arch-desk', 'rules.yaml'), 'rules:\n  modules:\n    - { module: state.layout, mayDependOn: [] }\n')
+    fs.writeFileSync(path.join(tmp, 'archdeck', 'rules.yaml'), 'rules:\n  modules:\n    - { module: state.layout, mayDependOn: [] }\n')
     const after = s.rescan()
     expect(after.gateFailed).toBe(true)
     expect(s.violations(undefined, true).length).toBeGreaterThan(0)
-    fs.rmSync(path.join(tmp, 'h5p-arch-desk', 'rules.yaml'))
-    fs.rmSync(path.join(tmp, 'h5p-arch-desk', 'governance', 'baseline.json'))
+    fs.rmSync(path.join(tmp, 'archdeck', 'rules.yaml'))
+    fs.rmSync(path.join(tmp, 'archdeck', 'governance', 'baseline.json'))
   })
 
   it('5–6. 页面：开启「代码事实」，根层关系边有证实；描述漏掉关系时出现叠加线、可选中；根层面板显示架构治理', async () => {
@@ -122,7 +122,7 @@ describe('§6.10 架构治理验收', () => {
       },
     }
     const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/p/:project', component: { render: () => null } }] })
-    await router.push('/p/h5p-arch-desk')
+    await router.push('/p/archdeck')
     // 本项目的描述已无未描述依赖：去掉「呈现层 → 契约」这条关系（moduleName 等，U10），造出跨层的未描述依赖
     const p = readProject(FROZEN_MODEL_ROOT, SELF, ROOT)!
     const dropped = 'rel.ad.present-names'
@@ -132,7 +132,7 @@ describe('§6.10 架构治理验收', () => {
       text: f.text.replace(new RegExp(`^.*id: ${dropped},.*\\n`, 'm'), '').replace(new RegExp(`^( *)- id: ${dropped}\\n(?:\\1  \\S.*\\n)*`, 'm'), ''),
     }))
     expect(files.some((f, i) => f.text !== p.files[i].text)).toBe(true)
-    const desk = createDeskState(async () => ({ ...p, files }), { project: 'h5p-arch-desk', source })
+    const desk = createDeskState(async () => ({ ...p, files }), { project: 'archdeck', source })
     desk.attachRouter(router)
     await desk.init()
     for (let i = 0; i < 3; i++) await flushPromises()
@@ -168,12 +168,12 @@ describe('§6.10 架构治理验收', () => {
     expect(r.checks).toBe(n0 + 1)
     expect(r.rescans).toBeGreaterThan(0)
     // LG-1：本机（没设 ARCH_LEDGER=tracked）写 git 不跟踪的 ledger.local.jsonl
-    expect(fs.readFileSync(path.join(tmp, 'h5p-arch-desk', 'governance', 'ledger.local.jsonl'), 'utf8')).toContain('"client":"mcp"')
+    expect(fs.readFileSync(path.join(tmp, 'archdeck', 'governance', 'ledger.local.jsonl'), 'utf8')).toContain('"client":"mcp"')
   })
 
   it('9. 返工清单：按根因聚合，命令行与 MCP 同一份 JSON / Markdown，每条带位置、规则与建议', () => {
     // 去掉一个模块的 codeRefs：它目录下的文件成为未归属，按目录合并为一条
-    const layers = path.join(tmp, 'h5p-arch-desk', 'intent', 'skeleton.yaml')
+    const layers = path.join(tmp, 'archdeck', 'intent', 'skeleton.yaml')
     const text = fs.readFileSync(layers, 'utf8')
     fs.writeFileSync(layers, text.replace(/codeRefs: \[\s*src\/components\/shared\/\*\*\s*\]/, 'codeRefs: []'))
     try {
@@ -214,7 +214,7 @@ describe('§6.10 架构治理验收', () => {
 })
 
 describe('§6.13 意图验收（X4、X8）：命令行 / MCP 的 sketch-check 与 sketch archive 经同一查询核心', () => {
-  const design = path.join(tmp, 'h5p-arch-desk', 'designs', 'gate')
+  const design = path.join(tmp, 'archdeck', 'designs', 'gate')
   const write = (rel: string, text: string) => {
     fs.mkdirSync(path.dirname(path.join(design, rel)), { recursive: true })
     fs.writeFileSync(path.join(design, rel), text)
@@ -251,12 +251,12 @@ describe('§6.13 意图验收（X4、X8）：命令行 / MCP 的 sketch-check �
     )
     const r = s.sketchArchive(undefined, 'gate')
     expect(r).toMatchObject({
-      project: 'h5p-arch-desk',
+      project: 'archdeck',
       outcome: 'archive',
-      reviewed: { count: 1, file: expect.stringMatching(/h5p-arch-desk\/reviewed\.yaml$/) },
+      reviewed: { count: 1, file: expect.stringMatching(/archdeck\/reviewed\.yaml$/) },
     })
     expect(fs.readFileSync(path.join(design, 'design.yaml'), 'utf8')).toContain('status: implemented')
-    const reviewed = parse(fs.readFileSync(path.join(tmp, 'h5p-arch-desk', 'reviewed.yaml'), 'utf8')).reviewed as {
+    const reviewed = parse(fs.readFileSync(path.join(tmp, 'archdeck', 'reviewed.yaml'), 'utf8')).reviewed as {
       module: string
       source: string
       hash: string

@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test'
 import { PILOT_FIXTURE, activeTab, openCheckList, openDesk, projectFix, sidebar, sidePage } from './helpers'
 
 test('单步到 transition(openScenario)：面板按名字匹配到 desk/browse/actions.ts 的一行，单击在资料区预览并滚到该行', async ({ page }) => {
-  await openDesk(page, '/p/h5p-arch-desk?sc=sc.open-and-play')
+  await openDesk(page, '/p/archdeck?sc=sc.open-and-play')
   // 从开头单步，直到选中 transition(openScenario) 那一步
   // LY-7、LY-13b：步骤的名称在主语条
   const title = page.locator('[data-head="views"] [data-testid="subject-name"]')
@@ -55,7 +55,7 @@ test('无证据（无承载）的步骤：时序图消息带「?」，场景面�
   await sidebar(page).getByTestId('all-scenes').click()
   await expect(sidebar(page).locator('.scenario-list .item .unevidenced').first()).toHaveText(/\? \d+/)
   // W4 A1：原侧栏待办页删除——回到系统（无场景、无选中），「步骤无证据」在系统核对卡的「待修」
-  await openDesk(page, '/p/h5p-arch-desk')
+  await openDesk(page, '/p/archdeck')
   const fix = await projectFix(page)
   await expect(fix.locator('[data-todo="unevidenced"]').first()).toBeVisible()
 })

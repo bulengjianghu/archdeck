@@ -20,7 +20,7 @@ const regions = async (page: Page) => ({
 test('I6、LY-1、LY-2：竖栏顶格与三区页头同高 44px（含 1px 底线）、底线对齐；没有全宽顶栏', async ({ page }) => {
   for (const width of [1280, 1440]) {
     await page.setViewportSize({ width, height: 900 })
-    await openDesk(page, '/p/h5p-arch-desk')
+    await openDesk(page, '/p/archdeck')
     // 1280 侧栏缺省收起：展开它，三区都在
     const toggle = page.locator('[data-head="rail"]').getByRole('button', { name: '侧栏', exact: true })
     if ((await toggle.getAttribute('aria-pressed')) !== 'true') await toggle.click()
@@ -76,11 +76,11 @@ test('I3：选中任何对象前后，侧栏、画布、视图区的 bbox 都不
 })
 
 test('LY-7：主语条一行——所在路径（灰）› 名称 + ID + 角色徽标；无选中为当前层次的父模块，根层为系统', async ({ page }) => {
-  await openDesk(page, '/p/h5p-arch-desk')
+  await openDesk(page, '/p/archdeck')
   const bar = page.locator('[data-head="views"]')
-  await expect(bar.locator('[data-testid="subject-name"]')).toHaveText('h5p-arch-desk')
+  await expect(bar.locator('[data-testid="subject-name"]')).toHaveText('archdeck')
   await expect(bar.locator('.tag')).toHaveText('系统')
-  await openDesk(page, '/p/h5p-arch-desk?level=state&sel=m:state.desk')
+  await openDesk(page, '/p/archdeck?level=state&sel=m:state.desk')
   await expect(bar.locator('[data-testid="subject-name"]')).toHaveText('DeskState')
   await expect(bar.locator('.id')).toHaveText('state.desk')
   await expect(bar.locator('.path')).toContainText('视图状态层 ›')
@@ -94,7 +94,7 @@ test('LY-7：主语条一行——所在路径（灰）› 名称 + ID + 角色�
 test('LY-10e、LY-26、LY-39（ADR-0067、ADR-0083、ADR-0092）：标签不可拖、位置由情境的排布表定；自由一组「输入输出 · 矩阵 │ 图解 · 描述 · 核对 … + ▾」，资料开在这一组；场景两组、分隔可拖', async ({
   page,
 }) => {
-  await openDesk(page, '/p/h5p-arch-desk')
+  await openDesk(page, '/p/archdeck')
   const groups = views(page).locator('.group')
   await expect(views(page).locator('.tab[data-view-tab] .x')).toHaveCount(0)
   await expect(views(page).locator('.tab[draggable="true"]')).toHaveCount(0)
@@ -114,7 +114,7 @@ test('LY-10e、LY-26、LY-39（ADR-0067、ADR-0083、ADR-0092）：标签不可�
   await expect(viewTab(page, 'matrix')).toHaveClass(/\bpreview\b/)
   await expect(views(page).locator('[data-group="0"] .tab')).toHaveCount(4)
   // 「+」开文档：选中一个模块后打开它的源代码，开在这一组并激活（LY-39）
-  await openDesk(page, '/p/h5p-arch-desk?sel=m:state')
+  await openDesk(page, '/p/archdeck?sel=m:state')
   await views(page).locator('[data-group="0"] [data-plus]').click()
   await views(page).locator('[data-plus-menu] [data-add-doc="source"]').first().click()
   await expect(activeTab(page, 0)).toHaveAttribute('data-doc-tab', 'source')
@@ -122,7 +122,7 @@ test('LY-10e、LY-26、LY-39（ADR-0067、ADR-0083、ADR-0092）：标签不可�
   await expect(views(page).locator('[data-group="0"] .tab')).toHaveCount(4)
   await expect(views(page).locator('.tab[data-doc-tab]')).toHaveCount(0)
   // 场景：上组〔时序图〕下组〔图解 描述 核对〕，分隔可拖
-  await openDesk(page, '/p/h5p-arch-desk?sc=sc.open-and-play')
+  await openDesk(page, '/p/archdeck?sc=sc.open-and-play')
   expect(
     await views(page)
       .locator('[data-group="0"] .tab[data-view-tab]')
@@ -145,7 +145,7 @@ test('LY-10e、LY-26、LY-39（ADR-0067、ADR-0083、ADR-0092）：标签不可�
 test('LY-31、LY-39（ADR-0092）、IA-36、PO-1、IA-86：竖栏五页 模块、场景、原则、设计、文件（待办页删除）；画布上不出现 GIX；「+」菜单只开文档', async ({
   page,
 }) => {
-  await openDesk(page, '/p/h5p-arch-desk')
+  await openDesk(page, '/p/archdeck')
   const side = page.locator('[data-region="sidebar"]')
   expect(
     await rail(page)
@@ -175,7 +175,7 @@ test('LY-31、LY-39（ADR-0092）、IA-36、PO-1、IA-86：竖栏五页 模块�
 test('T3.5 下钻与直达的适应缩放：侧栏与视图区宽度定下后才适应——节点包围盒的中心落在画布中央的容差内；缩放不超过 1、四周留白不少于 24（1440、侧栏展开）', async ({
   page,
 }) => {
-  await openDesk(page, '/p/h5p-arch-desk')
+  await openDesk(page, '/p/archdeck')
   await waitSettled(page)
   const center = async () =>
     (await page.evaluate(`(() => {
@@ -209,16 +209,16 @@ test('T3.5 下钻与直达的适应缩放：侧栏与视图区宽度定下后才
     await waitSettled(page)
   }
   // 首次进入就在下一层、带选中（地址直达）：同样居中、按新口径适应
-  await openDesk(page, '/p/h5p-arch-desk?level=state&sel=m:state.desk')
+  await openDesk(page, '/p/archdeck?level=state&sel=m:state.desk')
   await waitSettled(page)
   const m = await center()
   expect(Math.abs(m.dx), '直达 水平居中').toBeLessThan(m.w * 0.08)
   expect(Math.abs(m.dy), '直达 垂直居中').toBeLessThan(m.h * 0.08)
   fitted(m, '直达')
   // 地址栏里改层次（不重新加载，同一张画布）：同样
-  await openDesk(page, '/p/h5p-arch-desk?v=s')
+  await openDesk(page, '/p/archdeck?v=s')
   await waitSettled(page)
-  await page.evaluate("location.hash = '#/p/h5p-arch-desk?level=state&sel=m:state.desk'")
+  await page.evaluate("location.hash = '#/p/archdeck?level=state&sel=m:state.desk'")
   await expect.poll(() => query(page).get('level')).toBe('state')
   await waitSettled(page)
   const n = await center()
@@ -229,7 +229,7 @@ test('T3.5 下钻与直达的适应缩放：侧栏与视图区宽度定下后才
 
 test('LY-15、I1：视图里悬停模块引用，画布提示它的位置（悬停，不移动视口），离开即消失；单击引用 = 画布选中，视图跟随主语', async ({ page }) => {
   // 第二十七轮（ADR-0093）：模块的描述只留四块、不再列模块链接；改用关系的描述里两端的模块引用
-  await openDesk(page, '/p/h5p-arch-desk?level=state.desk.edit&sel=r:rel.ed.save-writer')
+  await openDesk(page, '/p/archdeck?level=state.desk.edit&sel=r:rel.ed.save-writer')
   await collapseDisplay(page)
   await waitSettled(page)
   // V19：统一悬停（Selection | null）
@@ -254,7 +254,7 @@ test('LY-15、I1：视图里悬停模块引用，画布提示它的位置（悬�
 })
 
 test('LY-13、ADR-0093：描述只留四块、没有核对卡（名称只在主语条）；核对是一张卡（范围行 + 卡头件数），系统与层不再另有汇总卡', async ({ page }) => {
-  await openDesk(page, '/p/h5p-arch-desk?level=state&sel=m:state.transition')
+  await openDesk(page, '/p/archdeck?level=state&sel=m:state.transition')
   await page.locator('[data-region="views"] [data-view-tab="description"] .lbl').click()
   const desc = views(page).locator('.panel[data-part="description"]')
   await expect(desc.locator('[data-card="what"]')).toBeVisible()
@@ -267,7 +267,7 @@ test('LY-13、ADR-0093：描述只留四块、没有核对卡（名称只在主�
   await expect(check.locator('[data-card="what"]')).toHaveCount(0)
   await expect(check.getByTestId('check-scope')).toHaveText(/^\s*范围：状态规则 及其子模块\s*$/)
   // 系统：范围是全项目；没有汇总卡
-  await openDesk(page, '/p/h5p-arch-desk')
+  await openDesk(page, '/p/archdeck')
   await page.locator('[data-region="views"] [data-view-tab="check"] .lbl').click()
   await expect(views(page).getByTestId('check-scope')).toContainText('全项目')
   await expect(views(page).locator('[data-testid="scope-summary"]')).toHaveCount(0)
@@ -275,12 +275,12 @@ test('LY-13、ADR-0093：描述只留四块、没有核对卡（名称只在主�
 })
 
 test('LY-13、LY-14：图解只放讲解；主语没有讲解时给空态——相关模块的图解链接与「到描述看事实 ›」', async ({ page }) => {
-  await openDesk(page, '/p/h5p-arch-desk?level=state&sel=m:state.desk')
+  await openDesk(page, '/p/archdeck?level=state&sel=m:state.desk')
   // DeskState 有图解：只有讲解（沙箱 iframe），没有事实卡
   await expect(views(page).locator('.explainer iframe')).toBeVisible()
   await expect(views(page).locator('[data-sec="understand"]')).toHaveCount(0)
   // Layout 没有图解：空态，链到所属的有图解模块，单击「到描述看事实 ›」换到描述
-  await openDesk(page, '/p/h5p-arch-desk?level=state.desk.sync&sel=m:state.desk.sync.writer')
+  await openDesk(page, '/p/archdeck?level=state.desk.sync&sel=m:state.desk.sync.writer')
   const empty = views(page).getByTestId('explainer-empty')
   await expect(empty).toContainText('没有图解')
   await expect(empty.getByTestId('explainer-link').first()).toBeVisible()
@@ -291,7 +291,7 @@ test('LY-13、LY-14：图解只放讲解；主语没有讲解时给空态——�
 test('V17、CV-1、CV-3、LY-27、LY-28（ADR-0083、0096）：画布页头「代码 ▾」写进地址（对照 v=c / 只看依赖 v=f，旧 v=s 即只看依赖）；视图区占满时画布收成窄栏、「代码 ▾」挪到视图区页头，Esc 或单击窄栏还原，主语不丢', async ({
   page,
 }) => {
-  await openDesk(page, '/p/h5p-arch-desk?level=state&sel=m:state.desk')
+  await openDesk(page, '/p/archdeck?level=state&sel=m:state.desk')
   await waitSettled(page)
   await expect(codeMenu(page)).toHaveAttribute('data-code', 'claim')
   await pickCode(page, 'contrast')
@@ -302,9 +302,9 @@ test('V17、CV-1、CV-3、LY-27、LY-28（ADR-0083、0096）：画布页头「�
   await pickCode(page, 'claim')
   await expect.poll(() => query(page).get('v')).toBeNull()
   // CV-3 旧链接：v=c → 对照、v=f → 只看依赖；更旧的 v=s 解码成只看依赖，写回 v=f
-  await openDesk(page, '/p/h5p-arch-desk?level=state&sel=m:state.desk&v=c')
+  await openDesk(page, '/p/archdeck?level=state&sel=m:state.desk&v=c')
   await expect(codeMenu(page)).toHaveAttribute('data-code', 'contrast')
-  await openDesk(page, '/p/h5p-arch-desk?level=state&sel=m:state.desk&v=s')
+  await openDesk(page, '/p/archdeck?level=state&sel=m:state.desk&v=s')
   await expect(codeMenu(page)).toHaveAttribute('data-code', 'fact')
   await expect.poll(() => query(page).get('v')).toBe('f')
   // 视图区占满：画布收成左边窄栏，三态在视图区页头；侧栏不动
@@ -352,7 +352,7 @@ test('V17、CV-1、CV-3、LY-27、LY-28（ADR-0083、0096）：画布页头「�
 test('走查 G2、G4、G15（ADR-0083）、CV-9（ADR-0096）：代码 ▾ 关时右上「本层与代码有 N 处差异 · 对照 ›」；选中模块时主语条名称完整、路径与 ID 让位；画布很窄时面包屑父级收成「…」、当前一级仍在', async ({
   page,
 }) => {
-  await openDesk(page, '/p/h5p-arch-desk?level=state.desk&sel=m:state.desk.browse')
+  await openDesk(page, '/p/archdeck?level=state.desk&sel=m:state.desk.browse')
   await waitSettled(page)
   const head = page.locator('[data-head="canvas"]')
   await expect(page.getByTestId('quiet-diff')).toHaveText(/本层与代码有 \d+ 处差异 · 对照 ›/)

@@ -14,7 +14,7 @@ import { DESK_STATE } from '../../src/state/inject'
 import PairPanel from '../../src/components/panel/PairPanel.vue'
 import { frozenProject } from './clarity/frozen'
 
-const project = frozenProject('h5p-arch-desk')
+const project = frozenProject('archdeck')
 const { index, report } = project
 const root = index.rootId
 const view = projectLevel(index, root)

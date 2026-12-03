@@ -15,7 +15,7 @@ ${steps.map(([s, id, f]) => `      <button class="ti i1"><span class="nm">${s}</
       <button class="ti"><span class="nm">› 改描述后核对</span></button>
     </div>
     <p class="mut" style="font-size:12px;padding:8px 16px;line-height:1.55">步骤树按段分组；段由描述给出（E3），段内仍是 34 条消息</p>`,
-  crumb: '根层：h5p-arch-desk', headExtra: '<span class="pill lens" style="position:static;height:26px">场景 · 打开场景并回放 <span class="mut">停在开头</span></span>',
+  crumb: '根层：archdeck', headExtra: '<span class="pill lens" style="position:static;height:26px">场景 · 打开场景并回放 <span class="mut">停在开头</span></span>',
   stage: [wires({ grey: GREY, extra: [`        <path d="M354 62V80" stroke="${B}" stroke-width="2.4" fill="none" marker-end="url(#b)"></path>`, `        <path d="M170 158V230" stroke="${B}" stroke-width="2.4" fill="none" marker-end="url(#b)"></path>`, `        <path d="M170 308V380" stroke="${B}" stroke-width="2.4" fill="none" marker-end="url(#b)"></path>`, `        <path d="M354 158V380" stroke="${B}" stroke-width="2.4" fill="none" marker-end="url(#b)"></path>`].join('\n') }),
     actors({ arch: 'border-color:#2F6FE4;background:#E6EEFC;color:#1E4FB0;font-weight:600', ai: 'opacity:.45' }),
     bands({

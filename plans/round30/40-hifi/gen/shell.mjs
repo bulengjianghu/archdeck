@@ -56,7 +56,7 @@ export const head = (crumb, extra = '') => `<div class="head">
     </div>`;
 export const modTree = (sel) => `<div class="pg"><b>模块</b><button class="btn ghost" style="height:24px">筛选</button></div>
     <div class="tree">
-      <button class="ti"><span class="nm">▾ h5p-arch-desk</span></button>
+      <button class="ti"><span class="nm">▾ archdeck</span></button>
 ${sel}
     </div>`;
 export function page({ title, rail: r = '模块', side, crumb, headExtra = '', stage, subj, kind, tabs = ['图解', '描述', '核对'], tabOn = '描述', body, chip, dlg = true }) {
@@ -80,7 +80,7 @@ body{margin:0}
   ${rail(r)}
 
   <aside class="side" aria-label="侧栏">
-    <div class="sh"><div class="pn">h5p-arch-desk</div><div class="sub">当前版本 · c9b6d053</div></div>
+    <div class="sh"><div class="pn">archdeck</div><div class="sub">当前版本 · c9b6d053</div></div>
     ${side}
   </aside>
 

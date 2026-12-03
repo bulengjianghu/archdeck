@@ -13,7 +13,7 @@
 //   源码根 = ($CLAUDE_PROJECT_DIR 或钩子输入的 cwd) + --source-rel；在 worktree 里开的会话判的就是那个 worktree（AP-56）。
 // 静默跳过（不打扰、不报错，只写日志）：架构台目录不在；npm 不在；命令退出码 2（没跑成）或 126 / 127；超时；
 //   源码根不是 git 工作树；工作树（HEAD + 改动）和本会话上次判定时一样（不重复回灌同样的话，AP-57）。
-// 环境变量：ARCH_TURN_HOME（缺省 ~/.arch-desk/turn，放待回灌、指纹和日志）；ARCH_TURN_DRY_RUN=1 只把要回灌的话打到 stderr、不存。
+// 环境变量：ARCH_TURN_HOME（缺省 ~/.archdeck/turn，放待回灌、指纹和日志）；ARCH_TURN_DRY_RUN=1 只把要回灌的话打到 stderr、不存。
 
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -49,7 +49,7 @@ export function parseArgs(argv) {
 
 export function resolveConf(argv = process.argv.slice(2), env = process.env) {
   const a = parseArgs(argv)
-  const home = env.ARCH_TURN_HOME || path.join(env.HOME || homedir(), '.arch-desk', 'turn')
+  const home = env.ARCH_TURN_HOME || path.join(env.HOME || homedir(), '.archdeck', 'turn')
   return { ...a, home, log: path.join(home, 'arch-turn.log'), dry: env.ARCH_TURN_DRY_RUN === '1' }
 }
 
