@@ -9,6 +9,12 @@ const PACKAGE_ROOT = path.resolve(import.meta.dirname, '..')
 export const PILOT_FIXTURE = existsSync('model/h5player')
 
 /**
+ * 第二十八轮智能体接口的实战夹具（mp103 冻结快照，frozen/2026-12-01 的 media-web-player）：
+ * 与试点项目一样只在本地保留、不进仓库（CLAUDE.md §4、.gitignore）；缺了跳过，夹具恢复即全量。
+ */
+export const MP103_FIXTURE = existsSync(path.join(PACKAGE_ROOT, 'tests', 'fixtures', 'frozen', '2026-12-01', 'media-web-player'))
+
+/**
  * 冻结快照里一个试点项目的源码在本机能否解析（L54：快照带描述，源码按 system.source.commit 从活仓库克隆）。
  * 只查目录存在，不克隆；ARCH_WORKSPACE_ROOT 指向上游检出（或 ARCH_SOURCE_ROOT_<项目> 直接指定）时为真，
  * 没设时涉及冻结试点项目的用例逐条跳过（用例保留，环境配好即全量）。

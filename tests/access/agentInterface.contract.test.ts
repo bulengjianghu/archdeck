@@ -13,6 +13,7 @@ import { createService } from '../../scripts/agent/service'
 import { runWriteCommand } from '../../scripts/agent/write'
 import { designLinkOut, designStatusOut } from '../../scripts/agent/design'
 import { runArch, runAsync } from './runAsync'
+import { MP103_FIXTURE } from '../../pilot-fixture'
 
 const pkg = path.resolve(__dirname, '../..')
 const samples = JSON.parse(fs.readFileSync(path.join(pkg, 'tests/fixtures/agent-interface/samples.json'), 'utf8')) as Record<
@@ -30,7 +31,7 @@ afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }))
 
 const keys = (x: unknown) => Object.keys(x as object).filter(k => k !== '$comment')
 
-describe('样例（契约的形状）', () => {
+describe.skipIf(!MP103_FIXTURE)('样例（契约的形状）', () => {
   it('写入结果：文档头 + WriteResult', () => {
     for (const k of ['writeApplied', 'writePartial', 'writeRejectedFingerprint']) {
       expect(isDocHead(samples[k]), k).toBe(true)
@@ -56,7 +57,7 @@ describe('样例（契约的形状）', () => {
   })
 })
 
-describe('真实输出覆盖样例的字段', () => {
+describe.skipIf(!MP103_FIXTURE)('真实输出覆盖样例的字段', () => {
   let svc: ReturnType<typeof createService>
   beforeAll(() => {
     svc = createService({ root: pkg, client: 'cli', env: { ...process.env, ARCH_MODEL_ROOT: copy('shape') } })
@@ -96,7 +97,7 @@ describe('真实输出覆盖样例的字段', () => {
   })
 })
 
-describe('AP-1 CLI 与 MCP 同一份结果', () => {
+describe.skipIf(!MP103_FIXTURE)('AP-1 CLI 与 MCP 同一份结果', () => {
   const strip = (text: string) =>
     text
       .replace(/"generatedAt": "[^"]+"/g, '"generatedAt": "*"')

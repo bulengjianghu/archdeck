@@ -7,6 +7,7 @@ import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { isDecisionRecord, isWriteResult } from '../../src/model/contracts/agentInterface'
 import {
+import { MP103_FIXTURE } from '../../pilot-fixture'
   SaidRequired,
   acceptDeviation,
   designSketchHashes,
@@ -33,6 +34,7 @@ const project = 'media-web-player'
 const P = path.join(modelRoot, project)
 afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }))
 beforeAll(() => {
+  if (!MP103_FIXTURE) return
   fs.cpSync(path.join(pkg, 'tests/fixtures/frozen/2026-12-01', project), P, { recursive: true })
 })
 
@@ -43,7 +45,7 @@ const D = 'split-pull'
 const M = 'pipeline.latency'
 const add = (id: string, name = id) => ({ op: 'edit', sketch: M, edit: { op: 'addModule', parent: M, name, id } })
 
-describe('C1 写命令与写入结果（WR-1、WR-2）', () => {
+describe.skipIf(!MP103_FIXTURE)('C1 写命令与写入结果（WR-1、WR-2）', () => {
   it('design new：设计版本 1、决定记录同事务、起草中草图不登记指纹（G0-1 c）、深链', async () => {
     const r = await newDesign(agent, { id: D, name: '拆出拉流门控', mount: M })
     expect(isWriteResult(r)).toBe(true)
@@ -204,7 +206,7 @@ describe('C1 写命令与写入结果（WR-1、WR-2）', () => {
   })
 })
 
-describe('认可与回到起草（G0-1 c、WR-7）', () => {
+describe.skipIf(!MP103_FIXTURE)('认可与回到起草（G0-1 c、WR-7）', () => {
   it('结构漏边放行：写进 design.yaml 的 waivers，理由必填', async () => {
     const r = await waiveInbound({ ...human, reason: '入口由会话内核动态挂' }, D, { module: `${M}.gate`, reason: '入口由会话内核动态挂' })
     expect(r).toMatchObject({ outcome: 'applied' })

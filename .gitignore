@@ -14,3 +14,7 @@ model/*/governance/.write.lock*
 model/gix3/
 model/h5player/
 model/media-web-player/
+tests/fixtures/frozen/2026-11-20/h5player/
+tests/fixtures/frozen/2026-11-20/media-web-player/
+tests/fixtures/frozen/2026-12-01/
+tests/fixtures/frozen/2026-12-01-base/

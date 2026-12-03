@@ -13,7 +13,7 @@
 ## 背景
 
 1. 架构台能证明一次改动「结构没变坏」，却没有触发点：写前判定靠智能体主动问，`ledger.jsonl` 只有 1 条；人要签的东西（`arch own`、基线、上百条「议」）堆在终端和 markdown 里。
-2. GIX（work4/gix3，两道门：开始门、放行门）管工作怎么流动，能证明「行为对」，却看不到结构变坏——架构台第一次描述 gix-next 就发现内核 8 个子模块成环，GIX 的门都没拦。
+2. GIX（本地另一工具，两道门：开始门、放行门）管工作怎么流动，能证明「行为对」，却看不到结构变坏——架构台第一次描述它当时的试点项目就发现内核 8 个子模块成环，GIX 的门都没拦。
 3. 两边独立长出来的概念大多同构（底稿 §2）：图解骨架 ↔ 结构图、约定 ↔ 草图、偏离 ↔ 草图偏差、检查项 ↔ 棘轮门禁、方向题 ↔「议」。
 
 ## 决策
@@ -78,10 +78,10 @@ GIX → 架构台（执行机在有源码的机器上调，只读或只算不存
 - 「接受新的结构基线」不单列，并进规矩改动审批（`rule_change`，`after: ["baseline"]`，裁 P7）。
 - 执行机的提交落在哪个仓库、随哪个合入请求（D6 试点期描述在架构台仓库）待负责人定（契约待定 P4）：A 留在架构台仓库，执行机直接提交到描述分支并写卡号；B 把描述迁进被描述仓库，随合入请求提交。
 
-### 6. 描述对象：gix3 取代 gix-next
+### 6. 描述对象：改为试点项目三
 
-- 删除 `model/gix-next/`（融合分支首个提交 f4404db5），试点描述对象改为 gix3（D5，`work4/gix3`）；gix-next 描述只作历史，留在 git 历史与 `gix-next/model` 分支。
-- `gix-next/model` 分支、`wt/gix-model` worktree、`.claude/launch.json` 的 `arch-desk-gix` 配置，等负责人确认后再清。
+- 删除原试点项目的描述目录（融合分支首个提交），试点描述对象改为试点项目三（D5）；旧描述只作历史，留在 git 历史。
+- 试点项目三的分支与 worktree、本机 launch 配置，等负责人确认后再清。
 
 ## 后果
 
@@ -105,7 +105,7 @@ GIX → 架构台（执行机在有源码的机器上调，只读或只算不存
 | C1 批量定位、C2 草图校验（X9） | 已实现（W3 T3.2）：02 LB-1–LB-5、SV-1–SV-4；`arch locate --batch` / MCP `locate_paths`，`arch sketch validate [--svg]` | `src/model/governance/batchLocate.ts`、`scripts/agent/sketchValidate.ts`、`scripts/agent/service.ts` |
 | 回合后判定 `arch turn-check`（X8，T3.2 hook 的架构台一侧） | 已实现（W3 T3.2）：02 TC-1–TC-4；只读、只提示，0 判完了 / 2 环境问题；GIX 的 Stop 钩子挂载归 GIX | `scripts/agent/turn.ts` |
 | ledger 本机不进提交 | 已实现（W3 T3.2）：02 LG-1 | `vite/governanceStore.ts`、`scripts/agent/service.ts`、`.gitignore` |
-| W2 收尾（49 号裁决） | 已实现（W3）：外部草图不套用待重连（SK-5，A-1）、约定外（SK-6，C-3）、消掉的违规（GT-10，A-3）、定位图最大宽度（SL-9，A-4）、只改 hash 参数也重新进入（TV-11，A-2）、`sel` 认草图实体（TV-12，C-2）；`model/gix3` 推到 580d491（A-5、A-6） | `src/model/intent/check.ts`、`src/model/rework/sketchAgainst.ts`、`src/model/governance/branchGate.ts`、`scripts/export/svg.ts`、`src/App.vue`、`src/state/sync/router.ts` |
+| W2 收尾（49 号裁决） | 已实现（W3）：外部草图不套用待重连（SK-5，A-1）、约定外（SK-6，C-3）、消掉的违规（GT-10，A-3）、定位图最大宽度（SL-9，A-4）、只改 hash 参数也重新进入（TV-11，A-2）、`sel` 认草图实体（TV-12，C-2）；试点项目三的描述推到对应提交（A-5、A-6） | `src/model/intent/check.ts`、`src/model/rework/sketchAgainst.ts`、`src/model/governance/branchGate.ts`、`scripts/export/svg.ts`、`src/App.vue`、`src/state/sync/router.ts` |
 | R1、R3、R4 的架构台一侧与界面收尾 A1、A2、A5、A9 | 已实现（W4 fx-a6）：02 WB-1–WB-9；待办页删除、画布角标读 GIX、核对卡只读并标去向（R1 决定卡 / R4 线索）、设计信息条「拆成任务」（R3）、归档按钮删除（触发入口 `arch sketch archive`）；GIX 一侧端点见接口约定 55，归 T4.1 | `src/integration/gix/client.ts`、`vite/gixPlugin.ts`、`src/state/sync/gix.ts`、`src/state/desk/browse/todoRoutes.ts` |
 | C6 合入后过期检查 `arch stale`（X10）、R2 履历、A6–A8、GIX 客户端 | 已实现（W4 fx-a7）：02 MS-1–MS-4、GX-1–GX-7、EX-22、GT-11、LY-41；客户端与转发在 W4 合并时以 fx-a7 为底、并入 fx-a6 的幂等键与带 `archProject` 的 POST（59 §4，02 WB-9） | `scripts/agent/stale.ts`、`src/model/governance/stale.ts`、`src/integration/gix/`、`vite/gixPlugin.ts`、`src/components/views/HistoryDoc.vue` |
 | W4 合并与补丁（59 号裁决） | 已实现（W4 fx-a8）：联调 54 A-1–A-6（SL-10、SV-5）、`gate --sketch` 约定内的新连线不判红（GT-12，C-1(a)；执行机的检查不写 ledger，C-2）、`turn-check` 干净时不说话（TC-5，G-2）、`own --files`（OW-1，P8）、`review --modules`（RV-1，57 C-1；执行条件同 own、MCP 不暴露）、草图 `yaml: null` 当取不到（GX-7，D-3）、「合入后自建」（GX-8，E-8）、X11 `source.ref` 写描述的 `source.commit`（WB-10，C-7）；契约 X3、X6、X7、X8、X10（含 §10.5 合入后尝试归档，C-8）、X11 同步 | `scripts/agent/gate.ts`、`scripts/agent/turn.ts`、`src/model/rework/sketchAgainst.ts`、`src/model/governance/slice.ts`、`vite/governanceStore.ts`、`scripts/agent/service.ts` |

@@ -1,6 +1,6 @@
 /**
  * G23（O14，第二十八轮 1a）：在 git worktree 里推导工作区根目录。
- * G1 的缺省是本包往上三级；在 `work4/wt/<名>/packages/h5p-arch-desk` 里那是 `work4/wt/`，被描述项目的源码都找不到（CLAUDE.md §4）。
+ * G1 的缺省是本仓库往上三级；在本仓库的 `git worktree` 里那是 worktree 的父目录，被描述项目的源码可能找不到（CLAUDE.md §4）。
  * 能推出来的不让人写：本包在「链接的 worktree」里、又没设 ARCH_WORKSPACE_ROOT 时，取主检出所在的目录（`git rev-parse --git-common-dir` 的上两级）。
  * 自项目（G22）不受影响——它仍按本包目录（即这个 worktree）读。
  */

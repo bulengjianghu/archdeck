@@ -965,7 +965,7 @@ SK-6–SK-11 是叠在分层总览上的编辑态（ADR-0024），由 SK-12–SK
 
 ### 6.47 任务视角（已实现，融合 W2 T2.3，ADR-0094；待协调会话验收）
 
-以 gix3 的两个真实提交（base `9ad323f`、head `61a88e8`）与一张示例约定草图验收（自动化：`tests/model/governance/taskView.test.ts`、`tests/state/taskView.test.ts`、`tests/access/readTask.test.ts`、`tests/access/diff.test.ts` 的 D8 组；浏览器端 `e2e/task-view.spec.ts`，融合期按负责人约束只写不跑）：
+以 试点项目三 的两个真实提交（base `9ad323f`、head `61a88e8`）与一张示例约定草图验收（自动化：`tests/model/governance/taskView.test.ts`、`tests/state/taskView.test.ts`、`tests/access/readTask.test.ts`、`tests/access/diff.test.ts` 的 D8 组；浏览器端 `e2e/task-view.spec.ts`，融合期按负责人约束只写不跑）：
 
 1. 打开 X5 深链（带 `m=flow.proof.verdict,flow.proof.rule`）：画布定位到「检查与证据」，地址保留 `head`、`base`、`from`、`back` 等参数，切三态、选中、下钻后仍在；三态缺省停在主张，对照、事实可用（head 有代码事实）。
 2. 信息条显示任务号、`base..head` 短哈希、约定 / 实际、偏离数、架构检查 ✓（与 `arch gate --base 9ad323f --head 61a88e8` 同一结论）、「回到放行门 ↗」指向深链带来的地址。
@@ -975,7 +975,7 @@ SK-6–SK-11 是叠在分层总览上的编辑态（ADR-0024），由 SK-12–SK
 
 ### 6.48 开始门与回合后判定（已实现，融合 W3 T3.2，ADR-0094；待协调会话验收）
 
-以 gix3 `fusion/main` 的真实提交验收（自动化：`tests/access/w3.test.ts`、`tests/access/gate.test.ts` 的 GT-10、`tests/state/taskView.test.ts` 的 TV-11；实测输出见融合报告 51）：
+以 试点项目三 `融合分支` 的真实提交验收（自动化：`tests/access/w3.test.ts`、`tests/access/gate.test.ts` 的 GT-10、`tests/state/taskView.test.ts` 的 TV-11；实测输出见融合报告 51）：
 
 1. `arch locate --batch <路径…>`：给出涉及的模块（各带层、入口、影响面）、跨层与否、动接口与否、改分层恒否、难撤回；还不存在的文件按归属规则预测。
 2. `arch sketch validate --sketch <文件> --svg`：草图本身的问题（不报待重连、可挂在层上）、约定要改什么、难撤回（跨层的新交互注明分层允不允许），落点图过 GIX `explain_lint`。
@@ -986,12 +986,12 @@ SK-6–SK-11 是叠在分层总览上的编辑态（ADR-0024），由 SK-12–SK
 
 ### 6.49 决定与回流（已实现，融合 W4 T4.2 A6–A8、C6，ADR-0094；待协调会话验收）
 
-以 gix3 的真实提交验收（自动化：`tests/access/stale.test.ts`、`tests/access/gixClient.test.ts`、`tests/model/explainer.test.ts` 的 EX-22、`tests/components/describeGuards.test.ts` 的 GT-11；浏览器端 `e2e/history.spec.ts`，融合期按负责人约束只写不跑；实测输出见融合报告 58）：
+以 试点项目三 的真实提交验收（自动化：`tests/access/stale.test.ts`、`tests/access/gixClient.test.ts`、`tests/model/explainer.test.ts` 的 EX-22、`tests/components/describeGuards.test.ts` 的 GT-11；浏览器端 `e2e/history.spec.ts`，融合期按负责人约束只写不跑；实测输出见融合报告 58）：
 
-1. `arch stale --project gix3 --base 9ad323f --head <fusion/main 头>`：描述停在 `580d491` 时列出这 7 个提交改到、归属模块描述过期的模块与图解过期的模块；`--json` 一份 JSON、退出码 0；base / head 解析不了退出码 2。
+1. `arch stale --project 试点项目三 --base 9ad323f --head <融合分支 头>`：描述停在 `580d491` 时列出这 7 个提交改到、归属模块描述过期的模块与图解过期的模块；`--json` 一份 JSON、退出码 0；base / head 解析不了退出码 2。
 2. 没设 `GIX_URL` 启动开发服务器：选中模块，「履历」标签写「GIX 没接上」，网络里没有 `/api/gix/history` 请求。
 3. 设了 `GIX_URL` 且 GIX 有改过这个模块的任务：列出任务号、标题、状态、约定摘要、偏离数，任务号新标签打开 GIX 任务页。
-4. `arch explainer <模块> --origin gix3#n` 之后图解标签显示「来历：沉淀自任务 gix3#n」，`arch explainer` 仍报依据一致。
+4. `arch explainer <模块> --origin 试点项目三#n` 之后图解标签显示「来历：沉淀自任务 试点项目三#n」，`arch explainer` 仍报依据一致。
 5. 描述标签「守住什么」里次序规则与写了 `rule:` 的不变式带「进了架构检查」。
 
 ### 6.50 决定与回流 · 架构台不处理（已实现，融合 W4 A1/A2/A5/A9，ADR-0094；待协调会话验收）
@@ -1007,7 +1007,7 @@ SK-6–SK-11 是叠在分层总览上的编辑态（ADR-0024），由 SK-12–SK
 
 自动化：`tests/access/gate.test.ts` 的 GT-12、`tests/access/w3.test.ts`（A-1–A-5、TC-5）、`tests/access/owned.test.ts` 的 OW-1、`tests/access/review.test.ts`、`tests/state/taskView.test.ts` 的 A-3、`tests/integration/gixClient.test.ts`（D-3）、`tests/access/gixClient.test.ts`（E-8）；实测输出见融合报告 60。
 
-1. 在 gix3 上加一条约定草图里有、描述里没有的新依赖：`arch gate --base <目标分支> --sketch <草图>` 退出码 0，JSON 的 `plannedUndescribed` 列出它，`summary` 与 TAP 写「约定内的新连线，描述待跟上 1 条」；不带 `--sketch` 同一提交退出码 1。合入后 `arch stale` 把它的发起端模块（改了源码的那一端）判为描述过期。
+1. 在 试点项目三 上加一条约定草图里有、描述里没有的新依赖：`arch gate --base <目标分支> --sketch <草图>` 退出码 0，JSON 的 `plannedUndescribed` 列出它，`summary` 与 TAP 写「约定内的新连线，描述待跟上 1 条」；不带 `--sketch` 同一提交退出码 1。合入后 `arch stale` 把它的发起端模块（改了源码的那一端）判为描述过期。
 2. 工作树干净时 `arch turn-check --text` 的 stdout 为空、退出码 0。
 3. 临时克隆里改 `intent/strata.yaml` 与 `rules.yaml`，`arch own --files intent/strata.yaml` 后 `lint:model` 只剩 `rules.yaml` 的 `owned.changed`；`--files modules/x.yaml` 退出码 2、`owned.json` 不变。
 4. 临时克隆里改一个模块的职责，核对卡出「需复核」；`arch review --modules <它>` 后变为已确认，`reviewed.yaml` 那一条与页面「确认」写的同口径。
@@ -1034,8 +1034,8 @@ SK-6–SK-11 是叠在分层总览上的编辑态（ADR-0024），由 SK-12–SK
 
 自动化：`tests/model/governance/moduleSummary.test.ts`（MSU-1–MSU-4）、`tests/access/summary.test.ts`（MSU-5、MSU-3 命令行）、`tests/state/navigation.test.ts` 的 N14；E2E 本轮不运行。
 
-1. `arch summary --project gix3 --ids flow.merge.gate,nope --json`：第一条有名字、一句话职责、层「业务模块」、父模块「放行门与合入」、深链 `/#/p/gix3?level=flow.merge&sel=m:flow.merge.gate`；第二条 `found: false`，`unknown: ["nope"]`，退出码 0。
-2. 在浏览器打开 `<架构台>/#/p/gix3?level=flow.merge&sel=m:flow.merge.gate` 与不带 `level` 的 `<架构台>/#/p/gix3?sel=m:flow.merge.gate`：都停在「放行门与合入」那一层，「合入门」处于选中。
+1. `arch summary --project 试点项目三 --ids flow.merge.gate,nope --json`：第一条有名字、一句话职责、层「业务模块」、父模块「放行门与合入」、深链 `/#/p/试点项目三?level=flow.merge&sel=m:flow.merge.gate`；第二条 `found: false`，`unknown: ["nope"]`，退出码 0。
+2. 在浏览器打开 `<架构台>/#/p/试点项目三?level=flow.merge&sel=m:flow.merge.gate` 与不带 `level` 的 `<架构台>/#/p/试点项目三?sel=m:flow.merge.gate`：都停在「放行门与合入」那一层，「合入门」处于选中。
 3. 带约定草图：草图里新建的模块 `planned: true`，名字与职责是草图里写的，深链选中它在描述里最近的祖先。
 4. （S5，SV-6）`arch sketch validate` 的草图在「任务」（子模块都是 component）下新建一个 `kind: subsystem` 的模块：多一条提醒「新模块「…」的 kind 是「subsystem」，「任务」下同级的 11 个模块都是「component」：确认是不是写错了」，退出码仍是 0。
 
@@ -1061,7 +1061,7 @@ SK-6–SK-11 是叠在分层总览上的编辑态（ADR-0024），由 SK-12–SK
 
 ### 6.60 T6 智能体和架构台走通一次设计任务（待实现，本轮主验收 G2）
 
-在 mp103 的冻结副本上（`tests/fixtures/frozen/<日期>/`），开一个只装架构台技能与 MCP 的新智能体会话：
+在试点项目二 v1.0.3 的冻结副本上（`tests/fixtures/frozen/<日期>/`），开一个只装架构台技能与 MCP 的新智能体会话：
 
 1. 负责人一句话给需求（如在拉流内核旁拆出一个模块）；
 2. 智能体读现状、建设计，用选项式讨论和负责人定结构（至少一次「给选项 → 选 → `design note` + `sketch write` 落图 → 界面实时刷新」）；第一次写入故意带一个字段格式错，返回值点名后改正；
@@ -1081,7 +1081,7 @@ SK-6–SK-11 是叠在分层总览上的编辑态（ADR-0024），由 SK-12–SK
 
 ### 6.62 T8 线的整洁（待实现，第二十九轮）
 
-自描述与三份冻结夹具上七类计数（含交叉）达到 L74 的目标；负责人在 h5player、mp、自身的根层和最密的两层各看一眼，没有分不清的线；达不到的层有书面原因。
+自描述与三份冻结夹具上七类计数（含交叉）达到 L74 的目标；负责人在两个试点项目、自身的根层和最密的两层各看一眼，没有分不清的线；达不到的层有书面原因。
 
 ## 7. 后续方向
 

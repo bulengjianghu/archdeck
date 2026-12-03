@@ -102,7 +102,7 @@ export interface GateInput {
   head: GateSide
   /** head 的描述问题（取 owned.changed，GT-5） */
   headIssues: readonly Issue[]
-  /** 出处前缀：项目描述目录相对架构台包的路径，如 model/gix3 */
+  /** 出处前缀：项目描述目录相对架构台的路径，如 model/<项目 ID> */
   modelDir: string
   /** C-1(a)：给了约定草图时，这条模块依赖是否被草图关系覆盖（`arch gate --sketch`，覆盖口径同 SK-6） */
   planned?: (from: string, to: string) => boolean

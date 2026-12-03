@@ -1,7 +1,0 @@
-# 草图（人拥有）：挂在「pipeline.playback.position」下的一层（ADR-0025）
-sketch:
-  id: mp103-session
-  mount: pipeline.playback.position
-  lifetime: until-implemented
-  modules: []
-  relations: []

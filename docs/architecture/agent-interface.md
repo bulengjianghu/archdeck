@@ -164,7 +164,7 @@ export type WriteResult = WriteDoc   // §3 的形状（不含文档头，由出
 ```jsonc
 {
   "schemaVersion": 1, "kind": "arch.sketch.write", "tool": "arch 0098/1",
-  "project": "media-web-player", "generatedAt": "2026-12-01T10:00:00Z",
+  "project": "试点项目二", "generatedAt": "2026-12-01T10:00:00Z",
   "design": "mp103-session",                 // 不涉及设计的写（role、own…）没有
   "outcome": "partial",                      // applied | partial | rejected
   "summary": "改了 5 项 · 2 项没落（字段格式错 1、ID 冲突 1）",
@@ -276,15 +276,15 @@ export type WriteResult = WriteDoc   // §3 的形状（不含文档头，由出
   "subject": { "kind": "pair", "from": { "id": "kit", "name": "播放器 Kit" }, "to": { "id": "pipeline.provider", "name": "管线族 Provider" } },
   "conclusion": "本处差异 3 条：缺代码依据 2、没写进描述 1；另 1 条暂时核不了",
   "items": [
-    { "kind": "model",  "path": "model/media-web-player/modules/kit.yaml", "line": 42, "endLine": 48, "text": "<原文>" },
+    { "kind": "model",  "path": "model/试点项目二/modules/kit.yaml", "line": 42, "endLine": 48, "text": "<原文>" },
     { "kind": "fact",   "file": "src/kit/session.ts", "line": 88, "form": "invokes", "carriedBy": null, "missing": false },
     { "kind": "fact",   "file": null, "missing": true, "expected": "r:rel.kit.provider.cmd 的承载段 2" },
     { "kind": "rule",   "id": "order", "title": "依赖只能向下", "raw": "<rules.yaml 原文>" },
     { "kind": "check",  "tool": "lint:model", "code": "fact.unconfirmed", "raw": "<原始输出一行>" }
   ],
   "todo": [ "t:…" ],                         // 这一处对应的件（ADR-0097 决策 1），可空
-  "command": "npm run arch -- evidence 'b:kit=>pipeline.provider' --project media-web-player --json",
-  "copyRef": "架构台 media-web-player · 播放器 Kit ⇄ 管线族 Provider（b:kit=>pipeline.provider）· arch evidence 'b:kit=>pipeline.provider'"
+  "command": "npm run arch -- evidence 'b:kit=>pipeline.provider' --project 试点项目二 --json",
+  "copyRef": "架构台 试点项目二 · 播放器 Kit ⇄ 管线族 Provider（b:kit=>pipeline.provider）· arch evidence 'b:kit=>pipeline.provider'"
 }
 ```
 
@@ -421,7 +421,7 @@ arch design status --project P --design D [--json]
   "decisions": [ /* 本设计的决定记录，新的在前，§4 格式 */ ],
   "notes": { "decisions": 29, "lineage": 7, "open": 0, "handoffsOpen": 1 },
   "handoffs": [ { "id": "h3", "key": "合入后改描述：门控的不变式|pipeline.decision.gate", "text": "合入后改描述：门控的不变式", "module": "pipeline.decision.gate", "after": "merge" } ],   // 开着的交接条目（没有 outcome 的），关项用 id
-  "link": { "url": "http://localhost:5810/#/p/media-web-player/d/mp103-session/sketch", "path": "/#/p/media-web-player/d/mp103-session/sketch" },
+  "link": { "url": "http://localhost:5810/#/p/试点项目二/d/<设计>/sketch", "path": "/#/p/试点项目二/d/<设计>/sketch" },
   "warnings": [] }
 ```
 

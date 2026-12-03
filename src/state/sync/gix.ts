@@ -116,7 +116,7 @@ export function useGixLink(project: string): GixLink {
 export const resetGixLinks = () => links.clear()
 export const setGixLink = (project: string, link: GixLink) => void links.set(project, link)
 
-/** 去向的人话：「K-12 · 等你」「L-5」「media-platform#104」 */
+/** 去向的人话：「K-12 · 等你」「L-5」「任务 #104」 */
 export function whereLabel(w: GixWhere): string {
   if (w.kind === 'card')
     return `${w.card} · ${w.state === 'waiting' ? '等你' : w.state === 'decided' ? '已决定' : w.state === 'withdrawn' ? '已撤回' : w.state}`

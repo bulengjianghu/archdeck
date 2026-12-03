@@ -47,7 +47,7 @@ export function parseAnchor(s: string): EvidenceAnchor | { error: string } {
 /** 取数的结果（接入层给）：同一份描述、代码事实、lint 输出 */
 export interface EvidenceCore {
   project: string
-  /** 描述目录相对仓库的前缀，如 model/media-web-player（items[].path 用） */
+  /** 描述目录相对仓库的前缀，如 model/<项目 ID>（items[].path 用） */
   modelPrefix: string
   index: ModelIndex
   /** 描述文件原文（含设计草图，路径相对描述目录） */
