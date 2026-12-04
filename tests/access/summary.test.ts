@@ -5,6 +5,7 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { runSummary, summaryText } from '../../scripts/agent/summary'
 import { GateError } from '../../scripts/agent/gate'
+import { PILOT_FIXTURE } from '../pilot-fixture'
 
 const pkg = path.resolve(import.meta.dirname, '../..')
 const code = (f: () => unknown) => {
@@ -23,7 +24,7 @@ describe('arch summary', () => {
     expect(code(() => runSummary({ root: pkg, project: 'gix3', ids: ['a'], schema: 2 }))).toBe('schema')
   })
 
-  it('MSU-5：文档头、描述提交、首页与逐模块摘要；找不到的列进 unknown（不算没算成）', () => {
+  it.skipIf(!PILOT_FIXTURE)('MSU-5：文档头、描述提交、首页与逐模块摘要；找不到的列进 unknown（不算没算成）', () => {
     const doc = runSummary({ root: pkg, project: 'gix3', ids: ['flow', 'nope.module'], now: () => new Date('2026-11-25T00:00:00Z') })
     expect(doc).toMatchObject({ schemaVersion: 1, kind: 'arch.summary', project: 'gix3', generatedAt: '2026-11-25T00:00:00.000Z', home: '/#/p/gix3' })
     expect(doc.description.source).toBe('archdeck')
@@ -33,7 +34,7 @@ describe('arch summary', () => {
     expect(summaryText(doc)).toContain('nope.module：描述里没有')
   })
 
-  it('MSU-3：--sketch 读草图；读不到是没算成（sketch）', () => {
+  it.skipIf(!PILOT_FIXTURE)('MSU-3：--sketch 读草图；读不到是没算成（sketch）', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'arch-summary-'))
     const file = path.join(dir, 's.yaml')
     fs.writeFileSync(file, 'sketch:\n  id: t-1\n  mount: flow\n  modules:\n    - { id: flow.zz-new, name: 新模块, summary: 做新的事 }\n')

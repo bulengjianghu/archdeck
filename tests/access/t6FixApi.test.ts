@@ -13,6 +13,7 @@ import { GOVERNANCE_IGNORE, ensureGovernanceIgnore } from '../../vite/write/igno
 import { newDesign, readDecisions, sha1, writeDescription, writeSketches, type WriteCtx } from '../../vite/write'
 import { readModelDir } from '../../vite/readModelDir'
 import { createService, modulesByName } from '../../scripts/agent/service'
+import { pilotFrozenSourceAvailable } from '../pilot-fixture'
 import { runWriteCommand, undescribedPairs } from '../../scripts/agent/write'
 import { designLinkOut, designStatusOut } from '../../scripts/agent/design'
 import { MP103_FIXTURE } from '../pilot-fixture'
@@ -39,7 +40,7 @@ const setPurpose = (text: string, rel: string, purpose: string) => {
 }
 const REL = 'rel.providers.input-host-reconnect'
 
-describe.skipIf(!MP103_FIXTURE)('B1 describe write（AP-37–AP-39）', () => {
+describe.skipIf(!MP103_FIXTURE || !pilotFrozenSourceAvailable('media-web-player'))('B1 describe write（AP-37–AP-39）', () => {
   const file = 'modules/providers.yaml'
   // AI 拥有的字段（不在骨架里）：关系的 purpose
   it('整份写一个 modules/ 文件：落盘、记 describe.write、当前描述随之变', async () => {
@@ -174,7 +175,7 @@ describe.skipIf(!MP103_FIXTURE)('N5 undescribed 只列本设计涉及的层（TS
   })
 })
 
-describe.skipIf(!MP103_FIXTURE)('N10 按名称查模块（AP-40）', () => {
+describe.skipIf(!MP103_FIXTURE || !pilotFrozenSourceAvailable('media-web-player'))('N10 按名称查模块（AP-40）', () => {
   it('名称相同的唯一一个；包含的列候选；locate 认中文名', () => {
     const idx = index()
     const m = [...idx.modules.values()].find(x => x.id === 'pipeline')!

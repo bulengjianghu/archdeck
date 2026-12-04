@@ -148,7 +148,7 @@ export function archModelPlugin(options: { modelRoot: string; root: string }): P
         trees.set(key, { at: Date.now(), tree })
         return tree
       }
-      // DA-11：对话的子进程（命令、超时由环境变量配，缺省 claude 命令行）；输出经推送通道流到页面
+      // DA-11：对话的子进程（命令、超时由环境变量配，缺省 GLM 包装进程 glm-agent.mjs，ADR-0105）；输出经推送通道流到页面
       const agentConfig = agentConfigFromEnv(process.env, root)
       const runner = createAgentRunner(agentConfig, (project, e) => server.ws.send({ type: 'custom', event: AGENT_EVENT, data: { project, ...e } }))
       server.httpServer?.on('close', () => runner.stopAll())

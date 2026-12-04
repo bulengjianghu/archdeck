@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 假 agent 替身（第二十一轮 T0.5，DL-11）：所有单测与 E2E 都用它代替真实 claude。
+ * 假 agent 替身（第二十一轮 T0.5，DL-11）：所有单测与 E2E 都用它代替真实后端（GLM，ADR-0105）。
  * 读 stdin 的上下文包（JSON），按剧本文件回放薄协议的流式输出（一行一个 JSON：text / block / done）。
  *
  * 用法：node scripts/agent/fake-agent.mjs --script <剧本.json>
@@ -71,7 +71,7 @@ let pack = {}
 try {
   pack = input.trim() ? JSON.parse(input) : {}
 } catch {
-  // 真实 claude 收的是文本提示；假 agent 也容忍非 JSON 输入（当作 request.text）
+  // 真实后端收的是 JSON 上下文包；假 agent 也容忍非 JSON 输入（当作 request.text）
   pack = { request: { text: input } }
 }
 if (process.env.FAKE_AGENT_DUMP) fs.writeFileSync(process.env.FAKE_AGENT_DUMP, JSON.stringify(pack, null, 2))

@@ -41,6 +41,8 @@ npm run dev          # 本地查看：首页是项目列表，读取 model/ 下�
 
 环境变量：`ARCH_MODEL_ROOT` 指向其他模型根目录；`ARCH_WORKSPACE_ROOT` 指定源码与描述所在的工作区根目录，`ARCH_SOURCE_ROOT_<项目 ID>` 单独指定某个项目的源码目录，`ARCH_PROJECT_DIR_<项目 ID>` 单独指定某个项目的描述目录（规则 G1）。
 
+对话 AI（问一问 / 说一说 / 重讲）默认走 GLM（glm-5.3-flash · 高推理强度，[ADR-0105](docs/adr/0105-glm-dialogue-backend.md)）：密钥写在 `~/.archdeck/glm-api-key`（`ARCH_GLM_KEY_FILE` 可指定别的文件、`ARCH_GLM_BASE_URL` 可换端点）；模型与推理强度用 `ARCH_AGENT_MODEL` / `ARCH_AGENT_EFFORT`（全部模式）或 `ARCH_AGENT_MODEL_<模式>` / `ARCH_AGENT_EFFORT_<模式>`（问 ask / 重讲 renarrate / 说 say）逐个配；`ARCH_AGENT_COMMAND`（JSON 数组）可把后端换成任何「stdin 收上下文包、stdout 说薄协议行」的命令。
+
 ## 界面
 
 ```text

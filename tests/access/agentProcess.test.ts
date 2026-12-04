@@ -1,31 +1,19 @@
 /**
- * agent 子进程管理（T1.1，DA-11，DL-18）：一律用假 agent 替身——正常一轮、超时视同停止、停止后无残留进程、崩溃出错误事件、坏块只丢自己（DA-12）；
- * 外加 claude stream-json 的适配与「不传密钥」。
+ * agent 子进程管理（T1.1，DA-11，DL-18；ADR-0105 后端改 GLM）：一律用假 agent 替身——正常一轮、超时视同停止、停止后无残留进程、崩溃出错误事件、坏块只丢自己（DA-12）；
+ * 外加缺省后端（GLM 包装进程）的形状、「不传密钥」与按模式的配置。
  */
-import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import {
-  agentConfigFromEnv,
-  agentSettings,
-  claudeLines,
-  createAgentRunner,
-  profileArgs,
-  safeEnv,
-  type AgentConfig,
-  type DialogueEvent,
-} from '../../vite/agentProcess'
+import { agentConfigFromEnv, agentSettings, createAgentRunner, safeEnv, type AgentConfig, type DialogueEvent } from '../../vite/agentProcess'
 
 const ROOT = path.resolve(import.meta.dirname, '../..')
 const FAKE = path.join(ROOT, 'scripts/agent/fake-agent.mjs')
+const GLM = path.join(ROOT, 'scripts/agent/glm-agent.mjs')
 const script = (name: string) => path.join(ROOT, 'scripts/agent/scripts', `${name}.json`)
 
 const config = (name: string, timeoutMs = 10_000): AgentConfig => ({
   command: process.execPath,
   args: [FAKE, '--script', script(name)],
-  protocol: 'thin',
-  input: 'json',
   timeoutMs,
 })
 
@@ -147,118 +135,67 @@ describe('子进程一轮（假 agent）', () => {
 })
 
 describe('配置与边界', () => {
-  it('缺省 claude 命令行：流式 JSON、只读工具集（读文件三件 + 只读查询）、add-dir 架构台；ARCH_AGENT_COMMAND 换成假 agent', () => {
+  it('缺省后端 = GLM 包装进程（scripts/agent/glm-agent.mjs，node 直起）；ARCH_AGENT_COMMAND 换成别的命令', () => {
     const c = agentConfigFromEnv({}, ROOT)
-    expect(c.command).toBe('claude')
-    expect(c.args).toEqual(
-      expect.arrayContaining(['-p', '--output-format', 'stream-json', '--tools', 'Read,Grep,Glob', '--strict-mcp-config', '--add-dir', ROOT]),
-    )
-    const allowed = c.args[c.args.indexOf('--allowedTools') + 1]
-    expect(allowed).toContain('mcp__arch__impact')
-    expect(allowed).not.toMatch(/rescan|sketch_archive|check_dependency|Bash|Edit|Write/)
+    expect(c.command).toBe('node')
+    expect(c.args).toEqual([GLM])
+    expect(c.timeoutMs).toBe(180_000)
     const fake = agentConfigFromEnv({ ARCH_AGENT_COMMAND: JSON.stringify(['node', 'scripts/agent/fake-agent.mjs']), ARCH_AGENT_TIMEOUT_MS: '500' }, ROOT)
-    expect(fake).toMatchObject({ command: 'node', args: [FAKE], protocol: 'thin', input: 'json', timeoutMs: 500 })
+    expect(fake).toMatchObject({ command: 'node', args: [FAKE], timeoutMs: 500 })
   })
 
-  it('不传密钥：像密钥、令牌、口令的环境变量都去掉，PATH 与 HOME 留着', () => {
+  it('不传密钥：像密钥、令牌、口令的环境变量都去掉，PATH 与 HOME 留着（GLM 的密钥由包装进程从本机文件读）', () => {
     const env = safeEnv({ PATH: '/bin', HOME: '/h', ANTHROPIC_API_KEY: 'x', GITHUB_TOKEN: 'y', DB_PASSWORD: 'z', AWS_SECRET_ACCESS_KEY: 'w' })
     expect(Object.keys(env).sort()).toEqual(['HOME', 'PATH'])
-  })
-
-  it('claude stream-json 适配：assistant 文本里的 JSON 行即薄协议，散文成文本片段，围栏丢掉；result 收尾', () => {
-    const msg = {
-      type: 'assistant',
-      message: { content: [{ type: 'text', text: '先看看\n```json\n{"type":"block","block":{"kind":"answer","parts":[{"text":"x"}]}}\n```' }] },
-    }
-    const { lines } = claudeLines(JSON.stringify(msg))
-    expect(lines).toEqual([JSON.stringify({ type: 'text', text: '先看看\n' }), '{"type":"block","block":{"kind":"answer","parts":[{"text":"x"}]}}'])
-    expect(claudeLines(JSON.stringify({ type: 'result', subtype: 'success', result: 'ok' })).result).toEqual({ error: false, text: 'ok' })
-    expect(claudeLines(JSON.stringify({ type: 'result', subtype: 'error_max_turns', is_error: true })).result?.error).toBe(true)
-  })
-
-  it('claude 出错的 result：原因取 result 文本，没有就取 errors 数组，再没有退到子类型 / 终止原因（不再只说「未知原因」）', () => {
-    const r = (o: object) => claudeLines(JSON.stringify({ type: 'result', ...o })).result
-    expect(r({ subtype: 'success', is_error: true, result: 'Failed to authenticate. API Error: 403 Request not allowed' })).toEqual({
-      error: true,
-      text: 'Failed to authenticate. API Error: 403 Request not allowed',
-    })
-    expect(r({ subtype: 'error_max_turns', is_error: true, errors: ['Reached maximum number of turns (1)'], terminal_reason: 'max_turns' })).toEqual({
-      error: true,
-      text: 'Reached maximum number of turns (1)',
-    })
-    expect(r({ subtype: 'error_during_execution', is_error: true, errors: [] })).toEqual({ error: true, text: 'error_during_execution' })
-  })
-
-  it('MCP 用 npm --prefix 钉在架构台目录：claude 不认 MCP 配置的 cwd，子进程落在被描述项目的源码根', () => {
-    const c = agentConfigFromEnv({}, ROOT)
-    const mcp = JSON.parse(c.args[c.args.indexOf('--mcp-config') + 1]) as { mcpServers: { arch: { command: string; args: string[] } } }
-    expect(mcp.mcpServers.arch).toMatchObject({ command: 'npm', args: ['--prefix', ROOT, 'run', '--silent', 'arch:mcp'] })
   })
 })
 
 describe('DL-59 按模式配置模型与推理强度', () => {
-  it('环境变量：全部模式的缺省 + 单个模式覆盖；强度不在表里的忽略；假 agent 也带上配置', () => {
+  it('环境变量：全部模式的缺省 + 单个模式覆盖；强度不在表里的忽略；缺省档为空（继承本机 GLM 缺省）', () => {
     const cfg = agentConfigFromEnv(
       {
-        ARCH_AGENT_MODEL: 'opus',
+        ARCH_AGENT_MODEL: 'glm-5.3',
         ARCH_AGENT_EFFORT: 'medium',
-        ARCH_AGENT_MODEL_EDIT: 'claude-fable-5-2',
+        ARCH_AGENT_MODEL_EDIT: 'glm-5.3-flash',
         ARCH_AGENT_EFFORT_ASK: 'turbo',
         ARCH_AGENT_EFFORT_RENARRATE: 'high',
       },
       ROOT,
     )
     expect(cfg.profiles).toEqual({
-      ask: { model: 'opus', effort: 'medium' },
-      edit: { model: 'claude-fable-5-2', effort: 'medium' },
-      renarrate: { model: 'opus', effort: 'high' },
-      say: { model: 'opus', effort: 'medium' },
+      ask: { model: 'glm-5.3', effort: 'medium' },
+      edit: { model: 'glm-5.3-flash', effort: 'medium' },
+      renarrate: { model: 'glm-5.3', effort: 'high' },
+      say: { model: 'glm-5.3', effort: 'medium' },
     })
     expect(agentConfigFromEnv({}, ROOT).profiles).toEqual({ ask: {}, edit: {}, renarrate: {}, say: {} })
     expect(agentConfigFromEnv({ ARCH_AGENT_COMMAND: '["node","x"]', ARCH_AGENT_EFFORT: 'low' }, ROOT).profiles?.ask).toEqual({ effort: 'low' })
-    expect(profileArgs({ model: 'opus', effort: 'high' })).toEqual(['--model', 'opus', '--effort', 'high'])
-    expect(profileArgs({})).toEqual([])
   })
 
-  it('claude 子进程按这一轮的模式加 --model / --effort；「说完」报实际用的模型（init 报的）与配置的强度', async () => {
-    // 冒充 claude：先报 init，再把收到的命令行参数写进一张问答卡
-    const fake = [
-      "const argv = process.argv.slice(1).join(' ');",
-      "console.log(JSON.stringify({ type: 'system', subtype: 'init', model: 'claude-opus-5-5' }));",
-      "const card = JSON.stringify({ type: 'block', block: { kind: 'answer', parts: [{ text: argv }] } });",
-      "console.log(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: card }] } }));",
-      "console.log(JSON.stringify({ type: 'result', subtype: 'success', result: 'ok' }));",
-    ].join('\n')
-    const cfg: AgentConfig = {
-      command: process.execPath,
-      args: ['-e', fake, '--'],
-      protocol: 'claude',
-      input: 'prompt',
-      timeoutMs: 10_000,
-      profiles: { ask: {}, edit: { model: 'fable', effort: 'high' }, renarrate: {}, say: {} },
-    }
+  it('「说完」报这一轮配置的模型与强度；没配的为空（薄协议不回报模型）', async () => {
     const done = (mode: 'ask' | 'edit') =>
       new Promise<DialogueEvent>(resolve => {
+        const cfg: AgentConfig = {
+          command: process.execPath,
+          args: [FAKE, '--script', script('normal')],
+          timeoutMs: 10_000,
+          profiles: { ask: {}, edit: { model: 'glm-5.3', effort: 'high' }, renarrate: {}, say: {} },
+        }
         const runner = createAgentRunner(cfg, (_p, e) => e.type !== 'text' && resolve(e))
         runner.start({ project: 'p', session: mode, turn: `t-${mode}`, mode, pack: {}, promptText: '?', cwd: ROOT })
       })
     const edit = await done('edit')
-    expect(edit.type === 'done' && edit.blocks[0].kind === 'answer' && edit.blocks[0].parts[0].text).toContain('--model fable --effort high')
-    expect(edit.type === 'done' && edit.agent).toEqual({ model: 'claude-opus-5-5', effort: 'high' })
+    expect(edit.type === 'done' && edit.agent).toEqual({ model: 'glm-5.3', effort: 'high' })
     const ask = await done('ask')
-    expect(ask.type === 'done' && ask.blocks[0].kind === 'answer' && ask.blocks[0].parts[0].text).not.toContain('--model')
-    expect(ask.type === 'done' && ask.agent).toEqual({ model: 'claude-opus-5-5' })
+    expect(ask.type === 'done' && ask.agent).toBeUndefined()
   })
 
-  it('页面显示用的设置：各模式的配置 + 本机设置里的 model 与 effortLevel（只取这两项；读不到为空）', () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'arch-claude-'))
-    fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({ effortLevel: 'medium', model: 'opus', permissions: { allow: ['x'] } }))
+  it('页面显示用的设置：各模式的配置 + 本机 GLM 缺省档（env 全局配了用配置的，没配 glm-5.3-flash · high）', () => {
     const cfg = agentConfigFromEnv({ ARCH_AGENT_EFFORT_EDIT: 'max' }, ROOT)
-    expect(agentSettings(cfg, { CLAUDE_CONFIG_DIR: dir })).toEqual({
+    expect(agentSettings(cfg, {})).toEqual({
       modes: { ask: {}, edit: { effort: 'max' }, renarrate: {}, say: {} },
-      local: { model: 'opus', effort: 'medium' },
+      local: { model: 'glm-5.3-flash', effort: 'high' },
     })
-    expect(agentSettings(cfg, { CLAUDE_CONFIG_DIR: path.join(dir, 'none') }).local).toEqual({})
-    fs.rmSync(dir, { recursive: true, force: true })
+    expect(agentSettings(cfg, { ARCH_AGENT_MODEL: 'glm-5.3', ARCH_AGENT_EFFORT: 'medium' }).local).toEqual({ model: 'glm-5.3', effort: 'medium' })
   })
 })
