@@ -23,7 +23,7 @@ npm install
 npm run dev          # 本地查看：首页是项目列表，读取 model/ 下各项目，描述文件变化后自动刷新
 ```
 
-打开终端里提示的地址，点一个项目卡片即可——本仓库自带项目自身（`model/archdeck`，自举）的完整描述与源码，开箱即用。要把别的项目纳入描述，在 `model/` 下为它新建一个子目录（写法见[描述格式](docs/04-description-format.md)），前提是被描述项目的源码在本地（G1）。
+打开终端里提示的地址，点一个项目卡片即可——本仓库自带项目自身（`model/archdeck`，自举）的完整描述与源码，开箱即用。要把别的项目纳入描述，在被描述项目仓库根建一个 `archdeck/` 目录放描述（试点项目的现行做法，[ADR-0104](docs/adr/0104-descriptions-live-in-described-repos.md)），或在 `model/` 下为它新建一个子目录（写法见[描述格式](docs/04-description-format.md)）；两种位置都要求被描述项目的源码在本地（G1）。
 
 ## 命令
 
@@ -39,7 +39,7 @@ npm run dev          # 本地查看：首页是项目列表，读取 model/ 下�
 | `npm run type-check` | 类型检查 |
 | `npm run lint` / `npm run format` | ESLint + Prettier 检查 / 自动格式化 |
 
-环境变量：`ARCH_MODEL_ROOT` 指向其他模型根目录；`ARCH_WORKSPACE_ROOT` 指定源码所在的工作区根目录，`ARCH_SOURCE_ROOT_<项目 ID>` 单独指定某个项目的源码目录（规则 G1）。
+环境变量：`ARCH_MODEL_ROOT` 指向其他模型根目录；`ARCH_WORKSPACE_ROOT` 指定源码与描述所在的工作区根目录，`ARCH_SOURCE_ROOT_<项目 ID>` 单独指定某个项目的源码目录，`ARCH_PROJECT_DIR_<项目 ID>` 单独指定某个项目的描述目录（规则 G1）。
 
 ## 界面
 
@@ -81,7 +81,7 @@ npm run dev          # 本地查看：首页是项目列表，读取 model/ 下�
 
 ## 架构描述从哪来
 
-`model/` 下每个含 `system.yaml` 的子目录是一个项目（[ADR-0001](docs/adr/0001-model-location.md)）：
+每个含 `system.yaml` 的描述目录是一个项目（[ADR-0001](docs/adr/0001-model-location.md)、[ADR-0104](docs/adr/0104-descriptions-live-in-described-repos.md)）：主模型根 `model/` 下的子目录，加上工作区扫描到的各被描述仓库根的 `archdeck/`（项目 ID 取 `system.id`，与目录名解耦）：
 
 - `model/archdeck/`：本项目自身的架构描述（自举：描述本仓库的代码），含场景「打开场景并回放」。
 

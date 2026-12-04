@@ -4,7 +4,8 @@
  * 退出码：0 算完（含找不到的 ID）、2 没算成。
  */
 import { loadModel, locateAll, moduleSummaries, ROOT_MOUNT, type ModuleSummaries } from '../../src/model'
-import { listProjectIds, readProject, resolveModelRoot } from '../../vite/readModelDir'
+import { readProject, resolveModelRoot } from '../../vite/readModelDir'
+import { projectDirs } from '../../vite/modelProjects'
 import { headCommit } from '../checkout'
 import { readExternalSketch } from './diff'
 import { GATE_SCHEMAS, GateError, docHead } from './gate'
@@ -40,7 +41,7 @@ export function runSummary(opts: SummaryOptions): SummaryDoc {
   const ids = [...new Set(opts.ids.map(x => x.trim()).filter(Boolean))]
   if (!ids.length) throw new GateError('usage', '用法：arch summary --project <项目> --ids <a,b,…> [--sketch <文件>] [--schema 1] [--json]')
   const modelRoot = resolveModelRoot(opts.root, env)
-  const all = listProjectIds(modelRoot)
+  const all = [...projectDirs(modelRoot, env).keys()]
   const project = opts.project ?? env.ARCH_PROJECT ?? (all.length === 1 ? all[0] : undefined)
   if (!project) throw new GateError('project', `请用 --project 指定项目：${all.join('、')}`)
   if (!all.includes(project)) throw new GateError('project', `项目不存在：${project}（可选：${all.join('、')}）`)

@@ -9,7 +9,8 @@
  */
 import path from 'node:path'
 import { compareGate, loadModel, plannedCover, plannedNewModules, type GateResult, type PlannedNewModule, type SketchEntity } from '../../src/model'
-import { listProjectIds, readProject, resolveModelRoot } from '../../vite/readModelDir'
+import { readProject, resolveModelRoot } from '../../vite/readModelDir'
+import { projectDirs, resolveProjectDir } from '../../vite/modelProjects'
 import { readSourceTree, sourceRootEnvKey } from '../../vite/readSource'
 import { CheckoutError, cachedCheckout, checkoutCacheDir, headCommit, isWorkTree, pruneCheckouts, resolveCommit } from '../checkout'
 import { ServiceError, createService, type Loaded } from './service'
@@ -81,7 +82,7 @@ export function gatePreflight(opts: GateOptions, needBase = true): Ready {
     throw new GateError('schema', `不支持 --schema ${opts.schema}；支持的版本：${GATE_SCHEMAS.join('、')}`)
   if (needBase && !opts.base) throw new GateError('usage', '缺 --base <ref>（目标分支，如 origin/main）')
   const modelRoot = resolveModelRoot(opts.root, env)
-  const ids = listProjectIds(modelRoot)
+  const ids = [...projectDirs(modelRoot, env).keys()]
   const project = opts.project ?? env.ARCH_PROJECT ?? (ids.length === 1 ? ids[0] : undefined)
   if (!project) throw new GateError('project', `请用 --project 指定项目：${ids.join('、')}`)
   if (!ids.includes(project)) throw new GateError('project', `项目不存在：${project}（可选：${ids.join('、')}）`)
@@ -163,9 +164,12 @@ function sideLoader(opts: GateOptions, ready: Ready) {
 
 /** 出处前缀：描述目录在架构台包内（缺省 model/）时为相对路径，否则（ARCH_MODEL_ROOT 指到别处）为模型根目录名/项目 */
 function modelDirOf(opts: GateOptions, project: string): string {
-  const modelRoot = resolveModelRoot(opts.root, opts.env ?? process.env)
-  const rel = path.relative(opts.root, path.join(modelRoot, project))
-  return (rel.startsWith('..') || path.isAbsolute(rel) ? path.join(path.basename(modelRoot), project) : rel).split(path.sep).join('/')
+  const env = opts.env ?? process.env
+  const modelRoot = resolveModelRoot(opts.root, env)
+  // 描述目录在架构台包内（缺省 model/）时为相对路径；在工作区别的仓库里（ADR-0106）或 ARCH_MODEL_ROOT 指到别处时，取「所在目录/描述目录」
+  const dir = resolveProjectDir(modelRoot, project, env) ?? path.join(modelRoot, project)
+  const rel = path.relative(opts.root, dir)
+  return (rel.startsWith('..') || path.isAbsolute(rel) ? `${path.basename(path.dirname(dir))}/${path.basename(dir)}` : rel).split(path.sep).join('/')
 }
 
 /** I1：预检、按提交检出（缓存在 ARCH_CHECKOUT_CACHE 或系统临时目录，顺手按 LRU / 7 天清理，A-1）、两次只读加载 */

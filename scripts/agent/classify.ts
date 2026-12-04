@@ -28,6 +28,7 @@ import {
   type RawFile,
 } from '../../src/model'
 import { DESIGNS_DIR, listDesigns, readDesignRevision, readProject, resolveModelRoot } from '../../vite/readModelDir'
+import { resolveProjectDir } from '../../vite/modelProjects'
 import { readSourceTree } from '../../vite/readSource'
 import { readCodeDeps } from '../../vite/readDeps'
 import { readClassifyCode } from '../../vite/readClassifyFacts'
@@ -77,9 +78,10 @@ interface Target {
 export function runClassify(opts: ClassifyOptions): ClassifyTarget[] {
   const env = opts.env ?? process.env
   const modelRoot = resolveModelRoot(opts.root, env)
-  const projectDir = path.join(modelRoot, opts.project)
   const current = readProject(modelRoot, opts.project, opts.root)
   if (!current) throw new Error(`项目不存在：${opts.project}`)
+  const projectDir = resolveProjectDir(modelRoot, opts.project, env)!
+
   const targets: Target[] = []
   if (!opts.design && !opts.allDesigns)
     targets.push({ label: `${opts.project} 当前版本`, files: current.files, abs: p => path.join(projectDir, p), current: true })

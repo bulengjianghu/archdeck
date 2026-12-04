@@ -17,6 +17,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadModel } from '../src/model'
 import { resolveModelRoot, readProject, readDesignRevision, readIntentVersion, summarizeProject } from '../vite/readModelDir'
+import { resolveProjectDir } from '../vite/modelProjects'
 import { readSourceTree, readSourceFile, readExports } from '../vite/readSource'
 import { readCodeDeps } from '../vite/readDeps'
 import { readHealth } from '../vite/readHealth'
@@ -52,9 +53,9 @@ const write = (rel: string, data: unknown) => {
 fs.mkdirSync(outDir, { recursive: true })
 for (const project of projects) {
   const payload = readProject(modelRoot, project, root)
-  if (!payload) throw new Error(`项目不存在：${project}（model/${project} 下没有 system.yaml）`)
+  if (!payload) throw new Error(`项目不存在：${project}（描述目录里没有 system.yaml）`)
   const e = enc(project)
-  const commits = listModelCommits(path.join(modelRoot, project))
+  const commits = listModelCommits(resolveProjectDir(modelRoot, project) ?? path.join(modelRoot, project))
 
   // 当前版本、设计轮次、持久草图版本——与插件的 models 路由同参同形（含版本切换用的提交列表）
   write(`models/${e}.json`, { ...payload, commits })

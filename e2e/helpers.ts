@@ -3,6 +3,7 @@ import { modelDir } from './modelRoot'
 import fs from 'node:fs'
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml'
 import path from 'node:path'
+import { projectDirs } from '../vite/modelProjects'
 import { expect, type Locator, type Page } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 
@@ -11,14 +12,15 @@ import { execFileSync } from 'node:child_process'
  */
 export const LOAD_BUDGET = 25_000
 
-/** 独立开源仓库只带自项目描述（model/archdeck）；试点项目夹具（h5player 等）不在本仓库时，涉及它的用例逐条跳过（用例保留，夹具恢复即可运行） */
-export const PILOT_FIXTURE = fs.existsSync('model/h5player')
+/** 独立开源仓库只带自项目描述（model/archdeck）；试点项目（描述随被描述仓库存放，或 model/ 本地副本）不在时，涉及它的用例逐条跳过（用例保留，夹具恢复即可运行） */
+const LIVE_PROJECT_DIRS = projectDirs(path.join(path.resolve(import.meta.dirname, '..'), 'model'))
+export const PILOT_FIXTURE = LIVE_PROJECT_DIRS.has('h5player')
 
 /**
- * 试点项目的媒体播放器夹具：目录名是内部项目名，不写入本仓库文本——夹具在时从 model/ 里按前缀发现，不在时为 undefined（先经 PILOT_FIXTURE 跳过）。
+ * 试点项目的媒体播放器夹具：目录名是内部项目名，不写入本仓库文本——夹具在时按前缀从注册表发现，不在时为 undefined（先经 PILOT_FIXTURE 跳过）。
  * 只在「打开试点项目的用例」里拼进 openDesk 的地址，正文断言用的是模块 ID 与页面文字，不依赖目录名。
  */
-export const PILOT_MEDIA = PILOT_FIXTURE ? fs.readdirSync('model').find(d => d.startsWith('media')) : undefined
+export const PILOT_MEDIA = PILOT_FIXTURE ? [...LIVE_PROJECT_DIRS.keys()].find(d => d.startsWith('media')) : undefined
 
 /**
  * 打开 `#/p/...`（hash 路由），等画布出现节点。负载下（第二十二轮 T3.6 定位）慢的是布局（Worker 里算，草图整张更重），不是服务端：

@@ -38,12 +38,12 @@ import {
   type SketchCheck,
   type ModelIndex,
 } from '../src/model'
+import { projectDirs } from './modelProjects'
 import {
   DESIGNS_DIR,
   designSketches,
   SKETCHES_DIR,
   listDesigns,
-  listProjectIds,
   readModelDir,
   baselineIndex,
   readSketchVersion,
@@ -123,11 +123,14 @@ export function lintText(doc: LintDoc): { out: string[]; err: string[] } {
 export function runLintModel(opts: LintOptions): LintDoc {
   const root = opts.root
   const modelRoot = opts.modelRoot ?? resolveModelRoot(root)
-  const projectDirs = opts.dir
+  const registry = projectDirs(modelRoot)
+  /** 描述目录 → 项目 ID（只有它们附带源码归属等当前版本的核对） */
+  const idOf = new Map([...registry].map(([id, dir]) => [dir, id]))
+  const dirsToLint = opts.dir
     ? [path.resolve(opts.cwd ?? process.cwd(), opts.dir)]
     : opts.project
-      ? [path.join(modelRoot, opts.project)]
-      : listProjectIds(modelRoot).map(id => path.join(modelRoot, id))
+      ? [registry.get(opts.project) ?? path.join(modelRoot, opts.project)]
+      : [...registry.values()]
   const doc: LintDoc = {
     schemaVersion: SCHEMA_VERSION,
     kind: 'arch.lint.model',
@@ -162,8 +165,8 @@ export function runLintModel(opts: LintOptions): LintDoc {
   const dirs: Entry[] = []
   let totalErrors = 0
   let totalWarnings = 0
-  for (const dir of projectDirs) {
-    const projectId = path.dirname(dir) === modelRoot ? path.basename(dir) : undefined
+  for (const dir of dirsToLint) {
+    const projectId = idOf.get(dir)
     if (projectId) currentOf.set(dir, projectId)
     const designs = listDesigns(dir)
     const accepted = new Map(designs.map(d => [d.id, d.accepted ?? []]))
@@ -212,8 +215,8 @@ export function runLintModel(opts: LintOptions): LintDoc {
     }
   }
 
-  if (projectDirs.length === 0) {
-    doc.fatal = `没有找到项目：${modelRoot} 下没有含 system.yaml 的子目录`
+  if (dirsToLint.length === 0) {
+    doc.fatal = `没有找到项目：主模型根 ${modelRoot} 与工作区扫描都没有含 system.yaml 的描述目录`
     doc.ok = false
     return doc
   }

@@ -21,6 +21,7 @@ import {
   type SourcePayload,
   type SystemDef,
 } from '../src/model'
+import { resolveProjectDir, workspaceRoot } from './modelProjects'
 import { readProject } from './readModelDir'
 
 /** G17：超过这个大小不预览 */
@@ -31,9 +32,8 @@ const MAX_SIGNATURE_LINES = 25
 /** G2：不在 git 仓库内时排除的目录 */
 const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'build', 'coverage', '.vite', '.cache', '.turbo', '.next', 'out'])
 
-export function workspaceRoot(projectRoot: string, env: NodeJS.ProcessEnv = process.env): string {
-  return path.resolve(projectRoot, env.ARCH_WORKSPACE_ROOT ?? '../../..')
-}
+/** 工作区根目录（G1）的定义在 vite/modelProjects.ts（依赖叶子），这里再导出给既有调用方 */
+export { workspaceRoot } from './modelProjects'
 
 export const sourceRootEnvKey = (project: string) => `ARCH_SOURCE_ROOT_${project.toUpperCase().replace(/[^A-Z0-9]/g, '_')}`
 
@@ -181,8 +181,9 @@ export function readSourceTree(modelRoot: string, project: string, projectRoot: 
   const at = resolveSourceRoot(project, system, workspaceRoot(projectRoot, env), env, projectRoot, modelRoot)
   if (at.status === 'error') return at
   const files = listSourceFiles(at.root)
-  // G22：描述的提交与源码树 HEAD 不一致时随清单交给页面与命令行，各给一条提醒
-  const delta = sourceCommitDelta(system, at.root, modelRoot)
+  // G22：描述的提交与源码树 HEAD 不一致时随清单交给页面与命令行，各给一条提醒。
+  // 描述目录在源码树内（自项目，或描述随被描述仓库存放，ADR-0104）时只数改了描述目录之外的提交——更新 source.commit 的那次提交本身不算落后
+  const delta = sourceCommitDelta(system, at.root, resolveProjectDir(modelRoot, project, env) ?? modelRoot)
   return {
     status: 'local',
     root: at.root,

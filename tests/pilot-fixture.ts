@@ -2,11 +2,13 @@ import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { parse } from 'yaml'
 import { FROZEN_DATE } from './fixtures/frozen'
+import { projectDirs } from '../vite/modelProjects'
 
 const PACKAGE_ROOT = path.resolve(import.meta.dirname, '..')
+const LIVE_MODEL_ROOT = path.join(PACKAGE_ROOT, 'model')
 
-/** 独立开源仓库只带自项目描述（model/archdeck）；试点项目夹具（h5player 等）不在本仓库时，涉及它的用例整体跳过（用例保留，夹具恢复即可运行） */
-export const PILOT_FIXTURE = existsSync('model/h5player')
+/** 独立开源仓库只带自项目描述（model/archdeck）；试点项目夹具（h5player 等，描述随被描述仓库存放或 model/ 本地副本）不在时，涉及它的用例整体跳过（用例保留，夹具恢复即可运行） */
+export const PILOT_FIXTURE = projectDirs(LIVE_MODEL_ROOT).has('h5player')
 
 /**
  * 第二十八轮智能体接口的实战夹具（mp103 冻结快照，frozen/2026-12-01 的 media-web-player）：
@@ -26,7 +28,7 @@ export function pilotFrozenSourceAvailable(project: string): boolean {
     }
     const repo = doc.system?.source?.repo
     if (!repo) return false
-    const workspace = path.resolve(PACKAGE_ROOT, process.env.ARCH_WORKSPACE_ROOT ?? '../..')
+    const workspace = path.resolve(PACKAGE_ROOT, process.env.ARCH_WORKSPACE_ROOT ?? '../../..')
     return existsSync(path.resolve(workspace, repo))
   } catch {
     return false

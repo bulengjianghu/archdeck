@@ -19,12 +19,15 @@ import {
   type RenarrateBlock,
 } from '../../src/model'
 import { readProject } from '../readModelDir'
+import { resolveProjectDir } from '../modelProjects'
+import { projectDir } from './model'
 
 export type RenarrateOutcome = { applied: true; path: string; notes: string[] } | { applied: false; reasons: string[] }
 
 /** 已有的讲法要求（没有文件为空） */
 export function readNotes(modelRoot: string, project: string, module: string): string[] {
-  const file = path.join(modelRoot, project, notesPath(module))
+  const dir = resolveProjectDir(modelRoot, project) ?? path.join(modelRoot, project)
+  const file = path.join(dir, notesPath(module))
   return fs.existsSync(file) ? parseNotes(fs.readFileSync(file, 'utf8')) : []
 }
 
@@ -45,7 +48,7 @@ export function applyRenarrate(modelRoot: string, project: string, projectRoot: 
   // 盖依据：与 arch explainer --write 同一个写法（EX-6、EX-9）
   const st = explainerStatus(candidate, block.module)
   const html = st ? writeBasisMeta(block.html, formatBasis(st.current)) : block.html
-  const dir = path.join(modelRoot, project)
+  const dir = projectDir(modelRoot, project)
   fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true })
   const notes = mergeNotes(readNotes(modelRoot, project, block.module), block.notes)
   fs.writeFileSync(path.join(dir, notesPath(block.module)), formatNotes(block.module, notes))

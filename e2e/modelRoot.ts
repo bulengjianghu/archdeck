@@ -1,7 +1,7 @@
 /**
  * ADR-0077（R9）：E2E 不写被服务的工作树——每次运行复制出一个临时模型根目录，开发服务器经 ARCH_MODEL_ROOT 读写它。
  *   - 本项目（archdeck）用冻结的快照（tests/fixtures/frozen，L54）：描述与源码都冻结，自己改架构不让用例跟着改；
- *     其余项目复制 model/ 里的当前描述。
+ *     其余项目复制当前的描述（model/ 下的本地副本，或描述随被描述仓库存放的、从注册表发现）。
  *   - 临时目录是一个 git 仓库：借真仓库的对象库（alternates），目录层级与真仓库相同，快照提交接在真仓库 HEAD 之后——
  *     描述的提交列表（E5）、设计的基线提交（headModel、readModelAt）照常可读。
  * playwright.config.ts 在主进程里准备一次（E2E_MODEL_ROOT 传给各 worker），global-setup 在整轮结束后删掉。
@@ -11,6 +11,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { SELF, copyFrozenProject, frozenSourceCopy } from '../tests/fixtures/frozen'
+import { projectDirs } from '../vite/modelProjects'
 
 const PACKAGE_ROOT = path.resolve(import.meta.dirname, '..')
 const LIVE_MODEL = path.join(PACKAGE_ROOT, 'model')
@@ -36,9 +37,10 @@ export function prepareE2eModelRoot(): E2eModelRoot {
   const prefix = git(LIVE_MODEL, ['rev-parse', '--show-prefix'])
   const modelRoot = path.join(root, prefix)
   fs.mkdirSync(modelRoot, { recursive: true })
-  for (const ent of fs.readdirSync(LIVE_MODEL, { withFileTypes: true })) {
-    if (!ent.isDirectory() || ent.name === SELF) continue
-    fs.cpSync(path.join(LIVE_MODEL, ent.name), path.join(modelRoot, ent.name), { recursive: true })
+  // 其余项目复制当前的描述：主模型根下的照旧；描述随被描述仓库存放的（ADR-0106）从注册表发现的描述目录复制，临时根里仍按项目 ID 摆放
+  for (const [id, dir] of projectDirs(LIVE_MODEL)) {
+    if (id === SELF) continue
+    fs.cpSync(dir, path.join(modelRoot, id), { recursive: true })
   }
   copyFrozenProject(SELF, modelRoot)
 

@@ -88,12 +88,12 @@ import {
   designSketchFiles,
   readDesignExplainers,
   designSketches,
-  listProjectIds,
   readDesignRevision,
   readProject,
   resolveModelRoot,
   type SketchFileRef,
 } from '../../vite/readModelDir'
+import { projectDirs, resolveProjectDir } from '../../vite/modelProjects'
 import { readModelAt } from '../../vite/readGit'
 import { readDecisions } from '../../vite/write/decisions'
 import { activeEarly, appendReviewed, applyEarly, archiveDesign, archivePreview, earlyPlan, revertEarly, WriteError } from '../../vite/writeModel'
@@ -179,6 +179,8 @@ export function modulesByName(index: ModelIndex, name: string): { id: string; na
 export function createService(opts: ServiceOptions) {
   const env = opts.env ?? process.env
   const modelRoot = resolveModelRoot(opts.root, env)
+  /** 项目的描述目录（主模型根或工作区扫描，ADR-0106） */
+  const dirOf = (project: string) => resolveProjectDir(modelRoot, project, env) ?? path.join(modelRoot, project)
   const cache = new Map<string, Loaded>()
   /** Q3：本会话上一次扫描的违规键（还没扫描过时为首次加载的结果） */
   const lastScan = new Map<string, Set<string>>()
@@ -186,7 +188,7 @@ export function createService(opts: ServiceOptions) {
 
   /** Q6：项目缺省为 ARCH_PROJECT，否则为唯一项目 */
   function projectId(p?: string): string {
-    const ids = listProjectIds(modelRoot)
+    const ids = [...projectDirs(modelRoot, env).keys()]
     const id = p ?? env.ARCH_PROJECT ?? (ids.length === 1 ? ids[0] : undefined)
     if (!id) throw new ServiceError(`请指定项目：${ids.join('、')}`)
     if (!ids.includes(id)) throw new ServiceError(`项目不存在：${id}（可选：${ids.join('、')}）`)
@@ -242,7 +244,7 @@ export function createService(opts: ServiceOptions) {
   /** DL-89（命令行统一）：没给项目时由模块 ID 推出——多项目里恰好一个项目的当前版本有这个模块即用它 */
   function projectOfModule(p: string | undefined, module: string | undefined): string {
     if (p || !module || env.ARCH_PROJECT) return projectId(p)
-    const ids = listProjectIds(modelRoot)
+    const ids = [...projectDirs(modelRoot, env).keys()]
     if (ids.length === 1) return ids[0]
     const hits = ids.filter(id => {
       const payload = readProject(modelRoot, id, opts.root)
@@ -255,8 +257,8 @@ export function createService(opts: ServiceOptions) {
 
   function projectOfDesign(p: string | undefined, design: string | undefined): string {
     if (p || !design || env.ARCH_PROJECT) return projectId(p)
-    const ids = listProjectIds(modelRoot)
-    const hits = ids.filter(id => fs.existsSync(path.join(modelRoot, id, 'designs', design, 'design.yaml')))
+    const ids = [...projectDirs(modelRoot, env).keys()]
+    const hits = ids.filter(id => fs.existsSync(path.join(dirOf(id), 'designs', design, 'design.yaml')))
     if (hits.length === 1) return hits[0]
     if (!hits.length) throw new ServiceError(`没有项目有设计「${design}」（项目：${ids.join('、')}）`)
     throw new ServiceError(`多个项目都有设计「${design}」，请用 --project 指定：${hits.join('、')}`)
@@ -335,7 +337,7 @@ export function createService(opts: ServiceOptions) {
     load,
 
     projects() {
-      return listProjectIds(modelRoot).map(id => {
+      return [...projectDirs(modelRoot, env).keys()].map(id => {
         const tree = readSourceTree(modelRoot, id, opts.root, env)
         return {
           id,
@@ -527,7 +529,7 @@ export function createService(opts: ServiceOptions) {
       })
       const items = category ? all.items.filter(i => i.category === category) : all.items
       const list: ReworkList = category ? { ...all, items } : all
-      const modelDir = path.relative(opts.root, path.join(modelRoot, l.project)).split(path.sep).join('/')
+      const modelDir = path.relative(opts.root, dirOf(l.project)).split(path.sep).join('/')
       return { project: l.project, list, markdown: reworkMarkdown(list, `${l.index.model.system.name}（${l.project}）`, { modelDir, sourceRoot: l.tree.root }) }
     },
 
@@ -817,7 +819,7 @@ export function createService(opts: ServiceOptions) {
         const l = load(project)
         return { project, target: '当前版本', checks: l.checks }
       }
-      const dir = path.join(modelRoot, project)
+      const dir = dirOf(project)
       const files = designSketches(dir, design)
       if (!files.length) throw new ServiceError(`设计「${design}」没有草图（designs/${design}/sketches/*.yaml）`)
       const entities = parseDesignSketches(files)
@@ -852,7 +854,7 @@ export function createService(opts: ServiceOptions) {
      */
     tasks(p: string | undefined, design: string, stage?: number | null): { project: string; list: TaskList; markdown: string } {
       const project = projectOfDesign(p, design)
-      const dir = path.join(modelRoot, project)
+      const dir = dirOf(project)
       const files = designSketches(dir, design)
       if (!files.length) throw new ServiceError(`设计「${design}」没有草图（designs/${design}/sketches/*.yaml），没有任务单`)
       const info = readProject(modelRoot, project, opts.root)!.designs?.find(d => d.id === design)
@@ -901,7 +903,7 @@ export function createService(opts: ServiceOptions) {
     /** X9：设计的草图清单（设计面板用）：挂载点、文件、指纹、是否需要初始布局 */
     designSketches(p: string | undefined, design: string): { project: string; design: string; sketches: SketchFileRef[] } {
       const project = projectOfDesign(p, design)
-      return { project, design, sketches: designSketchFiles(path.join(modelRoot, project), design) }
+      return { project, design, sketches: designSketchFiles(dirOf(project), design) }
     },
 
     /** X3、X8：归档 / 晋升，与页面同一函数；不一致即拒绝。preview 为真时只给归档预览（DL-50，X49 的 lint 对比），不写 */
@@ -989,7 +991,7 @@ export function createService(opts: ServiceOptions) {
       const l = load(projectOfModule(p, module), true)
       const owners = explainerModules(l.index)
       if (module && !owners.has(module)) throw new ServiceError(`「${module}」没有图解（EX-1）`)
-      const dir = path.join(modelRoot, l.project)
+      const dir = dirOf(l.project)
       const rows = [...owners.keys()]
         .filter(id => !module || id === module)
         .map(id => {

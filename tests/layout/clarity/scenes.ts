@@ -9,7 +9,6 @@
  *   交互使用与值使用的兄弟束（只引类型收起 B1、一端是边界节点的折叠 B2、共用件按 O13② 收起；第十四轮 F9、F10：例外照画、环内与可推出的静息态不画，K23、L42），
  *   走线与标签同画布（canvas/structure.ts、edges.ts）。
  */
-import fs from 'node:fs'
 import path from 'node:path'
 import {
   assignFiles,
@@ -61,6 +60,7 @@ import { composePill, pillWidth, tagText } from '../../../src/layout/labels'
 import { mechTags } from '../../../src/layout/routes'
 import { frameTitleBox } from '../../../src/layout/frame'
 import { readModelDir } from '../../../vite/readModelDir'
+import { resolveProjectDir } from '../../../vite/modelProjects'
 import { readSourceTree } from '../../../vite/readSource'
 import { readCodeDeps } from '../../../vite/readDeps'
 import { governanceDir, readBaseline } from '../../../vite/governanceStore'
@@ -94,8 +94,9 @@ export interface ProjectSource {
 
 export function loadProject(id: string, from: ProjectSource = {}): Project {
   const modelRoot = from.modelRoot ?? MODEL_ROOT
-  if (!fs.existsSync(path.join(modelRoot, id))) throw new Error(`没有项目 ${id}`)
-  const { files } = readModelDir(path.join(modelRoot, id), modelRoot)
+  const dir = resolveProjectDir(modelRoot, id, from.env ?? process.env)
+  if (!dir) throw new Error(`没有项目 ${id}`)
+  const { files } = readModelDir(dir, modelRoot)
   const { index } = loadModel(files)
   const tree = readSourceTree(modelRoot, id, PACKAGE_ROOT, from.env)
   if (!tree || tree.status !== 'local') return { index, report: null }

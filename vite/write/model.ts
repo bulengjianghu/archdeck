@@ -57,6 +57,7 @@ import {
   type RuleKind,
 } from '../../src/model'
 import { DESIGNS_DIR, designSketches, isProjectId, listRevisionDirs, readDesignExplainers, readDesignInfo, readModelDir, sketchHash } from '../readModelDir'
+import { resolveProjectDir } from '../modelProjects'
 import { appendLedger, governanceDir, touchOwned } from './governance'
 import { readModelAt } from '../readGit'
 import { principlePromotionTexts } from './principlesTexts'
@@ -79,13 +80,13 @@ export function openDoc(file: string, empty: string): Document {
 /** 写回并更新指纹（X6）：file 为绝对路径，modelRoot / project 给出它相对项目描述目录的位置 */
 export function save(file: string, doc: Document, root: string, modelRoot: string, project: string): WriteResult {
   fs.writeFileSync(file, doc.toString({ lineWidth: 0 }))
-  touchOwned(modelRoot, project, path.relative(path.join(modelRoot, project), file).split(path.sep).join('/'))
+  touchOwned(modelRoot, project, path.relative(projectDir(modelRoot, project), file).split(path.sep).join('/'))
   return { file: path.relative(root, file).split(path.sep).join('/') }
 }
 
 export function projectDir(modelRoot: string, project: string): string {
-  const dir = path.join(modelRoot, project)
-  if (!isProjectId(project) || !fs.existsSync(path.join(dir, 'system.yaml'))) throw new WriteError(`项目不存在：${project}`)
+  const dir = resolveProjectDir(modelRoot, project)
+  if (!dir) throw new WriteError(`项目不存在：${project}`)
   return dir
 }
 

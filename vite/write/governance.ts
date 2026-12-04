@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { SKETCHES_DIR, compareOwned, isOwnedFile, type Issue, type Baseline, type ClarityCounts, type LedgerEntry, type OwnedRecord } from '../../src/model'
 import { DESIGNS_DIR, GOVERNANCE_DIR, isModelFile } from '../readModelDir'
+import { resolveProjectDir } from '../modelProjects'
 import { ensureGovernanceIgnore } from './ignore'
 
 export { GOVERNANCE_DIR }
@@ -18,7 +19,12 @@ export const OWNED_FILE = 'owned.json'
 /** 页面只取最近这么多行拦截记录 */
 export const LEDGER_PAGE_LIMIT = 2000
 
-export const governanceDir = (modelRoot: string, project: string) => path.join(modelRoot, project, GOVERNANCE_DIR)
+/** 项目的描述目录；注册表定位不到时退回主模型根下的旧路径（读侧找不到、写侧由上层先校验项目存在） */
+export const projectPath = (modelRoot: string, project: string, env: NodeJS.ProcessEnv = process.env) =>
+  resolveProjectDir(modelRoot, project, env) ?? path.join(modelRoot, project)
+
+export const governanceDir = (modelRoot: string, project: string, env: NodeJS.ProcessEnv = process.env) =>
+  path.join(projectPath(modelRoot, project, env), GOVERNANCE_DIR)
 
 export function readBaseline(dir: string): Baseline | null {
   try {
@@ -179,7 +185,7 @@ export function draftSketchPrefixes(projectDir: string): string[] {
 
 /** X6 + G0-1 c：项目的指纹比对（lint:model、agent 接口、页面同一口径） */
 export function ownedIssues(modelRoot: string, project: string): Issue[] {
-  const dir = path.join(modelRoot, project)
+  const dir = projectPath(modelRoot, project)
   return compareOwned(readOwned(governanceDir(modelRoot, project)), ownedHashes(dir), draftSketchPrefixes(dir))
 }
 
@@ -197,7 +203,7 @@ export function registerOwned(
   at = new Date().toISOString(),
   only?: readonly string[],
 ): { file: string; files: string[]; removed: string[] } {
-  const dir = path.join(modelRoot, project)
+  const dir = projectPath(modelRoot, project)
   if (!only) {
     const drafts = draftSketchPrefixes(dir)
     const files = Object.fromEntries(Object.entries(ownedHashes(dir)).filter(([f]) => !drafts.some(p => f.startsWith(p))))
@@ -208,7 +214,7 @@ export function registerOwned(
   if (!wanted.length) throw new OwnedFilesError('--files 没给文件：写成逗号分隔、相对描述目录的路径，如 intent/strata.yaml,rules.yaml')
   for (const rel of wanted) {
     if (path.isAbsolute(rel) || rel.split(/[\\/]/).includes('..'))
-      throw new OwnedFilesError(`「${rel}」要写相对描述目录（model/${project}/）的路径，不能越出它`)
+      throw new OwnedFilesError(`「${rel}」要写相对描述目录的路径，不能越出它`)
     if (!isOwnedFile(rel)) throw new OwnedFilesError(`「${rel}」不是人拥有的文件（04 §3）：arch own 只登记草图、规则、忽略清单等人拥有的文件`)
   }
   const prev = readOwned(governanceDir(modelRoot, project))
@@ -231,7 +237,7 @@ export function touchOwned(modelRoot: string, project: string, rel: string, at =
   if (!isOwnedFile(rel)) return
   const dir = governanceDir(modelRoot, project)
   const prev = readOwned(dir)
-  const full = path.join(modelRoot, project, rel)
+  const full = path.join(projectPath(modelRoot, project), rel)
   const files = { ...(prev?.files ?? {}) }
   if (fs.existsSync(full)) files[rel] = ownedFingerprint(fs.readFileSync(full, 'utf8'))
   else delete files[rel]

@@ -26,13 +26,14 @@ import {
 import { DESIGNS_DIR, GOVERNANCE_DIR } from '../readModelDir'
 import { DECISION_TEXT_DIR, WriteFailure, acquireLock, commitTx, diffOverlay, makeOverlay, recoverJournal, releaseLock, type CrashPoint } from './atomic'
 import { WriteError } from './model'
+import { governanceDir } from './governance'
 import type { WriteCtx } from './types'
 
 export const sha1 = (text: string) => createHash('sha1').update(text).digest('hex')
 
 /** DR-1、DR-3：读项目的决定记录（宽进）；filter.design 只取这个设计的 */
 export function readDecisions(modelRoot: string, project: string, filter: { design?: string } = {}): { records: DecisionRecord[]; warnings: string[] } {
-  const file = path.join(modelRoot, project, GOVERNANCE_DIR, DECISIONS_FILE)
+  const file = path.join(governanceDir(modelRoot, project), DECISIONS_FILE)
   const r = parseDecisionLines(fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '')
   return filter.design ? { records: r.records.filter(x => x.design === filter.design), warnings: r.warnings } : r
 }

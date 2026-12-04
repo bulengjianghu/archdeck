@@ -24,9 +24,9 @@
 import path from 'node:path'
 import type { Plugin } from 'vite'
 import { GIX_UNCONNECTED_TEXT, GixError, gixClientFromEnv } from '../src/model'
+import { projectDirs, resolveProjectDir } from './modelProjects'
 import {
   isModelFile,
-  listProjectIds,
   listProjects,
   readDesignRevision,
   readIntentVersion,
@@ -98,17 +98,15 @@ export function archModelPlugin(options: { modelRoot: string; root: string }): P
     const l = w.facts()
     return makeBaseline(l.report, new Date().toISOString(), sourceCommit(l.tree.root), measureClarityProcess(root, modelRoot, project))
   }
-  /** 变化的文件属于哪个项目；不在模型根目录下返回 null */
+  /** 变化的文件属于哪个项目（主模型根与工作区扫描到的描述目录，按前缀匹配）；都不在时返回 null */
   const projectOf = (file: string): string | null => {
-    const rel = path.relative(modelRoot, file)
     // DR 组：决定记录（governance/decisions.jsonl）变了也通知页面，设计记录随之重读
-    if (
-      rel.startsWith('..') ||
-      path.isAbsolute(rel) ||
-      !(isModelFile(file) || /[\\/]explainers[\\/][^\\/]+\.html$/i.test(file) || /[\\/]decisions\.jsonl$/.test(file))
-    )
-      return null
-    return rel.split(path.sep)[0] || null
+    if (!(isModelFile(file) || /[\\/]explainers[\\/][^\\/]+\.html$/i.test(file) || /[\\/]decisions\.jsonl$/.test(file))) return null
+    for (const [id, dir] of projectDirs(modelRoot)) {
+      const rel = path.relative(dir, file)
+      if (rel && !rel.startsWith('..') && !path.isAbsolute(rel)) return id
+    }
+    return null
   }
   const json = (res: import('node:http').ServerResponse, body: unknown, status = 200) => {
     res.statusCode = status
@@ -120,6 +118,8 @@ export function archModelPlugin(options: { modelRoot: string; root: string }): P
     name: 'archdeck:model-source',
     configureServer(server) {
       server.watcher.add(modelRoot)
+      // 描述随被描述仓库存放（ADR-0106）：工作区扫描到的各项目描述目录也要监听（主根已含本地项目）
+      for (const dir of projectDirs(modelRoot).values()) server.watcher.add(dir)
       // 第二十二轮 T3.6：Node 的 keep-alive 空闲超时缺省 5s——页面隔几秒再发写入（如归档前先跑完一轮），可能正好复用服务器刚关掉的连接，
       // 客户端得到 ECONNRESET。把空闲超时放宽到 65s（headersTimeout 须更大），连接由客户端先关
       if (server.httpServer && 'keepAliveTimeout' in server.httpServer) {
@@ -197,7 +197,7 @@ export function archModelPlugin(options: { modelRoot: string; root: string }): P
         (localRun ??= (async () => {
           const s = await svc()
           const out: ProjectSummary[] = []
-          for (const id of listProjectIds(modelRoot)) {
+          for (const id of projectDirs(modelRoot).keys()) {
             await idle()
             const payload = readProject(modelRoot, id, root)
             if (!payload) continue
@@ -462,10 +462,10 @@ export function archModelPlugin(options: { modelRoot: string; root: string }): P
           return out ? json(res, out) : json(res, { error: `文件不在源码清单中：${file}` }, 404)
         }
         // E5：版本切换要列出改动过描述的提交，各版本都附上
-        const withCommits = (project: string, payload: ModelPayload) => ({
-          ...payload,
-          commits: payload.commits ?? listModelCommits(path.join(modelRoot, project)),
-        })
+        const withCommits = (project: string, payload: ModelPayload) => {
+          const dir = resolveProjectDir(modelRoot, project)
+          return { ...payload, commits: payload.commits ?? (dir ? listModelCommits(dir) : []) }
+        }
         const c = /^\/models\/([^/]+)\/commits\/([^/]+)\.json$/.exec(url)
         if (c) {
           const [project, rev] = c.slice(1).map(decodeURIComponent)

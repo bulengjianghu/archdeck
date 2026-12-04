@@ -10,10 +10,7 @@ test-results
 model/*/governance/ledger.local.jsonl
 model/*/governance/.write.lock*
 
-# archdeck 独立仓库：被描述的外部项目留在本地做调试与测试，不进仓库（描述在 model/ 下各自目录）
-model/gix3/
-model/h5player/
-model/media-web-player/
+# archdeck 独立仓库：只带自项目描述；试点项目的描述随被描述仓库存放（各仓库根的 archdeck/，ADR-0106）
 tests/fixtures/frozen/2026-11-20/h5player/
 tests/fixtures/frozen/2026-11-20/media-web-player/
 tests/fixtures/frozen/2026-12-01/

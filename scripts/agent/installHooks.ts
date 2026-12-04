@@ -13,7 +13,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { parse as parseYaml } from 'yaml'
 import { GateError } from './gate'
-import { listProjectIds, resolveModelRoot } from '../../vite/readModelDir'
+import { resolveModelRoot } from '../../vite/readModelDir'
+import { projectDirs } from '../../vite/modelProjects'
 import { resolveSourceRoot, workspaceRoot } from '../../vite/readSource'
 import type { SystemDef } from '../../src/model'
 
@@ -128,13 +129,14 @@ export function installHooks(opts: InstallOptions): InstallDoc {
   const target = opts.target ?? 'claude'
   if (target !== 'claude' && target !== 'codex') throw new GateError('usage', `--target 只能是 claude 或 codex：${String(target)}`)
   const modelRoot = resolveModelRoot(opts.root, env)
-  const ids = listProjectIds(modelRoot)
+  const registry = projectDirs(modelRoot, env)
+  const ids = [...registry.keys()]
   const project = opts.project ?? env.ARCH_PROJECT ?? (ids.length === 1 ? ids[0] : undefined)
   if (!project) throw new GateError('project', `请指定项目：${ids.join('、')}`)
   if (!ids.includes(project)) throw new GateError('project', `项目不存在：${project}（可选：${ids.join('、')}）`)
   let system: SystemDef = { id: project, name: project } as SystemDef
   try {
-    const raw = parseYaml(fs.readFileSync(path.join(modelRoot, project, 'system.yaml'), 'utf8')) as { system?: SystemDef } | null
+    const raw = parseYaml(fs.readFileSync(path.join(registry.get(project)!, 'system.yaml'), 'utf8')) as { system?: SystemDef } | null
     if (raw?.system) system = raw.system
   } catch {
     /* 读不到 system.yaml：下面按没写 repo 报错 */

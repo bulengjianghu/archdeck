@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 import { PILOT_FIXTURE } from '../pilot-fixture'
 import { nextTick } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import { readModelDir, readProject } from '../../vite/readModelDir'
+import { readProject } from '../../vite/readModelDir'
 import { createDeskState } from '../../src/state/useDeskState'
 import { buildSequence, loadModel, planScenario, projectLevel, projectScenario, stageEnds, DEFAULT_PROJECT_OPTIONS } from '../../src/model'
 
@@ -49,7 +49,7 @@ describe.skipIf(!PILOT_FIXTURE)('§6.9 经由上层关系验收', () => {
   })
 
   it('4. 两个场景的全部层次与分支上不再出现未建模', () => {
-    const { index } = loadModel(readModelDir(path.join(ROOT, 'model/h5player'), ROOT).files)
+    const { index } = loadModel(readProject(path.join(ROOT, 'model'), 'h5player', ROOT)!.files)
     const levels = [index.rootId, ...[...index.modules.keys()].filter(id => (index.childrenOf.get(id)?.length ?? 0) > 0)]
     const unmodeled = new Set<string>()
     let upper = 0

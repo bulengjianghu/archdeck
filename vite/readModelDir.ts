@@ -1,7 +1,8 @@
 /**
  * 读取架构描述（Node 侧，供 Vite 插件与命令行校验共用）。
  *
- * 目录约定：模型根目录（默认 model/）下每个子目录是一个项目，子目录里有 system.yaml 才算项目。
+ * 目录约定：主模型根目录（默认 model/，ADR-0001）下每个子目录是一个项目，子目录里有 system.yaml 才算项目；
+ * 被描述项目也可以把描述放进自己仓库根的 archdeck/ 目录，由项目注册表（vite/modelProjects.ts）按工作区扫描发现。
  *   model/archdeck/ → 项目 archdeck
  * 项目目录下的 designs/<设计 ID>/ 是设计版本（ADR-0002）：design.yaml 为人拥有的元信息，r1/、r2/… 为每轮完整快照，
  * 轮次从目录发现、每轮说明在 r<N>/revision.yaml（E8，ADR-0024）；读取当前版本时跳过 designs/。
@@ -11,6 +12,7 @@ import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml'
+import { isProjectId, projectDirs, resolveProjectDir } from './modelProjects'
 import {
   CHANGE_KIND_LABELS,
   DESIGN_STATUSES,
@@ -146,31 +148,16 @@ export function readModelDir(dir: string, projectRoot: string): Pick<ModelPayloa
   return { dir: path.relative(projectRoot, dir) || '.', files }
 }
 
-/** 模型根目录：ARCH_MODEL_ROOT 优先，缺省为项目内 model/（ADR-0001） */
-export function resolveModelRoot(projectRoot: string, env: NodeJS.ProcessEnv = process.env): string {
-  return path.resolve(projectRoot, env.ARCH_MODEL_ROOT ?? 'model')
-}
-
-/** 项目 ID 只允许目录名安全字符，防止路径穿越 */
-export function isProjectId(id: string): boolean {
-  return /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(id)
-}
-
-/** 列出模型根目录下的项目 ID（有 system.yaml 的子目录），按名称排序 */
-export function listProjectIds(modelRoot: string): string[] {
-  if (!fs.existsSync(modelRoot)) return []
-  return fs
-    .readdirSync(modelRoot, { withFileTypes: true })
-    .filter(e => e.isDirectory() && isProjectId(e.name) && fs.existsSync(path.join(modelRoot, e.name, 'system.yaml')))
-    .map(e => e.name)
-    .sort()
-}
+/** 模型根、项目 ID、主根扫描的基础定义在 vite/modelProjects.ts（依赖叶子），这里再导出给既有调用方 */
+export { isProjectId, listProjectIds, resolveModelRoot } from './modelProjects'
 
 /** W4（55 §0）：被描述项目的仓库名 system.source.repo（GIX 项目 key 的缺省）；读不到为 null */
 export function readSourceRepo(modelRoot: string, id: string): string | null {
   if (!isProjectId(id)) return null
+  const dir = resolveProjectDir(modelRoot, id)
+  if (!dir) return null
   try {
-    const sys = parseYaml(fs.readFileSync(path.join(modelRoot, id, 'system.yaml'), 'utf8')) as { system?: { source?: { repo?: unknown } } } | null
+    const sys = parseYaml(fs.readFileSync(path.join(dir, 'system.yaml'), 'utf8')) as { system?: { source?: { repo?: unknown } } } | null
     const repo = sys?.system?.source?.repo
     return typeof repo === 'string' && repo.trim() ? repo.trim() : null
   } catch {
@@ -179,8 +166,13 @@ export function readSourceRepo(modelRoot: string, id: string): string | null {
 }
 
 export function readProject(modelRoot: string, id: string, projectRoot: string): ModelPayload | null {
-  if (!isProjectId(id) || !listProjectIds(modelRoot).includes(id)) return null
-  const dir = path.join(modelRoot, id)
+  const dir = resolveProjectDir(modelRoot, id)
+  return dir ? readProjectAt(dir, id, projectRoot) : null
+}
+
+/** 读已知描述目录里的项目（不经注册表定位；listProjects 等已拿到目录的调用用） */
+export function readProjectAt(dir: string, id: string, projectRoot: string): ModelPayload | null {
+  if (!isProjectId(id) || !fs.existsSync(path.join(dir, 'system.yaml'))) return null
   const designs = listDesigns(dir)
   // X3、X4：已定稿、未归档的设计的草图约束当前版本
   const sketches = designs.filter(d => d.sketch && d.status === 'accepted').flatMap(d => designSketches(dir, d.id))
@@ -422,14 +414,16 @@ export function readDesignRevision(
   if (revision === SKETCH_REVISION) return readSketchVersion(modelRoot, project, design, projectRoot, projectRoot, opts)
   const current = readProject(modelRoot, project, projectRoot)
   if (!current || !isProjectId(design) || !isProjectId(revision)) return null
+  const projectDir = resolveProjectDir(modelRoot, project)
+  if (!projectDir) return null
   const info = current.designs?.find(d => d.id === design)
   const at = info?.revisions.findIndex(r => r.id === revision) ?? -1
   if (!info || at < 0) return null
-  const designDir = path.join(modelRoot, project, DESIGNS_DIR, design)
+  const designDir = path.join(projectDir, DESIGNS_DIR, design)
   const prev = info.revisions[at - 1]
-  const sketches = designSketches(path.join(modelRoot, project), design)
+  const sketches = designSketches(projectDir, design)
   // T2b 裁决 1：轮次也带基线（base.commit 那一版描述），基线漂移一律比两版描述的 source.commit；读不到时省略
-  const base = baselineSource(path.join(modelRoot, project), current.dir, info.base?.commit, opts)
+  const base = baselineSource(projectDir, current.dir, info.base?.commit, opts)
   return {
     project,
     ...readModelDir(path.join(designDir, revision), projectRoot),
@@ -485,9 +479,9 @@ export function readSketchVersion(
   opts: SketchVersionOptions = {},
 ): ModelPayload | null {
   const current = readProject(modelRoot, project, projectRoot)
-  const projectDir = path.join(modelRoot, project)
-  const sketches = current ? designSketches(projectDir, design) : []
-  if (!current || !sketches.length) return null
+  const projectDir = resolveProjectDir(modelRoot, project)
+  const sketches = current && projectDir ? designSketches(projectDir, design) : []
+  if (!current || !projectDir || !sketches.length) return null
   const designDir = path.join(projectDir, DESIGNS_DIR, design)
   const base = current.files.filter(f => f.path === 'system.yaml' || isSketchFile(f.path))
   const refs = designSketchFiles(projectDir, design)
@@ -523,17 +517,16 @@ export function readSketchVersion(
     ),
     sketch: primary,
     sketchFiles: refs,
-    ...designExtras(modelRoot, project, design),
+    ...designExtras(projectDir, design),
   }
 }
 
 /** DL-3、DL-10：设计目录下页面与 AI 拥有的两样——编号表与设计说明（不登记指纹） */
 function designExtras(
-  modelRoot: string,
-  project: string,
+  projectDir: string,
   design: string,
 ): Pick<ModelPayload, 'changes' | 'notes' | 'transcript' | 'record' | 'designExplainers'> {
-  const dir = path.join(modelRoot, project, DESIGNS_DIR, design)
+  const dir = path.join(projectDir, DESIGNS_DIR, design)
   let changes: unknown
   try {
     changes = fs.existsSync(path.join(dir, 'changes.json')) ? JSON.parse(fs.readFileSync(path.join(dir, 'changes.json'), 'utf8')) : undefined
@@ -773,7 +766,8 @@ export function intentPrompt(id: string, sketch: { path: string; text: string },
 
 /** X4：有草图的设计的偏差计数——未归档的对最新一轮核验（已定稿的对当前版本），卡片标「偏差 N」 */
 function designDeviations(modelRoot: string, project: string, current: ModelIndex, d: DesignInfo, projectRoot: string): DesignInfo['deviations'] | undefined {
-  const dir = path.join(modelRoot, project)
+  const dir = resolveProjectDir(modelRoot, project)
+  if (!dir) return undefined
   const sketches = d.sketch && !isArchived(d.status) ? designSketches(dir, d.id) : []
   if (!sketches.length) return undefined
   const last = d.revisions[d.revisions.length - 1]
@@ -814,10 +808,12 @@ export function summarizeProject(payload: ModelPayload, health?: ProjectHealth, 
   }
 }
 
-/** health：按项目算健康度（开发服务器传 readHealth；读源码与代码事实不属于描述读取） */
+/** health：按项目算健康度（开发服务器传 readHealth；读源码与代码事实不属于描述读取）。项目按 ID 排序，与旧的单根扫描一致 */
 export function listProjects(modelRoot: string, projectRoot: string, health?: (payload: ModelPayload) => ProjectHealth): ProjectSummary[] {
-  return listProjectIds(modelRoot).map(id => {
-    const payload = readProject(modelRoot, id, projectRoot)!
-    return summarizeProject(payload, health?.(payload), { modelRoot, projectRoot })
-  })
+  return [...projectDirs(modelRoot).entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .flatMap(([id, dir]) => {
+      const payload = readProjectAt(dir, id, projectRoot)
+      return payload ? [summarizeProject(payload, health?.(payload), { modelRoot, projectRoot })] : []
+    })
 }

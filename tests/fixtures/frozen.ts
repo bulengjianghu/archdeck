@@ -82,6 +82,6 @@ export function copyFrozenProject(project: string, modelRoot: string, filter?: (
   return to
 }
 
-/** 单测读描述的根目录：本项目读冻结的副本，其他项目（被描述的外部系统，少变）读 model/ */
+/** 单测读描述的根目录：本项目读冻结的副本，其他项目经项目注册表定位（model/ 本地副本或被描述仓库，ADR-0106） */
 export const LIVE_MODEL_ROOT = path.join(PACKAGE_ROOT, 'model')
 export const modelRootFor = (project: string) => (project === SELF ? FROZEN_MODEL_ROOT : LIVE_MODEL_ROOT)

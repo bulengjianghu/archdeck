@@ -61,7 +61,7 @@ npm run arch:mcp     # 架构治理 MCP 服务器（stdio）
 
 ## 4. 标准跑法与门禁（G9）
 
-源码根目录按「工作区根目录 + `system.source.repo`」解析，工作区根目录缺省为本仓库往上三级（G1）；自项目（G22，`repo: archdeck` 与仓库目录同名）缺省为本仓库根，在 `git worktree` 里就是那个 worktree 自己，不用配置。仓库自带的自项目描述（含冻结快照，L54）开箱即用：`dev` / `build` / `build:demo` / `lint` / `lint:model` 都不需要环境变量。冻结快照还带试点项目的描述，它们的源码不在本仓库（留在本地不进仓库，见 .gitignore）：`ARCH_WORKSPACE_ROOT` 指到其源码所在的工作区（或 `ARCH_SOURCE_ROOT_<项目>` 逐个指定）时全量跑；没设时这些用例逐条跳过（`tests/pilot-fixture.ts` 探测，用例保留、环境配好即全量）。在本仓库的 `git worktree` 里跑页面与单测同理：命令行 `npm run arch` 没设 `ARCH_WORKSPACE_ROOT` 时会自己往上级目录推导（G23，第二十八轮 1a）。
+源码根目录按「工作区根目录 + `system.source.repo`」解析，工作区根目录缺省为本仓库往上三级（G1）；自项目（G22，`repo: archdeck` 与仓库目录同名）缺省为本仓库根，在 `git worktree` 里就是那个 worktree 自己，不用配置。仓库自带的自项目描述（含冻结快照，L54）开箱即用：`dev` / `build` / `build:demo` / `lint` / `lint:model` 都不需要环境变量。试点项目的描述随被描述仓库存放（各仓库根的 `archdeck/`，[ADR-0104](docs/adr/0104-descriptions-live-in-described-repos.md)），架构台按工作区扫描发现，全量跑（lint 全量、涉及试点项目的用例）要 `ARCH_WORKSPACE_ROOT` 指到工作区（或 `ARCH_SOURCE_ROOT_<项目>` / `ARCH_PROJECT_DIR_<项目>` 逐个指定）；没设时这些用例逐条跳过（`tests/pilot-fixture.ts` 探测，用例保留、环境配好即全量）。在本仓库的 `git worktree` 里跑页面与单测同理：命令行 `npm run arch` 没设 `ARCH_WORKSPACE_ROOT` 时会自己往上级目录推导（G23，第二十八轮 1a）。
 
 ```bash
 npm run test          # 全量单测；vitest 自带并行，不分组、不改并发
@@ -85,4 +85,4 @@ npm run build:demo    # 静态 demo 构建：--mode demo（base=/archdeck/、只
 - **红了就是红**：按上面的标准跑法红了就是红，修到绿为止；不得以「单独重跑通过」「换个端口 / 换台机器就好了」放行。单独重跑只用于定位，不用于放行。
 - **`arch own`、`arch baseline` 与 `arch review` 的执行条件**（ADR-0098 决策 3，取代 ADR-0094 的「凭 GIX 卡」；`review` 为 RV-1）：`arch own`（登记人拥有文件的指纹，04 §3；`--files` 只登记指定文件）、`arch baseline`（生成治理基线，U7）与 `arch review`（描述复核落盘，写 `reviewed.yaml`）是人的决定落盘，**只由人执行**——人在架构台界面上认可（own、baseline 二次确认、显示等价命令；review 即「确认」），或人自己在终端运行。AI 与子智能体遇到 `owned.changed` 或需要（重新）生成基线时，在报告里列出涉及的文件与原因交给人，不自行运行。第十五轮 6c7d84d 由子智能体擅自运行 `arch own`，负责人 2026-10-29 追认结果、重申此条。MCP 不暴露这三条命令。
 - 本项目已登记治理基线（`model/archdeck/governance/baseline.json`）：基线外的新增违规（`rule.new`）、环度上升（`cycle.grew`）是 `lint:model` 错误，门禁直接拦下；线的清晰度比基线变差（`clarity.grew`，L53）只是提醒，交人决定；面板 ③ 出现违规或环是必修项，不以「口径说明」放行。
-- `lint:model` 的门禁口径：本包 `model/archdeck` 0 个错误（`npm run lint:model -- model/archdeck`）；仓库只带自项目描述，全量输出即自项目输出。
+- `lint:model` 的门禁口径：本包 `model/archdeck` 0 个错误（`npm run lint:model -- model/archdeck`）。不带目录参数的全量 lint 会连带工作区扫描到的试点项目描述（`ARCH_WORKSPACE_ROOT` 设了才出现），试点项目自己的门禁在被描述仓库里过。

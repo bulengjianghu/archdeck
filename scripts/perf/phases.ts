@@ -4,7 +4,8 @@
  */
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { readProject, resolveModelRoot, listProjectIds } from '../../vite/readModelDir'
+import { readProject, resolveModelRoot } from '../../vite/readModelDir'
+import { projectDirs, resolveProjectDir } from '../../vite/modelProjects'
 import { readSourceTree } from '../../vite/readSource'
 import { readCodeDeps } from '../../vite/readDeps'
 import { historyOptions, readSourceHistory } from '../../vite/readHistory'
@@ -15,7 +16,7 @@ import { assignFiles, governanceReport, loadModel } from '../../src/model'
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const modelRoot = resolveModelRoot(root)
 const ids = process.argv.slice(2).filter(a => a !== '--')
-const projects = ids.length ? ids : listProjectIds(modelRoot)
+const projects = ids.length ? ids : [...projectDirs(modelRoot).keys()]
 const t = <T>(label: string, f: () => T, row: Record<string, number>): T => {
   const s = performance.now()
   const v = f()
@@ -38,7 +39,7 @@ for (const p of projects) {
   t('治理报告', () => governanceReport(index, own, tree, deps, readBaseline(governanceDir(modelRoot, p))), row)
   t('git 历史（冷）', () => readSourceHistory(tree.root, tree.files, historyOptions(index.model.system)), row)
   t('git 历史（热）', () => readSourceHistory(tree.root, tree.files, historyOptions(index.model.system)), row)
-  t('描述的提交列表', () => listModelCommits(path.join(modelRoot, p)), row)
+  t('描述的提交列表', () => listModelCommits(resolveProjectDir(modelRoot, p) ?? path.join(modelRoot, p)), row)
   row['文件数'] = tree.files.length
   out[p] = row
 }

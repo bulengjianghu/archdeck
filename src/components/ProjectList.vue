@@ -135,7 +135,7 @@ function onKey(e: KeyboardEvent) {
       <button @click="load">重试</button>
     </div>
     <p v-else-if="projects.length === 0" class="muted center">
-      模型目录下还没有项目。在 <code>model/&lt;项目&gt;/system.yaml</code> 声明一个项目即可出现在这里。
+      还没有项目。在 <code>model/&lt;项目&gt;/system.yaml</code> 或被描述仓库的 <code>archdeck/system.yaml</code> 声明一个项目即可出现在这里。
     </p>
 
     <div v-else ref="tableRoot" class="card" role="table" aria-label="项目">

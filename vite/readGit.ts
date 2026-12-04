@@ -7,6 +7,7 @@ import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { WORKTREE, type ModelCommit, type RawFile } from '../src/model'
+import { resolveProjectDir } from './modelProjects'
 import { DESIGNS_DIR, GOVERNANCE_DIR, isDescriptionFile, readProject, type ModelPayload } from './readModelDir'
 
 /** E5：版本切换列出的提交数上限 */
@@ -108,7 +109,8 @@ export function headModel(projectDir: string): { commit: string; files: RawFile[
 export function readCommitVersion(modelRoot: string, project: string, rev: string, base: string | undefined, projectRoot: string): ModelPayload | null {
   const current = readProject(modelRoot, project, projectRoot)
   if (!current || !isRev(rev)) return null
-  const dir = path.join(modelRoot, project)
+  const dir = resolveProjectDir(modelRoot, project)
+  if (!dir) return null
   const files = readModelAt(dir, rev)
   if (!files) return null
   const commits = listModelCommits(dir)

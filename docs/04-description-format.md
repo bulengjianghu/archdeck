@@ -5,7 +5,7 @@
 
 ## 1. 目录与分工
 
-模型根目录（默认 `model/`，可用 `ARCH_MODEL_ROOT` 覆盖）下每个含 `system.yaml` 的子目录是一个项目（ADR-0001）：
+描述目录是「一个含 `system.yaml` 的目录」：主模型根（默认 `model/`，可用 `ARCH_MODEL_ROOT` 覆盖）下的每个子目录是一个项目（ADR-0001）；被描述项目也可以把描述放进自己仓库根的 `archdeck/`，架构台按工作区扫描发现、项目 ID 取 `system.id`（ADR-0104）。目录内部布局相同：
 
 ```text
 model/<项目>/

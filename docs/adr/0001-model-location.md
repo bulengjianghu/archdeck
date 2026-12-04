@@ -30,3 +30,7 @@
 ## 补充（2026-10-19）
 
 工具扩展为多项目后，约定推广为「模型根目录 `model/` 下每个含 `system.yaml` 的子目录是一个项目」：试点项目的描述仍在 `model/<项目>/`，本项目自身的描述在 `model/archdeck/`。环境变量由 `ARCH_MODEL_DIR`（单个目录）改为 `ARCH_MODEL_ROOT`（模型根目录）。本条结论不变。
+
+## 补充（2026-12-04，修订决策 B 的适用范围）
+
+试点项目的描述迁到各自被描述仓库根的 `archdeck/` 目录（后果 4 的预想落地，但不止「改模型根目录配置」——发现机制扩为多根注册表，见 [ADR-0104](./0104-descriptions-live-in-described-repos.md)）；自项目描述仍在 `model/archdeck/`，主模型根与 `ARCH_MODEL_ROOT` 的语义不变。

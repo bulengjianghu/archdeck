@@ -57,6 +57,7 @@ import {
 } from '../../src/model'
 import type { Link, NoteDecision, OpenChange, UndescribedHint, WriteOpRef, WriteRejected, WriteResult } from '../../src/model'
 import { DESIGNS_DIR, SKETCHES_DIR, designSketches, isProjectId, readDesignInfo, readModelDir, readSketchVersion, sketchHash } from '../readModelDir'
+import { resolveProjectDir } from '../modelProjects'
 import { headModel, readModelAt } from '../readGit'
 import { SaidRequired, WriteFailure } from './atomic'
 import { runWrite, sha1, single, type BodyOut } from './decisions'
@@ -92,7 +93,7 @@ function requireSaid(ctx: WriteCtx, what: string): void {
   if (!v.ok) throw new SaidRequired(`${what}是关口动作，要带人的原话：--said "<人的原话>"（${v.reason}）`)
 }
 
-const projectPath = (ctx: WriteCtx) => path.join(ctx.modelRoot, ctx.project)
+const projectPath = (ctx: WriteCtx) => resolveProjectDir(ctx.modelRoot, ctx.project) ?? path.join(ctx.modelRoot, ctx.project)
 
 function designStatus(dir: string, design: string) {
   if (!isProjectId(design) || !fs.existsSync(path.join(dir, DESIGNS_DIR, design, 'design.yaml'))) throw new WriteFailure('design', `设计不存在：${design}`)
@@ -1028,7 +1029,7 @@ export async function appendIgnore(ctx: WriteCtx, a: { pattern: string; reason: 
 
 /** PO-8：own 的预览——将登记的文件与此刻的指纹（null = 文件已删、要去掉条目） */
 export function ownPreview(modelRoot: string, project: string, files?: readonly string[]): { files: Record<string, string | null> } {
-  const dir = path.join(modelRoot, project)
+  const dir = resolveProjectDir(modelRoot, project) ?? path.join(modelRoot, project)
   if (!files?.length) return { files: ownedHashes(dir) }
   return {
     files: Object.fromEntries(files.map(f => [f, fs.existsSync(path.join(dir, f)) ? ownedFingerprint(fs.readFileSync(path.join(dir, f), 'utf8')) : null])),

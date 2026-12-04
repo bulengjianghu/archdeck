@@ -11,7 +11,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { addedDepsOf, computeDiff, type DiffOptions } from './diff'
 import { GateError, docHead, type GateOptions } from './gate'
-import { designSketches, listDesigns, listProjectIds, resolveModelRoot } from '../../vite/readModelDir'
+import { designSketches, listDesigns, resolveModelRoot } from '../../vite/readModelDir'
+import { projectDirs } from '../../vite/modelProjects'
 import { outOfScopeDeps, plannedCover, type GateCycle, type GateUndescribed, type GateViolation, type PlannedNewModule } from '../../src/model'
 
 export interface TurnOptions extends Omit<GateOptions, 'base' | 'head'> {
@@ -38,10 +39,11 @@ export interface TurnDesign {
 export function turnDesignSketch(opts: Pick<TurnOptions, 'root' | 'env' | 'project' | 'design'>): TurnDesign & { file?: string } {
   const env = opts.env ?? process.env
   const modelRoot = resolveModelRoot(opts.root, env)
-  const ids = listProjectIds(modelRoot)
+  const registry = projectDirs(modelRoot, env)
+  const ids = [...registry.keys()]
   const project = opts.project ?? env.ARCH_PROJECT ?? (ids.length === 1 ? ids[0] : undefined)
   if (!project || !ids.includes(project)) throw new GateError('project', project ? `项目不存在：${project}` : `请指定项目：${ids.join('、')}`)
-  const dir = path.join(modelRoot, project)
+  const dir = registry.get(project)!
   const auto = opts.design === 'auto'
   let id = opts.design!
   if (auto) {

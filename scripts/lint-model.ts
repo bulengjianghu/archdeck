@@ -1,6 +1,6 @@
 /**
  * 命令行校验架构描述：
- *   npm run lint:model                 校验模型根目录（默认 model/）下的全部项目
+ *   npm run lint:model                 校验全部项目（主模型根下 + 工作区扫描，vite/modelProjects.ts）
  *   npm run lint:model -- <项目目录>   只校验指定目录
  * 项目下的设计版本（designs/<设计>/<轮次>/，ADR-0002）逐轮一并校验，design.yaml 的问题按 error 计；设计的草图（sketches/*.yaml）按草图版本校验，并逐张两级校验（DV-10、X14）。
  * 当前版本附带源码归属警告（G9：未归属、归属冲突、entry 不存在）与架构治理（K、U、Y）：

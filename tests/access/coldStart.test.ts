@@ -49,8 +49,12 @@ async function mountPlugin(modelRoot: string) {
 describe('O17：项目列表分两段', () => {
   const modelRoot = path.join(tmp, 'model')
   fs.cpSync(path.join(MP103_MODEL_ROOT, MP103_PROJECT), path.join(modelRoot, MP103_PROJECT), { recursive: true })
-  // 源码指到不存在的目录：健康度与本地状态都写「读不到源码」——这里只验两段各带什么，不验代码事实（免得读 6500 个文件）
-  beforeEach(() => vi.stubEnv('ARCH_SOURCE_ROOT_MEDIA_WEB_PLAYER', path.join(tmp, 'no-source')))
+  // 源码指到不存在的目录：健康度与本地状态都写「读不到源码」——这里只验两段各带什么，不验代码事实（免得读 6500 个文件）。
+  // ARCH_MODEL_ROOT 整根接管（G24）：挡住工作区扫描，不让环境里设了的 ARCH_WORKSPACE_ROOT 把试点项目混进这棵私有的临时模型根
+  beforeEach(() => {
+    vi.stubEnv('ARCH_MODEL_ROOT', modelRoot)
+    vi.stubEnv('ARCH_SOURCE_ROOT_MEDIA_WEB_PLAYER', path.join(tmp, 'no-source'))
+  })
   afterEach(() => vi.unstubAllEnvs())
 
   it('第一段不带健康度（不读代码事实）；第二段带健康度与本地状态；摘要的其余字段两段相同', async () => {
