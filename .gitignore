@@ -15,3 +15,7 @@ tests/fixtures/frozen/2026-11-20/h5player/
 tests/fixtures/frozen/2026-11-20/media-web-player/
 tests/fixtures/frozen/2026-12-01/
 tests/fixtures/frozen/2026-12-01-base/
+
+# 本机工具产物不进仓库
+.zcode/
+dev-server.log
